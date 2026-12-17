@@ -1,0 +1,36 @@
+# Assets
+
+Every file this game ships that we did not make ourselves, where it came from and its licence.
+
+## Characters and animations
+
+`public/assets/characters/` (`body-female.glb`, `body-male.glb`, `animations.glb`) are built from
+two packs by **Quaternius** (<https://quaternius.com>), both released under **CC0 1.0** (public
+domain; credit is not required, but we give it):
+
+| Pack | Download (OpenGameArt, CC0) | Used for |
+|---|---|---|
+| Universal Animation Library [Standard] | <https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip> | walk, jog, sprint, crouch, jump, roll, hits, sitting, driving and other clips, retargeted onto the second pack's skeleton |
+| Universal Animation Library 2 [Standard] | <https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip> | the male and female mannequins, the shared skeleton, and its own clips (T-pose, get up, knockback, climb, idles) |
+
+What we changed: the first pack's clips are retargeted onto the second pack's skeleton, unused clips
+are left out, and the files are re-packed. The body shapes (heavy, thin, muscular), proportions,
+skin tones and clothes are made in code at run time (`src/character/`), not taken from the packs.
+
+### Rebuilding them
+
+1. Download both zips above and unzip them into one folder (the female mannequin is inside the
+   second pack).
+2. From the repository root, run:
+
+   ```bash
+   npm run characters -- /path/to/that/folder
+   ```
+
+The tool (`tools/build-characters.mjs`) lists exactly which clips it takes from each pack.
+
+## Rules for new assets
+
+- CC0 first. Anything else needs its licence checked and written here before it is committed.
+- Never commit raw files from paid or restricted sources (for example Mixamo downloads), and nothing
+  taken from another game or its mods.
