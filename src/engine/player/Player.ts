@@ -6,6 +6,8 @@ import { Character } from "../character/Character";
 import type { BodyParams } from "../character/params";
 import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
 import type { PhysicsWorld } from "../physics/PhysicsWorld";
+import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
+import { getUpFrom, standFrom } from "../ragdoll/handBack";
 import {
   TUNING, gaitFor, gaitSpeeds, jumpSpeed, leanStep, moveStep, newMoveState, playRate, wantedSpeed,
   type Gait, type GaitSpeeds, type MoveState, type Tuning,
@@ -16,6 +18,10 @@ import {
  * capsule), moved with weight (locomotion.ts), with feet placed on the ground (FootIK).
  *
  * Physics runs in fixed steps (`fixedStep`); drawing (`frame`) smooths between them.
+ *
+ * Falling fast from a height, or tripping (`trip`), the body becomes physics (an ActiveRagdoll): it
+ * flails, braces, lands and lies there, then gets up and you have it back. Caught on its feet, it
+ * stumbles and you have it back as soon as it's steady.
  */
 
 export interface MoveIntent {
@@ -27,7 +33,9 @@ export interface MoveIntent {
 }
 
 /** What the player is doing, for the readout and the animations. */
-export type Action = Gait | "jump" | "fall" | "land" | "slide";
+export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "getup";
+
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** the built-in clip for each gait */
 const CLIPS: Record<Gait, string> = { idle: "Idle_Loop", walk: "Walk_Loop", jog: "Jog_Fwd_Loop", sprint: "Sprint_Loop" };
@@ -92,6 +100,13 @@ export class Player {
   private jumpBuffer = 0;
   private sinceGround = 0;
   private landTimer = 0;
+  /** while the body is physics (a big fall, a trip) */
+  active: ActiveRagdoll | null = null;
+  /** how the body reacts when it's physics (shared with the panel) */
+  reflexes: ReflexSettings = REFLEXES;
+  /** seconds of getting up left (no control until it's done) */
+  gettingUp = 0;
+  private probe: GroundProbe | undefined;
   private jumpTimer = 0;
   private prev = new THREE.Vector3();
   private cur = new THREE.Vector3();
@@ -160,15 +175,81 @@ export class Player {
 
   /** Throw a punch (on the ground only). */
   attack(): void {
-    if (this.body.ground !== "ground" || this.landTimer > 0) return;
+    if (this.body.ground !== "ground" || this.landTimer > 0 || this.active || this.gettingUp > 0) return;
     this.punch.start();
     // pick the target now, so the body can square up and step in from the start
     const c = this.character, m = this.move;
     if (this.aim) this.aimPoint = this.aim(c.root.position, new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading)), this.punch.reach(c));
   }
 
+  /**
+   * Trip: the feet are caught and the body carries on, so it stumbles (walking), or goes down
+   * (running). Standing still, it's a shove from behind.
+   */
+  trip(): void {
+    if (this.active || this.gettingUp > 0) return;
+    const m = this.move;
+    const speed = Math.hypot(m.vx, m.vz);
+    const a = this.goPhysical("balance");
+    if (!a) return;
+    const fwd = speed > 0.3 ? new THREE.Vector3(m.vx / speed, 0, m.vz / speed) : new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading));
+    const r = a.ragdoll;
+    if (speed > 0.3) {
+      // the feet stop: a backward push at each foot
+      for (const s of ["l", "r"]) {
+        const at = r.where(`foot_${s}`, new THREE.Vector3());
+        a.hit({ x: -fwd.x * speed * 3, y: 0, z: -fwd.z * speed * 3 }, at, 0);
+      }
+      a.hit({ x: 0, y: 0, z: 0 }, r.where("chest", new THREE.Vector3()), Math.min(1, 0.35 + speed * 0.15));
+    } else a.hit(fwd.multiplyScalar(45), r.where("chest", new THREE.Vector3()), 0.6);
+  }
+
+  /** The body becomes physics, starting as `start`. */
+  private goPhysical(start: Reflex): ActiveRagdoll | null {
+    const c = this.character, b = this.body, m = this.move;
+    if (this.active) return this.active;
+    c.root.updateMatrixWorld(true);
+    this.active = new ActiveRagdoll(this.world, c.boneMap, {
+      mass: c.mass,
+      facing: new THREE.Quaternion().setFromAxisAngle(UP, m.heading),
+      velocity: { x: m.vx, y: b.velocity.y, z: m.vz },
+      ground: this.probe,
+      pose: c.clip("Idle_Loop"),
+      settings: this.reflexes,
+      start,
+    });
+    // the capsule goes out of the way (it isn't stepped while the body is physics)
+    b.teleport({ x: b.position.x, y: b.position.y - 500, z: b.position.z });
+    this.punch.undo();
+    this.aimPoint = null;
+    this.action = "physical";
+    return this.active;
+  }
+
+  /** From physics back to you: on its feet straight away, or the get-up clip from lying down. */
+  private handBack(lying: boolean): void {
+    const a = this.active!, c = this.character, m = this.move;
+    m.heading = lying ? getUpFrom(c, a) : standFrom(c, a, this.clips.idle);
+    a.dispose();
+    this.active = null;
+    const at = c.root.position.clone();
+    this.body.teleport(at);
+    m.vx = m.vz = 0;
+    m.leanFwd = m.leanSide = 0;
+    this.prev.copy(at);
+    this.cur.copy(at);
+    this.smoothY = at.y;
+    this.airTime = 0;
+    this.ik.release();
+    this.ikWeight = 0;
+    this.gettingUp = lying ? c.clipLength("LayToIdle") : 0.2;
+    this.action = lying ? "getup" : "idle";
+  }
+
   /** Back to where it started, standing still. */
   respawn(at: THREE.Vector3 = this.start, heading?: number): void {
+    if (this.active) { this.active.dispose(); this.active = null; }
+    this.gettingUp = 0;
     this.body.teleport(at);
     this.move.vx = this.move.vz = 0;
     this.move.leanFwd = this.move.leanSide = 0;
@@ -183,6 +264,13 @@ export class Player {
   /** One fixed physics step. */
   fixedStep(dt: number): void {
     const b = this.body, m = this.move, c = this.character;
+    if (this.active) {
+      this.active.settings = this.reflexes;
+      this.active.step(dt);
+      this.intent.jump = false;
+      return;
+    }
+    this.gettingUp = Math.max(0, this.gettingUp - dt);
     this.gaits = gaitSpeeds(this.natural, this.tuning);
     const grounded = b.ground === "ground";
     this.sinceGround = grounded ? 0 : this.sinceGround + dt;
@@ -191,7 +279,7 @@ export class Player {
     this.jumpTimer = Math.max(0, this.jumpTimer - dt);
 
     // what speed is asked for: going up (slopes, stairs) is slower, down a little quicker
-    const amount = Math.min(1, Math.hypot(this.intent.x, this.intent.z));
+    const amount = this.gettingUp > 0 ? 0 : Math.min(1, Math.hypot(this.intent.x, this.intent.z));
     let speed = wantedSpeed(amount, this.intent.mode, this.gaits, { mass: c.mass, weight: c.params.weight });
     if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
     if (this.landTimer > 0) speed *= 0.35;
@@ -217,7 +305,7 @@ export class Player {
     }
     leanStep(m, acc.ax, acc.az, dt, this.gaits, this.world.gravity, this.tuning);
 
-    const canJump = this.jumpBuffer > 0 && this.sinceGround < COYOTE && this.jumpTimer <= 0 && this.landTimer < 0.1;
+    const canJump = this.jumpBuffer > 0 && this.sinceGround < COYOTE && this.jumpTimer <= 0 && this.landTimer < 0.1 && this.gettingUp <= 0;
     const jump = canJump ? jumpSpeed(c.mass, this.world.gravity, this.tuning) : 0;
     this.prev.set(b.position.x, b.position.y, b.position.z);
     // coyote time: a jump just after running off an edge still counts
@@ -243,6 +331,8 @@ export class Player {
     this.airTime = b.ground === "air" ? this.airTime + dt : 0;
     this.intent.jump = false;
     if (jumped) this.jumpStarted();
+    // falling too fast to land on your feet: the body takes over
+    if (b.ground === "air" && b.velocity.y < -this.reflexes.fallSpeed) this.goPhysical("air");
   }
 
   private jumpStarted(): void {
@@ -256,6 +346,21 @@ export class Player {
    */
   frame(dt: number, alpha: number, ground: GroundProbe): void {
     const c = this.character, b = this.body, m = this.move;
+    this.probe = ground;
+    if (this.active) {
+      // the physics has the body: the bones follow it, the camera follows the hips
+      const a = this.active;
+      a.pose();
+      // the root (which the camera follows) where the feet would be under the hips: the floor when
+      // lying there, under the body while it's in the air
+      const pelvisY = a.ragdoll.where("pelvis", new THREE.Vector3()).y;
+      a.spot(c.root.position);
+      c.root.position.y = Math.max(c.root.position.y, pelvisY - a.standHeight);
+      this.action = "physical";
+      if (a.recovered) this.handBack(false);
+      else if (a.resting || a.age > 12) this.handBack(true);
+      return;
+    }
     const x = this.prev.x + (this.cur.x - this.prev.x) * alpha;
     const z = this.prev.z + (this.cur.z - this.prev.z) * alpha;
     const y = this.prev.y + (this.cur.y - this.prev.y) * alpha;
@@ -272,7 +377,7 @@ export class Player {
     c.update(dt);
 
     // feet on the ground (fade out in the air)
-    const wantIK = this.footIK && b.ground !== "air" ? 1 : 0;
+    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" ? 1 : 0;
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
     this.ik.apply(ground, this.ikWeight, dt, this.feet);
 
@@ -293,6 +398,11 @@ export class Player {
 
   private animate(dt: number): void {
     const c = this.character, b = this.body, m = this.move;
+    // getting up: the clip plays out
+    if (this.action === "getup") {
+      if (this.gettingUp > 0) return;
+      this.action = "idle";
+    }
     const speed = Math.hypot(m.vx, m.vz);
     if (b.ground === "air") {
       // a jump plays its take-off, then hangs; walking off an edge only "falls" after a moment
@@ -343,6 +453,7 @@ export class Player {
   }
 
   dispose(): void {
+    this.active?.dispose();
     this.body.dispose();
     this.character.dispose();
   }

@@ -68,9 +68,12 @@ async function start(): Promise<void> {
   const player = new Player(assets, world, fromSeed(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
   player.feet = settings.feet;
+  player.reflexes = settings.reflexes;
   scene.add(player.character.root);
 
   const crowd = new Crowd(scene, assets, world);
+  crowd.ground = course.ground;
+  crowd.reflexes = settings.reflexes;
   let crowdSeed = 1;
   crowd.fill(30, crowdSeed);
 
@@ -109,6 +112,7 @@ async function start(): Promise<void> {
     readout: on => { hud.visible = on; },
     changed: () => world.setGravity(settings.gravity),
     mixamo: on => player.useMixamo(on),
+    trip: () => player.trip(),
   }, player.mixamoClips.map(g => `${g}`));
 
   const clips = [...assets.clips.keys()].filter(n => n !== "A_TPose").sort();
@@ -153,7 +157,8 @@ async function start(): Promise<void> {
     const side = player.punch.side === "l" ? "Jab" : "Cross";
     const hit = crowd.strike(fist, dir, impulse, player.character.root.position, settings.fight, elbow);
     if (hit) {
-      player.lastStrike = `${side} → ${hit.part}${hit.knockedDown ? " · <b>knocked down</b>" : ""} (${impulse.toFixed(0)} N·s on ${hit.who.c.mass} kg)`;
+      const what = { stagger: "staggered", fall: "<b>knocked down</b>", knockout: "<b>knocked out</b>" }[hit.outcome];
+      player.lastStrike = `${side} → ${hit.part} · ${what} (${impulse.toFixed(0)} N·s on ${hit.who.c.mass} kg)`;
       return;
     }
     const j = dir.clone().setY(0.1).normalize().multiplyScalar(impulse);
@@ -194,6 +199,7 @@ async function start(): Promise<void> {
     if (input.tapped("KeyP")) tools.setPaused(!paused);
     if (input.tapped("Period")) { if (!paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
+    if (input.tapped("KeyG") && !paused) player.trip();
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);
@@ -207,6 +213,11 @@ async function start(): Promise<void> {
       jump: ctl.jump,
     });
     if (ctl.punch && !paused) player.attack();
+    // running into people knocks them about
+    if (!player.active && !paused) {
+      const bw = crowd.barge(player.character.root.position, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
+      if (bw) player.lastStrike = `Barged into someone (${bw.c.mass} kg)`;
+    }
     hud.setDevice(ctl.device, input.mouseLook);
     crowd.avoid.copy(player.character.root.position);
 
@@ -239,7 +250,7 @@ async function start(): Promise<void> {
     // keep the sun's shadows around the player
     sun.position.set(p.x + 14, p.y + 22, p.z + 10);
     sun.target.position.set(p.x, p.y, p.z);
-    physicsView.update(player, crowd.capsules);
+    physicsView.update(player, crowd.capsules, [...(player.active ? [player.active] : []), ...crowd.bodies]);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused);
     renderer.render(scene, camera);
     input.endFrame();

@@ -37,7 +37,7 @@ export class Hud {
     const k = (s: string) => `<kbd>${s}</kbd>`;
     this.help.innerHTML = device === "controller"
       ? `${k("L")} walk · ${k("R")} look · ${k("RT")}/${k("L3")} run · ${k("A")} jump · ${k("X")} punch`
-      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · ${k("G")} trip · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
         + `<br>${k("1")}–${k("7")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
   }
 
@@ -67,11 +67,13 @@ export class Hud {
     const deg = (r: number) => `${r >= 0 ? "" : "−"}${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
     const row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
     this.rows.innerHTML =
-      row("Doing", `<b>${paused ? "Paused · " : ""}${p.action === "sprint" ? "run" : p.action}</b>`) +
+      row("Doing", `<b>${paused ? "Paused · " : ""}${p.active ? `physics: ${p.active.state}` : p.action === "sprint" ? "run" : p.action}</b>`) +
       row("Speed", `${speed.toFixed(2)} m/s <small>(${(speed * 3.6).toFixed(1)} km/h)</small>`) +
       row("Gaits", `walk ${p.gaits.walk.toFixed(2)} · run ${p.gaits.sprint.toFixed(2)} m/s`) +
       row("Ground", `${b.ground === "ground" ? "standing" : b.ground === "steep" ? "too steep" : `in the air ${p.airTime.toFixed(2)} s`} · slope ${slope}`) +
-      row("Height", `${b.position.y.toFixed(2)} m · fall ${Math.max(0, -b.velocity.y).toFixed(1)} m/s`) +
+      (p.active
+        ? row("Body", `${p.active.debug.why ? `fell: ${p.active.debug.why} · ` : ""}steps ${Math.round(p.active.steps)} · lean ${p.active.debug.tilt.toFixed(0)}°`)
+        : row("Height", `${b.position.y.toFixed(2)} m · fall ${Math.max(0, -b.velocity.y).toFixed(1)} m/s`)) +
       row("Landed", `${p.lastLanding.toFixed(1)} m/s`) +
       row("Lean", `fwd ${deg(m.leanFwd)} · side ${deg(m.leanSide)}`) +
       row("Hips", `${(p.ik.drop * 100).toFixed(0)} cm`) +

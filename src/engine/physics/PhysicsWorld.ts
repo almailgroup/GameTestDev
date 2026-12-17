@@ -31,6 +31,8 @@ export interface BodyOptions {
   group?: { filter: JoltNS.GroupFilter; id: number; sub: number };
   /** linear and angular damping (dynamic bodies; default 0.1 and 0.2) */
   damping?: { linear: number; angular: number };
+  /** may it fall asleep when it stops moving (default true) */
+  sleep?: boolean;
 }
 
 let loading: Promise<Jolt> | null = null;
@@ -173,6 +175,33 @@ export class PhysicsWorld {
     this.bodies.ActivateBody(body.GetID());
   }
 
+  /** Push a body with a force (N) for the next step, at a point if given (which also turns it). */
+  force(body: Body, f: V3, at?: V3): void {
+    const J = this.J;
+    const v = new J.Vec3(f.x, f.y, f.z);
+    if (at) {
+      const p = new J.RVec3(at.x, at.y, at.z);
+      this.bodies.AddForce(body.GetID(), v, p, J.EActivation_Activate);
+      J.destroy(p);
+    } else this.bodies.AddForce(body.GetID(), v, J.EActivation_Activate);
+    J.destroy(v);
+  }
+
+  /** Turn a body with a torque (N·m) for the next step. */
+  torque(body: Body, t: V3): void {
+    const J = this.J;
+    const v = new J.Vec3(t.x, t.y, t.z);
+    this.bodies.AddTorque(body.GetID(), v, J.EActivation_Activate);
+    J.destroy(v);
+  }
+
+  /** A body's spin, rad/s about each axis. */
+  spin(body: Body, out: V3): V3 {
+    const v = body.GetAngularVelocity();
+    out.x = v.GetX(); out.y = v.GetY(); out.z = v.GetZ();
+    return out;
+  }
+
   /** A body's velocity, m/s. */
   velocity(body: Body, out: V3): V3 {
     const v = body.GetLinearVelocity();
@@ -217,6 +246,7 @@ export class PhysicsWorld {
       settings.mLinearDamping = o.damping?.linear ?? 0.1;
       settings.mAngularDamping = o.damping?.angular ?? 0.2;
     }
+    if (o.sleep === false) settings.mAllowSleeping = false;
     if (o.group) {
       const g = new J.CollisionGroup(o.group.filter, o.group.id, o.group.sub);
       settings.mCollisionGroup = g;

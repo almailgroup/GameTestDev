@@ -2,6 +2,7 @@ import { FOOT_IK, type FootIKSettings } from "../engine/animation/FootIK";
 import { CAMERA, type CameraSettings } from "../engine/core/FollowCamera";
 import { TUNING, type Tuning } from "../engine/player/locomotion";
 import { PUNCH, type PunchSettings } from "../engine/combat/Punch";
+import { REFLEXES, type ReflexSettings } from "../engine/ragdoll/ActiveRagdoll";
 import { FIGHT, type FightSettings } from "./crowd/Crowd";
 
 /**
@@ -16,13 +17,15 @@ export interface DevSettings {
   camera: CameraSettings;
   punch: PunchSettings;
   fight: FightSettings;
+  /** how bodies react when they're physics (hit, tripped, falling) */
+  reflexes: ReflexSettings;
   /** m/s² */
   gravity: number;
 }
 
 const KEY = "gametestdev.settings.v4";
 
-export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, punch: { ...PUNCH }, fight: { ...FIGHT }, gravity: 9.81 });
+export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, punch: { ...PUNCH }, fight: { ...FIGHT }, reflexes: { ...REFLEXES }, gravity: 9.81 });
 
 /** Copy known numbers from `from` into `into` (ignoring anything unknown or not a number). */
 function merge<T extends object>(into: T, from: unknown): void {
@@ -41,6 +44,7 @@ export function apply(into: DevSettings, from: unknown): void {
   merge(into.camera, f.camera);
   merge(into.punch, f.punch);
   merge(into.fight, f.fight);
+  merge(into.reflexes, f.reflexes);
   if (typeof f.gravity === "number" && f.gravity > 0) into.gravity = f.gravity;
 }
 

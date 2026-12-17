@@ -3,8 +3,10 @@ import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { fromSeed, rng } from "../../engine/character/params";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
+import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
-import { Ragdoll } from "../../engine/ragdoll/Ragdoll";
+import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdoll/ActiveRagdoll";
+import { getUpFrom, standFrom } from "../../engine/ragdoll/handBack";
 
 /**
  * People walking around the plain south of the course: each made from a seed, wandering between
@@ -14,9 +16,10 @@ import { Ragdoll } from "../../engine/ragdoll/Ragdoll";
  * Each has a capsule in the physics world that moves with them (kinematic: they push, they aren't
  * pushed), so the player bumps into them.
  *
- * Punched, they stagger back (pushed by the punch's momentum) and lose balance; hit hard enough, or
- * again before they've recovered, they go limp: a ragdoll that falls under gravity, then gets up from
- * however it landed and runs off.
+ * Punched or barged into, they become physical: an active ragdoll (engine/ragdoll/ActiveRagdoll) that
+ * takes the blow, staggers and steps to catch itself. If that's enough they get their balance back and
+ * run off; if not (a hard blow, or one too many) they fall, bracing with their arms, or drop limp if
+ * knocked out by a blow to the head. Once down and still they get up from however they landed.
  */
 
 const WALKS = ["Walk_Loop", "Walk_Loop", "Walk_Loop", "Walk_Formal_Loop", "Walk_Carry_Loop", "Jog_Fwd_Loop"] as const;
@@ -28,7 +31,7 @@ const ZONE = { min: 3, max: 26 };
 export interface Walker {
   c: Character;
   seed: number;
-  mode: "walk" | "stand" | "lineup" | "held" | "hurt" | "down" | "getup";
+  mode: "walk" | "stand" | "lineup" | "held" | "physical" | "getup";
   walk: string;
   idle: string;
   pace: number;
@@ -39,12 +42,14 @@ export interface Walker {
   slot?: THREE.Vector2;
   /** their capsule in the physics world */
   body?: Body;
-  /** how close to falling over they are, 0 … 1 (punches add to it; it wears off) */
+  /** how close to falling over they are, 0 … 1 (blows add to it; it wears off) */
   balance: number;
-  /** how fast a blow is pushing them, m/s on the ground */
+  /** how fast they're sliding to a stop, m/s on the ground (just after standing up) */
   knock: THREE.Vector2;
-  /** while knocked down */
-  ragdoll?: Ragdoll;
+  /** while their body is physics (hit, stumbling, falling, down) */
+  active?: ActiveRagdoll;
+  /** seconds until they can be barged into again */
+  bumped: number;
   /** where the last blow came from */
   from: THREE.Vector3;
   /** running away from a fight */
@@ -56,7 +61,7 @@ export interface Strike {
   who: Walker;
   part: "head" | "chest" | "belly";
   point: THREE.Vector3;
-  knockedDown: boolean;
+  outcome: Outcome;
 }
 
 export interface FightSettings {
@@ -66,6 +71,9 @@ export interface FightSettings {
 
 export const FIGHT: FightSettings = { toughness: 1 };
 
+/** What a blow did to them. */
+export type Outcome = "stagger" | "fall" | "knockout";
+
 export class Crowd {
   readonly people: Walker[] = [];
   private time = 0;
@@ -73,12 +81,16 @@ export class Crowd {
 
   /** the player, steered around */
   readonly avoid = new THREE.Vector3(1e6, 0, 1e6);
+  /** the floor, for bodies that are physics */
+  ground?: GroundProbe;
+  /** how their bodies react (shared with the panel) */
+  reflexes: ReflexSettings = REFLEXES;
 
   constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets, private readonly world?: PhysicsWorld) {}
 
   /** Replace everyone with `count` new people, from seeds derived from `seed`. */
   fill(count: number, seed: number): void {
-    for (const w of this.people) { w.ragdoll?.dispose(); w.c.dispose(); if (w.body) this.world?.remove(w.body); }
+    for (const w of this.people) { w.active?.dispose(); w.c.dispose(); if (w.body) this.world?.remove(w.body); }
     this.people.length = 0;
     const r = rng(seed);
     for (let i = 0; i < count; i++) {
@@ -99,6 +111,7 @@ export class Crowd {
         knock: new THREE.Vector2(),
         from: new THREE.Vector3(),
         fleeing: false,
+        bumped: 0,
       };
       c.root.rotation.y = walker.heading;
       c.play(walker.walk, 0, walker.pace);
@@ -142,6 +155,7 @@ export class Crowd {
 
   /** Stop someone where they are (while they're being edited), or let them go again. */
   hold(w: Walker, on: boolean): void {
+    if (w.active) this.release(w);
     if (on) {
       w.mode = "held";
       w.c.play("Idle_Loop", 0.3);
@@ -149,7 +163,7 @@ export class Crowd {
   }
 
   private fighting(w: Walker): boolean {
-    return w.mode === "hurt" || w.mode === "down" || w.mode === "getup";
+    return w.mode === "physical" || w.mode === "getup";
   }
 
   private wander(w: Walker): void {
@@ -165,21 +179,24 @@ export class Crowd {
     for (const w of this.people) {
       const p = w.c.root.position;
       me.set(p.x, p.z);
-      w.balance = Math.max(0, w.balance - 0.35 * dt);
-      if (w.mode === "down") {
-        // a ragdoll: the physics moves the body (see physicsStep); here the bones follow it
-        w.ragdoll!.pose();
-        if ((w.ragdoll!.still > 0.8 && w.ragdoll!.age > 1.5) || w.ragdoll!.age > 7) this.getUp(w);
+      w.balance = Math.max(0, w.balance - 0.12 * dt);
+      w.bumped = Math.max(0, w.bumped - dt);
+      if (w.mode === "physical") {
+        // the physics moves the body (see physicsStep); here the bones follow it
+        const a = w.active!;
+        a.pose();
+        a.spot(p);
+        if (a.recovered) this.standUp(w);
+        else if (a.resting || a.age > 9) this.getUp(w);
         continue;
       }
-      if (w.mode === "hurt" || w.mode === "getup") {
-        // pushed by the blow, slowing on the ground's grip; facing where it came from
+      if (w.mode === "getup") {
+        // getting up, or just got their balance back; a moment, then away
         const k = w.knock;
         p.x += k.x * dt;
         p.z += k.y * dt;
         const sp = k.length();
         if (sp > 0) k.multiplyScalar(Math.max(0, sp - 5 * dt) / sp);
-        if (w.mode === "hurt") this.turnTo(w, Math.atan2(w.from.x - p.x, w.from.z - p.z), dt, 4);
         if (this.time > w.until) this.flee(w);
         w.c.update(dt);
         continue;
@@ -236,9 +253,13 @@ export class Crowd {
     for (const w of this.people) if (w.body) this.world.moveKinematic(w.body, w.c.root.position, q, dt);
   }
 
-  /** Once per physics step: the ragdolls keep track of whether they've come to rest. */
+  /** Once per physics step: the bodies that are physics think and push. */
   physicsStep(dt: number): void {
-    for (const w of this.people) w.ragdoll?.tick(dt);
+    for (const w of this.people) {
+      if (!w.active) continue;
+      w.active.settings = this.reflexes;
+      w.active.step(dt);
+    }
   }
 
   /**
@@ -248,7 +269,7 @@ export class Crowd {
   aim(from: THREE.Vector3, fwd: THREE.Vector3, reach?: { shoulder: THREE.Vector3; length: number }, range = 1.6, cone = 0.9): { who: Walker; point: THREE.Vector3 } | null {
     let best: Walker | null = null, bestScore = Infinity;
     for (const w of this.people) {
-      if (w.mode === "down" || w.mode === "getup") continue;
+      if (w.mode === "getup" || (w.active && w.active.state !== "balance")) continue;
       const p = w.c.root.position;
       const dx = p.x - from.x, dz = p.z - from.z;
       const d = Math.hypot(dx, dz);
@@ -278,7 +299,7 @@ export class Crowd {
     // the fist and forearm drive through: what's touching the line from the elbow to the fist
     const line = new THREE.Line3(elbow ?? fist, fist);
     for (const w of this.people) {
-      if (w.mode === "down") continue;
+      if (w.active && w.active.state !== "balance") continue;
       const p = w.c.root.position;
       if (Math.hypot(p.x - fist.x, p.z - fist.z) > 1.2) continue;
       const k = w.c.params.height / 175;
@@ -291,85 +312,112 @@ export class Crowd {
         line.closestPointToPoint(v, true, near);
         // the fist itself is about 5 cm across
         const d = v.distanceTo(near) - r * k - 0.05;
-        if (d < 0.04 && d < bestD) { bestD = d; hit = { who: w, part, point: near.clone(), knockedDown: false }; }
+        if (d < 0.04 && d < bestD) { bestD = d; hit = { who: w, part, point: near.clone(), outcome: "stagger" }; }
       }
     }
     if (!hit) return null;
     const w = hit.who;
     const m = w.c.mass;
     w.from.copy(from);
-    // momentum: the punch's impulse pushes the whole body back (most of a blow goes into the body)
-    const push = new THREE.Vector2(dir.x, dir.z);
-    if (push.lengthSq() > 0) push.normalize().multiplyScalar(impulse / m);
-    // balance: a blow to the head rocks you more than one to the body; heavier people take more
-    w.balance += (impulse / m) * (hit.part === "head" ? 1.6 : hit.part === "chest" ? 1 : 1.2) / Math.max(0.2, s.toughness);
-    if (w.balance >= 1) {
-      this.knockDown(w, dir, impulse, hit.point);
-      hit.knockedDown = true;
-    } else {
-      w.mode = "hurt";
-      w.knock.add(push.multiplyScalar(1.6));
-      const clip = hit.part === "head" ? "Hit_Head" : "Hit_Chest";
-      w.c.play(clip, 0.05, 1.1);
-      w.until = this.time + Math.max(0.5, w.c.clipLength(clip) / 1.1);
-    }
+    // how much it rocks them: the speed the blow would give the whole body, more to the head (and
+    // heavier people take more)
+    const stun = (impulse / m) * (hit.part === "head" ? 1.5 : hit.part === "chest" ? 0.9 : 1.1) / Math.max(0.2, s.toughness);
+    w.balance += stun;
+    hit.outcome = w.balance >= 1 ? (hit.part === "head" && stun > 1.05 ? "knockout" : "fall") : "stagger";
+    // the push: the fist's momentum, a little upwards (a punch lands on the way up as much as across)
+    const j = dir.clone().setY(Math.max(dir.y, 0.1)).normalize().multiplyScalar(impulse);
+    this.blow(w, j, hit.point, hit.outcome === "stagger" ? Math.min(0.85, stun) : 1);
+    if (hit.outcome === "knockout") w.active?.knockOut();
+    if (hit.outcome !== "stagger") w.balance = 0;
     return hit;
   }
 
-  /** Go limp: the body becomes a ragdoll, moving as they were, with the blow's push where it landed. */
-  private knockDown(w: Walker, dir: THREE.Vector3, impulse: number, at: THREE.Vector3): void {
+  /**
+   * Running into people: whoever the player (at `at`, moving at `vel`, of `mass` kg and `radius` m)
+   * is moving into fast enough gets barged, stumbling (or falling, at a sprint). Returns who.
+   */
+  barge(at: THREE.Vector3, vel: THREE.Vector3, mass: number, radius: number): Walker | null {
+    const speed = Math.hypot(vel.x, vel.z);
+    if (speed < 2.2) return null;
+    for (const w of this.people) {
+      if (w.bumped > 0 || w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) continue;
+      const p = w.c.root.position;
+      const dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz);
+      const cap = capsuleFor(w.c.params.height / 100, w.c.params.weight, w.c.params.muscle, w.c.mass);
+      if (d < 1e-3) continue;
+      // how fast the player is closing on them; caught a moment before the capsules meet (meeting
+      // stops the player, and with it the speed that does the barging)
+      const closing = (vel.x * dx + vel.z * dz) / d;
+      if (closing < 2 || d > radius + cap.radius * 0.9 + 0.1 + closing * 0.08) continue;
+      w.bumped = 1.2;
+      w.from.copy(at);
+      // a shoulder into them: about half the player's momentum, at chest height
+      const share = mass / (mass + w.c.mass);
+      const j = new THREE.Vector3(dx / d, 0.05, dz / d).normalize().multiplyScalar(mass * closing * share * 0.55);
+      const chest = w.c.bone("spine_03")?.getWorldPosition(new THREE.Vector3()) ?? p.clone().setY(p.y + 1.3);
+      const stun = Math.min(1, (closing - 1.5) / 4.5) / Math.max(0.2, this.reflexes.balance);
+      w.balance += stun * 0.5;
+      this.blow(w, j, chest, w.balance >= 1 ? 1 : stun);
+      if (w.balance >= 1) w.balance = 0;
+      return w;
+    }
+    return null;
+  }
+
+  /** A blow lands: their body becomes physics (if it isn't), takes the push and loses balance. */
+  private blow(w: Walker, j: THREE.Vector3, at: THREE.Vector3, stun: number): void {
+    if (!w.active) this.goPhysical(w);
+    w.active?.hit(j, at, stun);
+  }
+
+  /** From animation to physics: an active ragdoll in the pose they're in, moving as they were. */
+  private goPhysical(w: Walker): void {
     if (!this.world) return;
     const c = w.c;
-    // how they were moving
-    const sp = w.mode === "walk" || w.mode === "lineup" ? c.speedOf(c.playing) * w.pace : 0;
+    const moving = w.mode === "walk" || w.mode === "lineup";
+    const sp = moving ? c.speedOf(c.playing) * w.pace : 0;
     const vel = { x: Math.sin(w.heading) * sp + w.knock.x, y: 0, z: Math.cos(w.heading) * sp + w.knock.y };
     if (w.body) { this.world.remove(w.body); w.body = undefined; }
     c.root.updateMatrixWorld(true);
-    const r = new Ragdoll(this.world, c.boneMap, { mass: c.mass, facing: c.root.getWorldQuaternion(new THREE.Quaternion()), velocity: vel });
-    // the blow: some where it landed, the rest through the chest (the body takes it together)
-    const j = dir.clone().setY(Math.max(dir.y, 0.15)).normalize().multiplyScalar(impulse);
-    r.hit(j.clone().multiplyScalar(0.4), at);
-    const chest = r.where("chest", new THREE.Vector3());
-    this.world.impulse(r.part("chest")!.body, j.clone().multiplyScalar(0.6), chest);
-    w.ragdoll = r;
-    w.mode = "down";
-    w.balance = 0;
+    w.active = new ActiveRagdoll(this.world, c.boneMap, {
+      mass: c.mass,
+      facing: c.root.getWorldQuaternion(new THREE.Quaternion()),
+      velocity: vel,
+      ground: this.ground,
+      pose: this.assets.clips.get("Idle_Loop"),
+      settings: this.reflexes,
+    });
+    w.mode = "physical";
     w.knock.set(0, 0);
   }
 
-  /** From the ragdoll back to their feet: the get-up clip, starting from how the body lies. */
+  /** Kept their feet: back to animation from the pose the body's in, a moment's pause, then away. */
+  private standUp(w: Walker): void {
+    w.heading = standFrom(w.c, w.active!);
+    this.release(w, false);
+    w.mode = "getup";
+    w.until = this.time + 0.5;
+  }
+
+  /** Done with the physics: free the ragdoll and give them their capsule back. */
+  private release(w: Walker, pose = true): void {
+    if (pose) w.active?.pose();
+    w.active?.dispose();
+    w.active = undefined;
+    if (this.world && !w.body) {
+      const c = w.c, cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
+      w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });
+    }
+  }
+
+  /** From lying there back to their feet: the get-up clip, starting from how the body lies. */
   private getUp(w: Walker): void {
-    const r = w.ragdoll!;
     const c = w.c;
-    const pelvis = r.where("pelvis", new THREE.Vector3());
-    const head = r.where("head", new THREE.Vector3());
-    // line the clip's lying body up with the ragdoll's: same direction pelvis to head, same place
-    c.root.rotation.set(0, 0, 0);
-    c.root.position.set(pelvis.x, 0, pelvis.z);
-    c.play("LayToIdle", 0);
-    c.update(0);
-    c.root.updateMatrixWorld(true);
-    const cp = c.bone("pelvis")!.getWorldPosition(new THREE.Vector3()), ch = c.bone("Head")!.getWorldPosition(new THREE.Vector3());
-    const heading = Math.atan2(head.x - pelvis.x, head.z - pelvis.z) - Math.atan2(ch.x - cp.x, ch.z - cp.z);
-    w.heading = heading;
-    c.root.rotation.y = heading;
-    c.root.updateMatrixWorld(true);
-    c.bone("pelvis")!.getWorldPosition(cp);
-    c.root.position.x += pelvis.x - cp.x;
-    c.root.position.z += pelvis.z - cp.z;
-    c.root.updateMatrixWorld(true);
-    // start from the ragdoll's pose and blend into the clip
-    r.pose();
-    c.recoverFrom(0.45);
-    r.dispose();
-    w.ragdoll = undefined;
+    w.heading = getUpFrom(c, w.active!);
+    this.release(w, false);
     w.mode = "getup";
     w.until = this.time + c.clipLength("LayToIdle");
     w.knock.set(0, 0);
-    if (this.world) {
-      const cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
-      w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });
-    }
   }
 
   /** Run off, away from whoever hit them. */
@@ -387,6 +435,11 @@ export class Crowd {
     w.c.play("Jog_Fwd_Loop", 0.25, 1);
   }
 
+  /** the bodies that are physics now, for the physics view */
+  get bodies(): ActiveRagdoll[] {
+    return this.people.flatMap(w => (w.active ? [w.active] : []));
+  }
+
   /** Everyone's capsule, for the physics view. */
   get capsules(): { pos: THREE.Vector3; radius: number; height: number }[] {
     return this.people.filter(w => w.body).map(w => {
@@ -397,7 +450,7 @@ export class Crowd {
 
   /** Rebuild someone's capsule after their body was edited. */
   refit(w: Walker): void {
-    if (!this.world || !w.body || w.ragdoll) return;
+    if (!this.world || !w.body || w.active) return;
     this.world.remove(w.body);
     const c = w.c, cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
     w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });

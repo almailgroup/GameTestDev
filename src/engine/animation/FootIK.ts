@@ -313,7 +313,7 @@ export class FootIK {
  * Bend thigh and shin so the foot reaches `target` (as near as it can). `left` is the body's left in
  * the world: a perfectly straight leg bends its knee forward around it.
  */
-export function solveTwoBone(leg: Leg, target: THREE.Vector3, left: THREE.Vector3): void {
+export function solveTwoBone(leg: { thigh: THREE.Object3D; calf: THREE.Object3D; foot: THREE.Object3D }, target: THREE.Vector3, left: THREE.Vector3): void {
   leg.thigh.getWorldPosition(A);
   leg.calf.getWorldPosition(B);
   leg.foot.getWorldPosition(C);

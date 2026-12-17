@@ -11,7 +11,9 @@ import type { Body, PhysicsWorld, V3 } from "../physics/PhysicsWorld";
  *
  * While it lies there, `pose()` writes the parts back onto the bones, so the body follows the physics.
  *
- * No muscles yet (that's milestone 3): this is what a knocked-out body does.
+ * Every joint also has a muscle: a motor that pulls it towards a target pose (`drive`), as strongly
+ * as its region's tone (`muscles`: 0 is limp, 1 is a person holding themselves up). Made limp, it's
+ * what a knocked-out body does; with tone, ActiveRagdoll uses it to stay up, stumble and break falls.
  */
 
 export type BoneMap = { get(name: string): THREE.Object3D | undefined };
@@ -57,9 +59,44 @@ for (const s of ["l", "r"]) {
 /** pairs of parts that touch and so mustn't collide with each other (besides parent and child) */
 const NO_COLLIDE: [string, string][] = [["thigh_l", "thigh_r"], ["upperarm_l", "head"], ["upperarm_r", "head"], ["upperarm_l", "spine"], ["upperarm_r", "spine"], ["thigh_l", "spine"], ["thigh_r", "spine"]];
 
-interface Part {
+/** Muscle groups, each with its own tone. */
+export type Region = "legs" | "spine" | "neck" | "arms";
+
+/**
+ * How stiff each joint's muscles are at full tone (N·m per radian, for a 75 kg, 1.75 m person; scaled
+ * by mass × height), and which region it belongs to. A stiffness k pulls back k × angle; it gives out at
+ * `GIVE` radians of error (the muscle's strongest pull), so a big push still bends a joint.
+ */
+const MUSCLE: Record<string, { region: Region; k: number }> = {
+  spine: { region: "spine", k: 900 }, chest: { region: "spine", k: 700 }, head: { region: "neck", k: 160 },
+  upperarm_l: { region: "arms", k: 130 }, upperarm_r: { region: "arms", k: 130 },
+  forearm_l: { region: "arms", k: 60 }, forearm_r: { region: "arms", k: 60 },
+  thigh_l: { region: "legs", k: 1100 }, thigh_r: { region: "legs", k: 1100 },
+  calf_l: { region: "legs", k: 1100 }, calf_r: { region: "legs", k: 1100 },
+  foot_l: { region: "legs", k: 300 }, foot_r: { region: "legs", k: 300 },
+};
+/** radians of error at which a muscle pulls its hardest */
+const GIVE = 0.6;
+/** seconds: damping as a share of stiffness (how quickly a muscle stops a swing) */
+const DAMP = 0.07;
+
+interface Muscle {
+  c: JoltNS.SwingTwistConstraint | JoltNS.HingeConstraint;
+  hinge: boolean;
+  region: Region;
+  k: number;
+  parent: Part;
+  child: Part;
+}
+
+export interface Part {
   def: PartDef;
   body: Body;
+  /** kg */
+  mass: number;
+  /** capsule radius and full length, m */
+  radius: number;
+  length: number;
   bone: THREE.Object3D;
   /** the bone's rotation and position in the part's own frame */
   boneQ: THREE.Quaternion;
@@ -69,7 +106,7 @@ interface Part {
 }
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), M = new THREE.Vector3();
-const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
+const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), TMP = new THREE.Quaternion();
 const Y = new THREE.Vector3(0, 1, 0);
 let nextGroup = 1;
 
@@ -80,11 +117,20 @@ export interface RagdollOptions {
   facing: THREE.Quaternion;
   /** every part starts moving at this velocity (m/s) */
   velocity?: V3;
+  /** keep the parts awake (an active ragdoll's muscles keep working) */
+  awake?: boolean;
 }
 
 export class Ragdoll {
   readonly parts: Part[] = [];
+  /** kg, all the parts */
+  readonly mass: number;
+  /** m, the body's height */
+  readonly height: number;
+  readonly muscleList: Muscle[] = [];
   private readonly constraints: JoltNS.Constraint[] = [];
+  private readonly tone: Record<Region, number> = { legs: 0, spine: 0, neck: 0, arms: 0 };
+  private readonly strength: number;
   private readonly filter: JoltNS.GroupFilterTable;
   /** seconds the whole body has been nearly still */
   still = 0;
@@ -103,6 +149,8 @@ export class Ragdoll {
     const head = get("Head").getWorldPosition(new THREE.Vector3());
     const feet = Math.min(get("foot_l").getWorldPosition(A).y, get("foot_r").getWorldPosition(B).y);
     const H = Math.max(0.8, head.y - feet + 0.12 * (head.y - feet));
+    this.height = H;
+    this.strength = (o.mass / 75) * (H / 1.75);
     this.filter = new J.GroupFilterTable(PARTS.length);
     (this.filter as unknown as { AddRef(): void }).AddRef();
     const index = new Map(PARTS.map((p, i) => [p.name, i]));
@@ -111,6 +159,7 @@ export class Ragdoll {
     const group = nextGroup++;
 
     const byName = new Map<string, Part>();
+    let total = 0;
     PARTS.forEach((def, i) => {
       get(def.from).getWorldPosition(A);
       get(def.to).getWorldPosition(B);
@@ -122,9 +171,11 @@ export class Ragdoll {
       const r = def.r * H;
       M.addVectors(A, B).multiplyScalar(0.5);
       Q.setFromUnitVectors(Y, D);
+      const mass = Math.max(0.5, def.mass * o.mass);
       const body = world.addCapsule(len / 2 - r * 0.5, r, M, {
         motion: "dynamic",
-        mass: Math.max(0.5, def.mass * o.mass),
+        mass,
+        sleep: !o.awake,
         rotation: { x: Q.x, y: Q.y, z: Q.z, w: Q.w },
         friction: 0.8,
         restitution: 0,
@@ -134,16 +185,18 @@ export class Ragdoll {
       const bone = get(def.bone);
       const inv = Q.clone().invert();
       const part: Part = {
-        def, body, bone,
+        def, body, bone, mass, radius: r, length: len,
         boneQ: inv.clone().multiply(bone.getWorldQuaternion(Q2)),
         boneP: bone.getWorldPosition(new THREE.Vector3()).sub(M).applyQuaternion(inv),
         fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(o.facing).applyQuaternion(inv),
       };
       this.parts.push(part);
       byName.set(def.name, part);
+      total += mass;
       if (o.velocity) world.setVelocity(body, o.velocity);
     });
 
+    this.mass = total;
     // the joints
     const left = new THREE.Vector3(1, 0, 0).applyQuaternion(o.facing);
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(o.facing);
@@ -174,7 +227,9 @@ export class Ragdoll {
         s.mTwistMinAngle = -def.joint.twist;
         s.mTwistMaxAngle = def.joint.twist;
         s.mMaxFrictionTorque = 0.5;
-        this.constraints.push(world.addConstraint(s, parent.body, part.body));
+        const c = world.addConstraint(s, parent.body, part.body);
+        this.constraints.push(c);
+        this.addMuscle(J.castObject(c, J.SwingTwistConstraint), false, parent, part);
         J.destroy(s); J.destroy(pos); J.destroy(twist); J.destroy(pl);
       } else {
         // a hinge: its axis is the one the joint bends around; the angle now is how bent it is
@@ -199,10 +254,102 @@ export class Ragdoll {
         s.mLimitsMin = Math.min(0, -bent - 0.05);
         s.mLimitsMax = Math.max(0, def.joint.max - bent);
         s.mMaxFrictionTorque = 0.5;
-        this.constraints.push(world.addConstraint(s, parent.body, part.body));
+        const c = world.addConstraint(s, parent.body, part.body);
+        this.constraints.push(c);
+        this.addMuscle(J.castObject(c, J.HingeConstraint), true, parent, part);
         J.destroy(s); J.destroy(pos); J.destroy(ax); J.destroy(n);
       }
     }
+  }
+
+  private addMuscle(c: Muscle["c"], hinge: boolean, parent: Part, child: Part): void {
+    const m = MUSCLE[child.def.name];
+    if (!m) return;
+    this.muscleList.push({ c, hinge, region: m.region, k: m.k * this.strength, parent, child });
+  }
+
+  /**
+   * How hard each region's muscles hold (0 limp … 1 normal; more is stiffer). Regions left out keep
+   * their tone.
+   */
+  muscles(tone: Partial<Record<Region, number>>): void {
+    const J = this.world.J;
+    for (const r of Object.keys(tone) as Region[]) this.tone[r] = Math.max(0, tone[r] ?? 0);
+    for (const m of this.muscleList) {
+      const t = this.tone[m.region];
+      const k = m.k * t;
+      const state = t > 1e-3 ? J.EMotorState_Position : J.EMotorState_Off;
+      const set = (ms: JoltNS.MotorSettings) => {
+        ms.mSpringSettings.mMode = J.ESpringMode_StiffnessAndDamping;
+        ms.mSpringSettings.mStiffness = k;
+        ms.mSpringSettings.mDamping = k * DAMP;
+        ms.mMaxTorqueLimit = k * GIVE;
+        ms.mMinTorqueLimit = -k * GIVE;
+      };
+      if (m.hinge) {
+        const h = m.c as JoltNS.HingeConstraint;
+        set(h.GetMotorSettings());
+        h.SetMotorState(state);
+      } else {
+        const st = m.c as JoltNS.SwingTwistConstraint;
+        set(st.GetSwingMotorSettings());
+        set(st.GetTwistMotorSettings());
+        st.SetSwingMotorState(state);
+        st.SetTwistMotorState(state);
+      }
+    }
+  }
+
+  /** a region's tone now */
+  toneOf(r: Region): number {
+    return this.tone[r];
+  }
+
+  /**
+   * Aim every muscle at a pose: `boneQ(name)` gives the world rotation that bone should have (any
+   * whole-body turn is ignored: only how each part sits on its parent matters).
+   */
+  drive(boneQ: (bone: string) => THREE.Quaternion | undefined): void {
+    const J = this.world.J;
+    for (const m of this.muscleList) {
+      const qp = boneQ(m.parent.bone.name), qc = boneQ(m.child.bone.name);
+      if (!qp || !qc) continue;
+      // the part's rotation is its bone's, less the bone's turn within the part
+      Q.copy(qp).multiply(TMP.copy(m.parent.boneQ).invert());
+      Q2.copy(qc).multiply(TMP.copy(m.child.boneQ).invert());
+      Q.invert().multiply(Q2);
+      const jq = new J.Quat(Q.x, Q.y, Q.z, Q.w);
+      m.c.SetTargetOrientationBS(jq);
+      J.destroy(jq);
+    }
+  }
+
+  /** The centre of mass, and (if `vel` is given) how fast it's moving. */
+  com(out: THREE.Vector3, vel?: THREE.Vector3): THREE.Vector3 {
+    out.set(0, 0, 0);
+    vel?.set(0, 0, 0);
+    for (const p of this.parts) {
+      this.world.read(p.body, A);
+      out.addScaledVector(A, p.mass);
+      if (vel) vel.addScaledVector(this.world.velocity(p.body, B), p.mass);
+    }
+    vel?.divideScalar(this.mass);
+    return out.divideScalar(this.mass);
+  }
+
+  /** A part's rotation now. */
+  rotation(name: string, out: THREE.Quaternion): THREE.Quaternion {
+    const p = this.part(name);
+    if (p) out.copy(quat(p.body));
+    return out;
+  }
+
+  /** Where a part's bone is now, and its rotation (the bone, not the capsule). */
+  boneAt(p: Part, pos: THREE.Vector3, rot: THREE.Quaternion): void {
+    const wq = quat(p.body);
+    this.world.read(p.body, A);
+    pos.copy(p.boneP).applyQuaternion(wq).add(A);
+    rot.copy(wq).multiply(p.boneQ);
   }
 
   /** The part nearest a point (where a blow landed). */

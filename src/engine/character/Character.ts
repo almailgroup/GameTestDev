@@ -264,6 +264,11 @@ export class Character {
     return this.bones.get(name);
   }
 
+  /** A clip by name. */
+  clip(name: string): THREE.AnimationClip | undefined {
+    return this.assets.clips.get(name);
+  }
+
   /** How long a clip lasts, seconds (0 if there's no such clip). */
   clipLength(name: string): number {
     return this.assets.clips.get(name)?.duration ?? 0;

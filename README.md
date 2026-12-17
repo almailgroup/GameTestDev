@@ -37,22 +37,39 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   steps kept in sync, so speeding up turns a walk into a run gradually. Each step plays at the rate
   that keeps the feet with the ground (about 1 cm/s of slide). The walk and run paces are sliders
   in the panel.
-- **Punching and ragdolls.** Click to punch: a jab, then a cross on a quick second click, with the
-  shoulders turning into it and the other hand guarding the face. The punch squares up to the
-  nearest person in front, aims for the face (or the chest if the face is out of reach) and steps in
-  if they're a little too far. A hit pushes them with the punch's momentum (35 N·s jab, 60 N·s cross)
-  and costs them balance by that impulse against their mass. Head hits count more, and heavier
-  people take more. A light hit makes them stagger. Once their balance runs out they go limp: a
-  14-part Jolt ragdoll (jointed capsules sized and weighted from their body, with knees and elbows
-  that only bend the right way) falls under gravity. When it comes to rest they get up from the way
-  they're lying and run off. Punches also knock crates and barrels about. The panel has "Punch
-  strength" and "How tough people are" sliders.
+- **Punching.** Click to punch: a jab, then a cross on a quick second click, with the shoulders
+  turning into it and the other hand guarding the face. The punch squares up to the nearest person
+  in front, aims for the face (or the chest if the face is out of reach) and steps in if they're a
+  little too far. A hit pushes them with the punch's momentum (35 N·s jab, 60 N·s cross) and costs
+  them balance by that impulse against their mass (head hits count more, heavier people take more).
+  Punches also knock crates and barrels about.
+- **Bodies that react with physics** (our own active ragdoll, the same idea as the euphoria
+  technology behind GTA's reactions, built from scratch; `src/engine/ragdoll/ActiveRagdoll.ts`).
+  Hit, barged into or tripped, a body becomes physics all the way through: a 14-part Jolt ragdoll
+  (jointed capsules sized and weighted from that person) whose joints have muscles, motors pulling
+  towards a target pose with a strength per body region. On top, behaviours decide the target pose
+  and the strength from what's happening to the body:
+  - **Balance:** holds a stance with the torso over the hips, tracks the centre of mass and the
+    "capture point" (where a foot must go to stop the body) and steps there to catch itself.
+  - **Fall:** once balance is lost the legs give, the arms reach for the floor where the body is
+    going, and the head is held up.
+  - **Flail:** falling from a height, arms wheel and legs pedal until just before landing.
+  - **Down:** a hard landing makes the muscles give out at once; then they let go bit by bit until
+    the body lies still. Face down, it rolls onto its back, then gets up.
+  - **Knocked out:** a hard blow to the head switches every muscle off.
+
+  A light punch makes someone stagger a step or two and recover; a few in a row, or one big one,
+  puts them down. Running into people at a run barges them. Falling faster than 9 m/s (about a 4 m
+  drop) or pressing `G` (trip) does the same to you, and you get control back once you're up. A
+  "balance assist" (forces standing reflexes would make: the hips held up, the body drawn over the
+  feet) helps it stand; it fades with how stunned the body is, so a big enough hit beats it.
+  The panel's "Body reactions" group tunes all of it.
 - **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
   through.
 - **Playtest tools** in the side panel: jump to any part of the course, pause, step one frame,
-  slow motion, a physics view (capsules, velocity, ground normal, feet), a readout with a speed graph,
+  slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
   them back as JSON.
 
@@ -64,6 +81,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | Hold `Shift` | Run (RT or a left stick press on a gamepad) |
 | `Space` | Jump |
 | Click | Punch (X / Square on a gamepad); a quick second click throws a one-two |
+| `G` | Trip: stumble at a walk, go down at a run, a shove from behind when standing |
+| Run into someone | Barge them |
 | Right-click | Choose someone to edit in the panel |
 | Drag, or double-click for mouse look | Look around; the wheel zooms |
 | `1`–`7` | Go to a part of the course |
@@ -120,7 +139,9 @@ Then open <http://localhost:5181>.
 | `src/engine/player/` | `Player` (physics, movement and animation together) and `locomotion.ts` (the movement maths, no dependencies) |
 | `src/engine/animation/FootIK.ts` | Feet on the ground: leg IK, hip drop, foot tilt, foot locking, catch-up steps |
 | `src/engine/combat/Punch.ts` | The punch: timing, shoulders, arm IK, the guard |
-| `src/engine/ragdoll/Ragdoll.ts` | The limp ragdoll: parts and joints from the skeleton, and the bones following it |
+| `src/engine/ragdoll/Ragdoll.ts` | The ragdoll: parts and joints from the skeleton, the muscles (joint motors), and the bones following it |
+| `src/engine/ragdoll/ActiveRagdoll.ts` | The body's behaviours: balance and catch steps, falling and bracing, flailing, lying down, rolling over |
+| `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
 | `src/playground/` | The test course, the crowd, the HUD, the physics view, the panel and its tools, and saved settings |

@@ -16,6 +16,8 @@ export interface ToolEvents {
   timeScale(v: number): void;
   physicsView(on: boolean): void;
   readout(on: boolean): void;
+  /** trip the player (G) */
+  trip(): void;
   /** play the Mixamo clips where there are any (false: the built-in ones) */
   mixamo(on: boolean): void;
   /** a setting changed (gravity needs passing on to the physics) */
@@ -45,7 +47,7 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
   const section = (name: string, ...kids: Node[]) => el("section", { class: "pn-sec" }, el("h2", {}, name), ...kids);
   const group = (name: string, ...kids: Node[]) => el("details", { class: "pn-group" }, el("summary", {}, name), ...kids);
   const deg = (r: number) => `${Math.round((r * 180) / Math.PI)}°`;
-  const m = s.move, f = s.feet, c = s.camera, pu = s.punch, fi = s.fight;
+  const m = s.move, f = s.feet, c = s.camera, pu = s.punch, fi = s.fight, rx = s.reflexes;
 
   // time
   let paused = false;
@@ -76,7 +78,9 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
   const sections = [
     section("Playtest",
       el("div", { class: "pn-grid" }, ...spots.map((sp, i) => el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.goTo(i) }, el("kbd", {}, sp.key), " ", sp.name))),
-      el("div", { class: "pn-line" }, el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.resetProps() }, "Put the crates back")),
+      el("div", { class: "pn-line" },
+        el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.resetProps() }, "Put the crates back"),
+        el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.trip() }, el("kbd", {}, "G"), " Trip")),
       el("div", { class: "pn-line pn-gap" }, pauseBtn, el("button", { class: "pn-btn", type: "button", onclick: () => { if (!paused) setPaused(true); ev.step(); } }, "Step")),
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Speed of everything", slowOut), slow, el("span", { class: "pn-ends" }, el("span", {}, "slow motion"), el("span", {}, "normal"))),
       view.row,
@@ -108,6 +112,15 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
       group("Fighting",
         number({ label: "Punch strength", min: 0.2, max: 4, step: 0.05, get: () => pu.strength, set: v => { pu.strength = v; }, show: v => `${Math.round(v * 100)}%` }),
         number({ label: "How tough people are", min: 0.3, max: 4, step: 0.05, get: () => fi.toughness, set: v => { fi.toughness = v; }, show: v => `${Math.round(v * 100)}%` }),
+      ),
+      group("Body reactions",
+        number({ label: "Muscle strength", min: 0, max: 2.5, step: 0.05, get: () => rx.muscle, set: v => { rx.muscle = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Fights to stay up", min: 0, max: 2.5, step: 0.05, get: () => rx.balance, set: v => { rx.balance = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Most steps to catch themselves", min: 0, max: 10, step: 1, get: () => rx.steps, set: v => { rx.steps = v; } }),
+        number({ label: "Leans this far before falling", min: 10, max: 70, step: 1, get: () => rx.giveUp, set: v => { rx.giveUp = v; }, show: v => `${v}°` }),
+        number({ label: "Arms brace a fall", min: 0, max: 1, step: 0.05, get: () => rx.brace, set: v => { rx.brace = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Comes round from a blow (per s)", min: 0.1, max: 3, step: 0.05, get: () => rx.recover, set: v => { rx.recover = v; } }),
+        number({ label: "Falling faster than this goes limp (m/s)", min: 4, max: 30, step: 0.5, get: () => rx.fallSpeed, set: v => { rx.fallSpeed = v; } }),
       ),
       group("Camera",
         number({ label: "Distance (m)", min: 1, max: 10, step: 0.1, get: () => c.distance, set: v => { c.distance = v; } }),
