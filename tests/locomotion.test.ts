@@ -96,6 +96,17 @@ describe("moving with weight", () => {
     expect(gaitFor(edge + 0.3, GAITS, "walk")).toBe("jog");
   });
 
+  it("with two gaits, goes straight from walking to running and back", () => {
+    const edge = (GAITS.walk + GAITS.sprint) / 2;
+    expect(gaitFor(GAITS.walk, GAITS, "idle", false)).toBe("walk");
+    expect(gaitFor(3.6, GAITS, "walk", false)).toBe(3.6 < edge ? "walk" : "sprint");
+    expect(gaitFor(edge + 0.3, GAITS, "walk", false)).toBe("sprint");
+    expect(gaitFor(edge - 0.05, GAITS, "sprint", false)).toBe("sprint");
+    expect(gaitFor(edge - 0.3, GAITS, "sprint", false)).toBe("walk");
+    // never the jog
+    for (let v = 0; v < 8; v += 0.1) expect(gaitFor(v, GAITS, "walk", false)).not.toBe("jog");
+  });
+
   it("plays animations at the speed of the feet", () => {
     expect(playRate(GAITS.jog, "jog", GAITS)).toBeCloseTo(1);
     expect(playRate(GAITS.jog * 1.2, "jog", GAITS)).toBeCloseTo(1.2);

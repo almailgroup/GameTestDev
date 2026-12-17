@@ -160,17 +160,22 @@ export function jumpSpeed(mass: number, g: number, t: Tuning = TUNING): number {
  * Which animation suits this speed, keeping the current one near the boundaries so it doesn't
  * flicker between two.
  */
-export function gaitFor(speed: number, gaits: GaitSpeeds, current: Gait): Gait {
+export function gaitFor(speed: number, gaits: GaitSpeeds, current: Gait, jog = true): Gait {
   const hold = 0.15;
-  const toWalk = 0.12, walkJog = (gaits.walk + gaits.jog) / 2, jogSprint = (gaits.jog + gaits.sprint) / 2;
+  const toWalk = 0.12;
+  // without a jog, walking turns straight into running halfway between the two speeds
+  const walkJog = jog ? (gaits.walk + gaits.jog) / 2 : (gaits.walk + gaits.sprint) / 2;
+  const jogSprint = jog ? (gaits.jog + gaits.sprint) / 2 : walkJog;
   const band = (g: Gait) => (g === "idle" ? 0 : g === "walk" ? 1 : g === "jog" ? 2 : 3);
   const raw: Gait = speed < toWalk ? "idle" : speed < walkJog ? "walk" : speed < jogSprint ? "jog" : "sprint";
+  if (!jog && current === "jog") return raw;
   if (raw === current) return raw;
   const edges = [toWalk, walkJog, jogSprint];
   const a = band(raw), b = band(current);
   // the edge between the two bands: only switch once clearly past it
   const edge = edges[Math.min(a, b)]!;
-  if (Math.abs(speed - edge) < (a === 0 || b === 0 ? 0.05 : hold) && Math.abs(a - b) === 1) return current;
+  const next = jog ? Math.abs(a - b) === 1 : Math.abs(a - b) === 1 || (Math.min(a, b) === 1 && Math.max(a, b) === 3);
+  if (Math.abs(speed - edge) < (a === 0 || b === 0 ? 0.05 : hold) && next) return current;
   return raw;
 }
 

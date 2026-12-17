@@ -51,6 +51,8 @@ export class Player {
   gaits: GaitSpeeds = { walk: 1.2, jog: 3.6, sprint: 6.5 };
   /** false to stop the feet looking for the ground */
   footIK = true;
+  /** false: two gaits, walk and run (the sprint clip); true adds a jog between them */
+  jog = false;
   /** the clip each gait plays */
   clips: Record<Gait, string> = { ...CLIPS };
   /** an animation the playground asked for, played while standing still ("" = none) */
@@ -251,7 +253,7 @@ export class Player {
       if (this.action !== "land") { this.action = "land"; c.play("Jump_Land", 0.08, 1.2); }
       return;
     }
-    this.gait = gaitFor(speed, this.gaits, this.gait);
+    this.gait = gaitFor(speed, this.gaits, this.gait, this.jog);
     if (this.override && this.gait === "idle") {
       this.action = "idle";
       c.play(this.override, 0.25);

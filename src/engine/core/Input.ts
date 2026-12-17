@@ -1,18 +1,18 @@
 /**
  * Keyboard, mouse and controller, read once a frame into one set of controls.
  *
- * Keyboard: WASD or arrows to move, Shift to sprint, C (or Ctrl) to walk, Space to jump.
+ * Keyboard: WASD or arrows to walk, hold Shift to run, Space to jump.
  * Mouse: drag on the view to look around; double-click it for mouse look (Esc lets go); scroll zooms.
- * Controller (standard layout): left stick moves (pushed halfway walks), right stick looks,
- * A / Cross jumps, left stick press or RT sprints, LB walks.
+ * Controller (standard layout): left stick walks (pushed halfway, slower), right stick looks,
+ * A / Cross jumps, RT or a left stick press runs.
  */
 
 export interface Controls {
   /** -1 … 1: right (+) / left, forward (+) / back */
   moveX: number;
   moveY: number;
+  /** run (held) */
   sprint: boolean;
-  walk: boolean;
   /** pressed this frame */
   jump: boolean;
   /** radians to turn the camera this frame */
@@ -113,7 +113,6 @@ export class Input {
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
     let sprint = k.has("ShiftLeft") || k.has("ShiftRight");
-    let walk = k.has("KeyC") || k.has("ControlLeft");
     let jump = this.pressed.has("Space");
     let lookX = this.lookX, lookY = this.lookY;
 
@@ -128,13 +127,12 @@ export class Input {
       lookX += rx * Math.abs(rx) * STICK_LOOK * dt;
       lookY += ry * Math.abs(ry) * STICK_LOOK * 0.7 * dt;
       sprint ||= btn(10) || (pad.buttons[7]?.value ?? 0) > 0.4;
-      walk ||= btn(4);
       const a = btn(0);
       if (a && !this.padJump) jump = true;
       this.padJump = a;
     }
 
-    const out: Controls = { moveX: mx, moveY: my, sprint, walk, jump, lookX, lookY, zoom: this.zoom, device: this.device };
+    const out: Controls = { moveX: mx, moveY: my, sprint, jump, lookX, lookY, zoom: this.zoom, device: this.device };
     this.lookX = this.lookY = this.zoom = 0;
     return out;
   }

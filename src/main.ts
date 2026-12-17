@@ -188,7 +188,7 @@ async function start(): Promise<void> {
     player.control({
       x: fx * ctl.moveY + rx * ctl.moveX,
       z: fz * ctl.moveY + rz * ctl.moveX,
-      mode: ctl.sprint ? "sprint" : ctl.walk ? "walk" : "run",
+      mode: ctl.sprint ? "sprint" : "walk",
       jump: ctl.jump,
     });
     hud.setDevice(ctl.device, input.mouseLook);

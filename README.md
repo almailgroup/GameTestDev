@@ -32,8 +32,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   cm/s, so it can be checked rather than guessed.
 - **Animation speed matches movement speed.** Each clip's real speed is measured from how fast its
   planted foot moves, and the clip plays at the rate that matches how fast you're going.
-- **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below). The
-  Standard Walk is in: 1.30 m/s, about 5 cm/s of foot slide.
+- **Two gaits: walk and run.** Walking is the default and plays Mixamo's Standard Walk at 1.30 m/s.
+  Holding Shift runs at 6.5 m/s, with the built-in sprint clip until a Mixamo run replaces it.
+- **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
   through.
@@ -46,9 +47,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 
 | | |
 | --- | --- |
-| `WASD` / arrows | Move (a gamepad's left stick works too) |
-| `Shift` | Sprint |
-| `C` / `Ctrl` | Walk |
+| `WASD` / arrows | Walk (a gamepad's left stick works too) |
+| Hold `Shift` | Run (RT or a left stick press on a gamepad) |
 | `Space` | Jump |
 | Drag, or double-click for mouse look | Look around; the wheel zooms |
 | `1`–`7` | Go to a part of the course |
