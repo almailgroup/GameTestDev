@@ -34,3 +34,15 @@ The tool (`tools/build-characters.mjs`) lists exactly which clips it takes from 
 - CC0 first. Anything else needs its licence checked and written here before it is committed.
 - Never commit raw files from paid or restricted sources (for example Mixamo downloads), and nothing
   taken from another game or its mods.
+
+## Mixamo clips (`public/assets/characters/mixamo.glb`)
+
+Animations from [Mixamo](https://www.mixamo.com) (Adobe), downloaded by the project owner and
+converted with `tools/import-mixamo.mjs` onto the game's skeleton. Mixamo's terms allow using its
+animations in games and projects, royalty-free, but not redistributing the raw files on their own.
+So only the converted clips, built into the game's own asset file, are committed. The `.fbx`
+downloads are git-ignored. Check Adobe's current terms before the game ships.
+
+| Clip | Mixamo animation |
+| --- | --- |
+| `Standard_Walk_Loop` | Standard Walk |

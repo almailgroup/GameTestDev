@@ -1,0 +1,221 @@
+import type JoltNS from "jolt-physics/wasm-compat";
+
+/**
+ * The physics world (Jolt): one place that creates and frees every physics object, so nothing leaks
+ * (Jolt's WebAssembly build needs memory freed by hand). No three.js in here, so it runs in tests
+ * without a screen.
+ */
+
+export type Jolt = typeof JoltNS;
+export type Body = JoltNS.Body;
+
+/** Things that never move (the ground, stairs, walls). */
+export const LAYER_STATIC = 0;
+/** Things that move: boxes, people, the player. */
+export const LAYER_MOVING = 1;
+const NUM_LAYERS = 2;
+
+export interface V3 { x: number; y: number; z: number }
+export interface Q4 { x: number; y: number; z: number; w: number }
+
+export type Motion = "static" | "kinematic" | "dynamic";
+
+export interface BodyOptions {
+  motion?: Motion;
+  /** kg, for dynamic bodies (otherwise worked out from the size at 1000 kg/m³) */
+  mass?: number;
+  friction?: number;
+  restitution?: number;
+  rotation?: Q4;
+}
+
+let loading: Promise<Jolt> | null = null;
+
+/** Load Jolt's WebAssembly once. */
+export function loadJolt(): Promise<Jolt> {
+  loading ??= import("jolt-physics/wasm-compat").then(m => m.default()) as Promise<Jolt>;
+  return loading;
+}
+
+export class PhysicsWorld {
+  /** metres per second², pointing down */
+  readonly gravity = 9.81;
+  readonly jolt: JoltNS.JoltInterface;
+  readonly system: JoltNS.PhysicsSystem;
+  readonly bodies: JoltNS.BodyInterface;
+  /** filters a moving thing uses to find what it collides with (for character controllers) */
+  readonly movingFilters: {
+    broadPhase: JoltNS.DefaultBroadPhaseLayerFilter;
+    object: JoltNS.DefaultObjectLayerFilter;
+    body: JoltNS.BodyFilter;
+    shape: JoltNS.ShapeFilter;
+  };
+  private readonly owned = new Set<Body>();
+  /** Jolt objects to destroy with the world */
+  private readonly keep: unknown[] = [];
+  private disposed = false;
+
+  static async create(): Promise<PhysicsWorld> {
+    return new PhysicsWorld(await loadJolt());
+  }
+
+  constructor(readonly J: Jolt) {
+    const pairs = new J.ObjectLayerPairFilterTable(NUM_LAYERS);
+    pairs.EnableCollision(LAYER_STATIC, LAYER_MOVING);
+    pairs.EnableCollision(LAYER_MOVING, LAYER_MOVING);
+    const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
+    const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_STATIC, bpStatic);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_MOVING, bpMoving);
+    J.destroy(bpStatic);
+    J.destroy(bpMoving);
+    const settings = new J.JoltSettings();
+    settings.mMaxBodies = 4096;
+    settings.mMaxBodyPairs = 8192;
+    settings.mMaxContactConstraints = 4096;
+    settings.mObjectLayerPairFilter = pairs;
+    settings.mBroadPhaseLayerInterface = bpInterface;
+    settings.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(bpInterface, 2, pairs, NUM_LAYERS);
+    this.jolt = new J.JoltInterface(settings);
+    J.destroy(settings);
+    this.system = this.jolt.GetPhysicsSystem();
+    this.bodies = this.system.GetBodyInterface();
+    this.setGravity(this.gravity);
+    this.movingFilters = {
+      broadPhase: new J.DefaultBroadPhaseLayerFilter(this.jolt.GetObjectVsBroadPhaseLayerFilter(), LAYER_MOVING),
+      object: new J.DefaultObjectLayerFilter(this.jolt.GetObjectLayerPairFilter(), LAYER_MOVING),
+      body: new J.BodyFilter(),
+      shape: new J.ShapeFilter(),
+    };
+    this.keep.push(...Object.values(this.movingFilters));
+  }
+
+  setGravity(g: number): void {
+    const v = new this.J.Vec3(0, -g, 0);
+    this.system.SetGravity(v);
+    this.J.destroy(v);
+    (this as { gravity: number }).gravity = g;
+  }
+
+  /** Advance the world by `dt` seconds (call with a fixed step). */
+  step(dt: number): void {
+    this.jolt.Step(dt, 1);
+  }
+
+  /** A box, `size` being its full width, height and depth, centred on `pos`. */
+  addBox(size: V3, pos: V3, o: BodyOptions = {}): Body {
+    const half = new this.J.Vec3(size.x / 2, size.y / 2, size.z / 2);
+    const shape = new this.J.BoxShape(half, Math.min(0.05, Math.min(size.x, size.y, size.z) / 4));
+    this.J.destroy(half);
+    return this.add(shape, pos, o);
+  }
+
+  /** An upright cylinder of full height `height`, centred on `pos`. */
+  addCylinder(radius: number, height: number, pos: V3, o: BodyOptions = {}): Body {
+    return this.add(new this.J.CylinderShape(height / 2, radius, Math.min(0.05, radius / 4)), pos, o);
+  }
+
+  /** An upright capsule whose bottom is at `foot` (a person standing there). */
+  addStandingCapsule(radius: number, height: number, foot: V3, o: BodyOptions = {}): Body {
+    const shape = this.standingCapsule(radius, height);
+    const body = this.add(shape, foot, o);
+    shape.Release();
+    return body;
+  }
+
+  /**
+   * A capsule shape whose origin is at its bottom, for people. It comes with one reference held for
+   * the caller: call `Release()` on it once whatever uses it has taken its own.
+   */
+  standingCapsule(radius: number, height: number): JoltNS.Shape {
+    const J = this.J;
+    const half = Math.max(0.01, height / 2 - radius);
+    const inner = new J.CapsuleShapeSettings(half, radius);
+    const offset = new J.Vec3(0, height / 2, 0);
+    const settings = new J.RotatedTranslatedShapeSettings(offset, J.Quat.prototype.sIdentity(), inner);
+    const result = settings.Create();
+    if (result.HasError()) throw new Error(`capsule: ${result.GetError().c_str()}`);
+    const shape = result.Get();
+    shape.AddRef();
+    J.destroy(result);
+    J.destroy(settings);
+    J.destroy(offset);
+    return shape;
+  }
+
+  private add(shape: JoltNS.Shape, pos: V3, o: BodyOptions): Body {
+    const J = this.J;
+    const motion = o.motion ?? "static";
+    const p = new J.RVec3(pos.x, pos.y, pos.z);
+    const r = o.rotation ? new J.Quat(o.rotation.x, o.rotation.y, o.rotation.z, o.rotation.w) : new J.Quat(0, 0, 0, 1);
+    const type = motion === "static" ? J.EMotionType_Static : motion === "kinematic" ? J.EMotionType_Kinematic : J.EMotionType_Dynamic;
+    const settings = new J.BodyCreationSettings(shape, p, r, type, motion === "static" ? LAYER_STATIC : LAYER_MOVING);
+    settings.mFriction = o.friction ?? 0.6;
+    settings.mRestitution = o.restitution ?? 0.05;
+    if (motion === "dynamic" && o.mass) {
+      settings.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+      settings.mMassPropertiesOverride.mMass = o.mass;
+    }
+    if (motion === "dynamic") {
+      settings.mLinearDamping = 0.1;
+      settings.mAngularDamping = 0.2;
+    }
+    const body = this.bodies.CreateBody(settings);
+    J.destroy(settings);
+    J.destroy(p);
+    J.destroy(r);
+    this.bodies.AddBody(body.GetID(), motion === "static" ? J.EActivation_DontActivate : J.EActivation_Activate);
+    this.owned.add(body);
+    return body;
+  }
+
+  /** Take a body out of the world and free it. */
+  remove(body: Body): void {
+    if (!this.owned.delete(body)) return;
+    const id = body.GetID();
+    this.bodies.RemoveBody(id);
+    this.bodies.DestroyBody(id);
+  }
+
+  /** Move a kinematic body so it arrives at `pos` after `dt` seconds (it pushes what's in the way). */
+  moveKinematic(body: Body, pos: V3, rot: Q4, dt: number): void {
+    const p = new this.J.RVec3(pos.x, pos.y, pos.z);
+    const r = new this.J.Quat(rot.x, rot.y, rot.z, rot.w);
+    this.bodies.MoveKinematic(body.GetID(), p, r, dt);
+    this.J.destroy(p);
+    this.J.destroy(r);
+  }
+
+  /** Put a body somewhere, still. */
+  teleport(body: Body, pos: V3, rot: Q4 = { x: 0, y: 0, z: 0, w: 1 }): void {
+    const J = this.J;
+    const p = new J.RVec3(pos.x, pos.y, pos.z), r = new J.Quat(rot.x, rot.y, rot.z, rot.w), z = new J.Vec3(0, 0, 0);
+    this.bodies.SetPositionAndRotation(body.GetID(), p, r, J.EActivation_Activate);
+    this.bodies.SetLinearVelocity(body.GetID(), z);
+    this.bodies.SetAngularVelocity(body.GetID(), z);
+    J.destroy(p); J.destroy(r); J.destroy(z);
+  }
+
+  /** Read where a body is into `pos` and `rot`. */
+  read(body: Body, pos: V3, rot?: Q4): void {
+    const p = body.GetPosition();
+    pos.x = p.GetX(); pos.y = p.GetY(); pos.z = p.GetZ();
+    if (rot) {
+      const r = body.GetRotation();
+      rot.x = r.GetX(); rot.y = r.GetY(); rot.z = r.GetZ(); rot.w = r.GetW();
+    }
+  }
+
+  /** How many bodies this world made and still holds. */
+  get count(): number {
+    return this.owned.size;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const b of [...this.owned]) this.remove(b);
+    for (const k of this.keep) this.J.destroy(k);
+    this.J.destroy(this.jolt);
+  }
+}

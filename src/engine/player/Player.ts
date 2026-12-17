@@ -1,0 +1,270 @@
+import * as THREE from "three";
+import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe } from "../animation/FootIK";
+import type { CharacterAssets } from "../character/assets";
+import { Character } from "../character/Character";
+import type { BodyParams } from "../character/params";
+import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
+import type { PhysicsWorld } from "../physics/PhysicsWorld";
+import {
+  TUNING, gaitFor, gaitSpeeds, jumpSpeed, leanStep, moveStep, newMoveState, playRate, wantedSpeed,
+  type Gait, type GaitSpeeds, type MoveState, type Tuning,
+} from "./locomotion";
+
+/**
+ * The person you play: a Character (body, clothes, animations) on a CharacterBody (the physics
+ * capsule), moved with weight (locomotion.ts), with feet placed on the ground (FootIK).
+ *
+ * Physics runs in fixed steps (`fixedStep`); drawing (`frame`) smooths between them.
+ */
+
+export interface MoveIntent {
+  /** world direction on the ground, length 0 … 1 (how far the stick is pushed) */
+  x: number;
+  z: number;
+  mode: "walk" | "run" | "sprint";
+  jump: boolean;
+}
+
+/** What the player is doing, for the readout and the animations. */
+export type Action = Gait | "jump" | "fall" | "land" | "slide";
+
+/** the built-in clip for each gait */
+const CLIPS: Record<Gait, string> = { idle: "Idle_Loop", walk: "Walk_Loop", jog: "Jog_Fwd_Loop", sprint: "Sprint_Loop" };
+/** Mixamo clips (tools/import-mixamo.mjs) used in place of the built-in ones when they're there */
+export const MIXAMO_CLIPS: Partial<Record<Gait, string>> = { walk: "Standard_Walk_Loop" };
+/** seconds you can still jump after running off an edge, and a jump pressed early is remembered */
+const COYOTE = 0.12;
+const BUFFER = 0.12;
+/** landing harder than this (m/s) plays the landing and slows you for a moment */
+const HARD_LANDING = 5;
+
+export class Player {
+  readonly character: Character;
+  readonly body: CharacterBody;
+  readonly move: MoveState;
+  readonly ik: FootIK;
+  tuning: Tuning = { ...TUNING };
+  feet: FootIKSettings = { ...FOOT_IK };
+  /** how fast each gait's animation moves at normal speed (measured from this body) */
+  natural: GaitSpeeds = { walk: 1, jog: 5, sprint: 8 };
+  /** the game speeds of the gaits (natural × the pace in the tuning) */
+  gaits: GaitSpeeds = { walk: 1.2, jog: 3.6, sprint: 6.5 };
+  /** false to stop the feet looking for the ground */
+  footIK = true;
+  /** the clip each gait plays */
+  clips: Record<Gait, string> = { ...CLIPS };
+  /** an animation the playground asked for, played while standing still ("" = none) */
+  override = "";
+  action: Action = "idle";
+  gait: Gait = "idle";
+  /** seconds since leaving the ground (0 on it) */
+  airTime = 0;
+  /** what the last landing was, m/s down */
+  lastLanding = 0;
+  /** the speed the controls asked for in the last step, m/s */
+  wantSpeed = 0;
+
+  private intent: MoveIntent = { x: 0, z: 0, mode: "run", jump: false };
+  /** how steeply the ground has been rising where we're going (rise over run, smoothed) */
+  climb = 0;
+  private jumpBuffer = 0;
+  private sinceGround = 0;
+  private landTimer = 0;
+  private jumpTimer = 0;
+  private prev = new THREE.Vector3();
+  private cur = new THREE.Vector3();
+  private smoothY = 0;
+  private ikWeight = 1;
+  private readonly start: THREE.Vector3;
+
+  constructor(assets: CharacterAssets, private readonly world: PhysicsWorld, params: BodyParams, start: THREE.Vector3, heading = 0) {
+    this.character = new Character(assets, params);
+    this.start = start.clone();
+    const c = this.character;
+    this.body = new CharacterBody(world, capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass), start);
+    this.move = newMoveState(heading);
+    this.ik = new FootIK(c);
+    this.useMixamo(true);
+    c.play(this.clips.idle, 0);
+    this.prev.copy(start);
+    this.cur.copy(start);
+    this.smoothY = start.y;
+    c.root.position.copy(start);
+    c.root.rotation.y = heading;
+  }
+
+  get params(): BodyParams {
+    return this.character.params;
+  }
+
+  /** Become someone else (from the panel): new body, new capsule, new stride. */
+  apply(p: BodyParams): void {
+    const c = this.character;
+    c.apply(p);
+    this.body.resize(capsuleFor(p.height / 100, p.weight, p.muscle, c.mass));
+    this.measureGaits();
+  }
+
+  /** which Mixamo clips are loaded (and can stand in for the built-in ones) */
+  get mixamoClips(): Gait[] {
+    return (Object.keys(MIXAMO_CLIPS) as Gait[]).filter(g => this.character.clipLength(MIXAMO_CLIPS[g]!) > 0);
+  }
+
+  /** Play the Mixamo clips that are loaded (true) or the built-in ones (false). */
+  useMixamo(on: boolean): void {
+    this.clips = { ...CLIPS };
+    if (on) for (const g of this.mixamoClips) this.clips[g] = MIXAMO_CLIPS[g]!;
+    this.measureGaits();
+  }
+
+  get usingMixamo(): boolean {
+    return this.mixamoClips.some(g => this.clips[g] === MIXAMO_CLIPS[g]);
+  }
+
+  /** How fast this body's walk, jog and sprint cover ground (taller people stride further). */
+  measureGaits(): void {
+    const c = this.character;
+    const k = this.clips;
+    this.natural = { walk: c.speedOf(k.walk) || 1, jog: c.speedOf(k.jog) || 5, sprint: c.speedOf(k.sprint) || 8 };
+    this.gaits = gaitSpeeds(this.natural, this.tuning);
+  }
+
+  /** What the controls ask for this frame (kept until the next fixed step uses it). */
+  control(intent: MoveIntent): void {
+    const jump = this.intent.jump || intent.jump;
+    this.intent = { ...intent, jump };
+    if (intent.jump) this.jumpBuffer = BUFFER;
+  }
+
+  /** Back to where it started, standing still. */
+  respawn(at: THREE.Vector3 = this.start, heading?: number): void {
+    this.body.teleport(at);
+    this.move.vx = this.move.vz = 0;
+    this.move.leanFwd = this.move.leanSide = 0;
+    if (heading !== undefined) this.move.heading = heading;
+    this.prev.copy(at);
+    this.cur.copy(at);
+    this.smoothY = at.y;
+    this.airTime = 0;
+    this.ik.release();
+  }
+
+  /** One fixed physics step. */
+  fixedStep(dt: number): void {
+    const b = this.body, m = this.move, c = this.character;
+    this.gaits = gaitSpeeds(this.natural, this.tuning);
+    const grounded = b.ground === "ground";
+    this.sinceGround = grounded ? 0 : this.sinceGround + dt;
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    this.landTimer = Math.max(0, this.landTimer - dt);
+    this.jumpTimer = Math.max(0, this.jumpTimer - dt);
+
+    // what speed is asked for: going up (slopes, stairs) is slower, down a little quicker
+    const amount = Math.min(1, Math.hypot(this.intent.x, this.intent.z));
+    let speed = wantedSpeed(amount, this.intent.mode, this.gaits, { mass: c.mass, weight: c.params.weight });
+    if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
+    if (this.landTimer > 0) speed *= 0.35;
+    this.wantSpeed = speed;
+    const wx = amount > 0 ? (this.intent.x / amount) * speed : 0;
+    const wz = amount > 0 ? (this.intent.z / amount) * speed : 0;
+
+    const acc = moveStep(m, wx, wz, dt, { mass: c.mass, weight: c.params.weight }, this.gaits, grounded || this.sinceGround < COYOTE, this.tuning);
+    leanStep(m, acc.ax, acc.az, dt, this.gaits, this.world.gravity, this.tuning);
+
+    const canJump = this.jumpBuffer > 0 && this.sinceGround < COYOTE && this.jumpTimer <= 0 && this.landTimer < 0.1;
+    const jump = canJump ? jumpSpeed(c.mass, this.world.gravity, this.tuning) : 0;
+    this.prev.set(b.position.x, b.position.y, b.position.z);
+    // coyote time: a jump just after running off an edge still counts
+    const jumped = b.step(dt, m.vx, m.vz, jump, this.sinceGround > 0);
+    if (jumped) { this.jumpBuffer = 0; this.jumpTimer = 0.25; this.sinceGround = COYOTE; }
+    this.cur.set(b.position.x, b.position.y, b.position.z);
+
+    // running into a wall or a person takes away the speed going into them (you slide along)
+    for (const w of b.walls) {
+      const into = m.vx * w.x + m.vz * w.z;
+      if (into < 0) { m.vx -= into * w.x; m.vz -= into * w.z; }
+    }
+    // how steeply we're climbing (rise over run, smoothed): stairs and slopes alike
+    const run = Math.hypot(this.cur.x - this.prev.x, this.cur.z - this.prev.z);
+    if (b.ground === "ground" && run > 1e-3) {
+      const grade = THREE.MathUtils.clamp((this.cur.y - this.prev.y) / run, -1.5, 1.5);
+      this.climb += (grade - this.climb) * (1 - Math.exp(-dt / 0.3));
+    } else if (b.ground === "ground") this.climb *= Math.exp(-dt / 0.3);
+    if (b.landed) {
+      this.lastLanding = b.landingSpeed;
+      if (b.landingSpeed > HARD_LANDING) this.landTimer = Math.min(0.6, 0.12 + (b.landingSpeed - HARD_LANDING) * 0.08);
+    }
+    this.airTime = b.ground === "air" ? this.airTime + dt : 0;
+    this.intent.jump = false;
+    if (jumped) this.jumpStarted();
+  }
+
+  private jumpStarted(): void {
+    this.action = "jump";
+    this.character.play("Jump_Start", 0.08, 1.4);
+  }
+
+  /**
+   * Draw this frame: `alpha` is how far between the last two physics steps we are (0 … 1), `dt` the
+   * frame's time, `ground` finds the floor under a point (for the feet).
+   */
+  frame(dt: number, alpha: number, ground: GroundProbe): void {
+    const c = this.character, b = this.body, m = this.move;
+    const x = this.prev.x + (this.cur.x - this.prev.x) * alpha;
+    const z = this.prev.z + (this.cur.z - this.prev.z) * alpha;
+    const y = this.prev.y + (this.cur.y - this.prev.y) * alpha;
+    // steps up and down are sudden for the capsule: ease the body over them
+    if (b.ground === "ground" && Math.abs(y - this.smoothY) < 0.5) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / 0.07));
+    else this.smoothY = y;
+    c.root.position.set(x, this.smoothY, z);
+    c.root.rotation.y = m.heading;
+    c.body.rotation.set(m.leanFwd, 0, -m.leanSide);
+
+    this.animate(dt);
+    this.ik.undo();
+    c.update(dt);
+
+    // feet on the ground (fade out in the air)
+    const wantIK = this.footIK && b.ground !== "air" ? 1 : 0;
+    this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
+    this.ik.apply(ground, this.ikWeight, dt, this.feet);
+  }
+
+  private animate(dt: number): void {
+    const c = this.character, b = this.body, m = this.move;
+    const speed = Math.hypot(m.vx, m.vz);
+    if (b.ground === "air") {
+      // a jump plays its take-off, then hangs; walking off an edge only "falls" after a moment
+      if (this.action === "jump" && c.playing === "Jump_Start" && this.jumpTimer > 0) return;
+      if (this.action === "jump" || this.airTime > 0.22) {
+        this.action = this.action === "jump" ? "jump" : "fall";
+        c.play("Jump_Loop", 0.2);
+      }
+      return;
+    }
+    if (b.ground === "steep") {
+      this.action = "slide";
+      c.play("Jump_Loop", 0.25);
+      return;
+    }
+    if (this.landTimer > 0) {
+      if (this.action !== "land") { this.action = "land"; c.play("Jump_Land", 0.08, 1.2); }
+      return;
+    }
+    this.gait = gaitFor(speed, this.gaits, this.gait);
+    if (this.override && this.gait === "idle") {
+      this.action = "idle";
+      c.play(this.override, 0.25);
+      return;
+    }
+    this.action = this.gait;
+    const fade = this.gait === "idle" ? 0.3 : 0.22;
+    c.play(this.clips[this.gait], fade, playRate(speed, this.gait, this.natural));
+    void dt;
+  }
+
+  dispose(): void {
+    this.body.dispose();
+    this.character.dispose();
+  }
+}

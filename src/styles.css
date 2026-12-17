@@ -48,3 +48,26 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .panel { margin: 0 8px 8px; width: auto; height: 46vh; }
   .panel.closed { align-self: stretch; height: auto; }
 }
+
+/* the playtest readout, controls and tools */
+.hud { position: absolute; left: 12px; top: 12px; width: 250px; padding: 10px 12px; border-radius: 10px; background: rgb(255 255 255 / 0.82); box-shadow: 0 2px 10px rgb(20 30 40 / 0.1); font-size: 12px; pointer-events: none; }
+.hud[hidden] { display: none; }
+.hud dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 8px; }
+.hud dt { color: var(--muted); }
+.hud dd { margin: 0; font-variant-numeric: tabular-nums; }
+.hud small { color: var(--muted); }
+.hud-graph { display: block; width: 100%; height: 55px; border-top: 1px solid var(--line); }
+.help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 8px; background: rgb(20 26 34 / 0.72); color: #fff; font-size: 12px; line-height: 1.7; text-align: center; pointer-events: none; }
+.help[hidden] { display: none; }
+kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4px; background: rgb(255 255 255 / 0.18); border: 1px solid rgb(255 255 255 / 0.3); font: 11px/1.5 ui-monospace, monospace; text-align: center; }
+.panel kbd { background: #eef1f4; border-color: var(--line); color: var(--muted); }
+.pn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.pn-grid .pn-btn { text-align: left; }
+.pn-gap { margin: 8px 0; }
+.pn-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+.pn-check input { accent-color: var(--green); width: 16px; height: 16px; }
+.pn-group { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; background: #fff; }
+.pn-group summary { padding: 8px 10px; font-weight: 600; cursor: pointer; }
+.pn-group[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.pn-group > .pn-row { padding: 0 10px; }
+.fps { bottom: auto; top: 12px; left: auto; right: 12px; }

@@ -94,3 +94,27 @@ function label(text: string, x: number, y: number): THREE.Sprite {
   s.position.set(x + 0.08, y, 0);
   return s;
 }
+
+/** A sign that always faces the camera: dark text on a light card, `height` metres tall. */
+export function textSprite(text: string, height: number): THREE.Sprite {
+  const c = document.createElement("canvas");
+  const g = c.getContext("2d")!;
+  const font = "600 56px system-ui, sans-serif";
+  g.font = font;
+  const w = Math.ceil(g.measureText(text).width) + 40;
+  c.width = w;
+  c.height = 88;
+  g.font = font;
+  g.fillStyle = "rgba(255,255,255,0.82)";
+  g.beginPath();
+  g.roundRect(0, 0, w, 88, 18);
+  g.fill();
+  g.fillStyle = "#20242a";
+  g.textBaseline = "middle";
+  g.fillText(text, 20, 46);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+  s.scale.set((height * w) / 88, height, 1);
+  return s;
+}

@@ -1,21 +1,25 @@
 import * as THREE from "three";
-import type { CharacterAssets } from "../character/assets";
-import { Character } from "../character/Character";
-import { fromSeed, rng } from "../character/params";
+import type { CharacterAssets } from "../../engine/character/assets";
+import { Character } from "../../engine/character/Character";
+import { fromSeed, rng } from "../../engine/character/params";
+import { capsuleFor } from "../../engine/physics/CharacterBody";
+import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 
 /**
- * People walking around the plain: each made from a seed, wandering between random spots, now and
- * then stopping to stand, talk or look at their phone. They steer around each other and keep out of
- * the middle, where the person being tested stands.
+ * People walking around the plain south of the course: each made from a seed, wandering between
+ * random spots, now and then stopping to stand, talk or look at their phone. They steer around each
+ * other and around the player.
  *
- * (No physics yet: that comes with milestones 2 and 3. This is for seeing the variety of bodies and
- * clothes moving.)
+ * Each has a capsule in the physics world that moves with them (kinematic: they push, they aren't
+ * pushed), so the player bumps into them. Being knocked about by the player comes with the
+ * muscle ragdoll (milestones 3 and 5).
  */
 
 const WALKS = ["Walk_Loop", "Walk_Loop", "Walk_Loop", "Walk_Formal_Loop", "Walk_Carry_Loop", "Jog_Fwd_Loop"] as const;
 const IDLES = ["Idle_Loop", "Idle_Talking_Loop", "Idle_TalkingPhone_Loop", "Idle_FoldArms_Loop"] as const;
+/** where they wander: x -AREA … AREA, z ZONE.min … ZONE.max (south of the start) */
 const AREA = 22;
-const MIDDLE = 3.2;
+const ZONE = { min: 3, max: 26 };
 
 export interface Walker {
   c: Character;
@@ -29,6 +33,8 @@ export interface Walker {
   until: number;
   /** where to stand in the line-up */
   slot?: THREE.Vector2;
+  /** their capsule in the physics world */
+  body?: Body;
 }
 
 export class Crowd {
@@ -36,11 +42,14 @@ export class Crowd {
   private time = 0;
   private lined = false;
 
-  constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets) {}
+  /** the player, steered around */
+  readonly avoid = new THREE.Vector3(1e6, 0, 1e6);
+
+  constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets, private readonly world?: PhysicsWorld) {}
 
   /** Replace everyone with `count` new people, from seeds derived from `seed`. */
   fill(count: number, seed: number): void {
-    for (const w of this.people) w.c.dispose();
+    for (const w of this.people) { w.c.dispose(); if (w.body) this.world?.remove(w.body); }
     this.people.length = 0;
     const r = rng(seed);
     for (let i = 0; i < count; i++) {
@@ -63,17 +72,18 @@ export class Crowd {
       // start each at a different point of their walk
       c.update(pr() * 2);
       this.scene.add(c.root);
+      if (this.world) {
+        const cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
+        walker.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });
+      }
       this.people.push(walker);
     }
     this.lined = false;
   }
 
-  /** a random place on the plain, outside the middle */
+  /** a random place in their part of the plain */
   private spot(r: () => number = Math.random): THREE.Vector2 {
-    for (;;) {
-      const v = new THREE.Vector2((r() * 2 - 1) * AREA, (r() * 2 - 1) * AREA);
-      if (v.length() > MIDDLE + 1) return v;
-    }
+    return new THREE.Vector2((r() * 2 - 1) * AREA, ZONE.min + r() * (ZONE.max - ZONE.min));
   }
 
   /** Everyone stands in a row by height, facing the camera; again to let them go. */
@@ -87,7 +97,7 @@ export class Crowd {
     const gap = 0.85;
     order.forEach((w, i) => {
       w.mode = "lineup";
-      w.slot = new THREE.Vector2((i - (order.length - 1) / 2) * gap, -5);
+      w.slot = new THREE.Vector2((i - (order.length - 1) / 2) * gap, ZONE.min + 2);
       w.target.copy(w.slot);
       w.c.play(w.walk === "Jog_Fwd_Loop" ? "Walk_Loop" : w.walk, 0.3, w.pace);
     });
@@ -144,7 +154,10 @@ export class Crowd {
             const d = me.distanceTo(new THREE.Vector2(o.c.root.position.x, o.c.root.position.z));
             if (d < 1.3 && d > 1e-3) push.add(me.clone().sub(new THREE.Vector2(o.c.root.position.x, o.c.root.position.z)).multiplyScalar((1.3 - d) / d));
           }
-          if (w.mode !== "lineup" && me.length() < MIDDLE + 0.6) push.add(me.clone().normalize().multiplyScalar(1.5));
+          // step around the player, and keep to their own part of the plain
+          const pd = Math.hypot(me.x - this.avoid.x, me.y - this.avoid.z);
+          if (pd < 1.8 && pd > 1e-3) push.add(new THREE.Vector2(me.x - this.avoid.x, me.y - this.avoid.z).multiplyScalar((1.8 - pd) * 1.6 / pd));
+          if (w.mode !== "lineup" && me.y < ZONE.min - 0.5) push.y += 1.5;
           to.add(push.multiplyScalar(0.9));
           // slow down for the last steps into a line-up place
           if (w.mode === "lineup" && dist < 1.2) w.c.play("Walk_Loop", 0.3, Math.max(0.35, dist / 1.2) * w.pace);
@@ -156,6 +169,29 @@ export class Crowd {
       }
       w.c.update(dt);
     }
+  }
+
+  /** Move everyone's capsule to where they are now, arriving over `dt` seconds of physics. */
+  syncBodies(dt: number): void {
+    if (!this.world || dt <= 0) return;
+    const q = { x: 0, y: 0, z: 0, w: 1 };
+    for (const w of this.people) if (w.body) this.world.moveKinematic(w.body, w.c.root.position, q, dt);
+  }
+
+  /** Everyone's capsule, for the physics view. */
+  get capsules(): { pos: THREE.Vector3; radius: number; height: number }[] {
+    return this.people.map(w => {
+      const cap = capsuleFor(w.c.params.height / 100, w.c.params.weight, w.c.params.muscle, w.c.mass);
+      return { pos: w.c.root.position, radius: cap.radius * 0.9, height: cap.height };
+    });
+  }
+
+  /** Rebuild someone's capsule after their body was edited. */
+  refit(w: Walker): void {
+    if (!this.world || !w.body) return;
+    this.world.remove(w.body);
+    const c = w.c, cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
+    w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });
   }
 
   private turnTo(w: Walker, want: number, dt: number, rate: number): void {

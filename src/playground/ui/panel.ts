@@ -1,4 +1,4 @@
-import { HEIGHT, massOf, SKIN, type BodyParams, type BottomStyle, type TopStyle } from "../character/params";
+import { HEIGHT, massOf, SKIN, type BodyParams, type BottomStyle, type TopStyle } from "../../engine/character/params";
 
 /**
  * The testing panel: sliders for the chosen person's body and clothes, the animation they play,
@@ -12,17 +12,15 @@ export interface PanelEvents {
   randomise(): void;
   /** play a clip on the chosen person ("" = back to what they were doing) */
   clip(name: string): void;
-  /** everything's speed, 0.05 … 1 */
-  slowMotion(v: number): void;
   crowd(count: number): void;
   newCrowd(): void;
   lineUp(): void;
-  /** choose the person in the middle again */
-  backToMiddle(): void;
+  /** choose the player again */
+  backToYou(): void;
 }
 
 type El = HTMLElement;
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "class") e.className = String(v);
@@ -33,13 +31,14 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
   return e;
 };
 
-export function createPanel(host: El, clips: string[], ev: PanelEvents) {
+/** `tools` are sections that go first (the playtest tools). */
+export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: HTMLElement[] = []) {
   let p: BodyParams | null = null;
   const send = () => { if (p) { ev.change(structuredClone(p)); info(); } };
 
   const title = el("div", { class: "pn-title" });
   const meta = el("div", { class: "pn-meta" });
-  const back = el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.backToMiddle() }, "Back to the middle");
+  const back = el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.backToYou() }, "Back to you");
 
   /** a labelled slider; `get`/`set` read and write the value in the current person */
   const sliders: (() => void)[] = [];
@@ -87,9 +86,6 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents) {
   for (const c of clips) clipSel.append(el("option", { value: c }, c.replace(/_Loop$/, "").replace(/_RM$/, "").replace(/_/g, " ")));
   clipSel.addEventListener("change", () => ev.clip(clipSel.value));
 
-  const slow = el("input", { type: "range", min: 0.05, max: 1, step: 0.05, value: 1, "aria-label": "Speed of everything" }) as HTMLInputElement;
-  const slowOut = el("output", {}, "100%");
-  slow.addEventListener("input", () => { slowOut.textContent = `${Math.round(Number(slow.value) * 100)}%`; ev.slowMotion(Number(slow.value)); });
 
   const count = el("input", { type: "range", min: 0, max: 60, step: 1, value: 30, "aria-label": "People in the crowd" }) as HTMLInputElement;
   const countOut = el("output", {}, "30");
@@ -100,6 +96,7 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents) {
   const section = (name: string, ...kids: Node[]) => el("section", { class: "pn-sec" }, el("h2", {}, name), ...kids);
 
   const body = el("div", { class: "pn-body" },
+    ...tools,
     section("Body",
       el("div", { class: "pn-seg", role: "group", "aria-label": "Body" }, ...sexBtns),
       slider("Height", HEIGHT.min, HEIGHT.max, 1, q => q.height, (q, v) => { q.height = v; }, v => `${(v / 100).toFixed(2)} m`),
@@ -127,12 +124,12 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents) {
     ),
     section("Animation",
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Play"), clipSel),
-      el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Speed of everything", slowOut), slow, el("span", { class: "pn-ends" }, el("span", {}, "slow motion"), el("span", {}, "normal"))),
+      el("p", { class: "pn-hint" }, "For you, it plays while you stand still."),
     ),
     section("Crowd",
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "People", countOut), count),
       el("div", { class: "pn-line" }, lineBtn, el("button", { class: "pn-btn", type: "button", onclick: () => ev.newCrowd() }, "New crowd")),
-      el("p", { class: "pn-hint" }, "Click anyone to choose them. Drag to look around, scroll or pinch to zoom."),
+      el("p", { class: "pn-hint" }, "Click anyone to see and change them."),
     ),
   );
 
@@ -155,10 +152,10 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents) {
 
   return {
     /** show this person's settings */
-    show(params: BodyParams, label: string, inMiddle: boolean): void {
+    show(params: BodyParams, label: string, isPlayer: boolean): void {
       p = structuredClone(params);
       title.textContent = label;
-      back.parentElement!.hidden = inMiddle;
+      back.parentElement!.hidden = isPlayer;
       clipSel.value = "";
       refresh();
     },

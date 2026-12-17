@@ -1,0 +1,112 @@
+import type { Player } from "../../engine/player/Player";
+
+/**
+ * The readout in the corner of the view: what the player is doing and the numbers behind it, a graph
+ * of speed over the last few seconds (green: moving, grey: asked for), and the controls.
+ */
+
+const HISTORY = 6;
+
+export class Hud {
+  private readonly box = document.createElement("div");
+  private readonly rows = document.createElement("dl");
+  private readonly graph = document.createElement("canvas");
+  private readonly help = document.createElement("div");
+  private readonly perf = document.createElement("div");
+  private readonly samples: { t: number; v: number; want: number; air: boolean }[] = [];
+  private time = 0;
+  private last = 0;
+
+  constructor(stage: HTMLElement) {
+    this.box.className = "hud";
+    this.graph.width = 440;
+    this.graph.height = 110;
+    this.graph.className = "hud-graph";
+    this.graph.setAttribute("aria-label", "Speed over the last six seconds");
+    this.box.append(this.rows, this.graph);
+    this.help.className = "help";
+    this.perf.className = "fps";
+    stage.append(this.box, this.help, this.perf);
+    this.setDevice("keyboard", false);
+  }
+
+  setDevice(device: "keyboard" | "controller", mouseLook: boolean): void {
+    const key = `${device}|${mouseLook}`;
+    if (this.help.dataset.key === key) return;
+    this.help.dataset.key = key;
+    const k = (s: string) => `<kbd>${s}</kbd>`;
+    this.help.innerHTML = device === "controller"
+      ? `${k("L")} move · ${k("R")} look · ${k("A")} jump · ${k("RT")}/${k("L3")} sprint · ${k("LB")} walk`
+      : `${k("WASD")} move · ${k("Shift")} sprint · ${k("C")} walk · ${k("Space")} jump · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+        + `<br>${k("1")}–${k("7")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
+  }
+
+  toggleHelp(): void {
+    this.help.hidden = !this.help.hidden;
+  }
+
+  set visible(v: boolean) {
+    this.box.hidden = !v;
+  }
+
+  update(dt: number, p: Player, fps: number, physicsMs: number, people: number, paused: boolean): void {
+    const b = p.body, m = p.move;
+    const speed = Math.hypot(b.velocity.x, b.velocity.z);
+    const want = p.wantSpeed;
+    if (dt > 0) {
+      this.time += dt;
+      this.samples.push({ t: this.time, v: speed, want, air: b.ground === "air" });
+      while (this.samples.length && this.samples[0]!.t < this.time - HISTORY) this.samples.shift();
+    }
+    // the text only needs to change a few times a second
+    this.last += dt;
+    if (this.last < 0.1 && !paused) return;
+    this.last = 0;
+    const n = b.groundNormal;
+    const slope = b.ground === "air" ? "–" : `${Math.round((Math.acos(Math.min(1, n.y)) * 180) / Math.PI)}°`;
+    const deg = (r: number) => `${r >= 0 ? "" : "−"}${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
+    const row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
+    this.rows.innerHTML =
+      row("Doing", `<b>${paused ? "Paused · " : ""}${p.action}</b>`) +
+      row("Speed", `${speed.toFixed(2)} m/s <small>(${(speed * 3.6).toFixed(1)} km/h)</small>`) +
+      row("Gaits", `walk ${p.gaits.walk.toFixed(2)} · jog ${p.gaits.jog.toFixed(2)} · sprint ${p.gaits.sprint.toFixed(2)}`) +
+      row("Ground", `${b.ground === "ground" ? "standing" : b.ground === "steep" ? "too steep" : `in the air ${p.airTime.toFixed(2)} s`} · slope ${slope}`) +
+      row("Height", `${b.position.y.toFixed(2)} m · fall ${Math.max(0, -b.velocity.y).toFixed(1)} m/s`) +
+      row("Landed", `${p.lastLanding.toFixed(1)} m/s`) +
+      row("Lean", `fwd ${deg(m.leanFwd)} · side ${deg(m.leanSide)}`) +
+      row("Hips", `${(p.ik.drop * 100).toFixed(0)} cm`) +
+      row("Foot slide", `${(p.ik.slide * 100).toFixed(1)} cm/s <small>(feet that are down)</small>`) +
+      row("Body", `${p.character.mass} kg · ${(b.size.height).toFixed(2)} m · r ${(b.size.radius * 100).toFixed(0)} cm`);
+    this.perf.textContent = `${Math.round(fps)} fps · physics ${physicsMs.toFixed(2)} ms · ${people + 1} people`;
+    this.draw(p.gaits.sprint);
+  }
+
+  private draw(top: number): void {
+    const c = this.graph, g = c.getContext("2d")!;
+    const w = c.width, h = c.height, max = Math.max(top * 1.15, 1);
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = "rgba(0,0,0,0.08)";
+    g.lineWidth = 1;
+    g.font = "18px system-ui, sans-serif";
+    g.fillStyle = "rgba(0,0,0,0.4)";
+    for (let v = 2; v < max; v += 2) {
+      const y = h - (v / max) * h;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      g.fillText(`${v}`, 4, y - 3);
+    }
+    if (this.samples.length < 2) return;
+    const x = (t: number) => w - ((this.time - t) / HISTORY) * w;
+    // shade the time spent in the air
+    g.fillStyle = "rgba(229,72,77,0.12)";
+    for (const s of this.samples) if (s.air) g.fillRect(x(s.t) - 1.5, 0, 3, h);
+    const line = (key: "v" | "want", color: string, width: number) => {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.beginPath();
+      this.samples.forEach((s, i) => { const y = h - (s[key] / max) * h; if (i) g.lineTo(x(s.t), y); else g.moveTo(x(s.t), y); });
+      g.stroke();
+    };
+    line("want", "rgba(90,98,110,0.7)", 2);
+    line("v", "#2fa34a", 3);
+  }
+}

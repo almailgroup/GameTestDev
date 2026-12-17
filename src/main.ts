@@ -1,27 +1,38 @@
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import "./styles.css";
-import { loadCharacters } from "./character/assets";
-import { Character } from "./character/Character";
-import { fromSeed, newSeed, type BodyParams } from "./character/params";
-import { Crowd, type Walker } from "./crowd/Crowd";
-import { createPanel } from "./ui/panel";
-import { buildPlain } from "./world/plain";
+import { loadCharacters } from "./engine/character/assets";
+import type { Character } from "./engine/character/Character";
+import { fromSeed, newSeed, type BodyParams } from "./engine/character/params";
+import { FollowCamera } from "./engine/core/FollowCamera";
+import { Input } from "./engine/core/Input";
+import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
+import { Player } from "./engine/player/Player";
+import { Crowd, type Walker } from "./playground/crowd/Crowd";
+import { Hud } from "./playground/debug/Hud";
+import { PhysicsView } from "./playground/debug/PhysicsView";
+import { load } from "./playground/settings";
+import { createTools } from "./playground/ui/devtools";
+import { createPanel } from "./playground/ui/panel";
+import { Course } from "./playground/world/course";
+import { buildPlain } from "./playground/world/plain";
 
 /**
- * Milestone 1 of docs/PLAN.md: the character template in a plain area. One person stands
- * in the middle by a height ruler; a crowd walks around. Choose anyone and change their body and
- * clothes with the panel.
+ * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
+ * from the character template, on Jolt's character controller, around a test course; a crowd walks
+ * nearby. The panel edits anyone you click and holds the playtest tools.
  */
 
+/** physics steps per second, whatever the frame rate */
+const STEP = 1 / 60;
+const MAX_STEPS = 5;
+
 const app = document.getElementById("app")!;
-// the 3D view has its own area; the panel sits beside it (below it on a phone), never on top
 const stage = document.createElement("div");
 stage.className = "stage";
 app.append(stage);
 const status = document.createElement("div");
 status.className = "loading";
-status.textContent = "Loading the characters…";
+status.textContent = "Loading the characters and the physics…";
 stage.append(status);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -33,19 +44,8 @@ renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 400);
-camera.position.set(2.6, 1.7, 4.2);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.95, 0);
-controls.enableDamping = true;
-controls.minDistance = 0.8;
-controls.maxDistance = 45;
-controls.maxPolarAngle = Math.PI * 0.495;
+const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
 const { sun } = buildPlain(scene, renderer);
-
-const fps = document.createElement("div");
-fps.className = "fps";
-stage.append(fps);
 
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
@@ -57,118 +57,183 @@ fit();
 new ResizeObserver(fit).observe(stage);
 
 async function start(): Promise<void> {
-  const assets = await loadCharacters();
+  const [assets, world] = await Promise.all([loadCharacters(), PhysicsWorld.create()]);
   status.remove();
+  const settings = load();
+  world.setGravity(settings.gravity);
 
-  // the person in the middle
-  let middleSeed = 20261216;
-  const middle = new Character(assets, fromSeed(middleSeed));
-  middle.root.rotation.y = 0.55;
-  middle.play("Idle_Loop", 0);
-  scene.add(middle.root);
+  const course = new Course(scene, world);
+  const home = course.spots[0]!;
+  let playerSeed = 20261216;
+  const player = new Player(assets, world, fromSeed(playerSeed), home.at, home.heading);
+  player.tuning = settings.move;
+  player.feet = settings.feet;
+  scene.add(player.character.root);
 
-  const crowd = new Crowd(scene, assets);
+  const crowd = new Crowd(scene, assets, world);
   let crowdSeed = 1;
   crowd.fill(30, crowdSeed);
 
-  // a ring under whoever is chosen
+  const input = new Input(renderer.domElement);
+  const follow = new FollowCamera(camera, settings.camera);
+  follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
+  const hud = new Hud(stage);
+  const physicsView = new PhysicsView(scene);
+
+  // a ring under whoever is chosen for the panel
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.42, 0.5, 48),
     new THREE.MeshBasicMaterial({ color: "#3fa34d", transparent: true, opacity: 0.9, depthWrite: false }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.01;
   scene.add(ring);
 
-  let chosen: { c: Character; walker: Walker | null } = { c: middle, walker: null };
+  let chosen: { c: Character; walker: Walker | null } = { c: player.character, walker: null };
   let timeScale = 1;
-  let clipOverride = "";
+  let stepOnce = false;
+
+  const goTo = (i: number) => {
+    const s = course.spots[i];
+    if (!s) return;
+    player.respawn(s.at, s.heading);
+    follow.snapBehind(s.at, s.heading, player.params.height / 100);
+  };
+
+  const tools = createTools(course.spots, settings, {
+    goTo,
+    resetProps: () => course.resetProps(),
+    pause: () => {},
+    step: () => { stepOnce = true; },
+    timeScale: v => { timeScale = v; },
+    physicsView: on => { physicsView.visible = on; },
+    readout: on => { hud.visible = on; },
+    changed: () => world.setGravity(settings.gravity),
+    mixamo: on => player.useMixamo(on),
+  }, player.mixamoClips.map(g => `${g}`));
 
   const clips = [...assets.clips.keys()].filter(n => n !== "A_TPose").sort();
   const panel = createPanel(app, clips, {
     change(p: BodyParams) {
-      chosen.c.apply(p);
-      if (clipOverride) chosen.c.play(clipOverride, 0);
+      if (chosen.walker) { chosen.c.apply(p); crowd.refit(chosen.walker); }
+      else player.apply(p);
     },
     randomise() {
       const s = newSeed();
-      if (!chosen.walker) middleSeed = s;
-      chosen.c.apply(fromSeed(s));
+      if (chosen.walker) { chosen.c.apply(fromSeed(s)); crowd.refit(chosen.walker); }
+      else { playerSeed = s; player.apply(fromSeed(s)); }
       showChosen();
     },
     clip(name) {
-      clipOverride = name;
-      chosen.c.play(name || (chosen.walker ? "Idle_Loop" : "Idle_Loop"), 0.25);
+      if (chosen.walker) chosen.c.play(name || "Idle_Loop", 0.25);
+      else player.override = name;
     },
-    slowMotion(v) { timeScale = v; },
-    crowd(n) { choose(middle, null); crowd.fill(n, crowdSeed); panel.setLinedUp(false); },
-    newCrowd() { choose(middle, null); crowdSeed++; crowd.fill(crowd.people.length || 30, crowdSeed); panel.setLinedUp(false); },
+    crowd(n) { choose(player.character, null); crowd.fill(n, crowdSeed); panel.setLinedUp(false); },
+    newCrowd() { choose(player.character, null); crowdSeed++; crowd.fill(crowd.people.length || 30, crowdSeed); panel.setLinedUp(false); },
     lineUp() { crowd.lineUp(); panel.setLinedUp(crowd.linedUp); },
-    backToMiddle() { choose(middle, null); },
-  });
+    backToYou() { choose(player.character, null); },
+  }, tools.sections);
 
   const showChosen = () => {
-    panel.show(chosen.c.params, chosen.walker ? "Someone from the crowd" : "The person in the middle", !chosen.walker);
+    panel.show(chosen.c.params, chosen.walker ? "Someone from the crowd" : "You", !chosen.walker);
   };
 
   function choose(c: Character, walker: Walker | null): void {
     if (chosen.walker && chosen.walker !== walker) crowd.hold(chosen.walker, false);
-    clipOverride = "";
     chosen = { c, walker };
     if (walker) crowd.hold(walker, true);
-    else middle.play("Idle_Loop", 0.25);
     showChosen();
   }
   showChosen();
+  void playerSeed;
 
-  // choose someone with a click (not a drag)
+  // click someone to choose them (a drag looks around instead)
   const ray = new THREE.Raycaster();
-  let down: { x: number; y: number } | null = null;
-  renderer.domElement.addEventListener("pointerdown", e => { down = { x: e.clientX, y: e.clientY }; });
-  renderer.domElement.addEventListener("pointerup", e => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+  renderer.domElement.addEventListener("click", e => {
+    if (input.dragged || input.mouseLook) return;
     const box = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const targets = [...middle.pickables, ...crowd.people.flatMap(w => w.c.pickables)];
+    const targets = [...player.character.pickables, ...crowd.people.flatMap(w => w.c.pickables)];
     const hit = ray.intersectObjects(targets, false)[0];
     if (!hit) return;
     const w = crowd.owner(hit.object);
     if (w) choose(w.c, w);
-    else choose(middle, null);
+    else choose(player.character, null);
   });
 
+  // for automated playtests (the browser's console in development)
+  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo } });
+
   const timer = new THREE.Timer();
-  let frames = 0, acc = 0;
-  const focus = new THREE.Vector3();
+  let acc = 0;
+  let frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
   renderer.setAnimationLoop(() => {
     timer.update();
-    const raw = Math.min(timer.getDelta(), 0.05);
-    const dt = raw * timeScale;
-    middle.update(dt);
-    crowd.update(dt, camera);
-    // the ring, and the camera's focus, follow whoever is chosen
-    const p = chosen.c.root.position;
-    ring.position.x = p.x;
-    ring.position.z = p.z;
-    focus.set(p.x, chosen.c.params.height / 100 * 0.55, p.z);
-    controls.target.lerp(focus, 1 - Math.exp(-raw * 4));
-    // keep the sun's shadows around where we're looking
-    sun.position.set(controls.target.x + 14, 22, controls.target.z + 10);
-    sun.target.position.set(controls.target.x, 0, controls.target.z);
-    controls.update();
-    renderer.render(scene, camera);
-    frames++;
-    acc += raw;
-    if (acc >= 0.5) {
-      fps.textContent = `${Math.round(frames / acc)} fps · ${crowd.people.length + 1} people`;
-      frames = 0;
-      acc = 0;
+    const raw = Math.min(timer.getDelta(), 0.1);
+    const paused = tools.paused;
+
+    // the tool keys
+    if (input.tapped("KeyR")) goTo(0);
+    course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
+    if (input.tapped("KeyV")) tools.togglePhysicsView();
+    if (input.tapped("KeyP")) tools.setPaused(!paused);
+    if (input.tapped("Period")) { if (!paused) tools.setPaused(true); stepOnce = true; }
+    if (input.tapped("KeyH")) hud.toggleHelp();
+
+    // the controls, turned into a direction relative to the camera
+    const ctl = input.read(raw);
+    follow.turn(ctl.lookX, ctl.lookY);
+    follow.zoomBy(ctl.zoom);
+    const { fx, fz, rx, rz } = follow.basis();
+    player.control({
+      x: fx * ctl.moveY + rx * ctl.moveX,
+      z: fz * ctl.moveY + rz * ctl.moveX,
+      mode: ctl.sprint ? "sprint" : ctl.walk ? "walk" : "run",
+      jump: ctl.jump,
+    });
+    hud.setDevice(ctl.device, input.mouseLook);
+    crowd.avoid.copy(player.character.root.position);
+
+    // fixed physics steps for the time that passed (scaled for slow motion)
+    const dt = paused ? (stepOnce ? STEP : 0) : raw * timeScale;
+    let steps = 0;
+    if (paused) steps = stepOnce ? 1 : 0;
+    else { acc += dt; steps = Math.min(MAX_STEPS, Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
+    stepOnce = false;
+    const animDt = paused ? steps * STEP : dt;
+    crowd.update(animDt, camera);
+    const t0 = performance.now();
+    crowd.syncBodies(steps * STEP);
+    for (let i = 0; i < steps; i++) {
+      player.fixedStep(STEP);
+      world.step(STEP);
     }
+    physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
+    course.update();
+
+    // draw, smoothed between the last two physics steps
+    const alpha = paused ? 1 : acc / STEP;
+    player.frame(animDt, alpha, course.ground);
+    const p = player.character.root.position;
+    follow.update(raw, p, player.params.height / 100, course.solids);
+    const cp = chosen.c.root.position;
+    ring.position.set(cp.x, cp.y + 0.01, cp.z);
+    ring.visible = !!chosen.walker;
+    // keep the sun's shadows around the player
+    sun.position.set(p.x + 14, p.y + 22, p.z + 10);
+    sun.target.position.set(p.x, p.y, p.z);
+    physicsView.update(player, crowd.capsules);
+    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused);
+    renderer.render(scene, camera);
+    input.endFrame();
+
+    frames++;
+    fpsTime += raw;
+    if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; }
   });
 }
 
 start().catch(err => {
   console.error(err);
-  status.textContent = `Couldn't load the characters: ${(err as Error).message}`;
+  status.textContent = `Couldn't start: ${(err as Error).message}`;
 });

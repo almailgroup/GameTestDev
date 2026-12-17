@@ -1,21 +1,75 @@
 # GameTestDev
 
-A test bed for developing character physics. It starts from the open-world character template
-(milestone 1): one skeleton and two bodies (female and male), every person made from a seed, shown
-on a plain with a height ruler and a crowd walking around. Built with three.js, TypeScript and Vite.
+The test bed for our game engine's character physics and animation. The aim is the weighty,
+grounded feel of a modern open-world crime game: real gravity, momentum, feet that stay planted.
+Built with three.js, Jolt Physics (WebAssembly), TypeScript and Vite.
 
-The plan for the physics, and the research behind it, are in [`docs/PLAN.md`](docs/PLAN.md) and
+Live build: <https://almailgroup.github.io/GameTestDev/> (every push to `main` redeploys it).
+
+The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 [`docs/RESEARCH.md`](docs/RESEARCH.md).
 
-## The character template
+## What's in it
 
-Every person is made from a seed: height (1.55 to 1.95 m), build, muscle, shoulders, legs, arms,
-head size, skin tone and clothes. Mass comes from height and build, ready for the physics in
-milestone 2.
+**Milestone 1, the characters.** One skeleton, two bodies. Every person is made from a seed: height
+(1.55 to 1.95 m), build, muscle, proportions, skin tone and clothes. Mass comes from height and build.
 
-The page is a plain area with a height ruler, a person in the middle you can edit with the panel,
-and a crowd walking around. Click anyone to see and change them; "Line up by height" puts the crowd
-in a row. The panel can also play any animation clip and slow time down.
+**Milestone 2, physics and walking around.**
+
+- **Jolt Physics** at a fixed 60 Hz, with Earth gravity (9.81 m/s²). You are a Jolt
+  `CharacterVirtual` capsule sized from your body. It walks up stairs and kerbs up to 36 cm, slopes
+  up to 45°, is stopped by walls, falls at the speed physics says (an 8 m drop lands at 12.4 m/s), and
+  pushes crates and barrels by their mass (a 400 kg crate doesn't move).
+- **Movement with weight.** You speed up, slow down and turn by your mass, lean into turns and
+  starts, slow down climbing, and stumble after a hard landing. Jumps reach their height from
+  `v = √(2gh)`.
+- **Feet on the ground.** Two-bone leg IK puts each foot on the ground under it (stairs, kerbs,
+  slopes), the hips drop to reach a lower foot, and feet tilt to the slope. **Foot locking** holds a
+  planted foot where it landed. When you stand or turn on the spot and the body gets too far from a
+  locked foot, the foot takes a short step instead of sliding. The readout measures foot slide in
+  cm/s, so it can be checked rather than guessed.
+- **Animation speed matches movement speed.** Each clip's real speed is measured from how fast its
+  planted foot moves, and the clip plays at the rate that matches how fast you're going.
+- **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below). The
+  Standard Walk is in: 1.30 m/s, about 5 cm/s of foot slide.
+- **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
+  blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
+  through.
+- **Playtest tools** in the side panel: jump to any part of the course, pause, step one frame,
+  slow motion, a physics view (capsules, velocity, ground normal, feet), a readout with a speed graph,
+  and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
+  them back as JSON.
+
+### Controls
+
+| | |
+| --- | --- |
+| `WASD` / arrows | Move (a gamepad's left stick works too) |
+| `Shift` | Sprint |
+| `C` / `Ctrl` | Walk |
+| `Space` | Jump |
+| Drag, or double-click for mouse look | Look around; the wheel zooms |
+| `1`–`7` | Go to a part of the course |
+| `R` | Back to the start |
+| `V` | Physics view |
+| `P` / `.` | Pause / step one frame |
+| `H` | Hide the controls help |
+
+## Adding Mixamo animations
+
+Download from mixamo.com with these settings: **FBX Binary, Without Skin, 30 fps, Keyframe
+Reduction none, Trim 0 to 100, Mirror off, In Place off.** The clip needs its forward travel, because
+that is how its speed is measured. Then:
+
+```bash
+npm run mixamo -- <folder with the .fbx files>
+```
+
+That writes `public/assets/characters/mixamo.glb`. A clip that loops gets `_Loop` added to its
+name. The raw `.fbx` files are git-ignored: Mixamo's terms don't allow sharing them as they are.
+The game picks up `Standard_Walk_Loop` for walking automatically. To use a new clip for a gait,
+add it to `MIXAMO_CLIPS` in `src/engine/player/Player.ts`. The "Mixamo clips" box in the panel
+switches back to the built-in clips to compare.
 
 ## Running it
 
@@ -34,24 +88,26 @@ Then open <http://localhost:5181>.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Dev server on port 5181 |
-| `npm test` | Unit tests (Vitest) |
+| `npm test` | Unit tests (Vitest): physics, movement, foot IK, body parameters |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Typecheck and build into `dist/` |
 | `npm run check` | Typecheck, tests and build |
+| `npm run mixamo -- <folder>` | Move Mixamo `.fbx` clips onto the skeleton |
 | `npm run characters -- <folder>` | Rebuild the character files from the Quaternius packs (see [`ASSETS.md`](ASSETS.md)) |
 
 ## Layout
 
 | Path | What's in it |
 | --- | --- |
-| `src/main.ts` | The scene: renderer, camera, the person in the middle, the crowd, picking and the loop |
-| `src/character/` | Loading the bodies and clips (`assets.ts`), the seeded body parameters and mass (`params.ts`), body shapes (`bodyShapes.ts`), clothes (`outfit.ts`) and `Character`, which puts them together |
-| `src/crowd/Crowd.ts` | The walking crowd and the line-up |
-| `src/world/plain.ts` | The ground, the height ruler, sky and lights |
-| `src/ui/panel.ts` | The side panel for editing the chosen person |
-| `tests/` | Tests for the body parameters |
-| `tools/build-characters.mjs` | Builds `public/assets/characters/` from the source packs |
-| `public/assets/characters/` | The two bodies and the animation clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
+| `src/engine/physics/` | `PhysicsWorld` (Jolt setup, bodies) and `CharacterBody` (the player's capsule) |
+| `src/engine/player/` | `Player` (physics, movement and animation together) and `locomotion.ts` (the movement maths, no dependencies) |
+| `src/engine/animation/FootIK.ts` | Feet on the ground: leg IK, hip drop, foot tilt, foot locking, catch-up steps |
+| `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
+| `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
+| `src/playground/` | The test course, the crowd, the HUD, the physics view, the panel and its tools, and saved settings |
+| `src/main.ts` | Puts the playground together and runs the loop |
+| `tests/` | Headless tests (Jolt runs in Node) |
+| `tools/` | The character build and the Mixamo import |
+| `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) and the converted Mixamo clips |
 
-Copied from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web) and made to
-run on its own.
+Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).

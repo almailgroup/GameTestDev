@@ -11,12 +11,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
-    "characters": "node tools/build-characters.mjs"
+    "characters": "node tools/build-characters.mjs",
+    "mixamo": "node tools/import-mixamo.mjs"
   },
   "engines": {
     "node": ">=20.19"
   },
   "dependencies": {
+    "jolt-physics": "^1.1.2",
     "three": "^0.187.0"
   },
   "devDependencies": {

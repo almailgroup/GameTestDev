@@ -1,0 +1,303 @@
+import * as THREE from "three";
+import type { Character } from "../character/Character";
+
+/**
+ * Feet on the ground: after the animation has posed the body, each foot looks for the ground under
+ * it. The hips lower to reach the lower foot, then each leg bends (two-bone IK: thigh and shin) so
+ * its foot lands on the ground it's over, keeping the animation's lift during a step. Feet tilt to
+ * match the slope. Works on stairs, kerbs and slopes.
+ */
+
+/** Where the ground is under a point: its height and which way it faces, or null for nothing. */
+export type GroundProbe = (x: number, z: number, fromY: number, down: number) => { y: number; normal: THREE.Vector3 } | null;
+
+export interface FootIKSettings {
+  /** 0 off … 1 full */
+  weight: number;
+  /** how far the hips may drop to reach a lower foot, metres */
+  maxDrop: number;
+  /** how far a foot may be lifted onto higher ground, metres */
+  maxLift: number;
+  /** how much feet tilt to match the slope, 0 … 1 */
+  tilt: number;
+  /** foot locking: a foot that's down stays where it landed, 0 off … 1 full */
+  lock: number;
+  /** how far (m) the body may get from a locked foot before it lets go and steps */
+  lockReach: number;
+  /** a foot only locks when the animation moves it slower than this over the ground, m/s */
+  lockSpeed: number;
+  /** how long a catch-up step takes (standing, turning on the spot), seconds */
+  stepTime: number;
+}
+
+export const FOOT_IK: FootIKSettings = { weight: 1, maxDrop: 0.35, maxLift: 0.45, tilt: 0.8, lock: 1, lockReach: 0.3, lockSpeed: 0.8, stepTime: 0.25 };
+
+/** One foot's contact with the ground: down or not, and where it's locked. */
+interface Plant {
+  /** the lowest the animation puts this foot above the body's base (tracked), metres */
+  rest: number;
+  down: boolean;
+  /** may lock again (after letting go because the body got too far, wait for the foot to lift) */
+  armed: boolean;
+  /** where it's locked (x, ground y, z), while locked or letting go */
+  at: THREE.Vector3 | null;
+  /** 0 … 1: how much it's held at `at` */
+  hold: number;
+  /** where the foot ended up last frame, for measuring slide */
+  last: THREE.Vector3 | null;
+  /** where the animation put the foot last frame, to know how fast it moves over the ground */
+  anim: THREE.Vector3 | null;
+  /** how fast the animation moves the foot over the ground, m/s (smoothed) */
+  animSpeed: number;
+  /** a step to catch up with the body: where from, and how far through it (0 … 1), or null */
+  step: { from: THREE.Vector3; t: number } | null;
+}
+
+interface Leg { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone }
+
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3();
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3();
+const q = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
+
+export class FootIK {
+  /** the hips' drop being applied, metres (smoothed) */
+  drop = 0;
+  /** what the feet found last frame, for the physics view */
+  readonly contacts: { foot: THREE.Vector3; ground: THREE.Vector3 | null; target: THREE.Vector3 | null }[] = [
+    { foot: new THREE.Vector3(), ground: null, target: null }, { foot: new THREE.Vector3(), ground: null, target: null },
+  ];
+
+  /**
+   * How fast feet that are down slide over the ground, m/s (smoothed): 0 is perfect contact. The
+   * readout shows it so sliding can be measured, not guessed.
+   */
+  slide = 0;
+  /** this frame's slide (unsmoothed), and how many times a locked foot has had to let go */
+  slideNow = 0;
+  /** each foot's slide this frame, m/s (0 when it's in the air) */
+  readonly slideFeet = [0, 0];
+  letGo = 0;
+  private readonly plants: Plant[] = [0, 1].map(() => ({ rest: 1, down: false, armed: true, at: null, hold: 0, last: null, anim: null, animSpeed: 0, step: null }));
+
+  /** Forget where the feet are planted (after a teleport). */
+  release(): void {
+    for (const p of this.plants) { p.at = null; p.hold = 0; p.down = false; p.last = null; p.anim = null; p.animSpeed = 0; p.step = null; }
+    this.rootPrev = null; this.rootSpeed = 0;
+  }
+
+  /** where the body was last frame, and how fast it moves over the ground (m/s, smoothed) */
+  private rootPrev: THREE.Vector3 | null = null;
+  private rootSpeed = 0;
+  /** this frame's "still enough to be down" speed, m/s */
+  private still = 0.8;
+
+  /** the leg bones' rotations as the animation left them, before this frame's IK */
+  private readonly saved = new Map<THREE.Bone, THREE.Quaternion>();
+
+  constructor(private readonly c: Character) {}
+
+  /**
+   * Put the legs back as the animation posed them. Call before updating the animation: three.js's
+   * mixer only writes a bone when its animated value changes, so without this a still pose (paused,
+   * or a bone the clip holds still) would keep last frame's IK and bend further every frame.
+   */
+  undo(): void {
+    for (const [bone, q] of this.saved) bone.quaternion.copy(q);
+    this.saved.clear();
+  }
+
+  private legs(): Leg[] | null {
+    const get = (n: string) => this.c.bone(n);
+    const out: Leg[] = [];
+    for (const s of ["l", "r"]) {
+      const thigh = get(`thigh_${s}`), calf = get(`calf_${s}`), foot = get(`foot_${s}`);
+      if (!thigh || !calf || !foot) return null;
+      out.push({ thigh, calf, foot });
+    }
+    return out;
+  }
+
+  /**
+   * Plant the feet. `weight` fades it in and out (0 in the air); `dt` smooths the hips.
+   * Call after the animation and the root's position are set for this frame.
+   */
+  apply(ground: GroundProbe, weight: number, dt: number, s: FootIKSettings = FOOT_IK): void {
+    const legs = this.legs();
+    const w = weight * s.weight;
+    const root = this.c.root;
+    const body = this.c.body;
+    if (!legs) return;
+    // find the ground under each foot as the animation placed it (with the hips not yet lowered)
+    body.position.y = 0;
+    root.updateMatrixWorld(true);
+    const rootY = root.position.y;
+    if (this.rootPrev && dt > 0) {
+      const v = Math.hypot(root.position.x - this.rootPrev.x, root.position.z - this.rootPrev.z) / dt;
+      this.rootSpeed += (v - this.rootSpeed) * (1 - Math.exp(-dt / 0.1));
+    }
+    this.rootPrev = (this.rootPrev ?? new THREE.Vector3()).copy(root.position);
+    const found = legs.map((leg, i) => {
+      leg.foot.getWorldPosition(C);
+      this.contacts[i]!.foot.copy(C);
+      const p = this.plants[i]!;
+      if (p.anim && dt > 0) {
+        const v = Math.hypot(C.x - p.anim.x, C.z - p.anim.z) / dt;
+        p.animSpeed += (v - p.animSpeed) * (1 - Math.exp(-dt / 0.03));
+      }
+      p.anim = (p.anim ?? new THREE.Vector3()).copy(C);
+      const hit = w > 0.001 ? ground(C.x, C.z, rootY + s.maxLift + 0.1, s.maxLift + s.maxDrop + 0.3) : null;
+      this.contacts[i]!.ground = hit ? new THREE.Vector3(C.x, hit.y, C.z) : null;
+      return hit;
+    });
+    // how far each foot's ground is above (+) or below (-) where the body stands
+    const offs = found.map(h => (h ? THREE.MathUtils.clamp(h.y - rootY, -s.maxDrop, s.maxLift) : 0));
+    // only a foot that's down pulls the hips down to reach its ground (not one swinging through)
+    const lifts = this.contacts.map(k => k.foot.y - rootY);
+    const lowest = Math.min(...lifts);
+    const planted = lifts.map(l => THREE.MathUtils.clamp(1 - (l - lowest) / 0.12, 0, 1));
+    const wantDrop = Math.min(0, ...offs.map((o, i) => o * planted[i]!)) * w;
+    this.drop += (wantDrop - this.drop) * (1 - Math.exp(-dt / 0.06));
+    body.position.y = this.drop;
+    // is each foot down? (near the lowest the animation puts it, with a little hysteresis)
+    const k = this.c.scale;
+    // how slowly a foot must move over the ground to count as down: a running clip's planted foot
+    // still creeps a little, so the faster the body goes the more is allowed
+    const still = Math.max(s.lockSpeed, 0.3 * this.rootSpeed);
+    this.still = still;
+    lifts.forEach((l, i) => {
+      const p = this.plants[i]!;
+      p.rest = Math.min(p.rest + 0.03 * dt, l);
+      const was = p.down;
+      // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
+      p.down = w > 0.5 && (was
+        ? l < p.rest + 0.06 * k && p.animSpeed < 2 * still
+        : l < p.rest + 0.03 * k && p.animSpeed < still);
+      // ready to lock again once it's lifted, or has fully let go and the animation holds it still
+      if (!p.down || (p.hold <= 0 && p.animSpeed < 0.5 * s.lockSpeed)) p.armed = true;
+    });
+    this.slideNow = 0;
+    if (w <= 0.001) { this.release(); return; }
+    for (const leg of legs) for (const b of [leg.thigh, leg.calf, leg.foot]) this.saved.set(b, b.quaternion.clone());
+    root.updateMatrixWorld(true);
+    const left = new THREE.Vector3(1, 0, 0).applyQuaternion(root.quaternion);
+
+    legs.forEach((leg, i) => {
+      const hit = found[i];
+      this.contacts[i]!.target = null;
+      if (!hit) return;
+      // keep the foot's height above the ground from the animation (a step's lift), over the new ground
+      leg.foot.getWorldPosition(C);
+      const lift = C.y - this.drop - rootY;
+      const targetY = rootY + offs[i]! + lift;
+      T.set(C.x, C.y + (targetY - C.y) * w, C.z);
+      // foot locking: a foot that's down stays where it touched down until the animation lifts it.
+      // It only locks once the animation has the foot (nearly) still over the ground, so a fast foot
+      // isn't caught mid-swing.
+      const p = this.plants[i]!;
+      const reach = s.lockReach * k;
+      const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || p.animSpeed < this.still);
+      if (locking && !p.at) p.at = new THREE.Vector3(T.x, hit.y, T.z);
+      p.hold = THREE.MathUtils.clamp(p.hold + (locking ? dt / 0.04 : -dt / 0.12), 0, 1);
+      if (p.at && !p.step) {
+        const far = Math.hypot(p.at.x - C.x, p.at.z - C.z);
+        // the other foot is stepping: hold on a little longer, so only one foot is off at a time
+        const other = this.plants[1 - i]!;
+        if (p.armed && far > reach * (other.step ? 1.6 : 1)) {
+          this.letGo++;
+          if (p.down && this.rootSpeed < 0.6) {
+            // standing or turning on the spot: the body has moved away from this foot, so take a step
+            // to catch up (lift, swing, put down again) rather than sliding it over the ground
+            p.step = { from: p.at.clone(), t: 0 };
+          } else {
+            // moving: let go and the next step plants it again
+            p.armed = false;
+            p.hold = Math.min(p.hold, 0.999);
+          }
+        }
+      }
+      if (p.step) {
+        // a quick step: the foot rises and swings from where it was to where the animation has it
+        const st = p.step;
+        st.t = Math.min(1, st.t + dt / Math.max(0.05, s.stepTime));
+        const e = st.t * st.t * (3 - 2 * st.t);
+        T.x = st.from.x + (T.x - st.from.x) * e;
+        T.z = st.from.z + (T.z - st.from.z) * e;
+        T.y = st.from.y + (hit.y - st.from.y) * e + (targetY - rootY - offs[i]!) + Math.sin(Math.PI * st.t) * 0.08 * k;
+        if (st.t >= 1) {
+          // put it down: locked again where it landed
+          p.at = new THREE.Vector3(T.x, hit.y, T.z);
+          p.hold = 1;
+          p.step = null;
+        }
+      } else if (p.at) {
+        const h = p.hold * s.lock;
+        T.x += (p.at.x - T.x) * h;
+        T.z += (p.at.z - T.z) * h;
+        T.y += (p.at.y + (targetY - rootY - offs[i]!) - T.y) * h;
+        if (p.hold <= 0) p.at = null;
+      }
+      this.contacts[i]!.target = T.clone();
+      leg.foot.getWorldQuaternion(qb);
+      solveTwoBone(leg, T, left);
+      // the foot keeps its animated turn, tilted to match the slope
+      qa.setFromUnitVectors(UP, hit.normal);
+      q.identity().slerp(qa, s.tilt * w);
+      setWorldQuaternion(leg.foot, q.multiply(qb));
+      // measure how fast a foot that's down moves over the ground
+      leg.foot.getWorldPosition(C);
+      this.slideFeet[i] = 0;
+      const planted = p.down && !p.step;
+      if (planted && p.last && dt > 0) {
+        const v = Math.hypot(C.x - p.last.x, C.z - p.last.z) / dt;
+        this.slideFeet[i] = v;
+        this.slideNow = Math.max(this.slideNow, v);
+      }
+      p.last = planted ? (p.last ?? new THREE.Vector3()).copy(C) : null;
+    });
+    this.slide += (this.slideNow - this.slide) * (1 - Math.exp(-dt / 0.5));
+  }
+}
+
+/**
+ * Bend thigh and shin so the foot reaches `target` (as near as it can). `left` is the body's left in
+ * the world: a perfectly straight leg bends its knee forward around it.
+ */
+export function solveTwoBone(leg: Leg, target: THREE.Vector3, left: THREE.Vector3): void {
+  leg.thigh.getWorldPosition(A);
+  leg.calf.getWorldPosition(B);
+  leg.foot.getWorldPosition(C);
+  const la = A.distanceTo(B), lb = B.distanceTo(C);
+  const dist = THREE.MathUtils.clamp(A.distanceTo(target), Math.abs(la - lb) + 1e-3, (la + lb) * 0.999);
+  // 1. the knee: change its angle so hip-to-foot is the distance needed
+  v1.subVectors(A, B).normalize();
+  v2.subVectors(C, B).normalize();
+  const cur = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1));
+  const want = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - dist * dist) / (2 * la * lb), -1, 1));
+  // turning the shin around (shin × thigh) by +d moves the foot towards the hip, closing the knee by d
+  axis.crossVectors(v2, v1);
+  if (axis.lengthSq() < 1e-8) axis.copy(left);
+  axis.normalize();
+  rotateWorld(leg.calf, axis, -(want - cur));
+  // 2. the hip: swing the leg so the foot points at the target
+  leg.foot.getWorldPosition(C);
+  v1.subVectors(C, A).normalize();
+  v2.subVectors(target, A).normalize();
+  q.setFromUnitVectors(v1, v2);
+  leg.thigh.getWorldQuaternion(qa);
+  setWorldQuaternion(leg.thigh, q.multiply(qa));
+}
+
+/** Turn a bone by `angle` around a world-space axis. */
+function rotateWorld(bone: THREE.Object3D, ax: THREE.Vector3, angle: number): void {
+  const r = new THREE.Quaternion().setFromAxisAngle(ax, angle);
+  const w = bone.getWorldQuaternion(new THREE.Quaternion());
+  setWorldQuaternion(bone, r.multiply(w));
+}
+
+/** Give a bone this world-space rotation, and bring its children along. */
+function setWorldQuaternion(bone: THREE.Object3D, world: THREE.Quaternion): void {
+  const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(parent.invert().multiply(world));
+  bone.updateMatrixWorld(true);
+}

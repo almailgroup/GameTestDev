@@ -1,0 +1,131 @@
+import { el } from "./panel";
+import { apply, reset, save, type DevSettings } from "../settings";
+
+/**
+ * The playtest tools at the top of the panel: go to a part of the course, time (pause, step, slow
+ * motion), what to show, and a slider for every number that shapes the movement, the feet and the
+ * camera. Changes apply at once and are kept on this device; "Copy settings" puts them on the
+ * clipboard as JSON to share, "Paste settings" reads them back.
+ */
+
+export interface ToolEvents {
+  goTo(index: number): void;
+  resetProps(): void;
+  pause(on: boolean): void;
+  step(): void;
+  timeScale(v: number): void;
+  physicsView(on: boolean): void;
+  readout(on: boolean): void;
+  /** play the Mixamo clips where there are any (false: the built-in ones) */
+  mixamo(on: boolean): void;
+  /** a setting changed (gravity needs passing on to the physics) */
+  changed(): void;
+}
+
+interface Num { label: string; min: number; max: number; step: number; get(): number; set(v: number): void; show?(v: number): string }
+
+export function createTools(spots: { name: string; key: string }[], s: DevSettings, ev: ToolEvents, mixamo: string[] = []) {
+  const refreshers: (() => void)[] = [];
+  const changed = () => { save(s); ev.changed(); };
+
+  const number = (n: Num) => {
+    const out = el("output");
+    const input = el("input", { type: "range", min: n.min, max: n.max, step: n.step, "aria-label": n.label }) as HTMLInputElement;
+    const show = (v: number) => (n.show ? n.show(v) : String(Number(v.toFixed(3))));
+    input.addEventListener("input", () => { n.set(Number(input.value)); out.textContent = show(Number(input.value)); changed(); });
+    refreshers.push(() => { input.value = String(n.get()); out.textContent = show(n.get()); });
+    return el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, n.label, out), input);
+  };
+  const check = (label: string, on: boolean, set: (v: boolean) => void) => {
+    const c = el("input", { type: "checkbox" }) as HTMLInputElement;
+    c.checked = on;
+    c.addEventListener("change", () => set(c.checked));
+    return { row: el("label", { class: "pn-check" }, c, label), box: c };
+  };
+  const section = (name: string, ...kids: Node[]) => el("section", { class: "pn-sec" }, el("h2", {}, name), ...kids);
+  const group = (name: string, ...kids: Node[]) => el("details", { class: "pn-group" }, el("summary", {}, name), ...kids);
+  const deg = (r: number) => `${Math.round((r * 180) / Math.PI)}°`;
+  const m = s.move, f = s.feet, c = s.camera;
+
+  // time
+  let paused = false;
+  const pauseBtn = el("button", { class: "pn-btn", type: "button", onclick: () => setPaused(!paused) }, "Pause");
+  const setPaused = (on: boolean) => { paused = on; pauseBtn.textContent = on ? "Play" : "Pause"; ev.pause(on); };
+  const slow = el("input", { type: "range", min: 0.05, max: 1, step: 0.05, value: 1, "aria-label": "Speed of everything" }) as HTMLInputElement;
+  const slowOut = el("output", {}, "100%");
+  slow.addEventListener("input", () => { slowOut.textContent = `${Math.round(Number(slow.value) * 100)}%`; ev.timeScale(Number(slow.value)); });
+
+  const view = check("Show the physics (V)", false, v => ev.physicsView(v));
+  const readout = check("Readout and speed graph", true, v => ev.readout(v));
+  const mixamoBox = check(`Mixamo clips (${mixamo.join(", ") || "none loaded"})`, mixamo.length > 0, v => ev.mixamo(v));
+  if (!mixamo.length) mixamoBox.box.disabled = true;
+
+  const copyBtn = el("button", { class: "pn-btn pn-small", type: "button", onclick: async () => {
+    const text = JSON.stringify(s, null, 2);
+    try { await navigator.clipboard.writeText(text); copyBtn.textContent = "Copied"; }
+    catch { window.prompt("Copy these settings:", text); }
+    setTimeout(() => { copyBtn.textContent = "Copy settings"; }, 1500);
+  } }, "Copy settings");
+  const pasteBtn = el("button", { class: "pn-btn pn-small", type: "button", onclick: () => {
+    const text = window.prompt("Paste settings (JSON):");
+    if (!text) return;
+    try { apply(s, JSON.parse(text)); refresh(); changed(); } catch { window.alert("Those aren't settings this page understands."); }
+  } }, "Paste settings");
+  const resetBtn = el("button", { class: "pn-btn pn-small", type: "button", onclick: () => { reset(s); refresh(); changed(); } }, "Reset all");
+
+  const sections = [
+    section("Playtest",
+      el("div", { class: "pn-grid" }, ...spots.map((sp, i) => el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.goTo(i) }, el("kbd", {}, sp.key), " ", sp.name))),
+      el("div", { class: "pn-line" }, el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.resetProps() }, "Put the crates back")),
+      el("div", { class: "pn-line pn-gap" }, pauseBtn, el("button", { class: "pn-btn", type: "button", onclick: () => { if (!paused) setPaused(true); ev.step(); } }, "Step")),
+      el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Speed of everything", slowOut), slow, el("span", { class: "pn-ends" }, el("span", {}, "slow motion"), el("span", {}, "normal"))),
+      view.row,
+      readout.row,
+      mixamoBox.row,
+    ),
+    section("Tuning",
+      group("Moving",
+        number({ label: "Walk pace", min: 0.5, max: 2, step: 0.01, get: () => m.walkPace, set: v => { m.walkPace = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Jog pace", min: 0.4, max: 1.5, step: 0.01, get: () => m.jogPace, set: v => { m.jogPace = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Sprint pace", min: 0.4, max: 1.5, step: 0.01, get: () => m.sprintPace, set: v => { m.sprintPace = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Speeding up (m/s²)", min: 2, max: 25, step: 0.5, get: () => m.accel, set: v => { m.accel = v; } }),
+        number({ label: "Slowing down (m/s²)", min: 2, max: 30, step: 0.5, get: () => m.decel, set: v => { m.decel = v; } }),
+        number({ label: "Turning at a walk (rad/s)", min: 2, max: 25, step: 0.5, get: () => m.turnWalk, set: v => { m.turnWalk = v; } }),
+        number({ label: "Turning at a sprint (rad/s)", min: 1, max: 15, step: 0.25, get: () => m.turnSprint, set: v => { m.turnSprint = v; } }),
+        number({ label: "Control in the air", min: 0, max: 1, step: 0.05, get: () => m.airControl, set: v => { m.airControl = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Jump height (m)", min: 0.1, max: 1.5, step: 0.05, get: () => m.jumpHeight, set: v => { m.jumpHeight = v; } }),
+        number({ label: "Lean", min: 0, max: 1.5, step: 0.05, get: () => m.lean, set: v => { m.lean = v; } }),
+        number({ label: "Most lean", min: 0, max: 0.6, step: 0.01, get: () => m.maxLean, set: v => { m.maxLean = v; }, show: deg }),
+        number({ label: "Gravity (m/s²)", min: 1, max: 30, step: 0.1, get: () => s.gravity, set: v => { s.gravity = v; } }),
+      ),
+      group("Feet",
+        number({ label: "Foot placement", min: 0, max: 1, step: 0.05, get: () => f.weight, set: v => { f.weight = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Foot locking", min: 0, max: 1, step: 0.05, get: () => f.lock, set: v => { f.lock = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Locked foot lets go at (m)", min: 0.1, max: 0.6, step: 0.01, get: () => f.lockReach, set: v => { f.lockReach = v; } }),
+        number({ label: "Feet follow the slope", min: 0, max: 1, step: 0.05, get: () => f.tilt, set: v => { f.tilt = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Hips drop up to (m)", min: 0, max: 0.6, step: 0.01, get: () => f.maxDrop, set: v => { f.maxDrop = v; } }),
+        number({ label: "Feet lift up to (m)", min: 0, max: 0.6, step: 0.01, get: () => f.maxLift, set: v => { f.maxLift = v; } }),
+      ),
+      group("Camera",
+        number({ label: "Distance (m)", min: 1, max: 10, step: 0.1, get: () => c.distance, set: v => { c.distance = v; } }),
+        number({ label: "Over the shoulder (m)", min: -1, max: 1, step: 0.05, get: () => c.shoulder, set: v => { c.shoulder = v; } }),
+        number({ label: "Looks at height", min: 0.4, max: 1.2, step: 0.01, get: () => c.height, set: v => { c.height = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Field of view", min: 30, max: 100, step: 1, get: () => c.fov, set: v => { c.fov = v; }, show: v => `${v}°` }),
+        number({ label: "Follow", min: 2, max: 30, step: 0.5, get: () => c.follow, set: v => { c.follow = v; } }),
+      ),
+      el("div", { class: "pn-line" }, copyBtn, pasteBtn, resetBtn),
+      el("p", { class: "pn-hint" }, "Changes apply at once and are kept on this device."),
+    ),
+  ];
+
+  const refresh = () => { for (const r of refreshers) r(); };
+  refresh();
+
+  return {
+    sections,
+    get paused() { return paused; },
+    setPaused,
+    /** for the V key */
+    togglePhysicsView(): void { view.box.checked = !view.box.checked; ev.physicsView(view.box.checked); },
+  };
+}

@@ -6,7 +6,8 @@ import type { Sex } from "./params";
 
 /**
  * The character files, loaded once: the two bodies (one skeleton) and every animation clip.
- * Made by tools/build-characters.mjs from Quaternius's CC0 packs (see ASSETS.md).
+ * Made by tools/build-characters.mjs from Quaternius's CC0 packs (see ASSETS.md), plus any clips
+ * tools/import-mixamo.mjs made from Mixamo downloads (mixamo.glb).
  */
 
 export interface Body {
@@ -66,12 +67,16 @@ let loading: Promise<CharacterAssets> | null = null;
 export function loadCharacters(): Promise<CharacterAssets> {
   loading ??= (async () => {
     const loader = new GLTFLoader();
-    const [female, male, anims] = await Promise.all([
+    const [female, male, anims, mixamo] = await Promise.all([
       body(loader, "female", "body-female.glb"),
       body(loader, "male", "body-male.glb"),
       loader.loadAsync(url("animations.glb")),
+      // clips moved over from Mixamo by tools/import-mixamo.mjs (optional: the game runs without them)
+      loader.loadAsync(url("mixamo.glb")).catch(() => null),
     ]);
-    return { bodies: { female, male }, clips: new Map(anims.animations.map(c => [c.name, c])) };
+    const clips = new Map(anims.animations.map(c => [c.name, c]));
+    for (const c of mixamo?.animations ?? []) clips.set(c.name, c);
+    return { bodies: { female, male }, clips };
   })();
   return loading;
 }

@@ -19,6 +19,11 @@ const LEG_SHARE = 0.47;
 export class Character {
   /** move and turn this */
   readonly root = new THREE.Group();
+  /**
+   * Inside the root, holding the model: tilt it to lean the body (it pivots at the feet) and move it
+   * down to lower the hips (foot placement). Its forward is +z.
+   */
+  readonly body = new THREE.Group();
   params!: BodyParams;
   /** kg, from height and build */
   mass = 70;
@@ -40,6 +45,7 @@ export class Character {
   private speeds = new Map<string, number>();
 
   constructor(private readonly assets: CharacterAssets, params: BodyParams) {
+    this.root.add(this.body);
     this.apply(params);
   }
 
@@ -74,7 +80,7 @@ export class Character {
 
   private build(sex: BodyParams["sex"]): void {
     if (this.model) {
-      this.root.remove(this.model);
+      this.body.remove(this.model);
       this.mixer.stopAllAction();
       this.material?.dispose();
     }
@@ -99,7 +105,7 @@ export class Character {
         this.rest.set(o.name, o.position.clone());
       }
     });
-    this.root.add(this.model);
+    this.body.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.sexBuilt = sex;
     this.speeds.clear();
@@ -145,6 +151,16 @@ export class Character {
     this.currentName = name;
   }
 
+  /** A bone of the skeleton by name (thigh_l, calf_l, foot_l, pelvis, Head …). */
+  bone(name: string): THREE.Bone | undefined {
+    return this.bones.get(name);
+  }
+
+  /** How long a clip lasts, seconds (0 if there's no such clip). */
+  clipLength(name: string): number {
+    return this.assets.clips.get(name)?.duration ?? 0;
+  }
+
   get playing(): string {
     return this.currentName;
   }
@@ -163,7 +179,8 @@ export class Character {
 
   /**
    * How fast (m/s) this body moves through the world when playing a clip at normal speed, so feet
-   * don't slide: measured from how fast a planted foot moves backwards under the body.
+   * don't slide: measured from how fast a planted foot moves backwards under the body (the middle
+   * value over the moments a foot is down).
    */
   speedOf(name: string): number {
     const known = this.speeds.get(name);
@@ -173,11 +190,14 @@ export class Character {
     const probe = new THREE.AnimationMixer(this.model);
     const action = probe.clipAction(clip);
     const before = this.root.matrixWorld.clone();
-    const saved = { p: this.root.position.clone(), q: this.root.quaternion.clone() };
+    const saved = { p: this.root.position.clone(), q: this.root.quaternion.clone(), bp: this.body.position.clone(), bq: this.body.quaternion.clone() };
     this.root.position.set(0, 0, 0);
     this.root.quaternion.identity();
+    this.body.position.set(0, 0, 0);
+    this.body.quaternion.identity();
     action.play();
-    const fl = this.bones.get("foot_l")!, fr = this.bones.get("foot_r")!;
+    // the balls of the feet: they stay down longest (a sprint barely puts its heels down)
+    const fl = this.bones.get("ball_l") ?? this.bones.get("foot_l")!, fr = this.bones.get("ball_r") ?? this.bones.get("foot_r")!;
     const N = 60;
     const samples: { y: number; z: number }[][] = [];
     for (let i = 0; i <= N; i++) {
@@ -188,18 +208,25 @@ export class Character {
     }
     action.stop();
     probe.uncacheRoot(this.model);
-    let sum = 0, n = 0;
+    // only while a foot is planted (within 4 cm of its lowest): a jog or sprint has moments with
+    // both feet off the ground, which say nothing about speed
+    const lowest = [0, 1].map(f => Math.min(...samples.map(s => s[f]!.y)));
+    const speeds: number[] = [];
     const dt = clip.duration / N;
     for (let i = 1; i <= N; i++) {
       const prev = samples[i - 1]!, now = samples[i]!;
-      const low = now[0]!.y < now[1]!.y ? 0 : 1;
-      sum += -(now[low]!.z - prev[low]!.z) / dt;
-      n++;
+      for (const f of [0, 1]) {
+        if (now[f]!.y - lowest[f]! < 0.04 * this.scale && prev[f]!.y - lowest[f]! < 0.04 * this.scale) speeds.push(-(now[f]!.z - prev[f]!.z) / dt);
+      }
     }
+    speeds.sort((a, b) => a - b);
     this.root.position.copy(saved.p);
     this.root.quaternion.copy(saved.q);
+    this.body.position.copy(saved.bp);
+    this.body.quaternion.copy(saved.bq);
+    this.root.updateMatrixWorld(true);
     this.root.matrixWorld.copy(before);
-    const speed = n ? Math.max(0, sum / n) : 0;
+    const speed = speeds.length ? Math.max(0, speeds[Math.floor(speeds.length / 2)]!) : 0;
     this.speeds.set(name, speed);
     // the clip that was playing carries on where it was
     this.mixer.update(0);

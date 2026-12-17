@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HEIGHT, SKIN, fromSeed, massOf, rng, skinColor } from "../src/character/params";
-import { shapeWeights } from "../src/character/bodyShapes";
+import { HEIGHT, SKIN, fromSeed, massOf, rng, skinColor } from "../src/engine/character/params";
+import { shapeWeights } from "../src/engine/character/bodyShapes";
 
 describe("people from a seed", () => {
   it("the same seed always gives the same person", () => {
