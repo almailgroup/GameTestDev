@@ -37,6 +37,16 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   steps kept in sync, so speeding up turns a walk into a run gradually. Each step plays at the rate
   that keeps the feet with the ground (about 1 cm/s of slide). The walk and run paces are sliders
   in the panel.
+- **Punching and ragdolls.** Click to punch: a jab, then a cross on a quick second click, with the
+  shoulders turning into it and the other hand guarding the face. The punch squares up to the
+  nearest person in front, aims for the face (or the chest if the face is out of reach) and steps in
+  if they're a little too far. A hit pushes them with the punch's momentum (35 N·s jab, 60 N·s cross)
+  and costs them balance by that impulse against their mass. Head hits count more, and heavier
+  people take more. A light hit makes them stagger. Once their balance runs out they go limp: a
+  14-part Jolt ragdoll (jointed capsules sized and weighted from their body, with knees and elbows
+  that only bend the right way) falls under gravity. When it comes to rest they get up from the way
+  they're lying and run off. Punches also knock crates and barrels about. The panel has "Punch
+  strength" and "How tough people are" sliders.
 - **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
@@ -53,6 +63,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `WASD` / arrows | Walk (a gamepad's left stick works too) |
 | Hold `Shift` | Run (RT or a left stick press on a gamepad) |
 | `Space` | Jump |
+| Click | Punch (X / Square on a gamepad); a quick second click throws a one-two |
+| Right-click | Choose someone to edit in the panel |
 | Drag, or double-click for mouse look | Look around; the wheel zooms |
 | `1`–`7` | Go to a part of the course |
 | `R` | Back to the start |
@@ -107,6 +119,8 @@ Then open <http://localhost:5181>.
 | `src/engine/physics/` | `PhysicsWorld` (Jolt setup, bodies) and `CharacterBody` (the player's capsule) |
 | `src/engine/player/` | `Player` (physics, movement and animation together) and `locomotion.ts` (the movement maths, no dependencies) |
 | `src/engine/animation/FootIK.ts` | Feet on the ground: leg IK, hip drop, foot tilt, foot locking, catch-up steps |
+| `src/engine/combat/Punch.ts` | The punch: timing, shoulders, arm IK, the guard |
+| `src/engine/ragdoll/Ragdoll.ts` | The limp ragdoll: parts and joints from the skeleton, and the bones following it |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
 | `src/playground/` | The test course, the crowd, the HUD, the physics view, the panel and its tools, and saved settings |

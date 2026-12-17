@@ -173,7 +173,8 @@ export class Course {
     this.sign("Crates 10 · 35 · 400 kg, barrels 25 · 60 kg", x + 1, 2.4, z - 1.2, 0.8);
   }
 
-  private prop(mesh: THREE.Mesh, body: Body, _label: string): void {
+  private prop(mesh: THREE.Mesh, body: Body, label: string): void {
+    mesh.name = label;
     mesh.castShadow = mesh.receiveShadow = true;
     this.group.add(mesh);
     this.solids.push(mesh);
@@ -191,6 +192,21 @@ export class Course {
   /** Move the drawn crates and barrels to where the physics has them. */
   update(): void {
     for (const p of this.props) this.syncProp(p);
+  }
+
+  /**
+   * A punch landing on a crate or barrel: if the fist is touching one (its box, give or take), push
+   * it with the punch's impulse. Returns its label, or null.
+   */
+  punch(fist: THREE.Vector3, j: THREE.Vector3): string | null {
+    const box = new THREE.Box3();
+    for (const p of this.props) {
+      box.setFromObject(p.mesh).expandByScalar(0.08);
+      if (!box.containsPoint(fist)) continue;
+      this.world.impulse(p.body, { x: j.x, y: j.y, z: j.z }, { x: fist.x, y: fist.y, z: fist.z });
+      return p.mesh.name || "a prop";
+    }
+    return null;
   }
 
   /** Put every crate and barrel back. */

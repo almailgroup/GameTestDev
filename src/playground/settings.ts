@@ -1,6 +1,8 @@
 import { FOOT_IK, type FootIKSettings } from "../engine/animation/FootIK";
 import { CAMERA, type CameraSettings } from "../engine/core/FollowCamera";
 import { TUNING, type Tuning } from "../engine/player/locomotion";
+import { PUNCH, type PunchSettings } from "../engine/combat/Punch";
+import { FIGHT, type FightSettings } from "./crowd/Crowd";
 
 /**
  * Every number the playtest can tune, in one place: movement, feet, camera and gravity. The
@@ -12,13 +14,15 @@ export interface DevSettings {
   move: Tuning;
   feet: FootIKSettings;
   camera: CameraSettings;
+  punch: PunchSettings;
+  fight: FightSettings;
   /** m/s² */
   gravity: number;
 }
 
 const KEY = "gametestdev.settings.v4";
 
-export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, gravity: 9.81 });
+export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, punch: { ...PUNCH }, fight: { ...FIGHT }, gravity: 9.81 });
 
 /** Copy known numbers from `from` into `into` (ignoring anything unknown or not a number). */
 function merge<T extends object>(into: T, from: unknown): void {
@@ -35,6 +39,8 @@ export function apply(into: DevSettings, from: unknown): void {
   merge(into.move, f.move);
   merge(into.feet, f.feet);
   merge(into.camera, f.camera);
+  merge(into.punch, f.punch);
+  merge(into.fight, f.fight);
   if (typeof f.gravity === "number" && f.gravity > 0) into.gravity = f.gravity;
 }
 

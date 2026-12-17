@@ -27,6 +27,10 @@ export interface BodyOptions {
   friction?: number;
   restitution?: number;
   rotation?: Q4;
+  /** bodies in the same group with collision turned off between their sub-groups don't collide (a ragdoll's neighbouring parts) */
+  group?: { filter: JoltNS.GroupFilter; id: number; sub: number };
+  /** linear and angular damping (dynamic bodies; default 0.1 and 0.2) */
+  damping?: { linear: number; angular: number };
 }
 
 let loading: Promise<Jolt> | null = null;
@@ -51,6 +55,7 @@ export class PhysicsWorld {
     shape: JoltNS.ShapeFilter;
   };
   private readonly owned = new Set<Body>();
+  private readonly constraints = new Set<JoltNS.Constraint>();
   /** Jolt objects to destroy with the world */
   private readonly keep: unknown[] = [];
   private disposed = false;
@@ -123,6 +128,58 @@ export class PhysicsWorld {
     return body;
   }
 
+  /** A capsule centred on `pos`, its length along its own Y axis (`rotation` turns it). */
+  addCapsule(halfHeight: number, radius: number, pos: V3, o: BodyOptions = {}): Body {
+    return this.add(new this.J.CapsuleShape(Math.max(0.005, halfHeight), radius), pos, o);
+  }
+
+  /** Join two bodies with a constraint made from `settings` (which the caller frees). */
+  addConstraint(settings: JoltNS.TwoBodyConstraintSettings, a: Body, b: Body): JoltNS.Constraint {
+    const c = settings.Create(a, b);
+    this.system.AddConstraint(c);
+    this.constraints.add(c);
+    return c;
+  }
+
+  removeConstraint(c: JoltNS.Constraint): void {
+    if (!this.constraints.delete(c)) return;
+    this.system.RemoveConstraint(c);
+  }
+
+  /** Give a body a velocity (m/s) and wake it. */
+  setVelocity(body: Body, v: V3, angular?: V3): void {
+    const J = this.J;
+    const lv = new J.Vec3(v.x, v.y, v.z);
+    this.bodies.SetLinearVelocity(body.GetID(), lv);
+    J.destroy(lv);
+    if (angular) {
+      const av = new J.Vec3(angular.x, angular.y, angular.z);
+      this.bodies.SetAngularVelocity(body.GetID(), av);
+      J.destroy(av);
+    }
+    this.bodies.ActivateBody(body.GetID());
+  }
+
+  /** Push a body: an impulse (N·s, so mass × change of speed), at a point if given (which also spins it). */
+  impulse(body: Body, j: V3, at?: V3): void {
+    const J = this.J;
+    const v = new J.Vec3(j.x, j.y, j.z);
+    if (at) {
+      const p = new J.RVec3(at.x, at.y, at.z);
+      this.bodies.AddImpulse(body.GetID(), v, p);
+      J.destroy(p);
+    } else this.bodies.AddImpulse(body.GetID(), v);
+    J.destroy(v);
+    this.bodies.ActivateBody(body.GetID());
+  }
+
+  /** A body's velocity, m/s. */
+  velocity(body: Body, out: V3): V3 {
+    const v = body.GetLinearVelocity();
+    out.x = v.GetX(); out.y = v.GetY(); out.z = v.GetZ();
+    return out;
+  }
+
   /**
    * A capsule shape whose origin is at its bottom, for people. It comes with one reference held for
    * the caller: call `Release()` on it once whatever uses it has taken its own.
@@ -157,8 +214,13 @@ export class PhysicsWorld {
       settings.mMassPropertiesOverride.mMass = o.mass;
     }
     if (motion === "dynamic") {
-      settings.mLinearDamping = 0.1;
-      settings.mAngularDamping = 0.2;
+      settings.mLinearDamping = o.damping?.linear ?? 0.1;
+      settings.mAngularDamping = o.damping?.angular ?? 0.2;
+    }
+    if (o.group) {
+      const g = new J.CollisionGroup(o.group.filter, o.group.id, o.group.sub);
+      settings.mCollisionGroup = g;
+      J.destroy(g);
     }
     const body = this.bodies.CreateBody(settings);
     J.destroy(settings);
@@ -214,6 +276,7 @@ export class PhysicsWorld {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const c of [...this.constraints]) this.removeConstraint(c);
     for (const b of [...this.owned]) this.remove(b);
     for (const k of this.keep) this.J.destroy(k);
     this.J.destroy(this.jolt);

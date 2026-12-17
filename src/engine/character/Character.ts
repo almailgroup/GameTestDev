@@ -44,6 +44,8 @@ export class Character {
   private sexBuilt: BodyParams["sex"] | null = null;
   private speeds = new Map<string, number>();
   private phases = new Map<string, number>();
+  /** blending from a held pose (where a ragdoll left the body) into the animation */
+  private recovering: { from: Map<THREE.Bone, { q: THREE.Quaternion; p: THREE.Vector3 }>; t: number; dur: number } | null = null;
   /** the two clips blended by speed (walk and run), while that's what's playing */
   private blendPair: { a: THREE.AnimationAction; b: THREE.AnimationAction; names: [string, string]; fadeIn: number; fadeTime: number } | null = null;
 
@@ -237,6 +239,21 @@ export class Character {
     return at;
   }
 
+  /**
+   * From the pose the bones are in now (say, where a ragdoll left them), blend into whatever the
+   * animation does over `dur` seconds: getting up starts from how the body actually lies.
+   */
+  recoverFrom(dur: number): void {
+    const from = new Map<THREE.Bone, { q: THREE.Quaternion; p: THREE.Vector3 }>();
+    for (const b of this.bones.values()) from.set(b, { q: b.quaternion.clone(), p: b.position.clone() });
+    this.recovering = { from, t: 0, dur: Math.max(0.01, dur) };
+  }
+
+  /** The bones by name (for a ragdoll to move). */
+  get boneMap(): ReadonlyMap<string, THREE.Bone> {
+    return this.bones;
+  }
+
   /** true while the walk/run blend is playing */
   get blending(): boolean {
     return this.blendPair !== null;
@@ -268,6 +285,20 @@ export class Character {
     // longer legs stand the hips higher
     const pelvis = this.bones.get("pelvis");
     if (pelvis) pelvis.position.multiplyScalar(this.legK);
+    const r = this.recovering;
+    if (r) {
+      r.t += dt;
+      const k = Math.min(1, r.t / r.dur);
+      const e = k * k * (3 - 2 * k);
+      const tq = new THREE.Quaternion(), tp = new THREE.Vector3();
+      for (const [b, f] of r.from) {
+        tq.copy(b.quaternion);
+        b.quaternion.slerpQuaternions(f.q, tq, e);
+        tp.copy(b.position);
+        b.position.lerpVectors(f.p, tp, e);
+      }
+      if (k >= 1) this.recovering = null;
+    }
   }
 
   /**

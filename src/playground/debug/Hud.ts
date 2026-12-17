@@ -36,8 +36,8 @@ export class Hud {
     this.help.dataset.key = key;
     const k = (s: string) => `<kbd>${s}</kbd>`;
     this.help.innerHTML = device === "controller"
-      ? `${k("L")} walk · ${k("R")} look · ${k("RT")}/${k("L3")} run · ${k("A")} jump`
-      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+      ? `${k("L")} walk · ${k("R")} look · ${k("RT")}/${k("L3")} run · ${k("A")} jump · ${k("X")} punch`
+      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
         + `<br>${k("1")}–${k("7")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
   }
 
@@ -76,6 +76,7 @@ export class Hud {
       row("Lean", `fwd ${deg(m.leanFwd)} · side ${deg(m.leanSide)}`) +
       row("Hips", `${(p.ik.drop * 100).toFixed(0)} cm`) +
       row("Foot slide", `${(p.ik.slide * 100).toFixed(1)} cm/s <small>(feet that are down)</small>`) +
+      row("Punch", p.lastStrike || "–") +
       row("Body", `${p.character.mass} kg · ${(b.size.height).toFixed(2)} m · r ${(b.size.radius * 100).toFixed(0)} cm`);
     this.perf.textContent = `${Math.round(fps)} fps · physics ${physicsMs.toFixed(2)} ms · ${people + 1} people`;
     this.draw(p.gaits.sprint);

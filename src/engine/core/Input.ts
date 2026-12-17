@@ -1,10 +1,10 @@
 /**
  * Keyboard, mouse and controller, read once a frame into one set of controls.
  *
- * Keyboard: WASD or arrows to walk, hold Shift to run, Space to jump.
+ * Keyboard: WASD or arrows to walk, hold Shift to run, Space to jump, click to punch.
  * Mouse: drag on the view to look around; double-click it for mouse look (Esc lets go); scroll zooms.
  * Controller (standard layout): left stick walks (pushed halfway, slower), right stick looks,
- * A / Cross jumps, RT or a left stick press runs.
+ * A / Cross jumps, X / Square punches, RT or a left stick press runs.
  */
 
 export interface Controls {
@@ -13,6 +13,8 @@ export interface Controls {
   moveY: number;
   /** run (held) */
   sprint: boolean;
+  /** punch (a click, or X / Square on a controller) */
+  punch: boolean;
   /** pressed this frame */
   jump: boolean;
   /** radians to turn the camera this frame */
@@ -39,6 +41,8 @@ export class Input {
   private zoom = 0;
   private dragging: { id: number; x: number; y: number; moved: boolean } | null = null;
   private padJump = false;
+  private padPunch = false;
+  private punches = 0;
   private device: Controls["device"] = "keyboard";
   /** true while the last pointer press turned into a drag (so it shouldn't count as a click) */
   dragged = false;
@@ -57,6 +61,8 @@ export class Input {
     window.addEventListener("blur", () => this.keys.clear());
 
     surface.addEventListener("pointerdown", e => {
+      // with the mouse captured, a click punches straight away
+      if (e.button === 0 && document.pointerLockElement === surface) { this.punches++; return; }
       if (e.button !== 0 && e.button !== 2) return;
       this.dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
       this.dragged = false;
@@ -81,7 +87,12 @@ export class Input {
       d.x = e.clientX;
       d.y = e.clientY;
     });
-    const up = (e: PointerEvent) => { if (this.dragging?.id === e.pointerId) this.dragging = null; };
+    const up = (e: PointerEvent) => {
+      if (this.dragging?.id !== e.pointerId) return;
+      // a left click that didn't turn into a drag is a punch
+      if (e.button === 0 && !this.dragging.moved) this.punches++;
+      this.dragging = null;
+    };
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
     surface.addEventListener("dblclick", () => { void surface.requestPointerLock?.(); });
@@ -114,6 +125,8 @@ export class Input {
     if (len > 1) { mx /= len; my /= len; }
     let sprint = k.has("ShiftLeft") || k.has("ShiftRight");
     let jump = this.pressed.has("Space");
+    let punch = this.punches > 0;
+    this.punches = 0;
     let lookX = this.lookX, lookY = this.lookY;
 
     const pad = navigator.getGamepads?.().find(p => p && p.connected && p.mapping === "standard");
@@ -127,12 +140,15 @@ export class Input {
       lookX += rx * Math.abs(rx) * STICK_LOOK * dt;
       lookY += ry * Math.abs(ry) * STICK_LOOK * 0.7 * dt;
       sprint ||= btn(10) || (pad.buttons[7]?.value ?? 0) > 0.4;
+      const x = btn(2);
+      if (x && !this.padPunch) punch = true;
+      this.padPunch = x;
       const a = btn(0);
       if (a && !this.padJump) jump = true;
       this.padJump = a;
     }
 
-    const out: Controls = { moveX: mx, moveY: my, sprint, jump, lookX, lookY, zoom: this.zoom, device: this.device };
+    const out: Controls = { moveX: mx, moveY: my, sprint, punch, jump, lookX, lookY, zoom: this.zoom, device: this.device };
     this.lookX = this.lookY = this.zoom = 0;
     return out;
   }

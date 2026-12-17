@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe } from "../animation/FootIK";
 import type { CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
@@ -63,6 +64,21 @@ export class Player {
   airTime = 0;
   /** what the last landing was, m/s down */
   lastLanding = 0;
+  /** punching (click) */
+  readonly punch = new Punch();
+  punchSettings: PunchSettings = { ...PUNCH };
+  /** finds what to punch: the spot to aim for in front of `from` along `fwd`, or null */
+  aim: ((from: THREE.Vector3, fwd: THREE.Vector3, reach: { shoulder: THREE.Vector3; length: number }) => THREE.Vector3 | null) | null = null;
+  /** told when a punch reaches full stretch: where the fist and elbow are, which way it's going, how hard (N·s) */
+  onPunch: ((fist: THREE.Vector3, dir: THREE.Vector3, impulse: number, elbow: THREE.Vector3) => void) | null = null;
+  /** how far (m, on the ground) from what it's aimed at a punch lands best: the arm's reach, less a little */
+  get punchRange(): number {
+    return this.punch.reach(this.character).length * 0.85;
+  }
+  /** what the last punch did, for the readout */
+  lastStrike = "";
+  /** where the current punch is aimed (null: straight ahead) */
+  aimPoint: THREE.Vector3 | null = null;
   /** how far into running the walk/run blend is, 0 … 1 (smoothed) */
   runBlend = 0;
   /** where in the step cycle walking/running is, 0 … 1 */
@@ -142,6 +158,15 @@ export class Player {
     if (intent.jump) this.jumpBuffer = BUFFER;
   }
 
+  /** Throw a punch (on the ground only). */
+  attack(): void {
+    if (this.body.ground !== "ground" || this.landTimer > 0) return;
+    this.punch.start();
+    // pick the target now, so the body can square up and step in from the start
+    const c = this.character, m = this.move;
+    if (this.aim) this.aimPoint = this.aim(c.root.position, new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading)), this.punch.reach(c));
+  }
+
   /** Back to where it started, standing still. */
   respawn(at: THREE.Vector3 = this.start, heading?: number): void {
     this.body.teleport(at);
@@ -170,11 +195,26 @@ export class Player {
     let speed = wantedSpeed(amount, this.intent.mode, this.gaits, { mass: c.mass, weight: c.params.weight });
     if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
     if (this.landTimer > 0) speed *= 0.35;
+    // punching, you can only shuffle (both feet stay under you)
+    if (this.punch.busy) speed = Math.min(speed, 0.6 * this.gaits.walk);
     this.wantSpeed = speed;
     const wx = amount > 0 ? (this.intent.x / amount) * speed : 0;
     const wz = amount > 0 ? (this.intent.z / amount) * speed : 0;
 
     const acc = moveStep(m, wx, wz, dt, { mass: c.mass, weight: c.params.weight }, this.gaits, grounded || this.sinceGround < COYOTE, this.tuning);
+    // punching someone: square up to them, and step in if they're just out of reach
+    if (this.punch.busy && this.aimPoint) {
+      const want = Math.atan2(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z);
+      const d = Math.atan2(Math.sin(want - m.heading), Math.cos(want - m.heading));
+      m.heading += Math.sign(d) * Math.min(Math.abs(d), 12 * dt);
+      const gap = Math.hypot(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z) - this.punchRange;
+      if (gap > 0 && this.punch.ext < 0.9) {
+        // a step in: up to 2.5 m/s, just enough to close the gap
+        const v = Math.min(2.5, gap / 0.12);
+        m.vx = Math.sin(want) * v;
+        m.vz = Math.cos(want) * v;
+      }
+    }
     leanStep(m, acc.ax, acc.az, dt, this.gaits, this.world.gravity, this.tuning);
 
     const canJump = this.jumpBuffer > 0 && this.sinceGround < COYOTE && this.jumpTimer <= 0 && this.landTimer < 0.1;
@@ -228,12 +268,27 @@ export class Player {
 
     this.animate(dt);
     this.ik.undo();
+    this.punch.undo();
     c.update(dt);
 
     // feet on the ground (fade out in the air)
     const wantIK = this.footIK && b.ground !== "air" ? 1 : 0;
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
     this.ik.apply(ground, this.ikWeight, dt, this.feet);
+
+    // the punch: arms over the animation; at full stretch, see what the fist hit
+    const fwd = new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading));
+    if (this.punch.busy || this.punch.guard > 0) {
+      this.aimPoint = this.punch.busy && this.aim ? this.aim(c.root.position, fwd, this.punch.reach(c)) : null;
+    }
+    const landed = this.punch.update(dt);
+    this.punch.apply(c, this.aimPoint);
+    if (landed && this.onPunch) {
+      const fist = this.punch.fist(c, new THREE.Vector3());
+      const dir = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
+      const elbow = c.bone(`lowerarm_${this.punch.side}`)?.getWorldPosition(new THREE.Vector3()) ?? fist.clone();
+      this.onPunch(fist, dir, this.punch.impulse(this.punchSettings), elbow);
+    }
   }
 
   private animate(dt: number): void {

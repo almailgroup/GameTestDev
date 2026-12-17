@@ -146,9 +146,24 @@ async function start(): Promise<void> {
   showChosen();
   void playerSeed;
 
-  // click someone to choose them (a drag looks around instead)
+  // punching: aim at the nearest person in front; at full stretch, see what the fist hit
+  player.punchSettings = settings.punch;
+  player.aim = (from, fwd, reach) => crowd.aim(from, fwd, reach)?.point ?? null;
+  player.onPunch = (fist, dir, impulse, elbow) => {
+    const side = player.punch.side === "l" ? "Jab" : "Cross";
+    const hit = crowd.strike(fist, dir, impulse, player.character.root.position, settings.fight, elbow);
+    if (hit) {
+      player.lastStrike = `${side} → ${hit.part}${hit.knockedDown ? " · <b>knocked down</b>" : ""} (${impulse.toFixed(0)} N·s on ${hit.who.c.mass} kg)`;
+      return;
+    }
+    const j = dir.clone().setY(0.1).normalize().multiplyScalar(impulse);
+    const prop = course.punch(fist, j);
+    player.lastStrike = prop ? `${side} → ${prop} (${impulse.toFixed(0)} N·s)` : `${side} → missed`;
+  };
+
+  // right-click someone to choose them for the panel (left click punches; a drag looks around)
   const ray = new THREE.Raycaster();
-  renderer.domElement.addEventListener("click", e => {
+  renderer.domElement.addEventListener("contextmenu", e => {
     if (input.dragged || input.mouseLook) return;
     const box = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1);
@@ -162,7 +177,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings } });
 
   const timer = new THREE.Timer();
   let acc = 0;
@@ -191,6 +206,7 @@ async function start(): Promise<void> {
       mode: ctl.sprint ? "sprint" : "walk",
       jump: ctl.jump,
     });
+    if (ctl.punch && !paused) player.attack();
     hud.setDevice(ctl.device, input.mouseLook);
     crowd.avoid.copy(player.character.root.position);
 
@@ -207,6 +223,7 @@ async function start(): Promise<void> {
     for (let i = 0; i < steps; i++) {
       player.fixedStep(STEP);
       world.step(STEP);
+      crowd.physicsStep(STEP);
     }
     physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
     course.update();
