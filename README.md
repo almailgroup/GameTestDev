@@ -25,7 +25,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   `v = √(2gh)`.
 - **Feet on the ground.** Two-bone leg IK puts each foot on the ground under it (stairs, kerbs,
   slopes), the hips drop to reach a lower foot, and feet tilt to the slope. **Foot locking** holds a
-  planted foot where it landed. When you stand or turn on the spot and the body gets too far from a
+  planted foot where it landed. A foot counts as planted only when it is low and nearly still, on
+  its heel or on its ball. A sprint runs on the balls of the feet, so the heel lifts around the
+  planted ball. When you stand or turn on the spot and the body gets too far from a
   locked foot, the foot takes a short step instead of sliding. The readout measures foot slide in
   cm/s, so it can be checked rather than guessed.
 - **Animation speed matches movement speed.** Each clip's real speed is measured from how fast its

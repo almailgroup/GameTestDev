@@ -45,15 +45,26 @@ interface Plant {
   hold: number;
   /** where the foot ended up last frame, for measuring slide */
   last: THREE.Vector3 | null;
-  /** where the animation put the foot last frame, to know how fast it moves over the ground */
+  /** the lowest the animation puts the ball of this foot above the body's base (tracked), metres */
+  restBall: number;
+  /** which part of the foot is on the ground: the heel (ankle) or the ball (heel raised, as in a sprint) */
+  on: "heel" | "ball";
+  /** which part `at` holds */
+  atOn: "heel" | "ball";
+  /** where the animation put the ankle and the ball last frame, to know how fast they move over the ground */
   anim: THREE.Vector3 | null;
-  /** how fast the animation moves the foot over the ground, m/s (smoothed) */
+  animBall: THREE.Vector3 | null;
+  /** how fast the animation moves the ankle and the ball over the ground, m/s (smoothed) */
   animSpeed: number;
+  ballSpeed: number;
+  /** the ankle and the ball as the animation has them this frame */
+  ankleNow: THREE.Vector3;
+  ballNow: THREE.Vector3;
   /** a step to catch up with the body: where from, and how far through it (0 … 1), or null */
   step: { from: THREE.Vector3; t: number } | null;
 }
 
-interface Leg { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone }
+interface Leg { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone; ball?: THREE.Bone }
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3();
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3();
@@ -77,19 +88,24 @@ export class FootIK {
   slideNow = 0;
   /** each foot's slide this frame, m/s (0 when it's in the air) */
   readonly slideFeet = [0, 0];
+  /** which part of each foot the slide was measured on last frame (a roll from heel to ball moves the point measured: start again rather than count the jump) */
+  private readonly lastOn: ("heel" | "ball")[] = ["heel", "heel"];
   letGo = 0;
-  private readonly plants: Plant[] = [0, 1].map(() => ({ rest: 1, down: false, armed: true, at: null, hold: 0, last: null, anim: null, animSpeed: 0, step: null }));
+  private readonly plants: Plant[] = [0, 1].map((): Plant => ({
+    rest: 1, restBall: 1, on: "heel", atOn: "heel", down: false, armed: true, at: null, hold: 0, last: null,
+    anim: null, animBall: null, animSpeed: 0, ballSpeed: 0, ankleNow: new THREE.Vector3(), ballNow: new THREE.Vector3(), step: null,
+  }));
 
   /** Forget where the feet are planted (after a teleport). */
   release(): void {
-    for (const p of this.plants) { p.at = null; p.hold = 0; p.down = false; p.last = null; p.anim = null; p.animSpeed = 0; p.step = null; }
+    for (const p of this.plants) { p.at = null; p.hold = 0; p.down = false; p.last = null; p.anim = null; p.animBall = null; p.animSpeed = 0; p.ballSpeed = 0; p.step = null; p.on = p.atOn = "heel"; }
     this.rootPrev = null; this.rootSpeed = 0;
   }
 
   /** where the body was last frame, and how fast it moves over the ground (m/s, smoothed) */
   private rootPrev: THREE.Vector3 | null = null;
   private rootSpeed = 0;
-  /** this frame's "still enough to be down" speed, m/s */
+  /** how slowly a foot must move over the ground this frame to count as still, m/s */
   private still = 0.8;
 
   /** the leg bones' rotations as the animation left them, before this frame's IK */
@@ -113,7 +129,7 @@ export class FootIK {
     for (const s of ["l", "r"]) {
       const thigh = get(`thigh_${s}`), calf = get(`calf_${s}`), foot = get(`foot_${s}`);
       if (!thigh || !calf || !foot) return null;
-      out.push({ thigh, calf, foot });
+      out.push({ thigh, calf, foot, ball: get(`ball_${s}`) });
     }
     return out;
   }
@@ -146,6 +162,14 @@ export class FootIK {
         p.animSpeed += (v - p.animSpeed) * (1 - Math.exp(-dt / 0.03));
       }
       p.anim = (p.anim ?? new THREE.Vector3()).copy(C);
+      p.ankleNow.copy(C);
+      // the ball of the foot (where a sprint lands); without that bone, the ankle stands in
+      if (leg.ball) leg.ball.getWorldPosition(p.ballNow); else p.ballNow.copy(C);
+      if (p.animBall && dt > 0) {
+        const v = Math.hypot(p.ballNow.x - p.animBall.x, p.ballNow.z - p.animBall.z) / dt;
+        p.ballSpeed += (v - p.ballSpeed) * (1 - Math.exp(-dt / 0.03));
+      }
+      p.animBall = (p.animBall ?? new THREE.Vector3()).copy(p.ballNow);
       const hit = w > 0.001 ? ground(C.x, C.z, rootY + s.maxLift + 0.1, s.maxLift + s.maxDrop + 0.3) : null;
       this.contacts[i]!.ground = hit ? new THREE.Vector3(C.x, hit.y, C.z) : null;
       return hit;
@@ -168,13 +192,20 @@ export class FootIK {
     lifts.forEach((l, i) => {
       const p = this.plants[i]!;
       p.rest = Math.min(p.rest + 0.03 * dt, l);
+      const lb = p.ballNow.y - rootY;
+      p.restBall = Math.min(p.restBall + 0.03 * dt, lb);
+      // the heel or the ball: whichever is nearer its lowest (a sprint runs on the balls of the feet,
+      // a walk lands on the heel and rolls onto the ball)
+      const heel = l - p.rest, ball = lb - p.restBall;
+      p.on = p.on === "heel" ? (ball < heel - 0.015 * k ? "ball" : "heel") : (heel < ball - 0.015 * k ? "heel" : "ball");
+      const low = Math.min(heel, ball);
+      const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
       const was = p.down;
       // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
-      p.down = w > 0.5 && (was
-        ? l < p.rest + 0.06 * k && p.animSpeed < 2 * still
-        : l < p.rest + 0.03 * k && p.animSpeed < still);
+      // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
+      p.down = w > 0.5 && (was ? low < 0.06 * k && speed < 2 * still : low < 0.03 * k && speed < still);
       // ready to lock again once it's lifted, or has fully let go and the animation holds it still
-      if (!p.down || (p.hold <= 0 && p.animSpeed < 0.5 * s.lockSpeed)) p.armed = true;
+      if (!p.down || (p.hold <= 0 && speed < 0.5 * s.lockSpeed)) p.armed = true;
     });
     this.slideNow = 0;
     if (w <= 0.001) { this.release(); return; }
@@ -196,11 +227,24 @@ export class FootIK {
       // isn't caught mid-swing.
       const p = this.plants[i]!;
       const reach = s.lockReach * k;
-      const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || p.animSpeed < this.still);
-      if (locking && !p.at) p.at = new THREE.Vector3(T.x, hit.y, T.z);
+      // from the part of the foot that's down to the ankle, as the animation has it (rolls with the foot)
+      const toAnkle = (on: "heel" | "ball") => (on === "ball" ? v1.subVectors(p.ankleNow, p.ballNow) : v1.set(0, 0, 0));
+      const contactNow = p.on === "ball" ? p.ballNow : p.ankleNow;
+      const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
+      const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || speed < this.still);
+      if (locking && !p.at) { p.at = new THREE.Vector3(contactNow.x, hit.y, contactNow.z); p.atOn = p.on; }
+      // the foot rolled from heel to ball (or back) while held: hold the other part, where it is now
+      if (p.at && p.atOn !== p.on) {
+        const a = toAnkle(p.atOn);
+        const ax = p.at.x + a.x, az = p.at.z + a.z;
+        const b = toAnkle(p.on);
+        p.at.x = ax - b.x;
+        p.at.z = az - b.z;
+        p.atOn = p.on;
+      }
       p.hold = THREE.MathUtils.clamp(p.hold + (locking ? dt / 0.04 : -dt / 0.12), 0, 1);
       if (p.at && !p.step) {
-        const far = Math.hypot(p.at.x - C.x, p.at.z - C.z);
+        const far = Math.hypot(p.at.x - contactNow.x, p.at.z - contactNow.z);
         // the other foot is stepping: hold on a little longer, so only one foot is off at a time
         const other = this.plants[1 - i]!;
         if (p.armed && far > reach * (other.step ? 1.6 : 1)) {
@@ -208,7 +252,8 @@ export class FootIK {
           if (p.down && this.rootSpeed < 0.6) {
             // standing or turning on the spot: the body has moved away from this foot, so take a step
             // to catch up (lift, swing, put down again) rather than sliding it over the ground
-            p.step = { from: p.at.clone(), t: 0 };
+            const a = toAnkle(p.atOn);
+            p.step = { from: new THREE.Vector3(p.at.x + a.x, p.at.y, p.at.z + a.z), t: 0 };
           } else {
             // moving: let go and the next step plants it again
             p.armed = false;
@@ -226,14 +271,17 @@ export class FootIK {
         T.y = st.from.y + (hit.y - st.from.y) * e + (targetY - rootY - offs[i]!) + Math.sin(Math.PI * st.t) * 0.08 * k;
         if (st.t >= 1) {
           // put it down: locked again where it landed
-          p.at = new THREE.Vector3(T.x, hit.y, T.z);
+          const a = toAnkle(p.on);
+          p.at = new THREE.Vector3(T.x - a.x, hit.y, T.z - a.z);
+          p.atOn = p.on;
           p.hold = 1;
           p.step = null;
         }
       } else if (p.at) {
         const h = p.hold * s.lock;
-        T.x += (p.at.x - T.x) * h;
-        T.z += (p.at.z - T.z) * h;
+        const a = toAnkle(p.atOn);
+        T.x += (p.at.x + a.x - T.x) * h;
+        T.z += (p.at.z + a.z - T.z) * h;
         T.y += (p.at.y + (targetY - rootY - offs[i]!) - T.y) * h;
         if (p.hold <= 0) p.at = null;
       }
@@ -244,10 +292,12 @@ export class FootIK {
       qa.setFromUnitVectors(UP, hit.normal);
       q.identity().slerp(qa, s.tilt * w);
       setWorldQuaternion(leg.foot, q.multiply(qb));
-      // measure how fast a foot that's down moves over the ground
-      leg.foot.getWorldPosition(C);
+      // measure how fast a foot that's down moves over the ground (the part of it that's down)
+      if (p.on === "ball" && leg.ball) leg.ball.getWorldPosition(C); else leg.foot.getWorldPosition(C);
       this.slideFeet[i] = 0;
       const planted = p.down && !p.step;
+      if (this.lastOn[i] !== p.on) p.last = null;
+      this.lastOn[i] = p.on;
       if (planted && p.last && dt > 0) {
         const v = Math.hypot(C.x - p.last.x, C.z - p.last.z) / dt;
         this.slideFeet[i] = v;
