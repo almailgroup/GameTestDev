@@ -31,7 +31,7 @@ export type Action = Gait | "jump" | "fall" | "land" | "slide";
 /** the built-in clip for each gait */
 const CLIPS: Record<Gait, string> = { idle: "Idle_Loop", walk: "Walk_Loop", jog: "Jog_Fwd_Loop", sprint: "Sprint_Loop" };
 /** Mixamo clips (tools/import-mixamo.mjs) used in place of the built-in ones when they're there */
-export const MIXAMO_CLIPS: Partial<Record<Gait, string>> = { walk: "Standard_Walk_Loop" };
+export const MIXAMO_CLIPS: Partial<Record<Gait, string>> = { walk: "Standard_Walk_Loop", sprint: "Running_Loop" };
 /** seconds you can still jump after running off an edge, and a jump pressed early is remembered */
 const COYOTE = 0.12;
 const BUFFER = 0.12;

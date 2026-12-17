@@ -33,7 +33,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 - **Animation speed matches movement speed.** Each clip's real speed is measured from how fast its
   planted foot moves, and the clip plays at the rate that matches how fast you're going.
 - **Two gaits: walk and run.** Walking is the default and plays Mixamo's Standard Walk at 1.30 m/s.
-  Holding Shift runs at 6.5 m/s, with the built-in sprint clip until a Mixamo run replaces it.
+  Holding Shift runs with Mixamo's Running at 4.0 m/s. Both play at their own real speed, so the
+  feet keep pace with the ground (about 1 cm/s of slide).
 - **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
@@ -69,7 +70,7 @@ npm run mixamo -- <folder with the .fbx files>
 
 That writes `public/assets/characters/mixamo.glb`. A clip that loops gets `_Loop` added to its
 name. The raw `.fbx` files are git-ignored: Mixamo's terms don't allow sharing them as they are.
-The game picks up `Standard_Walk_Loop` for walking automatically. To use a new clip for a gait,
+The game uses `Standard_Walk_Loop` for walking and `Running_Loop` for running. To use a new clip for a gait,
 add it to `MIXAMO_CLIPS` in `src/engine/player/Player.ts`. The "Mixamo clips" box in the panel
 switches back to the built-in clips to compare.
 

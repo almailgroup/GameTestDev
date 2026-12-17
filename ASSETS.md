@@ -46,3 +46,4 @@ downloads are git-ignored. Check Adobe's current terms before the game ships.
 | Clip | Mixamo animation |
 | --- | --- |
 | `Standard_Walk_Loop` | Standard Walk |
+| `Running_Loop` | Running |

@@ -57,7 +57,7 @@ export const TUNING: Tuning = {
   jumpHeight: 0.5,
   walkPace: 1,
   jogPace: 0.72,
-  sprintPace: 0.82,
+  sprintPace: 1,
 };
 
 /** The game speeds of the gaits: each animation's own pace, times its share in the tuning. */
