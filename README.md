@@ -32,9 +32,11 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   cm/s, so it can be checked rather than guessed.
 - **Animation speed matches movement speed.** Each clip's real speed is measured from how fast its
   planted foot moves, and the clip plays at the rate that matches how fast you're going.
-- **Two gaits: walk and run.** Walking is the default and plays Mixamo's Standard Walk at 1.30 m/s.
-  Holding Shift runs with Mixamo's Running at 4.0 m/s. Both play at their own real speed, so the
-  feet keep pace with the ground (about 1 cm/s of slide).
+- **Two gaits: walk and run.** Walking is the default (Mixamo's Standard Walk, about 1.6 m/s), and
+  holding Shift runs (Mixamo's Running, about 3.4 m/s). The two clips **blend by speed** with their
+  steps kept in sync, so speeding up turns a walk into a run gradually. Each step plays at the rate
+  that keeps the feet with the ground (about 1 cm/s of slide). The walk and run paces are sliders
+  in the panel.
 - **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk

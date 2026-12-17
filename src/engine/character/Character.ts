@@ -43,6 +43,9 @@ export class Character {
   private material: ReturnType<typeof outfitMaterial> | null = null;
   private sexBuilt: BodyParams["sex"] | null = null;
   private speeds = new Map<string, number>();
+  private phases = new Map<string, number>();
+  /** the two clips blended by speed (walk and run), while that's what's playing */
+  private blendPair: { a: THREE.AnimationAction; b: THREE.AnimationAction; names: [string, string]; fadeIn: number; fadeTime: number } | null = null;
 
   constructor(private readonly assets: CharacterAssets, params: BodyParams) {
     this.root.add(this.body);
@@ -109,6 +112,8 @@ export class Character {
     this.mixer = new THREE.AnimationMixer(this.model);
     this.sexBuilt = sex;
     this.speeds.clear();
+    this.phases.clear();
+    this.blendPair = null;
     const name = this.currentName;
     this.current = null;
     this.currentName = "";
@@ -132,6 +137,16 @@ export class Character {
   play(name: string, fade = 0.25, timeScale = 1): void {
     const clip = this.assets.clips.get(name);
     if (!clip) return;
+    let fromBlend = false;
+    if (this.blendPair) {
+      // leaving the walk/run blend: both fade out from where they are, and the next clip fades in
+      const { a, b } = this.blendPair;
+      for (const x of [a, b]) x.fadeOut(fade); // (held where it is: a body coming to a stop takes no more steps)
+      this.blendPair = null;
+      this.current = null;
+      this.currentName = "";
+      fromBlend = fade > 0;
+    }
     if (name === this.currentName && this.current) {
       this.current.timeScale = timeScale;
       return;
@@ -145,10 +160,86 @@ export class Character {
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     next.clampWhenFinished = once;
     next.play();
-    if (this.current && fade > 0) this.current.crossFadeTo(next, fade, false);
+    if (fromBlend) next.fadeIn(fade);
+    else if (this.current && fade > 0) this.current.crossFadeTo(next, fade, false);
     else this.current?.stop();
     this.current = next;
     this.currentName = name;
+  }
+
+  /**
+   * Two looping clips blended by `w` (0 = all `a`, 1 = all `b`), both at the same point of the step:
+   * `phase` (0 … 1) counts cycles from the left foot's furthest reach forward, so the feet of the two
+   * clips move together and the blend never mixes a left step with a right one. The caller moves
+   * the phase on. Fades in over `fade` seconds from whatever was playing.
+   */
+  blend(a: string, b: string, w: number, phase: number, fade = 0.25): void {
+    const ca = this.assets.clips.get(a), cb = this.assets.clips.get(b);
+    if (!ca || !cb) return;
+    let pair = this.blendPair;
+    if (!pair || pair.names[0] !== a || pair.names[1] !== b) {
+      const old = this.current;
+      if (pair) for (const x of [pair.a, pair.b]) x.fadeOut(fade);
+      else if (old) old.fadeOut(fade);
+      const make = (clip: THREE.AnimationClip) => {
+        const x = this.mixer.clipAction(clip);
+        x.reset();
+        x.setLoop(THREE.LoopRepeat, Infinity);
+        x.timeScale = 0; // the phase sets its time
+        x.setEffectiveWeight(0);
+        x.play();
+        return x;
+      };
+      pair = this.blendPair = { a: make(ca), b: make(cb), names: [a, b], fadeIn: fade > 0 ? 0 : 1, fadeTime: fade };
+      this.current = null;
+    }
+    this.currentName = w < 0.5 ? a : b;
+    const at = (clip: THREE.AnimationClip, name: string) => {
+      const p = phase + this.footPhase(name);
+      return (p - Math.floor(p)) * clip.duration;
+    };
+    pair.a.time = at(ca, a);
+    pair.b.time = at(cb, b);
+    const k = pair.fadeIn;
+    const wb = THREE.MathUtils.clamp(w, 0, 1);
+    pair.a.stopFading().setEffectiveWeight(k * (1 - wb));
+    pair.b.stopFading().setEffectiveWeight(k * wb);
+  }
+
+  /**
+   * Where in a looping clip (0 … 1 of its length) the left foot reaches furthest forward of the hips:
+   * the moment just before it lands. Lines up the steps of clips blended together.
+   */
+  footPhase(name: string): number {
+    const known = this.phases.get(name);
+    if (known !== undefined) return known;
+    const clip = this.assets.clips.get(name);
+    const foot = this.bones.get("foot_l"), pelvis = this.bones.get("pelvis");
+    if (!clip || !foot || !pelvis) return 0;
+    const probe = new THREE.AnimationMixer(this.model);
+    const action = probe.clipAction(clip);
+    action.play();
+    const N = 90;
+    let best = -Infinity, at = 0;
+    const v = new THREE.Vector3(), h = new THREE.Vector3();
+    for (let i = 0; i < N; i++) {
+      probe.setTime((clip.duration * i) / N);
+      this.model.updateMatrixWorld(true);
+      // forward is +z in the model's own space
+      this.model.worldToLocal(foot.getWorldPosition(v));
+      this.model.worldToLocal(pelvis.getWorldPosition(h));
+      if (v.z - h.z > best) { best = v.z - h.z; at = i / N; }
+    }
+    action.stop();
+    probe.uncacheRoot(this.model);
+    this.mixer.update(0);
+    this.phases.set(name, at);
+    return at;
+  }
+
+  /** true while the walk/run blend is playing */
+  get blending(): boolean {
+    return this.blendPair !== null;
   }
 
   /** A bone of the skeleton by name (thigh_l, calf_l, foot_l, pelvis, Head …). */
@@ -170,6 +261,8 @@ export class Character {
   }
 
   update(dt: number): void {
+    const pair = this.blendPair;
+    if (pair && pair.fadeIn < 1) pair.fadeIn = Math.min(1, pair.fadeIn + dt / Math.max(1e-3, pair.fadeTime));
     this.mixer.update(dt);
     this.proportions();
     // longer legs stand the hips higher

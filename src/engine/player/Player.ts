@@ -63,6 +63,10 @@ export class Player {
   airTime = 0;
   /** what the last landing was, m/s down */
   lastLanding = 0;
+  /** how far into running the walk/run blend is, 0 … 1 (smoothed) */
+  runBlend = 0;
+  /** where in the step cycle walking/running is, 0 … 1 */
+  stepPhase = 0;
   /** the speed the controls asked for in the last step, m/s */
   wantSpeed = 0;
 
@@ -260,9 +264,27 @@ export class Player {
       return;
     }
     this.action = this.gait;
-    const fade = this.gait === "idle" ? 0.3 : 0.22;
-    c.play(this.clips[this.gait], fade, playRate(speed, this.gait, this.natural));
-    void dt;
+    if (this.gait === "idle" || this.jog) {
+      const fade = this.gait === "idle" ? 0.3 : 0.22;
+      c.play(this.clips[this.gait], fade, playRate(speed, this.gait, this.natural));
+      return;
+    }
+    // Walking and running: one blend of the two clips, by speed, with their steps kept together.
+    // How far into running (0 walk … 1 run) follows the speed, so speeding up or slowing down
+    // turns one into the other gradually instead of swapping clips.
+    const g = this.gaits;
+    const want = THREE.MathUtils.clamp((speed - g.walk) / Math.max(0.1, g.sprint - g.walk), 0, 1);
+    this.runBlend += (want - this.runBlend) * (1 - Math.exp(-dt / 0.12));
+    const w = this.runBlend * this.runBlend * (3 - 2 * this.runBlend);
+    // the step goes on at the rate that keeps the feet with the ground: speed over the stride the
+    // blend takes (each clip's distance per cycle, mixed the same way)
+    const strideW = this.natural.walk * c.clipLength(this.clips.walk);
+    const strideR = this.natural.sprint * c.clipLength(this.clips.sprint);
+    const stride = Math.max(0.2, strideW + (strideR - strideW) * w);
+    // below a walk, don't let the steps get absurdly slow (as playRate's floor)
+    const cycles = Math.max(speed, 0.4 * g.walk) / stride;
+    this.stepPhase = (this.stepPhase + cycles * dt) % 1;
+    c.blend(this.clips.walk, this.clips.sprint, w, this.stepPhase, 0.22);
   }
 
   dispose(): void {
