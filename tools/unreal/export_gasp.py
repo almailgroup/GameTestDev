@@ -4,7 +4,7 @@
 #
 # (tools\unreal\run-export.ps1 does that.) Settings come from environment variables:
 #   GASP_OUT    where to write (default C:\GameDev\unreal-sample\export)
-#   GASP_STEPS  any of meshes,anims,data (default all three)
+#   GASP_STEPS  any of meshes,anims,data,look (default the first three)
 #   GASP_ONLY   only animations whose path contains this text
 #   GASP_LIMIT  at most this many animations (0: all)
 #
@@ -13,6 +13,8 @@
 #   anims/<folder>/<name>.fbx every animation sequence, retargeted onto the UE4 mannequin skeleton
 #                             (the game's bone names) with the sample's own retargeter
 #   anims/<folder>/<name>.json its length, root motion, foot sync markers, curves and notifies
+#   look/*.png, look/materials.json  (step "look") the UEFN mannequin's textures, and every
+#                             parameter of its materials (its colours)
 #   data/*.json               the motion-matching databases (which clips, for what), choosers, and
 #                             the traversal montages with their motion-warping windows
 #   export-log.txt            what happened
@@ -180,6 +182,94 @@ def step_meshes():
         say("mesh", name, "ok" if ok else "FAILED")
 
 
+LOOK_TEXTURES = "/Game/Characters/UEFN_Mannequin/Textures"
+LOOK_MATERIALS = "/Game/Characters/UEFN_Mannequin/Materials"
+
+
+def export_texture(tex, path):
+    """A texture as a PNG (falls back to whatever the editor's exporter writes)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    t = unreal.AssetExportTask()
+    t.object = tex
+    t.filename = path
+    t.automated = True
+    t.prompt = False
+    t.replace_identical = True
+    for name in ("TextureExporterPNG", "TextureExporterTGA"):
+        cls = getattr(unreal, name, None)
+        if cls:
+            try:
+                t.exporter = cls()
+                if name.endswith("TGA"):
+                    t.filename = path[:-4] + ".tga"
+                break
+            except Exception:
+                pass
+    return unreal.Exporter.run_asset_export_task(t), t.filename
+
+
+def material_params(m):
+    """A material or instance's parameters: colours, numbers and textures, with what it's made from."""
+    mel = unreal.MaterialEditingLibrary
+    d = {"name": m.get_name(), "path": m.get_path_name(), "class": m.get_class().get_name()}
+    try:
+        d["parent"] = m.get_editor_property("parent").get_path_name()
+    except Exception:
+        pass
+    getters = [
+        ("vectors", "get_vector_parameter_names", "get_material_instance_vector_parameter_value", "get_material_default_vector_parameter_value"),
+        ("scalars", "get_scalar_parameter_names", "get_material_instance_scalar_parameter_value", "get_material_default_scalar_parameter_value"),
+        ("textures", "get_texture_parameter_names", "get_material_instance_texture_parameter_value", "get_material_default_texture_parameter_value"),
+    ]
+    inst = d["class"].startswith("MaterialInstance")
+    for key, names_fn, inst_fn, def_fn in getters:
+        out = {}
+        try:
+            names = getattr(mel, names_fn)(m)
+        except Exception as e:
+            d[key + "Error"] = str(e)
+            continue
+        for n in names:
+            try:
+                v = getattr(mel, inst_fn if inst else def_fn)(m, n)
+                if hasattr(v, "r"):
+                    v = [v.r, v.g, v.b, v.a]
+                elif hasattr(v, "get_path_name"):
+                    v = v.get_path_name()
+                out[str(n)] = v
+            except Exception as e:
+                out[str(n)] = "error: " + str(e)
+        d[key] = out
+    return d
+
+
+def step_look():
+    out = os.path.join(OUT, "look")
+    os.makedirs(out, exist_ok=True)
+    for a in registry.get_assets_by_path(LOOK_TEXTURES, recursive=True):
+        tex = a.get_asset()
+        ok, f = export_texture(tex, os.path.join(out, str(a.asset_name) + ".png"))
+        say("texture", a.asset_name, "ok" if ok else "FAILED", f)
+    mats = []
+    for a in registry.get_assets_by_path(LOOK_MATERIALS, recursive=True):
+        try:
+            mats.append(material_params(a.get_asset()))
+        except Exception as e:
+            mats.append({"name": str(a.asset_name), "error": str(e)})
+    # which material the mesh itself uses
+    mesh = load(SRC_MESH)
+    used = []
+    try:
+        for sm in mesh.get_editor_property("materials"):
+            mi = sm.get_editor_property("material_interface")
+            used.append({"slot": str(sm.get_editor_property("material_slot_name")), "material": mi.get_path_name() if mi else None})
+    except Exception as e:
+        used.append({"error": str(e)})
+    with open(os.path.join(out, "materials.json"), "w", encoding="utf-8") as f:
+        json.dump({"mesh": used, "materials": mats}, f, indent=1)
+    say("materials", len(mats), "mesh slots", used)
+
+
 def step_anims():
     assets = registry.get_assets_by_path(ANIMS, recursive=True)
     seqs = [a for a in assets if str(a.asset_class_path.asset_name) == "AnimSequence" and not str(a.asset_name).endswith(SUFFIX)]
@@ -316,7 +406,7 @@ def step_data():
 say("=== export start", STEPS, "only:", ONLY or "-", "limit:", LIMIT or "-")
 for s in STEPS:
     try:
-        {"meshes": step_meshes, "anims": step_anims, "data": step_data}[s]()
+        {"meshes": step_meshes, "anims": step_anims, "data": step_data, "look": step_look}[s]()
     except Exception:
         say("step", s, "failed", traceback.format_exc())
 say("=== export end")
