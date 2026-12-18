@@ -49,7 +49,7 @@ export type PadButton = keyof typeof PAD;
 
 /** What each controller button does, for the help line. */
 export const PAD_HELP: [string, string][] = [
-  ["LS", "move (press: run)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (camera in)"],
+  ["LS", "move (press: crouch)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (camera in)"],
   ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
   ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "help"], ["Menu", "pause"],
 ];
@@ -294,8 +294,8 @@ export class Input {
       this.ramp = r.m > 0.92 ? Math.min(1, this.ramp + dt / RAMP_TIME) : Math.max(0, this.ramp - dt / 0.15);
       const speed = STICK_LOOK * (1 + (RAMP - 1) * this.ramp * this.ramp) * r.m * dt;
       if (r.m > 0) { lookX += (r.x / r.m) * r.m * speed; lookY += (r.y / r.m) * r.m * speed * 0.65; }
-      sprint ||= this.padHeld("RT") || this.padHeld("LS");
-      // (crouch goes on the left stick press once the player uses it)
+      sprint ||= this.padHeld("RT");
+      crouch ||= this.padTapped("LS");
       punch ||= this.padTapped("X") || this.padTapped("RB");
       jump ||= this.padTapped("A");
       aim = Math.max(0, (this.padValue("LT") - 0.1) / 0.9);

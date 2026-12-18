@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { GroundProbe } from "../../engine/animation/FootIK";
+import type { RayHit, RayProbe } from "../../engine/player/Mantle";
 import type { Body, PhysicsWorld, V3 } from "../../engine/physics/PhysicsWorld";
 import { textSprite } from "./plain";
 
@@ -216,6 +217,22 @@ export class Course {
       this.syncProp(p);
     }
   }
+
+  /** The first solid (or the ground) along a ray: for finding ledges to climb. */
+  readonly sense: RayProbe = (from, dir, far) => {
+    this.ray.set(from, dir);
+    this.ray.far = far;
+    const hit = this.ray.intersectObjects(this.solids, false)[0];
+    let best: RayHit | null = hit
+      ? { point: hit.point.clone(), normal: hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0), distance: hit.distance }
+      : null;
+    // the ground plane
+    if (dir.y < -1e-6 && from.y >= 0) {
+      const t = -from.y / dir.y;
+      if (t <= far && (!best || t < best.distance)) best = { point: from.clone().addScaledVector(dir, t), normal: new THREE.Vector3(0, 1, 0), distance: t };
+    }
+    return best;
+  };
 
   /** The floor under a point, for the feet: the ground plane, or the highest solid below `fromY`. */
   readonly ground: GroundProbe = (x, z, fromY, down) => {

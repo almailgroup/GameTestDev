@@ -15,6 +15,9 @@ import { Awareness, type Threat } from "../animation/Awareness";
 import { PoseBlender } from "../animation/PoseBlender";
 import { PART_SHAPES } from "../ragdoll/Ragdoll";
 import { GroundClamp } from "../animation/GroundClamp";
+import { CrouchPose } from "../animation/CrouchPose";
+import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle";
+import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
 import {
@@ -42,7 +45,7 @@ export interface MoveIntent {
 }
 
 /** What the player is doing, for the readout and the animations. */
-export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "getup";
+export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "getup" | "mantle" | "crouch";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -50,6 +53,14 @@ const UP = new THREE.Vector3(0, 1, 0);
 const CLIPS: Record<Gait, string> = { idle: "Idle_Loop", walk: "Walk_Loop", jog: "Jog_Fwd_Loop", sprint: "Sprint_Loop" };
 /** Mixamo clips (tools/import-mixamo.mjs) used in place of the built-in ones when they're there */
 export const MIXAMO_CLIPS: Partial<Record<Gait, string>> = { walk: "Standard_Walk_Loop", sprint: "Running_Loop" };
+/**
+ * Clips from Unreal's Game Animation Sample (tools/import-ue.mjs), used in place of the others when
+ * they're loaded: standing, walking and running, and crouching.
+ */
+export const UE_CLIPS: Partial<Record<Gait, string>> = { idle: "M_Neutral_Stand_Idle_Loop", walk: "M_Neutral_Walk_Loop_F", sprint: "M_Neutral_Run_Loop_F" };
+export const UE_CROUCH = { idle: "M_Neutral_Crouch_Idle_Loop", walk: "M_Neutral_Crouch_Loop_F" };
+/** crouched, the capsule's this much of your height */
+const CROUCH_HEIGHT = 0.68;
 /** seconds you can still jump after running off an edge, and a jump pressed early is remembered */
 const COYOTE = 0.12;
 const BUFFER = 0.12;
@@ -186,6 +197,17 @@ export class Player {
   reflexes: ReflexSettings = REFLEXES;
   /** seconds of getting up left (no control until it's done) */
   gettingUp = 0;
+  /** finds what's in front (for climbing); set by the world */
+  sense: RayProbe | null = null;
+  mantle: MantleSettings = { ...MANTLE };
+  /** a mantle, vault or hurdle under way */
+  traverse: TraversalMove | null = null;
+  private travClips: TraversalClip[] | null = null;
+  private travStarted = false;
+  crouched = false;
+  /** how far down into the crouch the body is (0 … 1) */
+  private crouchK = 0;
+  private readonly crouchPose = new CrouchPose();
   private probe: GroundProbe | undefined;
   private jumpTimer = 0;
   private prev = new THREE.Vector3();
@@ -261,6 +283,8 @@ export class Player {
   useMixamo(on: boolean): void {
     this.clips = { ...CLIPS };
     if (on) for (const g of this.mixamoClips) this.clips[g] = MIXAMO_CLIPS[g]!;
+    // the Unreal sample's, over both, when they're there
+    if (on) for (const g of Object.keys(UE_CLIPS) as Gait[]) if (this.character.clipLength(UE_CLIPS[g]!) > 0) this.clips[g] = UE_CLIPS[g]!;
     this.measureGaits();
     // the punches from the fight clips too (when they're loaded)
     this.punch.useClips(this.character, on);
@@ -268,7 +292,28 @@ export class Player {
   }
 
   get usingMixamo(): boolean {
-    return this.mixamoClips.some(g => this.clips[g] === MIXAMO_CLIPS[g]);
+    return this.mixamoClips.some(g => this.clips[g] === MIXAMO_CLIPS[g]) || this.usingUnreal;
+  }
+
+  /** playing the Unreal sample's clips for standing and moving */
+  get usingUnreal(): boolean {
+    return this.clips.walk === UE_CLIPS.walk;
+  }
+
+  /** Crouch, or stand back up (if there's room). */
+  toggleCrouch(): void {
+    if (this.active || this.traverse || this.gettingUp > 0) return;
+    this.setCrouch(!this.crouched);
+  }
+
+  private setCrouch(on: boolean): boolean {
+    if (on === this.crouched) return true;
+    const p = this.character.params;
+    const size = capsuleFor((p.height / 100) * (on ? CROUCH_HEIGHT : 1), p.weight, p.muscle, this.character.mass);
+    // standing up under something: stay down
+    if (!this.body.resize(size)) return false;
+    this.crouched = on;
+    return true;
   }
 
   /** How fast this body's walk, jog and sprint cover ground (taller people stride further). */
@@ -455,6 +500,8 @@ export class Player {
     this.rag.resync();
     this.gettingUp = 0;
     this.stamina.reset();
+    this.traverse = null;
+    this.setCrouch(false);
     this.body.teleport(at);
     this.move.vx = this.move.vz = 0;
     this.move.leanFwd = this.move.leanSide = 0;
@@ -478,6 +525,28 @@ export class Player {
       return;
     }
     this.gettingUp = Math.max(0, this.gettingUp - dt);
+    // a mantle, vault or hurdle: its clip moves the body (bent onto the ledge), not the controls
+    if (this.traverse) {
+      const at = new THREE.Vector3();
+      this.prev.set(b.position.x, b.position.y, b.position.z);
+      const going = this.traverse.step(dt, at);
+      b.teleport(at);
+      this.cur.copy(at);
+      if (!going) {
+        // carry on at the speed it finished at (a run over a wall keeps running)
+        const v = this.traverse.exitVelocity(new THREE.Vector3());
+        m.vx = v.x;
+        m.vz = v.z;
+        this.traverse = null;
+        this.action = "idle";
+      } else {
+        m.vx = m.vz = 0;
+      }
+      this.intent.jump = false;
+      this.jumpBuffer = 0;
+      this.rag.step(dt);
+      return;
+    }
     this.gaits = gaitSpeeds(this.natural, this.tuning);
     const grounded = b.ground === "ground";
     this.sinceGround = grounded ? 0 : this.sinceGround + dt;
@@ -490,7 +559,10 @@ export class Player {
     const amount = this.gettingUp > 0 || this.reeling ? 0 : Math.min(1, Math.hypot(this.intent.x, this.intent.z));
     // winded, you can't run
     const mode = this.stamina.winded && this.intent.mode === "sprint" ? "walk" : this.intent.mode;
+    // running stands you up from a crouch (if there's room)
+    if (this.crouched && mode === "sprint" && amount > 0.1) this.setCrouch(false);
     let speed = wantedSpeed(amount, mode, this.gaits, { mass: c.mass, weight: c.params.weight });
+    if (this.crouched) speed = Math.min(speed, amount * this.crouchSpeed);
     if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
     if (this.landTimer > 0) speed *= 0.35;
     // punching, you can only shuffle (both feet stay under you)
@@ -515,6 +587,13 @@ export class Player {
     }
     leanStep(m, acc.ax, acc.az, dt, this.gaits, this.world.gravity, this.tuning);
 
+    // jumping at something you can climb: climb it instead
+    if (this.jumpBuffer > 0 && grounded && this.gettingUp <= 0 && this.tryTraverse()) {
+      this.rag.step(dt);
+      return;
+    }
+    // jumping from a crouch: stand up first
+    if (this.jumpBuffer > 0 && this.crouched && !this.setCrouch(false)) this.jumpBuffer = 0;
     const canJump = this.jumpBuffer > 0 && this.sinceGround < COYOTE && this.jumpTimer <= 0 && this.landTimer < 0.1 && this.gettingUp <= 0;
     const jump = canJump ? jumpSpeed(c.mass, this.world.gravity, this.tuning) : 0;
     this.prev.set(b.position.x, b.position.y, b.position.z);
@@ -564,6 +643,37 @@ export class Player {
     if (this.rag.state !== "animated") this.tookOver();
   }
 
+  /** how fast this body crouch-walks (its clip's pace, or about half a walk) */
+  get crouchSpeed(): number {
+    const c = this.character;
+    return c.clipLength(UE_CROUCH.walk) > 0 ? c.speedOf(UE_CROUCH.walk) || 1 : 0.55 * this.gaits.walk;
+  }
+
+  /** Something to climb in front? Then start climbing it (true). */
+  private tryTraverse(): boolean {
+    if (!this.sense) return false;
+    const c = this.character, b = this.body, m = this.move;
+    this.travClips ??= traversalClips(c, c.clipNames);
+    if (!this.travClips.length) return false;
+    const fwd = new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading));
+    const foot = new THREE.Vector3(b.position.x, b.position.y, b.position.z);
+    const H = c.params.height / 100;
+    const ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5);
+    if (!ledge) return false;
+    const speed = Math.hypot(m.vx, m.vz);
+    const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk);
+    if (!clip) return false;
+    if (this.crouched && !this.setCrouch(false)) return false;
+    // face the wall square on
+    m.heading = Math.atan2(-ledge.normal.x, -ledge.normal.z);
+    this.traverse = new TraversalMove(clip, foot, m.heading, ledge, c.clipLength(clip.name));
+    this.travStarted = false;
+    this.action = "mantle";
+    this.jumpBuffer = 0;
+    this.stamina.spend(this.stamina.settings.jump);
+    return true;
+  }
+
   private jumpStarted(): void {
     this.action = "jump";
     this.stamina.spend(this.stamina.settings.jump);
@@ -598,7 +708,7 @@ export class Player {
     const z = this.prev.z + (this.cur.z - this.prev.z) * alpha;
     const y = this.prev.y + (this.cur.y - this.prev.y) * alpha;
     // steps up and down are sudden for the capsule: ease the body over them
-    if (b.ground === "ground" && Math.abs(y - this.smoothY) < 0.5) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / 0.07));
+    if (b.ground === "ground" && !this.traverse && Math.abs(y - this.smoothY) < 0.5) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / 0.07));
     else this.smoothY = y;
     c.root.position.set(x, this.smoothY, z);
     c.root.rotation.y = m.heading;
@@ -615,8 +725,13 @@ export class Player {
     this.punch.undo();
     c.update(dt);
     this.leanHips(m.leanFwd);
-    // standing still: a relaxed stance over the idle clip (not while squaring up to fight)
-    const standing = this.action === "idle" && b.ground === "ground" && !this.punch.busy && this.punch.guard <= 0 && !this.react
+    // crouched with no crouch clips: the standing ones, bent down at the knees and hips
+    const crouchClip = c.clipLength(UE_CROUCH.idle) > 0;
+    this.crouchK += ((this.crouched && !crouchClip ? 1 : 0) - this.crouchK) * (1 - Math.exp(-dt / 0.12));
+    if (this.crouchK > 0.01) this.crouchPose.apply(c, this.crouchK);
+    // standing still: a relaxed stance over the idle clip (not while squaring up to fight; the
+    // Unreal sample's idle already stands like a person)
+    const standing = this.action === "idle" && !this.usingUnreal && b.ground === "ground" && !this.punch.busy && this.punch.guard <= 0 && !this.react
       ? 1 - THREE.MathUtils.clamp(Math.hypot(m.vx, m.vz) / 0.3, 0, 1) : 0;
     this.stand.apply(standing, dt);
 
@@ -647,7 +762,7 @@ export class Player {
     this.aware.apply(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
     this.smooth.apply(dt);
-    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" ? 1 : 0;
+    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" && !this.traverse ? 1 : 0;
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
     this.ik.apply(ground, this.ikWeight, dt, this.feet);
     // nothing through the floor (a get-up's hands and knees, a foot on a slope)
@@ -695,6 +810,10 @@ export class Player {
 
   private animate(dt: number): void {
     const c = this.character, b = this.body, m = this.move;
+    if (this.traverse) {
+      if (!this.travStarted) { c.play(this.traverse.clip.name, 0.15); this.travStarted = true; }
+      return;
+    }
     // getting up: the clip plays out
     if (this.action === "getup") {
       if (this.gettingUp > 0) return;
@@ -744,6 +863,13 @@ export class Player {
       return;
     }
     const wasStepping = this.action === "walk" || this.action === "sprint";
+    // crouched: the crouch's own clips (sneaking along at the speed its steps cover the ground)
+    if (this.crouched && c.clipLength(UE_CROUCH.idle) > 0) {
+      this.action = "crouch";
+      if (speed < 0.15) c.play(UE_CROUCH.idle, 0.3);
+      else c.play(UE_CROUCH.walk, 0.25, THREE.MathUtils.clamp(speed / this.crouchSpeed, 0.4, 1.6));
+      return;
+    }
     this.action = this.gait;
     if (this.gait === "idle" || this.jog) {
       const fade = this.gait === "idle" ? 0.3 : 0.22;

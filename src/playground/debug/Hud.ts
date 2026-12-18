@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { PAD_HELP } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
+import { padIcon } from "../ui/padIcons";
 
 /**
  * The readout in the corner of the view: what the player is doing and the numbers behind it, a graph
@@ -59,8 +60,8 @@ export class Hud {
     this.help.dataset.key = key;
     const k = (s: string) => `<kbd>${s}</kbd>`;
     this.help.innerHTML = device === "controller"
-      ? PAD_HELP.map(([b, what]) => `${k(b)} ${what}`).join(" · ")
-      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+      ? PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
+      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump / climb · ${k("C")} crouch · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
         + `<br>${k("1")}–${k("7")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
   }
 

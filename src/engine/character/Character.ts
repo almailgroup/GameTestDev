@@ -184,7 +184,7 @@ export class Character {
     next.timeScale = timeScale;
     next.enabled = true;
     next.setEffectiveWeight(1);
-    const once = !/_Loop$/.test(name);
+    const once = !(/_Loop$/.test(name) || (clip.userData as { loops?: boolean }).loops === true);
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     next.clampWhenFinished = once;
     next.play();
@@ -339,6 +339,11 @@ export class Character {
   /** A bone of the skeleton by name (thigh_l, calf_l, foot_l, pelvis, Head …). */
   bone(name: string): THREE.Bone | undefined {
     return this.bones.get(name);
+  }
+
+  /** every clip's name */
+  get clipNames(): IterableIterator<string> {
+    return this.assets.clips.keys();
   }
 
   /** A clip by name. */

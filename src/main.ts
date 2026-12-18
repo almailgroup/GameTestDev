@@ -70,6 +70,8 @@ async function start(): Promise<void> {
   let playerSeed = 20261216;
   const player = new Player(assets, world, fromSeed(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
+  // what's in front, for climbing
+  player.sense = course.sense;
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
@@ -330,6 +332,7 @@ async function start(): Promise<void> {
       jump: ctl.jump,
     });
     if (ctl.punch && !paused) player.attack();
+    if (ctl.crouch && !paused) player.toggleCrouch();
     if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyF"));
     if ((input.tapped("KeyT") || pad("Y")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
     // running into people knocks them about

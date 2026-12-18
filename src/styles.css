@@ -60,6 +60,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 8px; background: rgb(20 26 34 / 0.72); color: #fff; font-size: 12px; line-height: 1.7; text-align: center; pointer-events: none; }
 .help[hidden] { display: none; }
 kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4px; background: rgb(255 255 255 / 0.18); border: 1px solid rgb(255 255 255 / 0.3); font: 11px/1.5 ui-monospace, monospace; text-align: center; }
+.pad-icon { display: inline-block; vertical-align: middle; margin: -3px 1px 0 0; }
+.pad-item { display: inline-flex; align-items: center; gap: 3px; margin: 0 7px; white-space: nowrap; }
 .panel kbd { background: #eef1f4; border-color: var(--line); color: var(--muted); }
 .pn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .pn-grid .pn-btn { text-align: left; }

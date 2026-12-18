@@ -29,6 +29,12 @@ import { Punch } from "../../engine/combat/Punch";
  */
 
 // (the Mixamo walk and run: see mixamo(); the built-in formal and carrying walks were stiff)
+/** the Unreal sample's clips in place of the built-in ones (the player's walk, run and stand) */
+const UNREAL: Record<string, string> = {
+  Walk_Loop: "M_Neutral_Walk_Loop_F",
+  Jog_Fwd_Loop: "M_Neutral_Run_Loop_F",
+  Idle_Loop: "M_Relaxed_Stand_Idle_Loop",
+};
 const IDLES = ["Idle_Loop", "Idle_Talking_Loop", "Idle_TalkingPhone_Loop", "Idle_FoldArms_Loop"] as const;
 
 /**
@@ -270,7 +276,7 @@ export class Crowd {
         lookK: 0,
         walk: this.mixamo(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
         // loiterers talk or are on the phone; others mostly just stand
-        idle: who.p.kind === "loiterer" ? IDLES[1 + Math.floor(pr() * 2)]! : IDLES[pr() < 0.6 ? 0 : Math.floor(pr() * IDLES.length)]!,
+        idle: who.p.kind === "loiterer" ? IDLES[1 + Math.floor(pr() * 2)]! : this.mixamo(IDLES[pr() < 0.6 ? 0 : Math.floor(pr() * IDLES.length)]!),
         pace: who.pace,
         target: this.spot(pr),
         heading: pr() * Math.PI * 2,
@@ -303,6 +309,9 @@ export class Crowd {
   /** The Mixamo clip in place of a built-in one, where there is one (the same walk and run as the player). */
   private mixamo(name: string): string {
     const has = (n: string) => this.assets.clips.has(n);
+    // the Unreal sample's (the player's too), then Mixamo's
+    const ue = UNREAL[name];
+    if (ue && has(ue)) return ue;
     if (name === "Walk_Loop" && has("Standard_Walk_Loop")) return "Standard_Walk_Loop";
     if (name === "Jog_Fwd_Loop" && has("Running_Loop")) return "Running_Loop";
     return name;
@@ -324,7 +333,7 @@ export class Crowd {
 
   /** how fast someone plays their walk clip (a run, for joggers, a little slower than flat out) */
   private paceOf(w: Walker, clip: string): number {
-    return clip === "Running_Loop" ? w.pace * 0.75 : w.pace;
+    return clip === "Running_Loop" || clip === UNREAL.Jog_Fwd_Loop ? w.pace * 0.75 : w.pace;
   }
 
   /** somewhere to head for next: at least their persona's `far` away (a few tries) */
@@ -371,7 +380,7 @@ export class Crowd {
     if (w.active) this.release(w);
     if (on) {
       w.mode = "held";
-      w.c.play("Idle_Loop", 0.3);
+      w.c.play(this.mixamo("Idle_Loop"), 0.3);
     } else this.wander(w);
   }
 
@@ -398,7 +407,7 @@ export class Crowd {
     w.mode = "fight";
     w.fleeing = false;
     w.cooldown = 0.3 + Math.random() * 0.5;
-    w.c.play("Idle_Loop", 0.25);
+    w.c.play(this.mixamo("Idle_Loop"), 0.25);
   }
 
   /** After a hit or getting up: fight back (if they're the sort, and there's someone to fight), or run. */
@@ -493,7 +502,7 @@ export class Crowd {
         else if (dist < arrive) {
           if (w.mode === "lineup") {
             w.v = 0;
-            w.c.play("Idle_Loop", 0.3);
+            w.c.play(this.mixamo("Idle_Loop"), 0.3);
             this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 4);
           } else if (Math.random() < w.persona.stops) {
             w.mode = "stand";
@@ -586,7 +595,7 @@ export class Crowd {
         this.stride(w, clip, want, dt);
       } else {
         w.v = 0;
-        c.play("Idle_Loop", 0.25);
+        c.play(this.mixamo("Idle_Loop"), 0.25);
         if (w.cooldown <= 0 && ahead < 2) {
           punch.start();
           // sometimes a combo: the next one queued straight away
@@ -594,7 +603,7 @@ export class Crowd {
           w.cooldown = 0.9 + Math.random() * 1.3;
         }
       }
-    } else c.play("Idle_Loop", 0.25);
+    } else c.play(this.mixamo("Idle_Loop"), 0.25);
     c.update(dt);
     // their punch over the animation, aimed at the face (or the chest if the face is out of reach)
     const head = foe.head(new THREE.Vector3());
@@ -919,7 +928,7 @@ export class Crowd {
         o.watch = (o.watch ?? new THREE.Vector3()).copy(at);
         o.until = this.time + 4 + Math.random() * 5;
         o.v = 0;
-        o.c.play(Math.random() < 0.5 ? "Idle_Loop" : "Idle_FoldArms_Loop", 0.4);
+        o.c.play(Math.random() < 0.5 ? this.mixamo("Idle_Loop") : "Idle_FoldArms_Loop", 0.4);
       }
     }
   }
