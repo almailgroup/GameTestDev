@@ -370,28 +370,34 @@ export class Character {
     this.root.updateMatrixWorld(true);
     this.root.matrixWorld.copy(before);
     this.mixer.update(0);
-    // a point is down when it's within 3 cm of the lowest it gets (heels and balls each measured
-    // against their own lowest: an ankle sits higher than a toe)
+    // the foot that's down is the lower one (each point against the lowest it gets: an ankle sits
+    // higher than a toe), and of that foot whichever of heel and ball is lower carries the weight;
+    // a frame where neither foot is near the ground (a run's flight) goes at the average pace
     const lowest = pts.map((_, j) => Math.min(...ys.map(y => y[j]!)));
     const near = 0.03 * this.scale;
-    const step: (number | null)[] = [];
+    const rel = (i: number, j: number) => ys[i]![j]! - lowest[j]!;
+    const raw: (number | null)[] = [];
     for (let i = 1; i <= N; i++) {
-      const back: number[] = [];
-      for (let j = 0; j < pts.length; j++) {
-        if (ys[i - 1]![j]! - lowest[j]! < near && ys[i]![j]! - lowest[j]! < near) back.push(zs[i - 1]![j]! - zs[i]![j]!);
+      let best = Infinity, back: number | null = null;
+      for (const j of [0, 1, 2, 3]) {
+        if (!pts[j]) continue;
+        const h = Math.max(rel(i - 1, j), rel(i, j));
+        if (h < best) { best = h; back = zs[i - 1]![j]! - zs[i]![j]!; }
       }
-      if (!back.length) { step.push(null); continue; }
-      back.sort((a, b) => a - b);
-      step.push(back[Math.floor(back.length / 2)]!);
+      raw.push(best < near && back !== null && back > 0 ? back : null);
     }
-    const known = step.filter((x): x is number => x !== null && x > 0);
+    const known = raw.filter((x): x is number => x !== null);
     if (known.length < N * 0.2) { this.paces.set(name, null); return null; }
     const mean = known.reduce((a, b) => a + b, 0) / known.length;
+    // smoothed over a twentieth of a second either side: the steps' own speeds, not frame noise
+    const filled = raw.map(x => x ?? mean);
+    const R = 3;
     const d = new Float32Array(N + 1);
     for (let i = 0; i < N; i++) {
-      // never stall or race: a frame's pace stays within a third and three times the average
-      const x = step[i] ?? mean;
-      d[i + 1] = d[i]! + THREE.MathUtils.clamp(x, mean / 3, mean * 3);
+      let sum = 0;
+      for (let k = -R; k <= R; k++) sum += filled[(i + k + N) % N]!;
+      // never stall or race: within half and twice the average
+      d[i + 1] = d[i]! + THREE.MathUtils.clamp(sum / (2 * R + 1), mean / 2, mean * 2);
     }
     const out = { d, total: d[N]! };
     this.paces.set(name, out);
