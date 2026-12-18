@@ -30,6 +30,8 @@ export class ScreenPainter {
   private until = Infinity;
   private watch: MutationObserver | null = null;
   private now = 0;
+  /** the browser lets this canvas be read (checked on the first picture) */
+  private checked = false;
 
   /** `el`: the page; `w` × `h` its size in CSS pixels; drawn `scale` times sharper */
   constructor(private readonly el: HTMLElement, private readonly w: number, private readonly h: number, private readonly scale = 2) {
@@ -63,8 +65,10 @@ export class ScreenPainter {
       try {
         this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
         this.g.drawImage(img, 0, 0, this.canvas.width, this.canvas.height);
-        // (throws if the browser counts the picture as from elsewhere: then it can't be a texture)
-        this.g.getImageData(0, 0, 1, 1);
+        // (throws if the browser counts the picture as from elsewhere: then it can't be a texture).
+        // Asked once only: reading pixels back makes the browser finish drawing there and then,
+        // which costs 60+ ms a picture on a fast PC
+        if (!this.checked) { this.g.getImageData(0, 0, 1, 1); this.checked = true; }
         this.texture.needsUpdate = true;
         this.painted = true;
       } catch {

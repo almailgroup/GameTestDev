@@ -583,6 +583,8 @@ export class Phone {
     g.updateMatrixWorld(true);
     r.compile(scene, camera);
     r.initTexture(this.painter.texture);
+    // one picture of the page now, so the browser's first (slow) draw of it is done before it's needed
+    this.painter.update(this.clock);
     this.model.showPage(null, 0);
     g.visible = was;
   }
