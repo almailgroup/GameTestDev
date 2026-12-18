@@ -56,7 +56,21 @@ downloads are git-ignored. Check Adobe's current terms before the game ships.
 | `Standing_Up` | Standing Up (from lying face down) |
 | `Jumping` | Jumping (down off a ledge; cut into `Drop_Air` and `Drop_Land` in the game) |
 
-## Flag
+## Unreal Game Animation Sample clips (`public/assets/characters/ue/`)
+
+Motion-capture animations from Epic Games' **Game Animation Sample** (Fab), exported from the
+project owner's copy with `tools/unreal/export_gasp.py` and moved onto the game's skeleton with
+`tools/import-ue.mjs`. Which clips go in which file is in `tools/unreal/groups.json`
+(`locomotion`, `crouch`, `jump`, `traversal`). Only the converted clips are committed; the
+Unreal project and its raw export (`unreal-sample/`) are git-ignored.
+
+**Licence: to check before the game ships.** Fab content made by Epic comes under the Unreal Engine
+EULA / Fab licence, which is written for use in Unreal Engine projects. Whether these clips may be
+used in a game made with another engine, and published in a public repository and website as they
+are now, isn't settled. Check the licence shown on the sample's Fab page (or ask Epic) before the
+game ships, and before making the repository or site more widely known.
+
+
 
 `public/assets/props/flag-kuwait.png` is the flag of Kuwait, taken from the texture in the
 `Flag.fbx` model supplied for this project (made in Blender) and turned upright. The model's
