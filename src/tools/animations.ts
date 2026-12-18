@@ -93,6 +93,8 @@ addEventListener("resize", resize);
 resize();
 
 const assets = await loadCharacters();
+// every clip, including the groups the game loads after it starts
+await assets.more;
 const person = new Character(assets, { ...fromSeed(965), sex: "male", height: 180 });
 person.update(0);
 person.root.traverse(o => { o.castShadow = true; });
