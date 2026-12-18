@@ -125,6 +125,8 @@ export class ActiveRagdoll {
   age = 0;
   /** seconds in the current state */
   stateTime = 0;
+  /** s the falling body has been on the floor and slow (it's down: let go) */
+  private settled = 0;
   /** 1 steady … 0 stunned: how much of its balance it has (blows take it away; it comes back) */
   steady = 1;
   /** steps taken to catch itself */
@@ -315,6 +317,7 @@ export class ActiveRagdoll {
     if ((s === "animated") !== (this.state === "animated") || this.stateTime === 0) this.ragdoll.layer(s === "animated" ? LAYER_FOLLOW : LAYER_RAGDOLL);
     this.state = s;
     this.stateTime = 0;
+    this.settled = 0;
     if (s !== "balance") { this.swing = null; this.plants[0] = this.plants[1] = null; this.calm = 0; this.unpin(); }
     this.tone();
   }
@@ -440,7 +443,12 @@ export class ActiveRagdoll {
         const back = hv > 0.4 ? (vcom.x * fwd.x + vcom.z * fwd.z) / hv < -0.35 : lean.dot(fwd) < -0.05 * k;
         if (back !== this.fallBack && this.stateTime < 0.35) { this.fallBack = back; this.tone(); }
         if (this.airborne > 0.25 && toGround > 0.6) this.enter("air");
-        else if ((chest.y - this.groundY < 0.38 * k && pelvis.y - this.groundY < 0.45 * k) || this.stateTime > 2.5) this.enter("ground");
+        // down: chest and hips low, or caught on the hands (a push-up held is no way to land) and
+        // the body has stopped going anywhere (a third of a second slow, on the floor)
+        else {
+          this.settled = lowest < 0.06 * k && vcom.length() < 0.7 && this.stateTime > 0.35 ? this.settled + dt : 0;
+          if ((chest.y - this.groundY < 0.38 * k && pelvis.y - this.groundY < 0.45 * k) || this.settled > 0.3 || this.stateTime > 2.5) this.enter("ground");
+        }
         break;
       }
       case "air":

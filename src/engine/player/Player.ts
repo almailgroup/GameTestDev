@@ -317,7 +317,12 @@ export class Player {
         a.hit({ x: -fwd.x * speed * 3, y: 0, z: -fwd.z * speed * 3 }, at, 0);
       }
       a.hit({ x: 0, y: 0, z: 0 }, r.where("chest", new THREE.Vector3()), Math.min(1, 0.35 + speed * 0.15));
-    } else a.hit(fwd.multiplyScalar(45), r.where("chest", new THREE.Vector3()), 0.6);
+    } else {
+      // standing: a foot caught and a shove from behind (the feet go back, the body forward), enough
+      // that it has to stumble a couple of steps to catch itself, or go down trying
+      for (const s of ["l", "r"]) a.hit({ x: -fwd.x * 5, y: 0, z: -fwd.z * 5 }, r.where(`foot_${s}`, new THREE.Vector3()), 0);
+      a.hit(fwd.multiplyScalar(60), r.where("chest", new THREE.Vector3()), 0.8);
+    }
   }
 
   /**
