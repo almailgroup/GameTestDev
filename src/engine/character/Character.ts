@@ -346,6 +346,16 @@ export class Character {
     return this.assets.clips.get(name);
   }
 
+  /** Add a clip (made from others) to the set every character with these assets can play. */
+  addClip(name: string, clip: THREE.AnimationClip): void {
+    this.assets.clips.set(name, clip);
+  }
+
+  /** what the clips animate (for sampling a clip on a mixer of one's own) */
+  get rig(): THREE.Object3D {
+    return this.mixer.getRoot() as THREE.Object3D;
+  }
+
   /** How long a clip lasts, seconds (0 if there's no such clip). */
   clipLength(name: string): number {
     return this.assets.clips.get(name)?.duration ?? 0;

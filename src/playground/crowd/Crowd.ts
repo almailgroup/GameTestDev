@@ -29,8 +29,42 @@ import { Punch } from "../../engine/combat/Punch";
  */
 
 // (the Mixamo walk and run: see mixamo(); the built-in formal and carrying walks were stiff)
-const WALKS = ["Walk_Loop", "Walk_Loop", "Walk_Loop", "Walk_Loop", "Walk_Loop", "Jog_Fwd_Loop"] as const;
 const IDLES = ["Idle_Loop", "Idle_Talking_Loop", "Idle_TalkingPhone_Loop", "Idle_FoldArms_Loop"] as const;
+
+/**
+ * Who someone is, which shapes how they go about: how fast they walk, how often and how long they
+ * stop, how far they go, how much room they keep, whether they look at people passing, and what they
+ * do when a fight starts near them.
+ */
+export interface Persona {
+  kind: "stroller" | "commuter" | "loiterer" | "jogger" | "nervous";
+  /** chance of stopping a while on arriving somewhere */
+  stops: number;
+  /** how long a stop lasts, s */
+  stand: [number, number];
+  /** at least this far to the next place they head for, m */
+  far: number;
+  /** room they keep from others (centre to centre), m */
+  space: number;
+  /** 0 … 1: how much they look at someone passing close */
+  look: number;
+  /** a fight near them: run off, stop and watch, or carry on */
+  onFight: "flee" | "watch" | "ignore";
+}
+const PERSONAS: [number, Omit<Persona, "space"> & { pace: [number, number]; space: [number, number] }][] = [
+  [0.34, { kind: "stroller", stops: 0.55, stand: [3, 9], far: 4, look: 0.6, onFight: "watch", pace: [0.84, 0.98], space: [0.7, 0.85] }],
+  [0.24, { kind: "commuter", stops: 0.08, stand: [1.5, 3], far: 14, look: 0.15, onFight: "ignore", pace: [1.04, 1.16], space: [0.6, 0.7] }],
+  [0.15, { kind: "loiterer", stops: 0.85, stand: [7, 16], far: 3, look: 0.8, onFight: "watch", pace: [0.8, 0.92], space: [0.75, 0.9] }],
+  [0.11, { kind: "jogger", stops: 0.12, stand: [2, 4], far: 16, look: 0.1, onFight: "ignore", pace: [0.95, 1.05], space: [0.8, 0.95] }],
+  [0.16, { kind: "nervous", stops: 0.3, stand: [2, 5], far: 6, look: 0.9, onFight: "flee", pace: [0.95, 1.08], space: [0.95, 1.15] }],
+];
+function persona(r: () => number): { p: Persona; pace: number } {
+  let x = r(), i = 0;
+  while (i < PERSONAS.length - 1 && x > PERSONAS[i]![0]) { x -= PERSONAS[i]![0]; i++; }
+  const d = PERSONAS[i]![1];
+  const lerp = (a: [number, number]) => a[0] + r() * (a[1] - a[0]);
+  return { p: { kind: d.kind, stops: d.stops, stand: d.stand, far: d.far, look: d.look, onFight: d.onFight, space: lerp(d.space) }, pace: lerp(d.pace) };
+}
 /** where they wander: x -AREA … AREA, z ZONE.min … ZONE.max (south of the start) */
 const AREA = 22;
 const ZONE = { min: 3, max: 26 };
@@ -38,6 +72,11 @@ const ZONE = { min: 3, max: 26 };
 export interface Walker {
   c: Character;
   seed: number;
+  /** who they are (see Persona) */
+  persona: Persona;
+  /** somewhere they're watching (a fight), and how much they're looking at it now (0 … 1) */
+  watch?: THREE.Vector3;
+  lookK: number;
   mode: "walk" | "stand" | "lineup" | "held" | "physical" | "getup" | "hit" | "fight";
   walk: string;
   idle: string;
@@ -77,7 +116,12 @@ export interface Walker {
   clamp?: GroundClamp;
   /** a blow rocking the upper body */
   spring?: HitSpring;
+  /** where they last looked */
+  lookAt?: THREE.Vector3;
 }
+
+const LOOK = new THREE.Vector3(), LOOK2 = new THREE.Vector3(), SIDE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const QP = new THREE.Quaternion(), QB = new THREE.Quaternion(), QY = new THREE.Quaternion(), QX = new THREE.Quaternion();
 
 /**
  * Who the crowd fights (the player): where they are, whether they're down, and what happens when a
@@ -219,11 +263,15 @@ export class Crowd {
       const c = new Character(this.assets, fromSeed(s));
       const spot = this.spot(pr);
       c.root.position.set(spot.x, 0, spot.y);
+      const who = persona(pr);
       const walker: Walker = {
         c, seed: s, mode: "walk",
-        walk: this.mixamo(WALKS[Math.floor(pr() * WALKS.length)]!),
-        idle: IDLES[Math.floor(pr() * IDLES.length)]!,
-        pace: 0.9 + pr() * 0.2,
+        persona: who.p,
+        lookK: 0,
+        walk: this.mixamo(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
+        // loiterers talk or are on the phone; others mostly just stand
+        idle: who.p.kind === "loiterer" ? IDLES[1 + Math.floor(pr() * 2)]! : IDLES[pr() < 0.6 ? 0 : Math.floor(pr() * IDLES.length)]!,
+        pace: who.pace,
         target: this.spot(pr),
         heading: pr() * Math.PI * 2,
         until: 0,
@@ -232,7 +280,8 @@ export class Crowd {
         from: new THREE.Vector3(),
         fleeing: false,
         bumped: 0,
-        temper: pr(),
+        // nervous people never fight back
+        temper: who.p.kind === "nervous" ? 1 : pr(),
         cooldown: 0,
         fightTime: 0,
         v: 0,
@@ -278,6 +327,18 @@ export class Crowd {
     return clip === "Running_Loop" ? w.pace * 0.75 : w.pace;
   }
 
+  /** somewhere to head for next: at least their persona's `far` away (a few tries) */
+  private nextSpot(w: Walker): THREE.Vector2 {
+    const p = w.c.root.position;
+    let best = this.spot(), bd = 0;
+    for (let i = 0; i < 6; i++) {
+      const t = this.spot(), d = Math.hypot(t.x - p.x, t.y - p.z);
+      if (d >= w.persona.far) return t;
+      if (d > bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+
   /** a random place in their part of the plain */
   private spot(r: () => number = Math.random): THREE.Vector2 {
     return new THREE.Vector2((r() * 2 - 1) * AREA, ZONE.min + r() * (ZONE.max - ZONE.min));
@@ -321,7 +382,8 @@ export class Crowd {
   private wander(w: Walker): void {
     w.mode = "walk";
     w.fleeing = false;
-    w.target = this.spot();
+    w.watch = undefined;
+    w.target = this.nextSpot(w);
     w.punch?.cancel();
     w.c.play(w.walk, 0.3, this.paceOf(w, w.walk));
   }
@@ -420,6 +482,8 @@ export class Crowd {
         // turn to face the camera
         this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 3);
       } else if (w.mode === "stand") {
+        // watching something (a fight): face it
+        if (w.watch) this.turnTo(w, Math.atan2(w.watch.x - p.x, w.watch.z - p.z), dt, 2.2);
         if (this.time > w.until) this.wander(w);
       } else {
         to.copy(w.target).sub(me);
@@ -431,12 +495,13 @@ export class Crowd {
             w.v = 0;
             w.c.play("Idle_Loop", 0.3);
             this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 4);
-          } else if (Math.random() < 0.45) {
+          } else if (Math.random() < w.persona.stops) {
             w.mode = "stand";
-            w.until = this.time + 2 + Math.random() * 6;
+            const [a, b] = w.persona.stand;
+            w.until = this.time + a + Math.random() * (b - a);
             w.v = 0;
             w.c.play(w.idle, 0.4);
-          } else w.target = this.spot();
+          } else w.target = this.nextSpot(w);
         } else {
           // steer: towards the target, away from anyone close, and out of the middle
           to.normalize();
@@ -444,11 +509,14 @@ export class Crowd {
           for (const o of this.people) {
             if (o === w) continue;
             const d = me.distanceTo(new THREE.Vector2(o.c.root.position.x, o.c.root.position.z));
-            if (d < 1.3 && d > 1e-3) push.add(me.clone().sub(new THREE.Vector2(o.c.root.position.x, o.c.root.position.z)).multiplyScalar((1.3 - d) / d));
+            const room = 0.6 + w.persona.space;
+            if (d < room && d > 1e-3) push.add(me.clone().sub(new THREE.Vector2(o.c.root.position.x, o.c.root.position.z)).multiplyScalar((room - d) / d));
           }
           // step around the player, and keep to their own part of the plain
           const pd = Math.hypot(me.x - this.avoid.x, me.y - this.avoid.z);
-          if (pd < 1.8 && pd > 1e-3) push.add(new THREE.Vector2(me.x - this.avoid.x, me.y - this.avoid.z).multiplyScalar((1.8 - pd) * 1.6 / pd));
+          // (nervous people give you a wide berth)
+          const berth = w.persona.kind === "nervous" ? 3.2 : 1.8;
+          if (pd < berth && pd > 1e-3) push.add(new THREE.Vector2(me.x - this.avoid.x, me.y - this.avoid.z).multiplyScalar((berth - pd) * 1.6 / pd));
           if (w.mode !== "lineup" && me.y < ZONE.min - 0.5) push.y += 1.5;
           to.add(push.multiplyScalar(0.9));
           // turning: slower the faster they go (people walk round a curve, not pivot)
@@ -463,6 +531,7 @@ export class Crowd {
       }
       w.c.update(dt);
     }
+    this.separate(dt);
     // feet on the ground, held still while they're down (for those near enough to see)
     if (this.ground) {
       const cam = camera.position;
@@ -477,6 +546,8 @@ export class Crowd {
           a.apply(dt);
         }
         if (w.c.root.position.distanceToSquared(cam) > 30 * 30) { w.ik?.release(); continue; }
+        // looking at what interests them: a fight they're watching, or you passing close
+        this.lookAround(w, dt);
         // standing about: a relaxed stance over the idle (feet together, legs straight)
         const still = (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
         (w.stand ??= new StandPose(w.c)).apply(still, dt);
@@ -501,9 +572,12 @@ export class Crowd {
     const dx = foe.at.x - p.x, dz = foe.at.z - p.z;
     const d = Math.hypot(dx, dz);
     if (d > 12) { this.wander(w); c.update(dt); return; }
-    this.turnTo(w, Math.atan2(dx, dz), dt, punch.busy ? 4 : 7);
     const k = c.params.height / 175;
-    const range = 0.8 * k;
+    // two at a time: anyone with two others nearer the foe waits further back, hands up, for a gap
+    const ahead = this.people.filter(o => o !== w && o.mode === "fight" && Math.hypot(foe.at.x - o.c.root.position.x, foe.at.z - o.c.root.position.z) < d - 0.05).length;
+    const range = (ahead >= 2 ? 1.9 : 0.8) * k;
+    // turning on the spot is slow (feet step round); squaring up mid-punch quicker
+    this.turnTo(w, Math.atan2(dx, dz), dt, punch.busy ? 4 : w.v > 0.3 ? 5 : 3.2);
     if (!punch.busy) {
       if (d > range + 0.2) {
         // close in
@@ -513,7 +587,7 @@ export class Crowd {
       } else {
         w.v = 0;
         c.play("Idle_Loop", 0.25);
-        if (w.cooldown <= 0) {
+        if (w.cooldown <= 0 && ahead < 2) {
           punch.start();
           // sometimes a combo: the next one queued straight away
           if (Math.random() < 0.45) punch.start();
@@ -537,6 +611,87 @@ export class Crowd {
       const hit = foe.hit(fist, dir, impulse, elbow, w);
       this.lastFight = `${punch.name} from someone (${c.mass} kg): ${hit ? "<b>hit you</b>" : "missed"}`;
     }
+  }
+
+  /**
+   * Nobody stands inside anybody else: people (and you) closer than their bodies allow are eased
+   * apart, each by their share (someone held still doesn't move; you don't either). Small and gradual,
+   * so it reads as a sidestep, and the feet step to follow.
+   */
+  private separate(dt: number): void {
+    const free = (w: Walker) => w.mode !== "physical" && !w.active;
+    const P = this.people.filter(free);
+    const rad = (w: Walker) => capsuleFor(w.c.params.height / 100, w.c.params.weight, w.c.params.muscle, w.c.mass).radius * 0.9 + 0.05;
+    const R = P.map(rad);
+    const most = 1.2 * dt;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i]!, pa = a.c.root.position;
+      for (let j = i + 1; j < P.length; j++) {
+        const b = P[j]!, pb = b.c.root.position;
+        const dx = pb.x - pa.x, dz = pb.z - pa.z;
+        const want = R[i]! + R[j]!;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= want * want) continue;
+        const d = Math.sqrt(d2) || 1e-3;
+        const nx = d2 > 1e-8 ? dx / d : Math.cos(i * 2.4), nz = d2 > 1e-8 ? dz / d : Math.sin(i * 2.4);
+        const over = want - d;
+        const ma = a.mode === "held" ? 0 : 1, mb = b.mode === "held" ? 0 : 1;
+        if (ma + mb === 0) continue;
+        const shove = Math.min(over, most);
+        const sa = (shove * ma) / (ma + mb), sb = (shove * mb) / (ma + mb);
+        pa.x -= nx * sa; pa.z -= nz * sa;
+        pb.x += nx * sb; pb.z += nz * sb;
+      }
+      // and out of your way
+      const dx = pa.x - this.avoid.x, dz = pa.z - this.avoid.z;
+      const want = R[i]! + 0.3, d2 = dx * dx + dz * dz;
+      if (a.mode !== "held" && d2 < want * want && d2 > 1e-8) {
+        const d = Math.sqrt(d2), sh = Math.min(want - d, most);
+        pa.x += (dx / d) * sh; pa.z += (dz / d) * sh;
+      }
+    }
+  }
+
+  /**
+   * Turn the head (and a little of the neck) towards what interests them: a fight they're watching,
+   * or you, passing within a few metres in front of them, as much as their persona looks at people.
+   */
+  private lookAround(w: Walker, dt: number): void {
+    const c = w.c, p = c.root.position;
+    let at: THREE.Vector3 | null = null, want = 0;
+    if (w.watch && w.mode === "stand") { at = w.watch; want = 1; }
+    else if (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") {
+      const dx = this.avoid.x - p.x, dz = this.avoid.z - p.z, d = Math.hypot(dx, dz);
+      const ahead = (dx * Math.sin(w.heading) + dz * Math.cos(w.heading)) / Math.max(d, 1e-3);
+      if (d < 5 && ahead > -0.2) { at = LOOK.set(this.avoid.x, this.avoid.y + 1.55, this.avoid.z); want = w.persona.look * (1 - d / 5) * 1.6; }
+    }
+    w.lookK += (Math.min(1, want) - w.lookK) * (1 - Math.exp(-dt * 3));
+    if (w.lookK < 0.02) return;
+    if (at) w.lookAt = (w.lookAt ?? new THREE.Vector3()).copy(at);
+    const target = w.lookAt;
+    if (!target) return;
+    const head = c.bone("Head"), neck = c.bone("neck_01");
+    if (!head) return;
+    // how far round (from facing) and up or down the target is, within what a neck turns
+    const hp = head.getWorldPosition(LOOK2);
+    let yaw = Math.atan2(target.x - hp.x, target.z - hp.z) - w.heading;
+    yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * w.lookK;
+    const pitch = THREE.MathUtils.clamp(-Math.atan2(target.y - hp.y, Math.hypot(target.x - hp.x, target.z - hp.z)), -0.5, 0.5) * w.lookK;
+    const turn = (b: THREE.Object3D | undefined, share: number) => {
+      if (!b?.parent) return;
+      // a turn about the world's up, then a nod about the body's side, applied in the bone's frame
+      b.parent.getWorldQuaternion(QP);
+      b.getWorldQuaternion(QB);
+      QY.setFromAxisAngle(UP, yaw * share);
+      SIDE.set(Math.cos(w.heading + yaw), 0, -Math.sin(w.heading + yaw));
+      QX.setFromAxisAngle(SIDE, pitch * share);
+      QB.premultiply(QY).premultiply(QX);
+      b.quaternion.copy(QP.invert().multiply(QB));
+      b.updateMatrixWorld(true);
+    };
+    turn(neck, 0.35);
+    turn(head, 0.65);
   }
 
   /** Move everyone's capsule to where they are now, arriving over `dt` seconds of physics. */
@@ -589,11 +744,19 @@ export class Crowd {
     if (!best) return null;
     const k = best.c.params.height / 175;
     const head = best.c.bone("Head"), chest = best.c.bone("spine_03");
-    const face = head ? head.getWorldPosition(new THREE.Vector3()).setY(head.getWorldPosition(new THREE.Vector3()).y + 0.06 * k) : best.c.root.position.clone().setY(best.c.root.position.y + 1.5);
+    // aim for the surface that faces the puncher (the fist lands on the face or the chest, it doesn't
+    // sink into it): the middle of the head or chest, out towards them by its size, less a little
+    const bp = best.c.root.position;
+    const toward = new THREE.Vector3(from.x - bp.x, 0, from.z - bp.z);
+    if (toward.lengthSq() < 1e-6) toward.set(-fwd.x, 0, -fwd.z);
+    toward.normalize();
+    const face = head ? head.getWorldPosition(new THREE.Vector3()) : bp.clone().setY(bp.y + 1.5);
+    if (head) face.y += 0.08 * k;
+    face.addScaledVector(toward, 0.13 * k + 0.03);
     if (!reach || !chest) return { who: best, point: face };
     // can the fist get there? (the face, give or take the head's size)
     if (face.distanceTo(reach.shoulder) < reach.length + 0.08 * k) return { who: best, point: face };
-    return { who: best, point: chest.getWorldPosition(new THREE.Vector3()) };
+    return { who: best, point: chest.getWorldPosition(new THREE.Vector3()).addScaledVector(toward, 0.19 * k + 0.03) };
   }
 
   /**
@@ -707,6 +870,7 @@ export class Crowd {
 
   /** A blow lands: their body becomes physics (if it isn't), takes the push and loses balance. */
   private blow(w: Walker, j: THREE.Vector3, at: THREE.Vector3, stun: number): void {
+    this.alarm(w.c.root.position, w);
     w.punch?.cancel();
     w.punch?.undo();
     if (!w.active) this.goPhysical(w);
@@ -735,6 +899,29 @@ export class Crowd {
     w.active.getsUpFaceDown = c.clipLength(GET_UPS.faceDown.name) > 0;
     w.mode = "physical";
     w.knock.set(0, 0);
+  }
+
+  /**
+   * Someone's been hit at `at`: people about, depending on who they are, run off, stop to watch, or
+   * carry on (a glance as they pass, from `lookAround`).
+   */
+  private alarm(at: THREE.Vector3, hurt: Walker): void {
+    for (const o of this.people) {
+      if (o === hurt || (o.mode !== "walk" && o.mode !== "stand") || o.fleeing) continue;
+      const d = o.c.root.position.distanceTo(at);
+      if (d > 11 || d < 0.5) continue;
+      if (o.persona.onFight === "flee" || (o.persona.onFight === "watch" && d < 2.5)) {
+        // (too close to just watch: back off)
+        o.from.copy(at);
+        this.flee(o);
+      } else if (o.persona.onFight === "watch") {
+        o.mode = "stand";
+        o.watch = (o.watch ?? new THREE.Vector3()).copy(at);
+        o.until = this.time + 4 + Math.random() * 5;
+        o.v = 0;
+        o.c.play(Math.random() < 0.5 ? "Idle_Loop" : "Idle_FoldArms_Loop", 0.4);
+      }
+    }
   }
 
   /** Kept their feet: back to animation from the pose the body's in, a moment's pause, then away. */

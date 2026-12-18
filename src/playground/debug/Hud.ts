@@ -1,3 +1,4 @@
+import { PAD_HELP } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
 
 /**
@@ -13,6 +14,12 @@ export class Hud {
   private readonly graph = document.createElement("canvas");
   private readonly help = document.createElement("div");
   private readonly perf = document.createElement("div");
+  private readonly toasts = document.createElement("div");
+  /** the stamina bar, top left: the bar, a ghost of it that catches up when some is spent, and its fill */
+  private readonly stamina = document.createElement("div");
+  private readonly staminaGhost = document.createElement("i");
+  private readonly staminaFill = document.createElement("b");
+  private ghost = 1;
   private readonly samples: { t: number; v: number; want: number; air: boolean }[] = [];
   private time = 0;
   private last = 0;
@@ -26,7 +33,22 @@ export class Hud {
     this.box.append(this.rows, this.graph);
     this.help.className = "help";
     this.perf.className = "fps";
-    stage.append(this.box, this.help, this.perf);
+    this.stamina.className = "stamina";
+    this.stamina.setAttribute("role", "meter");
+    this.stamina.setAttribute("aria-label", "Stamina");
+    this.stamina.setAttribute("aria-valuemin", "0");
+    this.stamina.setAttribute("aria-valuemax", "100");
+    const track = document.createElement("div");
+    track.className = "stamina-track";
+    track.append(this.staminaGhost, this.staminaFill);
+    const label = document.createElement("span");
+    label.className = "stamina-label";
+    label.textContent = "Stamina";
+    this.stamina.append(label, track);
+    stage.append(this.stamina);
+    this.toasts.className = "toasts";
+    this.toasts.setAttribute("role", "status");
+    stage.append(this.box, this.help, this.perf, this.toasts);
     this.setDevice("keyboard", false);
   }
 
@@ -36,9 +58,19 @@ export class Hud {
     this.help.dataset.key = key;
     const k = (s: string) => `<kbd>${s}</kbd>`;
     this.help.innerHTML = device === "controller"
-      ? `${k("L")} walk · ${k("R")} look · ${k("RT")}/${k("L3")} run · ${k("A")} jump · ${k("X")} punch`
-      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+      ? PAD_HELP.map(([b, what]) => `${k(b)} ${what}`).join(" · ")
+      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
         + `<br>${k("1")}–${k("7")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
+  }
+
+  /** A short notice that fades away (a controller connected). */
+  toast(text: string): void {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.textContent = text;
+    this.toasts.append(t);
+    setTimeout(() => t.classList.add("out"), 2600);
+    setTimeout(() => t.remove(), 3100);
   }
 
   toggleHelp(): void {
@@ -50,6 +82,14 @@ export class Hud {
   }
 
   update(dt: number, p: Player, fps: number, physicsMs: number, people: number, paused: boolean): void {
+    // the stamina bar moves every frame (smooth); the ghost holds a moment, then slides down to it
+    const st = p.stamina.value;
+    this.ghost = st >= this.ghost ? st : Math.max(st, this.ghost - dt * 0.35);
+    this.staminaFill.style.transform = `scaleX(${st})`;
+    this.staminaGhost.style.transform = `scaleX(${this.ghost})`;
+    this.stamina.classList.toggle("low", st < 0.3);
+    this.stamina.classList.toggle("winded", p.stamina.winded);
+    this.stamina.setAttribute("aria-valuenow", String(Math.round(st * 100)));
     const b = p.body, m = p.move;
     const speed = Math.hypot(b.velocity.x, b.velocity.z);
     const want = p.wantSpeed;

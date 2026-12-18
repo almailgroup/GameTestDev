@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { Stamina } from "./Stamina";
+import { DROP_AIR, DROP_LAND, DROP_LAND_SQUAT, makeDropClips } from "../animation/dropClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe } from "../animation/FootIK";
@@ -53,6 +55,14 @@ const COYOTE = 0.12;
 const BUFFER = 0.12;
 /** landing harder than this (m/s) plays the landing and slows you for a moment */
 const HARD_LANDING = 5;
+/**
+ * Landing faster than this (m/s, a drop of about 0.65 m: more than a jump on the flat) lands in the
+ * jump-down clip's squat; the harder, the deeper and longer. Faster than the reflexes' `fallSpeed`
+ * and the body has already gone limp in the air (it lands on everything, hands out if it can).
+ */
+const DROP_LANDING = 3.6;
+/** in the air this long, falling at least this fast (m/s), and it's a drop: the legs come up under you */
+const DROP_AIR_TIME = 0.2, DROP_AIR_SPEED = 1.8;
 /** how quickly a shove from a blow is soaked up, m/s² */
 const SHOVE_STOP = 3;
 
@@ -109,11 +119,19 @@ export class Player {
   wantSpeed = 0;
 
   private intent: MoveIntent = { x: 0, z: 0, mode: "run", jump: false };
+  /** running, punching and jumping spend it; winded, you can only walk */
+  readonly stamina = new Stamina();
   /** how steeply the ground has been rising where we're going (rise over run, smoothed) */
   climb = 0;
   private jumpBuffer = 0;
   private sinceGround = 0;
   private landTimer = 0;
+  /** landing a drop: the landing clip's speed (0: not landing a drop) */
+  private dropRate = 0;
+  /** how long the ground's been too steep to stand on */
+  private steepTime = 0;
+  /** the jump-down clips are there */
+  private dropOk: boolean | null = null;
   /**
    * The body: always there, following the animation while you're in control (so it pushes things
    * and gets knocked), and in charge itself after a big knock, a trip or a long fall.
@@ -272,6 +290,7 @@ export class Player {
     // rocked by a blow, you can't throw one straight back
     if (this.reeling) return;
     this.punch.start();
+    this.stamina.spend(this.stamina.settings.punch);
     // pick the target now, so the body can square up and step in from the start
     const c = this.character, m = this.move;
     if (this.aim) this.aimPoint = this.aim(c.root.position, new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading)), this.punch.reach(c));
@@ -428,6 +447,7 @@ export class Player {
     this.rag.undoOverlay();
     this.rag.resync();
     this.gettingUp = 0;
+    this.stamina.reset();
     this.body.teleport(at);
     this.move.vx = this.move.vz = 0;
     this.move.leanFwd = this.move.leanSide = 0;
@@ -461,7 +481,9 @@ export class Player {
     // what speed is asked for: going up (slopes, stairs) is slower, down a little quicker
     this.balance = Math.max(0, this.balance - 0.15 * dt);
     const amount = this.gettingUp > 0 || this.reeling ? 0 : Math.min(1, Math.hypot(this.intent.x, this.intent.z));
-    let speed = wantedSpeed(amount, this.intent.mode, this.gaits, { mass: c.mass, weight: c.params.weight });
+    // winded, you can't run
+    const mode = this.stamina.winded && this.intent.mode === "sprint" ? "walk" : this.intent.mode;
+    let speed = wantedSpeed(amount, mode, this.gaits, { mass: c.mass, weight: c.params.weight });
     if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
     if (this.landTimer > 0) speed *= 0.35;
     // punching, you can only shuffle (both feet stay under you)
@@ -510,9 +532,22 @@ export class Player {
     } else if (b.ground === "ground") this.climb *= Math.exp(-dt / 0.3);
     if (b.landed) {
       this.lastLanding = b.landingSpeed;
-      if (b.landingSpeed > HARD_LANDING) this.landTimer = Math.min(0.6, 0.12 + (b.landingSpeed - HARD_LANDING) * 0.08);
+      const v = b.landingSpeed;
+      if (this.dropOk && v > DROP_LANDING) {
+        // softer drops land quicker and shallower; the hardest take the whole squat
+        const k = THREE.MathUtils.clamp((v - DROP_LANDING) / Math.max(0.5, this.reflexes.fallSpeed - DROP_LANDING), 0, 1);
+        this.dropRate = THREE.MathUtils.lerp(1.7, 1, k);
+        this.landTimer = (DROP_LAND_SQUAT / this.dropRate) * THREE.MathUtils.lerp(0.7, 1.1, k);
+        this.action = "fall";
+      } else if (v > HARD_LANDING) {
+        this.dropRate = 0;
+        this.landTimer = Math.min(0.6, 0.12 + (v - HARD_LANDING) * 0.08);
+      }
     }
     this.airTime = b.ground === "air" ? this.airTime + dt : 0;
+    // running (faster than a walk, asked to run) spends stamina; easing off brings it back
+    const going = Math.hypot(m.vx, m.vz);
+    this.stamina.step(dt, mode === "sprint" && going > this.gaits.walk * 1.08, going > 0.3);
     this.intent.jump = false;
     if (jumped) this.jumpStarted();
     // falling too fast to land on your feet: the body takes over
@@ -524,6 +559,7 @@ export class Player {
 
   private jumpStarted(): void {
     this.action = "jump";
+    this.stamina.spend(this.stamina.settings.jump);
     this.character.play("Jump_Start", 0.08, 1.4);
   }
 
@@ -658,24 +694,38 @@ export class Player {
       this.action = "idle";
     }
     const speed = Math.hypot(m.vx, m.vz);
+    if (this.dropOk === null) this.dropOk = makeDropClips(c);
     if (b.ground === "air") {
       // a jump plays its take-off, then hangs; walking off an edge only "falls" after a moment
       if (this.action === "jump" && c.playing === "Jump_Start" && this.jumpTimer > 0) return;
+      // dropping (off a ledge, or a jump that's come down past where it started): legs up under you, ready to land
+      if (this.dropOk && this.airTime > DROP_AIR_TIME && b.velocity.y < -(this.action === "jump" ? DROP_LANDING : DROP_AIR_SPEED)) {
+        this.action = "fall";
+        c.play(DROP_AIR, 0.22);
+        return;
+      }
       if (this.action === "jump" || this.airTime > 0.22) {
         this.action = this.action === "jump" ? "jump" : "fall";
         c.play("Jump_Loop", 0.2);
       }
       return;
     }
-    if (b.ground === "steep") {
+    // (the lip of a ledge reads as steep for a moment as you step off: only a real slope slides)
+    this.steepTime = b.ground === "steep" ? this.steepTime + dt : 0;
+    if (b.ground === "steep" && this.steepTime > 0.12) {
       this.action = "slide";
       c.play("Jump_Loop", 0.25);
       return;
     }
     if (this.landTimer > 0) {
-      if (this.action !== "land") { this.action = "land"; c.play("Jump_Land", 0.08, 1.2); }
+      if (this.action !== "land") {
+        this.action = "land";
+        if (this.dropRate > 0) c.play(DROP_LAND, 0.06, this.dropRate);
+        else c.play("Jump_Land", 0.08, 1.2);
+      }
       return;
     }
+    this.dropRate = 0;
     this.gait = gaitFor(speed, this.gaits, this.gait, this.jog);
     if (this.override && this.gait === "idle") {
       this.action = "idle";

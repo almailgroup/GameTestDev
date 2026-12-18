@@ -50,7 +50,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 }
 
 /* the playtest readout, controls and tools */
-.hud { position: absolute; left: 12px; top: 12px; width: 250px; padding: 10px 12px; border-radius: 10px; background: rgb(255 255 255 / 0.82); box-shadow: 0 2px 10px rgb(20 30 40 / 0.1); font-size: 12px; pointer-events: none; }
+.hud { position: absolute; left: 12px; top: 52px; width: 250px; padding: 10px 12px; border-radius: 10px; background: rgb(255 255 255 / 0.82); box-shadow: 0 2px 10px rgb(20 30 40 / 0.1); font-size: 12px; pointer-events: none; }
 .hud[hidden] { display: none; }
 .hud dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 8px; }
 .hud dt { color: var(--muted); }
@@ -71,3 +71,22 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .pn-group[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .pn-group > .pn-row { padding: 0 10px; }
 .fps { bottom: auto; top: 12px; left: auto; right: 12px; }
+
+/* notices (a controller connected) */
+.toasts { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; pointer-events: none; z-index: 5; }
+.toast { padding: 7px 14px; border-radius: 999px; background: rgb(20 26 34 / 0.82); color: #fff; font-size: 13px; animation: toast-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s; }
+.toast.out { opacity: 0; transform: translateY(-6px); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
+
+/* stamina, top left */
+.stamina { position: absolute; left: 14px; top: 14px; width: 220px; display: grid; gap: 4px; pointer-events: none; z-index: 4; }
+.stamina-label { font: 600 10px/1 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.55); }
+.stamina-track { position: relative; height: 9px; border-radius: 999px; overflow: hidden; background: rgb(15 20 26 / 0.55); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25), 0 2px 6px rgb(0 0 0 / 0.25); }
+.stamina-track > * { position: absolute; inset: 0; transform-origin: left center; border-radius: inherit; }
+.stamina-track i { background: rgb(255 255 255 / 0.45); }
+.stamina-track b { background: linear-gradient(90deg, #2fbf71, #6be39b); transition: background 0.3s; }
+.stamina.low .stamina-track b { background: linear-gradient(90deg, #e5a01a, #f5c451); }
+.stamina.winded .stamina-track b { background: linear-gradient(90deg, #d8443c, #f06a5f); }
+.stamina.winded .stamina-track { animation: winded 0.9s ease-in-out infinite; }
+@keyframes winded { 50% { box-shadow: 0 0 0 1px rgb(240 106 95 / 0.9), 0 0 10px rgb(240 106 95 / 0.6); } }
+@media (prefers-reduced-motion: reduce) { .stamina.winded .stamina-track { animation: none; } }

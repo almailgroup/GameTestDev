@@ -4,8 +4,9 @@ import { loadCharacters } from "./engine/character/assets";
 import type { Character } from "./engine/character/Character";
 import { fromSeed, newSeed, type BodyParams } from "./engine/character/params";
 import { FollowCamera } from "./engine/core/FollowCamera";
-import { Input } from "./engine/core/Input";
+import { Input, padName } from "./engine/core/Input";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
+import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
 import { Player, START } from "./engine/player/Player";
 import { bodyZone, Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
 import { Hud } from "./playground/debug/Hud";
@@ -72,6 +73,7 @@ async function start(): Promise<void> {
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
+  player.stamina.settings = settings.stamina;
   scene.add(player.character.root);
 
   const crowd = new Crowd(scene, assets, world);
@@ -85,6 +87,10 @@ async function start(): Promise<void> {
   follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
   const hud = new Hud(stage);
   const physicsView = new PhysicsView(scene);
+  // the phone (D-pad up, or M): the camera sees the layer it's drawn on
+  const phone = new Phone(scene, stage);
+  phone.renderer = renderer;
+  camera.layers.enable(PHONE_LAYER);
 
   // a ring under whoever is chosen for the panel
   const ring = new THREE.Mesh(
@@ -98,9 +104,13 @@ async function start(): Promise<void> {
   let timeScale = 1;
   let stepOnce = false;
 
+  let spot = 0;
+  /** seconds left of a hit-stop (time nearly frozen as a punch lands) */
+  let hitStop = 0;
   const goTo = (i: number) => {
     const s = course.spots[i];
     if (!s) return;
+    spot = i;
     player.respawn(s.at, s.heading);
     follow.snapBehind(s.at, s.heading, player.params.height / 100);
   };
@@ -109,7 +119,11 @@ async function start(): Promise<void> {
   // a ball struck something: you, or someone in the crowd, react to it (a floor bounce, nobody)
   const ballHit = (at: THREE.Vector3, r: number, j: THREE.Vector3, came: THREE.Vector3) => {
     const zone = bodyZone(player.character, at, r, 0.05, came);
-    if (zone) player.struckBy(j, zone.point, zone.part);
+    if (zone) {
+      player.struckBy(j, zone.point, zone.part);
+      const dv = j.length() / player.character.mass;
+      input.rumble(Math.min(1, dv * 2.5), Math.min(1, 0.3 + dv * 2), 90 + dv * 400);
+    }
     else crowd.struckBy(at, r, j, settings.fight, came);
   };
   const flag = new Flag(scene, world, new THREE.Vector3(-3.5, 0, -1.5), settings.flag);
@@ -194,15 +208,24 @@ async function start(): Promise<void> {
   player.punchSettings = settings.punch;
   player.aim = (from, fwd, reach) => crowd.aim(from, fwd, reach)?.point ?? null;
   player.onPunch = (fist, dir, impulse, elbow) => {
+    // tired, punches land softer
+    impulse *= player.stamina.strength;
     const side = player.punch.name;
     const hit = crowd.strike(fist, dir, impulse, player.character.root.position, settings.fight, elbow);
     if (hit) {
+      // the controller thumps with the hit: harder the more it did
+      const r = { stagger: [0.35, 0.55, 110], fall: [0.7, 0.6, 220], knockout: [0.9, 0.7, 300] }[hit.outcome] as [number, number, number];
+      input.rumble(...r);
+      // impact: everything holds for a split second as the fist lands, and the camera jolts
+      hitStop = { stagger: 0.055, fall: 0.08, knockout: 0.11 }[hit.outcome];
+      follow.shake({ stagger: 0.32, fall: 0.5, knockout: 0.65 }[hit.outcome]);
       const what = { stagger: "staggered", fall: "<b>knocked down</b>", knockout: "<b>knocked out</b>" }[hit.outcome];
       player.lastStrike = `${side} → ${hit.part} · ${what} (${impulse.toFixed(0)} N·s on ${hit.who.c.mass} kg)`;
       return;
     }
     const j = dir.clone().setY(0.1).normalize().multiplyScalar(impulse);
     const prop = course.punch(fist, j);
+    if (prop) input.rumble(0.25, 0.45, 80);
     player.lastStrike = prop ? `${side} → ${prop} (${impulse.toFixed(0)} N·s)` : `${side} → missed`;
   };
 
@@ -221,6 +244,9 @@ async function start(): Promise<void> {
       if (!z) return false;
       const j = dir.clone().setY(Math.max(dir.y, 0.1)).normalize().multiplyScalar(impulse);
       const out = player.takeHit(j, z.point, z.part, settings.fight.flinch);
+      const r = { flinch: [0.35, 0.5, 130], stagger: [0.65, 0.55, 220], fall: [0.95, 0.7, 380], knockout: [1, 0.9, 550] }[out] as [number, number, number];
+      input.rumble(...r);
+      follow.shake({ flinch: 0.3, stagger: 0.45, fall: 0.6, knockout: 0.75 }[out]);
       const what = { flinch: "rocked you", stagger: "staggered you", fall: "<b>knocked you down</b>", knockout: "<b>knocked you out</b>" }[out];
       player.lastStrike = `${who.punch?.name ?? "A punch"} to your ${z.part} ${what} (${impulse.toFixed(0)} N·s from ${who.c.mass} kg)`;
       return true;
@@ -243,7 +269,12 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { phone, input, player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
+
+  // a controller coming or going
+  input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
+  for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
+  let lastLanding = player.lastLanding;
 
   const timer = new THREE.Timer();
   let acc = 0;
@@ -253,19 +284,41 @@ async function start(): Promise<void> {
     const raw = Math.min(timer.getDelta(), 0.1);
     const paused = tools.paused;
 
-    // the tool keys
+    input.poll();
+    // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
+    if (!phone.out && !paused && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.gameplay && input.padTapped("Up")))) phone.takeOut();
+    else if (phone.out && input.tapped("KeyM")) phone.putAway();
+    // knocked over with it out: it goes away
+    // knocked over with it out: it's dropped (it doesn't go back in the pocket mid-fall)
+    if (player.active && (phone.out || phone.shown)) phone.drop();
+    input.gameplay = !phone.out;
+    if (phone.out) {
+      const nav = input.nav(raw);
+      if (phone.ready) {
+        if (nav.dx || nav.dy || nav.select) phone.ui.highlight = true;
+        phone.ui.nav(nav);
+      }
+    }
+    const game = input.gameplay;
+    const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
+    // the tool keys (and their controller buttons)
     if (input.tapped("KeyR")) goTo(0);
     course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
-    if (input.tapped("KeyV")) tools.togglePhysicsView();
-    if (input.tapped("KeyP")) tools.setPaused(!paused);
-    if (input.tapped("Period")) { if (!paused) tools.setPaused(true); stepOnce = true; }
-    if (input.tapped("KeyH")) hud.toggleHelp();
-    if (input.tapped("KeyG") && !paused) player.trip();
+    const spots = course.spots.length;
+    if (pad("Left")) goTo((spot + spots - 1) % spots);
+    if (pad("Right")) goTo((spot + 1) % spots);
+    if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
+    if (input.tapped("KeyP") || pad("Menu")) tools.setPaused(!paused);
+    if (input.tapped("Period") || (paused && pad("RB"))) { if (!paused) tools.setPaused(true); stepOnce = true; }
+    if (input.tapped("KeyH") || pad("View")) hud.toggleHelp();
+    if ((input.tapped("KeyG") || pad("B")) && !paused) { player.trip(); input.rumble(0.45, 0.35, 160); }
+    if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);
     follow.turn(ctl.lookX, ctl.lookY);
     follow.zoomBy(ctl.zoom);
+    follow.aim = ctl.aim;
     const { fx, fz, rx, rz } = follow.basis();
     player.control({
       x: fx * ctl.moveY + rx * ctl.moveX,
@@ -274,18 +327,26 @@ async function start(): Promise<void> {
       jump: ctl.jump,
     });
     if (ctl.punch && !paused) player.attack();
-    if (input.tapped("KeyF") && !paused) throwBall(ctl.sprint);
-    if (input.tapped("KeyT") && !paused) throwBall(ctl.sprint, false);
+    if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint);
+    if ((input.tapped("KeyT") || pad("Y")) && !paused) throwBall(ctl.sprint, false);
     // running into people knocks them about
     if (!player.active && !paused) {
       const bw = crowd.barge(player.character.root.position, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
       if (bw) player.lastStrike = `Barged into someone (${bw.c.mass} kg)`;
     }
     hud.setDevice(ctl.device, input.mouseLook);
+    // landing hard thumps the controller
+    if (player.lastLanding !== lastLanding) {
+      lastLanding = player.lastLanding;
+      if (lastLanding > 3) input.rumble(Math.min(1, (lastLanding - 3) / 8), Math.min(1, lastLanding / 12), 120 + lastLanding * 25);
+    }
     crowd.avoid.copy(player.character.root.position);
 
     // fixed physics steps for the time that passed (scaled for slow motion)
-    const dt = paused ? (stepOnce ? STEP : 0) : raw * timeScale;
+    // a hit-stop slows everything to a crawl for a moment
+    const stop = hitStop > 0 ? 0.08 : 1;
+    hitStop = Math.max(0, hitStop - raw);
+    const dt = paused ? (stepOnce ? STEP : 0) : raw * timeScale * stop;
     let steps = 0;
     if (paused) steps = stepOnce ? 1 : 0;
     else { acc += dt; steps = Math.min(MAX_STEPS, Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
@@ -316,7 +377,10 @@ async function start(): Promise<void> {
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
+    phone.pose(player.character, raw);
+    follow.focus = phone.shot();
     follow.update(raw, p, player.params.height / 100, course.solids);
+    phone.pin(camera);
     const cp = chosen.c.root.position;
     ring.position.set(cp.x, cp.y + 0.01, cp.z);
     ring.visible = !!chosen.walker;
@@ -325,6 +389,7 @@ async function start(): Promise<void> {
     sun.target.position.set(p.x, p.y, p.z);
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused);
+    phone.drawViewfinder(renderer, scene);
     renderer.render(scene, camera);
     input.endFrame();
 

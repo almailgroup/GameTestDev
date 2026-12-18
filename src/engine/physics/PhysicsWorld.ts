@@ -235,6 +235,24 @@ export class PhysicsWorld {
     return c;
   }
 
+  /** Pin `body` to the world at the world point `at` (a foot on the floor); free it with removeConstraint. */
+  pin(body: Body, at: V3): JoltNS.Constraint {
+    const J = this.J, s = new J.PointConstraintSettings(), p = new J.RVec3(at.x, at.y, at.z);
+    s.mSpace = J.EConstraintSpace_WorldSpace;
+    s.mPoint1 = p;
+    s.mPoint2 = p;
+    const c = this.addConstraint(s, this.jolt.sGetFixedToWorldBody(), body);
+    J.destroy(s);
+    J.destroy(p);
+    return c;
+  }
+
+  /** How hard a pin held last step: its sideways (along the floor) and up-down force, N. */
+  pinLoad(c: JoltNS.Constraint, dt: number): { side: number; up: number } {
+    const l = this.J.castObject(c, this.J.PointConstraint).GetTotalLambdaPosition();
+    return { side: Math.hypot(l.GetX(), l.GetZ()) / dt, up: l.GetY() / dt };
+  }
+
   removeConstraint(c: JoltNS.Constraint): void {
     if (!this.constraints.delete(c)) return;
     this.system.RemoveConstraint(c);

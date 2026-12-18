@@ -55,7 +55,7 @@ export interface ReflexSettings {
   shrug: number;
 }
 
-export const REFLEXES: ReflexSettings = { muscle: 1, balance: 1, steps: 5, giveUp: 34, brace: 1, recover: 0.7, fallSpeed: 9, flinch: 0.6, shrug: 0.45 };
+export const REFLEXES: ReflexSettings = { muscle: 1, balance: 1, steps: 5, giveUp: 34, brace: 1, recover: 0.7, fallSpeed: 7.5, flinch: 0.6, shrug: 0.45 };
 
 /** One part chasing its animated bone. */
 interface Follow {
@@ -98,6 +98,8 @@ interface Swing {
   side: number;
   from: THREE.Vector3;
   to: THREE.Vector3;
+  /** squaring up after catching itself: goes where it was aimed (not re-aimed at the balance point) */
+  tidy?: boolean;
   t: number;
   dur: number;
 }
@@ -151,6 +153,12 @@ export class ActiveRagdoll {
   private readonly arms: Limb[] = [];
   /** where each foot is planted (its ankle), or null while it's off the ground */
   private readonly plants: (THREE.Vector3 | null)[] = [null, null];
+  /**
+   * A planted foot on the floor is held there by a pin (as static friction holds a real one; the
+   * balance assist takes weight off the feet, so the floor's friction alone let them skate). It lets
+   * go when the foot steps, or is pulled sideways harder than friction could hold it.
+   */
+  private readonly pins: (ReturnType<PhysicsWorld["pin"]> | null)[] = [null, null];
   private swing: Swing | null = null;
   private cooldown = 0;
   /** the stance: hips above the ankles, and ankles above the floor, m */
@@ -266,7 +274,7 @@ export class ActiveRagdoll {
     if ((s === "animated") !== (this.state === "animated") || this.stateTime === 0) this.ragdoll.layer(s === "animated" ? LAYER_FOLLOW : LAYER_RAGDOLL);
     this.state = s;
     this.stateTime = 0;
-    if (s !== "balance") { this.swing = null; this.plants[0] = this.plants[1] = null; this.calm = 0; }
+    if (s !== "balance") { this.swing = null; this.plants[0] = this.plants[1] = null; this.calm = 0; this.unpin(); }
     this.tone();
   }
 
@@ -445,8 +453,17 @@ export class ActiveRagdoll {
     const hold = s.balance * (planted.length ? 1 : 0.4);
     const steady = s.balance * (0.15 + 0.85 * this.steady);
     const vp = this.world.velocity(this.torso[0]!.body, A.set(0, 0, 0));
-    const lift = M * (g * 0.55 + 30 * (floorY + this.hipH - pelvis.y) - 6 * vp.y) * hold;
-    this.world.force(this.torso[0]!.body, { x: 0, y: THREE.MathUtils.clamp(lift, 0, M * g * 1.3), z: 0 });
+    const lift = THREE.MathUtils.clamp(M * (g * 0.55 + 30 * (floorY + this.hipH - pelvis.y) - 6 * vp.y) * hold, 0, M * g * 1.3);
+    this.world.force(this.torso[0]!.body, { x: 0, y: lift, z: 0 });
+    // with feet down, that's the legs pushing: the hips up, and the planted feet down as hard (so the
+    // floor carries the whole weight, and the feet grip with all of it instead of skating)
+    const footForce = (f: { x: number; y: number; z: number }) => {
+      for (let i = 0; i < 2; i++) {
+        if (!this.plants[i]) continue;
+        this.world.force(r.part(`foot_${SIDES[i]}`)!.body, { x: -f.x / planted.length, y: -f.y / planted.length, z: -f.z / planted.length });
+      }
+    };
+    footForce({ x: 0, y: lift, z: 0 });
     // upper body over the hips (an equal and opposite pair: it doesn't move the body as a whole)
     const upper = this.torso[1]!.mass + this.torso[2]!.mass + this.torso[3]!.mass;
     const vc = this.world.velocity(this.torso[2]!.body, C.set(0, 0, 0));
@@ -461,7 +478,8 @@ export class ActiveRagdoll {
     const cap = 0.35 * M * g * steady;
     const hl = Math.hypot(hx, hz);
     if (hl > cap) { hx *= cap / hl; hz *= cap / hl; }
-    if (planted.length) this.world.force(this.torso[0]!.body, { x: hx, y: 0, z: hz });
+    // (the hips and ankles do it: the feet push back against the floor, which holds them by friction)
+    if (planted.length) { this.world.force(this.torso[0]!.body, { x: hx, y: 0, z: hz }); footForce({ x: hx, y: 0, z: hz }); }
 
     // stepping
     const sw = this.swing;
@@ -501,7 +519,7 @@ export class ActiveRagdoll {
       const st = this.swing;
       st.t += dt;
       // keep aiming the step at where it's needed, for its first half
-      if (st.t < st.dur * 0.5) {
+      if (st.t < st.dur * 0.5 && !st.tidy) {
         const to = capture.clone().addScaledVector(err.lengthSq() > 1e-6 ? err.clone().normalize() : err, 0.04 * k);
         const fromHip = new THREE.Vector3(to.x - pelvis.x, 0, to.z - pelvis.z);
         if (fromHip.length() > maxStep) fromHip.setLength(maxStep), to.set(pelvis.x + fromHip.x, 0, pelvis.z + fromHip.z);
@@ -536,6 +554,26 @@ export class ActiveRagdoll {
       }
     }
 
+    // steadied in a split stance (one foot well ahead after catching itself): bring the back foot up
+    // beside the other, the way a person squares up again (not counted as a catching step)
+    if (!this.swing && this.cooldown <= 0 && planted.length === 2 && this.calm > 0.3 && hspeed < 0.2) {
+      const left = this.leftOf(new THREE.Vector3());
+      const gap = new THREE.Vector3().subVectors(planted[0]!, planted[1]!).setY(0);
+      const lat = gap.dot(left);
+      const along = gap.addScaledVector(left, -lat).length();
+      if (along > 0.14 * k) {
+        // the foot further from the weight moves
+        const d0 = Math.hypot(planted[0]!.x - com.x, planted[0]!.z - com.z), d1 = Math.hypot(planted[1]!.x - com.x, planted[1]!.z - com.z);
+        const side = d0 > d1 ? 0 : 1;
+        const other = this.plants[1 - side]!;
+        const to = other.clone().addScaledVector(left, (side === 0 ? 1 : -1) * 0.18 * k);
+        to.y = this.floor(to) + this.ankleH;
+        this.swing = { side, from: this.ankle(side, new THREE.Vector3()), to, t: 0, dur: 0.38, tidy: true };
+        this.plants[side] = null;
+        this.calm = 0;
+      }
+    }
+    this.pinFeet(dt, planted.length);
     // settled: standing still over the feet
     const still = !this.swing && planted.length === 2 && hspeed < 0.3 && errLen < 2.5 * slack && tilt < 0.18 && this.steady > 0.85;
     this.calm = still ? this.calm + dt : 0;
@@ -805,6 +843,32 @@ export class ActiveRagdoll {
     this.world.torque(r.part("pelvis")!.body, { x: along.x * k * 0.4, y: along.y * k * 0.4, z: along.z * k * 0.4 });
   }
 
+  /** Pin planted feet that are on the floor; let go of feet that step, or slip (pulled past friction). */
+  private pinFeet(dt: number, planted: number): void {
+    const r = this.ragdoll, k = this.H / 1.75;
+    for (let i = 0; i < 2; i++) {
+      const foot = r.part(`foot_${SIDES[i]}`)!;
+      let pin = this.pins[i];
+      if (pin) {
+        // more than friction (mu 0.9 on its share of the weight) could hold: it slips
+        const load = this.world.pinLoad(pin, dt);
+        if (!this.plants[i] || load.side > 0.9 * r.mass * this.world.gravity / Math.max(1, planted)) {
+          this.world.removeConstraint(pin);
+          pin = this.pins[i] = null;
+          if (this.plants[i]) this.plantAt(this.plants[i]!, this.ankle(i, A));
+        }
+      }
+      if (!pin && this.plants[i]) {
+        this.ankle(i, A);
+        if (A.y - this.floor(A) < this.ankleH + 0.03 * k) { this.world.read(foot.body, B); this.pins[i] = this.world.pin(foot.body, B); }
+      }
+    }
+  }
+
+  private unpin(): void {
+    for (let i = 0; i < 2; i++) { const p = this.pins[i]; if (p) this.world.removeConstraint(p); this.pins[i] = null; }
+  }
+
   /** A foot planted where `at` is, on the floor: its ankle at standing height above it. */
   private plantAt(out: THREE.Vector3, at: THREE.Vector3): THREE.Vector3 {
     out.copy(at);
@@ -959,6 +1023,7 @@ export class ActiveRagdoll {
   }
 
   dispose(): void {
+    this.unpin();
     this.ragdoll.dispose();
   }
 }

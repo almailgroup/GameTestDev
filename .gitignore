@@ -14,3 +14,6 @@ playwright-report/
 # raw Mixamo downloads: never commit (convert with npm run mixamo)
 *.fbx
 *.FBX
+
+# ...except the game's own source models (not Mixamo downloads)
+!assets-src/maps/*.fbx

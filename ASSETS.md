@@ -54,6 +54,7 @@ downloads are git-ignored. Check Adobe's current terms before the game ships.
 | `Receive_Punch_To_The_Face` | Receive Punch To The Face |
 | `Stand_Up` | Stand Up (from lying on the back) |
 | `Standing_Up` | Standing Up (from lying face down) |
+| `Jumping` | Jumping (down off a ledge; cut into `Drop_Air` and `Drop_Land` in the game) |
 
 ## Flag
 

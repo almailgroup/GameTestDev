@@ -3,8 +3,10 @@
  *
  * Keyboard: WASD or arrows to walk, hold Shift to run, Space to jump, click to punch.
  * Mouse: drag on the view to look around; double-click it for mouse look (Esc lets go); scroll zooms.
- * Controller (standard layout): left stick walks (pushed halfway, slower), right stick looks,
- * A / Cross jumps, X / Square punches, RT or a left stick press runs.
+ *
+ * Controller: laid out for an Xbox Series X|S (or Xbox One) controller, which browsers report in the
+ * "standard" layout. Other controllers in that layout work the same (PlayStation: Cross = A,
+ * Circle = B, Square = X, Triangle = Y). See `PAD_HELP` for what each button does.
  */
 
 export interface Controls {
@@ -13,7 +15,7 @@ export interface Controls {
   moveY: number;
   /** run (held) */
   sprint: boolean;
-  /** punch (a click, or X / Square on a controller) */
+  /** punch (a click, or X / RB on a controller) */
   punch: boolean;
   /** pressed this frame */
   jump: boolean;
@@ -22,16 +24,53 @@ export interface Controls {
   lookY: number;
   /** zoom steps this frame (+ out) */
   zoom: number;
+  /** 0 … 1: how far the left trigger is pulled (brings the camera in, over the shoulder) */
+  aim: number;
   /** which device was used last, for hints */
   device: "keyboard" | "controller";
 }
 
-/** Keys the playground uses for its tools: pressed this frame. */
-export type ToolKey = string;
+/** Moving about a menu (the phone): taps this frame. */
+export interface Nav {
+  dx: -1 | 0 | 1;
+  dy: -1 | 0 | 1;
+  select: boolean;
+  back: boolean;
+}
+
+/** The controller's buttons, in the browser's standard layout (Xbox names). */
+export const PAD = {
+  A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, LS: 10, RS: 11,
+  Up: 12, Down: 13, Left: 14, Right: 15,
+} as const;
+export type PadButton = keyof typeof PAD;
+
+/** What each controller button does, for the help line. */
+export const PAD_HELP: [string, string][] = [
+  ["LS", "move (press: run)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (camera in)"],
+  ["A", "jump"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
+  ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "help"], ["Menu", "pause"],
+];
 
 const MOUSE_SENS = 0.0042;
-const STICK_LOOK = 3.2;
-const DEAD = 0.15;
+/** radians a second with the right stick all the way over (before it speeds up) */
+const STICK_LOOK = 3.0;
+/** held all the way over, the turn speeds up to this many times faster over `RAMP_TIME` */
+const RAMP = 1.7, RAMP_TIME = 0.45;
+/** the sticks' dead middle and the outer edge counted as all the way */
+const DEAD = 0.14, EDGE = 0.96;
+const TRIGGER = 0.35;
+
+/**
+ * A stick's reading with a round dead zone (no drift, and no "sticky" diagonals the way two square
+ * zones give), scaled so just past the dead zone is just above zero and the edge is one.
+ */
+export function stick(x: number, y: number, dead = DEAD, edge = EDGE): { x: number; y: number; m: number } {
+  const m = Math.hypot(x, y);
+  if (m < dead) return { x: 0, y: 0, m: 0 };
+  const k = Math.min(1, (m - dead) / (edge - dead));
+  return { x: (x / m) * k, y: (y / m) * k, m: k };
+}
 
 export class Input {
   private keys = new Set<string>();
@@ -40,14 +79,26 @@ export class Input {
   private lookY = 0;
   private zoom = 0;
   private dragging: { id: number; x: number; y: number; moved: boolean } | null = null;
-  private padJump = false;
-  private padPunch = false;
   private punches = 0;
   private device: Controls["device"] = "keyboard";
+  /** the controller in use (its index), and its buttons now and last frame */
+  private padIndex = -1;
+  private held: number[] = [];
+  private was: number[] = [];
+  private axes: number[] = [0, 0, 0, 0];
+  private ramp = 0;
+  /** menu stick repeat: the direction held and when it next repeats */
+  private navHeld = { dx: 0, dy: 0, next: 0 };
   /** true while the last pointer press turned into a drag (so it shouldn't count as a click) */
   dragged = false;
   /** false while typing in the panel */
   enabled = true;
+  /** false while a menu (the phone) has the controls: `read` then gives no movement or actions */
+  gameplay = true;
+  /** let the controller rumble */
+  rumbleOn = true;
+  /** a controller came or went: its name, and whether it's now connected */
+  onPad: ((name: string, connected: boolean) => void) | null = null;
 
   constructor(private readonly surface: HTMLElement) {
     window.addEventListener("keydown", e => {
@@ -59,6 +110,11 @@ export class Input {
     });
     window.addEventListener("keyup", e => this.keys.delete(e.code));
     window.addEventListener("blur", () => this.keys.clear());
+    window.addEventListener("gamepadconnected", e => this.onPad?.(padName(e.gamepad.id), true));
+    window.addEventListener("gamepaddisconnected", e => {
+      if (e.gamepad.index === this.padIndex) { this.padIndex = -1; this.held = []; this.was = []; this.device = "keyboard"; }
+      this.onPad?.(padName(e.gamepad.id), false);
+    });
 
     surface.addEventListener("pointerdown", e => {
       // with the mouse captured, a click punches straight away
@@ -111,12 +167,97 @@ export class Input {
     return document.pointerLockElement === this.surface;
   }
 
+  /** Is a controller connected and in use? */
+  get controller(): boolean {
+    return this.padIndex >= 0;
+  }
+
+  private pad(): Gamepad | null {
+    const pads = navigator.getGamepads?.() ?? [];
+    const cur = this.padIndex >= 0 ? pads[this.padIndex] : null;
+    if (cur?.connected) return cur;
+    return null;
+  }
+
+  /**
+   * Read the controller for this frame (call once, first thing). Takes up whichever controller a
+   * button was last pressed on (browsers only show a controller once a button is pressed).
+   */
+  poll(): void {
+    const pads = navigator.getGamepads?.() ?? [];
+    for (const p of pads) {
+      if (!p?.connected || p.index === this.padIndex) continue;
+      // the controller in use is the one last touched: a button, or a stick pushed
+      const pushed = stick(p.axes[0] ?? 0, p.axes[1] ?? 0).m > 0 || stick(p.axes[2] ?? 0, p.axes[3] ?? 0).m > 0;
+      if (pushed || p.buttons.some(b => b.pressed)) { this.padIndex = p.index; this.held = []; this.was = []; this.ramp = 0; }
+    }
+    const p = this.pad();
+    this.was = this.held;
+    if (!p) { this.held = []; this.axes = [0, 0, 0, 0]; return; }
+    this.held = p.buttons.map(b => b.value);
+    this.axes = [p.axes[0] ?? 0, p.axes[1] ?? 0, p.axes[2] ?? 0, p.axes[3] ?? 0];
+    const moved = stick(this.axes[0]!, this.axes[1]!).m > 0 || stick(this.axes[2]!, this.axes[3]!).m > 0;
+    if (moved || this.held.some((v, i) => v > (i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5))) this.device = "controller";
+  }
+
+  /** Is this controller button held? (Triggers: pulled past a third.) */
+  padHeld(b: PadButton): boolean {
+    const i = PAD[b];
+    return (this.held[i] ?? 0) > (i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5);
+  }
+
+  /** Was this controller button pressed this frame? */
+  padTapped(b: PadButton): boolean {
+    const i = PAD[b], t = i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5;
+    return (this.held[i] ?? 0) > t && (this.was[i] ?? 0) <= t;
+  }
+
+  /** How far a button or trigger is pressed, 0 … 1. */
+  padValue(b: PadButton): number {
+    return this.held[PAD[b]] ?? 0;
+  }
+
   /** Was this key (KeyboardEvent.code) pressed since the last frame? For tool shortcuts. */
   tapped(code: string): boolean {
     return this.pressed.has(code);
   }
 
-  /** Read everything for this frame. */
+  /**
+   * Rumble the controller: `strong` (the low, heavy motor) and `weak` (the high, buzzy one), 0 … 1,
+   * for `ms`. Nothing happens where the browser or controller can't.
+   */
+  rumble(strong: number, weak: number, ms: number): void {
+    if (!this.rumbleOn || this.device !== "controller") return;
+    const a = this.pad()?.vibrationActuator as (GamepadHapticActuator & { playEffect?: (t: string, p: object) => Promise<unknown> }) | null | undefined;
+    if (!a?.playEffect) return;
+    const clamp = (v: number) => Math.max(0, Math.min(1, v));
+    a.playEffect("dual-rumble", { startDelay: 0, duration: Math.round(ms), strongMagnitude: clamp(strong), weakMagnitude: clamp(weak) }).catch(() => {});
+  }
+
+  /** Moving about a menu this frame: D-pad, left stick (repeats when held), arrows; A / Enter, B / Esc. */
+  nav(dt: number): Nav {
+    const kx = (this.pressed.has("ArrowRight") || this.pressed.has("KeyD") ? 1 : 0) - (this.pressed.has("ArrowLeft") || this.pressed.has("KeyA") ? 1 : 0);
+    const ky = (this.pressed.has("ArrowDown") || this.pressed.has("KeyS") ? 1 : 0) - (this.pressed.has("ArrowUp") || this.pressed.has("KeyW") ? 1 : 0);
+    const px = (this.padTapped("Right") ? 1 : 0) - (this.padTapped("Left") ? 1 : 0);
+    const py = (this.padTapped("Down") ? 1 : 0) - (this.padTapped("Up") ? 1 : 0);
+    // the stick: a tap when pushed, then repeats while held
+    const s = stick(this.axes[0] ?? 0, this.axes[1] ?? 0, 0.5, 0.9);
+    let sx = 0, sy = 0;
+    const hx = Math.abs(s.x) > Math.abs(s.y) ? Math.sign(s.x) : 0, hy = Math.abs(s.y) >= Math.abs(s.x) ? Math.sign(s.y) : 0;
+    const h = this.navHeld;
+    if (s.m === 0) { h.dx = 0; h.dy = 0; }
+    else if (hx !== h.dx || hy !== h.dy) { h.dx = hx; h.dy = hy; h.next = 0.38; sx = hx; sy = hy; }
+    else { h.next -= dt; if (h.next <= 0) { h.next = 0.12; sx = hx; sy = hy; } }
+    const sign = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0) as -1 | 0 | 1;
+    return {
+      dx: sign(kx || px || sx),
+      dy: sign(ky || py || sy),
+      select: this.pressed.has("Enter") || this.pressed.has("Space") || this.padTapped("A"),
+      back: this.pressed.has("Escape") || this.pressed.has("Backspace") || this.padTapped("B"),
+    };
+  }
+
+  /** Read everything for this frame (after `poll`). */
   read(dt: number): Controls {
     const k = this.keys;
     let mx = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
@@ -128,27 +269,25 @@ export class Input {
     let punch = this.punches > 0;
     this.punches = 0;
     let lookX = this.lookX, lookY = this.lookY;
+    let aim = 0;
 
-    const pad = navigator.getGamepads?.().find(p => p && p.connected && p.mapping === "standard");
-    if (pad) {
-      const ax = (i: number) => { const v = pad.axes[i] ?? 0; return Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD); };
-      const btn = (i: number) => pad.buttons[i]?.pressed ?? false;
-      const lx = ax(0), ly = -ax(1), rx = ax(2), ry = ax(3);
-      if (Math.hypot(lx, ly) > 0 || Math.hypot(rx, ry) > 0 || pad.buttons.some(b => b.pressed)) this.device = "controller";
-      if (Math.hypot(lx, ly) > Math.hypot(mx, my)) { mx = lx; my = ly; const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; } }
-      // look faster the further the stick is pushed (squared for fine aim near the middle)
-      lookX += rx * Math.abs(rx) * STICK_LOOK * dt;
-      lookY += ry * Math.abs(ry) * STICK_LOOK * 0.7 * dt;
-      sprint ||= btn(10) || (pad.buttons[7]?.value ?? 0) > 0.4;
-      const x = btn(2);
-      if (x && !this.padPunch) punch = true;
-      this.padPunch = x;
-      const a = btn(0);
-      if (a && !this.padJump) jump = true;
-      this.padJump = a;
+    if (this.pad()) {
+      const l = stick(this.axes[0]!, -this.axes[1]!);
+      const r = stick(this.axes[2]!, this.axes[3]!);
+      if (l.m > Math.hypot(mx, my)) { mx = l.x; my = l.y; }
+      // look: slow and fine near the middle (squared), faster the longer it's held all the way over
+      this.ramp = r.m > 0.92 ? Math.min(1, this.ramp + dt / RAMP_TIME) : Math.max(0, this.ramp - dt / 0.15);
+      const speed = STICK_LOOK * (1 + (RAMP - 1) * this.ramp * this.ramp) * r.m * dt;
+      if (r.m > 0) { lookX += (r.x / r.m) * r.m * speed; lookY += (r.y / r.m) * r.m * speed * 0.65; }
+      sprint ||= this.padHeld("RT") || this.padHeld("LS");
+      punch ||= this.padTapped("X") || this.padTapped("RB");
+      jump ||= this.padTapped("A");
+      aim = Math.max(0, (this.padValue("LT") - 0.1) / 0.9);
     }
 
-    const out: Controls = { moveX: mx, moveY: my, sprint, punch, jump, lookX, lookY, zoom: this.zoom, device: this.device };
+    const out: Controls = this.gameplay
+      ? { moveX: mx, moveY: my, sprint, punch, jump, lookX, lookY, zoom: this.zoom, aim, device: this.device }
+      : { moveX: 0, moveY: 0, sprint: false, punch: false, jump: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
     this.lookX = this.lookY = this.zoom = 0;
     return out;
   }
@@ -157,4 +296,11 @@ export class Input {
   endFrame(): void {
     this.pressed.clear();
   }
+}
+
+/** A friendly name for a controller from the browser's id string. */
+export function padName(id: string): string {
+  if (/xbox|045e|xinput/i.test(id)) return "Xbox controller";
+  if (/dualsense|dualshock|054c|playstation/i.test(id)) return "PlayStation controller";
+  return "Controller";
 }
