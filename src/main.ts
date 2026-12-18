@@ -331,7 +331,7 @@ async function start(): Promise<void> {
     player.control({
       x: fx * ctl.moveY + rx * ctl.moveX,
       z: fz * ctl.moveY + rz * ctl.moveX,
-      mode: ctl.sprint ? "sprint" : "walk",
+      mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk",
       jump: ctl.jump,
       // aiming: face the way the camera looks, and strafe
       aim: ctl.aim > 0.3,

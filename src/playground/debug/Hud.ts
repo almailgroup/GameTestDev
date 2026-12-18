@@ -43,7 +43,7 @@ export class Hud {
     const k = (s: string) => `<kbd>${s}</kbd>`;
     this.help.innerHTML = device === "controller"
       ? PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
-      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump / climb · ${k("C")} crouch · hold ${k("Q")} aim (or right mouse with mouse look) · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+      : `${k("WASD")} walk · hold ${k("Shift")} run (tap it twice and hold: sprint) · ${k("Space")} jump / climb · ${k("C")} crouch (running: slide) · hold ${k("Q")} aim (or right mouse with mouse look) · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
         + `<br>${k("1")}–${k("7")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
   }
 

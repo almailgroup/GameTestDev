@@ -42,7 +42,7 @@ export interface MoveIntent {
   /** world direction on the ground, length 0 … 1 (how far the stick is pushed) */
   x: number;
   z: number;
-  mode: "walk" | "run" | "sprint";
+  mode: "walk" | "run" | "sprint" | "dash";
   jump: boolean;
   /** aiming: face `aimYaw` (the camera's way) and move any way, strafing */
   aim?: boolean;
@@ -65,6 +65,20 @@ export const UE_CROUCH = { idle: "M_Neutral_Crouch_Idle_Loop", walk: "M_Neutral_
 /** landing faster than this (m/s) takes the sample's heavy landing */
 const HEAVY_LANDING = 5.5;
 const FOOT_A = new THREE.Vector3(), FOOT_B = new THREE.Vector3();
+/** the sample's slide: going into it (from either foot), holding it, and getting up into each gait */
+const SLIDE = {
+  intoL: "M_Neutral_Slide_KneesOut_Into_Lfoot",
+  intoR: "M_Neutral_Slide_KneesOut_Into_Rfoot",
+  loop: "M_Neutral_Slide_KneesOut_Loop",
+  outStand: "M_Neutral_Slide_KneesOut_Out_Idle_Stand",
+  outWalk: "M_Neutral_Slide_KneesOut_Out_Moving_Walk",
+  outRun: "M_Neutral_Slide_KneesOut_Out_Moving_Run",
+  outCrouch: "M_Neutral_Slide_KneesOut_Out_Moving_Crouch",
+};
+/** how hard the ground drags at a slide (× gravity: jeans on concrete) */
+const SLIDE_FRICTION = 0.35;
+/** the sample's flat-out sprint (its pace is the sprint's speed) */
+const SPRINT_LOOP = "M_Neutral_Sprint_Loop_F";
 const DROP_FROM = new THREE.Vector3();
 const DOWN = new THREE.Vector3(0, -1, 0);
 /** the sample's clips for going down into a crouch and standing back up */
@@ -316,8 +330,56 @@ export class Player {
 
   /** Crouch, or stand back up (if there's room). */
   toggleCrouch(): void {
-    if (this.active || this.traverse || this.gettingUp > 0) return;
+    if (this.active || this.traverse || this.gettingUp > 0 || this.slide) return;
+    // crouching at a run: a slide (the sample's), if its clips are here
+    const m = this.move, c = this.character;
+    if (!this.crouched && this.body.ground === "ground" && Math.hypot(m.vx, m.vz) > 0.85 * this.gaits.sprint && c.clipLength(SLIDE.loop) > 0) {
+      if (!this.setCrouch(true)) return;
+      this.slide = { t: 0, v: Math.hypot(m.vx, m.vz), out: null, into: this.lowerFoot() ? SLIDE.intoR : SLIDE.intoL };
+      this.action = "slide";
+      c.play(this.slide.into, 0.15, 1, 0.25);
+      return;
+    }
     this.setCrouch(!this.crouched);
+  }
+
+  /**
+   * One step of a slide: the body keeps going the way it faces, slowed by the ground's friction (the
+   * stick steers it a little); then it gets up, into a run if you're still pushing on, standing if
+   * not, or stays down crouched where there's no room to stand.
+   */
+  private slideStep(dt: number): void {
+    const sl = this.slide!, m = this.move, c = this.character, b = this.body;
+    sl.t += dt;
+    const dir = Math.hypot(this.intent.x, this.intent.z);
+    if (!sl.out) {
+      // friction (a little less while still carrying the run's push) and a gentle steer
+      sl.v = Math.max(0, sl.v - (sl.t < 0.25 ? 2 : SLIDE_FRICTION * this.world.gravity) * dt);
+      if (dir > 0.3) {
+        const want = Math.atan2(this.intent.x, this.intent.z);
+        m.heading += THREE.MathUtils.clamp(Math.atan2(Math.sin(want - m.heading), Math.cos(want - m.heading)), -1, 1) * 0.9 * dt;
+      }
+      if (sl.t > 0.9 && c.playing === sl.into) c.play(SLIDE.loop, 0.35);
+      // slow enough (or long enough): get up
+      if (sl.v < 2.4 * c.scale || sl.t > 1.6) {
+        const running = dir > 0.5 && this.intent.mode !== "walk";
+        const room = this.setCrouch(false);
+        sl.out = !room ? SLIDE.outCrouch : running ? SLIDE.outRun : dir > 0.3 ? SLIDE.outWalk : SLIDE.outStand;
+        sl.outAt = sl.t;
+        c.play(sl.out, 0.25);
+      }
+    } else {
+      // getting up: from the slide's speed to the clip's (still, a walk, a run or a crouch-walk)
+      const to = sl.out === SLIDE.outStand ? 0 : c.speedOf(sl.out) || 2;
+      sl.v += (to - sl.v) * (1 - Math.exp(-dt / 0.25));
+      if (sl.t - (sl.outAt ?? sl.t) > (sl.out === SLIDE.outStand ? 0.9 : 0.55)) {
+        this.slide = null;
+        this.action = this.crouched ? "crouch" : "idle";
+      }
+    }
+    m.vx = Math.sin(m.heading) * sl.v;
+    m.vz = Math.cos(m.heading) * sl.v;
+    void b;
   }
 
   private setCrouch(on: boolean): boolean {
@@ -565,6 +627,23 @@ export class Player {
       return;
     }
     this.gaits = gaitSpeeds(this.natural, this.tuning);
+    // sliding: the slide moves the body (off an edge, it falls as anything would)
+    if (this.slide && b.ground !== "ground") { this.slide = null; this.setCrouch(false); }
+    if (this.slide) {
+      this.slideStep(dt);
+      this.prev.set(b.position.x, b.position.y, b.position.z);
+      b.step(dt, m.vx, m.vz, 0, false);
+      this.cur.set(b.position.x, b.position.y, b.position.z);
+      for (const w of b.walls) {
+        const into = m.vx * w.x + m.vz * w.z;
+        if (into < 0 && this.slide) this.slide.v = Math.max(0, this.slide.v + into);
+      }
+      this.matching = false;
+      this.intent.jump = false;
+      this.jumpBuffer = 0;
+      this.rag.step(dt);
+      return;
+    }
     const grounded = b.ground === "ground";
     this.sinceGround = grounded ? 0 : this.sinceGround + dt;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -579,6 +658,11 @@ export class Player {
     // running stands you up from a crouch (if there's room)
     if (this.crouched && mode === "sprint" && amount > 0.1) this.setCrouch(false);
     let speed = wantedSpeed(amount, mode, this.gaits, { mass: c.mass, weight: c.params.weight });
+    // flat out: the sample's sprint, at its own pace (only by motion matching, which has its clips)
+    if (mode === "dash" && amount > 0.1 && !this.crouched && this.motionMatching && this.matcher) {
+      const v = c.speedOf(SPRINT_LOOP);
+      if (v > 0) speed = Math.max(speed, v * amount * (1 - 0.1 * Math.max(0, c.params.weight)));
+    }
     if (this.crouched) speed = Math.min(speed, amount * this.crouchSpeed);
     if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
     if (this.landTimer > 0) speed *= 0.35;
@@ -902,6 +986,8 @@ export class Player {
       if (!this.travStarted) { c.play(this.traverse.clip.name, 0.15); this.travStarted = true; }
       return;
     }
+    // sliding: its clips are played as it goes (see slideStep)
+    if (this.slide) return;
     // getting up: the clip plays out
     if (this.action === "getup") {
       if (this.gettingUp > 0) return;
@@ -1020,11 +1106,14 @@ export class Player {
       this.crouchPace ??= this.crouchDb ? paceIn(this.crouchDb, UE_CROUCH.walk) : 0;
       return this.crouchPace > 0 ? v * ((this.crouchPace * s) / Math.max(0.1, this.crouchSpeed)) : v;
     }
-    const walk = this.matchPaces!.walk * s, run = this.matchPaces!.run * s;
+    const walk = this.matchPaces!.walk * s, run = this.matchPaces!.run * s, sprint = this.matchPaces!.sprint * s;
     if (v <= g.walk) return v * (walk / Math.max(0.1, g.walk));
-    return walk + (run - walk) * Math.min(1, (v - g.walk) / Math.max(0.1, g.sprint - g.walk));
+    if (v <= g.sprint || !(sprint > run)) return walk + (run - walk) * Math.min(1, (v - g.walk) / Math.max(0.1, g.sprint - g.walk));
+    // faster than a run: on up to the sample's sprint (its loop's own pace when flat out)
+    const flatOut = Math.max(g.sprint + 0.1, this.character.speedOf(SPRINT_LOOP));
+    return run + (sprint - run) * Math.min(1, (v - g.sprint) / (flatOut - g.sprint));
   }
-  private matchPaces: { walk: number; run: number } | null = null;
+  private matchPaces: { walk: number; run: number; sprint: number } | null = null;
   private crouchPace: number | null = null;
   private readonly standDb: MotionDatabase | null;
   private readonly crouchDb: MotionDatabase | null;
@@ -1047,6 +1136,8 @@ export class Player {
   /** seconds of landing clip still to play through, and which */
   private landing = 0;
   private landName: string | null = null;
+  /** a slide under way: how long, at what speed, the clip it went in with and the one it gets up with */
+  private slide: { t: number; v: number; into: string; out: string | null; outAt?: number } | null = null;
   /** the landing already started in the air, just before touching down */
   private preLand: string | null = null;
   /** the take-off playing, and how long since the jump */
@@ -1062,7 +1153,7 @@ export class Player {
     const mm = this.matcher!;
     void mm;
     const db = this.standDb!;
-    this.matchPaces ??= { walk: paceIn(db, UE_CLIPS.walk!), run: paceIn(db, UE_CLIPS.sprint!) };
+    this.matchPaces ??= { walk: paceIn(db, UE_CLIPS.walk!), run: paceIn(db, UE_CLIPS.sprint!), sprint: paceIn(db, SPRINT_LOOP) };
     return this.character.scale;
   }
 

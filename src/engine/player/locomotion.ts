@@ -90,11 +90,11 @@ export function agility(mass: number): number {
  * The speed a body wants for this stick or keys: `amount` is how far the stick is pushed (0 … 1).
  * Keys are a full push; holding walk caps it at a walk, sprint asks for a sprint.
  */
-export function wantedSpeed(amount: number, mode: "walk" | "run" | "sprint", gaits: GaitSpeeds, body: BodyFeel): number {
+export function wantedSpeed(amount: number, mode: "walk" | "run" | "sprint" | "dash", gaits: GaitSpeeds, body: BodyFeel): number {
   if (amount < 0.05) return 0;
   const heavy = 1 - 0.1 * Math.max(0, body.weight);
   let speed: number;
-  if (mode === "sprint") speed = gaits.sprint;
+  if (mode === "sprint" || mode === "dash") speed = gaits.sprint;
   else if (mode === "walk") speed = gaits.walk * clamp(amount / 0.5, 0.4, 1);
   // a stick pushed halfway walks; further jogs
   else speed = amount < 0.6 ? gaits.walk * clamp(amount / 0.5, 0.4, 1) : gaits.walk + (gaits.jog - gaits.walk) * clamp((amount - 0.6) / 0.3, 0, 1);

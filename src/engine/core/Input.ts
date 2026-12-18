@@ -15,6 +15,8 @@ export interface Controls {
   moveY: number;
   /** run (held) */
   sprint: boolean;
+  /** sprint flat out: Shift tapped twice and held, or the left stick clicked while RT is held */
+  dash: boolean;
   /** punch (a click, or X / RB on a controller) */
   punch: boolean;
   /** pressed this frame */
@@ -49,7 +51,7 @@ export type PadButton = keyof typeof PAD;
 
 /** What each controller button does, for the help line. */
 export const PAD_HELP: [string, string][] = [
-  ["LS", "move (press: crouch)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
+  ["LS", "move (press: crouch; running: sprint, again: slide)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
   ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
   ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "help"], ["Menu", "pause"],
 ];
@@ -106,15 +108,33 @@ export class Input {
   /** a controller came or went: its name, and whether it's now connected */
   onPad: ((name: string, connected: boolean) => void) | null = null;
 
+  /** when Shift last went down (ms), and whether it's been tapped twice and held: sprinting */
+  private lastShift = -1e9;
+  private dashing = false;
+  /** the controller's sprint: the left stick clicked while RT is held */
+  private padDash = false;
+
   constructor(private readonly surface: HTMLElement) {
     window.addEventListener("keydown", e => {
       if (this.typing(e)) return;
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
-      if (!e.repeat) { this.pressed.add(e.code); if (e.shiftKey) this.shifted.add(e.code); }
+      if (!e.repeat) {
+        this.pressed.add(e.code);
+        if (e.shiftKey) this.shifted.add(e.code);
+        // Shift twice quickly: sprinting flat out for as long as it's held
+        if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+          const now = performance.now();
+          if (now - this.lastShift < 320) this.dashing = true;
+          this.lastShift = now;
+        }
+      }
       this.keys.add(e.code);
       this.device = "keyboard";
     });
-    window.addEventListener("keyup", e => this.keys.delete(e.code));
+    window.addEventListener("keyup", e => {
+      this.keys.delete(e.code);
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.dashing = false;
+    });
     window.addEventListener("blur", () => this.keys.clear());
     window.addEventListener("gamepadconnected", e => this.onPad?.(padName(e.gamepad.id), true));
     window.addEventListener("gamepaddisconnected", e => {
@@ -285,6 +305,8 @@ export class Input {
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
     let sprint = k.has("ShiftLeft") || k.has("ShiftRight");
+    if (!sprint) this.dashing = false;
+    let dash = this.dashing;
     let jump = this.pressed.has("Space");
     let crouch = this.pressed.has("KeyC");
     let punch = this.punches > 0;
@@ -302,17 +324,23 @@ export class Input {
       const speed = STICK_LOOK * (1 + (RAMP - 1) * this.ramp * this.ramp) * r.m * dt;
       if (r.m > 0) { lookX += (r.x / r.m) * r.m * speed; lookY += (r.y / r.m) * r.m * speed * 0.65; }
       sprint ||= this.padHeld("RT");
-      crouch ||= this.padTapped("LS");
+      // the left stick clicked while running: sprint (until RT lets go); clicked again while
+      // sprinting: slide; otherwise it crouches
+      const ls = this.padTapped("LS");
+      if (!this.padHeld("RT")) { this.padDash = false; crouch ||= ls; }
+      else if (ls && this.padDash) crouch = true;
+      else if (ls) this.padDash = true;
+      dash ||= this.padDash;
       punch ||= this.padTapped("X") || this.padTapped("RB");
       jump ||= this.padTapped("A");
       aim = Math.max(aim, (this.padValue("LT") - 0.1) / 0.9);
     }
 
     const out: Controls = this.gameplay && this.phoneMode
-      ? { moveX: mx, moveY: my, sprint: false, punch: false, jump: false, crouch: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }
+      ? { moveX: mx, moveY: my, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }
       : this.gameplay
-      ? { moveX: mx, moveY: my, sprint, punch, jump, crouch, lookX, lookY, zoom: this.zoom, aim, device: this.device }
-      : { moveX: 0, moveY: 0, sprint: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
+      ? { moveX: mx, moveY: my, sprint, dash: dash && sprint, punch, jump, crouch, lookX, lookY, zoom: this.zoom, aim, device: this.device }
+      : { moveX: 0, moveY: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
     this.lookX = this.lookY = this.zoom = 0;
     return out;
   }

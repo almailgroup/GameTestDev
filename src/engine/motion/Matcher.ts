@@ -78,8 +78,8 @@ export function locomotionClips(clips: Iterable<THREE.AnimationClip>, style: Mov
     // standing only (crouching is its own set, but getting up from it starts here), and no idle
     // fidgets (they'd be picked at random)
     if ((/Crouch/.test(c.name) && !/Transition_Crouch_to_Stand/.test(c.name)) || /Idle_Break|Idle_turn/.test(c.name)) continue;
-    // walking and running (sprinting is its own button)
-    if (/Sprint/.test(c.name)) continue;
+    // sprinting faces where it goes (the sample has no sideways or backwards sprint)
+    if (/Sprint/.test(c.name) && mode === "strafe") continue;
     if (mode === "orient") {
       // facing where it goes (no strafing: walking sideways or backwards, facing one way)
       if (STRAFE_SETS.test(c.name)) continue;
