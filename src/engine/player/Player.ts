@@ -19,6 +19,7 @@ import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle"
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
 import { AimOffset } from "../animation/AimOffset";
+import { PoseLayer } from "../animation/PoseLayer";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
 import { MATCH, crouchDatabase, locomotionDatabase, matchDatabase, MotionMatcher, type MoveStyle, type RootStep } from "../motion/Matcher";
 import { rootAt, type MotionDatabase } from "../motion/Database";
@@ -216,6 +217,11 @@ export class Player {
   gettingUp = 0;
   /** aiming up (+) or down, radians (set from the camera) */
   aimPitch = 0;
+  /** how fast the matched clips turn the body, radians a second */
+  private turnRate = 0;
+  /** leaning into a turn at a run or sprint: -1 (right) … 1 (left), eased */
+  private lean = 0;
+  private poseLayer: PoseLayer | null = null;
   private aimLayer: AimOffset | null = null;
   /** a get-up that ends on the move: its clip's root motion carries the body */
   private getupMove: { clip: THREE.AnimationClip; t: number; rate: number; heading: number } | null = null;
@@ -748,7 +754,9 @@ export class Player {
       m.vx = this.rootStep.dx / dt;
       m.vz = this.rootStep.dz / dt;
       m.heading = Math.atan2(Math.sin(m.heading + this.rootStep.dyaw), Math.cos(m.heading + this.rootStep.dyaw));
-      // the clips lean as a body does: no extra lean on top
+      // the clips lean as a body does: no extra lean on top (except the sample's lean poses into
+      // turns, laid over the run and sprint loops: see animate)
+      this.turnRate = this.rootStep.dyaw / dt;
       m.leanFwd *= Math.exp(-dt / 0.1);
       m.leanSide *= Math.exp(-dt / 0.1);
     }
@@ -981,6 +989,21 @@ export class Player {
     }
     // a knock still rocking the upper body
     this.spring?.apply(dt);
+    // turning at a run or sprint: the sample's lean poses, by how hard the body is turning
+    {
+      const v = Math.hypot(this.move.vx, this.move.vz);
+      const moving = this.matching && !this.intent.aim && b.ground === "ground" && v > 0.6 * this.gaits.sprint;
+      // sideways pull of the turn (speed × turn rate), as a share of what tips a runner fully over
+      const want = moving ? THREE.MathUtils.clamp((v * this.turnRate) / (0.55 * this.world.gravity), -1, 1) : 0;
+      this.lean += (want - this.lean) * (1 - Math.exp(-dt / 0.15));
+      const pl = (this.poseLayer ??= new PoseLayer(c));
+      const sprinting = /Sprint/.test(this.matcher?.clipName ?? "");
+      const [base, left, right] = sprinting
+        ? ["M_Neutral_Sprint_Pose_Lean_base", "M_Neutral_Sprint_Pose_Lean_L_hold", "M_Neutral_Sprint_Pose_Lean_R_hold"]
+        : ["M_Neutral_Run_Lean_Pose_Base", "M_Neutral_Run_Lean_Pose_Left", "M_Neutral_Run_Lean_Pose_Right"];
+      if (this.lean > 0) pl.lay(base, left, this.lean);
+      else pl.lay(base, right, -this.lean);
+    }
     // aiming: the sample's aim offsets turn the chest, head and arms to where you aim
     {
       const aimOn = !!this.intent.aim && this.intent.aimYaw !== undefined && !this.active && this.action !== "getup" && !this.traverse && !this.slide;
