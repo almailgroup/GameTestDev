@@ -26,11 +26,12 @@ export interface TraversalClip {
 export function traversalClips(c: Character, names: Iterable<string>): TraversalClip[] {
   const out: TraversalClip[] = [];
   for (const name of names) {
-    const m = /^M_Neutral_Traversal_(Mantle|Vault|Hurdle)_(\d+)_(\d+)_(stand|walk|run)_F/i.exec(name);
+    // (the sample's Climb_Start_2_5 is a mantle up a 2.5 m wall: jump, catch the top, pull up onto it)
+    const m = /^M_Neutral_Traversal_(Mantle|Vault|Hurdle|Climb_Start)_(\d+)_(\d+)_(stand|walk|run)_F/i.exec(name);
     if (!m) continue;
     const data = c.clip(name)?.userData as UnrealClipData | undefined;
     if (!data?.root?.yaw?.length) continue;
-    out.push({ name, kind: m[1]!.toLowerCase() as TraversalClip["kind"], height: Number(`${m[2]}.${m[3]}`), from: m[4]!.toLowerCase() as TraversalClip["from"], data });
+    out.push({ name, kind: (/climb/i.test(m[1]!) ? "mantle" : m[1]!.toLowerCase()) as TraversalClip["kind"], height: Number(`${m[2]}.${m[3]}`), from: m[4]!.toLowerCase() as TraversalClip["from"], data });
   }
   return out;
 }
@@ -46,7 +47,7 @@ export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: numbe
     if (!kind.includes(c.kind)) continue;
     // nearest in height (and not wildly off: a warp can stretch it so far), then in how you come at it
     const dh = Math.abs(c.height - ledge.rise);
-    if (dh > 0.65) continue;
+    if (dh > 0.8) continue;
     const s = dh * 4 + (c.from === from ? 0 : c.from === "stand" || from === "stand" ? 1.5 : 0.6) + kind.indexOf(c.kind) * 2;
     if (s < score) { score = s; best = c; }
   }
@@ -79,7 +80,14 @@ export class TraversalMove {
     this.yaw = clip.data.root.yaw;
     // a move from walking or running carries on running after it's over the top: hand back to the
     // controls a moment after the last warp (from standing, the clip stands you up: all of it)
-    const lastWarp = Math.max(0, ...(clip.data.warps ?? []).map(w => w.end));
+    // (and never before a mantle's body is up on the top: a high climb's warp ends as it hangs)
+    let lastWarp = Math.max(0, ...(clip.data.warps ?? []).map(w => w.end));
+    if (lastWarp && clip.kind === "mantle") {
+      const p = clip.data.root.p, f = clip.data.fps || 30;
+      let top = 0, at = 0;
+      for (let i = 0; i < p.length / 3; i++) if (p[i * 3 + 1]! > top + 1e-3) { top = p[i * 3 + 1]!; at = i / f; }
+      lastWarp = Math.max(lastWarp, at);
+    }
     this.duration = clip.from === "stand" || !lastWarp ? length : Math.min(length, lastWarp + 0.45);
     // the targets, in the move's own frame (forward +z from where the feet start, up +y)
     const fwd = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
@@ -101,6 +109,15 @@ export class TraversalMove {
       byTarget.set(w.target, had ? { start: Math.min(had.start, w.start), end: Math.max(had.end, w.end) } : { start: w.start, end: w.end });
     }
     const list = [...byTarget].filter(([k]) => targets[k]).sort((a, b) => a[1].end - b[1].end);
+    // Where the clip's body ends up on top (its own ledge height) and when it gets there. A mantle's
+    // FrontLedge window can end below the top: a high climb's ends as the hands catch the edge, with
+    // the pull-up still to come. That point goes where it would on this ledge (as high below the top,
+    // in proportion), and the pull-up is fitted to finish on the top.
+    let clipTop = 0, topTime = 0;
+    for (let i = 0; i < this.p.length / 3; i++) if (this.p[i * 3 + 1]! > clipTop + 1e-3) { clipTop = this.p[i * 3 + 1]!; topTime = i / this.fps; }
+    const mantle = clip.kind === "mantle" && clipTop > 0.3;
+    const front0 = byTarget.get("FrontLedge");
+    if (mantle && front0) targets.FrontLedge = new THREE.Vector3(0, this.raw(front0.end).y * (front.y / clipTop), front.z);
     // no warp windows: line the clip's top up with the ledge's over its first half
     if (!list.length) list.push(["FrontLedge", { start: 0, end: this.duration * 0.45 }]);
     // Each stretch, from the last target (or the start) to the next, is the clip's own motion
@@ -123,6 +140,13 @@ export class TraversalMove {
       this.segments.push({ from, end, a: a.clone(), to, rawA, scale, add });
       a = to;
       from = end;
+    }
+    if (mantle && topTime > from + 0.05) {
+      const rawA = this.raw(from), rawB = this.raw(topTime);
+      const to = new THREE.Vector3(0, front.y, a.z + rawB.z - rawA.z);
+      const d = rawB.y - rawA.y, want = to.y - a.y;
+      const ok = Math.abs(d) > 0.08 && want / d > 0.25 && want / d < 4;
+      this.segments.push({ from, end: topTime, a: a.clone(), to, rawA, scale: new THREE.Vector3(1, ok ? want / d : 1, 1), add: new THREE.Vector3(0, ok ? 0 : want - d, 0) });
     }
   }
 

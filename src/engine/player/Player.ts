@@ -139,6 +139,8 @@ export class Player {
   /** how steeply the ground has been rising where we're going (rise over run, smoothed) */
   climb = 0;
   private jumpBuffer = 0;
+  /** till the next look ahead for something low to run over */
+  private autoLook = 0;
   private sinceGround = 0;
   private landTimer = 0;
   /** how long the ground's been too steep to stand on */
@@ -643,8 +645,13 @@ export class Player {
     }
     if (!matching) leanStep(m, acc.ax, acc.az, dt, this.gaits, this.world.gravity, this.tuning);
 
-    // jumping at something you can climb: climb it instead
-    if (this.jumpBuffer > 0 && grounded && this.gettingUp <= 0 && this.tryTraverse()) {
+    // jumping at something you can climb: climb it instead; running into something low you can get
+    // over (waist high or so): over it without a jump
+    // (looked for a few times a second while running, so the run-up is the clip's own)
+    this.autoLook -= dt;
+    const auto = this.mantle.auto && !this.crouched && this.autoLook <= 0 && Math.hypot(this.intent.x, this.intent.z) > 0.5 && Math.hypot(m.vx, m.vz) > 2 * c.scale;
+    if (auto) this.autoLook = 0.07;
+    if (grounded && this.gettingUp <= 0 && (this.jumpBuffer > 0 || auto) && this.tryTraverse(this.jumpBuffer > 0 ? Infinity : 1.3 * c.scale)) {
       this.rag.step(dt);
       return;
     }
@@ -713,7 +720,7 @@ export class Player {
   }
 
   /** Something to climb in front? Then start climbing it (true). */
-  private tryTraverse(): boolean {
+  private tryTraverse(maxRise = Infinity): boolean {
     if (!this.sense) return false;
     const c = this.character, b = this.body, m = this.move;
     this.travClips ??= traversalClips(c, c.clipNames);
@@ -723,8 +730,8 @@ export class Player {
     const H = c.params.height / 100;
     // the faster you're going, the further ahead a wall can be (the clip runs up to it)
     const speed = Math.hypot(m.vx, m.vz);
-    const ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5, 0.6 + Math.min(1.2, speed * 0.3));
-    if (!ledge) return false;
+    const ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5, 0.6 + Math.min(1.8, speed * 0.6));
+    if (!ledge || ledge.rise > maxRise) return false;
     const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk);
     if (!clip) return false;
     if (this.crouched && !this.setCrouch(false)) return false;

@@ -48,7 +48,7 @@ export interface MantleSettings {
   auto: boolean;
 }
 
-export const MANTLE: MantleSettings = { reach: 1.25, vault: 0.75, speed: 1, auto: true };
+export const MANTLE: MantleSettings = { reach: 1.42, vault: 0.75, speed: 1, auto: true };
 
 /** Anything lower than this is just stepped up (the body's own step). */
 export const MANTLE_MIN = 0.42;
