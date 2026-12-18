@@ -3,8 +3,11 @@ import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { fromSeed, rng } from "../../engine/character/params";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
-import type { GroundProbe } from "../../engine/animation/FootIK";
+import { FootIK, type GroundProbe } from "../../engine/animation/FootIK";
+import { GroundClamp } from "../../engine/animation/GroundClamp";
+import { HitSpring } from "../../engine/animation/HitSpring";
 import { LAYER_PEOPLE, type Body, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import { PART_SHAPES } from "../../engine/ragdoll/Ragdoll";
 import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdoll/ActiveRagdoll";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
 import { Punch } from "../../engine/combat/Punch";
@@ -23,7 +26,8 @@ import { Punch } from "../../engine/combat/Punch";
  * knocked out by a blow to the head. Once down and still they get up from however they landed.
  */
 
-const WALKS = ["Walk_Loop", "Walk_Loop", "Walk_Loop", "Walk_Formal_Loop", "Walk_Carry_Loop", "Jog_Fwd_Loop"] as const;
+// (the Mixamo walk and run: see mixamo(); the built-in formal and carrying walks were stiff)
+const WALKS = ["Walk_Loop", "Walk_Loop", "Walk_Loop", "Walk_Loop", "Walk_Loop", "Jog_Fwd_Loop"] as const;
 const IDLES = ["Idle_Loop", "Idle_Talking_Loop", "Idle_TalkingPhone_Loop", "Idle_FoldArms_Loop"] as const;
 /** where they wander: x -AREA … AREA, z ZONE.min … ZONE.max (south of the start) */
 const AREA = 22;
@@ -62,6 +66,13 @@ export interface Walker {
   /** seconds until their next punch, and since they started fighting */
   cooldown: number;
   fightTime: number;
+  /** how fast they're walking now, m/s (they speed up and slow down; the clip plays to match) */
+  v: number;
+  /** their feet on the ground (near the camera) */
+  ik?: FootIK;
+  clamp?: GroundClamp;
+  /** a blow rocking the upper body */
+  spring?: HitSpring;
 }
 
 /**
@@ -173,6 +184,7 @@ export class Crowd {
         temper: pr(),
         cooldown: 0,
         fightTime: 0,
+        v: 0,
       };
       c.root.rotation.y = walker.heading;
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
@@ -194,6 +206,20 @@ export class Crowd {
     if (name === "Walk_Loop" && has("Standard_Walk_Loop")) return "Standard_Walk_Loop";
     if (name === "Jog_Fwd_Loop" && has("Running_Loop")) return "Running_Loop";
     return name;
+  }
+
+  /**
+   * Walking at `want` m/s: speeding up and slowing down like a person does (about 2 m/s² up, 3 down),
+   * with the clip played at the speed that keeps the planted foot still on the ground.
+   */
+  private stride(w: Walker, clip: string, want: number, dt: number): void {
+    const c = w.c, p = c.root.position;
+    const a = want > w.v ? 2 : 3;
+    w.v += THREE.MathUtils.clamp(want - w.v, -a * dt, a * dt);
+    const natural = c.speedOf(clip);
+    c.play(clip, 0.3, natural > 0 ? Math.max(0.3, w.v / natural) : 1);
+    p.x += Math.sin(w.heading) * w.v * dt;
+    p.z += Math.cos(w.heading) * w.v * dt;
   }
 
   /** how fast someone plays their walk clip (a run, for joggers, a little slower than flat out) */
@@ -281,11 +307,13 @@ export class Crowd {
     w.punch?.cancel();
     w.mode = "hit";
     const rate = 1.15;
-    w.c.play(clip, 0.06, rate);
+    w.c.play(clip, 0.12, rate);
     w.until = this.time + (len / rate) * 0.8;
-    // rocked back: a share of the blow's speed, sliding off over the clip
+    // rocked back: the whole body by the blow's momentum (the feet stay planted, and step if it's far),
+    // and the upper body tips away from it and springs back
     const m = w.c.mass;
-    w.knock.set(j.x / m, j.z / m).multiplyScalar(0.6);
+    w.knock.set(j.x / m, j.z / m);
+    (w.spring ??= new HitSpring(w.c)).kick(j, (j.length() / m) * 6, part === "head" ? 1 : part === "chest" ? 0.45 : 0.2);
     return true;
   }
 
@@ -297,8 +325,11 @@ export class Crowd {
       me.set(p.x, p.z);
       w.balance = Math.max(0, w.balance - 0.12 * dt);
       w.bumped = Math.max(0, w.bumped - dt);
-      // their punch's pose comes off before the animation moves on
+      // their punch's pose and foot placement come off before the animation moves on
       w.punch?.undo();
+      w.spring?.undo();
+      w.ik?.undo();
+      w.clamp?.undo();
       if (w.mode === "physical") {
         // the physics moves the body (see physicsStep); here the bones follow it
         const a = w.active!;
@@ -347,11 +378,13 @@ export class Crowd {
         if (dist < arrive && w.fleeing) this.wander(w);
         else if (dist < arrive) {
           if (w.mode === "lineup") {
+            w.v = 0;
             w.c.play("Idle_Loop", 0.3);
             this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 4);
           } else if (Math.random() < 0.45) {
             w.mode = "stand";
             w.until = this.time + 2 + Math.random() * 6;
+            w.v = 0;
             w.c.play(w.idle, 0.4);
           } else w.target = this.spot();
         } else {
@@ -368,15 +401,31 @@ export class Crowd {
           if (pd < 1.8 && pd > 1e-3) push.add(new THREE.Vector2(me.x - this.avoid.x, me.y - this.avoid.z).multiplyScalar((1.8 - pd) * 1.6 / pd));
           if (w.mode !== "lineup" && me.y < ZONE.min - 0.5) push.y += 1.5;
           to.add(push.multiplyScalar(0.9));
-          // slow down for the last steps into a line-up place
-          if (w.mode === "lineup" && dist < 1.2) w.c.play("Walk_Loop", 0.3, Math.max(0.35, dist / 1.2) * w.pace);
-          this.turnTo(w, Math.atan2(to.x, to.y), dt, 2.6);
-          const speed = w.c.speedOf(w.c.playing) * (w.mode === "lineup" && dist < 1.2 ? Math.max(0.35, dist / 1.2) : 1) * w.pace;
-          p.x += Math.sin(w.heading) * speed * dt;
-          p.z += Math.cos(w.heading) * speed * dt;
+          // turning: slower the faster they go (people walk round a curve, not pivot)
+          this.turnTo(w, Math.atan2(to.x, to.y), dt, 1.2 + 1.2 / (1 + w.v));
+          // slow down for the last steps to where they're going
+          // (running away from a fight, they run)
+          const clip = w.mode === "lineup" ? this.mixamo("Walk_Loop") : w.fleeing ? this.mixamo("Jog_Fwd_Loop") : w.walk;
+          const full = w.c.speedOf(clip) * this.paceOf(w, clip);
+          const want = w.fleeing ? full : Math.min(full, 0.35 + 1.4 * Math.max(0, dist - arrive));
+          this.stride(w, clip, want, dt);
         }
       }
       w.c.update(dt);
+    }
+    // feet on the ground, held still while they're down (for those near enough to see)
+    if (this.ground) {
+      const cam = camera.position;
+      for (const w of this.people) {
+        if (w.active || w.mode === "physical") { w.ik?.release(); continue; }
+        // a blow still rocking them
+        w.spring?.apply(dt);
+        if (w.c.root.position.distanceToSquared(cam) > 30 * 30) { w.ik?.release(); continue; }
+        if (w.mode !== "getup") (w.ik ??= new FootIK(w.c)).apply(this.ground, 1, dt);
+        else w.ik?.release();
+        // and nothing through the floor
+        (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
+      }
     }
   }
 
@@ -400,11 +449,10 @@ export class Crowd {
       if (d > range + 0.2) {
         // close in
         const clip = this.mixamo(d > 3.5 ? "Jog_Fwd_Loop" : "Walk_Loop");
-        c.play(clip, 0.25, w.pace);
-        const speed = Math.min(c.speedOf(clip) * w.pace, (d - range) / Math.max(dt, 1e-3));
-        p.x += Math.sin(w.heading) * speed * dt;
-        p.z += Math.cos(w.heading) * speed * dt;
+        const want = Math.min(c.speedOf(clip) * this.paceOf(w, clip), 0.3 + 1.5 * (d - range));
+        this.stride(w, clip, want, dt);
       } else {
+        w.v = 0;
         c.play("Idle_Loop", 0.25);
         if (w.cooldown <= 0) {
           punch.start();
@@ -553,7 +601,7 @@ export class Crowd {
     if (!this.world) return;
     const c = w.c;
     const moving = w.mode === "walk" || w.mode === "lineup";
-    const sp = moving ? c.speedOf(c.playing) * w.pace : 0;
+    const sp = moving ? w.v : 0;
     const vel = { x: Math.sin(w.heading) * sp + w.knock.x, y: 0, z: Math.cos(w.heading) * sp + w.knock.y };
     if (w.body) { this.world.remove(w.body); w.body = undefined; }
     c.root.updateMatrixWorld(true);
@@ -564,6 +612,7 @@ export class Crowd {
       ground: this.ground,
       pose: this.assets.clips.get("Idle_Loop"),
       settings: this.reflexes,
+      radii: c.partRadii(PART_SHAPES),
     });
     // with a clip for getting up from face down, they don't roll onto their back first
     w.active.getsUpFaceDown = c.clipLength(GET_UPS.faceDown.name) > 0;

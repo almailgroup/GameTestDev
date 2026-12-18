@@ -90,6 +90,8 @@ export interface ActiveOptions {
   settings?: ReflexSettings;
   /** how it starts (default: trying to stay up) */
   start?: Reflex;
+  /** each part's radius, measured from the body (Character.partRadii) */
+  radii?: ReadonlyMap<string, number>;
 }
 
 interface Swing {
@@ -184,7 +186,7 @@ export class ActiveRagdoll {
     this.ground = o.ground ?? flat;
     this.settings = o.settings ?? REFLEXES;
     this.state = o.start ?? "balance";
-    this.ragdoll = new Ragdoll(world, bones, { mass: o.mass, facing: o.facing, velocity: o.velocity, awake: true });
+    this.ragdoll = new Ragdoll(world, bones, { mass: o.mass, facing: o.facing, velocity: o.velocity, awake: true, radii: o.radii });
     this.H = this.ragdoll.height;
     this.torso = ["pelvis", "spine", "chest", "head"].map(n => this.ragdoll.part(n)!);
 
@@ -296,6 +298,27 @@ export class ActiveRagdoll {
     this.steady = Math.max(0, this.steady - stun);
     this.calm = 0;
     if (this.state === "balance" && stun >= 1) this.enter("fall");
+  }
+
+  /**
+   * A blow taken standing, while following the animation: the part hit (and those joined to it) give
+   * to it, by `give` (0 … 1), and come back as they would from any knock; the body stays animated.
+   * Off its animation already, it's an ordinary hit.
+   */
+  nudge(j: V3, at: V3, give = 0.6): void {
+    if (this.state !== "animated") { this.hit(j, at, 0.3); return; }
+    const r = this.ragdoll;
+    r.hit(j, at);
+    const hitPart = r.nearest(at);
+    const i = r.parts.indexOf(hitPart);
+    if (i < 0) return;
+    const soften = (k: number, by: number) => { const f = this.follows[k]; if (f) f.s = Math.min(f.s, 1 - by); };
+    soften(i, give);
+    const p = r.parts[i]!;
+    r.parts.forEach((q, k) => { if (q.def.name === p.def.parent || q.def.parent === p.def.name) soften(k, give * 0.5); });
+    this.knock.part = p.def.name;
+    this.knock.dv = Math.hypot(j.x, j.y, j.z) / r.mass;
+    this.knock.age = 0;
   }
 
   /** Knocked out: every muscle off. */

@@ -3,7 +3,7 @@ import type JoltNS from "jolt-physics/wasm-compat";
 import { LAYER_RAGDOLL, type Body, type PhysicsWorld, type V3 } from "../physics/PhysicsWorld";
 
 /**
- * A limp ragdoll: 14 capsules joined like a human skeleton (pelvis, lower spine, chest, head, upper
+ * A limp ragdoll: 16 capsules joined like a human skeleton (pelvis, lower spine, chest, head, upper
  * arms, forearms, thighs, shins, feet), built from wherever the skeleton's bones are at that moment,
  * so it starts in the pose the person was in. Each part is sized from the bones and weighs its
  * share of the body (the usual segment proportions). Knees and elbows are hinges that only bend the
@@ -18,7 +18,7 @@ import { LAYER_RAGDOLL, type Body, type PhysicsWorld, type V3 } from "../physics
 
 export type BoneMap = { get(name: string): THREE.Object3D | undefined };
 
-interface PartDef {
+export interface PartDef {
   name: string;
   /** the bone this part moves */
   bone: string;
@@ -26,6 +26,8 @@ interface PartDef {
   from: string;
   to: string;
   extend?: number;
+  /** the foot: start the capsule at the heel (this share of the body's height behind and below the ankle) */
+  heel?: number;
   /** radius, as a share of the body's height */
   r: number;
   /** share of the body's mass */
@@ -44,20 +46,23 @@ type Joint =
 const PARTS: PartDef[] = [
   { name: "pelvis", bone: "pelvis", from: "thigh_l", to: "thigh_r", r: 0.06, mass: 0.142 },
   { name: "spine", bone: "spine_01", from: "spine_01", to: "spine_03", r: 0.065, mass: 0.139, parent: "pelvis", joint: { kind: "cone", swing: 0.45, twist: 0.35 } },
-  { name: "chest", bone: "spine_03", from: "spine_03", to: "neck_01", r: 0.07, mass: 0.16, parent: "spine", joint: { kind: "cone", swing: 0.35, twist: 0.3 } },
+  // across the shoulders (as the pelvis is across the hips): wide and shallow, as a chest is
+  { name: "chest", bone: "spine_03", from: "upperarm_l", to: "upperarm_r", at: "spine_03", r: 0.065, mass: 0.16, parent: "spine", joint: { kind: "cone", swing: 0.35, twist: 0.3 } },
   { name: "head", bone: "neck_01", from: "neck_01", to: "Head", extend: 0.09, r: 0.055, mass: 0.081, parent: "chest", joint: { kind: "cone", swing: 0.7, twist: 0.7 } },
 ];
 for (const s of ["l", "r"]) {
   PARTS.push(
     { name: `upperarm_${s}`, bone: `upperarm_${s}`, from: `upperarm_${s}`, to: `lowerarm_${s}`, r: 0.028, mass: 0.028, parent: "chest", joint: { kind: "cone", swing: 1.5, twist: 1.0 } },
-    { name: `forearm_${s}`, bone: `lowerarm_${s}`, from: `lowerarm_${s}`, to: `hand_${s}`, extend: 0.05, r: 0.024, mass: 0.022, parent: `upperarm_${s}`, joint: { kind: "hinge", bendsTo: "forward", max: 2.5 } },
+    { name: `forearm_${s}`, bone: `lowerarm_${s}`, from: `lowerarm_${s}`, to: `hand_${s}`, r: 0.024, mass: 0.016, parent: `upperarm_${s}`, joint: { kind: "hinge", bendsTo: "forward", max: 2.5 } },
+    // the hand, wrist to fingertips (so it lies on the floor, not through it)
+    { name: `hand_${s}`, bone: `hand_${s}`, from: `hand_${s}`, to: `middle_01_${s}`, extend: 0.05, r: 0.013, mass: 0.006, parent: `forearm_${s}`, joint: { kind: "cone", swing: 0.9, twist: 0.4 } },
     { name: `thigh_${s}`, bone: `thigh_${s}`, from: `thigh_${s}`, to: `calf_${s}`, r: 0.045, mass: 0.1, parent: "pelvis", joint: { kind: "cone", swing: 1.1, twist: 0.5 } },
     { name: `calf_${s}`, bone: `calf_${s}`, from: `calf_${s}`, to: `foot_${s}`, r: 0.032, mass: 0.0465, parent: `thigh_${s}`, joint: { kind: "hinge", bendsTo: "back", max: 2.5 } },
-    { name: `foot_${s}`, bone: `foot_${s}`, from: `foot_${s}`, to: `ball_${s}`, extend: 0.025, r: 0.025, mass: 0.0145, parent: `calf_${s}`, joint: { kind: "cone", swing: 0.5, twist: 0.2 } },
+    { name: `foot_${s}`, bone: `foot_${s}`, from: `foot_${s}`, to: `ball_${s}`, extend: 0.025, heel: 0.025, r: 0.025, mass: 0.0145, parent: `calf_${s}`, joint: { kind: "cone", swing: 0.5, twist: 0.2 } },
   );
 }
 /** pairs of parts that touch and so mustn't collide with each other (besides parent and child) */
-const NO_COLLIDE: [string, string][] = [["thigh_l", "thigh_r"], ["upperarm_l", "head"], ["upperarm_r", "head"], ["upperarm_l", "spine"], ["upperarm_r", "spine"], ["thigh_l", "spine"], ["thigh_r", "spine"]];
+const NO_COLLIDE: [string, string][] = [["hand_l", "thigh_l"], ["hand_r", "thigh_r"], ["hand_l", "pelvis"], ["hand_r", "pelvis"], ["thigh_l", "thigh_r"], ["upperarm_l", "head"], ["upperarm_r", "head"], ["upperarm_l", "spine"], ["upperarm_r", "spine"], ["thigh_l", "spine"], ["thigh_r", "spine"]];
 
 /** Muscle groups, each with its own tone. */
 export type Region = "legs" | "spine" | "neck" | "arms";
@@ -71,6 +76,7 @@ const MUSCLE: Record<string, { region: Region; k: number }> = {
   spine: { region: "spine", k: 900 }, chest: { region: "spine", k: 700 }, head: { region: "neck", k: 160 },
   upperarm_l: { region: "arms", k: 130 }, upperarm_r: { region: "arms", k: 130 },
   forearm_l: { region: "arms", k: 60 }, forearm_r: { region: "arms", k: 60 },
+  hand_l: { region: "arms", k: 20 }, hand_r: { region: "arms", k: 20 },
   thigh_l: { region: "legs", k: 1100 }, thigh_r: { region: "legs", k: 1100 },
   calf_l: { region: "legs", k: 1100 }, calf_r: { region: "legs", k: 1100 },
   foot_l: { region: "legs", k: 300 }, foot_r: { region: "legs", k: 300 },
@@ -119,6 +125,34 @@ export interface RagdollOptions {
   velocity?: V3;
   /** keep the parts awake (an active ragdoll's muscles keep working) */
   awake?: boolean;
+  /**
+   * Each part's capsule radius in metres, measured from this person's own body (see
+   * Character.partRadii); parts not given use a share of the height.
+   */
+  radii?: ReadonlyMap<string, number>;
+}
+
+/** The parts (which bone each moves, and where its capsule runs): for measuring a body. */
+export const PART_SHAPES: readonly PartDef[] = PARTS;
+
+/**
+ * Where a part's capsule runs, from the bones as they are now: `from` to `to`, carried on past `to`
+ * by `extend`, and for a foot started at the heel (down to the ball's height and back from the ankle).
+ */
+export function partSegment(def: PartDef, get: (n: string) => THREE.Object3D, H: number, a: THREE.Vector3, b: THREE.Vector3): void {
+  get(def.from).getWorldPosition(a);
+  get(def.to).getWorldPosition(b);
+  if (def.extend) {
+    const d = b.clone().sub(a);
+    if (d.lengthSq() > 1e-8) b.addScaledVector(d.normalize(), def.extend * H);
+  }
+  if (def.heel) {
+    // the ankle sits above the heel: move the start down towards the sole and back
+    const d = b.clone().sub(a).setY(0);
+    const drop = (a.y - b.y) * 0.75;
+    a.y -= drop;
+    if (d.lengthSq() > 1e-8) a.addScaledVector(d.normalize(), -def.heel * H);
+  }
 }
 
 export class Ragdoll {
@@ -161,14 +195,13 @@ export class Ragdoll {
     const byName = new Map<string, Part>();
     let total = 0;
     PARTS.forEach((def, i) => {
-      get(def.from).getWorldPosition(A);
-      get(def.to).getWorldPosition(B);
+      partSegment(def, get, H, A, B);
       D.subVectors(B, A);
       let len = D.length();
       if (len < 1e-4) D.set(0, 1, 0), len = 0.05;
       D.divideScalar(len);
-      if (def.extend) { B.addScaledVector(D, def.extend * H); len += def.extend * H; }
-      const r = def.r * H;
+      // the measured radius, within reason of the usual one (a stray vertex can't make a barrel)
+      const r = THREE.MathUtils.clamp(o.radii?.get(def.name) ?? def.r * H, def.r * H * 0.7, def.r * H * 1.8);
       M.addVectors(A, B).multiplyScalar(0.5);
       Q.setFromUnitVectors(Y, D);
       const mass = Math.max(0.5, def.mass * o.mass);

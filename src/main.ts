@@ -141,11 +141,10 @@ async function start(): Promise<void> {
     physicsView: on => { physicsView.visible = on; },
     readout: on => { hud.visible = on; },
     changed: () => world.setGravity(settings.gravity),
-    mixamo: on => player.useMixamo(on),
     trip: () => player.trip(),
     ball: (heavy, atYou) => throwBall(heavy, atYou),
     clearBalls: () => balls.clear(),
-  }, player.mixamoClips.map(g => `${g}`));
+  });
 
   const clips = [...assets.clips.keys()].filter(n => n !== "A_TPose").sort();
   const panel = createPanel(app, clips, {
@@ -202,7 +201,8 @@ async function start(): Promise<void> {
   crowd.fight = settings.fight;
   crowd.foe = {
     at: player.character.root.position,
-    get down() { return !!player.active || player.gettingUp > 0; },
+    // (staggering about on your feet isn't down: they keep at you)
+    get down() { return (!!player.active && player.active.state !== "balance") || player.gettingUp > 0; },
     head: out => {
       const h = player.character.bone("Head");
       return h ? h.getWorldPosition(out).add(new THREE.Vector3(0, 0.08 * player.params.height / 175, 0)) : out.copy(player.character.root.position).setY(1.6);

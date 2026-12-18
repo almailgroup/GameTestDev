@@ -48,6 +48,17 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   react to their hits the same way. Punches also knock crates and barrels about.
 - **The crowd uses the same Mixamo clips:** the walk, the run, the punches, the hit reactions and
   the get-ups.
+- **Animation quality** (for you and everyone in the crowd):
+  - **Smooth transitions** (`Character.transition`): changing clip uses *dead blending*, a form of
+    inertialization. The old pose carries on the way it was moving, slowing down, while the new
+    clip blends in over it, so nothing snaps or freezes. `PoseBlender` does the same for layers
+    drawn over the animation (a punch starting, a hit's flinch).
+  - **Feet that stay put:** people near the camera get foot placement and locking too, and they
+    speed up and slow down like a person, with their walk or run playing at the rate that matches
+    their speed. Foot placement runs last, after punches and hit reactions.
+  - **Nothing through the floor:** the physics body's capsules are sized from each person's own
+    skin, hands are physics parts, and feet start at the heel. `GroundClamp` lifts the body and
+    bends an arm or leg off the floor when a clip (a get-up, say) would put it through.
 - **Bodies that react with physics** (our own active ragdoll, the same idea as the euphoria
   technology behind GTA's reactions, built from scratch; `src/engine/ragdoll/ActiveRagdoll.ts`).
   Hit, barged into or tripped, a body becomes physics all the way through: a 14-part Jolt ragdoll
@@ -122,8 +133,8 @@ npm run mixamo -- <folder with the .fbx files>
 That writes `public/assets/characters/mixamo.glb`. A clip that loops gets `_Loop` added to its
 name. The raw `.fbx` files are git-ignored: Mixamo's terms don't allow sharing them as they are.
 The game uses `Standard_Walk_Loop` for walking and `Running_Loop` for running. To use a new clip for a gait,
-add it to `MIXAMO_CLIPS` in `src/engine/player/Player.ts`. The "Mixamo clips" box in the panel
-switches back to the built-in clips to compare.
+add it to `MIXAMO_CLIPS` in `src/engine/player/Player.ts`. (The built-in walk, jog and sprint are
+only a fallback for when no Mixamo clips are loaded.)
 
 ## Running it
 

@@ -19,7 +19,7 @@ describe("ragdoll", () => {
   it("falls down under gravity and comes to rest on the ground, every part above it", () => {
     const bones = skeleton();
     const r = new Ragdoll(world, bones, { mass: 75, facing: new THREE.Quaternion() });
-    expect(r.parts.length).toBe(14);
+    expect(r.parts.length).toBe(16);
     // a shove backwards at the chest
     r.hit({ x: 0, y: 0, z: -60 }, r.where("chest", new THREE.Vector3()));
     step(5, r);

@@ -22,15 +22,13 @@ export interface ToolEvents {
   ball(heavy: boolean, atYou: boolean): void;
   /** take the balls away */
   clearBalls(): void;
-  /** play the Mixamo clips where there are any (false: the built-in ones) */
-  mixamo(on: boolean): void;
   /** a setting changed (gravity needs passing on to the physics) */
   changed(): void;
 }
 
 interface Num { label: string; min: number; max: number; step: number; get(): number; set(v: number): void; show?(v: number): string }
 
-export function createTools(spots: { name: string; key: string }[], s: DevSettings, ev: ToolEvents, mixamo: string[] = []) {
+export function createTools(spots: { name: string; key: string }[], s: DevSettings, ev: ToolEvents) {
   const refreshers: (() => void)[] = [];
   const changed = () => { save(s); ev.changed(); };
 
@@ -63,8 +61,6 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
 
   const view = check("Show the physics (V)", false, v => ev.physicsView(v));
   const readout = check("Readout and speed graph", true, v => ev.readout(v));
-  const mixamoBox = check(`Mixamo clips (${mixamo.join(", ") || "none loaded"})`, mixamo.length > 0, v => ev.mixamo(v));
-  if (!mixamo.length) mixamoBox.box.disabled = true;
 
   const copyBtn = el("button", { class: "pn-btn pn-small", type: "button", onclick: async () => {
     const text = JSON.stringify(s, null, 2);
@@ -95,7 +91,6 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Speed of everything", slowOut), slow, el("span", { class: "pn-ends" }, el("span", {}, "slow motion"), el("span", {}, "normal"))),
       view.row,
       readout.row,
-      mixamoBox.row,
     ),
     section("Tuning",
       group("Moving",

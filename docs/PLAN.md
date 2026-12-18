@@ -292,6 +292,15 @@ hands over to the reflexes. Still to do there: the crowd's bodies following thei
 (they only have capsules until something happens to them), stumbling over things in your path,
 protect-head, roll, grab-ledge and writhe (§4.5), and a get-up for lying on the side.
 
+Animation and contact pass:
+- dead-blending transitions between clips and over layers
+- foot locking and speed-matched steps for the crowd
+- foot placement after every other layer
+- ragdoll capsules sized from each body's skin, with hands as parts and feet from the heel
+- a ground clamp for animations
+- light blows that push the body and rock the part hit, with the feet planted (the physics body
+  under your animation for you, a spring on the spine for the crowd)
+
 Fist fighting has started early, from Mixamo clips: a jab, cross and hook combo with the fist pulled
 onto the target by IK, hit reactions for the head and the body, crowd members who fight back with the
 same clips, and Mixamo get-ups from the back and from face down.

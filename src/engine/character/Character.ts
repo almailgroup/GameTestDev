@@ -4,11 +4,14 @@ import type { CharacterAssets } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams } from "./params";
+import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
 const LEG = ["calf_l", "calf_r", "foot_l", "foot_r"];
 const ARM = ["lowerarm_l", "lowerarm_r", "hand_l", "hand_r"];
 const SHOULDER = ["upperarm_l", "upperarm_r"];
+/** transitions: how fast the old pose's motion dies away (half-life 0.07 s) */
+const LAMBDA = Math.LN2 / 0.07;
 /** about how much of a person's height is leg */
 const LEG_SHARE = 0.47;
 
@@ -46,6 +49,23 @@ export class Character {
   private phases = new Map<string, number>();
   /** blending from a held pose (where a ragdoll left the body) into the animation */
   private recovering: { from: Map<THREE.Bone, { q: THREE.Quaternion; p: THREE.Vector3 }>; t: number; dur: number } | null = null;
+  /**
+   * Transitions (dead blending, an inertialization method): when the clip changes, the old pose keeps
+   * moving the way it was moving, slowing to a stop, and the new clip blends in over it. Nothing
+   * snaps, nothing freezes, and the new clip is in charge at once (no crossfade of two clips).
+   */
+  private inertia: { q: THREE.Quaternion[]; w: THREE.Vector3[]; p: THREE.Vector3; v: THREE.Vector3; t: number; dur: number } | null = null;
+  /** the bones the animation drives, and their last two poses as shown (for how fast they move) */
+  private animBones: THREE.Bone[] = [];
+  private shownQ: THREE.Quaternion[] = [];
+  private prevQ: THREE.Quaternion[] = [];
+  private shownP = new THREE.Vector3();
+  private prevP = new THREE.Vector3();
+  private shownDt = 0;
+  /** the pose as the mixer left it (the blend is undone before the mixer runs again) */
+  private pureQ: THREE.Quaternion[] = [];
+  private rawP = new THREE.Vector3();
+  private pureSet = false;
   /** the two clips blended by speed (walk and run), while that's what's playing */
   private blendPair: { a: THREE.AnimationAction; b: THREE.AnimationAction; names: [string, string]; fadeIn: number; fadeTime: number } | null = null;
 
@@ -112,6 +132,13 @@ export class Character {
     });
     this.body.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
+    this.animBones = [...this.bones.values()];
+    this.shownQ = this.animBones.map(b => b.quaternion.clone());
+    this.prevQ = this.animBones.map(b => b.quaternion.clone());
+    this.pureQ = this.animBones.map(b => b.quaternion.clone());
+    this.shownDt = 0;
+    this.inertia = null;
+    this.pureSet = false;
     this.sexBuilt = sex;
     this.speeds.clear();
     this.phases.clear();
@@ -139,19 +166,17 @@ export class Character {
   play(name: string, fade = 0.25, timeScale = 1, from = 0): void {
     const clip = this.assets.clips.get(name);
     if (!clip) return;
-    let fromBlend = false;
+    if (name === this.currentName && this.current && !this.blendPair) {
+      this.current.timeScale = timeScale;
+      return;
+    }
+    // the pose carries on from where it is and blends into the new clip (see `inertia`)
+    if (fade > 0) this.transition(fade);
     if (this.blendPair) {
-      // leaving the walk/run blend: both fade out from where they are, and the next clip fades in
-      const { a, b } = this.blendPair;
-      for (const x of [a, b]) x.fadeOut(fade); // (held where it is: a body coming to a stop takes no more steps)
+      for (const x of [this.blendPair.a, this.blendPair.b]) x.stop();
       this.blendPair = null;
       this.current = null;
       this.currentName = "";
-      fromBlend = fade > 0;
-    }
-    if (name === this.currentName && this.current) {
-      this.current.timeScale = timeScale;
-      return;
     }
     const next = this.mixer.clipAction(clip);
     next.reset();
@@ -163,9 +188,7 @@ export class Character {
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     next.clampWhenFinished = once;
     next.play();
-    if (fromBlend) next.fadeIn(fade);
-    else if (this.current && fade > 0) this.current.crossFadeTo(next, fade, false);
-    else this.current?.stop();
+    if (this.current && this.current !== next) this.current.stop();
     this.current = next;
     this.currentName = name;
   }
@@ -181,9 +204,9 @@ export class Character {
     if (!ca || !cb) return;
     let pair = this.blendPair;
     if (!pair || pair.names[0] !== a || pair.names[1] !== b) {
-      const old = this.current;
-      if (pair) for (const x of [pair.a, pair.b]) x.fadeOut(fade);
-      else if (old) old.fadeOut(fade);
+      if (fade > 0) this.transition(fade);
+      if (pair) for (const x of [pair.a, pair.b]) x.stop();
+      else this.current?.stop();
       const make = (clip: THREE.AnimationClip) => {
         const x = this.mixer.clipAction(clip);
         x.reset();
@@ -193,7 +216,7 @@ export class Character {
         x.play();
         return x;
       };
-      pair = this.blendPair = { a: make(ca), b: make(cb), names: [a, b], fadeIn: fade > 0 ? 0 : 1, fadeTime: fade };
+      pair = this.blendPair = { a: make(ca), b: make(cb), names: [a, b], fadeIn: 1, fadeTime: fade };
       this.current = null;
     }
     this.currentName = w < 0.5 ? a : b;
@@ -250,6 +273,59 @@ export class Character {
     this.recovering = { from, t: 0, dur: Math.max(0.01, dur) };
   }
 
+  /**
+   * How thick each ragdoll part is on this body, measured from the skin as it is now: for each part
+   * (a capsule from bone `from` to bone `to`), the distance from that line to the skin around it
+   * (the vertices its bones move), taking a high share of them so the capsule holds the skin out of
+   * the floor. The trunk takes a lower share (it's flatter than round). Metres.
+   */
+  partRadii(shapes: readonly PartDef[]): Map<string, number> {
+    this.root.updateMatrixWorld(true);
+    const H = this.params.height / 100;
+    const partOf = new Map(shapes.map(s => [s.bone, s.name]));
+    const owner = new Map<string, string>();
+    for (const b of this.bones.values()) {
+      let x: THREE.Object3D | null = b;
+      while (x && !partOf.has(x.name)) x = x.parent;
+      if (x) owner.set(b.name, partOf.get(x.name)!);
+    }
+    const seg = new Map<string, { a: THREE.Vector3; b: THREE.Vector3 }>();
+    for (const s of shapes) {
+      if (!this.bones.get(s.from) || !this.bones.get(s.to)) continue;
+      const a = new THREE.Vector3(), b = new THREE.Vector3();
+      partSegment(s, n => this.bones.get(n)!, H, a, b);
+      seg.set(s.name, { a, b });
+    }
+    const dists = new Map<string, number[]>();
+    const v = new THREE.Vector3(), line = new THREE.Line3(), near = new THREE.Vector3();
+    for (const m of this.meshes) {
+      const pos = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
+      if (!pos || !si || !sw) continue;
+      for (let i = 0; i < pos.count; i += 3) {
+        let bi = 0, bw = -1;
+        for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
+        const part = owner.get(m.skeleton.bones[bi]?.name ?? "");
+        const sg = part ? seg.get(part) : undefined;
+        if (!part || !sg) continue;
+        m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+        line.set(sg.a, sg.b).closestPointToPoint(v, true, near);
+        let list = dists.get(part);
+        if (!list) dists.set(part, (list = []));
+        list.push(near.distanceTo(v));
+      }
+    }
+    const out = new Map<string, number>();
+    // the trunk is flatter than round (a lower share: it may press in a little at the sides); the
+    // head, hands and feet are what show going through a floor (nearly all of them)
+    const share = (part: string) => (part === "pelvis" || part === "spine" || part === "chest" ? 0.9 : part === "head" ? 0.99 : /^(hand|foot)/.test(part) ? 0.97 : 0.92);
+    for (const [part, list] of dists) {
+      if (list.length < 8) continue;
+      list.sort((a, b) => a - b);
+      out.set(part, list[Math.floor((list.length - 1) * share(part))]!);
+    }
+    return out;
+  }
+
   /** The bones by name (for a ragdoll to move). */
   get boneMap(): ReadonlyMap<string, THREE.Bone> {
     return this.bones;
@@ -283,14 +359,47 @@ export class Character {
     if (this.current) this.current.timeScale = v;
   }
 
+  /** Start a transition: from the pose as shown, moving as it moves, into whatever plays next. */
+  transition(dur: number): void {
+    if (!this.animBones.length) return;
+    const dt = this.shownDt;
+    const w = this.animBones.map((_, i) => {
+      if (dt <= 0) return new THREE.Vector3();
+      // angular velocity (local), from the last two poses shown
+      const d = this.shownQ[i]!.clone().multiply(this.prevQ[i]!.clone().invert());
+      if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+      const sinH = Math.hypot(d.x, d.y, d.z);
+      if (sinH < 1e-6) return new THREE.Vector3();
+      const ang = 2 * Math.atan2(sinH, d.w);
+      return new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(Math.min(ang / dt, 25) / sinH);
+    });
+    const v = dt > 0 ? this.shownP.clone().sub(this.prevP).divideScalar(dt) : new THREE.Vector3();
+    if (v.length() > 6) v.setLength(6);
+    this.inertia = { q: this.shownQ.map(q => q.clone()), w, p: this.shownP.clone(), v, t: 0, dur: Math.max(0.02, dur) };
+  }
+
+  /** true while a transition is blending */
+  get transitioning(): boolean {
+    return this.inertia !== null;
+  }
+
   update(dt: number): void {
-    const pair = this.blendPair;
-    if (pair && pair.fadeIn < 1) pair.fadeIn = Math.min(1, pair.fadeIn + dt / Math.max(1e-3, pair.fadeTime));
+    // the transition's blend comes off first: the mixer only writes values that changed
+    // (and anything else drawn over the pose since: start from what the mixer last wrote)
+    const pelvis = this.bones.get("pelvis");
+    if (this.pureSet) {
+      for (let i = 0; i < this.animBones.length; i++) this.animBones[i]!.quaternion.copy(this.pureQ[i]!);
+      pelvis?.position.copy(this.rawP);
+    }
     this.mixer.update(dt);
     this.proportions();
-    // longer legs stand the hips higher
-    const pelvis = this.bones.get("pelvis");
-    if (pelvis) pelvis.position.multiplyScalar(this.legK);
+    if (pelvis) {
+      this.rawP.copy(pelvis.position);
+      // longer legs stand the hips higher
+      pelvis.position.multiplyScalar(this.legK);
+    }
+    for (let i = 0; i < this.animBones.length; i++) this.pureQ[i]!.copy(this.animBones[i]!.quaternion);
+    this.pureSet = true;
     const r = this.recovering;
     if (r) {
       r.t += dt;
@@ -304,6 +413,40 @@ export class Character {
         b.position.lerpVectors(f.p, tp, e);
       }
       if (k >= 1) this.recovering = null;
+    }
+    const tr = this.inertia;
+    if (tr) {
+      tr.t += dt;
+      const x = Math.min(1, tr.t / tr.dur);
+      // the new clip comes in smoothly (zero speed and acceleration of the blend at both ends)
+      const e = x * x * x * (x * (x * 6 - 15) + 10);
+      // the old pose's motion, slowing to a stop (half-life HALF): how far it has turned by now
+      const tau = (1 - Math.exp(-LAMBDA * tr.t)) / LAMBDA;
+      const ext = new THREE.Quaternion(), turn = new THREE.Quaternion(), axis = new THREE.Vector3();
+      for (let i = 0; i < this.animBones.length; i++) {
+        const b = this.animBones[i]!, w = tr.w[i]!;
+        const sp = w.length();
+        if (sp > 1e-6) {
+          axis.copy(w).divideScalar(sp);
+          turn.setFromAxisAngle(axis, sp * tau);
+          ext.multiplyQuaternions(turn, tr.q[i]!);
+        } else ext.copy(tr.q[i]!);
+        b.quaternion.slerpQuaternions(ext, b.quaternion.clone(), e);
+      }
+      if (pelvis) {
+        const from = tr.p.clone().addScaledVector(tr.v, tau);
+        pelvis.position.lerpVectors(from, pelvis.position.clone(), e);
+      }
+      if (x >= 1) this.inertia = null;
+    }
+    // the pose as shown, for the next transition's start
+    if (dt > 0) {
+      for (let i = 0; i < this.animBones.length; i++) {
+        this.prevQ[i]!.copy(this.shownQ[i]!);
+        this.shownQ[i]!.copy(this.animBones[i]!.quaternion);
+      }
+      if (pelvis) { this.prevP.copy(this.shownP); this.shownP.copy(pelvis.position); }
+      this.shownDt = dt;
     }
   }
 
@@ -332,7 +475,9 @@ export class Character {
     const samples: { y: number; z: number }[][] = [];
     for (let i = 0; i <= N; i++) {
       probe.setTime((clip.duration * i) / N);
-      this.update(0);
+      // (not update(): that would put the shown pose back over the probe's)
+      this.proportions();
+      this.bones.get("pelvis")?.position.multiplyScalar(this.legK);
       this.root.updateMatrixWorld(true);
       samples.push([fl, fr].map(b => { const v = b.getWorldPosition(new THREE.Vector3()); return { y: v.y, z: v.z }; }));
     }

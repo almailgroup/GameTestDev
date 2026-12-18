@@ -83,6 +83,8 @@ export class Punch {
   private since = 9;
   /** another click came in during this punch: throw the next one straight after */
   private queued = false;
+  /** counts the punches started (a change means the arms are about to move off somewhere new) */
+  starts = 0;
   private readonly saved = new Map<THREE.Object3D, THREE.Quaternion>();
   /** the clip moves (null: made from the bones) */
   private moves: ClipMove[] | null = null;
@@ -158,6 +160,7 @@ export class Punch {
       this.checked = false;
       this.queued = false;
       if (!this.prev) this.weight = 0;
+      this.starts++;
       return;
     }
     if (this.busy) { this.queued = true; return; }
@@ -325,7 +328,8 @@ export class Punch {
     // around the moment the fist is furthest out, steer it onto the target
     if (m && this.busy && aim) {
       const k = m.info;
-      const width = 0.12 * Math.max(1, m.rateIn * 0.6);
+      // (wide enough that the arm is eased onto the target, not yanked)
+      const width = 0.2 * Math.max(1, m.rateIn * 0.6);
       const bell = Math.exp(-(((this.ct - k.contact) / width) ** 2)) * this.weight;
       const upper = c.bone(`upperarm_${this.side}`), lowerArm = c.bone(`lowerarm_${this.side}`), hand = c.bone(`hand_${this.side}`);
       if (upper && lowerArm && hand && bell > 0.01) {

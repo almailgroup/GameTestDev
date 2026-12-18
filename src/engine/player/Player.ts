@@ -7,6 +7,9 @@ import { Character } from "../character/Character";
 import type { BodyParams } from "../character/params";
 import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
 import type { PhysicsWorld } from "../physics/PhysicsWorld";
+import { PoseBlender } from "../animation/PoseBlender";
+import { PART_SHAPES } from "../ragdoll/Ragdoll";
+import { GroundClamp } from "../animation/GroundClamp";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
 import {
@@ -47,6 +50,8 @@ const COYOTE = 0.12;
 const BUFFER = 0.12;
 /** landing harder than this (m/s) plays the landing and slows you for a moment */
 const HARD_LANDING = 5;
+/** how quickly a shove from a blow is soaked up, m/s² */
+const SHOVE_STOP = 3;
 
 export class Player {
   readonly character: Character;
@@ -111,6 +116,26 @@ export class Player {
   /** a hit taken standing: its clip over the body, how far in, and how fast it plays */
   private react: { pose: ClipPose; t: number; rate: number } | null = null;
   private readonly reactLayer = new ClipLayer();
+  /** smooths sudden changes in the layers over the animation (punches, flinches) */
+  private blender: PoseBlender | null = null;
+  private blenderFor: THREE.Bone | undefined;
+  private punchStarts = 0;
+  /** a blow's push on the whole body, m/s on the ground (x, z) */
+  private readonly shove = new THREE.Vector2();
+  private clampFor: Character | null = null;
+  private clamper: GroundClamp | null = null;
+  private get clamp(): GroundClamp {
+    if (!this.clamper || this.clampFor !== this.character) { this.clamper = new GroundClamp(this.character); this.clampFor = this.character; }
+    return this.clamper;
+  }
+  private get smooth(): PoseBlender {
+    const c = this.character, pelvis = c.bone("pelvis");
+    if (!this.blender || this.blenderFor !== pelvis) {
+      this.blender = new PoseBlender([...c.boneMap.values()]);
+      this.blenderFor = pelvis;
+    }
+    return this.blender;
+  }
   /** while the body is physics (a big fall, a trip, a big knock) */
   get active(): ActiveRagdoll | null {
     return this.rag.state === "animated" ? null : this.rag;
@@ -155,6 +180,7 @@ export class Player {
       pose: c.clip("Idle_Loop"),
       settings: this.reflexes,
       start: "animated",
+      radii: c.partRadii(PART_SHAPES),
     });
     rag.getsUpFaceDown = this.getsUpFaceDown;
     return rag;
@@ -264,7 +290,8 @@ export class Player {
     this.punch.cancel();
     this.punch.undo();
     if (this.balance >= 1) {
-      const out = part === "head" && stun > 1.05 ? "knockout" : "fall";
+      // only a really heavy blow to the head knocks you out; otherwise you go down trying to save it
+      const out = part === "head" && stun > 1.6 ? "knockout" : "fall";
       this.balance = 0;
       this.goPhysical("balance");
       this.rag.hit(j, at, 1);
@@ -277,10 +304,15 @@ export class Player {
       this.rag.hit(j, at, Math.min(0.85, stun));
       return "stagger";
     }
-    // taken standing: the clip, and rocked back a little
+    // taken standing: the clip; the part hit gives to the blow (the body under the animation is
+    // physics, and is pushed there), and the whole body is shoved back with the blow's momentum,
+    // the feet staying where they are (and stepping if it's far enough to need it)
     this.react = { pose: new ClipPose(clip), t: 0, rate: 1.15 };
-    m.vx += (j.x / c.mass) * 0.6;
-    m.vz += (j.z / c.mass) * 0.6;
+    this.smooth.start(0.15);
+    this.rag.nudge({ x: j.x * 0.5, y: j.y * 0.5, z: j.z * 0.5 }, at, THREE.MathUtils.clamp(0.35 + stun, 0, 0.9));
+    this.shove.x += j.x / c.mass;
+    this.shove.y += j.z / c.mass;
+    void m;
     return "flinch";
   }
 
@@ -306,6 +338,7 @@ export class Player {
     this.react = null;
     this.punch.cancel();
     this.punch.undo();
+    this.blender?.reset();
     this.aimPoint = null;
     this.action = "physical";
   }
@@ -398,7 +431,10 @@ export class Player {
     const jump = canJump ? jumpSpeed(c.mass, this.world.gravity, this.tuning) : 0;
     this.prev.set(b.position.x, b.position.y, b.position.z);
     // coyote time: a jump just after running off an edge still counts
-    const jumped = b.step(dt, m.vx, m.vz, jump, this.sinceGround > 0);
+    // a blow's shove carries the body on top of where you're going, dying away (the legs absorb it)
+    const jumped = b.step(dt, m.vx + this.shove.x, m.vz + this.shove.y, jump, this.sinceGround > 0);
+    const sv = this.shove.length();
+    if (sv > 0) this.shove.multiplyScalar(Math.max(0, sv - SHOVE_STOP * dt) / sv);
     if (jumped) { this.jumpBuffer = 0; this.jumpTimer = 0.25; this.sinceGround = COYOTE; }
     this.cur.set(b.position.x, b.position.y, b.position.z);
 
@@ -468,13 +504,9 @@ export class Player {
     this.rag.undoOverlay();
     this.reactLayer.undo();
     this.ik.undo();
+    this.clamp.undo();
     this.punch.undo();
     c.update(dt);
-
-    // feet on the ground (fade out in the air)
-    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" ? 1 : 0;
-    this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
-    this.ik.apply(ground, this.ikWeight, dt, this.feet);
 
     // the punch: arms over the animation; at full stretch, see what the fist hit
     const fwd = new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading));
@@ -482,6 +514,8 @@ export class Player {
       this.aimPoint = this.punch.busy && this.aim ? this.aim(c.root.position, fwd, this.punch.reach(c)) : null;
     }
     const landed = this.punch.update(dt);
+    // a punch starting (or the next in a combo) blends in from wherever the arms are going
+    if (this.punch.starts !== this.punchStarts) { this.punchStarts = this.punch.starts; this.smooth.start(0.16); }
     // standing still, the whole body throws it; moving, only the upper body
     const still = 1 - THREE.MathUtils.clamp(Math.hypot(m.vx, m.vz) / Math.max(0.3, 0.6 * this.gaits.walk), 0, 1);
     this.punch.apply(c, this.aimPoint, still);
@@ -494,6 +528,13 @@ export class Player {
       this.reactLayer.apply(c.boneMap, r.pose, r.t, w, w * 0.5);
       if (r.t >= len * 0.85) this.react = null;
     }
+    // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
+    this.smooth.apply(dt);
+    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" ? 1 : 0;
+    this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
+    this.ik.apply(ground, this.ikWeight, dt, this.feet);
+    // nothing through the floor (a get-up's hands and knees, a foot on a slope)
+    this.clamp.apply(ground, dt);
     if (landed && this.onPunch) {
       const fist = this.punch.fist(c, new THREE.Vector3());
       const toward = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
@@ -559,7 +600,7 @@ export class Player {
     // below a walk, don't let the steps get absurdly slow (as playRate's floor)
     const cycles = Math.max(speed, 0.4 * g.walk) / stride;
     this.stepPhase = (this.stepPhase + cycles * dt) % 1;
-    c.blend(this.clips.walk, this.clips.sprint, w, this.stepPhase, 0.22);
+    c.blend(this.clips.walk, this.clips.sprint, w, this.stepPhase, 0.12);
   }
 
   dispose(): void {
