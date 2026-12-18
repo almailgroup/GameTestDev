@@ -237,7 +237,8 @@ export class MotionMatcher {
       q[6 + i * 2] = db.norm(6 + i * 2, Math.sin(a));
       q[6 + i * 2 + 1] = db.norm(7 + i * 2, Math.cos(a));
     });
-    const r = db.search(q, current);
+    // a clip running out must be left: not for its own last moments (they'd hold its final pose)
+    const r = force ? db.search(q, -1, c => c === this.clip) : db.search(q, current);
     this.cost = r.currentCost;
     if (r.row < 0) return;
     const ci = db.clipOf[r.row]!;

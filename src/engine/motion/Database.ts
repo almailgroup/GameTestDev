@@ -27,7 +27,7 @@ export const GROUPS = [
   { name: "hip speed", at: 24, size: 3, weight: 1.0 },
 ] as const;
 /** how far from the end of a clip that plays once a search may still land (s) */
-const END_MARGIN = 0.2;
+const END_MARGIN = 0.5;
 
 export interface Rig {
   /** from the model's space to the root bone's parent */

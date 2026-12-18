@@ -112,6 +112,10 @@ describe("motion matcher", async () => {
     expect(Math.abs(p.z - z)).toBeLessThan(0.05);
     run(3, 1.95, 0, Math.PI / 2);
     expect(p.x).toBeGreaterThan(3);
+    // a run, then letting go: it stops, and ends standing (not frozen at the end of a stop or turn clip)
+    run(3, 4.86, 0, Math.PI / 2);
+    run(4, 0, 0, p.yaw);
+    expect(mm.clipName).toMatch(/Idle/);
     expect(Math.abs(Math.atan2(Math.sin(p.yaw - Math.PI / 2), Math.cos(p.yaw - Math.PI / 2)))).toBeLessThan(0.15);
   });
 });
