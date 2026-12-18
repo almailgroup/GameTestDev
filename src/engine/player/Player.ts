@@ -18,6 +18,7 @@ import { CrouchPose } from "../animation/CrouchPose";
 import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle";
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
+import { AimOffset } from "../animation/AimOffset";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
 import { MATCH, crouchDatabase, locomotionDatabase, matchDatabase, MotionMatcher, type MoveStyle, type RootStep } from "../motion/Matcher";
 import { rootAt, type MotionDatabase } from "../motion/Database";
@@ -213,6 +214,9 @@ export class Player {
   reflexes: ReflexSettings = REFLEXES;
   /** seconds of getting up left (no control until it's done) */
   gettingUp = 0;
+  /** aiming up (+) or down, radians (set from the camera) */
+  aimPitch = 0;
+  private aimLayer: AimOffset | null = null;
   /** a get-up that ends on the move: its clip's root motion carries the body */
   private getupMove: { clip: THREE.AnimationClip; t: number; rate: number; heading: number } | null = null;
   /** finds what's in front (for climbing); set by the world */
@@ -977,6 +981,13 @@ export class Player {
     }
     // a knock still rocking the upper body
     this.spring?.apply(dt);
+    // aiming: the sample's aim offsets turn the chest, head and arms to where you aim
+    {
+      const aimOn = !!this.intent.aim && this.intent.aimYaw !== undefined && !this.active && this.action !== "getup" && !this.traverse && !this.slide;
+      let dy = aimOn ? this.intent.aimYaw! - this.move.heading : 0;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      (this.aimLayer ??= new AimOffset(c)).apply(aimOn, dy, this.aimPitch, this.crouched, dt);
+    }
     // something flying at you: look at it, and cover up if it's about to hit (not mid-punch)
     this.aware.see(this.punch.busy || this.action === "getup" ? [] : this.threats, this.world.gravity, dt);
     this.aware.apply(dt);

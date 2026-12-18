@@ -337,6 +337,8 @@ async function start(): Promise<void> {
       aim: ctl.aim > 0.3,
       aimYaw: Math.atan2(fx, fz),
     });
+    // the camera's tilt as an aim up or down (its resting tilt counts as level)
+    player.aimPitch = -(follow.pitch - 0.22);
     if (ctl.punch && !paused) player.attack();
     if (ctl.crouch && !paused) player.toggleCrouch();
     if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyF"));
