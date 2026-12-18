@@ -19,6 +19,8 @@ export interface Controls {
   punch: boolean;
   /** pressed this frame */
   jump: boolean;
+  /** crouch / stand up: pressed this frame (C, or the left stick pressed in) */
+  crouch: boolean;
   /** radians to turn the camera this frame */
   lookX: number;
   lookY: number;
@@ -48,7 +50,7 @@ export type PadButton = keyof typeof PAD;
 /** What each controller button does, for the help line. */
 export const PAD_HELP: [string, string][] = [
   ["LS", "move (press: run)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (camera in)"],
-  ["A", "jump"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
+  ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
   ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "help"], ["Menu", "pause"],
 ];
 
@@ -278,6 +280,7 @@ export class Input {
     if (len > 1) { mx /= len; my /= len; }
     let sprint = k.has("ShiftLeft") || k.has("ShiftRight");
     let jump = this.pressed.has("Space");
+    let crouch = this.pressed.has("KeyC");
     let punch = this.punches > 0;
     this.punches = 0;
     let lookX = this.lookX, lookY = this.lookY;
@@ -292,16 +295,17 @@ export class Input {
       const speed = STICK_LOOK * (1 + (RAMP - 1) * this.ramp * this.ramp) * r.m * dt;
       if (r.m > 0) { lookX += (r.x / r.m) * r.m * speed; lookY += (r.y / r.m) * r.m * speed * 0.65; }
       sprint ||= this.padHeld("RT") || this.padHeld("LS");
+      // (crouch goes on the left stick press once the player uses it)
       punch ||= this.padTapped("X") || this.padTapped("RB");
       jump ||= this.padTapped("A");
       aim = Math.max(0, (this.padValue("LT") - 0.1) / 0.9);
     }
 
     const out: Controls = this.gameplay && this.phoneMode
-      ? { moveX: mx, moveY: my, sprint: false, punch: false, jump: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }
+      ? { moveX: mx, moveY: my, sprint: false, punch: false, jump: false, crouch: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }
       : this.gameplay
-      ? { moveX: mx, moveY: my, sprint, punch, jump, lookX, lookY, zoom: this.zoom, aim, device: this.device }
-      : { moveX: 0, moveY: 0, sprint: false, punch: false, jump: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
+      ? { moveX: mx, moveY: my, sprint, punch, jump, crouch, lookX, lookY, zoom: this.zoom, aim, device: this.device }
+      : { moveX: 0, moveY: 0, sprint: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
     this.lookX = this.lookY = this.zoom = 0;
     return out;
   }
