@@ -62,6 +62,53 @@ async function body(loader: GLTFLoader, sex: Sex, file: string): Promise<Body> {
   return { sex, scene: gltf.scene, height: top, marks: landmarks(meshes[0]!) };
 }
 
+/**
+ * Clips from Epic's Game Animation Sample, moved onto the game's skeleton by tools/import-ue.mjs:
+ * the groups listed in ue/index.json. Each clip's userData holds what the converter kept with it
+ * (see UnrealClipData). Optional: the game runs without them.
+ */
+async function loadUnrealClips(loader: GLTFLoader): Promise<THREE.AnimationClip[]> {
+  let groups: string[] = [];
+  try {
+    const r = await fetch(url("ue/index.json"));
+    if (r.ok) groups = ((await r.json()) as { groups?: string[] }).groups ?? [];
+  } catch {
+    return [];
+  }
+  const files = await Promise.all(groups.map(g => loader.loadAsync(url(`ue/${g}.glb`)).catch(() => null)));
+  const out: THREE.AnimationClip[] = [];
+  for (const gltf of files) {
+    if (!gltf) continue;
+    const json = gltf.parser.json as { animations?: { name?: string; extras?: Record<string, unknown> }[] };
+    const extras = new Map((json.animations ?? []).map(a => [a.name, a.extras ?? {}]));
+    for (const c of gltf.animations) {
+      c.userData = { ...(extras.get(c.name) ?? {}) };
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+/** What tools/import-ue.mjs keeps with each Unreal clip (in clip.userData). */
+export interface UnrealClipData {
+  source: "ue-gasp";
+  /** the folder it came from in the sample (Traversal/Mantle, Run, Crouch ...) */
+  folder?: string;
+  /** average travel over the clip, m/s */
+  speed: number;
+  loops: boolean;
+  /** the root's path: positions (x, y, z per frame, metres, +z forward) and turn (radians) */
+  root: { p: number[]; yaw: number[] };
+  fps: number;
+  /** foot sync markers: [name, time] */
+  sync?: [string, number][];
+  /** when each foot is planted: [on, off] times */
+  contact_l?: [number, number][];
+  contact_r?: [number, number][];
+  /** motion-warping windows (traversal moves): which target, when */
+  warps?: { target: string; start: number; end: number; ignoreZ: boolean; kind: string }[];
+}
+
 let loading: Promise<CharacterAssets> | null = null;
 
 export function loadCharacters(): Promise<CharacterAssets> {
@@ -76,6 +123,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
     ]);
     const clips = new Map(anims.animations.map(c => [c.name, c]));
     for (const c of mixamo?.animations ?? []) clips.set(c.name, c);
+    for (const c of await loadUnrealClips(loader)) clips.set(c.name, c);
     return { bodies: { female, male }, clips };
   })();
   return loading;
