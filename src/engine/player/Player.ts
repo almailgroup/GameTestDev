@@ -598,7 +598,8 @@ export class Player {
     if (matching && mm) {
       if (!this.matching) mm.reset(b.position.x, b.position.z, m.heading, m.vx, m.vz, this.matchStart());
       const asked = Math.hypot(wx, wz);
-      const yaw = asked > 0.05 ? Math.atan2(wx, wz) : mm.face.yaw;
+      // (letting go: keep facing the way you are, and let a turn under way settle, not swing back)
+      const yaw = asked > 0.05 ? Math.atan2(wx, wz) : m.heading;
       // the clips' own paces for a walk and a run (so a full walk or run is exactly the loop's speed)
       const k = asked > 1e-4 ? this.matchSpeed(asked) / asked : 0;
       mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, this.matchScale, this.rootStep);
