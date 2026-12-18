@@ -62,8 +62,13 @@ describe("traversal", () => {
     const at = move.at(0.6, new THREE.Vector3());
     expect(at.y).toBeCloseTo(1.3, 3);
     expect(at.z).toBeCloseTo(0.6, 3);
-    // before the window: the clip as recorded
-    expect(move.at(0.1, new THREE.Vector3()).y).toBeCloseTo(1 / 6, 3);
+    // on the way: the clip's own motion, stretched to fit (it rises 1.3 m where it rose 1 m)
+    expect(move.at(0.1, new THREE.Vector3()).y).toBeCloseTo(1.3 / 6, 3);
+    // and never past the wall before it's up
+    for (let t = 0; t <= 0.6; t += 0.05) {
+      const p = move.at(t, new THREE.Vector3());
+      if (p.y < 1.2) expect(p.z).toBeLessThanOrEqual(0.6 + 1e-6);
+    }
     // after it: still on top, carrying on forward
     const end = move.at(1, new THREE.Vector3());
     expect(end.y).toBeCloseTo(1.3, 3);

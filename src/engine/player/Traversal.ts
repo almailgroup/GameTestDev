@@ -51,7 +51,8 @@ export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: numbe
   return best;
 }
 
-interface Window { start: number; end: number; offset: THREE.Vector3 }
+/** a stretch of the move that ends at a target: the clip's root between `from` and `end`, scaled to reach `to` */
+interface Segment { from: number; end: number; a: THREE.Vector3; to: THREE.Vector3; rawA: THREE.Vector3; scale: THREE.Vector3; add: THREE.Vector3 }
 
 /** One traversal move under way: where the body is, each step, until it's done. */
 export class TraversalMove {
@@ -59,7 +60,7 @@ export class TraversalMove {
   readonly duration: number;
   private readonly start: THREE.Vector3;
   private readonly heading: number;
-  private readonly windows: Window[] = [];
+  private readonly segments: Segment[] = [];
   private readonly fps: number;
   private readonly p: number[];
   private readonly yaw: number[];
@@ -74,7 +75,10 @@ export class TraversalMove {
     this.fps = clip.data.fps || 30;
     this.p = clip.data.root.p;
     this.yaw = clip.data.root.yaw;
-    this.duration = length;
+    // a move from walking or running carries on running after it's over the top: hand back to the
+    // controls a moment after the last warp (from standing, the clip stands you up: all of it)
+    const lastWarp = Math.max(0, ...(clip.data.warps ?? []).map(w => w.end));
+    this.duration = clip.from === "stand" || !lastWarp ? length : Math.min(length, lastWarp + 0.45);
     // the targets, in the move's own frame (forward +z from where the feet start, up +y)
     const fwd = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
     const local = (w: THREE.Vector3) => {
@@ -97,14 +101,26 @@ export class TraversalMove {
     const list = [...byTarget].filter(([k]) => targets[k]).sort((a, b) => a[1].end - b[1].end);
     // no warp windows: line the clip's top up with the ledge's over its first half
     if (!list.length) list.push(["FrontLedge", { start: 0, end: this.duration * 0.45 }]);
-    const sum = new THREE.Vector3();
+    // Each stretch, from the last target (or the start) to the next, is the clip's own motion
+    // stretched or squeezed to fit: a run-up longer than the real one is squeezed, so the body never
+    // goes through the wall before it climbs, and it keeps moving the way the clip does.
+    let from = 0;
+    let a = new THREE.Vector3();
     for (const [k, w] of list) {
-      const at = this.raw(w.end);
-      // only the height and the distance forward are bent (never sideways)
-      const offset = targets[k]!.clone().sub(at).sub(sum);
-      offset.x = 0;
-      this.windows.push({ start: w.start, end: Math.max(w.start + 1e-3, w.end), offset });
-      sum.add(offset);
+      const end = Math.max(from + 1e-3, w.end);
+      const rawA = this.raw(from), rawB = this.raw(end);
+      const to = targets[k]!.clone();
+      to.x = 0;
+      const scale = new THREE.Vector3(1, 1, 1), add = new THREE.Vector3();
+      for (const axis of ["y", "z"] as const) {
+        const d = rawB[axis] - rawA[axis], want = to[axis] - a[axis];
+        // a scale where the clip moves enough that way (and not absurdly), else an even shift
+        if (Math.abs(d) > 0.08 && want / d > 0.25 && want / d < 4) scale[axis] = want / d;
+        else { scale[axis] = 1; add[axis] = want - d; }
+      }
+      this.segments.push({ from, end, a: a.clone(), to, rawA, scale, add });
+      a = to;
+      from = end;
     }
   }
 
@@ -119,10 +135,22 @@ export class TraversalMove {
 
   /** where the feet are at time t (world) */
   at(t: number, out: THREE.Vector3): THREE.Vector3 {
-    const r = this.raw(t);
-    for (const w of this.windows) {
-      const u = THREE.MathUtils.clamp((t - w.start) / (w.end - w.start), 0, 1);
-      r.addScaledVector(w.offset, u * u * (3 - 2 * u));
+    const raw = this.raw(t);
+    const seg = this.segments.find(s => t <= s.end);
+    let r: THREE.Vector3;
+    if (seg) {
+      const u = THREE.MathUtils.clamp((t - seg.from) / (seg.end - seg.from), 0, 1);
+      const e = u * u * (3 - 2 * u);
+      r = new THREE.Vector3(
+        0,
+        seg.a.y + (raw.y - seg.rawA.y) * seg.scale.y + seg.add.y * e,
+        seg.a.z + (raw.z - seg.rawA.z) * seg.scale.z + seg.add.z * e,
+      );
+    } else {
+      // past the last target: the clip as it goes, from there
+      const last = this.segments[this.segments.length - 1]!;
+      const rawEnd = this.raw(last.end);
+      r = new THREE.Vector3(0, last.to.y + raw.y - rawEnd.y, last.to.z + raw.z - rawEnd.z);
     }
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     return out.set(this.start.x + r.x * c + r.z * s, this.start.y + r.y, this.start.z - r.x * s + r.z * c);
