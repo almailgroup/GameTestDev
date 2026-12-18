@@ -1,8 +1,8 @@
 {
-  "name": "gametestdev",
+  "name": "nation-965",
   "version": "0.1.0",
   "private": true,
-  "description": "Character template for testing and developing character physics: one skeleton, two bodies, seeded people and a crowd on a plain, in three.js.",
+  "description": "Nation 965: an open-world game set in Kuwait, in three.js and Jolt Physics.",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5181",
@@ -12,7 +12,8 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
     "characters": "node tools/build-characters.mjs",
-    "mixamo": "node tools/import-mixamo.mjs"
+    "mixamo": "node tools/import-mixamo.mjs",
+    "ue": "node tools/import-ue.mjs"
   },
   "engines": {
     "node": ">=20.19"

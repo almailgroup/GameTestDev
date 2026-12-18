@@ -386,6 +386,6 @@ What fighting and weapons add to the plan:
 
 Still open:
 
-1. **Name:** a working name for the game (and its folder, now `games/open-world`).
+1. **Name:** Nation 965.
 2. **"Additional content":** what you have in mind beyond walking, driving and fighting. It decides
    what comes after the playground.

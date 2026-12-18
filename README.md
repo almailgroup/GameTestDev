@@ -1,8 +1,9 @@
-# GameTestDev
+# Nation 965
 
-The test bed for our game engine's character physics and animation. The aim is the weighty,
-grounded feel of a modern open-world crime game: real gravity, momentum, feet that stay planted.
-Built with three.js, Jolt Physics (WebAssembly), TypeScript and Vite.
+An open-world game set in Kuwait, played in the browser. It began as this repo's test bed for
+character physics and animation (everything below), and is now in full game development. The aim
+is the weighty, grounded feel of a modern open-world crime game: real gravity, momentum, feet that
+stay planted. Built with three.js, Jolt Physics (WebAssembly), TypeScript and Vite.
 
 Live build: <https://almailgroup.github.io/GameTestDev/> (every push to `main` redeploys it).
 
@@ -159,6 +160,35 @@ The game uses `Standard_Walk_Loop` for walking and `Running_Loop` for running. T
 add it to `MIXAMO_CLIPS` in `src/engine/player/Player.ts`. (The built-in walk, jog and sprint are
 only a fallback for when no Mixamo clips are loaded.)
 
+## Unreal's Game Animation Sample
+
+Epic's Game Animation Sample (about 1,900 motion-capture clips: locomotion, starts, stops, pivots,
+crouching, jumps, mantles, vaults and hurdles) is brought in on a Windows PC with Unreal Engine 5.9:
+
+1. Put the sample project in `unreal-sample/` (git-ignored, and skipped by the dev server).
+2. Export it (Unreal runs with no window; about 45 minutes for everything):
+
+   ```powershell
+   .\tools\unreal\run-export.ps1 -Steps meshes,anims,data
+   ```
+
+   That writes `unreal-sample/export/`: the mannequins, every clip as `.fbx` with a `.json` of its
+   root motion, foot sync markers, contact curves and notifies, and the motion-matching databases
+   and traversal montages (with their warp windows) as `data/*.json`.
+3. Convert a group of clips onto the game's skeleton:
+
+   ```bash
+   npm run ue -- --out traversal Traversal/Mantle Traversal/Vault
+   ```
+
+   That writes `public/assets/characters/ue/<group>.glb` and lists it in `ue/index.json`, which
+   the game loads. Each clip plays in place; its root motion is kept as a trajectory in
+   `clip.userData.root`, with its foot contacts and warp windows.
+
+Browse every clip the game has at `animations.html` (<http://localhost:5181/animations.html>):
+scrub, slow down, follow the root motion, see the foot contacts, with a 1 m ledge for the
+traversal moves.
+
 ## Running it
 
 Needs Node 20.19 or later.
@@ -181,6 +211,7 @@ Then open <http://localhost:5181>.
 | `npm run build` | Typecheck and build into `dist/` |
 | `npm run check` | Typecheck, tests and build |
 | `npm run mixamo -- <folder>` | Move Mixamo `.fbx` clips onto the skeleton |
+| `npm run ue -- --out <group> <folders>` | Move Unreal sample clips onto the skeleton |
 | `npm run characters -- <folder>` | Rebuild the character files from the Quaternius packs (see [`ASSETS.md`](ASSETS.md)) |
 
 ## Layout
