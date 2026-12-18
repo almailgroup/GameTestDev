@@ -44,11 +44,12 @@ export function buildPlain(scene: THREE.Scene, renderer: THREE.WebGLRenderer): {
   g.strokeRect(0, 0, 1024, 1024);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(30, 30);
+  tex.repeat.set(37, 37);
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   tex.colorSpace = THREE.SRGBColorSpace;
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(300, 300),
+    // (round, inside the map's flat ground round the playground)
+    new THREE.CircleGeometry(185, 96),
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }),
   );
   ground.rotation.x = -Math.PI / 2;

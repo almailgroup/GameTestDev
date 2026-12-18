@@ -18,6 +18,9 @@ import { Course } from "./playground/world/course";
 import { buildPlain } from "./playground/world/plain";
 import { BALLS, Balls } from "./playground/world/balls";
 import { Flag } from "./playground/world/flag";
+import { KuwaitMap } from "./world/kuwait/KuwaitMap";
+import { MapScreen } from "./world/kuwait/MapScreen";
+import { SKY } from "./world/kuwait/water";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -66,6 +69,16 @@ async function start(): Promise<void> {
   world.setGravity(settings.gravity);
 
   const course = new Course(scene, world);
+  // Nation 965's map: Kuwait, round the playground
+  const kuwait = await KuwaitMap.load(scene, world, renderer);
+  if (kuwait) {
+    course.terrain = (x, z) => kuwait.heightAt(x, z);
+    camera.far = 9000;
+    camera.near = 0.08;
+    camera.updateProjectionMatrix();
+    scene.background = SKY.horizon.clone();
+    scene.fog = new THREE.Fog(SKY.horizon.clone(), 320, 4200);
+  }
   const home = course.spots[0]!;
   let playerSeed = 20261216;
   // the player wears Epic's orange mannequin when its file is there
@@ -283,15 +296,34 @@ async function start(): Promise<void> {
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   let lastLanding = player.lastLanding;
 
+  // the map screen (Tab, or View): teleport to a place, or anywhere on land
+  const mapScreen = kuwait ? new MapScreen(stage, kuwait, (x, z) => {
+    if (phone.out || phone.shown) phone.drop();
+    const at = new THREE.Vector3(x, kuwait.heightAt(x, z) + 0.02, z);
+    const heading = player.move.heading;
+    player.respawn(at, heading);
+    follow.snapBehind(at, heading, player.params.height / 100);
+  }) : null;
+
   const timer = new THREE.Timer();
   let acc = 0;
   let frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
   renderer.setAnimationLoop(() => {
     timer.update();
     const raw = Math.min(timer.getDelta(), 0.1);
-    const paused = tools.paused;
-
     input.poll();
+    // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes)
+    if (mapScreen && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+    if (mapScreen?.open) {
+      const pp = player.character.root.position;
+      mapScreen.you = { x: pp.x, z: pp.z, heading: player.move.heading };
+      if (input.padTapped("Right") || input.padTapped("Down")) mapScreen.step(1);
+      if (input.padTapped("Left") || input.padTapped("Up")) mapScreen.step(-1);
+      if (input.padTapped("A")) mapScreen.choose();
+      else if (input.tapped("Escape") || input.padTapped("B")) mapScreen.toggle();
+    }
+    const paused = tools.paused || !!mapScreen?.open;
+
     // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
     if (!phone.out && !paused && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
@@ -307,7 +339,7 @@ async function start(): Promise<void> {
         phone.ui.nav(nav);
       }
     }
-    const game = input.gameplay && !phone.out;
+    const game = input.gameplay && !phone.out && !mapScreen?.open;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     // the tool keys (and their controller buttons)
     if (input.tapped("KeyR")) goTo(0);
@@ -318,7 +350,7 @@ async function start(): Promise<void> {
     if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
     if (input.tapped("KeyP") || pad("Menu")) tools.setPaused(!paused);
     if (input.tapped("Period") || (paused && pad("RB"))) { if (!paused) tools.setPaused(true); stepOnce = true; }
-    if (input.tapped("KeyH") || pad("View")) hud.toggleHelp();
+    if (input.tapped("KeyH")) hud.toggleHelp();
     if ((input.tapped("KeyG") || pad("B")) && !paused) { player.trip(); input.rumble(0.45, 0.35, 160); }
     if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
@@ -405,6 +437,7 @@ async function start(): Promise<void> {
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused);
     phone.drawViewfinder(renderer, scene);
+    kuwait?.update(timer.getElapsed());
     renderer.render(scene, camera);
     input.endFrame();
 

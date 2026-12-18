@@ -1,6 +1,28 @@
-# Kuwait map: notes on the source model
+# Kuwait map
 
-`assets-src/maps/KuwaitMap.fbx` is the model to build the game's map from. It isn't in the game yet.
+## In the game now
+
+`npm run kuwait` (tools/build-kuwait.mjs) builds the map from the outline into
+`public/assets/maps/kuwait.bin` and `kuwait.json`; `src/world/kuwait/` draws and runs it.
+
+- **Scale:** Kuwait shrunk 40 times, so about 4.6 × 4.4 km in the game (500 m in the game is 20 km
+  in Kuwait). Real places sit where they really are, at that scale.
+- **The playground** (test course) is at the game's (0, 0), in the desert south-west of Kuwait City,
+  on flat ground.
+- **Ground:** a 1,024 × 1,024 grid of heights, about 5 m apart: beaches along the coast, then desert
+  rising slowly to the south-west (about 9 m), the Jal Az-Zor ridge north of Kuwait Bay, and dunes
+  away from the towns. The physics uses the same grid (a Jolt height field).
+- **Sea:** only on the Gulf side. The land borders with Iraq and Saudi Arabia are desert, walled
+  off for now. The water's look comes from the depth under it: clear turquoise over the sandy
+  shallows, deep blue further out, waves that catch the sky and sun, and surf breaking on the
+  beaches. You can wade out to about 0.85 m deep; there's no swimming yet.
+- **Map screen:** Tab (or the controller's View button). Drag, scroll to zoom, click a place or
+  anywhere on land to teleport there. On a controller, the D-pad picks a place and A goes there.
+- **Not yet:** districts, roads, buildings, landmarks. They're the next steps (see below).
+
+# Notes on the source model
+
+`assets-src/maps/KuwaitMap.fbx` is the outline the map is built from.
 
 ![Outline from above](kuwait-map-outline.png)
 

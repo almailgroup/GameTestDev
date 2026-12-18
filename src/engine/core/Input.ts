@@ -53,7 +53,7 @@ export type PadButton = keyof typeof PAD;
 export const PAD_HELP: [string, string][] = [
   ["LS", "move (press: crouch; running: sprint, again: slide)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
   ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
-  ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "help"], ["Menu", "pause"],
+  ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "map"], ["Menu", "pause"],
 ];
 
 const MOUSE_SENS = 0.0042;

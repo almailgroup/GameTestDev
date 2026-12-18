@@ -204,6 +204,30 @@ export class PhysicsWorld {
     return this.add(shape, pos, o);
   }
 
+  /**
+   * Ground from a square grid of heights (`n` × `n`, row by row along +z, each row along +x), its
+   * first sample at (`x0`, `z0`) and `cell` metres between samples.
+   */
+  addHeightField(heights: Float32Array, n: number, x0: number, z0: number, cell: number, o: BodyOptions = {}): Body {
+    const J = this.J;
+    const settings = new J.HeightFieldShapeSettings();
+    settings.mOffset.Set(x0, 0, z0);
+    settings.mScale.Set(cell, 1, cell);
+    settings.mSampleCount = n;
+    settings.mBlockSize = 4;
+    settings.mBitsPerSample = 8;
+    const samples = settings.mHeightSamples;
+    samples.resize(n * n);
+    J.HEAPF32.set(heights, J.getPointer(samples.data()) / 4);
+    const result = settings.Create();
+    if (result.HasError()) throw new Error(`height field: ${result.GetError().c_str()}`);
+    const shape = result.Get();
+    shape.AddRef();
+    J.destroy(result);
+    J.destroy(settings);
+    return this.add(shape, { x: 0, y: 0, z: 0 }, o);
+  }
+
   /** A ball. */
   addSphere(radius: number, pos: V3, o: BodyOptions = {}): Body {
     return this.add(new this.J.SphereShape(radius), pos, o);

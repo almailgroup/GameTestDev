@@ -14,7 +14,8 @@
     "characters": "node tools/build-characters.mjs",
     "mixamo": "node tools/import-mixamo.mjs",
     "ue": "node tools/import-ue.mjs",
-    "mannequin": "node tools/build-mannequin.mjs"
+    "mannequin": "node tools/build-mannequin.mjs",
+    "kuwait": "node tools/build-kuwait.mjs"
   },
   "engines": {
     "node": ">=20.19"

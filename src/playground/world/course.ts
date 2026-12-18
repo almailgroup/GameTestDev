@@ -218,6 +218,10 @@ export class Course {
     }
   }
 
+  /** the map's ground height, once it's loaded (otherwise the ground is flat at 0) */
+  terrain: ((x: number, z: number) => number) | null = null;
+  private readonly up = new THREE.Vector3(0, 1, 0);
+
   /** The first solid (or the ground) along a ray: for finding ledges to climb. */
   readonly sense: RayProbe = (from, dir, far) => {
     this.ray.set(from, dir);
@@ -227,8 +231,9 @@ export class Course {
       ? { point: hit.point.clone(), normal: hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0), distance: hit.distance }
       : null;
     // the ground plane
-    if (dir.y < -1e-6 && from.y >= 0) {
-      const t = -from.y / dir.y;
+    const gy = this.terrain ? this.terrain(from.x, from.z) : 0;
+    if (dir.y < -1e-6 && from.y >= gy) {
+      const t = (gy - from.y) / dir.y;
       if (t <= far && (!best || t < best.distance)) best = { point: from.clone().addScaledVector(dir, t), normal: new THREE.Vector3(0, 1, 0), distance: t };
     }
     return best;
@@ -243,7 +248,12 @@ export class Course {
       const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
       if (normal.y > 0.3) return { y: hit.point.y, normal };
     }
-    if (fromY >= 0 && fromY - down <= 0) return { y: 0, normal: new THREE.Vector3(0, 1, 0) };
+    const gy = this.terrain ? this.terrain(x, z) : 0;
+    if (fromY >= gy && fromY - down <= gy) {
+      if (!this.terrain) return { y: 0, normal: this.up.clone() };
+      const e = 1.5, n = new THREE.Vector3(this.terrain(x - e, z) - this.terrain(x + e, z), 2 * e, this.terrain(x, z - e) - this.terrain(x, z + e)).normalize();
+      return { y: gy, normal: n };
+    }
     return null;
   };
 }
