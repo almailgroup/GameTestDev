@@ -8,24 +8,43 @@ import type { ActiveRagdoll } from "./ActiveRagdoll";
  */
 
 /**
- * The clips for getting up off the floor: from where in the clip to start (the Mixamo ones lie still
- * for a moment first), when the body is up and can carry on, and how fast to play it.
+ * The clips for getting up off the floor: from where in the clip to start, when the body is up and
+ * can carry on, and how fast to play it. `lies` is how the clip's body lies at its start: the chest's
+ * facing (spine_03's +z) as (up, to the side) in the frame of the pelvis-to-head direction; the
+ * lying body is matched to the nearest.
  */
-export interface GetUpClip { name: string; from: number; end: number; rate: number }
-export const GET_UPS: Record<"faceUp" | "faceDown" | "old", GetUpClip> = {
-  // Mixamo "Stand Up": from flat on the back, sits up, turns onto a knee and stands
-  faceUp: { name: "Stand_Up", from: 0.8, end: 4.3, rate: 1.2 },
-  // Mixamo "Standing Up": from face down, pushes up onto hands and knees and stands
-  faceDown: { name: "Standing_Up", from: 0.5, end: 3.2, rate: 1.1 },
-  // the built-in clip (from the back)
+export interface GetUpClip { name: string; from: number; end: number; rate: number; lies?: [number, number] }
+export const GET_UPS: Record<"back" | "front" | "left" | "right" | "old", GetUpClip> = {
+  // the Unreal sample's get-ups (ragdoll/M_ragdoll_getup_stand_*): on the back, on the front, on
+  // either side; each is up and standing by the time given (the rest of the clip is standing still)
+  back: { name: "M_ragdoll_getup_stand_B", from: 0, end: 2.5, rate: 1.15, lies: [0.99, 0.04] },
+  front: { name: "M_ragdoll_getup_stand_F", from: 0, end: 2.8, rate: 1.15, lies: [-0.99, 0.07] },
+  left: { name: "M_ragdoll_getup_stand_L", from: 0, end: 2.6, rate: 1.15, lies: [-0.16, -0.97] },
+  right: { name: "M_ragdoll_getup_stand_R", from: 0, end: 2.3, rate: 1.15, lies: [-0.09, 0.97] },
+  // the built-in clip (from the back), until the sample's have loaded
   old: { name: "LayToIdle", from: 0, end: 1.53, rate: 1 },
 };
+const UE_GET_UPS = [GET_UPS.back, GET_UPS.front, GET_UPS.left, GET_UPS.right];
 
-/** Which clip gets this body up, from how it lies (Mixamo clips when there are any and `mixamo`). */
-export function getUpClip(c: Character, a: ActiveRagdoll, mixamo = true): GetUpClip {
-  const has = (g: GetUpClip) => c.clipLength(g.name) > 0;
-  if (mixamo && has(GET_UPS.faceUp) && has(GET_UPS.faceDown)) return a.ragdoll.upness >= 0 ? GET_UPS.faceUp : GET_UPS.faceDown;
-  return GET_UPS.old;
+/** Which clip gets this body up, from how it lies as last drawn. */
+export function getUpClip(c: Character, _a?: ActiveRagdoll): GetUpClip {
+  const ready = UE_GET_UPS.filter(g => c.clipLength(g.name) > 0);
+  const pelvis = c.bone("pelvis"), head = c.bone("Head"), chest = c.bone("spine_03");
+  if (!ready.length || !pelvis || !head || !chest) return GET_UPS.old;
+  c.root.updateMatrixWorld(true);
+  const p = pelvis.getWorldPosition(new THREE.Vector3()), h = head.getWorldPosition(new THREE.Vector3());
+  const along = new THREE.Vector3(h.x - p.x, 0, h.z - p.z);
+  if (along.lengthSq() < 1e-6) along.set(0, 0, 1);
+  along.normalize();
+  const side = new THREE.Vector3(0, 1, 0).cross(along);
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(chest.getWorldQuaternion(new THREE.Quaternion()));
+  const up = fwd.y, sd = fwd.dot(side);
+  let best = ready[0]!, score = -Infinity;
+  for (const g of ready) {
+    const s = g.lies![0] * up + g.lies![1] * sd;
+    if (s > score) { score = s; best = g; }
+  }
+  return best;
 }
 
 /**

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { DROP_AIR, DROP_LAND, DROP_LAND_SQUAT, makeDropClips } from "../animation/dropClips";
+import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe } from "../animation/FootIK";
@@ -53,8 +54,6 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 /** the built-in clip for each gait */
 const CLIPS: Record<Gait, string> = { idle: "Idle_Loop", walk: "Walk_Loop", jog: "Jog_Fwd_Loop", sprint: "Sprint_Loop" };
-/** Mixamo clips (tools/import-mixamo.mjs) used in place of the built-in ones when they're there */
-export const MIXAMO_CLIPS: Partial<Record<Gait, string>> = { walk: "Standard_Walk_Loop", sprint: "Running_Loop" };
 /**
  * Clips from Unreal's Game Animation Sample (tools/import-ue.mjs), used in place of the others when
  * they're loaded: standing, walking and running, and crouching.
@@ -243,7 +242,7 @@ export class Player {
     this.body = new CharacterBody(world, capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass), start);
     this.move = newMoveState(heading);
     this.ik = new FootIK(c);
-    this.useMixamo(true);
+    this.useClips();
     c.play(this.clips.idle, 0);
     this.prev.copy(start);
     this.cur.copy(start);
@@ -278,7 +277,7 @@ export class Player {
 
   /** there's a clip for getting up from face down (so no rolling onto the back first) */
   private get getsUpFaceDown(): boolean {
-    return this.usingMixamo && this.character.clipLength(GET_UPS.faceDown.name) > 0;
+    return this.character.clipLength(GET_UPS.front.name) > 0;
   }
 
   get params(): BodyParams {
@@ -297,28 +296,17 @@ export class Player {
     if (wasActive) this.respawn(c.root.position.clone(), this.move.heading);
     this.rag.dispose();
     this.rag = this.makeBody();
-    this.punch.useClips(c, this.usingMixamo);
+    this.punch.useClips(c, true);
   }
 
-  /** which Mixamo clips are loaded (and can stand in for the built-in ones) */
-  get mixamoClips(): Gait[] {
-    return (Object.keys(MIXAMO_CLIPS) as Gait[]).filter(g => this.character.clipLength(MIXAMO_CLIPS[g]!) > 0);
-  }
-
-  /** Play the Mixamo clips that are loaded (true) or the built-in ones (false). */
-  useMixamo(on: boolean): void {
+  /** Play the Unreal sample's clips for standing and moving (the built-in ones until they've loaded). */
+  useClips(): void {
     this.clips = { ...CLIPS };
-    if (on) for (const g of this.mixamoClips) this.clips[g] = MIXAMO_CLIPS[g]!;
-    // the Unreal sample's, over both, when they're there
-    if (on) for (const g of Object.keys(UE_CLIPS) as Gait[]) if (this.character.clipLength(UE_CLIPS[g]!) > 0) this.clips[g] = UE_CLIPS[g]!;
+    for (const g of Object.keys(UE_CLIPS) as Gait[]) if (this.character.clipLength(UE_CLIPS[g]!) > 0) this.clips[g] = UE_CLIPS[g]!;
     this.measureGaits();
-    // the punches from the fight clips too (when they're loaded)
-    this.punch.useClips(this.character, on);
+    // the punches from the fight clips (the sample has none)
+    this.punch.useClips(this.character, true);
     if (this.rag) this.rag.getsUpFaceDown = this.getsUpFaceDown;
-  }
-
-  get usingMixamo(): boolean {
-    return this.mixamoClips.some(g => this.clips[g] === MIXAMO_CLIPS[g]) || this.usingUnreal;
   }
 
   /** playing the Unreal sample's clips for standing and moving */
@@ -416,7 +404,7 @@ export class Player {
       if (out === "knockout") this.rag.knockOut();
       return out;
     }
-    const clip = c.clip(part === "head" ? "Receive_Punch_To_The_Face" : "Hit_To_Body");
+    const clip = hitClip(c, j, this.move.heading);
     if (stun >= flinch || !clip) {
       this.goPhysical("balance");
       this.rag.hit(j, at, Math.min(0.85, stun));
@@ -459,7 +447,7 @@ export class Player {
     (this.spring ??= new HitSpring(c)).kick(j, Math.min(6, dv * 9 + 0.8), high);
     // the hit clip, unless you're mid-punch (the punch carries on; the spring still rocks you)
     if ((part === "head" || part === "chest" || part === "belly") && !this.punch.busy) {
-      const clip = c.clip(part === "head" ? "Receive_Punch_To_The_Face" : "Hit_To_Body");
+      const clip = hitClip(c, j, this.move.heading);
       if (!clip) return;
       // how much of the clip: a light knock is a quick flinch, a hard one the whole recoil
       const weight = THREE.MathUtils.clamp(0.3 + dv * 2, 0.3, 1);
@@ -499,7 +487,7 @@ export class Player {
   /** From physics back to you: on its feet straight away, or the get-up clip from lying down. */
   private handBack(lying: boolean): void {
     const a = this.active!, c = this.character, m = this.move;
-    const g = getUpClip(c, a, this.usingMixamo);
+    const g = getUpClip(c, a);
     const upTime = getUpTime(g);
     m.heading = lying ? getUpFrom(c, a, g) : standFrom(c, a, this.clips.idle);
     // back to following the animation (knocks don't count while it gets up off the floor)
@@ -547,6 +535,8 @@ export class Player {
     this.prevHeading = m.heading;
     this.rag.settings = this.reflexes;
     if (this.active) {
+      // (the sample's get-ups may have loaded since the body went down)
+      this.rag.getsUpFaceDown = this.getsUpFaceDown;
       this.rag.step(dt);
       this.intent.jump = false;
       return;
@@ -906,7 +896,8 @@ export class Player {
       this.action = "idle";
     }
     const speed = Math.hypot(m.vx, m.vz);
-    if (this.dropOk === null) this.dropOk = makeDropClips(c);
+    // jumping down: the sample's falls and landings; the old cut-up drop only without them
+    if (this.dropOk === null) this.dropOk = !this.jumps && makeDropClips(c);
     if (b.ground === "air" && this.jumps) {
       // the take-off plays on while the body rises; then (or walking off an edge) the fall loop
       this.sinceJump += dt;

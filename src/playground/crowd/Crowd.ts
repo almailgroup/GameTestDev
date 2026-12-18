@@ -12,6 +12,7 @@ import { LAYER_PEOPLE, type Body, type PhysicsWorld } from "../../engine/physics
 import { PART_SHAPES } from "../../engine/ragdoll/Ragdoll";
 import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdoll/ActiveRagdoll";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
+import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
 
 /**
@@ -28,7 +29,6 @@ import { Punch } from "../../engine/combat/Punch";
  * knocked out by a blow to the head. Once down and still they get up from however they landed.
  */
 
-// (the Mixamo walk and run: see mixamo(); the built-in formal and carrying walks were stiff)
 /** the Unreal sample's clips in place of the built-in ones (the player's walk, run and stand) */
 const UNREAL: Record<string, string> = {
   Walk_Loop: "M_Neutral_Walk_Loop_F",
@@ -162,8 +162,6 @@ export interface FightSettings {
 
 export const FIGHT: FightSettings = { toughness: 1, flinch: 0.6, fightBack: 0.5, strength: 0.5 };
 
-/** a hit taken standing: to the face, or to the body */
-export const REACTIONS = { head: "Receive_Punch_To_The_Face", body: "Hit_To_Body" } as const;
 
 /**
  * Where a fist (and the forearm behind it, from `elbow`) meets a body: the head, chest or belly,
@@ -274,9 +272,9 @@ export class Crowd {
         c, seed: s, mode: "walk",
         persona: who.p,
         lookK: 0,
-        walk: this.mixamo(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
+        walk: this.unreal(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
         // loiterers talk or are on the phone; others mostly just stand
-        idle: who.p.kind === "loiterer" ? IDLES[1 + Math.floor(pr() * 2)]! : this.mixamo(IDLES[pr() < 0.6 ? 0 : Math.floor(pr() * IDLES.length)]!),
+        idle: who.p.kind === "loiterer" ? IDLES[1 + Math.floor(pr() * 2)]! : this.unreal(IDLES[pr() < 0.6 ? 0 : Math.floor(pr() * IDLES.length)]!),
         pace: who.pace,
         target: this.spot(pr),
         heading: pr() * Math.PI * 2,
@@ -306,15 +304,11 @@ export class Crowd {
     this.lined = false;
   }
 
-  /** The Mixamo clip in place of a built-in one, where there is one (the same walk and run as the player). */
-  private mixamo(name: string): string {
-    const has = (n: string) => this.assets.clips.has(n);
-    // the Unreal sample's (the player's too), then Mixamo's
+  /** The Unreal sample's clip in place of a built-in one, where there is one (the same walk and run as the player). */
+  private unreal(name: string): string {
+    // the Unreal sample's (the player's too), when they're there
     const ue = UNREAL[name];
-    if (ue && has(ue)) return ue;
-    if (name === "Walk_Loop" && has("Standard_Walk_Loop")) return "Standard_Walk_Loop";
-    if (name === "Jog_Fwd_Loop" && has("Running_Loop")) return "Running_Loop";
-    return name;
+    return ue && this.assets.clips.has(ue) ? ue : name;
   }
 
   /**
@@ -365,7 +359,7 @@ export class Crowd {
       w.mode = "lineup";
       w.slot = new THREE.Vector2((i - (order.length - 1) / 2) * gap, ZONE.min + 2);
       w.target.copy(w.slot);
-      const clip = w.walk === "Jog_Fwd_Loop" || w.walk === "Running_Loop" ? this.mixamo("Walk_Loop") : w.walk;
+      const clip = w.walk === "Jog_Fwd_Loop" || w.walk === "Running_Loop" ? this.unreal("Walk_Loop") : w.walk;
       w.c.play(clip, 0.3, w.pace);
     });
   }
@@ -379,7 +373,7 @@ export class Crowd {
     if (w.active) this.release(w);
     if (on) {
       w.mode = "held";
-      w.c.play(this.mixamo("Idle_Loop"), 0.3);
+      w.c.play(this.unreal("Idle_Loop"), 0.3);
     } else this.wander(w);
   }
 
@@ -406,7 +400,7 @@ export class Crowd {
     w.mode = "fight";
     w.fleeing = false;
     w.cooldown = 0.3 + Math.random() * 0.5;
-    w.c.play(this.mixamo("Idle_Loop"), 0.25);
+    w.c.play(this.unreal("Idle_Loop"), 0.25);
   }
 
   /** After a hit or getting up: fight back (if they're the sort, and there's someone to fight), or run. */
@@ -420,16 +414,16 @@ export class Crowd {
     return w.c.clipLength("Punching_2") > 0 && w.c.clipLength("Cross_Punch") > 0 && w.c.clipLength("Hook_Punch") > 0;
   }
 
-  /** Taking a light blow standing: the hit clip (face or body), rocked back a little. */
+  /** Taking a light blow standing: the reaction to a blow from that side, rocked back a little. */
   private flinch(w: Walker, part: Strike["part"], j: THREE.Vector3): boolean {
-    const clip = part === "head" ? REACTIONS.head : REACTIONS.body;
-    const len = w.c.clipLength(clip);
-    if (len <= 0) return false;
+    const clip = hitClip(w.c, j, w.c.root.rotation.y);
+    if (!clip) return false;
+    const len = clip.duration;
     w.punch?.cancel();
     w.mode = "hit";
     const rate = 1.15;
-    w.c.play(clip, 0.12, rate);
-    w.until = this.time + (len / rate) * 0.8;
+    w.c.play(clip.name, 0.12, rate);
+    w.until = this.time + len / rate;
     // rocked back: the whole body by the blow's momentum (the feet stay planted, and step if it's far),
     // and the upper body tips away from it and springs back
     const m = w.c.mass;
@@ -501,7 +495,7 @@ export class Crowd {
         else if (dist < arrive) {
           if (w.mode === "lineup") {
             w.v = 0;
-            w.c.play(this.mixamo("Idle_Loop"), 0.3);
+            w.c.play(this.unreal("Idle_Loop"), 0.3);
             this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 4);
           } else if (Math.random() < w.persona.stops) {
             w.mode = "stand";
@@ -531,7 +525,7 @@ export class Crowd {
           this.turnTo(w, Math.atan2(to.x, to.y), dt, 1.2 + 1.2 / (1 + w.v));
           // slow down for the last steps to where they're going
           // (running away from a fight, they run)
-          const clip = w.mode === "lineup" ? this.mixamo("Walk_Loop") : w.fleeing ? this.mixamo("Jog_Fwd_Loop") : w.walk;
+          const clip = w.mode === "lineup" ? this.unreal("Walk_Loop") : w.fleeing ? this.unreal("Jog_Fwd_Loop") : w.walk;
           const full = w.c.speedOf(clip) * this.paceOf(w, clip);
           const want = w.fleeing ? full : Math.min(full, 0.35 + 1.4 * Math.max(0, dist - arrive));
           this.stride(w, clip, want, dt);
@@ -589,12 +583,12 @@ export class Crowd {
     if (!punch.busy) {
       if (d > range + 0.2) {
         // close in
-        const clip = this.mixamo(d > 3.5 ? "Jog_Fwd_Loop" : "Walk_Loop");
+        const clip = this.unreal(d > 3.5 ? "Jog_Fwd_Loop" : "Walk_Loop");
         const want = Math.min(c.speedOf(clip) * this.paceOf(w, clip), 0.3 + 1.5 * (d - range));
         this.stride(w, clip, want, dt);
       } else {
         w.v = 0;
-        c.play(this.mixamo("Idle_Loop"), 0.25);
+        c.play(this.unreal("Idle_Loop"), 0.25);
         if (w.cooldown <= 0 && ahead < 2) {
           punch.start();
           // sometimes a combo: the next one queued straight away
@@ -602,7 +596,7 @@ export class Crowd {
           w.cooldown = 0.9 + Math.random() * 1.3;
         }
       }
-    } else c.play(this.mixamo("Idle_Loop"), 0.25);
+    } else c.play(this.unreal("Idle_Loop"), 0.25);
     c.update(dt);
     // their punch over the animation, aimed at the face (or the chest if the face is out of reach)
     const head = foe.head(new THREE.Vector3());
@@ -904,7 +898,7 @@ export class Crowd {
       radii: c.partRadii(PART_SHAPES),
     });
     // with a clip for getting up from face down, they don't roll onto their back first
-    w.active.getsUpFaceDown = c.clipLength(GET_UPS.faceDown.name) > 0;
+    w.active.getsUpFaceDown = c.clipLength(GET_UPS.front.name) > 0;
     w.mode = "physical";
     w.knock.set(0, 0);
   }
@@ -927,7 +921,7 @@ export class Crowd {
         o.watch = (o.watch ?? new THREE.Vector3()).copy(at);
         o.until = this.time + 4 + Math.random() * 5;
         o.v = 0;
-        o.c.play(Math.random() < 0.5 ? this.mixamo("Idle_Loop") : "Idle_FoldArms_Loop", 0.4);
+        o.c.play(Math.random() < 0.5 ? this.unreal("Idle_Loop") : "Idle_FoldArms_Loop", 0.4);
       }
     }
   }
@@ -975,7 +969,7 @@ export class Crowd {
       THREE.MathUtils.clamp(p.z + away.y, ZONE.min, ZONE.max),
     );
     w.punch?.cancel();
-    const run = this.mixamo("Jog_Fwd_Loop");
+    const run = this.unreal("Jog_Fwd_Loop");
     w.c.play(run, 0.25, run === "Running_Loop" ? 0.85 : 1);
   }
 

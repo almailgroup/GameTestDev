@@ -33,22 +33,20 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   cm/s, so it can be checked rather than guessed.
 - **Animation speed matches movement speed.** Each clip's real speed is measured from how fast its
   planted foot moves, and the clip plays at the rate that matches how fast you're going.
-- **Two gaits: walk and run.** Walking is the default (Mixamo's Standard Walk, about 1.6 m/s), and
-  holding Shift runs (Mixamo's Running, about 3.4 m/s). The two clips **blend by speed** with their
-  steps kept in sync, so speeding up turns a walk into a run gradually. Each step plays at the rate
-  that keeps the feet with the ground (about 1 cm/s of slide). The walk and run paces are sliders
-  in the panel.
+- **Moving, crouching and jumping by motion matching** on the Unreal Game Animation Sample's clips:
+  walk, run, starts, stops, pivots, turns on the spot, crouching, and jumps with landings for each
+  pace (light or heavy by how hard you land).
 - **Fist fighting, from Mixamo clips.** Click to punch: each click throws the next punch of a
   jab → cross → hook combo (Mixamo "Punching", "Cross Punch" and "Hook Punch"), and between punches
   you hold a guard. The punch squares up to the nearest person in front and the fist is pulled onto
   their face (or chest, if the face is out of reach) at the moment the clip lands. A hit pushes them
   with the punch's momentum (35 N·s jab, 60 N·s cross, 55 N·s hook) and costs them balance by that
   impulse against their mass (head hits count more, heavier people take more). A light hit plays a
-  reaction clip ("Receive Punch To The Face" for the head, "Hit To Body" lower down); a heavier one,
+  reaction to a blow from that side (cut from the Unreal sample's shoves); a heavier one,
   or too many, hands the body to physics. Some people fight back with the same punch clips, and you
   react to their hits the same way. Punches also knock crates and barrels about.
-- **The crowd uses the same Mixamo clips:** the walk, the run, the punches, the hit reactions and
-  the get-ups.
+- **The crowd uses the same clips:** the sample's walk, run, hit reactions and get-ups, and the
+  punches.
 - **Animation quality** (for you and everyone in the crowd):
   - **Smooth transitions** (`Character.transition`): changing clip uses *dead blending*, a form of
     inertialization. The old pose carries on the way it was moving, slowing down, while the new
@@ -80,8 +78,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     going, and the head is held up.
   - **Flail:** falling from a height, arms wheel and legs pedal until just before landing.
   - **Down:** a hard landing makes the muscles give out at once; then they let go bit by bit until
-    the body lies still, then it gets up: Mixamo "Stand Up" from the back, "Standing Up" from face
-    down (with the Mixamo clips off, it rolls onto its back and uses the built-in get-up).
+    the body lies still, then it gets up with the Unreal sample's get-up for how it lies: on the
+    back, on the front, or on either side.
   - **Knocked out:** a hard blow to the head switches every muscle off.
 
   A light punch makes someone stagger a step or two and recover; a few in a row, or one big one,
@@ -156,9 +154,8 @@ npm run mixamo -- <folder with the .fbx files>
 
 That writes `public/assets/characters/mixamo.glb`. A clip that loops gets `_Loop` added to its
 name. The raw `.fbx` files are git-ignored: Mixamo's terms don't allow sharing them as they are.
-The game uses `Standard_Walk_Loop` for walking and `Running_Loop` for running. To use a new clip for a gait,
-add it to `MIXAMO_CLIPS` in `src/engine/player/Player.ts`. (The built-in walk, jog and sprint are
-only a fallback for when no Mixamo clips are loaded.)
+Rerunning it replaces the whole file, so include the punch clips (Punching, Cross Punch, Hook
+Punch) in the folder. Everything else in the game comes from the Unreal sample.
 
 ## Unreal's Game Animation Sample
 

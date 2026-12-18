@@ -43,18 +43,17 @@ animations in games and projects, royalty-free, but not redistributing the raw f
 So only the converted clips, built into the game's own asset file, are committed. The `.fbx`
 downloads are git-ignored. Check Adobe's current terms before the game ships.
 
+Everything else now comes from the Unreal Game Animation Sample. Only the punches are left from
+Mixamo, because the sample has no punches:
+
 | Clip | Mixamo animation |
 | --- | --- |
-| `Standard_Walk_Loop` | Standard Walk |
-| `Running_Loop` | Running |
 | `Punching_2` | Punching (the jab) |
 | `Cross_Punch` | Cross Punch |
 | `Hook_Punch` | Hook Punch |
-| `Hit_To_Body` | Hit To Body |
-| `Receive_Punch_To_The_Face` | Receive Punch To The Face |
-| `Stand_Up` | Stand Up (from lying on the back) |
-| `Standing_Up` | Standing Up (from lying face down) |
-| `Jumping` | Jumping (down off a ledge; cut into `Drop_Air` and `Drop_Land` in the game) |
+
+(The walk, run, hit reactions, get-ups and jump-down clip that were here before were replaced by the
+sample's and removed from the file.)
 
 ## Unreal mannequin (`public/assets/characters/body-mannequin.glb`)
 
