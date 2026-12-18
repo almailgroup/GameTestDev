@@ -973,14 +973,14 @@ export class Player {
   private matchPaces: { walk: number; run: number } | null = null;
 
   /**
-   * How much further this body goes than the clips' root says: its own legs' reach (the walk's pace
-   * measured from its planted feet) over the database's walk. Not just its height: bodies' legs differ.
+   * How much further this body goes than the clips' root says: its size against the skeleton the
+   * database was measured on (measured on the PC, a body's own height fits its feet better at a run
+   * than its measured walking pace, and as well at a walk).
    */
   private get matchScale(): number {
     const mm = this.matcher!;
     this.matchPaces ??= { walk: mm.clipSpeed(UE_CLIPS.walk!), run: mm.clipSpeed(UE_CLIPS.sprint!) };
-    const own = this.character.speedOf(UE_CLIPS.walk!);
-    return own > 0 && this.matchPaces.walk > 0 ? own / this.matchPaces.walk : this.character.scale;
+    return this.character.scale;
   }
 
   /** the clip the matcher starts from when it takes over: standing, or the loop at about this speed */
