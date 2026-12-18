@@ -334,25 +334,33 @@ export class Character {
     const clip = this.assets.clips.get(name);
     const pts = ["foot_l", "ball_l", "foot_r", "ball_r"].map(b => this.bones.get(b));
     if (!clip || !pts[0] || !pts[2]) { this.paces.set(name, null); return null; }
-    const probe = new THREE.AnimationMixer(this.model);
+    // sampled on a copy of the skeleton: posing the live one, even for a moment, can leave bones the
+    // mixer then doesn't write again (it only writes values that changed)
+    const rig = cloneSkinned(this.model);
+    rig.position.set(0, 0, 0);
+    rig.quaternion.identity();
+    rig.scale.copy(this.model.scale);
+    const rb = new Map<string, THREE.Bone>();
+    rig.traverse(o => { if ((o as THREE.Bone).isBone) rb.set(o.name, o as THREE.Bone); });
+    const probe = new THREE.AnimationMixer(rig);
     const action = probe.clipAction(clip);
-    const before = this.root.matrixWorld.clone();
-    const saved = { p: this.root.position.clone(), q: this.root.quaternion.clone(), bp: this.body.position.clone(), bq: this.body.quaternion.clone() };
-    this.root.position.set(0, 0, 0);
-    this.root.quaternion.identity();
-    this.body.position.set(0, 0, 0);
-    this.body.quaternion.identity();
     action.play();
     const N = Math.max(30, Math.round(clip.duration * 60));
     const ys: number[][] = [], zs: number[][] = [];
     const v = new THREE.Vector3();
+    const rpts = ["foot_l", "ball_l", "foot_r", "ball_r"].map(b => rb.get(b));
     for (let i = 0; i <= N; i++) {
       probe.setTime((clip.duration * i) / N);
-      this.proportions();
-      this.bones.get("pelvis")?.position.multiplyScalar(this.legK);
-      this.root.updateMatrixWorld(true);
+      for (const [names, k] of [[LEG, this.legK], [ARM, this.armK], [SHOULDER, this.shoulderK]] as const) {
+        for (const n of names) {
+          const b = rb.get(n), r = this.rest.get(n);
+          if (b && r) b.position.copy(r).multiplyScalar(k);
+        }
+      }
+      rb.get("pelvis")?.position.multiplyScalar(this.legK);
+      rig.updateMatrixWorld(true);
       const y: number[] = [], z: number[] = [];
-      for (const b of pts) {
+      for (const b of rpts) {
         if (!b) { y.push(Infinity); z.push(0); continue; }
         b.getWorldPosition(v);
         y.push(v.y);
@@ -362,14 +370,7 @@ export class Character {
       zs.push(z);
     }
     action.stop();
-    probe.uncacheRoot(this.model);
-    this.root.position.copy(saved.p);
-    this.root.quaternion.copy(saved.q);
-    this.body.position.copy(saved.bp);
-    this.body.quaternion.copy(saved.bq);
-    this.root.updateMatrixWorld(true);
-    this.root.matrixWorld.copy(before);
-    this.mixer.update(0);
+    probe.uncacheRoot(rig);
     // the foot that's down is the lower one (each point against the lowest it gets: an ankle sits
     // higher than a toe), and of that foot whichever of heel and ball is lower carries the weight;
     // a frame where neither foot is near the ground (a run's flight) goes at the average pace
