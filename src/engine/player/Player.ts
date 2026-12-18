@@ -7,6 +7,9 @@ import { Character } from "../character/Character";
 import type { BodyParams } from "../character/params";
 import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
 import type { PhysicsWorld } from "../physics/PhysicsWorld";
+import { StandPose } from "../animation/StandPose";
+import { HitSpring } from "../animation/HitSpring";
+import { Awareness, type Threat } from "../animation/Awareness";
 import { PoseBlender } from "../animation/PoseBlender";
 import { PART_SHAPES } from "../ragdoll/Ragdoll";
 import { GroundClamp } from "../animation/GroundClamp";
@@ -52,6 +55,11 @@ const BUFFER = 0.12;
 const HARD_LANDING = 5;
 /** how quickly a shove from a blow is soaked up, m/s² */
 const SHOVE_STOP = 3;
+
+/** how a walk or run starts from standing (tunable while testing) */
+const LEAN_AXIS = new THREE.Vector3(), LEAN_Q = new THREE.Quaternion();
+
+export const START = { phase: 0.3, floor: 0.4 };
 
 export class Player {
   readonly character: Character;
@@ -114,7 +122,15 @@ export class Player {
   /** how close to being knocked off your feet by blows, 0 … 1 (it wears off) */
   balance = 0;
   /** a hit taken standing: its clip over the body, how far in, and how fast it plays */
-  private react: { pose: ClipPose; t: number; rate: number } | null = null;
+  private react: { pose: ClipPose; t: number; rate: number; weight: number } | null = null;
+  /** what's flying about (set each frame): you look at it and cover up from it */
+  threats: Threat[] = [];
+  private awareness?: Awareness;
+  get aware(): Awareness {
+    return (this.awareness ??= new Awareness(this.character));
+  }
+  /** the upper body rocked by a knock, springing back */
+  private spring?: HitSpring;
   private readonly reactLayer = new ClipLayer();
   /** smooths sudden changes in the layers over the animation (punches, flinches) */
   private blender: PoseBlender | null = null;
@@ -128,6 +144,12 @@ export class Player {
     if (!this.clamper || this.clampFor !== this.character) { this.clamper = new GroundClamp(this.character); this.clampFor = this.character; }
     return this.clamper;
   }
+  private standPose?: StandPose;
+  /** the relaxed standing posture over the idle */
+  get stand(): StandPose {
+    return (this.standPose ??= new StandPose(this.character));
+  }
+
   private get smooth(): PoseBlender {
     const c = this.character, pelvis = c.bone("pelvis");
     if (!this.blender || this.blenderFor !== pelvis) {
@@ -307,7 +329,7 @@ export class Player {
     // taken standing: the clip; the part hit gives to the blow (the body under the animation is
     // physics, and is pushed there), and the whole body is shoved back with the blow's momentum,
     // the feet staying where they are (and stepping if it's far enough to need it)
-    this.react = { pose: new ClipPose(clip), t: 0, rate: 1.15 };
+    this.react = { pose: new ClipPose(clip), t: 0, rate: 1.15, weight: 1 };
     this.smooth.start(0.15);
     this.rag.nudge({ x: j.x * 0.5, y: j.y * 0.5, z: j.z * 0.5 }, at, THREE.MathUtils.clamp(0.35 + stun, 0, 0.9));
     this.shove.x += j.x / c.mass;
@@ -316,9 +338,44 @@ export class Player {
     return "flinch";
   }
 
+  /**
+   * Something thrown hit you (a ball), on `part`, giving you the impulse `j` (N·s) at `at`. The body
+   * under the animation has already been pushed by it (that's physics); this is the reaction you'd
+   * see: a hit to the head or body plays its hit clip, as strongly as the knock was hard (a football
+   * a quick flinch, a heavy ball the full recoil), and the upper body rocks away from it and springs
+   * back. Arms and legs give and come back. Enough of them, or one big enough, and you go down.
+   */
+  struckBy(j: THREE.Vector3, at: THREE.Vector3, part: "head" | "chest" | "belly" | "arm" | "leg"): void {
+    const c = this.character;
+    if (this.active || this.action === "getup") return;
+    const dv = j.length() / c.mass;
+    if (dv < 0.02) return;
+    this.balance += dv * (part === "head" ? 1.5 : part === "arm" || part === "leg" ? 0.4 : 0.8);
+    if (this.balance >= 1) {
+      this.balance = 0;
+      this.punch.cancel();
+      this.punch.undo();
+      this.goPhysical("balance");
+      this.rag.hit(j, at, 1);
+      return;
+    }
+    const high = part === "head" ? 1 : part === "chest" ? 0.45 : part === "belly" ? 0.2 : part === "arm" ? 0.35 : 0;
+    (this.spring ??= new HitSpring(c)).kick(j, Math.min(6, dv * 9 + 0.8), high);
+    // the hit clip, unless you're mid-punch (the punch carries on; the spring still rocks you)
+    if ((part === "head" || part === "chest" || part === "belly") && !this.punch.busy) {
+      const clip = c.clip(part === "head" ? "Receive_Punch_To_The_Face" : "Hit_To_Body");
+      if (!clip) return;
+      // how much of the clip: a light knock is a quick flinch, a hard one the whole recoil
+      const weight = THREE.MathUtils.clamp(0.3 + dv * 2, 0.3, 1);
+      if (this.react && this.react.t < 0.3 && this.react.weight >= weight) return;
+      this.react = { pose: new ClipPose(clip), t: 0, rate: 1.4 - 0.3 * weight, weight };
+      this.smooth.start(0.1);
+    }
+  }
+
   /** reeling from a blow (no control for a moment) */
   get reeling(): boolean {
-    return !!this.react && this.react.t < 0.35;
+    return !!this.react && this.react.weight > 0.7 && this.react.t < 0.35;
   }
 
   /** The body becomes physics, starting as `start`. */
@@ -380,6 +437,8 @@ export class Player {
     this.smoothY = at.y;
     this.airTime = 0;
     this.ik.release();
+    // arrive standing at ease (not shuffling the feet in from the idle's wide stance)
+    this.stand.weight = 1;
   }
 
   /** One fixed physics step. */
@@ -498,15 +557,23 @@ export class Player {
     else this.smoothY = y;
     c.root.position.set(x, this.smoothY, z);
     c.root.rotation.y = m.heading;
-    c.body.rotation.set(m.leanFwd, 0, -m.leanSide);
+    // leaning into a turn tips the whole body over the feet; leaning into speeding up or slowing
+    // down bends at the hips (below, after the animation), so the feet stay where they are
+    c.body.rotation.set(0, 0, -m.leanSide);
 
     this.animate(dt);
     this.rag.undoOverlay();
     this.reactLayer.undo();
+    this.spring?.undo();
     this.ik.undo();
     this.clamp.undo();
     this.punch.undo();
     c.update(dt);
+    this.leanHips(m.leanFwd);
+    // standing still: a relaxed stance over the idle clip (not while squaring up to fight)
+    const standing = this.action === "idle" && b.ground === "ground" && !this.punch.busy && this.punch.guard <= 0 && !this.react
+      ? 1 - THREE.MathUtils.clamp(Math.hypot(m.vx, m.vz) / 0.3, 0, 1) : 0;
+    this.stand.apply(standing, dt);
 
     // the punch: arms over the animation; at full stretch, see what the fist hit
     const fwd = new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading));
@@ -524,10 +591,15 @@ export class Player {
     if (r) {
       r.t += dt * r.rate;
       const len = r.pose.duration;
-      const w = Math.min(1, r.t / 0.06) * THREE.MathUtils.clamp((len * 0.85 - r.t) / 0.25, 0, 1);
+      const w = r.weight * Math.min(1, r.t / 0.06) * THREE.MathUtils.clamp((len * 0.85 - r.t) / 0.25, 0, 1);
       this.reactLayer.apply(c.boneMap, r.pose, r.t, w, w * 0.5);
       if (r.t >= len * 0.85) this.react = null;
     }
+    // a knock still rocking the upper body
+    this.spring?.apply(dt);
+    // something flying at you: look at it, and cover up if it's about to hit (not mid-punch)
+    this.aware.see(this.punch.busy || this.action === "getup" ? [] : this.threats, this.world.gravity, dt);
+    this.aware.apply(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
     this.smooth.apply(dt);
     const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" ? 1 : 0;
@@ -545,6 +617,35 @@ export class Player {
     // the body chases this pose; where something has knocked it, draw that
     this.rag.track(dt);
     this.rag.overlay();
+  }
+
+  /**
+   * Lean forward (or back) for speeding up (or slowing down) from the hips: the pelvis and all above
+   * it tilt, the legs keep where the animation had them. Tilting the whole body over the feet instead
+   * pushed the foot swinging forward into the floor and lifted the planted one off it, so both slid.
+   * (Character.update puts the animation's own pose back first, so this is redone each frame.)
+   */
+  private leanHips(angle: number): void {
+    if (Math.abs(angle) < 1e-4) return;
+    const c = this.character;
+    const pelvis = c.bone("pelvis"), tl = c.bone("thigh_l"), tr = c.bone("thigh_r");
+    if (!pelvis?.parent || !tl || !tr) return;
+    c.root.updateMatrixWorld(true);
+    const side = LEAN_AXIS.set(1, 0, 0).applyQuaternion(c.root.quaternion);
+    const R = LEAN_Q.setFromAxisAngle(side, angle);
+    const thighs = [tl, tr].map(t => t.getWorldQuaternion(new THREE.Quaternion()));
+    const parent = pelvis.parent.getWorldQuaternion(new THREE.Quaternion());
+    const world = pelvis.getWorldQuaternion(new THREE.Quaternion());
+    // the pelvis's new world turn, back into its parent's frame
+    pelvis.quaternion.copy(parent.clone().invert().multiply(R.multiply(world)));
+    pelvis.updateMatrixWorld(true);
+    // each thigh keeps its world turn (so the legs, and the feet, don't move)
+    const pw = pelvis.getWorldQuaternion(new THREE.Quaternion()).invert();
+    [tl, tr].forEach((t, i) => {
+      const tp = t.parent === pelvis ? pw.clone() : t.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+      t.quaternion.copy(tp.multiply(thighs[i]!));
+      t.updateMatrixWorld(true);
+    });
   }
 
   private animate(dt: number): void {
@@ -579,6 +680,7 @@ export class Player {
       c.play(this.override, 0.25);
       return;
     }
+    const wasStepping = this.action === "walk" || this.action === "sprint";
     this.action = this.gait;
     if (this.gait === "idle" || this.jog) {
       const fade = this.gait === "idle" ? 0.3 : 0.22;
@@ -598,7 +700,11 @@ export class Player {
     const strideR = this.natural.sprint * c.clipLength(this.clips.sprint);
     const stride = Math.max(0.2, strideW + (strideR - strideW) * w);
     // below a walk, don't let the steps get absurdly slow (as playRate's floor)
-    const cycles = Math.max(speed, 0.4 * g.walk) / stride;
+    const cycles = Math.max(speed, START.floor * g.walk) / stride;
+    // setting off from standing: start the step cycle with the left foot under the body and the right
+    // just lifting off behind, so the first step is the right foot swinging through while the left
+    // stays planted, as a person sets off (not both feet sliding into a stride)
+    if (!wasStepping) this.stepPhase = START.phase;
     this.stepPhase = (this.stepPhase + cycles * dt) % 1;
     c.blend(this.clips.walk, this.clips.sprint, w, this.stepPhase, 0.12);
   }

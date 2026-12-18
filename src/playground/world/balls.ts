@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import type { Threat } from "../../engine/animation/Awareness";
+import { LAYER_THROWN, type Body, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 
 /**
  * A playtest tool: throw balls from the camera, to knock the bodies about and see how they take it.
@@ -20,7 +21,7 @@ export const BALLS: Record<"light" | "heavy", BallKind> = {
   heavy: { name: "medicine ball", mass: 6, radius: 0.17, speed: 13, color: 0x8a4b2a },
 };
 
-interface Ball { body: Body; mesh: THREE.Mesh; age: number }
+interface Ball { body: Body; mesh: THREE.Mesh; age: number; kind: BallKind; v: THREE.Vector3; hits: number }
 
 /** at most this many balls about at once (the oldest goes) */
 const MAX = 24;
@@ -42,15 +43,49 @@ export class Balls {
   throw(kind: BallKind, from: THREE.Vector3, dir: THREE.Vector3): number {
     const d = dir.clone().normalize();
     const at = from.clone().addScaledVector(d, 0.6);
-    const body = this.world.addSphere(kind.radius, at, { motion: "dynamic", mass: kind.mass, friction: 0.6, restitution: 0.45, fast: true });
-    this.world.setVelocity(body, d.multiplyScalar(kind.speed));
+    const body = this.world.addSphere(kind.radius, at, { motion: "dynamic", mass: kind.mass, friction: 0.6, restitution: 0.45, fast: true, layer: LAYER_THROWN });
+    d.multiplyScalar(kind.speed);
+    this.world.setVelocity(body, d);
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(kind.radius, 20, 14), new THREE.MeshStandardMaterial({ color: kind.color, roughness: 0.6 }));
     mesh.castShadow = true;
     mesh.position.copy(at);
     this.group.add(mesh);
-    this.balls.push({ body, mesh, age: 0 });
+    this.balls.push({ body, mesh, age: 0, kind, v: d.clone(), hits: 0 });
     while (this.balls.length > MAX) this.drop(this.balls[0]!);
     return kind.mass * kind.speed;
+  }
+
+  /**
+   * After each physics step: a ball whose velocity jumped (more than gravity would) hit something.
+   * `onImpact` hears where, the ball's radius, and the impulse it gave whatever it hit (N·s): the
+   * other side of the ball's own change of momentum, and `came`, its velocity just before. Called for floor bounces too; whoever's
+   * listening decides what was hit.
+   */
+  physicsStep(dt: number, gravity: number, onImpact: (at: THREE.Vector3, radius: number, j: THREE.Vector3, came: THREE.Vector3) => void): void {
+    const v = new THREE.Vector3();
+    for (const b of this.balls) {
+      this.world.velocity(b.body, v);
+      const dvx = v.x - b.v.x, dvy = v.y - (b.v.y - gravity * dt), dvz = v.z - b.v.z;
+      const dv = Math.hypot(dvx, dvy, dvz);
+      if (dv > 1.5 && b.v.length() > 2 && b.hits < 4) {
+        b.hits++;
+        this.world.read(b.body, this.pos, this.rot);
+        const m = b.kind.mass;
+        onImpact(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), b.kind.radius, new THREE.Vector3(-dvx * m, -dvy * m, -dvz * m), b.v.clone());
+      }
+      b.v.copy(v);
+    }
+  }
+
+  /** The balls in the air and moving, for people to see coming. */
+  flying(): Threat[] {
+    const out: Threat[] = [];
+    for (const b of this.balls) {
+      if (b.v.lengthSq() < 9) continue;
+      this.world.read(b.body, this.pos, this.rot);
+      out.push({ pos: new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), vel: b.v.clone() });
+    }
+    return out;
   }
 
   /** Move the drawn balls to where the physics has them; old ones go. */

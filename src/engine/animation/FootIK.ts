@@ -62,6 +62,8 @@ interface Plant {
   ballNow: THREE.Vector3;
   /** a step to catch up with the body: where from, and how far through it (0 … 1), or null */
   step: { from: THREE.Vector3; t: number } | null;
+  /** seconds a held foot has been a little off where the animation wants it, standing */
+  settle: number;
 }
 
 interface Leg { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone; ball?: THREE.Bone }
@@ -92,7 +94,7 @@ export class FootIK {
   private readonly lastOn: ("heel" | "ball")[] = ["heel", "heel"];
   letGo = 0;
   private readonly plants: Plant[] = [0, 1].map((): Plant => ({
-    rest: 1, restBall: 1, on: "heel", atOn: "heel", down: false, armed: true, at: null, hold: 0, last: null,
+    rest: 1, restBall: 1, on: "heel", atOn: "heel", down: false, armed: true, at: null, hold: 0, last: null, settle: 0,
     anim: null, animBall: null, animSpeed: 0, ballSpeed: 0, ankleNow: new THREE.Vector3(), ballNow: new THREE.Vector3(), step: null,
   }));
 
@@ -203,7 +205,9 @@ export class FootIK {
       const was = p.down;
       // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
       // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
-      p.down = w > 0.5 && (was ? low < 0.06 * k && speed < 2 * still : low < 0.03 * k && speed < still);
+      // once held, a foot stays down until the animation lifts it (or it's out of reach, below): a
+      // clip changing or speeding up under a planted foot mustn't drag it, as setting off from standing
+      p.down = w > 0.5 && (was ? low < 0.06 * k && (p.at !== null || speed < 2 * still) : low < 0.03 * k && speed < still);
       // ready to lock again once it's lifted, or has fully let go and the animation holds it still
       if (!p.down || (p.hold <= 0 && speed < 0.5 * s.lockSpeed)) p.armed = true;
     });
@@ -250,7 +254,12 @@ export class FootIK {
         const far = Math.hypot(p.at.x - contactNow.x, p.at.z - contactNow.z);
         // the other foot is stepping: hold on a little longer, so only one foot is off at a time
         const other = this.plants[1 - i]!;
-        if (p.armed && far > reach * (other.step ? 1.6 : 1)) {
+        // standing, a held foot a little way off where the animation (or the stance) wants it: after
+        // a moment, a small step puts it there, as a person settles their feet after stopping
+        p.settle = this.rootSpeed < 0.3 && far > 0.06 * k ? p.settle + dt : 0;
+        const settle = p.settle > 0.25 && !other.step && (other.settle <= p.settle || other.at === null);
+        if (p.armed && (far > reach * (other.step ? 1.6 : 1) || settle)) {
+          p.settle = 0;
           this.letGo++;
           if (p.down && this.rootSpeed < 0.6) {
             // standing or turning on the spot: the body has moved away from this foot, so take a step
@@ -263,6 +272,18 @@ export class FootIK {
             p.hold = Math.min(p.hold, 0.999);
           }
         }
+      }
+      if (p.step && this.rootSpeed > 0.25) {
+        // setting off in the middle of a settling step: drop it, and let the foot go to the animation's
+        // step (from where it is, in the air) rather than finish a little step along the ground
+        const st = p.step, e0 = st.t * st.t * (3 - 2 * st.t);
+        const a = toAnkle(p.on);
+        p.at = new THREE.Vector3(st.from.x + (T.x - st.from.x) * e0 - a.x, hit.y, st.from.z + (T.z - st.from.z) * e0 - a.z);
+        p.atOn = p.on;
+        p.step = null;
+        p.armed = false;
+        p.down = false;
+        p.hold = Math.min(p.hold, 0.999);
       }
       if (p.step) {
         // a quick step: the foot rises and swings from where it was to where the animation has it

@@ -6,8 +6,8 @@ import { fromSeed, newSeed, type BodyParams } from "./engine/character/params";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input } from "./engine/core/Input";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
-import { Player } from "./engine/player/Player";
-import { Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
+import { Player, START } from "./engine/player/Player";
+import { bodyZone, Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
 import { Hud } from "./playground/debug/Hud";
 import { PhysicsView } from "./playground/debug/PhysicsView";
 import { load } from "./playground/settings";
@@ -71,6 +71,7 @@ async function start(): Promise<void> {
   player.tuning = settings.move;
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
+  player.stand.weight = 1;
   scene.add(player.character.root);
 
   const crowd = new Crowd(scene, assets, world);
@@ -105,6 +106,12 @@ async function start(): Promise<void> {
   };
 
   const balls = new Balls(world, scene);
+  // a ball struck something: you, or someone in the crowd, react to it (a floor bounce, nobody)
+  const ballHit = (at: THREE.Vector3, r: number, j: THREE.Vector3, came: THREE.Vector3) => {
+    const zone = bodyZone(player.character, at, r, 0.05, came);
+    if (zone) player.struckBy(j, zone.point, zone.part);
+    else crowd.struckBy(at, r, j, settings.fight, came);
+  };
   const flag = new Flag(scene, world, new THREE.Vector3(-3.5, 0, -1.5), settings.flag);
   /**
    * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
@@ -236,7 +243,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera, flag } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone } });
 
   const timer = new THREE.Timer();
   let acc = 0;
@@ -284,6 +291,10 @@ async function start(): Promise<void> {
     else { acc += dt; steps = Math.min(MAX_STEPS, Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
+    const flying = balls.flying();
+    player.threats = flying;
+    crowd.threats = flying;
+    crowd.gravity = settings.gravity;
     crowd.update(animDt, camera);
     const t0 = performance.now();
     crowd.syncBodies(steps * STEP);
@@ -291,6 +302,7 @@ async function start(): Promise<void> {
       player.fixedStep(STEP);
       world.step(STEP);
       crowd.physicsStep(STEP);
+      balls.physicsStep(STEP, settings.gravity, ballHit);
     }
     physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
     course.update();

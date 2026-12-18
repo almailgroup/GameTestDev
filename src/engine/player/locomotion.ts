@@ -47,7 +47,7 @@ export interface Tuning {
 }
 
 export const TUNING: Tuning = {
-  accel: 9,
+  accel: 6,
   decel: 12,
   airControl: 0.25,
   turnWalk: 11,

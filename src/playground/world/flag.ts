@@ -20,7 +20,7 @@ export interface FlagSettings {
   direction: number;
 }
 
-export const FLAG: FlagSettings = { wind: 6, gusts: 0.5, direction: 20 };
+export const FLAG: FlagSettings = { wind: 3.5, gusts: 0.4, direction: 20 };
 
 /** the cloth's grid: along the fly, and up the hoist */
 const NX = 32;

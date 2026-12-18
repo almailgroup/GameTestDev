@@ -4,6 +4,8 @@ import { Character } from "../../engine/character/Character";
 import { fromSeed, rng } from "../../engine/character/params";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FootIK, type GroundProbe } from "../../engine/animation/FootIK";
+import { StandPose } from "../../engine/animation/StandPose";
+import { Awareness, type Threat } from "../../engine/animation/Awareness";
 import { GroundClamp } from "../../engine/animation/GroundClamp";
 import { HitSpring } from "../../engine/animation/HitSpring";
 import { LAYER_PEOPLE, type Body, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
@@ -70,6 +72,8 @@ export interface Walker {
   v: number;
   /** their feet on the ground (near the camera) */
   ik?: FootIK;
+  stand?: StandPose;
+  aware?: Awareness;
   clamp?: GroundClamp;
   /** a blow rocking the upper body */
   spring?: HitSpring;
@@ -134,6 +138,50 @@ export function strikeZone(c: Character, fist: THREE.Vector3, elbow?: THREE.Vect
   return best;
 }
 
+/** Where on a body something struck: the head, chest or belly, an arm or a leg. */
+export type HitPart = Strike["part"] | "arm" | "leg";
+
+const SEG = new THREE.Line3(), PA = new THREE.Vector3(), PB = new THREE.Vector3(), NEAR = new THREE.Vector3();
+/** the body as capsules: part, the bones at each end (one bone: a ball), and radius for a 1.75 m person */
+const ZONES: [HitPart, string, string | null, number][] = [
+  ["head", "Head", null, 0.12], ["chest", "spine_03", "neck_01", 0.17], ["belly", "pelvis", "spine_02", 0.17],
+  ["arm", "upperarm_l", "lowerarm_l", 0.055], ["arm", "lowerarm_l", "hand_l", 0.045],
+  ["arm", "upperarm_r", "lowerarm_r", 0.055], ["arm", "lowerarm_r", "hand_r", 0.045],
+  ["leg", "thigh_l", "calf_l", 0.08], ["leg", "calf_l", "foot_l", 0.055],
+  ["leg", "thigh_r", "calf_r", 0.08], ["leg", "calf_r", "foot_r", 0.055],
+];
+
+/**
+ * What part of a body a ball (centre `p`, radius `r`) is touching, or nearly (`slack` metres): the
+ * nearest of the body's capsules, with the point on it. Null if it's clear of them all.
+ */
+export function bodyZone(c: Character, p: THREE.Vector3, r: number, slack = 0.08, came?: THREE.Vector3): { part: HitPart; point: THREE.Vector3; gap: number } | null {
+  // given the way it came, look along its path: the part it was heading into (it may have bounced off
+  // something a moment before reaching the body, so where it is now can be beside the part)
+  if (came && came.lengthSq() > 1e-6) {
+    const d = came.clone().normalize();
+    let best: { part: HitPart; point: THREE.Vector3; gap: number } | null = null;
+    for (let s = -0.35; s <= 0.45; s += 0.05) {
+      const z = bodyZone(c, p.clone().addScaledVector(d, s), r, slack);
+      if (z && (!best || z.gap < best.gap)) best = z;
+    }
+    return best;
+  }
+  const k = c.params.height / 175;
+  let best: { part: HitPart; point: THREE.Vector3; gap: number } | null = null;
+  for (const [part, a, b, rad] of ZONES) {
+    const ba = c.bone(a);
+    if (!ba) continue;
+    ba.getWorldPosition(PA);
+    if (part === "head") PA.y += 0.08 * k;
+    if (b) { const bb = c.bone(b); if (!bb) continue; bb.getWorldPosition(PB); } else PB.copy(PA);
+    SEG.set(PA, PB).closestPointToPoint(p, true, NEAR);
+    const gap = NEAR.distanceTo(p) - rad * k - r;
+    if (gap < slack && (!best || gap < best.gap)) best = { part, point: NEAR.clone(), gap };
+  }
+  return best;
+}
+
 /** What a blow did to them. */
 export type Outcome = "stagger" | "fall" | "knockout";
 
@@ -142,6 +190,9 @@ export class Crowd {
   private time = 0;
   private lined = false;
 
+  /** what's flying about (set each frame): people near enough to see look at it and cover up */
+  threats: Threat[] = [];
+  gravity = 9.81;
   /** the player, steered around */
   readonly avoid = new THREE.Vector3(1e6, 0, 1e6);
   /** the floor, for bodies that are physics */
@@ -420,7 +471,16 @@ export class Crowd {
         if (w.active || w.mode === "physical") { w.ik?.release(); continue; }
         // a blow still rocking them
         w.spring?.apply(dt);
+        // something flying at them: look, and cover up
+        if (this.threats.length || w.aware) {
+          const a = (w.aware ??= new Awareness(w.c));
+          a.see(w.mode === "getup" || w.mode === "held" ? [] : this.threats, this.gravity, dt);
+          a.apply(dt);
+        }
         if (w.c.root.position.distanceToSquared(cam) > 30 * 30) { w.ik?.release(); continue; }
+        // standing about: a relaxed stance over the idle (feet together, legs straight)
+        const still = (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
+        (w.stand ??= new StandPose(w.c)).apply(still, dt);
         if (w.mode !== "getup") (w.ik ??= new FootIK(w.c)).apply(this.ground, 1, dt);
         else w.ik?.release();
         // and nothing through the floor
@@ -527,6 +587,50 @@ export class Crowd {
    * A fist at `fist`, moving along `dir`, with this much momentum (`impulse`, N·s): did it hit anyone?
    * If so they're pushed, lose balance, and maybe go down. `from` is where the punch came from.
    */
+  /**
+   * Something thrown (a ball at `at`, radius `r`) just struck whoever it was touching, giving them the
+   * impulse `j` (N·s). A light knock rocks them where it landed and plays the hit clip (face or body)
+   * by how hard it was; a heavy one, or too many, and their body takes it with physics. Returns who.
+   */
+  struckBy(at: THREE.Vector3, r: number, j: THREE.Vector3, s: FightSettings = FIGHT, came?: THREE.Vector3): Walker | null {
+    let who: Walker | null = null, zone: ReturnType<typeof bodyZone> = null;
+    for (const w of this.people) {
+      if (w.mode === "getup" || w.mode === "held") continue;
+      const p = w.c.root.position;
+      if (Math.hypot(p.x - at.x, p.z - at.z) > 1.2) continue;
+      const z = bodyZone(w.c, at, r, 0.05, came);
+      if (z && (!zone || z.gap < zone.gap)) { who = w; zone = z; }
+    }
+    if (!who || !zone) return null;
+    const w = who, m = w.c.mass;
+    // already falling or down: the ragdoll took the ball itself
+    if (w.active && w.active.state !== "balance") return w;
+    const dv = j.length() / m;
+    const stun = dv * (zone.part === "head" ? 1.5 : zone.part === "chest" || zone.part === "belly" ? 0.9 : 0.5) / Math.max(0.2, s.toughness);
+    w.balance += stun;
+    w.from.copy(at).addScaledVector(j, -1 / Math.max(1e-3, j.length()));
+    if (w.balance < 1 && !w.active && stun < s.flinch) {
+      this.react(w, zone.part, j);
+      return w;
+    }
+    this.blow(w, j, zone.point, w.balance >= 1 ? 1 : Math.min(0.85, stun));
+    if (w.balance >= 1) w.balance = 0;
+    return w;
+  }
+
+  /**
+   * A light knock taken standing, by where it landed and how hard: the head and body play their hit
+   * clip (a small knock only a quick flinch of it), arms and legs give and spring back.
+   */
+  private react(w: Walker, part: HitPart, j: THREE.Vector3): void {
+    const m = w.c.mass, dv = j.length() / m;
+    const high = part === "head" ? 1 : part === "chest" ? 0.45 : part === "belly" ? 0.2 : part === "arm" ? 0.35 : 0;
+    (w.spring ??= new HitSpring(w.c)).kick(j, Math.min(6, dv * 9 + 0.8), high);
+    w.knock.set(j.x / m, j.z / m);
+    // the head or body, hard enough to show: the hit clip (if they're not in the middle of a punch)
+    if ((part === "head" || part === "chest" || part === "belly") && dv > 0.06 && !(w.punch?.busy)) this.flinch(w, part, j);
+  }
+
   strike(fist: THREE.Vector3, dir: THREE.Vector3, impulse: number, from: THREE.Vector3, s: FightSettings = FIGHT, elbow?: THREE.Vector3): Strike | null {
     let hit: Strike | null = null, bestD = Infinity;
     // the fist and forearm drive through: what's touching the line from the elbow to the fist

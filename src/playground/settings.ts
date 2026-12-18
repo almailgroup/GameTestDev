@@ -26,7 +26,7 @@ export interface DevSettings {
   gravity: number;
 }
 
-const KEY = "gametestdev.settings.v4";
+const KEY = "gametestdev.settings.v5";
 
 export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, punch: { ...PUNCH }, fight: { ...FIGHT }, reflexes: { ...REFLEXES }, flag: { ...FLAG }, gravity: 9.81 });
 

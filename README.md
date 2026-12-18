@@ -56,6 +56,14 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   - **Feet that stay put:** people near the camera get foot placement and locking too, and they
     speed up and slow down like a person, with their walk or run playing at the rate that matches
     their speed. Foot placement runs last, after punches and hit reactions.
+  - **Standing at ease** (`StandPose`): standing still, the idle's wide, knees-bent ready stance is
+    turned into a relaxed one, with the feet about hip-width apart and nearly level and the knees nearly
+    straight (two-bone IK, the hips raised to suit). When you stop, the feet settle into it with a small
+    step or two, one foot at a time, instead of sliding.
+  - **Setting off cleanly:** speeding up or slowing down leans the body from the hips, so the legs and
+    feet stay where the animation has them (tipping the whole body over pushed the swinging foot into
+    the floor). The first step starts with one foot planted under you and the other swinging through,
+    and a planted foot is held until the animation lifts it. You reach running speed in about 0.4 s.
   - **Nothing through the floor:** the physics body's capsules are sized from each person's own
     skin, hands are physics parts, and feet start at the heel. `GroundClamp` lifts the body and
     bends an arm or leg off the floor when a clip (a get-up, say) would put it through.
@@ -81,6 +89,15 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   "balance assist" (forces standing reflexes would make: the hips held up, the body drawn over the
   feet) helps it stand; it fades with how stunned the body is, so a big enough hit beats it.
   The panel's "Body reactions" group tunes all of it.
+- **Reacting to what's around** (`Awareness`, for you and the crowd): something flying at you is
+  noticed after a human reaction time (about 0.2 s) and the head and upper body turn to follow it.
+  If it's about to hit the head or chest, the forearms come up in front of the face, the head turns
+  away and ducks, and the shoulders hunch.
+- **Hit by thrown things:** balls strike the body itself (they pass the movement capsule) and the part
+  they hit is worked out from their path. A hit to the head or body plays the face or body hit clip, as
+  strongly as the knock was hard (a football is a quick flinch, a harder hit the full recoil), and the
+  upper body rocks away and springs back; arms and legs give and come back. People in the crowd react
+  the same way. Enough knocks, or a heavy ball, and the body goes down with physics.
 - **Your body is always physical.** While you're in control, your ragdoll follows the animation
   every physics step (each part steered to where the animation has its bone), so it pushes things
   and gets pushed. Something that touches a part and changes its speed knocks it: that part (and,
@@ -97,7 +114,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   pole): gravity pulls it and the wind pushes on each small piece of it by how squarely the air
   meets it, so it streams out, ripples and flaps by itself. The wind gusts and has turbulence that
   travels down the flag. Wind speed, gusts and direction are sliders in the panel's "Wind (flag)"
-  group; at 0 m/s it hangs down the pole.
+  group (the default is a gentle 3.5 m/s breeze); at 0 m/s it hangs down the pole.
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
   through.

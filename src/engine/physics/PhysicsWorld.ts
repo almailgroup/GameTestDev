@@ -27,7 +27,12 @@ export const LAYER_FOLLOW = 4;
  * things bump into them; a body following its animation doesn't (that's the bumping's job).
  */
 export const LAYER_PEOPLE = 5;
-const NUM_LAYERS = 6;
+/**
+ * Things thrown (balls): like moving things, but they pass the player's movement capsule and meet
+ * the body inside it (its parts, following the animation), so they strike where they really land.
+ */
+export const LAYER_THROWN = 6;
+const NUM_LAYERS = 7;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -104,6 +109,7 @@ export class PhysicsWorld {
     pairs.EnableCollision(LAYER_PEOPLE, LAYER_MOVING);
     pairs.EnableCollision(LAYER_PEOPLE, LAYER_RAGDOLL);
     pairs.EnableCollision(LAYER_PEOPLE, LAYER_CHARACTER);
+    for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_FOLLOW, LAYER_PEOPLE, LAYER_THROWN]) pairs.EnableCollision(LAYER_THROWN, l);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
     const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_STATIC, bpStatic);
@@ -112,6 +118,7 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_CHARACTER, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_FOLLOW, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_PEOPLE, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_THROWN, bpMoving);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
     const settings = new J.JoltSettings();
