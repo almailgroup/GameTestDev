@@ -17,3 +17,7 @@ playwright-report/
 
 # ...except the game's own source models (not Mixamo downloads)
 !assets-src/maps/*.fbx
+
+# Epic's Game Animation Sample (an Unreal project, gigabytes): never committed, only animations
+# converted from it (tools/) are
+unreal-sample/
