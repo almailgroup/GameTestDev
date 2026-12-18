@@ -13,7 +13,8 @@
     "check": "npm run typecheck && npm test && npm run build",
     "characters": "node tools/build-characters.mjs",
     "mixamo": "node tools/import-mixamo.mjs",
-    "ue": "node tools/import-ue.mjs"
+    "ue": "node tools/import-ue.mjs",
+    "mannequin": "node tools/build-mannequin.mjs"
   },
   "engines": {
     "node": ">=20.19"
