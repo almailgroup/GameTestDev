@@ -139,7 +139,6 @@ export class Phone {
   }
 
   takeOut(): void {
-    this.held_ = null;
     this.out = true;
     if (document.pointerLockElement) void document.exitPointerLock();
   }
@@ -571,7 +570,9 @@ export class Phone {
    * Get everything the phone draws with ready now (its sky reflections, its materials' shaders, the
    * screen's texture), so the first time it comes out doesn't stall a frame.
    */
-  warm(scene: THREE.Scene, camera: THREE.Camera): void {
+  warm(scene: THREE.Scene, camera: THREE.Camera, holder?: Character): void {
+    // the fingers' hold (a search: tens of milliseconds) worked out now, not as it first comes out
+    if (holder) this.holdFingers(holder);
     const r = this.renderer;
     if (!r) return;
     if (!this.envSet) { this.model.setEnvironment(skyEnvironment(r)); this.envSet = true; }

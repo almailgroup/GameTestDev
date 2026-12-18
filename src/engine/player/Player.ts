@@ -109,6 +109,8 @@ export class Player {
   }
   /** what the last punch did, for the readout */
   lastStrike = "";
+  /** the last ball thrown (shown apart from punches) */
+  lastThrow = "";
   /** where the current punch is aimed (null: straight ahead) */
   aimPoint: THREE.Vector3 | null = null;
   /** how far into running the walk/run blend is, 0 … 1 (smoothed) */
@@ -699,14 +701,18 @@ export class Player {
       // a jump plays its take-off, then hangs; walking off an edge only "falls" after a moment
       if (this.action === "jump" && c.playing === "Jump_Start" && this.jumpTimer > 0) return;
       // dropping (off a ledge, or a jump that's come down past where it started): legs up under you, ready to land
-      if (this.dropOk && this.airTime > DROP_AIR_TIME && b.velocity.y < -(this.action === "jump" ? DROP_LANDING : DROP_AIR_SPEED)) {
+      // (off a real ledge, the ground's well below: that shows at once, not a step down a stair later)
+      const pos = c.root.position;
+      const under = this.probe?.(pos.x, pos.z, pos.y + 0.3, 6);
+      const deep = this.action !== "jump" && this.airTime > 0.06 && b.velocity.y < -0.5 && (!under || pos.y - under.y > 0.45);
+      if (this.dropOk && (deep || (this.airTime > DROP_AIR_TIME && b.velocity.y < -(this.action === "jump" ? DROP_LANDING : DROP_AIR_SPEED)))) {
         this.action = "fall";
         c.play(DROP_AIR, 0.22);
         return;
       }
       if (this.action === "jump" || this.airTime > 0.22) {
         this.action = this.action === "jump" ? "jump" : "fall";
-        c.play("Jump_Loop", 0.2);
+        c.play(this.dropOk ? DROP_AIR : "Jump_Loop", 0.2);
       }
       return;
     }
@@ -714,7 +720,7 @@ export class Player {
     this.steepTime = b.ground === "steep" ? this.steepTime + dt : 0;
     if (b.ground === "steep" && this.steepTime > 0.12) {
       this.action = "slide";
-      c.play("Jump_Loop", 0.25);
+      c.play(this.dropOk ? DROP_AIR : "Jump_Loop", 0.25);
       return;
     }
     if (this.landTimer > 0) {

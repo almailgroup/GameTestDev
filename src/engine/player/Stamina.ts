@@ -18,7 +18,7 @@ export interface StaminaSettings {
   winded: number;
 }
 
-export const STAMINA: StaminaSettings = { runFor: 16, refill: 7, delay: 0.9, punch: 0.05, jump: 0.06, winded: 0.3 };
+export const STAMINA: StaminaSettings = { runFor: 16, refill: 7, delay: 0.9, punch: 0.03, jump: 0.06, winded: 0.3 };
 
 export class Stamina {
   /** 0 … 1 */

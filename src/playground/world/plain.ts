@@ -114,7 +114,14 @@ export function textSprite(text: string, height: number): THREE.Sprite {
   g.fillText(text, 20, 46);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+  const mat = new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true });
+  const s = new THREE.Sprite(mat);
   s.scale.set((height * w) / 88, height, 1);
+  // up close a sign would fill the view (and cover you): it fades out as the camera comes near
+  const at = new THREE.Vector3();
+  s.onBeforeRender = (_r, _s, cam) => {
+    const d = cam.position.distanceTo(s.getWorldPosition(at));
+    mat.opacity = THREE.MathUtils.clamp((d - 2.5) / 3, 0, 1);
+  };
   return s;
 }

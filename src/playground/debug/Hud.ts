@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { PAD_HELP } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
 
@@ -113,13 +114,17 @@ export class Hud {
       row("Ground", `${b.ground === "ground" ? "standing" : b.ground === "steep" ? "too steep" : `in the air ${p.airTime.toFixed(2)} s`} · slope ${slope}`) +
       (p.active
         ? row("Body", `${p.active.debug.why ? `fell: ${p.active.debug.why} · ` : ""}steps ${Math.round(p.active.steps)} · lean ${p.active.debug.tilt.toFixed(0)}°`)
-        : row("Height", `${b.position.y.toFixed(2)} m · fall ${Math.max(0, -b.velocity.y).toFixed(1)} m/s`)) +
+        : "") +
+      row("Height", p.active
+        ? `${p.active.ragdoll.where("pelvis", new THREE.Vector3()).y.toFixed(2)} m <small>(hips)</small>`
+        : `${b.position.y.toFixed(2)} m · fall ${Math.max(0, -b.velocity.y).toFixed(1)} m/s`) +
       row("Knocked", p.rag.knock.age < 3 ? `${p.rag.knock.part} · ${p.rag.knock.dv.toFixed(2)} m/s <small>(whole body)</small>` : "–") +
-      row("Landed", `${p.lastLanding.toFixed(1)} m/s`) +
+      row("Landed", p.active && p.active.impact > 0 ? `${p.active.impact.toFixed(1)} m/s <small>(body hit the ground)</small>` : `${p.lastLanding.toFixed(1)} m/s`) +
       row("Lean", `fwd ${deg(m.leanFwd)} · side ${deg(m.leanSide)}`) +
       row("Hips", `${(p.ik.drop * 100).toFixed(0)} cm`) +
       row("Foot slide", `${(p.ik.slide * 100).toFixed(1)} cm/s <small>(feet that are down)</small>`) +
       row("Punch", p.lastStrike || "–") +
+      row("Thrown", p.lastThrow || "–") +
       row("Body", `${p.character.mass} kg · ${(b.size.height).toFixed(2)} m · r ${(b.size.radius * 100).toFixed(0)} cm`);
     this.perf.textContent = `${Math.round(fps)} fps · physics ${physicsMs.toFixed(2)} ms · ${people + 1} people`;
     this.draw(p.gaits.sprint);

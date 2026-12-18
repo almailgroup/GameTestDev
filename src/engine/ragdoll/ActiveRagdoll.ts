@@ -151,6 +151,9 @@ export class ActiveRagdoll {
   private readonly clipLength: number;
   /** falling backwards (rather than forwards or sideways): sit down into it */
   private fallBack = false;
+  /** m/s: how fast it was falling when it last hit the ground hard (0: it hasn't) */
+  impact = 0;
+  private lastFallV = 0;
   private readonly legs: Limb[] = [];
   private readonly arms: Limb[] = [];
   /** where each foot is planted (its ankle), or null while it's off the ground */
@@ -399,6 +402,7 @@ export class ActiveRagdoll {
     if (this.state === "animated") { this.followStep(dt); return; }
     this.age += dt;
     this.stateTime += dt;
+    this.knock.age += dt;
     r.tick(dt);
     this.steady = Math.min(1, this.steady + this.settings.recover * dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
@@ -423,7 +427,8 @@ export class ActiveRagdoll {
     // an impact: the body's fall stopped hard in one step (over ~3 m/s at once)
     const jolt = vcom.y - this.lastVy;
     this.lastVy = vcom.y;
-    if ((this.state === "fall" || this.state === "air") && jolt > 3) { this.hard = true; this.enter("ground"); }
+    if ((this.state === "fall" || this.state === "air") && jolt > 3) { this.hard = true; this.impact = -this.lastFallV; this.enter("ground"); }
+    this.lastFallV = vcom.y;
 
     switch (this.state) {
       case "balance": this.balance(dt, com, vcom, pelvis, chest, tilt, k); break;

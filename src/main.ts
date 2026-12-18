@@ -90,7 +90,7 @@ async function start(): Promise<void> {
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
   const phone = new Phone(scene, stage);
   phone.renderer = renderer;
-  phone.warm(scene, camera);
+  phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
 
   // a ring under whoever is chosen for the panel
@@ -153,7 +153,7 @@ async function start(): Promise<void> {
       what = "from the camera";
     }
     const j = balls.throw(kind, from, dir);
-    player.lastStrike = `Threw a ${kind.name} ${what} (${kind.mass} kg at ${kind.speed} m/s: ${j.toFixed(0)} N·s)`;
+    player.lastThrow = `${kind.name[0]!.toUpperCase()}${kind.name.slice(1)} ${what} (${kind.mass} kg at ${kind.speed} m/s: ${j.toFixed(0)} N·s)`;
   };
 
   const tools = createTools(course.spots, settings, {
@@ -207,7 +207,8 @@ async function start(): Promise<void> {
 
   // punching: aim at the nearest person in front; at full stretch, see what the fist hit
   player.punchSettings = settings.punch;
-  player.aim = (from, fwd, reach) => crowd.aim(from, fwd, reach)?.point ?? null;
+  // (a generous reach and a wide cone: GTA-style help, so someone beside you still gets hit)
+  player.aim = (from, fwd, reach) => crowd.aim(from, fwd, reach, 2.2, 1.45)?.point ?? null;
   player.onPunch = (fist, dir, impulse, elbow) => {
     // tired, punches land softer
     impulse *= player.stamina.strength;
