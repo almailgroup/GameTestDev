@@ -601,7 +601,7 @@ export class Player {
       const yaw = asked > 0.05 ? Math.atan2(wx, wz) : mm.face.yaw;
       // the clips' own paces for a walk and a run (so a full walk or run is exactly the loop's speed)
       const k = asked > 1e-4 ? this.matchSpeed(asked) / asked : 0;
-      mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, c.scale, this.rootStep);
+      mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, this.matchScale, this.rootStep);
       m.vx = this.rootStep.dx / dt;
       m.vz = this.rootStep.dz / dt;
       m.heading = Math.atan2(Math.sin(m.heading + this.rootStep.dyaw), Math.cos(m.heading + this.rootStep.dyaw));
@@ -964,13 +964,23 @@ export class Player {
 
   /** a speed asked for (by the gaits), as the matcher's clips go: a walk is the walk loop's pace, a run the run loop's */
   private matchSpeed(v: number): number {
-    const mm = this.matcher!, s = this.character.scale, g = this.gaits;
-    this.matchPaces ??= { walk: mm.clipSpeed(UE_CLIPS.walk!), run: mm.clipSpeed(UE_CLIPS.sprint!) };
-    const walk = this.matchPaces.walk * s, run = this.matchPaces.run * s;
+    const s = this.matchScale, g = this.gaits;
+    const walk = this.matchPaces!.walk * s, run = this.matchPaces!.run * s;
     if (v <= g.walk) return v * (walk / Math.max(0.1, g.walk));
     return walk + (run - walk) * Math.min(1, (v - g.walk) / Math.max(0.1, g.sprint - g.walk));
   }
   private matchPaces: { walk: number; run: number } | null = null;
+
+  /**
+   * How much further this body goes than the clips' root says: its own legs' reach (the walk's pace
+   * measured from its planted feet) over the database's walk. Not just its height: bodies' legs differ.
+   */
+  private get matchScale(): number {
+    const mm = this.matcher!;
+    this.matchPaces ??= { walk: mm.clipSpeed(UE_CLIPS.walk!), run: mm.clipSpeed(UE_CLIPS.sprint!) };
+    const own = this.character.speedOf(UE_CLIPS.walk!);
+    return own > 0 && this.matchPaces.walk > 0 ? own / this.matchPaces.walk : this.character.scale;
+  }
 
   /** the clip the matcher starts from when it takes over: standing, or the loop at about this speed */
   private matchStart(): string | undefined {
