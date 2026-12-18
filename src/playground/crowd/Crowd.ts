@@ -14,6 +14,8 @@ import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdo
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
 import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
+import { locomotionDatabase, MATCH, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
+import type { MotionDatabase } from "../../engine/motion/Database";
 
 /**
  * People walking around the plain south of the course: each made from a seed, wandering between
@@ -88,6 +90,11 @@ export interface Walker {
   idle: string;
   pace: number;
   target: THREE.Vector2;
+  /** motion matching moves them (near the camera): the matcher, whether it has them, the search last drawn */
+  mm?: MotionMatcher;
+  matching?: boolean;
+  mmShown?: number;
+  matchedNow?: boolean;
   heading: number;
   until: number;
   /** where to stand in the line-up */
@@ -254,7 +261,54 @@ export class Crowd {
   /** what happened in a fight lately, for the readout */
   lastFight = "";
 
-  constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets, private readonly world?: PhysicsWorld) {}
+  constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets, private readonly world?: PhysicsWorld) {
+    this.db = locomotionDatabase(assets.clips, assets.bodies.male.scene);
+  }
+
+  /** the Unreal sample's standing and moving clips, for motion matching (shared with the player's) */
+  private readonly db: MotionDatabase | null;
+  private readonly step: RootStep = { dx: 0, dz: 0, dyaw: 0 };
+  /** within this far of the camera people move by motion matching; further off, by their walk loop */
+  static matchNear = 40;
+
+  /** can motion matching move this person now (the clips are there, and they're near enough to see) */
+  private canMatch(w: Walker, cam: THREE.Vector3): boolean {
+    if (!this.db) return false;
+    const d = w.c.root.position.distanceTo(cam);
+    return d < (w.matching ? Crowd.matchNear + 5 : Crowd.matchNear);
+  }
+
+  /**
+   * Move by motion matching, as the player does: asking for velocity (vx, vz) m/s and to face `yaw`,
+   * the matcher picks the sample's frame that best gets there from the pose now (starts, stops,
+   * turns on the spot, pivots, loops) and the clip's own motion moves the body.
+   */
+  private matchMove(w: Walker, vx: number, vz: number, yaw: number, dt: number): void {
+    const c = w.c, p = c.root.position, s = c.scale;
+    const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
+    if (!w.matching) {
+      const vx0 = Math.sin(w.heading) * w.v, vz0 = Math.cos(w.heading) * w.v;
+      const start = w.v < 0.5 * s ? undefined : w.v < 2.8 * s ? UNREAL.Walk_Loop : UNREAL.Jog_Fwd_Loop;
+      mm.reset(p.x, p.z, w.heading, vx0, vz0, start);
+      w.matching = true;
+    }
+    const st = mm.step(dt, { x: p.x, z: p.z, yaw: w.heading }, { vx, vz, yaw }, s, this.step);
+    p.x += st.dx;
+    p.z += st.dz;
+    w.heading = Math.atan2(Math.sin(w.heading + st.dyaw), Math.cos(w.heading + st.dyaw));
+    c.root.rotation.y = w.heading;
+    w.v = Math.hypot(st.dx, st.dz) / Math.max(1e-4, dt);
+    const info = mm.db.clips[mm.clip]!;
+    const jumped = mm.jumps !== w.mmShown;
+    w.mmShown = mm.jumps;
+    c.playAt(info.name, mm.time, MATCH.blend, jumped);
+    w.matchedNow = true;
+  }
+
+  /** do they stand by motion matching (their idle is the sample's) */
+  private matchesIdle(w: Walker, cam: THREE.Vector3): boolean {
+    return w.idle === this.unreal("Idle_Loop") && this.canMatch(w, cam);
+  }
 
   /** Replace everyone with `count` new people, from seeds derived from `seed`. */
   fill(count: number, seed: number): void {
@@ -435,9 +489,13 @@ export class Crowd {
   update(dt: number, camera: THREE.Camera): void {
     this.time += dt;
     const me = new THREE.Vector2(), to = new THREE.Vector2(), push = new THREE.Vector2();
+    const cam = camera.position;
     for (const w of this.people) {
       const p = w.c.root.position;
       me.set(p.x, p.z);
+      // (motion matching has them only while something below hands them to it, frame by frame)
+      if (!w.matchedNow) w.matching = false;
+      w.matchedNow = false;
       w.balance = Math.max(0, w.balance - 0.12 * dt);
       w.bumped = Math.max(0, w.bumped - dt);
       // their punch's pose and foot placement come off before the animation moves on
@@ -484,8 +542,14 @@ export class Crowd {
         // turn to face the camera
         this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 3);
       } else if (w.mode === "stand") {
-        // watching something (a fight): face it
-        if (w.watch) this.turnTo(w, Math.atan2(w.watch.x - p.x, w.watch.z - p.z), dt, 2.2);
+        // watching something (a fight): face it (standing by motion matching: turning on the spot with
+        // the sample's turns)
+        const face = w.watch ? Math.atan2(w.watch.x - p.x, w.watch.z - p.z) : w.heading;
+        if (this.matchesIdle(w, cam)) this.matchMove(w, 0, 0, face, dt);
+        else {
+          if (w.matching === false && w.c.playing !== w.idle) w.c.play(w.idle, 0.4);
+          if (w.watch) this.turnTo(w, face, dt, 2.2);
+        }
         if (this.time > w.until) this.wander(w);
       } else {
         to.copy(w.target).sub(me);
@@ -494,15 +558,22 @@ export class Crowd {
         if (dist < arrive && w.fleeing) this.wander(w);
         else if (dist < arrive) {
           if (w.mode === "lineup") {
-            w.v = 0;
-            w.c.play(this.unreal("Idle_Loop"), 0.3);
-            this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 4);
+            const face = Math.atan2(camera.position.x - p.x, camera.position.z - p.z);
+            if (this.canMatch(w, cam)) this.matchMove(w, 0, 0, face, dt);
+            else {
+              w.v = 0;
+              w.c.play(this.unreal("Idle_Loop"), 0.3);
+              this.turnTo(w, face, dt, 4);
+            }
           } else if (Math.random() < w.persona.stops) {
             w.mode = "stand";
             const [a, b] = w.persona.stand;
             w.until = this.time + a + Math.random() * (b - a);
-            w.v = 0;
-            w.c.play(w.idle, 0.4);
+            if (this.matchesIdle(w, cam)) this.matchMove(w, 0, 0, w.heading, dt);
+            else {
+              w.v = 0;
+              w.c.play(w.idle, 0.4);
+            }
           } else w.target = this.nextSpot(w);
         } else {
           // steer: towards the target, away from anyone close, and out of the middle
@@ -521,14 +592,21 @@ export class Crowd {
           if (pd < berth && pd > 1e-3) push.add(new THREE.Vector2(me.x - this.avoid.x, me.y - this.avoid.z).multiplyScalar((berth - pd) * 1.6 / pd));
           if (w.mode !== "lineup" && me.y < ZONE.min - 0.5) push.y += 1.5;
           to.add(push.multiplyScalar(0.9));
-          // turning: slower the faster they go (people walk round a curve, not pivot)
-          this.turnTo(w, Math.atan2(to.x, to.y), dt, 1.2 + 1.2 / (1 + w.v));
           // slow down for the last steps to where they're going
           // (running away from a fight, they run)
           const clip = w.mode === "lineup" ? this.unreal("Walk_Loop") : w.fleeing ? this.unreal("Jog_Fwd_Loop") : w.walk;
           const full = w.c.speedOf(clip) * this.paceOf(w, clip);
           const want = w.fleeing ? full : Math.min(full, 0.35 + 1.4 * Math.max(0, dist - arrive));
-          this.stride(w, clip, want, dt);
+          const yaw = Math.atan2(to.x, to.y);
+          if (this.canMatch(w, cam)) {
+            // near enough to see: the sample's starts, turns and loops by motion matching
+            const n = Math.hypot(to.x, to.y) || 1;
+            this.matchMove(w, (to.x / n) * want, (to.y / n) * want, yaw, dt);
+          } else {
+            // turning: slower the faster they go (people walk round a curve, not pivot)
+            this.turnTo(w, yaw, dt, 1.2 + 1.2 / (1 + w.v));
+            this.stride(w, clip, want, dt);
+          }
         }
       }
       w.c.update(dt);
@@ -551,7 +629,8 @@ export class Crowd {
         // looking at what interests them: a fight they're watching, or you passing close
         this.lookAround(w, dt);
         // standing about: a relaxed stance over the idle (feet together, legs straight)
-        const still = (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
+        // (not over the sample's own idle: it stands naturally already)
+        const still = !w.matching && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
         (w.stand ??= new StandPose(w.c)).apply(still, dt);
         if (w.mode !== "getup") (w.ik ??= new FootIK(w.c)).apply(this.ground, 1, dt);
         else w.ik?.release();
