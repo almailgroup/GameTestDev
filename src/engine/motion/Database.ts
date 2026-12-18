@@ -282,6 +282,28 @@ export class MotionDatabase {
     return (v - this.mean[d]!) * this.scale[d]!;
   }
 
+  /** a feature's value in skeleton units (undoing the scale and weight) */
+  raw(row: number, d: number): number {
+    return this.features[row * DIMS + d]! / this.scale[d]! + this.mean[d]!;
+  }
+
+  /**
+   * The foot that's on the ground at a row, if one is: its position in the root's frame (x, z) and how
+   * firmly it's planted (0 … 1, from how slowly it moves over the ground and how low it is).
+   */
+  planted(row: number, out: { x: number; z: number; w: number }): { x: number; z: number; w: number } {
+    const yl = this.raw(row, 13), yr = this.raw(row, 16);
+    const side = yl <= yr ? 0 : 1;
+    const v = Math.hypot(this.raw(row, 18 + side * 3), this.raw(row, 20 + side * 3));
+    out.x = this.raw(row, 12 + side * 3);
+    out.z = this.raw(row, 14 + side * 3);
+    // still (under 0.15 m/s) counts fully, moving at 0.6 m/s not at all; and only the lower foot, low enough
+    const still = Math.min(1, Math.max(0, (0.6 - v) / 0.45));
+    const low = Math.min(1, Math.max(0, (Math.abs(yl - yr) - 0.01) / 0.03)) || (v < 0.2 ? 1 : 0);
+    out.w = still * Math.max(low, v < 0.15 ? 1 : 0);
+    return out;
+  }
+
   /** the row of a clip's frame at time t (seconds) */
   row(clip: number, t: number): number {
     const c = this.clips[clip]!;

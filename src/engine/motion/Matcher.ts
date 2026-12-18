@@ -45,9 +45,9 @@ export const MATCH: MatchTuning = {
   runFrom: 3.2,
   turnHalflife: 0.16,
   searchEvery: 0.1,
-  stickiness: 0.05,
-  pullHalflife: 1.0,
-  turnPullHalflife: 0.5,
+  stickiness: 0.2,
+  pullHalflife: 2,
+  turnPullHalflife: 0.3,
   loopBias: -1.5,
   maxGap: 0.45,
   blend: 0.25,
@@ -104,6 +104,7 @@ export class MotionMatcher {
   /** bumped each time the search moves to another frame */
   jumps = 0;
   private biasFor = NaN;
+  private readonly foot = { x: 0, z: 0, w: 0 };
   readonly sim: Mover = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0 };
   readonly face: Turner = { yaw: 0, w: 0 };
   /** what the last search cost (lower is a better match) */
@@ -191,21 +192,37 @@ export class MotionMatcher {
     // gap left, by moving.
     const clipV = Math.hypot(dx, dz) / dt, simV = Math.hypot(this.sim.vx, this.sim.vz);
     const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
+    let turn: number;
     if (clipV > 0.4 * scale && simV > 0.4 * scale) {
       // aim at where the simulation will be shortly (its heading, and the gap to it)
       const ax = this.sim.x + this.sim.vx * 0.5 - body.x, az = this.sim.z + this.sim.vz * 0.5 - body.z;
       const off = wrapAngle(Math.atan2(ax, az) - Math.atan2(dx, dz));
-      const turn = off * kt * 2;
+      turn = off * kt * 2;
       const tc = Math.cos(turn), ts = Math.sin(turn);
       const nx = dx * tc + dz * ts, nz = -dx * ts + dz * tc;
       dx = nx; dz = nz;
-      dyaw += turn;
     } else {
-      dyaw += wrapAngle(this.face.yaw - (body.yaw + dyaw)) * kt;
+      turn = wrapAngle(this.face.yaw - (body.yaw + dyaw)) * kt;
+    }
+    dyaw += turn;
+    // A foot on the ground stays put: the extra turn swings the body about that foot, not about its
+    // middle, and the pull toward the simulation waits for the steps (mostly done while both feet...
+    // well, while the planted foot is light).
+    const foot = db.planted(db.row(this.clip, this.time), this.foot);
+    if (foot.w > 0) {
+      // the foot in the world (relative to the body), before the turn
+      const y1 = body.yaw + dyaw - turn;
+      const fx = (foot.x * Math.cos(y1) + foot.z * Math.sin(y1)) * scale;
+      const fz = (-foot.x * Math.sin(y1) + foot.z * Math.cos(y1)) * scale;
+      // turning by `turn` about the foot instead of the body moves the body by (I - R)·foot
+      const tc = Math.cos(turn * foot.w), ts = Math.sin(turn * foot.w);
+      dx += fx - (fx * tc + fz * ts);
+      dz += fz - (-fx * ts + fz * tc);
     }
     const k = 1 - Math.exp((-Math.LN2 * dt) / t.pullHalflife);
-    dx += (this.sim.x - (body.x + dx)) * k;
-    dz += (this.sim.z - (body.z + dz)) * k;
+    const kk = Math.min(1, k * (1.6 - 1.2 * foot.w));
+    dx += (this.sim.x - (body.x + dx)) * kk;
+    dz += (this.sim.z - (body.z + dz)) * kk;
     out.dx = dx;
     out.dz = dz;
     out.dyaw = dyaw;
