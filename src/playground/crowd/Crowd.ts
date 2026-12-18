@@ -14,7 +14,7 @@ import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdo
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
 import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
-import { locomotionDatabase, MATCH, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
+import { locomotionDatabase, MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
 import type { MotionDatabase } from "../../engine/motion/Database";
 
 /**
@@ -80,6 +80,8 @@ const ZONE = { min: 3, max: 26 };
 export interface Walker {
   c: Character;
   seed: number;
+  /** moves in the sample's Relaxed style once those clips have loaded (about two in five people) */
+  relaxedReady?: boolean;
   /** who they are (see Persona) */
   persona: Persona;
   /** somewhere they're watching (a fight), and how much they're looking at it now (0 … 1) */
@@ -285,6 +287,11 @@ export class Crowd {
    */
   private matchMove(w: Walker, vx: number, vz: number, yaw: number, dt: number): void {
     const c = w.c, p = c.root.position, s = c.scale;
+    // about two in five people walk in the Relaxed style, once its clips have loaded in the background
+    if (!w.relaxedReady && ((Math.imul(w.seed | 0, 2654435761) >>> 0) % 5) < 2) {
+      const relaxed = matchDatabase("stand", this.assets.clips, this.assets.bodies.male.scene, "Relaxed");
+      if (relaxed) { w.mm = Object.assign(new MotionMatcher(relaxed), { tuning: { ...MATCH, searchEvery: 0.15 } }); w.matching = false; w.relaxedReady = true; }
+    }
     const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
     if (!w.matching) {
       const vx0 = Math.sin(w.heading) * w.v, vz0 = Math.cos(w.heading) * w.v;

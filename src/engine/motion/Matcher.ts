@@ -53,60 +53,91 @@ export const MATCH: MatchTuning = {
   blend: 0.25,
 };
 
-/** the clips standing locomotion is matched from */
-export function locomotionClips(clips: Iterable<THREE.AnimationClip>): THREE.AnimationClip[] {
+/** the sample's two styles of moving */
+export type MoveStyle = "Neutral" | "Relaxed";
+/** facing where you go, or facing one way (aiming) and going any way */
+export type MoveMode = "orient" | "strafe";
+
+const isGasp = (c: THREE.AnimationClip) => (c.userData as { source?: string }).source === "ue-gasp";
+/** the strafing sets (going sideways and backwards, facing one way) */
+const STRAFE_SETS = /_(Box|Diamond|Hourglass|Prism|Circle_Strafe|Loop_Strafe|Shuffle|Pivot)_/;
+/** directional starts, stops and loops other than forward */
+const NOT_FORWARD = /_(Loop|Start|Stop)_(?!F(_|$))/;
+/** clips that are about turning to face where you go (not for strafing) */
+const ORIENTING = /_(Arc|Spin|Reface|Turn)_|_Turn_[LR]_\d/;
+
+/** the clips standing locomotion is matched from, in a style, facing where it goes or strafing */
+export function locomotionClips(clips: Iterable<THREE.AnimationClip>, style: MoveStyle = "Neutral", mode: MoveMode = "orient"): THREE.AnimationClip[] {
   const out: THREE.AnimationClip[] = [];
+  const pre = `M_${style}_`;
   for (const c of clips) {
-    const d = c.userData as { source?: string; folder?: string };
-    if (d.source !== "ue-gasp" || !c.name.startsWith("M_Neutral_")) continue;
-    const folder = d.folder ?? "";
-    if (!/^(Idle|Walk|Run|Sprint)/.test(folder) && !/^M_Neutral_(Stand|Walk|Run|Sprint|Transition)_/.test(c.name)) continue;
+    if (!isGasp(c) || !c.name.startsWith(pre)) continue;
+    const folder = (c.userData as { folder?: string }).folder ?? "";
+    const rest = c.name.slice(pre.length);
+    if (!/^(Idle|Walk|Run|Sprint)/.test(folder) && !/^(Stand|Walk|Run|Sprint|Transition)_/.test(rest)) continue;
     // standing only (crouching is its own set, but getting up from it starts here), and no idle
     // fidgets (they'd be picked at random)
     if ((/Crouch/.test(c.name) && !/Transition_Crouch_to_Stand/.test(c.name)) || /Idle_Break|Idle_turn/.test(c.name)) continue;
-    // facing where it goes (no strafing: walking sideways or backwards, facing one way)
-    if (/_(Box|Diamond|Hourglass|Prism|Circle_Strafe|Loop_Strafe|Shuffle|Pivot)_/.test(c.name)) continue;
-    if (/_(Loop|Start|Stop)_(?!F(_|$))/.test(c.name) && !/Reface/.test(c.name)) continue;
-    // walking and running (sprinting, the sample's own button, would launch every run like a sprinter)
+    // walking and running (sprinting is its own button)
     if (/Sprint/.test(c.name)) continue;
+    if (mode === "orient") {
+      // facing where it goes (no strafing: walking sideways or backwards, facing one way)
+      if (STRAFE_SETS.test(c.name)) continue;
+      if (NOT_FORWARD.test(c.name) && !/Reface/.test(c.name)) continue;
+    } else {
+      // strafing: every direction, facing one way (turning on the spot to follow the aim is kept)
+      if (/_(Arc|Spin|Reface)_/.test(c.name) || /_(Walk|Run)_Turn_/.test(c.name)) continue;
+    }
     out.push(c);
   }
   return out;
 }
 
 /** the clips crouched locomotion is matched from (and going down into a crouch) */
-export function crouchClips(clips: Iterable<THREE.AnimationClip>): THREE.AnimationClip[] {
+export function crouchClips(clips: Iterable<THREE.AnimationClip>, style: MoveStyle = "Neutral", mode: MoveMode = "orient"): THREE.AnimationClip[] {
   const out: THREE.AnimationClip[] = [];
+  const re = new RegExp(`^M_${style}_(Crouch_|Transition_Stand_to_Crouch)`);
   for (const c of clips) {
-    const d = c.userData as { source?: string };
-    if (d.source !== "ue-gasp" || !/^M_Neutral_(Crouch_|Transition_Stand_to_Crouch)/.test(c.name)) continue;
+    if (!isGasp(c) || !re.test(c.name)) continue;
     if (/Idle_Break/.test(c.name)) continue;
-    if (/_(Box|Diamond|Hourglass|Prism|Shuffle|Pivot)_/.test(c.name)) continue;
-    if (/_(Loop|Start|Stop)_(?!F(_|$))/.test(c.name) && !/Reface/.test(c.name)) continue;
+    if (mode === "orient") {
+      if (STRAFE_SETS.test(c.name)) continue;
+      if (NOT_FORWARD.test(c.name) && !/Reface/.test(c.name)) continue;
+    } else if (/_(Arc|Spin|Reface)_/.test(c.name) || /_Crouch_Turn_[LR]_\d/.test(c.name)) continue;
     out.push(c);
   }
   return out;
 }
+void ORIENTING;
 
-const caches = { stand: new WeakMap<object, MotionDatabase | null>(), crouch: new WeakMap<object, MotionDatabase | null>() };
+const dbs = new WeakMap<object, Map<string, MotionDatabase>>();
 
-function databaseOf(kind: keyof typeof caches, pick: (c: Iterable<THREE.AnimationClip>) => THREE.AnimationClip[], clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
-  const cache = caches[kind];
-  if (cache.has(clips)) return cache.get(clips)!;
-  const use = pick(clips.values());
-  const db = use.length > 20 ? new MotionDatabase(use, rigOf(skeleton)) : null;
-  cache.set(clips, db);
+/**
+ * The matching database for standing or crouched moving, in a style, facing where it goes or
+ * strafing: built once per set of clips and shared by every character. Null while its clips haven't
+ * loaded (asked again later, it's built then).
+ */
+export function matchDatabase(kind: "stand" | "crouch", clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D, style: MoveStyle = "Neutral", mode: MoveMode = "orient"): MotionDatabase | null {
+  let m = dbs.get(clips);
+  if (!m) dbs.set(clips, (m = new Map()));
+  const key = `${kind}/${style}/${mode}`;
+  const have = m.get(key);
+  if (have) return have;
+  const use = (kind === "stand" ? locomotionClips : crouchClips)(clips.values(), style, mode);
+  if (use.length <= 20) return null;
+  const db = new MotionDatabase(use, rigOf(skeleton));
+  m.set(key, db);
   return db;
 }
 
 /** The standing-locomotion database for a set of clips (built once, shared by every character). */
 export function locomotionDatabase(clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
-  return databaseOf("stand", locomotionClips, clips, skeleton);
+  return matchDatabase("stand", clips, skeleton);
 }
 
 /** The crouched-locomotion database (built once, shared). */
 export function crouchDatabase(clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
-  return databaseOf("crouch", crouchClips, clips, skeleton);
+  return matchDatabase("crouch", clips, skeleton);
 }
 
 export interface RootStep {
@@ -156,7 +187,7 @@ export class MotionMatcher {
     this.since = Infinity;
     // a clip to begin with (going down into a crouch, standing up), played through for `hold` seconds
     // unless the controls ask for something else
-    const first = start !== undefined ? db.byName.get(start) : undefined;
+    const first = start !== undefined ? this.find(start) : undefined;
     if (first !== undefined) {
       this.clip = first;
       this.time = this.prevTime = 0;
@@ -178,6 +209,15 @@ export class MotionMatcher {
     this.firm = true;
   }
 
+  /** a clip by name, or the same move in this set's other style (Neutral ↔ Relaxed) */
+  private find(name: string): number | undefined {
+    const db = this.db;
+    const i = db.byName.get(name);
+    if (i !== undefined) return i;
+    const m = /^M_(Neutral|Relaxed)_(.*)$/.exec(name);
+    return m ? db.byName.get(`M_${m[1] === "Neutral" ? "Relaxed" : "Neutral"}_${m[2]}`) : undefined;
+  }
+
   get clipName(): string {
     return this.clip >= 0 ? this.db.clips[this.clip]!.name : "";
   }
@@ -187,7 +227,7 @@ export class MotionMatcher {
     Object.assign(this.sim, { x, z, vx, vz, ax: 0, az: 0 });
     Object.assign(this.face, { yaw, w: 0 });
     const idle = clip ?? this.db.clips.find(c => /(Stand|Crouch)_Idle_Loop/.test(c.name))?.name ?? this.db.clips[0]!.name;
-    this.clip = this.db.byName.get(idle) ?? 0;
+    this.clip = this.find(idle) ?? this.find("M_Neutral_Stand_Idle_Loop") ?? 0;
     this.time = this.prevTime = Math.min(at, this.db.clips[this.clip]!.duration);
     this.since = Infinity;
     this.jumped = true;

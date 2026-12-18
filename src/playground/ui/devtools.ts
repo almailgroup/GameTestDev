@@ -16,6 +16,8 @@ export interface ToolEvents {
   timeScale(v: number): void;
   physicsView(on: boolean): void;
   readout(on: boolean): void;
+  /** move in the sample's Relaxed style instead of Neutral */
+  relaxed(on: boolean): void;
   /** trip the player (G) */
   trip(): void;
   /** throw a ball at you (F; Shift+F heavy), or from the camera where it looks (T) */
@@ -61,6 +63,7 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
 
   const view = check("Show the physics (V)", false, v => ev.physicsView(v));
   const readout = check("Readout and speed graph", true, v => ev.readout(v));
+  const relaxed = check("Relaxed walking style", false, v => ev.relaxed(v));
 
   const copyBtn = el("button", { class: "pn-btn pn-small", type: "button", onclick: async () => {
     const text = JSON.stringify(s, null, 2);
@@ -91,6 +94,7 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Speed of everything", slowOut), slow, el("span", { class: "pn-ends" }, el("span", {}, "slow motion"), el("span", {}, "normal"))),
       view.row,
       readout.row,
+      relaxed.row,
     ),
     section("Tuning",
       group("Moving",

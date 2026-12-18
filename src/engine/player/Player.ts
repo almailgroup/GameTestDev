@@ -19,7 +19,7 @@ import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle"
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
-import { MATCH, crouchDatabase, locomotionDatabase, MotionMatcher, type RootStep } from "../motion/Matcher";
+import { MATCH, crouchDatabase, locomotionDatabase, matchDatabase, MotionMatcher, type MoveStyle, type RootStep } from "../motion/Matcher";
 import { rootAt, type MotionDatabase } from "../motion/Database";
 import { jumpSet, landing as landingClip, takeOff, type JumpSet } from "../motion/Jumps";
 import {
@@ -44,6 +44,9 @@ export interface MoveIntent {
   z: number;
   mode: "walk" | "run" | "sprint";
   jump: boolean;
+  /** aiming: face `aimYaw` (the camera's way) and move any way, strafing */
+  aim?: boolean;
+  aimYaw?: number;
 }
 
 /** What the player is doing, for the readout and the animations. */
@@ -62,6 +65,8 @@ export const UE_CROUCH = { idle: "M_Neutral_Crouch_Idle_Loop", walk: "M_Neutral_
 /** landing faster than this (m/s) takes the sample's heavy landing */
 const HEAVY_LANDING = 5.5;
 const FOOT_A = new THREE.Vector3(), FOOT_B = new THREE.Vector3();
+const DROP_FROM = new THREE.Vector3();
+const DOWN = new THREE.Vector3(0, -1, 0);
 /** the sample's clips for going down into a crouch and standing back up */
 const CROUCH_DOWN = "M_Neutral_Transition_Stand_to_Crouch";
 const CROUCH_UP = "M_Neutral_Transition_Crouch_to_Stand";
@@ -206,6 +211,8 @@ export class Player {
   private prev = new THREE.Vector3();
   private cur = new THREE.Vector3();
   private smoothY = 0;
+  /** was the body on the ground when last drawn */
+  private drawnGround = true;
   private ikWeight = 1;
   private readonly start: THREE.Vector3;
   /**
@@ -241,6 +248,8 @@ export class Player {
     this.matcher = db ? new MotionMatcher(db) : null;
     this.standDb = db;
     this.crouchDb = crouchDatabase(assets.clips, assets.bodies.male.scene);
+    this.clipSet = assets.clips;
+    this.skeleton = assets.bodies.male.scene;
     this.jumps = jumpSet(assets.clips, assets.bodies.male.scene);
     this.prevHeading = heading;
   }
@@ -579,7 +588,9 @@ export class Player {
 
     // on the ground with nothing else going on, the matcher moves the body (by its clips' own motion)
     const mm = this.matcher;
-    const stanceDb = this.crouched ? this.crouchDb : this.standDb;
+    // aiming: the strafing set (facing the aim, moving any way); in the style chosen
+    const aiming = !!this.intent.aim && this.intent.aimYaw !== undefined;
+    const stanceDb = this.dbFor(this.crouched, aiming);
     // just landed: the landing clip plays through first (its own motion carrying the body on)
     const landDb = this.landing > 0 && this.jumps && this.landName ? this.jumps.db : null;
     const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy
@@ -595,14 +606,16 @@ export class Player {
       } else if (!landDb && mm.db !== stanceDb) {
         // still: go down into the crouch, or stand up from it, as the sample does (after a landing,
         // on from wherever the landing got to)
-        const swap = mm.db === this.standDb || mm.db === this.crouchDb;
+        const swap = this.dbCrouched !== this.crouched;
         const still = Math.hypot(m.vx, m.vz) < 0.4 * this.matchScale && Math.hypot(wx, wz) < 0.3;
         mm.use(stanceDb, swap && still ? (this.crouched ? CROUCH_DOWN : CROUCH_UP) : undefined, 0.9);
         this.landName = null;
       }
+      this.dbCrouched = this.crouched;
       const asked = Math.hypot(wx, wz);
-      // (letting go: keep facing the way you are, and let a turn under way settle, not swing back)
-      const yaw = asked > 0.05 ? Math.atan2(wx, wz) : m.heading;
+      // (letting go: keep facing the way you are, and let a turn under way settle, not swing back;
+      // aiming, always face the aim)
+      const yaw = aiming ? this.intent.aimYaw! : asked > 0.05 ? Math.atan2(wx, wz) : m.heading;
       // the clips' own paces for a walk and a run (so a full walk or run is exactly the loop's speed)
       const k = asked > 1e-4 ? this.matchSpeed(asked) / asked : 0;
       mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, this.matchScale, this.rootStep);
@@ -665,7 +678,8 @@ export class Player {
       if (this.jumps && v > 1.5 && (this.airTime > 0.15 || this.action === "jump" || this.action === "fall")) {
         // the sample's landing for this pace, light or heavy, from the foot that's lower
         const heavy = v > HEAVY_LANDING;
-        this.landName = landingClip(this.jumps, Math.hypot(m.vx, m.vz) / Math.max(0.1, c.scale), heavy, this.lowerFoot());
+        this.landName = this.preLand ?? landingClip(this.jumps, Math.hypot(m.vx, m.vz) / Math.max(0.1, c.scale), heavy, this.lowerFoot());
+        this.preLand = null;
         this.landing = heavy ? 0.9 : 0.45;
         this.landTimer = 0;
         this.action = "land";
@@ -681,6 +695,15 @@ export class Player {
     // the body follows the animation; a big enough knock and its reflexes take over
     this.rag.step(dt);
     if (this.rag.state !== "animated") this.tookOver();
+  }
+
+  /** how far the ground is below the feet (m; far when nothing's there) */
+  private dropBelow(): number {
+    if (!this.sense) return 0;
+    const p = this.body.position;
+    const from = DROP_FROM.set(p.x, p.y + 0.1, p.z);
+    const hit = this.sense(from, DOWN, 30);
+    return hit ? hit.distance - 0.1 : 30;
   }
 
   /** how fast this body crouch-walks (its clip's pace, or about half a walk) */
@@ -760,9 +783,12 @@ export class Player {
     const x = this.prev.x + (this.cur.x - this.prev.x) * alpha;
     const z = this.prev.z + (this.cur.z - this.prev.z) * alpha;
     const y = this.prev.y + (this.cur.y - this.prev.y) * alpha;
-    // steps up and down are sudden for the capsule: ease the body over them
-    if (b.ground === "ground" && !this.traverse && Math.abs(y - this.smoothY) < 0.5) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / 0.07));
+    // steps up and down are sudden for the capsule: ease the body over them (but not on touching down
+    // from the air, where easing would leave the feet hanging above the ground for a moment)
+    const stepping = b.ground === "ground" && this.drawnGround && !this.traverse && Math.abs(y - this.smoothY) < 0.5;
+    if (stepping) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / (y < this.smoothY ? 0.045 : 0.07)));
     else this.smoothY = y;
+    this.drawnGround = b.ground === "ground";
     c.root.position.set(x, this.smoothY, z);
     const turn = Math.atan2(Math.sin(m.heading - this.prevHeading), Math.cos(m.heading - this.prevHeading));
     c.root.rotation.y = this.prevHeading + turn * alpha;
@@ -879,12 +905,27 @@ export class Player {
       // the take-off plays on while the body rises; then (or walking off an edge) the fall loop
       this.sinceJump += dt;
       if (this.action === "jump" && this.airStart && c.playing === this.airStart && b.velocity.y > -2 && this.sinceJump < 0.8) return;
-      if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1)) {
+      // walking or running off an edge: into the fall as soon as the ground is clearly gone, so the
+      // legs don't go on striding through the air
+      if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1) || (this.airTime > 0.05 && this.dropBelow() > 0.45 * c.scale)) {
         this.action = this.action === "jump" ? "jump" : "fall";
         c.play(this.jumps.fall, 0.35);
       }
+      // about to touch down: the landing starts early, timed so its feet meet the ground as the body does
+      // (the legs reach down for it, instead of hanging tucked up until the moment of impact)
+      const vDown = -b.velocity.y, g = this.world.gravity;
+      if ((this.action === "fall" || this.action === "jump") && vDown > 0.8) {
+        const d = this.dropBelow();
+        const tHit = (-vDown + Math.sqrt(vDown * vDown + 2 * g * d)) / g;
+        if (tHit < 0.16) {
+          const vHit = vDown + g * tHit;
+          const name = (this.preLand ??= landingClip(this.jumps, speed / Math.max(0.1, c.scale), vHit > HEAVY_LANDING, this.lowerFoot()));
+          c.playAt(name, Math.max(0, (this.jumps.touchdown.get(name) ?? 0) - tHit), 0.1);
+        }
+      }
       return;
     }
+    this.preLand = null;
     if (b.ground === "air") return;
     // (the lip of a ledge reads as steep for a moment as you step off: only a real slope slides)
     this.steepTime = b.ground === "steep" ? this.steepTime + dt : 0;
@@ -980,11 +1021,27 @@ export class Player {
   private crouchPace: number | null = null;
   private readonly standDb: MotionDatabase | null;
   private readonly crouchDb: MotionDatabase | null;
+  private readonly clipSet: Map<string, THREE.AnimationClip>;
+  private readonly skeleton: THREE.Object3D;
+  /** the matcher's set was a crouched one (so a change of stance plays the sample's transition) */
+  private dbCrouched = false;
+  /** the sample's style to move in: Neutral, or Relaxed (loaded while the game runs) */
+  style: MoveStyle = "Neutral";
+
+  /** The set to match from: standing or crouched, facing where you go or strafing, in the style chosen (Neutral while the other loads). */
+  private dbFor(crouched: boolean, strafe: boolean): MotionDatabase | null {
+    const kind = crouched ? "crouch" : "stand", mode = strafe ? "strafe" : "orient";
+    return matchDatabase(kind, this.clipSet, this.skeleton, this.style, mode)
+      ?? matchDatabase(kind, this.clipSet, this.skeleton, "Neutral", mode)
+      ?? (crouched ? this.crouchDb : this.standDb);
+  }
   /** the Unreal sample's take-offs, fall and landings (null without them) */
   private readonly jumps: JumpSet | null;
   /** seconds of landing clip still to play through, and which */
   private landing = 0;
   private landName: string | null = null;
+  /** the landing already started in the air, just before touching down */
+  private preLand: string | null = null;
   /** the take-off playing, and how long since the jump */
   private airStart: string | null = null;
   private sinceJump = 0;

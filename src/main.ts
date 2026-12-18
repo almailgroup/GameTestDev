@@ -169,6 +169,7 @@ async function start(): Promise<void> {
     step: () => { stepOnce = true; },
     timeScale: v => { timeScale = v; },
     physicsView: on => { physicsView.visible = on; },
+    relaxed: on => { player.style = on ? "Relaxed" : "Neutral"; },
     readout: on => { hud.visible = on; },
     changed: () => world.setGravity(settings.gravity),
     trip: () => player.trip(),
@@ -332,6 +333,9 @@ async function start(): Promise<void> {
       z: fz * ctl.moveY + rz * ctl.moveX,
       mode: ctl.sprint ? "sprint" : "walk",
       jump: ctl.jump,
+      // aiming: face the way the camera looks, and strafe
+      aim: ctl.aim > 0.3,
+      aimYaw: Math.atan2(fx, fz),
     });
     if (ctl.punch && !paused) player.attack();
     if (ctl.crouch && !paused) player.toggleCrouch();

@@ -49,7 +49,7 @@ export type PadButton = keyof typeof PAD;
 
 /** What each controller button does, for the help line. */
 export const PAD_HELP: [string, string][] = [
-  ["LS", "move (press: crouch)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (camera in)"],
+  ["LS", "move (press: crouch)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
   ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
   ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "help"], ["Menu", "pause"],
 ];
@@ -125,6 +125,8 @@ export class Input {
     surface.addEventListener("pointerdown", e => {
       // with the mouse captured, a click punches straight away
       if (e.button === 0 && document.pointerLockElement === surface) { this.punches++; return; }
+      // with the mouse captured, the right button held aims
+      if (e.button === 2 && document.pointerLockElement === surface) { this.rightHeld = true; return; }
       if (e.button !== 0 && e.button !== 2) return;
       this.dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
       this.dragged = false;
@@ -149,6 +151,7 @@ export class Input {
       d.x = e.clientX;
       d.y = e.clientY;
     });
+    window.addEventListener("pointerup", e => { if (e.button === 2) this.rightHeld = false; });
     const up = (e: PointerEvent) => {
       if (this.dragging?.id !== e.pointerId) return;
       // a left click that didn't turn into a drag is a punch
@@ -168,6 +171,9 @@ export class Input {
     const tag = t.tagName;
     return tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && (t as HTMLInputElement).type !== "range" && (t as HTMLInputElement).type !== "checkbox");
   }
+
+  /** the right mouse button is held (with the mouse captured) */
+  private rightHeld = false;
 
   get mouseLook(): boolean {
     return document.pointerLockElement === this.surface;
@@ -284,7 +290,8 @@ export class Input {
     let punch = this.punches > 0;
     this.punches = 0;
     let lookX = this.lookX, lookY = this.lookY;
-    let aim = 0;
+    // aiming: Q held, or the right mouse button held with the mouse captured
+    let aim = k.has("KeyQ") || this.rightHeld ? 1 : 0;
 
     if (this.pad()) {
       const l = stick(this.axes[0]!, -this.axes[1]!);
@@ -298,7 +305,7 @@ export class Input {
       crouch ||= this.padTapped("LS");
       punch ||= this.padTapped("X") || this.padTapped("RB");
       jump ||= this.padTapped("A");
-      aim = Math.max(0, (this.padValue("LT") - 0.1) / 0.9);
+      aim = Math.max(aim, (this.padValue("LT") - 0.1) / 0.9);
     }
 
     const out: Controls = this.gameplay && this.phoneMode
