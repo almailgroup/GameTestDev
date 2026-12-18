@@ -13,6 +13,9 @@ import css from "./phone.css?raw";
  * If the browser won't let the picture be used as a texture (Safari treats such pictures as from
  * elsewhere), `ok` turns false and the page is shown over the phone as it was.
  */
+/** how long (s) after the page changes to keep painting it (its transitions last up to about this) */
+const SETTLE = 0.6;
+
 export class ScreenPainter {
   readonly canvas = document.createElement("canvas");
   readonly texture: THREE.CanvasTexture;
@@ -23,6 +26,10 @@ export class ScreenPainter {
   private readonly g: CanvasRenderingContext2D;
   private busy = false;
   private last = -1;
+  /** repaint until then (s): something on the page changed, and its transitions may still be running */
+  private until = Infinity;
+  private watch: MutationObserver | null = null;
+  private now = 0;
 
   /** `el`: the page; `w` × `h` its size in CSS pixels; drawn `scale` times sharper */
   constructor(private readonly el: HTMLElement, private readonly w: number, private readonly h: number, private readonly scale = 2) {
@@ -34,8 +41,19 @@ export class ScreenPainter {
     this.texture.anisotropy = 4;
   }
 
-  /** Paint a new picture of the page if one's due (at most `fps` a second). `now` in seconds. */
+  /**
+   * Paint a new picture of the page if one's due: only while something on it is changing (and its
+   * transitions run on, for `SETTLE` s after), at most `fps` a second. `now` in seconds.
+   */
   update(now: number, fps = 30): void {
+    this.now = now;
+    if (!this.watch) {
+      // anything changing on the page (a new screen, a press, the clock) asks for pictures for a while
+      this.watch = new MutationObserver(() => { this.until = this.now + SETTLE; });
+      this.watch.observe(this.el, { subtree: true, childList: true, attributes: true, characterData: true });
+      this.until = now + SETTLE;
+    }
+    if (now > this.until && this.painted) return;
     if (!this.ok || this.busy || now - this.last < 1 / fps) return;
     this.last = now;
     this.busy = true;
@@ -56,6 +74,12 @@ export class ScreenPainter {
     };
     img.onerror = () => { this.busy = false; };
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(this.picture());
+  }
+
+  /** The phone's away: stop watching the page (it's painted afresh next time). */
+  sleep(): void {
+    this.watch?.disconnect();
+    this.watch = null;
   }
 
   /** The page as it looks now, as SVG. */

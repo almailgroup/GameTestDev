@@ -30,6 +30,8 @@ const ease = (u: number) => { const k = THREE.MathUtils.clamp(u, 0, 1); return k
 // thumb's side is +z. The fingers curl about +z... toward the palm.
 const FINGER = new THREE.Vector3(0, 1, 0), PALM = new THREE.Vector3(-1, 0, 0);
 const CURL_AXIS = new THREE.Vector3(0, 0, 1);
+/** the bones the hold turns */
+const GRIP_BONES = ["index", "middle", "ring", "pinky", "thumb"].flatMap(f => ["01", "02", "03"].map(j => `${f}_${j}_r`));
 /** how a finger's curl is shared out along it, root to tip */
 const CURL_SHARE = [1, 1, 0.85];
 
@@ -101,7 +103,7 @@ export class Phone {
     this.pinEl.hidden = true;
     this.pinEl.append(this.ui.el);
     stage.append(this.pinEl);
-    this.painter = new ScreenPainter(this.ui.el, SCREEN.w, SCREEN.h, 2.5);
+    this.painter = new ScreenPainter(this.ui.el, SCREEN.w, SCREEN.h, 2);
     const aspect = this.model.screenSize.w / this.model.screenSize.h;
     this.rt = new THREE.WebGLRenderTarget(Math.round(900 * aspect), 900, { samples: 2 });
     this.rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -120,6 +122,7 @@ export class Phone {
   }
 
   takeOut(): void {
+    this.held_ = null;
     this.out = true;
     if (document.pointerLockElement) void document.exitPointerLock();
   }
@@ -167,6 +170,7 @@ export class Phone {
       this.envSet = true;
     }
     if (this.t > 0) this.painter.update(this.clock);
+    else this.painter.sleep();
     this.shade();
     const g = this.model.group;
     if (this.t <= 0) {
@@ -246,7 +250,9 @@ export class Phone {
     this.model.showPage(baked ? this.painter.texture : null, e);
     this.pinEl.classList.toggle("baked", baked);
     const el = this.ui.el;
-    el.style.opacity = baked || e >= 1 ? "" : e.toFixed(3);
+    // (only when it changes: a change to the page asks for it to be painted again)
+    const o = baked || e >= 1 ? "" : e.toFixed(2);
+    if (el.style.opacity !== o) el.style.opacity = o;
   }
 
   /**
@@ -254,6 +260,27 @@ export class Phone {
    * (left) edge, just onto the front; the thumb comes round to lie along the near (right) edge.
    * Found by trying amounts of curl and keeping the one that puts the tip nearest where it should be.
    */
+  /**
+   * The fingers' hold: worked out once (the phone doesn't move in the hand, and the fingers turn
+   * relative to the hand), then just put back each frame.
+   */
+  private holdFingers(c: Character): void {
+    if (!this.held_ || this.held_.who !== c) {
+      this.grip(c);
+      this.held_ = { who: c, q: GRIP_BONES.map(n => c.bone(n)?.quaternion.clone() ?? null) };
+      return;
+    }
+    GRIP_BONES.forEach((n, i) => {
+      const q = this.held_!.q[i];
+      const b = c.bone(n);
+      if (q && b) b.quaternion.copy(q);
+    });
+    c.bone("hand_r")?.updateMatrixWorld(true);
+  }
+
+  /** the fingers' worked-out hold, for the character it was worked out on */
+  private held_: { who: Character; q: (THREE.Quaternion | null)[] } | null = null;
+
   private grip(c: Character): void {
     const g = this.model.group;
     const hand = c.bone("hand_r");
@@ -376,7 +403,7 @@ export class Phone {
     hand.parent!.getWorldQuaternion(Q2);
     hand.quaternion.copy(Q2.invert().multiply(q));
     hand.updateMatrixWorld(true);
-    if (k > 0) this.grip(c);
+    if (k > 0) this.holdFingers(c);
     hand.updateMatrixWorld(true);
   }
 

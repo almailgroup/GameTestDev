@@ -91,7 +91,8 @@ export class PhoneUI {
   /** Once a second or so: the clock. */
   tick(): void {
     const d = new Date();
-    this.clock.textContent = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "am" : "pm"}`;
+    const t = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "am" : "pm"}`;
+    if (this.clock.textContent !== t) this.clock.textContent = t;
   }
 
   /** Back to the home screen at once (when the phone is put away). */
