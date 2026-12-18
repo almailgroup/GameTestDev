@@ -21,3 +21,6 @@ playwright-report/
 # Epic's Game Animation Sample (an Unreal project, gigabytes): never committed, only animations
 # converted from it (tools/) are
 unreal-sample/
+
+# Claude Code settings for one machine
+.claude/settings.local.json

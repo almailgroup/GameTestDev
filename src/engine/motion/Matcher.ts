@@ -31,6 +31,8 @@ export interface MatchTuning {
   pullHalflife: number;
   /** how quickly the body's facing is drawn to the simulation's (half-life, s) */
   turnPullHalflife: number;
+  /** cost added to looping clips (negative: preferred), so steady movement settles into a loop */
+  loopBias: number;
   /** furthest the simulation may get ahead of the body (m, before scaling) */
   maxGap: number;
   /** blend time when the search jumps to another frame (s) */
@@ -46,6 +48,7 @@ export const MATCH: MatchTuning = {
   stickiness: 0.05,
   pullHalflife: 1.0,
   turnPullHalflife: 0.5,
+  loopBias: -1.5,
   maxGap: 0.45,
   blend: 0.25,
 };
@@ -100,6 +103,7 @@ export class MotionMatcher {
   jumped = true;
   /** bumped each time the search moves to another frame */
   jumps = 0;
+  private biasFor = NaN;
   readonly sim: Mover = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0 };
   readonly face: Turner = { yaw: 0, w: 0 };
   /** what the last search cost (lower is a better match) */
@@ -218,6 +222,10 @@ export class MotionMatcher {
 
   private search(body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, force: boolean): void {
     const db = this.db, q = this.query;
+    if (this.biasFor !== this.tuning.loopBias) {
+      this.biasFor = this.tuning.loopBias;
+      db.clips.forEach((c, i) => { db.clipBias[i] = c.loops ? this.tuning.loopBias : 0; });
+    }
     const current = this.clip >= 0 ? db.row(this.clip, this.time) : -1;
     // the pose now: the frame playing's own (feet, their speeds, the hips' speed)
     if (current >= 0) for (let d = 12; d < DIMS; d++) q[d] = db.features[current * DIMS + d]!;

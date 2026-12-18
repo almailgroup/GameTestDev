@@ -146,6 +146,8 @@ export class MotionDatabase {
   features!: Float32Array;
   /** which clip each frame is from */
   clipOf!: Uint16Array;
+  /** added to the cost of every frame of a clip (negative: preferred), like Pose Search's cost biases */
+  clipBias = new Float32Array(0);
   /** 1 where a search may land */
   searchable!: Uint8Array;
   frames = 0;
@@ -167,6 +169,7 @@ export class MotionDatabase {
       total += n;
     }
     this.frames = total;
+    this.clipBias = new Float32Array(this.clips.length);
     const raw = new Float32Array(total * DIMS);
     this.clipOf = new Uint16Array(total);
     this.searchable = new Uint8Array(total);
@@ -302,7 +305,8 @@ export class MotionDatabase {
       }
       return s;
     };
-    const currentCost = current >= 0 ? cost(current, Infinity) : Infinity;
+    const B = this.clipBias;
+    const currentCost = current >= 0 ? cost(current, Infinity) + B[this.clipOf[current]!]! : Infinity;
     let best = -1, bestCost = currentCost;
     let skipped = -1, skipping = false;
     for (let r = 0; r < this.frames; r++) {
@@ -312,7 +316,8 @@ export class MotionDatabase {
         if (c !== skipped) { skipped = c; skipping = skip(c); }
         if (skipping) continue;
       }
-      const s = cost(r, bestCost);
+      const b = B[c]!;
+      const s = cost(r, bestCost - b) + b;
       if (s < bestCost) { bestCost = s; best = r; }
     }
     return { row: best, cost: bestCost, currentCost };
