@@ -325,8 +325,7 @@ export class Crowd {
     const c = w.c, p = c.root.position;
     const a = want > w.v ? 2 : 3;
     w.v += THREE.MathUtils.clamp(want - w.v, -a * dt, a * dt);
-    const natural = c.speedOf(clip);
-    c.play(clip, 0.3, natural > 0 ? Math.max(0.3, w.v / natural) : 1);
+    c.playPaced(clip, w.v, 0.3);
     p.x += Math.sin(w.heading) * w.v * dt;
     p.z += Math.cos(w.heading) * w.v * dt;
   }
@@ -539,8 +538,6 @@ export class Crowd {
         }
       }
       w.c.update(dt);
-      // each step's surge and check (see Character.strideOffset)
-      w.c.body.position.z = w.c.strideOffset();
     }
     this.separate(dt);
     // feet on the ground, held still while they're down (for those near enough to see)

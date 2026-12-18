@@ -725,8 +725,6 @@ export class Player {
     this.clamp.undo();
     this.punch.undo();
     c.update(dt);
-    // the surge and check of each step, which the clip's in-place playback took out
-    c.body.position.z = this.traverse ? 0 : c.strideOffset();
     this.leanHips(m.leanFwd);
     // crouched with no crouch clips: the standing ones, bent down at the knees and hips
     const crouchClip = c.clipLength(UE_CROUCH.idle) > 0;
@@ -870,7 +868,7 @@ export class Player {
     if (this.crouched && c.clipLength(UE_CROUCH.idle) > 0) {
       this.action = "crouch";
       if (speed < 0.15) c.play(UE_CROUCH.idle, 0.3);
-      else c.play(UE_CROUCH.walk, 0.25, THREE.MathUtils.clamp(speed / this.crouchSpeed, 0.4, 1.6));
+      else c.playPaced(UE_CROUCH.walk, speed, 0.25);
       return;
     }
     this.action = this.gait;
@@ -888,8 +886,8 @@ export class Player {
     const w = this.runBlend * this.runBlend * (3 - 2 * this.runBlend);
     // the step goes on at the rate that keeps the feet with the ground: speed over the stride the
     // blend takes (each clip's distance per cycle, mixed the same way)
-    const strideW = this.natural.walk * c.clipLength(this.clips.walk);
-    const strideR = this.natural.sprint * c.clipLength(this.clips.sprint);
+    const strideW = c.strideOf(this.clips.walk) || this.natural.walk * c.clipLength(this.clips.walk);
+    const strideR = c.strideOf(this.clips.sprint) || this.natural.sprint * c.clipLength(this.clips.sprint);
     const stride = Math.max(0.2, strideW + (strideR - strideW) * w);
     // below a walk, don't let the steps get absurdly slow (as playRate's floor)
     const cycles = Math.max(speed, START.floor * g.walk) / stride;

@@ -47,6 +47,8 @@ export class Character {
   private sexBuilt: BodyParams["sex"] | null = null;
   private speeds = new Map<string, number>();
   private phases = new Map<string, number>();
+  /** per clip: ground covered by the planted feet from the clip's start, at even steps through it */
+  private paces = new Map<string, { d: Float32Array; total: number } | null>();
   /** blending from a held pose (where a ragdoll left the body) into the animation */
   private recovering: { from: Map<THREE.Bone, { q: THREE.Quaternion; p: THREE.Vector3 }>; t: number; dur: number } | null = null;
   /**
@@ -100,6 +102,7 @@ export class Character {
     this.model.scale.setScalar(this.scale);
     this.mass = massOf(p);
     this.speeds.clear();
+    this.paces.clear();
     this.material!.setLook(p.look);
   }
 
@@ -142,6 +145,7 @@ export class Character {
     this.sexBuilt = sex;
     this.speeds.clear();
     this.phases.clear();
+    this.paces.clear();
     this.blendPair = null;
     const name = this.currentName;
     this.current = null;
@@ -166,6 +170,7 @@ export class Character {
   play(name: string, fade = 0.25, timeScale = 1, from = 0): void {
     const clip = this.assets.clips.get(name);
     if (!clip) return;
+    this.pacedSpeed = null;
     if (name === this.currentName && this.current && !this.blendPair) {
       this.current.timeScale = timeScale;
       return;
@@ -202,6 +207,7 @@ export class Character {
   blend(a: string, b: string, w: number, phase: number, fade = 0.25): void {
     const ca = this.assets.clips.get(a), cb = this.assets.clips.get(b);
     if (!ca || !cb) return;
+    this.pacedSpeed = null;
     let pair = this.blendPair;
     if (!pair || pair.names[0] !== a || pair.names[1] !== b) {
       if (fade > 0) this.transition(fade);
@@ -220,9 +226,11 @@ export class Character {
       this.current = null;
     }
     this.currentName = w < 0.5 ? a : b;
+    // the phase is how far through the clip's ground the feet have gone, not its time: a clip's steps
+    // aren't all the same speed, and played at one rate some of them would slide
     const at = (clip: THREE.AnimationClip, name: string) => {
-      const p = phase + this.footPhase(name);
-      return (p - Math.floor(p)) * clip.duration;
+      const p = phase + this.distanceAt(name, this.footPhase(name) * clip.duration);
+      return this.timeAtDistance(name, p - Math.floor(p));
     };
     pair.a.time = at(ca, a);
     pair.b.time = at(cb, b);
@@ -261,6 +269,133 @@ export class Character {
     this.mixer.update(0);
     this.phases.set(name, at);
     return at;
+  }
+
+  /**
+   * Play a stepping clip so its planted feet go back at `speed` (m/s) the whole way through: its time
+   * follows the ground it covers rather than the clock, so a step that's quicker or slower in the
+   * recording than the rest doesn't slide. A clip that doesn't step plays at the plain rate.
+   */
+  playPaced(name: string, speed: number, fade = 0.25): void {
+    if (this.strideOf(name) <= 0) {
+      const n = this.speedOf(name);
+      this.play(name, fade, n > 0 ? Math.max(0.3, speed / n) : 1);
+      return;
+    }
+    this.play(name, fade, 0);
+    this.pacedSpeed = speed;
+  }
+
+  /** the ground speed a paced clip is playing at (see `playPaced`), or null */
+  private pacedSpeed: number | null = null;
+
+  /**
+   * How far over the ground the clip's planted feet carry the body in one play of it, m (this body's
+   * size): the length of its strides. 0 if it doesn't step.
+   */
+  strideOf(name: string): number {
+    return this.paceOf(name)?.total ?? 0;
+  }
+
+  /** The share (0 … 1) of the clip's ground covered by time `t` into it. */
+  distanceAt(name: string, t: number): number {
+    const pace = this.paceOf(name), clip = this.assets.clips.get(name);
+    if (!pace || !clip || pace.total <= 0) return clip ? t / Math.max(1e-6, clip.duration) : 0;
+    const n = pace.d.length - 1;
+    const f = THREE.MathUtils.clamp((t / clip.duration) * n, 0, n), i = Math.min(n - 1, Math.floor(f));
+    return (pace.d[i]! + (pace.d[i + 1]! - pace.d[i]!) * (f - i)) / pace.total;
+  }
+
+  /** The time into the clip at which a share `u` (0 … 1) of its ground has been covered. */
+  timeAtDistance(name: string, u: number): number {
+    const pace = this.paceOf(name), clip = this.assets.clips.get(name);
+    if (!clip) return 0;
+    if (!pace || pace.total <= 0) return u * clip.duration;
+    const d = pace.d, n = d.length - 1, want = THREE.MathUtils.clamp(u, 0, 1) * pace.total;
+    let lo = 0, hi = n;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (d[mid]! <= want) lo = mid; else hi = mid;
+    }
+    const span = d[hi]! - d[lo]!;
+    const k = span > 1e-9 ? (want - d[lo]!) / span : 0;
+    return ((lo + k) / n) * clip.duration;
+  }
+
+  /**
+   * Sample the clip on this body (feet as the clip has them, the body standing at the origin) and
+   * add up how far back the planted feet go: that's the ground the body covers. Between frames with
+   * no foot down (a run's flight) it goes on at the clip's average pace. Each step's speed is
+   * measured on its own, so a clip whose steps differ (a long take of real walking does) can be
+   * played so that every one of them keeps its foot still on the ground.
+   */
+  private paceOf(name: string): { d: Float32Array; total: number } | null {
+    if (this.paces.has(name)) return this.paces.get(name)!;
+    const clip = this.assets.clips.get(name);
+    const pts = ["foot_l", "ball_l", "foot_r", "ball_r"].map(b => this.bones.get(b));
+    if (!clip || !pts[0] || !pts[2]) { this.paces.set(name, null); return null; }
+    const probe = new THREE.AnimationMixer(this.model);
+    const action = probe.clipAction(clip);
+    const before = this.root.matrixWorld.clone();
+    const saved = { p: this.root.position.clone(), q: this.root.quaternion.clone(), bp: this.body.position.clone(), bq: this.body.quaternion.clone() };
+    this.root.position.set(0, 0, 0);
+    this.root.quaternion.identity();
+    this.body.position.set(0, 0, 0);
+    this.body.quaternion.identity();
+    action.play();
+    const N = Math.max(30, Math.round(clip.duration * 60));
+    const ys: number[][] = [], zs: number[][] = [];
+    const v = new THREE.Vector3();
+    for (let i = 0; i <= N; i++) {
+      probe.setTime((clip.duration * i) / N);
+      this.proportions();
+      this.bones.get("pelvis")?.position.multiplyScalar(this.legK);
+      this.root.updateMatrixWorld(true);
+      const y: number[] = [], z: number[] = [];
+      for (const b of pts) {
+        if (!b) { y.push(Infinity); z.push(0); continue; }
+        b.getWorldPosition(v);
+        y.push(v.y);
+        z.push(v.z);
+      }
+      ys.push(y);
+      zs.push(z);
+    }
+    action.stop();
+    probe.uncacheRoot(this.model);
+    this.root.position.copy(saved.p);
+    this.root.quaternion.copy(saved.q);
+    this.body.position.copy(saved.bp);
+    this.body.quaternion.copy(saved.bq);
+    this.root.updateMatrixWorld(true);
+    this.root.matrixWorld.copy(before);
+    this.mixer.update(0);
+    // a point is down when it's within 3 cm of the lowest it gets (heels and balls each measured
+    // against their own lowest: an ankle sits higher than a toe)
+    const lowest = pts.map((_, j) => Math.min(...ys.map(y => y[j]!)));
+    const near = 0.03 * this.scale;
+    const step: (number | null)[] = [];
+    for (let i = 1; i <= N; i++) {
+      const back: number[] = [];
+      for (let j = 0; j < pts.length; j++) {
+        if (ys[i - 1]![j]! - lowest[j]! < near && ys[i]![j]! - lowest[j]! < near) back.push(zs[i - 1]![j]! - zs[i]![j]!);
+      }
+      if (!back.length) { step.push(null); continue; }
+      back.sort((a, b) => a - b);
+      step.push(back[Math.floor(back.length / 2)]!);
+    }
+    const known = step.filter((x): x is number => x !== null && x > 0);
+    if (known.length < N * 0.2) { this.paces.set(name, null); return null; }
+    const mean = known.reduce((a, b) => a + b, 0) / known.length;
+    const d = new Float32Array(N + 1);
+    for (let i = 0; i < N; i++) {
+      // never stall or race: a frame's pace stays within a third and three times the average
+      const x = step[i] ?? mean;
+      d[i + 1] = d[i]! + THREE.MathUtils.clamp(x, mean / 3, mean * 3);
+    }
+    const out = { d, total: d[N]! };
+    this.paces.set(name, out);
+    return out;
   }
 
   /**
@@ -341,33 +476,6 @@ export class Character {
     return this.bones.get(name);
   }
 
-  /**
-   * How far ahead of (+) or behind a steady pace the body is in the step it's taking, metres: the
-   * part of a clip's root motion that the in-place playback takes away. A person speeds up as they
-   * push off and slows as the foot lands; the body moves at a steady speed, so the drawn body is
-   * nudged forward and back by this to keep the planted foot still. 0 for clips without root motion.
-   */
-  strideOffset(): number {
-    const one = (action: THREE.AnimationAction | null, w: number) => {
-      if (!action || w <= 0) return 0;
-      const d = action.getClip().userData as { root?: { p: number[] }; fps?: number; loops?: boolean };
-      const p = d.root?.p;
-      if (!p || !d.loops || p.length < 6) return 0;
-      const n = p.length / 3, fps = d.fps || 30, dur = action.getClip().duration;
-      const f = THREE.MathUtils.clamp((action.time % dur) * fps, 0, n - 1);
-      const i = Math.floor(f), j = Math.min(n - 1, i + 1), k = f - i;
-      const z = p[i * 3 + 2]! + (p[j * 3 + 2]! - p[i * 3 + 2]!) * k;
-      const zEnd = p[(n - 1) * 3 + 2]!;
-      // ahead of where a steady pace over the clip would be
-      return (z - zEnd * (f / (n - 1))) * w;
-    };
-    const pair = this.blendPair;
-    const off = pair
-      ? one(pair.a, pair.a.getEffectiveWeight()) + one(pair.b, pair.b.getEffectiveWeight())
-      : one(this.current, this.current?.getEffectiveWeight() ?? 0);
-    return off * this.scale;
-  }
-
   /** every clip's name */
   get clipNames(): IterableIterator<string> {
     return this.assets.clips.keys();
@@ -432,6 +540,17 @@ export class Character {
     if (this.pureSet) {
       for (let i = 0; i < this.animBones.length; i++) this.animBones[i]!.quaternion.copy(this.pureQ[i]!);
       pelvis?.position.copy(this.rawP);
+    }
+    if (this.pacedSpeed !== null && this.current && !this.blendPair) {
+      const name = this.currentName, dur = this.current.getClip().duration;
+      const stride = this.strideOf(name);
+      if (stride > 0 && dur > 0) {
+        // (no slower than a third of the clip's own pace: steps don't freeze mid-stride)
+        const v = Math.max(this.pacedSpeed, (0.3 * stride) / dur);
+        const t = ((this.current.time % dur) + dur) % dur;
+        const u = this.distanceAt(name, t) + (v * dt) / stride;
+        this.current.time = this.timeAtDistance(name, u - Math.floor(u));
+      }
     }
     this.mixer.update(dt);
     this.proportions();
