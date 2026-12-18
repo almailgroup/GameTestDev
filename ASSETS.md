@@ -56,6 +56,14 @@ downloads are git-ignored. Check Adobe's current terms before the game ships.
 | `Standing_Up` | Standing Up (from lying face down) |
 | `Jumping` | Jumping (down off a ledge; cut into `Drop_Air` and `Drop_Land` in the game) |
 
+## Unreal mannequin (`public/assets/characters/body-mannequin.glb`)
+
+The orange **UEFN Mannequin** from the same Game Animation Sample: its mesh (`UEFN_Mannequin.fbx`,
+export step `meshes`) and texture (`T_UEFN_Mannequin_D` and `_N`, step `look`, shrunk to 1024 px
+JPEG by `tools/unreal/shrink-look.ps1`), moved onto the game's skeleton by
+`tools/build-mannequin.mjs` (`npm run mannequin`). It's the player's default body. The same licence
+question as the clips below applies.
+
 ## Unreal Game Animation Sample clips (`public/assets/characters/ue/`)
 
 Motion-capture animations from Epic Games' **Game Animation Sample** (Fab), exported from the
