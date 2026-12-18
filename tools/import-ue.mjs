@@ -58,7 +58,7 @@ mkdirSync(outDir, { recursive: true });
 // --fresh: start the group list (and the folder's .glb files) over
 if (argv.includes("--fresh")) {
   argv.splice(argv.indexOf("--fresh"), 1);
-  for (const f of readdirSync(outDir)) if (f.endsWith(".glb") || f === "index.json") unlinkSync(join(outDir, f));
+  for (const f of readdirSync(outDir)) if (f.endsWith(".glb") || f.endsWith(".bin") || f === "index.json") unlinkSync(join(outDir, f));
 }
 
 /** the groups to make: { name: [files] } (from groups.json's patterns, or the command line) */
@@ -296,7 +296,92 @@ const still = (arr, size, rest) => {
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
-for (const [group, files] of Object.entries(jobs)) await convertGroup(group, files);
+// --glb: write glTF files (the old way) instead of the packed .bin
+const asGlb = argv.includes("--glb") ? (argv.splice(argv.indexOf("--glb"), 1), true) : false;
+
+/** the bones a packed file can animate, in order (all but the root) */
+const PACK_BONES = order.map(b => b.name).filter(n => n !== "root");
+
+/**
+ * Write a group as one packed file, public/assets/characters/ue/<group>.bin, read by the game's
+ * src/engine/character/unrealPack.ts. glTF spends megabytes describing 50 tracks for each of
+ * hundreds of clips, and its float keyframes barely compress; this keeps, per clip, every frame of
+ * each bone that moves as a 16-bit quaternion (meshopt's quaternion filter), the hips' position and
+ * the root's path (x, y, z, yaw) as floats, each run through meshopt's frame-to-frame coder.
+ *
+ *   "N965" | u32 version (1) | u32 header bytes | header JSON | padding to 4 | data
+ *   header: { bones: [...], clips: [{ name, n, fps, duration, tracks: [bone index], q, p, r: [offset, bytes], extras }] }
+ */
+async function packGroup(outName, files) {
+  if (!files.length) { console.log(`${outName}: no clips`); return; }
+  const clips = [], chunks = [];
+  let offset = 0, seconds = 0;
+  const put = bytes => {
+    const at = offset;
+    chunks.push(bytes);
+    offset += bytes.length;
+    const pad = (4 - (offset % 4)) % 4;
+    if (pad) { chunks.push(new Uint8Array(pad)); offset += pad; }
+    return [at, bytes.length];
+  };
+  for (const file of files.sort()) {
+    let clip;
+    try {
+      clip = retarget(file);
+    } catch (e) {
+      console.log(`skipped ${basename(file)}: ${e.message}`);
+      continue;
+    }
+    const n = clip.times.length;
+    const tracks = PACK_BONES.map((b, i) => [b, i]).filter(([b]) => clip.rot.has(b) && !still(clip.rot.get(b), 4, bindLocal.get(b).q.toArray())).map(([, i]) => i);
+    // track by track, frame after frame (each quaternion on the same side as the one before)
+    const q = new Float32Array(Math.max(1, tracks.length * n) * 4);
+    tracks.forEach((bi, k) => {
+      const src = clip.rot.get(PACK_BONES[bi]);
+      let px = 0, py = 0, pz = 0, pw = 1;
+      for (let f = 0; f < n; f++) {
+        let x = src[f * 4], y = src[f * 4 + 1], z = src[f * 4 + 2], w = src[f * 4 + 3];
+        if (f > 0 && x * px + y * py + z * pz + w * pw < 0) { x = -x; y = -y; z = -z; w = -w; }
+        q.set([x, y, z, w], (k * n + f) * 4);
+        px = x; py = y; pz = z; pw = w;
+      }
+    });
+    const qn = tracks.length * n;
+    const qEnc = qn ? MeshoptEncoder.encodeVertexBuffer(MeshoptEncoder.encodeFilterQuat(q, qn, 8, 16), qn, 8) : new Uint8Array(0);
+    const pos = new Float32Array(clip.pos);
+    const pEnc = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(pos.buffer, pos.byteOffset, pos.byteLength), n, 12);
+    const r = new Float32Array(n * 4);
+    for (let f = 0; f < n; f++) r.set([clip.traj.p[f * 3], clip.traj.p[f * 3 + 1], clip.traj.p[f * 3 + 2], clip.traj.yaw[f]], f * 4);
+    const rEnc = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(r.buffer), n, 16);
+    clips.push({
+      name: clip.name, n, fps: FPS, duration: +clip.duration.toFixed(5), tracks,
+      q: put(qEnc), p: put(pEnc), r: put(rEnc),
+      extras: { source: "ue-gasp", speed: +clip.speed.toFixed(4), loops: clip.loops, ...metaFor(file, clip.name) },
+    });
+    seconds += clip.duration;
+  }
+  const header = new TextEncoder().encode(JSON.stringify({ bones: PACK_BONES, clips }));
+  const head = new Uint8Array(12);
+  head.set(new TextEncoder().encode("N965"), 0);
+  new DataView(head.buffer).setUint32(4, 1, true);
+  new DataView(head.buffer).setUint32(8, header.length, true);
+  const pad = new Uint8Array((4 - ((12 + header.length) % 4)) % 4);
+  const outFile = join(outDir, `${outName}.bin`);
+  writeFileSync(outFile, Buffer.concat([head, header, pad, ...chunks]));
+  writeIndex(outName, "bin");
+  console.log(`wrote ${outFile}: ${clips.length} clips, ${seconds.toFixed(0)} s of animation, ${(statSync(outFile).size / 1e6).toFixed(2)} MB (header ${(header.length / 1e6).toFixed(2)} MB)`);
+}
+
+/** list a group in ue/index.json, the list the game loads (with how it's stored) */
+function writeIndex(outName, format) {
+  const indexFile = join(outDir, "index.json");
+  const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : { groups: [] };
+  if (!index.groups.includes(outName)) index.groups.push(outName);
+  index.groups.sort();
+  index.lazy = [...new Set([...(index.lazy ?? []), ...lazyGroups])].filter(g => index.groups.includes(g)).sort();
+  index.formats = { ...(index.formats ?? {}), [outName]: format };
+  writeFileSync(indexFile, JSON.stringify(index, null, 1) + "\n");
+}
 
 async function convertGroup(outName, files) {
 const outFile = join(outDir, `${outName}.glb`);
@@ -340,13 +425,8 @@ for (const file of files.sort()) {
 await doc.transform(resample({ tolerance: 1e-4 }), prune({ keepLeaves: true }), dedup(),
   ...(plain ? [] : [meshopt({ encoder: MeshoptEncoder, level: "medium" })]));
 await io.write(outFile, doc);
-// the list of groups the game loads
-const indexFile = join(outDir, "index.json");
-const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : { groups: [] };
-if (!index.groups.includes(outName)) index.groups.push(outName);
-index.groups.sort();
-// groups the game loads after it's started (not needed to play), from groups.json's "_lazy"
-index.lazy = [...new Set([...(index.lazy ?? []), ...lazyGroups])].filter(g => index.groups.includes(g)).sort();
-writeFileSync(indexFile, JSON.stringify(index, null, 1) + "\n");
+writeIndex(outName, "glb");
 console.log(`wrote ${outFile}: ${count} clips, ${(statSync(outFile).size / 1e6).toFixed(2)} MB`);
 }
+
+for (const [group, files] of Object.entries(jobs)) await (asGlb ? convertGroup(group, files) : packGroup(group, files));

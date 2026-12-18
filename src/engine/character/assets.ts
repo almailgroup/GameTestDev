@@ -4,6 +4,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
 import type { Sex } from "./params";
+import { readUnrealPack } from "./unrealPack";
 
 /**
  * The character files, loaded once: the two bodies (one skeleton) and every animation clip.
@@ -75,20 +76,24 @@ async function body(loader: GLTFLoader, sex: Sex, file: string): Promise<Body> {
  * the groups listed in ue/index.json. Each clip's userData holds what the converter kept with it
  * (see UnrealClipData). Optional: the game runs without them.
  */
-let ueIndex: Promise<{ groups: string[]; lazy: string[] }> | null = null;
+let ueIndex: Promise<{ groups: string[]; lazy: string[]; formats: Record<string, string> }> | null = null;
 function unrealIndex() {
   ueIndex ??= fetch(url("ue/index.json"))
     .then(r => (r.ok ? r.json() : {}))
-    .then((j: { groups?: string[]; lazy?: string[] }) => ({ groups: j.groups ?? [], lazy: j.lazy ?? [] }))
-    .catch(() => ({ groups: [], lazy: [] }));
+    .then((j: { groups?: string[]; lazy?: string[]; formats?: Record<string, string> }) => ({ groups: j.groups ?? [], lazy: j.lazy ?? [], formats: j.formats ?? {} }))
+    .catch(() => ({ groups: [], lazy: [], formats: {} }));
   return ueIndex;
 }
 
 async function loadUnrealClips(loader: GLTFLoader, lazy: boolean): Promise<THREE.AnimationClip[]> {
   const index = await unrealIndex();
   const groups = index.groups.filter(g => index.lazy.includes(g) === lazy);
-  const files = await Promise.all(groups.map(g => loader.loadAsync(url(`ue/${g}.glb`)).catch(() => null)));
-  const out: THREE.AnimationClip[] = [];
+  // packed groups (tools/import-ue.mjs's .bin): read here; the rest are glTF
+  const packed = groups.filter(g => index.formats[g] === "bin");
+  const fromPacks = await Promise.all(packed.map(g =>
+    fetch(url(`ue/${g}.bin`)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`ue/${g}.bin`)))).then(readUnrealPack).catch(e => { console.warn(e); return []; })));
+  const files = await Promise.all(groups.filter(g => index.formats[g] !== "bin").map(g => loader.loadAsync(url(`ue/${g}.glb`)).catch(() => null)));
+  const out: THREE.AnimationClip[] = fromPacks.flat();
   for (const gltf of files) {
     if (!gltf) continue;
     const json = gltf.parser.json as { animations?: { name?: string; extras?: Record<string, unknown> }[] };
