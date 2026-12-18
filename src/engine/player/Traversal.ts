@@ -37,7 +37,9 @@ export function traversalClips(c: Character, names: Iterable<string>): Traversal
 
 /** The best clip for a ledge, coming at it at `speed` (m/s), or null if none suits. */
 export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: number, walk: number): TraversalClip | null {
-  const kind = ledge.kind === "vault" ? ["vault", "hurdle"] : ["mantle"];
+  // over something thin: a hurdle lands level, a vault (the sample's) drops down the far side
+  const drop = ledge.edge.y - ledge.rise - ledge.land.y;
+  const kind = ledge.kind === "vault" ? (drop > 0.4 ? ["vault", "hurdle"] : ["hurdle", "vault"]) : ["mantle"];
   const from = speed < 0.4 * walk ? "stand" : speed < 1.4 * walk ? "walk" : "run";
   let best: TraversalClip | null = null, score = Infinity;
   for (const c of clips) {
@@ -45,7 +47,7 @@ export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: numbe
     // nearest in height (and not wildly off: a warp can stretch it so far), then in how you come at it
     const dh = Math.abs(c.height - ledge.rise);
     if (dh > 0.65) continue;
-    const s = dh * 4 + (c.from === from ? 0 : c.from === "stand" || from === "stand" ? 1.5 : 0.6) + (c.kind === "hurdle" && from !== "run" ? 1 : 0);
+    const s = dh * 4 + (c.from === from ? 0 : c.from === "stand" || from === "stand" ? 1.5 : 0.6) + kind.indexOf(c.kind) * 2;
     if (s < score) { score = s; best = c; }
   }
   return best;
