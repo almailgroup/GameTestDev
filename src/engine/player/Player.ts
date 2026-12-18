@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { DROP_AIR, DROP_LAND, DROP_LAND_SQUAT, makeDropClips } from "../animation/dropClips";
 import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
@@ -73,14 +72,6 @@ const COYOTE = 0.12;
 const BUFFER = 0.12;
 /** landing harder than this (m/s) plays the landing and slows you for a moment */
 const HARD_LANDING = 5;
-/**
- * Landing faster than this (m/s, a drop of about 0.65 m: more than a jump on the flat) lands in the
- * jump-down clip's squat; the harder, the deeper and longer. Faster than the reflexes' `fallSpeed`
- * and the body has already gone limp in the air (it lands on everything, hands out if it can).
- */
-const DROP_LANDING = 3.6;
-/** in the air this long, falling at least this fast (m/s), and it's a drop: the legs come up under you */
-const DROP_AIR_TIME = 0.2, DROP_AIR_SPEED = 1.8;
 /** how quickly a shove from a blow is soaked up, m/s² */
 const SHOVE_STOP = 3;
 
@@ -145,12 +136,8 @@ export class Player {
   private jumpBuffer = 0;
   private sinceGround = 0;
   private landTimer = 0;
-  /** landing a drop: the landing clip's speed (0: not landing a drop) */
-  private dropRate = 0;
   /** how long the ground's been too steep to stand on */
   private steepTime = 0;
-  /** the jump-down clips are there */
-  private dropOk: boolean | null = null;
   /**
    * The body: always there, following the animation while you're in control (so it pushes things
    * and gets knocked), and in charge itself after a big knock, a trip or a long fall.
@@ -266,10 +253,12 @@ export class Player {
       mass: c.mass,
       facing: new THREE.Quaternion().setFromAxisAngle(UP, this.move.heading),
       ground: this.probe,
-      pose: c.clip("Idle_Loop"),
+      // the sample's standing idle as the stance; its ragdoll clips for falls
+      pose: c.clip("M_Neutral_Stand_Idle_Loop") ?? c.clip("Idle_Loop"),
       settings: this.reflexes,
       start: "animated",
       radii: c.partRadii(PART_SHAPES),
+      clips: name => c.clip(name),
     });
     rag.getsUpFaceDown = this.getsUpFaceDown;
     return rag;
@@ -679,16 +668,8 @@ export class Player {
         this.landName = landingClip(this.jumps, Math.hypot(m.vx, m.vz) / Math.max(0.1, c.scale), heavy, this.lowerFoot());
         this.landing = heavy ? 0.9 : 0.45;
         this.landTimer = 0;
-        this.dropRate = 0;
         this.action = "land";
-      } else if (this.dropOk && v > DROP_LANDING) {
-        // softer drops land quicker and shallower; the hardest take the whole squat
-        const k = THREE.MathUtils.clamp((v - DROP_LANDING) / Math.max(0.5, this.reflexes.fallSpeed - DROP_LANDING), 0, 1);
-        this.dropRate = THREE.MathUtils.lerp(1.7, 1, k);
-        this.landTimer = (DROP_LAND_SQUAT / this.dropRate) * THREE.MathUtils.lerp(0.7, 1.1, k);
-        this.action = "fall";
       } else if (v > HARD_LANDING) {
-        this.dropRate = 0;
         this.landTimer = Math.min(0.6, 0.12 + (v - HARD_LANDING) * 0.08);
       }
     }
@@ -742,9 +723,7 @@ export class Player {
       const t = takeOff(this.jumps, Math.hypot(this.move.vx, this.move.vz) / Math.max(0.1, c.scale), this.lowerFoot());
       c.play(t.name, 0.12, 1, t.from);
       this.airStart = t.name;
-      return;
     }
-    c.play("Jump_Start", 0.08, 1.4);
   }
 
   /** the foot that's lower now (0 left, 1 right) */
@@ -896,8 +875,6 @@ export class Player {
       this.action = "idle";
     }
     const speed = Math.hypot(m.vx, m.vz);
-    // jumping down: the sample's falls and landings; the old cut-up drop only without them
-    if (this.dropOk === null) this.dropOk = !this.jumps && makeDropClips(c);
     if (b.ground === "air" && this.jumps) {
       // the take-off plays on while the body rises; then (or walking off an edge) the fall loop
       this.sinceJump += dt;
@@ -908,41 +885,21 @@ export class Player {
       }
       return;
     }
-    if (b.ground === "air") {
-      // a jump plays its take-off, then hangs; walking off an edge only "falls" after a moment
-      if (this.action === "jump" && c.playing === "Jump_Start" && this.jumpTimer > 0) return;
-      // dropping (off a ledge, or a jump that's come down past where it started): legs up under you, ready to land
-      // (off a real ledge, the ground's well below: that shows at once, not a step down a stair later)
-      const pos = c.root.position;
-      const under = this.probe?.(pos.x, pos.z, pos.y + 0.3, 6);
-      const deep = this.action !== "jump" && this.airTime > 0.06 && b.velocity.y < -0.5 && (!under || pos.y - under.y > 0.45);
-      if (this.dropOk && (deep || (this.airTime > DROP_AIR_TIME && b.velocity.y < -(this.action === "jump" ? DROP_LANDING : DROP_AIR_SPEED)))) {
-        this.action = "fall";
-        c.play(DROP_AIR, 0.22);
-        return;
-      }
-      if (this.action === "jump" || this.airTime > 0.22) {
-        this.action = this.action === "jump" ? "jump" : "fall";
-        c.play(this.dropOk ? DROP_AIR : "Jump_Loop", 0.2);
-      }
-      return;
-    }
+    if (b.ground === "air") return;
     // (the lip of a ledge reads as steep for a moment as you step off: only a real slope slides)
     this.steepTime = b.ground === "steep" ? this.steepTime + dt : 0;
     if (b.ground === "steep" && this.steepTime > 0.12) {
       this.action = "slide";
-      c.play(this.dropOk ? DROP_AIR : "Jump_Loop", 0.25);
+      if (this.jumps) c.play(this.jumps.fall, 0.25);
       return;
     }
     if (this.landTimer > 0) {
       if (this.action !== "land") {
         this.action = "land";
-        if (this.dropRate > 0) c.play(DROP_LAND, 0.06, this.dropRate);
-        else c.play("Jump_Land", 0.08, 1.2);
+        if (this.jumps) c.play(landingClip(this.jumps, speed / Math.max(0.1, c.scale), false, this.lowerFoot()), 0.08);
       }
       return;
     }
-    this.dropRate = 0;
     this.gait = gaitFor(speed, this.gaits, this.gait, this.jog);
     const mm = this.matcher;
     if (this.matching && mm && mm.clip >= 0) {

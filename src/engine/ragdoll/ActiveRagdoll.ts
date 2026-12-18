@@ -92,7 +92,19 @@ export interface ActiveOptions {
   start?: Reflex;
   /** each part's radius, measured from the body (Character.partRadii) */
   radii?: ReadonlyMap<string, number>;
+  /**
+   * Where to find the Unreal sample's ragdoll clips (ragdoll/M_ragdoll_*): the flails falling from a
+   * height, the reaches breaking a fall, the lying pose. Without them the limbs are posed by hand.
+   */
+  clips?: (name: string) => THREE.AnimationClip | undefined;
 }
+
+/** The sample's ragdoll clips, as the muscles' targets in each state */
+const FLAIL = { feetFirst: "M_ragdoll_flail_legsFirst", headFirst: "M_ragdoll_flail_armsFirst", flat: "M_ragdoll_flail_armsDown" } as const;
+const REACH = { forward: "M_ragdoll_reach_forward", back: "M_ragdoll_reach_back", left: "M_ragdoll_reach_left", right: "M_ragdoll_reach_right", down: "M_ragdoll_reach_down" } as const;
+const LYING = "M_ragdoll_poses_OnGround";
+/** the reaches are made by about this far in; they hold from there */
+const REACH_TIME = 0.6;
 
 interface Swing {
   side: number;
@@ -217,6 +229,7 @@ export class ActiveRagdoll {
       this.legs.push({ thigh: this.rb(`thigh_${s}`), calf: this.rb(`calf_${s}`), foot: this.rb(`foot_${s}`) });
       this.arms.push({ thigh: this.rb(`upperarm_${s}`), calf: this.rb(`lowerarm_${s}`), foot: this.rb(`hand_${s}`) });
     }
+    this.clipsOf = o.clips ?? null;
     // the stance clip: only the turns
     this.clipLength = o.pose?.duration ?? 0;
     for (const t of o.pose?.tracks ?? []) {
@@ -957,6 +970,64 @@ export class ActiveRagdoll {
     return out.lengthSq() > 1e-6 ? out.normalize() : out.set(0, 0, 1);
   }
 
+  private readonly clipsOf: ((name: string) => THREE.AnimationClip | undefined) | null;
+  private readonly clipPoses = new Map<string, { tracks: { bone: THREE.Object3D; times: ArrayLike<number>; values: ArrayLike<number> }[]; len: number } | null>();
+  /** the flail or reach chosen on going into the state (kept while in it) */
+  private stateClip: string | null = null;
+  private stateClipFor: Reflex | null = null;
+
+  /** Pose the rig as one of the sample's ragdoll clips has it at `t` (false: not loaded). */
+  private poseClip(name: string, t: number, loop: boolean): boolean {
+    let cp = this.clipPoses.get(name);
+    if (cp === undefined) {
+      const clip = this.clipsOf?.(name);
+      if (!clip) return false;
+      cp = { tracks: [], len: clip.duration };
+      for (const tr of clip.tracks) {
+        const dot = tr.name.lastIndexOf(".");
+        if (tr.name.slice(dot + 1) !== "quaternion") continue;
+        const bone = this.rigBones.get(tr.name.slice(0, dot));
+        if (bone) cp.tracks.push({ bone, times: tr.times, values: tr.values });
+      }
+      this.clipPoses.set(name, cp);
+    }
+    if (!cp || cp.len <= 0) return false;
+    for (const [b, q] of this.restQ) b.quaternion.copy(q);
+    const tt = loop ? t % cp.len : Math.min(t, cp.len - 1e-3);
+    for (const tr of cp.tracks) sample(tr.times, tr.values, tt, tr.bone.quaternion);
+    return true;
+  }
+
+  /**
+   * Falling, flailing or lying: the sample's clip for it, picked on going into the state (which flail
+   * by how the body is turned, which reach by which way it's going over), on the rig. False: none.
+   */
+  private poseFromSample(vcom: THREE.Vector3, chest: THREE.Vector3, pelvis: THREE.Vector3): boolean {
+    const s = this.state;
+    if (s !== "air" && s !== "fall" && s !== "ground") return false;
+    if (this.stateClipFor !== s) {
+      this.stateClipFor = s;
+      if (s === "air") {
+        // feet first (upright), head first (diving), or flat
+        const up = (chest.y - pelvis.y) / Math.max(0.1, chest.distanceTo(pelvis));
+        this.stateClip = up > 0.5 ? FLAIL.feetFirst : up < -0.3 ? FLAIL.headFirst : FLAIL.flat;
+      } else if (s === "fall") {
+        // which way it's going over, against the way it faces
+        const dir = new THREE.Vector3(vcom.x, 0, vcom.z);
+        if (dir.lengthSq() < 0.25) dir.set(chest.x - pelvis.x, 0, chest.z - pelvis.z);
+        const fwd = this.forward(new THREE.Vector3()), left = this.leftOf(new THREE.Vector3());
+        const f = dir.dot(fwd), l = dir.dot(left);
+        this.stateClip = this.fallBack ? REACH.back
+          : dir.lengthSq() < 0.04 ? REACH.down
+          : Math.abs(f) >= Math.abs(l) ? (f >= 0 ? REACH.forward : REACH.back)
+          : l > 0 ? REACH.left : REACH.right;
+      } else this.stateClip = LYING;
+    }
+    if (!this.stateClip) return false;
+    const t = s === "air" ? this.stateTime : s === "fall" ? Math.min(REACH_TIME * 1.5, this.stateTime * 1.6) : 0;
+    return this.poseClip(this.stateClip, t, s === "air");
+  }
+
   /** The stance clip's pose on the rig (all other bones at rest). */
   private posePresent(t: number): void {
     for (const [b, q] of this.restQ) b.quaternion.copy(q);
@@ -996,7 +1067,9 @@ export class ActiveRagdoll {
 
   /** Pose the rig for what it's doing, and aim the muscles at it. */
   private target(dt: number, vcom: THREE.Vector3, chest: THREE.Vector3, pelvis: THREE.Vector3): void {
-    this.posePresent(this.age);
+    // falling, flailing or lying: the sample's own clip for it; otherwise the stance
+    const sampled = this.poseFromSample(vcom, chest, pelvis);
+    if (!sampled) this.posePresent(this.age);
     this.place(this.state === "balance");
     const k = this.H / 1.75;
     const left = this.leftOf(new THREE.Vector3());
@@ -1049,7 +1122,8 @@ export class ActiveRagdoll {
           solveTwoBone(leg, hip.clone().addScaledVector(UP, -legLen * 0.85).addScaledVector(fwd, legLen * 0.12), left);
         }
       }
-      for (let i = 0; i < 2; i++) {
+      // (the sample's reach has the arms; without it, they're aimed at the floor ahead)
+      for (let i = 0; i < 2 && !sampled; i++) {
         const arm = this.arms[i]!;
         const shoulder = arm.thigh.getWorldPosition(new THREE.Vector3());
         const len = shoulder.distanceTo(arm.calf.getWorldPosition(A)) + A.distanceTo(arm.foot.getWorldPosition(B));
@@ -1063,8 +1137,8 @@ export class ActiveRagdoll {
         solveTwoBone(arm, hand, left.clone().multiplyScalar(-side));
         this.debug.hands.push(hand);
       }
-    } else if (this.state === "air") {
-      // flailing: arms wheel, legs pedal
+    } else if (this.state === "air" && !sampled) {
+      // flailing (without the sample's flails): arms wheel, legs pedal
       const fwd = this.forward(new THREE.Vector3());
       for (let i = 0; i < 2; i++) {
         const arm = this.arms[i]!;

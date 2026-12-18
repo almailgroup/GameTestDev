@@ -972,9 +972,10 @@ export class Crowd {
       facing: c.root.getWorldQuaternion(new THREE.Quaternion()),
       velocity: vel,
       ground: this.ground,
-      pose: this.assets.clips.get("Idle_Loop"),
+      pose: this.assets.clips.get("M_Neutral_Stand_Idle_Loop") ?? this.assets.clips.get("Idle_Loop"),
       settings: this.reflexes,
       radii: c.partRadii(PART_SHAPES),
+      clips: name => c.clip(name),
     });
     // with a clip for getting up from face down, they don't roll onto their back first
     w.active.getsUpFaceDown = c.clipLength(GET_UPS.front.name) > 0;
