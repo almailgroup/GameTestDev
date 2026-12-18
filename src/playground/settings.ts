@@ -29,7 +29,7 @@ export interface DevSettings {
   gravity: number;
 }
 
-const KEY = "gametestdev.settings.v6";
+const KEY = "nation965.settings.v7";
 
 export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, punch: { ...PUNCH }, fight: { ...FIGHT }, reflexes: { ...REFLEXES }, flag: { ...FLAG }, stamina: { ...STAMINA }, gravity: 9.81 });
 

@@ -55,7 +55,7 @@ export const TUNING: Tuning = {
   lean: 0.55,
   maxLean: 0.24,
   jumpHeight: 0.5,
-  walkPace: 1.25,
+  walkPace: 1,
   jogPace: 0.72,
   sprintPace: 0.85,
 };
