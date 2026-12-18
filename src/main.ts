@@ -69,7 +69,10 @@ async function start(): Promise<void> {
   const home = course.spots[0]!;
   let playerSeed = 20261216;
   // the player wears Epic's orange mannequin when its file is there
-  const playerParams = (seed: number): BodyParams => ({ ...fromSeed(seed), mannequin: !!assets.mannequin });
+  // (the mannequin's own shape: Epic's Manny is 1.80 m, average build)
+  const playerParams = (seed: number): BodyParams => assets.mannequin
+    ? { ...fromSeed(seed), mannequin: true, sex: "male", height: 180, weight: 0, muscle: 0.3, shoulders: 0, legs: 0, arms: 0, head: 0 }
+    : fromSeed(seed);
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
   // what's in front, for climbing
