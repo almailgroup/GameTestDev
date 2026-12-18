@@ -61,9 +61,9 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), DOWN = new THREE.Vector3
  * What's in front to climb, if anything: `foot` the feet, `fwd` the way you face (horizontal unit),
  * `H` your height, `radius` your body's. `min` the lowest top that counts (lower in the air).
  */
-export function findLedge(ray: RayProbe, foot: THREE.Vector3, fwd: THREE.Vector3, H: number, radius: number, s: MantleSettings = MANTLE, min = MANTLE_MIN): Ledge | null {
+export function findLedge(ray: RayProbe, foot: THREE.Vector3, fwd: THREE.Vector3, H: number, radius: number, s: MantleSettings = MANTLE, min = MANTLE_MIN, ahead = 0.6): Ledge | null {
   const maxRise = s.reach * H;
-  const reachFwd = radius + 0.6;
+  const reachFwd = radius + ahead;
   // 1. a wall in front, low down (something to climb at all): the nearest face, roughly upright and
   //    facing us, at any of a few heights from the knee up to chest height
   let wall: RayHit | null = null;

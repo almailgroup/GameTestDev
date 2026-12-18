@@ -658,9 +658,10 @@ export class Player {
     const fwd = new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading));
     const foot = new THREE.Vector3(b.position.x, b.position.y, b.position.z);
     const H = c.params.height / 100;
-    const ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5);
-    if (!ledge) return false;
+    // the faster you're going, the further ahead a wall can be (the clip runs up to it)
     const speed = Math.hypot(m.vx, m.vz);
+    const ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5, 0.6 + Math.min(1.2, speed * 0.3));
+    if (!ledge) return false;
     const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk);
     if (!clip) return false;
     if (this.crouched && !this.setCrouch(false)) return false;
