@@ -15,8 +15,12 @@ import { moveSpring, turnSpring, wrapAngle, type Mover, type Turner } from "./Sp
  */
 
 export interface MatchTuning {
-  /** how quickly the simulated velocity reaches what's asked for (half-life, s) */
+  /** how quickly the simulated velocity reaches what's asked for (half-life, s): a walk ... */
   moveHalflife: number;
+  /** ... and a run (as quickly as the start clips get going) */
+  runHalflife: number;
+  /** from this speed (m/s, skeleton units) up, the run's half-life */
+  runFrom: number;
   /** how quickly the simulated facing turns to what's asked for (half-life, s) */
   turnHalflife: number;
   /** seconds between searches */
@@ -35,6 +39,8 @@ export interface MatchTuning {
 
 export const MATCH: MatchTuning = {
   moveHalflife: 0.15,
+  runHalflife: 0.25,
+  runFrom: 3.2,
   turnHalflife: 0.16,
   searchEvery: 0.1,
   stickiness: 0.05,
@@ -57,6 +63,8 @@ export function locomotionClips(clips: Iterable<THREE.AnimationClip>): THREE.Ani
     // facing where it goes (no strafing: walking sideways or backwards, facing one way)
     if (/_(Box|Diamond|Hourglass|Prism|Circle_Strafe|Loop_Strafe|Shuffle|Pivot)_/.test(c.name)) continue;
     if (/_(Loop|Start|Stop)_(?!F(_|$))/.test(c.name) && !/Reface/.test(c.name)) continue;
+    // walking and running (sprinting, the sample's own button, would launch every run like a sprinter)
+    if (/Sprint/.test(c.name)) continue;
     out.push(c);
   }
   return out;
@@ -135,7 +143,8 @@ export class MotionMatcher {
   step(dt: number, body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, out: RootStep): RootStep {
     const t = this.tuning, db = this.db;
     // the simulation: where the controls would take a body that obeyed them perfectly
-    moveSpring(this.sim, goal.vx, goal.vz, t.moveHalflife, dt, this.sim);
+    const hl = this.halflife(goal, scale);
+    moveSpring(this.sim, goal.vx, goal.vz, hl, dt, this.sim);
     turnSpring(this.face, goal.yaw, t.turnHalflife, dt, this.face);
     // ...but never far from where the body really is (a wall stops the body, not the simulation)
     const gx = this.sim.x - body.x, gz = this.sim.z - body.z, gap = Math.hypot(gx, gz), most = t.maxGap * scale;
@@ -199,6 +208,14 @@ export class MotionMatcher {
     return out;
   }
 
+  /** the velocity spring's half-life for a goal: quicker to a walk, slower to a run */
+  private halflife(goal: { vx: number; vz: number }, scale: number): number {
+    const t = this.tuning;
+    const v = Math.max(Math.hypot(goal.vx, goal.vz), Math.hypot(this.sim.vx, this.sim.vz)) / scale;
+    const k = Math.min(1, Math.max(0, (v - (t.runFrom - 1)) / 1));
+    return t.moveHalflife + (t.runHalflife - t.moveHalflife) * k;
+  }
+
   private search(body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, force: boolean): void {
     const db = this.db, q = this.query;
     const current = this.clip >= 0 ? db.row(this.clip, this.time) : -1;
@@ -211,7 +228,7 @@ export class MotionMatcher {
     FUTURE.forEach((k, i) => {
       const step = k / 30 - at;
       at = k / 30;
-      moveSpring(m, goal.vx, goal.vz, this.tuning.moveHalflife, step, m);
+      moveSpring(m, goal.vx, goal.vz, this.halflife(goal, scale), step, m);
       turnSpring(f, goal.yaw, this.tuning.turnHalflife, step, f);
       const wx = (m.x - body.x) / scale, wz = (m.z - body.z) / scale;
       q[i * 2] = db.norm(i * 2, wx * bc - wz * bs);
