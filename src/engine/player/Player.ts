@@ -21,6 +21,7 @@ import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ra
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
 import { MATCH, crouchDatabase, locomotionDatabase, MotionMatcher, type RootStep } from "../motion/Matcher";
 import { rootAt, type MotionDatabase } from "../motion/Database";
+import { jumpSet, landing as landingClip, takeOff, type JumpSet } from "../motion/Jumps";
 import {
   TUNING, gaitFor, gaitSpeeds, jumpSpeed, leanStep, moveStep, newMoveState, playRate, wantedSpeed,
   type Gait, type GaitSpeeds, type MoveState, type Tuning,
@@ -60,6 +61,9 @@ export const MIXAMO_CLIPS: Partial<Record<Gait, string>> = { walk: "Standard_Wal
  */
 export const UE_CLIPS: Partial<Record<Gait, string>> = { idle: "M_Neutral_Stand_Idle_Loop", walk: "M_Neutral_Walk_Loop_F", sprint: "M_Neutral_Run_Loop_F" };
 export const UE_CROUCH = { idle: "M_Neutral_Crouch_Idle_Loop", walk: "M_Neutral_Crouch_Loop_F" };
+/** landing faster than this (m/s) takes the sample's heavy landing */
+const HEAVY_LANDING = 5.5;
+const FOOT_A = new THREE.Vector3(), FOOT_B = new THREE.Vector3();
 /** the sample's clips for going down into a crouch and standing back up */
 const CROUCH_DOWN = "M_Neutral_Transition_Stand_to_Crouch";
 const CROUCH_UP = "M_Neutral_Transition_Crouch_to_Stand";
@@ -251,6 +255,7 @@ export class Player {
     this.matcher = db ? new MotionMatcher(db) : null;
     this.standDb = db;
     this.crouchDb = crouchDatabase(assets.clips, assets.bodies.male.scene);
+    this.jumps = jumpSet(assets.clips, assets.bodies.male.scene);
     this.prevHeading = heading;
   }
 
@@ -574,6 +579,7 @@ export class Player {
     this.sinceGround = grounded ? 0 : this.sinceGround + dt;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     this.landTimer = Math.max(0, this.landTimer - dt);
+    this.landing = Math.max(0, this.landing - dt);
     this.jumpTimer = Math.max(0, this.jumpTimer - dt);
 
     // what speed is asked for: going up (slopes, stairs) is slower, down a little quicker
@@ -595,16 +601,25 @@ export class Player {
     // on the ground with nothing else going on, the matcher moves the body (by its clips' own motion)
     const mm = this.matcher;
     const stanceDb = this.crouched ? this.crouchDb : this.standDb;
+    // just landed: the landing clip plays through first (its own motion carrying the body on)
+    const landDb = this.landing > 0 && this.jumps && this.landName ? this.jumps.db : null;
     const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
     if (matching && mm && stanceDb) {
-      if (!this.matching) {
+      if (landDb && mm.db !== landDb) {
+        mm.db = landDb;
+        mm.reset(b.position.x, b.position.z, m.heading, m.vx, m.vz, this.landName!, this.jumps!.touchdown.get(this.landName!) ?? 0);
+        mm.keep(this.landing + 0.1);
+      } else if (!this.matching) {
         mm.db = stanceDb;
         mm.reset(b.position.x, b.position.z, m.heading, m.vx, m.vz, this.matchStart());
-      } else if (mm.db !== stanceDb) {
-        // still: go down into the crouch, or stand up from it, as the sample does
+      } else if (!landDb && mm.db !== stanceDb) {
+        // still: go down into the crouch, or stand up from it, as the sample does (after a landing,
+        // on from wherever the landing got to)
+        const swap = mm.db === this.standDb || mm.db === this.crouchDb;
         const still = Math.hypot(m.vx, m.vz) < 0.4 * this.matchScale && Math.hypot(wx, wz) < 0.3;
-        mm.use(stanceDb, still ? (this.crouched ? CROUCH_DOWN : CROUCH_UP) : undefined, 0.9);
+        mm.use(stanceDb, swap && still ? (this.crouched ? CROUCH_DOWN : CROUCH_UP) : undefined, 0.9);
+        this.landName = null;
       }
       const asked = Math.hypot(wx, wz);
       // (letting go: keep facing the way you are, and let a turn under way settle, not swing back)
@@ -668,7 +683,15 @@ export class Player {
     if (b.landed) {
       this.lastLanding = b.landingSpeed;
       const v = b.landingSpeed;
-      if (this.dropOk && v > DROP_LANDING) {
+      if (this.jumps && v > 1.5 && (this.airTime > 0.15 || this.action === "jump" || this.action === "fall")) {
+        // the sample's landing for this pace, light or heavy, from the foot that's lower
+        const heavy = v > HEAVY_LANDING;
+        this.landName = landingClip(this.jumps, Math.hypot(m.vx, m.vz) / Math.max(0.1, c.scale), heavy, this.lowerFoot());
+        this.landing = heavy ? 0.9 : 0.45;
+        this.landTimer = 0;
+        this.dropRate = 0;
+        this.action = "land";
+      } else if (this.dropOk && v > DROP_LANDING) {
         // softer drops land quicker and shallower; the hardest take the whole squat
         const k = THREE.MathUtils.clamp((v - DROP_LANDING) / Math.max(0.5, this.reflexes.fallSpeed - DROP_LANDING), 0, 1);
         this.dropRate = THREE.MathUtils.lerp(1.7, 1, k);
@@ -722,7 +745,23 @@ export class Player {
 
   private jumpStarted(): void {
     this.action = "jump";
-    this.character.play("Jump_Start", 0.08, 1.4);
+    this.sinceJump = 0;
+    const c = this.character;
+    if (this.jumps) {
+      // the sample's take-off for this pace, pushing off from the foot that's down
+      const t = takeOff(this.jumps, Math.hypot(this.move.vx, this.move.vz) / Math.max(0.1, c.scale), this.lowerFoot());
+      c.play(t.name, 0.12, 1, t.from);
+      this.airStart = t.name;
+      return;
+    }
+    c.play("Jump_Start", 0.08, 1.4);
+  }
+
+  /** the foot that's lower now (0 left, 1 right) */
+  private lowerFoot(): 0 | 1 {
+    const l = this.character.bone("foot_l"), r = this.character.bone("foot_r");
+    if (!l || !r) return 0;
+    return l.getWorldPosition(FOOT_A).y <= r.getWorldPosition(FOOT_B).y ? 0 : 1;
   }
 
   /**
@@ -868,6 +907,16 @@ export class Player {
     }
     const speed = Math.hypot(m.vx, m.vz);
     if (this.dropOk === null) this.dropOk = makeDropClips(c);
+    if (b.ground === "air" && this.jumps) {
+      // the take-off plays on while the body rises; then (or walking off an edge) the fall loop
+      this.sinceJump += dt;
+      if (this.action === "jump" && this.airStart && c.playing === this.airStart && b.velocity.y > -2 && this.sinceJump < 0.8) return;
+      if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1)) {
+        this.action = this.action === "jump" ? "jump" : "fall";
+        c.play(this.jumps.fall, 0.35);
+      }
+      return;
+    }
     if (b.ground === "air") {
       // a jump plays its take-off, then hangs; walking off an edge only "falls" after a moment
       if (this.action === "jump" && c.playing === "Jump_Start" && this.jumpTimer > 0) return;
@@ -983,6 +1032,14 @@ export class Player {
   private crouchPace: number | null = null;
   private readonly standDb: MotionDatabase | null;
   private readonly crouchDb: MotionDatabase | null;
+  /** the Unreal sample's take-offs, fall and landings (null without them) */
+  private readonly jumps: JumpSet | null;
+  /** seconds of landing clip still to play through, and which */
+  private landing = 0;
+  private landName: string | null = null;
+  /** the take-off playing, and how long since the jump */
+  private airStart: string | null = null;
+  private sinceJump = 0;
 
   /**
    * How much further this body goes than the clips' root says: its size against the skeleton the

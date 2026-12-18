@@ -163,23 +163,32 @@ export class MotionMatcher {
       this.jumped = true;
       this.jumps++;
       this.hold = hold;
+      this.firm = false;
       this.since = 0;
     }
   }
   /** seconds the clip playing is kept without searching (a transition played through) */
   private hold = 0;
+  /** a hold the controls don't cut short (a landing) */
+  private firm = false;
+
+  /** Play the clip on for `seconds` without searching, whatever the controls ask (a landing). */
+  keep(seconds: number): void {
+    this.hold = seconds;
+    this.firm = true;
+  }
 
   get clipName(): string {
     return this.clip >= 0 ? this.db.clips[this.clip]!.name : "";
   }
 
   /** Start over at (x, z) facing `yaw`, standing still, playing `clip` (or the first idle). */
-  reset(x: number, z: number, yaw: number, vx = 0, vz = 0, clip?: string): void {
+  reset(x: number, z: number, yaw: number, vx = 0, vz = 0, clip?: string, at = 0): void {
     Object.assign(this.sim, { x, z, vx, vz, ax: 0, az: 0 });
     Object.assign(this.face, { yaw, w: 0 });
     const idle = clip ?? this.db.clips.find(c => /(Stand|Crouch)_Idle_Loop/.test(c.name))?.name ?? this.db.clips[0]!.name;
     this.clip = this.db.byName.get(idle) ?? 0;
-    this.time = this.prevTime = 0;
+    this.time = this.prevTime = Math.min(at, this.db.clips[this.clip]!.duration);
     this.since = Infinity;
     this.jumped = true;
   }
@@ -216,7 +225,8 @@ export class MotionMatcher {
       || Math.abs(wrapAngle(goal.yaw - this.lastGoal.yaw)) > 0.6;
     this.jumped = false;
     this.hold = Math.max(0, this.hold - dt);
-    if (this.hold > 0 && (changed || Math.hypot(goal.vx, goal.vz) > 0.3 * scale)) this.hold = 0;
+    if (this.hold > 0 && !this.firm && (changed || Math.hypot(goal.vx, goal.vz) > 0.3 * scale)) this.hold = 0;
+    if (this.hold <= 0) this.firm = false;
     if (this.clip < 0 || (this.hold <= 0 && (this.since >= t.searchEvery || ending || (changed && this.since > 0.03)))) {
       this.since = 0;
       this.lastGoal = { ...goal };
