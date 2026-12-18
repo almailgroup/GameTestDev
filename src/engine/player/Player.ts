@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
+import { ClipLayer, ClipPose } from "../animation/ClipLayer";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe } from "../animation/FootIK";
 import type { CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
@@ -7,7 +8,7 @@ import type { BodyParams } from "../character/params";
 import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
 import type { PhysicsWorld } from "../physics/PhysicsWorld";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
-import { getUpFrom, standFrom } from "../ragdoll/handBack";
+import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
 import {
   TUNING, gaitFor, gaitSpeeds, jumpSpeed, leanStep, moveStep, newMoveState, playRate, wantedSpeed,
   type Gait, type GaitSpeeds, type MoveState, type Tuning,
@@ -105,6 +106,11 @@ export class Player {
    * and gets knocked), and in charge itself after a big knock, a trip or a long fall.
    */
   rag: ActiveRagdoll;
+  /** how close to being knocked off your feet by blows, 0 … 1 (it wears off) */
+  balance = 0;
+  /** a hit taken standing: its clip over the body, how far in, and how fast it plays */
+  private react: { pose: ClipPose; t: number; rate: number } | null = null;
+  private readonly reactLayer = new ClipLayer();
   /** while the body is physics (a big fall, a trip, a big knock) */
   get active(): ActiveRagdoll | null {
     return this.rag.state === "animated" ? null : this.rag;
@@ -142,7 +148,7 @@ export class Player {
   private makeBody(): ActiveRagdoll {
     const c = this.character;
     c.root.updateMatrixWorld(true);
-    return new ActiveRagdoll(this.world, c.boneMap, {
+    const rag = new ActiveRagdoll(this.world, c.boneMap, {
       mass: c.mass,
       facing: new THREE.Quaternion().setFromAxisAngle(UP, this.move.heading),
       ground: this.probe,
@@ -150,6 +156,13 @@ export class Player {
       settings: this.reflexes,
       start: "animated",
     });
+    rag.getsUpFaceDown = this.getsUpFaceDown;
+    return rag;
+  }
+
+  /** there's a clip for getting up from face down (so no rolling onto the back first) */
+  private get getsUpFaceDown(): boolean {
+    return this.usingMixamo && this.character.clipLength(GET_UPS.faceDown.name) > 0;
   }
 
   get params(): BodyParams {
@@ -168,6 +181,7 @@ export class Player {
     if (wasActive) this.respawn(c.root.position.clone(), this.move.heading);
     this.rag.dispose();
     this.rag = this.makeBody();
+    this.punch.useClips(c, this.usingMixamo);
   }
 
   /** which Mixamo clips are loaded (and can stand in for the built-in ones) */
@@ -180,6 +194,9 @@ export class Player {
     this.clips = { ...CLIPS };
     if (on) for (const g of this.mixamoClips) this.clips[g] = MIXAMO_CLIPS[g]!;
     this.measureGaits();
+    // the punches from the fight clips too (when they're loaded)
+    this.punch.useClips(this.character, on);
+    if (this.rag) this.rag.getsUpFaceDown = this.getsUpFaceDown;
   }
 
   get usingMixamo(): boolean {
@@ -204,6 +221,8 @@ export class Player {
   /** Throw a punch (on the ground only). */
   attack(): void {
     if (this.body.ground !== "ground" || this.landTimer > 0 || this.active || this.gettingUp > 0) return;
+    // rocked by a blow, you can't throw one straight back
+    if (this.reeling) return;
     this.punch.start();
     // pick the target now, so the body can square up and step in from the start
     const c = this.character, m = this.move;
@@ -232,6 +251,44 @@ export class Player {
     } else a.hit(fwd.multiplyScalar(45), r.where("chest", new THREE.Vector3()), 0.6);
   }
 
+  /**
+   * A punch reaches you: `j` (N·s) at `at`, on your head, chest or belly. A light one is taken
+   * standing (the hit clip, rocked back a step); a harder one, or one too many, and your body
+   * takes it with physics (a stagger, or down you go).
+   */
+  takeHit(j: THREE.Vector3, at: THREE.Vector3, part: "head" | "chest" | "belly", flinch = 0.45): "stagger" | "fall" | "knockout" | "flinch" {
+    const c = this.character, m = this.move;
+    const stun = (j.length() / c.mass) * (part === "head" ? 1.5 : part === "chest" ? 0.9 : 1.1);
+    if (this.active) { this.rag.hit(j, at, Math.min(1, stun)); return "stagger"; }
+    this.balance += stun;
+    this.punch.cancel();
+    this.punch.undo();
+    if (this.balance >= 1) {
+      const out = part === "head" && stun > 1.05 ? "knockout" : "fall";
+      this.balance = 0;
+      this.goPhysical("balance");
+      this.rag.hit(j, at, 1);
+      if (out === "knockout") this.rag.knockOut();
+      return out;
+    }
+    const clip = c.clip(part === "head" ? "Receive_Punch_To_The_Face" : "Hit_To_Body");
+    if (stun >= flinch || !clip) {
+      this.goPhysical("balance");
+      this.rag.hit(j, at, Math.min(0.85, stun));
+      return "stagger";
+    }
+    // taken standing: the clip, and rocked back a little
+    this.react = { pose: new ClipPose(clip), t: 0, rate: 1.15 };
+    m.vx += (j.x / c.mass) * 0.6;
+    m.vz += (j.z / c.mass) * 0.6;
+    return "flinch";
+  }
+
+  /** reeling from a blow (no control for a moment) */
+  get reeling(): boolean {
+    return !!this.react && this.react.t < 0.35;
+  }
+
   /** The body becomes physics, starting as `start`. */
   private goPhysical(start: Exclude<Reflex, "animated">): ActiveRagdoll | null {
     if (this.active) return this.active;
@@ -245,6 +302,9 @@ export class Player {
     const b = this.body;
     b.teleport({ x: b.position.x, y: b.position.y - 500, z: b.position.z });
     this.rag.undoOverlay();
+    this.reactLayer.undo();
+    this.react = null;
+    this.punch.cancel();
     this.punch.undo();
     this.aimPoint = null;
     this.action = "physical";
@@ -253,9 +313,11 @@ export class Player {
   /** From physics back to you: on its feet straight away, or the get-up clip from lying down. */
   private handBack(lying: boolean): void {
     const a = this.active!, c = this.character, m = this.move;
-    m.heading = lying ? getUpFrom(c, a) : standFrom(c, a, this.clips.idle);
+    const g = getUpClip(c, a, this.usingMixamo);
+    const upTime = getUpTime(g);
+    m.heading = lying ? getUpFrom(c, a, g) : standFrom(c, a, this.clips.idle);
     // back to following the animation (knocks don't count while it gets up off the floor)
-    a.follow(lying ? c.clipLength("LayToIdle") + 0.4 : 0.4);
+    a.follow(lying ? upTime + 0.4 : 0.4);
     const at = c.root.position.clone();
     this.body.teleport(at);
     m.vx = m.vz = 0;
@@ -266,7 +328,7 @@ export class Player {
     this.airTime = 0;
     this.ik.release();
     this.ikWeight = 0;
-    this.gettingUp = lying ? c.clipLength("LayToIdle") : 0.2;
+    this.gettingUp = lying ? upTime : 0.2;
     this.action = lying ? "getup" : "idle";
   }
 
@@ -305,7 +367,8 @@ export class Player {
     this.jumpTimer = Math.max(0, this.jumpTimer - dt);
 
     // what speed is asked for: going up (slopes, stairs) is slower, down a little quicker
-    const amount = this.gettingUp > 0 ? 0 : Math.min(1, Math.hypot(this.intent.x, this.intent.z));
+    this.balance = Math.max(0, this.balance - 0.15 * dt);
+    const amount = this.gettingUp > 0 || this.reeling ? 0 : Math.min(1, Math.hypot(this.intent.x, this.intent.z));
     let speed = wantedSpeed(amount, this.intent.mode, this.gaits, { mass: c.mass, weight: c.params.weight });
     if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
     if (this.landTimer > 0) speed *= 0.35;
@@ -403,6 +466,7 @@ export class Player {
 
     this.animate(dt);
     this.rag.undoOverlay();
+    this.reactLayer.undo();
     this.ik.undo();
     this.punch.undo();
     c.update(dt);
@@ -418,10 +482,22 @@ export class Player {
       this.aimPoint = this.punch.busy && this.aim ? this.aim(c.root.position, fwd, this.punch.reach(c)) : null;
     }
     const landed = this.punch.update(dt);
-    this.punch.apply(c, this.aimPoint);
+    // standing still, the whole body throws it; moving, only the upper body
+    const still = 1 - THREE.MathUtils.clamp(Math.hypot(m.vx, m.vz) / Math.max(0.3, 0.6 * this.gaits.walk), 0, 1);
+    this.punch.apply(c, this.aimPoint, still);
+    // a blow taken standing: its clip over everything (the legs half: the feet stay planted)
+    const r = this.react;
+    if (r) {
+      r.t += dt * r.rate;
+      const len = r.pose.duration;
+      const w = Math.min(1, r.t / 0.06) * THREE.MathUtils.clamp((len * 0.85 - r.t) / 0.25, 0, 1);
+      this.reactLayer.apply(c.boneMap, r.pose, r.t, w, w * 0.5);
+      if (r.t >= len * 0.85) this.react = null;
+    }
     if (landed && this.onPunch) {
       const fist = this.punch.fist(c, new THREE.Vector3());
-      const dir = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
+      const toward = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
+      const dir = this.punch.heading(new THREE.Vector3(), toward);
       const elbow = c.bone(`lowerarm_${this.punch.side}`)?.getWorldPosition(new THREE.Vector3()) ?? fist.clone();
       this.onPunch(fist, dir, this.punch.impulse(this.punchSettings), elbow);
     }

@@ -4,7 +4,8 @@
 //
 // Download from mixamo.com as: FBX Binary, Without Skin, 30 fps, Keyframe Reduction none, Trim 0-100,
 // In Place OFF (the clip should move forward: that's how far a step really goes, which is what keeps
-// the feet from sliding). Each clip is named after its file ("Standard Walk.fbx" -> "Standard_Walk").
+// the feet from sliding). Each clip is named after its file ("Standard Walk.fbx" -> "Standard_Walk"),
+// with "_Loop" added when it's a cycle (moves like punches and hits never are; see ONCE).
 //
 // The raw .fbx files are NOT committed (Mixamo's terms don't allow sharing them as they are). This
 // writes public/assets/characters/mixamo.glb: the clips moved onto the game's bones, plus each
@@ -37,6 +38,11 @@ const files = args.flatMap(walk).filter(f => extname(f).toLowerCase() === ".fbx"
 if (!files.length) throw new Error("no .fbx files found");
 
 const FPS = 30;
+
+/** clips with these words in their names play once, even when they end where they started */
+// clips that keep the hips' travel (getting up from the floor)
+const STAY = /stand_?up|stand_?ing_?up|get_?up|getting_?up/i;
+const ONCE = /punch|hit|kick|receive|reaction|attack|death|dying|jump|land|stand_?up|get_?up|fall/i;
 
 /** Mixamo's bones -> the game's bones */
 const MAP = {
@@ -156,10 +162,14 @@ function retarget(file) {
       worldM.set(b.name, parentM.clone().multiply(m));
     }
   }
+  let name = basename(file, extname(file)).replace(/^[0-9a-f]{6,}-/, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/_+$/, "");
   // The hips' forward travel over the clip is how far it walks: take it out (the game moves the body)
-  // and keep it as the clip's speed. What's left is the sway and bob of each step.
+  // and keep it as the clip's speed. What's left is the sway and bob of each step. Getting up off the
+  // floor keeps its travel: the hips move over the feet, and taking that out would slide the feet
+  // (the game moves the body to where the clip ends; see Character.clipEnd).
   const travel = hips[frames - 1].clone().sub(hips[0]);
   travel.y = 0;
+  if (STAY.test(name)) travel.set(0, 0, 0);
   const speed = travel.length() / clip.duration;
   // the pelvis's position, in its parent's space, each frame
   const pelvis = tBones.get("pelvis");
@@ -177,7 +187,6 @@ function retarget(file) {
       at.applyMatrix4(inv).toArray(pos, f * 3);
     }
   }
-  let name = basename(file, extname(file)).replace(/^[0-9a-f]{6,}-/, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/_+$/, "");
   // A cycle (its last pose is its first) gets "_Loop": the game repeats clips named that way
   let gap = 0;
   for (const arr of rot.values()) {
@@ -185,7 +194,10 @@ function retarget(file) {
     const dot = Math.abs(arr[0] * arr[(n - 1) * 4] + arr[1] * arr[(n - 1) * 4 + 1] + arr[2] * arr[(n - 1) * 4 + 2] + arr[3] * arr[(n - 1) * 4 + 3]);
     gap = Math.max(gap, 2 * Math.acos(Math.min(1, dot)));
   }
-  const loops = gap < 0.35; // radians: no bone jumps more than ~20° from the last frame to the first
+  // radians: no bone jumps more than ~20° from the last frame to the first. Moves that happen once
+  // (a punch, a hit, a jump) often end in the pose they started in, but they don't repeat
+  const once = ONCE.test(name);
+  const loops = gap < 0.35 && !once;
   if (loops && !/_Loop$/.test(name)) name += "_Loop";
   console.log(`${name}: ${loops ? "loops" : "plays once"} (largest jump from end to start ${((gap * 180) / Math.PI).toFixed(1)}°)`);
   return { name, times, rot, pos, speed, duration: clip.duration };

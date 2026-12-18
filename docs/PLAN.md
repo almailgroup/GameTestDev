@@ -290,7 +290,11 @@ rolling onto the back and getting up, and knock-outs. The player's ragdoll also 
 animation *while in control* (§4.1): small knocks move only the part that was hit, and a big one
 hands over to the reflexes. Still to do there: the crowd's bodies following their animations too
 (they only have capsules until something happens to them), stumbling over things in your path,
-protect-head, roll, grab-ledge and writhe (§4.5), and get-ups for lying face down or on the side.
+protect-head, roll, grab-ledge and writhe (§4.5), and a get-up for lying on the side.
+
+Fist fighting has started early, from Mixamo clips: a jab, cross and hook combo with the fist pulled
+onto the target by IK, hit reactions for the head and the body, crowd members who fight back with the
+same clips, and Mixamo get-ups from the back and from face down.
 
 After the playground: fist fighting, then weapons (see §10), cars to drive (with Jolt's car
 model), then the first district, traffic and pedestrians, missions, and online play with friends.

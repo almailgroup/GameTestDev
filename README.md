@@ -37,12 +37,17 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   steps kept in sync, so speeding up turns a walk into a run gradually. Each step plays at the rate
   that keeps the feet with the ground (about 1 cm/s of slide). The walk and run paces are sliders
   in the panel.
-- **Punching.** Click to punch: a jab, then a cross on a quick second click, with the shoulders
-  turning into it and the other hand guarding the face. The punch squares up to the nearest person
-  in front, aims for the face (or the chest if the face is out of reach) and steps in if they're a
-  little too far. A hit pushes them with the punch's momentum (35 N·s jab, 60 N·s cross) and costs
-  them balance by that impulse against their mass (head hits count more, heavier people take more).
-  Punches also knock crates and barrels about.
+- **Fist fighting, from Mixamo clips.** Click to punch: each click throws the next punch of a
+  jab → cross → hook combo (Mixamo "Punching", "Cross Punch" and "Hook Punch"), and between punches
+  you hold a guard. The punch squares up to the nearest person in front and the fist is pulled onto
+  their face (or chest, if the face is out of reach) at the moment the clip lands. A hit pushes them
+  with the punch's momentum (35 N·s jab, 60 N·s cross, 55 N·s hook) and costs them balance by that
+  impulse against their mass (head hits count more, heavier people take more). A light hit plays a
+  reaction clip ("Receive Punch To The Face" for the head, "Hit To Body" lower down); a heavier one,
+  or too many, hands the body to physics. Some people fight back with the same punch clips, and you
+  react to their hits the same way. Punches also knock crates and barrels about.
+- **The crowd uses the same Mixamo clips:** the walk, the run, the punches, the hit reactions and
+  the get-ups.
 - **Bodies that react with physics** (our own active ragdoll, the same idea as the euphoria
   technology behind GTA's reactions, built from scratch; `src/engine/ragdoll/ActiveRagdoll.ts`).
   Hit, barged into or tripped, a body becomes physics all the way through: a 14-part Jolt ragdoll
@@ -55,7 +60,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     going, and the head is held up.
   - **Flail:** falling from a height, arms wheel and legs pedal until just before landing.
   - **Down:** a hard landing makes the muscles give out at once; then they let go bit by bit until
-    the body lies still. Face down, it rolls onto its back, then gets up.
+    the body lies still, then it gets up: Mixamo "Stand Up" from the back, "Standing Up" from face
+    down (with the Mixamo clips off, it rolls onto its back and uses the built-in get-up).
   - **Knocked out:** a hard blow to the head switches every muscle off.
 
   A light punch makes someone stagger a step or two and recover; a few in a row, or one big one,
@@ -90,7 +96,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `WASD` / arrows | Walk (a gamepad's left stick works too) |
 | Hold `Shift` | Run (RT or a left stick press on a gamepad) |
 | `Space` | Jump |
-| Click | Punch (X / Square on a gamepad); a quick second click throws a one-two |
+| Click | Punch (X / Square on a gamepad); each click throws the next of jab, cross, hook |
 | `G` | Trip: stumble at a walk, go down at a run, a shove from behind when standing |
 | `F` / `Shift`+`F` | A football / a medicine ball thrown at you from a random side |
 | `T` | Throw a football where the camera looks (`Shift` for the medicine ball) |

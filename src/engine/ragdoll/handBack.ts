@@ -7,8 +7,34 @@ import type { ActiveRagdoll } from "./ActiveRagdoll";
  * Character blends from there into the clip, so there's no pop).
  */
 
+/**
+ * The clips for getting up off the floor: from where in the clip to start (the Mixamo ones lie still
+ * for a moment first), when the body is up and can carry on, and how fast to play it.
+ */
+export interface GetUpClip { name: string; from: number; end: number; rate: number }
+export const GET_UPS: Record<"faceUp" | "faceDown" | "old", GetUpClip> = {
+  // Mixamo "Stand Up": from flat on the back, sits up, turns onto a knee and stands
+  faceUp: { name: "Stand_Up", from: 0.8, end: 4.3, rate: 1.2 },
+  // Mixamo "Standing Up": from face down, pushes up onto hands and knees and stands
+  faceDown: { name: "Standing_Up", from: 0.5, end: 3.2, rate: 1.1 },
+  // the built-in clip (from the back)
+  old: { name: "LayToIdle", from: 0, end: 1.53, rate: 1 },
+};
+
+/** Which clip gets this body up, from how it lies (Mixamo clips when there are any and `mixamo`). */
+export function getUpClip(c: Character, a: ActiveRagdoll, mixamo = true): GetUpClip {
+  const has = (g: GetUpClip) => c.clipLength(g.name) > 0;
+  if (mixamo && has(GET_UPS.faceUp) && has(GET_UPS.faceDown)) return a.ragdoll.upness >= 0 ? GET_UPS.faceUp : GET_UPS.faceDown;
+  return GET_UPS.old;
+}
+
+/** How long a get-up clip takes, in seconds. */
+export function getUpTime(g: GetUpClip): number {
+  return (g.end - g.from) / g.rate;
+}
+
 /** Lying down: line the get-up clip's lying body up with the ragdoll's, and start it. Returns the heading. */
-export function getUpFrom(c: Character, a: ActiveRagdoll): number {
+export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS.old): number {
   const r = a.ragdoll;
   const pelvis = r.where("pelvis", new THREE.Vector3());
   const head = r.where("head", new THREE.Vector3());
@@ -17,7 +43,7 @@ export function getUpFrom(c: Character, a: ActiveRagdoll): number {
   c.body.rotation.set(0, 0, 0);
   c.body.position.set(0, 0, 0);
   c.root.position.set(pelvis.x, floor, pelvis.z);
-  c.play("LayToIdle", 0);
+  c.play(g.name, 0, g.rate, g.from);
   c.update(0);
   c.root.updateMatrixWorld(true);
   const cp = c.bone("pelvis")!.getWorldPosition(new THREE.Vector3()), ch = c.bone("Head")!.getWorldPosition(new THREE.Vector3());

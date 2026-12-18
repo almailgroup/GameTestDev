@@ -7,7 +7,7 @@ import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input } from "./engine/core/Input";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
 import { Player } from "./engine/player/Player";
-import { Crowd, type Walker } from "./playground/crowd/Crowd";
+import { Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
 import { Hud } from "./playground/debug/Hud";
 import { PhysicsView } from "./playground/debug/PhysicsView";
 import { load } from "./playground/settings";
@@ -186,7 +186,7 @@ async function start(): Promise<void> {
   player.punchSettings = settings.punch;
   player.aim = (from, fwd, reach) => crowd.aim(from, fwd, reach)?.point ?? null;
   player.onPunch = (fist, dir, impulse, elbow) => {
-    const side = player.punch.side === "l" ? "Jab" : "Cross";
+    const side = player.punch.name;
     const hit = crowd.strike(fist, dir, impulse, player.character.root.position, settings.fight, elbow);
     if (hit) {
       const what = { stagger: "staggered", fall: "<b>knocked down</b>", knockout: "<b>knocked out</b>" }[hit.outcome];
@@ -196,6 +196,26 @@ async function start(): Promise<void> {
     const j = dir.clone().setY(0.1).normalize().multiplyScalar(impulse);
     const prop = course.punch(fist, j);
     player.lastStrike = prop ? `${side} → ${prop} (${impulse.toFixed(0)} N·s)` : `${side} → missed`;
+  };
+
+  // people who fight back punch you
+  crowd.fight = settings.fight;
+  crowd.foe = {
+    at: player.character.root.position,
+    get down() { return !!player.active || player.gettingUp > 0; },
+    head: out => {
+      const h = player.character.bone("Head");
+      return h ? h.getWorldPosition(out).add(new THREE.Vector3(0, 0.08 * player.params.height / 175, 0)) : out.copy(player.character.root.position).setY(1.6);
+    },
+    hit: (fist, dir, impulse, elbow, who) => {
+      const z = strikeZone(player.character, fist, elbow);
+      if (!z) return false;
+      const j = dir.clone().setY(Math.max(dir.y, 0.1)).normalize().multiplyScalar(impulse);
+      const out = player.takeHit(j, z.point, z.part, settings.fight.flinch);
+      const what = { flinch: "rocked you", stagger: "staggered you", fall: "<b>knocked you down</b>", knockout: "<b>knocked you out</b>" }[out];
+      player.lastStrike = `${who.punch?.name ?? "A punch"} to your ${z.part} ${what} (${impulse.toFixed(0)} N·s from ${who.c.mass} kg)`;
+      return true;
+    },
   };
 
   // right-click someone to choose them for the panel (left click punches; a drag looks around)

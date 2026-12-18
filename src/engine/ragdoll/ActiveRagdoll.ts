@@ -160,6 +160,8 @@ export class ActiveRagdoll {
   private lastVy = 0;
   /** landed hard: the muscles give out at once */
   private hard = false;
+  /** it has a clip for getting up from lying face down, so it doesn't roll onto its back first */
+  getsUpFaceDown = false;
   /** seconds spent rolling over (face down to face up) */
   private rolling = 0;
   private readonly H: number;
@@ -314,7 +316,8 @@ export class ActiveRagdoll {
   /** Lying still (on its back, if it could roll over): it can get up. */
   get resting(): boolean {
     if (this.state === "limp") return this.ragdoll.still > 0.6 && this.stateTime > 1;
-    return this.state === "ground" && this.ragdoll.still > 0.5 && this.stateTime > 1.2 && (this.ragdoll.faceUp || this.rolling > 2.5);
+    const back = this.ragdoll.faceUp || this.rolling > 2.5 || this.getsUpFaceDown;
+    return this.state === "ground" && this.ragdoll.still > 0.5 && this.stateTime > 1.2 && back;
   }
 
   /** One physics step: decide, push, aim the muscles (call before or after the world steps, once each). */
@@ -363,7 +366,7 @@ export class ActiveRagdoll {
         this.tone();
         // face down (or on its side) and settled: roll over onto the back (a push from the arm
         // underneath, really), and once rolling, keep on until it's clearly on its back
-        if (this.stateTime > 1 && this.rolling < 2.5) {
+        if (this.stateTime > 1 && this.rolling < 2.5 && !this.getsUpFaceDown) {
           const up = this.ragdoll.upness;
           if (this.rolling > 0 ? up < 0.5 : up < 0.2 && this.ragdoll.still > 0.3) this.rollOver(dt);
         }

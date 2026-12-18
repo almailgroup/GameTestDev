@@ -136,7 +136,7 @@ export class Character {
   }
 
   /** Play a clip, blending from the current one over `fade` seconds. */
-  play(name: string, fade = 0.25, timeScale = 1): void {
+  play(name: string, fade = 0.25, timeScale = 1, from = 0): void {
     const clip = this.assets.clips.get(name);
     if (!clip) return;
     let fromBlend = false;
@@ -155,6 +155,7 @@ export class Character {
     }
     const next = this.mixer.clipAction(clip);
     next.reset();
+    next.time = from;
     next.timeScale = timeScale;
     next.enabled = true;
     next.setEffectiveWeight(1);

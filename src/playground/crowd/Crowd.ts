@@ -6,7 +6,8 @@ import { capsuleFor } from "../../engine/physics/CharacterBody";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import { LAYER_PEOPLE, type Body, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdoll/ActiveRagdoll";
-import { getUpFrom, standFrom } from "../../engine/ragdoll/handBack";
+import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
+import { Punch } from "../../engine/combat/Punch";
 
 /**
  * People walking around the plain south of the course: each made from a seed, wandering between
@@ -31,7 +32,7 @@ const ZONE = { min: 3, max: 26 };
 export interface Walker {
   c: Character;
   seed: number;
-  mode: "walk" | "stand" | "lineup" | "held" | "physical" | "getup";
+  mode: "walk" | "stand" | "lineup" | "held" | "physical" | "getup" | "hit" | "fight";
   walk: string;
   idle: string;
   pace: number;
@@ -54,6 +55,25 @@ export interface Walker {
   from: THREE.Vector3;
   /** running away from a fight */
   fleeing: boolean;
+  /** 0 … 1: hit, they fight back if this is under the panel's "fight back" share */
+  temper: number;
+  /** their punches (once they've fought) */
+  punch?: Punch;
+  /** seconds until their next punch, and since they started fighting */
+  cooldown: number;
+  fightTime: number;
+}
+
+/**
+ * Who the crowd fights (the player): where they are, whether they're down, and what happens when a
+ * punch reaches them (true if it landed).
+ */
+export interface Foe {
+  readonly at: THREE.Vector3;
+  readonly down: boolean;
+  /** their head (for aiming at) */
+  head(out: THREE.Vector3): THREE.Vector3;
+  hit(fist: THREE.Vector3, dir: THREE.Vector3, impulse: number, elbow: THREE.Vector3, who: Walker): boolean;
 }
 
 /** Where a punch landed. */
@@ -67,9 +87,41 @@ export interface Strike {
 export interface FightSettings {
   /** how much it takes to knock someone down (1 = default; 2 = twice as much) */
   toughness: number;
+  /** a blow that rocks them less than this (0 … 1) is taken standing, with a hit clip; more and their body takes it with physics */
+  flinch: number;
+  /** the share of people who fight back when hit (0 … 1) */
+  fightBack: number;
+  /** how hard the crowd punches, as a share of the player's punches */
+  strength: number;
 }
 
-export const FIGHT: FightSettings = { toughness: 1 };
+export const FIGHT: FightSettings = { toughness: 1, flinch: 0.6, fightBack: 0.5, strength: 0.5 };
+
+/** a hit taken standing: to the face, or to the body */
+export const REACTIONS = { head: "Receive_Punch_To_The_Face", body: "Hit_To_Body" } as const;
+
+/**
+ * Where a fist (and the forearm behind it, from `elbow`) meets a body: the head, chest or belly,
+ * and the point it touches; null if it doesn't.
+ */
+export function strikeZone(c: Character, fist: THREE.Vector3, elbow?: THREE.Vector3): { part: Strike["part"]; point: THREE.Vector3; gap: number } | null {
+  const line = new THREE.Line3(elbow ?? fist, fist);
+  const v = new THREE.Vector3(), near = new THREE.Vector3();
+  const k = c.params.height / 175;
+  let best: { part: Strike["part"]; point: THREE.Vector3; gap: number } | null = null;
+  for (const [part, bone, r] of [["head", "Head", 0.13], ["chest", "spine_03", 0.19], ["belly", "spine_01", 0.18]] as const) {
+    const b = c.bone(bone);
+    if (!b) continue;
+    // the head bone sits at the neck: the head's middle is a little above it
+    b.getWorldPosition(v);
+    if (part === "head") v.y += 0.08 * k;
+    line.closestPointToPoint(v, true, near);
+    // the fist itself is about 5 cm across
+    const d = v.distanceTo(near) - r * k - 0.05;
+    if (d < 0.04 && (!best || d < best.gap)) best = { part, point: near.clone(), gap: d };
+  }
+  return best;
+}
 
 /** What a blow did to them. */
 export type Outcome = "stagger" | "fall" | "knockout";
@@ -85,6 +137,12 @@ export class Crowd {
   ground?: GroundProbe;
   /** how their bodies react (shared with the panel) */
   reflexes: ReflexSettings = REFLEXES;
+  /** fighting (shared with the panel) */
+  fight: FightSettings = FIGHT;
+  /** who they fight when hit (the player), if anyone */
+  foe: Foe | null = null;
+  /** what happened in a fight lately, for the readout */
+  lastFight = "";
 
   constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets, private readonly world?: PhysicsWorld) {}
 
@@ -101,7 +159,7 @@ export class Crowd {
       c.root.position.set(spot.x, 0, spot.y);
       const walker: Walker = {
         c, seed: s, mode: "walk",
-        walk: WALKS[Math.floor(pr() * WALKS.length)]!,
+        walk: this.mixamo(WALKS[Math.floor(pr() * WALKS.length)]!),
         idle: IDLES[Math.floor(pr() * IDLES.length)]!,
         pace: 0.9 + pr() * 0.2,
         target: this.spot(pr),
@@ -112,9 +170,12 @@ export class Crowd {
         from: new THREE.Vector3(),
         fleeing: false,
         bumped: 0,
+        temper: pr(),
+        cooldown: 0,
+        fightTime: 0,
       };
       c.root.rotation.y = walker.heading;
-      c.play(walker.walk, 0, walker.pace);
+      c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
       c.update(pr() * 2);
       this.scene.add(c.root);
@@ -125,6 +186,19 @@ export class Crowd {
       this.people.push(walker);
     }
     this.lined = false;
+  }
+
+  /** The Mixamo clip in place of a built-in one, where there is one (the same walk and run as the player). */
+  private mixamo(name: string): string {
+    const has = (n: string) => this.assets.clips.has(n);
+    if (name === "Walk_Loop" && has("Standard_Walk_Loop")) return "Standard_Walk_Loop";
+    if (name === "Jog_Fwd_Loop" && has("Running_Loop")) return "Running_Loop";
+    return name;
+  }
+
+  /** how fast someone plays their walk clip (a run, for joggers, a little slower than flat out) */
+  private paceOf(w: Walker, clip: string): number {
+    return clip === "Running_Loop" ? w.pace * 0.75 : w.pace;
   }
 
   /** a random place in their part of the plain */
@@ -145,7 +219,8 @@ export class Crowd {
       w.mode = "lineup";
       w.slot = new THREE.Vector2((i - (order.length - 1) / 2) * gap, ZONE.min + 2);
       w.target.copy(w.slot);
-      w.c.play(w.walk === "Jog_Fwd_Loop" ? "Walk_Loop" : w.walk, 0.3, w.pace);
+      const clip = w.walk === "Jog_Fwd_Loop" || w.walk === "Running_Loop" ? this.mixamo("Walk_Loop") : w.walk;
+      w.c.play(clip, 0.3, w.pace);
     });
   }
 
@@ -163,14 +238,55 @@ export class Crowd {
   }
 
   private fighting(w: Walker): boolean {
-    return w.mode === "physical" || w.mode === "getup";
+    return w.mode === "physical" || w.mode === "getup" || w.mode === "hit" || w.mode === "fight";
   }
 
   private wander(w: Walker): void {
     w.mode = "walk";
     w.fleeing = false;
     w.target = this.spot();
-    w.c.play(w.walk, 0.3, w.pace);
+    w.punch?.cancel();
+    w.c.play(w.walk, 0.3, this.paceOf(w, w.walk));
+  }
+
+  /** Square up to whoever hit them. */
+  private startFight(w: Walker): void {
+    if (!w.punch) {
+      w.punch = new Punch();
+      w.punch.useClips(w.c, true);
+    }
+    if (w.mode !== "fight") w.fightTime = 0;
+    w.mode = "fight";
+    w.fleeing = false;
+    w.cooldown = 0.3 + Math.random() * 0.5;
+    w.c.play("Idle_Loop", 0.25);
+  }
+
+  /** After a hit or getting up: fight back (if they're the sort, and there's someone to fight), or run. */
+  private afterHit(w: Walker): void {
+    if (this.foe && !this.foe.down && w.temper < this.fight.fightBack && this.canPunch(w)) this.startFight(w);
+    else this.flee(w);
+  }
+
+  /** do they have the fight clips to punch with */
+  private canPunch(w: Walker): boolean {
+    return w.c.clipLength("Punching_2") > 0 && w.c.clipLength("Cross_Punch") > 0 && w.c.clipLength("Hook_Punch") > 0;
+  }
+
+  /** Taking a light blow standing: the hit clip (face or body), rocked back a little. */
+  private flinch(w: Walker, part: Strike["part"], j: THREE.Vector3): boolean {
+    const clip = part === "head" ? REACTIONS.head : REACTIONS.body;
+    const len = w.c.clipLength(clip);
+    if (len <= 0) return false;
+    w.punch?.cancel();
+    w.mode = "hit";
+    const rate = 1.15;
+    w.c.play(clip, 0.06, rate);
+    w.until = this.time + (len / rate) * 0.8;
+    // rocked back: a share of the blow's speed, sliding off over the clip
+    const m = w.c.mass;
+    w.knock.set(j.x / m, j.z / m).multiplyScalar(0.6);
+    return true;
   }
 
   update(dt: number, camera: THREE.Camera): void {
@@ -181,6 +297,8 @@ export class Crowd {
       me.set(p.x, p.z);
       w.balance = Math.max(0, w.balance - 0.12 * dt);
       w.bumped = Math.max(0, w.bumped - dt);
+      // their punch's pose comes off before the animation moves on
+      w.punch?.undo();
       if (w.mode === "physical") {
         // the physics moves the body (see physicsStep); here the bones follow it
         const a = w.active!;
@@ -197,8 +315,24 @@ export class Crowd {
         p.z += k.y * dt;
         const sp = k.length();
         if (sp > 0) k.multiplyScalar(Math.max(0, sp - 5 * dt) / sp);
-        if (this.time > w.until) this.flee(w);
+        if (this.time > w.until) this.afterHit(w);
         w.c.update(dt);
+        continue;
+      }
+      if (w.mode === "hit") {
+        // rocked back by the blow, facing whoever threw it
+        const k = w.knock;
+        p.x += k.x * dt;
+        p.z += k.y * dt;
+        const sp = k.length();
+        if (sp > 0) k.multiplyScalar(Math.max(0, sp - 3 * dt) / sp);
+        this.turnTo(w, Math.atan2(w.from.x - p.x, w.from.z - p.z), dt, 6);
+        if (this.time > w.until) this.afterHit(w);
+        w.c.update(dt);
+        continue;
+      }
+      if (w.mode === "fight") {
+        this.fightStep(w, dt);
         continue;
       }
       if (w.mode === "held") {
@@ -243,6 +377,58 @@ export class Crowd {
         }
       }
       w.c.update(dt);
+    }
+  }
+
+  /**
+   * Fighting: face the foe, close in to punching range (walking, or running from further off), and
+   * throw punches (now and then two or three in a row), with the hands up in between. They give up
+   * when the foe is down or well away, or after a while.
+   */
+  private fightStep(w: Walker, dt: number): void {
+    const foe = this.foe, c = w.c, p = c.root.position, punch = w.punch!;
+    w.fightTime += dt;
+    w.cooldown -= dt;
+    if (!foe || foe.down || w.fightTime > 30) { this.wander(w); c.update(dt); return; }
+    const dx = foe.at.x - p.x, dz = foe.at.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 12) { this.wander(w); c.update(dt); return; }
+    this.turnTo(w, Math.atan2(dx, dz), dt, punch.busy ? 4 : 7);
+    const k = c.params.height / 175;
+    const range = 0.8 * k;
+    if (!punch.busy) {
+      if (d > range + 0.2) {
+        // close in
+        const clip = this.mixamo(d > 3.5 ? "Jog_Fwd_Loop" : "Walk_Loop");
+        c.play(clip, 0.25, w.pace);
+        const speed = Math.min(c.speedOf(clip) * w.pace, (d - range) / Math.max(dt, 1e-3));
+        p.x += Math.sin(w.heading) * speed * dt;
+        p.z += Math.cos(w.heading) * speed * dt;
+      } else {
+        c.play("Idle_Loop", 0.25);
+        if (w.cooldown <= 0) {
+          punch.start();
+          // sometimes a combo: the next one queued straight away
+          if (Math.random() < 0.45) punch.start();
+          w.cooldown = 0.9 + Math.random() * 1.3;
+        }
+      }
+    } else c.play("Idle_Loop", 0.25);
+    c.update(dt);
+    // their punch over the animation, aimed at the face (or the chest if the face is out of reach)
+    const head = foe.head(new THREE.Vector3());
+    const reach = punch.reach(c);
+    const aim = head.distanceTo(reach.shoulder) <= reach.length ? head : head.clone().setY(head.y - 0.3 * k);
+    const landed = punch.update(dt);
+    punch.apply(c, aim, 1);
+    if (landed) {
+      const fist = punch.fist(c, new THREE.Vector3());
+      const fwd = new THREE.Vector3(Math.sin(w.heading), 0, Math.cos(w.heading));
+      const dir = punch.heading(new THREE.Vector3(), fwd);
+      const elbow = c.bone(`lowerarm_${punch.side}`)?.getWorldPosition(new THREE.Vector3()) ?? fist.clone();
+      const impulse = punch.impulse() * this.fight.strength * (c.mass / 75);
+      const hit = foe.hit(fist, dir, impulse, elbow, w);
+      this.lastFight = `${punch.name} from someone (${c.mass} kg): ${hit ? "<b>hit you</b>" : "missed"}`;
     }
   }
 
@@ -295,25 +481,13 @@ export class Crowd {
    */
   strike(fist: THREE.Vector3, dir: THREE.Vector3, impulse: number, from: THREE.Vector3, s: FightSettings = FIGHT, elbow?: THREE.Vector3): Strike | null {
     let hit: Strike | null = null, bestD = Infinity;
-    const v = new THREE.Vector3(), near = new THREE.Vector3();
     // the fist and forearm drive through: what's touching the line from the elbow to the fist
-    const line = new THREE.Line3(elbow ?? fist, fist);
     for (const w of this.people) {
       if (w.active && w.active.state !== "balance") continue;
       const p = w.c.root.position;
       if (Math.hypot(p.x - fist.x, p.z - fist.z) > 1.2) continue;
-      const k = w.c.params.height / 175;
-      for (const [part, bone, r] of [["head", "Head", 0.13], ["chest", "spine_03", 0.19], ["belly", "spine_01", 0.18]] as const) {
-        const b = w.c.bone(bone);
-        if (!b) continue;
-        // the head bone sits at the neck: the head's middle is a little above it
-        b.getWorldPosition(v);
-        if (part === "head") v.y += 0.08 * k;
-        line.closestPointToPoint(v, true, near);
-        // the fist itself is about 5 cm across
-        const d = v.distanceTo(near) - r * k - 0.05;
-        if (d < 0.04 && d < bestD) { bestD = d; hit = { who: w, part, point: near.clone(), outcome: "stagger" }; }
-      }
+      const z = strikeZone(w.c, fist, elbow);
+      if (z && z.gap < bestD) { bestD = z.gap; hit = { who: w, part: z.part, point: z.point, outcome: "stagger" }; }
     }
     if (!hit) return null;
     const w = hit.who;
@@ -326,6 +500,8 @@ export class Crowd {
     hit.outcome = w.balance >= 1 ? (hit.part === "head" && stun > 1.05 ? "knockout" : "fall") : "stagger";
     // the push: the fist's momentum, a little upwards (a punch lands on the way up as much as across)
     const j = dir.clone().setY(Math.max(dir.y, 0.1)).normalize().multiplyScalar(impulse);
+    // a light blow is taken standing, with a hit clip; more, and the body takes it with physics
+    if (hit.outcome === "stagger" && !w.active && stun < s.flinch && this.flinch(w, hit.part, j)) return hit;
     this.blow(w, j, hit.point, hit.outcome === "stagger" ? Math.min(0.85, stun) : 1);
     if (hit.outcome === "knockout") w.active?.knockOut();
     if (hit.outcome !== "stagger") w.balance = 0;
@@ -366,6 +542,8 @@ export class Crowd {
 
   /** A blow lands: their body becomes physics (if it isn't), takes the push and loses balance. */
   private blow(w: Walker, j: THREE.Vector3, at: THREE.Vector3, stun: number): void {
+    w.punch?.cancel();
+    w.punch?.undo();
     if (!w.active) this.goPhysical(w);
     w.active?.hit(j, at, stun);
   }
@@ -387,6 +565,8 @@ export class Crowd {
       pose: this.assets.clips.get("Idle_Loop"),
       settings: this.reflexes,
     });
+    // with a clip for getting up from face down, they don't roll onto their back first
+    w.active.getsUpFaceDown = c.clipLength(GET_UPS.faceDown.name) > 0;
     w.mode = "physical";
     w.knock.set(0, 0);
   }
@@ -413,10 +593,11 @@ export class Crowd {
   /** From lying there back to their feet: the get-up clip, starting from how the body lies. */
   private getUp(w: Walker): void {
     const c = w.c;
-    w.heading = getUpFrom(c, w.active!);
+    const g = getUpClip(c, w.active!);
+    w.heading = getUpFrom(c, w.active!, g);
     this.release(w, false);
     w.mode = "getup";
-    w.until = this.time + c.clipLength("LayToIdle");
+    w.until = this.time + getUpTime(g);
     w.knock.set(0, 0);
   }
 
@@ -432,7 +613,9 @@ export class Crowd {
       THREE.MathUtils.clamp(p.x + away.x, -AREA, AREA),
       THREE.MathUtils.clamp(p.z + away.y, ZONE.min, ZONE.max),
     );
-    w.c.play("Jog_Fwd_Loop", 0.25, 1);
+    w.punch?.cancel();
+    const run = this.mixamo("Jog_Fwd_Loop");
+    w.c.play(run, 0.25, run === "Running_Loop" ? 0.85 : 1);
   }
 
   /** the bodies that are physics now, for the physics view */

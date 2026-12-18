@@ -47,3 +47,10 @@ downloads are git-ignored. Check Adobe's current terms before the game ships.
 | --- | --- |
 | `Standard_Walk_Loop` | Standard Walk |
 | `Running_Loop` | Running |
+| `Punching_2` | Punching (the jab) |
+| `Cross_Punch` | Cross Punch |
+| `Hook_Punch` | Hook Punch |
+| `Hit_To_Body` | Hit To Body |
+| `Receive_Punch_To_The_Face` | Receive Punch To The Face |
+| `Stand_Up` | Stand Up (from lying on the back) |
+| `Standing_Up` | Standing Up (from lying face down) |
