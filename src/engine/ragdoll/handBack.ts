@@ -13,7 +13,7 @@ import type { ActiveRagdoll } from "./ActiveRagdoll";
  * facing (spine_03's +z) as (up, to the side) in the frame of the pelvis-to-head direction; the
  * lying body is matched to the nearest.
  */
-export interface GetUpClip { name: string; from: number; end: number; rate: number; lies?: [number, number] }
+export interface GetUpClip { name: string; from: number; end: number; rate: number; lies?: [number, number]; moves?: boolean }
 export const GET_UPS: Record<"back" | "front" | "left" | "right" | "old", GetUpClip> = {
   // the Unreal sample's get-ups (ragdoll/M_ragdoll_getup_stand_*): on the back, on the front, on
   // either side; each is up and standing by the time given (the rest of the clip is standing still)
@@ -26,8 +26,29 @@ export const GET_UPS: Record<"back" | "front" | "left" | "right" | "old", GetUpC
 };
 const UE_GET_UPS = [GET_UPS.back, GET_UPS.front, GET_UPS.left, GET_UPS.right];
 
-/** Which clip gets this body up, from how it lies as last drawn. */
-export function getUpClip(c: Character, _a?: ActiveRagdoll): GetUpClip {
+/**
+ * The sample's get-ups that end on the move: up into a run, or up into a crouch (both carry on
+ * moving, by their root motion). Same lying sides as the stand-ups.
+ */
+const SIDES = { back: "B", front: "F", left: "L", right: "R" } as const;
+function variant(g: GetUpClip, into: "run" | "crouch", c: Character): GetUpClip | null {
+  const side = (Object.entries(GET_UPS).find(([, v]) => v === g)?.[0] ?? "") as keyof typeof SIDES;
+  if (!SIDES[side]) return null;
+  const name = `M_ragdoll_getup_${into}_${SIDES[side]}`;
+  const len = c.clipLength(name);
+  return len > 0 ? { name, from: 0, end: len - 0.05, rate: 1.1, moves: true } : null;
+}
+
+/**
+ * Which clip gets this body up, from how it lies as last drawn; `into` asks for the sample's
+ * get-up into a run or a crouch (if it's loaded), for someone who wants to be off again at once.
+ */
+export function getUpClip(c: Character, _a?: ActiveRagdoll, into: "stand" | "run" | "crouch" = "stand"): GetUpClip {
+  const g = standUpClip(c);
+  return into === "stand" ? g : variant(g, into, c) ?? g;
+}
+
+function standUpClip(c: Character): GetUpClip {
   const ready = UE_GET_UPS.filter(g => c.clipLength(g.name) > 0);
   const pelvis = c.bone("pelvis"), head = c.bone("Head"), chest = c.bone("spine_03");
   if (!ready.length || !pelvis || !head || !chest) return GET_UPS.old;

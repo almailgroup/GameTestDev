@@ -213,6 +213,8 @@ export class Player {
   reflexes: ReflexSettings = REFLEXES;
   /** seconds of getting up left (no control until it's done) */
   gettingUp = 0;
+  /** a get-up that ends on the move: its clip's root motion carries the body */
+  private getupMove: { clip: THREE.AnimationClip; t: number; rate: number; heading: number } | null = null;
   /** finds what's in front (for climbing); set by the world */
   sense: RayProbe | null = null;
   mantle: MantleSettings = { ...MANTLE };
@@ -551,9 +553,12 @@ export class Player {
   /** From physics back to you: on its feet straight away, or the get-up clip from lying down. */
   private handBack(lying: boolean): void {
     const a = this.active!, c = this.character, m = this.move;
-    const g = getUpClip(c, a);
+    // pushing the stick already: get up into a run (or a crouch, if crouched), as the sample can
+    const pushing = Math.hypot(this.intent.x, this.intent.z) > 0.5;
+    const g = getUpClip(c, a, !pushing ? "stand" : this.crouched ? "crouch" : this.intent.mode === "walk" ? "stand" : "run");
     const upTime = getUpTime(g);
     m.heading = lying ? getUpFrom(c, a, g) : standFrom(c, a, this.clips.idle);
+    this.getupMove = lying && g.moves ? { clip: c.clip(g.name)!, t: g.from, rate: g.rate, heading: m.heading } : null;
     // back to following the animation (knocks don't count while it gets up off the floor)
     a.follow(lying ? upTime + 0.4 : 0.4);
     const at = c.root.position.clone();
@@ -606,6 +611,19 @@ export class Player {
       return;
     }
     this.gettingUp = Math.max(0, this.gettingUp - dt);
+    let rootVel: { x: number; z: number } | null = null;
+    if (this.getupMove) {
+      const gm = this.getupMove;
+      if (this.gettingUp <= 0 || this.action !== "getup") {
+        this.getupMove = null;
+      } else {
+        const a0 = clipRoot(gm.clip, gm.t);
+        gm.t += dt * gm.rate;
+        const a1 = clipRoot(gm.clip, gm.t);
+        const lx = (a1.x - a0.x) / dt, lz = (a1.z - a0.z) / dt, h = gm.heading;
+        rootVel = { x: lx * Math.cos(h) + lz * Math.sin(h), z: -lx * Math.sin(h) + lz * Math.cos(h) };
+      }
+    }
     // a mantle, vault or hurdle: its clip moves the body (bent onto the ledge), not the controls
     if (this.traverse) {
       const at = new THREE.Vector3();
@@ -731,7 +749,12 @@ export class Player {
       m.leanSide *= Math.exp(-dt / 0.1);
     }
     this.matching = matching;
-    const acc = matching ? { ax: 0, az: 0 } : moveStep(m, wx, wz, dt, { mass: c.mass, weight: c.params.weight }, this.gaits, grounded || this.sinceGround < COYOTE, this.tuning);
+    if (rootVel) {
+      // getting up on the move: the clip's own feet carry the body (and it hands over at that speed)
+      m.vx = rootVel.x * c.scale;
+      m.vz = rootVel.z * c.scale;
+    }
+    const acc = matching || rootVel ? { ax: 0, az: 0 } : moveStep(m, wx, wz, dt, { mass: c.mass, weight: c.params.weight }, this.gaits, grounded || this.sinceGround < COYOTE, this.tuning);
     // punching someone: square up to them, and step in if they're just out of reach
     if (this.punch.busy && this.aimPoint) {
       const want = Math.atan2(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z);
@@ -1216,4 +1239,14 @@ function paceIn(db: MotionDatabase, name: string): number {
   const c = db.clips[i]!;
   const a = rootAt(c, 0), b = rootAt(c, c.n - 1);
   return Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1e-3, (c.n - 1) / c.fps);
+}
+
+/** Where a clip's root has got to at `time` (the sample's root path, in the clip's own frame). */
+function clipRoot(clip: THREE.AnimationClip, time: number): { x: number; z: number } {
+  const ud = clip.userData as { root?: { p: ArrayLike<number> }; fps?: number };
+  const p = ud.root?.p;
+  if (!p || p.length < 6) return { x: 0, z: 0 };
+  const n = p.length / 3, f = Math.min(n - 1, Math.max(0, time * (ud.fps ?? 30)));
+  const i = Math.min(n - 2, Math.floor(f)), k = f - i;
+  return { x: p[i * 3]! + (p[i * 3 + 3]! - p[i * 3]!) * k, z: p[i * 3 + 2]! + (p[i * 3 + 5]! - p[i * 3 + 2]!) * k };
 }
