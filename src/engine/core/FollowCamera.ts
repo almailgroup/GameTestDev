@@ -38,19 +38,27 @@ export class FollowCamera {
    * goes, what it looks at and its field of view. Set it each frame (it moves with the hand); null
    * eases back to following. `focusTime` is how long the move takes.
    */
-  focus: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
-  focusTime = 0.55;
+  focus: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; via?: THREE.Vector3 } | null = null;
+  focusTime = 0.9;
   /** 0 … 1: a jolt (a punch landing), dying away; the camera shakes by its square */
   private trauma = 0;
   private shakeT = 0;
   /** 0 … 1: how far into the focus shot the camera is */
   focusK = 0;
-  private readonly lastFocus = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30 };
+  private readonly lastFocus = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, via: new THREE.Vector3(), hasVia: false };
   private readonly pivot = new THREE.Vector3();
   private placed = false;
   private readonly ray = new THREE.Raycaster();
   private readonly tmp = new THREE.Vector3();
   private readonly want = new THREE.Vector3();
+  /**
+   * How low the point it looks at is, 0 … 1: 1 while the body is down (lying, getting up), so it
+   * looks at the body on the ground rather than over it. Set each frame.
+   */
+  down = 0;
+  private downNow = 0;
+  /** radians: how far it has swung up over the player to stay out of a wall behind them */
+  private lift = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly settings: CameraSettings = CAMERA) {}
 
@@ -78,6 +86,8 @@ export class FollowCamera {
   /** Put the camera right behind someone facing `heading` (no smoothing). */
   snapBehind(target: THREE.Vector3, heading: number, personHeight: number): void {
     this.yaw = heading + Math.PI;
+    this.pitch = 0.22;
+    this.lift = 0;
     this.placed = false;
     this.update(0, target, personHeight, []);
   }
@@ -86,7 +96,10 @@ export class FollowCamera {
   update(dt: number, target: THREE.Vector3, personHeight: number, solids: THREE.Object3D[]): void {
     const s = this.settings;
     this.aimNow += (this.aim - this.aimNow) * (dt > 0 ? 1 - Math.exp(-dt * 9) : 1);
-    const want = this.want.set(target.x, target.y + personHeight * s.height, target.z);
+    this.downNow += (this.down - this.downNow) * (dt > 0 ? 1 - Math.exp(-dt * 4) : 1);
+    // looks at the chest standing, at the body (a little above it) lying down
+    const lookH = personHeight * (s.height + (0.32 - s.height) * this.downNow);
+    const want = this.want.set(target.x, target.y + lookH, target.z);
     if (!this.placed || dt <= 0) { this.pivot.copy(want); this.placed = true; }
     else {
       const h = 1 - Math.exp(-dt * s.follow), v = 1 - Math.exp(-dt * s.follow * 0.55);
@@ -97,35 +110,67 @@ export class FollowCamera {
       if (this.pivot.distanceTo(want) > 3) this.pivot.lerp(want, 0.5);
     }
     const { rx, rz } = this.basis();
-    const dist = s.distance * this.zoom * (1 - 0.42 * this.aimNow);
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    // the point looked at sits over the shoulder
-    const shoulder = s.shoulder * (1 + 0.35 * this.aimNow);
-    const look = this.tmp.set(this.pivot.x + rx * shoulder, this.pivot.y, this.pivot.z + rz * shoulder);
-    const pos = new THREE.Vector3(look.x + Math.sin(this.yaw) * cp * dist, look.y + sp * dist, look.z + Math.cos(this.yaw) * cp * dist);
-    // come in rather than go through a wall (or under the floor)
-    if (solids.length) {
-      const dir = pos.clone().sub(look);
-      const len = dir.length();
-      this.ray.set(look, dir.normalize());
-      this.ray.far = len;
-      const hit = this.ray.intersectObjects(solids, false)[0];
-      if (hit) pos.copy(look).addScaledVector(dir, Math.max(0.3, hit.distance - 0.25));
+    // closer in while the body is down, so it fills the view
+    const dist = s.distance * this.zoom * (1 - 0.42 * this.aimNow) * (1 - 0.2 * this.downNow);
+    // the point looked at sits over the shoulder (but never inside a wall beside the player)
+    let shoulder = s.shoulder * (1 + 0.35 * this.aimNow) * (1 - this.downNow);
+    if (solids.length && shoulder > 0.01) {
+      const hit = this.cast(this.pivot, A.set(rx, 0, rz), shoulder + 0.3, solids);
+      if (hit !== null) shoulder = Math.max(0, hit - 0.3);
     }
+    const look = this.tmp.set(this.pivot.x + rx * shoulder, this.pivot.y, this.pivot.z + rz * shoulder);
+    // Keep out of walls the way a camera operator would: rather than come in to the back of the
+    // player's head, swing up over them (looking down), and only then come in. A ring of rays (not
+    // one) so the edges of the view don't go into the wall either.
+    const place = (pitch: number, out: THREE.Vector3): number => {
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const dir = B.set(Math.sin(this.yaw) * cp, sp, Math.cos(this.yaw) * cp);
+      let reach = dist;
+      if (solids.length) {
+        for (const [ox, oy] of RING) {
+          const o = C.copy(look).addScaledVector(D.set(rx, 0, rz), ox).add(D.set(0, oy, 0));
+          const hit = this.cast(o, dir, dist + 0.3, solids);
+          if (hit !== null) reach = Math.min(reach, hit - 0.3);
+        }
+      }
+      reach = Math.max(0.35, reach);
+      out.copy(look).addScaledVector(dir, reach);
+      return reach / dist;
+    };
+    const pos = new THREE.Vector3();
+    let room = place(this.pitch + this.lift, pos);
+    // blocked: find how far up it has to swing to have room (a few tries), and ease there
+    let want2 = 0;
+    if (room < 0.75) {
+      want2 = 1.1 - this.pitch;
+      for (const up of [0.35, 0.6, 0.85]) {
+        if (place(this.pitch + up, E) > 0.75) { want2 = up; break; }
+      }
+    }
+    want2 = Math.max(0, Math.min(want2, 1.35 - this.pitch));
+    this.lift += (want2 - this.lift) * (dt > 0 ? 1 - Math.exp(-dt * (want2 > this.lift ? 8 : 3)) : 1);
+    place(this.pitch + this.lift, pos);
     pos.y = Math.max(pos.y, 0.15);
     // easing into (or out of) a focus shot: smoothstep over `focusTime`
     if (this.focus) {
       this.lastFocus.pos.copy(this.focus.pos);
       this.lastFocus.look.copy(this.focus.look);
       this.lastFocus.fov = this.focus.fov;
+      this.lastFocus.hasVia = !!this.focus.via;
+      if (this.focus.via) this.lastFocus.via.copy(this.focus.via);
     }
     const into = this.focus ? 1 : 0;
     const step = dt > 0 ? dt / this.focusTime : 1;
-    this.focusK = into >= this.focusK ? Math.min(1, this.focusK + step) : Math.max(0, this.focusK - step);
-    const k = this.focusK * this.focusK * (3 - 2 * this.focusK);
+    this.focusK = into > this.focusK ? Math.min(1, this.focusK + step) : Math.max(0, this.focusK - step);
+    // (smootherstep: it eases out of following and into the shot, with no jolt at either end)
+    const f = this.focusK, k = f * f * f * (f * (f * 6 - 15) + 10);
     let fov = s.fov * (1 - 0.06 * this.aimNow);
     if (k > 0) {
-      pos.lerp(this.lastFocus.pos, k);
+      // along a curve round `via` (over the shoulder, not through the head), or straight
+      if (this.lastFocus.hasVia) {
+        const a = E.copy(pos).lerp(this.lastFocus.via, k), b = D.copy(this.lastFocus.via).lerp(this.lastFocus.pos, k);
+        pos.copy(a.lerp(b, k));
+      } else pos.lerp(this.lastFocus.pos, k);
       look.lerp(this.lastFocus.look, k);
       fov += (this.lastFocus.fov - fov) * k;
     }
@@ -142,4 +187,16 @@ export class FollowCamera {
     this.camera.position.copy(pos);
     this.camera.lookAt(look);
   }
+
+  /** distance along a ray to the first solid it meets (either side of a face), or null */
+  private cast(from: THREE.Vector3, dir: THREE.Vector3, far: number, solids: THREE.Object3D[]): number | null {
+    this.ray.set(from, dir);
+    this.ray.far = far;
+    const hit = this.ray.intersectObjects(solids, false)[0];
+    return hit ? hit.distance : null;
+  }
 }
+
+/** offsets (right, up) of the rays that keep the view out of walls */
+const RING: [number, number][] = [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.16], [0, -0.16]];
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3();

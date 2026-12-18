@@ -75,6 +75,8 @@ export function stick(x: number, y: number, dead = DEAD, edge = EDGE): { x: numb
 export class Input {
   private keys = new Set<string>();
   private pressed = new Set<string>();
+  /** keys pressed since the last frame with Shift held at that moment */
+  private shifted = new Set<string>();
   private lookX = 0;
   private lookY = 0;
   private zoom = 0;
@@ -95,6 +97,8 @@ export class Input {
   enabled = true;
   /** false while a menu (the phone) has the controls: `read` then gives no movement or actions */
   gameplay = true;
+  /** the phone's out: you can still walk (WASD, left stick), but not run, jump or punch; arrows and the D-pad are the phone's */
+  phoneMode = false;
   /** let the controller rumble */
   rumbleOn = true;
   /** a controller came or went: its name, and whether it's now connected */
@@ -104,7 +108,7 @@ export class Input {
     window.addEventListener("keydown", e => {
       if (this.typing(e)) return;
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
-      if (!e.repeat) this.pressed.add(e.code);
+      if (!e.repeat) { this.pressed.add(e.code); if (e.shiftKey) this.shifted.add(e.code); }
       this.keys.add(e.code);
       this.device = "keyboard";
     });
@@ -222,6 +226,11 @@ export class Input {
     return this.pressed.has(code);
   }
 
+  /** Was this key pressed since the last frame with Shift held as it went down? (Shift+F, however quick.) */
+  tappedShift(code: string): boolean {
+    return this.shifted.has(code);
+  }
+
   /**
    * Rumble the controller: `strong` (the low, heavy motor) and `weak` (the high, buzzy one), 0 … 1,
    * for `ms`. Nothing happens where the browser or controller can't.
@@ -236,12 +245,14 @@ export class Input {
 
   /** Moving about a menu this frame: D-pad, left stick (repeats when held), arrows; A / Enter, B / Esc. */
   nav(dt: number): Nav {
-    const kx = (this.pressed.has("ArrowRight") || this.pressed.has("KeyD") ? 1 : 0) - (this.pressed.has("ArrowLeft") || this.pressed.has("KeyA") ? 1 : 0);
-    const ky = (this.pressed.has("ArrowDown") || this.pressed.has("KeyS") ? 1 : 0) - (this.pressed.has("ArrowUp") || this.pressed.has("KeyW") ? 1 : 0);
+    // (WASD and the left stick walk, the phone in your hand: the arrows and the D-pad are the phone's)
+    const walking = this.phoneMode;
+    const kx = (this.pressed.has("ArrowRight") || (!walking && this.pressed.has("KeyD")) ? 1 : 0) - (this.pressed.has("ArrowLeft") || (!walking && this.pressed.has("KeyA")) ? 1 : 0);
+    const ky = (this.pressed.has("ArrowDown") || (!walking && this.pressed.has("KeyS")) ? 1 : 0) - (this.pressed.has("ArrowUp") || (!walking && this.pressed.has("KeyW")) ? 1 : 0);
     const px = (this.padTapped("Right") ? 1 : 0) - (this.padTapped("Left") ? 1 : 0);
     const py = (this.padTapped("Down") ? 1 : 0) - (this.padTapped("Up") ? 1 : 0);
     // the stick: a tap when pushed, then repeats while held
-    const s = stick(this.axes[0] ?? 0, this.axes[1] ?? 0, 0.5, 0.9);
+    const s = walking ? { x: 0, y: 0, m: 0 } : stick(this.axes[0] ?? 0, this.axes[1] ?? 0, 0.5, 0.9);
     let sx = 0, sy = 0;
     const hx = Math.abs(s.x) > Math.abs(s.y) ? Math.sign(s.x) : 0, hy = Math.abs(s.y) >= Math.abs(s.x) ? Math.sign(s.y) : 0;
     const h = this.navHeld;
@@ -260,8 +271,9 @@ export class Input {
   /** Read everything for this frame (after `poll`). */
   read(dt: number): Controls {
     const k = this.keys;
-    let mx = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
-    let my = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
+    const arrows = !this.phoneMode;
+    let mx = (k.has("KeyD") || (arrows && k.has("ArrowRight")) ? 1 : 0) - (k.has("KeyA") || (arrows && k.has("ArrowLeft")) ? 1 : 0);
+    let my = (k.has("KeyW") || (arrows && k.has("ArrowUp")) ? 1 : 0) - (k.has("KeyS") || (arrows && k.has("ArrowDown")) ? 1 : 0);
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
     let sprint = k.has("ShiftLeft") || k.has("ShiftRight");
@@ -285,7 +297,9 @@ export class Input {
       aim = Math.max(0, (this.padValue("LT") - 0.1) / 0.9);
     }
 
-    const out: Controls = this.gameplay
+    const out: Controls = this.gameplay && this.phoneMode
+      ? { moveX: mx, moveY: my, sprint: false, punch: false, jump: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }
+      : this.gameplay
       ? { moveX: mx, moveY: my, sprint, punch, jump, lookX, lookY, zoom: this.zoom, aim, device: this.device }
       : { moveX: 0, moveY: 0, sprint: false, punch: false, jump: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
     this.lookX = this.lookY = this.zoom = 0;
@@ -295,6 +309,7 @@ export class Input {
   /** Forget this frame's presses (call at the end of the frame). */
   endFrame(): void {
     this.pressed.clear();
+    this.shifted.clear();
   }
 }
 

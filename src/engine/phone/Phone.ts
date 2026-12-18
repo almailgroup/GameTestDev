@@ -20,7 +20,7 @@ import { skyEnvironment } from "./sky";
  * camera has moved) `pin` and `drawViewfinder` before the frame is drawn.
  */
 /** seconds: the hand to the pocket, the phone out and up, the screen waking, and going off */
-const REACH = 0.38, LIFT = 0.62, WAKE = 0.35, SLEEP = 0.16;
+const REACH = 0.5, LIFT = 0.8, WAKE = 0.35, SLEEP = 0.16;
 /** the part of `t` that's the reach */
 const REACH_T = 0.38;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -67,7 +67,9 @@ function handTurn(fingers: THREE.Vector3, palm: THREE.Vector3, out: THREE.Quater
 const GRIP = (() => {
   const fingers = new THREE.Vector3(-0.75, 0.66, 0).normalize();
   const palm = new THREE.Vector3(0, 0, 1);
-  const at = new THREE.Vector3(0.015, -0.036, 0).addScaledVector(fingers, -0.045).add(new THREE.Vector3(0, 0, -0.0043 - 0.024));
+  // (the knuckles about 3.4 cm in from the far edge along the fingers, so the fingers, 4.6 cm long
+  // on this skeleton, only just come round it: they end at the edge, not over the screen)
+  const at = new THREE.Vector3(0.015, -0.036, 0).addScaledVector(fingers, -0.055).add(new THREE.Vector3(0, 0, -0.0043 - 0.024));
   return new THREE.Matrix4().compose(at, handTurn(fingers, palm, new THREE.Quaternion()), ONE);
 })();
 const GRIP_INV = GRIP.clone().invert();
@@ -95,6 +97,8 @@ export class Phone {
   private readonly corners: THREE.Vector3[] = [];
   /** the phone's place and turn when held up (world), and its screen's normal */
   private readonly held = { p: new THREE.Vector3(), q: new THREE.Quaternion(), n: new THREE.Vector3() };
+  /** where the camera looks at it from (just right of the eyes), and the way it comes in (over the right shoulder) */
+  private readonly view = { pos: new THREE.Vector3(), via: new THREE.Vector3() };
   private tickT = 0;
 
   constructor(scene: THREE.Scene, private readonly stage: HTMLElement) {
@@ -112,8 +116,21 @@ export class Phone {
     this.ui.onClose = () => this.putAway();
     this.ui.onShutter = () => this.capture();
     // the mouse on the screen: no controller highlight
-    this.pinEl.addEventListener("pointerdown", () => { this.ui.highlight = false; });
+    this.pinEl.addEventListener("pointerdown", e => {
+      this.ui.highlight = false;
+      this.pressing = { btn: (e.target as Element).closest("button"), x: e.clientX, y: e.clientY };
+    });
+    // the phone moves with the hand: a press that ends a little off the button it started on (or
+    // with the button moved a little from under it) still counts, as a finger's would
+    this.pinEl.addEventListener("pointerup", e => {
+      const p = this.pressing;
+      this.pressing = null;
+      if (!p?.btn || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 14) return;
+      const now = (e.target as Element).closest("button");
+      if (now !== p.btn && p.btn.isConnected) p.btn.click();
+    });
   }
+  private pressing: { btn: HTMLButtonElement | null; x: number; y: number } | null = null;
 
   /** Bring it out, or put it away. */
   toggle(): void {
@@ -189,7 +206,10 @@ export class Phone {
     // held up: in front of the chest and a little to the right (one hand), a forearm from the eyes, facing them
     const eye = head.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, 0.07 * s).addScaledVector(fwd, 0.07 * s);
     const p = this.held.p.copy(eye).addScaledVector(fwd, 0.27 * s).addScaledVector(UP, -0.3 * s).addScaledVector(right, 0.03 * s);
-    const n = this.held.n.subVectors(eye, p).normalize();
+    // the camera looks from just right of the head (not through it), and the screen's turned to it
+    this.view.pos.copy(eye).addScaledVector(right, 0.12 * s).addScaledVector(fwd, -0.02 * s).addScaledVector(UP, 0.01 * s);
+    this.view.via.copy(eye).addScaledVector(right, 0.6 * s).addScaledVector(fwd, -0.3 * s).addScaledVector(UP, 0.45 * s);
+    const n = this.held.n.subVectors(this.view.pos, p).normalize();
     const y = B.copy(UP).addScaledVector(n, -UP.dot(n)).normalize();
     const x = C.crossVectors(y, n).normalize();
     this.held.q.setFromRotationMatrix(M.makeBasis(x, y, n));
@@ -282,19 +302,35 @@ export class Phone {
   private held_: { who: Character; q: (THREE.Quaternion | null)[] } | null = null;
 
   private grip(c: Character): void {
-    const g = this.model.group;
     const hand = c.bone("hand_r");
     if (!hand) return;
-    g.updateMatrixWorld(true);
-    const toPhone = M.copy(g.matrixWorld).invert();
+    // the phone where it is in this hand (wherever the hand is now: this is worked out on the frame it
+    // first comes out, with the hand still on its way to the pocket)
+    hand.updateWorldMatrix(true, false);
+    const phoneW = new THREE.Matrix4().compose(hand.getWorldPosition(new THREE.Vector3()), hand.getWorldQuaternion(new THREE.Quaternion()), ONE).multiply(GRIP_INV);
+    const toPhone = M.copy(phoneW).invert();
     const half = PHONE.w / 2, face = PHONE.d / 2;
     const tip = new THREE.Vector3(), j = new THREE.Vector3();
     const where = (b: THREE.Object3D) => b.getWorldPosition(tip).applyMatrix4(toPhone);
     /** how far a joint (a finger `m` thick round its middle) is into the phone, m (0: clear of it) */
-    const into = (b: THREE.Object3D, m: number) => {
-      b.getWorldPosition(j).applyMatrix4(toPhone);
-      const dx = half + m - Math.abs(j.x), dy = PHONE.h / 2 + m - Math.abs(j.y), dz = face + m - Math.abs(j.z);
+    const intoAt = (v: THREE.Vector3, m: number) => {
+      const dx = half + m - Math.abs(v.x), dy = PHONE.h / 2 + m - Math.abs(v.y), dz = face + m - Math.abs(v.z);
       return dx > 0 && dy > 0 && dz > 0 ? Math.min(dx, dy, dz) : 0;
+    };
+    const into = (b: THREE.Object3D, m: number) => intoAt(b.getWorldPosition(j).applyMatrix4(toPhone), m);
+    /** the same along a whole finger (joints and between them), and how much of it is over the glass */
+    const seg = new THREE.Vector3();
+    const along = (chain: THREE.Object3D[], m: number) => {
+      const pts = chain.map(b => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(toPhone));
+      let through = 0, over = 0;
+      for (let i = 0; i < pts.length; i++) {
+        for (let k = 0; k < (i ? 4 : 1); k++) {
+          const v = i ? seg.lerpVectors(pts[i - 1]!, pts[i]!, (k + 1) / 4) : pts[0]!;
+          through += intoAt(v, m);
+          if (Math.abs(v.x) < half - 0.002 && Math.abs(v.y) < PHONE.h / 2 && v.z > face - 0.004) over += 0.02 + (half - Math.abs(v.x)) * 3;
+        }
+      }
+      return { through, over };
     };
     for (const f of ["index", "middle", "ring", "pinky"]) {
       const bones = ["01", "02", "03"].map(j => c.bone(`${f}_${j}_r`));
@@ -316,12 +352,13 @@ export class Phone {
         const slack = Math.abs(k) * 0.004;
         // round the edge (outside it, just in front of the glass), and never through the phone
         // (the index finger lies along the back instead, as it does holding a phone in one hand)
-        const off = f === "index" ? Math.abs(p.z + face + 0.012) + Math.abs(p.x + half * 0.6) * 0.5 : Math.hypot(p.x + half + 0.009, p.z - face - 0.006);
-        const over = p.x > -half + 0.006 && p.z > face ? (p.x + half) * 4 : 0;
+        // the tips round the far edge, against its side (the index finger along the back): nothing
+        // over the glass, so the screen's all there
+        const off = f === "index" ? Math.abs(p.z + face + 0.012) + Math.abs(p.x + half * 0.6) * 0.5 : Math.hypot(p.x + half + 0.008, p.z);
+        const a = along([...bones, leaf] as THREE.Object3D[], 0.009);
+        const over = a.over + a.through * 12;
         // no part of it through the phone (the joints are a finger's half-thickness from its skin)
-        let through = into(leaf, 0.01) * 10;
-        for (const b of bones) through += into(b!, 0.011) * 10;
-        return off + over + slack + through;
+        return off + over + slack;
       };
       // (the index finger rests along the back, only gently curled)
       let b1 = 0, b2 = 0, bv = Infinity;
@@ -347,12 +384,11 @@ export class Phone {
       for (let i = 1; i < pts.length; i++) len += pts[i]!.distanceTo(pts[i - 1]!);
       const r0 = pts[0]!, dx = half + 0.002 - r0.x, dz = face + 0.002 - r0.z;
       const reach = Math.sqrt(Math.max(0, (0.9 * len) ** 2 - dx * dx - dz * dz));
-      const tipAt = new THREE.Vector3(half + 0.002, Math.min(PHONE.h / 2 - 0.02, r0.y + reach), face + 0.002);
-      tipAt.x += 0.006;
-      tipAt.z += 0.004;
-      const want = tipAt.clone().applyMatrix4(g.matrixWorld);
+      // (against the edge's side, halfway through its thickness: not over the glass)
+      const tipAt = new THREE.Vector3(half + 0.01, Math.min(PHONE.h / 2 - 0.03, r0.y + reach), 0);
+      const want = tipAt.clone().applyMatrix4(phoneW);
       // the thumb bends in the screen's plane, so it hugs the edge
-      const normal = new THREE.Vector3(0, 0, 1).transformDirection(g.matrixWorld);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(phoneW);
       const a2 = normal.clone().applyQuaternion(t2.parent!.getWorldQuaternion(new THREE.Quaternion()).multiply(t2.quaternion).invert()).normalize();
       const a3 = normal.clone().applyQuaternion(t3.parent!.getWorldQuaternion(new THREE.Quaternion()).multiply(t3.quaternion).invert()).normalize();
       const root = new THREE.Vector3(), now = new THREE.Vector3(), turn = new THREE.Quaternion(), w = new THREE.Quaternion();
@@ -375,10 +411,12 @@ export class Phone {
         const p = where(tl).clone();
         let off = p.distanceTo(tipAt);
         // the rest of it lies along the edge: not over the screen, not through the phone, not standing off it
-        off += into(tl, 0.01) * 10 + Math.max(0, p.y - PHONE.h / 2 + 0.012) * 3;
+        const a = along([t1, t2, t3, tl], 0.01);
+        off += a.through * 12 + a.over + Math.max(0, p.y - PHONE.h / 2 + 0.012) * 3;
+        if (p.x < half + 0.012 && p.z > face - 0.004) off += 0.05 + (half + 0.012 - p.x) * 6;
         for (const b of [t2, t3]) {
           const q = b.getWorldPosition(new THREE.Vector3()).applyMatrix4(toPhone);
-          if (q.x < half - 0.004 && q.z > 0) off += 0.03;
+          if (q.x < half + 0.014 && q.z > face - 0.004) off += 0.05 + (half + 0.014 - q.x) * 6;
           off += into(b, 0.013) * 10;
           off += Math.max(0, q.z - face - 0.012) * 2 + Math.max(0, -face - q.z) * 2 + Math.max(0, q.x - half - 0.012) * 6;
         }
@@ -430,12 +468,16 @@ export class Phone {
   }
 
   /** Where the camera should be to look at the screen (null when the phone's away). */
-  shot(): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null {
-    // (the camera comes in once the phone's on its way up)
-    if (!this.out || this.t < REACH_T + 0.15) return null;
+  shot(): { pos: THREE.Vector3; look: THREE.Vector3; fov: number; via: THREE.Vector3 } | null {
+    // (the camera starts moving as the hand goes to the pocket, and is there as the screen wakes)
+    // (it comes in as the phone's drawn out of the pocket, looking where it'll be held: the phone
+    // rises into the shot; looking down at the pocket from up there would look through the body)
+    if (!this.out || this.t < REACH_T + 0.05) return null;
     const p = this.held.p.clone();
-    // close enough that the screen fills most of the view, and in front of the face (not in it)
-    return { pos: p.clone().addScaledVector(this.held.n, 0.21), look: p, fov: 47 };
+    // from beside the head, round over the right shoulder; the screen most of the way up the view
+    const d = this.view.pos.distanceTo(p);
+    const fov = THREE.MathUtils.radToDeg(2 * Math.atan((PHONE.h * 0.5) / 0.86 / d));
+    return { pos: this.view.pos.clone(), look: p, fov, via: this.view.via.clone() };
   }
 
   /** Pin the screen's page onto the 3D phone, as the camera sees it now (after the camera has moved). */
@@ -524,6 +566,25 @@ export class Phone {
 
   /** the renderer (for taking photos) */
   renderer: THREE.WebGLRenderer | null = null;
+
+  /**
+   * Get everything the phone draws with ready now (its sky reflections, its materials' shaders, the
+   * screen's texture), so the first time it comes out doesn't stall a frame.
+   */
+  warm(scene: THREE.Scene, camera: THREE.Camera): void {
+    const r = this.renderer;
+    if (!r) return;
+    if (!this.envSet) { this.model.setEnvironment(skyEnvironment(r)); this.envSet = true; }
+    const g = this.model.group, was = g.visible;
+    g.visible = true;
+    this.model.showPage(this.painter.texture, 1);
+    g.position.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion));
+    g.updateMatrixWorld(true);
+    r.compile(scene, camera);
+    r.initTexture(this.painter.texture);
+    this.model.showPage(null, 0);
+    g.visible = was;
+  }
 }
 
 export { PHONE_LAYER };

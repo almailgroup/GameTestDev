@@ -90,6 +90,7 @@ async function start(): Promise<void> {
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
   const phone = new Phone(scene, stage);
   phone.renderer = renderer;
+  phone.warm(scene, camera);
   camera.layers.enable(PHONE_LAYER);
 
   // a ring under whoever is chosen for the panel
@@ -286,12 +287,13 @@ async function start(): Promise<void> {
 
     input.poll();
     // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
-    if (!phone.out && !paused && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.gameplay && input.padTapped("Up")))) phone.takeOut();
+    if (!phone.out && !paused && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     // knocked over with it out: it goes away
     // knocked over with it out: it's dropped (it doesn't go back in the pocket mid-fall)
     if (player.active && (phone.out || phone.shown)) phone.drop();
-    input.gameplay = !phone.out;
+    // with it out you can still walk (only walk), the phone in your hand
+    input.phoneMode = phone.out;
     if (phone.out) {
       const nav = input.nav(raw);
       if (phone.ready) {
@@ -299,7 +301,7 @@ async function start(): Promise<void> {
         phone.ui.nav(nav);
       }
     }
-    const game = input.gameplay;
+    const game = input.gameplay && !phone.out;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     // the tool keys (and their controller buttons)
     if (input.tapped("KeyR")) goTo(0);
@@ -327,8 +329,8 @@ async function start(): Promise<void> {
       jump: ctl.jump,
     });
     if (ctl.punch && !paused) player.attack();
-    if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint);
-    if ((input.tapped("KeyT") || pad("Y")) && !paused) throwBall(ctl.sprint, false);
+    if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyF"));
+    if ((input.tapped("KeyT") || pad("Y")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
     // running into people knocks them about
     if (!player.active && !paused) {
       const bw = crowd.barge(player.character.root.position, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -377,8 +379,9 @@ async function start(): Promise<void> {
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
-    phone.pose(player.character, raw);
+    phone.pose(player.character, animDt);
     follow.focus = phone.shot();
+    follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
     follow.update(raw, p, player.params.height / 100, course.solids);
     phone.pin(camera);
     const cp = chosen.c.root.position;

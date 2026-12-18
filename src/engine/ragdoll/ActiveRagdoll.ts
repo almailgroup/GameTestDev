@@ -149,6 +149,8 @@ export class ActiveRagdoll {
   private readonly restQ = new Map<THREE.Object3D, THREE.Quaternion>();
   private readonly tracks: { bone: THREE.Object3D; times: ArrayLike<number>; values: ArrayLike<number> }[] = [];
   private readonly clipLength: number;
+  /** falling backwards (rather than forwards or sideways): sit down into it */
+  private fallBack = false;
   private readonly legs: Limb[] = [];
   private readonly arms: Limb[] = [];
   /** where each foot is planted (its ankle), or null while it's off the ground */
@@ -270,6 +272,42 @@ export class ActiveRagdoll {
   }
 
   /** Change what it's doing. */
+  /**
+   * Falling from a height a person keeps their feet under them: arms windmilling, hips bending, the
+   * whole body working against the tumble. We don't model all that, so a righting turn on the torso
+   * (as strong as the balance setting) stands in for it, like the balance assist does standing: it
+   * turns the body feet-first, so it doesn't go in head-first.
+   */
+  private rightUp(pelvis: THREE.Vector3, chest: THREE.Vector3): void {
+    const r = this.ragdoll, M = r.mass, k = this.H / 1.75;
+    const up = new THREE.Vector3().subVectors(chest, pelvis).normalize();
+    const axis = new THREE.Vector3().crossVectors(up, UP);
+    const sin = axis.length(), angle = Math.atan2(sin, up.dot(UP));
+    if (sin > 1e-4) axis.divideScalar(sin); else axis.set(0, 0, 0);
+    const pel = r.part("pelvis")!, ch = r.part("chest")!;
+    const w = this.world.spin(pel.body, new THREE.Vector3()) as THREE.Vector3;
+    // only the tumble, not the turn about its own length
+    w.addScaledVector(up, -w.dot(up));
+    // a whole body tumbling: about M × (0.45 m)², scaled by size
+    const I = M * 0.2 * k * k, wn = 5.5 * Math.sqrt(Math.max(0, this.settings.balance));
+    const T = axis.multiplyScalar(I * wn * wn * angle).addScaledVector(w, -2 * 0.8 * wn * I);
+    const most = M * 7 * k;
+    if (T.length() > most) T.setLength(most);
+    this.world.torque(ch.body, T.clone().multiplyScalar(0.6));
+    this.world.torque(pel.body, T.multiplyScalar(0.4));
+  }
+
+  /** Turn a rig bone (and all below it) by `angle` about a world axis. */
+  private bend(name: string, axis: THREE.Vector3, angle: number): void {
+    const b = this.rigBones.get(name);
+    if (!b?.parent) return;
+    const wq = b.getWorldQuaternion(new THREE.Quaternion());
+    wq.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+    const pq = b.parent.getWorldQuaternion(new THREE.Quaternion());
+    b.quaternion.copy(pq.invert().multiply(wq));
+    b.updateMatrixWorld(true);
+  }
+
   private enter(s: Reflex): void {
     if ((s === "animated") !== (this.state === "animated") || this.stateTime === 0) this.ragdoll.layer(s === "animated" ? LAYER_FOLLOW : LAYER_RAGDOLL);
     this.state = s;
@@ -284,12 +322,16 @@ export class ActiveRagdoll {
     const t: Record<Region, number> =
       this.state === "animated" ? { legs: 0.5, spine: 0.5, neck: 0.5, arms: 0.4 }
       : this.state === "balance" ? { legs: 1, spine: 0.35 + 0.65 * this.steady, neck: 1, arms: 0.45 }
-      : this.state === "fall" ? { legs: 0.08, spine: 0.5, neck: 0.9, arms: 0.35 + 0.7 * this.settings.brace }
+      : this.state === "fall" ? (this.fallBack
+        // backwards: sit down into it (knees and hips bend under control), chin tucked, back rounded
+        ? { legs: 0.32, spine: 0.6, neck: 1, arms: 0.35 + 0.6 * this.settings.brace }
+        : { legs: 0.08, spine: 0.5, neck: 0.9, arms: 0.35 + 0.7 * this.settings.brace })
       : this.state === "air" ? { legs: 0.5, spine: 0.55, neck: 0.8, arms: 0.7 }
       : this.state === "ground" ? (() => {
         // letting go: from a fall's tone down to lying there over a second or so
-        const k = Math.exp(-this.stateTime / 0.6) * (this.hard ? 0.3 : 1);
-        return { legs: 0.04 + 0.26 * k, spine: 0.08 + 0.42 * k, neck: 0.2 + 0.6 * k, arms: 0.05 + 0.6 * k };
+        // (a hard landing knocks the fight out of it at once: no holding limbs up off the floor)
+        const k = Math.exp(-this.stateTime / (this.hard ? 0.25 : 0.6)) * (this.hard ? 0.4 : 1);
+        return { legs: 0.01 + 0.26 * k, spine: 0.05 + 0.42 * k, neck: 0.15 + 0.6 * k, arms: 0.02 + 0.6 * k };
       })()
       : { legs: 0, spine: 0, neck: 0, arms: 0 };
     for (const r of Object.keys(t) as Region[]) t[r] *= m;
@@ -385,10 +427,17 @@ export class ActiveRagdoll {
 
     switch (this.state) {
       case "balance": this.balance(dt, com, vcom, pelvis, chest, tilt, k); break;
-      case "fall":
+      case "fall": {
+        // which way it's going over: where the chest is heading, against the way it faces
+        const fwd = this.forward(new THREE.Vector3());
+        const hv = Math.hypot(vcom.x, vcom.z);
+        const lean = D.set(chest.x - pelvis.x, 0, chest.z - pelvis.z);
+        const back = hv > 0.4 ? (vcom.x * fwd.x + vcom.z * fwd.z) / hv < -0.35 : lean.dot(fwd) < -0.05 * k;
+        if (back !== this.fallBack && this.stateTime < 0.35) { this.fallBack = back; this.tone(); }
         if (this.airborne > 0.25 && toGround > 0.6) this.enter("air");
         else if ((chest.y - this.groundY < 0.38 * k && pelvis.y - this.groundY < 0.45 * k) || this.stateTime > 2.5) this.enter("ground");
         break;
+      }
       case "air":
         // brace just before landing
         if (toGround < 0.3 || this.airborne === 0) this.enter("fall");
@@ -405,6 +454,8 @@ export class ActiveRagdoll {
       default: break;
     }
     if (this.state === "limp") return;
+    // in the air: keep feet-first (see rightUp)
+    if (this.state === "air" || (this.state === "fall" && this.airborne > 0)) this.rightUp(pelvis, chest);
     this.target(dt, vcom, chest, pelvis);
   }
 
@@ -445,6 +496,8 @@ export class ActiveRagdoll {
       : pelvis.y - floorY < 0.55 * this.hipH ? "legs gave way"
       : errLen > maxStep * 2.2 ? "going too fast to step"
       : this.steps >= s.steps && errLen > slack + 0.08 * k ? "out of steps"
+      // (a person either finds their feet in a second or two, or goes down: no long wobbling)
+      : this.stateTime > 1.8 && this.calm < 0.15 && errLen > slack + 0.04 * k ? "couldn't steady itself"
       : s.balance <= 0 ? "no balance" : "";
     if (why) { this.debug.why = why; this.enter("fall"); return; }
 
@@ -960,12 +1013,38 @@ export class ActiveRagdoll {
       if (dir.lengthSq() < 0.25) dir.set(chest.x - pelvis.x, 0, chest.z - pelvis.z);
       if (dir.lengthSq() < 1e-6) this.forward(dir);
       dir.normalize();
+      const fwd = this.forward(new THREE.Vector3());
+      if (this.fallBack) {
+        // sitting down into it: back rounded, chin on the chest, hips and knees bent (the seat lands
+        // first, then the back rolls down it), never arched back onto the head
+        this.bend("spine_01", left, 0.3);
+        this.bend("spine_03", left, 0.3);
+        this.bend("neck_01", left, 0.55);
+        const down = new THREE.Vector3().subVectors(pelvis, chest).normalize();
+        for (let i = 0; i < 2; i++) {
+          const leg = this.legs[i]!;
+          const hip = leg.thigh.getWorldPosition(new THREE.Vector3());
+          const legLen = hip.distanceTo(leg.calf.getWorldPosition(A)) + A.distanceTo(leg.foot.getWorldPosition(B));
+          solveTwoBone(leg, hip.clone().addScaledVector(down, legLen * 0.62).addScaledVector(fwd, legLen * 0.32), left);
+        }
+      } else if (this.airborne > 0) {
+        // dropping onto the feet: knees ready to give
+        for (let i = 0; i < 2; i++) {
+          const leg = this.legs[i]!;
+          const hip = leg.thigh.getWorldPosition(new THREE.Vector3());
+          const legLen = hip.distanceTo(leg.calf.getWorldPosition(A)) + A.distanceTo(leg.foot.getWorldPosition(B));
+          solveTwoBone(leg, hip.clone().addScaledVector(UP, -legLen * 0.85).addScaledVector(fwd, legLen * 0.12), left);
+        }
+      }
       for (let i = 0; i < 2; i++) {
         const arm = this.arms[i]!;
         const shoulder = arm.thigh.getWorldPosition(new THREE.Vector3());
         const len = shoulder.distanceTo(arm.calf.getWorldPosition(A)) + A.distanceTo(arm.foot.getWorldPosition(B));
         const side = i === 0 ? 1 : -1;
-        const reach = new THREE.Vector3().copy(dir).multiplyScalar(0.75).add(C.set(0, -0.65, 0)).addScaledVector(left, side * 0.25).normalize();
+        // backwards, the hands go down and out to the sides behind (catching the fall beside the seat)
+        const reach = this.fallBack
+          ? new THREE.Vector3().copy(dir).multiplyScalar(0.45).add(C.set(0, -0.8, 0)).addScaledVector(left, side * 0.55).normalize()
+          : new THREE.Vector3().copy(dir).multiplyScalar(0.75).add(C.set(0, -0.65, 0)).addScaledVector(left, side * 0.25).normalize();
         const hand = shoulder.clone().addScaledVector(reach, len * 0.95);
         hand.y = Math.max(hand.y, this.groundY + 0.04 * k);
         solveTwoBone(arm, hand, left.clone().multiplyScalar(-side));
@@ -989,7 +1068,7 @@ export class ActiveRagdoll {
         const hip = leg.thigh.getWorldPosition(new THREE.Vector3());
         const legLen = hip.distanceTo(leg.calf.getWorldPosition(A)) + A.distanceTo(leg.foot.getWorldPosition(B));
         const lp = this.age * 6 + i * Math.PI;
-        const foot = hip.clone().addScaledVector(UP, -legLen * (0.8 + 0.12 * Math.cos(lp))).addScaledVector(fwd, Math.sin(lp) * legLen * 0.35);
+        const foot = hip.clone().addScaledVector(UP, -legLen * (0.82 + 0.08 * Math.cos(lp))).addScaledVector(fwd, legLen * (0.1 + Math.sin(lp) * 0.22));
         solveTwoBone(leg, foot, left);
       }
     }
