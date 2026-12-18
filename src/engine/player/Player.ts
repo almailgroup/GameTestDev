@@ -725,6 +725,8 @@ export class Player {
     this.clamp.undo();
     this.punch.undo();
     c.update(dt);
+    // the surge and check of each step, which the clip's in-place playback took out
+    c.body.position.z = this.traverse ? 0 : c.strideOffset();
     this.leanHips(m.leanFwd);
     // crouched with no crouch clips: the standing ones, bent down at the knees and hips
     const crouchClip = c.clipLength(UE_CROUCH.idle) > 0;

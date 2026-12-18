@@ -341,6 +341,33 @@ export class Character {
     return this.bones.get(name);
   }
 
+  /**
+   * How far ahead of (+) or behind a steady pace the body is in the step it's taking, metres: the
+   * part of a clip's root motion that the in-place playback takes away. A person speeds up as they
+   * push off and slows as the foot lands; the body moves at a steady speed, so the drawn body is
+   * nudged forward and back by this to keep the planted foot still. 0 for clips without root motion.
+   */
+  strideOffset(): number {
+    const one = (action: THREE.AnimationAction | null, w: number) => {
+      if (!action || w <= 0) return 0;
+      const d = action.getClip().userData as { root?: { p: number[] }; fps?: number; loops?: boolean };
+      const p = d.root?.p;
+      if (!p || !d.loops || p.length < 6) return 0;
+      const n = p.length / 3, fps = d.fps || 30, dur = action.getClip().duration;
+      const f = THREE.MathUtils.clamp((action.time % dur) * fps, 0, n - 1);
+      const i = Math.floor(f), j = Math.min(n - 1, i + 1), k = f - i;
+      const z = p[i * 3 + 2]! + (p[j * 3 + 2]! - p[i * 3 + 2]!) * k;
+      const zEnd = p[(n - 1) * 3 + 2]!;
+      // ahead of where a steady pace over the clip would be
+      return (z - zEnd * (f / (n - 1))) * w;
+    };
+    const pair = this.blendPair;
+    const off = pair
+      ? one(pair.a, pair.a.getEffectiveWeight()) + one(pair.b, pair.b.getEffectiveWeight())
+      : one(this.current, this.current?.getEffectiveWeight() ?? 0);
+    return off * this.scale;
+  }
+
   /** every clip's name */
   get clipNames(): IterableIterator<string> {
     return this.assets.clips.keys();

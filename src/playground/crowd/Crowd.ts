@@ -539,6 +539,8 @@ export class Crowd {
         }
       }
       w.c.update(dt);
+      // each step's surge and check (see Character.strideOffset)
+      w.c.body.position.z = w.c.strideOffset();
     }
     this.separate(dt);
     // feet on the ground, held still while they're down (for those near enough to see)
