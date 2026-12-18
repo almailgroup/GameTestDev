@@ -34,12 +34,12 @@ export interface MatchTuning {
 }
 
 export const MATCH: MatchTuning = {
-  moveHalflife: 0.22,
+  moveHalflife: 0.15,
   turnHalflife: 0.16,
   searchEvery: 0.1,
   stickiness: 0.05,
-  pullHalflife: 0.25,
-  turnPullHalflife: 0.18,
+  pullHalflife: 1.0,
+  turnPullHalflife: 0.5,
   maxGap: 0.45,
   blend: 0.25,
 };
@@ -54,6 +54,9 @@ export function locomotionClips(clips: Iterable<THREE.AnimationClip>): THREE.Ani
     if (!/^(Idle|Walk|Run|Sprint)/.test(folder) && !/^M_Neutral_(Stand|Walk|Run|Sprint|Transition)_/.test(c.name)) continue;
     // standing only (crouching is its own set), and no idle fidgets (they'd be picked at random)
     if (/Crouch|Idle_Break|Idle_turn/.test(c.name)) continue;
+    // facing where it goes (no strafing: walking sideways or backwards, facing one way)
+    if (/_(Box|Diamond|Hourglass|Prism|Circle_Strafe|Loop_Strafe|Shuffle|Pivot)_/.test(c.name)) continue;
+    if (/_(Loop|Start|Stop)_(?!F(_|$))/.test(c.name) && !/Reface/.test(c.name)) continue;
     out.push(c);
   }
   return out;
@@ -169,12 +172,27 @@ export class MotionMatcher {
     let dx = (fx * bc + fz * bs) * scale;
     let dz = (-fx * bs + fz * bc) * scale;
     let dyaw = wrapAngle(r1.yaw - r0.yaw);
-    // drawn gently toward the simulation (the controls win in the end; the clip says how to get there)
+    // Drawn toward the simulation, so the controls win in the end. Moving, mostly by turning: the clip's
+    // own path is turned onto the simulation's heading (a recorded walk rarely goes exactly where its
+    // root faces), which costs the feet far less than sliding the body sideways. Then a little of any
+    // gap left, by moving.
+    const clipV = Math.hypot(dx, dz) / dt, simV = Math.hypot(this.sim.vx, this.sim.vz);
+    const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
+    if (clipV > 0.4 * scale && simV > 0.4 * scale) {
+      // aim at where the simulation will be shortly (its heading, and the gap to it)
+      const ax = this.sim.x + this.sim.vx * 0.5 - body.x, az = this.sim.z + this.sim.vz * 0.5 - body.z;
+      const off = wrapAngle(Math.atan2(ax, az) - Math.atan2(dx, dz));
+      const turn = off * kt * 2;
+      const tc = Math.cos(turn), ts = Math.sin(turn);
+      const nx = dx * tc + dz * ts, nz = -dx * ts + dz * tc;
+      dx = nx; dz = nz;
+      dyaw += turn;
+    } else {
+      dyaw += wrapAngle(this.face.yaw - (body.yaw + dyaw)) * kt;
+    }
     const k = 1 - Math.exp((-Math.LN2 * dt) / t.pullHalflife);
     dx += (this.sim.x - (body.x + dx)) * k;
     dz += (this.sim.z - (body.z + dz)) * k;
-    const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
-    dyaw += wrapAngle(this.face.yaw - (body.yaw + dyaw)) * kt;
     out.dx = dx;
     out.dz = dz;
     out.dyaw = dyaw;

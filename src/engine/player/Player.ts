@@ -597,9 +597,11 @@ export class Player {
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
     if (matching && mm) {
       if (!this.matching) mm.reset(b.position.x, b.position.z, m.heading, m.vx, m.vz, this.matchStart());
-      const amount2 = Math.hypot(wx, wz);
-      const yaw = amount2 > 0.05 ? Math.atan2(wx, wz) : mm.face.yaw;
-      mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx, vz: wz, yaw }, c.scale, this.rootStep);
+      const asked = Math.hypot(wx, wz);
+      const yaw = asked > 0.05 ? Math.atan2(wx, wz) : mm.face.yaw;
+      // the clips' own paces for a walk and a run (so a full walk or run is exactly the loop's speed)
+      const k = asked > 1e-4 ? this.matchSpeed(asked) / asked : 0;
+      mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, c.scale, this.rootStep);
       m.vx = this.rootStep.dx / dt;
       m.vz = this.rootStep.dz / dt;
       m.heading = Math.atan2(Math.sin(m.heading + this.rootStep.dyaw), Math.cos(m.heading + this.rootStep.dyaw));
@@ -959,6 +961,16 @@ export class Player {
   get isMatching(): boolean {
     return this.matching;
   }
+
+  /** a speed asked for (by the gaits), as the matcher's clips go: a walk is the walk loop's pace, a run the run loop's */
+  private matchSpeed(v: number): number {
+    const mm = this.matcher!, s = this.character.scale, g = this.gaits;
+    this.matchPaces ??= { walk: mm.clipSpeed(UE_CLIPS.walk!), run: mm.clipSpeed(UE_CLIPS.sprint!) };
+    const walk = this.matchPaces.walk * s, run = this.matchPaces.run * s;
+    if (v <= g.walk) return v * (walk / Math.max(0.1, g.walk));
+    return walk + (run - walk) * Math.min(1, (v - g.walk) / Math.max(0.1, g.sprint - g.walk));
+  }
+  private matchPaces: { walk: number; run: number } | null = null;
 
   /** the clip the matcher starts from when it takes over: standing, or the loop at about this speed */
   private matchStart(): string | undefined {
