@@ -68,7 +68,9 @@ async function start(): Promise<void> {
   const course = new Course(scene, world);
   const home = course.spots[0]!;
   let playerSeed = 20261216;
-  const player = new Player(assets, world, fromSeed(playerSeed), home.at, home.heading);
+  // the player wears Epic's orange mannequin when its file is there
+  const playerParams = (seed: number): BodyParams => ({ ...fromSeed(seed), mannequin: !!assets.mannequin });
+  const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
   // what's in front, for climbing
   player.sense = course.sense;
@@ -181,7 +183,7 @@ async function start(): Promise<void> {
     randomise() {
       const s = newSeed();
       if (chosen.walker) { chosen.c.apply(fromSeed(s)); crowd.refit(chosen.walker); }
-      else { playerSeed = s; player.apply(fromSeed(s)); }
+      else { playerSeed = s; player.apply({ ...fromSeed(s), mannequin: player.params.mannequin }); }
       showChosen();
     },
     clip(name) {

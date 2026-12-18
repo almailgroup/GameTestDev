@@ -16,10 +16,14 @@ export interface Body {
   /** standing height of the model as made, metres */
   height: number;
   marks: Landmarks;
+  /** the body's own material, when it comes with one (the mannequin's texture) */
+  material?: THREE.MeshStandardMaterial;
 }
 
 export interface CharacterAssets {
   bodies: Record<Sex, Body>;
+  /** Epic's mannequin on the game's skeleton (tools/build-mannequin.mjs), if the file is there */
+  mannequin: Body | null;
   clips: Map<string, THREE.AnimationClip>;
 }
 
@@ -59,7 +63,8 @@ async function body(loader: GLTFLoader, sex: Sex, file: string): Promise<Body> {
     m.computeBoundingBox();
     top = Math.max(top, m.boundingBox!.clone().applyMatrix4(m.matrixWorld).max.y);
   }
-  return { sex, scene: gltf.scene, height: top, marks: landmarks(meshes[0]!) };
+  const own = meshes[0]!.material as THREE.MeshStandardMaterial;
+  return { sex, scene: gltf.scene, height: top, marks: landmarks(meshes[0]!), material: own.map ? own : undefined };
 }
 
 /**
@@ -114,9 +119,11 @@ let loading: Promise<CharacterAssets> | null = null;
 export function loadCharacters(): Promise<CharacterAssets> {
   loading ??= (async () => {
     const loader = new GLTFLoader();
-    const [female, male, anims, mixamo] = await Promise.all([
+    const [female, male, mannequin, anims, mixamo] = await Promise.all([
       body(loader, "female", "body-female.glb"),
       body(loader, "male", "body-male.glb"),
+      // made by tools/build-mannequin.mjs (optional: the game runs without it)
+      body(loader, "male", "body-mannequin.glb").catch(() => null),
       loader.loadAsync(url("animations.glb")),
       // clips moved over from Mixamo by tools/import-mixamo.mjs (optional: the game runs without them)
       loader.loadAsync(url("mixamo.glb")).catch(() => null),
@@ -124,7 +131,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
     const clips = new Map(anims.animations.map(c => [c.name, c]));
     for (const c of mixamo?.animations ?? []) clips.set(c.name, c);
     for (const c of await loadUnrealClips(loader)) clips.set(c.name, c);
-    return { bodies: { female, male }, clips };
+    return { bodies: { female, male }, mannequin, clips };
   })();
   return loading;
 }

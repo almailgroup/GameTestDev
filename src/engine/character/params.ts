@@ -29,6 +29,11 @@ export interface BodyParams {
   arms: number;
   head: number;
   look: Look;
+  /**
+   * Wear Epic's orange mannequin (body-mannequin.glb) instead of a person's body and clothes.
+   * Height, build and proportions still apply; the look doesn't.
+   */
+  mannequin?: boolean;
 }
 
 export const HEIGHT = { min: 155, max: 195 } as const;

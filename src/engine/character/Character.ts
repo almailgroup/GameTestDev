@@ -3,7 +3,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import type { CharacterAssets } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
-import { massOf, type BodyParams } from "./params";
+import { massOf, type BodyParams, type Look } from "./params";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
@@ -43,8 +43,9 @@ export class Character {
   private legK = 1;
   private armK = 1;
   private shoulderK = 1;
-  private material: ReturnType<typeof outfitMaterial> | null = null;
-  private sexBuilt: BodyParams["sex"] | null = null;
+  private material: (THREE.MeshStandardMaterial & { setLook(look: Look): void }) | null = null;
+  /** which body is built: "female", "male" or "mannequin" */
+  private sexBuilt: string | null = null;
   private speeds = new Map<string, number>();
   private phases = new Map<string, number>();
   /** per clip: ground covered by the planted feet from the clip's start, at even steps through it */
@@ -79,7 +80,8 @@ export class Character {
   /** Become this person (rebuilding the body only when switching between female and male). */
   apply(params: BodyParams): void {
     this.params = structuredClone(params);
-    if (this.sexBuilt !== params.sex) this.build(params.sex);
+    const kind = params.mannequin && this.assets.mannequin ? "mannequin" : params.sex;
+    if (this.sexBuilt !== kind) this.build(kind);
     const p = this.params;
     // build
     const w = shapeWeights(p.weight, p.muscle);
@@ -97,7 +99,7 @@ export class Character {
     this.bones.get("Head")?.scale.setScalar(1 + 0.07 * p.head);
     this.proportions();
     // height: the whole body scales, allowing for the legs already being longer or shorter
-    const body = this.assets.bodies[p.sex];
+    const body = this.bodyOf(kind);
     this.scale = p.height / 100 / (body.height * (1 + LEG_SHARE * (this.legK - 1)));
     this.model.scale.setScalar(this.scale);
     this.mass = massOf(p);
@@ -106,18 +108,32 @@ export class Character {
     this.material!.setLook(p.look);
   }
 
-  private build(sex: BodyParams["sex"]): void {
+  private bodyOf(kind: string) {
+    return kind === "mannequin" && this.assets.mannequin ? this.assets.mannequin : this.assets.bodies[kind === "female" ? "female" : "male"];
+  }
+
+  /** the mannequin wears its own texture; everyone else the clothes shader */
+  private materialFor(body: ReturnType<Character["bodyOf"]>) {
+    if (!body.material) return outfitMaterial(body.marks);
+    const m = body.material.clone() as THREE.MeshStandardMaterial & { setLook(look: Look): void };
+    // Unreal's normal maps have green pointing down
+    m.normalScale.y = -Math.abs(m.normalScale.y);
+    m.setLook = () => {};
+    return m;
+  }
+
+  private build(sex: string): void {
     if (this.model) {
       this.body.remove(this.model);
       this.mixer.stopAllAction();
       this.material?.dispose();
     }
-    const body = this.assets.bodies[sex];
+    const body = this.bodyOf(sex);
     this.model = cloneSkinned(body.scene);
     this.meshes = [];
     this.bones.clear();
     this.rest.clear();
-    this.material = outfitMaterial(body.marks);
+    this.material = this.materialFor(body);
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
       if (m.isSkinnedMesh) {

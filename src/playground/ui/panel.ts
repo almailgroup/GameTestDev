@@ -54,8 +54,15 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
   };
   const pct = (v: number) => (v === 0 ? "average" : `${v > 0 ? "+" : ""}${Math.round(v * 100)}`);
 
-  const sexBtns = (["female", "male"] as const).map(s => el("button", { type: "button", class: "pn-seg-btn", "data-sex": s, onclick: () => { if (p) { p.sex = s; send(); refresh(); } } }, s === "female" ? "Female" : "Male"));
-  sliders.push(() => sexBtns.forEach(b => b.setAttribute("aria-pressed", String(p?.sex === b.dataset.sex))));
+  const sexBtns = (["female", "male", "mannequin"] as const).map(s => el("button", {
+    type: "button", class: "pn-seg-btn", "data-sex": s,
+    onclick: () => {
+      if (!p) return;
+      if (s === "mannequin") { p.mannequin = true; p.sex = "male"; } else { p.mannequin = false; p.sex = s; }
+      send(); refresh();
+    },
+  }, s === "female" ? "Female" : s === "male" ? "Male" : "Mannequin"));
+  sliders.push(() => sexBtns.forEach(b => b.setAttribute("aria-pressed", String(p?.mannequin ? b.dataset.sex === "mannequin" : p?.sex === b.dataset.sex))));
 
   const select = <T extends string>(label: string, options: [T, string][], get: (p: BodyParams) => T, set: (p: BodyParams, v: T) => void) => {
     const s = el("select", { "aria-label": label }) as HTMLSelectElement;
@@ -146,7 +153,7 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
 
   const info = () => {
     if (!p) return;
-    meta.textContent = `${p.sex === "female" ? "Female" : "Male"} · ${(p.height / 100).toFixed(2)} m · ${massOf(p)} kg`;
+    meta.textContent = `${p.mannequin ? "Mannequin" : p.sex === "female" ? "Female" : "Male"} · ${(p.height / 100).toFixed(2)} m · ${massOf(p)} kg`;
   };
   const refresh = () => { for (const f of sliders) f(); info(); };
 
