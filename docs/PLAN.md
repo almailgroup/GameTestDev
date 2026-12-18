@@ -286,9 +286,11 @@ Each one ends with something you can play in the browser.
 **Where it stands (Dec 2026):** milestones 1 and 2 are done. Most of 3 and 4 is in, as the body
 taking over when something happens to it: muscles on every joint, hits that make people stagger
 with catch steps or fall, bracing with the arms, flailing in the air, giving out on a hard landing,
-rolling onto the back and getting up, and knock-outs. Still to do there: the ragdoll following the
-animation *while in control* (so small knocks only move the part that was hit, §4.1), protect-head,
-roll, grab-ledge and writhe (§4.5), and get-ups for lying face down or on the side.
+rolling onto the back and getting up, and knock-outs. The player's ragdoll also follows the
+animation *while in control* (§4.1): small knocks move only the part that was hit, and a big one
+hands over to the reflexes. Still to do there: the crowd's bodies following their animations too
+(they only have capsules until something happens to them), stumbling over things in your path,
+protect-head, roll, grab-ledge and writhe (§4.5), and get-ups for lying face down or on the side.
 
 After the playground: fist fighting, then weapons (see §10), cars to drive (with Jolt's car
 model), then the first district, traffic and pedestrians, missions, and online play with friends.

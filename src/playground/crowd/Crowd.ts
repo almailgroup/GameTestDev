@@ -4,7 +4,7 @@ import { Character } from "../../engine/character/Character";
 import { fromSeed, rng } from "../../engine/character/params";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import type { GroundProbe } from "../../engine/animation/FootIK";
-import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import { LAYER_PEOPLE, type Body, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdoll/ActiveRagdoll";
 import { getUpFrom, standFrom } from "../../engine/ragdoll/handBack";
 
@@ -120,7 +120,7 @@ export class Crowd {
       this.scene.add(c.root);
       if (this.world) {
         const cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
-        walker.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });
+        walker.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic", layer: LAYER_PEOPLE });
       }
       this.people.push(walker);
     }
@@ -406,7 +406,7 @@ export class Crowd {
     w.active = undefined;
     if (this.world && !w.body) {
       const c = w.c, cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
-      w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });
+      w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic", layer: LAYER_PEOPLE });
     }
   }
 
@@ -453,7 +453,7 @@ export class Crowd {
     if (!this.world || !w.body || w.active) return;
     this.world.remove(w.body);
     const c = w.c, cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
-    w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic" });
+    w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic", layer: LAYER_PEOPLE });
   }
 
   private turnTo(w: Walker, want: number, dt: number, rate: number): void {

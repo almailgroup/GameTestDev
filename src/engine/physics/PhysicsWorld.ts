@@ -11,9 +11,23 @@ export type Body = JoltNS.Body;
 
 /** Things that never move (the ground, stairs, walls). */
 export const LAYER_STATIC = 0;
-/** Things that move: boxes, people, the player. */
+/** Things that move: boxes, people's capsules. */
 export const LAYER_MOVING = 1;
-const NUM_LAYERS = 2;
+/** Ragdoll parts: hit by everything, except the player's movement capsule (which walks through them). */
+export const LAYER_RAGDOLL = 2;
+/** The player's movement capsule (it ignores ragdolls, its own included). */
+export const LAYER_CHARACTER = 3;
+/**
+ * A body following its animation: it meets moving things and other bodies, but not the static world
+ * (the animation already keeps it out of the floor and the walls; the parts would only drag on them).
+ */
+export const LAYER_FOLLOW = 4;
+/**
+ * The capsules that animated people walk about in (moved by code). The player's controller and loose
+ * things bump into them; a body following its animation doesn't (that's the bumping's job).
+ */
+export const LAYER_PEOPLE = 5;
+const NUM_LAYERS = 6;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -29,10 +43,14 @@ export interface BodyOptions {
   rotation?: Q4;
   /** bodies in the same group with collision turned off between their sub-groups don't collide (a ragdoll's neighbouring parts) */
   group?: { filter: JoltNS.GroupFilter; id: number; sub: number };
+  /** which layer (default: static or moving, by its motion) */
+  layer?: number;
   /** linear and angular damping (dynamic bodies; default 0.1 and 0.2) */
   damping?: { linear: number; angular: number };
   /** may it fall asleep when it stops moving (default true) */
   sleep?: boolean;
+  /** fast and small: sweep it along its path each step so it can't pass through things */
+  fast?: boolean;
 }
 
 let loading: Promise<Jolt> | null = null;
@@ -57,6 +75,10 @@ export class PhysicsWorld {
     shape: JoltNS.ShapeFilter;
   };
   private readonly owned = new Set<Body>();
+  /** bodies we want to know the touches of, by body id: who they belong to (touches within one owner don't count) */
+  private readonly watched = new Map<number, number>();
+  /** watched bodies something else touched in the last step */
+  private readonly touchedNow = new Set<number>();
   private readonly constraints = new Set<JoltNS.Constraint>();
   /** Jolt objects to destroy with the world */
   private readonly keep: unknown[] = [];
@@ -70,10 +92,26 @@ export class PhysicsWorld {
     const pairs = new J.ObjectLayerPairFilterTable(NUM_LAYERS);
     pairs.EnableCollision(LAYER_STATIC, LAYER_MOVING);
     pairs.EnableCollision(LAYER_MOVING, LAYER_MOVING);
+    pairs.EnableCollision(LAYER_STATIC, LAYER_RAGDOLL);
+    pairs.EnableCollision(LAYER_MOVING, LAYER_RAGDOLL);
+    pairs.EnableCollision(LAYER_RAGDOLL, LAYER_RAGDOLL);
+    pairs.EnableCollision(LAYER_STATIC, LAYER_CHARACTER);
+    pairs.EnableCollision(LAYER_MOVING, LAYER_CHARACTER);
+    pairs.EnableCollision(LAYER_MOVING, LAYER_FOLLOW);
+    pairs.EnableCollision(LAYER_RAGDOLL, LAYER_FOLLOW);
+    pairs.EnableCollision(LAYER_FOLLOW, LAYER_FOLLOW);
+    pairs.EnableCollision(LAYER_PEOPLE, LAYER_STATIC);
+    pairs.EnableCollision(LAYER_PEOPLE, LAYER_MOVING);
+    pairs.EnableCollision(LAYER_PEOPLE, LAYER_RAGDOLL);
+    pairs.EnableCollision(LAYER_PEOPLE, LAYER_CHARACTER);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
     const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_STATIC, bpStatic);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_MOVING, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_RAGDOLL, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_CHARACTER, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_FOLLOW, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_PEOPLE, bpMoving);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
     const settings = new J.JoltSettings();
@@ -89,12 +127,45 @@ export class PhysicsWorld {
     this.bodies = this.system.GetBodyInterface();
     this.setGravity(this.gravity);
     this.movingFilters = {
-      broadPhase: new J.DefaultBroadPhaseLayerFilter(this.jolt.GetObjectVsBroadPhaseLayerFilter(), LAYER_MOVING),
-      object: new J.DefaultObjectLayerFilter(this.jolt.GetObjectLayerPairFilter(), LAYER_MOVING),
+      broadPhase: new J.DefaultBroadPhaseLayerFilter(this.jolt.GetObjectVsBroadPhaseLayerFilter(), LAYER_CHARACTER),
+      object: new J.DefaultObjectLayerFilter(this.jolt.GetObjectLayerPairFilter(), LAYER_CHARACTER),
       body: new J.BodyFilter(),
       shape: new J.ShapeFilter(),
     };
     this.keep.push(...Object.values(this.movingFilters));
+    // contacts: which watched bodies something else touched (an active ragdoll uses this to tell a
+    // knock from its own joints pulling on it)
+    const listener = new J.ContactListenerJS();
+    listener.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair;
+    listener.OnContactAdded = (b1: number, b2: number) => this.touch(b1, b2);
+    listener.OnContactPersisted = (b1: number, b2: number) => this.touch(b1, b2);
+    listener.OnContactRemoved = () => {};
+    this.system.SetContactListener(listener);
+    this.keep.push(listener);
+  }
+
+  private touch(p1: number, p2: number): void {
+    if (this.watched.size === 0) return;
+    const J = this.J;
+    const id1 = J.wrapPointer(p1, J.Body).GetID().GetIndexAndSequenceNumber();
+    const id2 = J.wrapPointer(p2, J.Body).GetID().GetIndexAndSequenceNumber();
+    const o1 = this.watched.get(id1), o2 = this.watched.get(id2);
+    if (o1 !== undefined && o1 !== o2) this.touchedNow.add(id1);
+    if (o2 !== undefined && o2 !== o1) this.touchedNow.add(id2);
+  }
+
+  /** Keep track of what touches this body (`owner`: touches between bodies of one owner don't count). */
+  watch(body: Body, owner: number): void {
+    this.watched.set(body.GetID().GetIndexAndSequenceNumber(), owner);
+  }
+
+  unwatch(body: Body): void {
+    this.watched.delete(body.GetID().GetIndexAndSequenceNumber());
+  }
+
+  /** Did something (not of its owner's) touch this watched body in the last step? */
+  touched(body: Body): boolean {
+    return this.touchedNow.has(body.GetID().GetIndexAndSequenceNumber());
   }
 
   setGravity(g: number): void {
@@ -106,6 +177,7 @@ export class PhysicsWorld {
 
   /** Advance the world by `dt` seconds (call with a fixed step). */
   step(dt: number): void {
+    this.touchedNow.clear();
     this.jolt.Step(dt, 1);
   }
 
@@ -115,6 +187,11 @@ export class PhysicsWorld {
     const shape = new this.J.BoxShape(half, Math.min(0.05, Math.min(size.x, size.y, size.z) / 4));
     this.J.destroy(half);
     return this.add(shape, pos, o);
+  }
+
+  /** A ball. */
+  addSphere(radius: number, pos: V3, o: BodyOptions = {}): Body {
+    return this.add(new this.J.SphereShape(radius), pos, o);
   }
 
   /** An upright cylinder of full height `height`, centred on `pos`. */
@@ -235,7 +312,7 @@ export class PhysicsWorld {
     const p = new J.RVec3(pos.x, pos.y, pos.z);
     const r = o.rotation ? new J.Quat(o.rotation.x, o.rotation.y, o.rotation.z, o.rotation.w) : new J.Quat(0, 0, 0, 1);
     const type = motion === "static" ? J.EMotionType_Static : motion === "kinematic" ? J.EMotionType_Kinematic : J.EMotionType_Dynamic;
-    const settings = new J.BodyCreationSettings(shape, p, r, type, motion === "static" ? LAYER_STATIC : LAYER_MOVING);
+    const settings = new J.BodyCreationSettings(shape, p, r, type, o.layer ?? (motion === "static" ? LAYER_STATIC : LAYER_MOVING));
     settings.mFriction = o.friction ?? 0.6;
     settings.mRestitution = o.restitution ?? 0.05;
     if (motion === "dynamic" && o.mass) {
@@ -247,6 +324,7 @@ export class PhysicsWorld {
       settings.mAngularDamping = o.damping?.angular ?? 0.2;
     }
     if (o.sleep === false) settings.mAllowSleeping = false;
+    if (o.fast) settings.mMotionQuality = J.EMotionQuality_LinearCast;
     if (o.group) {
       const g = new J.CollisionGroup(o.group.filter, o.group.id, o.group.sub);
       settings.mCollisionGroup = g;
@@ -261,9 +339,15 @@ export class PhysicsWorld {
     return body;
   }
 
+  /** Move a body to another collision layer (what it meets). */
+  setLayer(body: Body, layer: number): void {
+    this.bodies.SetObjectLayer(body.GetID(), layer);
+  }
+
   /** Take a body out of the world and free it. */
   remove(body: Body): void {
     if (!this.owned.delete(body)) return;
+    this.unwatch(body);
     const id = body.GetID();
     this.bodies.RemoveBody(id);
     this.bodies.DestroyBody(id);

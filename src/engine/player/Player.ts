@@ -100,8 +100,15 @@ export class Player {
   private jumpBuffer = 0;
   private sinceGround = 0;
   private landTimer = 0;
-  /** while the body is physics (a big fall, a trip) */
-  active: ActiveRagdoll | null = null;
+  /**
+   * The body: always there, following the animation while you're in control (so it pushes things
+   * and gets knocked), and in charge itself after a big knock, a trip or a long fall.
+   */
+  rag: ActiveRagdoll;
+  /** while the body is physics (a big fall, a trip, a big knock) */
+  get active(): ActiveRagdoll | null {
+    return this.rag.state === "animated" ? null : this.rag;
+  }
   /** how the body reacts when it's physics (shared with the panel) */
   reflexes: ReflexSettings = REFLEXES;
   /** seconds of getting up left (no control until it's done) */
@@ -128,6 +135,21 @@ export class Player {
     this.smoothY = start.y;
     c.root.position.copy(start);
     c.root.rotation.y = heading;
+    this.rag = this.makeBody();
+  }
+
+  /** the physics body for this character, following the animation */
+  private makeBody(): ActiveRagdoll {
+    const c = this.character;
+    c.root.updateMatrixWorld(true);
+    return new ActiveRagdoll(this.world, c.boneMap, {
+      mass: c.mass,
+      facing: new THREE.Quaternion().setFromAxisAngle(UP, this.move.heading),
+      ground: this.probe,
+      pose: c.clip("Idle_Loop"),
+      settings: this.reflexes,
+      start: "animated",
+    });
   }
 
   get params(): BodyParams {
@@ -137,9 +159,15 @@ export class Player {
   /** Become someone else (from the panel): new body, new capsule, new stride. */
   apply(p: BodyParams): void {
     const c = this.character;
+    const wasActive = !!this.active;
+    this.rag.undoOverlay();
     c.apply(p);
     this.body.resize(capsuleFor(p.height / 100, p.weight, p.muscle, c.mass));
     this.measureGaits();
+    // a new body: new parts, sized and weighed for it (and on its feet, if it was down)
+    if (wasActive) this.respawn(c.root.position.clone(), this.move.heading);
+    this.rag.dispose();
+    this.rag = this.makeBody();
   }
 
   /** which Mixamo clips are loaded (and can stand in for the built-in ones) */
@@ -205,33 +233,29 @@ export class Player {
   }
 
   /** The body becomes physics, starting as `start`. */
-  private goPhysical(start: Reflex): ActiveRagdoll | null {
-    const c = this.character, b = this.body, m = this.move;
+  private goPhysical(start: Exclude<Reflex, "animated">): ActiveRagdoll | null {
     if (this.active) return this.active;
-    c.root.updateMatrixWorld(true);
-    this.active = new ActiveRagdoll(this.world, c.boneMap, {
-      mass: c.mass,
-      facing: new THREE.Quaternion().setFromAxisAngle(UP, m.heading),
-      velocity: { x: m.vx, y: b.velocity.y, z: m.vz },
-      ground: this.probe,
-      pose: c.clip("Idle_Loop"),
-      settings: this.reflexes,
-      start,
-    });
-    // the capsule goes out of the way (it isn't stepped while the body is physics)
+    this.rag.takeOver(start);
+    this.tookOver();
+    return this.rag;
+  }
+
+  /** The body's reflexes have it now: the capsule goes out of the way (it isn't stepped meanwhile). */
+  private tookOver(): void {
+    const b = this.body;
     b.teleport({ x: b.position.x, y: b.position.y - 500, z: b.position.z });
+    this.rag.undoOverlay();
     this.punch.undo();
     this.aimPoint = null;
     this.action = "physical";
-    return this.active;
   }
 
   /** From physics back to you: on its feet straight away, or the get-up clip from lying down. */
   private handBack(lying: boolean): void {
     const a = this.active!, c = this.character, m = this.move;
     m.heading = lying ? getUpFrom(c, a) : standFrom(c, a, this.clips.idle);
-    a.dispose();
-    this.active = null;
+    // back to following the animation (knocks don't count while it gets up off the floor)
+    a.follow(lying ? c.clipLength("LayToIdle") + 0.4 : 0.4);
     const at = c.root.position.clone();
     this.body.teleport(at);
     m.vx = m.vz = 0;
@@ -248,7 +272,9 @@ export class Player {
 
   /** Back to where it started, standing still. */
   respawn(at: THREE.Vector3 = this.start, heading?: number): void {
-    if (this.active) { this.active.dispose(); this.active = null; }
+    if (this.active) this.rag.follow(0);
+    this.rag.undoOverlay();
+    this.rag.resync();
     this.gettingUp = 0;
     this.body.teleport(at);
     this.move.vx = this.move.vz = 0;
@@ -264,9 +290,9 @@ export class Player {
   /** One fixed physics step. */
   fixedStep(dt: number): void {
     const b = this.body, m = this.move, c = this.character;
+    this.rag.settings = this.reflexes;
     if (this.active) {
-      this.active.settings = this.reflexes;
-      this.active.step(dt);
+      this.rag.step(dt);
       this.intent.jump = false;
       return;
     }
@@ -332,7 +358,10 @@ export class Player {
     this.intent.jump = false;
     if (jumped) this.jumpStarted();
     // falling too fast to land on your feet: the body takes over
-    if (b.ground === "air" && b.velocity.y < -this.reflexes.fallSpeed) this.goPhysical("air");
+    if (b.ground === "air" && b.velocity.y < -this.reflexes.fallSpeed) { this.goPhysical("air"); return; }
+    // the body follows the animation; a big enough knock and its reflexes take over
+    this.rag.step(dt);
+    if (this.rag.state !== "animated") this.tookOver();
   }
 
   private jumpStarted(): void {
@@ -347,6 +376,7 @@ export class Player {
   frame(dt: number, alpha: number, ground: GroundProbe): void {
     const c = this.character, b = this.body, m = this.move;
     this.probe = ground;
+    this.rag.ground = ground;
     if (this.active) {
       // the physics has the body: the bones follow it, the camera follows the hips
       const a = this.active;
@@ -372,6 +402,7 @@ export class Player {
     c.body.rotation.set(m.leanFwd, 0, -m.leanSide);
 
     this.animate(dt);
+    this.rag.undoOverlay();
     this.ik.undo();
     this.punch.undo();
     c.update(dt);
@@ -394,6 +425,9 @@ export class Player {
       const elbow = c.bone(`lowerarm_${this.punch.side}`)?.getWorldPosition(new THREE.Vector3()) ?? fist.clone();
       this.onPunch(fist, dir, this.punch.impulse(this.punchSettings), elbow);
     }
+    // the body chases this pose; where something has knocked it, draw that
+    this.rag.track(dt);
+    this.rag.overlay();
   }
 
   private animate(dt: number): void {
@@ -453,7 +487,7 @@ export class Player {
   }
 
   dispose(): void {
-    this.active?.dispose();
+    this.rag.dispose();
     this.body.dispose();
     this.character.dispose();
   }

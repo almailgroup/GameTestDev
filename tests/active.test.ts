@@ -119,3 +119,79 @@ describe("active ragdoll", () => {
     expect(free - world.jolt.sGetFreeMemory()).toBeLessThan(128 * 1024);
   });
 });
+
+describe("following the animation", () => {
+  /** a person whose skeleton walks forward (+z) at `speed`, the body following it */
+  const walker = (x: number) => {
+    const bones = skeleton(new THREE.Vector3(x, 0, -20));
+    const root = bones.get("pelvis")!.parent!;
+    const a = new ActiveRagdoll(world, bones, { mass: 75, facing: new THREE.Quaternion(), start: "animated" });
+    const go = (secs: number, speed: number, each?: () => void) => {
+      for (let t = 0; t < secs; t += 1 / 60) {
+        a.step(1 / 60);
+        world.step(1 / 60);
+        root.position.z += speed / 60;
+        root.updateMatrixWorld(true);
+        a.track(1 / 60);
+        each?.();
+      }
+    };
+    /** how far the part is from where the animation has its bone */
+    const off = (name: string) => {
+      const p = a.ragdoll.part(name)!, at = new THREE.Vector3(), q = new THREE.Quaternion();
+      a.ragdoll.boneAt(p, at, q);
+      return at.distanceTo(p.bone.getWorldPosition(new THREE.Vector3()));
+    };
+    return { a, go, off };
+  };
+  /** throw a ball at a point from 3 m in front */
+  const ball = (at: THREE.Vector3, mass: number, speed: number) => {
+    const from = at.clone().add(new THREE.Vector3(0, 0, 3));
+    const b = world.addSphere(0.12, from, { motion: "dynamic", mass, fast: true });
+    world.setVelocity(b, { x: 0, y: 0, z: -speed });
+    return b;
+  };
+
+  it("keeps up with the animation, walking, within a few centimetres", () => {
+    const { a, go, off } = walker(60);
+    go(0.5, 0);
+    let worst = 0;
+    go(2, 1.5, () => { worst = Math.max(worst, ...["pelvis", "chest", "head", "forearm_l", "foot_r"].map(off)); });
+    expect(a.state).toBe("animated");
+    expect(worst).toBeLessThan(0.05);
+    // its feet don't drag on the floor (the animation keeps them on it)
+    expect(a.following("foot_l")).toBe(1);
+    a.dispose();
+  });
+
+  it("a light knock: only the part it hit gives, and it comes back", () => {
+    const { a, go } = walker(66);
+    go(0.5, 0);
+    // at the face (a little above the head part's middle: below that is the top of the chest)
+    const b = ball(a.ragdoll.where("head", new THREE.Vector3()).add(new THREE.Vector3(0, 0.08, 0)), 0.45, 20);
+    let least = 1, others = 1;
+    go(0.4, 0, () => {
+      least = Math.min(least, a.following("head"));
+      others = Math.min(others, a.following("thigh_l"), a.following("calf_r"));
+    });
+    expect(a.state).toBe("animated");
+    expect(least).toBeLessThan(0.7);
+    expect(others).toBe(1);
+    go(1, 0);
+    expect(a.following("head")).toBe(1);
+    world.remove(b);
+    a.dispose();
+  });
+
+  it("a big knock: its reflexes take over", () => {
+    const { a, go } = walker(72);
+    go(0.5, 0);
+    const b = ball(a.ragdoll.where("chest", new THREE.Vector3()), 8, 14);
+    const seen = new Set<Reflex>();
+    go(0.5, 0, () => seen.add(a.state));
+    expect(seen.has("balance")).toBe(true);
+    expect(a.knock.dv).toBeGreaterThan(0.45);
+    world.remove(b);
+    a.dispose();
+  });
+});

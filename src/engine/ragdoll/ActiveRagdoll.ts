@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { solveTwoBone, type GroundProbe } from "../animation/FootIK";
-import type { PhysicsWorld, V3 } from "../physics/PhysicsWorld";
+import { LAYER_FOLLOW, LAYER_RAGDOLL, type PhysicsWorld, type V3 } from "../physics/PhysicsWorld";
 import { Ragdoll, type BoneMap, type Part, type Region } from "./Ragdoll";
 
 /**
@@ -25,9 +25,14 @@ import { Ragdoll, type BoneMap, type Part, type Region } from "./Ragdoll";
  *
  * The target pose comes from a copy of the skeleton (the "rig"), posed from a clip (a standing idle)
  * and bent by IK: legs to where the feet are planted or stepping, arms to brace or flail.
+ *
+ * And while the animation is in charge (`animated`), the body is still there: every part chases
+ * where the animation puts its bone, so it pushes things and gets pushed. Something that knocks a
+ * part off its course (a thrown ball, a crate, someone's body) makes that part give, and the drawn
+ * bone shows it, then it comes back. A big enough knock and the reflexes above take over.
  */
 
-export type Reflex = "balance" | "fall" | "air" | "ground" | "limp";
+export type Reflex = "animated" | "balance" | "fall" | "air" | "ground" | "limp";
 
 export interface ReflexSettings {
   /** muscle strength (1 = normal) */
@@ -44,9 +49,32 @@ export interface ReflexSettings {
   recover: number;
   /** falling faster than this (m/s), a body in the air stops landing on its feet and goes physical */
   fallSpeed: number;
+  /** following the animation: seconds a part knocked off course takes to come back */
+  flinch: number;
+  /** following the animation: the knock (the whole body's change of speed, m/s) that takes it off its feet */
+  shrug: number;
 }
 
-export const REFLEXES: ReflexSettings = { muscle: 1, balance: 1, steps: 5, giveUp: 34, brace: 1, recover: 0.7, fallSpeed: 9 };
+export const REFLEXES: ReflexSettings = { muscle: 1, balance: 1, steps: 5, giveUp: 34, brace: 1, recover: 0.7, fallSpeed: 9, flinch: 0.6, shrug: 0.45 };
+
+/** One part chasing its animated bone. */
+interface Follow {
+  /** where the animation last put the part, and how fast that was moving */
+  goalP: THREE.Vector3;
+  goalQ: THREE.Quaternion;
+  goalV: THREE.Vector3;
+  goalW: THREE.Vector3;
+  /** 1 following … 0 knocked off course */
+  s: number;
+  /** the velocity it was given last step (to see what the world did to it since) */
+  setV: THREE.Vector3;
+  given: boolean;
+  /** how far the world knocked it off last step, m/s */
+  dev: number;
+  /** the bone's own rotation and position before the overlay (to put back) */
+  saveQ: THREE.Quaternion;
+  saveP: THREE.Vector3;
+}
 
 export interface ActiveOptions {
   /** kg */
@@ -83,6 +111,7 @@ const flat: GroundProbe = () => ({ y: 0, normal: UP.clone() });
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3();
 const Q = new THREE.Quaternion();
 const SIDES = ["l", "r"] as const;
+let nextOwner = 1;
 
 export class ActiveRagdoll {
   readonly ragdoll: Ragdoll;
@@ -109,7 +138,8 @@ export class ActiveRagdoll {
   };
 
   private readonly world: PhysicsWorld;
-  private readonly ground: GroundProbe;
+  /** the floor under a point */
+  ground: GroundProbe;
   private readonly rig = new THREE.Group();
   private readonly rigBones = new Map<string, THREE.Object3D>();
   private readonly restQ = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -134,6 +164,18 @@ export class ActiveRagdoll {
   private rolling = 0;
   private readonly H: number;
   private readonly torso: Part[];
+  private readonly follows: Follow[] = [];
+  /** seconds since the animation was last read */
+  private since = 0;
+  private tracked = false;
+  private snapNext = true;
+  /** the next `track` starts the goals afresh (no speeds from the last pose read, long ago) */
+  private fresh = false;
+  /** seconds left in which knocks don't count (getting up out of a lying pose touches the floor) */
+  private grace = 0;
+  private overlaid = false;
+  /** the biggest knock in the last moment: what knocked it, and how hard (m/s of the whole body) */
+  readonly knock = { part: "", dv: 0, age: 99 };
 
   constructor(world: PhysicsWorld, bones: BoneMap, o: ActiveOptions) {
     this.world = world;
@@ -186,6 +228,14 @@ export class ActiveRagdoll {
       if (p) this.plantAt(p, p);
     }
     this.hipH += this.ankleH;
+    const owner = nextOwner++;
+    for (const p of this.ragdoll.parts) world.watch(p.body, owner);
+    for (let i = 0; i < this.ragdoll.parts.length; i++) {
+      this.follows.push({
+        goalP: new THREE.Vector3(), goalQ: new THREE.Quaternion(), goalV: new THREE.Vector3(), goalW: new THREE.Vector3(),
+        s: 1, setV: new THREE.Vector3(), given: false, dev: 0, saveQ: new THREE.Quaternion(), saveP: new THREE.Vector3(),
+      });
+    }
     this.enter(this.state);
   }
 
@@ -209,6 +259,7 @@ export class ActiveRagdoll {
 
   /** Change what it's doing. */
   private enter(s: Reflex): void {
+    if ((s === "animated") !== (this.state === "animated") || this.stateTime === 0) this.ragdoll.layer(s === "animated" ? LAYER_FOLLOW : LAYER_RAGDOLL);
     this.state = s;
     this.stateTime = 0;
     if (s !== "balance") { this.swing = null; this.plants[0] = this.plants[1] = null; this.calm = 0; }
@@ -219,7 +270,8 @@ export class ActiveRagdoll {
   private tone(): void {
     const m = this.settings.muscle;
     const t: Record<Region, number> =
-      this.state === "balance" ? { legs: 1, spine: 0.35 + 0.65 * this.steady, neck: 1, arms: 0.45 }
+      this.state === "animated" ? { legs: 0.5, spine: 0.5, neck: 0.5, arms: 0.4 }
+      : this.state === "balance" ? { legs: 1, spine: 0.35 + 0.65 * this.steady, neck: 1, arms: 0.45 }
       : this.state === "fall" ? { legs: 0.08, spine: 0.5, neck: 0.9, arms: 0.35 + 0.7 * this.settings.brace }
       : this.state === "air" ? { legs: 0.5, spine: 0.55, neck: 0.8, arms: 0.7 }
       : this.state === "ground" ? (() => {
@@ -237,6 +289,7 @@ export class ActiveRagdoll {
    * it straight into a fall).
    */
   hit(j: V3, at: V3, stun = 0.5): void {
+    if (this.state === "animated") { this.takeOver("balance", stun); }
     this.ragdoll.hit(j, at);
     this.steady = Math.max(0, this.steady - stun);
     this.calm = 0;
@@ -267,6 +320,7 @@ export class ActiveRagdoll {
   /** One physics step: decide, push, aim the muscles (call before or after the world steps, once each). */
   step(dt: number): void {
     const r = this.ragdoll;
+    if (this.state === "animated") { this.followStep(dt); return; }
     this.age += dt;
     this.stateTime += dt;
     r.tick(dt);
@@ -307,8 +361,12 @@ export class ActiveRagdoll {
         break;
       case "ground":
         this.tone();
-        // face down and settled: roll over onto the back (a push from the arm underneath, really)
-        if (!this.ragdoll.faceUp && this.stateTime > 1 && this.rolling < 2.5 && (this.ragdoll.still > 0.3 || this.rolling > 0)) this.rollOver(dt);
+        // face down (or on its side) and settled: roll over onto the back (a push from the arm
+        // underneath, really), and once rolling, keep on until it's clearly on its back
+        if (this.stateTime > 1 && this.rolling < 2.5) {
+          const up = this.ragdoll.upness;
+          if (this.rolling > 0 ? up < 0.5 : up < 0.2 && this.ragdoll.still > 0.3) this.rollOver(dt);
+        }
         break;
       default: break;
     }
@@ -457,6 +515,244 @@ export class ActiveRagdoll {
     this.calm = still ? this.calm + dt : 0;
     // steady again: the steps it had to take are forgotten
     if (still) this.steps = Math.max(0, this.steps - dt * 2);
+  }
+
+  // ---- following the animation -------------------------------------------------------------
+
+  /**
+   * Read where the animation has put the bones (call each frame once the pose is final, before
+   * `overlay`). `dt` is the frame's time, for how fast each bone is going.
+   */
+  track(dt: number): void {
+    if (this.state !== "animated") return;
+    const r = this.ragdoll, P = new THREE.Vector3(), R = new THREE.Quaternion(), inv = new THREE.Quaternion();
+    r.parts[0]!.bone.updateWorldMatrix(true, true);
+    let jump = false;
+    r.parts.forEach((p, i) => {
+      const f = this.follows[i]!;
+      p.bone.getWorldPosition(P);
+      p.bone.getWorldQuaternion(R);
+      // the part sits on its bone the way it was built: undo the bone's place within the part
+      const q = R.multiply(inv.copy(p.boneQ).invert());
+      const at = P.sub(D.copy(p.boneP).applyQuaternion(q));
+      if (this.tracked && !this.fresh && dt > 1e-4) {
+        if (at.distanceTo(f.goalP) > 1) jump = true;
+        f.goalV.subVectors(at, f.goalP).divideScalar(dt);
+        // turning speed: the change of rotation as an axis times an angle, per second
+        Q.copy(q).multiply(inv.copy(f.goalQ).invert());
+        if (Q.w < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w);
+        const ang = 2 * Math.acos(Math.min(1, Q.w)), sn = Math.sqrt(Math.max(0, 1 - Q.w * Q.w));
+        if (sn > 1e-6) f.goalW.set(Q.x / sn, Q.y / sn, Q.z / sn).multiplyScalar(ang / dt);
+        else f.goalW.set(0, 0, 0);
+      }
+      else f.goalV.set(0, 0, 0), f.goalW.set(0, 0, 0);
+      f.goalP.copy(at);
+      f.goalQ.copy(q);
+    });
+    this.fresh = false;
+    this.since = 0;
+    if (!this.tracked || jump || this.snapNext) this.snap();
+    this.tracked = true;
+  }
+
+  /** Put every part where the animation has it, at its speed (a teleport, a fresh start). */
+  snap(): void {
+    const r = this.ragdoll;
+    this.snapNext = false;
+    r.parts.forEach((p, i) => {
+      const f = this.follows[i]!;
+      if (!this.tracked) f.goalV.set(0, 0, 0), f.goalW.set(0, 0, 0);
+      this.world.teleport(p.body, f.goalP, f.goalQ);
+      this.world.setVelocity(p.body, f.goalV, f.goalW);
+      f.s = 1;
+      f.given = false;
+    });
+  }
+
+  /** The next `track` puts the body straight where the animation is (after the character jumped somewhere). */
+  resync(): void {
+    this.snapNext = true;
+  }
+
+  /**
+   * Back to following the animation (after it was physics). The parts start loose and firm up over
+   * `flinch` seconds, so the drawn body eases from where the physics left it; knocks don't count for
+   * `grace` seconds (a get-up starts lying on the floor).
+   */
+  follow(grace = 0.5): void {
+    this.enter("animated");
+    this.grace = grace;
+    for (const f of this.follows) { f.s = 0.25; f.given = false; }
+    this.fresh = true;
+  }
+
+  /** The reflexes take over from the animation: on its feet (balance), or falling, from right where it is. */
+  takeOver(state: Exclude<Reflex, "animated">, stun = 0): void {
+    if (this.state !== "animated") { if (stun) this.steady = Math.max(0, this.steady - stun); return; }
+    this.undoOverlay();
+    this.age = 0;
+    this.steady = Math.max(0, 1 - stun);
+    this.steps = 0;
+    this.swing = null;
+    this.cooldown = 0;
+    this.hard = false;
+    this.rolling = 0;
+    this.calm = 0;
+    this.debug.why = "";
+    this.ragdoll.com(A, B);
+    this.lastVy = B.y;
+    this.enter(state);
+    if (state === "balance") {
+      // feet on the floor stay planted where they are
+      const k = this.H / 1.75;
+      for (let i = 0; i < 2; i++) {
+        this.ankle(i, A);
+        this.plants[i] = A.y - this.floor(A) < this.ankleH + 0.07 * k ? this.plantAt(new THREE.Vector3(), A) : null;
+      }
+    }
+  }
+
+  /** One step following the animation: see what knocked each part, then steer it to its bone. */
+  private followStep(dt: number): void {
+    const r = this.ragdoll, s = this.settings, g = this.world.gravity;
+    this.since += dt;
+    this.grace = Math.max(0, this.grace - dt);
+    this.knock.age += dt;
+    if (!this.tracked) return;
+    const n = r.parts.length;
+    const v = new THREE.Vector3(), w = new THREE.Vector3(), P = new THREE.Vector3(), R = new THREE.Quaternion();
+
+    // what the world did to each part since last step: its velocity now, against what it was given
+    // (and gravity). A part something touched and that changed speed by more than a little was
+    // knocked (without a touch it's only its own joints pulling: the knees and elbows are hinges, and
+    // an animation bends them a little off their axis)
+    const push = new THREE.Vector3();
+    const hit: number[] = [];
+    let hitMass = 0;
+    for (let i = 0; i < n; i++) {
+      const p = r.parts[i]!, f = this.follows[i]!;
+      f.dev = 0;
+      if (!f.given) continue;
+      this.world.velocity(p.body, v);
+      D.set(v.x - f.setV.x, v.y - (f.setV.y - g * dt), v.z - f.setV.z);
+      // the whole body's change of momentum: the joints' pulls between parts cancel out in it, so
+      // it's what came from outside
+      push.addScaledVector(D, p.mass);
+      if (this.world.touched(p.body)) { hit.push(i); hitMass += p.mass; }
+    }
+    const drop = new Array<number>(n).fill(0);
+    if (hit.length && this.grace <= 0) {
+      // the parts something touched took the push: as a change of their speed (it spreads through
+      // the joints at once, so their own velocities show only part of it)
+      const dvPart = push.length() / hitMass;
+      const ex = dvPart - 0.6;
+      let worst = hit[0]!;
+      for (const i of hit) {
+        const p = r.parts[i]!;
+        this.follows[i]!.dev = dvPart;
+        if (p.mass > r.parts[worst]!.mass) worst = i;
+        if (ex <= 0) continue;
+        // it gives by as much as it was knocked (about 1.5 m/s and it goes with it altogether)
+        drop[i] = Math.max(drop[i]!, Math.min(1, 0.2 + ex / 1.5));
+        // the parts joined to it give a little too
+        const near = Math.min(0.6, 0.1 + ex / 3);
+        const par = p.def.parent ? r.parts.findIndex(q => q.def.name === p.def.parent) : -1;
+        if (par >= 0) drop[par] = Math.max(drop[par]!, near);
+        r.parts.forEach((q, j) => { if (q.def.parent === p.def.name) drop[j] = Math.max(drop[j]!, near); });
+      }
+      const dv = push.length() / r.mass;
+      if (ex > 0 && (dv > this.knock.dv || this.knock.age > 1)) { this.knock.part = r.parts[worst]!.def.name; this.knock.dv = dv; this.knock.age = 0; }
+      // a big knock: the reflexes take over (stunned by as much as the knock is past what it shrugs off)
+      if (dv > s.shrug) {
+        this.takeOver("balance", THREE.MathUtils.clamp(0.25 + (dv - s.shrug) * 0.8, 0, 1));
+        return;
+      }
+    }
+
+    // steer every part to where its bone will be now (the animation's last place, carried on at its
+    // speed), as hard as it's following
+    for (let i = 0; i < n; i++) {
+      const p = r.parts[i]!, f = this.follows[i]!;
+      f.s = Math.max(0, f.s - drop[i]!);
+      f.s = Math.min(1, f.s + dt / Math.max(0.05, s.flinch));
+      // the hips stay with the body (they carry everything)
+      if (p.def.name === "pelvis") f.s = Math.max(f.s, 0.6);
+      this.world.read(p.body, P, R);
+      this.world.velocity(p.body, v);
+      this.world.spin(p.body, w);
+      const goal = A.copy(f.goalP).addScaledVector(f.goalV, this.since);
+      const err = goal.sub(P);
+      // the error closes over a couple of steps
+      const vT = B.copy(f.goalV).addScaledVector(err, 1 / (2 * dt));
+      if (vT.length() > 25) vT.setLength(25);
+      const gain = f.s * f.s;
+      v.lerp(vT, gain);
+      // turning: the rotation still to go, as an axis times an angle
+      Q.copy(f.goalQ).multiply(R.invert());
+      if (Q.w < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w);
+      const ang = 2 * Math.acos(Math.min(1, Q.w)), sn = Math.sqrt(Math.max(0, 1 - Q.w * Q.w));
+      const wT = C.copy(f.goalW);
+      if (sn > 1e-6) wT.add(D.set(Q.x / sn, Q.y / sn, Q.z / sn).multiplyScalar(ang / (2 * dt)));
+      if (wT.length() > 40) wT.setLength(40);
+      w.lerp(wT, gain);
+      this.world.setVelocity(p.body, v, w);
+      f.setV.copy(v);
+      f.given = true;
+    }
+    // the muscles hold the animation's pose too, so a part knocked loose is pulled back by its joints
+    const goals = new Map<string, THREE.Quaternion>();
+    r.parts.forEach((p, i) => goals.set(p.bone.name, this.follows[i]!.goalQ.clone().multiply(p.boneQ)));
+    this.tone();
+    r.drive(name => goals.get(name));
+  }
+
+  /** how well each part is following (1 … 0), by part name, for the debug view */
+  following(name: string): number {
+    const i = this.ragdoll.parts.findIndex(p => p.def.name === name);
+    return i >= 0 ? this.follows[i]!.s : 1;
+  }
+
+  /**
+   * Draw the knocks: each bone turned from where the animation has it toward where its part really
+   * is, by how far that part has been knocked off course. Call after `track`; `undoOverlay` puts the
+   * animation's pose back (before the next animation update).
+   */
+  overlay(): void {
+    if (this.state !== "animated" || !this.tracked) return;
+    const r = this.ragdoll;
+    if (this.follows.every(f => f.s > 0.995)) return;
+    const P = new THREE.Vector3(), R = new THREE.Quaternion(), anim: THREE.Quaternion[] = [];
+    const pelvis = r.parts[0]!;
+    const animP = pelvis.bone.getWorldPosition(new THREE.Vector3());
+    r.parts.forEach((p, i) => {
+      anim.push(p.bone.getWorldQuaternion(new THREE.Quaternion()));
+      this.follows[i]!.saveQ.copy(p.bone.quaternion);
+      this.follows[i]!.saveP.copy(p.bone.position);
+    });
+    this.overlaid = true;
+    // parents first (the parts are in that order)
+    r.parts.forEach((p, i) => {
+      const f = this.follows[i]!;
+      r.boneAt(p, P, R);
+      const k = 1 - f.s;
+      const want = anim[i]!.slerp(R, k);
+      const parent = p.bone.parent;
+      if (!parent) return;
+      parent.updateWorldMatrix(true, false);
+      p.bone.quaternion.copy(parent.getWorldQuaternion(Q).invert().multiply(want));
+      if (i === 0 && k > 0) p.bone.position.copy(parent.worldToLocal(animP.clone().lerp(P, k)));
+      p.bone.updateMatrixWorld(true);
+    });
+  }
+
+  /** Put back the animation's pose that `overlay` changed. */
+  undoOverlay(): void {
+    if (!this.overlaid) return;
+    this.overlaid = false;
+    this.ragdoll.parts.forEach((p, i) => {
+      p.bone.quaternion.copy(this.follows[i]!.saveQ);
+      p.bone.position.copy(this.follows[i]!.saveP);
+    });
   }
 
   /** Turn the body about its length, so its front comes up. */

@@ -1,5 +1,5 @@
 import type JoltNS from "jolt-physics/wasm-compat";
-import { LAYER_MOVING, type PhysicsWorld, type V3 } from "./PhysicsWorld";
+import { type PhysicsWorld, type V3 } from "./PhysicsWorld";
 
 /**
  * A person's body in the physics world while they're in control: an upright capsule moved by
@@ -58,8 +58,8 @@ export class CharacterBody {
     const shape = world.standingCapsule(size.radius, size.height);
     const s = new J.CharacterVirtualSettings();
     s.mShape = shape;
-    s.mInnerBodyShape = shape;
-    s.mInnerBodyLayer = LAYER_MOVING;
+    // no inner body: what hits the person meets their ragdoll (which follows the animation), not
+    // this capsule, which is only for moving about
     s.mMass = size.mass;
     s.mMaxStrength = maxStrength(size.mass);
     s.mMaxSlopeAngle = MAX_SLOPE;
@@ -94,7 +94,6 @@ export class CharacterBody {
     const f = this.world.movingFilters;
     const ok = this.character.SetShape(shape, 1.5 * 0.02, f.broadPhase, f.object, f.body, f.shape, this.world.jolt.GetTempAllocator());
     if (ok) {
-      this.character.SetInnerBodyShape(shape);
       this.character.SetMass(size.mass);
       this.character.SetMaxStrength(maxStrength(size.mass));
       this.size = { ...size };
@@ -199,7 +198,7 @@ export class CharacterBody {
     J.destroy(this.update);
     J.destroy(this.gravityVec);
     J.destroy(this.tmp);
-    // the controller is reference counted: releasing the last reference frees it and its inner body
+    // the controller is reference counted: releasing the last reference frees it
     this.character.Release();
   }
 }

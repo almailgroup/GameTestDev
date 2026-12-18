@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type JoltNS from "jolt-physics/wasm-compat";
-import type { Body, PhysicsWorld, V3 } from "../physics/PhysicsWorld";
+import { LAYER_RAGDOLL, type Body, type PhysicsWorld, type V3 } from "../physics/PhysicsWorld";
 
 /**
  * A limp ragdoll: 14 capsules joined like a human skeleton (pelvis, lower spine, chest, head, upper
@@ -176,6 +176,7 @@ export class Ragdoll {
         motion: "dynamic",
         mass,
         sleep: !o.awake,
+        layer: LAYER_RAGDOLL,
         rotation: { x: Q.x, y: Q.y, z: Q.z, w: Q.w },
         friction: 0.8,
         restitution: 0,
@@ -404,7 +405,12 @@ export class Ragdoll {
     }
   }
 
-  /** where a part is now */
+  /** Put every part on a collision layer (following an animation, or physics through and through). */
+  layer(l: number): void {
+    for (const p of this.parts) this.world.setLayer(p.body, l);
+  }
+
+    /** where a part is now */
   where(name: string, out: THREE.Vector3): THREE.Vector3 {
     const p = this.part(name);
     if (p) this.world.read(p.body, out);
@@ -413,9 +419,14 @@ export class Ragdoll {
 
   /** Which way the chest faces: up (on their back) or down (on their front). */
   get faceUp(): boolean {
+    return this.upness > 0;
+  }
+
+  /** How far the chest faces up: 1 flat on the back, 0 on the side, −1 on the front. */
+  get upness(): number {
     const chest = this.part("chest");
-    if (!chest) return true;
-    return chest.fwd.clone().applyQuaternion(quat(chest.body)).y > 0;
+    if (!chest) return 1;
+    return chest.fwd.clone().applyQuaternion(quat(chest.body)).y;
   }
 
   dispose(): void {

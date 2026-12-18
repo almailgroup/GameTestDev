@@ -18,6 +18,10 @@ export interface ToolEvents {
   readout(on: boolean): void;
   /** trip the player (G) */
   trip(): void;
+  /** throw a ball at you (F; Shift+F heavy), or from the camera where it looks (T) */
+  ball(heavy: boolean, atYou: boolean): void;
+  /** take the balls away */
+  clearBalls(): void;
   /** play the Mixamo clips where there are any (false: the built-in ones) */
   mixamo(on: boolean): void;
   /** a setting changed (gravity needs passing on to the physics) */
@@ -81,6 +85,12 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
       el("div", { class: "pn-line" },
         el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.resetProps() }, "Put the crates back"),
         el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.trip() }, el("kbd", {}, "G"), " Trip")),
+      el("div", { class: "pn-line" },
+        el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.ball(false, true) }, el("kbd", {}, "F"), " Football at you"),
+        el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.ball(true, true) }, el("kbd", {}, "⇧F"), " Medicine ball at you")),
+      el("div", { class: "pn-line" },
+        el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.ball(false, false) }, el("kbd", {}, "T"), " Throw where you look"),
+        el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.clearBalls() }, "Clear balls")),
       el("div", { class: "pn-line pn-gap" }, pauseBtn, el("button", { class: "pn-btn", type: "button", onclick: () => { if (!paused) setPaused(true); ev.step(); } }, "Step")),
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Speed of everything", slowOut), slow, el("span", { class: "pn-ends" }, el("span", {}, "slow motion"), el("span", {}, "normal"))),
       view.row,
@@ -121,6 +131,8 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
         number({ label: "Arms brace a fall", min: 0, max: 1, step: 0.05, get: () => rx.brace, set: v => { rx.brace = v; }, show: v => `${Math.round(v * 100)}%` }),
         number({ label: "Comes round from a blow (per s)", min: 0.1, max: 3, step: 0.05, get: () => rx.recover, set: v => { rx.recover = v; } }),
         number({ label: "Falling faster than this goes limp (m/s)", min: 4, max: 30, step: 0.5, get: () => rx.fallSpeed, set: v => { rx.fallSpeed = v; } }),
+        number({ label: "A knocked part comes back in (s)", min: 0.1, max: 2, step: 0.05, get: () => rx.flinch, set: v => { rx.flinch = v; } }),
+        number({ label: "A knock this big takes you off your feet (m/s)", min: 0.1, max: 3, step: 0.05, get: () => rx.shrug, set: v => { rx.shrug = v; } }),
       ),
       group("Camera",
         number({ label: "Distance (m)", min: 1, max: 10, step: 0.1, get: () => c.distance, set: v => { c.distance = v; } }),

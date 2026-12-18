@@ -64,11 +64,21 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   "balance assist" (forces standing reflexes would make: the hips held up, the body drawn over the
   feet) helps it stand; it fades with how stunned the body is, so a big enough hit beats it.
   The panel's "Body reactions" group tunes all of it.
+- **Your body is always physical.** While you're in control, your ragdoll follows the animation
+  every physics step (each part steered to where the animation has its bone), so it pushes things
+  and gets pushed. Something that touches a part and changes its speed knocks it: that part (and,
+  a little, the ones joined to it) gives, the drawn bone shows it, and it comes back over about
+  0.6 s. A knock is measured as the whole body's change of momentum (the joints' pulls between
+  parts cancel out in it, so it's only what came from outside). A football makes your head or
+  torso flinch; a 6 kg medicine ball (about 1 m/s to the whole body) takes you off your feet and
+  your balance reflexes take over. The following body doesn't touch the floor or walls (the
+  animation keeps it out of them), only loose objects and other bodies. Press `F` to have a ball
+  thrown at you, and see "Knocked" in the readout.
 - **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
   through.
-- **Playtest tools** in the side panel: jump to any part of the course, pause, step one frame,
+- **Playtest tools** in the side panel: jump to any part of the course, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
   them back as JSON.
@@ -82,6 +92,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `Space` | Jump |
 | Click | Punch (X / Square on a gamepad); a quick second click throws a one-two |
 | `G` | Trip: stumble at a walk, go down at a run, a shove from behind when standing |
+| `F` / `Shift`+`F` | A football / a medicine ball thrown at you from a random side |
+| `T` | Throw a football where the camera looks (`Shift` for the medicine ball) |
 | Run into someone | Barge them |
 | Right-click | Choose someone to edit in the panel |
 | Drag, or double-click for mouse look | Look around; the wheel zooms |
@@ -140,7 +152,7 @@ Then open <http://localhost:5181>.
 | `src/engine/animation/FootIK.ts` | Feet on the ground: leg IK, hip drop, foot tilt, foot locking, catch-up steps |
 | `src/engine/combat/Punch.ts` | The punch: timing, shoulders, arm IK, the guard |
 | `src/engine/ragdoll/Ragdoll.ts` | The ragdoll: parts and joints from the skeleton, the muscles (joint motors), and the bones following it |
-| `src/engine/ragdoll/ActiveRagdoll.ts` | The body's behaviours: balance and catch steps, falling and bracing, flailing, lying down, rolling over |
+| `src/engine/ragdoll/ActiveRagdoll.ts` | The body's behaviours: following the animation (and feeling knocks), balance and catch steps, falling and bracing, flailing, lying down, rolling over |
 | `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |

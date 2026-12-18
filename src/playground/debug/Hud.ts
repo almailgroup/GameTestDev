@@ -37,7 +37,7 @@ export class Hud {
     const k = (s: string) => `<kbd>${s}</kbd>`;
     this.help.innerHTML = device === "controller"
       ? `${k("L")} walk · ${k("R")} look · ${k("RT")}/${k("L3")} run · ${k("A")} jump · ${k("X")} punch`
-      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · ${k("G")} trip · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+      : `${k("WASD")} walk · hold ${k("Shift")} run · ${k("Space")} jump · click punch · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
         + `<br>${k("1")}–${k("7")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
   }
 
@@ -74,6 +74,7 @@ export class Hud {
       (p.active
         ? row("Body", `${p.active.debug.why ? `fell: ${p.active.debug.why} · ` : ""}steps ${Math.round(p.active.steps)} · lean ${p.active.debug.tilt.toFixed(0)}°`)
         : row("Height", `${b.position.y.toFixed(2)} m · fall ${Math.max(0, -b.velocity.y).toFixed(1)} m/s`)) +
+      row("Knocked", p.rag.knock.age < 3 ? `${p.rag.knock.part} · ${p.rag.knock.dv.toFixed(2)} m/s <small>(whole body)</small>` : "–") +
       row("Landed", `${p.lastLanding.toFixed(1)} m/s`) +
       row("Lean", `fwd ${deg(m.leanFwd)} · side ${deg(m.leanSide)}`) +
       row("Hips", `${(p.ik.drop * 100).toFixed(0)} cm`) +

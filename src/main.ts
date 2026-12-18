@@ -15,6 +15,7 @@ import { createTools } from "./playground/ui/devtools";
 import { createPanel } from "./playground/ui/panel";
 import { Course } from "./playground/world/course";
 import { buildPlain } from "./playground/world/plain";
+import { BALLS, Balls } from "./playground/world/balls";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -102,6 +103,35 @@ async function start(): Promise<void> {
     follow.snapBehind(s.at, s.heading, player.params.height / 100);
   };
 
+  const balls = new Balls(world, scene);
+  /**
+   * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
+   * moving), or from the camera, where it's looking (at crates, at people).
+   */
+  const throwBall = (heavy: boolean, atYou = true) => {
+    const kind = heavy ? BALLS.heavy : BALLS.light;
+    let from: THREE.Vector3, dir: THREE.Vector3, what: string;
+    if (atYou) {
+      const parts = ["head", "chest", "chest", "pelvis", "thigh_l", "thigh_r"];
+      const part = parts[Math.floor(Math.random() * parts.length)]!;
+      const target = player.rag.ragdoll.where(part, new THREE.Vector3());
+      const a = Math.random() * Math.PI * 2;
+      from = target.clone().add(new THREE.Vector3(Math.sin(a) * 4, 0.3, Math.cos(a) * 4));
+      // aim where you'll be when it gets there (it drops a little on the way, too)
+      const t = from.distanceTo(target) / kind.speed;
+      target.add(new THREE.Vector3(player.move.vx * t, 0.5 * world.gravity * t * t, player.move.vz * t));
+      dir = target.sub(from);
+      what = `at your ${part.replace(/_[lr]$/, "")}`;
+    } else {
+      from = camera.position.clone();
+      dir = camera.getWorldDirection(new THREE.Vector3());
+      dir.y += 0.04;
+      what = "from the camera";
+    }
+    const j = balls.throw(kind, from, dir);
+    player.lastStrike = `Threw a ${kind.name} ${what} (${kind.mass} kg at ${kind.speed} m/s: ${j.toFixed(0)} N·s)`;
+  };
+
   const tools = createTools(course.spots, settings, {
     goTo,
     resetProps: () => course.resetProps(),
@@ -113,6 +143,8 @@ async function start(): Promise<void> {
     changed: () => world.setGravity(settings.gravity),
     mixamo: on => player.useMixamo(on),
     trip: () => player.trip(),
+    ball: (heavy, atYou) => throwBall(heavy, atYou),
+    clearBalls: () => balls.clear(),
   }, player.mixamoClips.map(g => `${g}`));
 
   const clips = [...assets.clips.keys()].filter(n => n !== "A_TPose").sort();
@@ -182,7 +214,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera } });
 
   const timer = new THREE.Timer();
   let acc = 0;
@@ -213,6 +245,8 @@ async function start(): Promise<void> {
       jump: ctl.jump,
     });
     if (ctl.punch && !paused) player.attack();
+    if (input.tapped("KeyF") && !paused) throwBall(ctl.sprint);
+    if (input.tapped("KeyT") && !paused) throwBall(ctl.sprint, false);
     // running into people knocks them about
     if (!player.active && !paused) {
       const bw = crowd.barge(player.character.root.position, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -238,6 +272,7 @@ async function start(): Promise<void> {
     }
     physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
     course.update();
+    balls.update(animDt);
 
     // draw, smoothed between the last two physics steps
     const alpha = paused ? 1 : acc / STEP;
@@ -250,7 +285,7 @@ async function start(): Promise<void> {
     // keep the sun's shadows around the player
     sun.position.set(p.x + 14, p.y + 22, p.z + 10);
     sun.target.position.set(p.x, p.y, p.z);
-    physicsView.update(player, crowd.capsules, [...(player.active ? [player.active] : []), ...crowd.bodies]);
+    physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused);
     renderer.render(scene, camera);
     input.endFrame();
