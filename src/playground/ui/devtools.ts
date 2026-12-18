@@ -49,7 +49,7 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
   const section = (name: string, ...kids: Node[]) => el("section", { class: "pn-sec" }, el("h2", {}, name), ...kids);
   const group = (name: string, ...kids: Node[]) => el("details", { class: "pn-group" }, el("summary", {}, name), ...kids);
   const deg = (r: number) => `${Math.round((r * 180) / Math.PI)}°`;
-  const m = s.move, f = s.feet, c = s.camera, pu = s.punch, fi = s.fight, rx = s.reflexes, fl = s.flag, st = s.stamina;
+  const m = s.move, f = s.feet, c = s.camera, pu = s.punch, fi = s.fight, rx = s.reflexes, fl = s.flag;
 
   // time
   let paused = false;
@@ -118,14 +118,6 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
         number({ label: "Wind speed (m/s)", min: 0, max: 20, step: 0.5, get: () => fl.wind, set: v => { fl.wind = v; } }),
         number({ label: "Gusts", min: 0, max: 1, step: 0.05, get: () => fl.gusts, set: v => { fl.gusts = v; }, show: v => `${Math.round(v * 100)}%` }),
         number({ label: "Blowing towards", min: 0, max: 360, step: 5, get: () => fl.direction, set: v => { fl.direction = v; }, show: v => `${v}°` }),
-      ),
-      group("Stamina",
-        number({ label: "Running from full to empty", min: 3, max: 60, step: 1, get: () => st.runFor, set: v => { st.runFor = v; }, show: v => `${v} s` }),
-        number({ label: "Refill from empty (standing)", min: 1, max: 30, step: 0.5, get: () => st.refill, set: v => { st.refill = v; }, show: v => `${v} s` }),
-        number({ label: "Rest before it comes back", min: 0, max: 3, step: 0.1, get: () => st.delay, set: v => { st.delay = v; }, show: v => `${v.toFixed(1)} s` }),
-        number({ label: "A punch costs", min: 0, max: 0.3, step: 0.01, get: () => st.punch, set: v => { st.punch = v; }, show: v => `${Math.round(v * 100)}%` }),
-        number({ label: "A jump costs", min: 0, max: 0.3, step: 0.01, get: () => st.jump, set: v => { st.jump = v; }, show: v => `${Math.round(v * 100)}%` }),
-        number({ label: "Winded: run again at", min: 0.05, max: 0.9, step: 0.05, get: () => st.winded, set: v => { st.winded = v; }, show: v => `${Math.round(v * 100)}%` }),
       ),
       group("Fighting",
         number({ label: "Punch strength", min: 0.2, max: 4, step: 0.05, get: () => pu.strength, set: v => { pu.strength = v; }, show: v => `${Math.round(v * 100)}%` }),

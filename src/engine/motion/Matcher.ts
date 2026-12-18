@@ -61,8 +61,9 @@ export function locomotionClips(clips: Iterable<THREE.AnimationClip>): THREE.Ani
     if (d.source !== "ue-gasp" || !c.name.startsWith("M_Neutral_")) continue;
     const folder = d.folder ?? "";
     if (!/^(Idle|Walk|Run|Sprint)/.test(folder) && !/^M_Neutral_(Stand|Walk|Run|Sprint|Transition)_/.test(c.name)) continue;
-    // standing only (crouching is its own set), and no idle fidgets (they'd be picked at random)
-    if (/Crouch|Idle_Break|Idle_turn/.test(c.name)) continue;
+    // standing only (crouching is its own set, but getting up from it starts here), and no idle
+    // fidgets (they'd be picked at random)
+    if ((/Crouch/.test(c.name) && !/Transition_Crouch_to_Stand/.test(c.name)) || /Idle_Break|Idle_turn/.test(c.name)) continue;
     // facing where it goes (no strafing: walking sideways or backwards, facing one way)
     if (/_(Box|Diamond|Hourglass|Prism|Circle_Strafe|Loop_Strafe|Shuffle|Pivot)_/.test(c.name)) continue;
     if (/_(Loop|Start|Stop)_(?!F(_|$))/.test(c.name) && !/Reface/.test(c.name)) continue;
@@ -73,15 +74,39 @@ export function locomotionClips(clips: Iterable<THREE.AnimationClip>): THREE.Ani
   return out;
 }
 
-const cache = new WeakMap<object, MotionDatabase | null>();
+/** the clips crouched locomotion is matched from (and going down into a crouch) */
+export function crouchClips(clips: Iterable<THREE.AnimationClip>): THREE.AnimationClip[] {
+  const out: THREE.AnimationClip[] = [];
+  for (const c of clips) {
+    const d = c.userData as { source?: string };
+    if (d.source !== "ue-gasp" || !/^M_Neutral_(Crouch_|Transition_Stand_to_Crouch)/.test(c.name)) continue;
+    if (/Idle_Break/.test(c.name)) continue;
+    if (/_(Box|Diamond|Hourglass|Prism|Shuffle|Pivot)_/.test(c.name)) continue;
+    if (/_(Loop|Start|Stop)_(?!F(_|$))/.test(c.name) && !/Reface/.test(c.name)) continue;
+    out.push(c);
+  }
+  return out;
+}
 
-/** The standing-locomotion database for a set of clips (built once, shared by every character). */
-export function locomotionDatabase(clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
+const caches = { stand: new WeakMap<object, MotionDatabase | null>(), crouch: new WeakMap<object, MotionDatabase | null>() };
+
+function databaseOf(kind: keyof typeof caches, pick: (c: Iterable<THREE.AnimationClip>) => THREE.AnimationClip[], clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
+  const cache = caches[kind];
   if (cache.has(clips)) return cache.get(clips)!;
-  const use = locomotionClips(clips.values());
+  const use = pick(clips.values());
   const db = use.length > 20 ? new MotionDatabase(use, rigOf(skeleton)) : null;
   cache.set(clips, db);
   return db;
+}
+
+/** The standing-locomotion database for a set of clips (built once, shared by every character). */
+export function locomotionDatabase(clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
+  return databaseOf("stand", locomotionClips, clips, skeleton);
+}
+
+/** The crouched-locomotion database (built once, shared). */
+export function crouchDatabase(clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
+  return databaseOf("crouch", crouchClips, clips, skeleton);
 }
 
 export interface RootStep {
@@ -114,7 +139,35 @@ export class MotionMatcher {
   private readonly query = new Float32Array(DIMS);
   private lastGoal = { vx: 0, vz: 0, yaw: 0 };
 
-  constructor(readonly db: MotionDatabase) {}
+  constructor(public db: MotionDatabase) {}
+
+  /**
+   * Match from another set of clips (standing, crouched) from the next step on. The pose playing now is
+   * what the first search there starts from, so the change blends from wherever the body is.
+   */
+  use(db: MotionDatabase, start?: string, hold = 0): void {
+    if (db === this.db) return;
+    const old = this.db, q = this.query;
+    const row = this.clip >= 0 ? old.row(this.clip, this.time) : -1;
+    for (let d = 12; d < DIMS; d++) q[d] = db.norm(d, row >= 0 ? old.raw(row, d) : old.mean[d]!);
+    this.db = db;
+    this.clip = -1;
+    this.biasFor = NaN;
+    this.since = Infinity;
+    // a clip to begin with (going down into a crouch, standing up), played through for `hold` seconds
+    // unless the controls ask for something else
+    const first = start !== undefined ? db.byName.get(start) : undefined;
+    if (first !== undefined) {
+      this.clip = first;
+      this.time = this.prevTime = 0;
+      this.jumped = true;
+      this.jumps++;
+      this.hold = hold;
+      this.since = 0;
+    }
+  }
+  /** seconds the clip playing is kept without searching (a transition played through) */
+  private hold = 0;
 
   get clipName(): string {
     return this.clip >= 0 ? this.db.clips[this.clip]!.name : "";
@@ -124,7 +177,7 @@ export class MotionMatcher {
   reset(x: number, z: number, yaw: number, vx = 0, vz = 0, clip?: string): void {
     Object.assign(this.sim, { x, z, vx, vz, ax: 0, az: 0 });
     Object.assign(this.face, { yaw, w: 0 });
-    const idle = clip ?? this.db.clips.find(c => /Stand_Idle_Loop/.test(c.name))?.name ?? this.db.clips[0]!.name;
+    const idle = clip ?? this.db.clips.find(c => /(Stand|Crouch)_Idle_Loop/.test(c.name))?.name ?? this.db.clips[0]!.name;
     this.clip = this.db.byName.get(idle) ?? 0;
     this.time = this.prevTime = 0;
     this.since = Infinity;
@@ -162,7 +215,9 @@ export class MotionMatcher {
     const changed = Math.hypot(goal.vx - this.lastGoal.vx, goal.vz - this.lastGoal.vz) > 0.5 * scale
       || Math.abs(wrapAngle(goal.yaw - this.lastGoal.yaw)) > 0.6;
     this.jumped = false;
-    if (this.clip < 0 || this.since >= t.searchEvery || ending || (changed && this.since > 0.03)) {
+    this.hold = Math.max(0, this.hold - dt);
+    if (this.hold > 0 && (changed || Math.hypot(goal.vx, goal.vz) > 0.3 * scale)) this.hold = 0;
+    if (this.clip < 0 || (this.hold <= 0 && (this.since >= t.searchEvery || ending || (changed && this.since > 0.03)))) {
       this.since = 0;
       this.lastGoal = { ...goal };
       this.search(body, goal, scale, !!ending);

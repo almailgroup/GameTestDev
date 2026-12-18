@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { Stamina } from "./Stamina";
 import { DROP_AIR, DROP_LAND, DROP_LAND_SQUAT, makeDropClips } from "../animation/dropClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
@@ -20,7 +19,8 @@ import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle"
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
-import { MATCH, locomotionDatabase, MotionMatcher, type RootStep } from "../motion/Matcher";
+import { MATCH, crouchDatabase, locomotionDatabase, MotionMatcher, type RootStep } from "../motion/Matcher";
+import { rootAt, type MotionDatabase } from "../motion/Database";
 import {
   TUNING, gaitFor, gaitSpeeds, jumpSpeed, leanStep, moveStep, newMoveState, playRate, wantedSpeed,
   type Gait, type GaitSpeeds, type MoveState, type Tuning,
@@ -60,6 +60,9 @@ export const MIXAMO_CLIPS: Partial<Record<Gait, string>> = { walk: "Standard_Wal
  */
 export const UE_CLIPS: Partial<Record<Gait, string>> = { idle: "M_Neutral_Stand_Idle_Loop", walk: "M_Neutral_Walk_Loop_F", sprint: "M_Neutral_Run_Loop_F" };
 export const UE_CROUCH = { idle: "M_Neutral_Crouch_Idle_Loop", walk: "M_Neutral_Crouch_Loop_F" };
+/** the sample's clips for going down into a crouch and standing back up */
+const CROUCH_DOWN = "M_Neutral_Transition_Stand_to_Crouch";
+const CROUCH_UP = "M_Neutral_Transition_Crouch_to_Stand";
 /** crouched, the capsule's this much of your height */
 const CROUCH_HEIGHT = 0.68;
 /** seconds you can still jump after running off an edge, and a jump pressed early is remembered */
@@ -134,7 +137,6 @@ export class Player {
 
   private intent: MoveIntent = { x: 0, z: 0, mode: "run", jump: false };
   /** running, punching and jumping spend it; winded, you can only walk */
-  readonly stamina = new Stamina();
   /** how steeply the ground has been rising where we're going (rise over run, smoothed) */
   climb = 0;
   private jumpBuffer = 0;
@@ -247,6 +249,8 @@ export class Player {
     this.rag = this.makeBody();
     const db = locomotionDatabase(assets.clips, assets.bodies.male.scene);
     this.matcher = db ? new MotionMatcher(db) : null;
+    this.standDb = db;
+    this.crouchDb = crouchDatabase(assets.clips, assets.bodies.male.scene);
     this.prevHeading = heading;
   }
 
@@ -354,7 +358,6 @@ export class Player {
     // rocked by a blow, you can't throw one straight back
     if (this.reeling) return;
     this.punch.start();
-    this.stamina.spend(this.stamina.settings.punch);
     // pick the target now, so the body can square up and step in from the start
     const c = this.character, m = this.move;
     if (this.aim) this.aimPoint = this.aim(c.root.position, new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading)), this.punch.reach(c));
@@ -516,7 +519,6 @@ export class Player {
     this.rag.undoOverlay();
     this.rag.resync();
     this.gettingUp = 0;
-    this.stamina.reset();
     this.traverse = null;
     this.setCrouch(false);
     this.body.teleport(at);
@@ -577,8 +579,7 @@ export class Player {
     // what speed is asked for: going up (slopes, stairs) is slower, down a little quicker
     this.balance = Math.max(0, this.balance - 0.15 * dt);
     const amount = this.gettingUp > 0 || this.reeling ? 0 : Math.min(1, Math.hypot(this.intent.x, this.intent.z));
-    // winded, you can't run
-    const mode = this.stamina.winded && this.intent.mode === "sprint" ? "walk" : this.intent.mode;
+    const mode = this.intent.mode;
     // running stands you up from a crouch (if there's room)
     if (this.crouched && mode === "sprint" && amount > 0.1) this.setCrouch(false);
     let speed = wantedSpeed(amount, mode, this.gaits, { mass: c.mass, weight: c.params.weight });
@@ -593,10 +594,18 @@ export class Player {
 
     // on the ground with nothing else going on, the matcher moves the body (by its clips' own motion)
     const mm = this.matcher;
-    const matching = !!mm && this.motionMatching && grounded && !this.crouched && !this.punch.busy
+    const stanceDb = this.crouched ? this.crouchDb : this.standDb;
+    const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
-    if (matching && mm) {
-      if (!this.matching) mm.reset(b.position.x, b.position.z, m.heading, m.vx, m.vz, this.matchStart());
+    if (matching && mm && stanceDb) {
+      if (!this.matching) {
+        mm.db = stanceDb;
+        mm.reset(b.position.x, b.position.z, m.heading, m.vx, m.vz, this.matchStart());
+      } else if (mm.db !== stanceDb) {
+        // still: go down into the crouch, or stand up from it, as the sample does
+        const still = Math.hypot(m.vx, m.vz) < 0.4 * this.matchScale && Math.hypot(wx, wz) < 0.3;
+        mm.use(stanceDb, still ? (this.crouched ? CROUCH_DOWN : CROUCH_UP) : undefined, 0.9);
+      }
       const asked = Math.hypot(wx, wz);
       // (letting go: keep facing the way you are, and let a turn under way settle, not swing back)
       const yaw = asked > 0.05 ? Math.atan2(wx, wz) : m.heading;
@@ -671,9 +680,6 @@ export class Player {
       }
     }
     this.airTime = b.ground === "air" ? this.airTime + dt : 0;
-    // running (faster than a walk, asked to run) spends stamina; easing off brings it back
-    const going = Math.hypot(m.vx, m.vz);
-    this.stamina.step(dt, mode === "sprint" && going > this.gaits.walk * 1.08, going > 0.3);
     this.intent.jump = false;
     if (jumped) this.jumpStarted();
     // falling too fast to land on your feet: the body takes over
@@ -711,13 +717,11 @@ export class Player {
     this.travStarted = false;
     this.action = "mantle";
     this.jumpBuffer = 0;
-    this.stamina.spend(this.stamina.settings.jump);
     return true;
   }
 
   private jumpStarted(): void {
     this.action = "jump";
-    this.stamina.spend(this.stamina.settings.jump);
     this.character.play("Jump_Start", 0.08, 1.4);
   }
 
@@ -902,7 +906,7 @@ export class Player {
     this.gait = gaitFor(speed, this.gaits, this.gait, this.jog);
     const mm = this.matcher;
     if (this.matching && mm && mm.clip >= 0) {
-      this.action = this.gait;
+      this.action = this.crouched ? "crouch" : this.gait;
       // between the last two physics steps, as the body is drawn (unless the search just jumped)
       const info = mm.db.clips[mm.clip]!;
       let t = mm.time;
@@ -966,11 +970,19 @@ export class Player {
   /** a speed asked for (by the gaits), as the matcher's clips go: a walk is the walk loop's pace, a run the run loop's */
   private matchSpeed(v: number): number {
     const s = this.matchScale, g = this.gaits;
+    // crouched: a full crouch-walk is the crouch loop's own pace
+    if (this.crouched) {
+      this.crouchPace ??= this.crouchDb ? paceIn(this.crouchDb, UE_CROUCH.walk) : 0;
+      return this.crouchPace > 0 ? v * ((this.crouchPace * s) / Math.max(0.1, this.crouchSpeed)) : v;
+    }
     const walk = this.matchPaces!.walk * s, run = this.matchPaces!.run * s;
     if (v <= g.walk) return v * (walk / Math.max(0.1, g.walk));
     return walk + (run - walk) * Math.min(1, (v - g.walk) / Math.max(0.1, g.sprint - g.walk));
   }
   private matchPaces: { walk: number; run: number } | null = null;
+  private crouchPace: number | null = null;
+  private readonly standDb: MotionDatabase | null;
+  private readonly crouchDb: MotionDatabase | null;
 
   /**
    * How much further this body goes than the clips' root says: its size against the skeleton the
@@ -979,13 +991,16 @@ export class Player {
    */
   private get matchScale(): number {
     const mm = this.matcher!;
-    this.matchPaces ??= { walk: mm.clipSpeed(UE_CLIPS.walk!), run: mm.clipSpeed(UE_CLIPS.sprint!) };
+    void mm;
+    const db = this.standDb!;
+    this.matchPaces ??= { walk: paceIn(db, UE_CLIPS.walk!), run: paceIn(db, UE_CLIPS.sprint!) };
     return this.character.scale;
   }
 
   /** the clip the matcher starts from when it takes over: standing, or the loop at about this speed */
   private matchStart(): string | undefined {
     const v = Math.hypot(this.move.vx, this.move.vz) / Math.max(0.1, this.character.scale);
+    if (this.crouched) return v < 0.4 ? UE_CROUCH.idle : UE_CROUCH.walk;
     if (v < 0.5) return undefined;
     return v < 3 ? "M_Neutral_Walk_Loop_F" : "M_Neutral_Run_Loop_F";
   }
@@ -995,4 +1010,13 @@ export class Player {
     this.body.dispose();
     this.character.dispose();
   }
+}
+
+/** how fast (m/s, skeleton units) a clip in a database goes on average */
+function paceIn(db: MotionDatabase, name: string): number {
+  const i = db.byName.get(name);
+  if (i === undefined) return 0;
+  const c = db.clips[i]!;
+  const a = rootAt(c, 0), b = rootAt(c, c.n - 1);
+  return Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1e-3, (c.n - 1) / c.fps);
 }

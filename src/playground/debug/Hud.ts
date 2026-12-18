@@ -17,11 +17,6 @@ export class Hud {
   private readonly help = document.createElement("div");
   private readonly perf = document.createElement("div");
   private readonly toasts = document.createElement("div");
-  /** the stamina bar, top left: the bar, a ghost of it that catches up when some is spent, and its fill */
-  private readonly stamina = document.createElement("div");
-  private readonly staminaGhost = document.createElement("i");
-  private readonly staminaFill = document.createElement("b");
-  private ghost = 1;
   private readonly samples: { t: number; v: number; want: number; air: boolean }[] = [];
   private time = 0;
   private last = 0;
@@ -35,19 +30,6 @@ export class Hud {
     this.box.append(this.rows, this.graph);
     this.help.className = "help";
     this.perf.className = "fps";
-    this.stamina.className = "stamina";
-    this.stamina.setAttribute("role", "meter");
-    this.stamina.setAttribute("aria-label", "Stamina");
-    this.stamina.setAttribute("aria-valuemin", "0");
-    this.stamina.setAttribute("aria-valuemax", "100");
-    const track = document.createElement("div");
-    track.className = "stamina-track";
-    track.append(this.staminaGhost, this.staminaFill);
-    const label = document.createElement("span");
-    label.className = "stamina-label";
-    label.textContent = "Stamina";
-    this.stamina.append(label, track);
-    stage.append(this.stamina);
     this.toasts.className = "toasts";
     this.toasts.setAttribute("role", "status");
     stage.append(this.box, this.help, this.perf, this.toasts);
@@ -84,14 +66,6 @@ export class Hud {
   }
 
   update(dt: number, p: Player, fps: number, physicsMs: number, people: number, paused: boolean): void {
-    // the stamina bar moves every frame (smooth); the ghost holds a moment, then slides down to it
-    const st = p.stamina.value;
-    this.ghost = st >= this.ghost ? st : Math.max(st, this.ghost - dt * 0.35);
-    this.staminaFill.style.transform = `scaleX(${st})`;
-    this.staminaGhost.style.transform = `scaleX(${this.ghost})`;
-    this.stamina.classList.toggle("low", st < 0.3);
-    this.stamina.classList.toggle("winded", p.stamina.winded);
-    this.stamina.setAttribute("aria-valuenow", String(Math.round(st * 100)));
     const b = p.body, m = p.move;
     const speed = Math.hypot(b.velocity.x, b.velocity.z);
     const want = p.wantSpeed;

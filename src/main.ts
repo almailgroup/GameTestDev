@@ -80,7 +80,6 @@ async function start(): Promise<void> {
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
-  player.stamina.settings = settings.stamina;
   scene.add(player.character.root);
 
   const crowd = new Crowd(scene, assets, world);
@@ -217,8 +216,6 @@ async function start(): Promise<void> {
   // (a generous reach and a wide cone: GTA-style help, so someone beside you still gets hit)
   player.aim = (from, fwd, reach) => crowd.aim(from, fwd, reach, 2.2, 1.45)?.point ?? null;
   player.onPunch = (fist, dir, impulse, elbow) => {
-    // tired, punches land softer
-    impulse *= player.stamina.strength;
     const side = player.punch.name;
     const hit = crowd.strike(fist, dir, impulse, player.character.root.position, settings.fight, elbow);
     if (hit) {
