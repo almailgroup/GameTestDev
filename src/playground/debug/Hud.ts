@@ -110,6 +110,7 @@ export class Hud {
     const row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
     this.rows.innerHTML =
       row("Doing", `<b>${paused ? "Paused · " : ""}${p.active ? `physics: ${p.active.state}` : p.action === "sprint" ? "run" : p.action}</b>`) +
+      (p.matcher && p.isMatching ? row("Clip", `<small>${p.matcher.clipName.replace(/^M_Neutral_/, "")} @ ${p.matcher.time.toFixed(2)} s</small>`) : "") +
       row("Speed", `${speed.toFixed(2)} m/s <small>(${(speed * 3.6).toFixed(1)} km/h)</small>`) +
       row("Gaits", `walk ${p.gaits.walk.toFixed(2)} · run ${p.gaits.sprint.toFixed(2)} m/s`) +
       row("Ground", `${b.ground === "ground" ? "standing" : b.ground === "steep" ? "too steep" : `in the air ${p.airTime.toFixed(2)} s`} · slope ${slope}`) +

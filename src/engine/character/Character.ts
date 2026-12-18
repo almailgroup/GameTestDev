@@ -215,6 +215,24 @@ export class Character {
   }
 
   /**
+   * Show a clip at exactly `time` (s): the caller moves the time on (motion matching does). A new
+   * clip, or a jump within this one, blends in from the pose as it was over `fade` seconds.
+   */
+  playAt(name: string, time: number, fade = 0.2, jumped = false): void {
+    const clip = this.assets.clips.get(name);
+    if (!clip) return;
+    if (name !== this.currentName || !this.current || this.blendPair) {
+      this.play(name, fade, 0, time);
+      // (the caller keeps the time inside the clip: never let the mixer finish it)
+      this.current?.setLoop(THREE.LoopRepeat, Infinity);
+    } else if (jumped && fade > 0) this.transition(fade);
+    if (this.current) {
+      this.current.timeScale = 0;
+      this.current.time = Math.min(Math.max(0, time), Math.max(0, clip.duration - 1e-4));
+    }
+  }
+
+  /**
    * Two looping clips blended by `w` (0 = all `a`, 1 = all `b`), both at the same point of the step:
    * `phase` (0 … 1) counts cycles from the left foot's furthest reach forward, so the feet of the two
    * clips move together and the blend never mixes a left step with a right one. The caller moves

@@ -1,0 +1,219 @@
+import * as THREE from "three";
+import { DIMS, MotionDatabase, rigOf, rootAt, FUTURE } from "./Database";
+import { moveSpring, turnSpring, wrapAngle, type Mover, type Turner } from "./Spring";
+
+/**
+ * Motion matching, as Unreal's Game Animation Sample moves its characters: there's no state machine
+ * picking "start", "loop", "stop" or "turn". Instead a simple simulation says where the controls
+ * want the character to be over the next second (springs on its velocity and facing), and ten times
+ * a second the database is searched for the frame whose own next second goes there most like that,
+ * from a pose most like the one now. The clip plays on from that frame, and its own root motion
+ * moves the character (pulled gently toward the simulation, so the controls are always obeyed).
+ *
+ * Everything here is in metres and radians in the world; the database is in the skeleton's own
+ * units, so a body `scale` times bigger covers `scale` times the ground.
+ */
+
+export interface MatchTuning {
+  /** how quickly the simulated velocity reaches what's asked for (half-life, s) */
+  moveHalflife: number;
+  /** how quickly the simulated facing turns to what's asked for (half-life, s) */
+  turnHalflife: number;
+  /** seconds between searches */
+  searchEvery: number;
+  /** how much better (in cost) another frame must be to leave the one playing */
+  stickiness: number;
+  /** how quickly the body is drawn to the simulation (half-life, s) */
+  pullHalflife: number;
+  /** how quickly the body's facing is drawn to the simulation's (half-life, s) */
+  turnPullHalflife: number;
+  /** furthest the simulation may get ahead of the body (m, before scaling) */
+  maxGap: number;
+  /** blend time when the search jumps to another frame (s) */
+  blend: number;
+}
+
+export const MATCH: MatchTuning = {
+  moveHalflife: 0.22,
+  turnHalflife: 0.16,
+  searchEvery: 0.1,
+  stickiness: 0.05,
+  pullHalflife: 0.25,
+  turnPullHalflife: 0.18,
+  maxGap: 0.45,
+  blend: 0.25,
+};
+
+/** the clips standing locomotion is matched from */
+export function locomotionClips(clips: Iterable<THREE.AnimationClip>): THREE.AnimationClip[] {
+  const out: THREE.AnimationClip[] = [];
+  for (const c of clips) {
+    const d = c.userData as { source?: string; folder?: string };
+    if (d.source !== "ue-gasp" || !c.name.startsWith("M_Neutral_")) continue;
+    const folder = d.folder ?? "";
+    if (!/^(Idle|Walk|Run|Sprint)/.test(folder) && !/^M_Neutral_(Stand|Walk|Run|Sprint|Transition)_/.test(c.name)) continue;
+    // standing only (crouching is its own set), and no idle fidgets (they'd be picked at random)
+    if (/Crouch|Idle_Break|Idle_turn/.test(c.name)) continue;
+    out.push(c);
+  }
+  return out;
+}
+
+const cache = new WeakMap<object, MotionDatabase | null>();
+
+/** The standing-locomotion database for a set of clips (built once, shared by every character). */
+export function locomotionDatabase(clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D): MotionDatabase | null {
+  if (cache.has(clips)) return cache.get(clips)!;
+  const use = locomotionClips(clips.values());
+  const db = use.length > 20 ? new MotionDatabase(use, rigOf(skeleton)) : null;
+  cache.set(clips, db);
+  return db;
+}
+
+export interface RootStep {
+  /** the body's move this step (world, m) */
+  dx: number;
+  dz: number;
+  /** its turn this step (rad) */
+  dyaw: number;
+}
+
+const r0 = { x: 0, z: 0, yaw: 0 }, r1 = { x: 0, z: 0, yaw: 0 };
+
+export class MotionMatcher {
+  /** the clip playing (index in the database), and how far into it (s) */
+  clip = -1;
+  time = 0;
+  /** the clip's time before the last step, and whether that step jumped (for drawing in between) */
+  prevTime = 0;
+  jumped = true;
+  /** bumped each time the search moves to another frame */
+  jumps = 0;
+  readonly sim: Mover = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0 };
+  readonly face: Turner = { yaw: 0, w: 0 };
+  /** what the last search cost (lower is a better match) */
+  cost = 0;
+  tuning = MATCH;
+  private since = Infinity;
+  private readonly query = new Float32Array(DIMS);
+  private lastGoal = { vx: 0, vz: 0, yaw: 0 };
+
+  constructor(readonly db: MotionDatabase) {}
+
+  get clipName(): string {
+    return this.clip >= 0 ? this.db.clips[this.clip]!.name : "";
+  }
+
+  /** Start over at (x, z) facing `yaw`, standing still, playing `clip` (or the first idle). */
+  reset(x: number, z: number, yaw: number, vx = 0, vz = 0, clip?: string): void {
+    Object.assign(this.sim, { x, z, vx, vz, ax: 0, az: 0 });
+    Object.assign(this.face, { yaw, w: 0 });
+    const idle = clip ?? this.db.clips.find(c => /Stand_Idle_Loop/.test(c.name))?.name ?? this.db.clips[0]!.name;
+    this.clip = this.db.byName.get(idle) ?? 0;
+    this.time = this.prevTime = 0;
+    this.since = Infinity;
+    this.jumped = true;
+  }
+
+  /** how fast (m/s, skeleton units) a clip's root goes on average */
+  clipSpeed(name: string): number {
+    const i = this.db.byName.get(name);
+    if (i === undefined) return 0;
+    const c = this.db.clips[i]!;
+    const a = rootAt(c, 0), b = rootAt(c, c.n - 1);
+    return Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1e-3, (c.n - 1) / c.fps);
+  }
+
+  /**
+   * One fixed step. `body` is where the character is now; `goal` the velocity (m/s, world) and
+   * facing the controls ask for. Writes how the clip's root moves the body this step into `out`,
+   * already pulled toward the simulation.
+   */
+  step(dt: number, body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, out: RootStep): RootStep {
+    const t = this.tuning, db = this.db;
+    // the simulation: where the controls would take a body that obeyed them perfectly
+    moveSpring(this.sim, goal.vx, goal.vz, t.moveHalflife, dt, this.sim);
+    turnSpring(this.face, goal.yaw, t.turnHalflife, dt, this.face);
+    // ...but never far from where the body really is (a wall stops the body, not the simulation)
+    const gx = this.sim.x - body.x, gz = this.sim.z - body.z, gap = Math.hypot(gx, gz), most = t.maxGap * scale;
+    if (gap > most) { this.sim.x = body.x + (gx / gap) * most; this.sim.z = body.z + (gz / gap) * most; }
+
+    // search: every so often, at once when the controls change sharply, and before a clip runs out
+    this.since += dt;
+    const info = this.clip >= 0 ? db.clips[this.clip]! : null;
+    const ending = info && !info.loops && this.time > info.duration - 0.25;
+    const changed = Math.hypot(goal.vx - this.lastGoal.vx, goal.vz - this.lastGoal.vz) > 0.5 * scale
+      || Math.abs(wrapAngle(goal.yaw - this.lastGoal.yaw)) > 0.6;
+    this.jumped = false;
+    if (this.clip < 0 || this.since >= t.searchEvery || ending || (changed && this.since > 0.03)) {
+      this.since = 0;
+      this.lastGoal = { ...goal };
+      this.search(body, goal, scale, !!ending);
+    }
+
+    // play on, and move the body as the clip's root moves
+    const c = db.clips[this.clip]!;
+    this.prevTime = this.time;
+    const f0 = this.time * c.fps;
+    let t1 = this.time + dt;
+    rootAt(c, f0, r0);
+    rootAt(c, t1 * c.fps, r1);
+    if (c.loops) t1 %= c.duration;
+    else t1 = Math.min(t1, c.duration);
+    this.time = t1;
+    // the clip's move, in its own frame at the start of the step, then into the world by the body's facing
+    const lx = r1.x - r0.x, lz = r1.z - r0.z;
+    const cs = Math.cos(r0.yaw), sn = Math.sin(r0.yaw);
+    const fx = lx * cs - lz * sn, fz = lx * sn + lz * cs;
+    const bc = Math.cos(body.yaw), bs = Math.sin(body.yaw);
+    let dx = (fx * bc + fz * bs) * scale;
+    let dz = (-fx * bs + fz * bc) * scale;
+    let dyaw = wrapAngle(r1.yaw - r0.yaw);
+    // drawn gently toward the simulation (the controls win in the end; the clip says how to get there)
+    const k = 1 - Math.exp((-Math.LN2 * dt) / t.pullHalflife);
+    dx += (this.sim.x - (body.x + dx)) * k;
+    dz += (this.sim.z - (body.z + dz)) * k;
+    const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
+    dyaw += wrapAngle(this.face.yaw - (body.yaw + dyaw)) * kt;
+    out.dx = dx;
+    out.dz = dz;
+    out.dyaw = dyaw;
+    return out;
+  }
+
+  private search(body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, force: boolean): void {
+    const db = this.db, q = this.query;
+    const current = this.clip >= 0 ? db.row(this.clip, this.time) : -1;
+    // the pose now: the frame playing's own (feet, their speeds, the hips' speed)
+    if (current >= 0) for (let d = 12; d < DIMS; d++) q[d] = db.features[current * DIMS + d]!;
+    // where the simulation goes over the next second, seen from the body
+    const m = { ...this.sim }, f = { ...this.face };
+    let at = 0;
+    const bc = Math.cos(body.yaw), bs = Math.sin(body.yaw);
+    FUTURE.forEach((k, i) => {
+      const step = k / 30 - at;
+      at = k / 30;
+      moveSpring(m, goal.vx, goal.vz, this.tuning.moveHalflife, step, m);
+      turnSpring(f, goal.yaw, this.tuning.turnHalflife, step, f);
+      const wx = (m.x - body.x) / scale, wz = (m.z - body.z) / scale;
+      q[i * 2] = db.norm(i * 2, wx * bc - wz * bs);
+      q[i * 2 + 1] = db.norm(i * 2 + 1, wx * bs + wz * bc);
+      const a = f.yaw - body.yaw;
+      q[6 + i * 2] = db.norm(6 + i * 2, Math.sin(a));
+      q[6 + i * 2 + 1] = db.norm(7 + i * 2, Math.cos(a));
+    });
+    const r = db.search(q, current);
+    this.cost = r.currentCost;
+    if (r.row < 0) return;
+    const ci = db.clipOf[r.row]!;
+    const ct = (r.row - db.clips[ci]!.start) / db.clips[ci]!.fps;
+    // already there (the same clip, a moment away): carry on
+    if (ci === this.clip && Math.abs(ct - this.time) < 0.2) return;
+    if (!force && r.cost > r.currentCost - this.tuning.stickiness) return;
+    this.cost = r.cost;
+    this.clip = ci;
+    this.time = ct;
+    this.jumped = true;
+    this.jumps++;
+  }
+}

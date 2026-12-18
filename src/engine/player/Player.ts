@@ -20,6 +20,7 @@ import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle"
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
+import { MATCH, locomotionDatabase, MotionMatcher, type RootStep } from "../motion/Matcher";
 import {
   TUNING, gaitFor, gaitSpeeds, jumpSpeed, leanStep, moveStep, newMoveState, playRate, wantedSpeed,
   type Gait, type GaitSpeeds, type MoveState, type Tuning,
@@ -215,6 +216,19 @@ export class Player {
   private smoothY = 0;
   private ikWeight = 1;
   private readonly start: THREE.Vector3;
+  /**
+   * Motion matching (as Unreal's Game Animation Sample): standing, walking, running, their starts,
+   * stops, turns and pivots, picked from every clip by where the controls are taking you. Off, the
+   * older blend of a walk and a run plays instead.
+   */
+  motionMatching = true;
+  readonly matcher: MotionMatcher | null;
+  /** the matcher has the body this step (on the ground, nothing else going on) */
+  private matching = false;
+  private matchShown = -1;
+  private readonly rootStep: RootStep = { dx: 0, dz: 0, dyaw: 0 };
+  private prevHeading = 0;
+  private alpha = 1;
 
   constructor(assets: CharacterAssets, private readonly world: PhysicsWorld, params: BodyParams, start: THREE.Vector3, heading = 0) {
     this.character = new Character(assets, params);
@@ -231,6 +245,9 @@ export class Player {
     c.root.position.copy(start);
     c.root.rotation.y = heading;
     this.rag = this.makeBody();
+    const db = locomotionDatabase(assets.clips, assets.bodies.male.scene);
+    this.matcher = db ? new MotionMatcher(db) : null;
+    this.prevHeading = heading;
   }
 
   /** the physics body for this character, following the animation */
@@ -506,6 +523,8 @@ export class Player {
     this.move.vx = this.move.vz = 0;
     this.move.leanFwd = this.move.leanSide = 0;
     if (heading !== undefined) this.move.heading = heading;
+    this.prevHeading = this.move.heading;
+    this.matching = false;
     this.prev.copy(at);
     this.cur.copy(at);
     this.smoothY = at.y;
@@ -518,6 +537,7 @@ export class Player {
   /** One fixed physics step. */
   fixedStep(dt: number): void {
     const b = this.body, m = this.move, c = this.character;
+    this.prevHeading = m.heading;
     this.rag.settings = this.reflexes;
     if (this.active) {
       this.rag.step(dt);
@@ -571,7 +591,24 @@ export class Player {
     const wx = amount > 0 ? (this.intent.x / amount) * speed : 0;
     const wz = amount > 0 ? (this.intent.z / amount) * speed : 0;
 
-    const acc = moveStep(m, wx, wz, dt, { mass: c.mass, weight: c.params.weight }, this.gaits, grounded || this.sinceGround < COYOTE, this.tuning);
+    // on the ground with nothing else going on, the matcher moves the body (by its clips' own motion)
+    const mm = this.matcher;
+    const matching = !!mm && this.motionMatching && grounded && !this.crouched && !this.punch.busy
+      && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
+    if (matching && mm) {
+      if (!this.matching) mm.reset(b.position.x, b.position.z, m.heading, m.vx, m.vz, this.matchStart());
+      const amount2 = Math.hypot(wx, wz);
+      const yaw = amount2 > 0.05 ? Math.atan2(wx, wz) : mm.face.yaw;
+      mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx, vz: wz, yaw }, c.scale, this.rootStep);
+      m.vx = this.rootStep.dx / dt;
+      m.vz = this.rootStep.dz / dt;
+      m.heading = Math.atan2(Math.sin(m.heading + this.rootStep.dyaw), Math.cos(m.heading + this.rootStep.dyaw));
+      // the clips lean as a body does: no extra lean on top
+      m.leanFwd *= Math.exp(-dt / 0.1);
+      m.leanSide *= Math.exp(-dt / 0.1);
+    }
+    this.matching = matching;
+    const acc = matching ? { ax: 0, az: 0 } : moveStep(m, wx, wz, dt, { mass: c.mass, weight: c.params.weight }, this.gaits, grounded || this.sinceGround < COYOTE, this.tuning);
     // punching someone: square up to them, and step in if they're just out of reach
     if (this.punch.busy && this.aimPoint) {
       const want = Math.atan2(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z);
@@ -585,7 +622,7 @@ export class Player {
         m.vz = Math.cos(want) * v;
       }
     }
-    leanStep(m, acc.ax, acc.az, dt, this.gaits, this.world.gravity, this.tuning);
+    if (!matching) leanStep(m, acc.ax, acc.az, dt, this.gaits, this.world.gravity, this.tuning);
 
     // jumping at something you can climb: climb it instead
     if (this.jumpBuffer > 0 && grounded && this.gettingUp <= 0 && this.tryTraverse()) {
@@ -712,7 +749,9 @@ export class Player {
     if (b.ground === "ground" && !this.traverse && Math.abs(y - this.smoothY) < 0.5) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / 0.07));
     else this.smoothY = y;
     c.root.position.set(x, this.smoothY, z);
-    c.root.rotation.y = m.heading;
+    const turn = Math.atan2(Math.sin(m.heading - this.prevHeading), Math.cos(m.heading - this.prevHeading));
+    c.root.rotation.y = this.prevHeading + turn * alpha;
+    this.alpha = alpha;
     // leaning into a turn tips the whole body over the feet; leaning into speeding up or slowing
     // down bends at the hips (below, after the animation), so the feet stay where they are
     c.body.rotation.set(0, 0, -m.leanSide);
@@ -858,6 +897,23 @@ export class Player {
     }
     this.dropRate = 0;
     this.gait = gaitFor(speed, this.gaits, this.gait, this.jog);
+    const mm = this.matcher;
+    if (this.matching && mm && mm.clip >= 0) {
+      this.action = this.gait;
+      // between the last two physics steps, as the body is drawn (unless the search just jumped)
+      const info = mm.db.clips[mm.clip]!;
+      let t = mm.time;
+      if (!mm.jumped) {
+        let d = mm.time - mm.prevTime;
+        if (info.loops && d < 0) d += info.duration;
+        t = mm.prevTime + d * this.alpha;
+        if (info.loops) t %= info.duration;
+      }
+      const jumped = mm.jumps !== this.matchShown;
+      this.matchShown = mm.jumps;
+      c.playAt(info.name, t, MATCH.blend, jumped);
+      return;
+    }
     if (this.override && this.gait === "idle") {
       this.action = "idle";
       c.play(this.override, 0.25);
@@ -897,6 +953,18 @@ export class Player {
     if (!wasStepping) this.stepPhase = START.phase;
     this.stepPhase = (this.stepPhase + cycles * dt) % 1;
     c.blend(this.clips.walk, this.clips.sprint, w, this.stepPhase, 0.12);
+  }
+
+  /** whether motion matching has the body right now */
+  get isMatching(): boolean {
+    return this.matching;
+  }
+
+  /** the clip the matcher starts from when it takes over: standing, or the loop at about this speed */
+  private matchStart(): string | undefined {
+    const v = Math.hypot(this.move.vx, this.move.vz) / Math.max(0.1, this.character.scale);
+    if (v < 0.5) return undefined;
+    return v < 3 ? "M_Neutral_Walk_Loop_F" : "M_Neutral_Run_Loop_F";
   }
 
   dispose(): void {
