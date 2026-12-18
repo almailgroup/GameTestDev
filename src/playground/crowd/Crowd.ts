@@ -384,7 +384,6 @@ export class Crowd {
       if (w.mode === "physical") {
         // the physics moves the body (see physicsStep); here the bones follow it
         const a = w.active!;
-        a.pose();
         a.spot(p);
         if (a.recovered) this.standUp(w);
         else if (a.resting || a.age > 9) this.getUp(w);
@@ -541,6 +540,20 @@ export class Crowd {
   }
 
   /** Move everyone's capsule to where they are now, arriving over `dt` seconds of physics. */
+  /**
+   * Draw the bodies that are physics where they are now: between the last two physics steps, `alpha`
+   * of the way (how far the clock is into the next step), so a fall moves smoothly on screen. Call
+   * after the frame's physics steps.
+   */
+  draw(alpha: number): void {
+    for (const w of this.people) {
+      if (w.mode !== "physical" || !w.active) continue;
+      w.active.spot(w.c.root.position, alpha);
+      w.c.root.updateMatrixWorld(true);
+      w.active.pose(alpha);
+    }
+  }
+
   syncBodies(dt: number): void {
     if (!this.world || dt <= 0) return;
     const q = { x: 0, y: 0, z: 0, w: 1 };

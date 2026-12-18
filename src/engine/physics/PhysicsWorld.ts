@@ -186,6 +186,14 @@ export class PhysicsWorld {
   step(dt: number): void {
     this.touchedNow.clear();
     this.jolt.Step(dt, 1);
+    for (const f of this.stepped) f();
+  }
+
+  private readonly stepped = new Set<() => void>();
+  /** Call `f` after every step (to remember where things were, for drawing between steps). Returns how to stop. */
+  onStep(f: () => void): () => void {
+    this.stepped.add(f);
+    return () => this.stepped.delete(f);
   }
 
   /** A box, `size` being its full width, height and depth, centred on `pos`. */

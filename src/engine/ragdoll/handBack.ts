@@ -28,6 +28,40 @@ export function getUpClip(c: Character, a: ActiveRagdoll, mixamo = true): GetUpC
   return GET_UPS.old;
 }
 
+/**
+ * The bones' world turn as last drawn, before a hand-back changes anything; `keepDrawn` puts back
+ * those the ragdoll doesn't move (neck, spine between parts, clavicles, fingers), which otherwise take
+ * the new clip's pose at once and snap (the head by tens of degrees in one frame). The recovery blend
+ * then starts from exactly what was on screen.
+ */
+interface Drawn { q: Map<THREE.Bone, THREE.Quaternion>; pelvis: THREE.Vector3 }
+function drawn(c: Character): Drawn {
+  c.root.updateMatrixWorld(true);
+  const q = new Map<THREE.Bone, THREE.Quaternion>();
+  for (const b of c.boneMap.values()) q.set(b, b.getWorldQuaternion(new THREE.Quaternion()));
+  return { q, pelvis: c.bone("pelvis")!.getWorldPosition(new THREE.Vector3()) };
+}
+
+/**
+ * Put every bone back exactly as it was last drawn (world turn, and the pelvis's world place), under
+ * the root's new place and heading. The ragdoll may have stepped on since that frame was drawn, so
+ * posing from the physics here would show a slightly different body (a whole-body twitch); the
+ * recovery blend must start from what was on screen.
+ */
+function keepDrawn(c: Character, was: Drawn): void {
+  const pq = new THREE.Quaternion();
+  const pelvis = c.bone("pelvis")!;
+  c.root.updateMatrixWorld(true);
+  if (pelvis.parent) pelvis.position.copy(pelvis.parent.worldToLocal(was.pelvis.clone()));
+  // parents before children (the map is in the skeleton's order)
+  for (const [b, q] of was.q) {
+    if (!b.parent) continue;
+    b.parent.getWorldQuaternion(pq);
+    b.quaternion.copy(pq.invert().multiply(q));
+    b.updateMatrixWorld(true);
+  }
+}
+
 /** How long a get-up clip takes, in seconds. */
 export function getUpTime(g: GetUpClip): number {
   return (g.end - g.from) / g.rate;
@@ -35,9 +69,9 @@ export function getUpTime(g: GetUpClip): number {
 
 /** Lying down: line the get-up clip's lying body up with the ragdoll's, and start it. Returns the heading. */
 export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS.old): number {
-  const r = a.ragdoll;
-  const pelvis = r.where("pelvis", new THREE.Vector3());
-  const head = r.where("head", new THREE.Vector3());
+  const was = drawn(c);
+  const pelvis = was.pelvis.clone();
+  const head = c.bone("Head")!.getWorldPosition(new THREE.Vector3());
   const floor = a.spot(new THREE.Vector3()).y;
   c.root.rotation.set(0, 0, 0);
   c.body.rotation.set(0, 0, 0);
@@ -55,7 +89,7 @@ export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS
   c.root.position.x += pelvis.x - cp.x;
   c.root.position.z += pelvis.z - cp.z;
   c.root.updateMatrixWorld(true);
-  a.pose();
+  keepDrawn(c, was);
   c.recoverFrom(0.45);
   return heading;
 }
@@ -63,6 +97,7 @@ export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS
 /** Still on its feet: stand the character where the body stands, playing `idle`. Returns the heading. */
 export function standFrom(c: Character, a: ActiveRagdoll, idle = "Idle_Loop"): number {
   const heading = a.heading;
+  const was = drawn(c);
   a.spot(c.root.position);
   c.root.rotation.set(0, heading, 0);
   c.body.rotation.set(0, 0, 0);
@@ -70,7 +105,7 @@ export function standFrom(c: Character, a: ActiveRagdoll, idle = "Idle_Loop"): n
   c.root.updateMatrixWorld(true);
   c.play(idle, 0);
   c.update(0);
-  a.pose();
+  keepDrawn(c, was);
   c.recoverFrom(0.35);
   return heading;
 }

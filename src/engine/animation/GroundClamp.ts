@@ -31,6 +31,8 @@ export class GroundClamp {
   /** how far the body is lifted now, m (eases back down) */
   private lift = 0;
   private applied = 0;
+  /** how far each limb is being lifted now: eases in (a limb doesn't jump out of the floor in one frame) */
+  private limbUp = LIMBS.map(() => 0);
 
   constructor(private readonly c: Character) {}
 
@@ -69,7 +71,8 @@ export class GroundClamp {
       c.root.updateMatrixWorld(true);
     }
     // hands and feet: bend the limb so they rest on the ground
-    for (const limb of LIMBS) {
+    for (let li = 0; li < LIMBS.length; li++) {
+      const limb = LIMBS[li]!;
       const a = c.bone(limb.a), b = c.bone(limb.b), end = c.bone(limb.end);
       if (!a || !b || !end) continue;
       let up = 0;
@@ -79,6 +82,12 @@ export class GroundClamp {
         bone.getWorldPosition(P);
         up = Math.max(up, groundAt(P.x, P.z, P.y) + clr * k - P.y);
       }
+      // ease towards it (about 50 ms): a hand that slips under the floor comes out over a few frames
+      // instead of the arm snapping, and eases back once it's clear
+      const was = this.limbUp[li]!;
+      up = Math.max(0, up);
+      this.limbUp[li] = was + (up - was) * Math.min(1, dt / 0.05);
+      up = this.limbUp[li]!;
       if (up <= 1e-4) continue;
       end.getWorldQuaternion(QE);
       end.getWorldPosition(T).y += up;

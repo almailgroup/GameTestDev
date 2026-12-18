@@ -21,7 +21,7 @@ export const BALLS: Record<"light" | "heavy", BallKind> = {
   heavy: { name: "medicine ball", mass: 6, radius: 0.17, speed: 13, color: 0x8a4b2a },
 };
 
-interface Ball { body: Body; mesh: THREE.Mesh; age: number; kind: BallKind; v: THREE.Vector3; hits: number }
+interface Ball { body: Body; mesh: THREE.Mesh; age: number; kind: BallKind; v: THREE.Vector3; hits: number; p0: THREE.Vector3; p1: THREE.Vector3 }
 
 /** at most this many balls about at once (the oldest goes) */
 const MAX = 24;
@@ -50,7 +50,7 @@ export class Balls {
     mesh.castShadow = true;
     mesh.position.copy(at);
     this.group.add(mesh);
-    this.balls.push({ body, mesh, age: 0, kind, v: d.clone(), hits: 0 });
+    this.balls.push({ body, mesh, age: 0, kind, v: d.clone(), hits: 0, p0: at.clone(), p1: at.clone() });
     while (this.balls.length > MAX) this.drop(this.balls[0]!);
     return kind.mass * kind.speed;
   }
@@ -74,7 +74,15 @@ export class Balls {
         onImpact(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), b.kind.radius, new THREE.Vector3(-dvx * m, -dvy * m, -dvz * m), b.v.clone());
       }
       b.v.copy(v);
+      this.world.read(b.body, this.pos, this.rot);
+      b.p0.copy(b.p1);
+      b.p1.set(this.pos.x, this.pos.y, this.pos.z);
     }
+  }
+
+  /** Draw each ball between the last two physics steps (`alpha` of the way), so they fly smoothly. */
+  draw(alpha: number): void {
+    for (const b of this.balls) b.mesh.position.lerpVectors(b.p0, b.p1, THREE.MathUtils.clamp(alpha, 0, 1));
   }
 
   /** The balls in the air and moving, for people to see coming. */

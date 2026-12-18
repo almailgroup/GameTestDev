@@ -550,6 +550,7 @@ export class ActiveRagdoll {
    * `overlay`). `dt` is the frame's time, for how fast each bone is going.
    */
   track(dt: number): void {
+    this.overlayIn = Math.min(1, this.overlayIn + dt / 0.6);
     if (this.state !== "animated") return;
     const r = this.ragdoll, P = new THREE.Vector3(), R = new THREE.Quaternion(), inv = new THREE.Quaternion();
     r.parts[0]!.bone.updateWorldMatrix(true, true);
@@ -593,6 +594,7 @@ export class ActiveRagdoll {
       f.s = 1;
       f.given = false;
     });
+    r.freshStart();
   }
 
   /** The next `track` puts the body straight where the animation is (after the character jumped somewhere). */
@@ -610,7 +612,13 @@ export class ActiveRagdoll {
     this.grace = grace;
     for (const f of this.follows) { f.s = 0.25; f.given = false; }
     this.fresh = true;
+    // the character's own recovery blend shows the way back from where the body lay; the knock
+    // overlay comes in after it, or the two would show the same thing twice (and jump)
+    this.overlayIn = 0;
   }
+
+  /** 0 … 1: how much of the knock overlay to draw (fades in after the body is handed back) */
+  private overlayIn = 1;
 
   /** The reflexes take over from the animation: on its feet (balance), or falling, from right where it is. */
   takeOver(state: Exclude<Reflex, "animated">, stun = 0): void {
@@ -743,7 +751,7 @@ export class ActiveRagdoll {
    * is, by how far that part has been knocked off course. Call after `track`; `undoOverlay` puts the
    * animation's pose back (before the next animation update).
    */
-  overlay(): void {
+  overlay(alpha?: number): void {
     if (this.state !== "animated" || !this.tracked) return;
     const r = this.ragdoll;
     if (this.follows.every(f => f.s > 0.995)) return;
@@ -759,8 +767,9 @@ export class ActiveRagdoll {
     // parents first (the parts are in that order)
     r.parts.forEach((p, i) => {
       const f = this.follows[i]!;
-      r.boneAt(p, P, R);
-      const k = 1 - f.s;
+      r.drawnBoneAt(p, P, R, alpha);
+      const ease = this.overlayIn * this.overlayIn * (3 - 2 * this.overlayIn);
+      const k = (1 - f.s) * ease;
       const want = anim[i]!.slerp(R, k);
       const parent = p.bone.parent;
       if (!parent) return;
@@ -926,9 +935,9 @@ export class ActiveRagdoll {
     void dt;
   }
 
-  /** Put the character's bones where the body is (call when drawing). */
-  pose(): void {
-    this.ragdoll.pose();
+  /** Put the character's bones where the body is (call when drawing; `alpha`: how far the clock is between the last physics step and the next). */
+  pose(alpha?: number): void {
+    this.ragdoll.pose(alpha);
   }
 
   /** how high the hips are standing, m */
@@ -937,8 +946,8 @@ export class ActiveRagdoll {
   }
 
   /** The floor under the hips: where to stand the character when it's handed back. */
-  spot(out: THREE.Vector3): THREE.Vector3 {
-    this.ragdoll.where("pelvis", out);
+  spot(out: THREE.Vector3, alpha = 1): THREE.Vector3 {
+    this.ragdoll.drawnAt("pelvis", alpha, out);
     out.y = this.floor(out);
     return out;
   }

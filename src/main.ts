@@ -313,6 +313,8 @@ async function start(): Promise<void> {
     // draw, smoothed between the last two physics steps
     const alpha = paused ? 1 : acc / STEP;
     player.frame(animDt, alpha, course.ground);
+    crowd.draw(alpha);
+    balls.draw(alpha);
     const p = player.character.root.position;
     follow.update(raw, p, player.params.height / 100, course.solids);
     const cp = chosen.c.root.position;

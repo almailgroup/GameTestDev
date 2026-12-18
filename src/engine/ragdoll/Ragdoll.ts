@@ -386,6 +386,17 @@ export class Ragdoll {
     rot.copy(wq).multiply(p.boneQ);
   }
 
+  /** Where a part's bone is drawn: between the last two physics steps (`alpha` of the way). */
+  drawnBoneAt(p: Part, pos: THREE.Vector3, rot: THREE.Quaternion, alpha = this.lastAlpha): void {
+    if (!this.unsubscribe) { this.record(true); this.unsubscribe = this.world.onStep(() => this.record(false)); }
+    const h = this.hist[this.parts.indexOf(p)];
+    if (!h) { this.boneAt(p, pos, rot); return; }
+    const a = THREE.MathUtils.clamp(alpha, 0, 1);
+    const wq = new THREE.Quaternion().slerpQuaternions(h.q0, h.q1, a);
+    pos.copy(p.boneP).applyQuaternion(wq).add(A.lerpVectors(h.p0, h.p1, a));
+    rot.copy(wq).multiply(p.boneQ);
+  }
+
   /** The part nearest a point (where a blow landed). */
   nearest(p: V3): Part {
     let best = this.parts[0]!, d = Infinity;
@@ -417,12 +428,56 @@ export class Ragdoll {
     this.still = fastest < 0.25 ? this.still + dt : 0;
   }
 
-  /** Put the bones where the parts are. Bones between parts keep their own turn. */
-  pose(): void {
+  /**
+   * Each part where it was after the last two physics steps, so it can be drawn between them. The
+   * physics steps at a fixed 60 Hz and the screen draws at its own rate: drawn at the last step, a body
+   * jerks (a frame with no step stands still, one with two jumps). Drawn between steps by how far the
+   * clock is into the next one, it moves smoothly.
+   */
+  private hist: { p0: THREE.Vector3; q0: THREE.Quaternion; p1: THREE.Vector3; q1: THREE.Quaternion }[] = [];
+  private unsubscribe: (() => void) | null = null;
+
+  /** After a step (or with `fresh`, after a teleport: no blending across it). */
+  private record(fresh: boolean): void {
+    if (this.hist.length !== this.parts.length) {
+      this.hist = this.parts.map(() => ({ p0: new THREE.Vector3(), q0: new THREE.Quaternion(), p1: new THREE.Vector3(), q1: new THREE.Quaternion() }));
+      fresh = true;
+    }
+    this.parts.forEach((p, i) => {
+      const h = this.hist[i]!;
+      if (!fresh) { h.p0.copy(h.p1); h.q0.copy(h.q1); }
+      const r = p.body.GetRotation(), t = p.body.GetPosition();
+      h.q1.set(r.GetX(), r.GetY(), r.GetZ(), r.GetW());
+      h.p1.set(t.GetX(), t.GetY(), t.GetZ());
+      if (fresh) { h.p0.copy(h.p1); h.q0.copy(h.q1); }
+    });
+  }
+
+  /** Forget the last step (the parts were just put somewhere: don't draw them sliding there). */
+  freshStart(): void {
+    this.record(true);
+  }
+
+  /** where a part is drawn, `alpha` (0 … 1) of the way from the step before last to the last */
+  drawnAt(name: string, alpha: number, out: THREE.Vector3): THREE.Vector3 {
+    const i = this.parts.findIndex(p => p.def.name === name);
+    const h = this.hist[i];
+    if (!h) return this.where(name, out);
+    return out.lerpVectors(h.p0, h.p1, alpha);
+  }
+
+  /** Put the bones where the parts are (`alpha` of the way between the last two steps). Bones between parts keep their own turn. */
+  private lastAlpha = 1;
+
+  pose(alpha = this.lastAlpha): void {
+    if (!this.unsubscribe) { this.record(true); this.unsubscribe = this.world.onStep(() => this.record(false)); }
+    const a = THREE.MathUtils.clamp(alpha, 0, 1);
+    this.lastAlpha = a;
     // parents first (PARTS is in that order)
-    for (const p of this.parts) {
-      const wq = quat(p.body);
-      const wpos = pos(p.body);
+    for (let i = 0; i < this.parts.length; i++) {
+      const p = this.parts[i]!, h = this.hist[i]!;
+      const wq = new THREE.Quaternion().slerpQuaternions(h.q0, h.q1, a);
+      const wpos = new THREE.Vector3().lerpVectors(h.p0, h.p1, a);
       const boneWorldQ = wq.clone().multiply(p.boneQ);
       const parent = p.bone.parent;
       if (!parent) continue;
@@ -463,6 +518,8 @@ export class Ragdoll {
   }
 
   dispose(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
     for (const c of this.constraints) this.world.removeConstraint(c);
     this.constraints.length = 0;
     for (const p of this.parts) this.world.remove(p.body);
@@ -476,7 +533,3 @@ function quat(b: Body): THREE.Quaternion {
   return new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW());
 }
 
-function pos(b: Body): THREE.Vector3 {
-  const p = b.GetPosition();
-  return new THREE.Vector3(p.GetX(), p.GetY(), p.GetZ());
-}

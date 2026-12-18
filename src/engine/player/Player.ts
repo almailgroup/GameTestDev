@@ -538,12 +538,14 @@ export class Player {
     if (this.active) {
       // the physics has the body: the bones follow it, the camera follows the hips
       const a = this.active;
-      a.pose();
       // the root (which the camera follows) where the feet would be under the hips: the floor when
-      // lying there, under the body while it's in the air
-      const pelvisY = a.ragdoll.where("pelvis", new THREE.Vector3()).y;
-      a.spot(c.root.position);
+      // lying there, under the body while it's in the air. First, so the bones are posed from it.
+      // Both are drawn between the last two physics steps, so the fall moves smoothly on screen.
+      const pelvisY = a.ragdoll.drawnAt("pelvis", alpha, new THREE.Vector3()).y;
+      a.spot(c.root.position, alpha);
       c.root.position.y = Math.max(c.root.position.y, pelvisY - a.standHeight);
+      c.root.updateMatrixWorld(true);
+      a.pose(alpha);
       this.action = "physical";
       if (a.recovered) this.handBack(false);
       else if (a.resting || a.age > 12) this.handBack(true);
@@ -616,7 +618,7 @@ export class Player {
     }
     // the body chases this pose; where something has knocked it, draw that
     this.rag.track(dt);
-    this.rag.overlay();
+    this.rag.overlay(alpha);
   }
 
   /**
