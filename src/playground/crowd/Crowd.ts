@@ -11,6 +11,7 @@ import { HitSpring } from "../../engine/animation/HitSpring";
 import { LAYER_PEOPLE, type Body, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { PART_SHAPES } from "../../engine/ragdoll/Ragdoll";
 import { ActiveRagdoll, REFLEXES, type ReflexSettings } from "../../engine/ragdoll/ActiveRagdoll";
+import { clipRoot } from "../../engine/motion/clipRoot";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
 import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
@@ -111,6 +112,9 @@ export interface Walker {
   active?: ActiveRagdoll;
   /** seconds until they can be barged into again */
   bumped: number;
+  /** stepping out of the player's way (the sample's avoidance clips), and when they last did */
+  dodge?: { clip: THREE.AnimationClip; t: number; end: number; heading: number };
+  dodged?: number;
   /** where the last blow came from */
   from: THREE.Vector3;
   /** running away from a fight */
@@ -315,6 +319,47 @@ export class Crowd {
   /** do they stand by motion matching (their idle is the sample's) */
   private matchesIdle(w: Walker, cam: THREE.Vector3): boolean {
     return w.idle === this.unreal("Idle_Loop") && this.canMatch(w, cam);
+  }
+
+  /**
+   * Standing still and the player comes right up to them: step out of the way, with the sample's
+   * avoidance clip that moves them most nearly away from the player (Avoidance/avoid_idle_move_*).
+   */
+  private startDodge(w: Walker): boolean {
+    const p = w.c.root.position, s = w.c.scale;
+    const ax = p.x - this.avoid.x, az = p.z - this.avoid.z, d = Math.hypot(ax, az);
+    if (d > 0.95 * s || d < 1e-3 || this.time < (w.dodged ?? -9) + 2.5 || w.watch) return false;
+    // away from the player, in their own frame (+x to their left, +z ahead)
+    const h = w.heading, lx = (ax * Math.cos(h) - az * Math.sin(h)) / d, lz = (ax * Math.sin(h) + az * Math.cos(h)) / d;
+    let best: THREE.AnimationClip | null = null, score = -Infinity;
+    for (const [name, clip] of this.assets.clips) {
+      if (!/^M_Neutral_avoid_idle_move_0_6m_/.test(name)) continue;
+      const e = clipRoot(clip, clip.duration), n = Math.hypot(e.x, e.z);
+      if (n < 1e-3) continue;
+      const sc = (e.x * lx + e.z * lz) / n;
+      if (sc > score) { score = sc; best = clip; }
+    }
+    if (!best) return false;
+    w.dodge = { clip: best, t: 0, end: best.duration - 0.35, heading: h };
+    w.dodged = this.time;
+    w.c.play(best.name, 0.25);
+    return true;
+  }
+
+  private dodgeStep(w: Walker, dt: number): void {
+    const dg = w.dodge!, s = w.c.scale;
+    const a = clipRoot(dg.clip, dg.t);
+    dg.t += dt;
+    const b = clipRoot(dg.clip, dg.t);
+    const lx = (b.x - a.x) * s, lz = (b.z - a.z) * s, h = dg.heading;
+    w.c.root.position.x += lx * Math.cos(h) + lz * Math.sin(h);
+    w.c.root.position.z += -lx * Math.sin(h) + lz * Math.cos(h);
+    w.v = 0;
+    if (dg.t >= dg.end) {
+      w.dodge = undefined;
+      // back to standing by motion matching, from wherever the clip left them
+      w.matching = false;
+    }
   }
 
   /** Replace everyone with `count` new people, from seeds derived from `seed`. */
@@ -548,6 +593,8 @@ export class Crowd {
       if (w.mode === "held") {
         // turn to face the camera
         this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 3);
+      } else if (w.mode === "stand" && (w.dodge || this.startDodge(w))) {
+        this.dodgeStep(w, dt);
       } else if (w.mode === "stand") {
         // watching something (a fight): face it (standing by motion matching: turning on the spot with
         // the sample's turns)
