@@ -14,6 +14,6 @@
   "*M_Neutral_Jump_F_Land_Stand_Heavy_*", "*M_Neutral_Jump_F_Land_Run_Heavy_*", "*M_Neutral_Jump_F_Land_Roll_*"
  ],
  "traversal": [
-  "Traversal/*M_Neutral_Traversal_*"
+  "Traversal/*M_Neutral_Traversal_Mantle_*", "Traversal/*M_Neutral_Traversal_Vault_*", "Traversal/*M_Neutral_Traversal_Hurdle_*"
  ]
 }
