@@ -21,7 +21,7 @@ import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ra
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
 import { MATCH, crouchDatabase, locomotionDatabase, matchDatabase, MotionMatcher, type MoveStyle, type RootStep } from "../motion/Matcher";
 import { rootAt, type MotionDatabase } from "../motion/Database";
-import { jumpSet, landing as landingClip, takeOff, type JumpSet } from "../motion/Jumps";
+import { jumpSet, landing as landingClip, takeOff, type JumpSet, type JumpWay } from "../motion/Jumps";
 import {
   TUNING, gaitFor, gaitSpeeds, jumpSpeed, leanStep, moveStep, newMoveState, playRate, wantedSpeed,
   type Gait, type GaitSpeeds, type MoveState, type Tuning,
@@ -64,6 +64,8 @@ export const UE_CLIPS: Partial<Record<Gait, string>> = { idle: "M_Neutral_Stand_
 export const UE_CROUCH = { idle: "M_Neutral_Crouch_Idle_Loop", walk: "M_Neutral_Crouch_Loop_F" };
 /** landing faster than this (m/s) takes the sample's heavy landing */
 const HEAVY_LANDING = 5.5;
+/** landing faster than this (m/s) while moving: the sample's roll (running) or stumble (walking) */
+const ROLL_LANDING = 6.6;
 const FOOT_A = new THREE.Vector3(), FOOT_B = new THREE.Vector3();
 /** the sample's slide: going into it (from either foot), holding it, and getting up into each gait */
 const SLIDE = {
@@ -679,7 +681,23 @@ export class Player {
     const stanceDb = this.dbFor(this.crouched, aiming);
     // just landed: the landing clip plays through first (its own motion carrying the body on)
     const landDb = this.landing > 0 && this.jumps && this.landName ? this.jumps.db : null;
-    const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy
+    // standing still a while: now and then one of the sample's idle fidgets (weight shifts, a look
+    // round, a stretch), till the controls move you again
+    const quiet = grounded && !aiming && !landDb && Math.hypot(wx, wz) < 0.05 && Math.hypot(m.vx, m.vz) < 0.15 * c.scale && !this.punch.busy && this.gettingUp <= 0;
+    this.stillTime = quiet ? this.stillTime + dt : 0;
+    if (this.idleBreak) {
+      this.idleBreak.t += dt;
+      if (!quiet || this.idleBreak.t > this.idleBreak.end) this.idleBreak = null;
+    } else if (quiet && this.matching && this.stillTime > this.nextBreak) {
+      const pre = `M_${this.style}_`, kind = this.crouched ? "Crouch" : "Stand";
+      const n = 1 + Math.floor(Math.random() * (this.crouched ? 5 : 6));
+      let name = `${pre}${kind}_Idle_Break_v0${n}`;
+      if (c.clipLength(name) <= 0) name = `M_Neutral_${kind}_Idle_Break_v0${n}`;
+      if (c.clipLength(name) > 0) this.idleBreak = { name, t: 0, end: c.clipLength(name) - 0.45 };
+      this.nextBreak = 10 + Math.random() * 14;
+      this.stillTime = 0;
+    }
+    const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy && !this.idleBreak
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
     if (matching && mm && stanceDb) {
       if (landDb && mm.db !== landDb) {
@@ -769,9 +787,9 @@ export class Player {
       if (this.jumps && v > 1.5 && (this.airTime > 0.15 || this.action === "jump" || this.action === "fall")) {
         // the sample's landing for this pace, light or heavy, from the foot that's lower
         const heavy = v > HEAVY_LANDING;
-        this.landName = this.preLand ?? landingClip(this.jumps, Math.hypot(m.vx, m.vz) / Math.max(0.1, c.scale), heavy, this.lowerFoot());
+        this.landName = this.preLand ?? landingClip(this.jumps, Math.hypot(m.vx, m.vz) / Math.max(0.1, c.scale), heavy, this.lowerFoot(), this.jumpWay, v > ROLL_LANDING);
         this.preLand = null;
-        this.landing = heavy ? 0.9 : 0.45;
+        this.landing = /_Land_(Roll|Stumble)_/.test(this.landName) ? 1.5 : heavy ? 0.9 : 0.45;
         this.landTimer = 0;
         this.action = "land";
       } else if (v > HARD_LANDING) {
@@ -834,7 +852,14 @@ export class Player {
     const c = this.character;
     if (this.jumps) {
       // the sample's take-off for this pace, pushing off from the foot that's down
-      const t = takeOff(this.jumps, Math.hypot(this.move.vx, this.move.vz) / Math.max(0.1, c.scale), this.lowerFoot());
+      // (aiming, the way you're moving: the sample's jumps backwards and to each side)
+      const m = this.move, v = Math.hypot(m.vx, m.vz);
+      this.jumpWay = "F";
+      if (this.intent.aim && v > 0.6 * c.scale) {
+        const a = Math.atan2(m.vx, m.vz) - m.heading, fwd = Math.cos(a), left = Math.sin(a);
+        this.jumpWay = fwd > 0.7 ? "F" : fwd < -0.7 ? "B" : left > 0 ? "LL" : "RL";
+      }
+      const t = takeOff(this.jumps, v / Math.max(0.1, c.scale), this.lowerFoot(), this.jumpWay);
       c.play(t.name, 0.12, 1, t.from);
       this.airStart = t.name;
     }
@@ -1001,6 +1026,7 @@ export class Player {
       // walking or running off an edge: into the fall as soon as the ground is clearly gone, so the
       // legs don't go on striding through the air
       if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1) || (this.airTime > 0.05 && this.dropBelow() > 0.45 * c.scale)) {
+        if (this.action !== "jump") this.jumpWay = "F";
         this.action = this.action === "jump" ? "jump" : "fall";
         c.play(this.jumps.fall, 0.35);
       }
@@ -1012,7 +1038,7 @@ export class Player {
         const tHit = (-vDown + Math.sqrt(vDown * vDown + 2 * g * d)) / g;
         if (tHit < 0.16) {
           const vHit = vDown + g * tHit;
-          const name = (this.preLand ??= landingClip(this.jumps, speed / Math.max(0.1, c.scale), vHit > HEAVY_LANDING, this.lowerFoot()));
+          const name = (this.preLand ??= landingClip(this.jumps, speed / Math.max(0.1, c.scale), vHit > HEAVY_LANDING, this.lowerFoot(), this.jumpWay, vHit > ROLL_LANDING));
           c.playAt(name, Math.max(0, (this.jumps.touchdown.get(name) ?? 0) - tHit), 0.1);
         }
       }
@@ -1035,6 +1061,11 @@ export class Player {
       return;
     }
     this.gait = gaitFor(speed, this.gaits, this.gait, this.jog);
+    if (this.idleBreak) {
+      this.action = this.crouched ? "crouch" : "idle";
+      if (c.playing !== this.idleBreak.name) c.play(this.idleBreak.name, 0.45, 1, 0);
+      return;
+    }
     const mm = this.matcher;
     if (this.matching && mm && mm.clip >= 0) {
       this.action = this.crouched ? "crouch" : this.gait;
@@ -1138,6 +1169,12 @@ export class Player {
   private landName: string | null = null;
   /** a slide under way: how long, at what speed, the clip it went in with and the one it gets up with */
   private slide: { t: number; v: number; into: string; out: string | null; outAt?: number } | null = null;
+  /** one of the sample's idle fidgets playing (standing still a while), and when the next may come */
+  private idleBreak: { name: string; t: number; end: number } | null = null;
+  private stillTime = 0;
+  private nextBreak = 12;
+  /** the way the last jump went (aiming, it can be backwards or to a side); stepping off an edge, forward */
+  private jumpWay: JumpWay = "F";
   /** the landing already started in the air, just before touching down */
   private preLand: string | null = null;
   /** the take-off playing, and how long since the jump */
