@@ -4,6 +4,7 @@ import { TUNING, type Tuning } from "../engine/player/locomotion";
 import { PUNCH, type PunchSettings } from "../engine/combat/Punch";
 import { REFLEXES, type ReflexSettings } from "../engine/ragdoll/ActiveRagdoll";
 import { FIGHT, type FightSettings } from "./crowd/Crowd";
+import { FLAG, type FlagSettings } from "./world/flag";
 
 /**
  * Every number the playtest can tune, in one place: movement, feet, camera and gravity. The
@@ -19,13 +20,15 @@ export interface DevSettings {
   fight: FightSettings;
   /** how bodies react when they're physics (hit, tripped, falling) */
   reflexes: ReflexSettings;
+  /** the wind on the flag */
+  flag: FlagSettings;
   /** m/s² */
   gravity: number;
 }
 
 const KEY = "gametestdev.settings.v4";
 
-export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, punch: { ...PUNCH }, fight: { ...FIGHT }, reflexes: { ...REFLEXES }, gravity: 9.81 });
+export const defaults = (): DevSettings => ({ move: { ...TUNING }, feet: { ...FOOT_IK }, camera: { ...CAMERA }, punch: { ...PUNCH }, fight: { ...FIGHT }, reflexes: { ...REFLEXES }, flag: { ...FLAG }, gravity: 9.81 });
 
 /** Copy known numbers from `from` into `into` (ignoring anything unknown or not a number). */
 function merge<T extends object>(into: T, from: unknown): void {
@@ -45,6 +48,7 @@ export function apply(into: DevSettings, from: unknown): void {
   merge(into.punch, f.punch);
   merge(into.fight, f.fight);
   merge(into.reflexes, f.reflexes);
+  merge(into.flag, f.flag);
   if (typeof f.gravity === "number" && f.gravity > 0) into.gravity = f.gravity;
 }
 

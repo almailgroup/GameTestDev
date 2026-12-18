@@ -16,6 +16,7 @@ import { createPanel } from "./playground/ui/panel";
 import { Course } from "./playground/world/course";
 import { buildPlain } from "./playground/world/plain";
 import { BALLS, Balls } from "./playground/world/balls";
+import { Flag } from "./playground/world/flag";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -104,6 +105,7 @@ async function start(): Promise<void> {
   };
 
   const balls = new Balls(world, scene);
+  const flag = new Flag(scene, world, new THREE.Vector3(-3.5, 0, -1.5), settings.flag);
   /**
    * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
    * moving), or from the camera, where it's looking (at crates, at people).
@@ -234,7 +236,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera, flag } });
 
   const timer = new THREE.Timer();
   let acc = 0;
@@ -292,6 +294,8 @@ async function start(): Promise<void> {
     }
     physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
     course.update();
+    flag.gravity = settings.gravity;
+    flag.update(animDt);
     balls.update(animDt);
 
     // draw, smoothed between the last two physics steps

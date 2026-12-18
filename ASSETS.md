@@ -54,3 +54,10 @@ downloads are git-ignored. Check Adobe's current terms before the game ships.
 | `Receive_Punch_To_The_Face` | Receive Punch To The Face |
 | `Stand_Up` | Stand Up (from lying on the back) |
 | `Standing_Up` | Standing Up (from lying face down) |
+
+## Flag
+
+`public/assets/props/flag-kuwait.png` is the flag of Kuwait, taken from the texture in the
+`Flag.fbx` model supplied for this project (made in Blender) and turned upright. The model's
+cloth and wind simulation doesn't export to FBX, so the flag waves with the game's own cloth
+physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't committed.

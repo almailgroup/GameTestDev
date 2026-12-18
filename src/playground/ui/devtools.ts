@@ -49,7 +49,7 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
   const section = (name: string, ...kids: Node[]) => el("section", { class: "pn-sec" }, el("h2", {}, name), ...kids);
   const group = (name: string, ...kids: Node[]) => el("details", { class: "pn-group" }, el("summary", {}, name), ...kids);
   const deg = (r: number) => `${Math.round((r * 180) / Math.PI)}°`;
-  const m = s.move, f = s.feet, c = s.camera, pu = s.punch, fi = s.fight, rx = s.reflexes;
+  const m = s.move, f = s.feet, c = s.camera, pu = s.punch, fi = s.fight, rx = s.reflexes, fl = s.flag;
 
   // time
   let paused = false;
@@ -113,6 +113,11 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
         number({ label: "Feet follow the slope", min: 0, max: 1, step: 0.05, get: () => f.tilt, set: v => { f.tilt = v; }, show: v => `${Math.round(v * 100)}%` }),
         number({ label: "Hips drop up to (m)", min: 0, max: 0.6, step: 0.01, get: () => f.maxDrop, set: v => { f.maxDrop = v; } }),
         number({ label: "Feet lift up to (m)", min: 0, max: 0.6, step: 0.01, get: () => f.maxLift, set: v => { f.maxLift = v; } }),
+      ),
+      group("Wind (flag)",
+        number({ label: "Wind speed (m/s)", min: 0, max: 20, step: 0.5, get: () => fl.wind, set: v => { fl.wind = v; } }),
+        number({ label: "Gusts", min: 0, max: 1, step: 0.05, get: () => fl.gusts, set: v => { fl.gusts = v; }, show: v => `${Math.round(v * 100)}%` }),
+        number({ label: "Blowing towards", min: 0, max: 360, step: 5, get: () => fl.direction, set: v => { fl.direction = v; }, show: v => `${v}°` }),
       ),
       group("Fighting",
         number({ label: "Punch strength", min: 0.2, max: 4, step: 0.05, get: () => pu.strength, set: v => { pu.strength = v; }, show: v => `${Math.round(v * 100)}%` }),

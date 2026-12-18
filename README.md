@@ -92,6 +92,12 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   animation keeps it out of them), only loose objects and other bodies. Press `F` to have a ball
   thrown at you, and see "Knocked" in the readout.
 - **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
+- **A flag with cloth physics.** Kuwait's flag flies on a 7 m pole beside the start. The cloth is
+  simulated in real time (Verlet particles joined by stretch, shear and bend links, pinned to the
+  pole): gravity pulls it and the wind pushes on each small piece of it by how squarely the air
+  meets it, so it streams out, ripples and flaps by itself. The wind gusts and has turbulence that
+  travels down the flag. Wind speed, gusts and direction are sliders in the panel's "Wind (flag)"
+  group; at 0 m/s it hangs down the pole.
 - **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
   blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
   through.

@@ -233,6 +233,9 @@ export class FootIK {
       const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
       const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || speed < this.still);
       if (locking && !p.at) { p.at = new THREE.Vector3(contactNow.x, hit.y, contactNow.z); p.atOn = p.on; }
+      // a held foot stays where it is across the ground, but always on the ground under it now (a
+      // lock taken while the body was still settling, e.g. at a spawn, must not hold the foot up)
+      if (p.at) p.at.y = hit.y;
       // the foot rolled from heel to ball (or back) while held: hold the other part, where it is now
       if (p.at && p.atOn !== p.on) {
         const a = toAnkle(p.atOn);
