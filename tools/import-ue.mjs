@@ -24,7 +24,7 @@
 // contact spans, a few curves, notifies, and, for traversal moves, the motion-warping windows from
 // its montage.
 
-import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { join, dirname, basename, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
@@ -55,6 +55,11 @@ const walk = p => (statSync(p).isDirectory() ? readdirSync(p).flatMap(f => walk(
 const isFbx = f => extname(f).toLowerCase() === ".fbx";
 const outDir = join(chars, "ue");
 mkdirSync(outDir, { recursive: true });
+// --fresh: start the group list (and the folder's .glb files) over
+if (argv.includes("--fresh")) {
+  argv.splice(argv.indexOf("--fresh"), 1);
+  for (const f of readdirSync(outDir)) if (f.endsWith(".glb") || f === "index.json") unlinkSync(join(outDir, f));
+}
 
 /** the groups to make: { name: [files] } (from groups.json's patterns, or the command line) */
 const jobs = (() => {
