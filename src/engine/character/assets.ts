@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
 import type { Sex } from "./params";
@@ -25,6 +26,8 @@ export interface CharacterAssets {
   /** Epic's mannequin on the game's skeleton (tools/build-mannequin.mjs), if the file is there */
   mannequin: Body | null;
   clips: Map<string, THREE.AnimationClip>;
+  /** resolves once the clips loaded after the start (ue/index.json's "lazy" groups) are in `clips` */
+  more: Promise<void>;
 }
 
 const url = (f: string) => `${import.meta.env.BASE_URL}assets/characters/${f}`;
@@ -72,14 +75,18 @@ async function body(loader: GLTFLoader, sex: Sex, file: string): Promise<Body> {
  * the groups listed in ue/index.json. Each clip's userData holds what the converter kept with it
  * (see UnrealClipData). Optional: the game runs without them.
  */
-async function loadUnrealClips(loader: GLTFLoader): Promise<THREE.AnimationClip[]> {
-  let groups: string[] = [];
-  try {
-    const r = await fetch(url("ue/index.json"));
-    if (r.ok) groups = ((await r.json()) as { groups?: string[] }).groups ?? [];
-  } catch {
-    return [];
-  }
+let ueIndex: Promise<{ groups: string[]; lazy: string[] }> | null = null;
+function unrealIndex() {
+  ueIndex ??= fetch(url("ue/index.json"))
+    .then(r => (r.ok ? r.json() : {}))
+    .then((j: { groups?: string[]; lazy?: string[] }) => ({ groups: j.groups ?? [], lazy: j.lazy ?? [] }))
+    .catch(() => ({ groups: [], lazy: [] }));
+  return ueIndex;
+}
+
+async function loadUnrealClips(loader: GLTFLoader, lazy: boolean): Promise<THREE.AnimationClip[]> {
+  const index = await unrealIndex();
+  const groups = index.groups.filter(g => index.lazy.includes(g) === lazy);
   const files = await Promise.all(groups.map(g => loader.loadAsync(url(`ue/${g}.glb`)).catch(() => null)));
   const out: THREE.AnimationClip[] = [];
   for (const gltf of files) {
@@ -119,6 +126,8 @@ let loading: Promise<CharacterAssets> | null = null;
 export function loadCharacters(): Promise<CharacterAssets> {
   loading ??= (async () => {
     const loader = new GLTFLoader();
+    // the Unreal clips are meshopt-compressed (tools/import-ue.mjs)
+    loader.setMeshoptDecoder(MeshoptDecoder);
     const [female, male, mannequin, anims, mixamo] = await Promise.all([
       body(loader, "female", "body-female.glb"),
       body(loader, "male", "body-male.glb"),
@@ -130,8 +139,10 @@ export function loadCharacters(): Promise<CharacterAssets> {
     ]);
     const clips = new Map(anims.animations.map(c => [c.name, c]));
     for (const c of mixamo?.animations ?? []) clips.set(c.name, c);
-    for (const c of await loadUnrealClips(loader)) clips.set(c.name, c);
-    return { bodies: { female, male }, mannequin, clips };
+    for (const c of await loadUnrealClips(loader, false)) clips.set(c.name, c);
+    // the rest (other styles, interactions, poses ...) while the game runs
+    const more = loadUnrealClips(loader, true).then(list => { for (const c of list) if (!clips.has(c.name)) clips.set(c.name, c); });
+    return { bodies: { female, male }, mannequin, clips, more };
   })();
   return loading;
 }

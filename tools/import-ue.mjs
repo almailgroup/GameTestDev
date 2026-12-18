@@ -31,7 +31,9 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { NodeIO } from "@gltf-transform/core";
-import { prune, dedup, resample } from "@gltf-transform/functions";
+import { prune, dedup, resample, meshopt } from "@gltf-transform/functions";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const chars = join(here, "../public/assets/characters");
@@ -41,6 +43,10 @@ const groupsFile = opt("--groups", "");
 const outName = opt("--out", "anims");
 const exportRoot = opt("--from", join(here, "../unreal-sample/export"));
 const FPS = Number(opt("--fps", "30"));
+// --only <group,group>: make just these groups from groups.json (the big ones take minutes each)
+const only = opt("--only", "").split(",").filter(Boolean);
+// --plain: no meshopt compression (smaller files need the game's meshopt decoder, which it has)
+const plain = argv.includes("--plain") ? (argv.splice(argv.indexOf("--plain"), 1), true) : false;
 if (!argv.length && !groupsFile) {
   console.error("usage: node tools/import-ue.mjs --out <group> <clip folders or .fbx files>  |  --groups <groups.json>");
   process.exit(1);
@@ -62,14 +68,20 @@ const jobs = (() => {
   const all = walk(animsDir).filter(isFbx).map(f => ({ f, key: f.slice(animsDir.length + 1).replace(/\\/g, "/").replace(/\.fbx$/i, "") }));
   const groups = JSON.parse(readFileSync(groupsFile, "utf8"));
   const out = {};
+  const used = new Set();
   for (const [name, patterns] of Object.entries(groups)) {
     if (name.startsWith("_")) continue;
     const res = patterns.map(p => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i"));
     out[name] = all.filter(x => res.some(r => r.test(x.key))).map(x => x.f);
+    for (const f of out[name]) used.add(f);
     for (const [i, r] of res.entries()) if (!all.some(x => r.test(x.key))) console.log(`${name}: nothing matches ${patterns[i]}`);
   }
+  const left = all.filter(x => !used.has(x.f));
+  if (left.length) console.log(`in no group (${left.length}): ${left.slice(0, 20).map(x => x.key).join(", ")}${left.length > 20 ? " ..." : ""}`);
+  if (only.length) for (const k of Object.keys(out)) if (!only.includes(k)) delete out[k];
   return out;
 })();
+const lazyGroups = groupsFile ? JSON.parse(readFileSync(groupsFile, "utf8"))._lazy ?? [] : [];
 
 // the traversal montages' warp windows, by clip name (AM_M_... -> M_...)
 const montages = (() => {
@@ -276,7 +288,9 @@ const still = (arr, size, rest) => {
   return true;
 };
 
-const io = new NodeIO();
+await MeshoptEncoder.ready;
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
 for (const [group, files] of Object.entries(jobs)) await convertGroup(group, files);
 
 async function convertGroup(outName, files) {
@@ -318,13 +332,16 @@ for (const file of files.sort()) {
   console.log(`${clip.name}: ${clip.duration.toFixed(2)} s, ${clip.loops ? "loops" : "once"}, travels ${clip.speed.toFixed(2)} m/s, turns ${(clip.traj.yaw[last] * 180 / Math.PI).toFixed(0)}°, rises ${clip.traj.p[last * 3 + 1].toFixed(2)} m`);
 }
 // keyframes that a straight line between their neighbours already gives: dropped
-await doc.transform(resample({ tolerance: 1e-4 }), prune({ keepLeaves: true }), dedup());
+await doc.transform(resample({ tolerance: 1e-4 }), prune({ keepLeaves: true }), dedup(),
+  ...(plain ? [] : [meshopt({ encoder: MeshoptEncoder, level: "medium" })]));
 await io.write(outFile, doc);
 // the list of groups the game loads
 const indexFile = join(outDir, "index.json");
 const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : { groups: [] };
 if (!index.groups.includes(outName)) index.groups.push(outName);
 index.groups.sort();
+// groups the game loads after it's started (not needed to play), from groups.json's "_lazy"
+index.lazy = [...new Set([...(index.lazy ?? []), ...lazyGroups])].filter(g => index.groups.includes(g)).sort();
 writeFileSync(indexFile, JSON.stringify(index, null, 1) + "\n");
 console.log(`wrote ${outFile}: ${count} clips, ${(statSync(outFile).size / 1e6).toFixed(2)} MB`);
 }
