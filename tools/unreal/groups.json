@@ -1,0 +1,19 @@
+{
+ "_about": "Which Game Animation Sample clips the game uses, by group (one .glb each). Patterns match <folder>/<name> under the export's anims/, * for anything. Make them all: npm run ue -- --groups tools/unreal/groups.json",
+ "locomotion": [
+  "*M_Neutral_Stand_Idle_Loop", "*M_Relaxed_Stand_Idle_Loop", "*M_Neutral_Stand_Turn_*",
+  "*M_Neutral_Walk_Loop_F", "*M_Neutral_Run_Loop_F",
+  "*M_Neutral_Walk_Start_F_*", "*M_Neutral_Walk_Stop_F_*", "*M_Neutral_Run_Start_F_*", "*M_Neutral_Run_Stop_F_*"
+ ],
+ "crouch": [
+  "*M_Neutral_Crouch_Idle_Loop", "*M_Neutral_Crouch_Loop_F", "*M_Neutral_Crouch_Start_F_*", "*M_Neutral_Crouch_Stop_F_*"
+ ],
+ "jump": [
+  "*M_Neutral_Jump_F_Start_Stand_*", "*M_Neutral_Jump_F_Start_Walk_*", "*M_Neutral_Jump_F_Start_Run_*", "*M_Neutral_Jump_Loop_Fall",
+  "*M_Neutral_Jump_F_Land_Stand_Light_*", "*M_Neutral_Jump_F_Land_Walk_Light_*", "*M_Neutral_Jump_F_Land_Run_Light_*",
+  "*M_Neutral_Jump_F_Land_Stand_Heavy_*", "*M_Neutral_Jump_F_Land_Run_Heavy_*", "*M_Neutral_Jump_F_Land_Roll_*"
+ ],
+ "traversal": [
+  "Traversal/*M_Neutral_Traversal_*"
+ ]
+}

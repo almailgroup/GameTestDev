@@ -2,6 +2,7 @@
 // the game's skeleton.
 //
 //   node tools/import-ue.mjs --out <group> [--from <export folder>] <clip folders or .fbx files ...>
+//   node tools/import-ue.mjs --groups tools/unreal/groups.json   (every group the game uses)
 //
 // Folders are read from <export folder>/anims/ when they aren't paths that exist (so
 // "Traversal/Mantle" works). Writes public/assets/characters/ue/<group>.glb and lists the group in
@@ -36,19 +37,39 @@ const here = dirname(fileURLToPath(import.meta.url));
 const chars = join(here, "../public/assets/characters");
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); if (i < 0) return d; const v = argv[i + 1]; argv.splice(i, 2); return v; };
+const groupsFile = opt("--groups", "");
 const outName = opt("--out", "anims");
 const exportRoot = opt("--from", join(here, "../unreal-sample/export"));
 const FPS = Number(opt("--fps", "30"));
-if (!argv.length) {
-  console.error("usage: node tools/import-ue.mjs --out <group> <clip folders or .fbx files>");
+if (!argv.length && !groupsFile) {
+  console.error("usage: node tools/import-ue.mjs --out <group> <clip folders or .fbx files>  |  --groups <groups.json>");
   process.exit(1);
 }
 const walk = p => (statSync(p).isDirectory() ? readdirSync(p).flatMap(f => walk(join(p, f))) : [p]);
-const files = argv.map(a => (existsSync(a) ? a : join(exportRoot, "anims", a))).flatMap(walk).filter(f => extname(f).toLowerCase() === ".fbx");
-if (!files.length) throw new Error("no .fbx files found");
+const isFbx = f => extname(f).toLowerCase() === ".fbx";
 const outDir = join(chars, "ue");
 mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, `${outName}.glb`);
+
+/** the groups to make: { name: [files] } (from groups.json's patterns, or the command line) */
+const jobs = (() => {
+  if (!groupsFile) {
+    const files = argv.map(a => (existsSync(a) ? a : join(exportRoot, "anims", a))).flatMap(walk).filter(isFbx);
+    if (!files.length) throw new Error("no .fbx files found");
+    return { [outName]: files };
+  }
+  // patterns are "<folder>/<name>" under the export's anims/, with * for anything
+  const animsDir = join(exportRoot, "anims");
+  const all = walk(animsDir).filter(isFbx).map(f => ({ f, key: f.slice(animsDir.length + 1).replace(/\\/g, "/").replace(/\.fbx$/i, "") }));
+  const groups = JSON.parse(readFileSync(groupsFile, "utf8"));
+  const out = {};
+  for (const [name, patterns] of Object.entries(groups)) {
+    if (name.startsWith("_")) continue;
+    const res = patterns.map(p => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i"));
+    out[name] = all.filter(x => res.some(r => r.test(x.key))).map(x => x.f);
+    for (const [i, r] of res.entries()) if (!all.some(x => r.test(x.key))) console.log(`${name}: nothing matches ${patterns[i]}`);
+  }
+  return out;
+})();
 
 // the traversal montages' warp windows, by clip name (AM_M_... -> M_...)
 const montages = (() => {
@@ -256,6 +277,11 @@ const still = (arr, size, rest) => {
 };
 
 const io = new NodeIO();
+for (const [group, files] of Object.entries(jobs)) await convertGroup(group, files);
+
+async function convertGroup(outName, files) {
+const outFile = join(outDir, `${outName}.glb`);
+if (!files.length) { console.log(`${outName}: no clips`); return; }
 const doc = await io.read(join(chars, "animations.glb"));
 const root = doc.getRoot();
 for (const a of root.listAnimations()) {
@@ -301,3 +327,4 @@ if (!index.groups.includes(outName)) index.groups.push(outName);
 index.groups.sort();
 writeFileSync(indexFile, JSON.stringify(index, null, 1) + "\n");
 console.log(`wrote ${outFile}: ${count} clips, ${(statSync(outFile).size / 1e6).toFixed(2)} MB`);
+}
