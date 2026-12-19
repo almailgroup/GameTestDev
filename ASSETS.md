@@ -83,3 +83,24 @@ game ships, and before making the repository or site more widely known.
 `Flag.fbx` model supplied for this project (made in Blender) and turned upright. The model's
 cloth and wind simulation doesn't export to FBX, so the flag waves with the game's own cloth
 physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't committed.
+
+## Kuwait map (`public/assets/maps/`)
+
+- **`kuwait-sat.jpg`:** made from Sentinel-2 cloudless 2016 by EOX IT Services GmbH
+  (https://s2maps.eu, https://cloudless.eox.at), "Contains modified Copernicus Sentinel data 2016 &
+  2017", licence **CC BY 4.0**. The game shows this credit on the map screen. It's resampled,
+  colour graded and the open sea is filled in by depth (`tools/kuwait/build_kuwait.py`).
+  - **Before release:** CC BY 4.0 allows commercial use with credit. Confirm with EOX that this
+    layer can be used in a commercial game.
+  - **Don't swap layers:** EOX's 2018 and later layers are CC BY-NC-SA (no commercial use), so
+    keep to the 2016 layer.
+- **`assets-src/maps/borders.json`:** cut from Natural Earth's 1:10m countries (public domain).
+- **`kuwait.bin` and `kuwait.json`:** built from the two above.
+
+## Sand texture (`public/assets/textures/sand/`)
+
+- **What:** `sand-color.jpg` and `sand-normal.jpg`, from ambientCG's Ground093C
+  (https://ambientcg.com/a/Ground093C).
+- **Licence:** CC0, free for any use with no credit needed.
+- **Changes:** re-saved as smaller JPEGs.
+

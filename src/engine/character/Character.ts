@@ -513,6 +513,26 @@ export class Character {
   }
 
   /** A bone of the skeleton by name (thigh_l, calf_l, foot_l, pelvis, Head …). */
+  /**
+   * Whether the camera can see this body: a sphere round the hips (big enough for outstretched arms
+   * and the shadow it throws) against the camera's view. Off-screen bodies aren't drawn, nor their
+   * skeletons worked out for drawing.
+   */
+  cullTo(frustum: THREE.Frustum): boolean {
+    const hips = this.bones.get("pelvis");
+    if (!hips) return true;
+    hips.getWorldPosition(Character.cullSphere.center);
+    Character.cullSphere.radius = 1.4 * this.scale + 1.6;
+    const shown = frustum.intersectsSphere(Character.cullSphere);
+    if (shown !== this.shown) {
+      this.shown = shown;
+      for (const m of this.meshes) m.visible = shown;
+    }
+    return shown;
+  }
+  private shown = true;
+  private static readonly cullSphere = new THREE.Sphere();
+
   bone(name: string): THREE.Bone | undefined {
     return this.bones.get(name);
   }

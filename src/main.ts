@@ -304,7 +304,10 @@ async function start(): Promise<void> {
     player.respawn(at, heading);
     follow.snapBehind(at, heading, player.params.height / 100);
   }) : null;
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, mapScreen });
 
+  const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
+  let peopleInView = 0;
   const timer = new THREE.Timer();
   let acc = 0;
   let frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
@@ -435,9 +438,15 @@ async function start(): Promise<void> {
     sun.position.set(p.x + 14, p.y + 22, p.z + 10);
     sun.target.position.set(p.x, p.y, p.z);
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
-    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused);
+    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: kuwait?.stats });
     phone.drawViewfinder(renderer, scene);
-    kuwait?.update(timer.getElapsed());
+    kuwait?.update(timer.getElapsed(), camera);
+    // only what the camera sees is drawn: the ground's chunks (above) and the people in view
+    camera.updateMatrixWorld();
+    viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let inView = 0;
+    for (const w of crowd.people) if (w.c.cullTo(viewFrustum)) inView++;
+    peopleInView = inView;
     renderer.render(scene, camera);
     input.endFrame();
 

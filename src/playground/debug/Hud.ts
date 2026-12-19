@@ -65,7 +65,7 @@ export class Hud {
     this.box.hidden = !v;
   }
 
-  update(dt: number, p: Player, fps: number, physicsMs: number, people: number, paused: boolean): void {
+  update(dt: number, p: Player, fps: number, physicsMs: number, people: number, paused: boolean, drawn?: { people: number; ground?: { chunks: number; of: number; triangles: number } }): void {
     const b = p.body, m = p.move;
     const speed = Math.hypot(b.velocity.x, b.velocity.z);
     const want = p.wantSpeed;
@@ -102,7 +102,9 @@ export class Hud {
       row("Punch", p.lastStrike || "–") +
       row("Thrown", p.lastThrow || "–") +
       row("Body", `${p.character.mass} kg · ${(b.size.height).toFixed(2)} m · r ${(b.size.radius * 100).toFixed(0)} cm`);
-    this.perf.textContent = `${Math.round(fps)} fps · physics ${physicsMs.toFixed(2)} ms · ${people + 1} people`;
+    const seen = drawn ? ` (${drawn.people + 1} in view)` : "";
+    const ground = drawn?.ground ? ` · ground ${drawn.ground.chunks}/${drawn.ground.of} chunks, ${Math.round(drawn.ground.triangles / 1000)}k triangles` : "";
+    this.perf.textContent = `${Math.round(fps)} fps · physics ${physicsMs.toFixed(2)} ms · ${people + 1} people${seen}${ground}`;
     this.draw(p.gaits.sprint);
   }
 

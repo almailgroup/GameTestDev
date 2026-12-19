@@ -24,3 +24,6 @@ unreal-sample/
 
 # Claude Code settings for one machine
 .claude/settings.local.json
+
+# satellite tiles downloaded by tools/kuwait/build_kuwait.py (re-fetched when missing)
+assets-src/maps/.cache/

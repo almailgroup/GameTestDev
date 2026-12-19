@@ -1,8 +1,8 @@
 import type { KuwaitMap, Place } from "./KuwaitMap";
 
 /**
- * The map screen (Tab, or the controller's View button): Kuwait from above, with the marked places
- * and where you are. Drag to move it, scroll to zoom, click a mark (or the list) to go there, or click
+ * The map screen (Tab, or the controller's View button): Kuwait and its neighbours from the
+ * satellite, with the borders, the marked places and where you are. Drag to move it, scroll to zoom, click a mark (or the list) to go there, or click
  * anywhere on land to go to that spot. On a controller, the D-pad picks a place and A goes there.
  */
 export class MapScreen {
@@ -10,7 +10,7 @@ export class MapScreen {
   private readonly canvas: HTMLCanvasElement;
   private readonly list: HTMLDivElement;
   private readonly note: HTMLDivElement;
-  private readonly picture: HTMLCanvasElement;
+  private readonly picture: CanvasImageSource;
   open = false;
   /** the centre of the view (world x, z) and metres per screen pixel */
   private cx = 0;
@@ -24,12 +24,14 @@ export class MapScreen {
   constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
-    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><p class="maphelp">Click a place or anywhere on land to go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
+    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><p class="maphelp">Click a place or anywhere on land to go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div><div class="mapcredit"></div>`;
     stage.appendChild(this.el);
     this.canvas = this.el.querySelector("canvas")!;
     this.list = this.el.querySelector(".maplist")!;
     this.note = this.el.querySelector(".mapnote")!;
-    this.picture = this.paint();
+    this.picture = map.picture;
+    this.findAbroad();
+    (this.el.querySelector(".mapcredit") as HTMLDivElement).textContent = `Imagery: ${map.info.picture.credit}`;
     map.info.places.forEach((p, i) => {
       const b = document.createElement("button");
       b.textContent = p.name;
@@ -56,7 +58,7 @@ export class MapScreen {
     this.canvas.addEventListener("wheel", e => {
       e.preventDefault();
       const [wx, wz] = this.toWorld(e.offsetX, e.offsetY);
-      this.scale = Math.min(14, Math.max(0.6, this.scale * Math.exp(e.deltaY * 0.0015)));
+      this.scale = Math.min(16, Math.max(0.6, this.scale * Math.exp(e.deltaY * 0.0015)));
       const [ax, az] = this.toWorld(e.offsetX, e.offsetY);
       this.cx += wx - ax; this.cz += wz - az;
       this.draw();
@@ -68,9 +70,10 @@ export class MapScreen {
     this.open = !this.open;
     this.el.classList.toggle("show", this.open);
     if (this.open) {
-      // centred on you
-      this.cx = this.you.x; this.cz = this.you.z;
-      this.scale = Math.max(2.5, Math.min(14, 4800 / Math.max(300, this.canvas.clientHeight)));
+      // the whole country in view (as on a satellite map), you on it
+      const h = Math.max(300, this.canvas.clientHeight), w = Math.max(300, this.canvas.clientWidth);
+      this.scale = Math.min(14, Math.max(4600 / h, 4900 / w));
+      this.cx = 380; this.cz = -230;
       this.draw();
     }
   }
@@ -125,40 +128,11 @@ export class MapScreen {
     return [this.cx + (sx - this.canvas.width / 2 / devicePixelRatio) * this.scale, this.cz + (sy - this.canvas.height / 2 / devicePixelRatio) * this.scale];
   }
 
-  /** the map's picture: sea by depth, the country's sand, the land over the border greyed */
-  private paint(): HTMLCanvasElement {
-    const { n, sea } = this.map.info;
-    const m = this.map;
-    const step = 2, w = n / step;
-    const c = document.createElement("canvas");
-    c.width = c.height = w;
-    const g = c.getContext("2d")!;
-    const img = g.createImageData(w, w);
+  /** abroad: land the physics walls off (its solid is well above its ground), not the sea */
+  private findAbroad(): void {
+    const { n } = this.map.info;
     this.abroad = new Uint8Array(n * n);
-    // abroad: land the physics walls off (its solid is well above its ground); worked out from the
-    // map's own rule: outside the outline and nearer the land border than the coast
-    const solid = this.map.solidAbove;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i;
-      if (solid?.[k] && m.coast[k]! > 0) this.abroad[k] = 1;
-    }
-    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
-      const k = j * step * n + i * step, o = (j * w + i) * 4;
-      const d = m.coast[k]!, h = m.height[k]!;
-      let r: number, gg: number, b: number;
-      if (d <= 0) {
-        const depth = Math.min(1, (sea - h) / 14);
-        r = 70 - 58 * depth; gg = 190 - 115 * depth; b = 190 - 60 * depth;
-      } else {
-        const lift = Math.min(1, Math.max(0, h / 10));
-        r = 222 - 30 * lift; gg = 200 - 36 * lift; b = 152 - 30 * lift;
-        if (d < 25) { r += 14; gg += 14; b += 14; }
-        if (this.abroad[k]) { r = r * 0.62 + 40; gg = gg * 0.62 + 40; b = b * 0.62 + 40; }
-      }
-      img.data[o] = r; img.data[o + 1] = gg; img.data[o + 2] = b; img.data[o + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    return c;
+    for (let k = 0; k < n * n; k++) if (this.map.solidAbove[k] && this.map.coast[k]! > 0) this.abroad[k] = 1;
   }
 
   draw(): void {
@@ -167,51 +141,54 @@ export class MapScreen {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // (the open sea round the picture, the same blue as its deep water)
-    g.fillStyle = "rgb(12,75,130)";
+    // (round the picture: the Gulf's deep blue, and the desert's tan beyond the land edges)
+    g.fillStyle = "rgb(16,58,108)";
     g.fillRect(0, 0, W, H);
-    const i = this.map.info, size = i.cell * (i.n - 1);
-    const [ax, ay] = this.toScreen(i.x0, i.z0);
+    const i = this.map.info, pic = i.picture;
+    const [ax, ay] = this.toScreen(pic.x0, pic.z0);
     g.imageSmoothingEnabled = true;
-    g.drawImage(this.picture, ax, ay, size / this.scale, size / this.scale);
-    // the coast, drawn crisp
-    g.strokeStyle = "rgba(255,255,255,0.55)";
-    g.lineWidth = 1;
-    for (const loop of i.coast) {
-      g.beginPath();
-      loop.forEach(([x, z], k) => { const [sx, sy] = this.toScreen(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
-      g.stroke();
-    }
-    // the land border, dashed
-    g.strokeStyle = "rgba(120,40,40,0.8)";
-    g.setLineDash([6, 4]);
-    g.lineWidth = 1.5;
-    g.beginPath();
-    let last: [number, number] | null = null;
-    for (const [x, z] of i.border) {
-      const p = this.toScreen(x, z);
-      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) * this.scale < 700) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]);
-      last = p;
-    }
-    g.stroke();
+    g.imageSmoothingQuality = "high";
+    g.drawImage(this.picture, ax, ay, pic.size / this.scale, pic.size / this.scale);
+    // the land borders: a soft dark line under a dashed white one
+    const line = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, z], k) => { const [sx, sy] = this.toScreen(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.stroke(); };
+    g.lineJoin = "round";
+    g.strokeStyle = "rgba(40,25,10,0.45)"; g.lineWidth = 3.5;
+    for (const b of i.borders) line(b);
+    g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1.4; g.setLineDash([7, 5]);
+    for (const b of i.borders) line(b);
     g.setLineDash([]);
+    // country and sea names
+    g.textAlign = "center"; g.textBaseline = "middle";
+    for (const l of i.labels) {
+      const [sx, sy] = this.toScreen(l.x, l.z);
+      const sea = l.name === "Arabian Gulf";
+      g.font = sea ? "italic 500 16px Georgia, serif" : `700 ${l.name === "KUWAIT" ? 20 : 16}px system-ui, sans-serif`;
+      (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = sea ? "1px" : "5px";
+      g.lineWidth = 3; g.strokeStyle = sea ? "rgba(5,30,60,0.55)" : "rgba(60,40,15,0.5)";
+      g.strokeText(l.name, sx, sy);
+      g.fillStyle = sea ? "rgba(200,225,245,0.95)" : "rgba(255,250,240,0.95)";
+      g.fillText(l.name, sx, sy);
+    }
+    (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "0px";
+    g.textAlign = "start";
     // places
     g.font = "600 13px system-ui, sans-serif";
     g.textBaseline = "middle";
-    const taken: [number, number, number, number][] = [];
+    // (names keep clear of every mark, not only of other names)
+    const taken: [number, number, number, number][] = i.places.map(p => { const [x, y] = this.toScreen(p.x, p.z); return [x - 7, y - 7, x + 7, y + 7]; });
     i.places.forEach((p, k) => {
       const [sx, sy] = this.toScreen(p.x, p.z);
       const on = k === this.pick;
-      g.fillStyle = p.name === "Playground" ? "#e86a33" : "#1d2b36";
+      g.fillStyle = p.name === "Playground" ? "#e86a33" : "#d23b3b";
       g.beginPath(); g.arc(sx, sy, on ? 7 : 5, 0, Math.PI * 2); g.fill();
       g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
       // a name only where it doesn't overlap one already drawn (all show when zoomed in, or picked)
       const w = g.measureText(p.name).width, box: [number, number, number, number] = [sx + 8, sy - 9, sx + 12 + w, sy + 9];
       if (!on && taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) return;
       taken.push(box);
-      g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,0.85)";
+      g.lineWidth = 3.5; g.strokeStyle = "rgba(20,15,8,0.7)";
       g.strokeText(p.name, sx + 10, sy);
-      g.fillStyle = "#14202a";
+      g.fillStyle = "#fff";
       g.fillText(p.name, sx + 10, sy);
     });
     // you
@@ -224,10 +201,14 @@ export class MapScreen {
     g.restore();
     // scale bar
     const bar = 500 / this.scale;
-    g.fillStyle = "rgba(255,255,255,0.9)";
-    g.fillRect(20, H - 30, bar, 4);
-    g.font = "12px system-ui, sans-serif";
-    g.fillText(`500 m in the game (20 km in Kuwait)`, 20, H - 42);
+    g.fillStyle = "rgba(0,0,0,0.35)";
+    g.fillRect(18, H - 46, bar + 4, 8);
+    g.fillStyle = "rgba(255,255,255,0.95)";
+    g.fillRect(20, H - 44, bar, 4);
+    g.font = "600 12px system-ui, sans-serif";
+    g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.5)";
+    g.strokeText(`500 m in the game (20 km in Kuwait)`, 20, H - 56);
+    g.fillText(`500 m in the game (20 km in Kuwait)`, 20, H - 56);
     this.list.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === this.pick));
   }
 }

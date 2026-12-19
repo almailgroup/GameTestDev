@@ -2,23 +2,50 @@
 
 ## In the game now
 
-`npm run kuwait` (tools/build-kuwait.mjs) builds the map from the outline into
-`public/assets/maps/kuwait.bin` and `kuwait.json`; `src/world/kuwait/` draws and runs it.
+`npm run kuwait` (`tools/kuwait/build_kuwait.py`, needs Python with numpy, scipy and Pillow) builds
+the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json`);
+`src/world/kuwait/` draws and runs it.
 
+- **Sources:**
+  - **Satellite picture:** Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), zoom 11, downloaded once
+    into `assets-src/maps/.cache/` (git-ignored).
+  - **Borders:** Natural Earth 1:10m (public domain), cut down to Kuwait, Iraq, Saudi Arabia and
+    Iran in `assets-src/maps/borders.json`.
+  - **Coast:** the coastline is where the satellite picture shows water. That includes Khor
+    Abdullah, Khor Subiya, the Shatt al-Arab and the Khiran lagoons. So the coast in the game, on
+    the map screen and in the ground's colours all agree.
 - **Scale:** Kuwait shrunk 40 times, so about 4.6 × 4.4 km in the game (500 m in the game is 20 km
-  in Kuwait). Real places sit where they really are, at that scale.
+  in Kuwait). The grid covers 7.3 × 7.3 km: all of Kuwait plus the nearby parts of Iraq, Saudi
+  Arabia and Iran.
 - **The playground** (test course) is at the game's (0, 0), in the desert south-west of Kuwait City,
   on flat ground.
-- **Ground:** a 1,024 × 1,024 grid of heights, about 5 m apart: beaches along the coast, then desert
-  rising slowly to the south-west (about 9 m), the Jal Az-Zor ridge north of Kuwait Bay, and dunes
-  away from the towns. The physics uses the same grid (a Jolt height field).
-- **Sea:** only on the Gulf side. The land borders with Iraq and Saudi Arabia are desert, walled
-  off for now. The water's look comes from the depth under it: clear turquoise over the sandy
-  shallows, deep blue further out, waves that catch the sky and sun, and surf breaking on the
-  beaches. You can wade out to about 0.85 m deep; there's no swimming yet.
-- **Map screen:** Tab (or the controller's View button). Drag, scroll to zoom, click a place or
-  anywhere on land to teleport there. On a controller, the D-pad picks a place and A goes there.
+- **Ground:**
+  - **Heights:** a 1,024 × 1,024 grid of heights, about 7 m apart: beaches along the coast, then
+    desert rising slowly to the south-west, the Jal Az-Zor ridge north of Kuwait Bay, and dunes
+    away from the towns. The physics uses the same grid (a Jolt height field).
+  - **Colours:** from the satellite picture, colour graded.
+  - **Close up:** a real sand photo (ambientCG Ground093C, CC0) for its grain and relief, and wet
+    sand at the water's edge.
+- **Only what the camera sees is drawn:**
+  - **Ground chunks:** the ground is in 256 chunks (64 × 64 cells). The camera draws only the chunks
+    it can see, and far chunks with fewer triangles (5 levels, every vertex out to 320 m, then
+    every 2nd, 4th, 8th and 16th). Skirts under each chunk's edges hide the gaps where levels meet.
+  - **People:** people out of view aren't drawn.
+  - **Readout:** the fps line at the top shows how many chunks, triangles and people are drawn.
+- **Sea:** coloured from the satellite (the Gulf's real shallows, sediment and depths). The waves
+  catch the sky and sun, and surf breaks on the beaches. You can wade out to about 0.85 m deep;
+  there's no swimming yet.
+- **Borders:** past Kuwait's land borders is real desert, walled off for now.
+- **Map screen:** Tab (or the controller's View button).
+  - **What it shows:** the satellite picture with the land borders dashed, the country and sea
+    names, the places and you. It opens showing the whole country, with the imagery credit in
+    the corner.
+  - **Using it:** drag, scroll to zoom, and click a place or anywhere on Kuwait's land to teleport
+    there. On a controller, the D-pad picks a place and A goes there.
 - **Not yet:** districts, roads, buildings, landmarks. They're the next steps (see below).
+
+The outline model below was the first source. The satellite picture and Natural Earth's borders
+replaced it because they're more accurate.
 
 # Notes on the source model
 

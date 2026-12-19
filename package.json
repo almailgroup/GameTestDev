@@ -15,7 +15,7 @@
     "mixamo": "node tools/import-mixamo.mjs",
     "ue": "node tools/import-ue.mjs",
     "mannequin": "node tools/build-mannequin.mjs",
-    "kuwait": "node tools/build-kuwait.mjs"
+    "kuwait": "python3 tools/kuwait/build_kuwait.py"
   },
   "engines": {
     "node": ">=20.19"
