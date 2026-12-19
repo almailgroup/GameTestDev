@@ -1,0 +1,239 @@
+/**
+ * The rules of driving that don't need a screen or a physics world: what the pedals and the wheel
+ * do with what the player presses, which vehicle is the one to get into, where to get out, when a
+ * vehicle is on its roof, when it's in the sea, and where a parked one can go. Tested on its own.
+ *
+ * Headings: 0 faces +z, and a vehicle facing `yaw` points along (sin yaw, cos yaw), as everywhere
+ * in the game. A vehicle's own frame has +x on its left.
+ */
+
+/** What the driver asks for this frame (keyboard, controller). */
+export interface DriverWish {
+  /** 0 … 1: accelerator */
+  throttle: number;
+  /** 0 … 1: brake (and reverse, once stopped) */
+  brake: number;
+  /** -1 … 1: right (+) or left */
+  steer: number;
+  handbrake: boolean;
+}
+
+/** What goes to the vehicle's controller (Jolt's WheeledVehicleController.SetDriverInput). */
+export interface DriverInput {
+  /** -1 … 1: engine forward (+) or in reverse */
+  forward: number;
+  /** -1 … 1: wheel turned right (+) */
+  right: number;
+  /** 0 … 1 */
+  brake: number;
+  handBrake: number;
+}
+
+/** Below this, m/s, the brake pedal means reverse (and the accelerator, going backwards, means go). */
+export const CREEP = 1.2;
+
+/**
+ * The pedals: the accelerator drives forward, the brake brakes; stopped (or nearly), the brake
+ * pedal drives backwards, and going backwards the accelerator brakes first. `forwardSpeed` is the
+ * vehicle's speed along its own nose, m/s (negative backwards). Above `topSpeed` the engine's let off.
+ */
+export function pedals(wish: DriverWish, forwardSpeed: number, topSpeed = Infinity): { forward: number; brake: number } {
+  const t = clamp01(wish.throttle), b = clamp01(wish.brake);
+  let forward = 0, brake = 0;
+  if (t > 0 && forwardSpeed < -CREEP) brake = t;
+  else if (b > 0 && forwardSpeed > CREEP) brake = b;
+  else forward = t - b;
+  // (past its top speed it coasts: no more push)
+  if (forward > 0 && forwardSpeed > topSpeed) forward = 0;
+  if (forward < 0 && -forwardSpeed > Math.min(topSpeed, 12)) forward = 0;
+  return { forward, brake };
+}
+
+/**
+ * The steering wheel: it turns towards what's asked at a steady rate (a keyboard's all-or-nothing
+ * becomes a smooth turn), comes back to the middle faster than it goes out, and turns less at
+ * speed (a full lock at 100 km/h would spin anything). Returns the new position, -1 … 1.
+ */
+export function steerToward(current: number, wish: number, speed: number, dt: number): number {
+  const limit = steerLimit(speed);
+  const target = Math.max(-1, Math.min(1, wish)) * limit;
+  // (back towards the middle, or over to the other side: quicker)
+  const back = Math.abs(target) < Math.abs(current) || target * current < 0;
+  const rate = back ? 5.5 : 2.6;
+  const d = target - current, step = rate * dt;
+  return Math.abs(d) <= step ? target : current + Math.sign(d) * step;
+}
+
+/** How much of full lock is allowed at `speed` m/s: all of it slow, about a quarter at 30 m/s. */
+export function steerLimit(speed: number): number {
+  const v = Math.abs(speed);
+  return 1 / (1 + Math.max(0, v - 4) / 9);
+}
+
+/** Put it together: the pedals, the wheel and the handbrake, for this frame. */
+export function driverInput(wish: DriverWish, forwardSpeed: number, steerNow: number, dt: number, topSpeed = Infinity): DriverInput {
+  const p = pedals(wish, forwardSpeed, topSpeed);
+  return { forward: p.forward, brake: p.brake, right: steerToward(steerNow, wish.steer, forwardSpeed, dt), handBrake: wish.handbrake ? 1 : 0 };
+}
+
+// ---- getting in and out -----------------------------------------------------------------------
+
+/** A vehicle as the rules see it: where it is, which way it faces, its size and its speed. */
+export interface VehicleSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  length: number;
+  width: number;
+  /** m/s */
+  speed: number;
+}
+
+/** How near its side the player must be to get in, m (from the body, not its middle). */
+export const REACH = 2.2;
+/** The fastest a vehicle can be going for the player to get in, m/s. */
+export const BOARD_SPEED = 3;
+/** The fastest it can be going for the driver to get out (it brakes until then), m/s. */
+export const ALIGHT_SPEED = 2.5;
+
+/** How far a point is from a vehicle's outline (0 inside it), m, on the ground. */
+export function distanceToBox(px: number, pz: number, v: Pick<VehicleSpot, "x" | "z" | "yaw" | "length" | "width">): number {
+  const dx = px - v.x, dz = pz - v.z, s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+  // along its nose, and across it
+  const along = dx * s + dz * c, across = dx * c - dz * s;
+  const ox = Math.max(0, Math.abs(across) - v.width / 2), oz = Math.max(0, Math.abs(along) - v.length / 2);
+  return Math.hypot(ox, oz);
+}
+
+/**
+ * The vehicle to get into: of those the player (at px, py, pz, facing `heading`) could reach, the
+ * nearest, counting one in front of them a little nearer than one behind. -1 if none.
+ */
+export function nearestVehicle(px: number, py: number, pz: number, heading: number, list: readonly VehicleSpot[], reach = REACH): number {
+  let best = -1, score = Infinity;
+  const fx = Math.sin(heading), fz = Math.cos(heading);
+  for (let i = 0; i < list.length; i++) {
+    const v = list[i]!;
+    if (Math.abs(v.y - py) > 2.5 || v.speed > BOARD_SPEED) continue;
+    const d = distanceToBox(px, pz, v);
+    if (d > reach) continue;
+    const toX = v.x - px, toZ = v.z - pz, n = Math.hypot(toX, toZ) || 1;
+    const facing = (toX * fx + toZ * fz) / n;
+    const s = d - 0.35 * facing;
+    if (s < score) { score = s; best = i; }
+  }
+  return best;
+}
+
+/** Whether someone can get in now (on their feet, not knocked down or busy, the vehicle slow enough). */
+export function canBoard(o: { onFeet: boolean; busy: boolean; vehicleSpeed: number }): boolean {
+  return o.onFeet && !o.busy && o.vehicleSpeed <= BOARD_SPEED;
+}
+
+/**
+ * Where to try putting the driver down on getting out, best first (in the world, x and z): beside
+ * the driver's door (its left), then the other side, then behind, then in front. `seatAlong` is how
+ * far forward the seat is from the vehicle's middle.
+ */
+export function exitSpots(v: Pick<VehicleSpot, "x" | "z" | "yaw" | "length" | "width">, seatAlong = 0): [number, number][] {
+  const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+  // its left (+x of its own frame) is (cos yaw, -sin yaw) in the world
+  const lx = c, lz = -s, fx = s, fz = c;
+  const side = v.width / 2 + 0.55, end = v.length / 2 + 0.7;
+  const at = (across: number, along: number): [number, number] => [v.x + lx * across + fx * along, v.z + lz * across + fz * along];
+  return [at(side, seatAlong), at(-side, seatAlong), at(side, seatAlong - 1.2), at(-side, seatAlong - 1.2), at(0, -end), at(0, end), at(side + 1, 0), at(-side - 1, 0)];
+}
+
+// ---- trouble ----------------------------------------------------------------------------------
+
+/** How far its roof is from pointing up: the up axis's y (1 upright, 0 on its side, -1 on its roof). */
+export function uprightness(q: { x: number; y: number; z: number; w: number }): number {
+  return 1 - 2 * (q.x * q.x + q.z * q.z);
+}
+
+/** On its side or roof (more than about 55° over) and not moving much: it wants putting back on its wheels. */
+export function stranded(up: number, speed: number): boolean {
+  return up < 0.57 && speed < 2;
+}
+
+/** How deep the water is over ground at `groundY` (0 on land), m. */
+export function waterDepth(groundY: number, sea: number): number {
+  return Math.max(0, sea - groundY);
+}
+
+/** Deeper than this ahead, the shore stops a vehicle, m. */
+export const WADE = 0.45;
+
+/**
+ * Keep a vehicle out of the sea: given its velocity on the ground (vx, vz) and the water's depth a
+ * little ahead of it in that direction, the velocity it may keep. Going into deep water, the part
+ * of its speed taking it there is taken away (it stops at the water's edge, as at a wall); along the
+ * shore or back out, nothing changes.
+ */
+export function shoreStop(vx: number, vz: number, depthAhead: number, wade = WADE): { vx: number; vz: number; stopped: boolean } {
+  if (depthAhead <= wade) return { vx, vz, stopped: false };
+  // (deeper ahead than it can wade: no speed that way, a little bounce back)
+  return { vx: -vx * 0.1, vz: -vz * 0.1, stopped: true };
+}
+
+// ---- parking ----------------------------------------------------------------------------------
+
+/**
+ * Places to try parking vehicles round a spot (x, z, facing `heading`), nearest first: a ring of
+ * points `r0` … `r1` m out, each with the heading a parked vehicle there would face (lined up with
+ * the spot's own way, or across it). Deterministic for a given `seed`.
+ */
+export function parkingCandidates(x: number, z: number, heading: number, r0: number, r1: number, seed: number, count = 28): { x: number; z: number; yaw: number }[] {
+  const out: { x: number; z: number; yaw: number }[] = [];
+  let s = (seed * 2654435761) >>> 0;
+  const rand = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  for (let i = 0; i < count; i++) {
+    const r = r0 + (r1 - r0) * (i / Math.max(1, count - 1));
+    const a = heading + Math.PI / 2 + (i % 2 ? Math.PI : 0) + (rand() - 0.5) * 1.6;
+    const yaw = heading + (rand() < 0.7 ? 0 : Math.PI / 2) + (rand() < 0.5 ? 0 : Math.PI);
+    out.push({ x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, yaw });
+  }
+  return out;
+}
+
+/** Whether two parked vehicles (as circles of their half-length, plus a gap) would overlap. */
+export function crowded(a: { x: number; z: number; r: number }, others: readonly { x: number; z: number; r: number }[], gap = 0.8): boolean {
+  return others.some(o => Math.hypot(o.x - a.x, o.z - a.z) < a.r + o.r + gap);
+}
+
+/** The distance from (px, pz) to a polyline's nearest point, m. */
+export function distanceToLine(px: number, pz: number, pts: readonly (readonly [number, number])[]): number {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1]!, [bx, bz] = pts[i]!;
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
+    best = Math.min(best, Math.hypot(px - ax - dx * t, pz - az - dz * t));
+  }
+  if (pts.length === 1) best = Math.hypot(px - pts[0]![0], pz - pts[0]![1]);
+  return best;
+}
+
+// ---- the chase camera -------------------------------------------------------------------------
+
+/**
+ * Where the chase camera wants to look from: behind the vehicle's heading of travel (its nose,
+ * or its tail while reversing fast), swung by the player's look offset. Returns the yaw it looks
+ * along (the camera sits at -that direction from the vehicle).
+ */
+export function chaseYaw(vehicleYaw: number, forwardSpeed: number, lookOffset: number): number {
+  return vehicleYaw + (forwardSpeed < -4 ? Math.PI : 0) + lookOffset;
+}
+
+/** Turn `from` towards `to` (radians) the short way round by a share `k` (0 … 1). */
+export function turnToward(from: number, to: number, k: number): number {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return from + d * k;
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}

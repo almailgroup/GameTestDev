@@ -221,31 +221,65 @@ export function streetLamp(k: Kit): void {
 }
 
 /**
+ * Where a traffic signal's lamps are, in its own frame: the foot of each of its three heads (x, y,
+ * and z of its back plate), and on a head the lamps' heights above its foot (red, amber, green),
+ * how far out from the back plate their glass is, and their radius. The lamp that's lit is drawn
+ * live over the dark glass (see traffic/SignalLamps.ts).
+ */
+export const SIGNAL_HEADS: readonly (readonly [number, number, number])[] = [[-3.0, 5.4, 0.1], [-5.6, 5.5, 0.1], [0, 2.5, 0.14]];
+export const SIGNAL_LAMPS = { up: [1.06, 0.69, 0.32], out: 0.205, r: 0.115 } as const;
+
+/**
  * A traffic signal: a pole on the right-hand kerb with a mast arm reaching 6 m out over the road
  * towards -x, two heads on the arm and one on the pole, all facing +z (the traffic coming at it).
+ * Its lamps are dark glass: which one's lit changes, so that's drawn apart.
  */
-export function trafficLight(k: Kit, lit: "red" | "amber" | "green" = "green"): void {
-  const on = { red: "#ff2a12", amber: "#ffa200", green: "#00d95a" }, off = { red: "#4a1512", amber: "#4a3a10", green: "#103d1e" };
-  const head = (x: number, y: number, z: number) => {
+export function trafficLight(k: Kit): void {
+  const dark = ["#4a1512", "#4a3a10", "#103d1e"];
+  for (const [x, y, z] of SIGNAL_HEADS) {
     k.lod(1);
     k.box(x, y, z, 0.56, 1.36, 0.04, "#1b1d20");
     k.box(x, y + 0.1, z + 0.11, 0.32, 1.16, 0.18, "#24272b");
-    (["red", "amber", "green"] as const).forEach((c, i) => {
-      const cy = y + 1.06 - i * 0.37;
-      k.lod(c === lit ? 1 : 2);
-      disc(k, x, cy, z + 0.205, 0.115, c === lit ? on[c] : off[c], 6, { facing: "z", always: c === lit ? 0.35 : 0 });
-      k.lod(2);
+    k.lod(2);
+    SIGNAL_LAMPS.up.forEach((up, i) => {
+      const cy = y + up;
+      disc(k, x, cy, z + SIGNAL_LAMPS.out, SIGNAL_LAMPS.r, dark[i]!, 6, { facing: "z" });
       k.quad([x - 0.14, cy + 0.13, z + 0.2], [x + 0.14, cy + 0.13, z + 0.2], [x + 0.14, cy + 0.1, z + 0.35], [x - 0.14, cy + 0.1, z + 0.35], "#1b1d20", { both: true });
     });
-  };
+  }
   k.lod(1);
   tube(k, [0, 0, 0], 0.11, [0, 6.3, 0], 0.09, GALV, 6);
   bar(k, [0, 5.9, 0], [-6.2, 6.15, 0], 0.14, GALV);
-  head(-3.0, 5.4, 0.1);
-  head(-5.6, 5.5, 0.1);
-  head(0, 2.5, 0.14);
   k.lod(2);
   for (let i = 0; i < 4; i++) tube(k, [0, i * 0.22, 0], 0.125, [0, (i + 1) * 0.22, 0], 0.125, i % 2 ? "#d9b62c" : DARK, 6);
+}
+
+/**
+ * The sign at an opening in a highway's median: a blue disc with a white arrow that goes up, round
+ * to the left and back down (traffic keeps right, so it turns back to its left), on a short pole,
+ * facing +z.
+ */
+export function uTurnSign(k: Kit): void {
+  const y = 2.55, r = 0.42, z = 0.05, white = "#f2f0e8";
+  k.lod(1);
+  tube(k, [0, 0, 0], 0.045, [0, y - r, 0], 0.045, GALV, 5);
+  disc(k, 0, y, z, r, white, 12, { facing: "z", night: 0.25 });
+  disc(k, 0, y, z + 0.006, r - 0.035, "#1d5fb4", 12, { facing: "z", night: 0.25 });
+  // (its back)
+  k.quad([r * 0.7, y - r * 0.7, z - 0.01], [-r * 0.7, y - r * 0.7, z - 0.01], [-r * 0.7, y + r * 0.7, z - 0.01], [r * 0.7, y + r * 0.7, z - 0.01], "#8a9095");
+  k.lod(2);
+  const zz = z + 0.012, o = { night: 0.3 };
+  const q = (x0: number, y0: number, x1: number, y1: number) => k.quad([x0, y + y0, zz], [x1, y + y0, zz], [x1, y + y1, zz], [x0, y + y1, zz], white, o);
+  // up the right-hand side, over the top, down the left to the arrow's head
+  q(0.07, -0.25, 0.15, 0.08);
+  for (let i = 0; i < 4; i++) {
+    const a0 = i / 4 * Math.PI, a1 = (i + 1) / 4 * Math.PI, c = 0.08;
+    const p = (a: number, rr: number): P => [Math.cos(a) * rr - 0.01, y + c + Math.sin(a) * rr, zz];
+    k.quad(p(a0, 0.08), p(a0, 0.16), p(a1, 0.16), p(a1, 0.08), white, o);
+  }
+  q(-0.17, -0.02, -0.09, 0.08);
+  k.tri([-0.26, y - 0.02, zz], [-0.13, y - 0.2, zz], [0, y - 0.02, zz], white, o);
+  k.box(0, 0, 0, 0.3, 0.12, 0.3, CONC);
 }
 
 /** A fixed speed camera, Kuwait style: a grey cabinet with a hood on a 5 m pole, a flash unit under it, looking towards +z. */
@@ -813,9 +847,14 @@ export function telecomCabinet(k: Kit): void {
 /**
  * A date palm of the given height (to the base of its crown): a rough trunk with a slight lean, a
  * crown of fronds that arch and droop, bunches of dates under it. The crown spreads about
- * 2.2 + height × 0.12 m around the top of the trunk.
+ * 2.2 + height × 0.12 m around the top of the trunk. Close by, the tree layer draws a real palm of
+ * `kind` in its place (a date palm; or a Washingtonia fan palm, or a dead palm).
  */
-export function datePalm(k: Kit, height: number, seed: number): void {
+export function datePalm(k: Kit, height: number, seed: number, kind: "date" | "fan" | "dead" = "date"): void {
+  k.tree(kind, 0, 0, height, seed, () => palmShape(k, height, seed));
+}
+
+function palmShape(k: Kit, height: number, seed: number): void {
   const r = rng(seed), lean = (r() - 0.5) * 0.16 * height, la = r() * TAU, tr = 0.19 + height * 0.011;
   const top: P = [Math.cos(la) * lean, height, Math.sin(la) * lean], mid: P = [top[0] * 0.3, height * 0.5, top[2] * 0.3];
   const R = 2.2 + height * 0.12, a0 = r() * TAU, greens = ["#647f3c", "#6f8a45", "#5a7437"];
@@ -836,8 +875,15 @@ export function datePalm(k: Kit, height: number, seed: number): void {
   }
 }
 
-/** A shade tree with a round, dusty canopy (a sidr or a ghaf): about 6 m tall and 6–7 m across. */
-export function shadeTree(k: Kit, seed: number): void {
+/**
+ * A shade tree with a round, dusty canopy (a sidr or a ghaf): about 6 m tall and 6–7 m across.
+ * Close by, the tree layer draws a real tree of `kind` in its place.
+ */
+export function shadeTree(k: Kit, seed: number, kind: "shade" | "garden" | "tamarisk" = "shade"): void {
+  k.tree(kind, 0, 0, 6, seed, () => shadeShape(k, seed));
+}
+
+function shadeShape(k: Kit, seed: number): void {
   const r = rng(seed), R = 2.5 + r() * 0.8, hy = 3.8 + r() * 0.8, lx = (r() - 0.5) * 0.8, lz = (r() - 0.5) * 0.8;
   const leaf = ["#6f7f4f", "#7b8a55", "#657548"], bark = "#6e5a45";
   k.lod(0);
@@ -1102,6 +1148,7 @@ export const CATALOG: Record<string, (k: Kit) => void> = {
   highwayLamp: k => highwayLamp(k),
   streetLamp: k => streetLamp(k),
   trafficLight: k => trafficLight(k),
+  uTurnSign: k => uTurnSign(k),
   speedCamera: k => speedCamera(k),
   jersey: k => jersey(k, 16),
   kerbYellow: k => kerb(k, 10, "yellow-black"),

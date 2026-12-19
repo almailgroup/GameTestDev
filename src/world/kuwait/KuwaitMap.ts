@@ -48,22 +48,67 @@ export class KuwaitMap {
   /** drawn chunks and triangles last frame (for the readout) */
   readonly stats = { chunks: 0, of: 0, triangles: 0 };
 
-  private constructor(info: MapInfo, bin: ArrayBuffer, scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer) {
+  /** the country (its desert sculpted, its biomes coloured), not the city's own ground */
+  private readonly wild: boolean;
+  /** the survey's own grid, before it was laid in the world: where it starts, its cell, and how much larger the world is */
+  private readonly survey: { x0: number; z0: number; cell: number; scale: number; rise: number };
+  /** a square left out of the ground and the sea (the city's own ground lies there): x0, z0, x1, z1 */
+  private readonly hole = new THREE.Vector4(0, 0, 0, 0);
+  /** the square the sea's cut by, and how (see makeWater) */
+  private readonly seaHole = new THREE.Vector4(0, 0, 0, 0);
+  private readonly seaCut = { value: 0 };
+  /** how far each level of detail reaches, m */
+  private readonly reach: number[];
+
+  private constructor(info: MapInfo, bin: ArrayBuffer, scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer, wild: boolean) {
+    const lay = wild ? KuwaitMap.layout : null, S = lay?.scale ?? 1, R = lay?.rise ?? 1;
+    this.wild = wild;
+    this.survey = { x0: info.x0, z0: info.z0, cell: info.cell, scale: S, rise: R };
+    if (lay) {
+      // the survey, laid in the world: `from` goes to `at`, and everything else `scale` times as far from it
+      const put = (x: number, z: number): [number, number] => [lay.at[0] + (x - lay.from[0]) * S, lay.at[1] + (z - lay.from[1]) * S];
+      const [x0, z0] = put(info.x0, info.z0);
+      info = { ...info, x0, z0, cell: info.cell * S, shrink: info.shrink / S,
+        places: info.places.map(p => { const [x, z] = put(p.x, p.z); return { ...p, x, z }; }),
+        borders: info.borders.map(b => b.map(([x, z]) => put(x, z))),
+        labels: info.labels.map(l => { const [x, z] = put(l.x, l.z); return { ...l, x, z }; }) };
+    }
     this.info = info;
-    const { n, x0, z0, cell } = info;
+    const { n, x0, z0, cell, sea } = info;
     this.size = cell * (n - 1);
+    this.reach = LOD_REACH.map(r => r * Math.max(1, S));
     const raw = new Int16Array(bin);
     this.height = new Float32Array(n * n);
     this.coast = new Float32Array(n * n);
     const solid = new Float32Array(n * n);
     this.solidAbove = new Uint8Array(n * n);
     for (let k = 0; k < n * n; k++) {
-      this.height[k] = raw[k]! / 100;
-      this.coast[k] = raw[n * n + k]! / 2;
-      solid[k] = raw[2 * n * n + k]! / 100;
-      if (solid[k]! - this.height[k]! > 1) this.solidAbove[k] = 1;
+      // (heights rise from the sea's level, so the shore stays where it is)
+      this.height[k] = sea + (raw[k]! / 100 - sea) * R;
+      this.coast[k] = raw[n * n + k]! / 2 * S;
+      const wall = (raw[2 * n * n + k]! - raw[k]!) / 100;
+      solid[k] = this.height[k]! + wall;
+      if (wall > 1) this.solidAbove[k] = 1;
     }
-    if (info.shrink === 40) this.sculpt(solid);
+    // The city's own ground was once an island of its own, walled round its edge: set into the
+    // country, its edge is where the country's ground carries on (the roads run out over it), so
+    // no walls there (they stopped anyone walking or driving out of the city).
+    if (!wild) {
+      const edge = 8;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        if (i >= edge && j >= edge && i < n - edge && j < n - edge) continue;
+        const k = j * n + i;
+        if (!this.solidAbove[k]) continue;
+        this.solidAbove[k] = 0;
+        solid[k] = this.height[k]!;
+      }
+    }
+    if (wild) {
+      // (whoever builds on the country can look at the survey now, and say where it wants its ground made ready)
+      KuwaitMap.before?.(this);
+      this.sculpt(solid);
+      this.shape(solid);
+    }
     this.drawn = this.height.slice();
     // normals from the heights (the same at every level of detail, so chunks meet without a seam)
     this.normals = new Float32Array(n * n * 3);
@@ -75,7 +120,9 @@ export class KuwaitMap {
     this.group.name = "kuwait";
     scene.add(this.group);
     this.makeTerrain(renderer);
-    this.water = makeWater(this.height, this.coast, n, x0, z0, this.size, info.sea);
+    // (the country's sea leaves the city's square out; the city's own sea keeps to it)
+    if (wild && KuwaitMap.inset) { this.seaCut.value = 1; this.seaHole.copy(this.hole); KuwaitMap.inset.seaHole.copy(this.hole); KuwaitMap.inset.seaCut.value = 2; }
+    this.water = makeWater(this.height, this.coast, n, x0, z0, this.size, info.sea, this.seaHole, this.seaCut);
     this.group.add(this.water);
     world.addHeightField(solid, n, x0, z0, cell, { friction: 0.8 });
   }
@@ -87,13 +134,30 @@ export class KuwaitMap {
    * of soft dunes. Flat ground is kept where things are built (`KuwaitMap.level`).
    */
   private sculpt(solid: Float32Array): void {
-    const { n, x0, z0, cell } = this.info;
+    const { n } = this.info, world = this.info;
+    // (worked in the survey's own metres, as it was drawn; the world's `scale` times that)
+    const { x0, z0, cell, scale: S } = this.survey;
     const A = [-345, -455], B = [-40, -880], L = Math.hypot(B[0]! - A[0]!, B[1]! - A[1]!);
     const ux = (B[0]! - A[0]!) / L, uz = (B[1]! - A[1]!) / L, nx = uz, nz = -ux;
     const sm = THREE.MathUtils.smoothstep;
+    // how high the escarpment and the dunes stand in the world, against the survey's metres
+    const SCARP = S > 1 ? 1.9 : 1, DUNE = S > 1 ? 2.2 : 1;
     this.dunes = new Float32Array(n * n);
+    // level ground where something's built: each place's disc and each road's corridor, drawn into the grid
+    const keep = new Float32Array(n * n).fill(1), blend = 3 * world.cell;
+    const disc = (lx: number, lz: number, r: number) => {
+      const i0 = Math.max(0, Math.floor((lx - r - blend - world.x0) / world.cell)), i1 = Math.min(n - 1, Math.ceil((lx + r + blend - world.x0) / world.cell));
+      const j0 = Math.max(0, Math.floor((lz - r - blend - world.z0) / world.cell)), j1 = Math.min(n - 1, Math.ceil((lz + r + blend - world.z0) / world.cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * n + i, d = Math.hypot(world.x0 + i * world.cell - lx, world.z0 + j * world.cell - lz);
+        keep[k] = Math.min(keep[k]!, sm(d, r, r + blend));
+      }
+    };
+    for (const [lx, lz, r] of [...KuwaitMap.level, ...KuwaitMap.pads]) disc(lx, lz, r);
+    for (const c of KuwaitMap.corridors) for (const [x, z] of c.pts) disc(x, z, c.half + 60);
+    if (KuwaitMap.inset) { const c = KuwaitMap.inset; disc(c.info.x0 + c.size / 2, c.info.z0 + c.size / 2, c.size * 0.72); }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, d = this.coast[k]!;
+      const k = j * n + i, d = this.coast[k]! / S;
       if (d < 20 || this.solidAbove[k]) continue;
       const x = x0 + i * cell, z = z0 + j * cell;
       let add = 0;
@@ -102,8 +166,8 @@ export class KuwaitMap {
       if (t > -0.05 && t < 1.05) {
         const back = (x - A[0]!) * nx + (z - A[1]!) * nz + 26 * (fbm(t * L / 70, 3.3) - 0.5);
         if (back > -14 && back < 2200) {
-          const top = 24 * sm(t, 0, 0.1) * (1 - sm(t, 0.86, 1)) * (0.7 + 0.6 * fbm(t * L / 110 + 9, 1.7));
-          add += top * (back < 34 ? sm(back, -12, 34) : Math.exp(-(back - 34) / 480)) * sm(d, 20, 90);
+          const top = 24 * SCARP * sm(t, 0, 0.1) * (1 - sm(t, 0.86, 1)) * (0.7 + 0.6 * fbm(t * L / 110 + 9, 1.7));
+          add += top * (back < 22 ? sm(back, -6, 22) : Math.exp(-(back - 22) / 480)) * sm(d, 20, 90);
         }
       }
       // dunes: long soft ridges across the wind, in fields
@@ -111,21 +175,102 @@ export class KuwaitMap {
       if (field > 0.01) {
         const q = (x * 0.78 + z * 0.62) / 58 + 2.4 * fbm(x / 140, z / 140);
         const crest = Math.pow(1 - Math.abs(Math.sin(q * Math.PI)), 1.6);
-        add += field * (0.5 + 3.1 * crest) * (0.6 + 0.8 * fbm(x / 210 + 5, z / 210));
+        add += DUNE * field * (0.5 + 3.1 * crest) * (0.6 + 0.8 * fbm(x / 210 + 5, z / 210));
         this.dunes[k] = field;
       }
-      // (level ground where something's built)
-      let keep = 1;
-      for (const [lx, lz, r] of KuwaitMap.level) keep = Math.min(keep, sm(Math.hypot(x - lx, z - lz), r, r + 45));
-      add *= keep;
-      this.dunes[k] *= keep;
+      add *= keep[k]!;
+      this.dunes[k] *= keep[k]!;
       this.height[k] += add;
       solid[k] += add;
     }
   }
 
+  /**
+   * The country's ground, fitted to what's built on it: the city's own ground set into its square,
+   * a level bed under each highway (banked up where it crosses shallows), and a flat pad under each town.
+   */
+  private shape(solid: Float32Array): void {
+    const { n, x0, z0, cell, sea } = this.info;
+    const sm = THREE.MathUtils.smoothstep;
+    const set = (k: number, h: number, w: number) => {
+      if (w <= 0) return;
+      const now = this.height[k]!, to = now + (h - now) * w;
+      solid[k] = solid[k]! + (to - now);
+      this.height[k] = to;
+    };
+    const box = (ax: number, az: number, bx: number, bz: number, m: number, each: (k: number, x: number, z: number) => void) => {
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((Math.max(ax, bx) + m - x0) / cell));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz) + m - z0) / cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) each(j * n + i, x0 + i * cell, z0 + j * cell);
+    };
+    // the city: inside its square the ground and the shore are the city's own (and the physics
+    // has only the city's ground there); round it the country's ground comes up to meet its edge
+    const c = KuwaitMap.inset;
+    if (c) {
+      const cx0 = c.info.x0, cz0 = c.info.z0, cx1 = cx0 + c.size, cz1 = cz0 + c.size, band = 5 * cell;
+      this.hole.set(cx0, cz0, cx1, cz1);
+      box(cx0, cz0, cx1, cz1, band, (k, x, z) => {
+        const px = Math.min(cx1 - 1, Math.max(cx0 + 1, x)), pz = Math.min(cz1 - 1, Math.max(cz0 + 1, z)), out = Math.hypot(x - px, z - pz);
+        const w = 1 - sm(out, cell, band);
+        set(k, c.heightAt(px, pz), w);
+        this.coast[k] = this.coast[k]! + (c.coastAt(px, pz) - this.coast[k]!) * w;
+        if (w > 0.5 && this.solidAbove[k]) { this.solidAbove[k] = 0; solid[k] = this.height[k]!; }
+        if (x > cx0 + cell && x < cx1 - cell && z > cz0 + cell && z < cz1 - cell) solid[k] = sea - 60;
+      });
+    }
+    // the highways' beds: the ground beside a road takes the road's own height (the ground along
+    // it, smoothed), at least a metre over the sea
+    const want = new Float32Array(n * n), got = new Float32Array(n * n);
+    for (const r of KuwaitMap.corridors) {
+      const hs = r.pts.map(([x, z]) => this.sample(this.height, x, z, sea)), m = hs.length;
+      const smooth = hs.map((_, i) => { let a = 0, q = 0; for (let j = Math.max(0, i - 8); j <= Math.min(m - 1, i + 8); j++) { a += hs[j]!; q++; } return Math.max(sea + 1.2, a / q); });
+      // (it starts and ends where it found the ground: at the city's edge, at a junction)
+      const ends = Math.min(8, m >> 1);
+      for (let i = 0; i < ends; i++) { const t = i / ends; smooth[i] = Math.max(sea + 1.2, hs[0]!) * (1 - t) + smooth[i]! * t; smooth[m - 1 - i] = Math.max(sea + 1.2, hs[m - 1]!) * (1 - t) + smooth[m - 1 - i]! * t; }
+      r.ys = smooth;
+      const inner = r.half + 0.75 * cell, outer = r.half + 3.5 * cell;
+      for (let i = 1; i < m; i++) {
+        const [ax, az] = r.pts[i - 1]!, [bx, bz] = r.pts[i]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+        box(ax, az, bx, bz, outer, (k, x, z) => {
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+          const w = 1 - sm(Math.hypot(x - ax - dx * t, z - az - dz * t), inner, outer);
+          if (w > got[k]!) { got[k] = w; want[k] = smooth[i - 1]! + (smooth[i]! - smooth[i - 1]!) * t; }
+        });
+      }
+    }
+    for (let k = 0; k < n * n; k++) if (got[k]! > 0 && !this.solidAbove[k]) {
+      // (banked up out of the shallows, the sea's edge moves out with it)
+      if (this.height[k]! < sea + 0.3 && want[k]! > sea + 0.5 && got[k]! > 0.6) this.coast[k] = Math.max(this.coast[k]!, 12 * got[k]!);
+      set(k, want[k]!, got[k]!);
+    }
+    // the towns' and camps' pads: flat, at the height of their middle
+    for (const [px, pz, r] of KuwaitMap.pads) {
+      const h = Math.max(sea + 1.2, this.sample(this.height, px, pz, sea));
+      box(px, pz, px, pz, r + 3 * cell, (k, x, z) => {
+        if (this.solidAbove[k]) return;
+        set(k, h, (1 - sm(Math.hypot(x - px, z - pz), r + 0.5 * cell, r + 3 * cell)) * sm(this.coast[k]!, 0, 2 * cell) * (1 - got[k]!));
+      });
+    }
+  }
+
   /** Places to keep level under the sculpted relief: x, z, radius (set before loading). */
   static level: [number, number, number][] = [];
+  /** Places whose ground is made flat (a town, a camp, a farm): x, z, radius (set before loading). */
+  static pads: [number, number, number][] = [];
+  /**
+   * The highways' ways (set before loading): the ground is bedded level along each, and each gets
+   * back `ys`, the bed's height at each of its points.
+   */
+  static corridors: { pts: [number, number][]; half: number; ys?: number[] }[] = [];
+  /**
+   * How the country's survey is laid in the world (set before loading): its point `from` lies at
+   * `at`, everything `scale` times as far from it as surveyed, and `rise` times as high over the sea.
+   */
+  static layout: { scale: number; rise: number; from: [number, number]; at: [number, number] } | null = null;
+  /** Called with the country's survey read but its ground not yet shaped: the moment to fill `level`, `pads` and `corridors`. */
+  static before: ((map: KuwaitMap) => void) | null = null;
+  /** The city's own ground, set into the country: its square is left out of the country's ground and sea. */
+  static inset: KuwaitMap | null = null;
   private dunes: Float32Array | null = null;
   /** how much of each grid point is gravel plain, and how much salt flat */
   private biome!: Float32Array;
@@ -143,7 +288,7 @@ export class KuwaitMap {
         fetch(`${base}${name}.json`).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() as Promise<MapInfo>; }),
         fetch(`${base}${name}.bin`).then(r => r.arrayBuffer()),
       ]);
-      return new KuwaitMap(info, bin, scene, world, renderer);
+      return new KuwaitMap(info, bin, scene, world, renderer, name === "kuwait");
     } catch (e) {
       console.warn(`no ${name} map`, e);
       return null;
@@ -185,13 +330,14 @@ export class KuwaitMap {
     return out.set(this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e, this.heightAt(x, z - e) - this.heightAt(x, z + e)).normalize();
   }
 
+  /** a grid's value at (x, z), across the two triangles each cell of ground is drawn as */
   private sample(a: Float32Array, x: number, z: number, outside: number): number {
     const { n, x0, z0, cell } = this.info;
     const fx = (x - x0) / cell, fz = (z - z0) / cell;
     if (fx < 0 || fz < 0 || fx >= n - 1 || fz >= n - 1) return outside;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
-    const k = j * n + i;
-    return (a[k]! * (1 - u) + a[k + 1]! * u) * (1 - v) + (a[k + n]! * (1 - u) + a[k + n + 1]! * u) * v;
+    const k = j * n + i, p = a[k]!, q = a[k + 1]!, r = a[k + n]!, t = a[k + n + 1]!;
+    return u + v <= 1 ? p + (q - p) * u + (r - p) * v : t + (r - t) * (1 - u) + (q - t) * (1 - v);
   }
 
   /**
@@ -209,7 +355,7 @@ export class KuwaitMap {
       const d = c.box.distanceToPoint(p);
       // (a little give either way, so a chunk on the edge doesn't flip back and forth)
       let lod = 0;
-      while (lod < LOD_REACH.length && d > LOD_REACH[lod]! + (lod < c.lod ? -40 : 40)) lod++;
+      while (lod < this.reach.length && d > this.reach[lod]! + (lod < c.lod ? -40 : 40)) lod++;
       if (lod !== c.lod) {
         c.lod = lod;
         c.mesh.geometry = c.geos[lod] ??= this.chunkGeometry(c.i, c.j, 1 << lod);
@@ -242,13 +388,16 @@ export class KuwaitMap {
       shader.uniforms.seaLevel = { value: sea };
       shader.uniforms.causticsTex = { value: caustics() };
       shader.uniforms.time = this.groundTime;
+      shader.uniforms.hole = { value: this.hole };
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec2 aBiome;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vBiome;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; vBiome = aBiome; }");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vBiome;")
+        .replace("#include <common>", "#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform vec4 hole;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vBiome;")
         .replace("#include <map_fragment>", /* glsl */ `
           #include <map_fragment>
+          // (the city's own ground lies in this square)
+          if (vXZ.x > hole.x && vXZ.x < hole.z && vXZ.y > hole.y && vXZ.y < hole.w) discard;
           {
             float far = length(vViewPosition);
             // the photo's grain, at two sizes so it doesn't show a repeat, fading out with distance
@@ -267,17 +416,26 @@ export class KuwaitMap {
             if (vBiome.x > 0.05) {
               float peb = fract(sin(dot(floor(vXZ * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
               diffuseColor.rgb *= 1.0 - 0.2 * vBiome.x * step(0.7, peb) * (1.0 - smoothstep(8.0, 70.0, far));
-              vec2 w = vXZ + 16.0 * vec2(sin(vXZ.y * 0.013), sin(vXZ.x * 0.011));
-              float d1 = (fract(w.x / 92.0) - 0.5) * 92.0, d2 = (fract((w.x * 0.55 + w.y * 0.83) / 141.0) - 0.5) * 141.0;
-              float rut = max(smoothstep(0.26, 0.06, abs(abs(d1) - 0.85)), smoothstep(0.26, 0.06, abs(abs(d2) - 0.85)));
-              diffuseColor.rgb *= 1.0 - 0.24 * rut * vBiome.x * (1.0 - smoothstep(140.0, 480.0, far));
+              // (only a few of the lanes have a track at all, each wanders its own way and fades in and
+              // out along its length, so they never line up into a grid)
+              vec2 w = vXZ + 22.0 * vec2(sin(vXZ.y * 0.0091 + 1.3 * sin(vXZ.x * 0.0023)), sin(vXZ.x * 0.0077 + 1.1 * sin(vXZ.y * 0.0031)));
+              float u1 = w.x / 230.0, u2 = (w.x * 0.55 + w.y * 0.83) / 310.0;
+              float k1 = floor(u1), k2 = floor(u2);
+              float h1 = fract(sin(k1 * 91.7 + 3.1) * 43758.5453), h2 = fract(sin(k2 * 57.3 + 8.7) * 24634.6345);
+              float d1 = (fract(u1) - 0.5) * 230.0 + (h1 - 0.5) * 120.0, d2 = (fract(u2) - 0.5) * 310.0 + (h2 - 0.5) * 160.0;
+              float a1 = step(0.72, h1) * smoothstep(0.1, 0.7, sin(w.y * (0.004 + 0.004 * h1) + h1 * 40.0));
+              float a2 = step(0.78, h2) * smoothstep(0.1, 0.7, sin((w.x * 0.83 - w.y * 0.55) * (0.004 + 0.003 * h2) + h2 * 30.0));
+              float rut = max(a1 * smoothstep(0.26, 0.06, abs(abs(d1) - 0.85)), a2 * smoothstep(0.26, 0.06, abs(abs(d2) - 0.85)));
+              diffuseColor.rgb *= 1.0 - 0.13 * rut * vBiome.x * (1.0 - smoothstep(60.0, 260.0, far));
             }
             // salt flat: the crust cracked into plates
             if (vBiome.y > 0.05) {
               vec2 q = vXZ * 0.8;
               vec2 cc = fract(q + 0.35 * sin(q.yx * 1.7)) - 0.5;
-              float crack = smoothstep(0.44, 0.5, max(abs(cc.x), abs(cc.y)));
-              diffuseColor.rgb *= 1.0 - 0.3 * crack * vBiome.y * (1.0 - smoothstep(20.0, 110.0, far));
+              float crack = smoothstep(0.45, 0.5, max(abs(cc.x), abs(cc.y)));
+              // (patchy: the crust is cracked in places, smooth in others)
+              float crust = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(vXZ.x * 0.031 + 2.0 * sin(vXZ.y * 0.017)) * sin(vXZ.y * 0.027 + 1.7 * sin(vXZ.x * 0.013)));
+              diffuseColor.rgb *= 1.0 - 0.1 * crack * crust * smoothstep(0.45, 0.95, vBiome.y) * (1.0 - smoothstep(10.0, 45.0, far));
             }
             // under the sea: caustics, the light the waves focus on the seabed (two scrolling samples,
             // the darker of the two, fading with depth), as ShoreLine draws them
@@ -317,11 +475,14 @@ export class KuwaitMap {
       beach = new THREE.Color("#ecdcb8"), wet = new THREE.Color("#a38a66"), under = new THREE.Color("#c4ab80");
     const gravel = new THREE.Color("#b29a78"), gravelDark = new THREE.Color("#9d8769"), dune = new THREE.Color("#ecd6a6"), rock = new THREE.Color("#9a7d5d"),
       rockDark = new THREE.Color("#7d654c"), crust = new THREE.Color("#e8e2d4"), mud = new THREE.Color("#a58d6c");
-    const c = new THREE.Color(), sm = THREE.MathUtils.smoothstep, wild = this.info.shrink === 40;
+    const c = new THREE.Color(), sm = THREE.MathUtils.smoothstep, wild = this.wild;
+    // (the tones are laid in the survey's own metres, so they keep their size against the grid)
+    const sv = this.survey, S = sv.scale, R = sv.rise;
+    void x0; void z0; void cell;
     this.biome = new Float32Array(n * n * 2);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
-      const d = this.coast[k]!, h = this.height[k]!;
+      const k = j * n + i, x = sv.x0 + i * sv.cell, z = sv.z0 + j * sv.cell;
+      const d = this.coast[k]! / S, h = this.height[k]!;
       // big soft patches of tone, and the dunes' crests a little paler than their hollows
       const big = fbm(x / 420, z / 360), small = fbm(x / 90 + 7, z / 70 + 3);
       c.copy(dry).lerp(flat, THREE.MathUtils.smoothstep(big, 0.45, 0.75) * 0.7);
@@ -334,15 +495,16 @@ export class KuwaitMap {
         c.lerp(this.c2.copy(gravel).lerp(gravelDark, sm(small, 0.35, 0.7)), g * 0.85);
         c.lerp(dune, dn * (0.55 + 0.3 * sm(small, 0.3, 0.8)));
         // bare rock on the escarpment's face, in bands
-        const face = sm(steep, 0.012, 0.07);
+        const face = sm(steep, 0.012, 0.07) * (S > 1 ? sm(above, 4, 9) : 1);
         c.lerp(this.c2.copy(rock).lerp(rockDark, 0.5 + 0.5 * Math.sin(h * 1.9 + small * 4)), face * 0.9);
         // salt flats (sabkha) on low ground by the sea: a white crust, brown where it's damp
-        const flatLow = sm(above, 3.4, 1.4) * sm(d, 25, 70) * (1 - sm(d, 380, 620)) * (1 - face) * sm(fbm(x / 260 + 31, z / 260 + 17), 0.38, 0.55);
+        const flatLow = sm(above / R, 3.4, 1.4) * sm(d, 25, 70) * (1 - sm(d, 380, 620)) * (1 - face) * sm(fbm(x / 260 + 31, z / 260 + 17), 0.38, 0.55);
         c.lerp(this.c2.copy(crust).lerp(mud, sm(fbm(x / 60 + 2, z / 60 + 8), 0.45, 0.7)), flatLow * 0.9);
         this.biome[k * 2] = g * (1 - face) * (1 - flatLow);
         this.biome[k * 2 + 1] = flatLow;
       }
-      if (d > 0 && d < 45) c.lerp(beach, 0.75 * (1 - d / 45));
+      const strand = S > 1 ? 14 : 45;
+      if (d > 0 && d < strand) c.lerp(beach, 0.75 * (1 - d / strand));
       if (above < 0.5) c.lerp(wet, THREE.MathUtils.clamp(1 - above / 0.5, 0, 1) * 0.85);
       if (above < 0) c.copy(under).lerp(wet, THREE.MathUtils.clamp(-above / 5, 0, 0.7));
       out[k * 3] = c.r; out[k * 3 + 1] = c.g; out[k * 3 + 2] = c.b;
@@ -389,7 +551,7 @@ export class KuwaitMap {
     for (let b = H - 2; b > 0; b--) edge.push(b * W);
     edge.forEach((e, k) => {
       const a = e % W, b = Math.floor(e / W);
-      put(W * H + k, cols[a]!, rows[b]!, 3 * step);
+      put(W * H + k, cols[a]!, rows[b]!, 3 * step * this.survey.scale);
     });
     for (let k = 0; k < ring; k++) {
       const e0 = edge[k]!, e1 = edge[(k + 1) % ring]!, s0 = W * H + k, s1 = W * H + ((k + 1) % ring);

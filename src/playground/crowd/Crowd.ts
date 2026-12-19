@@ -15,7 +15,7 @@ import { clipRoot } from "../../engine/motion/clipRoot";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
 import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
-import { locomotionDatabase, MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
+import { MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
 import type { MotionDatabase } from "../../engine/motion/Database";
 
 /**
@@ -144,14 +144,19 @@ export interface Walker {
   lookAt?: THREE.Vector3;
   /** a way they've been sent along (see `Crowd.go`): the points still to pass after `target`, in order */
   route?: THREE.Vector2[];
+  /** nearing the next point of it: may they cut the corner there (nothing in the way)? (not yet asked, if undefined) */
+  cut?: boolean;
   /** how near the end of that way counts as there, m, and how briskly they walk it (1: their own pace) */
   near?: number;
   ease?: number;
-  /** standing: the way to face, and someone or something to look at */
+  /** standing: the way to face, the spot to keep to (a step back onto it if they come more than `slack` m off it), and someone or something to look at */
   face?: number;
+  post?: THREE.Vector2;
+  slack?: number;
   gaze?: THREE.Vector3;
   /** standing: idle breaks a second, in place of their persona's */
   fidget?: number;
+  stepping?: boolean;
   /** sitting (standing's the mode): the clip they hold */
   seat?: string;
   /** not out just now (fewer people are about at night): not drawn, not moved, not solid */
@@ -173,6 +178,8 @@ export interface Director {
   arrived(w: Walker): void;
   /** somewhere to run to from (x, z), about (dx, dz) away, with nothing in between; null: anywhere */
   fleeTo(w: Walker, dx: number, dz: number): THREE.Vector2 | null;
+  /** can someone step from a to b: nothing solid there or in between? */
+  step(ax: number, az: number, bx: number, bz: number): boolean;
   /** everyone has been replaced */
   reset(): void;
 }
@@ -294,6 +301,8 @@ export class Crowd {
   gravity = 9.81;
   /** the player, steered around */
   readonly avoid = new THREE.Vector3(1e6, 0, 1e6);
+  /** where the camera was last */
+  private readonly eye = new THREE.Vector3();
   /** the floor, for bodies that are physics */
   ground?: GroundProbe;
   /** where they wander: x x0 … x1, z z0 … z1 */
@@ -313,11 +322,26 @@ export class Crowd {
   }
 
   constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets, private readonly world?: PhysicsWorld) {
-    this.db = locomotionDatabase(assets.clips, assets.bodies.male.scene);
+    this.db = matchDatabase("stand", this.moves(), assets.bodies.male.scene);
   }
 
-  /** the Unreal sample's standing and moving clips, for motion matching (shared with the player's) */
+  /** the Unreal sample's standing and moving clips, for motion matching */
   private readonly db: MotionDatabase | null;
+  /**
+   * The sample's clips to match from: not its lean and head-turn poses. Those are filed with the
+   * walks and runs, so they'd be matched too: picked from a standstill they're held, and whoever
+   * was setting off stays where they are, leaning.
+   */
+  private moves(): Map<string, THREE.AnimationClip> {
+    const all = this.assets.clips;
+    if (this.movesOf !== all.size) {
+      this.movesOf = all.size;
+      for (const [name, clip] of all) if (!/_Poses?_/.test(name)) this.moveClips.set(name, clip);
+    }
+    return this.moveClips;
+  }
+  private readonly moveClips = new Map<string, THREE.AnimationClip>();
+  private movesOf = -1;
   private readonly step: RootStep = { dx: 0, dz: 0, dyaw: 0 };
   /** within this far of the camera people move by motion matching (everyone, however far) */
   static matchNear = Infinity;
@@ -338,7 +362,7 @@ export class Crowd {
     const c = w.c, p = c.root.position, s = c.scale;
     // about two in five people walk in the Relaxed style, once its clips have loaded in the background
     if (!w.relaxedReady && ((Math.imul(w.seed | 0, 2654435761) >>> 0) % 5) < 2) {
-      const relaxed = matchDatabase("stand", this.assets.clips, this.assets.bodies.male.scene, "Relaxed");
+      const relaxed = matchDatabase("stand", this.moves(), this.assets.bodies.male.scene, "Relaxed");
       if (relaxed) { w.mm = Object.assign(new MotionMatcher(relaxed), { tuning: { ...MATCH, searchEvery: 0.15 } }); w.matching = false; w.relaxedReady = true; }
     }
     const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
@@ -478,20 +502,24 @@ export class Crowd {
     w.seat = undefined;
     w.gaze = undefined;
     w.face = undefined;
+    w.post = undefined;
     w.target.set(way[0]![0], way[0]![1]);
     w.route = way.slice(1).map(p => new THREE.Vector2(p[0], p[1]));
     w.near = near;
     w.ease = ease;
+    w.cut = undefined;
     if (!w.matching) w.c.play(w.walk, 0.3, this.paceOf(w, w.walk));
   }
 
-  /** Have someone stand where they are for `secs`, facing `face` (as they are, if not given). */
-  stay(w: Walker, secs: number, face?: number): void {
+  /** Have someone stand where they are for `secs`, facing `face` (as they are, if not given), keeping within `slack` m of `post` (x, z) if given. */
+  stay(w: Walker, secs: number, face?: number, post?: [number, number], slack = 0.3): void {
     w.mode = "stand";
     w.fleeing = false;
     w.route = undefined;
     w.seat = undefined;
     w.face = face;
+    w.post = post ? (w.post ?? new THREE.Vector2()).set(post[0], post[1]) : undefined;
+    w.slack = slack;
     w.fidgetUntil = 0;
     w.until = this.time + secs;
     if (!w.matching) { w.v = 0; w.c.play(w.idle, 0.4); }
@@ -539,6 +567,7 @@ export class Crowd {
     w.route = undefined;
     w.seat = undefined;
     w.face = undefined;
+    w.post = undefined;
     w.gaze = undefined;
     w.lookK = 0;
     w.matching = false;
@@ -616,11 +645,21 @@ export class Crowd {
     }
     const order = this.people.filter(w => w.mode !== "held" && !this.fighting(w)).sort((a, b) => a.c.params.height - b.c.params.height);
     const gap = 0.85;
+    // the row: along the edge of their square; sent about the city (they're wherever you are), a few
+    // steps past you from the camera, across its view
+    let cx = (this.zone.x0 + this.zone.x1) / 2, cz = this.zone.z0 + 2, fx = 0, fz = 1;
+    if (this.director) {
+      const dx = this.avoid.x - this.eye.x, dz = this.avoid.z - this.eye.z, d = Math.hypot(dx, dz);
+      if (d > 0.1) { fx = dx / d; fz = dz / d; }
+      cx = this.avoid.x + fx * 3.5;
+      cz = this.avoid.z + fz * 3.5;
+    }
     order.forEach((w, i) => {
-      w.slot = new THREE.Vector2((this.zone.x0 + this.zone.x1) / 2 + (i - (order.length - 1) / 2) * gap, this.zone.z0 + 2);
-      // (sent about the city, they may be streets away, or not out at all: they turn up a few steps off)
-      const p = w.c.root.position;
-      if (this.director && (w.away || Math.hypot(p.x - w.slot.x, p.z - w.slot.y) > 40)) this.place(w, w.slot.x + (Math.random() - 0.5) * 3, w.slot.y + 4 + Math.random() * 6, Math.PI);
+      const k = (i - (order.length - 1) / 2) * gap;
+      w.slot = new THREE.Vector2(cx + fz * k, cz - fx * k);
+      // (they may be streets away, or not out at all: they turn up a few steps behind their place)
+      const p = w.c.root.position, back = 4 + Math.random() * 6;
+      if (this.director && (w.away || Math.hypot(p.x - w.slot.x, p.z - w.slot.y) > 40)) this.place(w, w.slot.x + fx * back, w.slot.y + fz * back, Math.atan2(-fx, -fz));
       w.mode = "lineup";
       w.fleeing = false;
       w.route = undefined;
@@ -656,6 +695,7 @@ export class Crowd {
     w.route = undefined;
     w.seat = undefined;
     w.face = undefined;
+    w.post = undefined;
     w.gaze = undefined;
     w.punch?.cancel();
     // (in the city, their director has something for them)
@@ -727,6 +767,7 @@ export class Crowd {
     this.time += dt;
     const me = new THREE.Vector2(), to = new THREE.Vector2(), push = new THREE.Vector2();
     const cam = camera.position;
+    this.eye.copy(cam);
     for (const w of this.people) {
       if (w.away) continue;
       const p = w.c.root.position;
@@ -798,13 +839,21 @@ export class Crowd {
         // watching something (a fight): face it (standing by motion matching: turning on the spot with
         // the sample's turns)
         const face = w.watch ? Math.atan2(w.watch.x - p.x, w.watch.z - p.z) : w.face ?? w.heading;
+        // keeping to their spot (a place in a queue, a ring of people talking): a step back onto it if they've come off it
+        let vx = 0, vz = 0;
+        // (not from far off, and not onto you, if that's where you're standing)
+        if (w.post && !w.watch && Math.hypot(w.post.x - this.avoid.x, w.post.y - this.avoid.z) > 1.2) {
+          const dx = w.post.x - p.x, dz = w.post.y - p.z, d = Math.hypot(dx, dz);
+          if (d < 1.5 && d > (w.stepping ? 0.08 : w.slack ?? 0.3)) { const sp = Math.min(0.8, 0.3 + d); vx = dx / d * sp; vz = dz / d * sp; }
+        }
+        w.stepping = vx !== 0 || vz !== 0;
         if ((w.fidgetUntil ?? 0) > this.time) {
           // in the middle of an idle break
         } else if (this.matchesIdle(w, cam)) {
-          this.matchMove(w, 0, 0, face, dt);
+          this.matchMove(w, vx, vz, face, dt);
           // now and then (loiterers often) a fidget, a stretch or a look round: the sample's idle breaks
           const often = w.fidget ?? (w.persona.kind === "loiterer" ? 1 / 6 : 1 / 20);
-          const brk = !w.watch && Math.random() < dt * often ? this.idleBreak(w) : null;
+          const brk = !w.watch && !w.stepping && Math.random() < dt * often ? this.idleBreak(w) : null;
           if (brk) {
             w.c.play(brk, 0.4);
             w.matching = false;
@@ -814,6 +863,8 @@ export class Crowd {
         } else {
           if (w.matching === false && w.c.playing !== w.idle) w.c.play(w.idle, 0.4);
           if (w.watch || w.face !== undefined) this.turnTo(w, face, dt, 2.2);
+          p.x += vx * dt * 0.5;
+          p.z += vz * dt * 0.5;
         }
         if (this.time > w.until) this.wander(w);
       } else {
@@ -823,13 +874,25 @@ export class Crowd {
         const now = (): Walker["mode"] => w.mode;
         // along a way they've been sent: on to its next point as each is reached (or you're standing on it)
         const pass = () => {
-          while (w.route?.length && (me.distanceTo(w.target) < 1.1 || Math.hypot(w.target.x - this.avoid.x, w.target.y - this.avoid.z) < berth)) w.target.copy(w.route.shift()!);
+          while (w.route?.length) {
+            const d = me.distanceTo(w.target), yours = Math.hypot(w.target.x - this.avoid.x, w.target.y - this.avoid.z) < berth;
+            if (!yours && d >= 1.1) break;
+            // (cutting the corner only where there's nothing on the inside of it; a point they've walked past is passed)
+            const past = (w.target.x - me.x) * Math.sin(w.heading) + (w.target.y - me.y) * Math.cos(w.heading) < 0;
+            if (!yours && !past && d >= 0.45) {
+              w.cut ??= led!.step(me.x, me.y, w.route[0]!.x, w.route[0]!.y);
+              if (!w.cut) break;
+            }
+            w.target.copy(w.route.shift()!);
+            w.cut = undefined;
+          }
         };
         if (sent) pass();
         to.copy(w.target).sub(me);
         let dist = to.length();
-        const arrive = w.mode === "lineup" ? 0.12 : sent ? w.near ?? 0.8 : 0.8;
-        if (sent && !w.route?.length && (dist < arrive || Math.hypot(w.target.x - this.avoid.x, w.target.y - this.avoid.z) < berth)) {
+        // (sent somewhere, they keep their pace to the end of the way and stop in time to end up there: a third of a second's walk short)
+        const arrive = w.mode === "lineup" ? 0.12 : !sent ? 0.8 : w.route?.length ? 0 : (w.near ?? 0.8) + 0.3 * w.v;
+        if (sent && !w.route?.length && (dist < arrive || (dist < berth + 1.5 && Math.hypot(w.target.x - this.avoid.x, w.target.y - this.avoid.z) < berth))) {
           // at the end of it (or as near as you let them): their director says what's next
           led!.arrived(w);
           if (now() === "walk") pass();
@@ -879,12 +942,22 @@ export class Crowd {
             if (me.y < z.z0 - 0.5) push.y += 1.5;
             if (me.y > z.z1 + 0.5) push.y -= 1.5;
           }
-          to.add(push.multiplyScalar(0.9));
+          push.multiplyScalar(0.9);
+          if (led && sent && push.lengthSq() > 1e-6) {
+            // (stepping round someone would take them into a wall or a planter: round the other side, or not at all)
+            const open = () => { const n = Math.hypot(to.x + push.x, to.y + push.y) || 1; return led.step(me.x, me.y, me.x + (to.x + push.x) / n * 1.1, me.y + (to.y + push.y) / n * 1.1); };
+            if (!open()) {
+              const along = push.x * to.x + push.y * to.y;
+              push.set(2 * along * to.x - push.x, 2 * along * to.y - push.y);
+              if (!open()) push.set(0, 0);
+            }
+          }
+          to.add(push);
           // slow down for the last steps to where they're going
           // (running away from a fight, they run)
           const clip = w.mode === "lineup" ? this.unreal("Walk_Loop") : w.fleeing ? this.unreal("Jog_Fwd_Loop") : w.walk;
           const full = w.c.speedOf(clip) * this.paceOf(w, clip) * (sent ? w.ease ?? 1 : 1);
-          const want = w.fleeing || (sent && w.route?.length) ? full : Math.min(full, 0.35 + 1.4 * Math.max(0, dist - arrive));
+          const want = w.fleeing || sent ? full : Math.min(full, 0.35 + 1.4 * Math.max(0, dist - arrive));
           const yaw = Math.atan2(to.x, to.y);
           if (this.canMatch(w, cam)) {
             // near enough to see: the sample's starts, turns and loops by motion matching

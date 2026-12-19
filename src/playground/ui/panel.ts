@@ -94,8 +94,8 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
   clipSel.addEventListener("change", () => ev.clip(clipSel.value));
 
 
-  const count = el("input", { type: "range", min: 0, max: 60, step: 1, value: 30, "aria-label": "People in the crowd" }) as HTMLInputElement;
-  const countOut = el("output", {}, "30");
+  const count = el("input", { type: "range", min: 0, max: 60, step: 1, value: 40, "aria-label": "People in the crowd" }) as HTMLInputElement;
+  const countOut = el("output", {}, "40");
   count.addEventListener("input", () => { countOut.textContent = count.value; });
   count.addEventListener("change", () => ev.crowd(Number(count.value)));
   const lineBtn = el("button", { class: "pn-btn", type: "button", onclick: () => ev.lineUp() }, "Line up by height");

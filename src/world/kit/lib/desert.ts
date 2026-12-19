@@ -295,8 +295,12 @@ export function rocks(k: Kit, seed: number): void {
   if (big > 0.45) k.solid(0, 0, big * 1.5, big * 1.5, 0, big * 0.9);
 }
 
-/** A date palm: `far` adds the tuft seen from kilometres. */
-function palm(k: Kit, r: Rnd, x: number, z: number, h: number, far: boolean): void {
+/** A date palm: `far` adds the tuft seen from kilometres. (Close by: a real palm of `kind`.) */
+function palm(k: Kit, r: Rnd, x: number, z: number, h: number, far: boolean, kind: "date" | "fan" | "dead" = "date"): void {
+  k.tree(kind, x, z, h, far ? 1 : 0, () => palmShape(k, r, x, z, h, far));
+}
+
+function palmShape(k: Kit, r: Rnd, x: number, z: number, h: number, far: boolean): void {
   const lx = span(r, -0.5, 0.5), lz = span(r, -0.5, 0.5), tx = x + lx, tz = z + lz;
   if (far) { k.lod(0); cone(k, tx, h - 0.4, tz, 2.3, 1.1, "#5f7a45", 3); }
   k.lod(1);
@@ -626,7 +630,8 @@ export function farm(k: Kit, w: number, d: number, seed: number): void {
   // the palm grove with its basins: front left
   for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) {
     const px = X(-50 + i * 8.2) + span(r, -0.6, 0.6), pz = Z(8 + j * 7.2) + span(r, -0.6, 0.6);
-    palm(k, r, px, pz, span(r, 6.5, 10), true);
+    // (now and then one has died, and stands with its fronds cut)
+    palm(k, r, px, pz, span(r, 6.5, 10), true, (i * 5 + j + seed) % 9 === 4 ? "dead" : "date");
     k.lod(1);
     cone(k, px, 0.05, pz, 1.9, 0, "#8f7c58", 6);
   }
@@ -707,6 +712,21 @@ export function farm(k: Kit, w: number, d: number, seed: number): void {
   tube(k, [qx - 1.7, 0.5, qz + 0.6], [qx - 2.6, 1.3, qz + 0.6], 0.16, "#3f6b8c", 4);
   tube(k, [qx + 1.7, 0.3, qz], [px, 0.3, pz], 0.14, "#3f6b8c", 4);
   k.place(X(1), 0, Z(4), span(r, 0, 6.28), () => tractor(k, pick(r, ["#b3423a", "#3f6b8c", "#4f7a4a"])));
+  // a windbreak of athel tamarisks along the back wall, behind the pivot (its own random numbers,
+  // so the rest of the farm is as it was)
+  const rt = rng(seed * 7 + 11);
+  for (let x = X(6) + span(rt, 0, 2); x < hw - 3; x += span(rt, 5.5, 7.5)) tamarisk(k, rt, x, -hd + 2, span(rt, 4.5, 6.5));
+}
+
+/** An athel tamarisk (Tamarix aphylla), `h` tall: a short trunk, a grey-green crown of fine twigs. */
+function tamarisk(k: Kit, r: Rnd, x: number, z: number, h: number): void {
+  k.tree("tamarisk", x, z, h, 3, () => {
+    k.lod(1);
+    tube(k, [x, 0, z], [x, h * 0.35, z], 0.22, "#6e5a45", 4);
+    const cols = ["#7d8a66", "#73805e", "#86906c"] as const;
+    k.ball(x, h * 0.62, z, h * 0.36, pick(r, cols), { seg: 7, squash: 1.05 });
+    k.ball(x + span(r, -0.6, 0.6), h * 0.5, z + span(r, -0.6, 0.6), h * 0.28, pick(r, cols), { seg: 6 });
+  });
 }
 
 // ---- the pens ----------------------------------------------------------------------------------------------------
@@ -1348,7 +1368,7 @@ export function chalet(k: Kit, w: number, d: number, seed: number): void {
   // parasols and loungers down the beach, a low wall or palms at the edge of the terrace
   const np = 2 + Math.floor(r() * 2);
   for (let i = 0; i < np; i++) k.place(-hw + 3 + ((w - 6) * (i + 0.5)) / np + span(r, -1, 1), 0, -hd + span(r, 3.5, 7), span(r, -0.4, 0.4), () => parasol(k, pick(r, ["#f1efe8", trim, "#e2b84a", "#c8553a"]), 1 + Math.floor(r() * 2)));
-  for (let i = 0; i < 2; i++) palm(k, r, (i ? 1 : -1) * (hw - 1.6), zs - 1.5 - i * 2, span(r, 5, 7.5), false);
+  for (let i = 0; i < 2; i++) palm(k, r, (i ? 1 : -1) * (hw - 1.6), zs - 1.5 - i * 2, span(r, 5, 7.5), false, "fan");
   // the dock
   const dx = side * span(r, 0, hw - 4), dz0 = -hd + 3.5, dz1 = -hd - 14, deck = "#8a6a48";
   k.lod(0);

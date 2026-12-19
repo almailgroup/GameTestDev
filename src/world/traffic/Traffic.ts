@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { Kit, rng } from "../kit/Kit";
 import type { Road } from "./roads";
+import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
 import { VEHICLES, pickVariant, pickVehicle, vehicleGeometry, type VehicleKind } from "./vehicles";
 
 /**
@@ -12,6 +13,11 @@ import { VEHICLES, pickVariant, pickVehicle, vehicleGeometry, type VehicleKind }
  * road round its bends, keeps its distance from the one ahead, stops for the player standing in its
  * way, and at the end of a road carries on along one that meets it there (or turns round). Scooters
  * weave and slip between the lanes; buses stop at the kerb on main roads now and then.
+ *
+ * At a junction with lights (`signals`) each approach waits at its stop line for green: the roads
+ * that meet there take turns (see signals.ts), and `signalAt` says what any of them shows. At an
+ * opening in a divided road's median (`uturns`) some of the inside lane's traffic slows, gives way
+ * to what's coming and swings round onto the other carriageway.
  *
  * They're drawn as one instanced mesh for each look of each kind. With a physics world, the dozen
  * nearest the player are solid.
@@ -25,6 +31,10 @@ export interface TrafficOptions {
   world?: PhysicsWorld;
   /** the ground's height, for roads that don't say their own */
   groundY?: (x: number, z: number) => number;
+  /** the junctions with traffic lights: the centre of each (centres within 55 m of each other work as one junction) */
+  signals?: SignalPoint[];
+  /** the openings in a divided road's median where traffic may turn back: the middle of each */
+  uturns?: SignalPoint[];
 }
 
 /** vehicles appear this far from the focus, and are gone beyond `GONE`, m */
@@ -39,6 +49,19 @@ const HEADWAY = 1.1, STILL = 2, BRAKE = 3, HARD = 9;
 const BODIES = 12, SOLID_IN = 40, SOLID_OUT = 55;
 /** vehicles for each metre of lane, by the kind of road */
 const DENSITY: Record<Road["kind"], number> = { highway: 1 / 45, main: 1 / 55, street: 1 / 120, track: 1 / 600 };
+/**
+ * A junction with lights takes in the road ends this near its centre, and centres this near each
+ * other are one junction, m. Drivers see its lights from `SEE` m back along their road.
+ */
+const ARM = 16, MERGE = 55, SEE = 130;
+/** the hardest braking a driver thinks comfortable, to pull up at an amber light, m/s² */
+const EASY = 3.4;
+/** seconds a vehicle is refused its turn at a junction before it takes it */
+const STALE = 40;
+/** turning back through a median: how much of the inside lane's traffic does (about one in ten), how far before the opening's middle the turn starts (m), and how fast it's taken (m/s) */
+const U_SHARE = 0.1, U_LEAD = 4.5, U_SPEED = 4;
+/** drivers think about an opening from this far off, m */
+const U_SEE = 95;
 /** which road's traffic goes first where two cross */
 const RANK: Record<Road["kind"], number> = { track: 0, street: 1, main: 2, highway: 3 };
 /** what drives on each kind of road (besides city or desert): no scooters or buggies on highways, no buses in side streets */
@@ -70,6 +93,10 @@ class Path {
   readonly links: (Link[] | null)[] = [null, null];
   /** turning round at its end and its start */
   readonly back: (Link | null)[] = [null, null];
+  /** the traffic light ahead of traffic going against its points (0) and along them (1) */
+  readonly stops: (Stop | null)[] = [null, null];
+  /** the openings in a median that traffic going against its points (0) and along them (1) is coming to */
+  readonly opens: (Approach[] | null)[] = [null, null];
   mark = 0;
 
   constructor(readonly road: Road) {
@@ -101,24 +128,53 @@ class Path {
 
 /**
  * Where roads' ends meet. One approach's traffic crosses at a time (or two facing each other, both going
- * straight on); whoever's waiting gets the next turn.
+ * straight on); whoever's waited longest gets the next turn. Where there are lights the roads take
+ * turns anyway, and only a left turn needs the junction to itself.
  */
 interface Junction {
   x: number;
   z: number;
+  lights: boolean;
   /** how many are crossing now; the road they came off, which way along it, and their heading */
   inside: number;
   from: Path | null;
   dir: number;
   hx: number;
   hz: number;
-  /** all of them are going straight on; some came the other way */
+  /** all of them are going straight on (or, at lights, turning right); some came the other way */
   straight: boolean;
   mixed: boolean;
   /** who's next (and the step they last said so) */
   claim: Car | null;
   claimAt: number;
 }
+
+/** A junction with lights: its centres (one, or several close together), its cycle, and the line each phase's roads run along. */
+interface Signal {
+  pts: SignalPoint[];
+  cycle: Cycle;
+  axes: { hx: number; hz: number }[];
+  /** a driver held at its line longer than this has waited a whole cycle and more: something's wrong, and it goes, s */
+  patience: number;
+}
+
+/**
+ * The stop line ahead on a road: `s` metres along it (past its end, if the line is on the road
+ * after: then `via` is that road, and the line only counts for traffic going on that way).
+ */
+interface Stop { signal: Signal; phase: number; s: number; via: Path | null }
+
+/**
+ * An opening in a road's median, `s` metres along it: the way round it for traffic going against
+ * the points (0) and along them (1), and who's swinging through it now (one at a time).
+ */
+interface Opening { path: Path; s: number; links: (Link | null)[]; user: Car | null }
+
+/**
+ * An opening as traffic on a road comes to it: `s` metres along that road (past its end if the
+ * opening's on a road further on: then `via` is the next road on the way to it).
+ */
+interface Approach { u: Opening; s: number; via: Path | null }
 
 /** a way on from a road's end: onto `path`, going `dir`, arriving `entry` metres along it */
 interface Link {
@@ -140,7 +196,12 @@ interface Link {
   /** how likely it's taken, and how fast, m/s */
   w: number;
   vt: number;
+  /** it swings round onto the same road's other side, across all the lanes on the way to its own */
+  round?: boolean;
 }
+
+/** a vehicle as `near` reports it: `id` is its own for as long as it's about (then another's), `speed` in m/s */
+export interface Seen { id: number; x: number; y: number; z: number; yaw: number; speed: number; kind: VehicleKind }
 
 interface Piece { path: Path; s0: number; s1: number; w: number }
 interface Cell { pieces: Piece[]; w: number }
@@ -177,8 +238,19 @@ class Car {
   link: Link | null = null;
   /** how far before the end of its road it starts into that link (further, in an inside lane turning right) */
   lead = 0;
-  /** the junction it has its turn at */
+  /** the junction it has its turn at, and when it first asked for one at the junction ahead and was refused (the clock then; 0: it hasn't) */
   jn: Junction | null = null;
+  asked = 0;
+  /** the opening it means to turn back through (`want` till it's on that opening's own road, then `u`), the one it's swinging through now, and the last one it thought about */
+  want: Opening | null = null;
+  /** metres still to go to the opening it wants, while that's on a road further on */
+  gap = 0;
+  u: Opening | null = null;
+  through: Opening | null = null;
+  offered: Opening | null = null;
+  /** the lights it's going through whatever they show (too close to pull up when they changed), and seconds held at a line */
+  ran: Signal | null = null;
+  late = 0;
   /** turning from one road to another: along a curve (four points: x, z each), `tu` of the way, `tl` metres long */
   turning = false;
   readonly curve = new Float64Array(8);
@@ -263,10 +335,27 @@ function span(c: Car, mid: number): void {
   else { c.lo = Math.min(c.lat, mid) - h; c.hi = Math.max(c.lat, mid) + h; }
 }
 
-/** The lane a vehicle takes on the road a link leads to: the inside one turning round, the kerb one for a bus, else its own. */
+/** The way a road leaves its end `e` (1: its last point): a unit vector, back along the road. */
+function away(p: Path, e: number): { hx: number; hz: number } {
+  const i0 = e ? p.n - 1 : 0, i1 = e ? p.n - 2 : 1, l = Math.hypot(p.x[i1]! - p.x[i0]!, p.z[i1]! - p.z[i0]!) || 1;
+  return { hx: (p.x[i1]! - p.x[i0]!) / l, hz: (p.z[i1]! - p.z[i0]!) / l };
+}
+
+/**
+ * The lane a vehicle turning back from lane `from` comes out in: the first that leaves it room to
+ * swing round (lane 0 is the inside one), or -1 if the road's too narrow for it.
+ */
+function roundTo(kind: VehicleKind, p: Path, from: number): number {
+  const need = Math.max(7, kind.length * 1.7);
+  for (let lane = 0; lane < p.lanes; lane++) if ((from + lane + 1) * p.laneW >= need) return lane;
+  return -1;
+}
+
+/** The lane a vehicle takes on the road a link leads to: one with room to swing into turning round, the kerb one for a bus, else its own. */
 function laneOn(c: Car, link: Link): number {
   const lanes = link.path.lanes;
-  return link.straight < -0.5 ? 0 : c.kerb ? lanes - 1 : Math.min(c.lane, lanes - 1);
+  if (link.straight < -0.5) { const lane = roundTo(c.kind, link.path, c.lane); return lane < 0 ? lanes - 1 : lane; }
+  return c.kerb ? lanes - 1 : Math.min(c.lane, lanes - 1);
 }
 
 export class Traffic {
@@ -281,13 +370,25 @@ export class Traffic {
   private readonly fleetOf = new Map<number, Fleet>();
   private readonly solids: Solid[] = [];
   private readonly junctions = new Map<number, Junction[]>();
+  /** the junctions with lights, by the square of ground each of their centres is in */
+  private readonly signals = new Map<number, Signal[]>();
+  private ends: Map<number, { p: Path; e: number }[]> | null = null;
+  private readonly seed: number;
+  /** seconds of traffic so far: what the lights go by */
+  private clock = 0;
   private step = 0;
   /** the squares of ground near the focus, and what they add up to in vehicles */
   private readonly around: Cell[] = [];
   private aroundN = 0;
   private aroundW = 0;
-  private readonly found: { x: number; y: number; z: number; yaw: number; kind: VehicleKind }[] = [];
-  private readonly foundPool: { x: number; y: number; z: number; yaw: number; kind: VehicleKind }[] = [];
+  private readonly found: Seen[] = [];
+  /**
+   * Other things on the roads that drivers brake for as for the player standing in the way (the
+   * vehicle the player drives): circles, x and z their middle, r their radius, y the ground's height.
+   * Whoever puts them here keeps them up to date.
+   */
+  readonly obstacles: { x: number; y: number; z: number; r: number }[] = [];
+  private readonly foundPool: Seen[] = [];
   private alive = 0;
   private stamp = 0;
   private began = false;
@@ -299,7 +400,8 @@ export class Traffic {
     this.max = Math.max(0, Math.floor(opts.max ?? 90));
     this.world = opts.world ?? null;
     this.groundY = opts.groundY ?? null;
-    this.random = rng(opts.seed ?? 965);
+    this.seed = opts.seed ?? 965;
+    this.random = rng(this.seed);
     for (let i = 0; i < this.max; i++) this.cars.push(new Car());
     for (let i = 0; i < BODIES; i++) this.solids.push({ body: null, car: null });
     for (const road of roads) {
@@ -318,11 +420,39 @@ export class Traffic {
         cell.w += each * rate;
       }
     }
+    if (opts.signals?.length) this.wire(opts.signals);
+    for (const u of opts.uturns ?? []) this.open(u.x, u.z);
   }
 
   /** how many vehicles there are now */
   get count(): number {
     return this.alive;
+  }
+
+  /** seconds of traffic so far (the lights' clock) */
+  get time(): number {
+    return this.clock;
+  }
+
+  /**
+   * The light shown at the junction nearest (x, z), within 60 m, to traffic heading `heading`
+   * (radians: 0 is +z, as `near` gives a vehicle's yaw), or null where there are no lights. Traffic
+   * going the opposite way sees the same.
+   */
+  signalAt(x: number, z: number, heading: number): Light | null {
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    let best: Signal | null = null, d2 = 60 * 60;
+    for (let gz = cz - 1; gz <= cz + 1; gz++) for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (const g of this.signals.get(cellKey(gx, gz)) ?? []) for (const p of g.pts) {
+        const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+        if (d < d2) { d2 = d; best = g; }
+      }
+    }
+    if (!best) return null;
+    const hx = Math.sin(heading), hz = Math.cos(heading);
+    let phase = -1, most = 0.5;
+    best.axes.forEach((a, k) => { const dot = Math.abs(a.hx * hx + a.hz * hz); if (dot > most) { most = dot; phase = k; } });
+    return phase < 0 ? null : lightAt(best.cycle, phase, this.clock);
   }
 
   /** Move the traffic on by `dt` seconds, around `focus` (the player). */
@@ -333,6 +463,7 @@ export class Traffic {
     this.began = true;
     this.lastX = fx; this.lastZ = fz;
     if (dt > 0.1) dt = 0.1;
+    this.clock += dt;
     this.step++;
     if (dt > 0) for (const c of this.cars) if (c.alive) this.drive(c, dt, fx, fy, fz);
     this.spawnIn -= dt;
@@ -345,13 +476,14 @@ export class Traffic {
   }
 
   /** The vehicles within `r` of a point (the list and what's in it are used again by the next call: copy what you keep). */
-  near(x: number, z: number, r: number): { x: number; y: number; z: number; yaw: number; kind: VehicleKind }[] {
-    const out = this.found, pool = this.foundPool;
+  near(x: number, z: number, r: number): Seen[] {
+    const out = this.found, pool = this.foundPool, cars = this.cars;
     out.length = 0;
-    for (const c of this.cars) {
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i]!;
       if (!c.alive || (c.x - x) ** 2 + (c.z - z) ** 2 > r * r) continue;
-      const n = out.length, o = pool[n] ?? (pool[n] = { x: 0, y: 0, z: 0, yaw: 0, kind: c.kind });
-      o.x = c.x; o.y = c.y; o.z = c.z; o.yaw = Math.atan2(c.hx, c.hz); o.kind = c.kind;
+      const n = out.length, o = pool[n] ?? (pool[n] = { id: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind });
+      o.id = i; o.x = c.x; o.y = c.y; o.z = c.z; o.yaw = Math.atan2(c.hx, c.hz); o.speed = c.v; o.kind = c.kind;
       out.push(o);
     }
     return out;
@@ -369,6 +501,176 @@ export class Traffic {
     this.fleetOf.clear();
   }
 
+  // ---- lights and openings ----------------------------------------------------------------------
+
+  /** The road ends within `r` of a point: which road, which end (1: its last point), and how far off. */
+  private endsNear(x: number, z: number, r: number): { p: Path; e: number; d: number }[] {
+    if (!this.ends) {
+      // (every road's ends, by the square of ground they're in)
+      this.ends = new Map();
+      for (const p of this.paths) for (const e of [0, 1]) {
+        const i = e ? p.n - 1 : 0, key = cellKey(Math.floor(p.x[i]! / 32), Math.floor(p.z[i]! / 32));
+        (this.ends.get(key) ?? this.ends.set(key, []).get(key)!).push({ p, e });
+      }
+    }
+    const out: { p: Path; e: number; d: number }[] = [], k = Math.ceil(r / 32), cx = Math.floor(x / 32), cz = Math.floor(z / 32);
+    for (let gz = cz - k; gz <= cz + k; gz++) for (let gx = cx - k; gx <= cx + k; gx++) for (const o of this.ends.get(cellKey(gx, gz)) ?? []) {
+      const i = o.e ? o.p.n - 1 : 0, d = Math.hypot(o.p.x[i]! - x, o.p.z[i]! - z);
+      if (d <= r) out.push({ p: o.p, e: o.e, d });
+    }
+    return out;
+  }
+
+  /**
+   * The road that leads straight into road `q` for traffic heading for its end `e` (and which of
+   * that road's ends it comes in from), if there is one; `not` rules roads out.
+   */
+  private before(q: Path, e: number, not?: (o: { p: Path; e: number }) => boolean): { p: Path; e: number } | null {
+    const j = e ? 0 : q.n - 1, into = away(q, 1 - e);
+    let prev: { p: Path; e: number } | null = null, most = 0.85;
+    for (const o of this.endsNear(q.x[j]!, q.z[j]!, 3)) {
+      if (o.p === q || (!o.p.twoWay && !o.e) || not?.(o)) continue;
+      const h = away(o.p, o.e), dot = -(h.hx * into.hx + h.hz * into.hz);
+      if (dot > most) { most = dot; prev = o; }
+    }
+    return prev;
+  }
+
+  /**
+   * Set up the junctions with lights: find the roads that end at each, sort them into phases, and
+   * mark each one's stop line (on the road itself, and on the roads leading straight into it, so
+   * drivers see the lights in time).
+   */
+  private wire(points: SignalPoint[]): void {
+    const endsNear = (x: number, z: number, r: number) => this.endsNear(x, z, r);
+    // centres close together are one junction
+    const group = points.map((_, i) => i);
+    const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i]!)));
+    for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
+      if (Math.hypot(points[i]!.x - points[j]!.x, points[i]!.z - points[j]!.z) < MERGE) group[find(j)] = find(i);
+    }
+    /** (`back`: how far before the road's end its stop line is) */
+    interface Arm { p: Path; e: number; pt: SignalPoint; back: number; hx: number; hz: number; signal: Signal; phase: number }
+    const arms: Arm[] = [], armAt = new Map<Path, (Arm | undefined)[]>();
+    for (let g = 0; g < points.length; g++) {
+      if (find(g) !== g) continue;
+      const pts = points.filter((_, i) => find(i) === g);
+      // its arms: the road ends at any of its centres (each at the centre it's nearest), but not the bits of road between two of them
+      const found = new Map<Path, ({ p: Path; e: number; pt: SignalPoint; d: number } | undefined)[]>();
+      for (const pt of pts) for (const o of endsNear(pt.x, pt.z, ARM)) {
+        const pair = found.get(o.p) ?? found.set(o.p, []).get(o.p)!, was = pair[o.e];
+        if (!was || o.d < was.d) pair[o.e] = { ...o, pt };
+      }
+      const mine: Arm[] = [];
+      for (const pair of found.values()) {
+        if (pair[0] && pair[1]) continue;
+        const o = (pair[0] ?? pair[1])!;
+        mine.push({ p: o.p, e: o.e, pt: o.pt, back: 0, ...away(o.p, o.e), signal: null!, phase: 0 });
+      }
+      if (!mine.length) continue;
+      const phase = phasesOf(mine), count = Math.max(...phase) + 1;
+      const cycle = cycleFor(pts[0]!.x, pts[0]!.z, count, this.seed);
+      const signal: Signal = { pts, cycle, axes: [], patience: cycleLength(cycle) + 15 };
+      for (let k = 0; k < count; k++) { const a = mine[phase.indexOf(k)]!; signal.axes.push({ hx: a.hx, hz: a.hz }); }
+      for (const pt of pts) {
+        const key = cellKey(Math.floor(pt.x / CELL), Math.floor(pt.z / CELL)), list = this.signals.get(key);
+        if (!list) this.signals.set(key, [signal]); else if (!list.includes(signal)) list.push(signal);
+      }
+      mine.forEach((a, n) => {
+        a.signal = signal; a.phase = phase[n]!;
+        // (the line: short of the edge of the widest road it crosses at its centre)
+        let wide = 0;
+        mine.forEach((o, m) => { if (o.pt === a.pt && phase[m] !== a.phase) wide = Math.max(wide, o.p.road.width); });
+        const i = a.e ? a.p.n - 1 : 0;
+        a.back = wide / 2 + STOP_LINE - ((a.p.x[i]! - a.pt.x) * a.hx + (a.p.z[i]! - a.pt.z) * a.hz);
+        (armAt.get(a.p) ?? armAt.set(a.p, []).get(a.p)!)[a.e] = a;
+        arms.push(a);
+      });
+    }
+    // each arm's stop line: on the arm itself, and (so drivers see the lights in time, and where the
+    // arm's a short one) on the roads that lead straight into it, back to the junction before
+    for (const a of arms) if (a.back < a.p.len - 0.5) a.p.stops[a.e] = { signal: a.signal, phase: a.phase, s: a.e ? a.p.len - a.back : a.back, via: null };
+    for (const a of arms) {
+      let q = a.p, e = a.e, back = a.back;
+      for (let hop = 0; hop < 8 && q.len - back < SEE; hop++) {
+        const prev = this.before(q, e, o => !!armAt.get(o.p)?.[o.e]);
+        if (!prev) break;
+        back -= q.len;
+        if (!prev.p.stops[prev.e]) prev.p.stops[prev.e] = { signal: a.signal, phase: a.phase, s: prev.e ? prev.p.len - back : back, via: q };
+        q = prev.p; e = prev.e;
+      }
+    }
+  }
+
+  /** Mark an opening in the median of the two-way road at (x, z). */
+  private open(x: number, z: number): void {
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), stamp = ++this.stamp;
+    let best = 4, on: Path | null = null, at = 0;
+    for (let gz = cz - 1; gz <= cz + 1; gz++) for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (const piece of this.cells.get(cellKey(gx, gz))?.pieces ?? []) {
+        const q = piece.path;
+        if (q.mark === stamp) continue;
+        q.mark = stamp;
+        if (!q.twoWay) continue;
+        for (let i = 0; i < q.n - 1; i++) {
+          const sx = q.x[i + 1]! - q.x[i]!, sz = q.z[i + 1]! - q.z[i]!, l2 = sx * sx + sz * sz;
+          let t = ((x - q.x[i]!) * sx + (z - q.z[i]!) * sz) / l2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const d = Math.hypot(q.x[i]! + sx * t - x, q.z[i]! + sz * t - z);
+          if (d < best) { best = d; on = q; at = q.cum[i]! + Math.sqrt(l2) * t; }
+        }
+      }
+    }
+    // (not at a road's very end: that's a junction's business)
+    if (!on || at < 10 || at > on.len - 10) return;
+    const u: Opening = { path: on, s: at, links: [null, null], user: null };
+    // traffic sees it coming from `U_SEE` m off: along its own road, and along the roads that lead straight into that one
+    for (const e of [0, 1]) {
+      (on.opens[e] ??= []).push({ u, s: at, via: null });
+      let q = on, end = e, gone = e ? at : on.len - at;
+      for (let hop = 0; hop < 6 && gone < U_SEE; hop++) {
+        const prev = this.before(q, end, o => o.p.stops[o.e]?.via === null);
+        if (!prev) break;
+        (prev.p.opens[prev.e] ??= []).push({ u, s: prev.e ? prev.p.len + gone : -gone, via: q });
+        gone += prev.p.len;
+        q = prev.p; end = prev.e;
+      }
+    }
+  }
+
+  /**
+   * Coming up to an opening in the inside lane: think (once) about turning back through it. One
+   * that will keeps to its lane and to the road till it's there.
+   */
+  private offer(c: Car, p: Path, list: Approach[]): void {
+    for (const a of list) {
+      const d = (a.s - c.s) * c.dir, u = a.u;
+      if (c.want === u) {
+        c.gap = d;
+        if (a.via || d < 8 || c.lane !== 0) { if (d < 8 || c.lane !== 0) c.want = null; return; }
+        // on the opening's own road: from here its road ends, for it, at the opening
+        const e = c.dir > 0 ? 1 : 0;
+        c.want = null;
+        c.u = u;
+        c.link = u.links[e] ?? (u.links[e] = { path: p, dir: -c.dir, entry: u.s - c.dir * U_LEAD, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead: U_LEAD, adv: 0, straight: -1, w: 1, vt: U_SPEED, round: true });
+        c.lead = U_LEAD;
+        c.plan = 1;
+        if (c.jn) this.leave(c);
+        this.foresee(c, c.link, u.s);
+        return;
+      }
+      if (c.want || c.offered === u || c.lane !== 0 || d < 45 || d > U_SEE) continue;
+      c.offered = u;
+      if (this.random() >= U_SHARE || roundTo(c.kind, u.path, 0) < 0) continue;
+      c.want = u;
+      c.gap = d;
+      // (it may have meant to turn off before it: now it goes straight on)
+      if (a.via && c.plan === 1 && c.link && c.link.path !== a.via && !c.jn) { c.plan = 0; c.link = null; }
+    }
+    // (the opening it wanted isn't ahead on this road: it's gone another way)
+    if (c.want && !list.some(a => a.u === c.want)) c.want = null;
+  }
+
   // ---- driving -----------------------------------------------------------------------------------
 
   private ground(p: Path, x: number, z: number, own: number): number {
@@ -379,8 +681,11 @@ export class Traffic {
     const p = c.path!, kind = c.kind, L = kind.length, W = kind.width, slim = W < 1;
     const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
     if (d2 > GONE * GONE) { this.remove(c); return; }
-    const end = c.dir > 0 ? p.len : 0;
-    if (!c.turning && c.plan === 0 && (end - c.s) * c.dir < 50) this.decide(c, d2);
+    const opens = c.turning || c.u ? null : p.opens[c.dir > 0 ? 1 : 0];
+    if (opens) this.offer(c, p, opens); else if (c.want && !c.turning) c.want = null;
+    // where its road ends for it: at the opening it's turning back through, or at the road's own end
+    const end = c.u ? c.u.s : c.dir > 0 ? p.len : 0;
+    if (!c.turning && c.plan === 0 && (end - c.s) * c.dir < 50) this.decide(c);
     const link = c.turning ? null : c.link;
     c.pri = RANK[p.road.kind] * 2 + (c.turning || link ? 0 : 1);
     let toTurn = c.turning ? Infinity : (end - c.s) * c.dir - (link ? c.lead : 0);
@@ -389,6 +694,8 @@ export class Traffic {
     let v0 = Math.max(1, p.road.speed * kind.speed * c.keen);
     const vt = c.turning ? c.turnV : link ? link.vt : Infinity;
     if (vt < v0) v0 = Math.min(v0, c.turning ? vt : Math.sqrt(vt * vt + 3.6 * Math.max(0, toTurn)));
+    // (and towards an opening it means to turn back through, on a road further on)
+    if (c.want) v0 = Math.min(v0, Math.sqrt(U_SPEED * U_SPEED + 3.6 * Math.max(0, c.gap - U_LEAD)));
     // what's in the way: `brake` the hardest it makes the driver brake, `room` how far it may still go
     let brake = 0, room = Infinity, held = false;
     // (kept waiting too long, it stops giving way to all but what's right on top of it)
@@ -419,11 +726,33 @@ export class Traffic {
     } else if (c.stuck > 0) c.stuck = Math.max(0, c.stuck - dt);
     if (slim) {
       if (laneGap < 16 && laneV < v0 * 0.75) c.filter = true; else if (laneGap > 24 && !beside) c.filter = false;
-    } else if (c.stuck > 2.5 && p.lanes > 1 && !c.turning && !c.kerb && toTurn > 80) {
+    } else if (c.stuck > 2.5 && p.lanes > 1 && !c.turning && !c.kerb && !c.u && !c.want && toTurn > 80) {
       c.stuck = 1;
       this.overtake(c);
       mid = p.offset(c.dir, c.lane);
     }
+
+    // a traffic light ahead: at red, or at amber with room to pull up, it stops at the line. (Past the
+    // line it's in the junction, and clears it.)
+    let halted = false;
+    const st = c.u ? null : p.stops[c.dir > 0 ? 1 : 0];
+    if (st && (!st.via || c.plan === 0 || (link !== null && link.path === st.via))) {
+      const d = (st.s - c.s) * c.dir - L / 2;
+      if (d <= -1) { if (c.ran === st.signal) c.ran = null; }
+      else if (d < SEE && c.ran !== st.signal) {
+        const light = lightAt(st.signal.cycle, st.phase, this.clock);
+        if (light !== "green") {
+          // (too near to pull up when it changed, it goes through; and nothing waits for ever)
+          if (c.late > st.signal.patience || (light === "amber" ? d < c.v * c.v / (2 * EASY) : d + 0.3 < stop)) c.ran = st.signal;
+          else {
+            brake = Math.min(brake, follow(c.v, d, 0, c, 0.6));
+            room = Math.min(room, d);
+            halted = true;
+          }
+        }
+      }
+    }
+    if (halted) { if (c.v < 0.5) c.late += dt; if (c.jn) this.leave(c); c.asked = 0; } else c.late = 0;
 
     const hx = c.hx, hz = c.hz;
     // the road it's about to join: fall in behind what's on it, give way to what's coming along it,
@@ -431,11 +760,24 @@ export class Traffic {
     const jn = c.jn ?? (link ? link.junction : null);
     if (link) {
       const B = link.path, d = link.dir, mine = link.entry - d * (c.tl + toTurn);
-      const since = pushing ? 0.8 : 2, clear = pushing ? 3 : 6;
+      // (turning back through the median it crosses every lane on the way to its own, slowly: it wants a longer gap)
+      const round = link.round === true, out = B.twoWay ? d : 1;
+      const since = round ? (pushing ? 1.5 : 3.5) : pushing ? 0.8 : 2, clear = pushing ? 3 : 6;
       const lat = B.offset(d, laneOn(c, link));
-      let wait = false;
+      // (an opening takes one at a time: two coming through from either side would meet in the middle)
+      const u = c.u, user = u ? u.user : null;
+      let wait = user !== null && user !== c && user.alive && (user.u === u || user.through === u);
       for (const o of B.cars) {
-        if (o === c || o.dir !== d || o.lo > lat + W / 2 + 0.2 || o.hi < lat - W / 2 - 0.2) continue;
+        if (o === c || o.dir !== d) continue;
+        if (o.lo > lat + W / 2 + 0.2 || o.hi < lat - W / 2 - 0.2) {
+          // not in the lane it's joining. Turning back, it still crosses the lanes inside that one:
+          // whatever's moving along them and would be at the opening while it's across them has to pass first
+          if (round && (out > 0 ? o.hi < lat : o.lo > lat) && o.v > 1) {
+            const up = (link.entry - o.s) * d;
+            if (up > -(L + o.kind.length) / 2 - 2 && up < o.v * since * 0.8 + clear) wait = true;
+          }
+          continue;
+        }
         const ds = (o.s - mine) * d, half = (L + o.kind.length) / 2;
         if (ds > half + 2) {
           if (ds < 160) brake = Math.min(brake, follow(c.v, ds - half, o.v, c));
@@ -444,11 +786,18 @@ export class Traffic {
           if (o.v < 1.5 && past < half + 3 && past > -(c.tl + half)) wait = true;
         } else if (ds > -(o.v * since + clear + half)) wait = true;
       }
-      const j = link.junction;
+      // (the opening's its own from when it's about to go)
+      if (u) { if (wait) { if (user === c) u.user = null; } else if (toTurn < 6 + L / 2) u.user = c; }
+      // (held at a red light it's not at the junction yet)
+      const j = halted ? null : link.junction;
       if (j) {
         // (only the front of the queue takes a turn: one held up behind another mustn't hold the junction)
         const close = toTurn < 8 + L / 2 + stop * 1.5, front = !leader || leader.jn === j;
-        if (close && !wait && this.passing(c, link, pushing)) wait = true;
+        if (close && !wait && this.passing(c, link, pushing)) {
+          // (with never a gap in it, in the end it edges out)
+          if (!c.asked) c.asked = this.clock + 1e-6;
+          if (this.clock - c.asked <= STALE) wait = true;
+        }
         if (c.jn === j) { if (wait || !close || !front) this.leave(c); }
         else if (close && front) { if (wait || !this.free(j, c, link)) wait = true; else this.enter(j, c, link); }
       }
@@ -466,6 +815,16 @@ export class Traffic {
       const rx = fx - c.x, rz = fz - c.z, f = rx * hx + rz * hz;
       if (f > 0 && Math.abs(rz * hx - rx * hz) < W / 2 + 0.55 && Math.abs(fy - c.y) < 3) {
         const g = f - L / 2 - 0.4;
+        if (g < 9 + c.v * c.v / 10) {
+          brake = Math.min(brake, follow(c.v, g, 0, c, 1.5));
+          room = Math.min(room, g - 0.9);
+        }
+      }
+      // (and anything else told of: the vehicle the player drives)
+      for (const o of this.obstacles) {
+        const ox = o.x - c.x, oz = o.z - c.z, of = ox * hx + oz * hz;
+        if (of <= 0 || Math.abs(oz * hx - ox * hz) >= W / 2 + o.r || Math.abs(o.y - c.y) >= 3) continue;
+        const g = of - L / 2 - o.r;
         if (g < 9 + c.v * c.v / 10) {
           brake = Math.min(brake, follow(c.v, g, 0, c, 1.5));
           room = Math.min(room, g - 0.9);
@@ -505,8 +864,9 @@ export class Traffic {
         if (Math.abs(rz * hx - rx * hz) > (W + ad * ow + (1 - ad) * ol) / 2 + 0.25) continue;
         const g = f - (L + ad * ol + (1 - ad) * ow) / 2;
         if (g < -1.5) continue;
-        // (a jam of stopped traffic across its way: in the end it goes through)
-        if (pushing && o.v < 0.3 && ad < 0.75) continue;
+        // (a jam of stopped traffic across its way, two turning nose to nose, or one in the way that's
+        // waiting for this one to clear the junction: in the end it goes through)
+        if (pushing && o.v < 0.3 && (ad < 0.75 || dot < 0 || (c.jn !== null && o.jn !== c.jn && o.link !== null && o.link.junction === c.jn))) continue;
         brake = Math.min(brake, follow(c.v, g, dot > 0 ? o.v * dot : 0, c));
         room = Math.min(room, g - 0.3);
         held = true;
@@ -558,6 +918,7 @@ export class Traffic {
         return;
       }
       c.turning = false;
+      c.through = null;
       this.leave(c);
       c.s = c.entry;
       c.lv = 0;
@@ -610,28 +971,38 @@ export class Traffic {
   }
 
   /** Near the end of its road: choose where to go on to. */
-  private decide(c: Car, d2: number): void {
+  private decide(c: Car): void {
     const p = c.path!, e = c.dir > 0 ? 1 : 0;
     const links = p.links[e] ?? (p.links[e] = this.linksFrom(p, e));
     // (turns are made from the lane on that side, mostly)
     const right = c.lane === p.lanes - 1 ? 1 : 0.04, left = c.lane === 0 ? 1 : 0.04;
     let total = 0;
     for (const l of links) total += l.w * (l.straight > 0.75 ? 1 : l.side > 0 ? right : left);
+    // (heading for an opening further on, it takes the road that leads there)
+    const via = c.want ? p.opens[e]?.find(a => a.u === c.want)?.via : null;
+    const on = via ? links.find(l => l.path === via) : undefined;
+    if (c.want && !on) c.want = null;
     if (total > 0) {
       let at = this.random() * total;
-      for (const l of links) { at -= l.w * (l.straight > 0.75 ? 1 : l.side > 0 ? right : left); if (at < 0 || l === links[links.length - 1]) { c.link = l; break; } }
+      if (on) c.link = on;
+      else for (const l of links) { at -= l.w * (l.straight > 0.75 ? 1 : l.side > 0 ? right : left); if (at < 0 || l === links[links.length - 1]) { c.link = l; break; } }
       // (a right turn from a lane out from the middle starts sooner: the lane's own corner is that much short of the road's)
       const l = c.link!, out = c.lat * (p.twoWay ? c.dir : 1);
       c.lead = l.side <= 0 || l.straight > 0.75 || out <= 0 ? l.lead : Math.min(14, p.len * 0.4, l.lead + out * Math.min(1.5, Math.sqrt((1 - l.straight) / (1 + l.straight))));
       c.plan = 1;
-      this.foresee(c, l, e);
-    } else if (p.twoWay && d2 < NEAR * NEAR && p.len > 20) {
-      // a dead end with the player about: turn round (out of sight, it just goes)
+      this.foresee(c, l, e ? p.len : 0);
+    } else if (p.twoWay && p.len > 20) {
+      // a dead end: turn round. (On a wide road it swings round within the road's width, as at an
+      // opening in a median; on a narrow one it runs a little past the end, where a turning circle is.)
       const endS = e ? p.len : 0;
-      c.link = p.back[e] ?? (p.back[e] = { path: p, dir: -c.dir, entry: endS - c.dir * 6, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead: 0, adv: 6, straight: -1, w: 1, vt: 3 });
-      c.lead = 0;
+      if (p.lanes > 1) {
+        // (it starts half the turn's width short of the end: each from its own lane, so each has its own way round)
+        const to = roundTo(c.kind, p, c.lane), lead = Math.min(12, (c.lane + (to < 0 ? p.lanes - 1 : to) + 1) * p.laneW / 2 + 0.5);
+        c.link = { path: p, dir: -c.dir, entry: endS - c.dir * lead, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead, adv: lead, straight: -1, w: 1, vt: 3, round: true };
+      } else c.link = p.back[e] ?? (p.back[e] = { path: p, dir: -c.dir, entry: endS - c.dir * 6, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead: 0, adv: 6, straight: -1, w: 1, vt: 3 });
+      c.lead = c.link.lead;
       c.plan = 1;
-      this.foresee(c, c.link, e);
+      this.foresee(c, c.link, endS);
     } else c.plan = 2;
   }
 
@@ -694,26 +1065,36 @@ export class Traffic {
     for (let gz = cz - 1; gz <= cz + 1; gz++) for (let gx = cx - 1; gx <= cx + 1; gx++) {
       for (const j of this.junctions.get(cellKey(gx, gz)) ?? []) if ((j.x - x) ** 2 + (j.z - z) ** 2 < 400) return j;
     }
-    const j: Junction = { x, z, inside: 0, from: null, dir: 1, hx: 0, hz: 1, straight: true, mixed: false, claim: null, claimAt: 0 };
+    const j: Junction = { x, z, lights: false, inside: 0, from: null, dir: 1, hx: 0, hz: 1, straight: true, mixed: false, claim: null, claimAt: 0 };
+    for (let gz = Math.floor((z - ARM) / CELL); gz <= Math.floor((z + ARM) / CELL) && !j.lights; gz++) for (let gx = Math.floor((x - ARM) / CELL); gx <= Math.floor((x + ARM) / CELL); gx++) {
+      if (this.signals.get(cellKey(gx, gz))?.some(g => g.pts.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < (ARM + 4) ** 2))) { j.lights = true; break; }
+    }
     const key = cellKey(cx, cz), list = this.junctions.get(key);
     if (list) list.push(j); else this.junctions.set(key, [j]);
     return j;
   }
 
-  /** May this vehicle cross the junction now? If not, and nobody's ahead of it for the next turn, it is. */
+  /** May this vehicle cross the junction now? If not, and nobody's waited longer for the next turn, it has it. */
   private free(j: Junction, c: Car, link: Link): boolean {
-    const other = j.claim !== null && j.claim !== c && j.claim.alive && this.step - j.claimAt <= 2;
-    let ok = !other;
+    const claim = j.claim !== null && j.claim !== c && j.claim.alive && this.step - j.claimAt <= 2 ? j.claim : null;
+    let ok = !claim;
     if (ok && j.inside > 0) {
-      const straight = link.straight > 0.75;
-      ok = j.from === c.path && j.dir === c.dir ? !j.mixed || straight : j.straight && straight && c.hx * j.hx + c.hz * j.hz < -0.7;
+      const own = j.from === c.path && j.dir === c.dir;
+      // (at lights whoever's inside is on its own road or the one facing it, or is the last of the other road's clearing)
+      if (j.lights) { const simple = link.straight > 0.75 || link.side > 0; ok = own ? !j.mixed || simple : j.straight && simple && Math.abs(c.hx * j.hx + c.hz * j.hz) > 0.7; }
+      else { const straight = link.straight > 0.75; ok = own ? !j.mixed || straight : j.straight && straight && c.hx * j.hx + c.hz * j.hz < -0.7; }
     }
-    if (!ok && !other) { j.claim = c; j.claimAt = this.step; }
+    // (refused for too long, it goes anyway: whatever's inside may itself be waiting on it)
+    if (!ok && c.asked > 0 && this.clock - c.asked > STALE) ok = true;
+    if (!ok) {
+      if (!c.asked) c.asked = this.clock + 1e-6;
+      if (!claim || c.asked < claim.asked) { j.claim = c; j.claimAt = this.step; }
+    }
     return ok;
   }
 
   private enter(j: Junction, c: Car, link: Link): void {
-    const straight = link.straight > 0.75;
+    const straight = link.straight > 0.75 || (j.lights && link.side > 0);
     if (j.inside === 0) { j.from = c.path; j.dir = c.dir; j.hx = c.hx; j.hz = c.hz; j.straight = straight; j.mixed = false; }
     else {
       if (!straight) j.straight = false;
@@ -734,6 +1115,8 @@ export class Traffic {
     const j = link.junction, p = c.path;
     for (const o of this.cars) {
       if (!o.alive || o === c || o.jn === j || (o.link && o.link.junction === j) || (o.path === p && o.dir === c.dir)) continue;
+      // (what's standing isn't passing: two held up at junctions side by side would wait on each other for ever)
+      if (pushing && o.v < 0.3) continue;
       const jx = link.ex - o.x, jz = link.ez - o.z, al = jx * o.hx + jz * o.hz;
       if (al < -(o.kind.length / 2 + link.reach) || al > (pushing ? 4 + o.v * 1.2 : 10 + o.v * 3) + link.reach) continue;
       if (Math.abs(jx * o.hz - jz * o.hx) < link.reach && Math.abs(o.y - c.y) < 3) return true;
@@ -742,9 +1125,9 @@ export class Traffic {
   }
 
   /** Having chosen a link: work out how long the turn into it will be (to judge the traffic it'll join). */
-  private foresee(c: Car, link: Link, e: number): void {
+  private foresee(c: Car, link: Link, end: number): void {
     const p = c.path!;
-    pose(p, (e ? p.len : 0) - c.dir * c.lead, c.lat, c.seg);
+    pose(p, end - c.dir * c.lead, c.lat, c.seg);
     this.curve(c, link, OX, OZ, OTX * c.dir, OTZ * c.dir);
   }
 
@@ -752,7 +1135,8 @@ export class Traffic {
   private curve(c: Car, link: Link, x: number, z: number, hx0: number, hz0: number): number {
     const B = link.path, d = link.dir, seg = pose(B, link.entry, B.offset(d, laneOn(c, link)), 0);
     const hx = OTX * d, hz = OTZ * d, dist = Math.hypot(OX - x, OZ - z);
-    const k = link.straight < -0.5 ? Math.max(4, dist) : Math.min(12, Math.max(1, dist * 0.4));
+    // (swinging round through a median: near enough a half circle)
+    const k = link.round ? dist * 0.67 : link.straight < -0.5 ? Math.max(4, dist) : Math.min(12, Math.max(1, dist * 0.4));
     const b = c.curve;
     b[0] = x; b[1] = z;
     b[2] = x + hx0 * k; b[3] = z + hz0 * k;
@@ -766,6 +1150,7 @@ export class Traffic {
   private turn(c: Car, link: Link): void {
     const from = c.path!, B = link.path, d = link.dir;
     if (link.junction && c.jn !== link.junction) { this.leave(c); this.enter(link.junction, c, link); }
+    if (c.u) { c.u.user = c; c.through = c.u; }
     const lane = laneOn(c, link), lat = B.offset(d, lane);
     const seg = this.curve(c, link, c.x, c.z, c.hx, c.hz);
     if (from !== B) {
@@ -781,7 +1166,7 @@ export class Traffic {
     c.turning = true;
     c.turnV = link.vt;
     c.y0 = c.y; c.y1 = OY;
-    c.plan = 0; c.link = null;
+    c.plan = 0; c.link = null; c.u = null; c.asked = 0;
     c.filter = false; c.stuck = 0; c.halt = 0;
   }
 
@@ -792,7 +1177,7 @@ export class Traffic {
     list.splice(list.indexOf(c), 1);
     this.leave(c);
     c.alive = false;
-    c.path = null; c.link = null;
+    c.path = null; c.link = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null;
     this.alive--;
   }
 
@@ -857,11 +1242,18 @@ export class Traffic {
     c.keen = keen;
     c.accel = (kind.speed < 0.75 ? 1.1 : kind.width < 1 ? 2.6 : 2) * (0.7 + keen * 0.3);
     c.v = Math.min(v0 * 0.9, Math.sqrt(aheadV * aheadV + 2 * BRAKE * Math.max(0, Math.min(ahead, 1e4) - 4)));
+    // (and not flat out at a red light)
+    const st = p.stops[dir > 0 ? 1 : 0];
+    if (st) {
+      const d = (st.s - s) * dir - kind.length / 2;
+      if (d > -1 && lightAt(st.signal.cycle, st.phase, this.clock) !== "green") c.v = Math.min(c.v, Math.sqrt(2 * BRAKE * Math.max(0, d)));
+    }
     c.x = OX; c.z = OZ; c.y = this.ground(p, OX, OZ, OY);
     c.hx = OTX * dir; c.hz = OTZ * dir;
     c.slope = p.own ? OSL * dir : 0;
     c.lv = 0;
     c.plan = 0; c.link = null; c.turning = false; c.jn = null;
+    c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.late = 0; c.asked = 0;
     c.wait = 0; c.patience = patience; c.push = 0; c.stuck = 0;
     c.phase = phase; c.sway = 0.5 + keen * 0.35; c.filter = false;
     c.kerb = kind.name === "bus"; c.stopIn = stopIn; c.halt = 0; c.dwell = 0;

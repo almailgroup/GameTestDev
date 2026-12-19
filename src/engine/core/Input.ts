@@ -51,9 +51,15 @@ export type PadButton = keyof typeof PAD;
 
 /** What each controller button does, for the help line. */
 export const PAD_HELP: [string, string][] = [
-  ["LS", "move (press: crouch; running: sprint, again: slide)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
-  ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
+  ["LS", "move (press: crouch; running: sprint, again: slide)"], ["RS", "look (press: camera behind; hold: bring a vehicle)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
+  ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball (by a vehicle: get in)"], ["LB", "ball at you (+RT heavy)"],
   ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "map (Y there: hover)"], ["Menu", "pause"],
+];
+
+/** What each controller button does while driving. */
+export const DRIVE_PAD_HELP: [string, string][] = [
+  ["RT", "accelerate"], ["LT", "brake / reverse"], ["LS", "steer"], ["A", "handbrake"], ["Y", "get out"], ["RS", "look round"],
+  ["View", "map"], ["Menu", "pause"],
 ];
 
 const MOUSE_SENS = 0.0042;

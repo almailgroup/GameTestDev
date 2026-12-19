@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
+import { hideNearTrees, plantTree } from "../env/treeSpots";
 import type { Road } from "../traffic/roads";
 import { onSite, settleLandmarks, type Site } from "./landmarkSites";
 import type { GroundProbe } from "../../engine/animation/FootIK";
@@ -366,6 +367,19 @@ export class City {
   private drawTrees(r: () => number): void {
     const m4 = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion();
     const palms = this.palms.filter(p => p.kind !== 1), shade = this.palms.filter(p => p.kind === 1);
+    // (the tree layer draws the real trees close by, these plain ones are hidden there: each instance
+    // carries its tree's foot)
+    const feet = (list: { x: number; y: number; z: number }[]) => new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(p => [p.x, p.y, p.z])), 3);
+    const near = <M extends THREE.InstancedMesh>(m: M, list: { x: number; y: number; z: number }[]): M => {
+      m.geometry.setAttribute("aTreeBase", feet(list));
+      hideNearTrees(m.material as THREE.Material, "base");
+      m.customDepthMaterial = hideNearTrees(new THREE.MeshDepthMaterial(), "base");
+      return m;
+    };
+    for (const p of this.palms) {
+      const seed = (Math.imul(Math.round(p.x * 10), 73856093) ^ Math.imul(Math.round(p.z * 10), 19349663)) >>> 0;
+      plantTree({ kind: p.kind === 1 ? "shade" : "date", x: p.x, y: p.y, z: p.z, h: p.h, yaw: (seed % 6283) / 1000, seed, owner: this.group });
+    }
     if (palms.length) {
       const trunkGeo = new THREE.CylinderGeometry(0.17, 0.27, 1, 8);
       trunkGeo.translate(0, 0.5, 0);
@@ -376,8 +390,8 @@ export class City {
         crowns.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y + p.h, p.z), q.setFromAxisAngle(this.up, r() * Math.PI * 2), new THREE.Vector3(1, 1, 1).multiplyScalar(0.85 + r() * 0.3)));
         crowns.setColorAt(i, c.setHSL(0.26 + r() * 0.04, 0.42, 0.26 + r() * 0.08));
       });
-      this.add(trunks);
-      this.add(crowns);
+      this.add(near(trunks, palms));
+      this.add(near(crowns, palms));
     }
     if (shade.length) {
       // shade trees (conocarpus, as along Kuwait's streets): a short trunk and a dense rounded crown
@@ -392,8 +406,8 @@ export class City {
         crowns.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y + stem + (p.h - stem) / 2, p.z), q.setFromAxisAngle(this.up, r() * 6.28), new THREE.Vector3(w, (p.h - stem) / 2, w)));
         crowns.setColorAt(i, c.setHSL(0.24 + r() * 0.05, 0.38, 0.24 + r() * 0.07));
       });
-      this.add(trunks);
-      this.add(crowns);
+      this.add(near(trunks, shade));
+      this.add(near(crowns, shade));
     }
   }
 

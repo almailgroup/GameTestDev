@@ -32,7 +32,16 @@ export const LAYER_PEOPLE = 5;
  * the body inside it (its parts, following the animation), so they strike where they really land.
  */
 export const LAYER_THROWN = 6;
-const NUM_LAYERS = 7;
+/**
+ * A vehicle someone drives (engine/vehicle): it meets the static world, loose and moving things,
+ * ragdolls, people's capsules, the player's controller, thrown things and other vehicles.
+ */
+export const LAYER_VEHICLE = 7;
+/** Only for asking: what a vehicle's wheels (and its ground probes) stand on, the static world alone. */
+export const LAYER_WHEEL = 8;
+/** Meets nothing at all: a body put away for a while (the player's, while they're driving). */
+export const LAYER_GHOST = 9;
+const NUM_LAYERS = 10;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -110,6 +119,8 @@ export class PhysicsWorld {
     pairs.EnableCollision(LAYER_PEOPLE, LAYER_RAGDOLL);
     pairs.EnableCollision(LAYER_PEOPLE, LAYER_CHARACTER);
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_FOLLOW, LAYER_PEOPLE, LAYER_THROWN]) pairs.EnableCollision(LAYER_THROWN, l);
+    for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_VEHICLE, l);
+    pairs.EnableCollision(LAYER_WHEEL, LAYER_STATIC);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
     const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_STATIC, bpStatic);
@@ -119,6 +130,9 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_FOLLOW, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_PEOPLE, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_THROWN, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_VEHICLE, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_WHEEL, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_GHOST, bpMoving);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
     const settings = new J.JoltSettings();
@@ -415,6 +429,14 @@ export class PhysicsWorld {
     J.destroy(settings);
     J.destroy(offset);
     return shape;
+  }
+
+  /**
+   * A body of any shape (a vehicle's compound). The body takes its own reference to `shape`: release
+   * yours afterwards if you hold one.
+   */
+  addShape(shape: JoltNS.Shape, pos: V3, o: BodyOptions = {}): Body {
+    return this.add(shape, pos, o);
   }
 
   private add(shape: JoltNS.Shape, pos: V3, o: BodyOptions): Body {

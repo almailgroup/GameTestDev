@@ -9,6 +9,7 @@ import * as marks from "../../kit/lib/landmarks";
 import { parked, VEHICLES } from "../../traffic/vehicles";
 import type { Road } from "../../traffic/roads";
 import { RoadGrid } from "../../traffic/roadnet";
+import { STOP_LINE, type SignalHead, type SignalPoint } from "../../traffic/signals";
 import type { KuwaitMap } from "../KuwaitMap";
 import { along, crossings, distanceTo, Ground, lengths, type P2 } from "./Ground";
 import type { Hangout } from "./hangouts";
@@ -33,6 +34,8 @@ const ASPHALT = "#47474a", ASPHALT_OLD = "#55534f", PAVING = "#c9c1b0", SHOULDER
 const VERGE = 2.5;
 const SAND_Y = 0.012, STREET_Y = 0.016, MAIN_Y = 0.018, ROAD_Y = 0.02, PAINT_Y = 0.03, PAVE_Y = 0.045;
 const DEG = Math.PI / 180;
+/** an opening in a highway's median is this long either side of its middle, m */
+const U_GAP = 9;
 type Zone = "homes" | "shops" | "industry";
 
 /** a rectangle of ground to build on: centred (cx, cz), its own z pointing out from the centre */
@@ -44,12 +47,20 @@ export class Metro {
   readonly group = new THREE.Group();
   /** the roads traffic can drive */
   readonly roads: Road[] = [];
+  /** where the causeway's deck reaches the edge of what's built here, which way it's going, and its height */
+  causewayEnd: { at: P2; dir: P2; y: number } | null = null;
   /** the street lamps' heads: x, y, z */
   readonly lamps: [number, number, number][] = [];
   /** places worth going to */
   readonly spots: MetroSpot[] = [];
   /** where people gather (see Hangout) */
   readonly hangouts: Hangout[] = [];
+  /** the crossings with traffic lights: the centre of each */
+  readonly signals: SignalPoint[] = [];
+  /** every signal pole stood at them (its lamps are drawn live: see SignalLamps) */
+  readonly signalHeads: SignalHead[] = [];
+  /** the openings in the highways' medians where traffic turns back: the middle of each */
+  readonly uturns: SignalPoint[] = [];
   readonly kit: Kit;
   readonly net: Net;
   private readonly ground: Ground;
@@ -57,7 +68,9 @@ export class Metro {
   private readonly blocks: Block[] = [];
   /** side streets, laid at the end (see finish) */
   private readonly minor: { id: number; colour: string; block: Block; paint: boolean; verge: number }[] = [];
-  private readonly strips: { host: number; pts: P2[]; offset: number; width: number; y: number; colour: string; from: number; to: number; dash: number; gap: number }[] = [];
+  private readonly strips: { host: number; pts: P2[]; offset: number; width: number; y: number; colour: string; from: number; to: number; dash: number; gap: number; cuts: [number, number][] | null }[] = [];
+  /** what's settled once every road's known, before the strips are laid (where a median opens), and what's built after */
+  private readonly plans: (() => void)[] = [];
   private readonly later: (() => void)[] = [];
   private grid!: RoadGrid;
   /** where a street ends in a turning circle */
@@ -150,9 +163,12 @@ export class Metro {
     return this.roads.length - 1;
   }
 
-  /** a band beside road `host` (a pavement, a painted kerb), laid later with gaps wherever another road comes in */
-  private strip(host: number, pts: P2[], offset: number, width: number, y: number, colour: string, from = 0, to = Infinity, dash = 0, gap = 0): void {
-    this.strips.push({ host, pts, offset, width, y, colour, from, to, dash, gap });
+  /**
+   * a band beside road `host` (a pavement, a painted kerb), laid later with gaps wherever another
+   * road comes in, and over the stretches in `cuts` (from, to: a list that may be filled in later)
+   */
+  private strip(host: number, pts: P2[], offset: number, width: number, y: number, colour: string, from = 0, to = Infinity, dash = 0, gap = 0, cuts: [number, number][] | null = null): void {
+    this.strips.push({ host, pts, offset, width, y, colour, from, to, dash, gap, cuts });
   }
 
   /**
@@ -205,13 +221,15 @@ export class Metro {
     }
     // the pavements and painted kerbs, stopping wherever another road (the old town's too) comes in
     this.grid = new RoadGrid([...this.roads, ...old]);
+    for (const f of this.plans) f();
+    this.plans.length = 0;
     for (const st of this.strips) {
       const len = lengths(st.pts), total = Math.min(st.to, len[len.length - 1]!), STEP = 0.5;
       let s0 = -1;
       for (let s = st.from; ; s += STEP) {
         const last = s >= total, at = Math.min(s, total);
         const [x, z, dx, dz] = along(st.pts, len, at);
-        const shut = [st.offset - st.width / 2, st.offset, st.offset + st.width / 2].some(o => this.grid.on(x - dz * o, z + dx * o, 0.3, st.host) >= 0);
+        const shut = st.cuts?.some(([a, b]) => at > a && at < b) || [st.offset - st.width / 2, st.offset, st.offset + st.width / 2].some(o => this.grid.on(x - dz * o, z + dx * o, 0.3, st.host) >= 0);
         if (!shut && s0 < 0) s0 = at;
         if ((shut || last) && s0 >= 0) {
           const e = shut ? at - STEP : at;
@@ -251,6 +269,9 @@ export class Metro {
       let was = 0;
       for (const [s0, s1] of skip) { if (s0 > was + 1) open.push([was, s0]); was = Math.max(was, s1); }
       if (total > was + 1) open.push([was, total]);
+      // where the median opens for traffic to turn back (metres along: settled once every road's known), and the gaps that leaves in it
+      const turns: number[] = [], gaps: [number, number][] = [];
+      this.plans.push(() => this.openings(id, a, cross.map(c => c.s), turns, gaps));
       g.ribbon(a.pts, h * 2, ROAD_Y, ASPHALT);
       for (const side of [-1, 1]) {
         // a sand shoulder, and on it the sidewalk (which stops wherever another road comes in)
@@ -261,9 +282,9 @@ export class Metro {
           this.strip(id, a.pts, side * (h - 0.5), 0.18, PAINT_Y, WHITE, s0, s1);
           this.strip(id, a.pts, side * (h / 3 + 0.4), 0.16, PAINT_Y, WHITE, s0, s1, 3, 6);
           this.strip(id, a.pts, side * (2 * h / 3 + 0.2), 0.16, PAINT_Y, WHITE, s0, s1, 3, 6);
-          this.strip(id, a.pts, side * 1.45, 0.18, PAINT_Y, YELLOW, s0, s1);
+          this.strip(id, a.pts, side * 1.45, 0.18, PAINT_Y, YELLOW, s0, s1, 0, 0, gaps);
           // the kerb's paint: yellow and black along the median, red and white where stopping's forbidden near a crossing
-          this.strip(id, a.pts, side * 1.15, 0.2, PAINT_Y + 0.02, "#e3bb2c", s0, s1, 1, 1);
+          this.strip(id, a.pts, side * 1.15, 0.2, PAINT_Y + 0.02, "#e3bb2c", s0, s1, 1, 1, gaps);
         }
         for (const c of cross) {
           this.strip(id, a.pts, side * (h + 0.1), 0.22, PAVE_Y + 0.01, "#c9392c", Math.max(0, c.s - 60), c.s - 14, 1, 1);
@@ -271,14 +292,18 @@ export class Metro {
         }
       }
       // the median
-      for (const [s0, s1] of open) this.strip(id, a.pts, 0, 2.2, PAVE_Y + 0.02, "#3a3a3c", Math.max(0, s0 - 8), Math.min(total, s1 + 8));
+      for (const [s0, s1] of open) this.strip(id, a.pts, 0, 2.2, PAVE_Y + 0.02, "#3a3a3c", Math.max(0, s0 - 8), Math.min(total, s1 + 8), 0, 0, gaps);
+      // (two crossings this close make one junction: nothing is painted or stands in the stretch between them)
+      const inner = (c: { s: number; other: Artery }, s: number) => cross.some(c2 => c2 !== c && Math.abs(c2.s - c.s) < c.other.half + c2.other.half + 2 * STOP_LINE + 8
+        && (s - c.s) * (c2.s - c.s) > 0 && Math.abs(s - c.s) < Math.abs(c2.s - c.s) + c2.other.half + 2);
       // at each crossing: a stop line and a zebra on the way in, either way
       for (const c of cross) for (const dir of [-1, 1]) {
         const o = c.other.half;
+        if (inner(c, c.s + dir * (o + STOP_LINE))) continue;
         const [zx, zz, zdx, zdz] = along(a.pts, len, c.s + dir * (o + 5.5));
         if (c.s + dir * (o + 9) < 2 || c.s + dir * (o + 9) > total - 2) continue;
         g.dashes([[zx - zdz * (h - 0.6), zz + zdx * (h - 0.6)], [zx + zdz * (h - 0.6), zz - zdx * (h - 0.6)]], 0, PAINT_Y, 0.6, 0.6, 3, WHITE);
-        const [sx, sz, sdx, sdz] = along(a.pts, len, c.s + dir * (o + 8.6));
+        const [sx, sz, sdx, sdz] = along(a.pts, len, c.s + dir * (o + STOP_LINE));
         // (the stop line's on the side traffic comes in on: the right of the way it's going)
         const r = -dir;
         g.ribbon([[sx - sdz * r * 1.6, sz + sdx * r * 1.6], [sx - sdz * r * (h - 0.6), sz + sdx * r * (h - 0.6)]], 0.45, PAINT_Y, WHITE);
@@ -294,12 +319,13 @@ export class Metro {
             props.highwayLamp(k);
             this.lamps.push([x - dz * 2.5, 11.4, z + dx * 2.5], [x + dz * 2.5, 11.4, z - dx * 2.5]);
             const r = rnd();
-            // (what stands on the median between this lamp and the next: none of it where a crossing or the road's end is)
-            if (s < 20 || s + 61 > total || skip.some(([s0, s1]) => s + 41 > s0 && s + 3 < s1)) return;
+            // (what stands on the median between this lamp and the next: none of it where a crossing or the road's end is, or where the median opens)
+            if (s < 20 || s + 61 > total || skip.some(([s0, s1]) => s + 41 > s0 && s + 3 < s1) || turns.some(u => u > s && u < s + 44)) return;
             // (a straight run of barrier or hedge only where the road's straight enough to hold it)
             const [ex, ez] = along(a.pts, len, s + 39), bend = Math.abs((ex - x) * -dz + (ez - z) * dx);
             if (r < 0.45 && bend < 0.5) k.place(0, 0, 22, Math.PI / 2, () => props.jersey(k, 34));
-            else if (r < 0.8 || bend >= 0.5) for (const zz of [12, 30]) k.place(0, 0, zz, 0, () => props.datePalm(k, 6 + rnd() * 3, Math.floor(rnd() * 1e6)));
+            // (one road in three is lined with Washingtonia fan palms, close by)
+            else if (r < 0.8 || bend >= 0.5) for (const zz of [12, 30]) k.place(0, 0, zz, 0, () => props.datePalm(k, 6 + rnd() * 3, Math.floor(rnd() * 1e6), a.no % 3 === 1 ? "fan" : "date"));
             else k.place(0, 0, 22, Math.PI / 2, () => props.hedge(k, 30));
           });
         }
@@ -312,11 +338,42 @@ export class Metro {
             const [x, z, dx, dz] = along(a.pts, len, s);
             // (it faces the traffic coming at the crossing)
             if (this.free(id, x, z, dx, dz, [[-h - 2.5, 0], [h + 2.5, 0]], 1.2)) this.at(x, z, dx * dir, dz * dir, () => props.gantry(k, h * 2 + 5, [{ ar: c.other.ar, en: `${c.other.en}${c.other.kind === "ring" ? "" : `  ${c.other.no}`}` }, a.kind === "ring" ? town : { ar: a.ar, en: `${a.en}  ${a.no}` }]));
-            const [lx, lz, ldx, ldz] = along(a.pts, len, c.s + dir * (c.other.half + 10.5));
-            this.at(lx - ldz * dir * (h + 1), lz + ldx * dir * (h + 1), -ldx * dir, -ldz * dir, () => { k.lod(1); props.trafficLight(k); });
           }
           const [x, z, dx, dz] = along(a.pts, len, c.s);
+          if (!this.signals.some(p => Math.hypot(p.x - x, p.z - z) < 3)) this.signals.push({ x, z });
+          // the lights: for the traffic going each way, a pole on the right-hand kerb beyond the
+          // crossing, facing it (a little further on where the roads cross at a slant; or at its
+          // own stop line, where the road ends at the crossing or the far kerb is another road's)
+          const o = c.other.half;
+          for (const dir of [-1, 1]) {
+            if (c.s - dir * 30 < 0 || c.s - dir * 30 > total) continue;
+            for (const s of [c.s + dir * (o + 10.5), c.s + dir * (o + 16.5), c.s + dir * (o + 22.5), c.s - dir * (o + STOP_LINE + 1.2), c.s - dir * (o + STOP_LINE + 7.2)]) {
+              if (s < 1 || s > total - 1 || inner(c, s)) continue;
+              const [lx, lz, ldx, ldz] = along(a.pts, len, s);
+              const px = lx - ldz * dir * (h + 1), pz = lz + ldx * dir * (h + 1);
+              if (!this.free(id, lx, lz, ldx, ldz, [[dir * (h + 1), 0]], 1.5) || !this.net.land(px, pz, 1, false)) continue;
+              this.at(px, pz, -ldx * dir, -ldz * dir, () => { k.lod(1); props.trafficLight(k); });
+              this.signalHeads.push({ x: px, y: 0, z: pz, yaw: Math.atan2(-ldx * dir, -ldz * dir), jx: x, jz: z });
+              break;
+            }
+          }
           this.at(x - dz * (h + 2.2) + dx * (c.other.half + 3), z + dx * (h + 2.2) + dz * (c.other.half + 3), dx, dz, () => { k.lod(2); props.streetSign(k, { ar: a.ar, en: a.en, style: "street", bg: "#12683a" }, "green"); });
+        }
+        // where the median opens: its two rounded ends, a sign on each, and arrows in the inside lane before it
+        for (const u of turns) {
+          for (const e of [-1, 1]) {
+            const [nx, nz, ndx, ndz] = along(a.pts, len, u + e * U_GAP);
+            g.disc(nx, nz, 1.1, PAVE_Y + 0.02, "#3a3a3c", 0, 12);
+            g.disc(nx, nz, 1.27, PAINT_Y + 0.02, "#e3bb2c", 1.07, 12);
+            const [px, pz] = along(a.pts, len, u + e * (U_GAP + 1.8));
+            // (it faces the traffic that's coming up to the opening on its own side)
+            this.at(px, pz, ndx * e, ndz * e, () => props.uTurnSign(k));
+            for (const back of [24, 47]) {
+              const [ax, az, adx, adz] = along(a.pts, len, u + e * back);
+              // (that traffic's going the other way along the points from where it stands: −e)
+              this.turnArrow(id, ax, az, -adx * e, -adz * e, (h / 3 + 1.85) / 2);
+            }
+          }
         }
         // along the way: speed cameras, footbridges, bus shelters
         for (let s = 150, i = 0; s < total - 80; s += 210, i++) {
@@ -335,6 +392,59 @@ export class Metro {
       });
     }
     this.soor();
+  }
+
+  /**
+   * Choose where a highway's median opens for traffic to turn back: every 450 … 700 m or so, 120 m
+   * or more from any crossing, where the road runs straight and no other road comes in. Each is
+   * midway between two of the median's lamps. Fills `turns` (metres along) and `gaps` (the
+   * stretches of median left out).
+   */
+  private openings(id: number, a: Artery, crossings: number[], turns: number[], gaps: [number, number][]): void {
+    const len = lengths(a.pts), total = len[len.length - 1]!, h = a.half;
+    const ok = (u: number): boolean => {
+      if (u < 80 || u > total - 80) return false;
+      const [x, z, dx, dz] = along(a.pts, len, u), p = along(a.pts, len, u - 45), q = along(a.pts, len, u + 45);
+      if (p[2] * q[2] + p[3] * q[3] < 0.985) return false;
+      const at: P2[] = [];
+      for (let v = -30; v <= 30; v += 5) at.push([-h - 2, v], [h + 2, v]);
+      return this.free(id, x, z, dx, dz, at, 1.5);
+    };
+    // (a road that just stops counts as a crossing a little way past its end)
+    const knots = [-40, ...crossings, total + 40].sort((p, q) => p - q);
+    for (let i = 1; i < knots.length; i++) {
+      const s0 = knots[i - 1]!, s1 = knots[i]!, n = Math.max(1, Math.round((s1 - s0) / 575));
+      for (let j = 0; j < n; j++) {
+        // the nearest good place to the middle of its share of the stretch (the lamps stand every 44 m from 12)
+        const want = s0 + (s1 - s0) * (j + 0.5) / n, reach = (s1 - s0) / (2 * n);
+        let best = NaN;
+        for (let u = 34 + 44 * Math.ceil((Math.max(s0 + 120, want - reach) - 34) / 44); u <= Math.min(s1 - 120, want + reach); u += 44) {
+          if (!(Math.abs(u - want) >= Math.abs(best - want)) && ok(u)) best = u;
+        }
+        if (best !== best) continue;
+        turns.push(best);
+        gaps.push([best - U_GAP, best + U_GAP]);
+        const [x, z] = along(a.pts, len, best);
+        this.uturns.push({ x, z });
+      }
+    }
+  }
+
+  /** A turn-back arrow painted on the road at (x, z) for traffic going (dx, dz), `out` metres to the right of that line: up, round to the left, and back. */
+  private turnArrow(host: number, x: number, z: number, dx: number, dz: number, out: number): void {
+    const cx = x - dz * out, cz = z + dx * out;
+    if (this.grid.on(cx, cz, 1, host) >= 0) return;
+    // (u: metres to the left of the lane's middle; v: metres on along it)
+    const p = (u: number, v: number): P2 => [cx + dz * u + dx * v * 1.25, cz - dx * u + dz * v * 1.25];
+    const q = (a: P2, b: P2, c: P2, d: P2) => this.ground.quad(a, b, c, d, PAINT_Y, WHITE);
+    q(p(-0.6, -2.4), p(-0.3, -2.4), p(-0.3, 1.2), p(-0.6, 1.2));
+    for (let i = 0; i < 4; i++) {
+      const a0 = i / 4 * Math.PI, a1 = (i + 1) / 4 * Math.PI;
+      const r = (t: number, rr: number): P2 => p(-Math.cos(t) * rr, 1.2 + Math.sin(t) * rr * 0.8);
+      q(r(a0, 0.3), r(a0, 0.6), r(a1, 0.6), r(a1, 0.3));
+    }
+    q(p(0.3, 0.5), p(0.6, 0.5), p(0.6, 1.2), p(0.3, 1.2));
+    q(p(-0.1, 0.5), p(1, 0.5), p(0.45, -0.7), p(0.45, -0.7));
   }
 
   /**
@@ -835,15 +945,17 @@ export class Metro {
     }
     const ps = RAMP + SPAN * 3;
     k.place(start[0] + dir[0] * ps, 0, start[1] + dir[1] * ps, yawX, () => marks.causewayPylon(k));
-    // where the deck ends: a wall of barriers
-    const end = RAMP + SPAN * N - 3;
-    k.place(start[0] + dir[0] * end, H, start[1] + dir[1] * end, yawX + Math.PI / 2, () => { props.jersey(k, 28); k.solid(0, 0, 28, 1, 0, 2.5); });
+    // (where the deck ends here it carries on, out of the city's ground, to Subiya)
+    const end = RAMP + SPAN * N;
+    this.causewayEnd = { at: [start[0] + dir[0] * end, start[1] + dir[1] * end], dir, y: H };
     pts.push(from);
     ys.push(ROAD_Y);
-    for (let s = 0; s <= end - 8; s += 20) {
+    for (let s = 0; s <= end - 10; s += 20) {
       pts.push([start[0] + dir[0] * s, start[1] + dir[1] * s]);
       ys.push(s <= 0 ? ROAD_Y : s < RAMP ? H * (s / RAMP) : H);
     }
+    pts.push(this.causewayEnd.at);
+    ys.push(H);
     this.roads.push({ pts, ys, width: 24, lanes: 2, oneWay: false, kind: "highway", speed: 15, name: "Causeway" });
     this.spots.push({ name: "Causeway", x: start[0] - dir[0] * 8, z: start[1] - dir[1] * 8, heading: Math.atan2(dir[0], dir[1]) });
     void bearing; void ringName;

@@ -148,6 +148,10 @@ function wallAc(k: Kit, x: number, y: number, stain: string, drop: number): void
 
 /** A date palm. Its trunk and four fronds are drawn at `lod`, the rest of the crown from level 1. */
 function palm(k: Kit, x: number, z: number, h: number, r: Rand, lod: 0 | 1 | 2): void {
+  k.tree("date", x, z, h, lod, () => palmShape(k, x, z, h, r, lod));
+}
+
+function palmShape(k: Kit, x: number, z: number, h: number, r: Rand, lod: 0 | 1 | 2): void {
   k.lod(lod);
   k.cyl(x, 0, z, 0.24, h, TRUNK, { seg: 4, top: 0.16, caps: false });
   const turn = r() * Math.PI, n = 8;
@@ -439,10 +443,12 @@ export function villa(k: Kit, w: number, d: number, seed: number): void {
     ac(k, dx + 0.6, dh, dz - 0.6, 0);
     ring(k, door, 2.45, zd + 0.2, 0.2, 0.2, 0.2, LAMP, { night: 1 });
   } else if (r() < 0.65) {
-    // a tree showing over the wall
-    k.lod(1);
-    k.ball(sx * (w / 2 - 2.9), H + 1.1, zo - 3, 2.2, pick(r, ["#6f8a4e", "#5f7d45", "#7d8f55"]), { seg: 8, squash: 0.8 });
-    ring(k, sx * (w / 2 - 2.9), 0, zo - 3, 0.3, H, 0.3, TRUNK);
+    // a tree showing over the wall (close by, a garden tree: a frangipani, an orchid tree, a fig)
+    k.tree("garden", sx * (w / 2 - 2.9), zo - 3, H + 2.9, 1, () => {
+      k.lod(1);
+      k.ball(sx * (w / 2 - 2.9), H + 1.1, zo - 3, 2.2, pick(r, ["#6f8a4e", "#5f7d45", "#7d8f55"]), { seg: 8, squash: 0.8 });
+      ring(k, sx * (w / 2 - 2.9), 0, zo - 3, 0.3, H, 0.3, TRUNK);
+    });
   }
 
   // on the roof: water tanks, dishes, condensers, a galvanised duct
@@ -629,8 +635,11 @@ export function pocketPark(k: Kit, w: number, d: number, seed: number): void {
   k.cyl(0, 0.4, 0, 1.35, 0.01, "#8a6f4d", { seg: 8 });
   palm(k, 0, 0, 7.5, r, 1);
   for (const [x, z] of [[side * (qx + qw * 0.1), -qz + qd * 0.3], [-side * (qx - qw * 0.1), qz + qd * 0.3]] as [number, number][]) {
-    k.lod(1);
-    k.ball(x, 0, z, 1.1, "#6f8a4e", { seg: 6, to: 0.5, squash: 0.8 });
+    // (a low garden tree close by)
+    k.tree("garden", x, z, 1.6, 2, () => {
+      k.lod(1);
+      k.ball(x, 0, z, 1.1, "#6f8a4e", { seg: 6, to: 0.5, squash: 0.8 });
+    });
   }
 
   // the railing on its kerb, open on the street and at both ends of the long walk

@@ -21,7 +21,11 @@ const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g,
  * - caustics on the seabed (drawn by the ground's shader, see `caustics` below).
  * Depth comes from the ground grid's heights, not a depth buffer.
  */
-export function makeWater(height: Float32Array, coast: Float32Array, n: number, x0: number, z0: number, size: number, sea: number): THREE.Mesh {
+/**
+ * `hole` is a square (x0, z0, x1, z1) the sea's left out of, and `cut` says how it's used: 0 not at
+ * all, 1 nothing's drawn inside it (another area's own sea lies there), 2 nothing outside it.
+ */
+export function makeWater(height: Float32Array, coast: Float32Array, n: number, x0: number, z0: number, size: number, sea: number, hole = new THREE.Vector4(), cut = { value: 0 }): THREE.Mesh {
   const tex = (a: Float32Array) => {
     const t = new THREE.DataTexture(a, n, n, THREE.RedFormat, THREE.FloatType);
     t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -31,6 +35,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   };
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     time: { value: 0 },
+    hole: { value: null }, cut: { value: 0 },
     ground: { value: null }, coast: { value: null }, normalMap: { value: null }, foamTex: { value: null },
     gridMin: { value: new THREE.Vector2(x0, z0) }, gridSize: { value: size },
     sea: { value: sea },
@@ -48,6 +53,8 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   // (the sky's colours are shared, so the sea changes with the hour)
   uniforms.sunDir!.value = SKY.sun; uniforms.sunColor!.value = SKY.sunColor;
   uniforms.skyTop!.value = SKY.top; uniforms.skyHorizon!.value = SKY.horizon;
+  uniforms.hole!.value = hole;
+  uniforms.cut = cut;
   uniforms.ground!.value = tex(height);
   uniforms.coast!.value = tex(coast);
   uniforms.normalMap!.value = waterTexture("water-normal.png");
@@ -130,7 +137,13 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
       }
       float foamNoise(vec2 uv) { return texture2D(foamTex, uv).r; }
 
+      uniform vec4 hole;
+      uniform float cut;
       void main() {
+        if (cut > 0.5) {
+          bool inHole = vWorld.x > hole.x && vWorld.x < hole.z && vWorld.z > hole.y && vWorld.z < hole.w;
+          if (inHole == (cut < 1.5)) discard;
+        }
         vec2 uv = (vWorld.xz - gridMin) / gridSize;
         bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
         float depth = seaDepthAt(vWorld.xz);

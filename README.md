@@ -112,8 +112,14 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   meets it, so it streams out, ripples and flaps by itself. The wind gusts and has turbulence that
   travels down the flag. Wind speed, gusts and direction are sliders in the panel's "Wind (flag)"
   group (the default is a gentle 3.5 m/s breeze); at 0 m/s it hangs down the pole.
-- **Kuwait City** (`src/world/kuwait/City.ts`), a quarter of its real size, in its own area (the
-  country map's Kuwait City mark takes you there; the country map itself is unchanged), from OpenStreetMap
+- **One map of all Kuwait.** Kuwait City is set into the whole country (73 km across, its relief
+  and coast from the survey), and you can walk, fly or drive from one to the other: there are no
+  separate areas. Highways leave the city's edge and carry on to the borders at Abdali, Salmi and
+  Nuwaiseeb, joined by main roads; the causeway lands at Subiya. Along them are the towns of Jahra,
+  Fahaheel, Ahmadi, Salmiya's seafront, Wafra, Khiran, Abdali and Subiya, each a grid of streets with
+  shops, a co-op, a mosque, a fuel station and rows of villas behind. Highway crossings have working
+  traffic lights, and the medians have U-turn openings that traffic uses (`src/world/kuwait/country`).
+- **Kuwait City** (`src/world/kuwait/City.ts`), a quarter of its real size, from OpenStreetMap
   (`tools/kuwait/build_city.py`): its real coastline and real roads (the motorways, ring roads, Gulf
   Road and the main streets, at game widths, with lane markings), buildings lining them (sand-coloured
   blocks with water tanks and mashrabiya screens, glass towers round Al Hamra), palms along Gulf
@@ -137,6 +143,13 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     clouds and their shadows on the ground, and every light in the city. Weather is clear summer,
     a winter rain front or a dust storm (toz). The panel's "Sky and weather" section sets the hour,
     the day's length and the weather; so does the address: `?time=18.2&weather=toz&day=0`.
+- **Driveable vehicles** (`src/engine/vehicle/`, `src/playground/drive/`): SUVs, pickups, saloons
+  and taxis parked by the start and by every place on the list, and quads and dune buggies at the
+  desert camps; `B` brings one alongside anywhere. They're Jolt's own wheeled vehicles (sprung
+  wheels feeling for the ground, an engine, gears and differentials), so they take kerbs, dunes,
+  highways and the causeway, bump into buildings, barriers and traffic, knock people over, and stop
+  at the water's edge. The traffic brakes for you; headlights light the road at night; a chase
+  camera follows.
 - **Playtest tools** in the side panel: jump to any place in the city, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
@@ -166,6 +179,18 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `V` | Physics view |
 | `P` / `.` | Pause / step one frame |
 | `H` | Hide the controls help |
+| `E` by a vehicle | Get in (Y on a gamepad); `E` again gets out (it brakes to a stop first) |
+| `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
+
+**Driving** (an SUV, a pickup, a saloon, a taxi, or a quad or dune buggy at the desert camps):
+
+| | |
+| --- | --- |
+| `W` / `S` | Accelerate / brake, and reverse once stopped (RT / LT on a gamepad) |
+| `A` / `D` | Steer (the left stick) |
+| `Space` | Handbrake (A) |
+| `E` | Get out (Y) |
+| Drag, or mouse look | Look round (the right stick); the camera swings back behind on its own |
 
 ## Unreal's Game Animation Sample
 
@@ -233,7 +258,7 @@ Then open <http://localhost:5181>.
 | `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
-| `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights |
+| `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights, the trees close by (`Trees.ts`, `treeSpots.ts`) |
 | `src/world/kit/` | The building kit (`Kit.ts`) and the pieces made with it (`lib/`): homes, shops, landmarks, props, industry, desert |
 | `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
 | `src/world/traffic/` | Vehicles and the traffic that drives the roads |
@@ -241,7 +266,25 @@ Then open <http://localhost:5181>.
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
-| `tools/` | The character build and the Unreal sample import |
+| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`) |
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
+| `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
 
 Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).
+
+## Credits
+
+The trees (`public/assets/trees/`) are made from models by
+[PlantCatalog](https://sketchfab.com/PlantCatalog) on Sketchfab, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: mesh simplified, textures resized.
+
+- "Realistic HD Date palm" [(9/78)](https://sketchfab.com/3d-models/30722ba1ab6e4373bdf2d68e7f263279), [(10/78)](https://sketchfab.com/3d-models/18be79cb272f42aab63d2f816efcbf00), [(12/78)](https://sketchfab.com/3d-models/28fb3114ae82495e859ae3cfda213d19), [(16/78)](https://sketchfab.com/3d-models/2f34e3f54bef40eb8d94ca6507c2f822), [(71/78)](https://sketchfab.com/3d-models/36c4347320fc4ab88ce47505e4f9eb86)
+- "Realistic HD California fan palm" [(17/25)](https://sketchfab.com/3d-models/3a7986af93024e7c927369883e061851), [(18/25)](https://sketchfab.com/3d-models/34e9f5f3a4f14381aa0c8a2b94216160), [(20/25)](https://sketchfab.com/3d-models/17d6502be5df4fe5aa074e071f4a25e0)
+- "Realistic HD French tamarisk" [(16/20)](https://sketchfab.com/3d-models/b290cf50d8cb4cd1a479520cf063e9e7), [(18/20)](https://sketchfab.com/3d-models/9f728a36facb4c6eabbc67e010d03555), [(20/20)](https://sketchfab.com/3d-models/22a1d762dbb048b6b8d2221d6635b298)
+- "Realistic HD Frangipani tree (48/50)" (<https://sketchfab.com/3d-models/ecbf9e24b5414fcda33ffc821925aae3>)
+- "Realistic HD Hong Kong orchid tree (28/40)" (<https://sketchfab.com/3d-models/38c85e1273ba4ab3b91c543541a19e6a>)
+- "Realistic HD Bottlebrush rigidus (12/20)" (<https://sketchfab.com/3d-models/5fa741bcda4c4c269f7fc1374e5fa544>)
+- "Realistic HD Common fig tree (23/30)" (<https://sketchfab.com/3d-models/d4bf107f273c414cb7dc4b6c934f62a9>)
+
+All by [PlantCatalog](https://sketchfab.com/PlantCatalog), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
+the full credit line for each file is in [`public/assets/trees/CREDITS.md`](public/assets/trees/CREDITS.md).

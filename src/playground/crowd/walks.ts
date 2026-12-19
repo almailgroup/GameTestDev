@@ -348,14 +348,14 @@ export class WalkNet {
         if (best && (at < 0 || w.cum[i]! - from > 12 || i === n - 1)) { links.push(best); best = null; bd = Infinity; }
       }
     }
-    // an end with nothing touching it: straight on to the nearest walk ahead (over a street, round a corner)
+    // from each end: straight on to the nearest walks ahead that it doesn't touch (over a street or a collector, round a corner)
     for (const e of [0, n - 1]) {
-      if (links.some(l => Math.abs(w.cum[l.i]! - w.cum[e]!) < 5)) continue;
+      const touching = links.filter(l => Math.abs(w.cum[l.i]! - w.cum[e]!) < 5).map(l => l.to);
       const [x, z] = w.pts[e]!, [qx, qz] = w.pts[e ? n - 2 : 1]!;
       const ol = Math.hypot(x - qx, z - qz) || 1, ox = (x - qx) / ol, oz = (z - qz) / ol;
       const found: { o: Walk; j: number; d: number }[] = [];
       for (const o of others) {
-        if (o.x0 > x + REACH || o.x1 < x - REACH || o.z0 > z + REACH || o.z1 < z - REACH) continue;
+        if (touching.includes(o) || o.x0 > x + REACH || o.x1 < x - REACH || o.z0 > z + REACH || o.z1 < z - REACH) continue;
         let d = REACH, at = -1;
         for (let j = 0; j < o.pts.length; j++) {
           const dx = o.pts[j]![0] - x, dz = o.pts[j]![1] - z, q = Math.hypot(dx, dz);
@@ -463,7 +463,7 @@ export function pickSpawn<T extends { x: number; z: number; w: number }>(list: T
   let total = 0;
   for (const c of list) {
     const d = Math.hypot(c.x - px, c.z - pz);
-    const w = d < band.near || d > band.far || !(c.w > 0) ? 0 : c.w * (seen(v, c.x, c.z) ? 1 : 3) * (1.3 - d / band.far);
+    const w = d < band.near || d > band.far || !(c.w > 0) ? 0 : c.w * (seen(v, c.x, c.z) ? 1 : 3) * (1.15 - d / band.far) ** 2;
     ws.push(w);
     total += w;
   }
@@ -507,5 +507,5 @@ export function peopleOut(hour: number): number {
 /** The share of those out who are walking somewhere (the rest stand about): fewer in the midday heat. */
 export function walkShare(hour: number): number {
   const h = ((hour % 24) + 24) % 24;
-  return h > 11.5 && h < 15.5 ? 0.32 : h < 5 || h > 23 ? 0.5 : 0.44;
+  return h > 11.5 && h < 15.5 ? 0.28 : h < 5 || h > 23 ? 0.45 : 0.38;
 }

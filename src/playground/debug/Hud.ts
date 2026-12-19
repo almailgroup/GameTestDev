@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PAD_HELP } from "../../engine/core/Input";
+import { DRIVE_PAD_HELP, PAD_HELP } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
 import { padIcon } from "../ui/padIcons";
 
@@ -36,14 +36,21 @@ export class Hud {
     this.setDevice("keyboard", false);
   }
 
-  setDevice(device: "keyboard" | "controller", mouseLook: boolean): void {
-    const key = `${device}|${mouseLook}`;
+  /** The controls shown: for the keyboard or a controller, on foot or (`driving`) at the wheel. */
+  setDevice(device: "keyboard" | "controller", mouseLook: boolean, driving = false): void {
+    const key = `${device}|${mouseLook}|${driving}`;
     if (this.help.dataset.key === key) return;
     this.help.dataset.key = key;
     const k = (s: string) => `<kbd>${s}</kbd>`;
+    if (driving) {
+      this.help.innerHTML = device === "controller"
+        ? DRIVE_PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
+        : `${k("W")} accelerate · ${k("S")} brake / reverse · ${k("A")} ${k("D")} steer · ${k("Space")} handbrake · ${k("E")} get out · ${mouseLook ? "mouse looks round" : "drag to look round"} · ${k("Tab")} map · ${k("P")} pause · ${k("H")} hide this`;
+      return;
+    }
     this.help.innerHTML = device === "controller"
       ? PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
-      : `${k("WASD")} walk · hold ${k("Shift")} run (tap it twice and hold: sprint) · ${k("Space")} jump / climb · ${k("C")} crouch (running: slide) · hold ${k("Q")} aim (or right mouse with mouse look) · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
+      : `${k("WASD")} walk · hold ${k("Shift")} run (tap it twice and hold: sprint) · ${k("Space")} jump / climb · ${k("C")} crouch (running: slide) · hold ${k("Q")} aim (or right mouse with mouse look) · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · ${k("E")} get in a vehicle · ${k("B")} bring a vehicle · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
         + `<br>${k("Tab")} map (teleport) · ${k("O")} hover over the map · ${k("1")}–${k("8")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("P")} pause · ${k(".")} step · ${k("H")} hide this`;
   }
 

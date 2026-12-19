@@ -23,13 +23,19 @@ import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { City } from "./world/kuwait/City";
 import { Environment } from "./world/env/Environment";
 import { NightLights } from "./world/env/NightLights";
+import { Trees } from "./world/env/Trees";
 import { Metro } from "./world/kuwait/metro/Metro";
-import { levelOutskirts, Outskirts } from "./world/kuwait/Outskirts";
+import { levelOutskirts, Outskirts, SITES } from "./world/kuwait/Outskirts";
+import { Country } from "./world/kuwait/country/Country";
+import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
+import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
+import { SignalLamps } from "./world/traffic/SignalLamps";
 import { splitAtJunctions } from "./world/traffic/roadnet";
 import { createSkyTools } from "./playground/ui/skytools";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
+import { Drive } from "./playground/drive/Drive";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -79,25 +85,52 @@ async function start(): Promise<void> {
 
   // Nation 965's map: Kuwait (40 times smaller than real), and Kuwait City (4 times smaller) in its
   // own area 15 km east of it; the map's Kuwait City mark takes you there
+  // One map: Kuwait City's own ground (4 times smaller than real) set into the country, whose survey
+  // (drawn 40 times smaller) is laid 10 times larger round it, so the two meet at the same scale and
+  // the city's highways run on out over the desert to the towns and the borders.
   levelOutskirts();
-  const [kuwait, cityGround] = await Promise.all([
-    KuwaitMap.load(scene, world, renderer),
-    KuwaitMap.load(scene, world, renderer, "city-ground"),
-  ]);
+  const cityGround = await KuwaitMap.load(scene, world, renderer, "city-ground");
+  KuwaitMap.inset = cityGround;
   status.textContent = "Building Kuwait City…";
   const course = await City.load(scene, world, cityGround);
   // Greater Kuwait City round the old town: the ring roads, the districts, the coast, and its traffic
   status.textContent = "Building the ring roads and the districts…";
   await new Promise(r => setTimeout(r));
   const metro = cityGround && course.marks ? new Metro(scene, cityGround, list => course.addSolids(list), course.sites, import.meta.env.DEV, course.roads) : null;
-  const traffic = metro ? new Traffic(scene, splitAtJunctions([...course.roads, ...metro.roads]), { world, max: 90 }) : null;
-  const outskirts = kuwait ? new Outskirts(scene, kuwait, world) : null;
+  // the country: its roads planned from where the city's highways leave, its ground shaped to them
+  status.textContent = "Laying the highways and the towns…";
+  await new Promise(r => setTimeout(r));
+  KuwaitMap.layout = { scale: SCALE, rise: RISE, from: FROM, at: AT };
+  const planned: { plan: Plan | null } = { plan: null };
+  KuwaitMap.before = map => {
+    const c = cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.info.x0 + cityGround.size, cityGround.info.z0 + cityGround.size] as [number, number, number, number] : [0, 0, 0, 0] as [number, number, number, number];
+    const plan = planned.plan = planCountry(map, metro ? cityExits(metro.roads, c, metro.causewayEnd) : [], SITES);
+    for (const w of plan.ways) if (!w.ys && w.kind !== "track") KuwaitMap.corridors.push({ pts: w.pts, half: w.half + (w.kind === "highway" ? 8.4 : 5) });
+    for (const t of plan.towns) KuwaitMap.pads.push([t.x, t.z, t.r]);
+  };
+  const kuwait = await KuwaitMap.load(scene, world, renderer);
+  /** the bare ground's height anywhere: the city's own inside its square, the country's round it */
+  const terrainAt = (x: number, z: number) => (cityGround?.contains(x, z) ? cityGround.heightAt(x, z) : kuwait ? kuwait.heightAt(x, z) : 0);
+  const country = kuwait && planned.plan ? new Country(scene, planned.plan, terrainAt,
+    (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV) : null;
+  const traffic = metro || country ? new Traffic(scene, splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]), {
+    world, max: 110, signals: [...(metro?.signals ?? []), ...(country?.signals ?? [])], uturns: [...(metro?.uturns ?? []), ...(country?.uturns ?? [])],
+  }) : null;
+  // (the lit lamp of every traffic light: each pole shows what the traffic facing it is to do)
+  const signalLamps = traffic ? new SignalLamps(scene, [...(metro?.signalHeads ?? []), ...(country?.signalHeads ?? [])], (x, z, heading) => traffic.signalAt(x, z, heading)) : null;
+  const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r) => !!country?.onRoad(x, z, r)) : null;
   if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
+  // the real trees close by, over the plain ones every builder planted
+  const trees = new Trees(scene);
   const lamps = new NightLights(scene);
   lamps.add(course.lamps);
   if (metro) {
     lamps.add(metro.lamps);
     for (const s of metro.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, 0.4, s.z), heading: s.heading });
+  }
+  if (country) {
+    lamps.add(country.lamps);
+    for (const s of country.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, terrainAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   }
   // The ground under a point, and what a ray meets: the city's (its buildings, kerbs and paving)
   // inside its own area, the country's ground outside it (the city knows nothing of that, so out
@@ -125,22 +158,19 @@ async function start(): Promise<void> {
     camera.near = 0.08;
     camera.updateProjectionMatrix();
   }
-  // which area you're in: only it is drawn (the city's fog is closer: its ground ends 1.2 km out)
+  // Whether you're in the city: everything's drawn wherever you are (one map), but in the city the
+  // haze closes in (its streets are dense), opening out over the desert as you leave it.
   let inCity: boolean | null = null;
   const nearBase = camera.near, fogBase = { near: 320, far: 4200 };
   const setArea = (x: number, z: number) => {
-    const city = !!cityGround?.contains(x, z);
-    if (city === inCity) return;
-    inCity = city;
-    if (kuwait) kuwait.visible = !city;
-    if (cityGround) cityGround.visible = city;
-    if (outskirts) outskirts.kit.group.visible = !city;
-    if (metro) metro.group.visible = city;
-    fogBase.near = city ? 260 : 320;
-    fogBase.far = city ? 1900 : 4200;
-    if (hover) hover.map = (city ? cityGround : kuwait) ?? hover.map;
+    const c = cityGround?.info, out = c ? Math.max(0, c.x0 - x, x - c.x0 - cityGround!.size, c.z0 - z, z - c.z0 - cityGround!.size) : 1e9;
+    const t = THREE.MathUtils.smoothstep(out, 0, 1500);
+    fogBase.near = 260 + 60 * t;
+    fogBase.far = 1900 + 2300 * t;
+    inCity = out <= 0;
+    if (signalLamps) signalLamps.mesh.visible = signalLamps.count > 0;
   };
-  const area = () => (inCity ? cityGround : kuwait) ?? kuwait ?? cityGround;
+  const area = () => kuwait ?? cityGround;
   const home = course.spots[0]!;
   let playerSeed = 20261216;
   // the player wears Epic's orange mannequin when its file is there
@@ -163,7 +193,7 @@ async function start(): Promise<void> {
   crowd.zone = course.square;
   crowd.reflexes = settings.reflexes;
   let crowdSeed = 1;
-  crowd.fill(30, crowdSeed);
+  crowd.fill(40, crowdSeed);
   // everyday life: in the city they keep round the player wherever they go, each with something to do
   const life = cityGround ? new CityLife(crowd, {
     ground: groundAt, sense: senseAt, floor: floorAt, traffic,
@@ -206,6 +236,7 @@ async function start(): Promise<void> {
     const s = course.spots[i];
     if (!s) return;
     spot = i;
+    drive.abandon();
     player.respawn(s.at, s.heading);
     follow.snapBehind(s.at, s.heading, player.params.height / 100);
   };
@@ -366,7 +397,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { env, metro, traffic, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { env, metro, traffic, signalLamps, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
 
   // a controller coming or going
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
@@ -376,15 +407,24 @@ async function start(): Promise<void> {
   // the map screen (Tab, or View): teleport to a place, or anywhere on land
   const mapScreen = kuwait ? new MapScreen(stage, kuwait, (x, z, name) => {
     if (phone.out || phone.shown) phone.drop();
+    drive.abandon();
     // Kuwait City's mark: into the city's own area (Safat Square)
     if (name === "Kuwait City" && course.spots.length) { goTo(0); return; }
-    const at = new THREE.Vector3(x, kuwait.heightAt(x, z) + 0.02, z);
+    const at = new THREE.Vector3(x, floorAt(x, z) + 0.02, z);
     const heading = player.move.heading;
     player.respawn(at, heading);
     follow.snapBehind(at, heading, player.params.height / 100);
   }) : null;
   // hover mode (O, or Y on the map screen): a free camera over the map, the character waiting
   const hover = kuwait ? new HoverCam(kuwait) : null;
+  // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
+  const drive = new Drive({
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd,
+    spots: course.spots, camps: SITES.filter(s => s.name.startsWith("camp ")),
+    roads: [...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])],
+    floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
+    seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
+  });
   setArea(home.at.x, home.at.z);
   const toggleHover = () => {
     if (!hover) return;
@@ -397,7 +437,9 @@ async function start(): Promise<void> {
       : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, mapScreen, hover });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -423,13 +465,13 @@ async function start(): Promise<void> {
       const at = hover.landing();
       // (onto whatever is under the camera: a roof, not the inside of the building below it)
       if (at) at.y = (groundAt(at.x, at.z, Math.max(hover.pos.y, at.y + 1), 4000)?.y ?? at.y - 0.02) + 0.02;
-      if (at) { player.respawn(at, hover.yaw); follow.snapBehind(at, hover.yaw, player.params.height / 100); hover.stop(); hud.toast("Landed"); }
+      if (at) { drive.abandon(); player.respawn(at, hover.yaw); follow.snapBehind(at, hover.yaw, player.params.height / 100); hover.stop(); hud.toast("Landed"); }
       else hud.toast("You can't land there (sea, or over the border)");
     }
     if (mapScreen) {
       const pp = player.character.root.position;
       // (in the city, you're at its mark on the country map)
-      const kc = inCity ? kuwait?.info.places.find(q => q.name === "Kuwait City") : undefined;
+      const kc = undefined as { x: number; z: number } | undefined;
       mapScreen.you = { x: kc?.x ?? pp.x, z: kc?.z ?? pp.z, heading: player.move.heading };
     }
     // (not with the phone out: the two would share the same keys)
@@ -443,7 +485,7 @@ async function start(): Promise<void> {
     const paused = tools.paused || !!mapScreen?.open;
 
     // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
-    if (!phone.out && !paused && !hover?.active && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
+    if (!phone.out && !paused && !hover?.active && !drive.driving && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     // knocked over with it out: it goes away
     // knocked over with it out: it's dropped (it doesn't go back in the pocket mid-fall)
@@ -463,6 +505,8 @@ async function start(): Promise<void> {
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     // the tool keys (and their controller buttons): the game's, not the map's or hover mode's
     const world3d = !mapScreen?.open && !hovering && !phone.out;
+    // getting in and out of vehicles (and bringing one)
+    drive.update(raw, game && !paused, phone.out || phone.shown);
     if (world3d && input.tapped("KeyR")) goTo(0);
     if (world3d) course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
     const spots = course.spots.length;
@@ -472,7 +516,7 @@ async function start(): Promise<void> {
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && (input.tapped("Period") || (paused && pad("RB")))) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
-    if (world3d && (input.tapped("KeyG") || pad("B")) && !paused) { player.trip(); input.rumble(0.45, 0.35, 160); }
+    if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving) { player.trip(); input.rumble(0.45, 0.35, 160); }
     if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera
@@ -480,7 +524,7 @@ async function start(): Promise<void> {
     if (hovering) {
       hover!.update(raw, ctl, input);
       player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
-    } else {
+    } else if (!drive.steer(ctl, paused || !game)) {
       follow.turn(ctl.lookX, ctl.lookY);
       follow.zoomBy(ctl.zoom);
       follow.aim = ctl.aim;
@@ -499,14 +543,14 @@ async function start(): Promise<void> {
       if (ctl.punch && !paused) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
       if ((input.tapped("KeyF") || pad("LB")) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyF"));
-      if ((input.tapped("KeyT") || pad("Y")) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
+      if ((input.tapped("KeyT") || (pad("Y") && !drive.prompting)) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
     }
     // running into people knocks them about
-    if (!player.active && !paused) {
+    if (!player.active && !paused && !drive.driving) {
       const bw = crowd.barge(player.character.root.position, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
       if (bw) player.lastStrike = `Barged into someone (${bw.c.mass} kg)`;
     }
-    hud.setDevice(ctl.device, input.mouseLook);
+    hud.setDevice(ctl.device, input.mouseLook, drive.driving);
     // landing hard thumps the controller
     if (player.lastLanding !== lastLanding) {
       lastLanding = player.lastLanding;
@@ -532,7 +576,8 @@ async function start(): Promise<void> {
     const t0 = performance.now();
     crowd.syncBodies(steps * STEP);
     for (let i = 0; i < steps; i++) {
-      player.fixedStep(STEP);
+      if (!drive.driving) player.fixedStep(STEP);
+      drive.fixedStep(STEP);
       world.step(STEP);
       crowd.physicsStep(STEP);
       balls.physicsStep(STEP, settings.gravity, ballHit);
@@ -545,12 +590,14 @@ async function start(): Promise<void> {
 
     // draw, smoothed between the last two physics steps
     const alpha = paused ? 1 : acc / STEP;
-    player.frame(animDt, alpha, groundAt);
+    if (!drive.driving) player.frame(animDt, alpha, groundAt);
+    drive.frame(animDt, alpha);
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
     // off the world (through a gap, over the map's edge): back to where you last stood
-    if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
+    if (drive.driving) { /* (the vehicle keeps itself on the map) */ }
+    else if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
     else if (p.y < WORLD_FLOOR || !Number.isFinite(p.y)) {
       player.respawn(safe.at, safe.heading);
       follow.snapBehind(safe.at, safe.heading, player.params.height / 100);
@@ -559,7 +606,7 @@ async function start(): Promise<void> {
     phone.pose(player.character, animDt);
     follow.focus = phone.shot();
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
-    follow.update(raw, p, player.params.height / 100, course.solids, floorAt);
+    if (!drive.view(raw)) follow.update(raw, p, player.params.height / 100, course.solids, floorAt);
     if (hover?.active) hover.apply(camera);
     // High over the map the near edge of the view moves out with the height (the roads lie 2 cm
     // over the ground: from up there the two flicker through each other otherwise), and the haze
@@ -575,7 +622,8 @@ async function start(): Promise<void> {
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach);
     lamps.update(raw, p, env.night);
-    if (inCity) traffic?.update(animDt, p);
+    traffic?.update(animDt, p);
+    signalLamps?.update();
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
@@ -584,14 +632,18 @@ async function start(): Promise<void> {
     // camera had in view last frame)
     if (phone.ui.camera.active) for (const w of crowd.people) w.c.cullTo(null);
     phone.drawViewfinder(renderer, scene);
-    area()?.update(timer.getElapsed(), camera);
+    kuwait?.update(timer.getElapsed(), camera);
+    cityGround?.update(timer.getElapsed(), camera);
     // only what the camera sees is drawn: the ground's chunks (above) and the people in view
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let inView = 0;
     for (const w of crowd.people) if (w.c.cullTo(viewFrustum)) inView++;
     peopleInView = inView;
-    if (inCity) metro?.update(camera.position); else outskirts?.update(camera.position);
+    metro?.update(camera.position);
+    outskirts?.update(camera.position);
+    country?.update(camera.position);
+    trees.update(camera);
     env.render(real);
     renderer.render(scene, camera);
     input.endFrame();

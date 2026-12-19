@@ -29,6 +29,26 @@ skin tones and clothes are made in code at run time (`src/character/`), not take
 
 The tool (`tools/build-characters.mjs`) lists exactly which clips it takes from each pack.
 
+## Trees (`public/assets/trees/`)
+
+Fifteen models by **PlantCatalog** (<https://sketchfab.com/PlantCatalog>), downloaded from Sketchfab,
+licensed under **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>): credit is required,
+and it's given file by file in [`public/assets/trees/CREDITS.md`](public/assets/trees/CREDITS.md)
+(and in the README). Date palms (infant, juvenile, adult, old, dead), California fan palms
+(Washingtonia: juvenile, adult, old), French tamarisks (standing in for the athel tamarisk), a
+frangipani, a Hong Kong orchid tree, a bottlebrush and a common fig: trees that grow in Kuwait.
+
+What we changed: every part of each model joined into one mesh with one material, its pictures
+packed into one atlas (WebP) and made smaller, the mesh simplified into two levels of detail
+(about 2–12k and 0.5–4.5k triangles, from 4k–170k), leaf stalks and seed capsules left out; the
+files are meshopt-compressed. From 3–14 MB a model to 0.06–0.44 MB (4.1 MB in all).
+
+### Rebuilding them
+
+1. Download each model's GLB from its Sketchfab page (the uids are in the tool; a Sketchfab account
+   is needed) into one folder, named `<uid>.glb`. Never commit the raw downloads.
+2. From the repository root, run `node tools/build-trees.mjs /path/to/that/folder`.
+
 ## Rules for new assets
 
 - CC0 first. Anything else needs its licence checked and written here before it is committed.

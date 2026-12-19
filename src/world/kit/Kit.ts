@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
+import { hideNearTrees, plantTree, TREE_OFFSET_SCALE, type TreeKind } from "../env/treeSpots";
 
 /**
  * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
@@ -23,6 +24,8 @@ import { lit } from "../env/shared";
  * - **Glow** (`glow` on any shape): `night` lights it after dark (lamps, windows, signs); `always`
  *   keeps it lit (a flame). **Gloss** makes it glass or polished metal.
  * - **Signs** carry Arabic over English, drawn into one shared picture.
+ * - **Trees** (`tree`): drawn in plain shapes like everything else, and written down for the tree
+ *   layer (env/Trees), which draws the real tree models over the near ones.
  */
 
 export type Col = THREE.ColorRepresentation;
@@ -64,6 +67,8 @@ class Bucket {
   fx: number[] = [];
   uv: number[] = [];
   idx: number[] = [];
+  /** per corner: the offset to its tree's foot and 0, or 0, 0, 0, 1 for no tree's (null: no trees) */
+  tree: number[] | null = null;
 }
 
 interface Frame { x: number; y: number; z: number; c: number; s: number; yaw: number }
@@ -141,7 +146,9 @@ class SignAtlas {
 
 let sharedAtlas: SignAtlas | null = null;
 let sharedMat: THREE.MeshStandardMaterial | null = null;
+let sharedTreeMat: THREE.MeshStandardMaterial | null = null;
 let sharedSignMat: THREE.MeshStandardMaterial | null = null;
+let sharedDepthMat: THREE.MeshDepthMaterial | null = null;
 
 export class Kit {
   readonly group = new THREE.Group();
@@ -155,6 +162,10 @@ export class Kit {
   private cur!: Bucket;
   private r = 1; private g = 1; private b = 1; private fxG = 0; private fxS = 0;
   private built = false;
+  /** the foot of the tree being drawn (world), if any */
+  private treeAt: [number, number, number] | null = null;
+  /** whether `tree` writes trees down (not for shapes made on their own) */
+  private planting = true;
 
   /**
    * `onSolid`: called for every `solid` (in world terms), to make it part of the world's physics.
@@ -168,6 +179,20 @@ export class Kit {
   /** The material everything but the signs is drawn with (flat colours, glow and gloss by vertex). */
   static material(): THREE.MeshStandardMaterial {
     return sharedMat ??= lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }), { kit: true });
+  }
+
+  /**
+   * The same, for the meshes holding trees (they, and only they, carry `aTree`): a tree the tree
+   * layer draws close by is hidden here. (Only these run that test: a mesh without the attribute
+   * can't be trusted to read it as "no tree".)
+   */
+  private static treeMaterial(): THREE.MeshStandardMaterial {
+    return sharedTreeMat ??= lit(hideNearTrees(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }), "kit"), { kit: true });
+  }
+
+  /** the shadows of meshes holding trees: none from the trees the tree layer draws instead */
+  private static depthMaterial(): THREE.MeshDepthMaterial {
+    return sharedDepthMat ??= hideNearTrees(new THREE.MeshDepthMaterial(), "kit");
   }
 
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
@@ -184,6 +209,7 @@ export class Kit {
    */
   static geometry(build: (k: Kit) => void): THREE.BufferGeometry {
     const k = new Kit("geometry", null, 1e9);
+    k.planting = false;
     build(k);
     const b = k.buckets.get("0,0|0|m") ?? new Bucket();
     for (const [key, o] of k.buckets) {
@@ -225,6 +251,23 @@ export class Kit {
   /** how many outermost frames have been opened */
   piece = 0;
 
+  /**
+   * A tree whose foot is at (x, 0, z) of the current frame: `build` draws its plain shape (in this
+   * frame, as usual), which is what's seen from afar, or everywhere if the tree models can't be
+   * had. It's written down for the tree layer, which draws the real model in its place close by.
+   * `h`: palms, the height to the crown; other trees, overall. `seed` picks its model and turn.
+   */
+  tree(kind: TreeKind, x: number, z: number, h: number, seed: number, build: () => void): void {
+    if (!this.planting || this.treeAt) { build(); return; }
+    const w = this.toWorld(x, 0, z);
+    // (where it stands is in its seed: the same builder's trees, street after street, still differ)
+    const s = (Math.imul(Math.round(w.x * 10), 73856093) ^ Math.imul(Math.round(w.z * 10), 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0;
+    plantTree({ kind, x: w.x, y: w.y, z: w.z, h, yaw: (s % 6283) / 1000, seed: s, owner: this.group });
+    this.treeAt = [w.x, w.y, w.z];
+    try { build(); }
+    finally { this.treeAt = null; }
+  }
+
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */
   lod(level: 0 | 1 | 2): void {
     this.level = level;
@@ -262,6 +305,15 @@ export class Kit {
     b.nor.push(nx * f.c + nz * f.s, ny, -nx * f.s + nz * f.c);
     b.col.push(this.r, this.g, this.b);
     b.fx.push(this.fxG, this.fxS);
+    const t = this.treeAt;
+    if (t || b.tree) {
+      // (the first tree in a bucket: the corners before it are no tree's. The flag is 0 for a tree:
+      // a mesh without the attribute at all reads it as (0, 0, 0, 1), no tree)
+      if (!b.tree) { b.tree = []; for (let i = b.pos.length / 3 - 1; i > 0; i--) b.tree.push(0, 0, 0, 1); }
+      const n = b.pos.length - 3;
+      if (t) b.tree.push(t[0] - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]!, 0);
+      else b.tree.push(0, 0, 0, 1);
+    }
     return b.pos.length / 3 - 1;
   }
 
@@ -463,6 +515,11 @@ export class Kit {
     for (let i = 0; i < n * 2; i++) fx[i] = Math.round(Math.max(0, Math.min(1, b.fx[i]!)) * 255);
     g.setAttribute("aFx", new THREE.BufferAttribute(fx, 2, true));
     if (signs) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(b.uv), 2));
+    if (b.tree) {
+      const tr = new Int16Array(n * 4);
+      for (let i = 0; i < n * 4; i++) tr[i] = Math.max(-32767, Math.min(32767, Math.round(b.tree[i]! * (i % 4 === 3 ? 1 : TREE_OFFSET_SCALE))));
+      g.setAttribute("aTree", new THREE.BufferAttribute(tr, 4));
+    }
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE.BufferAttribute(new Uint16Array(b.idx), 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -477,10 +534,12 @@ export class Kit {
       if (!b.idx.length) continue;
       const [cell, lod, kind] = key.split("|") as [string, string, string];
       const g = Kit.toGeometry(b, kind === "s");
-      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : Kit.material());
+      const trees = !!g.getAttribute("aTree");
+      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : trees ? Kit.treeMaterial() : Kit.material());
       mesh.castShadow = kind !== "s" && Number(lod) < 2;
       mesh.receiveShadow = true;
       mesh.name = `${this.group.name} ${cell} lod${lod}${kind}`;
+      if (trees) mesh.customDepthMaterial = Kit.depthMaterial();
       this.group.add(mesh);
       this.triangles += b.idx.length / 3;
       const c = g.boundingSphere!.center;

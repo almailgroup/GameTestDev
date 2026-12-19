@@ -89,8 +89,12 @@ function roundSolid(k: Kit, x: number, z: number, r: number, y0: number, y1: num
   for (let i = 0; i < 3; i++) k.solid(x, z, r * 1.5, r * 1.5, y0, y1, i * Math.PI / 6);
 }
 
-/** A date palm, `h` to its crown. */
-function palm(k: Kit, x: number, z: number, h: number, rnd: () => number, fronds = 6): void {
+/** A date palm (or, close by, a fan palm: `kind`), `h` to its crown. */
+function palm(k: Kit, x: number, z: number, h: number, rnd: () => number, fronds = 6, kind: "date" | "fan" = "date"): void {
+  k.tree(kind, x, z, h, fronds, () => palmShape(k, x, z, h, rnd, fronds));
+}
+
+function palmShape(k: Kit, x: number, z: number, h: number, rnd: () => number, fronds: number): void {
   const tx = x + (rnd() - 0.5) * 0.9, tz = z + (rnd() - 0.5) * 0.9, a0 = rnd() * TAU;
   k.beam(x, 0, z, tx, h, tz, 0.42, TRUNK);
   for (let i = 0; i < fronds; i++) {
@@ -861,7 +865,7 @@ export function corniche(k: Kit, length: number, seed: number): void {
   for (let x = x0 + 6.25; x < L / 2; x += 12.5) slab(k, x, Y + 0.012, 0.5, 0.7, 8.4, terra);
   // lamps, palms
   for (let x = x0 + 12.5; x < L / 2; x += 25) lampPost(k, x, -5.3, 6.5, true, "#5d6a70");
-  for (let x = x0 + 5 + rnd() * 6; x < L / 2 - 2; x += 17 + rnd() * 8) if (clear(x)) palm(k, x, 2.6 + rnd(), 6.5 + rnd() * 2.5, rnd, 5);
+  for (let x = x0 + 5 + rnd() * 6; x < L / 2 - 2; x += 17 + rnd() * 8) if (clear(x)) palm(k, x, 2.6 + rnd(), 6.5 + rnd() * 2.5, rnd, 5, "fan");
 
   for (const sx of spots) {
     const kind = rnd();

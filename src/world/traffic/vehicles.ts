@@ -507,8 +507,10 @@ function quad(k: Kit, variant: number): void {
   bar(k, [-0.36, 1.02, 0.36], [0.36, 1.02, 0.36], 0.05, TRIM, 3);
   end(k, 0.93, -0.16, 0.16, 0.6, 0.7, HEAD, headlight);
   end(k, -0.95, -0.12, 0.12, 0.6, 0.7, TAIL, taillight);
-  rider(k, -0.32, 0.84, "#e9e6dc", "#eeeae0", 0.33, 1.04, 0.34, 0.3, 0.42, 0.12, false);
-  k.box(0, 1.4, -0.3, 0.27, 0.06, 0.29, "#b8322c");
+  if (!riderless) {
+    rider(k, -0.32, 0.84, "#e9e6dc", "#eeeae0", 0.33, 1.04, 0.34, 0.3, 0.42, 0.12, false);
+    k.box(0, 1.4, -0.3, 0.27, 0.06, 0.29, "#b8322c");
+  }
 }
 
 /** The side-by-side dune buggy: long-travel wheels, a roll cage, and a whip with a flag and a light on it. */
@@ -529,8 +531,10 @@ function buggy(k: Kit, variant: number): void {
   lamps(k, 1.51, 0.3, 0.2, 0.44, 0.58, HEAD, headlight);
   end(k, -1.55, -0.3, 0.3, 0.6, 0.7, TAIL, taillight);
   // the driver, and the whip
-  k.box(0.28, 0.74, -0.42, 0.36, 0.52, 0.24, "#e9e6dc");
-  k.box(0.28, 1.28, -0.4, 0.26, 0.28, 0.28, c === "#f1efe8" ? "#2456a8" : "#f1efe8");
+  if (!riderless) {
+    k.box(0.28, 0.74, -0.42, 0.36, 0.52, 0.24, "#e9e6dc");
+    k.box(0.28, 1.28, -0.4, 0.26, 0.28, 0.28, c === "#f1efe8" ? "#2456a8" : "#f1efe8");
+  }
   face(k, [-0.52, 0.74, -0.6], [0.52, 0.74, -0.6], [0.52, 1.3, -0.66], [-0.52, 1.3, -0.66], "#3a3d42", undefined, [0, 1, -2]);
   bar(k, [-0.5, 1.0, -1.05], [-0.5, 3.0, -1.14], 0.035, "#ff5a36", 3, { night: 1 });
   k.tri([-0.5, 3.0, -1.14], [-0.5, 2.7, -1.14], [-0.5, 2.85, -1.52], "#1e8a4c", { both: true });
@@ -581,9 +585,20 @@ export function pickVehicle(r: number, where: "city" | "desert", allow?: (kind: 
   return VEHICLES[0]!;
 }
 
-/** A vehicle's shape on its own, to draw many of at once (with `Kit.material()`). */
-export function vehicleGeometry(kind: VehicleKind, variant: number): THREE.BufferGeometry {
-  return Kit.geometry(k => kind.build(k, variant));
+/** while true, the open vehicles (quad, buggy) are built without anyone on them */
+let riderless = false;
+
+/**
+ * A vehicle's shape on its own, to draw many of at once (with `Kit.material()`). `empty`: nobody
+ * riding the open ones (a parked quad or buggy).
+ */
+export function vehicleGeometry(kind: VehicleKind, variant: number, empty = false): THREE.BufferGeometry {
+  riderless = empty;
+  try {
+    return Kit.geometry(k => kind.build(k, variant));
+  } finally {
+    riderless = false;
+  }
 }
 
 /** A parked vehicle, where the kit is (for car parks): seen to 420 m, and solid. */

@@ -69,9 +69,9 @@ function mast(k: Kit, x: number, z: number, h = 9, arms = 2, yaw = 0): void {
   });
 }
 
-/** A date palm, h to the crown. */
-function palm(k: Kit, x: number, z: number, h: number, r: Rnd, lod: 1 | 2 = 1): void {
-  k.place(x, 0, z, r() * TAU, () => {
+/** A date palm (or, close by, a fan palm: `kind`), h to the crown. */
+function palm(k: Kit, x: number, z: number, h: number, r: Rnd, lod: 1 | 2 = 1, kind: "date" | "fan" = "date"): void {
+  k.place(x, 0, z, r() * TAU, () => k.tree(kind, 0, 0, h, lod, () => {
     k.lod(lod);
     k.cyl(0, 0, 0, 0.24, h, TRUNK, { seg: 5, top: 0.16, caps: false });
     for (let i = 0; i < 7; i++) {
@@ -80,16 +80,16 @@ function palm(k: Kit, x: number, z: number, h: number, r: Rnd, lod: 1 | 2 = 1): 
       k.quad([-px, h, -pz], [px, h, pz], [c * L + px * 0.25, h + tip, s * L + pz * 0.25], [c * L - px * 0.25, h + tip, s * L - pz * 0.25],
         i % 2 ? "#6a8740" : "#51702f", { both: true });
     }
-  });
+  }));
 }
 
-/** A palm in a square concrete planter (the planter is solid). */
+/** A palm in a square concrete planter (the planter is solid): a fan palm close by, one in three. */
 function planterPalm(k: Kit, x: number, z: number, h: number, r: Rnd): void {
   k.lod(1);
   k.box(x, 0, z, 1.5, 0.5, 1.5, CONCRETE);
   ground(k, x, z, 1.2, 1.2, "#7a6a4f", 0.51);
   k.solid(x, z, 1.5, 1.5, 0, 0.5);
-  palm(k, x, z, h, r);
+  palm(k, x, z, h, r, 1, Math.abs(Math.round(x * 7 + z * 3)) % 3 === 0 ? "fan" : "date");
 }
 
 /** A clipped shrub in a pot or a bed. */
