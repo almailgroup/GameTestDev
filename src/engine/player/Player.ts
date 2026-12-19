@@ -490,8 +490,10 @@ export class Player {
     // taken standing: the clip; the part hit gives to the blow (the body under the animation is
     // physics, and is pushed there), and the whole body is shoved back with the blow's momentum,
     // the feet staying where they are (and stepping if it's far enough to need it)
-    this.react = { pose: new ClipPose(clip), t: 0, rate: 1.15, weight: 1 };
+    this.react = { pose: new ClipPose(clip), t: 0, rate: 1.15, weight: 0.85 };
     this.smooth.start(0.15);
+    // the upper body tips away from the blow and springs back
+    (this.spring ??= new HitSpring(c)).kick(j, Math.min(6, (j.length() / c.mass) * 6), part === "head" ? 1 : part === "chest" ? 0.45 : 0.2);
     this.rag.nudge({ x: j.x * 0.5, y: j.y * 0.5, z: j.z * 0.5 }, at, THREE.MathUtils.clamp(0.35 + stun, 0, 0.9));
     this.shove.x += j.x / c.mass;
     this.shove.y += j.z / c.mass;
