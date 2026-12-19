@@ -150,18 +150,6 @@ export interface RootStep {
 
 const r0 = { x: 0, z: 0, yaw: 0 }, r1 = { x: 0, z: 0, yaw: 0 };
 
-const turningCache = new WeakMap<MotionDatabase, Uint8Array>();
-/** per clip, 1 for the clips that turn the body round (turns on the spot and on the move, pivots, refacing) */
-function turningClips(db: MotionDatabase): Uint8Array {
-  let t = turningCache.get(db);
-  if (!t) {
-    t = new Uint8Array(db.clips.length);
-    db.clips.forEach((c, i) => { t![i] = /_(Turn|Reface|Spin|Pivot)_/.test(c.name) ? 1 : 0; });
-    turningCache.set(db, t);
-  }
-  return t;
-}
-
 export class MotionMatcher {
   /** the clip playing (index in the database), and how far into it (s) */
   clip = -1;
@@ -171,6 +159,7 @@ export class MotionMatcher {
   jumped = true;
   /** bumped each time the search moves to another frame */
   jumps = 0;
+  private biasFor = NaN;
   private readonly foot = { x: 0, z: 0, w: 0 };
   readonly sim: Mover = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0 };
   readonly face: Turner = { yaw: 0, w: 0 };
@@ -194,6 +183,7 @@ export class MotionMatcher {
     for (let d = 12; d < DIMS; d++) q[d] = db.norm(d, row >= 0 ? old.raw(row, d) : old.mean[d]!);
     this.db = db;
     this.clip = -1;
+    this.biasFor = NaN;
     this.since = Infinity;
     // a clip to begin with (going down into a crouch, standing up), played through for `hold` seconds
     // unless the controls ask for something else
@@ -309,15 +299,9 @@ export class MotionMatcher {
     const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
     let turn: number;
     if (clipV > 0.4 * scale && simV > 0.4 * scale) {
-      // aim at where the simulation will be shortly (its heading, and the gap to it); but if that point
-      // is off to the side or behind (the clip has carried the body past a simulation that's already
-      // slowing to a stop), just go the way the simulation is going: never swing round towards a point
-      // behind
+      // aim at where the simulation will be shortly (its heading, and the gap to it)
       const ax = this.sim.x + this.sim.vx * 0.5 - body.x, az = this.sim.z + this.sim.vz * 0.5 - body.z;
-      const move = Math.atan2(dx, dz);
-      let off = wrapAngle(Math.atan2(ax, az) - move);
-      if (Math.abs(off) > 0.6) off = wrapAngle(Math.atan2(this.sim.vx, this.sim.vz) - move);
-      off = THREE.MathUtils.clamp(off, -0.6, 0.6);
+      const off = wrapAngle(Math.atan2(ax, az) - Math.atan2(dx, dz));
       turn = off * kt * 2;
       const tc = Math.cos(turn), ts = Math.sin(turn);
       const nx = dx * tc + dz * ts, nz = -dx * ts + dz * tc;
@@ -360,9 +344,8 @@ export class MotionMatcher {
 
   private search(body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, force: boolean): void {
     const db = this.db, q = this.query;
-    // (kept on the database itself: the player and the crowd swap databases in and out)
-    if (db.biasFor !== this.tuning.loopBias) {
-      db.biasFor = this.tuning.loopBias;
+    if (this.biasFor !== this.tuning.loopBias) {
+      this.biasFor = this.tuning.loopBias;
       db.clips.forEach((c, i) => { db.clipBias[i] = c.loops ? this.tuning.loopBias : 0; });
     }
     const current = this.clip >= 0 ? db.row(this.clip, this.time) : -1;
@@ -384,15 +367,8 @@ export class MotionMatcher {
       q[6 + i * 2] = db.norm(6 + i * 2, Math.sin(a));
       q[6 + i * 2 + 1] = db.norm(7 + i * 2, Math.cos(a));
     });
-    // Like the sample's chooser, rule out what the controls can't be asking for: stopping, or going
-    // on the way you face, is never a turn or a pivot (whose first moments, slowing down, can look
-    // like a stop, and whose straight tails like going on).
-    const turns = turningClips(db);
-    const off = Math.abs(wrapAngle(goal.yaw - body.yaw));
-    const noTurns = off < (Math.hypot(goal.vx, goal.vz) < 0.15 * scale ? 0.6 : 0.3);
-    const skip = force || noTurns ? (c: number) => (force && c === this.clip) || (noTurns && turns[c] === 1) : undefined;
     // a clip running out must be left: not for its own last moments (they'd hold its final pose)
-    const r = db.search(q, force ? -1 : current, skip);
+    const r = force ? db.search(q, -1, c => c === this.clip) : db.search(q, current);
     this.cost = r.currentCost;
     if (r.row < 0) return;
     const ci = db.clipOf[r.row]!;

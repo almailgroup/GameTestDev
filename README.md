@@ -36,8 +36,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 - **Moving, crouching and jumping by motion matching** on the Unreal Game Animation Sample's clips:
   walk, run, starts, stops, pivots, turns on the spot, crouching, and jumps with landings for each
   pace (light or heavy by how hard you land).
-- **Fist fighting, from Mixamo clips.** Click to punch: each click throws the next punch of a
-  jab → cross → hook combo (Mixamo "Punching", "Cross Punch" and "Hook Punch"), and between punches
+- **Fist fighting.** Click to punch: each click throws the next punch of a jab → cross combo, made
+  from the arm's bones (the Unreal sample has no punches, and no Mixamo clips are used), and between punches
   you hold a guard. The punch squares up to the nearest person in front and the fist is pulled onto
   their face (or chest, if the face is out of reach) at the moment the clip lands. A hit pushes them
   with the punch's momentum (35 N·s jab, 60 N·s cross, 55 N·s hook) and costs them balance by that
@@ -107,7 +107,6 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   your balance reflexes take over. The following body doesn't touch the floor or walls (the
   animation keeps it out of them), only loose objects and other bodies. Press `F` to have a ball
   thrown at you, and see "Knocked" in the readout.
-- **Mixamo clips.** `npm run mixamo` moves Mixamo animations onto our skeleton (see below).
 - **A flag with cloth physics.** Kuwait's flag flies on a 7 m pole beside the start. The cloth is
   simulated in real time (Verlet particles joined by stretch, shear and bend links, pinned to the
   pole): gravity pulls it and the wind pushes on each small piece of it by how squarely the air
@@ -141,21 +140,6 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `V` | Physics view |
 | `P` / `.` | Pause / step one frame |
 | `H` | Hide the controls help |
-
-## Adding Mixamo animations
-
-Download from mixamo.com with these settings: **FBX Binary, Without Skin, 30 fps, Keyframe
-Reduction none, Trim 0 to 100, Mirror off, In Place off.** The clip needs its forward travel, because
-that is how its speed is measured. Then:
-
-```bash
-npm run mixamo -- <folder with the .fbx files>
-```
-
-That writes `public/assets/characters/mixamo.glb`. A clip that loops gets `_Loop` added to its
-name. The raw `.fbx` files are git-ignored: Mixamo's terms don't allow sharing them as they are.
-Rerunning it replaces the whole file, so include the punch clips (Punching, Cross Punch, Hook
-Punch) in the folder. Everything else in the game comes from the Unreal sample.
 
 ## Unreal's Game Animation Sample
 
@@ -207,7 +191,6 @@ Then open <http://localhost:5181>.
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Typecheck and build into `dist/` |
 | `npm run check` | Typecheck, tests and build |
-| `npm run mixamo -- <folder>` | Move Mixamo `.fbx` clips onto the skeleton |
 | `npm run ue -- --out <group> <folders>` | Move Unreal sample clips onto the skeleton |
 | `npm run characters -- <folder>` | Rebuild the character files from the Quaternius packs (see [`ASSETS.md`](ASSETS.md)) |
 
@@ -227,7 +210,7 @@ Then open <http://localhost:5181>.
 | `src/playground/` | The test course, the crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
-| `tools/` | The character build and the Mixamo import |
-| `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) and the converted Mixamo clips |
+| `tools/` | The character build and the Unreal sample import |
+| `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
 
 Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).

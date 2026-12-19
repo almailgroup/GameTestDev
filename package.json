@@ -12,7 +12,6 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
     "characters": "node tools/build-characters.mjs",
-    "mixamo": "node tools/import-mixamo.mjs",
     "ue": "node tools/import-ue.mjs",
     "mannequin": "node tools/build-mannequin.mjs",
     "kuwait": "python3 tools/kuwait/build_kuwait.py"

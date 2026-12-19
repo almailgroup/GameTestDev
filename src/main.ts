@@ -204,7 +204,7 @@ async function start(): Promise<void> {
       showChosen();
     },
     clip(name) {
-      if (chosen.walker) chosen.c.play(name || "Idle_Loop", 0.25);
+      if (chosen.walker) chosen.c.play(name || "M_Relaxed_Stand_Idle_Loop", 0.25);
       else player.override = name;
     },
     crowd(n) { choose(player.character, null); crowd.fill(n, crowdSeed); panel.setLinedUp(false); },

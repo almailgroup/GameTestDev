@@ -57,8 +57,8 @@ export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "g
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** the built-in clip for each gait */
-const CLIPS: Record<Gait, string> = { idle: "Idle_Loop", walk: "Walk_Loop", jog: "Jog_Fwd_Loop", sprint: "Sprint_Loop" };
+/** the clip for each gait (the Unreal sample's) */
+const CLIPS: Record<Gait, string> = { idle: "M_Neutral_Stand_Idle_Loop", walk: "M_Neutral_Walk_Loop_F", jog: "M_Neutral_Run_Loop_F", sprint: "M_Neutral_Run_Loop_F" };
 /**
  * Clips from Unreal's Game Animation Sample (tools/import-ue.mjs), used in place of the others when
  * they're loaded: standing, walking and running, and crouching.
@@ -294,7 +294,7 @@ export class Player {
       facing: new THREE.Quaternion().setFromAxisAngle(UP, this.move.heading),
       ground: this.probe,
       // the sample's standing idle as the stance; its ragdoll clips for falls
-      pose: c.clip("M_Neutral_Stand_Idle_Loop") ?? c.clip("Idle_Loop"),
+      pose: c.clip("M_Neutral_Stand_Idle_Loop"),
       settings: this.reflexes,
       start: "animated",
       radii: c.partRadii(PART_SHAPES),
@@ -594,7 +594,6 @@ export class Player {
     this.rag.undoOverlay();
     this.rag.resync();
     this.gettingUp = 0;
-    this.restYaw = null;
     this.traverse = null;
     this.setCrouch(false);
     this.body.teleport(at);
@@ -731,7 +730,6 @@ export class Player {
     }
     const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy && !this.idleBreak
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
-    const wasMatching = this.matching;
     if (matching && mm && stanceDb) {
       if (landDb && mm.db !== landDb) {
         mm.db = landDb;
@@ -750,13 +748,9 @@ export class Player {
       }
       this.dbCrouched = this.crouched;
       const asked = Math.hypot(wx, wz);
-      // (letting go: keep the way you were last going, so a turn under way settles there and a stop
-      // doesn't wander round, since the goal no longer follows whatever way a clip turns the body;
+      // (letting go: keep facing the way you are, and let a turn under way settle, not swing back;
       // aiming, always face the aim)
-      if (!wasMatching || this.restYaw === null) this.restYaw = m.heading;
-      if (aiming) this.restYaw = this.intent.aimYaw!;
-      else if (asked > 0.05) this.restYaw = Math.atan2(wx, wz);
-      const yaw = this.restYaw;
+      const yaw = aiming ? this.intent.aimYaw! : asked > 0.05 ? Math.atan2(wx, wz) : m.heading;
       // the clips' own paces for a walk and a run (so a full walk or run is exactly the loop's speed)
       const k = asked > 1e-4 ? this.matchSpeed(asked) / asked : 0;
       mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, this.matchScale, this.rootStep);
@@ -1237,8 +1231,6 @@ export class Player {
   private slide: { t: number; v: number; into: string; out: string | null; outAt?: number } | null = null;
   /** one of the sample's idle fidgets playing (standing still a while), and when the next may come */
   private idleBreak: { name: string; t: number; end: number } | null = null;
-  /** the way to face when the controls let go: the way you were last going (null: as you face now) */
-  private restYaw: number | null = null;
   private stillTime = 0;
   private nextBreak = 12;
   /** the way the last jump went (aiming, it can be backwards or to a side); stepping off an edge, forward */

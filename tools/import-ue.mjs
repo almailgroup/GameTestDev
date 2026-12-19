@@ -10,7 +10,7 @@
 //
 // The export already put every clip on the UE4 mannequin skeleton, which has the game's bone names
 // but not its bone axes (Unreal's bones point along X; the game's, from Blender, along Y). So, as
-// for Mixamo (import-mixamo.mjs), each bone's turn away from its reference pose, in the world, is
+// for Mixamo clips (an earlier converter), each bone's turn away from its reference pose, in the world, is
 // copied onto the game bone, after each game bone's reference has been swung to point the same way
 // as the Unreal bone in its reference pose.
 //

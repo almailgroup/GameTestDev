@@ -14,15 +14,13 @@ import type { ActiveRagdoll } from "./ActiveRagdoll";
  * lying body is matched to the nearest.
  */
 export interface GetUpClip { name: string; from: number; end: number; rate: number; lies?: [number, number]; moves?: boolean }
-export const GET_UPS: Record<"back" | "front" | "left" | "right" | "old", GetUpClip> = {
+export const GET_UPS: Record<"back" | "front" | "left" | "right", GetUpClip> = {
   // the Unreal sample's get-ups (ragdoll/M_ragdoll_getup_stand_*): on the back, on the front, on
   // either side; each is up and standing by the time given (the rest of the clip is standing still)
   back: { name: "M_ragdoll_getup_stand_B", from: 0, end: 2.5, rate: 1.15, lies: [0.99, 0.04] },
   front: { name: "M_ragdoll_getup_stand_F", from: 0, end: 2.8, rate: 1.15, lies: [-0.99, 0.07] },
   left: { name: "M_ragdoll_getup_stand_L", from: 0, end: 2.6, rate: 1.15, lies: [-0.16, -0.97] },
   right: { name: "M_ragdoll_getup_stand_R", from: 0, end: 2.3, rate: 1.15, lies: [-0.09, 0.97] },
-  // the built-in clip (from the back), until the sample's have loaded
-  old: { name: "LayToIdle", from: 0, end: 1.53, rate: 1 },
 };
 const UE_GET_UPS = [GET_UPS.back, GET_UPS.front, GET_UPS.left, GET_UPS.right];
 
@@ -51,7 +49,7 @@ export function getUpClip(c: Character, _a?: ActiveRagdoll, into: "stand" | "run
 function standUpClip(c: Character): GetUpClip {
   const ready = UE_GET_UPS.filter(g => c.clipLength(g.name) > 0);
   const pelvis = c.bone("pelvis"), head = c.bone("Head"), chest = c.bone("spine_03");
-  if (!ready.length || !pelvis || !head || !chest) return GET_UPS.old;
+  if (!ready.length || !pelvis || !head || !chest) return GET_UPS.back;
   c.root.updateMatrixWorld(true);
   const p = pelvis.getWorldPosition(new THREE.Vector3()), h = head.getWorldPosition(new THREE.Vector3());
   const along = new THREE.Vector3(h.x - p.x, 0, h.z - p.z);
@@ -108,7 +106,7 @@ export function getUpTime(g: GetUpClip): number {
 }
 
 /** Lying down: line the get-up clip's lying body up with the ragdoll's, and start it. Returns the heading. */
-export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS.old): number {
+export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS.back): number {
   const was = drawn(c);
   const pelvis = was.pelvis.clone();
   const head = c.bone("Head")!.getWorldPosition(new THREE.Vector3());
@@ -135,7 +133,7 @@ export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS
 }
 
 /** Still on its feet: stand the character where the body stands, playing `idle`. Returns the heading. */
-export function standFrom(c: Character, a: ActiveRagdoll, idle = "Idle_Loop"): number {
+export function standFrom(c: Character, a: ActiveRagdoll, idle = "M_Neutral_Stand_Idle_Loop"): number {
   const heading = a.heading;
   const was = drawn(c);
   a.spot(c.root.position);

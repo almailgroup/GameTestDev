@@ -35,25 +35,12 @@ The tool (`tools/build-characters.mjs`) lists exactly which clips it takes from 
 - Never commit raw files from paid or restricted sources (for example Mixamo downloads), and nothing
   taken from another game or its mods.
 
-## Mixamo clips (`public/assets/characters/mixamo.glb`)
+## Mixamo clips (removed)
 
-Animations from [Mixamo](https://www.mixamo.com) (Adobe), downloaded by the project owner and
-converted with `tools/import-mixamo.mjs` onto the game's skeleton. Mixamo's terms allow using its
-animations in games and projects, royalty-free, but not redistributing the raw files on their own.
-So only the converted clips, built into the game's own asset file, are committed. The `.fbx`
-downloads are git-ignored. Check Adobe's current terms before the game ships.
-
-Everything else now comes from the Unreal Game Animation Sample. Only the punches are left from
-Mixamo, because the sample has no punches:
-
-| Clip | Mixamo animation |
-| --- | --- |
-| `Punching_2` | Punching (the jab) |
-| `Cross_Punch` | Cross Punch |
-| `Hook_Punch` | Hook Punch |
-
-(The walk, run, hit reactions, get-ups and jump-down clip that were here before were replaced by the
-sample's and removed from the file.)
+The game no longer uses any Mixamo animation: the last three (the jab, cross and hook punches) and
+`mixamo.glb` were removed. Punches are now made from the arm's bones in code, because the Unreal
+sample has no punches. The old built-in clips in `animations.glb` were removed too; the file now
+holds only the skeleton and its T-pose, which the converters in `tools/` read.
 
 ## Unreal mannequin (`public/assets/characters/body-mannequin.glb`)
 

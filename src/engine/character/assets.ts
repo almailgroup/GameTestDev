@@ -7,9 +7,9 @@ import type { Sex } from "./params";
 import { readUnrealPack } from "./unrealPack";
 
 /**
- * The character files, loaded once: the two bodies (one skeleton) and every animation clip.
- * Made by tools/build-characters.mjs from Quaternius's CC0 packs (see ASSETS.md), plus any clips
- * tools/import-mixamo.mjs made from Mixamo downloads (mixamo.glb).
+ * The character files, loaded once: the two bodies (one skeleton, made by tools/build-characters.mjs
+ * from Quaternius's CC0 packs, see ASSETS.md), the mannequin, and every animation clip, all from the
+ * Unreal Game Animation Sample (tools/import-ue.mjs).
  */
 
 export interface Body {
@@ -133,17 +133,14 @@ export function loadCharacters(): Promise<CharacterAssets> {
     const loader = new GLTFLoader();
     // the Unreal clips are meshopt-compressed (tools/import-ue.mjs)
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const [female, male, mannequin, anims, mixamo] = await Promise.all([
+    const [female, male, mannequin] = await Promise.all([
       body(loader, "female", "body-female.glb"),
       body(loader, "male", "body-male.glb"),
       // made by tools/build-mannequin.mjs (optional: the game runs without it)
       body(loader, "male", "body-mannequin.glb").catch(() => null),
-      loader.loadAsync(url("animations.glb")),
-      // clips moved over from Mixamo by tools/import-mixamo.mjs (optional: the game runs without them)
-      loader.loadAsync(url("mixamo.glb")).catch(() => null),
     ]);
-    const clips = new Map(anims.animations.map(c => [c.name, c]));
-    for (const c of mixamo?.animations ?? []) clips.set(c.name, c);
+    // every clip is the Unreal sample's
+    const clips = new Map<string, THREE.AnimationClip>();
     for (const c of await loadUnrealClips(loader, false)) clips.set(c.name, c);
     // the rest (other styles, interactions, poses ...) while the game runs
     const more = loadUnrealClips(loader, true).then(list => { for (const c of list) if (!clips.has(c.name)) clips.set(c.name, c); });

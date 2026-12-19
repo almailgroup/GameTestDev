@@ -38,7 +38,11 @@ const UNREAL: Record<string, string> = {
   Jog_Fwd_Loop: "M_Neutral_Run_Loop_F",
   Idle_Loop: "M_Relaxed_Stand_Idle_Loop",
 };
-const IDLES = ["Idle_Loop", "Idle_Talking_Loop", "Idle_TalkingPhone_Loop", "Idle_FoldArms_Loop"] as const;
+/** the sample's idle breaks (a fidget, a stretch, a look round, from standing back to standing): loiterers and onlookers */
+const IDLE_BREAKS = [
+  ...[1, 2, 3, 4, 5, 6].map(i => `M_Neutral_Stand_Idle_Break_v0${i}`),
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => `M_Relaxed_Stand_Idle_Break_v${String(i).padStart(2, "0")}`),
+];
 
 /**
  * Who someone is, which shapes how they go about: how fast they walk, how often and how long they
@@ -83,6 +87,8 @@ export interface Walker {
   seed: number;
   /** moves in the sample's Relaxed style once those clips have loaded (about two in five people) */
   relaxedReady?: boolean;
+  /** playing one of the sample's idle breaks until then (standing) */
+  fidgetUntil?: number;
   /** who they are (see Persona) */
   persona: Persona;
   /** somewhere they're watching (a fight), and how much they're looking at it now (0 … 1) */
@@ -274,8 +280,8 @@ export class Crowd {
   /** the Unreal sample's standing and moving clips, for motion matching (shared with the player's) */
   private readonly db: MotionDatabase | null;
   private readonly step: RootStep = { dx: 0, dz: 0, dyaw: 0 };
-  /** within this far of the camera people move by motion matching; further off, by their walk loop */
-  static matchNear = 40;
+  /** within this far of the camera people move by motion matching (everyone, however far) */
+  static matchNear = Infinity;
 
   /** can motion matching move this person now (the clips are there, and they're near enough to see) */
   private canMatch(w: Walker, cam: THREE.Vector3): boolean {
@@ -379,8 +385,8 @@ export class Crowd {
         persona: who.p,
         lookK: 0,
         walk: this.unreal(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
-        // loiterers talk or are on the phone; others mostly just stand
-        idle: who.p.kind === "loiterer" ? IDLES[1 + Math.floor(pr() * 2)]! : this.unreal(IDLES[pr() < 0.6 ? 0 : Math.floor(pr() * IDLES.length)]!),
+        // they all stand with the sample's idle (by motion matching); loiterers fidget now and then
+        idle: this.unreal("Idle_Loop"),
         pace: who.pace,
         target: this.spot(pr),
         heading: pr() * Math.PI * 2,
@@ -413,8 +419,7 @@ export class Crowd {
   /** The Unreal sample's clip in place of a built-in one, where there is one (the same walk and run as the player). */
   private unreal(name: string): string {
     // the Unreal sample's (the player's too), when they're there
-    const ue = UNREAL[name];
-    return ue && this.assets.clips.has(ue) ? ue : name;
+    return UNREAL[name] ?? name;
   }
 
   /**
@@ -432,7 +437,7 @@ export class Crowd {
 
   /** how fast someone plays their walk clip (a run, for joggers, a little slower than flat out) */
   private paceOf(w: Walker, clip: string): number {
-    return clip === "Running_Loop" || clip === UNREAL.Jog_Fwd_Loop ? w.pace * 0.75 : w.pace;
+    return clip === UNREAL.Jog_Fwd_Loop ? w.pace * 0.75 : w.pace;
   }
 
   /** somewhere to head for next: at least their persona's `far` away (a few tries) */
@@ -465,7 +470,7 @@ export class Crowd {
       w.mode = "lineup";
       w.slot = new THREE.Vector2((i - (order.length - 1) / 2) * gap, ZONE.min + 2);
       w.target.copy(w.slot);
-      const clip = w.walk === "Jog_Fwd_Loop" || w.walk === "Running_Loop" ? this.unreal("Walk_Loop") : w.walk;
+      const clip = w.walk === UNREAL.Jog_Fwd_Loop ? UNREAL.Walk_Loop : w.walk;
       w.c.play(clip, 0.3, w.pace);
     });
   }
@@ -515,9 +520,15 @@ export class Crowd {
     else this.flee(w);
   }
 
-  /** do they have the fight clips to punch with */
-  private canPunch(w: Walker): boolean {
-    return w.c.clipLength("Punching_2") > 0 && w.c.clipLength("Cross_Punch") > 0 && w.c.clipLength("Hook_Punch") > 0;
+  /** can they punch (the punches are made from the arm's bones: the sample has none) */
+  private canPunch(_w: Walker): boolean {
+    return true;
+  }
+
+  /** one of the sample's idle breaks that has loaded (they load in the background), or none yet */
+  private idleBreak(w: Walker): string | null {
+    const ready = IDLE_BREAKS.filter(n => w.c.clipLength(n) > 0);
+    return ready.length ? ready[Math.floor(Math.random() * ready.length)]! : null;
   }
 
   /** Taking a light blow standing: the reaction to a blow from that side, rocked back a little. */
@@ -599,8 +610,20 @@ export class Crowd {
         // watching something (a fight): face it (standing by motion matching: turning on the spot with
         // the sample's turns)
         const face = w.watch ? Math.atan2(w.watch.x - p.x, w.watch.z - p.z) : w.heading;
-        if (this.matchesIdle(w, cam)) this.matchMove(w, 0, 0, face, dt);
-        else {
+        if ((w.fidgetUntil ?? 0) > this.time) {
+          // in the middle of an idle break
+        } else if (this.matchesIdle(w, cam)) {
+          this.matchMove(w, 0, 0, face, dt);
+          // now and then (loiterers often) a fidget, a stretch or a look round: the sample's idle breaks
+          const often = w.persona.kind === "loiterer" ? 1 / 6 : 1 / 20;
+          const brk = !w.watch && Math.random() < dt * often ? this.idleBreak(w) : null;
+          if (brk) {
+            w.c.play(brk, 0.4);
+            w.matching = false;
+            w.v = 0;
+            w.fidgetUntil = this.time + Math.max(1, w.c.clipLength(brk) - 0.4);
+          }
+        } else {
           if (w.matching === false && w.c.playing !== w.idle) w.c.play(w.idle, 0.4);
           if (w.watch) this.turnTo(w, face, dt, 2.2);
         }
@@ -621,6 +644,7 @@ export class Crowd {
             }
           } else if (Math.random() < w.persona.stops) {
             w.mode = "stand";
+            w.fidgetUntil = 0;
             const [a, b] = w.persona.stand;
             w.until = this.time + a + Math.random() * (b - a);
             if (this.matchesIdle(w, cam)) this.matchMove(w, 0, 0, w.heading, dt);
@@ -1026,7 +1050,7 @@ export class Crowd {
       facing: c.root.getWorldQuaternion(new THREE.Quaternion()),
       velocity: vel,
       ground: this.ground,
-      pose: this.assets.clips.get("M_Neutral_Stand_Idle_Loop") ?? this.assets.clips.get("Idle_Loop"),
+      pose: this.assets.clips.get("M_Neutral_Stand_Idle_Loop"),
       settings: this.reflexes,
       radii: c.partRadii(PART_SHAPES),
       clips: name => c.clip(name),
@@ -1055,7 +1079,7 @@ export class Crowd {
         o.watch = (o.watch ?? new THREE.Vector3()).copy(at);
         o.until = this.time + 4 + Math.random() * 5;
         o.v = 0;
-        o.c.play(Math.random() < 0.5 ? this.unreal("Idle_Loop") : "Idle_FoldArms_Loop", 0.4);
+        o.c.play(this.idleBreak(o) ?? this.unreal("Idle_Loop"), 0.4);
       }
     }
   }
@@ -1103,8 +1127,7 @@ export class Crowd {
       THREE.MathUtils.clamp(p.z + away.y, ZONE.min, ZONE.max),
     );
     w.punch?.cancel();
-    const run = this.unreal("Jog_Fwd_Loop");
-    w.c.play(run, 0.25, run === "Running_Loop" ? 0.85 : 1);
+    w.c.play(this.unreal("Jog_Fwd_Loop"), 0.25);
   }
 
   /** the bodies that are physics now, for the physics view */
