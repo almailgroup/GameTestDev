@@ -113,10 +113,12 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   meets it, so it streams out, ripples and flaps by itself. The wind gusts and has turbulence that
   travels down the flag. Wind speed, gusts and direction are sliders in the panel's "Wind (flag)"
   group (the default is a gentle 3.5 m/s breeze); at 0 m/s it hangs down the pole.
-- **A test course**: kerbs (8–50 cm), two stair flights, slopes (10–50°), a long flight of steps,
-  blocks, an 8 m tower to fall from, and crates and barrels to push. There is also a crowd to walk
-  through.
-- **Playtest tools** in the side panel: jump to any part of the course, throw balls, pause, step one frame,
+- **Kuwait City** (`src/world/kuwait/City.ts`), on its headland: a grid of streets with lane
+  markings and zebra crossings, blocks of sand-coloured buildings (flat roofs, water tanks, AC units,
+  mashrabiya screens), glass and stone towers downtown, Safat Square with the flag and the crowd, a
+  mosque, Gulf Road round the shore with its promenade, palms and street lamps, and the Kuwait
+  Towers on the point. Every building is solid: you can bump into it and climb onto low ones.
+- **Playtest tools** in the side panel: jump to any place in the city, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
   them back as JSON.
@@ -135,7 +137,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | Run into someone | Barge them |
 | Right-click | Choose someone to edit in the panel |
 | Drag, or double-click for mouse look | Look around; the wheel zooms |
-| `1`–`7` | Go to a part of the course |
+| `1`–`6` | Go to a place in the city |
 | `R` | Back to the start |
 | `V` | Physics view |
 | `P` / `.` | Pause / step one frame |
@@ -207,7 +209,7 @@ Then open <http://localhost:5181>.
 | `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
-| `src/playground/` | The test course, the crowd, the HUD, the physics view, the panel and its tools, and saved settings |
+| `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
 | `tools/` | The character build and the Unreal sample import |

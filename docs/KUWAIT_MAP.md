@@ -18,8 +18,9 @@ the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json
 - **Scale:** Kuwait shrunk 40 times, so about 4.6 × 4.4 km in the game (500 m in the game is 20 km
   in Kuwait). The grid covers 7.3 × 7.3 km: all of Kuwait plus the nearby parts of Iraq, Saudi
   Arabia and Iran.
-- **The playground** (test course) is at the game's (0, 0), in the desert south-west of Kuwait City,
-  on flat ground.
+- **Kuwait City** is built on its headland (game x 170–720, z −480 … −60): the ground there is
+  flattened to sea level and the streets, buildings and corniche are laid on it
+  (`src/world/kuwait/cityPlan.ts` holds the layout). You start on Safat Square.
 - **Ground:**
   - **Heights:** a 1,024 × 1,024 grid of heights, about 7 m apart: beaches along the coast, then
     desert rising slowly to the south-west, the Jal Az-Zor ridge north of Kuwait Bay, and dunes

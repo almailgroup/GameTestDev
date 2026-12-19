@@ -229,8 +229,8 @@ def main():
 
     # --- places: real coordinates, nudged onto Kuwait's land
     PLACES = [
-        ("Playground", None, None, "the test course"),
-        ("Kuwait City", 29.372, 47.975, None), ("Salmiya", 29.334, 48.076, None),
+        # (Kuwait City: the game's own city, at its square: src/world/kuwait/cityPlan.ts)
+        ("Kuwait City", None, None, "Safat Square"), ("Salmiya", 29.334, 48.076, None),
         ("Hawalli", 29.332, 48.03, None), ("Jahra", 29.337, 47.66, None), ("Jal Az-Zor ridge", 29.46, 47.72, None),
         ("Ahmadi", 29.077, 48.084, None), ("Fahaheel", 29.083, 48.125, None), ("Wafra", 28.64, 47.93, None),
         ("Khiran", 28.66, 48.37, None), ("Abdali", 29.98, 47.75, None), ("Subiya", 29.56, 47.95, None),
@@ -241,7 +241,7 @@ def main():
         return 0 <= i < PIC and 0 <= j < PIC and kwt[j, i] and sdf_px[j, i] * PX > 30
     places = []
     for name, lat, lon, note in PLACES:
-        p = (0.0, 0.0) if lat is None else to_game(lat, lon)
+        p = (506.0, -266.0) if lat is None else to_game(lat, lon)
         if not good(*p):
             best = None
             for r in range(10, 600, 10):

@@ -78,9 +78,8 @@ function persona(r: () => number): { p: Persona; pace: number } {
   const lerp = (a: [number, number]) => a[0] + r() * (a[1] - a[0]);
   return { p: { kind: d.kind, stops: d.stops, stand: d.stand, far: d.far, look: d.look, onFight: d.onFight, space: lerp(d.space) }, pace: lerp(d.pace) };
 }
-/** where they wander: x -AREA … AREA, z ZONE.min … ZONE.max (south of the start) */
-const AREA = 22;
-const ZONE = { min: 3, max: 26 };
+/** where they wander, unless told otherwise (`Crowd.zone`) */
+const ZONE = { x0: -22, x1: 22, z0: 3, z1: 26 };
 
 export interface Walker {
   c: Character;
@@ -264,6 +263,8 @@ export class Crowd {
   readonly avoid = new THREE.Vector3(1e6, 0, 1e6);
   /** the floor, for bodies that are physics */
   ground?: GroundProbe;
+  /** where they wander: x x0 … x1, z z0 … z1 */
+  zone = { ...ZONE };
   /** how their bodies react (shared with the panel) */
   reflexes: ReflexSettings = REFLEXES;
   /** fighting (shared with the panel) */
@@ -454,7 +455,8 @@ export class Crowd {
 
   /** a random place in their part of the plain */
   private spot(r: () => number = Math.random): THREE.Vector2 {
-    return new THREE.Vector2((r() * 2 - 1) * AREA, ZONE.min + r() * (ZONE.max - ZONE.min));
+    const z = this.zone;
+    return new THREE.Vector2(z.x0 + r() * (z.x1 - z.x0), z.z0 + r() * (z.z1 - z.z0));
   }
 
   /** Everyone stands in a row by height, facing the camera; again to let them go. */
@@ -468,7 +470,7 @@ export class Crowd {
     const gap = 0.85;
     order.forEach((w, i) => {
       w.mode = "lineup";
-      w.slot = new THREE.Vector2((i - (order.length - 1) / 2) * gap, ZONE.min + 2);
+      w.slot = new THREE.Vector2((this.zone.x0 + this.zone.x1) / 2 + (i - (order.length - 1) / 2) * gap, this.zone.z0 + 2);
       w.target.copy(w.slot);
       const clip = w.walk === UNREAL.Jog_Fwd_Loop ? UNREAL.Walk_Loop : w.walk;
       w.c.play(clip, 0.3, w.pace);
@@ -668,7 +670,14 @@ export class Crowd {
           // (nervous people give you a wide berth)
           const berth = w.persona.kind === "nervous" ? 3.2 : 1.8;
           if (pd < berth && pd > 1e-3) push.add(new THREE.Vector2(me.x - this.avoid.x, me.y - this.avoid.z).multiplyScalar((berth - pd) * 1.6 / pd));
-          if (w.mode !== "lineup" && me.y < ZONE.min - 0.5) push.y += 1.5;
+          // (and back inside their area)
+          if (w.mode !== "lineup") {
+            const z = this.zone;
+            if (me.x < z.x0 - 0.5) push.x += 1.5;
+            if (me.x > z.x1 + 0.5) push.x -= 1.5;
+            if (me.y < z.z0 - 0.5) push.y += 1.5;
+            if (me.y > z.z1 + 0.5) push.y -= 1.5;
+          }
           to.add(push.multiplyScalar(0.9));
           // slow down for the last steps to where they're going
           // (running away from a fight, they run)
@@ -1123,8 +1132,8 @@ export class Crowd {
     w.mode = "walk";
     w.fleeing = true;
     w.target.set(
-      THREE.MathUtils.clamp(p.x + away.x, -AREA, AREA),
-      THREE.MathUtils.clamp(p.z + away.y, ZONE.min, ZONE.max),
+      THREE.MathUtils.clamp(p.x + away.x, this.zone.x0, this.zone.x1),
+      THREE.MathUtils.clamp(p.z + away.y, this.zone.z0, this.zone.z1),
     );
     w.punch?.cancel();
     w.c.play(this.unreal("Jog_Fwd_Loop"), 0.25);

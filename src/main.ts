@@ -14,11 +14,11 @@ import { PhysicsView } from "./playground/debug/PhysicsView";
 import { load } from "./playground/settings";
 import { createTools } from "./playground/ui/devtools";
 import { createPanel } from "./playground/ui/panel";
-import { Course } from "./playground/world/course";
-import { buildPlain } from "./playground/world/plain";
 import { BALLS, Balls } from "./playground/world/balls";
 import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
+import { City } from "./world/kuwait/City";
+import { buildDaylight } from "./world/kuwait/daylight";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { SKY } from "./world/kuwait/water";
@@ -52,7 +52,7 @@ stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
-const { sun } = buildPlain(scene, renderer);
+const daylight = buildDaylight(scene);
 
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
@@ -69,11 +69,10 @@ async function start(): Promise<void> {
   const settings = load();
   world.setGravity(settings.gravity);
 
-  const course = new Course(scene, world);
-  // Nation 965's map: Kuwait, round the playground
+  // Nation 965's map: Kuwait, and Kuwait City on its headland
   const kuwait = await KuwaitMap.load(scene, world, renderer);
+  const course = new City(scene, world, kuwait);
   if (kuwait) {
-    course.terrain = (x, z) => kuwait.heightAt(x, z);
     camera.far = 9000;
     camera.near = 0.08;
     camera.updateProjectionMatrix();
@@ -98,6 +97,8 @@ async function start(): Promise<void> {
 
   const crowd = new Crowd(scene, assets, world);
   crowd.ground = course.ground;
+  // (they walk about the square)
+  crowd.zone = course.square;
   crowd.reflexes = settings.reflexes;
   let crowdSeed = 1;
   crowd.fill(30, crowdSeed);
@@ -147,7 +148,7 @@ async function start(): Promise<void> {
     }
     else crowd.struckBy(at, r, j, settings.fight, came);
   };
-  const flag = new Flag(scene, world, new THREE.Vector3(-3.5, 0, -1.5), settings.flag);
+  const flag = new Flag(scene, world, course.flagAt.clone(), settings.flag);
   /**
    * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
    * moving), or from the camera, where it's looking (at crates, at people).
@@ -441,7 +442,7 @@ async function start(): Promise<void> {
       balls.physicsStep(STEP, settings.gravity, ballHit);
     }
     physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
-    course.update();
+    course.update(player.character.root.position);
     flag.gravity = settings.gravity;
     flag.update(animDt);
     balls.update(animDt);
@@ -462,8 +463,7 @@ async function start(): Promise<void> {
     ring.position.set(cp.x, cp.y + 0.01, cp.z);
     ring.visible = !!chosen.walker;
     // keep the sun's shadows around the player
-    sun.position.set(p.x + 14, p.y + 22, p.z + 10);
-    sun.target.position.set(p.x, p.y, p.z);
+    daylight.follow(p);
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: kuwait?.stats });
     phone.drawViewfinder(renderer, scene);

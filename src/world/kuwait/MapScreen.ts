@@ -223,7 +223,7 @@ export class MapScreen {
     i.places.forEach((p, k) => {
       const [sx, sy] = this.toScreen(p.x, p.z);
       const on = k === this.pick;
-      g.fillStyle = p.name === "Playground" ? "#e86a33" : "#d23b3b";
+      g.fillStyle = p.name === "Kuwait City" ? "#e86a33" : "#d23b3b";
       g.beginPath(); g.arc(sx, sy, on ? 7 : 5, 0, Math.PI * 2); g.fill();
       g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
       // a name only where it doesn't overlap one already drawn (all show when zoomed in, or picked)
