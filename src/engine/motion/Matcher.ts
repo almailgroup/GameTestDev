@@ -150,6 +150,23 @@ export interface RootStep {
 
 const r0 = { x: 0, z: 0, yaw: 0 }, r1 = { x: 0, z: 0, yaw: 0 };
 
+/** how far (radians) the way to go must be from the way the body faces before a turn clip may be chosen */
+const TURN_MOVING = 1.0;
+const TURN_STANDING = 0.6;
+/** seconds a turn clip plays before the search may leave it for another */
+const TURN_COMMIT = 0.35;
+const turnSets = new WeakMap<MotionDatabase, Uint8Array>();
+/** 1 for each of a database's clips that turns the body (a turn, pivot, reface or spin) */
+function turningClips(db: MotionDatabase): Uint8Array {
+  let t = turnSets.get(db);
+  if (!t) {
+    t = new Uint8Array(db.clips.length);
+    db.clips.forEach((c, i) => { if (/_(Turn|Reface|Spin|Pivot)_/.test(c.name)) t![i] = 1; });
+    turnSets.set(db, t);
+  }
+  return t;
+}
+
 export class MotionMatcher {
   /** the clip playing (index in the database), and how far into it (s) */
   clip = -1;
@@ -159,7 +176,6 @@ export class MotionMatcher {
   jumped = true;
   /** bumped each time the search moves to another frame */
   jumps = 0;
-  private biasFor = NaN;
   private readonly foot = { x: 0, z: 0, w: 0 };
   readonly sim: Mover = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0 };
   readonly face: Turner = { yaw: 0, w: 0 };
@@ -167,6 +183,8 @@ export class MotionMatcher {
   cost = 0;
   tuning = MATCH;
   private since = Infinity;
+  /** seconds since the search last moved to another clip */
+  private inClip = 0;
   private readonly query = new Float32Array(DIMS);
   private lastGoal = { vx: 0, vz: 0, yaw: 0 };
 
@@ -183,8 +201,8 @@ export class MotionMatcher {
     for (let d = 12; d < DIMS; d++) q[d] = db.norm(d, row >= 0 ? old.raw(row, d) : old.mean[d]!);
     this.db = db;
     this.clip = -1;
-    this.biasFor = NaN;
     this.since = Infinity;
+    this.inClip = 0;
     // a clip to begin with (going down into a crouch, standing up), played through for `hold` seconds
     // unless the controls ask for something else
     const first = start !== undefined ? this.find(start) : undefined;
@@ -230,6 +248,7 @@ export class MotionMatcher {
     this.clip = this.find(idle) ?? this.find("M_Neutral_Stand_Idle_Loop") ?? 0;
     this.time = this.prevTime = Math.min(at, this.db.clips[this.clip]!.duration);
     this.since = Infinity;
+    this.inClip = 0;
     this.jumped = true;
   }
 
@@ -259,6 +278,7 @@ export class MotionMatcher {
 
     // search: every so often, at once when the controls change sharply, and before a clip runs out
     this.since += dt;
+    this.inClip += dt;
     const info = this.clip >= 0 ? db.clips[this.clip]! : null;
     const ending = info && !info.loops && this.time > info.duration - 0.25;
     const changed = Math.hypot(goal.vx - this.lastGoal.vx, goal.vz - this.lastGoal.vz) > 0.5 * scale
@@ -344,8 +364,8 @@ export class MotionMatcher {
 
   private search(body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, force: boolean): void {
     const db = this.db, q = this.query;
-    if (this.biasFor !== this.tuning.loopBias) {
-      this.biasFor = this.tuning.loopBias;
+    if (db.biasFor !== this.tuning.loopBias) {
+      db.biasFor = this.tuning.loopBias;
       db.clips.forEach((c, i) => { db.clipBias[i] = c.loops ? this.tuning.loopBias : 0; });
     }
     const current = this.clip >= 0 ? db.row(this.clip, this.time) : -1;
@@ -367,8 +387,16 @@ export class MotionMatcher {
       q[6 + i * 2] = db.norm(6 + i * 2, Math.sin(a));
       q[6 + i * 2 + 1] = db.norm(7 + i * 2, Math.cos(a));
     });
+    // turns, pivots, refaces and spins are for changing direction, not for steering: they're left out
+    // unless the way to go is well away from the way the body faces (so walking or running round a
+    // curve, or with the camera turning, stays on the loop and steers), and one under way plays on
+    // for a moment before another can take over (it isn't swapped every search for the next)
+    const turns = turningClips(db);
+    if (!force && this.clip >= 0 && turns[this.clip] === 1 && this.inClip < TURN_COMMIT) return;
+    const moving = Math.hypot(goal.vx, goal.vz) > 0.15 * scale;
+    const noTurns = Math.abs(wrapAngle(goal.yaw - body.yaw)) < (moving ? TURN_MOVING : TURN_STANDING);
     // a clip running out must be left: not for its own last moments (they'd hold its final pose)
-    const r = force ? db.search(q, -1, c => c === this.clip) : db.search(q, current);
+    const r = db.search(q, force ? -1 : current, force || noTurns ? c => (force && c === this.clip) || (noTurns && turns[c] === 1) : undefined);
     this.cost = r.currentCost;
     if (r.row < 0) return;
     const ci = db.clipOf[r.row]!;
@@ -377,6 +405,7 @@ export class MotionMatcher {
     if (ci === this.clip && Math.abs(ct - this.time) < 0.2) return;
     if (!force && r.cost > r.currentCost - this.tuning.stickiness) return;
     this.cost = r.cost;
+    if (ci !== this.clip) this.inClip = 0;
     this.clip = ci;
     this.time = ct;
     this.jumped = true;

@@ -88,6 +88,7 @@ describe("motion matcher", async () => {
   const { locomotionDatabase, MotionMatcher } = await import("../src/engine/motion/Matcher");
   const clips = new Map((await locomotion()).map(c => [c.name, c] as const));
   const db = locomotionDatabase(clips, await body())!;
+  const second = locomotionDatabase(clips, await body())!;
 
   it("sets off with a start clip, follows the controls, and stops", () => {
     const mm = new MotionMatcher(db);
@@ -117,5 +118,23 @@ describe("motion matcher", async () => {
     run(4, 0, 0, p.yaw);
     expect(mm.clipName).toMatch(/Idle/);
     expect(Math.abs(Math.atan2(Math.sin(p.yaw - Math.PI / 2), Math.cos(p.yaw - Math.PI / 2)))).toBeLessThan(0.15);
+  });
+  it("keeps settling into the walk and run loops after being handed another set of clips", () => {
+    // the player swaps sets (standing, crouching, landing): each must keep the preference for loops
+    const mm = new MotionMatcher(db);
+    const p = { x: 0, z: 0, yaw: 0 }, out = { dx: 0, dz: 0, dyaw: 0 };
+    mm.reset(0, 0, 0);
+    for (let t = 0; t < 1; t += 1 / 60) { mm.step(1 / 60, p, { vx: 0, vz: 1.95, yaw: 0 }, 1, out); p.x += out.dx; p.z += out.dz; p.yaw += out.dyaw; }
+    mm.db = second;
+    mm.reset(p.x, p.z, p.yaw, 0, 1.95);
+    let onLoop = 0, n = 0, changes = 0, last = "";
+    for (let t = 0; t < 6; t += 1 / 60) {
+      mm.step(1 / 60, p, { vx: 0, vz: t < 3 ? 1.95 : 4.86, yaw: 0 }, 1, out);
+      p.x += out.dx; p.z += out.dz; p.yaw += out.dyaw;
+      if (t > 1.2 && t < 3 || t > 4.2) { n++; if (/_(Walk|Run)_Loop_F$/.test(mm.clipName)) onLoop++; }
+      if (mm.clipName !== last) { changes++; last = mm.clipName; }
+    }
+    expect(onLoop / n).toBeGreaterThan(0.9);
+    expect(changes).toBeLessThan(7);
   });
 });
