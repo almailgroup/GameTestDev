@@ -109,3 +109,35 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .drive-gauge span { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: rgb(255 255 255 / 0.18); font-weight: 600; }
 .drive-gauge small { display: block; color: #c9d2db; font-size: 11px; }
 .stage.phone-up .drive-prompt, .stage.phone-up .drive-gauge { display: none; }
+
+/* ---- a touch screen: on-screen controls, and room for the game ---------------------------------- */
+.touch { position: absolute; inset: 0; z-index: 4; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.touch[hidden], .t-top[hidden] { display: none; }
+.t-stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; background: rgb(255 255 255 / 0.16); border: 2px solid rgb(255 255 255 / 0.55); box-shadow: 0 2px 12px rgb(0 0 0 / 0.18); display: none; pointer-events: none; }
+.t-stick.on { display: block; }
+.t-stick.run { border-color: #ffd36b; }
+.t-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border-radius: 50%; background: rgb(255 255 255 / 0.82); box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); transform: translate(-50%, -50%); }
+.t-group { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, auto); gap: 10px; align-items: end; justify-items: center; }
+.t-group[hidden] { display: none; }
+.t-btn { min-width: 64px; height: 64px; padding: 0 12px; border-radius: 32px; border: 2px solid rgb(255 255 255 / 0.7); background: rgb(20 26 34 / 0.45); color: #fff; font: 600 14px/1 system-ui, sans-serif; touch-action: none; backdrop-filter: blur(2px); }
+.t-btn[hidden] { display: none; }
+.t-btn.big { min-width: 82px; height: 82px; border-radius: 41px; font-size: 16px; }
+.t-btn.accent { background: rgb(63 163 77 / 0.85); border-color: #c9f0cf; }
+.t-btn.go { background: rgb(63 163 77 / 0.6); }
+.t-btn.stop { background: rgb(201 57 44 / 0.6); }
+.t-btn.held { background: rgb(255 255 255 / 0.85); color: var(--ink); }
+.t-phone { grid-template-columns: repeat(3, 56px); grid-template-areas: ". up back" "left mid right" ". down ."; }
+.t-phone .t-btn { min-width: 56px; width: 56px; height: 56px; padding: 0; }
+.t-phone .up { grid-area: up; } .t-phone .down { grid-area: down; } .t-phone .left { grid-area: left; }
+.t-phone .right { grid-area: right; } .t-phone .mid { grid-area: mid; } .t-phone .back { grid-area: back; font-size: 12px; }
+.t-top { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 1001; display: flex; gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.t-top-btn { min-width: 44px; height: 38px; padding: 0 10px; border-radius: 19px; border: 1px solid rgb(255 255 255 / 0.6); background: rgb(20 26 34 / 0.5); color: #fff; font: 600 13px/1 system-ui, sans-serif; touch-action: none; }
+.t-top-btn[hidden] { display: none; }
+.t-top.paused .t-top-btn[title="Pause"] { background: #ffd36b; color: var(--ink); }
+/* the keyboard's help, the readout and the frame counter don't belong on a phone; the panel opens over the game when asked */
+.touch-ui .help, .touch-ui .hud, .touch-ui .fps { display: none; }
+.touch-ui .panel { display: none; }
+.touch-ui.show-panel .panel { display: flex; position: fixed; z-index: 1002; top: 0; right: 0; bottom: 0; margin: 0; width: min(360px, 92vw); height: auto; border-radius: 0; }
+.touch-ui .drive-prompt { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); }
+.touch-ui .drive-gauge { right: auto; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
+.touch-ui .toasts { top: 58px; }

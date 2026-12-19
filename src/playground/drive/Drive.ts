@@ -631,14 +631,14 @@ export class Drive {
   // ---- what's shown ----------------------------------------------------------------------------
 
   private showPrompt(c: Car | null): void {
-    const pad = this.o.input.lastDevice === "controller";
-    const key = c ? `${c.id}|${pad}` : "";
+    const device = this.o.input.lastDevice, pad = device === "controller";
+    const key = c ? `${c.id}|${device}` : "";
     if (key === this.promptKey) return;
     this.promptKey = key;
     this.prompt.hidden = !c;
     if (!c) return;
     const what = c.spec.label;
-    this.prompt.innerHTML = pad ? `${padIcon("Y")} get in the ${what}` : `Press <kbd>E</kbd> to get in the ${what}`;
+    this.prompt.innerHTML = pad ? `${padIcon("Y")} get in the ${what}` : device === "touch" ? `Tap <b>Get in</b> to drive the ${what}` : `Press <kbd>E</kbd> to get in the ${what}`;
   }
 
   private showGauge(): void {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DRIVE_PAD_HELP, PAD_HELP } from "../../engine/core/Input";
+import { DRIVE_PAD_HELP, PAD_HELP, type Device } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
 import { padIcon } from "../ui/padIcons";
 
@@ -37,7 +37,7 @@ export class Hud {
   }
 
   /** The controls shown: for the keyboard or a controller, on foot or (`driving`) at the wheel. */
-  setDevice(device: "keyboard" | "controller", mouseLook: boolean, driving = false): void {
+  setDevice(device: Device, mouseLook: boolean, driving = false): void {
     const key = `${device}|${mouseLook}|${driving}`;
     if (this.help.dataset.key === key) return;
     this.help.dataset.key = key;

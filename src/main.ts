@@ -36,6 +36,10 @@ import { createSkyTools } from "./playground/ui/skytools";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { Drive } from "./playground/drive/Drive";
+import { qualityFor, ResolutionScaler, touchFirst } from "./engine/core/device";
+import { TouchControls } from "./playground/ui/touch";
+import { CLOUD_QUALITY } from "./world/env/Clouds";
+import { LOD_RANGE } from "./world/kit/Kit";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -56,8 +60,14 @@ status.className = "loading";
 status.textContent = "Loading the characters and the physics…";
 stage.append(status);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// a phone or tablet gets a lighter picture and the on-screen controls (?mobile=1 or 0 forces either)
+const quality = qualityFor(touchFirst(), window.devicePixelRatio || 1, Math.min(screen.width, screen.height) < 500);
+if (quality.mobile) document.body.classList.add("touch-ui");
+// (the building kit's middle and small detail drawn nearer)
+LOD_RANGE[1] = quality.lod[0];
+LOD_RANGE[2] = quality.lod[1];
+const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
+renderer.setPixelRatio(quality.pixelRatio);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -66,7 +76,10 @@ stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
-const env = new Environment(scene, renderer, camera);
+const env = new Environment(scene, renderer, camera, quality.mobile ? CLOUD_QUALITY[quality.clouds] : undefined);
+env.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+// (fewer pixels when the frame rate falls, more when there's room: on a phone only)
+const scaler = new ResolutionScaler(r => renderer.setPixelRatio(r), quality.pixelRatio, quality.minPixelRatio, quality.maxPixelRatio);
 
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
@@ -114,15 +127,15 @@ async function start(): Promise<void> {
   const country = kuwait && planned.plan ? new Country(scene, planned.plan, terrainAt,
     (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV) : null;
   const traffic = metro || country ? new Traffic(scene, splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]), {
-    world, max: 110, signals: [...(metro?.signals ?? []), ...(country?.signals ?? [])], uturns: [...(metro?.uturns ?? []), ...(country?.uturns ?? [])],
+    world, max: quality.traffic, signals: [...(metro?.signals ?? []), ...(country?.signals ?? [])], uturns: [...(metro?.uturns ?? []), ...(country?.uturns ?? [])],
   }) : null;
   // (the lit lamp of every traffic light: each pole shows what the traffic facing it is to do)
   const signalLamps = traffic ? new SignalLamps(scene, [...(metro?.signalHeads ?? []), ...(country?.signalHeads ?? [])], (x, z, heading) => traffic.signalAt(x, z, heading)) : null;
   const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r) => !!country?.onRoad(x, z, r)) : null;
   if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   // the real trees close by, over the plain ones every builder planted
-  const trees = new Trees(scene);
-  const lamps = new NightLights(scene);
+  const trees = new Trees(scene, quality.treesNear, quality.treesFar);
+  const lamps = new NightLights(scene, quality.nightLights);
   lamps.add(course.lamps);
   if (metro) {
     lamps.add(metro.lamps);
@@ -154,7 +167,7 @@ async function start(): Promise<void> {
     return t <= far ? { point: from.clone().addScaledVector(dir, t), normal: UP.clone(), distance: t } : null;
   };
   if (kuwait || cityGround) {
-    camera.far = 9000;
+    camera.far = quality.viewFar;
     camera.near = 0.08;
     camera.updateProjectionMatrix();
   }
@@ -166,7 +179,7 @@ async function start(): Promise<void> {
     const c = cityGround?.info, out = c ? Math.max(0, c.x0 - x, x - c.x0 - cityGround!.size, c.z0 - z, z - c.z0 - cityGround!.size) : 1e9;
     const t = THREE.MathUtils.smoothstep(out, 0, 1500);
     fogBase.near = 260 + 60 * t;
-    fogBase.far = 1900 + 2300 * t;
+    fogBase.far = (1900 + 2300 * t) * quality.fogFar / 4200;
     inCity = out <= 0;
     if (signalLamps) signalLamps.mesh.visible = signalLamps.count > 0;
   };
@@ -193,7 +206,7 @@ async function start(): Promise<void> {
   crowd.zone = course.square;
   crowd.reflexes = settings.reflexes;
   let crowdSeed = 1;
-  crowd.fill(40, crowdSeed);
+  crowd.fill(quality.crowd, crowdSeed);
   // everyday life: in the city they keep round the player wherever they go, each with something to do
   const life = cityGround ? new CityLife(crowd, {
     ground: groundAt, sense: senseAt, floor: floorAt, traffic,
@@ -208,6 +221,8 @@ async function start(): Promise<void> {
   const follow = new FollowCamera(camera, settings.camera);
   follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
   const hud = new Hud(stage);
+  // on a touch screen: the stick, the buttons, and the playtest panel over the game when asked for
+  const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
   const physicsView = new PhysicsView(scene);
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
   const phone = new Phone(scene, stage);
@@ -434,6 +449,7 @@ async function start(): Promise<void> {
     hover.start(camera);
     hud.toast(input.lastDevice === "controller"
       ? "Hover mode: left stick fly · right stick look · RT up · LT down · LS faster · A land here · B end"
+      : input.lastDevice === "touch" ? "Hover mode: stick to fly · drag to look · Up and Down buttons · Land to set down here"
       : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
@@ -551,6 +567,8 @@ async function start(): Promise<void> {
       if (bw) player.lastStrike = `Barged into someone (${bw.c.mass} kg)`;
     }
     hud.setDevice(ctl.device, input.mouseLook, drive.driving);
+    touch?.update({ driving: drive.driving, prompting: drive.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused });
+    scaler.update(real);
     // landing hard thumps the controller
     if (player.lastLanding !== lastLanding) {
       lastLanding = player.lastLanding;

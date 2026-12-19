@@ -192,6 +192,20 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `E` | Get out (Y) |
 | Drag, or mouse look | Look round (the right stick); the camera swings back behind on its own |
 
+**On a phone or tablet** the game shows touch controls and hides the dev panel, help bar and readouts:
+
+| | |
+| --- | --- |
+| Left side of the screen | Touch and drag anywhere there for a stick: push a little to walk, all the way to run |
+| Right side of the screen | Drag to look round |
+| Jump, Punch, Crouch | Buttons at the bottom right; **Get in** appears beside a parked vehicle |
+| Gas, Brake, Handbrake, Get out | Replace those buttons while driving; the stick steers |
+| Top bar | Map, Phone, Car (bring a vehicle), Fly, Pause, full screen, and ⚙ for the tuning panel |
+
+The phone and map screens get their own arrow pad and OK/Back buttons, and flying gets Up, Down, Fast and Land.
+
+Phones also draw a lighter picture: no anti-aliasing, a lower and self-adjusting resolution (it drops when the frame rate falls under 40 and climbs back above 56), smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
+
 ## Unreal's Game Animation Sample
 
 Epic's Game Animation Sample (about 1,900 motion-capture clips: locomotion, starts, stops, pivots,

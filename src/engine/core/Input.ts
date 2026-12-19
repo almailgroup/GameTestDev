@@ -9,6 +9,9 @@
  * Circle = B, Square = X, Triangle = Y). See `PAD_HELP` for what each button does.
  */
 
+/** what's being played with: keys and mouse, a controller, or a touch screen's on-screen controls */
+export type Device = "keyboard" | "controller" | "touch";
+
 export interface Controls {
   /** -1 … 1: right (+) / left, forward (+) / back */
   moveX: number;
@@ -31,7 +34,7 @@ export interface Controls {
   /** 0 … 1: how far the left trigger is pulled (brings the camera in, over the shoulder) */
   aim: number;
   /** which device was used last, for hints */
-  device: "keyboard" | "controller";
+  device: Device;
 }
 
 /** Moving about a menu (the phone): taps this frame. */
@@ -63,6 +66,10 @@ export const DRIVE_PAD_HELP: [string, string][] = [
 ];
 
 const MOUSE_SENS = 0.0042;
+/** radians per pixel dragged on a touch screen */
+const TOUCH_SENS = 0.0065;
+/** the on-screen stick pushed this far out runs */
+const TOUCH_RUN = 0.92;
 /** radians a second with the right stick all the way over (before it speeds up) */
 const STICK_LOOK = 3.0;
 /** held all the way over, the turn speeds up to this many times faster over `RAMP_TIME` */
@@ -92,7 +99,10 @@ export class Input {
   private zoom = 0;
   private dragging: { id: number; x: number; y: number; moved: boolean } | null = null;
   private punches = 0;
-  private device: Controls["device"] = "keyboard";
+  private device: Device = "keyboard";
+  /** the on-screen stick (-1 … 1, + right and forward), and keys the on-screen buttons hold */
+  private touchStick = { x: 0, y: 0 };
+  private touchKeys = new Set<string>();
   /** the controller in use (its index), and its buttons now and last frame */
   private padIndex = -1;
   private held: number[] = [];
@@ -156,6 +166,7 @@ export class Input {
       this.buttons = 0;
       this.dragging = null;
       this.punches = 0;
+      this.touchRelease();
     });
     document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== surface) { this.rightHeld = false; this.buttons = 0; } });
     window.addEventListener("gamepadconnected", e => this.onPad?.(padName(e.gamepad.id), true));
@@ -165,6 +176,8 @@ export class Input {
     });
 
     surface.addEventListener("pointerdown", e => {
+      // (a touch screen's touches are the on-screen controls': a tap on the view isn't a punch)
+      if (e.pointerType === "touch") return;
       // with the mouse captured, a click punches straight away
       if (document.pointerLockElement === surface) this.buttons = e.buttons;
       if (e.button === 0 && document.pointerLockElement === surface) { this.punches++; return; }
@@ -230,6 +243,43 @@ export class Input {
   /** the mouse buttons down at the last pointer event (with the mouse captured) */
   private buttons = 0;
 
+  // ---- the on-screen controls (a touch screen) ----------------------------------------------------
+
+  /** the on-screen stick, -1 … 1 each way (+x right, +y forward); pushed to the edge, you run */
+  touchMove(x: number, y: number): void {
+    this.touchStick.x = x;
+    this.touchStick.y = y;
+    if (x || y) this.device = "touch";
+  }
+  /** a drag on the view: pixels across and down */
+  touchLook(dx: number, dy: number): void {
+    this.lookX += dx * TOUCH_SENS;
+    this.lookY += dy * TOUCH_SENS;
+    this.device = "touch";
+  }
+  /** an on-screen button held down or let go, as the key it stands for (KeyboardEvent.code) */
+  touchHold(code: string, down: boolean): void {
+    if (down) { if (!this.keys.has(code)) this.pressed.add(code); this.keys.add(code); this.touchKeys.add(code); }
+    else if (this.touchKeys.delete(code)) this.keys.delete(code);
+    this.device = "touch";
+  }
+  /** an on-screen button tapped, as the key it stands for */
+  touchTap(code: string): void {
+    this.pressed.add(code);
+    this.device = "touch";
+  }
+  /** the on-screen punch */
+  touchPunch(): void {
+    this.punches++;
+    this.device = "touch";
+  }
+  /** let go of everything the on-screen controls hold (they were hidden, or the page lost focus) */
+  touchRelease(): void {
+    for (const c of this.touchKeys) this.keys.delete(c);
+    this.touchKeys.clear();
+    this.touchStick.x = this.touchStick.y = 0;
+  }
+
   get mouseLook(): boolean {
     return document.pointerLockElement === this.surface;
   }
@@ -273,7 +323,7 @@ export class Input {
 
   /** Is this controller button held? (Triggers: pulled past a third.) */
   /** the device used last */
-  get lastDevice(): Controls["device"] { return this.device; }
+  get lastDevice(): Device { return this.device; }
 
   /** a key held down now (KeyboardEvent.code) */
   keyHeld(code: string): boolean { return this.keys.has(code); }
@@ -359,6 +409,10 @@ export class Input {
     let lookX = this.lookX, lookY = this.lookY;
     // aiming: Q held, or the right mouse button held with the mouse captured
     let aim = k.has("KeyQ") || this.rightHeld ? 1 : 0;
+    // the on-screen stick: walks, and run when it's pushed to the edge
+    const ts = this.touchStick, tm = Math.hypot(ts.x, ts.y);
+    if (tm > Math.hypot(mx, my)) { mx = ts.x / Math.max(1, tm); my = ts.y / Math.max(1, tm); }
+    if (tm >= TOUCH_RUN) sprint = true;
 
     if (this.pad()) {
       const l = stick(this.axes[0]!, -this.axes[1]!);
