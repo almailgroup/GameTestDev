@@ -53,7 +53,9 @@ the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json
     wheel sets the speed, Enter lands you below the camera, and O or Escape ends it.
   - **Controller:** the left stick flies, the right stick looks, RT rises, LT sinks, the left
     stick pressed in is faster, A lands you, and B ends it.
-- **Not yet:** districts, roads, buildings, landmarks. They're the next steps (see below).
+- **Kuwait City** has its streets, buildings and landmarks (from OpenStreetMap), in its own area:
+  the map's Kuwait City mark takes you there.
+- **Not yet:** districts, roads and buildings in the rest of the country.
 
 The outline model below was the first source. The satellite picture and Natural Earth's borders
 replaced it because they're more accurate.

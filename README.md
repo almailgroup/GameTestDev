@@ -19,8 +19,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 
 - **Jolt Physics** at a fixed 60 Hz, with Earth gravity (9.81 m/s²). You are a Jolt
   `CharacterVirtual` capsule sized from your body. It walks up stairs and kerbs up to 36 cm, slopes
-  up to 45°, is stopped by walls, falls at the speed physics says (an 8 m drop lands at 12.4 m/s), and
-  pushes crates and barrels by their mass (a 400 kg crate doesn't move).
+  up to 45°, is stopped by walls, and falls at the speed physics says (an 8 m drop lands at 12.4 m/s).
 - **Movement with weight.** You speed up, slow down and turn by your mass, lean into turns and
   starts, slow down climbing, and stumble after a hard landing. Jumps reach their height from
   `v = √(2gh)`.
@@ -44,7 +43,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   impulse against their mass (head hits count more, heavier people take more). A light hit plays a
   reaction to a blow from that side (cut from the Unreal sample's shoves); a heavier one,
   or too many, hands the body to physics. Some people fight back with the same punch clips, and you
-  react to their hits the same way. Punches also knock crates and barrels about.
+  react to their hits the same way.
 - **The crowd uses the same clips:** the sample's walk, run, hit reactions and get-ups, and the
   punches.
 - **Animation quality** (for you and everyone in the crowd):
@@ -83,7 +82,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   - **Knocked out:** a hard blow to the head switches every muscle off.
 
   A light punch makes someone stagger a step or two and recover; a few in a row, or one big one,
-  puts them down. Running into people at a run barges them. Falling faster than 9 m/s (about a 4 m
+  puts them down. Running into people at a run barges them. Falling faster than 7.5 m/s (about a 3 m
   drop) or pressing `G` (trip) does the same to you, and you get control back once you're up. A
   "balance assist" (forces standing reflexes would make: the hips held up, the body drawn over the
   feet) helps it stand; it fades with how stunned the body is, so a big enough hit beats it.
@@ -140,7 +139,12 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | Run into someone | Barge them |
 | Right-click | Choose someone to edit in the panel |
 | Drag, or double-click for mouse look | Look around; the wheel zooms |
-| `1`–`6` | Go to a place in the city |
+| `C` | Crouch / stand up (at a sprint: slide) |
+| Hold `Q` | Aim: strafe, the camera in over the shoulder (LT on a gamepad) |
+| `M` | Phone (D-pad up on a gamepad) |
+| `Tab` | The map of Kuwait: pick a place to go there (View on a gamepad) |
+| `O` | Hover mode: fly a free camera over the map, `Enter` to land |
+| `1`–`8` | Go to a place in Kuwait City |
 | `R` | Back to the start |
 | `V` | Physics view |
 | `P` / `.` | Pause / step one frame |
