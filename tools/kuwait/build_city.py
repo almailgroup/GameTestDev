@@ -1,17 +1,23 @@
 """
-Kuwait City from OpenStreetMap, 4 times smaller than real (the rest of the map is 40 times smaller).
+Kuwait City from OpenStreetMap, 4 times smaller than real, in its own area of the game world.
 
-Reads  assets-src/maps/kuwait-base.npz     the map's layers before the city (heights, coast, solid)
-       assets-src/maps/kuwait-base.json    and its info (places) before the city
+The country map (kuwait.bin, 40 times smaller than real) is left exactly as it is: the city is far
+too big for it at this scale, so it has its own ground, sea and coastline, 15 km east of the map
+(out of sight of it), and the map's Kuwait City mark takes you there.
+
+Reads  assets-src/maps/kuwait-base.npz     the country map's layers (heights, coast, solid)
+       assets-src/maps/kuwait-base.json    and its info (places)
        assets-src/maps/osm-kuwait-city.json OSM roads, coastline and landmarks (ODbL)
-Writes public/assets/maps/kuwait.bin       the map with the city's real coast blended into it
-       public/assets/maps/kuwait.json      its places, and where the city is ("city")
+Writes public/assets/maps/kuwait.bin/.json the country map, as it is
+       public/assets/maps/city-ground.bin  the city's own ground: heights, coast, solid (as kuwait.bin)
+       public/assets/maps/city-ground.json its grid
        public/assets/maps/city.json        the city: roads, lane markings, buildings, palms, lamps,
                                            landmarks (game metres)
 
 The city is the area of real Kuwait City from the National Assembly to Dasman and the Kuwait
 Towers, and from the Gulf down to just past the First Ring Road (5 x 4.4 km, so 1.25 x 1.1 km in
-the game). Inside it the coast is OSM's; round it the coast blends over 160 m into the map's own.
+the game). Its ground reaches about 1.2 km further each way, with OSM's real coast (the sea to the
+north and east, the city's land to the south and west), and an invisible wall round the edge.
 Roads keep their real layout but are drawn at game widths; buildings line the streets.
 
 Run: python3 -I tools/kuwait/build_city.py
@@ -31,7 +37,13 @@ KX, KY = 97078.75140714366, 110600.0
 # the city's area, real metres from (LAT0, LON0): x east, y south
 RX0, RX1, RY0, RY1 = -2400.0, 2600.0, -4100.0, 300.0
 W, H = int((RX1 - RX0) / SCALE), int((RY1 - RY0) / SCALE)  # its size in game metres (1 px = 1 m)
-BAND = 160.0  # game m round it over which the coast blends into the map's
+# where the city's area is centred in the game (far from the country map, out of its sight)
+OX, OZ = 15000.0, 0.0
+# its ground: a square of S game metres round it, with the city's area MX, MY in from its corner
+S = 3600
+MX, MY = 1175, 1250
+N = 1024  # the ground grid's points along a side
+SEA = -1.0
 
 # road widths (game m): two-way, one-way (a dual carriageway's half)
 WIDTH = {
@@ -56,17 +68,26 @@ def smooth(a, b, x):
 
 
 def land_mask(osm):
-    """land (True) and sea on the raster, from OSM's coastline (land on its left)"""
-    img = Image.new("L", (W, H), 0)
+    """land (True) and sea over the whole ground (1 px = 1 game m, from its north-west corner), from
+    OSM's coastline. The coastline data covers a box: inside it the sea is what's joined to Kuwait Bay;
+    north of it is all sea, and south of it the land and coast carry on as at its southern edge."""
+    coast = [w for w in osm["ways"] if w["k"] == "coastline"]
+    lats = [a for w in coast for a, _ in w["g"]]
+    top = int(math.ceil(local(max(lats), LON0)[1] + MY)) + 1
+    bot = int(math.floor(local(min(lats), LON0)[1] + MY)) - 1
+    img = Image.new("L", (S, bot - top), 0)
     g = ImageDraw.Draw(img)
-    for w in osm["ways"]:
-        if w["k"] == "coastline":
-            g.line([local(a, b) for a, b in w["g"]], fill=1, width=2)
+    for w in coast:
+        g.line([(x + MX, y + MY - top) for x, y in (local(a, b) for a, b in w["g"])], fill=1, width=2)
     line = np.asarray(img, bool)
     lab, _ = ndimage.label(~line)
-    seed = lab[4, W // 2]  # the Gulf, north of the city
+    seed = lab[2, MX + W // 2]  # Kuwait Bay, north of the city
     assert seed > 0
-    return lab != seed
+    win = lab != seed
+    land = np.zeros((S, S), bool)
+    land[top:bot] = win
+    land[bot:] = win[-1]
+    return land
 
 
 def rdp(pts, eps):
@@ -133,56 +154,30 @@ def main():
     height, coast, solid = (base[k].astype(np.float32) for k in range(3))
     osm = json.load(open(os.path.join(ROOT, "assets-src", "maps", "osm-kuwait-city.json")))
 
+    # the country map, as it is (no Playground mark: the playground's gone)
+    json.dump({**info, "places": [p for p in info["places"] if p["name"] != "Playground"]}, open(os.path.join(MAPS, "kuwait.json"), "w"))
+    base.astype(np.int16).tofile(os.path.join(MAPS, "kuwait.bin"))
+
+    # --- the city's own ground
     land = land_mask(osm)
     sdf = np.where(land, ndimage.distance_transform_edt(land), -ndimage.distance_transform_edt(~land)).astype(np.float32)
-    print(f"city {W} x {H} m, land {land.mean():.0%}")
-
-    # --- where on the map: the city's edges should meet the map's own land and sea
-    places = {p["name"]: (p["x"], p["z"]) for p in info["places"]}
-    keep_out = [places[k] for k in ("Jahra", "Ahmadi", "Fahaheel", "Failaka Island", "Subiya", "Jal Az-Zor ridge") if k in places]
-    ring = []
-    for t in np.linspace(0, 1, 120, endpoint=False):
-        ring += [(t * W, -20), (t * W, H + 20), (-20, t * H), (W + 20, t * H)]
-    ring = np.array(ring)
-    inside = np.clip(ring, 0, [W - 1, H - 1]).astype(int)
-    city_side = sdf[inside[:, 1], inside[:, 0]] > 0
-    home = ((RX0 + RX1) / 2 / 40 + 449.0, (RY0 + RY1) / 2 / 40 - 387.0)  # where the 1:40 map has it
-    best = None
-    for ax in range(-200, 1000, 8):
-        for az in range(-1100, 300, 8):
-            gx0, gz0 = ax - W / 2, az - H / 2
-            if any(gx0 - 40 < px < gx0 + W + 40 and gz0 - 40 < pz < gz0 + H + 40 for px, pz in keep_out):
-                continue
-            gx, gz = gx0 + ring[:, 0], gz0 + ring[:, 1]
-            i = np.clip(np.round((gx - x0) / cell).astype(int), 0, n - 1)
-            j = np.clip(np.round((gz - z0) / cell).astype(int), 0, n - 1)
-            score = np.mean((coast[j, i] > 0) == city_side) - 0.00015 * math.hypot(ax - home[0], az - home[1])
-            if best is None or score > best[0]:
-                best = (score, gx0, gz0)
-    _, GX0, GZ0 = best
-    print(f"placed at x {GX0:.0f}..{GX0 + W:.0f}, z {GZ0:.0f}..{GZ0 + H:.0f} (edges agree {best[0]:.2f})")
-
-    # --- the map's layers round the city: its coast, blended into the map's over BAND
-    lo_i, hi_i = int((GX0 - BAND - x0) / cell) - 1, int((GX0 + W + BAND - x0) / cell) + 2
-    lo_j, hi_j = int((GZ0 - BAND - z0) / cell) - 1, int((GZ0 + H + BAND - z0) / cell) + 2
-    I, J = np.meshgrid(np.arange(lo_i, hi_i), np.arange(lo_j, hi_j))
-    gx, gz = x0 + I * cell, z0 + J * cell
-    u, v = gx - GX0, gz - GZ0
-    cu, cv = np.clip(u, 0, W - 1), np.clip(v, 0, H - 1)
-    out = np.hypot(u - cu, v - cv)
-    w = smooth(0, BAND, out)
-    s_city = ndimage.map_coordinates(sdf, [cv, cu], order=1)
-    s_map = coast[J, I] / 2.0
-    s = (1 - w) * s_city + w * s_map
-    h_rule = np.where(s > 0, -1.0 + 1.0 * smooth(0, 6, s), -1.4 - np.minimum(5.0, -s * 0.03))
-    h_map = height[J, I] / 100.0
-    h = (1 - w) * h_rule + w * h_map
-    h = np.where(s > 0, np.maximum(h, -1.0 + 0.9 * smooth(0, 6, s)), np.minimum(h, -1.05))
-    near = w < 1
-    height[J[near], I[near]] = h[near] * 100
-    coast[J[near], I[near]] = np.clip(s[near] * 2, -32767, 32767)
-    solid[J[near], I[near]] = h[near] * 100
-    np.stack([height, coast, solid]).astype(np.int16).tofile(os.path.join(MAPS, "kuwait.bin"))
+    GX0, GZ0 = OX - W / 2, OZ - H / 2
+    gx0, gz0 = GX0 - MX, GZ0 - MY
+    cell = (S - 1) / (N - 1)
+    J, I = np.meshgrid(np.arange(N) * cell, np.arange(N) * cell, indexing="ij")
+    s_ = ndimage.map_coordinates(sdf, [J, I], order=1)
+    h = np.where(s_ > 0, -1.0 + 1.0 * smooth(0, 6, s_), -1.4 - np.minimum(5.0, -s_ * 0.03))
+    # an invisible wall round the edge (the grid's last 20 m)
+    edge = np.minimum(np.minimum(I, (N - 1) * cell - I), np.minimum(J, (N - 1) * cell - J))
+    solid = np.where(edge < 20, np.maximum(h, 0) + 40, h)
+    layers = np.stack([h * 100, np.clip(s_ * 2, -32767, 32767), solid * 100])
+    np.round(layers).astype(np.int16).tofile(os.path.join(MAPS, "city-ground.bin"))
+    json.dump({"note": "Kuwait City's own ground (tools/kuwait/build_city.py): OSM's coast, 4 times smaller than real",
+               "n": N, "x0": round(gx0, 3), "z0": round(gz0, 3), "cell": cell, "sea": SEA, "shrink": SCALE,
+               "places": [], "borders": [], "labels": []},
+              open(os.path.join(MAPS, "city-ground.json"), "w"))
+    sdf = sdf[MY:MY + H, MX:MX + W]  # (the city's area, for placing things)
+    print(f"city {W} x {H} m at x {GX0:.0f}..{GX0 + W:.0f}, z {GZ0:.0f}..{GZ0 + H:.0f}; ground {S} m, land {land.mean():.0%}")
 
     g = lambda p: [round(GX0 + p[0], 2), round(GZ0 + p[1], 2)]
     lm = {e["name"]: local(e["lat"], e["lon"]) for e in osm["landmarks"]}
@@ -387,16 +382,6 @@ def main():
         "landmarks": {k: g(v) for k, v in LAND.items()},
     }
     json.dump(city, open(os.path.join(MAPS, "city.json"), "w"), separators=(",", ":"))
-    # places: the ones the city now covers go; the city's own come in
-    rx0, rz0, rx1, rz1 = city["rect"]
-    keep = [p for p in info["places"] if p["name"] != "Kuwait City" and not (rx0 - 40 < p["x"] < rx1 + 40 and rz0 - 40 < p["z"] < rz1 + 40)]
-    sx, sz = city["landmarks"]["safat"]
-    tx_, tz_ = city["landmarks"]["towers"]
-    info["places"] = [{"name": "Kuwait City", "x": sx, "z": sz, "note": "Safat Square"},
-                      {"name": "Kuwait Towers", "x": tx_, "z": tz_ + 40}] + keep
-    info["city"] = {"rect": city["rect"], "scale": SCALE, "note": "Kuwait City, 4 times smaller than real (tools/kuwait/build_city.py)"}
-    json.dump(info, open(os.path.join(MAPS, "kuwait.json"), "w"))
-    print("places:", [p["name"] for p in info["places"]])
     print(f"city.json {os.path.getsize(os.path.join(MAPS, 'city.json')) / 1e6:.2f} MB")
 
 

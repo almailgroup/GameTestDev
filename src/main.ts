@@ -69,16 +69,32 @@ async function start(): Promise<void> {
   const settings = load();
   world.setGravity(settings.gravity);
 
-  // Nation 965's map: Kuwait, and Kuwait City on its headland
-  const kuwait = await KuwaitMap.load(scene, world, renderer);
-  const course = await City.load(scene, world, kuwait);
-  if (kuwait) {
+  // Nation 965's map: Kuwait (40 times smaller than real), and Kuwait City (4 times smaller) in its
+  // own area 15 km east of it; the map's Kuwait City mark takes you there
+  const [kuwait, cityGround] = await Promise.all([
+    KuwaitMap.load(scene, world, renderer),
+    KuwaitMap.load(scene, world, renderer, "city-ground"),
+  ]);
+  const course = await City.load(scene, world, cityGround);
+  if (kuwait || cityGround) {
     camera.far = 9000;
     camera.near = 0.08;
     camera.updateProjectionMatrix();
     scene.background = SKY.horizon.clone();
     scene.fog = new THREE.Fog(SKY.horizon.clone(), 320, 4200);
   }
+  // which area you're in: only it is drawn (the city's fog is closer: its ground ends 1.2 km out)
+  let inCity: boolean | null = null;
+  const setArea = (x: number, z: number) => {
+    const city = !!cityGround?.contains(x, z);
+    if (city === inCity) return;
+    inCity = city;
+    if (kuwait) kuwait.visible = !city;
+    if (cityGround) cityGround.visible = city;
+    if (scene.fog instanceof THREE.Fog) { scene.fog.near = city ? 260 : 320; scene.fog.far = city ? 1900 : 4200; }
+    if (hover) hover.map = (city ? cityGround : kuwait) ?? hover.map;
+  };
+  const area = () => (inCity ? cityGround : kuwait) ?? kuwait ?? cityGround;
   const home = course.spots[0]!;
   let playerSeed = 20261216;
   // the player wears Epic's orange mannequin when its file is there
@@ -299,8 +315,10 @@ async function start(): Promise<void> {
   let lastLanding = player.lastLanding;
 
   // the map screen (Tab, or View): teleport to a place, or anywhere on land
-  const mapScreen = kuwait ? new MapScreen(stage, kuwait, (x, z) => {
+  const mapScreen = kuwait ? new MapScreen(stage, kuwait, (x, z, name) => {
     if (phone.out || phone.shown) phone.drop();
+    // Kuwait City's mark: into the city's own area (Safat Square)
+    if (name === "Kuwait City" && course.spots.length) { goTo(0); return; }
     const at = new THREE.Vector3(x, kuwait.heightAt(x, z) + 0.02, z);
     const heading = player.move.heading;
     player.respawn(at, heading);
@@ -308,6 +326,7 @@ async function start(): Promise<void> {
   }) : null;
   // hover mode (O, or Y on the map screen): a free camera over the map, the character waiting
   const hover = kuwait ? new HoverCam(kuwait) : null;
+  setArea(home.at.x, home.at.z);
   const toggleHover = () => {
     if (!hover) return;
     if (hover.active) { hover.stop(); hud.toast("Hover mode off"); return; }
@@ -319,7 +338,7 @@ async function start(): Promise<void> {
       : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, mapScreen, hover });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, mapScreen, hover });
 
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   let peopleInView = 0;
@@ -337,10 +356,14 @@ async function start(): Promise<void> {
       if (at) { player.respawn(at, hover.yaw); follow.snapBehind(at, hover.yaw, player.params.height / 100); hover.stop(); hud.toast("Landed"); }
       else hud.toast("You can't land there (sea, or over the border)");
     }
+    if (mapScreen) {
+      const pp = player.character.root.position;
+      // (in the city, you're at its mark on the country map)
+      const kc = inCity ? kuwait?.info.places.find(q => q.name === "Kuwait City") : undefined;
+      mapScreen.you = { x: kc?.x ?? pp.x, z: kc?.z ?? pp.z, heading: player.move.heading };
+    }
     if (mapScreen && !hover?.active && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
     if (mapScreen?.open) {
-      const pp = player.character.root.position;
-      mapScreen.you = { x: pp.x, z: pp.z, heading: player.move.heading };
       if (input.padTapped("Right") || input.padTapped("Down")) mapScreen.step(1);
       if (input.padTapped("Left") || input.padTapped("Up")) mapScreen.step(-1);
       if (input.padTapped("A")) mapScreen.choose();
@@ -465,9 +488,10 @@ async function start(): Promise<void> {
     // keep the sun's shadows around the player
     daylight.follow(p);
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
-    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: kuwait?.stats });
+    setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
+    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: area()?.stats });
     phone.drawViewfinder(renderer, scene);
-    kuwait?.update(timer.getElapsed(), camera);
+    area()?.update(timer.getElapsed(), camera);
     // only what the camera sees is drawn: the ground's chunks (above) and the people in view
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

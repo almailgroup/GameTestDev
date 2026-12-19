@@ -20,7 +20,8 @@ export class HoverCam {
   speed = 40;
   private vel = new THREE.Vector3();
 
-  constructor(private readonly map: KuwaitMap) {}
+  /** the map it flies over (the area you're in) */
+  constructor(public map: KuwaitMap) {}
 
   /** start from where the camera is now, looking the way it looks */
   start(camera: THREE.Camera): void {

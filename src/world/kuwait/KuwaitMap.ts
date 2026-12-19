@@ -12,8 +12,6 @@ export interface MapInfo {
   borders: [number, number][][];
   /** country and sea names for the map screen */
   labels: { name: string; x: number; z: number }[];
-  /** where Kuwait City is (its own scale: tools/kuwait/build_city.py): x0, z0, x1, z1 */
-  city?: { rect: [number, number, number, number]; scale: number };
 }
 
 /** cells along a chunk's side */
@@ -26,7 +24,11 @@ const LOD_REACH = [320, 750, 1600, 3200];
  * 4.6 × 4.4 km), built by tools/kuwait/build_kuwait.py. The ground is drawn as desert sand
  * (a real sand photo), in chunks: the camera only draws the chunks it can see,
  * and far chunks with fewer triangles. The Gulf round the coast, solid ground for the physics, and
- * the places marked for the map screen. Kuwait City's ground is flat, at street level (0 m; the sea is at -1 m).
+ * the places marked for the map screen.
+ *
+ * The same class draws Kuwait City's own ground (city-ground: 4 times smaller than real, in its own
+ * area 15 km east of the country, built by tools/kuwait/build_city.py). Only the area you're in is
+ * drawn (`visible`).
  */
 export class KuwaitMap {
   readonly info: MapInfo;
@@ -60,19 +62,6 @@ export class KuwaitMap {
       solid[k] = raw[2 * n * n + k]! / 100;
       if (solid[k]! - this.height[k]! > 1) this.solidAbove[k] = 1;
     }
-    // Kuwait City's ground: flat at street level, blending back into the desert round it, and down
-    // to the shore over its last few metres
-    const smooth = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-    const [cx0, cz0, cx1, cz1] = info.city?.rect ?? [0, 0, 0, 0];
-    const BLEND = 40;
-    for (let j = 0; j < n && info.city; j++) for (let i = 0; i < n; i++) {
-      const x = x0 + i * cell, z = z0 + j * cell, k = j * n + i;
-      const out = Math.hypot(Math.max(0, cx0 - x, x - cx1), Math.max(0, cz0 - z, z - cz1));
-      if (out >= BLEND || this.coast[k]! <= 0) continue;
-      const w = (1 - smooth(0, BLEND, out)) * smooth(0, 10, this.coast[k]!);
-      this.height[k] = this.height[k]! * (1 - w);
-      if (!this.solidAbove[k]) solid[k] = this.height[k]!;
-    }
     this.drawn = this.height.slice();
     // normals from the heights (the same at every level of detail, so chunks meet without a seam)
     this.normals = new Float32Array(n * n * 3);
@@ -94,18 +83,29 @@ export class KuwaitMap {
   /** the desert's colour at each grid point (sand, paler on beaches, wet at the water) */
   private colours!: Float32Array;
 
-  static async load(scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer): Promise<KuwaitMap | null> {
+  /** Load a map: "kuwait" (the country) or "city-ground" (Kuwait City's own area). */
+  static async load(scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer, name = "kuwait"): Promise<KuwaitMap | null> {
     const base = `${import.meta.env.BASE_URL}assets/maps/`;
     try {
       const [info, bin] = await Promise.all([
-        fetch(`${base}kuwait.json`).then(r => r.json() as Promise<MapInfo>),
-        fetch(`${base}kuwait.bin`).then(r => r.arrayBuffer()),
+        fetch(`${base}${name}.json`).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() as Promise<MapInfo>; }),
+        fetch(`${base}${name}.bin`).then(r => r.arrayBuffer()),
       ]);
       return new KuwaitMap(info, bin, scene, world, renderer);
     } catch (e) {
-      console.warn("no Kuwait map", e);
+      console.warn(`no ${name} map`, e);
       return null;
     }
+  }
+
+  /** Whether this area is drawn. */
+  get visible(): boolean { return this.group.visible; }
+  set visible(v: boolean) { this.group.visible = v; }
+
+  /** Whether (x, z) is on this map's grid. */
+  contains(x: number, z: number): boolean {
+    const { x0, z0 } = this.info;
+    return x >= x0 && z >= z0 && x <= x0 + this.size && z <= z0 + this.size;
   }
 
   /** The ground's height at (x, z) (between the grid's samples, as the physics has it). */

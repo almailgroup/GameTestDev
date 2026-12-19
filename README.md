@@ -113,7 +113,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   meets it, so it streams out, ripples and flaps by itself. The wind gusts and has turbulence that
   travels down the flag. Wind speed, gusts and direction are sliders in the panel's "Wind (flag)"
   group (the default is a gentle 3.5 m/s breeze); at 0 m/s it hangs down the pole.
-- **Kuwait City** (`src/world/kuwait/City.ts`), a quarter of its real size, from OpenStreetMap
+- **Kuwait City** (`src/world/kuwait/City.ts`), a quarter of its real size, in its own area (the
+  country map's Kuwait City mark takes you there; the country map itself is unchanged), from OpenStreetMap
   (`tools/kuwait/build_city.py`): its real coastline and real roads (the motorways, ring roads, Gulf
   Road and the main streets, at game widths, with lane markings), buildings lining them (sand-coloured
   blocks with water tanks and mashrabiya screens, glass towers round Al Hamra), palms along Gulf
