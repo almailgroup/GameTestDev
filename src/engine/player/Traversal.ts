@@ -60,6 +60,8 @@ interface Segment { from: number; end: number; a: THREE.Vector3; to: THREE.Vecto
 /** One traversal move under way: where the body is, each step, until it's done. */
 export class TraversalMove {
   t = 0;
+  /** where in the clip the move starts (s): later than 0 when the wall is nearer than the clip's run-up */
+  readonly begin: number = 0;
   readonly duration: number;
   private readonly start: THREE.Vector3;
   private readonly heading: number;
@@ -120,10 +122,25 @@ export class TraversalMove {
     if (mantle && front0) targets.FrontLedge = new THREE.Vector3(0, this.raw(front0.end).y * (front.y / clipTop), front.z);
     // no warp windows: line the clip's top up with the ledge's over its first half
     if (!list.length) list.push(["FrontLedge", { start: 0, end: this.duration * 0.45 }]);
+    // Closer to the wall than the clip's run-up: start the clip that much further in, so its run-up
+    // is the distance that's really left (squeezing a long run-up into a short one would leave the
+    // body standing at the wall with its legs still running into it).
+    const first = list[0]!, firstEnd = Math.max(1e-3, first[1].end), want0 = targets[first[0]]!.z;
+    const endZ = this.raw(firstEnd).z;
+    let begin = 0;
+    if (endZ - this.raw(0).z > want0 + 0.05) {
+      const n = Math.floor(firstEnd * this.fps * 0.8);
+      for (let i = 0; i <= n; i++) {
+        const t = i / this.fps;
+        if (endZ - this.raw(t).z <= want0) break;
+        begin = t;
+      }
+    }
+    this.begin = begin;
+    this.t = begin;
     // Each stretch, from the last target (or the start) to the next, is the clip's own motion
-    // stretched or squeezed to fit: a run-up longer than the real one is squeezed, so the body never
-    // goes through the wall before it climbs, and it keeps moving the way the clip does.
-    let from = 0;
+    // stretched or squeezed to fit, and it keeps moving the way the clip does.
+    let from = begin;
     let a = new THREE.Vector3();
     for (const [k, w] of list) {
       const end = Math.max(from + 1e-3, w.end);

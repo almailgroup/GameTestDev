@@ -148,6 +148,8 @@ export class MotionDatabase {
   clipOf!: Uint16Array;
   /** added to the cost of every frame of a clip (negative: preferred), like Pose Search's cost biases */
   clipBias = new Float32Array(0);
+  /** the loop bias `clipBias` was filled for (NaN: not yet) */
+  biasFor = NaN;
   /** 1 where a search may land */
   searchable!: Uint8Array;
   frames = 0;

@@ -592,6 +592,7 @@ export class Player {
     this.rag.undoOverlay();
     this.rag.resync();
     this.gettingUp = 0;
+    this.restYaw = null;
     this.traverse = null;
     this.setCrouch(false);
     this.body.teleport(at);
@@ -728,6 +729,7 @@ export class Player {
     }
     const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy && !this.idleBreak
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
+    const wasMatching = this.matching;
     if (matching && mm && stanceDb) {
       if (landDb && mm.db !== landDb) {
         mm.db = landDb;
@@ -746,9 +748,13 @@ export class Player {
       }
       this.dbCrouched = this.crouched;
       const asked = Math.hypot(wx, wz);
-      // (letting go: keep facing the way you are, and let a turn under way settle, not swing back;
+      // (letting go: keep the way you were last going, so a turn under way settles there and a stop
+      // doesn't wander round, since the goal no longer follows whatever way a clip turns the body;
       // aiming, always face the aim)
-      const yaw = aiming ? this.intent.aimYaw! : asked > 0.05 ? Math.atan2(wx, wz) : m.heading;
+      if (!wasMatching || this.restYaw === null) this.restYaw = m.heading;
+      if (aiming) this.restYaw = this.intent.aimYaw!;
+      else if (asked > 0.05) this.restYaw = Math.atan2(wx, wz);
+      const yaw = this.restYaw;
       // the clips' own paces for a walk and a run (so a full walk or run is exactly the loop's speed)
       const k = asked > 1e-4 ? this.matchSpeed(asked) / asked : 0;
       mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, this.matchScale, this.rootStep);
@@ -1066,7 +1072,7 @@ export class Player {
   private animate(dt: number): void {
     const c = this.character, b = this.body, m = this.move;
     if (this.traverse) {
-      if (!this.travStarted) { c.play(this.traverse.clip.name, 0.15); this.travStarted = true; }
+      if (!this.travStarted) { c.play(this.traverse.clip.name, 0.15, 1, this.traverse.begin); this.travStarted = true; }
       return;
     }
     // sliding: its clips are played as it goes (see slideStep)
@@ -1229,6 +1235,8 @@ export class Player {
   private slide: { t: number; v: number; into: string; out: string | null; outAt?: number } | null = null;
   /** one of the sample's idle fidgets playing (standing still a while), and when the next may come */
   private idleBreak: { name: string; t: number; end: number } | null = null;
+  /** the way to face when the controls let go: the way you were last going (null: as you face now) */
+  private restYaw: number | null = null;
   private stillTime = 0;
   private nextBreak = 12;
   /** the way the last jump went (aiming, it can be backwards or to a side); stepping off an edge, forward */
