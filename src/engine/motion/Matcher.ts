@@ -250,6 +250,9 @@ export class MotionMatcher {
     this.since = Infinity;
     this.inClip = 0;
     this.jumped = true;
+    // (a hold left over from before, a landing cut short, doesn't carry into this)
+    this.hold = 0;
+    this.firm = false;
   }
 
   /** how fast (m/s, skeleton units) a clip's root goes on average */

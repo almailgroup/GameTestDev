@@ -425,6 +425,8 @@ export class Player {
   /** Throw a punch (on the ground only). */
   attack(): void {
     if (this.body.ground !== "ground" || this.landTimer > 0 || this.active || this.gettingUp > 0) return;
+    // (a climb or a slide has the whole body: the capsule still reads as on the ground through them)
+    if (this.traverse || this.slide) return;
     // rocked by a blow, you can't throw one straight back
     if (this.reeling) return;
     this.punch.start();
@@ -560,7 +562,23 @@ export class Player {
     this.punch.undo();
     this.blender?.reset();
     this.aimPoint = null;
+    // whatever move was under way is over: it mustn't carry on when the body gets back up
+    this.traverse = null;
+    this.slide = null;
+    this.idleBreak = null;
+    this.landing = 0;
+    this.landName = null;
+    this.preLand = null;
+    this.matching = false;
+    this.jumpBuffer = 0;
+    this.shove.set(0, 0);
     this.action = "physical";
+  }
+
+  /** One step of the body following the animation; a big enough knock and its reflexes take over. */
+  private stepBody(dt: number): void {
+    this.rag.step(dt);
+    if (this.rag.state !== "animated") this.tookOver();
   }
 
   /** From physics back to you: on its feet straight away, or the get-up clip from lying down. */
@@ -571,6 +589,8 @@ export class Player {
     const g = getUpClip(c, a, !pushing ? "stand" : this.crouched ? "crouch" : this.intent.mode === "walk" ? "stand" : "run");
     const upTime = getUpTime(g);
     m.heading = lying ? getUpFrom(c, a, g) : standFrom(c, a, this.clips.idle);
+    // (drawn between the last two steps: both are this facing now)
+    this.prevHeading = m.heading;
     this.getupMove = lying && g.moves ? { clip: c.clip(g.name)!, t: g.from, rate: g.rate, heading: m.heading } : null;
     // back to following the animation (knocks don't count while it gets up off the floor)
     a.follow(lying ? upTime + 0.4 : 0.4);
@@ -594,9 +614,28 @@ export class Player {
     this.rag.undoOverlay();
     this.rag.resync();
     this.gettingUp = 0;
+    this.getupMove = null;
     this.traverse = null;
-    this.setCrouch(false);
+    this.slide = null;
+    this.idleBreak = null;
+    this.landing = this.landTimer = this.jumpTimer = 0;
+    this.landName = null;
+    this.preLand = null;
+    this.jumpBuffer = 0;
+    this.intent = { ...this.intent, x: 0, z: 0, jump: false };
+    this.shove.set(0, 0);
+    this.balance = 0;
+    this.climb = 0;
+    this.sinceGround = 0;
+    this.reactLayer.undo();
+    this.react = null;
+    this.punch.cancel();
+    this.punch.undo();
+    this.aimPoint = null;
+    this.action = "idle";
     this.body.teleport(at);
+    // (stood up where you arrive: there's room there, whatever was overhead where you were)
+    this.setCrouch(false);
     this.move.vx = this.move.vz = 0;
     this.move.leanFwd = this.move.leanSide = 0;
     if (heading !== undefined) this.move.heading = heading;
@@ -656,7 +695,7 @@ export class Player {
       }
       this.intent.jump = false;
       this.jumpBuffer = 0;
-      this.rag.step(dt);
+      this.stepBody(dt);
       return;
     }
     this.gaits = gaitSpeeds(this.natural, this.tuning);
@@ -674,7 +713,7 @@ export class Player {
       this.matching = false;
       this.intent.jump = false;
       this.jumpBuffer = 0;
-      this.rag.step(dt);
+      this.stepBody(dt);
       return;
     }
     const grounded = b.ground === "ground";
@@ -763,6 +802,7 @@ export class Player {
       m.leanFwd *= Math.exp(-dt / 0.1);
       m.leanSide *= Math.exp(-dt / 0.1);
     }
+    if (!matching) { this.landing = 0; this.landName = null; }
     this.matching = matching;
     if (rootVel) {
       // getting up on the move: the clip's own feet carry the body (and it hands over at that speed)
@@ -792,7 +832,11 @@ export class Player {
     const auto = this.mantle.auto && !this.crouched && this.autoLook <= 0 && Math.hypot(this.intent.x, this.intent.z) > 0.5 && Math.hypot(m.vx, m.vz) > 2 * c.scale;
     if (auto) this.autoLook = 0.07;
     if (grounded && this.gettingUp <= 0 && (this.jumpBuffer > 0 || auto) && this.tryTraverse(this.jumpBuffer > 0 ? Infinity : 1.3 * c.scale)) {
-      this.rag.step(dt);
+      // (the climb starts from here: nothing of this step's move is left to draw)
+      this.prev.set(b.position.x, b.position.y, b.position.z);
+      this.cur.copy(this.prev);
+      this.intent.jump = false;
+      this.stepBody(dt);
       return;
     }
     // jumping from a crouch: stand up first
@@ -840,8 +884,7 @@ export class Player {
     // falling too fast to land on your feet: the body takes over
     if (b.ground === "air" && b.velocity.y < -this.reflexes.fallSpeed) { this.goPhysical("air"); return; }
     // the body follows the animation; a big enough knock and its reflexes take over
-    this.rag.step(dt);
-    if (this.rag.state !== "animated") this.tookOver();
+    this.stepBody(dt);
   }
 
   /** how far the ground is below the feet (m; far when nothing's there) */
@@ -870,8 +913,15 @@ export class Player {
     const H = c.params.height / 100;
     // the faster you're going, the further ahead a wall can be (the clip runs up to it)
     const speed = Math.hypot(m.vx, m.vz);
-    const ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5, 0.6 + Math.min(1.8, speed * 0.6));
+    let ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5, 0.6 + Math.min(1.8, speed * 0.6));
     if (!ledge || ledge.rise > maxRise) return false;
+    // The climb goes square on to the wall, not the way you came at it: coming at an angle, look
+    // again that way, so what's climbed is what was checked (not the corner beside it).
+    if (ledge.normal.x * fwd.x + ledge.normal.z * fwd.z > -0.985) {
+      const square = new THREE.Vector3(-ledge.normal.x, 0, -ledge.normal.z);
+      ledge = findLedge(this.sense, foot, square, H, b.size.radius, this.mantle, 0.5, ledge.dist + 0.3);
+      if (!ledge || ledge.rise > maxRise) return false;
+    }
     const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk);
     if (!clip) return false;
     if (this.crouched && !this.setCrouch(false)) return false;
@@ -881,6 +931,12 @@ export class Player {
     this.travStarted = false;
     this.action = "mantle";
     this.jumpBuffer = 0;
+    // (the matcher starts afresh when the move is over; a landing under way is cut short)
+    this.matching = false;
+    this.landing = 0;
+    this.landName = null;
+    this.idleBreak = null;
+    this.punch.cancel();
     return true;
   }
 
@@ -1088,7 +1144,8 @@ export class Player {
       if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1) || (this.airTime > 0.05 && this.dropBelow() > 0.45 * c.scale)) {
         if (this.action !== "jump") this.jumpWay = "F";
         this.action = this.action === "jump" ? "jump" : "fall";
-        c.play(this.jumps.fall, 0.35);
+        // (once the landing has started early, below, it plays on: not swapped back to the fall)
+        if (!this.preLand) c.play(this.jumps.fall, 0.35);
       }
       // about to touch down: the landing starts early, timed so its feet meet the ground as the body does
       // (the legs reach down for it, instead of hanging tucked up until the moment of impact)
@@ -1126,6 +1183,12 @@ export class Player {
       if (c.playing !== this.idleBreak.name) c.play(this.idleBreak.name, 0.45, 1, 0);
       return;
     }
+    // a clip chosen in the panel, while standing still
+    if (this.override && this.gait === "idle" && !this.crouched) {
+      this.action = "idle";
+      c.play(this.override, 0.25);
+      return;
+    }
     const mm = this.matcher;
     if (this.matching && mm && mm.clip >= 0) {
       this.action = this.crouched ? "crouch" : this.gait;
@@ -1141,11 +1204,6 @@ export class Player {
       const jumped = mm.jumps !== this.matchShown;
       this.matchShown = mm.jumps;
       c.playAt(info.name, t, MATCH.blend, jumped);
-      return;
-    }
-    if (this.override && this.gait === "idle") {
-      this.action = "idle";
-      c.play(this.override, 0.25);
       return;
     }
     const wasStepping = this.action === "walk" || this.action === "sprint";

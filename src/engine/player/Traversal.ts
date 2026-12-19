@@ -62,13 +62,16 @@ export class TraversalMove {
   t = 0;
   /** where in the clip the move starts (s): later than 0 when the wall is nearer than the clip's run-up */
   readonly begin: number = 0;
-  readonly duration: number;
+  duration: number;
   private readonly start: THREE.Vector3;
   private readonly heading: number;
   private readonly segments: Segment[] = [];
   private readonly fps: number;
   private readonly p: number[];
   private readonly yaw: number[];
+  /** the furthest forward the body may go, and the lowest (in the move's own frame): the room there is */
+  private maxZ = Infinity;
+  private minY = -Infinity;
 
   /**
    * `foot`: where the feet are now; `heading` the way the body faces (the clip's forward), and
@@ -158,6 +161,21 @@ export class TraversalMove {
       a = to;
       from = end;
     }
+    // Never further than there's room for: a running mantle's clip carries on a couple of metres past
+    // the edge, which on a narrow top is off its far side (or into the wall behind it); and a vault
+    // from standing has nothing to tell it where the ground is, so its root would fall on through it.
+    if (ledge.room !== undefined) this.maxZ = Math.max(local(ledge.land).z, front.z + ledge.room - 0.05);
+    this.minY = Math.min(local(ledge.land).y, 0);
+    if (clip.kind !== "mantle") {
+      const last = this.segments[this.segments.length - 1];
+      if (last) {
+        // over, and down to the ground: that's the end of it
+        const rawEnd = this.raw(last.end);
+        for (let t = last.end; t < this.duration; t += 1 / this.fps) {
+          if (last.to.y + this.raw(t).y - rawEnd.y <= this.minY + 0.02) { this.duration = Math.min(this.duration, t + 0.2); break; }
+        }
+      }
+    }
     if (mantle && topTime > from + 0.05) {
       const rawA = this.raw(from), rawB = this.raw(topTime);
       const to = new THREE.Vector3(0, front.y, a.z + rawB.z - rawA.z);
@@ -195,6 +213,8 @@ export class TraversalMove {
       const rawEnd = this.raw(last.end);
       r = new THREE.Vector3(0, last.to.y + raw.y - rawEnd.y, last.to.z + raw.z - rawEnd.z);
     }
+    r.y = Math.max(r.y, this.minY);
+    r.z = Math.min(r.z, this.maxZ);
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     return out.set(this.start.x + r.x * c + r.z * s, this.start.y + r.y, this.start.z - r.x * s + r.z * c);
   }

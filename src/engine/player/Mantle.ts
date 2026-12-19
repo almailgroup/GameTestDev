@@ -35,6 +35,11 @@ export interface Ledge {
   rise: number;
   /** how far in front the wall is, m (from the feet) */
   dist: number;
+  /**
+   * How far past the edge the way is clear and level (on the top for a step or a climb, on the far
+   * side's ground for a vault), m: the move doesn't carry the body further than this.
+   */
+  room?: number;
 }
 
 export interface MantleSettings {
@@ -97,7 +102,7 @@ export function findLedge(ray: RayProbe, foot: THREE.Vector3, fwd: THREE.Vector3
     const at = B.set(foot.x + fwd.x * (d + radius + over), top.point.y + 0.03, foot.z + fwd.z * (d + radius + over));
     if (ray(at, UPV, H * 0.95)) return null;
     const land = new THREE.Vector3(at.x, top.point.y, at.z);
-    return { kind: rise <= STEP_MAX * H ? "step" : "climb", edge, land, normal, rise, dist: d };
+    return { kind: rise <= STEP_MAX * H ? "step" : "climb", edge, land, normal, rise, dist: d, room: clearPast(ray, foot, fwd, d, top.point.y, H, radius, over + 2 * radius + 0.1) };
   }
   // 5. thin (a fence, a rail, a low wall): over it, if it's low enough and there's ground beyond
   if (rise > s.vault * H) return null;
@@ -111,7 +116,28 @@ export function findLedge(ray: RayProbe, foot: THREE.Vector3, fwd: THREE.Vector3
   const ground = ray(A.set(lx, top.point.y + 0.2, lz), DOWN, rise + 1.6);
   if (!ground || ground.normal.y < 0.75) return null;
   if (ray(A.set(lx, ground.point.y + 0.03, lz), UPV, H * 0.95)) return null;
-  return { kind: "vault", edge, land: new THREE.Vector3(lx, ground.point.y, lz), normal, rise, dist: d };
+  return { kind: "vault", edge, land: new THREE.Vector3(lx, ground.point.y, lz), normal, rise, dist: d, room: clearPast(ray, foot, fwd, d, ground.point.y, H, radius, landAt - d) };
+}
+
+/** how far a running move may carry the body past the edge, at most (m) */
+const MAX_PAST = 3.4;
+
+/**
+ * How far past the edge (`d` ahead of the feet) the body can go at floor height `y`: level floor
+ * under it and nothing in its way. `known` is how far has been checked already.
+ */
+function clearPast(ray: RayProbe, foot: THREE.Vector3, fwd: THREE.Vector3, d: number, y: number, H: number, radius: number, known: number): number {
+  // a wall, a post, a drop: whichever comes first
+  let room = MAX_PAST;
+  for (const h of [0.35, 0.8]) {
+    const hit = ray(A.set(foot.x + fwd.x * d, y + h * H, foot.z + fwd.z * d), fwd, MAX_PAST + radius);
+    if (hit) room = Math.min(room, hit.distance - radius);
+  }
+  for (let at = known + 0.3; at < room + 0.3; at += 0.3) {
+    const floor = ray(A.set(foot.x + fwd.x * (d + at), y + 0.3, foot.z + fwd.z * (d + at)), DOWN, 0.6);
+    if (!floor || Math.abs(floor.point.y - y) > 0.2) { room = Math.min(room, at - 0.3); break; }
+  }
+  return Math.max(known, room);
 }
 
 const smooth = (u: number) => u * u * (3 - 2 * u);

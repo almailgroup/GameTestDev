@@ -42,6 +42,14 @@ export function jumpSet(clips: Map<string, THREE.AnimationClip>, skeleton: THREE
       for (let f = 0; f < 4; f++) v0 += sp(f) / 4;
       let at = 0;
       if (v0 > 0.5) for (let f = 4; f < Math.min(c.n - 1, c.fps * 1.2); f++) if (sp(f) < 0.7 * v0) { at = f; break; }
+      // Better, where the clip has it: the root comes down through the air and stops falling the
+      // moment the feet take the weight. (The speed alone misses the landings that keep running at
+      // about the pace they flew at, which then played a second of falling along the ground; and it
+      // starts the standing ones a frame early, with a last lurch of the flight still to come.)
+      const y = (f: number) => p[f * 3 + 1]!;
+      for (let f = 1; f < Math.min(c.n - 1, c.fps * 1.5); f++) {
+        if (y(f) < y(0) - 0.05 && y(f + 1) >= y(f) - 1e-4) { at = f; break; }
+      }
       touchdown.set(c.name, at / c.fps);
     }
     if (!/_(Start|Off)_/.test(c.name)) continue;

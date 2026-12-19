@@ -193,9 +193,13 @@ export class FootIK {
     this.still = still;
     lifts.forEach((l, i) => {
       const p = this.plants[i]!;
-      p.rest = Math.min(p.rest + 0.03 * dt, l);
+      // (the lowest the animation puts the foot while it's standing on something: a jump's clips carry
+      // the feet far below the root in the air, which would leave this too low for seconds after)
       const lb = p.ballNow.y - rootY;
-      p.restBall = Math.min(p.restBall + 0.03 * dt, lb);
+      if (w > 0.5) {
+        p.rest = Math.min(p.rest + 0.03 * dt, l);
+        p.restBall = Math.min(p.restBall + 0.03 * dt, lb);
+      }
       // the heel or the ball: whichever is nearer its lowest (a sprint runs on the balls of the feet,
       // a walk lands on the heel and rolls onto the ball)
       const heel = l - p.rest, ball = lb - p.restBall;
