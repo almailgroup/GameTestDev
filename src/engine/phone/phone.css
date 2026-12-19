@@ -31,6 +31,8 @@
 .ps-view.enter-slide { transform: translateX(100%); }
 .ps-view.behind-zoom { transform: scale(0.94); filter: brightness(0.7); }
 .ps-view.behind-slide { transform: translateX(-28%); filter: brightness(0.92); }
+/* (a screen that's behind another isn't pressed through it, nor while the other slides in) */
+.ps-view.behind-zoom, .ps-view.behind-slide { pointer-events: none; }
 .ps-view.under { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .ps-view { transition-duration: 0.01s; } }
 

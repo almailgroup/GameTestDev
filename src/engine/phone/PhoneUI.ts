@@ -98,7 +98,7 @@ export class PhoneUI {
   /** Back to the home screen at once (when the phone is put away). */
   reset(): void {
     while (this.views.length > 1) this.views.pop()!.el.remove();
-    this.home.el.classList.remove("under");
+    this.home.el.classList.remove("under", "behind-zoom", "behind-slide");
     this.camera.active = false;
     this.el.classList.remove("see-through");
     this.syncStatus();
@@ -244,6 +244,8 @@ export class PhoneUI {
   private cameraView(): View {
     this.camera.active = true;
     this.camera.zoom = 1;
+    // (the buttons below start on the main camera)
+    this.camera.selfie = false;
     this.el.classList.add("see-through");
     const thumb = btn("cam-thumb", "Photos", () => { if (this.photos.length) this.push(this.gallery(), "slide"); });
     const showThumb = () => {

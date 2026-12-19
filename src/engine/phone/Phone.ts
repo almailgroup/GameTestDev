@@ -164,6 +164,11 @@ export class Phone {
     return this.out && this.t >= 1 && this.lit > 0.9;
   }
 
+  /** it has been out since it was last put away (so its screen wants resetting) */
+  private wasOut = false;
+  /** the clock on the wall at the last `pose`, s */
+  private clockAt = 0;
+
   /**
    * Place the phone and pose the arm and head around it (call after the character's pose is final
    * for the frame). `dt` moves it along: out of the pocket and up, or back down and in.
@@ -178,9 +183,13 @@ export class Phone {
     this.lit = THREE.MathUtils.clamp(this.lit + (this.out && up ? dt / WAKE : -dt / SLEEP), 0, 1);
     if (this.out) this.t = Math.min(1, this.t + dt / (this.t < REACH_T ? REACH : LIFT) * (this.t < REACH_T ? REACH_T : 1 - REACH_T));
     else if (this.lit <= 0) this.t = Math.max(0, this.t - dt / (this.t < REACH_T ? REACH : LIFT) * (this.t < REACH_T ? REACH_T : 1 - REACH_T));
-    this.tickT += dt;
+    // (the screen runs on the clock on the wall: paused, or in slow motion, it still answers)
+    const now = performance.now() / 1000;
+    const real = Math.min(0.25, Math.max(0, now - (this.clockAt || now)));
+    this.clockAt = now;
+    this.tickT += real;
     if (this.tickT > 1) { this.tickT = 0; this.ui.tick(); }
-    this.clock += dt;
+    this.clock += real;
     if (!this.envSet && this.renderer) {
       this.model.setEnvironment(skyEnvironment(this.renderer));
       this.envSet = true;
@@ -190,9 +199,12 @@ export class Phone {
     this.shade();
     const g = this.model.group;
     if (this.t <= 0) {
-      if (g.visible) { g.visible = false; this.ui.reset(); }
+      g.visible = false;
+      // away: next time it starts on the home screen
+      if (this.wasOut) { this.wasOut = false; this.ui.reset(); }
       return;
     }
+    this.wasOut = true;
     c.root.updateMatrixWorld(true);
     const s = c.params.height / 175;
     const h = c.root.rotation.y;
