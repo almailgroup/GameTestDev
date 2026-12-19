@@ -112,6 +112,15 @@ export class KuwaitMap {
     return this.sample(this.coast, x, z, -5000);
   }
 
+  /** Over a land border (land the physics walls off), not Kuwait. */
+  abroadAt(x: number, z: number): boolean {
+    const { n, x0, z0, cell } = this.info;
+    const i = Math.round((x - x0) / cell), j = Math.round((z - z0) / cell);
+    if (i < 0 || j < 0 || i >= n || j >= n) return true;
+    const k = j * n + i;
+    return !!this.solidAbove[k] && this.coast[k]! > 0;
+  }
+
   /** The ground's slope at (x, z), as an upward normal. */
   normalAt(x: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
     const e = this.info.cell;

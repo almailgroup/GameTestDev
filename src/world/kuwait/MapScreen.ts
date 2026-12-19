@@ -18,18 +18,21 @@ export class MapScreen {
   private scale = 6;
   private drag: { x: number; y: number; moved: boolean } | null = null;
   private pick = 0;
+  /** fly over the map instead (hover mode) */
+  onHover?: () => void;
   /** where you are and which way you face, for the arrow */
   you = { x: 0, z: 0, heading: 0 };
 
   constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
-    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><p class="maphelp">Click a place or anywhere on land to go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div><div class="mapcredit"></div>`;
+    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div><div class="mapcredit"></div>`;
     stage.appendChild(this.el);
     this.canvas = this.el.querySelector("canvas")!;
     this.list = this.el.querySelector(".maplist")!;
     this.note = this.el.querySelector(".mapnote")!;
     this.picture = map.picture;
+    (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
     this.findAbroad();
     (this.el.querySelector(".mapcredit") as HTMLDivElement).textContent = `Imagery: ${map.info.picture.credit}`;
     map.info.places.forEach((p, i) => {

@@ -53,7 +53,7 @@ export type PadButton = keyof typeof PAD;
 export const PAD_HELP: [string, string][] = [
   ["LS", "move (press: crouch; running: sprint, again: slide)"], ["RS", "look (press: camera behind)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
   ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball"], ["LB", "ball at you (+RT heavy)"],
-  ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "map"], ["Menu", "pause"],
+  ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "map (Y there: hover)"], ["Menu", "pause"],
 ];
 
 const MOUSE_SENS = 0.0042;
@@ -233,6 +233,12 @@ export class Input {
   }
 
   /** Is this controller button held? (Triggers: pulled past a third.) */
+  /** the device used last */
+  get lastDevice(): Controls["device"] { return this.device; }
+
+  /** a key held down now (KeyboardEvent.code) */
+  keyHeld(code: string): boolean { return this.keys.has(code); }
+
   padHeld(b: PadButton): boolean {
     const i = PAD[b];
     return (this.held[i] ?? 0) > (i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5);

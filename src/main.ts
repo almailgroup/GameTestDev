@@ -20,6 +20,7 @@ import { BALLS, Balls } from "./playground/world/balls";
 import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { MapScreen } from "./world/kuwait/MapScreen";
+import { HoverCam } from "./world/kuwait/HoverCam";
 import { SKY } from "./world/kuwait/water";
 
 /**
@@ -304,7 +305,20 @@ async function start(): Promise<void> {
     player.respawn(at, heading);
     follow.snapBehind(at, heading, player.params.height / 100);
   }) : null;
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, mapScreen });
+  // hover mode (O, or Y on the map screen): a free camera over the map, the character waiting
+  const hover = kuwait ? new HoverCam(kuwait) : null;
+  const toggleHover = () => {
+    if (!hover) return;
+    if (hover.active) { hover.stop(); hud.toast("Hover mode off"); return; }
+    if (mapScreen?.open) mapScreen.toggle();
+    if (phone.out || phone.shown) phone.drop();
+    hover.start(camera);
+    hud.toast(input.lastDevice === "controller"
+      ? "Hover mode: left stick fly · right stick look · RT up · LT down · LS faster · A land here · B end"
+      : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
+  };
+  if (mapScreen) mapScreen.onHover = toggleHover;
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, mapScreen, hover });
 
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   let peopleInView = 0;
@@ -316,7 +330,13 @@ async function start(): Promise<void> {
     const raw = Math.min(timer.getDelta(), 0.1);
     input.poll();
     // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes)
-    if (mapScreen && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+    if (hover && !phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
+    if (hover?.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
+      const at = hover.landing();
+      if (at) { player.respawn(at, hover.yaw); follow.snapBehind(at, hover.yaw, player.params.height / 100); hover.stop(); hud.toast("Landed"); }
+      else hud.toast("You can't land there (sea, or over the border)");
+    }
+    if (mapScreen && !hover?.active && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
     if (mapScreen?.open) {
       const pp = player.character.root.position;
       mapScreen.you = { x: pp.x, z: pp.z, heading: player.move.heading };
@@ -342,7 +362,8 @@ async function start(): Promise<void> {
         phone.ui.nav(nav);
       }
     }
-    const game = input.gameplay && !phone.out && !mapScreen?.open;
+    const hovering = !!hover?.active;
+    const game = input.gameplay && !phone.out && !mapScreen?.open && !hovering;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     // the tool keys (and their controller buttons)
     if (input.tapped("KeyR")) goTo(0);
@@ -359,25 +380,30 @@ async function start(): Promise<void> {
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);
-    follow.turn(ctl.lookX, ctl.lookY);
-    follow.zoomBy(ctl.zoom);
-    follow.aim = ctl.aim;
-    const { fx, fz, rx, rz } = follow.basis();
-    player.control({
-      x: fx * ctl.moveY + rx * ctl.moveX,
-      z: fz * ctl.moveY + rz * ctl.moveX,
-      mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk",
-      jump: ctl.jump,
-      // aiming: face the way the camera looks, and strafe
-      aim: ctl.aim > 0.3,
-      aimYaw: Math.atan2(fx, fz),
-    });
-    // the camera's tilt as an aim up or down (its resting tilt counts as level)
-    player.aimPitch = -(follow.pitch - 0.22);
-    if (ctl.punch && !paused) player.attack();
-    if (ctl.crouch && !paused) player.toggleCrouch();
-    if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyF"));
-    if ((input.tapped("KeyT") || pad("Y")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
+    if (hovering) {
+      hover!.update(raw, ctl, input);
+      player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
+    } else {
+      follow.turn(ctl.lookX, ctl.lookY);
+      follow.zoomBy(ctl.zoom);
+      follow.aim = ctl.aim;
+      const { fx, fz, rx, rz } = follow.basis();
+      player.control({
+        x: fx * ctl.moveY + rx * ctl.moveX,
+        z: fz * ctl.moveY + rz * ctl.moveX,
+        mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk",
+        jump: ctl.jump,
+        // aiming: face the way the camera looks, and strafe
+        aim: ctl.aim > 0.3,
+        aimYaw: Math.atan2(fx, fz),
+      });
+      // the camera's tilt as an aim up or down (its resting tilt counts as level)
+      player.aimPitch = -(follow.pitch - 0.22);
+      if (ctl.punch && !paused) player.attack();
+      if (ctl.crouch && !paused) player.toggleCrouch();
+      if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyF"));
+      if ((input.tapped("KeyT") || pad("Y")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
+    }
     // running into people knocks them about
     if (!player.active && !paused) {
       const bw = crowd.barge(player.character.root.position, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -430,6 +456,7 @@ async function start(): Promise<void> {
     follow.focus = phone.shot();
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
     follow.update(raw, p, player.params.height / 100, course.solids);
+    if (hover?.active) hover.apply(camera);
     phone.pin(camera);
     const cp = chosen.c.root.position;
     ring.position.set(cp.x, cp.y + 0.01, cp.z);

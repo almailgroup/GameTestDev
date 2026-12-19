@@ -42,6 +42,12 @@ the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json
     the corner.
   - **Using it:** drag, scroll to zoom, and click a place or anywhere on Kuwait's land to teleport
     there. On a controller, the D-pad picks a place and A goes there.
+- **Hover mode:** O, the map screen's "Hover over the map" button, or Y on the map screen.
+  - **What it does:** a free camera to fly over the map at any height while your character waits.
+  - **Keyboard:** WASD flies, Space or E rises, C or Q sinks, Shift is faster, the mouse looks, the
+    wheel sets the speed, Enter lands you below the camera, and O or Escape ends it.
+  - **Controller:** the left stick flies, the right stick looks, RT rises, LT sinks, the left
+    stick pressed in is faster, A lands you, and B ends it.
 - **Not yet:** districts, roads, buildings, landmarks. They're the next steps (see below).
 
 The outline model below was the first source. The satellite picture and Natural Earth's borders

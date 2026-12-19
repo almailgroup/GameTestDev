@@ -91,6 +91,9 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .maplist { display: flex; flex-direction: column; gap: 4px; }
 .maplist button { text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.06); color: inherit; font: 500 14px system-ui, sans-serif; cursor: pointer; }
 .maplist button:hover, .maplist button.on { background: #2f7df6; color: #fff; }
+.maphover { margin-top: 12px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: #2f7df6; color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+.maphover:hover { background: #4a8ff8; }
+.maphover kbd { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.25); font: 600 11px ui-monospace, monospace; }
 .maphelp { margin-top: 14px; font-size: 12px; line-height: 1.45; color: #9fb2c2; }
 .mapnote { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: rgba(20, 20, 20, 0.85); color: #fff; font-size: 14px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .mapnote.show { opacity: 1; }
