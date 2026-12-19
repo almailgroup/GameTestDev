@@ -57,6 +57,16 @@ describe("ragdoll", () => {
     r.dispose();
   });
 
+  it("does not call a spinning body still", () => {
+    const r = new Ragdoll(world, skeleton(new THREE.Vector3(10, 0, 0)), { mass: 75, facing: new THREE.Quaternion() });
+    step(3, r);
+    expect(r.still).toBeGreaterThan(0.5);
+    world.setVelocity(r.part("chest")!.body, { x: 0, y: 0, z: 0 }, { x: 0, y: 8, z: 0 });
+    r.tick(1 / 60);
+    expect(r.still).toBe(0);
+    r.dispose();
+  });
+
   it("frees everything it made", () => {
     const before = world.count;
     for (let i = 0; i < 5; i++) {

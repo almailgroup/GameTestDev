@@ -423,7 +423,12 @@ export class Ragdoll {
     let fastest = 0;
     for (const p of this.parts) {
       const v = this.world.velocity(p.body, A);
-      fastest = Math.max(fastest, Math.hypot(v.x, v.y, v.z));
+      const linear = Math.hypot(v.x, v.y, v.z);
+      // Linear speed alone misses a limb spinning in place. Use the speed at a capsule's
+      // approximate end, so recovery cannot begin while a body is still visibly rotating.
+      const w = this.world.spin(p.body, B);
+      const angular = Math.hypot(w.x, w.y, w.z) * (p.length * 0.5 + p.radius);
+      fastest = Math.max(fastest, linear, angular);
     }
     this.still = fastest < 0.25 ? this.still + dt : 0;
   }
