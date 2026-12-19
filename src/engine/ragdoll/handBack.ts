@@ -115,7 +115,7 @@ export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS
   c.body.rotation.set(0, 0, 0);
   c.body.position.set(0, 0, 0);
   c.root.position.set(pelvis.x, floor, pelvis.z);
-  c.play(g.name, 0, g.rate, g.from);
+  c.play(g.name, 0, g.rate, g.from, true);
   c.update(0);
   c.root.updateMatrixWorld(true);
   const cp = c.bone("pelvis")!.getWorldPosition(new THREE.Vector3()), ch = c.bone("Head")!.getWorldPosition(new THREE.Vector3());

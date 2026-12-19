@@ -279,7 +279,8 @@ export class ActiveRagdoll {
 
   /** the floor's height under a point (or the last one found) */
   private floor(p: THREE.Vector3): number {
-    const g = this.ground(p.x, p.z, p.y + 0.5, 6);
+    // (a long way down: off a roof, the floor is the street, not the roof it left)
+    const g = this.ground(p.x, p.z, p.y + 0.5, 120);
     return g ? g.y : this.groundY;
   }
 
@@ -362,9 +363,10 @@ export class ActiveRagdoll {
    * it straight into a fall).
    */
   hit(j: V3, at: V3, stun = 0.5): void {
-    if (this.state === "animated") { this.takeOver("balance", stun); }
+    // (taking over counts the stun itself: not twice)
+    if (this.state === "animated") this.takeOver("balance", stun);
+    else this.steady = Math.max(0, this.steady - stun);
     this.ragdoll.hit(j, at);
-    this.steady = Math.max(0, this.steady - stun);
     this.calm = 0;
     if (this.state === "balance" && stun >= 1) this.enter("fall");
   }
@@ -436,7 +438,7 @@ export class ActiveRagdoll {
     this.airborne = lowest > 0.35 * k ? this.airborne + dt : 0;
     // the time until the lowest part reaches the floor, falling as it is
     const fallV = -vcom.y, g = this.world.gravity;
-    const toGround = (fallV + Math.sqrt(Math.max(0, fallV * fallV + 2 * g * Math.max(0, lowest)))) / g;
+    const toGround = (-fallV + Math.sqrt(Math.max(0, fallV * fallV + 2 * g * Math.max(0, lowest)))) / g;
     // nothing under the feet: it can't balance on air
     if (this.state === "balance" && this.airborne > 0.15) this.enter(toGround > 0.5 ? "air" : "fall");
 
@@ -465,10 +467,12 @@ export class ActiveRagdoll {
         break;
       }
       case "air":
-        // brace just before landing
-        if (toGround < 0.3 || this.airborne === 0) this.enter("fall");
+        // brace just before landing (a moment before: time to get the arms out, no more)
+        if (toGround < 0.18 || this.airborne === 0) this.enter("fall");
         break;
       case "ground":
+        // the floor went from under it (slid off a roof, the edge of a wall): falling again
+        if (this.airborne > 0.25 && toGround > 0.3) { this.enter(toGround > 0.6 ? "air" : "fall"); break; }
         this.tone();
         // face down (or on its side) and settled: roll over onto the back (a push from the arm
         // underneath, really), and once rolling, keep on until it's clearly on its back
@@ -769,7 +773,8 @@ export class ActiveRagdoll {
     this.since += dt;
     this.grace = Math.max(0, this.grace - dt);
     this.knock.age += dt;
-    if (!this.tracked) return;
+    // (just handed back: the goals are still the pose from before the knock, until the next `track`)
+    if (!this.tracked || this.fresh) return;
     const n = r.parts.length;
     const v = new THREE.Vector3(), w = new THREE.Vector3(), P = new THREE.Vector3(), R = new THREE.Quaternion();
 

@@ -379,7 +379,8 @@ export class Crowd {
       const pr = rng(s ^ 0x5bd1e995);
       const c = new Character(this.assets, fromSeed(s));
       const spot = this.spot(pr);
-      c.root.position.set(spot.x, 0, spot.y);
+      // (on the ground there: the square's paving is a step above the ground it's laid on)
+      c.root.position.set(spot.x, this.ground?.(spot.x, spot.y, 1.5, 4)?.y ?? 0, spot.y);
       const who = persona(pr);
       const walker: Walker = {
         c, seed: s, mode: "walk",
@@ -470,6 +471,7 @@ export class Crowd {
     const gap = 0.85;
     order.forEach((w, i) => {
       w.mode = "lineup";
+      w.fleeing = false;
       w.slot = new THREE.Vector2((this.zone.x0 + this.zone.x1) / 2 + (i - (order.length - 1) / 2) * gap, this.zone.z0 + 2);
       w.target.copy(w.slot);
       const clip = w.walk === UNREAL.Jog_Fwd_Loop ? UNREAL.Walk_Loop : w.walk;
@@ -541,7 +543,7 @@ export class Crowd {
     w.punch?.cancel();
     w.mode = "hit";
     const rate = 1.15;
-    w.c.play(clip.name, 0.12, rate);
+    w.c.play(clip.name, 0.12, rate, 0, true);
     w.until = this.time + len / rate;
     // rocked back: the whole body by the blow's momentum (the feet stay planted, and step if it's far),
     // and the upper body tips away from it and springs back
@@ -568,6 +570,13 @@ export class Crowd {
       w.spring?.undo();
       w.ik?.undo();
       w.clamp?.undo();
+      // a dodge is of someone standing about: hit, alarmed or sent off mid-step, it's over
+      if (w.dodge && w.mode !== "stand") w.dodge = undefined;
+      // standing on the ground under them (kerbs, the paving), not at one height throughout
+      if (w.mode !== "physical" && this.ground) {
+        const g = this.ground(p.x, p.z, p.y + 0.6, 1.5);
+        if (g) p.y += (g.y - p.y) * Math.min(1, dt * 12);
+      }
       if (w.mode === "physical") {
         // the physics moves the body (see physicsStep); here the bones follow it
         const a = w.active!;
@@ -634,6 +643,10 @@ export class Crowd {
         to.copy(w.target).sub(me);
         const dist = to.length();
         const arrive = w.mode === "lineup" ? 0.12 : 0.8;
+        // (nervous people give you a wide berth)
+        const berth = w.persona.kind === "nervous" ? 3.2 : 1.8;
+        // going to where you're standing: they'd circle it for ever, never near enough; somewhere else
+        if (w.mode === "walk" && !w.fleeing && dist >= arrive && Math.hypot(w.target.x - this.avoid.x, w.target.y - this.avoid.z) < berth) w.target = this.nextSpot(w);
         if (dist < arrive && w.fleeing) this.wander(w);
         else if (dist < arrive) {
           if (w.mode === "lineup") {
@@ -667,8 +680,6 @@ export class Crowd {
           }
           // step around the player, and keep to their own part of the plain
           const pd = Math.hypot(me.x - this.avoid.x, me.y - this.avoid.z);
-          // (nervous people give you a wide berth)
-          const berth = w.persona.kind === "nervous" ? 3.2 : 1.8;
           if (pd < berth && pd > 1e-3) push.add(new THREE.Vector2(me.x - this.avoid.x, me.y - this.avoid.z).multiplyScalar((berth - pd) * 1.6 / pd));
           // (and back inside their area)
           if (w.mode !== "lineup") {
@@ -899,7 +910,7 @@ export class Crowd {
   aim(from: THREE.Vector3, fwd: THREE.Vector3, reach?: { shoulder: THREE.Vector3; length: number }, range = 1.6, cone = 0.9): { who: Walker; point: THREE.Vector3 } | null {
     let best: Walker | null = null, bestScore = Infinity;
     for (const w of this.people) {
-      if (w.mode === "getup" || (w.active && w.active.state !== "balance")) continue;
+      if (w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) continue;
       const p = w.c.root.position;
       const dx = p.x - from.x, dz = p.z - from.z;
       const d = Math.hypot(dx, dz);
@@ -979,7 +990,8 @@ export class Crowd {
     let hit: Strike | null = null, bestD = Infinity;
     // the fist and forearm drive through: what's touching the line from the elbow to the fist
     for (const w of this.people) {
-      if (w.active && w.active.state !== "balance") continue;
+      // (not whoever's being edited in the panel: they stand still for it)
+      if (w.mode === "held" || (w.active && w.active.state !== "balance")) continue;
       const p = w.c.root.position;
       if (Math.hypot(p.x - fist.x, p.z - fist.z) > 1.2) continue;
       const z = strikeZone(w.c, fist, elbow);
@@ -1132,8 +1144,9 @@ export class Crowd {
     w.mode = "walk";
     w.fleeing = true;
     w.target.set(
-      THREE.MathUtils.clamp(p.x + away.x, this.zone.x0, this.zone.x1),
-      THREE.MathUtils.clamp(p.z + away.y, this.zone.z0, this.zone.z1),
+      // (a little way out of their square is fine: at its edge, running away isn't running nowhere)
+      THREE.MathUtils.clamp(p.x + away.x, this.zone.x0 - 8, this.zone.x1 + 8),
+      THREE.MathUtils.clamp(p.z + away.y, this.zone.z0 - 8, this.zone.z1 + 8),
     );
     w.punch?.cancel();
     w.c.play(this.unreal("Jog_Fwd_Loop"), 0.25);

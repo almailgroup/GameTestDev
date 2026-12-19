@@ -127,6 +127,8 @@ export class Character {
       this.body.remove(this.model);
       this.mixer.stopAllAction();
       this.material?.dispose();
+      // (each skeleton keeps its bones in a texture of its own on the graphics card)
+      for (const m of this.meshes) m.skeleton.dispose();
     }
     const body = this.bodyOf(sex);
     this.model = cloneSkinned(body.scene);
@@ -182,12 +184,16 @@ export class Character {
     set(SHOULDER, this.shoulderK);
   }
 
-  /** Play a clip, blending from the current one over `fade` seconds. */
-  play(name: string, fade = 0.25, timeScale = 1, from = 0): void {
+  /**
+   * Play a clip, blending from the current one over `fade` seconds. Already playing, it carries on
+   * (so this can be called every frame), unless `restart`: then it starts again at `from` (a second
+   * blow's reaction, getting up a second time).
+   */
+  play(name: string, fade = 0.25, timeScale = 1, from = 0, restart = false): void {
     const clip = this.assets.clips.get(name);
     if (!clip) return;
     this.pacedSpeed = null;
-    if (name === this.currentName && this.current && !this.blendPair) {
+    if (!restart && name === this.currentName && this.current && !this.blendPair) {
       this.current.timeScale = timeScale;
       return;
     }
@@ -518,12 +524,13 @@ export class Character {
    * and the shadow it throws) against the camera's view. Off-screen bodies aren't drawn, nor their
    * skeletons worked out for drawing.
    */
-  cullTo(frustum: THREE.Frustum): boolean {
+  cullTo(frustum: THREE.Frustum | null): boolean {
     const hips = this.bones.get("pelvis");
     if (!hips) return true;
     hips.getWorldPosition(Character.cullSphere.center);
     Character.cullSphere.radius = 1.4 * this.scale + 1.6;
-    const shown = frustum.intersectsSphere(Character.cullSphere);
+    // (no frustum: drawn wherever they are)
+    const shown = !frustum || frustum.intersectsSphere(Character.cullSphere);
     if (shown !== this.shown) {
       this.shown = shown;
       for (const m of this.meshes) m.visible = shown;
@@ -738,6 +745,7 @@ export class Character {
   dispose(): void {
     this.mixer.stopAllAction();
     this.material?.dispose();
+    for (const m of this.meshes) m.skeleton.dispose();
     this.root.removeFromParent();
   }
 }
