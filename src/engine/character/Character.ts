@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { CharacterAssets } from "./assets";
+import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
@@ -573,6 +573,23 @@ export class Character {
     return this.currentName;
   }
 
+  /**
+   * Which feet the clip in charge has on the ground right now, by the clip's own contact timings
+   * (Unreal's foot-contact spans, kept with each clip): [left, right], null where it doesn't say.
+   */
+  footContact(out: [boolean | null, boolean | null] = [null, null]): [boolean | null, boolean | null] {
+    out[0] = out[1] = null;
+    const pair = this.blendPair;
+    const action = pair ? (this.currentName === pair.names[1] ? pair.b : pair.a) : this.current;
+    if (!action) return out;
+    const u = action.getClip().userData as Partial<UnrealClipData>;
+    const dur = action.getClip().duration, t = Math.min(Math.max(0, action.time), dur);
+    const on = (spans?: [number, number][]) => (spans ? spans.some(([a, b]) => t >= a && t <= b) : null);
+    out[0] = on(u.contact_l);
+    out[1] = on(u.contact_r);
+    return out;
+  }
+
   set timeScale(v: number) {
     if (this.current) this.current.timeScale = v;
   }
@@ -692,7 +709,9 @@ export class Character {
     const probe = new THREE.AnimationMixer(this.model);
     const action = probe.clipAction(clip);
     const before = this.root.matrixWorld.clone();
-    const saved = { p: this.root.position.clone(), q: this.root.quaternion.clone(), bp: this.body.position.clone(), bq: this.body.quaternion.clone() };
+    // (as Euler angles: put back by quaternion, a turn past 90° comes back as x = z = π, and setting the
+    // heading's y afterwards would face the body the mirror way)
+    const saved = { p: this.root.position.clone(), r: this.root.rotation.clone(), bp: this.body.position.clone(), br: this.body.rotation.clone() };
     this.root.position.set(0, 0, 0);
     this.root.quaternion.identity();
     this.body.position.set(0, 0, 0);
@@ -725,9 +744,9 @@ export class Character {
     }
     speeds.sort((a, b) => a - b);
     this.root.position.copy(saved.p);
-    this.root.quaternion.copy(saved.q);
+    this.root.rotation.copy(saved.r);
     this.body.position.copy(saved.bp);
-    this.body.quaternion.copy(saved.bq);
+    this.body.rotation.copy(saved.br);
     this.root.updateMatrixWorld(true);
     this.root.matrixWorld.copy(before);
     const speed = speeds.length ? Math.max(0, speeds[Math.floor(speeds.length / 2)]!) : 0;

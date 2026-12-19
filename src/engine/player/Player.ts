@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
-import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe } from "../animation/FootIK";
+import { tiltHips, uprightFor } from "../animation/Posture";
+import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
 import type { CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
 import type { BodyParams } from "../character/params";
@@ -100,7 +101,16 @@ const HARD_LANDING = 5;
 const SHOVE_STOP = 3;
 
 /** how a walk or run starts from standing (tunable while testing) */
-const LEAN_AXIS = new THREE.Vector3(), LEAN_Q = new THREE.Quaternion();
+
+/**
+ * Stride warping. The sample's walk is a brisk 2 m/s stride whose front foot is already at full
+ * reach, so the body has to lean out over trailing legs. Walking, the clips' root motion is scaled
+ * down to `walk` of itself (a natural pace) and each foot's path with it, about the hips, so the feet
+ * still keep pace with the ground; `shift` (s, times the speed, at most `maxShift` m) then moves the
+ * stride forward under the body, where a person's legs are. Running a little of the same; flat out
+ * (and crouched, or aiming) the clips as they are.
+ */
+export const STRIDE = { walk: 0.72, run: 0.9, shift: 0.06, maxShift: 0.12 };
 
 export const START = { phase: 0.3, floor: 0.4 };
 
@@ -257,6 +267,12 @@ export class Player {
   private matching = false;
   private matchShown = -1;
   private readonly rootStep: RootStep = { dx: 0, dz: 0, dyaw: 0 };
+  /** how much of the clips' stride the body takes (see STRIDE), eased */
+  private strideK = STRIDE.walk;
+  /** how much straighter than the clip the body walks (radians, eased: see uprightFor) */
+  private upright = 0;
+  private readonly stride: StrideWarp = { k: 1, shift: 0, dx: 0, dz: 1 };
+  private readonly contact: [boolean | null, boolean | null] = [null, null];
   private prevHeading = 0;
   private alpha = 1;
 
@@ -273,7 +289,7 @@ export class Player {
     this.cur.copy(start);
     this.smoothY = start.y;
     c.root.position.copy(start);
-    c.root.rotation.y = heading;
+    c.root.rotation.set(0, heading, 0);
     this.rag = this.makeBody();
     const db = locomotionDatabase(assets.clips, assets.bodies.male.scene);
     this.matcher = db ? new MotionMatcher(db) : null;
@@ -727,6 +743,12 @@ export class Player {
     this.balance = Math.max(0, this.balance - 0.15 * dt);
     const amount = this.gettingUp > 0 || this.reeling ? 0 : Math.min(1, Math.hypot(this.intent.x, this.intent.z));
     const mode = this.intent.mode;
+    {
+      // (only while the feet are placed: without that the shorter stride would slide them)
+      const plain = !this.footIK || this.crouched || !!this.intent.aim || mode === "dash";
+      const want = plain ? 1 : mode === "sprint" ? STRIDE.run : STRIDE.walk;
+      this.strideK += (want - this.strideK) * (1 - Math.exp(-dt / 0.35));
+    }
     // running stands you up from a crouch (if there's room)
     if (this.crouched && mode === "sprint" && amount > 0.1) this.setCrouch(false);
     let speed = wantedSpeed(amount, mode, this.gaits, { mass: c.mass, weight: c.params.weight });
@@ -1001,7 +1023,7 @@ export class Player {
     this.drawnGround = b.ground === "ground";
     c.root.position.set(x, this.smoothY, z);
     const turn = Math.atan2(Math.sin(m.heading - this.prevHeading), Math.cos(m.heading - this.prevHeading));
-    c.root.rotation.y = this.prevHeading + turn * alpha;
+    c.root.rotation.set(0, this.prevHeading + turn * alpha, 0);
     this.alpha = alpha;
     // leaning into a turn tips the whole body over the feet; leaning into speeding up or slowing
     // down bends at the hips (below, after the animation), so the feet stay where they are
@@ -1015,7 +1037,11 @@ export class Player {
     this.clamp.undo();
     this.punch.undo();
     c.update(dt);
-    this.leanHips(m.leanFwd);
+    // walking, a little straighter than the sample's walk (it stoops): eased, so a stop or a run
+    // brings it back gently
+    const straight = this.matching && !this.crouched && !this.intent.aim && b.ground === "ground" ? uprightFor(Math.hypot(m.vx, m.vz), c.scale) : 0;
+    this.upright += (straight - this.upright) * (1 - Math.exp(-dt / 0.25));
+    this.leanHips(m.leanFwd - this.upright);
     // crouched with no crouch clips: the standing ones, bent down at the knees and hips
     const crouchClip = c.clipLength(UE_CROUCH.idle) > 0;
     this.crouchK += ((this.crouched && !crouchClip ? 1 : 0) - this.crouchK) * (1 - Math.exp(-dt / 0.12));
@@ -1077,7 +1103,12 @@ export class Player {
     this.smooth.apply(dt);
     const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" && !this.traverse ? 1 : 0;
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
-    this.ik.apply(ground, this.ikWeight, dt, this.feet);
+    // the clip's own foot contacts, and the stride warp the shorter root motion needs (see STRIDE)
+    const st = this.stride, v = Math.hypot(m.vx, m.vz);
+    st.k = this.matching ? this.strideK : 1;
+    st.shift = this.matching && st.k < 0.999 ? Math.min(STRIDE.shift * v, STRIDE.maxShift * c.scale) : 0;
+    if (v > 0.05) { st.dx = m.vx / v; st.dz = m.vz / v; }
+    this.ik.apply(ground, this.ikWeight, dt, this.feet, { contact: c.footContact(this.contact), stride: st });
     // nothing through the floor (a get-up's hands and knees, a foot on a slope)
     this.clamp.apply(ground, dt);
     if (landed && this.onPunch) {
@@ -1092,34 +1123,11 @@ export class Player {
     this.rag.overlay(alpha);
   }
 
-  /**
-   * Lean forward (or back) for speeding up (or slowing down) from the hips: the pelvis and all above
-   * it tilt, the legs keep where the animation had them. Tilting the whole body over the feet instead
-   * pushed the foot swinging forward into the floor and lifted the planted one off it, so both slid.
-   * (Character.update puts the animation's own pose back first, so this is redone each frame.)
-   */
+  /** Lean forward (or back) from the hips, for speeding up or slowing down (see tiltHips). */
   private leanHips(angle: number): void {
-    if (Math.abs(angle) < 1e-4) return;
-    const c = this.character;
-    const pelvis = c.bone("pelvis"), tl = c.bone("thigh_l"), tr = c.bone("thigh_r");
-    if (!pelvis?.parent || !tl || !tr) return;
-    c.root.updateMatrixWorld(true);
-    const side = LEAN_AXIS.set(1, 0, 0).applyQuaternion(c.root.quaternion);
-    const R = LEAN_Q.setFromAxisAngle(side, angle);
-    const thighs = [tl, tr].map(t => t.getWorldQuaternion(new THREE.Quaternion()));
-    const parent = pelvis.parent.getWorldQuaternion(new THREE.Quaternion());
-    const world = pelvis.getWorldQuaternion(new THREE.Quaternion());
-    // the pelvis's new world turn, back into its parent's frame
-    pelvis.quaternion.copy(parent.clone().invert().multiply(R.multiply(world)));
-    pelvis.updateMatrixWorld(true);
-    // each thigh keeps its world turn (so the legs, and the feet, don't move)
-    const pw = pelvis.getWorldQuaternion(new THREE.Quaternion()).invert();
-    [tl, tr].forEach((t, i) => {
-      const tp = t.parent === pelvis ? pw.clone() : t.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
-      t.quaternion.copy(tp.multiply(thighs[i]!));
-      t.updateMatrixWorld(true);
-    });
+    tiltHips(this.character, angle);
   }
+
 
   private animate(dt: number): void {
     const c = this.character, b = this.body, m = this.move;
@@ -1309,7 +1317,7 @@ export class Player {
     void mm;
     const db = this.standDb!;
     this.matchPaces ??= { walk: paceIn(db, UE_CLIPS.walk!), run: paceIn(db, UE_CLIPS.sprint!), sprint: paceIn(db, SPRINT_LOOP) };
-    return this.character.scale;
+    return this.character.scale * this.strideK;
   }
 
   /** the clip the matcher starts from when it takes over: standing, or the loop at about this speed */

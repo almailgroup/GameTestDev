@@ -28,8 +28,15 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   planted foot where it landed. A foot counts as planted only when it is low and nearly still, on
   its heel or on its ball. A sprint runs on the balls of the feet, so the heel lifts around the
   planted ball. When you stand or turn on the spot and the body gets too far from a
-  locked foot, the foot takes a short step instead of sliding. The readout measures foot slide in
-  cm/s, so it can be checked rather than guessed.
+  locked foot, the foot takes a short step instead of sliding. The clips' own foot-contact marks
+  (from the Unreal sample) say which foot is down, so a foot never locks mid-swing. The readout
+  measures foot slide in cm/s, so it can be checked rather than guessed.
+- **Upright walk under the hips.** The sample's walk has long strides and stoops about 10°, so the
+  legs looked thrown out ahead of the body. You walk at a natural 1.5 m/s on a shorter stride: the
+  clip is picked as if you were bigger and the feet are pulled in under the hips to match (the
+  planted foot still doesn't move), and the upper body is straightened back about 6° while walking
+  (not standing or running). People in the crowd walk the same way, and never play the Relaxed
+  set's slope clips on flat ground.
 - **Animation speed matches movement speed.** Each clip's real speed is measured from how fast its
   planted foot moves, and the clip plays at the rate that matches how fast you're going.
 - **Moving, crouching and jumping by motion matching** on the Unreal Game Animation Sample's clips:

@@ -3,8 +3,9 @@ import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { fromSeed, rng } from "../../engine/character/params";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
-import { FootIK, type GroundProbe } from "../../engine/animation/FootIK";
+import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
+import { tiltHips, uprightFor } from "../../engine/animation/Posture";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
 import { GroundClamp } from "../../engine/animation/GroundClamp";
 import { HitSpring } from "../../engine/animation/HitSpring";
@@ -16,6 +17,7 @@ import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engin
 import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
 import { MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
+import { STRIDE } from "../../engine/player/Player";
 import type { MotionDatabase } from "../../engine/motion/Database";
 
 /**
@@ -101,6 +103,14 @@ export interface Walker {
   /** motion matching moves them (near the camera): the matcher, whether it has them, the search last drawn */
   mm?: MotionMatcher;
   matching?: boolean;
+  /** how much of the clips' stride they take (stride warping, as the player: see STRIDE), eased */
+  strideK?: number;
+  stride?: StrideWarp;
+  contact?: [boolean | null, boolean | null];
+  /** how much straighter than the clip they walk (radians, eased) */
+  upright?: number;
+  /** level ground at their feet: what the feet stand on out where the real ground isn't looked up */
+  flat?: GroundProbe;
   mmShown?: number;
   matchedNow?: boolean;
   heading: number;
@@ -372,11 +382,15 @@ export class Crowd {
       mm.reset(p.x, p.z, w.heading, vx0, vz0, start);
       w.matching = true;
     }
-    const st = mm.step(dt, { x: p.x, z: p.z, yaw: w.heading }, { vx, vz, yaw }, s, this.step);
+    // a natural pace on a shorter stride (the feet are warped to match: see the foot placement below)
+    const asked = Math.hypot(vx, vz) / s;
+    const wantK = asked < 0.05 ? (w.strideK ?? STRIDE.walk) : asked < 2.8 ? STRIDE.walk : STRIDE.run;
+    const K = (w.strideK = (w.strideK ?? wantK) + (wantK - (w.strideK ?? wantK)) * (1 - Math.exp(-dt / 0.35)));
+    const st = mm.step(dt, { x: p.x, z: p.z, yaw: w.heading }, { vx: vx * K, vz: vz * K, yaw }, s * K, this.step);
     p.x += st.dx;
     p.z += st.dz;
     w.heading = Math.atan2(Math.sin(w.heading + st.dyaw), Math.cos(w.heading + st.dyaw));
-    c.root.rotation.y = w.heading;
+    c.root.rotation.set(0, w.heading, 0);
     w.v = Math.hypot(st.dx, st.dz) / Math.max(1e-4, dt);
     const info = mm.db.clips[mm.clip]!;
     const jumped = mm.jumps !== w.mmShown;
@@ -466,7 +480,7 @@ export class Crowd {
         fightTime: 0,
         v: 0,
       };
-      c.root.rotation.y = walker.heading;
+      c.root.rotation.set(0, walker.heading, 0);
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
       c.update(pr() * 2);
@@ -533,7 +547,7 @@ export class Crowd {
     w.matching = false;
     w.v = 0;
     w.heading = face;
-    w.c.root.rotation.y = face;
+    w.c.root.rotation.set(0, face, 0);
     w.c.play(clip, 0.7);
     return true;
   }
@@ -553,7 +567,7 @@ export class Crowd {
     const c = w.c, p = c.root.position;
     p.set(x, y, z);
     w.heading = heading;
-    c.root.rotation.y = heading;
+    c.root.rotation.set(0, heading, 0);
     c.root.visible = true;
     w.away = false;
     w.mode = "stand";
@@ -987,17 +1001,35 @@ export class Crowd {
           a.see(w.mode === "getup" || w.mode === "held" ? [] : this.threats, this.gravity, dt);
           a.apply(dt);
         }
-        if (w.c.root.position.distanceToSquared(cam) > 30 * 30) { w.ik?.release(); continue; }
-        // looking at what interests them: a fight they're watching, or you passing close
-        this.lookAround(w, dt);
-        // standing about: a relaxed stance over the idle (feet together, legs straight)
-        // (not over the sample's own idle: it stands naturally already)
-        const still = !w.matching && !w.seat && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
-        (w.stand ??= new StandPose(w.c)).apply(still, dt);
-        if (w.mode !== "getup" && !w.seat) (w.ik ??= new FootIK(w.c)).apply(this.ground, 1, dt);
-        else w.ik?.release();
+        const d2 = w.c.root.position.distanceToSquared(cam);
+        // further off, only someone walking needs their feet placed (on level ground at their feet:
+        // cheap), so the feet keep pace with the ground on the shorter stride; further still, nothing
+        const far = d2 > 30 * 30;
+        if (far && (d2 > 90 * 90 || !w.matching || w.v < 0.2 || w.seat || w.mode === "getup")) { w.ik?.release(); continue; }
+        if (!far) {
+          // looking at what interests them: a fight they're watching, or you passing close
+          this.lookAround(w, dt);
+          // standing about: a relaxed stance over the idle (feet together, legs straight)
+          // (not over the sample's own idle: it stands naturally already)
+          const still = !w.matching && !w.seat && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
+          (w.stand ??= new StandPose(w.c)).apply(still, dt);
+        }
+        if (w.mode !== "getup" && !w.seat) {
+          // walking a little straighter than the sample's walk (as the player)
+          const up = w.matching ? uprightFor(w.v, w.c.scale) : 0;
+          w.upright = (w.upright ?? 0) + (up - (w.upright ?? 0)) * (1 - Math.exp(-dt / 0.25));
+          tiltHips(w.c, -w.upright);
+          const st = (w.stride ??= { k: 1, shift: 0, dx: 0, dz: 1 });
+          st.k = w.matching ? w.strideK ?? 1 : 1;
+          st.shift = st.k < 0.999 ? Math.min(STRIDE.shift * w.v, STRIDE.maxShift * w.c.scale) : 0;
+          st.dx = Math.sin(w.heading);
+          st.dz = Math.cos(w.heading);
+          const at = w.c.root.position;
+          const ground = far ? (w.flat ??= () => ({ y: at.y, normal: UP })) : this.ground;
+          (w.ik ??= new FootIK(w.c)).apply(ground, 1, dt, FOOT_IK, { contact: w.c.footContact(w.contact ??= [null, null]), stride: st });
+        } else w.ik?.release();
         // and nothing through the floor
-        (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
+        if (!far) (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
       }
     }
   }
@@ -1449,7 +1481,7 @@ export class Crowd {
     let d = want - w.heading;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     w.heading += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
-    w.c.root.rotation.y = w.heading;
+    w.c.root.rotation.set(0, w.heading, 0);
   }
 
   /** who owns this mesh (for picking with the mouse) */

@@ -30,6 +30,21 @@ export interface FootIKSettings {
   stepTime: number;
 }
 
+/**
+ * Stride warping (as Unreal's): each foot's path is scaled by `k` about the hips along the way the
+ * body goes (`dx`, `dz`, a unit vector on the ground), then moved `shift` m along it. With the body's
+ * root motion scaled by the same `k`, a planted foot still keeps pace with the ground, on a shorter
+ * stride; `shift` sets where the stride sits under the hips.
+ */
+export interface StrideWarp { k: number; shift: number; dx: number; dz: number }
+
+/** What the caller knows that helps the feet: which are down by the clip's own timings, and a stride warp. */
+export interface FootHints {
+  /** [left, right]: the clip has this foot on the ground (true) or off it (false); null: it doesn't say */
+  contact?: readonly (boolean | null)[];
+  stride?: StrideWarp | null;
+}
+
 export const FOOT_IK: FootIKSettings = { weight: 1, maxDrop: 0.35, maxLift: 0.45, tilt: 0.8, lock: 1, lockReach: 0.3, lockSpeed: 0.8, stepTime: 0.25 };
 
 /** One foot's contact with the ground: down or not, and where it's locked. */
@@ -72,6 +87,7 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(),
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3();
 const q = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
+const SIDE = new THREE.Vector3();
 
 export class FootIK {
   /** the hips' drop being applied, metres (smoothed) */
@@ -140,15 +156,20 @@ export class FootIK {
    * Plant the feet. `weight` fades it in and out (0 in the air); `dt` smooths the hips.
    * Call after the animation and the root's position are set for this frame.
    */
-  apply(ground: GroundProbe, weight: number, dt: number, s: FootIKSettings = FOOT_IK): void {
+  apply(ground: GroundProbe, weight: number, dt: number, s: FootIKSettings = FOOT_IK, hints?: FootHints): void {
     const legs = this.legs();
     const w = weight * s.weight;
     const root = this.c.root;
     const body = this.c.body;
     if (!legs) return;
+    // the legs as the animation posed them, for `undo`
+    for (const leg of legs) for (const b of [leg.thigh, leg.calf, leg.foot]) if (!this.saved.has(b)) this.saved.set(b, b.quaternion.clone());
     // find the ground under each foot as the animation placed it (with the hips not yet lowered)
     body.position.y = 0;
     root.updateMatrixWorld(true);
+    // a shorter stride, under the hips: from here on that's "the animation"
+    if (hints?.stride && w > 0.001) this.warp(legs, hints.stride, w);
+    const told = [hints?.contact?.[0] ?? null, hints?.contact?.[1] ?? null];
     const rootY = root.position.y;
     if (this.rootPrev && dt > 0) {
       const v = Math.hypot(root.position.x - this.rootPrev.x, root.position.z - this.rootPrev.z) / dt;
@@ -211,13 +232,16 @@ export class FootIK {
       // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
       // once held, a foot stays down until the animation lifts it (or it's out of reach, below): a
       // clip changing or speeding up under a planted foot mustn't drag it, as setting off from standing
-      p.down = w > 0.5 && (was ? low < 0.06 * k && (p.at !== null || speed < 2 * still) : low < 0.03 * k && speed < still);
+      // the clip saying which feet are down is better than guessing from how low and still they are
+      // (it's how the recording was marked up): a foot it has down is down unless it's well off the ground
+      const hint = told[i];
+      if (hint !== null) p.down = w > 0.5 && hint && low < 0.12 * k;
+      else p.down = w > 0.5 && (was ? low < 0.06 * k && (p.at !== null || speed < 2 * still) : low < 0.03 * k && speed < still);
       // ready to lock again once it's lifted, or has fully let go and the animation holds it still
       if (!p.down || (p.hold <= 0 && speed < 0.5 * s.lockSpeed)) p.armed = true;
     });
     this.slideNow = 0;
     if (w <= 0.001) { this.release(); return; }
-    for (const leg of legs) for (const b of [leg.thigh, leg.calf, leg.foot]) this.saved.set(b, b.quaternion.clone());
     root.updateMatrixWorld(true);
     const left = new THREE.Vector3(1, 0, 0).applyQuaternion(root.quaternion);
 
@@ -239,7 +263,7 @@ export class FootIK {
       const toAnkle = (on: "heel" | "ball") => (on === "ball" ? v1.subVectors(p.ankleNow, p.ballNow) : v1.set(0, 0, 0));
       const contactNow = p.on === "ball" ? p.ballNow : p.ankleNow;
       const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
-      const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || speed < this.still);
+      const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || speed < this.still || told[i] !== null);
       if (locking && !p.at) { p.at = new THREE.Vector3(contactNow.x, hit.y, contactNow.z); p.atOn = p.on; }
       // a held foot stays where it is across the ground, but always on the ground under it now (a
       // lock taken while the body was still settling, e.g. at a spawn, must not hold the foot up)
@@ -334,6 +358,25 @@ export class FootIK {
       p.last = planted ? (p.last ?? new THREE.Vector3()).copy(C) : null;
     });
     this.slide += (this.slideNow - this.slide) * (1 - Math.exp(-dt / 0.5));
+  }
+
+  /** Stride warping: each foot moved along the way the body goes (see StrideWarp), its turn kept. */
+  private warp(legs: Leg[], st: StrideWarp, w: number): void {
+    const k = 1 + (st.k - 1) * w, shift = st.shift * w;
+    if (Math.abs(k - 1) < 1e-3 && Math.abs(shift) < 1e-4) return;
+    const root = this.c.root;
+    legs[0]!.thigh.getWorldPosition(A);
+    legs[1]!.thigh.getWorldPosition(B);
+    const hx = (A.x + B.x) / 2, hz = (A.z + B.z) / 2;
+    SIDE.set(1, 0, 0).applyQuaternion(root.quaternion);
+    for (const leg of legs) {
+      leg.foot.getWorldPosition(C);
+      const d = (k - 1) * ((C.x - hx) * st.dx + (C.z - hz) * st.dz) + shift;
+      T.set(C.x + st.dx * d, C.y, C.z + st.dz * d);
+      leg.foot.getWorldQuaternion(qb);
+      solveTwoBone(leg, T, SIDE);
+      setWorldQuaternion(leg.foot, qb);
+    }
   }
 }
 

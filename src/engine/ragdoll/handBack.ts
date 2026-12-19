@@ -121,7 +121,7 @@ export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS
   const cp = c.bone("pelvis")!.getWorldPosition(new THREE.Vector3()), ch = c.bone("Head")!.getWorldPosition(new THREE.Vector3());
   // same direction pelvis to head, same place
   const heading = Math.atan2(head.x - pelvis.x, head.z - pelvis.z) - Math.atan2(ch.x - cp.x, ch.z - cp.z);
-  c.root.rotation.y = heading;
+  c.root.rotation.set(0, heading, 0);
   c.root.updateMatrixWorld(true);
   c.bone("pelvis")!.getWorldPosition(cp);
   c.root.position.x += pelvis.x - cp.x;

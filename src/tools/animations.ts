@@ -205,7 +205,7 @@ renderer.setAnimationLoop(() => {
     const d = clip.userData as Partial<UnrealClipData>;
     const r = $<HTMLInputElement>("root").checked ? rootAt(d, t) : { p: new THREE.Vector3(), yaw: 0 };
     person.root.position.copy(r.p);
-    person.root.rotation.y = r.yaw;
+    person.root.rotation.set(0, r.yaw, 0);
     path.visible = !!d.root && $<HTMLInputElement>("root").checked;
     $<HTMLInputElement>("time").value = String(t);
     $("clock").textContent = `${t.toFixed(2)} / ${clip.duration.toFixed(2)} s`;
