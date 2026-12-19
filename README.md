@@ -113,11 +113,13 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   meets it, so it streams out, ripples and flaps by itself. The wind gusts and has turbulence that
   travels down the flag. Wind speed, gusts and direction are sliders in the panel's "Wind (flag)"
   group (the default is a gentle 3.5 m/s breeze); at 0 m/s it hangs down the pole.
-- **Kuwait City** (`src/world/kuwait/City.ts`), on its headland: a grid of streets with lane
-  markings and zebra crossings, blocks of sand-coloured buildings (flat roofs, water tanks, AC units,
-  mashrabiya screens), glass and stone towers downtown, Safat Square with the flag and the crowd, a
-  mosque, Gulf Road round the shore with its promenade, palms and street lamps, and the Kuwait
-  Towers on the point. Every building is solid: you can bump into it and climb onto low ones.
+- **Kuwait City** (`src/world/kuwait/City.ts`), a quarter of its real size, from OpenStreetMap
+  (`tools/kuwait/build_city.py`): its real coastline and real roads (the motorways, ring roads, Gulf
+  Road and the main streets, at game widths, with lane markings), buildings lining them (sand-coloured
+  blocks with water tanks and mashrabiya screens, glass towers round Al Hamra), palms along Gulf
+  Road, street lamps, and the landmarks where they really are: the Kuwait Towers, Al Hamra Tower,
+  Liberation Tower, the Grand Mosque, Seif Palace, the National Assembly and Safat Square (the flag
+  and the crowd). Every building is solid: you can bump into it and climb onto low ones.
 - **Playtest tools** in the side panel: jump to any place in the city, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste

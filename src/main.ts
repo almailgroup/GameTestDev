@@ -71,7 +71,7 @@ async function start(): Promise<void> {
 
   // Nation 965's map: Kuwait, and Kuwait City on its headland
   const kuwait = await KuwaitMap.load(scene, world, renderer);
-  const course = new City(scene, world, kuwait);
+  const course = await City.load(scene, world, kuwait);
   if (kuwait) {
     camera.far = 9000;
     camera.near = 0.08;

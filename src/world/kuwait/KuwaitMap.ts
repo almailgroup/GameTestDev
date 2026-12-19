@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { caustics, makeSky, makeWater } from "./water";
-import { CITY } from "./cityPlan";
 
 /** A place marked on the map (a teleport spot). */
 export interface Place { name: string; x: number; z: number; note?: string }
@@ -13,6 +12,8 @@ export interface MapInfo {
   borders: [number, number][][];
   /** country and sea names for the map screen */
   labels: { name: string; x: number; z: number }[];
+  /** where Kuwait City is (its own scale: tools/kuwait/build_city.py): x0, z0, x1, z1 */
+  city?: { rect: [number, number, number, number]; scale: number };
 }
 
 /** cells along a chunk's side */
@@ -25,7 +26,7 @@ const LOD_REACH = [320, 750, 1600, 3200];
  * 4.6 × 4.4 km), built by tools/kuwait/build_kuwait.py. The ground is drawn as desert sand
  * (a real sand photo), in chunks: the camera only draws the chunks it can see,
  * and far chunks with fewer triangles. The Gulf round the coast, solid ground for the physics, and
- * the places marked for the map screen. Kuwait City's ground (cityPlan.ts) is flat, at street level.
+ * the places marked for the map screen. Kuwait City's ground is flat, at street level (0 m; the sea is at -1 m).
  */
 export class KuwaitMap {
   readonly info: MapInfo;
@@ -62,12 +63,14 @@ export class KuwaitMap {
     // Kuwait City's ground: flat at street level, blending back into the desert round it, and down
     // to the shore over its last few metres
     const smooth = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const [cx0, cz0, cx1, cz1] = info.city?.rect ?? [0, 0, 0, 0];
+    const BLEND = 40;
+    for (let j = 0; j < n && info.city; j++) for (let i = 0; i < n; i++) {
       const x = x0 + i * cell, z = z0 + j * cell, k = j * n + i;
-      const out = Math.hypot(Math.max(0, CITY.x0 - x, x - CITY.x1), Math.max(0, CITY.z0 - z, z - CITY.z1));
-      if (out >= CITY.blend || this.coast[k]! <= 0) continue;
-      const w = (1 - smooth(0, CITY.blend, out)) * smooth(0, 10, this.coast[k]!);
-      this.height[k] = this.height[k]! + (CITY.ground - this.height[k]!) * w;
+      const out = Math.hypot(Math.max(0, cx0 - x, x - cx1), Math.max(0, cz0 - z, z - cz1));
+      if (out >= BLEND || this.coast[k]! <= 0) continue;
+      const w = (1 - smooth(0, BLEND, out)) * smooth(0, 10, this.coast[k]!);
+      this.height[k] = this.height[k]! * (1 - w);
       if (!this.solidAbove[k]) solid[k] = this.height[k]!;
     }
     this.drawn = this.height.slice();

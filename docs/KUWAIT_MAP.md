@@ -18,9 +18,12 @@ the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json
 - **Scale:** Kuwait shrunk 40 times, so about 4.6 × 4.4 km in the game (500 m in the game is 20 km
   in Kuwait). The grid covers 7.3 × 7.3 km: all of Kuwait plus the nearby parts of Iraq, Saudi
   Arabia and Iran.
-- **Kuwait City** is built on its headland (game x 170–720, z −480 … −60): the ground there is
-  flattened to sea level and the streets, buildings and corniche are laid on it
-  (`src/world/kuwait/cityPlan.ts` holds the layout). You start on Safat Square.
+- **Kuwait City** is at its own scale: **4 times smaller** than real, not 40, so its real streets
+  fit. `tools/kuwait/build_city.py` takes the city from OpenStreetMap (the National Assembly to
+  Dasman and the Kuwait Towers, the Gulf to just past the First Ring Road: 1.25 × 1.1 km in the
+  game), puts its real coastline into the map and blends it over 160 m into the map's own coast,
+  and lays out its roads, buildings and landmarks (`public/assets/maps/city.json`). The places it
+  covers (Hawalli, Salmiya) aren't marked any more. You start on Safat Square.
 - **Ground:**
   - **Heights:** a 1,024 × 1,024 grid of heights, about 7 m apart: beaches along the coast, then
     desert rising slowly to the south-west, the Jal Az-Zor ridge north of Kuwait Bay, and dunes

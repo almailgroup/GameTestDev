@@ -79,7 +79,15 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   (`tools/kuwait/build_kuwait.py`).
   - **Before release:** credit EOX in the game's credits, and confirm the commercial use with EOX.
 - **`assets-src/maps/borders.json`:** cut from Natural Earth's 1:10m countries (public domain).
-- **`kuwait.bin` and `kuwait.json`:** built from the two above.
+- **`kuwait.bin` and `kuwait.json`:** built from the two above, then Kuwait City's coast blended in
+  (`tools/kuwait/build_city.py`; `assets-src/maps/kuwait-base.*` are the map before that).
+- **Kuwait City (`city.json`, and its coast in `kuwait.bin`):** from **OpenStreetMap** data,
+  © OpenStreetMap contributors, licence **ODbL 1.0** (https://www.openstreetmap.org/copyright):
+  roads, the coastline and landmark positions, fetched 2026-12-19 through the Overpass API
+  (`assets-src/maps/osm-kuwait-city.json`) and built by `tools/kuwait/build_city.py`.
+  - **Before release:** show "© OpenStreetMap contributors" in the game's credits. `city.json` is a
+    database derived from OSM, so under ODbL it must stay available under ODbL too (it's in this
+    repository).
 
 ## Sand texture (`public/assets/textures/sand/`)
 

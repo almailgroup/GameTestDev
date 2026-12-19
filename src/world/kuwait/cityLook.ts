@@ -141,7 +141,8 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
       .replace("#include <color_fragment>", `#include <color_fragment>
         float gWin = 0.0;
         float side = 1.0 - step(0.5, abs(vWN.y));
-        float u = abs(vWN.x) > abs(vWN.z) ? vWP.z : vWP.x;
+        // (along the wall, whichever way it faces)
+        float u = dot(vWP.xz, normalize(vec2(-vWN.z, vWN.x) + 1e-5));
         float y = vWP.y - vBase;
         float fl = floor(y / 3.4), fy = fract(y / 3.4);
         float glass = step(0.5, vStyle) * (1.0 - step(1.5, vStyle));
