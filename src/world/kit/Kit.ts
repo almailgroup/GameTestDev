@@ -1,0 +1,507 @@
+import * as THREE from "three";
+import { lit } from "../env/shared";
+
+/**
+ * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
+ * pylons…) is put together from a few plain shapes in flat colours, and the Kit joins them into a
+ * few meshes per patch of ground, so a district of thousands of things draws in a handful of calls,
+ * patch by patch as the camera sees them.
+ *
+ * How to build with it:
+ *
+ *   kit.place(x, y, z, yaw, () => {          // a thing's own frame: +x right, +y up, +z its front
+ *     kit.box(0, 0, 0, 8, 3.2, 6, "#e6d8bd"); // centre x, base y, centre z, then width, height, depth
+ *     kit.lod(2);                            // small detail from here on: only drawn close by
+ *     kit.cyl(2, 3.2, 1, 0.6, 1.3, "#f1f0ea");
+ *     kit.solid(0, 0, 8, 6, 0, 3.2);         // what you can't walk through (and can stand on)
+ *   });
+ *
+ * - **Frames nest**: `place` inside `place` is relative to the outer one. Yaw turns as three.js does
+ *   (positive yaw turns +z towards +x).
+ * - **Levels of detail** (`lod`): 0 the massing (always drawn), 1 middling things (to 420 m),
+ *   2 small things (to 150 m). `place` restores the level it started with.
+ * - **Glow** (`glow` on any shape): `night` lights it after dark (lamps, windows, signs); `always`
+ *   keeps it lit (a flame). **Gloss** makes it glass or polished metal.
+ * - **Signs** carry Arabic over English, drawn into one shared picture.
+ */
+
+export type Col = THREE.ColorRepresentation;
+
+export interface Shape {
+  /** lit at night (0 … 1: how bright), in its own colour */
+  night?: number;
+  /** always lit (0 … 1) */
+  always?: number;
+  /** 0 … 1: glass, polished metal */
+  gloss?: number;
+  /** turn the shape about its own upright axis, radians */
+  yaw?: number;
+}
+
+/** (`piece`: which outermost `place` it was made in, so a checker can tell one building from the next) */
+export interface KitSolid { x: number; z: number; w: number; d: number; y0: number; y1: number; yaw: number; piece?: number }
+
+export type SignStyle = "highway" | "street" | "shop" | "neon" | "plate";
+export interface SignText {
+  /** Arabic, on top */
+  ar?: string;
+  /** English, below */
+  en?: string;
+  style?: SignStyle;
+  /** background and lettering, for shop / neon / plate signs */
+  bg?: string;
+  fg?: string;
+}
+
+const CELL = 96;
+/** how far each level of detail is drawn, m */
+export const LOD_RANGE = [Infinity, 420, 150];
+
+class Bucket {
+  pos: number[] = [];
+  nor: number[] = [];
+  col: number[] = [];
+  fx: number[] = [];
+  uv: number[] = [];
+  idx: number[] = [];
+}
+
+interface Frame { x: number; y: number; z: number; c: number; s: number; yaw: number }
+
+const _c = new THREE.Color();
+
+/** the pictures of all the signs, in one texture */
+class SignAtlas {
+  readonly canvas = document.createElement("canvas");
+  readonly texture: THREE.CanvasTexture;
+  private readonly g: CanvasRenderingContext2D;
+  private readonly made = new Map<string, [number, number, number, number]>();
+  private x = 0;
+  private y = 0;
+  private row = 0;
+  static readonly SIZE = 2048;
+
+  constructor() {
+    this.canvas.width = this.canvas.height = SignAtlas.SIZE;
+    this.g = this.canvas.getContext("2d")!;
+    this.g.fillStyle = "#1b6b3a";
+    this.g.fillRect(0, 0, SignAtlas.SIZE, SignAtlas.SIZE);
+    this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.anisotropy = 8;
+  }
+
+  /** the sign's place in the picture: u0, v0, u1, v1 */
+  rect(t: SignText, aspect: number): [number, number, number, number] {
+    const style = t.style ?? "shop";
+    const key = `${style}|${t.ar ?? ""}|${t.en ?? ""}|${t.bg ?? ""}|${t.fg ?? ""}|${aspect.toFixed(1)}`;
+    const had = this.made.get(key);
+    if (had) return had;
+    const S = SignAtlas.SIZE;
+    const h = style === "highway" ? 112 : 64, w = Math.max(32, Math.min(640, Math.round(h * aspect)));
+    if (this.x + w + 2 > S) { this.x = 0; this.y += this.row + 2; this.row = 0; }
+    // (full: later signs share the last one's picture rather than fail)
+    if (this.y + h + 2 > S) return this.made.values().next().value ?? [0, 0, 0.1, 0.05];
+    const x = this.x + 1, y = this.y + 1, g = this.g;
+    this.x += w + 2;
+    this.row = Math.max(this.row, h);
+    const bg = t.bg ?? ({ highway: "#12683a", street: "#1c4f9c", shop: "#f4f1e8", neon: "#14161c", plate: "#f2c62a" } as const)[style];
+    const fg = t.fg ?? ({ highway: "#ffffff", street: "#ffffff", shop: "#1c2733", neon: "#ff4fa0", plate: "#15171a" } as const)[style];
+    g.save();
+    g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.fillStyle = bg;
+    g.fillRect(x, y, w, h);
+    if (style === "highway" || style === "street" || style === "plate") {
+      g.strokeStyle = fg; g.lineWidth = style === "highway" ? 4 : 3;
+      g.strokeRect(x + 4, y + 4, w - 8, h - 8);
+    }
+    if (style === "neon") { g.shadowColor = fg; g.shadowBlur = 10; }
+    g.fillStyle = fg;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const both = !!t.ar && !!t.en;
+    const line = (text: string, cy: number, px: number, arabic: boolean) => {
+      g.direction = arabic ? "rtl" : "ltr";
+      let size = px;
+      const font = (s: number) => `${arabic ? "700" : "600"} ${s}px ${arabic ? '"Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial' : '"Helvetica Neue", Arial'}, sans-serif`;
+      g.font = font(size);
+      const wide = g.measureText(text).width;
+      if (wide > w - 16) { size = Math.max(9, Math.floor(size * (w - 16) / wide)); g.font = font(size); }
+      g.fillText(text, x + w / 2, cy);
+    };
+    if (t.ar) line(t.ar, y + (both ? h * 0.32 : h * 0.5), both ? h * 0.36 : h * 0.5, true);
+    if (t.en) line(t.en, y + (both ? h * 0.72 : h * 0.52), both ? h * 0.27 : h * 0.42, false);
+    g.restore();
+    const r: [number, number, number, number] = [x / S, 1 - (y + h) / S, (x + w) / S, 1 - y / S];
+    this.made.set(key, r);
+    this.texture.needsUpdate = true;
+    return r;
+  }
+}
+
+let sharedAtlas: SignAtlas | null = null;
+let sharedMat: THREE.MeshStandardMaterial | null = null;
+let sharedSignMat: THREE.MeshStandardMaterial | null = null;
+
+export class Kit {
+  readonly group = new THREE.Group();
+  /** triangles made (for the readout) */
+  triangles = 0;
+  private readonly buckets = new Map<string, Bucket>();
+  private readonly meshes: { mesh: THREE.Mesh; lod: number; x: number; z: number }[] = [];
+  private f: Frame = { x: 0, y: 0, z: 0, c: 1, s: 0, yaw: 0 };
+  private level = 0;
+  private cellKey = "0,0";
+  private cur!: Bucket;
+  private r = 1; private g = 1; private b = 1; private fxG = 0; private fxS = 0;
+  private built = false;
+
+  /**
+   * `onSolid`: called for every `solid` (in world terms), to make it part of the world's physics.
+   * `cell`: the size of a patch of ground, m.
+   */
+  constructor(name: string, private readonly onSolid: ((s: KitSolid) => void) | null = null, private readonly cell = CELL) {
+    this.group.name = name;
+    this.pick();
+  }
+
+  /** The material everything but the signs is drawn with (flat colours, glow and gloss by vertex). */
+  static material(): THREE.MeshStandardMaterial {
+    return sharedMat ??= lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }), { kit: true });
+  }
+
+  private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
+
+  private static signMaterial(): THREE.MeshStandardMaterial {
+    if (sharedSignMat) return sharedSignMat;
+    const map = Kit.atlas().texture;
+    return sharedSignMat = lit(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.6, metalness: 0 }), { kit: true });
+  }
+
+  /**
+   * A shape made on its own (not in the world's patches), with the Kit's attributes: for things that
+   * move or repeat (vehicles, instanced props). Draw it with `Kit.material()`.
+   */
+  static geometry(build: (k: Kit) => void): THREE.BufferGeometry {
+    const k = new Kit("geometry", null, 1e9);
+    build(k);
+    const b = k.buckets.get("0,0|0|m") ?? new Bucket();
+    for (const [key, o] of k.buckets) {
+      if (o === b || !key.endsWith("|m")) continue;
+      const base = b.pos.length / 3;
+      for (const v of o.pos) b.pos.push(v);
+      for (const v of o.nor) b.nor.push(v);
+      for (const v of o.col) b.col.push(v);
+      for (const v of o.fx) b.fx.push(v);
+      for (const v of o.idx) b.idx.push(v + base);
+    }
+    return Kit.toGeometry(b, false);
+  }
+
+  // ---- frames ------------------------------------------------------------------------------------
+
+  /** Build inside a frame at (x, y, z), turned by yaw, relative to the frame you're in. */
+  place(x: number, y: number, z: number, yaw: number, build: () => void): void {
+    const was = this.f, lod = this.level;
+    const wx = was.x + x * was.c + z * was.s, wz = was.z - x * was.s + z * was.c;
+    const a = was.yaw + yaw;
+    this.f = { x: wx, y: was.y + y, z: wz, c: Math.cos(a), s: Math.sin(a), yaw: a };
+    // (a thing stays in the patch its outermost frame is in, so it's drawn or not as a whole)
+    const top = was.x === 0 && was.z === 0 && was.yaw === 0 && was.y === 0 && this.depth === 0;
+    if (top) this.cellKey = `${Math.floor(wx / this.cell)},${Math.floor(wz / this.cell)}`;
+    if (top) this.piece++;
+    this.depth++;
+    this.pick();
+    try { build(); }
+    finally {
+      this.depth--;
+      this.f = was;
+      this.level = lod;
+      if (top) this.cellKey = "0,0";
+      this.pick();
+    }
+  }
+  private depth = 0;
+  /** how many outermost frames have been opened */
+  piece = 0;
+
+  /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */
+  lod(level: 0 | 1 | 2): void {
+    this.level = level;
+    this.pick();
+  }
+
+  /** A point of the current frame, in the world. */
+  toWorld(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const f = this.f;
+    return out.set(f.x + x * f.c + z * f.s, f.y + y, f.z - x * f.s + z * f.c);
+  }
+
+  /** the current frame's turn, in the world */
+  get yaw(): number { return this.f.yaw; }
+
+  private pick(signs = false): Bucket {
+    const key = `${this.cellKey}|${this.level}|${signs ? "s" : "m"}`;
+    let b = this.buckets.get(key);
+    if (!b) this.buckets.set(key, b = new Bucket());
+    if (!signs) this.cur = b;
+    return b;
+  }
+
+  private paint(color: Col, o?: Shape): void {
+    _c.set(color);
+    this.r = _c.r; this.g = _c.g; this.b = _c.b;
+    this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0;
+    this.fxS = o?.gloss ?? 0;
+  }
+
+  /** a corner, in the current frame, into bucket `b` */
+  private vert(b: Bucket, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+    const f = this.f;
+    b.pos.push(f.x + x * f.c + z * f.s, f.y + y, f.z - x * f.s + z * f.c);
+    b.nor.push(nx * f.c + nz * f.s, ny, -nx * f.s + nz * f.c);
+    b.col.push(this.r, this.g, this.b);
+    b.fx.push(this.fxG, this.fxS);
+    return b.pos.length / 3 - 1;
+  }
+
+  // ---- shapes ------------------------------------------------------------------------------------
+
+  /** A flat four-sided face through four corners (anticlockwise seen from its front). */
+  quad(a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], color: Col, o?: Shape & { both?: boolean }): void {
+    this.paint(color, o);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    const B = this.cur;
+    const i = this.vert(B, ...a, nx, ny, nz);
+    this.vert(B, ...b, nx, ny, nz); this.vert(B, ...c, nx, ny, nz); this.vert(B, ...d, nx, ny, nz);
+    B.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    if (o?.both) {
+      const j = this.vert(B, ...a, -nx, -ny, -nz);
+      this.vert(B, ...b, -nx, -ny, -nz); this.vert(B, ...c, -nx, -ny, -nz); this.vert(B, ...d, -nx, -ny, -nz);
+      B.idx.push(j, j + 2, j + 1, j, j + 3, j + 2);
+    }
+  }
+
+  /** A triangle (anticlockwise seen from its front). */
+  tri(a: [number, number, number], b: [number, number, number], c: [number, number, number], color: Col, o?: Shape & { both?: boolean }): void {
+    this.paint(color, o);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    const B = this.cur;
+    const i = this.vert(B, ...a, nx, ny, nz);
+    this.vert(B, ...b, nx, ny, nz); this.vert(B, ...c, nx, ny, nz);
+    B.idx.push(i, i + 1, i + 2);
+    if (o?.both) {
+      const j = this.vert(B, ...a, -nx, -ny, -nz);
+      this.vert(B, ...b, -nx, -ny, -nz); this.vert(B, ...c, -nx, -ny, -nz);
+      B.idx.push(j, j + 2, j + 1);
+    }
+  }
+
+  /** A box: centre x, base y, centre z; width (x), height, depth (z). `open`: no bottom face. */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape): void {
+    if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.box(0, 0, 0, w, h, d, color, rest)); return; }
+    const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
+    this.quad([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], color, o);
+    this.quad([x1, y, z0], [x0, y, z0], [x0, y1, z0], [x1, y1, z0], color, o);
+    this.quad([x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1], color, o);
+    this.quad([x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0], color, o);
+    this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, o);
+    this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
+  }
+
+  /** A box stretched from one point to another, `thick` across (a pole, an arm, a pipe, a cable). */
+  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, thick: number, color: Col, o?: Shape & { tall?: number }): void {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz);
+    if (L < 1e-5) return;
+    const ux = dx / L, uy = dy / L, uz = dz / L;
+    // two directions square to it
+    let sx = -uz, sy = 0, sz = ux;
+    const sl = Math.hypot(sx, sz);
+    if (sl < 1e-4) { sx = 1; sz = 0; } else { sx /= sl; sz /= sl; }
+    const tx = uy * sz - uz * sy, ty = uz * sx - ux * sz, tz = ux * sy - uy * sx;
+    const hw = thick / 2, ht = (o?.tall ?? thick) / 2;
+    const p = (end: number, i: number, j: number): [number, number, number] => [
+      ax + dx * end + sx * hw * i + tx * ht * j, ay + dy * end + sy * hw * i + ty * ht * j, az + dz * end + sz * hw * i + tz * ht * j];
+    this.quad(p(0, -1, -1), p(1, -1, -1), p(1, -1, 1), p(0, -1, 1), color, o);
+    this.quad(p(0, 1, 1), p(1, 1, 1), p(1, 1, -1), p(0, 1, -1), color, o);
+    this.quad(p(0, -1, 1), p(1, -1, 1), p(1, 1, 1), p(0, 1, 1), color, o);
+    this.quad(p(0, 1, -1), p(1, 1, -1), p(1, -1, -1), p(0, -1, -1), color, o);
+    this.quad(p(0, -1, -1), p(0, -1, 1), p(0, 1, 1), p(0, 1, -1), color, o);
+    this.quad(p(1, -1, 1), p(1, -1, -1), p(1, 1, -1), p(1, 1, 1), color, o);
+  }
+
+  /**
+   * An upright cylinder (or a cone, with `top`): centre x, base y, centre z; radius, height.
+   * `seg` sides (8); `axis` "x" or "z" lays it on its side (then x, y, z is the middle of one end).
+   */
+  cyl(x: number, y: number, z: number, r: number, h: number, color: Col, o?: Shape & { top?: number; seg?: number; axis?: "x" | "y" | "z"; caps?: boolean; smooth?: boolean }): void {
+    this.paint(color, o);
+    const n = o?.seg ?? 8, rt = o?.top ?? r, axis = o?.axis ?? "y", B = this.cur;
+    const smooth = o?.smooth ?? n >= 10;
+    const at = (a: number, rad: number, up: number): [number, number, number] => {
+      const cx = Math.cos(a) * rad, cz = Math.sin(a) * rad;
+      return axis === "y" ? [x + cx, y + up, z + cz] : axis === "x" ? [x + up, y + cz, z + cx] : [x + cx, y + cz, z + up];
+    };
+    const dir = (cx: number, cy: number, cz: number): [number, number, number] => axis === "y" ? [cx, cy, cz] : axis === "x" ? [cy, cz, cx] : [cx, cz, cy];
+    const slope = (r - rt) / (h || 1);
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2;
+      const nrm = (a: number) => { const l = Math.hypot(1, slope); return dir(Math.cos(a) / l, slope / l, Math.sin(a) / l); };
+      const n0 = smooth ? nrm(a0) : nrm(am), n1 = smooth ? nrm(a1) : nrm(am);
+      const k = this.vert(B, ...at(a0, r, 0), ...n0);
+      this.vert(B, ...at(a1, r, 0), ...n1); this.vert(B, ...at(a1, rt, h), ...n1); this.vert(B, ...at(a0, rt, h), ...n0);
+      // (wound so the outside is the front whichever way it lies)
+      if (axis !== "z") B.idx.push(k, k + 2, k + 1, k, k + 3, k + 2); else B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+    if (o?.caps === false) return;
+    for (const [up, rad, s] of [[h, rt, 1], [0, r, -1]] as const) {
+      if (rad < 1e-4) continue;
+      const nn = dir(0, s, 0);
+      const c = this.vert(B, ...at(0, 0, up), ...nn);
+      for (let i = 0; i <= n; i++) this.vert(B, ...at((i / n) * Math.PI * 2, rad, up), ...nn);
+      for (let i = 0; i < n; i++) {
+        const flip = (s > 0) === (axis !== "z");
+        if (flip) B.idx.push(c, c + 2 + i, c + 1 + i); else B.idx.push(c, c + 1 + i, c + 2 + i);
+      }
+    }
+  }
+
+  /**
+   * A ball, or part of one: centre x, y, z; radius. `from`/`to`: the slice kept, from the top (0) to
+   * the bottom (1), so `to: 0.5` is a dome. `squash` stretches its height.
+   */
+  ball(x: number, y: number, z: number, r: number, color: Col, o?: Shape & { seg?: number; from?: number; to?: number; squash?: number }): void {
+    this.paint(color, o);
+    const n = o?.seg ?? 12, rows = Math.max(3, Math.round(n / 2)), k = o?.squash ?? 1, B = this.cur;
+    const t0 = (o?.from ?? 0) * Math.PI, t1 = (o?.to ?? 1) * Math.PI;
+    const base = B.pos.length / 3;
+    for (let j = 0; j <= rows; j++) {
+      const t = t0 + (t1 - t0) * (j / rows), st = Math.sin(t), ct = Math.cos(t);
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2, nx = Math.cos(a) * st, nz = Math.sin(a) * st;
+        const nl = Math.hypot(nx, ct / k, nz) || 1;
+        this.vert(B, x + nx * r, y + ct * r * k, z + nz * r, nx / nl, ct / k / nl, nz / nl);
+      }
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      const a = base + j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+      B.idx.push(a, b, c, b, d, c);
+    }
+  }
+
+  /**
+   * A ridged roof (or a wedge): centre x, base y, centre z; width, height of the ridge, depth. The
+   * ridge runs along z; `lean` 0 … 1 moves it to one side (1: a lean-to, a ramp).
+   */
+  roof(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape & { lean?: number; gable?: Col }): void {
+    if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.roof(0, 0, 0, w, h, d, color, rest)); return; }
+    const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, rx = x + (o?.lean ?? 0) * w / 2;
+    this.quad([x0, y, z1], [rx, y + h, z1], [rx, y + h, z0], [x0, y, z0], color, o);
+    this.quad([x1, y, z0], [rx, y + h, z0], [rx, y + h, z1], [x1, y, z1], color, o);
+    const g = o?.gable ?? color;
+    this.tri([x0, y, z1], [x1, y, z1], [rx, y + h, z1], g, o);
+    this.tri([x1, y, z0], [x0, y, z0], [rx, y + h, z0], g, o);
+    this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
+  }
+
+  /**
+   * A sign: centre x, base y, centre z; width, height; facing +z of the frame (turn it with
+   * `yaw`). Lit signs glow at night (`night`, 0.9 unless given for shop and neon signs).
+   * `double`: readable from behind too. The board is `thick` deep (0.08).
+   */
+  sign(x: number, y: number, z: number, w: number, h: number, text: SignText, o?: Shape & { double?: boolean; thick?: number }): void {
+    if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.sign(0, 0, 0, w, h, text, rest)); return; }
+    const style = text.style ?? "shop", t = o?.thick ?? 0.08;
+    const night = o?.night ?? (style === "shop" || style === "neon" ? 0.9 : style === "highway" || style === "street" ? 0.12 : 0);
+    const [u0, v0, u1, v1] = Kit.atlas().rect(text, w / h);
+    // the board behind the picture
+    this.box(x, y, z - t / 2 - 0.005, w, h, t, style === "highway" ? "#5c6468" : "#3a3d42");
+    const B = this.pick(true);
+    this.r = this.g = this.b = 1;
+    this.fxG = o?.always ? 0.5 + 0.5 * o.always : 0.5 * Math.min(1, night);
+    this.fxS = 0;
+    const face = (zz: number, flip: boolean) => {
+      const s = flip ? -1 : 1;
+      const i = this.vert(B, x - (w / 2) * s, y, zz, 0, 0, s);
+      this.vert(B, x + (w / 2) * s, y, zz, 0, 0, s); this.vert(B, x + (w / 2) * s, y + h, zz, 0, 0, s); this.vert(B, x - (w / 2) * s, y + h, zz, 0, 0, s);
+      B.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      B.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    };
+    face(z + 0.004, false);
+    if (o?.double) face(z - t - 0.014, true);
+  }
+
+  /**
+   * Something solid, in the current frame: centre x, z; width, depth; from y0 up to y1. You can't
+   * walk through it, you can stand on it, and the camera stays out of it.
+   */
+  solid(x: number, z: number, w: number, d: number, y0: number, y1: number, yaw = 0): void {
+    if (!this.onSolid) return;
+    const f = this.f;
+    this.onSolid({ x: f.x + x * f.c + z * f.s, z: f.z - x * f.s + z * f.c, w, d, y0: f.y + y0, y1: f.y + y1, yaw: f.yaw + yaw, piece: this.piece });
+  }
+
+  // ---- drawing -----------------------------------------------------------------------------------
+
+  private static toGeometry(b: Bucket, signs: boolean): THREE.BufferGeometry {
+    const n = b.pos.length / 3;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(b.pos), 3));
+    const nor = new Int8Array(n * 3);
+    for (let i = 0; i < n * 3; i++) nor[i] = Math.round(Math.max(-1, Math.min(1, b.nor[i]!)) * 127);
+    g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
+    const col = new Uint8Array(n * 3);
+    for (let i = 0; i < n * 3; i++) col[i] = Math.round(Math.max(0, Math.min(1, b.col[i]!)) * 255);
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+    const fx = new Uint8Array(n * 2);
+    for (let i = 0; i < n * 2; i++) fx[i] = Math.round(Math.max(0, Math.min(1, b.fx[i]!)) * 255);
+    g.setAttribute("aFx", new THREE.BufferAttribute(fx, 2, true));
+    if (signs) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(b.uv), 2));
+    g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE.BufferAttribute(new Uint16Array(b.idx), 1));
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    return g;
+  }
+
+  /** Join everything made so far into meshes (call once, when the building's done). */
+  build(): THREE.Group {
+    if (this.built) return this.group;
+    this.built = true;
+    for (const [key, b] of this.buckets) {
+      if (!b.idx.length) continue;
+      const [cell, lod, kind] = key.split("|") as [string, string, string];
+      const g = Kit.toGeometry(b, kind === "s");
+      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : Kit.material());
+      mesh.castShadow = kind !== "s" && Number(lod) < 2;
+      mesh.receiveShadow = true;
+      mesh.name = `${this.group.name} ${cell} lod${lod}${kind}`;
+      this.group.add(mesh);
+      this.triangles += b.idx.length / 3;
+      const c = g.boundingSphere!.center;
+      this.meshes.push({ mesh, lod: Number(lod), x: c.x, z: c.z });
+    }
+    this.buckets.clear();
+    return this.group;
+  }
+
+  /** Draw only what's near enough to see at its level of detail (call each frame). */
+  update(eye: THREE.Vector3): void {
+    for (const m of this.meshes) {
+      if (m.lod === 0) continue;
+      const far = LOD_RANGE[m.lod]! + m.mesh.geometry.boundingSphere!.radius;
+      m.mesh.visible = (m.x - eye.x) ** 2 + (m.z - eye.z) ** 2 < far * far;
+    }
+  }
+}
+
+/** A repeatable random number source (0 … 1), from a seed. */
+export function rng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}

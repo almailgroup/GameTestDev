@@ -9,7 +9,7 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist",
     emptyOutDir: true,
-    // the game, and the animation browser
-    rollupOptions: { input: { main: "index.html", animations: "animations.html" } },
+    // the game, the animation browser, and the building kit's catalogue
+    rollupOptions: { input: { main: "index.html", animations: "animations.html", kit: "kit.html" } },
   },
 });

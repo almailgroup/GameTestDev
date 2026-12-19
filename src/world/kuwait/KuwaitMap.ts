@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
-import { caustics, makeSky, makeWater } from "./water";
+import { caustics, makeWater } from "./water";
+import { lit } from "../env/shared";
 
 /** A place marked on the map (a teleport spot). */
 export interface Place { name: string; x: number; z: number; note?: string }
@@ -62,6 +63,7 @@ export class KuwaitMap {
       solid[k] = raw[2 * n * n + k]! / 100;
       if (solid[k]! - this.height[k]! > 1) this.solidAbove[k] = 1;
     }
+    if (info.shrink === 40) this.sculpt(solid);
     this.drawn = this.height.slice();
     // normals from the heights (the same at every level of detail, so chunks meet without a seam)
     this.normals = new Float32Array(n * n * 3);
@@ -75,11 +77,61 @@ export class KuwaitMap {
     this.makeTerrain(renderer);
     this.water = makeWater(this.height, this.coast, n, x0, z0, this.size, info.sea);
     this.group.add(this.water);
-    this.group.add(makeSky());
     world.addHeightField(solid, n, x0, z0, cell, { friction: 0.8 });
   }
 
+  /**
+   * The desert's relief, which the survey's too coarse to hold at this scale (the whole country
+   * is within 11 m of flat): the Jal Az-Zor escarpment along the bay's north shore, up to Mutla
+   * Ridge above Jahra (a steep rocky face to the bay, a long slope back into the desert), and fields
+   * of soft dunes. Flat ground is kept where things are built (`KuwaitMap.level`).
+   */
+  private sculpt(solid: Float32Array): void {
+    const { n, x0, z0, cell } = this.info;
+    const A = [-345, -455], B = [-40, -880], L = Math.hypot(B[0]! - A[0]!, B[1]! - A[1]!);
+    const ux = (B[0]! - A[0]!) / L, uz = (B[1]! - A[1]!) / L, nx = uz, nz = -ux;
+    const sm = THREE.MathUtils.smoothstep;
+    this.dunes = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, d = this.coast[k]!;
+      if (d < 20 || this.solidAbove[k]) continue;
+      const x = x0 + i * cell, z = z0 + j * cell;
+      let add = 0;
+      // the escarpment: how far along it, and how far behind its face
+      const t = ((x - A[0]!) * ux + (z - A[1]!) * uz) / L;
+      if (t > -0.05 && t < 1.05) {
+        const back = (x - A[0]!) * nx + (z - A[1]!) * nz + 26 * (fbm(t * L / 70, 3.3) - 0.5);
+        if (back > -14 && back < 2200) {
+          const top = 24 * sm(t, 0, 0.1) * (1 - sm(t, 0.86, 1)) * (0.7 + 0.6 * fbm(t * L / 110 + 9, 1.7));
+          add += top * (back < 34 ? sm(back, -12, 34) : Math.exp(-(back - 34) / 480)) * sm(d, 20, 90);
+        }
+      }
+      // dunes: long soft ridges across the wind, in fields
+      const field = sm(fbm(x / 760 + 3.1, z / 760 + 9.7), 0.56, 0.74) * sm(d, 80, 260);
+      if (field > 0.01) {
+        const q = (x * 0.78 + z * 0.62) / 58 + 2.4 * fbm(x / 140, z / 140);
+        const crest = Math.pow(1 - Math.abs(Math.sin(q * Math.PI)), 1.6);
+        add += field * (0.5 + 3.1 * crest) * (0.6 + 0.8 * fbm(x / 210 + 5, z / 210));
+        this.dunes[k] = field;
+      }
+      // (level ground where something's built)
+      let keep = 1;
+      for (const [lx, lz, r] of KuwaitMap.level) keep = Math.min(keep, sm(Math.hypot(x - lx, z - lz), r, r + 45));
+      add *= keep;
+      this.dunes[k] *= keep;
+      this.height[k] += add;
+      solid[k] += add;
+    }
+  }
+
+  /** Places to keep level under the sculpted relief: x, z, radius (set before loading). */
+  static level: [number, number, number][] = [];
+  private dunes: Float32Array | null = null;
+  /** how much of each grid point is gravel plain, and how much salt flat */
+  private biome!: Float32Array;
+
   private readonly drawn: Float32Array;
+  private readonly c2 = new THREE.Color();
   /** the desert's colour at each grid point (sand, paler on beaches, wet at the water) */
   private colours!: Float32Array;
 
@@ -191,10 +243,10 @@ export class KuwaitMap {
       shader.uniforms.causticsTex = { value: caustics() };
       shader.uniforms.time = this.groundTime;
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vY;\nvarying vec2 vXZ;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; }");
+        .replace("#include <common>", "#include <common>\nattribute vec2 aBiome;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vBiome;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; vBiome = aBiome; }");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;")
+        .replace("#include <common>", "#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vBiome;")
         .replace("#include <map_fragment>", /* glsl */ `
           #include <map_fragment>
           {
@@ -211,6 +263,22 @@ export class KuwaitMap {
             const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
             vec3 own = photo * (dot(tone, lum) / dot(sandMean, lum));
             diffuseColor.rgb = mix(diffuseColor.rgb, own, 0.55 * (1.0 - smoothstep(15.0, 160.0, far)));
+            // the gravel plain: pebbles close up, and here and there the wandering ruts of 4x4s
+            if (vBiome.x > 0.05) {
+              float peb = fract(sin(dot(floor(vXZ * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
+              diffuseColor.rgb *= 1.0 - 0.2 * vBiome.x * step(0.7, peb) * (1.0 - smoothstep(8.0, 70.0, far));
+              vec2 w = vXZ + 16.0 * vec2(sin(vXZ.y * 0.013), sin(vXZ.x * 0.011));
+              float d1 = (fract(w.x / 92.0) - 0.5) * 92.0, d2 = (fract((w.x * 0.55 + w.y * 0.83) / 141.0) - 0.5) * 141.0;
+              float rut = max(smoothstep(0.26, 0.06, abs(abs(d1) - 0.85)), smoothstep(0.26, 0.06, abs(abs(d2) - 0.85)));
+              diffuseColor.rgb *= 1.0 - 0.24 * rut * vBiome.x * (1.0 - smoothstep(140.0, 480.0, far));
+            }
+            // salt flat: the crust cracked into plates
+            if (vBiome.y > 0.05) {
+              vec2 q = vXZ * 0.8;
+              vec2 cc = fract(q + 0.35 * sin(q.yx * 1.7)) - 0.5;
+              float crack = smoothstep(0.44, 0.5, max(abs(cc.x), abs(cc.y)));
+              diffuseColor.rgb *= 1.0 - 0.3 * crack * vBiome.y * (1.0 - smoothstep(20.0, 110.0, far));
+            }
             // under the sea: caustics, the light the waves focus on the seabed (two scrolling samples,
             // the darker of the two, fading with depth), as ShoreLine draws them
             float depth = seaLevel - vY;
@@ -224,6 +292,8 @@ export class KuwaitMap {
             }
           }`);
     };
+    // the clouds' shadows cross it
+    lit(mat);
     const { n } = this.info;
     const per = Math.ceil((n - 1) / CHUNK);
     for (let j = 0; j < per; j++) for (let i = 0; i < per; i++) {
@@ -245,7 +315,10 @@ export class KuwaitMap {
     const out = new Float32Array(n * n * 3);
     const dry = new THREE.Color("#d9bb8b"), pale = new THREE.Color("#e6d2a8"), flat = new THREE.Color("#c7a777"),
       beach = new THREE.Color("#ecdcb8"), wet = new THREE.Color("#a38a66"), under = new THREE.Color("#c4ab80");
-    const c = new THREE.Color();
+    const gravel = new THREE.Color("#b29a78"), gravelDark = new THREE.Color("#9d8769"), dune = new THREE.Color("#ecd6a6"), rock = new THREE.Color("#9a7d5d"),
+      rockDark = new THREE.Color("#7d654c"), crust = new THREE.Color("#e8e2d4"), mud = new THREE.Color("#a58d6c");
+    const c = new THREE.Color(), sm = THREE.MathUtils.smoothstep, wild = this.info.shrink === 40;
+    this.biome = new Float32Array(n * n * 2);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
       const d = this.coast[k]!, h = this.height[k]!;
@@ -253,8 +326,23 @@ export class KuwaitMap {
       const big = fbm(x / 420, z / 360), small = fbm(x / 90 + 7, z / 70 + 3);
       c.copy(dry).lerp(flat, THREE.MathUtils.smoothstep(big, 0.45, 0.75) * 0.7);
       c.lerp(pale, THREE.MathUtils.smoothstep(small, 0.5, 0.8) * 0.45);
-      if (d > 0 && d < 45) c.lerp(beach, 0.75 * (1 - d / 45));
       const above = h - sea;
+      if (wild && d > 0) {
+        const dn = this.dunes?.[k] ?? 0, steep = 1 - this.normals[k * 3 + 1]!;
+        // the gravel plain (dibdibba): hard, darker, pebbled; soft pale sand where the dunes are
+        const g = sm(fbm(x / 880 + 11.3, z / 880 + 5.1), 0.4, 0.58) * (1 - dn) * sm(d, 60, 200);
+        c.lerp(this.c2.copy(gravel).lerp(gravelDark, sm(small, 0.35, 0.7)), g * 0.85);
+        c.lerp(dune, dn * (0.55 + 0.3 * sm(small, 0.3, 0.8)));
+        // bare rock on the escarpment's face, in bands
+        const face = sm(steep, 0.012, 0.07);
+        c.lerp(this.c2.copy(rock).lerp(rockDark, 0.5 + 0.5 * Math.sin(h * 1.9 + small * 4)), face * 0.9);
+        // salt flats (sabkha) on low ground by the sea: a white crust, brown where it's damp
+        const flatLow = sm(above, 3.4, 1.4) * sm(d, 25, 70) * (1 - sm(d, 380, 620)) * (1 - face) * sm(fbm(x / 260 + 31, z / 260 + 17), 0.38, 0.55);
+        c.lerp(this.c2.copy(crust).lerp(mud, sm(fbm(x / 60 + 2, z / 60 + 8), 0.45, 0.7)), flatLow * 0.9);
+        this.biome[k * 2] = g * (1 - face) * (1 - flatLow);
+        this.biome[k * 2 + 1] = flatLow;
+      }
+      if (d > 0 && d < 45) c.lerp(beach, 0.75 * (1 - d / 45));
       if (above < 0.5) c.lerp(wet, THREE.MathUtils.clamp(1 - above / 0.5, 0, 1) * 0.85);
       if (above < 0) c.copy(under).lerp(wet, THREE.MathUtils.clamp(-above / 5, 0, 0.7));
       out[k * 3] = c.r; out[k * 3 + 1] = c.g; out[k * 3 + 2] = c.b;
@@ -276,7 +364,7 @@ export class KuwaitMap {
     const W = cols.length, H = rows.length;
     const ring = 2 * (W + H) - 4;
     const count = W * H + ring;
-    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), uv1 = new Float32Array(count * 2);
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), uv1 = new Float32Array(count * 2), bio = new Float32Array(count * 2);
     const cl = this.colours;
     const put = (v: number, i: number, j: number, drop: number) => {
       const k = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
@@ -285,6 +373,7 @@ export class KuwaitMap {
       col[v * 3] = cl[k * 3]!; col[v * 3 + 1] = cl[k * 3 + 1]!; col[v * 3 + 2] = cl[k * 3 + 2]!;
       // the sand scan covers 2 × 2 m
       uv1[v * 2] = x / 2; uv1[v * 2 + 1] = z / 2;
+      bio[v * 2] = this.biome[k * 2]!; bio[v * 2 + 1] = this.biome[k * 2 + 1]!;
     };
     for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) put(b * W + a, cols[a]!, rows[b]!, 0);
     const idx: number[] = [];
@@ -312,6 +401,7 @@ export class KuwaitMap {
     g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.setAttribute("uv1", new THREE.BufferAttribute(uv1, 2));
+    g.setAttribute("aBiome", new THREE.BufferAttribute(bio, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
     return g;

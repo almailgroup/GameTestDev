@@ -229,6 +229,31 @@ export class PhysicsWorld {
   }
 
   /** Static ground from a triangle soup (x, y, z for each corner, three corners a triangle). */
+  /**
+   * Many boxes as one body (a street of houses, a district's walls): `boxes` gives each one's full
+   * size, its centre, and its turn about the upright axis. The body count stays small however many.
+   */
+  addBoxes(boxes: { size: V3; pos: V3; yaw: number }[], o: BodyOptions = {}): Body {
+    const J = this.J;
+    const settings = new J.StaticCompoundShapeSettings();
+    const half = new J.Vec3(), at = new J.Vec3(), rot = new J.Quat();
+    for (const b of boxes) {
+      half.Set(b.size.x / 2, b.size.y / 2, b.size.z / 2);
+      const shape = new J.BoxShape(half, Math.min(0.05, Math.min(b.size.x, b.size.y, b.size.z) / 4));
+      at.Set(b.pos.x, b.pos.y, b.pos.z);
+      rot.Set(0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2));
+      settings.AddShapeShape(at, rot, shape, 0);
+    }
+    const result = settings.Create();
+    if (result.HasError()) throw new Error(`boxes: ${result.GetError().c_str()}`);
+    const shape = result.Get();
+    shape.AddRef();
+    J.destroy(result);
+    J.destroy(settings);
+    J.destroy(half); J.destroy(at); J.destroy(rot);
+    return this.add(shape, { x: 0, y: 0, z: 0 }, o);
+  }
+
   addMesh(tris: ArrayLike<number>, o: BodyOptions = {}): Body {
     const J = this.J;
     const list = new J.TriangleList();

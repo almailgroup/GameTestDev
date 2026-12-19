@@ -1,9 +1,12 @@
 import * as THREE from "three";
+import { lit } from "../env/shared";
+import type { Road } from "../traffic/roads";
+import { onSite, settleLandmarks, type Site } from "./landmarkSites";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { RayHit, RayProbe } from "../../engine/player/Mantle";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { KuwaitMap } from "./KuwaitMap";
-import { facadeMaterial, lampGeometry, mergeAll, palmCrown, pavingTexture, sequinTexture, unitBox, worldMapped } from "./cityLook";
+import { facadeMaterial, lampGeometry, mergeAll, palmCrown, pavingTexture, unitBox, worldMapped } from "./cityLook";
 
 /** city.json, built by tools/kuwait/build_city.py from OpenStreetMap (game metres) */
 export interface CityData {
@@ -81,6 +84,14 @@ export class City {
   /** what the camera mustn't go through: the solids near the camera's target (see `update`) */
   readonly solids: THREE.Object3D[] = [];
   readonly spots: Spot[] = [];
+  /** where the landmarks stand */
+  marks: CityData["landmarks"] | null = null;
+  /** the ground each landmark's piece is built on (see settleLandmarks) */
+  sites: Record<string, Site> = {};
+  /** where the street lamps' heads are: x, y, z */
+  readonly lamps: [number, number, number][] = [];
+  /** the old town's own roads, for traffic */
+  readonly roads: Road[] = [];
   /** Safat Square: where the crowd walks */
   square: Rect = { x0: -22, x1: 22, z0: 3, z1: 26 };
   /** the flagpole's foot */
@@ -117,11 +128,19 @@ export class City {
       return;
     }
     const r = rng(965);
+    this.marks = data.landmarks;
     this.streets(data);
     this.markings(data);
+    for (const rd of data.roads) {
+      const pts: [number, number][] = [];
+      for (let i = 0; i + 1 < rd.p.length; i += 2) pts.push([rd.p[i]!, rd.p[i + 1]!]);
+      const big = /motorway|trunk/.test(rd.k), mid = /primary|secondary/.test(rd.k);
+      if (pts.length > 1) this.roads.push({ pts, width: rd.w, lanes: Math.max(1, Math.round(rd.w / 3.6 / (rd.o ? 1 : 2))), oneWay: !!rd.o, kind: big ? "highway" : mid ? "main" : "street", speed: big ? 15 : mid ? 10 : 7, y: ROAD_Y });
+    }
+    this.sites = settleLandmarks(data.landmarks, this.roads, map ? (x, z) => map.coastAt(x, z) : null);
     this.buildings(data, r);
     this.landmarks(data, r);
-    for (const [x, z, kind] of data.palms) this.palms.push({ x: x!, y: PAVE_Y, z: z!, h: kind === 1 ? 4 + r() * 1.5 : 6.5 + r() * 3, kind: kind ?? 0 });
+    for (const [x, z, kind] of data.palms) if (!Object.values(this.sites).some(s => onSite(s, x!, z!, 0, 1))) this.palms.push({ x: x!, y: PAVE_Y, z: z!, h: kind === 1 ? 4 + r() * 1.5 : 6.5 + r() * 3, kind: kind ?? 0 });
     this.drawBlocks(this.blocks);
     this.drawTrees(r);
     this.drawLamps(data);
@@ -167,9 +186,9 @@ export class City {
       return pos;
     };
     const road = flatMesh(sf.road, ROAD_Y), walk = flatMesh(sf.walk, KERB_Y), lots = flatMesh(sf.lots, KERB_Y);
-    this.add(new THREE.Mesh(meshOf(road), worldMapped(asphalt(), 1 / 8, { roughness: 0.92 })), false);
-    this.add(new THREE.Mesh(meshOf(walk), worldMapped(pavingTexture([178, 172, 164], 32, "rgba(60,56,52,0.45)"), 0.5)), false);
-    this.add(new THREE.Mesh(meshOf(lots), worldMapped(pavingTexture([206, 190, 160], 64, "rgba(110,92,70,0.25)"), 0.25)), false);
+    this.add(new THREE.Mesh(meshOf(road), lit(worldMapped(asphalt(), 1 / 8, { roughness: 0.92 }), { wet: true })), false);
+    this.add(new THREE.Mesh(meshOf(walk), lit(worldMapped(pavingTexture([178, 172, 164], 32, "rgba(60,56,52,0.45)"), 0.5), { wet: true })), false);
+    this.add(new THREE.Mesh(meshOf(lots), lit(worldMapped(pavingTexture([206, 190, 160], 64, "rgba(110,92,70,0.25)"), 0.25))), false);
 
     // the kerbs: a face down to the road and a stone along the top (the raised side is on the left)
     const wall = (lines: number[][], y0: number, y1: number, cap: number) => {
@@ -254,6 +273,8 @@ export class City {
     const tanks: THREE.Matrix4[] = [], units: THREE.Matrix4[] = [];
     const q = new THREE.Quaternion();
     for (const [x, z, w, dd, yaw, floors, style, col] of d.buildings) {
+      // (the landmarks have their own ground)
+      if (Object.values(this.sites).some(s => onSite(s, x!, z!, Math.max(w!, dd!) * 0.4))) continue;
       const b: Block = { x: x!, z: z!, w: w!, d: dd!, yaw: yaw!, base: 0, top: floors! * FLOOR + 1, style: style!, color: (style === 1 ? GLASS : RENDER)[col! % 8]! };
       this.blocks.push(b);
       this.solid(b.x, b.z, b.w, b.d, 0, b.top, b.yaw);
@@ -299,14 +320,8 @@ export class City {
   // ---- landmarks ---------------------------------------------------------------------------------
 
   private landmarks(d: CityData, r: () => number): void {
-    const L = d.landmarks;
-    this.kuwaitTowers(L.towers[0], L.towers[1]);
-    this.hamra(L.hamra[0], L.hamra[1]);
-    this.liberation(L.liberation[0], L.liberation[1]);
-    this.mosque(L.mosque[0], L.mosque[1]);
-    this.seifPalace(L.seif[0], L.seif[1]);
-    this.assembly(L.assembly[0], L.assembly[1]);
-    this.safat(L.safat[0], L.safat[1], r);
+    // (the towers, the mosque, the palace and the Assembly are built from the kit: see Metro)
+    this.safat(d.landmarks.safat[0], d.landmarks.safat[1], r);
   }
 
   private plaza(x: number, z: number, r: number, y = KERB_Y + 0.006): void {
@@ -315,92 +330,11 @@ export class City {
     this.add(m, false);
   }
 
-  /** Three needles, two of them carrying spheres covered in blue and green discs. */
-  private kuwaitTowers(x: number, z: number): void {
-    const white = new THREE.MeshStandardMaterial({ color: "#eef0f2", roughness: 0.5, metalness: 0.1 });
-    const seq = new THREE.MeshStandardMaterial({ map: sequinTexture(), roughness: 0.35, metalness: 0.45 });
-    const y0 = Math.max(this.ground0(x, z), 0);
-    this.plaza(x, z, 30, y0 + KERB_Y + 0.006);
-    const tower = (ox: number, oz: number, h: number, rb: number, rt: number, spheres: [number, number][]) => {
-      const tx = x + ox, tz = z + oz;
-      this.add(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 24), white)).position.set(tx, y0 + h / 2, tz);
-      for (const [at, rad] of spheres) this.add(new THREE.Mesh(new THREE.SphereGeometry(rad, 40, 28), seq)).position.set(tx, y0 + at, tz);
-      this.solid(tx, tz, rb * 2, rb * 2, y0, y0 + h, 0);
-    };
-    tower(0, 0, 130, 3.4, 0.5, [[70, 13], [100, 7.5]]);
-    tower(-12, 12, 100, 2.8, 0.45, [[56, 10.5]]);
-    tower(13, 9, 62, 1.6, 0.25, []);
-  }
 
-  /** Al Hamra Tower: a tall tower of pale stone and glass, turning a little as it rises. */
-  private hamra(x: number, z: number): void {
-    const levels = 8, each = 9 * FLOOR;
-    for (let k = 0; k < levels; k++) {
-      const s = 30 - k * 1.6;
-      this.blocks.push({ x, z, w: s, d: s, yaw: 0.35 + k * 0.06, base: k * each, top: (k + 1) * each, style: k % 2 ? 1 : 0, color: k % 2 ? "#9fb2bf" : "#ddd3c0" });
-    }
-    this.solid(x, z, 30, 30, 0, levels * each, 0.35);
-  }
 
-  /** Liberation Tower: a tall shaft with a viewing bulb, and its mast. */
-  private liberation(x: number, z: number): void {
-    const stone = new THREE.MeshStandardMaterial({ color: "#d9d4c8", roughness: 0.6 });
-    const glass = new THREE.MeshStandardMaterial({ color: "#5d7686", roughness: 0.15, metalness: 0.6 });
-    this.add(new THREE.Mesh(new THREE.CylinderGeometry(3.2, 8, 150, 6), stone)).position.set(x, 75, z);
-    this.add(new THREE.Mesh(new THREE.CylinderGeometry(11, 7, 12, 24), glass)).position.set(x, 118, z);
-    this.add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.2, 40, 8), stone)).position.set(x, 170, z);
-    this.solid(x, z, 14, 14, 0, 150, 0);
-  }
 
-  /** The Grand Mosque: a big square hall under a dome, and its minaret. */
-  private mosque(cx: number, cz: number): void {
-    const s = 40, hall = 12;
-    const stone = new THREE.MeshStandardMaterial({ color: "#efe6d2", roughness: 0.85 });
-    this.add(new THREE.Mesh(new THREE.BoxGeometry(s, hall, s), stone)).position.set(cx, hall / 2, cz);
-    this.solid(cx, cz, s, s, 0, hall, 0);
-    const dark = new THREE.MeshStandardMaterial({ color: "#3b3328", roughness: 0.7 });
-    for (let k = 0; k < 7; k++) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const along = -s / 2 + 4 + k * ((s - 8) / 6);
-      const body = this.add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, 0.2), dark), false);
-      body.position.set(cx + (nx ? nx * (s / 2 + 0.02) : along), 5, cz + (nz ? nz * (s / 2 + 0.02) : along));
-      if (nx) body.rotation.y = Math.PI / 2;
-    }
-    const domeMat = new THREE.MeshStandardMaterial({ color: "#3f8f8c", roughness: 0.35, metalness: 0.35 });
-    this.add(new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 2.5, 40), stone)).position.set(cx, hall + 1.25, cz);
-    const dome = this.add(new THREE.Mesh(new THREE.SphereGeometry(11.6, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), domeMat));
-    dome.position.set(cx, hall + 2.5, cz);
-    dome.scale.y = 1.15;
-    this.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 3, 8), new THREE.MeshStandardMaterial({ color: "#d4a62a", metalness: 0.9, roughness: 0.3 }))).position.set(cx, hall + 2.5 + 11.6 * 1.15 + 1.4, cz);
-    const mx = cx + s / 2 + 4, mz = cz - s / 2 - 4, mh = 44;
-    this.add(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2, mh, 20), stone)).position.set(mx, mh / 2, mz);
-    this.add(new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.3, 0.8, 20), stone)).position.set(mx, mh - 9, mz);
-    this.add(new THREE.Mesh(new THREE.ConeGeometry(1.7, 5.5, 20), domeMat)).position.set(mx, mh + 2.75, mz);
-    this.solid(mx, mz, 4, 4, 0, mh, 0);
-  }
 
-  /** Seif Palace: low white wings round a courtyard, and its clock tower with a golden dome. */
-  private seifPalace(x: number, z: number): void {
-    const white = new THREE.MeshStandardMaterial({ color: "#f1ede4", roughness: 0.8 });
-    for (const [ox, oz, w, d] of [[0, -16, 50, 10], [0, 16, 50, 10], [-20, 0, 10, 22], [20, 0, 10, 22]] as const) {
-      this.add(new THREE.Mesh(new THREE.BoxGeometry(w, 8, d), white)).position.set(x + ox, 4, z + oz);
-      this.solid(x + ox, z + oz, w, d, 0, 8, 0);
-    }
-    this.add(new THREE.Mesh(new THREE.BoxGeometry(6, 26, 6), white)).position.set(x + 20, 13, z - 16);
-    this.solid(x + 20, z - 16, 6, 6, 0, 26, 0);
-    const gold = new THREE.MeshStandardMaterial({ color: "#d8ad3a", metalness: 0.85, roughness: 0.3 });
-    this.add(new THREE.Mesh(new THREE.SphereGeometry(3.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), gold)).position.set(x + 20, 26, z - 16);
-    this.add(new THREE.Mesh(new THREE.CircleGeometry(1.6, 24), new THREE.MeshStandardMaterial({ color: "#20242a" })), false).position.set(x + 20, 22, z - 16 + 3.02);
-  }
 
-  /** The National Assembly: a long white building under a sweeping roof. */
-  private assembly(x: number, z: number): void {
-    const white = new THREE.MeshStandardMaterial({ color: "#f3f1ec", roughness: 0.7, side: THREE.DoubleSide });
-    this.add(new THREE.Mesh(new THREE.BoxGeometry(56, 10, 30), white)).position.set(x, 5, z);
-    this.solid(x, z, 56, 30, 0, 10, 0);
-    const roof = this.add(new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 62, 32, 1, true, Math.PI * 0.15, Math.PI * 0.7), white));
-    roof.rotation.z = Math.PI / 2;
-    roof.position.set(x, 1, z);
-  }
 
   /** Safat Square: paving, palms in planters round it, benches, the flag in the middle. */
   private safat(x: number, z: number, r: () => number): void {
@@ -468,6 +402,9 @@ export class City {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
     const mat = new THREE.MeshStandardMaterial({ color: "#c8ccd0", roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide });
     const single = d.lamps.filter(l => !l[4]), double = d.lamps.filter(l => l[4]);
+    // the lamps' heads, lit at night
+    const glow = lit(new THREE.MeshStandardMaterial({ color: "#3a352c", emissive: "#ffd9a0", emissiveIntensity: 3.2 }), { lamp: true });
+    const head = new THREE.BoxGeometry(0.62, 0.05, 0.22).translate(1.75, 8.73, 0), heads = mergeAll([head.clone().toNonIndexed(), head.clone().scale(-1, 1, 1).toNonIndexed()]);
     const mirrored = lampGeometry().scale(-1, 1, 1);
     const pair = mergeAll([lampGeometry(), mirrored]);
     for (const [list, geo] of [[single, lampGeometry()], [double, pair]] as const) {
@@ -475,6 +412,12 @@ export class City {
       const m = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach(([x, z, dx, dz], i) => m.setMatrixAt(i, m4.compose(new THREE.Vector3(x!, PAVE_Y, z!), q.setFromAxisAngle(this.up, Math.atan2(-dz!, dx!)), one)));
       this.add(m);
+      const hm = new THREE.InstancedMesh(geo === pair ? heads : head.clone().toNonIndexed(), glow, list.length);
+      list.forEach(([x, z, dx, dz], i) => {
+        hm.setMatrixAt(i, m4.compose(new THREE.Vector3(x!, PAVE_Y, z!), q.setFromAxisAngle(this.up, Math.atan2(-dz!, dx!)), one));
+        this.lamps.push([x! + dx! * 1.6, 8.6, z! + dz! * 1.6]);
+      });
+      this.add(hm, false);
     }
   }
 
@@ -537,6 +480,23 @@ export class City {
     const half = (y1 - y0) / 2;
     const q = new THREE.Quaternion().setFromAxisAngle(this.up, yaw);
     this.world.addBox({ x: w, y: y1 - y0, z: d }, { x, y: y0 + half, z }, { friction: 0.8, rotation: { x: q.x, y: q.y, z: q.z, w: q.w } });
+    this.sensed(x, z, w, d, y0, y1, yaw);
+  }
+
+  /**
+   * Many solid boxes at once (a district's houses and walls): one body for the lot, and each box
+   * known to the feet, the hands and the camera like any of the city's own.
+   */
+  addSolids(list: { x: number; z: number; w: number; d: number; y0: number; y1: number; yaw: number }[]): void {
+    const ok = list.filter(b => b.w > 0.02 && b.d > 0.02 && b.y1 - b.y0 > 0.02);
+    if (!ok.length) return;
+    this.world.addBoxes(ok.map(b => ({ size: { x: b.w, y: b.y1 - b.y0, z: b.d }, pos: { x: b.x, y: (b.y0 + b.y1) / 2, z: b.z }, yaw: b.yaw })), { friction: 0.8 });
+    for (const b of ok) this.sensed(b.x, b.z, b.w, b.d, b.y0, b.y1, b.yaw);
+  }
+
+  /** a box the probes know about (its body is made by the caller) */
+  private sensed(x: number, z: number, w: number, d: number, y0: number, y1: number, yaw: number): void {
+    const half = (y1 - y0) / 2;
     const k = this.boxes.length;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     this.boxes.push({ cx: x, cy: y0 + half, cz: z, hx: w / 2, hy: half, hz: d / 2, c, s });

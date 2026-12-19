@@ -72,6 +72,8 @@ export class PhoneUI {
   /** asked to put the phone away (back from the home screen) */
   onClose: (() => void) | null = null;
   private home!: View;
+  /** the hour the phone's clock shows, 0 … 24 (the game's own time of day, when it's given one) */
+  hour: () => number = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 
   constructor() {
     const temp = KUWAIT_C[new Date().getMonth()];
@@ -90,8 +92,8 @@ export class PhoneUI {
 
   /** Once a second or so: the clock. */
   tick(): void {
-    const d = new Date();
-    const t = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "am" : "pm"}`;
+    const hours = this.hour(), hh = Math.floor(hours), mm = Math.floor((hours - hh) * 60);
+    const t = `${hh % 12 || 12}:${String(mm).padStart(2, "0")} ${hh < 12 ? "am" : "pm"}`;
     if (this.clock.textContent !== t) this.clock.textContent = t;
   }
 
@@ -320,7 +322,7 @@ export class PhoneUI {
 
   private bankHome(): View {
     const s = this.bank.state;
-    const hour = new Date().getHours();
+    const hour = this.hour();
     const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
     const card = (id: AccountId) => h("div", { class: `bank-card ${id}` }, h("div", { class: "bank-card-name" }, ACCOUNT_NAMES[id]), this.kwd(s.balances[id], "bank-card-amt"));
     const day = (t: number) => {

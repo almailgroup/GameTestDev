@@ -120,6 +120,23 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   Road, street lamps, and the landmarks where they really are: the Kuwait Towers, Al Hamra Tower,
   Liberation Tower, the Grand Mosque, Seif Palace, the National Assembly and Safat Square (the flag
   and the crowd). Every building is solid: you can bump into it and climb onto low ones.
+- **The rest of the city, the desert, and the sky** (the details are in [`docs/WORLD.md`](docs/WORLD.md)):
+  - **Greater Kuwait City** round the old town: the Ring Roads (1st to 7th) crossed by the radial
+    highways (Fahaheel Expressway 30, King Fahd Road 40, Riyadh Street 50, Airport Road 55, Ghazali
+    Road 60), with gantry signs in Arabic and English, roundabouts, footbridges, speed cameras and
+    bus shelters. Between them: numbered blocks of walled villas (each with a mosque, a pocket park
+    and a corner grocery), a co-op centre per district, the apartment streets of Hawalli and
+    Salmiya, Shuwaikh's industrial grid, Souk Al-Mubarakiya's alleys, malls, fuel stations, the
+    Gulf Road's corniche and the causeway across the bay.
+  - **Traffic:** white SUVs and pickups, vans, sedans, taxis, delivery bikes and buses in three
+    liveries drive the roads, keep their lanes and distance, and stop for you.
+  - **The desert:** gravel plains, dune fields, the Mutla escarpment and coastal salt flats, with
+    winter camps, farms, camel pens, oil fields (flares burning at night), pylon lines, pipelines
+    and beach chalets.
+  - **A 24-hour day and weather:** one clock moves the sun and moon, the sky's colours, raymarched
+    clouds and their shadows on the ground, and every light in the city. Weather is clear summer,
+    a winter rain front or a dust storm (toz). The panel's "Sky and weather" section sets the hour,
+    the day's length and the weather; so does the address: `?time=18.2&weather=toz&day=0`.
 - **Playtest tools** in the side panel: jump to any place in the city, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
@@ -216,6 +233,11 @@ Then open <http://localhost:5181>.
 | `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
+| `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights |
+| `src/world/kit/` | The building kit (`Kit.ts`) and the pieces made with it (`lib/`): homes, shops, landmarks, props, industry, desert |
+| `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
+| `src/world/traffic/` | Vehicles and the traffic that drives the roads |
+| `kit.html` | In development: every kit piece on a turntable (`kit.html?item=homes.villa&night=1`) |
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |

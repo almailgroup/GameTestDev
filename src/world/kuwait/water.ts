@@ -1,7 +1,11 @@
 import * as THREE from "three";
 
 /** The sky's colours (the fog fades to the horizon's). */
-export const SKY = { top: new THREE.Color("#4f86c6"), horizon: new THREE.Color("#cfdde8"), sun: new THREE.Vector3(0.45, 0.62, 0.38).normalize() };
+export const SKY = {
+  top: new THREE.Color("#4f86c6"), horizon: new THREE.Color("#cfdde8"), sun: new THREE.Vector3(0.45, 0.62, 0.38).normalize(),
+  /** the sun's (or moon's) light on the sea */
+  sunColor: new THREE.Color().setRGB(1, 0.96, 0.88, THREE.SRGBColorSpace).multiplyScalar(1.35),
+};
 
 /** sRGB 0-1 values (as Unity's material inspector shows them) to a linear colour */
 const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -41,6 +45,9 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
     // each wave: direction x, z, steepness 0-1, wavelength in metres (the Tropical preset)
     waves: { value: [new THREE.Vector4(1, 0, 0.2, 12), new THREE.Vector4(0.6, 0.8, 0.15, 7), new THREE.Vector4(-0.4, 0.9, 0.1, 4), new THREE.Vector4(0.9, -0.3, 0.08, 2.5)] },
   }]);
+  // (the sky's colours are shared, so the sea changes with the hour)
+  uniforms.sunDir!.value = SKY.sun; uniforms.sunColor!.value = SKY.sunColor;
+  uniforms.skyTop!.value = SKY.top; uniforms.skyHorizon!.value = SKY.horizon;
   uniforms.ground!.value = tex(height);
   uniforms.coast!.value = tex(coast);
   uniforms.normalMap!.value = waterTexture("water-normal.png");
@@ -265,39 +272,4 @@ let causticsTex: THREE.Texture | null = null;
 /** The caustics picture (light the waves focus on the seabed), shared with the ground's shader. */
 export function caustics(): THREE.Texture {
   return causticsTex ??= waterTexture("caustics.png");
-}
-
-/** A sky dome: deep blue overhead fading to a hazy horizon, with a glow round the sun. */
-export function makeSky(): THREE.Mesh {
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: { top: { value: SKY.top }, horizon: { value: SKY.horizon }, sunDir: { value: SKY.sun } },
-    vertexShader: /* glsl */ `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_Position = p.xyww;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 top, horizon, sunDir;
-      varying vec3 vDir;
-      void main() {
-        float h = clamp(vDir.y, 0.0, 1.0);
-        vec3 c = mix(horizon, top, pow(h, 0.55));
-        float s = max(dot(normalize(vDir), sunDir), 0.0);
-        c += vec3(1.0, 0.93, 0.8) * (pow(s, 900.0) * 4.0 + pow(s, 12.0) * 0.18);
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), mat);
-  sky.scale.setScalar(9000);
-  sky.frustumCulled = false;
-  sky.renderOrder = -1;
-  sky.name = "sky";
-  // follows the camera (see KuwaitMap's users), so it's always round you
-  sky.onBeforeRender = (_r, _s, camera) => { sky.position.copy(camera.position); sky.updateMatrixWorld(); };
-  return sky;
 }

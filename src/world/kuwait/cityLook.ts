@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lit } from "../env/shared";
 
 /**
  * How Kuwait City looks: its materials (asphalt with lane markings, paving, the buildings' facades
@@ -169,10 +170,17 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
         vec3 pane = mix(vec3(0.13, 0.17, 0.21), vec3(0.32, 0.45, 0.55) + 0.06 * sin(vWP.y * 0.07), glass);
         pane = mix(pane, vec3(0.2, 0.17, 0.13), screens * step(0.5, fl) * 0.6);
         diffuseColor.rgb = mix(diffuseColor.rgb, pane, gWin);`)
+      // at night some windows are lit (the shops along the street nearly all, the flats above here and there)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        { float bay = glass > 0.5 ? floor(u / 4.8) : floor(u / (fl < 0.5 ? 4.4 : 3.1));
+          float hsh = fract(sin(dot(vec2(bay, fl) + floor(vWP.xz / 40.0), vec2(127.1, 311.7))) * 43758.5453);
+          float on = step(hsh, fl < 0.5 ? 0.82 : 0.3);
+          vec3 glow = mix(vec3(1.0, 0.8, 0.52), vec3(0.72, 0.86, 1.0), step(0.78, fract(hsh * 7.3)));
+          totalEmissiveRadiance += glow * gWin * on * uEnvNight * (fl < 0.5 ? 1.5 : 0.85); }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, gWin);")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.55, gWin * 0.6);");
   };
-  return m;
+  return lit(m);
 }
 
 /** A unit box with its base at y = 0 (scaled per instance into buildings, kerbs, tanks). */

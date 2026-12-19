@@ -10,6 +10,7 @@ import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
 import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
 import type { RayProbe } from "./engine/player/Mantle";
 import { Player, START } from "./engine/player/Player";
+import { CityLife } from "./playground/crowd/CityLife";
 import { bodyZone, Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
 import { Hud } from "./playground/debug/Hud";
 import { PhysicsView } from "./playground/debug/PhysicsView";
@@ -20,10 +21,15 @@ import { BALLS, Balls } from "./playground/world/balls";
 import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { City } from "./world/kuwait/City";
-import { buildDaylight } from "./world/kuwait/daylight";
+import { Environment } from "./world/env/Environment";
+import { NightLights } from "./world/env/NightLights";
+import { Metro } from "./world/kuwait/metro/Metro";
+import { levelOutskirts, Outskirts } from "./world/kuwait/Outskirts";
+import { Traffic } from "./world/traffic/Traffic";
+import { splitAtJunctions } from "./world/traffic/roadnet";
+import { createSkyTools } from "./playground/ui/skytools";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
-import { SKY } from "./world/kuwait/water";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -54,7 +60,7 @@ stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
-const daylight = buildDaylight(scene);
+const env = new Environment(scene, renderer, camera);
 
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
@@ -73,12 +79,26 @@ async function start(): Promise<void> {
 
   // Nation 965's map: Kuwait (40 times smaller than real), and Kuwait City (4 times smaller) in its
   // own area 15 km east of it; the map's Kuwait City mark takes you there
+  levelOutskirts();
   const [kuwait, cityGround] = await Promise.all([
     KuwaitMap.load(scene, world, renderer),
     KuwaitMap.load(scene, world, renderer, "city-ground"),
   ]);
   status.textContent = "Building Kuwait City…";
   const course = await City.load(scene, world, cityGround);
+  // Greater Kuwait City round the old town: the ring roads, the districts, the coast, and its traffic
+  status.textContent = "Building the ring roads and the districts…";
+  await new Promise(r => setTimeout(r));
+  const metro = cityGround && course.marks ? new Metro(scene, cityGround, list => course.addSolids(list), course.sites, import.meta.env.DEV, course.roads) : null;
+  const traffic = metro ? new Traffic(scene, splitAtJunctions([...course.roads, ...metro.roads]), { world, max: 90 }) : null;
+  const outskirts = kuwait ? new Outskirts(scene, kuwait, world) : null;
+  if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
+  const lamps = new NightLights(scene);
+  lamps.add(course.lamps);
+  if (metro) {
+    lamps.add(metro.lamps);
+    for (const s of metro.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, 0.4, s.z), heading: s.heading });
+  }
   // The ground under a point, and what a ray meets: the city's (its buildings, kerbs and paving)
   // inside its own area, the country's ground outside it (the city knows nothing of that, so out
   // there the feet had no ground to plant on, and someone knocked over none to brace against).
@@ -104,8 +124,6 @@ async function start(): Promise<void> {
     camera.far = 9000;
     camera.near = 0.08;
     camera.updateProjectionMatrix();
-    scene.background = SKY.horizon.clone();
-    scene.fog = new THREE.Fog(SKY.horizon.clone(), 320, 4200);
   }
   // which area you're in: only it is drawn (the city's fog is closer: its ground ends 1.2 km out)
   let inCity: boolean | null = null;
@@ -116,6 +134,8 @@ async function start(): Promise<void> {
     inCity = city;
     if (kuwait) kuwait.visible = !city;
     if (cityGround) cityGround.visible = city;
+    if (outskirts) outskirts.kit.group.visible = !city;
+    if (metro) metro.group.visible = city;
     fogBase.near = city ? 260 : 320;
     fogBase.far = city ? 1900 : 4200;
     if (hover) hover.map = (city ? cityGround : kuwait) ?? hover.map;
@@ -144,6 +164,15 @@ async function start(): Promise<void> {
   crowd.reflexes = settings.reflexes;
   let crowdSeed = 1;
   crowd.fill(30, crowdSeed);
+  // everyday life: in the city they keep round the player wherever they go, each with something to do
+  const life = cityGround ? new CityLife(crowd, {
+    ground: groundAt, sense: senseAt, floor: floorAt, traffic,
+    land: (x, z) => cityGround.coastAt(x, z) > 1.5,
+    paved: (x, z) => course.groundTop(x, z) > cityGround.heightAt(x, z) + 0.1,
+  }) : null;
+  life?.add(course.roads);
+  life?.addSquare(course.square);
+  if (metro) life?.add(metro.roads, metro.hangouts);
 
   const input = new Input(renderer.domElement);
   const follow = new FollowCamera(camera, settings.camera);
@@ -153,6 +182,8 @@ async function start(): Promise<void> {
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
   const phone = new Phone(scene, stage);
   phone.renderer = renderer;
+  // (the phone keeps the world's time, not the player's)
+  phone.ui.hour = () => env.timeOfDay;
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
 
@@ -254,7 +285,7 @@ async function start(): Promise<void> {
     newCrowd() { choose(player.character, null); crowdSeed++; crowd.fill(crowd.people.length || 30, crowdSeed); panel.setLinedUp(false); },
     lineUp() { crowd.lineUp(); panel.setLinedUp(crowd.linedUp); },
     backToYou() { choose(player.character, null); },
-  }, tools.sections);
+  }, [createSkyTools(env), ...tools.sections]);
 
   const showChosen = () => {
     // (the panel's clip choice starts again with whoever it shows)
@@ -335,7 +366,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { phone, input, player, world, course, crowd, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { env, metro, traffic, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
 
   // a controller coming or going
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
@@ -536,13 +567,16 @@ async function start(): Promise<void> {
     const alt = hover?.active ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
-    if (scene.fog instanceof THREE.Fog) { scene.fog.near = fogBase.near + alt * 2; scene.fog.far = fogBase.far + alt * 5; }
+    const reach = fogBase.far + alt * 5;
     phone.pin(camera);
     const cp = chosen.c.root.position;
     ring.position.set(cp.x, cp.y + 0.01, cp.z);
     ring.visible = !!chosen.walker;
-    // keep the sun's shadows around the player
-    daylight.follow(p);
+    // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
+    env.update(paused ? 0 : raw * timeScale, p, reach);
+    lamps.update(raw, p, env.night);
+    if (inCity) traffic?.update(animDt, p);
+    if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: area()?.stats });
@@ -557,6 +591,8 @@ async function start(): Promise<void> {
     let inView = 0;
     for (const w of crowd.people) if (w.c.cullTo(viewFrustum)) inView++;
     peopleInView = inView;
+    if (inCity) metro?.update(camera.position); else outskirts?.update(camera.position);
+    env.render(real);
     renderer.render(scene, camera);
     input.endFrame();
 

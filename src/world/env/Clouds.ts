@@ -1,0 +1,211 @@
+import * as THREE from "three";
+import { ENV } from "./shared";
+
+/** How finely the clouds are drawn: the steps along each ray, the steps towards the light, and the picture's size against the screen's. */
+export interface CloudQuality { steps: number; light: number; scale: number }
+export const CLOUD_QUALITY: Record<"low" | "medium" | "high", CloudQuality> = {
+  low: { steps: 16, light: 3, scale: 0.25 },
+  medium: { steps: 32, light: 5, scale: 0.5 },
+  high: { steps: 48, light: 6, scale: 0.5 },
+};
+
+/** Where a cloud is, in shaders: `cloudCover(xz)` 0 … 1 from the weather map (the ground's shadows use the same). */
+export const COVER_GLSL = /* glsl */ `
+  float cloudCover(vec2 xz) {
+    float w = texture2D(uWeatherTex, xz * uCloudMap.z + uCloudMap.xy).r;
+    return smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, w);
+  }`;
+
+const VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+const FRAG = /* glsl */ `
+  precision highp sampler3D;
+  uniform sampler3D uNoise;
+  uniform sampler2D uWeatherTex, uHistory;
+  uniform vec4 uCloudMap, uSlab;
+  uniform vec3 uWind, uLightDir, uLightCol, uAmbTop, uAmbBot, uHaze, uTint, uCamPos;
+  uniform mat4 uProjInv, uCamWorld, uPrevVP;
+  uniform float uFrame, uHazeDist, uBlend, uFade;
+  varying vec2 vUv;
+  const float SIGMA = 0.012, MAXD = 42000.0;
+  ${COVER_GLSL}
+
+  // how thick the cloud is at a point (0: clear air); "rough" skips the fine fraying, for the light's steps
+  float density(vec3 p, bool rough) {
+    float h = (p.y - uSlab.x) / uSlab.y;
+    if (h <= 0.0 || h >= 1.0) return 0.0;
+    float cv = cloudCover(p.xz);
+    if (cv < 0.004) return 0.0;
+    // flat undersides; tops that billow higher the thicker the cover
+    float top = mix(0.4, 1.0, cv);
+    float prof = smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(top * 0.5, top, h));
+    vec3 q = p + uWind;
+    q.xz = mat2(0.7071, -0.7071, 0.7071, 0.7071) * q.xz;
+    // (thin high cloud is combed out along the wind)
+    vec3 sc = mix(vec3(1.0 / 2600.0), vec3(1.0 / 6400.0, 1.0 / 900.0, 1.0 / 1300.0), uSlab.w);
+    float shape = texture(uNoise, q * sc).r;
+    float k = 0.82 * cv;
+    float d = clamp((shape - (1.0 - k)) / k, 0.0, 1.0) * prof;
+    if (!rough && d > 0.0) {
+      float e = (1.0 - texture(uNoise, q * sc * 5.3).g) * 0.42;
+      d = clamp((d - e) / (1.0 - e), 0.0, 1.0);
+    }
+    return d * uSlab.z;
+  }
+  float hg(float mu, float g) { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
+
+  void main() {
+    vec4 v = uProjInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+    vec3 rd = normalize((uCamWorld * vec4(v.xyz / v.w, 0.0)).xyz), ro = uCamPos;
+    vec4 res = vec4(0.0);
+    float t0 = (uSlab.x - ro.y) / rd.y, t1 = (uSlab.x + uSlab.y - ro.y) / rd.y;
+    float tn = max(min(t0, t1), 0.0), tf = max(t0, t1);
+    if (abs(rd.y) > 1e-4 && tf > 0.0 && tn < MAXD && uFade > 0.0) {
+      tf = min(min(tf, MAXD), tn + uSlab.y * 12.0);
+      // each ray starts a different part-step in (and differently each frame): no bands at few steps
+      float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 5.588238, vec2(0.06711056, 0.00583715))));
+      float dt = (tf - tn) / float(STEPS), t = tn + dt * n, T = 1.0, tsum = 0.0, wsum = 0.0;
+      float mu = dot(rd, uLightDir);
+      // the silver lining: light thrown forward through a thin edge, towards the eye
+      float phase = min(mix(hg(mu, 0.62), hg(mu, -0.28), 0.35), 5.0);
+      vec3 col = vec3(0.0);
+      for (int i = 0; i < STEPS; i++) {
+        vec3 p = ro + rd * t;
+        float d = density(p, false);
+        if (d > 0.002) {
+          // a short march towards the light: how much cloud shades this point
+          float ld = 0.0, ls = uSlab.y * 0.07;
+          vec3 lp = p;
+          for (int j = 0; j < LSTEPS; j++) { lp += uLightDir * ls; ld += density(lp, true) * ls; ls *= 1.6; }
+          float beer = exp(-ld * SIGMA);
+          float h = (p.y - uSlab.x) / uSlab.y;
+          vec3 lum = uLightCol * beer * mix(1.0, phase, 0.8) + mix(uAmbBot, uAmbTop, h);
+          float a = 1.0 - exp(-d * SIGMA * dt);
+          col += T * a * lum * uTint;
+          tsum += T * a * t; wsum += T * a;
+          T *= 1.0 - a;
+          if (T < 0.02) break;
+        }
+        t += dt;
+      }
+      float alpha = 1.0 - T;
+      if (wsum > 0.0) {
+        // far cloud sinks into the horizon's haze
+        float hz = 1.0 - exp(-pow(tsum / wsum / uHazeDist, 2.0));
+        col = mix(col, uHaze * alpha, hz);
+        alpha *= 1.0 - 0.5 * hz;
+      }
+      res = vec4(col, alpha) * uFade;
+    }
+    // the last frame's picture, looked up where this bit of sky was then, smooths the grain out
+    if (uBlend > 0.0) {
+      vec4 pc = uPrevVP * vec4(ro + rd * 30000.0, 1.0);
+      vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
+      if (pc.w > 0.0 && puv.x > 0.0 && puv.x < 1.0 && puv.y > 0.0 && puv.y < 1.0) res = mix(res, texture2D(uHistory, puv), uBlend);
+    }
+    gl_FragColor = res;
+  }`;
+
+/**
+ * The clouds: a slab of cloud over the world, drawn by stepping each sight line through it
+ * (the further in, the more light is soaked up: exp(−thickness × density), Beer-Lambert), with a
+ * short second march from each step towards the sun or moon for the cloud's own shadow and its
+ * silver lining. Drawn into a picture smaller than the screen, blended with the last frame's, and
+ * laid over the sky by the sky's shader.
+ */
+export class Clouds {
+  readonly uniforms = {
+    uNoise: { value: null as THREE.Data3DTexture | null },
+    uWeatherTex: ENV.weatherTex,
+    uHistory: { value: null as THREE.Texture | null },
+    uCloudMap: ENV.cloudMap,
+    /** the slab: its base's height, its thickness, how dense, and how wispy (0 heaped … 1 combed thin) */
+    uSlab: { value: new THREE.Vector4(900, 800, 1, 0) },
+    uWind: { value: new THREE.Vector3() },
+    uLightDir: { value: new THREE.Vector3(0, 1, 0) },
+    uLightCol: { value: new THREE.Color(1, 1, 1) },
+    uAmbTop: { value: new THREE.Color(0.5, 0.6, 0.8) },
+    uAmbBot: { value: new THREE.Color(0.3, 0.33, 0.4) },
+    uHaze: { value: new THREE.Color(0.8, 0.85, 0.9) },
+    uTint: { value: new THREE.Color(1, 1, 1) },
+    uCamPos: { value: new THREE.Vector3() },
+    uProjInv: { value: new THREE.Matrix4() },
+    uCamWorld: { value: new THREE.Matrix4() },
+    uPrevVP: { value: new THREE.Matrix4() },
+    uFrame: { value: 0 },
+    uHazeDist: { value: 16000 },
+    uBlend: { value: 0 },
+    uFade: { value: 1 },
+  };
+  private targets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
+  private flip = 0;
+  private readonly scene = new THREE.Scene();
+  private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly material: THREE.ShaderMaterial;
+  private readonly size = new THREE.Vector2();
+  private readonly vp = new THREE.Matrix4();
+  private fresh = true;
+  quality: CloudQuality;
+
+  constructor(noise: THREE.Data3DTexture, quality: CloudQuality) {
+    this.quality = quality;
+    this.uniforms.uNoise.value = noise;
+    this.material = new THREE.ShaderMaterial({
+      uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
+      defines: { STEPS: quality.steps, LSTEPS: quality.light },
+    });
+    const tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
+    tri.frustumCulled = false;
+    this.scene.add(tri);
+  }
+
+  setQuality(q: CloudQuality): void {
+    this.quality = q;
+    this.material.defines = { STEPS: q.steps, LSTEPS: q.light };
+    this.material.needsUpdate = true;
+    this.targets?.forEach(t => t.dispose());
+    this.targets = null;
+  }
+
+  /** the picture of the clouds as the camera sees them (colour already multiplied by its alpha) */
+  get texture(): THREE.Texture | null { return this.targets ? this.targets[this.flip]!.texture : null; }
+
+  /** Draw the clouds as `camera` sees them. */
+  render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, dt = 1 / 60): void {
+    renderer.getDrawingBufferSize(this.size);
+    const w = Math.max(64, Math.round(this.size.x * this.quality.scale)), h = Math.max(36, Math.round(this.size.y * this.quality.scale));
+    if (!this.targets || this.targets[0].width !== w || this.targets[0].height !== h) {
+      this.targets?.forEach(t => t.dispose());
+      const make = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.targets = [make(), make()];
+      this.fresh = true;
+    }
+    const u = this.uniforms;
+    const to = 1 - this.flip;
+    u.uHistory.value = this.targets[this.flip]!.texture;
+    // (the slower the frames, the less the last one is worth)
+    u.uBlend.value = this.fresh ? 0 : Math.pow(0.86, Math.min(8, dt * 60));
+    u.uCamPos.value.copy(camera.position);
+    u.uProjInv.value.copy(camera.projectionMatrixInverse);
+    u.uCamWorld.value.copy(camera.matrixWorld);
+    u.uFrame.value = (u.uFrame.value + 1) % 64;
+    const was = renderer.getRenderTarget(), auto = renderer.autoClear;
+    renderer.autoClear = true;
+    renderer.setRenderTarget(this.targets[to]!);
+    renderer.render(this.scene, this.cam);
+    renderer.setRenderTarget(was);
+    renderer.autoClear = auto;
+    this.flip = to;
+    this.fresh = false;
+    // where this frame's sky will be looked up from next frame
+    this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    u.uPrevVP.value.copy(this.vp);
+  }
+
+  dispose(): void {
+    this.targets?.forEach(t => t.dispose());
+    this.material.dispose();
+  }
+}
