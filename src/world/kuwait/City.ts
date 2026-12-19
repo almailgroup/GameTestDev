@@ -3,7 +3,7 @@ import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { RayHit, RayProbe } from "../../engine/player/Mantle";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { KuwaitMap } from "./KuwaitMap";
-import { facadeMaterial, lampGeometry, palmCrown, pavingTexture, sequinTexture, unitBox, worldMapped } from "./cityLook";
+import { facadeMaterial, lampGeometry, mergeAll, palmCrown, pavingTexture, sequinTexture, unitBox, worldMapped } from "./cityLook";
 
 /** city.json, built by tools/kuwait/build_city.py from OpenStreetMap (game metres) */
 export interface CityData {
@@ -15,9 +15,16 @@ export interface CityData {
   dashes: number[][];
   /** x, z, frontage, depth, yaw, floors, style (0 render, 1 glass, 2 screens), colour */
   buildings: number[][];
+  /** trees: x, z, kind (0 palm, 1 shade tree), only ever on sidewalks and medians */
   palms: number[][];
-  /** x, z, and which way its arm reaches (over the road) */
+  /** x, z, which way its arm reaches (over the road), and 1 for a double lamp down a median */
   lamps: number[][];
+  /**
+   * The street surfaces (polygons: outline then holes, x, z, x, z …): the asphalt, the sidewalks,
+   * and the plots behind them (raised to kerb height with the sidewalks); the kerbs (raised side on
+   * the left of each line; first 1 for a median's kerb), and the raised ground's other edges.
+   */
+  surface?: { road: number[][][]; walk: number[][][]; lots: number[][][]; kerbs: number[][]; edges: number[][] };
   landmarks: Record<"towers" | "hamra" | "liberation" | "mosque" | "seif" | "safat" | "souq" | "assembly", [number, number]>;
 }
 
@@ -28,8 +35,10 @@ interface Rect { x0: number; x1: number; z0: number; z1: number }
 interface Block { x: number; z: number; w: number; d: number; yaw: number; base: number; top: number; style: number; color: string }
 
 const FLOOR = 3.4;
-const ROAD_Y = 0.04;
-const PAVE_Y = 0.02;
+const ROAD_Y = 0.02;
+/** the sidewalks', medians' and plots' height: a 15 cm kerb above the road */
+const KERB_Y = 0.17;
+const PAVE_Y = KERB_Y;
 /** how big a cell of the lookup grid of solids is, m */
 const CELL = 16;
 /** how far round the camera's target the camera's solids are kept, m */
@@ -84,7 +93,10 @@ export class City {
   private readonly proxyGeo = new THREE.BoxGeometry(1, 1, 1);
   private readonly lastFocus = new THREE.Vector3(Infinity, 0, 0);
   private readonly up = new THREE.Vector3(0, 1, 0);
-  private readonly palms: { x: number; y: number; z: number; h: number }[] = [];
+  private readonly palms: { x: number; y: number; z: number; h: number; kind: number }[] = [];
+  /** the raised ground (sidewalks, medians, plots), for the feet: its triangles, by 8 m cell */
+  private readonly raised = new Map<string, number[]>();
+  private raisedTris: number[] = [];
   private readonly blocks: Block[] = [];
 
   static async load(scene: THREE.Scene, world: PhysicsWorld, map: KuwaitMap | null): Promise<City> {
@@ -105,11 +117,11 @@ export class City {
       return;
     }
     const r = rng(965);
-    this.pavement(data);
-    this.roads(data);
+    this.streets(data);
+    this.markings(data);
     this.buildings(data, r);
     this.landmarks(data, r);
-    for (const [x, z] of data.palms) this.palms.push({ x: x!, y: PAVE_Y, z: z!, h: 6.5 + r() * 3 });
+    for (const [x, z, kind] of data.palms) this.palms.push({ x: x!, y: PAVE_Y, z: z!, h: kind === 1 ? 4 + r() * 1.5 : 6.5 + r() * 3, kind: kind ?? 0 });
     this.drawBlocks(this.blocks);
     this.drawTrees(r);
     this.drawLamps(data);
@@ -133,57 +145,99 @@ export class City {
 
   // ---- the ground: pavement over the city's land, roads on it ---------------------------------
 
-  /** Paving over the city's land, back from the shore (8 m squares, where the ground is flat). */
-  private pavement(d: CityData): void {
-    const [x0, z0, x1, z1] = d.rect, S = 8;
-    const pos: number[] = [];
-    for (let x = x0; x < x1; x += S) for (let z = z0; z < z1; z += S) {
-      if (Math.min(this.coast(x, z), this.coast(x + S, z), this.coast(x, z + S), this.coast(x + S, z + S)) < 9) continue;
-      upTri(pos, PAVE_Y, x, z, x, z + S, x + S, z + S);
-      upTri(pos, PAVE_Y, x, z, x + S, z + S, x + S, z);
+  /**
+   * The streets: asphalt between raised sidewalks and medians (a 15 cm kerb, painted black and yellow
+   * round the medians), and the plots behind the sidewalks at the same height; all of it solid to
+   * walk on, so you step up onto a kerb and down off it.
+   */
+  private streets(d: CityData): void {
+    const sf = d.surface;
+    if (!sf) return;
+    const flatMesh = (polys: number[][][], y: number): number[] => {
+      const pos: number[] = [];
+      const pts = (f: number[]) => { const out: THREE.Vector2[] = []; for (let i = 0; i < f.length; i += 2) out.push(new THREE.Vector2(f[i]!, f[i + 1]!)); return out; };
+      for (const rings of polys) {
+        const outer = pts(rings[0]!), holes = rings.slice(1).map(pts);
+        const all = outer.concat(...holes);
+        for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(outer, holes)) {
+          const A = all[a!]!, B = all[b!]!, C = all[c!]!;
+          upTri(pos, y, A.x, A.y, B.x, B.y, C.x, C.y);
+        }
+      }
+      return pos;
+    };
+    const road = flatMesh(sf.road, ROAD_Y), walk = flatMesh(sf.walk, KERB_Y), lots = flatMesh(sf.lots, KERB_Y);
+    this.add(new THREE.Mesh(meshOf(road), worldMapped(asphalt(), 1 / 8, { roughness: 0.92 })), false);
+    this.add(new THREE.Mesh(meshOf(walk), worldMapped(pavingTexture([178, 172, 164], 32, "rgba(60,56,52,0.45)"), 0.5)), false);
+    this.add(new THREE.Mesh(meshOf(lots), worldMapped(pavingTexture([206, 190, 160], 64, "rgba(110,92,70,0.25)"), 0.25)), false);
+
+    // the kerbs: a face down to the road and a stone along the top (the raised side is on the left)
+    const wall = (lines: number[][], y0: number, y1: number, cap: number) => {
+      const pos: number[] = [], uv: number[] = [], top: number[] = [];
+      for (const f of lines) {
+        let u = 0;
+        for (let i = 0; i + 3 < f.length; i += 2) {
+          const ax = f[i]!, az = f[i + 1]!, bx = f[i + 2]!, bz = f[i + 3]!;
+          const L = Math.hypot(bx - ax, bz - az);
+          if (L < 1e-4) continue;
+          pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
+          uv.push(u, 0, u + L, 0, u + L, 1, u, 0, u + L, 1, u, 1);
+          u += L;
+          if (cap > 0) {
+            const lx = (-(bz - az) / L) * cap, lz = ((bx - ax) / L) * cap;
+            upTri(top, y1 + 0.003, ax, az, bx, bz, bx + lx, bz + lz);
+            upTri(top, y1 + 0.003, ax, az, bx + lx, bz + lz, ax + lx, az + lz);
+          }
+        }
+      }
+      const g = meshOf(pos);
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      return { g, top, pos };
+    };
+    const walkKerbs = wall(sf.kerbs.filter(k => k[0] === 0).map(k => k.slice(1)), ROAD_Y - 0.02, KERB_Y, 0.25);
+    const medianKerbs = wall(sf.kerbs.filter(k => k[0] === 1).map(k => k.slice(1)), ROAD_Y - 0.02, KERB_Y, 0.25);
+    const edges = wall(sf.edges, -0.4, KERB_Y, 0);
+    this.add(new THREE.Mesh(walkKerbs.g, new THREE.MeshStandardMaterial({ color: "#c9c6bf", roughness: 0.85, side: THREE.DoubleSide })), false);
+    this.add(new THREE.Mesh(medianKerbs.g, new THREE.MeshStandardMaterial({ map: kerbStripes(), roughness: 0.8, side: THREE.DoubleSide })), false);
+    this.add(new THREE.Mesh(edges.g, new THREE.MeshStandardMaterial({ color: "#bfb39c", roughness: 0.9, side: THREE.DoubleSide })), false);
+    this.add(new THREE.Mesh(meshOf([...walkKerbs.top, ...medianKerbs.top]), new THREE.MeshStandardMaterial({ color: "#d6d3cc", roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1 })), false);
+
+    // solid: the raised ground and its kerbs (the road is the ground itself)
+    const tops = [...walk, ...lots];
+    this.world.addMesh([...tops, ...walkKerbs.pos, ...medianKerbs.pos, ...edges.pos], { friction: 0.8 });
+    // and a lookup of the raised ground, for the feet
+    this.raisedTris = tops;
+    for (let t = 0; t < tops.length; t += 9) {
+      const x0 = Math.min(tops[t]!, tops[t + 3]!, tops[t + 6]!), x1 = Math.max(tops[t]!, tops[t + 3]!, tops[t + 6]!);
+      const z0 = Math.min(tops[t + 2]!, tops[t + 5]!, tops[t + 8]!), z1 = Math.max(tops[t + 2]!, tops[t + 5]!, tops[t + 8]!);
+      for (let i = Math.floor(x0 / 8); i <= Math.floor(x1 / 8); i++) for (let j = Math.floor(z0 / 8); j <= Math.floor(z1 / 8); j++) {
+        const key = `${i},${j}`;
+        (this.raised.get(key) ?? this.raised.set(key, []).get(key)!).push(t);
+      }
     }
-    this.add(new THREE.Mesh(meshOf(pos), worldMapped(pavingTexture([200, 192, 178], 64), 0.5)), false);
   }
 
-  /** Every road: a ribbon down its line (mitred at its bends, round at its ends), and its markings. */
-  private roads(d: CityData): void {
-    const pos: number[] = [];
-    const cap = (x: number, z: number, r: number) => {
-      const N = 12;
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2, b = ((i + 1) / N) * Math.PI * 2;
-        upTri(pos, ROAD_Y, x, z, x + Math.cos(a) * r, z + Math.sin(a) * r, x + Math.cos(b) * r, z + Math.sin(b) * r);
-      }
-    };
-    for (const road of d.roads) {
-      const p = road.p, n = p.length / 2, hw = road.w / 2;
-      if (n < 2) continue;
-      const left: [number, number][] = [], right: [number, number][] = [];
-      for (let i = 0; i < n; i++) {
-        const px = p[2 * i]!, pz = p[2 * i + 1]!;
-        const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
-        // the direction in and out of this point, and the mitre between them
-        const dx0 = px - p[2 * a]!, dz0 = pz - p[2 * a + 1]!, dx1 = p[2 * b]! - px, dz1 = p[2 * b + 1]! - pz;
-        const l0 = Math.hypot(dx0, dz0) || 1, l1 = Math.hypot(dx1, dz1) || 1;
-        const t0x = i === 0 ? dx1 / l1 : dx0 / l0, t0z = i === 0 ? dz1 / l1 : dz0 / l0;
-        const t1x = i === n - 1 ? t0x : dx1 / l1, t1z = i === n - 1 ? t0z : dz1 / l1;
-        let mx = -(t0z + t1z), mz = t0x + t1x;
-        const ml = Math.hypot(mx, mz) || 1;
-        mx /= ml; mz /= ml;
-        const k = Math.min(2.5, 1 / Math.max(0.2, -mx * t0z + mz * t0x));
-        left.push([px + mx * hw * k, pz + mz * hw * k]);
-        right.push([px - mx * hw * k, pz - mz * hw * k]);
-      }
-      for (let i = 0; i < n - 1; i++) {
-        const [ax, az] = left[i]!, [bx, bz] = right[i]!, [cx, cz] = right[i + 1]!, [ex, ez] = left[i + 1]!;
-        upTri(pos, ROAD_Y, ax, az, bx, bz, cx, cz);
-        upTri(pos, ROAD_Y, ax, az, cx, cz, ex, ez);
-      }
-      cap(p[0]!, p[1]!, hw);
-      cap(p[2 * n - 2]!, p[2 * n - 1]!, hw);
+  /** whether (x, z) is on the raised ground (a sidewalk, a median or a plot) */
+  private onRaised(x: number, z: number): boolean {
+    const T = this.raisedTris;
+    for (const t of this.raised.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) ?? []) {
+      const ax = T[t]!, az = T[t + 2]!, bx = T[t + 3]!, bz = T[t + 5]!, cx = T[t + 6]!, cz = T[t + 8]!;
+      const d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz);
+      const d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz);
+      const d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az);
+      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
     }
-    this.add(new THREE.Mesh(meshOf(pos), worldMapped(asphalt(), 1 / 8, { roughness: 0.92 })), false);
+    return false;
+  }
 
+  /** the top of the ground at (x, z): the terrain, or the raised ground over it */
+  groundTop(x: number, z: number): number {
+    const g = this.ground0(x, z);
+    return this.onRaised(x, z) ? Math.max(g, KERB_Y) : g;
+  }
+
+  /** The road markings: white dashes down the lanes. */
+  private markings(d: CityData): void {
     // lane markings: white dashes
     const mp: number[] = [], w = 0.16, y = ROAD_Y + 0.01;
     for (const [ax, az, bx, bz] of d.dashes) {
@@ -255,7 +309,7 @@ export class City {
     this.safat(L.safat[0], L.safat[1], r);
   }
 
-  private plaza(x: number, z: number, r: number, y = 0.035): void {
+  private plaza(x: number, z: number, r: number, y = KERB_Y + 0.006): void {
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 64).rotateX(-Math.PI / 2), worldMapped(pavingTexture([214, 200, 172], 32, "rgba(120,100,76,0.4)"), 0.25));
     m.position.set(x, y, z);
     this.add(m, false);
@@ -266,7 +320,7 @@ export class City {
     const white = new THREE.MeshStandardMaterial({ color: "#eef0f2", roughness: 0.5, metalness: 0.1 });
     const seq = new THREE.MeshStandardMaterial({ map: sequinTexture(), roughness: 0.35, metalness: 0.45 });
     const y0 = Math.max(this.ground0(x, z), 0);
-    this.plaza(x, z, 30, y0 + 0.03);
+    this.plaza(x, z, 30, y0 + KERB_Y + 0.006);
     const tower = (ox: number, oz: number, h: number, rb: number, rt: number, spheres: [number, number][]) => {
       const tx = x + ox, tz = z + oz;
       this.add(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 24), white)).position.set(tx, y0 + h / 2, tz);
@@ -360,7 +414,7 @@ export class City {
       const px = x + Math.cos(a) * (R - 2.5), pz = z + Math.sin(a) * (R - 2.5);
       this.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 2.4), planter)).position.set(px, 0.275, pz);
       this.solid(px, pz, 2.4, 2.4, 0, 0.55, 0);
-      this.palms.push({ x: px, y: 0.55, z: pz, h: 6.5 + r() * 2.5 });
+      this.palms.push({ x: px, y: 0.55, z: pz, h: 6.5 + r() * 2.5, kind: 0 });
       const b = ((k + 0.5) / 10) * Math.PI * 2, bx = x + Math.cos(b) * (R - 3), bz = z + Math.sin(b) * (R - 3);
       const m = this.add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.6), bench));
       m.position.set(bx, 0.225, bz);
@@ -374,36 +428,59 @@ export class City {
   // ---- trees and lamps ---------------------------------------------------------------------------
 
   private drawTrees(r: () => number): void {
-    if (!this.palms.length) return;
-    const m4 = new THREE.Matrix4(), c = new THREE.Color();
-    const trunkGeo = new THREE.CylinderGeometry(0.17, 0.27, 1, 8);
-    trunkGeo.translate(0, 0.5, 0);
-    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: "#8b6b47", roughness: 0.95 }), this.palms.length);
-    const crowns = new THREE.InstancedMesh(palmCrown(), new THREE.MeshStandardMaterial({ color: "#4f7a32", roughness: 0.8, side: THREE.DoubleSide }), this.palms.length);
-    this.palms.forEach((p, i) => {
-      trunks.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion(), new THREE.Vector3(1, p.h, 1)));
-      crowns.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y + p.h, p.z), new THREE.Quaternion().setFromAxisAngle(this.up, r() * Math.PI * 2), new THREE.Vector3(1, 1, 1).multiplyScalar(0.85 + r() * 0.3)));
-      crowns.setColorAt(i, c.setHSL(0.26 + r() * 0.04, 0.42, 0.26 + r() * 0.08));
-    });
-    this.add(trunks);
-    this.add(crowns);
+    const m4 = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion();
+    const palms = this.palms.filter(p => p.kind !== 1), shade = this.palms.filter(p => p.kind === 1);
+    if (palms.length) {
+      const trunkGeo = new THREE.CylinderGeometry(0.17, 0.27, 1, 8);
+      trunkGeo.translate(0, 0.5, 0);
+      const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: "#8b6b47", roughness: 0.95 }), palms.length);
+      const crowns = new THREE.InstancedMesh(palmCrown(), new THREE.MeshStandardMaterial({ color: "#4f7a32", roughness: 0.8, side: THREE.DoubleSide }), palms.length);
+      palms.forEach((p, i) => {
+        trunks.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y, p.z), q.identity(), new THREE.Vector3(1, p.h, 1)));
+        crowns.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y + p.h, p.z), q.setFromAxisAngle(this.up, r() * Math.PI * 2), new THREE.Vector3(1, 1, 1).multiplyScalar(0.85 + r() * 0.3)));
+        crowns.setColorAt(i, c.setHSL(0.26 + r() * 0.04, 0.42, 0.26 + r() * 0.08));
+      });
+      this.add(trunks);
+      this.add(crowns);
+    }
+    if (shade.length) {
+      // shade trees (conocarpus, as along Kuwait's streets): a short trunk and a dense rounded crown
+      const trunkGeo = new THREE.CylinderGeometry(0.1, 0.16, 1, 7);
+      trunkGeo.translate(0, 0.5, 0);
+      const crownGeo = new THREE.IcosahedronGeometry(1, 1);
+      const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: "#6e5a44", roughness: 0.95 }), shade.length);
+      const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9, flatShading: true }), shade.length);
+      shade.forEach((p, i) => {
+        const stem = p.h * 0.4, w = 1.3 + r() * 0.4;
+        trunks.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y, p.z), q.identity(), new THREE.Vector3(1, stem + 0.6, 1)));
+        crowns.setMatrixAt(i, m4.compose(new THREE.Vector3(p.x, p.y + stem + (p.h - stem) / 2, p.z), q.setFromAxisAngle(this.up, r() * 6.28), new THREE.Vector3(w, (p.h - stem) / 2, w)));
+        crowns.setColorAt(i, c.setHSL(0.24 + r() * 0.05, 0.38, 0.24 + r() * 0.07));
+      });
+      this.add(trunks);
+      this.add(crowns);
+    }
   }
 
   private drawLamps(d: CityData): void {
     if (!d.lamps.length) return;
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
-    const lamps = new THREE.InstancedMesh(lampGeometry(), new THREE.MeshStandardMaterial({ color: "#c8ccd0", roughness: 0.4, metalness: 0.6 }), d.lamps.length);
-    d.lamps.forEach(([x, z, dx, dz], i) => {
-      lamps.setMatrixAt(i, m4.compose(new THREE.Vector3(x!, PAVE_Y, z!), q.setFromAxisAngle(this.up, Math.atan2(-dz!, dx!)), new THREE.Vector3(1, 1, 1)));
-    });
-    this.add(lamps);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: "#c8ccd0", roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide });
+    const single = d.lamps.filter(l => !l[4]), double = d.lamps.filter(l => l[4]);
+    const mirrored = lampGeometry().scale(-1, 1, 1);
+    const pair = mergeAll([lampGeometry(), mirrored]);
+    for (const [list, geo] of [[single, lampGeometry()], [double, pair]] as const) {
+      if (!list.length) continue;
+      const m = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach(([x, z, dx, dz], i) => m.setMatrixAt(i, m4.compose(new THREE.Vector3(x!, PAVE_Y, z!), q.setFromAxisAngle(this.up, Math.atan2(-dz!, dx!)), one)));
+      this.add(m);
+    }
   }
 
   // ---- places ------------------------------------------------------------------------------------
 
   private placeSpots(d: CityData): void {
     const L = d.landmarks;
-    const S = (name: string, x: number, y: number, z: number, heading: number) => this.spots.push({ name, key: String(this.spots.length + 1), at: new THREE.Vector3(x, y, z), heading });
+    const S = (name: string, x: number, y: number, z: number, heading: number) => this.spots.push({ name, key: String(this.spots.length + 1), at: new THREE.Vector3(x, Math.max(y, this.groundTop(x, z) + 0.02), z), heading });
     // a clear point on the ground about r m from (x, z), facing it (heading 0 faces +z)
     const near = (x: number, z: number, r: number) => {
       for (let k = 0; k < 24; k++) {
@@ -528,7 +605,7 @@ export class City {
       const normal = new THREE.Vector3(nl[0]! * b.c + nl[2]! * b.s, nl[1]!, -nl[0]! * b.s + nl[2]! * b.c);
       best = { point: from.clone().addScaledVector(dir, t0), normal, distance: t0 };
     }
-    const gy = this.ground0(from.x, from.z);
+    const gy = this.groundTop(from.x, from.z);
     if (dir.y < -1e-6 && from.y >= gy) {
       const t = (gy - from.y) / dir.y;
       if (t <= far && (!best || t < best.distance)) best = { point: from.clone().addScaledVector(dir, t), normal: this.up.clone(), distance: t };
@@ -545,9 +622,9 @@ export class City {
       const top = b.cy + b.hy;
       if (top <= fromY + 1e-3 && top >= fromY - down && top > y) y = top;
     }
-    const gy = this.ground0(x, z);
+    const g0 = this.ground0(x, z), gy = this.groundTop(x, z);
     if (y > -Infinity && y >= gy) return { y, normal: this.up.clone() };
-    if (fromY >= gy && fromY - down <= gy) return { y: gy, normal: this.map ? this.map.normalAt(x, z) : this.up.clone() };
+    if (fromY >= gy && fromY - down <= gy) return { y: gy, normal: gy > g0 || !this.map ? this.up.clone() : this.map.normalAt(x, z) };
     return null;
   };
 }
@@ -568,5 +645,22 @@ function asphalt(): THREE.CanvasTexture {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  return t;
+}
+
+/** a median's kerb: black and yellow blocks along it (u in metres along the kerb) */
+function kerbStripes(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 16;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#e2b70f";
+  g.fillRect(0, 0, 64, 16);
+  g.fillStyle = "#1d1d1f";
+  g.fillRect(64, 0, 64, 16);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / 2, 1);
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

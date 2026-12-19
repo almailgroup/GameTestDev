@@ -345,33 +345,158 @@ def main():
                 break
     print(f"{len(buildings)} buildings")
 
-    # --- palms along Gulf Road, lamps along the main roads
-    palms, lamps = [], []
-    for r in roads:
-        gulf = "Gulf" in r["name"]
-        main = r["k"] in ("trunk", "primary", "secondary", "motorway")
-        if not (gulf or main):
-            continue
-        pts = r["p"]
-        for (ax_, ay), (bx, by) in zip(pts, pts[1:]):
+    # --- the street surfaces: asphalt, raised sidewalks with kerbs, medians, the land between
+    from shapely.geometry import LineString, Point, Polygon, box
+    from shapely.ops import unary_union
+    from shapely.prepared import prep
+    from shapely import STRtree
+    lines_ = [LineString(r["p"]) for r in roads]
+    road = unary_union([ln.buffer(r["w"] / 2, quad_segs=6) for ln, r in zip(lines_, roads)])
+    road = road.buffer(0.7, quad_segs=6).buffer(-0.7, quad_segs=6).simplify(0.05)  # (no slivers between carriageways)
+    # (the squares round Safat and the Kuwait Towers are raised paving, not road)
+    road = road.difference(unary_union([Point(*LAND[k]).buffer(r_, quad_segs=16) for k, r_ in (("safat", 25), ("towers", 31))]))
+    # the land the city stands on: 9 m back from the water (as the buildings), inside its area
+    lm_ = sdf[::2, ::2] >= 9
+    cells_ = []
+    for y in range(lm_.shape[0]):
+        row = lm_[y]
+        x = 0
+        while x < row.size:
+            if row[x]:
+                x1 = x
+                while x1 < row.size and row[x1]:
+                    x1 += 1
+                cells_.append(box(x * 2, y * 2, x1 * 2, y * 2 + 2))
+                x = x1
+            else:
+                x += 1
+    land_ = unary_union(cells_).buffer(1.5).buffer(-1.5).simplify(0.8).intersection(box(0.5, 0.5, W - 0.5, H - 0.5))
+    plinth = land_.difference(road).buffer(0)  # raised: sidewalks, medians, the plots behind
+    walk = plinth.intersection(road.buffer(SIDEWALK, quad_segs=6))
+    lots = plinth.difference(road.buffer(SIDEWALK, quad_segs=6))
+    parts = list(plinth.geoms) if plinth.geom_type == "MultiPolygon" else [plinth]
+    islands = unary_union([q for q in parts if q.buffer(-(SIDEWALK - 0.1)).is_empty])  # medians and traffic islands
+    road_p, plinth_p, islands_p = prep(road), prep(plinth), prep(islands.buffer(0.05))
+    rtree_ = STRtree(lines_)
+
+    def near_road(x, y):
+        return roads[int(rtree_.nearest(Point(x, y)))]
+
+    def flat(cs):
+        return [c for q in list(cs)[:-1] for c in g(q)]
+
+    def polys(geom, keep=0.5):
+        out = []
+        for q in (geom.geoms if hasattr(geom, "geoms") else [geom]):
+            if q.geom_type != "Polygon" or q.area < keep:
+                continue
+            out.append([flat(q.exterior.coords)] + [flat(h.coords) for h in q.interiors if Polygon(h).area > 0.2])
+        return out
+
+    def segs(geom):
+        out = []
+        for q in (geom.geoms if hasattr(geom, "geoms") else [geom]):
+            if q.geom_type == "LineString" and q.length > 0.3:
+                out.append(list(q.coords))
+            elif hasattr(q, "geoms"):
+                out += segs(q)
+        return out
+
+    def oriented(cs):
+        """the line turned so the road is on its right (the raised side on its left)"""
+        votes = 0
+        for (ax_, ay), (bx, by) in zip(cs, cs[1:]):
+            L = math.hypot(bx - ax_, by - ay)
+            if L < 1e-6:
+                continue
+            lx, ly = -(by - ay) / L, (bx - ax_) / L
+            votes += 1 if road_p.contains(Point((ax_ + bx) / 2 + lx * 0.3, (ay + by) / 2 + ly * 0.3)) else -1
+        return cs[::-1] if votes > 0 else cs
+
+    def along(cs, step, first):
+        """points every `step` m along a line: (x, y, tx, ty)"""
+        out, acc, nxt = [], 0.0, first
+        for (ax_, ay), (bx, by) in zip(cs, cs[1:]):
             L = math.hypot(bx - ax_, by - ay)
             if L < 1e-6:
                 continue
             tx, ty = (bx - ax_) / L, (by - ay) / L
-            for side in (1, -1):
-                nx, ny = -ty * side, tx * side
-                off = r["w"] / 2 + 1.6
-                step = 15.0 if gulf else 32.0
-                t = step / 2
-                while t < L:
-                    px, py = ax_ + tx * t + nx * off, ay + ty * t + ny * off
-                    ix, iy = int(px), int(py)
-                    if 0 <= ix < W and 0 <= iy < H and sdf[iy, ix] > 3 and (jtree is None or jtree.query((px, py))[0] > 14):
-                        if gulf:
-                            palms.append(g((px, py)))
-                        else:
-                            lamps.append(g((px, py)) + [round(-nx, 3), round(-ny, 3)])  # (its arm out over the road)
-                    t += step
+            while nxt <= acc + L:
+                t = nxt - acc
+                out.append((ax_ + tx * t, ay + ty * t, tx, ty))
+                nxt += step
+            acc += L
+        return out
+
+    edge_all = road.boundary.intersection(land_)
+    kerbs = [oriented(c) for c in segs(edge_all)]
+    kerb_out = []
+    for cs in kerbs:
+        mid = LineString(cs).interpolate(0.5, normalized=True)
+        kerb_out.append([1 if islands_p.contains(mid) else 0] + [c for q in cs for c in g(q)])
+    edges = [[c for q in cs for c in g(q)] for cs in segs(land_.boundary.difference(road.buffer(0.05)))]
+    print("islands", len(getattr(islands, "geoms", [islands])), "wide enough for lamps", sum(1 for q in getattr(islands, "geoms", [islands]) if not q.buffer(-0.5).is_empty))
+    print(f"streets: road {road.area / 1e3:.0f}k m2, sidewalks {walk.area / 1e3:.0f}k m2, kerbs {sum(LineString(c).length for c in kerbs) / 1e3:.1f} km")
+
+    # --- trees and lamps: only on the raised parts (sidewalks and medians), never on the road
+    MAIN = ("motorway", "trunk", "primary", "secondary", "tertiary")
+    palms, lamps = [], []
+    taken, lamp_at = [], []
+
+    def free(x, y, r):
+        return all((x - a) ** 2 + (y - b) ** 2 > r * r for a, b in taken)
+
+    def clear_of_road(x, y, r):
+        return plinth_p.contains(Point(x, y)) and not road_p.intersects(Point(x, y).buffer(r, quad_segs=4))
+
+    def far_from_junction(x, y, r):
+        return jtree is None or jtree.query((x, y))[0] > r
+
+    # down the middle of the medians: double lamps on the main roads, palms between them
+    for q in (islands.geoms if hasattr(islands, "geoms") else [islands]):
+        if q.geom_type != "Polygon":
+            continue
+        for inset, step, kind in ((0.5, 34.0, "lamp"), (1.3, 11.0, "palm")):
+            core = q.buffer(-inset)
+            for c in (core.geoms if hasattr(core, "geoms") else [core]):
+                if c.is_empty or c.geom_type != "Polygon":
+                    continue
+                for x, y, tx, ty in along(list(c.exterior.coords), step, step / 2):
+                    if not clear_of_road(x, y, inset - 0.05) or not far_from_junction(x, y, 12):
+                        continue
+                    r = near_road(x, y)
+                    if kind == "lamp":
+                        if r["k"] in MAIN and free(x, y, 16):
+                            lamps.append(g((x, y)) + [round(-ty, 3), round(tx, 3), 1])
+                            taken.append((x, y))
+                            lamp_at.append((x, y))
+                    elif free(x, y, 7):
+                        palms.append(g((x, y)) + [0])
+                        taken.append((x, y))
+    # along the sidewalks: lamps by the kerb on two-way main roads, trees a little further in
+    for cs in kerbs:
+        mid = LineString(cs).interpolate(0.5, normalized=True)
+        if islands_p.contains(mid):
+            continue
+        r = near_road(mid.x, mid.y)
+        if r["k"].startswith("motorway"):
+            continue
+        gulf = "Gulf" in r["name"]
+        if r["k"] in MAIN:
+            for x, y, tx, ty in along(cs, 32.0, 6.0):
+                lx, ly = -ty, tx
+                px, py = x + lx * 0.6, y + ly * 0.6
+                if clear_of_road(px, py, 0.4) and far_from_junction(px, py, 10) and free(px, py, 12) and all((px - a) ** 2 + (py - b) ** 2 > 22 * 22 for a, b, *_ in lamp_at):
+                    lamps.append(g((px, py)) + [round(-lx, 3), round(-ly, 3), 0])  # (its arm out over the road)
+                    taken.append((px, py))
+                    lamp_at.append((px, py))
+        for x, y, tx, ty in along(cs, 10.0 if gulf else 13.0, 5.0):
+            lx, ly = -ty, tx
+            px, py = x + lx * 1.4, y + ly * 1.4
+            if clear_of_road(px, py, 1.1) and far_from_junction(px, py, 9) and free(px, py, 6):
+                palms.append(g((px, py)) + [0 if gulf or r["k"] in MAIN else 1])
+                taken.append((px, py))
+    print(f"{len(palms)} trees, {len(lamps)} lamps")
 
     # --- the files
     city = {
@@ -379,6 +504,8 @@ def main():
         "scale": SCALE, "rect": [round(GX0, 2), round(GZ0, 2), round(GX0 + W, 2), round(GZ0 + H, 2)],
         "roads": [{"k": r["k"], "w": r["w"], "o": int(r["o"]), "p": [c for p in r["p"] for c in g(p)]} for r in roads],
         "dashes": dashes, "buildings": buildings, "palms": palms, "lamps": lamps,
+        "surface": {"road": polys(road.intersection(box(0, 0, W, H)), 1.0), "walk": polys(walk), "lots": polys(lots, 2.0),
+                    "kerbs": kerb_out, "edges": edges},
         "landmarks": {k: g(v) for k, v in LAND.items()},
     }
     json.dump(city, open(os.path.join(MAPS, "city.json"), "w"), separators=(",", ":"))

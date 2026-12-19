@@ -228,6 +228,35 @@ export class PhysicsWorld {
     return this.add(shape, { x: 0, y: 0, z: 0 }, o);
   }
 
+  /** Static ground from a triangle soup (x, y, z for each corner, three corners a triangle). */
+  addMesh(tris: ArrayLike<number>, o: BodyOptions = {}): Body {
+    const J = this.J;
+    const list = new J.TriangleList();
+    const n = Math.floor(tris.length / 9);
+    list.reserve(n);
+    const a = new J.Vec3(), b = new J.Vec3(), c = new J.Vec3();
+    for (let i = 0; i < n; i++) {
+      const k = i * 9;
+      a.Set(tris[k]!, tris[k + 1]!, tris[k + 2]!);
+      b.Set(tris[k + 3]!, tris[k + 4]!, tris[k + 5]!);
+      c.Set(tris[k + 6]!, tris[k + 7]!, tris[k + 8]!);
+      const t = new J.Triangle(a, b, c);
+      list.push_back(t);
+      J.destroy(t);
+    }
+    J.destroy(a); J.destroy(b); J.destroy(c);
+    const settings = new J.MeshShapeSettings(list);
+    settings.Sanitize();
+    const result = settings.Create();
+    if (result.HasError()) throw new Error(`mesh: ${result.GetError().c_str()}`);
+    const shape = result.Get();
+    shape.AddRef();
+    J.destroy(result);
+    J.destroy(settings);
+    J.destroy(list);
+    return this.add(shape, { x: 0, y: 0, z: 0 }, o);
+  }
+
   /** A ball. */
   addSphere(radius: number, pos: V3, o: BodyOptions = {}): Body {
     return this.add(new this.J.SphereShape(radius), pos, o);
