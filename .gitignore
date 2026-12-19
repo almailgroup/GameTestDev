@@ -27,3 +27,8 @@ unreal-sample/
 
 # satellite tiles downloaded by tools/kuwait/build_kuwait.py (re-fetched when missing)
 assets-src/maps/.cache/
+
+# raw texture downloads (only the shrunk copies in public/ are committed)
+assets-src/sand/
+assets-src/water-unity/
+assets-src/*.unitypackage

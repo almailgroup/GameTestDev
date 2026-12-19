@@ -3,11 +3,19 @@ import * as THREE from "three";
 /** The sky's colours (the fog fades to the horizon's). */
 export const SKY = { top: new THREE.Color("#4f86c6"), horizon: new THREE.Color("#cfdde8"), sun: new THREE.Vector3(0.45, 0.62, 0.38).normalize() };
 
+/** sRGB 0-1 values (as Unity's material inspector shows them) to a linear colour */
+const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+
 /**
- * The Gulf: a sheet at sea level whose look comes from the ground under it (the grid's heights) and
- * how far it is from the coast. Clear and turquoise over the sandy shallows, deep blue further out;
- * small waves (several sets of ripples, moving) catch the sky and the sun, more at a slant; and surf
- * rolls in on the beaches and breaks into foam at the water's edge.
+ * The Gulf, after the "ShoreLine" stylized water (HardArtcore, Unity; its "Tropical" preset),
+ * rewritten for WebGL:
+ * - four Gerstner waves that really move the surface near the camera, calming in the shallows;
+ * - two scrolling normal-map samples for the small ripples;
+ * - colour by depth (turquoise over the sand, deep blue further out), a pale horizon colour at
+ *   a slant, wrapped sun light, a sharp sun glint and the sky's reflection;
+ * - foam where the water meets the beach, on the wave crests, and bands rolling in to the shore;
+ * - caustics on the seabed (drawn by the ground's shader, see `caustics` below).
+ * Depth comes from the ground grid's heights, not a depth buffer.
  */
 export function makeWater(height: Float32Array, coast: Float32Array, n: number, x0: number, z0: number, size: number, sea: number): THREE.Mesh {
   const tex = (a: Float32Array) => {
@@ -19,107 +27,244 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   };
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     time: { value: 0 },
-    ground: { value: null }, coast: { value: null },
+    ground: { value: null }, coast: { value: null }, normalMap: { value: null }, foamTex: { value: null },
     gridMin: { value: new THREE.Vector2(x0, z0) }, gridSize: { value: size },
     sea: { value: sea },
-    sunDir: { value: SKY.sun.clone() },
+    sunDir: { value: SKY.sun.clone() }, sunColor: { value: srgb(1, 0.96, 0.88).multiplyScalar(1.35) },
     skyTop: { value: SKY.top.clone() }, skyHorizon: { value: SKY.horizon.clone() },
-    deep: { value: new THREE.Color("#0b4a6e") }, mid: { value: new THREE.Color("#127f95") }, shallow: { value: new THREE.Color("#46c9c0") },
+    // the Tropical preset's deep colour, plus a darker open-sea blue for the Gulf
+    deep: { value: srgb(0, 0.36, 0.56) }, ocean: { value: srgb(0.01, 0.17, 0.31) },
+    // how fast the water soaks up red, green and blue light, per metre (clear seawater with a
+    // little silt: red goes in a few metres, blue lasts longest)
+    absorb: { value: new THREE.Vector3(0.36, 0.085, 0.07) },
+    horizonColor: { value: srgb(0.7, 0.95, 1) }, foamColor: { value: srgb(1, 1, 1) },
+    // each wave: direction x, z, steepness 0-1, wavelength in metres (the Tropical preset)
+    waves: { value: [new THREE.Vector4(1, 0, 0.2, 12), new THREE.Vector4(0.6, 0.8, 0.15, 7), new THREE.Vector4(-0.4, 0.9, 0.1, 4), new THREE.Vector4(0.9, -0.3, 0.08, 2.5)] },
   }]);
   uniforms.ground!.value = tex(height);
   uniforms.coast!.value = tex(coast);
-  const mat = new THREE.ShaderMaterial({
-    uniforms,
-    fog: true,
-    transparent: true,
-    depthWrite: false,
+  uniforms.normalMap!.value = waterTexture("water-normal.png");
+  uniforms.foamTex!.value = waterTexture("foam-noise.png");
+
+  const common = /* glsl */ `
+    uniform float time, gridSize, sea;
+    uniform sampler2D ground, coast;
+    uniform vec2 gridMin;
+    float seaDepthAt(vec2 xz) {
+      vec2 uv = (xz - gridMin) / gridSize;
+      bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+      return inGrid ? max(0.0, sea - texture2D(ground, uv).r) : 20.0;
+    }`;
+  const shader = {
     vertexShader: /* glsl */ `
-      varying vec3 vWorld;
+      ${common}
+      uniform vec4 waves[4];
+      varying vec3 vWorld, vNormalW;
+      varying float vCrest;
       #include <fog_pars_vertex>
       void main() {
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vWorld = w.xyz;
-        vec4 mvPosition = viewMatrix * w;
+        vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
+        float dist = distance(p.xz, cameraPosition.xz);
+        // the mesh's spacing here (its rings widen with distance: see waterRings)
+        float spacing = max(0.05 * (dist + 6.0), dist * 6.2832 / 384.0);
+        // waves fade out far away, and calm down in the shallows so they don't climb the beach
+        float d = clamp(seaDepthAt(p.xz) / 2.0, 0.0, 1.0);
+        float fade = (1.0 - clamp((dist - 150.0) / 250.0, 0.0, 1.0)) * d * d * (3.0 - 2.0 * d);
+        float total = 0.0;
+        for (int i = 0; i < 4; i++) total += clamp(waves[i].z, 0.0, 1.0);
+        float norm = total > 1.0 ? 1.0 / total : 1.0;
+        vec3 offset = vec3(0.0), tangent = vec3(1.0, 0.0, 0.0), binormal = vec3(0.0, 0.0, 1.0);
+        float maxAmp = 0.0;
+        for (int i = 0; i < 4; i++) {
+          vec4 w = waves[i];
+          vec2 dir = normalize(w.xy);
+          float k = 6.28318 / w.w;
+          float c = sqrt(9.8 / k);
+          // a wave the mesh is too coarse to draw here is left to the ripples
+          float weight = fade * (1.0 - smoothstep(w.w / 3.0, w.w / 2.0, spacing));
+          float q = clamp(w.z, 0.0, 1.0) * norm;
+          float a = q / k;
+          maxAmp += a;
+          a *= weight; q *= weight;
+          float f = k * (dot(dir, p.xz) - c * time);
+          float s = sin(f), co = cos(f);
+          offset += vec3(dir.x * a * co, a * s, dir.y * a * co);
+          tangent += vec3(-dir.x * dir.x * q * s, dir.x * q * co, -dir.x * dir.y * q * s);
+          binormal += vec3(-dir.x * dir.y * q * s, dir.y * q * co, -dir.y * dir.y * q * s);
+        }
+        vec3 nrm = cross(binormal, tangent);
+        vNormalW = dot(nrm, nrm) > 1e-8 ? normalize(nrm) : vec3(0.0, 1.0, 0.0);
+        vCrest = clamp(offset.y / max(maxAmp, 1e-3), 0.0, 1.0);
+        p += offset;
+        vWorld = p;
+        vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform float time, gridSize, sea;
-      uniform sampler2D ground, coast;
-      uniform vec2 gridMin;
-      uniform vec3 sunDir, skyTop, skyHorizon, deep, mid, shallow;
-      varying vec3 vWorld;
+      ${common}
+      uniform sampler2D normalMap, foamTex;
+      uniform vec3 sunDir, sunColor, skyTop, skyHorizon, deep, ocean, horizonColor, foamColor, absorb;
+      varying vec3 vWorld, vNormalW;
+      varying float vCrest;
       #include <fog_pars_fragment>
 
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+      // two scrolling normal-map samples on top of the waves' own normal
+      vec3 ripples(vec3 p, vec3 n, float strength) {
+        vec2 uv = p.xz * 0.15;
+        float t = time * 0.05;
+        vec3 n1 = texture2D(normalMap, uv + t * vec2(1.0, 0.3)).xyz * 2.0 - 1.0;
+        vec3 n2 = texture2D(normalMap, uv * 0.77 - t * vec2(0.4, 1.0)).xyz * 2.0 - 1.0;
+        n1.xy *= strength; n2.xy *= strength;
+        vec3 nt = normalize(vec3(n1.xy + n2.xy, n1.z * n2.z));
+        vec3 T = normalize(cross(n, vec3(0.0, 0.0, 1.0)));
+        vec3 B = cross(T, n);
+        return normalize(T * nt.x + B * nt.y + n * nt.z);
       }
-      // a set of ripples travelling along d: its slope (d/dx, d/dz)
-      float dist;
-      vec2 wave(vec2 p, vec2 d, float len, float amp, float speed) {
-        // (waves much smaller than a pixel far away only shimmer: fade them)
-        amp *= clamp(1.0 - dist / (len * 45.0), 0.0, 1.0);
-        float k = 6.2832 / len;
-        float ph = dot(p, d) * k + time * speed * k;
-        return d * (amp * k * cos(ph));
-      }
+      float foamNoise(vec2 uv) { return texture2D(foamTex, uv).r; }
+
       void main() {
         vec2 uv = (vWorld.xz - gridMin) / gridSize;
         bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
-        float floorY = inGrid ? texture2D(ground, uv).r : sea - 20.0;
-        float shore = inGrid ? texture2D(coast, uv).r : -3000.0;
-        float depth = max(0.0, sea - floorY);
-        dist = length(vWorld - cameraPosition);
+        float depth = seaDepthAt(vWorld.xz);
+        // metres out from the coast (the coast grid is negative at sea)
+        float offshore = inGrid ? -texture2D(coast, uv).r : 3000.0;
+        float dist = length(vWorld - cameraPosition);
         vec3 V = normalize(cameraPosition - vWorld);
+        vec3 N = ripples(vWorld, normalize(vNormalW), 0.5);
+        float cosV = clamp(dot(N, V), 0.0, 1.0);
 
-        // the surface's slope: long swells, then shorter chop, then fine ripples (fading with distance)
-        vec2 p = vWorld.xz;
-        vec2 s = wave(p, normalize(vec2(0.8, 0.6)), 23.0, 0.12, 2.2)
-               + wave(p, normalize(vec2(0.3, 0.95)), 13.0, 0.06, 1.7)
-               + wave(p, normalize(vec2(-0.6, 0.8)), 7.0, 0.035, 1.3)
-               + wave(p, normalize(vec2(0.95, -0.3)), 3.1, 0.014, 0.9);
-        float fine = clamp(1.0 - dist / 160.0, 0.0, 1.0);
-        vec2 q = p * 0.9 + vec2(time * 0.35, time * 0.2);
-        s += fine * 0.22 * (vec2(noise(q), noise(q + 31.7)) - 0.5);
-        // calmer in the shallows
-        s *= mix(0.35, 1.0, smoothstep(0.0, 3.0, depth));
-        vec3 N = normalize(vec3(-s.x, 1.0, -s.y));
-
-        // the water itself: turquoise over sand, darkening with depth
-        vec3 body = mix(shallow, mid, smoothstep(0.3, 4.0, depth));
-        body = mix(body, deep, smoothstep(4.0, 16.0, depth));
-        // what the sky and sun put on it
+        // How much of the seabed's light gets through: sunlight goes down to the bed and back up
+        // to the eye, and water soaks up red first, then green, so sand shows turquoise in the
+        // shallows and the bed disappears into blue further out.
+        float path = depth + depth / max(V.y, 0.12);
+        vec3 through = exp(-absorb * path);
+        // the light the water itself scatters back (its own colour), where the bed is lost
+        vec3 ambient = mix(skyHorizon, skyTop, 0.5 + 0.5 * N.y);
+        float wrap = clamp(dot(N, sunDir) * 0.5 + 0.5, 0.0, 1.0);
+        vec3 light = sunColor * wrap * 0.75 + ambient * 0.5;
+        vec3 body = mix(deep, ocean, smoothstep(6.0, 22.0, depth)) * light;
+        vec3 scatter = body * (1.0 - through) * 0.6;
+        // the surface's mirror: the sky and a sharp sun glint (Schlick's Fresnel, with ShoreLine's
+        // pale horizon colour at a slant)
+        float fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
         vec3 R = reflect(-V, N);
         vec3 sky = mix(skyHorizon, skyTop, pow(clamp(R.y, 0.0, 1.0), 0.45));
-        float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
-        float spec = pow(max(dot(R, sunDir), 0.0), 380.0) * 3.0 + pow(max(dot(R, sunDir), 0.0), 40.0) * 0.12;
-        vec3 col = mix(body * (0.55 + 0.45 * max(dot(N, sunDir), 0.0)), sky, fres) + vec3(1.0, 0.96, 0.88) * spec;
+        sky = mix(sky, horizonColor, pow(1.0 - cosV, 4.0) * 0.3) * 0.75;
+        vec3 H = normalize(sunDir + V);
+        float nh = clamp(dot(N, H), 0.0, 1.0);
+        vec3 glint = sunColor * smoothstep(0.3, 0.7, pow(nh, exp2(10.0 * 0.85 + 1.0)));
 
-        // surf: lines of waves rolling in to the beach, breaking into foam where it's shallow
-        float rolling = sin(shore * 0.32 + time * 1.5 + noise(p * 0.05) * 6.0);
-        float breakers = smoothstep(0.82, 1.0, rolling) * smoothstep(-28.0, -6.0, shore) * smoothstep(0.0, -1.5, shore);
-        float edge = smoothstep(0.45, 0.05, depth) * (0.55 + 0.45 * noise(p * 0.7 + time * 0.6));
-        float foam = clamp(max(breakers * (0.5 + 0.5 * noise(p * 0.4 - time * 0.3)), edge), 0.0, 1.0);
-        col = mix(col, vec3(0.97, 0.98, 0.97), foam * 0.85);
+        // foam: where the water meets the sand, on the crests, and bands rolling in to the shore
+        vec2 p = vWorld.xz;
+        vec2 scroll = time * 0.05 * vec2(1.0, 0.6);
+        float foam = 0.0;
+        {
+          // (the beaches slope gently, so a thin depth band is already a few metres wide)
+          float s = 0.1;
+          float th = mix(-s, 1.0 + s, clamp(depth / 0.06, 0.0, 1.0));
+          foam = max(foam, 0.75 * smoothstep(th - s, th + s, foamNoise(p * 0.4 + scroll)));
+        }
+        {
+          // whitecaps only on the tops of the bigger waves
+          float th = 1.0 - clamp(vCrest * vCrest * 0.35, 0.0, 1.0);
+          foam = max(foam, smoothstep(th, th + 0.1, foamNoise(p * 0.2 - scroll * 0.7)) * step(1e-4, 1.0 - th));
+        }
+        {
+          // surf: bands spaced through the last 45 m before the beach, travelling in
+          float range = 45.0, d = offshore / range;
+          if (d < 1.0 && d > -0.05) {
+            float phase = fract(d * 4.0 + time * 0.25);
+            float band = 1.0 - clamp(abs(phase - 0.5) / 0.07, 0.0, 1.0);
+            float noise = foamNoise(p * 0.12);
+            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7);
+          }
+        }
+        // (fine foam far away only shimmers)
+        foam *= 1.0 - smoothstep(120.0, 500.0, dist);
+        // soft at the water's edge
+        float edge = smoothstep(0.0, 0.3, depth);
 
-        // see-through over the shallows (the sand shows), solid further out
-        float alpha = mix(0.35, 0.97, smoothstep(0.0, 3.5, depth));
-        alpha = max(alpha, fres * 0.9);
-        alpha = max(alpha, foam * 0.85);
-        alpha *= smoothstep(0.0, 0.05, depth + 0.02);
-        gl_FragColor = vec4(col, alpha);
-        #include <fog_fragment>
+        // Drawn in two passes over what's already on screen: the first dims the seabed by what the
+        // water lets through (and what the mirror and the foam cover), the second adds the water's
+        // own light, the mirror and the foam.
+        #ifdef DIM
+          vec3 keep = through * (1.0 - fres) * (1.0 - foam);
+          gl_FragColor = vec4(mix(vec3(1.0), keep, edge), 1.0);
+          #include <colorspace_fragment>
+        #else
+          vec3 col = scatter * (1.0 - fres) * (1.0 - foam) + (sky * fres + glint) * (1.0 - foam) + foamColor * light * 0.85 * foam;
+          gl_FragColor = vec4(col * edge, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        #endif
       }`,
+  };
+  const dim = new THREE.ShaderMaterial({
+    ...shader, uniforms, defines: { DIM: "" }, fog: true, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
   });
-  const g = new THREE.PlaneGeometry(16000, 16000, 1, 1);
-  g.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.position.set(x0 + size / 2, sea, z0 + size / 2);
+  const add = new THREE.ShaderMaterial({
+    ...shader, uniforms, fog: true, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  });
+  const rings = waterRings();
+  const mesh = new THREE.Mesh(rings, dim);
+  const glow = new THREE.Mesh(rings, add);
+  glow.frustumCulled = false;
+  glow.renderOrder = 2;
+  glow.name = "sea light";
+  mesh.add(glow);
+  mesh.position.set(0, sea, 0);
+  mesh.frustumCulled = false;
   mesh.name = "sea";
   mesh.renderOrder = 1;
+  // the rings stay round the camera (snapped, so the waves don't swim)
+  mesh.onBeforeRender = (_r, _s, camera) => {
+    mesh.position.set(Math.round(camera.position.x * 2) / 2, sea, Math.round(camera.position.z * 2) / 2);
+    mesh.updateMatrixWorld();
+  };
   return mesh;
+}
+
+/** Rings round the centre, 30 cm apart at the middle and wider with distance, out to about 18 km:
+ * fine detail for the waves near the camera, few triangles far away. */
+function waterRings(): THREE.BufferGeometry {
+  const RINGS = 160, SEGS = 384, A = 6, B = 0.05;
+  const pos: number[] = [0, 0, 0];
+  for (let i = 1; i <= RINGS; i++) {
+    const r = A * (Math.exp(B * i) - 1);
+    for (let j = 0; j < SEGS; j++) {
+      const a = (j / SEGS) * Math.PI * 2;
+      pos.push(Math.cos(a) * r, 0, Math.sin(a) * r);
+    }
+  }
+  const idx: number[] = [];
+  const at = (i: number, j: number) => 1 + (i - 1) * SEGS + (j % SEGS);
+  for (let j = 0; j < SEGS; j++) idx.push(0, at(1, j + 1), at(1, j));
+  for (let i = 1; i < RINGS; i++) for (let j = 0; j < SEGS; j++) {
+    const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j), d = at(i + 1, j + 1);
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+function waterTexture(name: string): THREE.Texture {
+  const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/textures/water/${name}`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+let causticsTex: THREE.Texture | null = null;
+/** The caustics picture (light the waves focus on the seabed), shared with the ground's shader. */
+export function caustics(): THREE.Texture {
+  return causticsTex ??= waterTexture("caustics.png");
 }
 
 /** A sky dome: deep blue overhead fading to a hazy horizon, with a glow round the sun. */

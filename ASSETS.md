@@ -96,8 +96,24 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 
 ## Sand texture (`public/assets/textures/sand/`)
 
-- **What:** `sand-color.jpg` and `sand-normal.jpg`, from ambientCG's Ground093C
-  (https://ambientcg.com/a/Ground093C).
-- **Licence:** CC0, free for any use with no credit needed.
-- **Changes:** re-saved as smaller JPEGs.
+- **What:** `sand-color.jpg` and `sand-normal.jpg`, from Quixel Megascans' "Bright Desert Sand"
+  (id `sjzkfega`, a 2 × 2 m scan), downloaded from Fab.
+- **Licence:** Fab's licence for Megascans. **To check before the game ships:** that it allows
+  use in a web game that isn't made with Unreal Engine.
+- **Changes:** shrunk from 8K to 2K with `tools/textures/shrink.ps1`. The normal map is
+  OpenGL-style already (checked with `tools/textures/normal-convention.ps1`), so it's used as it is.
+- **Raw download:** `assets-src/sand/`, not committed.
+
+## Water textures (`public/assets/textures/water/`)
+
+- **What:** `water-normal.png`, `foam-noise.png` and `caustics.png`, from the Unity package
+  "ShoreLine – Stylized Water for URP" by HardArtcore (`HAW_Normal`, `HAW_FoamNoise`,
+  `HAW_Caustics`). The sea's shader in `src/world/kuwait/water.ts` is a WebGL rewrite of the
+  package's HLSL water (its Gerstner waves, ripples, foam, shore bands, caustics and "Tropical"
+  colours), with light absorption added for the shallows.
+- **Licence:** the Unity Asset Store's licence. **To check before the game ships:** that it
+  allows the textures and the rewritten shader in a game not made with Unity.
+- **Changes:** none to the textures.
+- **Raw package:** `assets-src/*.unitypackage`, unpacked to `assets-src/water-unity/`, not
+  committed.
 

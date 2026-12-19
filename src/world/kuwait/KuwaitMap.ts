@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
-import { makeSky, makeWater } from "./water";
+import { caustics, makeSky, makeWater } from "./water";
 
 /** A place marked on the map (a teleport spot). */
 export interface Place { name: string; x: number; z: number; note?: string }
@@ -32,6 +32,8 @@ export class KuwaitMap {
   readonly height: Float32Array;
   readonly coast: Float32Array;
   private readonly water: THREE.Mesh;
+  /** the clock the ground's shader moves the seabed caustics by */
+  private readonly groundTime = { value: 0 };
   /** cells the physics walls off (out at sea, and over the land border) */
   readonly solidAbove: Uint8Array;
   /** the size of the grid's square, m */
@@ -136,6 +138,7 @@ export class KuwaitMap {
    */
   update(t: number, camera?: THREE.Camera): void {
     (this.water.material as THREE.ShaderMaterial).uniforms.time!.value = t;
+    this.groundTime.value = t;
     if (!camera) return;
     const p = camera.position;
     const frustum = KuwaitMap.frustum.setFromProjectionMatrix(KuwaitMap.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -167,28 +170,48 @@ export class KuwaitMap {
     const relief = loader.load(`${base}sand-normal.jpg`);
     for (const t of [sand, relief]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.channel = 1; }
     this.colours = this.desertColours();
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, normalMap: relief, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.95, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, normalMap: relief, normalScale: new THREE.Vector2(2.5, 2.5), roughness: 0.95, metalness: 0 });
     const sea = this.info.sea;
     mat.onBeforeCompile = shader => {
       shader.uniforms.sand = { value: sand };
-      // the sand photo's average colour (linear): the colours below give the tone, the photo its grain
-      shader.uniforms.sandMean = { value: new THREE.Vector3(0.6001, 0.4797, 0.2933) };
+      // the sand scan's average colour (linear, Megascans "Bright Desert Sand"): the colours below
+      // give the tone far off, the scan its grain and, close up, its own colour
+      shader.uniforms.sandMean = { value: new THREE.Vector3(0.4822, 0.3789, 0.2362) };
       shader.uniforms.seaLevel = { value: sea };
+      shader.uniforms.causticsTex = { value: caustics() };
+      shader.uniforms.time = this.groundTime;
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vY;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvY = (modelMatrix * vec4(transformed, 1.0)).y;");
+        .replace("#include <common>", "#include <common>\nvarying float vY;\nvarying vec2 vXZ;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; }");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform sampler2D sand;\nuniform vec3 sandMean;\nuniform float seaLevel;\nvarying float vY;")
+        .replace("#include <common>", "#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;")
         .replace("#include <map_fragment>", /* glsl */ `
           #include <map_fragment>
           {
             float far = length(vViewPosition);
             // the photo's grain, at two sizes so it doesn't show a repeat, fading out with distance
-            vec3 g1 = texture2D(sand, vNormalMapUv).rgb / sandMean;
+            vec3 photo = texture2D(sand, vNormalMapUv).rgb;
+            vec3 g1 = photo / sandMean;
             vec3 g2 = texture2D(sand, vNormalMapUv * 0.173 + 0.37).rgb / sandMean;
             vec3 grain = mix(g1, g2, 0.35);
             float near = 1.0 - smoothstep(60.0, 900.0, far);
+            vec3 tone = diffuseColor.rgb;
             diffuseColor.rgb *= mix(vec3(1.0), clamp(grain, 0.6, 1.5), 0.35 + 0.6 * near);
+            // close up, the scan's own colour (as bright as the tone here, so wet sand stays dark)
+            const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
+            vec3 own = photo * (dot(tone, lum) / dot(sandMean, lum));
+            diffuseColor.rgb = mix(diffuseColor.rgb, own, 0.55 * (1.0 - smoothstep(15.0, 160.0, far)));
+            // under the sea: caustics, the light the waves focus on the seabed (two scrolling samples,
+            // the darker of the two, fading with depth), as ShoreLine draws them
+            float depth = seaLevel - vY;
+            if (depth > 0.0) {
+              vec2 cuv = vXZ * 0.5;
+              float t = time * 0.05;
+              float a = texture2D(causticsTex, cuv + t * vec2(1.0, 0.4)).r;
+              float b = texture2D(causticsTex, cuv * 0.8 - t * vec2(0.5, 1.0)).r;
+              float fade = (1.0 - clamp(depth / 6.0, 0.0, 1.0)) * smoothstep(0.0, 0.25, depth) * (1.0 - smoothstep(80.0, 400.0, far));
+              diffuseColor.rgb *= 1.0 + min(a, b) * 1.4 * fade;
+            }
           }`);
     };
     const { n } = this.info;
@@ -250,7 +273,8 @@ export class KuwaitMap {
       pos[v * 3] = x; pos[v * 3 + 1] = this.drawn[k]! - drop; pos[v * 3 + 2] = z;
       nor[v * 3] = this.normals[k * 3]!; nor[v * 3 + 1] = this.normals[k * 3 + 1]!; nor[v * 3 + 2] = this.normals[k * 3 + 2]!;
       col[v * 3] = cl[k * 3]!; col[v * 3 + 1] = cl[k * 3 + 1]!; col[v * 3 + 2] = cl[k * 3 + 2]!;
-      uv1[v * 2] = x / 5; uv1[v * 2 + 1] = z / 5;
+      // the sand scan covers 2 × 2 m
+      uv1[v * 2] = x / 2; uv1[v * 2 + 1] = z / 2;
     };
     for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) put(b * W + a, cols[a]!, rows[b]!, 0);
     const idx: number[] = [];
