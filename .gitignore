@@ -32,3 +32,6 @@ assets-src/maps/.cache/
 assets-src/sand/
 assets-src/water-unity/
 assets-src/*.unitypackage
+
+# Python caches
+__pycache__/
