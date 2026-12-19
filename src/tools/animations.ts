@@ -168,7 +168,11 @@ addEventListener("keydown", e => {
   if (e.target instanceof HTMLInputElement && e.target.type === "search") return;
   if (e.code === "Space") { e.preventDefault(); $("play").click(); }
   if (action && (e.code === "ArrowRight" || e.code === "ArrowLeft")) {
+    // (a step of a frame: not also the slider's or the dropdown's own arrow key)
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur?.();
     playing = false;
+    $("play").textContent = "Play";
     action.time = Math.max(0, action.time + (e.code === "ArrowRight" ? 1 : -1) / 30);
   }
 });

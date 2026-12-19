@@ -117,7 +117,12 @@ export class Input {
   constructor(private readonly surface: HTMLElement) {
     window.addEventListener("keydown", e => {
       if (this.typing(e)) return;
-      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
+      // the browser's own shortcuts (Ctrl+R, Cmd+1, Alt+Tab…) aren't the game's keys
+      // (and with Cmd down a Mac sends no key-ups: whatever was held isn't any more)
+      if (e.metaKey) this.keys.clear();
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // (Enter too: it would press whichever button was clicked last, as well as what it does here)
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "NumpadEnter"].includes(e.code)) e.preventDefault();
       if (!e.repeat) {
         this.pressed.add(e.code);
         if (e.shiftKey) this.shifted.add(e.code);
@@ -135,7 +140,18 @@ export class Input {
       this.keys.delete(e.code);
       if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.dashing = false;
     });
-    window.addEventListener("blur", () => this.keys.clear());
+    // the window lost the keyboard: nothing is held any more (its key-ups never come)
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      this.pressed.clear();
+      this.shifted.clear();
+      this.dashing = false;
+      this.rightHeld = false;
+      this.buttons = 0;
+      this.dragging = null;
+      this.punches = 0;
+    });
+    document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== surface) { this.rightHeld = false; this.buttons = 0; } });
     window.addEventListener("gamepadconnected", e => this.onPad?.(padName(e.gamepad.id), true));
     window.addEventListener("gamepaddisconnected", e => {
       if (e.gamepad.index === this.padIndex) { this.padIndex = -1; this.held = []; this.was = []; this.device = "keyboard"; }
@@ -144,6 +160,7 @@ export class Input {
 
     surface.addEventListener("pointerdown", e => {
       // with the mouse captured, a click punches straight away
+      if (document.pointerLockElement === surface) this.buttons = e.buttons;
       if (e.button === 0 && document.pointerLockElement === surface) { this.punches++; return; }
       // with the mouse captured, the right button held aims
       if (e.button === 2 && document.pointerLockElement === surface) { this.rightHeld = true; return; }
@@ -158,6 +175,10 @@ export class Input {
         this.lookX += e.movementX * MOUSE_SENS;
         this.lookY += e.movementY * MOUSE_SENS;
         this.device = "keyboard";
+        // a second button pressed while one is held comes as a move, not a press: a punch while aiming
+        if (e.button === 0 && (e.buttons & 1) && !(this.buttons & 1)) this.punches++;
+        this.buttons = e.buttons;
+        this.rightHeld = !!(e.buttons & 2);
         return;
       }
       const d = this.dragging;
@@ -171,7 +192,7 @@ export class Input {
       d.x = e.clientX;
       d.y = e.clientY;
     });
-    window.addEventListener("pointerup", e => { if (e.button === 2) this.rightHeld = false; });
+    window.addEventListener("pointerup", e => { this.buttons = e.buttons; if (e.button === 2 || !(e.buttons & 2)) this.rightHeld = false; });
     const up = (e: PointerEvent) => {
       if (this.dragging?.id !== e.pointerId) return;
       // a left click that didn't turn into a drag is a punch
@@ -180,9 +201,15 @@ export class Input {
     };
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
-    surface.addEventListener("dblclick", () => { void surface.requestPointerLock?.(); });
+    // (a double click asks for mouse look: its second click isn't a second punch)
+    surface.addEventListener("dblclick", () => { this.punches = Math.max(0, this.punches - 1); void surface.requestPointerLock?.(); });
     surface.addEventListener("contextmenu", e => e.preventDefault());
-    surface.addEventListener("wheel", e => { e.preventDefault(); this.zoom += Math.sign(e.deltaY); }, { passive: false });
+    // (a notch of a mouse wheel is a step; a trackpad's stream of small scrolls adds up to the same)
+    surface.addEventListener("wheel", e => {
+      e.preventDefault();
+      const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1);
+      this.zoom += Math.max(-1, Math.min(1, px / 100));
+    }, { passive: false });
   }
 
   private typing(e: KeyboardEvent): boolean {
@@ -194,6 +221,8 @@ export class Input {
 
   /** the right mouse button is held (with the mouse captured) */
   private rightHeld = false;
+  /** the mouse buttons down at the last pointer event (with the mouse captured) */
+  private buttons = 0;
 
   get mouseLook(): boolean {
     return document.pointerLockElement === this.surface;
@@ -221,7 +250,11 @@ export class Input {
       if (!p?.connected || p.index === this.padIndex) continue;
       // the controller in use is the one last touched: a button, or a stick pushed
       const pushed = stick(p.axes[0] ?? 0, p.axes[1] ?? 0).m > 0 || stick(p.axes[2] ?? 0, p.axes[3] ?? 0).m > 0;
-      if (pushed || p.buttons.some(b => b.pressed)) { this.padIndex = p.index; this.held = []; this.was = []; this.ramp = 0; }
+      // (not while the one in use is being used: two in use at once would swap every frame, and
+      // each swap reads every held button as pressed again)
+      const cur = this.pad();
+      const busy = !!cur && (cur.buttons.some(b => b.pressed) || stick(cur.axes[0] ?? 0, cur.axes[1] ?? 0).m > 0 || stick(cur.axes[2] ?? 0, cur.axes[3] ?? 0).m > 0);
+      if (!busy && (pushed || p.buttons.some(b => b.pressed))) { this.padIndex = p.index; this.held = []; this.was = []; this.ramp = 0; }
     }
     const p = this.pad();
     this.was = this.held;

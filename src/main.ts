@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import "./styles.css";
 import { loadCharacters } from "./engine/character/assets";
+import type { GroundProbe } from "./engine/animation/FootIK";
 import type { Character } from "./engine/character/Character";
 import { fromSeed, newSeed, type BodyParams } from "./engine/character/params";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
 import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
+import type { RayProbe } from "./engine/player/Mantle";
 import { Player, START } from "./engine/player/Player";
 import { bodyZone, Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
 import { Hud } from "./playground/debug/Hud";
@@ -65,7 +67,7 @@ new ResizeObserver(fit).observe(stage);
 
 async function start(): Promise<void> {
   const [assets, world] = await Promise.all([loadCharacters(), PhysicsWorld.create()]);
-  status.remove();
+  status.textContent = "Loading Kuwait…";
   const settings = load();
   world.setGravity(settings.gravity);
 
@@ -75,7 +77,29 @@ async function start(): Promise<void> {
     KuwaitMap.load(scene, world, renderer),
     KuwaitMap.load(scene, world, renderer, "city-ground"),
   ]);
+  status.textContent = "Building Kuwait City…";
   const course = await City.load(scene, world, cityGround);
+  // The ground under a point, and what a ray meets: the city's (its buildings, kerbs and paving)
+  // inside its own area, the country's ground outside it (the city knows nothing of that, so out
+  // there the feet had no ground to plant on, and someone knocked over none to brace against).
+  const UP = new THREE.Vector3(0, 1, 0);
+  const inCityAt = (x: number, z: number) => !kuwait || (cityGround ? cityGround.contains(x, z) : !kuwait.contains(x, z));
+  const groundAt: GroundProbe = (x, z, fromY, down) => {
+    if (inCityAt(x, z)) return course.ground(x, z, fromY, down);
+    const y = kuwait!.heightAt(x, z);
+    return fromY >= y && fromY - down <= y ? { y, normal: kuwait!.normalAt(x, z) } : null;
+  };
+  /** the ground's height at a point (the paving, the sand, or the sea's top): the camera stays above it */
+  const floorAt = (x: number, z: number) => inCityAt(x, z)
+    ? Math.max(course.groundTop(x, z), cityGround?.info.sea ?? -Infinity)
+    : Math.max(kuwait!.heightAt(x, z), kuwait!.info.sea);
+  const senseAt: RayProbe = (from, dir, far) => {
+    if (inCityAt(from.x, from.z)) return course.sense(from, dir, far);
+    const y = kuwait!.heightAt(from.x, from.z);
+    if (dir.y > -1e-6 || from.y < y) return null;
+    const t = (y - from.y) / dir.y;
+    return t <= far ? { point: from.clone().addScaledVector(dir, t), normal: UP.clone(), distance: t } : null;
+  };
   if (kuwait || cityGround) {
     camera.far = 9000;
     camera.near = 0.08;
@@ -85,13 +109,15 @@ async function start(): Promise<void> {
   }
   // which area you're in: only it is drawn (the city's fog is closer: its ground ends 1.2 km out)
   let inCity: boolean | null = null;
+  const nearBase = camera.near, fogBase = { near: 320, far: 4200 };
   const setArea = (x: number, z: number) => {
     const city = !!cityGround?.contains(x, z);
     if (city === inCity) return;
     inCity = city;
     if (kuwait) kuwait.visible = !city;
     if (cityGround) cityGround.visible = city;
-    if (scene.fog instanceof THREE.Fog) { scene.fog.near = city ? 260 : 320; scene.fog.far = city ? 1900 : 4200; }
+    fogBase.near = city ? 260 : 320;
+    fogBase.far = city ? 1900 : 4200;
     if (hover) hover.map = (city ? cityGround : kuwait) ?? hover.map;
   };
   const area = () => (inCity ? cityGround : kuwait) ?? kuwait ?? cityGround;
@@ -105,14 +131,14 @@ async function start(): Promise<void> {
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
   // what's in front, for climbing
-  player.sense = course.sense;
+  player.sense = senseAt;
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
 
   const crowd = new Crowd(scene, assets, world);
-  crowd.ground = course.ground;
+  crowd.ground = groundAt;
   // (they walk about the square)
   crowd.zone = course.square;
   crowd.reflexes = settings.reflexes;
@@ -231,6 +257,8 @@ async function start(): Promise<void> {
   }, tools.sections);
 
   const showChosen = () => {
+    // (the panel's clip choice starts again with whoever it shows)
+    player.override = "";
     panel.show(chosen.c.params, chosen.walker ? "Someone from the crowd" : "You", !chosen.walker);
   };
 
@@ -340,6 +368,11 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, mapScreen, hover });
 
+  /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
+  const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
+  const safe = { at: home.at.clone(), heading: home.heading };
+  status.remove();
+
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   let peopleInView = 0;
   const timer = new THREE.Timer();
@@ -347,12 +380,18 @@ async function start(): Promise<void> {
   let frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
   renderer.setAnimationLoop(() => {
     timer.update();
-    const raw = Math.min(timer.getDelta(), 0.1);
+    const real = timer.getDelta();
+    const raw = Math.min(real, 0.1);
     input.poll();
+    // a button that closes a menu (A picks a place on the map or lands from hover mode, B backs out
+    // of them or the phone) isn't also the game's this frame: no jump, no stumble on the way out
+    const menuWas = !!mapScreen?.open || !!hover?.active || phone.out;
     // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes)
     if (hover && !phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
     if (hover?.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
+      // (onto whatever is under the camera: a roof, not the inside of the building below it)
+      if (at) at.y = (groundAt(at.x, at.z, Math.max(hover.pos.y, at.y + 1), 4000)?.y ?? at.y - 0.02) + 0.02;
       if (at) { player.respawn(at, hover.yaw); follow.snapBehind(at, hover.yaw, player.params.height / 100); hover.stop(); hud.toast("Landed"); }
       else hud.toast("You can't land there (sea, or over the border)");
     }
@@ -362,7 +401,8 @@ async function start(): Promise<void> {
       const kc = inCity ? kuwait?.info.places.find(q => q.name === "Kuwait City") : undefined;
       mapScreen.you = { x: kc?.x ?? pp.x, z: kc?.z ?? pp.z, heading: player.move.heading };
     }
-    if (mapScreen && !hover?.active && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+    // (not with the phone out: the two would share the same keys)
+    if (mapScreen && !hover?.active && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
     if (mapScreen?.open) {
       if (input.padTapped("Right") || input.padTapped("Down")) mapScreen.step(1);
       if (input.padTapped("Left") || input.padTapped("Up")) mapScreen.step(-1);
@@ -372,14 +412,15 @@ async function start(): Promise<void> {
     const paused = tools.paused || !!mapScreen?.open;
 
     // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
-    if (!phone.out && !paused && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
+    if (!phone.out && !paused && !hover?.active && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     // knocked over with it out: it goes away
     // knocked over with it out: it's dropped (it doesn't go back in the pocket mid-fall)
     if (player.active && (phone.out || phone.shown)) phone.drop();
     // with it out you can still walk (only walk), the phone in your hand
     input.phoneMode = phone.out;
-    if (phone.out) {
+    stage.classList.toggle("phone-up", phone.shown);
+    if (phone.out && !mapScreen?.open) {
       const nav = input.nav(raw);
       if (phone.ready) {
         if (nav.dx || nav.dy || nav.select) phone.ui.highlight = true;
@@ -387,19 +428,20 @@ async function start(): Promise<void> {
       }
     }
     const hovering = !!hover?.active;
-    const game = input.gameplay && !phone.out && !mapScreen?.open && !hovering;
+    const game = input.gameplay && !phone.out && !mapScreen?.open && !hovering && !menuWas;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
-    // the tool keys (and their controller buttons)
-    if (input.tapped("KeyR")) goTo(0);
-    course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
+    // the tool keys (and their controller buttons): the game's, not the map's or hover mode's
+    const world3d = !mapScreen?.open && !hovering && !phone.out;
+    if (world3d && input.tapped("KeyR")) goTo(0);
+    if (world3d) course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
     const spots = course.spots.length;
     if (pad("Left")) goTo((spot + spots - 1) % spots);
     if (pad("Right")) goTo((spot + 1) % spots);
     if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
-    if (input.tapped("KeyP") || pad("Menu")) tools.setPaused(!paused);
-    if (input.tapped("Period") || (paused && pad("RB"))) { if (!paused) tools.setPaused(true); stepOnce = true; }
+    if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
+    if (world3d && (input.tapped("Period") || (paused && pad("RB")))) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
-    if ((input.tapped("KeyG") || pad("B")) && !paused) { player.trip(); input.rumble(0.45, 0.35, 160); }
+    if (world3d && (input.tapped("KeyG") || pad("B")) && !paused) { player.trip(); input.rumble(0.45, 0.35, 160); }
     if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera
@@ -416,7 +458,7 @@ async function start(): Promise<void> {
         x: fx * ctl.moveY + rx * ctl.moveX,
         z: fz * ctl.moveY + rz * ctl.moveX,
         mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk",
-        jump: ctl.jump,
+        jump: ctl.jump && !paused && !menuWas,
         // aiming: face the way the camera looks, and strafe
         aim: ctl.aim > 0.3,
         aimYaw: Math.atan2(fx, fz),
@@ -425,8 +467,8 @@ async function start(): Promise<void> {
       player.aimPitch = -(follow.pitch - 0.22);
       if (ctl.punch && !paused) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
-      if ((input.tapped("KeyF") || pad("LB")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyF"));
-      if ((input.tapped("KeyT") || pad("Y")) && !paused) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
+      if ((input.tapped("KeyF") || pad("LB")) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyF"));
+      if ((input.tapped("KeyT") || pad("Y")) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
     }
     // running into people knocks them about
     if (!player.active && !paused) {
@@ -472,15 +514,29 @@ async function start(): Promise<void> {
 
     // draw, smoothed between the last two physics steps
     const alpha = paused ? 1 : acc / STEP;
-    player.frame(animDt, alpha, course.ground);
+    player.frame(animDt, alpha, groundAt);
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
+    // off the world (through a gap, over the map's edge): back to where you last stood
+    if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
+    else if (p.y < WORLD_FLOOR || !Number.isFinite(p.y)) {
+      player.respawn(safe.at, safe.heading);
+      follow.snapBehind(safe.at, safe.heading, player.params.height / 100);
+      hud.toast("Back on solid ground");
+    }
     phone.pose(player.character, animDt);
     follow.focus = phone.shot();
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
-    follow.update(raw, p, player.params.height / 100, course.solids);
+    follow.update(raw, p, player.params.height / 100, course.solids, floorAt);
     if (hover?.active) hover.apply(camera);
+    // High over the map the near edge of the view moves out with the height (the roads lie 2 cm
+    // over the ground: from up there the two flicker through each other otherwise), and the haze
+    // moves back (or the city whites out from a kilometre up).
+    const alt = hover?.active ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
+    const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
+    if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
+    if (scene.fog instanceof THREE.Fog) { scene.fog.near = fogBase.near + alt * 2; scene.fog.far = fogBase.far + alt * 5; }
     phone.pin(camera);
     const cp = chosen.c.root.position;
     ring.position.set(cp.x, cp.y + 0.01, cp.z);
@@ -490,6 +546,9 @@ async function start(): Promise<void> {
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: area()?.stats });
+    // (the phone's camera sees its own way: everyone is there for its picture, whoever the game's
+    // camera had in view last frame)
+    if (phone.ui.camera.active) for (const w of crowd.people) w.c.cullTo(null);
     phone.drawViewfinder(renderer, scene);
     area()?.update(timer.getElapsed(), camera);
     // only what the camera sees is drawn: the ground's chunks (above) and the people in view
@@ -502,7 +561,8 @@ async function start(): Promise<void> {
     input.endFrame();
 
     frames++;
-    fpsTime += raw;
+    // (the real time between frames: the capped one never showed less than 10 a second)
+    fpsTime += real;
     if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; }
   });
 }
@@ -510,4 +570,5 @@ async function start(): Promise<void> {
 start().catch(err => {
   console.error(err);
   status.textContent = `Couldn't start: ${(err as Error).message}`;
+  if (!status.isConnected) stage.append(status);
 });

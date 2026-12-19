@@ -82,7 +82,6 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
     section("Playtest",
       el("div", { class: "pn-grid" }, ...spots.map((sp, i) => el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.goTo(i) }, el("kbd", {}, sp.key), " ", sp.name))),
       el("div", { class: "pn-line" },
-        el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.resetProps() }, "Put the crates back"),
         el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.trip() }, el("kbd", {}, "G"), " Trip")),
       el("div", { class: "pn-line" },
         el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.ball(false, true) }, el("kbd", {}, "F"), " Football at you"),

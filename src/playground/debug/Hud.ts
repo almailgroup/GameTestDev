@@ -75,9 +75,10 @@ export class Hud {
       while (this.samples.length && this.samples[0]!.t < this.time - HISTORY) this.samples.shift();
     }
     // the text only needs to change a few times a second
-    this.last += dt;
-    if (this.last < 0.1 && !paused) return;
-    this.last = 0;
+    // (by the clock on the wall: paused, or in slow motion, it still keeps up, and no faster)
+    const now = performance.now();
+    if (now - this.last < 100) return;
+    this.last = now;
     const n = b.groundNormal;
     const slope = b.ground === "air" ? "–" : `${Math.round((Math.acos(Math.min(1, n.y)) * 180) / Math.PI)}°`;
     const deg = (r: number) => `${r >= 0 ? "" : "−"}${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;

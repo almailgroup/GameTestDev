@@ -92,8 +92,11 @@ export class FollowCamera {
     this.update(0, target, personHeight, []);
   }
 
-  /** Follow `target` (the player's feet); `solids` are what the camera mustn't go through. */
-  update(dt: number, target: THREE.Vector3, personHeight: number, solids: THREE.Object3D[]): void {
+  /**
+   * Follow `target` (the player's feet); `solids` are what the camera mustn't go through, and
+   * `floor` the height of the ground at a point (it stays above that).
+   */
+  update(dt: number, target: THREE.Vector3, personHeight: number, solids: THREE.Object3D[], floor?: (x: number, z: number) => number): void {
     const s = this.settings;
     this.aimNow += (this.aim - this.aimNow) * (dt > 0 ? 1 - Math.exp(-dt * 9) : 1);
     this.downNow += (this.down - this.downNow) * (dt > 0 ? 1 - Math.exp(-dt * 4) : 1);
@@ -138,7 +141,9 @@ export class FollowCamera {
       return reach / dist;
     };
     const pos = new THREE.Vector3();
-    let room = place(this.pitch + this.lift, pos);
+    // (blocked or not is asked of where it would be with no lift: asked of where it is, lifted, the
+    // answer is "room now", it comes down, is blocked again, and bobs up and down for ever)
+    const room = place(this.pitch, pos);
     // blocked: find how far up it has to swing to have room (a few tries), and ease there
     let want2 = 0;
     if (room < 0.75) {
@@ -150,7 +155,7 @@ export class FollowCamera {
     want2 = Math.max(0, Math.min(want2, 1.35 - this.pitch));
     this.lift += (want2 - this.lift) * (dt > 0 ? 1 - Math.exp(-dt * (want2 > this.lift ? 8 : 3)) : 1);
     place(this.pitch + this.lift, pos);
-    pos.y = Math.max(pos.y, 0.15);
+    pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z) + 0.2 : 0.15);
     // easing into (or out of) a focus shot: smoothstep over `focusTime`
     if (this.focus) {
       this.lastFocus.pos.copy(this.focus.pos);

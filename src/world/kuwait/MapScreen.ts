@@ -43,7 +43,7 @@ export class MapScreen {
       b.onmouseenter = () => { this.pick = i; this.draw(); };
       this.list.appendChild(b);
     });
-    this.canvas.addEventListener("pointerdown", e => { this.drag = { x: e.clientX, y: e.clientY, moved: false }; this.canvas.setPointerCapture(e.pointerId); });
+    this.canvas.addEventListener("pointerdown", e => { if (e.button !== 0) return; this.drag = { x: e.clientX, y: e.clientY, moved: false }; this.canvas.setPointerCapture(e.pointerId); });
     this.canvas.addEventListener("pointermove", e => {
       if (!this.drag) return;
       const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
@@ -58,6 +58,7 @@ export class MapScreen {
       this.drag = null;
       if (d && !d.moved) this.click(e.offsetX, e.offsetY);
     });
+    this.canvas.addEventListener("pointercancel", () => { this.drag = null; });
     this.canvas.addEventListener("wheel", e => {
       e.preventDefault();
       const [wx, wz] = this.toWorld(e.offsetX, e.offsetY);
@@ -73,6 +74,8 @@ export class MapScreen {
     this.open = !this.open;
     this.el.classList.toggle("show", this.open);
     if (this.open) {
+      // (the mouse back, if the game had it: the map is clicked)
+      if (document.pointerLockElement) document.exitPointerLock?.();
       // the whole country in view (as on a satellite map), you on it
       const h = Math.max(300, this.canvas.clientHeight), w = Math.max(300, this.canvas.clientWidth);
       this.scale = Math.min(14, Math.max(4600 / h, 4900 / w));

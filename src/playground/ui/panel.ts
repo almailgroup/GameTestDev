@@ -136,7 +136,7 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
     section("Crowd",
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "People", countOut), count),
       el("div", { class: "pn-line" }, lineBtn, el("button", { class: "pn-btn", type: "button", onclick: () => ev.newCrowd() }, "New crowd")),
-      el("p", { class: "pn-hint" }, "Click anyone to see and change them."),
+      el("p", { class: "pn-hint" }, "Right-click anyone to see and change them."),
     ),
   );
 
@@ -156,6 +156,14 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
     meta.textContent = `${p.mannequin ? "Mannequin" : p.sex === "female" ? "Female" : "Male"} · ${(p.height / 100).toFixed(2)} m · ${massOf(p)} kg`;
   };
   const refresh = () => { for (const f of sliders) f(); info(); };
+
+  // A button, a dropdown or a swatch that's been used gives the keyboard back to the game: left with
+  // it, a dropdown swallows WASD and Enter presses the last button again (Enter lands, in hover mode).
+  panel.addEventListener("click", e => { (e.target as HTMLElement | null)?.closest("button")?.blur(); });
+  panel.addEventListener("change", e => {
+    const t = e.target as HTMLElement | null;
+    if (t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type !== "text" && t.type !== "number")) t.blur();
+  });
 
   return {
     /** show this person's settings */

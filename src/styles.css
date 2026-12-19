@@ -57,8 +57,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .hud dd { margin: 0; font-variant-numeric: tabular-nums; }
 .hud small { color: var(--muted); }
 .hud-graph { display: block; width: 100%; height: 55px; border-top: 1px solid var(--line); }
-.help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 8px; background: rgb(20 26 34 / 0.72); color: #fff; font-size: 12px; line-height: 1.7; text-align: center; pointer-events: none; }
+.help { position: absolute; left: 12px; right: 12px; bottom: 10px; width: fit-content; margin-inline: auto; padding: 6px 12px; border-radius: 8px; background: rgb(20 26 34 / 0.72); color: #fff; font-size: 12px; line-height: 1.7; text-align: center; pointer-events: none; }
 .help[hidden] { display: none; }
+/* the phone fills the view: the readout and the controls help would sit on its screen */
+.stage.phone-up .help, .stage.phone-up .hud { display: none; }
 kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4px; background: rgb(255 255 255 / 0.18); border: 1px solid rgb(255 255 255 / 0.3); font: 11px/1.5 ui-monospace, monospace; text-align: center; }
 .pad-icon { display: inline-block; vertical-align: middle; margin: -3px 1px 0 0; }
 .pad-item { display: inline-flex; align-items: center; gap: 3px; margin: 0 7px; white-space: nowrap; }

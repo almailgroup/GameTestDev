@@ -406,20 +406,22 @@ export class City {
   private safat(x: number, z: number, r: () => number): void {
     const R = 24;
     this.plaza(x, z, R);
-    this.flagAt.set(x, 0, z);
+    // (everything stands on the paving, a step above the ground it's laid on)
+    const g = this.groundTop(x, z);
+    this.flagAt.set(x, g, z);
     const planter = new THREE.MeshStandardMaterial({ color: "#cdbb98", roughness: 0.9 });
     const bench = new THREE.MeshStandardMaterial({ color: "#7a5a3a", roughness: 0.8 });
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * Math.PI * 2;
       const px = x + Math.cos(a) * (R - 2.5), pz = z + Math.sin(a) * (R - 2.5);
-      this.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 2.4), planter)).position.set(px, 0.275, pz);
-      this.solid(px, pz, 2.4, 2.4, 0, 0.55, 0);
-      this.palms.push({ x: px, y: 0.55, z: pz, h: 6.5 + r() * 2.5, kind: 0 });
+      this.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 2.4), planter)).position.set(px, g + 0.275, pz);
+      this.solid(px, pz, 2.4, 2.4, 0, g + 0.55, 0);
+      this.palms.push({ x: px, y: g + 0.55, z: pz, h: 6.5 + r() * 2.5, kind: 0 });
       const b = ((k + 0.5) / 10) * Math.PI * 2, bx = x + Math.cos(b) * (R - 3), bz = z + Math.sin(b) * (R - 3);
       const m = this.add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.6), bench));
-      m.position.set(bx, 0.225, bz);
+      m.position.set(bx, g + 0.225, bz);
       m.rotation.y = -b + Math.PI / 2;
-      this.solid(bx, bz, 2.2, 0.6, 0, 0.45, m.rotation.y);
+      this.solid(bx, bz, 2.2, 0.6, 0, g + 0.45, m.rotation.y);
     }
     const s = R - 6;
     this.square = { x0: x - s, x1: x + s, z0: z - s, z1: z + s };
@@ -481,18 +483,30 @@ export class City {
   private placeSpots(d: CityData): void {
     const L = d.landmarks;
     const S = (name: string, x: number, y: number, z: number, heading: number) => this.spots.push({ name, key: String(this.spots.length + 1), at: new THREE.Vector3(x, Math.max(y, this.groundTop(x, z) + 0.02), z), heading });
-    // a clear point on the ground about r m from (x, z), facing it (heading 0 faces +z)
-    const near = (x: number, z: number, r: number) => {
-      for (let k = 0; k < 24; k++) {
+    // A clear point on the ground about r m from (x, z), facing it (heading 0 faces +z): one with the
+    // place in plain view (nothing in the way until `size` m from its middle) and room behind for the
+    // camera, so you don't arrive nose to a wall with the camera swung up over your head.
+    const near = (x: number, z: number, r: number, size = 0) => {
+      const dir = new THREE.Vector3(), from = new THREE.Vector3();
+      let best: { x: number; z: number; h: number } | null = null, bestScore = -Infinity;
+      for (const rr of [r, r + 5, r + 10, r - 4]) for (let k = 0; k < 24; k++) {
         const a = (k / 24) * Math.PI * 2 + 0.3;
-        const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
-        if (this.coast(px, pz) > 6 && !this.inside(px, 1, pz)) return { x: px, z: pz, h: a + Math.PI };
+        const px = x + Math.sin(a) * rr, pz = z + Math.cos(a) * rr;
+        if (this.coast(px, pz) <= 6 || this.inside(px, 1, pz)) continue;
+        from.set(px, this.groundTop(px, pz) + 1.5, pz);
+        const sight = this.sense(from, dir.set(-Math.sin(a), 0, -Math.cos(a)), rr)?.distance ?? rr;
+        const back = this.sense(from, dir.set(Math.sin(a), 0, Math.cos(a)), 6)?.distance ?? 6;
+        const seen = sight >= rr - size - 0.5;
+        // (the first that has both wins; otherwise the most open one)
+        const score = (seen ? 100 : (sight / rr) * 10) + Math.min(back, 6) - (rr === r ? 0 : 1);
+        if (score > bestScore) { bestScore = score; best = { x: px, z: pz, h: a + Math.PI }; }
+        if (seen && back >= 6) return best!;
       }
-      return { x, z: z + r, h: Math.PI };
+      return best ?? { x, z: z + r, h: Math.PI };
     };
     let p = near(L.safat[0], L.safat[1], 14);
     S("Safat Square", p.x, 0.04, p.z, p.h);
-    p = near(L.towers[0], L.towers[1], 45);
+    p = near(L.towers[0], L.towers[1], 45, 4);
     S("Kuwait Towers", p.x, 0.05, p.z, p.h);
     // Gulf Road: on a wide road near the shore, along from the towers
     let best: [number, number, number] | null = null, bestScore = -Infinity;
@@ -506,9 +520,9 @@ export class City {
     }
     if (best) S("Gulf Road", best[0], 0.05, best[1], best[2]);
     p = near(L.souq[0], L.souq[1], 10); S("Souq Al-Mubarakiya", p.x, 0.04, p.z, p.h);
-    p = near(L.hamra[0], L.hamra[1], 40); S("Al Hamra Tower", p.x, 0.04, p.z, p.h);
-    p = near(L.liberation[0], L.liberation[1], 30); S("Liberation Tower", p.x, 0.04, p.z, p.h);
-    p = near(L.mosque[0], L.mosque[1], 42); S("Grand Mosque", p.x, 0.04, p.z, p.h);
+    p = near(L.hamra[0], L.hamra[1], 40, 22); S("Al Hamra Tower", p.x, 0.04, p.z, p.h);
+    p = near(L.liberation[0], L.liberation[1], 30, 10); S("Liberation Tower", p.x, 0.04, p.z, p.h);
+    p = near(L.mosque[0], L.mosque[1], 42, 29); S("Grand Mosque", p.x, 0.04, p.z, p.h);
     // a rooftop two or three floors up, near the square, to jump down from
     const roof = this.blocks
       .filter(b => b.base === 0 && b.style !== 1 && b.top > 7 && b.top < 12)
