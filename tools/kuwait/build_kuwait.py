@@ -7,15 +7,14 @@ In:
     assets-src/maps/.cache/s2/ (git-ignored)
   - assets-src/maps/borders.json: Kuwait, Iraq, Saudi Arabia and Iran near Kuwait, cut from
     Natural Earth's 1:10m countries (public domain)
+The satellite picture is only used to find the coast; the game doesn't show it.
+
 Out:
-  - public/assets/maps/kuwait-sat.jpg  the satellite picture over the game's grid, colour graded,
-                                       with the open sea filled in by depth
   - public/assets/maps/kuwait.bin      heights (cm), distance to the coast (half metres, + on land)
                                        and what you stand on (cm: walls out at sea and over borders)
   - public/assets/maps/kuwait.json     the grid's layout, places, borders and country labels
 
-Scale: the real country shrunk 40 times. The coast is where the satellite picture shows water,
-so the game's coastline, the map screen and the ground's colours all agree.
+Scale: the real country shrunk 40 times. The coast is where the satellite picture shows water.
 """
 import json, math, os, sys, concurrent.futures, urllib.request
 import numpy as np
@@ -163,33 +162,6 @@ def border_lines(country):
     return out
 
 
-def grade(img, sea, coast_px):
-    """Colour: the washed-out desert to a warm tan, the shallows kept, the open sea by depth."""
-    land = img * np.array([0.84, 0.735, 0.70], np.float32)
-    land = 255 * (land / 255) ** 1.15
-    # a little more contrast in the sand's tones
-    lum = land.mean(-1, keepdims=True)
-    land = lum + (land - lum) * 0.95
-    # water: keep its colour, a touch deeper
-    water = img * np.array([0.74, 0.80, 0.92], np.float32)
-    # the picture has no data far out (a flat navy): fill the deep Gulf by depth, blending into it
-    nodata = (np.abs(img - np.array([24, 44, 78])).max(-1) < 6) & sea
-    nodata = nd.binary_opening(nodata, iterations=2)
-    dist_nd = nd.distance_transform_edt(~nodata) * PX            # game m to the no-data patch
-    off = coast_px * PX                                            # game m from the coast (at sea)
-    deep = 1 - np.exp(-np.maximum(0, off - 80) / 900)
-    blue = np.stack([28 - 14 * deep, 92 - 40 * deep, 140 - 30 * deep], -1)
-    w = np.clip(np.maximum((off - 120) / 1400, 1 - dist_nd / 220), 0, 1)[..., None] ** 1.2
-    water = water * (1 - w) + blue * w
-    # gentle swells of tone across the deep water so it isn't flat
-    rng = np.random.default_rng(965)
-    tone = nd.gaussian_filter(rng.standard_normal((PIC // 8, PIC // 8)), 6)
-    tone = nd.zoom(tone / (tone.std() + 1e-6), 8, order=1)[:PIC, :PIC]
-    water += (tone * 3.5 * w[..., 0])[..., None]
-    out = np.where(sea[..., None], water, land)
-    return np.clip(out, 0, 255).astype(np.uint8)
-
-
 def ss(a, b, t):
     k = np.clip((t - a) / (b - a), 0, 1)
     return k * k * (3 - 2 * k)
@@ -222,10 +194,7 @@ def main():
     kwt = country == 1
     abroad_px = (~sea) & ~kwt
     to_kwt = nd.distance_transform_edt(~kwt) * PX                # game m to Kuwait's land
-    print("grading …")
-    pic = grade(img, sea, np.where(sea, d_sea, 0))
     os.makedirs(OUT, exist_ok=True)
-    Image.fromarray(pic).save(os.path.join(OUT, "kuwait-sat.jpg"), quality=86, optimize=True, progressive=True)
 
     # --- the height grid: sample the picture's fields at the grid's points
     gi = (np.arange(N) * CELL) / PX - 0.5
@@ -298,8 +267,7 @@ def main():
     json.dump({
         "note": "built by tools/kuwait/build_kuwait.py; heights and solid in cm, distance to the coast in half metres (+ on land)",
         "n": N, "x0": X0, "z0": Z0, "cell": CELL, "sea": SEA, "shrink": SHRINK, "layers": ["height", "coast", "solid"],
-        "picture": {"file": "kuwait-sat.jpg", "x0": X0, "z0": Z0, "size": SIZE,
-                    "credit": "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0"},
+        "coastSource": "the coast is traced from Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0",
         "places": places, "borders": border_lines(country), "labels": labels,
         "geo": {"lat0": LAT0, "lon0": LON0, "kmPerDegLon": KM_LON, "kmPerDegLat": KM_LAT},
     }, open(os.path.join(OUT, "kuwait.json"), "w"))

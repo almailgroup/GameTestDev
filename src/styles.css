@@ -97,4 +97,3 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .maphelp { margin-top: 14px; font-size: 12px; line-height: 1.45; color: #9fb2c2; }
 .mapnote { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: rgba(20, 20, 20, 0.85); color: #fff; font-size: 14px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .mapnote.show { opacity: 1; }
-.mapcredit { position: absolute; left: 12px; bottom: 6px; max-width: 60%; font-size: 10px; color: rgba(255, 255, 255, 0.75); text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); pointer-events: none; }

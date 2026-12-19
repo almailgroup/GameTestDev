@@ -1,8 +1,9 @@
 import type { KuwaitMap, Place } from "./KuwaitMap";
 
 /**
- * The map screen (Tab, or the controller's View button): Kuwait and its neighbours from the
- * satellite, with the borders, the marked places and where you are. Drag to move it, scroll to zoom, click a mark (or the list) to go there, or click
+ * The map screen (Tab, or the controller's View button): Kuwait and its neighbours drawn from the
+ * game's own map (desert shaded by its rises, the sea by its depth), with the borders, the marked
+ * places and where you are. Drag to move it, scroll to zoom, click a mark (or the list) to go there, or click
  * anywhere on land to go to that spot. On a controller, the D-pad picks a place and A goes there.
  */
 export class MapScreen {
@@ -26,15 +27,14 @@ export class MapScreen {
   constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
-    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div><div class="mapcredit"></div>`;
+    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
     stage.appendChild(this.el);
     this.canvas = this.el.querySelector("canvas")!;
     this.list = this.el.querySelector(".maplist")!;
     this.note = this.el.querySelector(".mapnote")!;
-    this.picture = map.picture;
+    this.picture = this.paint();
     (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
     this.findAbroad();
-    (this.el.querySelector(".mapcredit") as HTMLDivElement).textContent = `Imagery: ${map.info.picture.credit}`;
     map.info.places.forEach((p, i) => {
       const b = document.createElement("button");
       b.textContent = p.name;
@@ -131,6 +131,47 @@ export class MapScreen {
     return [this.cx + (sx - this.canvas.width / 2 / devicePixelRatio) * this.scale, this.cz + (sy - this.canvas.height / 2 / devicePixelRatio) * this.scale];
   }
 
+  /**
+   * The map's picture, from the game's own map: desert sand shaded by its rises (lit from the
+   * north-west), paler beaches, the land over the borders a little greyer, and the sea from
+   * turquoise shallows to deep blue. Drawn at twice the grid's detail, the coast smoothed from its
+   * distance so it's a clean curve.
+   */
+  private paint(): HTMLCanvasElement {
+    const m = this.map, { x0, z0, sea } = m.info;
+    const W = 2048, px = m.size / W;
+    const c = document.createElement("canvas");
+    c.width = c.height = W;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(W, W);
+    const mix = (a: number[], b: number[], t: number) => a.map((v, k) => v + (b[k]! - v) * t);
+    const ss = (a: number, b: number, t: number) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const x = x0 + (i + 0.5) * px, z = z0 + (j + 0.5) * px;
+      const d = m.coastAt(x, z), h = m.heightAt(x, z);
+      // land: sand, lit by its slope, paler on the beach; greyer over the borders
+      const e = 6;
+      const sx = (m.heightAt(x + e, z) - m.heightAt(x - e, z)) / (2 * e), sz = (m.heightAt(x, z + e) - m.heightAt(x, z - e)) / (2 * e);
+      const light = Math.max(-1, Math.min(1, (sx + sz) * -9));
+      let land = [222, 196, 150];
+      land = mix(land, [205, 176, 128], ss(0, 9, h));
+      land = land.map(v => v * (1 + 0.14 * light));
+      if (d < 30) land = mix(land, [238, 222, 186], 0.6 * (1 - d / 30));
+      if (m.abroadAt(x, z)) land = mix(land, [196, 186, 168], 0.45);
+      // sea: shallows to deep
+      const depth = Math.max(0, sea - h);
+      let water = mix([92, 190, 190], [30, 122, 158], ss(0.2, 4, depth));
+      water = mix(water, [22, 70, 118], ss(4, 17, depth));
+      // a smooth coast: blend over about a pixel either side of where the distance crosses zero
+      const t = ss(-px, px, d);
+      const col = mix(water, land, t);
+      const o = (j * W + i) * 4;
+      img.data[o] = col[0]!; img.data[o + 1] = col[1]!; img.data[o + 2] = col[2]!; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
   /** abroad: land the physics walls off (its solid is well above its ground), not the sea */
   private findAbroad(): void {
     const { n } = this.map.info;
@@ -144,14 +185,14 @@ export class MapScreen {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // (round the picture: the Gulf's deep blue, and the desert's tan beyond the land edges)
-    g.fillStyle = "rgb(16,58,108)";
+    // (round the picture: the Gulf's deep blue)
+    g.fillStyle = "rgb(22,70,118)";
     g.fillRect(0, 0, W, H);
-    const i = this.map.info, pic = i.picture;
-    const [ax, ay] = this.toScreen(pic.x0, pic.z0);
+    const i = this.map.info, size = this.map.size;
+    const [ax, ay] = this.toScreen(i.x0, i.z0);
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = "high";
-    g.drawImage(this.picture, ax, ay, pic.size / this.scale, pic.size / this.scale);
+    g.drawImage(this.picture, ax, ay, size / this.scale, size / this.scale);
     // the land borders: a soft dark line under a dashed white one
     const line = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, z], k) => { const [sx, sy] = this.toScreen(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.stroke(); };
     g.lineJoin = "round";

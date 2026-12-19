@@ -4,12 +4,12 @@ import * as THREE from "three";
 export const SKY = { top: new THREE.Color("#4f86c6"), horizon: new THREE.Color("#cfdde8"), sun: new THREE.Vector3(0.45, 0.62, 0.38).normalize() };
 
 /**
- * The Gulf: a sheet at sea level whose look comes from the satellite picture, the ground under it
- * (the grid's heights) and how far it is from the coast. Clear and turquoise over the sandy shallows, deep blue further out;
+ * The Gulf: a sheet at sea level whose look comes from the ground under it (the grid's heights) and
+ * how far it is from the coast. Clear and turquoise over the sandy shallows, deep blue further out;
  * small waves (several sets of ripples, moving) catch the sky and the sun, more at a slant; and surf
  * rolls in on the beaches and breaks into foam at the water's edge.
  */
-export function makeWater(height: Float32Array, coast: Float32Array, n: number, x0: number, z0: number, size: number, sea: number, sat: THREE.Texture): THREE.Mesh {
+export function makeWater(height: Float32Array, coast: Float32Array, n: number, x0: number, z0: number, size: number, sea: number): THREE.Mesh {
   const tex = (a: Float32Array) => {
     const t = new THREE.DataTexture(a, n, n, THREE.RedFormat, THREE.FloatType);
     t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -19,7 +19,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   };
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     time: { value: 0 },
-    ground: { value: null }, coast: { value: null }, sat: { value: null },
+    ground: { value: null }, coast: { value: null },
     gridMin: { value: new THREE.Vector2(x0, z0) }, gridSize: { value: size },
     sea: { value: sea },
     sunDir: { value: SKY.sun.clone() },
@@ -28,7 +28,6 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   }]);
   uniforms.ground!.value = tex(height);
   uniforms.coast!.value = tex(coast);
-  uniforms.sat!.value = sat;
   const mat = new THREE.ShaderMaterial({
     uniforms,
     fog: true,
@@ -46,7 +45,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
       }`,
     fragmentShader: /* glsl */ `
       uniform float time, gridSize, sea;
-      uniform sampler2D ground, coast, sat;
+      uniform sampler2D ground, coast;
       uniform vec2 gridMin;
       uniform vec3 sunDir, skyTop, skyHorizon, deep, mid, shallow;
       varying vec3 vWorld;
@@ -91,11 +90,6 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         // the water itself: turquoise over sand, darkening with depth
         vec3 body = mix(shallow, mid, smoothstep(0.3, 4.0, depth));
         body = mix(body, deep, smoothstep(4.0, 16.0, depth));
-        // the satellite's colour of the water here (the Gulf's real shallows, sediment and depths)
-        if (inGrid) {
-          vec3 seen = texture2D(sat, vec2(uv.x, 1.0 - uv.y)).rgb;
-          body = mix(body, seen, 0.8 * smoothstep(0.15, 1.2, depth));
-        }
         // what the sky and sun put on it
         vec3 R = reflect(-V, N);
         vec3 sky = mix(skyHorizon, skyTop, pow(clamp(R.y, 0.0, 1.0), 0.45));

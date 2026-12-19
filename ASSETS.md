@@ -86,14 +86,11 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 
 ## Kuwait map (`public/assets/maps/`)
 
-- **`kuwait-sat.jpg`:** made from Sentinel-2 cloudless 2016 by EOX IT Services GmbH
-  (https://s2maps.eu, https://cloudless.eox.at), "Contains modified Copernicus Sentinel data 2016 &
-  2017", licence **CC BY 4.0**. The game shows this credit on the map screen. It's resampled,
-  colour graded and the open sea is filled in by depth (`tools/kuwait/build_kuwait.py`).
-  - **Before release:** CC BY 4.0 allows commercial use with credit. Confirm with EOX that this
-    layer can be used in a commercial game.
-  - **Don't swap layers:** EOX's 2018 and later layers are CC BY-NC-SA (no commercial use), so
-    keep to the 2016 layer.
+- **The coastline** is traced from Sentinel-2 cloudless 2016 by EOX IT Services GmbH
+  (https://cloudless.eox.at), "Contains modified Copernicus Sentinel data 2016 & 2017", licence
+  **CC BY 4.0**. The picture itself isn't shipped or shown; only the coast traced from it is
+  (`tools/kuwait/build_kuwait.py`).
+  - **Before release:** credit EOX in the game's credits, and confirm the commercial use with EOX.
 - **`assets-src/maps/borders.json`:** cut from Natural Earth's 1:10m countries (public domain).
 - **`kuwait.bin` and `kuwait.json`:** built from the two above.
 

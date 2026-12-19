@@ -12,8 +12,6 @@ export interface MapInfo {
   borders: [number, number][][];
   /** country and sea names for the map screen */
   labels: { name: string; x: number; z: number }[];
-  /** the satellite picture over the grid's square (north up) and its credit */
-  picture: { file: string; x0: number; z0: number; size: number; credit: string };
 }
 
 /** cells along a chunk's side */
@@ -22,9 +20,9 @@ const CHUNK = 64;
 const LOD_REACH = [320, 750, 1600, 3200];
 
 /**
- * Nation 965's map: Kuwait and its neighbours from the satellite, shrunk 40 times (Kuwait is about
- * 4.6 × 4.4 km), built by tools/kuwait/build_kuwait.py. The ground is drawn in the satellite
- * picture's colours with real sand close up, in chunks: the camera only draws the chunks it can see,
+ * Nation 965's map: Kuwait and its neighbours, shrunk 40 times (Kuwait is about
+ * 4.6 × 4.4 km), built by tools/kuwait/build_kuwait.py. The ground is drawn as desert sand
+ * (a real sand photo), in chunks: the camera only draws the chunks it can see,
  * and far chunks with fewer triangles. The Gulf round the coast, solid ground for the physics, and
  * the places marked for the map screen. The playground (test course) sits flat at (0, 0).
  */
@@ -38,16 +36,13 @@ export class KuwaitMap {
   readonly solidAbove: Uint8Array;
   /** the size of the grid's square, m */
   readonly size: number;
-  /** the satellite picture (the map screen draws it too) */
-  readonly picture: HTMLImageElement;
   private readonly chunks: { mesh: THREE.Mesh; i: number; j: number; box: THREE.Box3; lod: number; geos: (THREE.BufferGeometry | undefined)[] }[] = [];
   private readonly normals: Float32Array;
   /** drawn chunks and triangles last frame (for the readout) */
   readonly stats = { chunks: 0, of: 0, triangles: 0 };
 
-  private constructor(info: MapInfo, bin: ArrayBuffer, picture: HTMLImageElement, scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer) {
+  private constructor(info: MapInfo, bin: ArrayBuffer, scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer) {
     this.info = info;
-    this.picture = picture;
     const { n, x0, z0, cell } = info;
     this.size = cell * (n - 1);
     const raw = new Int16Array(bin);
@@ -77,25 +72,24 @@ export class KuwaitMap {
     this.group.name = "kuwait";
     scene.add(this.group);
     this.makeTerrain(renderer);
-    const sat = this.satTexture(renderer);
-    this.water = makeWater(this.height, this.coast, n, x0, z0, this.size, info.sea, sat);
+    this.water = makeWater(this.height, this.coast, n, x0, z0, this.size, info.sea);
     this.group.add(this.water);
     this.group.add(makeSky());
     world.addHeightField(solid, n, x0, z0, cell, { friction: 0.8 });
   }
 
   private readonly drawn: Float32Array;
-  private satTex?: THREE.Texture;
+  /** the desert's colour at each grid point (sand, paler on beaches, wet at the water) */
+  private colours!: Float32Array;
 
   static async load(scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer): Promise<KuwaitMap | null> {
     const base = `${import.meta.env.BASE_URL}assets/maps/`;
     try {
-      const info = await fetch(`${base}kuwait.json`).then(r => r.json() as Promise<MapInfo>);
-      const [bin, picture] = await Promise.all([
+      const [info, bin] = await Promise.all([
+        fetch(`${base}kuwait.json`).then(r => r.json() as Promise<MapInfo>),
         fetch(`${base}kuwait.bin`).then(r => r.arrayBuffer()),
-        new Promise<HTMLImageElement>((ok, fail) => { const im = new Image(); im.onload = () => ok(im); im.onerror = fail; im.src = `${base}${info.picture.file}`; }),
       ]);
-      return new KuwaitMap(info, bin, picture, scene, world, renderer);
+      return new KuwaitMap(info, bin, scene, world, renderer);
     } catch (e) {
       console.warn("no Kuwait map", e);
       return null;
@@ -162,17 +156,8 @@ export class KuwaitMap {
   private static readonly frustum = new THREE.Frustum();
   private static readonly m = new THREE.Matrix4();
 
-  private satTexture(renderer: THREE.WebGLRenderer): THREE.Texture {
-    if (this.satTex) return this.satTex;
-    const t = new THREE.Texture(this.picture);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    t.needsUpdate = true;
-    return (this.satTex = t);
-  }
-
-  /** The ground: the satellite's colours, real sand (colour and relief) close up, wet at the water. */
+  /** The ground: desert sand everywhere (a real sand photo's colour and relief, varied over the
+   * dunes so it doesn't repeat), paler on the beaches and wet at the water's edge. */
   private makeTerrain(renderer: THREE.WebGLRenderer): void {
     const base = `${import.meta.env.BASE_URL}assets/textures/sand/`;
     const loader = new THREE.TextureLoader();
@@ -181,11 +166,12 @@ export class KuwaitMap {
     sand.colorSpace = THREE.SRGBColorSpace;
     const relief = loader.load(`${base}sand-normal.jpg`);
     for (const t of [sand, relief]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.channel = 1; }
-    const mat = new THREE.MeshStandardMaterial({ map: this.satTexture(renderer), normalMap: relief, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+    this.colours = this.desertColours();
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, normalMap: relief, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.95, metalness: 0 });
     const sea = this.info.sea;
     mat.onBeforeCompile = shader => {
       shader.uniforms.sand = { value: sand };
-      // the sand photo's average colour (linear): the satellite gives the colour, the photo its grain
+      // the sand photo's average colour (linear): the colours below give the tone, the photo its grain
       shader.uniforms.sandMean = { value: new THREE.Vector3(0.6001, 0.4797, 0.2933) };
       shader.uniforms.seaLevel = { value: sea };
       shader.vertexShader = shader.vertexShader
@@ -201,11 +187,8 @@ export class KuwaitMap {
             vec3 g1 = texture2D(sand, vNormalMapUv).rgb / sandMean;
             vec3 g2 = texture2D(sand, vNormalMapUv * 0.173 + 0.37).rgb / sandMean;
             vec3 grain = mix(g1, g2, 0.35);
-            float near = 1.0 - smoothstep(30.0, 320.0, far);
-            diffuseColor.rgb *= mix(vec3(1.0), clamp(grain, 0.6, 1.5), near * 0.85);
-            // wet sand just above the water
-            float above = vY - seaLevel;
-            diffuseColor.rgb *= mix(1.0, 0.72, smoothstep(0.5, 0.05, above) * step(-0.3, above));
+            float near = 1.0 - smoothstep(60.0, 900.0, far);
+            diffuseColor.rgb *= mix(vec3(1.0), clamp(grain, 0.6, 1.5), 0.35 + 0.6 * near);
           }`);
     };
     const { n } = this.info;
@@ -222,6 +205,30 @@ export class KuwaitMap {
     }
   }
 
+  /** The desert's colours: sand varied over the dunes (paler crests, darker gravel flats), paler
+   * on the beaches, wet and dark just above the water, sandy under it. */
+  private desertColours(): Float32Array {
+    const { n, x0, z0, cell, sea } = this.info;
+    const out = new Float32Array(n * n * 3);
+    const dry = new THREE.Color("#d9bb8b"), pale = new THREE.Color("#e6d2a8"), flat = new THREE.Color("#c7a777"),
+      beach = new THREE.Color("#ecdcb8"), wet = new THREE.Color("#a38a66"), under = new THREE.Color("#c4ab80");
+    const c = new THREE.Color();
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
+      const d = this.coast[k]!, h = this.height[k]!;
+      // big soft patches of tone, and the dunes' crests a little paler than their hollows
+      const big = fbm(x / 420, z / 360), small = fbm(x / 90 + 7, z / 70 + 3);
+      c.copy(dry).lerp(flat, THREE.MathUtils.smoothstep(big, 0.45, 0.75) * 0.7);
+      c.lerp(pale, THREE.MathUtils.smoothstep(small, 0.5, 0.8) * 0.45);
+      if (d > 0 && d < 45) c.lerp(beach, 0.75 * (1 - d / 45));
+      const above = h - sea;
+      if (above < 0.5) c.lerp(wet, THREE.MathUtils.clamp(1 - above / 0.5, 0, 1) * 0.85);
+      if (above < 0) c.copy(under).lerp(wet, THREE.MathUtils.clamp(-above / 5, 0, 0.7));
+      out[k * 3] = c.r; out[k * 3 + 1] = c.g; out[k * 3 + 2] = c.b;
+    }
+    return out;
+  }
+
   /** One chunk of ground at one level of detail (every `step`th vertex), with skirts round its edge
    * so the gaps where it meets a chunk at a different level don't show. */
   private chunkGeometry(ci: number, cj: number, step: number): THREE.BufferGeometry {
@@ -236,13 +243,13 @@ export class KuwaitMap {
     const W = cols.length, H = rows.length;
     const ring = 2 * (W + H) - 4;
     const count = W * H + ring;
-    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2), uv1 = new Float32Array(count * 2);
-    const size = this.size;
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), uv1 = new Float32Array(count * 2);
+    const cl = this.colours;
     const put = (v: number, i: number, j: number, drop: number) => {
       const k = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
       pos[v * 3] = x; pos[v * 3 + 1] = this.drawn[k]! - drop; pos[v * 3 + 2] = z;
       nor[v * 3] = this.normals[k * 3]!; nor[v * 3 + 1] = this.normals[k * 3 + 1]!; nor[v * 3 + 2] = this.normals[k * 3 + 2]!;
-      uv[v * 2] = (x - x0) / size; uv[v * 2 + 1] = 1 - (z - z0) / size;
+      col[v * 3] = cl[k * 3]!; col[v * 3 + 1] = cl[k * 3 + 1]!; col[v * 3 + 2] = cl[k * 3 + 2]!;
       uv1[v * 2] = x / 5; uv1[v * 2 + 1] = z / 5;
     };
     for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) put(b * W + a, cols[a]!, rows[b]!, 0);
@@ -263,15 +270,26 @@ export class KuwaitMap {
     });
     for (let k = 0; k < ring; k++) {
       const e0 = edge[k]!, e1 = edge[(k + 1) % ring]!, s0 = W * H + k, s1 = W * H + ((k + 1) % ring);
-      idx.push(e0, s0, e1, e1, s0, s1);
+      // both ways round, lit like the ground (seen through a gap from either side, it matches)
+      idx.push(e0, s0, e1, e1, s0, s1, e0, e1, s0, e1, s1, s0);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.setAttribute("uv1", new THREE.BufferAttribute(uv1, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
     return g;
   }
 }
+
+function hash(i: number, j: number): number { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); }
+function noise(x: number, z: number): number {
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+/** smooth noise, 0 … 1 */
+function fbm(x: number, z: number): number { return 0.55 * noise(x, z) + 0.3 * noise(x * 2.1 + 5, z * 2.1 + 9) + 0.15 * noise(x * 4.3 + 17, z * 4.3 + 3); }
