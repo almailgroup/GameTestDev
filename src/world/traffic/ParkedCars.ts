@@ -3,6 +3,7 @@ import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
 import { carLods, vehicleKind, type CarLods } from "./vehicles";
 import { addCarInstances, carMaterial } from "./carMaterial";
 import { WHEEL_DETAIL, WheelBatch } from "./wheels";
+import { isModelCar, modelCarSource } from "./modelCars";
 
 /**
  * Every still vehicle the builders parked (car parks, kerbside parking, carports, the camps' 4×4s
@@ -54,7 +55,8 @@ export class ParkedCars {
 
   /** a kind's variant's look (made the first time it's wanted, then shared) */
   private look(s: CarSpot): Look | null {
-    const key = `${s.kind}/${s.variant}/${s.empty ? 0 : 1}`;
+    // (a full-size SUV made from a real model: the plain 4×4 until its file is in, then the model)
+    const key = `${s.kind}/${s.variant}/${s.empty ? 0 : 1}${isModelCar(s.kind) && modelCarSource(s.kind) ? "/m" : ""}`;
     let l = this.looks.get(key);
     if (l) return l;
     let lods: CarLods;

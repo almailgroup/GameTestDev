@@ -10,9 +10,13 @@ import { ParkedCars } from "../src/world/traffic/ParkedCars";
 import * as desert from "../src/world/kit/lib/desert";
 import * as industry from "../src/world/kit/lib/industry";
 import { coopComplex } from "../src/world/kit/lib/commerce";
+import { isModelCar } from "../src/world/traffic/modelCars";
+import { useModelCars } from "./helpers/modelCars";
 
 // (the signs are drawn on a canvas: any will do here)
-beforeAll(() => {
+beforeAll(async () => {
+  // (the full-size SUVs' models, as once the game has loaded them)
+  await useModelCars();
   const ctx: object = new Proxy({}, { get: (_t, k) => (k === "canvas" ? undefined : () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 })), set: () => true });
   vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) });
 });
@@ -23,7 +27,8 @@ const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.getAttrib
 /** what a kind's variant is drawn with: its four shapes and its wheels, all made properly (no shape of boxes) */
 function checkLook(kind: string, variant: number, empty: boolean): void {
   const what = `${kind} ${variant}${empty ? " (empty)" : ""}`;
-  expect(carPlan(kind, variant) ?? openShape(kind, variant, empty), `${what} has a design`).not.toBeNull();
+  // (the full-size SUVs are made from real models: modelcars.test.ts)
+  if (!isModelCar(kind)) expect(carPlan(kind, variant) ?? openShape(kind, variant, empty), `${what} has a design`).not.toBeNull();
   const l = carLods(vehicleKind(kind), variant, empty), t = l.geometries.map(tris);
   expect(t.length, `${what}: four levels of detail`).toBe(4);
   // (the near one in full, each further one no richer, the plainest a few hundred triangles; a

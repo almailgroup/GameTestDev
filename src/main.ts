@@ -26,6 +26,7 @@ import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { loadCybertruck } from "./world/traffic/cybertruck";
+import { loadModelCars } from "./world/traffic/modelCars";
 import { Flags } from "./world/env/Flags";
 import { SkyLights } from "./world/env/SkyLights";
 import { Minimap } from "./playground/ui/Minimap";
@@ -178,6 +179,8 @@ async function start(): Promise<void> {
   // the Cybertruck's model, for the one parked by the start and to bring (B): until it's in, that one
   // is drawn plain and gets no cabin, and B brings a 4×4 instead
   void loadCybertruck();
+  // (and the full-size SUVs made from real models, the same way: parked by the start, brought by B, among the traffic)
+  void loadModelCars();
   // (every lamp in sight lit at night, as far as the world is drawn: the whole city and the
   // highways out of it, from anywhere)
   const lamps = new NightLights(scene, quality.nightLights, { range: quality.viewFar, max: quality.mobile ? 12000 : 20000 });

@@ -200,7 +200,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
 | `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
 
-**Driving** (an SUV, a pickup, a saloon, a taxi, a Cybertruck (one is parked by the start, and `B` can bring one in the city), or a quad or dune buggy at the desert camps):
+**Driving** (an SUV, a pickup, a saloon, a taxi, a Cybertruck, three full-size SUVs (one in the Land Cruiser 300's style, a luxury one, a hybrid one: one of each is parked by the start beside the Cybertruck, and `B` in the city brings them in turn), or a quad or dune buggy at the desert camps):
 
 | | |
 | --- | --- |
@@ -302,13 +302,13 @@ Then open <http://localhost:5181>.
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
-| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model build (`build-vehicles.mjs`), the road-sign bake (`build-signs.mjs`) |
+| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model builds (`build-vehicles.mjs`, and `build-model-cars.mjs` for the full-size SUVs), the road-sign bake (`build-signs.mjs`) |
 | `tools/kuwait/build_streets.py` | Real-size Kuwait's street tiles from OpenStreetMap (`python3 tools/kuwait/build_streets.py --check`; needs numpy and Pillow): every street in Kuwait as 1 km tiles of road pieces between junctions, with real widths, one-ways, roundabouts, bridges and underpasses at real heights (every crossing at least 5 m apart), traffic lights, lamps, bus stops, land use and the coast; read by `src/world/real/tiles.ts` |
 | `public/assets/real/` | Those tiles (`tiles/{i}_{j}.bin`), their `index.json`, the height grid (`terrain.bin`) and the main roads for the map (`overview.bin`): © OpenStreetMap contributors, ODbL 1.0 (see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
-| `public/assets/vehicles/` | The Cybertruck (CC BY 4.0, see its `CREDITS.md`) |
+| `public/assets/vehicles/` | The Cybertruck (CC BY 4.0) and three full-size SUVs (CC BY-NC-SA 4.0: non-commercial only), see its `CREDITS.md` |
 | `public/assets/signs/` | Kuwait's road signs, baked from Wikimedia Commons SVGs (public domain, CC0, CC BY-SA 4.0, see its `CREDITS.md`) |
 | `public/assets/audio/` | Four short sound loops: the souq's talk, the grill, waves on a seawall, a fire (CC0, see its `CREDITS.md`) |
 
@@ -363,6 +363,19 @@ The driveable Cybertruck (`public/assets/vehicles/cybertruck.glb`) is made from
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: rescaled to real size, parts
 joined by material, one wheel kept for all four; in the game the driver's door is cut out of the
 body and a cabin built inside. The credit line is also in
+[`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).
+
+The three full-size SUVs (`public/assets/vehicles/lc300.glb`, `qx80.glb`, `lx700h.glb`) are made
+from "2022 Toyota Land Cruiser 300 VX.R" (<https://sketchfab.com/3d-models/3dfcd7904cdb4e52afa3ce59fa59e1a5>),
+"2021 Infiniti QX80" (<https://sketchfab.com/3d-models/ed9cdb2c7fc04459bd51e316b7928fb5>) and
+"2025 Lexus LX700h" (<https://sketchfab.com/3d-models/1dd2df7c68e74ca3a3ea83fb6c4bd1a2>), all by
+[Ddiaz Design](https://sketchfab.com/ddiaz-design) on Sketchfab, licensed under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **They are for
+non-commercial use only**: if the game is ever sold, carries ads or earns money any other way, they
+have to come out. Modified: simplified, the makers' badges and lettering taken out, the pictures
+left out (coloured by corner), rescaled to real size, the driver's door, a wheel and the steering
+wheel made separate. Our modified copies (those three files) are shared under the same licence,
+CC BY-NC-SA 4.0. The credit lines, with what was changed in each, are in
 [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).
 
 The road signs (`public/assets/signs/road-signs.webp`: stop, give way, the speed limits, keep right,

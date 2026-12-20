@@ -18,6 +18,11 @@ const CASES: [string, number, [number, number] | null, [number, number]][] = [
   ["quad", 0, null, [75, 100]],
   // (the electric one: 0–60 mph in 4.1 s; limited to 180)
   ["cybertruck", 0, [3.9, 5.2], [170, 190]],
+  // (the full-size SUVs from real models: the Land Cruiser 300's 0–100 km/h in about 6.7 s, the
+  // QX80's 6.7, the LX700h's 6.5; all held to about 210 km/h)
+  ["lc300", 0, [6.2, 7.8], [195, 216]],
+  ["qx80", 0, [6.2, 7.8], [195, 216]],
+  ["lx700h", 0, [6.0, 7.6], [195, 216]],
 ];
 
 describe("driving, as a road test", () => {

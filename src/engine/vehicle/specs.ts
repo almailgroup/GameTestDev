@@ -9,7 +9,7 @@
  */
 
 /** The vehicles the player can drive (the names in world/traffic/vehicles.ts). */
-export const DRIVEABLE = ["suv", "pickup", "sedan", "taxi", "quad", "buggy", "cybertruck"] as const;
+export const DRIVEABLE = ["suv", "pickup", "sedan", "taxi", "quad", "buggy", "cybertruck", "lc300", "qx80", "lx700h"] as const;
 export type DriveableName = (typeof DRIVEABLE)[number];
 
 export function isDriveable(name: string): name is DriveableName {
@@ -109,6 +109,15 @@ const PETROL: [number, number][] = [[0, 0.62], [0.15, 0.78], [0.33, 0.95], [0.5,
 /** a small engine that likes revs (the quad's, the buggy's), and a big lazy one (the 4×4s') */
 const REVVY: [number, number][] = [[0, 0.5], [0.2, 0.7], [0.45, 0.92], [0.7, 1], [0.88, 0.96], [1, 0.82]];
 const LAZY: [number, number][] = [[0, 0.7], [0.12, 0.85], [0.3, 1], [0.55, 1], [0.75, 0.92], [0.9, 0.8], [1, 0.68]];
+/**
+ * a modern twin-turbo engine (the Land Cruiser 300's 3.5 L V6, the LX700h's): its whole torque from
+ * about 2,000 rpm to 3,600, then falling away as the power holds near its peak (305 kW at 5,200)
+ */
+const TURBO: [number, number][] = [[0, 0.42], [0.13, 0.6], [0.25, 0.86], [0.33, 0.97], [0.6, 1], [0.75, 0.9], [0.87, 0.8], [1, 0.64]];
+/** a big naturally aspirated V8 (the QX80's 5.6 L): its torque peak high up (560 N·m at 4,000 rpm), strong all through */
+const BIG_V8: [number, number][] = [[0, 0.66], [0.15, 0.8], [0.35, 0.92], [0.6, 1], [0.75, 0.97], [0.9, 0.88], [1, 0.78]];
+/** the LX700h's hybrid: the twin-turbo V6 with its electric motor's push filling in below the turbos' boost */
+const HYBRID: [number, number][] = [[0, 0.72], [0.13, 0.84], [0.25, 0.96], [0.33, 1], [0.6, 1], [0.75, 0.9], [0.87, 0.8], [1, 0.64]];
 /** an electric motor: all its torque from a standstill to its base speed, then its power held (the torque falling as 1 / revs) */
 const ELECTRIC: [number, number][] = [[0, 1], [0.4, 1], [0.53, 0.755], [0.68, 0.588], [0.8, 0.5], [1, 0.4]];
 
@@ -121,6 +130,16 @@ const COIL = { kind: "coil", springBase: 1, rise: 1, riseAt: 0, knee: 0.1, digre
 const SUV: Springs = {
   front: { ...COIL, hz: 1.15, unsprung: 65, droop: 0.1, bump: 0.09, stop: 0.045, stopForce: 3.5, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.12, anti: 0.2, tyre: 290e3, tyreTravel: 0.07 },
   rear: { ...COIL, springBase: 0.68, hz: 1.3, unsprung: 90, droop: 0.11, bump: 0.11, stop: 0.05, stopForce: 3.5, rise: 1.15, riseAt: 0.05, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.42, anti: 0.35, tyre: 290e3, tyreTravel: 0.07 },
+  roll: 5.5,
+};
+/**
+ * a full-size body-on-frame SUV independent at both ends (the QX80, the Patrol Y62: double
+ * wishbones front and back on coils): the front as the Land Cruiser 300's, the back lighter
+ * underneath than a live axle, its roll centre lower, a little less anti-squat
+ */
+const SUV_IRS: Springs = {
+  front: SUV.front,
+  rear: { ...COIL, hz: 1.3, unsprung: 70, droop: 0.1, bump: 0.1, stop: 0.05, stopForce: 3.5, rise: 1.1, riseAt: 0.05, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.15, anti: 0.3, tyre: 300e3, tyreTravel: 0.07 },
   roll: 5.5,
 };
 /** an old one (Land Cruiser 80, Patrol Y60): live axles on coils at both ends, softer, more travel, more roll */
@@ -291,6 +310,58 @@ function rawSpec(name: string, variant: number): RawSpec {
         drive: "all", lsd: 1.3, top_speed: 50, brake: 3800, brakeFront: 0.62, handbrake: 4500, grip: 1.05, tyre: "road",
         wheelInertia: 2.4, drag: 1.03, rolling: 0.012,
         seat: [0.42, 0.88, 0.5], open: false, chase: { distance: 8.4, height: 2.8 },
+      };
+    case "lc300":
+      // (the Land Cruiser 300 VX.R, GCC: 3.5 L twin-turbo V6, 305 kW and 700 N·m; ten-speed automatic
+      // (4.923 … 0.598, reverse 4.0, final drive 3.31); 2,630 kg at the kerb; 0–100 km/h in about
+      // 6.7 s; held to 210 km/h. Double wishbones in front, a four-link live axle on coils behind,
+      // AVS adaptive dampers. 265/55 R20 tyres (0.40 m). The wheels where its model has them. 650 N·m
+      // here rather than 700, as the game's gearbox shifts without the real one's torque-converter and
+      // shift losses: 6.4 s to 100 and 206 km/h in the road test)
+      return {
+        name, label: "full-size SUV", mass: 2700, width: 1.98, length: 4.98, bottom: 0.36, top: 1.86, mid: 0.1, massY: 0.72,
+        wheels: [W(0.83, 1.56, 0.4, 0.265, true), W(-0.83, 1.56, 0.4, 0.265, true), W(0.83, -1.304, 0.4, 0.265, false), W(-0.83, -1.304, 0.4, 0.265, false)],
+        springs: SUV,
+        steer: 0.6, torque: 650, rpm: 6000, idle: 650, engineInertia: 0.22, curve: TURBO,
+        gears: [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1.0, 0.792, 0.64, 0.598], reverse: -4.0, final: 3.31, shiftUp: 5400, shiftDown: 1500,
+        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3300, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
+        wheelInertia: 2.2, drag: 1.2, rolling: 0.013,
+        seat: [0.44, 0.92, -0.04], open: false, chase: { distance: 7.8, height: 2.7 },
+      };
+    case "qx80":
+      // (the QX80, 2021: 5.6 L V8, 298 kW (400 hp) at 5,800 rpm and 560 N·m at 4,000; seven-speed
+      // automatic (4.887 … 0.775, reverse 3.858, final drive 3.357); about 2,700 kg at the kerb, 4WD;
+      // 0–100 km/h in about 6.7 s; about 210 km/h. Body on frame: double wishbones at both ends on
+      // coils, Hydraulic Body Motion Control. 275/50 R22 tyres (0.42 m). The wheels where its model
+      // has them. Its torque here a little under the real one's, as the lc300's is: 6.6 s to 100
+      // and 204 km/h in the road test)
+      return {
+        name, label: "luxury full-size SUV", mass: 2750, width: 2.03, length: 5.34, bottom: 0.37, top: 1.88, mid: 0.2, massY: 0.74,
+        wheels: [W(0.87, 1.694, 0.416, 0.275, true), W(-0.87, 1.694, 0.416, 0.275, true), W(0.87, -1.39, 0.416, 0.275, false), W(-0.87, -1.39, 0.416, 0.275, false)],
+        springs: SUV_IRS,
+        steer: 0.58, torque: 550, rpm: 6400, idle: 650, engineInertia: 0.26, curve: BIG_V8,
+        gears: [4.887, 3.17, 2.027, 1.412, 1.0, 0.864, 0.775], reverse: -3.858, final: 3.357, shiftUp: 6000, shiftDown: 1700,
+        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3400, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
+        wheelInertia: 2.4, drag: 1.12, rolling: 0.013,
+        seat: [0.44, 0.9, 0.08], open: false, chase: { distance: 8.3, height: 2.8 },
+      };
+    case "lx700h":
+      // (the LX700h, 2025: 3.4 L twin-turbo V6 with a motor in its ten-speed automatic, 341 kW (457
+      // hp) and 790 N·m together; the gears as the Land Cruiser 300's (4.923 … 0.598, final drive
+      // 3.31); about 2,800 kg at the kerb, full-time 4WD; 0–100 km/h in about 6.5 s; about 210 km/h.
+      // Body on frame (as the Land Cruiser 300's): double wishbones in front, a four-link live axle on
+      // coils behind, AVS adaptive dampers. 265/50 R22 tyres (0.41 m). The wheels where its model has
+      // them. Its torque here under the real one's, as the lc300's is: 6.4 s to 100 and 210 km/h in
+      // the road test)
+      return {
+        name, label: "hybrid luxury SUV", mass: 2800, width: 1.99, length: 5.1, bottom: 0.36, top: 1.82, mid: 0.12, massY: 0.72,
+        wheels: [W(0.839, 1.52, 0.414, 0.265, true), W(-0.839, 1.52, 0.414, 0.265, true), W(0.839, -1.333, 0.414, 0.265, false), W(-0.839, -1.333, 0.414, 0.265, false)],
+        springs: SUV,
+        steer: 0.6, torque: 680, rpm: 6000, idle: 650, engineInertia: 0.22, curve: HYBRID,
+        gears: [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1.0, 0.792, 0.64, 0.598], reverse: -4.0, final: 3.31, shiftUp: 5400, shiftDown: 1500,
+        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3500, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
+        wheelInertia: 2.3, drag: 1.2, rolling: 0.013,
+        seat: [0.44, 0.84, -0.14], open: false, chase: { distance: 8.0, height: 2.75 },
       };
     default:
       throw new Error(`${name} can't be driven`);

@@ -5,6 +5,7 @@ import { buildBody, carPlan, type CarPlan } from "./carDesigns";
 import { PART, type LampSpot } from "./carMesh";
 import type { Lod } from "./carBody";
 import { openShape } from "./openVehicles";
+import { isModelCar, modelCarLods, modelCarPaint, modelCarSource, type ModelCarName } from "./modelCars";
 
 /**
  * Kuwait's vehicle pool: what the traffic and the car parks are made of. Low-poly, flat colours,
@@ -294,6 +295,20 @@ function cybertruck(k: Kit): void {
   axle(k, -1.726, 0.479, 0.99, "#3c3f43", { w: 0.32, style: "truck", body: W, sill: 0.5, shade: 0.45 });
 }
 
+/**
+ * A full-size SUV made from a real model (modelCars.ts), as a car park's still ones and the Kit see
+ * it: the plain white 4×4's far shape (as near as its size and shape go); its wheels, while
+ * they're being listed, where the model has them once it's loaded.
+ */
+function modelBuild(k: Kit, name: ModelCarName): void {
+  const m = modelCarLods(name);
+  if (!collect || !m) { designed(k, "suv", 0); return; }
+  const into = collect;
+  collect = [];
+  try { designed(k, "suv", 0); } finally { collect = into; }
+  for (const w of m.wheels) into.push({ ...w });
+}
+
 const BOX_COLOUR = ["#d0241f", "#f07a12", "#1f9a52", "#f2c414"];
 
 /** The food-delivery scooter: a rider in the company's colours and the big insulated box behind. */
@@ -381,6 +396,10 @@ export const VEHICLES: VehicleKind[] = [
   { name: "buggy", length: 3.1, width: 1.64, height: 1.86, variants: 3, share: 2, build: buggy, where: "desert", speed: 1 },
   // (driveable, parked about and brought on asking; not in the traffic: share 0)
   { name: "cybertruck", length: 5.68, width: 2.03, height: 1.89, variants: 1, share: 0, build: cybertruck, where: "city", speed: 1 },
+  // (the full-size SUVs made from real models (modelCars.ts): in the traffic once each one's model has loaded)
+  { name: "lc300", length: 4.99, width: 1.98, height: 1.95, variants: 4, share: 7, build: k => modelBuild(k, "lc300"), where: "both", speed: 1 },
+  { name: "qx80", length: 5.34, width: 2.03, height: 1.95, variants: 4, share: 2, build: k => modelBuild(k, "qx80"), where: "city", speed: 1 },
+  { name: "lx700h", length: 5.1, width: 1.99, height: 1.89, variants: 4, share: 2.5, build: k => modelBuild(k, "lx700h"), where: "city", speed: 1 },
 ];
 
 const BY_NAME = new Map(VEHICLES.map(v => [v.name, v]));
@@ -403,11 +422,13 @@ export function pickVariant(kind: VehicleKind, r: number): number {
  * that `allow` lets through.
  */
 export function pickVehicle(r: number, where: "city" | "desert", allow?: (kind: VehicleKind) => boolean): VehicleKind {
+  // (a model's car not until its model's in)
+  const ok = (v: VehicleKind) => (v.where === where || v.where === "both") && (!allow || allow(v)) && (!isModelCar(v.name) || !!modelCarSource(v.name));
   let total = 0;
-  for (const v of VEHICLES) if ((v.where === where || v.where === "both") && (!allow || allow(v))) total += v.share;
+  for (const v of VEHICLES) if (ok(v)) total += v.share;
   let at = r * total;
   for (const v of VEHICLES) {
-    if ((v.where !== where && v.where !== "both") || (allow && !allow(v))) continue;
+    if (!ok(v)) continue;
     at -= v.share;
     if (at < 0) return v;
   }
@@ -481,6 +502,13 @@ export function steered(wheels: readonly WheelSpot[]): WheelSpot[] {
 
 /** The shapes, wheels and lamps of a kind's variant. */
 export function carLods(kind: VehicleKind, variant: number, empty = false): CarLods {
+  if (isModelCar(kind.name)) {
+    // (the model's three shapes, the plain 4×4's far one furthest off; until it's loaded, the plain white 4×4)
+    const m = modelCarLods(kind.name), suv = carPlan("suv", 0)!, s = planLods(suv);
+    if (!m) return { key: suv.key, geometries: s.geometries, wheels: steered(suv.wheels), lamps: s.lamps, paint: new THREE.Color(suv.paint) };
+    const paint = modelCarPaint(kind.name, variant);
+    return { key: `${kind.name}/model`, geometries: [...m.geometries, s.geometries[3]!], wheels: m.wheels.map(w => ({ ...w })), lamps: m.lamps, paint: paint ? new THREE.Color(paint) : null };
+  }
   const plan = carPlan(kind.name, variant);
   if (plan) {
     const s = planLods(plan);

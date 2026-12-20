@@ -1,8 +1,19 @@
 # Vehicle models: credits
 
-Every model in this folder is made from a model published on Sketchfab under **CC BY 4.0**
-(<https://creativecommons.org/licenses/by/4.0/>). Built by `tools/build-vehicles.mjs` (see ASSETS.md).
+Every model in this folder is made from a model published on Sketchfab. `cybertruck.glb` is under
+**CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>), built by `tools/build-vehicles.mjs`.
+`lc300.glb`, `qx80.glb` and `lx700h.glb` are under **CC BY-NC-SA 4.0**
+(<https://creativecommons.org/licenses/by-nc-sa/4.0/>), built by `tools/build-model-cars.mjs`: see
+below. (ASSETS.md says how each is rebuilt.)
 
 | File | Credit |
 |---|---|
 | `cybertruck.glb` | "Tesla Cybertruck" (<https://sketchfab.com/3d-models/f12e67159f75486bb21213e573520612>) by [Lexyc16](https://sketchfab.com/Lexyc16), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: rescaled to real size and moved into the game's frame, parts joined by material, one wheel kept for all four; in the game the driver's door is cut out of the body and a cabin built inside it. |
+| `lc300.glb` | "2022 Toyota Land Cruiser 300 VX.R" (<https://sketchfab.com/3d-models/3dfcd7904cdb4e52afa3ce59fa59e1a5>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.** Modified: simplified (about 408,000 triangles to about 38,000 near, 11,000 and 3,500 further off), the maker's badges and lettering taken out (the grille's and tailgate's badges, the tailgate's lettering, the steering wheel's and the wheels' badges), its pictures left out (coloured by corner instead), the engine, suspension and unseen inside faces left out, rescaled to real size, moved into the game's frame, the driver's door, one wheel and the steering wheel made separate pieces. This modified copy is shared under the same licence, CC BY-NC-SA 4.0. |
+| `qx80.glb` | "2021 Infiniti QX80" (<https://sketchfab.com/3d-models/ed9cdb2c7fc04459bd51e316b7928fb5>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.** Modified: simplified (about 656,000 triangles to about 38,000 near, 11,000 and 2,700 further off), the maker's badges and lettering taken out (the grille's badge and its backing, the tailgate's badge, the name on its bar and the lettering either side of the plate, the steering wheel's, the wheels' and the sills' badges), its pictures left out (coloured by corner instead), the brakes, unseen inside faces and the cabin's printed icons left out, rescaled to real size, moved into the game's frame, the driver's door, one wheel and the steering wheel made separate pieces. This modified copy is shared under the same licence, CC BY-NC-SA 4.0. |
+| `lx700h.glb` | "2025 Lexus LX700h" (<https://sketchfab.com/3d-models/1dd2df7c68e74ca3a3ea83fb6c4bd1a2>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.** Modified: simplified (about 391,000 triangles to about 38,000 near, 12,000 and 3,500 further off), the maker's badges and lettering taken out (the grille's badge, its glass cover, and its surround made plain black; the lettering across the tailgate and the model's name; the steering wheel's and the wheels' badges), its pictures left out (coloured by corner instead), unseen inside faces left out, rescaled to real size, moved into the game's frame, the driver's door, one wheel and the steering wheel made separate pieces. This modified copy is shared under the same licence, CC BY-NC-SA 4.0. |
+
+The three full-size SUVs' licence (CC BY-NC-SA 4.0) allows non-commercial use only: if this game is
+ever sold, carries ads or earns money in any other way, those three models (and these files made
+from them) have to come out of it. The game's text calls them by their kind only (a full-size SUV,
+a luxury full-size SUV, a hybrid luxury SUV), not by their makers' names.

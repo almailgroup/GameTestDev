@@ -37,7 +37,7 @@ export const RIGS = {
 };
 
 /** the traffic's kinds that are drawn as rigs (those with a driver's door and a seat behind it) */
-const RIGGED = new Set(["suv", "pickup", "sedan", "taxi", "cybertruck"]);
+const RIGGED = new Set(["suv", "pickup", "sedan", "taxi", "cybertruck", "lc300", "qx80", "lx700h"]);
 
 /** a candidate for a rig: which vehicle (`uid`), and how far from the camera, m */
 export interface RigPick { uid: number; d: number }

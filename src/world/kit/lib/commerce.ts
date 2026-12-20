@@ -67,8 +67,10 @@ function bays(k: Kit, x: number, z: number, n: number, bw: number, len: number, 
 function parkIn(k: Kit, x: number, z: number, n: number, bw: number, nose: 1 | -1, full: number, r: Rnd, skip = -1): void {
   for (let i = 0; i < n; i++) {
     if (r() > full || i === skip) continue;
-    const q = r(), kind = q < 0.48 ? "suv" : q < 0.74 ? "sedan" : q < 0.92 ? "pickup" : "van";
-    const variant = r() < 0.55 ? 0 : Math.floor(r() * (kind === "sedan" ? 5 : kind === "van" ? 3 : 6));
+    // (some of the 4×4s full-size SUVs in the Land Cruiser 300's style: mostly white, as Kuwait's are)
+    const q = r(), kind = q < 0.07 ? "lc300" : q < 0.48 ? "suv" : q < 0.74 ? "sedan" : q < 0.92 ? "pickup" : "van";
+    const v = r() < 0.55 ? 0 : Math.floor(r() * (kind === "sedan" ? 5 : kind === "van" ? 3 : 6));
+    const variant = kind === "lc300" ? Math.min(v, 3) : v;
     k.place(x + (i - (n - 1) / 2) * bw + (r() - 0.5) * 0.25, 0, z + (r() - 0.5) * 0.3, (nose > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06, () => parked(k, kind, variant));
   }
 }
