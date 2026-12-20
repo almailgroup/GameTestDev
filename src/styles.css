@@ -180,16 +180,15 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
   .touch-ui .drive-gauge { top: calc(max(10px, env(safe-area-inset-top)) + 46px); }
 }
 
-/* ---- the mini map: a round, see-through grey map in the top left ---- */
-.minimap { --mm: 150px; position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: var(--mm); height: var(--mm); border-radius: 50%; background: rgb(120 124 130 / 0.3); border: 1.5px solid rgb(230 233 237 / 0.35); box-shadow: 0 3px 12px rgb(0 0 0 / 0.12); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; z-index: 3; overflow: hidden; }
+/* ---- the mini map: a round, see-through grey map in the bottom left ---- */
+.minimap { --mm: 150px; position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); width: var(--mm); height: var(--mm); border-radius: 50%; background: rgb(120 124 130 / 0.3); border: 1.5px solid rgb(230 233 237 / 0.35); box-shadow: 0 3px 12px rgb(0 0 0 / 0.12); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; z-index: 3; overflow: hidden; transition: bottom 0.2s; }
 .minimap canvas { display: block; width: 100%; height: 100%; }
-/* (the desk's readout moves down out of its way) */
-.has-minimap .hud { top: calc(max(12px, env(safe-area-inset-top)) + 162px); }
-/* on a phone: a little smaller, the speedometer under it */
-.touch-ui .minimap { --mm: clamp(96px, 27vmin, 128px); top: max(10px, env(safe-area-inset-top)); }
-.touch-ui.has-minimap .drive-gauge { top: calc(max(10px, env(safe-area-inset-top)) + clamp(96px, 27vmin, 128px) + 8px); }
-@media (max-width: 560px) {
-  .touch-ui.has-minimap .drive-gauge { top: calc(max(10px, env(safe-area-inset-top)) + clamp(96px, 27vmin, 128px) + 8px); }
+/* on a phone: a little smaller; while driving it sits above the steering wheel (which has that corner) */
+.touch-ui .minimap { --mm: clamp(96px, 27vmin, 128px); bottom: max(12px, env(safe-area-inset-bottom)); }
+.touch-ui .minimap.above-wheel { bottom: calc(max(22px, calc(env(safe-area-inset-bottom) + 8px)) + clamp(140px, 32vmin, 196px) + 10px); }
+/* (a phone held low and wide: no room above the wheel, so beside it) */
+@media (max-height: 360px) {
+  .touch-ui .minimap.above-wheel { bottom: max(12px, env(safe-area-inset-bottom)); left: calc(max(22px, calc(env(safe-area-inset-left) + 8px)) + clamp(140px, 32vmin, 196px) + 10px); }
 }
 
 /* ---- the big map: a spot picked, go there or make it where you're going ---- */

@@ -597,6 +597,8 @@ async function start(): Promise<void> {
       camera.getWorldDirection(_mmDir);
       const sp = drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
       if (mapScreen && minimap.destination === null && mapScreen.dest) mapScreen.dest = null;
+      // (on a phone, the steering wheel has the corner while driving: the map sits above it)
+      minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out);
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused });
