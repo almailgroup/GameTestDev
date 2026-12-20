@@ -25,6 +25,10 @@ const FOOT: Record<string, [number, number, number, number, boolean]> = {
   seif: [76, 40, 0, 0, true],
   assembly: [96, 58, 0, 0, true],
   souq: [58, 47, 1, 0, false],
+  // (the heritage marks: see heritage)
+  museum: [72, 58, 0, 0, true],
+  sadu: [22, 20, 0, 0, false],
+  fishmarket: [56, 24, 0, 0, true],
 };
 
 export function settleLandmarks(marks: Record<string, [number, number]>, roads: Road[], coastAt: ((x: number, z: number) => number) | null): Record<string, Site> {
@@ -42,7 +46,7 @@ export function settleLandmarks(marks: Record<string, [number, number]>, roads: 
     const m = marks[name];
     if (!m) continue;
     const [w0, d0, ox, oz, sized] = foot;
-    const sea = name === "seif" || name === "assembly";
+    const sea = name === "seif" || name === "assembly" || name === "fishmarket";
     const first = name === "towers" ? 0.6 : name === "mosque" ? Math.PI / 2 : sea ? toSea(m[0], m[1]) : 0;
     // (the ones that needn't face the sea can also be squared up to the nearest street, any way round)
     const near = grid.nearest(m[0], m[1], 120), turns = [first];
@@ -71,6 +75,8 @@ export function settleLandmarks(marks: Record<string, [number, number]>, roads: 
         }
         // (and not out to sea)
         if (coastAt && [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([u, v]) => coastAt(mx + u! * w / 2 * c + v! * d / 2 * s, mz - u! * w / 2 * s + v! * d / 2 * c) < (name === "towers" ? -60 : 2))) on += 50;
+        // (and clear of the ones already settled)
+        if (Object.values(out).some(o => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].some(([u, v]) => onSite(o, mx + u! * w / 2 * c + v! * d / 2 * s, mz - u! * w / 2 * s + v! * d / 2 * c, 0, 2)) || onSite({ x, z, yaw, w, d, cx: mx, cz: mz, fw: w, fd: d }, o.cx, o.cz, 0, 2))) on += 50;
         if (on < least) { least = on; best = { x, z, yaw, w, d, cx: mx, cz: mz, fw: w, fd: d }; }
       }
       if (least === 0) break;

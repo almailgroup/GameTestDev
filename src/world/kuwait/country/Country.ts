@@ -5,6 +5,7 @@ import * as homes from "../../kit/lib/homes";
 import * as shops from "../../kit/lib/commerce";
 import * as industry from "../../kit/lib/industry";
 import * as marks from "../../kit/lib/landmarks";
+import { companyHouse, type Sink } from "../../kit/lib/heritage";
 import { parked, VEHICLES } from "../../traffic/vehicles";
 import type { Road } from "../../traffic/roads";
 import { RoadGrid } from "../../traffic/roadnet";
@@ -12,7 +13,7 @@ import { STOP_LINE, type SignalHead, type SignalPoint } from "../../traffic/sign
 import type { PhysicsWorld } from "../../../engine/physics/PhysicsWorld";
 import type { Hangout } from "../metro/hangouts";
 import { Drape } from "./Drape";
-import { at as along, curve, type Plan, type TownPlan, type Way } from "./plan";
+import { at as along, curve, nearest, type Plan, type TownPlan, type Way } from "./plan";
 import type { P2 } from "./layout";
 
 const ASPHALT = "#47474a", ASPHALT_OLD = "#55534f", WHITE = "#e9e7df", YELLOW = "#e0b526", SHOULDER = "#c2ab80", GRAVEL = "#b9a27a",
@@ -28,6 +29,23 @@ const toArabic = (n: number) => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧�
 interface Lot { x: number; z: number; yaw: number; w: number; d: number }
 /** a town's own street, before it's laid */
 interface Street { pts: P2[]; half: number; name: string; ends: [boolean, boolean]; /** a town's back street: its row out from the main road, and the side */ tier?: number; side?: number; town?: number }
+
+/** a place to teleport to at a site: its name, where in the site's own frame, and which way to face (from the site's heading) */
+export interface SiteSpot { name: string; lx: number; lz: number; turn: number }
+/**
+ * Something put down where it really is, or as near as it fits, before the towns grow round it
+ * (see heritage): its lot, where to try (best first; a turn of null faces the nearest road), and
+ * what to build there (its frame's ground at height `y`). `force`: put down as given (an island).
+ */
+export interface CountrySite {
+  name: string; w: number; d: number;
+  at: () => Iterable<{ x: number; z: number; yaw: number | null }>;
+  force?: boolean;
+  /** the lowest its frame's ground may be (a quay on the shore stands above the sea, whatever's under it) */
+  floor?: number;
+  spot?: SiteSpot;
+  build(k: Kit, out: Sink, y: number): void;
+}
 
 /** from one back street to the next: two villa plots, back to back */
 const BLOCK = 80;
@@ -45,20 +63,23 @@ export class Country {
   readonly roads: Road[] = [];
   readonly lamps: [number, number, number][] = [];
   readonly hangouts: Hangout[] = [];
-  readonly spots: { name: string; x: number; z: number; heading: number }[] = [];
+  /** places worth going to (`y`: where one's built up off the ground, its height) */
+  readonly spots: { name: string; x: number; z: number; heading: number; y?: number }[] = [];
   /** the junctions with lights, each light's pole, and the openings in the medians */
   readonly signals: SignalPoint[] = [];
   readonly signalHeads: SignalHead[] = [];
   readonly uturns: { x: number; z: number }[] = [];
   /** solids, if asked to keep them (for the layout checker) */
   readonly kept: KitSolid[] = [];
+  /** the sites put down (see CountrySite): each one's lot */
+  readonly sites: { name: string; x: number; z: number; yaw: number; w: number; d: number }[] = [];
   private readonly grid: RoadGrid;
   private readonly taken = new Map<string, Lot[]>();
   private readonly streets: Street[] = [];
   private readonly cars = VEHICLES.filter(v => ["suv", "pickup", "sedan", "van"].includes(v.name));
 
   constructor(scene: THREE.Scene, private readonly plan: Plan, private readonly ground: (x: number, z: number) => number,
-    private readonly land: (x: number, z: number, margin: number) => boolean, world: PhysicsWorld, keep = false) {
+    private readonly land: (x: number, z: number, margin: number) => boolean, world: PhysicsWorld, keep = false, sites: CountrySite[] = []) {
     const solids = new Map<string, KitSolid[]>();
     this.kit = new Kit("country", s => {
       if (keep) this.kept.push(s);
@@ -83,6 +104,7 @@ export class Country {
     });
     this.streets.forEach((s, i) => this.street(s, plan.ways.length + i));
     this.junctions();
+    for (const s of sites) this.site(s);
     for (const t of plan.towns) this.town(t);
     for (const b of plan.borders) this.borderPost(b);
     this.roadside();
@@ -106,6 +128,14 @@ export class Country {
       if (this.grid.on(x + Math.sin(t) * r * f, z + Math.cos(t) * r * f, margin, except) >= 0) return true;
     }
     return !!this.grid.nearest(x, z, r, except);
+  }
+
+  /** Whether anything within `r` of (x, z) is on a site's lot (see CountrySite). */
+  onSite(x: number, z: number, r = 0): boolean {
+    return this.sites.some(l => {
+      const c = Math.cos(l.yaw), s = Math.sin(l.yaw), dx = x - l.x, dz = z - l.z;
+      return Math.abs(dx * c - dz * s) < l.w / 2 + r + 2 && Math.abs(dx * s + dz * c) < l.d / 2 + r + 2;
+    });
   }
 
   /** The road that is the track out to a desert site (by its name in Outskirts' SITES), or −1. */
@@ -164,6 +194,41 @@ export class Country {
   private beside(pts: P2[], len: number[], s: number, side: number): [number, number, number, number] {
     const [x, z, dx, dz] = along(pts, len, s);
     return [x - dz * side, z + dx * side, dx, dz];
+  }
+
+  /** put a site down at the first place it's tried that's free, and mark its spot */
+  private site(s: CountrySite): void {
+    let n = 0;
+    for (const t of s.at()) {
+      if (++n > 6000) break;
+      const yaw = t.yaw ?? this.faceRoad(t.x, t.z), lot: Lot = { x: t.x, z: t.z, yaw, w: s.w, d: s.d };
+      if (!s.force && (!this.free(lot, 2) || !this.clearOver(lot))) continue;
+      this.take(lot);
+      this.sites.push({ name: s.name, ...lot });
+      const y = Math.max(this.ground(t.x, t.z), s.floor ?? -Infinity);
+      this.kit.place(t.x, y, t.z, yaw, () => s.build(this.kit, this, y));
+      if (s.spot) {
+        const c = Math.cos(yaw), sn = Math.sin(yaw), { lx, lz } = s.spot;
+        this.spots.push({ name: s.spot.name, x: t.x + lx * c + lz * sn, z: t.z - lx * sn + lz * c, heading: yaw + s.spot.turn, y: s.floor !== undefined ? y : undefined });
+      }
+      return;
+    }
+  }
+  /** whether no road crosses anywhere over a lot (looked at every few metres: a big lot's sides are long) */
+  private clearOver(l: Lot): boolean {
+    const c = Math.cos(l.yaw), sn = Math.sin(l.yaw), nx = Math.ceil(l.w / 6), nz = Math.ceil(l.d / 6);
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+      const lx = (i / nx - 0.5) * l.w, lz = (j / nz - 0.5) * l.d;
+      if (this.grid.on(l.x + lx * c + lz * sn, l.z - lx * sn + lz * c, 2) >= 0) return false;
+    }
+    return true;
+  }
+  /** the turn that faces (x, z)'s +z to its nearest road */
+  private faceRoad(x: number, z: number): number {
+    const near = this.grid.nearest(x, z, 900);
+    if (!near) return 0;
+    const p = nearest(this.roads[near.road]!.pts, x, z);
+    return Math.atan2(p.x - x, p.z - z);
   }
 
   // ---- people --------------------------------------------------------------------------------------
@@ -353,7 +418,17 @@ export class Country {
     d.ribbon(s.pts, s.half * 2, L_STREET, ASPHALT_OLD);
     for (const side of [-1, 1]) d.ribbon(s.pts, VERGE, L_SAND, SHOULDER, side * (s.half + VERGE / 2));
     // a dead end gets a turning circle
-    for (const [e, at] of [[0, 0], [1, total]] as const) if (!s.ends[e]) { const [x, z] = along(s.pts, len, at); if (this.grid.on(x, z, 2, id) < 0) d.disc(x, z, s.half + 4, L_STREET, ASPHALT_OLD); }
+    for (const [e, at] of [[0, 0], [1, total]] as const) if (!s.ends[e]) {
+      const [x, z] = along(s.pts, len, at);
+      if (this.grid.on(x, z, 2, id) >= 0) continue;
+      d.disc(x, z, s.half + 4, L_STREET, ASPHALT_OLD);
+      // (Ahmadi's are green: a kerbed island of grass in the middle, flowers on it)
+      if (s.town !== undefined && this.plan.towns[s.town]?.kind === "oil") {
+        d.disc(x, z, 3.4, L_KERB, "#d9d4c6");
+        d.disc(x, z, 3, L_MEDIAN, "#6f9448");
+        this.at(x, z, 0, 1, () => { this.kit.lod(2); for (let i = 0; i < 6; i++) this.kit.ball(Math.sin(i) * 1.7, 0.05, Math.cos(i) * 1.7, 0.35, i % 2 ? "#d9496a" : "#f2c62a", { seg: 5, squash: 0.6 }); });
+      }
+    }
     // its name at its mouth
     const [x, z, dx, dz] = this.beside(s.pts, len, Math.min(total, 9), s.half + 1.4);
     if (this.grid.on(x, z, 0.8) < 0) this.at(x, z, dx, dz, () => { this.kit.lod(2); props.streetSign(this.kit, { ar: s.name.split("|")[0], en: s.name.split("|")[1], style: "street" }, "blue"); });
@@ -464,7 +539,7 @@ export class Country {
       for (const c of cross) {
         const end = c.pts[c.pts.length - 1]!;
         const met = backs.some(b => b.tier === c.tiers - 1 && [b.pts[0]!, b.pts[b.pts.length - 1]!].some(p => Math.hypot(p[0] - end[0], p[1] - end[1]) < 1));
-        this.streets.push({ pts: c.pts, half: 4, name: `شارع ${toArabic(n)}|Street ${n}`, ends: [true, met] });
+        this.streets.push({ pts: c.pts, half: 4, name: `شارع ${toArabic(n)}|Street ${n}`, ends: [true, met], town });
         n++;
       }
       this.streets.push(...backs);
@@ -540,7 +615,13 @@ export class Country {
           const lot: Lot = { x: vx, z: vz, yaw: Math.atan2(vdz * o, -vdx * o), w: 24, d: 30 };
           if (park < 1 + st.tier && rnd() < 0.12) { if (this.build(lot, () => { homes.pocketPark(k, 22, 28, ls); this.life.park(22, 28); })) park++; continue; }
           if (mosque < 2 && st.tier > 0 && rnd() < 0.05) { if (this.build(lot, () => { homes.neighbourhoodMosque(k, 23, 29, ls); this.life.mosque(23); })) mosque++; continue; }
-          this.build(lot, () => { homes.villa(k, 23.5, 29.5, ls); if (rnd() < 0.5) k.place((rnd() - 0.5) * 16, 0, 16.2, Math.PI / 2, this.car(rnd)); });
+          // (in the oil town, the company's brick bungalows behind their hedges)
+          this.build(lot, () => { if (t.kind === "oil") companyHouse(k, 23.5, 29.5, ls); else homes.villa(k, 23.5, 29.5, ls); if (rnd() < 0.5) k.place((rnd() - 0.5) * 16, 0, 16.2, Math.PI / 2, this.car(rnd)); });
+        }
+        // Ahmadi's streets are lined with trees
+        if (t.kind === "oil") for (const o of [side, -side]) for (let s = 8; s < total - 8; s += 13) {
+          const [tx, tz] = this.beside(st.pts, sl, s, o * (4 + VERGE * 0.6));
+          if (this.free({ x: tx, z: tz, yaw: 0, w: 1.2, d: 1.2 }, 0.3)) { this.take({ x: tx, z: tz, yaw: 0, w: 1.6, d: 1.6 }); this.at(tx, tz, 0, 1, () => props.shadeTree(k, Math.floor(rnd() * 1e6))); }
         }
       }
     }

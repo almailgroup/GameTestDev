@@ -9,6 +9,7 @@ import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { KuwaitMap } from "./KuwaitMap";
 import { facadeMaterial, lampGeometry, mergeAll, palmCrown, pavingTexture, unitBox, worldMapped } from "./cityLook";
 import { roadMaterial, Surface } from "./roadLook";
+import { CITY_MARKS } from "./heritage";
 
 /** city.json, built by tools/kuwait/build_city.py from OpenStreetMap (game metres) */
 export interface CityData {
@@ -139,7 +140,7 @@ export class City {
       const big = /motorway|trunk/.test(rd.k), mid = /primary|secondary/.test(rd.k);
       if (pts.length > 1) this.roads.push({ pts, width: rd.w, lanes: Math.max(1, Math.round(rd.w / 3.6 / (rd.o ? 1 : 2))), oneWay: !!rd.o, kind: big ? "highway" : mid ? "main" : "street", speed: big ? 15 : mid ? 10 : 7, y: ROAD_Y });
     }
-    this.sites = settleLandmarks(data.landmarks, this.roads, map ? (x, z) => map.coastAt(x, z) : null);
+    this.sites = settleLandmarks({ ...data.landmarks, ...CITY_MARKS }, this.roads, map ? (x, z) => map.coastAt(x, z) : null);
     this.buildings(data, r);
     this.landmarks(data, r);
     for (const [x, z, kind] of data.palms) if (!Object.values(this.sites).some(s => onSite(s, x!, z!, 0, 1))) this.palms.push({ x: x!, y: PAVE_Y, z: z!, h: kind === 1 ? 4 + r() * 1.5 : 6.5 + r() * 3, kind: kind ?? 0 });
