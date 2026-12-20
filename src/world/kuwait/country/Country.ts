@@ -72,8 +72,10 @@ export class Country {
   readonly uturns: { x: number; z: number }[] = [];
   /** solids, if asked to keep them (for the layout checker) */
   readonly kept: KitSolid[] = [];
+  /** the sloped skirts round the sites' banks and quays (see skirt): triangles, x, y, z for each corner, for the physics */
+  readonly skirts: number[] = [];
   /** the sites put down (see CountrySite): each one's lot */
-  readonly sites: { name: string; x: number; z: number; yaw: number; w: number; d: number }[] = [];
+  readonly sites: { name: string; x: number; z: number; yaw: number; w: number; d: number; y?: number }[] = [];
   private readonly grid: RoadGrid;
   private readonly taken = new Map<string, Lot[]>();
   private readonly streets: Street[] = [];
@@ -120,6 +122,7 @@ export class Country {
 
     scene.add(this.kit.build());
     scene.add(this.drape.build());
+    if (this.skirts.length) world.addMesh(this.skirts, { friction: 0.8 });
     for (const list of solids.values()) world.addBoxes(list.filter(b => b.w > 0.02 && b.d > 0.02 && b.y1 - b.y0 > 0.02).map(b => ({ size: { x: b.w, y: b.y1 - b.y0, z: b.d }, pos: { x: b.x, y: (b.y0 + b.y1) / 2, z: b.z }, yaw: b.yaw })), { friction: 0.8 });
   }
 
@@ -217,14 +220,16 @@ export class Country {
       const yaw = t.yaw ?? this.faceRoad(t.x, t.z), lot: Lot = { x: t.x, z: t.z, yaw, w: s.w, d: s.d };
       if (!s.force && (!this.free(lot, 2) || !this.clearOver(lot) || this.relief(lot) > flat)) continue;
       this.take(lot);
-      this.sites.push({ name: s.name, ...lot });
       // (where the ground rises over the lot, it's built up a little on a bank of sand, so none of it
       // comes up through: the ground as it's drawn is a little off the heights between its points)
       const g = this.ground(t.x, t.z), top = s.force || s.floor !== undefined ? 0 : this.relief(lot), rise = top > 0.06 ? Math.min(1.3, top + 0.3) : 0;
       const y = Math.max(g + rise, s.floor ?? -Infinity);
+      this.sites.push({ name: s.name, ...lot, y });
       this.kit.place(t.x, y, t.z, yaw, () => {
         if (rise > 0) { const drop = y - this.relief(lot, true) + 0.3; this.kit.box(0, -drop, 0, s.w, drop - 0.01, s.d, SHOULDER); this.kit.solid(0, 0, s.w, s.d, -drop, 0); }
         s.build(this.kit, this, y);
+        // (and where it stands over the ground round it, the ground slopes up to it)
+        if (rise > 0 || s.floor !== undefined) this.skirt(lot, y);
       });
       if (s.spot) {
         const c = Math.cos(yaw), sn = Math.sin(yaw), { lx, lz } = s.spot;
@@ -234,6 +239,55 @@ export class Country {
     }
     return false;
   }
+  /**
+   * A lot standing over the ground beside it (on a bank of sand, or a quay) meets the ground with a
+   * slope of sand all round, not a step: from the lot's edge, just under its top, down at one in
+   * three (steeper where a road's that close) to a little under the ground. Not into the sea: a
+   * quay's face there is its sea wall. Drawn in the lot's frame (the Kit's current one), and solid.
+   */
+  private skirt(l: Lot, y: number): void {
+    const k = this.kit, c = Math.cos(l.yaw), sn = Math.sin(l.yaw), hw = l.w / 2, hd = l.d / 2;
+    const world = (lx: number, lz: number): P2 => [l.x + lx * c + lz * sn, l.z - lx * sn + lz * c];
+    // each side, anticlockwise seen from above: its corners, and which way is out (in the lot's frame)
+    const sides: [number, number, number, number, number, number][] = [[-hw, hd, hw, hd, 0, 1], [hw, hd, hw, -hd, 1, 0], [hw, -hd, -hw, -hd, 0, -1], [-hw, -hd, -hw, hd, -1, 0]];
+    /** the foot of the slope out from (lx, lz) on the lot's edge: where it meets the ground (local), or null if there's no step there */
+    const foot = (lx: number, lz: number, ox: number, oz: number): [number, number, number] | null => {
+      const [ex, ez] = world(lx, lz), g = this.ground(ex, ez);
+      if (y - g <= 0.25 || !this.land(ex, ez, 0)) return null;
+      let run = 0;
+      for (let t = 0.5; t <= 3 * (y - g) + 6; t += 0.5) {
+        const [fx, fz] = world(lx + ox * t, lz + oz * t);
+        run = t;
+        if (y - 0.01 - t / 3 <= this.ground(fx, fz)) break;
+      }
+      // (pulled in off a road, down to a slope of one in one)
+      while (run > y - g && this.grid.on(...world(lx + ox * run, lz + oz * run), 0.2) >= 0) run -= 0.5;
+      const [fx, fz] = world(lx + ox * run, lz + oz * run);
+      return [lx + ox * run, this.ground(fx, fz) - 0.06 - y, lz + oz * run];
+    };
+    const put = (a: [number, number, number], b: [number, number, number], q: [number, number, number], d?: [number, number, number]) => {
+      if (d) k.quad(a, b, q, d, SHOULDER, { both: true }); else k.tri(a, b, q, SHOULDER, { both: true });
+      for (const [p, r, t] of d ? [[a, b, q], [a, q, d]] as const : [[a, b, q]] as const) for (const v of [p, r, t]) { const [wx, wz] = world(v[0], v[2]); this.skirts.push(wx, y + v[1], wz); }
+    };
+    k.lod(0);
+    sides.forEach(([ax, az, bx, bz, ox, oz], si) => {
+      const len = Math.hypot(bx - ax, bz - az), m = Math.max(2, Math.ceil(len / 3));
+      let prev: { top: [number, number, number]; f: [number, number, number] | null } | null = null;
+      for (let q = 0; q <= m; q++) {
+        const lx = ax + (bx - ax) * q / m, lz = az + (bz - az) * q / m, top: [number, number, number] = [lx, -0.01, lz], f = foot(lx, lz, ox, oz);
+        if (prev && (prev.f || f)) put(prev.top, prev.f ?? prev.top, f ?? top, top);
+        prev = { top, f };
+      }
+      // the corner to the next side: a wedge between the two slopes' feet
+      const [nx, nz] = [sides[(si + 1) % 4]![4], sides[(si + 1) % 4]![5]];
+      const fa = foot(bx, bz, ox, oz), fb = foot(bx, bz, nx, nz);
+      if (fa && fb) {
+        const mid = foot(bx, bz, (ox + nx) * Math.SQRT1_2, (oz + nz) * Math.SQRT1_2) ?? fa;
+        put([bx, -0.01, bz], fa, mid); put([bx, -0.01, bz], mid, fb);
+      }
+    });
+  }
+
   /** how far the ground over a lot rises above its middle's (where a flat piece would be buried); with `low`, the lowest ground under it */
   private relief(l: Lot, low = false): number {
     const c = Math.cos(l.yaw), sn = Math.sin(l.yaw), y = this.ground(l.x, l.z);

@@ -126,6 +126,8 @@ async function start(): Promise<void> {
   levelOutskirts();
   levelHeritage();
   levelFailaka();
+  // (how the country's survey is laid round the city: the city's ground is made to meet it)
+  KuwaitMap.layout = { scale: SCALE, rise: RISE, from: FROM, at: AT };
   const cityGround = await KuwaitMap.load(scene, world, renderer, "city-ground");
   KuwaitMap.inset = cityGround;
   status.textContent = "Building Kuwait City…";
@@ -137,7 +139,6 @@ async function start(): Promise<void> {
   // the country: its roads planned from where the city's highways leave, its ground shaped to them
   status.textContent = "Laying the highways and the towns…";
   await new Promise(r => setTimeout(r));
-  KuwaitMap.layout = { scale: SCALE, rise: RISE, from: FROM, at: AT };
   const planned: { plan: Plan | null } = { plan: null };
   KuwaitMap.before = map => {
     const c = cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.info.x0 + cityGround.size, cityGround.info.z0 + cityGround.size] as [number, number, number, number] : [0, 0, 0, 0] as [number, number, number, number];
@@ -506,7 +507,7 @@ async function start(): Promise<void> {
     const heading = player.move.heading;
     player.respawn(at, heading);
     follow.snapBehind(at, heading, player.params.height / 100);
-  }) : null;
+  }, cityGround) : null;
   // hover mode (O, or Y on the map screen): a free camera over the map, the character waiting
   const hover = kuwait ? new HoverCam(kuwait) : null;
   // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
