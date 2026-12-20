@@ -3,7 +3,8 @@ import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { Kit, rng } from "../kit/Kit";
 import type { Road } from "./roads";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
-import { VEHICLES, pickVariant, pickVehicle, vehicleGeometry, type VehicleKind } from "./vehicles";
+import { VEHICLES, pickVariant, pickVehicle, vehicleParts, wheelbase, type VehicleKind } from "./vehicles";
+import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } from "./wheels";
 
 /**
  * The traffic around the player: Kuwait's vehicles driving the road network, on the right.
@@ -19,8 +20,9 @@ import { VEHICLES, pickVariant, pickVehicle, vehicleGeometry, type VehicleKind }
  * opening in a divided road's median (`uturns`) some of the inside lane's traffic slows, gives way
  * to what's coming and swings round onto the other carriageway.
  *
- * They're drawn as one instanced mesh for each look of each kind. With a physics world, the dozen
- * nearest the player are solid.
+ * They're drawn as one instanced mesh for each look of each kind, their wheels apart (wheels.ts):
+ * rolling at the speed they go, the front ones turned as they steer round a bend; the nearest in
+ * full, plain ones further off. With a physics world, the dozen nearest the player are solid.
  */
 export interface TrafficOptions {
   /** the most vehicles at once (90) */
@@ -205,7 +207,7 @@ export interface Seen { id: number; x: number; y: number; z: number; yaw: number
 
 interface Piece { path: Path; s0: number; s1: number; w: number }
 interface Cell { pieces: Piece[]; w: number }
-interface Fleet { mesh: THREE.InstancedMesh; n: number }
+interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number }
 interface Solid { body: Body | null; car: Car | null }
 
 class Car {
@@ -233,6 +235,14 @@ class Car {
   slope = 0;
   /** sideways speed, smoothed, m/s */
   lv = 0;
+  /** its wheels: how far round they've rolled, how far the front ones are turned (+ left), and where it was drawn last (to see how it turned) */
+  spin = 0;
+  steer = 0;
+  px = 0; pz = 0; phx = 0; phz = 1;
+  fresh = true;
+  /** where its matrix is in its fleet's (this frame), and how far it is from the focus (squared) */
+  draw = 0;
+  d2 = 0;
   /** what it'll do at the end of the road: 0 undecided, 1 take `link`, 2 drive off and vanish */
   plan = 0;
   link: Link | null = null;
@@ -382,6 +392,9 @@ export class Traffic {
   private aroundN = 0;
   private aroundW = 0;
   private readonly found: Seen[] = [];
+  private readonly wheels: WheelBatch;
+  /** the vehicles near enough for their wheels in full, this frame */
+  private readonly closest: Car[] = [];
   /**
    * Other things on the roads that drivers brake for as for the player standing in the way (the
    * vehicle the player drives): circles, x and z their middle, r their radius, y the ground's height.
@@ -402,6 +415,7 @@ export class Traffic {
     this.groundY = opts.groundY ?? null;
     this.seed = opts.seed ?? 965;
     this.random = rng(this.seed);
+    this.wheels = new WheelBatch(scene, "traffic");
     for (let i = 0; i < this.max; i++) this.cars.push(new Car());
     for (let i = 0; i < BODIES; i++) this.solids.push({ body: null, car: null });
     for (const road of roads) {
@@ -471,7 +485,7 @@ export class Traffic {
       this.spawnIn = 0.2;
       this.populate(fx, fz, fresh);
     }
-    this.draw();
+    this.draw(dt, fx, fz);
     if (this.world && dt > 0) this.solidify(dt, fx, fz);
   }
 
@@ -499,6 +513,7 @@ export class Traffic {
     }
     this.fleets.length = 0;
     this.fleetOf.clear();
+    this.wheels.dispose();
   }
 
   // ---- lights and openings ----------------------------------------------------------------------
@@ -1252,6 +1267,7 @@ export class Traffic {
     c.hx = OTX * dir; c.hz = OTZ * dir;
     c.slope = p.own ? OSL * dir : 0;
     c.lv = 0;
+    c.spin = 0; c.steer = 0; c.fresh = true;
     c.plan = 0; c.link = null; c.turning = false; c.jn = null;
     c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.late = 0; c.asked = 0;
     c.wait = 0; c.patience = patience; c.push = 0; c.stuck = 0;
@@ -1270,7 +1286,8 @@ export class Traffic {
     const key = VEHICLES.indexOf(kind) * 64 + variant;
     let f = this.fleetOf.get(key);
     if (f) return f;
-    const mesh = new THREE.InstancedMesh(vehicleGeometry(kind, variant), Kit.material(), Math.max(1, this.max));
+    const parts = vehicleParts(kind, variant);
+    const mesh = new THREE.InstancedMesh(parts.geometry, Kit.material(), Math.max(1, this.max));
     mesh.name = `traffic ${kind.name} ${variant}`;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -1278,28 +1295,60 @@ export class Traffic {
     mesh.receiveShadow = true;
     mesh.count = 0;
     this.scene.add(mesh);
-    this.fleetOf.set(key, f = { mesh, n: 0 });
+    this.fleetOf.set(key, f = { mesh, n: 0, wheels: parts.wheels, base: wheelbase(parts.wheels) });
     this.fleets.push(f);
     return f;
   }
 
-  private draw(): void {
+  private draw(dt: number, fx: number, fz: number): void {
     for (const f of this.fleets) f.n = 0;
+    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, close = this.closest;
+    close.length = 0;
+    this.wheels.begin();
     for (const c of this.cars) {
       if (!c.alive) continue;
       const f = c.fleet!, m = f.mesh.instanceMatrix.array, o = f.n++ * 16;
+      c.draw = o;
       // its own axes: x to its left… z forward (tipped up the slope), y square to both
       const cp = 1 / Math.hypot(1, c.slope), sp = c.slope * cp;
       m[o] = c.hz; m[o + 1] = 0; m[o + 2] = -c.hx; m[o + 3] = 0;
       m[o + 4] = -c.hx * sp; m[o + 5] = cp; m[o + 6] = -c.hz * sp; m[o + 7] = 0;
       m[o + 8] = c.hx * cp; m[o + 9] = sp; m[o + 10] = c.hz * cp; m[o + 11] = 0;
       m[o + 12] = c.x; m[o + 13] = c.y; m[o + 14] = c.z; m[o + 15] = 1;
+      // the wheels: rolled on as far as it went, the front ones turned to the bend it's on
+      const went = Math.hypot(c.x - c.px, c.z - c.pz);
+      if (c.fresh || went > 8) c.fresh = false;
+      else if (went > 1e-3) {
+        const turned = Math.atan2(c.phz * c.hx - c.phx * c.hz, c.phx * c.hx + c.phz * c.hz);
+        const want = steerFromArc(turned, went, f.base, 0.6);
+        c.steer += (want - c.steer) * (1 - Math.exp(-Math.max(dt, 1e-3) * 9));
+        c.spin = rollAngle(c.spin, went, f.wheels[0]?.radius ?? 0.35);
+      }
+      c.px = c.x; c.pz = c.z; c.phx = c.hx; c.phz = c.hz;
+      const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
+      c.d2 = d2;
+      if (d2 < near * near) close.push(c);
+      else if (d2 < far * far) this.addWheels(c, false);
     }
+    // (the nearest in full; if there are too many that near, the furthest of those plain)
+    if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.d2 - b.d2);
+    for (let i = 0; i < close.length; i++) this.addWheels(close[i]!, i < WHEEL_DETAIL.nearMax);
+    this.wheels.end();
     for (const f of this.fleets) {
       if (f.n || f.mesh.count) f.mesh.instanceMatrix.needsUpdate = true;
       f.mesh.count = f.n;
       f.mesh.visible = f.n > 0;
     }
+  }
+
+  private addWheels(c: Car, full: boolean): void {
+    const f = c.fleet!, m = f.mesh.instanceMatrix.array;
+    for (const w of f.wheels) this.wheels.add(m, c.draw, w, w.radius, w.front ? c.steer : 0, c.spin, full, w.shade);
+  }
+
+  /** triangles in the traffic's wheels now (for a readout) */
+  get wheelTriangles(): number {
+    return this.wheels.triangles;
   }
 
   // ---- being solid -------------------------------------------------------------------------------

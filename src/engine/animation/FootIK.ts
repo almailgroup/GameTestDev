@@ -85,6 +85,9 @@ interface Leg { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone; ball?: TH
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3();
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3();
+/** how far out a knee may point when its foot is placed (see solveTwoBone) */
+export const KNEE_SPREAD = 0.35;
+const u = new THREE.Vector3(), pole = new THREE.Vector3(), ahead = new THREE.Vector3();
 const q = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3();
@@ -339,7 +342,7 @@ export class FootIK {
       }
       this.contacts[i]!.target = T.clone();
       leg.foot.getWorldQuaternion(qb);
-      solveTwoBone(leg, T, left);
+      solveTwoBone(leg, T, left, KNEE_SPREAD);
       // the foot keeps its animated turn, tilted to match the slope
       qa.setFromUnitVectors(UP, hit.normal);
       q.identity().slerp(qa, s.tilt * w);
@@ -374,7 +377,7 @@ export class FootIK {
       const d = (k - 1) * ((C.x - hx) * st.dx + (C.z - hz) * st.dz) + shift;
       T.set(C.x + st.dx * d, C.y, C.z + st.dz * d);
       leg.foot.getWorldQuaternion(qb);
-      solveTwoBone(leg, T, SIDE);
+      solveTwoBone(leg, T, SIDE, KNEE_SPREAD);
       setWorldQuaternion(leg.foot, qb);
     }
   }
@@ -382,23 +385,50 @@ export class FootIK {
 
 /**
  * Bend thigh and shin so the foot reaches `target` (as near as it can). `left` is the body's left in
- * the world: a perfectly straight leg bends its knee forward around it.
+ * the world.
+ *
+ * The knee keeps pointing where the animation had it (a little ahead of the hip-to-foot line, the
+ * way a knee bends), and straight ahead when the animated leg is straight. Without that, a nearly
+ * straight leg has no bend of its own to go by: the knee's way out came from rounding noise and
+ * the shortest swing of the hip, so it splayed sideways and flicked from frame to frame.
+ *
+ * `spread` (radians) is how far to either side of straight ahead the knee may point: a leg's swing in
+ * the clips has its knee nearly straight and turned well out, and bent further (to place the foot)
+ * the knee would flare out with it. Arms leave it out: an elbow points where the animation has it.
  */
-export function solveTwoBone(leg: { thigh: THREE.Object3D; calf: THREE.Object3D; foot: THREE.Object3D }, target: THREE.Vector3, left: THREE.Vector3): void {
+export function solveTwoBone(leg: { thigh: THREE.Object3D; calf: THREE.Object3D; foot: THREE.Object3D }, target: THREE.Vector3, left: THREE.Vector3, spread = Infinity): void {
   leg.thigh.getWorldPosition(A);
   leg.calf.getWorldPosition(B);
   leg.foot.getWorldPosition(C);
   const la = A.distanceTo(B), lb = B.distanceTo(C);
+  // where the knee points: the animation's, off the hip-to-foot line; straight ahead when that's tiny
+  u.subVectors(C, A).normalize();
+  pole.subVectors(B, A);
+  pole.addScaledVector(u, -pole.dot(u));
+  ahead.crossVectors(left, u).negate();
+  ahead.addScaledVector(u, -ahead.dot(u)).normalize();
+  const off = pole.length() / Math.max(1e-6, la + lb);
+  // (a limb clearly bent the other way, an elbow say, keeps its own bend)
+  const own = pole.dot(ahead) > 0 ? THREE.MathUtils.smoothstep(off, 0.015, 0.06) : off > 0.06 ? 1 : 0;
+  if (own > 0) pole.normalize().multiplyScalar(own).addScaledVector(ahead, 1 - own).normalize();
+  else pole.copy(ahead);
+  if (spread < Math.PI / 2) {
+    // no further out (or in) than `spread` either side of ahead
+    const fwd = pole.dot(ahead), most = Math.max(0, fwd) * Math.tan(spread);
+    v1.copy(pole).addScaledVector(ahead, -fwd);
+    const out = v1.length();
+    if (fwd <= 0) pole.copy(ahead);
+    else if (out > most) pole.copy(ahead).multiplyScalar(fwd).addScaledVector(v1, most / out).normalize();
+  }
   const dist = THREE.MathUtils.clamp(A.distanceTo(target), Math.abs(la - lb) + 1e-3, (la + lb) * 0.999);
-  // 1. the knee: change its angle so hip-to-foot is the distance needed
+  // 1. the knee: change its angle so hip-to-foot is the distance needed, bending in the knee's plane
   v1.subVectors(A, B).normalize();
   v2.subVectors(C, B).normalize();
   const cur = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1));
   const want = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - dist * dist) / (2 * la * lb), -1, 1));
-  // turning the shin around (shin × thigh) by +d moves the foot towards the hip, closing the knee by d
-  axis.crossVectors(v2, v1);
-  if (axis.lengthSq() < 1e-8) axis.copy(left);
-  axis.normalize();
+  // turning the shin around the knee's axis (pole × hip-to-foot: the body's left, for a knee bent
+  // forward) by +d moves the foot towards the hip, closing the knee by d
+  axis.crossVectors(pole, u).normalize();
   rotateWorld(leg.calf, axis, -(want - cur));
   // 2. the hip: swing the leg so the foot points at the target
   leg.foot.getWorldPosition(C);
@@ -407,6 +437,17 @@ export function solveTwoBone(leg: { thigh: THREE.Object3D; calf: THREE.Object3D;
   q.setFromUnitVectors(v1, v2);
   leg.thigh.getWorldQuaternion(qa);
   setWorldQuaternion(leg.thigh, q.multiply(qa));
+  // 3. and turn it about the hip-to-foot line (the foot stays put) so the knee points as it should
+  leg.calf.getWorldPosition(B);
+  leg.foot.getWorldPosition(C);
+  u.subVectors(C, A).normalize();
+  v1.subVectors(B, A);
+  v1.addScaledVector(u, -v1.dot(u));
+  v2.copy(pole).addScaledVector(u, -pole.dot(u));
+  if (v1.lengthSq() < 1e-10 || v2.lengthSq() < 1e-10) return;
+  v1.normalize(); v2.normalize();
+  const twist = Math.atan2(axis.crossVectors(v1, v2).dot(u), v1.dot(v2));
+  if (Math.abs(twist) > 1e-4) rotateWorld(leg.thigh, u, twist);
 }
 
 /** Turn a bone by `angle` around a world-space axis. */

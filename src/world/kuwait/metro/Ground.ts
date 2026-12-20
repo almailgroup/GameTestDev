@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { lit } from "../../env/shared";
+import { roadAttributes, roadMaterial, surfaceOf } from "../roadLook";
 
 export type P2 = [number, number];
 const CELL = 192;
@@ -65,14 +65,18 @@ export function distanceTo(pts: P2[], x: number, z: number): number {
   return best;
 }
 
-/** (`ys`: each patch's height, in the order they were made) */
-class Bucket { pos: number[] = []; col: number[] = []; ys: number[] = []; flip: boolean[] = []; }
+/**
+ * (`ys`: each patch's height, in the order they were made; `s`, `u`: each corner's place along and
+ * across its band; `kind`, `w`: each patch's surface and its band's width, 0 if not on a band)
+ */
+class Bucket { pos: number[] = []; col: number[] = []; ys: number[] = []; flip: boolean[] = []; s: number[] = []; u: number[] = []; kind: number[] = []; w: number[] = []; }
 const _c = new THREE.Color();
 
 /**
  * The flat things laid on the ground: asphalt, paint, paving, sand shoulders. Flat coloured shapes
- * a few centimetres over the terrain, joined into one mesh per patch of ground, in a material that
- * darkens and shines in the rain, takes blown dust, and shimmers in the heat.
+ * a few centimetres over the terrain, joined into one mesh per patch of ground, in the road material
+ * (`roadLook.ts`: real asphalt with wheel tracks and repairs, worn paint, paving stones, sand, told
+ * apart by their colours) that darkens and shines in the rain, takes blown dust, and shimmers in the heat.
  */
 export class Ground {
   readonly group = new THREE.Group();
@@ -90,11 +94,18 @@ export class Ground {
     return b;
   }
 
-  /** A four-cornered patch at height y (corners in order round it). */
-  quad(a: P2, b: P2, c: P2, d: P2, y: number, color: THREE.ColorRepresentation): void {
+  /**
+   * A four-cornered patch at height y (corners in order round it). On a band (`band`: its width,
+   * and each corner's distance along it and across it from its left edge), the road's surface knows
+   * where its lanes and edges are.
+   */
+  quad(a: P2, b: P2, c: P2, d: P2, y: number, color: THREE.ColorRepresentation, band?: { w: number; s: number[]; u: number[] }): void {
     const B = this.bucket((a[0] + c[0]) / 2, (a[1] + c[1]) / 2);
     _c.set(color);
     for (const p of [a, b, c, d]) { B.pos.push(p[0], y, p[1]); B.col.push(_c.r, _c.g, _c.b); }
+    B.kind.push(surfaceOf(_c));
+    B.w.push(band ? band.w : 0);
+    if (band) { B.s.push(...band.s); B.u.push(...band.u); } else { B.s.push(0, 0, 0, 0); B.u.push(0, 0, 0, 0); }
     // (facing up, whichever way round the corners came)
     B.ys.push(y);
     B.flip.push(!((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0));
@@ -117,14 +128,14 @@ export class Ground {
     to = Math.min(to, total);
     if (to - from < 0.05) return;
     const stops = [from, ...len.filter(l => l > from + 0.5 && l < to - 0.5), to];
-    let prev: [P2, P2] | null = null;
+    let prev: [P2, P2] | null = null, prevS = 0;
     for (const s of stops) {
       const [x, z, dx, dz] = along(pts, len, s);
       // (the right of the way it's going)
       const rx = -dz, rz = dx;
       const l: P2 = [x + rx * (offset - width / 2), z + rz * (offset - width / 2)], r: P2 = [x + rx * (offset + width / 2), z + rz * (offset + width / 2)];
-      if (prev) this.quad(prev[0], prev[1], r, l, y, color);
-      prev = [l, r];
+      if (prev) this.quad(prev[0], prev[1], r, l, y, color, { w: width, s: [prevS, prevS, s, s], u: [0, width, width, 0] });
+      prev = [l, r]; prevS = s;
     }
   }
 
@@ -148,11 +159,8 @@ export class Ground {
   }
 
   build(): THREE.Group {
-    const material = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), { wet: true });
-    // (painted lines lie a centimetre over the asphalt: this keeps them from flickering through it far off)
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = -1;
-    material.polygonOffsetUnits = -1;
+    // (painted lines lie a centimetre over the asphalt: the offset keeps them from flickering through it far off)
+    const material = roadMaterial({ offset: [-1, -1] });
     for (const [key, b] of this.buckets) {
       const n = b.pos.length / 3;
       const g = new THREE.BufferGeometry();
@@ -163,6 +171,7 @@ export class Ground {
       const col = new Uint8Array(n * 3);
       for (let i = 0; i < n * 3; i++) col[i] = Math.round(Math.min(1, b.col[i]!) * 255);
       g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      roadAttributes(g, b.s, b.u, b.kind, b.w);
       // Lower patches are drawn first. Far off, two patches a centimetre apart come out at the same
       // depth; the one drawn later then wins, so paint always shows on asphalt and paving on sand.
       const order = b.ys.map((_, q) => q).sort((p, q) => b.ys[p]! - b.ys[q]! || p - q), idx: number[] = [];

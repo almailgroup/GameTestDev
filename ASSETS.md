@@ -49,6 +49,34 @@ files are meshopt-compressed. From 3–14 MB a model to 0.06–0.44 MB (4.1 MB i
    is needed) into one folder, named `<uid>.glb`. Never commit the raw downloads.
 2. From the repository root, run `node tools/build-trees.mjs /path/to/that/folder`.
 
+## Props (`public/assets/props/`)
+
+Eighteen models by different authors, downloaded from Sketchfab, all licensed under **CC BY 4.0**
+(<https://creativecommons.org/licenses/by/4.0/>): credit is required, and it's given file by file in
+[`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md) (and in the README). The small
+things of Kuwait's desert and streets: dried-up scrub and dry grass, three scanned desert rocks, two
+dromedaries, a black-and-white Bedouin tent (bait al-sha'ar), a generator, gas cylinders, old tyres,
+white plastic chairs, a concrete jersey barrier, a split-AC condenser, a ribbed white rooftop water
+tank, a satellite dish, a green municipal dumpster and a traffic cone. None carries a real brand
+(the dumpster's one stencilled mark is painted out). `flag-kuwait.png` in the same folder is ours.
+
+What we changed: each model's parts joined into one mesh with one material, its pictures packed
+into one atlas (WebP, 256–1024 px) and made smaller, the mesh simplified into two levels of detail
+(12–4,000 and 12–1,200 triangles), things in the file we don't use left out (the second tank, the
+AC's fan grille and feet, all but one pile of tyres); the files are meshopt-compressed. From
+0.5–15 MB a model to 24–90 KB (under 1 MB in all).
+
+In the game (`src/world/env/Props.ts`), every builder that draws one of these things in plain shapes
+also writes it down (`Kit.prop`); close by, the model is drawn there instead (instanced, two levels
+of detail, out to 60–260 m by kind; on phones about half as far and without shadows).
+
+### Rebuilding them
+
+1. Download each model's GLB from its Sketchfab page (the uids are in the tool; a Sketchfab account
+   is needed) into one folder, named `<uid>.glb`. Never commit the raw downloads.
+2. From the repository root, run `node tools/build-props.mjs /path/to/that/folder` (add names, e.g.
+   `camel dish`, to rebuild only those; CREDITS.md is written only when all are built).
+
 ## Rules for new assets
 
 - CC0 first. Anything else needs its licence checked and written here before it is committed.
@@ -118,6 +146,18 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 - **Changes:** shrunk from 8K to 2K with `tools/textures/shrink.ps1`. The normal map is
   OpenGL-style already (checked with `tools/textures/normal-convention.ps1`), so it's used as it is.
 - **Raw download:** `assets-src/sand/`, not committed.
+
+## Road texture (`public/assets/textures/road/`)
+
+- **What:** `asphalt.jpg` and `asphalt-normal.jpg` (1024 px; `-512` copies for phones), made from
+  **"Asphalt 015"** by **ambientCG** (Lennart Demes), <https://ambientcg.com/a/Asphalt015>, the
+  1K-JPG download (a photogrammetry scan of road asphalt).
+- **Licence:** **CC0 1.0** (public domain; credit not required, but we give it).
+- **Changes:** packed by `tools/textures/pack-asphalt.py`: `asphalt.jpg` holds the photo's
+  brightness (R), its height map high-passed (G) and a tileable soft noise of our own (B);
+  `asphalt-normal.jpg` is the scan's OpenGL-style normal map (checked against its height map, as
+  `tools/textures/normal-convention.ps1` does), as it is. Used by `src/world/kuwait/roadLook.ts` for every road in the game.
+- **Raw download:** not committed (`python3 tools/textures/pack-asphalt.py <unzipped folder> Asphalt015 <out>`).
 
 ## Water textures (`public/assets/textures/water/`)
 

@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
-  ALIGHT_SPEED, BOARD_SPEED, CREEP, canBoard, chaseYaw, crowded, distanceToBox, distanceToLine, driverInput, exitSpots,
-  nearestVehicle, parkingCandidates, pedals, shoreStop, steerLimit, steerToward, stranded, turnToward, uprightness, waterDepth,
+  ALIGHT_SPEED, BOARD_SPEED, CREEP, canBoard, chaseYaw, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, gearbox,
+  nearestVehicle, parkingCandidates, pedals, shiftGears, shoreStop, steerLimit, steerToward, stranded, turnToward, uprightness, waterDepth,
   WADE, type VehicleSpot,
 } from "../src/engine/vehicle/logic";
 import { DRIVEABLE, driveSpec, isDriveable, restLength } from "../src/engine/vehicle/specs";
@@ -215,5 +215,51 @@ describe("the traffic and the player's vehicle", () => {
       }
     }
     expect(queued).toBeGreaterThan(0);
+  });
+});
+
+describe("the automatic gearbox", () => {
+  const spec = driveSpec("suv");
+  const box = (o: { forward?: number; brake?: number; kmh: number; dt?: number }, b = gearbox()) => shiftGears(b, {
+    forward: o.forward ?? 1, brake: o.brake ?? 0, wheelRpm: (o.kmh / 3.6) / spec.wheels[0]!.radius * 60 / (2 * Math.PI),
+    gears: spec.gears, final: spec.final, shiftUp: spec.shiftUp, shiftDown: spec.shiftDown, dt: o.dt ?? 1 / 60,
+  });
+
+  it("changes up as it speeds up, one gear at a time, and down again as it slows", () => {
+    const b = gearbox();
+    const seen: number[] = [];
+    for (let kmh = 0; kmh <= 160; kmh += 0.25) { box({ kmh, forward: 0.5 }, b); if (seen.at(-1) !== b.gear) seen.push(b.gear); }
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6]);
+    // (on full throttle it holds each gear longer)
+    const full = gearbox(), half = gearbox();
+    for (let kmh = 0; kmh <= 90; kmh += 0.25) { box({ kmh }, full); box({ kmh, forward: 0.5 }, half); }
+    expect(full.gear).toBeLessThan(half.gear);
+    for (let kmh = 180; kmh >= 5; kmh -= 0.25) box({ forward: 0, kmh }, b);
+    expect(b.gear).toBeLessThanOrEqual(2);
+  });
+
+  it("doesn't hunt: held at a steady speed, it stays in its gear", () => {
+    for (let kmh = 10; kmh < 170; kmh += 3) {
+      const b = gearbox();
+      for (let i = 0; i < 600; i++) box({ kmh, forward: 0.4 }, b);
+      const gear = b.gear;
+      // (wobbling about a little: at most the one change, if it was just at a change)
+      let changes = 0, was = gear;
+      for (let i = 0; i < 600; i++) { box({ kmh: kmh + Math.sin(i / 9) * 1.5, forward: 0.4 }, b); if (b.gear !== was) { changes++; was = b.gear; } }
+      expect(changes, `${kmh} km/h`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("lets the clutch out while changing and while braking, and goes to reverse when asked", () => {
+    const b = gearbox();
+    for (let i = 0; i < 120; i++) box({ kmh: 60 }, b);
+    expect(b.gear).toBeGreaterThan(1);
+    box({ kmh: 60, forward: 0, brake: 1 }, b);
+    expect(b.clutch).toBe(0);
+    box({ kmh: 0, forward: -1 }, b);
+    expect(b.gear).toBe(-1);
+    expect(b.clutch).toBe(0);
+    for (let i = 0; i < 30; i++) box({ kmh: -5, forward: -1 }, b);
+    expect(b.clutch).toBe(1);
   });
 });

@@ -1,13 +1,14 @@
 import * as THREE from "three";
-import { lit } from "../../env/shared";
 import { along, lengths, type P2 } from "../metro/Ground";
+import { roadAttributes, roadMaterial, surfaceOf } from "../roadLook";
 
 const CELL = 384;
 /** layers from this one up are fine detail (paint), drawn only within `NEAR` of the camera, m */
 const FINE = 5, NEAR = 1100;
 /** how far the lowest layer lies over the ground, and each layer over the one under it, m */
 const LIFT = 0.05, LAYER = 0.006;
-class Bucket { pos: number[] = []; col: number[] = []; layer: number[] = []; flip: boolean[] = []; }
+/** (`s`, `u`: each corner's place along and across its band; `kind`, `w`: each patch's surface, its band's width or 0) */
+class Bucket { pos: number[] = []; col: number[] = []; layer: number[] = []; flip: boolean[] = []; s: number[] = []; u: number[] = []; kind: number[] = []; w: number[] = []; }
 const _c = new THREE.Color();
 
 /**
@@ -29,7 +30,7 @@ export class Drape {
     this.made = keep ? [] : null;
   }
 
-  private quad(a: P2, b: P2, c: P2, d: P2, layer: number, color: THREE.ColorRepresentation, ys?: [number, number, number, number]): void {
+  private quad(a: P2, b: P2, c: P2, d: P2, layer: number, color: THREE.ColorRepresentation, ys?: [number, number, number, number], band?: { w: number; s: number[]; u: number[] }): void {
     const key = `${Math.floor((a[0] + c[0]) / 2 / CELL)},${Math.floor((a[1] + c[1]) / 2 / CELL)}${layer >= FINE ? "f" : ""}`;
     let B = this.buckets.get(key);
     if (!B) this.buckets.set(key, B = new Bucket());
@@ -37,6 +38,9 @@ export class Drape {
     const lift = LIFT + layer * LAYER;
     [a, b, c, d].forEach((p, i) => { B!.pos.push(p[0], ys ? ys[i]! : this.ground(p[0], p[1]) + lift, p[1]); B!.col.push(_c.r, _c.g, _c.b); });
     B.layer.push(layer);
+    B.kind.push(surfaceOf(_c));
+    B.w.push(band ? band.w : 0);
+    if (band) { B.s.push(...band.s); B.u.push(...band.u); } else { B.s.push(0, 0, 0, 0); B.u.push(0, 0, 0, 0); }
     B.flip.push(!((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0));
     this.made?.push({ y: layer, color: `#${_c.getHexString()}`, pts: [a, b, c, d] });
   }
@@ -68,15 +72,17 @@ export class Drape {
       const t = (s - len[i - 1]!) / (len[i]! - len[i - 1]! || 1);
       return heights![i - 1]! + (heights![i]! - heights![i - 1]!) * Math.max(0, Math.min(1, t));
     };
-    let prev: P2[] | null = null, prevY = 0;
+    let prev: P2[] | null = null, prevY = 0, prevS = 0, prevW = 0;
     for (const s of fine) {
       const [x, z, dx, dz] = along(pts, len, s), w = wAt(s);
       // (the right of the way it's going)
       const rx = -dz, rz = dx, row: P2[] = [];
       for (let q = 0; q <= across; q++) { const o = offset - w / 2 + w * q / across; row.push([x + rx * o, z + rz * o]); }
       const y = heights ? hAt(s) + layer * LAYER : 0;
-      if (prev) for (let q = 0; q < across; q++) this.quad(prev[q]!, prev[q + 1]!, row[q + 1]!, row[q]!, layer, color, heights ? [prevY, prevY, y, y] : undefined);
-      prev = row; prevY = y;
+      // (a band whose width changes along it: each piece takes the middle of its two widths)
+      const bw = (prevW + w) / 2, ua = (q: number) => prevW * q / across, ub = (q: number) => w * q / across;
+      if (prev) for (let q = 0; q < across; q++) this.quad(prev[q]!, prev[q + 1]!, row[q + 1]!, row[q]!, layer, color, heights ? [prevY, prevY, y, y] : undefined, { w: bw, s: [prevS, prevS, s, s], u: [ua(q), ua(q + 1), ub(q + 1), ub(q)] });
+      prev = row; prevY = y; prevS = s; prevW = w;
     }
   }
 
@@ -108,11 +114,8 @@ export class Drape {
   }
 
   build(): THREE.Group {
-    const material = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), { wet: true });
-    // (it lies centimetres over the sand: this keeps the two from flickering through each other far off)
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = -2;
-    material.polygonOffsetUnits = -4;
+    // (it lies centimetres over the sand: the offset keeps the two from flickering through each other far off)
+    const material = roadMaterial({ offset: [-2, -4] });
     for (const [key, b] of this.buckets) {
       const n = b.pos.length / 3;
       const g = new THREE.BufferGeometry();
@@ -123,6 +126,7 @@ export class Drape {
       const col = new Uint8Array(n * 3);
       for (let i = 0; i < n * 3; i++) col[i] = Math.round(Math.min(1, b.col[i]!) * 255);
       g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      roadAttributes(g, b.s, b.u, b.kind, b.w);
       const order = b.layer.map((_, q) => q).sort((p, q) => b.layer[p]! - b.layer[q]! || p - q), idx: number[] = [];
       for (const q of order) { const i = q * 4; if (b.flip[q]) idx.push(i, i + 2, i + 1, i, i + 3, i + 2); else idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
       g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));

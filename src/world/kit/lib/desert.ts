@@ -227,6 +227,12 @@ export function camel(k: Kit, seed: number): void {
   const r = rng(seed * 7 + 3), col = pick(r, CAMEL_COATS), sit = r() < 0.3, s = span(r, 0.9, 1.08), turn = span(r, -0.5, 0.5);
   const leg = "#" + col.slice(1).replace(/../g, h => Math.round(parseInt(h, 16) * 0.88).toString(16).padStart(2, "0"));
   const y0 = sit ? -0.88 : 0;
+  // (a standing one is a real camel close by: see env/Props)
+  if (!sit) { k.prop("camel", 0, 0, 0, turn * 0.3, 2.15 * s, seed, () => camelShape(k, r, col, leg, s, turn, y0, sit)); return; }
+  camelShape(k, r, col, leg, s, turn, y0, sit);
+}
+
+function camelShape(k: Kit, r: Rnd, col: Col, leg: Col, s: number, turn: number, y0: number, sit: boolean): void {
   k.lod(1);
   const P = (z: number, y: number): [number, number] => [z * s, (y + y0) * s];
   prism(k, "x", -0.3 * s, 0.3 * s, [P(-0.95, 1.2), P(0.75, 1.15), P(0.98, 1.5), P(0.6, 1.8), P(0, 2.06), P(-0.55, 1.86), P(-1.05, 1.55)], col);
@@ -263,6 +269,12 @@ export function sheep(k: Kit, seed: number): void {
 export function scrub(k: Kit, seed: number): void {
   const r = rng(seed * 3 + 11), h = span(r, 0.4, 0.9), w = h * span(r, 0.9, 1.5);
   const cols = ["#9a9a6e", "#a8a47a", "#8a8c66", "#b5aa78", "#7d8060", "#a39c72"] as const;
+  // (close by, a real dry bush, or now and then a tuft of dry grass: see env/Props)
+  const grass = seed % 4 === 1;
+  k.prop(grass ? "grass" : "shrub", 0, 0, 0, (seed % 628) / 100, grass ? [w * 1.3, h * 0.9, 0] : [w * 1.1, h * 1.25, w * 1.1], seed, () => scrubShape(k, r, h, w, cols));
+}
+
+function scrubShape(k: Kit, r: Rnd, h: number, w: number, cols: readonly Col[]): void {
   k.lod(1);
   cone(k, 0, 0, 0, w * 0.55, h * 0.75, pick(r, cols), 5);
   for (let i = 0; i < 2; i++) { const a = r() * 6.28, q = w * span(r, 0.3, 0.5); cone(k, Math.cos(a) * q, 0, Math.sin(a) * q, w * span(r, 0.28, 0.42), h * span(r, 0.5, 1), pick(r, cols), 4); }
@@ -275,6 +287,11 @@ export function scrub(k: Kit, seed: number): void {
 /** One rock: a lumpy block, its top smaller than its foot. */
 function rock(k: Kit, r: Rnd, x: number, z: number, rad: number, h: number, col: Col): void {
   const n = 5, t0 = r() * 6.28, ox = span(r, -0.2, 0.2) * rad, oz = span(r, -0.2, 0.2) * rad;
+  // (close by, a real rock about its size: see env/Props)
+  k.prop("rock", x, 0, z, t0, [rad * 2.1, 0, rad * 2.1], Math.round(t0 * 1000), () => rockShape(k, r, x, z, rad, h, col, n, t0, ox, oz));
+}
+
+function rockShape(k: Kit, r: Rnd, x: number, z: number, rad: number, h: number, col: Col, n: number, t0: number, ox: number, oz: number): void {
   const foot: V3[] = [], top: V3[] = [];
   for (let i = 0; i < n; i++) {
     const a = t0 + (i / n) * Math.PI * 2, q = rad * span(r, 0.75, 1.15), u = rad * span(r, 0.4, 0.7);
@@ -409,6 +426,10 @@ function saduTent(k: Kit, L: number, r: Rnd): void {
 
 /** A white plastic chair, facing +z. */
 function chair(k: Kit): void {
+  k.prop("chair", 0, 0, 0, 0, 0.86, 0, () => chairShape(k));
+}
+
+function chairShape(k: Kit): void {
   k.box(0, 0.4, 0, 0.5, 0.05, 0.48, "#eeece4");
   face(k, 0, 0.45, -0.24, 0.5, 0.45, "#eeece4", { both: true });
   for (const x of [-0.22, 0.22]) for (const z of [-0.2, 0.2]) tube(k, [x, 0.4, z], [x * 1.1, 0, z * 1.15], 0.04, "#e2e0d8");
@@ -416,9 +437,12 @@ function chair(k: Kit): void {
 
 /** A raised water tank on a steel stand. */
 function waterTank(k: Kit, rad: number, h: number, stand: number, col: Col): void {
-  k.lod(0);
-  k.cyl(0, stand, 0, rad, h, col, { seg: 6, caps: false, smooth: false });
-  cone(k, 0, stand + h, 0, rad, rad * 0.25, col, 6);
+  // (close by, a real ribbed plastic tank: see env/Props)
+  k.prop("tank", 0, stand, 0, 0, [rad * 2, h + rad * 0.25, rad * 2], 0, () => {
+    k.lod(0);
+    k.cyl(0, stand, 0, rad, h, col, { seg: 6, caps: false, smooth: false });
+    cone(k, 0, stand + h, 0, rad, rad * 0.25, col, 6);
+  });
   k.lod(1);
   flat(k, 0, stand - 0.02, 0, rad * 2, rad * 2, POST, { both: true });
   const e = rad * 0.8;
@@ -431,6 +455,11 @@ function waterTank(k: Kit, rad: number, h: number, stand: number, col: Col): voi
 
 /** A portable diesel generator on its trailer, tow bar to +z. */
 function generator(k: Kit, col: Col): void {
+  // (close by, a real canopied generator set, its long side along the trailer: see env/Props)
+  k.prop("generator", 0, 0, 0, Math.PI / 2, [2.4, 1.55, 1.2], 0, () => generatorShape(k, col));
+}
+
+function generatorShape(k: Kit, col: Col): void {
   k.lod(1);
   k.box(0, 0.5, 0, 1.2, 1.15, 2.3, col);
   cylX(k, -0.72, 0.3, -0.2, 0.3, 1.44, TYRE, { seg: 6 });
@@ -441,6 +470,38 @@ function generator(k: Kit, col: Col): void {
   k.quad([0.61, 0.7, 0.8], [0.61, 0.7, -0.8], [0.61, 1.45, -0.8], [0.61, 1.45, 0.8], "#3a3b3e");
   for (const z of [-1.5, -1.85]) k.box(0.3, 0, z, 0.2, 0.46, 0.34, "#b3261e");
   k.solid(0, 0, 1.3, 2.4, 0, 1.65);
+}
+
+/** A gas cylinder (for the camp's stove), 0.6 m. */
+function gasCylinder(k: Kit): void {
+  k.prop("gas", 0, 0, 0, 0, 0.62, 0, () => {
+    k.lod(2);
+    k.cyl(0, 0, 0, 0.15, 0.55, "#3a3d42", { seg: 6 });
+    k.cyl(0, 0.55, 0, 0.06, 0.07, "#6a7074", { seg: 4 });
+  });
+}
+
+/** Old tyres dumped on the sand, lying about (a few metres of them, along z). */
+function tyres(k: Kit): void {
+  k.prop("tyres", 0, 0, 0, 0, 0.24, 0, () => {
+    k.lod(2);
+    for (const [x, z] of [[-0.5, -1.2], [0.4, -0.3], [-0.3, 0.6], [0.5, 1.3]] as const) k.cyl(x, 0, z, 0.33, 0.22, TYRE, { seg: 6 });
+  });
+}
+
+/**
+ * A lone Bedouin tent (bait al-sha'ar, black goat hair with pale bands) pitched out on the sand for
+ * the winter, its guy ropes staked round it: about 15 × 11 m with them, 4 m high, door to +z.
+ */
+export function bedouinTent(k: Kit): void {
+  k.prop("tent", 0, 0, 0, 0, [15.3, 4.1, 11], 0, () => {
+    k.lod(0);
+    k.box(0, 0, 0, 11.6, 2.3, 7.4, SADU_BLACK);
+    k.roof(0, 2.3, 0, 11.6, 1.7, 7.4, SADU_BLACK, { yaw: Math.PI / 2 });
+    k.lod(1);
+    for (const y of [0.7, 1.5]) for (const s of [-1, 1]) face(k, 0, y, s * 3.72, 11.6, 0.12, SADU_WHITE, { both: true });
+  });
+  k.solid(0, 0, 11.6, 7.4, 0, 3.4);
 }
 
 /**
@@ -562,6 +623,8 @@ export function camp(k: Kit, w: number, d: number, seed: number): void {
   // firewood by the Sadu tent
   k.lod(2);
   for (let i = 0; i < 3; i++) k.box(X(0.8), i * 0.16, Z(-9) + i * 0.05, 1.3 - i * 0.3, 0.16, 0.5, "#6a5038");
+  // the gas for the stove, by the cooking box
+  for (let i = 0; i < 2 + (seed % 2); i++) k.place(cx + 4.5 + i * 0.38, 0, cz - 2.5 + (i % 2) * 0.3, 0, () => gasCylinder(k));
 }
 
 // ---- the farm --------------------------------------------------------------------------------------------------
@@ -810,6 +873,8 @@ export function ezba(k: Kit, w: number, d: number, seed: number): void {
   tube(k, [cx - 2, 2.7, cz - 0.8], [cx - 2, 3.3, cz - 0.8], 0.06, POST);
   cone(k, cx - 2, 3.3, cz - 0.8, 0.45, 0.16, "#d9d6cc", 6, { both: true });
   k.box(cx + 2.95, 2.3, cz + 0.45, 0.2, 0.14, 0.2, "#fff0c8", { night: 1 });
+  // old tyres behind it
+  k.place(cx - 4.6, 0, cz - 0.5, 0.3, () => tyres(k));
   // the water tank, hay, feed sacks
   k.place(X(-8.5), 0, Z(13), 0, () => waterTank(k, 1.1, 1.7, 2.4, "#e9e6dc"));
   const hx = X(-3), hz = Z(6);
@@ -1412,6 +1477,9 @@ export const CATALOG: Record<string, (k: Kit) => void> = {
   chalet4: k => chalet(k, 22, 40, 3),
   scrub: k => { for (let i = 0; i < 6; i++) k.place(i * 1.6 - 4, 0, 0, 0, () => scrub(k, i)); },
   rocks: k => { for (let i = 0; i < 4; i++) k.place(i * 3.4 - 5, 0, 0, 0, () => rocks(k, i)); },
+  bedouinTent: k => bedouinTent(k),
+  gasCylinders: k => { for (let i = 0; i < 3; i++) k.place(i * 0.4, 0, 0, 0, () => gasCylinder(k)); },
+  tyres: k => tyres(k),
   quadBike: k => quadBike(k, "#c8102e"),
   buggy: k => buggy(k, "#f28c28"),
   waterTanker: k => waterTanker(k),

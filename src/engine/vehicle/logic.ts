@@ -76,6 +76,48 @@ export function driverInput(wish: DriverWish, forwardSpeed: number, steerNow: nu
   return { forward: p.forward, brake: p.brake, right: steerToward(steerNow, wish.steer, forwardSpeed, dt), handBrake: wish.handbrake ? 1 : 0 };
 }
 
+// ---- the gearbox ------------------------------------------------------------------------------
+
+/** An automatic gearbox's state: the gear (−1 reverse, 0 neutral), the clutch (0 out … 1 in), seconds since it last changed, and seconds left of a change. */
+export interface Gearbox { gear: number; clutch: number; since: number; shifting: number }
+
+export function gearbox(): Gearbox {
+  return { gear: 1, clutch: 1, since: 10, shifting: 0 };
+}
+
+/** seconds a change takes with the clutch out, then letting it in; and the least time between changes (no hunting) */
+export const SHIFT_OUT = 0.14, SHIFT_IN = 0.2, SHIFT_WAIT = 0.8;
+
+/**
+ * Drive an automatic gearbox one step: up a gear near the top of the revs on full throttle (sooner
+ * on less, as a real one does, but never so soon the next gear would be below where it changes down), down one low down (only
+ * if the lower gear wouldn't be over the top at once), down for a kick of the accelerator when the
+ * lower gear has the room, reverse on the brake pedal when stopped. The clutch is out while a gear
+ * changes and while braking (the engine doesn't fight the brakes, or stall), in when driving.
+ * `wheelRpm`: the driven wheels' revs (+ forward); `forward`, `brake`: what's asked (as the controller takes them).
+ */
+export function shiftGears(b: Gearbox, o: { forward: number; brake: number; wheelRpm: number; gears: readonly number[]; final: number; shiftUp: number; shiftDown: number; dt: number }): Gearbox {
+  const { forward, gears, final, shiftUp, shiftDown, dt } = o;
+  b.since += dt;
+  const revs = (g: number) => Math.abs(o.wheelRpm) * Math.abs(g > 0 ? gears[g - 1]! : g < 0 ? gears[0]! : 0) * final;
+  const change = (g: number) => { if (g !== b.gear) { b.gear = g; b.since = 0; b.shifting = SHIFT_OUT + SHIFT_IN; } };
+  if (forward < 0 && b.gear >= 0) change(-1);
+  else if (forward > 0 && b.gear <= 0) change(1);
+  else if (b.gear > 0 && b.since > SHIFT_WAIT && b.shifting <= 0) {
+    const g = b.gear, now = revs(g);
+    const early = g < gears.length ? shiftDown * 1.3 * gears[g - 1]! / gears[g]! : shiftUp;
+    const up = Math.min(shiftUp, early + (shiftUp - early) * Math.max(0, Math.min(1, (forward - 0.3) / 0.7)) ** 2);
+    if (now > up && g < gears.length) change(g + 1);
+    else if (g > 1 && now < shiftDown && revs(g - 1) < shiftUp * 0.92) change(g - 1);
+    // (a kick of the accelerator: down one, if the engine has room in it)
+    else if (g > 1 && forward > 0.95 && now < shiftUp * 0.45 && revs(g - 1) < shiftUp * 0.82) change(g - 1);
+  }
+  if (b.shifting > 0) b.shifting = Math.max(0, b.shifting - dt);
+  const target = forward !== 0 ? 1 : o.brake > 0 ? 0 : 0.6;
+  b.clutch = b.shifting > SHIFT_IN ? 0 : b.shifting > 0 ? target * (1 - b.shifting / SHIFT_IN) : target;
+  return b;
+}
+
 // ---- getting in and out -----------------------------------------------------------------------
 
 /** A vehicle as the rules see it: where it is, which way it faces, its size and its speed. */

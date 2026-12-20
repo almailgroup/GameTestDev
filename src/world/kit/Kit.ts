@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
 import { hideNearTrees, plantTree, TREE_OFFSET_SCALE, type TreeKind } from "../env/treeSpots";
+import { placeProp, PROP_KINDS, type PropKind } from "../env/propSpots";
 
 /**
  * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
@@ -26,6 +27,8 @@ import { hideNearTrees, plantTree, TREE_OFFSET_SCALE, type TreeKind } from "../e
  * - **Signs** carry Arabic over English, drawn into one shared picture.
  * - **Trees** (`tree`): drawn in plain shapes like everything else, and written down for the tree
  *   layer (env/Trees), which draws the real tree models over the near ones.
+ * - **Props** (`prop`): the same for small things (scrub, rocks, camels, water tanks, dishes, AC
+ *   units, dumpsters, barriers…): the prop layer (env/Props) draws real models over the near ones.
  */
 
 export type Col = THREE.ColorRepresentation;
@@ -164,6 +167,8 @@ export class Kit {
   private built = false;
   /** the foot of the tree being drawn (world), if any */
   private treeAt: [number, number, number] | null = null;
+  /** the foot of the prop being drawn (world) and its range, if any */
+  private propAt: [number, number, number, number] | null = null;
   /** whether `tree` writes trees down (not for shapes made on their own) */
   private planting = true;
 
@@ -268,6 +273,25 @@ export class Kit {
     finally { this.treeAt = null; }
   }
 
+  /**
+   * A prop whose foot is at (x, y, z) of the current frame, its front turned by `yaw` from the
+   * frame's +z: `build` draws its plain shape (in this frame, as usual), seen from afar, or
+   * everywhere if the prop models can't be had; `null` for one that has no plain shape (seen only
+   * close by). It's written down for the prop layer, which draws the real model in its place close
+   * by, fitted to `size`: across, high, deep (m; a 0 keeps the model's own proportion; a number is
+   * the height alone). `seed` picks its model.
+   */
+  prop(kind: PropKind, x: number, y: number, z: number, yaw: number, size: number | [number, number, number], seed: number, build: (() => void) | null): void {
+    if (!this.planting || this.treeAt || this.propAt) { build?.(); return; }
+    const w = this.toWorld(x, y, z), [sw, sh, sd] = typeof size === "number" ? [0, size, 0] : size;
+    const s = (Math.imul(Math.round(w.x * 10), 73856093) ^ Math.imul(Math.round(w.z * 10), 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0;
+    placeProp({ kind, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, w: sw, h: sh, d: sd, seed: s, owner: this.group });
+    if (!build) return;
+    this.propAt = [w.x, w.y, w.z, PROP_KINDS[kind].range];
+    try { build(); }
+    finally { this.propAt = null; }
+  }
+
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */
   lod(level: 0 | 1 | 2): void {
     this.level = level;
@@ -305,13 +329,13 @@ export class Kit {
     b.nor.push(nx * f.c + nz * f.s, ny, -nx * f.s + nz * f.c);
     b.col.push(this.r, this.g, this.b);
     b.fx.push(this.fxG, this.fxS);
-    const t = this.treeAt;
+    const t = this.treeAt ?? this.propAt;
     if (t || b.tree) {
-      // (the first tree in a bucket: the corners before it are no tree's. The flag is 0 for a tree:
-      // a mesh without the attribute at all reads it as (0, 0, 0, 1), no tree)
+      // (the first tree in a bucket: the corners before it are no tree's. The flag is 0 for a tree,
+      // a prop's range for a prop: a mesh without the attribute at all reads it as (0, 0, 0, 1), neither)
       if (!b.tree) { b.tree = []; for (let i = b.pos.length / 3 - 1; i > 0; i--) b.tree.push(0, 0, 0, 1); }
       const n = b.pos.length - 3;
-      if (t) b.tree.push(t[0] - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]!, 0);
+      if (t) b.tree.push(t[0] - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]!, t[3] ?? 0);
       else b.tree.push(0, 0, 0, 1);
     }
     return b.pos.length / 3 - 1;

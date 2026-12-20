@@ -302,17 +302,22 @@ export function speedCamera(k: Kit): void {
 export function jersey(k: Kit, length: number): void {
   const prof: [number, number][] = [[0.3, 0], [0.3, 0.08], [0.13, 0.33], [0.08, 0.81], [-0.08, 0.81], [-0.13, 0.33], [-0.3, 0.08], [-0.3, 0]];
   const at = (x: number, grow = 0): P[] => prof.map(([z, y]) => [x, y + grow, z + Math.sign(z) * grow] as P);
-  k.lod(1);
-  loft(k, [at(-length / 2), at(length / 2)], "#b5aea0");
-  for (const s of [-1, 1]) {
-    const e = at(s * length / 2), from: P = [0, 0.4, 0];
-    for (let i = 0; i < 3; i++) face(k, [e[i]!, e[i + 1]!, e[6 - i]!, e[7 - i]!], from, "#aaa396");
-  }
-  k.lod(2);
-  const n = Math.round(length / 4);
-  for (let i = 1; i < n; i++) {
-    const x = -length / 2 + i * length / n;
-    loft(k, [at(x - 0.02, 0.004).slice(1, 7), at(x + 0.02, 0.004).slice(1, 7)], "#7f796e");
+  // (block by block, each a model up close: blocks of about 2 m, the plain run drawn per block under them)
+  const n = Math.max(1, Math.round(length / 2)), seg = length / n;
+  for (let i = 0; i < n; i++) {
+    const x0 = -length / 2 + i * seg, x1 = x0 + seg;
+    k.prop("jersey", x0 + seg / 2, 0, 0, 0, [seg, 0.81, 0.6], i, () => {
+      k.lod(1);
+      loft(k, [at(x0), at(x1)], "#b5aea0");
+      for (const s of i === 0 && i === n - 1 ? [-1, 1] : i === 0 ? [-1] : i === n - 1 ? [1] : []) {
+        const e = at(s * length / 2), from: P = [0, 0.4, 0];
+        for (let j = 0; j < 3; j++) face(k, [e[j]!, e[j + 1]!, e[6 - j]!, e[7 - j]!], from, "#aaa396");
+      }
+      if (i % 2 === 1) {
+        k.lod(2);
+        loft(k, [at(x0 - 0.02, 0.004).slice(1, 7), at(x0 + 0.02, 0.004).slice(1, 7)], "#7f796e");
+      }
+    });
   }
   k.solid(0, 0, length, 0.6, 0, 0.81);
 }
@@ -735,6 +740,11 @@ export function acUnits(k: Kit, n: number, wall = "#e6d8bd"): void {
 /** A municipal dumpster on wheels, paint faded, one lid left ajar (1.8 × 1.2 m, 1.35 m high). */
 export function dumpster(k: Kit, colour: "green" | "yellow"): void {
   const body = colour === "green" ? "#5f8a68" : "#d4b548", lid = colour === "green" ? "#527a5a" : "#bfa040", y0 = 0.2, y1 = 1.15;
+  k.prop("dumpster", 0, 0, 0, 0, [1.7, 1.3, 1.3], 0, () => dumpsterShape(k, body, lid, y0, y1));
+  k.solid(0, 0, 1.8, 1.2, 0, 1.2);
+}
+
+function dumpsterShape(k: Kit, body: string, lid: string, y0: number, y1: number): void {
   const base: P[] = [[-0.75, y0, -0.5], [0.75, y0, -0.5], [0.75, y0, 0.5], [-0.75, y0, 0.5], [-0.75, y0, -0.5]];
   const top: P[] = [[-0.9, y1, -0.6], [0.9, y1, -0.6], [0.9, y1, 0.6], [-0.9, y1, 0.6], [-0.9, y1, -0.6]];
   k.lod(2);
@@ -746,7 +756,6 @@ export function dumpster(k: Kit, colour: "green" | "yellow"): void {
   for (const x of [-0.6, 0.6]) for (const z of [-0.38, 0.38]) post(k, x, 0, z, 0.07, 0.2, 0.2, "#2a2c2e");
   for (const s of [-1, 1]) bar(k, [s * 0.86, 0.85, -0.15], [s * 1.02, 0.85, -0.15], 0.07, "#3a3d3f");
   for (const x of [-0.45, 0.45]) k.quad([x - 0.04, y0 + 0.05, 0.517], [x + 0.04, y0 + 0.05, 0.517], [x + 0.04, y1 - 0.05, 0.607], [x - 0.04, y1 - 0.05, 0.607], lid);
-  k.solid(0, 0, 1.8, 1.2, 0, 1.2);
 }
 
 /**

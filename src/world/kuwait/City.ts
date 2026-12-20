@@ -8,6 +8,7 @@ import type { RayHit, RayProbe } from "../../engine/player/Mantle";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { KuwaitMap } from "./KuwaitMap";
 import { facadeMaterial, lampGeometry, mergeAll, palmCrown, pavingTexture, unitBox, worldMapped } from "./cityLook";
+import { roadMaterial, Surface } from "./roadLook";
 
 /** city.json, built by tools/kuwait/build_city.py from OpenStreetMap (game metres) */
 export interface CityData {
@@ -187,7 +188,7 @@ export class City {
       return pos;
     };
     const road = flatMesh(sf.road, ROAD_Y), walk = flatMesh(sf.walk, KERB_Y), lots = flatMesh(sf.lots, KERB_Y);
-    this.add(new THREE.Mesh(meshOf(road), lit(worldMapped(asphalt(), 1 / 8, { roughness: 0.92 }), { wet: true })), false);
+    this.add(new THREE.Mesh(meshOf(road), roadMaterial({ kind: Surface.Asphalt, color: "#45464a" })), false);
     this.add(new THREE.Mesh(meshOf(walk), lit(worldMapped(pavingTexture([178, 172, 164], 32, "rgba(60,56,52,0.45)"), 0.5), { wet: true })), false);
     this.add(new THREE.Mesh(meshOf(lots), lit(worldMapped(pavingTexture([206, 190, 160], 64, "rgba(110,92,70,0.25)"), 0.25))), false);
 
@@ -265,7 +266,7 @@ export class City {
       upTri(mp, y, ax! + nx, az! + nz, ax! - nx, az! - nz, bx! - nx, bz! - nz);
       upTri(mp, y, ax! + nx, az! + nz, bx! - nx, bz! - nz, bx! + nx, bz! + nz);
     }
-    this.add(new THREE.Mesh(meshOf(mp), new THREE.MeshStandardMaterial({ color: "#e9e6dc", roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 })), false);
+    this.add(new THREE.Mesh(meshOf(mp), roadMaterial({ kind: Surface.Paint, color: "#e9e6dc", offset: [-2, 0] })), false);
   }
 
   // ---- buildings ---------------------------------------------------------------------------------
@@ -615,25 +616,6 @@ export class City {
     if (fromY >= gy && fromY - down <= gy) return { y: gy, normal: gy > g0 || !this.map ? this.up.clone() : this.map.normalAt(x, z) };
     return null;
   };
-}
-
-/** asphalt: dark grey with a little grain (world-mapped on the roads) */
-function asphalt(): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#3a3b3d";
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 6000; i++) {
-    const v = 40 + Math.random() * 40;
-    g.fillStyle = `rgba(${v},${v},${v + 3},0.5)`;
-    g.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
 }
 
 /** a median's kerb: black and yellow blocks along it (u in metres along the kerb) */

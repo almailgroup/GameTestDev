@@ -143,6 +143,14 @@ export class Outskirts {
       const n = 1 + Math.floor(rnd() * 4);
       for (let j = 0; j < n; j++) put(x + (rnd() - 0.5) * 26, z + (rnd() - 0.5) * 26, rnd() * 6, () => { k.lod(1); (rnd() < 0.86 ? desert.scrub : desert.rocks)(k, i * 7 + j); });
     }
+    // and a lone Bedouin tent or two pitched out on the sand off each camp, the way families do each winter
+    const lone = rng(9651);
+    CAMPS.forEach(([x, z]) => {
+      for (let j = 0; j < 2; j++) {
+        const a = lone() * 6.283, r = 90 + lone() * 160;
+        put(x + Math.sin(a) * r, z + Math.cos(a) * r, lone() * 6, () => desert.bedouinTent(k), 14);
+      }
+    });
     this.spots.push({ name: "Desert camp (Mutla Ridge)", x: CAMPS[0]![0] + 30, z: CAMPS[0]![1] + 34, heading: Math.atan2(-30, -34) });
     this.spots.push({ name: "Wafra farms", x: WAFRA[0] + 75, z: WAFRA[1] + 59, heading: 0 });
     this.spots.push({ name: "Camel pens (Kabd)", x: PENS[0]![0] + 30, z: PENS[0]![1] + 30, heading: Math.atan2(-30, -30) });

@@ -101,6 +101,81 @@ describe("a vehicle in Jolt", () => {
     expect(p.y).toBeGreaterThan(-0.3);
   });
 
+  it("tells where each wheel is: rolling as fast as it goes, the front ones steering, on its springs", async () => {
+    const w = await course();
+    const spec = driveSpec("sedan"), car = new Vehicle(w, spec, { x: -20, y: 0.3, z: -200 }, 0);
+    const pose = { steer: 0, angle: 0, spin: 0, y: 0 };
+    drive(w, car, 1.5, { throttle: 0, brake: 0, steer: 0, handbrake: true });
+    for (let i = 0; i < 4; i++) {
+      car.wheel(i, pose);
+      // (standing: straight, still, its middle about a tyre's radius up)
+      expect(Math.abs(pose.steer)).toBeLessThan(1e-3);
+      expect(Math.abs(pose.spin)).toBeLessThan(0.2);
+      expect(Math.abs(pose.y - spec.wheels[i]!.radius)).toBeLessThan(0.06);
+    }
+    drive(w, car, 4, { throttle: 0.5, brake: 0, steer: 0, handbrake: false });
+    const v = car.forwardSpeed;
+    expect(v).toBeGreaterThan(5);
+    let before = 0;
+    for (let i = 0; i < 4; i++) {
+      car.wheel(i, pose);
+      // turning forward at v / r (a little more on the driven ones, under power)
+      expect(pose.spin / (v / spec.wheels[i]!.radius)).toBeGreaterThan(0.97);
+      expect(pose.spin / (v / spec.wheels[i]!.radius)).toBeLessThan(1.1);
+      if (i === 0) before = pose.angle;
+    }
+    w.step(STEP);
+    car.wheel(0, pose);
+    let turned = pose.angle - before;
+    turned -= Math.round(turned / (2 * Math.PI)) * 2 * Math.PI;
+    expect(turned).toBeCloseTo((v / spec.wheels[0]!.radius) * STEP, 1);
+    // steered right: the front wheels turn that way (− in Jolt's sense), the back ones don't
+    drive(w, car, 0.6, { throttle: 0.3, brake: 0, steer: 1, handbrake: false });
+    for (let i = 0; i < 4; i++) {
+      car.wheel(i, pose);
+      if (spec.wheels[i]!.front) expect(pose.steer).toBeLessThan(-0.05);
+      else expect(Math.abs(pose.steer)).toBe(0);
+    }
+    car.dispose();
+  });
+
+  it("is put together sensibly: gears, brakes, springs", () => {
+    for (const name of DRIVEABLE) for (const variant of [0, 1]) {
+      const s = driveSpec(name, variant), id = `${name}/${variant}`;
+      // each gear taller than the last, and changing up leaves the engine above where it changes down
+      for (let g = 1; g < s.gears.length; g++) {
+        expect(s.gears[g]!, id).toBeLessThan(s.gears[g - 1]!);
+        expect(s.shiftUp * s.gears[g]! / s.gears[g - 1]!, id).toBeGreaterThan(s.shiftDown * 1.2);
+      }
+      expect(s.reverse, id).toBeLessThan(0);
+      expect(s.idle, id).toBeLessThan(s.shiftDown);
+      expect(s.shiftUp, id).toBeLessThan(s.rpm);
+      // the top gear can reach the top speed below the highest revs
+      const wheelRpm = s.top_speed / s.wheels[0]!.radius * 60 / (2 * Math.PI);
+      expect(wheelRpm * s.gears[s.gears.length - 1]! * s.final, id).toBeLessThan(s.rpm);
+      // the torque curve: from idle to the most, never more than all of it
+      expect(Math.max(...s.curve.map(c => c[1])), id).toBeCloseTo(1, 1);
+      for (const [, k] of s.curve) expect(k, id).toBeLessThanOrEqual(1);
+      // more brake at the front; roll bars and springs that make sense
+      expect(s.brakeFront, id).toBeGreaterThan(0.5);
+      expect(s.brakeFront, id).toBeLessThan(0.75);
+      expect(s.rollBars[0], id).toBeGreaterThanOrEqual(s.rollBars[1]);
+      expect(s.suspension.hz, id).toBeGreaterThan(1);
+      expect(s.suspension.hz, id).toBeLessThan(2.5);
+      expect(s.suspension.damping, id).toBeGreaterThan(0.3);
+      expect(s.suspension.damping, id).toBeLessThan(0.8);
+      expect(s.massY, id).toBeLessThan(s.top);
+    }
+    // the big ones softer than a saloon
+    expect(driveSpec("suv").suspension.hz).toBeLessThan(driveSpec("sedan").suspension.hz);
+    expect(driveSpec("pickup").suspension.hz).toBeLessThan(driveSpec("sedan").suspension.hz);
+    // the desert ones on off-road tyres, driving all four wheels
+    for (const n of ["quad", "buggy"]) {
+      expect(driveSpec(n).tyre).toBe("offroad");
+      expect(driveSpec(n).drive).toBe("all");
+    }
+  });
+
   it("frees everything it made", async () => {
     const w = await course();
     const before = w.count;

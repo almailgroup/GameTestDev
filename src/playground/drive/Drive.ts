@@ -8,10 +8,11 @@ import {
 } from "../../engine/vehicle/logic";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import { driveSpec, type DriveableName, type DriveSpec } from "../../engine/vehicle/specs";
-import { Vehicle } from "../../engine/vehicle/Vehicle";
+import { Vehicle, type WheelPose } from "../../engine/vehicle/Vehicle";
 import { Kit, rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
-import { pickVariant, vehicleGeometry, vehicleKind, type VehicleKind } from "../../world/traffic/vehicles";
+import { pickVariant, vehicleKind, vehicleParts, type VehicleKind } from "../../world/traffic/vehicles";
+import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { padIcon } from "../ui/padIcons";
 import { ChaseCam } from "./ChaseCam";
 
@@ -29,6 +30,9 @@ import { ChaseCam } from "./ChaseCam";
  * - The sea: the shore stops a vehicle (it won't drive into water deeper than `WADE`); one that ends
  *   up in the sea anyway (off the causeway) is put back where it last stood on dry ground, as is one
  *   that falls out of the world. One on its side or roof is put back on its wheels.
+ * - Wheels: drawn apart (world/traffic/wheels.ts). A live vehicle's follow Jolt's exactly (each
+ *   one's roll, steering and suspension, drawn between the last two steps as the body is); a
+ *   parked one's stay as they were left.
  * - While driving, the player's own body is put away (hidden, and its physics in a layer that meets
  *   nothing) and "where the player is" is the driver's seat, so the traffic, the crowd, the lights
  *   and the map all follow the vehicle.
@@ -88,6 +92,12 @@ interface Car {
   still: number;
   /** brought by `summon` (only one of those at a time) */
   summoned: boolean;
+  /** where its wheels are drawn, and how each is (the last two steps', to draw between) */
+  wheels: WheelSpot[];
+  /** which of the physics' wheels (`spec.wheels`, and `pose`) each drawn one is */
+  wheelOf: number[];
+  pose: WheelPose[];
+  prevPose: WheelPose[];
 }
 
 /** a place vehicles get parked round, the first time the player comes near */
@@ -121,7 +131,9 @@ export class Drive {
   private readonly cars: Car[] = [];
   private readonly sites: Site[] = [];
   private readonly probe: StaticProbe;
-  private readonly geoms = new Map<string, THREE.BufferGeometry>();
+  private readonly geoms = new Map<string, { geometry: THREE.BufferGeometry; wheels: WheelSpot[] }>();
+  private readonly wheelBatch: WheelBatch;
+  private readonly drawnPose: WheelPose = { steer: 0, angle: 0, spin: 0, y: 0 };
   private readonly material = Kit.material();
   private readonly roadCells = new Map<string, Road[]>();
   private readonly chase: ChaseCam;
@@ -147,6 +159,7 @@ export class Drive {
   constructor(private readonly o: DriveOptions) {
     this.probe = new StaticProbe(o.world);
     this.chase = new ChaseCam(o.camera);
+    this.wheelBatch = new WheelBatch(o.scene, "driveable");
     o.world.onStep(() => this.afterStep());
     // the roads, by square, to keep parked vehicles off them
     for (const r of o.roads) {
@@ -272,6 +285,10 @@ export class Drive {
       c.prevPos.copy(c.pos);
       c.prevRot.copy(c.rot);
       c.live.read(c.pos, c.rot);
+      for (let i = 0; i < c.pose.length; i++) {
+        Object.assign(c.prevPose[i]!, c.pose[i]!);
+        c.live.wheel(i, c.pose[i]!);
+      }
     }
   }
 
@@ -299,6 +316,7 @@ export class Drive {
         if (c.still > 1.2 || c.live.asleep) this.park(c);
       }
     }
+    this.drawWheels(alpha);
     const c = this.driven;
     const traffic = this.o.traffic;
     if (traffic) traffic.obstacles.length = 0;
@@ -328,6 +346,35 @@ export class Drive {
       this.lamp.target.position.set(m.position.x + fx * 24, m.position.y - 0.5, m.position.z + fz * 24);
       this.lamp.target.updateMatrixWorld();
     }
+  }
+
+  /** Every vehicle's wheels: in full close by (and the one driven), plain further off, none far away. */
+  private drawWheels(alpha: number): void {
+    const eye = this.o.camera.position, near = Math.max(60, WHEEL_DETAIL.near), far = WHEEL_DETAIL.far, d = this.drawnPose;
+    this.wheelBatch.begin();
+    for (const c of this.cars) {
+      const m = c.mesh;
+      if (!m.visible) continue;
+      const d2 = m.position.distanceToSquared(eye);
+      if (d2 > far * far && c !== this.driven) continue;
+      m.updateMatrix();
+      const full = c === this.driven || d2 < near * near;
+      for (let i = 0; i < c.wheels.length; i++) {
+        const w = c.wheels[i]!, a = c.prevPose[c.wheelOf[i]!]!, b = c.pose[c.wheelOf[i]!]!;
+        if (c.live) {
+          // (between the last two steps; the roll unwound by how fast it was turning, so a fast
+          // wheel doesn't seem to go backwards)
+          const step = (b.spin + a.spin) / 2 / 60;
+          let turn = b.angle - a.angle - step;
+          turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+          d.angle = a.angle + (turn + step) * alpha;
+          d.steer = a.steer + (b.steer - a.steer) * alpha;
+          d.y = a.y + (b.y - a.y) * alpha;
+        } else Object.assign(d, b);
+        this.wheelBatch.add(m.matrix.elements, 0, w, d.y, w.front ? d.steer : 0, d.angle, full, w.shade);
+      }
+    }
+    this.wheelBatch.end();
   }
 
   /** The chase camera, while driving (call instead of the walking camera). Returns false when not driving. */
@@ -361,7 +408,7 @@ export class Drive {
     this.nearCar = null;
     this.showPrompt(null);
     // an open vehicle shows its rider
-    if (c.spec.open) c.mesh.geometry = this.geometry(c.kind, c.variant, false);
+    if (c.spec.open) c.mesh.geometry = this.geometry(c.kind, c.variant, false).geometry;
     this.chase.snap(yawOf(c.rot));
     this.safe.pos.copy(c.pos);
     this.safe.yaw = yawOf(c.rot);
@@ -375,7 +422,7 @@ export class Drive {
     this.driven = null;
     this.leaving = false;
     this.steerNow = 0;
-    if (c.spec.open) c.mesh.geometry = this.geometry(c.kind, c.variant, true);
+    if (c.spec.open) c.mesh.geometry = this.geometry(c.kind, c.variant, true).geometry;
     const yaw = yawOf(c.rot);
     const spot: VehicleSpot = { x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw, length: c.spec.length, width: c.spec.width, speed: 0 };
     let at: THREE.Vector3 | null = null;
@@ -436,12 +483,15 @@ export class Drive {
     c.prevPos.copy(c.pos);
     c.prevRot.copy(c.rot);
     c.still = 0;
+    // (its wheels as they were: Jolt's start straight and unrolled)
+    for (let i = 0; i < c.pose.length; i++) { c.pose[i]!.spin = 0; Object.assign(c.prevPose[i]!, c.pose[i]!); }
   }
 
   /** A Jolt vehicle that's stopped becomes a parked one, where it stands. */
   private park(c: Car): void {
     if (!c.live) return;
     c.live.read(c.pos, c.rot);
+    for (let i = 0; i < c.pose.length; i++) { c.live.wheel(i, c.pose[i]!); c.pose[i]!.spin = 0; Object.assign(c.prevPose[i]!, c.pose[i]!); }
     c.live.dispose();
     c.live = null;
     c.prevPos.copy(c.pos);
@@ -600,7 +650,8 @@ export class Drive {
 
   private add(kind: VehicleKind, variant: number, x: number, y: number, z: number, yaw: number): Car {
     const spec = driveSpec(kind.name, variant);
-    const mesh = new THREE.Mesh(this.geometry(kind, variant, spec.open), this.material);
+    const parts = this.geometry(kind, variant, spec.open);
+    const mesh = new THREE.Mesh(parts.geometry, this.material);
     mesh.name = `parked ${kind.name}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -608,7 +659,17 @@ export class Drive {
     mesh.position.copy(pos);
     mesh.quaternion.copy(rot);
     this.o.scene.add(mesh);
-    const c: Car = { id: this.nextId++, kind, variant, spec, mesh, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false };
+    // (the wheels drawn where the model has them; at rest, standing on the ground)
+    const pose = spec.wheels.map(w => ({ steer: 0, angle: 0, spin: 0, y: w.radius }));
+    const wheelOf = parts.wheels.map(w => {
+      let best = 0;
+      spec.wheels.forEach((p, i) => { if (Math.hypot(p.x - w.x, p.z - w.z) < Math.hypot(spec.wheels[best]!.x - w.x, spec.wheels[best]!.z - w.z)) best = i; });
+      return best;
+    });
+    const c: Car = {
+      id: this.nextId++, kind, variant, spec, mesh, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
+      wheels: parts.wheels, wheelOf, pose, prevPose: pose.map(p => ({ ...p })),
+    };
     this.cars.push(c);
     this.solidify(this.o.player.character.root.position);
     return c;
@@ -621,10 +682,10 @@ export class Drive {
     this.cars.splice(this.cars.indexOf(c), 1);
   }
 
-  private geometry(kind: VehicleKind, variant: number, empty: boolean): THREE.BufferGeometry {
+  private geometry(kind: VehicleKind, variant: number, empty: boolean): { geometry: THREE.BufferGeometry; wheels: WheelSpot[] } {
     const key = `${kind.name}/${variant}/${empty ? 0 : 1}`;
     let g = this.geoms.get(key);
-    if (!g) this.geoms.set(key, g = vehicleGeometry(kind, variant, empty));
+    if (!g) this.geoms.set(key, g = vehicleParts(kind, variant, empty));
     return g;
   }
 

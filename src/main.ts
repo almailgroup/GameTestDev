@@ -24,12 +24,14 @@ import { City } from "./world/kuwait/City";
 import { Environment } from "./world/env/Environment";
 import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
+import { Props } from "./world/env/Props";
 import { Metro } from "./world/kuwait/metro/Metro";
 import { levelOutskirts, Outskirts, SITES } from "./world/kuwait/Outskirts";
 import { Country } from "./world/kuwait/country/Country";
 import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
+import { WHEEL_DETAIL } from "./world/traffic/wheels";
 import { SignalLamps } from "./world/traffic/SignalLamps";
 import { splitAtJunctions } from "./world/traffic/roadnet";
 import { createSkyTools } from "./playground/ui/skytools";
@@ -66,6 +68,8 @@ if (quality.mobile) document.body.classList.add("touch-ui");
 // (the building kit's middle and small detail drawn nearer)
 LOD_RANGE[1] = quality.lod[0];
 LOD_RANGE[2] = quality.lod[1];
+// (and the vehicles' wheels in full detail for fewer, plain ones less far)
+if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.setPixelRatio(quality.pixelRatio);
 renderer.shadowMap.enabled = true;
@@ -135,6 +139,8 @@ async function start(): Promise<void> {
   if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   // the real trees close by, over the plain ones every builder planted
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
+  // and the real rocks, shrubs, camels, tents, roof tanks and kerbside things close by (fewer, nearer, unshadowed on phones)
+  const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const lamps = new NightLights(scene, quality.nightLights);
   lamps.add(course.lamps);
   if (metro) {
@@ -454,7 +460,7 @@ async function start(): Promise<void> {
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
@@ -662,6 +668,7 @@ async function start(): Promise<void> {
     outskirts?.update(camera.position);
     country?.update(camera.position);
     trees.update(camera);
+    props.update(camera);
     env.render(real);
     renderer.render(scene, camera);
     input.endFrame();

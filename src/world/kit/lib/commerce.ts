@@ -127,10 +127,10 @@ function parasol(k: Kit, x: number, z: number, rad: number, col: string, h = 2.4
 
 /** The outdoor half of a split air conditioner, its fan facing +z turned by yaw. */
 function acUnit(k: Kit, x: number, y: number, z: number, yaw = 0): void {
-  k.place(x, y, z, yaw, () => {
+  k.place(x, y, z, yaw, () => k.prop("ac", 0, 0, 0, 0, [0.85, 0.6, 0.32], 0, () => {
     k.box(0, 0, 0, 0.85, 0.6, 0.32, "#d6d3c8");
     face(k, -0.12, 0.08, 0.165, 0.46, 0.46, 0, "#5b5f62");
-  });
+  }));
 }
 
 /** A string of festoon bulbs slung between two points. */
@@ -249,7 +249,7 @@ export function coopComplex(k: Kit, w: number, d: number, seed: number): void {
   }
   // roof plant and the water tank
   for (let i = 0; i < 5; i++) k.box(-hw / 2 + 5 + i * (hw - 10) / 4, hh + 0.5, hz - hd * 0.2 + (i % 2) * 5, 2.6, 1.5, 1.6, GALV);
-  k.cyl(hw / 2 - 4, hh + 0.5, zb + 4, 1.5, 2.4, WHITE, { seg: 8 });
+  k.prop("tank", hw / 2 - 4, hh + 0.5, zb + 4, 0, [3, 2.6, 3], 0, () => k.cyl(hw / 2 - 4, hh + 0.5, zb + 4, 1.5, 2.4, WHITE, { seg: 8 }));
   k.lod(2);
   for (const s of [-1, 1]) {
     for (let i = 0; i < panes; i++) {

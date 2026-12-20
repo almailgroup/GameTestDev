@@ -279,7 +279,7 @@ Then open <http://localhost:5181>.
 | `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
-| `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights, the trees close by (`Trees.ts`, `treeSpots.ts`) |
+| `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights, the trees close by (`Trees.ts`, `treeSpots.ts`), the props close by (`Props.ts`, `propSpots.ts`) |
 | `src/world/kit/` | The building kit (`Kit.ts`) and the pieces made with it (`lib/`): homes, shops, landmarks, props, industry, desert |
 | `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
 | `src/world/traffic/` | Vehicles and the traffic that drives the roads |
@@ -287,9 +287,10 @@ Then open <http://localhost:5181>.
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
-| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`) |
+| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`) |
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
+| `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
 
 Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).
 
@@ -309,3 +310,29 @@ The trees (`public/assets/trees/`) are made from models by
 
 All by [PlantCatalog](https://sketchfab.com/PlantCatalog), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
 the full credit line for each file is in [`public/assets/trees/CREDITS.md`](public/assets/trees/CREDITS.md).
+
+The props close by (`public/assets/props/`: desert scrub, dry grass and rocks, camels, Bedouin tents,
+a generator, gas cylinders, old tyres, plastic chairs, jersey barriers, AC condensers, rooftop water
+tanks, satellite dishes, dumpsters, traffic cones) are made from these models on Sketchfab, all licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: mesh simplified and rescaled, textures resized.
+
+- "Dried-up-Bush" (<https://sketchfab.com/3d-models/5a5419c67770470586025bb2f2666397>) by [sx-y-za](https://sketchfab.com/sxyza)
+- "Dry grass" (<https://sketchfab.com/3d-models/d1484537470441b999d37077aeb9b47a>) by [Pixel-bit](https://sketchfab.com/Pixel-bit)
+- "Granite stone brown 02" (<https://sketchfab.com/3d-models/585b09b796e745be960f80fdb6bcd4a0>) by [3dhdscan](https://sketchfab.com/3dhdscan)
+- "Rock Stone 14 .::RAWscan::." (<https://sketchfab.com/3d-models/3b8de09bc6344f46a493d86e4e4d9678>) by [Andrea Spognetta (Spogna)](https://sketchfab.com/spogna)
+- "Rock Stone 11 .::RAWscan::." (<https://sketchfab.com/3d-models/98cfb014188245a984d174c294a494b7>) by [Andrea Spognetta (Spogna)](https://sketchfab.com/spogna)
+- "Dromedary" (<https://sketchfab.com/3d-models/3e1ddd35d0f045ab84177f6f68678ef3>) by [planeta-elefante](https://sketchfab.com/planeta-elefante)
+- "Camel" (<https://sketchfab.com/3d-models/4431e22e592c4cf1a126c11c3771a811>) by [local.yany](https://sketchfab.com/local.yany)
+- "Modern Bedouin Tent - Type 1 ( High Poly )" (<https://sketchfab.com/3d-models/7116751ea8244385ac9837bc919db50b>) by [Jamil_Khalili](https://sketchfab.com/Jamil_Khalili)
+- "Power Generator thing" (<https://sketchfab.com/3d-models/0fd0fdbd068d45ff9fd076ba5bf36a9f>) by [tboiston](https://sketchfab.com/tboiston)
+- "Gas Cylinder_10MB" (<https://sketchfab.com/3d-models/8b34f343620a446db693ffe9eb93449c>) by [Mehdi Shahsavan](https://sketchfab.com/ahmagh2e)
+- "Low-Poly Tires" (<https://sketchfab.com/3d-models/ee5c23e22d754841ab101fa3f6f55a9e>) by [CommonSpence](https://sketchfab.com/commonspence)
+- "Simple Jersey Barrier" (<https://sketchfab.com/3d-models/3064d9fb498c459e8f94e621dc7e9936>) by [Blender3D](https://sketchfab.com/Blender3D)
+- "Realistic Air Conditioning Unit" (<https://sketchfab.com/3d-models/842688f07aa44a3e8af07181848569d2>) by [LukeModels75](https://sketchfab.com/lucss_3d)
+- "Overhead Water tank" (<https://sketchfab.com/3d-models/1745c92e50b441c6bf6588e11cdba538>) by [Nodeaxis Interactive](https://sketchfab.com/ar.jethin)
+- "Home TV Satellite Dish" (<https://sketchfab.com/3d-models/65437bb826e1494d83e0e396fe798877>) by [Lane Wallace](https://sketchfab.com/lanewallace2623)
+- "Trash can" (<https://sketchfab.com/3d-models/3836ff67877248c2a820e6a969984aac>) by [bazz4r](https://sketchfab.com/bazz4r)
+- "Aged Plastic Garden Chair" (<https://sketchfab.com/3d-models/4a92b3b9964c446cb5ec9eff053d830c>) by [Nikoleta.Zhecheva](https://sketchfab.com/Nikoleta.Zhecheva)
+- "Traffic cone (Game ready)" (<https://sketchfab.com/3d-models/8cdac192abd044988c314eeb6377a3a0>) by [PT34](https://sketchfab.com/PT34)
+
+The full credit line for each file, with what was changed, is in [`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md).

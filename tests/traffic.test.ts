@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { Traffic } from "../src/world/traffic/Traffic";
 import type { Road } from "../src/world/traffic/roads";
-import { VEHICLES, parked, vehicleGeometry } from "../src/world/traffic/vehicles";
+import { VEHICLES, parked, vehicleGeometry, vehicleParts } from "../src/world/traffic/vehicles";
 import { Kit } from "../src/world/kit/Kit";
+import { rollAngle, steerFromArc, wheelGeometry, wheelMatrix, wheelTriangles, type WheelSpot } from "../src/world/traffic/wheels";
 
 const DT = 1 / 30;
 
@@ -32,6 +33,17 @@ describe("the vehicles", () => {
         expect(b.max.z - b.min.z, name).toBeLessThanOrEqual(kind.length + 0.2);
         expect(Math.abs(b.min.z + b.max.z) / 2, name).toBeLessThan(0.5);
         for (const a of ["position", "normal", "color", "aFx"]) expect(g.getAttribute(a), name).toBeDefined();
+        // without its wheels (drawn apart, turning): no more, and its wheels listed, on the ground under it
+        const p = vehicleParts(kind, v);
+        expect(p.geometry.index!.count / 3, name).toBeLessThanOrEqual(kind.name === "bus" || kind.name === "tanker" ? 400 : 260);
+        expect(p.wheels.length, name).toBe(kind.name === "scooter" ? 2 : kind.name === "tanker" ? 6 : 4);
+        expect(p.wheels.filter(w => w.front).length, name).toBe(kind.name === "scooter" ? 1 : 2);
+        for (const w of p.wheels) {
+          // (the tyres a little proud of the body's sides, as the rims' faces are)
+          expect(Math.abs(w.x) + w.width / 2, name).toBeLessThanOrEqual(kind.width / 2 + 0.07);
+          expect(Math.abs(w.z) + w.radius, name).toBeLessThan(kind.length / 2 + 0.05);
+          expect(Math.sign(w.x) === w.side || w.x === 0, name).toBe(true);
+        }
       }
     }
   });
@@ -207,14 +219,18 @@ describe("the traffic", () => {
     const scene = new THREE.Scene();
     const t = new Traffic(scene, [straight(2)], { seed: 10 });
     run(t, 10, new THREE.Vector3(30, 0, 0));
-    let drawn = 0;
+    let drawn = 0, wheels = 0;
     for (const o of scene.children) {
       expect(o).toBeInstanceOf(THREE.InstancedMesh);
       const m = o as THREE.InstancedMesh;
+      // (the wheels: instanced too, a few meshes for them all; the plain far ones cast no shadow)
+      if (m.name.includes("wheels")) { if (!m.name.includes("caliper")) wheels += m.count; continue; }
       expect(m.castShadow).toBe(true);
       drawn += m.count;
     }
     expect(drawn).toBe(t.count);
+    const near = all(t).filter(v => (v.x - 30) ** 2 + v.z ** 2 < 230 ** 2);
+    expect(wheels).toBe(near.reduce((n, v) => n + (v.kind.name === "scooter" ? 2 : v.kind.name === "tanker" ? 6 : 4), 0));
     t.dispose();
     expect(scene.children).toHaveLength(0);
   });
@@ -240,5 +256,64 @@ describe("the traffic", () => {
     t.dispose();
     expect(world.count).toBe(before);
     world.dispose();
+  });
+});
+
+describe("wheels", () => {
+  it("roll as far as the vehicle goes, and steer by how it turns", () => {
+    // a whole turn for each 2πr gone, kept within a turn, backwards too
+    expect(rollAngle(0, 2 * Math.PI * 0.4 * 0.25, 0.4)).toBeCloseTo(Math.PI / 2, 9);
+    expect(rollAngle(6, 1, 0.5)).toBeCloseTo(8 - 2 * Math.PI, 9);
+    expect(rollAngle(0.1, -0.2, 0.4)).toBeCloseTo(0.1 - 0.5 + 2 * Math.PI, 9);
+    let a = 0;
+    for (let i = 0; i < 600; i++) a = rollAngle(a, 20 / 60, 0.33);
+    expect(a).toBeGreaterThanOrEqual(0);
+    expect(a).toBeLessThan(2 * Math.PI);
+    expect(a).toBeCloseTo(200 / 0.33 % (2 * Math.PI), 6);
+    // a bicycle on the arc: a 10 m radius turn, 2.8 m between the axles, about 0.27 rad; left +, right −
+    expect(steerFromArc(0.1, 1, 2.8)).toBeCloseTo(Math.atan(0.28), 9);
+    expect(steerFromArc(-0.1, 1, 2.8)).toBeCloseTo(-Math.atan(0.28), 9);
+    expect(steerFromArc(0, 1, 2.8)).toBe(0);
+    expect(steerFromArc(0.1, 0, 2.8)).toBe(0);
+    expect(steerFromArc(5, 1, 2.8)).toBe(0.6);
+  });
+
+  it("are placed, steered and rolled the right way round", () => {
+    const car = new THREE.Matrix4().makeTranslation(10, 0, 20).elements;
+    const out = new Float32Array(16), m = new THREE.Matrix4(), p = new THREE.Vector3();
+    const left: WheelSpot = { x: 0.8, z: 1.4, radius: 0.35, width: 0.24, front: true, style: "alloy", side: 1 };
+    const right: WheelSpot = { ...left, x: -0.8, side: -1 };
+    for (const w of [left, right]) {
+      // in its place, its axle across the vehicle, its outer face outwards
+      wheelMatrix(out, 0, car, 0, w, 0.35, 0, 0);
+      m.fromArray(out);
+      expect(p.set(0, 0, 0).applyMatrix4(m).toArray()).toEqual([10 + w.x, 0.35, 20 + w.z].map(v => expect.closeTo(v, 5)));
+      expect(Math.sign(p.set(1, 0, 0).applyMatrix4(m).x - 10 - w.x)).toBe(w.side);
+      // rolled forward a quarter turn: the top of the tyre has gone to the front
+      wheelMatrix(out, 0, car, 0, w, 0.35, 0, Math.PI / 2);
+      m.fromArray(out);
+      p.set(0, 1, 0).applyMatrix4(m);
+      expect(p.z - 20 - w.z).toBeGreaterThan(0.3);
+      expect(Math.abs(p.y - 0.35)).toBeLessThan(1e-4);
+      // steered left (+): its front swings towards +x (a right one's front is its own −z: it's turned round)
+      wheelMatrix(out, 0, car, 0, w, 0.35, 0.3, 0);
+      m.fromArray(out);
+      p.set(0, 0, w.side).applyMatrix4(m);
+      const dir = new THREE.Vector3(p.x - 10 - w.x, 0, p.z - 20 - w.z).normalize();
+      expect(dir.x).toBeCloseTo(Math.sin(0.3), 4);
+      expect(dir.z).toBeCloseTo(Math.cos(0.3), 4);
+    }
+  });
+
+  it("are detailed close up, and plain further off", () => {
+    for (const style of ["alloy", "steel", "truck", "moto", "knobby"] as const) {
+      const near = wheelTriangles(style, "near"), mid = wheelTriangles(style, "mid");
+      expect(near, style).toBeGreaterThan(800);
+      expect(near, style).toBeLessThan(1800);
+      expect(mid, style).toBeLessThan(260);
+      // (the tyre, the rim and the hub, in one, with normals for the light)
+      const g = wheelGeometry(style, "near")!;
+      expect(g.getAttribute("normal")?.count).toBe(g.getAttribute("position")!.count);
+    }
   });
 });

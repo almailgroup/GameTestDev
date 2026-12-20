@@ -114,35 +114,39 @@ function tank(k: Kit, x: number, y: number, z: number, r: number, h: number, lyi
     k.cyl(x - h / 2, y + r + 0.15, z, r, h, TANK, { seg: 6, axis: "x", smooth: true });
     return;
   }
-  k.cyl(x, y, z, r, h, TANK, { seg: 6, caps: false, smooth: true });
-  k.cyl(x, y + h, z, r, r * 0.3, shade(TANK, 0.93), { seg: 6, top: 0, caps: false });
+  k.prop("tank", x, y, z, 0, [r * 2, h + r * 0.3, r * 2], 0, () => {
+    k.cyl(x, y, z, r, h, TANK, { seg: 6, caps: false, smooth: true });
+    k.cyl(x, y + h, z, r, r * 0.3, shade(TANK, 0.93), { seg: 6, top: 0, caps: false });
+  });
 }
 
 /** A satellite dish on a short mast, looking along +z of its turn. */
 function dish(k: Kit, x: number, y: number, z: number, r: number, yaw: number): void {
-  k.place(x, y, z, yaw, () => {
+  k.place(x, y, z, yaw, () => k.prop("dish", 0, 0, 0, 0, 0.8 + r, 0, () => {
     k.quad([-0.04, 0, 0], [0.04, 0, 0], [0.04, 0.7, 0], [-0.04, 0.7, 0], STEEL, { both: true });
     const c = Math.cos(0.7), s = Math.sin(0.7);
     const p = (i: number): V3 => { const a = i * Math.PI / 3, u = Math.cos(a) * r, v = Math.sin(a) * r; return [u, 0.75 + v * c, 0.1 - v * s]; };
     for (let i = 1; i < 5; i++) k.tri(p(0), p(i), p(i + 1), "#dcdcd6", { both: true });
-  });
+  }));
 }
 
 /** A split-unit AC condenser standing on a roof or the ground. */
 function ac(k: Kit, x: number, y: number, z: number, yaw = 0): void {
-  k.place(x, y, z, yaw, () => {
+  k.place(x, y, z, yaw, () => k.prop("ac", 0, 0, 0, 0, [0.85, 0.6, 0.34], 0, () => {
     hull(k, 0, 0, 0, 0.85, 0.6, 0.34, "#e3e1d8");
     pane(k, 0, -0.12, 0.08, 0.18, 0.46, 0.46, "#4b5055");
-  });
+  }));
 }
 
 /** A condenser bracketed to a wall, with the stain its drip leaves below (built on a side, see `onFace`). */
 function wallAc(k: Kit, x: number, y: number, stain: string, drop: number): void {
   const w = 0.8, h = 0.55, d = 0.32, col = "#e3e1d8";
-  pane(k, 0, x, y, d, w, h, col);
-  pane(k, 1, d / 2, y, x + w / 2, d, h, col);
-  pane(k, 3, d / 2, y, x - w / 2, d, h, col);
-  k.quad([x - w / 2, y + h, d], [x + w / 2, y + h, d], [x + w / 2, y + h, 0], [x - w / 2, y + h, 0], col);
+  k.prop("ac", x, y, d / 2, 0, [w, h, d], 0, () => {
+    pane(k, 0, x, y, d, w, h, col);
+    pane(k, 1, d / 2, y, x + w / 2, d, h, col);
+    pane(k, 3, d / 2, y, x - w / 2, d, h, col);
+    k.quad([x - w / 2, y + h, d], [x + w / 2, y + h, d], [x + w / 2, y + h, 0], [x - w / 2, y + h, 0], col);
+  });
   if (drop > 0.3) pane(k, 0, x + 0.2, y - drop, 0.05, 0.22, drop, stain);
 }
 

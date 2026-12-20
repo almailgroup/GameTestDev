@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
-import { solveTwoBone } from "./FootIK";
+import { KNEE_SPREAD, solveTwoBone } from "./FootIK";
 
 /**
  * A relaxed human standing posture over the idle clip. The idle animation stands wide with bent
@@ -98,7 +98,7 @@ export class StandPose {
       pelvis.updateMatrixWorld(true);
     }
     L.forEach((l, i) => {
-      solveTwoBone(l, targets[i]!, left);
+      solveTwoBone(l, targets[i]!, left, KNEE_SPREAD);
       // the foot keeps its own angle to the ground
       const parent = l.foot.parent!.getWorldQuaternion(new THREE.Quaternion());
       l.foot.quaternion.copy(parent.invert().multiply(feetQ[i]!));

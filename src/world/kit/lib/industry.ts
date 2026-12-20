@@ -937,6 +937,8 @@ export function constructionSite(k: Kit, w: number, d: number, seed: number): vo
   for (const s of [-1, 1]) k.box(gx + s * 3, 0, hd - m - 1.5, 0.08, 2, 3, "#8a8f93");
   k.sign(gx - 6.5, 2.3, hd - m + 0.02, 4, 1.6, { ar: "مشروع بناية سكنية", en: "Residential Building Project", style: "shop", bg: "#f4f1e8", fg: "#1d3f8a" }, { night: 0.2 });
   k.sign(gx - 10, 0.9, hd - m + 0.1, 2.4, 0.8, { ar: "خطر - منطقة عمل", en: "Danger - Work Zone", style: "plate" });
+  // traffic cones just inside the gate (models only: too small to draw from afar)
+  for (let i = 0; i < 4; i++) k.prop("cone", gx - 2.4 + i * 1.6, 0, hd - m - 1.4 - (i % 2) * 0.3, i * 0.7, 0.72, i, null);
   // sand, gravel, the mixer, cabins, blocks on pallets
   const clear = hd - 0.8 - (z1 + 1.4), pz = Math.min(hd - 4, z1 + 5.5, z1 + 1.4 + clear / 2);
   for (const [i, col] of ["#d9c08a", "#9a958c"].entries()) {

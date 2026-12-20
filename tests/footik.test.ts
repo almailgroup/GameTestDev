@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { solveTwoBone } from "../src/engine/animation/FootIK";
+import { KNEE_SPREAD, solveTwoBone } from "../src/engine/animation/FootIK";
 
 /** a leg like the model's: hip at 0.9 m, knee a little forward, foot on the ground; facing +z */
 function leg(scale = 1, turn = 0) {
@@ -51,6 +51,41 @@ describe("two-bone leg IK", () => {
       });
     }
   }
+
+  /** the knee's way out of the hip-to-foot line, as an angle from straight ahead (+: to the body's left) */
+  function kneeTurn(l: ReturnType<typeof leg>): number {
+    l.root.updateMatrixWorld(true);
+    const hip = world(l.thigh), knee = world(l.calf), foot = world(l.foot);
+    const u = foot.clone().sub(hip).normalize(), off = knee.clone().sub(hip);
+    off.addScaledVector(u, -off.dot(u));
+    return Math.atan2(off.x, off.z);
+  }
+
+  it("bending a nearly straight leg whose knee is turned well out, keeps the knee near straight ahead", () => {
+    const l = leg();
+    // the knee nearly straight, turned 60° out (as a swinging leg can be in the clips)
+    l.thigh.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), 1.05);
+    l.root.updateMatrixWorld(true);
+    // and the foot pulled in a good way, so the knee has to bend
+    const t = world(l.foot).add(new THREE.Vector3(0, 0.18, 0.05));
+    solveTwoBone(l, t, new THREE.Vector3(1, 0, 0), KNEE_SPREAD);
+    expect(world(l.foot).distanceTo(t)).toBeLessThan(0.01);
+    expect(Math.abs(kneeTurn(l))).toBeLessThan(KNEE_SPREAD + 0.02);
+  });
+
+  it("gives the same knee on every frame for the same pose and target (no flicking)", () => {
+    const turns: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const l = leg();
+      // a straight leg, with a hair's breadth of noise in the pose
+      l.calf.position.z = 1e-5 * (i % 2 ? 1 : -1);
+      l.calf.updateMatrixWorld(true);
+      solveTwoBone(l, new THREE.Vector3(0.1, 0.15, 0.02), new THREE.Vector3(1, 0, 0), KNEE_SPREAD);
+      turns.push(kneeTurn(l));
+    }
+    for (const a of turns) expect(Math.abs(a - turns[0]!)).toBeLessThan(0.02);
+    expect(Math.abs(turns[0]!)).toBeLessThan(0.05);
+  });
 
   it("works on a scaled body", () => {
     const l = leg(1.2);

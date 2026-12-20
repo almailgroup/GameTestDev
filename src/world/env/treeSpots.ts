@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PROP_NEAR } from "./propSpots";
 
 /**
  * Where the world's trees stand: every builder that plants a tree (the Kit's `tree`, the old town's
@@ -63,7 +64,8 @@ export const TREE_OFFSET_SCALE = 256;
 
 /**
  * Hide a plain tree's shape where the tree layer draws its model. `kit`: the Kit's meshes holding
- * trees, whose corners all carry `aTree` (a tree's: the offset to its foot, and 0; any other: 0, 0,
+ * trees, whose corners all carry `aTree` (a tree's: the offset to its foot, and 0; a prop's: the
+ * offset to its foot, and its range, hidden where the prop layer draws its model; any other: 0, 0,
  * 0, 1). Only for meshes that have the attribute: a missing attribute's value is whatever WebGL
  * last left there. `base`: instanced trees
  * carrying their foot as the instanced attribute `aTreeBase`.
@@ -75,17 +77,21 @@ export function hideNearTrees<T extends THREE.Material>(m: T, mode: "kit" | "bas
   m.onBeforeCompile = (sh, r) => {
     before.call(m, sh, r);
     sh.uniforms.uTreeNear = TREE_NEAR;
+    sh.uniforms.uPropNear = PROP_NEAR;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>
         uniform vec4 uTreeNear;
+        uniform vec4 uPropNear;
         ${mode === "kit" ? "attribute vec4 aTree;" : "attribute vec3 aTreeBase;"}`)
       .replace("#include <project_vertex>", `#include <project_vertex>
-        if (uTreeNear.w > 0.0) {
+        {
           ${mode === "kit"
-            ? `bool isTree = aTree.w < 0.5; vec3 foot = (modelMatrix * vec4(position, 1.0)).xyz + aTree.xyz / ${TREE_OFFSET_SCALE.toFixed(1)};`
-            : "bool isTree = true; vec3 foot = (modelMatrix * vec4(aTreeBase, 1.0)).xyz;"}
-          // (every corner of a hidden tree goes past the far plane: its triangles are dropped)
-          if (isTree && distance(foot, uTreeNear.xyz) < uTreeNear.w) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+            // (a prop's corners carry its range in w, 2 m or more: see propSpots)
+            ? `bool isTree = aTree.w < 0.5, isProp = aTree.w > 1.5; vec3 foot = (modelMatrix * vec4(position, 1.0)).xyz + aTree.xyz / ${TREE_OFFSET_SCALE.toFixed(1)};
+               vec4 hideAt = isProp ? vec4(uPropNear.xyz, aTree.w * uPropNear.w) : uTreeNear;`
+            : "bool isTree = true, isProp = false; vec3 foot = (modelMatrix * vec4(aTreeBase, 1.0)).xyz; vec4 hideAt = uTreeNear;"}
+          // (every corner of a hidden tree or prop goes past the far plane: its triangles are dropped)
+          if ((isTree || isProp) && hideAt.w > 0.0 && distance(foot, hideAt.xyz) < hideAt.w) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
         }`);
   };
   m.customProgramCacheKey = () => `${key.call(m)}|tree${mode}`;

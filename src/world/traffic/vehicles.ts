@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Kit, rng, type Shape } from "../kit/Kit";
+import { RIM_FACE, type WheelSpot, type WheelStyle } from "./wheels";
 
 /**
  * Kuwait's vehicle pool: what the traffic and the car parks are made of. Low-poly, flat colours,
@@ -9,6 +10,9 @@ import { Kit, rng, type Shape } from "../kit/Kit";
  *
  * Every vehicle is centred on the origin with its wheels on y = 0 and its **front towards +z**.
  * Headlights and tail lights come on at night.
+ *
+ * Wheels: baked into the shape (a car park's still vehicles, `parked`), or left out and listed
+ * (`vehicleParts`), to be drawn apart and turned (wheels.ts): the traffic's and the driven ones.
  */
 export interface VehicleKind {
   name: string;
@@ -83,22 +87,67 @@ function disc(k: Kit, x: number, y: number, z: number, r: number, sx: number, co
   face(k, p(4), p(5), p(6), p(7), color, o, mid);
 }
 
-/** An axle's two wheels under a body: black tyres (one eight-sided cylinder right across) with light hubs. */
-function axle(k: Kit, z: number, r: number, half: number, hub = HUB): void {
-  k.cyl(-half, r, z, r, half * 2, TYRE, { axis: "x", caps: false });
+/** while set, wheels aren't drawn into the shape but listed here (to be drawn apart, turning) */
+let collect: WheelSpot[] | null = null;
+
+/** How an axle's wheels are: their width, their kind, a shade for the rims, and the body's side (half its width) and sill over them, for the dark of the wheel arch. */
+interface AxleLook { w?: number; style?: WheelStyle; shade?: number; body?: number; sill?: number }
+
+/** The dark of a wheel arch on the body's flank (`X` the flank), round a wheel at (z, r), above the sill. */
+function arch(k: Kit, X: number, z: number, r: number, sill: number): void {
+  // (filled right in: the dark of the wheel well shows between the spokes, not the paint of the side behind)
+  const r0 = 0, r1 = r * 1.13, n = 8;
+  const lo = Math.asin(Math.max(-1, Math.min(1, (sill - r) / r1)));
   for (const s of [1, -1]) {
-    disc(k, s * half, r, z, r, s, TYRE);
-    disc(k, s * (half + 0.012), r, z, r * 0.58, s, hub);
+    const x = s * (X + 0.003);
+    const p = (rad: number, a: number): V => [x, r + Math.sin(a) * rad, z + Math.cos(a) * rad];
+    for (let i = 0; i < n; i++) {
+      const a0 = lo + ((Math.PI - 2 * lo) * i) / n, a1 = lo + ((Math.PI - 2 * lo) * (i + 1)) / n;
+      face(k, p(r0, a0), p(r0, a1), p(r1, a1), p(r1, a0), "#0c0d0f", undefined, [x - s, r, z]);
+    }
+    // (and on round under it, inside the tyre: below the sill there's no side, and the spokes would show what's past it)
+    for (let i = 0; i < 4; i++) {
+      const a0 = Math.PI - lo + ((Math.PI + 2 * lo) * i) / 4, a1 = Math.PI - lo + ((Math.PI + 2 * lo) * (i + 1)) / 4;
+      tri(k, p(0, 0), p(r * 0.9, a0), p(r * 0.9, a1), "#0c0d0f", undefined, [x - s, r, z]);
+    }
   }
 }
 
+/** A baked wheel's outside face at x (facing `sx`): the tyre's side, and a rim with its spokes painted on (a still car park's: cheap). */
+function wheelFace(k: Kit, x: number, y: number, z: number, r: number, sx: number, hub: string): void {
+  disc(k, x, y, z, r * 0.98, sx, "#202124");
+  const n = 6, rim = r * 0.6, mid: V = [x - sx, y, z];
+  const p = (rad: number, a: number, dx = 0): V => [x + dx * sx, y + Math.sin(a) * rad, z + Math.cos(a) * rad];
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    // the spokes and the dark between them
+    tri(k, p(0, 0, 0.014), p(rim, a0, 0.01), p(rim, a1, 0.01), i % 2 ? "#2a2c2f" : hub, i % 2 ? undefined : { gloss: 0.5 }, mid);
+  }
+}
+
+/** An axle's two wheels under a body: baked (tyres right across, faces with rims), or listed to be drawn apart. */
+function axle(k: Kit, z: number, r: number, half: number, hub = HUB, o: AxleLook = {}): void {
+  const w = o.w ?? 0.26;
+  if (collect) {
+    if (o.body !== undefined) arch(k, o.body, z, r, o.sill ?? 0.3);
+    // (drawn apart: the rim's face proud of the body's side, by as much as its spokes or dish are set
+    // back from it, so they show in front of the arch's dark)
+    const deep = o.style === "truck" ? 0.036 : 0.022;
+    const x = o.body !== undefined ? Math.max(half - w / 2, o.body + deep - RIM_FACE * w) : half - w / 2;
+    for (const s of [1, -1]) collect.push({ x: s * x, z, radius: r, width: w, front: false, style: o.style ?? "alloy", side: s, shade: o.shade ?? 1 });
+    return;
+  }
+  k.cyl(-half, r, z, r, half * 2, TYRE, { axis: "x", caps: false, seg: 10 });
+  for (const s of [1, -1]) wheelFace(k, s * half, r, z, r, s, hub);
+}
+
 /** One wheel standing on its own (open-wheeled things): centre x, z; radius, width. */
-function wheel(k: Kit, x: number, z: number, r: number, w: number, hub = HUB): void {
+function wheel(k: Kit, x: number, z: number, r: number, w: number, hub = HUB, style: WheelStyle = "knobby"): void {
   const s = x < 0 ? -1 : 1;
+  if (collect) { collect.push({ x, z, radius: r, width: w, front: false, style, side: s, shade: 1 }); return; }
   k.cyl(x - w / 2, r, z, r, w, TYRE, { axis: "x", caps: false });
-  disc(k, x + s * w / 2, r, z, r, s, TYRE);
   disc(k, x - s * w / 2, r, z, r, -s, TYRE);
-  disc(k, x + s * (w / 2 + 0.012), r, z, r * 0.55, s, hub);
+  wheelFace(k, x + s * w / 2, r, z, r, s, hub);
 }
 
 /** A thin bar from a to b (a cage tube, an arm), `sides` faces round and no ends. */
@@ -215,8 +264,9 @@ function suv(k: Kit, variant: number): void {
       bar(k, [s * 0.7, 1.95, 0.3], [s * 0.7, 1.95, -2.0], 0.05, dark ? "#55585c" : CHROME);
     }
     mirrors(k, 0.97, 1.18, 1.02, paint, 0.14);
-    axle(k, 1.52, 0.4, 1.0);
-    axle(k, -1.45, 0.4, 1.0);
+    const look: AxleLook = { style: "alloy", body: W, sill: 0.34, shade: dark ? 0.42 : 1 };
+    axle(k, 1.52, 0.4, 1.0, HUB, look);
+    axle(k, -1.45, 0.4, 1.0, HUB, look);
   } else {
     const W = 0.95;
     hull(k, [[2.38, 0.42, W], [2.38, 1.04, W], [2.3, 1.1, W], [1.05, 1.14, W], [-2.3, 1.14, W], [-2.3, 0.42, W]], paint);
@@ -239,8 +289,9 @@ function suv(k: Kit, variant: number): void {
     for (const s of [1, -1]) bar(k, [s * 0.74, 1.97, 0.5], [s * 0.74, 1.97, -1.9], 0.05, TRIM);
     for (const z of [0.5, -1.9]) bar(k, [-0.74, 1.97, z], [0.74, 1.97, z], 0.05, TRIM);
     mirrors(k, 0.93, 1.16, 0.95, TRIM, 0.15);
-    axle(k, 1.5, 0.41, 0.97, "#d9dbd6");
-    axle(k, -1.4, 0.41, 0.97, "#d9dbd6");
+    const look: AxleLook = { style: "steel", body: W, sill: 0.42, shade: dark ? 0.5 : 1 };
+    axle(k, 1.5, 0.41, 0.97, "#d9dbd6", look);
+    axle(k, -1.4, 0.41, 0.97, "#d9dbd6", look);
   }
 }
 
@@ -273,8 +324,9 @@ function pickup(k: Kit, variant: number): void {
     k.box(0, 0.36, -2.9, 2.02, 0.18, 0.12, paint === BLACK ? TRIM : CHROME, { gloss: 0.5 });
     lamps(k, -2.85, 0.9, 0.16, 0.8, 1.22, TAIL, taillight);
     mirrors(k, 0.98, 1.22, 1.38, TRIM, 0.17);
-    axle(k, 1.82, 0.41, 1.01);
-    axle(k, -1.62, 0.41, 1.01);
+    const look: AxleLook = { style: "alloy", body: W, sill: 0.38, shade: paint === BLACK ? 0.42 : 1 };
+    axle(k, 1.82, 0.41, 1.01, HUB, look);
+    axle(k, -1.62, 0.41, 1.01, HUB, look);
   } else {
     const paint = v === 4 ? RED : WHITE, W = 0.86;
     hull(k, [[2.5, 0.34, W], [2.5, 0.88, W], [2.38, 0.98, W], [1.3, 1.04, W], [0.1, 1.04, W], [0.1, 0.34, W]], paint);
@@ -289,8 +341,8 @@ function pickup(k: Kit, variant: number): void {
     lamps(k, -2.56, 0.74, 0.14, 0.6, 0.98, TAIL, taillight);
     if (v !== 4) bedFrame(k, 0.8, 1.08, 1.78, -0.02, -2.44);
     mirrors(k, 0.84, 1.06, 1.18, TRIM);
-    axle(k, 1.6, 0.35, 0.87, "#d9dbd6");
-    axle(k, -1.5, 0.35, 0.87, "#d9dbd6");
+    axle(k, 1.6, 0.35, 0.87, "#d9dbd6", { style: "steel", body: W, sill: 0.34 });
+    axle(k, -1.5, 0.35, 0.87, "#d9dbd6", { style: "steel", body: W, sill: 0.36 });
   }
 }
 
@@ -311,8 +363,8 @@ function saloon(k: Kit, paint: string, doors?: string, sign?: string): void {
     k.box(0, 1.445, -0.3, 0.7, 0.03, 0.3, TRIM);
   }
   mirrors(k, 0.9, 0.96, 0.84, paint);
-  axle(k, 1.48, 0.33, 0.925);
-  axle(k, -1.42, 0.33, 0.925);
+  axle(k, 1.48, 0.33, 0.925, HUB, { w: 0.22, style: "alloy", body: W, sill: 0.26 });
+  axle(k, -1.42, 0.33, 0.925, HUB, { w: 0.22, style: "alloy", body: W, sill: 0.28 });
 }
 
 const SEDAN_PAINT = [WHITE, SILVER, GREY, NAVY, CHAMPAGNE];
@@ -351,8 +403,8 @@ function van(k: Kit, variant: number): void {
   end(k, -2.35, -0.85, 0.85, 0.32, 0.48, "#6a6e72");
   end(k, -2.35, -0.24, 0.24, 0.72, 0.84, PLATE);
   mirrors(k, 0.84, 1.2, 1.86, TRIM, 0.18);
-  axle(k, 1.5, 0.33, 0.865, "#d4d6d2");
-  axle(k, -1.3, 0.33, 0.865, "#d4d6d2");
+  axle(k, 1.5, 0.33, 0.865, "#d4d6d2", { w: 0.21, style: "steel", body: W, sill: 0.3 });
+  axle(k, -1.3, 0.33, 0.865, "#d4d6d2", { w: 0.21, style: "steel", body: W, sill: 0.32 });
 }
 
 /** The 12 m city bus, in the colours of Kuwait's three operators: blue bands, a red-and-green sweep, orange and yellow. */
@@ -402,8 +454,8 @@ function bus(k: Kit, variant: number): void {
     bar(k, [s * 1.2, 2.86, 5.92], [s * 1.5, 2.5, 6.12], 0.05, TRIM, 3);
     k.quad([s * 1.42, 2.05, 6.12], [s * 1.62, 2.05, 6.12], [s * 1.62, 2.52, 6.12], [s * 1.42, 2.52, 6.12], TRIM, { both: true });
   }
-  axle(k, 3.35, 0.5, 1.28, "#9ea3a8");
-  axle(k, -2.95, 0.5, 1.28, "#9ea3a8");
+  axle(k, 3.35, 0.5, 1.28, "#9ea3a8", { w: 0.3, style: "truck", body: W, sill: 0.36 });
+  axle(k, -2.95, 0.5, 1.28, "#9ea3a8", { w: 0.3, style: "truck", body: W, sill: 0.4 });
 }
 
 const BOX_COLOUR = ["#d0241f", "#f07a12", "#1f9a52", "#f2c414"];
@@ -412,6 +464,7 @@ const BOX_COLOUR = ["#d0241f", "#f07a12", "#1f9a52", "#f2c414"];
 function scooter(k: Kit, variant: number): void {
   const c = BOX_COLOUR[variant % 4]!, body = variant % 2 ? "#2a2c30" : "#d9d7d0";
   for (const z of [0.66, -0.6]) {
+    if (collect) { collect.push({ x: 0, z, radius: 0.24, width: 0.11, front: false, style: "moto", side: 1, shade: 1 }); continue; }
     k.cyl(-0.055, 0.24, z, 0.24, 0.11, TYRE, { axis: "x", caps: false });
     for (const s of [1, -1]) {
       disc(k, s * 0.055, 0.24, z, 0.24, s, TYRE);
@@ -458,9 +511,9 @@ function tanker(k: Kit, variant: number): void {
   k.box(0.5, 1.0, -4.32, 0.2, 0.2, 0.3, "#8d9499");
   for (const s of [1, -1]) k.box(s * 1.05, 1.12, -2.5, 0.4, 0.06, 2.7, TRIM);
   mirrors(k, 1.2, 1.9, 4.2, TRIM, 0.26);
-  axle(k, 3.2, 0.52, 1.22, "#a9aeb2");
-  axle(k, -1.85, 0.52, 1.24, "#a9aeb2");
-  axle(k, -3.15, 0.52, 1.24, "#a9aeb2");
+  axle(k, 3.2, 0.52, 1.22, "#a9aeb2", { w: 0.3, style: "truck", body: 1.2, sill: 0.56 });
+  axle(k, -1.85, 0.52, 1.24, "#a9aeb2", { w: 0.3, style: "truck" });
+  axle(k, -3.15, 0.52, 1.24, "#a9aeb2", { w: 0.3, style: "truck" });
 }
 
 /** The medium truck with a flat dropside bed: empty, under a blue tarpaulin, or stacked with sacks and blocks. */
@@ -489,8 +542,8 @@ function flatbed(k: Kit, variant: number): void {
     k.box(-0.3, 1.14, -2.55, 1.2, 0.6, 1.1, "#b9b2a4");
   }
   mirrors(k, 1.02, 1.6, 3.24, TRIM, 0.22);
-  axle(k, 2.35, 0.42, 1.06, "#d4d6d2");
-  axle(k, -1.75, 0.42, 1.1, "#d4d6d2");
+  axle(k, 2.35, 0.42, 1.06, "#d4d6d2", { w: 0.28, style: "truck", body: 1.02, sill: 0.5 });
+  axle(k, -1.75, 0.42, 1.1, "#d4d6d2", { w: 0.28, style: "truck" });
 }
 
 const TOY = ["#c8201e", "#f0c020", "#2456a8"];
@@ -589,8 +642,8 @@ export function pickVehicle(r: number, where: "city" | "desert", allow?: (kind: 
 let riderless = false;
 
 /**
- * A vehicle's shape on its own, to draw many of at once (with `Kit.material()`). `empty`: nobody
- * riding the open ones (a parked quad or buggy).
+ * A vehicle's shape on its own, to draw many of at once (with `Kit.material()`), its wheels baked
+ * in. `empty`: nobody riding the open ones (a parked quad or buggy).
  */
 export function vehicleGeometry(kind: VehicleKind, variant: number, empty = false): THREE.BufferGeometry {
   riderless = empty;
@@ -599,6 +652,33 @@ export function vehicleGeometry(kind: VehicleKind, variant: number, empty = fals
   } finally {
     riderless = false;
   }
+}
+
+/**
+ * A vehicle's body without its wheels, and where its wheels go (to be drawn apart, turning; see
+ * wheels.ts): front axle first, the left wheel (+x) before the right. The front axle steers.
+ */
+export function vehicleParts(kind: VehicleKind, variant: number, empty = false): { geometry: THREE.BufferGeometry; wheels: WheelSpot[] } {
+  const wheels: WheelSpot[] = [];
+  riderless = empty;
+  collect = wheels;
+  try {
+    const geometry = Kit.geometry(k => kind.build(k, variant));
+    const front = Math.max(...wheels.map(w => w.z));
+    for (const w of wheels) w.front = w.z === front;
+    return { geometry, wheels };
+  } finally {
+    riderless = false;
+    collect = null;
+  }
+}
+
+/** The distance between a vehicle's front axle and the middle of its back ones, m. */
+export function wheelbase(wheels: readonly WheelSpot[]): number {
+  const front = wheels.filter(w => w.front), back = wheels.filter(w => !w.front);
+  if (!front.length || !back.length) return 2.5;
+  const mean = (l: WheelSpot[]) => l.reduce((a, w) => a + w.z, 0) / l.length;
+  return mean(front) - mean(back);
 }
 
 /** A parked vehicle, where the kit is (for car parks): seen to 420 m, and solid. */

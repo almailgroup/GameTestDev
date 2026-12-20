@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { describeHandling, measure } from "./helpers/handling";
+
+/**
+ * A road test of each driveable vehicle on flat ground (tests/helpers/handling.ts): its pace,
+ * top speed, brakes, grip and how it leans, within what a real one of its kind does.
+ */
+
+// [name, variant, 0–100 km/h in (s), top speed (km/h)]
+const CASES: [string, number, [number, number] | null, [number, number]][] = [
+  ["suv", 0, [6.5, 10], [165, 200]],
+  ["suv", 1, [7, 11], [155, 195]],
+  ["pickup", 0, [6.5, 10.5], [160, 195]],
+  ["pickup", 1, [9, 13], [140, 170]],
+  ["sedan", 0, [7, 10.5], [180, 215]],
+  ["taxi", 0, [7, 10.5], [180, 215]],
+  ["buggy", 0, [4, 7], [110, 140]],
+  ["quad", 0, null, [75, 100]],
+];
+
+describe("driving, as a road test", () => {
+  for (const [name, variant, to100, top] of CASES) {
+    it(`${name}${variant ? "/" + variant : ""}: pace, brakes, grip, and it stays on its wheels`, async () => {
+      const h = await measure(name, variant);
+      console.log(describeHandling(h));
+      if (to100) {
+        expect(h.to100).not.toBeNull();
+        expect(h.to100!).toBeGreaterThan(to100[0]);
+        expect(h.to100!).toBeLessThan(to100[1]);
+      }
+      expect(h.to50).not.toBeNull();
+      expect(h.to50!).toBeLessThan(5);
+      expect(h.top).toBeGreaterThan(top[0]);
+      expect(h.top).toBeLessThan(top[1]);
+      // stops from 100 in about 40 m (scaled to 100 from whatever it was braked from)
+      expect(h.brake * (100 / h.brakeFrom) ** 2).toBeLessThan(46);
+      expect(h.brake * (100 / h.brakeFrom) ** 2).toBeGreaterThan(30);
+      // grips like a road tyre: neither ice nor glue
+      expect(h.lateral).toBeGreaterThan(0.75);
+      expect(h.lateral).toBeLessThan(1.15);
+      // leans in a hard turn at 60 km/h (a little), but doesn't roll over or spin, even flung to full lock
+      expect(h.rollNormal).toBeLessThan(0.9998);
+      expect(h.rollNormal).toBeGreaterThan(0.98);
+      expect(h.rollFull).toBeGreaterThan(0.98);
+      expect(h.spun).toBe(false);
+      // the handbrake lets the tail out
+      expect(h.slide).toBeGreaterThan(35);
+    }, 120000);
+  }
+});
