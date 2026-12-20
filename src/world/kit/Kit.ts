@@ -6,6 +6,7 @@ import { plantFlag } from "../env/flagSpots";
 import { ROAD_SIGN_STRIP, ROAD_SIGNS, signOutline, signUV, type RoadSignId } from "./roadSigns";
 
 import { placeSound, type SoundKind } from "../env/soundSpots";
+import { plantSkyLight } from "../env/skySpots";
 
 /**
  * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
@@ -27,7 +28,10 @@ import { placeSound, type SoundKind } from "../env/soundSpots";
  * - **Levels of detail** (`lod`): 0 the massing (always drawn), 1 middling things (to 420 m),
  *   2 small things (to 150 m). `place` restores the level it started with.
  * - **Glow** (`glow` on any shape): `night` lights it after dark (lamps, windows, signs); `always`
- *   keeps it lit (a flame). **Gloss** makes it glass or polished metal.
+ *   keeps it lit (a flame); `crown` is a tower's LED strips and crown lights, on by the clock from
+ *   18:00 to 05:30 (ENV.crown). **Gloss** makes it glass or polished metal.
+ * - **Sky lights** (`beacon`, `halo`): a tower's blinking red aviation beacons and the soft glow
+ *   round its lit crown, written down for the sky-lights layer (env/SkyLights).
  * - **Signs** carry Arabic over English, drawn into one shared picture. Kuwait's real road signs
  *   (`roadSign`: stop, give way, the speed limits…) are pictures baked into a strip along its bottom.
  * - **Trees** (`tree`): drawn in plain shapes like everything else, and written down for the tree
@@ -43,6 +47,8 @@ export interface Shape {
   night?: number;
   /** always lit (0 … 1) */
   always?: number;
+  /** a tower's crown light (0 … 1): lit from 18:00 to 05:30, crisp and bright */
+  crown?: number;
   /** 0 … 1: glass, polished metal */
   gloss?: number;
   /** turn the shape about its own upright axis, radians */
@@ -165,6 +171,7 @@ let sharedAtlas: SignAtlas | null = null;
 let sharedMat: THREE.MeshStandardMaterial | null = null;
 let sharedTreeMat: THREE.MeshStandardMaterial | null = null;
 let sharedSignMat: THREE.MeshStandardMaterial | null = null;
+let sharedCrownMat: THREE.MeshStandardMaterial | null = null;
 let sharedDepthMat: THREE.MeshDepthMaterial | null = null;
 
 export class Kit {
@@ -177,6 +184,9 @@ export class Kit {
   private level = 0;
   private cellKey = "0,0";
   private cur!: Bucket;
+  /** the current patch and level's bucket, and its crown lights' (made when first wanted) */
+  private main!: Bucket;
+  private crownB: Bucket | null = null;
   private r = 1; private g = 1; private b = 1; private fxG = 0; private fxS = 0;
   private built = false;
   /** the foot of the tree being drawn (world), if any */
@@ -215,6 +225,11 @@ export class Kit {
   }
 
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
+
+  /** the crown lights' material: the Kit's, its glow lit by the clock (ENV.crown) */
+  private static crownMaterial(): THREE.MeshStandardMaterial {
+    return sharedCrownMat ??= lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 }), { kit: true, crown: true });
+  }
 
   private static signMaterial(): THREE.MeshStandardMaterial {
     if (sharedSignMat) return sharedSignMat;
@@ -325,6 +340,28 @@ export class Kit {
     placeSound({ kind, x: w.x, y: w.y, z: w.z });
   }
 
+  /**
+   * A red aviation beacon at (x, y, z) of the current frame: a small red lamp (lit by the clock) and,
+   * written down for the sky-lights layer, its blinking glow, `size` m round.
+   */
+  beacon(x: number, y: number, z: number, size = 3.2): void {
+    this.box(x, y - 0.35, z, 0.7, 0.7, 0.7, "#ff3a26", { crown: 1 });
+    if (!this.planting) return;
+    const w = this.toWorld(x, y, z);
+    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 0, size, r: 1, g: 0.12, b: 0.06, owner: this.group });
+  }
+
+  /**
+   * A soft glow round a lit crown at (x, y, z) of the current frame, `size` m round, in a colour
+   * (drawn by the sky-lights layer after dark, a halo that bloom would give, at no cost of a pass).
+   */
+  halo(x: number, y: number, z: number, size: number, color: Col, k = 1): void {
+    if (!this.planting) return;
+    const w = this.toWorld(x, y, z);
+    _c.set(color);
+    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 1, size, r: _c.r * k, g: _c.g * k, b: _c.b * k, owner: this.group });
+  }
+
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */
   lod(level: 0 | 1 | 2): void {
     this.level = level;
@@ -341,17 +378,24 @@ export class Kit {
   get yaw(): number { return this.f.yaw; }
 
   private pick(signs = false): Bucket {
-    const key = `${this.cellKey}|${this.level}|${signs ? "s" : "m"}`;
+    const b = this.bucket(signs ? "s" : "m");
+    if (!signs) { this.cur = this.main = b; this.crownB = null; }
+    return b;
+  }
+
+  private bucket(kind: "m" | "s" | "c"): Bucket {
+    const key = `${this.cellKey}|${this.level}|${kind}`;
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, b = new Bucket());
-    if (!signs) this.cur = b;
     return b;
   }
 
   private paint(color: Col, o?: Shape): void {
     _c.set(color);
     this.r = _c.r; this.g = _c.g; this.b = _c.b;
-    this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0;
+    // (a crown light goes in a mesh of its own: its material lights by the clock)
+    if (o?.crown) { this.cur = this.crownB ??= this.bucket("c"); this.fxG = 0.5 * Math.min(1, o.crown); }
+    else { this.cur = this.main; this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0; }
     this.fxS = o?.gloss ?? 0;
   }
 
@@ -379,7 +423,8 @@ export class Kit {
   /** A flat four-sided face through four corners (anticlockwise seen from its front). */
   quad(a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], color: Col, o?: Shape & { both?: boolean }): void {
     this.paint(color, o);
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    // (the normal by the diagonals: sound even when one side has shrunk to a point)
+    const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
@@ -400,7 +445,7 @@ export class Kit {
    * as the Kit keeps them), and three corners for each triangle.
    */
   mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>): void {
-    const B = this.cur, n = pos.length / 3;
+    const B = this.cur = this.main, n = pos.length / 3;
     let first = -1;
     for (let i = 0; i < n; i++) {
       this.r = col[i * 3]!; this.g = col[i * 3 + 1]!; this.b = col[i * 3 + 2]!;
@@ -645,8 +690,8 @@ export class Kit {
       const [cell, lod, kind] = key.split("|") as [string, string, string];
       const g = Kit.toGeometry(b, kind === "s");
       const trees = !!g.getAttribute("aTree");
-      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : trees ? Kit.treeMaterial() : Kit.material());
-      mesh.castShadow = kind !== "s" && Number(lod) < 2;
+      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : trees ? Kit.treeMaterial() : Kit.material());
+      mesh.castShadow = kind === "m" && Number(lod) < 2;
       mesh.receiveShadow = true;
       mesh.name = `${this.group.name} ${cell} lod${lod}${kind}`;
       if (trees) mesh.customDepthMaterial = Kit.depthMaterial();

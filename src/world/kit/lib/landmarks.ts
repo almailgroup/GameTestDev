@@ -1,9 +1,10 @@
 import { Kit, rng, type Shape } from "../Kit";
+import { dhow } from "./props";
 
 /**
  * Kuwait City's landmarks and coastal structures: the Kuwait Towers, the Liberation Tower, Al Hamra,
- * the striped water towers, the Grand Mosque, the National Assembly, Seif Palace, the bay causeway
- * and the Corniche. Each is built centred on its frame's origin, ground at y = 0, front to +z.
+ * the striped water towers, the Grand Mosque, the National Assembly, Seif Palace, Souq Sharq, the
+ * bay causeway and the Corniche. Each is built centred on its frame's origin, ground at y = 0, front to +z.
  */
 
 type V3 = [number, number, number];
@@ -11,7 +12,7 @@ type Opt = Shape & { both?: boolean };
 type Paint = string | [string, Opt] | null;
 
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
-const WARM = "#ffd9a0", COOL = "#cfe6ff", LAMP = "#fff1cf", RED = "#ff3a26";
+const WARM = "#ffd9a0", COOL = "#cfe6ff", LAMP = "#fff1cf";
 const GLASS = "#2c4259", FROND = "#62804a", TRUNK = "#8c7654";
 
 // ---- shared parts ----------------------------------------------------------------------------------
@@ -160,58 +161,72 @@ function crenels(k: Kit, len: number, y: number, z: number, col: string, size = 
 
 // ---- the Kuwait Towers -----------------------------------------------------------------------------
 
-const MOSAIC = ["#1f4fa3", "#2f8fb5", "#8fc3e0", "#f3f5f7"];
+// (the spheres' enamelled steel discs: deep blue, blue-green, sea green and pale grey on white)
+const MOSAIC = ["#1d4d8f", "#2b7d9b", "#5aa3a8", "#c9d6dc"];
 
-/** A sphere clad in painted discs of blues and white in spiralling bands; `bands` are rows of windows. */
-function mosaicBall(k: Kit, x: number, y: number, z: number, r: number, lon: number, lat: number, rnd: () => number, bands: number[] = []): void {
+/**
+ * A sphere clad in painted discs of blues and greens in spiralling bands; `bands` are rows of windows
+ * (lit after dark), `glow` the floodlights on its discs once the city lights up (ENV.crown).
+ */
+function mosaicBall(k: Kit, x: number, y: number, z: number, r: number, lon: number, lat: number, rnd: () => number, bands: number[] = [], glow = 0.16): void {
   const prof: [number, number][] = [];
   for (let j = 0; j <= lat; j++) { const t = -Math.PI / 2 + Math.PI * j / lat; prof.push([Math.cos(t) * r, Math.sin(t) * r]); }
   lathe(k, x, y, z, prof, lon, (i, j) => {
     if (bands.includes(j)) return [i % 4 === 3 ? "#9db9d6" : COOL, { night: 0.65, gloss: 0.6 }];
-    const c = rnd() < 0.34 ? Math.floor(rnd() * 4) : (i + j) % 4;
-    return [MOSAIC[c]!, { gloss: 0.3, night: 0.16 }];
+    const c = rnd() < 0.34 ? Math.floor(rnd() * 4) : (i + 2 * j) % 4;
+    return [MOSAIC[c]!, { gloss: 0.45, crown: glow }];
   });
 }
 
 /**
- * The three Kuwait Towers on their round plaza (110 m across): the main tower with two spheres at
- * the origin, the water tower with one sphere at (-38, 14), the floodlight needle at (22, 30).
+ * The three Kuwait Towers (VBB / Malene Bjørn, 1979) on their round plaza: the main tower, 187 m, with
+ * the restaurant sphere (32 m across, centred 82 m up) and the turning viewing sphere (20 m, at 123 m)
+ * at the origin; the water tower, 147 m, with one sphere at (-38, 14); the bare floodlight needle,
+ * 113 m, at (22, 30). At six tenths, like the rest of the skyline.
  */
 export function kuwaitTowers(k: Kit): void {
-  const rnd = rng(1979), shaft = "#f1f0ea", fl: Shape = { night: 0.25 };
+  const rnd = rng(1979), shaft = "#f1f0ea", fl: Shape = { night: 0.25 }, S = 0.6;
+  const R1 = 16.2 * S, Y1 = 82 * S, R2 = 10 * S, Y2 = 123 * S, H = 187 * S;
+  const RW = 14.4 * S, YW = 73 * S, HW = 147 * S, HN = 113 * S;
   k.lod(0);
   disc(k, 0, 0.17, 0, 55, 20, "#a3ab80");
   disc(k, 0, 0.34, 0, 38, 20, "#e2d8c0");
   roundSolid(k, 0, 0, 55, 0, 0.17);
   roundSolid(k, 0, 0, 38, 0.17, 0.34);
 
-  // the main tower: restaurant sphere below, viewing sphere above
-  stack(k, 0, 0, 0, [[0, 7.6, shaft, fl], [9, 5.2, shaft, fl], [46, 3.9]], 10);
-  stack(k, 0, 0, 0, [[64, 3.5, shaft, fl], [80, 3.1]], 10);
-  stack(k, 0, 0, 0, [[90, 2.6, shaft, fl], [104, 1.3, shaft, fl], [120, 0.15]], 10);
-  mosaicBall(k, 0, 55, 0, 10.8, 14, 8, rnd, [4]);
-  mosaicBall(k, 0, 85, 0, 6.8, 10, 6, rnd, [3]);
-  k.box(0, 120, 0, 0.9, 0.9, 0.9, RED, { always: 0.6 });
-  k.solid(0, 0, 11, 11, 0, 46);
+  // the main tower: a tapering shaft through the restaurant sphere, the viewing sphere and the spire
+  stack(k, 0, 0, 0, [[0, 7.2, shaft, fl], [8, 4.9, shaft, fl], [Y1 - R1 * 0.9, 3.7]], 10);
+  stack(k, 0, 0, 0, [[Y1 + R1 * 0.9, 3.4, shaft, fl], [Y2 - R2 * 0.9, 3.0]], 10);
+  stack(k, 0, 0, 0, [[Y2 + R2 * 0.85, 2.5, shaft, fl], [Y2 + 14, 1.3, shaft, fl], [H, 0.15]], 10);
+  mosaicBall(k, 0, Y1, 0, R1, 14, 8, rnd, [4]);
+  mosaicBall(k, 0, Y2, 0, R2, 10, 6, rnd, [3]);
+  k.beacon(0, H + 0.4, 0);
+  k.beacon(0, Y2 + 14, 1.4, 2.6);
+  k.solid(0, 0, 11, 11, 0, Y1);
+  k.halo(0, Y1, 0, R1 * 4.2, "#7fc0e0", 0.5);
+  k.halo(0, Y2, 0, R2 * 4.2, "#9fd0ec", 0.5);
 
   // the water tower
-  stack(k, -38, 0, 14, [[0, 6.6, shaft, fl], [8, 4.6, shaft, fl], [42, 3.5]], 10);
-  stack(k, -38, 0, 14, [[58, 3.3, shaft, fl], [76, 1.6, shaft, fl], [95, 0.15]], 10);
-  mosaicBall(k, -38, 50, 14, 9.8, 14, 8, rnd);
-  k.solid(-38, 14, 9.5, 9.5, 0, 42);
+  stack(k, -38, 0, 14, [[0, 6.4, shaft, fl], [8, 4.4, shaft, fl], [YW - RW * 0.9, 3.4]], 10);
+  stack(k, -38, 0, 14, [[YW + RW * 0.9, 3.1, shaft, fl], [YW + 30, 1.5, shaft, fl], [HW, 0.15]], 10);
+  mosaicBall(k, -38, YW, 14, RW, 14, 8, rnd);
+  k.solid(-38, 14, 9.5, 9.5, 0, YW);
+  k.beacon(-38, HW + 0.4, 14);
+  k.halo(-38, YW, 14, RW * 4.2, "#7fc0e0", 0.45);
 
   // the needle that floodlights the other two
-  stack(k, 22, 0, 30, [[0, 4.6, shaft, fl], [6, 3.3, shaft, fl], [40, 2, shaft, fl], [75, 0.2]], 8);
+  stack(k, 22, 0, 30, [[0, 4.4, shaft, fl], [6, 3.2, shaft, fl], [HN * 0.55, 1.9, shaft, fl], [HN, 0.2]], 8);
   k.solid(22, 30, 7, 7, 0, 40);
+  k.beacon(22, HN + 0.3, 30);
 
   k.lod(1);
-  mosaicBall(k, 0, 55, 0, 11.1, 28, 14, rnd, [8]);
-  mosaicBall(k, 0, 85, 0, 7.05, 20, 10, rnd, [5, 6]);
-  mosaicBall(k, -38, 50, 14, 10.1, 28, 14, rnd);
-  k.box(-38, 95, 14, 0.8, 0.8, 0.8, RED, { always: 0.6 });
-  k.box(22, 75, 30, 0.8, 0.8, 0.8, RED, { always: 0.6 });
-  k.box(0, 92.1, 2.4, 0.6, 0.6, 0.6, RED, { always: 0.6 });
-  for (const [h, r] of [[22, 2.75], [34, 2.3], [46, 1.8]] as const) stack(k, 22, h, 30, [[0, r, "#8d9296"], [0.05, r + 1.3, LAMP, { night: 1 }], [0.9, r + 1.3, "#8d9296"], [0.95, r]], 8);
+  mosaicBall(k, 0, Y1, 0, R1 + 0.3, 28, 14, rnd, [8]);
+  mosaicBall(k, 0, Y2, 0, R2 + 0.25, 20, 10, rnd, [5, 6]);
+  mosaicBall(k, -38, YW, 14, RW + 0.3, 28, 14, rnd);
+  // (after dark a ring of light round each sphere's waist: the restaurant's and the viewing deck's)
+  stack(k, 0, Y1 + 0.6, 0, [[0, R1 + 0.45, "#d8f0ff", { crown: 0.9 }], [0.5, R1 + 0.45]], 24);
+  stack(k, 0, Y2 + 0.4, 0, [[0, R2 + 0.4, "#d8f0ff", { crown: 0.9 }], [0.4, R2 + 0.4]], 20);
+  for (const [h, r] of [[20, 2.75], [31, 2.3], [41, 1.9]] as const) stack(k, 22, h, 30, [[0, r, "#8d9296"], [0.05, r + 1.3, LAMP, { night: 1 }], [0.9, r + 1.3, "#8d9296"], [0.95, r]], 8);
   // the plaza's steps, the entrance pavilion, paths and palms
   stack(k, 0, 0, 0, [[0, 55, "#cfc5ad"], [0.17, 55]], 20);
   stack(k, 0, 0.17, 0, [[0, 38, "#cfc5ad"], [0.17, 38]], 20);
@@ -225,44 +240,66 @@ export function kuwaitTowers(k: Kit): void {
 
 // ---- the Liberation Tower --------------------------------------------------------------------------
 
-/** The Liberation Tower: a ribbed concrete telecom shaft, 230 m, with its flaring pod of decks at two-thirds height. */
+/**
+ * The Liberation Tower (1996), 372 m to the tip of its mast: a fluted concrete shaft tapering up from
+ * a round two-tier base building to the pod 252 to 297 m up (a flat saucer, the ribbed drum of the
+ * restaurant and viewing decks, a blue-grey dome and a small gold lantern), then a concrete stem and
+ * a red-and-white antenna mast. At six tenths, like the rest of the skyline. After dark the flutes'
+ * edges and the drum glow, and beacons blink on the saucer and the mast.
+ */
 export function liberationTower(k: Kit): void {
-  const rnd = rng(1996), conc = "#dcd8cb", clad = "#b7c2cc", blue = "#6a8fb4", roofc = "#c9c6bb", fl: Shape = { night: 0.14 };
-  const lit: Shape = { night: 0.65, gloss: 0.6 };
+  const rnd = rng(1996), conc = "#dcd8cb", ribc = "#c9c4b4", roofc = "#c9c6bb", fl: Shape = { night: 0.14 };
+  const lit: Shape = { night: 0.65, gloss: 0.6 }, H = 372 * 0.6, P0 = 151, F = 8;
   k.lod(0);
   // the round base building, in two tiers
-  stack(k, 0, 0, 0, [[0, 30, "#e7e0cf"], [7, 30, roofc], [7.05, 17, "#e7e0cf"], [14, 16, roofc], [14.05, 9.2]], 12);
-  stack(k, 0, 0, 0, [[14, 9.2, conc, fl], [80, 7.4, conc, fl], [142, 6.4]], 10);
-  // the pod: three decks, each wider than the one below, then the upper drum
+  stack(k, 0, 0, 0, [[0, 22, "#e7e0cf"], [7, 22, roofc], [7.05, 14, "#e7e0cf"], [14, 13.4, roofc], [14.05, 9]], 12);
+  // the shaft: eight flutes between eight ribs, tapering from 9 m round to 6 under the pod
+  const shaftR = (y: number) => 8.2 - 3.3 * (y - 14) / (P0 - 14);
+  for (let i = 0; i < F; i++) {
+    const a = i * TAU / F, c = Math.cos(a), s2 = Math.sin(a);
+    // (a rib: a narrow fin standing proud of the core)
+    k.beam(c * shaftR(14), 14, s2 * shaftR(14), c * shaftR(P0), P0, s2 * shaftR(P0), 1.9, ribc, fl);
+  }
+  stack(k, 0, 0, 0, [[14, 7.6, conc, fl], [P0, 4.3]], 16);
+  // the pod: saucer, ribbed drum, white ring, dome, lantern
   stack(k, 0, 0, 0, [
-    [142, 6.4, conc], [150, 13.5, clad, { gloss: 0.4 }], [153.5, 14.6, COOL, lit], [155.3, 15, blue, { gloss: 0.4 }], [159.5, 18.2, COOL, lit],
-    [161.5, 18.8, clad, { gloss: 0.4 }], [166.5, 21.5, roofc], [166.55, 14.5, clad, { gloss: 0.4 }], [171.5, 13.2, COOL, lit], [173.2, 13, roofc],
-    [173.25, 5, conc, fl], [185, 3.6],
-  ], 12);
-  // the mast
-  stack(k, 0, 0, 0, [[185, 3.6, conc, fl], [205, 2.2, conc, fl], [218, 1.1, "#d23b2c"], [222, 0.9, "#f1f0ea"], [226, 0.7, "#d23b2c"], [230, 0.3]], 6);
-  k.box(0, 230, 0, 0.9, 0.9, 0.9, RED, { always: 0.6 });
-  roundSolid(k, 0, 0, 30, 0, 7);
-  roundSolid(k, 0, 0, 16.5, 7, 14);
-  k.solid(0, 0, 13, 13, 14, 142);
+    [P0 - 6, 4.6, conc], [P0, 13.2, "#e9e7df"], [P0 + 2.6, 13.2, "#e9e7df"], [P0 + 2.65, 8.6, "#c2b48c", lit],
+    [P0 + 4, 9.2, "#c2b48c", lit], [P0 + 15, 9.0, "#f1f0ea"], [P0 + 16.4, 9.6, "#f1f0ea"], [P0 + 16.45, 8.8, "#5d7590", { gloss: 0.5 }],
+    [P0 + 19, 7.6, "#5d7590", { gloss: 0.5 }], [P0 + 21.5, 4.4, "#cdb36b", { gloss: 0.7 }], [P0 + 22, 2.4, "#cdb36b", { gloss: 0.7 }], [P0 + 26.5, 2.1, conc, fl], [P0 + 27, 2.3],
+  ], 16);
+  // the stem and the mast
+  stack(k, 0, 0, 0, [[P0 + 27, 2.3, conc, fl], [P0 + 44, 1.6, "#d23b2c"], [P0 + 52, 1.2, "#f1f0ea"], [P0 + 60, 0.9, "#d23b2c"], [P0 + 66, 0.6, "#f1f0ea"], [H, 0.25]], 6);
+  k.beacon(0, H + 0.4, 0);
+  for (let i = 0; i < 4; i++) { const c = Math.cos(i * TAU / 4 + 0.4), s2 = Math.sin(i * TAU / 4 + 0.4); k.beacon(c * 13, P0 + 3.1, s2 * 13, 2.6); }
+  k.beacon(0, P0 + 52, 1.35, 2.6);
+  // (the drum lights by the clock: a band of amber and a cool ring round the saucer's rim)
+  stack(k, 0, 0, 0, [[P0 + 0.6, 13.3, "#dff1ff", { crown: 1 }], [P0 + 1.3, 13.3]], 16);
+  stack(k, 0, 0, 0, [[P0 + 14.2, 9.06, "#ffd59a", { crown: 0.85 }], [P0 + 14.9, 9.06]], 16);
+  k.halo(0, P0 + 9, 0, 46, "#a9d4ff", 0.5);
+  k.halo(0, P0 + 24, 0, 14, "#ffd38a", 0.55);
+  roundSolid(k, 0, 0, 22, 0, 7);
+  roundSolid(k, 0, 0, 14, 7, 14);
+  k.solid(0, 0, 13, 13, 14, P0);
 
   k.lod(1);
-  for (let i = 0; i < 10; i++) { const c = Math.cos(i * TAU / 10), s = Math.sin(i * TAU / 10); k.beam(c * 9.2, 14, s * 9.2, c * 6.45, 142, s * 6.45, 1, "#cfcabb", fl); }
-  // struts under the pod, antenna galleries on the mast
-  for (let i = 0; i < 12; i++) { const c = Math.cos(i * TAU / 12), s = Math.sin(i * TAU / 12); k.beam(c * 6.2, 134, s * 6.2, c * 13, 149.6, s * 13, 0.6, "#c4bfb0"); }
-  for (const [h, r] of [[179, 4.3], [190, 3.3], [200, 2.6]] as const) stack(k, 0, h, 0, [[0, r, "#9aa0a4"], [0.05, r + 1.7, "#b9bec2"], [1.2, r + 1.7, "#9aa0a4"], [1.25, r]], 8);
+  // the flutes' lit edges, up the whole shaft (lit by the clock)
+  for (let i = 0; i < F; i++) {
+    const a = i * TAU / F + TAU / (2 * F), c = Math.cos(a), s2 = Math.sin(a), r0 = 7.75, r1 = 4.45;
+    k.beam(c * r0, 16, s2 * r0, c * r1, P0 - 7, s2 * r1, 0.35, "#e8f3ff", { crown: 0.75 });
+  }
+  // the drum's ribs, struts under the saucer, antenna galleries on the mast
+  for (let i = 0; i < 24; i++) { const c = Math.cos(i * TAU / 24), s2 = Math.sin(i * TAU / 24); k.beam(c * 9.35, P0 + 3, s2 * 9.35, c * 9.2, P0 + 15, s2 * 9.2, 0.45, "#e9e7df"); }
+  for (let i = 0; i < 16; i++) { const c = Math.cos(i * TAU / 16), s2 = Math.sin(i * TAU / 16); k.beam(c * 4.8, P0 - 9, s2 * 4.8, c * 12.5, P0 - 0.2, s2 * 12.5, 0.5, "#c4bfb0"); }
+  for (const [h, r] of [[P0 + 30, 2.6], [P0 + 40, 2.1]] as const) stack(k, 0, h, 0, [[0, r, "#9aa0a4"], [0.05, r + 1.4, "#b9bec2"], [1.2, r + 1.4, "#9aa0a4"], [1.25, r]], 8);
   // windows of the base building
-  lathe(k, 0, 0, 0, [[30.06, 1.4], [30.06, 5.6]], 36, i => i % 3 === 0 ? null : rnd() < 0.35 ? [COOL, { night: 0.55, gloss: 0.6 }] : [GLASS, { gloss: 0.8 }]);
-  lathe(k, 0, 0, 0, [[16.9, 8.4], [16.25, 12.8]], 24, i => i % 2 ? null : rnd() < 0.4 ? [WARM, { night: 0.55 }] : [GLASS, { gloss: 0.8 }]);
-  k.box(0, 0, 31.5, 12, 4.6, 3, "#e7e0cf");
-  panel(k, 0, 0, 33.02, 8, 3.4, GLASS, { gloss: 0.8, night: 0.2 });
-  for (let i = 0; i < 4; i++) { const c = Math.cos(i * TAU / 4 + 0.4), s = Math.sin(i * TAU / 4 + 0.4); k.box(c * 21, 166.5, s * 21, 0.7, 0.7, 0.7, RED, { always: 0.6 }); }
-  k.box(0, 205, 2.3, 0.6, 0.6, 0.6, RED, { always: 0.6 });
-  k.box(0, 205, -2.3, 0.6, 0.6, 0.6, RED, { always: 0.6 });
+  lathe(k, 0, 0, 0, [[22.06, 1.4], [22.06, 5.6]], 32, i => i % 3 === 0 ? null : rnd() < 0.35 ? [COOL, { night: 0.55, gloss: 0.6 }] : [GLASS, { gloss: 0.8 }]);
+  lathe(k, 0, 0, 0, [[14.3, 8.4], [13.7, 12.8]], 24, i => i % 2 ? null : rnd() < 0.4 ? [WARM, { night: 0.55 }] : [GLASS, { gloss: 0.8 }]);
+  k.box(0, 0, 23.5, 12, 4.6, 3, "#e7e0cf");
+  panel(k, 0, 0, 25.02, 8, 3.4, GLASS, { gloss: 0.8, night: 0.2 });
   k.lod(2);
   for (let i = 0; i < 6; i++) {
-    const a = i * TAU / 6 + 0.3, h = [179, 190, 200][i % 3]!, r = [6.2, 5.2, 4.5][i % 3]!;
-    k.place(Math.cos(a) * r, h + 1.3, Math.sin(a) * r, Math.PI / 2 - a, () => k.cyl(0, 1.1, 0, 1.1, 0.5, "#f1f0ea", { axis: "z", seg: 8 }));
+    const a = i * TAU / 6 + 0.3, h = P0 + (i % 2 ? 31 : 41), r = i % 2 ? 4.3 : 3.8;
+    k.place(Math.cos(a) * r, h, Math.sin(a) * r, Math.PI / 2 - a, () => k.cyl(0, 1.1, 0, 1.1, 0.5, "#f1f0ea", { axis: "z", seg: 8 }));
   }
 }
 
@@ -279,14 +316,16 @@ function patch(a: V3, b: V3, c: V3, d: V3, u0: number, u1: number, v0: number, v
 }
 
 /**
- * Al Hamra Tower, 250 m: a glass tower with a quarter of its plan cut away, the cut turning a
- * quarter-turn anticlockwise from the south-west at the foot to the south-east at the top, between
- * two flared limestone walls that rise to a sloping peak. Its podium lies behind and to the right.
+ * Al Hamra Tower (SOM, 2011), 413 m, at six tenths like the rest of the skyline: a glass tower with
+ * a quarter of its plan cut away, the cut turning a quarter-turn anticlockwise from the south-west at
+ * the foot to the south-east at the top, between two flared limestone walls that rise to a sloping
+ * peak. Its podium (the Al Hamra mall) lies behind and to the right. After dark LEDs trace the sloping
+ * top's rim and the stone wings' edges up the top floors.
  */
 export function alHamra(k: Kit): void {
-  const H = 250, R = 27.5, C = 9.5, N = 32, I0 = 26, Y0 = 204, Q = Math.PI / 2, E = 7 * DEG;
+  const H = 413 * 0.6, R = 18.5, C = 6.4, N = 32, I0 = 26, Y0 = 0.82 * H, Q = Math.PI / 2, E = 7 * DEG;
   const rnd = rng(2011), stone = "#eadfc5", stone2 = "#dfd3b6";
-  const top = (x: number, z: number) => H + 0.6 * (z - R) + 0.3 * x;
+  const top = (x: number, z: number) => H + 0.62 * (z - R) + 0.3 * x;
   const yAt = (i: number, x: number, z: number) => i <= I0 ? (i / I0) * Y0 : Y0 + (top(x, z) - Y0) * ((i - I0) / (N - I0));
   /** a point of a square ring `half` across at angle a (0: front, turning anticlockwise seen from above), on level i */
   const sq = (half: number, a: number, i: number): V3 => {
@@ -319,11 +358,11 @@ export function alHamra(k: Kit): void {
   k.lod(0);
   for (let i = 0; i < N; i++) {
     const lo0 = cut(i) + Q / 2, lo1 = cut(i + 1) + Q / 2, hi0 = lo0 + 3 * Q, hi1 = lo1 + 3 * Q;
-    const crown = i >= N - 3, glow = crown ? 0.5 : rnd() < 0.16 ? 0.2 : 0;
+    const crown = i >= N - 3, glow = crown ? 0 : rnd() < 0.16 ? 0.2 : 0;
     const glass = crown ? "#b4d0e3" : i % 2 ? "#7f9fb7" : "#8aa9bf";
-    // the glass, with its floor bands and a few lit floors
+    // the glass, with its floor bands and a few lit floors (the top floors lit by the clock)
     skin(R, i, lo0 + E, hi0 - E, lo1 + E, hi1 - E, pts => {
-      draw(pts, glass, { gloss: 0.6, night: glow });
+      draw(pts, glass, crown ? { gloss: 0.6, crown: 0.16 } : { gloss: 0.6, night: glow });
       if (pts.length < 4) return;
       k.lod(1);
       for (let b = 0; b < 3; b++) {
@@ -356,22 +395,42 @@ export function alHamra(k: Kit): void {
   k.tri(mid, sq(R, hi - E, N), sq(R, hi, N), stone);
   skin(R, N - 1, lo + E, hi - E, lo + E, hi - E, pts => k.tri(mid, pts[3]!, pts[2]!, "#b9c1c4"));
   skin(C, N - 1, hi - TAU, lo, hi - TAU, lo, pts => k.tri(mid, pts[3]!, pts[2]!, stone));
-  k.box(0, H, R - 0.6, 1, 1, 1, RED, { always: 0.6 });
+  // the LEDs round the sloping top's rim, and up the wings' edges over the top floors
+  const rim: number[] = [lo + E];
+  for (let p = Math.ceil((lo + E - Q / 2) / Q); Q / 2 + p * Q < hi - E; p++) rim.push(Q / 2 + p * Q);
+  rim.push(hi - E);
+  for (let i = 0; i < rim.length - 1; i++) {
+    const a = sq(R + 0.2, rim[i]!, N), b = sq(R + 0.2, rim[i + 1]!, N);
+    k.beam(a[0], a[1] + 0.2, a[2], b[0], b[1] + 0.2, b[2], 0.45, "#eef6ff", { crown: 1 });
+  }
+  for (const [ang, j] of [[lo + E, 0], [hi - E, 0], [lo, 1], [hi, 1]] as const) {
+    for (let i = N - 6; i < N; i++) {
+      const r = j ? flare(i) + 0.2 : R + 0.2, r1 = j ? flare(i + 1) + 0.2 : R + 0.2;
+      const a = sq(r, ang + cut(i) - cut(N), i), b = sq(r1, ang + cut(i + 1) - cut(N), i + 1);
+      k.beam(a[0], a[1], a[2], b[0], b[1], b[2], 0.35, "#eef6ff", { crown: 0.4 + 0.6 * (i - N + 7) / 6 });
+    }
+  }
+  const peak = sq(R, lo, N);
+  k.beacon(peak[0], peak[1] + 0.4, peak[2]);
+  const back = sq(R, hi, N);
+  k.beacon(back[0], back[1] + 0.4, back[2], 2.6);
+  k.halo(0, H - 14, R * 0.5, 44, "#d8e8ff", 0.5);
   // the podium
-  k.box(12, 0, -26, 80, 14, 44, "#e3dac4");
-  k.solid(13.75, 0, 27.5, 55, 0, 204);
-  k.solid(-13.75, -13.75, 27.5, 27.5, 0, 204);
-  k.solid(-4.75, 4.75, 9.5, 9.5, 0, 204);
-  k.solid(12, -26, 80, 44, 0, 14);
+  const pw = 54, pd = 30, px = 8, pz = -R - pd / 2 + 4;
+  k.box(px, 0, pz, pw, 12, pd, "#e3dac4");
+  k.solid(R / 2, 0, R, 2 * R, 0, Y0);
+  k.solid(-R / 2, -R / 2, R, R, 0, Y0);
+  k.solid(-C / 2, C / 2, C, C, 0, Y0);
+  k.solid(px, pz, pw, pd, 0, 12);
 
   k.lod(1);
-  faces(k, 12, -26, 80, 44, (len, side) => {
+  faces(k, px, pz, pw, pd, (len, side) => {
     if (side === 2) return;
-    for (let s = 0; s < 3; s++) panel(k, 0, 1.2 + s * 4.4, 0.05, len - 3, 2.6, s === 0 ? COOL : GLASS, { gloss: 0.8, night: s === 0 ? 0.5 : 0.12 });
+    for (let s = 0; s < 3; s++) panel(k, 0, 1 + s * 3.8, 0.05, len - 3, 2.4, s === 0 ? COOL : GLASS, { gloss: 0.8, night: s === 0 ? 0.5 : 0.12 });
   });
-  slab(k, -16, 0.06, 16, 26, 26, "#d9d0bc");
-  k.box(42, 14, -30, 12, 3, 10, "#cfc8b6");
-  k.box(-18, 14, -36, 8, 2.2, 8, "#cfc8b6");
+  slab(k, -11, 0.06, 11, 18, 18, "#d9d0bc");
+  k.box(px + 20, 12, pz - 3, 9, 2.6, 8, "#cfc8b6");
+  k.box(px - 18, 12, pz - 6, 7, 2.2, 7, "#cfc8b6");
 }
 
 // ---- the water towers ------------------------------------------------------------------------------
@@ -403,7 +462,7 @@ export function waterTowers(k: Kit, n: number, seed: number): void {
     lathe(k, x, 0, z, sc([[14, 32.6], [14.15, 34.4], [0, 36.5]]), 24, (_i, j) => j ? "#dedbd0" : "#eceae2");
     k.solid(x, z, 5 * s, 5 * s, 0, 36 * s);
     k.lod(1);
-    k.box(x, 36.4 * s, z, 0.6, 0.6, 0.6, RED, { always: 0.6 });
+    k.beacon(x, 36.9 * s, z, 2.2);
     panel(k, x, 0, z + 2.75 * s, 1.1, 2.1, "#7c8388");
     k.lod(2);
     k.beam(x + 2.4 * s, 0.3, z, x + 2.3 * s, 15 * s, z, 0.5, "#9aa0a4", { tall: 0.12 });
@@ -441,7 +500,7 @@ export function waterTowers(k: Kit, n: number, seed: number): void {
 /**
  * The Grand Mosque in a lot w by d (about 130 by 110): the square prayer hall under its broad dome at
  * the back, a portico of pointed arches and teak doors, the forecourt between two arcades in front,
- * and the 74 m minaret at the hall's front left corner.
+ * and the minaret (74 m; here 45, at six tenths like the skyline) at the hall's front left corner.
  */
 export function grandMosque(k: Kit, w: number, d: number): void {
   const rnd = rng(1986), stone = "#dcc9a3", pale = "#e8dcc0", dark = "#c9b58c", teak = "#5a3a22", fl: Shape = { night: 0.2 };
@@ -466,13 +525,16 @@ export function grandMosque(k: Kit, w: number, d: number): void {
 
   // the minaret: square shaft, balcony, eight-sided upper stages, dome and crescent
   const mx = -s / 2 - 7, mz = zf - 5;
-  k.box(mx, 0, mz, 8, 6, 8, stone, fl);
-  k.box(mx, 6, mz, 6.2, 34, 6.2, pale, { night: 0.25 });
-  k.box(mx, 40, mz, 8.6, 1.4, 8.6, stone, { night: 0.3 });
-  stack(k, mx, 0, mz, [[41.4, 2.9, pale, { night: 0.25 }], [56, 2.7]], 8);
-  k.cyl(mx, 56, mz, 4, 1.2, stone, { seg: 8, night: 0.3 });
-  stack(k, mx, 0, mz, [[57.2, 2.1, pale, { night: 0.25 }], [65, 2, "#e9dfc6", { night: 0.25 }], [70.5, 0.25]], 8);
-  k.solid(mx, mz, 8, 8, 0, 40);
+  k.box(mx, 0, mz, 6.6, 4, 6.6, stone, fl);
+  k.box(mx, 4, mz, 4.8, 21, 4.8, pale, { night: 0.25 });
+  k.box(mx, 25, mz, 6.6, 1.1, 6.6, stone, { night: 0.3 });
+  stack(k, mx, 0, mz, [[26.1, 2.2, pale, { crown: 0.16 }], [35, 2.05]], 8);
+  k.cyl(mx, 35, mz, 3.1, 0.9, stone, { seg: 8, night: 0.3 });
+  stack(k, mx, 0, mz, [[35.9, 1.6, pale, { crown: 0.18 }], [40.5, 1.5, "#e9dfc6", { crown: 0.18 }], [44, 0.2]], 8);
+  k.solid(mx, mz, 6.6, 6.6, 0, 25);
+  // (floodlit after dark: a soft glow round the minaret's upper stages and the dome)
+  k.halo(mx, 37, mz, 16, "#ffe2b0", 0.4);
+  k.halo(0, hh + 14, hz, 40, "#ffe2b0", 0.3);
 
   k.lod(1);
   // the portico and the arcades
@@ -505,17 +567,17 @@ export function grandMosque(k: Kit, w: number, d: number): void {
   k.beam(0, hh + 18.7, hz, 0, hh + 22, hz, 0.3, "#d9aa2e");
   crescent(k, 0, hh + 22, hz, 1.1, "#e8bb3a", { night: 0.8, gloss: 0.6 });
   // the minaret's panels, lit balconies and crescent
-  faces(k, mx, mz, 6.2, 6.2, () => {
-    for (const y of [9, 20, 31]) {
-      panel(k, 0, y, 0.05, 2.4, 6.4, dark);
-      k.tri([-1.2, y + 6.4, 0.05], [1.2, y + 6.4, 0.05], [0, y + 8.2, 0.05], dark);
+  faces(k, mx, mz, 4.8, 4.8, () => {
+    for (const y of [6, 12.5, 19]) {
+      panel(k, 0, y, 0.05, 1.8, 3.8, dark);
+      k.tri([-0.9, y + 3.8, 0.05], [0.9, y + 3.8, 0.05], [0, y + 5, 0.05], dark);
     }
-    panel(k, 0, 40.2, 1.26, 8.6, 0.5, WARM, { night: 0.7 });
+    panel(k, 0, 25.15, 0.96, 6.6, 0.4, WARM, { night: 0.7 });
   });
-  stack(k, mx, 0, mz, [[56.3, 4.06, WARM, { night: 0.7 }], [56.8, 4.06]], 8);
-  stack(k, mx, 0, mz, [[60, 2.16, WARM, { night: 0.6 }], [63, 2.12]], 8);
-  k.beam(mx, 70.3, mz, mx, 72.2, mz, 0.25, "#d9aa2e");
-  crescent(k, mx, 72.2, mz, 0.9, "#e8bb3a", { night: 0.9, gloss: 0.6 });
+  stack(k, mx, 0, mz, [[35.2, 3.16, WARM, { night: 0.7 }], [35.6, 3.16]], 8);
+  stack(k, mx, 0, mz, [[37.5, 1.66, WARM, { night: 0.6 }], [39.5, 1.63]], 8);
+  k.beam(mx, 43.8, mz, mx, 45.2, mz, 0.22, "#d9aa2e");
+  crescent(k, mx, 45.2, mz, 0.7, "#e8bb3a", { night: 0.9, gloss: 0.6 });
   // the forecourt: paving bands, palms, the boundary wall and its gate
   const cw = 2 * ax - 6;
   for (let i = 1; i < 4; i++) slab(k, 0, 0.08, zf + pd + (cl - pd) * i / 4, cw, 0.8, "#c9a47c");
@@ -699,6 +761,8 @@ export function seifPalace(k: Kit, w: number, d: number): void {
   k.tri([-1.7, 5, tz + (wd + 3) / 2 + 0.05], [1.7, 5, tz + (wd + 3) / 2 + 0.05], [0, 7.2, tz + (wd + 3) / 2 + 0.05], WARM, { night: 0.6 });
   k.place(0, 0, tz + (wd + 3) / 2, 0, () => crenels(k, tw, 14, -0.05, trim));
   k.beam(0, 39.2, tz, 0, 42, tz, 0.22, gold, { gloss: 0.9 });
+  // (the floodlit clock tower and its gold dome after dark)
+  k.halo(0, 33, tz, 18, "#ffd890", 0.4);
 
   // the watch tower
   const wx = rx + 4.5, wz = Math.min(d / 2 - 7, zb + wd + rl + 5.5);
@@ -729,6 +793,99 @@ export function seifPalace(k: Kit, w: number, d: number): void {
   }
   k.lod(2);
   for (const sx of [-1, 1]) for (let i = 0; i < 2; i++) lampPost(k, sx * 4, cz - rl / 4 + i * rl / 2, 5, false, "#3f3a33");
+}
+
+// ---- Souq Sharq -------------------------------------------------------------------------------------
+
+/** A small motor launch afloat (7 m, bow to +x): y = 0 is the waterline. */
+function launch(k: Kit, col: string): void {
+  const hull = "#f2f1ec";
+  k.box(-0.6, -0.4, 0, 5.4, 1.3, 2.4, hull);
+  k.tri([2.1, -0.4, -1.2], [3.6, 0.9, 0], [2.1, 0.9, -1.2], hull);
+  k.tri([2.1, -0.4, 1.2], [2.1, 0.9, 1.2], [3.6, 0.9, 0], hull);
+  k.quad([2.1, 0.9, -1.2], [3.6, 0.9, 0], [2.1, 0.9, 1.2], [2.1, 0.9, -1.2], hull);
+  k.box(-0.6, 0.3, 0, 5.42, 0.25, 2.42, col);
+  k.box(-0.8, 0.9, 0, 2, 1, 1.9, "#e6e4dc");
+  k.box(-0.8, 1.2, 0, 2.02, 0.45, 1.92, "#33414d", { gloss: 0.8, night: 0.2 });
+}
+
+/**
+ * Souq Sharq (1998) in a lot w by d (about 100 by 44), its front (+z) on the sea: a long, low market
+ * hall in ochre render, arcaded on both long sides, with square wind towers (badgirs) along its
+ * roof, a palm promenade along the quay and, if `marina`, the marina's pontoons, dhows and launches
+ * out over the water in front (the sea a metre and a bit under the lot).
+ */
+export function souqSharq(k: Kit, w: number, d: number, marina = true): void {
+  const rnd = rng(1998), ochre = "#d9b47c", trim = "#c29660", roofc = "#cdbf9f", wood = "#6b4a2c";
+  const bl = Math.min(w - 10, 88), bd = Math.min(d - 18, 24), z0 = -d / 2 + 2 + bd / 2, h = 10, ad = 3.4, ah = 5.4;
+  const towers = [-36, -18, 0, 18, 36].filter(x => Math.abs(x) < bl / 2 - 4), water = -1.16;
+  k.lod(0);
+  slab(k, 0, 0.05, 0, w, d, "#d9cfb8");
+  k.box(0, 0, z0, bl, h, bd, ochre, { night: 0.1 });
+  k.box(0, h, z0, bl - 8, 0.6, bd - 6, roofc);
+  for (const sz of [-1, 1]) k.box(0, ah, z0 + sz * (bd / 2 + ad / 2), bl, 0.7, ad, trim);
+  k.solid(0, z0, bl, bd, 0, h);
+  // the wind towers, the middle one tallest (over the entrance)
+  for (const x of towers) {
+    const th = x === 0 ? 11 : 8;
+    k.box(x, h, z0, 4.6, th, 4.6, ochre, { night: 0.12 });
+    k.box(x, h + th, z0, 5.4, 0.6, 5.4, trim);
+    k.box(x, h + th + 0.6, z0, 3.2, 0.9, 3.2, ochre);
+  }
+  k.halo(0, h + 8, z0, 22, "#ffd9a0", 0.3);
+
+  k.lod(1);
+  for (const sz of [-1, 1]) k.place(0, 0, z0 + sz * (bd / 2 + ad), sz > 0 ? 0 : Math.PI, () => {
+    arcade(k, bl, ah, Math.round(bl / 4.4), ad, ochre, { door: wood, glow: 0.55, pier: 0.9 });
+    crenels(k, bl, ah + 0.7, -0.1, trim, 0.8);
+  });
+  // the upper floor's windows and the roof's parapet
+  faces(k, 0, z0, bl, bd, (len, side) => {
+    const n = Math.round(len / 4.4);
+    for (let i = 0; i < n; i++) {
+      const x = -len / 2 + (i + 0.5) * len / n, lit = rnd() < 0.5;
+      panel(k, x, 6.9, 0.05, 1.3, 2.1, lit ? WARM : "#5d4a36", lit ? { night: 0.55 } : undefined);
+      k.tri([x - 0.65, 9, 0.05], [x + 0.65, 9, 0.05], [x, 9.6, 0.05], side % 2 ? "#5d4a36" : trim);
+    }
+    crenels(k, len, h, 0.02, "#e6d6b6", 0.9);
+  });
+  // the wind towers' slatted openings, lit from inside after dark
+  for (const x of towers) {
+    const th = x === 0 ? 11 : 8;
+    faces(k, x, z0, 4.6, 4.6, () => {
+      for (let i = 0; i < 4; i++) panel(k, -1.5 + i, h + th - 4.6, 0.05, 0.45, 3.8, i % 2 ? "#4a3826" : WARM, i % 2 ? undefined : { night: 0.5 });
+    });
+  }
+  k.sign(0, h + 1.6, z0 + bd / 2 + 0.1, 9, 1.8, { ar: "سوق شرق", en: "Souq Sharq", style: "shop", bg: "#f3ead6", fg: "#3a6f9a" });
+  // the promenade along the quay
+  const qz = d / 2;
+  for (let i = 0; i < 9; i++) palm(k, -w / 2 + 8 + i * (w - 16) / 8, qz - 4, 7 + rnd() * 2.5, rnd, 6);
+  for (let i = 0; i < 6; i++) lampPost(k, -w / 2 + 14 + i * (w - 28) / 5, qz - 1.6, 4.6);
+  k.box(0, water - 0.5, qz - 0.6, w, -water + 0.6, 1.2, "#c9c2b0");
+  k.lod(2);
+  for (let i = 0; i < 12; i++) k.box(-w / 2 + 4 + i * (w - 8) / 11, 0, qz - 0.3, 0.25, 1, 0.25, "#8a8f92");
+
+  if (!marina) return;
+  // the marina: a pier out to sea, finger pontoons both sides, and the boats moored between them
+  const deck = water + 0.6, len = 48;
+  k.lod(0);
+  k.box(0, deck - 0.4, qz + len / 2, 4, 0.4, len, "#a8916f");
+  for (let f = 0; f < 4; f++) {
+    const fz = qz + 8 + f * 11;
+    for (const sx of [-1, 1]) k.box(sx * 9, deck - 0.35, fz, 14, 0.35, 1.8, "#b29b78");
+  }
+  // (two dhows on the outer berths, launches on the inner ones)
+  k.place(-10, water, qz + 8 + 3 * 11 + 5.4, 0, () => dhow(k));
+  k.place(11, water, qz + 8 + 3 * 11 + 5.4, Math.PI, () => dhow(k));
+  k.lod(1);
+  for (let f = 0; f < 3; f++) for (const sx of [-1, 1]) {
+    const fz = qz + 8 + f * 11 + 5.5;
+    if (rnd() < 0.8) k.place(sx * 8, water, fz - 1.8, sx > 0 ? Math.PI : 0, () => launch(k, ["#2f6fa8", "#b8402f", "#2f8f8a", "#d9a13a"][Math.floor(rnd() * 4)]!));
+    if (rnd() < 0.6) k.place(sx * 8.5, water, fz + 1.8, sx > 0 ? Math.PI : 0, () => launch(k, ["#2f6fa8", "#b8402f", "#2f8f8a"][Math.floor(rnd() * 3)]!));
+  }
+  k.lod(2);
+  for (let i = 0; i <= 8; i++) for (const sx of [-1, 1]) k.cyl(sx * 2.2, water - 1.5, qz + 3 + i * (len - 4) / 8, 0.22, deck - water + 2.4, "#7a6a55", { seg: 6 });
+  for (let i = 0; i < 6; i++) k.box(i % 2 ? 1.9 : -1.9, deck, qz + 6 + i * 8, 0.3, 1.1, 0.3, LAMP, { night: 1 });
 }
 
 // ---- the bay causeway ------------------------------------------------------------------------------
@@ -803,7 +960,7 @@ export function causewayPylon(k: Kit): void {
     k.beam(...p(i / 5), ...p((i + 1) / 5 + 0.004), 1.6 + i * 0.15, white, { ...fl, tall: 2.2 + i * 0.3 });
   }
   k.beam(-21.5, 11, -20, -21.5, 11, 20, 3.4, white, fl);
-  k.box(22, 150, 0, 1, 1, 1, RED, { always: 0.6 });
+  k.beacon(22, 150.4, 0);
   for (const sz of [-1, 1]) k.solid(-22, sz * 20, 9.5, 4.6, -8, 30);
   k.solid(64, 0, 3, 2.4, 18, 24);
 
@@ -937,6 +1094,7 @@ export const CATALOG: Record<string, (k: Kit) => void> = {
   grandMosque: k => grandMosque(k, 130, 110),
   nationalAssembly: k => nationalAssembly(k, 150, 90),
   seifPalace: k => seifPalace(k, 120, 60),
+  souqSharq: k => souqSharq(k, 100, 44),
   causewaySpan: k => causewaySpan(k, 160),
   causewayPylon,
   causewayMainSpan: k => { causewayPylon(k); causewaySpan(k, 360); },

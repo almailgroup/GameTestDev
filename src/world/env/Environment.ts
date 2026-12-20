@@ -331,6 +331,11 @@ export class Environment {
 
     // ---- what the world's materials hear of it ------------------------------------------------------
     ENV.night.value = this.night;
+    // (the towers' crown lights and beacons: on at 18:00, off at 05:30, by the clock)
+    const hr = this.timeOfDay;
+    ENV.crown.value = hr >= 12 ? smooth(17.84, 18, hr) : 1 - smooth(5.34, 5.5, hr);
+    // (and their glow on the clouds' undersides over the city: less of it through dust)
+    ENV.skylineGlow.value.w = ENV.crown.value * (1 - 0.5 * w.dust);
     ENV.time.value += dt;
     ENV.wet.value = w.wet;
     ENV.dust.value.set(w.windX / wl, w.windZ / wl, w.dust);

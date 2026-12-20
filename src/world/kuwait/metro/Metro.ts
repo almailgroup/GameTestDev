@@ -7,6 +7,7 @@ import * as shops from "../../kit/lib/commerce";
 import * as industry from "../../kit/lib/industry";
 import * as desert from "../../kit/lib/desert";
 import * as marks from "../../kit/lib/landmarks";
+import * as sky from "../../kit/lib/skyline";
 import { parked, VEHICLES } from "../../traffic/vehicles";
 import type { Road } from "../../traffic/roads";
 import { RoadGrid } from "../../traffic/roadnet";
@@ -36,6 +37,12 @@ const ASPHALT = "#47474a", ASPHALT_OLD = "#55534f", PAVING = "#c9c1b0", SHOULDER
 const VERGE = 2.5;
 const SAND_Y = 0.012, STREET_Y = 0.016, MAIN_Y = 0.018, ROAD_Y = 0.02, PAINT_Y = 0.03, PAVE_Y = 0.045;
 const DEG = Math.PI / 180;
+/** the old town's towers, by the name of the site settled for each (see landmarkSites, skylineMarks) */
+const SKYLINE: [string, (k: Kit) => void][] = [
+  ["nbk", sky.nbkTower], ["arraya", sky.arrayaTower], ["assima", sky.assimaTower], ["kipco", sky.kipcoTower],
+  ["crystal", sky.crystalTower], ["cbk", sky.centralBank], ["kia", sky.kiaTower], ["tijaria", sky.tijariaTower],
+  ["alshaya", sky.burjAlshaya], ["awadi", sky.darAlAwadi], ["jon", sky.alJonTower], ["panasonic", sky.panasonicTower],
+];
 /** an opening in a highway's median is this long either side of its middle, m */
 const U_GAP = 9;
 type Zone = "homes" | "shops" | "industry";
@@ -1014,6 +1021,9 @@ export class Metro {
     at("mosque", s => { marks.grandMosque(k, s.w, s.d); this.life.mosque(s.d); });
     at("seif", s => marks.seifPalace(k, s.w, s.d));
     at("assembly", s => marks.nationalAssembly(k, s.w, s.d));
+    // the skyline's towers (see kit/lib/skyline), and Souq Sharq with its marina if there's sea in front
+    for (const [name, build] of SKYLINE) at(name, () => build(k));
+    at("sharq", s => marks.souqSharq(k, s.w, s.d, this.map.coastAt(s.x + Math.sin(s.yaw) * (s.d / 2 + 30), s.z + Math.cos(s.yaw) * (s.d / 2 + 30)) < -8));
     // Souk Al-Mubarakiya: shaded alleys of stalls, and the grills at their end
     at("souq", s => {
       for (let i = 0; i < 4; i++) k.place(-6, 0, -16.5 + i * 11, 0, () => { shops.souqAlley(k, 40, 90 + i); this.life.alley(40); });
@@ -1037,6 +1047,7 @@ export class Metro {
     site(228, 28, 26, () => homes.glassTower(k, 28, 26, 26, 35));
     site(-286, 28, 26, () => homes.glassTower(k, 28, 26, 30, 36));
     site(-330, 34, 24, () => homes.ministry(k, 34, 24, 5, 37));
+    site(122, 90, 50, () => sky.jacc(k, 90, 50));
     this.spots.push({ name: "Bus station", x: x0 - 62, z: 640, heading: 0 });
   }
 
@@ -1054,6 +1065,8 @@ export class Metro {
     site(1990, -33, 180, 110, () => { shops.megaMall(k, 180, 110, 51); this.life.mall(110); }, "The mall");
     site(1915, -52, 128, 118, () => marks.waterTowers(k, 6, 52), "Water towers");
     site(1910, 50, 128, 118, () => marks.waterTowers(k, 6, 54));
+    site(1960, 4, 128, 118, () => marks.waterTowers(k, 9, 3));
+    site(2080, -12, 100, 90, () => marks.waterTowers(k, 4, 2));
     site(1870, -14, 46, 34, () => shops.gasStation(k, 44, 32, 1));
     site(1870, 22, 46, 34, () => shops.gasStation(k, 44, 32, 2));
     site(2010, 36, 54, 44, () => desert.camp(k, 50, 40, 54), "Desert camp");

@@ -4,6 +4,7 @@ import { hideNearTrees, plantTree } from "../env/treeSpots";
 import type { Road } from "../traffic/roads";
 import { onSite, settleLandmarks, type Site } from "./landmarkSites";
 import { inShaheedPark } from "./metro/places";
+import { skylineMarks } from "./skylineMarks";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { RayHit, RayProbe } from "../../engine/player/Mantle";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
@@ -41,6 +42,8 @@ interface Rect { x0: number; x1: number; z0: number; z1: number }
 interface Block { x: number; z: number; w: number; d: number; yaw: number; base: number; top: number; style: number; color: string }
 
 const FLOOR = 3.4;
+/** (the plain towers stay under the skyline's real ones: about 170 m as the real city goes, at the towers' scale) */
+const MAX_FLOORS = 30;
 const ROAD_Y = 0.02;
 /** the sidewalks', medians' and plots' height: a 15 cm kerb above the road */
 const KERB_Y = 0.17;
@@ -140,7 +143,7 @@ export class City {
       const big = /motorway|trunk/.test(rd.k), mid = /primary|secondary/.test(rd.k);
       if (pts.length > 1) this.roads.push({ pts, width: rd.w, lanes: Math.max(1, Math.round(rd.w / 3.6 / (rd.o ? 1 : 2))), oneWay: !!rd.o, kind: big ? "highway" : mid ? "main" : "street", speed: big ? 15 : mid ? 10 : 7, y: ROAD_Y });
     }
-    this.sites = settleLandmarks(data.landmarks, this.roads, map ? (x, z) => map.coastAt(x, z) : null);
+    this.sites = settleLandmarks({ ...data.landmarks, ...skylineMarks(data.rect) }, this.roads, map ? (x, z) => map.coastAt(x, z) : null);
     this.buildings(data, r);
     this.landmarks(data, r);
     for (const [x, z, kind] of data.palms) if (!Object.values(this.sites).some(s => onSite(s, x!, z!, 0, 1))) this.palms.push({ x: x!, y: PAVE_Y, z: z!, h: kind === 1 ? 4 + r() * 1.5 : 6.5 + r() * 3, kind: kind ?? 0 });
@@ -278,7 +281,7 @@ export class City {
     for (const [x, z, w, dd, yaw, floors, style, col] of d.buildings) {
       // (the landmarks have their own ground)
       if (Object.values(this.sites).some(s => onSite(s, x!, z!, Math.max(w!, dd!) * 0.4)) || inShaheedPark(x!, z!, Math.max(w!, dd!) * 0.5)) continue;
-      const b: Block = { x: x!, z: z!, w: w!, d: dd!, yaw: yaw!, base: 0, top: floors! * FLOOR + 1, style: style!, color: (style === 1 ? GLASS : RENDER)[col! % 8]! };
+      const b: Block = { x: x!, z: z!, w: w!, d: dd!, yaw: yaw!, base: 0, top: Math.min(floors!, MAX_FLOORS) * FLOOR + 1, style: style!, color: (style === 1 ? GLASS : RENDER)[col! % 8]! };
       this.blocks.push(b);
       this.solid(b.x, b.z, b.w, b.d, 0, b.top, b.yaw);
       if (b.style === 1 || b.top > 30) continue;
