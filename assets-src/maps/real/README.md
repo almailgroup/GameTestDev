@@ -1,0 +1,14 @@
+# Real-size Kuwait: source data
+
+All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open Database License
+(ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/).
+
+| File | What it is | Where it came from |
+|---|---|---|
+| `hotosm_kwt_roads_osm_gpkg.zip` | Every road in Kuwait (125,541 features: ways, plus traffic signals, motorway junctions, street lamps, crossings as points), GeoPackage, EPSG:4326 | HOT / oex export of OSM, snapshot 2026-11-03 (see README.txt inside) |
+| `osm-coast.json.gz` | `natural=coastline` ways (mainland and islands), with geometry | Overpass API, bbox 28.45,46.5,30.15,48.7, 2026-12-20 |
+| `osm-landuse.json.gz` | land use, parks, pitches, stadiums, mosques, schools, hospitals, fuel stations, parking, markets, malls, supermarkets (ways, with geometry) | Overpass API, same bbox and date |
+| `osm-waytags.json.gz` | the tags the road export lacks (`tunnel`, `junction`, `ref`, `maxspeed`) for every highway way that has one, by way id (join on the export's `id`, `way/<id>`) | Overpass API, same bbox and date |
+| `osm-places.json.gz` | city, town, suburb, village and island names (nodes) | Overpass API, same bbox and date |
+
+The game's real-size world is built from these by `tools/kuwait/build_streets.py`.
