@@ -3,6 +3,7 @@ import { lit } from "../env/shared";
 import { hideNearTrees, plantTree } from "../env/treeSpots";
 import type { Road } from "../traffic/roads";
 import { onSite, settleLandmarks, type Site } from "./landmarkSites";
+import { inShaheedPark } from "./metro/places";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { RayHit, RayProbe } from "../../engine/player/Mantle";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
@@ -276,7 +277,7 @@ export class City {
     const q = new THREE.Quaternion();
     for (const [x, z, w, dd, yaw, floors, style, col] of d.buildings) {
       // (the landmarks have their own ground)
-      if (Object.values(this.sites).some(s => onSite(s, x!, z!, Math.max(w!, dd!) * 0.4))) continue;
+      if (Object.values(this.sites).some(s => onSite(s, x!, z!, Math.max(w!, dd!) * 0.4)) || inShaheedPark(x!, z!, Math.max(w!, dd!) * 0.5)) continue;
       const b: Block = { x: x!, z: z!, w: w!, d: dd!, yaw: yaw!, base: 0, top: floors! * FLOOR + 1, style: style!, color: (style === 1 ? GLASS : RENDER)[col! % 8]! };
       this.blocks.push(b);
       this.solid(b.x, b.z, b.w, b.d, 0, b.top, b.yaw);
