@@ -3,6 +3,7 @@ import { lit } from "../env/shared";
 import { hideNearTrees, plantTree, TREE_OFFSET_SCALE, type TreeKind } from "../env/treeSpots";
 import { placeProp, PROP_KINDS, type PropKind } from "../env/propSpots";
 import { plantFlag } from "../env/flagSpots";
+import { placeSound, type SoundKind } from "../env/soundSpots";
 
 /**
  * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
@@ -303,6 +304,13 @@ export class Kit {
     if (!this.planting) return;
     const w = this.toWorld(x, y, z);
     plantFlag({ x: w.x, y: w.y, z: w.z, off, len, owner: this.group });
+  }
+
+  /** Something heard at (x, y, z) of the current frame (a fire pit, a generator, a souq's talk): written down for the soundscape. */
+  sound(kind: SoundKind, x: number, y: number, z: number): void {
+    if (!this.planting) return;
+    const w = this.toWorld(x, y, z);
+    placeSound({ kind, x: w.x, y: w.y, z: w.z });
   }
 
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */

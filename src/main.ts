@@ -46,6 +46,9 @@ import { measureRefresh, qualityFor, ResolutionScaler, touchFirst } from "./engi
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
 import { LOD_RANGE } from "./world/kit/Kit";
+import { Soundscape } from "./engine/audio/Soundscape";
+import { urbanity } from "./engine/audio/places";
+import { createSoundTools } from "./playground/ui/soundtools";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -248,6 +251,14 @@ async function start(): Promise<void> {
   document.body.classList.add("has-minimap");
   // on a touch screen: the stick, the buttons, and the playtest panel over the game when asked for
   const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
+  // the soundscape: the wind, the highways, the city's hum, the souq, the sea, the camps (K, or the speaker on a phone, turns it off)
+  const sound = new Soundscape({
+    roads: allRoads, traffic, hangouts: metro?.hangouts, floorAt,
+    coastAt: (x, z) => (inCityAt(x, z) ? cityGround?.coastAt(x, z) : kuwait?.coastAt(x, z)) ?? 1e4,
+    urbanAt: urbanity(cityGround ? { x0: cityGround.info.x0, z0: cityGround.info.z0, size: cityGround.size } : null, planned.plan?.towns ?? []),
+  });
+  sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
+  if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   const physicsView = new PhysicsView(scene);
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
   const phone = new Phone(scene, stage);
@@ -358,7 +369,7 @@ async function start(): Promise<void> {
     newCrowd() { choose(player.character, null); crowdSeed++; crowd.fill(crowd.people.length || 30, crowdSeed); panel.setLinedUp(false); },
     lineUp() { crowd.lineUp(); panel.setLinedUp(crowd.linedUp); },
     backToYou() { choose(player.character, null); },
-  }, [createSkyTools(env), ...tools.sections]);
+  }, [createSkyTools(env), createSoundTools(sound), ...tools.sections]);
 
   const showChosen = () => {
     // (the panel's clip choice starts again with whoever it shows)
@@ -485,7 +496,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, sound });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -681,6 +692,7 @@ async function start(): Promise<void> {
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach);
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    sound.update(real, camera, env, paused);
     traffic?.update(animDt, p);
     cabs?.update(animDt, camera);
     signalLamps?.update();

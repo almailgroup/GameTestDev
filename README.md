@@ -150,6 +150,16 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     clouds and their shadows on the ground, and every light in the city. Weather is clear summer,
     a winter rain front or a dust storm (toz). The panel's "Sky and weather" section sets the hour,
     the day's length and the weather; so does the address: `?time=18.2&weather=toz&day=0`.
+  - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
+    Soft wind over the city's concrete, fuller over the sand (with a thin whistle over the dunes,
+    and a roar in a dust storm); the ring roads' distant tyre hum, heaviest in the morning and
+    afternoon rushes, lighter in the midday heat, busy again late at night, and the cars going by
+    close; the city's own hum, loudest late at night along the commercial strips and lowest before
+    dawn; Souq Al-Mubarakiya's talk in its alleys and its grill sizzling; waves lapping at the Gulf
+    Road seawall; and at the winter camps a diesel generator now and then and the fire pits
+    crackling after dark. Each is heard from its side. `K` (or the speaker in a phone's top bar, or
+    the panel's "Sound" section) turns it off and on; it starts with your first click, tap or key
+    (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.
 - **Driveable vehicles** (`src/engine/vehicle/`, `src/playground/drive/`): SUVs, pickups, saloons
   and taxis parked by the start and by every place on the list, and quads and dune buggies at the
   desert camps; `B` brings one alongside anywhere. They're Jolt's own wheeled vehicles (sprung
@@ -184,6 +194,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `1`–`8` | Go to a place in Kuwait City |
 | `R` | Back to the start |
 | `V` | Physics view |
+| `K` | Sound off / on (kept for next time; `?sound=0` in the address starts without it) |
 | `P` / `.` | Pause / step one frame |
 | `H` | Hide the controls help |
 | `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
@@ -210,7 +221,7 @@ You stay visible in the seat through the tinted glass, both hands on the wheel a
 | Jump, Punch, Crouch | Buttons at the bottom right; **Get in** appears beside a parked vehicle |
 | Steering wheel | While driving, bottom left: put a thumb anywhere on the left and turn it round (up to 120° each way); it springs back straight when you let go |
 | Brake and Gas pedals, Handbrake, Get out | Replace the on-foot buttons while driving |
-| Top bar | Map, Phone, Car (bring a vehicle), Fly, Pause, full screen, ⚙ for the tuning panel, and the frame rate against the screen's refresh |
+| Top bar | Map, Phone, Car (bring a vehicle), Fly, Pause, full screen, the speaker (sound off / on), ⚙ for the tuning panel, and the frame rate against the screen's refresh |
 
 The phone and map screens get their own arrow pad and OK/Back buttons, and flying gets Up, Down, Fast and Land.
 
@@ -282,6 +293,7 @@ Then open <http://localhost:5181>.
 | `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
+| `src/engine/audio/` | The soundscape: what's heard where and when (`mix.ts`, `places.ts`, pure), played in Web Audio (`Soundscape.ts`); the builders write down where the fires, generators, grills and the souq's talk are (`src/world/env/soundSpots.ts`) |
 | `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights, the trees close by (`Trees.ts`, `treeSpots.ts`), the props close by (`Props.ts`, `propSpots.ts`) |
 | `src/world/kit/` | The building kit (`Kit.ts`) and the pieces made with it (`lib/`): homes, shops, landmarks, props, industry, desert |
 | `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
@@ -295,6 +307,7 @@ Then open <http://localhost:5181>.
 | `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/vehicles/` | The Cybertruck (CC BY 4.0, see its `CREDITS.md`) |
+| `public/assets/audio/` | Four short sound loops: the souq's talk, the grill, waves on a seawall, a fire (CC0, see its `CREDITS.md`) |
 
 Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).
 
@@ -348,3 +361,15 @@ The driveable Cybertruck (`public/assets/vehicles/cybertruck.glb`) is made from
 joined by material, one wheel kept for all four; in the game the driver's door is cut out of the
 body and a cabin built inside. The credit line is also in
 [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).
+
+The sound loops (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
+all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given
+anyway). Modified: mixed to mono, loudness-normalised, cut to seamless loops, re-encoded as Opus and AAC.
+
+- "SouqWaqif.wav" (<https://freesound.org/people/polymorpheva/sounds/666714/>) by [polymorpheva](https://freesound.org/people/polymorpheva/): Souq Waqif, Doha
+- "Sizzling Steaks on a Gas Grill" (<https://freesound.org/people/Urkki69/sounds/587177/>) by [Urkki69](https://freesound.org/people/Urkki69/)
+- "bubble lapping wave on concrete pier" (<https://freesound.org/people/bruno.auzet/sounds/838025/>) by [bruno.auzet](https://freesound.org/people/bruno.auzet/)
+- "Fire Crackling 01.wav" (<https://freesound.org/people/kingsrow/sounds/181563/>) by [kingsrow](https://freesound.org/people/kingsrow/)
+
+The wind, the traffic, the city's hum and the generators are synthesised. The details are in
+[`public/assets/audio/CREDITS.md`](public/assets/audio/CREDITS.md).
