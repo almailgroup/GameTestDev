@@ -124,7 +124,7 @@ export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1) {
   kerbs(cs, o, lod);
   if (!lod) raisedSides(side.set, side.items, o, env.mobile);
   bridges(lay, surf, cs, env.ground, o, lod);
-  walls(lay, surf, cs, env.ground, o);
+  walls(lay, surf, cs, env.ground, o, side.set);
   barriers(lay, surf, o, lod);
   return { lay, surf, marks, chains: cs, side, solids: o };
 }

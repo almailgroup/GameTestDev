@@ -180,10 +180,25 @@ function piers(rd: Rd, s0: number, s1: number, g: (x: number, z: number) => numb
 }
 
 /** an underpass's retaining walls: from the road up past the ground, a parapet's height over it (and under a road crossing it, up to that road's deck) */
-export function walls(lay: Layout, surf: Surface, cs: Chain[], ground: (x: number, z: number) => number, o: Solids): void {
+export function walls(lay: Layout, surf: Surface, cs: Chain[], ground: (x: number, z: number) => number, o: Solids, over?: FragSet): void {
   const set = surf.set, buf: number[] = [];
-  for (const c of cs) {
-    if (c.kind !== "wall") continue;
+  for (const c0 of cs) {
+    if (c0.kind !== "wall") continue;
+    // (every 4 m at most: the wall's top follows what's over it)
+    const c = { ...c0, pts: [] as V3[], nrm: [] as [number, number][] };
+    {
+      const n0 = c0.pts.length, m0 = c0.closed ? n0 : n0 - 1;
+      for (let k = 0; k < m0; k++) {
+        const a = c0.pts[k]!, b = c0.pts[(k + 1) % n0]!, na = c0.nrm[k]!, nb = c0.nrm[(k + 1) % n0]!;
+        const q = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4));
+        for (let u = 0; u < q; u++) {
+          const f = u / q;
+          c.pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+          c.nrm.push(u ? [na[0] + (nb[0] - na[0]) * f, na[1] + (nb[1] - na[1]) * f] : na);
+        }
+      }
+      if (!c0.closed) { c.pts.push(c0.pts[n0 - 1]!); c.nrm.push(c0.nrm[n0 - 1]!); }
+    }
     const n = c.pts.length, m = c.closed ? n : n - 1;
     const tops = c.pts.map((p, k) => {
       const nn = c.nrm[k]!, x = p[0] + nn[0] * 0.2, z = p[1] + nn[1] * 0.2;
@@ -192,6 +207,12 @@ export function walls(lay: Layout, surf: Surface, cs: Chain[], ground: (x: numbe
         const fr = set.frags[f]!;
         if (fr.y0 - H.road < p[2] + 3) continue;
         if (inside(fr.p, x, z, -0.6)) top = Math.min(top, sampleAt(fr.p, x, z, 2) - H.road - H.deck);
+      }
+      // (and under what's laid over a tunnel: a roundabout's island, pavements)
+      if (over) for (const f of over.near({ x0: x - 0.5, z0: z - 0.5, x1: x + 0.5, z1: z + 0.5 }, buf)) {
+        const fr = over.frags[f]!;
+        if (fr.y0 < p[2] + 3) continue;
+        if (inside(fr.p, x, z, -0.6)) top = Math.min(top, sampleAt(fr.p, x, z, 2) - 0.4);
       }
       return top;
     });
@@ -204,6 +225,18 @@ export function walls(lay: Layout, surf: Surface, cs: Chain[], ground: (x: numbe
       o.big.quad([b[0] + nb[0] * 0.4, Math.min(gb, tb), b[1] + nb[1] * 0.4], [a[0] + na[0] * 0.4, Math.min(ga, ta), a[1] + na[1] * 0.4], [a[0] + na[0] * 0.4, ta, a[1] + na[1] * 0.4], [b[0] + nb[0] * 0.4, tb, b[1] + nb[1] * 0.4], C.wall);
       physWall(o.phys, a[0], a[1], a[2], ta, b[0], b[1], b[2], tb);
     }
+  }
+  // (over a tunnel, what's laid on its roof has an underside: the tunnel's ceiling)
+  if (over) for (const f of over.frags) {
+    let under = false;
+    for (const g of set.near(f.box, buf)) {
+      const r = set.frags[g]!;
+      if (surf.items[r.item]!.seg !== Seg.Cut || r.y1 > f.y0 - 3) continue;
+      if (r.box.x0 < f.box.x1 && r.box.x1 > f.box.x0 && r.box.z0 < f.box.z1 && r.box.z1 > f.box.z0) { under = true; break; }
+    }
+    if (!under) continue;
+    const v = f.p.v, n = v.length / S, dy = 0.6;
+    for (let i = 1; i + 1 < n; i++) o.big.tri([v[0]!, v[2]! - dy, v[1]!], [v[i * S]!, v[i * S + 2]! - dy, v[i * S + 1]!], [v[(i + 1) * S]!, v[(i + 1) * S + 2]! - dy, v[(i + 1) * S + 1]!], C.concreteDark);
   }
   // (the road at the cutting's bottom, for the physics too: in case the ground's grid is coarser than the cutting)
   for (const f of set.frags) {
