@@ -25,12 +25,12 @@ export function signOutline(shape: RoadSignShape, w: number, h: number): [number
 }
 
 /**
- * Where a sign's picture is in the Kit's sign picture (`atlas` px square, the strip along its
- * bottom): u0, v0, u1, v1 (v up, as three.js reads a canvas).
+ * Where a sign's picture is in the Kit's sign picture (`atlas` px wide, `high` px high, the strip
+ * along its bottom): u0, v0, u1, v1 (v up, as three.js reads a canvas).
  */
-export function signUV(id: RoadSignId, atlas: number): [number, number, number, number] {
-  const s = ROAD_SIGNS[id], top = atlas - ROAD_SIGN_STRIP.h;
-  return [s.x / atlas, 1 - (top + s.y + s.ph) / atlas, (s.x + s.pw) / atlas, 1 - (top + s.y) / atlas];
+export function signUV(id: RoadSignId, atlas: number, high = atlas): [number, number, number, number] {
+  const s = ROAD_SIGNS[id], top = high - ROAD_SIGN_STRIP.h;
+  return [s.x / atlas, 1 - (top + s.y + s.ph) / high, (s.x + s.pw) / atlas, 1 - (top + s.y) / high];
 }
 
 /** what kind of road a speed limit's for */

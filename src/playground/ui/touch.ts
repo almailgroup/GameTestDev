@@ -20,6 +20,8 @@ export interface TouchState {
   map: boolean;
   hover: boolean;
   paused: boolean;
+  /** photo mode is on */
+  photo?: boolean;
 }
 
 /** how far the stick's knob goes from its middle, CSS px */
@@ -85,10 +87,11 @@ export function onStickSide(x: number, width: number): boolean {
   return x < width * 0.45;
 }
 
-type Mode = "walk" | "drive" | "phone" | "map" | "hover";
+type Mode = "walk" | "drive" | "phone" | "map" | "hover" | "photo";
 
 export function modeOf(s: TouchState): Mode {
   if (s.map) return "map";
+  if (s.photo) return "photo";
   if (s.hover) return "hover";
   if (s.phone) return "phone";
   if (s.driving) return "drive";
@@ -143,6 +146,10 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
     { label: "Fast", key: "ShiftLeft", hold: true },
     { label: "Land", key: "Enter", cls: "accent" },
   ],
+  photo: [
+    { label: "Up", key: "Space", hold: true },
+    { label: "Down", key: "KeyC", hold: true },
+  ],
   map: [],
 };
 
@@ -152,6 +159,7 @@ const TOP: { label: string; title: string; key: string; modes: Mode[] }[] = [
   { label: "Phone", title: "Phone", key: "KeyM", modes: ["walk", "phone"] },
   { label: "Car", title: "Bring a vehicle", key: "KeyB", modes: ["walk"] },
   { label: "Fly", title: "Hover over the map", key: "KeyO", modes: ["walk", "drive", "hover"] },
+  { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "photo"] },
   { label: "Pause", title: "Pause", key: "KeyP", modes: ["walk", "drive"] },
 ];
 

@@ -11,6 +11,13 @@ import * as THREE from "three";
  */
 export const ENV = {
   night: { value: 0 },
+  /**
+   * 0 … 1: the towers' crown lights, their LED strips and aviation beacons. On from 18:00 to 05:30 by
+   * the clock (see Environment), whatever the sky: the city switches them on at a set hour.
+   */
+  crown: { value: 0 },
+  /** the towers' lights on the clouds' undersides: x, z the skyline's middle; z its reach (m); w how bright (0 … 1) */
+  skylineGlow: { value: new THREE.Vector4(15010, -80, 1300, 0) },
   time: { value: 0 },
   wet: { value: 0 },
   /** the clouds' coverage map (tileable; R: low, soft shapes), and how it lies over the ground */
@@ -28,7 +35,7 @@ export const ENV = {
 };
 
 const PARS = /* glsl */ `
-  uniform float uEnvNight, uEnvTime, uEnvWet, uEnvHeat;
+  uniform float uEnvNight, uEnvCrown, uEnvTime, uEnvWet, uEnvHeat;
   uniform vec3 uEnvDust;
   uniform sampler2D uWeatherTex;
   uniform vec4 uCloudMap;
@@ -49,10 +56,13 @@ export interface LitOptions {
   wet?: boolean;
   /** its own glow (the material's `emissive`) is a lamp's: lit at night only */
   lamp?: boolean;
+  /** (with `kit`) its night glow is a tower's crown lights: on by the clock (ENV.crown), crisp and bright */
+  crown?: boolean;
 }
 
 function bind(sh: { uniforms: Record<string, THREE.IUniform> }): void {
   sh.uniforms.uEnvNight = ENV.night;
+  sh.uniforms.uEnvCrown = ENV.crown;
   sh.uniforms.uEnvTime = ENV.time;
   sh.uniforms.uEnvWet = ENV.wet;
   sh.uniforms.uWeatherTex = ENV.weatherTex;
@@ -88,7 +98,14 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
         { float ecs = envCloudShade(vEnvWP);
           reflectedLight.directDiffuse *= ecs; reflectedLight.directSpecular *= ecs; }`);
-    if (o.kit) {
+    if (o.kit && o.crown) {
+      // (a crown's LED strips: lit by the clock, at full strength straight away, a touch over white so they read through the haze)
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, vFx.y);")
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          { float eg = vFx.x <= 0.502 ? vFx.x * 2.0 * uEnvCrown : (vFx.x - 0.5) * 2.0;
+            totalEmissiveRadiance += diffuseColor.rgb * eg * 3.4; }`);
+    } else if (o.kit) {
       sh.fragmentShader = sh.fragmentShader
         // gloss: glass and polished metal (the vertex says how much)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, vFx.y);")
@@ -124,7 +141,7 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
             outgoingLight = mix(outgoingLight, uEnvSky * 1.25, saturate(mir)); }`);
     }
   };
-  m.customProgramCacheKey = () => `${key.call(m)}|env${o.kit ? "k" : ""}${o.wet ? "w" : ""}${o.lamp ? "l" : ""}`;
+  m.customProgramCacheKey = () => `${key.call(m)}|env${o.kit ? "k" : ""}${o.crown ? "c" : ""}${o.wet ? "w" : ""}${o.lamp ? "l" : ""}`;
   m.needsUpdate = true;
   return m;
 }

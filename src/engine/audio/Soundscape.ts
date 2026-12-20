@@ -14,7 +14,7 @@ import { Density, nearestOf, SegmentIndex } from "./places";
  * grill, the waves and the fire are short CC0 recordings (public/assets/audio, see its CREDITS.md).
  * Where each is heard from and how loud is worked out ~15 times a second (`mix.ts`, pure); each
  * sound is panned to its side of the camera. A browser only lets sound start after a tap or a key,
- * so it waits for the first. K (or the speaker in the phone's top bar) turns it off and on, kept on
+ * so it waits for the first. N (or the speaker in the phone's top bar) turns it off and on, kept on
  * this device; it fades down while the game is paused and stops while the page is hidden.
  */
 
@@ -95,9 +95,9 @@ export class Soundscape {
     // the first tap or key lets sound start (and wakes it after the system stopped it, as iOS does for a call)
     const wake = () => { if (this.on) this.start(); };
     for (const ev of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) window.addEventListener(ev, wake, { capture: true, passive: true });
-    // K turns it off and on (a key handler of its own: a key press is what lets a browser start sound)
+    // N turns it off and on (a key handler of its own: a key press is what lets a browser start sound)
     window.addEventListener("keydown", e => {
-      if (e.code !== "KeyK" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code !== "KeyN" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       this.toggle();

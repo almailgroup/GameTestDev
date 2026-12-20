@@ -27,12 +27,14 @@ import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { loadCybertruck } from "./world/traffic/cybertruck";
 import { Flags } from "./world/env/Flags";
+import { SkyLights } from "./world/env/SkyLights";
 import { Minimap } from "./playground/ui/Minimap";
 import { Metro } from "./world/kuwait/metro/Metro";
 import { levelOutskirts, Outskirts, PENS, SITES } from "./world/kuwait/Outskirts";
 import { Failaka, levelFailaka } from "./world/kuwait/Failaka";
 import { Ferry } from "./playground/world/ferry";
 import { Country } from "./world/kuwait/country/Country";
+import { heritageCountry, levelHeritage } from "./world/kuwait/heritage";
 import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
@@ -52,6 +54,7 @@ import { classifyRoads, Life } from "./world/life/Life";
 import { Soundscape } from "./engine/audio/Soundscape";
 import { urbanity } from "./engine/audio/places";
 import { createSoundTools } from "./playground/ui/soundtools";
+import { createActivities } from "./playground/challenges/activities";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -121,6 +124,7 @@ async function start(): Promise<void> {
   // (drawn 40 times smaller) is laid 10 times larger round it, so the two meet at the same scale and
   // the city's highways run on out over the desert to the towns and the borders.
   levelOutskirts();
+  levelHeritage();
   levelFailaka();
   const cityGround = await KuwaitMap.load(scene, world, renderer, "city-ground");
   KuwaitMap.inset = cityGround;
@@ -145,7 +149,7 @@ async function start(): Promise<void> {
   /** the bare ground's height anywhere: the city's own inside its square, the country's round it */
   const terrainAt = (x: number, z: number) => (cityGround?.contains(x, z) ? cityGround.heightAt(x, z) : kuwait ? kuwait.heightAt(x, z) : 0);
   const country = kuwait && planned.plan ? new Country(scene, planned.plan, terrainAt,
-    (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV) : null;
+    (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV, heritageCountry(kuwait, planned.plan)) : null;
   // every road, split at its junctions: what traffic drives on, and what the mini map draws and finds the way along
   const allRoads = splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]);
   const traffic = metro || country ? new Traffic(scene, allRoads, {
@@ -155,7 +159,7 @@ async function start(): Promise<void> {
   }) : null;
   // (the lit lamp of every traffic light: each pole shows what the traffic facing it is to do)
   const signalLamps = traffic ? new SignalLamps(scene, [...(metro?.signalHeads ?? []), ...(country?.signalHeads ?? [])], (x, z, heading) => traffic.signalAt(x, z, heading)) : null;
-  const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r, site) => !!country?.onRoad(x, z, r, 1, site ? country.trackTo(site) : -1)) : null;
+  const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r, site) => !!country?.onRoad(x, z, r, 1, site ? country.trackTo(site) : -1) || !!country?.onSite(x, z, r)) : null;
   if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   // Failaka Island's old town (its heritage village, its ruins, its beach, the ferry's pier)
   const failaka = kuwait ? new Failaka(scene, kuwait, world) : null;
@@ -183,7 +187,7 @@ async function start(): Promise<void> {
   if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (country) {
     lamps.add(country.lamps, terrainAt);
-    for (const s of country.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, terrainAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
+    for (const s of country.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, Math.max(terrainAt(s.x, s.z), s.y ?? -Infinity) + 0.4, s.z), heading: s.heading });
   }
   // The ground under a point, and what a ray meets: the city's (its buildings, kerbs and paving)
   // inside its own area, the country's ground outside it (the city knows nothing of that, so out
@@ -338,6 +342,8 @@ async function start(): Promise<void> {
   const flag = new Flag(scene, world, course.flagAt.clone(), settings.flag);
   // (and every other flag of Kuwait, waving in the same wind)
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
+  // (the towers' aviation beacons and the glow round their lit crowns, after dark)
+  const skyLights = new SkyLights(scene);
   /**
    * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
    * moving), or from the camera, where it's looking (at crates, at people).
@@ -533,8 +539,17 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, sound, ferry, failaka, floods, ambient });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights });
+  // the driving challenges, the viewpoints, photo mode, and the pause menu that holds them
+  const acts = createActivities({
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt, terrainAt,
+    dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
+    roads: allRoads, sites: course.sites,
+    marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [], marks: course.marks ?? null },
+    busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
+    country: kuwait, city: cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.size] : undefined,
+  });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -551,6 +566,7 @@ async function start(): Promise<void> {
     const real = timer.getDelta();
     const raw = Math.min(real, 0.1);
     input.poll();
+    acts.early(raw);
     // a button that closes a menu (A picks a place on the map or lands from hover mode, B backs out
     // of them or the phone) isn't also the game's this frame: no jump, no stumble on the way out
     const menuWas = !!mapScreen?.open || !!hover?.active || phone.out;
@@ -597,10 +613,10 @@ async function start(): Promise<void> {
       }
     }
     const hovering = !!hover?.active;
-    const game = input.gameplay && !phone.out && !mapScreen?.open && !hovering && !menuWas;
+    const game = input.gameplay && !phone.out && !mapScreen?.open && !hovering && !menuWas && !acts.photoOn;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     // the tool keys (and their controller buttons): the game's, not the map's or hover mode's
-    const world3d = !mapScreen?.open && !hovering && !phone.out;
+    const world3d = !mapScreen?.open && !hovering && !phone.out && !acts.photoOn;
     // getting in and out of vehicles (and bringing one)
     const riding = !!ferry?.riding;
     drive.update(raw, game && !paused && !riding, phone.out || phone.shown);
@@ -619,7 +635,10 @@ async function start(): Promise<void> {
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);
-    if (hovering) {
+    if (acts.photoOn) {
+      acts.photo.update(raw, ctl);
+      if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
+    } else if (hovering) {
       hover!.update(raw, ctl, input);
       player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     } else if (!drive.steer(ctl, paused || !game)) {
@@ -657,9 +676,9 @@ async function start(): Promise<void> {
       if (mapScreen && minimap.destination === null && mapScreen.dest) mapScreen.dest = null;
       // (on a phone, the steering wheel has the corner while driving: the map sits above it)
       minimap.el.classList.toggle("above-wheel", drive.driving);
-      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out);
+      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out && !acts.photoOn);
     }
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused, photo: acts.photoOn });
     scaler.update(real);
     // landing hard thumps the controller
     if (player.lastLanding !== lastLanding) {
@@ -704,6 +723,7 @@ async function start(): Promise<void> {
     ferry?.pose(animDt);
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
+    acts.frame(raw, paused, timer.getElapsed());
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
@@ -720,6 +740,7 @@ async function start(): Promise<void> {
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
     if (!drive.view(raw)) follow.update(raw, p, player.params.height / 100, course.solids, floorAt);
     if (hover?.active) hover.apply(camera);
+    acts.photo.apply(camera);
     // High over the map the near edge of the view moves out with the height (the roads lie 2 cm
     // over the ground: from up there the two flicker through each other otherwise), and the haze
     // moves back (or the city whites out from a kilometre up).
@@ -767,8 +788,10 @@ async function start(): Promise<void> {
     trees.update(camera);
     props.update(camera);
     flags.update(camera, animDt);
+    skyLights.update(camera, renderer.domElement.height);
     env.render(real);
     renderer.render(scene, camera);
+    acts.photo.afterRender();
     input.endFrame();
 
     frames++;
