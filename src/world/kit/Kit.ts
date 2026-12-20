@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { lit } from "../env/shared";
 import { hideNearTrees, plantTree, TREE_OFFSET_SCALE, type TreeKind } from "../env/treeSpots";
 import { placeProp, PROP_KINDS, type PropKind } from "../env/propSpots";
+import { plantFlag } from "../env/flagSpots";
 
 /**
  * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
@@ -290,6 +291,18 @@ export class Kit {
     this.propAt = [w.x, w.y, w.z, PROP_KINDS[kind].range];
     try { build(); }
     finally { this.propAt = null; }
+  }
+
+  /**
+   * A flag of Kuwait flying from a pole whose axis is at (x, z) of the current frame, the top of the
+   * flag's hoist at height y: `len` long along the fly (half as high), its hoist `off` from the axis
+   * (the pole's radius). It's written down for the flag layer, which draws it waving downwind in the
+   * same wind as Safat's flag; the builder draws only the pole.
+   */
+  flag(x: number, y: number, z: number, len: number, off = 0.05): void {
+    if (!this.planting) return;
+    const w = this.toWorld(x, y, z);
+    plantFlag({ x: w.x, y: w.y, z: w.z, off, len, owner: this.group });
   }
 
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */

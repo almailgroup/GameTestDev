@@ -476,21 +476,12 @@ export function bench(k: Kit): void {
   k.solid(0, 0, 1.8, 0.5, 0, 0.47);
 }
 
-/** A flagpole `h` metres tall flying Kuwait's flag towards +x. */
+/** A flagpole `h` metres tall flying Kuwait's flag, waving downwind (the flag layer draws it). */
 export function flagpole(k: Kit, h: number): void {
-  const r0 = 0.05 + h * 0.006, L = Math.max(1.2, Math.min(9, h * 0.3)), H = L / 2, y0 = h - 0.15 - H;
-  const xs = [0, L / 4, L * 0.62, L].map(v => v + r0 * 0.6 + 0.03), zs = [0, 0.02 * L, -0.05 * L, 0.04 * L];
-  const p = (c: number, v: number): P => [xs[c]!, y0 + v * H, zs[c]!], o = { both: true };
+  const r0 = 0.05 + h * 0.006, L = Math.max(1.2, Math.min(9, h * 0.3));
   k.lod(1);
   tube(k, [0, 0, 0], r0, [0, h, 0], r0 * 0.55, "#d9dcdc", 6);
-  k.quad(p(0, 0), p(1, 1 / 3), p(1, 2 / 3), p(0, 1), "#15171a", o);
-  k.tri(p(0, 1), p(1, 2 / 3), p(1, 1), "#0b7a3e", o);
-  k.tri(p(0, 0), p(1, 0), p(1, 1 / 3), "#c8202f", o);
-  for (let c = 1; c < 3; c++) {
-    k.quad(p(c, 2 / 3), p(c + 1, 2 / 3), p(c + 1, 1), p(c, 1), "#0b7a3e", o);
-    k.quad(p(c, 1 / 3), p(c + 1, 1 / 3), p(c + 1, 2 / 3), p(c, 2 / 3), "#f4f2ec", o);
-    k.quad(p(c, 0), p(c + 1, 0), p(c + 1, 1 / 3), p(c, 1 / 3), "#c8202f", o);
-  }
+  k.flag(0, h - 0.15, 0, L, r0 * 0.6 + 0.03);
   k.lod(2);
   tube(k, [0, h, 0], r0 * 0.9, [0, h + r0 * 3, 0], 0, "#c9a24a", 6, { gloss: 0.6 });
   k.box(0, 0, 0, r0 * 6, 0.3, r0 * 6, CONC);

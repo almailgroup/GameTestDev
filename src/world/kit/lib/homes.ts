@@ -220,15 +220,6 @@ function diamond(k: Kit, x: number, y: number, z: number, s: number, col: string
   k.quad([x - s, y, z], [x, y - s * 1.4, z], [x + s, y, z], [x, y + s * 1.4, z], col);
 }
 
-/** Kuwait's flag, flying from (x, y, z) towards +x. */
-function flag(k: Kit, x: number, y: number, z: number, len: number): void {
-  const h = len / 2, t = len / 4, o = { both: true };
-  k.quad([x, y, z], [x + t, y + h / 3, z], [x + t, y + 2 * h / 3, z], [x, y + h, z], "#111111", o);
-  k.quad([x + t, y + 2 * h / 3, z], [x + len, y + 2 * h / 3, z], [x + len, y + h, z], [x, y + h, z], "#0a7a3e", o);
-  k.quad([x + t, y + h / 3, z], [x + len, y + h / 3, z], [x + len, y + 2 * h / 3, z], [x + t, y + 2 * h / 3, z], "#f4f4f0", o);
-  k.quad([x, y, z], [x + len, y, z], [x + len, y + h / 3, z], [x + t, y + h / 3, z], "#c8152b", o);
-}
-
 // ---- the villa ----------------------------------------------------------------------------------------
 
 const VILLA_PAL = [
@@ -1110,7 +1101,7 @@ export function ministry(k: Kit, w: number, d: number, floors: number, seed: num
   // the flag
   const px = -gap / 2 - 2.5, pz = ze - 3;
   k.cyl(px, 0, pz, 0.1, 13, "#dcdcd6", { seg: 5, top: 0.06, caps: false });
-  flag(k, px + 0.08, 10.9, pz, 3.6);
+  k.flag(px, 12.7, pz, 3.6, 0.08);
 
   k.lod(2);
   for (let i = 0, n = Math.max(2, Math.min(4, Math.floor(seg / 5))); i < n; i++) for (const s of [-1, 1]) {

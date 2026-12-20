@@ -25,6 +25,7 @@ import { Environment } from "./world/env/Environment";
 import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
+import { Flags } from "./world/env/Flags";
 import { Metro } from "./world/kuwait/metro/Metro";
 import { levelOutskirts, Outskirts, SITES } from "./world/kuwait/Outskirts";
 import { Country } from "./world/kuwait/country/Country";
@@ -277,6 +278,8 @@ async function start(): Promise<void> {
     else crowd.struckBy(at, r, j, settings.fight, came);
   };
   const flag = new Flag(scene, world, course.flagAt.clone(), settings.flag);
+  // (and every other flag of Kuwait, waving in the same wind)
+  const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   /**
    * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
    * moving), or from the camera, where it's looking (at crates, at people).
@@ -421,7 +424,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { env, metro, traffic, signalLamps, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { env, metro, traffic, signalLamps, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, flags, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
 
   // a controller coming or going
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
@@ -672,6 +675,7 @@ async function start(): Promise<void> {
     country?.update(camera.position);
     trees.update(camera);
     props.update(camera);
+    flags.update(camera, animDt);
     env.render(real);
     renderer.render(scene, camera);
     input.endFrame();

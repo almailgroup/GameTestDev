@@ -117,14 +117,10 @@ function lampPost(k: Kit, x: number, z: number, h: number, two = true, col = "#6
   else k.box(x, h, z, 0.55, 0.45, 0.55, LAMP, { night: 1 });
 }
 
-/** A flagpole flying the flag of Kuwait (to +x of the pole). */
+/** A flagpole flying the flag of Kuwait, waving downwind (the flag layer draws it). */
 function flagpole(k: Kit, x: number, z: number, h: number): void {
   k.beam(x, 0, z, x, h, z, 0.18, "#d5d8da");
-  const w = 3.6, fh = 1.8, y = h - fh - 0.15, q = w / 4, x0 = x + 0.1, o = { both: true };
-  k.quad([x0, y, z], [x0 + q, y + fh / 3, z], [x0 + q, y + fh * 2 / 3, z], [x0, y + fh, z], "#1b1b1b", o);
-  k.quad([x0, y + fh, z], [x0 + q, y + fh * 2 / 3, z], [x0 + w, y + fh * 2 / 3, z], [x0 + w, y + fh, z], "#12804a", o);
-  k.quad([x0 + q, y + fh / 3, z], [x0 + w, y + fh / 3, z], [x0 + w, y + fh * 2 / 3, z], [x0 + q, y + fh * 2 / 3, z], "#f4f4f1", o);
-  k.quad([x0, y, z], [x0 + w, y, z], [x0 + w, y + fh / 3, z], [x0 + q, y + fh / 3, z], "#c8202c", o);
+  k.flag(x, h - 0.15, z, 3.6, 0.1);
 }
 
 /** A crescent, horns up, standing on (x, y, z) and seen from +z and -z. */
