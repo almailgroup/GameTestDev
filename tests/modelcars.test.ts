@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { MODEL_CARS, modelCarLods, modelCarMade, modelCarSource, setModelCarSource, type ModelCarName, type ModelSource } from "../src/world/traffic/modelCars";
+import { endZ, FIT, MODEL_CARS, modelCarLods, modelCarMade, modelCarSource, setModelCarSource, type ModelCarName, type ModelSource } from "../src/world/traffic/modelCars";
 import { buildRig, type VehicleRig } from "../src/world/traffic/vehicleRig";
 import { carLods, pickVehicle, vehicleKind, vehicleParts } from "../src/world/traffic/vehicles";
 import { PART } from "../src/world/traffic/carMesh";
@@ -143,6 +143,15 @@ for (const name of MODEL_CARS) {
         expect(spec.drive).toBe("all");
         expect(spec.gears).toHaveLength(real.gears);
         expect(spec.label).not.toMatch(BRANDS);
+      });
+    });
+
+    it("wears its made-up number plates on the outside of its nose and tail, not sunk inside the body", () => {
+      const body = loaded[name].pieces["near.body"], half = loaded[name].info.size.length / 2;
+      FIT[name].plates.forEach((y, i) => {
+        const end = i === 0 ? 1 : -1, z = endZ(body, y, end);
+        expect(end * z).toBeGreaterThan(half - 0.3);
+        expect(end * z).toBeLessThan(half + 0.01);
       });
     });
 

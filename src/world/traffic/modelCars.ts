@@ -201,12 +201,23 @@ function sideX(p: Piece, y: number, z: number, r: number, inner = false, fallbac
   return Number.isFinite(best) ? best : fallback;
 }
 
-/** the body's nose (1) or tail (−1) at height y round the middle: its furthest corner there */
-function endZ(p: Piece, y: number, end: 1 | -1): number {
+/** the body's nose (1) or tail (−1) at height y round the middle: where its faces are furthest out along
+ *  lines down the length at x = 0 and ±0.2 (a plate's width). Rays, not corners: a simplified tailgate is
+ *  a few big faces with no corner near the middle, so the corners found there were the cabin's. */
+export function endZ(p: Piece, y: number, end: 1 | -1): number {
   let best = -Infinity;
-  for (let i = 0; i < p.pos.length; i += 3) {
-    if (Math.abs(p.pos[i]!) > 0.3 || Math.abs(p.pos[i + 1]! - y) > 0.07) continue;
-    best = Math.max(best, end * p.pos[i + 2]!);
+  const P = p.pos, I = p.idx;
+  for (const x of [0, -0.2, 0.2]) {
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t]! * 3, b = I[t + 1]! * 3, c = I[t + 2]! * 3;
+      const ax = P[a]!, ay = P[a + 1]!, bx = P[b]!, by = P[b + 1]!, cx = P[c]!, cy = P[c + 1]!;
+      if (Math.min(ax, bx, cx) > x || Math.max(ax, bx, cx) < x || Math.min(ay, by, cy) > y || Math.max(ay, by, cy) < y) continue;
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(d) < 1e-12) continue;
+      const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      best = Math.max(best, end * (u * P[a + 2]! + v * P[b + 2]! + (1 - u - v) * P[c + 2]!));
+    }
   }
   return end * best;
 }
