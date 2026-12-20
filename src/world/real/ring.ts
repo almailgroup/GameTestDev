@@ -72,3 +72,21 @@ export function wantedPatches(points: readonly { x: number; z: number }[], add: 
   }
   return [...best.values()].sort((a, b) => a.dist - b.dist);
 }
+
+/** the buildings' levels of detail in the near ring: everything (0) within `lod0`, kept to `lod0 + give`; the plain volumes (1) beyond */
+export interface BlockRings { lod0: number; give: number }
+
+export const BLOCK_RINGS = {
+  desktop: { lod0: 600, give: 150 } as BlockRings,
+  phone: { lod0: 400, give: 120 } as BlockRings,
+};
+
+/**
+ * A tile's buildings' level of detail: by its ground's level (near: 0 or 1 by distance; far: the
+ * skyline, 2), keeping 0 a little past its edge; null when the tile isn't wanted.
+ */
+export function blockLod(level: Level | null, dist: number, cur: 0 | 1 | 2 | null, r: BlockRings): 0 | 1 | 2 | null {
+  if (level === null) return null;
+  if (level === 1) return 2;
+  return dist <= r.lod0 || (cur === 0 && dist <= r.lod0 + r.give) ? 0 : 1;
+}

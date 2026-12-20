@@ -17,14 +17,16 @@ import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "./geo";
 import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
-import { RINGS, tileDistance, wantedTiles, type Level, type Rings } from "./ring";
+import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles, type BlockRings, type Level, type Rings } from "./ring";
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
-import { PhysicsStream, type PhysicsLike } from "./physicsStream";
+import { PhysicsStream, type PatchSolids, type PhysicsLike } from "./physicsStream";
 import { Decks } from "./decks";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
 import { makeFixture } from "./fixture";
 import { makeWater } from "../kuwait/water";
+import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BuildingTile } from "./blocks";
+import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
 import type { RealIndex, RealTile } from "./types";
 
 /** where the world comes from: the real tiles, or the made-up ones */
@@ -35,18 +37,25 @@ export interface RealSource {
   loadTile(i: number, j: number): Promise<RealTile | null>;
   bare: BareSpec;
   fixture: boolean;
+  /** the tiles that have buildings (null: no buildings) */
+  buildings: Set<string> | null;
+  /** a tile's buildings (where there are no workers to fetch them: the tests) */
+  loadBuildings?(i: number, j: number): Promise<BuildingTile | null>;
 }
 
 /** The real tiles (null if they aren't there), or the made-up world. */
 export async function loadRealSource(fixture: boolean): Promise<RealSource | null> {
   if (fixture) {
     const f = makeFixture();
-    return { index: f.index, grid: f.grid, overview: f.overview, loadTile: async (i, j) => f.tiles.get(tileKey(i, j)) ?? null, bare: { kind: "fixture" }, fixture: true };
+    return { index: f.index, grid: f.grid, overview: f.overview, loadTile: async (i, j) => f.tiles.get(tileKey(i, j)) ?? null, bare: { kind: "fixture" }, fixture: true, buildings: null };
   }
   const index = await loadIndex();
   if (!index) return null;
-  const [grid, overview] = await Promise.all([TerrainGrid.load(index), loadOverview()]);
-  return { index, grid, overview, loadTile: (i, j) => loadTile(i, j), bare: { kind: "grid", terrain: index.terrain, heights: grid.heights }, fixture: false };
+  const [grid, overview, bidx] = await Promise.all([TerrainGrid.load(index), loadOverview(), loadBuildingsIndex().catch(() => null)]);
+  return {
+    index, grid, overview, loadTile: (i, j) => loadTile(i, j), bare: { kind: "grid", terrain: index.terrain, heights: grid.heights }, fixture: false,
+    buildings: bidx ? new Set(bidx.tiles.map(([i, j]) => tileKey(i, j))) : null, loadBuildings: (i, j) => loadBuildings(i, j),
+  };
 }
 
 export interface RealWorldOptions {
@@ -66,7 +75,23 @@ export interface RealWorldOptions {
   physicsKeep?: number;
   /** the street builder (streets.ts; the tests may give their own) */
   streets?: { corridors: typeof streetCorridors; build: typeof buildStreets };
+  /** where the buildings are drawn (default: a worker in a browser, here otherwise; null: no buildings) */
+  blocks?: BlocksBuilder | null;
+  /** the buildings' levels of detail in the near ring */
+  blockRings?: BlockRings;
+  /** the lamps' light at night (env/NightLights): the near tiles' gate and shop lamps go in and out with them */
+  lamps?: LampLayer | null;
 }
+
+/** what the lamps at night need (env/NightLights) */
+export interface LampLayer {
+  addGroup(key: string, flat: ArrayLike<number>, ground?: (x: number, z: number) => number): void;
+  removeGroup(key: string): void;
+}
+
+/** how far below the lowest ground round it a building's foundations go, by its level of detail, m (the
+ * ground's mesh is coarser further off, and may lie a little under the fine ground it's made from) */
+const SINK = [0.3, 0.6, 1.5] as const;
 
 /** a near tile's chunk: its mesh at the detail it has, and the detail it wants */
 interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number; want: number; box: THREE.Box3 }
@@ -74,8 +99,24 @@ interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number;
 interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null; decks: Decks | null; ready: boolean }
 interface Far { grid: GroundGrid; mesh: THREE.Mesh; streets: StreetBuild | null }
 
+/** a tile's buildings, drawn */
+interface Drawn { lod: 0 | 1 | 2; build: BlockBuild; bytes: number; lamps: number }
+
 interface Slot {
   i: number; j: number; key: string;
+  /** its buildings: drawn, back from the worker (not yet made into meshes), the level out at the worker, the level wanted */
+  blocks: Drawn | null;
+  blocksIn: BlocksResult | null;
+  blocksJob: 0 | 1 | 2 | null;
+  blocksWant: 0 | 1 | 2 | null;
+  /** none there (or its file wouldn't load) */
+  noBlocks: boolean;
+  /** its buildings' physics (from a lod-0 drawing), patch by patch; wanted when a body's within the physics' reach */
+  solids: PatchSolids | null;
+  solidsJob: boolean;
+  needSolids: boolean;
+  /** its buildings' outlines (the mini map) */
+  outlines: Float32Array | null;
   /** the level wanted (null: not wanted, about to go) */
   level: Level | null;
   dist: number;
@@ -99,11 +140,20 @@ export interface RealStats {
   streetsMs: number; streetsMaxMs: number;
   pending: number; fetching: number; tilesData: number;
   patches: number; memoryMB: number;
+  /** the buildings: tiles drawn at each level, their triangles, this thread's making them into meshes (ms), the worker's drawing (ms), jobs out, bytes held */
+  blocks: [number, number, number]; blockTris: number; blocksMs: number; blocksMaxMs: number; blocksWorkerMs: number; blocksWorkerMaxMs: number; blocksPending: number; blocksMB: number;
+  /** the buildings' physics: patches with their bodies in, boxes, the last and slowest add (ms) */
+  blockBodies: number; blockBoxes: number; blockAddMs: number; blockAddMaxMs: number;
+  /** lamps lit at night from the buildings */
+  lamps: number;
 }
 
 export class RealWorld {
   readonly group = new THREE.Group();
-  readonly stats: RealStats = { near: 0, far: 0, chunks: 0, triangles: 0, workerMs: 0, workerMaxMs: 0, taskMaxMs: 0, frameMs: 0, frameMaxMs: 0, streetsMs: 0, streetsMaxMs: 0, pending: 0, fetching: 0, tilesData: 0, patches: 0, memoryMB: 0 };
+  readonly stats: RealStats = {
+    near: 0, far: 0, chunks: 0, triangles: 0, workerMs: 0, workerMaxMs: 0, taskMaxMs: 0, frameMs: 0, frameMaxMs: 0, streetsMs: 0, streetsMaxMs: 0, pending: 0, fetching: 0, tilesData: 0, patches: 0, memoryMB: 0,
+    blocks: [0, 0, 0], blockTris: 0, blocksMs: 0, blocksMaxMs: 0, blocksWorkerMs: 0, blocksWorkerMaxMs: 0, blocksPending: 0, blocksMB: 0, blockBodies: 0, blockBoxes: 0, blockAddMs: 0, blockAddMaxMs: 0, lamps: 0,
+  };
   readonly physics: PhysicsStream;
   readonly index: RealIndex;
   readonly overview: RealOverview | null;
@@ -117,6 +167,9 @@ export class RealWorld {
   private readonly flags = new Map<string, 0 | 1 | 2>();
   private readonly density = new Map<string, number>();
   private readonly builder: GroundBuilder;
+  private readonly blocks: BlocksBuilder | null;
+  private readonly blockRings: BlockRings;
+  private readonly roadsPacked = new Map<string, Float32Array>();
   private readonly rings: Rings;
   private readonly reach: number[];
   private readonly budget: number;
@@ -145,6 +198,11 @@ export class RealWorld {
     const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
     this.builder = o.builder ?? (typeof Worker !== "undefined" ? new WorkerBuilder(src.bare, cores >= 4 ? 2 : 1) : new InlineBuilder((x, z) => src.grid.heightAt(x, z)));
     this.material = terrainMaterial(o.renderer, this.time);
+    this.blockRings = o.blockRings ?? (o.mobile ? BLOCK_RINGS.phone : BLOCK_RINGS.desktop);
+    this.blocks = o.blocks !== undefined ? o.blocks
+      : !src.buildings ? null
+      : typeof Worker !== "undefined" ? new WorkerBlocks(REAL_BASE, cores >= 8 ? 2 : 1)
+      : src.loadBuildings ? new InlineBlocks((i, j) => src.loadBuildings!(i, j)) : null;
     this.physics = new PhysicsStream(o.physics, o.physicsAdd ?? 600, o.physicsKeep ?? 760, src.index.borders);
     this.group.name = "real kuwait";
     o.scene.add(this.group);
@@ -201,8 +259,13 @@ export class RealWorld {
 
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
   isLoaded(x: number, z: number): boolean {
-    const [i, j] = tileOf(x, z);
-    return !!this.slots.get(tileKey(i, j))?.near?.ready && this.physics.solid(x, z);
+    const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
+    if (!s?.near?.ready || !this.physics.solid(x, z)) return false;
+    // (and its buildings drawn, and those on the patch in the physics: no walking through a wall at the start)
+    if (!this.blocks || s.noBlocks || !this.o.source.buildings?.has(s.key)) return true;
+    if (!s.blocks || !s.solids) return false;
+    const pi = Math.floor(x / PATCH), pj = Math.floor(z / PATCH);
+    return !s.solids[(pj - j * 4) * 4 + (pi - i * 4)] || this.physics.hasBlocks(x, z);
   }
 
   /** resolves once (x, z) is loaded (keep calling update with a focus there) */
@@ -213,6 +276,22 @@ export class RealWorld {
 
   /** the tile data there is for (i, j) (null: none, or not loaded) */
   tile(i: number, j: number): RealTile | null { return this.data.get(tileKey(i, j)) ?? null; }
+
+  /** a tile's buildings as drawn (null: none, or not yet) */
+  blocksOf(i: number, j: number): { lod: 0 | 1 | 2; triangles: number; group: THREE.Group } | null {
+    const b = this.slots.get(tileKey(i, j))?.blocks;
+    return b ? { lod: b.lod, triangles: b.build.triangles, group: b.build.group } : null;
+  }
+
+  /** a tile's buildings' physics, patch by patch (null: none, or not drawn) */
+  solidsOf(i: number, j: number): PatchSolids | null {
+    return this.slots.get(tileKey(i, j))?.solids ?? null;
+  }
+
+  /** the buildings' outlines (n, then n × (x, z), outline after outline) of every tile drawn at lod 0 or 1 (the mini map) */
+  *blockOutlines(): Generator<{ i: number; j: number; outlines: Float32Array }> {
+    for (const s of this.slots.values()) if (s.outlines && s.blocks && s.blocks.lod < 2) yield { i: s.i, j: s.j, outlines: s.outlines };
+  }
 
   /** every near tile's roads (for the mini map, the spawn) */
   *nearTiles(): Generator<RealTile> {
@@ -241,14 +320,18 @@ export class RealWorld {
     let tp = performance.now();
     this.feed(tp + this.budget / 2);
     this.part("feed", tp);
+    tp = performance.now();
+    this.feedBlocks();
+    this.part("feedBlocks", tp);
     // 3. this thread's work, nearest first, in the frame's budget (one thing always gets done)
     tp = performance.now();
     const todo = this.work(cam);
     let did = 0, heavy = 0;
     for (const t of todo) {
       if (did > 0 && performance.now() > end) break;
-      // (a street build is the heavy one: 5–80 ms; one a frame at most)
-      if (t.name.startsWith("streets") && heavy++ > 0) continue;
+      // (the heavy ones, one a frame at most: a street build, 5–80 ms; a tile's buildings in full made into
+      // meshes, 1–7 ms, and their upload when they're first drawn, a few MB)
+      if ((t.name.startsWith("streets") || t.name === "blocks0") && heavy++ > 0) continue;
       const s = performance.now();
       t.run();
       this.stats.taskMaxMs = Math.max(this.stats.taskMaxMs, performance.now() - s);
@@ -258,12 +341,23 @@ export class RealWorld {
     this.part("tasks", tp);
     tp = performance.now();
     // 4. the physics round the bodies
-    this.physics.update(bodies, { fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null, decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.streets?.deckTris ?? null }, () => performance.now() < end);
+    this.physics.update(bodies, {
+      fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
+      decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.streets?.deckTris ?? null,
+      solids: (i, j) => this.slots.get(tileKey(i, j))?.solids ?? null,
+    }, () => performance.now() < end);
     this.part("physics", tp);
     // 5. what's shown: a near tile once it's all there, its far self until then
-    let near = 0, far = 0, chunks = 0, tris = 0;
+    let near = 0, far = 0, chunks = 0, tris = 0, blockTris = 0;
+    const bl: [number, number, number] = [0, 0, 0];
     for (const s of this.slots.values()) {
       const showNear = !!s.near?.ready && (s.level === 0 || !s.far);
+      // (a tile's buildings once its ground shows)
+      if (s.blocks) {
+        const vis = showNear || !!s.far;
+        s.blocks.build.group.visible = vis;
+        if (vis) { bl[s.blocks.lod]++; blockTris += s.blocks.build.triangles; }
+      }
       if (s.near) {
         for (const c of s.near.chunks) if (c.mesh) { c.mesh.visible = showNear; if (showNear) { chunks++; tris += triangles(c.mesh.geometry); } }
         if (s.near.streets) s.near.streets.group.visible = showNear;
@@ -287,6 +381,16 @@ export class RealWorld {
     st.tilesData = this.data.size;
     st.patches = this.physics.stats.patches;
     st.memoryMB = this.memory() / 1048576;
+    st.blocks = bl; st.blockTris = blockTris;
+    let jobs = 0, bytes = 0, lamps = 0;
+    for (const s of this.slots.values()) {
+      if (s.blocksJob !== null || s.solidsJob) jobs++;
+      if (s.blocks) { bytes += s.blocks.bytes; if (s.blocks.lod === 0) lamps += s.blocks.lamps; }
+      for (const p of s.solids ?? []) if (p) bytes += p.boxes.byteLength + p.tris.byteLength;
+    }
+    st.blocksPending = jobs; st.blocksMB = bytes / 1048576; st.lamps = lamps;
+    const ps = this.physics.stats;
+    st.blockBodies = ps.blocks; st.blockBoxes = ps.boxes; st.blockAddMs = ps.blockMs; st.blockAddMaxMs = ps.maxBlockMs;
   }
   /** (set when a worker's job comes back: the plan's looked at again) */
   private dirty = false;
@@ -318,16 +422,30 @@ export class RealWorld {
     }
     for (const w of wanted.values()) {
       let s = this.slots.get(w.key);
-      if (!s) { s = { i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false }; this.slots.set(w.key, s); }
+      if (!s) {
+        s = {
+          i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
+          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, outlines: null,
+        };
+        this.slots.set(w.key, s);
+      }
       s.level = w.level;
       s.dist = tileDistance(focus.x, focus.z, w.i, w.j);
     }
     for (const s of this.slots.values()) if (!wanted.has(s.key)) s.level = null;
+    // the buildings' levels (kept a little past the edge), and the physics of them round every body
+    const keep = this.o.physicsKeep ?? 760;
+    for (const s of this.slots.values()) {
+      const at0 = s.blocks?.lod === 0 || s.blocksJob === 0 || s.blocksIn?.arrays.lod === 0;
+      s.blocksWant = blockLod(s.level, s.dist, at0 ? 0 : null, this.blockRings);
+      s.needSolids = s.level === 0 && bodies.some(b => tileDistance(b.x, b.z, s.i, s.j) <= keep);
+      if (s.level !== 0) s.solids = null;
+    }
     // (the data of tiles well out of reach is let go)
     const R = this.rings.far + this.rings.hysteresis + 2 * TILE;
     for (const k of this.data.keys()) {
       const [i, j] = k.split("_").map(Number) as [number, number];
-      if (tileDistance(focus.x, focus.z, i, j) > R && !this.slots.has(k)) { this.data.delete(k); this.packed.delete(k); }
+      if (tileDistance(focus.x, focus.z, i, j) > R && !this.slots.has(k)) { this.data.delete(k); this.packed.delete(k); this.roadsPacked.delete(k); }
     }
   }
 
@@ -443,6 +561,8 @@ export class RealWorld {
         const g = s.coarseGrid;
         todo.push({ pri: s.dist, name: "makeFar", run: () => { s.far = this.makeFar(s, g); s.coarseGrid = null; } });
       }
+      // (a tile's buildings back from the worker: made into meshes; in full (lod 0), one of the heavy jobs)
+      if (s.blocksIn) todo.push({ pri: s.dist + 40, name: s.blocksIn.arrays.lod === 0 ? "blocks0" : "blocks", run: () => this.attachBlocks(s) });
       if (s.far && !s.far.streets && !(s.near?.ready)) {
         const tile = this.data.get(s.key);
         if (tile && tile.roads.length) todo.push({ pri: s.dist + 60, name: "streets1", run: () => this.buildFarStreets(s, tile) });
@@ -538,10 +658,89 @@ export class RealWorld {
   private drop(s: Slot): void {
     this.dropNear(s);
     this.dropFar(s);
+    this.dropBlocks(s);
     this.slots.delete(s.key);
   }
 
-  /** what the tiles hold (their grids and geometry), bytes */
+  // ---- the buildings -----------------------------------------------------------------------------
+
+  /** start the worker on the buildings wanted, nearest first: a tile's new level (once its ground's in), the physics of a tile near a body */
+  private feedBlocks(): void {
+    const B = this.blocks;
+    if (!B || B.free <= 0) return;
+    const order = [...this.slots.values()].filter(s => s.level !== null && !s.noBlocks).sort((a, b) => a.dist - b.dist);
+    for (const s of order) {
+      if (B.free <= 0) break;
+      const want = s.blocksWant, have = s.blocksIn?.arrays.lod ?? s.blocks?.lod ?? null;
+      if (want !== null && s.blocksJob === null && want !== have) {
+        const g = want === 2 ? s.far?.grid ?? null : s.near?.grid ?? null;
+        if (g) this.startBlocks(s, want, false, g);
+      } else if (s.needSolids && !s.solids && !s.solidsJob && s.blocksJob !== 0 && s.near) {
+        this.startBlocks(s, 0, true, s.near.grid);
+      }
+    }
+  }
+
+  private startBlocks(s: Slot, lod: 0 | 1 | 2, solidsOnly: boolean, g: GroundGrid): void {
+    const tile = this.data.get(s.key) ?? null;
+    let roads = this.roadsPacked.get(s.key);
+    if (!roads && tile && tile.roads.length) { roads = packRoads(tile); this.roadsPacked.set(s.key, roads); }
+    // (a copy of the ground: it's handed over to the worker)
+    const ground: BlocksGround = { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice(), low: g.low ? g.low.slice() : null };
+    if (solidsOnly) s.solidsJob = true; else s.blocksJob = lod;
+    const job = { i: s.i, j: s.j, lod, solidsOnly, mobile: this.o.mobile, sink: SINK[lod], ground, roads: roads ?? null, outlines: !s.outlines && lod < 2 };
+    this.blocks!.build(job).then(r => {
+      if (this.slots.get(s.key) !== s || this.disposed) return;
+      if (solidsOnly) s.solidsJob = false; else s.blocksJob = null;
+      if (!r) { s.noBlocks = true; return; }
+      this.stats.blocksWorkerMs = r.ms;
+      this.stats.blocksWorkerMaxMs = Math.max(this.stats.blocksWorkerMaxMs, r.ms);
+      if (r.solids && !s.solids && s.level === 0) s.solids = r.solids;
+      if (r.outlines && !s.outlines) s.outlines = r.outlines;
+      if (!solidsOnly) s.blocksIn = r;
+    }, e => {
+      if (this.slots.get(s.key) !== s || this.disposed) return;
+      if (solidsOnly) s.solidsJob = false; else s.blocksJob = null;
+      s.noBlocks = true;
+      console.warn(`buildings ${s.key}`, e);
+    });
+  }
+
+  /** a tile's buildings back from the worker made into meshes, in place of the ones it had (if it's still the level wanted, or nearer it) */
+  private attachBlocks(s: Slot): void {
+    const r = s.blocksIn;
+    s.blocksIn = null;
+    if (!r || s.level === null) return;
+    const lod = r.arrays.lod, want = s.blocksWant ?? lod, old = s.blocks;
+    if (old && Math.abs(lod - want) >= Math.abs(old.lod - want)) return;
+    const t0 = performance.now();
+    const build = finishBlocks(r.arrays);
+    build.group.visible = false;
+    build.group.matrixAutoUpdate = false;
+    this.group.add(build.group);
+    let bytes = 0;
+    const m = r.arrays.mesh;
+    if (m) bytes += m.pos.byteLength + m.nor.byteLength + m.col.byteLength + m.fx.byteLength + m.win.byteLength + m.idx.byteLength;
+    for (const v of Object.values(r.arrays.inst)) if (v) bytes += v.byteLength * (64 / 24);
+    if (old) old.build.dispose();
+    s.blocks = { lod, build, bytes, lamps: lod === 0 ? r.lamps.length / 3 : 0 };
+    if (this.o.lamps) {
+      if (lod === 0 && r.lamps.length) this.o.lamps.addGroup(s.key, r.lamps, (x, z) => this.heightAt(x, z));
+      else this.o.lamps.removeGroup(s.key);
+    }
+    const ms = performance.now() - t0;
+    this.stats.blocksMs = ms;
+    this.stats.blocksMaxMs = Math.max(this.stats.blocksMaxMs, ms);
+  }
+
+  private dropBlocks(s: Slot): void {
+    if (s.blocks) { s.blocks.build.dispose(); s.blocks = null; }
+    this.o.lamps?.removeGroup(s.key);
+    s.blocksIn = null;
+    s.solids = null;
+  }
+
+  /** what the tiles hold (their grids and geometry; the buildings' too), bytes */
   private memory(): number {
     let b = 0;
     const grid = (g: GroundGrid | null) => (g ? g.heights.byteLength + g.normals.byteLength + g.colors.byteLength + g.biome.byteLength + g.road.byteLength + (g.low?.byteLength ?? 0) + g.coast.byteLength : 0);
@@ -550,6 +749,7 @@ export class RealWorld {
       b += grid(s.near?.grid ?? null) + grid(s.far?.grid ?? null) + grid(s.fineGrid) + grid(s.coarseGrid);
       for (const c of s.near?.chunks ?? []) b += geo(c.mesh);
       b += geo(s.far?.mesh ?? null);
+      b += s.blocks?.bytes ?? 0;
     }
     return b;
   }
@@ -564,6 +764,7 @@ export class RealWorld {
     for (const s of [...this.slots.values()]) this.drop(s);
     this.physics.clear();
     this.builder.dispose();
+    this.blocks?.dispose();
     this.o.scene.remove(this.group);
     this.material.dispose();
   }

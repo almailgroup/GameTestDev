@@ -221,27 +221,49 @@ export class Geo {
     }
   }
 
-  /** the joined mesh's geometry (null: nothing in it) */
-  geometry(): THREE.BufferGeometry | null {
+  /** what's been written, copied out (null: nothing) */
+  arrays(): GeoArrays | null {
     if (!this.ni) return null;
-    const n = this.nv, g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(this.nor.slice(0, n * 3), 3, true));
-    g.setAttribute("color", new THREE.BufferAttribute(this.col.slice(0, n * 3), 3, true));
-    g.setAttribute("aFx", new THREE.BufferAttribute(this.fx.slice(0, n * 2), 2, true));
-    g.setAttribute("aWin", new THREE.BufferAttribute(this.win.slice(0, n * 3), 3));
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)), 1));
-    // (the bounds by hand: three's walk every vertex through their accessors, several times slower)
-    const p = this.pos;
+    const n = this.nv, p = this.pos;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let k = 0; k < n * 3; k += 3) {
       const x = p[k]!, y = p[k + 1]!, z = p[k + 2]!;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
-    g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    return g;
+    return {
+      pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 3), col: this.col.slice(0, n * 3), fx: this.fx.slice(0, n * 2), win: this.win.slice(0, n * 3),
+      idx: n > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)), box: [x0, y0, z0, x1, y1, z1],
+    };
   }
+
+  /** the joined mesh's geometry (null: nothing in it) */
+  geometry(): THREE.BufferGeometry | null {
+    const a = this.arrays();
+    return a ? geometryOf(a) : null;
+  }
+}
+
+/** a Geo's arrays, as a worker can send them */
+export interface GeoArrays {
+  pos: Float32Array; nor: Int8Array; col: Uint8Array; fx: Uint8Array; win: Float32Array; idx: Uint32Array | Uint16Array;
+  /** the bounds: x0, y0, z0, x1, y1, z1 */
+  box: number[];
+}
+
+/** a mesh's geometry from a Geo's arrays (taken as they are: not copied) */
+export function geometryOf(a: GeoArrays): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(a.pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(a.nor, 3, true));
+  g.setAttribute("color", new THREE.BufferAttribute(a.col, 3, true));
+  g.setAttribute("aFx", new THREE.BufferAttribute(a.fx, 2, true));
+  g.setAttribute("aWin", new THREE.BufferAttribute(a.win, 3));
+  g.setIndex(new THREE.BufferAttribute(a.idx, 1));
+  // (the bounds by hand: three's walk every vertex through their accessors, several times slower)
+  const b = a.box;
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+  return g;
 }
 
 // ---- polygons ---------------------------------------------------------------------------------------

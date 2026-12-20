@@ -26,6 +26,8 @@ export class Minimap {
   private reach = 180;
   /** said when you get there */
   onArrive: ((d: Destination) => void) | null = null;
+  /** drawn under the roads, in world metres (the map's turned and scaled already): what's round (x, z) within `reach` */
+  underlay: ((g: CanvasRenderingContext2D, x: number, z: number, reach: number) => void) | null = null;
   /** a driving challenge's course: its line, its gates and the next one to take */
   private course: { path: [number, number][]; gates: [number, number][]; next: number } | null = null;
 
@@ -103,6 +105,7 @@ export class Minimap {
     g.scale(s, s);
     g.translate(-px, -pz);
     g.lineCap = g.lineJoin = "round";
+    this.underlay?.(g, px, pz, this.reach * 1.5);
     const roads = this.route.roads;
     this.route.roadsNear(px, pz, this.reach * 1.5, this.near);
     // (side streets fainter and thinner than the main roads and highways)

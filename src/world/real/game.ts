@@ -33,6 +33,7 @@ import { loadCybertruck } from "../traffic/cybertruck";
 import type { Road } from "../traffic/roads";
 import type { Environment } from "../env/Environment";
 import { HoverCam } from "../kuwait/HoverCam";
+import { NightLights } from "../env/NightLights";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { loadRealSource, RealWorld } from "./RealWorld";
 import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
@@ -108,8 +109,10 @@ export async function startReal(s: Shared): Promise<void> {
   let source = await loadRealSource(params.get("fixture") === "1").catch(e => { console.warn("real tiles", e); return null; });
   let note = "";
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
-  const rw = new RealWorld({ scene, physics: world, renderer, mobile: quality.mobile, source });
   const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
+  // (the gate and shop lamps of the buildings drawn in full, lit at night: they come and go with their tiles)
+  const lamps = new NightLights(scene, quality.nightLights, { range: rings.near, max: quality.mobile ? 8000 : 20000 });
+  const rw = new RealWorld({ scene, physics: world, renderer, mobile: quality.mobile, source, lamps });
   // the haze: three to four kilometres, just inside the far tiles
   const fogFar = Math.min(rings.far - 300, quality.mobile ? 2400 : 3500);
   camera.near = 0.08;
@@ -178,6 +181,36 @@ export async function startReal(s: Shared): Promise<void> {
   const roads = overviewRoads(rw.overview);
   const minimap = new Minimap(stage, roads);
   minimap.onArrive = d => hud.toast(`You've arrived: ${d.name}`);
+  // the buildings' footprints, faint, under the roads (each tile's drawn once into a picture of its own, one new tile a draw at most)
+  const footprints = new Map<string, { src: Float32Array; img: HTMLCanvasElement }>();
+  minimap.underlay = (g, x, z, reach) => {
+    let made = false;
+    const seen = new Set<string>();
+    for (const { i, j, outlines } of rw.blockOutlines()) {
+      if (Math.max(i * 1000 - x, 0, x - (i + 1) * 1000) > reach || Math.max(j * 1000 - z, 0, z - (j + 1) * 1000) > reach) continue;
+      const key = `${i}_${j}`;
+      let f = footprints.get(key);
+      if (!f || f.src !== outlines) {
+        if (made) continue;
+        made = true;
+        const img = document.createElement("canvas"), N = 512, k = N / 1000;
+        img.width = img.height = N;
+        const c = img.getContext("2d")!;
+        c.fillStyle = "rgba(255,255,255,0.2)";
+        c.beginPath();
+        for (let o = 0; o < outlines.length;) {
+          const n = outlines[o++]!;
+          for (let q = 0; q < n; q++, o += 2) { const px = (outlines[o]! - i * 1000) * k, pz = (outlines[o + 1]! - j * 1000) * k; if (q) c.lineTo(px, pz); else c.moveTo(px, pz); }
+          c.closePath();
+        }
+        c.fill();
+        footprints.set(key, f = { src: outlines, img });
+      }
+      seen.add(key);
+      g.drawImage(f.img, i * 1000, j * 1000, 1000, 1000);
+    }
+    if (footprints.size > 24) for (const k of footprints.keys()) if (!seen.has(k)) footprints.delete(k);
+  };
   document.body.classList.add("has-minimap");
   const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
   const urbanAt = (x: number, z: number) => {
@@ -379,6 +412,7 @@ export async function startReal(s: Shared): Promise<void> {
     const reach = Math.min(rings.far - 200, fogFar + alt * 0.6);
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, reach);
+    lamps.update(raw, p, env.night, camera, renderer.domElement.height);
     sound.update(real, camera, env, paused);
     physicsView.update(player, [], [player.rag]);
     hud.update(animDt, player, fps, physicsMs, 0, paused, { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } });
@@ -388,7 +422,8 @@ export async function startReal(s: Shared): Promise<void> {
       const st = rw.stats, info = renderer.info.render, [lat, lon] = toLatLon(p.x, p.z);
       readout.textContent = `Real Kuwait${source!.fixture ? " (made-up tiles)" : ""} · ${lat.toFixed(4)}, ${lon.toFixed(4)}${waiting > 0.2 ? " · waiting for the ground" : ""}\n` +
         `tiles ${st.near} near, ${st.far} far · ${st.pending} building · ${st.fetching} loading · ground ${Math.round(st.triangles / 1000)}k tris · frame ${Math.round(info.triangles / 1000)}k tris, ${info.calls} draws\n` +
-        `worker ${st.workerMs.toFixed(0)} ms/tile (max ${st.workerMaxMs.toFixed(0)}) · streets ${st.streetsMs.toFixed(1)} ms (max ${st.streetsMaxMs.toFixed(1)}) · world ${st.frameMs.toFixed(1)} ms/frame (max ${st.frameMaxMs.toFixed(1)}) · physics ${st.patches} patches · ${st.memoryMB.toFixed(0)} MB`;
+        `worker ${st.workerMs.toFixed(0)} ms/tile (max ${st.workerMaxMs.toFixed(0)}) · streets ${st.streetsMs.toFixed(1)} ms (max ${st.streetsMaxMs.toFixed(1)}) · world ${st.frameMs.toFixed(1)} ms/frame (max ${st.frameMaxMs.toFixed(1)}) · physics ${st.patches} patches · ${st.memoryMB.toFixed(0)} MB\n` +
+        `buildings ${st.blocks[0]}/${st.blocks[1]}/${st.blocks[2]} tiles at lod 0/1/2 · ${Math.round(st.blockTris / 1000)}k tris · ${st.blocksPending} drawing · worker ${st.blocksWorkerMs.toFixed(0)} ms (max ${st.blocksWorkerMaxMs.toFixed(0)}) · meshes ${st.blocksMs.toFixed(1)} ms (max ${st.blocksMaxMs.toFixed(1)}) · physics ${st.blockBodies} patches, ${st.blockBoxes} boxes (add max ${st.blockAddMaxMs.toFixed(1)} ms) · ${st.lamps} lamps`;
     }
     phone.drawViewfinder(renderer, scene);
     env.render(real);

@@ -130,6 +130,9 @@ export class NightLights {
   private wait = 0;
   private far = 0;
   private readonly cells = new Map<string, number[]>();
+  /** the lamps that come and go together, by key; and the places of lamps gone, to use again */
+  private readonly groups = new Map<string, number[]>();
+  private readonly spare: number[] = [];
   private readonly farCells = new Map<string, number[]>();
   readonly pools: THREE.InstancedMesh;
   private readonly poolAttr: THREE.InstancedBufferAttribute;
@@ -197,18 +200,57 @@ export class NightLights {
    * the ground is taken as 7.6 m below the head, a street lamp's height).
    */
   add(list: [number, number, number][], ground?: (x: number, z: number) => number): void {
-    for (const p of list) {
-      const g = ground ? ground(p[0], p[2]) : p[1] - 7.6;
-      const h = Math.max(3, p[1] - g);
-      const i = this.lamps.length;
-      this.lamps.push({ x: p[0], y: p[1], z: p[2], g, r: h * 1.3 });
-      const key = `${Math.floor(p[0] / 64)},${Math.floor(p[2] / 64)}`;
-      (this.cells.get(key) ?? this.cells.set(key, []).get(key)!).push(i);
-      const fk = `${Math.floor(p[0] / 512)},${Math.floor(p[2] / 512)}`;
-      (this.farCells.get(fk) ?? this.farCells.set(fk, []).get(fk)!).push(i);
-    }
-    this.stats.lamps = this.lamps.length;
+    for (const p of list) this.place(p[0], p[1], p[2], ground);
+    this.stats.lamps = this.lamps.length - this.spare.length;
     this.far = 0;
+  }
+
+  /**
+   * Lamps that come and go together (a streamed tile's): x, y, z of each head's bulb, flat. Again
+   * under the same key, they replace the ones there were.
+   */
+  addGroup(key: string, flat: ArrayLike<number>, ground?: (x: number, z: number) => number): void {
+    this.removeGroup(key);
+    const ids: number[] = [];
+    for (let k = 0; k + 2 < flat.length; k += 3) ids.push(this.place(flat[k]!, flat[k + 1]!, flat[k + 2]!, ground));
+    this.groups.set(key, ids);
+    this.stats.lamps = this.lamps.length - this.spare.length;
+    this.far = 0;
+  }
+
+  /** a group's lamps out */
+  removeGroup(key: string): void {
+    const ids = this.groups.get(key);
+    if (!ids) return;
+    this.groups.delete(key);
+    const gone = new Set(ids);
+    const drop = (m: Map<string, number[]>, k: string) => { const c = m.get(k); if (!c) return; const left = c.filter(i => !gone.has(i)); if (left.length) m.set(k, left); else m.delete(k); };
+    const cellsDone = new Set<string>(), farDone = new Set<string>();
+    for (const i of ids) {
+      const p = this.lamps[i]!;
+      const ck = `${Math.floor(p.x / 64)},${Math.floor(p.z / 64)}`, fk = `${Math.floor(p.x / 512)},${Math.floor(p.z / 512)}`;
+      if (!cellsDone.has(ck)) { cellsDone.add(ck); drop(this.cells, ck); }
+      if (!farDone.has(fk)) { farDone.add(fk); drop(this.farCells, fk); }
+      this.spare.push(i);
+    }
+    // (looked at again at once: nothing's drawn on a lamp that's gone)
+    this.near.length = 0;
+    this.wait = 0;
+    this.far = 0;
+    this.stats.lamps = this.lamps.length - this.spare.length;
+  }
+
+  private place(x: number, y: number, z: number, ground?: (x: number, z: number) => number): number {
+    const g = ground ? ground(x, z) : y - 7.6;
+    const h = Math.max(3, y - g);
+    const lamp = { x, y, z, g, r: h * 1.3 };
+    const i = this.spare.length ? this.spare.pop()! : this.lamps.length;
+    this.lamps[i] = lamp;
+    const key = `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
+    (this.cells.get(key) ?? this.cells.set(key, []).get(key)!).push(i);
+    const fk = `${Math.floor(x / 512)},${Math.floor(z / 512)}`;
+    (this.farCells.get(fk) ?? this.farCells.set(fk, []).get(fk)!).push(i);
+    return i;
   }
 
   /** `camera`: to draw every lamp in sight lit (without it, only the nearest few's real light). */

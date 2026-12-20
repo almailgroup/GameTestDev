@@ -3,7 +3,8 @@
  * tile's fine ground is split into 4 × 4 patches of 250 m (height fields of 129 × 129 samples, a
  * 1.95 m cell); a patch is put in within `add` of any of the points and taken out once it's `keep`
  * from all of them. A tile's bridge decks (a mesh) and its stretch of the land border (an invisible
- * wall) come and go with its patches.
+ * wall) come and go with its patches, and so do the buildings on each patch (their boxes as one
+ * body, their odd shapes' triangles another), once the tile's drawn them.
  */
 import { CELLS, FINE, type GroundGrid } from "./ground";
 import { TILE, tileKey } from "./geo";
@@ -21,6 +22,23 @@ export interface PhysicsLike {
 export interface FineSource {
   fine(i: number, j: number): GroundGrid | null;
   decks(i: number, j: number): Float32Array | null;
+  /** its buildings' physics, patch by patch (patchSolids), if it's drawn them */
+  solids?(i: number, j: number): PatchSolids | null;
+}
+
+/** a tile's buildings' solids split by the physics patch they're in (by their centres): 16 of them, row by row */
+export type PatchSolids = ({ boxes: Float32Array; tris: Float32Array } | null)[];
+
+/** split a tile's building solids (blocks.ts BlockSolids: boxes 7 numbers each, triangles 9) by patch */
+export function patchSolids(i: number, j: number, boxes: Float32Array, tris: Float32Array): PatchSolids {
+  const pb: number[][] = Array.from({ length: 16 }, () => []), pt: number[][] = Array.from({ length: 16 }, () => []);
+  const at = (x: number, z: number) => Math.min(3, Math.max(0, Math.floor((z - j * TILE) / PATCH))) * 4 + Math.min(3, Math.max(0, Math.floor((x - i * TILE) / PATCH)));
+  for (let k = 0; k + 6 < boxes.length; k += 7) { const a = pb[at(boxes[k]!, boxes[k + 2]!)]!; for (let q = 0; q < 7; q++) a.push(boxes[k + q]!); }
+  for (let k = 0; k + 8 < tris.length; k += 9) {
+    const a = pt[at((tris[k]! + tris[k + 3]! + tris[k + 6]!) / 3, (tris[k + 2]! + tris[k + 5]! + tris[k + 8]!) / 3)]!;
+    for (let q = 0; q < 9; q++) a.push(tris[k + q]!);
+  }
+  return pb.map((b, q) => (b.length || pt[q]!.length ? { boxes: new Float32Array(b), tris: new Float32Array(pt[q]!) } : null));
 }
 
 const PC = CELLS / 4;
@@ -29,9 +47,11 @@ export class PhysicsStream {
   readonly patches = new Map<string, { pi: number; pj: number; body: unknown; tile: string }>();
   private readonly deckBodies = new Map<string, { body: unknown; tris: Float32Array }>();
   private readonly wallBodies = new Map<string, unknown>();
+  /** each patch's buildings (boxes as one body, triangles another) */
+  private readonly blockBodies = new Map<string, { bodies: unknown[]; src: object }>();
   /** the land border, cut into short lengths, by tile */
   private readonly border = new Map<string, { x: number; z: number; len: number; yaw: number }[]>();
-  readonly stats = { patches: 0, decks: 0, walls: 0, addMs: 0, maxAddMs: 0 };
+  readonly stats = { patches: 0, decks: 0, walls: 0, addMs: 0, maxAddMs: 0, blocks: 0, boxes: 0, blockMs: 0, maxBlockMs: 0 };
 
   constructor(private readonly world: PhysicsLike, private readonly add = 600, private readonly keep = 760, borders: [number, number][][] = []) {
     for (const line of borders) for (let k = 0; k + 1 < line.length; k++) {
@@ -42,6 +62,11 @@ export class PhysicsStream {
         (this.border.get(key) ?? this.border.set(key, []).get(key)!).push({ x: mx, z: mz, len: L / n + 1, yaw: Math.atan2(x1 - x0, z1 - z0) });
       }
     }
+  }
+
+  /** are the buildings on (x, z)'s patch in the physics? */
+  hasBlocks(x: number, z: number): boolean {
+    return this.blockBodies.has(patchKey(Math.floor(x / PATCH), Math.floor(z / PATCH)));
   }
 
   /** is there solid ground under (x, z) in the physics? */
@@ -70,6 +95,30 @@ export class PhysicsStream {
       this.stats.maxAddMs = Math.max(this.stats.maxAddMs, ms);
       added++;
     }
+    // the buildings on each patch that's in (nearest first; one heavy thing a frame, more if there's time)
+    for (const [k, b] of this.blockBodies) {
+      const p = this.patches.get(k), cur = p ? this.solidsOf(src, p) : null;
+      if (!p || cur !== b.src) { for (const body of b.bodies) this.world.remove(body as never); this.blockBodies.delete(k); }
+    }
+    if (src.solids) for (const w of want) {
+      const p = this.patches.get(w.key);
+      if (!p || this.blockBodies.has(w.key)) continue;
+      const sol = this.solidsOf(src, p);
+      if (!sol) continue;
+      if (added > 0 && !more()) break;
+      const t0 = performance.now(), bodies: unknown[] = [], B = sol.boxes;
+      if (B.length) {
+        const list: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[] = new Array(B.length / 7);
+        for (let q = 0, k = 0; q < B.length; q += 7, k++) list[k] = { size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! };
+        bodies.push(this.world.addBoxes(list, { friction: 0.6 }));
+      }
+      if (sol.tris.length >= 9) bodies.push(this.world.addMesh(sol.tris, { friction: 0.6 }));
+      this.blockBodies.set(w.key, { bodies, src: sol });
+      const ms = performance.now() - t0;
+      this.stats.blockMs = ms;
+      this.stats.maxBlockMs = Math.max(this.stats.maxBlockMs, ms);
+      added++;
+    }
     // the decks and walls of every tile that has a patch in
     const tiles = new Set<string>();
     for (const p of this.patches.values()) tiles.add(p.tile);
@@ -88,6 +137,16 @@ export class PhysicsStream {
     this.stats.patches = this.patches.size;
     this.stats.decks = this.deckBodies.size;
     this.stats.walls = this.wallBodies.size;
+    this.stats.blocks = this.blockBodies.size;
+    let boxes = 0;
+    for (const b of this.blockBodies.values()) boxes += (b.src as { boxes: Float32Array }).boxes.length / 7;
+    this.stats.boxes = boxes;
+  }
+
+  /** the buildings' solids on a patch (null: none, or its tile hasn't drawn them) */
+  private solidsOf(src: FineSource, p: { pi: number; pj: number }): { boxes: Float32Array; tris: Float32Array } | null {
+    const i = Math.floor(p.pi / 4), j = Math.floor(p.pj / 4);
+    return src.solids?.(i, j)?.[(p.pj - j * 4) * 4 + (p.pi - i * 4)] ?? null;
   }
 
   /** one patch's height field, from its tile's fine ground */
@@ -105,6 +164,7 @@ export class PhysicsStream {
     for (const p of this.patches.values()) this.world.remove(p.body as never);
     for (const d of this.deckBodies.values()) this.world.remove(d.body as never);
     for (const b of this.wallBodies.values()) this.world.remove(b as never);
-    this.patches.clear(); this.deckBodies.clear(); this.wallBodies.clear();
+    for (const b of this.blockBodies.values()) for (const body of b.bodies) this.world.remove(body as never);
+    this.patches.clear(); this.deckBodies.clear(); this.wallBodies.clear(); this.blockBodies.clear();
   }
 }
