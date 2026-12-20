@@ -253,6 +253,52 @@ function designed(k: Kit, kind: string, variant: number): void {
   }
 }
 
+/** the Cybertruck's bare stainless steel (its faces drawn as brushed steel: carMaterial.ts) */
+const STEEL = "#aeb2b5";
+
+/**
+ * The Cybertruck as the far traffic and a still car park see it (near, and driven, it's the real
+ * model: cybertruck.ts): the flat-sided steel wedge (a low body up to the belt, the cabin's
+ * triangle on it), its glass, its black cladding, the light bar across the nose (its two ends the
+ * headlamps) and the red one across the tail.
+ */
+function cybertruck(k: Kit): void {
+  const W = 0.95;
+  // the body to the belt: the nose, the bonnet rising to the windscreen's foot, the belt to the tail
+  hull(k, [[2.84, 0.47, W], [2.84, 1.1, W], [1.98, 1.33, W], [-2.84, 1.41, W], [-2.84, 0.5, W]], STEEL);
+  // the cabin's triangle on it: up the windscreen to the roof's peak, down to the tail (its foot inside the body: left out)
+  const ws: [number, number] = [1.98, 1.33], apex: [number, number] = [0.36, 1.887], tail: [number, number] = [-2.84, 1.41];
+  const hw: [number, number, number] = [0.86, 0.74, 0.88];
+  hull(k, [[ws[0], ws[1], hw[0]], [apex[0], apex[1], hw[1]], [tail[0], tail[1], hw[2], 1]], STEEL);
+  // the side glass, on the cabin's flanks (each a plane: x worked out from z and y)
+  const P = [ws, apex, tail];
+  const xOn = (z: number, y: number) => {
+    const [a, b, c] = P as [[number, number], [number, number], [number, number]];
+    const d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    const u = ((z - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d, v = ((b[0] - a[0]) * (y - a[1]) - (z - a[0]) * (b[1] - a[1])) / d;
+    return hw[0] + (hw[1] - hw[0]) * u + (hw[2] - hw[0]) * v + 0.008;
+  };
+  const win: [number, number][] = [[1.7, 1.4], [0.4, 1.84], [-0.78, 1.7], [-0.78, 1.4]];
+  for (const sx of [1, -1]) {
+    const q = (i: number): V => [sx * xOn(win[i]![0], win[i]![1]), win[i]![1], win[i]![0]];
+    face(k, q(0), q(1), q(2), q(3), GLASS, glass);
+  }
+  slope(k, ws, apex, -0.7, 0.7, 0.06, 0.9, GLASS, glass);
+  slope(k, apex, tail, -0.66, 0.66, 0.02, 0.35, GLASS, glass);
+  // (the bed's cover: black)
+  slope(k, apex, tail, -0.8, 0.8, 0.36, 0.98, "#151619", { gloss: 0.6 });
+  // the cladding low down and the bumpers' black
+  flankRect(k, W, 2.6, -2.6, 0.47, 0.62, TRIM);
+  end(k, 2.84, -W, W, 0.47, 0.72, TRIM);
+  end(k, -2.84, -W, W, 0.5, 0.76, TRIM);
+  // the light bar right across the nose (its ends the headlamps) and the red one across the tail
+  end(k, 2.84, -0.5, 0.5, 1.035, 1.075, "#f6f4ee", headlight);
+  lamps(k, 2.84, 0.69, 0.38, 1.03, 1.08, HEAD, headlight);
+  end(k, -2.84, -0.92, 0.92, 1.33, 1.39, TAIL, taillight);
+  axle(k, 1.948, 0.479, 0.99, "#3c3f43", { w: 0.32, style: "truck", body: W, sill: 0.5, shade: 0.45 });
+  axle(k, -1.726, 0.479, 0.99, "#3c3f43", { w: 0.32, style: "truck", body: W, sill: 0.5, shade: 0.45 });
+}
+
 const BOX_COLOUR = ["#d0241f", "#f07a12", "#1f9a52", "#f2c414"];
 
 /** The food-delivery scooter: a rider in the company's colours and the big insulated box behind. */
@@ -400,6 +446,8 @@ export const VEHICLES: VehicleKind[] = [
   { name: "flatbed", length: 6.72, width: 2.2, height: 2.42, variants: 3, share: 4, build: flatbed, where: "city", speed: 0.7 },
   { name: "quad", length: 1.9, width: 1.14, height: 1.7, variants: 3, share: 2, build: quad, where: "desert", speed: 0.85 },
   { name: "buggy", length: 3.1, width: 1.64, height: 1.86, variants: 3, share: 2, build: buggy, where: "desert", speed: 1 },
+  // (driveable, parked about and brought on asking; not in the traffic: share 0)
+  { name: "cybertruck", length: 5.68, width: 2.03, height: 1.89, variants: 1, share: 0, build: cybertruck, where: "city", speed: 1 },
 ];
 
 const BY_NAME = new Map(VEHICLES.map(v => [v.name, v]));
@@ -489,7 +537,7 @@ function planLods(plan: CarPlan): { geometries: THREE.BufferGeometry[]; lamps: L
 }
 
 /** The colours of the old flat lamps and glass, to tell those faces in a shape made the old way. */
-const OLD_PARTS: [THREE.Color, number][] = [[new THREE.Color(HEAD), PART.HEAD], [new THREE.Color(TAIL), PART.TAIL], [new THREE.Color(GLASS), PART.GLASS]];
+const OLD_PARTS: [THREE.Color, number][] = [[new THREE.Color(HEAD), PART.HEAD], [new THREE.Color(TAIL), PART.TAIL], [new THREE.Color(GLASS), PART.GLASS], [new THREE.Color(STEEL), PART.STEEL]];
 
 /** Copies of wheel spots, the front axle's marked as the steered ones. */
 export function steered(wheels: readonly WheelSpot[]): WheelSpot[] {
@@ -516,7 +564,7 @@ export function carLods(kind: VehicleKind, variant: number, empty = false): CarL
       for (const [o, p] of OLD_PARTS) {
         if (Math.abs(o.r - c.r) + Math.abs(o.g - c.g) + Math.abs(o.b - c.b) > 0.03) continue;
         part[i] = p;
-        if (p === PART.GLASS) break;
+        if (p === PART.GLASS || p === PART.STEEL) break;
         const k = `${p}|${Math.sign(pos.getX(i))}`, t = sums.get(k) ?? [0, 0, 0, 0];
         t[0]! += pos.getX(i); t[1]! += pos.getY(i); t[2]! += pos.getZ(i); t[3]!++;
         sums.set(k, t);

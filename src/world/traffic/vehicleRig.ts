@@ -8,6 +8,7 @@ import { shapeOf, surfaceX, type Shape, type Zone } from "./carBody";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble } from "./carMaterial";
 import { CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
+import { cyberMade } from "./cybertruck";
 
 /**
  * A driveable vehicle drawn as a rig of parts that move: the body (its glass see-through, a cabin
@@ -129,6 +130,10 @@ interface Made {
   hip: V3; feet: V3;
   /** the door opens this far, rad */
   swing: number;
+  /** a vehicle made from a model (cybertruck.ts): its own wheel (in its own frame, drawn with the car material), its rim's half width round from 9 o'clock (not round), its steering's turn at full lock */
+  wheelMesh?: THREE.BufferGeometry;
+  rimRadius?: (angle: number) => number;
+  lock?: number;
 }
 
 const made = new Map<string, Made>();
@@ -368,6 +373,18 @@ function handlebar(m: CarMesh, r: number): void {
 }
 
 function partsFor(kind: VehicleKind, variant: number): { made: Made; plan: CarPlan | null; legacy: THREE.BufferGeometry | null; wheels: WheelSpot[] } {
+  if (kind.name === "cybertruck") {
+    // (made from its model, once that has loaded: until then there's no rig, and Drive.ts draws the plain one)
+    const c = cyberMade();
+    if (!c) throw new Error("the Cybertruck's model isn't loaded yet");
+    const mm: Made = {
+      body: c.body, door: c.door, steer: c.steer, lamps: c.lamps,
+      hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
+      wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt, bars: false }, hip: c.hip, feet: c.feet, swing: c.swing,
+      wheelMesh: c.wheel, rimRadius: c.rimRadius, lock: c.lock,
+    };
+    return { made: mm, plan: null, legacy: null, wheels: c.spots };
+  }
   const plan = carPlan(kind.name, variant), pos = plan && plan.door ? positionOf(plan) : null;
   if (plan && pos) {
     const key = plan.key;
@@ -463,8 +480,13 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     pivot.name = ["FL", "FR", "RL", "RR"][i]!;
     pivot.rotation.order = "YXZ";
     pivot.position.set(w.x, w.radius, w.z);
-    const g = wheelGeometry(w.style, "near");
-    if (g) {
+    const g = mm.wheelMesh ? null : wheelGeometry(w.style, "near");
+    if (mm.wheelMesh) {
+      // (the model's own wheel, its outside towards +x: turned round for the right side)
+      const m = part(mm.wheelMesh, "wheel", false);
+      if (w.side < 0) m.rotation.y = Math.PI;
+      pivot.add(m);
+    } else if (g) {
       const m = new THREE.Mesh(g, material), size = madeSize(w.style);
       m.scale.set(w.width / size.w, w.radius / size.r, w.radius / size.r);
       if (w.side < 0) m.rotation.y = Math.PI;
@@ -511,14 +533,17 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     pivot: steerPivot,
     // (+: anticlockwise as the driver sees it, about the column that points at them: turning left)
     set(angle: number) { spin.rotation.z = angle; },
-    lockAngle: mm.wheel.bars ? 0.6 : 1.25 * Math.PI * 2,
+    lockAngle: mm.lock ?? (mm.wheel.bars ? 0.6 : 1.25 * Math.PI * 2),
     center: center.clone(),
     radius: r,
     axis: axis.clone(),
     grips(angle: number, out) {
       // 9 and 3 as the driver sees the wheel: the pivot's local +x is the driver's left
+      // (a rim that isn't round: its width where the hand holds it, the hand's place on it being its
+      // angle less the way the wheel is turned now)
       for (const [side, s] of [["left", 1], ["right", -1]] as const) {
-        _v.set(s * r, 0, 0).applyAxisAngle(Z, angle).applyQuaternion(steerPivot.quaternion);
+        const rr = mm.rimRadius ? mm.rimRadius((s > 0 ? 0 : Math.PI) + angle - spin.rotation.z) : r;
+        _v.set(s * rr, 0, 0).applyAxisAngle(Z, angle).applyQuaternion(steerPivot.quaternion);
         out[side].copy(_v).add(center);
       }
     },

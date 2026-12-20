@@ -14,8 +14,8 @@
 
 /** What an axle's suspension is (the real-world inputs). Lengths m, rates N/m, damping as ratios of critical. */
 export interface AxleData {
-  /** coil springs, leaf springs (stiffer, progressive, with friction between the leaves), or long-travel coilovers (dual-rate, position-sensitive damping) */
-  kind: "coil" | "leaf" | "coilover";
+  /** coil springs, leaf springs (stiffer, progressive, with friction between the leaves), long-travel coilovers (dual-rate, position-sensitive damping), or air springs (progressive: the bag's pressure rises as it's squashed) */
+  kind: "coil" | "leaf" | "coilover" | "air";
   /** the ride frequency it's tuned to: the body bouncing on this axle's springs and tyres, Hz */
   hz: number;
   /** a real one's unsprung mass per corner (wheel, tyre, brake, half the arms and the axle), kg: for the real wheel rate */

@@ -37,6 +37,8 @@ export const PART = {
   LENS: 12,
   /** a lit sign (a taxi's roof sign, a bus's destination board): lit at night */
   SIGN: 13,
+  /** brushed stainless steel, unpainted (the Cybertruck's body): metallic, blurred reflections, a fine grain along it */
+  STEEL: 14,
 } as const;
 export type Part = (typeof PART)[keyof typeof PART];
 

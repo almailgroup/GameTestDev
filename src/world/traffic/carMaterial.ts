@@ -10,6 +10,8 @@ import { ENV, lit } from "../env/shared";
  * - glass: near black tint, a mirror of the sky at a slant (Fresnel), the sun's glint; see-through
  *   (`seeThrough`) for the driven car's rig, where the cabin shows;
  * - chrome and lamp lenses: polished, reflecting the sky in their own colour;
+ * - brushed stainless steel (the Cybertruck): metallic but not a mirror, the sky's reflection
+ *   blurred, and a fine grain of streaks along its length (faded out where it's too fine to see);
  * - the lamps, lit by `iLamp` (per instance: x the headlamps, y the brake, z reverse, w the
  *   indicator + 1 (0 right, 1 none, 2 left), plus 4 with the daytime lights off). Lit lamps are far
  *   brighter than anything lit by the sun, as real ones are: the tone mapping takes them to white
@@ -32,6 +34,7 @@ attribute float aPart;
 attribute vec4 iLamp;
 attribute vec4 iPaint;
 varying float vPart;
+varying vec3 vCarPos;
 varying vec4 vLamp;
 varying vec4 vPaint;`;
 
@@ -39,9 +42,16 @@ const FRAG_PARS = /* glsl */ `
 varying float vPart;
 varying vec4 vLamp;
 varying vec4 vPaint;
+varying vec3 vCarPos;
 uniform vec3 uCarHorizon, uCarGround;
 uniform vec4 uLampPower;
 uniform vec2 uLampPower2;
+// brushed steel's grain: streaks along z, a millimetre or two wide (0 … 1), grey where they'd be finer than a pixel
+float carGrain(vec3 p) {
+  float u = p.y * 520.0 + p.x * 260.0, w = fwidth(u);
+  float h = fract(sin(floor(u) * 12.9898 + floor(p.z * 3.0) * 4.1414) * 43758.5453);
+  return mix(h, 0.5, smoothstep(0.35, 1.0, w));
+}
 vec3 carSky(vec3 d) {
   float y = d.y;
   vec3 up = mix(uCarHorizon, uEnvSky, pow(clamp(y, 0.0, 1.0), 0.55));
@@ -58,6 +68,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
     .replace("#include <common>", `#include <common>\n${VERT_PARS}`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>
       vPart = aPart;
+      vCarPos = position;
       #ifdef USE_INSTANCING
         vLamp = iLamp; vPaint = iPaint;
       #else
@@ -73,7 +84,8 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
       else if (carPart == 2) { roughnessFactor = 0.05; metalnessFactor = 0.0; }
       else if (carPart == 10) { roughnessFactor = 0.14; metalnessFactor = 0.85; }
       else if (carPart == 12 || (carPart >= 3 && carPart <= 9)) { roughnessFactor = 0.1; metalnessFactor = 0.0; }
-      else if (carPart == 11) { roughnessFactor = 0.9; metalnessFactor = 0.0; }`)
+      else if (carPart == 11) { roughnessFactor = 0.9; metalnessFactor = 0.0; }
+      else if (carPart == 14) { roughnessFactor = 0.34 + 0.12 * carGrain(vCarPos); metalnessFactor = 0.82; }`)
     .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       {
         float ind = mod(vLamp.w, 4.0) - 1.0, drlOn = vLamp.w < 3.5 ? 1.0 : 0.0;
@@ -103,6 +115,11 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
           outgoingLight += sky * ((0.035 + 0.6 * fres) + 0.45 * vFx.y * diffuseColor.rgb);
         } else if (carPart == 10) {
           outgoingLight += sky * diffuseColor.rgb * 0.85;
+        } else if (carPart == 14) {
+          // (no mirror: the sky the steel reflects blurred, half toward what's straight out from it, its streaks a little brighter and darker)
+          vec3 nw = inverseTransformDirection(normal, viewMatrix);
+          vec3 soft = mix(sky, carSky(normalize(nw + rw)), 0.55);
+          outgoingLight += soft * diffuseColor.rgb * (0.5 + 0.3 * fres) * (0.85 + 0.3 * carGrain(vCarPos));
         } else if (carPart == 12 || (carPart >= 3 && carPart <= 9)) {
           outgoingLight += sky * (0.06 + 0.7 * fres) * (carPart == 12 ? 1.0 : 0.6);
         }

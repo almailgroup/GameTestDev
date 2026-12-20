@@ -114,6 +114,8 @@ it is 47–50 % on the front for all of them.
 | | rear | coilover | 1.60 | 93 (22) | 11.3 / 8.3 | 60 / 120 / 35 | 0.30 / 0.62 | 0.17 m, 45 % | 55 | 0 |
 | Dune buggy (long-travel side-by-side) | front | dual-rate coilover, bypass ×2.5 | 1.15 | 203 (30) | 11.5 / 9.7 | 150 / 240 / 50 | 0.32 / 0.66, 0.18 m/s, digressive ×0.35 | 0.15 m, 25 % | 140 | 3.9 |
 | | rear | dual-rate coilover, bypass ×2.5 | 1.30 | 207 (35) | 15.3 / 12.5 | 170 / 270 / 50 | 0.32 / 0.66 | 0.20 m, 35 % | 140 | 0 |
+| Cybertruck (dual motor, adaptive air) | front | air, double wishbone, progressive ×1.6 | 1.20 | 747 (75) | 48.7 / 43.2 | 110 / 120 / 45 | 0.30 / 0.64, 0.10 m/s | 0.10 m, 20 % | 330 | 33.1 |
+| | rear | air, multi-link, progressive ×1.6 | 1.35 | 843 (80) | 74.3 / 65.9 | 110 / 130 / 50 | 0.30 / 0.64 | 0.14 m, 30 % | 330 | 7.1 |
 
 More detail on some columns:
 
@@ -125,7 +127,7 @@ More detail on some columns:
 - **Bars** in brackets give how far apart a live axle's springs are, as a share of the track.
 
 Each vehicle's roll gradient from its springs and bars, as designed: SUV 5.5°/g, old SUV 6.5,
-crew pickup 5.3, work pickup 6.5, saloon 3.9, quad 4.9, buggy 4.7. The bars are set for a target
+crew pickup 5.3, work pickup 6.5, saloon 3.9, quad 4.9, buggy 4.7, Cybertruck 4.5. The bars are set for a target
 in the class's range (`setBars()`), with the front taking at least 55 % of the roll stiffness
 (OptimumG's "magic number": a little above the front's share of the weight). When one axle's
 springs alone are already stiffer than its share, that axle gets no bar and the vehicle ends up a
@@ -168,6 +170,13 @@ little stiffer than the target. That happens on the saloon's rear and on the pic
 - **Tyres.** 240 kN/m for a saloon, 260–320 kN/m for SUV and light-truck tyres. An FSAE forum
   estimate puts passenger tyres at about 300–350 N/mm. The quad's low-pressure tyres (55 kN/m) and
   the buggy's (140 kN/m) are estimates. No published figure was found for either.
+- **Air springs** (the Cybertruck) get stiffer as they're squashed: the bag's pressure rises with
+  the volume it loses. Here that is a rate 1.6× its standing one at the end of the travel, from
+  40 mm into the bump on; with no leaves there's no friction. Tesla publishes the truck's size,
+  weight and ground clearance (about 3,100 kg, a 3.81 m wheelbase, 35 in tyres, about 0.43 m of
+  clearance at its normal height), not its rates [Tesla]. Its frequencies, damping and roll target
+  (4.5°/g: low, for the battery in the floor) are estimates for a heavy truck on air, in the
+  same ranges as the others. The model's wheelbase is 3.67 m (3.6 % short of the real one).
 - **Unsprung masses**, droop/bump splits, bump stop forces, roll-centre heights and tyre rim
   travel are typical engineering values for each layout (double wishbone, strut, live axle). They
   are not taken from one car's data sheet.
@@ -196,6 +205,8 @@ Sources:
   Dirt Surface*, S-E-A for the CPSC, 2013: <https://www.cpsc.gov/s3fs-public/ROVCircleTesting.pdf>
 - [NHTSA 1999] Heydinger et al., *Measured Vehicle Inertial Parameters — NHTSA's Data Through
   November 1998*, SAE 1999-01-1336
+- [Tesla] Cybertruck specifications, tesla.com/cybertruck (size, weight, clearance, 0–60 mph;
+  no suspension rates).
 - [FSAE forum] tyre vertical rate estimate: <https://www.fsae.com/forums/archive/index.php/t-5819.html>
 
 ## How it measures: before and after

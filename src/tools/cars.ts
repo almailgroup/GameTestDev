@@ -6,14 +6,17 @@ import { carLods } from "../world/traffic/vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "../world/traffic/carMaterial";
 import { madeSize, wheelGeometry } from "../world/traffic/wheels";
 import { CarGlow } from "../world/traffic/carGlow";
+import { loadCybertruck } from "../world/traffic/cybertruck";
 
 /**
  * The vehicles, to look at while making them: `cars.html?kind=suv&v=0` one (`&lod=1` its middle
  * detail, `&rig=1` the driveable rig with its door `&door=0.8` open and wheel `&steer=2`);
  * `?all=1` a row of every kind; `&night=1`, `&brake=1`, `&head=1`, `&rev=1`, `&ind=1`;
  * `&az=40&el=20` turns the camera (degrees), `&zoom=1.5` moves it closer, `&dist=60` sets how far.
+ * `kind=cybertruck&rig=1`: the one made from its model (loaded first).
  */
 const q = new URLSearchParams(location.search);
+if (q.get("rig") && (q.get("kind") === "cybertruck" || q.get("all"))) await loadCybertruck();
 const num = (k: string, d: number) => Number(q.get(k) ?? d);
 const night = num("night", 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

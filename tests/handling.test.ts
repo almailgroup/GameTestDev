@@ -16,6 +16,8 @@ const CASES: [string, number, [number, number] | null, [number, number]][] = [
   ["taxi", 0, [7, 10.5], [180, 215]],
   ["buggy", 0, [4, 7], [110, 140]],
   ["quad", 0, null, [75, 100]],
+  // (the electric one: 0–60 mph in 4.1 s; limited to 180)
+  ["cybertruck", 0, [3.9, 5.2], [170, 190]],
 ];
 
 describe("driving, as a road test", () => {

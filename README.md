@@ -189,7 +189,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
 | `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
 
-**Driving** (an SUV, a pickup, a saloon, a taxi, or a quad or dune buggy at the desert camps):
+**Driving** (an SUV, a pickup, a saloon, a taxi, a Cybertruck (one is parked by the start, and `B` can bring one in the city), or a quad or dune buggy at the desert camps):
 
 | | |
 | --- | --- |
@@ -290,10 +290,11 @@ Then open <http://localhost:5181>.
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
-| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`) |
+| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model build (`build-vehicles.mjs`) |
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
+| `public/assets/vehicles/` | The Cybertruck (CC BY 4.0, see its `CREDITS.md`) |
 
 Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).
 
@@ -339,3 +340,11 @@ tanks, satellite dishes, dumpsters, traffic cones) are made from these models on
 - "Traffic cone (Game ready)" (<https://sketchfab.com/3d-models/8cdac192abd044988c314eeb6377a3a0>) by [PT34](https://sketchfab.com/PT34)
 
 The full credit line for each file, with what was changed, is in [`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md).
+
+The driveable Cybertruck (`public/assets/vehicles/cybertruck.glb`) is made from
+"Tesla Cybertruck" (<https://sketchfab.com/3d-models/f12e67159f75486bb21213e573520612>) by
+[Lexyc16](https://sketchfab.com/Lexyc16) on Sketchfab, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: rescaled to real size, parts
+joined by material, one wheel kept for all four; in the game the driver's door is cut out of the
+body and a cabin built inside. The credit line is also in
+[`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).

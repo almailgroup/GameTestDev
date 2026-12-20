@@ -16,6 +16,7 @@ import type { Road } from "../../world/traffic/roads";
 import { pickVariant, vehicleKind, vehicleParts, type VehicleKind } from "../../world/traffic/vehicles";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { cyberSource } from "../../world/traffic/cybertruck";
 import { cabinOf, DriverBody, personOf, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { ChaseCam } from "./ChaseCam";
@@ -216,7 +217,7 @@ export class Drive {
     // where vehicles are parked: by the start, by each place, at the camps
     o.spots.forEach((s, i) => {
       const city = o.cityAt(s.at.x, s.at.z);
-      const kinds: DriveableName[] = i === 0 ? ["suv", "sedan", "taxi"]
+      const kinds: DriveableName[] = i === 0 ? ["cybertruck", "suv", "sedan", "taxi"]
         : city ? (i % 3 === 0 ? ["taxi", "suv"] : i % 3 === 1 ? ["sedan", "pickup"] : ["suv", "sedan"])
         : (i % 2 ? ["pickup", "suv"] : ["suv", "pickup"]);
       this.sites.push({ x: s.at.x, z: s.at.z, heading: s.heading, kinds, r0: i === 0 ? 5 : 7, r1: i === 0 ? 20 : 26, seed: 31 + i * 7, done: false });
@@ -870,6 +871,9 @@ export class Drive {
 
   private makeRig(c: Car): void {
     if (c.rig) return;
+    // (one got into before its model had loaded (the Cybertruck's) is driven as it was got into: the
+    // driver put away, no rig, until they get out)
+    if (c === this.driven) return;
     let rig: VehicleRig;
     try { rig = buildRig(c.kind, c.variant); } catch { return; }
     rig.root.name = `drive ${c.kind.name}`;
@@ -1038,12 +1042,13 @@ export class Drive {
     }
   }
 
-  /** Bring a vehicle alongside the player: a saloon or 4×4 in the city, a pickup on the country's roads, a buggy in the desert. */
+  /** Bring a vehicle alongside the player: a saloon, a 4×4 or a Cybertruck in the city, a pickup on the country's roads, a buggy in the desert. */
   summon(only?: DriveableName): void {
     const { player } = this.o;
     const p = player.character.root.position, h = player.move.heading;
-    // (`only`: that kind, for playtests)
-    const name: DriveableName = only ?? (this.o.cityAt(p.x, p.z) ? (this.random() < 0.5 ? "suv" : "sedan") : this.onRoad(p.x, p.z, 25) ? "pickup" : "buggy");
+    // (`only`: that kind, for playtests. The Cybertruck once its model has loaded: until then, a 4×4)
+    const truck = cyberSource() ? "cybertruck" : "suv", city = (r: number): DriveableName => (r < 0.34 ? truck : r < 0.67 ? "suv" : "sedan");
+    const name: DriveableName = only ?? (this.o.cityAt(p.x, p.z) ? city(this.random()) : this.onRoad(p.x, p.z, 25) ? "pickup" : "buggy");
     const kind = vehicleKind(name);
     const variant = name === "pickup" ? 0 : pickVariant(kind, this.random());
     const spec = driveSpec(name, variant);
@@ -1161,7 +1166,8 @@ export class Drive {
     this.gaugeKey = key;
     this.gauge.hidden = !s;
     if (!s) return;
-    const gear = s.gear < 0 ? "R" : s.gear === 0 ? "N" : String(s.gear);
+    // (one with a single gear, the electric one: just D)
+    const gear = s.gear < 0 ? "R" : s.gear === 0 ? "N" : this.driven?.spec.gears.length === 1 ? "D" : String(s.gear);
     this.gauge.innerHTML = `<b>${Math.round(Math.abs(s.speed) * 3.6)}</b> km/h <span>${gear}</span>${this.leaving ? "<small>getting out…</small>" : ""}`;
   }
 

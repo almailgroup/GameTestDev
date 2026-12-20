@@ -25,6 +25,7 @@ import { Environment } from "./world/env/Environment";
 import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
+import { loadCybertruck } from "./world/traffic/cybertruck";
 import { Flags } from "./world/env/Flags";
 import { Minimap } from "./playground/ui/Minimap";
 import { Metro } from "./world/kuwait/metro/Metro";
@@ -150,6 +151,9 @@ async function start(): Promise<void> {
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   // and the real rocks, shrubs, camels, tents, roof tanks and kerbside things close by (fewer, nearer, unshadowed on phones)
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
+  // the Cybertruck's model, for the one parked by the start and to bring (B): until it's in, that one
+  // is drawn plain and gets no cabin, and B brings a 4×4 instead
+  void loadCybertruck();
   // (every lamp in sight lit at night, out to 2.2 km; 1.2 km on phones)
   const lamps = new NightLights(scene, quality.nightLights, quality.mobile ? { range: 1200, max: 1200 } : { range: 2200, max: 3000 });
   lamps.add(course.lamps, terrainAt);

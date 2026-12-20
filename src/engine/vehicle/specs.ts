@@ -9,7 +9,7 @@
  */
 
 /** The vehicles the player can drive (the names in world/traffic/vehicles.ts). */
-export const DRIVEABLE = ["suv", "pickup", "sedan", "taxi", "quad", "buggy"] as const;
+export const DRIVEABLE = ["suv", "pickup", "sedan", "taxi", "quad", "buggy", "cybertruck"] as const;
 export type DriveableName = (typeof DRIVEABLE)[number];
 
 export function isDriveable(name: string): name is DriveableName {
@@ -109,6 +109,8 @@ const PETROL: [number, number][] = [[0, 0.62], [0.15, 0.78], [0.33, 0.95], [0.5,
 /** a small engine that likes revs (the quad's, the buggy's), and a big lazy one (the 4×4s') */
 const REVVY: [number, number][] = [[0, 0.5], [0.2, 0.7], [0.45, 0.92], [0.7, 1], [0.88, 0.96], [1, 0.82]];
 const LAZY: [number, number][] = [[0, 0.7], [0.12, 0.85], [0.3, 1], [0.55, 1], [0.75, 0.92], [0.9, 0.8], [1, 0.68]];
+/** an electric motor: all its torque from a standstill to its base speed, then its power held (the torque falling as 1 / revs) */
+const ELECTRIC: [number, number][] = [[0, 1], [0.4, 1], [0.53, 0.755], [0.68, 0.588], [0.8, 0.5], [1, 0.4]];
 
 // ---- the suspensions (real-world data and its sources: docs/suspension.md) ---------------------
 
@@ -151,6 +153,19 @@ const SALOON: Springs = {
   front: { ...COIL, hz: 1.3, unsprung: 45, droop: 0.08, bump: 0.075, stop: 0.035, stopForce: 3, bumpZeta: 0.3, reboundZeta: 0.65, rc: 0.07, anti: 0.15, tyre: 240e3, tyreTravel: 0.05 },
   rear: { ...COIL, hz: 1.45, unsprung: 45, droop: 0.085, bump: 0.085, stop: 0.035, stopForce: 3, rise: 1.1, riseAt: 0.04, bumpZeta: 0.3, reboundZeta: 0.65, rc: 0.11, anti: 0.3, tyre: 240e3, tyreTravel: 0.05 },
   roll: 4.2,
+};
+/**
+ * a big electric pickup on air springs at all four corners (the Cybertruck: double wishbones in
+ * front, multi-link behind, adaptive air with adaptive dampers). Air springs get stiffer the more
+ * they're squashed (the bag's pressure rises), so a soft ride standing and a firm end to the travel;
+ * no leaves to rub. A low centre of mass (the battery in the floor) for its size. Estimated from
+ * its class (docs/suspension.md): Tesla publishes travel and heights, not rates.
+ */
+const AIR = { kind: "air", springBase: 1, knee: 0.1, digress: 0.45, bypass: 1, friction: 0, stopForce: 3.5, rise: 1.6, riseAt: 0.04, bumpZeta: 0.3, reboundZeta: 0.64, tyreTravel: 0.08 } as const;
+const AIR_TRUCK: Springs = {
+  front: { ...AIR, hz: 1.2, unsprung: 75, droop: 0.11, bump: 0.12, stop: 0.045, rc: 0.1, anti: 0.2, tyre: 330e3 },
+  rear: { ...AIR, hz: 1.35, unsprung: 80, droop: 0.11, bump: 0.13, stop: 0.05, rc: 0.14, anti: 0.3, tyre: 330e3 },
+  roll: 4.5,
 };
 /** a utility quad with its rider (Grizzly 700: 193 mm of travel in front, 231 mm behind): stiff-ish coilovers on soft, low-pressure tyres */
 const QUAD: Springs = {
@@ -261,6 +276,21 @@ function rawSpec(name: string, variant: number): RawSpec {
         drive: "all", lsd: 1.2, top_speed: 35, brake: 900, brakeFront: 0.6, handbrake: 1700, grip: 1.2, tyre: "offroad",
         wheelInertia: 1.0, drag: 0.95, rolling: 0.02,
         seat: [0.28, 1.1, -0.4], open: true, chase: { distance: 6.0, height: 2.3 },
+      };
+    case "cybertruck":
+      // (dual-motor: 0–60 mph in 4.1 s, so 0–100 km/h in about 4.3; limited to 180 km/h; one fixed
+      // reduction, no gears to change. Its 900 N·m at the motor × 12 is about the real truck's push at
+      // the wheels; held to 6,000 rpm, a little past the real one's base speed, as the game's traction
+      // control takes some of the launch: 4.5 s to 100 here)
+      return {
+        name, label: "Cybertruck", mass: 3180, width: 1.97, length: 5.68, bottom: 0.4, top: 1.84, mid: 0, massY: 0.62,
+        wheels: [W(0.83, 1.948, 0.479, 0.32, true), W(-0.83, 1.948, 0.479, 0.32, true), W(0.83, -1.726, 0.479, 0.32, false), W(-0.83, -1.726, 0.479, 0.32, false)],
+        springs: AIR_TRUCK,
+        steer: 0.62, torque: 900, rpm: 15000, idle: 300, engineInertia: 0.08, curve: ELECTRIC,
+        gears: [1.0], reverse: -1.0, final: 12, shiftUp: 14000, shiftDown: 600,
+        drive: "all", lsd: 1.3, top_speed: 50, brake: 3800, brakeFront: 0.62, handbrake: 4500, grip: 1.05, tyre: "road",
+        wheelInertia: 2.4, drag: 1.03, rolling: 0.012,
+        seat: [0.42, 0.88, 0.5], open: false, chase: { distance: 8.4, height: 2.8 },
       };
     default:
       throw new Error(`${name} can't be driven`);

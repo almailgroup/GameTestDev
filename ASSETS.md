@@ -77,6 +77,27 @@ of detail, out to 60–260 m by kind; on phones about half as far and without sh
 2. From the repository root, run `node tools/build-props.mjs /path/to/that/folder` (add names, e.g.
    `camel dish`, to rebuild only those; CREDITS.md is written only when all are built).
 
+## Vehicles (`public/assets/vehicles/`)
+
+`cybertruck.glb`: "Tesla Cybertruck" by Lexyc16, downloaded from Sketchfab, licensed under
+**CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>): credit is required, and it's given
+in [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md) (and in the README).
+About 8,000 triangles, no textures.
+
+What we changed: the model scaled to the real truck's length (5.68 m; its wheelbase then comes out
+at 3.67 m, 3.6 % short of the real 3.81), turned into the game's vehicle frame (front +z, wheels on
+y = 0, +x the left) and centred; its meshes joined by material into named parts (steel, glass,
+gloss, trim, front lamps, rear lamps, tyre, rim), one wheel kept (the four are the same) in its own
+frame, with where the four go written in the file; meshopt-compressed (407 KB to 48 KB). In the game
+(`src/world/traffic/cybertruck.ts`) the driver's door is cut out of the body by its panel seams and
+hinged, the opening lined, and a cabin built inside (seats, dashboard, the squared-off wheel).
+
+### Rebuilding it
+
+1. Download the model's GLB from its Sketchfab page (a Sketchfab account is needed) into a folder,
+   named `f12e67159f75486bb21213e573520612.glb`. Never commit the raw download.
+2. From the repository root, run `node tools/build-vehicles.mjs /path/to/that/folder`.
+
 ## Rules for new assets
 
 - CC0 first. Anything else needs its licence checked and written here before it is committed.
