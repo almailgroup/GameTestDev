@@ -15,7 +15,7 @@
  */
 import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "./geo";
-import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, type GroundGrid, type GroundInput } from "./ground";
+import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
 import { RINGS, tileDistance, wantedTiles, type Level, type Rings } from "./ring";
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
@@ -109,6 +109,8 @@ export class RealWorld {
   readonly overview: RealOverview | null;
   private readonly slots = new Map<string, Slot>();
   private readonly data = new Map<string, RealTile | null>();
+  /** each tile's corridors and coast, packed for the workers (made once a tile) */
+  private readonly packed = new Map<string, PackedTile>();
   private readonly fetching = new Set<string>();
   private readonly listed = new Set<string>();
   private readonly flags = new Map<string, 0 | 1 | 2>();
@@ -232,10 +234,14 @@ export class RealWorld {
       this.lastFocus.set(focus.x, focus.z);
       this.dirty = false;
       this.plan(focus, bodies);
+      this.part("plan", t0);
     }
     // 2. the tiles' data, and the workers' jobs, nearest first
-    this.feed();
+    let tp = performance.now();
+    this.feed(tp + this.budget / 2);
+    this.part("feed", tp);
     // 3. this thread's work, nearest first, in the frame's budget (one thing always gets done)
+    tp = performance.now();
     const todo = this.work(cam);
     let did = 0;
     for (const t of todo) {
@@ -243,10 +249,14 @@ export class RealWorld {
       const s = performance.now();
       t.run();
       this.stats.taskMaxMs = Math.max(this.stats.taskMaxMs, performance.now() - s);
+      this.part(t.name, s);
       did++;
     }
+    this.part("tasks", tp);
+    tp = performance.now();
     // 4. the physics round the bodies
     this.physics.update(bodies, { fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null, decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.streets?.deckTris ?? null }, () => performance.now() < end);
+    this.part("physics", tp);
     // 5. what's shown: a near tile once it's all there, its far self until then
     let near = 0, far = 0, chunks = 0, tris = 0;
     for (const s of this.slots.values()) {
@@ -263,7 +273,9 @@ export class RealWorld {
       }
     }
     for (let k = this.waiters.length - 1; k >= 0; k--) { const w = this.waiters[k]!; if (this.isLoaded(w.x, w.z)) { this.waiters.splice(k, 1); w.resolve(); } }
+    tp = performance.now();
     this.sea?.update(focus, this.time.value);
+    this.part("sea", tp);
     const ms = performance.now() - t0, st = this.stats;
     st.near = near; st.far = far; st.chunks = chunks; st.triangles = tris; st.frameMs = ms;
     if (ms > st.frameMaxMs || t0 - this.frameMaxAt > 3000) { st.frameMaxMs = ms; this.frameMaxAt = t0; }
@@ -275,6 +287,14 @@ export class RealWorld {
   }
   /** (set when a worker's job comes back: the plan's looked at again) */
   private dirty = false;
+  /** the slowest of each part of `update` over the last few seconds, ms (for finding a hitch) */
+  readonly parts: Record<string, number> = {};
+  private partsAt = 0;
+  private part(name: string, from: number): void {
+    const now = performance.now(), ms = now - from;
+    if (now - this.partsAt > 3000) { for (const k of Object.keys(this.parts)) this.parts[k] = 0; this.partsAt = now; }
+    if (ms > (this.parts[name] ?? 0)) this.parts[name] = ms;
+  }
 
   /** which tiles at which level: slots made for new ones, the ones no longer wanted let go */
   private plan(focus: { x: number; z: number }, bodies: readonly { x: number; z: number }[]): void {
@@ -304,7 +324,7 @@ export class RealWorld {
     const R = this.rings.far + this.rings.hysteresis + 2 * TILE;
     for (const k of this.data.keys()) {
       const [i, j] = k.split("_").map(Number) as [number, number];
-      if (tileDistance(focus.x, focus.z, i, j) > R && !this.slots.has(k)) this.data.delete(k);
+      if (tileDistance(focus.x, focus.z, i, j) > R && !this.slots.has(k)) { this.data.delete(k); this.packed.delete(k); }
     }
   }
 
@@ -321,16 +341,17 @@ export class RealWorld {
   }
 
   /** everything the ground of (i, j) depends on (its own and its neighbours' corridors and coast) */
-  private groundInput(i: number, j: number): GroundInput | null {
+  private groundInput(i: number, j: number): PackedInput | null {
     let ok = true;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (!this.haveData(i + di, j + dj)) ok = false;
     if (!ok) return null;
-    const input: GroundInput = { i, j, corridors: [], coast: [], flags: [], density: [] };
+    const input: PackedInput = { i, j, tiles: [], flags: [], density: [] };
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       const k = tileKey(i + di, j + dj), t = this.data.get(k);
       if (t) {
-        for (const c of this.streets.corridors(t)) input.corridors.push({ pts: c.pts, ys: c.ys, half: c.half, blend: c.blend, mode: c.mode });
-        input.coast.push(...t.coast);
+        let p = this.packed.get(k);
+        if (!p) { p = packTile(this.streets.corridors(t), t.coast); this.packed.set(k, p); }
+        input.tiles.push(p);
       }
       input.flags.push(this.flags.get(k) ?? -1);
       input.density.push(this.density.get(k) ?? 0);
@@ -339,7 +360,7 @@ export class RealWorld {
   }
 
   /** start the workers on what's wanted, nearest first */
-  private feed(): void {
+  private feed(until: number): void {
     const order = [...this.slots.values()].filter(s => s.level !== null).sort((a, b) => a.dist - b.dist);
     // (the data first, nearest first, so it's here by the time a worker's free)
     for (const s of order) {
@@ -347,8 +368,9 @@ export class RealWorld {
       if (s.near || s.far) continue;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) this.haveData(s.i + di, s.j + dj);
     }
+    let started = 0;
     for (const s of order) {
-      if (this.builder.free <= 0) break;
+      if (this.builder.free <= 0 || (started > 0 && performance.now() > until)) break;
       const fine = s.level === 0 && !s.near && !s.fineGrid && !s.pendingFine;
       const coarse = s.level === 1 && !s.far && !s.coarseGrid && !s.pendingCoarse && !s.near && !s.fineGrid && !s.pendingFine;
       if (!fine && !coarse) continue;
@@ -356,6 +378,7 @@ export class RealWorld {
       if (!input) continue;
       const key = s.key;
       if (fine) s.pendingFine = true; else s.pendingCoarse = true;
+      started++;
       this.builder.build({ input, step: fine ? 1 : 16, apron: fine ? 4 : 0 }).then(g => {
         const t = this.slots.get(key);
         if (fine) {
@@ -374,18 +397,18 @@ export class RealWorld {
   }
 
   /** this thread's jobs this frame, the most pressing first */
-  private work(cam: THREE.Vector3): { pri: number; run: () => void }[] {
-    const todo: { pri: number; run: () => void }[] = [];
+  private work(cam: THREE.Vector3): { pri: number; name: string; run: () => void }[] {
+    const todo: { pri: number; name: string; run: () => void }[] = [];
     for (const s of this.slots.values()) {
       // let go: a tile no longer wanted, once nothing's waiting on it
       if (s.level === null) {
-        if (!s.pendingFine && !s.pendingCoarse) todo.push({ pri: -1, run: () => this.drop(s) });
+        if (!s.pendingFine && !s.pendingCoarse) todo.push({ pri: -1, name: "drop", run: () => this.drop(s) });
         continue;
       }
       // a fine grid back: the near tile's chunks (made at its farthest detail first, then refined)
       if (s.fineGrid && !s.near) {
         const g = s.fineGrid;
-        todo.push({ pri: s.dist, run: () => { s.near = this.makeNear(g); s.fineGrid = null; } });
+        todo.push({ pri: s.dist, name: "makeNear", run: () => { s.near = this.makeNear(g); s.fineGrid = null; } });
         continue;
       }
       if (s.near) {
@@ -396,23 +419,23 @@ export class RealWorld {
           const cur = STEPS.indexOf(c.step);
           while (lod < this.reach.length && d > this.reach[lod]! + (c.mesh && lod < cur ? -25 : 25)) lod++;
           c.want = STEPS[lod]!;
-          if (!c.mesh || c.want !== c.step) todo.push({ pri: c.mesh ? d : s.dist - 1, run: () => this.buildChunk(s, c) });
+          if (!c.mesh || c.want !== c.step) todo.push({ pri: c.mesh ? d : s.dist - 1, name: `chunk${c.mesh ? c.want : Math.max(c.want, 8)}`, run: () => this.buildChunk(s, c) });
         }
-        if (s.level === 0 && !n.streets && tile && tile.roads.length) todo.push({ pri: s.dist + 30, run: () => this.buildNearStreets(s, tile) });
+        if (s.level === 0 && !n.streets && tile && tile.roads.length) todo.push({ pri: s.dist + 30, name: "streets0", run: () => this.buildNearStreets(s, tile) });
         if (!n.ready && n.chunks.every(c => c.mesh) && (n.streets || !tile || !tile.roads.length)) n.ready = true;
         // going far: its far self made from the fine grid (the same points), then the near one goes
         if (s.level === 1) {
-          if (!s.far) todo.push({ pri: s.dist, run: () => { s.far = this.makeFar(s, coarsen(n.grid)); } });
-          else if (s.far.streets || !tile || !tile.roads.length) todo.push({ pri: s.dist, run: () => this.dropNear(s) });
+          if (!s.far) todo.push({ pri: s.dist, name: "demote", run: () => { s.far = this.makeFar(s, coarsen(n.grid)); } });
+          else if (s.far.streets || !tile || !tile.roads.length) todo.push({ pri: s.dist, name: "dropNear", run: () => this.dropNear(s) });
         }
       }
       if (s.coarseGrid && !s.far) {
         const g = s.coarseGrid;
-        todo.push({ pri: s.dist, run: () => { s.far = this.makeFar(s, g); s.coarseGrid = null; } });
+        todo.push({ pri: s.dist, name: "makeFar", run: () => { s.far = this.makeFar(s, g); s.coarseGrid = null; } });
       }
       if (s.far && !s.far.streets && !(s.near?.ready)) {
         const tile = this.data.get(s.key);
-        if (tile && tile.roads.length) todo.push({ pri: s.dist + 60, run: () => this.buildFarStreets(s, tile) });
+        if (tile && tile.roads.length) todo.push({ pri: s.dist + 60, name: "streets1", run: () => this.buildFarStreets(s, tile) });
       }
     }
     return todo.sort((a, b) => a.pri - b.pri);
@@ -591,12 +614,16 @@ class RealSea {
     (this.uniforms.gridMin!.value as THREE.Vector2).set(x0, z0);
     const have = new Set<string>();
     for (const g of this.world.grids()) if (this.write(g)) have.add(tileKey(g.i, g.j));
+    // (a tile not in yet: open sea or dry land by its flag, the bare ground every 125 m on a coast:
+    // it's far off, and its own grid comes soon)
     for (let tj = 0; tj < 8; tj++) for (let ti = 0; ti < 8; ti++) {
-      if (have.has(tileKey(this.ti0 + ti, this.tj0 + tj))) continue;
-      for (let b = tj * 32; b < tj * 32 + 32; b++) for (let a = ti * 32; a < ti * 32 + 32; a++) {
-        const x = x0 + a * c, z = z0 + b * c, k = b * this.N + a;
-        this.depth[k] = this.world.heightAt(x, z);
-        this.coast[k] = this.world.coastAt(x, z);
+      const i = this.ti0 + ti, j = this.tj0 + tj;
+      if (have.has(tileKey(i, j))) continue;
+      const f = this.world.flagAt(i, j);
+      for (let b = tj * 32; b < tj * 32 + 32; b += 4) for (let a = ti * 32; a < ti * 32 + 32; a += 4) {
+        const x = x0 + (a + 2) * c, z = z0 + (b + 2) * c;
+        const h = f === 0 ? -10 : f === 1 ? 2 : this.world.heightAt(x, z), d = f === 0 ? -150 : f === 1 ? 150 : this.world.coastAt(x, z);
+        for (let q = 0; q < 4; q++) { const k = (b + q) * this.N + a; this.depth.fill(h, k, k + 4); this.coast.fill(d, k, k + 4); }
       }
     }
     this.depthTex.needsUpdate = this.coastTex.needsUpdate = true;

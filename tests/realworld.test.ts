@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "../src/world/real/geo";
 import { RINGS, tileDistance, wantedPatches, wantedTiles, PATCH, type Level } from "../src/world/real/ring";
-import { APRON, buildGrid, CELLS, coarsen, FINE, Ground, gridHeight, joinLines, type GroundInput } from "../src/world/real/ground";
+import { APRON, buildGrid, CELLS, coarsen, FINE, Ground, gridHeight, joinLines, packTile, unpackInput, type GroundInput } from "../src/world/real/ground";
 import { cutIntoTiles, fixtureBare, ISLE, makeFixture, SPAWN } from "../src/world/real/fixture";
 import { streetCorridors } from "../src/world/real/streets";
 import { PhysicsStream, type PhysicsLike } from "../src/world/real/physicsStream";
@@ -145,6 +145,22 @@ describe("the roads' corridors", () => {
     }
     expect(worst).toBeLessThan(0.02);
   });
+  it("go to the workers packed flat and come back the same", () => {
+    const f = makeFixture();
+    const [si, sj] = tileOf(SPAWN[0], SPAWN[1]);
+    const tiles = [], corridors = [], coast = [];
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const t = f.tiles.get(tileKey(si + di, sj + dj));
+      if (!t) continue;
+      tiles.push(packTile(streetCorridors(t), t.coast));
+      corridors.push(...streetCorridors(t)); coast.push(...t.coast);
+    }
+    const back = unpackInput({ i: si, j: sj, tiles, flags: [1], density: [2] });
+    expect(back.corridors.length).toBeGreaterThan(0);
+    expect(back.corridors).toEqual(corridors.map(c => ({ pts: c.pts, ys: c.ys, half: c.half, blend: c.blend, mode: c.mode })));
+    expect(back.coast).toEqual(coast);
+  });
+
   it("cut only digs, raise only banks up", () => {
     const bare = () => 5;
     const mk = (mode: "cut" | "raise", y: number) => new Ground({ i: 0, j: 0, corridors: [{ pts: [[100, 500], [900, 500]], ys: [y, y], half: 6, blend: 4, mode }], coast: [], flags: Array(9).fill(1), density: Array(9).fill(0) }, bare);

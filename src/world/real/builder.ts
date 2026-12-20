@@ -3,11 +3,11 @@
  * is a quarter of a million samples: a couple of hundred milliseconds that mustn't hold up a frame);
  * in the tests, right here.
  */
-import { buildGrid, Ground, type Bare, type GroundGrid, type GroundInput } from "./ground";
+import { buildGrid, Ground, unpackInput, type Bare, type GroundGrid, type PackedInput } from "./ground";
 import type { RealIndex } from "./types";
 
 export interface GroundJob {
-  input: GroundInput;
+  input: PackedInput;
   /** 1: every fine cell (near); 16: every 16th (far) */
   step: number;
   apron: number;
@@ -28,7 +28,7 @@ export class InlineBuilder implements GroundBuilder {
   free = 4;
   constructor(private readonly bare: Bare) {}
   build(job: GroundJob): Promise<GroundGrid> {
-    return Promise.resolve(buildGrid(new Ground(job.input, this.bare), job.step, job.apron));
+    return Promise.resolve(buildGrid(new Ground(unpackInput(job.input), this.bare), job.step, job.apron));
   }
   dispose(): void {}
 }

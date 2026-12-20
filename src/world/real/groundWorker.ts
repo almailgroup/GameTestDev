@@ -1,7 +1,7 @@
 /**
  * Real-size Kuwait: a worker that works out tiles' ground (see builder.ts and ground.ts).
  */
-import { buildGrid, Ground, type Bare } from "./ground";
+import { buildGrid, Ground, unpackInput, type Bare } from "./ground";
 import { TerrainGrid } from "./tiles";
 import { fixtureBare } from "./fixture";
 import type { BareSpec, GroundJob } from "./builder";
@@ -21,7 +21,7 @@ ctx.onmessage = e => {
     return;
   }
   try {
-    const grid = buildGrid(new Ground(m.job.input, bare), m.job.step, m.job.apron);
+    const grid = buildGrid(new Ground(unpackInput(m.job.input), bare), m.job.step, m.job.apron);
     ctx.postMessage({ id: m.id, grid }, [grid.heights.buffer, grid.normals.buffer, grid.colors.buffer, grid.biome.buffer, grid.coast.buffer]);
   } catch (err) {
     ctx.postMessage({ id: m.id, error: (err as Error).message });

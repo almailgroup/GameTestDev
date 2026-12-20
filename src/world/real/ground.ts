@@ -60,6 +60,56 @@ export interface GroundInput {
   density: number[];
 }
 
+/**
+ * One tile's corridors and coast, packed flat (a worker gets them as a copy of two arrays, not
+ * thousands of little ones; worked out once a tile). Corridors: n, half, blend, mode (0 flatten,
+ * 1 cut, 2 raise), then n × (x, z, y). Coast: n, then n × (x, z).
+ */
+export interface PackedTile { corridors: Float64Array; coast: Float64Array }
+
+/** what a worker's given: the 3 × 3 tiles' packed pieces (any order), their flags and density */
+export interface PackedInput { i: number; j: number; tiles: PackedTile[]; flags: number[]; density: number[] }
+
+const MODES = ["flatten", "cut", "raise"] as const;
+
+export function packTile(corridors: readonly CorridorLike[], coast: readonly (readonly [number, number])[][]): PackedTile {
+  let n = 0;
+  for (const c of corridors) n += 4 + c.pts.length * 3;
+  const a = new Float64Array(n);
+  let o = 0;
+  for (const c of corridors) {
+    a[o++] = c.pts.length; a[o++] = c.half; a[o++] = c.blend; a[o++] = MODES.indexOf(c.mode);
+    for (let k = 0; k < c.pts.length; k++) { a[o++] = c.pts[k]![0]; a[o++] = c.pts[k]![1]; a[o++] = c.ys[k]!; }
+  }
+  let m = 0;
+  for (const l of coast) m += 1 + l.length * 2;
+  const b = new Float64Array(m);
+  o = 0;
+  for (const l of coast) { b[o++] = l.length; for (const p of l) { b[o++] = p[0]; b[o++] = p[1]; } }
+  return { corridors: a, coast: b };
+}
+
+export function unpackInput(p: PackedInput): GroundInput {
+  const input: GroundInput = { i: p.i, j: p.j, corridors: [], coast: [], flags: p.flags, density: p.density };
+  for (const t of p.tiles) {
+    const a = t.corridors;
+    for (let o = 0; o < a.length; ) {
+      const n = a[o]!, half = a[o + 1]!, blend = a[o + 2]!, mode = MODES[a[o + 3]!]!;
+      o += 4;
+      const pts: [number, number][] = [], ys: number[] = [];
+      for (let k = 0; k < n; k++, o += 3) { pts.push([a[o]!, a[o + 1]!]); ys.push(a[o + 2]!); }
+      input.corridors.push({ pts, ys, half, blend, mode });
+    }
+    const b = t.coast;
+    for (let o = 0; o < b.length; ) {
+      const n = b[o++]!, l: [number, number][] = [];
+      for (let k = 0; k < n; k++, o += 2) l.push([b[o]!, b[o + 1]!]);
+      input.coast.push(l);
+    }
+  }
+  return input;
+}
+
 /** the bare ground's height (TerrainGrid.heightAt) */
 export type Bare = (x: number, z: number) => number;
 
@@ -449,7 +499,9 @@ export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
       const o = (b + apron) * W + a + apron;
       hl = heights[o - NSTEP]!; hr = heights[o + NSTEP]!; hu = heights[o - NSTEP * W]!; hd = heights[o + NSTEP * W]!;
     } else {
-      hl = g.heightAt(X(fa - NSTEP), z); hr = g.heightAt(X(fa + NSTEP), z); hu = g.heightAt(x, Z(fb - NSTEP)); hd = g.heightAt(x, Z(fb + NSTEP));
+      // (rounded as the stored fine heights are, so every level gets the same normals)
+      const f = Math.fround;
+      hl = f(g.heightAt(X(fa - NSTEP), z)); hr = f(g.heightAt(X(fa + NSTEP), z)); hu = f(g.heightAt(x, Z(fb - NSTEP))); hd = f(g.heightAt(x, Z(fb + NSTEP)));
     }
     let nx = hl - hr, ny = 2 * NSTEP * FINE, nz = hu - hd;
     const l = Math.hypot(nx, ny, nz);
