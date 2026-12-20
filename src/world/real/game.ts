@@ -203,6 +203,8 @@ export async function startReal(s: Shared): Promise<void> {
   const readout = document.createElement("div");
   readout.className = "real-stats";
   Object.assign(readout.style, { position: "absolute", left: "8px", bottom: "8px", font: "11px/1.35 system-ui, sans-serif", color: "#fff", background: "rgba(0,0,0,0.45)", padding: "4px 7px", borderRadius: "5px", pointerEvents: "none", whiteSpace: "pre", zIndex: "5" });
+  // (on a phone, up top: the stick and the mini map take the bottom corners)
+  if (quality.mobile) Object.assign(readout.style, { bottom: "", top: "52px", font: "10px/1.3 system-ui, sans-serif" });
   stage.append(readout);
 
   let timeScale = 1, stepOnce = false;
