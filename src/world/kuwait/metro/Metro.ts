@@ -15,6 +15,7 @@ import { along, crossings, distanceTo, Ground, lengths, type P2 } from "./Ground
 import type { Hangout } from "./hangouts";
 import type { Site } from "../landmarkSites";
 import { bearing, CENTRE, CORE, Net, polar, RING_R, ringName, type Artery } from "./net";
+import { buildPlaces, clubStadium, type PierSpot, type Rect } from "./places";
 
 /**
  * Greater Kuwait City, built round the old town's real streets: the Ring Roads and the radial
@@ -51,6 +52,12 @@ export class Metro {
   causewayEnd: { at: P2; dir: P2; y: number } | null = null;
   /** the street lamps' heads: x, y, z */
   readonly lamps: [number, number, number][] = [];
+  /** the stadiums' floodlights' heads: x, y, z */
+  readonly floods: [number, number, number][] = [];
+  /** the parks, cultural hubs and hangouts, where each went (see places.ts), and the ferry's pier */
+  readonly placeSites: Record<string, Rect> = {};
+  ferryPier: PierSpot | null = null;
+  private readonly club = {};
   /** places worth going to */
   readonly spots: MetroSpot[] = [];
   /** where people gather (see Hangout) */
@@ -92,6 +99,7 @@ export class Metro {
     this.arteries();
     this.districts();
     this.oldTownEdge();
+    this.places();
     this.beyondTheRings();
     this.coast();
     this.causeway();
@@ -571,7 +579,7 @@ export class Metro {
           const seed = 7000 + band * 977 + j * 131 + i * 17;
           // each district's middle block is its centre: the co-op, the fuel station, the drive-thru
           if (zone !== "industry" && i === centre && (band === 1 || band === 3)) this.centre(block, seed);
-          else if (zone === "homes") this.homes(block, seed);
+          else if (zone === "homes") { if (!clubStadium(this.placeHost(), { x: block.cx, z: block.cz, yaw: block.yaw, w: block.w, d: block.d, district }, this.club)) this.homes(block, seed); }
           else if (zone === "shops") this.shops(block, seed);
           else this.industry(block, seed);
         }
@@ -809,6 +817,36 @@ export class Metro {
 
   // ---- special places ----------------------------------------------------------------------------
 
+  /** is anything claimed within `r` of (x, z)? (a district's block, or one of the places) */
+  private claimed(x: number, z: number, r: number): boolean {
+    return this.blocks.some(b => this.inside(b, x, z, r));
+  }
+
+  /** what the parks, hubs and stadiums are given to build with (see places.ts) */
+  private placeHost() {
+    const taken: Rect[] = this.blocks.map(b => ({ x: b.cx, z: b.cz, yaw: b.yaw, w: b.w, d: b.d }));
+    return {
+      kit: this.kit, map: this.map, net: this.net, roads: this.roads, taken, spots: this.spots,
+      life: { lamps: this.lamps, floods: this.floods, hangouts: this.hangouts },
+      solidsNear: (x: number, z: number, r: number) => {
+        const out: KitSolid[] = [];
+        for (let i = Math.floor((x - r) / 96); i <= Math.floor((x + r) / 96); i++) for (let j = Math.floor((z - r) / 96); j <= Math.floor((z + r) / 96); j++) out.push(...(this.solids.get(`${i},${j}`) ?? []));
+        return out;
+      },
+      claim: (r: Rect, name: string) => {
+        taken.push(r);
+        this.blocks.push({ cx: r.x, cz: r.z, yaw: r.yaw, w: r.w, d: r.d, zone: "shops", no: 0, district: name });
+      },
+    };
+  }
+
+  /** Al Shaheed Park, Green Island, the Cultural Centre, the Scientific Center and the ferry, the big stadium */
+  private places(): void {
+    const built = buildPlaces(this.placeHost());
+    Object.assign(this.placeSites, built.sites);
+    this.ferryPier = built.pier;
+  }
+
   /** the old town's landmarks, on the ground settled for each (see settleLandmarks), and the old market's alleys */
   private oldTown(L: Record<string, Site>): void {
     const k = this.kit, Y = 0.16;
@@ -851,7 +889,7 @@ export class Metro {
     const site = (r: number, deg: number, w: number, d: number, build: () => void, name?: string) => {
       const a = deg * DEG, [x, z] = polar(r, a);
       const b: Block = { cx: x, cz: z, yaw: a, w, d, zone: "homes", no: 0, district: "" };
-      const fits = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([sx, sz]) => this.net.land(...this.out(b, sx! * w / 2, sz! * d / 2), 8)) && this.net.all.every(l => distanceTo(l.pts, x, z) > l.half + Math.min(w, d) / 2);
+      const fits = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([sx, sz]) => this.net.land(...this.out(b, sx! * w / 2, sz! * d / 2), 8)) && this.net.all.every(l => distanceTo(l.pts, x, z) > l.half + Math.min(w, d) / 2) && !this.claimed(x, z, Math.max(w, d) / 2);
       if (!fits) return;
       this.put(b, 0, 0, Math.PI, build);
       if (name) this.spots.push({ name, x: x - Math.sin(a) * (d / 2 + 8), z: z - Math.cos(a) * (d / 2 + 8), heading: a });
@@ -869,7 +907,7 @@ export class Metro {
     const rnd = rng(58);
     for (let i = 0; i < 260; i++) {
       const [x, z] = polar(1830 + rnd() * 420, (-62 + rnd() * 130) * DEG);
-      if (!this.net.land(x, z, 12) || this.net.all.some(l => distanceTo(l.pts, x, z) < l.half + 8)) continue;
+      if (!this.net.land(x, z, 12) || this.net.all.some(l => distanceTo(l.pts, x, z) < l.half + 8) || this.claimed(x, z, 3)) continue;
       k.place(x, 0, z, rnd() * 6, () => { k.lod(1); (rnd() < 0.8 ? desert.scrub : desert.rocks)(k, i); });
     }
   }
@@ -884,7 +922,7 @@ export class Metro {
       const side = this.map.coastAt(x - dz * 40, z + dx * 40) < this.map.coastAt(x + dz * 40, z - dx * 40) ? 1 : -1;
       const sx = -dz * side, sz = dx * side;
       const reach = this.map.coastAt(x + sx * (a.half + 12), z + sz * (a.half + 12));
-      if (reach < 6) continue;
+      if (reach < 6 || this.claimed(x + sx * (a.half + 30), z + sz * (a.half + 30), 50)) continue;
       // (the promenade's sea side is its own −z)
       // (the promenade goes in once every road's known: not across one that comes in from that side)
       this.later.push(() => {

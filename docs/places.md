@@ -1,0 +1,164 @@
+# Parks, cultural hubs, stadiums, Green Island, Failaka and the ferry
+
+Where Kuwait's best-known hangouts are on the map, how each is built, and what they're modelled on.
+Kuwait City is drawn 4 times smaller than life, the country 40 times smaller and laid 10 times
+larger round the city (see WORLD.md and KUWAIT_MAP.md); a real position (lat, lon) in the old town
+maps to the game as `x = 14375 + ((lon − 47.985) · 97078.75 + 2400) / 4`,
+`z = −550 + ((29.36 − lat) · 110600 + 4100) / 4` (the same transform as tools/kuwait/build_city.py).
+
+Code: the builders are in `src/world/kit/lib/places.ts`; where they go in the city in
+`src/world/kuwait/metro/places.ts` (called from `Metro`); Failaka in `src/world/kuwait/Failaka.ts`;
+the ferry in `src/playground/world/ferry.ts`. Tests: `tests/places.test.ts`.
+
+Every place records its benches, café terraces, lawns, picnic spots, queues and strolls as
+`Hangout`s (`metro.hangouts`, `failaka.life.hangouts`: kind `sit`, `chat`, `wait`, `queue`,
+`browse` or `stroll`, with a radius and a head count), the same notion the city's crowd
+(`CityLife`) already uses for its co-ops and cafés, so people can be put there.
+
+## Al Shaheed Park
+
+- **Where:** in the old town, on the green strip between Soor Street and the First Ring Road under
+  the old city wall's line, x 15126…15230, z 80…305 (real: 29.370 N, 47.994 E; its curve along
+  the line of the wall, here 230 m long). Its outline (`SHAHEED`, 46 stations of [z, west, east]) is the
+  strip the real streets leave (city.json), 4.5 m clear of every carriageway; the old town's
+  buildings keep out of it (`inShaheedPark`).
+- **What:** from the north end: the gateway portal framing Al Hamra Tower to the south-west (the
+  arrival spot looks through it), the Remembrance Museum (a low grassed mound with a glass slot),
+  the reflecting lake with its fountains, the botanic garden (beds of desert plants on terraces,
+  the glasshouse), the Habitat Museum, contemporary sculptures on plinths, a second lake and the
+  Park Café's terrace, picnic lawns, benches along the paths, the red jogging track and the winding
+  walking path the length of it, palms, lamps, and the open amphitheatre at the south end.
+- **References:** [Al Shaheed Park (Wikipedia)](https://en.wikipedia.org/wiki/Al_Shaheed_Park):
+  Kuwait's largest urban park, 78.5 acres (about 320,000 m²), opened 2015 (phase II 2017), the Remembrance and
+  Habitat museums, botanic garden, lakes, the jogging track, the amphitheatre.
+
+## Green Island
+
+- **Where:** the round artificial island off the Arabian Gulf Street that the coastline already
+  has, centre (16012, 332), about 55 m across here (real 29.3646 N, 48.0302 E); the bridge
+  (26 m, an arched footbridge) runs down the neck of land from the mainland, at (15940, 358),
+  yaw −1.22.
+- **What:** a lawn and paving platform round the island following its shore (ray-marched from the
+  coast data), a seawall with a parapet all round (a gap at the bridge), three shaded pergola walks,
+  lamps and benches, the amphitheatre facing the open sea, the 35 m watchtower by the bridge (a
+  slim shaft, the viewing deck, the tank, a red light), palms, the Island Café's terrace, a play
+  area and picnic spots.
+- **References:** [Green Island (Wikipedia)](https://en.wikipedia.org/wiki/Green_Island_(Kuwait)):
+  opened 1988, 785,000 m², the 35 m tower, the 400–700 seat amphitheatre; designed by Sasaki
+  Associates.
+
+## The Scientific Center (Ras Salmiya)
+
+- **Where:** on the Salmiya waterfront at Ras Al Ardh, on the Gulf Road's sea side: centre
+  (16497, 946), 104 × 46 m, its front facing the road (yaw −0.79), the boardwalk out over the water
+  behind it.
+- **What:** the aquarium's long hall under a barrel roof with its band of blue glass, the white
+  sail rising from the seaward corner (30 m), swooping fabric canopies over the doors, the IMAX
+  theatre's drum, Discovery Place, the timber boardwalk along the sea with lamps, benches and a
+  stroll, and two old dhows moored at it (the real centre keeps a dhow harbour).
+- **References:** [The Scientific Center of Kuwait (Wikipedia)](https://en.wikipedia.org/wiki/Scientific_Center_of_Kuwait);
+  [Cambridge Seven Associates](https://www.cambridgeseven.com/) (architects; aquarium, Discovery
+  Place, IMAX, opened 2000; the 1,900 m² dhow harbour); PCI's article on its precast concrete.
+
+## The ferry terminal and Failaka ferry
+
+- **Where:** the terminal beside the Scientific Center, 22 × 18 m, its pier from the
+  terminal's back straight out to sea, 70 m, deck 2.4 m above the water (root (16556, 991.5),
+  heading (0.707, −0.707)). On Failaka the pier leaves the shore at Az-Zour, (22200, −1560), due
+  south, 120 m.
+- **How it works:** see "The ferry" below.
+- **References:** the real Failaka ferries (KPTC, Ikarus Marine) run from Ras Salmiya / Marina
+  Crescent to Failaka, about an hour; [Failaka Island (Wikipedia)](https://en.wikipedia.org/wiki/Failaka_Island).
+
+## Sheikh Abdullah Al Salem Cultural Centre
+
+- **Where:** in Salmiya inland of the Gulf Road, opposite the coast: centre (16456, 1074),
+  150 × 88 m, turned to the road.
+- **What:** four angular faceted museum halls in white and grey with glazed wings (Space, Science
+  & Technology, Natural History, Arabic Islamic Science), each with its name on it, joined by a long
+  shaded canopy spine with a reflecting pool down it; a rocket outside the Space hall, the
+  planetarium's dome, an astrolabe sculpture outside the Islamic Science hall, the centre's sign.
+- **References:** [Sheikh Abdullah Al Salem Cultural Centre (Wikipedia)](https://en.wikipedia.org/wiki/Sheikh_Abdullah_Al-Salem_Cultural_Centre):
+  13 ha, opened 2018, designed by SSH; museums of Natural History, Science & Technology, Space,
+  Arabic Islamic Science and Fine Arts, the glazed wings along a shaded spine.
+
+## Stadiums
+
+- **Jaber Al-Ahmad International Stadium:** past the Seventh Ring to the south-west, towards Ardiya
+  (real 29.2714 N, 47.9186 E): centre (13598, 1404), its plot 200 × 166 m (yaw 0.87); the bowl
+  184 × 150 m (a superellipse, 44 segments, 24 m of stands rising to 26 m) under a ring of roof
+  canopy with floodlights along its front edge, an athletics track round the pitch, gates at the
+  ends, the name over them.
+  [Wikipedia](https://en.wikipedia.org/wiki/Jaber_Al-Ahmad_International_Stadium): 60,000 seats,
+  opened 2015.
+- **Al-Sadaqua Walsalam Stadium:** Kazma's ground, in Adailiya: the first of the district's home
+  blocks big enough is given to it, a 150 × 118 m open bowl, 17 m high, orange and yellow seats,
+  four corner floodlight masts, a car park round it (see Wikipedia's Al-Sadaqua Walsalam Stadium).
+- **Floodlights at night:** the pitches glow (the Kit's night glow) and every floodlight head
+  (26 of them) is drawn as a big white glow with a pool of light under it by a second `NightLights`
+  (white, 4 times the glow size, no real lights: two draws, cheap on phones), seen from across the
+  city (4.2 km; 2.4 km on phones).
+
+## Failaka Island
+
+- **Where:** the island is already on the country's map, about 3 × 1.5 km here, 5.5 km of sea off
+  Salmiya (20 km in life). Everything is at Az-Zour, its old town on the south-west shore facing
+  the mainland. The ground under the village and the sites is levelled (`levelFailaka`, map pads).
+- **What:**
+  - the ferry pier and its terminal;
+  - **Failaka Heritage Village** at (22330, −1600): a square of packed earth with its mosque (mud
+    walls, a small minaret), a diwaniya's palm-frond shade, a well, palms; rows of mud-brick
+    courtyard houses (thick plain walls, rooms under flat roofs on palm-trunk beams with their
+    ends showing, parapets, carved doors, shutters) along the lanes off it; old lanterns on posts;
+    the village's sign;
+  - the **Hellenistic temple of Ikaros** (columns, some fallen, on its platform) inside the low
+    ruined walls of its fort, at (22740, −1615);
+  - the **Bronze Age (Dilmun) footings** to the west, (22030, −1630): low stone wall lines;
+  - **houses left broken since 1990**, roofless, along the road inland;
+  - **the beaches** east along the shore (x 22820…23380): umbrellas and chairs at the water's
+    edge, a few fishing boats pulled up.
+- **Spots:** "Failaka ferry pier", "Failaka Heritage Village", "Ikaros temple ruins (Failaka)",
+  "Failaka beach" (teleport and the map screen's list).
+- **References:** [Failaka Island (Wikipedia)](https://en.wikipedia.org/wiki/Failaka_Island):
+  14 × 6.5 km, about 20 km offshore; Ikaros, the Hellenistic fortress and temples; the Dilmun
+  sites; Al-Zour; the heritage village; the ferry from Ras Salmiya. Visitors' guides (e.g.
+  kuwaitexpat.com's Failaka guide) for the ferry and the village.
+
+## The ferry
+
+Two boats (34 m, white with a blue band, a glazed saloon below, an open upper deck with benches and
+the bridge), one waiting at each pier, stern to the pier's end, bows out to sea.
+
+- **Boarding:** walk to the end of either pier: "Press E to board the ferry to …" (Y on a
+  controller, the Get in button on a touch screen). Chosen approach: **a seated-style ride**, not a
+  walk on a moving deck. The player's body is handed to the boat the way the drive code hands it to
+  a car (the ragdoll's physics put away), stood on the open deck at the stern, idling and carried
+  with the boat; the camera follows and looks round as usual. This needs no moving physics
+  platform (the character controller never has to stand on something moving), so nothing can
+  slip, fall through or be left behind.
+- **The crossing:** it pulls straight out, sweeps across on a smooth curve (each boat keeps to its
+  own side of the way, so the two pass well apart), slows off the far pier, swings round in 14 s
+  and backs in to the berth: about 5.5 minutes (6.3 km at up to 24 m/s). E again runs it 8 times
+  faster (both boats), E once more back to its own pace.
+- **Arriving:** set down on the pier a few metres in from its end, facing the shore, with the
+  body back. When you board one boat, the one at the other end leaves at the same time, so there's
+  always one waiting at each end. Teleporting, the map screen or hover mode take you off.
+- **Logic:** `Voyage` (pure arithmetic: the curve, a speed-up/cruise/slow-down profile along it,
+  the swing, the backing in), `berthOf`, `atBoarding`, `landingOf`; tested for: starting and
+  ending at the berths facing out to sea, never faster than it cruises, slowing to a stop before
+  the swing, the two ways keeping apart, and every point of both ways at sea (6 m clear of the
+  shore, on the city's and the country's coast data).
+
+## Cost
+
+The places replace what was built on their ground before (a home block, the old town's buildings
+on the park's strip, scrub and promenade bits), so the city's kit is about the same (2.006 M
+triangles over all its levels of detail, against 2.024 M before). Failaka adds about 20 k, the two
+boats about 2 k each; the floodlights two draws.
+
+## Known gaps
+
+- The Scientific Center's and ferry boat's sign lettering: the boat is drawn as one standalone
+  geometry, which leaves out the Kit's sign atlas (no name on its bows).
+- The ferry's deck is not walkable: you ride it standing at the stern.
+- The football stadiums have no crowds or matches; the hangouts are there for the crowd code to use.
