@@ -26,6 +26,7 @@ import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { Flags } from "./world/env/Flags";
+import { SkyLights } from "./world/env/SkyLights";
 import { Minimap } from "./playground/ui/Minimap";
 import { Metro } from "./world/kuwait/metro/Metro";
 import { levelOutskirts, Outskirts, SITES } from "./world/kuwait/Outskirts";
@@ -290,6 +291,8 @@ async function start(): Promise<void> {
   const flag = new Flag(scene, world, course.flagAt.clone(), settings.flag);
   // (and every other flag of Kuwait, waving in the same wind)
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
+  // (the towers' aviation beacons and the glow round their lit crowns, after dark)
+  const skyLights = new SkyLights(scene);
   /**
    * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
    * moving), or from the camera, where it's looking (at crates, at people).
@@ -477,7 +480,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
@@ -696,6 +699,7 @@ async function start(): Promise<void> {
     trees.update(camera);
     props.update(camera);
     flags.update(camera, animDt);
+    skyLights.update(camera, renderer.domElement.height);
     env.render(real);
     renderer.render(scene, camera);
     input.endFrame();

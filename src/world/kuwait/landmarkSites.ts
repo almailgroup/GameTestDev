@@ -25,10 +25,34 @@ const FOOT: Record<string, [number, number, number, number, boolean]> = {
   seif: [76, 40, 0, 0, true],
   assembly: [96, 58, 0, 0, true],
   souq: [58, 47, 1, 0, false],
+  // the skyline's towers (see kit/lib/skyline and skylineMarks), the tallest first
+  nbk: [36, 36, 0, 0, false],
+  arraya: [31, 31, 0, 0, false],
+  assima: [70, 40, 0, 0, false],
+  kipco: [42, 28, 0, 0, false],
+  crystal: [28, 28, 0, 0, false],
+  cbk: [52, 40, 0, 2, false],
+  kia: [33, 33, 0, 0, false],
+  tijaria: [36, 36, 0, 0, false],
+  alshaya: [64, 32, 0, 0, false],
+  awadi: [33, 22, 0, 0, false],
+  panasonic: [26, 26, 0, 0, false],
+  jon: [24, 24, 0, 0, false],
+  // Souq Sharq, on the shore: its marina is built out over the sea beyond its front
+  sharq: [100, 44, 0, 0, true],
 };
 
+/**
+ * The pieces whose look is set by the compass (a glass face to the north, stone to the sun, a cut
+ * that turns from the south-west to the south-east): kept square to it, never squared to a street.
+ */
+const COMPASS = new Set(["hamra", "nbk", "cbk", "tijaria", "kipco", "assima", "arraya", "crystal", "kia", "alshaya", "awadi", "jon", "panasonic"]);
+
 export function settleLandmarks(marks: Record<string, [number, number]>, roads: Road[], coastAt: ((x: number, z: number) => number) | null): Record<string, Site> {
-  const grid = new RoadGrid(roads), out: Record<string, Site> = {};
+  const grid = new RoadGrid(roads), out: Record<string, Site> = {}, taken: Site[] = [];
+  // (Safat Square, which has no piece but its paving, is kept clear too)
+  const sq = marks.safat;
+  if (sq) taken.push({ x: sq[0], z: sq[1], yaw: 0, w: 52, d: 52, cx: sq[0], cz: sq[1], fw: 52, fd: 52 });
   // which way the sea is from a place
   const toSea = (x: number, z: number) => {
     let best = 0, least = Infinity;
@@ -42,11 +66,11 @@ export function settleLandmarks(marks: Record<string, [number, number]>, roads: 
     const m = marks[name];
     if (!m) continue;
     const [w0, d0, ox, oz, sized] = foot;
-    const sea = name === "seif" || name === "assembly";
+    const sea = name === "seif" || name === "assembly" || name === "sharq";
     const first = name === "towers" ? 0.6 : name === "mosque" ? Math.PI / 2 : sea ? toSea(m[0], m[1]) : 0;
     // (the ones that needn't face the sea can also be squared up to the nearest street, any way round)
     const near = grid.nearest(m[0], m[1], 120), turns = [first];
-    if (near && !sea && name !== "towers") {
+    if (near && !sea && name !== "towers" && !COMPASS.has(name)) {
       const pts = roads[near.road]!.pts;
       let lie = 0, least = Infinity;
       for (let i = 1; i < pts.length; i++) {
@@ -67,7 +91,10 @@ export function settleLandmarks(marks: Record<string, [number, number]>, roads: 
         let on = 0;
         for (let u = -4; u <= 4; u++) for (let v = -4; v <= 4; v++) {
           const lx = u / 4 * w / 2, lz = v / 4 * d / 2;
-          if (grid.on(mx + lx * c + lz * s, mz - lx * s + lz * c, 1.2) >= 0) on++;
+          const px = mx + lx * c + lz * s, pz = mz - lx * s + lz * c;
+          if (grid.on(px, pz, 1.2) >= 0) on++;
+          // (nor on a piece settled before it)
+          else if (taken.some(t => onSite(t, px, pz, 0, 2))) on += 2;
         }
         // (and not out to sea)
         if (coastAt && [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([u, v]) => coastAt(mx + u! * w / 2 * c + v! * d / 2 * s, mz - u! * w / 2 * s + v! * d / 2 * c) < (name === "towers" ? -60 : 2))) on += 50;
@@ -75,7 +102,7 @@ export function settleLandmarks(marks: Record<string, [number, number]>, roads: 
       }
       if (least === 0) break;
     }
-    if (best) out[name] = best;
+    if (best) { out[name] = best; taken.push(best); }
   }
   return out;
 }

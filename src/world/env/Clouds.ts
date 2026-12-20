@@ -28,6 +28,8 @@ const FRAG = /* glsl */ `
   uniform vec3 uWind, uLightDir, uLightCol, uAmbTop, uAmbBot, uHaze, uTint, uCamPos;
   uniform mat4 uProjInv, uCamWorld, uPrevVP;
   uniform float uFrame, uHazeDist, uBlend, uFade;
+  uniform vec4 uSkyline;
+  uniform vec3 uSkylineCol;
   varying vec2 vUv;
   const float SIGMA = 0.012, MAXD = 42000.0;
   ${COVER_GLSL}
@@ -82,6 +84,8 @@ const FRAG = /* glsl */ `
           float beer = exp(-ld * SIGMA);
           float h = (p.y - uSlab.x) / uSlab.y;
           vec3 lum = uLightCol * beer * mix(1.0, phase, 0.8) + mix(uAmbBot, uAmbTop, h);
+          // the lit crowns of the towers below, on the cloud's underside over the skyline
+          if (uSkyline.w > 0.0) { vec2 sd = (p.xz - uSkyline.xy) / uSkyline.z; lum += uSkylineCol * (uSkyline.w * exp(-dot(sd, sd)) * (1.0 - h) * (1.0 - h)); }
           float a = 1.0 - exp(-d * SIGMA * dt);
           col += T * a * lum * uTint;
           tsum += T * a * t; wsum += T * a;
@@ -138,6 +142,9 @@ export class Clouds {
     uHazeDist: { value: 16000 },
     uBlend: { value: 0 },
     uFade: { value: 1 },
+    /** the towers' crown lights, from below: where (x, z), how far (z), how bright (w); and their colour */
+    uSkyline: ENV.skylineGlow,
+    uSkylineCol: { value: new THREE.Color(0.2, 0.19, 0.2) },
   };
   private targets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
   private flip = 0;
