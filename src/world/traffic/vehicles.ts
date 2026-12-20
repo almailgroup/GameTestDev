@@ -4,6 +4,7 @@ import { RIM_FACE, type WheelSpot, type WheelStyle } from "./wheels";
 import { buildBody, carPlan, type CarPlan } from "./carDesigns";
 import { PART, type LampSpot } from "./carMesh";
 import type { Lod } from "./carBody";
+import { openShape } from "./openVehicles";
 
 /**
  * Kuwait's vehicle pool: what the traffic and the car parks are made of. Low-poly, flat colours,
@@ -39,7 +40,6 @@ type Prof = [number, number, number, number?];
 
 const GLASS = "#1a2227", TYRE = "#151619", HUB = "#b4b8bd", TRIM = "#2b2d31";
 const HEAD = "#fff2cf", TAIL = "#d31b1b";
-const WHITE = "#f0eee8";
 const glass: Shape = { gloss: 0.9 }, headlight: Shape = { night: 1 }, taillight: Shape = { night: 0.8 };
 /** roughly the middle of any vehicle: faces are turned to face away from it */
 const MID: V = [0, 0.9, 0];
@@ -203,11 +203,6 @@ function slope(k: Kit, a: [number, number], b: [number, number], x0: number, x1:
   face(k, p(x0, t0), p(x1, t0), p(x1, t1), p(x0, t1), color, o);
 }
 
-/** Door mirrors: a small plate each side. */
-function mirrors(k: Kit, X: number, y: number, z: number, color: string, size = 0.13): void {
-  for (const s of [1, -1]) k.quad([s * X, y, z], [s * (X + size * 1.3), y, z], [s * (X + size * 1.3), y + size, z - 0.02], [s * X, y + size, z - 0.02], color, { both: true });
-}
-
 /** A person sitting: hips at (z, y), hands reaching to (hz, hy) `hx` apart, feet to (fz, fy); `knees`: the legs bend. */
 function rider(k: Kit, z: number, y: number, jacket: string, helmet: string, hx: number, hy: number, hz: number, fx: number, fy: number, fz: number, knees = true): void {
   k.box(0, y, z, 0.38, 0.54, 0.24, jacket);
@@ -325,68 +320,6 @@ function scooter(k: Kit, variant: number): void {
   rider(k, -0.2, 0.78, c, variant % 2 ? "#e9e7e0" : "#26282c", 0.26, 1.06, 0.45, 0.17, 0.33, 0.28);
 }
 
-const TANK = ["#c4cbd0", "#2c67a8", "#e9e7e0"];
-
-/** The water tanker: a white cab and an oval tank, polished, blue or white. */
-function tanker(k: Kit, variant: number): void {
-  const v = variant % 3, tank = TANK[v]!, shine: Shape = { gloss: v === 0 ? 0.85 : 0.3 };
-  const sill: [number, number] = [4.3, 1.6], brow: [number, number] = [4.2, 2.8];
-  hull(k, [[4.3, 0.56, 1.2], [sill[0], sill[1], 1.2], [brow[0], brow[1], 1.2], [4.0, 2.92, 1.2], [2.5, 2.92, 1.2], [2.5, 0.56, 1.2]], WHITE);
-  slope(k, sill, brow, -1.08, 1.08, 0.1, 0.88, GLASS, glass);
-  flankRect(k, 1.2, 4.05, 3.0, 1.74, 2.62, GLASS, glass);
-  end(k, 4.3, -0.8, 0.8, 0.98, 1.5, TRIM);
-  end(k, 4.3, -1.2, 1.2, 0.56, 0.9, "#55595d");
-  lamps(k, 4.308, 0.88, 0.34, 0.64, 0.82, HEAD, headlight);
-  if (v === 1) flankRect(k, 1.2, 4.3, 2.5, 1.2, 1.44, tank);
-  // the frame, and the tank on it: twelve sides round, wider than tall
-  k.box(0, 0.62, -0.9, 1.1, 0.5, 6.8, TRIM);
-  const z0 = 2.28, z1 = -4.2, cy = 2.07, rx = 1.2, ry = 0.94, n = 12;
-  const p = (i: number, z: number): V => [Math.cos((i / n) * Math.PI * 2) * rx, cy + Math.sin((i / n) * Math.PI * 2) * ry, z];
-  const mid: V = [0, cy, (z0 + z1) / 2];
-  for (let i = 0; i < n; i++) face(k, p(i, z0), p(i + 1, z0), p(i + 1, z1), p(i, z1), tank, shine, mid);
-  for (const z of [z0, z1]) for (let i = 1; i < n - 1; i += 2) face(k, p(0, z), p(i, z), p(i + 1, z), p(Math.min(i + 2, n - 1), z), tank, shine, mid);
-  // its bands, the hatch on top, the outlet and the lights behind
-  k.cyl(0, cy + ry - 0.03, -0.9, 0.32, 0.14, "#8d9499", { seg: 6 });
-  k.box(0, 0.72, -4.26, 2.3, 0.2, 0.12, TRIM);
-  lamps(k, -4.32, 0.95, 0.3, 0.74, 0.9, TAIL, taillight);
-  k.box(0.5, 1.0, -4.32, 0.2, 0.2, 0.3, "#8d9499");
-  for (const s of [1, -1]) k.box(s * 1.05, 1.12, -2.5, 0.4, 0.06, 2.7, TRIM);
-  mirrors(k, 1.2, 1.9, 4.2, TRIM, 0.26);
-  axle(k, 3.2, 0.52, 1.22, "#a9aeb2", { w: 0.3, style: "truck", body: 1.2, sill: 0.56 });
-  axle(k, -1.85, 0.52, 1.24, "#a9aeb2", { w: 0.3, style: "truck" });
-  axle(k, -3.15, 0.52, 1.24, "#a9aeb2", { w: 0.3, style: "truck" });
-}
-
-/** The medium truck with a flat dropside bed: empty, under a blue tarpaulin, or stacked with sacks and blocks. */
-function flatbed(k: Kit, variant: number): void {
-  const v = variant % 3, paint = v === 2 ? "#2a5d8f" : WHITE;
-  const sill: [number, number] = [3.35, 1.34], brow: [number, number] = [3.22, 2.28];
-  hull(k, [[3.35, 0.5, 1.02], [sill[0], sill[1], 1.02], [brow[0], brow[1], 1.02], [3.02, 2.42, 1.02], [1.78, 2.42, 1.02], [1.78, 0.5, 1.02]], paint);
-  slope(k, sill, brow, -0.92, 0.92, 0.1, 0.9, GLASS, glass);
-  flankRect(k, 1.02, 3.1, 2.2, 1.44, 2.14, GLASS, glass);
-  end(k, 3.35, -0.6, 0.6, 0.86, 1.22, TRIM);
-  end(k, 3.35, -1.02, 1.02, 0.5, 0.8, "#55595d");
-  lamps(k, 3.358, 0.74, 0.3, 0.56, 0.74, HEAD, headlight);
-  k.box(0, 0.56, -0.85, 0.95, 0.44, 5.1, TRIM);
-  // the deck, its headboard and its dropsides
-  const wood = "#8c8f8a";
-  k.box(0, 1.0, -0.87, 2.2, 0.14, 4.96, wood);
-  k.box(0, 1.14, 1.57, 2.2, 0.95, 0.08, wood);
-  for (const s of [1, -1]) k.box(s * 1.07, 1.14, -0.9, 0.06, 0.42, 4.84, "#a6a9a4");
-  k.box(0, 1.14, -3.32, 2.2, 0.42, 0.06, "#a6a9a4");
-  lamps(k, -3.36, 0.92, 0.26, 0.86, 0.99, TAIL, taillight);
-  if (v === 1) {
-    hull(k, [[1.45, 1.14, 1.0], [1.35, 2.2, 0.92], [-3.05, 2.1, 0.92], [-3.2, 1.14, 1.0]], "#2f66ad");
-  } else if (v === 2) {
-    k.box(0, 1.14, 0.55, 1.9, 0.8, 1.6, "#b9b2a4");
-    k.box(0.1, 1.14, -1.15, 1.8, 1.05, 1.5, "#cdb88c");
-    k.box(-0.3, 1.14, -2.55, 1.2, 0.6, 1.1, "#b9b2a4");
-  }
-  mirrors(k, 1.02, 1.6, 3.24, TRIM, 0.22);
-  axle(k, 2.35, 0.42, 1.06, "#d4d6d2", { w: 0.28, style: "truck", body: 1.02, sill: 0.5 });
-  axle(k, -1.75, 0.42, 1.1, "#d4d6d2", { w: 0.28, style: "truck" });
-}
-
 const TOY = ["#c8201e", "#f0c020", "#2456a8"];
 
 /** The quad bike of the winter camps, with its rider (head wrapped in a ghutra against the dust). */
@@ -442,8 +375,8 @@ export const VEHICLES: VehicleKind[] = [
   { name: "taxi", length: 4.86, width: 1.86, height: 1.62, variants: 3, share: 6, build: (k, v) => designed(k, "taxi", v), where: "city", speed: 0.9 },
   { name: "bus", length: 12.0, width: 2.56, height: 3.34, variants: 3, share: 3, build: (k, v) => designed(k, "bus", v), where: "city", speed: 0.7 },
   { name: "scooter", length: 1.99, width: 0.7, height: 1.62, variants: 4, share: 8, build: scooter, where: "city", speed: 0.8 },
-  { name: "tanker", length: 8.7, width: 2.5, height: 3.15, variants: 3, share: 2, build: tanker, where: "both", speed: 0.62 },
-  { name: "flatbed", length: 6.72, width: 2.2, height: 2.42, variants: 3, share: 4, build: flatbed, where: "city", speed: 0.7 },
+  { name: "tanker", length: 8.7, width: 2.5, height: 3.15, variants: 3, share: 2, build: (k, v) => designed(k, "tanker", v), where: "both", speed: 0.62 },
+  { name: "flatbed", length: 6.72, width: 2.2, height: 2.42, variants: 3, share: 4, build: (k, v) => designed(k, "flatbed", v), where: "city", speed: 0.7 },
   { name: "quad", length: 1.9, width: 1.14, height: 1.7, variants: 3, share: 2, build: quad, where: "desert", speed: 0.85 },
   { name: "buggy", length: 3.1, width: 1.64, height: 1.86, variants: 3, share: 2, build: buggy, where: "desert", speed: 1 },
   // (driveable, parked about and brought on asking; not in the traffic: share 0)
@@ -525,6 +458,7 @@ export function vehicleParts(kind: VehicleKind, variant: number, empty = false):
 export interface CarLods { key: string; geometries: THREE.BufferGeometry[]; wheels: WheelSpot[]; lamps: LampSpot[]; paint: THREE.Color | null }
 
 const shapes = new Map<string, { geometries: THREE.BufferGeometry[]; lamps: LampSpot[] }>();
+const openShapes = new Map<string, { key: string; paint: string; geometries: THREE.BufferGeometry[]; lamps: LampSpot[]; wheels: WheelSpot[] } | null>();
 
 /** A design's three shapes (made the first time they're asked for, then shared). */
 function planLods(plan: CarPlan): { geometries: THREE.BufferGeometry[]; lamps: LampSpot[] } {
@@ -552,6 +486,15 @@ export function carLods(kind: VehicleKind, variant: number, empty = false): CarL
     const s = planLods(plan);
     return { key: plan.key, geometries: s.geometries, wheels: steered(plan.wheels), lamps: s.lamps, paint: new THREE.Color(plan.paint) };
   }
+  const okey = `${kind.name}/${variant}/${empty ? 0 : 1}`;
+  let open = openShapes.get(okey);
+  if (open === undefined) {
+    const o = openShape(kind.name, variant, empty);
+    // (its wheels where the old shape had them)
+    open = o ? { key: o.key, paint: o.paint, geometries: o.lods.map(m => m.geometry()), lamps: o.lods[0]!.lamps, wheels: vehicleParts(kind, variant, empty).wheels } : null;
+    openShapes.set(okey, open);
+  }
+  if (open) return { key: open.key, geometries: open.geometries, wheels: open.wheels.map(w => ({ ...w })), lamps: open.lamps, paint: new THREE.Color(open.paint) };
   const key = `${kind.name}/${variant}/${empty ? 0 : 1}`;
   let s = shapes.get(key);
   const parts = vehicleParts(kind, variant, empty);
@@ -590,12 +533,16 @@ export function wheelbase(wheels: readonly WheelSpot[]): number {
   return mean(front) - mean(back);
 }
 
-/** A parked vehicle, where the kit is (for car parks): seen to 420 m, and solid. */
-export function parked(k: Kit, kindName: string, variant: number): void {
+/**
+ * A parked vehicle, where the kit is (car parks, kerbside parking, carports, camps), and solid:
+ * written down for the parked-car layer (ParkedCars.ts), which draws it as the traffic draws its
+ * kind, the full model close by. `empty`: nobody on an open one (a quad, a buggy).
+ */
+export function parked(k: Kit, kindName: string, variant: number, empty = false): void {
   const kind = vehicleKind(kindName);
   k.place(0, 0, 0, 0, () => {
-    k.lod(1);
-    kind.build(k, variant);
+    // (a shape made on its own, a catalogue's: the far body, as it used to be baked)
+    k.vehicle(kind.name, variant, 0, 0, 0, 0, { empty, fallback: () => { k.lod(1); kind.build(k, variant); } });
     k.solid(0, 0, kind.width, kind.length, 0, kind.height);
   });
 }

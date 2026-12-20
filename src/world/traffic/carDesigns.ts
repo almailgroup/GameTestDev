@@ -42,6 +42,8 @@ export interface CarPlan {
   wheels: WheelSpot[];
   /** the rest: lamps, grille, plates, mirrors, handles… (`s` the body's shape, `b` the bed's) */
   extras(m: CarMesh, s: Shape, lod: Lod, b?: Shape): void;
+  /** what's big enough to be seen from afar but isn't the loft (a lorry's chassis, deck, tank): made at every level, even the plainest */
+  mass?(m: CarMesh, s: Shape, lod: Lod): void;
   /** the driver's door, for a rig: its front and back edges (z) and its bottom (y), on the left (+x); its outside handle (z, y) */
   door?: { z0: number; z1: number; y0: number; handle?: [number, number] };
 }
@@ -774,7 +776,172 @@ function bus(variant: number): CarPlan {
   };
 }
 
-/** The design of a kind's variant, or null for the kinds still made the old way (scooter, quad, buggy, tanker, flatbed). */
+// ---- the lorries -----------------------------------------------------------------------------------
+
+/**
+ * A cab-over lorry's cab (Isuzu NPR / Mitsubishi Canter class, and the bigger ones the water tankers
+ * are built on): the flat, nearly upright face with the big windscreen over the grille, the doors over
+ * the front wheels, the roof's rounded edges; it ends at the cab's back (`zb`), the chassis behind.
+ */
+function cabOver(o: { zf: number; zb: number; hw: number; roof: number; sill: number; axle: number; r: number; inner: number; paint: string }): BodyDesign {
+  const { zf, zb, hw, roof: H, sill } = o, foot = H * 0.55, wsTop = H * 0.91;
+  return {
+    zf, zr: zb,
+    top: [[zf, foot - 0.07], [zf - 0.03, foot], [zf - 0.2, wsTop], [zf - 0.3, H - 0.025], [zf - 0.5, H], [zb + 0.08, H], [zb, H - 0.04]],
+    belt: [[zf, foot - 0.03], [zf - 0.3, foot + 0.06], [zb, foot + 0.09]],
+    sill: [[zf, sill + 0.03], [zf - 0.3, sill], [zb, sill]],
+    half: [[zf, hw - 0.05], [zf - 0.2, hw - 0.01], [zb, hw]],
+    roofHalf: [[zf, hw - 0.13], [zf - 0.3, hw - 0.1], [zb, hw - 0.1]],
+    shoulder: 0.14, tuck: 0.02, rr: 0.09, crown: 0.025, round: [0.1, 0.03],
+    arches: [{ z: o.axle, r: o.r, open: o.r + 0.09, inner: o.inner }],
+    windshield: [zf - 0.24, zf - 0.035], rearGlass: null,
+    windows: [[zf - 0.32, zb + 0.42]],
+    seams: [zf - 0.27, zb + 0.32],
+    paint: o.paint, metal: metalOf(o.paint), pillar: "", cabBack: true, sideSplits: [foot - 0.5],
+    bumpers: { front: foot * 0.5, rear: 0, reach: 0.22 },
+  };
+}
+
+/** A cab-over's lamps, grille, plate, mirrors on stalks, handles and wipers (its face at `zf`, `foot` the windscreen's). */
+function cabBits(m: CarMesh, s: Shape, lod: Lod, hw: number, foot: number, zf: number): void {
+  headlamps(m, s, { x0: hw - 0.42, wrap: 0.05, y0: foot * 0.5, y1: foot * 0.5 + 0.17, style: "rect", n: 2, drl: "none" }, lod);
+  grille(m, s, { y: foot * 0.78, w: hw * 1.1, h: 0.16, frame: { color: TRIM, gloss: 0.3 }, bars: 3, r: 0.03 }, lod);
+  endPanel(m, s, 1, 0, foot * 0.28, hw - 0.05, 0.12, { color: "#3a3c40" }, 0.03, lod);
+  plate(m, s, 1, foot * 0.28, lod);
+  if (lod < 2) for (const sd of [1, -1]) {
+    // the big mirrors on their stalks, by the windscreen's pillars
+    const x = surfaceX(s, foot + 0.3, zf - 0.2);
+    m.tube([[sd * x, foot + 0.25, zf - 0.22], [sd * (x + 0.2), foot + 0.3, zf - 0.12], [sd * (x + 0.24), foot + 0.55, zf - 0.1]], 0.02, { color: TRIM }, 4);
+    m.rbox([sd * (x + 0.25), foot + 0.62, zf - 0.1], [0.05, 0.19, 0.03], 0.02, { color: TRIM, gloss: 0.3 }, { k: 1 });
+    m.zpanel(zf - 0.135, -1, sd * (x + 0.25), foot + 0.62, 0.04, 0.17, 0.015, { color: "#9fb0bd", part: PART.CHROME, gloss: 0.98 }, false, 1);
+  }
+  handles(m, s, [zf - 0.45], foot + 0.02, { color: TRIM }, lod);
+  wipers(m, s, lod);
+}
+
+/** a lorry's rear lamps on its back cross-member at z (x out from the middle, y high), with their glow */
+function lorryTail(m: CarMesh, z: number, x: number, y: number, lod: Lod): void {
+  const k = lod === 0 ? 2 : 1;
+  for (const sd of [1, -1]) {
+    m.rbox([sd * x, y, z], [0.16, 0.06, 0.03], 0.02, lens("#6a0a0d", PART.TAIL, 0.9), { k });
+    if (lod < 2) m.rbox([sd * (x - 0.22), y, z], [0.05, 0.05, 0.025], 0.02, lens("#c9761d", sd > 0 ? PART.IND_L : PART.IND_R, 0.9), { k: 1 });
+    m.lamps.push({ p: [sd * x, y, z - 0.04], dir: [0, 0, -1], size: 0.34, part: PART.TAIL });
+    m.lamps.push({ p: [sd * (x - 0.22), y, z - 0.03], dir: [0, 0, -1], size: 0.14, part: sd > 0 ? PART.IND_L : PART.IND_R });
+  }
+}
+
+/** A tank lying along z from z0 back to z1, its middle at height cy: rx across, ry high, its ends dished (or, `ends` false, a band round one). */
+function tank(m: CarMesh, z0: number, z1: number, cy: number, rx: number, ry: number, l: Look, seg: number, ends = true): void {
+  const L = z0 - z1, v0 = m.vertCount;
+  const prof: [number, number][] = ends
+    ? [[0, -0.001], [rx * 0.55, 0.035], [rx * 0.86, 0.11], [rx * 0.98, 0.22], [rx, 0.32], [rx, L - 0.32], [rx * 0.98, L - 0.22], [rx * 0.86, L - 0.11], [rx * 0.55, L - 0.035], [0, L + 0.001]]
+    : [[rx, 0], [rx, L]];
+  m.lathe([0, cy, z1], [0, 0, 1], prof, seg, l);
+  // (round, then squashed: wider than it's tall)
+  const k = ry / rx;
+  for (let i = v0; i < m.vertCount; i++) {
+    m.pos[i * 3 + 1] = cy + (m.pos[i * 3 + 1]! - cy) * k;
+    const nx = m.nor[i * 3]!, ny = m.nor[i * 3 + 1]! / k, nz = m.nor[i * 3 + 2]!, n = Math.hypot(nx, ny, nz) || 1;
+    m.nor[i * 3] = nx / n; m.nor[i * 3 + 1] = ny / n; m.nor[i * 3 + 2] = nz / n;
+  }
+}
+
+/** a lorry's back axle: its wheels doubled up (an outer and an inner each side) */
+function duals(out: WheelSpot[], z: number, r: number, outer: number, w: number): void {
+  for (const s of [1, -1]) for (const x of [outer - w / 2, outer - w * 1.55]) out.push({ x: s * x, z, radius: r, width: w, front: false, style: "truck", side: s, shade: 1 });
+}
+
+const FLATBED_PAINT = [WHITE, WHITE, "#2a5d8f"];
+
+/** The medium truck with a flat dropside bed: empty, under a blue tarpaulin, or stacked with sacks and blocks. */
+function flatbedTruck(variant: number): CarPlan {
+  const v = variant % 3, paint = FLATBED_PAINT[v]!, wheels: WheelSpot[] = [];
+  axle(wheels, 2.35, 0.42, 1.06, 1.02, 0.28, "truck");
+  duals(wheels, -1.75, 0.42, 1.1, 0.26);
+  const inner = wheels[0]!.x - 0.14 - 0.04;
+  const zf = 3.36, zb = 1.78, hw = 1.02, H = 2.42, foot = H * 0.55;
+  const body = cabOver({ zf, zb, hw, roof: H, sill: 0.5, axle: 2.35, r: 0.42, inner, paint });
+  const steel: Look = { color: "#a6a9a4", gloss: 0.25 }, deck: Look = { color: "#8c8f8a" }, dark: Look = { color: "#232427" };
+  return {
+    key: `flatbed/${v}`, paint, metal: metalOf(paint), body, wheels,
+    mass(m, _s, lod) {
+      const k = lod === 0 ? 2 : 1;
+      // the chassis rails, the deck on its bearers, the headboard, the dropsides and the tailgate
+      m.rbox([0, 0.62, -0.85], [0.46, 0.13, 2.55], 0.03, dark, { k: 1 });
+      m.rbox([0, 1.04, -0.87], [1.1, 0.07, 2.49], 0.02, deck, { k });
+      m.rbox([0, 1.6, 1.58], [1.1, 0.47, 0.04], 0.02, steel, { k });
+      for (const sd of [1, -1]) m.rbox([sd * 1.075, 1.33, -0.9], [0.028, 0.21, 2.43], 0.012, steel, { k });
+      m.rbox([0, 1.33, -3.33], [1.1, 0.21, 0.028], 0.012, steel, { k });
+      m.rbox([0, 0.62, -3.34], [1.02, 0.07, 0.05], 0.02, { color: "#3a3c40" }, { k: 1 });
+      if (v === 1) m.rbox([0, 1.66, -0.82], [1.06, 0.52, 2.3], lod === 0 ? 0.3 : 0.2, { color: "#2f66ad", gloss: 0.15 }, { k: lod === 0 ? 3 : k });
+      else if (v === 2) {
+        m.rbox([0, 1.52, 0.55], [0.95, 0.4, 0.8], 0.06, { color: "#b9b2a4" }, { k: 1 });
+        m.rbox([0.1, 1.64, -1.15], [0.9, 0.52, 0.75], 0.08, { color: "#cdb88c" }, { k: 1 });
+        m.rbox([-0.3, 1.42, -2.55], [0.6, 0.3, 0.55], 0.05, { color: "#b9b2a4" }, { k: 1 });
+      }
+    },
+    extras(m, s, lod) {
+      cabBits(m, s, lod, hw, foot, zf);
+      const k = lod === 0 ? 2 : 1;
+      // the mudguards over the back wheels, the fuel tank, the bumper under the tail lamps
+      if (lod < 3) for (const sd of [1, -1]) {
+        m.rbox([sd * 0.86, 0.9, -1.75], [0.24, 0.025, 0.55], 0.02, { color: "#1b1c1e" }, { k: 1 });
+        m.rbox([sd * 0.7, 0.62, 0.8], [0.2, 0.18, 0.4], 0.08, { color: "#9aa0a4", gloss: 0.4 }, { k });
+      }
+      lorryTail(m, -3.38, 0.78, 0.83, lod);
+      if (lod < 2) m.zpanel(-3.39, -1, 0, 0.58, 0.26, 0.058, 0.008, { color: "#efeee8", gloss: 0.3 }, false, 1);
+    },
+  };
+}
+
+const TANK_COLOUR = ["#c4cbd0", "#2c67a8", "#e9e7e0"];
+/** how many sides the tank has round, at each level of detail */
+const TANK_SEG = [32, 18, 12, 8];
+
+/** The water tanker: a white cab-over and an oval tank, polished, blue or white, on three axles. */
+function waterTanker(variant: number): CarPlan {
+  const v = variant % 3, wheels: WheelSpot[] = [];
+  axle(wheels, 3.2, 0.52, 1.22, 1.2, 0.3, "truck");
+  duals(wheels, -1.85, 0.52, 1.24, 0.28);
+  duals(wheels, -3.15, 0.52, 1.24, 0.28);
+  const inner = wheels[0]!.x - 0.15 - 0.04;
+  const zf = 4.3, zb = 2.5, hw = 1.2, H = 2.92, foot = H * 0.55;
+  const body = cabOver({ zf, zb, hw, roof: H, sill: 0.56, axle: 3.2, r: 0.52, inner, paint: WHITE });
+  if (v === 1) body.zone = (zone, _z, y) => (zone === "side" || zone === "shoulder") && y > 1.2 && y < 1.44 ? { color: TANK_COLOUR[1]! } : undefined;
+  const shell: Look = { color: TANK_COLOUR[v]!, gloss: v === 0 ? 0.85 : 0.3, part: v === 0 ? PART.CHROME : PART.BAKED };
+  const dark: Look = { color: "#232427" };
+  return {
+    key: `tanker/${v}`, paint: WHITE, metal: 0.05, body, wheels,
+    mass(m, _s, lod) {
+      m.rbox([0, 0.68, -0.9], [0.52, 0.16, 3.4], 0.03, dark, { k: 1 });
+      tank(m, 2.28, -4.2, 2.07, 1.2, 0.94, shell, TANK_SEG[lod]!);
+      // its cradle on the chassis, and the bumper across the back
+      m.rbox([0, 1.0, -0.95], [0.6, 0.17, 3.1], 0.05, { color: "#3a3c40" }, { k: 1 });
+      m.rbox([0, 0.72, -4.26], [1.15, 0.1, 0.06], 0.03, { color: "#3a3c40" }, { k: lod === 0 ? 2 : 1 });
+    },
+    extras(m, s, lod) {
+      cabBits(m, s, lod, hw, foot, zf);
+      // the bands round the tank (as many sides as it has, a little proud of it), the hatch on top, the walkway, the ladder
+      if (lod < 3) for (const z of [1.2, -0.9, -3.0]) tank(m, z + 0.05, z - 0.05, 2.07, 1.225, 0.96, { color: "#8d9499", gloss: 0.5 }, TANK_SEG[lod]!, false);
+      if (lod < 3) {
+        m.lathe([0, 2.98, -0.9], [0, 1, 0], [[0.34, -0.04], [0.34, 0.1], [0.3, 0.14], [0, 0.15]], lod === 0 ? 16 : 8, { color: "#8d9499", gloss: 0.5 });
+        for (const sd of [1, -1]) m.rbox([sd * 1.05, 1.12, -2.5], [0.2, 0.03, 1.35], 0.015, dark, { k: 1 });
+      }
+      if (lod < 2) {
+        for (const x of [-0.25, 0.25]) m.tube([[x, 1.15, -4.32], [x, 2.75, -4.32], [x, 2.98, -4.1]], 0.02, { color: "#b8bdc0", gloss: 0.5 }, 4);
+        for (let i = 0; i < 6; i++) m.tube([[-0.25, 1.3 + i * 0.25, -4.32], [0.25, 1.3 + i * 0.25, -4.32]], 0.015, { color: "#b8bdc0", gloss: 0.5 }, 4);
+        // the outlet and its hose
+        m.tube([[0.5, 1.12, -4.15], [0.5, 1.0, -4.36], [0.5, 0.82, -4.4]], 0.07, { color: "#8d9499", gloss: 0.4 }, 6);
+        m.rbox([0.5, 0.74, -4.4], [0.11, 0.08, 0.08], 0.03, { color: "#b3261e" }, { k: 1 });
+        for (const sd of [1, -1]) m.tube([[sd * 1.08, 1.24, -3.6], [sd * 1.08, 1.24, -1.4]], 0.08, { color: "#2c5a44" }, 6);
+      }
+      if (lod < 3) for (const z of [-1.85, -3.15]) for (const sd of [1, -1]) m.rbox([sd * 0.98, 1.1, z], [0.27, 0.025, 0.6], 0.02, { color: "#1b1c1e" }, { k: 1 });
+      lorryTail(m, -4.33, 0.95, 0.82, lod);
+    },
+  };
+}
+
+/** The design of a kind's variant, or null for the kinds made another way (scooter, quad, buggy: openVehicles.ts; the Cybertruck). */
 export function carPlan(kind: string, variant: number): CarPlan | null {
   switch (kind) {
     case "suv": {
@@ -798,6 +965,8 @@ export function carPlan(kind: string, variant: number): CarPlan | null {
     }
     case "van": return van(variant);
     case "bus": return bus(variant);
+    case "flatbed": return flatbedTruck(variant);
+    case "tanker": return waterTanker(variant);
     default: return null;
   }
 }
@@ -817,6 +986,7 @@ export function buildBody(plan: CarPlan, lod: Lod, o: { into?: (zone: Zone, z: n
     loft(m, b, lod);
     wellLiners(m, b, lod);
   }
+  plan.mass?.(m, s, lod);
   if (lod === 3) {
     // (the plainest: of the bits, only the lamps and a lit sign)
     const t = new CarMesh();

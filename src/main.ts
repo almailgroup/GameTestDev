@@ -40,6 +40,7 @@ import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
 import { TrafficCabs } from "./playground/drive/TrafficCabs";
 import { WHEEL_DETAIL } from "./world/traffic/wheels";
+import { ParkedCars } from "./world/traffic/ParkedCars";
 import { SignalLamps } from "./world/traffic/SignalLamps";
 import { splitAtJunctions } from "./world/traffic/roadnet";
 import { createSkyTools } from "./playground/ui/skytools";
@@ -344,6 +345,8 @@ async function start(): Promise<void> {
   const flag = new Flag(scene, world, course.flagAt.clone(), settings.flag);
   // (and every other flag of Kuwait, waving in the same wind)
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
+  // (and every car the builders parked, as the traffic's own models: car parks, kerbs, carports, camps)
+  const parkedCars = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   // (the towers' aviation beacons and the glow round their lit crowns, after dark)
   const skyLights = new SkyLights(scene);
   /**
@@ -541,7 +544,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps, parkedCars });
   // the driving challenges, the viewpoints, photo mode, and the pause menu that holds them
   const acts = createActivities({
     scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt, terrainAt,
@@ -790,6 +793,7 @@ async function start(): Promise<void> {
     trees.update(camera);
     props.update(camera);
     flags.update(camera, animDt);
+    parkedCars.update(camera);
     skyLights.update(camera, renderer.domElement.height);
     env.render(real);
     renderer.render(scene, camera);

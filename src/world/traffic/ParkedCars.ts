@@ -1,0 +1,232 @@
+import * as THREE from "three";
+import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
+import { carLods, vehicleKind, type CarLods } from "./vehicles";
+import { addCarInstances, carMaterial } from "./carMaterial";
+import { WHEEL_DETAIL, WheelBatch } from "./wheels";
+
+/**
+ * Every still vehicle the builders parked (car parks, kerbside parking, carports, the camps' 4×4s
+ * and quads, the farms' lorries: env/carSpots), drawn as the traffic draws its own: the same models
+ * (carDesigns.ts), at the same levels of detail by distance (the nearest few in full, with full
+ * wheels: tyre, rim and brake disc; then the middling body with plain wheels; then the far shapes),
+ * in the same material (paint, glass, chrome; their lamps off). One instanced mesh per shape and
+ * level of detail, so the whole map's parked cars are a few dozen draw calls round the eye.
+ *
+ * They used to be baked into the Kit's patches as the plainest shape there is (the far body, under
+ * two hundred triangles, with a flat disc for each wheel): fine across a car park, crude beside you.
+ */
+export interface ParkedOptions {
+  /** how far parked vehicles are drawn, m */
+  range: number;
+  /** at most this many drawn in full detail (the nearest, within `WHEEL_DETAIL.near`) */
+  nearMax: number;
+}
+
+interface Look { lods: CarLods; radius: number; mid: number }
+interface Fleet { mesh: THREE.InstancedMesh; n: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
+interface Seen { s: CarSpot; look: Look; d2: number; lod: number }
+
+const CELL = 64;
+const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+
+const _eye = new THREE.Vector3();
+const _pv = new THREE.Matrix4();
+const _frustum = new THREE.Frustum();
+const _sphere = new THREE.Sphere();
+
+export class ParkedCars {
+  readonly stats = { spots: 0, drawn: 0, full: 0, bodyTriangles: 0, draws: 0 };
+  private readonly cells = new Map<number, CarSpot[]>();
+  private version = -1;
+  private readonly looks = new Map<string, Look>();
+  private readonly fleets = new Map<string, Fleet>();
+  private readonly wheels: WheelBatch;
+  private readonly seen: Seen[] = [];
+  private readonly pool: Seen[] = [];
+  private readonly shownOf = new Map<THREE.Object3D, boolean>();
+  private readonly mats = new Float32Array(16);
+  private readonly want = new Map<string, number>();
+  private readonly colours = new Map<string, THREE.Color>();
+
+  constructor(private readonly scene: THREE.Scene, readonly options: ParkedOptions = { range: 420, nearMax: 12 }) {
+    this.wheels = new WheelBatch(scene, "parked");
+  }
+
+  /** a kind's variant's look (made the first time it's wanted, then shared) */
+  private look(s: CarSpot): Look | null {
+    const key = `${s.kind}/${s.variant}/${s.empty ? 0 : 1}`;
+    let l = this.looks.get(key);
+    if (l) return l;
+    let lods: CarLods;
+    try { lods = carLods(vehicleKind(s.kind), s.variant, s.empty); } catch { return null; }
+    const b = lods.geometries[0]!.boundingSphere ?? (lods.geometries[0]!.computeBoundingSphere(), lods.geometries[0]!.boundingSphere!);
+    l = { lods, radius: b.radius, mid: b.center.y };
+    this.looks.set(key, l);
+    return l;
+  }
+
+  /** the instanced mesh a shape at one level of detail is drawn with, room for `need` (made, or grown, when wanted) */
+  private fleet(l: Look, lod: number, need: number): Fleet {
+    const i = Math.min(lod, l.lods.geometries.length - 1), key = `${l.lods.key}#${i}`;
+    let f = this.fleets.get(key);
+    if (f && f.mesh.instanceMatrix.count >= need) return f;
+    const shape = l.lods.geometries[i]!, g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(shape.attributes)) if (name !== "iLamp" && name !== "iPaint") g.setAttribute(name, a);
+    g.setIndex(shape.index);
+    g.boundingSphere = shape.boundingSphere?.clone() ?? null;
+    const size = Math.max(8, need * 2, f ? f.mesh.instanceMatrix.count * 2 : 0);
+    const { lamp, paint } = addCarInstances(g, size);
+    const mesh = new THREE.InstancedMesh(g, carMaterial(), size);
+    mesh.name = `parked ${key}`;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    // (only the near ones cast a shadow: the sun's shadows reach no further than they're drawn)
+    mesh.castShadow = i < 2;
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    if (f) {
+      this.scene.remove(f.mesh);
+      f.mesh.geometry.dispose();
+      f.mesh.dispose();
+      f.mesh = mesh; f.lamp = lamp; f.paint = paint;
+    } else this.fleets.set(key, f = { mesh, n: 0, lamp, paint });
+    this.scene.add(mesh);
+    return f;
+  }
+
+  /** a builder's own paint, as a colour (made once) */
+  private colour(c: string): THREE.Color {
+    let v = this.colours.get(c);
+    if (!v) this.colours.set(c, v = new THREE.Color(c));
+    return v;
+  }
+
+  /** the spots by square of ground (again whenever more have been parked) */
+  private index(): void {
+    if (this.version === CAR_SPOTS.version) return;
+    this.version = CAR_SPOTS.version;
+    this.cells.clear();
+    for (const s of CAR_SPOTS.list) {
+      const k = cellKey(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
+      let c = this.cells.get(k);
+      if (!c) this.cells.set(k, c = []);
+      c.push(s);
+    }
+    this.stats.spots = CAR_SPOTS.list.length;
+  }
+
+  /** whether a builder's group (and everything it's in) is showing */
+  private shown(o: THREE.Object3D | null): boolean {
+    if (!o) return true;
+    let v = this.shownOf.get(o);
+    if (v === undefined) {
+      v = true;
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) { v = false; break; }
+      this.shownOf.set(o, v);
+    }
+    return v;
+  }
+
+  /** Draw the parked vehicles round the camera (each frame, after the camera has moved). */
+  update(camera: THREE.Camera): void {
+    this.index();
+    camera.getWorldPosition(_eye);
+    _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _frustum.setFromProjectionMatrix(_pv);
+    this.shownOf.clear();
+    const range = this.options.range, r2 = range * range, seen = this.seen;
+    let used = 0;
+    seen.length = 0;
+    const c0x = Math.floor((_eye.x - range) / CELL), c1x = Math.floor((_eye.x + range) / CELL);
+    const c0z = Math.floor((_eye.z - range) / CELL), c1z = Math.floor((_eye.z + range) / CELL);
+    for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
+      const cell = this.cells.get(cellKey(cx, cz));
+      if (!cell) continue;
+      for (const s of cell) {
+        const dx = s.x - _eye.x, dy = s.y - _eye.y, dz = s.z - _eye.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > r2) continue;
+        const look = this.look(s);
+        if (!look || !this.shown(s.owner)) continue;
+        _sphere.center.set(s.x, s.y + look.mid, s.z);
+        _sphere.radius = look.radius;
+        if (!_frustum.intersectsSphere(_sphere)) continue;
+        const o = this.pool[used] ??= { s, look, d2, lod: 3 };
+        used++;
+        o.s = s; o.look = look; o.d2 = d2;
+        seen.push(o);
+      }
+    }
+    // how much of each is drawn: the nearest few in full, then less and less (as the traffic is)
+    // (they stand still, so nearer than the traffic's: the middling shape and plain wheels to 0.3 of
+    // the wheels' range, then the far shape with the plainest wheels to its end, then no wheels)
+    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, mid2 = (far * 0.3) ** 2;
+    seen.sort((a, b) => a.d2 - b.d2);
+    let full = 0;
+    for (const o of seen) {
+      if (o.d2 < near * near && full < this.options.nearMax) { o.lod = 0; full++; }
+      else o.lod = o.d2 < mid2 ? 1 : o.d2 < far * far ? 2 : 3;
+    }
+    for (const f of this.fleets.values()) f.n = 0;
+    // (how many of each shape at each level, so each fleet is grown once)
+    const want = this.want;
+    want.clear();
+    for (const o of seen) {
+      const key = `${o.look.lods.key}#${Math.min(o.lod, o.look.lods.geometries.length - 1)}`;
+      want.set(key, (want.get(key) ?? 0) + 1);
+    }
+    this.wheels.begin();
+    let tris = 0;
+    const m = this.mats;
+    for (const o of seen) {
+      const key = `${o.look.lods.key}#${Math.min(o.lod, o.look.lods.geometries.length - 1)}`;
+      const f = this.fleet(o.look, o.lod, want.get(key)!), i = f.n++, s = o.s;
+      const c = Math.cos(s.yaw), sn = Math.sin(s.yaw), a = f.mesh.instanceMatrix.array as Float32Array, at = i * 16;
+      m[0] = c; m[1] = 0; m[2] = -sn; m[3] = 0;
+      m[4] = 0; m[5] = 1; m[6] = 0; m[7] = 0;
+      m[8] = sn; m[9] = 0; m[10] = c; m[11] = 0;
+      m[12] = s.x; m[13] = s.y; m[14] = s.z; m[15] = 1;
+      a.set(m, at);
+      const p = s.paint ? this.colour(s.paint) : o.look.lods.paint, pa = f.paint.array;
+      if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; } else pa[i * 4 + 3] = 1;
+      tris += (f.mesh.geometry.index?.count ?? 0) / 3;
+      // its wheels: in full close by, plain ones further off, none far away
+      // (each stopped with its spokes somewhere else)
+      const spin = ((s.x * 7.13 + s.z * 3.71) % 6.2832 + 6.2832) % 6.2832;
+      if (o.lod < 3 && !s.bare) for (const w of o.look.lods.wheels) this.wheels.add(m, 0, w, w.radius, 0, spin, o.lod === 0, w.shade, o.lod === 2);
+    }
+    this.wheels.end();
+    let draws = 0;
+    for (const f of this.fleets.values()) {
+      if (f.n || f.mesh.count) {
+        f.mesh.instanceMatrix.clearUpdateRanges();
+        f.mesh.instanceMatrix.addUpdateRange(0, Math.max(1, f.n) * 16);
+        f.mesh.instanceMatrix.needsUpdate = true;
+        f.paint.needsUpdate = true;
+      }
+      f.mesh.count = f.n;
+      f.mesh.visible = f.n > 0;
+      if (f.n) draws++;
+    }
+    this.stats.drawn = seen.length;
+    this.stats.full = full;
+    this.stats.bodyTriangles = tris;
+    this.stats.draws = draws;
+  }
+
+  /** every parked vehicle written down (for tools) */
+  get spots(): readonly CarSpot[] {
+    return CAR_SPOTS.list;
+  }
+
+  /** triangles in the parked vehicles' wheels now (for a readout) */
+  get wheelTriangles(): number {
+    return this.wheels.triangles;
+  }
+
+  dispose(): void {
+    for (const f of this.fleets.values()) { this.scene.remove(f.mesh); f.mesh.geometry.dispose(); f.mesh.dispose(); }
+    this.fleets.clear();
+    this.wheels.dispose();
+  }
+}
+

@@ -1,4 +1,5 @@
 import { Kit, rng, type Shape } from "../Kit";
+import { parked } from "../../traffic/vehicles";
 
 /**
  * Kuwait's commercial buildings: the co-operative society complex of every residential district,
@@ -55,6 +56,21 @@ function arrow(k: Kit, x: number, z: number, yaw: number, col = LINE, len = 3): 
 /** A row of painted parking bays: n side by side along x, each bw wide and len long, centred on x, z. */
 function bays(k: Kit, x: number, z: number, n: number, bw: number, len: number, col = LINE): void {
   for (let i = 0; i <= n; i++) ground(k, x + (i - n / 2) * bw, z, 0.12, len, col, 0.05);
+}
+
+/**
+ * Cars in a row of bays (as `bays` paints them: n along x, bw wide, centred on x, z), nose to +z
+ * (`nose` 1) or −z, about `full` of them taken: the kinds and looks of the city's parking (mostly
+ * white 4×4s, then saloons, pickups and vans), drawn as the traffic's own (see `parked`). `skip`: a
+ * bay left for something else.
+ */
+function parkIn(k: Kit, x: number, z: number, n: number, bw: number, nose: 1 | -1, full: number, r: Rnd, skip = -1): void {
+  for (let i = 0; i < n; i++) {
+    if (r() > full || i === skip) continue;
+    const q = r(), kind = q < 0.48 ? "suv" : q < 0.74 ? "sedan" : q < 0.92 ? "pickup" : "van";
+    const variant = r() < 0.55 ? 0 : Math.floor(r() * (kind === "sedan" ? 5 : kind === "van" ? 3 : 6));
+    k.place(x + (i - (n - 1) / 2) * bw + (r() - 0.5) * 0.25, 0, z + (r() - 0.5) * 0.3, (nose > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06, () => parked(k, kind, variant));
+  }
 }
 
 /** A car-park light mast with one or two arms along x. */
@@ -328,10 +344,16 @@ export function coopComplex(k: Kit, w: number, d: number, seed: number): void {
   // (the middle of the first row is left open for the crossing in front of the doors)
   const gap = Math.ceil(5 / 2.6), half = Math.floor((n1 - 2 * gap) / 2);
   for (const s of [-1, 1]) bays(k, s * (gap * 2.6 + half * 1.3), rowA, half, 2.6, 5);
+  // (the shoppers' cars, nose in: their own numbers, so the rest of the complex is as it was)
+  const rc = rng(seed * 31 + 7);
+  // (not the bay by the crossing: the trolleys are there)
+  for (const s of [-1, 1]) parkIn(k, s * (gap * 2.6 + half * 1.3), rowA, half, 2.6, -1, 0.6, rc, s > 0 ? 0 : half - 1);
   for (let i = -3; i <= 3; i++) ground(k, i * 1.1, p0 + 5.6, 0.55, 5.8, LINE, 0.05);
   if (double) {
     bays(k, mid, rowB - 2.6, n1, 2.6, 5.1);
     bays(k, mid, rowB + 2.6, n1, 2.6, 5.1);
+    parkIn(k, mid, rowB - 2.6, n1, 2.6, 1, 0.45, rc);
+    parkIn(k, mid, rowB + 2.6, n1, 2.6, -1, 0.35, rc);
     ground(k, mid, rowB, n1 * 2.6, 0.12, LINE, 0.05);
     arrow(k, x0 - 3, rowB, Math.PI);
     arrow(k, mid - 8, p0 + 8.2, HALF);

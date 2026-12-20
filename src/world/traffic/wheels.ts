@@ -8,7 +8,8 @@ import { Kit } from "../kit/Kit";
  * close it is, so every wheel in the traffic is a few draw calls in all.
  *
  * - `near`: the full wheel (about 1,300 triangles; a quad's knobbly one about 1,500), for vehicles
- *   close by; `mid`: a plain one (about 150), still with its spokes, further off; none beyond.
+ *   close by; `mid`: a plain one (about 150), still with its spokes, further off; `far`: the
+ *   plainest (about 60: tyre and rim), for still cars further still; none beyond.
  * - A wheel's own frame: its axle along x with the outside face towards +x, its middle at the
  *   origin, rolling forward (towards +z) as it turns about +x. Each kind is made at one size and
  *   stretched to each vehicle's.
@@ -418,6 +419,15 @@ function buildMid(style: WheelStyle): THREE.BufferGeometry {
   return M.geometry();
 }
 
+/** The plainest wheel (about 60 triangles), for a still car a long way off: the tyre's tread and shoulders, the rim's face in its colour round a dark hub. */
+function buildFar(style: WheelStyle): THREE.BufferGeometry {
+  const m = MAKES[style], M = new Mesher(), w = m.w / 2, a = m.rim, R = m.r, face = RIM_FACE * m.w;
+  M.lathe([[-w * 0.86, a, m.wall, 0, 1], [-w * 0.8, R, m.tyre, 0, 1], [w * 0.8, R, m.tyre, 0, 1], [w * 0.86, a, m.wall]], 8);
+  M.disc(face, a * 0.3, a + 0.004, 8, 1, m.rimCol, style === "alloy" ? 0.6 : 0.35);
+  M.disc(face - 0.006, 0, a * 0.3, 4, 1, "#2a2c2f");
+  return M.geometry();
+}
+
 /** A brake caliper: a curved block hugging the disc's edge, above and behind the axle (it doesn't spin). */
 function buildCaliper(style: WheelStyle): THREE.BufferGeometry | null {
   const m = MAKES[style];
@@ -439,11 +449,11 @@ function buildCaliper(style: WheelStyle): THREE.BufferGeometry | null {
 
 const made = new Map<string, THREE.BufferGeometry | null>();
 
-/** The shared shape of a style at a level of detail ("near", "mid", or "caliper": null if it has none). */
-export function wheelGeometry(style: WheelStyle, part: "near" | "mid" | "caliper"): THREE.BufferGeometry | null {
+/** The shared shape of a style at a level of detail ("near", "mid", "far", or "caliper": null if it has none). */
+export function wheelGeometry(style: WheelStyle, part: "near" | "mid" | "far" | "caliper"): THREE.BufferGeometry | null {
   const key = `${style}/${part}`;
   if (made.has(key)) return made.get(key)!;
-  const g = part === "near" ? buildNear(style) : part === "mid" ? buildMid(style) : buildCaliper(style);
+  const g = part === "near" ? buildNear(style) : part === "mid" ? buildMid(style) : part === "far" ? buildFar(style) : buildCaliper(style);
   made.set(key, g);
   return g;
 }
@@ -519,7 +529,7 @@ export class WheelBatch {
 
   constructor(private readonly scene: THREE.Scene, private readonly name: string) {}
 
-  private slot(style: WheelStyle, part: "near" | "mid" | "caliper", need: number): Slot | null {
+  private slot(style: WheelStyle, part: "near" | "mid" | "far" | "caliper", need: number): Slot | null {
     const key = `${style}/${part}`;
     let s = this.slots.get(key);
     if (s && s.mesh.instanceMatrix.count >= need) return s;
@@ -531,7 +541,7 @@ export class WheelBatch {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    mesh.castShadow = part !== "mid";
+    mesh.castShadow = part !== "mid" && part !== "far";
     mesh.receiveShadow = true;
     mesh.count = 0;
     if (s) {
@@ -551,11 +561,11 @@ export class WheelBatch {
 
   /**
    * One wheel: its vehicle's matrix (column-major 16, at `co`), where on it, how high its middle is
-   * (y, in the vehicle's frame), its steering and spin, `near` for the full wheel, and a shade for
-   * its rim (1 as made; less for darker).
+   * (y, in the vehicle's frame), its steering and spin, `near` for the full wheel (`far` for the
+   * plainest, otherwise the plain one), and a shade for its rim (1 as made; less for darker).
    */
-  add(car: ArrayLike<number>, co: number, w: WheelSpot, y: number, steer: number, spin: number, near: boolean, shade = 1): void {
-    const part = near ? "near" : "mid";
+  add(car: ArrayLike<number>, co: number, w: WheelSpot, y: number, steer: number, spin: number, near: boolean, shade = 1, far = false): void {
+    const part = near ? "near" : far ? "far" : "mid";
     const s = this.slots.get(`${w.style}/${part}`);
     const slot = s && s.n < s.mesh.instanceMatrix.count ? s : this.slot(w.style, part, (s?.n ?? 0) + 1);
     if (!slot) return;

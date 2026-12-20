@@ -498,6 +498,18 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     root.add(pivot);
     return pivot;
   });
+  // (a lorry's other wheels, its inner duals and its second rear axle: there, but not posed)
+  for (const w of spots) {
+    if (order.includes(w) || mm.wheelMesh) continue;
+    const g = wheelGeometry(w.style, "near");
+    if (!g) continue;
+    const m = new THREE.Mesh(g, material), size = madeSize(w.style);
+    m.position.set(w.x, w.radius, w.z);
+    m.scale.set(w.width / size.w, w.radius / size.r, w.radius / size.r);
+    if (w.side < 0) m.rotation.y = Math.PI;
+    m.castShadow = true;
+    root.add(m);
+  }
 
   // the driver's door, on its hinge at its front edge (opening outwards: the back edge swings to +x)
   let door: VehicleRig["door"] = null;
