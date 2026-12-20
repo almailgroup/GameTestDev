@@ -433,9 +433,14 @@ export class City {
       list.forEach(([x, z, dx, dz], i) => m.setMatrixAt(i, m4.compose(new THREE.Vector3(x!, PAVE_Y, z!), q.setFromAxisAngle(this.up, Math.atan2(-dz!, dx!)), one)));
       this.add(m);
       const hm = new THREE.InstancedMesh(geo === pair ? heads : head.clone().toNonIndexed(), glow, list.length);
+      // (each head's light on its bulb, the underside of the head: both of a double lamp's)
+      const bulbs = geo === pair ? [1.75, -1.75] : [1.75], at = new THREE.Vector3();
       list.forEach(([x, z, dx, dz], i) => {
         hm.setMatrixAt(i, m4.compose(new THREE.Vector3(x!, PAVE_Y, z!), q.setFromAxisAngle(this.up, Math.atan2(-dz!, dx!)), one));
-        this.lamps.push([x! + dx! * 1.6, 8.6, z! + dz! * 1.6]);
+        for (const bx of bulbs) {
+          at.set(bx, 8.73 - 0.025, 0).applyMatrix4(m4);
+          this.lamps.push([at.x, at.y, at.z]);
+        }
       });
       this.add(hm, false);
     }
