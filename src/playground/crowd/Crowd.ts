@@ -457,29 +457,7 @@ export class Crowd {
       const spot = this.spot(pr);
       // (on the ground there: the square's paving is a step above the ground it's laid on)
       c.root.position.set(spot.x, this.ground?.(spot.x, spot.y, 1.5, 4)?.y ?? 0, spot.y);
-      const who = persona(pr);
-      const walker: Walker = {
-        c, seed: s, mode: "walk",
-        persona: who.p,
-        lookK: 0,
-        walk: this.unreal(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
-        // they all stand with the sample's idle (by motion matching); loiterers fidget now and then
-        idle: this.unreal("Idle_Loop"),
-        pace: who.pace,
-        target: this.spot(pr),
-        heading: pr() * Math.PI * 2,
-        until: 0,
-        balance: 0,
-        knock: new THREE.Vector2(),
-        from: new THREE.Vector3(),
-        fleeing: false,
-        bumped: 0,
-        // nervous people never fight back
-        temper: who.p.kind === "nervous" ? 1 : pr(),
-        cooldown: 0,
-        fightTime: 0,
-        v: 0,
-      };
+      const walker = this.walkerFor(c, s, pr);
       c.root.rotation.set(0, walker.heading, 0);
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
@@ -493,6 +471,78 @@ export class Crowd {
     }
     this.lined = false;
     this.director?.reset();
+  }
+
+  /** Someone new: `c`, made from seed `s` (who they are drawn from `pr`). */
+  private walkerFor(c: Character, s: number, pr: () => number): Walker {
+    const who = persona(pr);
+    return {
+      c, seed: s, mode: "walk",
+      persona: who.p,
+      lookK: 0,
+      walk: this.unreal(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
+      // they all stand with the sample's idle (by motion matching); loiterers fidget now and then
+      idle: this.unreal("Idle_Loop"),
+      pace: who.pace,
+      target: this.spot(pr),
+      heading: pr() * Math.PI * 2,
+      until: 0,
+      balance: 0,
+      knock: new THREE.Vector2(),
+      from: new THREE.Vector3(),
+      fleeing: false,
+      bumped: 0,
+      // nervous people never fight back
+      temper: who.p.kind === "nervous" ? 1 : pr(),
+      cooldown: 0,
+      fightTime: 0,
+      v: 0,
+    };
+  }
+
+  /**
+   * Take in someone who was somewhere else (a driver pulled out of their car): `c`, made from seed
+   * `seed`, standing where they are now. They take the place of someone who's away (that one's
+   * body is handed back, `spare`, to be someone else), or join the crowd if nobody is. `shove`: a
+   * push at once, from `at` (world, N·s): they stagger, maybe go down, get up and run off away from
+   * there. Someone taken in this way never fights back.
+   */
+  adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { walker: Walker; spare: Character | null } {
+    const fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995));
+    fresh.temper = 1;
+    const q = c.root.quaternion;
+    fresh.heading = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+    let w = this.people.find(o => o.away && o.mode !== "held" && o.mode !== "lineup");
+    let spare: Character | null = null;
+    if (w) {
+      // (the same walker, for whoever directs them, with a new body and who they are)
+      spare = w.c;
+      spare.root.removeFromParent();
+      w.active?.dispose();
+      if (w.body) this.world?.remove(w.body);
+      const keep = w as unknown as Record<string, unknown>;
+      for (const k of Object.keys(keep)) if (!(k in fresh)) delete keep[k];
+      Object.assign(w, fresh);
+    } else this.people.push(w = fresh);
+    if (c.root.parent !== this.scene) this.scene.add(c.root);
+    c.root.visible = true;
+    c.root.rotation.set(0, w.heading, 0);
+    w.away = false;
+    w.mode = "walk";
+    w.target.set(c.root.position.x, c.root.position.z);
+    if (this.world) {
+      const cap = capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass);
+      w.body = this.world.addStandingCapsule(cap.radius * 0.9, cap.height, c.root.position, { motion: "kinematic", layer: LAYER_PEOPLE });
+    }
+    if (shove) {
+      w.from.copy(shove.at);
+      w.bumped = 1.2;
+      const chest = c.bone("spine_03")?.getWorldPosition(new THREE.Vector3()) ?? c.root.position.clone().setY(c.root.position.y + 1.3);
+      this.blow(w, shove.j, chest, shove.stun);
+      // (without physics to stagger in: off they run)
+      if (!w.active) this.flee(w);
+    }
+    return { walker: w, spare };
   }
 
   // ---- for a director ------------------------------------------------------------------------------

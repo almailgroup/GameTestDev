@@ -34,6 +34,7 @@ import { Country } from "./world/kuwait/country/Country";
 import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
+import { TrafficCabs } from "./playground/drive/TrafficCabs";
 import { WHEEL_DETAIL } from "./world/traffic/wheels";
 import { SignalLamps } from "./world/traffic/SignalLamps";
 import { splitAtJunctions } from "./world/traffic/roadnet";
@@ -459,8 +460,10 @@ async function start(): Promise<void> {
   // hover mode (O, or Y on the map screen): a free camera over the map, the character waiting
   const hover = kuwait ? new HoverCam(kuwait) : null;
   // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
+  // the traffic close by as the cars you drive are (see-through glass, someone at the wheel), and taking one from its driver
+  const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile }) : null;
   const drive = new Drive({
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd,
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs,
     spots: course.spots, camps: SITES.filter(s => s.name.startsWith("camp ")),
     roads: [...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])],
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
@@ -482,7 +485,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -679,6 +682,7 @@ async function start(): Promise<void> {
     env.update(paused ? 0 : raw * timeScale, p, reach);
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
     traffic?.update(animDt, p);
+    cabs?.update(animDt, camera);
     signalLamps?.update();
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);

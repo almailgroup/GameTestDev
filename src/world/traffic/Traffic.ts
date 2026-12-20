@@ -213,8 +213,17 @@ interface Link {
   round?: boolean;
 }
 
-/** a vehicle as `near` reports it: `id` is its own for as long as it's about (then another's), `speed` in m/s */
-export interface Seen { id: number; x: number; y: number; z: number; yaw: number; speed: number; kind: VehicleKind }
+/**
+ * A vehicle as `near` reports it: `id` is its own for as long as it's about (then another's), `uid`
+ * its own for good; `speed` in m/s. Also how it's drawn: its variant, its climb (rise per metre
+ * forward), its front wheels' turn (+ left) and how far round its wheels have rolled, its headlamps
+ * (0 … 1, on their ramp), whether the driver's braking, its indicator (+1 left, −1 right, 0 off),
+ * and whether it's being held to a stop (`hold`).
+ */
+export interface Seen {
+  id: number; uid: number; x: number; y: number; z: number; yaw: number; speed: number; kind: VehicleKind;
+  variant: number; slope: number; steer: number; spin: number; head: number; braking: boolean; ind: number; held: boolean;
+}
 
 interface Piece { path: Path; s0: number; s1: number; w: number }
 interface Cell { pieces: Piece[]; w: number }
@@ -225,7 +234,16 @@ interface Solid { body: Body | null; car: Car | null }
 
 class Car {
   alive = false;
+  /** its own number for good (a new one each time the slot's used again) */
+  uid = 0;
   kind: VehicleKind = VEHICLES[0]!;
+  variant = 0;
+  /** drawn by the traffic (false: something else draws it in its place, as a rig: `show`) */
+  shown = true;
+  /** being held to a stop where it is, and kept there (`hold`) */
+  held = false;
+  /** the matrix it's drawn with this frame (its fleet's, or the traffic's own spare one when it isn't shown), at `draw` */
+  mat: ArrayLike<number> | null = null;
   fleet: Fleet | null = null;
   look: Look | null = null;
   /** the level of detail it's drawn at (0 full … 3 plainest) */
@@ -317,6 +335,16 @@ let OX = 0, OY = 0, OZ = 0, OTX = 0, OTZ = 1, OSL = 0;
 const POS = { x: 0, y: 0, z: 0 }, ROT = { x: 0, y: 0, z: 0, w: 1 }, SIZE = { x: 1, y: 1, z: 1 };
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+
+function seen(c: Car): Seen {
+  return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false };
+}
+
+function fillSeen(o: Seen, c: Car, i: number): Seen {
+  o.id = i; o.uid = c.uid; o.x = c.x; o.y = c.y; o.z = c.z; o.yaw = Math.atan2(c.hx, c.hz); o.speed = c.v; o.kind = c.kind;
+  o.variant = c.variant; o.slope = c.slope; o.steer = c.steer; o.spin = c.spin; o.head = c.head; o.braking = c.braking; o.ind = c.ind; o.held = c.held;
+  return o;
+}
 
 /** The point `s` metres along a path (straight on past either end), into PX, PY, PZ; returns the piece it's on. */
 function along(p: Path, s: number, hint: number): number {
@@ -429,6 +457,9 @@ export class Traffic {
    */
   readonly obstacles: { x: number; y: number; z: number; r: number }[] = [];
   private readonly foundPool: Seen[] = [];
+  /** where the matrices of the vehicles drawn by something else are put (for the light their lamps throw on the road) */
+  private readonly spare: Float32Array;
+  private serial = 0;
   private alive = 0;
   private stamp = 0;
   private began = false;
@@ -444,6 +475,7 @@ export class Traffic {
     this.random = rng(this.seed);
     this.wheels = new WheelBatch(scene, "traffic");
     for (let i = 0; i < this.max; i++) this.cars.push(new Car());
+    this.spare = new Float32Array(Math.max(1, this.max) * 16);
     for (let i = 0; i < BODIES; i++) this.solids.push({ body: null, car: null });
     for (const road of roads) {
       const p = new Path(road);
@@ -523,16 +555,57 @@ export class Traffic {
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]!;
       if (!c.alive || (c.x - x) ** 2 + (c.z - z) ** 2 > r * r) continue;
-      const n = out.length, o = pool[n] ?? (pool[n] = { id: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind });
-      o.id = i; o.x = c.x; o.y = c.y; o.z = c.z; o.yaw = Math.atan2(c.hx, c.hz); o.speed = c.v; o.kind = c.kind;
+      const n = out.length, o = pool[n] ?? (pool[n] = seen(c));
+      fillSeen(o, c, i);
       out.push(o);
     }
     return out;
   }
 
+  /** The vehicle with this `uid` (a copy), or null if it's gone. */
+  find(uid: number): Seen | null {
+    const i = this.indexOf(uid);
+    return i < 0 ? null : fillSeen(seen(this.cars[i]!), this.cars[i]!, i);
+  }
+
+  private indexOf(uid: number): number {
+    const cars = this.cars;
+    for (let i = 0; i < cars.length; i++) if (cars[i]!.alive && cars[i]!.uid === uid) return i;
+    return -1;
+  }
+
+  /**
+   * Draw this vehicle (`on`), or leave it to something else (a rig drawn in its place: its body,
+   * wheels and lamps' halos aren't drawn here; the light its lamps throw on the road still is).
+   */
+  show(uid: number, on: boolean): void {
+    const i = this.indexOf(uid);
+    if (i >= 0) this.cars[i]!.shown = on;
+  }
+
+  /** Have this vehicle pull up where it is (braking firmly) and wait there, until let go (`on` false). */
+  hold(uid: number, on: boolean): void {
+    const i = this.indexOf(uid);
+    if (i >= 0) this.cars[i]!.held = on;
+  }
+
+  /**
+   * Take this vehicle off the roads for good (it's someone else's now: the player has taken it): it
+   * leaves its lane, its junction and its body in the physics world at once, and the traffic carries
+   * on round where it was. Returns it as it was last, or null if it's gone.
+   */
+  release(uid: number): Seen | null {
+    const i = this.indexOf(uid);
+    if (i < 0) return null;
+    const c = this.cars[i]!, out = fillSeen(seen(c), c, i);
+    if (c.solid >= 0) this.letGo(this.solids[c.solid]!);
+    this.remove(c);
+    return out;
+  }
+
   dispose(): void {
     for (const c of this.cars) if (c.alive) this.remove(c);
-    for (const s of this.solids) this.release(s);
+    for (const s of this.solids) this.letGo(s);
     for (const f of this.fleets) {
       this.scene.remove(f.mesh);
       f.mesh.geometry.dispose();
@@ -940,6 +1013,8 @@ export class Traffic {
     const r = c.v / v0;
     let acc = c.accel * (1 - r * r * r * r) + brake;
     if (c.halt === 1) acc = Math.min(acc, -1.5);
+    // (held: pulling up firmly where it is, and staying)
+    if (c.held) acc = Math.min(acc, -c.accel - Math.min(6, 2.5 + c.v));
     acc = acc < -HARD ? -HARD : acc;
     // (the brake lamps: on when the driver brakes, or holds it still; off again when they pull away or ease off)
     c.braking = c.braking ? acc < -0.25 || (c.v < 0.3 && acc < 0.3) : acc < -0.7;
@@ -1285,7 +1360,11 @@ export class Traffic {
     if (!c) return false;
     const v0 = p.road.speed * kind.speed * keen;
     c.alive = true;
+    c.uid = ++this.serial;
     c.kind = kind;
+    c.variant = variant;
+    c.shown = true;
+    c.held = false;
     c.look = this.look(kind, variant);
     c.fleet = null;
     c.lod = 2; c.head = 0; c.brakeT = 0; c.braking = false; c.ind = 0;
@@ -1402,10 +1481,13 @@ export class Traffic {
     glow?.begin();
     const pooled = this.pooled;
     pooled.length = 0;
-    for (const c of this.cars) {
+    for (let k = 0; k < this.cars.length; k++) {
+      const c = this.cars[k]!;
       if (!c.alive) continue;
-      const f = (c.fleet = this.fleet(c.look!, c.lod)), m = f.mesh.instanceMatrix.array, i = f.n++, o = i * 16;
+      // (one drawn by something else: its matrix kept apart, for the light its lamps throw on the road)
+      const f = c.shown ? (c.fleet = this.fleet(c.look!, c.lod)) : null, m = f ? f.mesh.instanceMatrix.array : this.spare, i = f ? f.n++ : k, o = i * 16;
       c.draw = o;
+      c.mat = m;
       // its own axes: x to its left… z forward (tipped up the slope), y square to both
       const cp = 1 / Math.hypot(1, c.slope), sp = c.slope * cp;
       m[o] = c.hz; m[o + 1] = 0; m[o + 2] = -c.hx; m[o + 3] = 0;
@@ -1413,16 +1495,19 @@ export class Traffic {
       m[o + 8] = c.hx * cp; m[o + 9] = sp; m[o + 10] = c.hz * cp; m[o + 11] = 0;
       m[o + 12] = c.x; m[o + 13] = c.y; m[o + 14] = c.z; m[o + 15] = 1;
       // its lamps (x head, y brake, z reverse, w indicator + 1, the daytime lights always on) and paint
-      const head = lampLevel(c.head), brake = lampLevel(c.brakeT), la = f.lamp.array, pa = f.paint.array, p = c.look!.lods.paint;
-      la[i * 4] = head; la[i * 4 + 1] = brake; la[i * 4 + 2] = 0; la[i * 4 + 3] = c.ind + 1;
-      if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; }
-      else pa[i * 4 + 3] = 1;
-      if (c.lod === 0) this.addWheels(c, true);
-      else if (c.d2 < far * far) this.addWheels(c, false);
+      const head = lampLevel(c.head), brake = lampLevel(c.brakeT), p = c.look!.lods.paint;
+      if (f) {
+        const la = f.lamp.array, pa = f.paint.array;
+        la[i * 4] = head; la[i * 4 + 1] = brake; la[i * 4 + 2] = 0; la[i * 4 + 3] = c.ind + 1;
+        if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; }
+        else pa[i * 4 + 3] = 1;
+        if (c.lod === 0) this.addWheels(c, true);
+        else if (c.d2 < far * far) this.addWheels(c, false);
+      }
       if (glow) {
         const s = this.lampNow;
         s.head = head; s.brake = brake; s.indicator = c.ind;
-        glow.add(c.look!.lods.lamps, m, o, s, dark);
+        if (f) glow.add(c.look!.lods.lamps, m, o, s, dark);
         if (glowing && (head > 0.02 || brake > 0.02) && c.d2 < POOL_IN * POOL_IN) pooled.push(c);
       }
     }
@@ -1434,8 +1519,8 @@ export class Traffic {
       if (pooled.length > most) pooled.sort((a, b) => a.d2 - b.d2);
       pools.begin();
       for (let i = 0; i < pooled.length && i < most; i++) {
-        const c = pooled[i]!, l = c.look!, f = c.fleet!;
-        pools.add(f.mesh.instanceMatrix.array, c.draw, l.front, l.rear, l.spread, lampLevel(c.head), lampLevel(c.brakeT), dark);
+        const c = pooled[i]!, l = c.look!;
+        pools.add(c.mat!, c.draw, l.front, l.rear, l.spread, lampLevel(c.head), lampLevel(c.brakeT), dark);
       }
       pools.end();
     }
@@ -1469,7 +1554,7 @@ export class Traffic {
 
   // ---- being solid -------------------------------------------------------------------------------
 
-  private release(s: Solid): void {
+  private letGo(s: Solid): void {
     if (s.body && this.world) this.world.remove(s.body);
     if (s.car) s.car.solid = -1;
     s.body = null; s.car = null;
@@ -1482,7 +1567,7 @@ export class Traffic {
       const s = solids[i]!, c = s.car;
       if (c && (!c.alive || c.solid !== i || (c.x - fx) ** 2 + (c.z - fz) ** 2 > SOLID_OUT * SOLID_OUT)) {
         if (c.solid !== i) s.car = null;
-        this.release(s);
+        this.letGo(s);
       }
     }
     for (const c of this.cars) {
@@ -1498,7 +1583,7 @@ export class Traffic {
         if (od > far) { far = od; pick = i; }
       }
       if (pick < 0) continue;
-      this.release(solids[pick]!);
+      this.letGo(solids[pick]!);
       solids[pick]!.car = c;
       c.solid = pick;
     }

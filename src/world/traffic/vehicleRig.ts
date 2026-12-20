@@ -31,6 +31,8 @@ export interface LightState {
   head: number; brake: number; reverse: number; indicator?: -1 | 0 | 1;
   /** the daytime running lights: 1 while the engine runs (the driven car), 0 parked (0 unless set) */
   drl?: number;
+  /** false: no spot lights from its headlamps onto the road (the traffic's rigs: the shared two are for the driven car) */
+  beams?: boolean;
 }
 
 export interface VehicleRig {
@@ -602,7 +604,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       }
       // the beams on the road
       const scene = topOf(root);
-      if (!scene || !root.visible) { release(); return; }
+      if (!scene || !root.visible || s.beams === false) { release(); return; }
       const list = beamsIn(scene), k = now.head * (0.1 + 0.9 * dark);
       if (k < 0.01) { release(); return; }
       root.updateWorldMatrix(true, false);
