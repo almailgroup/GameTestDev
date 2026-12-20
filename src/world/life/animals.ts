@@ -105,8 +105,8 @@ export function animalMaterial(o: { hip: number; stride: number; cadence: number
             float a = sin(t + ph) * ${stride} * walk, below = max(0.0, ${hip} - transformed.y);
             transformed.z += sin(a) * below;
             transformed.y += (1.0 - cos(a)) * below * 0.5;
-            // (lying: folded up under the body)
-            transformed.y = mix(transformed.y, ${hip} * 0.85 + (transformed.y - ${hip}) * 0.15, lie);
+            // (lying: folded up flat under the body, which comes down onto them)
+            transformed.y = mix(transformed.y, ${hip} * 0.1 + transformed.y * 0.15, lie);
             // (a gull in the air tucks its feet up)
             transformed.y = mix(transformed.y, ${hip}, fly);
           }
@@ -119,12 +119,12 @@ export function animalMaterial(o: { hip: number; stride: number; cadence: number
           }
           if (part > 6.5 && part < 8.5) {
             // a wing: spread and beating in the air, folded along the back on the ground
-            float s = part < 7.5 ? -1.0 : 1.0, out = abs(transformed.x);
+            float s = part < 7.5 ? -1.0 : 1.0, span = abs(transformed.x);
             float beat = sin(uLifeTime * 9.0 + aAnim.x * 6.2832) * 0.75 * aAnim.w + 0.12 * fly;
-            vec2 w = vec2(out * cos(beat), out * sin(beat));
-            transformed.x = mix(s * out * 0.18, s * w.x, fly);
-            transformed.y += mix(0.02 - out * 0.05, w.y, fly);
-            transformed.z -= (1.0 - fly) * out * 0.35;
+            vec2 w = vec2(span * cos(beat), span * sin(beat));
+            transformed.x = mix(s * span * 0.18, s * w.x, fly);
+            transformed.y += mix(0.02 - span * 0.05, w.y, fly);
+            transformed.z -= (1.0 - fly) * span * 0.35;
           }
           // lying, the body sinks to the ground; stretching, the front goes down
           transformed.y -= lie * ${hip} * 0.8 * (part > 0.5 && part < 4.5 ? 0.0 : 1.0);

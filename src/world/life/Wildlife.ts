@@ -72,6 +72,12 @@ interface Beast {
   flap: number;
   /** a gull's circle: its middle, radius, height, angle and which way round */
   cx: number; cz: number; rad: number; alt: number; ang: number; turn: number;
+  /** where its height was last found (finding it is a ray down: only when it's moved) */
+  fx?: number; fz?: number;
+  /** a gull in the air: the ground's height it circles over */
+  fy?: number;
+  /** coming in to land: the spot's height */
+  gy?: number;
 }
 
 /**
@@ -159,8 +165,12 @@ export class Wildlife {
       if (!mesh) return;
       const m = mesh as THREE.Mesh;
       m.updateWorldMatrix(true, false);
-      const g = m.geometry.clone();
-      g.applyMatrix4(m.matrixWorld);
+      // (its positions are stored as small integers, scaled by its node: out to plain metres first)
+      const g = m.geometry.clone(), pos = g.getAttribute("position"), out = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).toArray(out, i * 3);
+      g.setAttribute("position", new THREE.BufferAttribute(out, 3));
+      g.deleteAttribute("normal");
+      g.computeVertexNormals();
       g.computeBoundingBox();
       // (to metres: 2.1 m at the hump, its feet at 0, centred)
       const b = g.boundingBox!, k = 2.1 / (b.max.y - b.min.y);
@@ -232,7 +242,6 @@ export class Wildlife {
       };
       if (kind === "cat") b.pose = b.posed = rnd() < 0.6 ? POSE.lie : POSE.stand;
       if (kind === "sheep") b.pose = b.posed = rnd() < 0.6 ? POSE.low : POSE.stand;
-      if (kind === "camel" && rnd() < 0.2) b.pose = b.posed = POSE.lie;
       // (a share of the gulls are up already)
       if (kind === "gull" && rnd() < 0.45) this.takeOff(b);
       list.push(b);
@@ -256,6 +265,7 @@ export class Wildlife {
 
   private takeOff(b: Beast): void {
     b.state = "fly";
+    b.fy = b.den.ground.floor(b.cx, b.cz);
     b.until = this.time + 18 + this.rnd() * 40;
     b.posed = POSE.fly;
     b.v = 8 + this.rnd() * 2;
@@ -290,7 +300,7 @@ export class Wildlife {
       if (l < 0.15) {
         b.state = b.kind === "sheep" ? "graze" : "rest";
         b.until = now + (b.kind === "cat" ? 15 + rnd() * 45 : b.kind === "sheep" ? 6 + rnd() * 18 : b.kind === "gull" ? 10 + rnd() * 30 : 12 + rnd() * 35);
-        b.posed = b.kind === "cat" ? (rnd() < 0.7 ? POSE.lie : POSE.stand) : b.kind === "sheep" ? POSE.low : b.kind === "camel" && rnd() < 0.15 ? POSE.lie : POSE.stand;
+        b.posed = b.kind === "cat" ? (rnd() < 0.7 ? POSE.lie : POSE.stand) : b.kind === "sheep" ? POSE.low : POSE.stand;
         b.v = 0;
       } else {
         const want = Math.atan2(dx, dz);
@@ -313,7 +323,7 @@ export class Wildlife {
         else { b.state = "walk"; b.posed = POSE.stand; }
       } else b.until = now + 3 + rnd() * 5;
     }
-    b.y = d.ground.floor(b.x, b.z);
+    if (b.x !== b.fx || b.z !== b.fz) { b.y = d.ground.floor(b.x, b.z); b.fx = b.x; b.fz = b.z; }
     const k = Math.min(1, dt * 1.6);
     b.pose += (b.posed - b.pose) * k;
     b.walk += ((b.state === "walk" || b.state === "flee" ? Math.min(1.4, b.v / (b.kind === "cat" ? 0.45 : 0.5)) : 0) - b.walk) * Math.min(1, dt * 4);
@@ -333,7 +343,8 @@ export class Wildlife {
     if (b.state === "fly") {
       b.ang += b.turn * b.v / b.rad * dt;
       const tx = b.cx + Math.sin(b.ang) * b.rad, tz = b.cz + Math.cos(b.ang) * b.rad;
-      const ty = Math.max(d.ground.floor(tx, tz), sea) + b.alt + Math.sin(b.ang * 2.3 + b.phase * 6) * 1.5;
+      // (over the water, or the wall it came from: no need to look)
+      const ty = Math.max(b.fy ?? sea, sea) + b.alt + Math.sin(b.ang * 2.3 + b.phase * 6) * 1.5;
       b.yaw = Math.atan2(tx - b.x, tz - b.z) || b.yaw;
       const k = Math.min(1, dt * 1.2);
       b.x += (tx - b.x) * k; b.z += (tz - b.z) * k; b.y += (ty - b.y) * Math.min(1, dt * 0.8);
@@ -341,11 +352,11 @@ export class Wildlife {
       b.flap += ((Math.sin(this.time * 0.35 + b.phase * 20) > -0.2 ? 1 : 0.05) - b.flap) * Math.min(1, dt * 2);
       if (this.time > b.until) {
         const to = pickGround(d.x, d.z, d.r, (x, z) => this.may(d, x, z), this.rnd, 8);
-        if (to) { b.state = "land"; b.tx = to[0]; b.tz = to[1]; } else b.until = this.time + 10;
+        if (to) { b.state = "land"; b.tx = to[0]; b.tz = to[1]; b.gy = undefined; } else b.until = this.time + 10;
       }
     } else {
       // coming in to land: straight at the spot, down to it
-      const gy = d.ground.floor(b.tx, b.tz), dx = b.tx - b.x, dz = b.tz - b.z, l = Math.hypot(dx, dz), go = Math.min(l, 7 * dt);
+      const gy = b.gy ??= d.ground.floor(b.tx, b.tz), dx = b.tx - b.x, dz = b.tz - b.z, l = Math.hypot(dx, dz), go = Math.min(l, 7 * dt);
       if (l > 1e-3) { b.yaw = Math.atan2(dx, dz); b.x += dx / l * go; b.z += dz / l * go; }
       b.y += (gy + Math.min(b.alt, l * 0.35) - b.y) * Math.min(1, dt * 2.5);
       b.flap += (0.8 - b.flap) * Math.min(1, dt * 3);

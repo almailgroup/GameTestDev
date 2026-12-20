@@ -85,7 +85,7 @@ export class Life {
       this.adopt();
       const busy = grid((o.metro?.hangouts ?? []).filter(h => !h.shut));
       this.pockets = new Pockets(scene, {
-        clear: (x, z) => city.contains(x, z) && city.coast(x, z) > 1.5 && city.clear(x, z),
+        clear: (x, z) => city.contains(x, z) && city.coast(x, z) > 1.5 && city.floor(x, z) > city.sea + 0.05 && city.clear(x, z),
         onRoad: (x, z, r) => city.onRoad(x, z, r),
         floor: (x, z) => city.floor(x, z),
         busy: (x, z, r) => busy(x, z, r),
@@ -99,7 +99,8 @@ export class Life {
   private plan(city: CityProbes): void {
     const pk = this.pockets, wild = this.wildlife, places = this.o.metro?.lifePlaces ?? [];
     const onLand = (m: number) => (x: number, z: number) => city.contains(x, z) && city.coast(x, z) > m;
-    const stand: Ground = { ok: (x, z) => onLand(1.5)(x, z) && !city.onRoad(x, z, 0.5) && city.clear(x, z), floor: (x, z) => city.floor(x, z), sea: city.sea };
+    // (dry: on the land the map has, and above the water, which a marina's basin cuts into it)
+    const stand: Ground = { ok: (x, z) => onLand(1.5)(x, z) && city.floor(x, z) > city.sea + 0.05 && !city.onRoad(x, z, 0.5) && city.clear(x, z), floor: (x, z) => city.floor(x, z), sea: city.sea };
     // (gulls stand on the sea wall and the shore: dry, but near the water)
     const shore: Ground = { ...stand, ok: (x, z) => city.coast(x, z) < 9 && stand.ok(x, z) };
     // strays: round the dumpsters (some of them) and the co-ops' car parks
@@ -190,10 +191,10 @@ export class Life {
     ] });
     const built = (name: string) => this.built.find(b => b.name === name);
     if (!built(PLACE.shaheed)) pk?.add({ name: PLACE.shaheed, x: shaheed[0], z: shaheed[1], yaw: 0.6, seed: 72, stand: true, specs: parkSpecs(70, true) });
-    // (the city's own parks: two families' rugs out on each of their lawns)
+    // (the city's own parks: a family's rug out on each of their lawns, where the park left room for one)
     for (const b of this.built) b.lawns.forEach((l, i) => pk?.add({
       name: b.name, x: l.x, z: l.z, yaw: l.heading, seed: 400 + this.built.indexOf(b) * 40 + i,
-      specs: [{ kind: "picnic", n: 2, box: [-7, 7, -7, 7], does: "picnic", tea: 0.7, grass: false }],
+      specs: [{ kind: "picnic", n: 1, box: [-1.5, 1.5, -1.5, 1.5], does: "picnic", tea: 0.7, grass: false }],
     }));
     const sea = (x: number, z: number): P2 => {
       for (let r = 30; r <= 260; r += 20) for (let a = 0; a < 16; a++) {

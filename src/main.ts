@@ -260,7 +260,9 @@ async function start(): Promise<void> {
   const ambient = new Life(scene, {
     mobile: quality.mobile, metro, life,
     city: cityGround && life ? {
-      clear: (x, z) => life.clear(x, z), onRoad: (x, z, r) => !!life.net.onRoad(x, z, r), floor: floorAt,
+      clear: (x, z) => life.clear(x, z), onRoad: (x, z, r) => !!life.net.onRoad(x, z, r),
+      // (the top of what's underfoot: a park's or an island's raised lawn, not just the paving under it)
+      floor: (x, z) => { const b = floorAt(x, z), g = groundAt(x, z, b + 0.5, 1.5); return g ? Math.max(g.y, b) : b; },
       coast: (x, z) => cityGround.coastAt(x, z), contains: (x, z) => cityGround.contains(x, z), sea: cityGround.info.sea,
     } : null,
     country: kuwait && country ? {

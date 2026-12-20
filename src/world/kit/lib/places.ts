@@ -598,8 +598,9 @@ export function greenIsland(k: Kit, edge: (a: number) => number, sea: number, br
     if (!gap) k.solid(mx, mz, len + 0.3, 0.8, Y, Y + 0.75, Math.atan2(-(q1[2] - q0[2]), q1[0] - q0[0]));
   }
   // (the ground itself, to stand on: rings of slabs)
-  for (let d = 0; d < 60; d += 8) for (let i = 0; i < Math.max(1, Math.round(d / 3)); i++) {
-    const a = (i + 0.5) / Math.max(1, Math.round(d / 3)) * TAU, rr = d + 4;
+  // (as many round each ring as leave no gap between them: at most 9 m apart round it)
+  for (let d = 0; d < 60; d += 8) for (let i = 0, n = d ? Math.ceil(TAU * (d + 4) / 9) : 1; i < n; i++) {
+    const a = (i + 0.5) / n * TAU, rr = d + 4;
     if (rr > r(a) + 0.5) continue;
     k.solid(Math.sin(a) * (d + 4), Math.cos(a) * (d + 4), 10.5, 10.5, -1.5, Y, -a);
   }
