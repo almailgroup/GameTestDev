@@ -8,7 +8,8 @@ import { shapeOf, surfaceX, type Shape, type Zone } from "./carBody";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble } from "./carMaterial";
 import { CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
-import { cyberMade } from "./cybertruck";
+import { cyberMade, type CyberMade } from "./cybertruck";
+import { isModelCar, modelCarMade, modelCarPaint } from "./modelCars";
 
 /**
  * A driveable vehicle drawn as a rig of parts that move: the body (its glass see-through, a cabin
@@ -374,18 +375,19 @@ function handlebar(m: CarMesh, r: number): void {
   m.rbox([0, -0.02, 0.0], [0.07, 0.03, 0.05], 0.02, { color: "#1a1b1d", part: PART.INTERIOR }, { k: 1 });
 }
 
-function partsFor(kind: VehicleKind, variant: number): { made: Made; plan: CarPlan | null; legacy: THREE.BufferGeometry | null; wheels: WheelSpot[] } {
-  if (kind.name === "cybertruck") {
+function partsFor(kind: VehicleKind, variant: number): { made: Made; plan: CarPlan | null; legacy: THREE.BufferGeometry | null; wheels: WheelSpot[]; paint?: string | null } {
+  if (kind.name === "cybertruck" || isModelCar(kind.name)) {
     // (made from its model, once that has loaded: until then there's no rig, and Drive.ts draws the plain one)
-    const c = cyberMade();
-    if (!c) throw new Error("the Cybertruck's model isn't loaded yet");
+    const c: CyberMade | null = kind.name === "cybertruck" ? cyberMade() : modelCarMade(kind.name as Parameters<typeof modelCarMade>[0]);
+    if (!c) throw new Error(`the ${kind.name}'s model isn't loaded yet`);
     const mm: Made = {
       body: c.body, door: c.door, steer: c.steer, lamps: c.lamps,
       hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
       wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt, bars: false }, hip: c.hip, feet: c.feet, swing: c.swing,
       wheelMesh: c.wheel, rimRadius: c.rimRadius, lock: c.lock,
     };
-    return { made: mm, plan: null, legacy: null, wheels: c.spots };
+    const paint = isModelCar(kind.name) ? modelCarPaint(kind.name, variant) : null;
+    return { made: mm, plan: null, legacy: null, wheels: c.spots, paint };
   }
   const plan = carPlan(kind.name, variant), pos = plan && plan.door ? positionOf(plan) : null;
   if (plan && pos) {
@@ -451,12 +453,12 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
 /** A driveable vehicle as a rig (see the top of this file). */
 export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
-  const { made: mm, plan, legacy, wheels: spots } = partsFor(kind, variant);
+  const { made: mm, plan, legacy, wheels: spots, paint: own } = partsFor(kind, variant);
   const root = new THREE.Group();
   root.name = `rig ${kind.name} ${variant}`;
   const owned: THREE.BufferGeometry[] = [];
   const lampAttrs: THREE.InstancedBufferAttribute[] = [];
-  const paint = plan ? new THREE.Color(plan.paint) : null;
+  const paint = plan ? new THREE.Color(plan.paint) : own ? new THREE.Color(own) : null;
 
   /** a part drawn with the car material (one instance: its lamps and paint) */
   const part = (src: THREE.BufferGeometry, name: string, glass: boolean): THREE.InstancedMesh => {

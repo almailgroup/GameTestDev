@@ -116,6 +116,21 @@ it is 47–50 % on the front for all of them.
 | | rear | dual-rate coilover, bypass ×2.5 | 1.30 | 207 (35) | 15.3 / 12.5 | 170 / 270 / 50 | 0.32 / 0.66 | 0.20 m, 35 % | 140 | 0 |
 | Cybertruck (dual motor, adaptive air) | front | air, double wishbone, progressive ×1.6 | 1.20 | 747 (75) | 48.7 / 43.2 | 110 / 120 / 45 | 0.30 / 0.64, 0.10 m/s | 0.10 m, 20 % | 330 | 33.1 |
 | | rear | air, multi-link, progressive ×1.6 | 1.35 | 843 (80) | 74.3 / 65.9 | 110 / 130 / 50 | 0.30 / 0.64 | 0.14 m, 30 % | 330 | 7.1 |
+| Full-size SUV, Land Cruiser 300 style (VX.R, AVS) [Toyota LC300] | front | coil, double wishbone | 1.15 | 662 (65) | 39.2 / 34.9 | 100 / 90 / 45 | 0.30 / 0.62, 0.10 m/s | 0.12 m, 20 % | 290 | 13.5 |
+| | rear | coil, 4-link live axle | 1.30 | 688 (90) | 54.6 / 46.3 | 110 / 110 / 50 | 0.30 / 0.62 | 0.42 m, 35 % | 290 | 13.4 (0.68) |
+| Luxury full-size SUV, QX80 style (Hydraulic Body Motion Control) [Infiniti QX80] | front | coil, double wishbone | 1.15 | 709 (65) | 42.4 / 38.0 | 100 / 90 / 45 | 0.30 / 0.62, 0.10 m/s | 0.12 m, 20 % | 290 | 24.6 |
+| | rear | coil, double wishbone | 1.30 | 666 (70) | 52.2 / 45.8 | 100 / 100 / 50 | 0.30 / 0.62 | 0.15 m, 30 % | 300 | 6.5 |
+| Hybrid luxury SUV, LX700h style (AVS) [Lexus LX700h] | front | coil, double wishbone | 1.15 | 713 (65) | 42.7 / 38.3 | 100 / 90 / 45 | 0.30 / 0.62, 0.10 m/s | 0.12 m, 20 % | 290 | 13.7 |
+| | rear | coil, 4-link live axle | 1.30 | 687 (90) | 54.4 / 46.2 | 110 / 110 / 50 | 0.30 / 0.62 | 0.42 m, 35 % | 290 | 13.7 (0.68) |
+
+The three full-size SUVs made from real models (`lc300`, `qx80`, `lx700h`) use the full-size SUV's
+corners (the QX80-style one independent at the back, as the real one's double wishbones are), on
+their own weights, wheelbases, tracks and tyres from their makers' figures: the Land Cruiser 300
+VX.R 2,630–2,700 kg, 2.85 m, 1.665 m tracks, 265/55 R20; the QX80 about 2,700–2,770 kg, 3.075 m,
+275/50 R22; the LX700h about 2,800 kg, 2.85 m, 265/50 R22. Their adaptive dampers (AVS, the QX80's
+hydraulic body control) aren't modelled as such: the dampers are the class's, mid-range. Their
+engines' torque is set a little under the real figures, as the game's gearbox shifts without the
+real ones' losses, which brings their 0–100 km/h times to the published ones.
 
 More detail on some columns:
 
@@ -207,6 +222,17 @@ Sources:
   November 1998*, SAE 1999-01-1336
 - [Tesla] Cybertruck specifications, tesla.com/cybertruck (size, weight, clearance, 0–60 mph;
   no suspension rates).
+- [Toyota LC300] Land Cruiser 300 (2021–) specifications, Toyota's global newsroom
+  (global.toyota/en/newsroom) and its GCC distributors' spec sheets: 4,985 × 1,980 × 1,945 mm,
+  2,850 mm wheelbase, 1,665 mm tracks, 3.5 L twin-turbo V6 305 kW / 700 N·m, ten-speed automatic,
+  double wishbones front, 4-link rigid axle rear, AVS, 265/55 R20, kerb 2,630–2,700 kg (VX.R).
+- [Infiniti QX80] QX80 (2021) specifications, Infiniti's US newsroom (usa.infinitinews.com):
+  5,340 mm long, 3,075 mm wheelbase, 5.6 L V8 298 kW (400 hp) / 560 N·m, seven-speed automatic,
+  independent double wishbones front and rear, Hydraulic Body Motion Control, 275/50 R22, kerb
+  about 2,700–2,770 kg (4WD).
+- [Lexus LX700h] LX700h (2025) specifications, Lexus's newsroom (pressroom.lexus.com): 5,100 mm
+  long, 2,850 mm wheelbase, 3.4 L twin-turbo V6 hybrid 341 kW (457 hp) / 790 N·m, ten-speed
+  automatic, full-time 4WD, double wishbones front, 4-link rear, AVS, 265/50 R22, about 2,800 kg.
 - [FSAE forum] tyre vertical rate estimate: <https://www.fsae.com/forums/archive/index.php/t-5819.html>
 
 ## How it measures: before and after
@@ -263,6 +289,14 @@ spins or rolls over in the hard turns:
 | Saloon and taxi | 8.7 → 8.4 s | 41.4 → 41.4 m | 0.88 → 0.88 g | 1.7 → 3.8° | 89 → 76° |
 | Buggy | 5.2 → 5.3 s | 38.7 → 38.3 m | 0.96 → 0.96 g | 2.3 → 6.0° | 146 → 143° |
 | Quad (top speed 88 km/h) | — | 27.5 → 27.5 m from 83 km/h | 0.91 → 0.92 g | 2.7 → 5.6° | 165 → 158° |
+
+The full-size SUVs made from real models (new; real figures in brackets, from their makers):
+
+| Vehicle | 0–100 km/h | Top speed | Braking from 100 km/h | Lateral grip | Lean at 60 km/h | Handbrake slide |
+|---|---|---|---|---|---|---|
+| Land Cruiser 300 style | 6.4 s (6.7) | 206 km/h (210, governed) | 40.8 m | 0.92 g | 6.5° | 54° |
+| QX80 style | 6.6 s (6.7) | 204 km/h (about 210) | 40.9 m | 0.92 g | 6.2° | 42° |
+| LX700h style | 6.4 s (6.5) | 210 km/h (210) | 41.4 m | 0.92 g | 6.5° | 46° |
 
 ### Graphs
 

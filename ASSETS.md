@@ -98,6 +98,43 @@ hinged, the opening lined, and a cabin built inside (seats, dashboard, the squar
    named `f12e67159f75486bb21213e573520612.glb`. Never commit the raw download.
 2. From the repository root, run `node tools/build-vehicles.mjs /path/to/that/folder`.
 
+### The full-size SUVs (`lc300.glb`, `qx80.glb`, `lx700h.glb`): non-commercial only
+
+Made from three models by [Ddiaz Design](https://sketchfab.com/ddiaz-design) on Sketchfab, each
+licensed under **CC BY-NC-SA 4.0** (<https://creativecommons.org/licenses/by-nc-sa/4.0/>):
+**non-commercial use only**, credit required, and what's made from them shared under the same
+licence. Our modified copies (these three files) are shared under CC BY-NC-SA 4.0. If the game is
+ever sold, carries ads or earns money any other way, they have to come out. The credit lines are in
+[`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md) and the README.
+
+- `lc300.glb`: "2022 Toyota Land Cruiser 300 VX.R" (<https://sketchfab.com/3d-models/3dfcd7904cdb4e52afa3ce59fa59e1a5>)
+- `qx80.glb`: "2021 Infiniti QX80" (<https://sketchfab.com/3d-models/ed9cdb2c7fc04459bd51e316b7928fb5>)
+- `lx700h.glb`: "2025 Lexus LX700h" (<https://sketchfab.com/3d-models/1dd2df7c68e74ca3a3ea83fb6c4bd1a2>)
+
+What we changed (`tools/build-model-cars.mjs`, the rules for each model's parts in
+`tools/model-cars/cars.mjs`): each model scaled to the real car's length and put in the game's
+vehicle frame; the makers' badges, logos and lettering taken out (their own meshes, and the loose
+pieces of chrome in boxes round the grille's, the tailgate's, the steering wheel's and the wheels'
+badges; one badge surround that's part of the grille made plain black); the models' pictures not
+used at all (every corner coloured from its material, and the cabin's colours sampled from its
+pictures), so no logo printed in a picture is shown; the engine, suspension, brakes and every face
+not seen from outside or from the seats left out; each face told what it is for the game's car
+material (paint, glass, chrome, the cabin, and the lamps: two headlamps, running lights, tail and
+brake lamps, reversing lamps, indicators); the driver's door, one wheel (the front left, in its own
+frame) and the steering wheel (in its own frame) made separate; simplified with meshoptimizer to
+about 38,000 triangles for the near body (plus 5,000 for the door, 1,600 the steering wheel and 1,800
+a wheel), about 11,000 and 3,500 for the cheaper bodies further off; meshopt-compressed: about
+510 KB, 470 KB and 680 KB (from 17.7, 30.8 and 17.5 MB). In the game (`src/world/traffic/modelCars.ts`)
+the door hinges at its front edge, the driver sits on the left with hands on the wheel, made-up
+number plates go on, and the traffic and car parks use the same file's three levels.
+
+### Rebuilding them
+
+1. Download each model's GLB from its Sketchfab page (a Sketchfab account is needed) into one
+   folder, named `<uid>.glb` (the uids above). Never commit the raw downloads.
+2. From the repository root, run `node tools/build-model-cars.mjs /path/to/that/folder` (add names,
+   e.g. `qx80`, to rebuild only those).
+
 ## Road signs (`public/assets/signs/`)
 
 `road-signs.webp`: Kuwait's road signs, drawn from the SVGs in Wikimedia Commons'
