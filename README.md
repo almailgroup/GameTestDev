@@ -302,11 +302,12 @@ Then open <http://localhost:5181>.
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
-| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model build (`build-vehicles.mjs`) |
+| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model build (`build-vehicles.mjs`), the road-sign bake (`build-signs.mjs`) |
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/vehicles/` | The Cybertruck (CC BY 4.0, see its `CREDITS.md`) |
+| `public/assets/signs/` | Kuwait's road signs, baked from Wikimedia Commons SVGs (public domain, CC0, CC BY-SA 4.0, see its `CREDITS.md`) |
 | `public/assets/audio/` | Four short sound loops: the souq's talk, the grill, waves on a seawall, a fire (CC0, see its `CREDITS.md`) |
 
 Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).
@@ -361,6 +362,15 @@ The driveable Cybertruck (`public/assets/vehicles/cybertruck.glb`) is made from
 joined by material, one wheel kept for all four; in the game the driver's door is cut out of the
 body and a cabin built inside. The credit line is also in
 [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).
+
+The road signs (`public/assets/signs/road-signs.webp`: stop, give way, the speed limits, keep right,
+no U-turn, the U-turn, roundabout, crossing and warning signs) are drawn from the SVGs in Wikimedia
+Commons' [Category:SVG road signs in Kuwait](https://commons.wikimedia.org/wiki/Category:SVG_road_signs_in_Kuwait):
+Kuwait's own signs from its 1988 Traffic Signs Manual (public domain), and redrawings by
+[มองโกเลีย๔๔](https://commons.wikimedia.org/wiki/User:%E0%B8%A1%E0%B8%AD%E0%B8%87%E0%B9%82%E0%B8%81%E0%B9%80%E0%B8%A5%E0%B8%B5%E0%B8%A2%E0%B9%94%E0%B9%94)
+(CC0, public domain, and the filling-station sign under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
+and Fry1989 (public domain). Modified: drawn into one strip of pictures. The credit line for each
+file is in [`public/assets/signs/CREDITS.md`](public/assets/signs/CREDITS.md).
 
 The sound loops (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
 all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given

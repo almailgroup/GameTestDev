@@ -98,6 +98,28 @@ hinged, the opening lined, and a cabin built inside (seats, dashboard, the squar
    named `f12e67159f75486bb21213e573520612.glb`. Never commit the raw download.
 2. From the repository root, run `node tools/build-vehicles.mjs /path/to/that/folder`.
 
+## Road signs (`public/assets/signs/`)
+
+`road-signs.webp`: Kuwait's road signs, drawn from the SVGs in Wikimedia Commons'
+[Category:SVG road signs in Kuwait](https://commons.wikimedia.org/wiki/Category:SVG_road_signs_in_Kuwait),
+each file public domain (Kuwait's own signs, from its 1988 Traffic Signs Manual), CC0, or (the
+filling-station sign) **CC BY-SA 4.0**: given file by file in
+[`public/assets/signs/CREDITS.md`](public/assets/signs/CREDITS.md) (and in the README). Only the signs
+the game puts up are used.
+
+What we changed: each SVG drawn at 120 px on its longer side, over the grey of a sign's back plate,
+into one strip 2048 px wide (WebP). In the game (`src/world/kit/Kit.ts`, `roadSign`) the strip is laid
+along the bottom of the Kit's own sign picture, so the road signs draw with every other board; each
+is cut to its real shape (disc, triangle, octagon, plate) and real size, with a grey metal back.
+Where each sign is in the strip is in `src/world/kit/roadSignAtlas.ts`, written by the tool.
+
+### Rebuilding it
+
+1. Download the SVGs named in `tools/build-signs.mjs` from Commons into one folder, keeping their
+   names (spaces as `_`). Never commit the raw downloads.
+2. From the repository root, run `node tools/build-signs.mjs /path/to/that/folder` (it draws them in
+   Chromium, through Playwright).
+
 ## Sound loops (`public/assets/audio/`)
 
 Four short loops cut from field recordings on Freesound, each released under **CC0 1.0**
