@@ -361,6 +361,23 @@ export class Kit {
     }
   }
 
+  /**
+   * Triangles made elsewhere (a vehicle's smooth body: traffic/carMesh.ts), into the current frame:
+   * the corners' positions and normals (3 each), colours (linear, 0 … 1), glow and gloss (2 each,
+   * as the Kit keeps them), and three corners for each triangle.
+   */
+  mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>): void {
+    const B = this.cur, n = pos.length / 3;
+    let first = -1;
+    for (let i = 0; i < n; i++) {
+      this.r = col[i * 3]!; this.g = col[i * 3 + 1]!; this.b = col[i * 3 + 2]!;
+      this.fxG = fx[i * 2]!; this.fxS = fx[i * 2 + 1]!;
+      const v = this.vert(B, pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!, nor[i * 3]!, nor[i * 3 + 1]!, nor[i * 3 + 2]!);
+      if (first < 0) first = v;
+    }
+    for (let i = 0; i < idx.length; i++) B.idx.push(first + idx[i]!);
+  }
+
   /** A triangle (anticlockwise seen from its front). */
   tri(a: [number, number, number], b: [number, number, number], c: [number, number, number], color: Col, o?: Shape & { both?: boolean }): void {
     this.paint(color, o);

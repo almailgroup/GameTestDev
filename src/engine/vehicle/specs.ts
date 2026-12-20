@@ -16,6 +16,8 @@ export function isDriveable(name: string): name is DriveableName {
   return (DRIVEABLE as readonly string[]).includes(name);
 }
 
+import { axle, rollAxisHeight, setBars, G, compressionFor, type Axle, type AxleData } from "./suspension";
+
 export interface WheelSpec {
   /** the wheel's centre, across (+x left) and along (+z front), m */
   x: number;
@@ -41,9 +43,14 @@ export interface DriveSpec {
   /** the centre of mass above the ground, m (low: it doesn't tip over at every corner) */
   massY: number;
   wheels: WheelSpec[];
-  /** suspension travel: shortest and longest, m; its springiness (Hz) and damping (1: just no bounce) */
-  suspension: { min: number; max: number; hz: number; damping: number };
-  /** the anti-roll bars' stiffness, front and back, N/m (how little it leans in a corner) */
+  /**
+   * The suspension (suspension.ts; the data and its sources in docs/suspension.md): each axle's
+   * springs, bump stops, dampers, roll centre and tyres, worked out for this vehicle; the roll
+   * gradient its springs and anti-roll bars give (deg/g, worked out); and Jolt's suspension lengths over all its
+   * wheels, shortest and longest, m.
+   */
+  suspension: { min: number; max: number; front: Axle; rear: Axle; gradient: number };
+  /** the anti-roll bars' rate at the wheel, front and back, N/m (force at each wheel per metre one is up on the other) */
   rollBars: [number, number];
   /** radians the front wheels turn at most (at a standstill) */
   steer: number;
@@ -103,18 +110,102 @@ const PETROL: [number, number][] = [[0, 0.62], [0.15, 0.78], [0.33, 0.95], [0.5,
 const REVVY: [number, number][] = [[0, 0.5], [0.2, 0.7], [0.45, 0.92], [0.7, 1], [0.88, 0.96], [1, 0.82]];
 const LAZY: [number, number][] = [[0, 0.7], [0.12, 0.85], [0.3, 1], [0.55, 1], [0.75, 0.92], [0.9, 0.8], [1, 0.68]];
 
+// ---- the suspensions (real-world data and its sources: docs/suspension.md) ---------------------
+
+/** a road car's coil-sprung corner: digressive dampers, rebound about 2.2× bump (OptimumG's 2/3 and 3/2 of the mean), a foam bump stop */
+const COIL = { kind: "coil", springBase: 1, rise: 1, riseAt: 0, knee: 0.1, digress: 0.45, bypass: 1, friction: 0 } as const;
+
+/** a full-size body-on-frame SUV (Land Cruiser 300, Tahoe): double wishbones in front, a coil-sprung 4-link live axle behind */
+const SUV: Springs = {
+  front: { ...COIL, hz: 1.15, unsprung: 65, droop: 0.1, bump: 0.09, stop: 0.045, stopForce: 3.5, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.12, anti: 0.2, tyre: 290e3, tyreTravel: 0.07 },
+  rear: { ...COIL, springBase: 0.68, hz: 1.3, unsprung: 90, droop: 0.11, bump: 0.11, stop: 0.05, stopForce: 3.5, rise: 1.15, riseAt: 0.05, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.42, anti: 0.35, tyre: 290e3, tyreTravel: 0.07 },
+  roll: 5.5,
+};
+/** an old one (Land Cruiser 80, Patrol Y60): live axles on coils at both ends, softer, more travel, more roll */
+const OLD_SUV: Springs = {
+  front: { ...COIL, springBase: 0.66, hz: 1.1, unsprung: 95, droop: 0.12, bump: 0.1, stop: 0.05, stopForce: 3.5, rise: 1.1, riseAt: 0.05, bumpZeta: 0.27, reboundZeta: 0.56, rc: 0.36, anti: 0.2, tyre: 270e3, tyreTravel: 0.08 },
+  rear: { ...COIL, springBase: 0.68, hz: 1.25, unsprung: 95, droop: 0.115, bump: 0.12, stop: 0.05, stopForce: 3.5, rise: 1.2, riseAt: 0.05, bumpZeta: 0.27, reboundZeta: 0.56, rc: 0.45, anti: 0.35, tyre: 270e3, tyreTravel: 0.08 },
+  roll: 6.5,
+};
+/**
+ * a pickup's back: a live axle on leaf springs made for a load. Empty, it rides stiff (a higher
+ * frequency); its helper leaves come in as it's squashed (two-stage, about 2.3× the rate:
+ * ARB's EL122RB pack for the Tacoma is 120/283 lbf/in); its leaves rub (Coulomb friction); a tall
+ * bump stop.
+ */
+const LEAF = { kind: "leaf", springBase: 0.72, knee: 0.1, digress: 0.45, bypass: 1, bumpZeta: 0.27, reboundZeta: 0.56, stop: 0.06, stopForce: 4, rc: 0.45, anti: 0.3, tyreTravel: 0.07 } as const;
+/** a crew-cab pickup (Hilux double cab, Tundra): double wishbones in front */
+const CREW_PICKUP: Springs = {
+  front: { ...COIL, hz: 1.2, unsprung: 60, droop: 0.1, bump: 0.09, stop: 0.045, stopForce: 3.5, bumpZeta: 0.29, reboundZeta: 0.6, rc: 0.13, anti: 0.2, tyre: 320e3, tyreTravel: 0.07 },
+  rear: { ...LEAF, hz: 1.45, unsprung: 105, droop: 0.08, bump: 0.12, rise: 2.35, riseAt: 0.04, friction: 0.04, tyre: 320e3 },
+  roll: 6,
+};
+/** a single-cab work pickup (Hilux 2WD): lighter, so its leaves (made for a tonne) ride stiffer still */
+const WORK_PICKUP: Springs = {
+  front: { ...COIL, hz: 1.25, unsprung: 50, droop: 0.09, bump: 0.085, stop: 0.04, stopForce: 3.5, bumpZeta: 0.29, reboundZeta: 0.6, rc: 0.12, anti: 0.2, tyre: 260e3, tyreTravel: 0.06 },
+  rear: { ...LEAF, hz: 1.55, unsprung: 90, droop: 0.07, bump: 0.13, rise: 2.4, riseAt: 0.035, friction: 0.05, rc: 0.42, tyre: 260e3, tyreTravel: 0.06 },
+  roll: 6.5,
+};
+/** a mid-size saloon (and the taxi): struts in front, multi-link behind, low roll centres */
+const SALOON: Springs = {
+  front: { ...COIL, hz: 1.3, unsprung: 45, droop: 0.08, bump: 0.075, stop: 0.035, stopForce: 3, bumpZeta: 0.3, reboundZeta: 0.65, rc: 0.07, anti: 0.15, tyre: 240e3, tyreTravel: 0.05 },
+  rear: { ...COIL, hz: 1.45, unsprung: 45, droop: 0.085, bump: 0.085, stop: 0.035, stopForce: 3, rise: 1.1, riseAt: 0.04, bumpZeta: 0.3, reboundZeta: 0.65, rc: 0.11, anti: 0.3, tyre: 240e3, tyreTravel: 0.05 },
+  roll: 4.2,
+};
+/** a utility quad with its rider (Grizzly 700: 193 mm of travel in front, 231 mm behind): stiff-ish coilovers on soft, low-pressure tyres */
+const QUAD: Springs = {
+  front: { ...COIL, kind: "coilover", hz: 1.45, unsprung: 18, droop: 0.06, bump: 0.1, stop: 0.03, stopForce: 4, rise: 1.15, riseAt: 0.05, knee: 0.15, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.15, anti: 0.35, tyre: 55e3, tyreTravel: 0.07 },
+  rear: { ...COIL, kind: "coilover", hz: 1.6, unsprung: 22, droop: 0.06, bump: 0.12, stop: 0.035, stopForce: 4, rise: 1.15, riseAt: 0.05, knee: 0.15, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.17, anti: 0.45, tyre: 55e3, tyreTravel: 0.07 },
+  roll: 6,
+};
+/**
+ * a long-travel side-by-side (a RZR or a Maverick X3 has 0.55–0.6 m of wheel travel; this smaller
+ * one about 0.45 m): dual-rate coilovers with tender springs, bypass shocks that stiffen deep in
+ * their stroke, digressive past a high knee so dunes and whoops are soaked up, not kicked back.
+ */
+const LONG_TRAVEL = { kind: "coilover", springBase: 1, knee: 0.18, digress: 0.35, bypass: 2.5, friction: 0, rise: 1.6, stop: 0.05, stopForce: 4.5, bumpZeta: 0.32, reboundZeta: 0.66, tyre: 140e3, tyreTravel: 0.08 } as const;
+const BUGGY: Springs = {
+  front: { ...LONG_TRAVEL, hz: 1.15, unsprung: 30, droop: 0.15, bump: 0.24, riseAt: 0.1, rc: 0.15, anti: 0.25 },
+  rear: { ...LONG_TRAVEL, hz: 1.3, unsprung: 35, droop: 0.17, bump: 0.27, riseAt: 0.12, rc: 0.2, anti: 0.35 },
+  roll: 6,
+};
+
 /**
  * The driving spec of a kind (and its look: the two pickups and the two SUVs differ in size).
  * Throws for vehicles that can't be driven.
  */
 export function driveSpec(name: string, variant = 0): DriveSpec {
+  return withSuspension(rawSpec(name, variant));
+}
+
+/** a spec before its suspension's worked out: the axles' data and the roll gradient wanted */
+type RawSpec = Omit<DriveSpec, "suspension" | "rollBars"> & { springs: Springs };
+interface Springs { front: AxleData; rear: AxleData; /** deg/g */ roll: number }
+
+/** Work out the suspension for its weight on each axle, its tracks and its centre of mass. */
+function withSuspension(r: RawSpec): DriveSpec {
+  const { springs, ...rest } = r;
+  const fw = r.wheels.find(w => w.front)!, bw = r.wheels.find(w => !w.front)!;
+  // (the weight on each axle: by where the centre of mass is between them)
+  const share = (r.mid - bw.z) / (fw.z - bw.z);
+  const front = axle(springs.front, r.mass, share, 2 * Math.abs(fw.x)), rear = axle(springs.rear, r.mass, 1 - share, 2 * Math.abs(bw.x));
+  // the bars, for the roll gradient wanted, a little more of the roll stiffness at the front than its share of the weight
+  const gradient = setBars(front, rear, r.mass, r.massY - rollAxisHeight(front, rear), springs.roll, Math.max(0.55, share + 0.05));
+  return {
+    ...rest,
+    suspension: { min: Math.min(front.min, rear.min), max: Math.max(front.max, rear.max), front, rear, gradient },
+    rollBars: [front.bar, rear.bar],
+  };
+}
+
+function rawSpec(name: string, variant: number): RawSpec {
   switch (name) {
     case "suv": {
       const old = variant % 2 === 1;
       return {
         name, label: "SUV", mass: 2550, width: 1.98, length: old ? 4.76 : 5.0, bottom: 0.34, top: 1.84, mid: old ? 0.04 : 0, massY: 0.7,
         wheels: old ? axles(1.5, -1.4, 0.41, 0.97) : axles(1.52, -1.45, 0.4, 1.0),
-        suspension: { min: 0.08, max: 0.44, hz: 1.35, damping: 0.42 }, rollBars: [70, 40],
+        springs: old ? OLD_SUV : SUV,
         steer: 0.6, torque: old ? 450 : 500, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
         drive: "all", lsd: 1.3, top_speed: old ? 48 : 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 1.05, tyre: "road",
@@ -128,7 +219,7 @@ export function driveSpec(name: string, variant = 0): DriveSpec {
         name, label: crew ? "pickup" : "work pickup", mass: crew ? 2400 : 1650, width: crew ? 2.0 : 1.72, length: crew ? 5.7 : 5.06, bottom: 0.36, top: crew ? 1.86 : 1.62,
         mid: crew ? 0.02 : -0.03, massY: 0.66,
         wheels: crew ? axles(1.82, -1.62, 0.41, 1.01) : axles(1.6, -1.5, 0.35, 0.87),
-        suspension: { min: 0.08, max: 0.44, hz: crew ? 1.5 : 1.6, damping: 0.45 }, rollBars: crew ? [70, 40] : [60, 30],
+        springs: crew ? CREW_PICKUP : WORK_PICKUP,
         steer: 0.58, torque: crew ? 470 : 245, rpm: crew ? 6000 : 5800, idle: 750, engineInertia: crew ? 0.25 : 0.17, curve: crew ? LAZY : PETROL,
         gears: crew ? [4.3, 2.6, 1.7, 1.25, 1.0, 0.8] : [3.8, 2.2, 1.45, 1.05, 0.8], reverse: -3.6, final: crew ? 3.55 : 3.9,
         shiftUp: crew ? 5100 : 5000, shiftDown: 1900,
@@ -142,7 +233,7 @@ export function driveSpec(name: string, variant = 0): DriveSpec {
       return {
         name, label: name === "taxi" ? "taxi" : "saloon", mass: 1500, width: 1.84, length: 4.86, bottom: 0.26, top: 1.38, mid: 0, massY: 0.5,
         wheels: axles(1.48, -1.42, 0.33, 0.925, 0.22),
-        suspension: { min: 0.06, max: 0.32, hz: 1.7, damping: 0.5 }, rollBars: [110, 70],
+        springs: SALOON,
         steer: 0.62, torque: 275, rpm: 6800, idle: 800, engineInertia: 0.16, curve: PETROL,
         gears: [3.6, 2.15, 1.45, 1.1, 0.87, 0.7], reverse: -3.4, final: 3.9, shiftUp: 6000, shiftDown: 2000,
         drive: "rear", lsd: 1.5, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, grip: 1.0, tyre: "road",
@@ -153,7 +244,7 @@ export function driveSpec(name: string, variant = 0): DriveSpec {
       return {
         name, label: "quad bike", mass: 360, width: 1.1, length: 1.9, bottom: 0.3, top: 1.0, mid: 0, massY: 0.34,
         wheels: [W(0.44, 0.62, 0.28, 0.26, true), W(-0.44, 0.62, 0.28, 0.26, true), W(0.44, -0.58, 0.28, 0.26, false), W(-0.44, -0.58, 0.28, 0.26, false)],
-        suspension: { min: 0.05, max: 0.32, hz: 2.0, damping: 0.5 }, rollBars: [40, 25],
+        springs: QUAD,
         steer: 0.62, torque: 72, rpm: 8500, idle: 1400, engineInertia: 0.03, curve: REVVY,
         gears: [3.2, 2.1, 1.5, 1.15], reverse: -3.2, final: 6.2, shiftUp: 7600, shiftDown: 3500,
         drive: "all", lsd: 1.1, top_speed: 24, brake: 380, brakeFront: 0.6, handbrake: 700, grip: 1.1, tyre: "offroad",
@@ -164,7 +255,7 @@ export function driveSpec(name: string, variant = 0): DriveSpec {
       return {
         name, label: "dune buggy", mass: 820, width: 1.62, length: 3.1, bottom: 0.38, top: 1.84, mid: 0, massY: 0.44,
         wheels: [W(0.68, 1.02, 0.37, 0.27, true), W(-0.68, 1.02, 0.37, 0.27, true), W(0.68, -1.0, 0.37, 0.27, false), W(-0.68, -1.0, 0.37, 0.27, false)],
-        suspension: { min: 0.06, max: 0.52, hz: 1.5, damping: 0.45 }, rollBars: [90, 70],
+        springs: BUGGY,
         steer: 0.62, torque: 180, rpm: 8000, idle: 1200, engineInertia: 0.06, curve: REVVY,
         gears: [3.0, 2.0, 1.45, 1.1], reverse: -3.0, final: 5.2, shiftUp: 7200, shiftDown: 3200,
         drive: "all", lsd: 1.2, top_speed: 35, brake: 900, brakeFront: 0.6, handbrake: 1700, grip: 1.2, tyre: "offroad",
@@ -177,10 +268,11 @@ export function driveSpec(name: string, variant = 0): DriveSpec {
 }
 
 /**
- * How long a wheel's suspension is with the vehicle standing on flat ground, m: Jolt's spring holds
- * up its share of the weight by squeezing in by g / (2π f)² from its longest.
+ * How long a wheel's suspension is (Jolt's length, attachment to wheel centre) with the vehicle
+ * standing on flat ground, m: its springs and tyres squeezed by its share of the weight. The front
+ * wheels', or the back ones' with `back`.
  */
-export function restLength(spec: DriveSpec, gravity = 9.81): number {
-  const s = spec.suspension, squeeze = gravity / (2 * Math.PI * s.hz) ** 2;
-  return Math.max(s.min + 0.02, s.max - squeeze);
+export function restLength(spec: DriveSpec, gravity = G, back = false): number {
+  const a = back ? spec.suspension.rear : spec.suspension.front;
+  return a.max - compressionFor(a, a.corner * gravity);
 }

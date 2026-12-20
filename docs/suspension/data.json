@@ -1,0 +1,947 @@
+{
+ "suv-0": {
+  "label": "Full-size SUV",
+  "now": {
+   "rollGradient": 6.214619198410518,
+   "pitchBrake": 1.9891994478399861,
+   "pitchAccel": 0.7100231105305455,
+   "frequency": 1.318560461922302,
+   "zeta": 0.414425130611352,
+   "overshoot": 0.23916810750961304,
+   "stepOvershoot": 0.16937637329101557,
+   "stepSettle": 0.49360000000003257,
+   "landing": {
+    "travel": 0.9957849216423553,
+    "g": 4.218587567682295
+   },
+   "bump30": {
+    "lift": 0.02000635862350464,
+    "g": 0.49956664101246295,
+    "travel": 0.5548318109679624,
+    "settle": 0.7602666666667027
+   },
+   "bump60": {
+    "lift": 0.03404092788696289,
+    "g": 1.4787066374714586,
+    "travel": 0.6131410339283634,
+    "settle": 0.8051333333333823
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "before": {
+   "rollGradient": 3.5083,
+   "pitchBrake": 1.6459,
+   "pitchAccel": 0.6254,
+   "frequency": 1.6796,
+   "zeta": 0.5838,
+   "overshoot": 0.1045,
+   "stepOvershoot": 0.2847,
+   "stepSettle": 0.4103,
+   "landing": {
+    "travel": 0.484,
+    "g": 2.9762
+   },
+   "bump30": {
+    "lift": 0.042,
+    "g": 1.3249,
+    "travel": 0.343,
+    "settle": 0.4103
+   },
+   "bump60": {
+    "lift": 0.0423,
+    "g": 2.0489,
+    "travel": 0.4012,
+    "settle": 0.5551
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "design": {
+   "mass": 2550,
+   "massY": 0.7,
+   "gradient": 5.5,
+   "front": {
+    "kind": "coil",
+    "hz": 1.15,
+    "cornerKg": 622.4747474747476,
+    "unsprungKg": 65,
+    "rideRate": 32499.53559331946,
+    "springRate": 36601.35271514534,
+    "realWheelRate": 32352.981584483692,
+    "preload": 2446.34200121274,
+    "bar": 7811.075997009819,
+    "coupling": 7811.075997009819,
+    "springBase": 1,
+    "droop": 0.1,
+    "bump": 0.09,
+    "stop": 0.045,
+    "stopForce": 3.5,
+    "rise": 1,
+    "bumpZeta": 0.3,
+    "reboundZeta": 0.62,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 8995.585631074411,
+    "rc": 0.12,
+    "anti": 0.2,
+    "tyre": 290000,
+    "tyreTravel": 0.07,
+    "X0": 0.1210568181818182,
+    "Xhard": 0.3210250999607537
+   },
+   "rear": {
+    "kind": "coil",
+    "hz": 1.3,
+    "cornerKg": 652.5252525252524,
+    "unsprungKg": 90,
+    "rideRate": 43535.52286402139,
+    "springRate": 51225.64426840551,
+    "realWheelRate": 43110.013035497286,
+    "preload": 766.4518577481213,
+    "bar": 8843.463600236555,
+    "coupling": -4925.989579110841,
+    "springBase": 0.68,
+    "droop": 0.11,
+    "bump": 0.11,
+    "stop": 0.05,
+    "stopForce": 3.5,
+    "rise": 1.15,
+    "bumpZeta": 0.3,
+    "reboundZeta": 0.62,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 10659.83640599882,
+    "rc": 0.42,
+    "anti": 0.35,
+    "tyre": 290000,
+    "tyreTravel": 0.07,
+    "X0": 0.13207335423197492,
+    "Xhard": 0.35938856978853145
+   },
+   "heaveHz": 1.2290568774799675
+  },
+  "pitchBand": [
+   0.8038885188848672,
+   3.6174983349819025
+  ],
+  "squatBand": [
+   0.18087491674909514,
+   1.3565618756182136
+  ]
+ },
+ "suv-1": {
+  "label": "Old SUV",
+  "now": {
+   "rollGradient": 7.503090458128128,
+   "pitchBrake": 2.27636834146598,
+   "pitchAccel": 0.8144960618750459,
+   "frequency": 1.2568596787865738,
+   "zeta": 0.29737577269616133,
+   "overshoot": 0.3758743405342102,
+   "stepOvershoot": 0.0958337783813476,
+   "stepSettle": 0.16866666666668795,
+   "landing": {
+    "travel": 0.9604489837396907,
+    "g": 3.95559255354995
+   },
+   "bump30": {
+    "lift": 0.02092522382736206,
+    "g": 0.49733348897108604,
+    "travel": 0.5122783263804269,
+    "settle": 0.768666666666692
+   },
+   "bump60": {
+    "lift": 0.01369619369506836,
+    "g": 0.6645096494693064,
+    "travel": 0.5173618171015921,
+    "settle": 0.5760000000000374
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "before": {
+   "rollGradient": 3.7234,
+   "pitchBrake": 1.7068,
+   "pitchAccel": 0.6493,
+   "frequency": 1.6818,
+   "zeta": 0.5853,
+   "overshoot": 0.1035,
+   "stepOvershoot": 0.2574,
+   "stepSettle": 0.402,
+   "landing": {
+    "travel": 0.4778,
+    "g": 2.9967
+   },
+   "bump30": {
+    "lift": 0.0462,
+    "g": 1.3345,
+    "travel": 0.3449,
+    "settle": 0.402
+   },
+   "bump60": {
+    "lift": 0.0515,
+    "g": 2.2865,
+    "travel": 0.4041,
+    "settle": 0.626
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "design": {
+   "mass": 2550,
+   "massY": 0.7,
+   "gradient": 6.5,
+   "front": {
+    "kind": "coil",
+    "hz": 1.1,
+    "cornerKg": 633.1034482758621,
+    "unsprungKg": 95,
+    "rideRate": 30242.646004529768,
+    "springRate": 34057.40964832849,
+    "realWheelRate": 28409.223289708858,
+    "preload": 2123.8556697867884,
+    "bar": 8325.80969097582,
+    "coupling": -1285.1913117824788,
+    "springBase": 0.66,
+    "droop": 0.12,
+    "bump": 0.1,
+    "stop": 0.05,
+    "stopForce": 3.5,
+    "rise": 1.1,
+    "bumpZeta": 0.27,
+    "reboundZeta": 0.56,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 8751.393825089583,
+    "rc": 0.36,
+    "anti": 0.2,
+    "tyre": 270000,
+    "tyreTravel": 0.08,
+    "X0": 0.14300275862068965,
+    "Xhard": 0.36740074219919944
+   },
+   "rear": {
+    "kind": "coil",
+    "hz": 1.25,
+    "cornerKg": 641.8965517241379,
+    "unsprungKg": 95,
+    "rideRate": 39595.406449628965,
+    "springRate": 46399.94184431313,
+    "realWheelRate": 38552.267425315564,
+    "preload": 961.0118603177825,
+    "bar": 1885.9388221421395,
+    "coupling": -10586.365545609226,
+    "springBase": 0.68,
+    "droop": 0.115,
+    "bump": 0.12,
+    "stop": 0.05,
+    "stopForce": 3.5,
+    "rise": 1.2,
+    "bumpZeta": 0.27,
+    "reboundZeta": 0.56,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 10082.887456305862,
+    "rc": 0.45,
+    "anti": 0.35,
+    "tyre": 270000,
+    "tyreTravel": 0.08,
+    "X0": 0.13832224137931035,
+    "Xhard": 0.38434818004316534
+   },
+   "heaveHz": 1.1779072617321704
+  },
+  "pitchBand": [
+   0.8420961481094332,
+   3.7894326664924494
+  ],
+  "squatBand": [
+   0.1894716333246225,
+   1.4210372499346686
+  ]
+ },
+ "pickup-0": {
+  "label": "Crew-cab pickup",
+  "now": {
+   "rollGradient": 5.440228586524181,
+   "pitchBrake": 1.2210017387465673,
+   "pitchAccel": 0.4459813645415052,
+   "frequency": 1.3597256315892798,
+   "zeta": 0.39355024389334664,
+   "overshoot": 0.2605646848678589,
+   "stepOvershoot": 0.11439943313598627,
+   "stepSettle": 0.3872000000000256,
+   "landing": {
+    "travel": 0.9830387950538652,
+    "g": 4.255279148025979
+   },
+   "bump30": {
+    "lift": 0.03556627035140991,
+    "g": 0.8529969220496828,
+    "travel": 0.5419962787480683,
+    "settle": 0.7872000000000401
+   },
+   "bump60": {
+    "lift": 0.026181459426879883,
+    "g": 1.0517731605137524,
+    "travel": 0.6156601388949968,
+    "settle": 0.6936000000000447
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "before": {
+   "rollGradient": 2.3845,
+   "pitchBrake": 0.9234,
+   "pitchAccel": 0.3512,
+   "frequency": 1.7913,
+   "zeta": 0.6033,
+   "overshoot": 0.0928,
+   "stepOvershoot": 0.192,
+   "stepSettle": 0.3705,
+   "landing": {
+    "travel": 0.4581,
+    "g": 3.896
+   },
+   "bump30": {
+    "lift": 0.044,
+    "g": 1.5651,
+    "travel": 0.2866,
+    "settle": 0.4205
+   },
+   "bump60": {
+    "lift": 0.0605,
+    "g": 2.8762,
+    "travel": 0.3038,
+    "settle": 0.5436
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "design": {
+   "mass": 2400,
+   "massY": 0.66,
+   "gradient": 5.294838923838676,
+   "front": {
+    "kind": "coil",
+    "hz": 1.2,
+    "cornerKg": 572.0930232558139,
+    "unsprungKg": 60,
+    "rideRate": 32522.871284110643,
+    "springRate": 36202.249749060386,
+    "realWheelRate": 32025.444402865647,
+    "preload": 1992.0075832334965,
+    "bar": 2074.5424920811674,
+    "coupling": 2074.5424920811674,
+    "springBase": 1,
+    "droop": 0.1,
+    "bump": 0.09,
+    "stop": 0.045,
+    "stopForce": 3.5,
+    "rise": 1,
+    "bumpZeta": 0.29,
+    "reboundZeta": 0.6,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 8626.95954734611,
+    "rc": 0.13,
+    "anti": 0.2,
+    "tyre": 320000,
+    "tyreTravel": 0.07,
+    "X0": 0.11753822674418606,
+    "Xhard": 0.3181550425684885
+   },
+   "rear": {
+    "kind": "leaf",
+    "hz": 1.45,
+    "cornerKg": 627.9069767441861,
+    "unsprungKg": 105,
+    "rideRate": 52118.3970082642,
+    "springRate": 62258.426321120154,
+    "realWheelRate": 50213.76175683172,
+    "preload": 1179.093336170853,
+    "bar": 0,
+    "coupling": -14991.829058125733,
+    "springBase": 0.72,
+    "droop": 0.08,
+    "bump": 0.12,
+    "stop": 0.06,
+    "stopForce": 4,
+    "rise": 2.35,
+    "bumpZeta": 0.27,
+    "reboundZeta": 0.56,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0.04,
+    "critical": 11441.242082608409,
+    "rc": 0.45,
+    "anti": 0.3,
+    "tyre": 320000,
+    "tyreTravel": 0.07,
+    "X0": 0.09924927325581394,
+    "Xhard": 0.35588997420062646
+   },
+   "heaveHz": 1.336658885708761
+  },
+  "pitchBand": [
+   0.5658197665389336,
+   2.546188949425201
+  ],
+  "squatBand": [
+   0.1273094474712601,
+   0.9548208560344503
+  ]
+ },
+ "pickup-1": {
+  "label": "Work pickup",
+  "now": {
+   "rollGradient": 6.558498040340013,
+   "pitchBrake": 1.3569600408449412,
+   "pitchAccel": 0.4764791314124649,
+   "frequency": 1.418939494790278,
+   "zeta": 0.3936945264943,
+   "overshoot": 0.26041269302368164,
+   "stepOvershoot": 0.11199855804443354,
+   "stepSettle": 0.3446666666667023,
+   "landing": {
+    "travel": 0.9960657792599938,
+    "g": 4.452458877446819
+   },
+   "bump30": {
+    "lift": 0.029160499572753906,
+    "g": 0.7926946112868982,
+    "travel": 0.6097185110051666,
+    "settle": 0.74466666666666
+   },
+   "bump60": {
+    "lift": 0.03242260217666626,
+    "g": 1.1463930391754944,
+    "travel": 0.6151829545264085,
+    "settle": 0.6973333333333773
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "before": {
+   "rollGradient": 3.2765,
+   "pitchBrake": 1.0305,
+   "pitchAccel": 0.3888,
+   "frequency": 1.8636,
+   "zeta": 0.5934,
+   "overshoot": 0.0986,
+   "stepOvershoot": 0.087,
+   "stepSettle": 0.128,
+   "landing": {
+    "travel": 0.4226,
+    "g": 3.9675
+   },
+   "bump30": {
+    "lift": 0.0478,
+    "g": 1.7194,
+    "travel": 0.2547,
+    "settle": 0.578
+   },
+   "bump60": {
+    "lift": 0.0659,
+    "g": 2.9589,
+    "travel": 0.305,
+    "settle": 0.614
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "design": {
+   "mass": 1650,
+   "massY": 0.66,
+   "gradient": 6.5,
+   "front": {
+    "kind": "coil",
+    "hz": 1.25,
+    "cornerKg": 391.2096774193548,
+    "unsprungKg": 50,
+    "rideRate": 24131.77971254258,
+    "springRate": 26600.712540309574,
+    "realWheelRate": 22901.447009909894,
+    "preload": 1443.7028068560094,
+    "bar": 3974.42209469314,
+    "coupling": 3974.42209469314,
+    "springBase": 1,
+    "droop": 0.09,
+    "bump": 0.085,
+    "stop": 0.04,
+    "stopForce": 3.5,
+    "rise": 1,
+    "bumpZeta": 0.29,
+    "reboundZeta": 0.6,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 6145.1072429693895,
+    "rc": 0.12,
+    "anti": 0.2,
+    "tyre": 260000,
+    "tyreTravel": 0.06,
+    "X0": 0.10476064205955335,
+    "Xhard": 0.28624313375029115
+   },
+   "rear": {
+    "kind": "leaf",
+    "hz": 1.55,
+    "cornerKg": 433.79032258064524,
+    "unsprungKg": 90,
+    "rideRate": 41143.66660693124,
+    "springRate": 48878.42701170334,
+    "realWheelRate": 37283.2607736996,
+    "preload": 833.9931736968961,
+    "bar": 1131.1943270238316,
+    "coupling": -10638.730897394333,
+    "springBase": 0.72,
+    "droop": 0.07,
+    "bump": 0.13,
+    "stop": 0.06,
+    "stopForce": 4,
+    "rise": 2.4,
+    "bumpZeta": 0.27,
+    "reboundZeta": 0.56,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0.05,
+    "critical": 8449.31344182975,
+    "rc": 0.42,
+    "anti": 0.3,
+    "tyre": 260000,
+    "tyreTravel": 0.06,
+    "X0": 0.08636724255583128,
+    "Xhard": 0.3453051710688287
+   },
+   "heaveHz": 1.4156897327291877
+  },
+  "pitchBand": [
+   0.6969237708508751,
+   3.1361569688289372
+  ],
+  "squatBand": [
+   0.15680784844144688,
+   1.1760588633108513
+  ]
+ },
+ "sedan-0": {
+  "label": "Saloon / taxi",
+  "now": {
+   "rollGradient": 4.282132771965315,
+   "pitchBrake": 1.2092323747872968,
+   "pitchAccel": 0.40588206433939,
+   "frequency": 1.4476079798095625,
+   "zeta": 0.33563294591635134,
+   "overshoot": 0.3264911472797394,
+   "stepOvershoot": 0.07220053672790522,
+   "stepSettle": 0.18533333333335988,
+   "landing": {
+    "travel": 1.0365912953821224,
+    "g": 5.887897851634827
+   },
+   "bump30": {
+    "lift": 0.03150206804275513,
+    "g": 0.847660751289913,
+    "travel": 0.6552952177115544,
+    "settle": 0.7686666666666547
+   },
+   "bump60": {
+    "lift": 0.02141013741493225,
+    "g": 0.9468273765913804,
+    "travel": 0.6940512193575717,
+    "settle": 0.5926666666667049
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "before": {
+   "rollGradient": 1.5273,
+   "pitchBrake": 0.8253,
+   "pitchAccel": 0.3106,
+   "frequency": 1.9341,
+   "zeta": 0.6313,
+   "overshoot": 0.0775,
+   "stepOvershoot": 0.162,
+   "stepSettle": 0.302,
+   "landing": {
+    "travel": 0.5843,
+    "g": 4.2343
+   },
+   "bump30": {
+    "lift": 0.0549,
+    "g": 1.9596,
+    "travel": 0.3507,
+    "settle": 0.6187
+   },
+   "bump60": {
+    "lift": 0.0757,
+    "g": 3.0333,
+    "travel": 0.4674,
+    "settle": 0.526
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "design": {
+   "mass": 1500,
+   "massY": 0.5,
+   "gradient": 3.9347794261364184,
+   "front": {
+    "kind": "coil",
+    "hz": 1.3,
+    "cornerKg": 367.2413793103448,
+    "unsprungKg": 45,
+    "rideRate": 24501.803422483696,
+    "springRate": 27287.61964038456,
+    "realWheelRate": 23614.92092353504,
+    "preload": 1419.628359803718,
+    "bar": 9518.912719230168,
+    "coupling": 9518.912719230168,
+    "springBase": 1,
+    "droop": 0.08,
+    "bump": 0.075,
+    "stop": 0.035,
+    "stopForce": 3,
+    "rise": 1,
+    "bumpZeta": 0.3,
+    "reboundZeta": 0.65,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 5999.358660544922,
+    "rc": 0.07,
+    "anti": 0.15,
+    "tyre": 240000,
+    "tyreTravel": 0.05,
+    "X0": 0.09501099137931034,
+    "Xhard": 0.2505536071498285
+   },
+   "rear": {
+    "kind": "coil",
+    "hz": 1.45,
+    "cornerKg": 382.7586206896552,
+    "unsprungKg": 45,
+    "rideRate": 31770.256567106644,
+    "springRate": 36617.54296192981,
+    "realWheelRate": 31743.11076665802,
+    "preload": 642.3709172014837,
+    "bar": 0,
+    "coupling": 0,
+    "springBase": 1,
+    "droop": 0.085,
+    "bump": 0.085,
+    "stop": 0.035,
+    "stopForce": 3,
+    "rise": 1.1,
+    "bumpZeta": 0.3,
+    "reboundZeta": 0.65,
+    "knee": 0.1,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 6974.335690969341,
+    "rc": 0.11,
+    "anti": 0.3,
+    "tyre": 240000,
+    "tyreTravel": 0.05,
+    "X0": 0.10064525862068965,
+    "Xhard": 0.26688591826757335
+   },
+   "heaveHz": 1.37859248560962
+  },
+  "pitchBand": [
+   0.6021841507226628,
+   2.709828678251983
+  ],
+  "squatBand": [
+   0.13549143391259916,
+   1.0161857543444934
+  ]
+ },
+ "quad-0": {
+  "label": "Quad (ATV)",
+  "now": {
+   "rollGradient": 5.535146673614483,
+   "pitchBrake": 3.3053628595615043,
+   "pitchAccel": 1.2595132139844365,
+   "frequency": 1.585438014635842,
+   "zeta": 0.32384315338132963,
+   "overshoot": 0.34118443727493286,
+   "stepOvershoot": 0.20259523391723627,
+   "stepSettle": 0.372666666666687,
+   "landing": {
+    "travel": 0.9590208003371322,
+    "g": 4.27959009631329
+   },
+   "bump30": {
+    "lift": 0.0458696186542511,
+    "g": 0.6477948059362055,
+    "travel": 0.5305836672604742,
+    "settle": 0.6893333333333748
+   },
+   "bump60": {
+    "lift": 0.028710514307022095,
+    "g": 1.0509993140486038,
+    "travel": 0.6112095911518105,
+    "settle": 0.5946666666666999
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "before": {
+   "rollGradient": 1.8906,
+   "pitchBrake": 1.9917,
+   "pitchAccel": 0.777,
+   "frequency": 2.4374,
+   "zeta": 0.6898,
+   "overshoot": 0.0501,
+   "stepOvershoot": 0.0501,
+   "stepSettle": 0.106,
+   "landing": {
+    "travel": 0.3165,
+    "g": 5.3656
+   },
+   "bump30": {
+    "lift": 0.1202,
+    "g": 2.2559,
+    "travel": 0.2711,
+    "settle": 0.556
+   },
+   "bump60": {
+    "lift": 0.1937,
+    "g": 4.2769,
+    "travel": 0.3525,
+    "settle": 0.6113
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "design": {
+   "mass": 360,
+   "massY": 0.34,
+   "gradient": 4.8779878837699915,
+   "front": {
+    "kind": "coilover",
+    "hz": 1.45,
+    "cornerKg": 87,
+    "unsprungKg": 18,
+    "rideRate": 7221.293452145051,
+    "springRate": 8312.722728694484,
+    "realWheelRate": 6392.93910385448,
+    "preload": 354.706636278331,
+    "bar": 3103.919330590863,
+    "coupling": 3103.919330590863,
+    "springBase": 1,
+    "droop": 0.06,
+    "bump": 0.1,
+    "stop": 0.03,
+    "stopForce": 4,
+    "rise": 1.15,
+    "bumpZeta": 0.3,
+    "reboundZeta": 0.62,
+    "knee": 0.15,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 1585.2476530014096,
+    "rc": 0.15,
+    "anti": 0.35,
+    "tyre": 55000,
+    "tyreTravel": 0.07,
+    "X0": 0.07551763636363636,
+    "Xhard": 0.27155102051442187
+   },
+   "rear": {
+    "kind": "coilover",
+    "hz": 1.6,
+    "cornerKg": 92.99999999999999,
+    "unsprungKg": 22,
+    "rideRate": 9399.021663245416,
+    "springRate": 11336.29606937264,
+    "realWheelRate": 8252.227353966879,
+    "preload": 232.15223583764157,
+    "bar": 0,
+    "coupling": 0,
+    "springBase": 1,
+    "droop": 0.06,
+    "bump": 0.12,
+    "stop": 0.035,
+    "stopForce": 4,
+    "rise": 1.15,
+    "bumpZeta": 0.3,
+    "reboundZeta": 0.62,
+    "knee": 0.15,
+    "digress": 0.45,
+    "bypass": 1,
+    "friction": 0,
+    "critical": 1869.8759474166445,
+    "rc": 0.17,
+    "anti": 0.45,
+    "tyre": 55000,
+    "tyreTravel": 0.07,
+    "X0": 0.07658781818181817,
+    "Xhard": 0.2999732831991232
+   },
+   "heaveHz": 1.5293380921169786
+  },
+  "pitchBand": [
+   2.3931427797217713,
+   10.76914250874797
+  ],
+  "squatBand": [
+   0.5384571254373987,
+   4.038428440780489
+  ]
+ },
+ "buggy-0": {
+  "label": "Dune buggy (long travel)",
+  "now": {
+   "rollGradient": 5.134177428107568,
+   "pitchBrake": 2.681676584800136,
+   "pitchAccel": 0.9788388529361716,
+   "frequency": 1.3024684704427913,
+   "zeta": 0.38878742985955694,
+   "overshoot": 0.26561468839645386,
+   "stepOvershoot": 0.062066555023193304,
+   "stepSettle": 0.20760000000001708,
+   "landing": {
+    "travel": 0.6922097468843306,
+    "g": 2.6757186035132916
+   },
+   "bump30": {
+    "lift": 0.028773099184036255,
+    "g": 0.5246580376173013,
+    "travel": 0.26696466684778747,
+    "settle": 0.7742666666666995
+   },
+   "bump60": {
+    "lift": 0.020675599575042725,
+    "g": 0.8346852978542891,
+    "travel": 0.2726299156679904,
+    "settle": 0.5788000000000348
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "before": {
+   "rollGradient": 1.5298,
+   "pitchBrake": 1.446,
+   "pitchAccel": 0.551,
+   "frequency": 2.0067,
+   "zeta": 0.6643,
+   "overshoot": 0.0613,
+   "stepOvershoot": 0.2956,
+   "stepSettle": 0.3076,
+   "landing": {
+    "travel": 0.2502,
+    "g": 4.6514
+   },
+   "bump30": {
+    "lift": 0.0515,
+    "g": 1.7837,
+    "travel": 0.2165,
+    "settle": 0.5243
+   },
+   "bump60": {
+    "lift": 0.0646,
+    "g": 2.8278,
+    "travel": 0.2475,
+    "settle": 0.5121
+   },
+   "restSpeed": 0,
+   "sleeps": true
+  },
+  "design": {
+   "mass": 820,
+   "massY": 0.44,
+   "gradient": 4.647306538406954,
+   "front": {
+    "kind": "coilover",
+    "hz": 1.15,
+    "cornerKg": 202.97029702970298,
+    "unsprungKg": 30,
+    "rideRate": 10597.121279961733,
+    "springRate": 11464.945709626669,
+    "realWheelRate": 9653.523530783343,
+    "preload": 271.3967574173862,
+    "bar": 3866.096381433531,
+    "coupling": 3866.096381433531,
+    "springBase": 1,
+    "droop": 0.15,
+    "bump": 0.24,
+    "stop": 0.05,
+    "stopForce": 4.5,
+    "rise": 1.6,
+    "bumpZeta": 0.32,
+    "reboundZeta": 0.66,
+    "knee": 0.18,
+    "digress": 0.35,
+    "bypass": 2.5,
+    "friction": 0,
+    "critical": 2933.1899726090837,
+    "rc": 0.15,
+    "anti": 0.25,
+    "tyre": 140000,
+    "tyreTravel": 0.08,
+    "X0": 0.16422241867043844,
+    "Xhard": 0.5349616185545333
+   },
+   "rear": {
+    "kind": "coilover",
+    "hz": 1.3,
+    "cornerKg": 207.02970297029702,
+    "unsprungKg": 35,
+    "rideRate": 13812.716568921014,
+    "springRate": 15324.684604254395,
+    "realWheelRate": 12502.560997001508,
+    "preload": 203.0961386138614,
+    "bar": 9.094947017729282e-13,
+    "coupling": 9.094947017729282e-13,
+    "springBase": 1,
+    "droop": 0.17,
+    "bump": 0.27,
+    "stop": 0.05,
+    "stopForce": 4.5,
+    "rise": 1.6,
+    "bumpZeta": 0.32,
+    "reboundZeta": 0.66,
+    "knee": 0.18,
+    "digress": 0.35,
+    "bypass": 2.5,
+    "friction": 0,
+    "critical": 3382.095568417083,
+    "rc": 0.2,
+    "anti": 0.35,
+    "tyre": 140000,
+    "tyreTravel": 0.08,
+    "X0": 0.18450686704384722,
+    "Xhard": 0.5871518792092081
+   },
+   "heaveHz": 1.228034733601087
+  },
+  "pitchBand": [
+   1.0918472409997042,
+   4.913312584498669
+  ],
+  "squatBand": [
+   0.24566562922493354,
+   1.8424922191870012
+  ]
+ }
+}

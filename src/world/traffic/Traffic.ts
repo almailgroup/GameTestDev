@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
-import { Kit, rng } from "../kit/Kit";
+import { rng } from "../kit/Kit";
 import type { Road } from "./roads";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
-import { VEHICLES, pickVariant, pickVehicle, vehicleParts, wheelbase, type VehicleKind } from "./vehicles";
+import { VEHICLES, carLods, pickVariant, pickVehicle, wheelbase, type CarLods, type VehicleKind } from "./vehicles";
+import { addCarInstances, carMaterial, syncCarSky } from "./carMaterial";
+import { PART } from "./carMesh";
+import { CarGlow, RoadPools, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } from "./wheels";
 
 /**
@@ -20,9 +23,14 @@ import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } fro
  * opening in a divided road's median (`uturns`) some of the inside lane's traffic slows, gives way
  * to what's coming and swings round onto the other carriageway.
  *
- * They're drawn as one instanced mesh for each look of each kind, their wheels apart (wheels.ts):
- * rolling at the speed they go, the front ones turned as they steer round a bend; the nearest in
- * full, plain ones further off. With a physics world, the dozen nearest the player are solid.
+ * They're drawn as one instanced mesh for each shape of each kind at each level of detail (the
+ * nearest in full: carDesigns.ts; less and less further off), painted and lit per instance
+ * (carMaterial.ts): headlamps after dark or in a dust storm, the brake lamps easing on as the driver
+ * brakes or holds it at a stop and off as they pull away, the indicators before a turn; at night a
+ * halo round each lit lamp and the light thrown on the road under the nearest (carGlow.ts). Their
+ * wheels apart (wheels.ts): rolling at the speed they go, the front ones turned as they steer round
+ * a bend; the nearest in full, plain ones further off. With a physics world, the dozen nearest the
+ * player are solid.
  */
 export interface TrafficOptions {
   /** the most vehicles at once (90) */
@@ -47,6 +55,9 @@ const JOIN = 14;
 const CELL = 128;
 /** how drivers follow: seconds behind the one ahead, the gap when stopped (m), easy and hardest braking (m/s²) */
 const HEADWAY = 1.1, STILL = 2, BRAKE = 3, HARD = 9;
+/** headlamps light the road under vehicles this near the focus, m */
+const POOL_IN = 130;
+const PART_HEAD = PART.HEAD;
 /** the most solid vehicles, and how near the focus they're made solid and let go, m */
 const BODIES = 12, SOLID_IN = 40, SOLID_OUT = 55;
 /** vehicles for each metre of lane, by the kind of road */
@@ -207,13 +218,23 @@ export interface Seen { id: number; x: number; y: number; z: number; yaw: number
 
 interface Piece { path: Path; s0: number; s1: number; w: number }
 interface Cell { pieces: Piece[]; w: number }
-interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number }
+interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
+/** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted) */
+interface Look { lods: CarLods; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
 interface Solid { body: Body | null; car: Car | null }
 
 class Car {
   alive = false;
   kind: VehicleKind = VEHICLES[0]!;
   fleet: Fleet | null = null;
+  look: Look | null = null;
+  /** the level of detail it's drawn at (0 full … 3 plainest) */
+  lod = 2;
+  /** its lamps: headlamps and brake lamps on their ramps (carGlow.ts `stepLamp`), braking now, the indicator (+1 left, −1 right) */
+  head = 0;
+  brakeT = 0;
+  braking = false;
+  ind = 0;
   path: Path | null = null;
   /** 1 along the road's points, −1 against them */
   dir = 1;
@@ -377,7 +398,13 @@ export class Traffic {
   private readonly cells = new Map<number, Cell>();
   private readonly cars: Car[] = [];
   private readonly fleets: Fleet[] = [];
-  private readonly fleetOf = new Map<number, Fleet>();
+  private readonly fleetOf = new Map<string, Fleet>();
+  private readonly looks = new Map<number, Look>();
+  /** the lamps' halos and the light they throw on the road: made the first time it's dark */
+  private glow: CarGlow | null = null;
+  private pools: RoadPools | null = null;
+  private readonly pooled: Car[] = [];
+  private readonly lampNow: LampLevels = { head: 0, brake: 0, reverse: 0, indicator: 0 };
   private readonly solids: Solid[] = [];
   private readonly junctions = new Map<number, Junction[]>();
   /** the junctions with lights, by the square of ground each of their centres is in */
@@ -513,6 +540,9 @@ export class Traffic {
     }
     this.fleets.length = 0;
     this.fleetOf.clear();
+    this.looks.clear();
+    this.glow?.dispose(); this.pools?.dispose();
+    this.glow = this.pools = null;
     this.wheels.dispose();
   }
 
@@ -911,6 +941,10 @@ export class Traffic {
     let acc = c.accel * (1 - r * r * r * r) + brake;
     if (c.halt === 1) acc = Math.min(acc, -1.5);
     acc = acc < -HARD ? -HARD : acc;
+    // (the brake lamps: on when the driver brakes, or holds it still; off again when they pull away or ease off)
+    c.braking = c.braking ? acc < -0.25 || (c.v < 0.3 && acc < 0.3) : acc < -0.7;
+    // (and the indicator, from 45 m before a turn till it's round)
+    if (!c.turning) c.ind = link && link.straight < 0.6 && toTurn < 45 ? -link.side : 0;
     let v = c.halt === 2 ? 0 : Math.max(0, c.v + acc * dt), move = v * dt;
     if (move > room) { move = room > 0 ? room : 0; v = move / dt; }
     c.v = v;
@@ -1181,6 +1215,7 @@ export class Traffic {
     c.turning = true;
     c.turnV = link.vt;
     c.y0 = c.y; c.y1 = OY;
+    c.ind = link.straight < 0.6 ? -link.side : 0;
     c.plan = 0; c.link = null; c.u = null; c.asked = 0;
     c.filter = false; c.stuck = 0; c.halt = 0;
   }
@@ -1251,7 +1286,9 @@ export class Traffic {
     const v0 = p.road.speed * kind.speed * keen;
     c.alive = true;
     c.kind = kind;
-    c.fleet = this.fleet(kind, variant);
+    c.look = this.look(kind, variant);
+    c.fleet = null;
+    c.lod = 2; c.head = 0; c.brakeT = 0; c.braking = false; c.ind = 0;
     c.path = p; c.dir = dir; c.lane = lane; c.s = s; c.seg = seg; c.lat = lat;
     span(c, lat);
     c.keen = keen;
@@ -1281,33 +1318,93 @@ export class Traffic {
 
   // ---- drawing -----------------------------------------------------------------------------------
 
-  /** the instanced mesh one look of one kind is drawn with (made the first time it's wanted) */
-  private fleet(kind: VehicleKind, variant: number): Fleet {
+  /** a kind's variant's look (made the first time it's wanted, then shared) */
+  private look(kind: VehicleKind, variant: number): Look {
     const key = VEHICLES.indexOf(kind) * 64 + variant;
-    let f = this.fleetOf.get(key);
+    let l = this.looks.get(key);
+    if (l) return l;
+    const lods = carLods(kind, variant);
+    // (its nose and tail, and how far apart its headlamps are, for the light they throw)
+    let front = kind.length / 2, rear = -kind.length / 2, spread = kind.width * 0.7;
+    const heads = lods.lamps.filter(s => s.part === PART_HEAD);
+    if (heads.length) {
+      front = Math.max(...heads.map(s => s.p[2]));
+      spread = Math.max(0.3, Math.max(...heads.map(s => Math.abs(s.p[0]))) * 2);
+    }
+    const tails = lods.lamps.filter(s => s.p[2] < 0);
+    if (tails.length) rear = Math.min(...tails.map(s => s.p[2]));
+    l = { lods, fleets: lods.geometries.map(() => null), wheels: lods.wheels, base: wheelbase(lods.wheels), front, rear, spread };
+    this.looks.set(key, l);
+    return l;
+  }
+
+  /** the instanced mesh a look's shape at one level of detail is drawn with (made the first time it's wanted) */
+  private fleet(l: Look, lod: number): Fleet {
+    const i = Math.min(lod, l.fleets.length - 1);
+    let f = l.fleets[i];
     if (f) return f;
-    const parts = vehicleParts(kind, variant);
-    const mesh = new THREE.InstancedMesh(parts.geometry, Kit.material(), Math.max(1, this.max));
-    mesh.name = `traffic ${kind.name} ${variant}`;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.count = 0;
-    this.scene.add(mesh);
-    this.fleetOf.set(key, f = { mesh, n: 0, wheels: parts.wheels, base: wheelbase(parts.wheels) });
-    this.fleets.push(f);
-    return f;
+    const key = `${l.lods.key}#${i}`;
+    f = this.fleetOf.get(key) ?? null;
+    if (!f) {
+      // (the shape's own buffers, shared; this fleet's own lamps and paint for each instance)
+      const shape = l.lods.geometries[i]!, g = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a);
+      g.setIndex(shape.index);
+      g.boundingSphere = shape.boundingSphere?.clone() ?? null;
+      const n = Math.max(1, this.max), { lamp, paint } = addCarInstances(g, n);
+      const mesh = new THREE.InstancedMesh(g, carMaterial(), n);
+      mesh.name = `traffic ${key}`;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.count = 0;
+      this.scene.add(mesh);
+      this.fleetOf.set(key, f = { mesh, n: 0, wheels: l.wheels, base: l.base, lamp, paint });
+      this.fleets.push(f);
+    }
+    return (l.fleets[i] = f!);
   }
 
   private draw(dt: number, fx: number, fz: number): void {
     for (const f of this.fleets) f.n = 0;
-    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, close = this.closest;
+    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, close = this.closest, mid2 = (far * 0.5) ** 2;
     close.length = 0;
-    this.wheels.begin();
+    // (how dark it is for lamps, and whether the halos and pools are wanted)
+    const dark = lampDark(), glowing = dark > 0.04;
+    if (this.scene.fog) syncCarSky((this.scene.fog as THREE.Fog).color);
     for (const c of this.cars) {
       if (!c.alive) continue;
-      const f = c.fleet!, m = f.mesh.instanceMatrix.array, o = f.n++ * 16;
+      // the wheels: rolled on as far as it went, the front ones turned to the bend it's on
+      const went = Math.hypot(c.x - c.px, c.z - c.pz);
+      if (c.fresh || went > 8) c.fresh = false;
+      else if (went > 1e-3) {
+        const turned = Math.atan2(c.phz * c.hx - c.phx * c.hz, c.phx * c.hx + c.phz * c.hz);
+        const want = steerFromArc(turned, went, c.look!.base, 0.6);
+        c.steer += (want - c.steer) * (1 - Math.exp(-Math.max(dt, 1e-3) * 9));
+        c.spin = rollAngle(c.spin, went, c.look!.wheels[0]?.radius ?? 0.35);
+      }
+      c.px = c.x; c.pz = c.z; c.phx = c.hx; c.phz = c.hz;
+      const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
+      c.d2 = d2;
+      // how much of it is drawn: the nearest in full (as many as have full wheels), then less and less
+      c.lod = d2 < mid2 ? 1 : d2 < far * far ? 2 : 3;
+      if (d2 < near * near) close.push(c);
+      // its lamps: headlamps on once it's dark enough for this driver (some sooner than others), brake lamps as it brakes
+      c.head = stepLamp(c.head, dark > 0.08 + (c.keen - 0.8) * 0.7 ? 1 : 0, dt, 0.35, 0.5);
+      c.brakeT = stepLamp(c.brakeT, c.braking ? 1 : 0, dt);
+    }
+    // (the nearest in full; if there are too many that near, the furthest of those less so)
+    if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.d2 - b.d2);
+    for (let i = 0; i < close.length && i < WHEEL_DETAIL.nearMax; i++) close[i]!.lod = 0;
+    this.wheels.begin();
+    const glow = glowing ? (this.glow ??= new CarGlow(this.scene, 1400)) : this.glow;
+    glow?.begin();
+    const pooled = this.pooled;
+    pooled.length = 0;
+    for (const c of this.cars) {
+      if (!c.alive) continue;
+      const f = (c.fleet = this.fleet(c.look!, c.lod)), m = f.mesh.instanceMatrix.array, i = f.n++, o = i * 16;
       c.draw = o;
       // its own axes: x to its left… z forward (tipped up the slope), y square to both
       const cp = 1 / Math.hypot(1, c.slope), sp = c.slope * cp;
@@ -1315,27 +1412,39 @@ export class Traffic {
       m[o + 4] = -c.hx * sp; m[o + 5] = cp; m[o + 6] = -c.hz * sp; m[o + 7] = 0;
       m[o + 8] = c.hx * cp; m[o + 9] = sp; m[o + 10] = c.hz * cp; m[o + 11] = 0;
       m[o + 12] = c.x; m[o + 13] = c.y; m[o + 14] = c.z; m[o + 15] = 1;
-      // the wheels: rolled on as far as it went, the front ones turned to the bend it's on
-      const went = Math.hypot(c.x - c.px, c.z - c.pz);
-      if (c.fresh || went > 8) c.fresh = false;
-      else if (went > 1e-3) {
-        const turned = Math.atan2(c.phz * c.hx - c.phx * c.hz, c.phx * c.hx + c.phz * c.hz);
-        const want = steerFromArc(turned, went, f.base, 0.6);
-        c.steer += (want - c.steer) * (1 - Math.exp(-Math.max(dt, 1e-3) * 9));
-        c.spin = rollAngle(c.spin, went, f.wheels[0]?.radius ?? 0.35);
+      // its lamps (x head, y brake, z reverse, w indicator + 1, the daytime lights always on) and paint
+      const head = lampLevel(c.head), brake = lampLevel(c.brakeT), la = f.lamp.array, pa = f.paint.array, p = c.look!.lods.paint;
+      la[i * 4] = head; la[i * 4 + 1] = brake; la[i * 4 + 2] = 0; la[i * 4 + 3] = c.ind + 1;
+      if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; }
+      else pa[i * 4 + 3] = 1;
+      if (c.lod === 0) this.addWheels(c, true);
+      else if (c.d2 < far * far) this.addWheels(c, false);
+      if (glow) {
+        const s = this.lampNow;
+        s.head = head; s.brake = brake; s.indicator = c.ind;
+        glow.add(c.look!.lods.lamps, m, o, s, dark);
+        if (glowing && (head > 0.02 || brake > 0.02) && c.d2 < POOL_IN * POOL_IN) pooled.push(c);
       }
-      c.px = c.x; c.pz = c.z; c.phx = c.hx; c.phz = c.hz;
-      const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
-      c.d2 = d2;
-      if (d2 < near * near) close.push(c);
-      else if (d2 < far * far) this.addWheels(c, false);
     }
-    // (the nearest in full; if there are too many that near, the furthest of those plain)
-    if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.d2 - b.d2);
-    for (let i = 0; i < close.length; i++) this.addWheels(close[i]!, i < WHEEL_DETAIL.nearMax);
     this.wheels.end();
+    glow?.end();
+    // (the light thrown on the road: under the nearest few only)
+    if (pooled.length || this.pools) {
+      const pools = (this.pools ??= new RoadPools(this.scene, 28)), most = Math.min(14, WHEEL_DETAIL.nearMax + 2);
+      if (pooled.length > most) pooled.sort((a, b) => a.d2 - b.d2);
+      pools.begin();
+      for (let i = 0; i < pooled.length && i < most; i++) {
+        const c = pooled[i]!, l = c.look!, f = c.fleet!;
+        pools.add(f.mesh.instanceMatrix.array, c.draw, l.front, l.rear, l.spread, lampLevel(c.head), lampLevel(c.brakeT), dark);
+      }
+      pools.end();
+    }
     for (const f of this.fleets) {
-      if (f.n || f.mesh.count) f.mesh.instanceMatrix.needsUpdate = true;
+      if (f.n || f.mesh.count) {
+        f.mesh.instanceMatrix.needsUpdate = true;
+        f.lamp.needsUpdate = true;
+        f.paint.needsUpdate = true;
+      }
       f.mesh.count = f.n;
       f.mesh.visible = f.n > 0;
     }
@@ -1344,6 +1453,13 @@ export class Traffic {
   private addWheels(c: Car, full: boolean): void {
     const f = c.fleet!, m = f.mesh.instanceMatrix.array;
     for (const w of f.wheels) this.wheels.add(m, c.draw, w, w.radius, w.front ? c.steer : 0, c.spin, full, w.shade);
+  }
+
+  /** triangles in the traffic's bodies now (for a readout) */
+  get bodyTriangles(): number {
+    let n = 0;
+    for (const f of this.fleets) n += f.n * (f.mesh.geometry.index ? f.mesh.geometry.index.count / 3 : 0);
+    return n;
   }
 
   /** triangles in the traffic's wheels now (for a readout) */

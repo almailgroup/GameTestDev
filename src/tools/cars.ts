@@ -1,0 +1,130 @@
+import * as THREE from "three";
+import { ENV } from "../world/env/shared";
+import { VEHICLES, vehicleKind } from "../world/traffic/vehicles";
+import { buildRig } from "../world/traffic/vehicleRig";
+import { carLods } from "../world/traffic/vehicles";
+import { addCarInstances, carMaterial, syncCarSky } from "../world/traffic/carMaterial";
+import { madeSize, wheelGeometry } from "../world/traffic/wheels";
+import { CarGlow } from "../world/traffic/carGlow";
+
+/**
+ * The vehicles, to look at while making them: `cars.html?kind=suv&v=0` one (`&lod=1` its middle
+ * detail, `&rig=1` the driveable rig with its door `&door=0.8` open and wheel `&steer=2`);
+ * `?all=1` a row of every kind; `&night=1`, `&brake=1`, `&head=1`, `&rev=1`, `&ind=1`;
+ * `&az=40&el=20` turns the camera (degrees), `&zoom=1.5` moves it closer, `&dist=60` sets how far.
+ */
+const q = new URLSearchParams(location.search);
+const num = (k: string, d: number) => Number(q.get(k) ?? d);
+const night = num("night", 0);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+const sky = new THREE.Color(night ? "#070a14" : "#8fb4dc");
+scene.background = sky;
+scene.fog = new THREE.Fog(night ? "#0a0d16" : "#cdd6dc", 200, 900);
+const sun = new THREE.DirectionalLight(night ? "#8fa6d8" : "#fff1d6", night ? 0.12 : 2.8);
+scene.add(new THREE.HemisphereLight(night ? "#1c2440" : "#cfe2ff", night ? "#0c0b09" : "#b59a6c", night ? 0.25 : 1.0), sun);
+ENV.night.value = night;
+ENV.skyColor.value.set(night ? "#05070d" : "#4f86c6");
+const data = new Uint8Array([255, 255, 255, 255]);
+ENV.weatherTex.value = new THREE.DataTexture(data, 1, 1);
+ENV.weatherTex.value.needsUpdate = true;
+syncCarSky((scene.fog as THREE.Fog).color);
+
+const lamp = { head: num("head", night), brake: num("brake", 0), reverse: num("rev", 0), indicator: num("ind", 0) as -1 | 0 | 1 };
+const lod = num("lod", 0) as 0 | 1 | 2;
+const group = new THREE.Group();
+scene.add(group);
+const glow = new CarGlow(group);
+glow.begin();
+let tris = 0;
+
+function place(kindName: string, v: number, x: number, z: number): void {
+  const kind = vehicleKind(kindName);
+  if (q.get("rig")) {
+    const rig = buildRig(kind, v);
+    rig.root.position.set(x, 0, z);
+    rig.door?.open(num("door", 0));
+    rig.steering.set(num("steer", 0));
+    group.add(rig.root);
+    rig.lights.set({ ...lamp, drl: 1 }, 1);
+    rig.root.updateMatrixWorld(true);
+    rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { const g = (o as THREE.Mesh).geometry; tris += (g.index ? g.index.count : g.getAttribute("position").count) / 3; } });
+    return;
+  }
+  const L = carLods(kind, v);
+  const g = L.geometries[Math.min(lod, L.geometries.length - 1)]!.clone();
+  const inst = addCarInstances(g, 1);
+  inst.lamp.array.set([lamp.head, lamp.brake, lamp.reverse, lamp.indicator + 1]);
+  const mesh = new THREE.InstancedMesh(g, carMaterial(), 1);
+  mesh.setMatrixAt(0, new THREE.Matrix4().makeTranslation(x, 0, z));
+  mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
+  tris += g.index!.count / 3;
+  for (const w of L.wheels) {
+    const wg = wheelGeometry(w.style, lod === 0 ? "near" : "mid");
+    if (!wg) continue;
+    const m = new THREE.Mesh(wg, carMaterial()), made = madeSize(w.style);
+    m.scale.set(w.width / made.w, w.radius / made.r, w.radius / made.r);
+    if (w.side < 0) m.rotation.y = Math.PI;
+    m.position.set(x + w.x, w.radius, z + w.z);
+    m.castShadow = true;
+    group.add(m);
+  }
+  const mat = new THREE.Matrix4().makeTranslation(x, 0, z);
+  glow.add(L.lamps, mat.elements, 0, lamp);
+}
+
+if (q.get("all")) {
+  let x = 0;
+  for (const k of VEHICLES) {
+    for (let v = 0; v < (q.get("variants") ? k.variants : 1); v++) { place(k.name, v, x + k.width / 2, 0); x += k.width + 1.2; }
+  }
+  group.position.x = -x / 2;
+} else place(q.get("kind") ?? "suv", num("v", 0), 0, 0);
+group.updateMatrixWorld(true);
+
+const box = new THREE.Box3().setFromObject(group);
+const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+const reach = Math.max(size.x, size.y, size.z, 1);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: night ? "#2a2c30" : "#5b5d60", roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(mid.x, 0, mid.z);
+ground.receiveShadow = true;
+scene.add(ground);
+sun.position.copy(mid).add(new THREE.Vector3(reach * 0.6, reach * 1.6 + 8, reach * 0.9));
+sun.target.position.copy(mid);
+scene.add(sun.target);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera;
+sc.left = sc.bottom = -reach * 0.9 - 4; sc.right = sc.top = reach * 0.9 + 4; sc.far = reach * 5 + 60;
+sc.updateProjectionMatrix();
+sun.shadow.bias = -0.0004;
+if (night && q.get("spot")) {
+  for (const sx of [0.7, -0.7]) {
+    const s = new THREE.SpotLight("#fff1d6", 60, 60, 0.5, 0.5, 1.6);
+    s.position.set(mid.x + sx, 0.9, box.max.z);
+    s.target.position.set(mid.x + sx * 2, 0, box.max.z + 25);
+    scene.add(s, s.target);
+  }
+}
+
+const camera = new THREE.PerspectiveCamera(Number(q.get("fov") ?? 40), innerWidth / innerHeight, 0.05, 3000);
+const az = num("az", 35) * Math.PI / 180, el = num("el", 18) * Math.PI / 180;
+const dist = q.get("dist") ? num("dist", 10) : (reach * 1.2 + 2) / num("zoom", 1);
+const look = new THREE.Vector3(mid.x + num("lx", 0), mid.y * 0.8 + num("ly", 0), mid.z + num("lz", 0));
+camera.position.set(look.x + Math.sin(az) * Math.cos(el) * dist, look.y + Math.sin(el) * dist, look.z + Math.cos(az) * Math.cos(el) * dist);
+camera.lookAt(look);
+glow.end();
+renderer.render(scene, camera);
+renderer.info.autoReset = true;
+document.getElementById("info")!.textContent = `${tris} triangles in the bodies · ${renderer.info.render.calls} draw calls`;
+(window as unknown as { __ready: boolean; __tris: number }).__ready = true;
+(window as unknown as { __tris: number }).__tris = tris;
+(window as unknown as { __scene: THREE.Scene }).__scene = scene;

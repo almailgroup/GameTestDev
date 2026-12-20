@@ -3,6 +3,7 @@ import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { driverInput, type DriverWish } from "../src/engine/vehicle/logic";
 import { DRIVEABLE, driveSpec } from "../src/engine/vehicle/specs";
 import { Vehicle } from "../src/engine/vehicle/Vehicle";
+import { rollStiffness } from "../src/engine/vehicle/suspension";
 
 /**
  * Driving in Jolt (engine/vehicle/Vehicle.ts): the vehicles stand on their wheels, drive, steer the
@@ -156,24 +157,106 @@ describe("a vehicle in Jolt", () => {
       // the torque curve: from idle to the most, never more than all of it
       expect(Math.max(...s.curve.map(c => c[1])), id).toBeCloseTo(1, 1);
       for (const [, k] of s.curve) expect(k, id).toBeLessThanOrEqual(1);
-      // more brake at the front; roll bars and springs that make sense
+      // more brake at the front
       expect(s.brakeFront, id).toBeGreaterThan(0.5);
       expect(s.brakeFront, id).toBeLessThan(0.75);
-      expect(s.rollBars[0], id).toBeGreaterThanOrEqual(s.rollBars[1]);
-      expect(s.suspension.hz, id).toBeGreaterThan(1);
-      expect(s.suspension.hz, id).toBeLessThan(2.5);
-      expect(s.suspension.damping, id).toBeGreaterThan(0.3);
-      expect(s.suspension.damping, id).toBeLessThan(0.8);
+      // springs and dampers as real ones are (docs/suspension.md): ride frequencies of a road
+      // vehicle, the back a little higher than the front (a flat ride), rebound damping about twice
+      // bump, and travel that holds the car up with room to spare
+      const f = s.suspension.front, r = s.suspension.rear;
+      for (const a of [f, r]) {
+        expect(a.hz, id).toBeGreaterThan(1);
+        expect(a.hz, id).toBeLessThan(1.8);
+        expect(a.bumpZeta, id).toBeGreaterThanOrEqual(0.2);
+        expect(a.bumpZeta, id).toBeLessThanOrEqual(0.4);
+        expect(a.reboundZeta / a.bumpZeta, id).toBeGreaterThan(1.8);
+        expect(a.reboundZeta / a.bumpZeta, id).toBeLessThan(3);
+        expect(a.preload, id).toBeGreaterThan(0);
+        expect(a.X0, id).toBeLessThan(a.Xhard * 0.6);
+        expect(a.bar, id).toBeGreaterThanOrEqual(0);
+        expect(a.rest, id).toBeGreaterThan(a.min);
+        expect(a.rest, id).toBeLessThan(a.max);
+      }
+      expect(r.hz / f.hz, id).toBeGreaterThan(1.05);
+      expect(r.hz / f.hz, id).toBeLessThan(1.25);
+      // more of the roll stiffness at the front than its share of the weight (it understeers, steadily)
+      expect(rollStiffness(f) / (rollStiffness(f) + rollStiffness(r)), id).toBeGreaterThan(f.share);
+      // it leans as its kind does: SUVs and pickups 4–8 °/g, a saloon 3–6 (OptimumG)
+      expect(s.suspension.gradient, id).toBeGreaterThan(name === "sedan" || name === "taxi" ? 3 : 4);
+      expect(s.suspension.gradient, id).toBeLessThan(name === "sedan" || name === "taxi" ? 6 : 8);
       expect(s.massY, id).toBeLessThan(s.top);
     }
-    // the big ones softer than a saloon
-    expect(driveSpec("suv").suspension.hz).toBeLessThan(driveSpec("sedan").suspension.hz);
-    expect(driveSpec("pickup").suspension.hz).toBeLessThan(driveSpec("sedan").suspension.hz);
+    // the big ones softer than a saloon; a pickup's leaf-sprung back the stiffest
+    expect(driveSpec("suv").suspension.front.hz).toBeLessThan(driveSpec("sedan").suspension.front.hz);
+    expect(driveSpec("pickup").suspension.front.hz).toBeLessThan(driveSpec("sedan").suspension.front.hz);
+    expect(driveSpec("pickup").suspension.rear.kind).toBe("leaf");
+    expect(driveSpec("pickup", 1).suspension.rear.hz).toBeGreaterThan(driveSpec("sedan").suspension.rear.hz);
     // the desert ones on off-road tyres, driving all four wheels
     for (const n of ["quad", "buggy"]) {
       expect(driveSpec(n).tyre).toBe("offroad");
       expect(driveSpec(n).drive).toBe("all");
     }
+  });
+
+  it("stands still on its springs: no jitter, it falls asleep, its wheels at rest", async () => {
+    const w = await course();
+    const v = { x: 0, y: 0, z: 0 }, st = { contact: false, travel: 0, used: 0, force: 0, speed: 0, damper: 0, stop: false };
+    for (const name of DRIVEABLE) for (const variant of [0, 1]) {
+      const spec = driveSpec(name, variant), car = new Vehicle(w, spec, { x: name.length * 11 - 80 + variant * 5, y: 0.3, z: -60 }, 0);
+      drive(w, car, 2.5, { throttle: 0, brake: 0, steer: 0, handbrake: true });
+      car.velocity(v);
+      expect(Math.hypot(v.x, v.y, v.z), name).toBeLessThan(0.01);
+      drive(w, car, 3, { throttle: 0, brake: 0, steer: 0, handbrake: true });
+      expect(car.asleep, name).toBe(true);
+      // (each wheel holding up its share, a few millimetres from where it's meant to stand)
+      let total = 0;
+      for (let i = 0; i < 4; i++) {
+        car.suspension(i, st);
+        expect(st.contact).toBe(true);
+        expect(Math.abs(st.travel), `${name} wheel ${i}`).toBeLessThan(0.006);
+        expect(st.stop).toBe(false);
+        total += st.force;
+      }
+      expect(total / (spec.mass * w.gravity), name).toBeCloseTo(1, 1);
+      car.dispose();
+    }
+  });
+
+  it("holds steady at a coarser step and in other gravity, and over the dunes stays off its bump stops mostly", async () => {
+    const w = await course();
+    const p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0, w: 1 }, st = { contact: false, travel: 0, used: 0, force: 0, speed: 0, damper: 0, stop: false };
+    // a step twice as long as the game's: across the dunes, still upright and finite
+    const car = new Vehicle(w, driveSpec("buggy"), { x: 20, y: 0.3, z: -20 }, Math.PI / 2);
+    let tilt = 1, onStops = 0, steps = 0;
+    let steer = 0;
+    for (let t = 0; t < 9; t += 1 / 30) {
+      const d = driverInput({ throttle: 1, brake: 0, steer: 0, handbrake: false }, car.forwardSpeed, steer, 1 / 30, car.spec.top_speed);
+      steer = d.right;
+      car.input(d);
+      w.step(1 / 30);
+      car.read(p, q);
+      tilt = Math.min(tilt, 1 - 2 * (q.x * q.x + q.z * q.z));
+      for (let i = 0; i < 4; i++) if (car.suspension(i, st).stop) onStops++;
+      steps++;
+    }
+    expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+    expect(p.x).toBeGreaterThan(100);
+    expect(tilt).toBeGreaterThan(0.6);
+    // (the long-travel buggy soaks the dunes up: on a bump stop less than a tenth of the time)
+    expect(onStops / (steps * 4)).toBeLessThan(0.1);
+    car.dispose();
+    // lighter gravity: the same springs squashed less (its wheels hang lower under it), all four down, still
+    w.setGravity(4);
+    const light = new Vehicle(w, driveSpec("suv"), { x: -40, y: 0.3, z: -150 }, 0);
+    drive(w, light, 4, { throttle: 0, brake: 0, steer: 0, handbrake: true });
+    light.read(p, q);
+    expect(light.grounded).toBe(4);
+    expect(Math.abs(p.y)).toBeLessThan(0.03);
+    for (let i = 0; i < 4; i++) expect(light.suspension(i, st).travel).toBeLessThan(-0.04);
+    light.velocity(p);
+    expect(Math.hypot(p.x, p.y, p.z)).toBeLessThan(0.01);
+    light.dispose();
+    w.setGravity(9.81);
   });
 
   it("frees everything it made", async () => {

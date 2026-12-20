@@ -4,15 +4,19 @@ import { LAYER_FOLLOW, LAYER_GHOST, type Body, type PhysicsWorld } from "../../e
 import type { Player } from "../../engine/player/Player";
 import {
   ALIGHT_SPEED, canBoard, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, nearestVehicle, parkingCandidates,
-  shoreStop, stranded, uprightness, waterDepth, type DriverWish, type VehicleSpot,
+  shoreStop, stranded, uprightness, waterDepth, type DriverInput, type DriverWish, type VehicleSpot,
 } from "../../engine/vehicle/logic";
 import { StaticProbe } from "../../engine/vehicle/probe";
+import { approachSpot, boardingScript, ease, newSample, roomNeeded, seatedScript, type BoardScript, type Person, type Start, type V3 } from "../../engine/animation/Boarding";
+import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
 import { driveSpec, type DriveableName, type DriveSpec } from "../../engine/vehicle/specs";
 import { Vehicle, type WheelPose } from "../../engine/vehicle/Vehicle";
 import { Kit, rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
 import { pickVariant, vehicleKind, vehicleParts, type VehicleKind } from "../../world/traffic/vehicles";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
+import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { cabinOf, DriverBody, personOf, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { ChaseCam } from "./ChaseCam";
 
@@ -98,6 +102,15 @@ interface Car {
   wheelOf: number[];
   pose: WheelPose[];
   prevPose: WheelPose[];
+  /**
+   * Close by (and the one driven): drawn as a rig of moving parts (world/traffic/vehicleRig.ts) in
+   * place of `mesh`: its door opens, its steering wheel turns, its lamps light, and the driver sits
+   * in it. `parts`: where its door, seat and wheel are, for getting in; `rigWheelOf`: which of the
+   * physics' wheels each of the rig's (FL, FR, RL, RR) is.
+   */
+  rig: VehicleRig | null;
+  parts: CabinParts | null;
+  rigWheelOf: number[];
 }
 
 /** a place vehicles get parked round, the first time the player comes near */
@@ -124,6 +137,10 @@ const LIVE_MAX = 3;
 const SUMMON_HOLD = 0.8;
 /** the road grid's square, m */
 const CELL = 64;
+/** parked vehicles this near the player are drawn as rigs (at most `RIG_MAX`, the nearest), and go back to plain beyond `RIG_OUT`, m */
+const RIG_IN = 28, RIG_OUT = 45, RIG_MAX = 3;
+/** walking up to the door: give up (and get in the quick way) after this long, s */
+const WALK_UP = 6;
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
@@ -155,6 +172,31 @@ export class Drive {
   private promptKey = "";
   private gaugeKey = "";
   private readonly random = rng(96501);
+  /** walking up to a vehicle's door to get in: the way there (world, the last is the spot to stand) */
+  private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number } | null = null;
+  /** what the walk up asks the player for (a direction on the ground, 0 … 1) */
+  private readonly walkWish = new THREE.Vector2();
+  /** getting in or out, animated: the timeline and how far through it */
+  private board: { car: Car; script: BoardScript; t: number } | null = null;
+  private readonly sample = newSample();
+  /** sitting at the wheel (the timeline's seated pose, for the vehicle being driven) */
+  private seated: { car: Car; script: BoardScript } | null = null;
+  private driverBody: DriverBody | null = null;
+  private person: Person | null = null;
+  /** the steering wheel: its turn (radians, + left), the hands on it, the head's turn into corners */
+  private wheelTurn = 0;
+  private readonly hands = new SteeringHands();
+  private look = 0;
+  /** the pedals as the driver's feet have them (eased), and the last input sent to the vehicle */
+  private readonly feet = { throttle: 0, brake: 0 };
+  private lastIn: DriverInput = { forward: 0, right: 0, brake: 0, handBrake: 1 };
+  /** seconds since asking to get out */
+  private leaveT = 0;
+  /** the camera easing from where it was (getting in and out) */
+  private camBlend: { pos: THREE.Vector3; quat: THREE.Quaternion; fov: number; t: number; dur: number } | null = null;
+  /** where the walking camera will be once out (worked out as getting out ends, to ease into) */
+  private camAfter: { pos: THREE.Vector3; quat: THREE.Quaternion; fov: number } | null = null;
+  private rigWait = 0;
 
   constructor(private readonly o: DriveOptions) {
     this.probe = new StaticProbe(o.world);
@@ -195,9 +237,14 @@ export class Drive {
     return this.driven !== null;
   }
 
-  /** Is there a vehicle the player could get into right here (the prompt's showing)? */
+  /** Is there a vehicle the player could get into right here (the prompt's showing), or walking up to one? */
   get prompting(): boolean {
-    return this.nearCar !== null;
+    return this.nearCar !== null || this.approach !== null;
+  }
+
+  /** Getting in or out (animated) right now: "approach" walking up to the door, "in", "out", or null. */
+  get boarding(): "approach" | "in" | "out" | null {
+    return this.approach ? "approach" : this.board ? this.board.script.way : null;
   }
 
   /** The vehicle being driven: what it is, how fast (m/s), its gear. */
@@ -222,16 +269,36 @@ export class Drive {
     const pressed = game && (input.tapped("KeyE") || input.padTapped("Y"));
     // (a menu or hover mode has the controls: foot off, handbrake on, until `steer` says otherwise)
     if (!game) this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+    this.rigWait -= dt;
+    if (this.rigWait <= 0) { this.rigWait = 0.3; this.rigs(p); }
     if (this.driven) {
-      if (pressed) this.leaving = true;
       const live = this.driven.live;
-      if (this.leaving && live && Math.abs(live.forwardSpeed) <= ALIGHT_SPEED) this.getOut();
+      const speed = live ? Math.abs(live.forwardSpeed) : 0;
+      if (this.board) {
+        // pressed again while getting in or out: skip to the end of it
+        if (pressed) this.board.t = this.board.script.total;
+      } else {
+        // pressed again while still rolling slowly: out at once, the old way (jumping out)
+        if (pressed && this.leaving && speed <= ALIGHT_SPEED) this.getOut();
+        else if (pressed) { this.leaving = true; this.leaveT = 0; }
+        if (this.leaving && this.driven) {
+          this.leaveT += dt;
+          // stopped: get out (animated); still rolling a long while (a slope), out anyway
+          if (speed < 0.5) this.alight();
+          else if (speed <= ALIGHT_SPEED && this.leaveT > 3) this.getOut();
+        }
+      }
       this.showPrompt(null);
+    } else if (this.approach) {
+      this.showPrompt(null);
+      // pressed again: straight in
+      if (pressed) { const c = this.approach.car; this.approach = null; this.getIn(c); }
+      else this.walkUp(dt);
     } else {
       const onFeet = !player.active && player.gettingUp <= 0 && player.body.ground !== "air";
       this.nearCar = game && onFeet && !busy ? this.nearest(p, player.move.heading) : null;
       this.showPrompt(this.nearCar);
-      if (pressed && this.nearCar && canBoard({ onFeet, busy, vehicleSpeed: this.speedOf(this.nearCar) })) this.getIn(this.nearCar);
+      if (pressed && this.nearCar && canBoard({ onFeet, busy, vehicleSpeed: this.speedOf(this.nearCar) })) this.startApproach(this.nearCar);
     }
     // bring a vehicle: B, or the right stick held in
     this.summonHeld = game && input.padHeld("RS") ? this.summonHeld + dt : 0;
@@ -245,6 +312,13 @@ export class Drive {
    * not driving (the controls are the player's).
    */
   steer(ctl: Controls, paused: boolean): boolean {
+    if (this.approach) {
+      // walking up to the door; pushing the stick takes the player back
+      if (Math.hypot(ctl.moveX, ctl.moveY) > 0.5 && !paused) { this.approach = null; return false; }
+      const w = paused ? 0 : 1;
+      this.o.player.control({ x: this.walkWish.x * w, z: this.walkWish.y * w, mode: "walk", jump: false, aim: false, aimYaw: this.o.player.move.heading });
+      return true;
+    }
     if (!this.driven) return false;
     const input = this.o.input;
     const key = (a: string, b: string) => input.keyHeld(a) || input.keyHeld(b);
@@ -258,6 +332,8 @@ export class Drive {
       steer: paused ? 0 : ctl.moveX,
       handbrake: !paused && (input.keyHeld("Space") || input.padHeld("A")),
     };
+    // (getting in or out: foot off, handbrake on, wheel straight)
+    if (this.board) this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: true };
     // (a moment's brake while getting out: the brake pedal only reverses once stopped)
     if (this.leaving && this.driven.live && Math.abs(this.driven.live.forwardSpeed) < 1.2) this.wish.brake = 0, this.wish.handbrake = true;
     this.chase.turn(ctl.lookX, ctl.lookY, ctl.zoom);
@@ -270,9 +346,10 @@ export class Drive {
       const live = c.live;
       if (!live) continue;
       if (c === this.driven) {
-        const d = driverInput(this.currentWish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed);
+        const d = driverInput(this.board ? { throttle: 0, brake: 0, steer: 0, handbrake: true } : this.currentWish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed);
         this.steerNow = d.right;
         live.input(d);
+        this.lastIn = d;
       } else live.input({ forward: 0, right: 0, brake: 1, handBrake: 1 });
       this.keepDry(c, live, dt);
     }
@@ -309,6 +386,14 @@ export class Drive {
         m.quaternion.copy(c.rot);
       }
       m.visible = (m.position.x - p.x) ** 2 + (m.position.z - p.z) ** 2 < DRAWN * DRAWN;
+      if (c.rig) {
+        // drawn as its rig instead
+        c.rig.root.position.copy(m.position);
+        c.rig.root.quaternion.copy(m.quaternion);
+        c.rig.root.visible = m.visible;
+        m.visible = false;
+        if (c !== this.driven) c.rig.lights.set({ head: 0, brake: 0, reverse: 0, drl: 0 }, dt);
+      }
       // stopped with nobody in it: parked again
       if (c.live && c !== this.driven) {
         const v = c.live.velocity(V);
@@ -322,11 +407,16 @@ export class Drive {
     if (traffic) traffic.obstacles.length = 0;
     if (!c) { this.lamp.intensity = 0; return; }
     const m = c.mesh, yaw = yawOf(m.quaternion);
-    // the player is where the driver sits
-    V.set(c.spec.seat[0], 0, c.spec.seat[2]).applyQuaternion(m.quaternion).add(m.position);
-    p.copy(V);
-    player.character.root.rotation.set(0, yaw, 0);
+    if (c.rig && c.parts) this.poseDriver(c, c.rig, c.parts, dt);
+    else {
+      // (no rig: the player is where the driver sits, put away)
+      V.set(c.spec.seat[0], 0, c.spec.seat[2]).applyQuaternion(m.quaternion).add(m.position);
+      p.copy(V);
+      player.character.root.rotation.set(0, yaw, 0);
+    }
     player.move.heading = yaw;
+    // (getting out may just have finished)
+    if (!this.driven) return;
     // the traffic brakes for it (its nose and its tail), and people in its way are knocked over
     const live = c.live!;
     live.velocity(V2);
@@ -338,8 +428,8 @@ export class Drive {
       const at = V.set(m.position.x + fx * reach * s, m.position.y, m.position.z + fz * reach * s);
       this.o.crowd.barge(at, V2, Math.min(c.spec.mass, 200), c.spec.width / 2 + 0.15);
     }
-    // the headlights' beam at night
-    const night = this.o.night();
+    // the headlights' beam at night (a rigged car lights the road with its own lamps: this one's only for one without)
+    const night = c.rig ? 0 : this.o.night();
     this.lamp.intensity = night > 0.05 ? 260 * night : 0;
     if (night > 0.05) {
       this.lamp.position.set(m.position.x + fx * (c.spec.length / 2 - 0.2), m.position.y + 0.9, m.position.z + fz * (c.spec.length / 2 - 0.2));
@@ -354,6 +444,7 @@ export class Drive {
     this.wheelBatch.begin();
     for (const c of this.cars) {
       const m = c.mesh;
+      if (c.rig) { this.poseRigWheels(c, c.rig, alpha); continue; }
       if (!m.visible) continue;
       const d2 = m.position.distanceToSquared(eye);
       if (d2 > far * far && c !== this.driven) continue;
@@ -377,52 +468,287 @@ export class Drive {
     this.wheelBatch.end();
   }
 
+  /** A wheel as drawn this frame (between the last two physics steps, by `alpha`): physics wheel `i` of `c`. */
+  private wheelNow(c: Car, i: number, alpha: number, d: WheelPose): WheelPose {
+    const a = c.prevPose[i]!, b = c.pose[i]!;
+    if (!c.live) return Object.assign(d, b);
+    // (the roll unwound by how fast it was turning, so a fast wheel doesn't seem to go backwards)
+    const step = (b.spin + a.spin) / 2 / 60;
+    let turn = b.angle - a.angle - step;
+    turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+    d.angle = a.angle + (turn + step) * alpha;
+    d.steer = a.steer + (b.steer - a.steer) * alpha;
+    d.y = a.y + (b.y - a.y) * alpha;
+    d.spin = b.spin;
+    return d;
+  }
+
+  /** A rig's wheels from the physics': rolled, steered, and up and down on their springs. */
+  private poseRigWheels(c: Car, rig: VehicleRig, alpha: number): void {
+    const d = this.drawnPose;
+    rig.wheels.forEach((w, j) => {
+      this.wheelNow(c, c.rigWheelOf[j]!, alpha, d);
+      w.rotation.y = j < 2 ? d.steer : 0;
+      w.rotation.x = d.angle;
+      w.position.y = d.y;
+    });
+  }
+
   /** The chase camera, while driving (call instead of the walking camera). Returns false when not driving. */
   view(dt: number): boolean {
     const c = this.driven;
     if (!c?.live) return false;
-    const m = c.mesh;
-    this.chase.update(dt, m.position, yawOf(m.quaternion), c.live.forwardSpeed, c.spec.chase.distance, c.spec.chase.height,
+    const m = c.mesh, cam = this.o.camera;
+    if (this.board && c.rig && c.parts) this.boardCam(c, c.rig, c.parts);
+    else this.chase.update(dt, m.position, yawOf(m.quaternion), c.live.forwardSpeed, c.spec.chase.distance, c.spec.chase.height,
       (from, dir, far) => this.probe.cast(from, dir, far), this.o.floorAt);
+    // easing over from where the camera was (getting in and out)
+    const b = this.camBlend;
+    if (b) {
+      b.t += dt;
+      const e = ease(b.t / b.dur);
+      cam.position.lerpVectors(b.pos, cam.position, e);
+      cam.quaternion.slerpQuaternions(b.quat, cam.quaternion.clone(), e);
+      const fov = b.fov + (cam.fov - b.fov) * e;
+      if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+      if (b.t >= b.dur) this.camBlend = null;
+    }
+    // (a playtest's camera: from a point in the vehicle's own frame, looking at another)
+    const shot = this.shotCam;
+    if (shot) {
+      const q = m.quaternion, at = m.position;
+      cam.position.set(...shot.from).applyQuaternion(q).add(at);
+      cam.lookAt(V.set(...shot.at).applyQuaternion(q).add(at));
+      if (shot.fov && cam.fov !== shot.fov) { cam.fov = shot.fov; cam.updateProjectionMatrix(); }
+    }
     return true;
+  }
+
+  /** for playtests: put the camera here (the vehicle's own frame) while driving or getting in or out */
+  shotCam: { from: V3; at: V3; fov?: number } | null = null;
+
+  /** Start the camera easing over from where it is now, over `dur` seconds. */
+  private blendCamera(dur: number): void {
+    const cam = this.o.camera;
+    this.camBlend = { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: cam.fov, t: 0, dur };
+  }
+
+  /**
+   * The camera while getting in or out: closer and lower, beside and behind the driver's door, so the
+   * door and the body going in or out are in view. Getting out, it eases toward where the walking
+   * camera will be once out, so there's no jump.
+   */
+  private boardCam(c: Car, rig: VehicleRig, parts: CabinParts): void {
+    const cam = this.o.camera, cab = parts.cabin, b = this.board!;
+    rig.root.updateMatrixWorld(true);
+    const rm = rig.root.matrixWorld;
+    const look = V.set(cab.side - 0.15, Math.min(cab.hip[1] + 0.3, 1.1), cab.hip[2] + 0.25).applyMatrix4(rm).clone();
+    const want = V2.set(cab.side + 2.7, 1.5, cab.hip[2] - 2.2).applyMatrix4(rm);
+    // (closer in than through a wall)
+    const dir = want.clone().sub(look), far = dir.length();
+    dir.divideScalar(far);
+    const hit = this.probe.cast(look, dir, far + 0.3);
+    const reach = hit === null ? far : Math.max(1.2, hit - 0.3);
+    cam.position.copy(look).addScaledVector(dir, reach);
+    cam.position.y = Math.max(cam.position.y, this.o.floorAt(cam.position.x, cam.position.z) + 0.4);
+    cam.lookAt(look);
+    if (Math.abs(cam.fov - 55) > 0.01) { cam.fov = 55; cam.updateProjectionMatrix(); }
+    const after = this.camAfter;
+    if (after && b.script.way === "out") {
+      const u = ease((b.t - (b.script.total - 0.9)) / 0.9);
+      if (u > 0) {
+        cam.position.lerp(after.pos, u);
+        cam.quaternion.slerp(after.quat, u);
+        const fov = cam.fov + (after.fov - cam.fov) * u;
+        if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+      }
+    }
+    void c;
   }
 
   /** Out of the vehicle at once, where it is (the player's about to be moved somewhere else). */
   abandon(): void {
+    this.approach = null;
     if (this.driven) this.getOut(true);
   }
 
   // ---- getting in and out ----------------------------------------------------------------------
 
-  private getIn(c: Car): void {
+  /**
+   * Getting in: walk up to the driver's door (round the vehicle if need be), then the timeline (open
+   * the door, in, shut it). A vehicle with no rig, or the walk up taking too long, the quick way.
+   */
+  private startApproach(c: Car): void {
+    const player = this.o.player;
+    this.makeRig(c);
+    if (!c.rig || !c.parts) { this.getIn(c); return; }
+    const spot = approachSpot(c.parts.cabin);
+    const to = this.toWorld(c, spot.at[0], 0, spot.at[1]);
+    const p = player.character.root.position;
+    // the way there: round the front or the back if the player's on the far side or at an end
+    const local = this.toLocal(c, p);
+    const s = c.spec, hw = s.width / 2 + 0.7, hl = s.length / 2 + 0.7, mid = s.mid;
+    const path: THREE.Vector3[] = [];
+    const corner = (x: number, z: number) => path.push(this.toWorld(c, x, 0, z));
+    if (local.x <= s.width / 2 + 0.1) {
+      const front = local.z >= mid;
+      if (local.x < -s.width / 2) corner(-hw, front ? mid + hl : mid - hl);
+      if (local.z > mid + s.length / 2 || local.z < mid - s.length / 2 || local.x < -s.width / 2) corner(hw, front ? mid + hl : mid - hl);
+    }
+    path.push(to);
+    this.approach = { car: c, path, t: 0, slow: 0 };
+    this.nearCar = null;
+    this.showPrompt(null);
+  }
+
+  /** One frame of walking up to the door (the controls are `walkWish`); there, the timeline starts. */
+  private walkUp(dt: number): void {
+    const a = this.approach!, player = this.o.player, p = player.character.root.position;
+    a.t += dt;
+    const knocked = !!player.active || player.gettingUp > 0;
+    if (knocked) { this.approach = null; return; }
+    let next = a.path[0]!;
+    let d = Math.hypot(next.x - p.x, next.z - p.z);
+    while (a.path.length > 1 && d < 0.5) { a.path.shift(); next = a.path[0]!; d = Math.hypot(next.x - p.x, next.z - p.z); }
+    const last = a.path.length === 1;
+    const speed = Math.hypot(player.move.vx, player.move.vz);
+    a.slow = last && d < 0.45 && speed < 0.35 ? a.slow + dt : 0;
+    if ((last && d < 0.14) || a.slow > 0.25) { this.walkWish.set(0, 0); this.beginIn(a.car); return; }
+    if (a.t > WALK_UP) { const c = a.car; this.approach = null; this.getIn(c); return; }
+    // (slowing for the last stretch, so the walk ends with a stop, not an overshoot)
+    const amount = last ? THREE.MathUtils.clamp(d / 0.9, 0.3, 0.8) : 0.8;
+    this.walkWish.set(((next.x - p.x) / Math.max(d, 1e-3)) * amount, ((next.z - p.z) / Math.max(d, 1e-3)) * amount);
+  }
+
+  /** The player's body handed to the vehicle: its physics put away (the body itself stays, posed by the driver's seat). */
+  private takeBody(c: Car): void {
     const { player, world } = this.o;
-    // the walking body is put away: hidden, its physics meeting nothing and still
     for (const part of player.rag.ragdoll.parts) world.setLayer(part.body, LAYER_GHOST);
     for (const part of player.rag.ragdoll.parts) world.bodies.DeactivateBody(part.body.GetID());
-    player.character.root.visible = false;
+    // (no rig to sit in: put away, as it always was)
+    player.character.root.visible = !!c.rig;
     if (!c.live) this.wake(c);
     this.driven = c;
     this.leaving = false;
     this.steerNow = 0;
     this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     this.nearCar = null;
+    this.approach = null;
     this.showPrompt(null);
-    // an open vehicle shows its rider
-    if (c.spec.open) c.mesh.geometry = this.geometry(c.kind, c.variant, false).geometry;
+    // an open vehicle with no rig shows its rider
+    if (c.spec.open && !c.rig) c.mesh.geometry = this.geometry(c.kind, c.variant, false).geometry;
     this.chase.snap(yawOf(c.rot));
     this.safe.pos.copy(c.pos);
     this.safe.yaw = yawOf(c.rot);
     this.safe.set = true;
     this.wet = this.onSide = 0;
+    this.wheelTurn = this.look = 0;
+    this.hands.reset(0);
+    this.driverBody ??= new DriverBody(player.character);
+    if (this.driverBody.c !== player.character) this.driverBody = new DriverBody(player.character);
   }
 
-  private getOut(now = false): void {
+  /** Where the player stands now, in the vehicle's frame (the timeline starts from it). */
+  private startOf(c: Car): Start {
+    const ch = this.o.player.character, l = this.toLocal(c, ch.root.position);
+    const feet = (["l", "r"] as const).map(s => {
+      const f = ch.bone(`foot_${s}`);
+      return f ? (this.toLocal(c, f.getWorldPosition(V2)).toArray() as V3) : null;
+    });
+    return { at: [l.x, 0, l.z], yaw: this.o.player.move.heading - yawOf(c.rot), feet: feet[0] && feet[1] ? [feet[0], feet[1]] : undefined };
+  }
+
+  /** Is there room to get in or out by the door (nothing in the way where the body stands, ground under it)? */
+  private roomAt(c: Car): boolean {
+    if (!c.parts) return false;
+    const yaw = yawOf(c.rot);
+    for (const [x, z] of roomNeeded(c.parts.cabin)) {
+      const at = this.toWorld(c, x, 0, z);
+      const y = this.probe.groundY(at.x, at.y + 1.2, at.z, 2.4);
+      if (y === null || Math.abs(y - at.y) > 0.45 || waterDepth(y, this.o.seaAt(at.x, at.z)) > 0.3) return false;
+      if (this.probe.boxHits(V.set(at.x, y + 1.05, at.z), 0.42, 1.4, 0.42, yaw)) return false;
+    }
+    return true;
+  }
+
+  /** At the door: the timeline for getting in (no room for it: the quick way). */
+  private beginIn(c: Car): void {
+    const player = this.o.player;
+    this.person = personOf(player.character);
+    const from = this.startOf(c);
+    this.takeBody(c);
+    this.driverBody!.calibrate();
+    if (!c.parts) return;
+    const short = !this.roomAt(c);
+    this.board = { car: c, script: boardingScript(c.parts.cabin, "in", this.person, from, short), t: 0 };
+    this.blendCamera(short ? 0.5 : 0.9);
+  }
+
+  /** Straight into the seat (no walk up, no door): the quick way, and the playtests'. */
+  private getIn(c: Car): void {
+    this.makeRig(c);
+    const player = this.o.player;
+    this.person = personOf(player.character);
+    const from = this.startOf(c);
+    this.takeBody(c);
+    this.driverBody!.calibrate();
+    if (c.parts && this.person) {
+      this.board = { car: c, script: boardingScript(c.parts.cabin, "in", this.person, from, true), t: 0 };
+      this.blendCamera(0.5);
+    }
+  }
+
+  /** Stopped, asked to get out: the timeline for getting out (no room by the door: the old way, at once). */
+  private alight(): void {
     const c = this.driven!;
+    this.leaving = false;
+    if (!c.rig || !c.parts || !this.roomAt(c)) { this.getOut(); return; }
+    this.person ??= personOf(this.o.player.character);
+    this.board = { car: c, script: boardingScript(c.parts.cabin, "out", this.person), t: 0 };
+    this.camAfter = null;
+    this.blendCamera(0.9);
+  }
+
+  /** The end of getting out: the player has their body back, standing where the timeline left it. */
+  private finishOut(): void {
+    const c = this.driven!, b = this.board!;
     const { player, world, follow } = this.o;
+    const o = b.script.outside, at = this.toWorld(c, o.at[0], 0, o.at[2]), yaw = yawOf(c.rot) + o.yaw;
+    const g = this.probe.groundY(at.x, at.y + 1.2, at.z, 2.4);
+    if (g !== null) at.y = g + 0.02;
+    this.board = null;
+    this.release(c);
+    for (const part of player.rag.ragdoll.parts) world.setLayer(part.body, LAYER_FOLLOW);
+    player.respawn(at, yaw);
+    player.character.root.position.copy(at);
+    player.character.root.visible = true;
+    follow.snapBehind(at, yaw, player.params.height / 100);
+    this.camBlend = null;
+    this.camAfter = null;
+  }
+
+  /** The vehicle let go of: nobody driving it. */
+  private release(c: Car): void {
     this.driven = null;
     this.leaving = false;
     this.steerNow = 0;
-    if (c.spec.open) c.mesh.geometry = this.geometry(c.kind, c.variant, true).geometry;
+    this.board = null;
+    this.seated = null;
+    if (c.spec.open && !c.rig) c.mesh.geometry = this.geometry(c.kind, c.variant, true).geometry;
+    if (c.rig) {
+      c.rig.door?.open(0);
+      c.rig.steering.set(0);
+      c.rig.lights.set({ head: 0, brake: 0, reverse: 0, drl: 0 }, 1);
+    }
+    if (this.o.traffic) this.o.traffic.obstacles.length = 0;
+    this.lamp.intensity = 0;
+  }
+
+  /** Out at once, beside it (the old way: no room by the door, still rolling, or being moved elsewhere). */
+  private getOut(now = false): void {
+    const c = this.driven!;
+    const { player, world, follow } = this.o;
+    this.release(c);
     const yaw = yawOf(c.rot);
     const spot: VehicleSpot = { x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw, length: c.spec.length, width: c.spec.width, speed: 0 };
     let at: THREE.Vector3 | null = null;
@@ -442,8 +768,132 @@ export class Drive {
     player.character.root.position.copy(at);
     player.character.root.visible = true;
     follow.snapBehind(at, yaw, player.params.height / 100);
-    if (this.o.traffic) this.o.traffic.obstacles.length = 0;
-    this.lamp.intensity = 0;
+    this.camBlend = null;
+    this.camAfter = null;
+  }
+
+  /**
+   * The driver's body this frame: the getting in or out timeline, or seated at the wheel (the
+   * steering wheel turning with the road wheels, the hands on it, the feet on the pedals, the head
+   * into the corners); and the vehicle's lamps from what the driver's doing.
+   */
+  private poseDriver(c: Car, rig: VehicleRig, parts: CabinParts, dt: number): void {
+    const body = this.driverBody;
+    const person = (this.person ??= personOf(this.o.player.character));
+    const live = c.live;
+    // the steering wheel from the road wheels' own angle (the physics'), at the car's ratio
+    const d = this.drawnPose;
+    let road = 0;
+    for (const j of [0, 1]) road += this.wheelNow(c, c.rigWheelOf[j]!, 1, d).steer / 2;
+    const want = wheelAngle(road, c.spec.steer, rig.steering.lockAngle);
+    this.wheelTurn += (want - this.wheelTurn) * (1 - Math.exp(-dt * 20));
+    rig.steering.set(this.wheelTurn);
+    // the lamps: headlights after dark, brake lamps on the brake pedal, reversing lamps going back
+    const night = this.o.night();
+    const fwd = live ? live.forwardSpeed : 0;
+    const reverse = live && live.engine.gear < 0 && (this.lastIn.forward < -0.05 || fwd < -0.3) ? 1 : 0;
+    const brake = this.board ? 0 : THREE.MathUtils.clamp(this.lastIn.brake, 0, 1);
+    // (the running lamps on: the engine's running)
+    rig.lights.set({ head: THREE.MathUtils.smoothstep(night, 0.25, 0.5), brake, reverse, drl: 1 }, dt);
+    // the feet on the pedals (the right across to the brake), eased as a foot moves
+    const k = 1 - Math.exp(-dt * 10);
+    const pressThrottle = Math.max(0, this.lastIn.forward) * (this.board ? 0 : 1), pressBrake = brake;
+    this.feet.throttle += (pressThrottle - this.feet.throttle) * k;
+    this.feet.brake += (pressBrake - this.feet.brake) * k;
+    if (!body) return;
+    const b = this.board;
+    if (b) {
+      b.t += dt;
+      const done = b.t >= b.script.total;
+      if (b.script.way === "out" && !this.camAfter && b.t > b.script.total - 0.95) this.camAfter = this.followPose(c, b.script);
+      // (sampled first: `rig.door?.open(…)` wouldn't evaluate its argument on a vehicle with no door)
+      const now = b.script.sample(b.t, this.sample);
+      rig.door?.open(now.door);
+      body.pose(dt, rig, parts, this.sample, null);
+      if (done) {
+        if (b.script.way === "out") { this.finishOut(); return; }
+        this.board = null;
+        this.hands.reset(this.wheelTurn);
+        // (the camera eases from the getting-in view round to behind)
+        this.chase.snap(yawOf(c.rot));
+        this.blendCamera(1.1);
+      }
+      return;
+    }
+    if (!this.seated || this.seated.car !== c) this.seated = { car: c, script: seatedScript(parts.cabin, person) };
+    rig.door?.open(0);
+    this.hands.update(this.wheelTurn, dt);
+    // the head turns a little into the corners (by the wheel's turn, more at speed)
+    const lookWant = THREE.MathUtils.clamp(this.wheelTurn / Math.max(1, rig.steering.lockAngle), -1, 1) * (0.25 + Math.min(0.2, Math.abs(fwd) * 0.02));
+    this.look += (lookWant - this.look) * (1 - Math.exp(-dt * 3));
+    const drive: Driving = { wheel: this.wheelTurn, hands: this.hands, throttle: this.feet.throttle, brake: this.feet.brake, look: this.look };
+    body.pose(dt, rig, parts, this.seated.script.sample(1, this.sample), drive);
+  }
+
+  /** Where the walking camera will be once out (worked out now, put back, to ease toward). */
+  private followPose(c: Car, script: BoardScript): { pos: THREE.Vector3; quat: THREE.Quaternion; fov: number } {
+    const cam = this.o.camera, saved = { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: cam.fov };
+    const o = script.outside, at = this.toWorld(c, o.at[0], 0, o.at[2]);
+    this.o.follow.snapBehind(at, yawOf(c.rot) + o.yaw, this.o.player.params.height / 100);
+    const out = { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: cam.fov };
+    cam.position.copy(saved.pos);
+    cam.quaternion.copy(saved.quat);
+    if (cam.fov !== saved.fov) { cam.fov = saved.fov; cam.updateProjectionMatrix(); }
+    return out;
+  }
+
+  /** A point in a vehicle's own frame, in the world (as it's drawn now). */
+  private toWorld(c: Car, x: number, y: number, z: number): THREE.Vector3 {
+    return new THREE.Vector3(x, y, z).applyQuaternion(c.rot).add(c.pos);
+  }
+
+  /** A point in the world, in a vehicle's own frame. */
+  private toLocal(c: Car, p: THREE.Vector3): THREE.Vector3 {
+    return p.clone().sub(c.pos).applyQuaternion(c.rot.clone().invert());
+  }
+
+  // ---- rigs ------------------------------------------------------------------------------------
+
+  /** The nearest few vehicles (and the one driven, or being walked up to) drawn as rigs; others plain. */
+  private rigs(p: THREE.Vector3): void {
+    const near = this.cars
+      .map(c => ({ c, d: Math.hypot(c.pos.x - p.x, c.pos.z - p.z) }))
+      .sort((a, b) => a.d - b.d);
+    let n = 0;
+    for (const { c, d } of near) {
+      const keep = c === this.driven || c === this.approach?.car || (c.live !== null && d < RIG_OUT);
+      if (keep || (d < RIG_IN && n < RIG_MAX)) { this.makeRig(c); n++; }
+      else if (c.rig && (d > RIG_OUT || n >= RIG_MAX + 1)) this.dropRig(c);
+      else if (c.rig) n++;
+    }
+  }
+
+  private makeRig(c: Car): void {
+    if (c.rig) return;
+    let rig: VehicleRig;
+    try { rig = buildRig(c.kind, c.variant); } catch { return; }
+    rig.root.name = `drive ${c.kind.name}`;
+    rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    rig.root.position.copy(c.mesh.position);
+    rig.root.quaternion.copy(c.mesh.quaternion);
+    this.o.scene.add(rig.root);
+    c.rig = rig;
+    c.parts = cabinOf(rig, c.kind.name);
+    // which physics wheel each of the rig's is (the nearest)
+    c.rigWheelOf = rig.wheels.map(w => {
+      let best = 0;
+      c.spec.wheels.forEach((s, i) => { if (Math.hypot(s.x - w.position.x, s.z - w.position.z) < Math.hypot(c.spec.wheels[best]!.x - w.position.x, c.spec.wheels[best]!.z - w.position.z)) best = i; });
+      return best;
+    });
+    c.mesh.visible = false;
+  }
+
+  private dropRig(c: Car): void {
+    if (!c.rig || c === this.driven) return;
+    c.rig.dispose();
+    c.rig.root.removeFromParent();
+    c.rig = null;
+    c.parts = null;
   }
 
   /** The vehicle in reach of someone at `p` facing `heading`, if any. */
@@ -589,10 +1039,11 @@ export class Drive {
   }
 
   /** Bring a vehicle alongside the player: a saloon or 4×4 in the city, a pickup on the country's roads, a buggy in the desert. */
-  summon(): void {
+  summon(only?: DriveableName): void {
     const { player } = this.o;
     const p = player.character.root.position, h = player.move.heading;
-    const name: DriveableName = this.o.cityAt(p.x, p.z) ? (this.random() < 0.5 ? "suv" : "sedan") : this.onRoad(p.x, p.z, 25) ? "pickup" : "buggy";
+    // (`only`: that kind, for playtests)
+    const name: DriveableName = only ?? (this.o.cityAt(p.x, p.z) ? (this.random() < 0.5 ? "suv" : "sedan") : this.onRoad(p.x, p.z, 25) ? "pickup" : "buggy");
     const kind = vehicleKind(name);
     const variant = name === "pickup" ? 0 : pickVariant(kind, this.random());
     const spec = driveSpec(name, variant);
@@ -668,7 +1119,7 @@ export class Drive {
     });
     const c: Car = {
       id: this.nextId++, kind, variant, spec, mesh, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
-      wheels: parts.wheels, wheelOf, pose, prevPose: pose.map(p => ({ ...p })),
+      wheels: parts.wheels, wheelOf, pose, prevPose: pose.map(p => ({ ...p })), rig: null, parts: null, rigWheelOf: [],
     };
     this.cars.push(c);
     this.solidify(this.o.player.character.root.position);
@@ -676,6 +1127,7 @@ export class Drive {
   }
 
   private remove(c: Car): void {
+    if (c.rig) { c.rig.dispose(); c.rig.root.removeFromParent(); c.rig = null; c.parts = null; }
     if (c.live) { c.live.dispose(); c.live = null; }
     if (c.box) { this.o.world.remove(c.box); c.box = null; }
     this.o.scene.remove(c.mesh);
@@ -703,7 +1155,7 @@ export class Drive {
   }
 
   private showGauge(): void {
-    const s = this.status;
+    const s = this.board ? null : this.status;
     const key = s ? `${Math.round(Math.abs(s.speed) * 3.6)}|${s.gear}|${this.leaving}` : "";
     if (key === this.gaugeKey) return;
     this.gaugeKey = key;
@@ -718,18 +1170,30 @@ export class Drive {
     return this.cars.map(c => ({ kind: c.kind.name, x: c.pos.x, y: c.pos.y, z: c.pos.z, live: !!c.live, solid: !!c.box, driven: c === this.driven }));
   }
 
-  /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say */
-  enterNearest(r = 30): boolean {
+  /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say (`walk`: walking up and opening the door, as E does) */
+  enterNearest(r = 30, walk = false): boolean {
     const p = this.o.player.character.root.position;
     let best: Car | null = null, d = r;
     for (const c of this.cars) { const dd = distanceToBox(p.x, p.z, { x: c.pos.x, z: c.pos.z, yaw: yawOf(c.rot), length: c.spec.length, width: c.spec.width }); if (dd < d) { d = dd; best = c; } }
-    if (best && !this.driven) this.getIn(best);
+    if (best && !this.driven && !this.approach) { if (walk) this.startApproach(best); else this.getIn(best); }
     return !!best;
   }
 
-  /** for playtests: get out now */
-  exit(): void {
-    if (this.driven) this.getOut();
+  /** for playtests: get out now (`animated`: stop and get out as E does) */
+  exit(animated = false): void {
+    if (!this.driven) return;
+    if (animated) { this.leaving = true; this.leaveT = 0; } else this.getOut();
+  }
+
+  /** for playtests: where the getting in or out is (its phase and time), the steering wheel's turn, each hand's hold on it */
+  get boardDebug(): { phase: string; t: number; total: number; wheel: number; hands: { angle: number; lift: number }[]; door: number } | null {
+    if (!this.driven && !this.approach) return null;
+    const b = this.board;
+    return {
+      phase: this.approach ? "approach" : b ? b.script.sample(b.t, newSample()).phase : "seated",
+      t: b?.t ?? 0, total: b?.script.total ?? 0, wheel: this.wheelTurn,
+      hands: [this.hands.hand(0), this.hands.hand(1)], door: b ? b.script.sample(b.t, newSample()).door : 0,
+    };
   }
 
   /** for playtests: what the driver's asking for (held until changed) */

@@ -1,7 +1,8 @@
 import type JoltNS from "jolt-physics/wasm-compat";
 import { LAYER_VEHICLE, LAYER_WHEEL, type Body, type PhysicsWorld, type Q4, type V3 } from "../physics/PhysicsWorld";
 import { gearbox, shiftGears, type DriverInput } from "./logic";
-import { restLength, type DriveSpec } from "./specs";
+import { type DriveSpec } from "./specs";
+import { compressionFor, corner, damperForce, damperSlope0, TYRE_DAMPING, type Axle, type CornerState } from "./suspension";
 
 /**
  * A vehicle being driven, in the physics world: Jolt's own wheeled vehicle (a VehicleConstraint
@@ -18,6 +19,12 @@ import { restLength, type DriveSpec } from "./specs";
  *   ellipse: a locked or spinning wheel slides sideways, as a handbrake turn needs).
  * - ABS keeps the brakes off the point of locking; traction control eases the throttle off a
  *   spinning wheel; air drag and rolling resistance slow it.
+ * - The suspension (suspension.ts, docs/suspension.md) is worked out here every step, wheel by
+ *   wheel, from real-world data: springs tuned to ride frequencies (progressive leaves on a
+ *   pickup's back), the tyre's give in series, foam bump stops, digressive dampers stiffer in
+ *   rebound than in bump, anti-roll bars, and the tyres' forces reaching the body at the roll
+ *   centre (which also gives it its anti-dive and anti-squat). Each wheel's force, its stiffness
+ *   and its damping just there go to Jolt's spring for the step, which Jolt solves implicitly.
  *
  * Its own frame is the model's: front +z, wheels on y = 0 at rest, +x its left. No three.js here.
  */
@@ -42,6 +49,11 @@ export class Vehicle {
   private readonly peakGrip: number;
   /** the hanging point of each wheel's suspension above the model's ground, m */
   private readonly hang: number[] = [];
+  /** each wheel's axle, the wheel across from it, and its suspension's state (see `suspension`) */
+  private readonly axleOf: Axle[] = [];
+  private readonly across: number[] = [];
+  private readonly corners: (CornerState & { X: number; v: number; damper: number; contact: boolean })[] = [];
+  private readonly callbacks: JoltNS.VehicleConstraintCallbacksJS;
   private disposed = false;
   private readonly v = { x: 0, y: 0, z: 0 };
   private readonly q = { x: 0, y: 0, z: 0, w: 1 };
@@ -51,6 +63,8 @@ export class Vehicle {
   constructor(private readonly world: PhysicsWorld, readonly spec: DriveSpec, at: V3, yaw: number) {
     const J = (this.J = world.J);
     const s = spec;
+    this.at = new J.RVec3(0, 0, 0);
+    this.dir = new J.Vec3(0, 0, 0);
     // the body: a box from its underside to its roof, its weight carried low
     const half = new J.Vec3(s.width / 2, (s.top - s.bottom) / 2, s.length / 2);
     const box = new J.BoxShapeSettings(half, 0.05);
@@ -97,20 +111,32 @@ export class Vehicle {
     cs.mDifferentialLimitedSlipRatio = 1.4;
     vs.mController = cs;
     vs.mWheels.clear();
-    const rest = restLength(s, world.gravity);
     const curves = TYRES[s.tyre];
     this.peakGrip = Math.sqrt(Math.max(...curves.long.map(p => p[1])) * s.grip * GROUND);
     for (const w of s.wheels) {
       const ws = new J.WheelSettingsWV();
+      const a = w.front ? s.suspension.front : s.suspension.rear;
       // hung so that, at rest on flat ground, the wheel's bottom is the model's y = 0
+      const rest = a.max - compressionFor(a, a.corner * world.gravity);
       ws.mPosition.Set(w.x, w.radius + rest, w.z);
       this.hang.push(w.radius + rest);
+      this.axleOf.push(a);
+      // (its partner across the axle: the same z, the other side)
+      this.across.push(s.wheels.findIndex(o => o !== w && o.front === w.front));
+      this.corners.push({ x: a.droop, f: a.load, k: a.spring, share: 1, X: 0, v: 0, damper: 0, contact: false });
       ws.mRadius = w.radius;
       ws.mWidth = w.width;
-      ws.mSuspensionMinLength = s.suspension.min;
-      ws.mSuspensionMaxLength = s.suspension.max;
-      ws.mSuspensionSpring.mFrequency = s.suspension.hz;
-      ws.mSuspensionSpring.mDamping = s.suspension.damping;
+      ws.mSuspensionMinLength = a.min;
+      ws.mSuspensionMaxLength = a.max;
+      // (stiffness and damping are set every step, from the suspension's state: see `suspend`)
+      ws.mSuspensionSpring.mMode = J.ESpringMode_StiffnessAndDamping;
+      ws.mSuspensionSpring.mStiffness = a.ride;
+      ws.mSuspensionSpring.mDamping = a.critical * 0.4;
+      // the tyres' forces reach the body where the suspension's geometry takes them (Jolt has the
+      // one point for all of them): at the height that gives its anti-dive and anti-squat; the
+      // sideways ones are moved on to the roll centre's height by a torque (see `suspend`)
+      ws.mEnableSuspensionForcePoint = true;
+      ws.mSuspensionForcePoint.Set(w.x, a.anti * s.massY, w.z);
       ws.mMaxSteerAngle = w.front ? s.steer : 0;
       ws.mMaxBrakeTorque = brakeOf(s, w.front);
       ws.mMaxHandBrakeTorque = w.front ? 0 : s.handbrake;
@@ -134,15 +160,8 @@ export class Vehicle {
     };
     // (four-wheel drive splits it a little rearwards, as most do)
     if (s.drive === "all") { axle(0, 1, 0.42); axle(2, 3, 0.58); } else axle(2, 3, 1);
-    // anti-roll bars, front and back: it leans in a corner, it doesn't fall over
-    for (const [l, r, k] of [[0, 1, s.rollBars[0]], [2, 3, s.rollBars[1]]] as const) {
-      const bar = new J.VehicleAntiRollBar();
-      bar.mLeftWheel = l;
-      bar.mRightWheel = r;
-      bar.mStiffness = k;
-      vs.mAntiRollBars.push_back(bar);
-      J.destroy(bar);
-    }
+    // (no Jolt anti-roll bars: the bars are in each wheel's force, see `suspend`)
+    vs.mAntiRollBars.clear();
     // (the constraint holds on to the settings it was made from: they're not freed here)
     this.constraint = new J.VehicleConstraint(this.body, vs);
     this.tester = new J.VehicleCollisionTesterCastCylinder(LAYER_WHEEL, 0.05);
@@ -167,7 +186,106 @@ export class Vehicle {
       r.mLateralImpulse = susp * fLat * Math.max(0.3, shareY);
     };
     this.tyres.SetWheeledVehicleController(this.controller);
+    // the suspension, worked out after the wheels have found the ground and before Jolt solves the step
+    this.callbacks = new J.VehicleConstraintCallbacksJS();
+    this.callbacks.GetCombinedFriction = (_w: number, _dir: number, friction: number, body2: number) =>
+      // (as Jolt's own: the tyre's and the ground's, geometric mean)
+      Math.sqrt(friction * J.wrapPointer(body2, J.Body).GetFriction());
+    this.callbacks.OnPreStepCallback = () => {};
+    this.callbacks.OnPostCollideCallback = (_v: number, context: number) => this.suspend(J.wrapPointer(context, J.PhysicsStepListenerContext).mDeltaTime);
+    this.callbacks.OnPostStepCallback = () => {};
+    this.callbacks.SetVehicleConstraint(this.constraint);
     this.input(this.last);
+  }
+
+  /**
+   * Each wheel's suspension for this step: where its wheel found the ground gives Jolt's travel `X`;
+   * the springs, the tyre and the bar give the force there and its stiffness (suspension.ts), the
+   * damper its damping at the speed it's moving; set on Jolt's spring as a stiffness, a damping and
+   * a preload (so its force is exactly that), which Jolt then solves implicitly. A wheel in the air
+   * hangs at full droop: its bar still pulls that corner of the body down by what it pushes the
+   * other wheel with (as a real bar against the top-out stop).
+   */
+  private suspend(dt: number): void {
+    const n = this.wheelsWV.length;
+    for (let i = 0; i < n; i++) {
+      const c = this.corners[i]!, w = this.wheelsWV[i]!;
+      if (!w.HasContact()) { c.contact = false; c.X = 0; c.x = 0; c.f = 0; c.v = 0; c.damper = 0; continue; }
+      const a = this.axleOf[i]!, o = this.corners[this.across[i]!]!;
+      const X = a.max - w.GetSuspensionLength(), was = c.contact ? c.X : 0;
+      // (the other wheel's travel as it was: a wheel in the air hangs at full droop)
+      corner(a, X, o.contact ? o.x : 0, c.x, c);
+      const v = (X - was) / Math.max(1e-4, dt), vs = v * c.share;
+      let fd = damperForce(a, vs, c.x);
+      // (a damper can't pull the tyre off the ground harder than the spring pushes it on)
+      if (c.f + fd < 0) fd = -c.f;
+      const damping = (Math.abs(v) > 1e-4 ? fd / v : damperSlope0(a) * c.share) + TYRE_DAMPING * a.corner;
+      c.contact = true; c.X = X; c.v = vs; c.damper = fd;
+      const k = Math.max(1000, c.k), sp = this.wheelSettings[i]!;
+      sp.mSuspensionSpring.mStiffness = k;
+      sp.mSuspensionSpring.mDamping = Math.max(0, damping);
+      sp.mSuspensionPreloadLength = c.f / k - X;
+    }
+    // the tyres' sideways forces (last step's) moved from where Jolt put them up to the roll centre:
+    // the torque of the difference
+    let tx = 0, ty = 0, tz = 0;
+    const up = this.up();
+    for (let i = 0; i < n; i++) {
+      const w = this.wheelsWV[i]!, a = this.axleOf[i]!;
+      if (!this.corners[i]!.contact) continue;
+      const rise = a.rc - a.anti * this.spec.massY, f = (w.GetLateralLambda() / Math.max(1e-4, dt)) * rise;
+      if (f === 0) continue;
+      const l = w.GetContactLateral(), lx = l.GetX() * f, ly = l.GetY() * f, lz = l.GetZ() * f;
+      // (up × force)
+      tx += up.y * lz - up.z * ly; ty += up.z * lx - up.x * lz; tz += up.x * ly - up.y * lx;
+    }
+    if (tx !== 0 || ty !== 0 || tz !== 0) { this.dir.Set(tx, ty, tz); this.body.AddTorque(this.dir); }
+    // a bar with one wheel up: the hanging wheel's end pulls its corner of the body down
+    for (let i = 0; i < n; i++) {
+      const c = this.corners[i]!, o = this.corners[this.across[i]!]!, a = this.axleOf[i]!;
+      if (c.contact || !o.contact || a.coupling === 0) continue;
+      const pull = a.coupling * o.x, ws = this.spec.wheels[i]!;
+      this.local(ws.x, this.hang[i]!, ws.z, this.at);
+      this.dir.Set(up.x * pull, up.y * pull, up.z * pull);
+      // (pull > 0 pulls it down: against its up)
+      this.dir.Set(-this.dir.GetX(), -this.dir.GetY(), -this.dir.GetZ());
+      this.body.AddForce(this.dir, this.at);
+    }
+  }
+
+  private readonly at: JoltNS.RVec3;
+  private readonly dir: JoltNS.Vec3;
+
+  /** a point of its own frame, in the world */
+  private local(x: number, y: number, z: number, out: JoltNS.RVec3): void {
+    const p = this.body.GetPosition(), r = this.body.GetRotation();
+    const qx = r.GetX(), qy = r.GetY(), qz = r.GetZ(), qw = r.GetW();
+    // (v + 2w(q×v) + 2q×(q×v))
+    const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
+    out.Set(p.GetX() + x + qw * tx + (qy * tz - qz * ty), p.GetY() + y + qw * ty + (qz * tx - qx * tz), p.GetZ() + z + qw * tz + (qx * ty - qy * tx));
+  }
+
+  /** its own up, in the world */
+  private up(): V3 {
+    const r = this.body.GetRotation(), qx = r.GetX(), qy = r.GetY(), qz = r.GetZ(), qw = r.GetW();
+    return { x: 2 * (qx * qy - qw * qz), y: 1 - 2 * (qx * qx + qz * qz), z: 2 * (qy * qz + qw * qx) };
+  }
+
+  /**
+   * How a wheel's suspension is now: its compression from standing (m, + up), how much of its bump
+   * travel it's using (0 standing … 1 with the bump stop squashed flat), its push on the ground (N),
+   * its damper's speed (m/s, + compressing) and force (N), and whether it's on its bump stop, or in the air.
+   */
+  suspension(i: number, out: SuspensionState): SuspensionState {
+    const c = this.corners[i]!, a = this.axleOf[i]!;
+    out.contact = c.contact;
+    out.travel = c.contact ? c.x - a.droop : -a.droop;
+    out.used = out.travel / (a.bump + a.stop);
+    out.force = c.f;
+    out.speed = c.v;
+    out.damper = c.damper;
+    out.stop = c.contact && c.x > a.droop + a.bump;
+    return out;
   }
 
   /**
@@ -302,9 +420,15 @@ export class Vehicle {
     // out of the system frees both)
     this.world.system.RemoveConstraint(this.constraint);
     J.destroy(this.tyres);
+    J.destroy(this.callbacks);
+    J.destroy(this.at);
+    J.destroy(this.dir);
     this.world.remove(this.body);
   }
 }
+
+/** A wheel's suspension, as `Vehicle.suspension` tells it. */
+export interface SuspensionState { contact: boolean; travel: number; used: number; force: number; speed: number; damper: number; stop: boolean }
 
 /** A wheel as drawn: steering, how far round it's rolled, how fast it turns, and its middle's height (see `Vehicle.wheel`). */
 export interface WheelPose { steer: number; angle: number; spin: number; y: number }

@@ -186,7 +186,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `V` | Physics view |
 | `P` / `.` | Pause / step one frame |
 | `H` | Hide the controls help |
-| `E` by a vehicle | Get in (Y on a gamepad); `E` again gets out (it brakes to a stop first) |
+| `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
 | `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
 
 **Driving** (an SUV, a pickup, a saloon, a taxi, or a quad or dune buggy at the desert camps):
@@ -197,6 +197,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `A` / `D` | Steer (the left stick) |
 | `Space` | Handbrake (A) |
 | `E` | Get out (Y) |
+
+You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md).
 | Drag, or mouse look | Look round (the right stick); the camera swings back behind on its own |
 
 **On a phone or tablet** the game shows touch controls and hides the dev panel, help bar and readouts:

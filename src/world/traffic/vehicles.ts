@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { Kit, rng, type Shape } from "../kit/Kit";
 import { RIM_FACE, type WheelSpot, type WheelStyle } from "./wheels";
+import { buildBody, carPlan, type CarPlan } from "./carDesigns";
+import { PART, type LampSpot } from "./carMesh";
+import type { Lod } from "./carBody";
 
 /**
  * Kuwait's vehicle pool: what the traffic and the car parks are made of. Low-poly, flat colours,
@@ -34,10 +37,9 @@ type V = [number, number, number];
 /** a corner of a side outline: z, y, half the width there, and whether the face from it to the next corner is left out */
 type Prof = [number, number, number, number?];
 
-const GLASS = "#1a2227", TYRE = "#151619", HUB = "#b4b8bd", TRIM = "#2b2d31", CHROME = "#c3c7ca";
-const HEAD = "#fff2cf", TAIL = "#d31b1b", AMBER = "#ffab2e", PLATE = "#eceae2";
-const WHITE = "#f0eee8", PEARL = "#e6dfcd", SILVER = "#b2b7bb", GREY = "#777c81", BLACK = "#1d1e21", SAND = "#c8b68f";
-const NAVY = "#1f2e4b", CHAMPAGNE = "#c9b78f", RED = "#a52520";
+const GLASS = "#1a2227", TYRE = "#151619", HUB = "#b4b8bd", TRIM = "#2b2d31";
+const HEAD = "#fff2cf", TAIL = "#d31b1b";
+const WHITE = "#f0eee8";
 const glass: Shape = { gloss: 0.9 }, headlight: Shape = { night: 1 }, taillight: Shape = { night: 0.8 };
 /** roughly the middle of any vehicle: faces are turned to face away from it */
 const MID: V = [0, 0.9, 0];
@@ -114,9 +116,9 @@ function arch(k: Kit, X: number, z: number, r: number, sill: number): void {
 }
 
 /** A baked wheel's outside face at x (facing `sx`): the tyre's side, and a rim with its spokes painted on (a still car park's: cheap). */
-function wheelFace(k: Kit, x: number, y: number, z: number, r: number, sx: number, hub: string): void {
+function wheelFace(k: Kit, x: number, y: number, z: number, r: number, sx: number, hub: string, n = 6): void {
   disc(k, x, y, z, r * 0.98, sx, "#202124");
-  const n = 6, rim = r * 0.6, mid: V = [x - sx, y, z];
+  const rim = r * 0.6, mid: V = [x - sx, y, z];
   const p = (rad: number, a: number, dx = 0): V => [x + dx * sx, y + Math.sin(a) * rad, z + Math.cos(a) * rad];
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
@@ -206,28 +208,6 @@ function mirrors(k: Kit, X: number, y: number, z: number, color: string, size = 
   for (const s of [1, -1]) k.quad([s * X, y, z], [s * (X + size * 1.3), y, z], [s * (X + size * 1.3), y + size, z - 0.02], [s * X, y + size, z - 0.02], color, { both: true });
 }
 
-interface Cabin {
-  /** the glass house's foot and head, front and back (z), its sill and roof (y), half its width at each */
-  zb0: number; zt0: number; zt1: number; zb1: number; yb: number; yt: number; wb: number; wt: number;
-  /** where the pillars between the side windows stand (z) */
-  posts?: number[];
-  /** how thick the first and the last pillars are */
-  a?: number; c?: number;
-}
-
-/** A cabin: dark glass all round, a painted roof on it and painted pillars. */
-function cabin(k: Kit, paint: string, c: Cabin): void {
-  hull(k, [[c.zb0, c.yb, c.wb], [c.zt0, c.yt, c.wt, 1], [c.zt1, c.yt, c.wt], [c.zb1, c.yb, c.wb, 1]], GLASS, glass);
-  hull(k, [[c.zt0 + 0.04, c.yt - 0.012, c.wt + 0.016], [c.zt0 - 0.05, c.yt + 0.07, c.wt - 0.03], [c.zt1 + 0.05, c.yt + 0.07, c.wt - 0.03], [c.zt1 - 0.04, c.yt - 0.012, c.wt + 0.016]], paint);
-  const a = c.a ?? 0.09, e = c.c ?? 0.12;
-  for (const s of [1, -1]) {
-    const lo = (z: number): V => [s * (c.wb + 0.008), c.yb, z], hi = (z: number): V => [s * (c.wt + 0.008), c.yt, z];
-    face(k, lo(c.zb0), lo(c.zb0 - a), hi(c.zt0 - a * 0.8), hi(c.zt0), paint);
-    face(k, lo(c.zb1 + e), lo(c.zb1), hi(c.zt1), hi(c.zt1 + e * 0.8), paint);
-    for (const z of c.posts ?? []) face(k, lo(z + 0.05), lo(z - 0.05), hi(z - 0.05), hi(z + 0.05), paint);
-  }
-}
-
 /** A person sitting: hips at (z, y), hands reaching to (hz, hy) `hx` apart, feet to (fz, fy); `knees`: the legs bend. */
 function rider(k: Kit, z: number, y: number, jacket: string, helmet: string, hx: number, hy: number, hz: number, fx: number, fy: number, fz: number, knees = true): void {
   k.box(0, y, z, 0.38, 0.54, 0.24, jacket);
@@ -243,219 +223,34 @@ function rider(k: Kit, z: number, y: number, jacket: string, helmet: string, hx:
 
 // ---- the vehicles ------------------------------------------------------------------------------
 
-const SUV_PAINT = [WHITE, WHITE, PEARL, SILVER, BLACK, SAND];
-
-/** The full-size 4×4 wagon: the modern rounded one (even variants) and the older square one (odd). */
-function suv(k: Kit, variant: number): void {
-  const paint = SUV_PAINT[variant % SUV_PAINT.length]!, dark = paint === BLACK;
-  if (variant % 2 === 0) {
-    const W = 0.99;
-    hull(k, [[2.5, 0.34, W], [2.5, 0.98, W], [2.36, 1.08, W], [1.15, 1.17, W], [-2.42, 1.17, W], [-2.5, 1.06, W], [-2.5, 0.36, W]], paint);
-    cabin(k, paint, { zb0: 1.15, zt0: 0.6, zt1: -2.28, zb1: -2.47, yb: 1.16, yt: 1.84, wb: 0.95, wt: 0.83, posts: [-0.28, -1.32], a: 0.1, c: 0.16 });
-    end(k, 2.5, -0.52, 0.52, 0.6, 0.97, dark ? "#3a3c40" : CHROME, { gloss: 0.6 });
-    end(k, 2.508, -0.44, 0.44, 0.66, 0.9, TRIM);
-    lamps(k, 2.5, 0.75, 0.36, 0.78, 0.96, HEAD, headlight);
-    end(k, 2.5, -0.99, 0.99, 0.34, 0.54, TRIM);
-    lamps(k, -2.5, 0.86, 0.22, 0.78, 1.14, TAIL, taillight);
-    end(k, -2.5, -0.99, 0.99, 0.36, 0.56, TRIM);
-    end(k, -2.5, -0.27, 0.27, 0.66, 0.79, PLATE);
-    for (const s of [1, -1]) {
-      k.box(s * 1.0, 0.33, 0.02, 0.14, 0.05, 1.75, TRIM);
-      bar(k, [s * 0.7, 1.95, 0.3], [s * 0.7, 1.95, -2.0], 0.05, dark ? "#55585c" : CHROME);
-    }
-    mirrors(k, 0.97, 1.18, 1.02, paint, 0.14);
-    const look: AxleLook = { style: "alloy", body: W, sill: 0.34, shade: dark ? 0.42 : 1 };
-    axle(k, 1.52, 0.4, 1.0, HUB, look);
-    axle(k, -1.45, 0.4, 1.0, HUB, look);
-  } else {
-    const W = 0.95;
-    hull(k, [[2.38, 0.42, W], [2.38, 1.04, W], [2.3, 1.1, W], [1.05, 1.14, W], [-2.3, 1.14, W], [-2.3, 0.42, W]], paint);
-    cabin(k, paint, { zb0: 1.05, zt0: 0.86, zt1: -2.2, zb1: -2.29, yb: 1.13, yt: 1.82, wb: 0.92, wt: 0.86, posts: [-0.12, -1.2], a: 0.09, c: 0.12 });
-    // the stripe along the flank that the old ones wear
-    flankRect(k, W, 2.3, -2.3, 0.86, 0.98, dark ? "#8a8d91" : paint === SAND ? "#7b5a34" : "#b08d5a");
-    k.box(0, 0.4, 2.44, 1.94, 0.2, 0.14, dark ? TRIM : CHROME, { gloss: 0.5 });
-    k.box(0, 0.4, -2.36, 1.94, 0.2, 0.14, dark ? TRIM : CHROME, { gloss: 0.5 });
-    end(k, 2.38, -0.5, 0.5, 0.68, 1.0, TRIM);
-    lamps(k, 2.38, 0.7, 0.3, 0.72, 1.0, HEAD, headlight);
-    lamps(k, -2.3, 0.84, 0.18, 0.66, 1.02, TAIL, taillight);
-    // the spare on the back door
-    k.cyl(0.22, 1.02, -2.52, 0.37, 0.22, TYRE, { axis: "z", caps: false });
-    for (const i of [0, 1, 2]) {
-      const p = (j: number): V => [0.22 + Math.cos(j * Math.PI / 4) * 0.37, 1.02 + Math.sin(j * Math.PI / 4) * 0.37, -2.52];
-      const q = [[0, 1, 2, 3], [0, 3, 4, 7], [4, 5, 6, 7]][i]!;
-      face(k, p(q[0]!), p(q[1]!), p(q[2]!), p(q[3]!), paint);
-    }
-    // a roof rack
-    for (const s of [1, -1]) bar(k, [s * 0.74, 1.97, 0.5], [s * 0.74, 1.97, -1.9], 0.05, TRIM);
-    for (const z of [0.5, -1.9]) bar(k, [-0.74, 1.97, z], [0.74, 1.97, z], 0.05, TRIM);
-    mirrors(k, 0.93, 1.16, 0.95, TRIM, 0.15);
-    const look: AxleLook = { style: "steel", body: W, sill: 0.42, shade: dark ? 0.5 : 1 };
-    axle(k, 1.5, 0.41, 0.97, "#d9dbd6", look);
-    axle(k, -1.4, 0.41, 0.97, "#d9dbd6", look);
+/**
+ * The road vehicles with smooth bodies (carDesigns.ts: the 4×4s, pickups, saloons, taxis, vans and
+ * buses), into the kit: their far detail (a few hundred triangles), as a car park's still vehicles
+ * are, with their wheels baked in; or, while `collect` is set, their wheels listed instead.
+ */
+function designed(k: Kit, kind: string, variant: number): void {
+  const plan = carPlan(kind, variant)!;
+  const g = planLods(plan).geometries[3]!;
+  const pos = g.getAttribute("position").array, nor = g.getAttribute("normal") as THREE.BufferAttribute, col = g.getAttribute("color") as THREE.BufferAttribute, fx = g.getAttribute("aFx") as THREE.BufferAttribute;
+  // (the shape is shared by the variants that differ only in paint: put this one's paint on)
+  const part = g.getAttribute("aPart").array, paint = new THREE.Color(plan.paint);
+  const n = pos.length / 3, N = new Float32Array(n * 3), C = new Float32Array(n * 3), F = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    N[i * 3] = nor.getX(i); N[i * 3 + 1] = nor.getY(i); N[i * 3 + 2] = nor.getZ(i);
+    const p = part[i] === PART.PAINT;
+    C[i * 3] = p ? paint.r : col.getX(i); C[i * 3 + 1] = p ? paint.g : col.getY(i); C[i * 3 + 2] = p ? paint.b : col.getZ(i);
+    F[i * 2] = fx.getX(i); F[i * 2 + 1] = fx.getY(i);
   }
-}
-
-/** A load frame over a pickup's bed: two hoops and the rails between them. */
-function bedFrame(k: Kit, w: number, y0: number, y1: number, z0: number, z1: number): void {
-  const steel = "#5d6368";
-  for (const z of [z0, z1]) {
-    for (const s of [1, -1]) bar(k, [s * w, y0, z], [s * w, y1, z], 0.06, steel, 3);
-    bar(k, [-w, y1, z], [w, y1, z], 0.06, steel, 3);
+  k.mesh(pos, N, C, F, g.index!.array);
+  if (collect) { for (const w of plan.wheels) collect.push({ ...w }); return; }
+  // (baked wheels: a plain tyre and a painted rim each side, as a still car park's are)
+  const axles = new Map<number, WheelSpot[]>();
+  for (const w of plan.wheels) (axles.get(w.z) ?? axles.set(w.z, []).get(w.z)!).push(w);
+  for (const [z, ws] of axles) {
+    const w = ws[0]!, half = Math.abs(w.x) + w.width / 2;
+    k.cyl(-half, w.radius, z, w.radius, half * 2, TYRE, { axis: "x", caps: false, seg: 8 });
+    for (const s of [1, -1]) wheelFace(k, s * half, w.radius, z, w.radius, s, HUB, 4);
   }
-  for (const s of [1, -1]) bar(k, [s * w, y1, z0], [s * w, y1, z1], 0.06, steel, 3);
-}
-
-/** The pickups: the full-size crew cab (variants 0, 2, 5) and the small single-cab work truck (1, 3, 4). */
-function pickup(k: Kit, variant: number): void {
-  const v = variant % 6;
-  if (v === 0 || v === 2 || v === 5) {
-    const paint = v === 2 ? SILVER : v === 5 ? BLACK : WHITE, W = 1.0;
-    hull(k, [[2.85, 0.38, W], [2.85, 1.04, W], [2.72, 1.14, W], [1.5, 1.2, W], [-0.62, 1.2, W], [-0.62, 0.38, W]], paint);
-    cabin(k, paint, { zb0: 1.5, zt0: 1.02, zt1: -0.5, zb1: -0.6, yb: 1.19, yt: 1.86, wb: 0.96, wt: 0.86, posts: [0.38], a: 0.1, c: 0.2 });
-    // the bed: a floor, two sides and the tailgate
-    k.box(0, 0.38, -1.735, W * 2, 0.4, 2.23, paint);
-    for (const s of [1, -1]) k.box(s * (W - 0.04), 0.78, -1.735, 0.08, 0.46, 2.23, paint);
-    k.box(0, 0.78, -2.81, W * 2 - 0.16, 0.46, 0.08, paint);
-    face(k, [-0.92, 0.79, -0.63], [0.92, 0.79, -0.63], [0.92, 0.79, -2.77], [-0.92, 0.79, -2.77], "#3b3d40");
-    end(k, 2.85, -0.6, 0.6, 0.62, 1.02, paint === BLACK ? "#3a3c40" : CHROME, { gloss: 0.6 });
-    end(k, 2.858, -0.52, 0.52, 0.68, 0.96, TRIM);
-    lamps(k, 2.85, 0.8, 0.3, 0.74, 1.02, HEAD, headlight);
-    k.box(0, 0.36, 2.9, 2.02, 0.2, 0.14, paint === BLACK ? TRIM : CHROME, { gloss: 0.5 });
-    k.box(0, 0.36, -2.9, 2.02, 0.18, 0.12, paint === BLACK ? TRIM : CHROME, { gloss: 0.5 });
-    lamps(k, -2.85, 0.9, 0.16, 0.8, 1.22, TAIL, taillight);
-    mirrors(k, 0.98, 1.22, 1.38, TRIM, 0.17);
-    const look: AxleLook = { style: "alloy", body: W, sill: 0.38, shade: paint === BLACK ? 0.42 : 1 };
-    axle(k, 1.82, 0.41, 1.01, HUB, look);
-    axle(k, -1.62, 0.41, 1.01, HUB, look);
-  } else {
-    const paint = v === 4 ? RED : WHITE, W = 0.86;
-    hull(k, [[2.5, 0.34, W], [2.5, 0.88, W], [2.38, 0.98, W], [1.3, 1.04, W], [0.1, 1.04, W], [0.1, 0.34, W]], paint);
-    cabin(k, paint, { zb0: 1.3, zt0: 0.92, zt1: 0.2, zb1: 0.12, yb: 1.03, yt: 1.62, wb: 0.83, wt: 0.75, a: 0.09, c: 0.2 });
-    k.box(0, 0.36, -1.23, W * 2, 0.36, 2.66, paint);
-    for (const s of [1, -1]) k.box(s * (W - 0.035), 0.72, -1.23, 0.07, 0.36, 2.66, paint);
-    k.box(0, 0.72, -2.525, W * 2 - 0.14, 0.36, 0.07, paint);
-    face(k, [-0.8, 0.73, 0.1], [0.8, 0.73, 0.1], [0.8, 0.73, -2.5], [-0.8, 0.73, -2.5], "#4a4a48");
-    end(k, 2.5, -0.44, 0.44, 0.58, 0.84, TRIM);
-    lamps(k, 2.5, 0.63, 0.3, 0.62, 0.84, HEAD, headlight);
-    end(k, 2.5, -0.86, 0.86, 0.34, 0.5, "#6a6e72");
-    lamps(k, -2.56, 0.74, 0.14, 0.6, 0.98, TAIL, taillight);
-    if (v !== 4) bedFrame(k, 0.8, 1.08, 1.78, -0.02, -2.44);
-    mirrors(k, 0.84, 1.06, 1.18, TRIM);
-    axle(k, 1.6, 0.35, 0.87, "#d9dbd6", { style: "steel", body: W, sill: 0.34 });
-    axle(k, -1.5, 0.35, 0.87, "#d9dbd6", { style: "steel", body: W, sill: 0.36 });
-  }
-}
-
-/** The mid-size saloon the rest of the country drives; `doors` paints its doors, `sign` puts a lit box on the roof. */
-function saloon(k: Kit, paint: string, doors?: string, sign?: string): void {
-  const W = 0.91;
-  hull(k, [[2.43, 0.26, W], [2.43, 0.74, W], [2.3, 0.82, W], [1.0, 0.94, W], [-1.52, 0.97, W], [-2.36, 0.94, W], [-2.43, 0.86, W], [-2.43, 0.28, W]], paint);
-  cabin(k, paint, { zb0: 1.0, zt0: 0.26, zt1: -1.0, zb1: -1.74, yb: 0.94, yt: 1.38, wb: 0.87, wt: 0.7, posts: [-0.32], a: 0.1, c: 0.3 });
-  if (doors) flankRect(k, W, 0.92, -1.42, 0.36, 0.92, doors);
-  lamps(k, 2.43, 0.62, 0.46, 0.58, 0.72, HEAD, headlight);
-  end(k, 2.43, -0.36, 0.36, 0.56, 0.7, TRIM);
-  end(k, 2.43, -0.82, 0.82, 0.3, 0.45, TRIM);
-  lamps(k, -2.43, 0.62, 0.5, 0.66, 0.82, TAIL, taillight);
-  end(k, -2.43, -0.26, 0.26, 0.48, 0.61, PLATE);
-  end(k, -2.43, -0.86, 0.86, 0.28, 0.4, TRIM);
-  if (sign) {
-    k.box(0, 1.45, -0.3, 0.6, 0.17, 0.22, sign, { night: 1 });
-    k.box(0, 1.445, -0.3, 0.7, 0.03, 0.3, TRIM);
-  }
-  mirrors(k, 0.9, 0.96, 0.84, paint);
-  axle(k, 1.48, 0.33, 0.925, HUB, { w: 0.22, style: "alloy", body: W, sill: 0.26 });
-  axle(k, -1.42, 0.33, 0.925, HUB, { w: 0.22, style: "alloy", body: W, sill: 0.28 });
-}
-
-const SEDAN_PAINT = [WHITE, SILVER, GREY, NAVY, CHAMPAGNE];
-
-function sedan(k: Kit, variant: number): void {
-  saloon(k, SEDAN_PAINT[variant % SEDAN_PAINT.length]!);
-}
-
-/** The taxis: all yellow, white with coloured doors, all orange; the roof sign lights at night. */
-function taxi(k: Kit, variant: number): void {
-  const v = variant % 3;
-  if (v === 0) saloon(k, "#f0c21c", undefined, "#fff3b0");
-  else if (v === 1) saloon(k, WHITE, "#1d6f9f", "#ffe9a0");
-  else saloon(k, "#e8791e", undefined, "#fff3b0");
-}
-
-const VAN_STRIPE = ["", "#1f5fa8", "#d2402a"];
-
-/** The compact flat-nosed cargo van of every delivery round; some wear their company's stripe. */
-function van(k: Kit, variant: number): void {
-  const W = 0.85, stripe = VAN_STRIPE[variant % 3]!;
-  const nose: [number, number] = [2.24, 1.06], brow: [number, number] = [1.74, 1.9];
-  hull(k, [[2.35, 0.3, W], [2.35, 0.94, W], [nose[0], nose[1], W], [brow[0], brow[1], W], [1.3, 1.98, W], [-2.3, 1.98, W], [-2.35, 1.9, W], [-2.35, 0.32, W]], WHITE);
-  slope(k, nose, brow, -0.76, 0.76, 0.1, 0.94, GLASS, glass);
-  const zAt = (y: number) => nose[0] + (brow[0] - nose[0]) * (y - nose[1]) / (brow[1] - nose[1]);
-  flank(k, W, [[zAt(1.16) - 0.1, 1.16], [0.95, 1.16], [0.95, 1.8], [zAt(1.8) - 0.1, 1.8]], GLASS, glass);
-  if (stripe) {
-    flankRect(k, W, 2.3, -2.35, 0.78, 1.02, stripe);
-    flankRect(k, W, 0.6, -2.0, 1.25, 1.7, stripe);
-  }
-  lamps(k, 2.35, 0.6, 0.34, 0.7, 0.88, HEAD, headlight);
-  end(k, 2.35, -0.38, 0.38, 0.74, 0.86, TRIM);
-  end(k, 2.35, -0.85, 0.85, 0.3, 0.5, "#6a6e72");
-  lamps(k, -2.35, 0.75, 0.16, 0.66, 1.18, TAIL, taillight);
-  lamps(k, -2.35, 0.36, 0.56, 1.22, 1.74, GLASS, glass);
-  end(k, -2.35, -0.85, 0.85, 0.32, 0.48, "#6a6e72");
-  end(k, -2.35, -0.24, 0.24, 0.72, 0.84, PLATE);
-  mirrors(k, 0.84, 1.2, 1.86, TRIM, 0.18);
-  axle(k, 1.5, 0.33, 0.865, "#d4d6d2", { w: 0.21, style: "steel", body: W, sill: 0.3 });
-  axle(k, -1.3, 0.33, 0.865, "#d4d6d2", { w: 0.21, style: "steel", body: W, sill: 0.32 });
-}
-
-/** The 12 m city bus, in the colours of Kuwait's three operators: blue bands, a red-and-green sweep, orange and yellow. */
-function bus(k: Kit, variant: number): void {
-  const W = 1.275, v = variant % 3;
-  const sill: [number, number] = [6.0, 1.28], brow: [number, number] = [5.88, 2.92];
-  hull(k, [[6.0, 0.36, W], [sill[0], sill[1], W], [brow[0], brow[1], W], [5.6, 3.1, W], [-5.94, 3.1, W], [-6.0, 2.9, W], [-6.0, 0.4, W]], WHITE);
-  slope(k, sill, brow, -1.17, 1.17, 0.06, 0.7, GLASS, glass);
-  // the destination board
-  slope(k, sill, brow, -0.95, 0.95, 0.75, 0.96, AMBER, { night: 1 });
-  // the livery, under the windows
-  if (v === 0) {
-    flankRect(k, W, 6.0, -6.0, 0.98, 1.36, "#1c4f9c");
-    flankRect(k, W, 6.0, -6.0, 0.74, 0.98, "#6fb3e0");
-    end(k, 6.0, -1.275, 1.275, 0.98, 1.24, "#1c4f9c");
-  } else if (v === 1) {
-    flank(k, W, [[4.0, 0.44], [-6.0, 0.44], [-6.0, 1.36], [-1.2, 1.36]], "#c8202a");
-    flank(k, W, [[5.0, 0.44], [4.3, 0.44], [-0.9, 1.36], [-0.2, 1.36]], "#1e8a4c");
-    end(k, -6.0, -1.275, 1.275, 0.44, 1.36, "#c8202a");
-  } else {
-    flankRect(k, W, 6.0, -6.0, 0.42, 0.96, "#ec7a1c");
-    flankRect(k, W, 6.0, -6.0, 0.96, 1.14, "#f5c518");
-    flankRect(k, W, 6.0, -6.0, 2.66, 2.92, "#ec7a1c");
-    end(k, 6.0, -1.275, 1.275, 0.42, 0.96, "#ec7a1c");
-  }
-  // rows of windows (lit inside at night); the doors are on the kerb side, which is the right (−x)
-  const pane = "#46565f", lit: Shape = { gloss: 0.7, night: 0.55 };
-  for (let i = 0; i < 7; i++) {
-    const z = 4.62 - i * 1.5;
-    flankRect(k, W, z, z - 1.3, 1.46, 2.56, pane, lit, 1);
-    if (i !== 0 && i !== 3) flankRect(k, W, z, z - 1.3, 1.46, 2.56, pane, lit, -1);
-  }
-  for (const z of [4.62, 0.12]) {
-    flankRect(k, W + 0.008, z, z - 1.3, 0.46, 2.56, "#2c363c", glass, -1);
-    flankRect(k, W + 0.016, z - 0.62, z - 0.68, 0.46, 2.56, WHITE, undefined, -1);
-  }
-  flankRect(k, W, 5.8, 4.8, 1.46, 2.56, GLASS, glass, 1);
-  lamps(k, 6.0, 0.95, 0.4, 0.62, 0.84, HEAD, headlight);
-  end(k, 6.0, -1.275, 1.275, 0.36, 0.56, TRIM);
-  lamps(k, -6.0, 1.02, 0.22, 0.9, 1.5, TAIL, taillight);
-  end(k, -6.0, -0.9, 0.9, 1.7, 2.6, GLASS, glass);
-  end(k, -6.0, -1.275, 1.275, 0.4, 0.56, TRIM);
-  // the air-conditioning on the roof
-  k.box(0, 3.1, -1.2, 1.9, 0.24, 3.2, "#dcdad3");
-  // mirrors on stalks
-  for (const s of [1, -1]) {
-    bar(k, [s * 1.2, 2.86, 5.92], [s * 1.5, 2.5, 6.12], 0.05, TRIM, 3);
-    k.quad([s * 1.42, 2.05, 6.12], [s * 1.62, 2.05, 6.12], [s * 1.62, 2.52, 6.12], [s * 1.42, 2.52, 6.12], TRIM, { both: true });
-  }
-  axle(k, 3.35, 0.5, 1.28, "#9ea3a8", { w: 0.3, style: "truck", body: W, sill: 0.36 });
-  axle(k, -2.95, 0.5, 1.28, "#9ea3a8", { w: 0.3, style: "truck", body: W, sill: 0.4 });
 }
 
 const BOX_COLOUR = ["#d0241f", "#f07a12", "#1f9a52", "#f2c414"];
@@ -594,12 +389,12 @@ function buggy(k: Kit, variant: number): void {
 }
 
 export const VEHICLES: VehicleKind[] = [
-  { name: "suv", length: 5.0, width: 2.0, height: 1.96, variants: 6, share: 30, build: suv, where: "both", speed: 1 },
-  { name: "pickup", length: 5.8, width: 2.04, height: 1.93, variants: 6, share: 22, build: pickup, where: "both", speed: 0.95 },
-  { name: "sedan", length: 4.86, width: 1.86, height: 1.45, variants: 5, share: 15, build: sedan, where: "city", speed: 0.97 },
-  { name: "van", length: 4.7, width: 1.74, height: 1.98, variants: 3, share: 6, build: van, where: "city", speed: 0.85 },
-  { name: "taxi", length: 4.86, width: 1.86, height: 1.62, variants: 3, share: 6, build: taxi, where: "city", speed: 0.9 },
-  { name: "bus", length: 12.0, width: 2.56, height: 3.34, variants: 3, share: 3, build: bus, where: "city", speed: 0.7 },
+  { name: "suv", length: 5.0, width: 2.0, height: 1.96, variants: 6, share: 30, build: (k, v) => designed(k, "suv", v), where: "both", speed: 1 },
+  { name: "pickup", length: 5.8, width: 2.04, height: 1.93, variants: 6, share: 22, build: (k, v) => designed(k, "pickup", v), where: "both", speed: 0.95 },
+  { name: "sedan", length: 4.86, width: 1.86, height: 1.45, variants: 5, share: 15, build: (k, v) => designed(k, "sedan", v), where: "city", speed: 0.97 },
+  { name: "van", length: 4.7, width: 1.74, height: 1.98, variants: 3, share: 6, build: (k, v) => designed(k, "van", v), where: "city", speed: 0.85 },
+  { name: "taxi", length: 4.86, width: 1.86, height: 1.62, variants: 3, share: 6, build: (k, v) => designed(k, "taxi", v), where: "city", speed: 0.9 },
+  { name: "bus", length: 12.0, width: 2.56, height: 3.34, variants: 3, share: 3, build: (k, v) => designed(k, "bus", v), where: "city", speed: 0.7 },
   { name: "scooter", length: 1.99, width: 0.7, height: 1.62, variants: 4, share: 8, build: scooter, where: "city", speed: 0.8 },
   { name: "tanker", length: 8.7, width: 2.5, height: 3.15, variants: 3, share: 2, build: tanker, where: "both", speed: 0.62 },
   { name: "flatbed", length: 6.72, width: 2.2, height: 2.42, variants: 3, share: 4, build: flatbed, where: "city", speed: 0.7 },
@@ -671,6 +466,72 @@ export function vehicleParts(kind: VehicleKind, variant: number, empty = false):
     riderless = false;
     collect = null;
   }
+}
+
+/**
+ * A vehicle as the traffic draws it: its shapes at three levels of detail (near, middling, far;
+ * the kinds still made the old way have the one), where its wheels go, its lamps (for their glow),
+ * and the paint to put on it (variants that differ only in their paint share a shape: `key`).
+ * Each shape carries `aPart` (what each face is, carMesh.ts) for the vehicles' material.
+ */
+export interface CarLods { key: string; geometries: THREE.BufferGeometry[]; wheels: WheelSpot[]; lamps: LampSpot[]; paint: THREE.Color | null }
+
+const shapes = new Map<string, { geometries: THREE.BufferGeometry[]; lamps: LampSpot[] }>();
+
+/** A design's three shapes (made the first time they're asked for, then shared). */
+function planLods(plan: CarPlan): { geometries: THREE.BufferGeometry[]; lamps: LampSpot[] } {
+  let s = shapes.get(plan.key);
+  if (s) return s;
+  const lods = ([0, 1, 2, 3] as Lod[]).map(l => buildBody(plan, l));
+  s = { geometries: lods.map(m => m.geometry()), lamps: lods[0]!.lamps };
+  shapes.set(plan.key, s);
+  return s;
+}
+
+/** The colours of the old flat lamps and glass, to tell those faces in a shape made the old way. */
+const OLD_PARTS: [THREE.Color, number][] = [[new THREE.Color(HEAD), PART.HEAD], [new THREE.Color(TAIL), PART.TAIL], [new THREE.Color(GLASS), PART.GLASS]];
+
+/** Copies of wheel spots, the front axle's marked as the steered ones. */
+export function steered(wheels: readonly WheelSpot[]): WheelSpot[] {
+  const front = Math.max(...wheels.map(w => w.z));
+  return wheels.map(w => ({ ...w, front: w.z === front }));
+}
+
+/** The shapes, wheels and lamps of a kind's variant. */
+export function carLods(kind: VehicleKind, variant: number, empty = false): CarLods {
+  const plan = carPlan(kind.name, variant);
+  if (plan) {
+    const s = planLods(plan);
+    return { key: plan.key, geometries: s.geometries, wheels: steered(plan.wheels), lamps: s.lamps, paint: new THREE.Color(plan.paint) };
+  }
+  const key = `${kind.name}/${variant}/${empty ? 0 : 1}`;
+  let s = shapes.get(key);
+  const parts = vehicleParts(kind, variant, empty);
+  if (!s) {
+    // (made the old way: which faces are lamps and glass, by their colour; the lamps' glow at each lamp's middle)
+    const g = parts.geometry, col = g.getAttribute("color") as THREE.BufferAttribute, pos = g.getAttribute("position") as THREE.BufferAttribute;
+    const n = col.count, part = new Uint8Array(n), c = new THREE.Color(), sums = new Map<string, number[]>();
+    for (let i = 0; i < n; i++) {
+      c.setRGB(col.getX(i), col.getY(i), col.getZ(i));
+      for (const [o, p] of OLD_PARTS) {
+        if (Math.abs(o.r - c.r) + Math.abs(o.g - c.g) + Math.abs(o.b - c.b) > 0.03) continue;
+        part[i] = p;
+        if (p === PART.GLASS) break;
+        const k = `${p}|${Math.sign(pos.getX(i))}`, t = sums.get(k) ?? [0, 0, 0, 0];
+        t[0]! += pos.getX(i); t[1]! += pos.getY(i); t[2]! += pos.getZ(i); t[3]!++;
+        sums.set(k, t);
+        break;
+      }
+    }
+    g.setAttribute("aPart", new THREE.BufferAttribute(part, 1));
+    const lamps: LampSpot[] = [];
+    for (const [k, t] of sums) {
+      const p = Number(k.split("|")[0]) as LampSpot["part"];
+      lamps.push({ p: [t[0]! / t[3]!, t[1]! / t[3]!, t[2]! / t[3]!], dir: [0, 0, p === PART.HEAD ? 1 : -1], size: kind.width * 0.18, part: p });
+    }
+    shapes.set(key, s = { geometries: [g], lamps });
+  }
+  return { key, geometries: s.geometries, wheels: parts.wheels, lamps: s.lamps, paint: null };
 }
 
 /** The distance between a vehicle's front axle and the middle of its back ones, m. */
