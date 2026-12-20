@@ -303,6 +303,8 @@ Then open <http://localhost:5181>.
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
 | `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model build (`build-vehicles.mjs`), the road-sign bake (`build-signs.mjs`) |
+| `tools/kuwait/build_streets.py` | Real-size Kuwait's street tiles from OpenStreetMap (`python3 tools/kuwait/build_streets.py --check`; needs numpy and Pillow): every street in Kuwait as 1 km tiles of road pieces between junctions, with real widths, one-ways, roundabouts, bridges and underpasses at real heights (every crossing at least 5 m apart), traffic lights, lamps, bus stops, land use and the coast; read by `src/world/real/tiles.ts` |
+| `public/assets/real/` | Those tiles (`tiles/{i}_{j}.bin`), their `index.json`, the height grid (`terrain.bin`) and the main roads for the map (`overview.bin`): © OpenStreetMap contributors, ODbL 1.0 (see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |

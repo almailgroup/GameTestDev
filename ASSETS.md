@@ -196,6 +196,15 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   - **Before release:** show "© OpenStreetMap contributors" in the game's credits. `city.json` is a
     database derived from OSM, so under ODbL it must stay available under ODbL too (it's in this
     repository).
+- **Real-size Kuwait (`public/assets/real/`: the street tiles, `index.json`, `terrain.bin`,
+  `overview.bin`):** from **OpenStreetMap** data, © OpenStreetMap contributors, licence **ODbL 1.0**:
+  the roads (HOT's export of 2026-11-03, `assets-src/maps/real/hotosm_kwt_roads_osm_gpkg.zip`), and
+  the coastline, land use and road tags fetched through the Overpass API on 2026-12-20 (the other
+  files in `assets-src/maps/real/`, see its `README.md`); built by `tools/kuwait/build_streets.py`.
+  The land borders are Natural Earth's (public domain). The heights are made up to look like Kuwait's
+  (no elevation data is used). The tiles are a database derived from OSM: under ODbL they stay
+  available under ODbL (they're in this repository), and the game's credits must show
+  "© OpenStreetMap contributors".
 
 ## Sand texture (`public/assets/textures/sand/`)
 
