@@ -34,7 +34,7 @@ function readMap(name: string, lay: { scale: number; rise: number; from: [number
     if (fx < 0 || fz < 0 || fx >= n - 1 || fz >= n - 1) return outside;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const k = j * n + i, p = a[k]!, q = a[k + 1]!, r = a[k + n]!, t = a[k + n + 1]!;
-    return u + v <= 1 ? p + (q - p) * u + (r - p) * v : t + (r - t) * (1 - u) + (q - t) * (1 - v);
+    return u >= v ? p + (q - p) * u + (t - q) * v : p + (r - p) * v + (t - r) * u;
   };
   return {
     info: { ...info, x0, z0, cell, places: [], borders: [], labels: [], shrink: 4 / S }, size,

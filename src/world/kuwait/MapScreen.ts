@@ -7,12 +7,17 @@ import type { KuwaitMap, Place } from "./KuwaitMap";
  * land, to make it where you're going (the mini map then shows the way) or to go there at once. On a
  * controller, the D-pad picks a place, A goes there and X makes it where you're going.
  */
+/** the furthest out the map zooms, metres a pixel (the whole country in view) */
+const MAX_SCALE = 90;
+
 export class MapScreen {
   private readonly el: HTMLDivElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly list: HTMLDivElement;
   private readonly note: HTMLDivElement;
   private readonly picture: CanvasImageSource;
+  /** Kuwait City's own ground, drawn finer over its square (in the same colours, so no edge shows) */
+  private readonly detail: { map: KuwaitMap; picture: CanvasImageSource | null } | null;
   open = false;
   /** the centre of the view (world x, z) and metres per screen pixel */
   private cx = 0;
@@ -30,7 +35,7 @@ export class MapScreen {
   onDestination?: (d: { x: number; z: number; name: string } | null) => void;
   private readonly pop: HTMLDivElement;
 
-  constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void) {
+  constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void, city: KuwaitMap | null = null) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
     this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
@@ -41,7 +46,9 @@ export class MapScreen {
     this.pop = document.createElement("div");
     this.pop.className = "mappick";
     this.el.appendChild(this.pop);
-    this.picture = this.paint();
+    this.picture = this.paint(map, 2048);
+    // (painted the first time the map's opened: nothing more to do while the game starts)
+    this.detail = city ? { map: city, picture: null } : null;
     (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
     this.findAbroad();
     map.info.places.forEach((p, i) => {
@@ -71,7 +78,7 @@ export class MapScreen {
     this.canvas.addEventListener("wheel", e => {
       e.preventDefault();
       const [wx, wz] = this.toWorld(e.offsetX, e.offsetY);
-      this.scale = Math.min(16, Math.max(0.6, this.scale * Math.exp(e.deltaY * 0.0015)));
+      this.scale = Math.min(MAX_SCALE, Math.max(0.6, this.scale * Math.exp(e.deltaY * 0.0015)));
       const [ax, az] = this.toWorld(e.offsetX, e.offsetY);
       this.cx += wx - ax; this.cz += wz - az;
       this.draw();
@@ -86,10 +93,10 @@ export class MapScreen {
     if (this.open) {
       // (the mouse back, if the game had it: the map is clicked)
       if (document.pointerLockElement) document.exitPointerLock?.();
-      // the whole country in view (as on a satellite map), you on it
+      // where you are, and some 14 km round you (scroll out for the whole country)
       const h = Math.max(300, this.canvas.clientHeight), w = Math.max(300, this.canvas.clientWidth);
-      this.scale = Math.min(14, Math.max(4600 / h, 4900 / w));
-      this.cx = 380; this.cz = -230;
+      this.scale = Math.max(14000 / w, 9000 / h);
+      this.cx = this.you.x; this.cz = this.you.z;
       this.draw();
     }
   }
@@ -180,14 +187,16 @@ export class MapScreen {
   }
 
   /**
-   * The map's picture, from the game's own map: desert sand shaded by its rises (lit from the
+   * A map's picture, from the game's own ground: desert sand shaded by its rises (lit from the
    * north-west), paler beaches, the land over the borders a little greyer, and the sea from
-   * turquoise shallows to deep blue. Drawn at twice the grid's detail, the coast smoothed from its
-   * distance so it's a clean curve.
+   * turquoise shallows to deep blue, `W` pixels across its square. The coast is smoothed from its
+   * distance so it's a clean curve. (The colours come from the heights, the depths and the distance
+   * to the coast alone: the city's ground and the country's meet at the same ones, so drawn the same
+   * way they meet without an edge.)
    */
-  private paint(): HTMLCanvasElement {
-    const m = this.map, { x0, z0, sea } = m.info;
-    const W = 2048, px = m.size / W;
+  private paint(m: KuwaitMap, W: number): HTMLCanvasElement {
+    const { x0, z0, sea } = m.info;
+    const px = m.size / W;
     const c = document.createElement("canvas");
     c.width = c.height = W;
     const g = c.getContext("2d")!;
@@ -199,7 +208,9 @@ export class MapScreen {
       const d = m.coastAt(x, z), h = m.heightAt(x, z);
       // land: sand, lit by its slope, paler on the beach; greyer over the borders
       const e = 6;
-      const sx = (m.heightAt(x + e, z) - m.heightAt(x - e, z)) / (2 * e), sz = (m.heightAt(x, z + e) - m.heightAt(x, z - e)) / (2 * e);
+      // (the slope within the map's own square: the city's picture is drawn into the country's, and its edge mustn't read as a slope)
+      const xa = Math.max(x0, x - e), xb = Math.min(x0 + m.size, x + e), za = Math.max(z0, z - e), zb = Math.min(z0 + m.size, z + e);
+      const sx = (m.heightAt(xb, z) - m.heightAt(xa, z)) / (xb - xa), sz = (m.heightAt(x, zb) - m.heightAt(x, za)) / (zb - za);
       const light = Math.max(-1, Math.min(1, (sx + sz) * -9));
       let land = [222, 196, 150];
       land = mix(land, [205, 176, 128], ss(0, 9, h));
@@ -241,6 +252,10 @@ export class MapScreen {
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = "high";
     g.drawImage(this.picture, ax, ay, size / this.scale, size / this.scale);
+    if (this.detail) {
+      const m = this.detail.map, [dx, dy] = this.toScreen(m.info.x0, m.info.z0);
+      g.drawImage(this.detail.picture ??= this.paint(m, 1024), dx, dy, m.size / this.scale, m.size / this.scale);
+    }
     // the land borders: a soft dark line under a dashed white one
     const line = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, z], k) => { const [sx, sy] = this.toScreen(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.stroke(); };
     g.lineJoin = "round";
@@ -298,16 +313,18 @@ export class MapScreen {
     g.fillStyle = "#2f7df6"; g.strokeStyle = "#fff"; g.lineWidth = 2;
     g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.fill(); g.stroke();
     g.restore();
-    // scale bar
-    const bar = 500 / this.scale;
+    // scale bar: a round length, at least 60 pixels long
+    const metres = [100, 250, 500, 1000, 2500, 5000, 10000, 25000].find(m => m / this.scale >= 60) ?? 25000, bar = metres / this.scale;
+    const say = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
+    const label = `${say(metres)} in the game (${say(metres * i.shrink)} in Kuwait)`;
     g.fillStyle = "rgba(0,0,0,0.35)";
     g.fillRect(18, H - 46, bar + 4, 8);
     g.fillStyle = "rgba(255,255,255,0.95)";
     g.fillRect(20, H - 44, bar, 4);
     g.font = "600 12px system-ui, sans-serif";
     g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.5)";
-    g.strokeText(`500 m in the game (20 km in Kuwait)`, 20, H - 56);
-    g.fillText(`500 m in the game (20 km in Kuwait)`, 20, H - 56);
+    g.strokeText(label, 20, H - 56);
+    g.fillText(label, 20, H - 56);
     this.list.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === this.pick));
   }
 }

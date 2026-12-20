@@ -3,6 +3,7 @@ import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { caustics, makeWater } from "./water";
 import { lit } from "../env/shared";
 import { isleCoast, isleHeight, type Isle } from "./isles";
+import { EDGE_FADE, fbm, feather, inside, meetCountry, outside, surveyOf, toCityLevel, type Layout, type Seam, type Square, type Survey } from "./seam";
 
 /** A place marked on the map (a teleport spot). */
 export interface Place { name: string; x: number; z: number; note?: string }
@@ -60,11 +61,20 @@ export class KuwaitMap {
   private readonly seaCut = { value: 0 };
   /** how far each level of detail reaches, m */
   private readonly reach: number[];
+  /** the grid its ground's tones are laid on (the country's survey, for the city too), and whether it's toned as the desert (its gravel, salt flats and rock) */
+  private readonly tone: { x0: number; z0: number; cell: number; scale: number; rise: number };
+  private readonly desert: boolean;
+  /** (the city's ground) where it meets the country's grid: see seam */
+  seam: Seam | null = null;
 
-  private constructor(info: MapInfo, bin: ArrayBuffer, scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer, wild: boolean) {
+  private constructor(info: MapInfo, bin: ArrayBuffer, scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer, wild: boolean, country: Survey | null = null) {
     const lay = wild ? KuwaitMap.layout : null, S = lay?.scale ?? 1, R = lay?.rise ?? 1;
     this.wild = wild;
     this.survey = { x0: info.x0, z0: info.z0, cell: info.cell, scale: S, rise: R };
+    // (the city's ground is toned as the country's is, in the country's survey: one desert across both)
+    const own = !wild ? KuwaitMap.layout : null;
+    this.tone = own ? { x0: own.from[0] + (info.x0 - own.at[0]) / own.scale, z0: own.from[1] + (info.z0 - own.at[1]) / own.scale, cell: info.cell / own.scale, scale: own.scale, rise: own.rise } : this.survey;
+    this.desert = wild || !!own;
     if (lay) {
       // the survey, laid in the world: `from` goes to `at`, and everything else `scale` times as far from it
       const put = (x: number, z: number): [number, number] => [lay.at[0] + (x - lay.from[0]) * S, lay.at[1] + (z - lay.from[1]) * S];
@@ -103,6 +113,8 @@ export class KuwaitMap {
         this.solidAbove[k] = 0;
         solid[k] = this.height[k]!;
       }
+      // ... and its ground and sea floor meet the country's at that edge (see seam)
+      if (country) this.seam = meetCountry({ n, x0, z0, cell, sea, height: this.height, coast: this.coast, solid }, country);
     }
     if (wild) {
       // (whoever builds on the country can look at the survey now, and say where it wants its ground made ready)
@@ -122,10 +134,12 @@ export class KuwaitMap {
     scene.add(this.group);
     this.makeTerrain(renderer);
     // (the country's sea leaves the city's square out; the city's own sea keeps to it)
-    if (wild && KuwaitMap.inset) { this.seaCut.value = 1; this.seaHole.copy(this.hole); KuwaitMap.inset.seaHole.copy(this.hole); KuwaitMap.inset.seaCut.value = 2; }
+    if (wild && KuwaitMap.inset) { this.seaCut.value = 1; KuwaitMap.inset.seaHole.copy(this.seaHole); KuwaitMap.inset.seaCut.value = 2; }
     this.water = makeWater(this.height, this.coast, n, x0, z0, this.size, info.sea, this.seaHole, this.seaCut);
     this.group.add(this.water);
     world.addHeightField(solid, n, x0, z0, cell, { friction: 0.8 });
+    // (the city's ground near its edge takes the country's colours there, as the country draws them between its grid's points)
+    if (wild && KuwaitMap.inset) KuwaitMap.inset.toneLike(this);
     // each small island's own ground, finer than the grid's (see isles)
     if (wild) for (const s of KuwaitMap.isles) {
       const N = 64, half = s.r * 1.5, step = 2 * half / (N - 1), hs = new Float32Array(N * N);
@@ -162,7 +176,7 @@ export class KuwaitMap {
     };
     for (const [lx, lz, r] of [...KuwaitMap.level, ...KuwaitMap.pads]) disc(lx, lz, r);
     for (const c of KuwaitMap.corridors) for (const [x, z] of c.pts) disc(x, z, c.half + 60);
-    if (KuwaitMap.inset) { const c = KuwaitMap.inset; disc(c.info.x0 + c.size / 2, c.info.z0 + c.size / 2, c.size * 0.72); }
+    if (KuwaitMap.inset) { const c = KuwaitMap.inset; disc(c.info.x0 + c.size / 2, c.info.z0 + c.size / 2, c.size * 0.82); }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i, d = this.coast[k]! / S;
       if (d < 20 || this.solidAbove[k]) continue;
@@ -210,19 +224,34 @@ export class KuwaitMap {
       const j0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz) + m - z0) / cell));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) each(j * n + i, x0 + i * cell, z0 + j * cell);
     };
-    // the city: inside its square the ground and the shore are the city's own (and the physics
-    // has only the city's ground there); round it the country's ground comes up to meet its edge
+    // The city: inside its square the ground and the shore are the city's own (and the physics has
+    // the city's ground there, the country's well under it); along its edge the grid takes the
+    // ground the city's edge has (see seam), and round it the country's land comes down to the city's
+    // level, over a band of wandering width. The sea floor round it is the country's own (the city's
+    // goes down to meet it).
     const c = KuwaitMap.inset;
-    if (c) {
-      const cx0 = c.info.x0, cz0 = c.info.z0, cx1 = cx0 + c.size, cz1 = cz0 + c.size, band = 5 * cell;
-      this.hole.set(cx0, cz0, cx1, cz1);
-      box(cx0, cz0, cx1, cz1, band, (k, x, z) => {
-        const px = Math.min(cx1 - 1, Math.max(cx0 + 1, x)), pz = Math.min(cz1 - 1, Math.max(cz0 + 1, z)), out = Math.hypot(x - px, z - pz);
-        const w = 1 - sm(out, cell, band);
-        set(k, c.heightAt(px, pz), w);
-        this.coast[k] = this.coast[k]! + (c.coastAt(px, pz) - this.coast[k]!) * w;
+    const sq: Square | null = c ? [c.info.x0, c.info.z0, c.info.x0 + c.size, c.info.z0 + c.size] : null;
+    /** grid points the city decides (inside its square, or at its edge): the highways' beds leave them be */
+    const city = new Uint8Array(n * n);
+    if (c && sq) {
+      // (the sea's cut exactly at the edge, both seas drawn on the same rings; the ground's left out
+      // a little inside it, so the two grounds overlap there, as high as each other, and no crack shows between them)
+      this.seaHole.set(sq[0], sq[1], sq[2], sq[3]);
+      this.hole.set(sq[0] + 0.75, sq[1] + 0.75, sq[2] - 0.75, sq[3] - 0.75);
+      box(sq[0], sq[1], sq[2], sq[3], 1700, (k, x, z) => {
+        const seam = c.seam?.get(k), into = inside(sq, x, z);
+        if (seam || into > 0) {
+          const h = seam ? seam[0] : c.heightAt(x, z);
+          solid[k] = into > cell ? h - 8 : h;
+          this.height[k] = h;
+          this.coast[k] = seam ? seam[1] : c.coastAt(x, z);
+          this.solidAbove[k] = 0;
+          city[k] = 1;
+          return;
+        }
+        const w = feather(sq, x, z);
+        set(k, toCityLevel(this.height[k]!, w, sea), 1);
         if (w > 0.5 && this.solidAbove[k]) { this.solidAbove[k] = 0; solid[k] = this.height[k]!; }
-        if (x > cx0 + cell && x < cx1 - cell && z > cz0 + cell && z < cz1 - cell) solid[k] = sea - 60;
       });
     }
     // the highways' beds: the ground beside a road takes the road's own height (the ground along
@@ -230,10 +259,12 @@ export class KuwaitMap {
     const want = new Float32Array(n * n), got = new Float32Array(n * n);
     for (const r of KuwaitMap.corridors) {
       const hs = r.pts.map(([x, z]) => this.sample(this.height, x, z, sea)), m = hs.length;
-      const smooth = hs.map((_, i) => { let a = 0, q = 0; for (let j = Math.max(0, i - 8); j <= Math.min(m - 1, i + 8); j++) { a += hs[j]!; q++; } return Math.max(sea + 1.2, a / q); });
+      // (at least 1.2 m over the sea, but no higher than the city's own ground where it comes out of the city)
+      const floor = r.pts.map(([x, z]) => sea + (sq ? 1 + 0.2 * THREE.MathUtils.smoothstep(outside(sq, x, z), 0, 400) : 1.2));
+      const smooth = hs.map((_, i) => { let a = 0, q = 0; for (let j = Math.max(0, i - 8); j <= Math.min(m - 1, i + 8); j++) { a += hs[j]!; q++; } return Math.max(floor[i]!, a / q); });
       // (it starts and ends where it found the ground: at the city's edge, at a junction)
       const ends = Math.min(8, m >> 1);
-      for (let i = 0; i < ends; i++) { const t = i / ends; smooth[i] = Math.max(sea + 1.2, hs[0]!) * (1 - t) + smooth[i]! * t; smooth[m - 1 - i] = Math.max(sea + 1.2, hs[m - 1]!) * (1 - t) + smooth[m - 1 - i]! * t; }
+      for (let i = 0; i < ends; i++) { const t = i / ends; smooth[i] = Math.max(floor[0]!, hs[0]!) * (1 - t) + smooth[i]! * t; smooth[m - 1 - i] = Math.max(floor[m - 1]!, hs[m - 1]!) * (1 - t) + smooth[m - 1 - i]! * t; }
       r.ys = smooth;
       const inner = r.half + 0.75 * cell, outer = r.half + 3.5 * cell;
       for (let i = 1; i < m; i++) {
@@ -245,7 +276,7 @@ export class KuwaitMap {
         });
       }
     }
-    for (let k = 0; k < n * n; k++) if (got[k]! > 0 && !this.solidAbove[k]) {
+    for (let k = 0; k < n * n; k++) if (got[k]! > 0 && !this.solidAbove[k] && !city[k]) {
       // (banked up out of the shallows, the sea's edge moves out with it)
       if (this.height[k]! < sea + 0.3 && want[k]! > sea + 0.5 && got[k]! > 0.6) this.coast[k] = Math.max(this.coast[k]!, 12 * got[k]!);
       set(k, want[k]!, got[k]!);
@@ -265,7 +296,7 @@ export class KuwaitMap {
     for (const [px, pz, r] of KuwaitMap.pads) {
       const h = Math.max(sea + 1.2, this.sample(this.height, px, pz, sea));
       box(px, pz, px, pz, r + 3 * cell, (k, x, z) => {
-        if (this.solidAbove[k]) return;
+        if (this.solidAbove[k] || city[k]) return;
         set(k, h, (1 - sm(Math.hypot(x - px, z - pz), r + 0.5 * cell, r + 3 * cell)) * sm(this.coast[k]!, 0, 2 * cell) * (1 - got[k]!));
       });
     }
@@ -284,7 +315,7 @@ export class KuwaitMap {
    * How the country's survey is laid in the world (set before loading): its point `from` lies at
    * `at`, everything `scale` times as far from it as surveyed, and `rise` times as high over the sea.
    */
-  static layout: { scale: number; rise: number; from: [number, number]; at: [number, number] } | null = null;
+  static layout: Layout | null = null;
   /** Islands too small for the survey's grid (see isles), set before loading. */
   static isles: Isle[] = [];
   /** Called with the country's survey read but its ground not yet shaped: the moment to fill `level`, `pads` and `corridors`. */
@@ -302,17 +333,38 @@ export class KuwaitMap {
 
   /** Load a map: "kuwait" (the country) or "city-ground" (Kuwait City's own area). */
   static async load(scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer, name = "kuwait"): Promise<KuwaitMap | null> {
-    const base = `${import.meta.env.BASE_URL}assets/maps/`;
     try {
-      const [info, bin] = await Promise.all([
-        fetch(`${base}${name}.json`).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() as Promise<MapInfo>; }),
-        fetch(`${base}${name}.bin`).then(r => r.arrayBuffer()),
-      ]);
-      return new KuwaitMap(info, bin, scene, world, renderer, name === "kuwait");
+      const [info, bin] = await KuwaitMap.fetch(name);
+      // (the city's ground is made to meet the country's, laid round it: it reads the country's survey too)
+      const lay = KuwaitMap.layout, country = name === "kuwait" || !lay ? null : await KuwaitMap.fetch("kuwait").then(([i, b]) => surveyOf(i, b, lay), () => null);
+      const map = KuwaitMap.make(info, bin, scene, world, renderer, name, country);
+      KuwaitMap.fetched.delete(name);
+      return map;
     } catch (e) {
       console.warn(`no ${name} map`, e);
       return null;
     }
+  }
+
+  /** A map from its files' contents (as `load` reads them), with the country's survey laid round it for the city's ground. */
+  static make(info: MapInfo, bin: ArrayBuffer, scene: THREE.Scene, world: PhysicsWorld, renderer: THREE.WebGLRenderer, name = "kuwait", country: Survey | null = null): KuwaitMap {
+    return new KuwaitMap(info, bin, scene, world, renderer, name === "kuwait", country);
+  }
+
+  /** each map's files, fetched once (the city's ground reads the country's survey before the country's built) */
+  private static readonly fetched = new Map<string, Promise<[MapInfo, ArrayBuffer]>>();
+  private static fetch(name: string): Promise<[MapInfo, ArrayBuffer]> {
+    let p = KuwaitMap.fetched.get(name);
+    if (!p) {
+      const base = `${import.meta.env.BASE_URL}assets/maps/`;
+      p = Promise.all([
+        fetch(`${base}${name}.json`).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() as Promise<MapInfo>; }),
+        fetch(`${base}${name}.bin`).then(r => r.arrayBuffer()),
+      ]);
+      KuwaitMap.fetched.set(name, p);
+      p.catch(() => KuwaitMap.fetched.delete(name));
+    }
+    return p;
   }
 
   /** Whether this area is drawn. */
@@ -362,10 +414,11 @@ export class KuwaitMap {
   private sample(a: Float32Array, x: number, z: number, outside: number): number {
     const { n, x0, z0, cell } = this.info;
     const fx = (x - x0) / cell, fz = (z - z0) / cell;
-    if (fx < 0 || fz < 0 || fx >= n - 1 || fz >= n - 1) return outside;
-    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    if (fx < 0 || fz < 0 || fx > n - 1 || fz > n - 1) return outside;
+    const i = Math.min(n - 2, Math.floor(fx)), j = Math.min(n - 2, Math.floor(fz)), u = fx - i, v = fz - j;
     const k = j * n + i, p = a[k]!, q = a[k + 1]!, r = a[k + n]!, t = a[k + n + 1]!;
-    return u + v <= 1 ? p + (q - p) * u + (r - p) * v : t + (r - t) * (1 - u) + (q - t) * (1 - v);
+    // (each cell's two triangles meet along its diagonal from (i, j) to (i + 1, j + 1), as the physics' height field has them)
+    return u >= v ? p + (q - p) * u + (t - q) * v : p + (r - p) * v + (t - r) * u;
   }
 
   /**
@@ -503,9 +556,9 @@ export class KuwaitMap {
       beach = new THREE.Color("#ecdcb8"), wet = new THREE.Color("#a38a66"), under = new THREE.Color("#c4ab80");
     const gravel = new THREE.Color("#b29a78"), gravelDark = new THREE.Color("#9d8769"), dune = new THREE.Color("#ecd6a6"), rock = new THREE.Color("#9a7d5d"),
       rockDark = new THREE.Color("#7d654c"), crust = new THREE.Color("#e8e2d4"), mud = new THREE.Color("#a58d6c");
-    const c = new THREE.Color(), sm = THREE.MathUtils.smoothstep, wild = this.wild;
+    const c = new THREE.Color(), sm = THREE.MathUtils.smoothstep, wild = this.desert;
     // (the tones are laid in the survey's own metres, so they keep their size against the grid)
-    const sv = this.survey, S = sv.scale, R = sv.rise;
+    const sv = this.tone, S = sv.scale, R = sv.rise;
     void x0; void z0; void cell;
     this.biome = new Float32Array(n * n * 2);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -540,6 +593,41 @@ export class KuwaitMap {
     return out;
   }
 
+  /**
+   * (the city's ground) Near its edge, its colours (and its gravel's and salt's) fade into the
+   * country's, as the country draws them there: the country's are coarser (a colour every 71 m,
+   * blended between), and the shore's tones change quickly, so even toned alike the two would
+   * differ at the edge. The chunks it touches are made again.
+   */
+  private toneLike(country: KuwaitMap): void {
+    const { n, x0, z0, cell } = this.info, sq: Square = [x0, z0, x0 + this.size, z0 + this.size];
+    const ci = country.info, C = ci.cell, N = ci.n, sm = THREE.MathUtils.smoothstep;
+    const at = (a: Float32Array, stride: number, q: number, x: number, z: number): number => {
+      const fx = (x - ci.x0) / C, fz = (z - ci.z0) / C, i = Math.min(N - 2, Math.floor(fx)), j = Math.min(N - 2, Math.floor(fz)), u = fx - i, v = fz - j, k = j * N + i;
+      const p = a[k * stride + q]!, r = a[(k + N) * stride + q]!, qq = a[(k + 1) * stride + q]!, t = a[(k + N + 1) * stride + q]!;
+      return u >= v ? p + (qq - p) * u + (t - qq) * v : p + (r - p) * v + (t - r) * u;
+    };
+    const touched = new Set<number>(), per = Math.ceil((n - 1) / CHUNK);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = x0 + i * cell, z = z0 + j * cell, u = inside(sq, x, z);
+      if (u >= EDGE_FADE + C) continue;
+      const k = j * n + i, e = 1 - sm(u, 2 * C, EDGE_FADE + C);
+      for (let q = 0; q < 3; q++) this.colours[k * 3 + q] = this.colours[k * 3 + q]! + (at(country.colours, 3, q, x, z) - this.colours[k * 3 + q]!) * e;
+      for (let q = 0; q < 2; q++) this.biome[k * 2 + q] = this.biome[k * 2 + q]! + (at(country.biome, 2, q, x, z) - this.biome[k * 2 + q]!) * e;
+      touched.add(Math.min(per - 1, Math.floor(j / CHUNK)) * per + Math.min(per - 1, Math.floor(i / CHUNK)));
+      // (a point on a chunk's edge is in the chunk before it too)
+      if (i % CHUNK === 0 && i > 0) touched.add(Math.min(per - 1, Math.floor(j / CHUNK)) * per + i / CHUNK - 1);
+      if (j % CHUNK === 0 && j > 0) touched.add((j / CHUNK - 1) * per + Math.min(per - 1, Math.floor(i / CHUNK)));
+      if (i % CHUNK === 0 && i > 0 && j % CHUNK === 0 && j > 0) touched.add((j / CHUNK - 1) * per + i / CHUNK - 1);
+    }
+    for (const c of this.chunks) {
+      if (!touched.has(c.j * per + c.i)) continue;
+      for (const g of c.geos) g?.dispose();
+      c.geos = [];
+      c.mesh.geometry = c.geos[c.lod] = this.chunkGeometry(c.i, c.j, 1 << c.lod);
+    }
+  }
+
   /** One chunk of ground at one level of detail (every `step`th vertex), with skirts round its edge
    * so the gaps where it meets a chunk at a different level don't show. */
   private chunkGeometry(ci: number, cj: number, step: number): THREE.BufferGeometry {
@@ -568,8 +656,9 @@ export class KuwaitMap {
     for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) put(b * W + a, cols[a]!, rows[b]!, 0);
     const idx: number[] = [];
     for (let b = 0; b < H - 1; b++) for (let a = 0; a < W - 1; a++) {
+      // (split along the diagonal the physics' height field splits it along, so the ground you see is the ground you stand on)
       const p = b * W + a, q = p + 1, r = p + W, s = r + 1;
-      idx.push(p, r, q, q, r, s);
+      idx.push(p, r, s, p, s, q);
     }
     // the skirt: the edge's vertices again, dropped a few metres, joined to the edge
     const edge: number[] = [];
@@ -597,13 +686,3 @@ export class KuwaitMap {
     return g;
   }
 }
-
-function hash(i: number, j: number): number { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); }
-function noise(x: number, z: number): number {
-  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
-  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
-  const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-/** smooth noise, 0 … 1 */
-function fbm(x: number, z: number): number { return 0.55 * noise(x, z) + 0.3 * noise(x * 2.1 + 5, z * 2.1 + 9) + 0.15 * noise(x * 4.3 + 17, z * 4.3 + 3); }

@@ -37,7 +37,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
     time: { value: 0 },
     hole: { value: null }, cut: { value: 0 },
     ground: { value: null }, coast: { value: null }, normalMap: { value: null }, foamTex: { value: null },
-    gridMin: { value: new THREE.Vector2(x0, z0) }, gridSize: { value: size },
+    gridMin: { value: new THREE.Vector2(x0, z0) }, gridSize: { value: size }, gridN: { value: n },
     sea: { value: sea },
     sunDir: { value: SKY.sun.clone() }, sunColor: { value: srgb(1, 0.96, 0.88).multiplyScalar(1.35) },
     skyTop: { value: SKY.top.clone() }, skyHorizon: { value: SKY.horizon.clone() },
@@ -61,13 +61,15 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   uniforms.foamTex!.value = waterTexture("foam-noise.png");
 
   const common = /* glsl */ `
-    uniform float time, gridSize, sea;
+    uniform float time, gridSize, gridN, sea;
     uniform sampler2D ground, coast;
     uniform vec2 gridMin;
+    // (the grid's points are the texture's texel centres: the first at half a texel in, the last half a texel from the end)
+    vec2 gridUv(vec2 uv) { return uv * ((gridN - 1.0) / gridN) + 0.5 / gridN; }
     float seaDepthAt(vec2 xz) {
       vec2 uv = (xz - gridMin) / gridSize;
       bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
-      return inGrid ? max(0.0, sea - texture2D(ground, uv).r) : 20.0;
+      return inGrid ? max(0.0, sea - texture2D(ground, gridUv(uv)).r) : 20.0;
     }`;
   const shader = {
     vertexShader: /* glsl */ `
@@ -148,7 +150,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
         float depth = seaDepthAt(vWorld.xz);
         // metres out from the coast (the coast grid is negative at sea)
-        float offshore = inGrid ? -texture2D(coast, uv).r : 3000.0;
+        float offshore = inGrid ? -texture2D(coast, gridUv(uv)).r : 3000.0;
         float dist = length(vWorld - cameraPosition);
         vec3 V = normalize(cameraPosition - vWorld);
         vec3 N = ripples(vWorld, normalize(vNormalW), 0.5);
