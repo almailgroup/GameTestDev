@@ -79,8 +79,8 @@ export interface BoardSample {
   seatedFeet: number;
   /** the door, 0 shut … 1 open */
   door: number;
-  /** what the hands hold, 0 … 1 each: the outside handle, the inside grip, the wheel (or bars) */
-  hands: { lOut: number; lIn: number; lWheel: number; rOut: number; rWheel: number };
+  /** what the hands hold, 0 … 1 each: the outside handle, the inside grip, the wheel (or bars); and the right on someone in the seat (taking a car: the caller says where they are) */
+  hands: { lOut: number; lIn: number; lWheel: number; rOut: number; rWheel: number; rGrab: number };
   /** bending to get under the roof, and sitting (the seated pose), 0 … 1 */
   duck: number;
   sit: number;
@@ -207,7 +207,7 @@ export function newSample(): BoardSample {
   return {
     phase: "", body: new THREE.Vector3(), yaw: 0, hip: new THREE.Vector3(), hipW: 0,
     foot: [new THREE.Vector3(), new THREE.Vector3()], seatedFeet: 0, door: 0,
-    hands: { lOut: 0, lIn: 0, lWheel: 0, rOut: 0, rWheel: 0 }, duck: 0, sit: 0,
+    hands: { lOut: 0, lIn: 0, lWheel: 0, rOut: 0, rWheel: 0, rGrab: 0 }, duck: 0, sit: 0,
   };
 }
 
@@ -240,6 +240,7 @@ function script(way: BoardWay, style: BoardStyle, phases: BoardPhase[], tr: Trac
       h.lWheel = tr.lWheel.at(time, tmp)[0]!;
       h.rOut = tr.rOut.at(time, tmp)[0]!;
       h.rWheel = tr.rWheel.at(time, tmp)[0]!;
+      h.rGrab = 0;
       s.duck = tr.duck.at(time, tmp)[0]!;
       s.sit = tr.sit.at(time, tmp)[0]!;
       return s;
@@ -548,4 +549,84 @@ function shortScript(cabin: Cabin, way: BoardWay, p: Person, from?: Start): Boar
 export function seatedScript(cabin: Cabin, p: Person): BoardScript {
   const tr = seatedTracks(cabin, p);
   return script("in", cabin.style, [{ name: "seated", start: 0, end: 0.01 }], tr, { at: [cabin.side + 0.6, 0, cabin.hip[2]], yaw: 0 });
+}
+
+// ---- taking a car from its driver ------------------------------------------------------------------
+
+/** Taking a car: the door's open this far into getting in (`doorIn`), and the driver is pulled out for this long, s. */
+export const JACK = { open: 1.3, pull: 1.35 };
+
+/**
+ * Pulled out of the driver's seat by someone at the open door: hands torn off the wheel, hauled
+ * round and up out of the seat (legs over the sill, ducking under the frame), then sent stumbling
+ * out and away from the car, off balance. (Where it ends, the body is let go to its physics: it
+ * staggers on or falls.) Cars only; anything else, the ordinary getting out.
+ */
+export function pulledOutScript(cabin: Cabin, p: Person): BoardScript {
+  if (cabin.style !== "door" || !cabin.door) return boardingScript(cabin, "out", p);
+  const s = doorSpots(cabin), hip = cabin.hip, side = cabin.side;
+  const tr = seatedTracks(cabin, p);
+  const over = cabin.sill + p.ankle + 0.1;
+  const exitYaw = 1.35, landYaw = 1.8;
+  const land: [number, number] = [side + 1.35, hip[2] - 0.05];
+  const mid: [number, number] = [(s.entry[0] + land[0]) / 2, (s.entry[1] + land[1]) / 2 + 0.05];
+  // torn off the wheel
+  tr.lWheel.add(0, 1).add(0.18, 0);
+  tr.rWheel.add(0, 1).add(0.14, 0);
+  // hauled round to the door and up out of the seat, then thrown on out past it
+  tr.yaw.add(0.06, 0, true).add(0.45, 0.85).add(0.8, exitYaw).add(1.45, landYaw);
+  tr.hip.add(0.08, hip, true).add(0.42, [side - 0.06, hip[1] + 0.14, hip[2] + 0.06]).add(0.78, standHip(p, ...s.entry), true);
+  tr.hipW.add(0.58, 1).add(0.82, 0);
+  tr.sit.add(0.1, 1).add(0.66, 0);
+  tr.seatedFeet.add(0.08, 1).add(0.36, 0);
+  tr.duck.add(0.1, 0).add(0.38, 1).add(0.8, 0.25).add(1.15, 0.5).add(1.5, 0.35);
+  tr.body.add(0.42, s.entry, true).add(0.82, s.entry).add(1.12, mid).add(1.5, land, true);
+  tr.feet[0].step(0.2, 0.56, plant(p, s.entry[0] + 0.12, s.entry[1] + 0.1, 0.8, 1), over)
+    .step(0.9, 1.14, plant(p, ...mid, exitYaw + 0.2, 1))
+    .step(1.3, 1.5, plant(p, ...land, landYaw, 1, 0, 0.05));
+  tr.feet[1].step(0.22, 0.4, [hip[0] - 0.04, cabin.feet[1] + p.ankle + 0.02, hip[2] + (cabin.feet[2] - hip[2]) * 0.55])
+    .step(0.42, 0.8, plant(p, s.entry[0] - 0.05, s.entry[1] - 0.12, exitYaw, -1), over)
+    .step(1.08, 1.34, plant(p, ...land, landYaw, -1, 0, -0.1));
+  const phases = [{ name: "grabbed", start: 0, end: 0.3 }, { name: "hauled", start: 0.3, end: 0.85 }, { name: "thrown", start: 0.85, end: 1.5 }];
+  return script("out", "door", phases, tr, { at: [land[0], 0, land[1]], yaw: landYaw });
+}
+
+/**
+ * Taking a car from its driver: getting in by the door (as `boardingScript`), with a pause once the
+ * door's open (`JACK.open`): "pull", `JACK.pull` s, the left hand holding the door, the body turned
+ * to the opening, the right hand reaching in for the driver (`hands.rGrab`; where they are, the
+ * caller says: they're being pulled out meanwhile, `pulledOutScript`) and letting go as they're sent
+ * on out. Then in as ever: step in, sit, shut the door, hands to the wheel. Not a car: just getting in.
+ */
+export function jackScript(cabin: Cabin, p: Person, from: Start): BoardScript {
+  const base = boardingScript(cabin, "in", p, from);
+  if (base.style !== "door" || !cabin.door) return base;
+  const T0 = JACK.open, P = JACK.pull, total = base.total + P;
+  const phases: BoardPhase[] = [];
+  for (const ph of base.phases) {
+    if (ph.end <= T0 + 1e-9) phases.push({ ...ph });
+    else {
+      if (!phases.some(q => q.name === "pull")) phases.push({ name: "pull", start: T0, end: T0 + P });
+      phases.push({ name: ph.name, start: Math.max(ph.start, T0) + P, end: ph.end + P });
+    }
+  }
+  const sp = doorSpots(cabin), turn = THREE.MathUtils.clamp(unwrap(face(sp.back[0], sp.back[1], sp.entry[0], sp.entry[1]), sp.yawBack) - sp.yawBack, -0.6, 0.6);
+  return {
+    way: "in", style: base.style, total, phases, outside: base.outside,
+    sample(t: number, out = newSample()): BoardSample {
+      const time = THREE.MathUtils.clamp(t, 0, total);
+      let s: BoardSample;
+      if (time < T0) s = base.sample(time, out);
+      else if (time < T0 + P) {
+        s = base.sample(T0, out);
+        const u = (time - T0) / P;
+        s.phase = "pull";
+        // (reaching in, holding on while they come, letting go as they're thrown on out)
+        s.hands.rGrab = u < 0.7 ? ease(u / 0.2) : 1 - ease((u - 0.7) / 0.16);
+        s.yaw += turn * ease(u / 0.25) * (1 - ease((u - 0.78) / 0.22));
+      } else s = base.sample(time - P, out);
+      if (t >= total) s.phase = "done";
+      return s;
+    },
+  };
 }

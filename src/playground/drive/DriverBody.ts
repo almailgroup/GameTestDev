@@ -147,6 +147,9 @@ export class DriverBody {
   private readonly tmp = { left: new THREE.Vector3(), right: new THREE.Vector3() };
   private readonly grip = [new THREE.Vector3(), new THREE.Vector3()];
 
+  /** where the right hand takes hold of someone (`hands.rGrab`: taking a car from its driver), in the world; set before `pose` */
+  grabAt: THREE.Vector3 | null = null;
+
   constructor(readonly c: Character) {}
 
   /** Note which way the head faces (call with the body standing, facing its root's forward). */
@@ -293,6 +296,7 @@ export class DriverBody {
       if (pivot && parts.handleOut && wOut > 0.001) targets.push(this.handle(parts.handleOut, pivot, rm, wOut, false));
       if (pivot && parts.gripIn && wIn > 0.001) targets.push(this.handle(parts.gripIn, pivot, rm, wIn, true));
       if (wWheel > 0.001) targets.push(this.rim(rig, this.grip[i]!, rm, wWheel, cabin.style === "straddle"));
+      if (i === 1 && hs.rGrab > 0.001 && this.grabAt) targets.push(this.collar(this.grabAt, arm.a, hs.rGrab));
       const wsum = targets.reduce((a, t) => a + t.w, 0);
       if (wsum <= 0.001) continue;
       const at = new THREE.Vector3(), fingers = new THREE.Vector3(), palm = new THREE.Vector3();
@@ -343,6 +347,9 @@ export class DriverBody {
         want = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, drive?.look ?? 0).applyQuaternion(carQ);
         want.y = 0;
         k = 0.85;
+      } else if (this.grabAt && hs.rGrab > 0.2) {
+        want = this.grabAt.clone().sub(head.getWorldPosition(V));
+        k = 0.7 * hs.rGrab;
       } else if (pivot && parts.handleOut && (hs.lOut > 0.2 || hs.rOut > 0.2)) {
         want = this.handle(parts.handleOut, pivot, rm, 1, false).at.sub(head.getWorldPosition(V));
         k = 0.55 * Math.max(hs.lOut, hs.rOut);
@@ -371,6 +378,16 @@ export class DriverBody {
     const fingers = n.clone().multiplyScalar(inside ? 1 : -1).addScaledVector(up, -0.25).normalize();
     const palm = up.clone().multiplyScalar(inside ? -0.2 : 1).addScaledVector(n, inside ? -1 : 0.25).normalize();
     return { w, at, fingers, palm };
+  }
+
+  /** a fistful of someone's clothes at `at` (world), reached for from the shoulder: the fingers on in, the palm down */
+  private collar(at: THREE.Vector3, shoulder: THREE.Bone, w: number) {
+    const from = shoulder.getWorldPosition(new THREE.Vector3());
+    const fingers = at.clone().sub(from).setY(0);
+    if (fingers.lengthSq() < 1e-6) fingers.set(0, 0, 1);
+    fingers.normalize().setY(-0.35).normalize();
+    const palm = new THREE.Vector3(0, -1, 0).addScaledVector(fingers, 0.3).normalize();
+    return { w, at: at.clone(), fingers, palm };
   }
 
   /** a hold on the steering wheel's rim (or a quad's bar): the grip point (vehicle frame) as a hand target */

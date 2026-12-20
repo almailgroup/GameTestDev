@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Kit, rng, type KitSolid } from "../../kit/Kit";
+import { Clearance, limitSign, speedLimit, type RoadSignId } from "../../kit/roadSigns";
 import * as props from "../../kit/lib/props";
 import * as homes from "../../kit/lib/homes";
 import * as shops from "../../kit/lib/commerce";
@@ -77,6 +78,11 @@ export class Country {
   private readonly taken = new Map<string, Lot[]>();
   private readonly streets: Street[] = [];
   private readonly cars = VEHICLES.filter(v => ["suv", "pickup", "sedan", "van"].includes(v.name));
+  /** the room the furniture takes beside the roads, and the road signs, put up last of all (see roadSign) */
+  private readonly room = new Clearance();
+  private readonly signing: (() => void)[] = [];
+  /** every road-sign post: where it stands, the way its front faces, and its signs (front, then back) */
+  readonly signPosts: { x: number; z: number; yaw: number; signs: RoadSignId[] }[] = [];
 
   constructor(scene: THREE.Scene, private readonly plan: Plan, private readonly ground: (x: number, z: number) => number,
     private readonly land: (x: number, z: number, margin: number) => boolean, world: PhysicsWorld, keep = false, sites: CountrySite[] = []) {
@@ -108,6 +114,9 @@ export class Country {
     for (const t of plan.towns) this.town(t);
     for (const b of plan.borders) this.borderPost(b);
     this.roadside();
+    this.streets.forEach((s, i) => this.streetSigns(s, plan.ways.length + i));
+    for (const f of this.signing) f();
+    this.signing.length = 0;
 
     scene.add(this.kit.build());
     scene.add(this.drape.build());
@@ -230,6 +239,25 @@ export class Country {
     const p = nearest(this.roads[near.road]!.pts, x, z);
     return Math.atan2(p.x - x, p.z - z);
   }
+  /**
+   * A post of road signs beside a road, `u` metres to the right of it at `s` along it: its signs face
+   * back along the road (`face` 1, to the traffic going along its points) or along it (−1); `rear`
+   * on its back. Only on land, off every road's asphalt but the one whose median it's on (`median`),
+   * clear of every lot and of the furniture; whether it went up.
+   */
+  private roadSign(pts: P2[], len: number[], s: number, u: number, face: 1 | -1, signs: RoadSignId[], o: { rear?: (RoadSignId | null)[]; scale?: number; clear?: number; median?: number } = {}): boolean {
+    const total = len[len.length - 1]!;
+    if (s < 4 || s > total - 4) return false;
+    const [x, z, dx, dz] = this.beside(pts, len, s, u), r = 0.45 * (o.scale ?? 1);
+    if (this.grid.on(x, z, 0.6, o.median ?? -1) >= 0 || !this.land(x, z, 1) || !this.room.clear(x, z, r)) return false;
+    const cx = Math.floor(x / 100), cz = Math.floor(z / 100);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) for (const l of this.taken.get(`${i},${j}`) ?? []) if (this.inside({ ...l, w: l.w + 2 * r, d: l.d + 2 * r }, x, z)) return false;
+    this.room.mark(x, z, r);
+    const k = this.kit;
+    this.at(x, z, -dx * face, -dz * face, () => { k.lod((o.scale ?? 1) > 1.1 ? 1 : 2); props.signPost(k, signs, o); });
+    this.signPosts.push({ x, z, yaw: Math.atan2(-dx * face, -dz * face), signs: [...signs, ...(o.rear ?? []).filter((r): r is RoadSignId => !!r)] });
+    return true;
+  }
 
   // ---- people --------------------------------------------------------------------------------------
 
@@ -325,7 +353,9 @@ export class Country {
         const [x, z, dx, dz] = this.beside(w.pts, len, s, dir * -(h / 6 + 1.2));
         this.uArrow(x, z, dx * dir, dz * dir);
         const [mx, mz] = this.beside(w.pts, len, u.s - dir * 9.5, 0);
-        this.at(mx, mz, -dx * dir, -dz * dir, () => { k.lod(2); props.streetSign(k, { ar: "دوران", en: "U-TURN", style: "street", bg: "#1d4f9c" }, "blue"); });
+        this.at(mx, mz, -dx * dir, -dz * dir, () => props.uTurnSign(k, 1.6));
+        this.room.mark(mx, mz, 0.7);
+        this.signPosts.push({ x: mx, z: mz, yaw: Math.atan2(-dx * dir, -dz * dir), signs: ["u-turn", "keep-right"] });
       }
     }
     // down the median: lamps, and between them a barrier (none where the median opens)
@@ -333,6 +363,7 @@ export class Country {
       if (medianSkip.some(([a, b]) => s > a - 6 && s < b + 6)) continue;
       const [x, z, dx, dz] = along(w.pts, len, s), y = this.ground(x, z);
       this.at(x, z, dx, dz, () => { k.lod(1); props.highwayLamp(k); });
+      this.room.mark(x, z, 0.5);
       this.lamps.push([x - dz * 2.5, y + 11.4, z + dx * 2.5], [x + dz * 2.5, y + 11.4, z - dx * 2.5]);
       for (const piece of [0, 1]) {
         const a = s + 2 + piece * 30, b = a + 28;
@@ -362,6 +393,7 @@ export class Country {
       if (this.grid.on(x - dz * (h + 2.5), z + dx * (h + 2.5), 0, i) >= 0 || this.grid.on(x + dz * (h + 2.5), z - dx * (h + 2.5), 0, i) >= 0) return;
       // (facing the traffic coming at it)
       this.at(x, z, -dx * dir, -dz * dir, () => props.gantry(k, h * 2 + 5, panels));
+      for (const u of [-h - 2.5, h + 2.5]) this.room.mark(x - dz * u, z + dx * u, 1.1);
     };
     for (const m of meets) {
       if (m.track || m.end) continue;
@@ -374,7 +406,91 @@ export class Country {
     // speed cameras now and then, on the right-hand shoulder
     for (let s = 2200; s < total - 400; s += 3600 + rnd() * 1200) {
       const dir = rnd() < 0.5 ? -1 : 1, [x, z, dx, dz] = this.beside(w.pts, len, s, dir * (h + 3.5));
-      if (this.grid.on(x, z, 1, i) < 0) this.at(x, z, -dx * dir, -dz * dir, () => { k.lod(1); props.speedCamera(k); });
+      if (this.grid.on(x, z, 1, i) < 0) { this.at(x, z, -dx * dir, -dz * dir, () => { k.lod(1); props.speedCamera(k); }); this.room.mark(x, z, 0.7); }
+    }
+    this.signing.push(() => this.roadSigns(w, i, meets));
+  }
+
+  /**
+   * A highway's or a two-lane road's signs (t: the way the traffic's going, 1 along the road's
+   * points; its signs stand on its right shoulder, facing it). Its limit on the way out of each
+   * junction and every 3 km or so (120 on a highway, 80 on a two-lane road), and through each town
+   * on it, from its first houses to its last, the town's (80, 60); on the way up to a junction, what
+   * it is (crossroads, a road in from the left or the right, lights); on a divided road, "keep right"
+   * on the median's nose past each junction, with "no U-turn" on its back to the traffic coming up to
+   * the junction (it turns back at the median's openings); camels now and then out in the desert;
+   * and on a highway out of the city, "motorway".
+   */
+  private roadSigns(w: Way, i: number, meets: { s: number; o: number; track: boolean; end: boolean }[]): void {
+    const len = lens(w.pts), total = len[len.length - 1]!, h = w.half, hw = w.kind === "highway";
+    const big = hw ? 1.6 : 1.33, off = h + (hw ? 2.4 : 1.8);
+    const open = speedLimit({ kind: hw ? "highway" : "country-main" });
+    const towns = this.plan.towns.filter(t => t.way === i);
+    const inTown = (s: number, m: number) => towns.some(t => s > t.s0 - m && s < t.s1 + m);
+    const nearJunction = (s: number, m: number) => meets.some(j => !j.track && Math.abs(j.s - s) < j.o + m);
+    const side = (s: number, t: 1 | -1, signs: RoadSignId[]) => this.roadSign(w.pts, len, s, t * off, t, signs, { scale: big });
+    for (const m of meets) {
+      if (m.track) continue;
+      const j = this.plan.junctions.find(q => q.ways.includes(i) && Math.abs(q.s[q.ways.indexOf(i)]! - m.s) < 1);
+      for (const t of [-1, 1] as const) {
+        const out = m.s + t * (m.o + 60);
+        if (!inTown(out, 60) && !meets.some(o => o !== m && !o.track && Math.abs(o.s - out) < o.o + 30)) side(out, t, [limitSign(open)]);
+        // (what's ahead: only where this road carries on through the junction)
+        if (!j || m.end) continue;
+        const ahead = m.s - t * (m.o + (hw ? 260 : 150));
+        if (inTown(ahead, 0) || meets.some(o => o !== m && !o.track && Math.abs(o.s - ahead) < o.o + 40)) continue;
+        let warn: RoadSignId = "warn-crossroads";
+        if (j.signal) warn = "warn-signals";
+        else if (j.tee) {
+          const k = j.ways.indexOf(i), other = this.plan.ways[j.ways[1 - k]!]!, ol = lens(other.pts), so = j.s[1 - k]!;
+          const [px, pz] = along(other.pts, ol, so < 2 ? Math.min(30, ol[ol.length - 1]!) : so - 30);
+          const [, , dx, dz] = along(w.pts, len, m.s);
+          // (to the right of the traffic going t: (-dz, dx) t)
+          warn = ((px - j.x) * -dz + (pz - j.z) * dx) * t > 0 ? "warn-side-right" : "warn-side-left";
+        }
+        side(ahead, t, [warn]);
+      }
+      // the median's nose past the junction, either way
+      if (w.median) for (const t of [-1, 1] as const) this.roadSign(w.pts, len, m.s + t * (m.o + 6.9), 0, t, ["keep-right"], { rear: ["no-u-turn"], clear: 1.2, median: i, scale: 1.2 });
+    }
+    for (let s = 1500; s < total - 800; s += 3000) for (const t of [-1, 1] as const) {
+      const at = s + t * 40;
+      if (!inTown(at, 300) && !nearJunction(at, 200)) side(at, t, [limitSign(open)]);
+    }
+    // through the towns
+    for (const tw of towns) {
+      const inside = speedLimit({ kind: "town", highway: hw });
+      for (const t of [-1, 1] as const) {
+        const into = t > 0 ? tw.s0 - 30 : tw.s1 + 30, past = t > 0 ? tw.s1 + 70 : tw.s0 - 70;
+        if (!nearJunction(into, 20)) side(into, t, [limitSign(inside)]);
+        if (!nearJunction(past, 20)) side(past, t, [limitSign(open)]);
+      }
+    }
+    if (hw) for (let s = 5200, n = 0; s < total - 2000; s += 6800, n++) {
+      const t: 1 | -1 = n % 2 ? -1 : 1;
+      if (!inTown(s, 800) && !nearJunction(s, 400)) side(s, t, ["warn-animals"]);
+    }
+    if (hw && w.a === "city") side(140, 1, ["motorway"]);
+    if (hw && w.b === "city") side(total - 140, -1, ["motorway"]);
+  }
+
+  /**
+   * A town's street's signs: where a side street comes out onto the main road, "give way" (and into
+   * it, the limit, 45, and "no through road" where it ends in a turning circle); a back street,
+   * "stop" at each end, where it meets a side street.
+   */
+  private streetSigns(st: Street, id: number): void {
+    const len = lens(st.pts), total = len[len.length - 1]!, u = st.half + 1.3;
+    if (st.tier === undefined) {
+      if (!st.ends[0]) return;
+      const p = st.pts[0]!, main = this.grid.on(p[0], p[1], 0.5, id);
+      if (main < 0) return;
+      const mh = this.roads[main]!.width / 2;
+      this.roadSign(st.pts, len, mh + 4.5, -u, -1, ["give-way"]);
+      this.roadSign(st.pts, len, mh + 9, u, 1, st.ends[1] ? ["speed-45"] : ["speed-45", "no-through-road"]);
+    } else {
+      this.roadSign(st.pts, len, 7, -u, -1, ["stop"]);
+      this.roadSign(st.pts, len, total - 7, u, 1, ["stop"]);
     }
   }
 
@@ -394,6 +510,7 @@ export class Country {
   private mainRoad(w: Way, i: number): void {
     const d = this.drape, h = w.half, total = lens(w.pts).pop()!;
     const meets = this.meets(i);
+    this.signing.push(() => this.roadSigns(w, i, meets));
     d.ribbon(w.pts, h * 2, L_ROAD, ASPHALT);
     for (const side of [-1, 1]) d.ribbon(w.pts, 5, L_SAND, GRAVEL, side * (h + 2.5));
     const skip = meets.map(m => (m.track ? [m.s - 3.5, m.s + 3.5] : [m.s - m.o - 9, m.s + m.o + 9]) as [number, number]);
@@ -431,7 +548,7 @@ export class Country {
     }
     // its name at its mouth
     const [x, z, dx, dz] = this.beside(s.pts, len, Math.min(total, 9), s.half + 1.4);
-    if (this.grid.on(x, z, 0.8) < 0) this.at(x, z, dx, dz, () => { this.kit.lod(2); props.streetSign(this.kit, { ar: s.name.split("|")[0], en: s.name.split("|")[1], style: "street" }, "blue"); });
+    if (this.grid.on(x, z, 0.8) < 0) { this.at(x, z, dx, dz, () => { this.kit.lod(2); props.streetSign(this.kit, { ar: s.name.split("|")[0], en: s.name.split("|")[1], style: "street" }, "blue"); }); this.room.mark(x, z, 0.9); }
   }
 
   /** the causeway: spans on piers over the sea, then a ramp down onto the land */
@@ -493,6 +610,7 @@ export class Country {
           const px = lx + ldz * dir * (h + 1), pz = lz - ldx * dir * (h + 1);
           if (this.grid.on(px, pz, 0.5) >= 0) continue;
           this.at(px, pz, ldx * dir, ldz * dir, () => { k.lod(1); props.trafficLight(k); });
+          this.room.mark(px, pz, 0.6);
           this.signalHeads.push({ x: px, y: this.ground(px, pz), z: pz, yaw: Math.atan2(ldx * dir, ldz * dir), jx: j.x, jz: j.z });
         }
       }
@@ -568,12 +686,13 @@ export class Country {
         const fx = dz * side, fz = -dx * side;
         if (this.grid.on(x, z, 0.2, t.way) >= 0) continue;
         this.at(x, z, fx, fz, () => { k.lod(1); props.streetLamp(k); });
+        this.room.mark(x, z, 0.4);
         this.lamps.push([x + fx * 1.6, this.ground(x, z) + 7.6, z + fz * 1.6]);
       }
       // a bus stop near the middle
       {
         const s = centre + side * 20, [x, z, dx, dz] = this.beside(w.pts, len, s, side * (h + 4.4));
-        if (clearOfMouths(s, 3) && this.grid.on(x, z, 1, t.way) < 0) this.at(x, z, dz * side, -dx * side, () => { k.lod(1); props.busShelter(k, t.seed % 2); this.life.shelter(); });
+        if (clearOfMouths(s, 3) && this.grid.on(x, z, 1, t.way) < 0) { this.at(x, z, dz * side, -dx * side, () => { k.lod(1); props.busShelter(k, t.seed % 2); this.life.shelter(); }); this.room.mark(x, z, 3.4); }
       }
       // the frontage: shops, flats, cafés, the co-op, a mosque, the fuel station
       for (let s = t.s0 + 4; s < t.s1 - LW / 2; ) {
@@ -689,7 +808,8 @@ export class Country {
         if (this.plan.towns.some(t => t.way === i && s > t.s0 - 400 && s < t.s1 + 400)) continue;
         const side = 1, [x, z, dx, dz] = this.beside(w.pts, len, s, side * (w.half + 8.4 + 20));
         const lot: Lot = { x, z, yaw: Math.atan2(dz * side, -dx * side), w: 46, d: 33 };
-        this.build(lot, () => { shops.gasStation(k, 46, 33, (i + Math.round(s)) % 3); this.life.fuel(33); });
+        // (and its sign on the way up to it, for the traffic on its side)
+        if (this.build(lot, () => { shops.gasStation(k, 46, 33, (i + Math.round(s)) % 3); this.life.fuel(33); })) this.roadSign(w.pts, len, s - 420, w.half + 2.4, 1, ["fuel"], { scale: 1.6 });
       }
     });
   }

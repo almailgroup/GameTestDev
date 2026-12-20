@@ -3,6 +3,9 @@ import { lit } from "../env/shared";
 import { hideNearTrees, plantTree, TREE_OFFSET_SCALE, type TreeKind } from "../env/treeSpots";
 import { placeProp, PROP_KINDS, type PropKind } from "../env/propSpots";
 import { plantFlag } from "../env/flagSpots";
+import { ROAD_SIGN_STRIP, ROAD_SIGNS, signOutline, signUV, type RoadSignId } from "./roadSigns";
+
+import { placeSound, type SoundKind } from "../env/soundSpots";
 
 /**
  * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
@@ -25,7 +28,8 @@ import { plantFlag } from "../env/flagSpots";
  *   2 small things (to 150 m). `place` restores the level it started with.
  * - **Glow** (`glow` on any shape): `night` lights it after dark (lamps, windows, signs); `always`
  *   keeps it lit (a flame). **Gloss** makes it glass or polished metal.
- * - **Signs** carry Arabic over English, drawn into one shared picture.
+ * - **Signs** carry Arabic over English, drawn into one shared picture. Kuwait's real road signs
+ *   (`roadSign`: stop, give way, the speed limits…) are pictures baked into a strip along its bottom.
  * - **Trees** (`tree`): drawn in plain shapes like everything else, and written down for the tree
  *   layer (env/Trees), which draws the real tree models over the near ones.
  * - **Props** (`prop`): the same for small things (scrub, rocks, camels, water tanks, dishes, AC
@@ -98,6 +102,15 @@ class SignAtlas {
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 8;
+    // the road signs' strip along the bottom: plain grey until its picture comes
+    const top = SignAtlas.SIZE - ROAD_SIGN_STRIP.h;
+    this.g.fillStyle = "#c9cdd0";
+    this.g.fillRect(0, top, SignAtlas.SIZE, ROAD_SIGN_STRIP.h);
+    if (typeof Image !== "undefined") {
+      const img = new Image();
+      img.onload = () => { this.g.drawImage(img, 0, top, ROAD_SIGN_STRIP.w, ROAD_SIGN_STRIP.h); this.texture.needsUpdate = true; };
+      img.src = `${import.meta.env.BASE_URL}assets/signs/${ROAD_SIGN_STRIP.file}`;
+    }
   }
 
   /** the sign's place in the picture: u0, v0, u1, v1 */
@@ -110,7 +123,7 @@ class SignAtlas {
     const h = style === "highway" ? 112 : 64, w = Math.max(32, Math.min(640, Math.round(h * aspect)));
     if (this.x + w + 2 > S) { this.x = 0; this.y += this.row + 2; this.row = 0; }
     // (full: later signs share the last one's picture rather than fail)
-    if (this.y + h + 2 > S) return this.made.values().next().value ?? [0, 0, 0.1, 0.05];
+    if (this.y + h + 2 > S - ROAD_SIGN_STRIP.h) return this.made.values().next().value ?? [0, 0, 0.1, 0.05];
     const x = this.x + 1, y = this.y + 1, g = this.g;
     this.x += w + 2;
     this.row = Math.max(this.row, h);
@@ -303,6 +316,13 @@ export class Kit {
     if (!this.planting) return;
     const w = this.toWorld(x, y, z);
     plantFlag({ x: w.x, y: w.y, z: w.z, off, len, owner: this.group });
+  }
+
+  /** Something heard at (x, y, z) of the current frame (a fire pit, a generator, a souq's talk): written down for the soundscape. */
+  sound(kind: SoundKind, x: number, y: number, z: number): void {
+    if (!this.planting) return;
+    const w = this.toWorld(x, y, z);
+    placeSound({ kind, x: w.x, y: w.y, z: w.z });
   }
 
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */
@@ -541,6 +561,42 @@ export class Kit {
     };
     face(z + 0.004, false);
     if (o?.double) face(z - t - 0.014, true);
+  }
+
+  /**
+   * One of Kuwait's real road signs (see kit/roadSigns): bottom middle at (x, y, z), facing +z, its
+   * real size (times `scale`), in its own shape, with a grey metal back plate. Lit a little at
+   * night (`night`, 0.12: a reflective face in the headlights).
+   */
+  roadSign(id: RoadSignId, x: number, y: number, z: number, o?: Shape & { scale?: number }): void {
+    if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.roadSign(id, 0, 0, 0, rest)); return; }
+    const s = ROAD_SIGNS[id], k = o?.scale ?? 1, w = s.w * k, h = s.h * k, T = 0.02;
+    const out = signOutline(s.shape, w, h), n = out.length;
+    const [u0, v0, u1, v1] = signUV(id, SignAtlas.SIZE);
+    // (a hair inside its outline: the picture's edge never shows what's beside it in the strip)
+    const cy = s.shape === "triangle" ? h / 3 : s.shape === "give-way" ? h * 2 / 3 : h / 2;
+    const pin = (p: [number, number]): [number, number] => [p[0] * 0.985, cy + (p[1] - cy) * 0.985];
+    const B = this.pick(true);
+    this.r = this.g = this.b = 1;
+    this.fxG = o?.always ? 0.5 + 0.5 * o.always : 0.5 * Math.min(1, o?.night ?? 0.12);
+    this.fxS = 0;
+    const c = this.vert(B, x, y + cy, z + 0.002, 0, 0, 1);
+    B.uv.push(u0 + (u1 - u0) * 0.5, v0 + (v1 - v0) * (cy / h));
+    for (const p of out) {
+      const [px, py] = pin(p);
+      this.vert(B, x + px, y + py, z + 0.002, 0, 0, 1);
+      B.uv.push(u0 + (u1 - u0) * (px / w + 0.5), v0 + (v1 - v0) * (py / h));
+    }
+    for (let i = 0; i < n; i++) B.idx.push(c, c + 1 + i, c + 1 + ((i + 1) % n));
+    // the plate: its back and its edge, grey metal
+    this.paint("#9ea5a9", { gloss: 0.15 });
+    const M = this.cur, b = this.vert(M, x, y + cy, z - T, 0, 0, -1);
+    for (const [px, py] of out) this.vert(M, x + px, y + py, z - T, 0, 0, -1);
+    for (let i = 0; i < n; i++) M.idx.push(b, b + 1 + ((i + 1) % n), b + 1 + i);
+    for (let i = 0; i < n; i++) {
+      const [ax, ay] = out[i]!, [bx, by] = out[(i + 1) % n]!;
+      this.quad([x + ax, y + ay, z - T], [x + bx, y + by, z - T], [x + bx, y + by, z], [x + ax, y + ay, z], "#9ea5a9");
+    }
   }
 
   /**

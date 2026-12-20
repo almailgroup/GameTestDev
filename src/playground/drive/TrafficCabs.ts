@@ -1,0 +1,485 @@
+import * as THREE from "three";
+import type { CharacterAssets } from "../../engine/character/assets";
+import { Character } from "../../engine/character/Character";
+import { fromSeed, rng } from "../../engine/character/params";
+import { pulledOutScript, seatedScript, newSample, type BoardScript, type Person } from "../../engine/animation/Boarding";
+import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
+import { nearestVehicle, type VehicleSpot } from "../../engine/vehicle/logic";
+import { driveSpec, isDriveable } from "../../engine/vehicle/specs";
+import type { Seen, Traffic } from "../../world/traffic/Traffic";
+import type { VehicleKind } from "../../world/traffic/vehicles";
+import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
+
+/**
+ * The traffic close by as the cars the player drives are: the nearest few of the traffic's cars
+ * (`RIGS`) drawn as rigs (world/traffic/vehicleRig.ts: the same body, its tinted glass see-through,
+ * the cabin inside) in place of the traffic's own instanced shapes, each with someone at the wheel:
+ * a person made as the crowd's are, sitting in the driver's seat, hands on the steering wheel as it
+ * turns with the road wheels (DriverBody.ts, as the player drives). Same place, same paint, its
+ * wheels rolling and turned as the traffic's are, its lamps as they were (headlamps, brake lamps,
+ * the indicator; but no spot lights on the road: those are the driven car's). Further off they're
+ * the traffic's again (whose glass is the same dark tint, but not see-through).
+ *
+ * Rigs and drivers are kept for use again (a rig made takes a moment; so does a person).
+ *
+ * And taking one (`Jacker`, for Drive.ts): the car is held to a stop, then let go by the traffic for
+ * good and handed over (its rig, and its driver still in the seat), to be got into by the door; its
+ * driver is pulled out as the player does (`TakenDriver.pull`: engine/animation/Boarding.ts
+ * `pulledOutScript`), sent stumbling out, and handed to the crowd: their body physics, they stagger
+ * or fall, get up and run off.
+ */
+
+/** how many rigs at most, and how near the camera they're made and let go, m: a desktop's, a phone's */
+export const RIGS = {
+  desktop: { max: 8, near: 48, out: 58 },
+  phone: { max: 4, near: 30, out: 38 },
+};
+
+/** the traffic's kinds that are drawn as rigs (those with a driver's door and a seat behind it) */
+const RIGGED = new Set(["suv", "pickup", "sedan", "taxi", "cybertruck"]);
+
+/** a candidate for a rig: which vehicle (`uid`), and how far from the camera, m */
+export interface RigPick { uid: number; d: number }
+
+/**
+ * Which of the traffic to draw as rigs: those within `near` (and those already drawn so, within
+ * `out`), at most `max`, the nearest first (one already drawn counted a few metres nearer than it
+ * is, so two at about the same distance don't swap back and forth).
+ */
+export function pickRigs(cands: readonly RigPick[], have: ReadonlySet<number>, max: number, near: number, out: number): Set<number> {
+  const keep = cands.filter(c => c.d < (have.has(c.uid) ? out : near));
+  const score = (c: RigPick) => c.d - (have.has(c.uid) ? 6 : 0);
+  keep.sort((a, b) => score(a) - score(b));
+  return new Set(keep.slice(0, Math.max(0, max)).map(c => c.uid));
+}
+
+/** someone at the wheel */
+interface Driver {
+  c: Character;
+  body: DriverBody;
+  person: Person;
+  seed: number;
+  hands: SteeringHands;
+  /** their seated pose in the rig they're in */
+  seated: BoardScript | null;
+}
+
+/** a traffic vehicle drawn as a rig */
+interface Cab {
+  uid: number;
+  key: string;
+  rig: VehicleRig;
+  parts: CabinParts;
+  driver: Driver | null;
+  /** the steering wheel's turn, and the road wheels' turn at full lock */
+  wheel: number;
+  lock: number;
+  /** the rig's matrix last frame (between full posings the driver's carried along with it), the time since they were last posed, and whether they were drawn then */
+  last: THREE.Matrix4;
+  owed: number;
+  posed: boolean;
+  frame: number;
+  speed: number;
+  pedal: number;
+}
+
+/** A driver of a car the player is taking (see `Jacker.take`). */
+export interface TakenDriver {
+  /** Pull them out (as the player does: they're hauled out by the door and sent stumbling off); `now`: out at once, beside the car. */
+  pull(now?: boolean): void;
+  /** being pulled out (or out) */
+  readonly pulled: boolean;
+  /** still in the car (or being pulled out of it) */
+  readonly inside: boolean;
+  /** where to take hold of them (their near shoulder, world), while being pulled out; null once they're out */
+  collar(out: THREE.Vector3): THREE.Vector3 | null;
+}
+
+/** A traffic vehicle handed over to be driven: what it is, where, and its rig with its driver in it. */
+export interface Taken {
+  kind: VehicleKind;
+  variant: number;
+  x: number; y: number; z: number; yaw: number;
+  steer: number; spin: number;
+  rig: VehicleRig;
+  parts: CabinParts;
+  driver: TakenDriver;
+}
+
+/** Taking a car from the traffic (what Drive.ts asks of it). */
+export interface Jacker {
+  /** the traffic vehicle someone at `p` facing `heading` could take (slow or stopped, in reach, one with a driver's door), or null */
+  near(p: THREE.Vector3, heading: number): Seen | null;
+  /** have it pull up and wait (`on` false: let it go again) */
+  hold(uid: number, on: boolean): void;
+  /** how fast it's going now, m/s (−1: it's gone) */
+  speed(uid: number): number;
+  /** take it off the traffic for good, and hand it over (null if it's gone, or can't be: no rig for it) */
+  take(uid: number): Taken | null;
+}
+
+export interface TrafficCabsOptions {
+  scene: THREE.Scene;
+  traffic: Traffic;
+  assets: CharacterAssets;
+  /** where pulled-out drivers go (they run off as people do); without one they're simply gone */
+  crowd?: { adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { spare: Character | null } } | null;
+  /** fewer rigs, posed less often */
+  phone?: boolean;
+  seed?: number;
+}
+
+const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3();
+const V = new THREE.Vector3();
+const SPHERE = new THREE.Sphere();
+
+class Eviction implements TakenDriver {
+  state: "seated" | "out" | "gone" = "seated";
+  t = 0;
+  script: BoardScript | null = null;
+  constructor(readonly d: Driver, readonly rig: VehicleRig, readonly parts: CabinParts, private readonly owner: TrafficCabs) {}
+  get pulled(): boolean { return this.state !== "seated"; }
+  get inside(): boolean { return this.state !== "gone"; }
+  pull(now = false): void {
+    if (this.state === "gone") return;
+    if (now) { this.owner.letOut(this, true); return; }
+    if (this.state === "seated") { this.state = "out"; this.t = 0; this.script = pulledOutScript(this.parts.cabin, this.d.person); }
+  }
+  collar(out: THREE.Vector3): THREE.Vector3 | null {
+    if (this.state === "gone") return null;
+    const b = this.d.c.bone("clavicle_l") ?? this.d.c.bone("spine_03");
+    return b ? b.getWorldPosition(out) : null;
+  }
+}
+
+export class TrafficCabs implements Jacker {
+  private readonly cabs = new Map<number, Cab>();
+  /** rigs and drivers not in use, to use again */
+  private readonly rigPool = new Map<string, { rig: VehicleRig; parts: CabinParts }[]>();
+  private pooledRigs = 0;
+  private readonly drivers: Driver[] = [];
+  private readonly spares: Character[] = [];
+  /** kinds that couldn't be made as rigs (the key, and when to try again) */
+  private readonly failed = new Map<string, number>();
+  private readonly evictions: Eviction[] = [];
+  private readonly specs = new Map<string, number>();
+  private readonly random: () => number;
+  private readonly frustum = new THREE.Frustum();
+  private readonly sample = newSample();
+  private readonly limits: { max: number; near: number; out: number };
+  private readonly eye = new THREE.Vector3();
+  private clock = 0;
+  private frame = 0;
+  /** milliseconds the last update took (a readout) */
+  ms = 0;
+
+  constructor(private readonly o: TrafficCabsOptions) {
+    this.random = rng(o.seed ?? 4471);
+    this.limits = { ...(o.phone ? RIGS.phone : RIGS.desktop) };
+  }
+
+  /** how many traffic vehicles are drawn as rigs now, and how many have a driver in them */
+  get count(): { rigs: number; drivers: number; pooled: number } {
+    let d = 0;
+    for (const c of this.cabs.values()) if (c.driver) d++;
+    return { rigs: this.cabs.size, drivers: d, pooled: this.pooledRigs };
+  }
+
+  /** for playtests: the rigs' traffic vehicles (uid), and where they are */
+  get debug(): { uid: number; x: number; z: number; driver: boolean }[] {
+    return [...this.cabs.values()].map(c => ({ uid: c.uid, x: c.rig.root.position.x, z: c.rig.root.position.z, driver: !!c.driver }));
+  }
+
+  /** Once a frame, after the traffic's moved: which are rigs, and each rig and its driver posed as its vehicle is. */
+  update(dt: number, camera: THREE.Camera): void {
+    const t0 = performance.now();
+    this.clock += dt;
+    this.frame++;
+    const traffic = this.o.traffic, eye = this.eye.copy(camera.position), L = this.limits;
+    camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // who's near enough
+    const seen = traffic.near(eye.x, eye.z, L.out + 5);
+    const cands: RigPick[] = [];
+    const byUid = new Map<number, Seen>();
+    for (const s of seen) {
+      if (!RIGGED.has(s.kind.name)) continue;
+      const key = `${s.kind.name}/${s.variant}`, f = this.failed.get(key);
+      if (f !== undefined && f > this.clock) continue;
+      byUid.set(s.uid, s);
+      cands.push({ uid: s.uid, d: Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z) });
+    }
+    const want = pickRigs(cands, new Set(this.cabs.keys()), L.max, L.near, L.out);
+    for (const [uid, cab] of this.cabs) if (!want.has(uid) || !byUid.has(uid)) this.demote(cab);
+    // (at most one new rig a frame, or one new person: each takes a moment to make. A rig is only made
+    // with someone to sit in it)
+    let made = 0;
+    if (!this.drivers.length && [...want].some(uid => !this.cabs.has(uid))) { this.drivers.push(this.makeDriver()); made++; }
+    for (const uid of want) {
+      if (made > 0 || !this.drivers.length) break;
+      if (this.cabs.has(uid)) continue;
+      if (this.promote(byUid.get(uid)!)) made++;
+    }
+    for (const cab of this.cabs.values()) {
+      if (!cab.driver) cab.driver = this.takeDriver(cab, false);
+      this.place(cab, byUid.get(cab.uid)!, dt);
+    }
+    for (const e of this.evictions.slice()) this.evict(e, dt);
+    this.ms = performance.now() - t0;
+  }
+
+  // ---- taking one ------------------------------------------------------------------------------
+
+  near(p: THREE.Vector3, heading: number): Seen | null {
+    const list: VehicleSpot[] = [], cars: Seen[] = [];
+    for (const s of this.o.traffic.near(p.x, p.z, 12)) {
+      if (!RIGGED.has(s.kind.name) || !isDriveable(s.kind.name)) continue;
+      list.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, length: s.kind.length, width: s.kind.width, speed: s.speed });
+      cars.push(s);
+    }
+    // (in reach a little further than a parked one: it may be rolling)
+    const i = nearestVehicle(p.x, p.y, p.z, heading, list, 2.8);
+    if (i < 0) return null;
+    // (a copy: `near`'s list is used again)
+    return { ...cars[i]! };
+  }
+
+  hold(uid: number, on: boolean): void {
+    this.o.traffic.hold(uid, on);
+  }
+
+  speed(uid: number): number {
+    return this.o.traffic.find(uid)?.speed ?? -1;
+  }
+
+  take(uid: number): Taken | null {
+    const traffic = this.o.traffic, s = traffic.find(uid);
+    if (!s) return null;
+    let cab = this.cabs.get(uid);
+    if (!cab) { if (!this.promote(s)) return null; cab = this.cabs.get(uid)!; }
+    cab.driver ??= this.takeDriver(cab, true);
+    this.place(cab, s, 0);
+    this.cabs.delete(uid);
+    traffic.release(uid);
+    const e = new Eviction(cab.driver!, cab.rig, cab.parts, this);
+    this.evictions.push(e);
+    return { kind: s.kind, variant: s.variant, x: s.x, y: s.y, z: s.z, yaw: s.yaw, steer: s.steer, spin: s.spin, rig: cab.rig, parts: cab.parts, driver: e };
+  }
+
+  /** A driver being got out of a car the player's taking: seated till pulled, then pulled out, then handed to the crowd. */
+  private evict(e: Eviction, dt: number): void {
+    const d = e.d, rig = e.rig;
+    // (the car gone from the world, whatever happened: they're out)
+    if (!rig.root.parent) { this.letOut(e, true); return; }
+    d.c.root.visible = true;
+    if (e.state === "seated") {
+      d.hands.update(0, dt);
+      const drive: Driving = { wheel: 0, hands: d.hands, throttle: 0, brake: 0.5, look: 0 };
+      d.seated ??= seatedScript(e.parts.cabin, d.person);
+      d.body.pose(dt, rig, e.parts, d.seated.sample(1, this.sample), drive);
+      return;
+    }
+    if (e.state !== "out" || !e.script) return;
+    e.t += dt;
+    d.body.pose(dt, rig, e.parts, e.script.sample(e.t, this.sample), null);
+    if (e.t >= e.script.total) this.letOut(e, false);
+  }
+
+  /** Out of the car and into the crowd: given a shove (from the door, out and away), or out at once beside it (`now`). */
+  letOut(e: Eviction, now: boolean): void {
+    if (e.state === "gone") return;
+    e.state = "gone";
+    this.evictions.splice(this.evictions.indexOf(e), 1);
+    const d = e.d, c = d.c, rig = e.rig;
+    rig.root.updateMatrixWorld(true);
+    const rm = rig.root.matrixWorld, q = rig.root.getWorldQuaternion(new THREE.Quaternion());
+    const out = e.script?.outside ?? pulledOutScript(e.parts.cabin, d.person).outside;
+    if (now) {
+      // (standing beside the door, facing away from it)
+      const at = V.set(out.at[0], 0, out.at[2]).applyMatrix4(rm);
+      c.root.position.copy(at);
+      c.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)) + out.yaw);
+      c.body.position.set(0, 0, 0);
+      c.body.quaternion.identity();
+      c.play(STAND_CLIP, 0);
+      c.update(1 / 60);
+    }
+    const crowd = this.o.crowd;
+    if (!crowd) { this.retire(d); return; }
+    // the shove: out from the car's side (its +x, the door's side), a little forward, from the door
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q).setY(0).normalize();
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q).setY(0).normalize();
+    const dir = side.clone().addScaledVector(fwd, -0.15).normalize();
+    const j = dir.multiplyScalar(c.mass * (now ? 0.8 : 2.4)).setY(c.mass * 0.15);
+    const at = V.set(e.parts.cabin.side + 0.4, 1.1, e.parts.cabin.hip[2]).applyMatrix4(rm).clone();
+    const { spare } = crowd.adopt(c, d.seed, { j, at, stun: now ? 0.35 : 1.05 });
+    if (spare) this.spares.push(spare);
+  }
+
+  // ---- rigs --------------------------------------------------------------------------------------
+
+  /** A traffic vehicle drawn as a rig from now on (false if it can't be). */
+  private promote(s: Seen): boolean {
+    const key = `${s.kind.name}/${s.variant}`;
+    let r = this.rigPool.get(key)?.pop();
+    if (r) this.pooledRigs--;
+    if (!r) {
+      let rig: VehicleRig;
+      try { rig = buildRig(s.kind, s.variant); } catch { this.failed.set(key, this.clock + 8); return false; }
+      if (!rig.door) { rig.dispose(); this.failed.set(key, Infinity); return false; }
+      rig.root.name = `traffic ${s.kind.name}`;
+      r = { rig, parts: cabinOf(rig, s.kind.name) };
+    }
+    const rig = r.rig;
+    rig.door?.open(0);
+    rig.steering.set(0);
+    rig.root.visible = true;
+    this.o.scene.add(rig.root);
+    let lock = this.specs.get(key);
+    if (lock === undefined) {
+      try { lock = driveSpec(s.kind.name, s.variant).steer; } catch { lock = 0.6; }
+      this.specs.set(key, lock);
+    }
+    const cab: Cab = {
+      uid: s.uid, key, rig, parts: r.parts, driver: null, wheel: 0, lock, last: new THREE.Matrix4(), owed: 0, posed: false,
+      frame: (this.frame + s.uid) % 3, speed: s.speed, pedal: 0,
+    };
+    this.cabs.set(s.uid, cab);
+    cab.driver = this.takeDriver(cab, false);
+    this.place(cab, s, 0);
+    // (its lamps as the traffic had them, at once)
+    this.lamps(cab, s, 10);
+    this.o.traffic.show(s.uid, false);
+    return true;
+  }
+
+  /** Back to the traffic's drawing: the rig and its driver put by. */
+  private demote(cab: Cab): void {
+    this.cabs.delete(cab.uid);
+    this.o.traffic.show(cab.uid, true);
+    if (cab.driver) { this.retire(cab.driver); cab.driver = null; }
+    const rig = cab.rig;
+    rig.lights.set({ head: 0, brake: 0, reverse: 0, drl: 0, beams: false }, 10);
+    rig.root.removeFromParent();
+    const list = this.rigPool.get(cab.key) ?? this.rigPool.set(cab.key, []).get(cab.key)!;
+    list.push({ rig, parts: cab.parts });
+    this.pooledRigs++;
+    // (no more than a few put by: the oldest of the biggest pile goes)
+    while (this.pooledRigs > this.limits.max) {
+      let most: { rig: VehicleRig; parts: CabinParts }[] | null = null;
+      for (const l of this.rigPool.values()) if (!most || l.length > most.length) most = l;
+      const old = most?.shift();
+      if (!old) break;
+      old.rig.dispose();
+      this.pooledRigs--;
+    }
+  }
+
+  /** The rig where its traffic vehicle is, as it is: wheels, lamps, steering wheel, and its driver at the wheel. */
+  private place(cab: Cab, s: Seen, dt: number): void {
+    const rig = cab.rig, root = rig.root;
+    const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw), cp = 1 / Math.hypot(1, s.slope), sp = s.slope * cp;
+    BX.set(hz, 0, -hx); BY.set(-hx * sp, cp, -hz * sp); BZ.set(hx * cp, sp, hz * cp);
+    M.makeBasis(BX, BY, BZ);
+    root.quaternion.setFromRotationMatrix(M);
+    root.position.set(s.x, s.y, s.z);
+    root.updateMatrixWorld(true);
+    rig.wheels.forEach((w, j) => { w.rotation.x = s.spin; w.rotation.y = j < 2 ? s.steer : 0; });
+    // the steering wheel from the road wheels' turn, at the car's own ratio
+    const want = wheelAngle(s.steer, cab.lock, rig.steering.lockAngle);
+    cab.wheel += (want - cab.wheel) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
+    rig.steering.set(cab.wheel);
+    if (dt > 0) this.lamps(cab, s, dt);
+    const d = cab.driver;
+    if (!d) return;
+    // the driver: only when the car's in view (or near it); posed in full every frame close by, every
+    // other (a phone: every third) further off, carried along with the car in between
+    SPHERE.center.copy(root.position).setY(root.position.y + 1);
+    SPHERE.radius = 3.5;
+    const visible = this.frustum.intersectsSphere(SPHERE);
+    d.c.root.visible = visible;
+    cab.owed += dt;
+    if (!visible) { cab.posed = false; return; }
+    const accel = dt > 0 ? (s.speed - cab.speed) / dt : 0;
+    cab.speed = s.speed;
+    cab.pedal += ((s.braking ? -1 : THREE.MathUtils.clamp(accel / 2, 0, 1)) - cab.pedal) * (dt > 0 ? 1 - Math.exp(-dt * 6) : 1);
+    const far = root.position.distanceTo(this.eye);
+    const every = far < 18 ? 1 : this.o.phone ? 3 : 2;
+    if (cab.posed && dt > 0 && (this.frame + cab.frame) % every !== 0) {
+      // (carried along with the car since it was last drawn)
+      MI.copy(cab.last).invert();
+      M.multiplyMatrices(root.matrixWorld, MI);
+      d.c.root.applyMatrix4(M);
+      d.c.root.updateMatrixWorld(true);
+      cab.last.copy(root.matrixWorld);
+      return;
+    }
+    d.hands.update(cab.wheel, Math.max(cab.owed, 1e-3));
+    const look = THREE.MathUtils.clamp(cab.wheel / Math.max(1, rig.steering.lockAngle), -1, 1) * 0.3;
+    const drive: Driving = { wheel: cab.wheel, hands: d.hands, throttle: Math.max(0, cab.pedal), brake: Math.max(0, -cab.pedal), look };
+    d.seated ??= seatedScript(cab.parts.cabin, d.person);
+    d.body.pose(cab.owed, rig, cab.parts, d.seated.sample(1, this.sample), drive);
+    cab.owed = 0;
+    cab.posed = true;
+    cab.last.copy(root.matrixWorld);
+  }
+
+  private lamps(cab: Cab, s: Seen, dt: number): void {
+    cab.rig.lights.set({ head: s.head, brake: s.braking ? 1 : 0, reverse: 0, indicator: s.ind > 0 ? 1 : s.ind < 0 ? -1 : 0, drl: 1, beams: false }, dt);
+  }
+
+  // ---- drivers -------------------------------------------------------------------------------------
+
+  /** Someone new to drive (a body handed back by the crowd, made someone else; or a new one). */
+  private makeDriver(): Driver {
+    const seed = Math.floor(this.random() * 2 ** 31);
+    const params = fromSeed(seed);
+    const spare = this.spares.pop();
+    const c = spare ?? new Character(this.o.assets, params);
+    if (spare) c.apply(params);
+    c.root.position.set(0, -1000, 0);
+    c.root.quaternion.identity();
+    c.body.position.set(0, 0, 0);
+    c.body.quaternion.identity();
+    c.root.visible = false;
+    c.cullTo(null);
+    c.play(STAND_CLIP, 0);
+    c.update(1 / 60);
+    const body = new DriverBody(c);
+    body.calibrate();
+    return { c, body, person: personOf(c), seed, hands: new SteeringHands(), seated: null };
+  }
+
+  /** A driver for a cab (one put by, or a new one if `now` or none's waiting). */
+  private takeDriver(cab: Cab, now: boolean): Driver | null {
+    const d = this.drivers.pop() ?? (now ? this.makeDriver() : null);
+    if (!d) return null;
+    d.seated = seatedScript(cab.parts.cabin, d.person);
+    d.hands.reset(cab.wheel);
+    d.body.grabAt = null;
+    if (d.c.root.parent !== this.o.scene) this.o.scene.add(d.c.root);
+    d.c.root.visible = true;
+    cab.posed = false;
+    cab.owed = 1 / 60;
+    return d;
+  }
+
+  /** A driver put by (out of the scene) for another car. */
+  private retire(d: Driver): void {
+    d.c.root.removeFromParent();
+    d.c.root.visible = false;
+    d.seated = null;
+    this.drivers.push(d);
+  }
+
+  dispose(): void {
+    for (const cab of [...this.cabs.values()]) this.demote(cab);
+    for (const l of this.rigPool.values()) for (const r of l) r.rig.dispose();
+    this.rigPool.clear();
+    for (const d of this.drivers) d.c.dispose();
+    for (const c of this.spares) c.dispose();
+    this.drivers.length = 0;
+    this.spares.length = 0;
+  }
+}

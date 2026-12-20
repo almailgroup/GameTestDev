@@ -157,6 +157,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .t-top-btn { min-width: 44px; height: 38px; padding: 0 11px; border-radius: 19px; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-ink); font: 600 13px/1 system-ui, sans-serif; touch-action: none; box-shadow: var(--ui-shadow); }
 .t-top-btn:active { transform: scale(0.94); background: var(--ui-bg-held); }
 .t-top-btn[hidden] { display: none; }
+.t-top-btn svg { display: block; margin: 0 auto; }
 .t-top.paused .t-top-btn[title="Pause"] { background: var(--ui-bg-held); color: #fff; }
 .t-fps { padding: 4px 8px; border-radius: 10px; background: var(--ui-bg); color: var(--ui-ink); font: 600 11px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 .t-fps:empty { display: none; }

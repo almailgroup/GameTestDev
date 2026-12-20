@@ -41,6 +41,7 @@ const FADE = /* glsl */ `
 const POOL_FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform float uNight;
+uniform float uPool;
 varying vec2 vUv;
 varying float vK;
 #include <fog_pars_fragment>
@@ -49,12 +50,13 @@ void main() {
   float r2 = dot(vUv, vUv);
   float a = exp(-r2 * 3.2) * (1.0 - smoothstep(0.7, 1.0, r2));
   ${FADE}
-  gl_FragColor = vec4(uColor * (0.34 * a * vK * uNight * (1.0 - fogF)), 1.0);
+  gl_FragColor = vec4(uColor * (0.34 * uPool * a * vK * uNight * (1.0 - fogF)), 1.0);
 }`;
 
 const GLOW_VERT = /* glsl */ `
 attribute float aK;
 uniform float uScale;
+uniform float uSize;
 varying float vK;
 varying float vSize;
 #include <fog_pars_vertex>
@@ -62,9 +64,9 @@ void main() {
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   // (a lamp head's glow is about a metre and a half across; never under a pixel and a half)
-  float s = 1.6 * uScale / max(-mvPosition.z, 0.1);
+  float s = 1.6 * uSize * uScale / max(-mvPosition.z, 0.1);
   vSize = s;
-  gl_PointSize = clamp(s, 1.5, 48.0);
+  gl_PointSize = clamp(s, 1.5, 48.0 * uSize);
   vK = aK;
   #include <fog_vertex>
 }`;
@@ -91,6 +93,12 @@ export interface NightLightsOptions {
   range: number;
   /** at most this many lit lamps drawn at once (the nearest) */
   max: number;
+  /** their colour (a street lamp's warm white unless said) */
+  color?: string;
+  /** how big a head's glow is, × a street lamp's (a stadium's floodlight: several) */
+  size?: number;
+  /** how bright the pools on the ground are, × a street lamp's */
+  pool?: number;
 }
 
 interface Lamp {
@@ -120,13 +128,16 @@ export class NightLights {
   readonly glows: THREE.Points;
   private readonly glowPos: THREE.BufferAttribute;
   private readonly glowK: THREE.BufferAttribute;
-  private readonly uniforms = { uColor: { value: WARM.clone() }, uNight: { value: 0 }, uScale: { value: 500 } };
+  private readonly uniforms = { uColor: { value: WARM.clone() }, uNight: { value: 0 }, uScale: { value: 500 }, uSize: { value: 1 }, uPool: { value: 1 } };
   /** how many lamps are drawn lit, and how many there are */
   readonly stats = { drawn: 0, lamps: 0 };
 
   constructor(scene: THREE.Scene, count = 6, readonly options: NightLightsOptions = { range: 2200, max: 3000 }) {
+    if (options.color) this.uniforms.uColor.value.set(options.color);
+    this.uniforms.uSize.value = options.size ?? 1;
+    this.uniforms.uPool.value = options.pool ?? 1;
     for (let i = 0; i < count; i++) {
-      const l = new THREE.PointLight("#ffc98a", 0, 46, 1.7);
+      const l = new THREE.PointLight(this.uniforms.uColor.value, 0, 46, 1.7);
       this.lights.push(l);
       scene.add(l);
     }
@@ -143,7 +154,7 @@ export class NightLights {
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
     });
-    Object.assign(poolMat.uniforms, { uColor: this.uniforms.uColor, uNight: this.uniforms.uNight });
+    Object.assign(poolMat.uniforms, { uColor: this.uniforms.uColor, uNight: this.uniforms.uNight, uPool: this.uniforms.uPool });
     this.pools = new THREE.InstancedMesh(g, poolMat, max);
     this.pools.name = "lamp pools";
     this.pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
