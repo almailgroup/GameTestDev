@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nextPixelRatio, qualityFor, ResolutionScaler, touchFirst } from "../src/engine/core/device";
-import { modeOf, onStickSide, STICK_RADIUS, stickReading } from "../src/playground/ui/touch";
+import { measureRefresh, nextPixelRatio, qualityFor, refreshFromFrames, ResolutionScaler, snapRefresh, touchFirst } from "../src/engine/core/device";
+import { angleStep, centreWheel, modeOf, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
 
 describe("touch-first devices", () => {
   const mm = (coarse: boolean, fine: boolean) => (q: string) => (q === "(pointer: coarse)" ? coarse : q === "(any-pointer: fine)" ? fine : false);
@@ -26,11 +26,12 @@ describe("the picture for a device", () => {
     expect(q.traffic).toBe(110);
     expect(q.minPixelRatio).toBe(q.maxPixelRatio);
   });
-  it("a phone draws less, but at its screen's own resolution", () => {
+  it("a phone draws less, but starts at its screen's own resolution and never drops below two thirds of it", () => {
     const q = qualityFor(true, 3, true);
     expect(q.pixelRatio).toBe(3);
-    expect(q.minPixelRatio).toBe(3);
+    expect(q.minPixelRatio).toBe(2);
     expect(q.maxPixelRatio).toBe(3);
+    expect(qualityFor(true, 2).minPixelRatio).toBe(1.5);
     expect(q.antialias).toBe(false);
     expect(qualityFor(true, 1.5).antialias).toBe(true);
     expect(q.shadowSize).toBeLessThan(2048);
@@ -41,15 +42,22 @@ describe("the picture for a device", () => {
   });
   it("a screen with fewer pixels draws just those", () => {
     expect(qualityFor(true, 1).maxPixelRatio).toBe(1);
+    expect(qualityFor(true, 1).minPixelRatio).toBe(1);
   });
 });
 
 describe("keeping the frame rate up", () => {
   it("steps down when slow, faster when very slow, up when easy, and holds in between", () => {
-    expect(nextPixelRatio(1, 35, 0.6, 1.5)).toBe(0.9);
-    expect(nextPixelRatio(1, 20, 0.6, 1.5)).toBe(0.8);
+    expect(nextPixelRatio(1, 50, 0.6, 1.5)).toBe(0.9);
+    expect(nextPixelRatio(1, 30, 0.6, 1.5)).toBe(0.8);
     expect(nextPixelRatio(1, 60, 0.6, 1.5)).toBe(1.1);
-    expect(nextPixelRatio(1, 48, 0.6, 1.5)).toBe(1);
+    expect(nextPixelRatio(1, 55, 0.6, 1.5)).toBe(1);
+  });
+  it("aims at a 120 Hz screen's refresh, not at 60", () => {
+    expect(nextPixelRatio(2.5, 100, 2, 3, 120)).toBe(2.4);
+    expect(nextPixelRatio(2.5, 60, 2, 3, 120)).toBe(2.3);
+    expect(nextPixelRatio(2.5, 110, 2, 3, 120)).toBe(2.5);
+    expect(nextPixelRatio(2.5, 119, 2, 3, 120)).toBe(2.6);
   });
   it("stays within its limits", () => {
     expect(nextPixelRatio(0.6, 10, 0.6, 1.5)).toBe(0.6);
@@ -64,6 +72,30 @@ describe("keeping the frame rate up", () => {
     for (let i = 0; i < 20 * 2 + 1; i++) s.update(0.05);
     expect(seen).toEqual([0.8]);
     expect(s.ratio).toBe(0.8);
+  });
+  it("finds a faster screen than it was told, from the frames it gets", () => {
+    const s = new ResolutionScaler(() => {}, 2, 2, 2, 60);
+    for (let i = 0; i < 120 * 7; i++) s.update(1 / 120);
+    expect(s.target).toBe(120);
+  });
+  it("a hitch now and then doesn't cost sharpness", () => {
+    const seen: number[] = [];
+    const s = new ResolutionScaler(r => seen.push(r), 3, 2, 3, 120);
+    for (let i = 0; i < 120 * 20; i++) s.update(i % 40 === 0 ? 0.05 : 1 / 120);
+    expect(seen).toEqual([]);
+  });
+  it("doesn't keep trying a step up the game can't hold", () => {
+    const seen: number[] = [];
+    const s = new ResolutionScaler(r => seen.push(r), 2, 2, 3, 120);
+    const run = (fps: number, secs: number) => { for (let i = 0; i < fps * secs; i++) s.update(1 / fps); };
+    run(120, 4 + 1.6);
+    expect(seen).toEqual([2.1]);
+    run(90, 1.6);
+    expect(seen).toEqual([2.1, 2]);
+    run(120, 30);
+    expect(s.ratio).toBe(2);
+    run(120, 40);
+    expect(s.ratio).toBeGreaterThan(2);
   });
   it("does nothing where its limits are the same (a desktop)", () => {
     const seen: number[] = [];
@@ -108,5 +140,52 @@ describe("which buttons show", () => {
     expect(modeOf({ ...base, phone: true })).toBe("phone");
     expect(modeOf({ ...base, hover: true })).toBe("hover");
     expect(modeOf({ ...base, map: true, hover: true })).toBe("map");
+  });
+});
+
+describe("the screen's refresh", () => {
+  it("snaps a measured rate to the screen it most likely is", () => {
+    expect(snapRefresh(118.6)).toBe(120);
+    expect(snapRefresh(61.4)).toBe(60);
+    expect(snapRefresh(89)).toBe(90);
+    expect(snapRefresh(200)).toBe(200);
+  });
+  it("reads it from frame times, past the odd slow one", () => {
+    const f = (ms: number, n = 20) => Array.from({ length: n }, () => ms);
+    expect(refreshFromFrames(f(8.33))).toBe(120);
+    expect(refreshFromFrames(f(16.67))).toBe(60);
+    expect(refreshFromFrames([...f(8.4, 16), 40, 33, 25])).toBe(120);
+    expect(refreshFromFrames([])).toBe(60);
+  });
+  it("times blank frames to find it", async () => {
+    let t = 0;
+    const hz = await measureRefresh(24, f => queueMicrotask(() => f((t += 1000 / 120))));
+    expect(hz).toBe(120);
+  });
+});
+
+describe("the on-screen steering wheel", () => {
+  it("turns the short way round", () => {
+    expect(angleStep(0.2, 0.5)).toBeCloseTo(0.3);
+    expect(angleStep(3, -3)).toBeCloseTo(2 * Math.PI - 6);
+    expect(angleStep(-3, 3)).toBeCloseTo(6 - 2 * Math.PI);
+  });
+  it("steers nothing straight, full lock at its limit, and no more past it", () => {
+    expect(wheelSteer(0)).toBe(0);
+    expect(wheelSteer(WHEEL_LOCK)).toBeCloseTo(1);
+    expect(wheelSteer(2 * WHEEL_LOCK)).toBeCloseTo(1);
+    expect(wheelSteer(-WHEEL_LOCK)).toBeCloseTo(-1);
+  });
+  it("is finer about the middle, and always steers more the more it's turned", () => {
+    expect(Math.abs(wheelSteer(WHEEL_LOCK * 0.25))).toBeLessThan(0.25);
+    let last = -2;
+    for (let a = -WHEEL_LOCK; a <= WHEEL_LOCK; a += 0.05) { const v = wheelSteer(a); expect(v).toBeGreaterThan(last); last = v; }
+  });
+  it("let go, it springs back straight within half a second", () => {
+    let a = WHEEL_LOCK;
+    for (let i = 0; i < 30; i++) a = centreWheel(a, 1 / 60);
+    expect(a).toBe(0);
+    expect(centreWheel(1, 0.05)).toBeLessThan(0.55);
+    expect(centreWheel(-1, 1 / 60)).toBeLessThan(0);
   });
 });

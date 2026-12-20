@@ -38,7 +38,7 @@ import { createSkyTools } from "./playground/ui/skytools";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { Drive } from "./playground/drive/Drive";
-import { qualityFor, ResolutionScaler, touchFirst } from "./engine/core/device";
+import { measureRefresh, qualityFor, ResolutionScaler, touchFirst } from "./engine/core/device";
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
 import { LOD_RANGE } from "./world/kit/Kit";
@@ -82,7 +82,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
 const env = new Environment(scene, renderer, camera, quality.mobile ? CLOUD_QUALITY[quality.clouds] : undefined);
 env.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
-// (fewer pixels when the frame rate falls, more when there's room: on a phone only)
+// (fewer pixels when the frame rate falls short of the screen's refresh, more when there's room: on a
+// phone only; the refresh is measured before loading starts)
 const scaler = new ResolutionScaler(r => renderer.setPixelRatio(r), quality.pixelRatio, quality.minPixelRatio, quality.maxPixelRatio);
 
 const fit = () => {
@@ -95,6 +96,8 @@ fit();
 new ResizeObserver(fit).observe(stage);
 
 async function start(): Promise<void> {
+  // (the screen's refresh, timed over a few blank frames while nothing else runs: 120 on a fast phone)
+  scaler.target = await measureRefresh();
   const [assets, world] = await Promise.all([loadCharacters(), PhysicsWorld.create()]);
   status.textContent = "Loading Kuwait…";
   const settings = load();
@@ -676,7 +679,7 @@ async function start(): Promise<void> {
     frames++;
     // (the real time between frames: the capped one never showed less than 10 a second)
     fpsTime += real;
-    if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; }
+    if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; if (touch) { touch.hz = scaler.target; touch.fps = fps; } }
   });
 }
 

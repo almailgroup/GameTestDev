@@ -206,12 +206,13 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | Left side of the screen | Touch and drag anywhere there for a stick: push a little to walk, all the way to run |
 | Right side of the screen | Drag to look round |
 | Jump, Punch, Crouch | Buttons at the bottom right; **Get in** appears beside a parked vehicle |
-| Gas, Brake, Handbrake, Get out | Replace those buttons while driving; the stick steers |
-| Top bar | Map, Phone, Car (bring a vehicle), Fly, Pause, full screen, and ⚙ for the tuning panel |
+| Steering wheel | While driving, bottom left: put a thumb anywhere on the left and turn it round (up to 120° each way); it springs back straight when you let go |
+| Brake and Gas pedals, Handbrake, Get out | Replace the on-foot buttons while driving |
+| Top bar | Map, Phone, Car (bring a vehicle), Fly, Pause, full screen, ⚙ for the tuning panel, and the frame rate against the screen's refresh |
 
 The phone and map screens get their own arrow pad and OK/Back buttons, and flying gets Up, Down, Fast and Land.
 
-Phones draw at their screen's own full resolution (with anti-aliasing on screens under 2× pixel density), and save elsewhere: smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
+Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, when the browser allows it) and aim the frame rate at it: they start at the screen's own full resolution and, if the game can't keep up, draw fewer pixels, never fewer than two thirds of them (anti-aliasing is on for screens under 2× pixel density). Safari on iPhone holds web pages to 60 fps unless **Prefer Page Rendering Updates near 60fps** is turned off (Settings › Apps › Safari › Advanced › Feature Flags), and Low Power Mode lowers it further. They save elsewhere too: smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
 
 ## Unreal's Game Animation Sample
 
