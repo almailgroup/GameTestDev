@@ -172,8 +172,9 @@ async function start(): Promise<void> {
   // the Cybertruck's model, for the one parked by the start and to bring (B): until it's in, that one
   // is drawn plain and gets no cabin, and B brings a 4×4 instead
   void loadCybertruck();
-  // (every lamp in sight lit at night, out to 2.2 km; 1.2 km on phones)
-  const lamps = new NightLights(scene, quality.nightLights, quality.mobile ? { range: 1200, max: 1200 } : { range: 2200, max: 3000 });
+  // (every lamp in sight lit at night, as far as the world is drawn: the whole city and the
+  // highways out of it, from anywhere)
+  const lamps = new NightLights(scene, quality.nightLights, { range: quality.viewFar, max: quality.mobile ? 12000 : 20000 });
   lamps.add(course.lamps, terrainAt);
   if (metro) {
     lamps.add(metro.lamps, terrainAt);
@@ -542,7 +543,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, parkedCars });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps, parkedCars });
   // the driving challenges, the viewpoints, photo mode, and the pause menu that holds them
   const acts = createActivities({
     scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt, terrainAt,

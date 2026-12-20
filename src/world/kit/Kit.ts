@@ -372,6 +372,17 @@ export class Kit {
     parkCar({ kind, variant, empty: !!o.empty, paint: o.paint ?? null, bare: !!o.bare, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, owner: this.group });
   }
 
+  /**
+   * A lamp's light at (x, y, z) of the current frame (the middle of its bulb's glowing face), written
+   * into `out` for the night lights: its glow, its pool on the ground and its real light then sit on
+   * the bulb the builder drew, wherever and however the lamp was placed.
+   */
+  lampLight(out: [number, number, number][] | null | undefined, x: number, y: number, z: number): void {
+    if (!this.planting || !out) return;
+    const w = this.toWorld(x, y, z);
+    out.push([w.x, w.y, w.z]);
+  }
+
   /** Something heard at (x, y, z) of the current frame (a fire pit, a generator, a souq's talk): written down for the soundscape. */
   sound(kind: SoundKind, x: number, y: number, z: number): void {
     if (!this.planting) return;

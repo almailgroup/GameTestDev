@@ -196,27 +196,29 @@ export function streetSign(k: Kit, text: SignText, colour: "green" | "blue" = "b
   for (const y of [2.2, 2.46]) k.box(0.05, y, 0, 0.1, 0.04, 0.07, STEEL);
 }
 
-/** A tall highway lamp for the median: 12 m, two arms along ±x. */
-export function highwayLamp(k: Kit): void {
+/** A tall highway lamp for the median: 12 m, two arms along ±x. `lights`: where its two bulbs are written for the night lights. */
+export function highwayLamp(k: Kit, lights?: [number, number, number][]): void {
   k.lod(1);
   tube(k, [0, 0.4, 0], 0.15, [0, 11.4, 0], 0.08, GALV, 6);
   for (const s of [-1, 1]) {
     bar(k, [0, 11.3, 0], [s * 1.7, 11.95, 0], 0.11, GALV);
     k.box(s * 2.15, 11.88, 0, 1.0, 0.14, 0.38, HEAD);
     k.box(s * 2.2, 11.84, 0, 0.72, 0.05, 0.28, LAMP, { night: 1 });
+    k.lampLight(lights, s * 2.2, 11.84, 0);
   }
   k.lod(2);
   k.box(0, 0, 0, 0.55, 0.4, 0.55, CONC);
   k.box(0, 11.4, 0, 0.2, 0.22, 0.2, HEAD);
 }
 
-/** A street lamp: 8 m, one arm reaching out towards +z. */
-export function streetLamp(k: Kit): void {
+/** A street lamp: 8 m, one arm reaching out towards +z. `lights`: where its bulb is written for the night lights. */
+export function streetLamp(k: Kit, lights?: [number, number, number][]): void {
   k.lod(1);
   tube(k, [0, 0.3, 0], 0.1, [0, 7.6, 0], 0.06, GALV, 6);
   bar(k, [0, 7.5, 0], [0, 8.0, 1.3], 0.09, GALV);
   k.box(0, 7.94, 1.65, 0.3, 0.12, 0.8, HEAD);
   k.box(0, 7.9, 1.7, 0.22, 0.05, 0.55, "#fff0cf", { night: 1 });
+  k.lampLight(lights, 0, 7.9, 1.7);
   k.lod(2);
   k.box(0, 0, 0, 0.4, 0.3, 0.4, CONC);
 }
