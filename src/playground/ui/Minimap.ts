@@ -26,6 +26,8 @@ export class Minimap {
   private reach = 180;
   /** said when you get there */
   onArrive: ((d: Destination) => void) | null = null;
+  /** a driving challenge's course: its line, its gates and the next one to take */
+  private course: { path: [number, number][]; gates: [number, number][]; next: number } | null = null;
 
   constructor(parent: HTMLElement, roads: Road[]) {
     this.el = document.createElement("div");
@@ -44,6 +46,11 @@ export class Minimap {
     this.way = null;
     this.rewait = 0;
     this.el.classList.toggle("going", !!d);
+  }
+
+  /** A driving challenge's course to show (null: none): its line, its gates, the next gate. */
+  setCourse(c: { path: [number, number][]; gates: [number, number][]; next: number } | null): void {
+    this.course = c;
   }
 
   /** Each frame: where you are, which way you face (0 = +z, as the player's heading), how fast. */
@@ -119,8 +126,32 @@ export class Minimap {
       this.way.pts.forEach(([x, z], k) => (k ? g.lineTo(x, z) : g.moveTo(x, z)));
       g.stroke();
     }
+    // a challenge's course, and its gates still to take
+    const c = this.course;
+    if (c) {
+      g.strokeStyle = "rgba(63,224,255,0.75)";
+      g.lineWidth = 3 / s;
+      g.beginPath();
+      c.path.forEach(([x, z], k) => (k ? g.lineTo(x, z) : g.moveTo(x, z)));
+      g.stroke();
+      for (let k = c.next; k < c.gates.length; k++) {
+        const [x, z] = c.gates[k]!;
+        g.fillStyle = k === c.next ? "rgba(63,224,255,1)" : "rgba(63,224,255,0.55)";
+        g.beginPath(); g.arc(x, z, (k === c.next ? 5 : 3) / s, 0, TAU); g.fill();
+      }
+    }
     g.restore();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // (the next gate, on the rim while it's off the map)
+    const ng = c?.gates[c.next];
+    if (ng) {
+      const dx = ng[0] - px, dz = ng[1] - pz, cs = Math.cos(turn), sn = Math.sin(turn);
+      const sx = (dx * cs - dz * sn) * s, sy = (dx * sn + dz * cs) * s, r = Math.hypot(sx, sy), lim = R - 9;
+      if (r > lim) {
+        g.fillStyle = "rgba(63,224,255,1)"; g.strokeStyle = "rgba(30,30,30,0.6)"; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(R + sx * lim / r, R + sy * lim / r, 5, 0, TAU); g.fill(); g.stroke();
+      }
+    }
     // where you're going: on the map, or on its rim pointing to it with how far
     if (d) {
       const dx = d.x - px, dz = d.z - pz, c = Math.cos(turn), sn = Math.sin(turn);
