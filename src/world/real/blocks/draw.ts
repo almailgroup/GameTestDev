@@ -10,16 +10,13 @@
  * co-op and the corner baqala; walled farms with their palms and greenhouses. Here it's done in far fewer
  * triangles (a few hundred a villa), the windows drawn by the shader.
  */
-import * as THREE from "three";
-import { Kit } from "../../kit/Kit";
 import type { PropKind } from "../../env/propSpots";
 import type { TreeKind } from "../../env/treeSpots";
 import type { SoundKind } from "../../env/soundSpots";
 import { TILE } from "../geo";
 import type { RealTile } from "../types";
-import type { BlockBuild, BlockEnv, BuildingTile, RealBuilding } from "../blocks";
-import { facadeMaterial, propMaterial } from "./material";
-import { centroidOf, Geo, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, Win, type P2, type Paint, type Rect } from "./mesh";
+import type { BlockEnv, BuildingTile, RealBuilding } from "./decode";
+import { centroidOf, Geo, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, Win, type P2, type Paint, type Rect } from "./mesh";
 
 /** where later layers furnish a tile (all world coordinates) */
 export interface BlockSpots {
@@ -59,7 +56,7 @@ const FUEL = [
   { fascia: "#00843d", trim: "#f1f1ee" },   // Oula
   { fascia: "#f29100", trim: "#2b2b2b" },   // Soor
 ] as const;
-const ROOF = "#cbc2ae", LAMP = "#ffe2a8", STEEL = "#5a6066";
+const ROOF = "#cbc2ae", LAMP = "#ffe2a8";
 
 const hyp = (a: number, b: number): number => Math.sqrt(a * a + b * b);
 const pick = <T>(r: () => number, l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length]!;
@@ -95,41 +92,25 @@ export function buildingHeight(b: Pick<RealBuilding, "kind" | "levels" | "height
 
 // ---- instanced small things ------------------------------------------------------------------------------
 
-type InstKind = "tank" | "ac" | "dish" | "palm" | "tree";
-const INST_KINDS: InstKind[] = ["tank", "ac", "dish", "palm", "tree"];
-let instGeo: Record<InstKind, THREE.BufferGeometry> | null = null;
-let instTris: Record<InstKind, number> | null = null;
+/** the small things drawn instanced (finish.ts has their shapes) */
+export type InstKind = "tank" | "ac" | "dish" | "palm" | "tree";
+export const INST_KINDS: InstKind[] = ["tank", "ac", "dish", "palm", "tree"];
 
-function instGeometries(): Record<InstKind, THREE.BufferGeometry> {
-  if (instGeo) return instGeo;
-  const TANK = "#f3f1e8", PALM = "#5f7d45", PALM2 = "#6f8a4e", TRUNK = "#8a6f4d";
-  instGeo = {
-    // a white fibreglass water tank (unit: 1.2 m across, 1.5 m high)
-    tank: Kit.geometry(k => { k.cyl(0, 0, 0, 0.6, 1.35, TANK, { seg: 6, caps: false, smooth: true }); k.cyl(0, 1.35, 0, 0.6, 0.16, "#e2e0d6", { seg: 6, top: 0.25, caps: false }); }),
-    // a split-unit AC condenser
-    ac: Kit.geometry(k => { k.box(0, 0, 0, 0.85, 0.6, 0.34, "#e3e1d8"); k.quad([-0.35, 0.08, 0.171], [0.11, 0.08, 0.171], [0.11, 0.54, 0.171], [-0.35, 0.54, 0.171], "#4b5055"); }),
-    // a satellite dish on a stub
-    dish: Kit.geometry(k => {
-      k.quad([-0.04, 0, 0], [0.04, 0, 0], [0.04, 0.7, 0], [-0.04, 0.7, 0], STEEL, { both: true });
-      const c = Math.cos(0.7), s = Math.sin(0.7), r = 0.55;
-      const p = (i: number): [number, number, number] => { const a = i * Math.PI / 3, u = Math.cos(a) * r, v = Math.sin(a) * r; return [u, 0.75 + v * c, 0.1 - v * s]; };
-      for (let i = 1; i < 5; i++) k.tri(p(0), p(i), p(i + 1), "#dcdcd6", { both: true });
-    }),
-    // a date palm (unit: 1 m to the crown; scaled per instance)
-    palm: Kit.geometry(k => {
-      k.cyl(0, 0, 0, 0.032, 1, TRUNK, { seg: 4, top: 0.021, caps: false });
-      for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3 + 0.3, c = Math.cos(a), s = Math.sin(a), up = i % 2 ? 0.1 : 0.04, len = 0.36;
-        k.quad([0, 0.99, 0], [c * len * 0.5 + s * 0.06, 1 + up, s * len * 0.5 - c * 0.06], [c * len, 0.9 + up * 0.5, s * len],
-          [c * len * 0.5 - s * 0.06, 1 + up, s * len * 0.5 + c * 0.06], i % 2 ? PALM : PALM2, { both: true });
-      }
-    }),
-    // a garden tree showing over a wall (unit: 1 m high)
-    tree: Kit.geometry(k => { k.cyl(0, 0, 0, 0.05, 0.45, TRUNK, { seg: 4, caps: false }); k.ball(0, 0.62, 0, 0.42, "#6f8a4e", { seg: 6, squash: 0.8 }); }),
-  };
-  instTris = {} as Record<InstKind, number>;
-  for (const kd of INST_KINDS) { const g = instGeo[kd]; instTris[kd] = (g.index ? g.index.count : g.getAttribute("position").count) / 3; }
-  return instGeo;
+/** a tile's buildings as plain arrays (what a worker sends back) */
+export interface BlockArrays {
+  i: number;
+  j: number;
+  lod: 0 | 1 | 2;
+  /** the joined mesh's vertices and triangles, relative to the tile's corner (null: nothing drawn) */
+  mesh: GeoArrays | null;
+  /** its triangles */
+  triangles: number;
+  /** each small thing's instances, 6 numbers each: x, y, z (local), yaw, scale, scale up */
+  inst: Partial<Record<InstKind, Float32Array>>;
+  /** the physics (world): boxes (7 each, see BlockSolids) and triangles (lod 0 only) */
+  boxes: Float32Array;
+  tris: Float32Array;
+  spots: BlockSpots;
 }
 
 // ---- the tile ---------------------------------------------------------------------------------------------
@@ -152,6 +133,8 @@ class Ctx {
 
   /** one instance of a small thing (local x, z; y absolute), scaled s (and sy up) */
   put(kind: InstKind, x: number, y: number, z: number, yaw: number, s: number, sy = s): void {
+    // (a phone does without the AC units and dishes: a third of a tile's small things, hardly seen)
+    if (this.env.mobile && (kind === "ac" || kind === "dish")) return;
     this.inst[kind].push(x, y, z, yaw, s, sy);
     const wx = x + this.ox, wz = z + this.oz;
     if (kind === "palm" || kind === "tree") this.spots.trees.push({ kind: kind === "palm" ? "date" : "garden", x: wx, y, z: wz, h: sy, yaw, seed: (wx * 73856093) ^ (wz * 19349663) });
@@ -248,10 +231,23 @@ function solidOf(c: Ctx, r: P2[], y0: number, y1: number, rect?: Rect): void {
 
 /** the lowest ground under a ring (local points), less a little (so nothing floats on a slope) */
 function baseOf(c: Ctx, r: P2[]): number {
-  let lo = Infinity;
-  for (const [x, z] of r) lo = Math.min(lo, c.env.ground(x + c.ox, z + c.oz));
-  return (Number.isFinite(lo) ? lo : 0) - 0.15;
+  return lowestUnder(c, r) - (c.env.sink ?? 0.15);
 }
+
+/** the lowest ground along a ring (local points): at its corners and every few metres along its edges (a dip mid-edge shows too) */
+function lowestUnder(c: Ctx, r: P2[]): number {
+  let lo = Infinity;
+  const ox = c.ox, oz = c.oz, gr = c.env.ground;
+  for (let k = 0, n = r.length; k < n; k++) {
+    const a = r[k]!, b = r[(k + 1) % n]!;
+    lo = Math.min(lo, gr(a[0] + ox, a[1] + oz));
+    const m = Math.floor(hyp(b[0] - a[0], b[1] - a[1]) / EDGE_STEP);
+    for (let q = 1; q <= m; q++) { const t = q / (m + 1); lo = Math.min(lo, gr(a[0] + (b[0] - a[0]) * t + ox, a[1] + (b[1] - a[1]) * t + oz)); }
+  }
+  return Number.isFinite(lo) ? lo : 0;
+}
+/** how far apart the ground is looked at along an edge, m (the fine ground's cell is 1.95 m) */
+const EDGE_STEP = 4;
 
 function distToRing(x: number, z: number, r: P2[]): number {
   let best = Infinity;
@@ -264,6 +260,9 @@ function distToRing(x: number, z: number, r: P2[]): number {
 }
 
 // ---- walls and gates ------------------------------------------------------------------------------------
+
+/** a lot wall's longest piece, m: a longer one's cut where the ground's looked at along it */
+const WALL_STEP = 8;
 
 interface WallLook { h: number; col: string; trim: string; gate: string | null; pillars: boolean }
 
@@ -286,8 +285,32 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
       const gw = Math.min(4.4, L * 0.35) / L, g0 = 0.2;
       parts = [[0, g0, 0], [g0, g0 + gw, 1], [g0 + gw, 1, 0]];
     }
-    const at = (t: number): [number, number, number] => [a[0] + (bb[0] - a[0]) * t, ya + (yb - ya) * t, a[1] + (bb[1] - a[1]) * t];
+    // (the ground along the edge every few metres, so a long wall follows a bump or a dip)
+    // (only where it's off the straight line between the corners by more than the wall's footing hides)
+    let m = Math.max(1, Math.ceil(L / WALL_STEP)), ys: number[] = [ya];
+    for (let q = 1; q < m; q++) ys.push(c.env.ground(a[0] + (bb[0] - a[0]) * q / m + ox, a[1] + (bb[1] - a[1]) * q / m + oz));
+    ys.push(yb);
+    if (ys.every((y, q) => Math.abs(y - (ya + (yb - ya) * q / m)) < 0.12)) { m = 1; ys = [ya, yb]; }
+    const yAt = (t: number): number => { const f = Math.min(m - 1e-9, Math.max(0, t * m)), q = Math.floor(f); return ys[q]! + (ys[q + 1]! - ys[q]!) * (f - q); };
+    const at = (t: number): [number, number, number] => [a[0] + (bb[0] - a[0]) * t, yAt(t), a[1] + (bb[1] - a[1]) * t];
+    // (a wall piece cut where the ground's looked at: the breaks inside it)
+    const pieces: [number, number, number][] = [];
     for (const [t0, t1, kind] of parts) {
+      if (kind !== 0) { pieces.push([t0, t1, kind]); continue; }
+      let s0 = t0;
+      for (let q = Math.floor(t0 * m) + 1; q / m < t1 - 1e-6; q++) { pieces.push([s0, q / m, 0]); s0 = q / m; }
+      pieces.push([s0, t1, 0]);
+    }
+    // the physics: a box a stretch of wall (from its lowest ground to its highest top)
+    if (c.lod === 0) for (const [t0, t1, kind] of parts) {
+      if (kind !== 0) continue;
+      const p0 = at(t0), p1 = at(t1);
+      let lo = Math.min(p0[1], p1[1]), hi = Math.max(p0[1], p1[1]);
+      for (let q = Math.floor(t0 * m) + 1; q / m < t1 - 1e-6; q++) { lo = Math.min(lo, ys[q]!); hi = Math.max(hi, ys[q]!); }
+      const Lp = hyp(p1[0] - p0[0], p1[2] - p0[2]), yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]);
+      c.box((p0[0] + p1[0]) / 2, lo - 0.3, (p0[2] + p1[2]) / 2, Lp / 2, 0.13, hi + look.h, yaw);
+    }
+    for (const [t0, t1, kind] of pieces) {
       const p0 = at(t0), p1 = at(t1);
       if (kind === 0) {
         g.wall(p0[0], p0[2], p1[0], p1[2], p0[1] - 0.3, p1[1] - 0.3, p0[1] + look.h, p1[1] + look.h, wp);
@@ -296,10 +319,6 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
           const ux = (p1[0] - p0[0]), uz = (p1[2] - p0[2]), Lp = hyp(ux, uz) || 1, nx = -uz / Lp * 0.16, nz = ux / Lp * 0.16;
           const y0 = p0[1] + look.h + 0.02, y1 = p1[1] + look.h + 0.02;
           g.quad([p0[0] - nx, y0, p0[2] - nz], [p0[0] + nx, y0, p0[2] + nz], [p1[0] + nx, y1, p1[2] + nz], [p1[0] - nx, y1, p1[2] - nz], [0, 1, 0], tp);
-        }
-        if (c.lod === 0) {
-          const Lp = hyp(p1[0] - p0[0], p1[2] - p0[2]), yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]);
-          c.box((p0[0] + p1[0]) / 2, Math.min(p0[1], p1[1]) - 0.3, (p0[2] + p1[2]) / 2, Lp / 2, 0.13, Math.max(p0[1], p1[1]) + look.h, yaw);
         }
       } else {
         // a gate: its leaves set back a little, pillars each side with a lamp on top
@@ -656,6 +675,9 @@ function park(c: Ctx, b: RealBuilding, lot: P2[]): void {
   const gy = lot.map(([x, z]) => c.env.ground(x + c.ox, z + c.oz)), base = Math.max(...gy) + 0.06;
   const grass = inset(lot, 0.4);
   g.flat(grass, triangulate(grass), base, paint("#7d8f55"));
+  // (on a slope, its kerb down to the ground all round: a raised bed, not a lawn hanging in the air)
+  const lo = lowestUnder(c, grass);
+  if (base - lo > 0.12) extrude(g, grass, lo - 0.3, base, paint("#cfc6b2"), null);
   lotWalls(c, b, lot, [], { h: 0.9, col: "#e9e3d3", trim: "#3f8a63", gate: null, pillars: false }, r);
   if (lod === 0) {
     const rect = minRect(lot), yaw = rectYaw(rect);
@@ -702,7 +724,12 @@ function farm(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null, others: P2[
 
 // ---- the tile ------------------------------------------------------------------------------------------------
 
-export function drawTile(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, bt: BuildingTile, env: BlockEnv, lod: 0 | 1 | 2): BlockBuild {
+/**
+ * A tile's buildings drawn into plain arrays (no three.js objects: a worker can run this, and the
+ * meshes are made from them where they're drawn: finish.ts). The street tile (or just its i, j) says
+ * where; its roads, which way the shops face.
+ */
+export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, bt: BuildingTile, env: BlockEnv, lod: 0 | 1 | 2): BlockArrays {
   const ox = tile.i * TILE, oz = tile.j * TILE, c = new Ctx(ox, oz, env, lod, tile);
   // (the farms' greenhouses: the palms keep clear of them)
   const greenhouses: P2[][] = [];
@@ -742,51 +769,9 @@ export function drawTile(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, bt
       case "yard": break;
     }
   }
-  // the meshes
-  const group = new THREE.Group();
-  group.name = `blocks ${tile.i}_${tile.j} lod${lod}`;
-  group.position.set(ox, 0, oz);
-  const geos: THREE.BufferGeometry[] = [];
-  let triangles = 0;
-  const main = c.g.geometry();
-  if (main) {
-    const m = new THREE.Mesh(main, facadeMaterial());
-    m.castShadow = lod < 2;
-    m.receiveShadow = true;
-    m.name = "buildings";
-    group.add(m);
-    geos.push(main);
-    triangles += c.g.triangles;
-  }
-  if (lod === 0) {
-    const ig = instGeometries(), mat = propMaterial(), o = new THREE.Object3D();
-    for (const kd of INST_KINDS) {
-      const a = c.inst[kd], n = a.length / 6;
-      if (!n) continue;
-      const im = new THREE.InstancedMesh(ig[kd], mat, n);
-      for (let k = 0; k < n; k++) {
-        o.position.set(a[k * 6]!, a[k * 6 + 1]!, a[k * 6 + 2]!);
-        o.rotation.set(0, a[k * 6 + 3]!, 0);
-        o.scale.set(a[k * 6 + 4]!, a[k * 6 + 5]!, a[k * 6 + 4]!);
-        o.updateMatrix();
-        im.setMatrixAt(k, o.matrix);
-      }
-      im.instanceMatrix.needsUpdate = true;
-      im.computeBoundingSphere();
-      im.castShadow = kd === "palm" || kd === "tree";
-      im.receiveShadow = true;
-      im.name = kd;
-      group.add(im);
-      triangles += n * instTris![kd];
-    }
-  }
-  const solids = { boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris) };
   return {
-    group, solids, spots: c.spots, triangles,
-    dispose(): void {
-      for (const g of geos) g.dispose();
-      for (const ch of group.children) if (ch instanceof THREE.InstancedMesh) ch.dispose();
-      group.removeFromParent();
-    },
+    i: tile.i, j: tile.j, lod, mesh: c.g.arrays(), triangles: c.g.triangles,
+    inst: Object.fromEntries(INST_KINDS.filter(k => lod === 0 && c.inst[k].length).map(k => [k, new Float32Array(c.inst[k])])) as Partial<Record<InstKind, Float32Array>>,
+    boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), spots: c.spots,
   };
 }
