@@ -9,7 +9,7 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist",
     emptyOutDir: true,
-    // the game, the animation browser, the building kit's catalogue, and the real streets' test bench
-    rollupOptions: { input: { main: "index.html", animations: "animations.html", kit: "kit.html", "real-streets": "real-streets.html" } },
+    // the game, the animation browser, the building kit's catalogue, and the real streets' and buildings' test benches
+    rollupOptions: { input: { main: "index.html", animations: "animations.html", kit: "kit.html", "real-streets": "real-streets.html", "real-blocks": "real-blocks.html" } },
   },
 });
