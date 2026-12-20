@@ -19,7 +19,10 @@ Each real place is put in by its latitude and longitude:
   `countryAt`. Each one is a `CountrySite`, put down before the towns so they grow round it.
   Inland ones are tried at the real point and then in rings further out, facing their nearest
   road. Waterfront ones are tried along the shore, either way, with the sea side of the lot about
-  8 m in from the coast. Their ground is made level (`KuwaitMap.pads`).
+  8 m in from the coast, and further in where the ground at the coast is still under the sea.
+  Their ground is made level (`KuwaitMap.pads`). A site goes on flat ground first if it can.
+  Where the ground still rises over its lot, it stands on a low bank of sand. The waterfront
+  ones stand on a stone quay over the water's edge.
 - **Kubbar** is too small for the country's survey grid (one cell there is 71 m), so it has an
   analytic shape (`isles.ts`). This is a sandy mound with a wandering shore on a reef shelf
   150 m out. The map raises its sea floor to the shelf (so the water there is shallow and
