@@ -207,11 +207,15 @@ export class Country {
 
   /** put a site down at the first place it's tried that's free, and mark its spot */
   private site(s: CountrySite): void {
+    // (first where the ground's flat enough for it, else anywhere it fits)
+    for (const flat of s.force ? [Infinity] : [0.5, Infinity]) if (this.siteOn(s, flat)) return;
+  }
+  private siteOn(s: CountrySite, flat: number): boolean {
     let n = 0;
     for (const t of s.at()) {
       if (++n > 6000) break;
       const yaw = t.yaw ?? this.faceRoad(t.x, t.z), lot: Lot = { x: t.x, z: t.z, yaw, w: s.w, d: s.d };
-      if (!s.force && (!this.free(lot, 2) || !this.clearOver(lot))) continue;
+      if (!s.force && (!this.free(lot, 2) || !this.clearOver(lot) || this.relief(lot) > flat)) continue;
       this.take(lot);
       this.sites.push({ name: s.name, ...lot });
       const y = Math.max(this.ground(t.x, t.z), s.floor ?? -Infinity);
@@ -220,8 +224,19 @@ export class Country {
         const c = Math.cos(yaw), sn = Math.sin(yaw), { lx, lz } = s.spot;
         this.spots.push({ name: s.spot.name, x: t.x + lx * c + lz * sn, z: t.z - lx * sn + lz * c, heading: yaw + s.spot.turn, y: s.floor !== undefined ? y : undefined });
       }
-      return;
+      return true;
     }
+    return false;
+  }
+  /** how far the ground over a lot rises above its middle's (where a flat piece would be buried) */
+  private relief(l: Lot): number {
+    const c = Math.cos(l.yaw), sn = Math.sin(l.yaw), y = this.ground(l.x, l.z);
+    let top = 0;
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      const lx = i / 4 * l.w, lz = j / 4 * l.d;
+      top = Math.max(top, this.ground(l.x + lx * c + lz * sn, l.z - lx * sn + lz * c) - y);
+    }
+    return top;
   }
   /** whether no road crosses anywhere over a lot (looked at every few metres: a big lot's sides are long) */
   private clearOver(l: Lot): boolean {

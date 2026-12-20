@@ -47,7 +47,7 @@ export function levelHeritage(): void {
   for (const n of ["redFort", "reserve", "qurain", "murouj", "golf", "boulevard", "exhibition"] as const) {
     const [x, z] = real(n);
     // (wide enough for the site to have moved over a little to where it fits)
-    KuwaitMap.pads.push([x, z, n === "golf" || n === "boulevard" ? 210 : n === "reserve" || n === "murouj" ? 170 : n === "redFort" || n === "exhibition" ? 130 : 80]);
+    KuwaitMap.pads.push([x, z, n === "boulevard" ? 260 : n === "golf" ? 210 : n === "reserve" || n === "murouj" ? 170 : n === "redFort" || n === "exhibition" ? 130 : 80]);
   }
   if (!KuwaitMap.isles.includes(KUBBAR)) KuwaitMap.isles.push(KUBBAR);
 }
