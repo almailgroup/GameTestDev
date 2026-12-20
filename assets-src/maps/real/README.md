@@ -9,6 +9,7 @@ All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open
 | `osm-coast.json.gz` | `natural=coastline` ways (mainland and islands), with geometry | Overpass API, bbox 28.45,46.5,30.15,48.7, 2026-12-20 |
 | `osm-landuse.json.gz` | land use, parks, pitches, stadiums, mosques, schools, hospitals, fuel stations, parking, markets, malls, supermarkets (ways, with geometry) | Overpass API, same bbox and date |
 | `osm-waytags.json.gz` | the tags the road export lacks (`tunnel`, `junction`, `ref`, `maxspeed`) for every highway way that has one, by way id (join on the export's `id`, `way/<id>`) | Overpass API, same bbox and date |
+| `osm-buildings.json.gz` | all 184,112 building outlines (`building=*` ways, with their tags and geometry) | Overpass API, same bbox and date |
 | `osm-places.json.gz` | city, town, suburb, village and island names (nodes) | Overpass API, same bbox and date |
 
 The game's real-size world is built from these by `tools/kuwait/build_streets.py`.
