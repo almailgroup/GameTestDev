@@ -79,4 +79,18 @@ describe("props: real models over the plain shapes", () => {
     expect(list.filter(s => ["tent", "shrub", "grass", "rock", "camel"].includes(s.kind)).every(s => Math.abs(s.y - 7) < 1e-6)).toBe(true);
     vi.unstubAllGlobals();
   }, 60000);
+
+  it("builds every camp, even though each one's own track runs from its gate", () => {
+    const ctx: object = new Proxy({}, { get: (_t, k) => (k === "canvas" ? undefined : () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 })), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) });
+    const map = { contains: () => true, coastAt: () => 1e4, abroadAt: () => false, heightAt: () => 7, info: { sea: 0 } } as unknown as KuwaitMap;
+    const world = { addBoxes: () => {} } as unknown as PhysicsWorld;
+    // a track leaves each camp 36 m from its middle: within the camp's own reach, but its own
+    const track = (x: number, z: number, r: number, site?: string) =>
+      CAMPS.some(([cx, cz], i) => site !== `camp ${i + 1}` && Math.hypot(x - cx, z - cz) < 37 + r && Math.hypot(x - cx, z - cz) > 35 - r);
+    new Outskirts(new THREE.Scene(), map, world, track);
+    const gens = PROP_SPOTS.list.filter(s => s.kind === "generator");
+    for (const [cx, cz] of CAMPS) expect(gens.some(g => Math.hypot(g.x - cx, g.z - cz) < 60), `camp at ${cx}, ${cz}`).toBe(true);
+    vi.unstubAllGlobals();
+  }, 60000);
 });

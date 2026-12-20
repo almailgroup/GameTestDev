@@ -94,15 +94,23 @@ export class Country {
 
   update(eye: THREE.Vector3): void { this.kit.update(eye); this.drape.update(eye); }
 
-  /** Whether anything within `r` of (x, z) is on a road (or within `margin` of one). */
-  onRoad(x: number, z: number, r = 0, margin = 1): boolean {
-    if (this.grid.on(x, z, margin) >= 0) return true;
+  /**
+   * Whether anything within `r` of (x, z) is on a road (or within `margin` of one), leaving out road
+   * `except` (a site's own track, which runs from its gate: see trackTo).
+   */
+  onRoad(x: number, z: number, r = 0, margin = 1, except = -1): boolean {
+    if (this.grid.on(x, z, margin, except) >= 0) return true;
     if (r <= 0) return false;
     for (const f of [0.5, 1]) for (let a = 0; a < 12; a++) {
       const t = a / 12 * Math.PI * 2;
-      if (this.grid.on(x + Math.sin(t) * r * f, z + Math.cos(t) * r * f, margin) >= 0) return true;
+      if (this.grid.on(x + Math.sin(t) * r * f, z + Math.cos(t) * r * f, margin, except) >= 0) return true;
     }
-    return !!this.grid.nearest(x, z, r);
+    return !!this.grid.nearest(x, z, r, except);
+  }
+
+  /** The road that is the track out to a desert site (by its name in Outskirts' SITES), or −1. */
+  trackTo(site: string): number {
+    return this.plan.ways.findIndex(w => w.id === `track ${site}`);
   }
 
   private asRoad(pts: P2[], half: number, lanes: number, kind: Road["kind"], speed: number, name: string, ys?: number[]): Road {

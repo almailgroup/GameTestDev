@@ -135,7 +135,7 @@ async function start(): Promise<void> {
   }) : null;
   // (the lit lamp of every traffic light: each pole shows what the traffic facing it is to do)
   const signalLamps = traffic ? new SignalLamps(scene, [...(metro?.signalHeads ?? []), ...(country?.signalHeads ?? [])], (x, z, heading) => traffic.signalAt(x, z, heading)) : null;
-  const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r) => !!country?.onRoad(x, z, r)) : null;
+  const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r, site) => !!country?.onRoad(x, z, r, 1, site ? country.trackTo(site) : -1)) : null;
   if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   // the real trees close by, over the plain ones every builder planted
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);

@@ -14,7 +14,7 @@ import { W } from "./country/layout";
 type Site = [x: number, z: number, radius: number];
 /** (places are given on the survey, and laid in the world) */
 const at = (list: [number, number, number][], r: number): Site[] => list.map(([x, z]) => [...W(x, z), r] as Site);
-export const CAMPS: Site[] = at([[-250, -655, 44], [-560, -230, 44], [-720, 120, 44], [-40, 60, 44], [170, 240, 44], [420, 1010, 44], [880, 830, 44], [300, -880, 44], [-380, -1300, 44], [-900, -600, 44], [640, 1380, 44], [-150, 760, 44]], 62);
+export const CAMPS: Site[] = at([[-250, -655, 44], [-560, -230, 44], [-720, 120, 44], [-40, 60, 44], [170, 240, 44], [420, 1010, 44], [880, 830, 44], [240, -920, 44], [-380, -1300, 44], [-900, -600, 44], [640, 1380, 44], [-150, 760, 44]], 62);
 export const PENS: Site[] = at([[60, 330, 40], [130, 395, 40], [-120, -120, 40], [230, 1280, 40], [-460, 420, 40], [520, 150, 40]], 56);
 const WAFRA = W(300, 1680), ABDALI = W(-175, -2075);
 /** the oil fields: a gathering centre each, wells round it */
@@ -60,34 +60,40 @@ export class Outskirts {
   /** somewhere on the road side of the first row of chalets */
   chalets: [number, number] | null = null;
 
-  /** `blocked`: whether anything within r of a point is on a road (nothing's put there) */
-  constructor(scene: THREE.Scene, map: KuwaitMap, world: PhysicsWorld, blocked: (x: number, z: number, r: number) => boolean = () => false) {
+  /**
+   * `blocked`: whether anything within r of a point is on a road (nothing's put there). Given a site's
+   * name (one of SITES), it leaves out that site's own track: the track runs from the site's gate, so
+   * counting it, every camp, pen and oil field would stand in its own way.
+   */
+  constructor(scene: THREE.Scene, map: KuwaitMap, world: PhysicsWorld, blocked: (x: number, z: number, r: number, site?: string) => boolean = () => false) {
     const solids = new Map<string, KitSolid[]>();
     const k = this.kit = new Kit("outskirts", s => {
       const key = `${Math.floor(s.x / 128)},${Math.floor(s.z / 128)}`;
       (solids.get(key) ?? solids.set(key, []).get(key)!).push(s);
     });
     const land = (x: number, z: number, m = 30) => map.contains(x, z) && map.coastAt(x, z) > m && !map.abroadAt(x, z) && !KuwaitMap.inset?.contains(x, z);
-    const put = (x: number, z: number, yaw: number, build: () => void, r = 4) => { if (land(x, z) && !blocked(x, z, r)) k.place(x, map.heightAt(x, z), z, yaw, build); };
+    const put = (x: number, z: number, yaw: number, build: () => void, r = 4, site?: string) => { if (land(x, z) && !blocked(x, z, r, site)) k.place(x, map.heightAt(x, z), z, yaw, build); };
     const rnd = rng(9650);
 
     CAMPS.forEach(([x, z], i) => {
-      if (blocked(x, z, 40)) return;
-      put(x, z, rnd() * 6, () => desert.camp(k, 50, 40, 100 + i), 34);
+      const site = `camp ${i + 1}`;
+      if (blocked(x, z, 40, site)) return;
+      put(x, z, rnd() * 6, () => desert.camp(k, 50, 40, 100 + i), 34, site);
       // quads and buggies left outside, and a water tanker now and then
       for (let j = 0; j < 3; j++) put(x + 34 + j * 3, z + (rnd() - 0.5) * 30, rnd() * 6, () => (rnd() < 0.5 ? desert.quadBike(k, ["#c8102e", "#f2c62a", "#1d6fb8", "#2f8f4e"][j % 4]!) : desert.buggy(k, ["#f28c28", "#1d6fb8", "#c8102e"][j % 3]!)));
       if (i % 3 === 0) put(x - 36, z + 8, rnd() * 6, () => desert.waterTanker(k));
     });
     PENS.forEach(([x, z], i) => {
-      if (blocked(x, z, 36)) return;
-      put(x, z, rnd() * 6, () => desert.ezba(k, 45, 35, 200 + i), 30);
+      const site = `pens ${i + 1}`;
+      if (blocked(x, z, 36, site)) return;
+      put(x, z, rnd() * 6, () => desert.ezba(k, 45, 35, 200 + i), 30, site);
       // a few camels loose on the sand outside
       for (let j = 0; j < 4; j++) put(x + (rnd() - 0.5) * 120, z + 40 + rnd() * 60, rnd() * 6, () => { k.lod(1); desert.camel(k, i * 10 + j); });
     });
     FARMS.forEach(([x, z], i) => put(x, z, i % 2 ? 0 : Math.PI, () => desert.farm(k, 120, 90, 300 + i), 76));
     for (const f of FIELDS) {
       const [x, z] = f.at;
-      put(x, z, rnd() * 6, () => desert.gatheringCentre(k, 160, 110, 400 + f.wells), 98);
+      put(x, z, rnd() * 6, () => desert.gatheringCentre(k, 160, 110, 400 + f.wells), 98, `${f.name} oil field`);
       for (let i = 0; i < f.wells; i++) {
         const a = i / f.wells * Math.PI * 2 + rnd(), r = 170 + rnd() * 260, wx = x + Math.sin(a) * r, wz = z + Math.cos(a) * r;
         put(wx, wz, rnd() * 6, () => (i % 3 === 0 ? desert.pumpjack(k, i) : desert.wellhead(k, i)), 12);
