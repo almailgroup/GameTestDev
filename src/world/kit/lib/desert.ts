@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { Kit, rng, type Col, type Shape } from "../Kit";
 
 /**
@@ -11,7 +12,7 @@ type V3 = [number, number, number];
 type P2 = readonly [number, number];
 type Rnd = () => number;
 
-const TYRE = "#2a2a2d", STEEL = "#8d9498", GLASS = "#27323a", CONC = "#b9b2a4", TIN = "#aab0b4", DARK = "#35363a";
+const TYRE = "#2a2a2d", STEEL = "#8d9498", CONC = "#b9b2a4", TIN = "#aab0b4", DARK = "#35363a";
 const CANVAS = "#efe9da", WOOD = "#8a6f4d", POST = "#6a7074", WARM = "#ffd27a";
 const SADU_BLACK = "#2b2522", SADU_RED = "#a5281f", SADU_WHITE = "#efe6d2";
 const KEEP_OUT = { ar: "خطر - ممنوع الاقتراب", en: "Danger - Keep Out", style: "plate" } as const;
@@ -123,99 +124,60 @@ function runSolid(k: Kit, [x0, z0, x1, z1]: [number, number, number, number], h:
 
 // ---- things on wheels -----------------------------------------------------------------------------------
 
-/** A parked four-wheel-drive, drawn simply, nose to +z. */
+/**
+ * The parked vehicles are written down for the parked-car layer (traffic/ParkedCars), which draws
+ * them as the traffic's own models (the full body, with tyres, rims and brake discs, close by);
+ * here only what they can't drive through, and what they carry.
+ */
+const nearest = (col: string, list: readonly string[]): number => {
+  const c = new THREE.Color(col);
+  let best = 0, bd = Infinity;
+  list.forEach((o, i) => { const q = new THREE.Color(o), d = (q.r - c.r) ** 2 + (q.g - c.g) ** 2 + (q.b - c.b) ** 2; if (d < bd) { bd = d; best = i; } });
+  return best;
+};
+
+/** A parked four-wheel-drive, nose to +z: the white one of the Gulf, or the old square one in a darker colour. */
 function suv(k: Kit, col: Col): void {
-  k.box(0, 0.36, 0, 1.9, 0.76, 4.9, col);
-  prism(k, "x", -0.9, 0.9, [[-2.35, 1.12], [1.1, 1.12], [0.6, 1.82], [-2.2, 1.82]], GLASS);
-  flat(k, 0, 1.84, -0.8, 1.84, 2.85, col);
-  for (const z of [-1.5, 1.55]) cylX(k, -0.97, 0.38, z, 0.38, 1.94, TYRE, { seg: 6 });
-  k.solid(0, 0, 1.9, 4.9, 0, 1.8);
+  const c = String(col), white = nearest(c, ["#eceae2", "#3a3b3e", "#b8a988", "#8f9498"]);
+  // (the white ones the new wagon; the rest the old square one, as the camps keep them: black, sand, silver)
+  k.vehicle("suv", [0, 4, 5, 3][white]!, 0, 0, 0, 0, { paint: white === 0 ? undefined : c });
+  k.solid(0, 0, 1.98, 4.95, 0, 1.9);
 }
 
-/** A parked pickup, drawn simply, nose to +z. */
-function pickup(k: Kit, col: Col): void {
-  k.box(0, 0.36, 0, 1.85, 0.72, 5.2, col);
-  prism(k, "x", -0.88, 0.88, [[-0.45, 1.08], [1.25, 1.08], [0.75, 1.76], [-0.35, 1.76]], GLASS);
-  flat(k, 0, 1.78, 0.2, 1.8, 1.12, col);
-  flat(k, 0, 1.1, -1.6, 1.6, 1.9, "#3d3a36");
-  for (const z of [-1.6, 1.65]) cylX(k, -0.95, 0.38, z, 0.38, 1.9, TYRE, { seg: 6 });
-  k.solid(0, 0, 1.85, 5.2, 0, 1.4);
+/** A parked pickup, nose to +z: a crew cab, or (`work`) the single-cab work one. */
+function pickup(k: Kit, col: Col, work = false): void {
+  k.vehicle("pickup", work ? 1 : 0, 0, 0, 0, 0, { paint: String(col) === "#e9e6dc" ? undefined : String(col) });
+  k.solid(0, 0, 2.02, 5.7, 0, 1.9);
 }
 
-/** A small flatbed lorry, nose to +z, 7 m long; `hay` loads it with bales. */
+/** A small flatbed lorry, nose to +z, about 7 m long; `hay` loads it with bales. */
 function flatbed(k: Kit, col: Col, hay: number): void {
-  k.box(0, 0.6, 2.35, 2.2, 1.9, 1.9, col);
-  k.box(0, 0.55, -0.6, 1, 0.35, 6, DARK);
-  k.box(0, 0.95, -1.1, 2.3, 0.14, 4.8, "#6a5a48");
-  face(k, 0, 1.6, 3.31, 1.9, 0.7, GLASS, { gloss: 0.7 });
-  k.quad([1.11, 1.6, 3.1], [1.11, 1.6, 2.1], [1.11, 2.3, 2.1], [1.11, 2.3, 3.1], GLASS);
-  k.quad([-1.11, 1.6, 2.1], [-1.11, 1.6, 3.1], [-1.11, 2.3, 3.1], [-1.11, 2.3, 2.1], GLASS);
-  k.box(0, 1.09, 1.25, 2.3, 1, 0.1, col);
-  for (const z of [-2.2, 2.4]) cylX(k, -1.1, 0.45, z, 0.45, 2.2, TYRE, { seg: 6 });
-  for (let i = 0; i < hay; i++) k.box(i % 2 ? 0.5 : -0.5, 1.09 + Math.floor(i / 4) * 0.5, -0.1 - (Math.floor(i / 2) % 2) * 1.6, 0.95, 0.48, 1.5, i % 3 ? "#d6b85a" : "#c9a94e");
-  k.solid(0, -0.2, 2.3, 7, 0, 2.5);
+  const c = String(col), white = nearest(c, ["#e9e6dc", "#3f6b8c", "#c9a53a"]) === 0;
+  // (loaded: the plain deck, the bales on it; empty: a tarpaulin over it, or sacks and blocks)
+  k.vehicle("flatbed", hay ? 0 : white ? 1 : 2, 0, 0, 0, 0, { paint: white ? undefined : c });
+  for (let i = 0; i < hay; i++) k.box(i % 2 ? 0.5 : -0.5, 1.14 + Math.floor(i / 4) * 0.5, 0.13 - (Math.floor(i / 2) % 2) * 1.6, 0.95, 0.48, 1.5, i % 3 ? "#d6b85a" : "#c9a94e");
+  k.solid(0, 0, 2.3, 6.8, 0, 2.5);
 }
 
-/** A parked quad bike (ATV), nose to +z, in the colour given. */
+/** A parked quad bike (ATV), nose to +z, in the colour given (nobody on it). */
 export function quadBike(k: Kit, colour: string): void {
-  k.lod(1);
-  prism(k, "x", -0.24, 0.24, [[-0.88, 0.42], [0.8, 0.38], [0.88, 0.7], [0.32, 0.98], [-0.82, 0.74]], colour);
-  for (const z of [-0.6, 0.6]) for (const x of [-0.46, 0.46]) cylX(k, x - 0.13, 0.29, z, 0.29, 0.26, TYRE, { seg: 6 });
-  k.box(0, 0.76, -0.32, 0.38, 0.14, 0.78, "#1f1f22");
-  k.lod(2);
-  for (const z of [-0.6, 0.6]) for (const x of [-0.46, 0.46]) k.box(x, 0.62, z, 0.34, 0.06, 0.66, colour);
-  tube(k, [0, 0.9, 0.36], [0, 1.16, 0.22], 0.06, DARK);
-  tube(k, [-0.4, 1.16, 0.2], [0.4, 1.16, 0.2], 0.05, DARK);
-  flat(k, 0, 0.82, 0.7, 0.6, 0.4, DARK, { both: true });
-  flat(k, 0, 0.82, -0.82, 0.7, 0.4, DARK, { both: true });
-  face(k, 0, 0.72, 0.9, 0.22, 0.14, "#f3ecd2", { night: 0.1 });
-  tube(k, [-0.3, 0.45, 0.95], [0.3, 0.45, 0.95], 0.06, DARK);
+  k.vehicle("quad", nearest(colour, ["#c8201e", "#f0c020", "#2456a8"]), 0, 0, 0, 0, { empty: true, paint: colour });
   k.solid(0, 0, 1.15, 1.9, 0, 1);
 }
 
-/** A parked side-by-side dune buggy with a roll cage and a whip flag, nose to +z, in the colour given. */
+/** A parked side-by-side dune buggy with a roll cage and a whip flag, nose to +z, in the colour given (nobody in it). */
 export function buggy(k: Kit, colour: string): void {
-  k.lod(1);
-  prism(k, "x", -0.7, 0.7, [[-1.45, 0.4], [1.5, 0.4], [1.5, 0.72], [0.55, 0.98], [-1.45, 0.98]], colour);
-  for (const z of [-1, 1.05]) for (const x of [-0.72, 0.72]) cylX(k, x - 0.14, 0.37, z, 0.37, 0.28, TYRE, { seg: 6 });
-  const cage: [V3, V3][] = [];
-  for (const s of [-1, 1]) cage.push([[s * 0.66, 0.98, 0.5], [s * 0.6, 1.92, 0.05]], [[s * 0.6, 1.92, 0.05], [s * 0.6, 1.92, -0.8]], [[s * 0.6, 1.92, -0.8], [s * 0.66, 0.98, -1.05]]);
-  cage.push([[-0.6, 1.92, 0.05], [0.6, 1.92, 0.05]], [[-0.6, 1.92, -0.8], [0.6, 1.92, -0.8]]);
-  for (const [a, b] of cage) tube(k, a, b, 0.07, DARK);
-  flat(k, 0, 1.95, -0.38, 1.24, 0.9, colour, { both: true });
-  k.lod(2);
-  k.box(0, 0.98, -0.3, 1.2, 0.16, 0.5, "#1f1f22");
-  k.box(0, 1.14, -0.6, 1.2, 0.6, 0.12, "#1f1f22");
-  k.box(0, 0.98, -1.15, 1.3, 0.28, 0.56, DARK);
-  tube(k, [-0.6, 0.55, 1.56], [0.6, 0.55, 1.56], 0.07, DARK);
-  tube(k, [0.62, 0.98, -1.4], [0.62, 3.2, -1.48], 0.025, "#c9c4b8");
-  k.tri([0.62, 3.2, -1.48], [0.62, 2.95, -1.47], [0.62, 3.07, -1.85], "#e2542a", { both: true });
+  k.vehicle("buggy", nearest(colour, ["#c8201e", "#7fbf2a", "#f1efe8"]), 0, 0, 0, 0, { empty: true, paint: colour });
   k.solid(0, 0, 1.6, 3.1, 0, 1.9);
 }
 
-/** A parked water tanker lorry: white cab, oval tank, hoses along its side; nose to +z. */
+/** A parked water tanker lorry: white cab, oval tank, "Fresh Water" on its sides; nose to +z, its footprint from z = 2.2 back to −6.5. */
 export function waterTanker(k: Kit): void {
-  const len = 6.2, white = "#e9e6dc", tank = "#dfe2e0";
-  k.lod(0);
-  prism(k, "x", -1.2, 1.2, [[0, 0.85], [2.1, 0.85], [2.1, 1.9], [1.75, 2.85], [0, 2.85]], white);
-  prism(k, "z", -len - 0.2, -0.25, [[-1.15, 2.05], [-0.8, 1.3], [0.8, 1.3], [1.15, 2.05], [0.8, 2.85], [-0.8, 2.85]], tank);
+  const at = -2.15;
+  k.vehicle("tanker", 2, 0, 0, at, 0);
   k.lod(1);
-  k.box(0, 0.7, -len / 2 + 0.1, 0.95, 0.5, len + 0.2, DARK);
-  k.quad([-1.05, 1.98, 2.09], [1.05, 1.98, 2.09], [1.05, 2.75, 1.81], [-1.05, 2.75, 1.81], GLASS, { gloss: 0.7 });
-  k.quad([1.21, 1.95, 1.6], [1.21, 1.95, 0.5], [1.21, 2.7, 0.5], [1.21, 2.7, 1.5], GLASS, { gloss: 0.7 });
-  k.quad([-1.21, 1.95, 0.5], [-1.21, 1.95, 1.6], [-1.21, 2.7, 1.5], [-1.21, 2.7, 0.5], GLASS, { gloss: 0.7 });
-  for (const x of [-1.04, 1.04]) cylX(k, x - 0.16, 0.5, 1.3, 0.5, 0.32, TYRE, { seg: 6 });
-  for (const z of [-len + 1.05, -len + 2.25]) for (const x of [-0.92, 0.92]) cylX(k, x - 0.28, 0.5, z, 0.5, 0.56, TYRE, { seg: 6 });
-  for (const s of [-1, 1]) k.sign(s * 1.165, 1.75, -len / 2 - 0.2, 2.8, 0.7, { ar: "مياه عذبة", en: "Fresh Water", style: "shop", bg: "#e9eef0", fg: "#1d5a8a" }, { yaw: s * Math.PI / 2, night: 0, thick: 0.02 });
-  k.lod(2);
-  k.box(0, 0.45, 2.14, 2.4, 0.36, 0.16, DARK);
-  k.cyl(0, 2.85, -len / 2, 0.35, 0.2, STEEL, { seg: 6 });
-  for (const s of [-1, 1]) k.box(s * 1.05, 1.02, -len / 2 - 0.3, 0.3, 0.06, 4.6, "#4a4b4e");
-  for (const s of [-1, 1]) tube(k, [s * 1.05, 1.17, -len + 0.6], [s * 1.05, 1.17, -1.2], 0.16, "#2c5a44", 4);
-  tube(k, [0, 1.2, -len - 0.2], [0, 0.75, -len - 0.5], 0.14, STEEL, 4);
-  k.box(0, 0.6, -len - 0.5, 0.3, 0.3, 0.2, "#b3261e");
-  for (const x of [-0.2, 0.2]) tube(k, [x, 1.2, -len - 0.22], [x, 2.85, -len - 0.22], 0.04, STEEL);
-  k.solid(0, -len / 2 + 1, 2.5, len + 2.4, 0, 2.9);
+  for (const s of [-1, 1]) k.sign(s * 1.215, 1.72, at - 0.96, 2.8, 0.66, { ar: "مياه عذبة", en: "Fresh Water", style: "shop", bg: "#e9eef0", fg: "#1d5a8a" }, { yaw: s * Math.PI / 2, night: 0, thick: 0.02 });
+  k.solid(0, at, 2.5, 8.7, 0, 3.0);
 }
 
 // ---- animals -----------------------------------------------------------------------------------------------
@@ -762,7 +724,7 @@ export function farm(k: Kit, w: number, d: number, seed: number): void {
     for (const s of [-1, 1]) tube(k, [-1.45, 3.5, s * 1.45], [1.45, 3.5, s * 1.45], 0.06, POST);
   });
   k.lod(1);
-  k.place(hx - 9, 0, hz - 9, span(r, -0.4, 0.4), () => pickup(k, "#e9e6dc"));
+  k.place(hx - 9, 0, hz - 9, span(r, -0.4, 0.4), () => pickup(k, "#e9e6dc", true));
   // the pump house, its reservoir, the tractor
   const qx = X(6), qz = Z(-2);
   k.lod(1);
@@ -1295,7 +1257,7 @@ export function gatheringCentre(k: Kit, w: number, d: number, seed: number): voi
   k.lod(2);
   for (let i = 0; i < 4; i++) k.box(cx - 7 + i * 4.6, 4.4, cz + 1.5, 1.4, 0.9, 1.1, "#d9d6cc");
   k.lod(1);
-  k.place(cx - 6, 0, cz - 9, Math.PI / 2 + span(r, -0.1, 0.1), () => pickup(k, "#e9e6dc"));
+  k.place(cx - 6, 0, cz - 9, Math.PI / 2 + span(r, -0.1, 0.1), () => pickup(k, "#e9e6dc", true));
   k.place(cx + 1, 0, cz - 9, Math.PI / 2 + span(r, -0.1, 0.1), () => suv(k, "#eceae2"));
   // the flares, far from the tanks
   k.place(hw - 14, 0, -hd + 14, 0, () => flareAt(k, span(r, 48, 62), true, 11));

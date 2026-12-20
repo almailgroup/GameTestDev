@@ -24,10 +24,11 @@ const all = (t: Traffic) => t.near(0, 0, 1e5);
 
 describe("the vehicles", () => {
   it("are within their triangle budgets, stand on the ground and are centred", () => {
+    // (the plainest look of each: a lorry, its load and its twin wheels, takes a little more)
     for (const kind of VEHICLES) {
       for (let v = 0; v < kind.variants; v++) {
         const g = vehicleGeometry(kind, v), b = g.boundingBox!, name = `${kind.name} ${v}`;
-        expect(g.index!.count / 3, name).toBeLessThanOrEqual(kind.name === "bus" || kind.name === "tanker" ? 400 : 260);
+        expect(g.index!.count / 3, name).toBeLessThanOrEqual(kind.name === "tanker" || kind.name === "flatbed" ? 800 : kind.name === "bus" ? 400 : 260);
         expect(Math.abs(b.min.y), name).toBeLessThan(0.02);
         expect(Math.abs(b.min.x + b.max.x), name).toBeLessThan(0.1);
         expect(b.max.z - b.min.z, name).toBeLessThanOrEqual(kind.length + 0.2);
@@ -35,8 +36,9 @@ describe("the vehicles", () => {
         for (const a of ["position", "normal", "color", "aFx"]) expect(g.getAttribute(a), name).toBeDefined();
         // without its wheels (drawn apart, turning): no more, and its wheels listed, on the ground under it
         const p = vehicleParts(kind, v);
-        expect(p.geometry.index!.count / 3, name).toBeLessThanOrEqual(kind.name === "bus" || kind.name === "tanker" ? 400 : 260);
-        expect(p.wheels.length, name).toBe(kind.name === "scooter" ? 2 : kind.name === "tanker" ? 6 : 4);
+        expect(p.geometry.index!.count / 3, name).toBeLessThanOrEqual(kind.name === "tanker" || kind.name === "flatbed" ? 800 : kind.name === "bus" ? 400 : 260);
+        // (a lorry: twin wheels at the back; a water tanker: on two rear axles)
+        expect(p.wheels.length, name).toBe(kind.name === "scooter" ? 2 : kind.name === "tanker" ? 10 : kind.name === "flatbed" ? 6 : 4);
         expect(p.wheels.filter(w => w.front).length, name).toBe(kind.name === "scooter" ? 1 : 2);
         for (const w of p.wheels) {
           // (the tyres a little proud of the body's sides, as the rims' faces are)

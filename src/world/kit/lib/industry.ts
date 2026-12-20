@@ -118,13 +118,16 @@ function chainLink(k: Kit, x0: number, z0: number, x1: number, z1: number, h: nu
   for (const f of [0.25, 0.5, 0.75]) tube(k, [x0 + px * f, h * f, z0 + pz * f], [x1 + px * f, h * f, z1 + pz * f], 0.03, col);
 }
 
-/** A plain car, nose to +z, about 4.4 m long; without `wheels` it is a shell sitting on the ground. */
-function car(k: Kit, col: Col, wheels = true, glass: Col = GLASS): void {
-  const y = wheels ? 0.28 : 0;
-  k.box(0, y, 0, 1.72, 0.6, 4.4, col);
-  prism(k, "x", -0.8, 0.8, [[-1.6, y + 0.6], [0.9, y + 0.6], [0.35, y + 1.15], [-1.2, y + 1.15]], glass);
-  flat(k, 0, y + 1.17, -0.42, 1.62, 1.6, col);
-  if (wheels) for (const z of [-1.35, 1.35]) cylX(k, -0.88, 0.31, z, 0.31, 1.76, TYRE, { seg: 6 });
+/**
+ * A car, nose to +z, in its own colour: written down for the parked-car layer (traffic/ParkedCars),
+ * which draws it as the traffic's own model of its kind (a saloon, a 4×4 or a pickup, by its
+ * colour). Without `wheels` it's a shell up on blocks (its wheels off), its sills at y = 0.
+ */
+function car(k: Kit, col: Col, wheels = true): void {
+  const i = Math.max(0, CAR_PAINT.indexOf(String(col) as (typeof CAR_PAINT)[number]));
+  const kind = (["suv", "sedan", "sedan", "sedan", "suv", "pickup", "sedan"] as const)[i % 7]!;
+  const sill = kind === "sedan" ? 0.27 : 0.42;
+  k.vehicle(kind, kind === "sedan" ? 0 : 1, 0, wheels ? 0 : -sill, 0, 0, { paint: String(col), bare: !wheels });
 }
 
 /** A goods pallet with its load: 0 shrink-wrapped, 1 cartons, 2 sacks, 3 drums. */
@@ -404,7 +407,8 @@ function waiting(k: Kit, r: Rnd, w: number, d: number, zf: number, most: number,
     if (r() < 0.25 || !room(100)) continue;
     const x = -w / 2 + (w * (i + 0.5)) / n + span(r, -2, 2), paint = pick(r, CAR_PAINT), whole = r() < 0.7;
     k.place(x, 0, d / 2 - 3 - span(r, 0, 1.6), (r() < 0.5 ? 1 : -1) * Math.PI / 2 + span(r, -0.3, 0.3), () => {
-      car(k, paint, whole);
+      if (whole) car(k, paint);
+      else k.place(0, 0.2, 0, 0, () => car(k, paint, false));
       if (!whole) for (const z of [-1.5, 1.5]) k.box(0, 0, z, 1.5, 0.2, 0.3, CONC);
       k.solid(0, 0, 1.8, 4.4, 0, 1.4);
     });
@@ -455,7 +459,6 @@ export function garage(k: Kit, w: number, d: number, seed: number): void {
         for (const s of [-1, 1]) { k.box(bx + s * 1.22, 0, cz, 0.22, 2.7, 0.3, "#2f5d8a"); k.box(bx + s * 0.62, 1.42, cz, 1.1, 0.1, 0.14, "#2f5d8a"); }
       } else if (what < 0.8) {
         k.place(bx, 0, cz, 0, () => car(k, paint));
-        k.quad([bx - 0.8, 0.9, cz + 0.95], [bx + 0.8, 0.9, cz + 0.95], [bx + 0.8, 1.75, cz + 1.9], [bx - 0.8, 1.75, cz + 1.9], paint, { both: true });
         k.solid(bx, cz, 1.8, 4.4, 0, 1.4);
       } else {
         k.lod(2);
@@ -485,7 +488,6 @@ export function garage(k: Kit, w: number, d: number, seed: number): void {
     k.lod(1);
     k.place(shutAt, 0, cz, span(r, -0.15, 0.15), () => {
       car(k, paint);
-      k.quad([-0.8, 0.9, 0.95], [0.8, 0.9, 0.95], [0.8, 1.75, 1.9], [-0.8, 1.75, 1.9], paint, { both: true });
       k.solid(0, 0, 1.8, 4.4, 0, 1.4);
     });
   }
@@ -686,17 +688,17 @@ export function warehouse(k: Kit, w: number, d: number, seed: number): void {
 
 const WOOD = ["#c9a36b", "#b98d55", "#d8b983", "#c2a070"] as const;
 
-/** A flatbed lorry with stakes, nose to +z; `load` puts packs of timber on it. */
+/**
+ * A flatbed lorry, nose to +z, its footprint from z = 1.3 back to −5.5; `load` puts packs of timber
+ * on it. The lorry is written down for the parked-car layer (traffic/ParkedCars), drawn as the
+ * traffic's own; here its load and what can't be walked through.
+ */
 function flatbed(k: Kit, col: Col, load: number): void {
-  const len = 6.4;
-  lorry(k, col, len, 1, 6);
+  const at = -2.1, c = String(col);
+  k.vehicle("flatbed", 0, 0, 0, at, 0, { paint: c === "#e9e6dc" ? undefined : c });
   k.lod(1);
-  k.box(0, 1.05, -len / 2 - 0.1, 2.4, 0.16, len - 0.2, "#6a5a48");
-  k.box(0, 1.2, -0.3, 2.4, 1.2, 0.1, col);
-  for (let i = 0; i < load; i++) k.box(i % 2 ? 0.55 : -0.55, 1.22 + Math.floor(i / 2) * 0.62, -len / 2 - 0.2 + (i % 2) * 0.3, 1.05, 0.55, 4.6, WOOD[i % 4]!);
-  k.lod(2);
-  for (const z of [-1.2, -len / 2, -len + 0.4]) for (const s of [-1, 1]) tube(k, [s * 1.17, 1.2, z], [s * 1.17, 2, z], 0.07, DARK, 4);
-  k.solid(0, -len / 2 + 1, 2.5, len + 2.3, 0, 2.6);
+  for (let i = 0; i < load; i++) k.box(i % 2 ? 0.55 : -0.55, 1.14 + Math.floor(i / 2) * 0.62, at - 1.02 + (i % 2) * 0.3, 1.05, 0.55, 4.6, WOOD[i % 4]!);
+  k.solid(0, at, 2.3, 6.8, 0, 2.5);
 }
 
 /**
@@ -807,8 +809,7 @@ export function vacantLot(k: Kit, w: number, d: number, seed: number): void {
   const wx = side * span(r, 0, hw - 5), wz = span(r, -1, hd - 6), paint = pick(r, ["#8a5a44", "#9c9483", "#6e6a62", "#a8866a", "#7d8a8c"]);
   k.lod(1);
   k.place(wx, 0, wz, r() * 6.28, () => {
-    k.place(0, 0.4, 0, 0, () => car(k, paint, false, "#1c1c1e"));
-    k.quad([-0.8, 1.02, 1.0], [0.8, 1.02, 1.0], [0.8, 1.02, 2.15], [-0.8, 1.02, 2.15], "#2a2622", { both: true });
+    k.place(0, 0.4, 0, 0, () => car(k, paint, false));
     k.lod(2);
     for (const x of [-0.6, 0.6]) for (const z of [-1.4, 1.4]) k.box(x, 0, z, 0.4, 0.4, 0.2, CONC);
     k.solid(0, 0, 1.8, 4.4, 0, 1.5);

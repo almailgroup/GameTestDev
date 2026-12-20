@@ -11,12 +11,13 @@ import { approachSpot, boardingScript, ease, JACK, jackScript, newSample, roomNe
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
 import { driveSpec, type DriveableName, type DriveSpec } from "../../engine/vehicle/specs";
 import { Vehicle, type WheelPose } from "../../engine/vehicle/Vehicle";
-import { Kit, rng } from "../../world/kit/Kit";
+import { rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
-import { pickVariant, vehicleKind, vehicleParts, type VehicleKind } from "../../world/traffic/vehicles";
+import { carLods, pickVariant, vehicleKind, vehicleParts, type VehicleKind } from "../../world/traffic/vehicles";
+import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
-import { cyberSource } from "../../world/traffic/cybertruck";
+import { cyberMade, cyberSource } from "../../world/traffic/cybertruck";
 import { cabinOf, DriverBody, personOf, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { ChaseCam } from "./ChaseCam";
@@ -86,7 +87,11 @@ interface Car {
   kind: VehicleKind;
   variant: number;
   spec: DriveSpec;
+  /** its body as the traffic draws its kind (the car material: paint, glass, chrome), at `lod` */
   mesh: THREE.Mesh;
+  /** the level of detail its body's drawn at now (0 the full model … 3 the plainest; + 10 a model's), and whether an open one shows its rider */
+  lod: number;
+  rider: boolean;
   /** where it is (its origin: the ground under its middle) and how it's turned */
   pos: THREE.Vector3;
   rot: THREE.Quaternion;
@@ -158,7 +163,8 @@ export class Drive {
   private readonly geoms = new Map<string, { geometry: THREE.BufferGeometry; wheels: WheelSpot[] }>();
   private readonly wheelBatch: WheelBatch;
   private readonly drawnPose: WheelPose = { steer: 0, angle: 0, spin: 0, y: 0 };
-  private readonly material = Kit.material();
+  /** the bodies, by kind, variant, rider and level of detail (one instance each: its paint, its lamps off) */
+  private readonly bodies = new Map<string, THREE.BufferGeometry>();
   private readonly roadCells = new Map<string, Road[]>();
   private readonly chase: ChaseCam;
   private readonly prompt = document.createElement("div");
@@ -423,6 +429,7 @@ export class Drive {
         if (c.still > 1.2 || c.live.asleep) this.park(c);
       }
     }
+    this.detail();
     this.drawWheels(alpha);
     const c = this.driven;
     const traffic = this.o.traffic;
@@ -703,7 +710,7 @@ export class Drive {
     this.approach = null;
     this.showPrompt(null);
     // an open vehicle with no rig shows its rider
-    if (c.spec.open && !c.rig) c.mesh.geometry = this.geometry(c.kind, c.variant, false).geometry;
+    if (c.spec.open) { c.rider = true; c.mesh.geometry = this.body(c.kind, c.variant, false, c.lod % 10); }
     this.chase.snap(yawOf(c.rot));
     this.safe.pos.copy(c.pos);
     this.safe.yaw = yawOf(c.rot);
@@ -805,7 +812,7 @@ export class Drive {
     this.steerNow = 0;
     this.board = null;
     this.seated = null;
-    if (c.spec.open && !c.rig) c.mesh.geometry = this.geometry(c.kind, c.variant, true).geometry;
+    if (c.spec.open) { c.rider = false; c.mesh.geometry = this.body(c.kind, c.variant, true, c.lod % 10); }
     if (c.rig) {
       c.rig.door?.open(0);
       c.rig.steering.set(0);
@@ -1183,7 +1190,7 @@ export class Drive {
   private add(kind: VehicleKind, variant: number, x: number, y: number, z: number, yaw: number): Car {
     const spec = driveSpec(kind.name, variant);
     const parts = this.geometry(kind, variant, spec.open);
-    const mesh = new THREE.Mesh(parts.geometry, this.material);
+    const mesh = new THREE.InstancedMesh(this.body(kind, variant, spec.open, 3), carMaterial(), 1);
     mesh.name = `parked ${kind.name}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -1199,7 +1206,7 @@ export class Drive {
       return best;
     });
     const c: Car = {
-      id: this.nextId++, kind, variant, spec, mesh, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
+      id: this.nextId++, kind, variant, spec, mesh, lod: 3, rider: false, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
       wheels: parts.wheels, wheelOf, pose, prevPose: pose.map(p => ({ ...p })), rig: null, parts: null, rigWheelOf: [], npc: null,
     };
     this.cars.push(c);
@@ -1213,6 +1220,42 @@ export class Drive {
     if (c.box) { this.o.world.remove(c.box); c.box = null; }
     this.o.scene.remove(c.mesh);
     this.cars.splice(this.cars.indexOf(c), 1);
+  }
+
+  /** A kind's variant's body at a level of detail, as the traffic draws it (made the first time it's wanted, then shared). */
+  private body(kind: VehicleKind, variant: number, empty: boolean, lod: number): THREE.BufferGeometry {
+    const lods = carLods(kind, variant, empty), i = Math.min(lod, lods.geometries.length - 1);
+    // (the Cybertruck, once its model is in: that, near and middling; its plain shape further off)
+    const model = kind.name === "cybertruck" && lod < 2 ? cyberMade() : null;
+    const key = model ? "cybertruck/model" : `${lods.key}/${variant}/${empty ? 0 : 1}#${i}`;
+    let g = this.bodies.get(key);
+    if (g) return g;
+    const shape = model ? model.body : lods.geometries[i]!;
+    g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(shape.attributes)) if (name !== "iLamp" && name !== "iPaint") g.setAttribute(name, a);
+    g.setIndex(shape.index);
+    g.boundingSphere = shape.boundingSphere?.clone() ?? null;
+    g.boundingBox = shape.boundingBox?.clone() ?? null;
+    // (its paint, its lamps off: a parked one's)
+    const { paint } = addCarInstances(g, 1), p = lods.paint;
+    if (p) { paint.array[0] = p.r; paint.array[1] = p.g; paint.array[2] = p.b; paint.array[3] = 0; }
+    this.bodies.set(key, g);
+    return g;
+  }
+
+  /** Each body at the level of detail its distance from the camera wants (as the traffic's are). */
+  private detail(): void {
+    const eye = this.o.camera.position, near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far;
+    for (const c of this.cars) {
+      if (!c.mesh.visible) continue;
+      const d2 = c.mesh.position.distanceToSquared(eye);
+      let lod = c === this.driven || d2 < near * near ? 0 : d2 < (far * 0.5) ** 2 ? 1 : d2 < far * far ? 2 : 3;
+      // (a Cybertruck's model comes in later: drawn from then on)
+      if (lod < 2 && c.kind.name === "cybertruck" && cyberMade()) lod += 10;
+      if (lod === c.lod) continue;
+      c.lod = lod;
+      c.mesh.geometry = this.body(c.kind, c.variant, c.spec.open && !c.rider, lod % 10);
+    }
   }
 
   private geometry(kind: VehicleKind, variant: number, empty: boolean): { geometry: THREE.BufferGeometry; wheels: WheelSpot[] } {
