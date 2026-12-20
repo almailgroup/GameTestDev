@@ -17,7 +17,7 @@ export class MapScreen {
   private readonly note: HTMLDivElement;
   private readonly picture: CanvasImageSource;
   /** Kuwait City's own ground, drawn finer over its square (in the same colours, so no edge shows) */
-  private readonly detail: { picture: CanvasImageSource; x0: number; z0: number; size: number } | null;
+  private readonly detail: { map: KuwaitMap; picture: CanvasImageSource | null } | null;
   open = false;
   /** the centre of the view (world x, z) and metres per screen pixel */
   private cx = 0;
@@ -47,7 +47,8 @@ export class MapScreen {
     this.pop.className = "mappick";
     this.el.appendChild(this.pop);
     this.picture = this.paint(map, 2048);
-    this.detail = city ? { picture: this.paint(city, 1024), x0: city.info.x0, z0: city.info.z0, size: city.size } : null;
+    // (painted the first time the map's opened: nothing more to do while the game starts)
+    this.detail = city ? { map: city, picture: null } : null;
     (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
     this.findAbroad();
     map.info.places.forEach((p, i) => {
@@ -252,8 +253,8 @@ export class MapScreen {
     g.imageSmoothingQuality = "high";
     g.drawImage(this.picture, ax, ay, size / this.scale, size / this.scale);
     if (this.detail) {
-      const [dx, dy] = this.toScreen(this.detail.x0, this.detail.z0);
-      g.drawImage(this.detail.picture, dx, dy, this.detail.size / this.scale, this.detail.size / this.scale);
+      const m = this.detail.map, [dx, dy] = this.toScreen(m.info.x0, m.info.z0);
+      g.drawImage(this.detail.picture ??= this.paint(m, 1024), dx, dy, m.size / this.scale, m.size / this.scale);
     }
     // the land borders: a soft dark line under a dashed white one
     const line = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, z], k) => { const [sx, sy] = this.toScreen(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.stroke(); };
