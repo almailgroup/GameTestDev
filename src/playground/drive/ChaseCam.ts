@@ -74,8 +74,11 @@ export class ChaseCam {
     if (hit !== null) reach = Math.max(1.2, hit - 0.4);
     const pos = this.pos.copy(this.pivot).addScaledVector(dir, reach);
     pos.y = Math.max(pos.y, floor(pos.x, pos.z) + 0.45);
-    // looks a little ahead of the vehicle, over it
-    this.look.set(at.x + Math.sin(yaw) * 2.5, this.pivot.y - 0.15, at.z + Math.cos(yaw) * 2.5);
+    // looks at the vehicle's middle, a little over the pivot (framing it just below the centre of the
+    // picture, as looking a little ahead of it did from behind): what it circles round and what it
+    // looks at are on the same upright line through the middle, so turning the view round swings it
+    // evenly about the vehicle's centre, not about a point off its nose
+    this.look.set(at.x, this.pivot.y + 0.2, at.z);
     this.camera.position.copy(pos);
     this.camera.lookAt(this.look);
     const fov = 58 + Math.min(14, fast * 0.22);
