@@ -7,7 +7,7 @@ import { buildBody, carPlan, type CarPlan } from "./carDesigns";
 import { shapeOf, surfaceX, type Shape, type Zone } from "./carBody";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble } from "./carMaterial";
-import { CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
+import { CarGlow, LightShafts, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 
 /**
  * A driveable vehicle drawn as a rig of parts that move: the body (its glass see-through, a cabin
@@ -19,8 +19,8 @@ import { CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGl
  * Kuwait drives on the right).
  *
  * The lamps (`lights.set`) light the lamp faces (the car material's `iLamp`), a halo round each lit
- * lamp (carGlow.ts), and at night two real spot lights from the headlamps onto the road (one on a
- * phone; the left one throws shadows on a desktop). The spot lights are kept in the scene once made
+ * lamp (carGlow.ts), and at night two real spot lights from the headlamps onto the road (the left one
+ * throws shadows on a desktop; on a phone neither does), with the two beams seen in the air. The spot lights are kept in the scene once made
  * (adding or taking away a light makes every material rebuild its shaders) and shared: a rig takes
  * them while its headlamps are on.
  */
@@ -398,7 +398,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; plan: CarPl
 interface Beam { light: THREE.SpotLight; user: object | null }
 const BEAMS = new WeakMap<THREE.Object3D, Beam[]>();
 
-/** a phone (main.ts lowers the wheels' detail there): one beam, no shadows */
+/** a phone (main.ts lowers the wheels' detail there): two beams still, but no shadows */
 const onPhone = () => WHEEL_DETAIL.nearMax < 10;
 
 function beamsIn(scene: THREE.Object3D): Beam[] {
@@ -406,9 +406,9 @@ function beamsIn(scene: THREE.Object3D): Beam[] {
   if (b) return b;
   b = [];
   const phone = onPhone();
-  for (let i = 0; i < (phone ? 1 : 2); i++) {
+  for (let i = 0; i < 2; i++) {
     // (a low beam: a wide flat spread, cut off just under level, bright out to 30–40 m)
-    const l = new THREE.SpotLight("#fff2de", 0, 75, phone ? 0.62 : 0.5, 0.55, 1.5);
+    const l = new THREE.SpotLight("#fff2de", 0, 75, 0.5, 0.55, 1.5);
     l.name = "headlamp beam";
     if (!phone && i === 0) {
       l.castShadow = true;
@@ -536,7 +536,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
   const beamFrom = [headAt(1), headAt(-1)];
   const now = { head: 0, brake: 0, reverse: 0, indicator: 0, drl: 0 };
-  let headT = 0, brakeT = 0, revT = 0, glow: CarGlow | null = null;
+  let headT = 0, brakeT = 0, revT = 0, glow: CarGlow | null = null, shafts: LightShafts | null = null;
   const levels: LampLevels = { head: 0, brake: 0, reverse: 0, indicator: 0 };
   const me = {};
   const release = () => {
@@ -575,6 +575,16 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         if (dark > 0.04) glow.add(lamps, null, 0, levels, dark);
         glow.end();
       }
+      // the two beams seen in the air
+      const sk = LightShafts.strength(now.head, dark);
+      if (sk > 0.002 && !shafts) shafts = new LightShafts(root, 2);
+      if (shafts) {
+        root.updateWorldMatrix(true, false);
+        const a = beamFrom[0]!, b = beamFrom[1]!;
+        shafts.begin();
+        shafts.add(null, 0, (Math.abs(a[0]) + Math.abs(b[0])) / 2, (a[1] + b[1]) / 2, Math.max(a[2], b[2]), root.visible ? sk : 0, root.matrixWorld.elements[13]!);
+        shafts.end();
+      }
       // the beams on the road
       const scene = topOf(root);
       if (!scene || !root.visible) { release(); return; }
@@ -608,6 +618,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       release();
       glow?.dispose();
       glow = null;
+      shafts?.dispose();
+      shafts = null;
       for (const g of owned) g.dispose();
       root.removeFromParent();
     },

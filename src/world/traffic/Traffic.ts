@@ -6,7 +6,7 @@ import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type L
 import { VEHICLES, carLods, pickVariant, pickVehicle, wheelbase, type CarLods, type VehicleKind } from "./vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "./carMaterial";
 import { PART } from "./carMesh";
-import { CarGlow, RoadPools, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
+import { CarGlow, LightShafts, RoadPools, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } from "./wheels";
 
 /**
@@ -220,7 +220,7 @@ interface Piece { path: Path; s0: number; s1: number; w: number }
 interface Cell { pieces: Piece[]; w: number }
 interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
 /** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted) */
-interface Look { lods: CarLods; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
+interface Look { lods: CarLods; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number; headY: number }
 interface Solid { body: Body | null; car: Car | null }
 
 class Car {
@@ -403,6 +403,7 @@ export class Traffic {
   /** the lamps' halos and the light they throw on the road: made the first time it's dark */
   private glow: CarGlow | null = null;
   private pools: RoadPools | null = null;
+  private shafts: LightShafts | null = null;
   private readonly pooled: Car[] = [];
   private readonly lampNow: LampLevels = { head: 0, brake: 0, reverse: 0, indicator: 0 };
   private readonly solids: Solid[] = [];
@@ -541,8 +542,9 @@ export class Traffic {
     this.fleets.length = 0;
     this.fleetOf.clear();
     this.looks.clear();
-    this.glow?.dispose(); this.pools?.dispose();
+    this.glow?.dispose(); this.pools?.dispose(); this.shafts?.dispose();
     this.glow = this.pools = null;
+    this.shafts = null;
     this.wheels.dispose();
   }
 
@@ -1325,15 +1327,16 @@ export class Traffic {
     if (l) return l;
     const lods = carLods(kind, variant);
     // (its nose and tail, and how far apart its headlamps are, for the light they throw)
-    let front = kind.length / 2, rear = -kind.length / 2, spread = kind.width * 0.7;
+    let front = kind.length / 2, rear = -kind.length / 2, spread = kind.width * 0.7, headY = 0.75;
     const heads = lods.lamps.filter(s => s.part === PART_HEAD);
     if (heads.length) {
       front = Math.max(...heads.map(s => s.p[2]));
+      headY = heads.reduce((a, s) => a + s.p[1], 0) / heads.length;
       spread = Math.max(0.3, Math.max(...heads.map(s => Math.abs(s.p[0]))) * 2);
     }
     const tails = lods.lamps.filter(s => s.p[2] < 0);
     if (tails.length) rear = Math.min(...tails.map(s => s.p[2]));
-    l = { lods, fleets: lods.geometries.map(() => null), wheels: lods.wheels, base: wheelbase(lods.wheels), front, rear, spread };
+    l = { lods, fleets: lods.geometries.map(() => null), wheels: lods.wheels, base: wheelbase(lods.wheels), front, rear, spread, headY };
     this.looks.set(key, l);
     return l;
   }
@@ -1432,12 +1435,17 @@ export class Traffic {
     if (pooled.length || this.pools) {
       const pools = (this.pools ??= new RoadPools(this.scene, 28)), most = Math.min(14, WHEEL_DETAIL.nearMax + 2);
       if (pooled.length > most) pooled.sort((a, b) => a.d2 - b.d2);
+      // (and the two beams from each one's headlamps, seen in the air)
+      const shafts = (this.shafts ??= new LightShafts(this.scene, 28));
       pools.begin();
+      shafts.begin();
       for (let i = 0; i < pooled.length && i < most; i++) {
         const c = pooled[i]!, l = c.look!, f = c.fleet!;
         pools.add(f.mesh.instanceMatrix.array, c.draw, l.front, l.rear, l.spread, lampLevel(c.head), lampLevel(c.brakeT), dark);
+        shafts.add(f.mesh.instanceMatrix.array, c.draw, l.spread / 2, l.headY, l.front, LightShafts.strength(lampLevel(c.head), dark), c.y);
       }
       pools.end();
+      shafts.end();
     }
     for (const f of this.fleets) {
       if (f.n || f.mesh.count) {

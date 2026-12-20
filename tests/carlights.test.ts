@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { lampLevel, stepLamp } from "../src/world/traffic/carGlow";
+import { lampLevel, LightShafts, stepLamp } from "../src/world/traffic/carGlow";
+import { ENV } from "../src/world/env/shared";
+import { WHEEL_DETAIL } from "../src/world/traffic/wheels";
 import { buildRig } from "../src/world/traffic/vehicleRig";
 import { vehicleKind } from "../src/world/traffic/vehicles";
 import { carPlan } from "../src/world/traffic/carDesigns";
@@ -133,8 +135,7 @@ describe("the driveable rigs", () => {
     scene.add(rig.root);
     rig.lights.set({ head: 1, brake: 0, reverse: 0 }, 1);
     const beams = scene.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[];
-    expect(beams.length).toBeGreaterThanOrEqual(1);
-    expect(beams.length).toBeLessThanOrEqual(2);
+    expect(beams.length).toBe(2);
     // (by day, faint; the beam ahead of the car, aimed on down the road)
     for (const b of beams) {
       expect(b.intensity).toBeGreaterThan(0);
@@ -153,6 +154,49 @@ describe("the driveable rigs", () => {
     expect(scene.children.filter(o => (o as THREE.SpotLight).isSpotLight)).toHaveLength(beams.length);
     expect(beams[0]!.intensity).toBeGreaterThan(0);
     other.dispose();
+  });
+
+  it("on a phone too: two beams, one from each headlamp (just no shadows)", () => {
+    const keep = { ...WHEEL_DETAIL };
+    Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
+    try {
+      const scene = new THREE.Scene(), rig = buildRig(vehicleKind("suv"), 0);
+      scene.add(rig.root);
+      rig.lights.set({ head: 1, brake: 0, reverse: 0 }, 1);
+      const beams = scene.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[];
+      expect(beams).toHaveLength(2);
+      expect(beams.some(b => b.castShadow)).toBe(false);
+      const [a, b] = beams.map(l => l.position.x);
+      expect(Math.sign(a!)).not.toBe(Math.sign(b!));
+      expect(Math.abs(a! - b!)).toBeGreaterThan(1);
+      rig.dispose();
+    } finally { Object.assign(WHEEL_DETAIL, keep); }
+  });
+
+  it("at night the two beams show in the air, from the two headlamps, and not by day", () => {
+    const rig = buildRig(vehicleKind("sedan"), 0);
+    const shafts = () => rig.root.getObjectByName("headlamp beams") as THREE.InstancedMesh | undefined;
+    ENV.night.value = 0;
+    rig.lights.set({ head: 1, brake: 0, reverse: 0 }, 1);
+    expect(shafts()?.count ?? 0).toBe(0);
+    ENV.night.value = 1;
+    rig.lights.set({ head: 1, brake: 0, reverse: 0 }, 1);
+    const m = shafts()!;
+    expect(m.count).toBe(2);
+    const p = [0, 1].map(i => { const t = new THREE.Matrix4(); m.getMatrixAt(i, t); return new THREE.Vector3().setFromMatrixPosition(t); });
+    expect(Math.sign(p[0]!.x)).not.toBe(Math.sign(p[1]!.x));
+    expect(Math.min(p[0]!.z, p[1]!.z)).toBeGreaterThan(1.5);
+    for (const q of p) expect(q.y).toBeGreaterThan(0.4);
+    // (more in the air to catch the light in dust or rain: they show more)
+    expect(LightShafts.strength(1, 1)).toBeGreaterThan(0);
+    ENV.dust.value.z = 1;
+    const dusty = LightShafts.strength(1, 1);
+    ENV.dust.value.z = 0;
+    expect(dusty).toBeGreaterThan(LightShafts.strength(1, 1));
+    rig.lights.set({ head: 0, brake: 0, reverse: 0 }, 1);
+    expect(m.count).toBe(0);
+    ENV.night.value = 0;
+    rig.dispose();
   });
 });
 
