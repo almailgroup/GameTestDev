@@ -667,10 +667,12 @@ export class RealWorld {
   /** start the worker on the buildings wanted, nearest first: a tile's new level (once its ground's in), the physics of a tile near a body */
   private feedBlocks(): void {
     const B = this.blocks;
+    this.startedThisFrame = false;
     if (!B || B.free <= 0) return;
     const order = [...this.slots.values()].filter(s => s.level !== null && !s.noBlocks).sort((a, b) => a.dist - b.dist);
+    // (one job a frame: each copies its tile's ground, a megabyte, for the worker)
     for (const s of order) {
-      if (B.free <= 0) break;
+      if (B.free <= 0 || this.startedThisFrame) break;
       const want = s.blocksWant, have = s.blocksIn?.arrays.lod ?? s.blocks?.lod ?? null;
       if (want !== null && s.blocksJob === null && want !== have) {
         const g = want === 2 ? s.far?.grid ?? null : s.near?.grid ?? null;
@@ -681,7 +683,10 @@ export class RealWorld {
     }
   }
 
+  private startedThisFrame = false;
+
   private startBlocks(s: Slot, lod: 0 | 1 | 2, solidsOnly: boolean, g: GroundGrid): void {
+    this.startedThisFrame = true;
     const tile = this.data.get(s.key) ?? null;
     let roads = this.roadsPacked.get(s.key);
     if (!roads && tile && tile.roads.length) { roads = packRoads(tile); this.roadsPacked.set(s.key, roads); }

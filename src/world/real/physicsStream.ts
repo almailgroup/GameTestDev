@@ -82,28 +82,27 @@ export class PhysicsStream {
     const want = wantedPatches(points, this.add, this.keep, new Set(this.patches.keys()));
     const keys = new Set(want.map(w => w.key));
     for (const [k, p] of this.patches) if (!keys.has(k)) { this.world.remove(p.body as never); this.patches.delete(k); }
-    let added = 0;
-    for (const w of want) {
-      if (this.patches.has(w.key)) continue;
-      if (added > 0 && !more()) break;
-      const i = Math.floor(w.pi / 4), j = Math.floor(w.pj / 4), g = src.fine(i, j);
-      if (!g) continue;
-      const t0 = performance.now();
-      this.patches.set(w.key, { pi: w.pi, pj: w.pj, body: this.patchBody(g, w.pi - i * 4, w.pj - j * 4), tile: tileKey(i, j) });
-      const ms = performance.now() - t0;
-      this.stats.addMs = ms;
-      this.stats.maxAddMs = Math.max(this.stats.maxAddMs, ms);
-      added++;
-    }
-    // the buildings on each patch that's in (nearest first; one heavy thing a frame, more if there's time)
+    // (a building body that's no longer its patch's: out)
     for (const [k, b] of this.blockBodies) {
       const p = this.patches.get(k), cur = p ? this.solidsOf(src, p) : null;
       if (!p || cur !== b.src) { for (const body of b.bodies) this.world.remove(body as never); this.blockBodies.delete(k); }
     }
-    if (src.solids) for (const w of want) {
-      const p = this.patches.get(w.key);
-      if (!p || this.blockBodies.has(w.key)) continue;
-      const sol = this.solidsOf(src, p);
+    // nearest first, each patch's ground and then the buildings on it (one heavy thing a frame, more if there's time)
+    let added = 0;
+    for (const w of want) {
+      if (!this.patches.has(w.key)) {
+        if (added > 0 && !more()) break;
+        const i = Math.floor(w.pi / 4), j = Math.floor(w.pj / 4), g = src.fine(i, j);
+        if (!g) continue;
+        const t0 = performance.now();
+        this.patches.set(w.key, { pi: w.pi, pj: w.pj, body: this.patchBody(g, w.pi - i * 4, w.pj - j * 4), tile: tileKey(i, j) });
+        const ms = performance.now() - t0;
+        this.stats.addMs = ms;
+        this.stats.maxAddMs = Math.max(this.stats.maxAddMs, ms);
+        added++;
+      }
+      if (!src.solids || this.blockBodies.has(w.key)) continue;
+      const sol = this.solidsOf(src, this.patches.get(w.key)!);
       if (!sol) continue;
       if (added > 0 && !more()) break;
       const t0 = performance.now(), bodies: unknown[] = [], B = sol.boxes;
