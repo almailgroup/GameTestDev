@@ -218,10 +218,12 @@ export class Country {
       if (!s.force && (!this.free(lot, 2) || !this.clearOver(lot) || this.relief(lot) > flat)) continue;
       this.take(lot);
       this.sites.push({ name: s.name, ...lot });
-      // (where the ground rises over the lot, it's built up a little on a bank of sand, so none of it comes up through)
-      const g = this.ground(t.x, t.z), rise = s.force || s.floor !== undefined ? 0 : Math.min(1, this.relief(lot)), y = Math.max(g + (rise > 0.12 ? rise : 0), s.floor ?? -Infinity);
+      // (where the ground rises over the lot, it's built up a little on a bank of sand, so none of it
+      // comes up through: the ground as it's drawn is a little off the heights between its points)
+      const g = this.ground(t.x, t.z), top = s.force || s.floor !== undefined ? 0 : this.relief(lot), rise = top > 0.06 ? Math.min(1.3, top + 0.3) : 0;
+      const y = Math.max(g + rise, s.floor ?? -Infinity);
       this.kit.place(t.x, y, t.z, yaw, () => {
-        if (rise > 0.12) { const drop = y - this.relief(lot, true) + 0.3; this.kit.box(0, -drop, 0, s.w, drop - 0.01, s.d, SHOULDER); this.kit.solid(0, 0, s.w, s.d, -drop, 0); }
+        if (rise > 0) { const drop = y - this.relief(lot, true) + 0.3; this.kit.box(0, -drop, 0, s.w, drop - 0.01, s.d, SHOULDER); this.kit.solid(0, 0, s.w, s.d, -drop, 0); }
         s.build(this.kit, this, y);
       });
       if (s.spot) {
@@ -236,8 +238,8 @@ export class Country {
   private relief(l: Lot, low = false): number {
     const c = Math.cos(l.yaw), sn = Math.sin(l.yaw), y = this.ground(l.x, l.z);
     let top = 0, bottom = y;
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-      const lx = i / 4 * l.w, lz = j / 4 * l.d, h = this.ground(l.x + lx * c + lz * sn, l.z - lx * sn + lz * c);
+    for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+      const lx = i / 8 * l.w, lz = j / 8 * l.d, h = this.ground(l.x + lx * c + lz * sn, l.z - lx * sn + lz * c);
       top = Math.max(top, h - y);
       bottom = Math.min(bottom, h);
     }
