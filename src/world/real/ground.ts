@@ -420,6 +420,10 @@ export interface GroundGrid {
   normals: Int16Array;
   colors: Uint8Array;
   biome: Uint8Array;
+  /** per inner vertex: how far the nearest road's flat ground is, m (0 on it, 255 at most) */
+  road: Uint8Array;
+  /** a far grid's (every 16th sample) heights for its mesh: near a road, the lowest round it (see lowWindow); null on a fine grid */
+  low: Float32Array | null;
   /** the coast's signed distance on a 33 × 33 grid over the tile (every 31.25 m) */
   coast: Float32Array;
   /** the heights' range over the tile */
@@ -472,6 +476,27 @@ export function toneAt(f: Float32Array, s: Sample, out: number[]): void {
  * Sample a tile's ground: every `step`th fine cell (1 or 16), with `apron` of this grid's samples
  * round the edge. Heights, normals (across ±NSTEP fine cells, the same at any step), colours.
  */
+/**
+ * A far grid's vertex near a road is drawn at the lowest of the heights round it (every 8th fine
+ * sample within ±16, inside the tile), so its 31 m triangles don't rise over a road cut into a
+ * slope or dug down to an underpass. The same from the worker's samples and from a fine grid.
+ */
+export const LOW_NEAR = 1.5 * 16 * FINE + 1;
+function lowAt(fa: number, fb: number, at: (fa: number, fb: number) => number, h: number): number {
+  let m = h;
+  for (let db = -16; db <= 16; db += 8) {
+    const b = fb + db;
+    if (b < 0 || b > CELLS) continue;
+    for (let da = -16; da <= 16; da += 8) {
+      const a = fa + da;
+      if (a < 0 || a > CELLS || (da === 0 && db === 0)) continue;
+      const q = at(a, b);
+      if (q < m) m = q;
+    }
+  }
+  return m;
+}
+
 export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
   const t0 = performance.now();
   const { i, j } = g.input, cells = CELLS / step, W = cells + 1 + 2 * apron, V = cells + 1;
@@ -489,7 +514,7 @@ export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
     const ia = a - apron, ib = b - apron;
     if (ia >= 0 && ib >= 0 && ia < V && ib < V) { const k = ib * V + ia; sCoast[k] = s.coast; sRoad[k] = s.road; sUrban[k] = s.urban; sDune[k] = s.dune; sH[k] = s.h; }
   }
-  const normals = new Int16Array(V * V * 3), colors = new Uint8Array(V * V * 3), biome = new Uint8Array(V * V * 2);
+  const normals = new Int16Array(V * V * 3), colors = new Uint8Array(V * V * 3), biome = new Uint8Array(V * V * 2), road = new Uint8Array(V * V);
   const tone = [0, 0, 0, 0, 0];
   let minH = Infinity, maxH = -Infinity;
   for (let b = 0; b < V; b++) for (let a = 0; a < V; a++) {
@@ -513,6 +538,7 @@ export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
     toneAt(g.fieldsAt(x, z), sm, tone);
     colors[k * 3] = Math.round(tone[0]! * 255); colors[k * 3 + 1] = Math.round(tone[1]! * 255); colors[k * 3 + 2] = Math.round(tone[2]! * 255);
     biome[k * 2] = Math.round(tone[3]! * 255); biome[k * 2 + 1] = Math.round(tone[4]! * 255);
+    road[k] = Math.min(255, Math.max(0, Math.ceil(sm.road)));
     if (sm.h < minH) minH = sm.h;
     if (sm.h > maxH) maxH = sm.h;
   }
@@ -522,20 +548,36 @@ export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
     const ia = (a * cstep) / step, ib = (b * cstep) / step;
     coast[b * 33 + a] = step <= cstep && Number.isInteger(ia) ? sCoast[ib * V + ia]! : g.sample(X(a * cstep), Z(b * cstep), s).coast;
   }
-  return { i, j, cells, apron, heights, normals, colors, biome, coast, minH, maxH, ms: performance.now() - t0 };
+  let low: Float32Array | null = null;
+  if (step === 16) {
+    low = new Float32Array(V * V);
+    const f = Math.fround, at = (fa: number, fb: number) => f(g.heightAt(X(fa), Z(fb)));
+    for (let b = 0; b < V; b++) for (let a = 0; a < V; a++) {
+      const k = b * V + a, h = heights[(b + apron) * W + a + apron]!;
+      low[k] = road[k]! <= LOW_NEAR ? lowAt(a * 16, b * 16, at, h) : h;
+    }
+  }
+  return { i, j, cells, apron, heights, normals, colors, biome, road, low, coast, minH, maxH, ms: performance.now() - t0 };
 }
 
 /** A fine grid's every 16th sample: the tile's far level of detail (the same points, so the same values). */
 export function coarsen(f: GroundGrid, step = 16): GroundGrid {
   const cells = f.cells / step, V = cells + 1, FV = f.cells + 1, FW = f.cells + 1 + 2 * f.apron;
-  const heights = new Float32Array(V * V), normals = new Int16Array(V * V * 3), colors = new Uint8Array(V * V * 3), biome = new Uint8Array(V * V * 2);
+  const heights = new Float32Array(V * V), normals = new Int16Array(V * V * 3), colors = new Uint8Array(V * V * 3), biome = new Uint8Array(V * V * 2), road = new Uint8Array(V * V);
   for (let b = 0; b < V; b++) for (let a = 0; a < V; a++) {
     const k = b * V + a, fk = b * step * FV + a * step;
     heights[k] = f.heights[(b * step + f.apron) * FW + a * step + f.apron]!;
     for (let q = 0; q < 3; q++) { normals[k * 3 + q] = f.normals[fk * 3 + q]!; colors[k * 3 + q] = f.colors[fk * 3 + q]!; }
     biome[k * 2] = f.biome[fk * 2]!; biome[k * 2 + 1] = f.biome[fk * 2 + 1]!;
+    road[k] = f.road[fk]!;
   }
-  return { i: f.i, j: f.j, cells, apron: 0, heights, normals, colors, biome, coast: f.coast, minH: f.minH, maxH: f.maxH, ms: 0 };
+  let low: Float32Array | null = null;
+  if (step === 16) {
+    low = new Float32Array(V * V);
+    const at = (fa: number, fb: number) => f.heights[(fb + f.apron) * FW + fa + f.apron]!;
+    for (let k = 0, b = 0; b < V; b++) for (let a = 0; a < V; a++, k++) low[k] = road[k]! <= LOW_NEAR ? lowAt(a * step, b * step, at, heights[k]!) : heights[k]!;
+  }
+  return { i: f.i, j: f.j, cells, apron: 0, heights, normals, colors, biome, road, low, coast: f.coast, minH: f.minH, maxH: f.maxH, ms: 0 };
 }
 
 /** a grid's height at (x, z), between its samples as the mesh and the physics split each cell (along the diagonal from (a, b) to (a + 1, b + 1)) */

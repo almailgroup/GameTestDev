@@ -140,10 +140,27 @@ export function gridGeometry(g: GroundGrid, c0: number, b0: number, n: number, s
   const m = n / s, V = m + 1, ring = 4 * m, count = V * V + ring;
   const cell = FINE * (CELLS / g.cells), GV = g.cells + 1, GW = g.cells + 1 + 2 * g.apron;
   const pos = new Float32Array(count * 3), nor = new Int16Array(count * 3), col = new Uint8Array(count * 3), uv = new Float32Array(count * 2), bio = new Uint8Array(count * 2);
-  const drop = 1 + 0.75 * s * cell;
+  // (skirts deep enough for the steps between detail levels, the dips by the roads below included)
+  const drop = 1 + 1.5 * s * cell;
+  // Below full detail, a vertex near a road takes the lowest fine height round it (±s cells): a
+  // coarse triangle then never rises over the road it spans (a road cut into a slope, or down into
+  // an underpass, would have the bank's triangles cover its edge).
+  const fine = g.cells === CELLS && s > 1, lo = -g.apron, hi = g.cells + g.apron, near = 1.5 * s * cell + 1;
+  const heightOf = (gc: number, gb: number, k: number): number => {
+    if (g.low && s === 1) return g.low[k]!;
+    const h = g.heights[(gb + g.apron) * GW + gc + g.apron]!;
+    if (!fine || g.road[k]! > near) return h;
+    let m = h;
+    const wb0 = Math.max(lo, gb - s), wb1 = Math.min(hi, gb + s), wa0 = Math.max(lo, gc - s), wa1 = Math.min(hi, gc + s);
+    for (let bb = wb0; bb <= wb1; bb++) {
+      const row = (bb + g.apron) * GW + g.apron;
+      for (let aa = wa0; aa <= wa1; aa++) { const q = g.heights[row + aa]!; if (q < m) m = q; }
+    }
+    return m;
+  };
   const put = (v: number, c: number, b: number, dy: number) => {
     const gc = c0 + c * s, gb = b0 + b * s, k = gb * GV + gc, x = gc * cell, z = gb * cell;
-    pos[v * 3] = x; pos[v * 3 + 1] = g.heights[(gb + g.apron) * GW + gc + g.apron]! - dy; pos[v * 3 + 2] = z;
+    pos[v * 3] = x; pos[v * 3 + 1] = heightOf(gc, gb, k) - dy; pos[v * 3 + 2] = z;
     nor[v * 3] = g.normals[k * 3]!; nor[v * 3 + 1] = g.normals[k * 3 + 1]!; nor[v * 3 + 2] = g.normals[k * 3 + 2]!;
     col[v * 3] = g.colors[k * 3]!; col[v * 3 + 1] = g.colors[k * 3 + 1]!; col[v * 3 + 2] = g.colors[k * 3 + 2]!;
     // (the sand photo covers 2 × 2 m: 500 times across a tile, so it runs on into the next)

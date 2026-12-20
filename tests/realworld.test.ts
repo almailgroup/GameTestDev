@@ -9,6 +9,7 @@ import { PhysicsStream, type PhysicsLike } from "../src/world/real/physicsStream
 import { InlineBuilder } from "../src/world/real/builder";
 import { loadRealSource, RealWorld } from "../src/world/real/RealWorld";
 import { Decks } from "../src/world/real/decks";
+import { gridGeometry } from "../src/world/real/terrainMesh";
 import type { RealTile } from "../src/world/real/types";
 
 /** a fixture tile's ground input (its own and its neighbours' corridors and coast) */
@@ -115,6 +116,7 @@ describe("the ground's edges", () => {
     expect(far.heights).toEqual(sub.heights);
     expect(far.normals).toEqual(sub.normals);
     expect(far.colors).toEqual(sub.colors);
+    expect(far.low).toEqual(sub.low);
     // and a far neighbour's edge meets this near tile's
     const nb = buildGrid(groundOf(si + 1, sj), 16, 0), W = CELLS + 1 + 2 * APRON;
     for (let k = 0; k <= 32; k++) expect(nb.heights[k * 33]).toBe(fine.heights[(k * 16 + APRON) * W + CELLS + APRON]);
@@ -159,6 +161,48 @@ describe("the roads' corridors", () => {
     expect(back.corridors.length).toBeGreaterThan(0);
     expect(back.corridors).toEqual(corridors.map(c => ({ pts: c.pts, ys: c.ys, half: c.half, blend: c.blend, mode: c.mode })));
     expect(back.coast).toEqual(coast);
+  });
+
+  it("never have the coarser levels' ground rise over them (a road cut into a slope, an underpass)", () => {
+    // a steep cross slope; a road along it, and a cut down to -4 m
+    const bare = (_x: number, z: number) => 3 + z * 0.12;
+    const roads = [
+      { pts: [[60, 300], [940, 330]] as [number, number][], ys: [39, 42], half: 7, blend: 6, mode: "flatten" as const },
+      { pts: [[100, 700], [500, 700], [900, 700]] as [number, number][], ys: [80, -4, 80], half: 6, blend: 6, mode: "cut" as const },
+    ];
+    const g = new Ground({ i: 0, j: 0, corridors: roads, coast: [], flags: Array(9).fill(1), density: Array(9).fill(0) }, bare);
+    const grid = buildGrid(g, 1, APRON);
+    for (const s of [2, 4, 8, 16]) {
+      const geo = gridGeometry(grid, 0, 0, CELLS, s), pos = geo.attributes.position!.array as Float32Array, m = CELLS / s, V = m + 1;
+      const heights = new Float32Array(V * V);
+      for (let k = 0; k < V * V; k++) heights[k] = pos[k * 3 + 1]!;
+      const coarse = { ...grid, cells: m, apron: 0, heights };
+      let worst = -Infinity;
+      for (const r of roads) for (let k = 0; k + 1 < r.pts.length; k++) {
+        const [ax, az] = r.pts[k]!, [bx, bz] = r.pts[k + 1]!, L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+        for (let t = 0.02; t <= 0.98; t += 0.004) for (const off of [0, r.half - 1, 1 - r.half]) {
+          const x = ax + (bx - ax) * t + nx * off, z = az + (bz - az) * t + nz * off;
+          worst = Math.max(worst, gridHeight(coarse, x, z) - g.heightAt(x, z));
+        }
+      }
+      expect(worst, `step ${s}`).toBeLessThan(0.02);
+    }
+    // the far grid (every 16th sample, from the worker): its mesh by the roads as low as the samples round it
+    const far = buildGrid(g, 16, 0), geo = gridGeometry(far, 0, 0, 32, 1), pos = geo.attributes.position!.array as Float32Array;
+    const heights = new Float32Array(33 * 33);
+    for (let k = 0; k < 33 * 33; k++) heights[k] = pos[k * 3 + 1]!;
+    const coarse = { ...far, heights }, plain = { ...far };
+    let worst = -Infinity, before = -Infinity;
+    for (const r of roads) for (let k = 0; k + 1 < r.pts.length; k++) {
+      const [ax, az] = r.pts[k]!, [bx, bz] = r.pts[k + 1]!;
+      for (let t = 0.05; t <= 0.95; t += 0.004) {
+        const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+        worst = Math.max(worst, gridHeight(coarse, x, z) - g.heightAt(x, z));
+        before = Math.max(before, gridHeight(plain, x, z) - g.heightAt(x, z));
+      }
+    }
+    expect(before).toBeGreaterThan(1);
+    expect(worst).toBeLessThan(0.3);
   });
 
   it("cut only digs, raise only banks up", () => {

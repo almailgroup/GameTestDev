@@ -534,7 +534,7 @@ export class RealWorld {
   /** what the tiles hold (their grids and geometry), bytes */
   private memory(): number {
     let b = 0;
-    const grid = (g: GroundGrid | null) => (g ? g.heights.byteLength + g.normals.byteLength + g.colors.byteLength + g.biome.byteLength + g.coast.byteLength : 0);
+    const grid = (g: GroundGrid | null) => (g ? g.heights.byteLength + g.normals.byteLength + g.colors.byteLength + g.biome.byteLength + g.road.byteLength + (g.low?.byteLength ?? 0) + g.coast.byteLength : 0);
     const geo = (m: THREE.Mesh | null) => { if (!m) return 0; let n = 0; for (const a of Object.values(m.geometry.attributes)) n += (a as THREE.BufferAttribute).array.byteLength; return n + (m.geometry.index?.array.byteLength ?? 0); };
     for (const s of this.slots.values()) {
       b += grid(s.near?.grid ?? null) + grid(s.far?.grid ?? null) + grid(s.fineGrid) + grid(s.coarseGrid);
