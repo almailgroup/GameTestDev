@@ -1,3 +1,5 @@
+import type { Activity } from "../../life/rhythm";
+
 /**
  * Somewhere people gather: the district builder marks these as it places a bus shelter, a café
  * terrace, a co-op's doors, a souq alley … and the crowd fills them.
@@ -18,4 +20,14 @@ export interface Hangout {
   r: number;
   /** how many people it holds */
   room: number;
+  /** `sit`: where the seat is (furniture the life layer sets out: no need to look for one) */
+  seat?: [number, number];
+  /** what they hold and sip now and then: a coffee or a glass of tea */
+  cup?: "coffee" | "tea";
+  /** a social pocket's: when it's wanted (see world/life/rhythm.ts `activityWeight`); with none, any hour */
+  does?: Activity;
+  /** the places one party takes together (a café table's chairs, a family's picnic): company draws company */
+  group?: number;
+  /** not open now (a picnic packed away): nobody's sent there */
+  shut?: boolean;
 }

@@ -29,7 +29,7 @@ import { loadCybertruck } from "./world/traffic/cybertruck";
 import { Flags } from "./world/env/Flags";
 import { Minimap } from "./playground/ui/Minimap";
 import { Metro } from "./world/kuwait/metro/Metro";
-import { levelOutskirts, Outskirts, SITES } from "./world/kuwait/Outskirts";
+import { levelOutskirts, Outskirts, PENS, SITES } from "./world/kuwait/Outskirts";
 import { Country } from "./world/kuwait/country/Country";
 import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
@@ -46,6 +46,7 @@ import { measureRefresh, qualityFor, ResolutionScaler, touchFirst } from "./engi
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
 import { LOD_RANGE } from "./world/kit/Kit";
+import { classifyRoads, Life } from "./world/life/Life";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -143,6 +144,8 @@ async function start(): Promise<void> {
   const allRoads = splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]);
   const traffic = metro || country ? new Traffic(scene, allRoads, {
     world, max: quality.traffic, signals: [...(metro?.signals ?? []), ...(country?.signals ?? [])], uturns: [...(metro?.uturns ?? []), ...(country?.uturns ?? [])],
+    // (which roads are the café and drive-thru strips: busy late at night)
+    classOf: metro ? classifyRoads(allRoads, metro.hangouts) : undefined,
   }) : null;
   // (the lit lamp of every traffic light: each pole shows what the traffic facing it is to do)
   const signalLamps = traffic ? new SignalLamps(scene, [...(metro?.signalHeads ?? []), ...(country?.signalHeads ?? [])], (x, z, heading) => traffic.signalAt(x, z, heading)) : null;
@@ -237,6 +240,19 @@ async function start(): Promise<void> {
   life?.add(course.roads);
   life?.addSquare(course.square);
   if (metro) life?.add(metro.roads, metro.hangouts);
+  // the city's ambient life: cafés and picnics at its social pockets, cups in hand, stray cats, gulls, the desert's herds
+  const ambient = new Life(scene, {
+    mobile: quality.mobile, metro, life,
+    city: cityGround && life ? {
+      clear: (x, z) => life.clear(x, z), onRoad: (x, z, r) => !!life.net.onRoad(x, z, r), floor: floorAt,
+      coast: (x, z) => cityGround.coastAt(x, z), contains: (x, z) => cityGround.contains(x, z), sea: cityGround.info.sea,
+    } : null,
+    country: kuwait && country ? {
+      height: (x, z) => kuwait.heightAt(x, z), onRoad: (x, z, r) => country.onRoad(x, z, r),
+      land: (x, z, m) => kuwait.contains(x, z) && kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z),
+    } : null,
+    pens: PENS.map(([x, z]) => [x, z] as [number, number]),
+  }, quality.crowd);
 
   const input = new Input(renderer.domElement);
   const follow = new FollowCamera(camera, settings.camera);
@@ -485,7 +501,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, ambient });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -681,10 +697,15 @@ async function start(): Promise<void> {
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach);
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
-    traffic?.update(animDt, p);
+    // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
+    if (traffic) traffic.hour = env.timeOfDay;
+    traffic?.update(animDt, p, camera);
     cabs?.update(animDt, camera);
     signalLamps?.update();
+    // (a winter's day: no midday lull in the heat)
+    if (life) life.heat = env.weather === "winter" ? 0 : 1;
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
+    ambient.update(animDt, camera, p, env.timeOfDay, life?.heat ?? 1, crowd.people, !!inCity);
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: area()?.stats });
