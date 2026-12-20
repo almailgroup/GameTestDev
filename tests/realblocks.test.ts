@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import { buildBlocks, decodeBuildings, KINDS, type BuildingTile, type RealBuilding } from "../src/world/real/blocks";
-import type { RealIndex, RealTile, RoadClass } from "../src/world/real/types";
+import type { RealIndex, RealTile, TileRoad } from "../src/world/real/types";
+import { KERB_W, styleOf } from "../src/world/real/streets/style";
 
 /**
  * Real-size Kuwait's buildings (public/assets/real/buildings/, built by tools/kuwait/build_buildings.py):
  * the files read back; in a few real tiles (the old town, Hawalli and Salmiya, Jahra, Shuwaikh's
  * industrial area, Fahaheel, the farms of Wafra and Abdali, the seafronts: a coast's tile is built too) no building or lot is on a street's
- * carriageway, kerb or pavement (the street builder's, from src/world/real/streets/style.ts) or on
+ * carriageway, kerb or pavement (the street builder's: src/world/real/streets/style.ts) or on
  * another building; every residential block group has its mosque and baqala; the far lods cost less.
  */
 const DIR = "public/assets/real/";
@@ -35,12 +36,8 @@ function buildings(i: number, j: number): BuildingTile | null {
   return bldCache.get(k)!;
 }
 
-// the street builder's pavement and kerb (src/world/real/streets/style.ts; round a roundabout 1.5 m)
-const KERB = 0.3;
-const SIDE: Record<RoadClass, number> = {
-  motorway: 3, motorway_link: 2.5, trunk: 3, trunk_link: 2.5, primary: 3, primary_link: 2, secondary: 3,
-  secondary_link: 2, tertiary: 2.5, tertiary_link: 2, unclassified: 2.5, residential: 2.5, living_street: 2,
-};
+// the street builder's pavement and kerb (round a roundabout 1.5 m, as streets/sides.ts has it)
+const side = (r: TileRoad) => (r.roundabout ? 1.5 : styleOf(r.cls).side);
 /** what the files' rounding (1/16 m) and the tool's 0.5 m rasters may eat into its 0.5 m of slack */
 const SLACK = 0.15;
 
@@ -145,7 +142,7 @@ describe("real Kuwait's buildings", () => {
       for (let a = i - 1; a <= i + 1; a++)
         for (let b = j - 1; b <= j + 1; b++)
           for (const r of roads(a, b)?.roads ?? []) {
-            const c = r.width / 2 + KERB + (r.roundabout ? 1.5 : SIDE[r.cls]);
+            const c = r.width / 2 + KERB_W + side(r);
             for (let k = 1; k < r.pts.length; k++) {
               const p = r.pts[k - 1]!, q = r.pts[k]!;
               const s: [P, P, number] = [p, q, c];
