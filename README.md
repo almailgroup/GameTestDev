@@ -157,7 +157,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     close; the city's own hum, loudest late at night along the commercial strips and lowest before
     dawn; Souq Al-Mubarakiya's talk in its alleys and its grill sizzling; waves lapping at the Gulf
     Road seawall; and at the winter camps a diesel generator now and then and the fire pits
-    crackling after dark. Each is heard from its side. `K` (or the speaker in a phone's top bar, or
+    crackling after dark. Each is heard from its side. `N` (or the speaker in a phone's top bar, or
     the panel's "Sound" section) turns it off and on; it starts with your first click, tap or key
     (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.
 - **Driveable vehicles** (`src/engine/vehicle/`, `src/playground/drive/`): SUVs, pickups, saloons
@@ -194,7 +194,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `1`–`8` | Go to a place in Kuwait City |
 | `R` | Back to the start |
 | `V` | Physics view |
-| `K` | Sound off / on (kept for next time; `?sound=0` in the address starts without it) |
+| `N` | Sound off / on (kept for next time; `?sound=0` in the address starts without it) |
 | `P` / `.` | Pause / step one frame |
 | `H` | Hide the controls help |
 | `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
