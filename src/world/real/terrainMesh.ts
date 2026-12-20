@@ -1,0 +1,185 @@
+/**
+ * Real-size Kuwait: the ground's meshes. The desert's look is KuwaitMap's (the same sand photo, its
+ * grain and relief, gravel and its 4×4 ruts, salt crust, caustics under the sea, the clouds' shadows),
+ * on geometry made from a tile's ground grid (ground.ts): a near tile in 16 chunks of 250 m, each at
+ * the detail its distance needs; a far tile in one piece.
+ */
+import * as THREE from "three";
+import { lit } from "../env/shared";
+import { caustics } from "../kuwait/water";
+import { CELLS, FINE, SEA, type GroundGrid } from "./ground";
+
+/** chunks along a near tile's side (16 in all), and their cells */
+export const CHUNKS = 4;
+export const CHUNK_CELLS = CELLS / CHUNKS;
+
+/** The ground's material: one for every tile. `renderer` null: a plain one (tests, no textures). */
+export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { value: number }): THREE.Material {
+  if (!renderer) return new THREE.MeshLambertMaterial({ vertexColors: true });
+  const base = `${import.meta.env.BASE_URL}assets/textures/sand/`;
+  const loader = new THREE.TextureLoader();
+  const aniso = renderer.capabilities.getMaxAnisotropy();
+  const sand = loader.load(`${base}sand-color.jpg`);
+  sand.colorSpace = THREE.SRGBColorSpace;
+  const relief = loader.load(`${base}sand-normal.jpg`);
+  for (const t of [sand, relief]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.channel = 1; }
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, normalMap: relief, normalScale: new THREE.Vector2(2.5, 2.5), roughness: 0.95, metalness: 0 });
+  // (drawn a hair further back than it is: kilometres off, a road a few centimetres over the ground
+  // is less than one step of the depth buffer, and the coarse ground between its far points pokes through)
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = 1;
+  mat.polygonOffsetUnits = 2;
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.sand = { value: sand };
+    shader.uniforms.sandMean = { value: new THREE.Vector3(0.4822, 0.3789, 0.2362) };
+    shader.uniforms.seaLevel = { value: SEA };
+    shader.uniforms.causticsTex = { value: caustics() };
+    shader.uniforms.time = time;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec2 aBiome;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; vLocal = transformed.xz; vBiome = aBiome; }");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;")
+      .replace("#include <map_fragment>", /* glsl */ `
+        #include <map_fragment>
+        {
+          float far = length(vViewPosition);
+          // the photo's grain, at two sizes so it doesn't show a repeat, fading out with distance
+          vec3 photo = texture2D(sand, vNormalMapUv).rgb;
+          vec3 g1 = photo / sandMean;
+          vec3 g2 = texture2D(sand, vNormalMapUv * 0.173 + 0.37).rgb / sandMean;
+          vec3 grain = mix(g1, g2, 0.35);
+          float near = 1.0 - smoothstep(60.0, 900.0, far);
+          vec3 tone = diffuseColor.rgb;
+          diffuseColor.rgb *= mix(vec3(1.0), clamp(grain, 0.6, 1.5), 0.35 + 0.6 * near);
+          const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
+          vec3 own = photo * (dot(tone, lum) / dot(sandMean, lum));
+          diffuseColor.rgb = mix(diffuseColor.rgb, own, 0.55 * (1.0 - smoothstep(15.0, 160.0, far)));
+          // the gravel plain: pebbles close up (8 cm: the 1:1 world's own size), and here and there the wandering ruts of 4x4s
+          if (vBiome.x > 0.05) {
+            // (pebbles by the tile's own position, and a hash without a sine: the sine of a big number
+            // runs out of precision on some GPUs and the pebbles clump into blocks)
+            vec3 p3 = fract(vec3(floor(vLocal * 12.0).xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            float peb = fract((p3.x + p3.y) * p3.z);
+            // (gone before a pebble's smaller than a few pixels: further off they only alias into blocks)
+            float sharp = 1.0 - smoothstep(0.15, 0.45, max(fwidth(vLocal.x), fwidth(vLocal.y)) * 12.0);
+            diffuseColor.rgb *= 1.0 - 0.16 * vBiome.x * step(0.7, peb) * sharp;
+            vec2 w = vXZ + 22.0 * vec2(sin(vXZ.y * 0.0091 + 1.3 * sin(vXZ.x * 0.0023)), sin(vXZ.x * 0.0077 + 1.1 * sin(vXZ.y * 0.0031)));
+            float u1 = w.x / 230.0, u2 = (w.x * 0.55 + w.y * 0.83) / 310.0;
+            float k1 = mod(floor(u1), 997.0), k2 = mod(floor(u2), 991.0);
+            float h1 = fract(sin(k1 * 91.7 + 3.1) * 43758.5453), h2 = fract(sin(k2 * 57.3 + 8.7) * 24634.6345);
+            float d1 = (fract(u1) - 0.5) * 230.0 + (h1 - 0.5) * 120.0, d2 = (fract(u2) - 0.5) * 310.0 + (h2 - 0.5) * 160.0;
+            float a1 = step(0.72, h1) * smoothstep(0.1, 0.7, sin(w.y * (0.004 + 0.004 * h1) + h1 * 40.0));
+            float a2 = step(0.78, h2) * smoothstep(0.1, 0.7, sin((w.x * 0.83 - w.y * 0.55) * (0.004 + 0.003 * h2) + h2 * 30.0));
+            float rut = max(a1 * smoothstep(0.26, 0.06, abs(abs(d1) - 0.85)), a2 * smoothstep(0.26, 0.06, abs(abs(d2) - 0.85)));
+            diffuseColor.rgb *= 1.0 - 0.13 * rut * vBiome.x * (1.0 - smoothstep(60.0, 260.0, far));
+          }
+          // salt flat: the crust cracked into plates
+          if (vBiome.y > 0.05) {
+            vec2 q = vLocal * 0.8;
+            vec2 cc = fract(q + 0.35 * sin(q.yx * 1.7)) - 0.5;
+            float crack = smoothstep(0.45, 0.5, max(abs(cc.x), abs(cc.y)));
+            float crust = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(vXZ.x * 0.031 + 2.0 * sin(vXZ.y * 0.017)) * sin(vXZ.y * 0.027 + 1.7 * sin(vXZ.x * 0.013)));
+            diffuseColor.rgb *= 1.0 - 0.1 * crack * crust * smoothstep(0.45, 0.95, vBiome.y) * (1.0 - smoothstep(10.0, 45.0, far));
+          }
+          // under the sea: caustics (by the tile's own position: it repeats every 2 m, so it runs on across tiles)
+          float depth = seaLevel - vY;
+          if (depth > 0.0) {
+            vec2 cuv = vLocal * 0.5;
+            float t = time * 0.05;
+            float a = texture2D(causticsTex, cuv + t * vec2(1.0, 0.4)).r;
+            float b = texture2D(causticsTex, cuv * 0.8 - t * vec2(0.5, 1.0)).r;
+            float fade = (1.0 - clamp(depth / 6.0, 0.0, 1.0)) * smoothstep(0.0, 0.25, depth) * (1.0 - smoothstep(80.0, 400.0, far));
+            diffuseColor.rgb *= 1.0 + min(a, b) * 1.4 * fade;
+          }
+        }`);
+  };
+  return lit(mat);
+}
+
+/** the index of a chunk's triangles (and its skirt), the same for every chunk of that size (each
+ * geometry gets its own attribute over it: three frees an attribute's buffer with its geometry) */
+const indexCache = new Map<number, Uint16Array | Uint32Array>();
+function gridIndex(n: number): THREE.BufferAttribute {
+  const a = indexCache.get(n) ?? makeIndex(n);
+  indexCache.set(n, a);
+  return new THREE.BufferAttribute(a, 1);
+}
+function makeIndex(n: number): Uint16Array | Uint32Array {
+  const V = n + 1, ring = 4 * n, idx: number[] = [];
+  for (let b = 0; b < n; b++) for (let c = 0; c < n; c++) {
+    // (split along the diagonal the physics' height field splits it along: the ground you see is the ground you stand on)
+    const p = b * V + c, q = p + 1, r = p + V, s = r + 1;
+    idx.push(p, r, s, p, s, q);
+  }
+  // the skirt: the edge's vertices again, dropped, joined to the edge (both ways round)
+  const edge = edgeLoop(n);
+  for (let k = 0; k < ring; k++) {
+    const e0 = edge[k]!, e1 = edge[(k + 1) % ring]!, s0 = V * V + k, s1 = V * V + ((k + 1) % ring);
+    idx.push(e0, s0, e1, e1, s0, s1, e0, e1, s0, e1, s1, s0);
+  }
+  return V * V + ring > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
+}
+/** a grid's edge vertices, once round */
+function edgeLoop(n: number): number[] {
+  const V = n + 1, e: number[] = [];
+  for (let c = 0; c < V; c++) e.push(c);
+  for (let b = 1; b < V; b++) e.push(b * V + n);
+  for (let c = n - 1; c >= 0; c--) e.push(n * V + c);
+  for (let b = n - 1; b > 0; b--) e.push(b * V);
+  return e;
+}
+
+/**
+ * A piece of a grid as geometry: `n` cells square from the grid's vertex (c0, b0), every `s`th
+ * vertex; positions from the tile's corner. With a skirt round it, dropped a little, so a gap
+ * where it meets a piece at another level of detail doesn't show.
+ */
+export function gridGeometry(g: GroundGrid, c0: number, b0: number, n: number, s: number): THREE.BufferGeometry {
+  const m = n / s, V = m + 1, ring = 4 * m, count = V * V + ring;
+  const cell = FINE * (CELLS / g.cells), GV = g.cells + 1, GW = g.cells + 1 + 2 * g.apron;
+  const pos = new Float32Array(count * 3), nor = new Int16Array(count * 3), col = new Uint8Array(count * 3), uv = new Float32Array(count * 2), bio = new Uint8Array(count * 2);
+  const drop = 1 + 0.75 * s * cell;
+  const put = (v: number, c: number, b: number, dy: number) => {
+    const gc = c0 + c * s, gb = b0 + b * s, k = gb * GV + gc, x = gc * cell, z = gb * cell;
+    pos[v * 3] = x; pos[v * 3 + 1] = g.heights[(gb + g.apron) * GW + gc + g.apron]! - dy; pos[v * 3 + 2] = z;
+    nor[v * 3] = g.normals[k * 3]!; nor[v * 3 + 1] = g.normals[k * 3 + 1]!; nor[v * 3 + 2] = g.normals[k * 3 + 2]!;
+    col[v * 3] = g.colors[k * 3]!; col[v * 3 + 1] = g.colors[k * 3 + 1]!; col[v * 3 + 2] = g.colors[k * 3 + 2]!;
+    // (the sand photo covers 2 × 2 m: 500 times across a tile, so it runs on into the next)
+    uv[v * 2] = x / 2; uv[v * 2 + 1] = z / 2;
+    bio[v * 2] = g.biome[k * 2]!; bio[v * 2 + 1] = g.biome[k * 2 + 1]!;
+  };
+  for (let b = 0; b < V; b++) for (let c = 0; c < V; c++) put(b * V + c, c, b, 0);
+  edgeLoop(m).forEach((e, k) => put(V * V + k, e % V, Math.floor(e / V), drop));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+  geo.setAttribute("uv1", new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute("aBiome", new THREE.BufferAttribute(bio, 2, true));
+  geo.setIndex(gridIndex(m));
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return geo;
+}
+
+/** a near tile's chunk (ci, cj) every `s`th fine vertex */
+export function chunkGeometry(g: GroundGrid, ci: number, cj: number, s: number): THREE.BufferGeometry {
+  return gridGeometry(g, ci * CHUNK_CELLS, cj * CHUNK_CELLS, CHUNK_CELLS, s);
+}
+
+/** the height range of a near tile's chunk */
+export function chunkRange(g: GroundGrid, ci: number, cj: number): [number, number] {
+  const GW = g.cells + 1 + 2 * g.apron;
+  let lo = Infinity, hi = -Infinity;
+  for (let b = cj * CHUNK_CELLS; b <= (cj + 1) * CHUNK_CELLS; b++) for (let c = ci * CHUNK_CELLS; c <= (ci + 1) * CHUNK_CELLS; c++) {
+    const h = g.heights[(b + g.apron) * GW + c + g.apron]!;
+    if (h < lo) lo = h;
+    if (h > hi) hi = h;
+  }
+  return [lo, hi];
+}
+
+/** how many triangles a geometry draws */
+export const triangles = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position!.count) / 3;

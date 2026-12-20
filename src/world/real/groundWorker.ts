@@ -1,0 +1,29 @@
+/**
+ * Real-size Kuwait: a worker that works out tiles' ground (see builder.ts and ground.ts).
+ */
+import { buildGrid, Ground, type Bare } from "./ground";
+import { TerrainGrid } from "./tiles";
+import { fixtureBare } from "./fixture";
+import type { BareSpec, GroundJob } from "./builder";
+
+const ctx = self as unknown as {
+  onmessage: ((e: MessageEvent<{ type: "init"; spec: BareSpec } | { type: "job"; id: number; job: GroundJob }>) => void) | null;
+  postMessage(m: unknown, transfer?: Transferable[]): void;
+};
+
+let bare: Bare = () => 0;
+
+ctx.onmessage = e => {
+  const m = e.data;
+  if (m.type === "init") {
+    if (m.spec.kind === "fixture") bare = fixtureBare;
+    else { const g = new TerrainGrid(m.spec.terrain, m.spec.heights); bare = (x, z) => g.heightAt(x, z); }
+    return;
+  }
+  try {
+    const grid = buildGrid(new Ground(m.job.input, bare), m.job.step, m.job.apron);
+    ctx.postMessage({ id: m.id, grid }, [grid.heights.buffer, grid.normals.buffer, grid.colors.buffer, grid.biome.buffer, grid.coast.buffer]);
+  } catch (err) {
+    ctx.postMessage({ id: m.id, error: (err as Error).message });
+  }
+};
