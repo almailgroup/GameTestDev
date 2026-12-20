@@ -77,6 +77,23 @@ of detail, out to 60–260 m by kind; on phones about half as far and without sh
 2. From the repository root, run `node tools/build-props.mjs /path/to/that/folder` (add names, e.g.
    `camel dish`, to rebuild only those; CREDITS.md is written only when all are built).
 
+## Sound loops (`public/assets/audio/`)
+
+Four short loops cut from field recordings on Freesound, each released under **CC0 1.0**
+(<https://creativecommons.org/publicdomain/zero/1.0/>), credited file by file in
+[`public/assets/audio/CREDITS.md`](public/assets/audio/CREDITS.md) (and in the README): the talk
+in Doha's Souq Waqif (for Souq Al-Mubarakiya), steaks sizzling on a grill, waves lapping at a
+concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps' fire pits). Each
+is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
+Everything else the soundscape plays (wind, traffic, the city's hum, generators) is synthesised.
+
+### Rebuilding them
+
+1. Download each recording's preview (`https://cdn.freesound.org/previews/<first 3 digits of the
+   id>/<id>_<user id>-hq.mp3`, linked from its page; no account needed) into one folder as `<id>.mp3`.
+2. From the repository root, run `node tools/build-audio.mjs /path/to/that/folder` (needs ffmpeg
+   with libopus). The cut points are in the tool.
+
 ## Rules for new assets
 
 - CC0 first. Anything else needs its licence checked and written here before it is committed.

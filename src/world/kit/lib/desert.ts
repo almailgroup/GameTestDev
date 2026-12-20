@@ -457,6 +457,7 @@ function waterTank(k: Kit, rad: number, h: number, stand: number, col: Col): voi
 function generator(k: Kit, col: Col): void {
   // (close by, a real canopied generator set, its long side along the trailer: see env/Props)
   k.prop("generator", 0, 0, 0, Math.PI / 2, [2.4, 1.55, 1.2], 0, () => generatorShape(k, col));
+  k.sound("generator", 0, 1, 0);
 }
 
 function generatorShape(k: Kit, col: Col): void {
@@ -560,6 +561,7 @@ export function camp(k: Kit, w: number, d: number, seed: number): void {
   const cx = X(-3), cz = Z(2);
   k.lod(1);
   k.cyl(cx, 0, cz, 0.75, 0.32, "#9a5a44", { seg: 8, caps: false, smooth: false });
+  k.sound("fire", cx, 0.4, cz);
   cone(k, cx, 0.2, cz, 0.7, 0, "#2a2420", 8);
   cone(k, cx, 0.2, cz, 0.42, 0.14, "#ff5a1a", 5, { always: 0.5 });
   if (seed % 2 === 0) { flame(k, cx, 0.28, cz, 0.24, 0.9, 0.1, "#ff8a1a", 4); flame(k, cx + 0.08, 0.28, cz + 0.05, 0.13, 1.15, 0.16, "#ffc23a", 3); }
