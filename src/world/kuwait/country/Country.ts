@@ -208,7 +208,7 @@ export class Country {
   /** put a site down at the first place it's tried that's free, and mark its spot */
   private site(s: CountrySite): void {
     // (first where the ground's flat enough for it, else anywhere it fits)
-    for (const flat of s.force ? [Infinity] : [0.5, Infinity]) if (this.siteOn(s, flat)) return;
+    for (const flat of s.force ? [Infinity] : [0.12, 0.5, Infinity]) if (this.siteOn(s, flat)) return;
   }
   private siteOn(s: CountrySite, flat: number): boolean {
     let n = 0;
@@ -218,8 +218,12 @@ export class Country {
       if (!s.force && (!this.free(lot, 2) || !this.clearOver(lot) || this.relief(lot) > flat)) continue;
       this.take(lot);
       this.sites.push({ name: s.name, ...lot });
-      const y = Math.max(this.ground(t.x, t.z), s.floor ?? -Infinity);
-      this.kit.place(t.x, y, t.z, yaw, () => s.build(this.kit, this, y));
+      // (where the ground rises over the lot, it's built up a little on a bank of sand, so none of it comes up through)
+      const g = this.ground(t.x, t.z), rise = s.force || s.floor !== undefined ? 0 : Math.min(1, this.relief(lot)), y = Math.max(g + (rise > 0.12 ? rise : 0), s.floor ?? -Infinity);
+      this.kit.place(t.x, y, t.z, yaw, () => {
+        if (rise > 0.12) { const drop = y - this.relief(lot, true) + 0.3; this.kit.box(0, -drop, 0, s.w, drop - 0.01, s.d, SHOULDER); this.kit.solid(0, 0, s.w, s.d, -drop, 0); }
+        s.build(this.kit, this, y);
+      });
       if (s.spot) {
         const c = Math.cos(yaw), sn = Math.sin(yaw), { lx, lz } = s.spot;
         this.spots.push({ name: s.spot.name, x: t.x + lx * c + lz * sn, z: t.z - lx * sn + lz * c, heading: yaw + s.spot.turn, y: s.floor !== undefined ? y : undefined });
@@ -228,15 +232,16 @@ export class Country {
     }
     return false;
   }
-  /** how far the ground over a lot rises above its middle's (where a flat piece would be buried) */
-  private relief(l: Lot): number {
+  /** how far the ground over a lot rises above its middle's (where a flat piece would be buried); with `low`, the lowest ground under it */
+  private relief(l: Lot, low = false): number {
     const c = Math.cos(l.yaw), sn = Math.sin(l.yaw), y = this.ground(l.x, l.z);
-    let top = 0;
+    let top = 0, bottom = y;
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-      const lx = i / 4 * l.w, lz = j / 4 * l.d;
-      top = Math.max(top, this.ground(l.x + lx * c + lz * sn, l.z - lx * sn + lz * c) - y);
+      const lx = i / 4 * l.w, lz = j / 4 * l.d, h = this.ground(l.x + lx * c + lz * sn, l.z - lx * sn + lz * c);
+      top = Math.max(top, h - y);
+      bottom = Math.min(bottom, h);
     }
-    return top;
+    return low ? bottom : top;
   }
   /** whether no road crosses anywhere over a lot (looked at every few metres: a big lot's sides are long) */
   private clearOver(l: Lot): boolean {
