@@ -2,10 +2,22 @@
  * Real-size Kuwait: a tile's streets, as meshes and physics (asphalt, paint, kerbs, pavements,
  * junctions, roundabouts, bridges, underpasses).
  *
- * (A placeholder until the street builder lands: plain dark ribbons at the roads' heights, the same calls.)
+ * How it goes (streets/): the tile's roads are planned (layout.ts: each piece's ends cut back to its
+ * junctions, what it stands on, the medians and islands), their asphalt laid as convex polygons cut
+ * against each other so nothing overlaps (surface.ts), painted (paint.ts), edged with kerbs and
+ * pavements, shoulders, parapets or walls wherever the asphalt has an open edge (sides.ts), and the
+ * concrete built (structures.ts). Two or three draw calls a tile: the flat surfaces in the game's road
+ * material, the concrete, the kerbs.
  */
 import * as THREE from "three";
 import type { RealTile } from "./types";
+import { layout, Seg, yAt } from "./streets/layout";
+import { buildSurface } from "./streets/surface";
+import { buildPaint } from "./streets/paint";
+import { chains, sideItems } from "./streets/sides";
+import { barriers, bridges, kerbs, raisedSides, walls, type Solids } from "./streets/structures";
+import { FlatBuilder, materials, SolidBuilder } from "./streets/meshes";
+import { C, H, KERB_W } from "./streets/style";
 
 /** what the street builder needs to know about the ground */
 export interface StreetEnv {
@@ -35,27 +47,111 @@ export interface StreetBuild {
   dispose(): void;
 }
 
-/** the corridors of a tile's roads (cheap: the terrain needs them before it's built) */
-export function streetCorridors(tile: RealTile): Corridor[] {
-  return tile.roads.filter(r => !r.bridge).map(r => ({ pts: r.pts, ys: r.ys, half: r.width / 2 + 1, blend: 6, mode: r.tunnel ? "cut" as const : "flatten" as const }));
-}
+/** what a build cost (also in group.userData.streets) */
+export interface StreetStats { ms: number; triangles: number; drawCalls: number; pieces: number; junctions: number }
 
-/** lod 0: everything (near); 1: the asphalt only (far) */
-export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): StreetBuild {
-  void env; void lod;
-  const ox = tile.i * 1000, oz = tile.j * 1000, pos: number[] = [], idx: number[] = [];
-  for (const r of tile.roads) {
-    const h = r.width / 2;
-    for (let k = 0; k + 1 < r.pts.length; k++) {
-      const [x0, z0] = r.pts[k]!, [x1, z1] = r.pts[k + 1]!, dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, nx = -dz / L * h, nz = dx / L * h;
-      const y0 = r.ys[k]! + 0.05, y1 = r.ys[k + 1]! + 0.05, b = pos.length / 3;
-      pos.push(x0 + nx - ox, y0, z0 + nz - oz, x0 - nx - ox, y0, z0 - nz - oz, x1 + nx - ox, y1, z1 + nz - oz, x1 - nx - ox, y1, z1 - nz - oz);
-      idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+/**
+ * The corridors of a tile's roads (cheap: the terrain needs them before it's built). With the bare
+ * ground's height (`ground`, the same as StreetEnv's) it can tell ramps and cuttings the map doesn't
+ * tag; without, it goes by the tags (bridge, tunnel, layer).
+ */
+export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) => number): Corridor[] {
+  const lay = layout(tile, ground), out: Corridor[] = [], { ox, oz } = lay;
+  const W = (x: number, z: number): [number, number] => [x + ox, z + oz];
+  for (const rd of lay.rds) {
+    const sideW = (rd.urban ? KERB_W : 0) + rd.st.side + 1;
+    // (runs of the same footing; nothing under a deck)
+    let k0 = 0;
+    for (let k = 1; k <= rd.seg.length; k++) {
+      if (k < rd.seg.length && rd.seg[k] === rd.seg[k0]) continue;
+      const mode = rd.seg[k0]!;
+      if (mode !== Seg.Deck) {
+        const pts: [number, number][] = [], ys: number[] = [];
+        for (let q = k0; q <= k; q++) { pts.push(W(rd.pts[q]![0], rd.pts[q]![1])); ys.push(rd.ys[q]!); }
+        // (run on past the tile's edge, so the ground meets the next tile's)
+        if (k0 === 0 && rd.ends[0].ext > 0) { const e = rd.ends[0].ext, [a, b] = [rd.pts[0]!, rd.pts[1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.unshift(W(a[0] - (b[0] - a[0]) / l * e, a[1] - (b[1] - a[1]) / l * e)); ys.unshift(yAt(rd, -e)); }
+        if (k === rd.seg.length && rd.ends[1].ext > 0) { const e = rd.ends[1].ext, n = rd.pts.length, [a, b] = [rd.pts[n - 2]!, rd.pts[n - 1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.push(W(b[0] + (b[0] - a[0]) / l * e, b[1] + (b[1] - a[1]) / l * e)); ys.push(yAt(rd, rd.L + e)); }
+        if (mode === Seg.Cut) out.push({ pts, ys, half: rd.h + 0.6, blend: 1.5, mode: "cut" });
+        else if (mode === Seg.Bank) out.push({ pts, ys, half: rd.h + sideW, blend: 8, mode: "raise" });
+        else out.push({ pts, ys, half: rd.h + sideW, blend: 6, mode: "flatten" });
+      }
+      k0 = k;
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ color: "#3a3a3c", side: THREE.DoubleSide });
-  const group = new THREE.Group(); group.position.set(ox, 0, oz); group.add(new THREE.Mesh(g, mat));
-  return { group, deckTris: new Float32Array(0), dispose: () => { g.dispose(); mat.dispose(); } };
+  // junctions: the ground flat under the corners too
+  for (const j of lay.junctions) {
+    if (j.deck) continue;
+    j.arms.forEach((a, i) => {
+      const rd = a.rd, reach = Math.min(rd.L, a.t + 2), n = Math.max(2, Math.ceil(reach / 5)), pts: [number, number][] = [], ys: number[] = [];
+      for (let q = 0; q <= n; q++) {
+        const s = a.end ? rd.L - reach * q / n : reach * q / n;
+        let x = 0, z = 0;
+        { const { pts: P, len } = rd; let m = 1; while (m < P.length - 1 && len[m]! < s) m++; const A = P[m - 1]!, B = P[m]!, f = Math.max(0, Math.min(1, (s - len[m - 1]!) / (len[m]! - len[m - 1]! || 1))); x = A[0] + (B[0] - A[0]) * f; z = A[1] + (B[1] - A[1]) * f; }
+        pts.push(W(x, z)); ys.push(yAt(rd, s));
+      }
+      const cut = rd.seg[a.end ? rd.seg.length - 1 : 0] === Seg.Cut;
+      out.push({ pts, ys, half: Math.max(j.reach[i]!, rd.h) + (cut ? 0.6 : (rd.urban ? KERB_W : 0) + rd.st.side + 1), blend: cut ? 1.5 : 6, mode: cut ? "cut" : "flatten" });
+    });
+  }
+  // medians, islands
+  for (const m of lay.medians) {
+    const pts: [number, number][] = [], ys: number[] = [];
+    let half = 0;
+    for (let q = 0; q < m.s.length; q++) {
+      const { pts: P, len } = m.owner, s = m.s[q]!;
+      let i = 1;
+      while (i < P.length - 1 && len[i]! < s) i++;
+      const A = P[i - 1]!, B = P[i]!, l = len[i]! - len[i - 1]! || 1, f = (s - len[i - 1]!) / l, dx = (B[0] - A[0]) / l, dz = (B[1] - A[1]) / l;
+      const o = (m.o0[q]! + m.o1[q]!) / 2;
+      pts.push(W(A[0] + (B[0] - A[0]) * f - dz * o * m.side, A[1] + (B[1] - A[1]) * f + dx * o * m.side));
+      ys.push((m.y0[q]! + m.y1[q]!) / 2);
+      half = Math.max(half, (m.o1[q]! - m.o0[q]!) / 2 + 0.5);
+    }
+    out.push({ pts, ys, half, blend: 4, mode: "flatten" });
+  }
+  for (const is of lay.islands) out.push({ pts: [W(is.cx, is.cz), W(is.cx + 0.01, is.cz)], ys: [is.y, is.y], half: is.r + 1, blend: 4, mode: "flatten" });
+  return out;
 }
+
+/** the parts of a tile's streets before they're meshes (for buildStreets, and for checking them) */
+export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1) {
+  const lay = layout(tile, env.ground);
+  const surf = buildSurface(lay);
+  const marks = buildPaint(lay, surf, lod);
+  const cs = chains(surf);
+  const side = sideItems(lay, surf, cs, lod);
+  const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], piers: [] };
+  kerbs(cs, o, lod);
+  if (!lod) raisedSides(side.set, side.items, o, env.mobile);
+  bridges(lay, surf, cs, env.ground, o, lod);
+  walls(lay, surf, cs, env.ground, o);
+  barriers(lay, surf, o, lod);
+  return { lay, surf, marks, chains: cs, side, solids: o };
+}
+
+/** lod 0: everything (near); 1: the asphalt, its main paint and the bridges' bare structure (far) */
+export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): StreetBuild {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const { lay, surf, marks, side, solids: o } = streetParts(tile, env, lod);
+
+  // the flat surfaces: sand and gravel, asphalt, paint, raised paving (in that order)
+  const flat = new FlatBuilder(4);
+  for (const f of surf.set.frags) { const it = surf.items[f.item]!; flat.add(f.p, 1, it.colour, it.w); }
+  for (const m of marks) flat.add(m.p, 2, m.colour, m.w);
+  for (const f of side.set.frags) { const it = side.items[f.item]!; flat.add(f.p, it.raised ? 3 : 0, it.colour, 0); }
+
+  const { flat: fm, solid: sm } = materials();
+  const group = new THREE.Group();
+  group.name = `streets ${tile.i},${tile.j}`;
+  group.position.set(lay.ox, 0, lay.oz);
+  const meshes = [flat.build("streets: surfaces", fm), o.big.build("streets: concrete", sm, true), o.small.build("streets: kerbs", sm, false)].filter((m): m is THREE.Mesh => !!m);
+  for (const m of meshes) group.add(m);
+  const deckTris = new Float32Array(o.phys.length);
+  for (let i = 0; i < o.phys.length; i += 3) { deckTris[i] = o.phys[i]! + lay.ox; deckTris[i + 1] = o.phys[i + 1]!; deckTris[i + 2] = o.phys[i + 2]! + lay.oz; }
+  const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
+  const stats: StreetStats = { ms, triangles: flat.triangles + o.big.triangles + o.small.triangles, drawCalls: meshes.length, pieces: lay.rds.length, junctions: lay.junctions.length };
+  group.userData.streets = stats;
+  return { group, deckTris, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
+}
+
+export { C as STREET_COLOURS, H as STREET_HEIGHTS };
