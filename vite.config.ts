@@ -10,6 +10,6 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     // the game, the animation browser, and the building kit's catalogue
-    rollupOptions: { input: { main: "index.html", animations: "animations.html", kit: "kit.html" } },
+    rollupOptions: { input: { main: "index.html", animations: "animations.html", kit: "kit.html", realBlocks: "real-blocks.html" } },
   },
 });
