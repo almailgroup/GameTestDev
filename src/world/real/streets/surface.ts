@@ -195,10 +195,19 @@ export function resolve(items: Item[], set: FragSet, against: FragSet[], tol: nu
   return byItem;
 }
 
+/** lay the items as they are, nothing cut */
+export function place(items: Item[], set: FragSet): number[][] {
+  return items.map((it, id) => convexParts(it.poly).map(p => {
+    const [y0, y1] = yRange(p);
+    set.add({ p, item: id, box: boxOf(p), y0, y1, whole: true });
+    return set.frags.length - 1;
+  }));
+}
+
 export interface SurfaceOpts { arc: number; lod: 0 | 1 }
 
 /** every road surface of the tile, laid */
-export function buildSurface(lay: Layout): Surface {
+export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
   const items: Item[] = [];
   const all: Stations[] = lay.rds.map(stations);
   const asph = (rd: Rd) => rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
@@ -257,7 +266,8 @@ export function buildSurface(lay: Layout): Surface {
     }
   }
   const set = new FragSet();
-  const byItem = resolve(items, set, [], 1.5);
+  // (far off, as they are: where two overlap it's asphalt on asphalt, too far to see)
+  const byItem = lod ? place(items, set) : resolve(items, set, [], 1.5);
   return { items, byItem, set, stations: all };
 }
 

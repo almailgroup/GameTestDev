@@ -118,6 +118,8 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1): Mark[] {
     let best: { rd: Rd; s: number; d: number } | null = null;
     for (const rd of lay.rds) {
       if (rd.st.fast) continue;
+      const b = boxOfRd(rd);
+      if (x < b[0] - rd.h - 1 || x > b[2] + rd.h + 1 || z < b[1] - rd.h - 1 || z > b[3] + rd.h + 1) continue;
       for (let k = 0; k + 1 < rd.pts.length; k++) {
         const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(ax + dx * t - x, az + dz * t - z);
@@ -151,6 +153,17 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1): Mark[] {
 
 function zebraAt(band: (rd: Rd, s0: number, s1: number, o0: number, o1: number, colour: string) => void, rd: Rd, s: number, o0: number, o1: number): void {
   for (let o = o0; o + 0.5 <= o1 + 0.01; o += 1.0) band(rd, s - 1.6, s + 1.6, o, o + 0.5, C.white);
+}
+
+const rdBoxes = new WeakMap<Rd, [number, number, number, number]>();
+function boxOfRd(rd: Rd): [number, number, number, number] {
+  let b = rdBoxes.get(rd);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, z] of rd.pts) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); }
+    rdBoxes.set(rd, b);
+  }
+  return b;
 }
 
 function nearest(pts: TilePoint[], x: number, z: number, r: number): TilePoint | null {

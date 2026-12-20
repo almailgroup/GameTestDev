@@ -116,9 +116,9 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
 /** the parts of a tile's streets before they're meshes (for buildStreets, and for checking them) */
 export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1) {
   const lay = layout(tile, env.ground);
-  const surf = buildSurface(lay);
+  const surf = buildSurface(lay, lod);
   const marks = buildPaint(lay, surf, lod);
-  const cs = chains(surf);
+  const cs = chains(surf, lod === 1);
   const side = sideItems(lay, surf, cs, lod);
   const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], piers: [] };
   kerbs(cs, o, lod);

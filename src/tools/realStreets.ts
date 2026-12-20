@@ -8,8 +8,8 @@ import type { RealTile } from "../world/real/types";
 
 /**
  * The street builder on its own: one or more tiles' streets over a plain ground laid to their
- * corridors. `real-streets.html?tiles=3_2,4_2` (the fixtures; with `&real=1` the real tiles, once
- * they're in), `&lod=1`, `&night=1`, `&cam=x,y,z,tx,ty,tz` (world metres), `&mobile=1`.
+ * corridors. `real-streets.html?tiles=3_2,4_2` (the fixtures; with `&real=1` the real tiles from
+ * public/assets/real/, on the real ground), `&lod=1`, `&night=1`, `&cam=x,y,z,tx,ty,tz` (world metres), `&mobile=1`.
  */
 const q = new URLSearchParams(location.search);
 const night = Number(q.get("night") ?? 0), lod = Number(q.get("lod") ?? 0) as 0 | 1, mobile = !!q.get("mobile");
@@ -30,16 +30,13 @@ ENV.weatherTex.value = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]
 ENV.weatherTex.value.needsUpdate = true;
 if (night) { const l = new THREE.PointLight("#ffd9a0", 3, 120, 1.2); l.position.set(3200, 12, 2200); scene.add(l); }
 
+let realGround: ((x: number, z: number) => number) | null = null;
 async function tilesWanted(): Promise<RealTile[]> {
   const keys = (q.get("tiles") ?? "3_2,4_2").split(",");
-  if (q.get("json")) {
-    // (test tiles cut roughly from the OpenStreetMap export, in .playtest/real/: until the real ones land)
-    const out: RealTile[] = [];
-    for (const k of keys) { const r = await fetch(`/.playtest/real/${k}.json`); if (r.ok) out.push(await r.json() as RealTile); }
-    return out;
-  }
   if (q.get("real")) {
     const mod = await import("../world/real/tiles");
+    const index = await mod.loadIndex();
+    if (index) { const g = await mod.TerrainGrid.load(index); realGround = (x, z) => g.heightAt(x, z); }
     const out: RealTile[] = [];
     for (const k of keys) { const [i, j] = k.split("_").map(Number) as [number, number]; const t = await mod.loadTile(i, j); if (t) out.push(t); }
     return out;
@@ -83,7 +80,7 @@ function groundMesh(t: RealTile, cs: Corridor[], height: (x: number, z: number) 
 
 (async () => {
   const tiles = await tilesWanted();
-  const env = { ground: q.get("json") ? () => 0 : fxGround, mobile };
+  const env = { ground: realGround ?? fxGround, mobile };
   const info: string[] = [];
   const stats: unknown[] = [];
   for (const t of tiles) {

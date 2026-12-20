@@ -77,7 +77,7 @@ export class FlatBuilder {
     g.setAttribute("aRoad", new THREE.BufferAttribute(this.road.view.slice(), 4));
     g.setAttribute("aRoadS", new THREE.BufferAttribute(this.s.view.slice(), 1));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeBoundingSphere();
+    bound(g);
     const m = new THREE.Mesh(g, material);
     m.name = name;
     m.receiveShadow = true;
@@ -155,13 +155,25 @@ export class SolidBuilder {
     g.setAttribute("normal", new THREE.BufferAttribute(this.nor.view.slice(), 3, true));
     g.setAttribute("color", new THREE.BufferAttribute(this.col.view.slice(), 3, true));
     g.setAttribute("aStripe", new THREE.BufferAttribute(this.stripe.view.slice(), 1));
-    g.computeBoundingSphere();
+    bound(g);
     const m = new THREE.Mesh(g, material);
     m.name = name;
     m.castShadow = shadows;
     m.receiveShadow = true;
     return m;
   }
+}
+
+/** the bounds, from a box (three's own sphere takes two passes over every point) */
+function bound(g: THREE.BufferGeometry): void {
+  const a = (g.getAttribute("position") as THREE.BufferAttribute).array as Float32Array;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i]!, y = a[i + 1]!, z = a[i + 2]!;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
 }
 
 let mats: { flat: THREE.Material; solid: THREE.Material } | null = null;

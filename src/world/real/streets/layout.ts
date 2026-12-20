@@ -194,6 +194,21 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
     rds.push({ idx: rds.length, r, st, pts, ys, len, L, h: Math.max(1.2, r.width / 2), urban, seg: new Uint8Array(pts.length - 1), ends: [end(), end()], anchor: 0 });
   }
 
+  // in town: where there are streets about (the map has few town areas: a stretch of the tile, 250 m
+  // square, with 600 m or more of streets in it or next to it is town)
+  {
+    const N = 4, cell = TILE / N, dens = new Float64Array(N * N);
+    const ci = (x: number, z: number) => Math.min(N - 1, Math.max(0, Math.floor(x / cell))) + N * Math.min(N - 1, Math.max(0, Math.floor(z / cell)));
+    for (const rd of rds) if (!rd.st.fast) for (let k = 0; k + 1 < rd.pts.length; k++) { const a = rd.pts[k]!, b = rd.pts[k + 1]!; dens[ci((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)] += rd.len[k + 1]! - rd.len[k]!; }
+    for (const rd of rds) {
+      if (rd.urban || rd.st.fast) continue;
+      const [mx, mz] = at(rd.pts, rd.len, rd.L / 2), c = ci(mx, mz), cx = c % N, cz = (c / N) | 0;
+      let m = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, z = cz + dz; if (x >= 0 && z >= 0 && x < N && z < N) m = Math.max(m, dens[x + N * z]! * (dx || dz ? 0.7 : 1)); }
+      if (m >= 600) rd.urban = true;
+    }
+  }
+
   // what each stretch stands on
   for (const rd of rds) {
     const { r, pts, ys, seg } = rd;
@@ -493,13 +508,19 @@ function findMedians(rds: Rd[]): Median[] {
   const grid = new Grid(24), segs: { rd: Rd; k: number }[] = [];
   for (const rd of rds) for (let k = 0; k + 1 < rd.pts.length; k++) {
     const [x0, z0] = rd.pts[k]!, [x1, z1] = rd.pts[k + 1]!;
-    grid.add(segs.length, { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) });
+    // (a long segment in short lengths: it's only in the cells it passes through)
+    const m = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 20));
+    for (let q = 0; q < m; q++) {
+      const ax = x0 + (x1 - x0) * q / m, az = z0 + (z1 - z0) * q / m, bx = x0 + (x1 - x0) * (q + 1) / m, bz = z0 + (z1 - z0) * (q + 1) / m;
+      grid.add(segs.length, { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) });
+    }
     segs.push({ rd, k });
   }
   const out: Median[] = [], buf: number[] = [];
   for (const p of rds) {
     if (p.L < 10 || p.r.roundabout) continue;
-    for (const side of [1, -1] as const) {
+    // (a one-way carriageway's other half, or the main road beside a slip road, is to its left: traffic keeps right)
+    for (const side of p.r.oneWay ? [-1] as const : [1, -1] as const) {
       let cur: Median | null = null;
       const step = 6, n = Math.max(2, Math.ceil(p.L / step));
       for (let q = 0; q <= n; q++) {
@@ -519,9 +540,12 @@ function findMedians(rds: Rd[]): Median[] {
           if (t * reach < best) { best = t * reach; hit = { rd: sg.rd, k: sg.k, u }; }
         }
         let ok = false;
-        if (hit && hit.rd.idx > p.idx && !hit.rd.r.roundabout) {
+        if (hit && !hit.rd.r.roundabout) {
           const o = hit.rd, [ax, az] = o.pts[hit.k]!, [bx, bz] = o.pts[hit.k + 1]!, ol = Math.hypot(bx - ax, bz - az) || 1;
           const dot = (dx * (bx - ax) + dz * (bz - az)) / ol;
+          // (each pair once: two halves of a dual carriageway, or two two-way roads, by the lower index; a one-way and a two-way by the two-way)
+          const mine = p.r.oneWay ? o.r.oneWay && (dot > 0 || o.idx > p.idx) : o.r.oneWay || o.idx > p.idx;
+          if (mine) {
           const anti = dot < 0, dual = p.r.oneWay && o.r.oneWay && anti;
           const gap = best - p.h - o.h, yo = o.ys[hit.k]! + (o.ys[hit.k + 1]! - o.ys[hit.k]!) * hit.u, yp = yAt(p, s);
           const max = dual ? 30 : 12;
@@ -534,6 +558,7 @@ function findMedians(rds: Rd[]): Median[] {
             }
             const k0 = p.urban ? KERB_W : 0, k1 = o.urban ? KERB_W : 0;
             cur.s.push(s); cur.o0.push(p.h + k0); cur.o1.push(p.h + Math.max(k0 + 0.2, gap - k1)); cur.y0.push(yp); cur.y1.push(yo);
+          }
           }
         }
         if (!ok) cur = null;

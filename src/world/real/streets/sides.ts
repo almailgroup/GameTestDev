@@ -46,12 +46,15 @@ function srcOf(it: Item): Src {
 }
 
 /** the asphalt's open edges, joined into lines */
-export function chains(surf: Surface): Chain[] {
+export function chains(surf: Surface, structuresOnly = false): Chain[] {
   const set = surf.set, buf: number[] = [];
   interface E { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; src: Src; used: boolean }
   const edges: E[] = [];
   for (const f of set.frags) {
-    const it = surf.items[f.item]!, src = srcOf(it), v = f.p.v, n = v.length / S;
+    const it = surf.items[f.item]!;
+    // (far off, only the edges that have something built on them: parapets, walls)
+    if (structuresOnly && it.seg !== Seg.Deck && it.seg !== Seg.Cut && !(it.junction?.deck)) continue;
+    const src = srcOf(it), v = f.p.v, n = v.length / S;
     for (let i = 0; i < n; i++) {
       const tag = f.p.t[i]!;
       if (tag !== Tag.L && tag !== Tag.R && tag !== Tag.K) continue;
