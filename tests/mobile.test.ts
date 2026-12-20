@@ -26,19 +26,20 @@ describe("the picture for a device", () => {
     expect(q.traffic).toBe(110);
     expect(q.minPixelRatio).toBe(q.maxPixelRatio);
   });
-  it("a phone draws less, and its resolution can move", () => {
+  it("a phone draws less, but at its screen's own resolution", () => {
     const q = qualityFor(true, 3, true);
+    expect(q.pixelRatio).toBe(3);
+    expect(q.minPixelRatio).toBe(3);
+    expect(q.maxPixelRatio).toBe(3);
     expect(q.antialias).toBe(false);
-    expect(q.pixelRatio).toBeLessThanOrEqual(q.maxPixelRatio);
-    expect(q.maxPixelRatio).toBeLessThanOrEqual(1.5);
-    expect(q.minPixelRatio).toBeLessThan(q.pixelRatio);
+    expect(qualityFor(true, 1.5).antialias).toBe(true);
     expect(q.shadowSize).toBeLessThan(2048);
     expect(q.crowd).toBeLessThan(40);
     expect(q.traffic).toBeLessThan(110);
     expect(q.lod[0]).toBeLessThan(420);
     expect(q.fogFar).toBeLessThan(q.viewFar);
   });
-  it("a screen with fewer pixels than it could use never goes above its own", () => {
+  it("a screen with fewer pixels draws just those", () => {
     expect(qualityFor(true, 1).maxPixelRatio).toBe(1);
   });
 });

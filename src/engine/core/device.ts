@@ -1,6 +1,6 @@
 /**
  * What the device is and how much it can draw: a phone or tablet (touch first) gets a lighter
- * picture (fewer pixels, smaller shadows, cheaper clouds, fewer people and cars, nearer detail) and
+ * picture (smaller shadows, cheaper clouds, fewer people and cars, nearer detail) and
  * the on-screen controls. `?mobile=1` or `?mobile=0` in the address forces either.
  */
 
@@ -39,16 +39,16 @@ export function touchFirst(search = location.search, mm: (q: string) => boolean 
 }
 
 /** The picture for a device: `dpr` its pixels per CSS pixel, `small` its shorter side under 500 CSS px. */
-export function qualityFor(mobile: boolean, dpr: number, small = false): Quality {
+export function qualityFor(mobile: boolean, dpr: number, _small = false): Quality {
   if (!mobile) return {
     mobile, antialias: true, pixelRatio: Math.min(dpr, 2), minPixelRatio: Math.min(dpr, 2), maxPixelRatio: Math.min(dpr, 2),
     shadowSize: 2048, clouds: "medium", crowd: 40, traffic: 110, treesNear: 60, treesFar: 190, nightLights: 6,
     viewFar: 9000, fogFar: 4200, lod: [420, 150],
   };
-  // (a phone's screen is small and sharp: well under its own pixel ratio still looks crisp)
-  const top = Math.min(dpr, small ? 1.5 : 1.25);
+  // A phone draws at its screen's own resolution, every pixel (fewer looked blocky): the savings are
+  // made elsewhere. Edges are smoothed too where the screen's pixels are big enough to show steps.
   return {
-    mobile, antialias: false, pixelRatio: Math.min(top, 1), minPixelRatio: 0.6, maxPixelRatio: top,
+    mobile, antialias: dpr < 2, pixelRatio: dpr, minPixelRatio: dpr, maxPixelRatio: dpr,
     shadowSize: 1024, clouds: "low", crowd: 16, traffic: 50, treesNear: 35, treesFar: 110, nightLights: 3,
     viewFar: 5000, fogFar: 2800, lod: [260, 95],
   };

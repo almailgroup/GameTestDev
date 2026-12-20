@@ -211,7 +211,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 
 The phone and map screens get their own arrow pad and OK/Back buttons, and flying gets Up, Down, Fast and Land.
 
-Phones also draw a lighter picture: no anti-aliasing, a lower and self-adjusting resolution (it drops when the frame rate falls under 40 and climbs back above 56), smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
+Phones draw at their screen's own full resolution (with anti-aliasing on screens under 2× pixel density), and save elsewhere: smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
 
 ## Unreal's Game Animation Sample
 
