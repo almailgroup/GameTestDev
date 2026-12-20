@@ -205,6 +205,22 @@ describe("the roads' corridors", () => {
     expect(worst).toBeLessThan(0.3);
   });
 
+  it("keep an underpass's floor clear of the road beside it (no ground over its asphalt)", () => {
+    // a carriageway dug down 6 m, an at-grade one beside it beyond a 3 m median
+    const bare = () => 2;
+    const roads = [
+      { pts: [[100, 500], [900, 500]] as [number, number][], ys: [-4, -4], half: 6.6, blend: 1.5, mode: "cut" as const },
+      { pts: [[100, 515], [900, 515]] as [number, number][], ys: [2, 2], half: 7.5, blend: 6, mode: "flatten" as const },
+    ];
+    for (const order of [roads, [...roads].reverse()]) {
+      const g = new Ground({ i: 0, j: 0, corridors: order, coast: [], flags: Array(9).fill(1), density: Array(9).fill(0) }, bare);
+      const grid = buildGrid(g, 1, APRON);
+      let worst = -Infinity;
+      for (let x = 150; x < 850; x += 0.37) for (let off = -6; off <= 6; off += 0.5) worst = Math.max(worst, gridHeight(grid, x, 500 + off) + 4);
+      expect(worst).toBeLessThan(0.02);
+    }
+  });
+
   it("cut only digs, raise only banks up", () => {
     const bare = () => 5;
     const mk = (mode: "cut" | "raise", y: number) => new Ground({ i: 0, j: 0, corridors: [{ pts: [[100, 500], [900, 500]], ys: [y, y], half: 6, blend: 4, mode }], coast: [], flags: Array(9).fill(1), density: Array(9).fill(0) }, bare);

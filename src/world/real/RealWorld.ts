@@ -243,9 +243,11 @@ export class RealWorld {
     // 3. this thread's work, nearest first, in the frame's budget (one thing always gets done)
     tp = performance.now();
     const todo = this.work(cam);
-    let did = 0;
+    let did = 0, heavy = 0;
     for (const t of todo) {
       if (did > 0 && performance.now() > end) break;
+      // (a street build is the heavy one: 5–80 ms; one a frame at most)
+      if (t.name.startsWith("streets") && heavy++ > 0) continue;
       const s = performance.now();
       t.run();
       this.stats.taskMaxMs = Math.max(this.stats.taskMaxMs, performance.now() - s);
@@ -350,7 +352,7 @@ export class RealWorld {
       const k = tileKey(i + di, j + dj), t = this.data.get(k);
       if (t) {
         let p = this.packed.get(k);
-        if (!p) { p = packTile(this.streets.corridors(t), t.coast); this.packed.set(k, p); }
+        if (!p) { p = packTile(this.streets.corridors(t, this.env.ground), t.coast); this.packed.set(k, p); }
         input.tiles.push(p);
       }
       input.flags.push(this.flags.get(k) ?? -1);

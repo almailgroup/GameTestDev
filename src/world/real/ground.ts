@@ -370,7 +370,12 @@ export class Ground {
         if (beyond >= blend) continue;
         const w = beyond <= 0 ? 1 : 1 - smooth(0, blend, beyond);
         const y = cs[o + 4]! + (cs[o + 5]! - cs[o + 4]!) * t;
-        if (w > bw || (w === bw && (d < bd || (d === bd && y > by)))) { bw = w; bd = d; by = y; bm = cs[o + 8]!; }
+        // (the best-laid one wins: the fullest weight; on the flat of two, a cut (its walls stand
+        // there: the ground mustn't step up to the next road's height over its asphalt); then the
+        // nearest; then the higher. The same whatever the order.)
+        const m = cs[o + 8]!;
+        const better = w !== bw ? w > bw : w === 1 && (m === 1) !== (bm === 1) ? m === 1 : d < bd || (d === bd && y > by);
+        if (better) { bw = w; bd = d; by = y; bm = m; }
       }
     }
     // ---- the desert's own relief (on land, away from the shore and the roads) ----
