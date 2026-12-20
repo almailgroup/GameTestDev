@@ -34,6 +34,7 @@ import { levelOutskirts, Outskirts, SITES } from "./world/kuwait/Outskirts";
 import { Failaka, levelFailaka } from "./world/kuwait/Failaka";
 import { Ferry } from "./playground/world/ferry";
 import { Country } from "./world/kuwait/country/Country";
+import { heritageCountry, levelHeritage } from "./world/kuwait/heritage";
 import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
@@ -122,6 +123,7 @@ async function start(): Promise<void> {
   // (drawn 40 times smaller) is laid 10 times larger round it, so the two meet at the same scale and
   // the city's highways run on out over the desert to the towns and the borders.
   levelOutskirts();
+  levelHeritage();
   levelFailaka();
   const cityGround = await KuwaitMap.load(scene, world, renderer, "city-ground");
   KuwaitMap.inset = cityGround;
@@ -146,7 +148,7 @@ async function start(): Promise<void> {
   /** the bare ground's height anywhere: the city's own inside its square, the country's round it */
   const terrainAt = (x: number, z: number) => (cityGround?.contains(x, z) ? cityGround.heightAt(x, z) : kuwait ? kuwait.heightAt(x, z) : 0);
   const country = kuwait && planned.plan ? new Country(scene, planned.plan, terrainAt,
-    (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV) : null;
+    (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV, heritageCountry(kuwait, planned.plan)) : null;
   // every road, split at its junctions: what traffic drives on, and what the mini map draws and finds the way along
   const allRoads = splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]);
   const traffic = metro || country ? new Traffic(scene, allRoads, {
@@ -154,7 +156,7 @@ async function start(): Promise<void> {
   }) : null;
   // (the lit lamp of every traffic light: each pole shows what the traffic facing it is to do)
   const signalLamps = traffic ? new SignalLamps(scene, [...(metro?.signalHeads ?? []), ...(country?.signalHeads ?? [])], (x, z, heading) => traffic.signalAt(x, z, heading)) : null;
-  const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r, site) => !!country?.onRoad(x, z, r, 1, site ? country.trackTo(site) : -1)) : null;
+  const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r, site) => !!country?.onRoad(x, z, r, 1, site ? country.trackTo(site) : -1) || !!country?.onSite(x, z, r)) : null;
   if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   // Failaka Island's old town (its heritage village, its ruins, its beach, the ferry's pier)
   const failaka = kuwait ? new Failaka(scene, kuwait, world) : null;
@@ -182,7 +184,7 @@ async function start(): Promise<void> {
   if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (country) {
     lamps.add(country.lamps, terrainAt);
-    for (const s of country.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, terrainAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
+    for (const s of country.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, Math.max(terrainAt(s.x, s.z), s.y ?? -Infinity) + 0.4, s.z), heading: s.heading });
   }
   // The ground under a point, and what a ray meets: the city's (its buildings, kerbs and paving)
   // inside its own area, the country's ground outside it (the city knows nothing of that, so out

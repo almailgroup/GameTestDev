@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { caustics, makeWater } from "./water";
 import { lit } from "../env/shared";
+import { isleCoast, isleHeight, type Isle } from "./isles";
 
 /** A place marked on the map (a teleport spot). */
 export interface Place { name: string; x: number; z: number; note?: string }
@@ -125,6 +126,12 @@ export class KuwaitMap {
     this.water = makeWater(this.height, this.coast, n, x0, z0, this.size, info.sea, this.seaHole, this.seaCut);
     this.group.add(this.water);
     world.addHeightField(solid, n, x0, z0, cell, { friction: 0.8 });
+    // each small island's own ground, finer than the grid's (see isles)
+    if (wild) for (const s of KuwaitMap.isles) {
+      const N = 64, half = s.r * 1.5, step = 2 * half / (N - 1), hs = new Float32Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hs[j * N + i] = Math.max(sea - 3, isleHeight(s, s.x - half + i * step, s.z - half + j * step, sea));
+      world.addHeightField(hs, N, s.x - half, s.z - half, step, { friction: 0.8 });
+    }
   }
 
   /**
@@ -243,6 +250,17 @@ export class KuwaitMap {
       if (this.height[k]! < sea + 0.3 && want[k]! > sea + 0.5 && got[k]! > 0.6) this.coast[k] = Math.max(this.coast[k]!, 12 * got[k]!);
       set(k, want[k]!, got[k]!);
     }
+    // the small islands: the sea floor raised to each one's reef shelf (the island itself is drawn
+    // and made solid apart, finer than this grid), the walls out at sea cleared over it
+    for (const s of KuwaitMap.isles) {
+      box(s.x, s.z, s.x, s.z, s.shelf + 3 * cell, (k, x, z) => {
+        const d = Math.hypot(x - s.x, z - s.z), h = isleHeight(s, x, z, sea);
+        const want = Number.isFinite(h) ? Math.min(h, sea - 0.35) : sea - s.deep - (d - s.shelf) * 0.25;
+        if (want > this.height[k]!) { solid[k] = solid[k]! + (want - this.height[k]!); this.height[k] = want; }
+        this.coast[k] = Math.max(this.coast[k]!, isleCoast(s, x, z));
+        if (d < s.shelf - cell * 0.5 && this.solidAbove[k]) { this.solidAbove[k] = 0; solid[k] = this.height[k]!; }
+      });
+    }
     // the towns' and camps' pads: flat, at the height of their middle
     for (const [px, pz, r] of KuwaitMap.pads) {
       const h = Math.max(sea + 1.2, this.sample(this.height, px, pz, sea));
@@ -267,6 +285,8 @@ export class KuwaitMap {
    * `at`, everything `scale` times as far from it as surveyed, and `rise` times as high over the sea.
    */
   static layout: { scale: number; rise: number; from: [number, number]; at: [number, number] } | null = null;
+  /** Islands too small for the survey's grid (see isles), set before loading. */
+  static isles: Isle[] = [];
   /** Called with the country's survey read but its ground not yet shaped: the moment to fill `level`, `pads` and `corridors`. */
   static before: ((map: KuwaitMap) => void) | null = null;
   /** The city's own ground, set into the country: its square is left out of the country's ground and sea. */
@@ -307,12 +327,20 @@ export class KuwaitMap {
 
   /** The ground's height at (x, z) (between the grid's samples, as the physics has it). */
   heightAt(x: number, z: number): number {
-    return this.sample(this.height, x, z, this.info.sea - 20);
+    const h = this.sample(this.height, x, z, this.info.sea - 20);
+    if (!this.wild) return h;
+    let top = h;
+    for (const s of KuwaitMap.isles) top = Math.max(top, isleHeight(s, x, z, this.info.sea));
+    return top;
   }
 
   /** How far (x, z) is from the coast, m: + on land, − at sea. */
   coastAt(x: number, z: number): number {
-    return this.sample(this.coast, x, z, -5000);
+    const c = this.sample(this.coast, x, z, -5000);
+    if (!this.wild) return c;
+    let best = c;
+    for (const s of KuwaitMap.isles) best = Math.max(best, isleCoast(s, x, z));
+    return best;
   }
 
   /** Over a land border (land the physics walls off), not Kuwait. */

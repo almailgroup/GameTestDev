@@ -98,20 +98,29 @@ class SignAtlas {
   private x = 0;
   private y = 0;
   private row = 0;
-  static readonly SIZE = 2048;
+  /**
+   * 2048 wide and 4096 high: the city's and the country's shop fronts, street names, plaques and
+   * gantries filled a 2048 square (the later signs all fell back to the first one's picture), and
+   * a non-square power-of-two picture is fine in WebGL 2
+   */
+  static readonly W = 2048;
+  static readonly H = 4096;
+  /** signs that didn't fit (each then shows the first sign's picture); 0 is how it should stay */
+  static overflow = 0;
 
   constructor() {
-    this.canvas.width = this.canvas.height = SignAtlas.SIZE;
+    this.canvas.width = SignAtlas.W;
+    this.canvas.height = SignAtlas.H;
     this.g = this.canvas.getContext("2d")!;
     this.g.fillStyle = "#1b6b3a";
-    this.g.fillRect(0, 0, SignAtlas.SIZE, SignAtlas.SIZE);
+    this.g.fillRect(0, 0, SignAtlas.W, SignAtlas.H);
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 8;
     // the road signs' strip along the bottom: plain grey until its picture comes
-    const top = SignAtlas.SIZE - ROAD_SIGN_STRIP.h;
+    const top = SignAtlas.H - ROAD_SIGN_STRIP.h;
     this.g.fillStyle = "#c9cdd0";
-    this.g.fillRect(0, top, SignAtlas.SIZE, ROAD_SIGN_STRIP.h);
+    this.g.fillRect(0, top, SignAtlas.W, ROAD_SIGN_STRIP.h);
     if (typeof Image !== "undefined") {
       const img = new Image();
       img.onload = () => { this.g.drawImage(img, 0, top, ROAD_SIGN_STRIP.w, ROAD_SIGN_STRIP.h); this.texture.needsUpdate = true; };
@@ -119,17 +128,25 @@ class SignAtlas {
     }
   }
 
+  /** how far down the picture the signs reach (px) */
+  get used(): number { return this.y + this.row; }
+
   /** the sign's place in the picture: u0, v0, u1, v1 */
   rect(t: SignText, aspect: number): [number, number, number, number] {
     const style = t.style ?? "shop";
     const key = `${style}|${t.ar ?? ""}|${t.en ?? ""}|${t.bg ?? ""}|${t.fg ?? ""}|${aspect.toFixed(1)}`;
     const had = this.made.get(key);
     if (had) return had;
-    const S = SignAtlas.SIZE;
-    const h = style === "highway" ? 112 : 64, w = Math.max(32, Math.min(640, Math.round(h * aspect)));
+    const S = SignAtlas.W, SH = SignAtlas.H;
+    // (56 px high, 96 for a gantry: sharp enough at the distances they're read from, and every sign
+    // of the city and the country fits with room to spare)
+    const h = style === "highway" ? 96 : 56, w = Math.max(28, Math.min(560, Math.round(h * aspect)));
     if (this.x + w + 2 > S) { this.x = 0; this.y += this.row + 2; this.row = 0; }
     // (full: later signs share the last one's picture rather than fail)
-    if (this.y + h + 2 > S - ROAD_SIGN_STRIP.h) return this.made.values().next().value ?? [0, 0, 0.1, 0.05];
+    if (this.y + h + 2 > SH - ROAD_SIGN_STRIP.h) {
+      if (SignAtlas.overflow++ === 0) console.warn("sign picture full: later signs share the first one's");
+      return this.made.values().next().value ?? [0, 0, 0.1, 0.05];
+    }
     const x = this.x + 1, y = this.y + 1, g = this.g;
     this.x += w + 2;
     this.row = Math.max(this.row, h);
@@ -160,7 +177,7 @@ class SignAtlas {
     if (t.ar) line(t.ar, y + (both ? h * 0.32 : h * 0.5), both ? h * 0.36 : h * 0.5, true);
     if (t.en) line(t.en, y + (both ? h * 0.72 : h * 0.52), both ? h * 0.27 : h * 0.42, false);
     g.restore();
-    const r: [number, number, number, number] = [x / S, 1 - (y + h) / S, (x + w) / S, 1 - y / S];
+    const r: [number, number, number, number] = [x / S, 1 - (y + h) / SH, (x + w) / S, 1 - y / SH];
     this.made.set(key, r);
     this.texture.needsUpdate = true;
     return r;
@@ -225,6 +242,11 @@ export class Kit {
   }
 
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
+
+  /** how full the sign picture is: rows used (px, of the room above the road signs) and signs that didn't fit */
+  static signRoom(): { used: number; room: number; overflow: number } {
+    return { used: sharedAtlas?.used ?? 0, room: SignAtlas.H - ROAD_SIGN_STRIP.h, overflow: SignAtlas.overflow };
+  }
 
   /** the crown lights' material: the Kit's, its glow lit by the clock (ENV.crown) */
   private static crownMaterial(): THREE.MeshStandardMaterial {
@@ -617,7 +639,7 @@ export class Kit {
     if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.roadSign(id, 0, 0, 0, rest)); return; }
     const s = ROAD_SIGNS[id], k = o?.scale ?? 1, w = s.w * k, h = s.h * k, T = 0.02;
     const out = signOutline(s.shape, w, h), n = out.length;
-    const [u0, v0, u1, v1] = signUV(id, SignAtlas.SIZE);
+    const [u0, v0, u1, v1] = signUV(id, SignAtlas.W, SignAtlas.H);
     // (a hair inside its outline: the picture's edge never shows what's beside it in the strip)
     const cy = s.shape === "triangle" ? h / 3 : s.shape === "give-way" ? h * 2 / 3 : h / 2;
     const pin = (p: [number, number]): [number, number] => [p[0] * 0.985, cy + (p[1] - cy) * 0.985];

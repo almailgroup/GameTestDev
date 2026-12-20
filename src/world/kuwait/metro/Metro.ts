@@ -8,6 +8,7 @@ import * as industry from "../../kit/lib/industry";
 import * as desert from "../../kit/lib/desert";
 import * as marks from "../../kit/lib/landmarks";
 import * as sky from "../../kit/lib/skyline";
+import * as heritage from "../../kit/lib/heritage";
 import { parked, VEHICLES } from "../../traffic/vehicles";
 import type { Road } from "../../traffic/roads";
 import { RoadGrid } from "../../traffic/roadnet";
@@ -93,6 +94,8 @@ export class Metro {
   /** every solid placed, kept for the layout checker (development only) */
   readonly kept: KitSolid[] = [];
   private blockNo = 0;
+  /** whether Jabriya's Tareq Rajab Museum is in yet */
+  private tareq = false;
   /** the room the street furniture takes beside the roads, and the road signs, put up last of all (see roadSign) */
   private readonly room = new Clearance();
   private readonly signing: (() => void)[] = [];
@@ -863,7 +866,13 @@ export class Metro {
       if (civic && s === mid) {
         // the block's own mosque and pocket park, either side of the cross street
         this.put(b, ST / 2 + lotW, z0 + sd / 2, 0, () => { const d = Math.min(34, sd - 2); homes.neighbourhoodMosque(k, Math.min(34, lotW * 2 - 2), d, seed + 1); this.life.mosque(d); });
-        this.put(b, -ST / 2 - lotW, z0 + sd / 2, 0, () => { homes.pocketPark(k, lotW * 2 - 2, sd - 2, seed + 2); this.life.park(lotW * 2 - 2, sd - 2); });
+        // (in Jabriya, the first block's park is the garden of the Tareq Rajab Museum)
+        if (b.district === "Jabriya" && !this.tareq) {
+          this.tareq = true;
+          this.put(b, -ST / 2 - lotW, z0 + sd / 2, 0, () => heritage.tareqRajab(k, lotW * 2 - 2, sd - 2, 1980, this));
+          const [x, z] = this.out(b, 0, z0 + sd / 2);
+          this.spots.push({ name: "Tareq Rajab Museum (Jabriya)", x, z, heading: b.yaw - Math.PI / 2 });
+        } else this.put(b, -ST / 2 - lotW, z0 + sd / 2, 0, () => { homes.pocketPark(k, lotW * 2 - 2, sd - 2, seed + 2); this.life.park(lotW * 2 - 2, sd - 2); });
       }
       for (const sx of [-1, 1]) for (let i = 0; i < nL; i++) {
         if (civic && s === mid && i < 2) continue;
@@ -1031,6 +1040,19 @@ export class Metro {
       k.place(22, 0, 8, -Math.PI / 2, () => { shops.shawarmaStand(k, 96); this.life.shawarma(); });
       this.spots.push({ name: "Mubarakiya's alleys", x: s.x - 30, z: s.z - 11, heading: Math.PI / 2 });
     });
+    // the heritage on the Gulf Road: the National Museum, Sadu House beside it, the Sharq fish market and its pier
+    const front = (s: Site, name: string, f = 1) => this.spots.push({ name, x: s.x + Math.sin(s.yaw) * f * (s.d / 2 + 8), z: s.z + Math.cos(s.yaw) * f * (s.d / 2 + 8), heading: s.yaw + (f > 0 ? Math.PI : 0) });
+    at("museum", s => { heritage.nationalMuseum(k, s.w, s.d, this); front(s, "Kuwait National Museum"); });
+    at("sadu", s => { heritage.saduHouse(k, s.w, s.d, this); front(s, "Sadu House"); });
+    at("fishmarket", s => {
+      // (its front's on the sea: the pier runs out till the water's deep enough for the dhows)
+      const p = k.toWorld(0, 0, s.d / 2), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+      let pier = 0;
+      while (pier < 44 && this.map.coastAt(p.x + fx * pier, p.z + fz * pier) > -18) pier += 2;
+      k.place(-6, 0, 0, 0, () => heritage.fishMarket(k, s.w - 12, s.d - 2, Math.max(14, pier), this.map.info.sea - Y, 1961, this));
+      k.place(s.w / 2 - 4, 0, -2, 0, () => heritage.karakStall(k, 62, this));
+      front(s, "Sharq fish market", -1);
+    });
   }
 
   /** between the old town's edge and the Second Ring: ministries, towers, the bus hub, a concrete souq */
@@ -1085,7 +1107,16 @@ export class Metro {
   /** the Gulf Road's seaward side: the corniche, the beach and its boats, and a waterfront mall */
   private coast(): void {
     const k = this.kit, a = this.net.gulf, len = lengths(a.pts), total = len[len.length - 1]!, rnd = rng(61);
-    let mall = false;
+    let mall = false, karak = 0;
+    // the sea clubs: at the stretches nearest where the Sha'ab Sea Club and the Yacht Club are
+    const clubs = [
+      { at: [15921, 696], name: { ar: "نادي الشعب البحري", en: "Al-Sha'ab Sea Club" } },
+      { at: [16091, 751], name: { ar: "نادي اليخوت", en: "Yacht Club" } },
+    ].map(c => {
+      let best = 0, least = Infinity;
+      for (let s = 30, i = 0; s < total - 30; s += 60, i++) { const [x, z] = along(a.pts, len, s); const d = Math.hypot(x - c.at[0]!, z - c.at[1]!); if (d < least) { least = d; best = i; } }
+      return { ...c, i: best };
+    });
     for (let s = 30, i = 0; s < total - 30; s += 60, i++) {
       const [x, z, dx, dz] = along(a.pts, len, s);
       // which side's the sea
@@ -1093,6 +1124,27 @@ export class Metro {
       const sx = -dz * side, sz = dx * side;
       const reach = this.map.coastAt(x + sx * (a.half + 12), z + sz * (a.half + 12));
       if (reach < 6 || this.claimed(x + sx * (a.half + 30), z + sz * (a.half + 30), 50)) continue;
+      const club = clubs.find(c => c.i === i);
+      if (club && reach > 14) {
+        // its street front on the Gulf Road, its back on the beach, a jetty out from it
+        const d = Math.min(42, Math.max(26, reach + 6)), u = a.half + 4 + d / 2;
+        const at: P2[] = [];
+        for (const du of [-d / 2, 0, d / 2]) for (let v = -29; v <= 29; v += 14.5) at.push([side * (u + du), v]);
+        // (once every road's known: not across one that comes in from that side)
+        this.later.push(() => {
+          if (!this.free(-1, x, z, dx, dz, at, 1)) return;
+          this.at(x + sx * u, z + sz * u, -sx, -sz, () => {
+            heritage.seaClub(k, 58, d, club.name, 70 + i, this);
+            let len = 14;
+            while (len < 46 && this.map.coastAt(x + sx * (u + d / 2 + len), z + sz * (u + d / 2 + len)) > -16) len += 2;
+            k.place(-16, 0, -d / 2, 0, () => heritage.jetty(k, len, 3, this.map.info.sea, 3, 71 + i, this));
+          });
+          this.spots.push({ name: club.name.en, x: x - sx * (a.half + 6), z: z - sz * (a.half + 6), heading: Math.atan2(sx, sz) });
+          // (no road sign in front of its gate wall)
+          for (let v = -29; v <= 29; v += 4) this.room.mark(x + sx * (a.half + 5) + dx * v, z + sz * (a.half + 5) + dz * v, 1.6);
+        });
+        continue;
+      }
       // (the promenade's sea side is its own −z)
       // (the promenade goes in once every road's known: not across one that comes in from that side)
       this.later.push(() => {
@@ -1100,7 +1152,7 @@ export class Metro {
         for (const u of [a.half + 3.5, a.half + 10, a.half + 16.5]) for (let v = -30; v <= 30; v += 10) at.push([side * u, v]);
         if (this.free(own, x, z, dx, dz, at, 1)) this.at(x + sx * (a.half + 10), z + sz * (a.half + 10), -sx, -sz, () => { marks.corniche(k, 60, 600 + i); this.life.corniche(60); });
       });
-      if (!mall && reach > 44 && s > total * 0.35) {
+      if (!mall && reach > 44 && s > total * 0.35 && !clubs.some(c => Math.abs(c.i - i) < 2)) {
         mall = true;
         this.at(x + sx * (a.half + 62), z + sz * (a.half + 62), -sx, -sz, () => { shops.waterfrontMall(k, 130, 66, 62); this.life.waterfront(130, 66); });
         this.spots.push({ name: "Waterfront mall", x: x + sx * (a.half + 20), z: z + sz * (a.half + 20), heading: Math.atan2(sx, sz) });
@@ -1111,7 +1163,13 @@ export class Metro {
         const bx = x + sx * off + dx * along_, bz = z + sz * off + dz * along_;
         if (this.map.coastAt(bx, bz) > 2) k.place(bx, this.map.heightAt(bx, bz), bz, Math.atan2(-sx, -sz) + yaw, build);
       };
-      for (let j = 0; j < 4; j++) beach(a.half + 22 + rnd() * 8, -24 + j * 16 + rnd() * 5, () => { k.lod(1); props.beachUmbrella(k, rnd() < 0.5 ? "wood" : "plastic"); });
+      // a karak stall on the sand every few hundred metres, its stools out facing the sea
+      const tea = i % 5 === 3 && this.map.coastAt(x + sx * (a.half + 22), z + sz * (a.half + 22)) > 6;
+      if (tea) {
+        beach(a.half + 22, 0, () => heritage.karakStall(k, 90 + i, this), Math.PI);
+        if (!karak++) this.spots.push({ name: "Karak stall (Gulf Road)", x: x + sx * (a.half + 4), z: z + sz * (a.half + 4), heading: Math.atan2(sx, sz) });
+      }
+      for (let j = 0; j < 4; j++) { const v = -24 + j * 16 + rnd() * 5; if (!(tea && Math.abs(v) < 8)) beach(a.half + 22 + rnd() * 8, v, () => { k.lod(1); props.beachUmbrella(k, rnd() < 0.5 ? "wood" : "plastic"); }); }
       if (i % 4 === 1) beach(a.half + 28, 0, () => { k.lod(1); props.volleyballNet(k); });
       if (i % 3 === 0) beach(a.half + 30, 14, () => { k.lod(1); props.fishingBoat(k, i); }, rnd() * 2);
       if (i % 5 === 2) beach(Math.min(reach + a.half + 9, a.half + 40), 0, () => props.tetrapods(k, 50, i), 0);
