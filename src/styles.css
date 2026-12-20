@@ -179,3 +179,22 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
   .t-fps { position: absolute; top: 100%; right: 0; margin-top: 6px; }
   .touch-ui .drive-gauge { top: calc(max(10px, env(safe-area-inset-top)) + 46px); }
 }
+
+/* ---- the mini map: a round, see-through grey map in the top left ---- */
+.minimap { --mm: 150px; position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: var(--mm); height: var(--mm); border-radius: 50%; background: rgb(120 124 130 / 0.3); border: 1.5px solid rgb(230 233 237 / 0.35); box-shadow: 0 3px 12px rgb(0 0 0 / 0.12); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; z-index: 3; overflow: hidden; }
+.minimap canvas { display: block; width: 100%; height: 100%; }
+/* (the desk's readout moves down out of its way) */
+.has-minimap .hud { top: calc(max(12px, env(safe-area-inset-top)) + 162px); }
+/* on a phone: a little smaller, the speedometer under it */
+.touch-ui .minimap { --mm: clamp(96px, 27vmin, 128px); top: max(10px, env(safe-area-inset-top)); }
+.touch-ui.has-minimap .drive-gauge { top: calc(max(10px, env(safe-area-inset-top)) + clamp(96px, 27vmin, 128px) + 8px); }
+@media (max-width: 560px) {
+  .touch-ui.has-minimap .drive-gauge { top: calc(max(10px, env(safe-area-inset-top)) + clamp(96px, 27vmin, 128px) + 8px); }
+}
+
+/* ---- the big map: a spot picked, go there or make it where you're going ---- */
+.mappick { position: absolute; display: none; flex-direction: column; gap: 6px; min-width: 170px; padding: 10px; border-radius: 10px; background: rgb(24 30 38 / 0.92); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); z-index: 2; }
+.mappick.show { display: flex; }
+.mappick-name { font: 600 14px system-ui, sans-serif; margin-bottom: 2px; }
+.mappick button { padding: 8px 10px; border: 0; border-radius: 7px; background: rgb(255 255 255 / 0.12); color: #fff; font: 600 13px system-ui, sans-serif; text-align: left; cursor: pointer; }
+.mappick button.mappick-go { background: #2f7df6; }

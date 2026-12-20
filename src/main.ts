@@ -26,6 +26,7 @@ import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { Flags } from "./world/env/Flags";
+import { Minimap } from "./playground/ui/Minimap";
 import { Metro } from "./world/kuwait/metro/Metro";
 import { levelOutskirts, Outskirts, SITES } from "./world/kuwait/Outskirts";
 import { Country } from "./world/kuwait/country/Country";
@@ -53,6 +54,8 @@ import { LOD_RANGE } from "./world/kit/Kit";
 /** physics steps per second, whatever the frame rate */
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
+/** scratch: the camera's look, for the mini map */
+const _mmDir = new THREE.Vector3();
 
 const app = document.getElementById("app")!;
 const stage = document.createElement("div");
@@ -134,7 +137,9 @@ async function start(): Promise<void> {
   const terrainAt = (x: number, z: number) => (cityGround?.contains(x, z) ? cityGround.heightAt(x, z) : kuwait ? kuwait.heightAt(x, z) : 0);
   const country = kuwait && planned.plan ? new Country(scene, planned.plan, terrainAt,
     (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV) : null;
-  const traffic = metro || country ? new Traffic(scene, splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]), {
+  // every road, split at its junctions: what traffic drives on, and what the mini map draws and finds the way along
+  const allRoads = splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]);
+  const traffic = metro || country ? new Traffic(scene, allRoads, {
     world, max: quality.traffic, signals: [...(metro?.signals ?? []), ...(country?.signals ?? [])], uturns: [...(metro?.uturns ?? []), ...(country?.uturns ?? [])],
   }) : null;
   // (the lit lamp of every traffic light: each pole shows what the traffic facing it is to do)
@@ -145,14 +150,15 @@ async function start(): Promise<void> {
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   // and the real rocks, shrubs, camels, tents, roof tanks and kerbside things close by (fewer, nearer, unshadowed on phones)
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
-  const lamps = new NightLights(scene, quality.nightLights);
-  lamps.add(course.lamps);
+  // (every lamp in sight lit at night, out to 2.2 km; 1.2 km on phones)
+  const lamps = new NightLights(scene, quality.nightLights, quality.mobile ? { range: 1200, max: 1200 } : { range: 2200, max: 3000 });
+  lamps.add(course.lamps, terrainAt);
   if (metro) {
-    lamps.add(metro.lamps);
+    lamps.add(metro.lamps, terrainAt);
     for (const s of metro.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, 0.4, s.z), heading: s.heading });
   }
   if (country) {
-    lamps.add(country.lamps);
+    lamps.add(country.lamps, terrainAt);
     for (const s of country.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, terrainAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   }
   // The ground under a point, and what a ray meets: the city's (its buildings, kerbs and paving)
@@ -231,6 +237,10 @@ async function start(): Promise<void> {
   const follow = new FollowCamera(camera, settings.camera);
   follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
   const hud = new Hud(stage);
+  // the mini map, top left: the roads round you, and the way to where you're going
+  const minimap = new Minimap(stage, allRoads);
+  minimap.onArrive = d => hud.toast(`You've arrived: ${d.name}`);
+  document.body.classList.add("has-minimap");
   // on a touch screen: the stick, the buttons, and the playtest panel over the game when asked for
   const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
   const physicsView = new PhysicsView(scene);
@@ -465,6 +475,7 @@ async function start(): Promise<void> {
       : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
+  if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive });
@@ -508,6 +519,7 @@ async function start(): Promise<void> {
       if (input.padTapped("Right") || input.padTapped("Down")) mapScreen.step(1);
       if (input.padTapped("Left") || input.padTapped("Up")) mapScreen.step(-1);
       if (input.padTapped("A")) mapScreen.choose();
+      else if (input.padTapped("X")) mapScreen.chooseDestination();
       else if (input.tapped("Escape") || input.padTapped("B")) mapScreen.toggle();
     }
     const paused = tools.paused || !!mapScreen?.open;
@@ -579,6 +591,14 @@ async function start(): Promise<void> {
       if (bw) player.lastStrike = `Barged into someone (${bw.c.mass} kg)`;
     }
     hud.setDevice(ctl.device, input.mouseLook, drive.driving);
+    {
+      // the mini map: where you (or the car you're in) are, turned the way the camera looks
+      const pp = player.character.root.position, car = drive.driving ? drive.debug.find(c => c.driven) : undefined;
+      camera.getWorldDirection(_mmDir);
+      const sp = drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
+      if (mapScreen && minimap.destination === null && mapScreen.dest) mapScreen.dest = null;
+      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out);
+    }
     touch?.update({ driving: drive.driving, prompting: drive.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused });
     scaler.update(real);
     // landing hard thumps the controller
@@ -651,7 +671,7 @@ async function start(): Promise<void> {
     ring.visible = !!chosen.walker;
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach);
-    lamps.update(raw, p, env.night);
+    lamps.update(raw, p, env.night, camera, renderer.domElement.height);
     traffic?.update(animDt, p);
     signalLamps?.update();
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();

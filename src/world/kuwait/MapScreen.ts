@@ -3,8 +3,9 @@ import type { KuwaitMap, Place } from "./KuwaitMap";
 /**
  * The map screen (Tab, or the controller's View button): Kuwait and its neighbours drawn from the
  * game's own map (desert shaded by its rises, the sea by its depth), with the borders, the marked
- * places and where you are. Drag to move it, scroll to zoom, click a mark (or the list) to go there, or click
- * anywhere on land to go to that spot. On a controller, the D-pad picks a place and A goes there.
+ * places and where you are. Drag to move it, scroll to zoom; click a mark (or the list), or anywhere on
+ * land, to make it where you're going (the mini map then shows the way) or to go there at once. On a
+ * controller, the D-pad picks a place, A goes there and X makes it where you're going.
  */
 export class MapScreen {
   private readonly el: HTMLDivElement;
@@ -23,15 +24,23 @@ export class MapScreen {
   onHover?: () => void;
   /** where you are and which way you face, for the arrow */
   you = { x: 0, z: 0, heading: 0 };
+  /** where you're going, if anywhere (marked on the map) */
+  dest: { x: number; z: number; name: string } | null = null;
+  /** a place or spot picked: where you're going now (null: nowhere) */
+  onDestination?: (d: { x: number; z: number; name: string } | null) => void;
+  private readonly pop: HTMLDivElement;
 
   constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
-    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
+    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
     stage.appendChild(this.el);
     this.canvas = this.el.querySelector("canvas")!;
     this.list = this.el.querySelector(".maplist")!;
     this.note = this.el.querySelector(".mapnote")!;
+    this.pop = document.createElement("div");
+    this.pop.className = "mappick";
+    this.el.appendChild(this.pop);
     this.picture = this.paint();
     (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
     this.findAbroad();
@@ -39,7 +48,7 @@ export class MapScreen {
       const b = document.createElement("button");
       b.textContent = p.name;
       if (p.note) b.title = p.note;
-      b.onclick = () => this.goTo(p);
+      b.onclick = () => { this.pick = i; this.cx = p.x; this.cz = p.z; this.draw(); const [sx, sy] = this.toScreen(p.x, p.z); this.offer(p.x, p.z, p.name, sx, sy); };
       b.onmouseenter = () => { this.pick = i; this.draw(); };
       this.list.appendChild(b);
     });
@@ -72,6 +81,7 @@ export class MapScreen {
 
   toggle(): void {
     this.open = !this.open;
+    this.pop.classList.remove("show");
     this.el.classList.toggle("show", this.open);
     if (this.open) {
       // (the mouse back, if the game had it: the map is clicked)
@@ -93,6 +103,41 @@ export class MapScreen {
     this.draw();
   }
   choose(): void { this.goTo(this.map.info.places[this.pick]!); }
+  /** controller: the place picked is where you're going */
+  chooseDestination(): void {
+    const p = this.map.info.places[this.pick]!;
+    this.setDest({ x: p.x, z: p.z, name: p.name });
+    this.toggle();
+  }
+
+  private setDest(d: { x: number; z: number; name: string } | null): void {
+    this.dest = d;
+    this.onDestination?.(d);
+  }
+
+  /** A spot picked: go there now, or make it where you're going (a little card beside it). */
+  private offer(x: number, z: number, name: string, sx: number, sy: number): void {
+    const pop = this.pop;
+    pop.innerHTML = "";
+    const title = document.createElement("div");
+    title.className = "mappick-name";
+    title.textContent = name;
+    pop.appendChild(title);
+    const button = (label: string, cls: string, act: () => void) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.className = cls;
+      b.onclick = e => { e.stopPropagation(); pop.classList.remove("show"); act(); };
+      pop.appendChild(b);
+    };
+    button("Set destination", "mappick-go", () => { this.setDest({ x, z, name }); this.toggle(); });
+    button("Go there now", "", () => { this.go(x, z, name); this.toggle(); });
+    if (this.dest) button("Clear destination", "", () => { this.setDest(null); this.draw(); });
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    pop.style.left = `${Math.min(Math.max(8, sx + 12), W - 190)}px`;
+    pop.style.top = `${Math.min(Math.max(8, sy - 20), H - 150)}px`;
+    pop.classList.add("show");
+  }
 
   private goTo(p: Place): void {
     this.go(p.x, p.z, p.name);
@@ -100,15 +145,15 @@ export class MapScreen {
   }
 
   private click(sx: number, sy: number): void {
+    if (this.pop.classList.contains("show")) { this.pop.classList.remove("show"); return; }
     // a mark first
     for (const p of this.map.info.places) {
       const [px, py] = this.toScreen(p.x, p.z);
-      if (Math.hypot(px - sx, py - sy) < 14) return this.goTo(p);
+      if (Math.hypot(px - sx, py - sy) < 14) return this.offer(p.x, p.z, p.name, px, py);
     }
     const [x, z] = this.toWorld(sx, sy);
     if (!this.landAt(x, z)) return this.say("You can't go there (sea, or over the border)");
-    this.go(x, z, "the spot you picked");
-    this.toggle();
+    this.offer(x, z, "The spot you picked", sx, sy);
   }
 
   /** in the country, on dry land */
@@ -238,6 +283,13 @@ export class MapScreen {
       g.fillStyle = "#fff";
       g.fillText(p.name, sx + 10, sy);
     });
+    // where you're going
+    if (this.dest) {
+      const [dx, dy] = this.toScreen(this.dest.x, this.dest.z);
+      g.fillStyle = "rgb(255,214,120)"; g.strokeStyle = "rgba(30,30,30,0.75)"; g.lineWidth = 2;
+      g.beginPath(); g.arc(dx, dy, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(dx, dy - 7); g.lineTo(dx, dy - 22); g.stroke();
+    }
     // you
     const [yx, yy] = this.toScreen(this.you.x, this.you.z);
     g.save();

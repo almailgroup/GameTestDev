@@ -1,55 +1,279 @@
 import * as THREE from "three";
 
 /**
- * The street lamps' light on the ground at night. Every lamp glows (its head is lit by the
- * materials), but only the few nearest the player throw real light: a handful of lights move from
- * lamp to lamp as you go, fading in and out with distance so the hand-over doesn't show.
+ * The street lamps' light at night, near and far.
+ *
+ * - Every lamp in sight is lit, however far: a soft pool of warm light on the ground under it and
+ *   a glow round its head, drawn for all of them at once (two draws), fading only with the haze.
+ *   (Far off the lamp itself isn't drawn, the world keeps only the big things there; its glow is.)
+ * - The few nearest the player also throw real light (on the walls, the cars, the people), a handful
+ *   of lights that move from lamp to lamp as you go. Their pools give way to them as they come up,
+ *   so a lamp's light on the ground never doubles or drops at the hand-over.
  */
+
+/** the lamps' colour (sodium-warm white) */
+const WARM = new THREE.Color("#ffc98a");
+
+const POOL_VERT = /* glsl */ `
+attribute vec4 iPool;
+varying vec2 vUv;
+varying float vK;
+#include <fog_pars_vertex>
+void main() {
+  vUv = position.xz;
+  vK = iPool.w;
+  vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+const FADE = /* glsl */ `
+#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+  #else
+    float fogF = smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+#else
+  float fogF = 0.0;
+#endif`;
+
+const POOL_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uNight;
+varying vec2 vUv;
+varying float vK;
+#include <fog_pars_fragment>
+void main() {
+  // (a disc of light, brightest under the lamp, falling off smoothly to nothing at its rim)
+  float r2 = dot(vUv, vUv);
+  float a = exp(-r2 * 3.2) * (1.0 - smoothstep(0.7, 1.0, r2));
+  ${FADE}
+  gl_FragColor = vec4(uColor * (0.34 * a * vK * uNight * (1.0 - fogF)), 1.0);
+}`;
+
+const GLOW_VERT = /* glsl */ `
+attribute float aK;
+uniform float uScale;
+varying float vK;
+varying float vSize;
+#include <fog_pars_vertex>
+void main() {
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  // (a lamp head's glow is about a metre and a half across; never under a pixel and a half)
+  float s = 1.6 * uScale / max(-mvPosition.z, 0.1);
+  vSize = s;
+  gl_PointSize = clamp(s, 1.5, 48.0);
+  vK = aK;
+  #include <fog_vertex>
+}`;
+
+const GLOW_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uNight;
+varying float vK;
+varying float vSize;
+#include <fog_pars_fragment>
+void main() {
+  vec2 c = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(c, c);
+  if (r2 > 1.0) discard;
+  float a = exp(-r2 * 4.0);
+  // (a far one, a point of light: as bright as its few pixels can show)
+  float far = clamp(3.0 / max(vSize, 1.5), 0.0, 1.0);
+  ${FADE}
+  gl_FragColor = vec4(uColor * ((0.5 + 0.9 * far) * a * vK * uNight * (1.0 - fogF * 0.85)), 1.0);
+}`;
+
+export interface NightLightsOptions {
+  /** how far lamps are drawn lit, m */
+  range: number;
+  /** at most this many lit lamps drawn at once (the nearest) */
+  max: number;
+}
+
+interface Lamp {
+  /** the head */
+  x: number; y: number; z: number;
+  /** the ground under it */
+  g: number;
+  /** how far its light spreads on the ground (radius), m */
+  r: number;
+}
+
+const _m = new THREE.Matrix4();
+
 export class NightLights {
   private readonly lights: THREE.PointLight[] = [];
-  private readonly at: [number, number, number][] = [];
+  /** which lamp each real light is on, and how strongly (0 … 1) */
+  private readonly lit: { i: number; t: number }[] = [];
+  private readonly lamps: Lamp[] = [];
   private readonly near: { d: number; i: number }[] = [];
+  private readonly inRange: { d: number; i: number }[] = [];
   private wait = 0;
+  private far = 0;
   private readonly cells = new Map<string, number[]>();
+  private readonly farCells = new Map<string, number[]>();
+  readonly pools: THREE.InstancedMesh;
+  private readonly poolAttr: THREE.InstancedBufferAttribute;
+  readonly glows: THREE.Points;
+  private readonly glowPos: THREE.BufferAttribute;
+  private readonly glowK: THREE.BufferAttribute;
+  private readonly uniforms = { uColor: { value: WARM.clone() }, uNight: { value: 0 }, uScale: { value: 500 } };
+  /** how many lamps are drawn lit, and how many there are */
+  readonly stats = { drawn: 0, lamps: 0 };
 
-  constructor(scene: THREE.Scene, count = 6) {
+  constructor(scene: THREE.Scene, count = 6, readonly options: NightLightsOptions = { range: 2200, max: 3000 }) {
     for (let i = 0; i < count; i++) {
       const l = new THREE.PointLight("#ffc98a", 0, 46, 1.7);
       this.lights.push(l);
       scene.add(l);
     }
+    const max = options.max;
+    // the pools: a flat square per lamp (x, z: −1 … 1), lying on the ground
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3));
+    g.setIndex([0, 2, 1, 0, 3, 2]);
+    this.poolAttr = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("iPool", this.poolAttr);
+    const additive = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, fog: true } as const;
+    const poolMat = new THREE.ShaderMaterial({
+      vertexShader: POOL_VERT, fragmentShader: POOL_FRAG, ...additive,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
+    });
+    Object.assign(poolMat.uniforms, { uColor: this.uniforms.uColor, uNight: this.uniforms.uNight });
+    this.pools = new THREE.InstancedMesh(g, poolMat, max);
+    this.pools.name = "lamp pools";
+    this.pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.pools.frustumCulled = false;
+    this.pools.count = 0;
+    this.pools.renderOrder = 2;
+    this.pools.raycast = () => {};
+    scene.add(this.pools);
+    // the heads' glow: a point per lamp
+    const pg = new THREE.BufferGeometry();
+    this.glowPos = new THREE.BufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.glowK = new THREE.BufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    pg.setAttribute("position", this.glowPos);
+    pg.setAttribute("aK", this.glowK);
+    pg.setDrawRange(0, 0);
+    const glowMat = new THREE.ShaderMaterial({
+      vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, ...additive,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
+    });
+    Object.assign(glowMat.uniforms, this.uniforms);
+    this.glows = new THREE.Points(pg, glowMat);
+    this.glows.name = "lamp glow";
+    this.glows.frustumCulled = false;
+    this.glows.renderOrder = 3;
+    this.glows.raycast = () => {};
+    scene.add(this.glows);
   }
 
-  /** More lamps: x, y, z of each head. */
-  add(list: [number, number, number][]): void {
+  /**
+   * More lamps: x, y, z of each head; `ground` says how high the ground is under one (without it,
+   * the ground is taken as 7.6 m below the head, a street lamp's height).
+   */
+  add(list: [number, number, number][], ground?: (x: number, z: number) => number): void {
     for (const p of list) {
+      const g = ground ? ground(p[0], p[2]) : p[1] - 7.6;
+      const h = Math.max(3, p[1] - g);
+      const i = this.lamps.length;
+      this.lamps.push({ x: p[0], y: p[1], z: p[2], g, r: h * 1.3 });
       const key = `${Math.floor(p[0] / 64)},${Math.floor(p[2] / 64)}`;
-      (this.cells.get(key) ?? this.cells.set(key, []).get(key)!).push(this.at.length);
-      this.at.push(p);
+      (this.cells.get(key) ?? this.cells.set(key, []).get(key)!).push(i);
+      const fk = `${Math.floor(p[0] / 512)},${Math.floor(p[2] / 512)}`;
+      (this.farCells.get(fk) ?? this.farCells.set(fk, []).get(fk)!).push(i);
     }
+    this.stats.lamps = this.lamps.length;
+    this.far = 0;
   }
 
-  update(dt: number, focus: THREE.Vector3, night: number): void {
-    if (night < 0.02) { for (const l of this.lights) l.intensity = 0; return; }
+  /** `camera`: to draw every lamp in sight lit (without it, only the nearest few's real light). */
+  update(dt: number, focus: THREE.Vector3, night: number, camera?: THREE.PerspectiveCamera, viewHeight = 720): void {
+    this.uniforms.uNight.value = night;
+    const off = night < 0.02;
+    this.pools.visible = this.glows.visible = !off && !!camera;
+    if (off) { for (const l of this.lights) l.intensity = 0; return; }
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait = 0.2;
       this.near.length = 0;
       const ci = Math.floor(focus.x / 64), cj = Math.floor(focus.z / 64);
       for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const k of this.cells.get(`${i},${j}`) ?? []) {
-        const p = this.at[k]!;
-        this.near.push({ d: Math.hypot(p[0] - focus.x, p[2] - focus.z), i: k });
+        const p = this.lamps[k]!;
+        this.near.push({ d: Math.hypot(p.x - focus.x, p.z - focus.z), i: k });
       }
       this.near.sort((a, b) => a.d - b.d);
     }
+    this.lit.length = 0;
     for (let n = 0; n < this.lights.length; n++) {
       const l = this.lights[n]!, hit = this.near[n];
       if (!hit) { l.intensity = 0; continue; }
-      const p = this.at[hit.i]!;
-      l.position.set(p[0], p[1] - 0.4, p[2]);
+      const p = this.lamps[hit.i]!;
+      l.position.set(p.x, p.y - 0.4, p.z);
       // (full within 30 m, gone by 62: a lamp that's about to lose its light has already dimmed)
-      const t = THREE.MathUtils.clamp((62 - Math.hypot(p[0] - focus.x, p[2] - focus.z)) / 32, 0, 1);
-      l.intensity = 150 * night * t * t * (3 - 2 * t);
+      const t = THREE.MathUtils.clamp((62 - Math.hypot(p.x - focus.x, p.z - focus.z)) / 32, 0, 1);
+      const s = t * t * (3 - 2 * t);
+      l.intensity = 150 * night * s;
+      this.lit.push({ i: hit.i, t: s });
     }
+    if (camera) this.drawAll(dt, camera, viewHeight);
+  }
+
+  /** every lamp in range lit: its pool on the ground, its head's glow */
+  private drawAll(dt: number, camera: THREE.PerspectiveCamera, viewHeight: number): void {
+    const R = this.options.range, max = this.options.max, eye = camera.position;
+    this.uniforms.uScale.value = viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    // (which lamps are in range: looked up again now and then, not every frame)
+    this.far -= dt;
+    if (this.far <= 0) {
+      this.far = 0.5;
+      const list = this.inRange;
+      list.length = 0;
+      const c0 = Math.floor((eye.x - R) / 512), c1 = Math.floor((eye.x + R) / 512), r0 = Math.floor((eye.z - R) / 512), r1 = Math.floor((eye.z + R) / 512);
+      for (let cx = c0; cx <= c1; cx++) for (let cz = r0; cz <= r1; cz++) for (const k of this.farCells.get(`${cx},${cz}`) ?? []) {
+        const p = this.lamps[k]!, d = Math.hypot(p.x - eye.x, p.z - eye.z);
+        if (d < R) list.push({ d, i: k });
+      }
+      if (list.length > max) { list.sort((a, b) => a.d - b.d); list.length = max; }
+    }
+    const pool = this.poolAttr.array as Float32Array, gp = this.glowPos.array as Float32Array, gk = this.glowK.array as Float32Array;
+    let n = 0;
+    for (const { i } of this.inRange) {
+      const p = this.lamps[i]!;
+      const d = Math.hypot(p.x - eye.x, p.z - eye.z);
+      // (fading out over the last fifth of the range, so the edge of it never shows)
+      const edge = THREE.MathUtils.clamp((R - d) / (R * 0.2), 0, 1);
+      // (a lamp with a real light: its pool gives way to that light as it comes up)
+      let real = 0;
+      for (const l of this.lit) if (l.i === i) { real = l.t; break; }
+      // (raised a little off the ground, over the kerbs and the paving)
+      _m.makeScale(p.r, 1, p.r).setPosition(p.x, p.g + 0.3, p.z);
+      this.pools.setMatrixAt(n, _m);
+      pool[n * 4 + 3] = edge * (1 - real);
+      gp[n * 3] = p.x; gp[n * 3 + 1] = p.y - 0.25; gp[n * 3 + 2] = p.z;
+      gk[n] = edge;
+      n++;
+    }
+    this.pools.count = n;
+    if (n) {
+      this.pools.instanceMatrix.clearUpdateRanges();
+      this.pools.instanceMatrix.addUpdateRange(0, n * 16);
+      this.pools.instanceMatrix.needsUpdate = true;
+      this.poolAttr.clearUpdateRanges();
+      this.poolAttr.addUpdateRange(0, n * 4);
+      this.poolAttr.needsUpdate = true;
+      this.glowPos.clearUpdateRanges();
+      this.glowPos.addUpdateRange(0, n * 3);
+      this.glowPos.needsUpdate = true;
+      this.glowK.clearUpdateRanges();
+      this.glowK.addUpdateRange(0, n);
+      this.glowK.needsUpdate = true;
+    }
+    this.glows.geometry.setDrawRange(0, n);
+    this.stats.drawn = n;
   }
 }
