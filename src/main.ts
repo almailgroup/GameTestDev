@@ -30,6 +30,8 @@ import { Flags } from "./world/env/Flags";
 import { Minimap } from "./playground/ui/Minimap";
 import { Metro } from "./world/kuwait/metro/Metro";
 import { levelOutskirts, Outskirts, PENS, SITES } from "./world/kuwait/Outskirts";
+import { Failaka, levelFailaka } from "./world/kuwait/Failaka";
+import { Ferry } from "./playground/world/ferry";
 import { Country } from "./world/kuwait/country/Country";
 import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
@@ -47,6 +49,9 @@ import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
 import { LOD_RANGE } from "./world/kit/Kit";
 import { classifyRoads, Life } from "./world/life/Life";
+import { Soundscape } from "./engine/audio/Soundscape";
+import { urbanity } from "./engine/audio/places";
+import { createSoundTools } from "./playground/ui/soundtools";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -116,6 +121,7 @@ async function start(): Promise<void> {
   // (drawn 40 times smaller) is laid 10 times larger round it, so the two meet at the same scale and
   // the city's highways run on out over the desert to the towns and the borders.
   levelOutskirts();
+  levelFailaka();
   const cityGround = await KuwaitMap.load(scene, world, renderer, "city-ground");
   KuwaitMap.inset = cityGround;
   status.textContent = "Building Kuwait City…";
@@ -151,6 +157,9 @@ async function start(): Promise<void> {
   const signalLamps = traffic ? new SignalLamps(scene, [...(metro?.signalHeads ?? []), ...(country?.signalHeads ?? [])], (x, z, heading) => traffic.signalAt(x, z, heading)) : null;
   const outskirts = kuwait ? new Outskirts(scene, kuwait, world, (x, z, r, site) => !!country?.onRoad(x, z, r, 1, site ? country.trackTo(site) : -1)) : null;
   if (kuwait) for (const s of outskirts!.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, kuwait.heightAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
+  // Failaka Island's old town (its heritage village, its ruins, its beach, the ferry's pier)
+  const failaka = kuwait ? new Failaka(scene, kuwait, world) : null;
+  if (failaka) for (const s of failaka.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, terrainAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
   // the real trees close by, over the plain ones every builder planted
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   // and the real rocks, shrubs, camels, tents, roof tanks and kerbside things close by (fewer, nearer, unshadowed on phones)
@@ -165,6 +174,13 @@ async function start(): Promise<void> {
     lamps.add(metro.lamps, terrainAt);
     for (const s of metro.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, 0.4, s.z), heading: s.heading });
   }
+  if (failaka) lamps.add(failaka.lamps, terrainAt);
+  // (the stadiums' floodlights: big white ones, their glow seen from across the city; no real lights)
+  const floods = metro?.floods.length ? new NightLights(scene, 0, { range: quality.mobile ? 2400 : 4200, max: 200, color: "#f2f6ff", size: 4, pool: 0.5 }) : null;
+  floods?.add(metro!.floods, terrainAt);
+  // (and the new places on the map screen's list)
+  if (kuwait && metro) for (const s of metro.spots) if (s.name in metro.placeSites || s.name.startsWith("Ferry to") || s.name === "Al-Sadaqua Walsalam Stadium") kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
+  if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (country) {
     lamps.add(country.lamps, terrainAt);
     for (const s of country.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, terrainAt(s.x, s.z) + 0.4, s.z), heading: s.heading });
@@ -264,6 +280,14 @@ async function start(): Promise<void> {
   document.body.classList.add("has-minimap");
   // on a touch screen: the stick, the buttons, and the playtest panel over the game when asked for
   const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
+  // the soundscape: the wind, the highways, the city's hum, the souq, the sea, the camps (K, or the speaker on a phone, turns it off)
+  const sound = new Soundscape({
+    roads: allRoads, traffic, hangouts: metro?.hangouts, floorAt,
+    coastAt: (x, z) => (inCityAt(x, z) ? cityGround?.coastAt(x, z) : kuwait?.coastAt(x, z)) ?? 1e4,
+    urbanAt: urbanity(cityGround ? { x0: cityGround.info.x0, z0: cityGround.info.z0, size: cityGround.size } : null, planned.plan?.towns ?? []),
+  });
+  sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
+  if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   const physicsView = new PhysicsView(scene);
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
   const phone = new Phone(scene, stage);
@@ -293,6 +317,7 @@ async function start(): Promise<void> {
     if (!s) return;
     spot = i;
     drive.abandon();
+    ferry?.abandon();
     player.respawn(s.at, s.heading);
     follow.snapBehind(s.at, s.heading, player.params.height / 100);
   };
@@ -374,7 +399,7 @@ async function start(): Promise<void> {
     newCrowd() { choose(player.character, null); crowdSeed++; crowd.fill(crowd.people.length || 30, crowdSeed); panel.setLinedUp(false); },
     lineUp() { crowd.lineUp(); panel.setLinedUp(crowd.linedUp); },
     backToYou() { choose(player.character, null); },
-  }, [createSkyTools(env), ...tools.sections]);
+  }, [createSkyTools(env), createSoundTools(sound), ...tools.sections]);
 
   const showChosen = () => {
     // (the panel's clip choice starts again with whoever it shows)
@@ -466,6 +491,7 @@ async function start(): Promise<void> {
   const mapScreen = kuwait ? new MapScreen(stage, kuwait, (x, z, name) => {
     if (phone.out || phone.shown) phone.drop();
     drive.abandon();
+    ferry?.abandon();
     // Kuwait City's mark: into the city's own area (Safat Square)
     if (name === "Kuwait City" && course.spots.length) { goTo(0); return; }
     const at = new THREE.Vector3(x, floorAt(x, z) + 0.02, z);
@@ -485,6 +511,11 @@ async function start(): Promise<void> {
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
   });
+  // the Failaka ferry: a boat waiting at each end, boarded at the pier's end (E, or Y)
+  const ferry = metro?.ferryPier && failaka?.pier ? new Ferry({
+    scene, world, stage, input, player, follow, toast: t => hud.toast(t),
+    seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? 0,
+  }, [metro.ferryPier, failaka.pier]) : null;
   setArea(home.at.x, home.at.z);
   const toggleHover = () => {
     if (!hover) return;
@@ -501,7 +532,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, ambient });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, sound, ferry, failaka, floods, ambient });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -527,7 +558,7 @@ async function start(): Promise<void> {
       const at = hover.landing();
       // (onto whatever is under the camera: a roof, not the inside of the building below it)
       if (at) at.y = (groundAt(at.x, at.z, Math.max(hover.pos.y, at.y + 1), 4000)?.y ?? at.y - 0.02) + 0.02;
-      if (at) { drive.abandon(); player.respawn(at, hover.yaw); follow.snapBehind(at, hover.yaw, player.params.height / 100); hover.stop(); hud.toast("Landed"); }
+      if (at) { drive.abandon(); ferry?.abandon(); player.respawn(at, hover.yaw); follow.snapBehind(at, hover.yaw, player.params.height / 100); hover.stop(); hud.toast("Landed"); }
       else hud.toast("You can't land there (sea, or over the border)");
     }
     if (mapScreen) {
@@ -569,7 +600,9 @@ async function start(): Promise<void> {
     // the tool keys (and their controller buttons): the game's, not the map's or hover mode's
     const world3d = !mapScreen?.open && !hovering && !phone.out;
     // getting in and out of vehicles (and bringing one)
-    drive.update(raw, game && !paused, phone.out || phone.shown);
+    const riding = !!ferry?.riding;
+    drive.update(raw, game && !paused && !riding, phone.out || phone.shown);
+    ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving, drive.prompting || drive.driving || phone.out || phone.shown);
     if (world3d && input.tapped("KeyR")) goTo(0);
     if (world3d) course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
     const spots = course.spots.length;
@@ -579,7 +612,7 @@ async function start(): Promise<void> {
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && (input.tapped("Period") || (paused && pad("RB")))) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
-    if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving) { player.trip(); input.rumble(0.45, 0.35, 160); }
+    if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
     if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera
@@ -606,7 +639,7 @@ async function start(): Promise<void> {
       if (ctl.punch && !paused) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
       if ((input.tapped("KeyF") || pad("LB")) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyF"));
-      if ((input.tapped("KeyT") || (pad("Y") && !drive.prompting)) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
+      if ((input.tapped("KeyT") || (pad("Y") && !drive.prompting && !ferry?.prompting)) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
     }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving) {
@@ -624,7 +657,7 @@ async function start(): Promise<void> {
       minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out);
     }
-    touch?.update({ driving: drive.driving, prompting: drive.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused });
     scaler.update(real);
     // landing hard thumps the controller
     if (player.lastLanding !== lastLanding) {
@@ -651,7 +684,7 @@ async function start(): Promise<void> {
     const t0 = performance.now();
     crowd.syncBodies(steps * STEP);
     for (let i = 0; i < steps; i++) {
-      if (!drive.driving) player.fixedStep(STEP);
+      if (!drive.driving && !ferry?.riding) player.fixedStep(STEP);
       drive.fixedStep(STEP);
       world.step(STEP);
       crowd.physicsStep(STEP);
@@ -665,13 +698,15 @@ async function start(): Promise<void> {
 
     // draw, smoothed between the last two physics steps
     const alpha = paused ? 1 : acc / STEP;
-    if (!drive.driving) player.frame(animDt, alpha, groundAt);
+    // (on the ferry, the boat poses the player)
+    ferry?.pose(animDt);
+    if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
     // off the world (through a gap, over the map's edge): back to where you last stood
-    if (drive.driving) { /* (the vehicle keeps itself on the map) */ }
+    if (drive.driving || ferry?.riding) { /* (the vehicle, or the ferry, keeps itself on the map) */ }
     else if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
     else if (p.y < WORLD_FLOOR || !Number.isFinite(p.y)) {
       player.respawn(safe.at, safe.heading);
@@ -697,6 +732,8 @@ async function start(): Promise<void> {
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach);
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    sound.update(real, camera, env, paused);
+    floods?.update(raw, p, env.night, camera, renderer.domElement.height);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
     if (traffic) traffic.hour = env.timeOfDay;
     traffic?.update(animDt, p, camera);
@@ -723,6 +760,7 @@ async function start(): Promise<void> {
     peopleInView = inView;
     metro?.update(camera.position);
     outskirts?.update(camera.position);
+    failaka?.update(camera.position);
     country?.update(camera.position);
     trees.update(camera);
     props.update(camera);

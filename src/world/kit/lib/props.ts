@@ -1,4 +1,5 @@
 import { Kit, rng, type Col, type Shape, type SignText } from "../Kit";
+import { ROAD_SIGNS, type RoadSignId } from "../roadSigns";
 
 /**
  * Kuwait's street furniture and small props: what stands on and beside the roads (gantries, lamps,
@@ -255,30 +256,38 @@ export function trafficLight(k: Kit): void {
 }
 
 /**
- * The sign at an opening in a highway's median: a blue disc with a white arrow that goes up, round
- * to the left and back down (traffic keeps right, so it turns back to its left), on a short pole,
- * facing +z.
+ * A post carrying Kuwait's real road signs (kit/roadSigns), facing +z: `signs` stacked from the top
+ * down with the lowest one's bottom edge `clear` m up (2.1: headroom over a pavement); `rear`, signs
+ * back to back with those, facing −z (null where there's none). `scale`: the signs' size (1, the
+ * city's; about 1.5 on the highways, where the post is stouter). Draws at the level of detail it's
+ * called at.
  */
-export function uTurnSign(k: Kit): void {
-  const y = 2.55, r = 0.42, z = 0.05, white = "#f2f0e8";
+export function signPost(k: Kit, signs: RoadSignId[], o: { scale?: number; clear?: number; rear?: (RoadSignId | null)[] } = {}): void {
+  const sc = o.scale ?? 1, gap = 0.08, r = sc > 1.2 ? 0.05 : 0.038, z = r + 0.03;
+  const hs = signs.map((id, i) => Math.max(ROAD_SIGNS[id].h, o.rear?.[i] ? ROAD_SIGNS[o.rear[i]!].h : 0) * sc);
+  let y = (o.clear ?? 2.1) + hs.reduce((a, b) => a + b, 0) + gap * (signs.length - 1);
+  tube(k, [0, 0, 0], r, [0, y + 0.04, 0], r, GALV, 6);
+  disc(k, 0, y + 0.04, 0, r, GALV, 6);
+  signs.forEach((id, i) => {
+    const h = hs[i]!, b = y - h;
+    k.roadSign(id, 0, b + (h - ROAD_SIGNS[id].h * sc) / 2, z, { scale: sc });
+    const back = o.rear?.[i];
+    if (back) k.place(0, b + (h - ROAD_SIGNS[back].h * sc) / 2, -z, Math.PI, () => k.roadSign(back, 0, 0, 0, { scale: sc }));
+    // (the clamps that hold it)
+    for (const f of [0.22, 0.78]) k.box(0, b + h * f - 0.02, 0, r * 2 + 0.03, 0.04, z * 2 - 0.04, STEEL);
+    y = b - gap;
+  });
+}
+
+/**
+ * The sign at an opening in a highway's median, on the nose of the median before it: "U-turn" to
+ * the traffic coming up to the opening (facing +z), and "keep right" on its back to the traffic
+ * that's come past the opening the other way.
+ */
+export function uTurnSign(k: Kit, scale = 1.2): void {
   k.lod(1);
-  tube(k, [0, 0, 0], 0.045, [0, y - r, 0], 0.045, GALV, 5);
-  disc(k, 0, y, z, r, white, 12, { facing: "z", night: 0.25 });
-  disc(k, 0, y, z + 0.006, r - 0.035, "#1d5fb4", 12, { facing: "z", night: 0.25 });
-  // (its back)
-  k.quad([r * 0.7, y - r * 0.7, z - 0.01], [-r * 0.7, y - r * 0.7, z - 0.01], [-r * 0.7, y + r * 0.7, z - 0.01], [r * 0.7, y + r * 0.7, z - 0.01], "#8a9095");
+  signPost(k, ["u-turn"], { scale, clear: 1.4, rear: ["keep-right"] });
   k.lod(2);
-  const zz = z + 0.012, o = { night: 0.3 };
-  const q = (x0: number, y0: number, x1: number, y1: number) => k.quad([x0, y + y0, zz], [x1, y + y0, zz], [x1, y + y1, zz], [x0, y + y1, zz], white, o);
-  // up the right-hand side, over the top, down the left to the arrow's head
-  q(0.07, -0.25, 0.15, 0.08);
-  for (let i = 0; i < 4; i++) {
-    const a0 = i / 4 * Math.PI, a1 = (i + 1) / 4 * Math.PI, c = 0.08;
-    const p = (a: number, rr: number): P => [Math.cos(a) * rr - 0.01, y + c + Math.sin(a) * rr, zz];
-    k.quad(p(a0, 0.08), p(a0, 0.16), p(a1, 0.16), p(a1, 0.08), white, o);
-  }
-  q(-0.17, -0.02, -0.09, 0.08);
-  k.tri([-0.26, y - 0.02, zz], [-0.13, y - 0.2, zz], [0, y - 0.02, zz], white, o);
   k.box(0, 0, 0, 0.3, 0.12, 0.3, CONC);
 }
 
@@ -1149,6 +1158,10 @@ export const CATALOG: Record<string, (k: Kit) => void> = {
   streetLamp: k => streetLamp(k),
   trafficLight: k => trafficLight(k),
   uTurnSign: k => uTurnSign(k),
+  // (every road sign, a post each, in a row)
+  roadSigns: k => (Object.keys(ROAD_SIGNS) as RoadSignId[]).forEach((id, i, all) => k.place((i - (all.length - 1) / 2) * 1.1, 0, 0, 0, () => signPost(k, [id]))),
+  roundaboutEntry: k => signPost(k, ["roundabout", "give-way"]),
+  medianNose: k => signPost(k, ["keep-right"], { rear: ["no-u-turn"], clear: 1.2, scale: 1.2 }),
   speedCamera: k => speedCamera(k),
   jersey: k => jersey(k, 16),
   kerbYellow: k => kerb(k, 10, "yellow-black"),

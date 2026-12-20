@@ -243,6 +243,13 @@ export class TouchControls {
 
   private readonly topBar: HTMLElement;
 
+  /** Another button for the top bar, shown always, before the panel's (⚙); `f` runs on the press itself. */
+  addTop(label: string, title: string, f: () => void): HTMLButtonElement {
+    const b = this.tap(label, title, f);
+    this.topBar.insertBefore(b, this.topBar.lastElementChild);
+    return b;
+  }
+
   /** show the buttons for what the game is doing now (call once a frame) */
   update(s: TouchState): void {
     this.state = s;

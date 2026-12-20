@@ -1382,6 +1382,8 @@ function wares(k: Kit, kind: (typeof STALLS)[number]["kind"], sw: number, r: Rnd
 export function souqAlley(k: Kit, length: number, seed: number): void {
   const r = rng(seed), L = length, n = Math.max(1, Math.round(L / 3.5)), sw = L / n;
   const sheet = pick(r, ["#8f8a7c", "#9a9488", "#857a68"]), timber = "#6b4a30", plaster = pick(r, ["#d8c8a8", "#dccfb4", "#cfbf9e"]);
+  // (its talk, heard along the walkway)
+  for (const x of [-L / 4, L / 4]) k.sound("chatter", x, 1.6, 0);
 
   // -- backs and roofs
   k.lod(0);
@@ -1453,6 +1455,7 @@ export function grillSeating(k: Kit, seed: number): void {
   shopSign(k, -2.6, 2.4, -4.66, 3, EATS[5]!);
   // the charcoal grill: a trough of coals on legs, skewers across it, the hood and its flue
   k.box(2.4, 0.75, -4.2, 2.6, 0.27, 0.6, "#2f3033");
+  k.sound("grill", 2.4, 1, -4.2);
   k.solid(2.4, -4.2, 2.6, 0.6, 0, 1.02);
   ground(k, 2.4, -4.2, 2.4, 0.44, "#ff5a1e", 1.025, { always: 0.38 });
   for (const s of [-1, 1]) k.box(2.4 + s * 1.15, 0, -4.2, 0.08, 0.75, 0.5, "#2f3033");

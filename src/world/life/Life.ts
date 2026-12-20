@@ -39,7 +39,7 @@ export interface CountryProbes {
 
 export interface LifeOptions {
   mobile?: boolean;
-  metro?: Pick<Metro, "places" | "hangouts"> | null;
+  metro?: (Pick<Metro, "lifePlaces" | "hangouts"> & { placeSites?: Metro["placeSites"] }) | null;
   city?: CityProbes | null;
   country?: CountryProbes | null;
   /** the crowd's director, for the pockets' seats */
@@ -73,6 +73,8 @@ export class Life {
   readonly wildlife: Wildlife;
   readonly cups: Cups;
   private readonly seen = new Set<string>();
+  /** the parks the city built itself (Metro.placeSites): their lawns' picnic spots, now the pockets' */
+  private readonly built: { name: string; lawns: { x: number; z: number; heading: number }[] }[] = [];
 
   constructor(scene: THREE.Scene, private readonly o: LifeOptions, crowdSize = 40) {
     const city = o.city ?? null;
@@ -80,7 +82,8 @@ export class Life {
     this.wildlife = new Wildlife(scene, { mobile: o.mobile });
     // the pockets: on the city's ground, their seats handed to the crowd
     if (city && o.life) {
-      const busy = grid(o.metro?.hangouts ?? []);
+      this.adopt();
+      const busy = grid((o.metro?.hangouts ?? []).filter(h => !h.shut));
       this.pockets = new Pockets(scene, {
         clear: (x, z) => city.contains(x, z) && city.coast(x, z) > 1.5 && city.clear(x, z),
         onRoad: (x, z, r) => city.onRoad(x, z, r),
@@ -94,7 +97,7 @@ export class Life {
 
   /** The pockets and the animals of the city: from the pieces Metro built, and the named places (registered or stood in for). */
   private plan(city: CityProbes): void {
-    const pk = this.pockets, wild = this.wildlife, places = this.o.metro?.places ?? [];
+    const pk = this.pockets, wild = this.wildlife, places = this.o.metro?.lifePlaces ?? [];
     const onLand = (m: number) => (x: number, z: number) => city.contains(x, z) && city.coast(x, z) > m;
     const stand: Ground = { ok: (x, z) => onLand(1.5)(x, z) && !city.onRoad(x, z, 0.5) && city.clear(x, z), floor: (x, z) => city.floor(x, z), sea: city.sea };
     // (gulls stand on the sea wall and the shore: dry, but near the water)
@@ -145,6 +148,36 @@ export class Life {
     this.sites(city, shore);
   }
 
+  /**
+   * The parks the city lays out itself (Al Shaheed Park, Green Island: Metro.placeSites): their open
+   * lawns' picnic spots (a ring of people talking with a seat beside it) become the pockets' picnics
+   * (a rug, a dallah, chairs, set out after sunset), and their café terraces' seats get a cup.
+   */
+  private adopt(): void {
+    const m = this.o.metro;
+    for (const name of [PLACE.shaheed, PLACE.green]) {
+      const r = m?.placeSites?.[name];
+      if (!m || !r) continue;
+      const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+      const mine = m.hangouts.filter(h => {
+        const dx = h.x - r.x, dz = h.z - r.z;
+        return Math.abs(dx * c - dz * s) <= r.w / 2 && Math.abs(dx * s + dz * c) <= r.d / 2;
+      });
+      const lawns: { x: number; z: number; heading: number }[] = [];
+      for (const h of mine) {
+        if (h.kind === "chat" && h.r >= 1.5 && h.room >= 4) {
+          h.shut = true;
+          for (const o of mine) if (o.kind === "sit" && Math.abs(o.r - 1) < 0.05 && (o.x - h.x) ** 2 + (o.z - h.z) ** 2 < 4.2 ** 2) o.shut = true;
+          lawns.push({ x: h.x, z: h.z, heading: h.heading });
+        } else if (h.kind === "sit" && h.r <= 0.55 && h.room <= 1) {
+          h.does = "cafe";
+          h.cup = hash(h.x, h.z, 5) < 0.4 ? "tea" : "coffee";
+        }
+      }
+      this.built.push({ name, lawns });
+    }
+  }
+
   /** The named places: each one its builder registers (now or later), and until then the life layer's own stand-in. */
   private sites(city: CityProbes, shore: Ground): void {
     const pk = this.pockets, wild = this.wildlife;
@@ -155,7 +188,13 @@ export class Life {
       { kind: "cafe", n: 7, box: [-45, 45, -45, 45], does: "cafe", tea: 0.4 },
       { kind: "chat", n: 3, box: [-40, 40, -40, 40], does: "promenade", tea: 0.3, room: 3 },
     ] });
-    pk?.add({ name: PLACE.shaheed, x: shaheed[0], z: shaheed[1], yaw: 0.6, seed: 72, stand: true, specs: parkSpecs(70, true) });
+    const built = (name: string) => this.built.find(b => b.name === name);
+    if (!built(PLACE.shaheed)) pk?.add({ name: PLACE.shaheed, x: shaheed[0], z: shaheed[1], yaw: 0.6, seed: 72, stand: true, specs: parkSpecs(70, true) });
+    // (the city's own parks: two families' rugs out on each of their lawns)
+    for (const b of this.built) b.lawns.forEach((l, i) => pk?.add({
+      name: b.name, x: l.x, z: l.z, yaw: l.heading, seed: 400 + this.built.indexOf(b) * 40 + i,
+      specs: [{ kind: "picnic", n: 2, box: [-7, 7, -7, 7], does: "picnic", tea: 0.7, grass: false }],
+    }));
     const sea = (x: number, z: number): P2 => {
       for (let r = 30; r <= 260; r += 20) for (let a = 0; a < 16; a++) {
         const px = x + Math.sin(a / 16 * 6.283) * r, pz = z + Math.cos(a / 16 * 6.283) * r;
@@ -186,7 +225,10 @@ export class Life {
       if (specs.length) pk?.add({ name: s.name, x: s.x, z: s.z, yaw: s.yaw ?? 0, specs, seed: 100 + Math.floor(hash(s.x, s.z) * 1000) });
       if (s.gulls || s.name === PLACE.green) gulls(`${s.name}@${s.x}`, s.x, s.z, 10, 90 + Math.floor(hash(s.x, s.z, 2) * 100));
     });
-    if (greenStand) gulls(PLACE.green, green[0], green[1], 10, 82);
+    // (Green Island's gulls on its own shore when the city built it, else on the shore nearest where it really is)
+    const gi = this.o.metro?.placeSites?.[PLACE.green];
+    if (gi && greenStand) gulls(PLACE.green, gi.x, gi.z, 12, 82);
+    else if (greenStand) gulls(PLACE.green, green[0], green[1], 10, 82);
   }
 
   /** the herds outside the ezbas' pens, in the desert */

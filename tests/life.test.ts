@@ -4,6 +4,7 @@ import { placeWeight } from "../src/playground/crowd/CityLife";
 import type { Hangout } from "../src/world/kuwait/metro/hangouts";
 import { activityWeight, roadBias, roadClass, rush, streetsOut, stripRoads, trafficLevel } from "../src/world/life/rhythm";
 import { cafeLayout, fits, footprint, picnicLayout, Pockets, type PocketWorld } from "../src/world/life/Pockets";
+import { Life } from "../src/world/life/Life";
 import { fromLatLon } from "../src/world/life/sites";
 import { pickGround, walkable, Wildlife, type Den, type Ground } from "../src/world/life/Wildlife";
 import { Traffic } from "../src/world/traffic/Traffic";
@@ -136,6 +137,23 @@ describe("the social pockets", () => {
     expect(added.filter(h => h.does === "picnic").every(h => !h.shut)).toBe(true);
     pk.update(cam, new THREE.Vector3(0, 0, 40), 12);
     expect(added.filter(h => h.does === "picnic").every(h => h.shut)).toBe(true);
+  });
+
+  it("takes over a built park's lawns for its picnics, and hands its café seats a cup", () => {
+    const h = (kind: Hangout["kind"], x: number, z: number, r: number, room: number): Hangout => ({ kind, x, y: 0.17, z, heading: 0, r, room });
+    const lawn = h("chat", 15160, 200, 1.6, 4), beside = h("sit", 15163, 202, 1, 3), cafe = h("sit", 15180, 150, 0.5, 1), bench = h("sit", 15170, 120, 0.8, 2), away = h("chat", 14800, 0, 1.6, 4);
+    const added: Hangout[] = [];
+    const life = new Life(new THREE.Scene(), {
+      metro: { lifePlaces: [], hangouts: [lawn, beside, cafe, bench, away], placeSites: { "Al Shaheed Park": { x: 15177, z: 192, yaw: 0, w: 90, d: 230 } } },
+      city: { clear: () => true, onRoad: () => false, floor: () => 0.17, coast: () => 100, contains: () => true, sea: -1 },
+      life: { add: (_r, hs) => { added.push(...hs); }, taken: () => 0 },
+    });
+    expect([lawn.shut, beside.shut, bench.shut, away.shut]).toEqual([true, true, undefined, undefined]);
+    expect(cafe.does).toBe("cafe");
+    expect(cafe.cup).toMatch(/coffee|tea/);
+    const park = life.pockets!.list().filter(p => p.name === "Al Shaheed Park");
+    expect(park).toHaveLength(1);
+    expect(park[0]!.x).toBe(15160);
   });
 
   it("puts the old town's places where they really are (a quarter of real size)", () => {
