@@ -7,7 +7,7 @@ import { buildBody, carPlan, type CarPlan } from "./carDesigns";
 import { shapeOf, surfaceX, type Shape, type Zone } from "./carBody";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble } from "./carMaterial";
-import { CarGlow, LightShafts, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
+import { CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 
 /**
  * A driveable vehicle drawn as a rig of parts that move: the body (its glass see-through, a cabin
@@ -407,8 +407,8 @@ function beamsIn(scene: THREE.Object3D): Beam[] {
   b = [];
   const phone = onPhone();
   for (let i = 0; i < 2; i++) {
-    // (a low beam: a wide flat spread, cut off just under level, bright out to 30–40 m)
-    const l = new THREE.SpotLight("#fff2de", 0, 75, 0.5, 0.55, 1.5);
+    // (a low beam: a wide spread from the bumper out to 30–40 m)
+    const l = new THREE.SpotLight("#fff2de", 0, 60, 0.62, 0.4, 1.5);
     l.name = "headlamp beam";
     if (!phone && i === 0) {
       l.castShadow = true;
@@ -536,7 +536,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
   const beamFrom = [headAt(1), headAt(-1)];
   const now = { head: 0, brake: 0, reverse: 0, indicator: 0, drl: 0 };
-  let headT = 0, brakeT = 0, revT = 0, glow: CarGlow | null = null, shafts: LightShafts | null = null;
+  let headT = 0, brakeT = 0, revT = 0, glow: CarGlow | null = null;
   const levels: LampLevels = { head: 0, brake: 0, reverse: 0, indicator: 0 };
   const me = {};
   const release = () => {
@@ -575,16 +575,6 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         if (dark > 0.04) glow.add(lamps, null, 0, levels, dark);
         glow.end();
       }
-      // the two beams seen in the air
-      const sk = LightShafts.strength(now.head, dark);
-      if (sk > 0.002 && !shafts) shafts = new LightShafts(root, 2);
-      if (shafts) {
-        root.updateWorldMatrix(true, false);
-        const a = beamFrom[0]!, b = beamFrom[1]!;
-        shafts.begin();
-        shafts.add(null, 0, (Math.abs(a[0]) + Math.abs(b[0])) / 2, (a[1] + b[1]) / 2, Math.max(a[2], b[2]), root.visible ? sk : 0, root.matrixWorld.elements[13]!);
-        shafts.end();
-      }
       // the beams on the road
       const scene = topOf(root);
       if (!scene || !root.visible) { release(); return; }
@@ -596,15 +586,16 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         if (b.user && b.user !== me) return;
         b.user = me;
         const l = b.light;
-        // (from just ahead of the lamp; aimed 22 m on, a little down, the right one a touch to the right: the kerb's side)
+        // (from just ahead of the lamp, dipped onto the road 11 m on, as a low beam is: the light
+        // starts at the bumper and runs out ahead; the right one a touch to the right, the kerb's side)
         const from = one ? mid(beamFrom[0]!, beamFrom[1]!) : beamFrom[i]!;
         _v.set(from[0], from[1], from[2] + 0.2).applyMatrix4(mw);
         l.position.copy(_v);
-        const toward = one ? 0 : from[0] > 0 ? 0.6 : -1.4;
-        _w.set(from[0] + toward, -0.15, from[2] + 20).applyMatrix4(mw);
+        const toward = one ? 0 : from[0] > 0 ? 0.3 : -0.7;
+        _w.set(from[0] + toward, 0, from[2] + 11).applyMatrix4(mw);
         l.target.position.copy(_w);
         l.target.updateMatrixWorld();
-        l.intensity = (one ? 260 : 150) * k;
+        l.intensity = (one ? 200 : 115) * k;
         if (l.castShadow) l.shadow.needsUpdate = true;
       });
     },
@@ -618,8 +609,6 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       release();
       glow?.dispose();
       glow = null;
-      shafts?.dispose();
-      shafts = null;
       for (const g of owned) g.dispose();
       root.removeFromParent();
     },
