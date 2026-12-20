@@ -111,6 +111,7 @@ export class RealWorld {
   private readonly data = new Map<string, RealTile | null>();
   /** each tile's corridors and coast, packed for the workers (made once a tile) */
   private readonly packed = new Map<string, PackedTile>();
+  private packedThisFrame = 0;
   private readonly fetching = new Set<string>();
   private readonly listed = new Set<string>();
   private readonly flags = new Map<string, 0 | 1 | 2>();
@@ -343,17 +344,23 @@ export class RealWorld {
   }
 
   /** everything the ground of (i, j) depends on (its own and its neighbours' corridors and coast) */
-  private groundInput(i: number, j: number): PackedInput | null {
+  private groundInput(i: number, j: number, until: number): PackedInput | null {
     let ok = true;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (!this.haveData(i + di, j + dj)) ok = false;
     if (!ok) return null;
+    // (the street layout behind each tile's corridors costs a few ms: as many a frame as there's time for, one at least)
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const k = tileKey(i + di, j + dj), t = this.data.get(k);
+      if (!t || this.packed.has(k)) continue;
+      if (this.packedThisFrame > 0 && performance.now() > until) return null;
+      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), t.coast));
+      this.packedThisFrame++;
+    }
     const input: PackedInput = { i, j, tiles: [], flags: [], density: [] };
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       const k = tileKey(i + di, j + dj), t = this.data.get(k);
       if (t) {
-        let p = this.packed.get(k);
-        if (!p) { p = packTile(this.streets.corridors(t, this.env.ground), t.coast); this.packed.set(k, p); }
-        input.tiles.push(p);
+        input.tiles.push(this.packed.get(k)!);
       }
       input.flags.push(this.flags.get(k) ?? -1);
       input.density.push(this.density.get(k) ?? 0);
@@ -363,6 +370,7 @@ export class RealWorld {
 
   /** start the workers on what's wanted, nearest first */
   private feed(until: number): void {
+    this.packedThisFrame = 0;
     const order = [...this.slots.values()].filter(s => s.level !== null).sort((a, b) => a.dist - b.dist);
     // (the data first, nearest first, so it's here by the time a worker's free)
     for (const s of order) {
@@ -376,7 +384,7 @@ export class RealWorld {
       const fine = s.level === 0 && !s.near && !s.fineGrid && !s.pendingFine;
       const coarse = s.level === 1 && !s.far && !s.coarseGrid && !s.pendingCoarse && !s.near && !s.fineGrid && !s.pendingFine;
       if (!fine && !coarse) continue;
-      const input = this.groundInput(s.i, s.j);
+      const input = this.groundInput(s.i, s.j, until);
       if (!input) continue;
       const key = s.key;
       if (fine) s.pendingFine = true; else s.pendingCoarse = true;
