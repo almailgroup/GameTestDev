@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { measureRefresh, nextPixelRatio, qualityFor, refreshFromFrames, ResolutionScaler, snapRefresh, touchFirst } from "../src/engine/core/device";
-import { angleStep, centreWheel, modeOf, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
+import { angleStep, modeOf, springStep, WHEEL_FOLLOW, WHEEL_RETURN, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
 
 describe("touch-first devices", () => {
   const mm = (coarse: boolean, fine: boolean) => (q: string) => (q === "(pointer: coarse)" ? coarse : q === "(any-pointer: fine)" ? fine : false);
@@ -181,11 +181,29 @@ describe("the on-screen steering wheel", () => {
     let last = -2;
     for (let a = -WHEEL_LOCK; a <= WHEEL_LOCK; a += 0.05) { const v = wheelSteer(a); expect(v).toBeGreaterThan(last); last = v; }
   });
-  it("let go, it springs back straight within half a second", () => {
-    let a = WHEEL_LOCK;
-    for (let i = 0; i < 30; i++) a = centreWheel(a, 1 / 60);
+  it("let go, it springs back straight within half a second, without swinging past", () => {
+    let a = WHEEL_LOCK, v = 0, min = a;
+    for (let i = 0; i < 60; i++) { [a, v] = springStep(a, v, 0, WHEEL_RETURN, 1 / 120); min = Math.min(min, a); }
+    expect(Math.abs(a)).toBeLessThan(0.02);
+    expect(min).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 120; i++) [a, v] = springStep(a, v, 0, WHEEL_RETURN, 1 / 120);
     expect(a).toBe(0);
-    expect(centreWheel(1, 0.05)).toBeLessThan(0.55);
-    expect(centreWheel(-1, 1 / 60)).toBeLessThan(0);
+    expect(v).toBe(0);
+  });
+  it("follows the thumb closely and smoothly: no jump, no overshoot, the same at 60 and 120 fps", () => {
+    const run = (fps: number) => {
+      let a = 0, v = 0, maxStep = 0, over = 0;
+      for (let i = 0; i < fps * 0.25; i++) { const [n, nv] = springStep(a, v, 1, WHEEL_FOLLOW, 1 / fps); maxStep = Math.max(maxStep, Math.abs(n - a) * fps / 60); over = Math.max(over, n - 1); a = n; v = nv; }
+      return { a, maxStep, over };
+    };
+    const r60 = run(60), r120 = run(120);
+    expect(r60.a).toBeGreaterThan(0.98);
+    expect(r60.over).toBeLessThanOrEqual(0);
+    expect(r60.maxStep).toBeLessThan(0.3);
+    expect(Math.abs(r60.a - r120.a)).toBeLessThan(0.01);
+    // (a long, slow frame doesn't throw it)
+    const [a] = springStep(0, 0, 1, WHEEL_FOLLOW, 0.05);
+    expect(a).toBeGreaterThan(0.3);
+    expect(a).toBeLessThanOrEqual(1);
   });
 });

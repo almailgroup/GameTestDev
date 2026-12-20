@@ -61,10 +61,23 @@ export function wheelSteer(a: number): number {
   return 0.6 * x + 0.4 * x * x * x;
 }
 
-/** The wheel let go: it turns itself back to the middle, mostly within a quarter of a second. */
-export function centreWheel(a: number, dt: number): number {
-  const n = a * Math.exp(-14 * dt);
-  return Math.abs(n) < 0.004 ? 0 : n;
+/** how briskly the drawn wheel follows the thumb, and turns itself back straight when let go (1/s) */
+export const WHEEL_FOLLOW = 38;
+export const WHEEL_RETURN = 15;
+
+/**
+ * The wheel's angle and spin after `dt` seconds of chasing `target`: a critically damped spring, so it
+ * eases in and out without ever overshooting or juddering on the thumb's uneven samples. Stepped in
+ * small slices, so a slow frame doesn't upset it.
+ */
+export function springStep(a: number, v: number, target: number, omega: number, dt: number): [number, number] {
+  const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    v += (omega * omega * (target - a) - 2 * omega * v) * h;
+    a += v * h;
+  }
+  if (Math.abs(target - a) < 1e-4 && Math.abs(v) < 1e-3) return [target, 0];
+  return [a, v];
 }
 
 /** Is a touch at `x` (CSS px) on the stick's side of a screen `width` wide? */
@@ -157,9 +170,13 @@ export class TouchControls {
   /** the steering wheel: how far it's turned (radians, + clockwise), and the thumb turning it */
   private readonly wheel = document.createElement("div");
   private readonly wheelFace = document.createElement("div");
+  /** where the thumb has turned it to, and where it's drawn (following smoothly), with its spin */
+  private wheelTarget = 0;
   private wheelAngle = 0;
+  private wheelSpin = 0;
   private wheelTouch: { id: number; last: number | null } | null = null;
-  private lastFrame = 0;
+  private wheelFrame = 0;
+  private wheelLast = 0;
   private readonly fpsChip = document.createElement("span");
   /** the screen's refresh (Hz), shown with the frame rate */
   hz = 60;
@@ -170,19 +187,15 @@ export class TouchControls {
     this.knob.className = "t-knob";
     this.stick.append(this.knob);
     this.el.append(this.stick);
-    // the steering wheel: a rim with three spokes and a mark at the top, to see how far it's turned
+    // the steering wheel, turned by the thumb
     this.wheel.className = "t-wheel";
     this.wheelFace.className = "t-wheel-face";
-    this.wheelFace.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true">
-      <defs><linearGradient id="t-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a525c"/><stop offset="1" stop-color="#15191e"/></linearGradient>
-      <radialGradient id="t-hub" cx=".45" cy=".35" r=".7"><stop offset="0" stop-color="#5a636e"/><stop offset="1" stop-color="#1b2026"/></radialGradient></defs>
-      <circle cx="100" cy="100" r="86" fill="none" stroke="rgb(0 0 0 / .35)" stroke-width="24"/>
-      <circle cx="100" cy="100" r="86" fill="none" stroke="url(#t-rim)" stroke-width="20"/>
-      <circle cx="100" cy="100" r="86" fill="none" stroke="rgb(255 255 255 / .22)" stroke-width="2" stroke-dasharray="3 7"/>
-      <path d="M100 100 L28 92 Q24 108 30 116 L84 120 Z M100 100 L172 92 Q176 108 170 116 L116 120 Z M88 118 L112 118 L108 178 Q100 182 92 178 Z" fill="url(#t-rim)" stroke="rgb(255 255 255 / .18)" stroke-width="1.5"/>
-      <circle cx="100" cy="104" r="27" fill="url(#t-hub)" stroke="rgb(255 255 255 / .3)" stroke-width="2"/>
-      <rect x="94" y="8" width="12" height="20" rx="3" fill="#ffd36b"/>
-    </svg>`;
+    const img = document.createElement("img");
+    img.src = `${import.meta.env.BASE_URL}assets/ui/steering-wheel.webp`;
+    img.alt = "";
+    img.draggable = false;
+    img.decoding = "async";
+    this.wheelFace.append(img);
     this.wheel.append(this.wheelFace);
     this.el.append(this.wheel);
 
@@ -243,13 +256,6 @@ export class TouchControls {
     }
     for (const [b, when] of this.shown) b.hidden = !when(s);
     this.topBar.classList.toggle("paused", s.paused);
-    // the wheel, let go, turns itself back straight (and steers as it does)
-    const now = performance.now(), dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
-    this.lastFrame = now;
-    if (mode === "drive" && !this.wheelTouch && this.wheelAngle !== 0) {
-      this.wheelAngle = centreWheel(this.wheelAngle, dt);
-      this.turnWheel();
-    }
   }
 
   /** the frame rate to show (once in a while) */
@@ -257,10 +263,23 @@ export class TouchControls {
     this.fpsChip.textContent = `${Math.round(v)} fps · ${this.hz} Hz`;
   }
 
-  /** draw the wheel where it's turned, and steer by it */
-  private turnWheel(): void {
-    this.wheelFace.style.transform = `rotate(${this.wheelAngle}rad)`;
-    this.input.touchMove(wheelSteer(this.wheelAngle), 0);
+  /**
+   * The wheel's own animation, every frame the screen draws (not the game's, which can be slower):
+   * the drawn wheel chases the thumb, or straight when it's let go, and steers as it turns.
+   */
+  private animateWheel(): void {
+    if (this.wheelFrame) return;
+    this.wheelLast = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - this.wheelLast) / 1000));
+      this.wheelLast = now;
+      const held = !!this.wheelTouch;
+      [this.wheelAngle, this.wheelSpin] = springStep(this.wheelAngle, this.wheelSpin, held ? this.wheelTarget : 0, held ? WHEEL_FOLLOW : WHEEL_RETURN, dt);
+      this.wheelFace.style.transform = `rotate(${this.wheelAngle}rad) translateZ(0)`;
+      this.input.touchMove(wheelSteer(this.wheelAngle), 0);
+      this.wheelFrame = held || this.wheelAngle !== 0 || this.wheelSpin !== 0 ? requestAnimationFrame(tick) : 0;
+    };
+    this.wheelFrame = requestAnimationFrame(tick);
   }
 
   /** the angle (radians, clockwise from the right) of a point on screen about the wheel's middle, or null at its middle */
@@ -279,7 +298,9 @@ export class TouchControls {
   /** let go of everything (a mode change, the page hidden) */
   private release(): void {
     this.stickTouch = this.lookTouch = this.wheelTouch = null;
-    this.wheelAngle = 0;
+    this.wheelAngle = this.wheelTarget = this.wheelSpin = 0;
+    if (this.wheelFrame) cancelAnimationFrame(this.wheelFrame);
+    this.wheelFrame = 0;
     this.wheelFace.style.transform = "";
     this.wheel.classList.remove("held");
     this.stick.classList.remove("on");
@@ -338,7 +359,10 @@ export class TouchControls {
     // the wheel by going round its middle)
     if (this.mode === "drive" && !this.wheelTouch && onStickSide(x, r.width)) {
       this.wheelTouch = { id: e.pointerId, last: this.wheelAngleAt(e) };
+      // (taking hold of it mid-return: from where it is now)
+      this.wheelTarget = this.wheelAngle;
       this.wheel.classList.add("held");
+      this.animateWheel();
       return;
     }
     // (no stick on the map or the phone: a drag there looks round, or nothing)
@@ -355,15 +379,18 @@ export class TouchControls {
   private move(e: PointerEvent): void {
     const s = this.stickTouch, l = this.lookTouch, w = this.wheelTouch;
     if (w && w.id === e.pointerId) {
-      const a = this.wheelAngleAt(e);
-      if (a !== null && w.last !== null) {
-        const was = this.wheelAngle;
-        this.wheelAngle = Math.max(-WHEEL_LOCK, Math.min(WHEEL_LOCK, was + angleStep(w.last, a)));
-        // (a tick as it reaches full lock, and as it passes straight)
-        if ((Math.abs(this.wheelAngle) >= WHEEL_LOCK && Math.abs(was) < WHEEL_LOCK) || (was !== 0 && Math.sign(was) !== Math.sign(this.wheelAngle))) navigator.vibrate?.(5);
-        this.turnWheel();
+      // (every sample the screen took since the last event, so a quick turn is followed all the way)
+      const samples = e.getCoalescedEvents?.() ?? [];
+      for (const p of samples.length ? samples : [e]) {
+        const a = this.wheelAngleAt(p);
+        if (a !== null && w.last !== null) {
+          const was = this.wheelTarget;
+          this.wheelTarget = Math.max(-WHEEL_LOCK, Math.min(WHEEL_LOCK, was + angleStep(w.last, a)));
+          // (a tick as it reaches full lock, and as it passes straight)
+          if ((Math.abs(this.wheelTarget) >= WHEEL_LOCK && Math.abs(was) < WHEEL_LOCK) || (was !== 0 && Math.sign(was) !== Math.sign(this.wheelTarget))) navigator.vibrate?.(5);
+        }
+        w.last = a;
       }
-      w.last = a;
     } else if (s && s.id === e.pointerId) {
       const r = this.el.getBoundingClientRect();
       const v = stickReading(e.clientX - r.left - s.x, e.clientY - r.top - s.y);
@@ -381,6 +408,7 @@ export class TouchControls {
     if (this.wheelTouch?.id === e.pointerId) {
       this.wheelTouch = null;
       this.wheel.classList.remove("held");
+      this.animateWheel();
     }
     if (this.stickTouch?.id === e.pointerId) {
       this.stickTouch = null;
