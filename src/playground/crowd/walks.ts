@@ -1,4 +1,5 @@
 import type { Road } from "../../world/traffic/roads";
+import { streetsOut } from "../../world/life/rhythm";
 
 /**
  * Where people walk, worked out from the roads traffic drives: beside each road, a line along its
@@ -494,14 +495,8 @@ export function ringSlot(h: { x: number; z: number; heading: number; r: number }
 }
 
 /** The share of people out at an hour (0 … 24): few in the small hours, most in the evening, fewer in the midday heat. */
-export function peopleOut(hour: number): number {
-  const K: P2[] = [[0, 0.6], [1, 0.3], [5, 0.3], [7, 0.6], [9, 0.75], [11.5, 0.6], [15, 0.6], [17, 1], [23, 1], [24, 0.6]];
-  const h = ((hour % 24) + 24) % 24;
-  for (let i = 0; i + 1 < K.length; i++) {
-    const [a, va] = K[i]!, [b, vb] = K[i + 1]!;
-    if (h <= b) return va + (vb - va) * (h - a) / (b - a);
-  }
-  return 0.6;
+export function peopleOut(hour: number, heat = 1): number {
+  return streetsOut(hour, heat);
 }
 
 /** The share of those out who are walking somewhere (the rest stand about): fewer in the midday heat. */

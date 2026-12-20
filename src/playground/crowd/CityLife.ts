@@ -3,6 +3,7 @@ import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { RayProbe } from "../../engine/player/Mantle";
 import type { Hangout } from "../../world/kuwait/metro/hangouts";
 import type { Road } from "../../world/traffic/roads";
+import { activityWeight } from "../../world/life/rhythm";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
 import { BAND, peopleOut, pickSpawn, queueSlot, ringSlot, seen, spawnable, walkShare, WalkNet, type Band, type Leg, type P2, type Spot, type Terrain, type View } from "./walks";
 
@@ -68,6 +69,21 @@ const SEAT_FWD = 0.16;
 const GONE = 140, LOST = 72;
 const CELL = 64;
 
+/**
+ * How much someone of a kind wants a place at an hour: what they like doing there, the room left
+ * (`free`), and for a social pocket its hours (a picnic at noon: not at all; at nine in the evening,
+ * very much); a party already sitting down there (`company`) draws the rest of it. `heat`: how hot
+ * the day is (0 … 1). 0: not wanted.
+ */
+export function placeWeight(h: Hangout, kind: Kind, hour: number, free: number, company = false, heat = 1): number {
+  if (free <= 0 || h.shut) return 0;
+  const when = h.does ? activityWeight(h.does, hour, heat) : 1;
+  if (when <= 0.02) return 0;
+  // (at its hours a pocket's seats pull even people who'd otherwise walk on)
+  const like = h.does && (h.kind === "sit" || h.kind === "chat") ? Math.max(LIKES[kind][h.kind], 0.6) : LIKES[kind][h.kind];
+  return like * free ** 0.7 * when * (company ? 6 : 1);
+}
+
 /** somewhere people gather, and who's there */
 interface Place {
   h: Hangout;
@@ -131,6 +147,8 @@ export class CityLife implements Director {
   private px = 0;
   private pz = 0;
   private hour = 18;
+  /** how hot the day is: 1 the arid summer (the midday streets near empty), 0 a winter's day */
+  heat = 1;
   private began = false;
   private asleep = false;
   get awake(): boolean {
@@ -162,7 +180,14 @@ export class CityLife implements Director {
       const key = cellKey(Math.floor(h.x / CELL), Math.floor(h.z / CELL)), list = this.places.get(key);
       const p: Place = { h, who: [], checked: false, ok: false, x: h.x, z: h.z, turnAt: 0, failed: 0 };
       if (list) list.push(p); else this.places.set(key, [p]);
+      this.byHangout.set(h, p);
     }
+  }
+  private readonly byHangout = new WeakMap<Hangout, Place>();
+
+  /** How many are at a place taken in with `add`, or on their way there. */
+  taken(h: Hangout): number {
+    return this.byHangout.get(h)?.who.length ?? 0;
   }
 
   /** A square people stroll about and stand talking in (Safat Square): x x0 … x1, z z0 … z1. */
@@ -237,7 +262,7 @@ export class CityLife implements Director {
     this.pz = player.z;
     // a little more of the map each frame: the walks near here, and where they join
     for (let k = jumped ? 28 : 1; k > 0 && this.net.warm(this.px, this.pz, jumped ? 110 : 150); k--);
-    this.want = Math.round(people.length * peopleOut(hour));
+    this.want = Math.round(people.length * peopleOut(hour, this.heat));
     this.out = 0;
     for (const w of people) if (!w.away) this.out++;
     if (jumped) {
@@ -323,10 +348,16 @@ export class CityLife implements Director {
     const places: Cand[] = [], walks: Cand[] = [];
     // (not where they'd be left behind at once: far off and out of view)
     const lost = (x: number, z: number) => Math.hypot(x - this.px, z - this.pz) > LOST - 4 && !seen(this.view, x, z);
-    for (const p of this.placesNear(this.px, this.pz, band.far)) {
+    const near = this.placesNear(this.px, this.pz, band.far);
+    // (the parties already sat down somewhere: the rest of them join them)
+    const parties = new Set<number>();
+    for (const p of near) if (p.h.group !== undefined && p.who.length) parties.add(p.h.group);
+    let pull = 0;
+    for (const p of near) {
       const free = p.h.room - p.who.length;
-      if (free <= 0 || lost(p.x, p.z) || !this.usable(p)) continue;
-      let wt = LIKES[kind][p.h.kind] * free ** 0.7;
+      if (free <= 0 || p.h.shut || lost(p.x, p.z) || !this.usable(p)) continue;
+      let wt = placeWeight(p.h, kind, this.hour, free, p.h.group !== undefined && parties.has(p.h.group), this.heat);
+      if (p.h.does) pull += wt;
       // (someone talking to nobody wants company)
       if (p.h.kind === "chat" && p.who.length === 1) wt *= 4;
       if (p === this.pair) wt = Math.max(wt, 0.3) * 20;
@@ -343,7 +374,8 @@ export class CityLife implements Director {
       walks.push({ x, z, w: ROADS[kind][k.road.kind], spot: { walk: k, i, dir: rnd() < 0.5 ? 1 : -1 } });
     }
     // walking somewhere, or standing about? by who they are, the hour, and what there's most room for
-    const share = Math.min(0.92, walkShare(this.hour) * WALKS[kind]);
+    // (fewer, with a busy pocket near by at its hours: they'd rather be there)
+    const share = Math.min(0.92, walkShare(this.hour) * WALKS[kind]) / (1 + Math.min(pull, 12) / 6);
     const first = !places.length || (walks.length && rnd() < share) ? walks : places;
     const hidden = (c: Cand) => this.hidden(c.x, c.z);
     for (const list of [first, first === walks ? places : walks]) {
@@ -411,6 +443,8 @@ export class CityLife implements Director {
     p.checked = true;
     // (walking up to a counter or a window they stop a little late: more room there)
     const h = p.h, m = h.kind === "queue" || h.kind === "browse" ? 0.5 : 0.32;
+    // (a seat set out by the life layer was looked at as it was set out)
+    if (h.seat) return p.ok = true;
     const open = (x: number, z: number) => this.roomy(x, z, m) && !this.net.onRoad(x, z, 0.3);
     if (h.kind === "stroll") return p.ok = !!this.strollPoint(p);
     if (open(h.x, h.z)) return p.ok = true;
@@ -439,6 +473,7 @@ export class CityLife implements Director {
   /** A seat by a place's point: something knee-high to sit on within a step of it, and where on it. */
   private seatAt(p: Place): P2 | null {
     if (p.seat !== undefined) return p.seat;
+    if (p.h.seat) return p.seat = p.h.seat;
     const h = p.h, base = this.probes.floor(p.h.x, p.h.z), sx = Math.sin(h.heading), sz = Math.cos(h.heading);
     let d0 = NaN, d1 = NaN;
     // (from a step in front of the point to a step and a half behind it)
@@ -476,7 +511,9 @@ export class CityLife implements Director {
       // they walk up to stand in front of it, turn, and sit (the clip's own origin is a little in front of the hips)
       const s = p.seat!, f = SEAT_FWD * w.c.scale;
       t.seated = [s[0] + Math.sin(h.heading) * f, s[1] + Math.cos(h.heading) * f];
-      slot = [s[0] + Math.sin(h.heading) * 0.75, s[1] + Math.cos(h.heading) * 0.75];
+      // (a chair at a table, or round a picnic rug: they come up beside it, not through the table)
+      const side = h.seat ? (rnd() < 0.5 ? 1 : -1) * 0.62 : 0;
+      slot = h.seat ? [s[0] + Math.cos(h.heading) * side, s[1] - Math.sin(h.heading) * side] : [s[0] + Math.sin(h.heading) * 0.75, s[1] + Math.cos(h.heading) * 0.75];
       if (!this.clear(slot[0], slot[1])) slot = null;
     } else {
       // waiting, looking at a stall (or standing by a seat that's taken): near the point, clear of whoever else is
@@ -511,6 +548,8 @@ export class CityLife implements Director {
     t.coming = false;
     t.back = false;
     w.fidget = undefined;
+    // (a coffee or a tea in hand, at a café table or standing talking)
+    w.cup = t.kind === "sit" || t.kind === "chat" ? t.at?.h.cup : undefined;
     switch (t.kind) {
       case "wait": t.until = now + some(35, 110); w.fidget = 1 / 10; break;
       case "browse": t.until = now + some(5, 20); break;
@@ -557,6 +596,7 @@ export class CityLife implements Director {
     w.task = undefined;
     w.fidget = undefined;
     w.gaze = undefined;
+    w.cup = undefined;
     if (!p) return;
     const i = p.who.indexOf(w);
     if (i < 0) return;
@@ -649,13 +689,13 @@ export class CityLife implements Director {
     if (this.visit(w, 40)) return;
     // (nowhere else to go from here, as deep in a market: they stay on where they were)
     const last = this.lately.get(w);
-    if (!last || last.who.length >= last.h.room || !this.enter(w, last, false)) this.idle(w);
+    if (!last || last.h.shut || last.who.length >= last.h.room || !this.enter(w, last, false)) this.idle(w);
   }
 
   /** Go to a place within `r` with room, a straight clear walk away (not the one they've just left); false if there's none. */
   private visit(w: Walker, r: number, which?: (k: Doing) => boolean): boolean {
     const p = w.c.root.position, kind = w.persona.kind, last = this.lately.get(w);
-    const near = this.placesNear(p.x, p.z, r).filter(q => q !== last && q.who.length < q.h.room && (!which || which(q.h.kind)) && LIKES[kind][q.h.kind] > 0.2 && this.usable(q));
+    const near = this.placesNear(p.x, p.z, r).filter(q => q !== last && (!which || which(q.h.kind)) && placeWeight(q.h, kind, this.hour, q.h.room - q.who.length, false, this.heat) > 0.2 && this.usable(q));
     for (let tries = 0; tries < 3 && near.length; tries++) {
       const q = near.splice(Math.floor(this.rnd() * near.length), 1)[0]!;
       if (Math.hypot(q.x - p.x, q.z - p.z) > 1 && !this.reach(p.x, p.z, q.x, q.z)) continue;

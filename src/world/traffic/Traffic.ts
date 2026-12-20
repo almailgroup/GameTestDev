@@ -8,6 +8,7 @@ import { addCarInstances, carMaterial, syncCarSky } from "./carMaterial";
 import { PART } from "./carMesh";
 import { CarGlow, RoadPools, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } from "./wheels";
+import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhythm";
 
 /**
  * The traffic around the player: Kuwait's vehicles driving the road network, on the right.
@@ -45,7 +46,16 @@ export interface TrafficOptions {
   signals?: SignalPoint[];
   /** the openings in a divided road's median where traffic may turn back: the middle of each */
   uturns?: SignalPoint[];
+  /** what each road is to the city's rhythm (see life/rhythm.ts: by its name and kind, if not given) */
+  classOf?: (road: Road) => RoadClass;
 }
+
+/** the road classes, in the order a piece of road keeps its own */
+const CLASSES: RoadClass[] = ["artery", "gulf", "strip", "street"];
+/** vehicles still in view are thinned out (the hour wanting fewer) only beyond this, m; out of view, beyond `THIN_NEAR` */
+const THIN_FAR = 400, THIN_NEAR = 70;
+/** a new vehicle in view appears no nearer than this, m (when the traffic knows the camera) */
+const SHOWN = 300;
 
 /** vehicles appear this far from the focus, and are gone beyond `GONE`, m */
 const NEAR = 160, FAR = 420, GONE = 480;
@@ -225,8 +235,8 @@ export interface Seen {
   variant: number; slope: number; steer: number; spin: number; head: number; braking: boolean; ind: number; held: boolean;
 }
 
-interface Piece { path: Path; s0: number; s1: number; w: number }
-interface Cell { pieces: Piece[]; w: number }
+interface Piece { path: Path; s0: number; s1: number; w: number; cls: number }
+interface Cell { pieces: Piece[]; w: number; wk: Float64Array; bw: number }
 interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
 /** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted) */
 interface Look { lods: CarLods; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
@@ -335,6 +345,9 @@ let OX = 0, OY = 0, OZ = 0, OTX = 0, OTZ = 1, OSL = 0;
 const POS = { x: 0, y: 0, z: 0 }, ROT = { x: 0, y: 0, z: 0, w: 1 }, SIZE = { x: 1, y: 1, z: 1 };
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+const _pv = new THREE.Matrix4(), _pt = new THREE.Vector3();
+/** a road's class by its name and kind alone (no strips: those are known from what lines them) */
+const defaultClass = (road: Road): RoadClass => roadClass(road);
 
 function seen(c: Car): Seen {
   return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false };
@@ -446,6 +459,18 @@ export class Traffic {
   private readonly around: Cell[] = [];
   private aroundN = 0;
   private aroundW = 0;
+  /**
+   * The hour (0 … 24: the world's time of day), or null: then the roads are as busy as they carry,
+   * at any hour. Given, the fleet out follows the city's day (rush hours, the midday lull, the small
+   * hours) and leans to the Ring Roads and the Gulf Road in the rush, the café strips late at night
+   * (life/rhythm.ts); vehicles over the number are let go only out of sight.
+   */
+  hour: number | null = null;
+  /** how many the roads round the focus want now */
+  wanted = 0;
+  private readonly bias = new Float64Array(CLASSES.length).fill(1);
+  private readonly frustum = new THREE.Frustum();
+  private viewing = false;
   private readonly found: Seen[] = [];
   private readonly wheels: WheelBatch;
   /** the vehicles near enough for their wheels in full, this frame */
@@ -483,14 +508,15 @@ export class Traffic {
       this.paths.push(p);
       // cut into pieces, each filed under the square of ground its middle is in
       const count = Math.max(1, Math.ceil(p.len / (CELL / 2))), each = p.len / count;
-      const rate = DENSITY[road.kind] * p.lanes * (p.twoWay ? 2 : 1);
+      const rate = DENSITY[road.kind] * p.lanes * (p.twoWay ? 2 : 1), cls = CLASSES.indexOf(opts.classOf?.(road) ?? defaultClass(road));
       for (let k = 0; k < count; k++) {
         along(p, (k + 0.5) * each, 0);
         const key = cellKey(Math.floor(PX / CELL), Math.floor(PZ / CELL));
         let cell = this.cells.get(key);
-        if (!cell) this.cells.set(key, cell = { pieces: [], w: 0 });
-        cell.pieces.push({ path: p, s0: k * each, s1: (k + 1) * each, w: each * rate });
+        if (!cell) this.cells.set(key, cell = { pieces: [], w: 0, wk: new Float64Array(CLASSES.length), bw: 0 });
+        cell.pieces.push({ path: p, s0: k * each, s1: (k + 1) * each, w: each * rate, cls });
         cell.w += each * rate;
+        cell.wk[cls] += each * rate;
       }
     }
     if (opts.signals?.length) this.wire(opts.signals);
@@ -528,9 +554,14 @@ export class Traffic {
     return phase < 0 ? null : lightAt(best.cycle, phase, this.clock);
   }
 
-  /** Move the traffic on by `dt` seconds, around `focus` (the player). */
-  update(dt: number, focus: THREE.Vector3): void {
+  /** Move the traffic on by `dt` seconds, around `focus` (the player); `camera`, if given, is what's in view (nothing pops in or out in front of it). */
+  update(dt: number, focus: THREE.Vector3, camera?: THREE.Camera): void {
     const fx = focus.x, fy = focus.y, fz = focus.z;
+    this.viewing = !!camera;
+    if (camera) {
+      camera.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    }
     // (the first time, and after the player's been moved a long way at once, the roads fill up closer in)
     const fresh = !this.began || (fx - this.lastX) ** 2 + (fz - this.lastZ) ** 2 > 150 * 150;
     this.began = true;
@@ -543,6 +574,7 @@ export class Traffic {
     if (fresh || this.spawnIn <= 0) {
       this.spawnIn = 0.2;
       this.populate(fx, fz, fresh);
+      if (!fresh) this.thin(fx, fz);
     }
     this.draw(dt, fx, fz);
     if (this.world && dt > 0) this.solidify(dt, fx, fz);
@@ -1306,6 +1338,23 @@ export class Traffic {
     this.alive--;
   }
 
+  /**
+   * More vehicles about than the hour wants: one of them goes, wherever nobody will see it go (out of
+   * view and not too near, or far off), never one that's being driven, held or drawn by something else.
+   */
+  private thin(fx: number, fz: number): void {
+    if (this.alive <= this.wanted + 1) return;
+    let pick: Car | null = null, best = 0;
+    for (const c of this.cars) {
+      if (!c.alive || !c.shown || c.held || c.solid >= 0) continue;
+      const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
+      if (d2 < THIN_NEAR * THIN_NEAR) continue;
+      if (d2 < THIN_FAR * THIN_FAR && (!this.viewing || this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) continue;
+      if (d2 > best) { best = d2; pick = c; }
+    }
+    if (pick) this.remove(pick);
+  }
+
   /** Keep as many vehicles about as the roads near the focus carry. */
   private populate(fx: number, fz: number, fresh: boolean): void {
     const reach = FAR + CELL * 0.75;
@@ -1318,8 +1367,19 @@ export class Traffic {
         total += cell.w;
       }
     }
-    this.aroundN = n; this.aroundW = total;
-    const want = Math.min(this.max, Math.round(total));
+    // (by the hour: how much of the fleet is out, and which roads it leans to)
+    const hour = this.hour, level = hour === null ? 1 : trafficLevel(hour);
+    for (let k = 0; k < CLASSES.length; k++) this.bias[k] = hour === null ? 1 : roadBias(hour, CLASSES[k]!);
+    let biased = 0;
+    for (let i = 0; i < n; i++) {
+      const c = this.around[i]!;
+      let w = 0;
+      for (let k = 0; k < CLASSES.length; k++) w += c.wk[k]! * this.bias[k]!;
+      c.bw = w;
+      biased += w;
+    }
+    this.aroundN = n; this.aroundW = biased;
+    const want = this.wanted = Math.min(Math.round(this.max * level), Math.round(total * level));
     for (let tries = fresh ? this.max * 4 : 6; tries > 0 && this.alive < want; tries--) this.spawn(fx, fz, fresh ? 50 : NEAR);
   }
 
@@ -1327,10 +1387,10 @@ export class Traffic {
   private spawn(fx: number, fz: number, nearest: number): boolean {
     const rnd = this.random;
     let at = rnd() * this.aroundW, cell = this.around[0]!;
-    for (let i = 0; i < this.aroundN; i++) { cell = this.around[i]!; at -= cell.w; if (at < 0) break; }
-    at = rnd() * cell.w;
+    for (let i = 0; i < this.aroundN; i++) { cell = this.around[i]!; at -= cell.bw; if (at < 0) break; }
+    at = rnd() * cell.bw;
     let piece = cell.pieces[0]!;
-    for (const q of cell.pieces) { piece = q; at -= q.w; if (at < 0) break; }
+    for (const q of cell.pieces) { piece = q; at -= q.w * this.bias[q.cls]!; if (at < 0) break; }
     const p = piece.path, kind = pickVehicle(rnd(), p.road.kind === "track" ? "desert" : "city", ALLOW[p.road.kind]);
     const variant = pickVariant(kind, rnd()), s = piece.s0 + rnd() * (piece.s1 - piece.s0);
     const slow = kind.speed < 0.82 || kind.width < 1;
@@ -1344,6 +1404,8 @@ export class Traffic {
     pose(p, s, lat, seg);
     const d2 = (OX - fx) ** 2 + (OZ - fz) ** 2;
     if (d2 < nearest * nearest || d2 > FAR * FAR) return false;
+    // (not out of nothing in front of the camera)
+    if (this.viewing && nearest >= NEAR && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(OX, OY + 1, OZ))) return false;
     // room in the lane: clear ahead, and far enough in front of whoever's coming up behind
     let ahead = Infinity, aheadV = 0;
     for (const o of p.cars) {

@@ -71,6 +71,8 @@ export class Metro {
   readonly spots: MetroSpot[] = [];
   /** where people gather (see Hangout) */
   readonly hangouts: Hangout[] = [];
+  /** the pieces the city's life fills in (world/life): each one's middle, heading and lot (w along its x, d its z) */
+  readonly lifePlaces: { kind: "coop" | "corniche" | "waterfront" | "souq"; x: number; z: number; yaw: number; w: number; d: number }[] = [];
   /** the crossings with traffic lights: the centre of each */
   readonly signals: SignalPoint[] = [];
   /** every signal pole stood at them (its lamps are drawn live: see SignalLamps) */
@@ -156,6 +158,12 @@ export class Metro {
     this.hangouts.push({ kind, x: p.x, y: p.y, z: p.z, heading: this.kit.yaw + turn, r, room });
   }
 
+  /** note the piece being built for the city's life (see `places`) */
+  private mark(kind: Metro["lifePlaces"][number]["kind"], w: number, d: number): void {
+    const p = this.kit.toWorld(0, 0, 0);
+    this.lifePlaces.push({ kind, x: p.x, z: p.z, yaw: this.kit.yaw, w, d });
+  }
+
   /** the people a piece draws, by what it is (each in the piece's own frame: its front is +z) */
   private life = {
     shelter: () => { this.hang("wait", 0, 1.7, 0, 3, 1.6); this.hang("sit", -0.6, 0.35, 0, 1); },
@@ -166,13 +174,13 @@ export class Metro {
     shawarma: () => { this.hang("queue", 0, 2.6, Math.PI, 4); this.hang("chat", 2.4, 4.4, 0, 2, 0.8); },
     grill: () => { this.hang("chat", -2, 5.6, 0, 3, 1); this.hang("wait", 3.5, 5.6, Math.PI, 2, 1.2); },
     shops: (n: number) => { for (let i = 0; i < n; i += 2) this.hang("browse", (i - (n - 1) / 2) * 6, 6.9, Math.PI, 2, 1.3); this.hang("stroll", 0, 7.6, 0, Math.ceil(n / 2), n * 3 - 2); },
-    coop: (w: number, d: number) => { this.hang("stroll", 0, d / 2 - 12, 0, 6, Math.min(w / 2 - 6, 26)); this.hang("chat", -6, -d / 2 + 31, 0, 3, 1); this.hang("wait", 5, -d / 2 + 30.5, 0, 3, 2); this.hang("queue", w / 2 - 14, d / 2 - 9, Math.PI, 2); },
+    coop: (w: number, d: number) => { this.mark("coop", w, d); this.hang("stroll", 0, d / 2 - 12, 0, 6, Math.min(w / 2 - 6, 26)); this.hang("chat", -6, -d / 2 + 31, 0, 3, 1); this.hang("wait", 5, -d / 2 + 30.5, 0, 3, 2); this.hang("queue", w / 2 - 14, d / 2 - 9, Math.PI, 2); },
     souq: (w: number, d: number) => { this.hang("stroll", 0, d / 2 - 2.2, 0, 5, w / 2 - 4); for (const x of [-w / 4, 0, w / 4]) this.hang("browse", x, d / 2 - 3.4, Math.PI, 2, 1.2); },
     alley: (len: number) => { this.hang("stroll", 0, 0, 0, 5, len / 2 - 2); for (const x of [-len / 3, 0, len / 3]) { this.hang("browse", x, 0.7, Math.PI, 1, 0.6); this.hang("browse", x + 4, -0.7, 0, 1, 0.6); } },
     hub: (w: number, d: number) => { for (let i = -2; i <= 2; i++) this.hang("wait", i * w / 6, -d / 2 + 15.5, 0, 4, 2.4); this.hang("queue", w / 2 - 12, -d / 2 + 13, Math.PI, 4); this.hang("stroll", 0, -d / 2 + 9, 0, 8, w / 2 - 8); },
     mall: (d: number) => { this.hang("stroll", 0, d / 2 - 30, 0, 8, 24); this.hang("chat", 7, d / 2 - 27, 0, 3, 1); this.hang("wait", -8, d / 2 - 27.5, 0, 3, 2); },
-    waterfront: (w: number, d: number) => { this.hang("stroll", 0, -d / 2 + 15, 0, 8, w / 2 - 12); this.hang("chat", -w / 5, -d / 2 + 14, 0, 3, 1); this.hang("wait", w / 5, -d / 2 + 12.5, Math.PI, 3, 2); },
-    corniche: (len: number) => { this.hang("stroll", 0, 0, 0, 3, len / 2 - 3); this.hang("wait", len / 4, -4.6, Math.PI, 2, 1.6); },
+    waterfront: (w: number, d: number) => { this.mark("waterfront", w, d); this.hang("stroll", 0, -d / 2 + 15, 0, 8, w / 2 - 12); this.hang("chat", -w / 5, -d / 2 + 14, 0, 3, 1); this.hang("wait", w / 5, -d / 2 + 12.5, Math.PI, 3, 2); },
+    corniche: (len: number) => { this.mark("corniche", len, 14); this.hang("stroll", 0, 0, 0, 3, len / 2 - 3); this.hang("wait", len / 4, -4.6, Math.PI, 2, 1.6); },
     fuel: (d: number) => { this.hang("browse", -8, -d / 2 + 9.6, Math.PI, 1, 1); },
   };
 
@@ -1035,6 +1043,7 @@ export class Metro {
     at("sharq", s => marks.souqSharq(k, s.w, s.d, this.map.coastAt(s.x + Math.sin(s.yaw) * (s.d / 2 + 30), s.z + Math.cos(s.yaw) * (s.d / 2 + 30)) < -8));
     // Souk Al-Mubarakiya: shaded alleys of stalls, and the grills at their end
     at("souq", s => {
+      this.mark("souq", s.w, s.d);
       for (let i = 0; i < 4; i++) k.place(-6, 0, -16.5 + i * 11, 0, () => { shops.souqAlley(k, 40, 90 + i); this.life.alley(40); });
       k.place(22, 0, -10, -Math.PI / 2, () => { shops.grillSeating(k, 95); this.life.grill(); });
       k.place(22, 0, 8, -Math.PI / 2, () => { shops.shawarmaStand(k, 96); this.life.shawarma(); });

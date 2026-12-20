@@ -18,6 +18,7 @@ import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
 import { MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
 import { STRIDE } from "../../engine/player/Player";
+import { Sip } from "../../world/life/Sip";
 import type { MotionDatabase } from "../../engine/motion/Database";
 
 /**
@@ -169,6 +170,9 @@ export interface Walker {
   stepping?: boolean;
   /** sitting (standing's the mode): the clip they hold */
   seat?: string;
+  /** a coffee or a tea in hand (their director gives them one), sipped now and then (see world/life/Sip) */
+  cup?: "coffee" | "tea";
+  sip?: Sip;
   /** not out just now (fewer people are about at night): not drawn, not moved, not solid */
   away?: boolean;
   /** what their director has them doing (its own notes) */
@@ -843,6 +847,7 @@ export class Crowd {
       w.bumped = Math.max(0, w.bumped - dt);
       // their punch's pose and foot placement come off before the animation moves on
       w.punch?.undo();
+      w.sip?.undo();
       w.spring?.undo();
       w.ik?.undo();
       w.clamp?.undo();
@@ -1080,6 +1085,9 @@ export class Crowd {
         } else w.ik?.release();
         // and nothing through the floor
         if (!far) (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
+        // a cup in hand: held, and sipped now and then (standing about or sitting; not walking)
+        const holding = !far && !!w.cup && w.mode === "stand" && !w.watch && !w.fleeing;
+        if (holding || w.sip?.weight) (w.sip ??= new Sip(w.c)).apply(dt, holding, !!w.seat, w.heading);
       }
     }
   }
