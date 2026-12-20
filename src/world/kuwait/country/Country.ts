@@ -437,10 +437,9 @@ export class Country {
     // down the median: lamps, and between them a barrier (none where the median opens)
     for (let s = 20; s < total - 20; s += 64) {
       if (medianSkip.some(([a, b]) => s > a - 6 && s < b + 6)) continue;
-      const [x, z, dx, dz] = along(w.pts, len, s), y = this.ground(x, z);
-      this.at(x, z, dx, dz, () => { k.lod(1); props.highwayLamp(k); });
+      const [x, z, dx, dz] = along(w.pts, len, s);
+      this.at(x, z, dx, dz, () => { k.lod(1); props.highwayLamp(k, this.lamps); });
       this.room.mark(x, z, 0.5);
-      this.lamps.push([x - dz * 2.5, y + 11.4, z + dx * 2.5], [x + dz * 2.5, y + 11.4, z - dx * 2.5]);
       for (const piece of [0, 1]) {
         const a = s + 2 + piece * 30, b = a + 28;
         if (b > total - 10 || medianSkip.some(([p, q]) => b > p - 4 && a < q + 4)) continue;
@@ -761,9 +760,8 @@ export class Country {
         const [x, z, dx, dz] = this.beside(w.pts, len, s, side * (h + 0.6));
         const fx = dz * side, fz = -dx * side;
         if (this.grid.on(x, z, 0.2, t.way) >= 0) continue;
-        this.at(x, z, fx, fz, () => { k.lod(1); props.streetLamp(k); });
+        this.at(x, z, fx, fz, () => { k.lod(1); props.streetLamp(k, this.lamps); });
         this.room.mark(x, z, 0.4);
-        this.lamps.push([x + fx * 1.6, this.ground(x, z) + 7.6, z + fz * 1.6]);
       }
       // a bus stop near the middle
       {

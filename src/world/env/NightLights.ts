@@ -62,9 +62,13 @@ varying float vSize;
 #include <fog_pars_vertex>
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mvPosition;
   // (a lamp head's glow is about a metre and a half across; never under a pixel and a half)
   float s = 1.6 * uSize * uScale / max(-mvPosition.z, 0.1);
+  // (drawn a little nearer the eye than the bulb it's on, so the lamp's own head, the bulb sits in,
+  // doesn't hide the glow coming off it: it still goes behind anything that really stands in front)
+  float eye = length(mvPosition.xyz);
+  mvPosition.xyz *= max(eye - 0.6 * uSize, 0.05) / max(eye, 0.05);
+  gl_Position = projectionMatrix * mvPosition;
   vSize = s;
   gl_PointSize = clamp(s, 1.5, 48.0 * uSize);
   vK = aK;
@@ -119,6 +123,10 @@ export class NightLights {
   private readonly lamps: Lamp[] = [];
   private readonly near: { d: number; i: number }[] = [];
   private readonly inRange: { d: number; i: number }[] = [];
+  /** where each lamp in range is drawn (lamp → slot), each slot's fade at the edge of the range, and the slots shaded for a real light */
+  private readonly slot = new Map<number, number>();
+  private readonly edge: Float32Array;
+  private readonly shaded: number[] = [];
   private wait = 0;
   private far = 0;
   private readonly cells = new Map<string, number[]>();
@@ -142,6 +150,7 @@ export class NightLights {
       scene.add(l);
     }
     const max = options.max;
+    this.edge = new Float32Array(max);
     // the pools: a flat square per lamp (x, z: −1 … 1), lying on the ground
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3));
@@ -184,7 +193,7 @@ export class NightLights {
   }
 
   /**
-   * More lamps: x, y, z of each head; `ground` says how high the ground is under one (without it,
+   * More lamps: x, y, z of each head's bulb (where its light comes from); `ground` says how high the ground is under one (without it,
    * the ground is taken as 7.6 m below the head, a street lamp's height).
    */
   add(list: [number, number, number][], ground?: (x: number, z: number) => number): void {
@@ -224,7 +233,8 @@ export class NightLights {
       const l = this.lights[n]!, hit = this.near[n];
       if (!hit) { l.intensity = 0; continue; }
       const p = this.lamps[hit.i]!;
-      l.position.set(p.x, p.y - 0.4, p.z);
+      // (just under the bulb, so the head it hangs from doesn't cut it off)
+      l.position.set(p.x, p.y - 0.3, p.z);
       // (full within 30 m, gone by 62: a lamp that's about to lose its light has already dimmed)
       const t = THREE.MathUtils.clamp((62 - Math.hypot(p.x - focus.x, p.z - focus.z)) / 32, 0, 1);
       const s = t * t * (3 - 2 * t);
@@ -238,9 +248,14 @@ export class NightLights {
   private drawAll(dt: number, camera: THREE.PerspectiveCamera, viewHeight: number): void {
     const R = this.options.range, max = this.options.max, eye = camera.position;
     this.uniforms.uScale.value = viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-    // (which lamps are in range: looked up again now and then, not every frame)
+    const pool = this.poolAttr.array as Float32Array;
+    // Which lamps are in range, and where their pools and glows are drawn: worked out again only
+    // now and then (twice a second), all of it at once; between times only the few lamps whose real
+    // light is coming or going change (their pools give way to it), so a whole city's lamps cost
+    // next to nothing a frame.
     this.far -= dt;
-    if (this.far <= 0) {
+    const fresh = this.far <= 0;
+    if (fresh) {
       this.far = 0.5;
       const list = this.inRange;
       list.length = 0;
@@ -250,41 +265,50 @@ export class NightLights {
         if (d < R) list.push({ d, i: k });
       }
       if (list.length > max) { list.sort((a, b) => a.d - b.d); list.length = max; }
-    }
-    const pool = this.poolAttr.array as Float32Array, gp = this.glowPos.array as Float32Array, gk = this.glowK.array as Float32Array;
-    let n = 0;
-    for (const { i } of this.inRange) {
-      const p = this.lamps[i]!;
-      const d = Math.hypot(p.x - eye.x, p.z - eye.z);
-      // (fading out over the last fifth of the range, so the edge of it never shows)
-      const edge = THREE.MathUtils.clamp((R - d) / (R * 0.2), 0, 1);
-      // (a lamp with a real light: its pool gives way to that light as it comes up)
-      let real = 0;
-      for (const l of this.lit) if (l.i === i) { real = l.t; break; }
-      // (raised a little off the ground, over the kerbs and the paving)
-      _m.makeScale(p.r, 1, p.r).setPosition(p.x, p.g + 0.3, p.z);
-      this.pools.setMatrixAt(n, _m);
-      pool[n * 4 + 3] = edge * (1 - real);
-      gp[n * 3] = p.x; gp[n * 3 + 1] = p.y - 0.25; gp[n * 3 + 2] = p.z;
-      gk[n] = edge;
-      n++;
-    }
-    this.pools.count = n;
-    if (n) {
+      const gp = this.glowPos.array as Float32Array, gk = this.glowK.array as Float32Array;
+      this.slot.clear();
+      let n = 0;
+      for (const { i, d } of list) {
+        const p = this.lamps[i]!;
+        // (fading out over the last fifth of the range, so the edge of it never shows)
+        const edge = THREE.MathUtils.clamp((R - d) / (R * 0.2), 0, 1);
+        // (raised a little off the ground, over the kerbs and the paving)
+        _m.makeScale(p.r, 1, p.r).setPosition(p.x, p.g + 0.3, p.z);
+        this.pools.setMatrixAt(n, _m);
+        pool[n * 4 + 3] = edge;
+        this.edge[n] = edge;
+        // (the glow is on the bulb itself: a lamp's head is written down where its bulb is)
+        gp[n * 3] = p.x; gp[n * 3 + 1] = p.y; gp[n * 3 + 2] = p.z;
+        gk[n] = edge;
+        this.slot.set(i, n);
+        n++;
+      }
+      this.pools.count = n;
       this.pools.instanceMatrix.clearUpdateRanges();
-      this.pools.instanceMatrix.addUpdateRange(0, n * 16);
       this.pools.instanceMatrix.needsUpdate = true;
       this.poolAttr.clearUpdateRanges();
-      this.poolAttr.addUpdateRange(0, n * 4);
       this.poolAttr.needsUpdate = true;
       this.glowPos.clearUpdateRanges();
-      this.glowPos.addUpdateRange(0, n * 3);
       this.glowPos.needsUpdate = true;
       this.glowK.clearUpdateRanges();
-      this.glowK.addUpdateRange(0, n);
       this.glowK.needsUpdate = true;
+      this.glows.geometry.setDrawRange(0, n);
+      this.stats.drawn = n;
+      this.shaded.length = 0;
     }
-    this.glows.geometry.setDrawRange(0, n);
-    this.stats.drawn = n;
+    // (a lamp with a real light: its pool gives way to that light as it comes up, and back as it goes)
+    // (just those few written again; the frame it was all worked out again, it all goes up anyway)
+    let touched = false;
+    for (const n of this.shaded) { pool[n * 4 + 3] = this.edge[n]!; if (!fresh) this.poolAttr.addUpdateRange(n * 4 + 3, 1); touched = true; }
+    this.shaded.length = 0;
+    for (const l of this.lit) {
+      const n = this.slot.get(l.i);
+      if (n === undefined) continue;
+      pool[n * 4 + 3] = this.edge[n]! * (1 - l.t);
+      if (!fresh) this.poolAttr.addUpdateRange(n * 4 + 3, 1);
+      this.shaded.push(n);
+      touched = true;
+    }
+    if (touched) this.poolAttr.needsUpdate = true;
   }
 }

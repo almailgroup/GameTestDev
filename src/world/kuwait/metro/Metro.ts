@@ -378,8 +378,7 @@ export class Metro {
           this.stand(x, z, 0.5);
           this.at(x, z, dx, dz, () => {
             k.lod(1);
-            props.highwayLamp(k);
-            this.lamps.push([x - dz * 2.5, 11.4, z + dx * 2.5], [x + dz * 2.5, 11.4, z - dx * 2.5]);
+            props.highwayLamp(k, this.lamps);
             const r = rnd();
             // (what stands on the median between this lamp and the next: none of it where a crossing or the road's end is, or where the median opens)
             if (s < 20 || s + 61 > total || skip.some(([s0, s1]) => s + 41 > s0 && s + 3 < s1) || turns.some(u => u > s && u < s + 44)) return;
@@ -645,9 +644,8 @@ export class Metro {
       for (let s = 16; s < total - 8; s += 34) {
         const x = line[0]![0] + s;
         if (!this.free(id, x, Z, 1, 0, [[HALF + 0.8, 0]], 0.9)) continue;
-        this.at(x, Z + HALF + 0.8, 0, -1, () => { k.lod(1); props.streetLamp(k); });
+        this.at(x, Z + HALF + 0.8, 0, -1, () => { k.lod(1); props.streetLamp(k, this.lamps); });
         this.stand(x, Z + HALF + 0.8, 0.4);
-        this.lamps.push([x, 7.6, Z + HALF - 0.8]);
       }
       this.at(line[0]![0] + 30, Z + HALF + 2.2, 0, 1, () => { k.lod(2); props.streetSign(k, { ar: "شارع السور", en: "Al-Soor Street", style: "street", bg: "#12683a" }, "green"); });
       this.stand(line[0]![0] + 30, Z + HALF + 2.2, 0.9);
@@ -680,9 +678,8 @@ export class Metro {
       for (let s = 20; s < total - 8; s += 34) {
         const z = z0 + s;
         if (!this.free(id, X, z, 0, 1, [[-(HALF + 0.8), 0]], 0.9)) continue;
-        this.at(X + HALF + 0.8, z, -1, 0, () => { k.lod(1); props.streetLamp(k); });
+        this.at(X + HALF + 0.8, z, -1, 0, () => { k.lod(1); props.streetLamp(k, this.lamps); });
         this.stand(X + HALF + 0.8, z, 0.4);
-        this.lamps.push([X + HALF - 0.8, 7.6, z]);
       }
     });
   }
@@ -781,9 +778,8 @@ export class Metro {
           // (the lamp stands on the pavement's kerb; a side street's mouth has no kerb to stand on)
           if (!this.free(id, cx, cz, dx, dz, [[side * (HALF + 0.8), 0]], 1)) continue;
           const lx = cx - dz * side * (HALF + 0.8), lz = cz + dx * side * (HALF + 0.8);
-          this.at(lx, lz, dz * side, -dx * side, () => { k.lod(1); props.streetLamp(k); });
+          this.at(lx, lz, dz * side, -dx * side, () => { k.lod(1); props.streetLamp(k, this.lamps); });
           this.stand(lx, lz, 0.4);
-          this.lamps.push([lx + dz * side * 1.6, 7.6, lz - dx * side * 1.6]);
         }
         const bs = s0 === 0 ? 11 : pl - 11, bx = part[0]![0] + dx * bs, bz = part[0]![1] + dz * bs;
         if (this.free(id, bx, bz, dx, dz, [[HALF + 4, -2.6], [HALF + 4, 0], [HALF + 4, 2.6]], 1.8)) {
@@ -837,9 +833,7 @@ export class Metro {
       for (let x = -b.w / 2 + 12; x < b.w / 2 - 8; x += 31) {
         if (Math.abs(x) < street) continue;
         const side = Math.round(x / 31) % 2 ? 1 : -1;
-        this.put(b, x, z + side * (street / 2 - 0.1), side > 0 ? Math.PI : 0, () => { k.lod(1); props.streetLamp(k); });
-        const [wx, wz] = this.out(b, x, z + side * (street / 2 - 1.6));
-        this.lamps.push([wx, 7.6, wz]);
+        this.put(b, x, z + side * (street / 2 - 0.1), side > 0 ? Math.PI : 0, () => { k.lod(1); props.streetLamp(k, this.lamps); });
         this.stand(...this.out(b, x, z + side * (street / 2 - 0.1)), 0.4);
         if (Math.abs(x + 9) < street) continue;
         if (rnd() < 0.3) { this.put(b, x + 9, z - side * (street / 2 - 0.9), Math.PI / 2, () => { k.lod(2); props.dumpster(k, rnd() < 0.6 ? "green" : "yellow"); }); this.stand(...this.out(b, x + 9, z - side * (street / 2 - 0.9)), 1.3); }
