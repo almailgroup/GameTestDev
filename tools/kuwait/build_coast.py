@@ -292,7 +292,8 @@ def shore_roads(tiles):
             continue
         t = bs.decode_tile(open(p, "rb").read())
         for r in t["roads"]:
-            if r["tunnel"] or r["bridge"]:
+            # (a service road, a beach car park's aisle, is no corniche: it doesn't make the shore a built one)
+            if r["tunnel"] or r["bridge"] or r.get("cls") == "service":
                 continue
             xs, zs = np.array(r["x"], float) / Q, np.array(r["z"], float) / Q
             w = r["width"] / 2

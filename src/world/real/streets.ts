@@ -14,6 +14,7 @@ import type { RealTile } from "./types";
 import { layout, Seg, yAt } from "./streets/layout";
 import { buildSurface } from "./streets/surface";
 import { buildPaint } from "./streets/paint";
+import { parkingBays } from "./streets/bays";
 import { chains, sideItems } from "./streets/sides";
 import { barriers, bridges, kerbs, raisedSides, walls, type Solids } from "./streets/structures";
 import { FlatBuilder, materials, SolidBuilder } from "./streets/meshes";
@@ -23,6 +24,8 @@ import { C, H, KERB_W } from "./streets/style";
 export interface StreetEnv {
   /** the bare ground's height (TerrainGrid.heightAt: before any road is laid) */
   ground(x: number, z: number): number;
+  /** the ground's height as it's laid (the roads' corridors in it), if known: the car parks' bays are painted on it */
+  surface?(x: number, z: number): number;
   mobile: boolean;
 }
 
@@ -36,7 +39,7 @@ export interface Corridor {
   ys: number[];
   half: number;
   blend: number;
-  mode: "flatten" | "cut" | "raise";
+  mode: "flatten" | "cut" | "raise" | "land";
 }
 
 export interface StreetBuild {
@@ -72,7 +75,10 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
         if (k0 === 0 && rd.ends[0].ext > 0) { const e = rd.ends[0].ext, [a, b] = [rd.pts[0]!, rd.pts[1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.unshift(W(a[0] - (b[0] - a[0]) / l * e, a[1] - (b[1] - a[1]) / l * e)); ys.unshift(yAt(rd, -e)); }
         if (k === rd.seg.length && rd.ends[1].ext > 0) { const e = rd.ends[1].ext, n = rd.pts.length, [a, b] = [rd.pts[n - 2]!, rd.pts[n - 1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.push(W(b[0] + (b[0] - a[0]) / l * e, b[1] + (b[1] - a[1]) / l * e)); ys.push(yAt(rd, rd.L + e)); }
         if (mode === Seg.Cut) out.push({ pts, ys, half: rd.h + 0.6, blend: 1.5, mode: "cut" });
-        else if (mode === Seg.Bank) out.push({ pts, ys, half: rd.h + sideW, blend: 8, mode: "raise" });
+        else if (mode === Seg.Bank && rd.r.cls !== "service") out.push({ pts, ys, half: rd.h + sideW, blend: 8, mode: "raise" });
+        // (a service road, a quay's or a beach car park's aisle, levels the land only: its edge is often
+        // the water's, and its blend would pull the sea up level with it)
+        else if (rd.r.cls === "service") out.push({ pts, ys, half: rd.h + sideW, blend: 6, mode: "land" });
         else out.push({ pts, ys, half: rd.h + sideW, blend: 6, mode: "flatten" });
       }
       k0 = k;
@@ -90,7 +96,7 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
         pts.push(W(x, z)); ys.push(yAt(rd, s));
       }
       const cut = rd.seg[a.end ? rd.seg.length - 1 : 0] === Seg.Cut;
-      out.push({ pts, ys, half: Math.max(j.reach[i]!, rd.h) + (cut ? 0.6 : (rd.urban ? KERB_W : 0) + rd.st.side + 1), blend: cut ? 1.5 : 6, mode: cut ? "cut" : "flatten" });
+      out.push({ pts, ys, half: Math.max(j.reach[i]!, rd.h) + (cut ? 0.6 : (rd.urban ? KERB_W : 0) + rd.st.side + 1), blend: cut ? 1.5 : 6, mode: cut ? "cut" : rd.r.cls === "service" ? "land" : "flatten" });
     });
   }
   // medians, islands
@@ -138,6 +144,7 @@ export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): Street
   const flat = new FlatBuilder(4);
   for (const f of surf.set.frags) { const it = surf.items[f.item]!; flat.add(f.p, 1, it.colour, it.w); }
   for (const m of marks) flat.add(m.p, 2, m.colour, m.w);
+  if (!lod) for (const b of parkingBays(lay, (x, z) => env.surface ? env.surface(x, z) : env.ground(x, z), [surf.set, side.set], env.mobile ? 2500 : 6000)) flat.add(b.p, 2, b.colour, 0);
   for (const f of side.set.frags) { const it = side.items[f.item]!; flat.add(f.p, it.raised ? 3 : 0, it.colour, 0); }
 
   const { flat: fm, solid: sm } = materials();

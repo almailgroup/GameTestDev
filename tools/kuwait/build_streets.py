@@ -24,8 +24,15 @@ Out (public/assets/real/; the formats are in src/world/real/tiles.ts):
 The tool's stats go to assets-src/maps/.cache/build_streets_stats.json.
 
 The roads. Kept: motorway, trunk, primary, secondary, tertiary, unclassified, residential,
-living_street and the *_link classes; everything else (service, track, footway, path, steps,
-pedestrian, construction, proposed …) is left out (the stats say how many km of each).
+living_street and the *_link classes, and (stage two, add_service) the paved service roads on the
+ground: car parks' aisles, driveways, alleys, back lanes; everything else (track, footway, path,
+steps, pedestrian, construction, proposed …) is left out (the stats say how many km of each).
+  - The service roads are put in once the streets are finished, without moving them: joined where
+    OSM joins them, where one crosses a street on the ground, or stops on one; their heights the
+    ground's, eased to the streets'. A service way joining a street part-way along a piece doesn't
+    split it: the service piece's end only abuts the street there (the game cuts it away under the
+    street's asphalt). One too steep, or crossing a street less than CLEAR over or under it, is left
+    out. They have no traffic, signals or lamps.
   - Width, kerb to kerb: lanes x lane width + both edges (ROAD). Lanes from `lanes` if tagged, else the
     class's default one-way / two-way (a dual carriageway is two one-way ways):
         class            lane   edges  lanes 1-way / 2-way   speed km/h
@@ -37,6 +44,7 @@ pedestrian, construction, proposed …) is left out (the stats say how many km o
         unclassified     3.25   0.5    1 / 2                  50
         residential      3.5    0.5    1 / 2 (two-way untagged: 7.5 m in all)   45
         living_street    3.0    0.5    1 / 2                  20
+        service          2.5    0.5    1 / 2                  20
         motorway_link    3.65   1.5    2 / 2                  60
         trunk_link       3.65   1.5    1 / 2                  60
         primary, secondary, tertiary_link  as their road, 1 / 2  40
@@ -96,6 +104,7 @@ Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/); the 
 """
 import gzip, json, math, os, sqlite3, struct, sys, zipfile, io, re, time, heapq
 from collections import Counter, defaultdict
+from types import SimpleNamespace
 import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -109,11 +118,11 @@ Q = 64                      # coordinates are kept as integers of 1/64 m
 TQ = TILE * Q
 
 KEEP = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
-        "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"]
+        "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "service"]
 CLS = {c: k for k, c in enumerate(KEEP)}
 RANK = {"motorway": 9, "trunk": 8, "motorway_link": 7, "trunk_link": 6, "primary": 5, "primary_link": 4,
         "secondary": 3, "secondary_link": 3, "tertiary": 2, "tertiary_link": 2, "unclassified": 1,
-        "residential": 1, "living_street": 0}
+        "residential": 1, "living_street": 0, "service": -1}
 POINT_KINDS = ["street_lamp", "crossing", "bus_stop", "speed_camera", "motorway_junction", "turning_circle", "stop", "give_way"]
 
 
@@ -194,8 +203,8 @@ def load_roads():
     db = open_gpkg()
     tags = {e["id"]: e["tags"] for e in load_json_gz("osm-waytags.json.gz")}
     ways, points = [], []
-    for g, oid, name, name_en, name_ar, hw, lanes, oneway, bridge, layer in db.execute(
-            "select geom, id, name, name_en, name_ar, highway, lanes, oneway, bridge, layer from roads"):
+    for g, oid, name, name_en, name_ar, hw, lanes, oneway, bridge, layer, surface in db.execute(
+            "select geom, id, name, name_en, name_ar, highway, lanes, oneway, bridge, layer, surface from roads"):
         if g is None:
             continue
         t, geoms = wkb_geoms(g)
@@ -215,7 +224,7 @@ def load_roads():
                 "ref": wt.get("ref"), "lanes": lanes or wt.get("lanes"), "oneway": oneway or wt.get("oneway"),
                 "bridge": bridge or wt.get("bridge"), "layer": layer or wt.get("layer"),
                 "tunnel": wt.get("tunnel"), "covered": wt.get("covered"), "junction": wt.get("junction"),
-                "maxspeed": wt.get("maxspeed"),
+                "maxspeed": wt.get("maxspeed"), "surface": surface,
             })
     return ways, points
 
@@ -264,6 +273,7 @@ ROAD = {
     "primary_link":   (3.5, 1.0, 1, 2, 40),
     "secondary_link": (3.5, 1.0, 1, 2, 40),
     "tertiary_link":  (3.25, 0.75, 1, 2, 40),
+    "service":        (2.5, 0.5, 1, 2, 20),
 }
 
 
@@ -320,8 +330,9 @@ def build_net(ways, stats):
     for w in ways:
         x, z = to_q(w["lonlat"][:, 0], w["lonlat"][:, 1])
         km = float(np.hypot(np.diff(x), np.diff(z)).sum()) / Q / 1000
-        if w["cls"] not in CLS:
-            skipped[w["cls"]] += km
+        if w["cls"] not in CLS or w["cls"] == "service":
+            if w["cls"] != "service":
+                skipped[w["cls"]] += km
             continue
         keep = np.ones(len(x), bool)
         keep[1:] = (np.diff(x) != 0) | (np.diff(z) != 0)
@@ -401,9 +412,9 @@ def orient_roundabouts(net, stats):
 DENSE = 25.0                # m: the longest edge after densifying (heights follow the ground between)
 
 
-def densify(net):
+def densify(net, ways=None):
     step = DENSE * Q
-    for w in net.ways:
+    for w in net.ways if ways is None else ways:
         v, st = w["v"], w["st"]
         nv, nst = [v[0]], []
         for k in range(len(v) - 1):
@@ -1036,13 +1047,17 @@ def pieces_of(net):
     return pcs, node, deg
 
 
-def snap_dead_ends(net, stats):
-    """a road that stops on another road's carriageway without a shared node (an OSM slip): joined to it"""
+def snap_dead_ends(net, stats, only=None):
+    """a road that stops on another road's carriageway without a shared node (an OSM slip): joined to it
+    (`only`: just the ends of these ways)"""
     deg = Counter()
     for w in net.ways:
         for v in w["v"][:-1] + w["v"][1:]:
             deg[v] += 1
     ends = [v for v, d in deg.items() if d == 1]
+    if only is not None:
+        mine = {v for k in only for v in (net.ways[k]["v"][0], net.ways[k]["v"][-1])}
+        ends = [v for v in ends if v in mine]
     W, K, U, V = edge_arrays(net)
     vx, vz = np.asarray(net.vx, float) / Q, np.asarray(net.vz, float) / Q
     cell = 50.0
@@ -1291,6 +1306,171 @@ def mark_signals(net, deg, node, points, stats):
                 more.add(u)
     stats["signals"] = {**how, "junctions": len(sig | more)}
     return sig | more
+
+
+# ---------------------------------------------------------------- the service roads
+
+UNPAVED = {"unpaved", "ground", "sand", "dirt", "compacted", "clay", "gravel", "fine_gravel", "earth", "mud", "grass"}
+SERVICE_STEEP = 0.15  # a service road that would have to be steeper than this (to reach a raised road it joins) is left out
+
+
+def load_service(ways, stats):
+    """the service ways worth drawing: on the ground (no bridge, tunnel, cover or layer: a car park's
+    decks and ramps, a drive under a building), paved (or not said)"""
+    out, km = [], Counter()
+    for w in ways:
+        if w["cls"] != "service":
+            continue
+        x, z = to_q(w["lonlat"][:, 0], w["lonlat"][:, 1])
+        L = float(np.hypot(np.diff(x), np.diff(z)).sum()) / Q / 1000
+        off = any((w[k] or "no") != "no" for k in ("bridge", "tunnel", "covered")) or int(num(w["layer"]) or 0) != 0
+        why = "off the ground" if off else "unpaved" if (w["surface"] or "") in UNPAVED else None
+        if why:
+            km[why] += L
+            continue
+        keep = np.ones(len(x), bool)
+        keep[1:] = (np.diff(x) != 0) | (np.diff(z) != 0)
+        x, z = x[keep], z[keep]
+        if len(x) < 2:
+            continue
+        a = attrs(w)
+        if a["rev"]:
+            x, z = x[::-1], z[::-1]
+        out.append({"w": w, "a": a, "x": x, "z": z})
+        km["kept"] += L
+    stats["service_km"] = {k: round(v) for k, v in km.items()}
+    return out
+
+
+def add_service(net, service, T, y, pcs, width, stats):
+    """Stage two: the service roads (car parks' aisles, driveways, back lanes) put into the finished
+    streets without moving any of them. They join where OSM joins them (a shared vertex), where they
+    cross a street or each other on the ground (a junction is made: the street gets a vertex there, at
+    its own height), and where one stops on a carriageway (snapped). Their heights are the ground's,
+    eased at GRADE to the streets' heights where they join; one that would have to be steeper than
+    SERVICE_STEEP, or that crosses a street (a bridge, a motorway, a ramp) less than CLEAR apart, is
+    left out. -> y, pieces, widths, node, deg for the whole network"""
+    n_main = len(net.ways)
+    rec = Counter()
+    # (the streets' pieces' widths by their first vertex: given back once the pieces are cut again)
+    wstart = {(wi, net.ways[wi]["v"][i0]): float(width[p]) for p, (wi, i0, i1) in enumerate(pcs)}
+    for sv in service:
+        w, a = sv["w"], sv["a"]
+        vids = [net.vertex(int(sv["x"][i]), int(sv["z"][i])) for i in range(len(sv["x"]))]
+        if len(set(vids)) < 2:
+            continue
+        net.ways.append({**a, "way": w["way"], "cls": "service", "name": w["name"], "nameAr": w["nameAr"], "ref": None,
+                         "v": vids, "st_way": 0, "st": [0] * (len(vids) - 1), "closed": vids[0] == vids[-1]})
+    svc = list(range(n_main, len(net.ways)))
+    densify(net, [net.ways[k] for k in svc])
+    nv0 = len(y)
+    vx, vz = np.asarray(net.vx, float) / Q, np.asarray(net.vz, float) / Q
+
+    def main_y(wi, k, t):
+        vs = net.ways[wi]["v"]
+        return y[vs[k]] + (y[vs[k + 1]] - y[vs[k]]) * t
+    # crossings with a service way in them: joined on the ground, else checked once the heights are in
+    cr = [c for c in find_crossings(net) if c[0] >= n_main or c[3] >= n_main]
+    cuts, over = [], []
+    for n, (wa, ka, ta, wb, kb, sb) in enumerate(cr):
+        if wa < n_main:
+            wa, ka, ta, wb, kb, sb = wb, kb, sb, wa, ka, ta
+        O = net.ways[wb]
+        join = wb >= n_main
+        if not join and O["cls"] not in GRADE_SEPARATE and O["layer"] == 0 and O["st"][kb] == 0:
+            u, v = O["v"][kb], O["v"][kb + 1]
+            px, pz = vx[u] + (vx[v] - vx[u]) * sb, vz[u] + (vz[v] - vz[u]) * sb
+            join = abs(main_y(wb, kb, sb) - max(float(height_at(T, px, pz)), MIN_ROAD)) < 1.0
+        if join:
+            cuts += [(wa, ka, ta, ("s", n)), (wb, kb, sb, ("s", n))]
+        else:
+            u, v = O["v"][kb], O["v"][kb + 1]
+            over.append((wa, wb, vx[u] + (vx[v] - vx[u]) * sb, vz[u] + (vz[v] - vz[u]) * sb))
+    got = insert_points(net, cuts)
+    for key, lst in got.items():
+        if len(lst) != 2:
+            continue
+        (w1, v1), (w2, v2) = lst
+        if w1 >= n_main and w2 < n_main:
+            (w1, v1), (w2, v2) = (w2, v2), (w1, v1)
+        # (the service way takes the street's vertex: one node)
+        vs = net.ways[w2]["v"]
+        if v1 == v2 or v2 not in vs:
+            continue
+        net.ways[w2]["v"] = [v1 if u == v2 else u for u in vs]
+        rec["joined at a crossing"] += 1
+    sn = {}
+    snap_dead_ends(net, sn, only=svc)
+    rec["dead ends snapped"] = sn.get("dead_ends_joined", 0)
+    # the heights: the streets' as they are (a vertex put into a street: between its neighbours)
+    y = np.concatenate([y, np.full(len(net.vx) - nv0, np.nan)])
+    vx, vz = np.asarray(net.vx, float) / Q, np.asarray(net.vz, float) / Q
+    fixed = np.zeros(len(net.vx), bool)
+    for wi in range(n_main):
+        vs = net.ways[wi]["v"]
+        fixed[vs] = True
+        if any(v >= nv0 for v in vs):
+            ys = y[vs]
+            known = ~np.isnan(ys)
+            d = np.r_[0, np.cumsum(np.hypot(np.diff(vx[vs]), np.diff(vz[vs])))]
+            y[vs] = np.interp(d, d[known], ys[known])
+    base = np.maximum(height_at(T, vx, vz), MIN_ROAD)
+    sub = Net()
+    sub.vx, sub.vz, sub.ways = net.vx, net.vz, [net.ways[k] for k in svc]
+    graph = Graph(sub)
+    yy = np.where(fixed, y, base)
+    U, V = graph.eu, graph.ev
+    steep = np.abs(yy[U] - yy[V]) > GRADE * graph.el - 1e-9
+    seeds = {int(v): float(yy[v]) for v in np.unique(np.where(yy[U] > yy[V], U, V)[steep])}
+    for v in np.flatnonzero(fixed):
+        seeds[int(v)] = float(y[v])
+    graph.envelope(yy, seeds, True)
+    graph.envelope(yy, {int(v): float(y[v]) for v in np.flatnonzero(fixed)}, False)
+    y = np.where(fixed, y, yy)
+    # what's left out: too steep, or crossing a street too close over or under it
+    drop = set()
+    for k in svc:
+        vs = net.ways[k]["v"]
+        L = np.hypot(np.diff(vx[vs]), np.diff(vz[vs]))
+        if (L > 0.5).any() and (np.abs(np.diff(y[vs]))[L > 0.5] / L[L > 0.5]).max() > SERVICE_STEEP:
+            drop.add(k)
+            rec["left out: too steep"] += 1
+    def y_near(vs, px, pz):
+        """the way's height at its point nearest (px, pz)"""
+        vs = np.asarray(vs)
+        x0, z0, x1, z1 = vx[vs[:-1]], vz[vs[:-1]], vx[vs[1:]], vz[vs[1:]]
+        dx, dz = x1 - x0, z1 - z0
+        t = np.clip(((px - x0) * dx + (pz - z0) * dz) / np.maximum(dx * dx + dz * dz, 1e-9), 0, 1)
+        k = int(np.hypot(x0 + t * dx - px, z0 + t * dz - pz).argmin())
+        return y[vs[k]] + (y[vs[k + 1]] - y[vs[k]]) * t[k]
+    for wa, wb, px, pz in over:
+        if wa in drop:
+            continue
+        if abs(y_near(net.ways[wa]["v"], px, pz) - y_near(net.ways[wb]["v"], px, pz)) < CLEAR:
+            drop.add(wa)
+            rec["left out: crossing a street too close"] += 1
+    km = Counter()
+    for k in svc:
+        vs = net.ways[k]["v"]
+        km["left out" if k in drop else "drawn"] += float(np.hypot(np.diff(vx[vs]), np.diff(vz[vs])).sum()) / 1000
+    net.ways = [w for k, w in enumerate(net.ways) if k not in drop]
+    # (the streets are cut into pieces as before, by their own nodes: a service way that comes in
+    # partway along one doesn't split it, its end just abuts the street there; the service ways are
+    # cut at every node, theirs and the streets')
+    pcs, node, deg = pieces_of(net)
+    main_pcs, _, _ = pieces_of(SimpleNamespace(vx=net.vx, ways=net.ways[:n_main]))
+    pcs = main_pcs + [pc for pc in pcs if pc[0] >= n_main]
+    width = []
+    for wi, i0, i1 in pcs:
+        if wi >= n_main:
+            width.append(net.ways[wi]["width"])
+            continue
+        vs, k = net.ways[wi]["v"], i0
+        while (wi, vs[k]) not in wstart:
+            k -= 1
+        width.append(wstart[(wi, vs[k])])
+    stats["service"] = {**rec, "km": {k: round(v) for k, v in km.items()}}
+    return y, pcs, np.asarray(width), node, deg
 
 
 # ---------------------------------------------------------------- cutting into tiles
@@ -1949,6 +2129,8 @@ def build():
                              for (p, q), o in ov2.items() if not o[4]), key=lambda a: -a[0]),
     }
     sig = mark_signals(net, deg, node, points, stats)
+    log(f"service roads … ({time.time() - t0:.0f} s)")
+    y, pcs, width, node, deg = add_service(net, load_service(ways, stats), T, y, pcs, width, stats)
     log("tiles …")
     road_tiles = set()
     for w in net.ways:
@@ -2023,15 +2205,29 @@ def check():
     edge_bad = sum(1 for (i, j), t in tiles.items() for n in t["nodes"] if n["kind"] == "edge" and occ[n["id"]] != 2)
     if edge_bad:
         problems["edge node not in exactly two tiles"] += edge_bad
+    # a service road's end abutting a street (on one of its points, not one of its nodes) meets it there:
+    # that point of the street is the node
+    svc = [r["cls"] == "service" for r in pieces]
+    svc_end, main_end = {}, set()
+    for w, sv in zip(net.ways, svc):
+        for v in (w["v"][0], w["v"][-1]):
+            if sv:
+                svc_end[(net.vx[v], net.vz[v])] = v
+            else:
+                main_end.add((net.vx[v], net.vz[v]))
+    for w, sv in zip(net.ways, svc):
+        if not sv:
+            # (its ends too: a street's end at a tile's edge is an edge node, the service road's end there the graph's)
+            w["v"] = [svc_end.get((net.vx[v], net.vz[v]), v) for v in w["v"]]
     y = np.zeros(len(net.vx))
     for w, r in zip(net.ways, pieces):
         y[w["v"]] = np.asarray(r["y"]) / 100
     vx, vz = np.asarray(net.vx, float), np.asarray(net.vz, float)
-    # junctions part-way: an interior point on another piece's node
+    # junctions part-way: an interior point on another piece's node (a street's: the service roads only abut)
     node_at = {(net.vx[v], net.vz[v]) for v in net.hash.values()}
-    for w in net.ways:
+    for w, sv in zip(net.ways, svc):
         for v in w["v"][1:-1]:
-            if (net.vx[v], net.vz[v]) in node_at:
+            if (net.vx[v], net.vz[v]) in (node_at if sv else main_end):
                 problems["a node part-way along a piece"] += 1
     # crossings
     cr = find_crossings(net)
@@ -2050,9 +2246,9 @@ def check():
     res["crossings_under_clear"] = sum(1 for v in crossings.values() if v < CLEAR)
     res["least_separation"] = round(min(crossings.values()), 2) if crossings else None
     res["unclear"] = sorted(set(map(lambda a: (a[0], tuple(a[1])), worst)))[:20]
-    # overlaps
-    pcs = [(k, 0, len(w["v"]) - 1) for k, w in enumerate(net.ways)]
-    width = np.array([r["width"] for r in pieces])
+    # overlaps (of the streets: a service road runs in under a street's edge, and is cut there)
+    pcs = [(k, 0, len(w["v"]) - 1) for k, w in enumerate(net.ways) if not svc[k]]
+    width = np.array([r["width"] for r, sv in zip(pieces, svc) if not sv])
     edge_v = {net.hash[n["id"]] for t in tiles.values() for n in t["nodes"] if n["kind"] == "edge" and n["id"] in net.hash}
     ov = find_overlaps(net, pcs, width, y, edge_v)
     res["overlaps"] = sum(1 for o in ov.values() if not o[4])
@@ -2065,16 +2261,19 @@ def check():
             parent[a] = parent[parent[a]]
             a = parent[a]
         return a
-    for r in pieces:
+    # (the streets': a service road abuts one without a node of its own there)
+    streets = [r for r, sv in zip(pieces, svc) if not sv]
+    for r in streets:
         ra, rb = find(r["a"]), find(r["b"])
         if ra != rb:
             parent[ra] = rb
     comp = Counter()
     km = 0.0
-    for r in pieces:
+    for r in streets:
         L = float(np.hypot(np.diff(r["x"]), np.diff(r["z"])).sum()) / Q / 1000
         comp[find(r["a"])] += L
         km += L
+    res["service_km"] = round(sum(float(np.hypot(np.diff(r["x"]), np.diff(r["z"])).sum()) / Q / 1000 for r, sv in zip(pieces, svc) if sv))
     res["km"] = round(km)
     res["components"] = len(comp)
     res["largest_component_share"] = round(max(comp.values()) / km, 4)

@@ -9,22 +9,32 @@ import { lit } from "../env/shared";
 import { caustics } from "../kuwait/water";
 import { CELLS, FINE, SEA, gridCoast, type GroundGrid } from "./ground";
 import { TILE } from "./geo";
+import { coverUniforms, patchCover } from "./coverShader";
 import { SHORE_FRAGMENT, type ShoreMaterial } from "./shoreLook";
 
 /** chunks along a near tile's side (16 in all), and their cells */
 export const CHUNKS = 4;
 export const CHUNK_CELLS = CELLS / CHUNKS;
 
-/** The ground's material: one for every tile. `renderer` null: a plain one (tests, no textures). `shore`: the shore field (shoreLook.ts). */
-export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { value: number }, shore?: ShoreMaterial): THREE.Material {
+let photos: { sand: THREE.Texture; relief: THREE.Texture } | null = null;
+
+/**
+ * The ground's material: one for every tile (one more for each tile with its own land cover, `cover`:
+ * coverShader.ts; they share one program). `renderer` null: a plain one (tests, no textures). `lite`: a phone's. `shore`: the shore field (shoreLook.ts).
+ */
+export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { value: number }, lite = false, cover: THREE.Texture | null = null, shore?: ShoreMaterial): THREE.Material {
   if (!renderer) return new THREE.MeshLambertMaterial({ vertexColors: true });
-  const base = `${import.meta.env.BASE_URL}assets/textures/sand/`;
-  const loader = new THREE.TextureLoader();
-  const aniso = renderer.capabilities.getMaxAnisotropy();
-  const sand = loader.load(`${base}sand-color.jpg`);
-  sand.colorSpace = THREE.SRGBColorSpace;
-  const relief = loader.load(`${base}sand-normal.jpg`);
-  for (const t of [sand, relief]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.channel = 1; }
+  if (!photos) {
+    const base = `${import.meta.env.BASE_URL}assets/textures/sand/`;
+    const loader = new THREE.TextureLoader();
+    const aniso = renderer.capabilities.getMaxAnisotropy();
+    const sand = loader.load(`${base}sand-color.jpg`);
+    sand.colorSpace = THREE.SRGBColorSpace;
+    const relief = loader.load(`${base}sand-normal.jpg`);
+    for (const t of [sand, relief]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.channel = 1; }
+    photos = { sand, relief };
+  }
+  const { sand, relief } = photos;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, normalMap: relief, normalScale: new THREE.Vector2(2.5, 2.5), roughness: 0.95, metalness: 0 });
   // (drawn a hair further back than it is: kilometres off, a road a few centimetres over the ground
   // is less than one step of the depth buffer, and the coarse ground between its far points pokes through)
@@ -32,6 +42,7 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
   mat.polygonOffsetFactor = 1;
   mat.polygonOffsetUnits = 2;
   if (shore) mat.defines = { ...mat.defines, SHORE: "" };
+  const coverU = coverUniforms(cover);
   mat.onBeforeCompile = shader => {
     shader.uniforms.sand = { value: sand };
     shader.uniforms.sandMean = { value: new THREE.Vector3(0.4822, 0.3789, 0.2362) };
@@ -102,6 +113,7 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
             diffuseColor.rgb *= 1.0 + min(a, b) * 1.4 * fade;
           }
         }`);
+    patchCover(shader, coverU, lite);
   };
   return lit(mat);
 }

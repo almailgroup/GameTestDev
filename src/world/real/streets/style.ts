@@ -67,6 +67,7 @@ const BASE: Record<RoadClass, Style> = {
   unclassified: { rank: 5, fast: false, radius: 6, paint: "centre", side: 2.5 },
   residential: { rank: 6, fast: false, radius: 5, paint: "centre", side: 2.5 },
   living_street: { rank: 7, fast: false, radius: 4, paint: "none", side: 2 },
+  service: { rank: 8, fast: false, radius: 2.5, paint: "none", side: 0 },
 };
 
 export const styleOf = (cls: RoadClass): Style => BASE[cls] ?? BASE.residential;

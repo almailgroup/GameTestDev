@@ -13,7 +13,14 @@ All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open
 | `osm-places.json.gz` | city, town, suburb, village and island names (nodes) | Overpass API, same bbox and date |
 | `osm-shore.json.gz` | what makes the shore: `man_made=breakwater/groyne/pier/quay/jetty/dyke/seawall`, seawalls tagged on walls, `natural=beach/sand/shoal/reef/bare_rock`, tidal flats, `landuse=port/harbour`, `industrial=port`, `leisure=marina/slipway/beach_resort`, `waterway=dock`, `harbour=*` (ways and relations, with geometry; the query is `QUERY` in `tools/kuwait/build_coast.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 
-The game's real-size world is built from these by `tools/kuwait/build_streets.py`; the shore's kinds
+The game's real-size world is built from these by `tools/kuwait/build_streets.py` (the streets,
+service roads among them) and `tools/kuwait/build_cover.py` (the land cover); the shore's kinds
 (beach, rock, seawall, quay), the breakwaters out at sea and the piers by `tools/kuwait/build_coast.py`
 (`public/assets/real/shore.bin`; run it after build_streets.py, as it reads the street tiles' coastline
 and roads; `--fetch` downloads `osm-shore.json.gz` again).
+
+The land cover also uses **ESA WorldCover 2021 v200** (10 m), © ESA WorldCover project 2021 / Contains
+modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0. It isn't
+kept here: `build_cover.py` downloads its four tiles (N27E045, N27E048, N30E045, N30E048, about 260 MB)
+from https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ into
+`assets-src/maps/.cache/worldcover/` (git-ignored) and crops them to Kuwait there.

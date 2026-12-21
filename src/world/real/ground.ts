@@ -38,7 +38,7 @@ export interface CorridorLike {
   ys: number[];
   half: number;
   blend: number;
-  mode: "flatten" | "cut" | "raise";
+  mode: "flatten" | "cut" | "raise" | "land";
 }
 
 /** everything a tile's ground depends on */
@@ -62,7 +62,7 @@ export interface GroundInput {
 /**
  * One tile's corridors and coast, packed flat (a worker gets them as a copy of two arrays, not
  * thousands of little ones; worked out once a tile). Corridors: n, half, blend, mode (0 flatten,
- * 1 cut, 2 raise), then n × (x, z, y). Coast: n, then n × (x, z). Shore: each coast piece's segments'
+ * 1 cut, 2 raise, 3 land: levels the land, not the sea), then n × (x, z, y). Coast: n, then n × (x, z). Shore: each coast piece's segments'
  * kinds in turn, then the moles: ring (0/1), kind, half, crest, n, then n × (x, z).
  */
 export interface PackedTile { corridors: Float64Array; coast: Float64Array; shore?: Float64Array }
@@ -70,7 +70,7 @@ export interface PackedTile { corridors: Float64Array; coast: Float64Array; shor
 /** what a worker's given: the 3 × 3 tiles' packed pieces (any order), their flags and density */
 export interface PackedInput { i: number; j: number; tiles: PackedTile[]; flags: number[]; density: number[] }
 
-const MODES = ["flatten", "cut", "raise"] as const;
+const MODES = ["flatten", "cut", "raise", "land"] as const;
 
 export function packTile(corridors: readonly CorridorLike[], coast: readonly (readonly [number, number])[][], kinds?: readonly number[][], moles?: readonly Mole[]): PackedTile {
   let n = 0;
@@ -275,7 +275,7 @@ export class Ground {
     const cs: number[] = [], cb: number[] = [];
     for (const c of input.corridors) {
       const flat = c.half + EXTRA, reach = flat + c.blend + ROAD_FAR;
-      const mode = c.mode === "flatten" ? 0 : c.mode === "cut" ? 1 : 2;
+      const mode = c.mode === "flatten" ? 0 : c.mode === "cut" ? 1 : c.mode === "raise" ? 2 : 3;
       for (let k = 0; k + 1 < c.pts.length; k++) {
         const [ax, az] = c.pts[k]!, [bx, bz] = c.pts[k + 1]!;
         const box = [Math.min(ax, bx) - reach, Math.min(az, bz) - reach, Math.max(ax, bx) + reach, Math.max(az, bz) + reach];
@@ -471,12 +471,14 @@ export class Ground {
         const flat = cs[o + 6]!, blend = cs[o + 7]!, beyond = d - flat;
         if (beyond < road) road = beyond;
         if (beyond >= blend) continue;
+        // (a service road levels the land, never the sea beside it)
+        const m = cs[o + 8]!;
+        if (m === 3 && !land) continue;
         const w = beyond <= 0 ? 1 : 1 - smooth(0, blend, beyond);
         const y = cs[o + 4]! + (cs[o + 5]! - cs[o + 4]!) * t;
         // (the best-laid one wins: the fullest weight; on the flat of two, a cut (its walls stand
         // there: the ground mustn't step up to the next road's height over its asphalt); then the
         // nearest; then the higher. The same whatever the order.)
-        const m = cs[o + 8]!;
         const better = w !== bw ? w > bw : w === 1 && (m === 1) !== (bm === 1) ? m === 1 : d < bd || (d === bd && y > by);
         if (better) { bw = w; bd = d; by = y; bm = m; }
       }
@@ -501,7 +503,7 @@ export class Ground {
     }
     if (bw > 0) {
       const to = h + (by - h) * bw;
-      h = bm === 0 ? to : bm === 1 ? Math.min(h, to) : Math.max(h, to);
+      h = bm === 0 || bm === 3 ? to : bm === 1 ? Math.min(h, to) : Math.max(h, to);
     }
     out.h = h; out.coast = coast; out.road = road; out.urban = urban; out.dune = dune;
     return out;

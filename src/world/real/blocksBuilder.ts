@@ -65,7 +65,7 @@ export interface BlocksBuilder {
 }
 
 /** the road classes, by their number in a packed road */
-const CLASSES: RoadClass[] = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"];
+const CLASSES: RoadClass[] = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "service"];
 
 /** a tile's road as the worker has it (enough to face the shops and park the cars along the kerbs) */
 export interface PackedRoad {
@@ -134,7 +134,8 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
     if (removed) { bt = { ...bt, buildings: kept }; cleared = removed; }
   }
   const roads = job.roads ? unpackRoads(job.roads) : undefined;
-  const tile = { i: job.i, j: job.j, roads } as unknown as Pick<RealTile, "i" | "j"> & Partial<RealTile>;
+  // (the buildings face the streets, not the service lanes behind them; the cars along the kerbs keep off both)
+  const tile = { i: job.i, j: job.j, roads: roads?.filter(r => r.cls !== "service") } as unknown as Pick<RealTile, "i" | "j"> & Partial<RealTile>;
   const a = drawArrays(tile, bt, { ground: groundOf(job.ground), mobile: job.mobile, sink: job.sink }, job.lod, roads);
   // (what nothing on the other side uses isn't sent: the props' and trees' spots, a solids-only job's meshes)
   a.spots.props = [];
