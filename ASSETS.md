@@ -31,17 +31,21 @@ The tool (`tools/build-characters.mjs`) lists exactly which clips it takes from 
 
 ## Trees (`public/assets/trees/`)
 
-Fifteen models by **PlantCatalog** (<https://sketchfab.com/PlantCatalog>), downloaded from Sketchfab,
+Nineteen models by **PlantCatalog** (<https://sketchfab.com/PlantCatalog>), downloaded from Sketchfab,
 licensed under **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>): credit is required,
 and it's given file by file in [`public/assets/trees/CREDITS.md`](public/assets/trees/CREDITS.md)
 (and in the README). Date palms (infant, juvenile, adult, old, dead), California fan palms
 (Washingtonia: juvenile, adult, old), French tamarisks (standing in for the athel tamarisk), a
-frangipani, a Hong Kong orchid tree, a bottlebrush and a common fig: trees that grow in Kuwait.
+frangipani, a Hong Kong orchid tree, a bottlebrush and a common fig: trees that grow in Kuwait. For
+real-size Kuwait's medians, roundabouts and gardens also a Canary Island date palm, and three
+shrubs: a Chinese hibiscus, a golden dewberry (duranta, the clipped hedges of the medians) and a
+rosemary willow (standing in for the conocarpus hedges: there's no conocarpus, ghaf or sidr model
+on Sketchfab under a licence we can use).
 
 What we changed: every part of each model joined into one mesh with one material, its pictures
 packed into one atlas (WebP) and made smaller, the mesh simplified into two levels of detail
 (about 2–12k and 0.5–4.5k triangles, from 4k–170k), leaf stalks and seed capsules left out; the
-files are meshopt-compressed. From 3–14 MB a model to 0.06–0.44 MB (4.1 MB in all).
+files are meshopt-compressed. From 3–14 MB a model to 0.06–0.44 MB (5.0 MB in all).
 
 ### Rebuilding them
 
@@ -51,24 +55,34 @@ files are meshopt-compressed. From 3–14 MB a model to 0.06–0.44 MB (4.1 MB i
 
 ## Props (`public/assets/props/`)
 
-Eighteen models by different authors, downloaded from Sketchfab, all licensed under **CC BY 4.0**
+Twenty-two models by different authors, downloaded from Sketchfab, all licensed under **CC BY 4.0**
 (<https://creativecommons.org/licenses/by/4.0/>): credit is required, and it's given file by file in
 [`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md) (and in the README). The small
 things of Kuwait's desert and streets: dried-up scrub and dry grass, three scanned desert rocks, two
 dromedaries, a black-and-white Bedouin tent (bait al-sha'ar), a generator, gas cylinders, old tyres,
 white plastic chairs, a concrete jersey barrier, a split-AC condenser, a ribbed white rooftop water
-tank, a satellite dish, a green municipal dumpster and a traffic cone. None carries a real brand
+tank, a satellite dish, a green municipal dumpster and a traffic cone; for real-size Kuwait's
+streets and shore also a park bench, a bus shelter, a beach umbrella and a small fishing boat. None carries a real brand
 (the dumpster's one stencilled mark is painted out). `flag-kuwait.png` in the same folder is ours.
 
 What we changed: each model's parts joined into one mesh with one material, its pictures packed
 into one atlas (WebP, 256–1024 px) and made smaller, the mesh simplified into two levels of detail
 (12–4,000 and 12–1,200 triangles), things in the file we don't use left out (the second tank, the
 AC's fan grille and feet, all but one pile of tyres); the files are meshopt-compressed. From
-0.5–15 MB a model to 24–90 KB (under 1 MB in all).
+0.5–15 MB a model to 22–130 KB (1.3 MB in all).
 
 In the game (`src/world/env/Props.ts`), every builder that draws one of these things in plain shapes
 also writes it down (`Kit.prop`); close by, the model is drawn there instead (instanced, two levels
 of detail, out to 60–260 m by kind; on phones about half as far and without shadows).
+
+In real-size Kuwait (`src/world/real/flora/`) the trees and props are planted tile by tile in a
+worker from the map: palms on the raised medians and round the roundabouts, along the town's main
+roads, in the yards, courtyards, parks and farms, scrub, dry grass and rocks in the open desert,
+tyres and gas cylinders at the workshops, chairs at the diwaniyas and cafes, bus shelters at the
+bus stops, dumpsters at the corners, cones and barriers at road works, umbrellas on the beaches
+and boats off them, and the tanks, AC units and dishes on the roofs. Close by each is drawn as
+its model (instanced, two levels of detail); beyond, out to 1.5 km for the big palms, as an
+impostor (pictures of the model baked when the game starts, on crossed cards).
 
 ### Rebuilding them
 

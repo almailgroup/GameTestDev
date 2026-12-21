@@ -92,7 +92,7 @@ export class Minimap {
   }
 
   private draw(px: number, pz: number, heading: number): void {
-    const cv = this.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cv = this.canvas, dpr = Math.min(3, window.devicePixelRatio || 1);
     const W = cv.clientWidth || 140;
     if (cv.width !== Math.round(W * dpr)) { cv.width = cv.height = Math.round(W * dpr); }
     const g = cv.getContext("2d")!, R = W / 2, s = (R - 4) / this.reach;
