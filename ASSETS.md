@@ -276,6 +276,13 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   shipped, only where generated lots went. The service lanes the lots keep clear of are HOT's export's `highway=service`.
   - **Before release:** credit both in the game's credits.
 
+- **Real-size Kuwait's infrastructure (`public/assets/real/infra/`):** the power lines, substations,
+  power stations, pipelines, oil wells, tanks, flares and farm plots are placed from OpenStreetMap data
+  (© OpenStreetMap contributors, ODbL 1.0, as above: `assets-src/maps/real/osm-infra.json.gz` and the
+  farmland in `osm-landuse.json.gz`), by `tools/kuwait/build_infra.py`; the models are made in code
+  (`src/world/real/infra/parts.ts`). The Nuwaiseeb border post's canopies are where OSM maps them.
+  - **Before release:** covered by the same "© OpenStreetMap contributors" credit.
+
 ## Sand texture (`public/assets/textures/sand/`)
 
 - **What:** `sand-color.jpg` and `sand-normal.jpg`, from Quixel Megascans' "Bright Desert Sand"
