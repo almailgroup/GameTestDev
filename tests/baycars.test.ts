@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BayCars, bayCar } from "../src/world/real/bayCars";
+import { readFileSync } from "node:fs";
+import { BayCars, bayCar, clearOf, stationCars } from "../src/world/real/bayCars";
+import { roadsideSites, type RoadsideIndex } from "../src/world/real/roadside/data";
+import { stationBays } from "../src/world/real/roadside/stations";
+import { resolve } from "../src/world/real/sites";
 import { CAR_SPOTS, clearCars } from "../src/world/env/carSpots";
 import { MODELS, catalogModel } from "../src/world/traffic/catalog";
 
@@ -54,6 +58,34 @@ describe("the bays' vehicles", () => {
     held = [];
     b.update(1, 1000, -400);
     expect(CAR_SPOTS.list.length).toBe(0);
+  });
+
+  it("at every real station, no car stands in another, and there's still a car at a good many pumps", () => {
+    const index = JSON.parse(readFileSync("public/assets/real/roadside/index.json", "utf8")) as RoadsideIndex;
+    const fuel = roadsideSites(index).map(resolve).filter(s => s.build === "fuelStation");
+    expect(fuel.length).toBeGreaterThan(100);
+    let cars = 0, bays = 0;
+    for (const s of fuel) {
+      const at = stationBays(s), list = stationCars(at, 0, null);
+      cars += list.length; bays += at.length;
+      list.forEach((a, i) => { for (const b of list.slice(i + 1)) expect(clearOf(a, b, 0), `${s.id}: ${a.kind} and ${b.kind}`).toBe(true); });
+    }
+    expect(cars / bays).toBeGreaterThan(0.2);
+    expect(cars / fuel.length).toBeGreaterThan(3);
+  });
+
+  it("are solid while they're there: a box each, its car's size, gone with it", () => {
+    clearCars();
+    let held = bays("pickup", 30);
+    const boxes = new Set<object>();
+    const solids = { addBox: (size: { x: number; y: number; z: number }, at: { x: number; y: number; z: number }) => { const b = { size, at }; boxes.add(b); return b; }, remove: (b: object) => { boxes.delete(b); } } as never;
+    const b = new BayCars([], { sites: null, spots: { spots: () => held as never }, ground: { floorAt: () => 7, isLoaded: () => true }, solids });
+    b.update(1, 1000, -400);
+    expect(boxes.size).toBe(b.count);
+    for (const x of boxes as Set<{ size: { x: number; y: number; z: number }; at: { y: number } }>) { expect(x.size.z).toBeGreaterThan(4.4); expect(x.at.y - x.size.y / 2).toBeCloseTo(7.25, 3); }
+    held = [];
+    b.update(1, 1000, -400);
+    expect(boxes.size).toBe(0);
   });
 });
 

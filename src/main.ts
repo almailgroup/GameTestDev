@@ -184,7 +184,8 @@ async function start(): Promise<void> {
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   // the vehicles' models (the catalog's: world/traffic/catalog.ts): in the traffic, parked about and
   // by the start, brought by B, each once its model's in
-  void modelsLoaded();
+  // (the streets round you filled as soon as there are cars to fill them with)
+  void modelsLoaded().then(() => traffic?.refill());
   // (every lamp in sight lit at night, as far as the world is drawn: the whole city and the
   // highways out of it, from anywhere)
   const lamps = new NightLights(scene, quality.nightLights, { range: quality.viewFar, max: quality.mobile ? 12000 : 20000 });

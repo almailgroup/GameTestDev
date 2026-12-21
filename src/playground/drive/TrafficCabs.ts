@@ -8,6 +8,7 @@ import { nearestVehicle, type VehicleSpot } from "../../engine/vehicle/logic";
 import { driveSpec, isDriveable } from "../../engine/vehicle/specs";
 import type { Seen, Traffic } from "../../world/traffic/Traffic";
 import type { VehicleKind } from "../../world/traffic/vehicles";
+import { trafficPlate, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 
@@ -112,6 +113,8 @@ export interface Taken {
   rig: VehicleRig;
   parts: CabinParts;
   driver: TakenDriver;
+  /** its number plate: it keeps it */
+  plate: PlateNo;
 }
 
 /** Taking a car from the traffic (what Drive.ts asks of it). */
@@ -283,7 +286,7 @@ export class TrafficCabs implements Jacker {
     traffic.release(uid);
     const e = new Eviction(cab.driver!, cab.rig, cab.parts, this);
     this.evictions.push(e);
-    return { kind: s.kind, variant: s.variant, x: s.x, y: s.y, z: s.z, yaw: s.yaw, steer: s.steer, spin: s.spin, rig: cab.rig, parts: cab.parts, driver: e };
+    return { kind: s.kind, variant: s.variant, x: s.x, y: s.y, z: s.z, yaw: s.yaw, steer: s.steer, spin: s.spin, rig: cab.rig, parts: cab.parts, driver: e, plate: trafficPlate(s.uid, s.kind.category) };
   }
 
   /** A wreck's driver gets out by the door, of their own accord. */
@@ -377,6 +380,7 @@ export class TrafficCabs implements Jacker {
     rig.door?.open(0);
     rig.steering.set(0);
     rig.root.visible = true;
+    rig.plate = trafficPlate(s.uid, s.kind.category);
     this.o.scene.add(rig.root);
     let lock = this.specs.get(key);
     if (lock === undefined) {
