@@ -160,9 +160,10 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     crackling after dark. Each is heard from its side. `N` (or the speaker in a phone's top bar, or
     the panel's "Sound" section) turns it off and on; it starts with your first click, tap or key
     (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.
-- **Driveable vehicles** (`src/engine/vehicle/`, `src/playground/drive/`): SUVs, pickups, saloons
-  and taxis parked by the start and by every place on the list, and quads and dune buggies at the
-  desert camps; `B` brings one alongside anywhere. They're Jolt's own wheeled vehicles (sprung
+- **Driveable vehicles** (`src/engine/vehicle/`, `src/playground/drive/`): every vehicle in the
+  catalog (`src/world/traffic/catalog.json`: SUVs, luxury SUVs, pickups, saloons, a van, each made
+  from a Sketchfab model with its own cabin), parked by the start, in car parks and at the desert
+  camps; `B` brings one alongside anywhere. They're Jolt's own wheeled vehicles (sprung
   wheels feeling for the ground, an engine, gears and differentials), so they take kerbs, dunes,
   highways and the causeway, bump into buildings, barriers and traffic, knock people over, and stop
   at the water's edge. The traffic brakes for you; headlights light the road at night; a chase
@@ -200,7 +201,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
 | `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
 
-**Driving** (an SUV, a pickup, a saloon, a taxi, a Cybertruck, three full-size SUVs (one in the Land Cruiser 300's style, a luxury one, a hybrid one: one of each is parked by the start beside the Cybertruck, and `B` in the city brings them in turn), or a quad or dune buggy at the desert camps):
+**Driving** (any of the catalog's vehicles: one of each kind is parked by the start, `B` in the city brings them in turn, and the traffic's can be taken from their drivers):
 
 | | |
 | --- | --- |
@@ -302,7 +303,7 @@ Then open <http://localhost:5181>.
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
-| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model builds (`build-vehicles.mjs`, and `build-model-cars.mjs` for the full-size SUVs), the road-sign bake (`build-signs.mjs`) |
+| `tools/` | The character build, the Unreal sample import, the tree build (`build-trees.mjs`), the prop build (`build-props.mjs`), the vehicle model builds (`build-model-cars.mjs`: `node tools/build-model-cars.mjs add <sketchfab link>` adds a car to the catalog; `build-vehicles.mjs` the Cybertruck), the road-sign bake (`build-signs.mjs`) |
 | `tools/kuwait/build_streets.py` | Real-size Kuwait's street tiles from OpenStreetMap (`python3 tools/kuwait/build_streets.py --check`; needs numpy and Pillow): every street in Kuwait as 1 km tiles of road pieces between junctions, with real widths, one-ways, roundabouts, bridges and underpasses at real heights (every crossing at least 5 m apart), traffic lights, lamps, bus stops, land use and the coast; read by `src/world/real/tiles.ts` |
 | `tools/kuwait/build_buildings.py` | Real-size Kuwait's buildings (`python3 -I tools/kuwait/build_buildings.py`; numpy and Pillow): OSM's outlines, and generated lots fronting the streets where OSM has none, only on land ESA WorldCover 2021 (and, for the newer suburbs, the 2024 land cover) has built on, sized like the mapped neighbours (downloads both into `assets-src/maps/.cache/` the first time); read by `src/world/real/blocks.ts` |
 | `tools/kuwait/build_cover.py` | Real-size Kuwait's land cover from ESA WorldCover (10 m) and OpenStreetMap (`python3 tools/kuwait/build_cover.py`, after `build_streets.py`): what each 7.8 m of ground is (paved, a car park, an empty lot, green, crops, wet, bare sand), for the ground's shader; read by `src/world/real/cover.ts` |
@@ -310,7 +311,7 @@ Then open <http://localhost:5181>.
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/trees/` | Date palms, fan palms, a Canary palm, tamarisks, garden trees and shrubs (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
-| `public/assets/vehicles/` | The Cybertruck (CC BY 4.0) and three full-size SUVs (CC BY-NC-SA 4.0: non-commercial only), see its `CREDITS.md` |
+| `public/assets/vehicles/` | The vehicles (most CC BY-NC or CC BY-NC-SA: non-commercial only), see its `CREDITS.md`; the catalog that lists them is `src/world/traffic/catalog.json` |
 | `public/assets/signs/` | Kuwait's road signs, baked from Wikimedia Commons SVGs (public domain, CC0, CC BY-SA 4.0, see its `CREDITS.md`) |
 | `public/assets/audio/` | Four short sound loops: the souq's talk, the grill, waves on a seawall, a fire (CC0, see its `CREDITS.md`) |
 
@@ -367,26 +368,33 @@ tanks, satellite dishes, dumpsters, traffic cones, a bench, a bus shelter, a bea
 
 The full credit line for each file, with what was changed, is in [`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md).
 
-The driveable Cybertruck (`public/assets/vehicles/cybertruck.glb`) is made from
-"Tesla Cybertruck" (<https://sketchfab.com/3d-models/f12e67159f75486bb21213e573520612>) by
-[Lexyc16](https://sketchfab.com/Lexyc16) on Sketchfab, licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: rescaled to real size, parts
-joined by material, one wheel kept for all four; in the game the driver's door is cut out of the
-body and a cabin built inside. The credit line is also in
-[`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).
+Every vehicle (`public/assets/vehicles/`) is made from a model published on Sketchfab, listed in the
+vehicle catalog (`src/world/traffic/catalog.json`). Each model was changed: rescaled to its real
+size and turned into the game's frame, simplified, the faces never seen left out, the makers'
+badges, logos and lettering taken out, its pictures made smaller, the driver's door, the steering
+wheel and a wheel made separate pieces, and cheaper versions of its outside added for the traffic
+far off. **Most of them are licensed for non-commercial use only** (CC BY-NC or CC BY-NC-SA): if the
+game is ever sold, carries ads or earns money any other way, those have to come out. Our modified
+copies of the ShareAlike ones are shared under the same licence. The full credit line for each file,
+with its licence and what was changed, is in [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).
 
-The three full-size SUVs (`public/assets/vehicles/lc300.glb`, `qx80.glb`, `lx700h.glb`) are made
-from "2022 Toyota Land Cruiser 300 VX.R" (<https://sketchfab.com/3d-models/3dfcd7904cdb4e52afa3ce59fa59e1a5>),
-"2021 Infiniti QX80" (<https://sketchfab.com/3d-models/ed9cdb2c7fc04459bd51e316b7928fb5>) and
-"2025 Lexus LX700h" (<https://sketchfab.com/3d-models/1dd2df7c68e74ca3a3ea83fb6c4bd1a2>), all by
-[Ddiaz Design](https://sketchfab.com/ddiaz-design) on Sketchfab, licensed under
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **They are for
-non-commercial use only**: if the game is ever sold, carries ads or earns money any other way, they
-have to come out. Modified: simplified, the makers' badges and lettering taken out, the pictures
-left out (coloured by corner), rescaled to real size, the driver's door, a wheel and the steering
-wheel made separate. Our modified copies (those three files) are shared under the same licence,
-CC BY-NC-SA 4.0. The credit lines, with what was changed in each, are in
-[`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md).
+- `lc250.glb`: "2025 Toyota Land Cruiser 250" (<https://sketchfab.com/3d-models/b53e78d5e3474474a788e7ef4deccda0>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `lc300.glb`: "2022 Toyota Land Cruiser 300 VX.R" (<https://sketchfab.com/3d-models/3dfcd7904cdb4e52afa3ce59fa59e1a5>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `rav4.glb`: "2023 Toyota RAV4 Hybrid" (<https://sketchfab.com/3d-models/ed155ad0cb7d447085a519eaff9aa2df>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `escalade.glb`: "2021 Cadillac Escalade Premium" (<https://sketchfab.com/3d-models/54a2bdd83bb048fb8ef5b539c1b82346>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `g63.glb`: "2025 Mercedes-Benz G-Class AMG G 63" (<https://sketchfab.com/3d-models/f583b5bfc17346c08573dc4f1edebefe>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `lx700h.glb`: "2025 Lexus LX700h" (<https://sketchfab.com/3d-models/1dd2df7c68e74ca3a3ea83fb6c4bd1a2>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `qx80.glb`: "2021 Infiniti QX80" (<https://sketchfab.com/3d-models/ed9cdb2c7fc04459bd51e316b7928fb5>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `cybertruck.glb`: "Tesla Cybertruck" (<https://sketchfab.com/3d-models/f12e67159f75486bb21213e573520612>) by [Lexyc16](https://sketchfab.com/Lexyc16), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- `f150.glb`: "2009 Ford F-150 XLT" (<https://sketchfab.com/3d-models/04bf160284ff4eb89f937954d6a859fd>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `gladiator.glb`: "2020 Jeep Gladiator" (<https://sketchfab.com/3d-models/98bc399af1e948eda5db6d75c5bb649d>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `ram-trx.glb`: "2021 Ram 1500 TRX" (<https://sketchfab.com/3d-models/372fbf37230c46eca1997841bfaf0758>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `raptor.glb`: "2017 Ford F-150 Raptor" (<https://sketchfab.com/3d-models/2be278ef4dc94d9fa00fae8b33da8273>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `raptor-r.glb`: "2024 Ford F-150 Raptor R" (<https://sketchfab.com/3d-models/91aedf1119724f3396dcfe87686545c1>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `silverado.glb`: "2019 Chevrolet Silverado Trail Boss Z71" (<https://sketchfab.com/3d-models/652324cc8a974d3a9869ce2b0f3beaaa>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- `charger-hellcat.glb`: "2015 Dodge Charger SRT Hellcat" (<https://sketchfab.com/3d-models/d3e9b042718c48a99b661d003abdf004>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.**
+- `maybach.glb`: "2021 Mercedes-Benz S-Class Maybach" (<https://sketchfab.com/3d-models/53c739ff5512413e8d6c373c65b95047>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). **Non-commercial use only.**
+- `express-van.glb`: "2003 Chevrolet Express GMC Savana 2500 Cargo Van" (<https://sketchfab.com/3d-models/ed2a0b37a01e4e51ba5b82c35d4a9dae>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The road signs (`public/assets/signs/road-signs.webp`: stop, give way, the speed limits, keep right,
 no U-turn, the U-turn, roundabout, crossing and warning signs) are drawn from the SVGs in Wikimedia

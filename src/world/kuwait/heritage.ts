@@ -220,8 +220,8 @@ export function heritageCountry(map: KuwaitMap, plan: Plan): CountrySite[] {
       build: (k, o) => {
         k.place(-5, 0, -1, 0, () => H.karakStall(k, 80, o));
         k.lod(1);
-        k.place(3.5, 0, 0.5, 0.12, () => parked(k, "suv", 0));
-        k.place(7.8, 0, 0.8, -0.1, () => parked(k, "pickup", 0));
+        k.place(3.5, 0, 0.5, 0.12, () => parked(k, "suv"));
+        k.place(7.8, 0, 0.8, -0.1, () => parked(k, "pickup"));
       },
     });
   }

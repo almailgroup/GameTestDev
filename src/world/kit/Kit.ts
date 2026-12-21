@@ -389,16 +389,16 @@ export class Kit {
 
   /**
    * A parked vehicle standing at (x, y, z) of the current frame (the middle of its footprint, its
-   * wheels on the ground), its nose turned by `yaw` from the frame's +z: `kind` and `variant` as the
-   * traffic has them (traffic/vehicles.ts). It's written down for the parked-car layer
-   * (traffic/ParkedCars), which draws it as the traffic's own model; the builder adds its `solid`.
-   * `empty`: nobody on an open one; `paint`: its own colour, not the variant's; `bare`: no wheels on
-   * it (up on blocks); `fallback`: drawn instead in a shape made on its own (not planting).
+   * wheels on the ground), its nose turned by `yaw` from the frame's +z: a model's id and which of
+   * its looks (traffic/vehicles.ts: `parked` picks them by category). It's written down for the
+   * parked-car layer (traffic/ParkedCars), which draws it as the traffic draws that model, once the
+   * model has loaded; the builder adds its `solid`. `paint`: its own colour, not the look's; `bare`:
+   * no wheels on it (up on blocks). Nothing when not planting (a shape made on its own).
    */
-  vehicle(kind: string, variant: number, x: number, y: number, z: number, yaw: number, o: { empty?: boolean; paint?: string; bare?: boolean; fallback?: () => void } = {}): void {
-    if (!this.planting) { o.fallback?.(); return; }
+  vehicle(id: string, variant: number, x: number, y: number, z: number, yaw: number, o: { paint?: string; bare?: boolean } = {}): void {
+    if (!this.planting) return;
     const w = this.toWorld(x, y, z);
-    parkCar({ kind, variant, empty: !!o.empty, paint: o.paint ?? null, bare: !!o.bare, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, owner: this.group });
+    parkCar({ kind: id, variant, paint: o.paint ?? null, bare: !!o.bare, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, owner: this.group });
   }
 
   /**

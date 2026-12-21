@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { placeWeight } from "../src/playground/crowd/CityLife";
 import type { Hangout } from "../src/world/kuwait/metro/hangouts";
 import { activityWeight, roadBias, roadClass, rush, streetsOut, stripRoads, trafficLevel } from "../src/world/life/rhythm";
@@ -9,6 +9,10 @@ import { fromLatLon } from "../src/world/life/sites";
 import { pickGround, walkable, Wildlife, type Den, type Ground } from "../src/world/life/Wildlife";
 import { Traffic } from "../src/world/traffic/Traffic";
 import type { Road } from "../src/world/traffic/roads";
+import { useModelCars } from "./helpers/modelCars";
+
+// (the traffic is the catalog's vehicles: their models read as the game reads them)
+beforeAll(() => useModelCars(), 60_000);
 
 const random = (seed: number) => () => {
   let t = (seed += 0x6d2b79f5);

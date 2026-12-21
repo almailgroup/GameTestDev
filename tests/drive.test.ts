@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { useModelCars } from "./helpers/modelCars";
 import {
   ALIGHT_SPEED, BOARD_SPEED, CREEP, canBoard, chaseYaw, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, gearbox,
   nearestVehicle, parkingCandidates, pedals, shiftGears, shoreStop, steerLimit, steerToward, stranded, turnToward, uprightness, waterDepth,
@@ -13,6 +14,11 @@ import { VEHICLES, vehicleKind } from "../src/world/traffic/vehicles";
 
 const go = { throttle: 1, brake: 0, steer: 0, handbrake: false };
 const stop = { throttle: 0, brake: 1, steer: 0, handbrake: false };
+
+// (the catalog's models, as once the game has loaded them: until then there's no traffic)
+beforeAll(async () => {
+  await useModelCars();
+});
 
 describe("the pedals", () => {
   it("drives forward on the accelerator, brakes on the brake while moving forward", () => {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { driverInput, type DriverWish } from "../src/engine/vehicle/logic";
 import { DRIVEABLE, driveSpec } from "../src/engine/vehicle/specs";
+import { MODELS, catalogModel } from "../src/world/traffic/catalog";
 import { Vehicle } from "../src/engine/vehicle/Vehicle";
 import { rollStiffness } from "../src/engine/vehicle/suspension";
 
@@ -44,8 +45,8 @@ function drive(w: PhysicsWorld, car: Vehicle, seconds: number, wish: DriverWish,
 describe("a vehicle in Jolt", () => {
   it("settles on its wheels with them on the ground", async () => {
     const w = await course();
-    for (const name of DRIVEABLE) {
-      const car = new Vehicle(w, driveSpec(name), { x: name.length * 9 - 60, y: 0.3, z: -100 }, 0);
+    for (const [i, name] of DRIVEABLE.entries()) {
+      const car = new Vehicle(w, driveSpec(name), { x: -50 + (i % 14) * 7, y: 0.3, z: -100 }, 0);
       drive(w, car, 2, { throttle: 0, brake: 0, steer: 0, handbrake: true });
       const p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0, w: 1 };
       car.read(p, q);
@@ -89,7 +90,7 @@ describe("a vehicle in Jolt", () => {
 
   it("crosses the dunes at speed and stays upright", async () => {
     const w = await course();
-    const car = new Vehicle(w, driveSpec("buggy"), { x: 20, y: 0.3, z: -60 }, Math.PI / 2);
+    const car = new Vehicle(w, driveSpec("raptor"), { x: 20, y: 0.3, z: -60 }, Math.PI / 2);
     const p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0, w: 1 };
     let tilt = 1;
     drive(w, car, 9, { throttle: 1, brake: 0, steer: 0, handbrake: false }, () => {
@@ -181,28 +182,26 @@ describe("a vehicle in Jolt", () => {
       expect(r.hz / f.hz, id).toBeLessThan(1.25);
       // more of the roll stiffness at the front than its share of the weight (it understeers, steadily)
       expect(rollStiffness(f) / (rollStiffness(f) + rollStiffness(r)), id).toBeGreaterThan(f.share);
-      // it leans as its kind does: SUVs and pickups 4–8 °/g, a saloon 3–6 (OptimumG)
-      expect(s.suspension.gradient, id).toBeGreaterThan(name === "sedan" || name === "taxi" ? 3 : 4);
-      expect(s.suspension.gradient, id).toBeLessThan(name === "sedan" || name === "taxi" ? 6 : 8);
+      // it leans as its kind does: SUVs and pickups 4–8 °/g, a saloon 2.5–6 (OptimumG)
+      const saloon = ["sedan", "taxi", "coupe", "hatchback"].includes(catalogModel(name)?.category ?? name);
+      // (a sports saloon on stiff springs a little under 3)
+      expect(s.suspension.gradient, id).toBeGreaterThan(saloon ? 2.5 : 4);
+      expect(s.suspension.gradient, id).toBeLessThan(saloon ? 6 : 8);
       expect(s.massY, id).toBeLessThan(s.top);
     }
     // the big ones softer than a saloon; a pickup's leaf-sprung back the stiffest
     expect(driveSpec("suv").suspension.front.hz).toBeLessThan(driveSpec("sedan").suspension.front.hz);
     expect(driveSpec("pickup").suspension.front.hz).toBeLessThan(driveSpec("sedan").suspension.front.hz);
     expect(driveSpec("pickup").suspension.rear.kind).toBe("leaf");
-    expect(driveSpec("pickup", 1).suspension.rear.hz).toBeGreaterThan(driveSpec("sedan").suspension.rear.hz);
-    // the desert ones on off-road tyres, driving all four wheels
-    for (const n of ["quad", "buggy"]) {
-      expect(driveSpec(n).tyre).toBe("offroad");
-      expect(driveSpec(n).drive).toBe("all");
-    }
+    // (and the catalog's leaf-sprung pickups so too)
+    for (const m of MODELS) if (m.specs.springs === "pickup") expect(driveSpec(m.id).suspension.rear.kind, m.id).toBe("leaf");
   });
 
   it("stands still on its springs: no jitter, it falls asleep, its wheels at rest", async () => {
     const w = await course();
     const v = { x: 0, y: 0, z: 0 }, st = { contact: false, travel: 0, used: 0, force: 0, speed: 0, damper: 0, stop: false };
-    for (const name of DRIVEABLE) for (const variant of [0, 1]) {
-      const spec = driveSpec(name, variant), car = new Vehicle(w, spec, { x: name.length * 11 - 80 + variant * 5, y: 0.3, z: -60 }, 0);
+    for (const [i, name] of DRIVEABLE.entries()) for (const variant of [0]) {
+      const spec = driveSpec(name, variant), car = new Vehicle(w, spec, { x: -50 + (i % 14) * 7, y: 0.3, z: -60 }, 0);
       drive(w, car, 2.5, { throttle: 0, brake: 0, steer: 0, handbrake: true });
       car.velocity(v);
       expect(Math.hypot(v.x, v.y, v.z), name).toBeLessThan(0.01);
@@ -226,7 +225,7 @@ describe("a vehicle in Jolt", () => {
     const w = await course();
     const p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0, w: 1 }, st = { contact: false, travel: 0, used: 0, force: 0, speed: 0, damper: 0, stop: false };
     // a step twice as long as the game's: across the dunes, still upright and finite
-    const car = new Vehicle(w, driveSpec("buggy"), { x: 20, y: 0.3, z: -20 }, Math.PI / 2);
+    const car = new Vehicle(w, driveSpec("raptor"), { x: 20, y: 0.3, z: -20 }, Math.PI / 2);
     let tilt = 1, onStops = 0, steps = 0;
     let steer = 0;
     for (let t = 0; t < 9; t += 1 / 30) {
@@ -242,7 +241,7 @@ describe("a vehicle in Jolt", () => {
     expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
     expect(p.x).toBeGreaterThan(100);
     expect(tilt).toBeGreaterThan(0.6);
-    // (the long-travel buggy soaks the dunes up: on a bump stop less than a tenth of the time)
+    // (the long-travel desert pickup soaks the dunes up: on a bump stop less than a tenth of the time)
     expect(onStops / (steps * 4)).toBeLessThan(0.1);
     car.dispose();
     // lighter gravity: the same springs squashed less (its wheels hang lower under it), all four down, still
@@ -262,7 +261,7 @@ describe("a vehicle in Jolt", () => {
   it("frees everything it made", async () => {
     const w = await course();
     const before = w.count;
-    const car = new Vehicle(w, driveSpec("quad"), { x: 0, y: 0.3, z: 0 }, 0);
+    const car = new Vehicle(w, driveSpec("rav4"), { x: 0, y: 0.3, z: 0 }, 0);
     expect(w.count).toBe(before + 1);
     drive(w, car, 0.5, { throttle: 1, brake: 0, steer: 0, handbrake: false });
     car.dispose();

@@ -4,6 +4,7 @@ import * as desert from "../kit/lib/desert";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { KuwaitMap } from "./KuwaitMap";
 import { W } from "./country/layout";
+import { parked } from "../traffic/vehicles";
 
 /**
  * What stands in the desert, on the country's own map: winter camps, the farms of Wafra and
@@ -80,7 +81,7 @@ export class Outskirts {
       if (blocked(x, z, 40, site)) return;
       put(x, z, rnd() * 6, () => desert.camp(k, 50, 40, 100 + i), 34, site);
       // quads and buggies left outside, and a water tanker now and then
-      for (let j = 0; j < 3; j++) put(x + 34 + j * 3, z + (rnd() - 0.5) * 30, rnd() * 6, () => (rnd() < 0.5 ? desert.quadBike(k, ["#c8102e", "#f2c62a", "#1d6fb8", "#2f8f4e"][j % 4]!) : desert.buggy(k, ["#f28c28", "#1d6fb8", "#c8102e"][j % 3]!)));
+      for (let j = 0; j < 3; j++) put(x + 34 + j * 3, z + (rnd() - 0.5) * 30, rnd() * 6, () => { rnd(); parked(k, "desert"); });
       if (i % 3 === 0) put(x - 36, z + 8, rnd() * 6, () => desert.waterTanker(k));
     });
     PENS.forEach(([x, z], i) => {

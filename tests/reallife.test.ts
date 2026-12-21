@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { Traffic } from "../src/world/traffic/Traffic";
 import { CAR_SPOTS, clearCars } from "../src/world/env/carSpots";
@@ -12,6 +12,10 @@ import { decodeBuildings, drawArrays } from "../src/world/real/blocks";
 import { packRoads, unpackRoads } from "../src/world/real/blocksBuilder";
 import { TILE, tileOf, toWorld } from "../src/world/real/geo";
 import type { RealIndex, RealTile } from "../src/world/real/types";
+import { useModelCars } from "./helpers/modelCars";
+
+// (the traffic is the catalog's vehicles: their models read as the game reads them)
+beforeAll(() => useModelCars(), 60_000);
 
 /**
  * Real-size Kuwait's life (src/world/real/life/): the traffic on the streamed tiles' lane graph,

@@ -7,7 +7,7 @@ import * as shops from "../../kit/lib/commerce";
 import * as industry from "../../kit/lib/industry";
 import * as marks from "../../kit/lib/landmarks";
 import { companyHouse, type Sink } from "../../kit/lib/heritage";
-import { parked, VEHICLES } from "../../traffic/vehicles";
+import { parked } from "../../traffic/vehicles";
 import type { Road } from "../../traffic/roads";
 import { RoadGrid } from "../../traffic/roadnet";
 import { STOP_LINE, type SignalHead, type SignalPoint } from "../../traffic/signals";
@@ -79,7 +79,6 @@ export class Country {
   private readonly grid: RoadGrid;
   private readonly taken = new Map<string, Lot[]>();
   private readonly streets: Street[] = [];
-  private readonly cars = VEHICLES.filter(v => ["suv", "pickup", "sedan", "van"].includes(v.name));
   /** the room the furniture takes beside the roads, and the road signs, put up last of all (see roadSign) */
   private readonly room = new Clearance();
   private readonly signing: (() => void)[] = [];
@@ -354,11 +353,10 @@ export class Country {
     fuel: (d: number) => { this.hang("browse", -8, -d / 2 + 9.6, Math.PI, 1, 1); },
   };
 
+  /** a parked car (the city's car park mix: catalog.ts's PARKED "car"), picked by a number from `rnd` */
   private car(rnd: () => number): () => void {
-    const r = rnd();
-    const kind = this.cars[r < 0.48 ? 0 : r < 0.66 ? 1 : r < 0.92 ? 2 : 3] ?? this.cars[0]!;
-    const variant = rnd() < 0.55 ? 0 : Math.floor(rnd() * kind.variants);
-    return () => parked(this.kit, kind.name, variant);
+    const seed = Math.floor(rnd() * 2 ** 31);
+    return () => parked(this.kit, "car", seed);
   }
 
   // ---- the roads -----------------------------------------------------------------------------------

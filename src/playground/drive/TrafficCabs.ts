@@ -36,8 +36,8 @@ export const RIGS = {
   phone: { max: 4, near: 30, out: 38 },
 };
 
-/** the traffic's kinds that are drawn as rigs (those with a driver's door and a seat behind it) */
-const RIGGED = new Set(["suv", "pickup", "sedan", "taxi", "cybertruck", "lc300", "qx80", "lx700h"]);
+/** the traffic's kinds that are drawn as rigs: the driveable ones whose model has a driver's door that opens */
+const rigged = (k: VehicleKind) => k.model.door && isDriveable(k.name);
 
 /** a candidate for a rig: which vehicle (`uid`), and how far from the camera, m */
 export interface RigPick { uid: number; d: number }
@@ -204,7 +204,7 @@ export class TrafficCabs implements Jacker {
     const cands: RigPick[] = [];
     const byUid = new Map<number, Seen>();
     for (const s of seen) {
-      if (!RIGGED.has(s.kind.name)) continue;
+      if (!rigged(s.kind)) continue;
       const key = `${s.kind.name}/${s.variant}`, f = this.failed.get(key);
       if (f !== undefined && f > this.clock) continue;
       byUid.set(s.uid, s);
@@ -234,7 +234,7 @@ export class TrafficCabs implements Jacker {
   near(p: THREE.Vector3, heading: number): Seen | null {
     const list: VehicleSpot[] = [], cars: Seen[] = [];
     for (const s of this.o.traffic.near(p.x, p.z, 12)) {
-      if (!RIGGED.has(s.kind.name) || !isDriveable(s.kind.name)) continue;
+      if (!rigged(s.kind)) continue;
       list.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, length: s.kind.length, width: s.kind.width, speed: s.speed });
       cars.push(s);
     }
@@ -329,7 +329,7 @@ export class TrafficCabs implements Jacker {
       try { rig = buildRig(s.kind, s.variant); } catch { this.failed.set(key, this.clock + 8); return false; }
       if (!rig.door) { rig.dispose(); this.failed.set(key, Infinity); return false; }
       rig.root.name = `traffic ${s.kind.name}`;
-      r = { rig, parts: cabinOf(rig, s.kind.name) };
+      r = { rig, parts: cabinOf(rig, s.kind.category) };
     }
     const rig = r.rig;
     rig.door?.open(0);

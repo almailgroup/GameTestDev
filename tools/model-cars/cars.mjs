@@ -87,7 +87,6 @@ export const CARS = [
     door: /SK_Door_FL/,
     steer: { match: /Body_Bones_101_001_MI_Exhaust_02[1-5]/, at: [0.435, 1.24, 0.5], r: 0.24 },
     eyes: [[0.42, 1.62, -0.05], [-0.42, 1.62, -0.05], [0.4, 1.6, -1.0]],
-    budget: { body: 38000, door: 5000, steer: 1600, wheel: 1800, mid: 11000, far: 3500 },
   },
   {
     name: "qx80", uid: "ed9cdb2c7fc04459bd51e316b7928fb5", title: "2021 Infiniti QX80", author: "Ddiaz Design", user: "ddiaz-design",
@@ -149,7 +148,6 @@ export const CARS = [
     door: /Mesh_(116|117|118|119|120|121|122|69|161|162|163|164|165|166|167|168|169|170|171|172|77|78|79)(?!\d)|L_Greed_Speaker/,
     steer: { match: /Mesh_9[67]_|leather_black_little_details|stitch_steering|steering_stich|mesh_20_|mesh_20_1_|black_plain|toggle_button|Plane_words_black|srs_plan|chrome_blured_interior|mesh_12_1_/, at: [0.44, 1.231, 0.584], r: 0.22, tilt: 0.45, depth: [-0.05, 0.1] },
     eyes: [[0.44, 1.52, -0.15], [-0.44, 1.52, -0.15], [0.44, 1.5, -1.15]],
-    budget: { body: 38000, door: 5000, steer: 1600, wheel: 1800, mid: 11000, far: 3500 },
   },
   {
     name: "lx700h", uid: "1dd2df7c68e74ca3a3ea83fb6c4bd1a2", title: "2025 Lexus LX700h", author: "Ddiaz Design", user: "ddiaz-design",
@@ -210,6 +208,61 @@ export const CARS = [
     door: /DOORLQ_(001|007|011|012|014)_|DOORLQ_DOORLQ_|DOORBA_1_002_|HSJ_CQ_1_|_67610_6AD90_47_/,
     steer: { match: /IMP_003_/, at: [0.441, 1.163, 0.44], r: 0.21, tilt: 0.42, depth: [-0.045, 0.1] },
     eyes: [[0.44, 1.47, -0.25], [-0.44, 1.47, -0.25], [0.42, 1.45, -1.1]],
-    budget: { body: 38000, door: 5000, steer: 1600, wheel: 1800, mid: 11000, far: 3500 },
   },
 ];
+
+/**
+ * The automatic build's overrides for some of the added models (what the automatic one can't tell:
+ * a badge that's a loose piece among others of its material), by the model's uid.
+ */
+const TWEAKS = {
+  // the G-class: the star in the grille and the little one on the bonnet's nose
+  f583b5bfc17346c08573dc4f1edebefe: {
+    logos: [
+      { match: /./, box: [-0.17, 0.17, 0.7, 1.02, 2.15, 2.45] },
+      { match: /./, box: [-0.06, 0.06, 1.05, 1.22, 1.95, 2.25] },
+    ],
+  },
+  // the Land Cruiser 250: the maker's name across the grille, and the badges and lettering on the tailgate
+  b53e78d5e3474474a788e7ef4deccda0: {
+    drop: /53101_60N60_04_shell/,
+    logos: [{ match: /\|(metal|chrome)$/, box: [-0.45, 0.7, 1.1, 1.25, -2.47, -2.33] }],
+  },
+  // the Raptor R: the maker's name in the grille and across the tailgate (its own material)
+  "91aedf1119724f3396dcfe87686545c1": { drop: /Grille_F/ },
+  // the RAV4: the badges front and back, and the maker's name lit on the dashboard's screen
+  ed155ad0cb7d447085a519eaff9aa2df: {
+    logos: [
+      { match: /./, box: [-0.1, 0.1, 0.79, 0.95, 2.25, 2.33] },
+      { match: /./, box: [-0.07, 0.07, 1.06, 1.16, -2.28, -2.22] },
+      { match: /./, box: [-0.14, 0.12, 1.09, 1.24, 0.59, 0.64] },
+    ],
+  },
+  // the Escalade: the crests front and back, and a trim on each back pillar printed from the wrong
+  // part of its picture (white)
+  "54a2bdd83bb048fb8ef5b539c1b82346": {
+    logos: [
+      { match: /./, box: [-0.16, 0.14, 0.99, 1.14, 2.63, 2.71] },
+      { match: /./, box: [-0.16, 0.13, 1.27, 1.41, -2.61, -2.53] },
+      { match: /combined_texture_maps_004/, box: [0.65, 1.0, 1.38, 1.92, -1.55, -0.9] },
+      { match: /combined_texture_maps_004/, box: [-1.0, -0.65, 1.38, 1.92, -1.55, -0.9] },
+    ],
+  },
+  // the Silverado: the bow ties on the grille and the tailgate
+  "652324cc8a974d3a9869ce2b0f3beaaa": {
+    logos: [
+      { match: /./, box: [-0.18, 0.18, 0.98, 1.11, 2.86, 2.94] },
+      { match: /./, box: [-0.14, 0.14, 1.26, 1.36, -2.92, -2.83] },
+    ],
+  },
+  // the 2009 F-150: the ovals on the grille and the tailgate
+  "04bf160284ff4eb89f937954d6a859fd": {
+    logos: [
+      { match: /./, box: [-0.12, 0.12, 0.88, 0.98, 2.84, 2.9] },
+      { match: /./, box: [-0.14, 0.14, 0.92, 1.06, -2.89, -2.81] },
+    ],
+  },
+};
+
+/** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */
+export const HAND = { ...Object.fromEntries(CARS.map(c => [c.uid, c])), ...TWEAKS };

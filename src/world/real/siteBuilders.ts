@@ -22,6 +22,7 @@ import type { Life } from "../kit/lib/places";
 import { SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
+import { parked } from "../traffic/vehicles";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -127,7 +128,7 @@ function camp(seed: number, i: number): Builder {
   return (k, c) => {
     desert.camp(k, 50, 40, seed);
     const rnd = rng(seed * 7 + 1);
-    for (let j = 0; j < 3; j++) about(k, c, 34 + j * 3, (rnd() - 0.5) * 30, rnd() * 6, () => (rnd() < 0.5 ? desert.quadBike(k, ["#c8102e", "#f2c62a", "#1d6fb8", "#2f8f4e"][j % 4]!) : desert.buggy(k, ["#f28c28", "#1d6fb8", "#c8102e"][j % 3]!)));
+    for (let j = 0; j < 3; j++) about(k, c, 34 + j * 3, (rnd() - 0.5) * 30, rnd() * 6, () => { rnd(); parked(k, "desert"); });
     if (i % 3 === 0) about(k, c, -36, 8, rnd() * 6, () => desert.waterTanker(k));
   };
 }

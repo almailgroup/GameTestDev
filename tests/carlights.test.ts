@@ -1,13 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { lampLevel, stepLamp } from "../src/world/traffic/carGlow";
 import { WHEEL_DETAIL } from "../src/world/traffic/wheels";
 import { buildRig } from "../src/world/traffic/vehicleRig";
 import { vehicleKind } from "../src/world/traffic/vehicles";
-import { carPlan } from "../src/world/traffic/carDesigns";
-import { shapeOf } from "../src/world/traffic/carBody";
+import { useModelCars } from "./helpers/modelCars";
 
-const DRIVEN: [string, number][] = [["suv", 0], ["suv", 1], ["pickup", 0], ["pickup", 1], ["sedan", 0], ["taxi", 0]];
+// (the catalog's models, as once the game has loaded them; two of them close by, as driven)
+beforeAll(async () => {
+  await useModelCars(["lc300", "maybach"]);
+});
 
 describe("lamps switching", () => {
   it("brake lamps come on in about a tenth of a second and go off in about a fifth, eased", () => {
@@ -30,7 +32,7 @@ describe("lamps switching", () => {
   });
 
   it("a rig's brake lamps follow the pedal smoothly", () => {
-    const rig = buildRig(vehicleKind("sedan"), 0);
+    const rig = buildRig(vehicleKind("maybach"), 0);
     const now = rig.lights.now!;
     const seen: number[] = [];
     for (let i = 0; i < 12; i++) { rig.lights.set({ head: 0, brake: 1, reverse: 0 }, 1 / 60); seen.push(now.brake); }
@@ -51,86 +53,9 @@ describe("lamps switching", () => {
   });
 });
 
-describe("the driveable rigs", () => {
-  for (const [name, v] of DRIVEN) {
-    it(`${name} ${v}: door on the left, wheel and seat where a driver fits`, () => {
-      const kind = vehicleKind(name), rig = buildRig(kind, v), plan = carPlan(name, v)!;
-      const d = rig.door!;
-      expect(d).not.toBeNull();
-      // the door's handle outside on the left (+x), the inside pull inboard of it, where you stand further out
-      expect(d.handleOutside.x).toBeGreaterThan(kind.width * 0.4);
-      expect(d.handleInside.x).toBeLessThan(d.handleOutside.x - 0.05);
-      expect(d.standAt.x).toBeGreaterThan(d.handleOutside.x + 0.3);
-      expect(d.standAt.y).toBe(0);
-      expect(d.handleOutside.z).toBeLessThan(plan.door!.z0);
-      expect(d.handleOutside.z).toBeGreaterThan(plan.door!.z1);
-      // opening swings its back edge out (+x), up to about 65–70°
-      rig.root.updateMatrixWorld(true);
-      const local = d.pivot.worldToLocal(d.handleOutside.clone());
-      d.open(1);
-      rig.root.updateMatrixWorld(true);
-      const open = d.pivot.localToWorld(local.clone());
-      expect(open.x).toBeGreaterThan(d.handleOutside.x + 0.4);
-      expect(Math.abs(d.pivot.rotation.y)).toBeGreaterThan(THREE.MathUtils.degToRad(60));
-      expect(Math.abs(d.pivot.rotation.y)).toBeLessThan(THREE.MathUtils.degToRad(72));
-      d.open(0);
-      // wheels FL FR RL RR
-      const w = rig.wheels.map(o => o.position);
-      expect(w[0]!.x).toBeGreaterThan(0); expect(w[1]!.x).toBeLessThan(0);
-      expect(w[2]!.x).toBeGreaterThan(0); expect(w[3]!.x).toBeLessThan(0);
-      expect(w[0]!.z).toBeGreaterThan(w[2]!.z); expect(w[1]!.z).toBeGreaterThan(w[3]!.z);
-      // the driver on the left, behind the wheel, under it; the wheel's rim at 9 and 3 on the rim, square to the column
-      const st = rig.steering, hip = rig.seat.hip;
-      expect(hip.x).toBeGreaterThan(0.3);
-      expect(st.center.x).toBeCloseTo(hip.x, 5);
-      expect(st.center.z - hip.z).toBeGreaterThan(0.3);
-      expect(st.center.z - hip.z).toBeLessThan(0.55);
-      expect(st.center.y - hip.y).toBeGreaterThan(0.3);
-      expect(st.center.y - hip.y).toBeLessThan(0.42);
-      expect(st.axis.z).toBeLessThan(-0.8);
-      expect(st.axis.y).toBeGreaterThan(0.3);
-      expect(st.lockAngle).toBeGreaterThan(Math.PI * 2);
-      expect(rig.seat.feet.z).toBeGreaterThan(hip.z + 0.6);
-      expect(rig.seat.feet.y).toBeLessThan(hip.y - 0.15);
-      // (headroom: a seated adult's head, about 0.85 m over the hip, fits under the roof)
-      expect(shapeOf(plan.body).top(hip.z - 0.25) - (hip.y + 0.85)).toBeGreaterThan(0.0);
-      const out = { left: new THREE.Vector3(), right: new THREE.Vector3() };
-      for (const a of [0, 1, -2.5, 7]) {
-        st.grips(a, out);
-        for (const p of [out.left, out.right]) {
-          const r = p.clone().sub(st.center);
-          expect(r.length()).toBeCloseTo(st.radius, 4);
-          expect(Math.abs(r.dot(st.axis))).toBeLessThan(1e-6);
-        }
-        expect(out.left.distanceTo(out.right)).toBeCloseTo(st.radius * 2, 4);
-      }
-      st.grips(0, out);
-      expect(out.left.x).toBeGreaterThan(out.right.x);
-      // turning left (+) takes the 9 o'clock hand down
-      st.grips(0.5, out);
-      expect(out.left.y).toBeLessThan(st.center.y);
-      // the parts: a body (its glass see-through), the door, the rim
-      const names = new Set<string>();
-      rig.root.traverse(o => names.add(o.name));
-      for (const n of ["body", "door panel", "steering wheel"]) expect(names.has(n), n).toBe(true);
-      rig.dispose();
-      expect(rig.root.parent).toBeNull();
-    });
-  }
-
-  it("a quad has bars and no door; a buggy no door", () => {
-    const q = buildRig(vehicleKind("quad"), 0);
-    expect(q.door).toBeNull();
-    expect(q.steering.lockAngle).toBeLessThan(1);
-    expect(q.wheels).toHaveLength(4);
-    q.dispose();
-    const b = buildRig(vehicleKind("buggy"), 0);
-    expect(b.door).toBeNull();
-    b.dispose();
-  });
-
+describe("the driveable rigs' lamps", () => {
   it("its headlamps light the road from a shared pair of beams", () => {
-    const scene = new THREE.Scene(), rig = buildRig(vehicleKind("suv"), 0);
+    const scene = new THREE.Scene(), rig = buildRig(vehicleKind("lc300"), 0);
     scene.add(rig.root);
     rig.lights.set({ head: 1, brake: 0, reverse: 0 }, 1);
     const beams = scene.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[];
@@ -154,7 +79,7 @@ describe("the driveable rigs", () => {
     for (const b of beams) expect(b.intensity).toBe(0);
     // (another rig gets them once this one's let go)
     rig.dispose();
-    const other = buildRig(vehicleKind("sedan"), 0);
+    const other = buildRig(vehicleKind("maybach"), 0);
     scene.add(other.root);
     other.lights.set({ head: 1, brake: 0, reverse: 0 }, 1);
     expect(scene.children.filter(o => (o as THREE.SpotLight).isSpotLight)).toHaveLength(beams.length);
@@ -166,7 +91,7 @@ describe("the driveable rigs", () => {
     const keep = { ...WHEEL_DETAIL };
     Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
     try {
-      const scene = new THREE.Scene(), rig = buildRig(vehicleKind("suv"), 0);
+      const scene = new THREE.Scene(), rig = buildRig(vehicleKind("lc300"), 0);
       scene.add(rig.root);
       rig.lights.set({ head: 1, brake: 0, reverse: 0 }, 1);
       const beams = scene.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[];

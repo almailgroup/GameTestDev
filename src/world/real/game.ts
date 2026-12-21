@@ -31,8 +31,7 @@ import { createSkyTools } from "../../playground/ui/skytools";
 import { FogSetting } from "../env/fogSetting";
 import { createSoundTools } from "../../playground/ui/soundtools";
 import { Drive } from "../../playground/drive/Drive";
-import { loadCybertruck } from "../traffic/cybertruck";
-import { loadModelCars } from "../traffic/modelCars";
+import { modelsLoaded } from "../traffic/modelCars";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
@@ -270,8 +269,8 @@ export async function startReal(s: Shared): Promise<void> {
     near: quality.mobile ? 650 : 900, mid: quality.mobile ? 1600 : 2400,
   }, sites);
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
-  // (the full-size SUVs made from real models: in the traffic, parked about, and by the start)
-  void loadModelCars();
+  // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
+  void modelsLoaded();
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   /** what the life costs a frame, ms (smoothed; `max` the worst lately) */
   const lifeMs = { traffic: 0, people: 0, crowd: 0, tiles: 0, max: 0, peak: { traffic: 0, cabs: 0, people: 0, tiles: 0, parked: 0, crowd: 0 } };
@@ -335,7 +334,6 @@ export async function startReal(s: Shared): Promise<void> {
   phone.ui.hour = () => env.timeOfDay;
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
-  void loadCybertruck();
 
   // the stats of the streaming, in the corner
   const readout = document.createElement("div");
@@ -406,8 +404,8 @@ export async function startReal(s: Shared): Promise<void> {
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
   });
-  // a 4×4 beside you to start with
-  drive.summon("suv");
+  // an SUV beside you to start with (once the vehicles' models are in)
+  void modelsLoaded().then(() => drive.summon("suv"));
 
   // the Failaka ferry: a boat waiting at each end (Ras Salmiya, Failaka's pier), boarded at the pier's end (E, or Y)
   const piers = [...realSites.piers.values()];

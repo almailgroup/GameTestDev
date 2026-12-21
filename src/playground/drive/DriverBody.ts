@@ -110,7 +110,7 @@ export function cabinOf(rig: VehicleRig, kind: string): CabinParts {
     const inv = m0.clone().invert();
     handleOut = hOut.clone().applyMatrix4(inv);
     gripIn = new THREE.Vector3(...d0.gripIn).applyMatrix4(inv);
-  } else if (kind === "quad") {
+  } else if (kind === "motorbike") {
     cabin = { style: "straddle", side: hip[0] + 0.34, hip, feet, sill: hip[1] + 0.05, top: Infinity, roof, rests: 0.27 };
   } else {
     cabin = { style: "climb", side: Math.max(hip[0] + 0.3, body.max.x - 0.04), hip, feet, sill: Math.min(hip[1] + 0.05, Math.max(feet[1] + 0.25, 0.5)), top: Infinity, roof };

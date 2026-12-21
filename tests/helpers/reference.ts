@@ -24,12 +24,8 @@ const ZETA: [number, number] = [0.25, 0.5];
 
 export const CLASSES: RefClass[] = [
   { key: "suv-0", name: "suv", variant: 0, label: "Full-size SUV", hz: ROAD_HZ, roll: [4, 8], rollNote: "SUV", zeta: ZETA },
-  { key: "suv-1", name: "suv", variant: 1, label: "Old SUV", hz: ROAD_HZ, roll: [4, 8], rollNote: "SUV", zeta: ZETA },
   { key: "pickup-0", name: "pickup", variant: 0, label: "Crew-cab pickup", hz: [1.0, 1.7], roll: [4, 8], rollNote: "SUV (nearest)", zeta: ZETA },
-  { key: "pickup-1", name: "pickup", variant: 1, label: "Work pickup", hz: [1.0, 1.7], roll: [4, 8], rollNote: "SUV (nearest)", zeta: ZETA },
   { key: "sedan-0", name: "sedan", variant: 0, label: "Saloon / taxi", hz: ROAD_HZ, roll: [3, 6], rollNote: "passenger car", zeta: ZETA },
-  { key: "quad-0", name: "quad", variant: 0, label: "Quad (ATV)", hz: [1.2, 2.0], roll: [4, 8], rollNote: "SUV (nearest)", zeta: ZETA },
-  { key: "buggy-0", name: "buggy", variant: 0, label: "Dune buggy (long travel)", hz: [1.0, 1.5], roll: [4, 8], rollNote: "SUV (nearest)", zeta: ZETA },
 ];
 
 /** anti-dive / anti-lift of road suspensions: 0 … about 50 % (Altair MotionView notes; US 6,945,541) */

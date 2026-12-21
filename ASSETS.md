@@ -93,61 +93,73 @@ impostor (pictures of the model baked when the game starts, on crossed cards).
 
 ## Vehicles (`public/assets/vehicles/`)
 
-`cybertruck.glb`: "Tesla Cybertruck" by Lexyc16, downloaded from Sketchfab, licensed under
-**CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>): credit is required, and it's given
-in [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md) (and in the README).
-About 8,000 triangles, no textures.
+Every vehicle the game draws (the traffic, the parked cars, the ones you drive) is made from a model
+published on Sketchfab and listed in the **vehicle catalog**, `src/world/traffic/catalog.json`: its
+files, its credit and licence, its kind (`category`: suv, luxury_suv, pickup, sedan, hatchback,
+coupe, van, taxi, bus, truck, motorbike), how common it is in its kind (`weight`), whether the traffic
+may paint it other colours (`recolour`), the real vehicle's numbers (power, torque, mass, wheelbase,
+gearbox, 0–100 km/h, top speed, which wheels drive, its suspension's kind) and what the build
+measured (size, wheels, the steering wheel, whether the driver's door opens). Nothing in the game
+names a model: the traffic picks a kind by the road's mix (`MIX` in `src/world/traffic/catalog.ts`:
+buses and lorries only on main roads and highways; a kind with no model gives its share to the
+others), then a model of that kind by weight; the car parks, camps and yards ask for a kind or a mix.
+The game calls each by its kind ("full-size SUV"), never its maker's name.
 
-What we changed: the model scaled to the real truck's length (5.68 m; its wheelbase then comes out
-at 3.67 m, 3.6 % short of the real 3.81), turned into the game's vehicle frame (front +z, wheels on
-y = 0, +x the left) and centred; its meshes joined by material into named parts (steel, glass,
-gloss, trim, front lamps, rear lamps, tyre, rim), one wheel kept (the four are the same) in its own
-frame, with where the four go written in the file; meshopt-compressed (407 KB to 48 KB). In the game
-(`src/world/traffic/cybertruck.ts`) the driver's door is cut out of the body by its panel seams and
-hinged, the opening lined, and a cabin built inside (seats, dashboard, the squared-off wheel).
+The licences: each model's is in the catalog and in
+[`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md) (written from the catalog,
+with the credit line and what was changed). **Most are CC BY-NC-SA 4.0 or CC BY-NC 4.0:
+non-commercial use only.** If the game is ever sold, carries ads or earns money any other way, they
+have to come out. Our changed copies of the ShareAlike ones are shared under the same licence.
+Several of these models are described by their author as based on game models (Need for Speed and
+others); their Sketchfab licence is what we rely on.
 
-### Rebuilding it
+### Each vehicle's files
 
-1. Download the model's GLB from its Sketchfab page (a Sketchfab account is needed) into a folder,
-   named `f12e67159f75486bb21213e573520612.glb`. Never commit the raw download.
-2. From the repository root, run `node tools/build-vehicles.mjs /path/to/that/folder`.
+- `<id>.glb`: what you drive and the few close by: the model's own materials and pictures (WebP,
+  at most 2048 px; the badges printed in them painted over), the glass see-through, the whole cabin;
+  pieces `near.body` (up to about 200,000 triangles), `near.door` (the driver's door, if the model's
+  is a piece of its own: otherwise you get in without opening one), `near.steer` (the steering wheel,
+  if found: otherwise one is drawn), `near.wheel` (the front left wheel, used for all four). Its
+  materials say which are glass, paint and lamps (and which lamp: head, running, tail, brake,
+  reversing, indicators), so the game lights and repaints them.
+- `<id>.phone.glb`: the same for phones, about 60,000 triangles and 512 px pictures.
+- `<id>.lods.glb`: the traffic's and the car parks': three bodies coloured by corner, about 30,000,
+  10,000 and 3,000 triangles (each face told what it is: paint, glass, chrome, lamps), loaded first
+  (a few hundred KB each). A model's car isn't drawn anywhere until this file is in.
 
-### The full-size SUVs (`lc300.glb`, `qx80.glb`, `lx700h.glb`): non-commercial only
+The Cybertruck (`cybertruck.glb`, CC BY 4.0, by Lexyc16) is built by its own tool,
+`tools/build-vehicles.mjs`: it has no cabin, so the game cuts its door out and builds one inside it
+(`src/world/traffic/cybertruck.ts`).
 
-Made from three models by [Ddiaz Design](https://sketchfab.com/ddiaz-design) on Sketchfab, each
-licensed under **CC BY-NC-SA 4.0** (<https://creativecommons.org/licenses/by-nc-sa/4.0/>):
-**non-commercial use only**, credit required, and what's made from them shared under the same
-licence. Our modified copies (these three files) are shared under CC BY-NC-SA 4.0. If the game is
-ever sold, carries ads or earns money any other way, they have to come out. The credit lines are in
-[`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md) and the README.
+### Adding a vehicle
 
-- `lc300.glb`: "2022 Toyota Land Cruiser 300 VX.R" (<https://sketchfab.com/3d-models/3dfcd7904cdb4e52afa3ce59fa59e1a5>)
-- `qx80.glb`: "2021 Infiniti QX80" (<https://sketchfab.com/3d-models/ed9cdb2c7fc04459bd51e316b7928fb5>)
-- `lx700h.glb`: "2025 Lexus LX700h" (<https://sketchfab.com/3d-models/1dd2df7c68e74ca3a3ea83fb6c4bd1a2>)
+1. Find a model on Sketchfab whose licence lets a changed copy be shared (CC0, CC BY, CC BY-SA,
+   CC BY-NC, CC BY-NC-SA; not Sketchfab's Standard or Editorial, and not NoDerivatives: the tool
+   refuses those).
+2. Put your Sketchfab API token in the `SKETCHFAB_TOKEN` environment variable (never in a file:
+   `export SKETCHFAB_TOKEN=...` in your shell), then from the repository root run
 
-What we changed (`tools/build-model-cars.mjs`, the rules for each model's parts in
-`tools/model-cars/cars.mjs`): each model scaled to the real car's length and put in the game's
-vehicle frame; the makers' badges, logos and lettering taken out (their own meshes, and the loose
-pieces of chrome in boxes round the grille's, the tailgate's, the steering wheel's and the wheels'
-badges; one badge surround that's part of the grille made plain black); the models' pictures not
-used at all (every corner coloured from its material, and the cabin's colours sampled from its
-pictures), so no logo printed in a picture is shown; the engine, suspension, brakes and every face
-not seen from outside or from the seats left out; each face told what it is for the game's car
-material (paint, glass, chrome, the cabin, and the lamps: two headlamps, running lights, tail and
-brake lamps, reversing lamps, indicators); the driver's door, one wheel (the front left, in its own
-frame) and the steering wheel (in its own frame) made separate; simplified with meshoptimizer to
-about 38,000 triangles for the near body (plus 5,000 for the door, 1,600 the steering wheel and 1,800
-a wheel), about 11,000 and 3,500 for the cheaper bodies further off; meshopt-compressed: about
-510 KB, 470 KB and 680 KB (from 17.7, 30.8 and 17.5 MB). In the game (`src/world/traffic/modelCars.ts`)
-the door hinges at its front edge, the driver sits on the left with hands on the wheel, made-up
-number plates go on, and the traffic and car parks use the same file's three levels.
+   ```
+   node tools/build-model-cars.mjs add <the model's Sketchfab link or uid> [--category suv] [--id name] [--weight 1]
+   ```
 
-### Rebuilding them
+   It reads the model's page (name, tags, categories, description, licence, author), downloads it
+   (cached in `~/.cache/model-cars/`, never committed), finds its parts (wheels: four round pieces
+   at the corners; the steering wheel: a ring in front of the driver's seat; the driver's door: the
+   front left one, if it's a piece of its own; glass, paint and lamps by their materials, colours and
+   places), puts it in the game's frame at its real length, takes the badges out, works out its kind
+   from its page's words and its shape (its length and height, how many wheels, the roof's line: a
+   pickup's cab and open bed, a van's long flat roof), looks its real numbers up (the table in
+   `tools/model-cars/specs.mjs`; a kind's typical ones if it doesn't know the model), writes the
+   three files and adds it to the catalog and to CREDITS.md. `--category` overrides the kind it
+   works out. A model already downloaded: `add --file model.glb --meta page.json` (the page's JSON
+   from `https://api.sketchfab.com/v3/models/<uid>`).
+3. Look at it: `cars.html?kind=<id>&rig=1` (`&az=150` turns round it, `&in=1` sits in the driver's
+   seat). A badge it missed: add a box for it in `tools/model-cars/cars.mjs` (`TWEAKS`, by the
+   model's uid) and run `node tools/build-model-cars.mjs rebuild <id> --raw <folder of downloads>`.
 
-1. Download each model's GLB from its Sketchfab page (a Sketchfab account is needed) into one
-   folder, named `<uid>.glb` (the uids above). Never commit the raw downloads.
-2. From the repository root, run `node tools/build-model-cars.mjs /path/to/that/folder` (add names,
-   e.g. `qx80`, to rebuild only those).
+Other commands: `rebuild [ids]` builds the catalog's models again from their downloads,
+`classify --meta page.json` says what kind a page reads as, `credits` writes CREDITS.md again.
 
 ## Road signs (`public/assets/signs/`)
 

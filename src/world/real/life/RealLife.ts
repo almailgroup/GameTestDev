@@ -23,6 +23,7 @@ import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { Road } from "../../traffic/roads";
 import { SignalLamps } from "../../traffic/SignalLamps";
 import type { Traffic } from "../../traffic/Traffic";
+import { parkedKind } from "../../traffic/vehicles";
 import type { LampLayer } from "../RealWorld";
 import type { BlockSpots } from "../blocks";
 import { H, hash, styleOf } from "../streets/style";
@@ -308,7 +309,7 @@ export class RealLife {
     l.spots = spots;
     l.owner = owner;
     if (this.o.parked !== false) {
-      for (const c of spots.cars) { const spot = carAt(c, owner); parkCar(spot); l.cars.push(spot); }
+      for (const c of spots.cars) { const spot = carAt(c, owner); if (!spot) continue; parkCar(spot); l.cars.push(spot); }
       l.parked = l.cars.length;
     }
     l.places = spots.people;
@@ -358,12 +359,10 @@ export class RealLife {
   }
 }
 
-/** what's parked at a spot: mostly white 4×4s (some the full-size ones made from real models), then saloons, pickups, vans */
-export function carAt(c: { x: number; y: number; z: number; yaw: number; where: string }, owner: THREE.Object3D | null): CarSpot {
+/** what's parked at a spot (a home's drive, a car park): the city's parked mix (catalog.ts's PARKED "car"), by where it is; null if the catalog has none */
+export function carAt(c: { x: number; y: number; z: number; yaw: number; where: string }, owner: THREE.Object3D | null): CarSpot | null {
   const r = (n: number) => hash(Math.round(c.x * 10) * 73856093 ^ Math.round(c.z * 10) * 19349663 ^ n);
-  const q = r(1);
-  const kind = q < 0.07 ? "lc300" : q < 0.1 ? "qx80" : q < 0.13 ? "lx700h" : q < 0.5 ? "suv" : q < 0.74 ? "sedan" : q < (c.where === "home" ? 0.93 : 0.9) ? "pickup" : "van";
-  const v = r(2) < 0.55 ? 0 : Math.floor(r(3) * (kind === "sedan" ? 5 : kind === "van" ? 3 : 6));
-  const variant = kind === "lc300" || kind === "qx80" || kind === "lx700h" ? Math.min(v, 3) : v;
-  return { kind, variant, empty: false, paint: null, bare: false, x: c.x, y: c.y, z: c.z, yaw: c.yaw + (r(4) - 0.5) * 0.05, owner };
+  const p = parkedKind("car", Math.floor(r(1) * 2 ** 31));
+  if (!p) return null;
+  return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: c.x, y: c.y, z: c.z, yaw: c.yaw + (r(4) - 0.5) * 0.05, owner };
 }

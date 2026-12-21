@@ -1,19 +1,26 @@
 /**
- * How each driveable vehicle is put together for driving: its weight, its wheels (where the model
- * has them), its engine and gearing, how far its steering turns, where the driver sits and which
- * way they get out. Taken from the shapes in world/traffic/vehicles.ts, so the physics wheels sit
- * where the drawn ones are.
+ * How each driveable vehicle is put together for driving: its weight, its wheels (where its model
+ * has them), its engine and gearing, how far its steering turns, where the driver sits. Worked out
+ * from the catalog (world/traffic/catalog.json: each model's real vehicle's numbers, its measured
+ * size and wheels), so the physics wheels sit where the drawn ones are; or, asked for a category
+ * ("suv", "pickup", "sedan"), that kind's typical one (tests, and playtests that want any).
  *
  * Every vehicle's own frame is the model's: front towards +z, wheels on y = 0, +x on its left.
  * No three.js and no physics in here (tested on its own).
  */
 
-/** The vehicles the player can drive (the names in world/traffic/vehicles.ts). */
-export const DRIVEABLE = ["suv", "pickup", "sedan", "taxi", "quad", "buggy", "cybertruck", "lc300", "qx80", "lx700h"] as const;
-export type DriveableName = (typeof DRIVEABLE)[number];
+import { MODELS, catalogModel, bodyWidth, type CatalogModel } from "../../world/traffic/catalog";
 
-export function isDriveable(name: string): name is DriveableName {
-  return (DRIVEABLE as readonly string[]).includes(name);
+/** the categories that stand for their typical vehicle */
+const TYPICAL_NAMES = ["suv", "pickup", "sedan", "taxi"] as const;
+
+/** The vehicles the player can drive: every model in the catalog but the motorbikes (catalog ids). */
+export const DRIVEABLE: readonly string[] = MODELS.filter(m => m.category !== "motorbike").map(m => m.id);
+export type DriveableName = string;
+
+/** Can this be driven (a catalog id, or one of the categories that stand for their typical vehicle)? */
+export function isDriveable(name: string): boolean {
+  return DRIVEABLE.includes(name) || (TYPICAL_NAMES as readonly string[]).includes(name);
 }
 
 import { axle, rollAxisHeight, setBars, G, compressionFor, type Axle, type AxleData } from "./suspension";
@@ -89,7 +96,7 @@ export interface DriveSpec {
   rolling: number;
   /** where the driver sits (in its own frame), m: what the world sees as "the player" while driving */
   seat: [number, number, number];
-  /** open to the air (quad, buggy): the rider shows */
+  /** open to the air: the rider shows (none of the catalog's now) */
   open: boolean;
   /** how far behind it, and how high, the chase camera sits (m) */
   chase: { distance: number; height: number };
@@ -106,8 +113,7 @@ function axles(zf: number, zb: number, radius: number, half: number, width = 0.2
 
 /** a petrol engine's torque over its revs: strong from low down, falling off towards the red line */
 const PETROL: [number, number][] = [[0, 0.62], [0.15, 0.78], [0.33, 0.95], [0.5, 1], [0.7, 0.97], [0.88, 0.86], [1, 0.72]];
-/** a small engine that likes revs (the quad's, the buggy's), and a big lazy one (the 4×4s') */
-const REVVY: [number, number][] = [[0, 0.5], [0.2, 0.7], [0.45, 0.92], [0.7, 1], [0.88, 0.96], [1, 0.82]];
+/** a big lazy one (an old 4×4's, a diesel's): its torque low down */
 const LAZY: [number, number][] = [[0, 0.7], [0.12, 0.85], [0.3, 1], [0.55, 1], [0.75, 0.92], [0.9, 0.8], [1, 0.68]];
 /**
  * a modern twin-turbo engine (the Land Cruiser 300's 3.5 L V6, the LX700h's): its whole torque from
@@ -118,6 +124,8 @@ const TURBO: [number, number][] = [[0, 0.42], [0.13, 0.6], [0.25, 0.86], [0.33, 
 const BIG_V8: [number, number][] = [[0, 0.66], [0.15, 0.8], [0.35, 0.92], [0.6, 1], [0.75, 0.97], [0.9, 0.88], [1, 0.78]];
 /** the LX700h's hybrid: the twin-turbo V6 with its electric motor's push filling in below the turbos' boost */
 const HYBRID: [number, number][] = [[0, 0.72], [0.13, 0.84], [0.25, 0.96], [0.33, 1], [0.6, 1], [0.75, 0.9], [0.87, 0.8], [1, 0.64]];
+/** a supercharged V8 (the Hellcat's, the TRX's, the Raptor R's): strong from just off idle to the red line */
+const SUPERCHARGED: [number, number][] = [[0, 0.62], [0.12, 0.78], [0.25, 0.9], [0.45, 1], [0.7, 0.98], [0.88, 0.9], [1, 0.8]];
 /** an electric motor: all its torque from a standstill to its base speed, then its power held (the torque falling as 1 / revs) */
 const ELECTRIC: [number, number][] = [[0, 1], [0.4, 1], [0.53, 0.755], [0.68, 0.588], [0.8, 0.5], [1, 0.4]];
 
@@ -142,12 +150,6 @@ const SUV_IRS: Springs = {
   rear: { ...COIL, hz: 1.3, unsprung: 70, droop: 0.1, bump: 0.1, stop: 0.05, stopForce: 3.5, rise: 1.1, riseAt: 0.05, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.15, anti: 0.3, tyre: 300e3, tyreTravel: 0.07 },
   roll: 5.5,
 };
-/** an old one (Land Cruiser 80, Patrol Y60): live axles on coils at both ends, softer, more travel, more roll */
-const OLD_SUV: Springs = {
-  front: { ...COIL, springBase: 0.66, hz: 1.1, unsprung: 95, droop: 0.12, bump: 0.1, stop: 0.05, stopForce: 3.5, rise: 1.1, riseAt: 0.05, bumpZeta: 0.27, reboundZeta: 0.56, rc: 0.36, anti: 0.2, tyre: 270e3, tyreTravel: 0.08 },
-  rear: { ...COIL, springBase: 0.68, hz: 1.25, unsprung: 95, droop: 0.115, bump: 0.12, stop: 0.05, stopForce: 3.5, rise: 1.2, riseAt: 0.05, bumpZeta: 0.27, reboundZeta: 0.56, rc: 0.45, anti: 0.35, tyre: 270e3, tyreTravel: 0.08 },
-  roll: 6.5,
-};
 /**
  * a pickup's back: a live axle on leaf springs made for a load. Empty, it rides stiff (a higher
  * frequency); its helper leaves come in as it's squashed (two-stage, about 2.3× the rate:
@@ -161,17 +163,32 @@ const CREW_PICKUP: Springs = {
   rear: { ...LEAF, hz: 1.45, unsprung: 105, droop: 0.08, bump: 0.12, rise: 2.35, riseAt: 0.04, friction: 0.04, tyre: 320e3 },
   roll: 6,
 };
-/** a single-cab work pickup (Hilux 2WD): lighter, so its leaves (made for a tonne) ride stiffer still */
-const WORK_PICKUP: Springs = {
-  front: { ...COIL, hz: 1.25, unsprung: 50, droop: 0.09, bump: 0.085, stop: 0.04, stopForce: 3.5, bumpZeta: 0.29, reboundZeta: 0.6, rc: 0.12, anti: 0.2, tyre: 260e3, tyreTravel: 0.06 },
-  rear: { ...LEAF, hz: 1.55, unsprung: 90, droop: 0.07, bump: 0.13, rise: 2.4, riseAt: 0.035, friction: 0.05, rc: 0.42, tyre: 260e3, tyreTravel: 0.06 },
-  roll: 6.5,
-};
 /** a mid-size saloon (and the taxi): struts in front, multi-link behind, low roll centres */
 const SALOON: Springs = {
   front: { ...COIL, hz: 1.3, unsprung: 45, droop: 0.08, bump: 0.075, stop: 0.035, stopForce: 3, bumpZeta: 0.3, reboundZeta: 0.65, rc: 0.07, anti: 0.15, tyre: 240e3, tyreTravel: 0.05 },
   rear: { ...COIL, hz: 1.45, unsprung: 45, droop: 0.085, bump: 0.085, stop: 0.035, stopForce: 3, rise: 1.1, riseAt: 0.04, bumpZeta: 0.3, reboundZeta: 0.65, rc: 0.11, anti: 0.3, tyre: 240e3, tyreTravel: 0.05 },
   roll: 4.2,
+};
+/** a performance saloon (the Hellcat): stiffer springs and bars, lower, less roll */
+const SPORTS: Springs = {
+  front: { ...SALOON.front, hz: 1.55, droop: 0.07, bump: 0.065, bumpZeta: 0.34, reboundZeta: 0.7, tyre: 280e3, tyreTravel: 0.045 },
+  rear: { ...SALOON.rear, hz: 1.7, droop: 0.075, bump: 0.075, bumpZeta: 0.34, reboundZeta: 0.7, tyre: 280e3, tyreTravel: 0.045 },
+  roll: 3.2,
+};
+/** a big saloon on air springs (the S-Class): soft standing, firm deep in its travel */
+const AIR_SALOON: Springs = {
+  front: { ...SALOON.front, kind: "air", hz: 1.15, rise: 1.5, riseAt: 0.035 },
+  rear: { ...SALOON.rear, kind: "air", hz: 1.25, rise: 1.55, riseAt: 0.035 },
+  roll: 3.8,
+};
+/**
+ * a pickup on coils at the back (the Ram 1500's five-link, the Gladiator's, the Raptors' long-travel
+ * ones): the front as a crew cab's, the back a live axle on coils, softer than leaves, more travel
+ */
+const PICKUP_COIL: Springs = {
+  front: { ...COIL, hz: 1.15, unsprung: 65, droop: 0.12, bump: 0.11, stop: 0.05, stopForce: 3.5, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.13, anti: 0.2, tyre: 300e3, tyreTravel: 0.08 },
+  rear: { ...COIL, springBase: 0.68, hz: 1.3, unsprung: 100, droop: 0.12, bump: 0.13, stop: 0.055, stopForce: 3.8, rise: 1.25, riseAt: 0.05, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.42, anti: 0.35, tyre: 300e3, tyreTravel: 0.08 },
+  roll: 6,
 };
 /**
  * a big electric pickup on air springs at all four corners (the Cybertruck: double wishbones in
@@ -186,33 +203,14 @@ const AIR_TRUCK: Springs = {
   rear: { ...AIR, hz: 1.35, unsprung: 80, droop: 0.11, bump: 0.13, stop: 0.05, rc: 0.14, anti: 0.3, tyre: 330e3 },
   roll: 4.5,
 };
-/** a utility quad with its rider (Grizzly 700: 193 mm of travel in front, 231 mm behind): stiff-ish coilovers on soft, low-pressure tyres */
-const QUAD: Springs = {
-  front: { ...COIL, kind: "coilover", hz: 1.45, unsprung: 18, droop: 0.06, bump: 0.1, stop: 0.03, stopForce: 4, rise: 1.15, riseAt: 0.05, knee: 0.15, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.15, anti: 0.35, tyre: 55e3, tyreTravel: 0.07 },
-  rear: { ...COIL, kind: "coilover", hz: 1.6, unsprung: 22, droop: 0.06, bump: 0.12, stop: 0.035, stopForce: 4, rise: 1.15, riseAt: 0.05, knee: 0.15, bumpZeta: 0.3, reboundZeta: 0.62, rc: 0.17, anti: 0.45, tyre: 55e3, tyreTravel: 0.07 },
-  roll: 6,
-};
 /**
- * a long-travel side-by-side (a RZR or a Maverick X3 has 0.55–0.6 m of wheel travel; this smaller
- * one about 0.45 m): dual-rate coilovers with tender springs, bypass shocks that stiffen deep in
- * their stroke, digressive past a high knee so dunes and whoops are soaked up, not kicked back.
+ * The driving spec of a catalog model (by its id), or of a category's typical vehicle ("suv",
+ * "pickup", "sedan", "taxi"). Throws for what can't be driven. (`variant`, a look, changes nothing.)
  */
-const LONG_TRAVEL = { kind: "coilover", springBase: 1, knee: 0.18, digress: 0.35, bypass: 2.5, friction: 0, rise: 1.6, stop: 0.05, stopForce: 4.5, bumpZeta: 0.32, reboundZeta: 0.66, tyre: 140e3, tyreTravel: 0.08 } as const;
-const BUGGY: Springs = {
-  front: { ...LONG_TRAVEL, hz: 1.15, unsprung: 30, droop: 0.15, bump: 0.24, riseAt: 0.1, rc: 0.15, anti: 0.25 },
-  rear: { ...LONG_TRAVEL, hz: 1.3, unsprung: 35, droop: 0.17, bump: 0.27, riseAt: 0.12, rc: 0.2, anti: 0.35 },
-  roll: 6,
-};
-
-/**
- * The driving spec of a kind (and its look: the two pickups and the two SUVs differ in size).
- * Throws for vehicles that can't be driven.
- */
-export function driveSpec(name: string, variant = 0): DriveSpec {
-  return withSuspension(rawSpec(name, variant));
+export function driveSpec(name: string, _variant = 0): DriveSpec {
+  return withSuspension(rawSpec(name));
 }
 
-/** a spec before its suspension's worked out: the axles' data and the roll gradient wanted */
 type RawSpec = Omit<DriveSpec, "suspension" | "rollBars"> & { springs: Springs };
 interface Springs { front: AxleData; rear: AxleData; /** deg/g */ roll: number }
 
@@ -232,38 +230,37 @@ function withSuspension(r: RawSpec): DriveSpec {
   };
 }
 
-function rawSpec(name: string, variant: number): RawSpec {
+function rawSpec(name: string): RawSpec {
+  const m = catalogModel(name);
+  if (m && m.category !== "motorbike") return fromCatalog(m);
   switch (name) {
-    case "suv": {
-      const old = variant % 2 === 1;
+    case "suv":
+      // (a typical full-size SUV)
       return {
-        name, label: "SUV", mass: 2550, width: 1.98, length: old ? 4.76 : 5.0, bottom: 0.34, top: 1.84, mid: old ? 0.04 : 0, massY: 0.7,
-        wheels: old ? axles(1.5, -1.4, 0.41, 0.97) : axles(1.52, -1.45, 0.4, 1.0),
-        springs: old ? OLD_SUV : SUV,
-        steer: 0.6, torque: old ? 450 : 500, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
+        name, label: "SUV", mass: 2550, width: 1.98, length: 5.0, bottom: 0.34, top: 1.84, mid: 0, massY: 0.7,
+        wheels: axles(1.52, -1.45, 0.4, 1.0),
+        springs: SUV,
+        steer: 0.6, torque: 500, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
-        drive: "all", lsd: 1.3, top_speed: old ? 48 : 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 1.05, tyre: "road",
-        wheelInertia: 2.0, drag: old ? 1.45 : 1.25, rolling: 0.013,
+        drive: "all", lsd: 1.3, top_speed: 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 1.05, tyre: "road",
+        wheelInertia: 2.0, drag: 1.25, rolling: 0.013,
         seat: [0.42, 0.95, 0.15], open: false, chase: { distance: 7.6, height: 2.6 },
       };
-    }
-    case "pickup": {
-      const crew = [0, 2, 5].includes(variant % 6);
+    case "pickup":
+      // (a typical crew-cab pickup)
       return {
-        name, label: crew ? "pickup" : "work pickup", mass: crew ? 2400 : 1650, width: crew ? 2.0 : 1.72, length: crew ? 5.7 : 5.06, bottom: 0.36, top: crew ? 1.86 : 1.62,
-        mid: crew ? 0.02 : -0.03, massY: 0.66,
-        wheels: crew ? axles(1.82, -1.62, 0.41, 1.01) : axles(1.6, -1.5, 0.35, 0.87),
-        springs: crew ? CREW_PICKUP : WORK_PICKUP,
-        steer: 0.58, torque: crew ? 470 : 245, rpm: crew ? 6000 : 5800, idle: 750, engineInertia: crew ? 0.25 : 0.17, curve: crew ? LAZY : PETROL,
-        gears: crew ? [4.3, 2.6, 1.7, 1.25, 1.0, 0.8] : [3.8, 2.2, 1.45, 1.05, 0.8], reverse: -3.6, final: crew ? 3.55 : 3.9,
-        shiftUp: crew ? 5100 : 5000, shiftDown: 1900,
-        drive: crew ? "all" : "rear", lsd: crew ? 1.3 : 1.6, top_speed: crew ? 50 : 45, brake: crew ? 2900 : 2000, brakeFront: 0.66, handbrake: crew ? 4000 : 3000,
-        grip: 1.05, tyre: "road", wheelInertia: crew ? 2.0 : 1.4, drag: crew ? 1.4 : 1.15, rolling: 0.013,
-        seat: [0.42, 0.95, crew ? 0.6 : 0.55], open: false, chase: { distance: crew ? 8.0 : 7.4, height: 2.6 },
+        name, label: "pickup", mass: 2400, width: 2.0, length: 5.7, bottom: 0.36, top: 1.86, mid: 0.02, massY: 0.66,
+        wheels: axles(1.82, -1.62, 0.41, 1.01),
+        springs: CREW_PICKUP,
+        steer: 0.58, torque: 470, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
+        gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
+        drive: "all", lsd: 1.3, top_speed: 50, brake: 2900, brakeFront: 0.66, handbrake: 4000,
+        grip: 1.05, tyre: "road", wheelInertia: 2.0, drag: 1.4, rolling: 0.013,
+        seat: [0.42, 0.95, 0.6], open: false, chase: { distance: 8.0, height: 2.6 },
       };
-    }
     case "sedan":
     case "taxi":
+      // (a typical mid-size saloon)
       return {
         name, label: name === "taxi" ? "taxi" : "saloon", mass: 1500, width: 1.84, length: 4.86, bottom: 0.26, top: 1.38, mid: 0, massY: 0.5,
         wheels: axles(1.48, -1.42, 0.33, 0.925, 0.22),
@@ -274,98 +271,58 @@ function rawSpec(name: string, variant: number): RawSpec {
         wheelInertia: 1.1, drag: 0.68, rolling: 0.012,
         seat: [0.4, 0.75, -0.2], open: false, chase: { distance: 6.8, height: 2.2 },
       };
-    case "quad":
-      return {
-        name, label: "quad bike", mass: 360, width: 1.1, length: 1.9, bottom: 0.3, top: 1.0, mid: 0, massY: 0.34,
-        wheels: [W(0.44, 0.62, 0.28, 0.26, true), W(-0.44, 0.62, 0.28, 0.26, true), W(0.44, -0.58, 0.28, 0.26, false), W(-0.44, -0.58, 0.28, 0.26, false)],
-        springs: QUAD,
-        steer: 0.62, torque: 72, rpm: 8500, idle: 1400, engineInertia: 0.03, curve: REVVY,
-        gears: [3.2, 2.1, 1.5, 1.15], reverse: -3.2, final: 6.2, shiftUp: 7600, shiftDown: 3500,
-        drive: "all", lsd: 1.1, top_speed: 24, brake: 380, brakeFront: 0.6, handbrake: 700, grip: 1.1, tyre: "offroad",
-        wheelInertia: 0.4, drag: 0.6, rolling: 0.022,
-        seat: [0, 0.95, -0.3], open: true, chase: { distance: 5.0, height: 2.0 },
-      };
-    case "buggy":
-      return {
-        name, label: "dune buggy", mass: 820, width: 1.62, length: 3.1, bottom: 0.38, top: 1.84, mid: 0, massY: 0.44,
-        wheels: [W(0.68, 1.02, 0.37, 0.27, true), W(-0.68, 1.02, 0.37, 0.27, true), W(0.68, -1.0, 0.37, 0.27, false), W(-0.68, -1.0, 0.37, 0.27, false)],
-        springs: BUGGY,
-        steer: 0.62, torque: 180, rpm: 8000, idle: 1200, engineInertia: 0.06, curve: REVVY,
-        gears: [3.0, 2.0, 1.45, 1.1], reverse: -3.0, final: 5.2, shiftUp: 7200, shiftDown: 3200,
-        drive: "all", lsd: 1.2, top_speed: 35, brake: 900, brakeFront: 0.6, handbrake: 1700, grip: 1.2, tyre: "offroad",
-        wheelInertia: 1.0, drag: 0.95, rolling: 0.02,
-        seat: [0.28, 1.1, -0.4], open: true, chase: { distance: 6.0, height: 2.3 },
-      };
-    case "cybertruck":
-      // (dual-motor: 0–60 mph in 4.1 s, so 0–100 km/h in about 4.3; limited to 180 km/h; one fixed
-      // reduction, no gears to change. Its 900 N·m at the motor × 12 is about the real truck's push at
-      // the wheels; held to 6,000 rpm, a little past the real one's base speed, as the game's traction
-      // control takes some of the launch: 4.5 s to 100 here)
-      return {
-        name, label: "Cybertruck", mass: 3180, width: 1.97, length: 5.68, bottom: 0.4, top: 1.84, mid: 0, massY: 0.62,
-        wheels: [W(0.83, 1.948, 0.479, 0.32, true), W(-0.83, 1.948, 0.479, 0.32, true), W(0.83, -1.726, 0.479, 0.32, false), W(-0.83, -1.726, 0.479, 0.32, false)],
-        springs: AIR_TRUCK,
-        steer: 0.62, torque: 900, rpm: 15000, idle: 300, engineInertia: 0.08, curve: ELECTRIC,
-        gears: [1.0], reverse: -1.0, final: 12, shiftUp: 14000, shiftDown: 600,
-        drive: "all", lsd: 1.3, top_speed: 50, brake: 3800, brakeFront: 0.62, handbrake: 4500, grip: 1.05, tyre: "road",
-        wheelInertia: 2.4, drag: 1.03, rolling: 0.012,
-        seat: [0.42, 0.88, 0.5], open: false, chase: { distance: 8.4, height: 2.8 },
-      };
-    case "lc300":
-      // (the Land Cruiser 300 VX.R, GCC: 3.5 L twin-turbo V6, 305 kW and 700 N·m; ten-speed automatic
-      // (4.923 … 0.598, reverse 4.0, final drive 3.31); 2,630 kg at the kerb; 0–100 km/h in about
-      // 6.7 s; held to 210 km/h. Double wishbones in front, a four-link live axle on coils behind,
-      // AVS adaptive dampers. 265/55 R20 tyres (0.40 m). The wheels where its model has them. 650 N·m
-      // here rather than 700, as the game's gearbox shifts without the real one's torque-converter and
-      // shift losses: 6.4 s to 100 and 206 km/h in the road test)
-      return {
-        name, label: "full-size SUV", mass: 2700, width: 1.98, length: 4.98, bottom: 0.36, top: 1.86, mid: 0.1, massY: 0.72,
-        wheels: [W(0.83, 1.56, 0.4, 0.265, true), W(-0.83, 1.56, 0.4, 0.265, true), W(0.83, -1.304, 0.4, 0.265, false), W(-0.83, -1.304, 0.4, 0.265, false)],
-        springs: SUV,
-        steer: 0.6, torque: 650, rpm: 6000, idle: 650, engineInertia: 0.22, curve: TURBO,
-        gears: [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1.0, 0.792, 0.64, 0.598], reverse: -4.0, final: 3.31, shiftUp: 5400, shiftDown: 1500,
-        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3300, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
-        wheelInertia: 2.2, drag: 1.2, rolling: 0.013,
-        seat: [0.44, 0.92, -0.04], open: false, chase: { distance: 7.8, height: 2.7 },
-      };
-    case "qx80":
-      // (the QX80, 2021: 5.6 L V8, 298 kW (400 hp) at 5,800 rpm and 560 N·m at 4,000; seven-speed
-      // automatic (4.887 … 0.775, reverse 3.858, final drive 3.357); about 2,700 kg at the kerb, 4WD;
-      // 0–100 km/h in about 6.7 s; about 210 km/h. Body on frame: double wishbones at both ends on
-      // coils, Hydraulic Body Motion Control. 275/50 R22 tyres (0.42 m). The wheels where its model
-      // has them. Its torque here a little under the real one's, as the lc300's is: 6.6 s to 100
-      // and 204 km/h in the road test)
-      return {
-        name, label: "luxury full-size SUV", mass: 2750, width: 2.03, length: 5.34, bottom: 0.37, top: 1.88, mid: 0.2, massY: 0.74,
-        wheels: [W(0.87, 1.694, 0.416, 0.275, true), W(-0.87, 1.694, 0.416, 0.275, true), W(0.87, -1.39, 0.416, 0.275, false), W(-0.87, -1.39, 0.416, 0.275, false)],
-        springs: SUV_IRS,
-        steer: 0.58, torque: 550, rpm: 6400, idle: 650, engineInertia: 0.26, curve: BIG_V8,
-        gears: [4.887, 3.17, 2.027, 1.412, 1.0, 0.864, 0.775], reverse: -3.858, final: 3.357, shiftUp: 6000, shiftDown: 1700,
-        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3400, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
-        wheelInertia: 2.4, drag: 1.12, rolling: 0.013,
-        seat: [0.44, 0.9, 0.08], open: false, chase: { distance: 8.3, height: 2.8 },
-      };
-    case "lx700h":
-      // (the LX700h, 2025: 3.4 L twin-turbo V6 with a motor in its ten-speed automatic, 341 kW (457
-      // hp) and 790 N·m together; the gears as the Land Cruiser 300's (4.923 … 0.598, final drive
-      // 3.31); about 2,800 kg at the kerb, full-time 4WD; 0–100 km/h in about 6.5 s; about 210 km/h.
-      // Body on frame (as the Land Cruiser 300's): double wishbones in front, a four-link live axle on
-      // coils behind, AVS adaptive dampers. 265/50 R22 tyres (0.41 m). The wheels where its model has
-      // them. Its torque here under the real one's, as the lc300's is: 6.4 s to 100 and 210 km/h in
-      // the road test)
-      return {
-        name, label: "hybrid luxury SUV", mass: 2800, width: 1.99, length: 5.1, bottom: 0.36, top: 1.82, mid: 0.12, massY: 0.72,
-        wheels: [W(0.839, 1.52, 0.414, 0.265, true), W(-0.839, 1.52, 0.414, 0.265, true), W(0.839, -1.333, 0.414, 0.265, false), W(-0.839, -1.333, 0.414, 0.265, false)],
-        springs: SUV,
-        steer: 0.6, torque: 680, rpm: 6000, idle: 650, engineInertia: 0.22, curve: HYBRID,
-        gears: [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1.0, 0.792, 0.64, 0.598], reverse: -4.0, final: 3.31, shiftUp: 5400, shiftDown: 1500,
-        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3500, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
-        wheelInertia: 2.3, drag: 1.2, rolling: 0.013,
-        seat: [0.44, 0.84, -0.14], open: false, chase: { distance: 8.0, height: 2.75 },
-      };
     default:
       throw new Error(`${name} can't be driven`);
   }
+}
+
+/** each suspension kind the catalog names */
+const SPRINGS: Record<string, Springs> = { suv: SUV, suv_irs: SUV_IRS, pickup: CREW_PICKUP, pickup_coil: PICKUP_COIL, saloon: SALOON, sports: SPORTS, air_saloon: AIR_SALOON, air: AIR_TRUCK, van: CREW_PICKUP, heavy: CREW_PICKUP };
+/** each engine kind's torque over its revs */
+const CURVES: Record<string, [number, number][]> = { turbo: TURBO, v8: BIG_V8, sc: SUPERCHARGED, petrol: PETROL, hybrid: HYBRID, electric: ELECTRIC, diesel: LAZY };
+/** drag coefficient × frontal area, by kind, m² */
+const DRAG: Record<string, number> = { suv: 1.2, luxury_suv: 1.15, pickup: 1.35, sedan: 0.68, hatchback: 0.65, coupe: 0.62, van: 1.45, taxi: 0.7, bus: 5.5, truck: 6.5 };
+/** how high the body's bottom is over the ground, by kind, m; and its centre of mass, as a share of its height */
+const LOW: Record<string, [number, number]> = { suv: [0.36, 0.37], luxury_suv: [0.37, 0.37], pickup: [0.38, 0.35], sedan: [0.24, 0.34], hatchback: [0.22, 0.34], coupe: [0.2, 0.36], van: [0.3, 0.36], taxi: [0.24, 0.34], bus: [0.45, 0.33], truck: [0.5, 0.36] };
+
+/**
+ * A catalog model's spec: its real vehicle's engine, gearbox, mass and top speed (catalog.json's
+ * `specs`: the makers' figures), its size and wheels as its model has them, its seat from its
+ * steering wheel; its suspension the kind its real one is. The torque a little under the real one's
+ * (the game's gearbox shifts without a torque converter's and a shift's losses), or the catalog's
+ * `game.nm`.
+ */
+function fromCatalog(m: CatalogModel): RawSpec {
+  const r = m.specs, g = r.game ?? {}, size = m.size, cat = m.category;
+  const mass = g.mass ?? Math.round(r.kg + 80);
+  const front = Math.max(...m.wheels.map(w => w[1]));
+  const radius = m.wheel.radius, width = m.wheel.width;
+  const wheels = m.wheels.map(([x, z]) => W(x, z, radius, width, z > front - 0.3));
+  const [bottom, cg] = LOW[cat] ?? [0.32, 0.36];
+  const electric = r.engine === "electric";
+  const at = m.steer.at;
+  // (the driver's hip, from the steering wheel: as catalog.ts's model rigs have it, modelCars.ts's seatFor)
+  const seat: [number, number, number] = g.seat ?? [at[0], at[1] - 0.31, at[2] - 0.52];
+  return {
+    name: m.id, label: g.label ?? m.label, mass, width: bodyWidth(m), length: Math.round(size.length * 0.99 * 1000) / 1000,
+    bottom, top: Math.round((size.height - 0.1) * 100) / 100, mid: 0, massY: Math.round(Math.max(0.45, size.height * cg) * 100) / 100,
+    wheels,
+    springs: SPRINGS[r.springs] ?? SUV,
+    steer: g.steer ?? (cat === "bus" || cat === "truck" ? 0.55 : cat === "pickup" ? 0.58 : cat === "sedan" || cat === "coupe" || cat === "hatchback" ? 0.62 : 0.6),
+    torque: g.nm ?? Math.round(r.nm * 0.93), rpm: r.redline, idle: electric ? 300 : 650,
+    engineInertia: electric ? 0.08 : Math.round((0.1 + r.nm / 6000) * 100) / 100, curve: CURVES[r.engine] ?? PETROL,
+    gears: r.gears, reverse: -Math.abs(r.reverse), final: r.final,
+    shiftUp: Math.round(r.redline * (electric ? 0.93 : 0.9)), shiftDown: Math.round(r.redline * (electric ? 0.04 : 0.25)),
+    // (front-wheel drive is driven as all-wheel: the physics drives the back axle or all four)
+    drive: r.drive === "rwd" ? "rear" : "all", lsd: r.drive === "rwd" ? 1.5 : 1.3,
+    top_speed: Math.round((r.top / 3.6) * 10) / 10,
+    brake: Math.round(mass * 1.22), brakeFront: 0.64, handbrake: Math.round(mass * 1.63),
+    grip: r.springs === "sports" ? 1.08 : 1.05, tyre: "road",
+    wheelInertia: Math.round(radius * radius * 13.75 * 10) / 10,
+    drag: DRAG[cat] ?? 1.0, rolling: 0.013,
+    seat, open: false,
+    chase: g.chase ?? { distance: Math.round((size.length * 1.55 + 0.1) * 10) / 10, height: Math.round((0.9 + size.height * 0.92) * 100) / 100 },
+  };
 }
 
 /**

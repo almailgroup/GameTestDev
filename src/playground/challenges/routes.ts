@@ -183,7 +183,7 @@ export function mutlaTrail(w: ChallengeWorld): Course {
   const out = up.find(p => Math.hypot(p.x - camp.x, p.z - camp.z) >= 90) ?? up[0]!;
   const line = trail(w, [[out.x, out.z], crest, ne, valley, dune, south, [out.x, out.z]]);
   if (!line) throw new CourseError("no way over the ridge");
-  return finish({ id: "mutla", name: "Mutla Ridge Trail", blurb: "Off-road over Jal Az-Zor's crest and the dunes", kind: "offroad", loop: true, path: line, vehicle: "buggy" }, 300, 13);
+  return finish({ id: "mutla", name: "Mutla Ridge Trail", blurb: "Off-road over Jal Az-Zor's crest and the dunes", kind: "offroad", loop: true, path: line, vehicle: "desert" }, 300, 13);
 }
 
 /** Every challenge that can be laid on this map (the ones whose roads or places are missing are left out). */

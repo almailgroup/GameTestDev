@@ -19,7 +19,8 @@
 //
 // The game cuts the driver's door out of the body, builds the cabin and lights the lamps from these
 // parts when it loads the file (src/world/traffic/cybertruck.ts), so nothing here knows about
-// driving. Writes public/assets/vehicles/<name>.glb and CREDITS.md.
+// driving. Writes public/assets/vehicles/<name>.glb (its catalog entry, src/world/traffic/catalog.json,
+// has its credit: CREDITS.md is written from the catalog by `node tools/build-model-cars.mjs credits`).
 
 import { writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -183,14 +184,5 @@ async function build(t) {
 mkdirSync(out, { recursive: true });
 const built = [];
 for (const t of VEHICLES) { const r = await build(t); if (r) built.push(r); }
-if (built.length === VEHICLES.length) {
-  const lines = [
-    "# Vehicle models: credits", "",
-    "Every model in this folder is made from a model published on Sketchfab under **CC BY 4.0**",
-    "(<https://creativecommons.org/licenses/by/4.0/>). Built by `tools/build-vehicles.mjs` (see ASSETS.md).", "",
-    "| File | Credit |", "|---|---|",
-    ...VEHICLES.map(t => `| \`${t.name}.glb\` | "${t.title}" (<https://sketchfab.com/3d-models/${t.uid}>) by [${t.author}](https://sketchfab.com/${t.user}), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: rescaled to real size and moved into the game's frame, parts joined by material, one wheel kept for all four; in the game the driver's door is cut out of the body and a cabin built inside it. |`),
-    "",
-  ];
-  writeFileSync(join(out, "CREDITS.md"), lines.join("\n"));
-}
+// (its credit is the catalog's: src/world/traffic/catalog.json; `node tools/build-model-cars.mjs credits` writes CREDITS.md)
+if (built.length === VEHICLES.length) console.log("built; its credit is in the catalog (node tools/build-model-cars.mjs credits)");

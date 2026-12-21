@@ -1,50 +1,244 @@
-// Builds the full-size SUVs in public/assets/vehicles from their Sketchfab models (Ddiaz Design,
-// CC BY-NC-SA 4.0: non-commercial only; the files made here are shared under the same licence).
+// The game's vehicles: each made from a model on Sketchfab, listed in
+// src/world/traffic/catalog.json (what it is, its kind, its real numbers, its credit), credited
+// in public/assets/vehicles/CREDITS.md (written from the catalog).
 //
-//   node tools/build-model-cars.mjs <folder with the raw downloads, named <uid>.glb> [name …]
+//   node tools/build-model-cars.mjs add <sketchfab url or uid> [--category X] [--id name] [--length m] [--weight w]
+//   node tools/build-model-cars.mjs add --file <model.glb> --meta <the model's page, as the API gives it (.json)> [same options]
+//   node tools/build-model-cars.mjs rebuild [id …] [--raw <folder>]
+//   node tools/build-model-cars.mjs classify --meta <json> [--file <glb>]     (what kind it would be; nothing written)
+//   node tools/build-model-cars.mjs credits                                   (CREDITS.md written again from the catalog)
 //
-// For each car (tools/model-cars/cars.mjs says how its model's parts are read), this:
+// `add` with a link or a uid fetches the model's page (https://api.sketchfab.com/v3/models/<uid>: its
+// name, tags, categories, description, licence and author) and its GLB (the /download endpoint), with
+// the token in the SKETCHFAB_TOKEN environment variable (only there: never written anywhere). The
+// download is kept in ~/.cache/model-cars/<uid>.glb for `rebuild`.
 //
+// For each model, this (tools/model-cars/build.mjs):
+//   - refuses it if its licence doesn't let it be shared changed (Sketchfab's Standard and Editorial
+//     licences, CC's NoDerivatives); a non-commercial one (CC BY-NC*) is marked so in the catalog and
+//     in CREDITS.md, and a ShareAlike one's file is shared under the same licence;
+//   - finds its parts from their names and shapes: the four (or two, or more) wheels (round pieces
+//     touching the ground), which end is the front, the steering wheel (a ring in front of a seat;
+//     the driver's side: a right-hand-drive model is mirrored), the driver's door (the body's panel
+//     behind the front left wheel; if there isn't one cut out, none: getting in without a door
+//     opening), the glass, the lamps (by their colours where each face is), the paint;
 //   - puts it in the game's vehicle frame (metres, front +z, +x the vehicle's left, y up, tyres on
-//     y = 0), centred, scaled evenly to its real length;
-//   - leaves out what's never seen (the engine, the suspension, the brakes, faces hidden inside
-//     the body: drawn from many directions, outside and from the seats, and kept only if seen);
-//   - takes the maker's badges, lettering and logos out (their own meshes, and the loose pieces of
-//     the chrome in the boxes where they sit), and doesn't use the pictures they're in: colours
-//     are by corner, from the materials and, for the cabin, sampled from its pictures;
-//   - tells each face what it is for the game's car material (paint, glass, chrome, the cabin,
-//     and the lamps: headlamps, running lights, tail, reversing lamps, indicators, from the lamp
-//     pictures' colours where each face is);
-//   - cuts out the driver's door (the model's own), the steering wheel (in its own frame: its rim
-//     in x-y, +z its column towards the driver), and one wheel (the front left: its own frame, the
-//     axle along x, outside +x), and writes where the four wheels go;
-//   - simplifies each (meshoptimizer) to the triangles in its budget: the near pieces for driving
-//     and close by, and two cheaper bodies (outside only) for further off;
-//   - writes it meshopt-compressed: public/assets/vehicles/<name>.glb.
+//     y = 0) at its real length, and takes out the maker's badges and logos (their own meshes, the
+//     loose pieces in tools/model-cars/cars.mjs's boxes, and the badges printed in the pictures);
+//   - keeps what's seen (from outside, through the glass, and from the seats), with the model's own
+//     materials and pictures (WebP, at most 2048 px; a phone's file 512 px), simplified to a budget:
+//     the near pieces (body with its cabin, door, steering wheel, a wheel), and three cheaper bodies
+//     of the outside only, coloured by corner, for the traffic further off;
+//   - works out its kind from its page's words and its measured shape (tools/model-cars/classify.mjs;
+//     --category says it instead), and its real numbers from its make and model
+//     (tools/model-cars/specs.mjs; the kind's typical ones if it isn't known);
+//   - writes public/assets/vehicles/<id>.glb and <id>.phone.glb, the catalog's entry and CREDITS.md.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { MeshoptSimplifier } from "meshoptimizer";
-import { CARS } from "./model-cars/cars.mjs";
-import { buildCar, writeCar } from "./model-cars/build.mjs";
+import { HAND } from "./model-cars/cars.mjs";
+import { buildCar, writeCar, BUDGET } from "./model-cars/build.mjs";
+import { classify, CATEGORIES } from "./model-cars/classify.mjs";
+import { lookUp } from "./model-cars/specs.mjs";
+import { licenceOf, writeCredits, readCatalog, writeCatalog } from "./model-cars/catalog.mjs";
+import { readModel } from "./model-cars/lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, "../public/assets/vehicles");
-const [src, ...only] = process.argv.slice(2);
-if (!src) {
-  console.error("usage: node tools/build-model-cars.mjs <folder with <uid>.glb downloads> [name …]");
-  process.exit(1);
+const OUT = join(here, "../public/assets/vehicles");
+const CACHE = join(homedir(), ".cache/model-cars");
+const CATALOG = join(here, "../src/world/traffic/catalog.json");
+
+const argv = process.argv.slice(2);
+const cmd = argv.shift();
+const opts = {}, rest = [];
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i].startsWith("--")) opts[argv[i].slice(2)] = argv[i + 1]?.startsWith("--") || argv[i + 1] === undefined ? true : argv[++i];
+  else rest.push(argv[i]);
 }
-await MeshoptSimplifier.ready;
-mkdirSync(out, { recursive: true });
-for (const cfg of CARS) {
-  if (only.length && !only.includes(cfg.name)) continue;
-  const file = join(src, `${cfg.uid}.glb`);
-  if (!existsSync(file)) { console.warn(`missing ${file}: ${cfg.name} not built`); continue; }
-  console.log(`${cfg.name}:`);
+
+const usage = () => {
+  console.error(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").filter(l => l.startsWith("//   node")).map(l => l.slice(3)).join("\n"));
+  process.exit(1);
+};
+
+/** the uid in a Sketchfab link (its last 32 hex digits), or the uid itself */
+export function uidOf(s) {
+  const m = String(s).match(/([0-9a-f]{32})(?:[/?#].*)?$/i);
+  if (!m) throw new Error(`not a Sketchfab model's link or uid: ${s}`);
+  return m[1].toLowerCase();
+}
+
+/** the token, from the environment only */
+function token() {
+  const t = process.env.SKETCHFAB_TOKEN;
+  if (!t) throw new Error("SKETCHFAB_TOKEN isn't set: a Sketchfab API token (sketchfab.com/settings/password) is needed to download a model");
+  return t.trim();
+}
+
+async function fetchMeta(uid) {
+  const r = await fetch(`https://api.sketchfab.com/v3/models/${uid}`);
+  if (!r.ok) throw new Error(`the model's page: HTTP ${r.status}`);
+  return r.json();
+}
+
+async function download(uid) {
+  const file = join(CACHE, `${uid}.glb`);
+  if (existsSync(file)) return file;
+  const r = await fetch(`https://api.sketchfab.com/v3/models/${uid}/download`, { headers: { Authorization: `Token ${token()}` } });
+  if (!r.ok) throw new Error(`the download's link: HTTP ${r.status}${r.status === 401 ? " (the token's wrong)" : ""}`);
+  const { glb } = await r.json();
+  if (!glb?.url) throw new Error("the model has no GLB to download");
+  console.log(`  downloading ${(glb.size / 1048576).toFixed(1)} MB…`);
+  const g = await fetch(glb.url);
+  if (!g.ok) throw new Error(`the GLB: HTTP ${g.status}`);
+  mkdirSync(CACHE, { recursive: true });
+  writeFileSync(file, Buffer.from(await g.arrayBuffer()));
+  return file;
+}
+
+/** the raw download of a model, by its uid, in a folder (<uid>.glb, or any .glb in a folder named after it) */
+function rawIn(dir, uid) {
+  if (!dir || !existsSync(dir)) return null;
+  const direct = [join(dir, `${uid}.glb`), join(dir, `dl-${uid}`, `${uid}.glb`), join(dir, `dl-${uid}`, "model.glb")];
+  for (const f of direct) if (existsSync(f)) return f;
+  for (const d of readdirSync(dir)) {
+    const p = join(dir, d);
+    if (d.includes(uid) && statSync(p).isDirectory()) { const g = readdirSync(p).find(f => f.endsWith(".glb")); if (g) return join(p, g); }
+  }
+  return null;
+}
+
+const words = meta => ({
+  name: meta.name, description: meta.description,
+  tags: (meta.tags ?? []).map(t => (typeof t === "string" ? t : t.name)),
+  categories: (meta.categories ?? []).map(c => (typeof c === "string" ? c : c.name)),
+});
+
+/** an id from the model's name: its model's words, lower case ("2021 Ram 1500 TRX" → "ram-1500-trx") */
+function idFrom(meta, taken) {
+  const base = String(meta.name).toLowerCase().replace(/\b(19|20)\d\d\b/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").split("-").slice(0, 4).join("-") || "car";
+  let id = base, n = 2;
+  while (taken.has(id)) id = `${base}-${n++}`;
+  return id;
+}
+
+/** The model's length in its own units → the real one: the known model's, the option's, or its own if it's plausibly metres (else cm/mm). */
+async function lengthOf(file, real, category) {
+  if (opts.length) return Number(opts.length);
+  if (real.length) return real.length;
+  const prims = await readModel(file, 1);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of prims) for (let i = 0; i < p.P.length; i += 3) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p.P[i + a]); hi[a] = Math.max(hi[a], p.P[i + a]); }
+  let L = Math.max(hi[0] - lo[0], hi[2] - lo[2]);
+  while (L > 30) L /= 10;
+  const typical = { motorbike: 2.1, bus: 11, truck: 9, van: 5.3, pickup: 5.6, hatchback: 4.1, coupe: 4.5 }[category] ?? 4.9;
+  return L > 1.2 && L < 25 ? L : typical;
+}
+
+/** build one model: the files written, the catalog's entry returned */
+async function build({ uid, file, meta, id, category: forced, weight, entry }) {
+  const licence = licenceOf(meta);
+  if (!licence.ok) throw new Error(`"${meta.name}": its licence (${licence.name}) doesn't allow a changed copy to be shared — not added`);
+  const w = words(meta);
+  const first = classify(w);
+  const hand = HAND[uid] ?? {};
+  const realFirst = lookUp(w, forced ?? first.category);
+  const length = hand.length ?? (await lengthOf(file, realFirst, forced ?? first.category));
+  console.log(`${id}: "${meta.name}" by ${meta.user?.displayName ?? meta.user?.username}, ${licence.name}; ${length} m long`);
+  const cfg = { ...hand, name: id, length };
+  const t0 = Date.now();
   const built = await buildCar(cfg, file);
-  const { bin, tris } = await writeCar(cfg.name, built);
-  writeFileSync(join(out, `${cfg.name}.glb`), bin);
-  console.log(`  ${(bin.length / 1024).toFixed(0)} KB, ${built.stats.badges} badge triangles out;`, JSON.stringify(tris), JSON.stringify(built.extras));
+  const x = built.extras;
+  const shape = { length: x.size.length, width: x.size.width, height: x.size.height, wheels: x.wheels.length, profile: x.profile };
+  const c = classify(w, shape);
+  const category = forced ?? hand.category ?? c.category;
+  if (!CATEGORIES.includes(category)) throw new Error(`no such kind: ${category} (${CATEGORIES.join(", ")})`);
+  console.log(`  kind: ${c.category} (by ${c.sure.toFixed(1)}: ${c.why.slice(0, 6).join("; ")})${category !== c.category ? `; ${category} as told` : ""}`);
+  const real = lookUp(w, category);
+  const near = await writeCar(built, { budget: hand.budget ?? BUDGET.near, tex: 2048, part: "near" });
+  const phone = await writeCar(built, { budget: BUDGET.phone, tex: 512, part: "near" });
+  const lods = await writeCar(built, { part: "lods" });
+  writeFileSync(join(OUT, `${id}.glb`), near.bin);
+  writeFileSync(join(OUT, `${id}.phone.glb`), phone.bin);
+  writeFileSync(join(OUT, `${id}.lods.glb`), lods.bin);
+  const tris = { ...near.tris, ...lods.tris };
+  console.log(`  ${(near.bin.length / 1048576).toFixed(2)} MB near (phone ${(phone.bin.length / 1048576).toFixed(2)} MB: ${JSON.stringify(phone.tris)}), traffic ${(lods.bin.length / 1048576).toFixed(2)} MB; ${built.stats.source} triangles in → ${JSON.stringify(tris)}; ${built.stats.badges} badge triangles out; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  const r3 = v => Math.round(v * 1000) / 1000;
+  const axle = x.wheels.map(p => p.z), wheelbase = r3(Math.max(...axle) - Math.min(...axle));
+  const { known, make, model, label, kw, nm, kg, gears, reverse, final, to100, top, drive, engine, redline, springs, game } = real;
+  return {
+    id, file: `${id}.glb`, phone: `${id}.phone.glb`, lods: `${id}.lods.glb`, format: "model",
+    title: meta.name, author: meta.user?.displayName ?? meta.user?.username, authorUrl: meta.user?.profileUrl ?? `https://sketchfab.com/${meta.user?.username}`,
+    source: `https://sketchfab.com/3d-models/${uid}`, uid,
+    licence: { slug: licence.slug, name: licence.name, url: licence.url, nonCommercial: licence.nc, shareAlike: licence.sa },
+    category, classified: { category: c.category, sure: Math.round(c.sure * 10) / 10, shape },
+    weight: weight ?? entry?.weight ?? 1, recolour: hand.recolour ?? entry?.recolour ?? true,
+    label: entry?.label ?? label, make: make ?? null, model: model ?? null, known,
+    specs: { kw, nm, kg, wheelbase: real.wheelbase ?? wheelbase, gears, reverse, final, to100, top, drive, engine, redline, springs, ...(game ? { game } : {}) },
+    size: x.size, wheelbase, wheel: { radius: x.wheel.radius, width: x.wheel.width }, wheels: x.wheels.map(p => [p.x, p.z]),
+    steer: { at: x.steer.at, own: x.steer.own }, door: !!x.door,
+    triangles: tris, phoneTriangles: phone.tris, bytes: { near: near.bin.length, phone: phone.bin.length, lods: lods.bin.length }, sourceTriangles: built.stats.source,
+  };
+}
+
+await MeshoptSimplifier.ready;
+mkdirSync(OUT, { recursive: true });
+const catalog = readCatalog(CATALOG);
+const save = entry => {
+  const i = catalog.models.findIndex(m => m.id === entry.id);
+  if (i >= 0) catalog.models[i] = entry; else catalog.models.push(entry);
+  writeCatalog(CATALOG, catalog);
+  writeCredits(OUT, catalog);
+};
+
+if (cmd === "add") {
+  let uid, file, meta;
+  if (opts.file) {
+    file = opts.file;
+    if (!opts.meta) throw new Error("--file wants --meta (the model's page, as the API gives it)");
+    meta = JSON.parse(readFileSync(opts.meta, "utf8"));
+    uid = meta.uid ?? uidOf(rest[0] ?? "");
+  } else {
+    if (!rest[0]) usage();
+    uid = uidOf(rest[0]);
+    meta = await fetchMeta(uid);
+    const licence = licenceOf(meta);
+    if (!licence.ok) throw new Error(`"${meta.name}": its licence (${licence.name}) doesn't allow a changed copy to be shared — not added`);
+    if (meta.isDownloadable === false) throw new Error(`"${meta.name}" can't be downloaded`);
+    file = await download(uid);
+  }
+  const was = catalog.models.find(m => m.uid === uid);
+  const id = opts.id ?? was?.id ?? idFrom(meta, new Set(catalog.models.map(m => m.id)));
+  const entry = await build({ uid, file, meta, id, category: opts.category, weight: opts.weight ? Number(opts.weight) : undefined, entry: was });
+  save({ ...entry, meta: slimMeta(meta), ...(opts.category ? { categoryForced: true } : {}) });
+  console.log(`added ${id} as ${entry.category}`);
+} else if (cmd === "rebuild") {
+  const raw = opts.raw ?? CACHE;
+  for (const m of catalog.models) {
+    if (rest.length && !rest.includes(m.id)) continue;
+    if (m.format !== "model") { console.log(`${m.id}: ${m.format}, built by tools/build-vehicles.mjs`); continue; }
+    const file = rawIn(raw, m.uid) ?? rawIn(CACHE, m.uid);
+    if (!file) { console.warn(`${m.id}: no download of ${m.uid} in ${raw}: not rebuilt`); continue; }
+    const entry = await build({ uid: m.uid, file, meta: m.meta, id: m.id, category: m.categoryForced ? m.category : undefined, entry: m });
+    save({ ...entry, meta: m.meta, ...(m.categoryForced ? { categoryForced: true } : {}) });
+  }
+} else if (cmd === "classify") {
+  const meta = JSON.parse(readFileSync(opts.meta, "utf8"));
+  const c = classify(words(meta));
+  console.log(`${meta.name}: ${c.category} (by ${c.sure.toFixed(1)}) — ${c.why.join("; ")}`);
+} else if (cmd === "credits") {
+  writeCredits(OUT, catalog);
+} else usage();
+
+/** what's kept of the model's page (to classify and credit it again) */
+function slimMeta(m) {
+  return {
+    uid: m.uid, name: m.name, description: String(m.description ?? "").slice(0, 300),
+    tags: words(m).tags, categories: words(m).categories,
+    license: m.license ? { slug: m.license.slug, label: m.license.label, url: m.license.url } : null,
+    user: m.user ? { username: m.user.username, displayName: m.user.displayName, profileUrl: m.user.profileUrl } : null,
+  };
 }

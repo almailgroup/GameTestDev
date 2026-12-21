@@ -1,4 +1,5 @@
 import { Kit, rng, type Col, type Shape } from "../Kit";
+import { parked } from "../../traffic/vehicles";
 
 /**
  * Kuwait's industrial zones (Shuwaikh, Al-Rai): garage rows, tyre shops, wholesale sheds, lumber
@@ -120,14 +121,14 @@ function chainLink(k: Kit, x0: number, z0: number, x1: number, z1: number, h: nu
 
 /**
  * A car, nose to +z, in its own colour: written down for the parked-car layer (traffic/ParkedCars),
- * which draws it as the traffic's own model of its kind (a saloon, a 4×4 or a pickup, by its
- * colour). Without `wheels` it's a shell up on blocks (its wheels off), its sills at y = 0.
+ * which draws it as the traffic's own model (a saloon, an SUV or a pickup, by its colour; nothing if
+ * the catalog has none). Without `wheels` it's a shell up on blocks (its wheels off), its sills at y = 0.
  */
 function car(k: Kit, col: Col, wheels = true): void {
   const i = Math.max(0, CAR_PAINT.indexOf(String(col) as (typeof CAR_PAINT)[number]));
-  const kind = (["suv", "sedan", "sedan", "sedan", "suv", "pickup", "sedan"] as const)[i % 7]!;
-  const sill = kind === "sedan" ? 0.27 : 0.42;
-  k.vehicle(kind, kind === "sedan" ? 0 : 1, 0, wheels ? 0 : -sill, 0, 0, { paint: String(col), bare: !wheels });
+  const want = (["suv", "sedan", "sedan", "sedan", "suv", "pickup", "sedan"] as const)[i % 7]!;
+  const sill = want === "sedan" ? 0.27 : 0.42;
+  parked(k, want, undefined, { paint: String(col), bare: !wheels, y: wheels ? 0 : -sill, solid: false });
 }
 
 /** A goods pallet with its load: 0 shrink-wrapped, 1 cartons, 2 sacks, 3 drums. */
@@ -140,25 +141,6 @@ function pallet(k: Kit, x: number, y: number, z: number, kind: number, h: number
   });
 }
 
-/**
- * A lorry's cab, chassis and wheels, nose to +z with the back of the cab at z = 0 and the
- * chassis running `len` behind it; the load deck is at y = 1.05.
- */
-function lorry(k: Kit, col: Col, len: number, lo: Lod, seg: number): void {
-  k.lod(lo);
-  prism(k, "x", -1.2, 1.2, [[0, 0.85], [2.1, 0.85], [2.1, 1.9], [1.75, 2.85], [0, 2.85]], col);
-  k.lod(atLeast(lo, 1));
-  k.box(0, 0.7, -len / 2 + 0.1, 0.95, 0.35, len + 0.2, DARK);
-  k.quad([-1.05, 1.98, 2.09], [1.05, 1.98, 2.09], [1.05, 2.75, 1.81], [-1.05, 2.75, 1.81], GLASS, { gloss: 0.7 });
-  k.quad([1.21, 1.95, 1.6], [1.21, 1.95, 0.5], [1.21, 2.7, 0.5], [1.21, 2.7, 1.5], GLASS, { gloss: 0.7 });
-  k.quad([-1.21, 1.95, 0.5], [-1.21, 1.95, 1.6], [-1.21, 2.7, 1.5], [-1.21, 2.7, 0.5], GLASS, { gloss: 0.7 });
-  const hub = seg >= 8 ? "#c9c4b8" : undefined;
-  for (const x of [-1.04, 1.04]) wheel(k, x, 1.3, 0.5, 0.32, seg, hub);
-  for (const z of [-len + 1.05, -len + 2.25]) for (const x of [-0.92, 0.92]) wheel(k, x, z, 0.5, 0.56, seg, hub);
-  k.lod(2);
-  k.box(0, 0.45, 2.14, 2.4, 0.36, 0.16, DARK);
-  for (const x of [-0.85, 0.85]) face(k, x, 0.9, 2.115, 0.34, 0.2, "#f3ecd2", { night: 0.15 });
-}
 
 // ---- equipment --------------------------------------------------------------------------------------
 
@@ -298,29 +280,9 @@ export function towerCrane(k: Kit, height: number): void {
   craneAt(k, height, Math.max(24, Math.min(55, height * 0.95)), false, 1);
 }
 
-/** A three-axle tipper lorry, nose to +z: some seeds are loaded with sand, some have the body raised. */
-export function dumpTruck(k: Kit, seed: number): void {
-  const r = rng(seed), cab = pick(r, ["#e9e6dc", YELLOW, ORANGE, "#e9e6dc"]), body = pick(r, [ORANGE, "#cf9d2c", "#8f9498", "#b5633a"]);
-  const raised = r() < 0.3, a = raised ? 0.62 : 0, len = 6.6, pz = -len + 0.5, py = 1.15;
-  const rot = (z: number, y: number): [number, number] => [pz + (z - pz) * Math.cos(a) - (y - py) * Math.sin(a), py + (z - pz) * Math.sin(a) + (y - py) * Math.cos(a)];
-  lorry(k, cab, len, 0, 8);
-  k.lod(0);
-  prism(k, "x", -1.25, 1.25, [rot(-len - 0.1, 1.15), rot(-0.5, 1.15), rot(-0.2, 2.55), rot(-len - 0.35, 2.55)], body);
-  k.lod(1);
-  prism(k, "x", -1.25, 1.25, [rot(-0.3, 2.55), rot(1.3, 2.95), rot(1.3, 3.07), rot(-0.3, 2.67)], body);
-  const t0 = rot(-len - 0.15, 2.6), t1 = rot(-0.45, 2.6);
-  k.quad([-1.1, t0[1], t0[0]], [1.1, t0[1], t0[0]], [1.1, t1[1], t1[0]], [-1.1, t1[1], t1[0]], raised ? "#55504a" : "#d2bb8a", { both: true });
-  if (!raised && r() < 0.7) for (const z of [-len + 1.6, -len / 2 - 0.2, -1.9]) cone(k, 0, 2.6, z, 1.05, 0.55, "#d2bb8a", 6);
-  k.lod(2);
-  if (raised) tube(k, [0, 1.1, -1.4], [0, rot(-1.6, 1.15)[1], rot(-1.6, 1.15)[0]], 0.2, STEEL, 4);
-  k.cyl(-1.2, 0.8, -1.3, 0.3, 0.9, "#6c7175", { axis: "z", seg: 6 });
-  tube(k, [1.1, 0.9, -0.2], [1.1, 3.1, -0.2], 0.13, DARK, 4);
-  for (const z of [-len + 1.2, -len / 2 - 0.3, -1.6]) {
-    const p = rot(z, 1.2), q = rot(z, 2.5);
-    k.quad([1.27, p[1], p[0] - 0.08], [1.27, p[1], p[0] + 0.08], [1.33, q[1], q[0] + 0.08], [1.33, q[1], q[0] - 0.08], body, { both: true });
-    k.quad([-1.27, p[1], p[0] + 0.08], [-1.27, p[1], p[0] - 0.08], [-1.33, q[1], q[0] - 0.08], [-1.33, q[1], q[0] + 0.08], body, { both: true });
-  }
-  k.solid(0, -len / 2 + 1.05, 2.5, len + 2.2, 0, raised ? 3.4 : 2.9);
+/** A tipper lorry, nose to +z, its footprint from about z = 2.1 back to −6.5 (a lorry from the catalog; none if it has none yet). */
+export function dumpTruck(k: Kit, _seed: number): void {
+  k.place(0, 0, -2.2, 0, () => parked(k, "truck"));
 }
 
 const BOX_COLOURS = ["#8c4a3a", "#3f6b8c", "#4f7a5c", "#c26a3a", "#8f9498", "#d9d4c6", "#b8a13a", "#7a3a34"] as const;
@@ -689,16 +651,13 @@ export function warehouse(k: Kit, w: number, d: number, seed: number): void {
 const WOOD = ["#c9a36b", "#b98d55", "#d8b983", "#c2a070"] as const;
 
 /**
- * A flatbed lorry, nose to +z, its footprint from z = 1.3 back to −5.5; `load` puts packs of timber
- * on it. The lorry is written down for the parked-car layer (traffic/ParkedCars), drawn as the
- * traffic's own; here its load and what can't be walked through.
+ * A lorry being loaded, nose to +z, its footprint from z = 1.3 back to −5.5: written down for the
+ * parked-car layer (traffic/ParkedCars), drawn as the traffic's own lorry (none if the catalog has
+ * no lorry yet), solid.
  */
-function flatbed(k: Kit, col: Col, load: number): void {
-  const at = -2.1, c = String(col);
-  k.vehicle("flatbed", 0, 0, 0, at, 0, { paint: c === "#e9e6dc" ? undefined : c });
-  k.lod(1);
-  for (let i = 0; i < load; i++) k.box(i % 2 ? 0.55 : -0.55, 1.14 + Math.floor(i / 2) * 0.62, at - 1.02 + (i % 2) * 0.3, 1.05, 0.55, 4.6, WOOD[i % 4]!);
-  k.solid(0, at, 2.3, 6.8, 0, 2.5);
+function flatbed(k: Kit, col: Col): void {
+  const c = String(col);
+  k.place(0, 0, -2.1, 0, () => parked(k, "truck", undefined, { paint: c === "#e9e6dc" ? undefined : c }));
 }
 
 /**
@@ -763,7 +722,7 @@ export function lumberYard(k: Kit, w: number, d: number, seed: number): void {
   face(k, cabinX, 2.45, d / 2 - 0.64, 6, 0.25, "#3f6b8c");
   // the flatbed being loaded, and the forklift at its side
   const tz = Math.min(d / 2 - 5.5, zr + 6.5), tx = -cabinX * 0.25;
-  k.place(tx - 2.2, 0, tz, Math.PI / 2, () => flatbed(k, pick(r, ["#e9e6dc", "#3f6b8c", "#a8483a"]), 1 + Math.floor(r() * 3)));
+  k.place(tx - 2.2, 0, tz, Math.PI / 2, () => flatbed(k, pick(r, ["#e9e6dc", "#3f6b8c", "#a8483a"])));
   k.place(tx - 4.5 + span(r, -1, 1), 0, tz + 4.4, Math.PI + span(r, -0.2, 0.2), () => forkliftAt(k, 1, 2));
   // the board at the street
   const sx = -cabinX * 0.8;
@@ -851,18 +810,9 @@ function cabin(k: Kit, lit: boolean): void {
   k.solid(0, 0, 6, 2.5, 0, 2.65);
 }
 
-/** A cement mixer lorry, nose to +z. */
-function mixer(k: Kit, drum: Col): void {
-  const len = 6.2;
-  lorry(k, "#e9e6dc", len, 1, 6);
-  k.lod(1);
-  k.cyl(0, 2.2, -len + 0.3, 0.62, 2.3, drum, { axis: "z", top: 1.2, seg: 8, caps: false });
-  k.cyl(0, 2.2, -len + 2.6, 1.2, 3, drum, { axis: "z", top: 0.8, seg: 8, caps: false });
-  k.box(0, 1.05, -0.5, 1.9, 1.7, 0.5, "#d9d6cc");
-  k.box(0, 2.3, -len + 0.1, 1.1, 1.1, 0.5, "#8d9498");
-  k.lod(2);
-  tube(k, [0, 2.3, -len - 0.1], [0.5, 1, -len - 1.1], 0.3, "#8d9498", 4);
-  k.solid(0, -len / 2 + 1, 2.5, len + 2.3, 0, 3.3);
+/** A cement mixer lorry, nose to +z, its footprint from about z = 2.1 back to −6.2 (a lorry from the catalog; none if it has none yet). */
+function mixer(k: Kit, _drum: Col): void {
+  k.place(0, 0, -2.0, 0, () => parked(k, "truck"));
 }
 
 /**

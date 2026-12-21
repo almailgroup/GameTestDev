@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Kit, rng, type Col, type Shape } from "../Kit";
+import { parked } from "../../traffic/vehicles";
 
 /**
  * The desert, the coast and the outskirts: winter camps, Wafra-style farms, camel and sheep pens,
@@ -136,48 +137,26 @@ const nearest = (col: string, list: readonly string[]): number => {
   return best;
 };
 
-/** A parked four-wheel-drive, nose to +z: the white one of the Gulf, or the old square one in a darker colour. */
+/** A parked four-wheel-drive, nose to +z (the catalog's SUVs: catalog.ts), in its own colour or (dark ones) the one given. */
 function suv(k: Kit, col: Col): void {
   const c = String(col), white = nearest(c, ["#eceae2", "#3a3b3e", "#b8a988", "#8f9498"]);
-  // (the white ones the new wagon; the rest the old square one, as the camps keep them: black, sand, silver)
-  k.vehicle("suv", [0, 4, 5, 3][white]!, 0, 0, 0, 0, { paint: white === 0 ? undefined : c });
-  k.solid(0, 0, 1.98, 4.95, 0, 1.9);
+  parked(k, "suv", undefined, { paint: white === 0 ? undefined : c });
 }
 
-/** A parked pickup, nose to +z: a crew cab, or (`work`) the single-cab work one. */
-function pickup(k: Kit, col: Col, work = false): void {
-  k.vehicle("pickup", work ? 1 : 0, 0, 0, 0, 0, { paint: String(col) === "#e9e6dc" ? undefined : String(col) });
-  k.solid(0, 0, 2.02, 5.7, 0, 1.9);
+/** A parked pickup, nose to +z. */
+function pickup(k: Kit, col: Col): void {
+  parked(k, "pickup", undefined, { paint: String(col) === "#e9e6dc" ? undefined : String(col) });
 }
 
-/** A small flatbed lorry, nose to +z, about 7 m long; `hay` loads it with bales. */
-function flatbed(k: Kit, col: Col, hay: number): void {
+/** A parked lorry, nose to +z, about 7 m long (none if the catalog has no lorry yet). */
+function flatbed(k: Kit, col: Col): void {
   const c = String(col), white = nearest(c, ["#e9e6dc", "#3f6b8c", "#c9a53a"]) === 0;
-  // (loaded: the plain deck, the bales on it; empty: a tarpaulin over it, or sacks and blocks)
-  k.vehicle("flatbed", hay ? 0 : white ? 1 : 2, 0, 0, 0, 0, { paint: white ? undefined : c });
-  for (let i = 0; i < hay; i++) k.box(i % 2 ? 0.5 : -0.5, 1.14 + Math.floor(i / 4) * 0.5, 0.13 - (Math.floor(i / 2) % 2) * 1.6, 0.95, 0.48, 1.5, i % 3 ? "#d6b85a" : "#c9a94e");
-  k.solid(0, 0, 2.3, 6.8, 0, 2.5);
+  parked(k, "truck", undefined, { paint: white ? undefined : c });
 }
 
-/** A parked quad bike (ATV), nose to +z, in the colour given (nobody on it). */
-export function quadBike(k: Kit, colour: string): void {
-  k.vehicle("quad", nearest(colour, ["#c8201e", "#f0c020", "#2456a8"]), 0, 0, 0, 0, { empty: true, paint: colour });
-  k.solid(0, 0, 1.15, 1.9, 0, 1);
-}
-
-/** A parked side-by-side dune buggy with a roll cage and a whip flag, nose to +z, in the colour given (nobody in it). */
-export function buggy(k: Kit, colour: string): void {
-  k.vehicle("buggy", nearest(colour, ["#c8201e", "#7fbf2a", "#f1efe8"]), 0, 0, 0, 0, { empty: true, paint: colour });
-  k.solid(0, 0, 1.6, 3.1, 0, 1.9);
-}
-
-/** A parked water tanker lorry: white cab, oval tank, "Fresh Water" on its sides; nose to +z, its footprint from z = 2.2 back to −6.5. */
+/** A parked water tanker lorry, nose to +z, its footprint from z = 2.2 back to −6.5 (a lorry from the catalog; none if it has none yet). */
 export function waterTanker(k: Kit): void {
-  const at = -2.15;
-  k.vehicle("tanker", 2, 0, 0, at, 0);
-  k.lod(1);
-  for (const s of [-1, 1]) k.sign(s * 1.215, 1.72, at - 0.96, 2.8, 0.66, { ar: "مياه عذبة", en: "Fresh Water", style: "shop", bg: "#e9eef0", fg: "#1d5a8a" }, { yaw: s * Math.PI / 2, night: 0, thick: 0.02 });
-  k.solid(0, at, 2.5, 8.7, 0, 3.0);
+  k.place(0, 0, -2.15, 0, () => parked(k, "truck"));
 }
 
 // ---- animals -----------------------------------------------------------------------------------------------
@@ -724,7 +703,7 @@ export function farm(k: Kit, w: number, d: number, seed: number): void {
     for (const s of [-1, 1]) tube(k, [-1.45, 3.5, s * 1.45], [1.45, 3.5, s * 1.45], 0.06, POST);
   });
   k.lod(1);
-  k.place(hx - 9, 0, hz - 9, span(r, -0.4, 0.4), () => pickup(k, "#e9e6dc", true));
+  k.place(hx - 9, 0, hz - 9, span(r, -0.4, 0.4), () => pickup(k, "#e9e6dc"));
   // the pump house, its reservoir, the tractor
   const qx = X(6), qz = Z(-2);
   k.lod(1);
@@ -853,7 +832,7 @@ export function ezba(k: Kit, w: number, d: number, seed: number): void {
   for (let i = 0; i < 6; i++) k.box(X(-19.5) + (i % 2) * 0.55, Math.floor(i / 2) * 0.2, Z(7.5) + span(r, -0.08, 0.08), 0.5, 0.2, 0.85, i % 3 ? "#e6e2d2" : "#c9d2dc", { yaw: span(r, -0.15, 0.15) });
   // the flatbed, and a floodlight on a pole
   k.lod(1);
-  k.place(X(14.5), 0, Z(9), span(r, -0.25, 0.25) + (r() < 0.5 ? Math.PI : 0), () => flatbed(k, pick(r, ["#e9e6dc", "#3f6b8c", "#c9a53a"]), kind === 0 ? 4 : Math.floor(r() * 7)));
+  k.place(X(14.5), 0, Z(9), span(r, -0.25, 0.25) + (r() < 0.5 ? Math.PI : 0), () => flatbed(k, pick(r, ["#e9e6dc", "#3f6b8c", "#c9a53a"])));
   tube(k, [X(1), 0, Z(1.5)], [X(1), 5.5, Z(1.5)], 0.1, POST);
   k.box(X(1), 5.4, Z(1.5), 0.6, 0.22, 0.4, "#fff0c8", { night: 1 });
 }
@@ -1257,7 +1236,7 @@ export function gatheringCentre(k: Kit, w: number, d: number, seed: number): voi
   k.lod(2);
   for (let i = 0; i < 4; i++) k.box(cx - 7 + i * 4.6, 4.4, cz + 1.5, 1.4, 0.9, 1.1, "#d9d6cc");
   k.lod(1);
-  k.place(cx - 6, 0, cz - 9, Math.PI / 2 + span(r, -0.1, 0.1), () => pickup(k, "#e9e6dc", true));
+  k.place(cx - 6, 0, cz - 9, Math.PI / 2 + span(r, -0.1, 0.1), () => pickup(k, "#e9e6dc"));
   k.place(cx + 1, 0, cz - 9, Math.PI / 2 + span(r, -0.1, 0.1), () => suv(k, "#eceae2"));
   // the flares, far from the tanks
   k.place(hw - 14, 0, -hd + 14, 0, () => flareAt(k, span(r, 48, 62), true, 11));
@@ -1444,7 +1423,5 @@ export const CATALOG: Record<string, (k: Kit) => void> = {
   bedouinTent: k => bedouinTent(k),
   gasCylinders: k => { for (let i = 0; i < 3; i++) k.place(i * 0.4, 0, 0, 0, () => gasCylinder(k)); },
   tyres: k => tyres(k),
-  quadBike: k => quadBike(k, "#c8102e"),
-  buggy: k => buggy(k, "#f28c28"),
   waterTanker: k => waterTanker(k),
 };

@@ -9,7 +9,7 @@ import * as desert from "../../kit/lib/desert";
 import * as marks from "../../kit/lib/landmarks";
 import * as sky from "../../kit/lib/skyline";
 import * as heritage from "../../kit/lib/heritage";
-import { parked, VEHICLES } from "../../traffic/vehicles";
+import { parked } from "../../traffic/vehicles";
 import type { Road } from "../../traffic/roads";
 import { RoadGrid } from "../../traffic/roadnet";
 import { STOP_LINE, type SignalHead, type SignalPoint } from "../../traffic/signals";
@@ -105,7 +105,6 @@ export class Metro {
   private readonly mouths: { road: number; x: number; z: number; dx: number; dz: number; half: number; meets: Road["kind"]; dead: boolean }[] = [];
   /** every road-sign post: where it stands, the way its front faces, and its signs (front, then back) */
   readonly signPosts: { x: number; z: number; yaw: number; signs: RoadSignId[] }[] = [];
-  private readonly cars = VEHICLES.filter(v => ["suv", "pickup", "sedan", "van"].includes(v.name));
 
   constructor(scene: THREE.Scene, private readonly map: KuwaitMap, addSolids: (list: KitSolid[]) => void, landmarks: Record<string, Site> | null = null, keep = false, oldRoads: Road[] = []) {
     this.group.name = "metro";
@@ -184,12 +183,10 @@ export class Metro {
     fuel: (d: number) => { this.hang("browse", -8, -d / 2 + 9.6, Math.PI, 1, 1); },
   };
 
+  /** a parked car (the city's car park mix: catalog.ts's PARKED "car"), picked by a number from `rnd` */
   private car(rnd: () => number): () => void {
-    const r = rnd();
-    const kind = this.cars[r < 0.48 ? 0 : r < 0.66 ? 1 : r < 0.92 ? 2 : 3] ?? this.cars[0]!;
-    // (most are white)
-    const variant = rnd() < 0.55 ? 0 : Math.floor(rnd() * kind.variants);
-    return () => parked(this.kit, kind.name, variant);
+    const seed = Math.floor(rnd() * 2 ** 31);
+    return () => parked(this.kit, "car", seed);
   }
 
   private road(pts: P2[], width: number, lanes: number, kind: Road["kind"], speed: number, name?: string, oneWay = false): number {

@@ -35,8 +35,14 @@ export function texel(img, u, v) {
  * texture coordinates, indices, its node's name (with its parents', joined by "/"), and its
  * material (name, factors and decoded pictures).
  */
+export { io };
 export async function readModel(file, scale = 1) {
   const doc = await io.read(file);
+  return readDoc(doc, scale);
+}
+
+/** The same, from a document already read (the primitives keep their material: `material`; the list its document: `doc`). */
+export async function readDoc(doc, scale = 1) {
   const root = doc.getRoot();
   const parent = new Map();
   for (const n of root.listNodes()) for (const c of n.listChildren()) parent.set(c, n);
@@ -78,9 +84,10 @@ export async function readModel(file, scale = 1) {
       }
       const I = idx ? Uint32Array.from(idx.getArray()) : Uint32Array.from({ length: n }, (_, i) => i);
       if (det < 0) for (let i = 0; i < I.length; i += 3) { const s = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = s; }
-      prims.push({ node: name, mat: await matOf(p.getMaterial()), P, N, UV: tc ? UV : null, I });
+      prims.push({ node: name, mat: await matOf(p.getMaterial()), material: p.getMaterial(), P, N, UV: tc ? UV : null, I });
     }
   }
+  prims.doc = doc;
   return prims;
 }
 

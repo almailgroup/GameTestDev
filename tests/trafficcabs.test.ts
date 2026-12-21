@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { useModelCars } from "./helpers/modelCars";
 import { boardingScript, JACK, jackScript, newSample, pulledOutScript, type BoardScript, type Cabin, type Person } from "../src/engine/animation/Boarding";
 import { pickRigs } from "../src/playground/drive/TrafficCabs";
 import { Traffic } from "../src/world/traffic/Traffic";
@@ -12,6 +13,11 @@ import { Traffic } from "../src/world/traffic/Traffic";
 const DT = 1 / 30;
 /** a straight two-way road along z, `lanes` each way of 3.5 m */
 const straight = (lanes: number) => ({ pts: [[0, -700], [0, 700]] as [number, number][], width: lanes * 7, lanes, oneWay: false, kind: "main" as const, speed: 16 });
+
+// (the catalog's models, as once the game has loaded them: until then there's no traffic)
+beforeAll(async () => {
+  await useModelCars();
+});
 
 describe("which of the traffic are drawn as rigs", () => {
   const at = (d: number[]) => d.map((dd, i) => ({ uid: i + 1, d: dd }));

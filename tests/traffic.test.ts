@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { Traffic } from "../src/world/traffic/Traffic";
 import type { Road } from "../src/world/traffic/roads";
-import { VEHICLES, parked, vehicleGeometry, vehicleParts } from "../src/world/traffic/vehicles";
+import { VEHICLES, carLods, parked } from "../src/world/traffic/vehicles";
+import { useModelCars } from "./helpers/modelCars";
 import { Kit } from "../src/world/kit/Kit";
 import { rollAngle, steerFromArc, wheelGeometry, wheelMatrix, wheelTriangles, type WheelSpot } from "../src/world/traffic/wheels";
 
@@ -22,26 +23,36 @@ function run(t: Traffic, seconds: number, focus: THREE.Vector3, each?: (time: nu
 
 const all = (t: Traffic) => t.near(0, 0, 1e5);
 
+beforeAll(async () => {
+  // (the catalog's models, as once the game has loaded them: until then there's no traffic)
+  await useModelCars();
+});
+
 describe("the vehicles", () => {
-  it("are within their triangle budgets, stand on the ground and are centred", () => {
-    // (the plainest look of each: a lorry, its load and its twin wheels, takes a little more)
+  it("each model's three shapes stand over the ground, centred, its real size, each further one plainer; its wheels under it", () => {
     for (const kind of VEHICLES) {
-      for (let v = 0; v < kind.variants; v++) {
-        const g = vehicleGeometry(kind, v), b = g.boundingBox!, name = `${kind.name} ${v}`;
-        expect(g.index!.count / 3, name).toBeLessThanOrEqual(kind.name === "tanker" || kind.name === "flatbed" ? 800 : kind.name === "bus" ? 400 : 260);
-        expect(Math.abs(b.min.y), name).toBeLessThan(0.02);
-        expect(Math.abs(b.min.x + b.max.x), name).toBeLessThan(0.1);
-        expect(b.max.z - b.min.z, name).toBeLessThanOrEqual(kind.length + 0.2);
-        expect(Math.abs(b.min.z + b.max.z) / 2, name).toBeLessThan(0.5);
-        for (const a of ["position", "normal", "color", "aFx"]) expect(g.getAttribute(a), name).toBeDefined();
-        // without its wheels (drawn apart, turning): no more, and its wheels listed, on the ground under it
-        const p = vehicleParts(kind, v);
-        expect(p.geometry.index!.count / 3, name).toBeLessThanOrEqual(kind.name === "tanker" || kind.name === "flatbed" ? 800 : kind.name === "bus" ? 400 : 260);
-        // (a lorry: twin wheels at the back; a water tanker: on two rear axles)
-        expect(p.wheels.length, name).toBe(kind.name === "scooter" ? 2 : kind.name === "tanker" ? 10 : kind.name === "flatbed" ? 6 : 4);
-        expect(p.wheels.filter(w => w.front).length, name).toBe(kind.name === "scooter" ? 1 : 2);
-        for (const w of p.wheels) {
-          // (the tyres a little proud of the body's sides, as the rims' faces are)
+      for (const v of [0, kind.variants - 1]) {
+        const l = carLods(kind, v)!, name = `${kind.name} ${v}`;
+        expect(l, name).not.toBeNull();
+        expect(l.geometries.length, name).toBe(3);
+        const n = l.geometries.map(g => (g.index ? g.index.count : g.getAttribute("position").count) / 3);
+        for (let i = 1; i < n.length; i++) if (kind.model.format === "model") expect(n[i]!, name).toBeLessThan(n[i - 1]!);
+        if (kind.model.format === "model") expect(n[0]!, name).toBeLessThanOrEqual(36000);
+        for (const [i, g] of l.geometries.entries()) {
+          g.computeBoundingBox();
+          const b = g.boundingBox!;
+          // (the body without its wheels: its lowest a little over the ground, under the axles)
+          expect(b.min.y, name).toBeGreaterThan(-0.03);
+          expect(b.min.y, name).toBeLessThan(l.wheels[0]!.radius);
+          expect(Math.abs(b.min.x + b.max.x), name).toBeLessThan(i < 2 ? 0.1 : 0.25);
+          // (the far one may lose a small thing off an end or a side: a spare wheel, a mirror)
+          expect(Math.abs(b.max.z - b.min.z - kind.length), name).toBeLessThan(i < 2 ? 0.15 : 0.35);
+          expect(Math.abs(b.min.z + b.max.z) / 2, name).toBeLessThan(0.3);
+          for (const a of ["position", "normal", "color", "aPart"]) expect(g.getAttribute(a), `${name} ${a}`).toBeDefined();
+        }
+        expect(l.wheels.length, name).toBe(4);
+        expect(l.wheels.filter(w => w.front).length, name).toBe(2);
+        for (const w of l.wheels) {
           expect(Math.abs(w.x) + w.width / 2, name).toBeLessThanOrEqual(kind.width / 2 + 0.07);
           expect(Math.abs(w.z) + w.radius, name).toBeLessThan(kind.length / 2 + 0.05);
           expect(Math.sign(w.x) === w.side || w.x === 0, name).toBe(true);
@@ -50,13 +61,17 @@ describe("the vehicles", () => {
     }
   });
 
-  it("park as solid boxes", () => {
+  it("park as solid boxes, their real size", () => {
     const solids: { w: number; d: number; y1: number }[] = [];
     const k = new Kit("test", s => solids.push(s));
-    k.place(10, 0, 5, 0.5, () => parked(k, "suv", 1));
+    let kind: ReturnType<typeof parked> = null;
+    k.place(10, 0, 5, 0.5, () => { kind = parked(k, "suv", 1); });
     expect(solids).toHaveLength(1);
-    expect(solids[0]!.w).toBeCloseTo(2);
-    expect(solids[0]!.d).toBeCloseTo(5);
+    expect(kind).not.toBeNull();
+    expect(solids[0]!.w).toBeCloseTo(kind!.width);
+    expect(solids[0]!.d).toBeCloseTo(kind!.length);
+    expect(solids[0]!.w).toBeGreaterThan(1.8);
+    expect(solids[0]!.d).toBeGreaterThan(4.4);
   });
 });
 
