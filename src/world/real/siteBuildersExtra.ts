@@ -20,6 +20,10 @@ import { FOUNTAIN_POOL, GREEN_ARM, GREEN_BODY, GREEN_HULL } from "./sitesExtra";
 import { inPoly, type P2 } from "./sites";
 import { SEA_CITY_WATER } from "./seaCityWater";
 import { parked } from "../traffic/vehicles";
+import { causewaySpan } from "./siteCauseway";
+import { shaheedMuseums } from "./siteShaheed";
+import { asccCentre, scientificCentre } from "./siteSalmiya";
+import { saduHouseReal } from "./siteHeritage";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
@@ -30,12 +34,12 @@ const DARK = "#2a2c30", WOOD = "#6e4728", WOOD_DARK = "#4a2f1c", WHITE = "#f4f2e
 // ---- small shared parts ----------------------------------------------------------------------------
 
 /** a flat patch facing up: centre x, z; width, depth; at height y */
-function flat(k: Kit, x: number, z: number, w: number, d: number, col: string, y = 0.03, o?: Shape): void {
+export function flat(k: Kit, x: number, z: number, w: number, d: number, col: string, y = 0.03, o?: Shape): void {
   k.quad([x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2], col, o);
 }
 
 /** a flat shape facing up (an outline its middle sees all of), at height y */
-function fan(k: Kit, pts: readonly P2[], y: number, col: string, o?: Shape): void {
+export function fan(k: Kit, pts: readonly P2[], y: number, col: string, o?: Shape): void {
   let cx = 0, cz = 0;
   for (const [x, z] of pts) { cx += x; cz += z; }
   cx /= pts.length; cz /= pts.length;
@@ -48,7 +52,7 @@ function fan(k: Kit, pts: readonly P2[], y: number, col: string, o?: Shape): voi
 }
 
 /** the ground of a patch, as the terrain has it (n × n quads, `lift` over it) */
-function groundPatch(k: Kit, c: SiteCtx, x0: number, z0: number, x1: number, z1: number, n: number, col: string, lift = 0.06): void {
+export function groundPatch(k: Kit, c: SiteCtx, x0: number, z0: number, x1: number, z1: number, n: number, col: string, lift = 0.06): void {
   const y = (x: number, z: number) => c.ground(x, z) + lift;
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const a = x0 + (x1 - x0) * i / n, b = x0 + (x1 - x0) * (i + 1) / n, p = z0 + (z1 - z0) * j / n, q = z0 + (z1 - z0) * (j + 1) / n;
@@ -57,7 +61,7 @@ function groundPatch(k: Kit, c: SiteCtx, x0: number, z0: number, x1: number, z1:
 }
 
 /** a wall from (ax, az) to (bx, bz): `h` high, `t` thick, standing on y; solid unless told not */
-function wall(k: Kit, ax: number, az: number, bx: number, bz: number, h: number, t: number, col: string, y = 0, solid = true, o?: Shape): void {
+export function wall(k: Kit, ax: number, az: number, bx: number, bz: number, h: number, t: number, col: string, y = 0, solid = true, o?: Shape): void {
   const L = Math.hypot(bx - ax, bz - az);
   if (L < 0.05) return;
   k.place((ax + bx) / 2, y, (az + bz) / 2, Math.atan2(-(bz - az), bx - ax), () => {
@@ -67,7 +71,7 @@ function wall(k: Kit, ax: number, az: number, bx: number, bz: number, h: number,
 }
 
 /** a garden lamp: a post and a glowing lantern `h` high */
-function lamp(k: Kit, life: Life, x: number, z: number, h = 4.2, y = 0, col = "#3b3f44"): void {
+export function lamp(k: Kit, life: Life, x: number, z: number, h = 4.2, y = 0, col = "#3b3f44"): void {
   k.lod(1);
   k.cyl(x, y, z, 0.07, h, col, { seg: 5, caps: false });
   k.box(x, y + h, z, 0.36, 0.5, 0.36, "#fff0cf", { night: 1 });
@@ -76,20 +80,20 @@ function lamp(k: Kit, life: Life, x: number, z: number, h = 4.2, y = 0, col = "#
 }
 
 /** somewhere people gather, at (x, z) of the current frame */
-function hang(k: Kit, life: Life, kind: Hangout["kind"], x: number, z: number, turn = 0, room = 1, r = 1.2, y = 0): void {
+export function hang(k: Kit, life: Life, kind: Hangout["kind"], x: number, z: number, turn = 0, room = 1, r = 1.2, y = 0): void {
   const p = k.toWorld(x, y, z);
   life.hangouts.push({ kind, x: p.x, y: p.y, z: p.z, heading: k.yaw + turn, r, room });
 }
 
-function palm(k: Kit, x: number, z: number, h: number, seed: number, y = 0): void {
+export function palm(k: Kit, x: number, z: number, h: number, seed: number, y = 0): void {
   k.place(x, y, z, 0, () => props.datePalm(k, h, seed));
 }
-function tree(k: Kit, x: number, z: number, seed: number, kind: "shade" | "garden" | "tamarisk" = "shade", y = 0): void {
+export function tree(k: Kit, x: number, z: number, seed: number, kind: "shade" | "garden" | "tamarisk" = "shade", y = 0): void {
   k.place(x, y, z, 0, () => props.shadeTree(k, seed, kind));
 }
 
 /** a free-standing name board on two posts, facing +z */
-function plaque(k: Kit, x: number, z: number, w: number, text: { ar: string; en: string }, bg = "#3d2a1c", fg = "#f2e6c8", y = 0): void {
+export function plaque(k: Kit, x: number, z: number, w: number, text: { ar: string; en: string }, bg = "#3d2a1c", fg = "#f2e6c8", y = 0): void {
   k.lod(1);
   for (const s of [-1, 1]) k.box(x + s * (w / 2 - 0.1), y, z - 0.05, 0.14, 1.5, 0.14, DARK);
   k.sign(x, y + 1.0, z, w, w * 0.32, { ...text, style: "plate", bg, fg }, { night: 0.35, double: true });
@@ -1072,16 +1076,16 @@ function mutla(k: Kit, c: SiteCtx): void {
 
 type V3 = [number, number, number];
 /** a quad facing up, whichever way round its corners come */
-function upQuad(k: Kit, a: V3, b: V3, c: V3, d: V3, col: string, o?: Shape): void {
+export function upQuad(k: Kit, a: V3, b: V3, c: V3, d: V3, col: string, o?: Shape): void {
   const s = (a[0] * b[2] - b[0] * a[2]) + (b[0] * c[2] - c[0] * b[2]) + (c[0] * d[2] - d[0] * c[2]) + (d[0] * a[2] - a[0] * d[2]);
   if (s < 0) k.quad(a, b, c, d, col, o); else k.quad(d, c, b, a, col, o);
 }
-function upTri(k: Kit, a: V3, b: V3, c: V3, col: string, o?: Shape): void {
+export function upTri(k: Kit, a: V3, b: V3, c: V3, col: string, o?: Shape): void {
   const s = (a[0] * b[2] - b[0] * a[2]) + (b[0] * c[2] - c[0] * b[2]) + (c[0] * a[2] - a[0] * c[2]);
   if (s < 0) k.tri(a, b, c, col, o); else k.tri(c, b, a, col, o);
 }
 /** a strip of paving along a line of points, `w` wide, `lift` over the ground */
-function pathStrip(k: Kit, c: SiteCtx, pts: readonly P2[], w: number, col: string, lift = 0.1): void {
+export function pathStrip(k: Kit, c: SiteCtx, pts: readonly P2[], w: number, col: string, lift = 0.1): void {
   const y = (x: number, z: number) => c.ground(x, z) + lift;
   for (let i = 0; i + 1 < pts.length; i++) {
     const [ax, az] = pts[i]!, [bx, bz] = pts[i + 1]!, L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 8));
@@ -1095,14 +1099,14 @@ function pathStrip(k: Kit, c: SiteCtx, pts: readonly P2[], w: number, col: strin
   }
 }
 /** a ring sector facing up at height y, between radii r0 and r1, from bearing a0 to a1 (from +z towards +x), round (x, z) */
-function sector(k: Kit, x: number, z: number, y: number, r0: number, r1: number, a0: number, a1: number, col: string, seg: number): void {
+export function sector(k: Kit, x: number, z: number, y: number, r0: number, r1: number, a0: number, a1: number, col: string, seg: number): void {
   for (let i = 0; i < seg; i++) {
     const p = a0 + (a1 - a0) * i / seg, q = a0 + (a1 - a0) * (i + 1) / seg;
     upQuad(k, [x + Math.sin(p) * r0, y, z + Math.cos(p) * r0], [x + Math.sin(q) * r0, y, z + Math.cos(q) * r0], [x + Math.sin(q) * r1, y, z + Math.cos(q) * r1], [x + Math.sin(p) * r1, y, z + Math.cos(p) * r1], col);
   }
 }
 /** the riser of a ring at radius r, from y0 up to y1, bearings a0 to a1, facing out */
-function riser(k: Kit, x: number, z: number, y0: number, y1: number, r: number, a0: number, a1: number, col: string, seg: number): void {
+export function riser(k: Kit, x: number, z: number, y0: number, y1: number, r: number, a0: number, a1: number, col: string, seg: number): void {
   for (let i = 0; i < seg; i++) {
     const p = a0 + (a1 - a0) * i / seg, q = a0 + (a1 - a0) * (i + 1) / seg;
     k.quad([x + Math.sin(p) * r, y0, z + Math.cos(p) * r], [x + Math.sin(q) * r, y0, z + Math.cos(q) * r], [x + Math.sin(q) * r, y1, z + Math.cos(q) * r], [x + Math.sin(p) * r, y1, z + Math.cos(p) * r], col, { both: true });
@@ -1355,7 +1359,9 @@ export function* greenIsland(k: Kit, c: SiteCtx): Generator<void, void, unknown>
     n++;
     if (rnd() < 0.25) palm(k, x, z, 6 + rnd() * 3, Math.floor(rnd() * 1e6), Y(x, z));
     else tree(k, x, z, Math.floor(rnd() * 1e6), rnd() < 0.6 ? "shade" : "garden", Y(x, z));
+    if (n % 20 === 0) yield;
   }
+  yield;
   // the lamps and benches along the promenade; the parasols on the beach
   const along = (ring: readonly P2[], from: number, to: number, every: number, f: (x: number, z: number, a: number) => void) => {
     let acc = every / 2;
@@ -1528,7 +1534,7 @@ export function* mubarakiya(k: Kit, c: SiteCtx): Generator<void, void, unknown> 
 // ---- Messila Water Village -------------------------------------------------------------------------
 
 /** a pool: its outline (a shape its middle sees all of) sunk under a deck, a white coping round it, the water `deep` down */
-function pool(k: Kit, pts: readonly P2[], y: number, water: string, deep = 0.35): void {
+export function pool(k: Kit, pts: readonly P2[], y: number, water: string, deep = 0.35): void {
   k.lod(0);
   fan(k, pts.map(([x, z]) => { const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length, d = Math.hypot(x - cx, z - cz) || 1; return [x + (x - cx) / d * 0.8, z + (z - cz) / d * 0.8] as P2; }), y + 0.02, "#f2f0ea");
   fan(k, pts, y - deep + 0.1, water, { gloss: 0.9 });
@@ -1723,7 +1729,7 @@ function museumHall(k: Kit, w: number, d: number, h: number, name: { ar: string;
  * the long fifth hall on the south-west, the Planetarium's ribbed white dome at its west corner, and
  * on the grounds towards the sea the Al-Muhallab dhow up on its cradle.
  */
-export function nationalMuseum(k: Kit, c: SiteCtx): void {
+export function* nationalMuseum(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const life = c.life, y = c.ground(0, 0) + 0.05;
   k.lod(0);
   groundPatch(k, c, -108, -104, 64, 64, 6, "#d8cfbd", 0.04);
@@ -1738,6 +1744,7 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
     // (each hall built along its long side)
     const along = w >= d;
     k.place(x, y, z, along ? 0 : HALF, () => museumHall(k, along ? w : d, along ? d : w, h, name));
+    yield;
   }
   // the court: the garden, the lattice of shades over it on slim columns
   flat(k, 0, 0, 56, 58, LAWN, y + 0.02);
@@ -1756,6 +1763,7 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
     k.tri([x + S / 2, y + H + 0.5, z + S / 2], [x - S / 2, y + H + 0.5, z + S / 2], [x, y + H + 2, z], "#ebe7de", { both: true });
   }
   for (const [x, z] of [[-27, -28], [27, -28], [-27, 28], [27, 28], [0, -28], [0, 28], [-27, 0], [27, 0]] as const) { k.cyl(x, y, z, 0.35, H, "#f2efe8", { seg: 6 }); k.solid(x, z, 0.7, 0.7, 0, H); }
+  yield;
   // the raised walkways across the court's corners
   k.lod(0);
   for (const [ax, az, bx, bz] of [[-7, -34, -34, -7], [28, -34, 32, 4], [-34, 18, -12, 32], [32, 18, 14, 32]] as const) {
@@ -1780,6 +1788,7 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
       }
     }
   });
+  yield;
   // the Al-Muhallab dhow on the grounds towards the sea
   k.place(40, c.ground(40, -90), -90, 0.3, () => {
     k.lod(0);
@@ -1796,5 +1805,8 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
 
 /** the builders, by `build` key */
 export const EXTRA_BUILDERS: Record<string, Builder> = {
-  amricani, maritime, moma, dickson, mirror, othman, souqBlock, zoo, fountain, stadiumKsc, yachtClub, sabahReserve, mutla, messila, seaCity,
+  science: (k, c) => scientificCentre(k, c),
+  ascc: (k, c) => asccCentre(k, c),
+  sadu: (k, c) => saduHouseReal(k, c),
+  amricani, maritime, moma, dickson, mirror, othman, souqBlock, zoo, fountain, stadiumKsc, yachtClub, sabahReserve, mutla, messila, seaCity, causewaySpan, shaheedMuseums,
 };

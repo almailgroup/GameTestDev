@@ -102,7 +102,10 @@ gearbox, 0–100 km/h, top speed, which wheels drive, its suspension's kind) and
 measured (size, wheels, the steering wheel, whether the driver's door opens). Nothing in the game
 names a model: the traffic picks a kind by the road's mix (`MIX` in `src/world/traffic/catalog.ts`:
 buses and lorries only on main roads and highways; a kind with no model gives its share to the
-others), then a model of that kind by weight; the car parks, camps and yards ask for a kind or a mix.
+others), then a model of that kind by weight; the car parks, camps and yards ask for a kind or a mix,
+and so do the fuel stations' pumps and bays, the bus station's bays and the outskirts' farm and lorry
+spots (`src/world/real/bayCars.ts`; a bus or lorry bay stays empty while the catalog has no bus or
+lorry). Each traffic car crashes with its real mass (the kind's `mass`, read by `crash.ts`).
 The game calls each by its kind ("full-size SUV"), never its maker's name.
 
 The licences: each model's is in the catalog and in
@@ -287,6 +290,13 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   `assets-src/maps/.cache/worldcover/` (not committed) the first time it runs; nothing of either is
   shipped, only where generated lots went. The service lanes the lots keep clear of are HOT's export's `highway=service`.
   - **Before release:** credit both in the game's credits.
+
+- **Real-size Kuwait's infrastructure (`public/assets/real/infra/`):** the power lines, substations,
+  power stations, pipelines, oil wells, tanks, flares and farm plots are placed from OpenStreetMap data
+  (© OpenStreetMap contributors, ODbL 1.0, as above: `assets-src/maps/real/osm-infra.json.gz` and the
+  farmland in `osm-landuse.json.gz`), by `tools/kuwait/build_infra.py`; the models are made in code
+  (`src/world/real/infra/parts.ts`). The Nuwaiseeb border post's canopies are where OSM maps them.
+  - **Before release:** covered by the same "© OpenStreetMap contributors" credit.
 
 ## Sand texture (`public/assets/textures/sand/`)
 

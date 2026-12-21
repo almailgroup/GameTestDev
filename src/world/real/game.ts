@@ -1,5 +1,5 @@
 /**
- * Real-size Kuwait, as a game (`?world=real`; `&fixture=1` for the made-up tiles): the streamed world
+ * Real-size Kuwait, as a game (what the game opens; `?fixture=1` for the made-up tiles, `?world=small` for the older quarter-size map): the streamed world
  * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the readout, the
  * phone, the soundscape, the mini map and hover mode (O); the city's life (life/RealLife.ts); the
  * landmarks and sites at their real places (sites.ts, RealSites.ts), the map screen (Tab) with its
@@ -52,9 +52,14 @@ import { REAL_BASE } from "./blocks";
 import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
 import { RINGS } from "./ring";
-import { allSites, footCentre, suppression, type Site } from "./sites";
+import { allSites, footCentre, footprint, polysOverlap, resolve, suppression, type Site } from "./sites";
+import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
+import { RealRoadside } from "./roadside/RealRoadside";
+import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
+import { RealInfra } from "./infra/RealInfra";
+import { BayCars } from "./bayCars";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
@@ -142,6 +147,12 @@ export async function startReal(s: Shared): Promise<void> {
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
+  // (the fuel stations and the bus station, where they're mapped: sites too, but not on a landmark's ground)
+  const roadsideIndex = sitesOn ? await loadRoadsideIndex() : null;
+  if (roadsideIndex) {
+    const feet = sites.map(s => footprint(s, 4));
+    for (const d of roadsideSites(roadsideIndex)) { const s = resolve(d), f = footprint(s); if (!feet.some(r => polysOverlap(f, r))) sites.push(s); }
+  }
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
@@ -250,15 +261,21 @@ export async function startReal(s: Shared): Promise<void> {
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
+  // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
+  const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: world, mobile: quality.mobile }) : null;
   /** is (x, z) within r of a street (the near tiles')? */
   const onRoad = (x: number, z: number, r: number) => {
-    for (const t of rw.nearTiles()) for (const rd of t.roads) {
-      if (rd.tunnel) continue;
-      for (let k = 0; k + 1 < rd.pts.length; k++) {
-        const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-        if (Math.min(ax, bx) - x > r + 30 || x - Math.max(ax, bx) > r + 30 || Math.min(az, bz) - z > r + 30 || z - Math.max(az, bz) > r + 30) continue;
-        const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-        if (Math.hypot(x - ax - dx * u, z - az - dz * u) < r + rd.width / 2) return true;
+    for (const t of rw.nearTiles()) {
+      // (only the tiles round the point: a station's driveway asks a few times as it's built)
+      if (x < t.i * 1000 - r - 60 || x > t.i * 1000 + 1060 + r || z < t.j * 1000 - r - 60 || z > t.j * 1000 + 1060 + r) continue;
+      for (const rd of t.roads) {
+        if (rd.tunnel) continue;
+        for (let k = 0; k + 1 < rd.pts.length; k++) {
+          const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+          if (Math.min(ax, bx) - x > r + 30 || x - Math.max(ax, bx) > r + 30 || Math.min(az, bz) - z > r + 30 || z - Math.max(az, bz) > r + 30) continue;
+          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+          if (Math.hypot(x - ax - dx * u, z - az - dz * u) < r + rd.width / 2) return true;
+        }
       }
     }
     return false;
@@ -268,6 +285,12 @@ export async function startReal(s: Shared): Promise<void> {
     world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad },
     near: quality.mobile ? 650 : 900, mid: quality.mobile ? 1600 : 2400,
   }, sites);
+  // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)
+  const infra = !source.fixture && params.get("infra") !== "0"
+    ? new RealInfra({ scene, physics: world, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
+    : null;
+  // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
+  const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
   // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
   void modelsLoaded();
@@ -404,6 +427,10 @@ export async function startReal(s: Shared): Promise<void> {
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
   });
+  // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
+  drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
+  traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
+  traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
   // an SUV beside you to start with (once the vehicles' models are in)
   void modelsLoaded().then(() => drive.summon("suv"));
 
@@ -449,7 +476,9 @@ export async function startReal(s: Shared): Promise<void> {
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
     places: PLACES,
-    sites: realSites, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
+    sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
+    /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
+    roadside, bays: allBays(sites), bayCars,
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
@@ -565,6 +594,8 @@ export async function startReal(s: Shared): Promise<void> {
     const ts = performance.now();
     realSites.update({ x: focus.x, z: focus.z }, bodies, camera.position);
     sitesMs = performance.now() - ts;
+    infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
+    bayCars.update(raw, focus.x, focus.z);
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
@@ -637,6 +668,7 @@ export async function startReal(s: Shared): Promise<void> {
     trees.update(camera);
     props.update(camera);
     flora?.update(camera);
+    roadside?.update(camera.position);
     flags.update(camera, animDt);
     skyLights.update(camera, renderer.domElement.height);
     camera.updateMatrixWorld();
@@ -661,6 +693,7 @@ export async function startReal(s: Shared): Promise<void> {
         `buildings ${st.blocks[0]}/${st.blocks[1]}/${st.blocks[2]} tiles at lod 0/1/2 · ${Math.round(st.blockTris / 1000)}k tris · ${st.blocksPending} drawing · worker ${st.blocksWorkerMs.toFixed(0)} ms (max ${st.blocksWorkerMaxMs.toFixed(0)}) · meshes ${st.blocksMs.toFixed(1)} ms (max ${st.blocksMaxMs.toFixed(1)}) · physics ${st.blockBodies} patches, ${st.blockBoxes} boxes (add max ${st.blockAddMaxMs.toFixed(1)} ms) · ${st.lamps} lamps\n` +
         `life: traffic ${traffic.count} cars on ${ls.roads} roads, ${ls.signals} lights · ${life.out}/${crowd.people.length} people out, ${ls.places} places · ${parked.stats.spots} parked (${parked.stats.drawn} drawn) · ${ls.posts} street lamps, ${lamps.stats.lamps} lit · ${ls.tiles} tiles, ${ls.queued} waiting · ms traffic ${lifeMs.traffic.toFixed(1)}, people ${(lifeMs.people + lifeMs.crowd).toFixed(1)}, tiles ${lifeMs.tiles.toFixed(1)} (step max ${ls.maxMs.toFixed(1)} ${ls.maxWhat}), frame max ${lifeMs.max.toFixed(1)}\n` +
         `sites: ${realSites.stats.built} built (${realSites.stats.kept} skyline) · ${Math.round(realSites.stats.triangles / 1000)}k tris, ${realSites.stats.draws} meshes · ${realSites.stats.bodies} with physics (${realSites.stats.boxes} boxes) · build last ${realSites.stats.buildMs.toFixed(1)} ms, max ${realSites.stats.buildMaxMs.toFixed(1)} (${realSites.stats.maxWhat}) · ${sitesMs.toFixed(1)} ms/frame (max ${sitesMax.toFixed(1)}) · ${rw.stats.blocksCleared} buildings cleared · ${skyLights.stats.beacons} beacons` +
+        (infra ? `\ninfra: ${infra.stats.tiles} tiles (${infra.stats.loading} coming) · ${infra.stats.drawn}/${infra.stats.instances} models drawn in ${infra.stats.draws} draws, ${Math.round(infra.stats.triangles / 1000)}k tris · fill ${infra.stats.fillMs.toFixed(1)} ms, build max ${infra.stats.buildMaxMs.toFixed(1)} ms · ${infra.stats.bodies} tiles' physics (${infra.stats.boxes} boxes) · ${infra.stats.flares} flares, ${infra.stats.beacons} aviation lights` : "") +
         (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
     }
     phone.drawViewfinder(renderer, scene);

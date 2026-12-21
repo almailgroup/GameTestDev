@@ -13,7 +13,7 @@ import { PART, type LampSpot } from "./carMesh";
  *   road under each of the nearest vehicles.
  */
 
-/** the state of one vehicle's lamps (0 … 1 each; indicator +1 left, −1 right) */
+/** the state of one vehicle's lamps (0 … 1 each; indicator +1 left, −1 right, 2 both: the hazard lights) */
 export interface LampLevels { head: number; brake: number; reverse: number; indicator?: number }
 
 const HALO_VERT = /* glsl */ `
@@ -131,7 +131,7 @@ export class CarGlow {
         case PART.BRAKE: c = RED_C; k = s.brake * 0.7 * day; size *= 1.3; break;
         case PART.REVERSE: c = WHITE_C; k = s.reverse * 0.55 * day; size *= 1.4; break;
         case PART.IND_L: c = AMBER_C; k = (s.indicator ?? 0) > 0.5 ? blink * 0.75 * day : 0; size *= 2.2; break;
-        case PART.IND_R: c = AMBER_C; k = (s.indicator ?? 0) < -0.5 ? blink * 0.75 * day : 0; size *= 2.2; break;
+        case PART.IND_R: c = AMBER_C; k = (s.indicator ?? 0) < -0.5 || (s.indicator ?? 0) > 1.5 ? blink * 0.75 * day : 0; size *= 2.2; break;
         default: continue;
       }
       if (k < 0.01 || this.n >= this.max) continue;

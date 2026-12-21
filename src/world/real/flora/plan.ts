@@ -17,7 +17,7 @@
  * - the cover's trees and green where it has them (Gulf Road's parks, the green belts): trees and bushes;
  * - the open desert, by its kind: dry arfaj scrub and grass tufts, thicker in some stretches than others,
  *   rocks where it's gravelly; scrub in the cover's scrubland, a tamarisk now and then;
- * - bus shelters at the mapped bus stops, dumpsters on the kerbs by the junctions, plastic chairs outside
+ * - bus shelters at the mapped bus stops (and every 450 m or so along the town's main roads where none's mapped), dumpsters on the kerbs by the junctions, plastic chairs outside
  *   the diwaniyas and some shop fronts, tyres and gas cylinders outside the workshops, cones and jersey
  *   barriers round building sites and road works, beach umbrellas on the beaches, fishing boats moored
  *   off the shore by town.
@@ -57,6 +57,8 @@ export interface PlanInput {
   clear?: P2[][] | null;
   /** note how each instance was placed (FloraPlan.on: the tests) */
   trace?: boolean;
+  /** the outskirts' infrastructure's ground (infra/data.ts): its greenhouses, yards, pads and pivots' fields (world rings), and its walls (ax, az, bx, bz each), which nothing's planted on */
+  keep?: { rings: [number, number][][]; segs: Float32Array } | null;
 }
 
 /** a tile's planting */
@@ -153,6 +155,11 @@ class Planter {
   private readonly buf: number[] = [];
   readonly rds: Rd[] = [];
   readonly town: boolean;
+  /** the infrastructure's ground (local rings) and walls (local), and grids over them */
+  private readonly keepRings: P2[][] = [];
+  private readonly keepGrid = new Grid(32);
+  private readonly keepSegs: number[] = [];
+  private readonly keepSegGrid = new Grid(32);
 
   constructor(readonly p: PlanInput) {
     this.ox = p.i * TILE;
@@ -193,6 +200,29 @@ class Planter {
       if (lot && lot.length >= 3) this.lotGrid.add(id, boxOf(lot, 0.5));
     }
     this.town = this.bld.length > 40;
+    if (p.keep) {
+      for (const r of p.keep.rings) {
+        const ring = r.map(([x, z]) => [x - this.ox, z - this.oz] as P2);
+        this.keepGrid.add(this.keepRings.length, boxOf(ring, 0.5));
+        this.keepRings.push(ring);
+      }
+      const sg = p.keep.segs;
+      for (let k = 0; k + 3 < sg.length; k += 4) {
+        const ax = sg[k]! - this.ox, az = sg[k + 1]! - this.oz, bx = sg[k + 2]! - this.ox, bz = sg[k + 3]! - this.oz, id = this.keepSegs.length / 4;
+        this.keepSegs.push(ax, az, bx, bz);
+        this.keepSegGrid.add(id, { x0: Math.min(ax, bx) - 2, z0: Math.min(az, bz) - 2, x1: Math.max(ax, bx) + 2, z1: Math.max(az, bz) + 2 });
+      }
+    }
+  }
+
+  /** on the infrastructure's ground, or within `r` (and a little) of one of its walls? */
+  kept(x: number, z: number, r: number): boolean {
+    if (this.keepRings.length) for (const id of this.keepGrid.query({ x0: x, z0: z, x1: x, z1: z }, this.buf)) if (inside(x, z, this.keepRings[id]!)) return true;
+    if (this.keepSegs.length) {
+      const s = this.keepSegs, m = Math.min(r, 1) * 0.5 + 0.45;
+      for (const id of this.keepSegGrid.query({ x0: x - 1, z0: z - 1, x1: x + 1, z1: z + 1 }, this.buf)) if (segDist(x, z, s[id * 4]!, s[id * 4 + 1]!, s[id * 4 + 2]!, s[id * 4 + 3]!) < m) return true;
+    }
+    return false;
   }
 
   // ---- what's where ---------------------------------------------------------------------------
@@ -307,6 +337,7 @@ class Planter {
       if (cv === CV.asphalt) return false;
     }
     if (this.p.clear) for (const c of this.p.clear) if (inside(wx, wz, c)) return false;
+    if (o.on !== "sea" && this.kept(x, z, r)) return false;
     const m = F[name], s = o.s ?? 1, sy = o.sy ?? s, y = o.y ?? g.height(wx, wz);
     this.inst[m]!.push(wx, y, wz, o.yaw ?? 0, s, sy);
     if (this.p.trace) this.on[m]!.push(ON.indexOf(o.on ?? ""));
@@ -804,6 +835,20 @@ function furniture(P: Planter): void {
     const px = rx - dz * side * off, pz = rz + dx * side * off;
     // (its front, +z, to the road)
     P.put("bus-shelter", px, pz, { yaw: facing(dz * side, -dx * side), r: 1.5, on: "kerb" });
+  }
+  // (and along the town's main roads where none's mapped: a shelter each side every 450 m or so, as the buses stop)
+  const mapped = t.points.filter(q => q.kind === "bus_stop");
+  for (const rd of P.rds) {
+    if (!rd.urban || (rd.r.cls !== "primary" && rd.r.cls !== "secondary") || rd.r.bridge || rd.r.tunnel || rd.L < 260) continue;
+    const r = rnd(rd.r.way * 7 + 3);
+    for (let s0 = 120 + r() * 200; s0 < rd.L - 80; s0 += 420 + r() * 80) for (const side of rd.r.oneWay ? [1] : [1, -1]) {
+      const s = side === 1 ? s0 : Math.min(rd.L - 60, s0 + 50);
+      if (s < 60) continue;
+      const [rx, rz, dx, dz] = at(rd.pts, rd.len, s), wx = rx + P.ox, wz = rz + P.oz;
+      if (mapped.some(q => Math.hypot(q.x - wx, q.z - wz) < 300)) continue;
+      const off = rd.h + KERB_W + Math.min(rd.st.side, 2.5) * 0.5 + 0.7;
+      P.put("bus-shelter", rx - dz * side * off, rz + dx * side * off, { yaw: facing(dz * side, -dx * side), r: 1.5, on: "kerb" });
+    }
   }
   // dumpsters: by the junctions of the residential streets, on the pavement
   const ends = new Map<number, { rd: Rd; end: 0 | 1 }[]>();

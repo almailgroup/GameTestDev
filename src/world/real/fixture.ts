@@ -1,6 +1,6 @@
 /**
  * Real-size Kuwait: a small made-up world in the street tiles' own format, for working on the
- * streaming world before the real tiles exist (`?world=real&fixture=1`) and for the tests. Round
+ * streaming world before the real tiles exist (`?fixture=1`) and for the tests. Round
  * the spawn by the Kuwait Towers: a coastline (land to the south), a Gulf Road along it, a crossroads,
  * a road bridged over another (ramps up and down), a roundabout, an island off the shore, and a land
  * border to the west.

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Body, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import { CrashCar, HIT, headingRot, reaction, type CarBody, type Reaction } from "./crash";
 import { rng } from "../kit/Kit";
 import type { Road } from "./roads";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
@@ -31,7 +32,11 @@ import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhyth
  * halo round each lit lamp and the light thrown on the road under the nearest (carGlow.ts). Their
  * wheels apart (wheels.ts): rolling at the speed they go, the front ones turned as they steer round
  * a bend; the nearest in full, plain ones further off. With a physics world, the dozen nearest the
- * player are solid.
+ * player are solid, with their real weight (crash.ts): driven along by their velocity, so whatever
+ * runs into one exchanges momentum with it. One that's hit has crashed: it's a wreck from then on
+ * (loose on its own wheels, sliding to a stop, its driver braking, then the hazard lights on), and
+ * the traffic behind brakes and queues for it, and goes round it where there's a free lane. Wrecks
+ * are cleared away after a while, or once the player's far off.
  */
 export interface TrafficOptions {
   /** the most vehicles at once (90) */
@@ -42,6 +47,8 @@ export interface TrafficOptions {
   world?: PhysicsWorld;
   /** the ground's height, for roads that don't say their own */
   groundY?: (x: number, z: number) => number;
+  /** a vehicle's size, mass and category, for its body (by default its kind's size, the mass worked out by crash.ts) */
+  bodyOf?: (kind: VehicleKind) => CarBody;
   /** the junctions with traffic lights: the centre of each (centres within 55 m of each other work as one junction) */
   signals?: SignalPoint[];
   /** the openings in a divided road's median where traffic may turn back: the middle of each */
@@ -70,6 +77,10 @@ const POOL_IN = 130;
 const PART_HEAD = PART.HEAD;
 /** the most solid vehicles, and how near the focus they're made solid and let go, m */
 const BODIES = 12, SOLID_IN = 40, SOLID_OUT = 55;
+/** the most wrecks at once; one is cleared away (out of view) when there'd be more */
+const WRECKS = 6;
+/** a wreck goes once it's this far from the focus and out of view, or this much further whatever, m */
+const WRECK_FAR = 150, WRECK_GONE = 260;
 /** vehicles for each metre of lane, by the kind of road */
 const DENSITY: Record<Road["kind"], number> = { highway: 1 / 45, main: 1 / 55, street: 1 / 120, track: 1 / 600 };
 /**
@@ -231,7 +242,14 @@ interface Link {
 export interface Seen {
   id: number; uid: number; x: number; y: number; z: number; yaw: number; speed: number; kind: VehicleKind;
   variant: number; slope: number; steer: number; spin: number; head: number; braking: boolean; ind: number; held: boolean;
+  /** crashed (a wreck): seconds since, and how it's turned (it may be spun or tipped any way); `ind` 2 is its hazard lights */
+  wrecked: boolean; crashT: number; q: { x: number; y: number; z: number; w: number };
+  /** a wreck's driver getting out to look (it's stopped, on its wheels, and they've a mind to) */
+  leave: boolean;
 }
+
+/** A crash in the traffic: which vehicle, where, and how hard it was hit (m/s of change in its velocity). */
+export interface CrashEvent { uid: number; x: number; y: number; z: number; knock: number; kind: VehicleKind }
 
 interface Piece { path: Path; s0: number; s1: number; w: number; cls: number }
 interface Cell { pieces: Piece[]; w: number; wk: Float64Array; bw: number }
@@ -240,7 +258,7 @@ interface Group { paths: Path[]; filed: { key: number; piece: Piece }[]; signals
 interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
 /** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted) */
 interface Look { lods: CarLods; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
-interface Solid { body: Body | null; car: Car | null }
+interface Solid { body: CrashCar | null; car: Car | null }
 
 class Car {
   alive = false;
@@ -337,12 +355,21 @@ class Car {
   dwell = 0;
   /** which solid body it has (−1: none) */
   solid = -1;
+  /**
+   * Crashed: its wreck (a loose body on its own wheels), seconds since the crash, what its driver
+   * does after (crash.ts `reaction`), how hard it was hit (m/s), and how it's turned now
+   */
+  wreck: CrashCar | null = null;
+  crashT = 0;
+  react: Reaction | null = null;
+  knock = 0;
+  qx = 0; qy = 0; qz = 0; qw = 1;
 }
 
 // what the path lookups hand back (kept here so a frame makes nothing new)
 let PX = 0, PY = 0, PZ = 0;
 let OX = 0, OY = 0, OZ = 0, OTX = 0, OTZ = 1, OSL = 0;
-const POS = { x: 0, y: 0, z: 0 }, ROT = { x: 0, y: 0, z: 0, w: 1 }, SIZE = { x: 1, y: 1, z: 1 };
+const POS = { x: 0, y: 0, z: 0 }, ROT = { x: 0, y: 0, z: 0, w: 1 }, VEL = { x: 0, y: 0, z: 0 };
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 const _pv = new THREE.Matrix4(), _pt = new THREE.Vector3();
@@ -350,12 +377,16 @@ const _pv = new THREE.Matrix4(), _pt = new THREE.Vector3();
 const defaultClass = (road: Road): RoadClass => roadClass(road);
 
 function seen(c: Car): Seen {
-  return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false };
+  return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false, wrecked: false, crashT: 0, q: { x: 0, y: 0, z: 0, w: 1 }, leave: false };
 }
 
 function fillSeen(o: Seen, c: Car, i: number): Seen {
   o.id = i; o.uid = c.uid; o.x = c.x; o.y = c.y; o.z = c.z; o.yaw = Math.atan2(c.hx, c.hz); o.speed = c.v; o.kind = c.kind;
   o.variant = c.variant; o.slope = c.slope; o.steer = c.steer; o.spin = c.spin; o.head = c.head; o.braking = c.braking; o.ind = c.ind; o.held = c.held;
+  o.wrecked = c.wreck !== null; o.crashT = c.crashT;
+  const out = c.react?.outAt ?? null;
+  o.leave = c.wreck !== null && out !== null && c.crashT > out && c.wreck.still && 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0.9;
+  if (c.wreck) { o.q.x = c.qx; o.q.y = c.qy; o.q.z = c.qz; o.q.w = c.qw; } else headingRot(c.hx, c.hz, c.slope, o.q);
   return o;
 }
 
@@ -391,6 +422,13 @@ function pose(p: Path, s: number, lat: number, hint: number): number {
   OTX = tx; OTZ = tz;
   OSL = (PY - ay) / (2 * a);
   return i;
+}
+
+/** The rotation part of a column-major 4×4 matrix at `o`, from a quaternion. */
+function rotMatrix(m: Float32Array, o: number, x: number, y: number, z: number, w: number): void {
+  m[o] = 1 - 2 * (y * y + z * z); m[o + 1] = 2 * (x * y + w * z); m[o + 2] = 2 * (x * z - w * y); m[o + 3] = 0;
+  m[o + 4] = 2 * (x * y - w * z); m[o + 5] = 1 - 2 * (x * x + z * z); m[o + 6] = 2 * (y * z + w * x); m[o + 7] = 0;
+  m[o + 8] = 2 * (x * z + w * y); m[o + 9] = 2 * (y * z - w * x); m[o + 10] = 1 - 2 * (x * x + y * y); m[o + 11] = 0;
 }
 
 /** How hard a driver doing `v` brakes for something `gap` metres ahead doing `vl` (0 or less, m/s²). */
@@ -447,6 +485,14 @@ export class Traffic {
   private readonly pooled: Car[] = [];
   private readonly lampNow: LampLevels = { head: 0, brake: 0, reverse: 0, indicator: 0 };
   private readonly solids: Solid[] = [];
+  /** the wrecks, oldest first */
+  private readonly wrecks: Car[] = [];
+  private readonly bodyOf: ((kind: VehicleKind) => CarBody) | null;
+  private readonly carBodies = new Map<VehicleKind, CarBody>();
+  /** told of each crash (a vehicle knocked off its way: by the player's car, a wreck, anything) */
+  onCrash: ((e: CrashEvent) => void) | null = null;
+  /** told when a wreck's driver sounds the horn: where, and for how long (s) */
+  onHorn: ((x: number, z: number, secs: number) => void) | null = null;
   private readonly junctions = new Map<number, Junction[]>();
   /** the junctions with lights, by the square of ground each of their centres is in */
   private readonly signals = new Map<number, Signal[]>();
@@ -504,6 +550,7 @@ export class Traffic {
     this.max = Math.max(0, Math.floor(opts.max ?? 90));
     this.world = opts.world ?? null;
     this.groundY = opts.groundY ?? null;
+    this.bodyOf = opts.bodyOf ?? null;
     this.seed = opts.seed ?? 965;
     this.random = rng(this.seed);
     this.wheels = new WheelBatch(scene, "traffic");
@@ -677,6 +724,8 @@ export class Traffic {
     if (dt > 0.1) dt = 0.1;
     this.clock += dt;
     this.step++;
+    // (knocked off their way in the steps just gone: crashed)
+    if (this.world && dt > 0) this.hits();
     if (dt > 0) for (const c of this.cars) if (c.alive) this.drive(c, dt, fx, fy, fz);
     this.spawnIn -= dt;
     if (fresh || this.spawnIn <= 0) {
@@ -960,6 +1009,7 @@ export class Traffic {
     const p = c.path!, kind = c.kind, L = kind.length, W = kind.width, slim = W < 1;
     const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
     if (d2 > GONE * GONE) { this.remove(c); return; }
+    if (c.wreck) { this.wrecked(c, dt, d2); return; }
     const opens = c.turning || c.u ? null : p.opens[c.dir > 0 ? 1 : 0];
     if (opens) this.offer(c, p, opens); else if (c.want && !c.turning) c.want = null;
     // where its road ends for it: at the opening it's turning back through, or at the road's own end
@@ -998,8 +1048,12 @@ export class Traffic {
       if (g < gap && c.lo < o.hi + m && o.lo < c.hi + m) { gap = g; leader = o; }
       if (inLane && g < laneGap) { laneGap = g; laneV = o.v; }
     }
+    // (moving over to another lane, round one that's only in the lane it's leaving (a queue, a wreck):
+    // it may edge up closer to it, and pulls out even from a standstill)
+    const over = !slim && Math.abs(c.lat - mid) > 0.3;
     if (leader) {
-      brake = Math.min(brake, follow(c.v, gap, leader.v, c));
+      const round = over && (leader.hi < mid - W / 2 - 0.1 || leader.lo > mid + W / 2 + 0.1);
+      brake = Math.min(brake, follow(c.v, gap, leader.v, c, round ? 0.8 : STILL));
       room = Math.min(room, gap - 0.4);
       if (gap < 30 && leader.v < v0 * 0.7 && c.v < v0 * 0.8) c.stuck += dt; else if (c.stuck > 0) c.stuck = Math.max(0, c.stuck - dt);
     } else if (c.stuck > 0) c.stuck = Math.max(0, c.stuck - dt);
@@ -1022,7 +1076,7 @@ export class Traffic {
         const light = lightAt(st.signal.cycle, st.phase, this.clock);
         if (light !== "green") {
           // (too near to pull up when it changed, it goes through; and nothing waits for ever)
-          if (c.late > st.signal.patience || (light === "amber" ? d < c.v * c.v / (2 * EASY) : d + 0.3 < stop)) c.ran = st.signal;
+          if (c.late > st.signal.patience || (light === "amber" ? d + 0.3 < c.v * c.v / (2 * EASY) : d + 0.3 < stop)) c.ran = st.signal;
           else {
             brake = Math.min(brake, follow(c.v, d, 0, c, 0.6));
             room = Math.min(room, d);
@@ -1138,14 +1192,14 @@ export class Traffic {
         }
         if (far > look * look) continue;
         const f = rx * hx + rz * hz;
-        if (f <= 0 || (dot < -0.35 && !o.turning)) continue;
+        if (f <= 0 || (dot < -0.35 && !o.turning && !o.wreck)) continue;
         const ad = Math.abs(dot);
         if (Math.abs(rz * hx - rx * hz) > (W + ad * ow + (1 - ad) * ol) / 2 + 0.25) continue;
         const g = f - (L + ad * ol + (1 - ad) * ow) / 2;
         if (g < -1.5) continue;
         // (a jam of stopped traffic across its way, two turning nose to nose, or one in the way that's
         // waiting for this one to clear the junction: in the end it goes through)
-        if (pushing && o.v < 0.3 && (ad < 0.75 || dot < 0 || (c.jn !== null && o.jn !== c.jn && o.link !== null && o.link.junction === c.jn))) continue;
+        if (pushing && !o.wreck && o.v < 0.3 && (ad < 0.75 || dot < 0 || (c.jn !== null && o.jn !== c.jn && o.link !== null && o.link.junction === c.jn))) continue;
         brake = Math.min(brake, follow(c.v, g, dot > 0 ? o.v * dot : 0, c));
         room = Math.min(room, g - 0.3);
         held = true;
@@ -1219,7 +1273,7 @@ export class Traffic {
       else want += right * (c.lane + 1 < p.lanes ? p.laneW / 2 : c.lane > 0 ? -p.laneW / 2 : p.laneW / 2 - 0.3);
     }
     if (c.halt) want += right * Math.max(0, p.laneW / 2 - W / 2 - 0.15);
-    const most = (slim ? 1.8 : 1.2) * dt * Math.min(1, v / 4), dl = want - c.lat;
+    const most = (slim ? 1.8 : 1.2) * dt * Math.min(1, Math.max(v, over ? 1.5 : 0) / 4), dl = want - c.lat;
     const step = dl > most ? most : dl < -most ? -most : dl;
     c.lat += step;
     span(c, mid);
@@ -1511,6 +1565,11 @@ export class Traffic {
   // ---- coming and going --------------------------------------------------------------------------
 
   private remove(c: Car): void {
+    if (c.wreck) {
+      c.wreck.dispose();
+      c.wreck = null; c.react = null;
+      this.wrecks.splice(this.wrecks.indexOf(c), 1);
+    }
     const list = c.path!.cars;
     list.splice(list.indexOf(c), 1);
     this.leave(c);
@@ -1527,7 +1586,7 @@ export class Traffic {
     if (this.alive <= this.wanted + 1) return;
     let pick: Car | null = null, best = 0;
     for (const c of this.cars) {
-      if (!c.alive || !c.shown || c.held || c.solid >= 0) continue;
+      if (!c.alive || !c.shown || c.held || c.solid >= 0 || c.wreck) continue;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
       if (d2 < THIN_NEAR * THIN_NEAR) continue;
       if (d2 < THIN_FAR * THIN_FAR && (!this.viewing || this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) continue;
@@ -1635,6 +1694,7 @@ export class Traffic {
     c.phase = phase; c.sway = 0.5 + keen * 0.35; c.filter = false;
     c.kerb = kind.category === "bus"; c.stopIn = stopIn; c.halt = 0; c.dwell = 0;
     c.solid = -1;
+    c.wreck = null; c.react = null; c.crashT = 0; c.knock = 0;
     p.cars.push(c);
     this.alive++;
     return true;
@@ -1734,10 +1794,13 @@ export class Traffic {
       c.draw = o;
       c.mat = m;
       // its own axes: x to its left… z forward (tipped up the slope), y square to both
-      const cp = 1 / Math.hypot(1, c.slope), sp = c.slope * cp;
-      m[o] = c.hz; m[o + 1] = 0; m[o + 2] = -c.hx; m[o + 3] = 0;
-      m[o + 4] = -c.hx * sp; m[o + 5] = cp; m[o + 6] = -c.hz * sp; m[o + 7] = 0;
-      m[o + 8] = c.hx * cp; m[o + 9] = sp; m[o + 10] = c.hz * cp; m[o + 11] = 0;
+      if (c.wreck) rotMatrix(m as Float32Array, o, c.qx, c.qy, c.qz, c.qw);
+      else {
+        const cp = 1 / Math.hypot(1, c.slope), sp = c.slope * cp;
+        m[o] = c.hz; m[o + 1] = 0; m[o + 2] = -c.hx; m[o + 3] = 0;
+        m[o + 4] = -c.hx * sp; m[o + 5] = cp; m[o + 6] = -c.hz * sp; m[o + 7] = 0;
+        m[o + 8] = c.hx * cp; m[o + 9] = sp; m[o + 10] = c.hz * cp; m[o + 11] = 0;
+      }
       m[o + 12] = c.x; m[o + 13] = c.y; m[o + 14] = c.z; m[o + 15] = 1;
       // its lamps (x head, y brake, z reverse, w indicator + 1, the daytime lights always on) and paint
       const head = lampLevel(c.head), brake = lampLevel(c.brakeT), p = c.look!.lods.paint;
@@ -1800,12 +1863,26 @@ export class Traffic {
   // ---- being solid -------------------------------------------------------------------------------
 
   private letGo(s: Solid): void {
-    if (s.body && this.world) this.world.remove(s.body);
+    s.body?.dispose();
     if (s.car) s.car.solid = -1;
     s.body = null; s.car = null;
   }
 
-  /** Give the vehicles nearest the focus a body each (moved by us: they push, they aren't pushed). */
+  /** a kind's body for crashes: its size, and its mass and category if the kind has them */
+  private carBody(kind: VehicleKind): CarBody {
+    let b = this.carBodies.get(kind);
+    if (!b) {
+      const k = kind as VehicleKind & { mass?: number; category?: string };
+      b = this.bodyOf?.(kind) ?? { length: kind.length, width: kind.width, height: kind.height, mass: k.mass, category: k.category, name: kind.name };
+      this.carBodies.set(kind, b);
+    }
+    return b;
+  }
+
+  /**
+   * Give the vehicles nearest the focus a body each, with their real weight: carried along where
+   * they drive by their velocity (crash.ts), so whatever runs into one meets its mass.
+   */
   private solidify(dt: number, fx: number, fz: number): void {
     const world = this.world!, solids = this.solids;
     for (let i = 0; i < solids.length; i++) {
@@ -1816,7 +1893,7 @@ export class Traffic {
       }
     }
     for (const c of this.cars) {
-      if (!c.alive || c.solid >= 0) continue;
+      if (!c.alive || c.solid >= 0 || c.wreck) continue;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
       if (d2 > SOLID_IN * SOLID_IN) continue;
       // a free one, or the one whose vehicle is furthest off (if that's further than this)
@@ -1835,14 +1912,86 @@ export class Traffic {
     for (const s of solids) {
       const c = s.car;
       if (!c) continue;
-      const kind = c.kind, half = Math.atan2(c.hx, c.hz) / 2;
-      POS.x = c.x; POS.y = c.y + 0.15 + (kind.height - 0.15) / 2; POS.z = c.z;
-      ROT.x = 0; ROT.y = Math.sin(half); ROT.z = 0; ROT.w = Math.cos(half);
-      if (s.body) world.moveKinematic(s.body, POS, ROT, dt);
-      else {
-        SIZE.x = kind.width; SIZE.y = kind.height - 0.15; SIZE.z = kind.length;
-        s.body = world.addBox(SIZE, POS, { motion: "kinematic", rotation: ROT, friction: 0.5 });
-      }
+      // (where it'll be once the next frame's steps are done: as far on again as it goes in one)
+      const ahead = c.v * dt;
+      POS.x = c.x + c.hx * ahead; POS.y = c.y + c.slope * ahead; POS.z = c.z + c.hz * ahead;
+      headingRot(c.hx, c.hz, c.slope, ROT);
+      if (s.body) s.body.follow(POS, ROT, dt);
+      else s.body = new CrashCar(world, this.carBody(c.kind), POS, ROT);
     }
+  }
+
+  /** The solid vehicles knocked off their way in the steps just gone: each has crashed. */
+  private hits(): void {
+    for (const s of this.solids) {
+      const c = s.car;
+      if (!c || !s.body) continue;
+      const k = s.body.hit();
+      if (k > HIT) this.crash(c, s, k);
+    }
+  }
+
+  /** A vehicle's crashed: a wreck from now on (its body let loose), out of its junction, its driver reacting. */
+  private crash(c: Car, s: Solid, knock: number): void {
+    const cc = s.body!;
+    s.body = null; s.car = null; c.solid = -1;
+    cc.wreck();
+    c.wreck = cc;
+    c.crashT = 0;
+    c.knock = knock;
+    c.react = reaction(knock, this.random);
+    c.held = false; c.turning = false; c.link = null; c.plan = 0; c.want = null; c.u = null; c.through = null; c.ran = null;
+    c.push = 0; c.wait = 0; c.halt = 0; c.ind = 0;
+    if (c.jn) this.leave(c);
+    this.wrecks.push(c);
+    // (too many: the oldest out of view goes, or failing that the oldest)
+    if (this.wrecks.length > WRECKS) {
+      const old = this.wrecks.find(o => o !== c && !this.inView(o)) ?? this.wrecks.find(o => o !== c)!;
+      this.remove(old);
+    }
+    this.onCrash?.({ uid: c.uid, x: c.x, y: c.y, z: c.z, knock, kind: c.kind });
+  }
+
+  private inView(c: Car): boolean {
+    return this.viewing && this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z));
+  }
+
+  /**
+   * A wreck, each frame: where its body is now (drawn so, and where on its road it stands for the
+   * traffic behind: the strip of the road it blocks); its driver's foot on the brake once they've
+   * reacted, the hazard lights after; cleared away after a while, or when far off and out of view.
+   */
+  private wrecked(c: Car, dt: number, d2: number): void {
+    const cc = c.wreck!, r = c.react!, p = c.path!;
+    c.crashT += dt;
+    if (r.hornAt !== null && c.crashT >= r.hornAt && c.crashT - dt < r.hornAt) this.onHorn?.(c.x, c.z, r.hornFor);
+    cc.brake = c.crashT > r.brakeAt ? 1 : 0;
+    c.braking = cc.brake > 0;
+    c.ind = c.crashT > r.hazardsAt ? 2 : 0;
+    const seen = this.inView(c);
+    if ((c.crashT > r.clearAt && !seen) || (d2 > WRECK_FAR * WRECK_FAR && !seen) || d2 > WRECK_GONE * WRECK_GONE || cc.airborne > 4) {
+      this.remove(c);
+      return;
+    }
+    cc.read(POS, ROT);
+    c.x = POS.x; c.y = POS.y; c.z = POS.z;
+    c.qx = ROT.x; c.qy = ROT.y; c.qz = ROT.z; c.qw = ROT.w;
+    // its nose, on the ground, and its climb
+    const nx = 2 * (ROT.x * ROT.z + ROT.w * ROT.y), ny = 2 * (ROT.y * ROT.z - ROT.w * ROT.x), nz = 1 - 2 * (ROT.x * ROT.x + ROT.y * ROT.y);
+    const nl = Math.hypot(nx, nz);
+    if (nl > 1e-3) { c.hx = nx / nl; c.hz = nz / nl; c.slope = ny / nl; }
+    const v = cc.velocity(VEL);
+    // (how fast it's going the way its lane goes, for those behind)
+    c.seg = pose(p, c.s, 0, c.seg);
+    for (let k = 0; k < 2; k++) {
+      c.s = Math.max(0, Math.min(p.len, c.s + (c.x - OX) * OTX + (c.z - OZ) * OTZ));
+      c.seg = pose(p, c.s, 0, c.seg);
+    }
+    c.lat = (c.x - OX) * -OTZ + (c.z - OZ) * OTX;
+    c.v = Math.max(0, (v.x * OTX + v.z * OTZ) * c.dir);
+    // (the strip of road it blocks: as long as it is across the road, as wide along)
+    const along = Math.abs(c.hx * OTX + c.hz * OTZ), across = Math.abs(c.hx * OTZ - c.hz * OTX);
+    const half = across * c.kind.length / 2 + along * c.kind.width / 2;
+    c.lo = c.lat - half; c.hi = c.lat + half;
   }
 }

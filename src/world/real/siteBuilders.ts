@@ -19,10 +19,14 @@ import * as desert from "../kit/lib/desert";
 import * as props from "../kit/lib/props";
 import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
-import { SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
+import { sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
+import { ROADSIDE_BUILDERS } from "./roadside/stations";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
 import { parked } from "../traffic/vehicles";
+import { oilFieldPlan } from "./infra/fields";
+import { NUWAISEEB_BUILDERS } from "./infra/border";
+import { soorGardens } from "./siteShaheed";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -184,22 +188,18 @@ const BUILDERS: Record<string, Builder> = {
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
   // (the National Museum on its real plan: siteBuildersExtra.ts)
   museum: (k, c) => nationalMuseum(k, c),
-  sadu: (k, c) => H.saduHouse(k, 22, 20, c.life),
+  // (Sadu House on its real plan: siteHeritage.ts)
   fishmarket: (k, c) => {
     const s = c.site, pier = Math.max(14, outTo(c, -6, s.d! / 2, 0, 44));
     k.place(-6, 0, 0, 0, () => H.fishMarket(k, s.w! - 12, s.d! - 2, pier, c.sea, 1961, c.life));
     k.place(s.w! / 2 - 4, 0, -2, 0, () => H.karakStall(k, 62, c.life));
   },
   // ---- the parks and places ------------------------------------------------------------------------
-  *shaheed(k, c) { yield* k.steps(0, 0.12, 0, 0, places.shaheedParkSteps(k, SHAHEED_STRIP, c.life, 965)); },
+  *shaheed(k, c) { yield* soorGardens(k, c); },
   // (Green Island on its real outline: siteBuildersExtra.ts)
   green: (k, c) => greenIsland(k, c),
-  ascc: (k, c) => places.culturalCentre(k, 150, 88, c.life, 2018),
-  science: (k, c) => {
-    // (its boardwalk reaches out behind it over the water)
-    const deck = Math.max(7, Math.min(24, outTo(c, 0, -23, Math.PI, 40, -1) + 6));
-    places.scientificCenter(k, 104, 46, deck, c.life, 2000);
-  },
+  // (the Abdullah Al Salem Cultural Centre on its real plan: siteSalmiya.ts)
+  // (the Scientific Center on its real plan: siteSalmiya.ts)
   ferrySalmiya: ferryEnd({ ar: "عبارة فيلكا", en: "Ferry to Failaka" }),
   ferryFailaka: ferryEnd({ ar: "عبارة الكويت", en: "Ferry to Kuwait City" }),
   stadiumJaber: (k, c) => places.stadium(k, { L: 184, W: 150, depth: 24, height: 26, roof: true, track: true, seats: ["#1f5fa8", "#2f7fc8"], name: { ar: "استاد جابر الأحمد الدولي", en: "Jaber Al-Ahmad International Stadium" } }, c.life),
@@ -241,13 +241,11 @@ const BUILDERS: Record<string, Builder> = {
   dilmun: (k, c) => places.dilmunFootings(k, 30, 24, 79, c.life),
   // ---- the desert --------------------------------------------------------------------------------------
   oilField: (k, c) => {
-    const s = c.site, wells = s.seed ?? 5, rnd = rng(400 + wells);
+    // (where the wells and flares go: infra/fields.ts, which the flares' far glow reads too)
+    const wells = c.site.seed ?? 5, plan = oilFieldPlan(wells);
     desert.gatheringCentre(k, 160, 110, 400 + wells);
-    for (let i = 0; i < wells; i++) {
-      const a = i / wells * TAU + rnd(), r = 170 + rnd() * 260, wx = Math.sin(a) * r, wz = Math.cos(a) * r;
-      about(k, c, wx, wz, rnd() * 6, () => (i % 3 === 0 ? desert.pumpjack(k, i) : desert.wellhead(k, i)));
-      if (i % 4 === 1) { const h = 44 + rnd() * 26; about(k, c, wx + 60, wz + 30, 0, () => desert.flareStack(k, h)); }
-    }
+    for (const w of plan.wells) about(k, c, w.u, w.v, w.yaw, () => (w.pump ? desert.pumpjack(k, w.i) : desert.wellhead(k, w.i)));
+    for (const f of plan.flares) about(k, c, f.u, f.v, 0, () => desert.flareStack(k, f.h));
   },
   ezba: (k, c) => {
     const seed = c.site.seed ?? 200, rnd = rng(seed);
@@ -272,12 +270,13 @@ const BUILDERS: Record<string, Builder> = {
   },
   ...Object.fromEntries(Object.entries(SKYLINE).map(([id, b]) => [id, (k: Kit) => b(k)])),
   ...EXTRA_BUILDERS,
+  ...NUWAISEEB_BUILDERS,
 };
 
 /** the builder for a site (null: none by that name) */
 export function builderOf(s: Site): Builder | null {
   if (s.build === "camp") return camp(s.seed ?? 100, Number(s.id.replace(/\D/g, "")) - 1);
-  return BUILDERS[s.build] ?? null;
+  return BUILDERS[s.build] ?? ROADSIDE_BUILDERS[s.build] ?? null;
 }
 
 /** every builder's key (for the tests) */

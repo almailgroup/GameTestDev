@@ -242,7 +242,7 @@ function rawSpec(name: string): RawSpec {
         springs: SUV,
         steer: 0.6, torque: 500, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
-        drive: "all", lsd: 1.3, top_speed: 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 1.05, tyre: "road",
+        drive: "all", lsd: 1.3, top_speed: 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 0.98, tyre: "road",
         wheelInertia: 2.0, drag: 1.25, rolling: 0.013,
         seat: [0.42, 0.95, 0.15], open: false, chase: { distance: 7.6, height: 2.6 },
       };
@@ -255,7 +255,7 @@ function rawSpec(name: string): RawSpec {
         steer: 0.58, torque: 470, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
         drive: "all", lsd: 1.3, top_speed: 50, brake: 2900, brakeFront: 0.66, handbrake: 4000,
-        grip: 1.05, tyre: "road", wheelInertia: 2.0, drag: 1.4, rolling: 0.013,
+        grip: 0.98, tyre: "road", wheelInertia: 2.0, drag: 1.4, rolling: 0.013,
         seat: [0.42, 0.95, 0.6], open: false, chase: { distance: 8.0, height: 2.6 },
       };
     case "sedan":
@@ -267,7 +267,7 @@ function rawSpec(name: string): RawSpec {
         springs: SALOON,
         steer: 0.62, torque: 275, rpm: 6800, idle: 800, engineInertia: 0.16, curve: PETROL,
         gears: [3.6, 2.15, 1.45, 1.1, 0.87, 0.7], reverse: -3.4, final: 3.9, shiftUp: 6000, shiftDown: 2000,
-        drive: "rear", lsd: 1.5, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, grip: 1.0, tyre: "road",
+        drive: "rear", lsd: 1.5, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, grip: 1.05, tyre: "road",
         wheelInertia: 1.1, drag: 0.68, rolling: 0.012,
         seat: [0.4, 0.75, -0.2], open: false, chase: { distance: 6.8, height: 2.2 },
       };
@@ -317,7 +317,8 @@ function fromCatalog(m: CatalogModel): RawSpec {
     drive: r.drive === "rwd" ? "rear" : "all", lsd: r.drive === "rwd" ? 1.5 : 1.3,
     top_speed: Math.round((r.top / 3.6) * 10) / 10,
     brake: Math.round(mass * 1.22), brakeFront: 0.64, handbrake: Math.round(mass * 1.63),
-    grip: r.springs === "sports" ? 1.08 : 1.05, tyre: "road",
+    // (road tyres: an SUV's or a pickup's heavy and tall on them, a saloon's lower and stickier)
+    grip: r.springs === "sports" ? 1.08 : cat === "sedan" || cat === "taxi" || cat === "hatchback" || cat === "coupe" ? 1.05 : 0.98, tyre: "road",
     wheelInertia: Math.round(radius * radius * 13.75 * 10) / 10,
     drag: DRAG[cat] ?? 1.0, rolling: 0.013,
     seat, open: false,

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { fromSeed, rng } from "../../engine/character/params";
-import { pulledOutScript, seatedScript, newSample, type BoardScript, type Person } from "../../engine/animation/Boarding";
+import { boardingScript, pulledOutScript, seatedScript, newSample, type BoardScript, type Person } from "../../engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
 import { nearestVehicle, type VehicleSpot } from "../../engine/vehicle/logic";
 import { driveSpec, isDriveable } from "../../engine/vehicle/specs";
@@ -28,6 +28,10 @@ import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Drivin
  * driver is pulled out as the player does (`TakenDriver.pull`: engine/animation/Boarding.ts
  * `pulledOutScript`), sent stumbling out, and handed to the crowd: their body physics, they stagger
  * or fall, get up and run off.
+ *
+ * A car that's crashed (a wreck: Traffic.ts) is drawn tipped and turned as its body is, its hazard
+ * lights flashing; a few seconds on, its driver gets out (most do) by the door as the player does,
+ * and stands by it looking it over (handed to the crowd, told to stay there a while).
  */
 
 /** how many rigs at most, and how near the camera they're made and let go, m: a desktop's, a phone's */
@@ -84,6 +88,9 @@ interface Cab {
   pedal: number;
 }
 
+/** how long a driver who's got out of their wreck stands by it, s (at least; and as much again at most) */
+const LOOK_OVER = 25;
+
 /** A driver of a car the player is taking (see `Jacker.take`). */
 export interface TakenDriver {
   /** Pull them out (as the player does: they're hauled out by the door and sent stumbling off); `now`: out at once, beside the car. */
@@ -124,7 +131,11 @@ export interface TrafficCabsOptions {
   traffic: Traffic;
   assets: CharacterAssets;
   /** where pulled-out drivers go (they run off as people do); without one they're simply gone */
-  crowd?: { adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { spare: Character | null } } | null;
+  crowd?: {
+    adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { walker: unknown; spare: Character | null };
+    /** have someone stand a while (a driver by their wreck): facing `face`, kept near `post` */
+    stay?(w: never, secs: number, face?: number, post?: [number, number], slack?: number): void;
+  } | null;
   /** fewer rigs, posed less often */
   phone?: boolean;
   seed?: number;
@@ -138,6 +149,8 @@ class Eviction implements TakenDriver {
   state: "seated" | "out" | "gone" = "seated";
   t = 0;
   script: BoardScript | null = null;
+  /** getting out of their own accord (their car crashed), not pulled: no shove, and they stay by it */
+  calm = false;
   constructor(readonly d: Driver, readonly rig: VehicleRig, readonly parts: CabinParts, private readonly owner: TrafficCabs) {}
   get pulled(): boolean { return this.state !== "seated"; }
   get inside(): boolean { return this.state !== "gone"; }
@@ -163,6 +176,8 @@ export class TrafficCabs implements Jacker {
   /** kinds that couldn't be made as rigs (the key, and when to try again) */
   private readonly failed = new Map<string, number>();
   private readonly evictions: Eviction[] = [];
+  /** the wrecks whose drivers have got out (no one's put back at the wheel) */
+  private readonly left = new Set<number>();
   private readonly specs = new Map<string, number>();
   private readonly random: () => number;
   private readonly frustum = new THREE.Frustum();
@@ -222,9 +237,13 @@ export class TrafficCabs implements Jacker {
       if (this.promote(byUid.get(uid)!)) made++;
     }
     for (const cab of this.cabs.values()) {
-      if (!cab.driver) cab.driver = this.takeDriver(cab, false);
-      this.place(cab, byUid.get(cab.uid)!, dt);
+      const s = byUid.get(cab.uid)!;
+      // (a wreck's driver gets out to look, once they've a mind to: and nobody gets back in)
+      if (s.leave && !this.left.has(cab.uid)) { this.left.add(cab.uid); if (cab.driver) this.getOut(cab); }
+      if (!cab.driver && !this.left.has(cab.uid)) cab.driver = this.takeDriver(cab, false);
+      this.place(cab, s, dt);
     }
+    if (this.left.size > 64) for (const uid of this.left) if (!this.o.traffic.find(uid)) this.left.delete(uid);
     for (const e of this.evictions.slice()) this.evict(e, dt);
     this.ms = performance.now() - t0;
   }
@@ -267,6 +286,17 @@ export class TrafficCabs implements Jacker {
     return { kind: s.kind, variant: s.variant, x: s.x, y: s.y, z: s.z, yaw: s.yaw, steer: s.steer, spin: s.spin, rig: cab.rig, parts: cab.parts, driver: e };
   }
 
+  /** A wreck's driver gets out by the door, of their own accord. */
+  private getOut(cab: Cab): void {
+    const d = cab.driver!;
+    cab.driver = null;
+    const e = new Eviction(d, cab.rig, cab.parts, this);
+    e.state = "out";
+    e.calm = true;
+    e.script = boardingScript(cab.parts.cabin, "out", d.person);
+    this.evictions.push(e);
+  }
+
   /** A driver being got out of a car the player's taking: seated till pulled, then pulled out, then handed to the crowd. */
   private evict(e: Eviction, dt: number): void {
     const d = e.d, rig = e.rig;
@@ -282,7 +312,10 @@ export class TrafficCabs implements Jacker {
     }
     if (e.state !== "out" || !e.script) return;
     e.t += dt;
-    d.body.pose(dt, rig, e.parts, e.script.sample(e.t, this.sample), null);
+    const now = e.script.sample(e.t, this.sample);
+    // (getting out of their own accord, they open the door themselves)
+    if (e.calm) rig.door?.open(now.door);
+    d.body.pose(dt, rig, e.parts, now, null);
     if (e.t >= e.script.total) this.letOut(e, false);
   }
 
@@ -307,6 +340,15 @@ export class TrafficCabs implements Jacker {
     }
     const crowd = this.o.crowd;
     if (!crowd) { this.retire(d); return; }
+    if (e.calm) {
+      // (out of their wreck: standing by it, looking it over, a while)
+      const { walker, spare } = crowd.adopt(c, d.seed);
+      if (spare) this.spares.push(spare);
+      rig.door?.open(0);
+      const p = c.root.position, mid = V.setFromMatrixPosition(rm);
+      crowd.stay?.(walker as never, LOOK_OVER * (1 + this.random()), Math.atan2(mid.x - p.x, mid.z - p.z), [p.x, p.z], 1.2);
+      return;
+    }
     // the shove: out from the car's side (its +x, the door's side), a little forward, from the door
     const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q).setY(0).normalize();
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q).setY(0).normalize();
@@ -379,10 +421,14 @@ export class TrafficCabs implements Jacker {
   /** The rig where its traffic vehicle is, as it is: wheels, lamps, steering wheel, and its driver at the wheel. */
   private place(cab: Cab, s: Seen, dt: number): void {
     const rig = cab.rig, root = rig.root;
-    const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw), cp = 1 / Math.hypot(1, s.slope), sp = s.slope * cp;
-    BX.set(hz, 0, -hx); BY.set(-hx * sp, cp, -hz * sp); BZ.set(hx * cp, sp, hz * cp);
-    M.makeBasis(BX, BY, BZ);
-    root.quaternion.setFromRotationMatrix(M);
+    // (a wreck may be turned and tipped any way)
+    if (s.wrecked) root.quaternion.set(s.q.x, s.q.y, s.q.z, s.q.w);
+    else {
+      const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw), cp = 1 / Math.hypot(1, s.slope), sp = s.slope * cp;
+      BX.set(hz, 0, -hx); BY.set(-hx * sp, cp, -hz * sp); BZ.set(hx * cp, sp, hz * cp);
+      M.makeBasis(BX, BY, BZ);
+      root.quaternion.setFromRotationMatrix(M);
+    }
     root.position.set(s.x, s.y, s.z);
     root.updateMatrixWorld(true);
     rig.wheels.forEach((w, j) => { w.rotation.x = s.spin; w.rotation.y = j < 2 ? s.steer : 0; });
@@ -426,7 +472,7 @@ export class TrafficCabs implements Jacker {
   }
 
   private lamps(cab: Cab, s: Seen, dt: number): void {
-    cab.rig.lights.set({ head: s.head, brake: s.braking ? 1 : 0, reverse: 0, indicator: s.ind > 0 ? 1 : s.ind < 0 ? -1 : 0, drl: 1, beams: false }, dt);
+    cab.rig.lights.set({ head: s.head, brake: s.braking ? 1 : 0, reverse: 0, indicator: s.ind > 1.5 ? 2 : s.ind > 0 ? 1 : s.ind < 0 ? -1 : 0, drl: 1, beams: false }, dt);
   }
 
   // ---- drivers -------------------------------------------------------------------------------------

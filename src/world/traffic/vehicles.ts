@@ -26,10 +26,12 @@ export interface VehicleKind {
   variants: number;
   /** how fast it goes, as a share of the road's speed */
   speed: number;
+  /** its mass as it drives, kg: the real one's at the kerb and a driver (crash.ts's bodies) */
+  mass: number;
 }
 
 function kindOf(m: CatalogModel): VehicleKind {
-  return { name: m.id, model: m, category: m.category, label: m.label, length: m.size.length, width: bodyWidth(m), height: m.size.height, variants: variantsOf(m), speed: CRUISE[m.category] };
+  return { name: m.id, model: m, category: m.category, label: m.label, length: m.size.length, width: bodyWidth(m), height: m.size.height, variants: variantsOf(m), speed: CRUISE[m.category], mass: m.specs.game?.mass ?? Math.round(m.specs.kg + 80) };
 }
 
 export const VEHICLES: readonly VehicleKind[] = MODELS.map(kindOf);

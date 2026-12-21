@@ -100,11 +100,16 @@ describe("the real world's traffic", () => {
     expect(t.near(0, 0, 1e6).every(c => c.x < 4000 + 1)).toBe(true);
     const heading = new Map<number, number>();
     run(t, 60, focus, () => {
+      // (turning there: from one frame to the next; one that went by earlier, turned round far off and
+      // comes back is no turn at the edge)
+      const now = new Set<number>();
       for (const c of t.near(3990, 2755, 15)) {
         const h = heading.get(c.uid);
         if (h !== undefined && Math.cos(c.yaw - h) < -0.5) turnedAtEdge++;
         heading.set(c.uid, c.yaw);
+        now.add(c.uid);
       }
+      for (const uid of [...heading.keys()]) if (!now.has(uid)) heading.delete(uid);
     });
     expect(turnedAtEdge).toBe(0);
     // and back again
