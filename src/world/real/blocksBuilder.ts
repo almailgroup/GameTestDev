@@ -204,7 +204,9 @@ export class WorkerBlocks implements BlocksBuilder {
         else p.resolve(e.data.result ?? null);
       };
       w.onerror = e => console.error("buildings worker", e.message);
-      w.postMessage({ type: "init", base });
+      // (absolute: a relative base like "./assets/real/" would resolve against the worker's own
+      // URL, /assets/<chunk>.js in a build, and every fetch would 404)
+      w.postMessage({ type: "init", base: absoluteBase(base) });
       this.workers.push(slot);
     }
   }
@@ -236,6 +238,12 @@ export class WorkerBlocks implements BlocksBuilder {
 }
 
 /** a tile's buildings' file, fetched and read (null: none) */
+/** `base` resolved against the page, so a worker fetches the same files the page would. */
+export function absoluteBase(base: string, page: string | undefined = globalThis.location?.href): string {
+  if (!page) return base;
+  return new URL(base, page).href;
+}
+
 export async function fetchBuildings(base: string, i: number, j: number): Promise<BuildingTile | null> {
   try {
     const r = await fetch(`${base}buildings/${i}_${j}.bin`);
