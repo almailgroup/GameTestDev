@@ -13,6 +13,7 @@
  */
 import type { P2, SiteDef } from "./sites";
 import { SEA_CITY_AT, SEA_CITY_MAIN, SEA_CITY_WATER } from "./seaCityWater";
+import { P1_EDGE } from "./shaheedData";
 
 /** the zoo's ground in Omariya: OSM way 167443095's outline, eased in off the streets round it (the motorway's ramp at its north-east corner, Street 103 down its west side; own x, z, real metres) */
 const ZOO: P2[] = [[148, 180], [148, -128], [118, -180], [-146, -180], [-146, 20], [-122, 180]];
@@ -77,6 +78,8 @@ export const EXTRA_SITE_DEFS: SiteDef[] = [
   { id: "sabah-reserve", name: "Sabah Al-Ahmad Natural Reserve", lat: 29.52466, lon: 47.81871, rot: -144, height: 9, build: "sabahReserve", scale: 1, foot: [70, 44], spot: [0, 40], kind: "park" },
   // the overlook on Mutla Ridge, by its observation tower (OSM node 2576921202), over the bay and Jahra
   { id: "mutla", name: "Mutla Ridge overlook", lat: 29.41677, lon: 47.68807, rot: 45, height: 18, build: "mutla", scale: 1, foot: [40, 30], spot: [0, -26], low: true, kind: "desert" },
+  // Al Shaheed Park's first phase, the museums' (by Dasman), on its OSM boundary (relation 18067178); the site "shaheed" is its third, Al Soor Gardens
+  { id: "shaheed1", name: "Al Shaheed Park (museums)", lat: 29.370427, lon: 47.993995, rot: -11.5, height: 12, build: "shaheedMuseums", scale: 1, foot: [432, 1162, -55, 45], poly: P1_EDGE, spot: [-30, 600], kind: "park" },
   // the causeway's navigation span, on the pylon OSM marks between the carriageways (causeway.ts); u runs over the main span, south-west
   { id: "causeway", name: "Sheikh Jaber Causeway", lat: 29.4341441, lon: 47.9638029, rot: -128.41, height: 150, build: "causewaySpan", scale: 1, foot: [290, 44, 55, 0], overlay: true, listed: false, kind: "landmark" },
 ];

@@ -366,3 +366,27 @@ describe("the causeway's navigation span (causeway.ts)", () => {
     expect(Math.max(...solids.map(b => b.y1))).toBeGreaterThan(40);
   });
 });
+
+describe("Al Shaheed Park (siteShaheed.ts)", () => {
+  it("lays out both phases on their own ground: lawns, paths, lamps, trees, in a budget", () => {
+    // (phase 1 at the museums' end by Dasman; phase 3, Al Soor Gardens, by the Shamiya Gate)
+    const at = (lat: number, lon: number): [number, number] => [(lon - 47.9758) * 97078.75140714366, -(lat - 29.3727) * 110600];
+    for (const [id, lat, lon, maxTris] of [["shaheed1", 29.3704, 47.9940, 65000], ["shaheed", 29.3608, 47.9805, 60000]] as const) {
+      const s = SITES.find(q => q.id === id)!;
+      expect(s, id).toBeDefined();
+      const [cx, cz] = footCentre(s), [x, z] = at(lat, lon);
+      expect(Math.hypot(cx - x, cz - z), id).toBeLessThan(200);
+      const life = newLife(), k = new Kit(id, () => {});
+      // (a generator: run it to the end)
+      const steps = k.steps(0, 0, 0, 0, (function* () { const p = builderOf(s)!(k, { site: s, life, sea: -5, ground: () => 0, coast: () => 500, onRoad: () => false }); if (p) yield* p; })());
+      let n = 0;
+      while (!steps.next().done) n++;
+      k.build();
+      expect(n, id).toBeGreaterThan(20);
+      expect(k.triangles, id).toBeGreaterThan(20000);
+      expect(k.triangles, id).toBeLessThan(maxTris);
+      expect(life.lamps.length, id).toBeGreaterThan(60);
+      expect(life.hangouts.length, id).toBeGreaterThan(20);
+    }
+  });
+});

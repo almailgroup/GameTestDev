@@ -19,9 +19,10 @@ import * as desert from "../kit/lib/desert";
 import * as props from "../kit/lib/props";
 import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
-import { SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
+import { sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
+import { soorGardens } from "./siteShaheed";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -190,7 +191,7 @@ const BUILDERS: Record<string, Builder> = {
     k.place(s.w! / 2 - 4, 0, -2, 0, () => H.karakStall(k, 62, c.life));
   },
   // ---- the parks and places ------------------------------------------------------------------------
-  *shaheed(k, c) { yield* k.steps(0, 0.12, 0, 0, places.shaheedParkSteps(k, SHAHEED_STRIP, c.life, 965)); },
+  *shaheed(k, c) { yield* soorGardens(k, c); },
   // (Green Island on its real outline: siteBuildersExtra.ts)
   green: (k, c) => greenIsland(k, c),
   ascc: (k, c) => places.culturalCentre(k, 150, 88, c.life, 2018),
