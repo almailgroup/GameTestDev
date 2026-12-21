@@ -109,7 +109,7 @@ export const SITE_DEFS: SiteDef[] = [
   tower("panasonic", "Panasonic Tower", 29.36241, 47.96407, 167, 26),
   { id: "jacc", name: "Sheikh Jaber Al-Ahmad Cultural Centre", lat: 29.36072, lon: 47.95681, rot: 0, height: 30, build: "jacc", scale: S6, w: 90, d: 50, foot: [150, 84], kind: "landmark" },
   // ---- the heritage on the Gulf Road (kit/lib/heritage) ---------------------------------------------
-  { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: S6, w: 72, d: 58, foot: [120, 97], kind: "heritage" },
+  { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: 1, foot: [172, 168, -22, -20], kind: "heritage" },
   { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: S6, w: 22, d: 20, foot: [37, 33], kind: "heritage" },
   { id: "fishmarket", name: "Sharq fish market", lat: 29.38665, lon: 47.979, rot: 123, height: 10, build: "fishmarket", scale: S6, w: 50, d: 24, foot: [84, 40], kind: "heritage" },
   // ---- the parks and the places (kit/lib/places) --------------------------------------------------

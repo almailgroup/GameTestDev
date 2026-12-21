@@ -251,7 +251,7 @@ function maritime(k: Kit, c: SiteCtx): void {
   k.lod(0);
   const gz = -D / 2 + 6, gy = c.ground(-12, gz);
   k.box(-12, gy, gz, 26, 5.4, 10, "#e6d8bb");
-  k.solid(-12, gz, 26, 10, 0, 5.4);
+  k.solid(-12, gz, 26, 10, gy, gy + 5.4);
   k.box(-12, gy + 5.4, gz, 26.6, 0.5, 10.6, "#cdbd9c");
   k.lod(1);
   for (let i = 0; i < 6; i++) k.place(-23 + i * 4.4, gy, gz + 5.01, 0, () => { k.box(0, 0.9, 0, 1.6, 2.6, 0.06, "#2f4f6f", { night: 0.5 }); k.box(0, 3.5, 0, 1.6, 0.25, 0.1, WOOD); });
@@ -1689,6 +1689,109 @@ export function* seaCity(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
     const len = 8 + rnd() * 10;
     k.place(x, Y(x, z) - 0.05, z, rnd() * TAU, () => yacht(k, len, Math.floor(rnd() * 1e6)));
   }
+}
+
+// ---- the Kuwait National Museum, on its real plan ----------------------------------------------------
+
+/**
+ * One of the museum's halls, w along x by d, h high: a slab of pale board-marked concrete on a dark
+ * recessed glazed base, deep concrete fins down its long faces, and the roof of shallow ribbed
+ * vaults across it (the stripes the halls show from the air).
+ */
+function museumHall(k: Kit, w: number, d: number, h: number, name: { ar: string; en: string } | null): void {
+  const CON = "#e6e0d4", CON2 = "#d6cfc1", DARKG = "#3a4650";
+  k.lod(0);
+  k.box(0, 0, 0, w - 2, 3.4, d - 2, DARKG, { gloss: 0.6, night: 0.45 });
+  k.box(0, 3.4, 0, w, h - 3.4, d, CON);
+  k.solid(0, 0, w - 2, d - 2, 0, h);
+  // (the vaults: a ridge every 4.5 m across the slab)
+  const n = Math.max(2, Math.round(w / 4.5)), bw = w / n;
+  for (let i = 0; i < n; i++) k.roof(-w / 2 + (i + 0.5) * bw, h, 0, bw, 1.3, d - 0.6, i % 2 ? CON : CON2, { yaw: HALF });
+  k.lod(1);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i <= n; i++) k.box(-w / 2 + i * bw, 3.4, s * (d / 2 + 0.5), 0.5, h - 3.6, 1.0, CON2);
+    k.box(0, 3.4, s * (d / 2 + 0.03), w - 0.4, 0.5, 0.06, CON2);
+    for (let i = 0; i < n; i++) k.box(-w / 2 + (i + 0.5) * bw, 4.4, s * (d / 2 + 0.04), bw - 1.4, h - 6, 0.04, DARKG, { gloss: 0.5, night: 0.3 });
+  }
+  if (name) { k.lod(2); k.sign(0, 1.6, d / 2 + 0.1, Math.min(14, w * 0.4), 1.2, { ...name, style: "plate", bg: "#3a4650", fg: "#ffffff" }, { night: 0.6 }); }
+}
+
+/**
+ * The Kuwait National Museum on the Gulf Road (Michel Écochard, 1977–83), on its OSM plan: its
+ * halls of ribbed concrete round the central garden as a courtyard house is round its court, the
+ * court under a lattice canopy of white shades, raised walkways joining the halls at its corners,
+ * the long fifth hall on the south-west, the Planetarium's ribbed white dome at its west corner, and
+ * on the grounds towards the sea the Al-Muhallab dhow up on its cradle.
+ */
+export function nationalMuseum(k: Kit, c: SiteCtx): void {
+  const life = c.life, y = c.ground(0, 0) + 0.05;
+  k.lod(0);
+  groundPatch(k, c, -108, -104, 64, 64, 6, "#d8cfbd", 0.04);
+  const halls: [number, number, number, number, number, { ar: string; en: string } | null][] = [
+    [28, -49, 71, 30, 12, { ar: "المتحف الوطني الكويتي", en: "Kuwait National Museum" }],
+    [-26, 48, 82, 31, 11, null],
+    [48, 35, 31, 62, 12, null],
+    [-50, -22, 32, 50, 11, { ar: "القبة الفلكية", en: "Planetarium" }],
+    [-94, 11, 27, 114, 9, null],
+  ];
+  for (const [x, z, w, d, h, name] of halls) {
+    // (each hall built along its long side)
+    const along = w >= d;
+    k.place(x, y, z, along ? 0 : HALF, () => museumHall(k, along ? w : d, along ? d : w, h, name));
+  }
+  // the court: the garden, the lattice of shades over it on slim columns
+  flat(k, 0, 0, 56, 58, LAWN, y + 0.02);
+  for (const [x, z] of [[-14, -12], [12, -16], [-16, 14], [14, 12], [0, 0], [-4, 20], [20, -2]] as const) palm(k, x, z, 6 + (x & 3), 900 + x * 7 + z, y);
+  k.lod(0);
+  const H = 14, S = 5;
+  for (let i = -6; i <= 6; i++) {
+    k.box(i * S, y + H, 0, 0.3, 0.5, 62, "#f2efe8");
+    k.box(0, y + H, i * S, 60, 0.5, 0.3, "#f2efe8");
+  }
+  k.lod(1);
+  for (let i = -6; i < 6; i++) for (let j = -6; j < 6; j++) {
+    if ((i + j) & 1) continue;
+    const x = (i + 0.5) * S, z = (j + 0.5) * S;
+    k.tri([x - S / 2, y + H + 0.5, z - S / 2], [x + S / 2, y + H + 0.5, z - S / 2], [x, y + H + 2, z], "#f7f5ef", { both: true });
+    k.tri([x + S / 2, y + H + 0.5, z + S / 2], [x - S / 2, y + H + 0.5, z + S / 2], [x, y + H + 2, z], "#ebe7de", { both: true });
+  }
+  for (const [x, z] of [[-27, -28], [27, -28], [-27, 28], [27, 28], [0, -28], [0, 28], [-27, 0], [27, 0]] as const) { k.cyl(x, y, z, 0.35, H, "#f2efe8", { seg: 6 }); k.solid(x, z, 0.7, 0.7, 0, H); }
+  // the raised walkways across the court's corners
+  k.lod(0);
+  for (const [ax, az, bx, bz] of [[-7, -34, -34, -7], [28, -34, 32, 4], [-34, 18, -12, 32], [32, 18, 14, 32]] as const) {
+    const L = Math.hypot(bx - ax, bz - az);
+    k.place((ax + bx) / 2, y + 5.5, (az + bz) / 2, Math.atan2(-(bz - az), bx - ax), () => {
+      k.box(0, 0, 0, L, 0.6, 3.4, "#d6cfc1"); k.box(0, 0.6, 0, L, 2.4, 3.0, "#3a4650", { gloss: 0.6, night: 0.4 }); k.box(0, 3.0, 0, L, 0.4, 3.6, "#e6e0d4");
+      k.solid(0, 0, L, 3.4, 0, 3.4);
+    });
+  }
+  // the Planetarium's dome at the west corner: a drum, the white dome with its ribs
+  k.place(-55, y, -65, 0, () => {
+    k.lod(0);
+    k.cyl(0, 0, 0, 13, 4, "#d6cfc1", { seg: 16 });
+    k.ball(0, 4, 0, 12.8, "#f1eee8", { seg: 16, from: 0, to: 0.5 });
+    k.solid(0, 0, 18, 18, 0, 14);
+    k.lod(1);
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU;
+      for (let j = 0; j < 4; j++) {
+        const p = j / 4 * HALF, q = (j + 1) / 4 * HALF, r = 12.95;
+        k.beam(Math.sin(a) * Math.cos(p) * r, 4 + Math.sin(p) * r, Math.cos(a) * Math.cos(p) * r, Math.sin(a) * Math.cos(q) * r, 4 + Math.sin(q) * r, Math.cos(a) * Math.cos(q) * r, 0.3, "#a9b0b6");
+      }
+    }
+  });
+  // the Al-Muhallab dhow on the grounds towards the sea
+  k.place(40, c.ground(40, -90), -90, 0.3, () => {
+    k.lod(0);
+    for (let i = -2; i <= 2; i++) k.box(0, 0, i * 5, 4.4, 1.2, 0.6, WOOD_DARK);
+    k.solid(0, 0, 6, 30, 0, 4);
+    k.place(0, 2.6, 0, -HALF, () => props.dhow(k), 1.8);
+  });
+  k.place(52, c.ground(52, -78), -78, Math.PI, () => plaque(k, 0, 0, 3.4, { ar: "المهلب", en: "Al-Muhallab" }, "#3a4650", "#ffffff"));
+  for (const [x, z] of [[-60, -95], [0, -95], [60, -70], [64, 0], [-108, -50]] as const) lamp(k, life, x, z, 4.6, c.ground(x, z));
+  hang(k, life, "stroll", 0, 0, 0, 10, 20, y);
+  hang(k, life, "browse", 28, -66, 0, 6, 8, y);
+  hang(k, life, "browse", 40, -82, 0, 4, 6, c.ground(40, -82));
 }
 
 /** the builders, by `build` key */

@@ -19,7 +19,7 @@ import * as desert from "../kit/lib/desert";
 import * as props from "../kit/lib/props";
 import type { Life } from "../kit/lib/places";
 import { SHAHEED_STRIP, sitePoint, type Site } from "./sites";
-import { EXTRA_BUILDERS, greenIsland, mubarakiya } from "./siteBuildersExtra";
+import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -143,7 +143,8 @@ const BUILDERS: Record<string, Builder> = {
   // Souk Al-Mubarakiya, the whole of its block (siteBuildersExtra.ts)
   souq: (k, c) => mubarakiya(k, c),
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
-  museum: (k, c) => H.nationalMuseum(k, 72, 58, c.life),
+  // (the National Museum on its real plan: siteBuildersExtra.ts)
+  museum: (k, c) => nationalMuseum(k, c),
   sadu: (k, c) => H.saduHouse(k, 22, 20, c.life),
   fishmarket: (k, c) => {
     const s = c.site, pier = Math.max(14, outTo(c, -6, s.d! / 2, 0, 44));
