@@ -1,5 +1,6 @@
 import { CLOUD_QUALITY } from "../../world/env/Clouds";
 import { WEATHER_NAMES, type Environment, type WeatherName } from "../../world/env/Environment";
+import type { FogSetting } from "../../world/env/fogSetting";
 import { el } from "./panel";
 
 const KEY = "nation965.sky.v1";
@@ -9,7 +10,7 @@ const KEY = "nation965.sky.v1";
  * are drawn. Kept on this device between visits; the page's address can set them too
  * (`?time=18.2&weather=toz&day=0&clouds=high`).
  */
-export function createSkyTools(env: Environment): HTMLElement {
+export function createSkyTools(env: Environment, fog?: FogSetting): HTMLElement {
   let quality: keyof typeof CLOUD_QUALITY | "" = "";
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { time?: number; day?: number; weather?: WeatherName; clouds?: keyof typeof CLOUD_QUALITY } | null;
@@ -58,11 +59,18 @@ export function createSkyTools(env: Environment): HTMLElement {
     save();
   });
 
+  // (the haze on or off: the player's own setting, kept apart from these)
+  const fogBox = el("input", { type: "checkbox", "aria-label": "Fog" }) as HTMLInputElement;
+  fogBox.checked = fog?.on ?? true;
+  fogBox.addEventListener("change", () => { fog?.set(fogBox.checked); fogBox.blur(); });
+  fog?.watch(on => { fogBox.checked = on; });
+
   const jump = (label: string, hour: number) => el("button", { class: "pn-btn pn-small", type: "button", onclick: () => { env.timeOfDay = hour; time.value = String(hour); timeOut.textContent = env.clock; save(); } }, label);
   return el("section", { class: "pn-sec" }, el("h2", {}, "Sky and weather"),
     el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Time of day", timeOut), time),
     el("div", { class: "pn-row" }, jump("Dawn", 5.6), jump("Midday", 12), jump("Sunset", 17.4), jump("Night", 22)),
     el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "A day lasts", dayOut), day),
     el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Weather"), weather),
-    el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Cloud detail"), clouds));
+    el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Cloud detail"), clouds),
+    ...(fog ? [el("label", { class: "pn-check" }, fogBox, "Fog (J)")] : []));
 }

@@ -59,7 +59,8 @@ export class SignalLamps {
         uniform float uRadius;
         varying vec2 vAt;
         varying vec3 vTint;
-        varying float vFar, vDepth;
+        varying float vFar;
+        #include <fog_pars_vertex>
         void main() {
           vec3 face = vec3(aFace.x, 0.0, aFace.y), side = vec3(aFace.y, 0.0, -aFace.x);
           vec3 eye = cameraPosition - aAt;
@@ -69,19 +70,20 @@ export class SignalLamps {
           vFar = grow;
           vec3 wp = aAt + (side * position.x + vec3(0.0, position.y, 0.0)) * uRadius * ${SPREAD.toFixed(1)} * grow;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
-          vDepth = -mv.z;
+          #ifdef USE_FOG
+            vFogDepth = -mv.z;
+            vFogRay = wp - cameraPosition;
+          #endif
           gl_Position = dot(face, eye) > 0.02 * dist && dot(aTint, vec3(1.0)) > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
           vAt = position.xy * ${SPREAD.toFixed(1)};
           vTint = aTint;
         }`,
       fragmentShader: /* glsl */ `
-        #ifdef USE_FOG
-          uniform float fogNear, fogFar, fogDensity;
-        #endif
+        #include <fog_pars_fragment>
         uniform float uEnvNight;
         varying vec2 vAt;
         varying vec3 vTint;
-        varying float vFar, vDepth;
+        varying float vFar;
         void main() {
           // (in lamp radii: the glass out to 1, the glow beyond: wider after dark)
           float r = length(vAt);
@@ -91,11 +93,8 @@ export class SignalLamps {
           vec3 col = vTint * (glass * (1.05 + 0.5 * hot) + glow) + vec3(glass * hot * 0.22);
           float keep = 1.0;
           #ifdef USE_FOG
-            #ifdef FOG_EXP2
-              keep = exp(-fogDensity * fogDensity * vDepth * vDepth * 0.5);
-            #else
-              keep = 1.0 - 0.8 * smoothstep(fogNear, fogFar, vDepth);
-            #endif
+            // (a lit lamp carries: the haze takes it a little more slowly than the rest)
+            keep = 1.0 - 0.85 * fogAmount();
           #endif
           // (the glass covers what's behind it; the glow is added to it)
           gl_FragColor = vec4(col * keep, glass * keep);

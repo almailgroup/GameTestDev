@@ -9,7 +9,7 @@ import { PhotoMode } from "../photo/PhotoMode";
 import { buildViewpoints, ViewpointLog, type Sites, type Viewpoint, type ViewpointWorld } from "../photo/viewpoints";
 import { Challenges } from "./Challenges";
 import { makeFixture } from "./fixture";
-import { ActivityMenu } from "./menu";
+import { ActivityMenu, type MenuOption } from "./menu";
 import { buildCourses, type MapMarks } from "./routes";
 import { browserStore } from "./run";
 
@@ -44,6 +44,8 @@ export interface ActivityDeps {
   city?: [number, number, number];
   /** another world's viewpoints (real-size Kuwait's) */
   viewpointWorld?: ViewpointWorld | null;
+  /** the settings the pause menu switches (the fog) */
+  options?: MenuOption[];
 }
 
 export function createActivities(o: ActivityDeps) {
@@ -120,6 +122,7 @@ export function createActivities(o: ActivityDeps) {
     visit: v => { o.tools.setPaused(false); visit(v); },
     photo: () => { o.tools.setPaused(false); photo.enter(); },
     resume: () => o.tools.setPaused(false),
+    options: o.options,
   });
 
   // the viewpoints' markers: a ring on the ground and a slowly turning diamond over it

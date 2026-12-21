@@ -28,6 +28,7 @@ import { createPanel } from "../../playground/ui/panel";
 import { Minimap } from "../../playground/ui/Minimap";
 import { TouchControls } from "../../playground/ui/touch";
 import { createSkyTools } from "../../playground/ui/skytools";
+import { FogSetting } from "../env/fogSetting";
 import { createSoundTools } from "../../playground/ui/soundtools";
 import { Drive } from "../../playground/drive/Drive";
 import { loadCybertruck } from "../traffic/cybertruck";
@@ -147,8 +148,13 @@ export async function startReal(s: Shared): Promise<void> {
     scene, physics: world, renderer, mobile: quality.mobile, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
-  // the haze: three to four kilometres, just inside the far tiles
-  const fogFar = Math.min(rings.far - 300, quality.mobile ? 2400 : 3500);
+  // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
+  // world's reach, which fades out over its last quarter, just inside the far tiles
+  const edge = rings.far - 200, clearDay = edge * 2.5;
+  // (the city whose lights glow on the night sky's haze: Greater Kuwait City, Sharq to Salmiya)
+  env.city.set(3000, 0, 2500);
+  env.cityReach.splice(0, 2, 7000, 20000);
+  env.cityGlow = 0.5;
   camera.near = 0.08;
   camera.far = rings.far + 1500;
   camera.updateProjectionMatrix();
@@ -316,6 +322,9 @@ export async function startReal(s: Shared): Promise<void> {
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
   sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
+  // the fog, on or off (J, the pause menu, the panel), kept between visits
+  const fog = new FogSetting(env);
+  fog.onChange = on => hud.toast(on ? "Fog on" : "Fog off");
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   const physicsView = new PhysicsView(scene);
   const phone = new Phone(scene, stage);
@@ -366,7 +375,7 @@ export async function startReal(s: Shared): Promise<void> {
     randomise: () => { seed = newSeed(); player.apply({ ...fromSeed(seed), mannequin: player.params.mannequin }); panel.show(player.character.params, "You", true); },
     clip: name => { player.override = name; },
     crowd: () => {}, newCrowd: () => {}, lineUp: () => {}, backToYou: () => {},
-  }, [createSkyTools(env), createSoundTools(sound), ...tools.sections]);
+  }, [createSkyTools(env, fog), createSoundTools(sound), ...tools.sections]);
   panel.show(player.character.params, "You", true);
 
   // hover mode (O): a free camera over the map; the map it flies over is the streamed world
@@ -426,7 +435,7 @@ export async function startReal(s: Shared): Promise<void> {
     acts = createActivities({
       scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt,
       terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
-      roads: aw.roads, sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld,
+      roads: aw.roads, sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
       busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
     });
     console.info(`real world: activities laid in ${(performance.now() - t0).toFixed(0)} ms (${acts.courses.length} challenges, ${acts.viewpoints.length} viewpoints${acts.errors.length ? `; not laid: ${acts.errors.join(", ")}` : ""})`);
@@ -443,7 +452,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -453,7 +462,13 @@ export async function startReal(s: Shared): Promise<void> {
   status.remove();
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0, statsWait = 0, waiting = 0, sitesMs = 0, sitesMax = 0;
-  const _focus = new THREE.Vector3();
+  const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3();
+  const hoverFocus = () => {
+    camera.getWorldDirection(_ahead);
+    const up = Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z));
+    const k = Math.min(up * 1.2, rings.far * 0.45);
+    return _ahead.set(camera.position.x + _ahead.x * k, camera.position.y, camera.position.z + _ahead.z * k);
+  };
   renderer.setAnimationLoop(() => {
     timer.update();
     const real = timer.getDelta(), raw = Math.min(real, 0.1);
@@ -502,6 +517,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && input.tapped("Period")) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
+    if (input.tapped("KeyJ")) fog.toggle();
     if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) player.trip();
     if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
@@ -538,7 +554,8 @@ export async function startReal(s: Shared): Promise<void> {
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
     // destination), and keeps the physics' ground under you and every moving vehicle
-    const focus = hold ?? (hovering ? camera.position : car ?? pp);
+    // (high over the map, ahead of the camera: what it looks out over is drawn, not what's behind it)
+    const focus = hold ?? (hovering ? hoverFocus() : car ?? pp);
     const bodies: { x: number; z: number }[] = [{ x: pp.x, z: pp.z }];
     for (const c of drive.debug) if (c.live || c.driven) bodies.push({ x: c.x, z: c.z });
     if (hold) bodies.push(hold);
@@ -599,9 +616,8 @@ export async function startReal(s: Shared): Promise<void> {
     const alt = hovering ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
-    const reach = Math.min(rings.far - 200, fogFar + alt * 0.6);
     phone.pin(camera);
-    env.update(paused ? 0 : raw * timeScale, p, reach);
+    env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
     const tl = performance.now();
