@@ -57,6 +57,18 @@ export class FollowCamera {
    */
   down = 0;
   private downNow = 0;
+  /**
+   * How far along a ray (a unit vector) the first wall, floor or ceiling is, up to `far` m, or null: asked
+   * instead of `update`'s `solids` where the world's own physics knows better (indoors, by a building).
+   */
+  probe: ((from: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, far: number) => number | null) | null = null;
+  /** 0 … 1: indoors, so it comes in close over the shoulder, a wider view (small rooms, low ceilings) */
+  indoors = 0;
+  private indoorsNow = 0;
+  /** how much room it has behind the player, m (eased out again slowly, in at once) */
+  private reachNow = Infinity;
+  /** 0 … 1: how near the back of the player's head it is (1: he's in the way, best not drawn) */
+  close = 0;
   /** radians: how far it has swung up over the player to stay out of a wall behind them */
   private lift = 0;
 
@@ -113,11 +125,13 @@ export class FollowCamera {
       if (this.pivot.distanceTo(want) > 3) this.pivot.lerp(want, 0.5);
     }
     const { rx, rz } = this.basis();
-    // closer in while the body is down, so it fills the view
-    const dist = s.distance * this.zoom * (1 - 0.42 * this.aimNow) * (1 - 0.2 * this.downNow);
+    this.indoorsNow += (this.indoors - this.indoorsNow) * (dt > 0 ? 1 - Math.exp(-dt * 4) : 1);
+    const probed = this.probe !== null;
+    // closer in while the body is down, so it fills the view (and indoors, so a room does)
+    const open = s.distance * this.zoom * (1 - 0.42 * this.aimNow) * (1 - 0.2 * this.downNow), dist = open + (Math.min(open, 1.35 + 0.35 * this.zoom) - open) * this.indoorsNow;
     // the point looked at sits over the shoulder (but never inside a wall beside the player)
     let shoulder = s.shoulder * (1 + 0.35 * this.aimNow) * (1 - this.downNow);
-    if (solids.length && shoulder > 0.01) {
+    if ((solids.length || probed) && shoulder > 0.01) {
       const hit = this.cast(this.pivot, A.set(rx, 0, rz), shoulder + 0.3, solids);
       if (hit !== null) shoulder = Math.max(0, hit - 0.3);
     }
@@ -129,14 +143,14 @@ export class FollowCamera {
       const cp = Math.cos(pitch), sp = Math.sin(pitch);
       const dir = B.set(Math.sin(this.yaw) * cp, sp, Math.cos(this.yaw) * cp);
       let reach = dist;
-      if (solids.length) {
+      if (solids.length || probed) {
         for (const [ox, oy] of RING) {
-          const o = C.copy(look).addScaledVector(D.set(rx, 0, rz), ox).add(D.set(0, oy, 0));
+          const o = C.copy(look).addScaledVector(D.set(rx, 0, rz), ox * (probed ? 0.7 : 1)).add(D.set(0, oy, 0));
           const hit = this.cast(o, dir, dist + 0.3, solids);
-          if (hit !== null) reach = Math.min(reach, hit - 0.3);
+          if (hit !== null) reach = Math.min(reach, hit - (probed ? 0.16 : 0.3));
         }
       }
-      reach = Math.max(0.35, reach);
+      reach = Math.max(probed ? 0.12 : 0.35, reach);
       out.copy(look).addScaledVector(dir, reach);
       return reach / dist;
     };
@@ -146,7 +160,7 @@ export class FollowCamera {
     const room = place(this.pitch, pos);
     // blocked: find how far up it has to swing to have room (a few tries), and ease there
     let want2 = 0;
-    if (room < 0.75) {
+    if (room < 0.75 && !(probed && this.indoors > 0.5)) {
       want2 = 1.1 - this.pitch;
       for (const up of [0.35, 0.6, 0.85]) {
         if (place(this.pitch + up, E) > 0.75) { want2 = up; break; }
@@ -154,7 +168,14 @@ export class FollowCamera {
     }
     want2 = Math.max(0, Math.min(want2, 1.35 - this.pitch));
     this.lift += (want2 - this.lift) * (dt > 0 ? 1 - Math.exp(-dt * (want2 > this.lift ? 8 : 3)) : 1);
-    place(this.pitch + this.lift, pos);
+    const share = place(this.pitch + this.lift, pos);
+    if (probed) {
+      // (in at once, out again gently: walking past doorways and pillars doesn't make it jump)
+      const now = share * dist;
+      this.reachNow = now < this.reachNow || dt <= 0 ? now : Math.min(now, this.reachNow + dt * 2.2);
+      pos.lerpVectors(look, pos, this.reachNow / Math.max(now, 1e-3));
+    } else this.reachNow = Infinity;
+    this.close = probed ? THREE.MathUtils.clamp((0.75 - Math.min(share * dist, this.reachNow)) / 0.25, 0, 1) : 0;
     pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z) + 0.2 : 0.15);
     // easing into (or out of) a focus shot: smoothstep over `focusTime`
     if (this.focus) {
@@ -169,7 +190,7 @@ export class FollowCamera {
     this.focusK = into > this.focusK ? Math.min(1, this.focusK + step) : Math.max(0, this.focusK - step);
     // (smootherstep: it eases out of following and into the shot, with no jolt at either end)
     const f = this.focusK, k = f * f * f * (f * (f * 6 - 15) + 10);
-    let fov = s.fov * (1 - 0.06 * this.aimNow);
+    let fov = s.fov * (1 - 0.06 * this.aimNow) + 9 * this.indoorsNow;
     if (k > 0) {
       // along a curve round `via` (over the shoulder, not through the head), or straight
       if (this.lastFocus.hasVia) {
@@ -195,6 +216,7 @@ export class FollowCamera {
 
   /** distance along a ray to the first solid it meets (either side of a face), or null */
   private cast(from: THREE.Vector3, dir: THREE.Vector3, far: number, solids: THREE.Object3D[]): number | null {
+    if (this.probe) return this.probe(from, dir, far);
     this.ray.set(from, dir);
     this.ray.far = far;
     const hit = this.ray.intersectObjects(solids, false)[0];

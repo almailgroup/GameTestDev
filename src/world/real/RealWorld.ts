@@ -32,7 +32,8 @@ import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } fr
 import { ShoreAtlas } from "./shoreAtlas";
 import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
 import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
-import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
+import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult, type OpenResult } from "./blocksBuilder";
+import { HOME } from "./blocks/draw";
 import type { RealIndex, RealTile } from "./types";
 import { coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
@@ -140,6 +141,11 @@ interface Slot {
   solids: PatchSolids | null;
   solidsJob: boolean;
   needSolids: boolean;
+  /** the buildings you can go into and their doors (drawn in full: blocks/draw.ts HOME, DOOR), and the ones opened (their row in `homes`), each with the piece of the mesh's index it hides */
+  homes: { homes: Float32Array; doors: Float32Array } | null;
+  opened: Map<number, { first: number; idx: Uint32Array | Uint16Array }[]>;
+  /** the same by their place in the tile (+ 1), for the physics */
+  openedIds: Set<number>;
   /** its buildings' outlines (the mini map) */
   outlines: Float32Array | null;
   /** its trees and small things (planted once its fine ground's in; kept while it's within the impostors' reach), the job out, their trunks' physics */
@@ -337,6 +343,73 @@ export class RealWorld {
     return this.slots.get(tileKey(i, j))?.solids ?? null;
   }
 
+  // ---- opened buildings (interiors/) --------------------------------------------------------------------
+
+  /** every tile whose buildings are drawn in full, with the buildings you can go into and their doors */
+  *homeTiles(): Generator<{ i: number; j: number; dist: number; homes: Float32Array; doors: Float32Array }> {
+    for (const s of this.slots.values()) if (s.homes && s.blocks?.lod === 0 && s.near?.ready) yield { i: s.i, j: s.j, dist: s.dist, homes: s.homes.homes, doors: s.homes.doors };
+  }
+
+  /** have an opened building's shell and storeys built (null: its tile's gone, or it can't be) */
+  async buildOpen(i: number, j: number, index: number, o: { shell: boolean; storeys: number[]; lite: boolean; focus: number }): Promise<OpenResult | null> {
+    const s = this.slots.get(tileKey(i, j)), B = this.blocks;
+    if (!s?.near || !B?.open) return null;
+    const job = { i, j, index, ...o, drawn: o.shell ? this.drawnJob(s) : null }, r = await B.open(job);
+    if (!r?.lost) return r;
+    return s.near && this.slots.get(s.key) === s ? B.open({ ...job, drawn: this.drawnJob(s) }) : null;
+  }
+
+  /** what a tile's buildings were drawn from (a copy of its ground: it's handed over) */
+  private drawnJob(s: Slot): { ground: BlocksGround; roads: Float32Array | null; clear: Float32Array | null; mobile: boolean; sink: number } {
+    const g = s.near!.grid, clear = this.clears.get(s.key) ?? null;
+    return { ground: { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice(), low: g.low ? g.low.slice() : null }, roads: this.roadsPacked.get(s.key) ?? null, clear: clear ? clear.slice() : null, mobile: this.o.mobile, sink: SINK[0] };
+  }
+
+  /**
+   * A building opened (`on`: its own walls, roofs and gates taken out of the tile's drawing and the physics, at
+   * once) or shut again. `row`: which of `homeTiles`' homes. False if its tile isn't drawn in full any more.
+   */
+  setOpen(i: number, j: number, row: number, on: boolean): boolean {
+    const s = this.slots.get(tileKey(i, j)), H = s?.homes?.homes;
+    if (!s || !H || s.blocks?.lod !== 0) return false;
+    const at = row * HOME.SIZE, id = H[at + HOME.index]! + 1;
+    if (on === s.opened.has(row)) return true;
+    if (on) { s.opened.set(row, this.hide(s, row)); s.openedIds.add(id); }
+    else { this.unhide(s, row); s.opened.delete(row); s.openedIds.delete(id); }
+    this.physics.refresh(this.fineSource, H[at + HOME.x]!, H[at + HOME.z]!, H[at + HOME.r]! + 30);
+    return true;
+  }
+
+  /** a building's pieces of its tile's mesh made to draw nothing (what they were, to put back) */
+  private hide(s: Slot, row: number): { first: number; idx: Uint32Array | Uint16Array }[] {
+    const H = s.homes!.homes, at = row * HOME.SIZE, mesh = s.blocks!.build.group.getObjectByName("buildings") as THREE.Mesh | undefined, ix = mesh?.geometry.index, out: { first: number; idx: Uint32Array | Uint16Array }[] = [];
+    if (!ix) return out;
+    const a = ix.array as Uint32Array | Uint16Array;
+    for (const [f, n] of [[H[at + HOME.first]!, H[at + HOME.count]!], [H[at + HOME.gateFirst]!, H[at + HOME.gateCount]!]] as const) {
+      if (!n) continue;
+      out.push({ first: f, idx: a.slice(f, f + n) });
+      a.fill(a[f]!, f, f + n);
+      ix.addUpdateRange(f, n);
+    }
+    ix.needsUpdate = true;
+    return out;
+  }
+  private unhide(s: Slot, row: number): void {
+    const mesh = s.blocks!.build.group.getObjectByName("buildings") as THREE.Mesh | undefined, ix = mesh?.geometry.index;
+    if (!ix) return;
+    const a = ix.array as Uint32Array | Uint16Array;
+    for (const p of s.opened.get(row) ?? []) { a.set(p.idx, p.first); ix.addUpdateRange(p.first, p.idx.length); }
+    ix.needsUpdate = true;
+  }
+
+  /** what the physics is kept from */
+  private readonly fineSource = {
+    fine: (i: number, j: number) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
+    decks: (i: number, j: number) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
+    solids: (i: number, j: number) => this.physicsSolids(this.slots.get(tileKey(i, j))),
+    opened: (i: number, j: number) => this.slots.get(tileKey(i, j))?.openedIds ?? null,
+  };
+
   /** the buildings' outlines (n, then n × (x, z), outline after outline) of every tile drawn at lod 0 or 1 (the mini map) */
   *blockOutlines(): Generator<{ i: number; j: number; outlines: Float32Array }> {
     for (const s of this.slots.values()) if (s.outlines && s.blocks && s.blocks.lod < 2) yield { i: s.i, j: s.j, outlines: s.outlines };
@@ -405,11 +478,7 @@ export class RealWorld {
     this.part("tasks", tp);
     tp = performance.now();
     // 4. the physics round the bodies
-    this.physics.update(bodies, {
-      fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
-      decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
-      solids: (i, j) => this.physicsSolids(this.slots.get(tileKey(i, j))),
-    }, () => performance.now() < end);
+    this.physics.update(bodies, this.fineSource, () => performance.now() < end);
     this.part("physics", tp);
     // 5. what's shown: a near tile once it's all there, its far self until then
     let near = 0, far = 0, chunks = 0, tris = 0, blockTris = 0;
@@ -493,7 +562,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, outlines: null,
+          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -851,7 +920,11 @@ export class RealWorld {
     if (m) bytes += m.pos.byteLength + m.nor.byteLength + m.col.byteLength + m.fx.byteLength + m.win.byteLength + m.idx.byteLength;
     for (const v of Object.values(r.arrays.inst)) if (v) bytes += v.byteLength * (64 / 24);
     if (old) old.build.dispose();
+    s.homes = lod === 0 && r.arrays.homes.length ? { homes: r.arrays.homes, doors: r.arrays.doors } : null;
     s.blocks = { lod, build, bytes, lamps: lod === 0 ? r.lamps.length / 3 : 0, spots: lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [] } : null };
+    // (drawn again in full while some are open: hidden in the new drawing too; drawn plainer: nobody's in them)
+    if (lod === 0) for (const row of [...s.opened.keys()]) s.opened.set(row, this.hide(s, row));
+    else { s.opened.clear(); s.openedIds.clear(); }
     if (this.o.lamps) {
       if (lod === 0 && r.lamps.length) this.o.lamps.addGroup(s.key, r.lamps, (x, z) => this.heightAt(x, z));
       else this.o.lamps.removeGroup(s.key);
@@ -873,6 +946,9 @@ export class RealWorld {
     this.o.flora?.layer.removeTile(`${s.key}:roof`);
     s.blocksIn = null;
     s.solids = null;
+    s.homes = null;
+    s.opened.clear();
+    s.openedIds.clear();
   }
 
   // ---- the trees and small things -------------------------------------------------------------------
@@ -927,10 +1003,11 @@ export class RealWorld {
       const bp = b?.[k] ?? null;
       if (!fp) return bp;
       if (!bp) return fp;
-      const boxes = new Float32Array(bp.boxes.length + fp.boxes.length);
+      const boxes = new Float32Array(bp.boxes.length + fp.boxes.length), boxOf = new Uint16Array(boxes.length / 7);
       boxes.set(bp.boxes);
       boxes.set(fp.boxes, bp.boxes.length);
-      return { boxes, tris: bp.tris };
+      if (bp.boxOf) boxOf.set(bp.boxOf);
+      return bp.triOf ? { boxes, tris: bp.tris, boxOf, triOf: bp.triOf } : { boxes, tris: bp.tris, boxOf };
     });
     s.merged = { b, f, out };
     return out;

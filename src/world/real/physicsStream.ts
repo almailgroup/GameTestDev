@@ -24,21 +24,25 @@ export interface FineSource {
   decks(i: number, j: number): Float32Array | null;
   /** its buildings' physics, patch by patch (patchSolids), if it's drawn them */
   solids?(i: number, j: number): PatchSolids | null;
+  /** the buildings (1 + their place in the tile) whose solids are left out: they're opened (../interiors), their own in their place */
+  opened?(i: number, j: number): ReadonlySet<number> | null;
 }
 
-/** a tile's buildings' solids split by the physics patch they're in (by their centres): 16 of them, row by row */
-export type PatchSolids = ({ boxes: Float32Array; tris: Float32Array } | null)[];
+/** a tile's buildings' solids split by the physics patch they're in (by their centres): 16 of them, row by row; whose each box and triangle is (blocks/draw.ts `boxOf`), if it's anybody's */
+export type PatchSolids = ({ boxes: Float32Array; tris: Float32Array; boxOf?: Uint16Array; triOf?: Uint16Array } | null)[];
 
 /** split a tile's building solids (blocks.ts BlockSolids: boxes 7 numbers each, triangles 9) by patch */
-export function patchSolids(i: number, j: number, boxes: Float32Array, tris: Float32Array): PatchSolids {
+export function patchSolids(i: number, j: number, boxes: Float32Array, tris: Float32Array, boxOf?: Uint16Array, triOf?: Uint16Array): PatchSolids {
+  const bo: number[][] = Array.from({ length: 16 }, () => []), to: number[][] = Array.from({ length: 16 }, () => []);
   const pb: number[][] = Array.from({ length: 16 }, () => []), pt: number[][] = Array.from({ length: 16 }, () => []);
   const at = (x: number, z: number) => Math.min(3, Math.max(0, Math.floor((z - j * TILE) / PATCH))) * 4 + Math.min(3, Math.max(0, Math.floor((x - i * TILE) / PATCH)));
-  for (let k = 0; k + 6 < boxes.length; k += 7) { const a = pb[at(boxes[k]!, boxes[k + 2]!)]!; for (let q = 0; q < 7; q++) a.push(boxes[k + q]!); }
+  for (let k = 0; k + 6 < boxes.length; k += 7) { const n = at(boxes[k]!, boxes[k + 2]!), a = pb[n]!; for (let q = 0; q < 7; q++) a.push(boxes[k + q]!); bo[n]!.push(boxOf?.[k / 7] ?? 0); }
   for (let k = 0; k + 8 < tris.length; k += 9) {
-    const a = pt[at((tris[k]! + tris[k + 3]! + tris[k + 6]!) / 3, (tris[k + 2]! + tris[k + 5]! + tris[k + 8]!) / 3)]!;
+    const n = at((tris[k]! + tris[k + 3]! + tris[k + 6]!) / 3, (tris[k + 2]! + tris[k + 5]! + tris[k + 8]!) / 3), a = pt[n]!;
     for (let q = 0; q < 9; q++) a.push(tris[k + q]!);
+    to[n]!.push(triOf?.[k / 9] ?? 0);
   }
-  return pb.map((b, q) => (b.length || pt[q]!.length ? { boxes: new Float32Array(b), tris: new Float32Array(pt[q]!) } : null));
+  return pb.map((b, q) => (b.length || pt[q]!.length ? { boxes: new Float32Array(b), tris: new Float32Array(pt[q]!), boxOf: new Uint16Array(bo[q]!), triOf: new Uint16Array(to[q]!) } : null));
 }
 
 const PC = CELLS / 4;
@@ -48,7 +52,7 @@ export class PhysicsStream {
   private readonly deckBodies = new Map<string, { body: unknown; tris: Float32Array }>();
   private readonly wallBodies = new Map<string, unknown>();
   /** each patch's buildings (boxes as one body, triangles another) */
-  private readonly blockBodies = new Map<string, { bodies: unknown[]; src: object }>();
+  private readonly blockBodies = new Map<string, { bodies: unknown[]; src: object; out: string }>();
   /** the land border, cut into short lengths, by tile */
   private readonly border = new Map<string, { x: number; z: number; len: number; yaw: number }[]>();
   readonly stats = { patches: 0, decks: 0, walls: 0, addMs: 0, maxAddMs: 0, blocks: 0, boxes: 0, blockMs: 0, maxBlockMs: 0 };
@@ -105,14 +109,8 @@ export class PhysicsStream {
       const sol = this.solidsOf(src, this.patches.get(w.key)!);
       if (!sol) continue;
       if (added > 0 && !more()) break;
-      const t0 = performance.now(), bodies: unknown[] = [], B = sol.boxes;
-      if (B.length) {
-        const list: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[] = new Array(B.length / 7);
-        for (let q = 0, k = 0; q < B.length; q += 7, k++) list[k] = { size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! };
-        bodies.push(this.world.addBoxes(list, { friction: 0.6 }));
-      }
-      if (sol.tris.length >= 9) bodies.push(this.world.addMesh(sol.tris, { friction: 0.6 }));
-      this.blockBodies.set(w.key, { bodies, src: sol });
+      const t0 = performance.now(), out = this.outOf(src, this.patches.get(w.key)!, sol);
+      this.blockBodies.set(w.key, { bodies: this.bodiesOf(sol, out.set), src: sol, out: out.key });
       const ms = performance.now() - t0;
       this.stats.blockMs = ms;
       this.stats.maxBlockMs = Math.max(this.stats.maxBlockMs, ms);
@@ -142,8 +140,49 @@ export class PhysicsStream {
     this.stats.boxes = boxes;
   }
 
+  /**
+   * The patch at (x, z) and those round it (within `r` m) put right at once, if a building on them has been
+   * opened or shut: the new bodies go in before the old ones go out, so there's never a step without them.
+   */
+  refresh(src: FineSource, x: number, z: number, r: number): void {
+    for (let pj = Math.floor((z - r) / PATCH); pj <= Math.floor((z + r) / PATCH); pj++) for (let pi = Math.floor((x - r) / PATCH); pi <= Math.floor((x + r) / PATCH); pi++) {
+      const k = patchKey(pi, pj), b = this.blockBodies.get(k), p = this.patches.get(k);
+      if (!b || !p) continue;
+      const sol = this.solidsOf(src, p);
+      if (!sol || sol !== b.src) continue;
+      const out = this.outOf(src, p, sol);
+      if (out.key === b.out) continue;
+      const bodies = this.bodiesOf(sol, out.set);
+      for (const body of b.bodies) this.world.remove(body as never);
+      this.blockBodies.set(k, { bodies, src: sol, out: out.key });
+    }
+  }
+
+  /** which of a patch's buildings are opened (left out of its bodies) */
+  private outOf(src: FineSource, p: { pi: number; pj: number }, sol: NonNullable<PatchSolids[number]>): { set: ReadonlySet<number> | null; key: string } {
+    const set = src.opened?.(Math.floor(p.pi / 4), Math.floor(p.pj / 4)) ?? null;
+    if (!set?.size) return { set: null, key: "" };
+    const here: number[] = [];
+    for (const id of set) if (sol.boxOf?.includes(id) || sol.triOf?.includes(id)) here.push(id);
+    return here.length ? { set, key: here.sort((a, b) => a - b).join() } : { set: null, key: "" };
+  }
+
+  /** a patch's buildings as bodies: their boxes one, their odd shapes' triangles another */
+  private bodiesOf(sol: NonNullable<PatchSolids[number]>, out: ReadonlySet<number> | null): unknown[] {
+    const bodies: unknown[] = [], B = sol.boxes, list: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[] = [];
+    for (let q = 0, k = 0; q < B.length; q += 7, k++) {
+      if (out && sol.boxOf?.[k] && out.has(sol.boxOf[k]!)) continue;
+      list.push({ size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! });
+    }
+    if (list.length) bodies.push(this.world.addBoxes(list, { friction: 0.6 }));
+    let T = sol.tris;
+    if (out && sol.triOf?.some(id => id && out.has(id))) { const t: number[] = []; for (let k = 0; k < sol.triOf.length; k++) if (!sol.triOf[k] || !out.has(sol.triOf[k]!)) for (let q = 0; q < 9; q++) t.push(T[k * 9 + q]!); T = new Float32Array(t); }
+    if (T.length >= 9) bodies.push(this.world.addMesh(T, { friction: 0.6 }));
+    return bodies;
+  }
+
   /** the buildings' solids on a patch (null: none, or its tile hasn't drawn them) */
-  private solidsOf(src: FineSource, p: { pi: number; pj: number }): { boxes: Float32Array; tris: Float32Array } | null {
+  private solidsOf(src: FineSource, p: { pi: number; pj: number }): PatchSolids[number] {
     const i = Math.floor(p.pi / 4), j = Math.floor(p.pj / 4);
     return src.solids?.(i, j)?.[(p.pj - j * 4) * 4 + (p.pi - i * 4)] ?? null;
   }

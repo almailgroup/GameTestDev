@@ -5,7 +5,9 @@
  * this thread only makes the meshes and the physics of them); in the tests, right here.
  */
 import { decodeBuildings, type BuildingTile } from "./blocks/decode";
-import { drawArrays, type BlockArrays } from "./blocks/draw";
+import { drawArrays, planTile, roadFinder, type BlockArrays } from "./blocks/draw";
+import type { Plan } from "./blocks/plan";
+import { buildShell, buildStorey, type BuiltShell, type BuiltStorey } from "./interiors/build";
 import { gridHeight, type GroundGrid } from "./ground";
 import { TILE } from "./geo";
 import { patchSolids, type PatchSolids } from "./physicsStream";
@@ -62,7 +64,29 @@ export interface BlocksResult {
   roof?: Float32Array | null;
 }
 
+/**
+ * An opened building (interiors/): its shell and some of its storeys. `drawn`: the job its tile's buildings
+ * were drawn by, for the same plan (the ground, the roads, what's cleared); left out once the builder has
+ * the plan (`OpenResult.lost`: it hasn't any more, ask again with it).
+ */
+export interface OpenJob {
+  i: number;
+  j: number;
+  /** its place in the tile (blocks/draw.ts HOME.index) */
+  index: number;
+  shell: boolean;
+  storeys: number[];
+  /** simpler furniture (a phone's) */
+  lite: boolean;
+  /** which bay of its front somebody's come up to (a long parade of shops opens only those round it; −1: all) */
+  focus: number;
+  drawn: Pick<BlocksJob, "ground" | "roads" | "clear" | "mobile" | "sink"> | null;
+}
+export interface OpenResult { lost?: boolean; shell: BuiltShell | null; storeys: BuiltStorey[]; ms: number }
+
 export interface BlocksBuilder {
+  /** open a building: always the same worker's job, so the plan it made is there for the next storey */
+  open?(job: OpenJob): Promise<OpenResult | null>;
   /** how many more jobs it takes now */
   readonly free: number;
   /** a tile's buildings (null: there are none) */
@@ -172,18 +196,55 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
       for (const [x, z] of b.ring) { outlines[o++] = x; outlines[o++] = z; }
     }
   }
-  const solids = job.lod === 0 ? patchSolids(job.i, job.j, a.boxes, a.tris) : null;
+  const solids = job.lod === 0 ? patchSolids(job.i, job.j, a.boxes, a.tris, a.boxOf, a.triOf) : null;
   return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0, cleared, roof };
+}
+
+/** the plans of the buildings opened lately */
+const plans = new Map<string, Plan>();
+/** build an opened building's shell and storeys (wherever: here, or in the worker) */
+export function runOpen(job: OpenJob, bt: BuildingTile): OpenResult {
+  const t0 = performance.now(), key = `${job.i}_${job.j}_${job.index}`;
+  let p = plans.get(key);
+  if (!p && !job.drawn) return { lost: true, shell: null, storeys: [], ms: 0 };
+  if (job.drawn && (job.shell || !p)) {
+    const d = job.drawn;
+    if (d.clear) bt = { ...bt, buildings: keepClear(bt.buildings, unpackPolys(d.clear)).kept };
+    const roads = d.roads ? unpackRoads(d.roads).filter(r => r.cls !== "service") : undefined;
+    const tile = { i: job.i, j: job.j, roads } as unknown as Pick<RealTile, "i" | "j"> & Partial<RealTile>;
+    p = planTile(tile, bt, { ground: groundOf(d.ground), mobile: d.mobile, sink: d.sink }, roadFinder(tile), job.index)[job.index]?.plan ?? undefined;
+    if (!p) return { shell: null, storeys: [], ms: 0 };
+    plans.delete(key);
+    plans.set(key, p);
+    if (plans.size > 24) plans.delete(plans.keys().next().value!);
+  }
+  const ox = job.i * TILE, oz = job.j * TILE, storeys: BuiltStorey[] = [];
+  const shell = job.shell ? buildShell(p!, ox, oz) : null;
+  for (const s of job.storeys) { const b = buildStorey(p!, s, ox, oz, job.lite, job.focus); if (b) storeys.push(b); }
+  return { shell, storeys, ms: performance.now() - t0 };
+}
+
+/** the buffers of an opened building's result to hand over */
+export function openTransferables(r: OpenResult): Transferable[] {
+  const t: ArrayBufferLike[] = [];
+  const geo = (g: BlockArrays["mesh"]) => { if (g) t.push(g.pos.buffer, g.nor.buffer, g.col.buffer, g.fx.buffer, g.win.buffer, g.wal.buffer, g.mat.buffer, g.idx.buffer); };
+  if (r.shell) geo(r.shell.outer);
+  for (const s of r.storeys) {
+    geo(s.outer);
+    for (const a of [s.inner, s.glass]) if (a) t.push(a.pos.buffer, a.nor.buffer, a.col.buffer, a.uv.buffer, a.surf.buffer, a.lit.buffer, a.idx.buffer);
+  }
+  return t as Transferable[];
 }
 
 /** the buffers a result can hand over rather than copy */
 export function transferables(r: BlocksResult): Transferable[] {
   const a = r.arrays, t: ArrayBufferLike[] = [a.boxes.buffer, a.tris.buffer, r.lamps.buffer];
-  if (a.mesh) t.push(a.mesh.pos.buffer, a.mesh.nor.buffer, a.mesh.col.buffer, a.mesh.fx.buffer, a.mesh.win.buffer, a.mesh.idx.buffer);
+  if (a.mesh) t.push(a.mesh.pos.buffer, a.mesh.nor.buffer, a.mesh.col.buffer, a.mesh.fx.buffer, a.mesh.win.buffer, a.mesh.wal.buffer, a.mesh.mat.buffer, a.mesh.idx.buffer);
+  t.push(a.homes.buffer, a.doors.buffer);
   for (const v of Object.values(a.inst)) if (v) t.push(v.buffer);
   if (r.outlines) t.push(r.outlines.buffer);
   if (r.roof) t.push(r.roof.buffer);
-  for (const p of r.solids ?? []) if (p) t.push(p.boxes.buffer, p.tris.buffer);
+  for (const p of r.solids ?? []) if (p) { t.push(p.boxes.buffer, p.tris.buffer); if (p.boxOf) t.push(p.boxOf.buffer); if (p.triOf) t.push(p.triOf.buffer); }
   return t as Transferable[];
 }
 
@@ -199,13 +260,17 @@ export class InlineBlocks implements BlocksBuilder {
     const bt = await p;
     return bt ? runBlocks(job, bt) : null;
   }
+  async open(job: OpenJob): Promise<OpenResult | null> {
+    const bt = await this.load(job.i, job.j).catch(() => null);
+    return bt ? runOpen(job, bt) : null;
+  }
   dispose(): void { this.cache.clear(); }
 }
 
 /** a worker (or two) drawing the buildings, each taking a couple of jobs at a time */
 export class WorkerBlocks implements BlocksBuilder {
   private readonly workers: { w: Worker; busy: number }[] = [];
-  private readonly waiting = new Map<number, { resolve: (r: BlocksResult | null) => void; reject: (e: Error) => void; worker: { busy: number } }>();
+  private readonly waiting = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void; worker: { busy: number } }>();
   private next = 1;
   private static readonly PER = 2;
 
@@ -213,13 +278,13 @@ export class WorkerBlocks implements BlocksBuilder {
     for (let k = 0; k < count; k++) {
       const w = new Worker(new URL("./blocksWorker.ts", import.meta.url), { type: "module" });
       const slot = { w, busy: 0 };
-      w.onmessage = (e: MessageEvent<{ id: number; result?: BlocksResult | null; error?: string }>) => {
+      w.onmessage = (e: MessageEvent<{ id: number; result?: BlocksResult | OpenResult | null; error?: string }>) => {
         const p = this.waiting.get(e.data.id);
         if (!p) return;
         this.waiting.delete(e.data.id);
         p.worker.busy--;
         if (e.data.error) p.reject(new Error(e.data.error));
-        else p.resolve(e.data.result ?? null);
+        else p.resolve((e.data.result ?? null) as never);
       };
       w.onerror = e => console.error("buildings worker", e.message);
       // (absolute: a relative base like "./assets/real/" would resolve against the worker's own
@@ -245,6 +310,17 @@ export class WorkerBlocks implements BlocksBuilder {
       const t: Transferable[] = [job.ground.heights.buffer as ArrayBuffer];
       if (job.ground.low) t.push(job.ground.low.buffer as ArrayBuffer);
       slot.w.postMessage({ type: "job", id, job }, t);
+    });
+  }
+
+  open(job: OpenJob): Promise<OpenResult | null> {
+    const slot = this.workers[0]!, id = this.next++;
+    slot.busy++;
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, { resolve, reject, worker: slot });
+      const g = job.drawn?.ground, t: Transferable[] = g ? [g.heights.buffer as ArrayBuffer] : [];
+      if (g?.low) t.push(g.low.buffer as ArrayBuffer);
+      slot.w.postMessage({ type: "open", id, job }, t);
     });
   }
 

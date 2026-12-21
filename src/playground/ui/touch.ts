@@ -22,6 +22,8 @@ export interface TouchState {
   paused: boolean;
   /** photo mode is on */
   photo?: boolean;
+  /** what the action button does on foot, if it isn't getting in a vehicle ("Open", "Lift"…) */
+  action?: string | null;
 }
 
 /** how far the stick's knob goes from its middle, CSS px */
@@ -122,7 +124,8 @@ const ICON = {
 const GROUPS: Record<Mode, ButtonSpec[]> = {
   walk: [
     { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch" },
-    { label: "Get in", key: "KeyE", icon: ICON.door, cls: "accent getin", when: s => s.prompting },
+    { label: "Get in", key: "KeyE", icon: ICON.door, cls: "accent getin", when: s => s.prompting && !s.action },
+    { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action },
     { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch" },
     { label: "Jump", key: "Space", icon: ICON.jump, cls: "big jump" },
   ],

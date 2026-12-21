@@ -48,7 +48,12 @@ export const LAYER_GHOST = 9;
  * world, people's capsules or the others of its kind: the traffic's own rules keep those apart.
  */
 export const LAYER_TRAFFIC = 10;
-const NUM_LAYERS = 11;
+/**
+ * Low furniture indoors (real/interiors): it stops people, balls and vehicles as the static world does, but
+ * whoever asks as a wheel does (the walking camera, a ground probe) looks past it.
+ */
+export const LAYER_FURNITURE = 11;
+const NUM_LAYERS = 12;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -129,6 +134,7 @@ export class PhysicsWorld {
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_VEHICLE, l);
     pairs.EnableCollision(LAYER_WHEEL, LAYER_STATIC);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_FOLLOW, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_TRAFFIC, l);
+    for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_FURNITURE, l);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
     const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_STATIC, bpStatic);
@@ -142,6 +148,7 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_WHEEL, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_GHOST, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_TRAFFIC, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_FURNITURE, bpStatic);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
     const settings = new J.JoltSettings();

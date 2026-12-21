@@ -60,6 +60,10 @@ export class Soundscape {
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private wall: BiquadFilterNode | null = null;
+  private hush: GainNode | null = null;
+  /** 0 out of doors … 1 well inside a building: how much of the street the walls keep out */
+  indoors = 0;
   private readonly chans = new Map<keyof Mix, Chan>();
   private readonly files = new Map<Clip, Promise<ArrayBuffer | null>>();
   private readonly fileExt: "ogg" | "m4a";
@@ -138,6 +142,8 @@ export class Soundscape {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = TICK;
+    this.wall?.frequency.setTargetAtTime(20000 * Math.pow(0.028, this.indoors), this.ctx.currentTime, 0.25);
+    this.hush?.gain.setTargetAtTime(1 - 0.55 * this.indoors, this.ctx.currentTime, 0.25);
     this.listen(camera, sky);
     mixAt(this.hearing, this.mix);
     this.apply();
@@ -285,7 +291,14 @@ export class Soundscape {
   private build(ctx: AudioContext): void {
     const master = this.master = ctx.createGain();
     master.gain.value = 0;
-    master.connect(ctx.destination);
+    // (indoors the street's heard through the walls: softer, its highs gone)
+    const wall = this.wall = ctx.createBiquadFilter();
+    wall.type = "lowpass";
+    wall.frequency.value = 20000;
+    const hush = this.hush = ctx.createGain();
+    master.connect(wall);
+    wall.connect(hush);
+    hush.connect(ctx.destination);
     // the noise the synthesised sounds are made of: two loops, so the wind and the traffic don't move as one
     const air = this.loop(ctx, noise(ctx, 2.5, 0x6d2b79f5)), road = this.loop(ctx, noise(ctx, 3.1, 0x2545f491));
     const chan = (name: keyof Mix, src: AudioNode, o: { type?: BiquadFilterType; f?: number; q?: number; lo?: number; hi?: number; pan?: boolean; tc?: number; trim?: number } = {}) => {

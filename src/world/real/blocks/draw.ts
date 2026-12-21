@@ -17,9 +17,14 @@ import { TILE } from "../geo";
 import type { RealTile } from "../types";
 import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
-import type { BlockEnv, BuildingTile, RealBuilding } from "./decode";
+import { KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
 import { hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
-import { centroidOf, Geo, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, Win, type P2, type Paint, type Rect } from "./mesh";
+import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
+import { balconies, edgeLength, edgeNormal, floorY, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
+import { type Finish, MOSQUES } from "./look";
+import { bayAt, DOOR_NAMES, NO_DOOR, SPEC, SPECS, type WallBays } from "./specs";
+import { NAME_CELL, NAMES, SHOP_TYPES } from "./signs";
+import { Layer } from "./textures";
 
 /** where later layers furnish a tile (all world coordinates) */
 export interface BlockSpots {
@@ -34,46 +39,25 @@ export interface BlockSpots {
   people: Hangout[];
 }
 
-// ---- the palettes (the Kit's) --------------------------------------------------------------------------
+// ---- the palettes (the rest: look.ts) ------------------------------------------------------------------
 
-const VILLA_PAL = [
-  { body: "#efe6d2", trim: "#d9cdb2", accent: "#b89a6e", wall: "#e9dfc8" },
-  { body: "#dcc9a3", trim: "#c4ae84", accent: "#8f6f4c", wall: "#d8c8a8" },
-  { body: "#c98a63", trim: "#efe6d2", accent: "#a2644a", wall: "#dcc0a2" },
-  { body: "#f1ece0", trim: "#d8d0bf", accent: "#9c958a", wall: "#ece6d8" },
-  { body: "#d8c8a8", trim: "#f1ece0", accent: "#7d5a44", wall: "#d2c2a0" },
-  { body: "#e6d3b8", trim: "#b9744f", accent: "#b9744f", wall: "#e2d2b6" },
-] as const;
-const GATES = ["#1d1d1f", "#5a3b26", "#ece6d6", "#24382c"] as const;
 const SHADES = ["#e8e0cc", "#b7c4c9", "#c9b190", "#6d8576", "#a9b7c4"] as const;
-const FLATS = ["#e6d6b8", "#d9c3a0", "#efe3cf", "#cfc6b8", "#c9a98a", "#e8d9c9", "#bfae95", "#d7cbb5", "#e3cdb5", "#b9a58c"] as const;
-const OFFICE = ["#e9e4da", "#d8d2c4", "#c9c4bb", "#e2d6c0", "#b8b4ad"] as const;
-const GLASS = ["#4f7fa6", "#4b8a80", "#6f93ad", "#31506e", "#5c6f7d"] as const;
-const SHEDS = ["#c8ccce", "#a9b9c4", "#d6c7a8", "#e3dccb", "#b4b8b2", "#9fb0a6"] as const;
-const SIGNS = ["#e3b61f", "#d2372f", "#2f6fb5", "#3f9a52", "#e57b24", "#f1ece0", "#8a3f96", "#1f8f8a"] as const;
-const MOSQUES = [
-  { body: "#f1ece0", trim: "#3f8a63", dome: "#3f8a63" },
-  { body: "#e3d2ae", trim: "#3aa6a0", dome: "#3aa6a0" },
-  { body: "#efe6d2", trim: "#cdbb96", dome: "#f4efe2" },
-  { body: "#e9e1cf", trim: "#2f6f8f", dome: "#c9a54a" },
-] as const;
 const FUEL = [
   { fascia: "#c8102e", trim: "#f1f1ee" },   // KNPC
   { fascia: "#00843d", trim: "#f1f1ee" },   // Oula
   { fascia: "#f29100", trim: "#2b2b2b" },   // Soor
 ] as const;
-const ROOF = "#cbc2ae", LAMP = "#ffe2a8";
+const LAMP = "#ffe2a8";
 
 const hyp = (a: number, b: number): number => Math.sqrt(a * a + b * b);
 const pick = <T>(r: () => number, l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length]!;
-const SH = 3.4;
 
 /** a building's height to its roof, m (its own, else from its storeys and kind) */
 export function buildingHeight(b: Pick<RealBuilding, "kind" | "levels" | "height" | "seed">): number {
   if (b.height > 0) return b.height;
   const L = Math.max(1, b.levels);
   switch (b.kind) {
-    case "villa": return Math.min(L, 2) * SH;
+    case "villa": return Math.min(L, 2) * 3.4;
     case "apartment": return L * 3.2;
     case "mosque": return 7.5;
     case "warehouse": return 8 + (b.seed % 3);
@@ -116,8 +100,24 @@ export interface BlockArrays {
   /** the physics (world): boxes (7 each, see BlockSolids) and triangles (lod 0 only) */
   boxes: Float32Array;
   tris: Float32Array;
+  /** whose each box and triangle is: 1 + the building's place in the tile, 0 nobody's (what's left in when a building's opened) */
+  boxOf: Uint16Array;
+  triOf: Uint16Array;
+  /** the buildings you can go into, and their doors (lod 0): see HOME and DOOR */
+  homes: Float32Array;
+  doors: Float32Array;
   spots: BlockSpots;
 }
+
+/**
+ * A building you can go into, in `BlockArrays.homes`: its place in the tile, its kind (KINDS), its middle
+ * (world x, z) and how far its corners are, its ground floor's level, its storeys, and the piece of the
+ * joined mesh's index that's its own walls and roof, and its gates' (first, count): what's hidden while
+ * the opened building stands there instead.
+ */
+export const HOME = { index: 0, kind: 1, x: 2, z: 3, r: 4, y: 5, levels: 6, first: 7, count: 8, gateFirst: 9, gateCount: 10, SIZE: 11 } as const;
+/** a door in `BlockArrays.doors`: whose (its row in `homes`), what it opens on (DOOR_NAMES; −1 a lot's gate for people, −2 for vehicles), its middle at the sill (world), which way is out, its width and height, its shop's kind (SHOP_TYPES; −1 none), its bay of the front */
+export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h: 8, shop: 9, bay: 10, SIZE: 11 } as const;
 
 // ---- the tile ---------------------------------------------------------------------------------------------
 
@@ -131,6 +131,15 @@ class Ctx {
   readonly inst: Record<InstKind, number[]> = { tank: [], ac: [], dish: [], palm: [], tree: [] };
   readonly boxes: number[] = [];
   readonly tris: number[] = [];
+  readonly boxOf: number[] = [];
+  readonly triOf: number[] = [];
+  readonly homes: number[] = [];
+  readonly doors: number[] = [];
+  /** the building being drawn (its place in the tile), and whose the next solids are (1 + its place; 0: nobody's) */
+  at = 0;
+  owner = 0;
+  /** what else stands in houses' yards (diwaniyas) */
+  inYards: P2[][] = [];
   readonly spots: BlockSpots = { trees: [], props: [], lamps: [], flags: [], sounds: [], cars: [], people: [] };
   /** road points by 32 m cell (for which way a shop faces) */
   private roadCells: Map<number, number[]> | null = null;
@@ -153,6 +162,16 @@ class Ctx {
   box(cx: number, y0: number, cz: number, hx: number, hz: number, y1: number, yaw: number): void {
     if (this.lod !== 0) return;
     this.boxes.push(cx + this.ox, (y0 + y1) / 2, cz + this.oz, hx, (y1 - y0) / 2, hz, yaw);
+    this.boxOf.push(this.owner);
+  }
+
+  /** a building you can go into: written down with its doors, and what's hidden when it's opened */
+  open(p: Plan, first: number, count: number): void {
+    const [cx, cz] = centroidOf(p.ring), row = this.homes.length / HOME.SIZE;
+    let r = 0;
+    for (const [x, z] of p.ring) r = Math.max(r, hyp(x - cx, z - cz));
+    this.homes.push(this.at, KINDS.indexOf(p.kind), cx + this.ox, cz + this.oz, r, p.f0, p.levels, first, count, 0, 0);
+    for (const d of outerDoors(p)) this.doors.push(row, DOOR_NAMES.indexOf(d.kind), d.x + this.ox, d.y, d.z + this.oz, d.nx, d.nz, d.w, d.h, d.shop >= 0 ? SHOP_TYPES.indexOf(p.shops[d.shop]!.type) : -1, d.bay);
   }
 
   /** the nearest road point's direction from a point (world), within 45 m (null: none) */
@@ -188,8 +207,7 @@ class Ctx {
 const PAINTS = new Map<string, Paint>();
 /** a paint (cached: the same few hundred are asked for again and again) */
 function paint(c: string, o?: Omit<Paint, "col">): Paint {
-  if (o && (o.base !== undefined || o.top !== undefined)) return { col: rgb(c), ...o };
-  const key = o ? `${c}|${o.glow ?? 0}|${o.gloss ?? 0}|${o.win ?? 0}` : c;
+  const key = o ? `${c}|${o.glow ?? 0}|${o.gloss ?? 0}|${o.layer ?? 0}|${o.seed ?? 0}` : c;
   let p = PAINTS.get(key);
   if (!p) {
     p = { col: rgb(c), ...o };
@@ -197,12 +215,6 @@ function paint(c: string, o?: Omit<Paint, "col">): Paint {
     PAINTS.set(key, p);
   }
   return p;
-}
-
-/** the outward normal of edge k of an anticlockwise ring */
-function edgeNormal(r: P2[], k: number): P2 {
-  const a = r[k]!, b = r[(k + 1) % r.length]!, dx = b[0] - a[0], dz = b[1] - a[1], L = hyp(dx, dz) || 1;
-  return [-dz / L, dx / L];
 }
 
 /** walls round a ring from y0 to y1 (every edge), a flat roof at `roof` if given */
@@ -228,7 +240,7 @@ function solidOf(c: Ctx, r: P2[], y0: number, y1: number, rect?: Rect): void {
   if (c.lod !== 0 || r.length < 3) return;
   const q = rect ?? minRect(r);
   if (ringArea(r) > 0.88 * 4 * q.a * q.b) { c.box(q.x, y0, q.z, q.a, q.b, y1, rectYaw(q)); return; }
-  const ox = c.ox, oz = c.oz, t = c.tris;
+  const ox = c.ox, oz = c.oz, t = c.tris, first = t.length;
   for (let k = 0, n = r.length; k < n; k++) {
     const a = r[k]!, b = r[(k + 1) % n]!;
     t.push(a[0] + ox, y0, a[1] + oz, b[0] + ox, y0, b[1] + oz, b[0] + ox, y1, b[1] + oz);
@@ -236,6 +248,7 @@ function solidOf(c: Ctx, r: P2[], y0: number, y1: number, rect?: Rect): void {
   }
   const tr = triangulate(r);
   for (let k = 0; k < tr.length; k += 3) for (const v of [tr[k]!, tr[k + 1]!, tr[k + 2]!]) t.push(r[v]![0] + ox, y1, r[v]![1] + oz);
+  for (let k = first; k < t.length; k += 9) c.triOf.push(c.owner);
 }
 
 /** the lowest ground under a ring (local points), less a little (so nothing floats on a slope) */
@@ -273,26 +286,44 @@ function distToRing(x: number, z: number, r: P2[]): number {
 /** a lot wall's longest piece, m: a longer one's cut where the ground's looked at along it */
 const WALL_STEP = 8;
 
-interface WallLook { h: number; col: string; trim: string; gate: string | null; pillars: boolean }
+interface WallLook { h: number; col: string; layer: Layer; trim: string; gate: string | null; pillars: boolean }
 
 /** a lot's walls (following the ground), its gates on the gate edge; edges that run along the building are left out */
-function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook, r: () => number): void {
-  const g = c.g, n = lot.length, wp = paint(look.col), tp = paint(look.trim), ox = c.ox, oz = c.oz;
+function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?: Plan } | Plan, look: WallLook): void {
+  const lot = p.lot!, ring = p.ring, plan = "look" in p ? p : null, G = plan && look.gate ? gatesOf(plan) : null;
+  const g = c.g, n = lot.length, wp = paint(look.col, { layer: look.layer }), tp = paint(look.trim, { layer: Layer.Render }), ox = c.ox, oz = c.oz;
+  const leaves: { a: [number, number, number]; b: [number, number, number]; hh: number }[] = [];
   const gy = lot.map(([x, z]) => c.env.ground(x + ox, z + oz));
   for (let k = 0; k < n; k++) {
     const a = lot[k]!, bb = lot[(k + 1) % n]!, ya = gy[k]!, yb = gy[(k + 1) % n]!;
     const L = hyp(bb[0] - a[0], bb[1] - a[1]);
     if (L < 0.5) continue;
-    const mx = (a[0] + bb[0]) / 2, mz = (a[1] + bb[1]) / 2;
-    if (ring.length && distToRing(mx, mz, ring) < 0.6 && distToRing(a[0], a[1], ring) < 0.8 && distToRing(bb[0], bb[1], ring) < 0.8) continue;
+    // (where it would run along the building's own wall there's none)
+    const beside: boolean[] = [], bn = Math.max(1, Math.round(L / 1.2));
+    for (let q = 0; q < bn; q++) { const t = (q + 0.5) / bn; beside.push(ring.length > 0 && distToRing(a[0] + (bb[0] - a[0]) * t, a[1] + (bb[1] - a[1]) * t, ring) < 0.55); }
+    if (beside.every(v => v)) continue;
     // the pieces of the edge: (from, to, kind) with 0 wall, 1 the car gate, 2 the door
     let parts: [number, number, number][] = [[0, 1, 0]];
-    if (k === b.gate && look.gate && L > 7 && c.lod === 0) {
-      const gw = Math.min(4.4, L * 0.3) / L, dw = 1.2 / L, g0 = 0.12 + r() * 0.1, d0 = Math.min(0.92 - dw, g0 + gw + 0.12 + r() * 0.2);
-      parts = [[0, g0, 0], [g0, g0 + gw, 1], [g0 + gw, d0, 0], [d0, d0 + dw, 2], [d0 + dw, 1, 0]];
-    } else if (k === b.gate && look.gate && L > 5) {
-      const gw = Math.min(4.4, L * 0.35) / L, g0 = 0.2;
-      parts = [[0, g0, 0], [g0, g0 + gw, 1], [g0 + gw, 1, 0]];
+    if (G && k === G.edge) {
+      // (the vehicles' gate, the people's; further off the people's is wall)
+      const cuts = [...(G.car ? [[G.car[0], G.car[1], 1]] : []), ...(G.door && c.lod === 0 ? [[G.door[0], G.door[1], 2]] : [])].sort((u, v) => u[0]! - v[0]!) as [number, number, number][];
+      parts = [];
+      let t = 0;
+      for (const q of cuts) { if (q[0] > t + 1e-4) parts.push([t, q[0], 0]); parts.push(q); t = q[1]; }
+      if (t < 1 - 1e-4) parts.push([t, 1, 0]);
+    }
+    if (beside.some(v => v)) {
+      const cut: [number, number, number][] = [];
+      for (const [t0, t1, kind] of parts) {
+        if (kind !== 0) { if (!beside[Math.min(bn - 1, Math.floor((t0 + t1) / 2 * bn))]) cut.push([t0, t1, kind]); continue; }
+        let from = -1;
+        for (let q = Math.floor(t0 * bn); q <= Math.min(bn - 1, Math.floor(t1 * bn - 1e-9)); q++) {
+          const s0 = Math.max(t0, q / bn), s1 = Math.min(t1, (q + 1) / bn);
+          if (beside[q]) { if (from >= 0) cut.push([from, s0, 0]); from = -1; } else if (from < 0) from = s0;
+          if (q === Math.min(bn - 1, Math.floor(t1 * bn - 1e-9)) && from >= 0) cut.push([from, s1, 0]);
+        }
+      }
+      parts = cut;
     }
     // (the ground along the edge every few metres, so a long wall follows a bump or a dip)
     // (only where it's off the straight line between the corners by more than the wall's footing hides)
@@ -323,7 +354,7 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
       const p0 = at(t0), p1 = at(t1);
       if (kind === 0) {
         g.wall(p0[0], p0[2], p1[0], p1[2], p0[1] - 0.3, p1[1] - 0.3, p0[1] + look.h, p1[1] + look.h, wp);
-        if (c.lod === 0 && k === b.gate) {
+        if (c.lod === 0 && k === p.gate) {
           // the coping along its top (the street wall's)
           const ux = (p1[0] - p0[0]), uz = (p1[2] - p0[2]), Lp = hyp(ux, uz) || 1, nx = -uz / Lp * 0.16, nz = ux / Lp * 0.16;
           const y0 = p0[1] + look.h + 0.02, y1 = p1[1] + look.h + 0.02;
@@ -332,7 +363,11 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
       } else {
         // a gate: its leaves set back a little, pillars each side with a lamp on top
         const [nx, nz] = edgeNormal(lot, k), inx = -nx * 0.12, inz = -nz * 0.12, hh = look.h - (kind === 1 ? 0.15 : 0.35);
-        g.wall(p0[0] + inx, p0[2] + inz, p1[0] + inx, p1[2] + inz, p0[1] - 0.2, p1[1] - 0.2, p0[1] + hh, p1[1] + hh, paint(look.gate!, { gloss: 0.3 }));
+        leaves.push({ a: [p0[0] + inx, p0[1], p0[2] + inz], b: [p1[0] + inx, p1[1], p1[2] + inz], hh });
+        if (c.lod === 0 && plan?.enter) {
+          const mx = (p0[0] + p1[0]) / 2 + inx, mz = (p0[2] + p1[2]) / 2 + inz;
+          c.doors.push(c.homes.length / HOME.SIZE - 1, kind === 2 ? -1 : -2, mx + ox, Math.min(p0[1], p1[1]) + 0.04, mz + oz, nx, nz, hyp(p1[0] - p0[0], p1[2] - p0[2]), hh, -1, -1);
+        }
         if (look.pillars && c.lod === 0) {
           for (const p of [p0, p1]) {
             const yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]);
@@ -344,6 +379,10 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
       }
     }
   }
+  // the gates' leaves, all together (they're hidden when the building's opened: real ones stand there then)
+  const first = g.ni, gp = look.gate ? paint(look.gate, { layer: Layer.Gate, gloss: 0.25 }) : wp;
+  for (const l of leaves) g.wall(l.a[0], l.a[2], l.b[0], l.b[2], l.a[1] + 0.03, l.b[1] + 0.03, l.a[1] + l.hh, l.b[1] + l.hh, gp);
+  if (c.lod === 0 && plan?.enter && leaves.length) { const at = c.homes.length - HOME.SIZE; c.homes[at + HOME.gateFirst] = first; c.homes[at + HOME.gateCount] = g.ni - first; }
 }
 
 /** the frame of a lot's front (its gate edge): origin at the edge's start, u along it, v into the lot */
@@ -355,132 +394,295 @@ function frontFrame(lot: P2[], e: number): { o: P2; u: P2; v: P2; len: number } 
 
 // ---- the kinds ----------------------------------------------------------------------------------------------
 
-function villa(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
-  const r = rng(b.seed * 2654435761 + 7), P = pick(r, VILLA_PAL), g = c.g, lod = c.lod;
-  const base = baseOf(c, ring), L = Math.max(1, b.levels), full = Math.min(L, 2), top = base + full * SH, para = 0.9;
-  const body = (c.g.fac(base, top + para), paint(P.body, { win: Win.Villa })), roof = paint(ROOF), trim = paint(P.trim);
-  if (lod === 2) return;
-  const rect = minRect(ring);
-  extrude(g, ring, base, top + para, body, roof, top);
-  solidOf(c, ring, base, top + para, rect);
-  // which way the street is: the lot's gate, else the nearest road
-  let fwd: P2 | null = null;
-  if (lot && b.gate >= 0) { const n = edgeNormal(lot, b.gate); fwd = n; }
-  else { const [cx, cz] = centroidOf(ring); fwd = c.roadDir(cx + c.ox, cz + c.oz); }
-  const [cx, cz] = centroidOf(ring);
-  // the top storey: a smaller block set back from the street
-  let ann: P2[] | null = null;
-  if (L >= 3 && rect.a > 4 && rect.b > 3.5) {
-    const s = 0.55 + r() * 0.12, bx = fwd ? -fwd[0] : 0, bz = fwd ? -fwd[1] : 0, sh = Math.min(rect.b, rect.a) * (1 - s) * 0.6;
-    ann = ring.map(([x, z]) => [cx + (x - cx) * s + bx * sh, cz + (z - cz) * s + bz * sh] as P2);
-    if (!ann.every(([x, z]) => inside(x, z, ring) || distToRing(x, z, ring) < 0.05)) ann = ring.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s] as P2);
-    const t2 = top + SH;
-    extrude(g, ann, top, t2 + para, (c.g.fac(base, t2 + para), paint(P.body, { win: Win.Villa })), roof, t2);
-    if (lod === 0) coping(g, ann, t2 + para, trim, 0.25);
-  }
-  if (lod === 1) return;
-  coping(g, ring, top + para, trim);
-  // the stair tower and its rooftop room
-  const deck = ann ?? ring, dr = ann ? minRect(ann) : rect, dy = ann ? top + SH : top;
-  const sp = rectAt(dr, 0.55, 0.45);
-  if (dr.a > 3 && dr.b > 2.5 && inside(sp[0], sp[1], deck)) g.box(sp[0], dy, sp[1], 3.2, 2.7, 3.8, rectYaw(dr), (c.g.fac(dy, dy + 2.7), paint(P.body, { win: Win.Villa })));
-  // tanks, dishes and condensers on the roof (the lower roof, clear of the top storey)
-  const spotsOn = (n: number): P2[] => {
-    const out: P2[] = [];
-    for (let k = 0; k < n * 4 && out.length < n; k++) {
-      const p = rectAt(rect, (r() * 2 - 1) * 0.8, (r() * 2 - 1) * 0.8);
-      if (inside(p[0], p[1], ring) && distToRing(p[0], p[1], ring) > 0.9 && !(ann && (inside(p[0], p[1], ann) || distToRing(p[0], p[1], ann) < 0.9))) out.push(p);
-    }
-    return out;
-  };
-  const yaw = rectYaw(rect);
-  for (const p of spotsOn(1 + (r() < 0.5 ? 1 : 0))) c.put("tank", p[0], top, p[1], 0, 1);
-  for (const p of spotsOn(1 + (r() < 0.4 ? 1 : 0))) c.put("ac", p[0], top, p[1], yaw, 1);
-  for (const p of spotsOn(1)) c.put("dish", p[0], top, p[1], yaw + r() * 2 - 1, 1);
-  if (ann) { const p = rectAt(minRect(ann), -0.4, -0.3); if (inside(p[0], p[1], ann)) c.put("tank", p[0], top + SH, p[1], 0, 1); }
-  // the lot: walls, gates, the mazalla, a tree
-  if (lot) villaLot(c, b, ring, lot, P, r, base);
+// ---- a building's own walls -----------------------------------------------------------------------------
+
+/** a wall's finish as a paint */
+const finish = (f: Finish, seed: number, gloss = 0): Paint => paint(f.col, { layer: f.layer, seed, gloss });
+
+/** a piece of a building's outside: a wall of one of its outlines, from y0 to y1, with its facade and its finish */
+export interface WallFace { ring: P2[]; edge: number; y0: number; y1: number; F: Facade | null; paint: Paint; storey0: number; storey1: number }
+
+/** what a wall's bays say to the shader */
+function facadeOf(w: WallBays, y0: number, y1: number, sh: number, up: number, balcony = w.balcony): Facade {
+  return { spec: w.spec, y0, y1, sh, n: w.n, door: w.door, doorKind: DOOR_NAMES.indexOf(w.doorKind), balcony, up, high: !!w.doorAt };
 }
 
-function villaLot(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[], P: (typeof VILLA_PAL)[number], r: () => number, base: number): void {
+/** a building's outside walls (the insides cut their holes in the same ones): the main outline's, then the set-back storey's */
+export function wallFaces(p: Plan): WallFace[] {
+  const out: WallFace[] = [], full = fullLevels(p), P = p.look, gloss = SPECS[p.high[p.front]!.spec]!.fill === 2 ? 0.3 : 0;
+  const lo = finish(P.low, p.seed, gloss), hi = finish(P.high, p.seed, gloss), sheds = p.low[p.front]!.spec === SPEC.shutters;
+  for (let k = 0; k < p.ring.length; k++) {
+    const a = p.low[k]!, b = p.high[k]!, y1 = p.f0 + p.gh;
+    if (full === 1) { out.push({ ring: p.ring, edge: k, y0: p.foot, y1: p.top + p.para, F: facadeOf(a, p.f0, p.top, p.gh, 0), paint: sheds ? hi : lo, storey0: 0, storey1: 1 }); continue; }
+    if (a.spec === b.spec && Math.abs(p.gh - p.sh) < 0.01 && P.low.col === P.high.col && P.low.layer === P.high.layer) {
+      out.push({ ring: p.ring, edge: k, y0: p.foot, y1: p.top + p.para, F: facadeOf(a, p.f0, p.top, p.gh, 0, b.balcony), paint: hi, storey0: 0, storey1: full });
+      continue;
+    }
+    out.push({ ring: p.ring, edge: k, y0: p.foot, y1, F: facadeOf(a, p.f0, y1, p.gh, 0), paint: lo, storey0: 0, storey1: 1 });
+    out.push({ ring: p.ring, edge: k, y0: y1, y1: p.top + p.para, F: facadeOf(b, y1, p.top, p.sh, 1), paint: hi, storey0: 1, storey1: full });
+  }
+  if (p.ann) for (let k = 0; k < p.ann.ring.length; k++) {
+    out.push({ ring: p.ann.ring, edge: k, y0: p.top - 2 * ROOF_DROP, y1: p.ann.top + p.para, F: facadeOf(p.ann.walls[k]!, p.top, p.ann.top, p.sh, full), paint: hi, storey0: full, storey1: full + 1 });
+  }
+  return out;
+}
+
+/** how high the stairs' head stands over the roof it comes out on, m */
+export const TOWER_H = 2.75;
+/** the roofs lie a little under the floors they're level with */
+export const ROOF_DROP = 0.04;
+/** the roof the stairs come out on */
+export const roofOf = (p: Plan): number => (p.ann ? p.ann.top : p.top);
+
+/** a building's own walls and roofs, and their solids: what's hidden when it's opened */
+function body(c: Ctx, p: Plan): void {
+  const g = c.g, roof = paint(p.look.roof, { layer: Layer.Concrete });
+  c.owner = c.lod === 0 && p.enter ? c.at + 1 : 0;
+  const first = g.ni;
+  for (const w of wallFaces(p)) {
+    const a = w.ring[w.edge]!, b = w.ring[(w.edge + 1) % w.ring.length]!;
+    g.facade(a, b, 0, hyp(b[0] - a[0], b[1] - a[1]), w.y0, w.y1, w.F, w.paint);
+  }
+  g.flat(p.ring, triangulate(p.ring), p.top - ROOF_DROP, roof);
+  if (p.ann) g.flat(p.ann.ring, triangulate(p.ann.ring), p.ann.top - ROOF_DROP, roof);
+  if (p.tower && c.lod === 0) {
+    const y = roofOf(p), t = p.tower;
+    for (let k = 0; k < 4; k++) g.facade(t[k]!, t[(k + 1) % 4]!, 0, edgeLength(t, k), y, y + TOWER_H, null, finish(p.look.high, p.seed));
+    g.flat(t, [0, 1, 2, 0, 2, 3], y + TOWER_H, roof);
+    solidOf(c, t, p.foot, y + TOWER_H);
+  }
+  solidOf(c, p.ring, p.foot, p.top + p.para);
+  if (p.ann) solidOf(c, p.ann.ring, p.foot, p.ann.top + p.para);
+  c.owner = 0;
+  if (c.lod === 0 && p.enter) c.open(p, first, g.ni - first);
+}
+
+/** a band standing out from a wall all along an outline: its front, top and underside (a cornice, a plinth) */
+function band(g: Geo, r: P2[], y0: number, y1: number, out: number, p: Paint, under = true): void {
+  const q = inset(r, -out);
+  for (let k = 0, n = r.length; k < n; k++) {
+    const a = r[k]!, b = r[(k + 1) % n]!, c = q[(k + 1) % n]!, d = q[k]!;
+    g.wall(d[0], d[1], c[0], c[1], y0, y0, y1, y1, p);
+    g.quad([d[0], y1, d[1]], [c[0], y1, c[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], [0, 1, 0], p);
+    if (under) g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y0, c[1]], [d[0], y0, d[1]], [0, -1, 0], p);
+  }
+}
+
+/** a wall's own frame for what stands out from it: (u along it, o out from it) in the tile's coordinates */
+function onWall(r: P2[], k: number): { at: (u: number, o: number) => P2; yaw: number; L: number } {
+  const a = r[k]!, b = r[(k + 1) % r.length]!, L = hyp(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+  return { at: (u, o) => [a[0] + ux * u - uz * o, a[1] + uz * u + ux * o], yaw: Math.atan2(-uz, ux), L };
+}
+
+/** a box on a wall: from u0 to u1 along it, o0 to o1 out from it, y0 to y1 */
+function wallBox(g: Geo, w: ReturnType<typeof onWall>, u0: number, u1: number, o0: number, o1: number, y0: number, y1: number, p: Paint, under = true): void {
+  const A = w.at(u0, o1), B = w.at(u1, o1), C = w.at(u1, o0), D = w.at(u0, o0);
+  g.wall(A[0], A[1], B[0], B[1], y0, y0, y1, y1, p);
+  g.wall(B[0], B[1], C[0], C[1], y0, y0, y1, y1, p);
+  g.wall(D[0], D[1], A[0], A[1], y0, y0, y1, y1, p);
+  g.quad([A[0], y1, A[1]], [B[0], y1, B[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [0, 1, 0], p);
+  if (under) g.quad([D[0], y0, D[1]], [C[0], y0, C[1]], [B[0], y0, B[1]], [A[0], y0, A[1]], [0, -1, 0], p);
+}
+
+/** the balconies: a slab and its parapet (glass, or rails) */
+function drawBalconies(c: Ctx, p: Plan): void {
+  const g = c.g, slab = paint(p.look.trim, { layer: Layer.Render }), solid = finish(p.look.high, p.seed);
+  const guard = p.look.balcony === 1 ? paint("#c3d3d6", { gloss: 0.7 }) : p.look.balcony === 2 ? paint("#4a4d50", { layer: Layer.Gate }) : solid;
+  let last = -1, w = onWall(p.ring, 0);
+  for (const b of balconies(p)) {
+    if (b.edge !== last) { w = onWall(p.ring, b.edge); last = b.edge; }
+    const D = b.depth, y = b.y, h = y + 1.02, A = w.at(b.u0, 0), B = w.at(b.u0, D), C = w.at(b.u1, D), E = w.at(b.u1, 0);
+    // (a solid parapet and the slab's edge are one face; its floor's drawn where you could see it from the street or a house across it)
+    const whole = p.look.balcony === 0, y0 = whole ? y - 0.2 : y;
+    g.wall(A[0], A[1], B[0], B[1], y0, y0, h, h, guard); g.wall(B[0], B[1], C[0], C[1], y0, y0, h, h, guard); g.wall(C[0], C[1], E[0], E[1], y0, y0, h, h, guard);
+    if (!whole) g.wall(B[0], B[1], C[0], C[1], y - 0.2, y - 0.2, y, y, slab);
+    g.quad([A[0], y - 0.2, A[1]], [E[0], y - 0.2, E[1]], [C[0], y - 0.2, C[1]], [B[0], y - 0.2, B[1]], [0, -1, 0], slab);
+    if (y - p.f0 < 9 || !whole) g.quad([A[0], y, A[1]], [B[0], y, B[1]], [C[0], y, C[1]], [E[0], y, E[1]], [0, 1, 0], slab);
+  }
+}
+
+/** the bottom of something standing out from a building: a little into the lowest ground round a point */
+function footing(c: Ctx, x: number, z: number, r: number): number {
+  let lo = Infinity;
+  for (const [a, b] of [[0, 0], [-r, -r], [r, -r], [r, r], [-r, r]] as const) lo = Math.min(lo, c.env.ground(x + a + c.ox, z + b + c.oz));
+  return lo - 0.35;
+}
+
+/** the steps up to a door (or along a shop's front), and what's solid of them */
+function steps(c: Ctx, p: Plan, d: OuterDoor, width: number): void {
+  const gy = c.env.ground(d.x + d.nx * 0.7 + c.ox, d.z + d.nz * 0.7 + c.oz), rise = p.f0 - gy;
+  if (rise < 0.05) return;
+  const n = Math.max(1, Math.ceil(rise / 0.19)), first = d.kind === "villa" || d.kind === "mosque" ? 1.1 : 0.45, pale = p.look.portal || p.kind === "villa" ? p.look.trim : "#d8d0c1";
+  const pn = paint(pale, { layer: Layer.Marble });
+  const Y = Math.atan2(d.nx, d.nz);
+  for (let k = 0; k < n; k++) {
+    // (the top one a landing before the door; each lower one a tread further out)
+    const top = p.f0 - 0.02 - k * (rise / n), out = first + k * 0.3;
+    const x = d.x + d.nx * out / 2, z = d.z + d.nz * out / 2, w = width + k * 0.3;
+    const foot = footing(c, x, z, Math.max(w, out) / 2);
+    c.g.box(x, foot, z, w, top - foot, out, Y, pn);
+    c.box(x, foot, z, w / 2, out / 2, top, Y);
+  }
+}
+
+/** a house's front: its cornice and plinth, its way in, a frame round the middle windows upstairs */
+function houseFront(c: Ctx, p: Plan, r: () => number): void {
+  const g = c.g, P = p.look, trim = paint(P.trim, { layer: Layer.Render });
+  if (P.cornice) { band(g, p.ring, p.top + p.para - 0.34, p.top + p.para - 0.06, P.cornice, trim); band(g, p.ring, p.top + p.para - 0.06, p.top + p.para + 0.05, P.cornice + 0.07, trim); }
+  const d = outerDoors(p)[0];
+  if (!d) return;
+  const w = onWall(p.ring, d.edge), wb = p.low[d.edge]!, u = bayAt(wb.L, wb.n, wb.spec, d.bay).c, yard = yardAt(p, d), bal = balconies(p).length > 0, floor = p.f0;
+  let deep = Math.min(1.7, yard - 1.2), wide = Math.min(4.2, bayAt(wb.L, wb.n, wb.spec, d.bay).w + 0.6);
+  if (bal) { deep = Math.max(1.45, deep); }
+  if (P.portal === 1 && deep > 0.9) {
+    // columns carrying an entablature
+    const hw = wide / 2 - 0.25, top = floor + (bal ? p.gh - 0.24 : 3.0), stone = paint(P.trim, { layer: Layer.Marble });
+    for (const s of [-1, 1]) {
+      const q = w.at(u + s * hw, deep - 0.28);
+      g.cyl(q[0], floor + 0.3, q[1], 0.17, 0.145, top - floor - 0.62, 10, stone, false);
+      const foot = footing(c, q[0], q[1], 0.25);
+      g.box(q[0], foot, q[1], 0.46, floor + 0.32 - foot, 0.46, w.yaw, stone);
+      g.box(q[0], top - 0.34, q[1], 0.44, 0.16, 0.44, w.yaw, stone, true);
+      c.box(q[0], foot, q[1], 0.2, 0.2, top, w.yaw);
+    }
+    if (!bal) { wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top - 0.2, top + 0.28, stone); wallBox(g, w, u - wide / 2 - 0.1, u + wide / 2 + 0.1, 0, deep + 0.1, top + 0.28, top + 0.4, stone); }
+  } else if (P.portal === 2 && deep > 0.5) {
+    // a tall frame standing out round the door and what's over it
+    const o = Math.min(deep, 0.9), hw = wide / 2, top = bal || p.levels < 2 ? floor + Math.min(p.gh - 0.24, 3.1) : p.top - 0.3, m = paint(P.accent, { layer: r() < 0.5 ? Layer.Planks : Layer.Panels });
+    for (const s of [-1, 1]) { const q = w.at(u + s * hw, o / 2), foot = footing(c, q[0], q[1], 0.5); wallBox(g, w, u + s * hw - 0.14, u + s * hw + 0.14, 0, o, foot, top, m); c.box(q[0], foot, q[1], 0.14, o / 2, Math.min(top, floor + 3), w.yaw); }
+    wallBox(g, w, u - hw - 0.14, u + hw + 0.14, 0, o, top, top + 0.28, m);
+  } else if (P.portal === 3 && deep > 0.9 && !bal) {
+    // a porch on square piers
+    const hw = wide / 2 - 0.2, top = floor + 2.95, m = finish(P.low, p.seed);
+    for (const s of [-1, 1]) { const q = w.at(u + s * hw, deep - 0.2), foot = footing(c, q[0], q[1], 0.25); g.box(q[0], foot, q[1], 0.4, top - foot, 0.4, w.yaw, m, false); c.box(q[0], foot, q[1], 0.2, 0.2, top, w.yaw); }
+    wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top, top + 0.45, m);
+  } else if (!bal) wallBox(g, w, u - 1.15, u + 1.15, 0, Math.min(1.1, Math.max(0.5, deep)), floor + 2.75, floor + 2.9, paint(P.trim, { layer: Layer.Render }));
+  steps(c, p, d, Math.min(wide + 0.5, 3.2));
+  // a frame round the middle bays upstairs
+  if (P.frame && fullLevels(p) > 1 && wb.n >= 2) {
+    const m = Math.min(wb.n, wb.n > 3 ? 3 : 2), i0 = Math.max(0, Math.min(wb.n - m, d.bay - Math.floor(m / 2))), a = bayAt(wb.L, wb.n, wb.spec, i0), b = bayAt(wb.L, wb.n, wb.spec, i0 + m - 1);
+    const u0 = a.c - a.w / 2 + 0.1, u1 = b.c + b.w / 2 - 0.1, y0 = floorY(p, 1) - 0.35, y1 = p.top + 0.1, o = 0.75, pt = paint(P.trim, { layer: Layer.Render });
+    if (yard > 1.6) {
+      if (!bal) wallBox(g, w, u0, u1, 0, o, y0, y0 + 0.22, pt);
+      wallBox(g, w, u0, u1, 0, o, y1 - 0.22, y1, pt); wallBox(g, w, u0, u0 + 0.22, 0, o, bal ? floorY(p, 1) : y0, y1, pt); wallBox(g, w, u1 - 0.22, u1, 0, o, bal ? floorY(p, 1) : y0, y1, pt);
+    }
+  }
+  if (P.plinth) plinth(g, p, P.plinth, paint(P.shade, { layer: Layer.Split }));
+  // split units on the side walls
+  if (!c.env.mobile) for (let k = 0; k < p.ring.length; k++) {
+    if (k === p.front || edgeLength(p.ring, k) < 7 || r() < 0.4) continue;
+    const wl = onWall(p.ring, k), wk = p.high[k]!, n = edgeNormal(p.ring, k);
+    for (let i = 0; i + 1 < wk.n && i < 3; i++) if (r() < 0.6) {
+      const q = wl.at(bayAt(wk.L, wk.n, wk.spec, i).c + bayAt(wk.L, wk.n, wk.spec, i).w / 2, 0.24), fl = Math.floor(r() * fullLevels(p));
+      c.put("ac", q[0], floorY(p, fl) + 2.2, q[1], Math.atan2(n[0], n[1]), 1);
+    }
+  }
+}
+
+/** a plinth along the walls, broken at the doors (its windows start over it) */
+function plinth(g: Geo, p: Plan, h: number, pt: Paint): void {
+  for (let k = 0; k < p.ring.length; k++) {
+    const w = onWall(p.ring, k), wb = p.low[k]!, cut: [number, number][] = [];
+    const H = Math.min(h, SPECS[wb.spec]!.sill - 0.08);
+    if (H < 0.15) continue;
+    if (wb.door !== NO_DOOR) { const b = bayAt(wb.L, wb.n, wb.spec, wb.door); cut.push([b.c - 1.15, b.c + 1.15]); }
+    let u = 0;
+    for (const [a, b] of [...cut, [w.L, w.L] as [number, number]]) { if (a - u > 0.1) wallBox(g, w, u, a, 0, 0.06, p.foot, p.f0 + H, pt, false); u = b; }
+  }
+}
+
+/** on a flat roof, clear of its edges and of what stands on it */
+function onRoof(p: Plan, n: number, r: () => number, ring = p.ring, clear: P2[][] = []): P2[] {
+  const out: P2[] = [], rect = minRect(ring);
+  const off = [...clear, ...(p.tower ? [p.tower] : []), ...(ring === p.ring && p.ann ? [p.ann.ring] : [])];
+  for (let k = 0; k < n * 5 && out.length < n; k++) {
+    const q = rectAt(rect, (r() * 2 - 1) * 0.86, (r() * 2 - 1) * 0.86);
+    if (!inside(q[0], q[1], ring) || distToRing(q[0], q[1], ring) < 0.9) continue;
+    if (off.some(o => inside(q[0], q[1], o) || distToRing(q[0], q[1], o) < 1.3)) continue;
+    if (out.some(o => hyp(o[0] - q[0], o[1] - q[1]) < 1.5)) continue;
+    out.push(q);
+  }
+  return out;
+}
+
+function villa(c: Ctx, p: Plan): void {
+  if (c.lod === 2) return;
+  const r = rng(p.b.seed * 2654435761 + 7), P = p.look, g = c.g, trim = paint(P.trim, { layer: Layer.Render });
+  body(c, p);
+  if (c.lod === 1) return;
+  coping(g, p.ring, p.top + p.para + (P.cornice ? 0.05 : 0), trim, 0.26);
+  if (p.ann) coping(g, p.ann.ring, p.ann.top + p.para, trim, 0.22);
+  houseFront(c, p, r);
+  drawBalconies(c, p);
+  // tanks, dishes and condensers on the roof (the lower one, clear of the top storey)
+  const yaw = rectYaw(minRect(p.ring)), y = p.top;
+  const spots = onRoof(p, 5, r);
+  const nt = 1 + (r() < 0.5 ? 1 : 0);
+  spots.forEach((q, k) => { if (k < nt) c.put("tank", q[0], y, q[1], 0, 1); else if (k < nt + 2) c.put("ac", q[0], y, q[1], yaw, 1); else c.put("dish", q[0], y, q[1], yaw + r() * 2 - 1, 1); });
+  if (p.ann) for (const q of onRoof(p, 1, r, p.ann.ring)) c.put("tank", q[0], p.ann.top, q[1], 0, 1);
+  // the lot: walls, gates, the mazalla, a tree
+  if (p.lot) villaLot(c, p, r);
+}
+
+/** would a car stand at q, along v, clear of the house and in the lot? */
+function carFits(c: Ctx, q: P2, v: P2, ring: P2[], lot: P2[]): boolean {
+  for (const a of [-2.75, 0, 2.75]) for (const b of [-1.15, 0, 1.15]) { const x = q[0] + v[0] * a - v[1] * b, z = q[1] + v[1] * a + v[0] * b; if (!inside(x, z, lot) || inside(x, z, ring) || distToRing(x, z, lot) < 0.2 || distToRing(x, z, ring) < 0.2) return false; if (c.inYards.some(o => o !== ring && (inside(x, z, o) || distToRing(x, z, o) < 0.3))) return false; }
+  return true;
+}
+
+function villaLot(c: Ctx, p: Plan, r: () => number): void {
+  const lot = p.lot!, ring = p.ring, b = p.b, base = p.f0 - 0.12;
   const H = 2.6 + r() * 0.6;
-  lotWalls(c, b, lot, ring, { h: H, col: P.wall, trim: P.trim, gate: pick(r, GATES), pillars: true }, r);
-  if (c.lod !== 0 || b.gate < 0) return;
-  const f = frontFrame(lot, b.gate);
+  lotWalls(c, p, { h: H, col: p.look.wall, layer: p.look.wallLayer, trim: p.look.trim, gate: p.look.gate, pillars: true });
+  if (c.lod !== 0 || p.gate < 0) return;
+  const f = frontFrame(lot, p.gate), G = gatesOf(p);
   // how deep the front yard is (the house's nearest point to the front)
   let set = Infinity;
   for (const [x, z] of ring) set = Math.min(set, (x - f.o[0]) * f.v[0] + (z - f.o[1]) * f.v[1]);
   const W = (u: number, v: number): P2 => [f.o[0] + f.u[0] * u + f.v[0] * v, f.o[1] + f.u[1] * u + f.v[1] * v];
-  const yaw = Math.atan2(-f.u[1], f.u[0]);
-  if ((b.flags & 8) && set > 4.2) {
+  const yaw = Math.atan2(-f.u[1], f.u[0]), cu = G?.car ? (G.car[0] + G.car[1]) / 2 * f.len : 0;
+  // (the yard paved, a little over the ground)
+  if (set > 2 && set < 30) {
+    const a = W(0.15, 0.15), bb = W(f.len - 0.15, 0.15), cc = W(f.len - 0.15, set), d = W(0.15, set), y = (q: P2) => c.env.ground(q[0] + c.ox, q[1] + c.oz) + 0.05;
+    if ([a, bb, cc, d].every(q => inside(q[0], q[1], lot) || distToRing(q[0], q[1], lot) < 0.3)) c.g.quad([d[0], y(d), d[1]], [cc[0], y(cc), cc[1]], [bb[0], y(bb), bb[1]], [a[0], y(a), a[1]], [0, 1, 0], paint("#c9bfae", { layer: Layer.Paving }));
+  }
+  if ((b.flags & 8) && set > 4.2 && G?.car) {
     // the mazalla: a shade on white posts over the car gate's side of the yard
-    const cu = Math.min(f.len - 3.2, Math.max(3.2, f.len * 0.25)), v0 = 0.6, v1 = Math.min(set - 0.4, 7), cw = 5.4, y = base + 2.7;
-    const cloth = paint(pick(r, SHADES)), post = paint("#e9e9e4");
+    const v0 = 0.6, v1 = Math.min(set - 0.4, 7), cw = 5.2, y = base + 2.7;
+    const cloth = paint(pick(r, SHADES), { layer: Layer.Weave }), post = paint("#e9e9e4");
     for (const du of [-cw / 2, cw / 2]) {
       const q = W(cu + du, v0 + 0.2);
-      c.g.box(q[0], base, q[1], 0.14, 2.6, 0.14, yaw, post, false);
+      c.g.box(q[0], base - 0.4, q[1], 0.12, 3.0, 0.12, yaw, post, false);
     }
-    const a = W(cu - cw / 2, v1), bb = W(cu + cw / 2, v1), cc = W(cu + cw / 2, v0), d = W(cu - cw / 2, v0);
-    c.g.quad([a[0], y + 0.25, a[1]], [bb[0], y + 0.25, bb[1]], [cc[0], y - 0.05, cc[1]], [d[0], y - 0.05, d[1]], [0, 1, 0], cloth);
+    // (sagging a little between its edges)
+    const row = (v: number): P2[] => [W(cu - cw / 2, v), W(cu, v), W(cu + cw / 2, v)];
+    const A = row(v1), M = row((v0 + v1) / 2), B = row(v0), ys = [y + 0.25, y + 0.02, y - 0.05];
+    for (const [p0, p1, y0, y1] of [[A, M, ys[0]!, ys[1]!], [M, B, ys[1]!, ys[2]!]] as const) for (let k = 0; k < 2; k++) {
+      const e0 = k ? 0 : 0.12, e1 = k ? 0.12 : 0;
+      c.g.quad([p0[k]![0], y0 + e0, p0[k]![1]], [p0[k + 1]![0], y0 + e1, p0[k + 1]![1]], [p1[k + 1]![0], y1 + e1, p1[k + 1]![1]], [p1[k]![0], y1 + e0, p1[k]![1]], [0, 1, 0], cloth);
+    }
     // (the family's car under it, mostly: nose in, or backed in)
-    if (v1 - v0 >= 5.3 && r() < 0.8) {
-      const p = W(cu, (v0 + v1) / 2), fy = Math.atan2(f.v[0], f.v[1]);
-      parkCar(c, p[0], c.env.ground(p[0] + c.ox, p[1] + c.oz), p[1], r() < 0.7 ? fy : fy + Math.PI, "home");
+    if (v1 - v0 >= 5.3 && r() < 0.8 && carFits(c, W(cu, (v0 + v1) / 2), f.v, ring, lot)) {
+      const q = W(cu, (v0 + v1) / 2), fy = Math.atan2(f.v[0], f.v[1]);
+      parkCar(c, q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz) + 0.05, q[1], r() < 0.7 ? fy : fy + Math.PI, "home");
     }
-  } else if (set > 6.2 && f.len > 9 && r() < 0.35) {
+  } else if (G?.car && set > 6.2 && f.len > 9 && r() < 0.35) {
     // (or in the front yard)
-    const p = W(Math.min(f.len - 3, 3.4), Math.min(set - 0.6, 6.5) / 2 + 0.3), fy = Math.atan2(f.v[0], f.v[1]);
-    if (!inside(p[0], p[1], ring) && distToRing(p[0], p[1], ring) > 1.4) parkCar(c, p[0], c.env.ground(p[0] + c.ox, p[1] + c.oz), p[1], fy, "home");
+    const q = W(cu, Math.min(set - 0.6, 6.5) / 2 + 0.3), fy = Math.atan2(f.v[0], f.v[1]);
+    if (carFits(c, q, f.v, ring, lot)) parkCar(c, q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz) + 0.05, q[1], fy, "home");
   }
   if (b.flags & 64) {
-    const u = f.len * (0.7 + r() * 0.15), p = W(u, Math.max(1.5, Math.min(set * 0.5, 4)));
-    if (inside(p[0], p[1], lot) && !inside(p[0], p[1], ring) && distToRing(p[0], p[1], ring) > 1.2) {
+    // (a tree clear of both gates' ways in)
+    for (let t = 0; t < 6; t++) {
+      const u = f.len * (0.08 + r() * 0.84), q = W(u, Math.max(1.3, Math.min(set * 0.5, 4)));
+      if (G?.car && Math.abs(u - cu) < 3.4 || G?.door && Math.abs(u - (G.door[0] + G.door[1]) / 2 * f.len) < 1.7) continue;
+      if (!inside(q[0], q[1], lot) || inside(q[0], q[1], ring) || distToRing(q[0], q[1], ring) < 1.2) continue;
       if (c.env.trees !== false) {
-        if (r() < 0.55) c.put("palm", p[0], c.env.ground(p[0] + c.ox, p[1] + c.oz), p[1], r() * 6, 7 + r() * 3);
-        else c.put("tree", p[0], c.env.ground(p[0] + c.ox, p[1] + c.oz), p[1], r() * 6, 5 + r() * 1.5);
+        if (r() < 0.55) c.put("palm", q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz), q[1], r() * 6, 7 + r() * 3);
+        else c.put("tree", q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz), q[1], r() * 6, 5 + r() * 1.5);
       }
+      break;
     }
-  }
-}
-
-function flats(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
-  const r = rng(b.seed * 2246822519 + 3), g = c.g, lod = c.lod;
-  const base = baseOf(c, ring), h = buildingHeight(b), top = base + h, shops = (b.flags & 16) !== 0;
-  if (lod === 2 && h < 15) return;
-  const col = pick(r, FLATS), body = (c.g.fac(base, top + 1), paint(col, { win: shops ? Win.FlatsShops : Win.Flats }));
-  extrude(g, ring, base, top + 1, body, paint(ROOF), top);
-  solidOf(c, ring, base, top + 1);
-  if (lod === 2) return;
-  if (shops) shopSigns(c, b, ring, lot, base, r);
-  if (lod === 1) return;
-  coping(g, ring, top + 1, paint(r() < 0.5 ? "#efe9dc" : col));
-  const rect = minRect(ring), yaw = rectYaw(rect);
-  // the lift and stair room, the tanks in a row, the dishes
-  const sp = rectAt(rect, 0.2, 0);
-  if (rect.a > 4 && rect.b > 3) g.box(sp[0], top, sp[1], Math.min(5, rect.a), 3, Math.min(4, rect.b), yaw, (c.g.fac(top, top + 3), paint(col, { win: Win.Flats })));
-  const nt = Math.min(8, Math.max(2, Math.floor(rect.a / 2.2)));
-  for (let k = 0; k < nt; k++) {
-    const p = rectAt(rect, -0.85 + (k / Math.max(1, nt - 1)) * 1.7, -0.72);
-    if (inside(p[0], p[1], ring)) c.put("tank", p[0], top, p[1], 0, 1);
-  }
-  for (let k = 0; k < 3; k++) {
-    const p = rectAt(rect, r() * 1.6 - 0.8, 0.5 + r() * 0.3);
-    if (inside(p[0], p[1], ring)) c.put("dish", p[0], top, p[1], yaw + r() - 0.5, 1);
-  }
-  // AC condensers on the walls (the street side)
-  const fwd = streetSide(c, b, ring, lot);
-  for (let k = 0, n = ring.length; k < n; k++) {
-    const nn = edgeNormal(ring, k);
-    if (fwd && nn[0] * fwd[0] + nn[1] * fwd[1] < 0.5) continue;
-    const a = ring[k]!, bb = ring[(k + 1) % n]!, Le = hyp(bb[0] - a[0], bb[1] - a[1]);
-    if (Le < 6) continue;
-    const m = Math.min(6, Math.floor(Le / 5));
-    for (let q = 0; q < m; q++) {
-      const t = (q + 0.5) / m, fl = 1 + Math.floor(r() * Math.max(1, b.levels - 1));
-      const x = a[0] + (bb[0] - a[0]) * t + nn[0] * 0.2, z = a[1] + (bb[1] - a[1]) * t + nn[1] * 0.2;
-      c.put("ac", x, base + fl * 3.2 + 0.3, z, Math.atan2(nn[0], nn[1]), 1);
-    }
-    break;
   }
 }
 
@@ -491,108 +693,183 @@ function streetSide(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): P2 |
   return c.roadDir(cx + c.ox, cz + c.oz);
 }
 
-/** shop signs along the street side, lit at night */
-function shopSigns(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null, base: number, r: () => number, y0 = 3.3, hgt = 0.85): void {
-  const fwd = streetSide(c, b, ring, lot);
-  for (let k = 0, n = ring.length; k < n; k++) {
-    const nn = edgeNormal(ring, k);
-    if (fwd ? nn[0] * fwd[0] + nn[1] * fwd[1] < 0.45 : k > 0) continue;
-    const a = ring[k]!, bb = ring[(k + 1) % n]!, Le = hyp(bb[0] - a[0], bb[1] - a[1]);
-    if (Le < 4) continue;
-    const m = Math.max(1, Math.round(Le / (5 + r() * 3)));
-    for (let q = 0; q < m; q++) {
-      const t0 = (q + 0.06) / m, t1 = (q + 0.94) / m, o = 0.18;
-      const x0 = a[0] + (bb[0] - a[0]) * t0 + nn[0] * o, z0 = a[1] + (bb[1] - a[1]) * t0 + nn[1] * o;
-      const x1 = a[0] + (bb[0] - a[0]) * t1 + nn[0] * o, z1 = a[1] + (bb[1] - a[1]) * t1 + nn[1] * o;
-      c.g.wall(x0, z0, x1, z1, base + y0, base + y0, base + y0 + hgt, base + y0 + hgt, paint(pick(r, SIGNS), { glow: 0.42 }));
+/** a building's shops from outside: a sign over each, lit at night, a step along the front; and its own name over the way up */
+function shopFronts(c: Ctx, p: Plan): void {
+  const g = c.g, dark = paint("#3a3d42"), done = new Set<number>();
+  const y0 = p.f0 + 3.02, y1 = Math.min(p.f0 + (p.levels > 1 ? p.gh : p.top + p.para - p.f0) - 0.08, y0 + 1.02);
+  const one = (edge: number, bay: number, cell: number, glow: number): void => {
+    const w = onWall(p.ring, edge), wb = p.low[edge]!, whole = p.kind === "baqala" || p.kind === "coop";
+    const b = whole ? { c: wb.L / 2, w: Math.min(wb.L - 0.4, p.kind === "coop" ? 16 : 8) } : bayAt(wb.L, wb.n, wb.spec, bay), hw = Math.min(b.w - 0.16, (y1 - y0) * 6.2) / 2, o = 0.16;
+    const A = w.at(b.c - hw, o + 0.012), B = w.at(b.c + hw, o + 0.012);
+    if (c.lod === 0) wallBox(g, w, b.c - hw, b.c + hw, 0, o, y0, y1, dark);
+    g.signFace(A[0], A[1], B[0], B[1], y0 + 0.03, y1 - 0.03, cell, glow);
+    if (c.lod === 0) { const l = w.at(b.c, 1); c.spots.lamps.push([l[0] + c.ox, y0, l[1] + c.oz]); }
+  };
+  for (const s of p.shops) { one(s.edge, s.bay, s.sign, 0.42); done.add(s.edge); }
+  const fd = p.low[p.front]!.door;
+  if (done.size && fd !== NO_DOOR && p.kind !== "baqala" && p.kind !== "coop") one(p.front, fd, NAME_CELL + p.seed % NAMES.length, 0.2);
+  if (c.lod !== 0) return;
+  // the step along the front, down to the pavement
+  for (const k of done) {
+    const w = onWall(p.ring, k);
+    let lo = Infinity;
+    for (let t = 0, m = Math.ceil(w.L / 3); t <= m; t++) for (const o of [0, 0.8]) { const q = w.at(w.L * t / m, o); lo = Math.min(lo, c.env.ground(q[0] + c.ox, q[1] + c.oz)); }
+    const rise = p.f0 - lo, st = Math.max(1, Math.ceil(rise / 0.3)), pt = paint("#c9c0b0", { layer: Layer.Marble });
+    if (rise < 0.06) continue;
+    for (let q = 0; q < st; q++) {
+      const top = p.f0 - 0.02 - q * (rise / st), out = 0.55 + q * 0.32, mid = w.at(w.L / 2, out / 2);
+      wallBox(g, w, 0, w.L, 0, out, lo - 0.35, top, pt, false);
+      c.box(mid[0], lo - 0.35, mid[1], w.L / 2, out / 2, top, w.yaw);
     }
-    if (c.lod === 0) { const m2 = [(a[0] + bb[0]) / 2 + nn[0], (a[1] + bb[1]) / 2 + nn[1]]; c.spots.lamps.push([m2[0]! + c.ox, base + y0, m2[1]! + c.oz]); }
   }
 }
 
-function plainBlock(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null, win: Win, cols: readonly string[], para = 1): void {
-  const r = rng(b.seed * 3266489917 + 11), g = c.g, lod = c.lod;
-  const base = baseOf(c, ring), h = buildingHeight(b), top = base + h;
+/** every other way in: a canopy over it and its steps */
+function entrances(c: Ctx, p: Plan, canopy = true): void {
+  for (const d of outerDoors(p)) {
+    if (d.kind === "shop") continue;
+    const w = onWall(p.ring, d.edge), wb = p.low[d.edge]!, u = bayAt(wb.L, wb.n, wb.spec, d.bay).c;
+    if (canopy && !p.shops.length) wallBox(c.g, w, u - d.w / 2 - 0.5, u + d.w / 2 + 0.5, 0, 1.3, p.f0 + d.h + 0.35, p.f0 + d.h + 0.52, paint(p.kind === "school" || p.kind === "mosque" ? "#e6dfd0" : p.look.trim, { layer: Layer.Render }));
+    if (!p.shops.some(s => s.edge === d.edge)) steps(c, p, d, d.w + 0.8);
+  }
+}
+
+function flats(c: Ctx, p: Plan): void {
+  const r = rng(p.b.seed * 2246822519 + 3), g = c.g, lod = c.lod, h = p.top - p.f0;
   if (lod === 2 && h < 15) return;
-  const col = pick(r, cols);
-  extrude(g, ring, base, top + para, (c.g.fac(base, top + para), paint(col, { win, gloss: win === Win.Glass ? 0.6 : 0 })), paint(ROOF), top);
-  solidOf(c, ring, base, top + para);
+  body(c, p);
   if (lod === 2) return;
-  if (b.flags & 16) shopSigns(c, b, ring, lot, base, r);
-  if (lod === 0) coping(g, ring, top + para, paint(win === Win.Glass ? "#c9ced3" : "#efe9dc"));
-  if (lot && (b.flags & 32)) lotWalls(c, b, lot, ring, { h: 2.2, col: "#d2c8b4", trim: "#e9e3d6", gate: "#3c4045", pillars: false }, r);
-  if (lod === 0 && b.kind === "school") c.spots.flags.push({ x: centroidOf(ring)[0] + c.ox, y: top + para, z: centroidOf(ring)[1] + c.oz, len: 6 });
-  if (lod === 0 && h >= 15) {
-    const rect = minRect(ring);
-    if (rect.a > 5 && rect.b > 4) { const p = rectAt(rect, 0.3, 0.1); g.box(p[0], top, p[1], Math.min(6, rect.a), 3, Math.min(5, rect.b), rectYaw(rect), (c.g.fac(top, top + 3), paint(col, { win: win }))); }
+  if (p.shops.length) shopFronts(c, p);
+  if (lod === 1) return;
+  coping(g, p.ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }));
+  if (p.look.cornice) band(g, p.ring, p.top + p.para - 0.3, p.top + p.para, p.look.cornice, paint(p.look.trim, { layer: Layer.Render }));
+  drawBalconies(c, p);
+  entrances(c, p);
+  const rect = minRect(p.ring), yaw = rectYaw(rect), hi = finish(p.look.high, p.seed);
+  // the lift and stair room, the tanks in a row, the dishes
+  const cs = p.core?.stair, sp = cs ? [p.frame.ox + (cs.x0 + cs.x1) / 2 * p.frame.ux - (cs.z0 + cs.z1) / 2 * p.frame.uz, p.frame.oz + (cs.x0 + cs.x1) / 2 * p.frame.uz + (cs.z0 + cs.z1) / 2 * p.frame.ux] as P2 : rectAt(rect, 0.2, 0);
+  if (rect.a > 4 && rect.b > 3) g.box(sp[0], p.top, sp[1], Math.min(5, rect.a), 3, Math.min(4, rect.b), yaw, hi);
+  const nt = Math.min(8, Math.max(2, Math.floor(rect.a / 2.2)));
+  for (let k = 0; k < nt; k++) {
+    const q = rectAt(rect, -0.85 + (k / Math.max(1, nt - 1)) * 1.7, -0.72);
+    if (inside(q[0], q[1], p.ring) && distToRing(q[0], q[1], p.ring) > 0.7) c.put("tank", q[0], p.top, q[1], 0, 1);
+  }
+  for (let k = 0; k < 3; k++) {
+    const q = rectAt(rect, r() * 1.6 - 0.8, 0.5 + r() * 0.3);
+    if (inside(q[0], q[1], p.ring)) c.put("dish", q[0], p.top, q[1], yaw + r() - 0.5, 1);
+  }
+  // split units' condensers on the walls, between the windows, street side first
+  let left = 7;
+  for (let e = 0; e < p.ring.length && left > 0; e++) {
+    const k = (p.front + e) % p.ring.length, wb = p.high[k]!, n = edgeNormal(p.ring, k), w = onWall(p.ring, k);
+    if (wb.n < 2) continue;
+    for (let s = 1; s < p.levels && left > 0; s++) for (let i = 0; i + 1 < wb.n && left > 0; i++) {
+      if (r() > 0.22) continue;
+      const b = bayAt(wb.L, wb.n, wb.spec, i), q = w.at(b.c + b.w / 2, 0.22);
+      c.put("ac", q[0], floorY(p, s) + 0.25, q[1], Math.atan2(n[0], n[1]), 1);
+      left--;
+    }
   }
 }
 
-function shed(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
-  const r = rng(b.seed * 3266489917 + 5), g = c.g, lod = c.lod;
+/** offices, towers, public buildings, schools, malls, the co-op, the corner baqala, sheds: their walls, and what's on them */
+function block(c: Ctx, p: Plan): void {
+  const r = rng(p.b.seed * 3266489917 + 11), g = c.g, lod = c.lod, b = p.b, h = p.top - p.f0, kind = p.kind;
+  const low = kind === "coop" || kind === "baqala" || kind === "warehouse" || kind === "workshop" || kind === "hangar" || kind === "shed";
+  if (lod === 2 && (h < 15 || low)) return;
+  body(c, p);
   if (lod === 2) return;
-  const base = baseOf(c, ring), h = buildingHeight(b), top = base + h, col = pick(r, SHEDS);
-  extrude(g, ring, base, top + 0.6, (c.g.fac(base, top + 0.6), paint(col, { win: Win.Shed })), paint(r() < 0.5 ? "#b7bcbf" : "#c9c3b5"), top);
-  solidOf(c, ring, base, top + 0.6);
-  if (b.kind === "workshop") {
-    // a sign over the shutters on the street side
-    shopSigns(c, b, ring, lot, base, r, 4.4, 1.0);
+  const rect = minRect(p.ring);
+  if (kind === "coop") {
+    // the co-op's long green band over the entrance side
+    for (let k = 0; k < p.ring.length; k++) if (p.low[k]!.spec === SPEC.shopWindow) { const w = onWall(p.ring, k); wallBox(g, w, 0, w.L, 0, 0.2, p.f0 + 4.3, p.f0 + 5.3, paint("#1f7a3e", { glow: 0.4 })); }
   }
-  if (lot && (b.flags & 32)) lotWalls(c, b, lot, ring, { h: 2.4, col: r() < 0.5 ? "#c9c0ad" : "#b8b4aa", trim: "#9a958c", gate: r() < 0.5 ? "#2f5d8a" : "#4a4e52", pillars: false }, r);
-  if (lod === 0 && b.kind === "warehouse") for (let k = 0; k < 2; k++) {
-    const rect = minRect(ring), p = rectAt(rect, r() * 1.4 - 0.7, r() * 1.4 - 0.7);
-    if (inside(p[0], p[1], ring)) c.put("ac", p[0], top, p[1], rectYaw(rect), 1.6);
+  if (p.shops.length) shopFronts(c, p);
+  if (kind === "workshop" && p.low[p.front]!.n) {
+    const w = onWall(p.ring, p.front), wb = p.low[p.front]!;
+    for (let i = 0; i < wb.n; i++) { const q = bayAt(wb.L, wb.n, wb.spec, i); wallBox(g, w, q.c - q.w / 2 + 0.2, q.c + q.w / 2 - 0.2, 0, 0.14, p.f0 + 4.45, p.f0 + 5.3, paint(pick(r, ["#e3b61f", "#d2372f", "#2f6fb5", "#3f9a52", "#e57b24", "#f1ece0"]), { glow: 0.35 })); }
+  }
+  if (p.lot && (b.flags & 32 || p.kind === "coop")) lotWalls(c, p, kind === "coop" ? { h: 0.9, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: null, pillars: false } : { h: low ? 2.4 : 2.2, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: p.look.gate, pillars: false });
+  if (lod !== 0) return;
+  coping(g, p.ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }));
+  if (p.look.cornice) band(g, p.ring, p.top + p.para - 0.3, p.top + p.para, p.look.cornice, paint(p.look.trim, { layer: Layer.Render }));
+  if (p.look.plinth) plinth(g, p, p.look.plinth, paint(p.look.shade, { layer: Layer.Split }));
+  entrances(c, p, kind !== "warehouse" && kind !== "workshop" && kind !== "hangar");
+  const [cx, cz] = centroidOf(p.ring);
+  if (kind === "school") c.spots.flags.push({ x: cx + c.ox, y: p.top + p.para, z: cz + c.oz, len: 6 });
+  if (kind === "coop") {
+    c.spots.flags.push({ x: cx + c.ox, y: p.top + 1.2, z: cz + c.oz, len: 7 });
+    if (p.lot) lotCars(c, p.ring, p.lot, c.env.mobile ? 14 : 28, 0.72, b.seed + 77);
+  }
+  if (kind === "coop" || kind === "baqala") c.spots.sounds.push({ kind: "chatter", x: cx + c.ox, y: p.f0 + 1.5, z: cz + c.oz });
+  if (kind === "baqala") { const q = rectAt(rect, 0.4, 0.3); c.put("ac", q[0], p.top, q[1], rectYaw(rect), 1); }
+  if (kind === "warehouse") for (let k = 0; k < 2; k++) { const q = rectAt(rect, r() * 1.4 - 0.7, r() * 1.4 - 0.7); if (inside(q[0], q[1], p.ring)) c.put("ac", q[0], p.top, q[1], rectYaw(rect), 1.6); }
+  if (h >= 11 && !low && rect.a > 5 && rect.b > 4) {
+    const q = rectAt(rect, 0.3, 0.1);
+    g.box(q[0], p.top, q[1], Math.min(6, rect.a), 3, Math.min(5, rect.b), rectYaw(rect), finish(p.look.high, p.seed));
+    for (const s of onRoof(p, 4, r, p.ring)) c.put("ac", s[0], p.top, s[1], rectYaw(rect), 1.5);
   }
 }
 
-function mosque(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
-  const r = rng(b.seed * 2654435761 + 1), M = pick(r, MOSQUES), g = c.g, lod = c.lod;
-  const base = baseOf(c, ring), rect = minRect(ring), big = rect.a * rect.b > 900;
-  const h = b.height > 0 ? Math.min(b.height, 14) : big ? 9 : 7.2, top = base + h;
-  const body = (c.g.fac(base, top + 1), paint(M.body, { win: Win.Mosque }));
-  // the minaret: at a corner of the hall (inside it)
-  const corners: [number, number][] = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
-  let mp: P2 | null = null;
-  const off = (q: number, s: number) => Math.max(0, 1 - s / Math.max(q, 0.1));
-  for (let k = 0; k < 4 && !mp; k++) {
-    const [s, t] = corners[(k + Math.floor(r() * 4)) % 4]!;
-    const p = rectAt(rect, s * off(rect.a, 2.2), t * off(rect.b, 2.2));
-    if (inside(p[0], p[1], ring) && distToRing(p[0], p[1], ring) > 1.3) mp = p;
-  }
-  const mh = (big ? 30 : 20) + r() * 8;
+function mosque(c: Ctx, p: Plan): void {
+  const ring = p.ring, lot = p.lot, b = p.b;
+  const r = rng(b.seed * 2654435761 + 1), M = MOSQUES.find(m => m.dome === p.look.accent) ?? MOSQUES[0], g = c.g, lod = c.lod;
+  const base = p.foot, top = p.top, stone = finish(p.look.high, p.seed);
+  const mp = minaretOf(p), mh = mp?.h ?? 0, mx = mp?.x ?? 0, mz = mp?.z ?? 0;
   if (lod === 2) {
-    if (mp) g.cyl(mp[0], base, mp[1], 1.1, 0.9, mh, 5, body);
+    if (mp) g.cyl(mx, base, mz, 1.1, 0.9, mh, 5, stone);
     return;
   }
-  extrude(g, ring, base, top + 1, body, paint("#e8e2d4"), top);
-  solidOf(c, ring, base, top + 1, rect);
-  if (lod === 0) coping(g, ring, top + 1, paint(M.trim));
+  body(c, p);
+  const trim = paint(M.trim, { layer: Layer.Render });
+  if (lod === 0) { coping(g, ring, top + p.para, paint(M.body, { layer: Layer.Render })); band(g, ring, top + p.para - 0.42, top + p.para - 0.1, p.look.cornice, trim); plinth(g, p, p.look.plinth, trim); }
   // the dome on its drum
-  const [cx, cz] = inside(rect.x, rect.z, ring) ? [rect.x, rect.z] : centroidOf(ring);
-  const R = Math.max(2.2, Math.min(rect.b * 0.62, rect.a * 0.45, 11));
-  const seg = lod === 0 ? 16 : 8;
-  g.cyl(cx, top, cz, R * 1.04, R * 1.04, 1.4, seg, paint(M.body), false);
-  g.dome(cx, top + 1.4, cz, R, 0.92, seg, lod === 0 ? 5 : 3, paint(M.dome, { glow: 0.22, gloss: 0.4 }));
+  const { x: cx, z: cz, R } = domeOf(p), seg = lod === 0 ? 24 : 8;
+  g.cyl(cx, top, cz, R * 1.04, R * 1.04, 1.4, seg, paint(M.body, { layer: Layer.Render }), false);
+  if (lod === 0) g.cyl(cx, top + 1.22, cz, R * 1.1, R * 1.1, 0.2, seg, trim);
+  g.dome(cx, top + 1.4, cz, R, 0.92, seg, lod === 0 ? 7 : 3, paint(M.dome, { glow: 0.22, gloss: 0.4 }));
   if (lod === 0) { g.cyl(cx, top + 1.4 + R * 0.92, cz, 0.06, 0.06, 1.4, 4, paint("#d4af37", { gloss: 0.6 }), false); }
   if (mp) {
-    const sq = r() < 0.4;
-    g.cyl(mp[0], base, mp[1], sq ? 1.6 : 1.25, sq ? 1.6 : 1.1, mh * 0.74, sq ? 4 : 8, paint(M.body, { win: Win.None }), false);
-    g.cyl(mp[0], base + mh * 0.74, mp[1], 1.7, 1.7, 0.7, 8, paint(M.trim), true);
-    if (lod === 0) g.cyl(mp[0], base + mh * 0.74 + 0.7, mp[1], 1.72, 1.72, 0.18, 8, paint("#3fd07a", { glow: 0.5 }), false);
-    g.cyl(mp[0], base + mh * 0.74 + 0.7, mp[1], 0.95, 0.85, mh * 0.2, 8, paint(M.body), false);
-    g.cyl(mp[0], base + mh * 0.94 + 0.7, mp[1], 1.05, 0, 3.2, 8, paint(M.dome, { gloss: 0.4 }), false);
-    if (c.lod === 0) c.box(mp[0], base, mp[1], 1.3, 1.3, base + mh, 0);
-    c.spots.lamps.push([mp[0] + c.ox, base + mh * 0.75, mp[1] + c.oz]);
+    // (it stands on the roof: the hall's under it)
+    const sq = r() < 0.4, y = top, H = base + mh * 0.74 - top;
+    g.cyl(mx, y, mz, sq ? 1.6 : 1.25, sq ? 1.6 : 1.1, H, sq ? 4 : 12, stone, false);
+    g.cyl(mx, base + mh * 0.74, mz, 1.7, 1.7, 0.7, sq ? 8 : 12, trim, true);
+    if (lod === 0) g.cyl(mx, base + mh * 0.74 + 0.7, mz, 1.72, 1.72, 0.18, 12, paint("#3fd07a", { glow: 0.5 }), false);
+    g.cyl(mx, base + mh * 0.74 + 0.7, mz, 0.95, 0.85, mh * 0.2, 8, stone, false);
+    g.cyl(mx, base + mh * 0.94 + 0.7, mz, 1.05, 0, 3.2, 8, paint(M.dome, { gloss: 0.4 }), false);
+    // (solid from the ground, as the hall is; the opened hall's is only what's over its roof)
+    if (c.lod === 0) { c.owner = p.enter ? c.at + 1 : 0; c.box(mx, base, mz, 1.3, 1.3, base + mh, 0); c.owner = 0; }
+    c.spots.lamps.push([mx + c.ox, base + mh * 0.75, mz + c.oz]);
   }
-  if (lot && lod <= 1) lotWalls(c, b, lot, ring, { h: 1.4, col: M.body, trim: M.trim, gate: "#2f3a33", pillars: lod === 0 }, r);
+  if (lot && lod <= 1) lotWalls(c, p, { h: 1.4, col: M.body, layer: Layer.Render, trim: M.trim, gate: "#2f3a33", pillars: lod === 0 });
   if (lot && lod === 0) lotCars(c, ring, lot, c.env.mobile ? 6 : 12, 0.5, b.seed + 91);
+  if (lod === 0) entrances(c, p);
   if (lod === 0 && c.env.trees !== false && lot) {
     const lr = minRect(lot);
     for (let k = 0; k < 3; k++) {
-      const p = rectAt(lr, r() * 1.6 - 0.8, r() * 1.6 - 0.8);
-      if (inside(p[0], p[1], lot) && !inside(p[0], p[1], ring) && distToRing(p[0], p[1], ring) > 1.5 && distToRing(p[0], p[1], lot) > 1.2) c.put("palm", p[0], c.env.ground(p[0] + c.ox, p[1] + c.oz), p[1], r() * 6, 6 + r() * 3);
+      const q = rectAt(lr, r() * 1.6 - 0.8, r() * 1.6 - 0.8);
+      if (inside(q[0], q[1], lot) && !inside(q[0], q[1], ring) && distToRing(q[0], q[1], ring) > 1.5 && distToRing(q[0], q[1], lot) > 1.2) c.put("palm", q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz), q[1], r() * 6, 6 + r() * 3);
     }
   }
+}
+
+/** a mosque's minaret: at a corner of its hall, over its roof, how high from the ground (null: no corner has room) */
+export function minaretOf(p: Plan): { x: number; z: number; h: number } | null {
+  const r = rng(p.b.seed * 2654435761 + 1), rect = minRect(p.ring), corners: [number, number][] = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+  const off = (q: number, s: number) => Math.max(0, 1 - s / Math.max(q, 0.1)), first = Math.floor(r() * 4), h = (rect.a * rect.b > 900 ? 30 : 20) + r() * 8;
+  for (let k = 0; k < 4; k++) {
+    const [s, t] = corners[(k + first) % 4]!, q = rectAt(rect, s * off(rect.a, 2.2), t * off(rect.b, 2.2));
+    if (inside(q[0], q[1], p.ring) && distToRing(q[0], q[1], p.ring) > 1.3) return { x: q[0], z: q[1], h };
+  }
+  return null;
+}
+
+/** a mosque's dome: over the middle of its hall, and how wide */
+export function domeOf(p: Plan): { x: number; z: number; R: number } {
+  const rect = minRect(p.ring), [x, z] = inside(rect.x, rect.z, p.ring) ? [rect.x, rect.z] : centroidOf(p.ring);
+  let room = Infinity;
+  for (let k = 0; k < p.ring.length; k++) { const a = p.ring[k]!, n = edgeNormal(p.ring, k); room = Math.min(room, Math.abs((a[0] - x) * n[0] + (a[1] - z) * n[1])); }
+  return { x, z, R: Math.max(1.8, Math.min(rect.b * 0.62, rect.a * 0.45, 11, room - 0.6)) };
 }
 
 function fuel(c: Ctx, b: RealBuilding, ring: P2[]): void {
@@ -612,7 +889,7 @@ function fuel(c: Ctx, b: RealBuilding, ring: P2[]): void {
     }
   }
   const kp = rectAt(rect, 0, -0.72), kw = Math.min(rect.a * 1.4, 14), kd = Math.min(rect.b * 0.5, 7);
-  g.box(kp[0], base, kp[1], kw, 4.2, kd, yaw, (c.g.fac(base, base + 4.2), paint("#ece8de", { win: Win.Shop })));
+  g.box(kp[0], base, kp[1], kw, 4.2, kd, yaw, paint("#ece8de", { layer: Layer.Panels }));
   c.box(kp[0], base, kp[1], kw / 2, kd / 2, base + 4.2, yaw);
   g.box(kp[0], base + 3.4, kp[1], kw + 0.1, 0.8, kd + 0.1, yaw, paint(F.fascia, { glow: 0.35 }), false);
 }
@@ -647,48 +924,6 @@ function greenhouse(c: Ctx, ring: P2[]): void {
   if (c.lod === 0) c.box(rect.x, base, rect.z, rect.a, rect.b, base + Math.min(rect.b, 4), rectYaw(rect));
 }
 
-function coop(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
-  const r = rng(b.seed + 5), g = c.g, lod = c.lod, base = baseOf(c, ring), h = 8, top = base + h;
-  if (lod === 2) return;
-  extrude(g, ring, base, top + 1.2, (c.g.fac(base, top + 1.2), paint("#ece6d8", { win: Win.Shop })), paint(ROOF), top);
-  solidOf(c, ring, base, top + 1.2);
-  // the co-op's long green sign band over the entrance side, and shops along it
-  const fwd = streetSide(c, b, ring, lot);
-  for (let k = 0, n = ring.length; k < n; k++) {
-    const nn = edgeNormal(ring, k);
-    if (fwd && nn[0] * fwd[0] + nn[1] * fwd[1] < 0.45) continue;
-    const a = ring[k]!, bb = ring[(k + 1) % n]!;
-    g.wall(a[0] + nn[0] * 0.2, a[1] + nn[1] * 0.2, bb[0] + nn[0] * 0.2, bb[1] + nn[1] * 0.2, top - 2.4, top - 2.4, top - 0.6, top - 0.6, paint("#1f7a3e", { glow: 0.45 }));
-    if (lod === 0) g.wall(a[0] + nn[0] * 0.25, a[1] + nn[1] * 0.25, bb[0] + nn[0] * 0.25, bb[1] + nn[1] * 0.25, top - 1.9, top - 1.9, top - 1.1, top - 1.1, paint("#f4f1e6", { glow: 0.45 }));
-    if (!fwd) break;
-  }
-  if (lod === 0) {
-    coping(g, ring, top + 1.2, paint("#2f8f52"));
-    const [cx, cz] = centroidOf(ring);
-    c.spots.flags.push({ x: cx + c.ox, y: top + 1.2, z: cz + c.oz, len: 7 });
-    c.spots.sounds.push({ kind: "chatter", x: cx + c.ox, y: base + 1.5, z: cz + c.oz });
-  }
-  if (lot && lod <= 1) {
-    // the forecourt: low walls round the car park in front
-    lotWalls(c, b, lot, ring, { h: 0.9, col: "#d8d0bf", trim: "#2f8f52", gate: null, pillars: false }, r);
-    if (lod === 0) lotCars(c, ring, lot, c.env.mobile ? 14 : 28, 0.72, b.seed + 77);
-  }
-}
-
-function baqala(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
-  const r = rng(b.seed + 13), g = c.g, lod = c.lod, base = baseOf(c, ring), top = base + 4.4;
-  if (lod === 2) return;
-  extrude(g, ring, base, top + 0.6, (c.g.fac(base, top + 0.6), paint(pick(r, ["#ece6d8", "#e2d6c0", "#f1ece0"]), { win: Win.Shop })), paint(ROOF), top);
-  solidOf(c, ring, base, top + 0.6);
-  shopSigns(c, b, ring, lot, base, r, 3.3, 1.0);
-  if (lod === 0) {
-    const [cx, cz] = centroidOf(ring);
-    c.spots.sounds.push({ kind: "chatter", x: cx + c.ox, y: base + 1.5, z: cz + c.oz });
-    const rect = minRect(ring);
-    c.put("ac", rectAt(rect, 0.4, 0.3)[0], top, rectAt(rect, 0.4, 0.3)[1], rectYaw(rect), 1);
-  }
-}
-
 function park(c: Ctx, b: RealBuilding, lot: P2[]): void {
   const r = rng(b.seed + 21), g = c.g, lod = c.lod;
   if (lod === 2) return;
@@ -698,7 +933,7 @@ function park(c: Ctx, b: RealBuilding, lot: P2[]): void {
   // (on a slope, its kerb down to the ground all round: a raised bed, not a lawn hanging in the air)
   const lo = lowestUnder(c, grass);
   if (base - lo > 0.12) extrude(g, grass, lo - 0.3, base, paint("#cfc6b2"), null);
-  lotWalls(c, b, lot, [], { h: 0.9, col: "#e9e3d3", trim: "#3f8a63", gate: null, pillars: false }, r);
+  lotWalls(c, { lot, ring: [], gate: b.gate }, { h: 0.9, col: "#e9e3d3", layer: Layer.Render, trim: "#3f8a63", gate: null, pillars: false });
   if (lod === 0) {
     const rect = minRect(lot), yaw = rectYaw(rect);
     // a shade over a bench in the middle, palms round it
@@ -711,17 +946,15 @@ function park(c: Ctx, b: RealBuilding, lot: P2[]): void {
   }
 }
 
-function farm(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null, others: P2[][]): void {
-  const r = rng(b.seed + 31), g = c.g, lod = c.lod;
+function farm(c: Ctx, b: RealBuilding, p: Plan | null, lot0: P2[] | null, others: P2[][]): void {
+  const r = rng(b.seed + 31), lod = c.lod, ring = p?.ring ?? [], lot = p?.lot ?? lot0;
   if (lod === 2) return;
-  if (ring.length >= 3) {
-    const base = baseOf(c, ring), top = base + 3.8, P = pick(r, VILLA_PAL);
-    extrude(g, ring, base, top + 0.6, (c.g.fac(base, top + 0.6), paint(P.body, { win: Win.Villa })), paint(ROOF), top);
-    solidOf(c, ring, base, top + 0.6);
-    if (lod === 0) { const rect = minRect(ring); c.put("tank", rectAt(rect, 0.5, 0.4)[0], top, rectAt(rect, 0.5, 0.4)[1], 0, 1.3); }
+  if (p) {
+    body(c, p);
+    if (lod === 0) { coping(c.g, ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }), 0.25); houseFront(c, p, r); for (const q of onRoof(p, 1, r)) c.put("tank", q[0], p.top, q[1], 0, 1.3); }
   }
   if (!lot) return;
-  lotWalls(c, b, lot, ring, { h: 2.2, col: "#cfc2a6", trim: "#bfb294", gate: "#3c4045", pillars: false }, r);
+  lotWalls(c, p ?? { lot, ring, gate: b.gate }, { h: 2.2, col: "#cfc2a6", layer: Layer.Render, trim: "#bfb294", gate: "#3c4045", pillars: false });
   // the palms in rows
   if (lod === 0 && (b.flags & 64) && c.env.trees !== false) {
     const lr = minRect(lot), step = 8.5;
@@ -751,47 +984,31 @@ function farm(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null, others: P2[
  */
 export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, bt: BuildingTile, env: BlockEnv, lod: 0 | 1 | 2, roads?: PackedRoad[]): BlockArrays {
   const ox = tile.i * TILE, oz = tile.j * TILE, c = new Ctx(ox, oz, env, lod, tile);
+  const all = planTile(tile, bt, env, (x, z) => c.roadDir(x, z));
   // (the farms' greenhouses: the palms keep clear of them)
-  const greenhouses: P2[][] = [];
-  const local = bt.buildings.map(b0 => {
-    let b = b0;
-    const ring = b.ring.map(([x, z]) => [x - ox, z - oz] as P2), lot = b.lot ? b.lot.map(([x, z]) => [x - ox, z - oz] as P2) : null;
-    if (ring.length >= 3 && shoelace(ring) > 0) ring.reverse();
-    if (lot && shoelace(lot) > 0) {
-      // (the files' rings are all anticlockwise; a lot that isn't is turned, its gate with it)
-      lot.reverse();
-      if (b.gate >= 0) b = { ...b, gate: (lot.length - 1 - b.gate + lot.length) % lot.length };
-    }
-    if (b.kind === "greenhouse") greenhouses.push(ring);
-    return { b, ring, lot };
-  });
-  for (const { b, ring, lot } of local) {
+  const greenhouses = all.filter(l => l.b.kind === "greenhouse").map(l => l.ring), local: { b: RealBuilding; ring: P2[]; lot: P2[] | null }[] = all;
+  c.inYards = all.filter(l => l.b.kind === "diwaniya").map(l => l.ring);
+  for (let k = 0; k < all.length; k++) {
+    const { b, ring, lot, plan: p } = all[k]!;
     if (ring.length < 3 && b.kind !== "park") continue;
+    c.at = k;
     switch (b.kind) {
-      case "villa": case "diwaniya": villa(c, b, ring, lot); break;
-      case "apartment": flats(c, b, ring, lot); break;
-      case "commercial": plainBlock(c, b, ring, lot, b.levels >= 3 ? Win.Office : Win.Shop, OFFICE); break;
-      case "tower": plainBlock(c, b, ring, lot, Win.Glass, GLASS, 1.5); break;
-      case "civic": case "hospital": plainBlock(c, b, ring, lot, Win.Office, b.kind === "hospital" ? ["#f1f0ea", "#e9e7df"] : OFFICE); break;
-      case "school": plainBlock(c, b, ring, lot, Win.School, ["#e2d6b8", "#d9c9a6", "#e8dcc4"]); break;
-      case "mall": plainBlock(c, b, ring, lot, Win.Office, ["#e4dccb", "#d6cdb9", "#ece8de"], 1.5); break;
-      case "stadium": plainBlock(c, b, ring, lot, Win.None, ["#d8d2c4", "#c9c4bb"]); break;
-      case "mosque": mosque(c, b, ring, lot); break;
-      case "warehouse": case "workshop": case "hangar": case "shed": shed(c, b, ring, lot); break;
+      case "villa": case "diwaniya": villa(c, p!); break;
+      case "apartment": flats(c, p!); break;
+      case "mosque": mosque(c, p!); break;
       case "fuel": fuel(c, b, ring); break;
       case "canopy": canopy(c, b, ring); break;
       case "tank": tank(c, b, ring); break;
       case "greenhouse": greenhouse(c, ring); break;
-      case "coop": coop(c, b, ring, lot); break;
-      case "baqala": baqala(c, b, ring, lot); break;
       case "park": if (lot) park(c, b, lot); break;
-      case "farm": farm(c, b, ring, lot, greenhouses); break;
+      case "farm": farm(c, b, p, lot, greenhouses); break;
       case "yard": break;
+      default: block(c, p!); break;
     }
     // (who's about: at the shops, the co-op, the mosque, the park)
     if (lod === 0 && LIFE_KINDS.has(b.kind)) {
-      const base = ring.length >= 3 ? baseOf(c, ring) : lot ? c.env.ground(centroidOf(lot)[0] + ox, centroidOf(lot)[1] + oz) + 0.06 : 0;
-      hangoutsAt(c, b, ring, lot, ring.length >= 3 ? streetSide(c, b, ring, lot) : null, base);
+      const base = p ? p.f0 - 0.1 : lot ? env.ground(centroidOf(lot)[0] + ox, centroidOf(lot)[1] + oz) + 0.06 : 0;
+      hangoutsAt(c, b, ring, lot, ring.length >= 3 ? p?.fwd ?? streetSide(c, b, ring, lot) : null, base);
     }
   }
   // (and the cars along the kerbs, last: clear of everything else)
@@ -800,6 +1017,51 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
   return {
     i: tile.i, j: tile.j, lod, mesh: c.g.arrays(), triangles: c.g.triangles,
     inst: Object.fromEntries(INST_KINDS.filter(k => lod === 0 && c.inst[k].length).map(k => [k, new Float32Array(c.inst[k])])) as Partial<Record<InstKind, Float32Array>>,
-    boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), spots: c.spots,
+    boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), boxOf: new Uint16Array(c.boxOf), triOf: new Uint16Array(c.triOf),
+    homes: new Float32Array(c.homes), doors: new Float32Array(c.doors), spots: c.spots,
   };
+}
+
+/** a tile's building, in the tile's own coordinates, and its plan (null: a park, a tank, a canopy…) */
+export interface Local { b: RealBuilding; ring: P2[]; lot: P2[] | null; plan: Plan | null }
+
+const PLANLESS = new Set<string>(["park", "yard", "greenhouse", "canopy", "tank", "fuel"]);
+
+/** every building of a tile with its plan (`only`: that one's alone, the rest without) */
+export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env: BlockEnv, road: (x: number, z: number) => P2 | null, only = -1): Local[] {
+  const ox = tile.i * TILE, oz = tile.j * TILE;
+  const out: Local[] = bt.buildings.map(b0 => {
+    let b = b0;
+    const ring = b.ring.map(([x, z]) => [x - ox, z - oz] as P2), lot = b.lot ? b.lot.map(([x, z]) => [x - ox, z - oz] as P2) : null;
+    if (ring.length >= 3 && shoelace(ring) > 0) ring.reverse();
+    if (lot && shoelace(lot) > 0) {
+      // (the files' rings are all anticlockwise; a lot that isn't is turned, its gate with it)
+      lot.reverse();
+      if (b.gate >= 0) b = { ...b, gate: (lot.length - 1 - b.gate + lot.length) % lot.length };
+    }
+    return { b, ring, lot, plan: null };
+  });
+  // whose ground a point is on (which side of a building is open to walk up to)
+  const CELL = 24, cells = new Map<number, P2[][]>();
+  for (const l of out) {
+    if (l.ring.length < 3 || l.b.kind === "canopy" || l.b.kind === "yard") continue;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of l.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++) for (let b = Math.floor(z0 / CELL); b <= Math.floor(z1 / CELL); b++) {
+      const k = a * 100003 + b;
+      (cells.get(k) ?? cells.set(k, []).get(k)!).push(l.ring);
+    }
+  }
+  const penv = {
+    ground: (x: number, z: number) => env.ground(x + ox, z + oz), sink: env.sink ?? 0.15, road: (x: number, z: number) => road(x + ox, z + oz),
+    taken: (x: number, z: number, own: P2[]) => (cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).some(r => r !== own && inside(x, z, r)),
+  };
+  out.forEach((l, k) => { if (l.ring.length >= 3 && !PLANLESS.has(l.b.kind) && (only < 0 || only === k)) l.plan = planOf(l.b, l.ring, l.lot, penv); });
+  return out;
+}
+
+/** which way the nearest road is, for a tile's buildings (`road` of planTile), from its roads */
+export function roadFinder(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>): (x: number, z: number) => P2 | null {
+  const c = new Ctx(0, 0, { ground: () => 0, mobile: false }, 1, tile);
+  return (x, z) => c.roadDir(x, z);
 }

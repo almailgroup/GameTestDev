@@ -1,0 +1,110 @@
+/**
+ * Real-size Kuwait's shop signs: made-up names (no real brands), Arabic over English or side by side,
+ * by what the shop sells, all in one picture a sign's cell is read from. A shop's sign and its inside
+ * (../interiors) go by the same list, so a pharmacy's sign has a pharmacy behind it.
+ */
+import * as THREE from "three";
+
+/** what a shop is */
+export const SHOP_TYPES = ["baqala", "pharmacy", "bakery", "laundry", "barber", "phones", "restaurant", "cafe", "clothes", "electronics", "perfume", "coop"] as const;
+export type ShopType = (typeof SHOP_TYPES)[number];
+
+/** a wall whose spec is this or more is a sign: its cell is the rest */
+export const SIGN_BASE = 100;
+export const SIGN_COLS = 4;
+export const SIGN_ROWS = 24;
+
+interface Sign { type: ShopType; ar: string; en: string; bg: string; fg: string; mark?: string }
+const S = (type: ShopType, bg: string, fg: string, ar: string, en: string, mark?: string): Sign => (mark ? { type, ar, en, bg, fg, mark } : { type, ar, en, bg, fg });
+
+export const SIGNS: readonly Sign[] = [
+  S("baqala", "#1f7a3e", "#ffffff", "بقالة النخيل", "Al Nakheel Baqala"), S("baqala", "#c8322b", "#ffffff", "بقالة أم سالم", "Um Salem Grocery"), S("baqala", "#f1c53a", "#7a1f1a", "بقالة الديرة", "Al Deera Mini Market"),
+  S("baqala", "#2560a8", "#ffffff", "بقالة نجمة الحي", "Star of the Block"), S("baqala", "#f4f1e8", "#1f7a3e", "بقالة السدرة", "Al Sidra Foodstuff"), S("baqala", "#e2702a", "#ffffff", "بقالة الركن", "Corner Grocery"),
+  S("baqala", "#17604f", "#f3d98a", "بقالة الفريج", "Al Freej Market"), S("baqala", "#ffffff", "#c8322b", "تموين البركة", "Al Baraka Supplies"),
+  S("pharmacy", "#ffffff", "#1a8a4c", "صيدلية الياسمين", "Yasmin Pharmacy", "+"), S("pharmacy", "#1a8a4c", "#ffffff", "صيدلية الشفاء الجديدة", "New Shifa Pharmacy", "+"), S("pharmacy", "#eaf4fb", "#1f63a8", "صيدلية الواحة", "Oasis Pharmacy", "+"),
+  S("pharmacy", "#1f63a8", "#ffffff", "صيدلية الدانة", "Danat Pharmacy", "+"), S("pharmacy", "#0f7f86", "#ffffff", "صيدلية النور", "Al Noor Pharmacy", "+"),
+  S("bakery", "#7a4a22", "#f6e3b8", "مخبز التنور", "Tannour Bakery"), S("bakery", "#f6e8cc", "#7a3b18", "مخابز السنابل", "Golden Ears Bakery"), S("bakery", "#a8472a", "#ffffff", "مخبز الجدة", "Grandma's Oven"),
+  S("bakery", "#2b2320", "#e9b85c", "فرن الحارة", "Hara Bakehouse"), S("bakery", "#e6b23c", "#4a2a12", "خبز اليوم", "Bread of the Day"),
+  S("laundry", "#2b86c4", "#ffffff", "مصبغة الموج", "Al Mouj Laundry"), S("laundry", "#ffffff", "#2b6fae", "مصبغة الغيمة", "Cloud Dry Cleaning"), S("laundry", "#123f73", "#9fd3f2", "مغسلة اللؤلؤ", "Pearl Laundry"),
+  S("laundry", "#7fc3e6", "#12324f", "مصبغة الدشداشة البيضاء", "White Dishdasha"), S("laundry", "#6a4a9c", "#ffffff", "كي وغسيل", "Steam & Press"),
+  S("barber", "#1b1d22", "#ffffff", "صالون الوجيه", "Al Wajeeh Barber"), S("barber", "#8a1f26", "#ffffff", "حلاق الشباب", "Shabab Barbers"), S("barber", "#f2efe7", "#1b1d22", "صالون المقص الذهبي", "Golden Scissors"),
+  S("barber", "#24405f", "#e6d3a0", "صالون أبو علي", "Bu Ali Gents Salon"), S("barber", "#3b2a20", "#e7c78b", "ركن الأناقة", "Gents' Corner"),
+  S("phones", "#e23b2e", "#ffffff", "هواتف المستقبل", "Future Phones"), S("phones", "#14161c", "#58c7ff", "نقطة موبايل", "Mobile Point"), S("phones", "#5b2d8e", "#ffffff", "عالم النقال", "World of Mobiles"),
+  S("phones", "#ffffff", "#e23b2e", "تصليح هواتف سريع", "Fast Fix Phones"), S("phones", "#0f8f7f", "#ffffff", "خط ساخن", "Hotline Mobiles"),
+  S("restaurant", "#a92a1c", "#ffe6b0", "مطعم المضيف", "Al Mudheef Restaurant"), S("restaurant", "#1f5a34", "#ffffff", "مشاوي الديوان", "Diwan Grills"), S("restaurant", "#f0a22c", "#3a1a0c", "فلافل الساحة", "Falafel Square"),
+  S("restaurant", "#26211e", "#ff8a3c", "شاورما الجمر", "Jamr Shawarma"), S("restaurant", "#2f6d8f", "#ffffff", "مطعم البحار", "The Sailor's Kitchen"), S("restaurant", "#7a1f3d", "#f7dba7", "بيت البرياني", "Biryani House"),
+  S("restaurant", "#f7f2e6", "#a92a1c", "مطعم لقمة هنية", "Hanya Bites"), S("restaurant", "#c33a2c", "#fff3d2", "مجبوس أول", "Awwal Machboos"),
+  S("cafe", "#2f221a", "#e8cfa6", "قهوة الدلة", "Dallah Coffee"), S("cafe", "#f0e7d8", "#4a2f1f", "محمصة الظهيرة", "Noon Roastery"), S("cafe", "#1d3b36", "#f0e7d8", "كوب", "Koob Coffee"),
+  S("cafe", "#b6543a", "#fff4e4", "مقهى الضحى", "Dhuha Café"), S("cafe", "#141414", "#ffffff", "بن وهيل", "Bean & Hail"), S("cafe", "#dcd3c4", "#1d1d1d", "ركن الكرك", "Karak Corner"),
+  S("clothes", "#ffffff", "#1b1b1b", "أزياء الرتاج", "Retaj Fashion"), S("clothes", "#1b1b1b", "#e9d5ae", "دشاديش الفارس", "Al Faris Dishdasha"), S("clothes", "#9a3b5a", "#ffffff", "بوتيك لمسة", "Lamsa Boutique"),
+  S("clothes", "#e7dcc9", "#5a3b2a", "عبايات الدانة", "Dana Abayas"), S("clothes", "#2e4a6b", "#ffffff", "ملابس الصغار", "Little Ones' Wear"), S("clothes", "#c9a24a", "#1b1b1b", "خياط الأصيل", "Al Aseel Tailor"),
+  S("electronics", "#1f57b0", "#ffffff", "إلكترونيات الأفق", "Horizon Electronics"), S("electronics", "#f3c51f", "#14161c", "بيت الأجهزة", "Appliance House"), S("electronics", "#14161c", "#7fe36a", "تقنية بلس", "Taqniya Plus"),
+  S("electronics", "#c0272d", "#ffffff", "كهرباء الخليج الحديثة", "Modern Gulf Electric"), S("electronics", "#e8ecef", "#1f57b0", "شاشات وصوتيات", "Screens & Sound"),
+  S("perfume", "#2a1d2e", "#e9c878", "عطور المسك", "Musk Perfumes"), S("perfume", "#5a1f2a", "#f1d9a6", "بخور الدار", "Dar Bukhoor"), S("perfume", "#f3ead9", "#7a5a24", "دهن العود", "House of Oud"),
+  S("perfume", "#143b33", "#e9c878", "نفحات", "Nafahat"),
+  S("coop", "#1f7a3e", "#ffffff", "الجمعية التعاونية", "Co-operative Society"), S("coop", "#ffffff", "#1f7a3e", "السوق المركزي", "Central Market"),
+];
+/** what an apartment building's entrance says */
+export const NAMES: readonly { ar: string; en: string }[] = [
+  { ar: "عمارة الندى", en: "Al Nada Building" }, { ar: "برج المها", en: "Al Maha Residence" }, { ar: "عمارة الصفاة", en: "Al Safat Building" }, { ar: "سكن الريان", en: "Al Rayyan Flats" },
+  { ar: "عمارة البدر", en: "Al Bader Building" }, { ar: "مجمع الهدى", en: "Al Huda Complex" }, { ar: "عمارة لؤلؤة", en: "Lulua House" }, { ar: "سكن المرجان", en: "Marjan Residence" },
+];
+/** the first cell of the buildings' names */
+export const NAME_CELL = SIGNS.length;
+
+const BY = new Map<ShopType, number[]>();
+SIGNS.forEach((s, k) => (BY.get(s.type) ?? BY.set(s.type, []).get(s.type)!).push(k));
+/** a sign for a kind of shop, by a seed */
+export function signFor(type: ShopType, seed: number): number {
+  const l = BY.get(type)!;
+  return l[(seed >>> 0) % l.length]!;
+}
+
+let tex: THREE.CanvasTexture | null = null;
+/** the signs' picture */
+export function signTexture(phone = false): THREE.Texture {
+  if (tex) return tex;
+  const W = phone ? 256 : 512, H = phone ? 48 : 96, c = document.createElement("canvas");
+  c.width = W * SIGN_COLS; c.height = H * SIGN_ROWS;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#2b2f33"; g.fillRect(0, 0, c.width, c.height);
+  const fit = (t: string, w: number, px: number, arabic: boolean): void => {
+    const font = (s: number) => `${arabic ? 700 : 600} ${s}px ${arabic ? '"Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial' : '"Helvetica Neue", Arial'}, sans-serif`;
+    g.direction = arabic ? "rtl" : "ltr";
+    g.font = font(px);
+    const m = g.measureText(t).width;
+    if (m > w) g.font = font(Math.max(8, Math.floor(px * w / m)));
+  };
+  const one = (k: number, s: { ar: string; en: string; bg: string; fg: string; mark?: string }): void => {
+    const x = (k % SIGN_COLS) * W, y = Math.floor(k / SIGN_COLS) * H;
+    g.save();
+    g.beginPath(); g.rect(x, y, W, H); g.clip();
+    g.fillStyle = s.bg; g.fillRect(x, y, W, H);
+    // (a soft light from above, a rim)
+    const sh = g.createLinearGradient(0, y, 0, y + H);
+    sh.addColorStop(0, "rgba(255,255,255,0.14)"); sh.addColorStop(0.5, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(0,0,0,0.16)");
+    g.fillStyle = sh; g.fillRect(x, y, W, H);
+    g.strokeStyle = s.fg; g.globalAlpha = 0.45; g.lineWidth = H * 0.03;
+    if (k % 3 === 0) g.strokeRect(x + H * 0.07, y + H * 0.07, W - H * 0.14, H * 0.86);
+    else if (k % 3 === 1) { g.fillStyle = s.fg; g.fillRect(x, y + H * 0.93, W, H * 0.07); }
+    g.globalAlpha = 1;
+    g.fillStyle = s.fg; g.textAlign = "center"; g.textBaseline = "middle";
+    let x0 = x + H * 0.2, w = W - H * 0.4;
+    if (s.mark) { g.fillRect(x + H * 0.42, y + H * 0.2, H * 0.2, H * 0.6); g.fillRect(x + H * 0.22, y + H * 0.4, H * 0.6, H * 0.2); x0 += H * 0.8; w -= H * 0.8; }
+    if (k % 2) {
+      // Arabic on the right, English on the left
+      fit(s.ar, w * 0.5, H * 0.5, true); g.fillText(s.ar, x0 + w * 0.74, y + H * 0.48);
+      fit(s.en, w * 0.44, H * 0.3, false); g.fillText(s.en, x0 + w * 0.23, y + H * 0.52);
+    } else {
+      fit(s.ar, w, H * 0.46, true); g.fillText(s.ar, x0 + w / 2, y + H * 0.35);
+      fit(s.en, w, H * 0.25, false); g.fillText(s.en, x0 + w / 2, y + H * 0.76);
+    }
+    g.restore();
+  };
+  SIGNS.forEach((s, k) => one(k, s));
+  NAMES.forEach((s, k) => one(NAME_CELL + k, { ...s, bg: ["#2c2a27", "#e9e2d2"][k % 2]!, fg: ["#d9b873", "#3a2f22"][k % 2]! }));
+  tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
