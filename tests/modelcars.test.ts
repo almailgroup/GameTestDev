@@ -173,7 +173,7 @@ describe("the rigs", () => {
           expect(feet.z).toBeGreaterThan(hip.z + 0.6);
           expect(feet.y).toBeLessThan(hip.y - 0.15);
           const cab = cabinOf(rig, m.category).cabin;
-          expect(cab.style).toBe(m.door ? "door" : "climb");
+          expect(cab.style).toBe(m.door ? "door" : "step");
           expect(!!rig.door).toBe(m.door);
           const s = approachSpot(cab);
           const into = boardingScript(cab, "in", ME, { at: [s.at[0] + 0.15, 0, s.at[1] - 0.1], yaw: s.yaw + 0.3 });
@@ -208,7 +208,9 @@ describe("the rigs", () => {
           if (!d) return;
           rig.root.updateMatrixWorld(true);
           const shut = new THREE.Box3().setFromObject(d.pivot);
-          expect(shut.max.z).toBeLessThan(d.pivot.position.z + 0.06);
+          // (at the door's own front edge, the gap in the body: its mirror and bits of trim reach on ahead of it)
+          expect(d.pivot.position.z).toBeCloseTo({ lc300: 0.9, g63: 0.8 }[id]!, 1);
+          expect(d.pivot.position.z).toBeLessThan(shut.max.z);
           expect(shut.min.y).toBeLessThan(0.75);
           expect(shut.max.y).toBeGreaterThan(1.4);
           expect(d.pivot.position.x).toBeGreaterThan(0.7);

@@ -51,7 +51,10 @@ export interface VehicleRig {
     handleOutside: THREE.Vector3;     // model frame: where the hand grabs from outside
     handleInside: THREE.Vector3;      // model frame: the inside pull, for closing
     standAt: THREE.Vector3;           // model frame: where a person stands to open it (feet, outside, beside the door's front edge)
+    top?: number;                     // the top of its frame, m
   };
+  /** the driver's door's outside handle (model frame), whether or not the door opens (none known: null) */
+  handle?: THREE.Vector3 | null;
   /** the steering wheel (or handlebar) */
   steering: {
     pivot: THREE.Object3D;            // turned about its own column axis by set()
@@ -84,6 +87,7 @@ interface Made {
   handleOut: V3;
   handleIn: V3;
   standAt: V3;
+  doorTop?: number;
   wheel: { at: V3; r: number; tilt: number };
   hip: V3; feet: V3;
   /** the door opens this far, rad */
@@ -137,7 +141,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
   }
   const mm: Made = {
     body: c.body, door: c.door, steer, lamps: c.lamps,
-    hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
+    hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt, doorTop: c.doorTop,
     wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
     wheelMesh: c.wheel, lock: c.lock,
   };
@@ -272,6 +276,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       handleOutside: new THREE.Vector3(...mm.handleOut),
       handleInside: new THREE.Vector3(...mm.handleIn),
       standAt: new THREE.Vector3(...mm.standAt),
+      top: mm.doorTop,
     };
   }
 
@@ -405,7 +410,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, door, steering,
+    root, wheels, door, steering, handle: new THREE.Vector3(...mm.handleOut),
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     dispose() {

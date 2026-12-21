@@ -148,23 +148,28 @@ describe("taking a car from its driver: the timelines", () => {
     expect(jack.total).toBeCloseTo(plain.total + JACK.pull, 6);
     jack.phases.forEach((p, i) => { if (i > 0) expect(p.start).toBeCloseTo(jack.phases[i - 1]!.end, 6); });
     const pull = jack.phases.find(p => p.name === "pull")!;
-    expect(pull.start).toBeCloseTo(JACK.open, 6);
-    // the same as getting in before and after the pull
-    for (const t of [0.2, 1.0, 2.0, 3.1]) {
-      const a = plain.sample(t), b = jack.sample(t < JACK.open ? t : t + JACK.pull);
+    expect(pull.start).toBeCloseTo(jack.pull!.at, 6);
+    // (the door open by then)
+    expect(jack.sample(jack.pull!.at).door).toBeCloseTo(1, 6);
+    // the same as getting in before and after the pull (and the step in to it, and back from it)
+    const open = jack.pull!.at;
+    for (const t of [0.2, open - 0.9, open + 0.3, open + 0.9, open + 1.7]) {
+      const a = plain.sample(t), b = jack.sample(t < open ? t : t + JACK.pull);
       expect(b.body.distanceTo(a.body)).toBeLessThan(1e-9);
       expect(b.door).toBeCloseTo(a.door, 9);
     }
     expect(jack.sample(jack.total + 0.01).phase).toBe("done");
   });
 
-  it("holds the door open with the left hand while the right takes hold of the driver, then lets go of them", () => {
+  it("lets go of the door once it's open, leans in under the roof and takes hold of the driver with the right hand, hauls back, then lets go of them", () => {
     const jack = jackScript(SALOON, ME, from);
-    let most = 0, last = { lOut: 1, rGrab: 0, yaw: NaN };
+    let most = 0, last = { lOut: 1, rGrab: 0, yaw: NaN }, inTo = 0, back = 0;
     for (const { t, s } of all(jack)) {
       if (s.phase === "pull") {
         expect(s.door).toBeCloseTo(1, 6);
-        expect(s.hands.lOut).toBeCloseTo(1, 6);
+        // (leaning in to them, then away, hauling)
+        inTo = Math.min(inTo, s.tilt.x);
+        if (inTo < -0.4) back = Math.max(back, s.tilt.x);
         most = Math.max(most, s.hands.rGrab);
         // (smoothly: no jumps in the hold or the turn)
         expect(Math.abs(s.hands.rGrab - last.rGrab)).toBeLessThan(0.08);
@@ -173,8 +178,10 @@ describe("taking a car from its driver: the timelines", () => {
       last = { lOut: s.hands.lOut, rGrab: s.hands.rGrab, yaw: s.yaw };
     }
     expect(most).toBeCloseTo(1, 3);
+    expect(inTo).toBeLessThan(-0.4);
+    expect(back).toBeGreaterThan(0.1);
     // (let go by the end of the pull)
-    expect(jack.sample(JACK.open + JACK.pull - 1e-3).hands.rGrab).toBeLessThan(0.02);
+    expect(jack.sample(jack.pull!.at + JACK.pull - 1e-3).hands.rGrab).toBeLessThan(0.02);
   });
 
   it("the driver: hands off the wheel at once, hauled up out of the seat, over the sill, sent stumbling out past the door", () => {
