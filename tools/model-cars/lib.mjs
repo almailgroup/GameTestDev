@@ -17,7 +17,8 @@ export const lin = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055
 
 async function decode(tex) {
   if (!tex) return null;
-  const { data, info } = await sharp(Buffer.from(tex.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  // (only looked up at corners and faces' middles: 1024 px is plenty, and a big model's pictures don't fill the memory)
+  const { data, info } = await sharp(Buffer.from(tex.getImage())).resize(1024, 1024, { fit: "inside", withoutEnlargement: true, kernel: "nearest" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { w: info.width, h: info.height, data };
 }
 
@@ -106,15 +107,32 @@ export function reframe(prims, c, k) {
   for (const p of prims) for (let i = 0; i < p.P.length; i += 3) for (let a = 0; a < 3; a++) p.P[i + a] = (p.P[i + a] - c[a]) * k;
 }
 
+/** Each corner's first one in the same place (to 1 / `scale` m): corners [x, y, z, …] → their ids. */
+export function weldIds(P, scale) {
+  const n = P.length / 3, id = new Int32Array(n), bits = Math.max(8, Math.ceil(Math.log2(n + 1)) + 1), mask = (1 << bits) - 1, table = new Int32Array(1 << bits).fill(-1);
+  const Q = new Int32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) Q[i] = Math.round(P[i] * scale);
+  for (let i = 0; i < n; i++) {
+    const a = Q[i * 3], b = Q[i * 3 + 1], c = Q[i * 3 + 2];
+    let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791));
+    h = (h ^ (h >>> 15)) & mask;
+    for (;;) {
+      const j = table[h];
+      if (j < 0) { table[h] = i; id[i] = i; break; }
+      if (Q[j * 3] === a && Q[j * 3 + 1] === b && Q[j * 3 + 2] === c) { id[i] = j; break; }
+      h = (h + 1) & mask;
+    }
+  }
+  return id;
+}
+
 /**
  * The loose pieces of a primitive (triangles joined by corners in the same place) whose every corner
  * is inside `box` ([x0, x1, y0, y1, z0, z1]): taken out. Returns how many triangles went.
  */
 export function dropPieces(p, box, keep = () => false) {
   const n = p.P.length / 3;
-  const key = i => `${Math.round(p.P[i * 3] * 1e4)},${Math.round(p.P[i * 3 + 1] * 1e4)},${Math.round(p.P[i * 3 + 2] * 1e4)}`;
-  const weld = new Map(), id = new Int32Array(n);
-  for (let i = 0; i < n; i++) { const k = key(i); let j = weld.get(k); if (j === undefined) weld.set(k, j = i); id[i] = j; }
+  const id = weldIds(p.P, 1e4);
   const up = Int32Array.from({ length: n }, (_, i) => i);
   const find = i => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
   for (let t = 0; t < p.I.length; t += 3) {
@@ -146,30 +164,33 @@ export function dropPieces(p, box, keep = () => false) {
  * triangle) drawn into a z-buffer from many directions, orthographic, `res` m a pixel; and from
  * `eyes` (points: a pinhole camera looking all six ways). `see[t]` false for the ones that are
  * drawn but don't hide anything (see-through glass: they're seen, things behind them too).
+ * Returns `seen` (each triangle: 0 or 1) and `area` (how much of it shows, m², from the outside
+ * direction that shows most of it, as it lies: turned square on).
  */
 export function visible(tris, count, opts) {
   const { res = 0.008, eyes = [], see = null, dirs = directions(opts.below ?? true) } = opts;
-  const seen = new Uint8Array(count);
+  const seen = new Uint8Array(count), area = new Float32Array(count), px = new Uint32Array(count);
+  // (how square on to the way it's looked at each triangle is)
+  const facing = (t, f) => {
+    const o = t * 9, n = norm(cross([tris[o + 3] - tris[o], tris[o + 4] - tris[o + 1], tris[o + 5] - tris[o + 2]], [tris[o + 6] - tris[o], tris[o + 7] - tris[o + 1], tris[o + 8] - tris[o + 2]]));
+    return Math.max(0.1, Math.abs(n[0] * f[0] + n[1] * f[1] + n[2] * f[2]));
+  };
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < count * 9; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], tris[i + k]); hi[k] = Math.max(hi[k], tris[i + k]); }
   const mid = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
   const rad = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.05;
   const size = Math.ceil((rad * 2) / res);
   const zb = new Float32Array(size * size), ib = new Int32Array(size * size);
-  const draw = (project, W, H) => {
+  /** a triangle's corners as they're drawn (x, y, depth of each): `project` fills it in, or says it isn't in view */
+  const Q = new Float64Array(9);
+  const draw = (project, W, H, f = null) => {
     zb.fill(Infinity); ib.fill(-1);
     const glassHits = [];
-    for (let t = 0; t < count; t++) {
-      const o = t * 9;
-      const A = project(tris[o], tris[o + 1], tris[o + 2]), B = project(tris[o + 3], tris[o + 4], tris[o + 5]), C = project(tris[o + 6], tris[o + 7], tris[o + 8]);
-      if (!A || !B || !C) continue;
-      const clear = see && !see[t];
-      raster(A, B, C, W, H, (k, z) => {
-        if (clear) { if (z < zb[k]) glassHits.push(k, z, t); return; }
-        if (z < zb[k]) { zb[k] = z; ib[k] = t; }
-      });
-    }
-    for (let k = 0; k < W * H; k++) if (ib[k] >= 0) seen[ib[k]] = 1;
+    let now = 0;
+    const hides = (k, z) => { zb[k] = z; ib[k] = now; }, clear = (k, z) => { glassHits.push(k, z, now); };
+    for (now = 0; now < count; now++) if (project(now * 9)) raster(Q, W, H, zb, see && !see[now] ? clear : hides);
+    for (let k = 0; k < W * H; k++) if (ib[k] >= 0) { seen[ib[k]] = 1; px[ib[k]]++; }
+    if (f) for (let t = 0; t < count; t++) if (px[t]) { area[t] = Math.max(area[t], px[t] * res * res / facing(t, f)); px[t] = 0; }
     // (the see-through ones in front of what's nearest)
     for (let i = 0; i < glassHits.length; i += 3) if (glassHits[i + 1] <= zb[glassHits[i]] + 1e-4) seen[glassHits[i + 2]] = 1;
   };
@@ -178,31 +199,36 @@ export function visible(tris, count, opts) {
     const l = Math.hypot(...d), f = d.map(x => x / l);
     const upv = Math.abs(f[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     const r = norm(cross(upv, f)), u = cross(f, r);
-    draw((x, y, z) => {
-      const px = x - mid[0], py = y - mid[1], pz = z - mid[2];
-      return [(px * r[0] + py * r[1] + pz * r[2] + rad) / res, (px * u[0] + py * u[1] + pz * u[2] + rad) / res, px * f[0] + py * f[1] + pz * f[2]];
-    }, size, size);
+    draw(o => {
+      for (let k = 0; k < 9; k += 3) {
+        const px = tris[o + k] - mid[0], py = tris[o + k + 1] - mid[1], pz = tris[o + k + 2] - mid[2];
+        Q[k] = (px * r[0] + py * r[1] + pz * r[2] + rad) / res; Q[k + 1] = (px * u[0] + py * u[1] + pz * u[2] + rad) / res; Q[k + 2] = px * f[0] + py * f[1] + pz * f[2];
+      }
+      return true;
+    }, size, size, f);
   }
   const E = 900;
   for (const e of eyes) {
     for (const f of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
       const upv = Math.abs(f[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
       const r = norm(cross(upv, f)), u = cross(f, r);
-      draw((x, y, z) => {
-        const px = x - e[0], py = y - e[1], pz = z - e[2];
-        const dz = px * f[0] + py * f[1] + pz * f[2];
-        if (dz < 0.02) return null;
-        return [((px * r[0] + py * r[1] + pz * r[2]) / dz + 1.05) * E / 2.1, ((px * u[0] + py * u[1] + pz * u[2]) / dz + 1.05) * E / 2.1, dz];
+      draw(o => {
+        for (let k = 0; k < 9; k += 3) {
+          const px = tris[o + k] - e[0], py = tris[o + k + 1] - e[1], pz = tris[o + k + 2] - e[2], dz = px * f[0] + py * f[1] + pz * f[2];
+          if (dz < 0.02) return false;
+          Q[k] = ((px * r[0] + py * r[1] + pz * r[2]) / dz + 1.05) * E / 2.1; Q[k + 1] = ((px * u[0] + py * u[1] + pz * u[2]) / dz + 1.05) * E / 2.1; Q[k + 2] = dz;
+        }
+        return true;
       }, E, E);
     }
   }
-  return seen;
+  return { seen, area };
 }
 
 function directions(below) {
   const out = [];
-  for (let a = 0; a < 16; a++) for (const el of below ? [-0.5, -0.2, 0.05, 0.35, 0.7, 1.2] : [0.05, 0.35, 0.7, 1.2]) {
-    const ang = (a / 16) * Math.PI * 2 + (el > 0.6 ? 0.2 : 0);
+  for (let a = 0; a < 12; a++) for (const el of below ? [-0.4, -0.1, 0.15, 0.45, 0.95] : [0.05, 0.4, 0.9]) {
+    const ang = ((a + (el === 0.45 || el === -0.1 ? 0.5 : 0)) / 12) * Math.PI * 2;
     out.push([Math.sin(ang) * Math.cos(el), -Math.sin(el), Math.cos(ang) * Math.cos(el)]);
   }
   out.push([0, -1, 0]);
@@ -210,27 +236,29 @@ function directions(below) {
   return out;
 }
 
-function raster(A, B, C, W, H, f) {
-  const minx = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))), maxx = Math.min(W - 1, Math.ceil(Math.max(A[0], B[0], C[0])));
-  const miny = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))), maxy = Math.min(H - 1, Math.ceil(Math.max(A[1], B[1], C[1])));
+/** draw a triangle (x, y, depth of each corner) into a z-buffer: `f(pixel, depth)` for each it covers that's nearer than what's there */
+function raster(q, W, H, zb, f) {
+  const ax = q[0], ay = q[1], az = q[2], bx = q[3], by = q[4], bz = q[5], cx = q[6], cy = q[7], cz = q[8];
+  const minx = Math.max(0, Math.floor(Math.min(ax, bx, cx))), maxx = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx)));
+  const miny = Math.max(0, Math.floor(Math.min(ay, by, cy))), maxy = Math.min(H - 1, Math.ceil(Math.max(ay, by, cy)));
   if (minx > maxx || miny > maxy) return;
-  const den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
-  if (Math.abs(den) < 1e-12) {
-    // (edge on: its corners' pixels, so thin parts still count)
-    for (const P of [A, B, C]) { const x = Math.round(P[0]), y = Math.round(P[1]); if (x >= 0 && y >= 0 && x < W && y < H) f(y * W + x, P[2]); }
-    return;
-  }
+  const spot = (X, Y, z) => { const x = Math.round(X), y = Math.round(Y); if (x >= 0 && y >= 0 && x < W && y < H && z < zb[y * W + x]) f(y * W + x, z); };
+  const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+  // (edge on: its corners' pixels, so thin parts still count)
+  if (Math.abs(den) < 1e-12) { spot(ax, ay, az); spot(bx, by, bz); spot(cx, cy, cz); return; }
+  const w0x = (by - cy) / den, w0y = (cx - bx) / den, w1x = (cy - ay) / den, w1y = (ax - cx) / den;
   let any = false;
-  for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++) {
-    const px = x + 0.5, py = y + 0.5;
-    const w0 = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / den;
-    const w1 = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / den;
-    const w2 = 1 - w0 - w1;
-    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-    any = true;
-    f(y * W + x, w0 * A[2] + w1 * B[2] + w2 * C[2]);
+  for (let y = miny; y <= maxy; y++) {
+    let w0 = w0x * (minx + 0.5 - cx) + w0y * (y + 0.5 - cy), w1 = w1x * (minx + 0.5 - cx) + w1y * (y + 0.5 - cy), k = y * W + minx, in_ = false;
+    for (let x = minx; x <= maxx; x++, k++, w0 += w0x, w1 += w1x) {
+      const w2 = 1 - w0 - w1;
+      if (w0 < 0 || w1 < 0 || w2 < 0) { if (in_) break; continue; }
+      in_ = any = true;
+      const z = w0 * az + w1 * bz + w2 * cz;
+      if (z < zb[k]) f(k, z);
+    }
   }
-  if (!any) { const x = Math.round((A[0] + B[0] + C[0]) / 3), y = Math.round((A[1] + B[1] + C[1]) / 3); if (x >= 0 && y >= 0 && x < W && y < H) f(y * W + x, (A[2] + B[2] + C[2]) / 3); }
+  if (!any) spot((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3);
 }
 
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

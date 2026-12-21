@@ -9,7 +9,7 @@
 // one build (build.mjs) makes both.
 
 import { lampColour } from "./cars.mjs";
-import { boundsOf } from "./lib.mjs";
+import { boundsOf, weldIds } from "./lib.mjs";
 
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
@@ -24,14 +24,24 @@ export const NAMES = {
   lamp: /light|lamp|emiss|faro|scheinwerfer|fanale|(^|[^a-z])led([^a-z]|$)|drl|indicator|blinker|turn.?signal|lbucket/i,
   tyre: /tyre|tire|rubber|reifen|pneu|neum|llanta_goma|side_tire/i,
   rim: /\brim|rims\b|_rim|rim_|wheel|felge|jante|cerchio|rueda|disk|disc|rotor|brake|break|calip+er|hub|lug/i,
-  paint: /car.?paint|carpaint|paint|body.?color|bodycolor|lack|pintura|peinture|vernice|coloured_material/i,
-  interior: /interior|int_|_int\b|cabin|seat|leather|cuero|dash|carpet|fabric|alcantara|stitch|costura|seatb|headliner|console|steering|wood|display|screen|hvac|speaker|floor|int\b/i,
-  hidden: /engine|motor|chassis|suspension|exhaust|escape|underbody|undercarriage|frame_?rail|driveshaft|axle|diff/i,
+  paint: /car.?paint|carpaint|paint|body.?color|bodycolor|lack|pintura|peinture|vernice/i,
+  interior: /interior|cabin|seat|leather|cuero|dash|carpet|fabric|alcantara|stitch|costura|seatb|headliner|console|steering|wood|display|screen|hvac|speaker|floor/i,
+  hidden: /engine|motor|chassis|suspension|exhaust|escape|underbody|undercarriage|frame_?rail|driveshaft|axle|differential/i,
   steer: /steer|volante|lenkrad|lenk|volant|sw_|steering/i,
   door: /door|puerta|porta|tuer|tür|portiere|portiere|dvere/i,
   front: /front|_f\b|\bf_|frente|vorn|avant|anteriore|delanter/i,
   left: /left|_l\b|\bl_|_lf\b|_fl\b|izq|links|gauche|sinistr/i,
 };
+
+/** a name's words, lower case ("Black_Paint" → black, paint; "RaptorINT_cloth" → raptor, int, cloth) */
+export const wordsOf = s => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").split(/[^A-Za-z]+/).filter(Boolean).map(w => w.toLowerCase());
+
+/** a material named by nobody ("phong4SG1", "lambert2"): its node's name says what it is, if anything does */
+const UNNAMED = /phong\d*(SG)?\d*$|lambert\d*|blinn\d*|initialShading/i;
+export const nameOf = tag => { const [node, mat = ""] = tag.split("|"); return UNNAMED.test(mat) ? `${node.split("/").pop().replace(/[^/]*lod\dM_/, "M_")} ${mat}` : mat; };
+
+/** is a material the cabin's, by its name? ("int" only as a word of its own: "paint" and "tint" end in it too) */
+export const isInterior = mat => NAMES.interior.test(mat) || wordsOf(mat).includes("int");
 
 // ---- loose pieces -----------------------------------------------------------------------------------
 
@@ -43,9 +53,7 @@ export function pieces(prims) {
   const out = [];
   prims.forEach((p, pi) => {
     const n = p.P.length / 3;
-    const key = i => `${Math.round(p.P[i * 3] * 1e5)},${Math.round(p.P[i * 3 + 1] * 1e5)},${Math.round(p.P[i * 3 + 2] * 1e5)}`;
-    const weld = new Map(), id = new Int32Array(n);
-    for (let i = 0; i < n; i++) { const k = key(i); let j = weld.get(k); if (j === undefined) weld.set(k, j = i); id[i] = j; }
+    const id = weldIds(p.P, 1e5);
     const up = Int32Array.from({ length: n }, (_, i) => i);
     const find = i => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
     for (let t = 0; t < p.I.length; t += 3) {
@@ -146,6 +154,65 @@ export function wheelsIn(comps, H) {
     return d > H * 0.18 && d < H * 0.75 && s[2] / d > 0.8 && s[2] / d < 1.25 && s[0] < d * 0.85 && c.lo[1] < H * 0.06 && c.tris.length >= 24;
   });
   return groupWheels(round, 2, 0, boundsOfComps(comps));
+}
+
+/**
+ * All of each wheel's loose pieces (`wheels`' `parts`, filled in): what's inside its cylinder and goes
+ * round with it. A tyre or a rim made of one round piece is found by wheelsIn; a rim of separate
+ * spokes, wheel nuts or a tread of separate blocks by there being several alike round the axle. What's
+ * in there but doesn't turn (a brake caliper, a knuckle) is given back as `still`.
+ */
+export function wheelPieces(prims, comps, wheels) {
+  const still = new Set();
+  // (the materials that are the wheels' alone: most of their faces in one wheel or another)
+  const share = new Map();
+  for (const c of comps) {
+    const m = mid(c), e = share.get(prims[c.prim].material) ?? share.set(prims[c.prim].material, [0, 0]).get(prims[c.prim].material);
+    e[0] += c.tris.length;
+    if (wheels.some(w => Math.hypot(m[1] - w.c[1], m[2] - w.c[2]) < w.r * 1.05 && Math.abs(m[0] - w.c[0]) < 0.3)) e[1] += c.tris.length;
+  }
+  const theirs = new Set([...share].filter(([m, [all, at]]) => m && at > all * 0.8 && wheels.some(w => w.parts.some(c => prims[c.prim].material === m))).map(([m]) => m));
+  for (const w of wheels) {
+    // (the tyre: the round pieces about as big across as the biggest: often its two walls apart, its tread between)
+    const most = Math.max(...w.parts.map(c => size(c)[1])), walls = w.parts.filter(c => size(c)[1] > most * 0.93), r = most / 2;
+    const tyre = { lo: [0, 1, 2].map(a => Math.min(...walls.map(c => c.lo[a]))), hi: [0, 1, 2].map(a => Math.max(...walls.map(c => c.hi[a]))) }, axle = mid(tyre);
+    const inner = w.side > 0 ? tyre.lo[0] - 0.03 : -tyre.hi[0] - 0.03, outer = (w.side > 0 ? tyre.hi[0] : -tyre.lo[0]) + 0.08;
+    const have = new Set(w.parts), inside = [];
+    for (const c of comps) {
+      if (have.has(c) || Math.abs(mid(c)[2] - axle[2]) > r * 1.1 || Math.abs(mid(c)[1] - axle[1]) > r * 1.1) continue;
+      const x0 = w.side > 0 ? c.lo[0] : -c.hi[0], x1 = w.side > 0 ? c.hi[0] : -c.lo[0];
+      if (x0 < inner || x1 > outer) continue;
+      const p = prims[c.prim];
+      let far = 0;
+      for (const t of c.tris) for (let k = 0; k < 3; k++) { const i = p.I[t + k] * 3; far = Math.max(far, Math.hypot(p.P[i + 1] - axle[1], p.P[i + 2] - axle[2])); }
+      if (far < r * (theirs.has(p.material) ? 1.15 : 1.1)) inside.push({ c, far, m: mid(c) });
+    }
+    const off = m => Math.hypot(m[1] - axle[1], m[2] - axle[2]);
+    const mine = new Set(inside.filter(e => off(e.m) < r * 0.12 || theirs.has(prims[e.c.prim].material)).map(e => e.c));
+    // (the ones off the axle: with others like them all round it, by how many triangles they have, then by how far out they are)
+    for (const key of [e => `${prims[e.c.prim].mat.name}|${e.c.tris.length}`, e => `${prims[e.c.prim].mat.name}|${Math.round(off(e.m) / 0.02)}`]) {
+      const sets = new Map();
+      for (const e of inside) if (!mine.has(e.c)) (sets.get(key(e)) ?? sets.set(key(e), []).get(key(e))).push(e);
+      for (const set of sets.values()) {
+        const m = [0, 1, 2].map(a => set.reduce((s, e) => s + e.m[a], 0) / set.length);
+        if (set.length >= 3 && off(m) < r * 0.2) for (const e of set) mine.add(e.c);
+      }
+    }
+    // (and the odd ones out of a primitive that's nearly all the wheel's: a rim's loose insert; not a brake's)
+    for (const p of new Set(inside.map(e => prims[e.c.prim]))) {
+      if (/cal+iper|bra?ea?k/i.test(`${p.node.split("/").pop()} ${p.mat.name}`)) continue;
+      const set = inside.filter(e => prims[e.c.prim] === p), sum = l => l.reduce((a, e) => a + e.c.tris.length, 0);
+      if (sum(set.filter(e => mine.has(e.c))) > sum(set) * 0.6) for (const e of set) mine.add(e.c);
+    }
+    // (and little ones out in the rim's face: a valve, a cap's emblem)
+    for (const e of inside) if (!mine.has(e.c) && Math.max(...size(e.c)) < 0.07 && Math.abs(e.m[0]) > Math.abs(axle[0])) mine.add(e.c);
+    for (const e of inside) if (mine.has(e.c)) w.parts.push(e.c); else still.add(e.c);
+    for (const c of w.parts) for (let a = 1; a < 3; a++) { w.lo[a] = Math.min(w.lo[a], c.lo[a]); w.hi[a] = Math.max(w.hi[a], c.hi[a]); }
+    // (its width the tyre's; its radius to the tread's blocks)
+    w.lo[0] = tyre.lo[0]; w.hi[0] = tyre.hi[0];
+    w.c = mid(w); w.r = (w.hi[1] - w.lo[1]) / 2;
+  }
+  return still;
 }
 
 function boundsOfComps(comps) {
@@ -283,40 +350,60 @@ export function doorBox(box, wheels, steer) {
  * ("paint", "glass", "lamp", "tyre", "rim", "interior", "hidden", "trim", "chrome", …; null: taken out).
  * `paintMat` is the name of the material that's the paint (named so, or the biggest coloured one outside).
  */
-export function autoRole(tag, p, paintMat) {
-  const [node, mat = ""] = tag.split("|");
+export function autoRole(tag, p, paintMat, scale = 1) {
+  const [node, own = ""] = tag.split("|"), mat = nameOf(tag);
   const both = `${node} ${mat}`;
-  if (NAMES.badge.test(mat) || /badge|logo|emblem|lettering/i.test(node)) return null;
+  if (isBadge(tag, p, scale)) return null;
+  // (wholly clear: a game's lamps' glow, lit by switching to another material)
+  if (p?.mat?.alpha === "BLEND" && p.mat.base[3] < 0.02) return null;
   if (NAMES.plate.test(mat) || /licen[cs]e.?plate|licenseplate|number.?plate/i.test(node)) return null;
-  if (NAMES.hidden.test(mat) && !NAMES.interior.test(mat)) return "hidden";
+  if (NAMES.hidden.test(mat) && !isInterior(mat) && own !== paintMat) return "hidden";
   if (NAMES.tyre.test(mat)) return "tyre";
-  if (mat === paintMat || NAMES.paint.test(mat) && !/trim|black|plastic/i.test(mat)) return "paint";
+  if (own === paintMat || own === mat && NAMES.paint.test(mat) && !/trim|black|plastic/i.test(mat)) return "paint";
   if (NAMES.lampGlass.test(both) || /light|lamp|faro/i.test(both) && NAMES.glass.test(both)) return p?.mat?.alpha === "BLEND" && lum(p.mat.base) > 0.5 && !/red|orange|amber/i.test(both) ? "lens-clear" : "lamp";
   if (NAMES.glass.test(mat) && !/surr|frame|mirror|opaque/i.test(mat)) return "glass";
-  if (p?.mat?.alpha === "BLEND" && p.mat.base[3] < 0.6 && !NAMES.interior.test(mat)) return "glass";
+  if (p?.mat?.alpha === "BLEND" && p.mat.base[3] < 0.6 && !isInterior(mat)) return "glass";
   if (NAMES.lamp.test(mat) || /emiss/i.test(mat)) return "lamp";
   if (/mirror/i.test(mat) && /glass|opaque|mirror$/i.test(mat)) return "mirror";
-  if (NAMES.interior.test(mat)) return "interior";
+  if (isInterior(mat)) return "interior";
   // (chrome is grey: a bright metallic colour is a second paint, a two-tone's other half)
   if (p?.mat?.metal > 0.6 && lum(p.mat.base) > 0.3 && grey(p.mat.base)) return "chrome";
   return "auto";
 }
 
+/** the largest a badge's loose piece is (a letter, an emblem, a plaque), m */
+const BADGE = 0.3;
+
+/**
+ * Is a primitive a maker's badge or lettering? By its material (one named a badge's: its decals and
+ * plaques), or, where only its node is called one, by what it is: a sheet of see-through printed
+ * decals, or loose pieces none of them bigger than a letter or an emblem, not of the body's paint,
+ * its glass or a lamp. (A node's name alone says little: exporters name a whole tailgate after the
+ * first of its materials, "…_M_Badge", and a bumper "…__logobump" after a picture on it.)
+ */
+export function isBadge(tag, p, scale = 1) {
+  const [node, mat = ""] = tag.split("|");
+  if (NAMES.badge.test(mat)) return true;
+  if (!/badge|logo|emblem|lettering/i.test(node) || !p?.P) return false;
+  if (/paint(?!.*(trim|black|plastic))/i.test(mat) || NAMES.glass.test(mat) || NAMES.lamp.test(mat) || NAMES.hidden.test(mat)) return false;
+  if (p.mat.alpha === "BLEND") return !!p.mat.baseTex;
+  return pieces([p]).every(c => Math.max(...size(c)) * scale < BADGE);
+}
+
 /** a colour with little hue in it */
 const grey = c => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) < 0.15 * Math.max(c[0], c[1], c[2], 0.01);
 
-/** the material that's the paint: one named so, else the one covering most of the outside that's coloured (not near-black, not see-through) */
+/** the material that's the paint: of the ones named so the biggest, else the one covering most of the outside that's coloured (not near-black, not see-through) */
 export function findPaint(prims) {
-  const named = prims.find(p => NAMES.paint.test(p.mat.name) && !/trim|black|plastic/i.test(p.mat.name));
-  if (named) return named.mat.name;
-  const area = new Map();
+  const area = new Map(), named = new Map();
   for (const p of prims) {
-    const m = p.mat;
-    if (m.alpha === "BLEND" || lum(m.base) < 0.04 || NAMES.interior.test(m.name) || NAMES.glass.test(m.name) || NAMES.tyre.test(m.name)) continue;
+    const m = p.mat, name = nameOf(`${p.node}|${m.name}`);
+    if (NAMES.paint.test(name) && !/trim|black|plastic|normal/i.test(name)) { named.set(m.name, (named.get(m.name) ?? 0) + triArea(p)); continue; }
+    if (m.alpha === "BLEND" || lum(m.base) < 0.04 || isInterior(name) || NAMES.hidden.test(name) || NAMES.glass.test(name) || NAMES.tyre.test(name)) continue;
     area.set(m.name, (area.get(m.name) ?? 0) + triArea(p));
   }
   let best = null, ba = 0;
-  for (const [k, a] of area) if (a > ba) { ba = a; best = k; }
+  for (const [k, a] of named.size ? named : area) if (a > ba) { ba = a; best = k; }
   return best;
 }
 
@@ -330,29 +417,38 @@ function triArea(p) {
   return s;
 }
 
+const srgb = c => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+
 /**
  * A lamp face's kind, by its colour where it is in its pictures (or its material's colour) and
- * where it is on the car: the headlamps and running lights at the front (white), the tail lamps
- * (red), reversing lamps (white at the back), indicators (amber), the housings (dark).
+ * where it is on the car (`H` high, `L` long): at the nose the headlamps (white) and the indicators
+ * (amber, or red: nothing at the front shines red), at the back the tail lamps (red), the high stop
+ * lamp, the reversing lamps (white) and the indicators; on the mirrors and along the sides the
+ * repeaters; anything else (a camera's glass, a roof lamp, a cabin lamp) not a lamp the game lights.
  */
-export function autoLamp({ role, c, e, b, mat, tag }, H) {
+export function autoLamp({ role, c, e, b, mat, tag }, H, L) {
   if (role !== "lamp") return role === "lens-clear" ? "glass" : role;
-  const base = mat.base;
+  // (pictures are kept as they look, a material's own colour as light: made alike first)
+  const base = mat.base.map(x => srgb(Math.min(1, x)));
   let col = e && Math.max(e[0], e[1], e[2]) > 0.2 ? lampColour(e) : null;
   if (!col && b) col = lampColour([b[0] * base[0], b[1] * base[1], b[2] * base[2]]);
   if (!col) col = lampColour(base.slice(0, 3));
   if (/red/i.test(tag)) col = "red";
   if (/orange|amber/i.test(tag)) col = "amber";
-  const side = c[0] > 0 ? "indL" : "indR";
+  const side = c[0] > 0 ? "indL" : "indR", dark = mat.alpha === "BLEND" ? "glass" : "housing", nose = c[2] > L / 2 - 1.05, tail = c[2] < 1.05 - L / 2;
   if (col === "amber") return side;
-  if (c[2] > 0) {
-    if (col === "red") return "redlens";
-    if (col === "white") return c[1] > H * 0.3 ? "head" : "drl";
-    return mat.alpha === "BLEND" ? "glass" : "housing";
+  if (nose) {
+    if (col === "red") return side;
+    if (col === "white") return c[1] > H * 0.3 ? "head" : "lens";
+    return dark;
   }
-  if (col === "red") return "tail";
-  if (col === "white") return "reverse";
-  return mat.alpha === "BLEND" ? "glass" : "housing";
+  if (c[2] < 0 && Math.abs(c[0]) < 0.55 && c[1] > H * 0.62 && col === "red") return "brake";
+  if (tail) {
+    if (col === "red") return "tail";
+    if (col === "white") return "reverse";
+    return dark;
+  }
+  return col === "red" ? "reflector" : col === "white" ? "lens" : dark;
 }
 
 /**
