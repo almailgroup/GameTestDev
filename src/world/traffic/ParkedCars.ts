@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
 import { carLods, kindOrNull, type CarLods } from "./vehicles";
 import { addCarInstances, carMaterial } from "./carMaterial";
+import { parkedPlate, PlateBatch, type PlateNo } from "./plates";
 import { WHEEL_DETAIL, WheelBatch } from "./wheels";
 import { GroundShade } from "./groundShade";
 import { settle, type Stance, type StandAt } from "./stance";
@@ -49,6 +50,8 @@ export class ParkedCars {
   /** the drawn ground's height by a point (null: not there yet), to stand them on it; and how each one near stands */
   standAt: StandAt | null = null;
   private readonly stances = new WeakMap<CarSpot, Stance>();
+  private readonly plates: PlateBatch;
+  private readonly numbers = new WeakMap<CarSpot, PlateNo>();
   private readonly seen: Seen[] = [];
   private readonly pool: Seen[] = [];
   private readonly shownOf = new Map<THREE.Object3D, boolean>();
@@ -59,6 +62,7 @@ export class ParkedCars {
   constructor(private readonly scene: THREE.Scene, readonly options: ParkedOptions = { range: 420, nearMax: 12 }) {
     this.wheels = new WheelBatch(scene, "parked");
     this.shade = new GroundShade(scene, 64);
+    this.plates = new PlateBatch(scene, "parked");
   }
 
   /** a model's look (made the first time it's wanted, once its model has loaded, then shared); null until then */
@@ -185,6 +189,7 @@ export class ParkedCars {
     }
     this.wheels.begin();
     this.shade.begin();
+    this.plates.begin(_eye);
     let tris = 0, fitted = 0;
     const m = this.mats;
     for (const o of seen) {
@@ -207,6 +212,8 @@ export class ParkedCars {
       const p = s.paint ? this.colour(s.paint) : o.look.lods.paint, pa = f.paint.array;
       if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; } else pa[i * 4 + 3] = 1;
       tris += (f.mesh.geometry.index?.count ?? 0) / 3;
+      // (its number: a wreck up on blocks has lost its plates)
+      if (!s.bare) this.plates.add(m, 0, o.look.lods.plates[Math.min(o.lod, o.look.lods.plates.length - 1)]!, this.number(s), 0);
       // its wheels: in full close by, plain ones further off, none far away
       // (each stopped with its spokes somewhere else)
       const spin = ((s.x * 7.13 + s.z * 3.71) % 6.2832 + 6.2832) % 6.2832;
@@ -218,6 +225,7 @@ export class ParkedCars {
     }
     this.wheels.end();
     this.shade.end();
+    this.plates.end();
     let draws = 0;
     for (const f of this.fleets.values()) {
       if (f.n || f.mesh.count) {
@@ -236,6 +244,13 @@ export class ParkedCars {
     this.stats.draws = draws;
   }
 
+  /** a spot's car's number (its own as long as it stands there) */
+  private number(s: CarSpot): PlateNo {
+    let p = this.numbers.get(s);
+    if (!p) this.numbers.set(s, p = parkedPlate(s.x, s.z, kindOrNull(s.kind)!.category));
+    return p;
+  }
+
   /** every parked vehicle written down (for tools) */
   get spots(): readonly CarSpot[] {
     return CAR_SPOTS.list;
@@ -251,6 +266,7 @@ export class ParkedCars {
     this.fleets.clear();
     this.wheels.dispose();
     this.shade.dispose();
+    this.plates.dispose();
   }
 }
 

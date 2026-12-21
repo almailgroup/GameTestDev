@@ -244,6 +244,8 @@ describe("the traffic", () => {
       if (m.name.includes("wheels")) { if (!m.name.includes("caliper")) wheels += m.count; continue; }
       // (and one mesh for the dark under them all)
       if (m.name === "car ground shadow") { shades++; expect(m.count).toBeLessThanOrEqual(t.count); continue; }
+      // (their number plates: one mesh for them all, tests/plates.test.ts)
+      if (m.name === "traffic plates") continue;
       expect(m.castShadow).toBe(true);
       drawn += m.count;
     }
