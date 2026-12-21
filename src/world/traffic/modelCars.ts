@@ -1,128 +1,144 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { CarMesh, PART, type LampSpot, type Look, type Part, type V3 } from "./carMesh";
-import type { CyberMade } from "./cybertruck";
-import type { WheelSpot } from "./wheels";
+import { ENV } from "../env/shared";
+import { MODELS, catalogModel, type CatalogModel } from "./catalog";
+import { CarMesh, PART, type LampSpot, type Part, type V3 } from "./carMesh";
+import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
+import { WHEEL_DETAIL, type WheelSpot } from "./wheels";
 
 /**
- * The full-size SUVs made from real models (public/assets/vehicles/<name>.glb, built by
- * tools/build-model-cars.mjs from Ddiaz Design's models on Sketchfab, CC BY-NC-SA 4.0: see
- * CREDITS.md there): a full-size SUV in the Land Cruiser 300's style, a luxury one in the QX80's,
- * a hybrid one in the LX700h's. The makers' badges and lettering were taken out when they were built.
+ * The vehicles' models (catalog.ts lists them; tools/build-model-cars.mjs builds them from their
+ * Sketchfab models: public/assets/vehicles/CREDITS.md). Each has, in the vehicle frame (front +z,
+ * +x its left, the tyres on y = 0):
  *
- * Each file holds, in the vehicle frame (front +z, +x its left, the tyres on y = 0), already
- * coloured by corner and told face by face what each is (paint, glass, chrome, the cabin, the
- * lamps: carMesh.ts's PART, for the car material):
+ * - `<id>.lods.glb`, for the traffic and the car parks: three bodies of its outside, near
+ *   (about 30,000 triangles), middling (10,000) and far (3,000), coloured by corner and told face by
+ *   face what each is (paint, glass, chrome, the lamps: carMesh.ts's PART, for the car material),
+ *   and in its scene's extras where its wheels are and their size. Small and quick: these are
+ *   loaded first, every one, and a model's car isn't in the traffic or parked until its file's in;
+ * - `<id>.glb` (a phone's: `<id>.phone.glb`, fewer triangles and smaller pictures), for driving it
+ *   and the few close by: its own materials and pictures, the glass see-through, the whole cabin;
+ *   the body (`near.body`), the driver's door (`near.door`, where it is on the car; none if the
+ *   model's isn't a piece of its own), the steering wheel (`near.steer`, in its own frame: its rim
+ *   in x-y, +z its column, towards the driver) and one wheel (`near.wheel`, the front left, in its
+ *   own frame: the axle along x, outside +x). Loaded when one's wanted close by (and, on a desktop,
+ *   one after another once the traffic's are in).
  *
- * - `near.body`: the body with its cabin (what's seen, from outside and from the seats), its
- *   lamps as their own faces (headlamps, running lights, tail lamps, reversing lamps, indicators);
- * - `near.door`: the driver's door (front left), the model's own, where it is on the car;
- * - `near.steer`: the steering wheel in its own frame (its rim in x-y, +z its column, towards the driver);
- * - `near.wheel`: one wheel (the front left) in its own frame (its axle along x, outside +x);
- * - `mid.body`, `far.body`: cheaper bodies, outside only, for further off;
- * - in its scene's extras: its size, where the four wheels are, a wheel's size, the steering
- *   wheel's middle, tilt and radius, the door's bounds.
- *
- * This makes the driveable rig's parts (vehicleRig.ts: the same as the Cybertruck's) and the
- * traffic's and car parks' shapes from them. Until a car's file has loaded it has no rig and is
- * drawn as the plain 4×4 (vehicles.ts).
+ * The Cybertruck is its own (cybertruck.ts): it has no cabin of its own, so one's built inside it.
  */
 
-export const MODEL_CARS = ["lc300", "qx80", "lx700h"] as const;
-export type ModelCarName = (typeof MODEL_CARS)[number];
-
-export function isModelCar(name: string): name is ModelCarName {
-  return (MODEL_CARS as readonly string[]).includes(name);
-}
-
-/** a piece of a model: plain arrays in the vehicle frame (or the piece's own) */
+/** a piece of a model: plain arrays in the vehicle frame */
 export interface Piece { pos: Float32Array; nor: Float32Array; col: Uint8Array; fx: Uint8Array; part: Uint8Array; idx: Uint32Array }
 
-export const PIECES = ["near.body", "near.door", "near.steer", "near.wheel", "mid.body", "far.body"] as const;
-export type PieceName = (typeof PIECES)[number];
+export const LOD_PIECES = ["lod.body", "mid.body", "far.body"] as const;
+export type LodPiece = (typeof LOD_PIECES)[number];
 
-/** what the build tool measured (the scene's extras) */
+/** what the build tool measured (each file's scene's extras) */
 export interface ModelInfo {
-  title: string; author: string; source: string; licence: string; scale: number;
+  scale: number;
   size: { length: number; width: number; height: number };
   wheels: { x: number; y: number; z: number }[];
   wheel: { radius: number; width: number; outside: number; inside: number };
-  steer: { at: V3; tilt: number; radius: number };
-  door: { lo: V3; hi: V3 };
+  steer: { at: V3; tilt: number; radius: number; own: boolean };
+  door: { lo: V3; hi: V3 } | null;
   triangles: Record<string, number>;
 }
 
-export interface ModelSource { name: ModelCarName; pieces: Record<PieceName, Piece>; info: ModelInfo }
+/** a model's traffic file, read */
+export interface ModelSource { id: string; pieces: Record<LodPiece, Piece>; info: ModelInfo }
 
-/**
- * Where things are in each (measured off the models): the driver's hip and heels (y, z: x is the
- * steering wheel's), the outside door handle (z, y), how far the door opens, the number plates'
- * heights (front, back), and the paints of its variants (null: the model's own white).
- */
-interface Fit { hip: [number, number]; feet: [number, number]; handle: [number, number]; swing: number; plates: [number, number]; paints: (string | null)[] }
-export const FIT: Record<ModelCarName, Fit> = {
-  // (the VX.R's pearl white, its silver and its black; white is most of Kuwait's)
-  lc300: { hip: [0.92, -0.04], feet: [0.68, 0.78], handle: [-0.08, 1.16], swing: 66, plates: [0.55, 1.0], paints: [null, null, "#a9adb1", "#16181b"] },
-  // (the QX80-style one's own white twice, black and grey; the LX700h-style one white, its model's
-  // own bronze-grey, black and silver)
-  qx80: { hip: [0.9, 0.08], feet: [0.64, 0.92], handle: [0.15, 1.16], swing: 64, plates: [0.444, 1.071], paints: [null, null, "#1a1c20", "#6b6e70"] },
-  lx700h: { hip: [0.84, -0.14], feet: [0.62, 0.72], handle: [-0.01, 1.08], swing: 64, plates: [0.696, 0.88], paints: ["#ecebe6", null, "#1b1c1f", "#8c8f93"] },
-};
-
-const sources = new Map<ModelCarName, ModelSource>();
-const loading = new Map<ModelCarName, Promise<boolean>>();
-/** the ones whose loading has finished (well or not) */
-const settled = new Set<ModelCarName>();
+const sources = new Map<string, ModelSource>();
+const loading = new Map<string, Promise<boolean>>();
+const settled = new Set<string>();
 let wanted = false;
-const madeOf = new Map<ModelCarName, CyberMade>();
-const lodsOf = new Map<ModelCarName, ModelLods>();
+const lodsOf = new Map<string, ModelLods>();
 
-/** A car's loaded model, or null (not loaded yet, or it failed). */
-export function modelCarSource(name: ModelCarName): ModelSource | null {
-  return sources.get(name) ?? null;
+const url = (file: string) => `${import.meta.env.BASE_URL}assets/vehicles/${file}`;
+
+function loader(): GLTFLoader {
+  const l = new GLTFLoader();
+  l.setMeshoptDecoder(MeshoptDecoder);
+  return l;
 }
 
-/** Use this model (tests: one read from the file; null to forget it). */
-export function setModelCarSource(name: ModelCarName, s: ModelSource | null): void {
-  if (s) sources.set(name, s); else sources.delete(name);
-  madeOf.delete(name);
-  lodsOf.delete(name);
+/** A model's traffic file, read (null: not loaded yet, or it failed). */
+export function modelSource(id: string): ModelSource | null {
+  return sources.get(id) ?? null;
 }
 
-/** Load a car's model (once; later calls get the same promise). Resolves true once it's ready. */
-export function loadModelCar(name: ModelCarName, url = `${import.meta.env.BASE_URL}assets/vehicles/${name}.glb`): Promise<boolean> {
-  let p = loading.get(name);
+/** Use this model (tests: one read from its file; null to forget it). */
+export function setModelSource(id: string, s: ModelSource | null): void {
+  if (s) sources.set(id, s); else sources.delete(id);
+  lodsOf.delete(id);
+}
+
+/** Is a model's car ready to be drawn (its traffic file in: the Cybertruck's own file)? */
+export function modelReady(id: string): boolean {
+  const m = catalogModel(id);
+  if (!m) return false;
+  return m.format === "cyber" ? !!cyberSource() : sources.has(id);
+}
+
+/** Is a model's file still on its way (loading started, not finished)? (Places that park one wait for it.) */
+export function modelPending(id: string): boolean {
+  const m = catalogModel(id);
+  if (!m) return false;
+  if (m.format === "cyber") return wanted && !cyberSettled;
+  return wanted && !settled.has(id);
+}
+
+/** Is any model still on its way? */
+export function modelsPending(): boolean {
+  return MODELS.some(m => modelPending(m.id));
+}
+
+let cyberSettled = false;
+
+/** Load a model's traffic file (once; later calls get the same promise). Resolves true once it's ready. */
+export function loadModel(id: string): Promise<boolean> {
+  let p = loading.get(id);
   if (p) return p;
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  p = loader.loadAsync(url).then(g => { setModelCarSource(name, modelFromScene(name, g.scene)); settled.add(name); return true; }, e => {
-    console.warn(`no ${name} model: it stays a plain 4×4`, e);
-    settled.add(name);
+  const m = catalogModel(id);
+  if (!m) return Promise.resolve(false);
+  if (m.format === "cyber") p = loadCybertruck(url(m.file)).finally(() => { cyberSettled = true; });
+  else p = loader().loadAsync(url(m.lods ?? m.file)).then(g => { setModelSource(id, lodsFromScene(id, g.scene)); settled.add(id); return true; }, e => {
+    console.warn(`no ${id} model: it isn't in the traffic`, e);
+    settled.add(id);
     return false;
   });
-  loading.set(name, p);
+  loading.set(id, p);
   return p;
 }
 
-/** Load every one of them (main.ts: one after another, so the first is ready soonest). */
-export async function loadModelCars(): Promise<void> {
+/**
+ * Load every model: the traffic's files, a few at a time (each a few hundred KB); resolves once
+ * they're in. Then, on a desktop, the near ones one after another (on a phone only when one's
+ * wanted close by). (Use `modelsLoaded`: this once.)
+ */
+async function loadModels(): Promise<void> {
   wanted = true;
-  for (const n of MODEL_CARS) await loadModelCar(n);
+  // (the most common first)
+  const order = [...MODELS].sort((a, b) => b.weight - a.weight);
+  const queue = [...order];
+  await Promise.all([0, 1, 2].map(async () => { for (let m = queue.shift(); m; m = queue.shift()) await loadModel(m.id); }));
+  // (resolved here: the near ones load on behind)
+  if (!onPhone()) void (async () => { for (const m of order) if (m.format === "model") await loadNear(m.id); })();
 }
 
-/** Is a car's model still on its way (loadModelCars called, its file not in yet)? (Places that park one wait for it.) */
-export function modelCarPending(name: ModelCarName): boolean {
-  return wanted && !settled.has(name);
+let all: Promise<void> | null = null;
+/** Every model's traffic file loading (once): resolves once they're in (or failed). */
+export function modelsLoaded(): Promise<void> {
+  return (all ??= loadModels());
 }
 
-/** A loaded scene's pieces (each mesh named for its piece), in their frames, as plain arrays. */
-export function modelFromScene(name: ModelCarName, scene: THREE.Object3D): ModelSource {
+/** A loaded traffic file's pieces, as plain arrays. */
+export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
   scene.updateMatrixWorld(true);
-  const pieces: Partial<Record<PieceName, Piece>> = {};
+  const pieces: Partial<Record<LodPiece, Piece>> = {};
   const nm = new THREE.Matrix3(), v = new THREE.Vector3();
-  // (three's loader takes the dots out of the names: "near.body" is "nearbody")
-  const byName = new Map<string, PieceName>(PIECES.map(p => [p.replace(".", ""), p]));
+  // (three's loader takes the dots out of the names: "lod.body" is "lodbody")
+  const byName = new Map<string, LodPiece>(LOD_PIECES.map(p => [p.replace(".", ""), p]));
   scene.traverse(o => {
     const m = o as THREE.Mesh, piece = m.isMesh ? byName.get(m.name.replace(".", "")) : undefined;
     if (!piece) return;
@@ -138,36 +154,31 @@ export function modelFromScene(name: ModelCarName, scene: THREE.Object3D): Model
       col[i * 3] = Math.round(c.getX(i) * 255); col[i * 3 + 1] = Math.round(c.getY(i) * 255); col[i * 3 + 2] = Math.round(c.getZ(i) * 255);
       fx[i * 2] = f.getX(i); fx[i * 2 + 1] = f.getY(i); part[i] = f.getZ(i);
     }
-    const idx = Uint32Array.from(g.index!.array as ArrayLike<number>);
-    pieces[piece] = { pos, nor, col, fx, part, idx };
+    pieces[piece] = { pos, nor, col, fx, part, idx: Uint32Array.from(g.index!.array as ArrayLike<number>) };
   });
-  const missing = PIECES.filter(r => !pieces[r]);
-  if (missing.length) throw new Error(`the ${name} model has no ${missing.join(", ")}`);
-  return { name, pieces: pieces as Record<PieceName, Piece>, info: scene.userData as ModelInfo };
+  const missing = LOD_PIECES.filter(r => !pieces[r]);
+  if (missing.length) throw new Error(`the ${id} model has no ${missing.join(", ")}`);
+  return { id, pieces: pieces as Record<LodPiece, Piece>, info: scene.userData as ModelInfo };
 }
 
-// ---- geometry -------------------------------------------------------------------------------------
+// ---- the traffic's shapes ---------------------------------------------------------------------------
 
-/** Pieces (each moved by `shift`, and only the faces `keep` lets through) and a CarMesh's faces as one geometry, glass in group 1 if `groups`. */
-function geometryOf(list: { p: Piece; shift?: V3; keep?: (part: number) => boolean }[], extra: CarMesh | null, groups: boolean): THREE.BufferGeometry {
+/** Pieces as one geometry for the car material (and a CarMesh's faces: the number plates). */
+function geometryOf(list: Piece[], extra: CarMesh | null): THREE.BufferGeometry {
   let nv = 0;
-  for (const { p } of list) nv += p.pos.length / 3;
+  for (const p of list) nv += p.pos.length / 3;
   const en = extra ? extra.pos.length / 3 : 0;
   nv += en;
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3), fx = new Uint8Array(nv * 2), part = new Uint8Array(nv);
-  const solid: number[] = [], glass: number[] = [];
+  const idx: number[] = [];
   let vo = 0;
-  for (const { p, shift, keep } of list) {
-    const n = p.pos.length / 3, s = shift ?? [0, 0, 0];
+  for (const p of list) {
+    const n = p.pos.length / 3;
     for (let i = 0; i < n; i++) {
-      for (let a = 0; a < 3; a++) { pos[(vo + i) * 3 + a] = p.pos[i * 3 + a]! + s[a]!; nor[(vo + i) * 3 + a] = Math.round(p.nor[i * 3 + a]! * 127); col[(vo + i) * 3 + a] = p.col[i * 3 + a]!; }
+      for (let a = 0; a < 3; a++) { pos[(vo + i) * 3 + a] = p.pos[i * 3 + a]!; nor[(vo + i) * 3 + a] = Math.round(p.nor[i * 3 + a]! * 127); col[(vo + i) * 3 + a] = p.col[i * 3 + a]!; }
       fx[(vo + i) * 2] = p.fx[i * 2]!; fx[(vo + i) * 2 + 1] = p.fx[i * 2 + 1]!; part[vo + i] = p.part[i]!;
     }
-    for (let t = 0; t < p.idx.length; t += 3) {
-      const a = p.idx[t]!, pt = p.part[a]!;
-      if (keep && !keep(pt)) continue;
-      (groups && pt === PART.GLASS ? glass : solid).push(a + vo, p.idx[t + 1]! + vo, p.idx[t + 2]! + vo);
-    }
+    for (let t = 0; t < p.idx.length; t++) idx.push(p.idx[t]! + vo);
     vo += n;
   }
   if (extra) {
@@ -175,7 +186,7 @@ function geometryOf(list: { p: Piece; shift?: V3; keep?: (part: number) => boole
       for (let a = 0; a < 3; a++) { pos[(vo + i) * 3 + a] = extra.pos[i * 3 + a]!; nor[(vo + i) * 3 + a] = Math.round(extra.nor[i * 3 + a]! * 127); col[(vo + i) * 3 + a] = Math.round(extra.col[i * 3 + a]! * 255); }
       fx[(vo + i) * 2] = Math.round(extra.fx[i * 2]! * 255); fx[(vo + i) * 2 + 1] = Math.round(extra.fx[i * 2 + 1]! * 255); part[vo + i] = extra.part[i]!;
     }
-    for (let t = 0; t < extra.idx.length; t += 3) (groups && extra.part[extra.idx[t]!] === PART.GLASS ? glass : solid).push(extra.idx[t]! + vo, extra.idx[t + 1]! + vo, extra.idx[t + 2]! + vo);
+    for (let t = 0; t < extra.idx.length; t++) idx.push(extra.idx[t]! + vo);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -183,27 +194,13 @@ function geometryOf(list: { p: Piece; shift?: V3; keep?: (part: number) => boole
   g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
   g.setAttribute("aFx", new THREE.BufferAttribute(fx, 2, true));
   g.setAttribute("aPart", new THREE.BufferAttribute(part, 1));
-  const idx = [...solid, ...glass];
   g.setIndex(new THREE.BufferAttribute(nv > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1));
-  if (groups) { g.addGroup(0, solid.length, 0); g.addGroup(solid.length, glass.length, 1); }
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
 }
 
-/** a piece's corners within `r` (in y and z) of (y, z): their x, outermost (or innermost with `inner`) */
-function sideX(p: Piece, y: number, z: number, r: number, inner = false, fallback = 0.9): number {
-  let best = inner ? Infinity : -Infinity;
-  for (let i = 0; i < p.pos.length; i += 3) {
-    if (Math.abs(p.pos[i + 1]! - y) > r || Math.abs(p.pos[i + 2]! - z) > r || p.pos[i]! < 0.3) continue;
-    best = inner ? Math.min(best, p.pos[i]!) : Math.max(best, p.pos[i]!);
-  }
-  return Number.isFinite(best) ? best : fallback;
-}
-
-/** the body's nose (1) or tail (−1) at height y round the middle: where its faces are furthest out along
- *  lines down the length at x = 0 and ±0.2 (a plate's width). Rays, not corners: a simplified tailgate is
- *  a few big faces with no corner near the middle, so the corners found there were the cabin's. */
+/** the body's nose (1) or tail (−1) at height y round the middle: where its faces are furthest out along lines down the length at x = 0 and ±0.2 (−Infinity·end: none there) */
 export function endZ(p: Piece, y: number, end: 1 | -1): number {
   let best = -Infinity;
   const P = p.pos, I = p.idx;
@@ -222,35 +219,14 @@ export function endZ(p: Piece, y: number, end: 1 | -1): number {
   return end * best;
 }
 
-const RUBBER = "#151618";
-
-/** The number plates, front and back: the game's own made-up ones (blank white, dark marks no one can read). */
-function plates(m: CarMesh, body: Piece, ys: [number, number], fine: boolean): void {
-  const hw = 0.26, hh = 0.058;
-  for (const [end, y] of [[1, ys[0]], [-1, ys[1]]] as const) {
-    const z = endZ(body, y, end) + end * 0.012;
-    m.rbox([0, y, z - end * 0.01], [hw + 0.012, hh + 0.012, 0.01], 0.008, { color: RUBBER }, { k: 1 });
-    m.zpanel(z + end * 0.002, end, 0, y, hw, hh, 0.008, { color: "#efeee8", gloss: 0.3 }, false, 1);
-    if (!fine) continue;
-    const zz = z + end * 0.004, at = (u: number) => end * u;
-    m.zpanel(zz, end, at(-hw + 0.05), y + 0.018, 0.035, 0.008, 0.002, { color: "#2a2c30" }, false, 0);
-    m.zpanel(zz, end, at(-hw + 0.05), y - 0.016, 0.03, 0.01, 0.002, { color: "#2a2c30" }, false, 0);
-    m.zpanel(zz, end, at(-hw + 0.105), y, 0.002, hh - 0.01, 0, { color: "#2a2c30" }, false, 0);
-    for (let i = 0; i < 5; i++) m.zpanel(zz, end, at(-hw + 0.16 + i * 0.07), y, 0.016, 0.03, 0.006, { color: "#3a3c40" }, false, 1);
-  }
-}
-
 /** The lamps' spots (for their halos and where the beams come from): each kind of lamp's faces on each side, their middle. */
-function lampSpots(pieces: Piece[]): LampSpot[] {
+export function lampSpots(tris: Iterable<{ a: V3; b: V3; c: V3; part: number }>): LampSpot[] {
   const sums = new Map<string, { s: V3; w: number; z: number; lo: number; hi: number }>();
   const kinds = new Set<number>([PART.HEAD, PART.TAIL, PART.BRAKE, PART.REVERSE, PART.IND_L, PART.IND_R]);
-  for (const p of pieces) for (let t = 0; t < p.idx.length; t += 3) {
-    const a = p.idx[t]!, b = p.idx[t + 1]!, c = p.idx[t + 2]!, pt = p.part[a]!;
+  for (const { a: A, b: B, c: C, part: pt } of tris) {
     if (!kinds.has(pt)) continue;
-    const P = (i: number): V3 => [p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!];
-    const A = P(a), B = P(b), C = P(c);
     const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
-    const area = Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2;
+    const area = Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
     const cx = (A[0] + B[0] + C[0]) / 3, cy = (A[1] + B[1] + C[1]) / 3, cz = (A[2] + B[2] + C[2]) / 3;
     // (the mirrors' repeaters apart from the front and back ones)
     const where = pt === PART.IND_L || pt === PART.IND_R ? (Math.abs(cz) < 1.5 ? "m" : cz > 0 ? "f" : "b") : "";
@@ -272,86 +248,296 @@ function lampSpots(pieces: Piece[]): LampSpot[] {
   return out;
 }
 
-// ---- the rig's parts ------------------------------------------------------------------------------
-
-/** The rig's parts (made the first time, from the loaded model), or null if it isn't loaded. */
-export function modelCarMade(name: ModelCarName): CyberMade | null {
-  const src = sources.get(name);
-  if (!src) return null;
-  let m = madeOf.get(name);
-  if (!m) madeOf.set(name, m = makeRigParts(src));
-  return m;
+function* pieceTris(p: Piece): Generator<{ a: V3; b: V3; c: V3; part: number }> {
+  const P = (i: number): V3 => [p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!];
+  for (let t = 0; t < p.idx.length; t += 3) yield { a: P(p.idx[t]!), b: P(p.idx[t + 1]!), c: P(p.idx[t + 2]!), part: p.part[p.idx[t]!]! };
 }
 
-function wheelSpots(info: ModelInfo): WheelSpot[] {
-  const r = info.wheel.radius;
+/** where a model's wheels go (front axle first, left before right), their size from the model */
+export function wheelSpots(info: ModelInfo): WheelSpot[] {
+  const r = info.wheel.radius, front = Math.max(...info.wheels.map(w => w.z));
   const sorted = [...info.wheels].sort((a, b) => b.z - a.z || b.x - a.x);
-  return sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > 0, style: "alloy", side: w.x > 0 ? 1 : -1, shade: 1 }));
+  return sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > front - 0.3, style: "alloy", side: w.x > 0 ? 1 : -1, shade: 1 }));
 }
 
-function makeRigParts(src: ModelSource): CyberMade {
-  const fit = FIT[src.name], info = src.info, P = src.pieces;
-  const body = P["near.body"], door = P["near.door"];
-  // the door's hinge: at its front edge, just inside its skin, low down
-  const dz = info.door.hi[2], hingeY = (info.door.lo[1] + info.door.hi[1]) / 2;
-  const hinge: V3 = [sideX(door, hingeY - 0.2, dz - 0.06, 0.08) - 0.03, 0, dz - 0.02];
-  const [hz, hy] = fit.handle;
-  const handleOut: V3 = [sideX(door, hy, hz, 0.05) + 0.03, hy, hz];
-  const yIn = fit.hip[0] + 0.33, zIn = hinge[2] - 0.3;
-  const handleIn: V3 = [sideX(door, yIn, zIn, 0.06, true, hinge[0] - 0.12) - 0.02, yIn, zIn];
-  const standAt: V3 = [handleOut[0] + 0.55, 0, hinge[2] - 0.15];
-  const extra = new CarMesh();
-  plates(extra, body, fit.plates, true);
-  const lamps = lampSpots([body, door]);
-  const st = info.steer;
-  const x = st.at[0];
-  const tris = (body.idx.length + door.idx.length) / 3 + extra.triCount;
-  const r = st.radius;
-  return {
-    body: geometryOf([{ p: body }], extra, true),
-    door: geometryOf([{ p: door, shift: [-hinge[0], 0, -hinge[2]] }], null, true),
-    steer: geometryOf([{ p: P["near.steer"] }], null, false),
-    wheel: geometryOf([{ p: P["near.wheel"] }], null, false),
-    lamps, hinge, handleOut, handleIn, standAt,
-    wheelAt: [st.at[0], st.at[1], st.at[2]], r, tilt: st.tilt, rimRadius: () => r,
-    // (a hydraulic rack: about 1.3 turns each way)
-    lock: THREE.MathUtils.degToRad(470),
-    hip: [x, fit.hip[0], fit.hip[1]], feet: [x, fit.feet[0], fit.feet[1]],
-    swing: THREE.MathUtils.degToRad(fit.swing), spots: wheelSpots(info), tris,
-  };
-}
-
-// ---- the traffic's and car parks' shapes ------------------------------------------------------------
-
-/** A loaded car's shapes for the traffic: near (the outside of the rig's body and door), middling, far; its wheels and lamps. */
+/** A model's shapes for the traffic and car parks: near, middling, far (the car material's); its wheels and lamps. */
 export interface ModelLods { geometries: THREE.BufferGeometry[]; wheels: WheelSpot[]; lamps: LampSpot[] }
 
-export function modelCarLods(name: ModelCarName): ModelLods | null {
-  const src = sources.get(name);
-  if (!src) return null;
-  let l = lodsOf.get(name);
+/** A model's shapes (made the first time, from its loaded file), or null if it isn't loaded. */
+export function modelLods(id: string): ModelLods | null {
+  let l = lodsOf.get(id);
   if (l) return l;
-  const P = src.pieces, fit = FIT[name];
-  const outside = (pt: number) => pt !== PART.INTERIOR;
-  const near = new CarMesh(), plain = new CarMesh();
-  plates(near, P["near.body"], fit.plates, true);
-  plates(plain, P["near.body"], fit.plates, false);
+  const m = catalogModel(id);
+  if (m?.format === "cyber") {
+    // (the Cybertruck's model is a few thousand triangles: the same near and far)
+    const c = cyberMade();
+    if (!c) return null;
+    l = { geometries: [c.body, c.body, c.body], wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps };
+    lodsOf.set(id, l);
+    return l;
+  }
+  const src = sources.get(id);
+  if (!src) return null;
+  const P = src.pieces, near = new CarMesh(), plain = new CarMesh();
+  const ys = plateHeights(src);
+  plates(near, P["lod.body"], ys, true);
+  plates(plain, P["mid.body"], ys, false);
   l = {
-    geometries: [
-      geometryOf([{ p: P["near.body"], keep: outside }, { p: P["near.door"], keep: outside }], near, false),
-      geometryOf([{ p: P["mid.body"] }], plain, false),
-      geometryOf([{ p: P["far.body"] }], null, false),
-    ],
-    wheels: wheelSpots(src.info), lamps: lampSpots([P["near.body"], P["near.door"]]),
+    geometries: [geometryOf([P["lod.body"]], near), geometryOf([P["mid.body"]], plain), geometryOf([P["far.body"]], null)],
+    wheels: wheelSpots(src.info), lamps: lampSpots(pieceTris(P["lod.body"])),
   };
-  lodsOf.set(name, l);
+  lodsOf.set(id, l);
   return l;
 }
 
-/** The paint a car's variant is (null: the model's own). */
-export function modelCarPaint(name: ModelCarName, variant: number): string | null {
-  const p = FIT[name].paints;
-  return p[variant % p.length] ?? null;
+// ---- number plates ---------------------------------------------------------------------------------
+
+const RUBBER = "#151618";
+
+/** where the plates go: front and back, in the middle of the bumpers (a little over the wheels' middles: under the lamps) */
+function plateHeights(src: ModelSource): [number, number] {
+  const r = src.info.wheel.radius, h = src.info.size.height;
+  return [r * 1.25 + 0.02 * h, Math.min(r * 2.4, r * 1.6 + 0.15 * h)];
 }
 
-export type { Look };
+/** The number plates, front and back: the game's own made-up ones (blank white, dark marks no one can read). */
+function plates(m: CarMesh, body: Piece, ys: [number, number], fine: boolean): void {
+  const hw = 0.26, hh = 0.058;
+  for (const [end, y] of [[1, ys[0]], [-1, ys[1]]] as const) {
+    const z0 = endZ(body, y, end);
+    if (!Number.isFinite(z0)) continue;
+    const z = z0 + end * 0.012;
+    m.rbox([0, y, z - end * 0.01], [hw + 0.012, hh + 0.012, 0.01], 0.008, { color: RUBBER }, { k: 1 });
+    m.zpanel(z + end * 0.002, end, 0, y, hw, hh, 0.008, { color: "#efeee8", gloss: 0.3 }, false, 1);
+    if (!fine) continue;
+    const zz = z + end * 0.004, at = (u: number) => end * u;
+    m.zpanel(zz, end, at(-hw + 0.05), y + 0.018, 0.035, 0.008, 0.002, { color: "#2a2c30" }, false, 0);
+    m.zpanel(zz, end, at(-hw + 0.05), y - 0.016, 0.03, 0.01, 0.002, { color: "#2a2c30" }, false, 0);
+    m.zpanel(zz, end, at(-hw + 0.105), y, 0.002, hh - 0.01, 0, { color: "#2a2c30" }, false, 0);
+    for (let i = 0; i < 5; i++) m.zpanel(zz, end, at(-hw + 0.16 + i * 0.07), y, 0.016, 0.03, 0.006, { color: "#3a3c40" }, false, 1);
+  }
+}
+
+// ---- the near pieces: the model's own materials ---------------------------------------------------
+
+const onPhone = () => WHEEL_DETAIL.nearMax < 10;
+
+/** a model's near file, read: its pieces as three.js objects (their materials made ready), and what's measured */
+export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo }
+
+const nears = new Map<string, NearSource>();
+const nearLoading = new Map<string, Promise<boolean>>();
+
+/** A model's near file, if it's in. */
+export function nearSource(id: string): NearSource | null {
+  return nears.get(id) ?? null;
+}
+
+/** Load a model's near file (once; a phone's on a phone). */
+export function loadNear(id: string): Promise<boolean> {
+  let p = nearLoading.get(id);
+  if (p) return p;
+  const m = catalogModel(id);
+  if (!m || m.format !== "model") return Promise.resolve(false);
+  const file = onPhone() && m.phone ? m.phone : m.file;
+  p = loader().loadAsync(url(file)).then(g => { nears.set(id, nearFromScene(id, g.scene)); madeOf.delete(id); return true; }, e => {
+    console.warn(`no near ${id} model`, e);
+    return false;
+  });
+  nearLoading.set(id, p);
+  return p;
+}
+
+/** the reflections' sky: overhead blue, the haze at the horizon, the ground (equirectangular; the renderer makes it a prefiltered map) */
+let envTex: THREE.DataTexture | null = null;
+export function carEnvMap(): THREE.Texture {
+  if (envTex) return envTex;
+  const W = 64, H = 32, d = new Uint8Array(W * H * 4);
+  const sky = new THREE.Color("#5b8fcf"), haze = new THREE.Color("#dfe6ec"), ground = new THREE.Color("#6a5f4e"), c = new THREE.Color();
+  for (let y = 0; y < H; y++) {
+    const up = 1 - (y + 0.5) / H * 2;
+    if (up > 0) c.copy(haze).lerp(sky, Math.pow(up, 0.55)); else c.copy(haze).multiplyScalar(0.6).lerp(ground, Math.min(1, -up * 4));
+    // (the sun's glare low in the east: a highlight for chrome to catch)
+    for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4, sun = up > 0.15 && up < 0.5 && Math.abs(x - W * 0.3) < 3 ? 1.5 : 1;
+      d[o] = Math.min(255, c.r * 255 * sun); d[o + 1] = Math.min(255, c.g * 255 * sun); d[o + 2] = Math.min(255, c.b * 255 * sun); d[o + 3] = 255;
+    }
+  }
+  envTex = new THREE.DataTexture(d, W, H);
+  envTex.mapping = THREE.EquirectangularReflectionMapping;
+  envTex.colorSpace = THREE.SRGBColorSpace;
+  envTex.magFilter = envTex.minFilter = THREE.LinearFilter;
+  envTex.flipY = true;
+  envTex.needsUpdate = true;
+  return envTex;
+}
+
+/** how bright the reflections are now (dim at night) */
+export function envLevel(): number {
+  return 1 - 0.85 * Math.min(1, ENV.night.value);
+}
+
+/** the lamps a material lights (its extras' `lamp`, the build tool's) */
+export type LampKind = "head" | "drl" | "tail" | "brake" | "reverse" | "indL" | "indR";
+const LAMP_KINDS = new Set<string>(["head", "drl", "tail", "brake", "reverse", "indL", "indR"]);
+const LAMP_PART: Record<LampKind, Part> = { head: PART.HEAD, drl: PART.DRL, tail: PART.TAIL, brake: PART.BRAKE, reverse: PART.REVERSE, indL: PART.IND_L, indR: PART.IND_R };
+
+/** The near file's pieces, their materials made ready: reflections, the glass see-through, the lamps told what they are. */
+export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
+  // (each piece in a group of its own in the vehicle frame: the node's own place and scale are the
+  // file's quantisation's, kept inside it, so the rig can move and turn the piece as it likes)
+  const find = (name: string) => {
+    const n = scene.getObjectByName(name.replace(".", "")) ?? scene.getObjectByName(name);
+    if (!n) return null;
+    const g = new THREE.Group();
+    g.name = name;
+    g.add(n);
+    return g;
+  };
+  const env = carEnvMap();
+  const done = new Set<THREE.Material>();
+  scene.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = mesh.receiveShadow = true;
+    for (const mat of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
+      if (done.has(mat)) continue;
+      done.add(mat);
+      const role = mat.userData.role as string | undefined;
+      mat.envMap = env;
+      mat.envMapIntensity = 1;
+      if (role === "glass") {
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.envMapIntensity = 1.6;
+        mesh.castShadow = false;
+      }
+      if (role === "lamp" && LAMP_KINDS.has(mat.userData.lamp)) {
+        mat.userData.lampKind = mat.userData.lamp as LampKind;
+        if (!mat.emissiveMap) mat.emissive.set(0x000000);
+      }
+    }
+  });
+  const body = find("near.body"), wheel = find("near.wheel");
+  if (!body || !wheel) throw new Error(`the ${id} model has no near body or wheel`);
+  return { id, body, door: find("near.door"), steer: find("near.steer"), wheel, info: scene.userData as ModelInfo };
+}
+
+/** every triangle of an object's meshes (in the object's frame), each with its lamp's part (0 if not a lamp) */
+function* objectTris(root: THREE.Object3D): Generator<{ a: V3; b: V3; c: V3; part: number }> {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  const meshes: THREE.Mesh[] = [];
+  root.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  for (const mesh of meshes) {
+    m.multiplyMatrices(inv, mesh.matrixWorld);
+    const g = mesh.geometry, p = g.getAttribute("position"), I = g.index;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const groups = g.groups.length ? g.groups : [{ start: 0, count: I ? I.count : p.count, materialIndex: 0 }];
+    for (const gr of groups) {
+      const kind = mats[gr.materialIndex ?? 0]?.userData.lampKind as LampKind | undefined;
+      const part = kind ? LAMP_PART[kind] : 0;
+      const P = (i: number): V3 => { v.fromBufferAttribute(p, i).applyMatrix4(m); return [v.x, v.y, v.z]; };
+      for (let t = gr.start; t < gr.start + gr.count; t += 3) {
+        const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2;
+        yield { a: P(a), b: P(b), c: P(c), part };
+      }
+    }
+  }
+}
+
+/** an object's outermost (or innermost, `inner`) x within r (in y and z) of (y, z), on its +x side */
+function sideX(root: THREE.Object3D, y: number, z: number, r: number, inner = false, fallback = 0.9): number {
+  let best = inner ? Infinity : -Infinity;
+  for (const t of objectTris(root)) for (const q of [t.a, t.b, t.c]) {
+    if (Math.abs(q[1] - y) > r || Math.abs(q[2] - z) > r || q[0] < 0.3) continue;
+    best = inner ? Math.min(best, q[0]) : Math.max(best, q[0]);
+  }
+  return Number.isFinite(best) ? best : fallback;
+}
+
+// ---- the rig's parts --------------------------------------------------------------------------------
+
+/** What a rig (vehicleRig.ts) is made of: its parts, and where things are on it. */
+export interface ModelMade {
+  /** the body with its cabin; the door in its hinge's frame (null: none opens); the steering wheel in its own frame; one wheel in its own */
+  body: THREE.Object3D;
+  door: THREE.Object3D | null;
+  /** the model's own steering wheel, or null (one's drawn) */
+  steer: THREE.Object3D | null;
+  wheel: THREE.Object3D;
+  lamps: LampSpot[];
+  hinge: V3; handleOut: V3; handleIn: V3; standAt: V3;
+  wheelAt: V3; r: number; tilt: number;
+  lock: number;
+  hip: V3; feet: V3;
+  swing: number;
+  spots: WheelSpot[];
+  tris: number;
+}
+
+const madeOf = new Map<string, ModelMade>();
+
+/** A model's rig parts (made the first time, from its near file), or null if that isn't in (its loading started). */
+export function modelMade(id: string): ModelMade | null {
+  let m = madeOf.get(id);
+  if (m) return m;
+  const src = nears.get(id);
+  if (!src) { void loadNear(id); return null; }
+  madeOf.set(id, m = makeRigParts(src));
+  return m;
+}
+
+/**
+ * Where the driver sits, from the steering wheel (as real driving positions are, SAE J1100: the
+ * wheel's middle 0.3–0.35 m over the hip and half a metre ahead of it, the heels a quarter metre
+ * under the hip and a third of a metre past the wheel).
+ */
+export function seatFor(at: V3): { hip: V3; feet: V3 } {
+  const hipY = at[1] - 0.31, hipZ = at[2] - 0.52;
+  return { hip: [at[0], hipY, hipZ], feet: [at[0], hipY - 0.24, at[2] + 0.32] };
+}
+
+function makeRigParts(src: NearSource): ModelMade {
+  const info = src.info, st = info.steer;
+  const { hip, feet } = seatFor(st.at);
+  const tris = (o: THREE.Object3D | null) => { let n = 0; o?.traverse(x => { const g = (x as THREE.Mesh).geometry; if (g) n += (g.index ? g.index.count : g.getAttribute("position").count) / 3; }); return n; };
+  // the door's hinge: at its front edge, just inside its skin, half way up; its handle near its back edge at the belt
+  let hinge: V3 = [0.9, 0, 1], handleOut: V3 = [1, hip[1] + 0.24, 0], handleIn: V3 = [0.8, hip[1] + 0.33, 0.5], standAt: V3 = [1.6, 0, 0.8];
+  if (src.door && info.door) {
+    const d = info.door, dz = d.hi[2], midY = (d.lo[1] + d.hi[1]) / 2;
+    hinge = [sideX(src.door, midY - 0.2, dz - 0.06, 0.08, false, d.hi[0]) - 0.03, 0, dz - 0.02];
+    const hy = hip[1] + 0.24, hz = Math.max(d.lo[2] + 0.16, Math.min(hip[2], dz - 0.5));
+    handleOut = [sideX(src.door, hy, hz, 0.05, false, d.hi[0]) + 0.03, hy, hz];
+    const yIn = hip[1] + 0.33, zIn = hinge[2] - 0.3;
+    handleIn = [sideX(src.door, yIn, zIn, 0.06, true, hinge[0] - 0.12) - 0.02, yIn, zIn];
+    standAt = [handleOut[0] + 0.55, 0, hinge[2] - 0.15];
+  } else {
+    // (no door that opens: they stand by the front of the cabin and climb in)
+    const x = info.size.width / 2;
+    handleOut = [x, hip[1] + 0.24, hip[2] + 0.3];
+    standAt = [x + 0.45, 0, hip[2] + 0.2];
+  }
+  let door: THREE.Object3D | null = null;
+  if (src.door && info.door) {
+    door = src.door.clone();
+    door.position.set(-hinge[0], 0, -hinge[2]);
+  }
+  return {
+    body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel,
+    lamps: lampSpots([...objectTris(src.body), ...(src.door ? objectTris(src.door) : [])]),
+    hinge, handleOut, handleIn, standAt,
+    wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
+    // (a hydraulic rack: about 1.3 turns each way)
+    lock: THREE.MathUtils.degToRad(470),
+    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(info), tris: tris(src.body) + tris(src.door),
+  };
+}
+
+/** for tests: a near source as if loaded */
+export function setNearSource(id: string, s: NearSource | null): void {
+  if (s) nears.set(id, s); else nears.delete(id);
+  madeOf.delete(id);
+}
+
+export type { CatalogModel };

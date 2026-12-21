@@ -61,17 +61,14 @@ function bays(k: Kit, x: number, z: number, n: number, bw: number, len: number, 
 /**
  * Cars in a row of bays (as `bays` paints them: n along x, bw wide, centred on x, z), nose to +z
  * (`nose` 1) or −z, about `full` of them taken: the kinds and looks of the city's parking (mostly
- * white 4×4s, then saloons, pickups and vans), drawn as the traffic's own (see `parked`). `skip`: a
+ * SUVs, then saloons, pickups and vans), drawn as the traffic's own (see `parked`). `skip`: a
  * bay left for something else.
  */
 function parkIn(k: Kit, x: number, z: number, n: number, bw: number, nose: 1 | -1, full: number, r: Rnd, skip = -1): void {
   for (let i = 0; i < n; i++) {
     if (r() > full || i === skip) continue;
-    // (some of the 4×4s full-size SUVs in the Land Cruiser 300's style: mostly white, as Kuwait's are)
-    const q = r(), kind = q < 0.07 ? "lc300" : q < 0.48 ? "suv" : q < 0.74 ? "sedan" : q < 0.92 ? "pickup" : "van";
-    const v = r() < 0.55 ? 0 : Math.floor(r() * (kind === "sedan" ? 5 : kind === "van" ? 3 : 6));
-    const variant = kind === "lc300" ? Math.min(v, 3) : v;
-    k.place(x + (i - (n - 1) / 2) * bw + (r() - 0.5) * 0.25, 0, z + (r() - 0.5) * 0.3, (nose > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06, () => parked(k, kind, variant));
+    // (the city's car park mix: catalog.ts's PARKED "car", picked by where each is)
+    k.place(x + (i - (n - 1) / 2) * bw + (r() - 0.5) * 0.25, 0, z + (r() - 0.5) * 0.3, (nose > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06, () => parked(k, "car"));
   }
 }
 

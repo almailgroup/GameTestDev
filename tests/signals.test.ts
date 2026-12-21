@@ -1,9 +1,13 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { Traffic, type Seen } from "../src/world/traffic/Traffic";
 import type { Road } from "../src/world/traffic/roads";
 import { splitAtJunctions } from "../src/world/traffic/roadnet";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle } from "../src/world/traffic/signals";
+import { useModelCars } from "./helpers/modelCars";
+
+// (the traffic is the catalog's vehicles: their models read as the game reads them)
+beforeAll(() => useModelCars(), 60_000);
 
 const DT = 1 / 30;
 

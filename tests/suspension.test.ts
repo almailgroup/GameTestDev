@@ -49,9 +49,6 @@ describe("the suspension model", () => {
     expect(leaf.kind).toBe("leaf");
     // (it sticks: most of its friction there already at a slow 2 cm/s)
     expect(damperForce(leaf, 0.02, leaf.droop) - leaf.bumpZeta * leaf.critical * 0.02).toBeGreaterThan(0.7 * f);
-    // long-travel bypass shocks: harder deep in their stroke
-    const buggy = driveSpec("buggy").suspension.front;
-    expect(damperForce(buggy, 1, buggy.droop + buggy.bump)).toBeGreaterThan(damperForce(buggy, 1, buggy.droop) * 2);
   });
 
   it("a corner: the suspension and the tyre in series, holding up the static load where it should", () => {
@@ -85,7 +82,7 @@ describe("the suspension model", () => {
 });
 
 // the measured road tests (and their numbers before this suspension: docs/suspension/before.json)
-const CASES: [string, number][] = [["suv", 0], ["suv", 1], ["pickup", 0], ["pickup", 1], ["sedan", 0], ["taxi", 0], ["buggy", 0], ["quad", 0]];
+const CASES: [string, number][] = [["suv", 0], ["pickup", 0], ["sedan", 0], ["taxi", 0]];
 const measured: Record<string, SuspensionTest> = {};
 const DOCS = new URL("../docs/suspension", import.meta.url).pathname;
 
@@ -124,12 +121,6 @@ describe("the suspension on the test track, against real ones", () => {
       // standing: still, asleep
       expect(s.restSpeed).toBeLessThan(1e-3);
       expect(s.sleeps).toBe(true);
-      // the long-travel buggy soaks up what the others feel: a bump at 60 and a landing from half a metre with travel to spare
-      if (name === "buggy") {
-        expect(s.bump60.travel).toBeLessThan(0.45);
-        expect(s.landing.travel).toBeLessThan(0.85);
-        expect(s.landing.g).toBeLessThan(3.5);
-      }
     }, 120000);
   }
 

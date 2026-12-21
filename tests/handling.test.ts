@@ -10,13 +10,9 @@ import { describeHandling, measure } from "./helpers/handling";
 // [name, variant, 0–100 km/h in (s), top speed (km/h)]
 const CASES: [string, number, [number, number] | null, [number, number]][] = [
   ["suv", 0, [6.5, 10], [165, 200]],
-  ["suv", 1, [7, 11], [155, 195]],
   ["pickup", 0, [6.5, 10.5], [160, 195]],
-  ["pickup", 1, [9, 13], [140, 170]],
   ["sedan", 0, [7, 10.5], [180, 215]],
   ["taxi", 0, [7, 10.5], [180, 215]],
-  ["buggy", 0, [4, 7], [110, 140]],
-  ["quad", 0, null, [75, 100]],
   // (the electric one: 0–60 mph in 4.1 s; limited to 180)
   ["cybertruck", 0, [3.9, 5.2], [170, 190]],
   // (the full-size SUVs from real models: the Land Cruiser 300's 0–100 km/h in about 6.7 s, the

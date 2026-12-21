@@ -31,8 +31,7 @@ import { createSkyTools } from "../../playground/ui/skytools";
 import { FogSetting } from "../env/fogSetting";
 import { createSoundTools } from "../../playground/ui/soundtools";
 import { Drive } from "../../playground/drive/Drive";
-import { loadCybertruck } from "../traffic/cybertruck";
-import { loadModelCars } from "../traffic/modelCars";
+import { modelsLoaded } from "../traffic/modelCars";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
@@ -60,6 +59,7 @@ import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
 import { RealInfra } from "./infra/RealInfra";
+import { BayCars } from "./bayCars";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
@@ -289,9 +289,11 @@ export async function startReal(s: Shared): Promise<void> {
   const infra = !source.fixture && params.get("infra") !== "0"
     ? new RealInfra({ scene, physics: world, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
     : null;
+  // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
+  const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
-  // (the full-size SUVs made from real models: in the traffic, parked about, and by the start)
-  void loadModelCars();
+  // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
+  void modelsLoaded();
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   /** what the life costs a frame, ms (smoothed; `max` the worst lately) */
   const lifeMs = { traffic: 0, people: 0, crowd: 0, tiles: 0, max: 0, peak: { traffic: 0, cabs: 0, people: 0, tiles: 0, parked: 0, crowd: 0 } };
@@ -355,7 +357,6 @@ export async function startReal(s: Shared): Promise<void> {
   phone.ui.hour = () => env.timeOfDay;
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
-  void loadCybertruck();
 
   // the stats of the streaming, in the corner
   const readout = document.createElement("div");
@@ -430,8 +431,8 @@ export async function startReal(s: Shared): Promise<void> {
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
   traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
-  // a 4×4 beside you to start with
-  drive.summon("suv");
+  // an SUV beside you to start with (once the vehicles' models are in)
+  void modelsLoaded().then(() => drive.summon("suv"));
 
   // the Failaka ferry: a boat waiting at each end (Ras Salmiya, Failaka's pier), boarded at the pier's end (E, or Y)
   const piers = [...realSites.piers.values()];
@@ -477,7 +478,7 @@ export async function startReal(s: Shared): Promise<void> {
     places: PLACES,
     sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
-    roadside, bays: allBays(sites),
+    roadside, bays: allBays(sites), bayCars,
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
@@ -594,6 +595,7 @@ export async function startReal(s: Shared): Promise<void> {
     realSites.update({ x: focus.x, z: focus.z }, bodies, camera.position);
     sitesMs = performance.now() - ts;
     infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
+    bayCars.update(raw, focus.x, focus.z);
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)

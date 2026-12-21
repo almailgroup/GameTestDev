@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { cyberFromScene, cyberMade, cyberSource, HEAD_FROM, RIM, rimRadius, setCyberSource, type CyberSource } from "../src/world/traffic/cybertruck";
 import { buildRig, type VehicleRig } from "../src/world/traffic/vehicleRig";
-import { vehicleKind, vehicleParts } from "../src/world/traffic/vehicles";
+import { carLods, vehicleKind } from "../src/world/traffic/vehicles";
 import { PART } from "../src/world/traffic/carMesh";
 import { driveSpec } from "../src/engine/vehicle/specs";
 import { cabinOf } from "../src/playground/drive/DriverBody";
@@ -56,18 +56,18 @@ describe("the Cybertruck's model", () => {
     }
   });
 
-  it("until it has loaded there's no rig (the plain shape's drawn), and the plain shape is there all the same", () => {
+  it("until it has loaded there's no rig and nothing drawn (no stand-in); then its own shape and wheels", () => {
     setCyberSource(null);
     try {
       expect(cyberMade()).toBeNull();
       expect(() => buildRig(kind(), 0)).toThrow();
-      const p = vehicleParts(kind(), 0);
-      expect(p.wheels).toHaveLength(4);
-      expect(p.wheels.filter(w => w.front)).toHaveLength(2);
     } finally {
       setCyberSource(loaded);
     }
     expect(cyberSource()).toBe(loaded);
+    const p = carLods(kind(), 0)!;
+    expect(p.wheels).toHaveLength(4);
+    expect(p.wheels.filter(w => w.front)).toHaveLength(2);
   });
 });
 
@@ -224,7 +224,7 @@ describe("the Cybertruck as a rig", () => {
       expect(st.axis.y).toBeGreaterThan(0.3);
       expect(feet.z).toBeGreaterThan(hip.z + 0.6);
       expect(feet.y).toBeLessThan(hip.y - 0.15);
-      const parts = cabinOf(rig, "cybertruck"), cab = parts.cabin;
+      const parts = cabinOf(rig, "pickup"), cab = parts.cabin;
       expect(cab.style).toBe("door");
       // (a seated adult's head is about 0.85 m over the hip: 10 cm under the roof at least)
       expect(cab.roof - (hip.y + 0.85)).toBeGreaterThan(0.1);
@@ -237,7 +237,7 @@ describe("the Cybertruck as a rig", () => {
 
   it("gets its driver in by the door and out again, as the other cars do", () => {
     withRig(rig => {
-      const cab: Cabin = cabinOf(rig, "cybertruck").cabin;
+      const cab: Cabin = cabinOf(rig, "pickup").cabin;
       const s = approachSpot(cab);
       const into = boardingScript(cab, "in", ME, { at: [s.at[0] + 0.15, 0, s.at[1] - 0.1], yaw: s.yaw + 0.3 });
       expect(into.phases.map(p => p.name)).toEqual(["reach", "open", "step", "sit", "close", "grip"]);

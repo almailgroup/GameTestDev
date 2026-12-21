@@ -1,14 +1,13 @@
 import * as THREE from "three";
 import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
-import { carLods, vehicleKind, type CarLods } from "./vehicles";
+import { carLods, kindOrNull, type CarLods } from "./vehicles";
 import { addCarInstances, carMaterial } from "./carMaterial";
 import { WHEEL_DETAIL, WheelBatch } from "./wheels";
-import { isModelCar, modelCarSource } from "./modelCars";
 
 /**
- * Every still vehicle the builders parked (car parks, kerbside parking, carports, the camps' 4×4s
- * and quads, the farms' lorries: env/carSpots), drawn as the traffic draws its own: the same models
- * (carDesigns.ts), at the same levels of detail by distance (the nearest few in full, with full
+ * Every still vehicle the builders parked (car parks, kerbside parking, carports, the camps' 4×4s,
+ * the yards' lorries: env/carSpots), drawn as the traffic draws its own: the same models
+ * (catalog.ts; each once its model has loaded), at the same levels of detail by distance (the nearest few in full, with full
  * wheels: tyre, rim and brake disc; then the middling body with plain wheels; then the far shapes),
  * in the same material (paint, glass, chrome; their lamps off). One instanced mesh per shape and
  * level of detail, so the whole map's parked cars are a few dozen draw calls round the eye.
@@ -53,14 +52,13 @@ export class ParkedCars {
     this.wheels = new WheelBatch(scene, "parked");
   }
 
-  /** a kind's variant's look (made the first time it's wanted, then shared) */
+  /** a model's look (made the first time it's wanted, once its model has loaded, then shared); null until then */
   private look(s: CarSpot): Look | null {
-    // (a full-size SUV made from a real model: the plain 4×4 until its file is in, then the model)
-    const key = `${s.kind}/${s.variant}/${s.empty ? 0 : 1}${isModelCar(s.kind) && modelCarSource(s.kind) ? "/m" : ""}`;
+    const key = `${s.kind}/${s.variant}`;
     let l = this.looks.get(key);
     if (l) return l;
-    let lods: CarLods;
-    try { lods = carLods(vehicleKind(s.kind), s.variant, s.empty); } catch { return null; }
+    const kind = kindOrNull(s.kind), lods = kind ? carLods(kind, s.variant) : null;
+    if (!lods) return null;
     const b = lods.geometries[0]!.boundingSphere ?? (lods.geometries[0]!.computeBoundingSphere(), lods.geometries[0]!.boundingSphere!);
     l = { lods, radius: b.radius, mid: b.center.y };
     this.looks.set(key, l);

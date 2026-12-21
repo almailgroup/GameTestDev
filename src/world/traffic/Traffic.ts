@@ -26,7 +26,7 @@ import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhyth
  * to what's coming and swings round onto the other carriageway.
  *
  * They're drawn as one instanced mesh for each shape of each kind at each level of detail (the
- * nearest in full: carDesigns.ts; less and less further off), painted and lit per instance
+ * nearest in full: catalog.ts; less and less further off), painted and lit per instance
  * (carMaterial.ts): headlamps after dark or in a dust storm, the brake lamps easing on as the driver
  * brakes or holds it at a stop and off as they pull away, the indicators before a turn; at night a
  * halo round each lit lamp and the light thrown on the road under the nearest (carGlow.ts). Their
@@ -98,13 +98,6 @@ const U_SHARE = 0.1, U_LEAD = 4.5, U_SPEED = 4;
 const U_SEE = 95;
 /** which road's traffic goes first where two cross */
 const RANK: Record<Road["kind"], number> = { track: 0, street: 1, main: 2, highway: 3 };
-/** what drives on each kind of road (besides city or desert): no scooters or buggies on highways, no buses in side streets */
-const ALLOW: Record<Road["kind"], (k: VehicleKind) => boolean> = {
-  highway: k => k.name !== "scooter",
-  main: () => true,
-  street: k => k.name !== "bus",
-  track: k => k.name !== "bus",
-};
 
 /** a road as traffic sees it: its centre line measured out, and who's on it */
 class Path {
@@ -1083,7 +1076,7 @@ export class Traffic {
         const light = lightAt(st.signal.cycle, st.phase, this.clock);
         if (light !== "green") {
           // (too near to pull up when it changed, it goes through; and nothing waits for ever)
-          if (c.late > st.signal.patience || (light === "amber" ? d < c.v * c.v / (2 * EASY) : d + 0.3 < stop)) c.ran = st.signal;
+          if (c.late > st.signal.patience || (light === "amber" ? d + 0.3 < c.v * c.v / (2 * EASY) : d + 0.3 < stop)) c.ran = st.signal;
           else {
             brake = Math.min(brake, follow(c.v, d, 0, c, 0.6));
             room = Math.min(room, d);
@@ -1638,7 +1631,9 @@ export class Traffic {
     at = rnd() * cell.bw;
     let piece = cell.pieces[0]!;
     for (const q of cell.pieces) { piece = q; at -= q.w * this.bias[q.cls]!; if (at < 0) break; }
-    const p = piece.path, kind = pickVehicle(rnd(), p.road.kind === "track" ? "desert" : "city", ALLOW[p.road.kind]);
+    // (what drives on each kind of road: catalog.ts's MIX, from the models loaded so far)
+    const p = piece.path, kind = pickVehicle(rnd(), p.road.kind);
+    if (!kind) return false;
     const variant = pickVariant(kind, rnd()), s = piece.s0 + rnd() * (piece.s1 - piece.s0);
     const slow = kind.speed < 0.82 || kind.width < 1;
     const lane = slow ? p.lanes - 1 : Math.min(p.lanes - 1, Math.floor(rnd() * p.lanes));
@@ -1697,7 +1692,7 @@ export class Traffic {
     c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.late = 0; c.asked = 0;
     c.wait = 0; c.patience = patience; c.push = 0; c.stuck = 0;
     c.phase = phase; c.sway = 0.5 + keen * 0.35; c.filter = false;
-    c.kerb = kind.name === "bus"; c.stopIn = stopIn; c.halt = 0; c.dwell = 0;
+    c.kerb = kind.category === "bus"; c.stopIn = stopIn; c.halt = 0; c.dwell = 0;
     c.solid = -1;
     c.wreck = null; c.react = null; c.crashT = 0; c.knock = 0;
     p.cars.push(c);
@@ -1712,7 +1707,7 @@ export class Traffic {
     const key = VEHICLES.indexOf(kind) * 64 + variant;
     let l = this.looks.get(key);
     if (l) return l;
-    const lods = carLods(kind, variant);
+    const lods = carLods(kind, variant)!;
     // (its nose and tail, and how far apart its headlamps are, for the light they throw)
     let front = kind.length / 2, rear = -kind.length / 2, spread = kind.width * 0.7;
     const heads = lods.lamps.filter(s => s.part === PART_HEAD);

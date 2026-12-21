@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { driveSpec } from "../src/engine/vehicle/specs";
 import { Vehicle } from "../src/engine/vehicle/Vehicle";
@@ -8,6 +8,10 @@ import { Traffic, type CrashEvent } from "../src/world/traffic/Traffic";
 import type { Road } from "../src/world/traffic/roads";
 import { rng } from "../src/world/kit/Kit";
 import { crashInto, describeCrash, intoWall } from "./helpers/crash";
+import { useModelCars } from "./helpers/modelCars";
+
+// (the traffic is the catalog's vehicles: their models read as the game reads them)
+beforeAll(() => useModelCars(), 60_000);
 
 /**
  * Crashes (world/traffic/crash.ts): the traffic's cars and parked ones are bodies of their real

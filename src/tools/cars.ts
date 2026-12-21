@@ -6,21 +6,23 @@ import { carLods } from "../world/traffic/vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "../world/traffic/carMaterial";
 import { madeSize, wheelGeometry } from "../world/traffic/wheels";
 import { CarGlow } from "../world/traffic/carGlow";
-import { loadCybertruck } from "../world/traffic/cybertruck";
-import { isModelCar, loadModelCar, loadModelCars } from "../world/traffic/modelCars";
+import { loadModel, loadNear, modelsLoaded } from "../world/traffic/modelCars";
 
 /**
  * The vehicles, to look at while making them: `cars.html?kind=suv&v=0` one (`&lod=1` its middle
  * detail, `&rig=1` the driveable rig with its door `&door=0.8` open and wheel `&steer=2`);
  * `?all=1` a row of every kind; `&night=1`, `&brake=1`, `&head=1`, `&rev=1`, `&ind=1`;
  * `&az=40&el=20` turns the camera (degrees), `&zoom=1.5` moves it closer, `&dist=60` sets how far.
- * `kind=cybertruck&rig=1`: the one made from its model (loaded first); `kind=lc300` (`qx80`,
- * `lx700h`) the full-size SUVs made from models.
+ * `kind` is a catalog model's id (world/traffic/catalog.json: `kind=lc300`, `kind=cybertruck`);
+ * `&in=1` (with `rig=1`) looks from the driver's seat.
  */
 const q = new URLSearchParams(location.search);
-if (q.get("rig") && (q.get("kind") === "cybertruck" || q.get("all"))) await loadCybertruck();
-// (the full-size SUVs made from real models: loaded first, rig or not)
-{ const k = q.get("kind") ?? ""; if (isModelCar(k)) await loadModelCar(k); else if (q.get("all")) await loadModelCars(); }
+// (the models: loaded first, and for a rig its near file)
+{
+  const k = q.get("kind") ?? VEHICLES[0]!.name;
+  if (q.get("all")) await modelsLoaded(); else await loadModel(k);
+  if (q.get("rig")) for (const v of q.get("all") ? VEHICLES : [vehicleKind(k)]) await loadNear(v.name);
+}
 const num = (k: string, d: number) => Number(q.get(k) ?? d);
 const night = num("night", 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -65,6 +67,7 @@ function place(kindName: string, v: number, x: number, z: number): void {
     return;
   }
   const L = carLods(kind, v);
+  if (!L) return;
   const g = L.geometries[Math.min(lod, L.geometries.length - 1)]!.clone();
   const inst = addCarInstances(g, 1);
   inst.lamp.array.set([lamp.head, lamp.brake, lamp.reverse, lamp.indicator + 1]);
@@ -93,7 +96,7 @@ if (q.get("all")) {
     for (let v = 0; v < (q.get("variants") ? k.variants : 1); v++) { place(k.name, v, x + k.width / 2, 0); x += k.width + 1.2; }
   }
   group.position.x = -x / 2;
-} else place(q.get("kind") ?? "suv", num("v", 0), 0, 0);
+} else place(q.get("kind") ?? VEHICLES[0]!.name, num("v", 0), 0, 0);
 group.updateMatrixWorld(true);
 
 const box = new THREE.Box3().setFromObject(group);
@@ -128,6 +131,14 @@ const dist = q.get("dist") ? num("dist", 10) : (reach * 1.2 + 2) / num("zoom", 1
 const look = new THREE.Vector3(mid.x + num("lx", 0), mid.y * 0.8 + num("ly", 0), mid.z + num("lz", 0));
 camera.position.set(look.x + Math.sin(az) * Math.cos(el) * dist, look.y + Math.sin(el) * dist, look.z + Math.cos(az) * Math.cos(el) * dist);
 camera.lookAt(look);
+// (from the driver's seat: the eyes over the hip, looking ahead and a little down)
+if (q.get("in") && q.get("rig")) {
+  const kind = vehicleKind(q.get("kind") ?? VEHICLES[0]!.name), rig = buildRig(kind, 0);
+  const hip = rig.seat.hip;
+  camera.position.set(hip.x, hip.y + 0.72, hip.z + 0.12);
+  camera.lookAt(hip.x - num("lx", 0.25), hip.y + 0.55 + num("ly", 0), hip.z + 3);
+  rig.dispose();
+}
 glow.end();
 renderer.render(scene, camera);
 renderer.info.autoReset = true;

@@ -9,16 +9,16 @@ import {
 import { StaticProbe } from "../../engine/vehicle/probe";
 import { approachSpot, boardingScript, ease, JACK, jackScript, newSample, roomNeeded, seatedScript, type BoardScript, type Person, type Start, type V3 } from "../../engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
-import { driveSpec, type DriveableName, type DriveSpec } from "../../engine/vehicle/specs";
+import { driveSpec, isDriveable, type DriveableName, type DriveSpec } from "../../engine/vehicle/specs";
 import { Vehicle, type WheelPose } from "../../engine/vehicle/Vehicle";
 import { rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
-import { carLods, pickVariant, vehicleKind, vehicleParts, type VehicleKind } from "../../world/traffic/vehicles";
+import { carLods, pickVariant, vehicleKind, type VehicleKind } from "../../world/traffic/vehicles";
+import { MODELS, mixOf, pickModel, type Want } from "../../world/traffic/catalog";
 import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
-import { cyberMade, cyberSource } from "../../world/traffic/cybertruck";
-import { isModelCar, modelCarPending, modelCarSource, MODEL_CARS } from "../../world/traffic/modelCars";
+import { modelReady, modelsPending } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { ChaseCam } from "./ChaseCam";
@@ -31,7 +31,8 @@ import { CrashCar, HIT, impactKind } from "../../world/traffic/crash";
  * (the city's streets, the highways, the causeway, the desert) and get out of again.
  *
  * - Where they are: a few by where the player starts, a couple by each place on the test-spot list
- *   (the city's districts, the country's towns), and quads and buggies at the desert camps. Each
+ *   (the city's districts, the country's towns), and 4×4s and pickups at the desert camps (all from
+ *   the vehicle catalog: world/traffic/catalog.ts, by category). Each
  *   place's vehicles are parked the first time the player comes within reach of it, on clear, level,
  *   dry ground off the traffic's lanes. `summon` brings one alongside wherever the player is.
  * - Physics: a parked vehicle is a body of its real weight held where it stands while the player's
@@ -135,7 +136,8 @@ interface Site {
   x: number;
   z: number;
   heading: number;
-  kinds: DriveableName[];
+  /** what's parked there: a catalog model's id, or a category or mix (catalog.ts's `Want`) */
+  kinds: (DriveableName | Want)[];
   r0: number;
   r1: number;
   seed: number;
@@ -165,7 +167,6 @@ export class Drive {
   private readonly cars: Car[] = [];
   private readonly sites: Site[] = [];
   private readonly probe: StaticProbe;
-  private readonly geoms = new Map<string, { geometry: THREE.BufferGeometry; wheels: WheelSpot[] }>();
   private readonly wheelBatch: WheelBatch;
   private readonly drawnPose: WheelPose = { steer: 0, angle: 0, spin: 0, y: 0 };
   /** the bodies, by kind, variant, rider and level of detail (one instance each: its paint, its lamps off) */
@@ -246,13 +247,13 @@ export class Drive {
     // where vehicles are parked: by the start, by each place, at the camps
     o.spots.forEach((s, i) => {
       const city = o.cityAt(s.at.x, s.at.z);
-      // (by the start, the Cybertruck and the three full-size SUVs made from real models in a row)
-      const kinds: DriveableName[] = i === 0 ? ["cybertruck", "lc300", "qx80", "lx700h", "suv", "sedan", "taxi"]
-        : city ? (i % 3 === 0 ? ["taxi", "suv"] : i % 3 === 1 ? ["sedan", "pickup"] : ["suv", "sedan"])
-        : (i % 2 ? ["pickup", "suv"] : ["suv", "pickup"]);
+      // (by the start, a row of the catalog's vehicles, one of each kind it has; by the other places, the city's mix or the country's)
+      const kinds: (DriveableName | Want)[] = i === 0 ? showcase()
+        : city ? (i % 3 === 0 ? ["taxi", "car"] : i % 3 === 1 ? ["sedan", "pickup"] : ["car", "car"])
+        : (i % 2 ? ["pickup", "desert"] : ["desert", "pickup"]);
       this.sites.push({ x: s.at.x, z: s.at.z, heading: s.heading, kinds, r0: i === 0 ? 5 : 7, r1: i === 0 ? 20 : 26, seed: 31 + i * 7, done: false });
     });
-    (o.camps ?? []).forEach((c, i) => this.sites.push({ x: c.x, z: c.z, heading: i, kinds: ["quad", "buggy", "quad"], r0: 22, r1: 44, seed: 501 + i * 13, done: false }));
+    (o.camps ?? []).forEach((c, i) => this.sites.push({ x: c.x, z: c.z, heading: i, kinds: ["desert", "desert"], r0: 22, r1: 44, seed: 501 + i * 13, done: false }));
     // the headlights' beam (always there, dark by day: turning a light on or off would rebuild every material)
     this.lamp = new THREE.SpotLight("#fff1d6", 0, 80, 0.55, 0.55, 1.4);
     o.scene.add(this.lamp, this.lamp.target);
@@ -748,8 +749,6 @@ export class Drive {
     this.nearCar = null;
     this.approach = null;
     this.showPrompt(null);
-    // an open vehicle with no rig shows its rider
-    if (c.spec.open) { c.rider = true; c.mesh.geometry = this.body(c.kind, c.variant, false, c.lod % 10); }
     this.chase.snap(yawOf(c.rot));
     this.safe.pos.copy(c.pos);
     this.safe.yaw = yawOf(c.rot);
@@ -851,7 +850,6 @@ export class Drive {
     this.steerNow = 0;
     this.board = null;
     this.seated = null;
-    if (c.spec.open) { c.rider = false; c.mesh.geometry = this.body(c.kind, c.variant, true, c.lod % 10); }
     if (c.rig) {
       c.rig.door?.open(0);
       c.rig.steering.set(0);
@@ -1004,7 +1002,7 @@ export class Drive {
     rig.root.quaternion.copy(c.mesh.quaternion);
     this.o.scene.add(rig.root);
     c.rig = rig;
-    c.parts = given?.parts ?? cabinOf(rig, c.kind.name);
+    c.parts = given?.parts ?? cabinOf(rig, c.kind.category);
     // which physics wheel each of the rig's is (the nearest)
     c.rigWheelOf = rig.wheels.map(w => {
       let best = 0;
@@ -1166,18 +1164,19 @@ export class Drive {
   private parkSites(p: THREE.Vector3): void {
     for (const s of this.sites) {
       if (s.done || (s.x - p.x) ** 2 + (s.z - p.z) ** 2 > SITE_NEAR * SITE_NEAR) continue;
-      // (a place with a model car waits for its file: parked once it's in, or once it failed, as a plain 4×4)
-      if (s.kinds.some(k => isModelCar(k) && modelCarPending(k))) continue;
+      // (a place waits for the vehicles' models: parked once they're in, or once they've failed)
+      if (modelsPending()) continue;
       s.done = true;
       const r = rng(s.seed);
       const spots = parkingCandidates(s.x, s.z, s.heading, s.r0, s.r1, s.seed, 40);
       let k = 0;
-      for (const name of s.kinds) {
-        const spec = driveSpec(name);
+      for (const want of s.kinds) {
+        const kind = this.pick(want, r());
+        if (!kind) continue;
+        const spec = driveSpec(kind.name);
         for (; k < spots.length; k++) {
           const c = spots[k]!;
           if (!this.fits(c.x, c.z, c.yaw, spec, false)) continue;
-          const kind = vehicleKind(name);
           this.add(kind, pickVariant(kind, r()), c.x, this.groundAt(c.x, c.z)!, c.z, c.yaw);
           k++;
           break;
@@ -1187,25 +1186,31 @@ export class Drive {
     }
   }
 
+  /** a driveable kind whose model is in: that model (an id), or one of a category or mix, by a random number; null if there's none */
+  private pick(want: DriveableName | Want, r: number): VehicleKind | null {
+    const m = MODELS.find(x => x.id === want);
+    if (m) return modelReady(m.id) && isDriveableModel(m.id) ? vehicleKind(m.id) : null;
+    const got = pickModel(r, mixOf(want as Want), x => modelReady(x.id) && isDriveableModel(x.id));
+    return got ? vehicleKind(got.id) : null;
+  }
+
   /**
-   * Bring a vehicle alongside the player: in the city a saloon, a 4×4, a Cybertruck or one of the
-   * full-size SUVs (taking turns: each press the next of them), a pickup on the country's roads, a
-   * buggy in the desert.
+   * Bring a vehicle alongside the player: in the city each press the next of the catalog's vehicles
+   * (those loaded), on the country's roads a pickup, in the desert a 4×4 or a pickup. `only`: a
+   * catalog model's id, or a category (playtests).
    */
-  summon(only?: DriveableName): void {
+  summon(only?: DriveableName | Want): void {
     const { player } = this.o;
     const p = player.character.root.position, h = player.move.heading;
-    // (`only`: that kind, for playtests. The Cybertruck and the full-size SUVs once their models have
-    // loaded: until then, a 4×4)
-    const city = (r: number): DriveableName => {
-      if (r >= 0.6) return r < 0.8 ? "suv" : "sedan";
-      const big: DriveableName[] = [...(cyberSource() ? ["cybertruck" as const] : []), ...MODEL_CARS.filter(n => modelCarSource(n))];
-      return big.length ? big[this.bigTurn++ % big.length]! : "suv";
-    };
-    const name: DriveableName = only ?? (this.o.cityAt(p.x, p.z) ? city(this.random()) : this.onRoad(p.x, p.z, 25) ? "pickup" : "buggy");
-    const kind = vehicleKind(name);
-    const variant = name === "pickup" ? 0 : pickVariant(kind, this.random());
-    const spec = driveSpec(name, variant);
+    let kind: VehicleKind | null;
+    if (only) kind = this.pick(only, this.random());
+    else if (this.o.cityAt(p.x, p.z)) {
+      const ready = MODELS.filter(m => modelReady(m.id) && isDriveableModel(m.id));
+      kind = ready.length ? vehicleKind(ready[this.bigTurn++ % ready.length]!.id) : null;
+    } else kind = this.pick(this.onRoad(p.x, p.z, 25) ? "pickup" : "desert", this.random());
+    if (!kind) { this.o.toast("No vehicle to bring yet: they're still loading"); return; }
+    const variant = pickVariant(kind, this.random());
+    const spec = driveSpec(kind.name, variant);
     // (the one brought last goes: there's only ever the one)
     const old = this.cars.find(c => c.summoned && c !== this.driven);
     if (old) this.remove(old);
@@ -1260,8 +1265,8 @@ export class Drive {
 
   private add(kind: VehicleKind, variant: number, x: number, y: number, z: number, yaw: number): Car {
     const spec = driveSpec(kind.name, variant);
-    const parts = this.geometry(kind, variant, spec.open);
-    const mesh = new THREE.InstancedMesh(this.body(kind, variant, spec.open, 3), carMaterial(), 1);
+    const parts = { wheels: carLods(kind, variant)?.wheels ?? [] };
+    const mesh = new THREE.InstancedMesh(this.body(kind, variant, 3), carMaterial(), 1);
     mesh.name = `parked ${kind.name}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -1294,14 +1299,14 @@ export class Drive {
   }
 
   /** A kind's variant's body at a level of detail, as the traffic draws it (made the first time it's wanted, then shared). */
-  private body(kind: VehicleKind, variant: number, empty: boolean, lod: number): THREE.BufferGeometry {
-    const lods = carLods(kind, variant, empty), i = Math.min(lod, lods.geometries.length - 1);
-    // (the Cybertruck, once its model is in: that, near and middling; its plain shape further off)
-    const model = kind.name === "cybertruck" && lod < 2 ? cyberMade() : null;
-    const key = model ? "cybertruck/model" : `${lods.key}/${variant}/${empty ? 0 : 1}#${i}`;
+  private body(kind: VehicleKind, variant: number, lod: number): THREE.BufferGeometry {
+    const lods = carLods(kind, variant);
+    if (!lods) return EMPTY;
+    const i = Math.min(lod, lods.geometries.length - 1);
+    const key = `${lods.key}/${variant}#${i}`;
     let g = this.bodies.get(key);
     if (g) return g;
-    const shape = model ? model.body : lods.geometries[i]!;
+    const shape = lods.geometries[i]!;
     g = new THREE.BufferGeometry();
     for (const [name, a] of Object.entries(shape.attributes)) if (name !== "iLamp" && name !== "iPaint") g.setAttribute(name, a);
     g.setIndex(shape.index);
@@ -1309,7 +1314,7 @@ export class Drive {
     g.boundingBox = shape.boundingBox?.clone() ?? null;
     // (its paint, its lamps off: a parked one's)
     const { paint } = addCarInstances(g, 1), p = lods.paint;
-    if (p) { paint.array[0] = p.r; paint.array[1] = p.g; paint.array[2] = p.b; paint.array[3] = 0; }
+    if (p) { paint.array[0] = p.r; paint.array[1] = p.g; paint.array[2] = p.b; paint.array[3] = 0; } else paint.array[3] = 1;
     this.bodies.set(key, g);
     return g;
   }
@@ -1320,21 +1325,11 @@ export class Drive {
     for (const c of this.cars) {
       if (!c.mesh.visible) continue;
       const d2 = c.mesh.position.distanceToSquared(eye);
-      let lod = c === this.driven || d2 < near * near ? 0 : d2 < (far * 0.5) ** 2 ? 1 : d2 < far * far ? 2 : 3;
-      // (a Cybertruck's model, or a full-size SUV's, comes in later: drawn from then on)
-      if (lod < 2 && c.kind.name === "cybertruck" && cyberMade()) lod += 10;
-      if (isModelCar(c.kind.name) && modelCarSource(c.kind.name)) lod += 20;
+      const lod = c === this.driven || d2 < near * near ? 0 : d2 < (far * 0.5) ** 2 ? 1 : d2 < far * far ? 2 : 3;
       if (lod === c.lod) continue;
       c.lod = lod;
-      c.mesh.geometry = this.body(c.kind, c.variant, c.spec.open && !c.rider, lod % 10);
+      c.mesh.geometry = this.body(c.kind, c.variant, lod);
     }
-  }
-
-  private geometry(kind: VehicleKind, variant: number, empty: boolean): { geometry: THREE.BufferGeometry; wheels: WheelSpot[] } {
-    const key = `${kind.name}/${variant}/${empty ? 0 : 1}${isModelCar(kind.name) && modelCarSource(kind.name) ? "/model" : ""}`;
-    let g = this.geoms.get(key);
-    if (!g) this.geoms.set(key, g = vehicleParts(kind, variant, empty));
-    return g;
   }
 
   // ---- what's shown ----------------------------------------------------------------------------
@@ -1416,5 +1411,24 @@ export class Drive {
 function yawOf(q: THREE.Quaternion): number {
   const fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y);
   return Math.atan2(fx, fz);
+}
+
+/** nothing to draw (a model not in yet: never, as only loaded ones are parked) */
+const EMPTY = new THREE.BufferGeometry();
+
+/** whether a catalog model can be driven */
+function isDriveableModel(id: string): boolean {
+  return isDriveable(id);
+}
+
+/** the row of vehicles by the start: one of each kind the catalog has (the first of each), the most common kinds first */
+function showcase(): DriveableName[] {
+  const seen = new Set<string>(), out: DriveableName[] = [];
+  for (const cat of ["luxury_suv", "suv", "pickup", "sedan", "coupe", "hatchback", "van", "taxi"]) {
+    for (const m of MODELS) if (m.category === cat && !seen.has(cat) && isDriveable(m.id)) { seen.add(cat); out.push(m.id); }
+  }
+  // (and the Cybertruck, and a second of the commonest kinds, to make seven)
+  for (const m of MODELS) if (out.length < 7 && !out.includes(m.id) && isDriveable(m.id)) out.push(m.id);
+  return out;
 }
 

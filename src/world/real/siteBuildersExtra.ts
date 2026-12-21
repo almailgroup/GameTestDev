@@ -19,6 +19,7 @@ import type { SiteCtx } from "./siteBuilders";
 import { FOUNTAIN_POOL, GREEN_ARM, GREEN_BODY, GREEN_HULL } from "./sitesExtra";
 import { inPoly, type P2 } from "./sites";
 import { SEA_CITY_WATER } from "./seaCityWater";
+import { parked } from "../traffic/vehicles";
 import { causewaySpan } from "./siteCauseway";
 import { shaheedMuseums } from "./siteShaheed";
 import { asccCentre, scientificCentre } from "./siteSalmiya";
@@ -1058,8 +1059,7 @@ function mutla(k: Kit, c: SiteCtx): void {
   });
   // the 4x4s and quads where the tracks come up; tyre tracks in the gravel
   k.lod(1);
-  for (const [x, z, a, v] of [[12, -8, 0.4, 0], [17, -6, 0.6, 4]] as const) { k.vehicle("suv", v, x, g(x, z), z, a); k.solid(x, z, 2, 4.8, g(x, z), g(x, z) + 1.9, a); }
-  for (const [x, z, col] of [[6, -12, "#f2c62a"], [9, -13, "#c8102e"]] as const) k.place(x, g(x, z), z, 1.2, () => desert.quadBike(k, col));
+  for (const [x, z, a] of [[12, -8, 0.4], [17, -6, 0.6], [7.5, -12.5, 1.2]] as const) k.place(x, g(x, z), z, a, () => parked(k, "desert"));
   k.lod(0);
   for (let i = 0; i < 3; i++) {
     const a = 0.3 + i * 0.5;

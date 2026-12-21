@@ -39,7 +39,8 @@ export interface Course {
   path: PathPoint[];
   length: number;
   /** what to drive (brought to the start when it's begun from the menu) */
-  vehicle: "sedan" | "suv" | "pickup" | "buggy";
+  /** what's brought for it: a category of the catalog's, or "desert" (a 4×4 or a pickup) */
+  vehicle: "sedan" | "suv" | "pickup" | "desert";
   /** a good time, s (for the medals: gold at par, silver within a quarter more, bronze within half more) */
   par: number;
 }
