@@ -142,6 +142,8 @@ describe("real Kuwait's buildings", () => {
       for (let a = i - 1; a <= i + 1; a++)
         for (let b = j - 1; b <= j + 1; b++)
           for (const r of roads(a, b)?.roads ?? []) {
+            // (the buildings face the streets; the service roads, drives and back lanes, may run in under them)
+            if (r.cls === "service") continue;
             const c = r.width / 2 + KERB_W + side(r);
             for (let k = 1; k < r.pts.length; k++) {
               const p = r.pts[k - 1]!, q = r.pts[k]!;

@@ -39,7 +39,7 @@ const BASE = `${import.meta.env?.BASE_URL ?? "/"}assets/real/`;
 /** the road classes, in the files' order */
 export const CLASSES: readonly RoadClass[] = [
   "motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
-  "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link",
+  "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "service",
 ];
 export const NODE_KINDS: readonly NodeKind[] = ["junction", "end", "edge", "roundabout"];
 export const POINT_KINDS: readonly PointKind[] = ["street_lamp", "crossing", "bus_stop", "speed_camera", "motorway_junction", "turning_circle", "stop", "give_way"];

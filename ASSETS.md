@@ -242,6 +242,13 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   (no elevation data is used). The tiles are a database derived from OSM: under ODbL they stay
   available under ODbL (they're in this repository), and the game's credits must show
   "© OpenStreetMap contributors".
+- **Real-size Kuwait's land cover (`public/assets/real/cover/`):** from **ESA WorldCover 2021 v200**
+  (10 m), "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed
+  by ESA WorldCover consortium", licence **CC BY 4.0** (https://esa-worldcover.org/en/data-access),
+  combined with OpenStreetMap's land use, parking, parks, pitches, pedestrian areas, buildings and
+  roads (© OpenStreetMap contributors, ODbL 1.0); built by `tools/kuwait/build_cover.py`, which
+  downloads the four WorldCover tiles over Kuwait itself (not committed). The game's credits must
+  show both lines. (Satellite imagery was only looked at to check the result; none of it is used.)
 
 ## Sand texture (`public/assets/textures/sand/`)
 

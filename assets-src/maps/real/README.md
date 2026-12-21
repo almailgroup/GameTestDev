@@ -12,4 +12,11 @@ All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open
 | `osm-buildings.json.gz` | all 184,112 building outlines (`building=*` ways, with their tags and geometry) | Overpass API, same bbox and date |
 | `osm-places.json.gz` | city, town, suburb, village and island names (nodes) | Overpass API, same bbox and date |
 
-The game's real-size world is built from these by `tools/kuwait/build_streets.py`.
+The game's real-size world is built from these by `tools/kuwait/build_streets.py` (the streets,
+service roads among them) and `tools/kuwait/build_cover.py` (the land cover).
+
+The land cover also uses **ESA WorldCover 2021 v200** (10 m), © ESA WorldCover project 2021 / Contains
+modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0. It isn't
+kept here: `build_cover.py` downloads its four tiles (N27E045, N27E048, N30E045, N30E048, about 260 MB)
+from https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ into
+`assets-src/maps/.cache/worldcover/` (git-ignored) and crops them to Kuwait there.

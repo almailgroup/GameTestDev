@@ -14,6 +14,7 @@ import type { RealTile } from "./types";
 import { layout, Seg, yAt } from "./streets/layout";
 import { buildSurface } from "./streets/surface";
 import { buildPaint } from "./streets/paint";
+import { parkingBays } from "./streets/bays";
 import { chains, sideItems } from "./streets/sides";
 import { barriers, bridges, kerbs, raisedSides, walls, type Solids } from "./streets/structures";
 import { FlatBuilder, materials, SolidBuilder } from "./streets/meshes";
@@ -23,6 +24,8 @@ import { C, H, KERB_W } from "./streets/style";
 export interface StreetEnv {
   /** the bare ground's height (TerrainGrid.heightAt: before any road is laid) */
   ground(x: number, z: number): number;
+  /** the ground's height as it's laid (the roads' corridors in it), if known: the car parks' bays are painted on it */
+  surface?(x: number, z: number): number;
   mobile: boolean;
 }
 
@@ -138,6 +141,7 @@ export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): Street
   const flat = new FlatBuilder(4);
   for (const f of surf.set.frags) { const it = surf.items[f.item]!; flat.add(f.p, 1, it.colour, it.w); }
   for (const m of marks) flat.add(m.p, 2, m.colour, m.w);
+  if (!lod) for (const b of parkingBays(lay, (x, z) => env.surface ? env.surface(x, z) : env.ground(x, z), [surf.set, side.set], env.mobile ? 2500 : 6000)) flat.add(b.p, 2, b.colour, 0);
   for (const f of side.set.frags) { const it = side.items[f.item]!; flat.add(f.p, it.raised ? 3 : 0, it.colour, 0); }
 
   const { flat: fm, solid: sm } = materials();

@@ -11,7 +11,9 @@
 
 export type RoadClass =
   | "motorway" | "trunk" | "primary" | "secondary" | "tertiary" | "unclassified" | "residential" | "living_street"
-  | "motorway_link" | "trunk_link" | "primary_link" | "secondary_link" | "tertiary_link";
+  | "motorway_link" | "trunk_link" | "primary_link" | "secondary_link" | "tertiary_link"
+  /** a car park's aisle, a driveway, a back lane: narrow, unmarked, no traffic, no lamps; it joins a street at its edge (streets/layout.ts) */
+  | "service";
 
 export interface TileRoad {
   /** the OpenStreetMap way it's part of */

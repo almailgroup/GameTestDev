@@ -103,7 +103,8 @@ describe.each(PLACES)("real-size Kuwait: %s", (_name, [i, j]) => {
       }
       expect(r.width).toBeGreaterThan(2.5);
       expect(r.width).toBeLessThan(40);
-      expect(r.speed).toBeGreaterThan(3);
+      // (a car park's aisle may be signed for walking pace)
+      expect(r.speed).toBeGreaterThan(r.cls === "service" ? 1 : 3);
     }
   });
 
@@ -127,9 +128,10 @@ describe.each(PLACES)("real-size Kuwait: %s", (_name, [i, j]) => {
     expect(edges).toBeGreaterThan(0);
   });
 
-  it("no piece has a junction part-way along it", () => {
+  it("no piece has a junction part-way along it (a service road's end only abuts a street)", () => {
     const at = new Set(t.nodes.map(n => `${n.x},${n.z}`));
-    for (const r of t.roads) for (let k = 1; k + 1 < r.pts.length; k++) expect(at.has(`${r.pts[k]![0]},${r.pts[k]![1]}`)).toBe(false);
+    const streets = new Set(t.roads.filter(r => r.cls !== "service").flatMap(r => [r.a, r.b]).map(id => `${nodes.get(id)!.x},${nodes.get(id)!.z}`));
+    for (const r of t.roads) for (let k = 1; k + 1 < r.pts.length; k++) expect((r.cls === "service" ? at : streets).has(`${r.pts[k]![0]},${r.pts[k]![1]}`)).toBe(false);
   });
 
   it("where two pieces cross without meeting, one is at least 5 m over the other", () => {
@@ -146,6 +148,9 @@ describe.each(PLACES)("real-size Kuwait: %s", (_name, [i, j]) => {
             if (!c) continue;
             const x = p0[0] + (p1[0] - p0[0]) * c[0], z = p0[1] + (p1[1] - p0[1]) * c[0];
             if (shared.some(n => Math.hypot(n.x - x, n.z - z) < 1e-6)) continue;
+            // (a service road ending on a point of a street: it meets it there)
+            const abut = (S: typeof A, O: typeof A) => S.cls === "service" && [S.a, S.b].some(id => { const n = nodes.get(id)!; return Math.hypot(n.x - x, n.z - z) < 1e-6 && O.pts.some(p => p[0] === n.x && p[1] === n.z); });
+            if (abut(A, B) || abut(B, A)) continue;
             const ya = A.ys[a]! + (A.ys[a + 1]! - A.ys[a]!) * c[0], yb = B.ys[b]! + (B.ys[b + 1]! - B.ys[b]!) * c[1];
             crossings++;
             expect(Math.abs(ya - yb), `${A.way} × ${B.way} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThanOrEqual(CLEAR);

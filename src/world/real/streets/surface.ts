@@ -210,7 +210,11 @@ export interface SurfaceOpts { arc: number; lod: 0 | 1 }
 export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
   const items: Item[] = [];
   const all: Stations[] = lay.rds.map(stations);
-  const asph = (rd: Rd) => rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
+  const asph = (rd: Rd) => svc(rd) ? "#4d4c4b" : rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
+  // (the service roads, drives and car parks' aisles, are laid last of all, junctions and all: cut
+  // away wherever a street is, so one comes in at a street's edge, its end under the street)
+  const svc = (rd: Rd) => rd.r.cls === "service";
+  const jPrio = (j: Junction) => j.arms.every(a => svc(a.rd)) && j.inner.every(svc) ? 190 : j.rank;
   // the junctions: each one outline (its arms' cross-sections, the kerbs' curves between), cut into
   // triangles; where that outline isn't a simple one (a tangle of short pieces), each arm's stub and
   // each corner laid on its own, overlaps cut away
@@ -225,7 +229,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
     if (!tris) continue;
     outlined.add(j);
     const seg = j.deck ? Seg.Deck : Seg.Ground;
-    for (const p0 of tris) { const p = clipTile(p0); if (p) items.push({ poly: p, prio: j.rank, rd: null, junction: j, seg, w: 0, colour: "#47474a" }); }
+    for (const p0 of tris) { const p = clipTile(p0); if (p) items.push({ poly: p, prio: jPrio(j), rd: null, junction: j, seg, w: 0, colour: "#47474a" }); }
   }
   for (const rd of lay.rds) {
     const st = all[rd.idx]!;
@@ -243,7 +247,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
       if (!p) continue;
       const junction = stub0 ? j0 : stub1 ? j1 : null;
       st.item[i] = items.length;
-      items.push({ poly: p, prio: junction ? junction.rank : 100 + rd.st.rank, rd, junction, seg, w: junction ? 0 : rd.r.width, colour: asph(rd) });
+      items.push({ poly: p, prio: junction ? jPrio(junction) : (svc(rd) ? 200 : 100) + rd.st.rank, rd, junction, seg, w: junction ? 0 : rd.r.width, colour: asph(rd) });
     }
     // a dead end's turning circle
     for (const end of [0, 1] as const) {
@@ -252,7 +256,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
       const c = end ? rd.pts[rd.pts.length - 1]! : rd.pts[0]!, y = end ? rd.ys[rd.ys.length - 1]! : rd.ys[0]!, k = 20, corners: number[][] = [], tags: number[] = [];
       for (let q = 0; q < k; q++) { const a = q / k * Math.PI * 2; corners.push([c[0] + Math.cos(a) * e.circle, c[1] + Math.sin(a) * e.circle, y + H.road, y + H.road, 0, 0]); tags.push(Tag.K); }
       const p = clipTile(poly(corners, tags));
-      if (p) items.push({ poly: p, prio: rd.st.rank, rd, junction: null, seg: Seg.Ground, w: 0, colour: asph(rd) });
+      if (p) items.push({ poly: p, prio: (svc(rd) ? 200 : 0) + rd.st.rank, rd, junction: null, seg: Seg.Ground, w: 0, colour: asph(rd) });
     }
   }
   // (the corners of the junctions laid piece by piece: a fan from the node)
@@ -262,7 +266,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
     for (const c of j.corners) for (let q = 0; q + 1 < c.pts.length; q++) {
       const a = c.pts[q]!, b = c.pts[q + 1]!;
       const p = clipTile(poly([[j.x, j.z, j.y + H.road, j.y + H.road, 0, 0], [a[0], a[1], a[2] + H.road, a[2] + H.road, 0, 0], [b[0], b[1], b[2] + H.road, b[2] + H.road, 0, 0]], [Tag.X, Tag.K, Tag.X]));
-      if (p) items.push({ poly: p, prio: j.rank + 0.01, rd: null, junction: j, seg, w: 0, colour: "#47474a" });
+      if (p) items.push({ poly: p, prio: jPrio(j) + 0.01, rd: null, junction: j, seg, w: 0, colour: "#47474a" });
     }
   }
   const set = new FragSet();

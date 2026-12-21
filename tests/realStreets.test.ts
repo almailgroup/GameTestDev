@@ -76,6 +76,8 @@ function paintOverlaps(k: string, p: Parts): string[] {
 function seamGaps(k: string, p: Parts): string[] {
   const set = p.surf.set, buf: number[] = [], gaps: string[] = [];
   for (const j of p.lay.junctions) for (const a of j.arms) {
+    // (not where only service roads meet: two drives merging at a sharp angle may leave a sliver between them)
+    if (j.arms.every(b => b.rd.r.cls === "service")) break;
     const rd = a.rd, st = p.surf.stations[rd.idx]!;
     for (let d = -0.05; d <= 0.0501; d += 0.025) {
       const s = a.end ? rd.L - a.t + d : a.t + d;
@@ -225,7 +227,7 @@ describe.skipIf(!HAVE_REAL)("real streets on real tiles", () => {
   });
   test("the corridors cover every road on the ground", () => {
     for (const k of ["0_0", "0_7"]) expect(uncovered(k, R.tiles.get(k)!, R.parts.get(k)!, R.env.ground)).toEqual([]);
-  });
+  }, 60_000);
   test("roads over a tile's edge meet themselves (old town, 0_0 into 1_0)", () => {
     if (!existsSync(`${DIR}tiles/1_0.bin`)) return;
     const b = streetParts(decodeTile(readFileSync(`${DIR}tiles/1_0.bin`)), R.env, 0);

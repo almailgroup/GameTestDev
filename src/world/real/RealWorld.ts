@@ -28,6 +28,7 @@ import { makeWater } from "../kuwait/water";
 import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
 import type { RealIndex, RealTile } from "./types";
+import { coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
 
 /** where the world comes from: the real tiles, or the made-up ones */
 export interface RealSource {
@@ -41,6 +42,8 @@ export interface RealSource {
   buildings: Set<string> | null;
   /** a tile's buildings (where there are no workers to fetch them: the tests) */
   loadBuildings?(i: number, j: number): Promise<BuildingTile | null>;
+  /** what the ground is, by tile (cover.ts; null or left out: bare sand everywhere) */
+  cover?: { tiles: Set<string>; load(i: number, j: number): Promise<CoverTile | null> } | null;
 }
 
 /** The real tiles (null if they aren't there), or the made-up world. */
@@ -51,10 +54,11 @@ export async function loadRealSource(fixture: boolean): Promise<RealSource | nul
   }
   const index = await loadIndex();
   if (!index) return null;
-  const [grid, overview, bidx] = await Promise.all([TerrainGrid.load(index), loadOverview(), loadBuildingsIndex().catch(() => null)]);
+  const [grid, overview, bidx, cidx] = await Promise.all([TerrainGrid.load(index), loadOverview(), loadBuildingsIndex().catch(() => null), loadCoverIndex()]);
   return {
     index, grid, overview, loadTile: (i, j) => loadTile(i, j), bare: { kind: "grid", terrain: index.terrain, heights: grid.heights }, fixture: false,
     buildings: bidx ? new Set(bidx.tiles.map(([i, j]) => tileKey(i, j))) : null, loadBuildings: (i, j) => loadBuildings(i, j),
+    cover: cidx ? { tiles: new Set(cidx.tiles.map(([i, j]) => tileKey(i, j))), load: (i, j) => loadCover(i, j) } : null,
   };
 }
 
@@ -201,7 +205,7 @@ export class RealWorld {
     this.env = { ground: (x, z) => src.grid.heightAt(x, z), mobile: o.mobile };
     const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
     this.builder = o.builder ?? (typeof Worker !== "undefined" ? new WorkerBuilder(src.bare, cores >= 4 ? 2 : 1) : new InlineBuilder((x, z) => src.grid.heightAt(x, z)));
-    this.material = terrainMaterial(o.renderer, this.time);
+    this.material = terrainMaterial(o.renderer, this.time, o.mobile);
     this.blockRings = o.blockRings ?? (o.mobile ? BLOCK_RINGS.phone : BLOCK_RINGS.desktop);
     this.blocks = o.blocks !== undefined ? o.blocks
       : !src.buildings ? null
@@ -452,6 +456,7 @@ export class RealWorld {
           blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, outlines: null,
         };
         this.slots.set(w.key, s);
+        this.fetchCover(w.i, w.j);
       }
       s.level = w.level;
       s.dist = tileDistance(focus.x, focus.z, w.i, w.j);
@@ -471,6 +476,24 @@ export class RealWorld {
       const [i, j] = k.split("_").map(Number) as [number, number];
       if (tileDistance(focus.x, focus.z, i, j) > R && !this.slots.has(k)) { this.data.delete(k); this.packed.delete(k); this.roadsPacked.delete(k); }
     }
+  }
+
+  /** each tile's land cover, in its own copy of the ground's material (none: bare sand, or not here yet) */
+  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material } | null>();
+  private fetchCover(i: number, j: number): void {
+    const c = this.o.source.cover, k = tileKey(i, j);
+    if (!c || !this.o.renderer || !c.tiles.has(k) || this.covers.has(k)) return;
+    this.covers.set(k, null);
+    c.load(i, j).then(t => {
+      // (gone by the time it came: let go)
+      if (!t || !this.covers.has(k) || this.disposed) return;
+      const texture = coverTexture(coverWeights(t)), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture);
+      this.covers.set(k, { texture, material });
+      // (its meshes drawn so far with the plain one)
+      const s = this.slots.get(k);
+      for (const c of s?.near?.chunks ?? []) if (c.mesh) c.mesh.material = material;
+      if (s?.far) s.far.mesh.material = material;
+    }, e => console.warn(`cover ${k}`, e));
   }
 
   /** is the data of (i, j) here (or known not to be)? Fetch it if not. */
@@ -596,7 +619,7 @@ export class RealWorld {
   }
 
   private mesh(geo: THREE.BufferGeometry, i: number, j: number, name: string): THREE.Mesh {
-    const m = new THREE.Mesh(geo, this.material);
+    const m = new THREE.Mesh(geo, this.covers.get(tileKey(i, j))?.material ?? this.material);
     m.position.set(i * TILE, 0, j * TILE);
     m.receiveShadow = true;
     m.name = name;
@@ -633,7 +656,8 @@ export class RealWorld {
     const n = s.near;
     if (!n || n.streets) return;
     const t0 = performance.now();
-    const b = this.streets.build(tile, this.env, 0);
+    const grid = n.grid;
+    const b = this.streets.build(tile, { ...this.env, surface: (x, z) => gridHeight(grid, x, z) }, 0);
     this.noteStreets(performance.now() - t0);
     b.group.visible = false;
     this.group.add(b.group);
@@ -683,6 +707,9 @@ export class RealWorld {
     this.dropNear(s);
     this.dropFar(s);
     this.dropBlocks(s);
+    const c = this.covers.get(s.key);
+    if (c) { c.material.dispose(); c.texture.dispose(); }
+    this.covers.delete(s.key);
     this.slots.delete(s.key);
   }
 

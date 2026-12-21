@@ -129,6 +129,8 @@ export interface Layout {
   hasGround: boolean;
 }
 
+const service = (rd: Rd) => rd.r.cls === "service";
+
 const lengths = (pts: P2[]): number[] => { const o = [0]; for (let i = 1; i < pts.length; i++) o.push(o[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1])); return o; };
 
 /** the point s along a line, and its direction there: x, z, dx, dz, segment */
@@ -178,13 +180,13 @@ export function urbanRoads(tile: RealTile): boolean[] {
   };
   const N = 4, cell = TILE / N, dens = new Float64Array(N * N);
   const ci = (x: number, z: number) => Math.min(N - 1, Math.max(0, Math.floor(x / cell))) + N * Math.min(N - 1, Math.max(0, Math.floor(z / cell)));
-  for (const r of tile.roads) if (!styleOf(r.cls).fast) for (let k = 0; k + 1 < r.pts.length; k++) {
+  for (const r of tile.roads) if (!styleOf(r.cls).fast && r.cls !== "service") for (let k = 0; k + 1 < r.pts.length; k++) {
     const a = r.pts[k]!, b = r.pts[k + 1]!;
     dens[ci((a[0] + b[0]) / 2 - ox, (a[1] + b[1]) / 2 - oz)] += Math.hypot(b[0] - a[0], b[1] - a[1]);
   }
   return tile.roads.map(r => {
     const st = styleOf(r.cls);
-    if (st.fast || r.pts.length < 2) return false;
+    if (st.fast || r.cls === "service" || r.pts.length < 2) return false;
     const [mx, mz] = mid(r);
     if (r.cls === "residential" || r.cls === "living_street" || towns.some(a => inRing(a.ring, mx + ox, mz + oz))) return true;
     const c = ci(mx, mz), cx = c % N, cz = (c / N) | 0;
@@ -225,7 +227,7 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
     simplify(pts, ys);
     const st = styleOf(r.cls), len = lengths(pts), L = len[len.length - 1]!;
     const [mx, mz] = at(pts, len, L / 2);
-    const urban = !st.fast && (r.cls === "residential" || r.cls === "living_street" || towns.some(a => inRing(a.ring, mx + ox, mz + oz)));
+    const urban = !st.fast && r.cls !== "service" && (r.cls === "residential" || r.cls === "living_street" || towns.some(a => inRing(a.ring, mx + ox, mz + oz)));
     const end = (): End => ({ kind: "open", node: null, t: 0, cut: null, ext: 0, circle: 0 });
     rds.push({ idx: rds.length, r, st, pts, ys, len, L, h: Math.max(1.2, r.width / 2), urban, seg: new Uint8Array(pts.length - 1), ends: [end(), end()], anchor: 0 });
   }
@@ -235,9 +237,9 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
   {
     const N = 4, cell = TILE / N, dens = new Float64Array(N * N);
     const ci = (x: number, z: number) => Math.min(N - 1, Math.max(0, Math.floor(x / cell))) + N * Math.min(N - 1, Math.max(0, Math.floor(z / cell)));
-    for (const rd of rds) if (!rd.st.fast) for (let k = 0; k + 1 < rd.pts.length; k++) { const a = rd.pts[k]!, b = rd.pts[k + 1]!; dens[ci((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)] += rd.len[k + 1]! - rd.len[k]!; }
+    for (const rd of rds) if (!rd.st.fast && !service(rd)) for (let k = 0; k + 1 < rd.pts.length; k++) { const a = rd.pts[k]!, b = rd.pts[k + 1]!; dens[ci((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)] += rd.len[k + 1]! - rd.len[k]!; }
     for (const rd of rds) {
-      if (rd.urban || rd.st.fast) continue;
+      if (rd.urban || rd.st.fast || service(rd)) continue;
       const [mx, mz] = at(rd.pts, rd.len, rd.L / 2), c = ci(mx, mz), cx = c % N, cz = (c / N) | 0;
       let m = 0;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, z = cz + dz; if (x >= 0 && z >= 0 && x < N && z < N) m = Math.max(m, dens[x + N * z]! * (dx || dz ? 0.7 : 1)); }
@@ -267,7 +269,8 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
   }
   const junctions: Junction[] = [];
   const turning = tile.points.filter(p => p.kind === "turning_circle").map(p => [p.x - ox, p.z - oz] as P2);
-  for (const [id, list] of armsAt) {
+  for (const [id, all] of armsAt) {
+    let list = all;
     const node = nodes.get(id) ?? null;
     const first = list[0]!, fp = first.end ? first.rd.pts[first.rd.pts.length - 1]! : first.rd.pts[0]!;
     const onEdge = Math.min(Math.abs(fp[0]), Math.abs(fp[0] - TILE), Math.abs(fp[1]), Math.abs(fp[1] - TILE)) < 0.05;
@@ -281,6 +284,13 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
         if (tc) e.circle = Math.max(first.rd.h + 3.5, 7);
       }
       continue;
+    }
+    // a service road (a drive, a car park's aisle) that comes into a street's node only abuts it: the
+    // street's pieces meet as if it weren't there, and its ribbon runs on to the node, under the
+    // street's asphalt (cut away there)
+    if (list.filter(a => !service(a.rd)).length >= 2) {
+      for (const a of list) if (service(a.rd)) a.rd.ends[a.end].node = node;
+      list = list.filter(a => !service(a.rd));
     }
     const arms = list.map(({ rd, end }) => arm(rd, end));
     if (arms.length === 2) {
@@ -542,7 +552,8 @@ function segSegRange(ax: number, az: number, bx: number, bz: number, cx: number,
  */
 function findMedians(rds: Rd[]): Median[] {
   const grid = new Grid(24), segs: { rd: Rd; k: number }[] = [];
-  for (const rd of rds) for (let k = 0; k + 1 < rd.pts.length; k++) {
+  // (not a service road: a car park's aisles beside a street are behind its pavement, not a median's width off)
+  for (const rd of rds) if (!service(rd)) for (let k = 0; k + 1 < rd.pts.length; k++) {
     const [x0, z0] = rd.pts[k]!, [x1, z1] = rd.pts[k + 1]!;
     // (a long segment in short lengths: it's only in the cells it passes through)
     const m = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 20));
@@ -554,7 +565,7 @@ function findMedians(rds: Rd[]): Median[] {
   }
   const out: Median[] = [], buf: number[] = [];
   for (const p of rds) {
-    if (p.L < 10 || p.r.roundabout) continue;
+    if (p.L < 10 || p.r.roundabout || service(p)) continue;
     // (a one-way carriageway's other half, or the main road beside a slip road, is to its left: traffic keeps right)
     for (const side of p.r.oneWay ? [-1] as const : [1, -1] as const) {
       let cur: Median | null = null;

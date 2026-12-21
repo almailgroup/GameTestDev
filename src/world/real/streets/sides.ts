@@ -29,20 +29,23 @@ export interface Chain {
   rd: Rd | null;
 }
 
+/** a kerbed street's pavement is paved up to this rank (every town street, residential and living streets too: the ground behind is paved, cover.ts); a service road has none */
+const PAVED_RANK = 7.5;
+
 interface Src { kind: EdgeKind; side: number; paved: boolean; paintedKerb: boolean; rd: Rd | null }
 
 function srcOf(it: Item): Src {
   if (it.rd && !it.junction) {
     const rd = it.rd;
     const kind: EdgeKind = it.seg === Seg.Deck ? "parapet" : it.seg === Seg.Cut ? "wall" : rd.urban ? "kerb" : "verge";
-    return { kind, side: rd.r.roundabout ? 1.5 : rd.st.side, paved: rd.st.rank <= 5.5, paintedKerb: rd.st.rank <= 4.5 || hash(rd.r.way) < 0.3, rd };
+    return { kind, side: rd.r.roundabout ? 1.5 : rd.st.side, paved: rd.st.rank <= PAVED_RANK, paintedKerb: rd.st.rank <= 4.5 || hash(rd.r.way) < 0.3, rd };
   }
   const j = it.junction!;
   const urban = j.arms.some(a => a.rd.urban), fast = j.arms.every(a => a.rd.st.fast);
   const cut = j.arms.some(a => a.rd.seg[a.end ? a.rd.seg.length - 1 : 0] === Seg.Cut);
   const kind: EdgeKind = j.deck ? "parapet" : cut ? "wall" : urban && !fast ? "kerb" : "verge";
   const best = j.arms.reduce((m, a) => (a.rd.urban ? a.rd.st.rank : 99) < (m.rd.urban ? m.rd.st.rank : 99) ? a : m, j.arms[0]!);
-  return { kind, side: best.rd.st.side, paved: best.rd.st.rank <= 5.5, paintedKerb: j.rank <= 4.5 || hash(best.rd.r.way) < 0.3, rd: best.rd };
+  return { kind, side: best.rd.st.side, paved: best.rd.st.rank <= PAVED_RANK, paintedKerb: j.rank <= 4.5 || hash(best.rd.r.way) < 0.3, rd: best.rd };
 }
 
 /** the asphalt's open edges, joined into lines */
@@ -190,7 +193,7 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
     if (c.kind === "kerb") {
       if (c.paved) band(c, KERB_W, KERB_W + c.side, H.road + H.raised, H.road + H.raised, C.paving, true, 0, [Tag.X, Tag.X, Tag.O, Tag.X]);
       else band(c, KERB_W, KERB_W + c.side, H.road + H.raised, 0.02, C.sand, false, 0.5, [Tag.X, Tag.X, Tag.X, Tag.X]);
-    } else if (c.kind === "verge") {
+    } else if (c.kind === "verge" && c.side > 0) {
       band(c, 0, c.side, H.road - 0.012, 0.015, c.rd?.st.fast ? C.gravel : C.sand, false, 3, [Tag.X, Tag.X, Tag.X, Tag.X]);
     }
   }

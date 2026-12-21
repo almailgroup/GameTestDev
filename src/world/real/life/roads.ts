@@ -54,7 +54,8 @@ export function trafficRoads(tile: RealTile): TrafficRoads {
   for (const n of tile.nodes) nodes.set(n.id, n);
   const roads: Road[] = [], from: TileRoad[] = [];
   for (const r of tile.roads) {
-    if (r.pts.length < 2) continue;
+    // (no traffic on the service roads: drives, car parks' aisles, back lanes)
+    if (r.pts.length < 2 || r.cls === "service") continue;
     const oneWay = r.oneWay || r.roundabout;
     const ys = r.ys.map(y => y + H.road);
     roads.push({
@@ -88,13 +89,14 @@ export function signalHeads(tile: RealTile): SignalHead[] {
   sig.forEach((n, i) => clusterOf.set(n.id, find(i)));
   const heads: SignalHead[] = [];
   const at = new Map<number, { r: TileRoad; end: 0 | 1 }[]>();
-  for (const r of tile.roads) for (const end of [0, 1] as const) {
+  const roads = tile.roads.filter(r => r.cls !== "service");
+  for (const r of roads) for (const end of [0, 1] as const) {
     const id = end ? r.b : r.a;
     if (clusterOf.has(id)) (at.get(id) ?? at.set(id, []).get(id)!).push({ r, end });
   }
   // (every piece's ends, by node: to go back along a way in made of short pieces)
   const ends = new Map<number, { r: TileRoad; end: 0 | 1 }[]>();
-  for (const r of tile.roads) for (const end of [0, 1] as const) { const id = end ? r.b : r.a; (ends.get(id) ?? ends.set(id, []).get(id)!).push({ r, end }); }
+  for (const r of roads) for (const end of [0, 1] as const) { const id = end ? r.b : r.a; (ends.get(id) ?? ends.set(id, []).get(id)!).push({ r, end }); }
   for (const [id, list] of at) {
     const node = sig.find(n => n.id === id)!, c = clusterOf.get(id)!;
     for (const { r, end } of list) {

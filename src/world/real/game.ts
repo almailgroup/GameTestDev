@@ -106,7 +106,7 @@ export function overviewRoads(o: RealOverview | null): Road[] {
 function nearestRoad(tiles: Iterable<RealTile>, x: number, z: number, within = 250): { x: number; z: number; heading: number; half: number; y: number } | null {
   let best: { x: number; z: number; heading: number; half: number; y: number; d: number } | null = null;
   for (const t of tiles) for (const r of t.roads) {
-    if (r.bridge || r.tunnel || r.cls.endsWith("_link")) continue;
+    if (r.bridge || r.tunnel || r.cls.endsWith("_link") || r.cls === "service") continue;
     for (let k = 0; k + 1 < r.pts.length; k++) {
       const [ax, az] = r.pts[k]!, [bx, bz] = r.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
       const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * u, pz = az + dz * u, d = Math.hypot(x - px, z - pz);
