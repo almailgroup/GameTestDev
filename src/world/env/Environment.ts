@@ -390,7 +390,7 @@ export class Environment {
     this.fogStarted = true;
     // density: at the ground, a clear day's `reach` is the distance the haze hides all but 2 % of
     // (meteorological visibility); a dust storm's much shorter
-    const sigma0 = 3.9 * (1 + 0.6 * w.dust) / (Math.max(60, reach) * w.vis);
+    const sigma0 = 3.9 * (1 + 0.3 * w.dust) / (Math.max(60, reach) * w.vis);
     const k = 1 / (w.hazeH * this.hazeScale);
     const eye = Math.max(-50, this.camera.position.y);
     FOG.fogHeight.value.set(k, sigma0 * Math.exp(-k * eye) * this.fogK, 1, 0);
