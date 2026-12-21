@@ -215,7 +215,7 @@ export class RealLife {
     let roads = 0, sig = 0, poles = 0, posts = 0, lights = 0, walks = 0, places = 0, parked = 0;
     for (const l of this.tiles.values()) {
       if (l.traffic) roads += l.tile.roads.length;
-      sig += l.heads; poles += l.poles?.count ?? 0; posts += l.posts.reduce((n, m) => n + m.count, 0); lights += l.lamps;
+      sig += Math.max(0, l.heads); poles += l.poles?.count ?? 0; posts += l.posts.reduce((n, m) => n + m.count, 0); lights += l.lamps;
       walks += l.walks?.length ?? 0; places += l.places.length + (l.stops?.length ?? 0); parked += l.parked;
     }
     Object.assign(st, { roads, signals: sig, poles, posts, lights, walks, places, parked });

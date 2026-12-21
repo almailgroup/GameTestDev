@@ -309,6 +309,12 @@ describe.runIf(real)("the real tiles' parked cars and places", () => {
       for (const c of cars) for (const o of byCar(c.x, c.z)) if (o !== c) expect(Math.hypot(o.x - c.x, o.z - c.z)).toBeGreaterThan(2.4);
       // the places people gather: outside the buildings
       for (const h of a.spots.people) for (const b of byRing(h.x, h.z)) expect(inside(h.x, h.z, b.r)).toBe(false);
+      // and no street lamp standing in one
+      for (const p of lampPosts(tile)) for (const c of byCar(p.x, p.z)) {
+        const dx = p.x - c.x, dz = p.z - c.z, ca = Math.cos(c.yaw), sa = Math.sin(c.yaw);
+        const lx = dx * ca - dz * sa, lz = dx * sa + dz * ca;
+        expect(Math.abs(lx) < 1.25 && Math.abs(lz) < 2.8, `lamp at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} in a car`).toBe(false);
+      }
       expect(Math.floor(cars[0]!.x / TILE)).toBe(i);
     });
   }

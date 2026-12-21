@@ -9,6 +9,7 @@ import { drawArrays, type BlockArrays } from "./blocks/draw";
 import { gridHeight, type GroundGrid } from "./ground";
 import { patchSolids, type PatchSolids } from "./physicsStream";
 import { urbanRoads } from "./streets/layout";
+import { lampPhase } from "./life/roads";
 import type { RealTile, RoadClass } from "./types";
 
 /** the ground a tile's buildings stand on: a grid's heights (what the meshes the player sees are made of) */
@@ -76,14 +77,16 @@ export interface PackedRoad {
   /** its start, its end, is a junction (three or more roads meet there) */
   ja: boolean;
   jb: boolean;
+  /** where its street lamps start (life/roads.ts lampPhase) */
+  phase: number;
 }
 
-/** a tile's roads, flat (count, then each road's n, width, flags and n × (x, z, y)): cheap to send */
+/** a tile's roads, flat (count, then each road's n, width, flags, lamp phase and n × (x, z, y)): cheap to send */
 export function packRoads(tile: RealTile): Float32Array {
   const urban = urbanRoads(tile), deg = new Map<number, number>();
   for (const nd of tile.nodes) deg.set(nd.id, nd.kind === "edge" ? 0 : nd.degree);
   let n = 1;
-  for (const r of tile.roads) n += 3 + r.pts.length * 3;
+  for (const r of tile.roads) n += 4 + r.pts.length * 3;
   const a = new Float32Array(n);
   let o = 0;
   a[o++] = tile.roads.length;
@@ -92,6 +95,7 @@ export function packRoads(tile: RealTile): Float32Array {
     a[o++] = r.width;
     a[o++] = Math.max(0, CLASSES.indexOf(r.cls)) | (r.oneWay ? 16 : 0) | (!r.bridge && !r.tunnel && r.layer === 0 ? 32 : 0) | (r.roundabout ? 64 : 0)
       | (urban[k] ? 128 : 0) | ((deg.get(r.a) ?? 0) >= 3 ? 256 : 0) | ((deg.get(r.b) ?? 0) >= 3 ? 512 : 0);
+    a[o++] = lampPhase(r.way);
     r.pts.forEach(([x, z], q) => { a[o++] = x; a[o++] = z; a[o++] = r.ys[q] ?? 0; });
   });
   return a;
@@ -101,9 +105,9 @@ export function unpackRoads(a: Float32Array): PackedRoad[] {
   const out: PackedRoad[] = [];
   let o = 1;
   for (let k = 0, n = a[0]!; k < n; k++) {
-    const m = a[o++]!, width = a[o++]!, f = a[o++]!, pts: [number, number][] = new Array(m), ys: number[] = new Array(m);
+    const m = a[o++]!, width = a[o++]!, f = a[o++]!, phase = a[o++]!, pts: [number, number][] = new Array(m), ys: number[] = new Array(m);
     for (let q = 0; q < m; q++, o += 3) { pts[q] = [a[o]!, a[o + 1]!]; ys[q] = a[o + 2]!; }
-    out.push({ pts, ys, width, cls: CLASSES[f & 15] ?? "residential", oneWay: !!(f & 16), flat: !!(f & 32), roundabout: !!(f & 64), urban: !!(f & 128), ja: !!(f & 256), jb: !!(f & 512) });
+    out.push({ pts, ys, width, cls: CLASSES[f & 15] ?? "residential", oneWay: !!(f & 16), flat: !!(f & 32), roundabout: !!(f & 64), urban: !!(f & 128), ja: !!(f & 256), jb: !!(f & 512), phase });
   }
   return out;
 }

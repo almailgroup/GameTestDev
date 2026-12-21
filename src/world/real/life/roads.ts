@@ -13,6 +13,10 @@ import { TILE } from "../geo";
 import { layout } from "../streets/layout";
 import { H, KERB_W, hash, styleOf } from "../streets/style";
 import type { RealTile, RoadClass, TileNode, TileRoad } from "../types";
+import { lampStations } from "./lampPlan";
+
+/** where a way's lamps start, 0 … 1 of a gap (the same for every piece of it) */
+export const lampPhase = (way: number): number => hash(way * 7 + 3);
 
 const KIND: Partial<Record<RoadClass, Road["kind"]>> = {
   motorway: "highway", trunk: "highway", motorway_link: "highway", trunk_link: "highway",
@@ -223,31 +227,18 @@ export function lampPosts(tile: RealTile, sparse = false): LampPost[] {
   for (const rd of lay.rds) {
     const r = rd.r;
     if (r.tunnel || r.pts.length < 2) continue;
-    const fast = rd.st.fast, big = fast || r.cls === "primary" || r.cls === "secondary";
-    // (the desert's lanes and tracks aren't lit)
-    if (!fast && !big && !rd.urban) continue;
-    if (LINK(r.cls) && !fast) continue;
-    const gap = (fast ? 45 : big ? 36 : 32) * (sparse ? 1.5 : 1);
-    const len = length(r);
-    const cut0 = junction(r.a) ? 14 : 0, cut1 = junction(r.b) ? 14 : 0;
-    // (the same lamps every time: they start at a whole number of gaps along the way it's part of)
-    const phase = hash(r.way * 7 + 3) * gap;
-    const h = r.width / 2;
-    const twoSides = !r.oneWay && !r.roundabout && (big || r.width >= 12);
-    let n = 0;
-    for (let s = cut0 + phase; s <= len - cut1; s += gap, n++) {
+    const fast = rd.st.fast, h = r.width / 2;
+    const plan = lampStations({ ...r, urban: rd.urban, ja: junction(r.a), jb: junction(r.b) }, length(r), lampPhase(r.way), sparse);
+    for (const { s, side } of plan) {
       const [x, z, tx, tz, y] = along(r, s);
-      const sides: number[] = r.roundabout ? [-1] : r.oneWay ? (fast ? [-1] : [1]) : twoSides ? [1, -1] : [n % 2 ? 1 : -1];
-      for (const side of sides) {
-        // (right of the points: (-tz, tx); a one-way fast road's lamps on its left, the median)
-        const off = h + (fast ? 1.4 : KERB_W + 0.12);
-        const px = x - tz * off * side, pz = z + tx * off * side;
-        if (px < tile.i * TILE || px >= (tile.i + 1) * TILE || pz < tile.j * TILE || pz >= (tile.j + 1) * TILE) continue;
-        if (onRoad(px, pz, r)) continue;
-        // (the arm reaches back over the road)
-        const yaw = Math.atan2(tz * side, -tx * side);
-        out.push({ x: px, y: y + (fast || r.bridge ? H.road : H.road + H.raised), z: pz, yaw });
-      }
+      // (right of the points: (-tz, tx); a one-way fast road's lamps on its left, the median)
+      const off = h + (fast ? 1.4 : KERB_W + 0.12);
+      const px = x - tz * off * side, pz = z + tx * off * side;
+      if (px < tile.i * TILE || px >= (tile.i + 1) * TILE || pz < tile.j * TILE || pz >= (tile.j + 1) * TILE) continue;
+      if (onRoad(px, pz, r)) continue;
+      // (the arm reaches back over the road)
+      const yaw = Math.atan2(tz * side, -tx * side);
+      out.push({ x: px, y: y + (fast || r.bridge ? H.road : H.road + H.raised), z: pz, yaw });
     }
   }
   return out;

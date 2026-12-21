@@ -483,7 +483,7 @@ export async function startReal(s: Shared): Promise<void> {
     cabs.update(animDt, camera);
     const tt = performance.now();
     life.heat = env.weather === "winter" ? 0 : 1;
-    if (hold || hovering) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
+    if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     const tp = performance.now();
     if (lifeOn) realLife.update(focus, raw);
     const tr = performance.now();

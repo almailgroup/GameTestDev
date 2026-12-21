@@ -14,6 +14,7 @@
 import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import type { RealBuilding } from "./decode";
+import { lampStations } from "../life/lampPlan";
 import { centroidOf, inside, minRect, rectAt, rng, type P2 } from "./mesh";
 
 /** a parked car's spot: the middle of its footprint (wheels on the ground), its yaw (nose +z), where */
@@ -23,7 +24,7 @@ export interface CarPlace { x: number; y: number; z: number; yaw: number; where:
 export interface LifeCtx {
   ox: number;
   oz: number;
-  env: { ground: (x: number, z: number) => number };
+  env: { ground: (x: number, z: number) => number; mobile?: boolean };
   spots: { cars: CarPlace[]; people: Hangout[] };
   box(cx: number, y0: number, cz: number, hx: number, hz: number, y1: number, yaw: number): void;
 }
@@ -44,7 +45,10 @@ export function distToRing(x: number, z: number, r: P2[]): number {
 /** Park a car (local x, z; y absolute), solid. */
 export function park(c: LifeCtx, x: number, y: number, z: number, yaw: number, where: CarPlace["where"]): void {
   c.spots.cars.push({ x: x + c.ox, y, z: z + c.oz, yaw, where });
-  c.box(x, y + 0.25, z, CAR_HALF.w - 0.08, CAR_HALF.l - 0.15, y + 1.75, yaw);
+  // (solid from a little into the ground under it: nothing gets under a car, and nothing stands on air)
+  let lo = y;
+  for (const [px, pz] of footprint(x, z, yaw)) lo = Math.min(lo, c.env.ground(px + c.ox, pz + c.oz));
+  c.box(x, lo - 0.3, z, CAR_HALF.w - 0.08, CAR_HALF.l - 0.15, y + 1.75, yaw);
 }
 
 /** the corners and the middle of a car's footprint at (x, z), turned yaw (nose +z) */
@@ -153,6 +157,8 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
     const s0 = road.ja ? 14 : 4, s1 = L - (road.jb ? 14 : 4);
     if (s1 - s0 < 6) continue;
     const sides = road.oneWay ? [1] : [1, -1];
+    // (clear of the street lamps along the kerb: life/roads.ts puts them up just there)
+    const lamps = lampStations(road, L, road.phase, c.env.mobile ?? false);
     for (const side of sides) {
       // (a run of cars, bumper to bumper with a gap, broken where nobody parks)
       for (let s = s0 + 3 + r() * 3; s < s1 - 2.5; s += 6.1 + r() * 1.2) {
@@ -165,6 +171,7 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
         const off = h + 0.3 + 0.3 + CAR_HALF.w, x = cx - tz * off * side, z = cz + tx * off * side;
         const roll = r();
         if (!free(x, z)) continue;
+        if (lamps.some(l => l.side === side && Math.abs(l.s - s) < CAR_HALF.l + 0.6)) continue;
         const yaw = side > 0 ? Math.atan2(tx, tz) : Math.atan2(-tx, -tz);
         const foot = footprint(x, z, yaw, 0.12);
         if (foot.some(([px, pz]) => onRoad(px, pz))) continue;
