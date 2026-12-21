@@ -20,6 +20,7 @@ import * as shops from "../kit/lib/commerce";
 import * as props from "../kit/lib/props";
 import type { Life } from "../kit/lib/places";
 import { GREEN_EDGE, SHAHEED_STRIP, sitePoint, type Site } from "./sites";
+import { EXTRA_BUILDERS } from "./siteBuildersExtra";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -245,6 +246,7 @@ const BUILDERS: Record<string, Builder> = {
     void c;
   },
   ...Object.fromEntries(Object.entries(SKYLINE).map(([id, b]) => [id, (k: Kit) => b(k)])),
+  ...EXTRA_BUILDERS,
 };
 
 /** the builder for a site (null: none by that name) */

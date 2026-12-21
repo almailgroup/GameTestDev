@@ -933,9 +933,10 @@ function niche(k: Kit, x: number, y: number, z: number, w: number, h: number, ya
  * A 1970s brutalist souq of downtown Kuwait City, lot about 70 × 45 m: two floors of shops behind an
  * arcade of chunky columns, six open parking decks above between deep concrete spandrels, a ramp drum
  * at the right-hand end, stair cores with slit windows, and on the roof an office slab or water tanks.
- * The seed chooses the concrete, the shops and the stains; odd seeds have the office slab, even ones the tanks.
+ * The seed chooses the concrete, the shops and the stains; odd seeds have the office slab, even ones the tanks;
+ * `name` goes on the sign over the arcade.
  */
-export function brutalistSouq(k: Kit, w: number, d: number, seed: number): void {
+export function brutalistSouq(k: Kit, w: number, d: number, seed: number, name: { ar: string; en: string } = { ar: "سوق المدينة", en: "Souq Al-Madina" }): void {
   const r = rng(seed);
   const conc = pick(r, ["#b9b2a4", "#b3ab9b", "#c0b7a6"]), dark = "#201f1e", stain = "#948d80";
   const R = Math.min(8, d * 0.2, w * 0.12), X0 = -w / 2 + 1, X1 = w / 2 - 2 - 2 * R, bw = X1 - X0, bx = (X0 + X1) / 2;
@@ -1031,7 +1032,7 @@ export function brutalistSouq(k: Kit, w: number, d: number, seed: number): void 
   k.box(X1 + 1, 0, dz, 2.4, dh - 0.5, R * 1.1, conc);
   face(k, dx, 0.1, dz + R * 0.925 + 0.02, R * 0.6, 3.2, 0, dark);
   k.sign(dx, 3.6, dz + R * 0.925 + 0.1, 2.4, 1.2, { ar: "مواقف", en: "Parking", style: "street" });
-  k.sign(bx + bw * 0.2, yR + decks * 3 - 0.3, zF + 0.09, 7, 1.4, { ar: "سوق المدينة", en: "Souq Al-Madina", style: "shop", bg: "#d9d2c0", fg: "#3a2f25" }, { night: 0.5 });
+  k.sign(bx + bw * 0.2, yR + decks * 3 - 0.3, zF + 0.09, 7, 1.4, { ...name, style: "shop", bg: "#d9d2c0", fg: "#3a2f25" }, { night: 0.5 });
 
   // -- the roof
   if (office) {
