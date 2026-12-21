@@ -212,7 +212,7 @@ export class FootIK {
     const planted = lifts.map(l => THREE.MathUtils.clamp(1 - (l - lowest) / 0.12, 0, 1));
     const wantDrop = Math.min(0, ...offs.map((o, i) => o * planted[i]!)) * w;
     this.drop += (wantDrop - this.drop) * (1 - Math.exp(-dt / 0.06));
-    const wantRise = hints?.stride?.rise && wantDrop > -0.02 ? this.room(legs, hints.stride.rise, planted) * w : 0;
+    const wantRise = hints?.stride?.rise && wantDrop > -0.02 ? this.room(legs, hints.stride.rise, planted, this.rootSpeed < 0.25) * w : 0;
     this.rise += (wantRise - this.rise) * (1 - Math.exp(-dt / (wantRise < this.rise ? 0.05 : 0.08)));
     body.position.y = this.drop + this.rise;
     // is each foot down? (near the lowest the animation puts it, with a little hysteresis)
@@ -369,14 +369,14 @@ export class FootIK {
     this.slide += (this.slideNow - this.slide) * (1 - Math.exp(-dt / 0.5));
   }
 
-  /** How far the hips can come up (m, up to `most`) with each foot still in easy reach: the one that's down with its knee a touch bent. */
-  private room(legs: Leg[], most: number, planted: number[]): number {
+  /** How far the hips can come up (m, up to `most`) with each foot still in easy reach: the one that's down with its knee a touch bent (standing, hardly). */
+  private room(legs: Leg[], most: number, planted: number[], standing: boolean): number {
     let up = most;
     legs.forEach((leg, i) => {
       leg.thigh.getWorldPosition(A);
       leg.calf.getWorldPosition(B);
       leg.foot.getWorldPosition(C);
-      const full = (A.distanceTo(B) + B.distanceTo(C)) * (planted[i]! > 0.5 ? 0.99 : 0.997), flat = (A.x - C.x) ** 2 + (A.z - C.z) ** 2;
+      const full = (A.distanceTo(B) + B.distanceTo(C)) * (planted[i]! > 0.5 && !standing ? 0.99 : 0.997), flat = (A.x - C.x) ** 2 + (A.z - C.z) ** 2;
       up = Math.min(up, Math.sqrt(Math.max(0, full * full - flat)) - (A.y - C.y));
     });
     return Math.max(0, up);

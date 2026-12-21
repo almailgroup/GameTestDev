@@ -51,6 +51,8 @@ export interface LifeProbes {
   paved?: (x: number, z: number) => boolean;
   /** the traffic: what to look out for before crossing a road, and the lights that hold it */
   traffic?: { near(x: number, z: number, r: number): Vehicle[]; signalAt?(x: number, z: number, heading: number): Light | null } | null;
+  /** most time a frame spends on learning the ground somewhere just come to, ms (5, if not given) */
+  haste?: number;
   /** chance (the tests give their own) */
   random?: () => number;
 }
@@ -164,6 +166,8 @@ export interface Task {
   kerb?: number;
   since?: number;
   over?: number;
+  /** when they were last clear to go over it */
+  went?: number;
   /** (by traffic lights: the cars needn't be stopped for them) */
   lit?: boolean;
   /** going with someone: where they've got to (`by` their side; in at a door after them; inside; out again) */
@@ -211,6 +215,7 @@ export class CityLife implements Director {
   private hourWas = NaN;
   private hourAt = 0;
   private pull = prayerPull(18);
+  private pullIn = 0;
   /** how hot the day is: 1 the arid summer (the midday streets near empty), 0 a winter's day */
   heat = 1;
   private began = false;
@@ -445,6 +450,7 @@ export class CityLife implements Director {
   /** The hour, and how fast the day's going (for how early people set out for the prayers). */
   private clockOn(dt: number, hour: number): void {
     this.hour = hour;
+    if ((this.pullIn -= dt) <= 0) { this.pullIn = 0.25; this.pull = prayerPull(hour, leadFor(this.hourSecs)); }
     if (Number.isNaN(this.hourWas)) this.hourWas = hour;
     this.hourAt += dt;
     if (this.hourAt < 4) return;
@@ -458,11 +464,10 @@ export class CityLife implements Director {
 
   /** A little more of the ground round here: what's solid, the walks, where they join (all there's time for, just come somewhere). */
   private learn(fresh: boolean): void {
-    this.pull = prayerPull(this.hour, leadFor(this.hourSecs));
     if (this.learnt.v === this.net.version && Math.hypot(this.px - this.learnt.x, this.pz - this.learnt.z) < 10 && !fresh) { if (--this.learnt.again > 0) return; }
-    const t0 = performance.now(), foot = this.foot;
+    const t0 = performance.now(), foot = this.foot, most = this.probes.haste ?? 5;
     let more = true;
-    for (let k = 0; more && (k < 1 || (fresh && performance.now() - t0 < 5)); k++) {
+    for (let k = 0; more && (k < 1 || (fresh && performance.now() - t0 < most)); k++) {
       more = false;
       if (foot?.warm(this.px, this.pz, fresh ? 90 : 130)) more = true;
       if (this.net.warm(this.px, this.pz, fresh ? 110 : 165)) more = true;
@@ -1382,16 +1387,17 @@ export class CityLife implements Director {
     const p = w.party ? this.parties.get(w.party) : undefined, lead = p?.who[0];
     if (!p || !lead || t.stage !== "by" || lead.away) return;
     const k = p.who.indexOf(w), at = w.c.root.position, s = this.slotBy(lead, k), [x, z] = s;
-    const way = w.way!.clear(at.x, at.z);
+    const way = w.way!.clear(at.x, at.z), d = Math.hypot(x - at.x, z - at.z);
     if (lead.mode === "walk" && !lead.hold && lead.v > 0.15) {
       const yaw = lead.heading, fx = Math.sin(yaw), fz = Math.cos(yaw), on = (x - at.x) * fx + (z - at.z) * fz, beside = Math.hypot(x - lead.c.root.position.x, z - lead.c.root.position.z) < 0.8;
       way.add(x + fx * 1.4, z + fz * 1.4);
       w.match = Math.max(0.25, Math.min(lead.v * 1.35 + 0.35, lead.v + on * 0.9));
       w.near = -1;
       w.beside = beside && Math.abs(on) < 0.6 ? lead : undefined;
-      // (well behind: at a brisk walk, then a trot)
-      if (on > 4) w.match = Math.min(2, lead.v * 1.5);
-    } else { way.add(x, z); w.near = 0.2; w.match = 0.8; w.beside = undefined; }
+      // (well behind, or round a corner from them: at a brisk walk, then a trot; and no dawdling on a road)
+      if (d > 1.8) w.match = Math.max(w.match, Math.min(on > 4 || d > 6 ? 2 : 1.7, lead.v * 1.35 + 0.2));
+      if (w.onRoad) w.match = Math.max(w.match, d > 0.8 ? 1.25 : 0);
+    } else { way.add(x, z); w.near = 0.2; w.match = Math.min(1.6, (w.onRoad ? 1.1 : 0.8) + 0.3 * Math.max(0, d - 1.5)); w.beside = undefined; }
   }
 
   // ---- crossing a road ----------------------------------------------------------------------------------
@@ -1411,23 +1417,29 @@ export class CityLife implements Director {
     if (k >= way.n) return;
     if (!way.road[k]) k++;
     if (k >= way.n || !way.road[k] || (k > 0 && way.road[k - 1])) { way.gate = kerbAfter(way, way.k); if (w.hold) { w.hold = false; w.gaze = undefined; } return; }
-    if (t.over === k) { way.gate = kerbAfter(way, k); return; }
+    const p = w.c.root.position, kx = way.px(k), kz = way.pz(k), d = Math.hypot(kx - p.x, kz - p.z), now = this.crowd.now;
+    if (t.over === k) {
+      // (clear to go a while ago, and still here: they stopped for somebody. They look again)
+      if (w.onRoad || now - (t.went ?? now) < 3 || k === 0) { way.gate = kerbAfter(way, k); return; }
+      t.over = undefined;
+    }
     // (no cutting the corner out onto it: to the kerb first)
     way.gate = k - 1;
-    const p = w.c.root.position, kx = way.px(k), kz = way.pz(k), d = Math.hypot(kx - p.x, kz - p.z), now = this.crowd.now;
     // (on it already: over they go. Unless it's the road before they're still coming off)
     if (this.footing.road(p.x, p.z)) {
       const ax = way.x[k]! - kx, az = way.z[k]! - kz, l = Math.hypot(ax, az) || 1, on = ((p.x - kx) * ax + (p.z - kz) * az) / l, by = Math.abs((p.x - kx) * az - (p.z - kz) * ax) / l;
-      if (k > 0 && (on < 0.2 || by > 0.9 || !this.net.crossing(p.x, p.z, ax / l, az / l))) return;
-      t.over = k; way.gate = kerbAfter(way, k); w.hold = false; w.gaze = undefined;
-      return;
+      if (k === 0 || (on > 0.2 && by < 0.9 && this.net.crossing(p.x, p.z, ax / l, az / l))) {
+        t.over = k; way.gate = kerbAfter(way, k); w.hold = false; w.gaze = undefined;
+        return;
+      }
+      if (d > 1) return;
     }
     // (there; or as near as those already waiting let them; or one of those, shoved back a little)
     if (d > (t.kerb === k ? 3.5 : w.v < 0.25 ? 2.5 : 0.75 + 0.55 * w.v) && way.k !== k) { w.hold = false; w.gaze = undefined; return; }
     const waited = t.kerb === k ? now - t.since! : 0, safe = this.safe(way, k, w.match ?? w.persona.speed, waited);
     t.lit = this.byLights;
     if (safe) {
-      t.over = k; t.kerb = undefined;
+      t.over = k; t.went = now; t.kerb = undefined;
       way.gate = kerbAfter(way, k);
       w.hold = false;
       w.gaze = undefined;

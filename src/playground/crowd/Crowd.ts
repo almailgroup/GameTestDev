@@ -1282,8 +1282,8 @@ export class Crowd {
           const st = (w.stride ??= { k: 1, shift: 0, dx: 0, dz: 1 });
           st.k = w.matching ? w.strideK ?? 1 : 1;
           st.shift = st.k < 0.999 ? Math.min(STRIDE.shift * w.v, STRIDE.maxShift * w.c.scale) : 0;
-          // (and the knees no more bent for the shorter step)
-          st.rise = st.k < 0.999 && w.v > 0.25 && w.v < 2.2 * w.c.scale ? 0.15 * w.c.scale : 0;
+          // (and the knees no more bent for the shorter step; nor standing about, where the sample's idle has them ready to spring)
+          st.rise = (w.v > 0.25 ? st.k < 0.999 && w.v < 2.2 * w.c.scale : !far && (w.mode === "stand" || w.mode === "walk")) ? 0.15 * w.c.scale : 0;
           st.dx = Math.sin(w.heading);
           st.dz = Math.cos(w.heading);
           const at = w.c.root.position;

@@ -1,11 +1,9 @@
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
-import { seen, segDist, type View } from "../src/playground/crowd/walks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seen, type View } from "../src/playground/crowd/walks";
 import type { Task } from "../src/playground/crowd/CityLife";
 import type { Walker } from "../src/playground/crowd/Crowd";
-import { Traffic } from "../src/world/traffic/Traffic";
-import { useModelCars } from "./helpers/modelCars";
-import { street, type Street } from "./helpers/puppets";
+import { seeded, street, type Street } from "./helpers/puppets";
 import { realPlace, realTiles, type RealPlace } from "./helpers/realplace";
 
 /**
@@ -14,6 +12,11 @@ import { realPlace, realTiles, type RealPlace } from "./helpers/realplace";
  * the road; they cross with the lights; nobody's stuck, and nobody comes or goes in plain view.
  */
 const DT = 1 / 20;
+
+// (chance the same every run)
+beforeEach(() => { vi.spyOn(Math, "random").mockImplementation(seeded(77)); });
+afterEach(() => { vi.restoreAllMocks(); });
+
 const task = (w: Walker) => w.task as Task | undefined;
 
 const F = new THREE.Vector3();
@@ -99,5 +102,3 @@ describe.runIf(realTiles)("people about in real-size Kuwait", () => {
     }, 120_000);
   }
 });
-
-void segDist; void Traffic; void useModelCars; void beforeAll;

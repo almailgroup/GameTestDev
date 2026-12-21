@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Manners } from "../src/engine/animation/Manners";
 import type { Character } from "../src/engine/character/Character";
 import { company, staysFor, wants, whatOf, type Who } from "../src/playground/crowd/agenda";
@@ -16,6 +16,10 @@ import { Traffic } from "../src/world/traffic/Traffic";
 import { useModelCars } from "./helpers/modelCars";
 import { road, seeded, senseOf, street } from "./helpers/puppets";
 import { skeleton } from "./helpers/skeleton";
+
+// (chance the same every run)
+beforeEach(() => { vi.spyOn(Math, "random").mockImplementation(seeded(77)); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 const box = (x: number, z: number, w: number, d: number, yaw = 0, y0 = 0, y1 = 3) => ({ size: { x: w, y: y1 - y0, z: d }, pos: { x, y: (y0 + y1) / 2, z }, yaw });
 const task = (w: Walker) => w.task as Task | undefined;

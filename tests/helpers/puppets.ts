@@ -43,7 +43,8 @@ export function street(n: number, probes: Partial<LifeProbes> & { foot?: FootMap
   const crowd = new Crowd(new THREE.Scene(), { clips: new Map(), bodies: { male: { scene: new THREE.Object3D() } } } as never);
   const life = new CityLife(crowd, {
     ground: (x, z, y, down) => { const f = floor(x, z); return y >= f && y - down <= f ? { y: f, normal: up } : null; },
-    sense: () => null, floor, random: rnd, ...probes,
+    // (as much as there is to learn, at once: the same however busy the machine is)
+    sense: () => null, floor, random: rnd, haste: Infinity, ...probes,
   });
   const pick = seeded(seed * 31 + 7);
   for (let k = 0; k < n; k++) crowd.adopt(puppet(Math.floor(pick() * 2 ** 31)) as never, Math.floor(pick() * 2 ** 31));
