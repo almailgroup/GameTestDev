@@ -88,7 +88,8 @@ class Bucket {
   tree: number[] | null = null;
 }
 
-interface Frame { x: number; y: number; z: number; c: number; s: number; yaw: number }
+/** a frame: where its origin is (world), its turn, and `k` how much bigger than the world's metres its own are (1 but for `place`'s scale) */
+interface Frame { x: number; y: number; z: number; c: number; s: number; yaw: number; k: number }
 
 const _c = new THREE.Color();
 
@@ -200,7 +201,7 @@ export class Kit {
   triangles = 0;
   private readonly buckets = new Map<string, Bucket>();
   private readonly meshes: { mesh: THREE.Mesh; lod: number; x: number; z: number }[] = [];
-  private f: Frame = { x: 0, y: 0, z: 0, c: 1, s: 0, yaw: 0 };
+  private f: Frame = { x: 0, y: 0, z: 0, c: 1, s: 0, yaw: 0, k: 1 };
   private level = 0;
   private cellKey = "0,0";
   private cur!: Bucket;
@@ -218,9 +219,12 @@ export class Kit {
 
   /**
    * `onSolid`: called for every `solid` (in world terms), to make it part of the world's physics.
-   * `cell`: the size of a patch of ground, m.
+   * `cell`: the size of a patch of ground, m. `origin`: where the meshes' own (0, 0) is in the world
+   * (their corners are written relative to it, and the group is placed there: a piece built far from
+   * the world's origin keeps a float's precision); everything else (frames, solids, the spots written
+   * down) stays in world terms.
    */
-  constructor(name: string, private readonly onSolid: ((s: KitSolid) => void) | null = null, private readonly cell = CELL) {
+  constructor(name: string, private readonly onSolid: ((s: KitSolid) => void) | null = null, private readonly cell = CELL, private readonly origin: readonly [number, number] = [0, 0]) {
     this.group.name = name;
     this.pick();
   }
@@ -285,14 +289,19 @@ export class Kit {
 
   // ---- frames ------------------------------------------------------------------------------------
 
-  /** Build inside a frame at (x, y, z), turned by yaw, relative to the frame you're in. */
-  place(x: number, y: number, z: number, yaw: number, build: () => void): void {
+  /**
+   * Build inside a frame at (x, y, z), turned by yaw, relative to the frame you're in; `scale`: its own
+   * metres are this many of the frame's (everything in it, and its solids and spots, grows with it).
+   */
+  place(x: number, y: number, z: number, yaw: number, build: () => void, scale = 1): void {
     const was = this.f, lod = this.level;
-    const wx = was.x + x * was.c + z * was.s, wz = was.z - x * was.s + z * was.c;
+    // (x · 1 is x exactly: unscaled frames come out as they always have)
+    const X = x * was.k, Y = y * was.k, Z = z * was.k;
+    const wx = was.x + X * was.c + Z * was.s, wz = was.z - X * was.s + Z * was.c;
     const a = was.yaw + yaw;
-    this.f = { x: wx, y: was.y + y, z: wz, c: Math.cos(a), s: Math.sin(a), yaw: a };
+    this.f = { x: wx, y: was.y + Y, z: wz, c: Math.cos(a), s: Math.sin(a), yaw: a, k: was.k * scale };
     // (a thing stays in the patch its outermost frame is in, so it's drawn or not as a whole)
-    const top = was.x === 0 && was.z === 0 && was.yaw === 0 && was.y === 0 && this.depth === 0;
+    const top = was.x === 0 && was.z === 0 && was.yaw === 0 && was.y === 0 && was.k === 1 && this.depth === 0;
     if (top) this.cellKey = `${Math.floor(wx / this.cell)},${Math.floor(wz / this.cell)}`;
     if (top) this.piece++;
     this.depth++;
@@ -304,6 +313,23 @@ export class Kit {
       this.level = lod;
       if (top) this.cellKey = "0,0";
       this.pick();
+    }
+  }
+  /**
+   * `place`, a step at a time, for what's too big to build in one go: `steps` is run on to its next
+   * `yield` in the frame each time the generator returned here is stepped (the level of detail it had
+   * got to carried over from step to step, so the result is what running it all in one `place` makes).
+   */
+  *steps(x: number, y: number, z: number, yaw: number, steps: Iterator<unknown>, scale = 1): Generator<void, void, unknown> {
+    let level: 0 | 1 | 2 | null = null, done = false;
+    for (;;) {
+      this.place(x, y, z, yaw, () => {
+        if (level !== null) this.lod(level);
+        done = !!steps.next().done;
+        level = this.level as 0 | 1 | 2;
+      }, scale);
+      if (done) return;
+      yield;
     }
   }
   private depth = 0;
@@ -321,7 +347,7 @@ export class Kit {
     const w = this.toWorld(x, 0, z);
     // (where it stands is in its seed: the same builder's trees, street after street, still differ)
     const s = (Math.imul(Math.round(w.x * 10), 73856093) ^ Math.imul(Math.round(w.z * 10), 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0;
-    plantTree({ kind, x: w.x, y: w.y, z: w.z, h, yaw: (s % 6283) / 1000, seed: s, owner: this.group });
+    plantTree({ kind, x: w.x, y: w.y, z: w.z, h: h * this.f.k, yaw: (s % 6283) / 1000, seed: s, owner: this.group });
     this.treeAt = [w.x, w.y, w.z];
     try { build(); }
     finally { this.treeAt = null; }
@@ -337,7 +363,7 @@ export class Kit {
    */
   prop(kind: PropKind, x: number, y: number, z: number, yaw: number, size: number | [number, number, number], seed: number, build: (() => void) | null): void {
     if (!this.planting || this.treeAt || this.propAt) { build?.(); return; }
-    const w = this.toWorld(x, y, z), [sw, sh, sd] = typeof size === "number" ? [0, size, 0] : size;
+    const w = this.toWorld(x, y, z), k = this.f.k, [sw, sh, sd] = typeof size === "number" ? [0, size * k, 0] : [size[0] * k, size[1] * k, size[2] * k];
     const s = (Math.imul(Math.round(w.x * 10), 73856093) ^ Math.imul(Math.round(w.z * 10), 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0;
     placeProp({ kind, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, w: sw, h: sh, d: sd, seed: s, owner: this.group });
     if (!build) return;
@@ -355,7 +381,7 @@ export class Kit {
   flag(x: number, y: number, z: number, len: number, off = 0.05): void {
     if (!this.planting) return;
     const w = this.toWorld(x, y, z);
-    plantFlag({ x: w.x, y: w.y, z: w.z, off, len, owner: this.group });
+    plantFlag({ x: w.x, y: w.y, z: w.z, off: off * this.f.k, len: len * this.f.k, owner: this.group });
   }
 
   /**
@@ -398,7 +424,7 @@ export class Kit {
     this.box(x, y - 0.35, z, 0.7, 0.7, 0.7, "#ff3a26", { crown: 1 });
     if (!this.planting) return;
     const w = this.toWorld(x, y, z);
-    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 0, size, r: 1, g: 0.12, b: 0.06, owner: this.group });
+    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 0, size: size * this.f.k, r: 1, g: 0.12, b: 0.06, owner: this.group });
   }
 
   /**
@@ -409,7 +435,7 @@ export class Kit {
     if (!this.planting) return;
     const w = this.toWorld(x, y, z);
     _c.set(color);
-    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 1, size, r: _c.r * k, g: _c.g * k, b: _c.b * k, owner: this.group });
+    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 1, size: size * this.f.k, r: _c.r * k, g: _c.g * k, b: _c.b * k, owner: this.group });
   }
 
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */
@@ -420,12 +446,14 @@ export class Kit {
 
   /** A point of the current frame, in the world. */
   toWorld(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
-    const f = this.f;
-    return out.set(f.x + x * f.c + z * f.s, f.y + y, f.z - x * f.s + z * f.c);
+    const f = this.f, X = x * f.k, Z = z * f.k;
+    return out.set(f.x + X * f.c + Z * f.s, f.y + y * f.k, f.z - X * f.s + Z * f.c);
   }
 
   /** the current frame's turn, in the world */
   get yaw(): number { return this.f.yaw; }
+  /** how many world metres the current frame's metre is */
+  get scale(): number { return this.f.k; }
 
   private pick(signs = false): Bucket {
     const b = this.bucket(signs ? "s" : "m");
@@ -451,8 +479,8 @@ export class Kit {
 
   /** a corner, in the current frame, into bucket `b` */
   private vert(b: Bucket, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
-    const f = this.f;
-    b.pos.push(f.x + x * f.c + z * f.s, f.y + y, f.z - x * f.s + z * f.c);
+    const f = this.f, X = x * f.k, Z = z * f.k, [ox, oz] = this.origin;
+    b.pos.push(f.x + X * f.c + Z * f.s - ox, f.y + y * f.k, f.z - X * f.s + Z * f.c - oz);
     b.nor.push(nx * f.c + nz * f.s, ny, -nx * f.s + nz * f.c);
     b.col.push(this.r, this.g, this.b);
     b.fx.push(this.fxG, this.fxS);
@@ -700,8 +728,8 @@ export class Kit {
    */
   solid(x: number, z: number, w: number, d: number, y0: number, y1: number, yaw = 0): void {
     if (!this.onSolid) return;
-    const f = this.f;
-    this.onSolid({ x: f.x + x * f.c + z * f.s, z: f.z - x * f.s + z * f.c, w, d, y0: f.y + y0, y1: f.y + y1, yaw: f.yaw + yaw, piece: this.piece });
+    const f = this.f, X = x * f.k, Z = z * f.k;
+    this.onSolid({ x: f.x + X * f.c + Z * f.s, z: f.z - X * f.s + Z * f.c, w: w * f.k, d: d * f.k, y0: f.y + y0 * f.k, y1: f.y + y1 * f.k, yaw: f.yaw + yaw, piece: this.piece });
   }
 
   // ---- drawing -----------------------------------------------------------------------------------
@@ -748,9 +776,10 @@ export class Kit {
       this.group.add(mesh);
       this.triangles += b.idx.length / 3;
       const c = g.boundingSphere!.center;
-      this.meshes.push({ mesh, lod: Number(lod), x: c.x, z: c.z });
+      this.meshes.push({ mesh, lod: Number(lod), x: c.x + this.origin[0], z: c.z + this.origin[1] });
     }
     this.buckets.clear();
+    this.group.position.set(this.origin[0], 0, this.origin[1]);
     return this.group;
   }
 

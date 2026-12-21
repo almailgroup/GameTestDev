@@ -10,6 +10,20 @@ import type { KuwaitMap, Place } from "./KuwaitMap";
 /** the furthest out the map zooms, metres a pixel (the whole country in view) */
 const MAX_SCALE = 90;
 
+/** what another world's map screen does differently (real-size Kuwait's: world/real/realMap.ts) */
+export interface MapScreenOptions {
+  /** the picture's size, pixels across (2048) */
+  resolution?: number;
+  /** the furthest out it zooms, metres a pixel */
+  maxScale?: number;
+  /** somewhere you can go (default: in the country, on dry land, by the map's own walls) */
+  landAt?: (x: number, z: number) => boolean;
+  /** drawn over the land and the borders, under the marks */
+  overlay?: (g: CanvasRenderingContext2D, toScreen: (x: number, z: number) => [number, number], scale: number) => void;
+  /** the scale bar's words for a length */
+  scaleLabel?: (length: string) => string;
+}
+
 export class MapScreen {
   private readonly el: HTMLDivElement;
   private readonly canvas: HTMLCanvasElement;
@@ -35,7 +49,7 @@ export class MapScreen {
   onDestination?: (d: { x: number; z: number; name: string } | null) => void;
   private readonly pop: HTMLDivElement;
 
-  constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void, city: KuwaitMap | null = null) {
+  constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void, city: KuwaitMap | null = null, private readonly opts: MapScreenOptions = {}) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
     this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
@@ -46,11 +60,11 @@ export class MapScreen {
     this.pop = document.createElement("div");
     this.pop.className = "mappick";
     this.el.appendChild(this.pop);
-    this.picture = this.paint(map, 2048);
+    this.picture = this.paint(map, opts.resolution ?? 2048);
     // (painted the first time the map's opened: nothing more to do while the game starts)
     this.detail = city ? { map: city, picture: null } : null;
     (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
-    this.findAbroad();
+    if (!opts.landAt) this.findAbroad();
     map.info.places.forEach((p, i) => {
       const b = document.createElement("button");
       b.textContent = p.name;
@@ -78,7 +92,7 @@ export class MapScreen {
     this.canvas.addEventListener("wheel", e => {
       e.preventDefault();
       const [wx, wz] = this.toWorld(e.offsetX, e.offsetY);
-      this.scale = Math.min(MAX_SCALE, Math.max(0.6, this.scale * Math.exp(e.deltaY * 0.0015)));
+      this.scale = Math.min(this.opts.maxScale ?? MAX_SCALE, Math.max(0.6, this.scale * Math.exp(e.deltaY * 0.0015)));
       const [ax, az] = this.toWorld(e.offsetX, e.offsetY);
       this.cx += wx - ax; this.cz += wz - az;
       this.draw();
@@ -165,6 +179,7 @@ export class MapScreen {
 
   /** in the country, on dry land */
   private landAt(x: number, z: number): boolean {
+    if (this.opts.landAt) return this.opts.landAt(x, z);
     const m = this.map, i = m.info;
     const fx = Math.round((x - i.x0) / i.cell), fz = Math.round((z - i.z0) / i.cell);
     if (fx < 0 || fz < 0 || fx >= i.n || fz >= i.n) return false;
@@ -264,6 +279,7 @@ export class MapScreen {
     g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1.4; g.setLineDash([7, 5]);
     for (const b of i.borders) line(b);
     g.setLineDash([]);
+    this.opts.overlay?.(g, (x, z) => this.toScreen(x, z), this.scale);
     // country and sea names
     g.textAlign = "center"; g.textBaseline = "middle";
     for (const l of i.labels) {
@@ -316,7 +332,7 @@ export class MapScreen {
     // scale bar: a round length, at least 60 pixels long
     const metres = [100, 250, 500, 1000, 2500, 5000, 10000, 25000].find(m => m / this.scale >= 60) ?? 25000, bar = metres / this.scale;
     const say = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
-    const label = `${say(metres)} in the game (${say(metres * i.shrink)} in Kuwait)`;
+    const label = this.opts.scaleLabel ? this.opts.scaleLabel(say(metres)) : `${say(metres)} in the game (${say(metres * i.shrink)} in Kuwait)`;
     g.fillStyle = "rgba(0,0,0,0.35)";
     g.fillRect(18, H - 46, bar + 4, 8);
     g.fillStyle = "rgba(255,255,255,0.95)";

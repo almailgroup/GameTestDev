@@ -6,7 +6,7 @@ import type { Road } from "../../world/traffic/roads";
 import type { Drive } from "../drive/Drive";
 import type { Minimap } from "../ui/Minimap";
 import { PhotoMode } from "../photo/PhotoMode";
-import { buildViewpoints, ViewpointLog, type Sites, type Viewpoint } from "../photo/viewpoints";
+import { buildViewpoints, ViewpointLog, type Sites, type Viewpoint, type ViewpointWorld } from "../photo/viewpoints";
 import { Challenges } from "./Challenges";
 import { makeFixture } from "./fixture";
 import { ActivityMenu } from "./menu";
@@ -42,6 +42,8 @@ export interface ActivityDeps {
   /** for the fixture (development) */
   country?: Parameters<typeof makeFixture>[2] | null;
   city?: [number, number, number];
+  /** another world's viewpoints (real-size Kuwait's) */
+  viewpointWorld?: ViewpointWorld | null;
 }
 
 export function createActivities(o: ActivityDeps) {
@@ -49,7 +51,7 @@ export function createActivities(o: ActivityDeps) {
   const world = { roads: o.roads, height: o.terrainAt, dry: o.dry, ...o.marks };
   const { courses, errors } = buildCourses(world);
   if (errors.length) console.warn("challenges not laid:", errors);
-  const viewpoints = buildViewpoints(world, o.sites, o.terrainAt);
+  const viewpoints = buildViewpoints(world, o.sites, o.terrainAt, o.viewpointWorld ?? null);
   const found = new ViewpointLog(store);
   const { drive, player, input } = o;
   const you = () => player.character.root.position;

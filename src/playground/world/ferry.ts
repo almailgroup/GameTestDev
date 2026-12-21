@@ -94,7 +94,7 @@ export class Voyage {
   /** the curve's length, m */
   readonly length: number;
 
-  constructor(from: PierSpot, to: PierSpot, lane = 1) {
+  constructor(from: PierSpot, to: PierSpot, lane = 1, cruise = CRUISE) {
     const a = this.from = berthOf(from), b = this.to = berthOf(to);
     const tx = b.end[0] + b.dir[0] * TURN_OFF, tz = b.end[1] + b.dir[1] * TURN_OFF;
     this.turnAt = [tx, tz];
@@ -115,7 +115,7 @@ export class Voyage {
       this.dist.push(s);
     }
     this.length = s;
-    this.run = trapezoid(s, CRUISE, ACCEL);
+    this.run = trapezoid(s, cruise, ACCEL);
     // arriving bows to the pier, it swings round (the shorter way) to face out to sea again
     this.turnFrom = b.yaw + Math.PI;
     this.turnBy = wrap(b.yaw - this.turnFrom) || Math.PI * lane;
@@ -200,6 +200,8 @@ export interface FerryOptions {
   toast: (text: string) => void;
   /** the sea's height there */
   seaAt: (x: number, z: number) => number;
+  /** cruising speed, m/s (default CRUISE: the small world's) */
+  cruise?: number;
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ"), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
@@ -295,7 +297,7 @@ export class Ferry {
 
   private sail(b: Boat, to: number): void {
     // (each keeps to its own side of the way: the boats pass well apart)
-    b.trip = new Voyage(this.piers[b.at]!, this.piers[to]!, 1);
+    b.trip = new Voyage(this.piers[b.at]!, this.piers[to]!, 1, this.o.cruise ?? CRUISE);
     b.at = to;
     b.t = 0;
     b.turnAround = false;

@@ -1,0 +1,247 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import * as THREE from "three";
+import { decodeOverview, decodeTile, TerrainGrid } from "../src/world/real/tiles";
+import { decodeBuildings, type BuildingTile } from "../src/world/real/blocks/decode";
+import { runBlocks } from "../src/world/real/blocksBuilder";
+import { tileOf } from "../src/world/real/geo";
+import type { RealIndex, TileRoad } from "../src/world/real/types";
+import type { PhysicsLike } from "../src/world/real/physicsStream";
+import type { LampLayer } from "../src/world/real/RealWorld";
+import { allSites, footCentre, footprint, footRadius, keepClear, onFoot, pierOf, polysOverlap, roadsOnFoot, SHAHEED_STRIP, suppression, unpackPolys, type Site } from "../src/world/real/sites";
+import { BUILDER_KEYS, builderOf } from "../src/world/real/siteBuilders";
+import { RealSites } from "../src/world/real/RealSites";
+import { mapPlaces } from "../src/world/real/realMap";
+import { TREE_SPOTS } from "../src/world/env/treeSpots";
+import { Kit } from "../src/world/kit/Kit";
+import { newLife, shaheedPark, shaheedParkSteps } from "../src/world/kit/lib/places";
+import { SKY_SPOTS } from "../src/world/env/skySpots";
+
+/**
+ * Real-size Kuwait's landmarks and sites (sites.ts, siteBuilders.ts, RealSites.ts), on the real
+ * tiles: each where it really is, on land and off the streets; the buildings that stood on its ground
+ * left out; built near, let go far, the skyline kept; their physics near; and the map's places to go.
+ */
+const DIR = "public/assets/real/";
+const index = JSON.parse(readFileSync(DIR + "index.json", "utf8")) as RealIndex;
+const terrain = TerrainGrid.fromBytes(index.terrain, readFileSync(DIR + "terrain.bin"));
+const overview = decodeOverview(readFileSync(DIR + "overview.bin"));
+const SITES = allSites(overview.roads, index.borders);
+const flags = new Map(index.ground.map(([i, j, f]) => [`${i}_${j}`, f]));
+
+const roadCache = new Map<string, TileRoad[]>(), bldCache = new Map<string, BuildingTile | null>();
+const roadsOf = (k: string) => { let r = roadCache.get(k); if (!r) { const f = `${DIR}tiles/${k}.bin`; roadCache.set(k, r = existsSync(f) ? decodeTile(readFileSync(f)).roads : []); } return r; };
+const buildingsOf = (k: string) => { if (!bldCache.has(k)) { const f = `${DIR}buildings/${k}.bin`; bldCache.set(k, existsSync(f) ? decodeBuildings(readFileSync(f)) : null); } return bldCache.get(k)!; };
+/** the tiles a site's footprint (grown) is on */
+const tilesOf = (s: Site, grow = 20) => { const out = new Set<string>(); for (const [x, z] of [...footprint(s, grow), footCentre(s)]) out.add(tileOf(x, z).join("_")); return [...out]; };
+
+// (the signs are drawn on a canvas: any will do here)
+beforeAll(() => {
+  const ctx: object = new Proxy({}, { get: (_t, k) => (k === "canvas" ? undefined : () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 })), set: () => true });
+  vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) });
+});
+afterAll(() => vi.unstubAllGlobals());
+
+describe("the sites' table", () => {
+  it("names every site once, with a builder, inside Kuwait, at its real height", () => {
+    expect(new Set(SITES.map(s => s.id)).size).toBe(SITES.length);
+    for (const s of SITES) {
+      expect(builderOf(s), s.id).not.toBeNull();
+      expect(BUILDER_KEYS).toContain(s.build);
+      expect(s.lat, s.id).toBeGreaterThan(28.5); expect(s.lat, s.id).toBeLessThan(30.1);
+      expect(s.lon, s.id).toBeGreaterThan(46.5); expect(s.lon, s.id).toBeLessThan(48.6);
+      expect(flags.has(tileOf(...footCentre(s)).join("_")), s.id).toBe(true);
+    }
+    const h = (id: string) => SITES.find(s => s.id === id)!.height;
+    // (the real heights, not the small world's six tenths)
+    expect(h("hamra")).toBe(413); expect(h("liberation")).toBe(372); expect(h("towers")).toBe(187); expect(h("nbk")).toBe(300);
+    expect(SITES.filter(s => s.kind === "tower").every(s => s.scale > 1.6)).toBe(true);
+    // the outskirts and the border posts are there too
+    expect(SITES.filter(s => s.build === "camp").length).toBe(12);
+    expect(SITES.filter(s => s.build === "oilField").length).toBe(5);
+    expect(SITES.filter(s => s.kind === "border").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("puts every site on land and off the streets", () => {
+    for (const s of SITES) {
+      const [cx, cz] = footCentre(s);
+      // (the islands' and the waterfront's own ground reaches the water; their middles are on land)
+      // (on the shore, the coarse terrain may have the sea where the real coastline has land: land within a stone's throw, on a coast tile)
+      if (terrain.heightAt(cx, cz) <= 0) {
+        expect(flags.get(tileOf(cx, cz).join("_")), s.id).toBe(2);
+        expect([0, 1, 2, 3, 4, 5, 6, 7].some(a => terrain.heightAt(cx + Math.sin(a * Math.PI / 4) * 150, cz + Math.cos(a * Math.PI / 4) * 150) > 0), s.id).toBe(true);
+      }
+      if (s.kind !== "coast" && s.kind !== "island" && s.build !== "green" && s.build !== "kubbar") {
+        const wet = footprint(s).filter(([x, z]) => terrain.heightAt(x, z) < 0);
+        expect(wet.length, s.id).toBeLessThanOrEqual(2);
+      }
+      if (s.kind === "border") continue;
+      const roads = tilesOf(s).flatMap(roadsOf);
+      expect(roadsOnFoot(s, roads).map(r => r.name ?? r.cls), s.id).toEqual([]);
+    }
+  });
+
+  it("puts the border posts across the highways at the border", () => {
+    for (const s of SITES.filter(s => s.kind === "border")) {
+      const roads = tilesOf(s).flatMap(roadsOf).filter(r => r.cls === "trunk" || r.cls === "motorway");
+      expect(roadsOnFoot(s, roads).length, s.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("gives the ferry a pier at each end, out over the water", () => {
+    const piers = SITES.map(pierOf).filter(p => p !== null);
+    expect(piers.map(p => p.name).sort()).toEqual(["Failaka", "Ras Salmiya"]);
+    for (const p of piers) {
+      // (its far end in the sea)
+      expect(terrain.heightAt(p.x + p.dir[0] * p.len, p.z + p.dir[1] * p.len), p.name).toBeLessThan(-1);
+    }
+  });
+});
+
+describe("the buildings left out for the sites", () => {
+  it("leaves no building on any site's ground, and takes out the ones that were there", () => {
+    let removed = 0;
+    const byTile = new Map<string, number>();
+    for (const k of new Set(SITES.flatMap(s => tilesOf(s)))) {
+      const bt = buildingsOf(k);
+      if (!bt) continue;
+      const [i, j] = k.split("_").map(Number) as [number, number], clear = suppression(SITES, i, j);
+      if (!clear) continue;
+      const { kept, removed: n } = keepClear(bt.buildings, unpackPolys(clear));
+      removed += n;
+      byTile.set(k, n);
+      for (const s of SITES) {
+        if (s.kind === "border" || !tilesOf(s).includes(k)) continue;
+        const foot = footprint(s);
+        for (const b of kept) for (const r of [b.ring, b.lot]) if (r && r.length >= 3) expect(polysOverlap(r, foot), `${s.id}: building ${b.name ?? b.seed}`).toBe(false);
+      }
+    }
+    // (Al Hamra's and the Liberation Tower's own outlines, the skyline's, the souqs'…)
+    expect(removed).toBeGreaterThan(60);
+    console.info(`sites: ${removed} buildings left out over ${byTile.size} tiles`);
+  });
+
+  it("is honoured by the buildings' worker", () => {
+    const hamra = SITES.find(s => s.id === "hamra")!, [i, j] = tileOf(hamra.x, hamra.z), bt = buildingsOf(`${i}_${j}`)!;
+    const cells = 8, heights = new Float32Array((cells + 1) ** 2).fill(6);
+    const job = { i, j, lod: 2 as const, solidsOnly: false, mobile: false, sink: 1, ground: { i, j, cells, apron: 0, heights, low: null }, roads: null, outlines: true };
+    const all = runBlocks(job, bt), cleared = runBlocks({ ...job, clear: suppression(SITES, i, j) }, bt);
+    expect(cleared.cleared).toBeGreaterThan(0);
+    expect(all.cleared ?? 0).toBe(0);
+    // (the outlines sent back, for the mini map, are the buildings kept)
+    const rings = (o: Float32Array) => { const out: [number, number][][] = []; for (let k = 0; k < o.length;) { const n = o[k++]!, r: [number, number][] = []; for (let q = 0; q < n; q++, k += 2) r.push([o[k]!, o[k + 1]!]); out.push(r); } return out; };
+    expect(rings(all.outlines!).some(r => polysOverlap(r, footprint(hamra)))).toBe(true);
+    expect(rings(cleared.outlines!).some(r => polysOverlap(r, footprint(hamra)))).toBe(false);
+  });
+});
+
+function mockPhysics() {
+  const bodies = new Map<number, number>();
+  let next = 1;
+  const world: PhysicsLike & { bodies: typeof bodies } = {
+    bodies, addHeightField: () => next++, addMesh: () => next++,
+    addBoxes: b => { const id = next++; bodies.set(id, b.length); return id; },
+    remove: ((b: number) => { bodies.delete(b); }) as never,
+  };
+  return world;
+}
+
+describe("the sites, streamed", () => {
+  it("builds them near, keeps the skyline, puts their physics in by the player, and lets them go", () => {
+    const groups = new Map<string, number>(), lamps: LampLayer = { addGroup: (k, f) => { groups.set(k, f.length / 3); }, removeGroup: k => { groups.delete(k); } };
+    const hang = new Set<object>(), people = { add: (_r: never[], h?: object[]) => h?.forEach(o => hang.add(o)), remove: (_r: never[], h?: object[]) => h?.forEach(o => hang.delete(o)) };
+    const physics = mockPhysics(), scene = new THREE.Scene();
+    const world = { heightAt: (x: number, z: number) => terrain.heightAt(x, z), coastAt: (x: number, z: number) => (terrain.heightAt(x, z) > 0 ? 150 : -150), groundDetail: () => 2 as const };
+    const rs = new RealSites({ scene, world, physics, lamps, people, near: 900, mid: 2400, budget: 1 }, SITES);
+    const run = (x: number, z: number, n: number) => { for (let k = 0; k < n; k++) rs.update({ x, z }, [{ x, z }], new THREE.Vector3(x, 2, z)); };
+    // in the old town, by Souq Al-Mubarakiya
+    const [x, z] = footCentre(SITES.find(s => s.id === "souq")!);
+    run(x + 80, z, 80);
+    const built = () => [...rs.built.keys()];
+    // the whole skyline, from anywhere; the old town's landmarks within reach; nothing far
+    for (const id of ["towers", "hamra", "liberation", "nbk", "arraya", "assima", "kipco", "crystal", "cbk", "kia", "tijaria", "alshaya", "awadi", "jon", "panasonic", "souq", "sadu", "museum", "seif", "mosque", "assembly"]) expect(built(), id).toContain(id);
+    for (const id of ["redfort", "kubbar", "failaka-village", "camp1", "field-burgan", "jaber", "green"]) expect(built()).not.toContain(id);
+    expect(rs.stats.triangles).toBeGreaterThan(50000);
+    // physics only for what's by the player (the souq), not the far towers
+    expect(rs.built.get("souq")!.body).not.toBeNull();
+    expect(rs.built.get("hamra")!.body).toBeNull();
+    expect(rs.built.get("towers")!.body).toBeNull();
+    // sky lights for the towers' beacons, lamps for the night
+    expect(SKY_SPOTS.list.filter(p => p.owner === rs.built.get("hamra")!.group).length).toBeGreaterThan(0);
+    expect(groups.size).toBeGreaterThan(0);
+    expect(hang.size).toBeGreaterThan(0);
+    // (the big ones built a part a frame; the rest at once, or drawn the frame after)
+    expect(rs.built.get("souq")!.slices).toBeGreaterThan(3);
+    expect(rs.built.get("mosque")!.slices).toBeLessThanOrEqual(2);
+    // the Red Fort, in Jahra: the old town's lesser sites go, with their physics, lamps, trees and people
+    const gone = ["souq", "sadu", "museum", "mosque"].map(id => rs.built.get(id)!.group);
+    const [fx, fz] = footCentre(SITES.find(s => s.id === "redfort")!);
+    run(fx, fz + 200, 120);
+    expect(built()).toContain("redfort");
+    for (const id of ["souq", "sadu", "museum", "mosque", "seif"]) expect(built()).not.toContain(id);
+    expect(built()).toContain("hamra");
+    expect(TREE_SPOTS.list.some(t => gone.includes(t.owner as THREE.Group))).toBe(false);
+    expect(groups.has("site souq")).toBe(false);
+    expect(rs.built.get("redfort")!.body).not.toBeNull();
+    expect(physics.bodies.size).toBe([...rs.built.values()].filter(b => b.body).length);
+    expect(rs.stats.disposals).toBeGreaterThanOrEqual(5);
+    // all gone at the end
+    rs.disposeAll();
+    expect(physics.bodies.size).toBe(0);
+    expect(groups.size).toBe(0);
+    expect(hang.size).toBe(0);
+    expect(SKY_SPOTS.list.length).toBe(0);
+  }, 60000);
+
+  it("builds every site within its frame budget, its solids on its ground", () => {
+    const world = { heightAt: (x: number, z: number) => terrain.heightAt(x, z), coastAt: (x: number, z: number) => (terrain.heightAt(x, z) > 0 ? 150 : -150), groundDetail: () => 2 as const };
+    const rs = new RealSites({ scene: new THREE.Scene(), world, physics: null, lamps: null, near: 1e9, mid: 1e9 }, SITES);
+    const costs: string[] = [];
+    for (const s of SITES) {
+      rs.build(s);
+      const b = rs.built.get(s.id)!;
+      expect(b, s.id).toBeDefined();
+      expect(b.triangles, s.id).toBeGreaterThan(50);
+      costs.push(`${s.id} ${Math.round(b.triangles / 1000)}k ${b.draws}d ${b.ms.toFixed(0)}ms`);
+      // (its solids on or by its footprint: the camps' quads, the oil fields' wells and the piers reach further)
+      // (the camps' quads, the oil fields' wells and the piers reach further; the waterfront's jetties and marinas out over the water)
+      const out = s.build === "oilField" || s.build === "ezba" || s.build === "camp" || s.pier || s.build === "kubbar" ? 600 : s.kind === "coast" || s.build === "sharq" || s.build === "fishmarket" || s.build === "science" ? 160 : 60;
+      const off = b.solids.filter(o => !onFoot(s, o.x, o.z, out));
+      expect(off.length, `${s.id}: ${off.length} solids off its ground, e.g. ${off[0]?.x.toFixed(0)},${off[0]?.z.toFixed(0)}`).toBe(0);
+    }
+    console.info(costs.join(" · "));
+    const tris = [...rs.built.values()].reduce((a, b) => a + b.triangles, 0);
+    console.info(`sites: ${SITES.length} built, ${Math.round(tris / 1000)}k triangles in all`);
+    rs.disposeAll();
+  }, 120000);
+});
+
+describe("a site built a part a frame", () => {
+  it("comes out just as it would all at once", () => {
+    const drawn = (k: Kit) => { const g = k.build(), out: number[][] = []; g.traverse(o => { if (o instanceof THREE.Mesh) out.push(Array.from(o.geometry.getAttribute("position").array as Float32Array)); }); return { out, tris: k.triangles }; };
+    const a = new Kit("at once");
+    a.place(0, 0.12, 0, 0, () => shaheedPark(a, SHAHEED_STRIP, newLife(), 965));
+    const b = new Kit("a part at a time");
+    const steps = b.steps(0, 0.12, 0, 0, shaheedParkSteps(b, SHAHEED_STRIP, newLife(), 965));
+    let n = 0;
+    while (!steps.next().done) n++;
+    expect(n).toBeGreaterThan(5);
+    const da = drawn(a), db = drawn(b);
+    expect(db.tris).toBe(da.tris);
+    expect(db.out.length).toBe(da.out.length);
+    for (let i = 0; i < da.out.length; i++) expect(db.out[i]).toEqual(da.out[i]);
+  });
+});
+
+describe("the map's places to go", () => {
+  it("puts each landmark's arrival on land, beside it, off its own ground", () => {
+    const places = mapPlaces(SITES, (x, z) => terrain.heightAt(x, z));
+    expect(places.length).toBeGreaterThan(40);
+    for (const p of places) {
+      expect(terrain.heightAt(p.x, p.z), p.name).toBeGreaterThan(0);
+      expect(flags.has(tileOf(p.x, p.z).join("_")), p.name).toBe(true);
+      if (!p.site) continue;
+      expect(Math.hypot(p.x - footCentre(p.site)[0], p.z - footCentre(p.site)[1]), p.name).toBeLessThan(footRadius(p.site) + 150);
+    }
+  });
+});

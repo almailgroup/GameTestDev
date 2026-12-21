@@ -8,6 +8,7 @@ import { decodeBuildings, type BuildingTile } from "./blocks/decode";
 import { drawArrays, type BlockArrays } from "./blocks/draw";
 import { gridHeight, type GroundGrid } from "./ground";
 import { patchSolids, type PatchSolids } from "./physicsStream";
+import { keepClear, unpackPolys } from "./sites";
 import { urbanRoads } from "./streets/layout";
 import { lampPhase } from "./life/roads";
 import type { RealTile, RoadClass } from "./types";
@@ -37,6 +38,8 @@ export interface BlocksJob {
   roads: Float32Array | null;
   /** send the buildings' outlines back too (the mini map) */
   outlines: boolean;
+  /** the ground the landmarks stand on (sites.ts `suppression`): no building whose outline or lot reaches it is drawn */
+  clear?: Float32Array | null;
 }
 
 export interface BlocksResult {
@@ -49,6 +52,8 @@ export interface BlocksResult {
   outlines: Float32Array | null;
   /** how long it took to draw, ms */
   ms: number;
+  /** how many buildings were left out for the landmarks */
+  cleared?: number;
 }
 
 export interface BlocksBuilder {
@@ -123,6 +128,11 @@ export function groundOf(g: BlocksGround): (x: number, z: number) => number {
 /** draw a job's buildings (wherever: here, or in the worker) */
 export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
   const t0 = performance.now();
+  let cleared = 0;
+  if (job.clear) {
+    const { kept, removed } = keepClear(bt.buildings, unpackPolys(job.clear));
+    if (removed) { bt = { ...bt, buildings: kept }; cleared = removed; }
+  }
   const roads = job.roads ? unpackRoads(job.roads) : undefined;
   const tile = { i: job.i, j: job.j, roads } as unknown as Pick<RealTile, "i" | "j"> & Partial<RealTile>;
   const a = drawArrays(tile, bt, { ground: groundOf(job.ground), mobile: job.mobile, sink: job.sink }, job.lod, roads);
@@ -146,7 +156,7 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
     }
   }
   const solids = job.lod === 0 ? patchSolids(job.i, job.j, a.boxes, a.tris) : null;
-  return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0 };
+  return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0, cleared };
 }
 
 /** the buffers a result can hand over rather than copy */

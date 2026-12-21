@@ -40,11 +40,19 @@ const toward = (x: number, z: number, tx: number, tz: number, d: number): [numbe
   return [x + (tx - x) / l * d, z + (tz - z) / l * d];
 };
 
-export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: number, z: number) => number): Viewpoint[] {
+/**
+ * What another world's viewpoints are laid differently by (real-size Kuwait's: world/real/realActivities.ts):
+ * `scale`, how much bigger its landmarks are drawn than the small world's (1 / 0.6 at real size);
+ * `shaheed`, Al Shaheed Park's middle; `city`, what the Mutla overlook looks at; `base`, the
+ * landmarks' plinth.
+ */
+export interface ViewpointWorld { scale: number; shaheed: [number, number]; city: [number, number]; base: number }
+
+export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: number, z: number) => number, vw: ViewpointWorld | null = null): Viewpoint[] {
   const out: Viewpoint[] = [];
   const spot = (name: string) => w.spots.find(s => s.name === name);
   // the landmarks stand on a plinth this far up (see Metro.oldTown)
-  const BASE = 0.16;
+  const BASE = vw?.base ?? 0.16, K = vw?.scale ?? 1;
   const towers = sites.towers, hamra = sites.hamra, lib = sites.liberation;
   const towersSpot = spot("Kuwait Towers");
   if (towers && towersSpot) {
@@ -59,16 +67,16 @@ export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: num
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     const CLEAR = 0.55;
     let aim = dirTo(at.x, at.z);
-    for (const [lx, lz] of [[-38, 14], [22, 30]] as const) {
+    for (const [lx, lz] of ([[-38, 14], [22, 30]] as const).map(([a, b]) => [a * K, b * K] as const)) {
       const o = dirTo(towers.x + lx * c + lz * sn, towers.z - lx * sn + lz * c), d = wrap(o - aim);
       if (Math.abs(d) < CLEAR) aim = o - Math.sign(d || 1) * CLEAR;
     }
-    const ex = towers.x + Math.sin(aim) * 10, ez = towers.z + Math.cos(aim) * 10;
-    const lookAt: [number, number, number] = [ex + Math.sin(aim) * 400, g + 64, ez + Math.cos(aim) * 400];
+    const ex = towers.x + Math.sin(aim) * 10 * K, ez = towers.z + Math.cos(aim) * 10 * K;
+    const lookAt: [number, number, number] = [ex + Math.sin(aim) * 400 * K, g + 64 * K, ez + Math.cos(aim) * 400 * K];
     out.push({
       id: "towers", name: "Kuwait Towers viewing sphere", hint: "At the foot of Kuwait Towers, on the Gulf Road",
       marker: { x: towersSpot.x, y: towersSpot.y, z: towersSpot.z }, radius: 14,
-      eye: [ex, g + 86, ez], look: lookAt, fov: 58,
+      eye: [ex, g + 86 * K, ez], look: lookAt, fov: 58,
     });
   }
   const libSpot = spot("Liberation Tower");
@@ -76,15 +84,15 @@ export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: num
     const g = ground(lib.x, lib.z) + BASE;
     const at = towers ?? { x: lib.x + 690, z: lib.z - 600 };
     // (beside the pod's widest deck, 21.5 m round at 166 m)
-    const [ex, ez] = toward(lib.x, lib.z, at.x, at.z, 25);
+    const [ex, ez] = toward(lib.x, lib.z, at.x, at.z, 25 * K);
     out.push({
       id: "liberation", name: "Liberation Tower observation deck", hint: "At the foot of the Liberation Tower, by Safat Square",
       marker: { x: libSpot.x, y: libSpot.y, z: libSpot.z }, radius: 14,
-      eye: [ex, g + 162, ez], look: [at.x, g + 40, at.z], fov: 55,
+      eye: [ex, g + 162 * K, ez], look: [at.x, g + 40 * K, at.z], fov: 55,
     });
   }
   {
-    const [px, pz] = SHAHEED_PARK, g = ground(px, pz);
+    const [px, pz] = vw?.shaheed ?? SHAHEED_PARK, g = ground(px, pz);
     const at = hamra ?? { x: 15171, z: -60 };
     // (on the park's south side, the tower framed up the length of it; raised over whatever stands
     // in the way, while the park isn't laid out: see `clear`)
@@ -92,13 +100,13 @@ export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: num
     out.push({
       id: "shaheed", name: "Al Shaheed Park", hint: "In the park south of Al Hamra Tower, on the First Ring Road",
       marker: { x: px, y: g, z: pz }, radius: 22,
-      eye: [ex, g + 4, ez], look: [at.x, g + 95, at.z], fov: 62, clear: true,
+      eye: [ex, g + 4, ez], look: [at.x, g + 95 * K, at.z], fov: 62, clear: true,
     });
   }
   try {
     const [cx, cz] = mutlaCrest(w), g = ground(cx, cz);
     // looking out towards Kuwait City over the bay, from just over the crest's edge
-    const city: [number, number] = [14950, 100];
+    const city: [number, number] = vw?.city ?? [14950, 100];
     const [ex, ez] = toward(cx, cz, city[0], city[1], 25);
     out.push({
       id: "mutla", name: "Mutla Ridge overlook", hint: "On the crest of Jal Az-Zor, above the desert camp",
