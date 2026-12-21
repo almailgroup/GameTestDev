@@ -259,16 +259,23 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         // Drawn in two passes over what's already on screen: the first dims the seabed by what the
         // water lets through (and what the mirror and the foam cover), the second adds the water's
         // own light, the mirror and the foam.
+        // (the haze: what's under the water has been laid in it already, so the first pass dims it as
+        // it would anyway, and the second adds the water's own light less the haze, and the haze in
+        // front of the water that the dimming took away)
+        vec3 keep = mix(vec3(1.0), through * (1.0 - fres) * (1.0 - foam), edge);
         #ifdef DIM
-          vec3 keep = through * (1.0 - fres) * (1.0 - foam);
-          gl_FragColor = vec4(mix(vec3(1.0), keep, edge), 1.0);
+          gl_FragColor = vec4(keep, 1.0);
           #include <colorspace_fragment>
         #else
           vec3 col = scatter * (1.0 - fres) * (1.0 - foam) + (sky * fres + glint) * (1.0 - foam) + foamColor * light * 0.85 * foam;
           gl_FragColor = vec4(col * edge, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          #include <fog_fragment>
+          #ifdef USE_FOG
+            float hazed = fogAmount();
+            vec3 kept = linearToOutputTexel(vec4(keep, 1.0)).rgb;
+            gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - hazed) + fogColourAt(vFogRay) * hazed * (1.0 - kept);
+          #endif
         #endif
       }`,
   };

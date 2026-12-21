@@ -27,13 +27,10 @@ void main() {
   #include <fog_vertex>
 }`;
 
+// (how much the haze hides, as it does everything else: fog3d.ts)
 const FADE = /* glsl */ `
 #ifdef USE_FOG
-  #ifdef FOG_EXP2
-    float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-  #else
-    float fogF = smoothstep(fogNear, fogFar, vFogDepth);
-  #endif
+  float fogF = fogAmount();
 #else
   float fogF = 0.0;
 #endif`;

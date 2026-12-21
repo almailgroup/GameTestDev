@@ -22,7 +22,12 @@ export interface MenuHooks {
   visit: (v: Viewpoint) => void;
   photo: () => void;
   resume: () => void;
+  /** settings switched on and off from the menu (the fog) */
+  options?: MenuOption[];
 }
+
+/** a setting the menu switches: its name, what it is now, and the switch */
+export interface MenuOption { name: string; state: () => string; toggle: () => void }
 
 interface Item { b: HTMLButtonElement; act: (() => void) | null }
 
@@ -106,6 +111,13 @@ export class ActivityMenu {
     }
     head("Photo mode");
     item("Take photos here", "K", () => this.close(h.photo));
+    if (h.options?.length) {
+      head("Settings");
+      for (const o of h.options) {
+        const i = this.items.length;
+        item(o.name, o.state(), () => { o.toggle(); const s = this.items[i]?.b.querySelector("small"); if (s) s.textContent = o.state(); });
+      }
+    }
     const help = document.createElement("div");
     help.className = "am-help";
     help.textContent = "↑ ↓ choose · Enter go · Esc back to the game";

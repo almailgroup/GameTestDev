@@ -95,7 +95,9 @@ export class FairyLights {
             if (r2 > 1.0) discard;
             // (the glow in the alpha: added, rgb × alpha, so the haze over a far one dims it, not tints it)
             diffuseColor.a = min(1.0, vFairy * (1.0 - r2) * 1.6);
-            diffuseColor.rgb *= 1.0 + max(0.0, vFairy * 1.6 - 1.0); }`);
+            diffuseColor.rgb *= 1.0 + max(0.0, vFairy * 1.6 - 1.0); }`)
+        // (the haze takes a far light away rather than tinting it: fog3d.ts)
+        .replace("#include <fog_fragment>", "#ifdef USE_FOG\n  gl_FragColor.a *= 1.0 - fogAmount();\n#endif");
     };
     m.customProgramCacheKey = () => "realFairyLights";
     this.material = m;
