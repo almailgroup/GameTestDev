@@ -4,9 +4,17 @@
  * its rises, the sea by its depth, a finer picture of the city and its suburbs), with the overview's
  * highways and main roads, the borders, every landmark and site marked where it stands, and the list
  * of places to go (each landmark's arrival, then the towns).
+ *
+ * As on a web map: the coast drawn from OpenStreetMap's coastline (sharp at any zoom), the roads as
+ * smooth lines with round joins, cased, wider as you zoom in and coloured by their class, the
+ * highways' route numbers in shields along them and the big roads' names along them close in, and
+ * the place names (places.ts) coming in as you zoom: the cities, the towns, then the suburbs, the
+ * areas and the landmarks. © OpenStreetMap contributors, in the corner.
  */
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
-import { MapScreen } from "../kuwait/MapScreen";
+import { MapScreen, type MapView } from "../kuwait/MapScreen";
+import { declutter, nameKey, type LabelBox, type PlaceName } from "./places";
+import type { RoadClass } from "./types";
 import { footCentre, footprint, footRadius, sitePoint, type Site, type SiteKind } from "./sites";
 import type { RealOverview } from "./tiles";
 
@@ -61,7 +69,25 @@ export interface RealMapOptions {
   towns: readonly { name: string; x: number; z: number }[];
   go(p: MapPlace): void;
   resolution?: number;
+  /** the place names (places.ts: the places' and the landmarks') */
+  names?: readonly PlaceName[];
+  /** the land's outline (map.json): the coast drawn from it */
+  land?: { rings: number[][]; holes: number[][] } | null;
 }
+
+/** each road class on the map: its width (m, drawn no thinner than `min` px nor wider than `max`), the zoom it shows to (m a pixel), its fill and its edge */
+const ROAD_STYLE: Partial<Record<RoadClass, { m: number; min: number; max: number; upTo: number; fill: string; edge: string }>> = {
+  tertiary: { m: 9, min: 0.7, max: 7, upTo: 28, fill: "#ffffff", edge: "rgba(150,128,92,0.55)" },
+  secondary: { m: 12, min: 0.9, max: 8.5, upTo: 70, fill: "#fffaf0", edge: "rgba(150,124,80,0.6)" },
+  primary_link: { m: 7, min: 0.8, max: 6, upTo: 30, fill: "#ffeaa6", edge: "rgba(170,132,60,0.65)" },
+  primary: { m: 15, min: 1.1, max: 10, upTo: 140, fill: "#ffeaa6", edge: "rgba(170,132,60,0.65)" },
+  trunk_link: { m: 8, min: 0.9, max: 6.5, upTo: 40, fill: "#ffd47e", edge: "rgba(176,124,45,0.7)" },
+  trunk: { m: 20, min: 1.4, max: 12, upTo: Infinity, fill: "#ffd47e", edge: "rgba(176,124,45,0.7)" },
+  motorway_link: { m: 8, min: 0.9, max: 6.5, upTo: 40, fill: "#ffc25a", edge: "rgba(170,110,35,0.75)" },
+  motorway: { m: 24, min: 1.7, max: 13, upTo: Infinity, fill: "#ffc25a", edge: "rgba(170,110,35,0.75)" },
+};
+/** drawn in this order (the smaller under the bigger) */
+const ROAD_ORDER: RoadClass[] = ["tertiary", "secondary", "primary_link", "primary", "trunk_link", "trunk", "motorway_link", "motorway"];
 
 /** A map screen for real-size Kuwait (see MapScreen for what it does). */
 export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: MapPlace[] } {
@@ -80,28 +106,45 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
   }) as unknown as KuwaitMap;
   const byName = new Map(places.map(p => [p.name, p]));
   const roads = (o.overview?.roads ?? []).filter(r => r.pts.length >= 2);
+  // (each class's roads as one path, in world metres: drawn at any zoom with no rebuilding)
+  const paths = new Map<RoadClass, Path2D>();
+  for (const r of roads) {
+    if (!ROAD_STYLE[r.cls]) continue;
+    let p = paths.get(r.cls);
+    if (!p) paths.set(r.cls, p = new Path2D());
+    r.pts.forEach(([x, z], k) => (k ? p.lineTo(x, z) : p.moveTo(x, z)));
+  }
+  // the names: the places' and landmarks', and the towns of the list that aren't among them
+  const mapNames: PlaceName[] = [...(o.names ?? [])];
+  for (const t of o.towns) {
+    if (!o.names || mapNames.some(n => nameKey(n.en) === nameKey(t.name) && Math.hypot(n.x - t.x, n.z - t.z) < 4000)) continue;
+    mapNames.push({ en: t.name, ar: "", x: t.x, z: t.z, tier: 5, kind: "landmark", pop: 0, dot: "#d23b3b" });
+  }
   const screen = new MapScreen(o.stage, like(x0, z0, size), (x, z, name) => {
+    // (a place of the list where it is; a name or a spot picked on the map, as itself)
     const p = byName.get(name);
     o.go(p && p.x === x && p.z === z ? p : { name, x, z, heading: 0, exact: false, site: null });
   }, like(-9000, -7000, 26000), {
     resolution: o.resolution ?? 1536, maxScale: 220, scaleLabel: l => `${l} (real size)`,
     landAt: (x, z) => o.heightAt(x, z) > 0.3 && !o.abroadAt(x, z),
-    overlay: (g, at, scale) => {
-      // the highways and main roads (the streets too, close in)
+    names: mapNames, land: o.land, credit: "© OpenStreetMap contributors",
+    overlay: (g, at, scale, view) => {
+      // the roads: every class's edge, then every class's fill, the smaller first (as one path a class, in world metres)
+      g.save();
+      const k = view.dpr / scale;
+      g.setTransform(k, 0, 0, k, view.dpr * view.W / 2 - view.cx * k, view.dpr * view.H / 2 - view.cz * k);
       g.lineCap = g.lineJoin = "round";
-      for (const pass of [0, 1, 2]) {
-        g.strokeStyle = pass === 2 ? "rgba(255,214,120,0.95)" : pass === 1 ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.5)";
-        g.lineWidth = pass === 2 ? 2.4 : pass === 1 ? 1.6 : 1;
-        g.beginPath();
-        for (const r of roads) {
-          const big = r.cls === "motorway" || r.cls === "trunk", main = r.cls === "primary" || r.cls === "secondary";
-          if ((pass === 2) !== big || (pass === 1) !== (main && !big) || (pass === 0 && (big || main))) continue;
-          if (pass === 0 && scale > 30) continue;
-          if (pass === 1 && scale > 120) continue;
-          r.pts.forEach(([x, z], k) => { const [sx, sy] = at(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
-        }
-        g.stroke();
+      const shown = ROAD_ORDER.filter(c => scale <= ROAD_STYLE[c]!.upTo && paths.has(c));
+      const px = (c: RoadClass) => { const st = ROAD_STYLE[c]!; return Math.min(st.max, Math.max(st.min, st.m / scale)); };
+      for (const pass of [0, 1]) for (const c of shown) {
+        const st = ROAD_STYLE[c]!, w = px(c);
+        // (the edge only where the road's wide enough for one to read)
+        if (pass === 0 && w < 1.6) continue;
+        g.strokeStyle = pass === 0 ? st.edge : st.fill;
+        g.lineWidth = (pass === 0 ? w + 1.6 : w) * scale;
+        g.stroke(paths.get(c)!);
       }
+      g.restore();
       // the sites' ground, where it's big enough to see
       for (const s of o.sites) {
         if (footRadius(s) / scale < 2.5) continue;
@@ -112,6 +155,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
         g.fill();
       }
     },
+    labels: (g, at, scale, view, taken) => roadLabels(g, at, scale, view, taken, roads),
   });
   return { screen, places };
 }
@@ -131,4 +175,85 @@ export function drawSitesMini(g: CanvasRenderingContext2D, sites: readonly Site[
     g.lineWidth = 1.5 / s;
     g.beginPath(); g.arc(cx, cz, 4 / s, 0, Math.PI * 2); g.fill(); g.stroke();
   }
+}
+
+/**
+ * The roads' route numbers in shields along the highways (every few hundred pixels) and, close in,
+ * the big roads' names along them (on a straight enough stretch, turned to read left to right),
+ * each where it overlaps nothing drawn already (`taken`, the place names first).
+ */
+function roadLabels(g: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number], scale: number, view: MapView, taken: LabelBox[], roads: RealOverview["roads"]): void {
+  const { W, H } = view;
+  const off = (x: number, y: number) => x < -40 || y < -40 || x > W + 40 || y > H + 40;
+  const fits = (b: LabelBox) => declutter([b], 2, 1, taken).length === 1;
+  g.textBaseline = "middle";
+  g.textAlign = "center";
+  // the route numbers: the motorways' and trunk roads' (and the primaries' close in)
+  if (scale <= 140) {
+    const seen = new Map<string, [number, number][]>();
+    g.font = "700 10.5px system-ui, sans-serif";
+    for (const r of roads) {
+      const big = r.cls === "motorway" || r.cls === "trunk";
+      if (!r.ref || !(big || (r.cls === "primary" && scale <= 18))) continue;
+      const ref = r.ref.split(";")[0]!.trim();
+      if (!ref || ref.length > 6) continue;
+      const every = big ? 260 : 320;
+      let run = every * 0.5, [px, py] = at(...r.pts[0]!);
+      for (let k = 1; k < r.pts.length; k++) {
+        const [qx, qy] = at(...r.pts[k]!), L = Math.hypot(qx - px, qy - py);
+        run += L;
+        if (run >= every && !off(qx, qy)) {
+          const w = Math.max(18, g.measureText(ref).width + 9), b: LabelBox = { x0: qx - w / 2, y0: qy - 8, x1: qx + w / 2, y1: qy + 8 };
+          const near = seen.get(ref)?.some(([sx, sy]) => Math.hypot(sx - qx, sy - qy) < 200);
+          if (!near && fits(b)) {
+            taken.push(b);
+            (seen.get(ref) ?? seen.set(ref, []).get(ref)!).push([qx, qy]);
+            g.fillStyle = r.cls === "motorway" ? "#2f6fd0" : r.cls === "trunk" ? "#2f8f5b" : "#ffffff";
+            g.strokeStyle = r.cls === "primary" ? "rgba(120,100,60,0.9)" : "#ffffff";
+            g.lineWidth = 1.4;
+            g.beginPath(); g.roundRect(b.x0, b.y0, w, 16, 4); g.fill(); g.stroke();
+            g.fillStyle = r.cls === "primary" ? "#4a3b1c" : "#ffffff";
+            g.fillText(ref, qx, qy + 0.5);
+            run = 0;
+          }
+        }
+        px = qx; py = qy;
+      }
+    }
+  }
+  // the names along the big roads, close in
+  if (scale <= 6) {
+    const seen = new Map<string, [number, number][]>();
+    g.font = "600 11px system-ui, sans-serif";
+    g.lineJoin = "round";
+    for (const r of roads) {
+      if (!r.name || !(r.cls === "motorway" || r.cls === "trunk" || r.cls === "primary" || (r.cls === "secondary" && scale <= 3.5) || (r.cls === "tertiary" && scale <= 2))) continue;
+      const w = g.measureText(r.name).width;
+      // the longest straight piece in view that the name fits along
+      let best: { x: number; y: number; a: number; L: number } | null = null;
+      for (let k = 1; k < r.pts.length; k++) {
+        const [ax, ay] = at(...r.pts[k - 1]!), [bx, by] = at(...r.pts[k]!), L = Math.hypot(bx - ax, by - ay);
+        const mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (L < w + 24 || off(mx, my) || (best && best.L >= L)) continue;
+        let a = Math.atan2(by - ay, bx - ax);
+        if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
+        best = { x: mx, y: my, a, L };
+      }
+      if (!best) continue;
+      const c = Math.abs(Math.cos(best.a)), sn = Math.abs(Math.sin(best.a)), hw = (w * c + 13 * sn) / 2, hh = (w * sn + 13 * c) / 2;
+      const b: LabelBox = { x0: best.x - hw, y0: best.y - hh, x1: best.x + hw, y1: best.y + hh };
+      if (seen.get(r.name)?.some(([sx, sy]) => Math.hypot(sx - best!.x, sy - best!.y) < 260) || !fits(b)) continue;
+      taken.push(b);
+      (seen.get(r.name) ?? seen.set(r.name, []).get(r.name)!).push([best.x, best.y]);
+      g.save();
+      g.translate(best.x, best.y);
+      g.rotate(best.a);
+      g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,0.9)";
+      g.strokeText(r.name, 0, 0.5);
+      g.fillStyle = "#5b4a2c";
+      g.fillText(r.name, 0, 0.5);
+      g.restore();
+    }
+  }
+  g.textAlign = "start";
 }
