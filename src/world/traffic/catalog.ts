@@ -17,6 +17,20 @@ import data from "./catalog.json";
 export const CATEGORIES = ["suv", "luxury_suv", "pickup", "sedan", "hatchback", "coupe", "van", "taxi", "bus", "truck", "motorbike"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/**
+ * How a vehicle drives, beside its engine and size (tools/model-cars/handling.mjs, which says what
+ * each is, its units, and where the real one's figures come from: docs/car-physics.md).
+ */
+export interface Handling {
+  says?: string;
+  front: number; cg: number; circle: number; turns: number; rear?: number; slack?: number;
+  tyre: string; tyreR?: number; pad: number; stop: number; under: number; spare: number; cd: number; area: number;
+  split: number; centre: string; frontDiff: string; rearDiff: string; solidFront?: boolean;
+  springs: { front: readonly number[]; rear: readonly number[]; roll: number; damp: number; anti: number; bypass?: number };
+  shift: number; stall: number; lag: number; launch?: number; slip: number; esc: number; nm: number;
+  real?: { to60: number; quarter: readonly number[]; top: number; est: readonly string[] };
+}
+
 export interface CatalogModel {
   id: string;
   /** the files (in public/assets/vehicles): the near pieces (textured, for driving and close by), a phone's, and the traffic's three cheaper bodies */
@@ -41,6 +55,8 @@ export interface CatalogModel {
     to100: number; top: number; drive: "4wd" | "awd" | "rwd" | "fwd"; engine: string; redline: number; springs: string;
     /** the game's own where it differs (its torque: a little under the real one's, the game's gearbox having no torque converter) */
     game?: Partial<{ nm: number; steer: number; seat: [number, number, number]; chase: { distance: number; height: number }; mass: number; label: string }>;
+    /** how it drives (every one the tool's written; tests' made-up ones may have none) */
+    handling?: Handling;
   };
   /** its size (m, mirrors and all), its wheels' middles (x across, +x its left; z along, +z its front) and size, the steering wheel's middle */
   size: { length: number; width: number; height: number };

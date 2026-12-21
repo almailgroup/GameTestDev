@@ -49,31 +49,52 @@ export function pedals(wish: DriverWish, forwardSpeed: number, topSpeed = Infini
   return { forward, brake };
 }
 
+/** What of a car its steering goes by (a DriveSpec has them all): its lock (rad), its wheels, its steering wheel's turns lock to lock, the most it corners at (g), and how much its steering gives (rad/g). */
+export interface Steers { steer: number; turns: number; pad: number; give: number; wheels: readonly { z: number }[] }
+
+/** how fast a driver turns the steering wheel, turns/s (and how much quicker it comes back) */
+const HANDS = 2.3, BACK = 2.1;
+
 /**
  * The steering wheel: it turns towards what's asked at a steady rate (a keyboard's all-or-nothing
  * becomes a smooth turn), comes back to the middle faster than it goes out, and turns less at
- * speed (a full lock at 100 km/h would spin anything). Returns the new position, -1 … 1.
+ * speed (a full lock at 100 km/h would spin anything). Returns the new position, -1 … 1. With
+ * `car`, as fast as hands turn its wheel (a truck's three and a half turns take longer than a
+ * muscle car's two and a half), as far as it can use.
  */
-export function steerToward(current: number, wish: number, speed: number, dt: number): number {
-  const limit = steerLimit(speed);
+export function steerToward(current: number, wish: number, speed: number, dt: number, car?: Steers): number {
+  const limit = steerLimit(speed, car);
   const target = Math.max(-1, Math.min(1, wish)) * limit;
   // (back towards the middle, or over to the other side: quicker)
   const back = Math.abs(target) < Math.abs(current) || target * current < 0;
-  const rate = back ? 5.5 : 2.6;
+  const out = car ? Math.min(3.2, Math.max(1, (2 * HANDS) / car.turns)) : 2.6;
+  const rate = !car ? (back ? 5.5 : 2.6) : back ? Math.min(6, out * BACK) : out;
   const d = target - current, step = rate * dt;
   return Math.abs(d) <= step ? target : current + Math.sign(d) * step;
 }
 
-/** How much of full lock is allowed at `speed` m/s: all of it slow, about a quarter at 30 m/s. */
-export function steerLimit(speed: number): number {
+/**
+ * How much of full lock is allowed at `speed` m/s: all of it slow, about a quarter at 30 m/s. With
+ * `car`: what turns it as hard as its tyres hold at that speed and a little over, so a key held down
+ * takes it to its limit, not far past it with its front tyres scrubbing.
+ */
+export function steerLimit(speed: number, car?: Steers): number {
   const v = Math.abs(speed);
-  return 1 / (1 + Math.max(0, v - 4) / 9);
+  if (!car) return 1 / (1 + Math.max(0, v - 4) / 9);
+  let front = -Infinity, back = Infinity;
+  for (const w of car.wheels) { front = Math.max(front, w.z); back = Math.min(back, w.z); }
+  // (the bend's own angle, L · a / v²; what its steering gives at that g; and the front tyres' slip beyond the back ones')
+  const want = Math.atan(((front - back) * car.pad * 9.81) / Math.max(1, v * v)) + car.give * car.pad + OVER;
+  return Math.min(1, want / car.steer);
 }
 
+/** rad of steering past what the bend itself needs, at the limit */
+const OVER = 0.055;
+
 /** Put it together: the pedals, the wheel and the handbrake, for this frame. */
-export function driverInput(wish: DriverWish, forwardSpeed: number, steerNow: number, dt: number, topSpeed = Infinity): DriverInput {
+export function driverInput(wish: DriverWish, forwardSpeed: number, steerNow: number, dt: number, topSpeed = Infinity, car?: Steers): DriverInput {
   const p = pedals(wish, forwardSpeed, topSpeed);
-  return { forward: p.forward, brake: p.brake, right: steerToward(steerNow, wish.steer, forwardSpeed, dt), handBrake: wish.handbrake ? 1 : 0 };
+  return { forward: p.forward, brake: p.brake, right: steerToward(steerNow, wish.steer, forwardSpeed, dt, car), handBrake: wish.handbrake ? 1 : 0 };
 }
 
 // ---- the gearbox ------------------------------------------------------------------------------
@@ -96,14 +117,15 @@ export const SHIFT_OUT = 0.14, SHIFT_IN = 0.2, SHIFT_WAIT = 0.8;
  * changes and while braking (the engine doesn't fight the brakes, or stall), in when driving.
  * `wheelRpm`: the driven wheels' revs (+ forward); `forward`, `brake`: what's asked (as the controller takes them).
  */
-export function shiftGears(b: Gearbox, o: { forward: number; brake: number; wheelRpm: number; gears: readonly number[]; final: number; shiftUp: number; shiftDown: number; dt: number }): Gearbox {
+export function shiftGears(b: Gearbox, o: { forward: number; brake: number; wheelRpm: number; gears: readonly number[]; final: number; shiftUp: number; shiftDown: number; dt: number; /** seconds a change takes in all (this box's) */ shift?: number }): Gearbox {
   const { forward, gears, final, shiftUp, shiftDown, dt } = o;
+  const shift = o.shift ?? SHIFT_OUT + SHIFT_IN, shiftIn = (shift * SHIFT_IN) / (SHIFT_OUT + SHIFT_IN), wait = Math.min(SHIFT_WAIT, 0.35 + shift * 1.4);
   b.since += dt;
   const revs = (g: number) => Math.abs(o.wheelRpm) * Math.abs(g > 0 ? gears[g - 1]! : g < 0 ? gears[0]! : 0) * final;
-  const change = (g: number) => { if (g !== b.gear) { b.gear = g; b.since = 0; b.shifting = SHIFT_OUT + SHIFT_IN; } };
+  const change = (g: number) => { if (g !== b.gear) { b.gear = g; b.since = 0; b.shifting = shift; } };
   if (forward < 0 && b.gear >= 0) change(-1);
   else if (forward > 0 && b.gear <= 0) change(1);
-  else if (b.gear > 0 && b.since > SHIFT_WAIT && b.shifting <= 0) {
+  else if (b.gear > 0 && b.since > wait && b.shifting <= 0) {
     const g = b.gear, now = revs(g);
     const early = g < gears.length ? shiftDown * 1.3 * gears[g - 1]! / gears[g]! : shiftUp;
     const up = Math.min(shiftUp, early + (shiftUp - early) * Math.max(0, Math.min(1, (forward - 0.3) / 0.7)) ** 2);
@@ -114,7 +136,8 @@ export function shiftGears(b: Gearbox, o: { forward: number; brake: number; whee
   }
   if (b.shifting > 0) b.shifting = Math.max(0, b.shifting - dt);
   const target = forward !== 0 ? 1 : o.brake > 0 ? 0 : 0.6;
-  b.clutch = b.shifting > SHIFT_IN ? 0 : b.shifting > 0 ? target * (1 - b.shifting / SHIFT_IN) : target;
+  // (a quick box never quite lets go)
+  b.clutch = b.shifting > shiftIn ? Math.max(0, target * (0.5 - shift * 1.6)) : b.shifting > 0 ? target * Math.max(0.5 - shift * 1.6, 1 - b.shifting / shiftIn) : target;
   return b;
 }
 

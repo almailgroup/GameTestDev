@@ -6,6 +6,7 @@
 //   node tools/build-model-cars.mjs add --file <model.glb> --meta <the model's page, as the API gives it (.json)> [same options]
 //   node tools/build-model-cars.mjs rebuild [id …] [--raw <folder>]
 //   node tools/build-model-cars.mjs classify --meta <json> [--file <glb>]     (what kind it would be; nothing written)
+//   node tools/build-model-cars.mjs specs [id …]                              (the real numbers and handling written again from the tables, no model rebuilt)
 //   node tools/build-model-cars.mjs credits                                   (CREDITS.md written again from the catalog)
 //
 // `add` with a link or a uid fetches the model's page (https://api.sketchfab.com/v3/models/<uid>: its
@@ -168,7 +169,7 @@ async function build({ uid, file, meta, id, category: forced, weight, entry }) {
   console.log(`  ${(near.bin.length / 1048576).toFixed(2)} MB near (phone ${(phone.bin.length / 1048576).toFixed(2)} MB: ${JSON.stringify(phone.tris)}), traffic ${(lods.bin.length / 1048576).toFixed(2)} MB; ${built.stats.source} triangles in → ${JSON.stringify(tris)}; ${built.stats.badges} badge triangles out; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   const r3 = v => Math.round(v * 1000) / 1000;
   const axle = x.wheels.map(p => p.z), wheelbase = r3(Math.max(...axle) - Math.min(...axle));
-  const { known, make, model, label, kw, nm, kg, gears, reverse, final, to100, top, drive, engine, redline, springs, game } = real;
+  const { known, make, model, label, kw, nm, kg, gears, reverse, final, to100, top, drive, engine, redline, springs, game, handling } = real;
   return {
     id, file: `${id}.glb`, phone: `${id}.phone.glb`, lods: `${id}.lods.glb`, format: "model",
     title: meta.name, author: meta.user?.displayName ?? meta.user?.username, authorUrl: meta.user?.profileUrl ?? `https://sketchfab.com/${meta.user?.username}`,
@@ -177,7 +178,7 @@ async function build({ uid, file, meta, id, category: forced, weight, entry }) {
     category, classified: { category: c.category, sure: Math.round(c.sure * 10) / 10, shape },
     weight: weight ?? entry?.weight ?? 1, recolour: hand.recolour ?? entry?.recolour ?? true,
     label: entry?.label ?? label, make: make ?? null, model: model ?? null, known,
-    specs: { kw, nm, kg, wheelbase: real.wheelbase ?? wheelbase, gears, reverse, final, to100, top, drive, engine, redline, springs, ...(game ? { game } : {}) },
+    specs: { kw, nm, kg, wheelbase: real.wheelbase ?? wheelbase, gears, reverse, final, to100, top, drive, engine, redline, springs, ...(game ? { game } : {}), ...(handling ? { handling } : {}) },
     size: x.size, wheelbase, wheel: { radius: x.wheel.radius, width: x.wheel.width }, wheels: x.wheels.map(p => [p.x, p.z]),
     steer: { at: x.steer.at, own: x.steer.own }, door: !!x.door,
     triangles: tris, phoneTriangles: phone.tris, bytes: { near: near.bin.length, phone: phone.bin.length, lods: lods.bin.length }, sourceTriangles: built.stats.source,
@@ -229,6 +230,16 @@ if (cmd === "add") {
   const meta = JSON.parse(readFileSync(opts.meta, "utf8"));
   const c = classify(words(meta));
   console.log(`${meta.name}: ${c.category} (by ${c.sure.toFixed(1)}) — ${c.why.join("; ")}`);
+} else if (cmd === "specs") {
+  for (const m of catalog.models) {
+    if (rest.length && !rest.includes(m.id)) continue;
+    const { kw, nm, kg, wheelbase, gears, reverse, final, to100, top, drive, engine, redline, springs, game, handling } = lookUp(words(m.meta ?? { name: m.title }), m.category);
+    // (the Cybertruck's own file, and what was set by hand in the catalog, keep their numbers: only its handling is written)
+    const from = m.format === "model" ? { kw, nm, kg, wheelbase: wheelbase ?? m.specs.wheelbase, gears, reverse, final, to100, top, drive, engine, redline, springs, ...(game ? { game } : {}) } : m.specs;
+    m.specs = { ...from, ...(handling ? { handling } : {}) };
+    console.log(`${m.id}: ${handling?.says ?? "its kind's typical handling"}`);
+  }
+  writeCatalog(CATALOG, catalog);
 } else if (cmd === "credits") {
   writeCredits(OUT, catalog);
 } else usage();
