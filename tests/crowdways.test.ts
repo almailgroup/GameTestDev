@@ -384,6 +384,29 @@ describe("crossing the road", () => {
   }, 60_000);
 });
 
+describe("your car", () => {
+  it("coming at somebody fast, they jump out of its way; going slowly by, they don't mind it", () => {
+    for (const [speed, runs] of [[17, true], [3, false]] as const) {
+      const me = new THREE.Vector3(-60, 0, 0), s = street(1, { foot: new FootMap(() => 0), traffic: null }, 3, me, new THREE.Vector3(0, 200, 0.1)), w = s.crowd.people[0]!;
+      s.life.add([road([[-200, 0], [200, 0]], "street", 7)], []);
+      for (let k = 0; k < 20; k++) s.step(0.05);
+      s.crowd.place(w, 0, 0.3, 0, 0);
+      w.task = { kind: "idle", until: 1e9 } satisfies Task;
+      s.crowd.stay(w, 1e9);
+      let fled = false, least = 9;
+      for (let k = 0; k < 200 && me.x < 20; k++) {
+        me.x += speed * 0.05;
+        s.crowd.avoid.copy(me);
+        s.step(0.05);
+        fled ||= w.fleeing;
+        if (Math.abs(me.x - w.c.root.position.x) < 2.4) least = Math.min(least, Math.abs(w.c.root.position.z));
+      }
+      expect(fled, `${speed} m/s`).toBe(runs);
+      if (runs) expect(least).toBeGreaterThan(1);
+    }
+  });
+});
+
 describe("a day in the quarter", () => {
   /** how many go in at each sort of door in `secs` from `hour`, the game's day running at its own pace */
   const goIns = (hour: number, secs: number, seed = 9) => {

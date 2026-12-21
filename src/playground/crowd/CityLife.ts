@@ -1364,8 +1364,7 @@ export class CityLife implements Director {
       if (w.mode === "stand" && !w.seat) {
         const s = this.slotBy(lead, k), off = Math.hypot(s[0] - at.x, s[1] - at.z), still = lead.mode !== "walk" || lead.hold;
         if (still ? off > 0.75 && (lead.v < 0.2) : off > 0.45) {
-          const way = (w.way ??= new Way()).clear(at.x, at.z).add(s[0], s[1]);
-          void way;
+          (w.way ??= new Way()).clear(at.x, at.z).add(s[0], s[1]);
           crowd.walk(w, 0.15);
         } else if (still && w.until < now + 0.5) crowd.stay(w, 3, lead.mode === "stand" ? Math.atan2(q.x - at.x, q.z - at.z) : lead.heading);
       }
