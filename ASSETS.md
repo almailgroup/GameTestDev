@@ -249,6 +249,18 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   roads (© OpenStreetMap contributors, ODbL 1.0); built by `tools/kuwait/build_cover.py`, which
   downloads the four WorldCover tiles over Kuwait itself (not committed). The game's credits must
   show both lines. (Satellite imagery was only looked at to check the result; none of it is used.)
+- **Real-size Kuwait's buildings (`public/assets/real/buildings/`):** OpenStreetMap's building
+  outlines, land use and places (© OpenStreetMap contributors, ODbL 1.0, as above), and buildings
+  generated where OSM maps none, but only where **ESA WorldCover 2021** (10 m land cover, v200,
+  licence **CC BY 4.0**, https://esa-worldcover.org) says the land is built on (farms: built on or
+  green): "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed
+  by ESA WorldCover consortium"; and, for the suburbs built since 2021, the **2024 land cover by Impact
+  Observatory** ("Esri 10m Annual Land Use Land Cover", Impact Observatory, Microsoft and Esri,
+  licence **CC BY 4.0**). Built by `tools/kuwait/build_buildings.py`, which downloads the four
+  WorldCover tiles and the two land-cover zones Kuwait is in from their open buckets into
+  `assets-src/maps/.cache/worldcover/` (not committed) the first time it runs; nothing of either is
+  shipped, only where generated lots went. The service lanes the lots keep clear of are HOT's export's `highway=service`.
+  - **Before release:** credit both in the game's credits.
 
 ## Sand texture (`public/assets/textures/sand/`)
 

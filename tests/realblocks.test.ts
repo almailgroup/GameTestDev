@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
-import { buildBlocks, decodeBuildings, KINDS, type BuildingTile, type RealBuilding } from "../src/world/real/blocks";
+import { buildBlocks, decodeBuildings, FLAG, KINDS, type BuildingTile, type RealBuilding } from "../src/world/real/blocks";
 import type { RealIndex, RealTile, TileRoad } from "../src/world/real/types";
 import { KERB_W, styleOf } from "../src/world/real/streets/style";
 
@@ -38,6 +38,11 @@ function buildings(i: number, j: number): BuildingTile | null {
 
 // the street builder's pavement and kerb (round a roundabout 1.5 m, as streets/sides.ts has it)
 const side = (r: TileRoad) => (r.roundabout ? 1.5 : styleOf(r.cls).side);
+/** a service lane (a drive, a back lane): no kerb, no pavement; the tool keeps LANE_SIDE m beyond its edge */
+const LANE_SIDE = 0.6;
+const isLane = (r: TileRoad) => (r.cls as string) === "service";
+/** how far from a road's centre line a building or lot must keep */
+const clear = (r: TileRoad) => (isLane(r) ? r.width / 2 + LANE_SIDE : r.width / 2 + KERB_W + side(r));
 /** what the files' rounding (1/16 m) and the tool's 0.5 m rasters may eat into its 0.5 m of slack */
 const SLACK = 0.15;
 
@@ -89,6 +94,12 @@ function samples(r: P[], step: number, deep: number): P[] {
     for (let z = z0 + s / 2; z < z1; z += s) if (inside(x, z, r) && distToRing(x, z, r) >= deep) out.push([x, z]);
   return out;
 }
+/** how far (m) beyond its street's pavement a generated lot may start (the exact check's shrinking, a bend) */
+const FRONT = 6;
+/** what a lot on a service lane is (the industrial areas' and farms') */
+const LANE_KINDS = new Set(["warehouse", "workshop", "farm"]);
+/** the mapped places nothing is generated on */
+const NOTHING_ON = new Set(["parking", "pitch", "cemetery", "construction", "military", "stadium", "landfill", "quarry"]);
 const shapes = (b: RealBuilding): P[][] => [b.ring, ...(b.lot ? [b.lot] : [])].filter(r => r.length >= 3);
 
 const TILES: [string, number, number][] = [
@@ -138,16 +149,16 @@ describe("real Kuwait's buildings", () => {
       // the streets round it, in 50 m cells
       const C = 50;
       const cells = new Map<number, [P, P, number][]>();
+      const lanesSegs = new Set<[P, P, number]>();
       const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
       for (let a = i - 1; a <= i + 1; a++)
         for (let b = j - 1; b <= j + 1; b++)
           for (const r of roads(a, b)?.roads ?? []) {
-            // (the buildings face the streets; the service roads, drives and back lanes, may run in under them)
-            if (r.cls === "service") continue;
-            const c = r.width / 2 + KERB_W + side(r);
+            const c = clear(r);
             for (let k = 1; k < r.pts.length; k++) {
               const p = r.pts[k - 1]!, q = r.pts[k]!;
               const s: [P, P, number] = [p, q, c];
+              if (isLane(r)) lanesSegs.add(s);
               for (let cx = Math.floor((Math.min(p[0], q[0]) - c) / C); cx <= Math.floor((Math.max(p[0], q[0]) + c) / C); cx++)
                 for (let cz = Math.floor((Math.min(p[1], q[1]) - c) / C); cz <= Math.floor((Math.max(p[1], q[1]) + c) / C); cz++) {
                   const l = cells.get(key(cx, cz));
@@ -159,6 +170,8 @@ describe("real Kuwait's buildings", () => {
       const worst: string[] = [];
       for (const b of t.buildings)
         for (const r of shapes(b)) {
+          // (a mapped outline stands where OSM has it, a service lane through it or not; its yard keeps off)
+          const real = b.flags & FLAG.REAL && r === b.ring;
           const [x0, z0, x1, z1] = bbox(r);
           const seen = new Set<[P, P, number]>();
           for (let cx = Math.floor(x0 / C); cx <= Math.floor(x1 / C); cx++)
@@ -166,6 +179,7 @@ describe("real Kuwait's buildings", () => {
               for (const s of cells.get(key(cx, cz)) ?? []) {
                 if (seen.has(s)) continue;
                 seen.add(s);
+                if (real && lanesSegs.has(s)) continue;
                 const d = segPoly(s[0], s[1], r);
                 if (d < s[2] - SLACK) {
                   onStreet++;
@@ -203,6 +217,58 @@ describe("real Kuwait's buildings", () => {
         }
       }
       expect({ onStreet, worst, clashes, bad }).toEqual({ onStreet: 0, worst: [], clashes: 0, bad: [] });
+    });
+  }
+
+  for (const [name, i, j] of TILES) {
+    it(`fronts every generated lot in ${name} (${i}_${j}) on a street, and builds none on a car park, a pitch or a grave`, () => {
+      const t = buildings(i, j)!;
+      // the streets (and, once the street tiles carry them, the service lanes) round it; the mapped
+      // places nothing is generated on
+      const segs: [P, P, number][] = [];
+      const keepOff: P[][] = [];
+      let lanes = false;
+      for (let a = i - 1; a <= i + 1; a++)
+        for (let b = j - 1; b <= j + 1; b++) {
+          const rt = roads(a, b);
+          for (const r of rt?.roads ?? []) {
+            if (isLane(r)) lanes = true;
+            const c = clear(r);
+            for (let k = 1; k < r.pts.length; k++) segs.push([r.pts[k - 1]!, r.pts[k]!, c]);
+          }
+          for (const ar of rt?.areas ?? []) if (NOTHING_ON.has(ar.kind)) keepOff.push(ar.ring);
+        }
+      const fromStreet = (r: P[]) => {
+        const [x0, z0, x1, z1] = bbox(r);
+        let d = Infinity;
+        for (const [p, q, c] of segs) {
+          if (Math.min(p[0], q[0]) - c - FRONT > x1 || Math.max(p[0], q[0]) + c + FRONT < x0) continue;
+          if (Math.min(p[1], q[1]) - c - FRONT > z1 || Math.max(p[1], q[1]) + c + FRONT < z0) continue;
+          d = Math.min(d, segPoly(p, q, r) - c);
+        }
+        return d;
+      };
+      let lots = 0, onLane = 0;
+      const away: string[] = [], onPlace: string[] = [];
+      for (const b of t.buildings) {
+        if (b.flags & FLAG.REAL || !b.lot) continue;
+        lots++;
+        // the lot reaches the street's pavement, its gate on the street side (the gate edge's middle)
+        const ga = b.lot[b.gate], gb = b.lot[(b.gate + 1) % b.lot.length];
+        const g: P[] | null = b.gate >= 0 && ga && gb ? [[(ga[0] + gb[0]) / 2, (ga[1] + gb[1]) / 2]] : null;
+        const d = Math.max(fromStreet(b.lot), g ? fromStreet(g) : 0);
+        if (d > FRONT) {
+          // (a lot on a service lane: the street tiles don't carry the lanes yet)
+          if (!lanes && LANE_KINDS.has(b.kind)) onLane++;
+          else if (away.length < 5) away.push(`${b.kind} at ${b.lot[0]![0].toFixed(1)},${b.lot[0]![1].toFixed(1)}: ${d.toFixed(1)} m from a street`);
+        }
+        const r = b.ring.length >= 3 ? b.ring : b.lot;
+        const cx = r.reduce((s, p) => s + p[0], 0) / r.length, cz = r.reduce((s, p) => s + p[1], 0) / r.length;
+        if (keepOff.some(ring => inside(cx, cz, ring)) && onPlace.length < 5) onPlace.push(`${b.kind} at ${cx.toFixed(1)},${cz.toFixed(1)}`);
+      }
+      if (onLane) console.log(`${name}: ${onLane} of ${lots} lots on service lanes`);
+      expect(onLane).toBeLessThanOrEqual(lots * 0.3);
+      expect({ away, onPlace }).toEqual({ away: [], onPlace: [] });
     });
   }
 
