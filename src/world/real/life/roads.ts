@@ -172,16 +172,52 @@ export function along(r: Pick<TileRoad, "pts" | "ys">, s: number): [number, numb
  * The roads people walk beside: the town's kerbed streets on the ground (not the motorways, the
  * flyovers and underpasses, or the slip roads), as the crowd's walks want them (no heights of their
  * own: they're on the ground); and the other roads on the ground, given their heights (so they have
- * no walks of their own: they're only there to be crossed, or not).
+ * no walks of their own: they're only there to be crossed, or not). `lanes`: and the lanes between
+ * the buildings, the car parks' aisles and the back ways, marked as what they are.
  */
-export function walkRoads(tile: RealTile): Road[] {
+export function walkRoads(tile: RealTile, lanes = false): Road[] {
   const lay = layout(tile), out: Road[] = [];
   for (const rd of lay.rds) {
     const r = rd.r;
     if (r.bridge || r.tunnel || r.layer !== 0) continue;
     const walked = !rd.st.fast && !LINK(r.cls) && !r.roundabout && rd.urban;
     // (the rest on the ground only as carriageways to cross, or not: a height of their own, so no walks of their own)
-    out.push({ pts: r.pts, width: r.width, lanes: lanesEach(r), oneWay: r.oneWay || r.roundabout, kind: KIND[r.cls] ?? "street", speed: speedOf(r), name: r.name, ys: walked ? undefined : r.ys });
+    out.push({ pts: r.pts, width: r.width, lanes: lanesEach(r), oneWay: r.oneWay || r.roundabout, kind: KIND[r.cls] ?? "street", speed: speedOf(r), name: r.name, ys: walked ? undefined : r.ys, ...(lanes && r.cls === "service" ? { lane: true } : {}) });
+  }
+  return out;
+}
+
+/** where a town's roads are crossed on foot: at (x, z) on the road's middle, the road running (hx, hz) there; `lit`: at its traffic lights */
+export interface TileCrossing { x: number; z: number; hx: number; hz: number; lit: boolean }
+
+/**
+ * The crossings on foot, where the zebras are painted (streets/paint.ts): on each way into a junction
+ * with traffic lights, just past its stop line, and wherever the map has a crossing.
+ */
+export function crossingsOf(tile: RealTile): TileCrossing[] {
+  const lay = layout(tile), out: TileCrossing[] = [];
+  const add = (rd: (typeof lay.rds)[number], s: number, lit: boolean) => {
+    const [x, z, hx, hz] = along({ pts: rd.pts, ys: rd.ys }, s);
+    out.push({ x: x + lay.ox, z: z + lay.oz, hx, hz, lit });
+  };
+  for (const j of lay.junctions) if (j.node.signals) for (const a of j.arms) {
+    const rd = a.rd, e0 = rd.ends[0].kind === "junction" ? rd.ends[0].t : 0, e1 = rd.L - (rd.ends[1].kind === "junction" ? rd.ends[1].t : 0);
+    if (e1 - e0 < 10 || !rd.urban) continue;
+    add(rd, a.end === 0 ? e0 + 2.4 : e1 - 2.4, true);
+  }
+  for (const p of tile.points) {
+    if (p.kind !== "crossing") continue;
+    const x = p.x - lay.ox, z = p.z - lay.oz;
+    let best: (typeof lay.rds)[number] | null = null, bs = 0, bd = Infinity;
+    for (const rd of lay.rds) {
+      if (rd.st.fast) continue;
+      for (let k = 1; k < rd.pts.length; k++) {
+        const [ax, az] = rd.pts[k - 1]!, [bx, bz] = rd.pts[k]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+        if (d < rd.h + 1 && d < bd) { bd = d; best = rd; bs = rd.len[k - 1]! + t * Math.sqrt(l2); }
+      }
+    }
+    if (best && !out.some(c => Math.hypot(c.x - p.x, c.z - p.z) < 6)) add(best, Math.max(2, Math.min(best.L - 2, bs)), false);
   }
   return out;
 }

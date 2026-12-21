@@ -24,6 +24,12 @@ export interface BayGround {
   isLoaded(x: number, z: number): boolean;
 }
 
+/** the people's map of what's solid (playground/crowd/footmap.ts) */
+export interface BayFoot {
+  add(boxes: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[]): unknown;
+  remove(solids: never): void;
+}
+
 /** how many of each kind of bay are taken */
 const FULL: Record<string, number> = { car: 0.6, bus: 0.7, pickup: 0.85, truck: 0.7 };
 /** what each bay wants: the city's parked mix for a car's, else its category */
@@ -53,9 +59,10 @@ export class BayCars {
   private readonly stations: { id: string; bays: ReturnType<typeof stationBays> }[];
   /** what's parked now: a station's by its id, an outskirts spot's by where it is */
   private readonly parked = new Map<string, CarSpot[]>();
+  private readonly solid = new Map<string, unknown>();
   private wait = 0;
 
-  constructor(sites: readonly Site[], private readonly o: { sites: BaySites | null; spots: BaySpots | null; ground: BayGround }) {
+  constructor(sites: readonly Site[], private readonly o: { sites: BaySites | null; spots: BaySpots | null; ground: BayGround; foot?: BayFoot | null }) {
     this.stations = sites.filter(s => s.build === "fuelStation" || s.build === "busHub").map(s => ({ id: s.id, bays: stationBays(s) }));
   }
 
@@ -84,7 +91,7 @@ export class BayCars {
       if (had) this.drop(key);
       const list: CarSpot[] = [];
       for (const bay of st.bays) { const s = bayCar(bay, y, b.group); if (s) { parkCar(s); list.push(s); } }
-      this.parked.set(key, list);
+      this.park(key, list);
     }
     // the outskirts' spots in the tiles held now, once the ground under them is in
     for (const sp of this.o.spots?.spots(x, z, NEAR) ?? []) {
@@ -94,12 +101,20 @@ export class BayCars {
       seen.add(key);
       const s = bayCar(sp, this.o.ground.floorAt(sp.x, sp.z), null);
       if (s) parkCar(s);
-      this.parked.set(key, s ? [s] : []);
+      this.park(key, s ? [s] : []);
     }
     for (const key of [...this.parked.keys()]) if (!seen.has(key)) this.drop(key);
   }
 
+  /** (people walk round them) */
+  private park(key: string, list: CarSpot[]): void {
+    this.parked.set(key, list);
+    if (list.length && this.o.foot) this.solid.set(key, this.o.foot.add(list.map(s => ({ size: { x: 1.95, y: 1.5, z: 4.8 }, pos: { x: s.x, y: s.y + 0.75, z: s.z }, yaw: s.yaw }))));
+  }
+
   private drop(key: string): void {
+    const solid = this.solid.get(key);
+    if (solid) { this.solid.delete(key); this.o.foot?.remove(solid as never); }
     const l = this.parked.get(key);
     this.parked.delete(key);
     if (l?.length) { const mine = new Set(l); unparkCars(s => mine.has(s)); }

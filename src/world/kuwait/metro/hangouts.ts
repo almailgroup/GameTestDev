@@ -1,5 +1,10 @@
 import type { Activity } from "../../life/rhythm";
 
+/** What somebody goes to a place for (playground/crowd/agenda.ts: who, and when). */
+export type What =
+  | "shop" | "baqala" | "coop" | "mall" | "souq" | "cafe" | "eat"
+  | "mosque" | "work" | "school" | "clinic" | "bus" | "park" | "corniche" | "home";
+
 /**
  * Somewhere people gather: the district builder marks these as it places a bus shelter, a café
  * terrace, a co-op's doors, a souq alley … and the crowd fills them.
@@ -10,9 +15,13 @@ import type { Activity } from "../../life/rhythm";
  * - `chat`: two or three stand in a ring of `r` round the point, facing each other
  * - `sit`: a seat at the point, facing `heading` (a bench, a café chair)
  * - `stroll`: wander about inside `r` of the point (a park, a promenade, a market's walk)
+ * - `enter`: a way in: the point's on the wall (or a villa's gate), `heading` into the building;
+ *   people go in, out of sight, and come out again later
  */
 export interface Hangout {
-  kind: "wait" | "queue" | "browse" | "chat" | "sit" | "stroll";
+  kind: "wait" | "queue" | "browse" | "chat" | "sit" | "stroll" | "enter";
+  /** what people come for (worked out from the kind, if not given) */
+  what?: What;
   x: number; y: number; z: number;
   /** radians, three.js yaw: facing (sin, cos) on the ground */
   heading: number;
