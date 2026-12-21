@@ -28,6 +28,8 @@ import { footCentre, footRadius, onFoot, type Site } from "../sites";
 import type { PhysicsLike } from "../physicsStream";
 import { decodeInfra, PROP_KINDS, PropKind, PYLON_H, PYLON_KINDS, PylonKind, SPOT_CATEGORY, spanWires, WallKind, wireY, type InfraIndex, type InfraTile } from "./data";
 import { Mesher, pylonModel, propHeight, propModel, propScale } from "./parts";
+
+type V3 = [number, number, number];
 import { fieldFlares } from "./fields";
 
 export interface InfraWorld {
@@ -81,6 +83,10 @@ interface TileState {
   wires: THREE.LineSegments | null;
   boxes: Box[];
   body: unknown;
+  /** its walls, pipes and wires are still to be made (a frame after its models: finish()) */
+  pending: boolean;
+  /** its pylons' feet's heights (its wires hang from them) */
+  feet: Map<string, number>;
   /** how fine the ground was when it was built (rebuilt when it's finer) */
   detail: number;
   y0: number;
@@ -100,7 +106,10 @@ varying float vFade;
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  vFade = 1.0 - smoothstep(uFar * 0.55, uFar, -mvPosition.z);
+  // (a wire's a few centimetres across: a line a pixel wide is far too heavy past a few tens of metres, so
+  // it's drawn fainter the further it is, as the little of a pixel it covers would be)
+  float d = -mvPosition.z;
+  vFade = clamp(70.0 / max(d, 1.0), 0.07, 0.85) * (1.0 - smoothstep(uFar * 0.5, uFar, d));
   #include <fog_vertex>
 }`;
 const WIRE_FRAG = /* glsl */ `
@@ -114,7 +123,7 @@ void main() {
   f = fogAmount();
 #endif
   // (a thin dark line against the sky, lost into the haze and the distance)
-  gl_FragColor = vec4(uColor * (1.0 - 0.6 * uNight), vFade * (1.0 - f) * 0.9);
+  gl_FragColor = vec4(uColor * (1.0 - 0.6 * uNight), vFade * (1.0 - f));
 }`;
 
 const FLAME_VERT = /* glsl */ `
@@ -176,8 +185,8 @@ void main() {
   if (aGlow.x < 0.5) {
     // a flare's glow: warm, flickering; faint by day
     float fl = 0.82 + 0.1 * sin(uTime * 9.0 + aGlow.z * 13.0) + 0.08 * sin(uTime * 21.0 + aGlow.z * 3.0);
-    vCol = vec3(1.0, 0.5, 0.16) * fl * (0.12 + 0.88 * uNight);
-    gl_PointSize = clamp(s, 3.0, 220.0);
+    vCol = vec3(1.0, 0.5, 0.16) * fl * (0.12 + 1.2 * uNight);
+    gl_PointSize = clamp(s, 4.5, 220.0);
   } else {
     // an aviation light: red, a flash every 1.5 s
     float ph = fract(uTime / 1.5 + aGlow.z);
@@ -249,7 +258,7 @@ export class RealInfra {
     this.reach = Math.max(...this.ranges.map(r => r[2])) + 300;
     this.staticFar = STATIC_FAR * k;
     this.mat = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.08, alphaHash: true }));
-    this.wireMat = fogShader(WIRE_VERT, WIRE_FRAG, { uColor: { value: new THREE.Color("#2e3134") }, uFar: { value: (o.mobile ? 1800 : 3200) }, uNight: ENV.night }, { transparent: true, depthWrite: false });
+    this.wireMat = fogShader(WIRE_VERT, WIRE_FRAG, { uColor: { value: new THREE.Color("#4a4f53") }, uFar: { value: (o.mobile ? 1800 : 3200) }, uNight: ENV.night }, { transparent: true, depthWrite: false });
     void this.load(o.base ?? `${import.meta.env?.BASE_URL ?? "/"}assets/real/infra/`);
   }
 
@@ -273,15 +282,15 @@ export class RealInfra {
   private makeLights(flares: [number, number, number][], beacons: [number, number, number][]): void {
     const pts: { x: number; z: number; dy: number; flame: boolean; kind: number; size: number }[] = [];
     // (the map's flares: a flame on the stack, and its glow)
-    for (const [x, z, h] of flares) pts.push({ x, z, dy: h, flame: true, kind: 0, size: 70 });
+    for (const [x, z, h] of flares) pts.push({ x, z, dy: h, flame: true, kind: 0, size: 55 });
     // (the oil-field sites' own stacks have their flames: only the glow, at the flame)
-    for (const f of fieldFlares(this.o.sites ?? [])) pts.push({ x: f.x, z: f.z, dy: f.h + 1.4, flame: false, kind: 0, size: 70 });
+    for (const f of fieldFlares(this.o.sites ?? [])) pts.push({ x: f.x, z: f.z, dy: f.h + 1.4, flame: false, kind: 0, size: 55 });
     for (const [x, z, h] of beacons) pts.push({ x, z, dy: h, flame: false, kind: 1, size: 7 });
     this.lightPts = pts;
     this.stats.flares = pts.filter(p => p.kind === 0).length;
     this.stats.beacons = beacons.length;
     // the flames: three crossed cards on each of the map's stacks
-    const fl = pts.filter(p => p.flame), W = 2.6, H = 10;
+    const fl = pts.filter(p => p.flame), W = 3.4, H = 15;
     if (fl.length) {
       const pos: number[] = [], uv: number[] = [], base: number[] = [], idx: number[] = [];
       fl.forEach((p, n) => {
@@ -327,7 +336,7 @@ export class RealInfra {
     let f = 0;
     this.lightPts.forEach((p, n) => {
       const y = this.o.world.heightAt(p.x, p.z) + p.dy;
-      gp.setXYZ(n, p.x, y + (p.flame ? 5 : p.kind === 0 ? 4 : 0), p.z);
+      gp.setXYZ(n, p.x, y + (p.flame ? 6 : p.kind === 0 ? 4 : 0), p.z);
       if (p.flame && fb) { for (let q = 0; q < 12; q++) fb.setY(f * 12 + q, y); f++; }
     });
     gp.needsUpdate = true;
@@ -413,14 +422,21 @@ export class RealInfra {
         for (const [u, v, a, b] of [[0, -6, 12, 0.1], [0, 6, 12, 0.1], [-6, 0, 0.1, 12], [6, 0, 0.1, 12]] as const) boxes.push({ size: { x: a, y: 2.2, z: b }, pos: { x: p.x + u * c + v * sn, y: y + 1.1, z: p.z - u * sn + v * c }, yaw: p.yaw });
       }
     }
-    // the walls, the pipes, the marker balls: one mesh; the wires: one set of lines
+    const ms = performance.now() - t0;
+    this.stats.buildMs = ms;
+    this.stats.buildMaxMs = Math.max(this.stats.buildMaxMs * 0.99, ms);
+    return {
+      key, i: data.i, j: data.j, data, inst: { n: k, meta, mats }, statics: null, wires: null, boxes, body: null, pending: true, feet: footOf,
+      detail: w.groundDetail((data.i + 0.5) * TILE, (data.j + 0.5) * TILE), y0: Number.isFinite(y0) ? y0 : 0, y1: Number.isFinite(y1) ? y1 + 30 : 120,
+    };
+  }
+
+  /** a tile's walls, fences, pipes and marker balls (one mesh) and its wires (one set of lines) */
+  private finish(t: TileState): void {
+    const t0 = performance.now(), w = this.o.world, data = t.data, key = t.key, footOf = t.feet, boxes = t.boxes, y0 = t.y0, y1 = t.y1;
+    const sites = this.sitesOf(data.i, data.j), onSite = (x: number, z: number) => sites.some(s => onFoot(s, x, z, 4));
     const m = new Mesher();
-    let walls = 0;
-    for (const wl of data.walls) {
-      if (onSite((wl.ax + wl.bx) / 2, (wl.az + wl.bz) / 2)) continue;
-      walls++;
-      wall(m, w, wl.ax, wl.az, wl.bx, wl.bz, wl.kind, wl.h, boxes);
-    }
+    for (const wl of data.walls) if (!onSite((wl.ax + wl.bx) / 2, (wl.az + wl.bz) / 2)) wall(m, w, wl.ax, wl.az, wl.bx, wl.bz, wl.kind, wl.h, boxes);
     for (const p of data.pipes) if (!onSite((p.ax + p.bx) / 2, (p.az + p.bz) / 2)) pipe(m, w, p.ax, p.az, p.bx, p.bz, p.r, p.n, p.flags, boxes);
     const lines: number[] = [];
     for (const s of data.spans) {
@@ -445,7 +461,7 @@ export class RealInfra {
     }
     let statics: THREE.Mesh | null = null, wires: THREE.LineSegments | null = null;
     if (m.triangles) {
-      statics = new THREE.Mesh(m.geometry(), this.mat);
+      statics = new THREE.Mesh(m.geometry(new THREE.Sphere(new THREE.Vector3((data.i + 0.5) * TILE, (y0 + y1) / 2 || 0, (data.j + 0.5) * TILE), 900)), this.mat);
       statics.name = `infra ${key}`;
       statics.matrixAutoUpdate = false;
       this.group.add(statics);
@@ -460,13 +476,13 @@ export class RealInfra {
       wires.renderOrder = 2;
       this.group.add(wires);
     }
+    t.statics = statics;
+    t.wires = wires;
+    t.pending = false;
     const ms = performance.now() - t0;
     this.stats.buildMs = ms;
     this.stats.buildMaxMs = Math.max(this.stats.buildMaxMs * 0.99, ms);
-    return {
-      key, i: data.i, j: data.j, data, inst: { n: k, meta, mats }, statics, wires, boxes, body: null,
-      detail: w.groundDetail((data.i + 0.5) * TILE, (data.j + 0.5) * TILE), y0: Number.isFinite(y0) ? y0 : 0, y1: Number.isFinite(y1) ? y1 + 30 : 120,
-    };
+    this.dirty = true;
   }
 
   private drop(t: TileState): void {
@@ -502,6 +518,12 @@ export class RealInfra {
       if (rectDist(focus.x, focus.z, q.data.i, q.data.j) > R + 200) continue;
       this.tiles.set(q.key, this.build(q.key, q.data));
       this.dirty = true;
+    }
+    // (and one tile's walls, pipes and wires, the nearest waiting, if there's time left)
+    if (performance.now() - now < 8) {
+      let best: TileState | null = null, bd = Infinity;
+      for (const t of this.tiles.values()) if (t.pending) { const d = rectDist(focus.x, focus.z, t.i, t.j); if (d < bd) { bd = d; best = t; } }
+      if (best) this.finish(best);
     }
     // (out of reach: gone; the ground finer than it was built on: built again)
     if (now > this.checkAt) {
@@ -599,7 +621,7 @@ export class RealInfra {
     const ADD = this.o.mobile ? 180 : 260, KEEP = ADD + 160;
     let added = false, nb = 0, nx = 0;
     for (const t of this.tiles.values()) {
-      if (!t.boxes.length) continue;
+      if (!t.boxes.length || t.pending) continue;
       const d = Math.min(...bodies.map(b => rectDist(b.x, b.z, t.i, t.j)));
       if (!t.body && !added && d < ADD) { t.body = ph.addBoxes(t.boxes, { friction: 0.8 }); added = true; }
       else if (t.body && d > KEEP) { ph.remove(t.body as never); t.body = null; }
@@ -656,62 +678,97 @@ function solidOf(kind: PropKind, a: number, b: number, c: number, sx: number, sz
 
 const WALL_COL = ["#d3c3a0", "#c9c4b8", "#9aa1a4"] as const;
 
-/** a wall along a → b, its foot following the ground in pieces of 6 m at most; its box for the physics */
+/**
+ * A line along the ground a → b in as few straight pieces as the ground allows: its height every
+ * `step` m, runs merged while the ground between stays within `tol` of the straight line (at most
+ * `max` m a run). Each piece: t0, t1 (0 … 1 along) and the ground's height at each.
+ */
+function groundRuns(w: InfraWorld, ax: number, az: number, bx: number, bz: number, L: number, step = 6, tol = 0.2, max = 30): [number, number, number, number][] {
+  const n = Math.max(1, Math.ceil(L / step)), ys: number[] = [];
+  for (let q = 0; q <= n; q++) ys.push(w.heightAt(ax + (bx - ax) * q / n, az + (bz - az) * q / n));
+  const out: [number, number, number, number][] = [];
+  let s = 0;
+  while (s < n) {
+    let e = s + 1;
+    while (e < n && (e + 1 - s) * L / n <= max) {
+      let ok = true;
+      for (let q = s + 1; q <= e; q++) if (Math.abs(ys[q]! - (ys[s]! + (ys[e + 1]! - ys[s]!) * (q - s) / (e + 1 - s))) > tol) { ok = false; break; }
+      if (!ok) break;
+      e++;
+    }
+    out.push([s / n, e / n, ys[s]!, ys[e]!]);
+    s = e;
+  }
+  return out;
+}
+
+/**
+ * A wall along a → b following the ground (its long faces and its top; its ends' faces only at its
+ * ends); a fence: a low kerb, the mesh between posts every 5 m, a rail (and a strand of barbed wire on
+ * a substation's); its box for the physics.
+ */
 function wall(m: Mesher, w: InfraWorld, ax: number, az: number, bx: number, bz: number, kind: WallKind, h: number, boxes: Box[]): void {
   const L = Math.hypot(bx - ax, bz - az);
   if (L < 0.2) return;
-  const n = Math.max(1, Math.ceil(L / 6)), yaw = Math.atan2(bx - ax, bz - az);
+  const yaw = Math.atan2(bx - ax, bz - az), nx = (bz - az) / L, nz = -(bx - ax) / L;
+  const runs = groundRuns(w, ax, az, bx, bz, L);
   let lo = Infinity, hi = -Infinity;
-  for (let q = 0; q < n; q++) {
-    const t0 = q / n, t1 = (q + 1) / n, xa = ax + (bx - ax) * t0, za = az + (bz - az) * t0, xb = ax + (bx - ax) * t1, zb = az + (bz - az) * t1;
-    const ya = w.heightAt(xa, za), yb = w.heightAt(xb, zb), y = Math.min(ya, yb) - 0.3, top = Math.max(ya, yb) + h, x = (xa + xb) / 2, z = (za + zb) / 2, l = L / n;
-    lo = Math.min(lo, y); hi = Math.max(hi, top);
-    if (kind === WallKind.Farm) {
-      m.box(x, y, z, 0.3, top - y, l + 0.02, WALL_COL[0], yaw);
-      m.box(x, top, z, 0.4, 0.1, l + 0.02, "#e2d6ba", yaw);
-    } else {
-      // (a kerb, the mesh between posts, a rail and a strand of barbed wire along the top)
-      const kerb = kind === WallKind.Fence ? 0.4 : 0.1;
-      m.box(x, y, z, kind === WallKind.Fence ? 0.3 : 0.12, kerb + 0.3, l + 0.02, WALL_COL[kind === WallKind.Fence ? 1 : 2], yaw);
-      m.beam([xa, ya + h, za], [xb, yb + h, zb], 0.06, "#8d9498");
-      if (kind === WallKind.Fence) m.beam([xa, ya + h + 0.4, za], [xb, yb + h + 0.4, zb], 0.03, "#6d7276");
-      m.alpha = 0.32;
-      m.quad([xa, ya + kerb, za], [xb, yb + kerb, zb], [xb, yb + h, zb], [xa, ya + h, za], "#7c8386", true);
+  const farm = kind === WallKind.Farm, t = farm ? 0.15 : kind === WallKind.Fence ? 0.15 : 0.06, kerb = farm ? h : kind === WallKind.Fence ? 0.4 : 0.1;
+  const col = WALL_COL[kind] ?? WALL_COL[0], top = farm ? "#e2d6ba" : col;
+  runs.forEach(([t0, t1, ya, yb], q) => {
+    const xa = ax + (bx - ax) * t0, za = az + (bz - az) * t0, xb = ax + (bx - ax) * t1, zb = az + (bz - az) * t1;
+    lo = Math.min(lo, ya, yb); hi = Math.max(hi, ya + h, yb + h);
+    // (the solid part: a farm's whole wall, a fence's kerb)
+    const a0: V3 = [xa + nx * t, ya - 0.3, za + nz * t], b0: V3 = [xb + nx * t, yb - 0.3, zb + nz * t], b1: V3 = [xb + nx * t, yb + kerb, zb + nz * t], a1: V3 = [xa + nx * t, ya + kerb, za + nz * t];
+    const c0: V3 = [xa - nx * t, ya - 0.3, za - nz * t], d0: V3 = [xb - nx * t, yb - 0.3, zb - nz * t], d1: V3 = [xb - nx * t, yb + kerb, zb - nz * t], c1: V3 = [xa - nx * t, ya + kerb, za - nz * t];
+    m.quad(a0, b0, b1, a1, col);
+    m.quad(d0, c0, c1, d1, col);
+    m.quad(a1, b1, d1, c1, top);
+    if (q === 0) m.quad(c0, a0, a1, c1, col);
+    if (q === runs.length - 1) m.quad(b0, d0, d1, b1, col);
+    if (!farm) {
+      // (the mesh, the rail along the top)
+      m.alpha = 0.22;
+      m.quad([xa, ya + kerb, za], [xb, yb + kerb, zb], [xb, yb + h, zb], [xa, ya + h, za], "#a3a9ab", true);
       m.alpha = 1;
+      m.beam([xa, ya + h, za], [xb, yb + h, zb], 0.06, "#8d9498", 3);
+      if (kind === WallKind.Fence) m.beam([xa, ya + h + 0.4, za], [xb, yb + h + 0.4, zb], 0.03, "#6d7276", 3);
     }
-  }
-  if (kind !== WallKind.Farm) {
-    const posts = Math.max(1, Math.round(L / 3));
+  });
+  if (!farm) {
+    const posts = Math.max(1, Math.round(L / 5));
     for (let q = 0; q <= posts; q++) {
-      const t = q / posts, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = w.heightAt(x, z);
-      m.beam([x, y - 0.2, z], [x, y + h + (kind === WallKind.Fence ? 0.45 : 0), z], kind === WallKind.Fence ? 0.16 : 0.07, kind === WallKind.Fence ? "#cfcac0" : "#959b9f");
+      const f = q / posts, x = ax + (bx - ax) * f, z = az + (bz - az) * f, y = w.heightAt(x, z);
+      m.beam([x, y - 0.2, z], [x, y + h + (kind === WallKind.Fence ? 0.45 : 0), z], kind === WallKind.Fence ? 0.16 : 0.07, kind === WallKind.Fence ? "#cfcac0" : "#959b9f", 3);
     }
   }
-  boxes.push({ size: { x: kind === WallKind.Farm ? 0.3 : 0.2, y: hi - lo, z: L }, pos: { x: (ax + bx) / 2, y: (lo + hi) / 2, z: (az + bz) / 2 }, yaw });
+  boxes.push({ size: { x: farm ? 0.3 : 0.2, y: hi - lo + 0.3, z: L }, pos: { x: (ax + bx) / 2, y: (lo - 0.3 + hi) / 2, z: (az + bz) / 2 }, yaw });
 }
 
-/** a pipeline's piece a → b: `n` pipes side by side on sleepers every 8 m, following the ground; dipping under at a buried end */
+/** a pipeline's piece a → b: `n` pipes side by side on sleepers every 12 m, following the ground; dipping under at a buried end */
 function pipe(m: Mesher, w: InfraWorld, ax: number, az: number, bx: number, bz: number, r: number, n: number, flags: number, boxes: Box[]): void {
   const L = Math.hypot(bx - ax, bz - az);
   if (L < 0.5) return;
-  const ux = (bx - ax) / L, uz = (bz - az) / L, gap = r * 2 + 0.35, seg = Math.max(1, Math.ceil(L / 12)), lift = 0.55 + r;
+  const ux = (bx - ax) / L, uz = (bz - az) / L, gap = r * 2 + 0.35, lift = 0.55 + r;
   // (its height over the ground at t: on its sleepers, or going down into the ground at a buried end, over its last 6 m)
-  const yAt = (t: number) => {
-    const x = ax + (bx - ax) * t, z = az + (bz - az) * t, s = t * L, g = w.heightAt(x, z);
-    const dip = (flags & 1 && s < 6 ? 1 - s / 6 : 0) + (flags & 2 && L - s < 6 ? 1 - (L - s) / 6 : 0);
-    return g + lift - Math.min(1, dip) * (lift + r + 0.4);
-  };
+  const dipAt = (t: number) => { const s = t * L; return Math.min(1, (flags & 1 && s < 6 ? 1 - s / 6 : 0) + (flags & 2 && L - s < 6 ? 1 - (L - s) / 6 : 0)) * (lift + r + 0.4); };
+  // (the ground's runs, with the dips' ends as breaks of their own)
+  const cuts = new Set<number>([0, 1]);
+  for (const [t0, t1] of groundRuns(w, ax, az, bx, bz, L, 8, 0.25, 32)) { cuts.add(t0); cuts.add(t1); }
+  if (flags & 1) for (const s of [2, 4, 6]) if (s < L) cuts.add(s / L);
+  if (flags & 2) for (const s of [2, 4, 6]) if (s < L) cuts.add(1 - s / L);
+  const ts = [...cuts].sort((a, b) => a - b), ys = ts.map(t => w.heightAt(ax + (bx - ax) * t, az + (bz - az) * t) + lift - dipAt(t));
   for (let k = 0; k < n; k++) {
     const off = (k - (n - 1) / 2) * gap, ox = -uz * off, oz = ux * off;
-    for (let q = 0; q < seg; q++) {
-      const t0 = q / seg, t1 = (q + 1) / seg;
-      m.beam([ax + (bx - ax) * t0 + ox, yAt(t0), az + (bz - az) * t0 + oz], [ax + (bx - ax) * t1 + ox, yAt(t1), az + (bz - az) * t1 + oz], r * 1.45, "#a9a59a", 6);
+    for (let q = 0; q + 1 < ts.length; q++) {
+      const t0 = ts[q]!, t1 = ts[q + 1]!;
+      m.beam([ax + (bx - ax) * t0 + ox, ys[q]!, az + (bz - az) * t0 + oz], [ax + (bx - ax) * t1 + ox, ys[q + 1]!, az + (bz - az) * t1 + oz], r * 1.45, "#a9a59a", 6);
     }
   }
-  // (the sleepers: a concrete block under the pipes every 8 m, where they're above the ground)
+  // (the sleepers: a concrete block under the pipes every 12 m, where they're above the ground)
   const yaw = Math.atan2(ux, uz), across = n * gap + 0.4;
-  for (let s = 4; s < L - 2; s += 8) {
-    const t = s / L, x = ax + (bx - ax) * t, z = az + (bz - az) * t, g = w.heightAt(x, z), y = yAt(t);
+  for (let s = 5; s < L - 2; s += 12) {
+    const t = s / L, x = ax + (bx - ax) * t, z = az + (bz - az) * t, g = w.heightAt(x, z), y = g + lift - dipAt(t);
     if (y - r - g < 0.2) continue;
     m.box(x, g - 0.2, z, across, y - r - g + 0.2, 0.5, "#c4bdae", yaw);
   }

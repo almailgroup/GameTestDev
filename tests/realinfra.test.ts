@@ -74,7 +74,7 @@ function abroad(x: number, z: number): boolean {
   return n % 2 === 1;
 }
 const latLon = (x: number, z: number): [number, number] => [29.3727 - z / 110600, 47.9758 + x / 97078.75140714366];
-const all = <K extends "pylons" | "spans" | "walls" | "props" | "pipes">(k: K) => TILES.flatMap(t => t[k] as InfraTile[K]);
+const all = <K extends "pylons" | "spans" | "walls" | "props" | "pipes">(k: K) => TILES.flatMap(t => t[k] as unknown[]) as unknown as InfraTile[K];
 
 // (the signs are drawn on a canvas: any will do here)
 beforeAll(() => {
@@ -134,7 +134,7 @@ describe("the power lines", () => {
       const ya = terrain.heightAt(s.ax, s.az), yb = terrain.heightAt(s.bx, s.bz), wires = spanWires(s, ya, yb).filter(w => !w.earth);
       const keys = new Set([...around(s.ax, s.az), ...around(s.bx, s.bz)]);
       for (const k of keys) for (const r of roadsOf(k)) {
-        if (r.tunnel || r.cls === "service" || r.cls === "track" || r.cls === "path") continue;
+        if (r.tunnel || r.cls === "service") continue;
         for (let q = 0; q + 1 < r.pts.length; q++) {
           const c = crossing(s.ax, s.az, s.bx, s.bz, ...r.pts[q]!, ...r.pts[q + 1]!);
           if (!c) continue;
@@ -204,7 +204,7 @@ describe("the oil fields", () => {
       if (p.flags) buried++;
       // (a piece above ground doesn't cross a carriageway: it's cut where a road is, and goes under)
       for (const k of around((p.ax + p.bx) / 2, (p.az + p.bz) / 2)) for (const r of roadsOf(k)) {
-        if (r.tunnel || r.bridge || r.cls === "track" || r.cls === "path") continue;
+        if (r.tunnel || r.bridge) continue;
         for (let q = 0; q + 1 < r.pts.length; q++) {
           const c = crossing(p.ax, p.az, p.bx, p.bz, ...r.pts[q]!, ...r.pts[q + 1]!);
           expect(c, `pipe ${p.ax.toFixed(0)},${p.az.toFixed(0)} across ${r.name ?? r.cls}`).toBeNull();

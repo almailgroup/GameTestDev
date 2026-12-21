@@ -12,19 +12,35 @@ const _c = new THREE.Color();
 
 /** a growing set of triangles (positions, flat normals, colours) */
 export class Mesher {
-  pos: number[] = [];
-  nor: number[] = [];
-  col: number[] = [];
+  /** positions, normals (3 a vertex) and colours (4: rgb and alpha), grown as they're written */
+  private pos: Float32Array<ArrayBuffer> = new Float32Array(3 * 768);
+  private nor: Float32Array<ArrayBuffer> = new Float32Array(3 * 768);
+  private col: Float32Array<ArrayBuffer> = new Float32Array(4 * 768);
+  private n = 0;
 
   /** the alpha of what's written next (1: solid; under 1, see-through: the chain-link's mesh) */
   alpha = 1;
+
+  private room(k: number): void {
+    if ((this.n + k) * 3 <= this.pos.length) return;
+    const grow = (a: Float32Array<ArrayBuffer>, w: number): Float32Array<ArrayBuffer> => { const b = new Float32Array(Math.max(a.length * 2, (this.n + k) * w)); b.set(a); return b; };
+    this.pos = grow(this.pos, 3); this.nor = grow(this.nor, 3); this.col = grow(this.col, 4);
+  }
 
   tri(a: V3, b: V3, c: V3, rgb: V3): void {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    for (const p of [a, b, c]) { this.pos.push(p[0], p[1], p[2]); this.nor.push(nx, ny, nz); this.col.push(rgb[0], rgb[1], rgb[2], this.alpha); }
+    this.room(3);
+    const P = this.pos, N = this.nor, C = this.col;
+    for (let q = 0; q < 3; q++) {
+      const p = q === 0 ? a : q === 1 ? b : c, i = this.n * 3, j = this.n * 4;
+      P[i] = p[0]; P[i + 1] = p[1]; P[i + 2] = p[2];
+      N[i] = nx; N[i + 1] = ny; N[i + 2] = nz;
+      C[j] = rgb[0]; C[j + 1] = rgb[1]; C[j + 2] = rgb[2]; C[j + 3] = this.alpha;
+      this.n++;
+    }
   }
 
   /** a quad a b c d (anticlockwise seen from its front) */
@@ -86,16 +102,17 @@ export class Mesher {
     }
   }
 
-  geometry(): THREE.BufferGeometry {
+  /** its triangles as a geometry (`bounds`: its bounding sphere, if known: else it's measured) */
+  geometry(bounds?: THREE.Sphere): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 4));
-    g.computeBoundingSphere();
+    g.setAttribute("position", new THREE.BufferAttribute(this.pos.slice(0, this.n * 3), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(this.nor.slice(0, this.n * 3), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(this.col.slice(0, this.n * 4), 4));
+    if (bounds) g.boundingSphere = bounds; else g.computeBoundingSphere();
     return g;
   }
 
-  get triangles(): number { return this.pos.length / 9; }
+  get triangles(): number { return this.n / 3; }
 }
 
 const RGB = new Map<string, V3>();
@@ -189,8 +206,8 @@ function chainRuns(m: Mesher, pts: [number, number, number, number][], h: number
     if (lod === 0) for (let i = 0; i <= n; i++) { const t = i / n; m.beam([x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t], [x0 + (x1 - x0) * t, h, z0 + (z1 - z0) * t], 0.08, "#959b9f"); }
     m.beam([x0, h, z0], [x1, h, z1], lod === 0 ? 0.06 : 0.12, "#959b9f");
     // (the mesh: see-through)
-    m.alpha = 0.3;
-    m.quad([x0, 0.05, z0], [x1, 0.05, z1], [x1, h, z1], [x0, h, z0], "#7c8386", true);
+    m.alpha = 0.2;
+    m.quad([x0, 0.05, z0], [x1, 0.05, z1], [x1, h, z1], [x0, h, z0], "#a3a9ab", true);
     m.alpha = 1;
   }
 }
