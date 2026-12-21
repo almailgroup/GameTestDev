@@ -19,12 +19,13 @@ import * as desert from "../kit/lib/desert";
 import * as props from "../kit/lib/props";
 import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
-import { SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
+import { sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 import { ROADSIDE_BUILDERS } from "./roadside/stations";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
 import { oilFieldPlan } from "./infra/fields";
 import { NUWAISEEB_BUILDERS } from "./infra/border";
+import { soorGardens } from "./siteShaheed";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -186,22 +187,18 @@ const BUILDERS: Record<string, Builder> = {
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
   // (the National Museum on its real plan: siteBuildersExtra.ts)
   museum: (k, c) => nationalMuseum(k, c),
-  sadu: (k, c) => H.saduHouse(k, 22, 20, c.life),
+  // (Sadu House on its real plan: siteHeritage.ts)
   fishmarket: (k, c) => {
     const s = c.site, pier = Math.max(14, outTo(c, -6, s.d! / 2, 0, 44));
     k.place(-6, 0, 0, 0, () => H.fishMarket(k, s.w! - 12, s.d! - 2, pier, c.sea, 1961, c.life));
     k.place(s.w! / 2 - 4, 0, -2, 0, () => H.karakStall(k, 62, c.life));
   },
   // ---- the parks and places ------------------------------------------------------------------------
-  *shaheed(k, c) { yield* k.steps(0, 0.12, 0, 0, places.shaheedParkSteps(k, SHAHEED_STRIP, c.life, 965)); },
+  *shaheed(k, c) { yield* soorGardens(k, c); },
   // (Green Island on its real outline: siteBuildersExtra.ts)
   green: (k, c) => greenIsland(k, c),
-  ascc: (k, c) => places.culturalCentre(k, 150, 88, c.life, 2018),
-  science: (k, c) => {
-    // (its boardwalk reaches out behind it over the water)
-    const deck = Math.max(7, Math.min(24, outTo(c, 0, -23, Math.PI, 40, -1) + 6));
-    places.scientificCenter(k, 104, 46, deck, c.life, 2000);
-  },
+  // (the Abdullah Al Salem Cultural Centre on its real plan: siteSalmiya.ts)
+  // (the Scientific Center on its real plan: siteSalmiya.ts)
   ferrySalmiya: ferryEnd({ ar: "عبارة فيلكا", en: "Ferry to Failaka" }),
   ferryFailaka: ferryEnd({ ar: "عبارة الكويت", en: "Ferry to Kuwait City" }),
   stadiumJaber: (k, c) => places.stadium(k, { L: 184, W: 150, depth: 24, height: 26, roof: true, track: true, seats: ["#1f5fa8", "#2f7fc8"], name: { ar: "استاد جابر الأحمد الدولي", en: "Jaber Al-Ahmad International Stadium" } }, c.life),

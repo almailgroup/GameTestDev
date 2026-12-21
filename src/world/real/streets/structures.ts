@@ -5,6 +5,7 @@
  * underpasses' retaining walls; the concrete barriers down motorway medians. And the physics for all
  * of it that isn't on the ground.
  */
+import { clearOfChannel } from "../causeway";
 import { TILE } from "../geo";
 import type { Layout, Rd } from "./layout";
 import { Seg } from "./layout";
@@ -115,7 +116,7 @@ export function bridges(lay: Layout, surf: Surface, cs: Chain[], ground: (x: num
       if (on && run0 < 0) { run0 = i; abutment(rd, st, i, g, o, surf, lay); }
       if (!on && run0 >= 0) {
         abutment(rd, st, i, g, o, surf, lay);
-        piers(rd, st.s[run0]!, st.s[i]!, g, o, surf);
+        piers(rd, st.s[run0]!, st.s[i]!, g, o, surf, lay);
         run0 = -1;
       }
     }
@@ -134,8 +135,9 @@ function abutment(rd: Rd, st: Surface["stations"][number], i: number, g: (x: num
   o.big.box(x, (bottom + ground - 1) / 2, z, rd.h * 2 + 1, bottom - ground + 1, 1.2, yaw - Math.PI / 2, C.wall);
 }
 
-/** piers along a deck from s0 to s1, about every 30 m, each moved along until it's clear of the roads under it */
-function piers(rd: Rd, s0: number, s1: number, g: (x: number, z: number) => number, o: Solids, surf: Surface): void {
+/** piers along a deck from s0 to s1, about every 30 m, each moved along until it's clear of the roads under it
+ * (none in the causeway's shipping channel: its pylon and end piers are the landmark's, causeway.ts) */
+function piers(rd: Rd, s0: number, s1: number, g: (x: number, z: number) => number, o: Solids, surf: Surface, lay: Layout): void {
   // (one in the middle of each of k equal lengths: a short deck between two junctions still gets one)
   const span = s1 - s0, k = Math.max(1, Math.round(span / 30));
   if (span < 12) return;
@@ -164,6 +166,7 @@ function piers(rd: Rd, s0: number, s1: number, g: (x: number, z: number) => numb
       if (s < s0 + 3 || s > s1 - 3) continue;
       const [x, z, dx, dz, y] = at(s);
       if (x < 0 || x > TILE || z < 0 || z > TILE) break;
+      if (!clearOfChannel(x + lay.ox, z + lay.oz)) break;
       const bottom = y - H.deck, cols = rd.h * 2 > 16 ? [-rd.h / 2, rd.h / 2] : [0];
       const spots = cols.map(c => [x - dz * c, z + dx * c] as [number, number]);
       if (!spots.every(([px, pz]) => clear(px, pz, y, 1.6))) continue;

@@ -8,7 +8,7 @@ import { tileOf } from "../src/world/real/geo";
 import type { RealIndex, TileRoad } from "../src/world/real/types";
 import type { PhysicsLike } from "../src/world/real/physicsStream";
 import type { LampLayer } from "../src/world/real/RealWorld";
-import { allSites, footCentre, footprint, footRadius, keepClear, onFoot, pierOf, polysOverlap, roadsOnFoot, SHAHEED_STRIP, suppression, unpackPolys, type Site } from "../src/world/real/sites";
+import { allSites, footCentre, footprint, footRadius, keepClear, onFoot, pierOf, sitePoint, polysOverlap, roadsOnFoot, SHAHEED_STRIP, suppression, unpackPolys, type Site } from "../src/world/real/sites";
 import { BUILDER_KEYS, builderOf } from "../src/world/real/siteBuilders";
 import { RealSites } from "../src/world/real/RealSites";
 import { trimServiceRoads } from "../src/world/real/siteStreets";
@@ -68,6 +68,8 @@ describe("the sites' table", () => {
       const [cx, cz] = footCentre(s);
       // (the islands' and the waterfront's own ground reaches the water; their middles are on land)
       // (on the shore, the coarse terrain may have the sea where the real coastline has land: land within a stone's throw, on a coast tile)
+      // (the causeway's navigation span stands out in the bay, on the causeway)
+      if (s.id === "causeway") continue;
       if (terrain.heightAt(cx, cz) <= 0) {
         expect(flags.get(tileOf(cx, cz).join("_")), s.id).toBe(2);
         expect([0, 1, 2, 3, 4, 5, 6, 7].some(a => terrain.heightAt(cx + Math.sin(a * Math.PI / 4) * 150, cz + Math.cos(a * Math.PI / 4) * 150) > 0), s.id).toBe(true);
@@ -320,4 +322,89 @@ describe("the further landmarks (sitesExtra.ts)", () => {
     }
     rs.disposeAll();
   }, 60000);
+});
+
+describe("the causeway's navigation span (causeway.ts)", () => {
+  it("stands on the pylon, its frame along the causeway, the street deck lifted to it over the channel", async () => {
+    const { deckAt, spanFrame, clearOfChannel, SPAN } = await import("../src/world/real/causeway");
+    const s = SITES.find(q => q.id === "causeway")!;
+    expect(s).toBeDefined();
+    // (the site's u is the span's s: along the causeway from the pylon)
+    for (const u of [-80, 0, 90, 177]) {
+      const [x, z] = sitePoint(s, u, 0), [ss, t] = spanFrame(x, z);
+      expect(Math.abs(ss - u)).toBeLessThan(0.5);
+      expect(Math.abs(t)).toBeLessThan(0.5);
+    }
+    // the two carriageways in the street tiles: either side of the pylon, their road at deckAt (the crest 30 m over the channel)
+    let n = 0, top = 0;
+    for (const k of ["-2_-7", "-2_-8", "-1_-7", "-1_-8"]) for (const r of roadsOf(k)) {
+      if (r.way !== 687403816 && r.way !== 687403818) continue;
+      r.pts.forEach(([x, z], i) => {
+        const [ss, t] = spanFrame(x, z);
+        if (Math.abs(ss) > 600) return;
+        expect(Math.abs(t)).toBeGreaterThan(6);
+        expect(Math.abs(t)).toBeLessThan(15);
+        expect(Math.abs(r.ys[i]! - deckAt(ss))).toBeLessThan(0.1);
+        if (ss > -40 && ss < SPAN.main + 40) top = Math.max(top, r.ys[i]!);
+        n++;
+      });
+    }
+    expect(n).toBeGreaterThan(20);
+    expect(top).toBeGreaterThan(29);
+    // no street pier in the channel; they're back beyond it
+    const [cx, cz] = sitePoint(s, 90, 10);
+    expect(clearOfChannel(cx, cz)).toBe(false);
+    expect(clearOfChannel(...sitePoint(s, -120, 10))).toBe(true);
+    // it builds: a sail of a few thousand triangles, its tip near 150 m over the sea
+    const solids: { y1: number }[] = [];
+    const k2 = new Kit("causeway", b => solids.push(b));
+    k2.place(0, 0.6, 0, 0, () => { builderOf(s)!(k2, { site: s, life: newLife(), sea: -0.6, ground: () => -0.6, coast: () => -500, onRoad: () => false }); });
+    k2.build();
+    const tris = k2.triangles;
+    expect(tris).toBeGreaterThan(500);
+    expect(tris).toBeLessThan(12000);
+    expect(Math.max(...solids.map(b => b.y1))).toBeGreaterThan(40);
+  });
+});
+
+describe("Al Shaheed Park (siteShaheed.ts)", () => {
+  it("lays out both phases on their own ground: lawns, paths, lamps, trees, in a budget", () => {
+    // (phase 1 at the museums' end by Dasman; phase 3, Al Soor Gardens, by the Shamiya Gate)
+    const at = (lat: number, lon: number): [number, number] => [(lon - 47.9758) * 97078.75140714366, -(lat - 29.3727) * 110600];
+    for (const [id, lat, lon, maxTris] of [["shaheed1", 29.3704, 47.9940, 65000], ["shaheed", 29.3608, 47.9805, 60000]] as const) {
+      const s = SITES.find(q => q.id === id)!;
+      expect(s, id).toBeDefined();
+      const [cx, cz] = footCentre(s), [x, z] = at(lat, lon);
+      expect(Math.hypot(cx - x, cz - z), id).toBeLessThan(200);
+      const life = newLife(), k = new Kit(id, () => {});
+      // (a generator: run it to the end)
+      const steps = k.steps(0, 0, 0, 0, (function* () { const p = builderOf(s)!(k, { site: s, life, sea: -5, ground: () => 0, coast: () => 500, onRoad: () => false }); if (p) yield* p; })());
+      let n = 0;
+      while (!steps.next().done) n++;
+      k.build();
+      expect(n, id).toBeGreaterThan(20);
+      expect(k.triangles, id).toBeGreaterThan(20000);
+      expect(k.triangles, id).toBeLessThan(maxTris);
+      expect(life.lamps.length, id).toBeGreaterThan(60);
+      expect(life.hangouts.length, id).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe("Salmiya's museums on their real plans (siteSalmiya.ts)", () => {
+  it("builds the Scientific Center and the Abdullah Al Salem Cultural Centre whole, in a budget", () => {
+    for (const [id, lat, lon] of [["science", 29.3497, 48.0896], ["ascc", 29.3436, 48.0406]] as const) {
+      const s = SITES.find(q => q.id === id)!;
+      const [cx, cz] = footCentre(s), x = (lon - 47.9758) * 97078.75140714366, z = -(lat - 29.3727) * 110600;
+      expect(Math.hypot(cx - x, cz - z), id).toBeLessThan(120);
+      const life = newLife(), solids: { y1: number }[] = [], k = new Kit(id, b => solids.push(b));
+      const steps = k.steps(0, 0, 0, 0, (function* () { const p = builderOf(s)!(k, { site: s, life, sea: -2, ground: () => 0, coast: () => 500, onRoad: () => false }); if (p) yield* p; })());
+      while (!steps.next().done);
+      k.build();
+      expect(k.triangles, id).toBeGreaterThan(4000);
+      expect(k.triangles, id).toBeLessThan(45000);
+      expect(Math.max(...solids.map(b => b.y1)), id).toBeGreaterThan(14);
+      expect(life.hangouts.length, id).toBeGreaterThan(4);
+    }
+  });
 });

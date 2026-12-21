@@ -118,13 +118,13 @@ export const SITE_DEFS: SiteDef[] = [
   ...CITY_SITES,
   // ---- the heritage on the Gulf Road (kit/lib/heritage) ---------------------------------------------
   { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: 1, foot: [172, 168, -22, -20], kind: "heritage" },
-  { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: S6, w: 22, d: 20, foot: [37, 33], kind: "heritage" },
+  { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: 1, foot: [74, 70, 1, 0], kind: "heritage" },
   { id: "fishmarket", name: "Sharq fish market", lat: 29.38665, lon: 47.979, rot: 123, height: 10, build: "fishmarket", scale: S6, w: 50, d: 24, foot: [84, 40], kind: "heritage" },
   // ---- the parks and the places (kit/lib/places) --------------------------------------------------
   { id: "shaheed", name: "Al Shaheed Park", lat: 29.36076, lon: 47.98048, rot: 97.7, height: 12, build: "shaheed", scale: 1, foot: [300, 1010], poly: stripPoly(SHAHEED_STRIP), spot: [-60, -470], kind: "park" },
   { id: "green", name: "Green Island", lat: 29.36494, lon: 48.02759, rot: 0, height: 35, build: "green", scale: 1, foot: [456, 458, 30, -8], poly: GREEN_HULL, spot: [-215, 60], kind: "park" },
-  { id: "ascc", name: "Sheikh Abdullah Al Salem Cultural Centre", lat: 29.34361, lon: 48.04061, rot: 60, height: 40, build: "ascc", scale: 1.6, w: 150, d: 88, foot: [240, 141], kind: "landmark" },
-  { id: "science", name: "The Scientific Center", lat: 29.34956, lon: 48.08902, rot: -163.9, height: 30, build: "science", scale: 1.6, w: 104, d: 46, foot: [166, 74], kind: "landmark" },
+  { id: "ascc", name: "Sheikh Abdullah Al Salem Cultural Centre", lat: 29.34361, lon: 48.04061, rot: 60, height: 30, build: "ascc", scale: 1, foot: [290, 300, 40, 25], kind: "landmark" },
+  { id: "science", name: "The Scientific Center", lat: 29.34956, lon: 48.08902, rot: -163.9, height: 26, build: "science", scale: 1, foot: [370, 110, -18, 15], kind: "landmark" },
   { id: "ferry-salmiya", name: "Ferry to Failaka (Ras Salmiya)", lat: 29.3511, lon: 48.0957, rot: 15, height: 10, build: "ferrySalmiya", scale: 1, foot: [26, 20], pier: 64, spot: [0, 14], kind: "coast" },
   { id: "jaber", name: "Jaber Al-Ahmad International Stadium", lat: 29.27147, lon: 47.91877, rot: 175.8, height: 40, build: "stadiumJaber", scale: 1.5, foot: [280, 230], kind: "sport" },
   { id: "sadaqa", name: "Al-Sadaqua Walsalam Stadium", lat: 29.32902, lon: 47.98767, rot: 109, height: 22, build: "stadiumClub", scale: 1.3, foot: [200, 158], kind: "sport" },
