@@ -90,7 +90,8 @@ export class Vehicle {
   /** what it was last told (kept, to keep the body awake while anything's pressed) */
   private last: DriverInput = { forward: 0, right: 0, brake: 0, handBrake: 1 };
 
-  constructor(private readonly world: PhysicsWorld, readonly spec: DriveSpec, at: V3, yaw: number) {
+  /** `rot`: turned so (standing on a slope), rather than upright facing `yaw` */
+  constructor(private readonly world: PhysicsWorld, readonly spec: DriveSpec, at: V3, yaw: number, rot: Q4 | null = null) {
     const J = (this.J = world.J);
     const s = spec;
     this.at = new J.RVec3(0, 0, 0);
@@ -110,7 +111,7 @@ export class Vehicle {
     this.body = world.addShape(shape, at, {
       motion: "dynamic", mass: s.mass, friction: 0.3, restitution: 0.08, layer: LAYER_VEHICLE, fast: true,
       // (air drag is its own force, in `input`: only a little damping, for steadiness)
-      damping: { linear: 0.0005, angular: 0.12 }, rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
+      damping: { linear: 0.0005, angular: 0.12 }, rotation: rot ? { x: rot.x, y: rot.y, z: rot.z, w: rot.w } : { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
     });
     shape.Release();
 
@@ -466,8 +467,22 @@ export class Vehicle {
       const f = (0.5 * AIR * s.drag * sp * sp + most * Math.min(1, sp)) / sp;
       W.force(this.body, { x: -u.x * f, y: -u.y * f * 0.3, z: -u.z * f });
     }
+    if (this.grounded === 0) this.fly(turn);
     // (a body asleep wouldn't feel its engine)
     if (d.forward !== 0 || d.right !== 0) W.bodies.ActivateBody(this.body.GetID());
+  }
+
+  /**
+   * Off the ground altogether (over a crest, off a ramp): held gently towards level and its tumbling
+   * slowed, as a driver does with the throttle and the brakes (the wheels here weigh nothing, so theirs
+   * can't). Not once it's most of the way over: a car that's rolled goes on rolling.
+   */
+  private fly(turn: V3): void {
+    const q = this.q, ux = 2 * (q.x * q.y - q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z + q.w * q.x);
+    if (uy < 0.35) return;
+    const k = this.spec.mass * G_YAW;
+    this.dir.Set(k * (-uz * 1.5 - turn.x * 1.3), 0, k * (ux * 1.5 - turn.z * 1.3));
+    this.body.AddTorque(this.dir);
   }
   private readonly w = { x: 0, y: 0, z: 0 };
   /** the torque each axle's tyres can put down now, N·m (front, back) */

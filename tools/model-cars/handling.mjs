@@ -61,7 +61,7 @@ export const HANDLING = {
     front: 0.51, cg: 0.754, circle: 12.1, turns: 3.2, tyre: "highway", tyreR: 0.417, pad: 0.71, stop: 44.5, under: 3.4, spare: 0.1, cd: 0.36, area: 3.35,
     split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
     springs: { front: [1.08, 0.095, 0.095, 62], rear: [1.2, 0.1, 0.1, 62], roll: 4.9, damp: 0.95, anti: 0.9 },
-    shift: 0.18, stall: 1.9, lag: 0.06, launch: 0.62, slip: 1, esc: 7, nm: 0.93,
+    shift: 0.18, stall: 1.9, lag: 0.06, launch: 0.6, slip: 1, esc: 7, nm: 0.85,
     real: { to60: 6.0, quarter: [14.6, 155], top: 200, est: ["stop"] },
   },
   "G 63": {
@@ -85,7 +85,7 @@ export const HANDLING = {
     front: 0.51, cg: 0.745, circle: 12.6, turns: 3.5, tyre: "highway", tyreR: 0.417, pad: 0.74, stop: 39.5, under: 2.9, spare: 0.07, cd: 0.37, area: 3.35,
     split: 0.25, centre: "lsd", frontDiff: "open", rearDiff: "open",
     springs: { front: [1.16, 0.1, 0.1, 65], rear: [1.3, 0.1, 0.1, 66], roll: 4.2, damp: 1.05, anti: 0.7 },
-    shift: 0.3, stall: 2, lag: 0.05, launch: 0.82, slip: 1, esc: 8, nm: 0.93,
+    shift: 0.3, stall: 2, lag: 0.05, launch: 0.8, slip: 1, esc: 8, nm: 0.86,
     real: { to60: 6.1, quarter: [14.9, 153], top: 210, est: ["pad"] },
   },
   Cybertruck: {
@@ -108,7 +108,7 @@ export const HANDLING = {
     says: "Two solid axles and a long frame: vague and slow to answer, wanders at speed, unbothered off the road",
     front: 0.53, cg: 0.75, circle: 13.6, turns: 3.24, slack: 0.9, tyre: "at", tyreR: 0.409, pad: 0.73, stop: 45.1, under: 4.6, spare: 0.08, cd: 0.57, area: 3.1,
     split: 0.35, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
-    springs: { front: [1.12, 0.13, 0.11, 100], rear: [1.25, 0.14, 0.13, 102], roll: 6.9, damp: 0.88, anti: 0.7 }, solidFront: true,
+    springs: { front: [1.12, 0.13, 0.11, 100], rear: [1.25, 0.14, 0.13, 102], roll: 6.4, damp: 0.88, anti: 0.7 }, solidFront: true,
     shift: 0.32, stall: 1.9, lag: 0.05, launch: 0.8, slip: 1.2, esc: 9, nm: 0.9,
     real: { to60: 8.1, quarter: [16.1, 137], top: 170, est: [] },
   },
@@ -149,7 +149,7 @@ export const HANDLING = {
     front: 0.56, cg: 0.55, circle: 11.9, turns: 2.6, tyre: "summer", tyreR: 0.364, pad: 0.94, stop: 36, under: 2, spare: 0.02, cd: 0.39, area: 2.4,
     split: 0, centre: "open", frontDiff: "open", rearDiff: "lsd",
     springs: { front: [1.58, 0.07, 0.065, 48], rear: [1.74, 0.075, 0.075, 50], roll: 2.9, damp: 1, anti: 1 },
-    shift: 0.08, stall: 2, lag: 0.03, slip: 2.7, esc: 26, nm: 0.92,
+    shift: 0.08, stall: 2, lag: 0.03, slip: 2.7, esc: 20, nm: 0.92,
     real: { to60: 3.6, quarter: [11.6, 203], top: 320, est: [] },
   },
   "S 580": {
@@ -157,7 +157,7 @@ export const HANDLING = {
     front: 0.52, cg: 0.585, circle: 12.4, turns: 2.4, rear: 4.5, tyre: "comfort", tyreR: 0.356, pad: 0.86, stop: 41, under: 2.6, spare: 0.07, cd: 0.25, area: 2.5,
     split: 0.33, centre: "open", frontDiff: "open", rearDiff: "open",
     springs: { front: [1.02, 0.09, 0.085, 48], rear: [1.12, 0.09, 0.09, 50], roll: 4.7, damp: 0.82, anti: 1.3 },
-    shift: 0.22, stall: 1.9, lag: 0.12, slip: 0.7, esc: 6, nm: 0.93,
+    shift: 0.22, stall: 1.9, lag: 0.12, launch: 0.62, slip: 0.7, esc: 6, nm: 0.93,
     real: { to60: 4.3, quarter: [12.7, 179], top: 250, est: [] },
   },
   "Express 2500": {
