@@ -23,6 +23,8 @@ import { SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 import { ROADSIDE_BUILDERS } from "./roadside/stations";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
+import { oilFieldPlan } from "./infra/fields";
+import { NUWAISEEB_BUILDERS } from "./infra/border";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -241,13 +243,11 @@ const BUILDERS: Record<string, Builder> = {
   dilmun: (k, c) => places.dilmunFootings(k, 30, 24, 79, c.life),
   // ---- the desert --------------------------------------------------------------------------------------
   oilField: (k, c) => {
-    const s = c.site, wells = s.seed ?? 5, rnd = rng(400 + wells);
+    // (where the wells and flares go: infra/fields.ts, which the flares' far glow reads too)
+    const wells = c.site.seed ?? 5, plan = oilFieldPlan(wells);
     desert.gatheringCentre(k, 160, 110, 400 + wells);
-    for (let i = 0; i < wells; i++) {
-      const a = i / wells * TAU + rnd(), r = 170 + rnd() * 260, wx = Math.sin(a) * r, wz = Math.cos(a) * r;
-      about(k, c, wx, wz, rnd() * 6, () => (i % 3 === 0 ? desert.pumpjack(k, i) : desert.wellhead(k, i)));
-      if (i % 4 === 1) { const h = 44 + rnd() * 26; about(k, c, wx + 60, wz + 30, 0, () => desert.flareStack(k, h)); }
-    }
+    for (const w of plan.wells) about(k, c, w.u, w.v, w.yaw, () => (w.pump ? desert.pumpjack(k, w.i) : desert.wellhead(k, w.i)));
+    for (const f of plan.flares) about(k, c, f.u, f.v, 0, () => desert.flareStack(k, f.h));
   },
   ezba: (k, c) => {
     const seed = c.site.seed ?? 200, rnd = rng(seed);
@@ -272,6 +272,7 @@ const BUILDERS: Record<string, Builder> = {
   },
   ...Object.fromEntries(Object.entries(SKYLINE).map(([id, b]) => [id, (k: Kit) => b(k)])),
   ...EXTRA_BUILDERS,
+  ...NUWAISEEB_BUILDERS,
 };
 
 /** the builder for a site (null: none by that name) */

@@ -14,6 +14,7 @@ All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open
 | `osm-labels.json.gz` | every `place=*` node, way and relation (with their tags, the ways' centres and the bounds; the query is `QUERY` in `tools/kuwait/build_map.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 | `osm-shore.json.gz` | what makes the shore: `man_made=breakwater/groyne/pier/quay/jetty/dyke/seawall`, seawalls tagged on walls, `natural=beach/sand/shoal/reef/bare_rock`, tidal flats, `landuse=port/harbour`, `industrial=port`, `leisure=marina/slipway/beach_resort`, `waterway=dock`, `harbour=*` (ways and relations, with geometry; the query is `QUERY` in `tools/kuwait/build_coast.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 | `osm-busstations.json.gz` | `amenity=bus_station` (nodes and ways, with geometry): the city's bus station in Mirqab is way 543577198 | Overpass API (the overpass.kumi.systems mirror), same bbox, 2026-12-21 |
+| `osm-infra.json.gz` | the outskirts' infrastructure: power lines, cables and their towers, poles and portals, substations, power plants and generators, pipelines, petroleum wells, storage tanks, flares and chimneys, industrial and oil-field land use, the border posts' barriers (30,048 nodes, ways and relations, with geometry; the queries are `QUERIES` in `tools/kuwait/build_infra.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 
 The game's real-size world is built from these by `tools/kuwait/build_streets.py` (the streets,
 service roads among them) and `tools/kuwait/build_cover.py` (the land cover); the shore's kinds
@@ -28,6 +29,10 @@ flagpoles, the fuel stations' lots and the bus station's) is by `tools/kuwait/bu
 the street tiles, `osm-waytags.json.gz` (`destination*`, `ref`), `osm-places.json.gz`,
 `osm-landuse.json.gz`, `osm-buildings.json.gz` and `osm-busstations.json.gz` (run it after
 build_streets.py).
+The outskirts' power lines, substations, oil fields,
+pipelines and farms are `public/assets/real/infra/` (a tile each, and `index.json`), by
+`tools/kuwait/build_infra.py` (run it after build_streets.py and build_buildings.py: it keeps clear of
+their roads and buildings; `--fetch` downloads `osm-infra.json.gz` again).
 
 The land cover also uses **ESA WorldCover 2021 v200** (10 m), © ESA WorldCover project 2021 / Contains
 modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0. It isn't

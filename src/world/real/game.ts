@@ -59,6 +59,7 @@ import { RealRoadside } from "./roadside/RealRoadside";
 import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
+import { RealInfra } from "./infra/RealInfra";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
@@ -284,6 +285,10 @@ export async function startReal(s: Shared): Promise<void> {
     world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad },
     near: quality.mobile ? 650 : 900, mid: quality.mobile ? 1600 : 2400,
   }, sites);
+  // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)
+  const infra = !source.fixture && params.get("infra") !== "0"
+    ? new RealInfra({ scene, physics: world, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
+    : null;
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
   // (the full-size SUVs made from real models: in the traffic, parked about, and by the start)
   void loadModelCars();
@@ -466,7 +471,7 @@ export async function startReal(s: Shared): Promise<void> {
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
     places: PLACES,
-    sites: realSites, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
+    sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, bays: allBays(sites),
     /** go to a site (by id) as the map screen would */
@@ -584,6 +589,7 @@ export async function startReal(s: Shared): Promise<void> {
     const ts = performance.now();
     realSites.update({ x: focus.x, z: focus.z }, bodies, camera.position);
     sitesMs = performance.now() - ts;
+    infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
@@ -681,6 +687,7 @@ export async function startReal(s: Shared): Promise<void> {
         `buildings ${st.blocks[0]}/${st.blocks[1]}/${st.blocks[2]} tiles at lod 0/1/2 · ${Math.round(st.blockTris / 1000)}k tris · ${st.blocksPending} drawing · worker ${st.blocksWorkerMs.toFixed(0)} ms (max ${st.blocksWorkerMaxMs.toFixed(0)}) · meshes ${st.blocksMs.toFixed(1)} ms (max ${st.blocksMaxMs.toFixed(1)}) · physics ${st.blockBodies} patches, ${st.blockBoxes} boxes (add max ${st.blockAddMaxMs.toFixed(1)} ms) · ${st.lamps} lamps\n` +
         `life: traffic ${traffic.count} cars on ${ls.roads} roads, ${ls.signals} lights · ${life.out}/${crowd.people.length} people out, ${ls.places} places · ${parked.stats.spots} parked (${parked.stats.drawn} drawn) · ${ls.posts} street lamps, ${lamps.stats.lamps} lit · ${ls.tiles} tiles, ${ls.queued} waiting · ms traffic ${lifeMs.traffic.toFixed(1)}, people ${(lifeMs.people + lifeMs.crowd).toFixed(1)}, tiles ${lifeMs.tiles.toFixed(1)} (step max ${ls.maxMs.toFixed(1)} ${ls.maxWhat}), frame max ${lifeMs.max.toFixed(1)}\n` +
         `sites: ${realSites.stats.built} built (${realSites.stats.kept} skyline) · ${Math.round(realSites.stats.triangles / 1000)}k tris, ${realSites.stats.draws} meshes · ${realSites.stats.bodies} with physics (${realSites.stats.boxes} boxes) · build last ${realSites.stats.buildMs.toFixed(1)} ms, max ${realSites.stats.buildMaxMs.toFixed(1)} (${realSites.stats.maxWhat}) · ${sitesMs.toFixed(1)} ms/frame (max ${sitesMax.toFixed(1)}) · ${rw.stats.blocksCleared} buildings cleared · ${skyLights.stats.beacons} beacons` +
+        (infra ? `\ninfra: ${infra.stats.tiles} tiles (${infra.stats.loading} coming) · ${infra.stats.drawn}/${infra.stats.instances} models drawn in ${infra.stats.draws} draws, ${Math.round(infra.stats.triangles / 1000)}k tris · fill ${infra.stats.fillMs.toFixed(1)} ms, build max ${infra.stats.buildMaxMs.toFixed(1)} ms · ${infra.stats.bodies} tiles' physics (${infra.stats.boxes} boxes) · ${infra.stats.flares} flares, ${infra.stats.beacons} aviation lights` : "") +
         (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
     }
     phone.drawViewfinder(renderer, scene);

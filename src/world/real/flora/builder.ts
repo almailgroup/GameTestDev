@@ -10,6 +10,7 @@ import { decodeTile } from "../tiles";
 import { decodeBuildings, type BuildingTile } from "../blocks/decode";
 import { decodeCover, type CoverTile } from "../cover";
 import { unpackPolys } from "../sites";
+import { decodeInfra, type InfraTile } from "../infra/data";
 import type { RealTile } from "../types";
 import { planFlora, type FloraPlan, type PlanGround } from "./plan";
 
@@ -49,6 +50,8 @@ export interface FloraSource {
   tile(i: number, j: number): Promise<RealTile | null>;
   buildings(i: number, j: number): Promise<BuildingTile | null>;
   cover(i: number, j: number): Promise<CoverTile | null>;
+  /** the outskirts' infrastructure (infra/data.ts: the ground the trees keep off), if any */
+  infra?(i: number, j: number): Promise<InfraTile | null>;
 }
 
 /** a job's ground, as the planter asks it */
@@ -66,9 +69,10 @@ export function groundOf(g: FloraGround): PlanGround {
 
 /** plan a job's tile (wherever: here, or in the worker) */
 export async function runFlora(job: FloraJob, src: FloraSource): Promise<FloraResult> {
-  const [tile, buildings, cover] = await Promise.all([src.tile(job.i, job.j), src.buildings(job.i, job.j), src.cover(job.i, job.j)]);
+  const [tile, buildings, cover, infra] = await Promise.all([src.tile(job.i, job.j), src.buildings(job.i, job.j), src.cover(job.i, job.j), src.infra?.(job.i, job.j) ?? null]);
   const t0 = performance.now();
-  const plan = planFlora({ i: job.i, j: job.j, tile, buildings, cover, ground: groundOf(job.ground), mobile: job.mobile, clear: job.clear ? unpackPolys(job.clear) : null });
+  const keep = infra ? { rings: infra.keep, segs: infra.segs } : null;
+  const plan = planFlora({ i: job.i, j: job.j, tile, buildings, cover, ground: groundOf(job.ground), mobile: job.mobile, clear: job.clear ? unpackPolys(job.clear) : null, keep });
   return { plan, ms: performance.now() - t0 };
 }
 
@@ -93,6 +97,7 @@ export function fetchSource(base: string): FloraSource {
     tile: async (i, j) => read(await bytes(`${base}tiles/${i}_${j}.bin`), decodeTile),
     buildings: async (i, j) => read(await bytes(`${base}buildings/${i}_${j}.bin`), decodeBuildings),
     cover: async (i, j) => read(await bytes(`${base}cover/${i}_${j}.bin`), decodeCover),
+    infra: async (i, j) => read(await bytes(`${base}infra/${i}_${j}.bin`), decodeInfra),
   };
 }
 
