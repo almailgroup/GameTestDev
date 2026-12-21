@@ -185,6 +185,31 @@ export class CityLife implements Director {
   }
   private readonly byHangout = new WeakMap<Hangout, Place>();
 
+  /** Let go of some roads and places taken in with `add` (a streamed town's tile gone out of reach): anyone at those places is moved on. */
+  remove(roads: Road[], hangouts: Hangout[] = []): void {
+    this.net.remove(new Set(roads));
+    for (const h of hangouts) {
+      const p = this.byHangout.get(h);
+      if (!p) continue;
+      for (const w of [...p.who]) {
+        this.drop(w);
+        if (!w.away && w.mode !== "held" && w.mode !== "lineup") { this.crowd.park(w); this.out--; }
+      }
+      this.live.delete(p);
+      if (this.pair === p) this.pair = null;
+      const key = cellKey(Math.floor(h.x / CELL), Math.floor(h.z / CELL)), list = this.places.get(key);
+      if (list) { const i = list.indexOf(p); if (i >= 0) list.splice(i, 1); if (!list.length) this.places.delete(key); }
+      this.byHangout.delete(h);
+    }
+  }
+
+  /** how many places it knows */
+  get placeCount(): number {
+    let n = 0;
+    for (const l of this.places.values()) n += l.length;
+    return n;
+  }
+
   /** How many are at a place taken in with `add`, or on their way there. */
   taken(h: Hangout): number {
     return this.byHangout.get(h)?.who.length ?? 0;

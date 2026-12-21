@@ -17,8 +17,8 @@ export interface Cycle {
   offset: number;
 }
 
-/** A junction with lights: where it is. */
-export interface SignalPoint { x: number; z: number }
+/** A junction with lights: where it is (and, for roads that come as a graph, its node: its arms are the roads that end there). */
+export interface SignalPoint { x: number; z: number; node?: number }
 
 /**
  * One signal pole (a `props.trafficLight`): where it stands, which way its lamps face (radians, as

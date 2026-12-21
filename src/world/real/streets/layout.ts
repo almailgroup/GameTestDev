@@ -158,6 +158,42 @@ function inRing(ring: [number, number][], x: number, z: number): boolean {
   return c;
 }
 
+/**
+ * Which of a tile's roads are in town (kerbs and pavements beside them), worked out as `layout` does
+ * (from the roads alone: cheap enough to do as a tile's buildings are sent to be drawn).
+ */
+export function urbanRoads(tile: RealTile): boolean[] {
+  const ox = tile.i * TILE, oz = tile.j * TILE;
+  const towns = tile.areas.filter(a => TOWN.has(a.kind));
+  const mid = (r: TileRoad): [number, number, number] => {
+    let L = 0;
+    for (let k = 1; k < r.pts.length; k++) L += Math.hypot(r.pts[k]![0] - r.pts[k - 1]![0], r.pts[k]![1] - r.pts[k - 1]![1]);
+    let acc = 0;
+    for (let k = 1; k < r.pts.length; k++) {
+      const a = r.pts[k - 1]!, b = r.pts[k]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (acc + l >= L / 2 && l > 0) { const t = (L / 2 - acc) / l; return [a[0] + (b[0] - a[0]) * t - ox, a[1] + (b[1] - a[1]) * t - oz, L]; }
+      acc += l;
+    }
+    return [r.pts[0]![0] - ox, r.pts[0]![1] - oz, L];
+  };
+  const N = 4, cell = TILE / N, dens = new Float64Array(N * N);
+  const ci = (x: number, z: number) => Math.min(N - 1, Math.max(0, Math.floor(x / cell))) + N * Math.min(N - 1, Math.max(0, Math.floor(z / cell)));
+  for (const r of tile.roads) if (!styleOf(r.cls).fast) for (let k = 0; k + 1 < r.pts.length; k++) {
+    const a = r.pts[k]!, b = r.pts[k + 1]!;
+    dens[ci((a[0] + b[0]) / 2 - ox, (a[1] + b[1]) / 2 - oz)] += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return tile.roads.map(r => {
+    const st = styleOf(r.cls);
+    if (st.fast || r.pts.length < 2) return false;
+    const [mx, mz] = mid(r);
+    if (r.cls === "residential" || r.cls === "living_street" || towns.some(a => inRing(a.ring, mx + ox, mz + oz))) return true;
+    const c = ci(mx, mz), cx = c % N, cz = (c / N) | 0;
+    let m = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, z = cz + dz; if (x >= 0 && z >= 0 && x < N && z < N) m = Math.max(m, dens[x + N * z]! * (dx || dz ? 0.7 : 1)); }
+    return m >= 600;
+  });
+}
+
 const cache = new WeakMap<RealTile, Layout>();
 
 /** the plan of a tile (made once; with the bare ground's height if known, without it from the roads' tags) */

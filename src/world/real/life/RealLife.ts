@@ -1,0 +1,369 @@
+/**
+ * Real-size Kuwait: the city's life, streamed tile by tile with the streets round the player. The
+ * default game's own systems do the living; this only hands each of them a tile's share as the tile
+ * comes near, and takes it back as it goes:
+ *
+ * - the traffic (traffic/Traffic.ts): a tile's roads as one group of the lane graph, joined to its
+ *   neighbours' at the nodes on the tiles' edges, with its signalised junctions; and their poles
+ *   (the Kit's traffic light, instanced) with the lit lamps on them (traffic/SignalLamps.ts)
+ * - the street lamps: posts all along the roads (instanced), lit at night (env/NightLights.ts)
+ * - the walks people keep to and the places they gather (playground/crowd/CityLife.ts), and where a
+ *   point is raised pavement
+ * - the parked cars (env/carSpots.ts, drawn by traffic/ParkedCars.ts): where the buildings' worker
+ *   put them (blocks/life.ts), as long as those buildings are drawn in full
+ *
+ * Each frame it spends at most `budget` ms (one step at least while any's waiting): a tile's traffic,
+ * its poles, its lamps, its walks, its cars and places, each a step of its own.
+ */
+import * as THREE from "three";
+import { Kit } from "../../kit/Kit";
+import { streetLamp, trafficLight } from "../../kit/lib/props";
+import { parkCar, unparkCars, type CarSpot } from "../../env/carSpots";
+import type { Hangout } from "../../kuwait/metro/hangouts";
+import type { Road } from "../../traffic/roads";
+import { SignalLamps } from "../../traffic/SignalLamps";
+import type { Traffic } from "../../traffic/Traffic";
+import type { LampLayer } from "../RealWorld";
+import type { BlockSpots } from "../blocks";
+import { H, hash, styleOf } from "../streets/style";
+import type { RealTile } from "../types";
+import { lampLight, lampPosts, signalHeads, trafficRoads, walkRoads } from "./roads";
+
+/** what the life layer needs of the streamed world */
+export interface LifeWorld {
+  lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null }>;
+  floorAt(x: number, z: number, fromY?: number): number;
+}
+
+/** what it needs of the people's director (CityLife) */
+export interface LifeDirector {
+  add(roads: Road[], hangouts?: Hangout[]): void;
+  remove(roads: Road[], hangouts?: Hangout[]): void;
+}
+
+export interface RealLifeOptions {
+  scene: THREE.Scene;
+  world: LifeWorld;
+  traffic: Traffic | null;
+  life: LifeDirector | null;
+  /** the night lights (the street lamps' light) */
+  lamps: LampLayer | null;
+  /** parked cars written down (default: yes) */
+  parked?: boolean;
+  mobile: boolean;
+  /** ms a frame */
+  budget?: number;
+  /** street lamp posts drawn this near, m */
+  postsRange?: number;
+}
+
+interface TileLife {
+  key: string;
+  tile: RealTile;
+  dist: number;
+  traffic: boolean;
+  heads: number;
+  poles: THREE.InstancedMesh | null;
+  lights: SignalLamps | null;
+  posts: THREE.InstancedMesh[];
+  lamps: number;
+  lampsDone: boolean;
+  walks: Road[] | null;
+  /** the spots drawn in (the buildings' at lod 0), and what was made of them */
+  spots: Pick<BlockSpots, "cars" | "people"> | null;
+  owner: THREE.Object3D | null;
+  parked: number;
+  places: Hangout[];
+  /** the bus stops' places (from the street tile) */
+  stops: Hangout[] | null;
+  /** its pavements, filed (for `paved`) */
+  paveKeys: number[];
+  /** the cars it parked */
+  cars: CarSpot[];
+  /** its ground's in; the spots its buildings have now (null: not drawn in full) */
+  ready: boolean;
+  want: Pick<BlockSpots, "cars" | "people"> | null;
+  wantOwner: THREE.Object3D | null;
+}
+
+export interface LifeStats {
+  tiles: number;
+  roads: number;
+  signals: number;
+  poles: number;
+  posts: number;
+  lights: number;
+  walks: number;
+  places: number;
+  parked: number;
+  /** this frame's time, and the slowest step in the last few seconds, ms */
+  ms: number;
+  maxMs: number;
+  /** what the slowest was */
+  maxWhat: string;
+  queued: number;
+}
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0);
+const PCELL = 32;
+const pkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+
+export class RealLife {
+  readonly stats: LifeStats = { tiles: 0, roads: 0, signals: 0, poles: 0, posts: 0, lights: 0, walks: 0, places: 0, parked: 0, ms: 0, maxMs: 0, maxWhat: "", queued: 0 };
+  private readonly tiles = new Map<string, TileLife>();
+  private readonly budget: number;
+  private readonly geo: { pole: THREE.BufferGeometry; lamp: THREE.BufferGeometry } | null;
+  private readonly mat: THREE.Material;
+  /** the pavements by 32 m cell: each a road's segment and its pavement's band (from, to: m from the centre line) */
+  private readonly pave = new Map<number, { ax: number; az: number; bx: number; bz: number; ya: number; yb: number; h0: number; h1: number; key: string }[]>();
+  private maxAt = 0;
+  /** the focus last frame (a big jump: the traffic fills in afresh round the new place) */
+  private fx = NaN;
+  private fz = NaN;
+
+  constructor(private readonly o: RealLifeOptions) {
+    this.budget = o.budget ?? (o.mobile ? 1.2 : 1.6);
+    this.mat = Kit.material();
+    this.geo = { pole: Kit.geometry(k => trafficLight(k)), lamp: Kit.geometry(k => streetLamp(k)) };
+    for (const g of Object.values(this.geo)) g.computeBoundingSphere();
+  }
+
+  /** Is (x, z) on a streamed town street's raised pavement? (the people's walks keep to it) */
+  paved(x: number, z: number): boolean {
+    return this.pavedY(x, z) !== null;
+  }
+
+  /** The top of the raised pavement at (x, z), or null where there's none. */
+  pavedY(x: number, z: number): number | null {
+    for (const s of this.pave.get(pkey(Math.floor(x / PCELL), Math.floor(z / PCELL))) ?? []) {
+      const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz;
+      let t = l2 > 0 ? ((x - s.ax) * dx + (z - s.az) * dz) / l2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(s.ax + dx * t - x, s.az + dz * t - z);
+      if (d >= s.h0 && d <= s.h1) return s.ya + (s.yb - s.ya) * t;
+    }
+    return null;
+  }
+
+  /** Bring the tiles' life in and out round `focus` (call every frame). */
+  update(focus: { x: number; z: number }, dt: number): void {
+    const t0 = performance.now(), end = t0 + this.budget;
+    const seen = new Set<string>();
+    for (const t of this.o.world.lifeTiles()) {
+      seen.add(t.key);
+      let l = this.tiles.get(t.key);
+      if (!l || l.tile !== t.tile) {
+        if (l) this.drop(l);
+        l = {
+          key: t.key, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null,
+          spots: null, owner: null, parked: 0, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null,
+        };
+        this.tiles.set(t.key, l);
+      }
+      l.dist = t.dist;
+      l.ready = t.ready;
+      // (the buildings drawn again, or no longer in full: their cars and places go)
+      if (l.spots && (t.spots !== l.spots || t.owner !== l.owner)) this.dropSpots(l);
+      l.want = t.spots;
+      l.wantOwner = t.owner;
+    }
+    // (the tiles gone out of reach: let go of, a few a frame, before anything new is put in)
+    let did = 0;
+    for (const l of [...this.tiles.values()]) {
+      if (seen.has(l.key)) continue;
+      if (did > 0 && performance.now() > end) break;
+      const s = performance.now();
+      this.drop(l);
+      this.tiles.delete(l.key);
+      this.note(`drop ${l.key}`, s);
+      did++;
+    }
+    // a long way at once (a teleport): the traffic fills in round the new place
+    const jump = !Number.isFinite(this.fx) || Math.hypot(focus.x - this.fx, focus.z - this.fz) > 150;
+    this.fx = focus.x; this.fz = focus.z;
+    // the steps waiting, nearest tile first
+    const order = [...this.tiles.values()].filter(l => seen.has(l.key)).sort((a, b) => a.dist - b.dist);
+    let queued = 0, refill = false;
+    for (const l of order) {
+      const x = l;
+      const steps: [string, () => void][] = [];
+      if (x.ready && !l.traffic && this.o.traffic) steps.push(["traffic", () => { this.addTraffic(l); if (l.dist < 450) refill = true; }]);
+      if (l.traffic && !l.lights && l.heads === 0) steps.push(["signals", () => this.addSignals(l)]);
+      if (x.ready && !l.lampsDone) steps.push(["lamps", () => this.addLamps(l)]);
+      if (x.ready && !l.walks && this.o.life) steps.push(["walks", () => this.addWalks(l)]);
+      if (x.want && !l.spots) steps.push(["spots", () => this.addSpots(l, x.want!, x.wantOwner)]);
+      for (const [what, run] of steps) {
+        if (did > 0 && performance.now() > end) { queued++; continue; }
+        const s = performance.now();
+        run();
+        this.note(`${what} ${l.key}`, s);
+        did++;
+      }
+    }
+    if (refill && (jump || (this.o.traffic?.count ?? 0) < (this.o.traffic?.max ?? 0) * 0.3)) this.o.traffic?.refill();
+    // the lit lamps of the lights; the posts only near enough to be seen
+    const range = this.o.postsRange ?? (this.o.mobile ? 600 : 900);
+    for (const l of this.tiles.values()) {
+      l.lights?.update();
+      for (const m of l.posts) m.visible = l.dist < range;
+      if (l.poles) l.poles.visible = l.dist < range;
+      if (l.lights) l.lights.mesh.visible = l.dist < range + 300;
+    }
+    void dt;
+    const st = this.stats;
+    st.tiles = this.tiles.size; st.queued = queued;
+    let roads = 0, sig = 0, poles = 0, posts = 0, lights = 0, walks = 0, places = 0, parked = 0;
+    for (const l of this.tiles.values()) {
+      if (l.traffic) roads += l.tile.roads.length;
+      sig += l.heads; poles += l.poles?.count ?? 0; posts += l.posts.reduce((n, m) => n + m.count, 0); lights += l.lamps;
+      walks += l.walks?.length ?? 0; places += l.places.length + (l.stops?.length ?? 0); parked += l.parked;
+    }
+    Object.assign(st, { roads, signals: sig, poles, posts, lights, walks, places, parked });
+    st.ms = performance.now() - t0;
+  }
+
+  /** (the slowest step lately) */
+  private note(what: string, from: number): void {
+    const ms = performance.now() - from;
+    if (ms > this.stats.maxMs || from - this.maxAt > 3000) { this.stats.maxMs = ms; this.stats.maxWhat = what; this.maxAt = from; }
+  }
+
+  // ---- a tile's steps ------------------------------------------------------------------------------
+
+  private addTraffic(l: TileLife): void {
+    const t = trafficRoads(l.tile);
+    this.o.traffic!.addRoads(l.key, t.roads, t.signals);
+    l.traffic = true;
+  }
+
+  private addSignals(l: TileLife): void {
+    const heads = signalHeads(l.tile);
+    l.heads = heads.length || -1;
+    if (!heads.length || !this.geo) return;
+    const m = new THREE.InstancedMesh(this.geo.pole, this.mat, heads.length);
+    heads.forEach((h, k) => {
+      _q.setFromAxisAngle(_up, h.yaw);
+      m.setMatrixAt(k, _m.compose(_p.set(h.x, h.y, h.z), _q, _s));
+    });
+    m.computeBoundingSphere();
+    m.name = `signals ${l.key}`;
+    m.castShadow = false;
+    this.o.scene.add(m);
+    l.poles = m;
+    const traffic = this.o.traffic;
+    if (traffic) {
+      l.lights = new SignalLamps(this.o.scene, heads, (x, z, heading) => traffic.signalAt(x, z, heading));
+      l.lights.mesh.name = `signal lamps ${l.key}`;
+    }
+  }
+
+  private addLamps(l: TileLife): void {
+    l.lampsDone = true;
+    const posts = lampPosts(l.tile, this.o.mobile);
+    if (!posts.length) return;
+    if (this.geo) {
+      const m = new THREE.InstancedMesh(this.geo.lamp, this.mat, posts.length);
+      posts.forEach((p, k) => {
+        _q.setFromAxisAngle(_up, p.yaw);
+        m.setMatrixAt(k, _m.compose(_p.set(p.x, p.y, p.z), _q, _s));
+      });
+      m.computeBoundingSphere();
+      m.name = `street lamps ${l.key}`;
+      this.o.scene.add(m);
+      l.posts.push(m);
+    }
+    if (this.o.lamps) {
+      const flat = new Float32Array(posts.length * 3);
+      posts.forEach((p, k) => flat.set(lampLight(p), k * 3));
+      this.o.lamps.addGroup(`street ${l.key}`, flat);
+      l.lamps = posts.length;
+    }
+  }
+
+  private addWalks(l: TileLife): void {
+    l.walks = walkRoads(l.tile);
+    // (the pavements, for `paved`: from the kerb's back out the pavement's width)
+    for (const r of l.walks) {
+      if (r.ys) continue;
+      const tr = l.tile.roads.find(o => o.pts === r.pts);
+      const h = r.width / 2, side = styleOf(tr?.cls ?? "residential").side, up = H.road + H.raised;
+      for (let k = 1; k < r.pts.length; k++) {
+        const [ax, az] = r.pts[k - 1]!, [bx, bz] = r.pts[k]!, m = h + side + 1;
+        const s = { ax, az, bx, bz, ya: (tr?.ys[k - 1] ?? 0) + up, yb: (tr?.ys[k] ?? 0) + up, h0: h + 0.25, h1: h + 0.3 + side + 0.2, key: l.key };
+        for (let cx = Math.floor((Math.min(ax, bx) - m) / PCELL); cx <= Math.floor((Math.max(ax, bx) + m) / PCELL); cx++) {
+          for (let cz = Math.floor((Math.min(az, bz) - m) / PCELL); cz <= Math.floor((Math.max(az, bz) + m) / PCELL); cz++) {
+            const key = pkey(cx, cz);
+            (this.pave.get(key) ?? this.pave.set(key, []).get(key)!).push(s);
+            l.paveKeys.push(key);
+          }
+        }
+      }
+    }
+    // the bus stops: people wait there
+    l.stops = l.tile.points.filter(p => p.kind === "bus_stop").map(p => ({ kind: "wait" as const, x: p.x, y: this.o.world.floorAt(p.x, p.z), z: p.z, heading: 0, r: 1.6, room: 3 }));
+    this.o.life?.add(l.walks, l.stops);
+  }
+
+  private addSpots(l: TileLife, spots: Pick<BlockSpots, "cars" | "people">, owner: THREE.Object3D | null): void {
+    l.spots = spots;
+    l.owner = owner;
+    if (this.o.parked !== false) {
+      for (const c of spots.cars) { const spot = carAt(c, owner); parkCar(spot); l.cars.push(spot); }
+      l.parked = l.cars.length;
+    }
+    l.places = spots.people;
+    if (this.o.life && l.places.length) this.o.life.add([], l.places);
+  }
+
+  private dropSpots(l: TileLife): void {
+    if (l.cars.length) { const mine = new Set(l.cars); unparkCars(s => mine.has(s)); }
+    l.cars = [];
+    if (this.o.life && l.places.length) this.o.life.remove([], l.places);
+    l.spots = null; l.owner = null; l.parked = 0; l.places = [];
+  }
+
+  /** take a tile's life away */
+  private drop(l: TileLife): void {
+    if (l.traffic) this.o.traffic?.removeRoads(l.key);
+    l.traffic = false;
+    if (l.poles) { this.o.scene.remove(l.poles); l.poles.dispose(); l.poles = null; }
+    if (l.lights) { l.lights.dispose(); l.lights = null; }
+    l.heads = 0;
+    for (const m of l.posts) { this.o.scene.remove(m); m.dispose(); }
+    l.posts = [];
+    if (l.lamps) this.o.lamps?.removeGroup(`street ${l.key}`);
+    l.lamps = 0;
+    l.lampsDone = false;
+    if (l.walks && this.o.life) this.o.life.remove(l.walks, l.stops ?? []);
+    l.walks = null; l.stops = null;
+    for (const key of new Set(l.paveKeys)) {
+      const list = this.pave.get(key);
+      if (!list) continue;
+      const keep = list.filter(s => s.key !== l.key);
+      if (keep.length) this.pave.set(key, keep); else this.pave.delete(key);
+    }
+    l.paveKeys = [];
+    if (l.spots) this.dropSpots(l);
+  }
+
+  /** the tiles it holds, and what of each is in (the tests, the readout) */
+  get tileKeys(): string[] {
+    return [...this.tiles.keys()];
+  }
+
+  dispose(): void {
+    for (const l of this.tiles.values()) this.drop(l);
+    this.tiles.clear();
+    if (this.geo) for (const g of Object.values(this.geo)) g.dispose();
+  }
+}
+
+/** what's parked at a spot: mostly white 4×4s (some the full-size ones made from real models), then saloons, pickups, vans */
+export function carAt(c: { x: number; y: number; z: number; yaw: number; where: string }, owner: THREE.Object3D | null): CarSpot {
+  const r = (n: number) => hash(Math.round(c.x * 10) * 73856093 ^ Math.round(c.z * 10) * 19349663 ^ n);
+  const q = r(1);
+  const kind = q < 0.07 ? "lc300" : q < 0.1 ? "qx80" : q < 0.13 ? "lx700h" : q < 0.5 ? "suv" : q < 0.74 ? "sedan" : q < (c.where === "home" ? 0.93 : 0.9) ? "pickup" : "van";
+  const v = r(2) < 0.55 ? 0 : Math.floor(r(3) * (kind === "sedan" ? 5 : kind === "van" ? 3 : 6));
+  const variant = kind === "lc300" || kind === "qx80" || kind === "lx700h" ? Math.min(v, 3) : v;
+  return { kind, variant, empty: false, paint: null, bare: false, x: c.x, y: c.y, z: c.z, yaw: c.yaw + (r(4) - 0.5) * 0.05, owner };
+}

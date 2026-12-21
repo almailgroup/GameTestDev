@@ -15,7 +15,10 @@ import type { TreeKind } from "../../env/treeSpots";
 import type { SoundKind } from "../../env/soundSpots";
 import { TILE } from "../geo";
 import type { RealTile } from "../types";
+import type { Hangout } from "../../kuwait/metro/hangouts";
+import type { PackedRoad } from "../blocksBuilder";
 import type { BlockEnv, BuildingTile, RealBuilding } from "./decode";
+import { hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
 import { centroidOf, Geo, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, Win, type P2, type Paint, type Rect } from "./mesh";
 
 /** where later layers furnish a tile (all world coordinates) */
@@ -26,6 +29,9 @@ export interface BlockSpots {
   lamps: [number, number, number][];
   flags: { x: number; y: number; z: number; len: number }[];
   sounds: { kind: SoundKind; x: number; y: number; z: number }[];
+  /** parked cars (blocks/life.ts), and where people gather */
+  cars: CarPlace[];
+  people: Hangout[];
 }
 
 // ---- the palettes (the Kit's) --------------------------------------------------------------------------
@@ -115,6 +121,9 @@ export interface BlockArrays {
 
 // ---- the tile ---------------------------------------------------------------------------------------------
 
+/** the kinds people gather at (blocks/life.ts) */
+const LIFE_KINDS = new Set<string>(["commercial", "baqala", "mall", "apartment", "coop", "mosque", "park"]);
+
 let scratch: Geo | null = null;
 
 class Ctx {
@@ -122,7 +131,7 @@ class Ctx {
   readonly inst: Record<InstKind, number[]> = { tank: [], ac: [], dish: [], palm: [], tree: [] };
   readonly boxes: number[] = [];
   readonly tris: number[] = [];
-  readonly spots: BlockSpots = { trees: [], props: [], lamps: [], flags: [], sounds: [] };
+  readonly spots: BlockSpots = { trees: [], props: [], lamps: [], flags: [], sounds: [], cars: [], people: [] };
   /** road points by 32 m cell (for which way a shop faces) */
   private roadCells: Map<number, number[]> | null = null;
 
@@ -413,6 +422,15 @@ function villaLot(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[], P: (typeof VIL
     }
     const a = W(cu - cw / 2, v1), bb = W(cu + cw / 2, v1), cc = W(cu + cw / 2, v0), d = W(cu - cw / 2, v0);
     c.g.quad([a[0], y + 0.25, a[1]], [bb[0], y + 0.25, bb[1]], [cc[0], y - 0.05, cc[1]], [d[0], y - 0.05, d[1]], [0, 1, 0], cloth);
+    // (the family's car under it, mostly: nose in, or backed in)
+    if (v1 - v0 >= 5.3 && r() < 0.8) {
+      const p = W(cu, (v0 + v1) / 2), fy = Math.atan2(f.v[0], f.v[1]);
+      parkCar(c, p[0], c.env.ground(p[0] + c.ox, p[1] + c.oz), p[1], r() < 0.7 ? fy : fy + Math.PI, "home");
+    }
+  } else if (set > 6.2 && f.len > 9 && r() < 0.35) {
+    // (or in the front yard)
+    const p = W(Math.min(f.len - 3, 3.4), Math.min(set - 0.6, 6.5) / 2 + 0.3), fy = Math.atan2(f.v[0], f.v[1]);
+    if (!inside(p[0], p[1], ring) && distToRing(p[0], p[1], ring) > 1.4) parkCar(c, p[0], c.env.ground(p[0] + c.ox, p[1] + c.oz), p[1], fy, "home");
   }
   if (b.flags & 64) {
     const u = f.len * (0.7 + r() * 0.15), p = W(u, Math.max(1.5, Math.min(set * 0.5, 4)));
@@ -567,6 +585,7 @@ function mosque(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
     c.spots.lamps.push([mp[0] + c.ox, base + mh * 0.75, mp[1] + c.oz]);
   }
   if (lot && lod <= 1) lotWalls(c, b, lot, ring, { h: 1.4, col: M.body, trim: M.trim, gate: "#2f3a33", pillars: lod === 0 }, r);
+  if (lot && lod === 0) lotCars(c, ring, lot, c.env.mobile ? 6 : 12, 0.5, b.seed + 91);
   if (lod === 0 && c.env.trees !== false && lot) {
     const lr = minRect(lot);
     for (let k = 0; k < 3; k++) {
@@ -652,6 +671,7 @@ function coop(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): void {
   if (lot && lod <= 1) {
     // the forecourt: low walls round the car park in front
     lotWalls(c, b, lot, ring, { h: 0.9, col: "#d8d0bf", trim: "#2f8f52", gate: null, pillars: false }, r);
+    if (lod === 0) lotCars(c, ring, lot, c.env.mobile ? 14 : 28, 0.72, b.seed + 77);
   }
 }
 
@@ -729,7 +749,7 @@ function farm(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null, others: P2[
  * meshes are made from them where they're drawn: finish.ts). The street tile (or just its i, j) says
  * where; its roads, which way the shops face.
  */
-export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, bt: BuildingTile, env: BlockEnv, lod: 0 | 1 | 2): BlockArrays {
+export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, bt: BuildingTile, env: BlockEnv, lod: 0 | 1 | 2, roads?: PackedRoad[]): BlockArrays {
   const ox = tile.i * TILE, oz = tile.j * TILE, c = new Ctx(ox, oz, env, lod, tile);
   // (the farms' greenhouses: the palms keep clear of them)
   const greenhouses: P2[][] = [];
@@ -768,7 +788,15 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
       case "farm": farm(c, b, ring, lot, greenhouses); break;
       case "yard": break;
     }
+    // (who's about: at the shops, the co-op, the mosque, the park)
+    if (lod === 0 && LIFE_KINDS.has(b.kind)) {
+      const base = ring.length >= 3 ? baseOf(c, ring) : lot ? c.env.ground(centroidOf(lot)[0] + ox, centroidOf(lot)[1] + oz) + 0.06 : 0;
+      hangoutsAt(c, b, ring, lot, ring.length >= 3 ? streetSide(c, b, ring, lot) : null, base);
+    }
   }
+  // (and the cars along the kerbs, last: clear of everything else)
+  if (lod === 0 && roads) kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729);
+  if (lod === 0) prunePeople(c, local);
   return {
     i: tile.i, j: tile.j, lod, mesh: c.g.arrays(), triangles: c.g.triangles,
     inst: Object.fromEntries(INST_KINDS.filter(k => lod === 0 && c.inst[k].length).map(k => [k, new Float32Array(c.inst[k])])) as Partial<Record<InstKind, Float32Array>>,
