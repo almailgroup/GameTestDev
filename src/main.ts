@@ -1,4 +1,6 @@
 import * as THREE from "three";
+// (first: the haze's shader chunks, in before any material's made)
+import "./world/env/fog3d";
 import "./styles.css";
 import { loadCharacters } from "./engine/character/assets";
 import type { GroundProbe } from "./engine/animation/FootIK";
@@ -45,6 +47,7 @@ import { ParkedCars } from "./world/traffic/ParkedCars";
 import { SignalLamps } from "./world/traffic/SignalLamps";
 import { splitAtJunctions } from "./world/traffic/roadnet";
 import { createSkyTools } from "./playground/ui/skytools";
+import { FogSetting } from "./world/env/fogSetting";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { Drive } from "./playground/drive/Drive";
@@ -120,6 +123,8 @@ async function start(): Promise<void> {
     const { startReal } = await import("./world/real/game");
     return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler });
   }
+  // (the small map's haze lies lower: its heights are less than life)
+  env.hazeScale = 0.5;
   const [assets, world] = await Promise.all([loadCharacters(), PhysicsWorld.create()]);
   status.textContent = "Loading Kuwait…";
   const settings = load();
@@ -304,6 +309,9 @@ async function start(): Promise<void> {
     urbanAt: urbanity(cityGround ? { x0: cityGround.info.x0, z0: cityGround.info.z0, size: cityGround.size } : null, planned.plan?.towns ?? []),
   });
   sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
+  // the fog, on or off (J, the pause menu, the panel), kept between visits
+  const fog = new FogSetting(env);
+  fog.onChange = on => hud.toast(on ? "Fog on" : "Fog off");
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   const physicsView = new PhysicsView(scene);
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
@@ -420,7 +428,7 @@ async function start(): Promise<void> {
     newCrowd() { choose(player.character, null); crowdSeed++; crowd.fill(crowd.people.length || 30, crowdSeed); panel.setLinedUp(false); },
     lineUp() { crowd.lineUp(); panel.setLinedUp(crowd.linedUp); },
     backToYou() { choose(player.character, null); },
-  }, [createSkyTools(env), createSoundTools(sound), ...tools.sections]);
+  }, [createSkyTools(env, fog), createSoundTools(sound), ...tools.sections]);
 
   const showChosen = () => {
     // (the panel's clip choice starts again with whoever it shows)
@@ -501,7 +509,7 @@ async function start(): Promise<void> {
   });
 
   // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { env, metro, traffic, signalLamps, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, flags, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { env, fog, metro, traffic, signalLamps, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, flags, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
 
   // a controller coming or going
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
@@ -557,7 +565,7 @@ async function start(): Promise<void> {
   const acts = createActivities({
     scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt, terrainAt,
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
-    roads: allRoads, sites: course.sites,
+    roads: allRoads, sites: course.sites, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
     marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [], marks: course.marks ?? null },
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
     country: kuwait, city: cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.size] : undefined,
@@ -643,6 +651,7 @@ async function start(): Promise<void> {
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && (input.tapped("Period") || (paused && pad("RB")))) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
+    if (input.tapped("KeyJ")) fog.toggle();
     if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
     if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
@@ -756,17 +765,17 @@ async function start(): Promise<void> {
     acts.photo.apply(camera);
     // High over the map the near edge of the view moves out with the height (the roads lie 2 cm
     // over the ground: from up there the two flicker through each other otherwise), and the haze
-    // moves back (or the city whites out from a kilometre up).
+    // moves back a little (it thins with height too: fog3d.ts).
     const alt = hover?.active ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
-    const reach = fogBase.far + alt * 5;
+    const reach = (fogBase.far + alt * 2) * 1.6;
     phone.pin(camera);
     const cp = chosen.c.root.position;
     ring.position.set(cp.x, cp.y + 0.01, cp.z);
     ring.visible = !!chosen.walker;
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
-    env.update(paused ? 0 : raw * timeScale, p, reach);
+    env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
     sound.update(real, camera, env, paused);
     floods?.update(raw, p, env.night, camera, renderer.domElement.height);

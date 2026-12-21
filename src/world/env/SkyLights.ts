@@ -55,11 +55,7 @@ void main() {
     a = exp(-r2 * 3.4) * (1.0 - r2) * 0.5;
   }
 #ifdef USE_FOG
-  #ifdef FOG_EXP2
-    float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-  #else
-    float fogF = smoothstep(fogNear, fogFar, vFogDepth);
-  #endif
+  float fogF = fogAmount();
 #else
   float fogF = 0.0;
 #endif
