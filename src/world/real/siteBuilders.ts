@@ -17,8 +17,10 @@ import * as H from "../kit/lib/heritage";
 import * as places from "../kit/lib/places";
 import * as desert from "../kit/lib/desert";
 import * as props from "../kit/lib/props";
+import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
-import { SHAHEED_STRIP, sitePoint, type Site } from "./sites";
+import { SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
+import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
@@ -50,7 +52,7 @@ function outTo(c: SiteCtx, u: number, v: number, a: number, max: number, deep = 
 }
 
 const SKYLINE: Record<string, (k: Kit) => void> = {
-  nbk: sky.nbkTower, arraya: sky.arrayaTower, assima: sky.assimaTower, kipco: sky.kipcoTower, crystal: sky.crystalTower, cbk: sky.centralBank,
+  nbk: sky.nbkTower, arraya: sky.arrayaTower, kipco: sky.kipcoTower, crystal: sky.crystalTower, cbk: sky.centralBank,
   kia: sky.kiaTower, tijaria: sky.tijariaTower, alshaya: sky.burjAlshaya, awadi: sky.darAlAwadi, jon: sky.alJonTower, panasonic: sky.panasonicTower,
 };
 
@@ -142,6 +144,42 @@ const BUILDERS: Record<string, Builder> = {
   jacc: k => sky.jacc(k, 90, 50),
   // Souk Al-Mubarakiya, the whole of its block (siteBuildersExtra.ts)
   souq: (k, c) => mubarakiya(k, c),
+  // (over its own outline, stepping in as it climbs to the sloping crown, as built; Assima Mall is a site of its own, beside it)
+  assima: (k, c) => malls.steppedTower(k, c.site.poly!, c.ground, 290, { seed: 2023, glass: "#5b8199", tiers: [[0.58, 0], [0.8, 1.6], [0.93, 3.2], [1, 4.6]], fall: 24, high: 1, mast: 12, sparkle: 360 }),
+  // ---- the malls (kit/lib/malls: drawn over their outlines, in the world's frame) -----------------------
+  *avenues(k, c) { yield* malls.avenuesSteps(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life); },
+  marinaMall: (k, c) => malls.marinaMall(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life),
+  marinaCrescent: (k, c) => {
+    const s = c.site, at = (p: P2): P2 => [p[0] - s.x, p[1] - s.z];
+    malls.marinaCrescent(k, s.poly!, s.x, s.z, c.ground, c.life, MARINA_BASIN);
+    // the bridge over the Gulf Road to the mall, its floor clear over the road's highest point under it
+    const [a, b] = MARINA_BRIDGE.map(at) as [P2, P2];
+    let top = 0;
+    for (let t = 0; t <= 1; t += 0.05) top = Math.max(top, c.ground(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
+    malls.marinaBridge(k, a, b, top + 7.5, c.ground, (u, v) => !c.onRoad(u, v, 2.5));
+    // the yachts in their berths, both sides of each finger pontoon (where it's water)
+    const rnd = rng(2004), spots: [number, number, number][] = [];
+    for (const [r0, r1] of MARINA_FINGERS) {
+      const [ax, az] = at(r0), [bx, bz] = at(r1), L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+      for (let t = 8; t < L - 3; t += 6.5) for (const sd of [-1, 1]) {
+        if (rnd() < 0.22) continue;
+        const off = 2 + 8 + rnd() * 2, x = ax + dx * t - dz * off * sd, z = az + dz * t + dx * off * sd;
+        if (c.coast(x, z) < -4) spots.push([x, z, Math.atan2(-dz * sd, dx * sd) + (rnd() - 0.5) * 0.06]);
+      }
+    }
+    malls.moored(k, spots, c.sea, 2004);
+  },
+  mall360: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 24, name: { ar: "مجمع 360", en: "360 Mall" }, seed: 360, dome: 20, domeAt: [1645 - c.site.x, 11655 - c.site.z], green: true, vault: false, doors: 4 }),
+  mall360x: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 22, name: { ar: "مجمع 360", en: "360 Mall" }, seed: 361, dome: 30, domeAt: [1985 - c.site.x, 11700 - c.site.z], green: true, vaults: [[[1945 - c.site.x, 11600 - c.site.z], [2235 - c.site.x, 11600 - c.site.z], 40]], doors: 3 }),
+  assimaMall: (k, c) => {
+    const at = (p: P2): P2 => [p[0] - c.site.x, p[1] - c.site.z], st = ASSIMA_STREET.map(at);
+    malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 34, name: { ar: "مجمع العاصمة", en: "Assima Mall" }, seed: 2023, stone: "#d9d2c4", vaults: st.slice(1).map((b, i) => [st[i]!, b, 26] as [P2, P2, number]), doors: 4 });
+  },
+  fanar: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 22, name: { ar: "مجمع الفنار", en: "Al Fanar Mall" }, seed: 1999, dome: 12, doors: 3 }),
+  cube: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 20, name: { ar: "ذا كيوب مول", en: "The Cube Mall" }, seed: 2016, stone: "#e9e7e2", doors: 3 }),
+  magic: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 18, name: { ar: "مجمع الكويت ماجيك", en: "Kuwait Magic Mall" }, seed: 2015, dome: 10, doors: 3 }),
+  boursa: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 38, name: { ar: "بورصة الكويت", en: "Boursa Kuwait" }, seed: 1983, stone: "#cdbb98", vault: false, doors: 2 }),
+  arabiya: (k, c) => malls.ringTower(k, c.site.poly!, c.ground, 150, { seed: 2009, glass: "#4f7f97", taper: 2, mast: 10, podium: 8, sparkle: 140 }),
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
   // (the National Museum on its real plan: siteBuildersExtra.ts)
   museum: (k, c) => nationalMuseum(k, c),

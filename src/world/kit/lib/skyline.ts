@@ -1,4 +1,5 @@
 import { Kit, rng, type Shape } from "../Kit";
+import { sparkleBox, sparkleRing } from "./malls";
 
 /**
  * Kuwait City's skyline: the towers of Sharq, Mirqab and Qibla, each after its real shape (see
@@ -194,6 +195,9 @@ export function nbkTower(k: Kit): void {
     const ya = ys[j]!, yb = ys[j + 1]!;
     led(k, [sx * Math.sin(A) * (R(ya) + 0.3), ya, Math.cos(A) * (R(ya) + 0.3)], [sx * Math.sin(A) * (R(yb) + 0.3), yb, Math.cos(A) * (R(yb) + 0.3)], 0.4, LED, 0.85);
   }
+  // (the sparkle: white strobes over the glass behind the fins, in the night's bursts)
+  { const sp = rng(3002);
+    for (let m = 0; m < 320; m++) { const a = -A + 2 * A * sp(), y = 4 + (H * 0.9 - 4) * sp(), r = R(y) + 0.6; k.sparkle(Math.sin(a) * r, y, Math.cos(a) * r); } }
   k.beacon(0, H + 0.3, 0);
   k.beacon(Math.sin(A) * R(H * 0.82), H * 0.82, Math.cos(A) * R(H * 0.82));
   k.beacon(-Math.sin(A) * R(H * 0.82), H * 0.82, Math.cos(A) * R(H * 0.82));
@@ -240,11 +244,14 @@ export function arrayaTower(k: Kit): void {
   // the angled crown: a pyramid of glass, lit from within after dark, under the spire
   const cy = top + 8, cr = 9.5;
   const base = at(cy, chamfer(cr * 2, cr * 2, 3)), apex = at(cy + 14, chamfer(4, 4, 0.8));
-  loft(k, [base, apex], i => [i % 2 ? marble : "#9fc6d8", { gloss: 0.7, crown: i % 2 ? 0.12 : 0.36 }], { cap: "#c9ced3" });
+  loft(k, [base, apex], i => [i % 2 ? marble : "#9fc6d8", i % 2 ? { gloss: 0.7, crown: 0.12 } : { crown: 0.36, shift: true }], { cap: "#c9ced3" });
   for (let i = 0; i < 8; i++) led(k, base[i]!, apex[i]!, 0.35);
   spire(k, 0, 0, cy + 14, H, 1.3);
   k.beacon(0, cy + 14.5, 2.2);
-  k.halo(0, cy + 6, 0, 22, "#cfe6ff", 0.6);
+  k.halo(0, cy + 6, 0, 22, "#cfe6ff", 0.6, true);
+  // (the sparkle: white strobes over its glass, in the night's bursts)
+  sparkleBox(k, 0, 0, 27, 27, 4, 118, 240, 3000);
+  sparkleBox(k, 0, 0, 23, 23, 118, top, 160, 3001);
   k.lod(1);
   for (let y = 8; y < top; y += 7.5) band(k, at(y, chamfer(y < 118 ? 27 : 23, y < 118 ? 27 : 23, y < 118 ? 4.5 : 4)), 0.5, "#a4b3b9", undefined, 0.05);
 }
@@ -316,6 +323,8 @@ export function kipcoTower(k: Kit): void {
   // the slender blade standing above the cut at its high corner
   k.quad([20.1, cut(20), -14], [20.1, cut(20), 10], [20.1, H + 3, 10.5], [20.1, H + 3, -12], "#c7d3da", { both: true, gloss: 0.5 });
   led(k, [20.3, cut(20), 10.6], [20.3, H + 3, 10.6], 0.35);
+  // (the sparkle: white strobes over its curved glass, in the night's bursts)
+  sparkleRing(k, pts, 4, H - 20, 260, 3003);
   k.beacon(20, H + 3.4, -0.5);
   k.beacon(-20, cut(-20) + 0.4, -0.5, 2.6);
   k.halo(10, H - 8, -1, 24, "#8fd8ff", 0.55);

@@ -1,5 +1,7 @@
+import * as THREE from "three";
 import { Kit, rng, type Shape } from "../Kit";
 import { dhow } from "./props";
+import { sparkleRound } from "./malls";
 
 /**
  * Kuwait City's landmarks and coastal structures: the Kuwait Towers, the Liberation Tower, Al Hamra,
@@ -161,21 +163,35 @@ function crenels(k: Kit, len: number, y: number, z: number, col: string, size = 
 
 // ---- the Kuwait Towers -----------------------------------------------------------------------------
 
-// (the spheres' enamelled steel discs: deep blue, blue-green, sea green and pale grey on white)
-const MOSAIC = ["#1d4d8f", "#2b7d9b", "#5aa3a8", "#c9d6dc"];
+// (the spheres' enamelled steel discs: eight shades of blue, green and grey, as the towers have them)
+const MOSAIC = ["#14356b", "#1d4d8f", "#2662a3", "#2b7d9b", "#3b8f8c", "#5aa3a8", "#94b8bd", "#d3dde0"];
+const _mc = new THREE.Color();
 
 /**
- * A sphere clad in painted discs of blues and greens in spiralling bands; `bands` are rows of windows
- * (lit after dark), `glow` the floodlights on its discs once the city lights up (ENV.crown).
+ * A sphere clad in painted steel discs in spiralling bands of blues, greens and greys (smoothly
+ * shaded, each panel one disc's colour); `bands` are rows of windows (lit after dark), `glow` how
+ * much the floodlights light its discs at night.
  */
 function mosaicBall(k: Kit, x: number, y: number, z: number, r: number, lon: number, lat: number, rnd: () => number, bands: number[] = [], glow = 0.16): void {
-  const prof: [number, number][] = [];
-  for (let j = 0; j <= lat; j++) { const t = -Math.PI / 2 + Math.PI * j / lat; prof.push([Math.cos(t) * r, Math.sin(t) * r]); }
-  lathe(k, x, y, z, prof, lon, (i, j) => {
-    if (bands.includes(j)) return [i % 4 === 3 ? "#9db9d6" : COOL, { night: 0.65, gloss: 0.6 }];
-    const c = rnd() < 0.34 ? Math.floor(rnd() * 4) : (i + 2 * j) % 4;
-    return [MOSAIC[c]!, { gloss: 0.45, crown: glow }];
-  });
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], idx: number[] = [];
+  const at = (i: number, j: number): V3 => { const t = -Math.PI / 2 + Math.PI * j / lat, a = (i / lon) * TAU; return [Math.cos(t) * Math.cos(a), Math.sin(t), Math.cos(t) * Math.sin(a)]; };
+  for (let j = 0; j < lat; j++) for (let i = 0; i < lon; i++) {
+    let c: string, g: number, gl: number;
+    if (bands.includes(j)) { c = i % 4 === 3 ? "#9db9d6" : COOL; g = 0.32; gl = 0.6; }
+    else {
+      // (two spirals winding round it, crossing: each disc the shade its place on them gives, a few out of turn)
+      const u = i / lon, v = j / lat, s1 = Math.floor((u * 3 + v * 2.2) * 8), s2 = Math.floor((u * 3 - v * 2.2) * 8 + 64);
+      c = MOSAIC[rnd() < 0.18 ? Math.floor(rnd() * 8) : (s1 % 2 ? s1 % 8 : (s2 + 3) % 8)]!; g = glow * 0.5; gl = 0.5;
+    }
+    _mc.set(c);
+    const n0 = pos.length / 3;
+    for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const) {
+      const d = at(a, b);
+      pos.push(x + d[0] * r, y + d[1] * r, z + d[2] * r); nor.push(...d); col.push(_mc.r, _mc.g, _mc.b); fx.push(g, gl);
+    }
+    idx.push(n0, n0 + 3, n0 + 2, n0, n0 + 2, n0 + 1);
+  }
+  k.mesh(pos, nor, col, fx, idx);
 }
 
 /**
@@ -198,21 +214,25 @@ export function kuwaitTowers(k: Kit): void {
   stack(k, 0, 0, 0, [[0, 7.2, shaft, fl], [8, 4.9, shaft, fl], [Y1 - R1 * 0.9, 3.7]], 10);
   stack(k, 0, 0, 0, [[Y1 + R1 * 0.9, 3.4, shaft, fl], [Y2 - R2 * 0.9, 3.0]], 10);
   stack(k, 0, 0, 0, [[Y2 + R2 * 0.85, 2.5, shaft, fl], [Y2 + 14, 1.3, shaft, fl], [H, 0.15]], 10);
-  mosaicBall(k, 0, Y1, 0, R1, 14, 8, rnd, [4]);
-  mosaicBall(k, 0, Y2, 0, R2, 10, 6, rnd, [3]);
+  mosaicBall(k, 0, Y1, 0, R1, 24, 12, rnd, [6]);
+  mosaicBall(k, 0, Y2, 0, R2, 18, 10, rnd, [5]);
   k.beacon(0, H + 0.4, 0);
   k.beacon(0, Y2 + 14, 1.4, 2.6);
   k.solid(0, 0, 11, 11, 0, Y1);
-  k.halo(0, Y1, 0, R1 * 4.2, "#7fc0e0", 0.5);
-  k.halo(0, Y2, 0, R2 * 4.2, "#9fd0ec", 0.5);
+  // (after dark the spheres glow in the city's colours, shifting slowly, floodlit warm from below)
+  k.halo(0, Y1, 0, R1 * 4.2, "#7fc0e0", 0.55, true);
+  k.halo(0, Y2, 0, R2 * 4.2, "#9fd0ec", 0.55, true);
+  k.halo(0, Y1 - R1 * 0.85, 0, R1 * 2.6, "#ffcf8a", 0.4);
+  k.halo(0, Y2 - R2 * 0.85, 0, R2 * 2.6, "#ffcf8a", 0.35);
 
   // the water tower
   stack(k, -38, 0, 14, [[0, 6.4, shaft, fl], [8, 4.4, shaft, fl], [YW - RW * 0.9, 3.4]], 10);
   stack(k, -38, 0, 14, [[YW + RW * 0.9, 3.1, shaft, fl], [YW + 30, 1.5, shaft, fl], [HW, 0.15]], 10);
-  mosaicBall(k, -38, YW, 14, RW, 14, 8, rnd);
+  mosaicBall(k, -38, YW, 14, RW, 24, 12, rnd);
   k.solid(-38, 14, 9.5, 9.5, 0, YW);
   k.beacon(-38, HW + 0.4, 14);
-  k.halo(-38, YW, 14, RW * 4.2, "#7fc0e0", 0.45);
+  k.halo(-38, YW, 14, RW * 4.2, "#7fc0e0", 0.5, true);
+  k.halo(-38, YW - RW * 0.85, 14, RW * 2.6, "#ffcf8a", 0.35);
 
   // the needle that floodlights the other two
   stack(k, 22, 0, 30, [[0, 4.4, shaft, fl], [6, 3.2, shaft, fl], [HN * 0.55, 1.9, shaft, fl], [HN, 0.2]], 8);
@@ -220,12 +240,13 @@ export function kuwaitTowers(k: Kit): void {
   k.beacon(22, HN + 0.3, 30);
 
   k.lod(1);
-  mosaicBall(k, 0, Y1, 0, R1 + 0.3, 28, 14, rnd, [8]);
-  mosaicBall(k, 0, Y2, 0, R2 + 0.25, 20, 10, rnd, [5, 6]);
-  mosaicBall(k, -38, YW, 14, RW + 0.3, 28, 14, rnd);
+  mosaicBall(k, 0, Y1, 0, R1 + 0.12, 56, 28, rnd, [14]);
+  mosaicBall(k, 0, Y2, 0, R2 + 0.1, 40, 20, rnd, [10, 11]);
+  mosaicBall(k, -38, YW, 14, RW + 0.12, 56, 28, rnd);
   // (after dark a ring of light round each sphere's waist: the restaurant's and the viewing deck's)
-  stack(k, 0, Y1 + 0.6, 0, [[0, R1 + 0.45, "#d8f0ff", { crown: 0.9 }], [0.5, R1 + 0.45]], 24);
-  stack(k, 0, Y2 + 0.4, 0, [[0, R2 + 0.4, "#d8f0ff", { crown: 0.9 }], [0.4, R2 + 0.4]], 20);
+  stack(k, 0, Y1 + 0.6, 0, [[0, R1 + 0.45, "#d8f0ff", { crown: 0.9, shift: true }], [0.5, R1 + 0.45]], 24);
+  stack(k, 0, Y2 + 0.4, 0, [[0, R2 + 0.4, "#d8f0ff", { crown: 0.9, shift: true }], [0.4, R2 + 0.4]], 20);
+  stack(k, -38, YW + 0.6, 14, [[0, RW + 0.45, "#d8f0ff", { crown: 0.9, shift: true }], [0.5, RW + 0.45]], 24);
   for (const [h, r] of [[20, 2.75], [31, 2.3], [41, 1.9]] as const) stack(k, 22, h, 30, [[0, r, "#8d9296"], [0.05, r + 1.3, LAMP, { night: 1 }], [0.9, r + 1.3, "#8d9296"], [0.95, r]], 8);
   // the plaza's steps, the entrance pavilion, paths and palms
   stack(k, 0, 0, 0, [[0, 55, "#cfc5ad"], [0.17, 55]], 20);
@@ -273,13 +294,16 @@ export function liberationTower(k: Kit): void {
   for (let i = 0; i < 4; i++) { const c = Math.cos(i * TAU / 4 + 0.4), s2 = Math.sin(i * TAU / 4 + 0.4); k.beacon(c * 13, P0 + 3.1, s2 * 13, 2.6); }
   k.beacon(0, P0 + 52, 1.35, 2.6);
   // (the drum lights by the clock: a band of amber and a cool ring round the saucer's rim)
-  stack(k, 0, 0, 0, [[P0 + 0.6, 13.3, "#dff1ff", { crown: 1 }], [P0 + 1.3, 13.3]], 16);
+  stack(k, 0, 0, 0, [[P0 + 0.6, 13.3, "#dff1ff", { crown: 1, shift: true }], [P0 + 1.3, 13.3]], 16);
   stack(k, 0, 0, 0, [[P0 + 14.2, 9.06, "#ffd59a", { crown: 0.85 }], [P0 + 14.9, 9.06]], 16);
-  k.halo(0, P0 + 9, 0, 46, "#a9d4ff", 0.5);
+  k.halo(0, P0 + 9, 0, 46, "#a9d4ff", 0.55, true);
   k.halo(0, P0 + 24, 0, 14, "#ffd38a", 0.55);
   roundSolid(k, 0, 0, 22, 0, 7);
   roundSolid(k, 0, 0, 14, 7, 14);
   k.solid(0, 0, 13, 13, 14, P0);
+  // (the sparkle: white strobes up the fluted shaft and round the pod, in the night's bursts)
+  sparkleRound(k, 0, 0, y => shaftR(y) + 0.8, 16, P0 - 8, 300, 3720);
+  sparkleRound(k, 0, 0, () => 9.4, P0 + 3, P0 + 15, 60, 3721);
 
   k.lod(1);
   // the flutes' lit edges, up the whole shaft (lit by the clock)
@@ -389,6 +413,13 @@ export function alHamra(k: Kit): void {
       if (pts.length === 4 && i < N - 1) slit(pts, 0.2 + rnd() * 0.6, rnd() < 0.25);
     });
   }
+  // (the sparkle: white strobes over the glass of the two wings, in the night's bursts)
+  { const sp = rng(4130);
+    for (let m = 0; m < 520; m++) {
+      const li = sp() * (N - 3), lo = cut(li) + Q / 2 + E, hi = lo + 3 * Q - 2 * E;
+      const p = sq(R + 0.5, lo + (hi - lo) * sp(), li);
+      k.sparkle(p[0], p[1], p[2]);
+    } }
   // the sloping roof
   const lo = cut(N) + Q / 2, hi = lo + 3 * Q, mid: V3 = [0, top(0, 0), 0];
   k.tri(mid, sq(R, lo, N), sq(R, lo + E, N), stone);
@@ -401,7 +432,7 @@ export function alHamra(k: Kit): void {
   rim.push(hi - E);
   for (let i = 0; i < rim.length - 1; i++) {
     const a = sq(R + 0.2, rim[i]!, N), b = sq(R + 0.2, rim[i + 1]!, N);
-    k.beam(a[0], a[1] + 0.2, a[2], b[0], b[1] + 0.2, b[2], 0.45, "#eef6ff", { crown: 1 });
+    k.beam(a[0], a[1] + 0.2, a[2], b[0], b[1] + 0.2, b[2], 0.45, "#eef6ff", { crown: 1, shift: true });
   }
   for (const [ang, j] of [[lo + E, 0], [hi - E, 0], [lo, 1], [hi, 1]] as const) {
     for (let i = N - 6; i < N; i++) {
@@ -414,7 +445,7 @@ export function alHamra(k: Kit): void {
   k.beacon(peak[0], peak[1] + 0.4, peak[2]);
   const back = sq(R, hi, N);
   k.beacon(back[0], back[1] + 0.4, back[2], 2.6);
-  k.halo(0, H - 14, R * 0.5, 44, "#d8e8ff", 0.5);
+  k.halo(0, H - 14, R * 0.5, 44, "#d8e8ff", 0.55, true);
   // the podium
   const pw = 54, pd = 30, px = 8, pz = -R - pd / 2 + 4;
   k.box(px, 0, pz, pw, 12, pd, "#e3dac4");
@@ -513,7 +544,7 @@ export function grandMosque(k: Kit, w: number, d: number): void {
   k.box(0, 0, hz, s, hh, s, stone, fl);
   k.box(0, hh, hz, s * 0.46, 6, s * 0.46, stone, fl);
   stack(k, 0, hh + 6, hz, [[0, 14, pale, fl], [4.5, 13.6]], 12);
-  k.ball(0, hh + 10.5, hz, 13.6, "#e9dfc6", { seg: 12, to: 0.5, squash: 0.62, night: 0.2 });
+  k.ball(0, hh + 10.5, hz, 13.6, "#e9dfc6", { seg: 16, to: 0.5, squash: 0.62, night: 0.2 });
   k.box(0, ph, zf + pd / 2, s, 2.2, pd, stone, fl);
   k.solid(0, hz, s, s, 0, hh);
   k.solid(0, hz, s * 0.46, s * 0.46, hh, hh + 6);
@@ -564,6 +595,16 @@ export function grandMosque(k: Kit, w: number, d: number): void {
     stack(k, x, hh, z, [[0.9, 4, pale, fl], [3, 3.9]], 8);
     k.ball(x, hh + 3, z, 3.9, "#e9dfc6", { seg: 8, to: 0.5, squash: 0.75, night: 0.2 });
   }
+  // (the dome's band of blue and gold tiles round its drum, its ribs, and its gilded finial)
+  stack(k, 0, hh + 6, hz, [[3.2, 14.08, "#1f4f8f", { night: 0.25, gloss: 0.4 }], [3.75, 14.08, "#d6a531", { gloss: 0.7 }], [4.15, 14.08, "#1f4f8f", { night: 0.25, gloss: 0.4 }], [4.5, 14.08]], 24);
+  for (let i = 0; i < 16; i++) {
+    const a = i * TAU / 16;
+    for (let j = 0; j < 8; j++) {
+      const t0 = j / 8 * Math.PI / 2, t1 = (j + 1) / 8 * Math.PI / 2, R = 13.7;
+      k.beam(Math.cos(a) * R * Math.cos(t0), hh + 10.5 + R * 0.62 * Math.sin(t0), hz + Math.sin(a) * R * Math.cos(t0), Math.cos(a) * R * Math.cos(t1), hh + 10.5 + R * 0.62 * Math.sin(t1), hz + Math.sin(a) * R * Math.cos(t1), 0.28, "#d4c7a8");
+    }
+  }
+  k.ball(0, hh + 18.9, hz, 1.1, "#d9aa2e", { seg: 8, gloss: 0.8 });
   k.beam(0, hh + 18.7, hz, 0, hh + 22, hz, 0.3, "#d9aa2e");
   crescent(k, 0, hh + 22, hz, 1.1, "#e8bb3a", { night: 0.8, gloss: 0.6 });
   // the minaret's panels, lit balconies and crescent
@@ -752,6 +793,11 @@ export function seifPalace(k: Kit, w: number, d: number): void {
     k.quad([-0.1, 27, 0.12], [0.1, 27, 0.12], [1, 28.3, 0.12], [0.8, 28.3, 0.12], "#222");
     k.quad([0, 26.9, 0.12], [0, 27.1, 0.12], [-1.6, 27.5, 0.12], [-1.6, 27.3, 0.12], "#222");
     panel(k, 0, 15.5, 0.06, 1.6, 2.8, turq);
+    // (the blue tiles' pattern: rows of pale diamonds between the windows, as the tower's faience has it)
+    for (let r = 0; r < 3; r++) for (const x of [-3.2, 3.2, ...(r === 1 ? [] : [-1.8, 1.8]).filter(() => r < 2)]) {
+      const y = r < 2 ? 15.2 + r * 2.2 : 25.8, q = 0.55;
+      k.quad([x, y - q, 0.07], [x + q, y, 0.07], [x, y + q, 0.07], [x - q, y, 0.07], r % 2 ? "#e6d9a6" : "#9fd2e0");
+    }
     panel(k, -2.6, 20.2, 0.06, 1.2, 2.6, "#8fc3e0");
     panel(k, 2.6, 20.2, 0.06, 1.2, 2.6, "#8fc3e0");
     panel(k, 0, 31.9, -1.14, 2.4, 2.6, "#20303f");

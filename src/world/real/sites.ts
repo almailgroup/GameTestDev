@@ -16,6 +16,7 @@
  * `suppression`), so the hand-built piece stands there in their place.
  */
 import { toWorld, TILE } from "./geo";
+import { CITY_SITES } from "./sitesCity";
 import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
 
 export type P2 = [number, number];
@@ -51,6 +52,10 @@ export interface SiteDef {
   listed?: boolean;
   /** its own ground isn't flat enough to stand on as it is: the lowest of its footprint (default: the middle's) */
   low?: boolean;
+  /** how far its pieces may reach past its footprint, m (a bridge over a road to another site) */
+  reach?: number;
+  /** the radius of its round plaza or lawn about its origin where that's wider than its footprint, m: the service roads are cut back off it too (siteStreets.ts) */
+  plaza?: number;
   /** drawn over the ground as it is, the town left standing on it (no buildings left out, the streets crossing it): the Sea City's canals */
   overlay?: boolean;
   /** a seed for the builder's randomness */
@@ -86,7 +91,7 @@ const tower = (id: string, name: string, lat: number, lon: number, height: numbe
 export const SITE_DEFS: SiteDef[] = [
   // ---- the old town's landmarks (kit/lib/landmarks, at six tenths: built 1 / 0.6 larger) ----------
   // (the three towers on their plaza at the point of Dasman, the main tower at the origin)
-  { id: "towers", name: "Kuwait Towers", lat: 29.38968, lon: 48.0032, rot: -27, height: 187, build: "towers", scale: S6, foot: [130, 130, -10, 16], spot: [-20, 85], kind: "landmark" },
+  { id: "towers", name: "Kuwait Towers", lat: 29.38968, lon: 48.0032, rot: -27, height: 187, build: "towers", scale: S6, foot: [130, 130, -10, 16], plaza: 55 * S6, spot: [-20, 85], kind: "landmark" },
   { id: "hamra", name: "Al Hamra Tower", lat: 29.37923, lon: 47.99309, rot: 0, height: 413, build: "hamra", scale: S6, foot: [66, 66, 6, 0], kind: "tower" },
   { id: "liberation", name: "Liberation Tower", lat: 29.36824, lon: 47.975, rot: 0, height: 372, build: "liberation", scale: S6, foot: [76, 82, 0, 4], kind: "tower" },
   { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], kind: "landmark" },
@@ -97,7 +102,7 @@ export const SITE_DEFS: SiteDef[] = [
   // ---- the skyline: the towers of Sharq, Mirqab and Qibla (kit/lib/skyline) -------------------------
   tower("nbk", "NBK Tower", 29.37788, 47.99187, 300, 36),
   tower("arraya", "Arraya Tower", 29.37649, 47.99047, 300, 31),
-  tower("assima", "Al Assima Tower", 29.37367, 47.98686, 302, 70, 40),
+  // (Al Assima Tower is drawn over its own outline, with Assima Mall: sitesCity.ts)
   tower("kipco", "KIPCO Tower", 29.3759, 47.98689, 240, 42, 28),
   tower("crystal", "Crystal Tower", 29.37677, 47.97757, 240, 28),
   tower("cbk", "Central Bank of Kuwait", 29.37963, 47.97824, 230, 52, 40, 2, -16),
@@ -108,6 +113,8 @@ export const SITE_DEFS: SiteDef[] = [
   tower("jon", "Al Jon Tower", 29.3707, 47.97415, 160, 24),
   tower("panasonic", "Panasonic Tower", 29.36241, 47.96407, 167, 26),
   { id: "jacc", name: "Sheikh Jaber Al-Ahmad Cultural Centre", lat: 29.36072, lon: 47.95681, rot: 0, height: 30, build: "jacc", scale: S6, w: 90, d: 50, foot: [150, 84], kind: "landmark" },
+  // ---- the malls, and the city's sites added with them (sitesCity.ts) --------------------------------
+  ...CITY_SITES,
   // ---- the heritage on the Gulf Road (kit/lib/heritage) ---------------------------------------------
   { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: 1, foot: [172, 168, -22, -20], kind: "heritage" },
   { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: S6, w: 22, d: 20, foot: [37, 33], kind: "heritage" },
@@ -251,9 +258,26 @@ function growPoly(p: readonly P2[], by: number): P2[] {
 
 /** is (x, z) on the footprint (grown by `grow`)? */
 export function onFoot(s: Site, x: number, z: number, grow = 0): boolean {
-  if (s.poly) return inPoly(x, z, footprint(s, grow));
+  // (an outline: in it, or within `grow` of its edge; pushing a concave outline out from its middle would twist it)
+  if (s.poly) {
+    const p = footprint(s);
+    if (!grow) return inPoly(x, z, p);
+    const d = edgeDist(x, z, p);
+    return grow > 0 ? inPoly(x, z, p) || d <= grow : inPoly(x, z, p) && d >= -grow;
+  }
   const c = Math.cos(s.yaw), n = Math.sin(s.yaw), [cx, cz] = footCentre(s), dx = x - cx, dz = z - cz;
   return Math.abs(dx * c - dz * n) <= s.foot[0] / 2 + grow && Math.abs(dx * n + dz * c) <= s.foot[1] / 2 + grow;
+}
+
+/** how far (x, z) is from a polygon's nearest edge */
+export function edgeDist(x: number, z: number, r: readonly P2[]): number {
+  let d = Infinity;
+  for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+    const [xa, za] = r[b]!, ex = r[a]![0] - xa, ez = r[a]![1] - za, L2 = ex * ex + ez * ez || 1;
+    const t = Math.max(0, Math.min(1, ((x - xa) * ex + (z - za) * ez) / L2));
+    d = Math.min(d, Math.hypot(x - xa - ex * t, z - za - ez * t));
+  }
+  return d;
 }
 
 /** where you're put down at a site, and which way you face (towards it) */

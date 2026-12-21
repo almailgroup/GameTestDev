@@ -56,6 +56,7 @@ import { RINGS } from "./ring";
 import { allSites, footCentre, suppression, type Site } from "./sites";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
+import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
 import { FlyLabels } from "../../playground/ui/FlyLabels";
@@ -142,6 +143,8 @@ export async function startReal(s: Shared): Promise<void> {
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
+  // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
+  if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
   const flora = !source.fixture && params.get("flora") !== "0" ? new RealFlora(scene, renderer, quality.mobile) : null;
   const rw = new RealWorld({
@@ -247,7 +250,7 @@ export async function startReal(s: Shared): Promise<void> {
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
-  const skyLights = new SkyLights(scene);
+  const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   /** is (x, z) within r of a street (the near tiles')? */
   const onRoad = (x: number, z: number, r: number) => {
     for (const t of rw.nearTiles()) for (const rd of t.roads) {
