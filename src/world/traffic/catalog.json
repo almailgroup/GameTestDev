@@ -1852,22 +1852,22 @@
       },
       "door": false,
       "triangles": {
-        "near.body": 141482,
+        "near.body": 136087,
         "near.steer": 2538,
         "near.wheel": 9235,
-        "lod.body": 29976,
-        "mid.body": 10619,
-        "far.body": 3045
+        "lod.body": 29974,
+        "mid.body": 10622,
+        "far.body": 3036
       },
       "phoneTriangles": {
-        "near.body": 62970,
+        "near.body": 62786,
         "near.steer": 2000,
         "near.wheel": 2689
       },
       "bytes": {
-        "near": 2730940,
-        "phone": 1212192,
-        "lods": 410992
+        "near": 2670088,
+        "phone": 1194396,
+        "lods": 410496
       },
       "sourceTriangles": 293331,
       "meta": {

@@ -66,7 +66,8 @@ export function writeCredits(dir, cat) {
     const l = m.licence ?? {};
     const lic = l.url ? `[${l.name}](${l.url})` : l.name;
     const flags = [l.nonCommercial && "**Non-commercial use only.**", l.shareAlike && `This changed copy is shared under the same licence, ${l.name}.`].filter(Boolean).join(" ");
-    const tris = m.sourceTriangles ? ` Simplified from about ${Math.round(m.sourceTriangles / 1000)},000 triangles to ${Math.round((m.triangles?.["near.body"] ?? 0) / 1000)},000 near (${Math.round((m.triangles?.["lod.body"] ?? 0) / 1000)},000, ${Math.round((m.triangles?.["mid.body"] ?? 0) / 1000)},000 and ${Math.round((m.triangles?.["far.body"] ?? 0) / 100) / 10},000 further off).` : "";
+    const k = n => (Math.round((n ?? 0) / 100) * 100).toLocaleString("en-US");
+    const tris = m.sourceTriangles ? ` Simplified from about ${k(m.sourceTriangles)} triangles to ${k(m.triangles?.["near.body"])} near (${k(m.triangles?.["lod.body"])}, ${k(m.triangles?.["mid.body"])} and ${k(m.triangles?.["far.body"])} further off).` : "";
     L.push(`| \`${m.file}\`${m.phone ? `, \`${m.phone}\`` : ""} | ${m.category} | "${m.title}" (<${m.source}>) by [${m.author}](${m.authorUrl}), licensed under ${lic}. ${flags}${tris}${m.note ? ` ${m.note}` : ""} |`);
   }
   L.push("");

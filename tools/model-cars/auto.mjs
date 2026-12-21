@@ -297,9 +297,13 @@ export function autoRole(tag, p, paintMat) {
   if (NAMES.lamp.test(mat) || /emiss/i.test(mat)) return "lamp";
   if (/mirror/i.test(mat) && /glass|opaque|mirror$/i.test(mat)) return "mirror";
   if (NAMES.interior.test(mat)) return "interior";
-  if (p?.mat?.metal > 0.6 && lum(p.mat.base) > 0.3) return "chrome";
+  // (chrome is grey: a bright metallic colour is a second paint, a two-tone's other half)
+  if (p?.mat?.metal > 0.6 && lum(p.mat.base) > 0.3 && grey(p.mat.base)) return "chrome";
   return "auto";
 }
+
+/** a colour with little hue in it */
+const grey = c => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) < 0.15 * Math.max(c[0], c[1], c[2], 0.01);
 
 /** the material that's the paint: one named so, else the one covering most of the outside that's coloured (not near-black, not see-through) */
 export function findPaint(prims) {
