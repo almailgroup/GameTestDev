@@ -174,6 +174,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   highways and the causeway, bump into buildings, barriers and traffic, knock people over, and stop
   at the water's edge. The traffic brakes for you; headlights light the road at night; a chase
   camera follows.
+- **Kuwaiti number plates** (`src/world/traffic/plates.ts`) on every vehicle, front and back: the real
+  ones' design, sizes and codes, each with a random number of its own that it keeps when it's taken,
+  and a lamp over the back one at night. One draw call for a whole street's.
 - **Playtest tools** in the side panel: jump to any place in the city, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste

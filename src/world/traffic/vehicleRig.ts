@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { VehicleKind } from "./vehicles";
+import { carLods, type VehicleKind } from "./vehicles";
 import { WHEEL_DETAIL, type WheelSpot } from "./wheels";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from "./carMaterial";
@@ -7,6 +7,7 @@ import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from
 import { cyberMade } from "./cybertruck";
 import { envLevel, modelMade, type LampKind } from "./modelCars";
 import { paintOf } from "./catalog";
+import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
 import { ENV } from "../env/shared";
 
 /**
@@ -68,6 +69,8 @@ export interface VehicleRig {
     /** the lamps as they show now, after smoothing (0 … 1 each; for tests and readouts) */
     readonly now?: Readonly<{ head: number; brake: number; reverse: number; indicator: number; drl: number }>;
   };
+  /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
+  plate: PlateNo;
   dispose(): void;
 }
 
@@ -93,6 +96,8 @@ interface Made {
   /** its rim's half width round from 9 o'clock (a rim that isn't round), its steering's turn at full lock */
   rimRadius?: (angle: number) => number;
   lock: number;
+  /** where its number plates go */
+  plates: PlateSpot[];
 }
 
 /** the drawn steering wheels of the models without their own (one each size) */
@@ -122,6 +127,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
       hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
       wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
       wheelMesh: c.wheel, rimRadius: c.rimRadius, lock: c.lock,
+      plates: carLods(kind, variant)?.plates[0] ?? [],
     };
     return { made: mm, wheels: c.spots, paint: null };
   }
@@ -139,7 +145,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
     body: c.body, door: c.door, steer, lamps: c.lamps,
     hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
     wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-    wheelMesh: c.wheel, lock: c.lock,
+    wheelMesh: c.wheel, lock: c.lock, plates: c.plates,
   };
   return { made: mm, wheels: c.spots, paint: paintOf(kind.model, variant) };
 }
@@ -178,6 +184,8 @@ function beamsIn(scene: THREE.Object3D): Beam[] {
 }
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+/** rigs built so far (each one's number, until it's given one) */
+let rigs = 0;
 
 // ---- the rig ---------------------------------------------------------------------------------------
 
@@ -234,6 +242,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   root.add(part(mm.body, "body", true));
+  const plates = new PlatePair(plateFor(++rigs, kind.category), mm.plates);
+  root.add(plates.mesh);
 
   // the wheels, FL FR RL RR (the model's own, its outside towards +x: turned round for the right side)
   const order = orderWheels(spots);
@@ -340,6 +350,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       now.reverse = lampLevel(revT);
       now.indicator = s.indicator ?? 0;
       now.drl = s.drl ?? 0;
+      plates.light(now.head);
       const w = now.indicator + 1 + (now.drl < 0.5 ? 4 : 0);
       for (const a of lampAttrs) {
         a.array[0] = now.head; a.array[1] = now.brake; a.array[2] = now.reverse; a.array[3] = w;
@@ -408,8 +419,11 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     root, wheels, door, steering,
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
+    get plate() { return plates.plate; },
+    set plate(p: PlateNo) { plates.plate = p; },
     dispose() {
       release();
+      plates.dispose();
       glow?.dispose();
       glow = null;
       for (const g of owned) g.dispose();

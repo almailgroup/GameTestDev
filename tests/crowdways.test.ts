@@ -108,6 +108,20 @@ describe("the map of what's solid", () => {
     expect(foot.gap(4, 4)).toBe(REACH);
   });
 
+  it("hears of what the physics is given, whichever way it's given, and of what's taken away", () => {
+    const foot = new FootMap(() => 0);
+    let n = 0;
+    const world = foot.tap({ addHeightField: () => 0, addMesh: () => ++n, addBoxes: (_l: never) => ++n, addBox: (..._a: never[]) => ++n, remove: (_b: never) => {} });
+    const car = world.addBox({ x: 1.9, y: 1.4, z: 4.8 } as never, { x: 5, y: 0.8, z: 5 } as never, { rotation: { x: 0, y: Math.sin(Math.PI / 4), z: 0, w: Math.cos(Math.PI / 4) } } as never);
+    expect(foot.gap(7, 5)).toBe(0);
+    expect(foot.gap(5, 6.6)).toBeGreaterThan(0.5);
+    const two = world.addBoxes([box(20, 0, 1, 1)] as never);
+    expect(foot.gap(20, 0)).toBe(0);
+    world.remove(car as never); world.remove(two as never);
+    expect(foot.gap(7, 5)).toBe(REACH);
+    expect(foot.gap(20, 0)).toBe(REACH);
+  });
+
   it("lets a kerb be stepped over and a roof be walked under, and nobody through a building", () => {
     const foot = new FootMap(() => 2);
     foot.add([box(0, 0, 4, 4, 0, 1.8, 2.3), box(20, 0, 6, 6, 0, 4.2, 4.6), box(40, 0, 4, 4, 0, 1.7, 2.9)]);

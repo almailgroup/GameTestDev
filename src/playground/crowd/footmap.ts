@@ -39,6 +39,7 @@ export interface PhysicsAdds {
   addHeightField(...a: never[]): unknown;
   addMesh(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
   addBoxes(boxes: BoxLike[], o?: { friction?: number }): unknown;
+  addBox?(...a: never[]): unknown;
   remove(body: never): void;
 }
 
@@ -126,7 +127,7 @@ export class FootMap {
   }
 
   /**
-   * A physics world that tells this map of every solid it's given (`addBoxes`, `addMesh`) and of each
+   * A physics world that tells this map of every solid it's given (`addBox`, `addBoxes`, `addMesh`) and of each
    * one taken away: hand it to whatever builds the world in place of the physics itself. (A bridge's
    * deck is ground, not a wall: its level triangles are at the floor's own height, and let be.)
    */
@@ -134,6 +135,11 @@ export class FootMap {
     const mine = new Map<unknown, Solids>();
     return {
       addHeightField: (...a: never[]) => world.addHeightField(...a),
+      addBox: (size: BoxLike["size"], pos: BoxLike["pos"], o?: { rotation?: { x: number; y: number; z: number; w: number } }) => {
+        const b = world.addBox!(size as never, pos as never, o as never), q = o?.rotation;
+        mine.set(b, this.add([{ size, pos, yaw: q ? 2 * Math.atan2(q.y, q.w) : 0 }]));
+        return b;
+      },
       addBoxes: (l: BoxLike[], o?: { friction?: number }) => { const b = world.addBoxes(l, o); mine.set(b, this.add(l)); return b; },
       addMesh: (m: ArrayLike<number>, o?: { friction?: number }) => { const b = world.addMesh(m, o); mine.set(b, this.add([], m)); return b; },
       remove: (b: never) => { const s = mine.get(b); if (s) { mine.delete(b); this.remove(s); } world.remove(b); },
