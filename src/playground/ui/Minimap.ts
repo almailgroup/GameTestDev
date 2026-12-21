@@ -28,6 +28,8 @@ export class Minimap {
   onArrive: ((d: Destination) => void) | null = null;
   /** drawn under the roads, in world metres (the map's turned and scaled already): what's round (x, z) within `reach` */
   underlay: ((g: CanvasRenderingContext2D, x: number, z: number, reach: number) => void) | null = null;
+  /** drawn over the roads and the course, the same way (`s`: pixels a metre) */
+  overlay: ((g: CanvasRenderingContext2D, x: number, z: number, reach: number, s: number) => void) | null = null;
   /** a driving challenge's course: its line, its gates and the next one to take */
   private course: { path: [number, number][]; gates: [number, number][]; next: number } | null = null;
 
@@ -143,6 +145,7 @@ export class Minimap {
         g.beginPath(); g.arc(x, z, (k === c.next ? 5 : 3) / s, 0, TAU); g.fill();
       }
     }
+    this.overlay?.(g, px, pz, this.reach * 1.5, s);
     g.restore();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     // (the next gate, on the rim while it's off the map)

@@ -81,6 +81,8 @@ export interface RealWorldOptions {
   blockRings?: BlockRings;
   /** the lamps' light at night (env/NightLights): the near tiles' gate and shop lamps go in and out with them */
   lamps?: LampLayer | null;
+  /** the ground over a tile the landmarks stand on, its buildings left out (sites.ts `suppression`) */
+  clearAt?: (i: number, j: number) => Float32Array | null;
 }
 
 /** what the lamps at night need (env/NightLights) */
@@ -146,13 +148,15 @@ export interface RealStats {
   blockBodies: number; blockBoxes: number; blockAddMs: number; blockAddMaxMs: number;
   /** lamps lit at night from the buildings */
   lamps: number;
+  /** buildings left out for the landmarks (each tile counted once) */
+  blocksCleared: number;
 }
 
 export class RealWorld {
   readonly group = new THREE.Group();
   readonly stats: RealStats = {
     near: 0, far: 0, chunks: 0, triangles: 0, workerMs: 0, workerMaxMs: 0, taskMaxMs: 0, frameMs: 0, frameMaxMs: 0, streetsMs: 0, streetsMaxMs: 0, pending: 0, fetching: 0, tilesData: 0, patches: 0, memoryMB: 0,
-    blocks: [0, 0, 0], blockTris: 0, blocksMs: 0, blocksMaxMs: 0, blocksWorkerMs: 0, blocksWorkerMaxMs: 0, blocksPending: 0, blocksMB: 0, blockBodies: 0, blockBoxes: 0, blockAddMs: 0, blockAddMaxMs: 0, lamps: 0,
+    blocks: [0, 0, 0], blockTris: 0, blocksMs: 0, blocksMaxMs: 0, blocksWorkerMs: 0, blocksWorkerMaxMs: 0, blocksPending: 0, blocksMB: 0, blockBodies: 0, blockBoxes: 0, blockAddMs: 0, blockAddMaxMs: 0, lamps: 0, blocksCleared: 0,
   };
   readonly physics: PhysicsStream;
   readonly index: RealIndex;
@@ -255,6 +259,12 @@ export class RealWorld {
   abroadAt(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z);
     return !this.flags.has(tileKey(i, j)) && this.o.source.grid.heightAt(x, z) > SEA;
+  }
+
+  /** how fine the ground known at (x, z) is: 2 a near tile's own, 1 a far tile's, 0 only the country's grid */
+  groundDetail(x: number, z: number): 0 | 1 | 2 {
+    const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
+    return s?.near?.grid || s?.fineGrid ? 2 : s?.far?.grid || s?.coarseGrid ? 1 : 0;
   }
 
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
@@ -698,6 +708,9 @@ export class RealWorld {
   }
 
   private startedThisFrame = false;
+  /** each tile's ground cleared for the landmarks (null: none), and the buildings it took out */
+  private readonly clears = new Map<string, Float32Array | null>();
+  readonly clearedTiles = new Map<string, number>();
 
   private startBlocks(s: Slot, lod: 0 | 1 | 2, solidsOnly: boolean, g: GroundGrid): void {
     this.startedThisFrame = true;
@@ -707,13 +720,16 @@ export class RealWorld {
     // (a copy of the ground: it's handed over to the worker)
     const ground: BlocksGround = { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice(), low: g.low ? g.low.slice() : null };
     if (solidsOnly) s.solidsJob = true; else s.blocksJob = lod;
-    const job = { i: s.i, j: s.j, lod, solidsOnly, mobile: this.o.mobile, sink: SINK[lod], ground, roads: roads ?? null, outlines: !s.outlines && lod < 2 };
+    let clear = this.clears.get(s.key);
+    if (clear === undefined) this.clears.set(s.key, clear = this.o.clearAt?.(s.i, s.j) ?? null);
+    const job = { i: s.i, j: s.j, lod, solidsOnly, mobile: this.o.mobile, sink: SINK[lod], ground, roads: roads ?? null, outlines: !s.outlines && lod < 2, clear: clear ? clear.slice() : null };
     this.blocks!.build(job).then(r => {
       if (this.slots.get(s.key) !== s || this.disposed) return;
       if (solidsOnly) s.solidsJob = false; else s.blocksJob = null;
       if (!r) { s.noBlocks = true; return; }
       this.stats.blocksWorkerMs = r.ms;
       this.stats.blocksWorkerMaxMs = Math.max(this.stats.blocksWorkerMaxMs, r.ms);
+      if (r.cleared && !this.clearedTiles.has(s.key)) { this.clearedTiles.set(s.key, r.cleared); this.stats.blocksCleared += r.cleared; }
       if (r.solids && !s.solids && s.level === 0) s.solids = r.solids;
       if (r.outlines && !s.outlines) s.outlines = r.outlines;
       if (!solidsOnly) s.blocksIn = r;
