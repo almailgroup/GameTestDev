@@ -446,6 +446,10 @@ export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: numbe
   k.lod(0);
 }
 const W3 = (p: P2, y: number): V3 => [p[0], y, p[1]];
+function segDist(x: number, z: number, a: P2, b: P2): number {
+  const ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / L2));
+  return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t);
+}
 
 // ---- Marina Mall -----------------------------------------------------------------------------------
 
@@ -627,3 +631,204 @@ export function moored(k: Kit, spots: readonly [number, number, number][], sea: 
 }
 
 export const MALL_PAVING = PAVING;
+
+// ---- the other malls, and towers over their outlines -------------------------------------------------
+
+/** the long axis of an outline (its principal direction), its middle, and its half-length and half-width along and across it */
+export function ringAxis(r: readonly P2[]): { c: P2; d: P2; half: number; across: number } {
+  let cx = 0, cz = 0;
+  for (const [x, z] of r) { cx += x; cz += z; }
+  cx /= r.length; cz /= r.length;
+  let xx = 0, xz = 0, zz = 0;
+  for (const [x, z] of r) { xx += (x - cx) ** 2; xz += (x - cx) * (z - cz); zz += (z - cz) ** 2; }
+  const a = 0.5 * Math.atan2(2 * xz, xx - zz), d: P2 = [Math.cos(a), Math.sin(a)];
+  let lo = Infinity, hi = -Infinity, wlo = Infinity, whi = -Infinity;
+  for (const [x, z] of r) { const t = (x - cx) * d[0] + (z - cz) * d[1], s = -(x - cx) * d[1] + (z - cz) * d[0]; lo = Math.min(lo, t); hi = Math.max(hi, t); wlo = Math.min(wlo, s); whi = Math.max(whi, s); }
+  const m = (lo + hi) / 2, n = (wlo + whi) / 2;
+  return { c: [cx + d[0] * m - d[1] * n, cz + d[1] * m + d[0] * n], d, half: (hi - lo) / 2, across: (whi - wlo) / 2 };
+}
+
+export interface MallSpec {
+  /** to the roof, m */
+  h: number;
+  name: SignText;
+  seed: number;
+  stone?: Col;
+  /** a glazed vault down the middle (default), a dome over the middle, both */
+  vault?: boolean;
+  dome?: number;
+  /** the vault's run (from the middle, along the long axis, as a share of the length) */
+  run?: number;
+  /** green walls (360 Mall's vertical gardens) between the bays */
+  green?: boolean;
+  /** how many ways in (spread round the outline) */
+  doors?: number;
+  /** where the dome is (frame x, z; default the middle) */
+  domeAt?: P2;
+  /** the vaults, if not the one down the middle: from, to (frame x, z), width */
+  vaults?: [P2, P2, number][];
+  /** sports courts on the roof: middle (frame x, z), turn */
+  courts?: [number, number, number][];
+}
+
+/**
+ * A mall over its outline (world frame, origin (ox, oz)): stone walls and their facade, the roof and
+ * its plant, a glazed barrel vault down the long axis over the mall street, a dome over its court,
+ * the ways in with its name.
+ */
+export function mallBlock(k: Kit, ring: readonly P2[], ground: Ground, life: Life, o: MallSpec): void {
+  const H = o.h, ax = ringAxis(ring), run = o.run ?? 0.62;
+  facade(k, ring, ground, H, { bay: 9, seed: o.seed, stone: o.stone });
+  k.lod(0);
+  ringFill(k, ring, H + 0.01, ROOF);
+  ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, H + 1, 20);
+  const vw = Math.min(18, ax.across * 0.5);
+  if (o.vaults) for (const [a, b, w] of o.vaults) vault(k, a, b, w, H, w * 0.4, { rib: 4, glow: 0.3 });
+  else if (o.vault !== false) {
+    const L = ax.half * run;
+    vault(k, [ax.c[0] - ax.d[0] * L, ax.c[1] - ax.d[1] * L], [ax.c[0] + ax.d[0] * L, ax.c[1] + ax.d[1] * L], vw, H, vw * 0.4, { rib: 4, glow: 0.3 });
+  }
+  const dc = o.domeAt ?? ax.c;
+  if (o.dome) {
+    k.cyl(dc[0], H, dc[1], o.dome + 1, 3, STONE2, { seg: 24 });
+    latticeDome(k, dc[0], H + 3, dc[1], o.dome, o.dome * 0.6, { seg: 24, rows: 6, a: "#eef2f2", b: "#bfd0d8", glow: 0.35 });
+  }
+  for (const [x, z, a] of o.courts ?? []) k.place(x, H + 0.05, z, a, () => {
+    k.quad([-5, 0, 10], [5, 0, 10], [5, 0, -10], [-5, 0, -10], "#2f6db0");
+    k.lod(1);
+    k.box(0, 0, 0, 10, 0.02, 0.1, "#f2f2ee");
+    for (const s of [-1, 1]) { k.box(s * 5, 0, 0, 0.1, 3, 20, "#3a6f8f", { gloss: 0.8 }); k.box(0, 0, s * 10, 10, 3, 0.1, "#3a6f8f", { gloss: 0.8 }); }
+    k.lod(0);
+  });
+  if (o.green) {
+    // the vertical gardens: tall panels of green on the walls between the pilasters
+    k.lod(1);
+    const nn = edgeNormals(ring);
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (L < 12 || i % 2) continue;
+      k.place((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, faceYaw(nn[i]!), () => {
+        k.box(0, 7, 0.32, L * 0.7, H - 9, 0.3, "#4f7d3a");
+        for (let y = 8; y < H - 3; y += 3) k.box(0, y, 0.5, L * 0.7, 0.5, 0.2, "#6c9a48");
+      });
+    }
+    k.lod(0);
+  }
+  k.lod(1);
+  roofPlant(k, ring, H, Math.round(ax.half * ax.across / 260), o.seed, (u, v) => {
+    const t = (u - ax.c[0]) * ax.d[0] + (v - ax.c[1]) * ax.d[1], s = -(u - ax.c[0]) * ax.d[1] + (v - ax.c[1]) * ax.d[0];
+    if (o.vaults || o.vault === false ? false : Math.abs(s) < vw / 2 + 5 && Math.abs(t) < ax.half * run + 4) return false;
+    if (o.vaults?.some(([a, b, w]) => segDist(u, v, a, b) < w / 2 + 4)) return false;
+    if ((o.courts ?? []).some(([x, z]) => Math.hypot(u - x, v - z) < 14)) return false;
+    return Math.hypot(u - dc[0], v - dc[1]) > (o.dome ?? 0) + 6;
+  });
+  // the ways in: the ends of the long axis, then round the sides
+  const n = o.doors ?? 3;
+  for (let i = 0; i < n; i++) {
+    const a = i < 2 ? (i ? Math.PI : 0) : (i - 2 + 0.5) * Math.PI * 2 / Math.max(1, n - 2) + Math.PI / 2;
+    const tx = ax.c[0] + (ax.d[0] * Math.cos(a) - ax.d[1] * Math.sin(a)) * (ax.half + ax.across) * 2;
+    const tz = ax.c[1] + (ax.d[1] * Math.cos(a) + ax.d[0] * Math.sin(a)) * (ax.half + ax.across) * 2;
+    const e = ringNearest(ring, tx, tz);
+    if (e.len < 16) continue;
+    portal(k, life, e.p[0], e.p[1], e.n, Math.min(14, e.len - 4), Math.min(H - 4, 13), i < 3 ? o.name : null, ground);
+  }
+  k.lod(0);
+}
+
+/**
+ * A tower over its outline (world frame): glass between floor bands up to `h`, its edges in stone or
+ * metal fins, a lit crown (by the clock) and the red beacons at its corners; a mast if `mast`.
+ */
+export function ringTower(k: Kit, ring: readonly P2[], ground: Ground, h: number, o: { glass?: Col; frame?: Col; seed: number; mast?: number; podium?: number; crown?: Col; taper?: number }): void {
+  const glass = o.glass ?? "#557891", frame = o.frame ?? "#c9cfd2", rnd = rng(o.seed), floors = Math.round(h / 4);
+  const nn = edgeNormals(ring), top = offsetRing(ring, -(o.taper ?? 0));
+  k.lod(0);
+  ringWalls(k, ring, ground, 0, h * 0.9, glass, { gloss: 0.7, night: 0.12 });
+  // (the top tenth stepping in by `taper`)
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!, q = ring[(i + 1) % ring.length]!, p1 = top[i]!, q1 = top[(i + 1) % ring.length]!;
+    faceOut(k, [p[0], h * 0.9, p[1]], [q[0], h * 0.9, q[1]], [q1[0], h, q1[1]], [p1[0], h, p1[1]], [nn[i]![0], 0.3, nn[i]![1]], glass, { gloss: 0.7, crown: 0.12 });
+  }
+  ringFill(k, top, h, "#8d969b");
+  ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, h, 8, 0.4);
+  if (o.podium) { ringBand(k, ring, 0, o.podium, 2.5, "#d9d1c0"); }
+  // the crown's lights round its top, and the beacons
+  ringBand(k, top, h - 0.6, h + 0.2, 0.15, o.crown ?? "#fff0d6", { crown: 1 });
+  for (let i = 0; i < top.length; i += Math.max(1, Math.floor(top.length / 4))) k.beacon(top[i]![0], h + 0.5, top[i]![1], 2.6);
+  if (o.mast) { const a = ringAxis(ring); k.cyl(a.c[0], h, a.c[1], 0.8, o.mast, "#c9ced3", { top: 0.15, seg: 8 }); k.beacon(a.c[0], h + o.mast + 0.3, a.c[1]); }
+  else { const a = ringAxis(ring); k.beacon(a.c[0], h + 0.8, a.c[1]); }
+  k.lod(1);
+  // the floor bands, the mullions' fins, a few lit floors
+  for (let f = 1; f < floors * 0.9; f++) ringBand(k, ring, f * 4 - 0.35, f * 4, 0.08, frame);
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!, q = ring[(i + 1) % ring.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const m = Math.floor(L / 3);
+    for (let j = 1; j < m; j++) {
+      const t = j / m, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
+      if (j % 2) continue;
+      k.place(x, 0, z, faceYaw(nn[i]!), () => k.box(0, 0, 0.12, 0.25, h * 0.9, 0.3, frame));
+    }
+  }
+  for (let f = 2; f < floors * 0.9; f++) if (rnd() < 0.25) ringBand(k, ring, f * 4 + 0.4, f * 4 + 3.2, 0.05, rnd() < 0.6 ? "#fff0cf" : "#e6f0ff", { night: 0.5 }, i => rnd() < 0.5 || i < 0);
+  k.lod(0);
+}
+
+/**
+ * A tower over its own (curved) outline that steps in as it climbs, each step a lit ledge, and ends
+ * in a crown that slopes along the outline's long axis (Al Assima's sail): `tiers` are [top, inset]
+ * (the top as a share of the height, the inset in metres), the last the crown's; `fall` is how far
+ * the crown's top drops towards the outline's back end (-1 along its axis to +1 the high end).
+ */
+export function steppedTower(k: Kit, ring: readonly P2[], ground: Ground, h: number, o: { glass?: Col; frame?: Col; seed: number; tiers: [number, number][]; fall: number; high?: 1 | -1; mast?: number; lobby?: number }): void {
+  const glass = o.glass ?? "#557891", frame = o.frame ?? "#dfe4e6", rnd = rng(o.seed), ax = ringAxis(ring), hi = o.high ?? 1;
+  const along = (u: number, v: number) => ((u - ax.c[0]) * ax.d[0] + (v - ax.c[1]) * ax.d[1]) / ax.half * hi;
+  const lobby = o.lobby ?? 9;
+  let y0 = 0;
+  k.lod(0);
+  // the lobby's glass, set back under the first floor's slab
+  const base = offsetRing(ring, -1.2);
+  ringWalls(k, base, ground, 0, lobby, "#8fb1c2", { gloss: 0.8, night: 0.45 });
+  ringBand(k, ring, lobby - 0.2, lobby + 1.2, 0, "#e9ece9");
+  ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, h, 6, 1.2);
+  y0 = lobby + 1.2;
+  o.tiers.forEach(([share, inset], ti) => {
+    const r = inset ? offsetRing(ring, -inset) : ring.slice(), last = ti === o.tiers.length - 1, nn = edgeNormals(r);
+    const y1 = share * h, top = (u: number, v: number) => last ? y1 - o.fall * (1 - along(u, v)) / 2 : y1;
+    k.lod(0);
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!, q = r[(i + 1) % r.length]!;
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05) continue;
+      faceOut(k, [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], top(...q), q[1]], [p[0], top(...p), p[1]], [nn[i]![0], 0, nn[i]![1]], glass, { gloss: 0.75, night: 0.1 });
+    }
+    // the ledge (or the crown's sloping top), its lit edge, and the white frame of the step
+    const v = r.map(([x, z]) => new THREE.Vector2(x, z));
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v, [])) {
+      const A = r[a]!, B = r[b]!, C = r[c]!;
+      triOut(k, [A[0], top(...A), A[1]], [B[0], top(...B), B[1]], [C[0], top(...C), C[1]], [0, 1, 0], last ? glass : "#9aa3a8", last ? { gloss: 0.75 } : undefined);
+    }
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!, q = r[(i + 1) % r.length]!, g = offsetRing(r, 0.35), P = g[i]!, Q = g[(i + 1) % r.length]!;
+      faceOut(k, [P[0], top(...p) - 0.9, P[1]], [Q[0], top(...q) - 0.9, Q[1]], [Q[0], top(...q) + 0.3, Q[1]], [P[0], top(...p) + 0.3, P[1]], [nn[i]![0], 0, nn[i]![1]], "#ffe9c2", { crown: 1 });
+    }
+    k.lod(1);
+    // the floors' bands, the white mullion fins every other bay, a few lit floors
+    for (let y = y0 + 4.2; y < y1 - (last ? o.fall + 2 : 1); y += 4.2) ringBand(k, r, y - 0.3, y, 0.08, frame);
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!, q = r[(i + 1) % r.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.round(L / 3));
+      for (let j = 0; j < m; j += 2) {
+        const t = (j + 0.5) / m, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
+        k.place(x, 0, z, faceYaw(nn[i]!), () => k.box(0, y0, 0.15, 0.3, top(x, z) - y0, 0.35, frame, { gloss: 0.3 }));
+      }
+    }
+    for (let y = y0 + 4.6; y < y1 - (last ? o.fall + 4 : 3); y += 4.2) if (rnd() < 0.22) ringBand(k, r, y, y + 2.8, 0.04, rnd() < 0.6 ? "#fff0cf" : "#e6f0ff", { night: 0.5 }, () => rnd() < 0.55);
+    y0 = y1;
+  });
+  // the mast off the crown's high end, and the beacons
+  k.lod(0);
+  const last = offsetRing(ring, -o.tiers[o.tiers.length - 1]![1]);
+  let tip = last[0]!, best = -Infinity;
+  for (const p of last) { const a = along(...p); if (a > best) { best = a; tip = p; } }
+  const mx = ax.c[0] + (tip[0] - ax.c[0]) * 0.55, mz = ax.c[1] + (tip[1] - ax.c[1]) * 0.55, ytop = o.tiers[o.tiers.length - 1]![0] * h;
+  if (o.mast) { k.cyl(mx, ytop - 2, mz, 1.1, o.mast + 2, "#d9dee2", { top: 0.12, seg: 8 }); k.beacon(mx, ytop + o.mast + 0.3, mz); k.halo(mx, ytop - 4, mz, 26, "#ffe2b0", 0.45); }
+  for (const s of [0.15, 0.4, 0.65, 0.9]) { const p = last[Math.floor(s * last.length)]!; k.beacon(p[0], ytop - o.fall * (1 - along(...p)) / 2 + 0.5, p[1], 2.6); }
+}

@@ -1,19 +1,21 @@
 import * as THREE from "three";
-import { ENV } from "./shared";
+import { CITY_COLOUR_GLSL, ENV } from "./shared";
 import { SKY_SPOTS } from "./skySpots";
 
 /**
- * The skyline's lights after dark, in one draw: every tower's red aviation beacons, blinking
- * together (as obstruction lights are synchronised: about 40 flashes a minute), and a soft halo
- * round every lit crown, so the tops of the towers bloom against the night sky without a bloom
+ * The skyline's lights after dark, in one draw: every tower's aviation beacons, each in its own
+ * colour and its own time (a flash every second or two, or a slow breathing glow), so the far
+ * skyline twinkles, and a soft halo round every lit crown (a few shifting through the city's
+ * colours with their LED crowns), so the tops of the towers bloom against the night sky without a bloom
  * pass. Both come on with the crown lights (ENV.crown: 18:00 to 05:30), fade into the haze with
  * distance, and are hidden behind what stands in front of them.
  */
 
 const VERT = /* glsl */ `
 attribute vec3 aCol;
-attribute vec2 aSpot;
+attribute vec4 aSpot;
 uniform float uScale, uTime, uCrown;
+${CITY_COLOUR_GLSL}
 varying vec3 vCol;
 varying float vKind, vSize;
 #include <fog_pars_vertex>
@@ -29,12 +31,17 @@ void main() {
   // (pulled a little towards the eye, so its own tower's top doesn't hide its near half)
   gl_Position.z -= 0.0004 * gl_Position.w;
   float k = uCrown;
+  vec3 col = aCol;
   if (aSpot.x < 0.5) {
-    // a flash every 1.5 s, about a third of a second long, rising and falling quickly
-    float ph = fract(uTime / 1.5);
-    k *= 0.06 + 0.94 * smoothstep(0.0, 0.05, ph) * (1.0 - smoothstep(0.18, 0.3, ph));
+    float ph = fract(uTime / abs(aSpot.z) + aSpot.w);
+    // a flash, about a fifth of its period long, rising and falling quickly; or a slow breath
+    if (aSpot.z > 0.0) k *= 0.06 + 0.94 * smoothstep(0.0, 0.05, ph) * (1.0 - smoothstep(0.16, 0.28, ph));
+    else k *= 0.12 + 0.88 * pow(0.5 - 0.5 * cos(ph * 6.2831853), 1.6);
+  } else if (aSpot.x > 1.5) {
+    // (the halo of a shifting LED crown: the crown's colour, as its shader has it at the halo's height)
+    col = envCityColour(uTime * 0.035 - position.y * 0.004 + position.x * 0.0003) * dot(aCol, vec3(0.3333));
   }
-  vCol = aCol * k;
+  vCol = col * k;
   #include <fog_vertex>
 }`;
 
@@ -93,17 +100,17 @@ export class SkyLights {
 
   private rebuild(): void {
     const list = SKY_SPOTS.list, n = list.length;
-    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), spot = new Float32Array(n * 2);
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), spot = new Float32Array(n * 4);
     let beacons = 0;
     list.forEach((s, i) => {
       pos.set([s.x, s.y, s.z], i * 3);
       col.set([s.r, s.g, s.b], i * 3);
-      spot.set([s.kind, s.size], i * 2);
+      spot.set([s.kind, s.size, s.period ?? 1.5, s.phase ?? 0], i * 4);
       if (s.kind === 0) beacons++;
     });
     this.geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     this.geo.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
-    this.geo.setAttribute("aSpot", new THREE.BufferAttribute(spot, 2));
+    this.geo.setAttribute("aSpot", new THREE.BufferAttribute(spot, 4));
     this.geo.setDrawRange(0, n);
     this.stats.beacons = beacons;
     this.stats.halos = n - beacons;

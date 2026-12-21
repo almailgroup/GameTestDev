@@ -52,6 +52,8 @@ export interface Shape {
   always?: number;
   /** a tower's crown light (0 … 1): lit from 18:00 to 05:30, crisp and bright */
   crown?: number;
+  /** (with `crown`) an LED crown that shifts slowly through the city's colours (gold, white, the flag's green and red) instead of its own */
+  shift?: boolean;
   /** 0 … 1: glass, polished metal */
   gloss?: number;
   /** turn the shape about its own upright axis, radians */
@@ -417,25 +419,30 @@ export class Kit {
   }
 
   /**
-   * A red aviation beacon at (x, y, z) of the current frame: a small red lamp (lit by the clock) and,
-   * written down for the sky-lights layer, its blinking glow, `size` m round.
+   * An aviation beacon at (x, y, z) of the current frame: a small lamp (lit by the clock) and,
+   * written down for the sky-lights layer, its glow, `size` m round. Each beacon has a colour of its
+   * own from the skyline's palette and a rhythm and a phase of its own (flashing or slowly breathing),
+   * picked by where it stands, so the far skyline twinkles and a beacon is the same on every visit.
    */
   beacon(x: number, y: number, z: number, size = 3.2): void {
-    this.box(x, y - 0.35, z, 0.7, 0.7, 0.7, "#ff3a26", { crown: 1 });
+    const w = this.toWorld(x, y, z), h = beaconHash(w.x, w.y, w.z), [col, r, g, b] = beaconColour(h);
+    this.box(x, y - 0.35, z, 0.7, 0.7, 0.7, col, { crown: 1 });
     if (!this.planting) return;
-    const w = this.toWorld(x, y, z);
-    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 0, size: size * this.f.k, r: 1, g: 0.12, b: 0.06, owner: this.group });
+    // (a third breathe slowly, 2.4 … 4.4 s; the rest flash, every 0.9 … 2.3 s)
+    const u = (h >>> 8 & 255) / 255, slow = (h >>> 16 & 255) < 86, period = slow ? 2.4 + 2 * u : 0.9 + 1.4 * u;
+    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 0, size: size * this.f.k, r, g, b, owner: this.group, period: slow ? -period : period, phase: (h >>> 24) / 255 });
   }
 
   /**
    * A soft glow round a lit crown at (x, y, z) of the current frame, `size` m round, in a colour
-   * (drawn by the sky-lights layer after dark, a halo that bloom would give, at no cost of a pass).
+   * (drawn by the sky-lights layer after dark, a halo that bloom would give, at no cost of a pass);
+   * `shift`: it shifts slowly through the city's colours, with an LED crown (`Shape.shift`) under it.
    */
-  halo(x: number, y: number, z: number, size: number, color: Col, k = 1): void {
+  halo(x: number, y: number, z: number, size: number, color: Col, k = 1, shift = false): void {
     if (!this.planting) return;
     const w = this.toWorld(x, y, z);
     _c.set(color);
-    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 1, size: size * this.f.k, r: _c.r * k, g: _c.g * k, b: _c.b * k, owner: this.group });
+    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: shift ? 2 : 1, size: size * this.f.k, r: _c.r * k, g: _c.g * k, b: _c.b * k, owner: this.group });
   }
 
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */
@@ -474,7 +481,7 @@ export class Kit {
     // (a crown light goes in a mesh of its own: its material lights by the clock)
     if (o?.crown) { this.cur = this.crownB ??= this.bucket("c"); this.fxG = 0.5 * Math.min(1, o.crown); }
     else { this.cur = this.main; this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0; }
-    this.fxS = o?.gloss ?? 0;
+    this.fxS = o?.crown ? (o.shift ? 1 : Math.min(o.gloss ?? 0, 0.98)) : o?.gloss ?? 0;
   }
 
   /** a corner, in the current frame, into bucket `b` */
@@ -797,4 +804,24 @@ export class Kit {
 export function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** a beacon's own number, from where it stands (to a tenth of a metre): its colour, rhythm and phase */
+function beaconHash(x: number, y: number, z: number): number {
+  let h = Math.imul(Math.round(x * 10), 0x9e3779b1) ^ Math.imul(Math.round(y * 10), 0x85ebca77) ^ Math.imul(Math.round(z * 10), 0xc2b2ae3d);
+  h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39);
+  return (h ^ h >>> 15) >>> 0;
+}
+
+/**
+ * The skyline's beacon colours, and how often each comes up (of 100): the aviation red most, then
+ * warm gold and white, the flag's green, a soft blue and a violet, all bright enough to read far off.
+ */
+const BEACON_PALETTE: [Col, number][] = [["#ff3a26", 28], ["#ffc04d", 20], ["#fff4e2", 18], ["#3ee07f", 16], ["#86b8ff", 10], ["#bb8cff", 8]];
+const BEACON_LINEAR = BEACON_PALETTE.map(([c, n]) => { const k = new THREE.Color(c); return [c, k.r, k.g, k.b, n] as const; });
+function beaconColour(h: number): [Col, number, number, number] {
+  let t = h % 100;
+  for (const [c, r, g, b, n] of BEACON_LINEAR) { if (t < n) return [c, r, g, b]; t -= n; }
+  const [c, r, g, b] = BEACON_LINEAR[0]!;
+  return [c, r, g, b];
 }

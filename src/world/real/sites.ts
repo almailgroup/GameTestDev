@@ -99,7 +99,7 @@ export const SITE_DEFS: SiteDef[] = [
   // ---- the skyline: the towers of Sharq, Mirqab and Qibla (kit/lib/skyline) -------------------------
   tower("nbk", "NBK Tower", 29.37788, 47.99187, 300, 36),
   tower("arraya", "Arraya Tower", 29.37649, 47.99047, 300, 31),
-  tower("assima", "Al Assima Tower", 29.37367, 47.98686, 302, 70, 40),
+  // (Al Assima Tower is drawn over its own outline, with Assima Mall: sitesCity.ts)
   tower("kipco", "KIPCO Tower", 29.3759, 47.98689, 240, 42, 28),
   tower("crystal", "Crystal Tower", 29.37677, 47.97757, 240, 28),
   tower("cbk", "Central Bank of Kuwait", 29.37963, 47.97824, 230, 52, 40, 2, -16),

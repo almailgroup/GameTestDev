@@ -218,8 +218,11 @@ export function kuwaitTowers(k: Kit): void {
   k.beacon(0, H + 0.4, 0);
   k.beacon(0, Y2 + 14, 1.4, 2.6);
   k.solid(0, 0, 11, 11, 0, Y1);
-  k.halo(0, Y1, 0, R1 * 4.2, "#7fc0e0", 0.5);
-  k.halo(0, Y2, 0, R2 * 4.2, "#9fd0ec", 0.5);
+  // (after dark the spheres glow in the city's colours, shifting slowly, floodlit warm from below)
+  k.halo(0, Y1, 0, R1 * 4.2, "#7fc0e0", 0.55, true);
+  k.halo(0, Y2, 0, R2 * 4.2, "#9fd0ec", 0.55, true);
+  k.halo(0, Y1 - R1 * 0.85, 0, R1 * 2.6, "#ffcf8a", 0.4);
+  k.halo(0, Y2 - R2 * 0.85, 0, R2 * 2.6, "#ffcf8a", 0.35);
 
   // the water tower
   stack(k, -38, 0, 14, [[0, 6.4, shaft, fl], [8, 4.4, shaft, fl], [YW - RW * 0.9, 3.4]], 10);
@@ -227,7 +230,8 @@ export function kuwaitTowers(k: Kit): void {
   mosaicBall(k, -38, YW, 14, RW, 24, 12, rnd);
   k.solid(-38, 14, 9.5, 9.5, 0, YW);
   k.beacon(-38, HW + 0.4, 14);
-  k.halo(-38, YW, 14, RW * 4.2, "#7fc0e0", 0.45);
+  k.halo(-38, YW, 14, RW * 4.2, "#7fc0e0", 0.5, true);
+  k.halo(-38, YW - RW * 0.85, 14, RW * 2.6, "#ffcf8a", 0.35);
 
   // the needle that floodlights the other two
   stack(k, 22, 0, 30, [[0, 4.4, shaft, fl], [6, 3.2, shaft, fl], [HN * 0.55, 1.9, shaft, fl], [HN, 0.2]], 8);
@@ -239,8 +243,9 @@ export function kuwaitTowers(k: Kit): void {
   mosaicBall(k, 0, Y2, 0, R2 + 0.1, 40, 20, rnd, [10, 11]);
   mosaicBall(k, -38, YW, 14, RW + 0.12, 56, 28, rnd);
   // (after dark a ring of light round each sphere's waist: the restaurant's and the viewing deck's)
-  stack(k, 0, Y1 + 0.6, 0, [[0, R1 + 0.45, "#d8f0ff", { crown: 0.9 }], [0.5, R1 + 0.45]], 24);
-  stack(k, 0, Y2 + 0.4, 0, [[0, R2 + 0.4, "#d8f0ff", { crown: 0.9 }], [0.4, R2 + 0.4]], 20);
+  stack(k, 0, Y1 + 0.6, 0, [[0, R1 + 0.45, "#d8f0ff", { crown: 0.9, shift: true }], [0.5, R1 + 0.45]], 24);
+  stack(k, 0, Y2 + 0.4, 0, [[0, R2 + 0.4, "#d8f0ff", { crown: 0.9, shift: true }], [0.4, R2 + 0.4]], 20);
+  stack(k, -38, YW + 0.6, 14, [[0, RW + 0.45, "#d8f0ff", { crown: 0.9, shift: true }], [0.5, RW + 0.45]], 24);
   for (const [h, r] of [[20, 2.75], [31, 2.3], [41, 1.9]] as const) stack(k, 22, h, 30, [[0, r, "#8d9296"], [0.05, r + 1.3, LAMP, { night: 1 }], [0.9, r + 1.3, "#8d9296"], [0.95, r]], 8);
   // the plaza's steps, the entrance pavilion, paths and palms
   stack(k, 0, 0, 0, [[0, 55, "#cfc5ad"], [0.17, 55]], 20);
@@ -288,9 +293,9 @@ export function liberationTower(k: Kit): void {
   for (let i = 0; i < 4; i++) { const c = Math.cos(i * TAU / 4 + 0.4), s2 = Math.sin(i * TAU / 4 + 0.4); k.beacon(c * 13, P0 + 3.1, s2 * 13, 2.6); }
   k.beacon(0, P0 + 52, 1.35, 2.6);
   // (the drum lights by the clock: a band of amber and a cool ring round the saucer's rim)
-  stack(k, 0, 0, 0, [[P0 + 0.6, 13.3, "#dff1ff", { crown: 1 }], [P0 + 1.3, 13.3]], 16);
+  stack(k, 0, 0, 0, [[P0 + 0.6, 13.3, "#dff1ff", { crown: 1, shift: true }], [P0 + 1.3, 13.3]], 16);
   stack(k, 0, 0, 0, [[P0 + 14.2, 9.06, "#ffd59a", { crown: 0.85 }], [P0 + 14.9, 9.06]], 16);
-  k.halo(0, P0 + 9, 0, 46, "#a9d4ff", 0.5);
+  k.halo(0, P0 + 9, 0, 46, "#a9d4ff", 0.55, true);
   k.halo(0, P0 + 24, 0, 14, "#ffd38a", 0.55);
   roundSolid(k, 0, 0, 22, 0, 7);
   roundSolid(k, 0, 0, 14, 7, 14);
@@ -416,7 +421,7 @@ export function alHamra(k: Kit): void {
   rim.push(hi - E);
   for (let i = 0; i < rim.length - 1; i++) {
     const a = sq(R + 0.2, rim[i]!, N), b = sq(R + 0.2, rim[i + 1]!, N);
-    k.beam(a[0], a[1] + 0.2, a[2], b[0], b[1] + 0.2, b[2], 0.45, "#eef6ff", { crown: 1 });
+    k.beam(a[0], a[1] + 0.2, a[2], b[0], b[1] + 0.2, b[2], 0.45, "#eef6ff", { crown: 1, shift: true });
   }
   for (const [ang, j] of [[lo + E, 0], [hi - E, 0], [lo, 1], [hi, 1]] as const) {
     for (let i = N - 6; i < N; i++) {
@@ -429,7 +434,7 @@ export function alHamra(k: Kit): void {
   k.beacon(peak[0], peak[1] + 0.4, peak[2]);
   const back = sq(R, hi, N);
   k.beacon(back[0], back[1] + 0.4, back[2], 2.6);
-  k.halo(0, H - 14, R * 0.5, 44, "#d8e8ff", 0.5);
+  k.halo(0, H - 14, R * 0.5, 44, "#d8e8ff", 0.55, true);
   // the podium
   const pw = 54, pd = 30, px = 8, pz = -R - pd / 2 + 4;
   k.box(px, 0, pz, pw, 12, pd, "#e3dac4");

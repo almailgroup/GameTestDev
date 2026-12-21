@@ -240,11 +240,11 @@ export function arrayaTower(k: Kit): void {
   // the angled crown: a pyramid of glass, lit from within after dark, under the spire
   const cy = top + 8, cr = 9.5;
   const base = at(cy, chamfer(cr * 2, cr * 2, 3)), apex = at(cy + 14, chamfer(4, 4, 0.8));
-  loft(k, [base, apex], i => [i % 2 ? marble : "#9fc6d8", { gloss: 0.7, crown: i % 2 ? 0.12 : 0.36 }], { cap: "#c9ced3" });
+  loft(k, [base, apex], i => [i % 2 ? marble : "#9fc6d8", i % 2 ? { gloss: 0.7, crown: 0.12 } : { crown: 0.36, shift: true }], { cap: "#c9ced3" });
   for (let i = 0; i < 8; i++) led(k, base[i]!, apex[i]!, 0.35);
   spire(k, 0, 0, cy + 14, H, 1.3);
   k.beacon(0, cy + 14.5, 2.2);
-  k.halo(0, cy + 6, 0, 22, "#cfe6ff", 0.6);
+  k.halo(0, cy + 6, 0, 22, "#cfe6ff", 0.6, true);
   k.lod(1);
   for (let y = 8; y < top; y += 7.5) band(k, at(y, chamfer(y < 118 ? 27 : 23, y < 118 ? 27 : 23, y < 118 ? 4.5 : 4)), 0.5, "#a4b3b9", undefined, 0.05);
 }

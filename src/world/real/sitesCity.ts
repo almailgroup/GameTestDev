@@ -27,6 +27,22 @@ export const MARINA_BASIN: P2 = [8580, 3370];
 /** the basin's finger pontoons (shore.bin's piers there, from OpenStreetMap), root to tip, world x, z: the yachts lie off them */
 export const MARINA_FINGERS: [P2, P2][] = [[[8637, 3323], [8626, 3376]], [[8594, 3315], [8578, 3389]], [[8550, 3306], [8534, 3388]], [[8500, 3294], [8478, 3396]], [[8437, 3282], [8428, 3338]]];
 
+/** 360 Mall, South Surra (OpenStreetMap's outline of it, there tagged as its car park), and its extension to the east */
+export const MALL360_RING: P2[] = [[1578, 11708], [1603, 11719], [1632, 11723], [1660, 11718], [1685, 11705], [1706, 11686], [1720, 11661], [1727, 11634], [1725, 11606], [1715, 11579], [1721, 11554], [1723, 11555], [1726, 11534], [1691, 11529], [1691, 11533], [1618, 11522], [1617, 11532], [1601, 11530], [1603, 11520], [1598, 11520], [1596, 11531], [1594, 11530], [1576, 11626], [1555, 11622], [1549, 11669], [1585, 11679]];
+export const MALL360X_RING: P2[] = [[1915, 11622], [1930, 11598], [1959, 11568], [1993, 11552], [2034, 11549], [2254, 11551], [2248, 11681], [2244, 11683], [2247, 11709], [2246, 11719], [2242, 11730], [2239, 11734], [2228, 11743], [2228, 11746], [2217, 11750], [2206, 11749], [2201, 11747], [2195, 11742], [2198, 11739], [2194, 11734], [2191, 11712], [2194, 11696], [2199, 11688], [2205, 11683], [2209, 11677], [2208, 11664], [2194, 11659], [2168, 11653], [2145, 11651], [2131, 11653], [2115, 11658], [2104, 11664], [2084, 11679], [2079, 11687], [2075, 11703], [2071, 11716], [2059, 11731], [2030, 11750], [1993, 11751], [1970, 11747], [1935, 11721], [1917, 11693], [1911, 11667], [1911, 11643]];
+/** Al Assima Tower, Qibla: its slender curved plan (OpenStreetMap's outline, way 1281193542, its corners rounded) */
+export const ASSIMA_TOWER_RING: P2[] = [[1020.6, -93.5], [1028.5, -94.4], [1034.8, -95.1], [1039.5, -95.5], [1042.7, -95.6], [1044.2, -95.6], [1047.0, -95.1], [1049.3, -94.2], [1051.9, -92.4], [1053.5, -91.2], [1055.3, -89.7], [1058.3, -86.9], [1062.5, -82.9], [1067.9, -77.6], [1074.6, -71.1], [1079.5, -65.9], [1082.5, -62.1], [1083.8, -59.7], [1081.4, -57.3], [1078.4, -55.5], [1074.0, -53.5], [1068.5, -51.0], [1063.9, -49.2], [1060.4, -47.9], [1058.0, -47.1], [1055.2, -46.9], [1052.2, -47.6], [1050.7, -48.3], [1047.8, -50.7], [1043.5, -54.9], [1037.9, -60.8], [1030.9, -68.5], [1025.0, -74.8], [1020.0, -79.6], [1016.2, -83.1], [1013.4, -85.1], [1011.2, -86.9], [1009.6, -88.3], [1008.6, -89.5], [1007.9, -91.0], [1010.5, -92.2], [1014.6, -92.8]];
+/** Assima Mall, Qibla (OpenStreetMap's outline), its glazed street winding through it */
+export const ASSIMA_MALL_RING: P2[] = [[1014, -113], [964, -136], [967, -144], [1025, -191], [1050, -200], [1063, -199], [1073, -194], [1111, -163], [1118, -161], [1123, -163], [1128, -166], [1150, -201], [1157, -207], [1160, -208], [1210, -194], [1196, -93], [1192, -72], [1190, -65], [1187, -62], [1178, -57], [1165, -52], [1151, -48], [1146, -47], [1140, -49], [1037, -127], [1029, -123]];
+export const ASSIMA_STREET: P2[] = [[985, -140], [1030, -168], [1070, -170], [1105, -145], [1135, -130], [1168, -118], [1185, -95]];
+/** Al Fanar and The Cube, Salmiya; Kuwait Magic Mall, Abu Halifa; Boursa Kuwait, Sharq (OpenStreetMap's outlines; Al Fanar's east wall a few metres in, off the lane beside it) */
+export const FANAR_RING: P2[] = [[9466, 3480], [9581, 3444], [9606, 3518], [9489, 3562], [9461, 3487]];
+export const CUBE_RING: P2[] = [[9788, 3214], [9857, 3189], [9891, 3284], [9783, 3322], [9766, 3270], [9802, 3257]];
+export const MAGIC_RING: P2[] = [[15153, 26306], [15236, 26290], [15252, 26378], [15225, 26384], [15246, 26491], [15192, 26502]];
+export const BOURSA_RING: P2[] = [[-17, -598], [9, -617], [62, -549], [16, -514], [-21, -560]];
+/** Al Arabiya Tower, Sharq (OpenStreetMap's outline: 150 m) */
+export const ARABIYA_RING: P2[] = [[948, -953], [959, -932], [975, -942], [975, -956], [966, -957]];
+
 /** a site drawn over its outline (world x, z): at the outline's middle, unturned, its footprint the outline's box */
 function ringSite(d: Omit<SiteDef, "lat" | "lon" | "rot" | "foot" | "poly" | "scale">, ring: readonly P2[]): SiteDef {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -48,4 +64,13 @@ export const CITY_SITES: SiteDef[] = [
   ringSite({ id: "marina-mall", name: "Marina Mall", height: 34, build: "marinaMall", kind: "landmark" }, MARINA_MALL_RING),
   // (its bridge reaches over the Gulf Road to the mall)
   ringSite({ id: "marina-crescent", name: "Marina Crescent", height: 14, build: "marinaCrescent", kind: "landmark", reach: 130, listed: false }, CRESCENT_RING),
+  ringSite({ id: "mall360", name: "360 Mall", height: 36, build: "mall360", kind: "landmark" }, MALL360_RING),
+  ringSite({ id: "mall360x", name: "360 Mall (extension)", height: 42, build: "mall360x", kind: "landmark", listed: false }, MALL360X_RING),
+  ringSite({ id: "assima", name: "Al Assima Tower", height: 302, build: "assima", kind: "tower" }, ASSIMA_TOWER_RING),
+  ringSite({ id: "assima-mall", name: "Assima Mall", height: 45, build: "assimaMall", kind: "landmark" }, ASSIMA_MALL_RING),
+  ringSite({ id: "fanar", name: "Al Fanar Mall", height: 26, build: "fanar", kind: "landmark" }, FANAR_RING),
+  ringSite({ id: "cube", name: "The Cube Mall", height: 24, build: "cube", kind: "landmark" }, CUBE_RING),
+  ringSite({ id: "magic", name: "Kuwait Magic Mall", height: 22, build: "magic", kind: "landmark" }, MAGIC_RING),
+  ringSite({ id: "boursa", name: "Boursa Kuwait", height: 40, build: "boursa", kind: "landmark" }, BOURSA_RING),
+  ringSite({ id: "arabiya", name: "Al Arabiya Tower", height: 150, build: "arabiya", kind: "tower" }, ARABIYA_RING),
 ];

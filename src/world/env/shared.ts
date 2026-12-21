@@ -34,6 +34,16 @@ export const ENV = {
   skyColor: { value: new THREE.Color("#4f86c6") },
 };
 
+/** the same as the shaders' envCityColour (the sky-lights layer's shifting halos use it) */
+export const CITY_COLOUR_GLSL = /* glsl */ `
+  vec3 envCityColour(float t) {
+    float f = fract(t) * 5.0, i = floor(f), u = smoothstep(0.55, 1.0, fract(f));
+    vec3 c0 = vec3(1.0, 0.56, 0.12), c1 = vec3(0.95, 0.9, 0.82), c2 = vec3(0.05, 0.75, 0.25), c3 = vec3(0.95, 0.9, 0.82), c4 = vec3(1.0, 0.1, 0.06);
+    vec3 a = i < 0.5 ? c0 : i < 1.5 ? c1 : i < 2.5 ? c2 : i < 3.5 ? c3 : c4;
+    vec3 b = i < 0.5 ? c1 : i < 1.5 ? c2 : i < 2.5 ? c3 : i < 3.5 ? c4 : c0;
+    return mix(a, b, u);
+  }`;
+
 const PARS = /* glsl */ `
   uniform float uEnvNight, uEnvCrown, uEnvTime, uEnvWet, uEnvHeat;
   uniform vec3 uEnvDust;
@@ -47,7 +57,8 @@ const PARS = /* glsl */ `
     float c = texture2D(uWeatherTex, uv).r;
     float cover = smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, c);
     return 1.0 - uCloudShadow.z * cover;
-  }`;
+  }
+  /** the city's lights, for the LED crowns that shift: warm gold, white, the flag's green, white, red, round again; t in cycles */${CITY_COLOUR_GLSL}`;
 
 export interface LitOptions {
   /** the Kit's per-vertex glow and gloss (attribute aFx) */
@@ -101,10 +112,13 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
     if (o.kit && o.crown) {
       // (a crown's LED strips: lit by the clock, at full strength straight away, a touch over white so they read through the haze)
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, vFx.y);")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, min(vFx.y, 0.98));")
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
           { float eg = vFx.x <= 0.502 ? vFx.x * 2.0 * uEnvCrown : (vFx.x - 0.5) * 2.0;
-            totalEmissiveRadiance += diffuseColor.rgb * eg * 3.4; }`);
+            vec3 ec = diffuseColor.rgb;
+            // (a gloss of 1 is a shifting LED crown: through the city's colours, slowly, a wave rising up it)
+            if (vFx.y > 0.99) ec = envCityColour(uEnvTime * 0.035 - vEnvWP.y * 0.004 + vEnvWP.x * 0.0003);
+            totalEmissiveRadiance += ec * eg * 3.4; }`);
     } else if (o.kit) {
       sh.fragmentShader = sh.fragmentShader
         // gloss: glass and polished metal (the vertex says how much)
