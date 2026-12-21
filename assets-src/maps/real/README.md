@@ -1,7 +1,9 @@
 # Real-size Kuwait: source data
 
 All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open Database License
-(ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/).
+(ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/), except `housing.json`: a small table written by
+hand, which suburbs of Kuwait have investment land (blocks of flats) and what the suburbs that aren't homes
+are, each line with the page it was looked up on.
 
 | File | What it is | Where it came from |
 |---|---|---|
@@ -12,6 +14,7 @@ All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open
 | `osm-buildings.json.gz` | all 184,112 building outlines (`building=*` ways, with their tags and geometry) | Overpass API, same bbox and date |
 | `osm-places.json.gz` | city, town, suburb, village and island names (nodes) | Overpass API, same bbox and date |
 | `osm-labels.json.gz` | every `place=*` node, way and relation (with their tags, the ways' centres and the bounds; the query is `QUERY` in `tools/kuwait/build_map.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
+| `osm-blocks.json.gz` | the suburbs' and their numbered blocks' outlines (189 suburbs and districts, `admin_level=6`, and 865 blocks, most of them `admin_level=7`: relations with their names, land use and ways; the query is `QUERY` in `tools/kuwait/housing.py`, `--fetch` downloads it again) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 | `osm-shore.json.gz` | what makes the shore: `man_made=breakwater/groyne/pier/quay/jetty/dyke/seawall`, seawalls tagged on walls, `natural=beach/sand/shoal/reef/bare_rock`, tidal flats, `landuse=port/harbour`, `industrial=port`, `leisure=marina/slipway/beach_resort`, `waterway=dock`, `harbour=*` (ways and relations, with geometry; the query is `QUERY` in `tools/kuwait/build_coast.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 | `osm-busstations.json.gz` | `amenity=bus_station` (nodes and ways, with geometry): the city's bus station in Mirqab is way 543577198 | Overpass API (the overpass.kumi.systems mirror), same bbox, 2026-12-21 |
 | `osm-infra.json.gz` | the outskirts' infrastructure: power lines, cables and their towers, poles and portals, substations, power plants and generators, pipelines, petroleum wells, storage tanks, flares and chimneys, industrial and oil-field land use, the border posts' barriers (30,048 nodes, ways and relations, with geometry; the queries are `QUERIES` in `tools/kuwait/build_infra.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |

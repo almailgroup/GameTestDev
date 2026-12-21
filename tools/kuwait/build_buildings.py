@@ -1,6 +1,7 @@
 """Real-size Kuwait: every building, as the 1 km tiles the game streams (beside the street tiles).
 
-    python3 -I tools/kuwait/build_buildings.py            (about 10 minutes on 4 cores; numpy and Pillow)
+    python3 -I tools/kuwait/build_buildings.py            (20 to 30 minutes with 2 processes, --jobs 4 with 4;
+                                                          under 2 GB; numpy and Pillow)
     python3 -I tools/kuwait/build_buildings.py --tiles 5_3,9_4   (just those tiles' 3 x 3 neighbourhoods: a quick look)
 
 In: the street tiles (public/assets/real/tiles/, build_streets.py) and, from assets-src/maps/real/
@@ -15,7 +16,11 @@ and cropped to Kuwait there (kuwait.npy, ~550 MB); and Impact Observatory's 2024
 10m Annual Land Use Land Cover", Impact Observatory, Microsoft and Esri, CC BY 4.0), for the suburbs
 built since 2021: its two UTM zones' files (~300 MB, LC_URL) downloaded beside it the first time and
 resampled onto WorldCover's grid (lulc2024.npy; read by the small TIFF reader here, Pillow decoding the
-tiles). Nothing of either is shipped, only where generated lots went.
+tiles). Nothing of either is shipped, only where generated lots went. Villas or flats, and the heights:
+housing.py (its header has the evidence), from osm-blocks.json.gz (the suburbs' and their blocks' outlines),
+housing.json (which suburbs have investment land, with the sources) and GHS-BUILT-H R2023A (JRC, CC BY 4.0,
+8 MB); and GHS-BUILT-S R2023A (JRC, CC BY 4.0, 180 MB: ROOFS_URL), where there's a roof: both downloaded
+the first time into assets-src/maps/.cache/ghsl/.
 
 Out (public/assets/real/buildings/):
   {i}_{j}.bin    the buildings of tile (i, j) (every building is in the tile its outline's centroid is
@@ -28,7 +33,10 @@ What's in a tile:
     its pavement, as the street builder lays them: STYLE below, from src/world/real/streets/style.ts, plus
     SAFE) and of the buildings already kept. An outline that isn't is shrunk about its centroid (to no less
     than SHRINK of its size) until it is, or dropped. Kind from the tags (KIND_OF), storeys from
-    building:levels or height, else by kind and place. A house gets a walled yard: its outline's
+    building:levels or height, else from the height of the buildings round it in GHS-BUILT-H and its own
+    size (housing.storeys, office_levels, villa_levels). A home (building=house, apartments, yes …) is a
+    villa or a block of flats by its street block, not by its tag (kind_at): OSM's were tagged a suburb
+    at a time. A house gets a walled yard: its outline's
     bounding rectangle grown out to the pavement (at most YARD_FRONT) and to half way to the next
     house (at most YARD_SIDE), the gate on the side nearest a street.
   - Mapped places with no building in them (mosques, schools, hospitals, fuel stations, malls,
@@ -47,13 +55,15 @@ What's in a tile:
     ground in what was neither a town nor farmland in 2021): at least BUILT_MIN of its pixels built-up,
     at most BARE_MAX bare, and at most BARE_NEAR bare in BARE_GROW round it (the city's vacant plots and sand lots read built-up at 10 m
     where they're small, and border bare ground where they're not); a farm's, built-up or green. The
-    zone: the mapped land use (residential, commercial, industrial, farmland), else the suburb's own
-    character (STYLE_OF: villas, Hawalli-style apartment blocks, the city's offices, industry, farms),
+    zone: the mapped land use (commercial, industrial, farmland), else the street block's own (housing.py:
+    villas or flats, or what its suburb is: the city's offices, industry, farms, livestock pens, nothing),
     else villas where there's a town (streets dense enough, a suburb near), else, where WorldCover has
     the ground round the street built on (BUILT_TOWN), what the mapped buildings round it mostly are,
-    else nothing (the desert). The service lanes front lots only in the industrial areas and on the
+    else nothing (the desert). A block of flats is generated only where GHS-BUILT-S has roofs (ROOFS_FLATS):
+    OSM has nearly all of them, and most of the gaps between them are car parks and sand. The service lanes front lots only in the industrial areas and on the
     farms (LANE_ZONES), after every street; elsewhere they're car parks' aisles, schools' and malls'
-    drives and back alleys.
+    drives and back alleys. Flats stand open, a row of cars in front, shops below on the shop streets;
+    villas in walled plots.
   - Each residential block group (an area ringed by collector roads, at most GROUP m across) gets a
     neighbourhood mosque (two lots), a pocket park and a corner baqala unless it has them; each suburb a
     co-op (Al-Jamiya: a few lots on one street) unless OSM maps a supermarket there. Villas: some a
@@ -77,6 +87,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_streets as bs  # noqa: E402  (the street tiles' reader and the projection)
+import housing  # noqa: E402  (villas or flats, street block by street block)
 
 ROOT = bs.ROOT
 SRC = bs.SRC
@@ -111,6 +122,7 @@ FRONTS = {"residential", "living_street", "unclassified", "tertiary", "secondary
 DUAL = {"tertiary", "secondary", "primary", "trunk", "motorway"}
 # primary roads front lots only in these zones
 PRIMARY_ZONES = {"apartment", "city", "industrial", "commercial"}
+JOBS = 2            # processes at once (--jobs N: 4 on a machine with nothing else to do)
 
 # zones: lot frontage (min, max), depth (min, max), m
 LOTS = {
@@ -120,6 +132,7 @@ LOTS = {
     "city": ((22.0, 40.0), (22.0, 40.0)),
     "industrial": ((28.0, 50.0), (30.0, 60.0)),
     "farm": ((70.0, 120.0), (70.0, 120.0)),
+    "pens": ((24.0, 32.0), (26.0, 36.0)),
 }
 
 # the kinds (the files' numbers: the same list is in src/world/real/blocks.ts)
@@ -161,21 +174,20 @@ RESERVED = {"military", "construction", "brownfield", "landfill", "quarry", "wat
             "grass", "forest", "pitch", "stadium", "school", "hospital", "mosque", "fuel", "mall", "supermarket",
             "parking", "market", "worship"}
 
-# the suburbs' character where no land use says (by the place's English name)
-STYLE_OF = {
-    "apartment": ["Hawally", "Salmiya", "Maidan Hawalli", "Farwaniya", "Khaitan", "Jileeb Al-Shiyukh", "Abbasiya",
-                  "Mahboula", "Fahaheel", "Mangaf", "Abu Halifa", "Bnaid Al Qar", "Dasman", "Riqqa", "Sabahiya",
-                  "Al-Fintas", "Hadiya"],
-    "city": ["Kuwait City", "Qibla", "Mirqab", "Sharq"],
-    "industrial": ["Shuwaikh Industrial", "Rai", "Industrial Sulaibiya", "Ardhiya"],
-    "farm": ["Sulaibiya Agricultural", "Al-Wafra", "Al Wafrah", "Abdali"],
-    "none": ["Shuwaikh Educational", "Shuwaikh Medical", "Southern Island"],
-}
 TOWN_DENSITY = 4.5   # km of residential street a km² (3 x 3 tiles) that makes a town, where no suburb's near
-SUBURB_NEAR = 3000.0  # m: a suburb's centre this close says the place's character
+SUBURB_NEAR = 3000.0  # m: a suburb's centre this close makes a place a suburb's (its homes villas)
 
-# storeys by zone (min, max) for generated buildings
-LEVELS = {"villa": (2, 3), "apartment": (6, 12), "commercial": (4, 9), "city": (6, 18), "industrial": (1, 1)}
+# storeys by zone (min, max) for offices and shops where no raster has their height (offices_levels)
+LEVELS = {"commercial": (2, 5), "city": (4, 10)}
+OFFICE_STOREY = 3.8   # m: an office's or a shop's storey
+
+# GHS-BUILT-S R2023A (JRC, CC BY 4.0): how much of each 10 m pixel is under a roof, 2018 (0..100 m2). A block of flats
+# is generated only where it has roofs (ROOFS_FLATS at least, the mean over the lot): OSM has nearly all
+# of Kuwait's 13,170, and the gaps between them are car parks and sand
+ROOFS_URL = ("https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL/GHS_BUILT_S_GLOBE_R2023A/"
+             "GHS_BUILT_S_E2018_GLOBE_R2023A_54009_10/V1-0/tiles/"
+             "GHS_BUILT_S_E2018_GLOBE_R2023A_54009_10_V1_0_R6_C23.zip")
+ROOFS_FLATS = 42.0
 
 # ESA WorldCover 2021 v200 (10 m land cover from Sentinel-1 and -2, CC BY 4.0): "© ESA WorldCover
 # project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
@@ -219,7 +231,7 @@ LANE_SIDE = 0.6
 LANE_RANK = 99      # (after every street: the streets' lots come first)
 # the zones where a lane fronts lots (the yards and sheds of the industrial areas' back lanes, the farms'
 # tracks): in the towns a lane is a car park's aisle, a school's or a mall's drive, a back alley
-LANE_ZONES = {"industrial", "farm"}
+LANE_ZONES = {"industrial", "farm", "pens"}
 LANE_MIN = 40.0     # m: a lane shorter than this fronts nothing
 
 # sizes from the neighbours: a generated house is sized like the mapped houses round it (the tile and its
@@ -452,11 +464,7 @@ def load_places():
             continue
         x, z = bs.world([e["lon"]], [e["lat"]])
         name = t.get("name:en") or t.get("name") or ""
-        style = "villa"
-        for s, names in STYLE_OF.items():
-            if name in names:
-                style = s
-        out.append({"name": name, "x": float(x[0]), "z": float(z[0]), "style": style, "place": t["place"]})
+        out.append({"name": name, "x": float(x[0]), "z": float(z[0]), "place": t["place"]})
     return out
 
 
@@ -483,9 +491,8 @@ def worldcover():
     if os.path.exists(path):
         return np.load(path, mmap_mode="r")
     import urllib.request
-    Image.MAX_IMAGE_PIXELS = None
     H, W = round((WC_N - WC_S) * WC_PX), round((WC_E - WC_W) * WC_PX)
-    out = np.zeros((H, W), np.uint8)
+    out = np.lib.format.open_memmap(path + ".tmp.npy", mode="w+", dtype=np.uint8, shape=(H, W))
     for name in WC_TILES:
         lat, lon = int(name[1:3]), int(name[4:7])
         f = os.path.join(WC_CACHE, f"ESA_WorldCover_10m_2021_v200_{name}_Map.tif")
@@ -498,14 +505,29 @@ def worldcover():
                         break
                     o.write(b)
             os.replace(f + ".tmp", f)
-        a = np.asarray(Image.open(f))          # 3 x 3 degrees, row 0 at lat + 3, column 0 at lon
+        # (3 x 3 degrees, row 0 at lat + 3, column 0 at lon: only the picture's own tiles over the crop decoded)
         r0, c0 = round((lat + 3 - WC_N) * WC_PX), round((WC_W - lon) * WC_PX)
-        rs, re_ = max(0, -r0), min(H, a.shape[0] - r0)
-        cs, ce = max(0, -c0), min(W, a.shape[1] - c0)
-        if rs < re_ and cs < ce:
-            out[rs:re_, cs:ce] = a[rs + r0:re_ + r0, cs + c0:ce + c0]
-        del a
-    np.save(path + ".tmp.npy", out)
+        with open(f, "rb") as fh:
+            get = _tiff_tags(fh)
+            iw, ih, tw, th, comp = (get(k)[0] for k in (256, 257, 322, 323, 259))
+            try:
+                pred = get(317)[0]
+            except KeyError:
+                pred = 1
+            offs, cnts = get(324), get(325)
+            ntx = (iw + tw - 1) // tw
+            for tr in range(max(0, r0) // th, (min(ih, r0 + H) + th - 1) // th):
+                for tc in range(max(0, c0) // tw, (min(iw, c0 + W) + tw - 1) // tw):
+                    k = tr * ntx + tc
+                    if not cnts[k]:
+                        continue
+                    t = _tiff_tile(fh, offs[k], cnts[k], tw, th, comp, pred)
+                    y, x = tr * th - r0, tc * tw - c0
+                    ya, yb, xa, xb = max(0, y), min(H, y + th, ih - r0), max(0, x), min(W, x + tw, iw - c0)
+                    if ya < yb and xa < xb:
+                        out[ya:yb, xa:xb] = t[ya - y:yb - y, xa - x:xb - x]
+    out.flush()
+    del out
     os.replace(path + ".tmp.npy", path)
     return np.load(path, mmap_mode="r")
 
@@ -1088,24 +1110,23 @@ def zone_raster(win):
     return np.asarray(im, np.uint8), s
 
 
-ZONES = ["", "villa", "apartment", "commercial", "city", "industrial", "farm", "none"]
+ZONES = ["", "villa", "apartment", "commercial", "city", "industrial", "farm", "none", "pens"]
 ZCODE = {z: k for k, z in enumerate(ZONES)}
 
 
-def place_style(x, z):
+def place_dist(x, z):
+    """how far the nearest suburb's or town's centre is, m"""
     P = G["places_xy"]
-    d = np.hypot(P[:, 0] - x, P[:, 1] - z)
-    k = int(np.argmin(d))
-    return G["places"][k], float(d[k])
+    return float(np.min(np.hypot(P[:, 0] - x, P[:, 1] - z)))
 
 
 def zone_at(win, zr, x, z, fill=None):
-    """the zone at a point: the mapped land use's, else the suburb's character, else a town's (streets
-    dense enough), else (given fill: WorldCover's window and the neighbours' character) the neighbours'
+    """the zone at a point: the mapped land use's, else the street block's own (housing.py: villas or flats,
+    or what the suburb is), else a town's (streets dense enough), else (given fill: WorldCover's window and the neighbours' character) the neighbours'
     character where the ground round it is built on, else None (the desert)"""
     zz = _zone_at(win, zr, x, z)
-    if zz == "none!":   # (a suburb of no houses: the university's, the hospitals')
-        return None
+    if zz == "none!":   # (a suburb of no houses: the university's, the hospitals', the airport)
+        return "none"
     if zz is None and fill is not None:
         W, char = fill
         c = win.px([[x, z]])[0]
@@ -1125,15 +1146,15 @@ def _zone_at(win, zr, x, z):
     code = 0
     if 0 <= a < r.shape[1] and 0 <= b < r.shape[0]:
         code = int(r[b, a])
-    pl, dist = place_style(x, z)
-    near = dist < SUBURB_NEAR
-    if code:
-        zz = ZONES[code]
-        if zz == "villa" and near and pl["style"] in ("apartment", "city"):
-            return pl["style"]
-        return zz
-    if near:
-        return "none!" if pl["style"] == "none" else pl["style"]
+    own = G["homes"].zone(x, z)     # (housing.py: the suburb's own, its street blocks villas or flats)
+    if code and ZONES[code] != "villa":
+        return ZONES[code]
+    if own == "none":
+        return "none!"
+    if own:
+        return own
+    if code or place_dist(x, z) < SUBURB_NEAR:
+        return "villa"
     ti, tj = int(math.floor(x / TILE)), int(math.floor(z / TILE))
     if G["density"].get((ti, tj), 0) >= TOWN_DENSITY or G["bcount"].get((ti, tj), 0) >= 40:
         return "villa"
@@ -1145,6 +1166,60 @@ def _zone_at(win, zr, x, z):
 KIND_RANK = {"mosque": 0, "school": 1, "hospital": 1, "mall": 1, "coop": 1, "tower": 2, "apartment": 2, "commercial": 3,
              "civic": 3, "warehouse": 3, "hangar": 3, "stadium": 3, "villa": 4, None: 4, "farm": 4, "workshop": 5,
              "shed": 6, "greenhouse": 6, "tank": 6, "canopy": 9}
+
+
+HOMES = {"house", "apartments", "flats", "residential", "detached", "villa", "semidetached_house", "terrace",
+         "yes;house", "bungalow", "dormitory"}
+TALL_LEVELS, TALL_H = 5, 17.0       # a home with this many storeys, or this high, by its own tags is flats
+OLD_HOUSE = 150.0                   # m2: a home smaller than this among blocks of flats is an old house
+VILLA_MAX = 650.0                   # m2: an untagged outline bigger than this among villas is no villa
+# the mapped places an untagged outline in them belongs to
+PLACE_KIND = {"school": "school", "hospital": "hospital", "mall": "mall", "stadium": "stadium", "military": "civic"}
+
+
+def kind_at(b, z, place):
+    """what an outline is: its own tags' kind, but whether a home is a villa or flats is its street block's
+    say (z: housing.py's, through zone_at), unless its own tags say more"""
+    kind, raw = b["kind"], b["raw"]
+    tall = (b["levels"] or 0) >= TALL_LEVELS or (b["height"] or 0) >= TALL_H
+    if raw in HOMES:
+        if tall or b.get("tagged"):
+            return "apartment"
+        if z == "apartment":
+            return "apartment" if b["area"] >= OLD_HOUSE else "villa"
+        if z == "city":
+            return "apartment" if raw != "house" or b.get("h", 0) >= housing.MID else "villa"
+        if z == "pens":
+            return "shed"
+        return "villa"
+    if kind is not None:
+        return kind
+    if place in PLACE_KIND and b["area"] > 60:
+        return PLACE_KIND[place]
+    if z in (None, "villa"):
+        if tall:
+            return "apartment" if b["area"] < 1500 else "commercial"
+        return "villa" if b["area"] < VILLA_MAX else "commercial"
+    if z == "apartment":
+        return "apartment" if OLD_HOUSE <= b["area"] < 2500 else "villa" if 80 < b["area"] < OLD_HOUSE else "commercial"
+    if z == "industrial":
+        return "warehouse" if b["area"] > 120 else "shed"
+    if z == "farm":
+        return "shed" if b["area"] < 150 else "farm"
+    if z == "pens" or b["area"] < 60:
+        return "shed"
+    return "commercial"
+
+
+def place_at(k, x, z):
+    """the kind of the smallest mapped place of PLACE_KIND a point is in, or None"""
+    best = None
+    for kk in tiles_near(*k, 2):
+        for a in G["areas_by_tile"].get(kk, []):
+            if a["kind"] in PLACE_KIND and a["lo"][0] <= x <= a["hi"][0] and a["lo"][1] <= z <= a["hi"][1] and \
+                    (best is None or a["area"] < best["area"]) and pip(np.array([x]), np.array([z]), a["p"])[0]:
+                best = a
+    return best["kind"] if best else None
 
 
 def pass_outlines(k):
@@ -1163,23 +1238,9 @@ def pass_outlines(k):
     kept, st = [], Counter()
     zr = zone_raster(win)
     for b in mine:
-        if b["kind"] is None:
-            z = zone_at(win, zr, *b["c"])
-            b = dict(b)
-            if z in (None, "villa"):
-                b["kind"] = "villa" if b["area"] < 650 else "commercial"
-            elif z == "apartment":
-                b["kind"] = "apartment" if b["area"] > 150 else "commercial"
-            elif z == "industrial":
-                b["kind"] = "warehouse" if b["area"] > 120 else "shed"
-            elif z == "farm":
-                b["kind"] = "shed" if b["area"] < 150 else "farm"
-            else:
-                b["kind"] = "commercial"
-            b["zone"] = z
-        else:
-            b = dict(b)
-            b["zone"] = zone_at(win, zr, *b["c"])
+        b = dict(b)
+        z = b["zone"] = zone_at(win, zr, *b["c"])
+        b["kind"] = kind_at(b, z, place_at(k, *b["c"]) if b["kind"] is None else None)
         p = b["p"]
         c = b["c"]
         ok = None
@@ -1320,8 +1381,27 @@ def sample(win, arr, P):
     return arr[ri, ci] | off
 
 
-def lot_layout(kind, lot, r, corner, zone):
-    """a lot's building: (footprint, flags, levels, extra records) in the lot's frame (front edge lot[0] -> lot[1])"""
+def office_levels(h, area_, zone, rnd):
+    """the storeys of an office block or a shop: the raster's height round it (h, m; 0 unknown), more for a
+    big one, less for a small one; among villas three at the most"""
+    if h <= 0:
+        lo, hi = LEVELS.get(zone, (1, 3))
+        return int(round(rnd.uni(lo, hi)))
+    n = h / OFFICE_STOREY * min(1.5, max(0.35, (area_ / 700.0) ** 0.4)) * rnd.uni(0.8, 1.2)
+    return max(1, min(3 if zone in (None, "villa", "none", "farm", "pens", "industrial") else 24, int(round(n))))
+
+
+def villa_levels(h, rnd):
+    """a villa's storeys: 2, or 3 (the third a part of a floor on the roof), more of those where the houses
+    are higher; one in the low government houses"""
+    if 0 < h < 6.0:
+        return 1 if rnd() < 0.7 else 2
+    return 3 if rnd() < (0.62 if h <= 0 else min(0.85, max(0.12, (h - 7.0) / 8.0))) else 2
+
+
+def lot_layout(kind, lot, r, corner, zone, h=0.0, sub=""):
+    """a lot's building: (footprint, flags, levels, extra records) in the lot's frame (front edge lot[0] ->
+    lot[1]); h, sub: the height of the buildings round it (m, 0 unknown) and its suburb, for the storeys"""
     p0, p1, p2, p3 = lot
     u = (p1 - p0) / (np.linalg.norm(p1 - p0) + 1e-9)
     v = np.array([u[1], -u[0]])
@@ -1363,13 +1443,17 @@ def lot_layout(kind, lot, r, corner, zone):
             flags |= TREE
         if b - a < 8 or vb - back - front < 9:
             return None
-        lv = 3 if r() < 0.62 else 2
-        return fr(a, b, front, vb - back), flags, lv, extra
+        return fr(a, b, front, vb - back), flags, villa_levels(h, r), extra
     if kind in ("apartment", "commercial", "city"):
         front, side, back = r.uni(1.5, 3.0), r.uni(0.3, 1.2), r.uni(1.5, 3.0)
-        if b_ok := (ub - ua - 2 * side > 10 and vb - front - back > 10):
-            lo, hi = LEVELS[zone if zone in LEVELS else "apartment"]
-            lv = int(round(r.uni(lo, hi)))
+        if kind == "apartment":
+            # (flats: a row of cars in front, nose in, where the plot is deep enough; open sides)
+            side = r.uni(1.0, 2.0) if ub - ua > 17 else side
+            if vb > 22:
+                front = r.uni(5.4, 6.4)
+        if ub - ua - 2 * side > 10 and vb - front - back > 10:
+            a_ = (ub - ua - 2 * side) * (vb - front - back)
+            lv = housing.storeys(sub, h, a_, 400.0, r, G["homes"].storeys) if kind == "apartment" else office_levels(h, a_, zone, r)
             fl = SHOPS if (corner or r() < 0.55 or zone == "commercial") else 0
             return fr(ua + side, ub - side, front, vb - back), fl, lv, extra
         return None
@@ -1378,6 +1462,16 @@ def lot_layout(kind, lot, r, corner, zone):
         if ub - ua - 2 * side > 10 and vb - front - back > 10:
             return fr(ua + side, ub - side, front, vb - back), flags, 1, extra
         return None
+    if kind == "shed":
+        # livestock pens: a roofed shed along the back, often another down one side, the rest an open yard
+        d = r.uni(6.0, 9.0)
+        if ub - ua < 14 or vb < d + 8:
+            return None
+        if r() < 0.7:
+            w = r.uni(5.0, 7.5)
+            left = r() < 0.5
+            extra.append(("shed", fr(ua + 1.0 if left else ub - 1.0 - w, ua + 1.0 + w if left else ub - 1.0, 2.5, vb - d - 3.0), 1))
+        return fr(ua + 1.0, ub - 1.0, vb - d - 1.0, vb - 1.0), flags, 1, extra
     if kind == "farm":
         # the farmhouse near the front; greenhouses in rows behind
         fw, fd = r.uni(12, 18), r.uni(12, 16)
@@ -1424,10 +1518,19 @@ SIZE_FROM = {"villa": ({"villa"}, 80.0, 700.0), "apartment": ({"apartment", "com
 # a neighbour's footprint (w x d, the short side the front) to a lot: + (front: min, max), + (depth: min,
 # max), the lot's frontage (min, max) and depth (min, max), m (what lot_layout's setbacks take off again)
 SETBACKS = {"villa": ((1.0, 3.0), (6.0, 10.0), (12.0, 36.0), (18.0, 48.0)),
-            "apartment": ((1.0, 2.4), (3.5, 6.0), (14.0, 45.0), (14.0, 45.0)),
+            "apartment": ((2.0, 4.0), (7.5, 10.0), (16.0, 45.0), (18.0, 45.0)),
             "commercial": ((1.0, 2.4), (3.5, 6.0), (14.0, 45.0), (14.0, 45.0)),
             "city": ((1.0, 2.4), (3.5, 6.0), (16.0, 55.0), (16.0, 55.0)),
             "industrial": ((2.0, 6.0), (8.0, 16.0), (16.0, 70.0), (22.0, 80.0))}
+
+
+def roofed(R, lot):
+    """how much of a lot has a roof over it in GHS-BUILT-S (0..100, the mean over points 4 m apart)"""
+    t = np.linspace(0.08, 0.92, 7)
+    u, v = np.meshgrid(t, t)
+    u, v = u.ravel()[:, None], v.ravel()[:, None]
+    p = (lot[0] * (1 - u) + lot[1] * u) * (1 - v) + (lot[3] * (1 - u) + lot[2] * u) * v
+    return float(R.a.ravel()[R.index(p[:, 0], p[:, 1])].mean())
 
 
 def in_tile_of(p, k):
@@ -1487,6 +1590,7 @@ def pass_lots(k):
     hi = lo + TILE + 2 * MARGIN
     st = Counter()
     out = []
+    roofs = None
     # the mapped places: reserved, and a building where OSM has none
     areas = []
     for kk in tiles_near(i, j, 2):
@@ -1575,7 +1679,7 @@ def pass_lots(k):
                 nm = np.array([-tm[1], tm[0]]) * side   # right of the way for side 1 (x east, z south)
                 zx, zz = pm + nm * (cf + 12)
                 zone = zone_at(win, zr, zx, zz, fill)
-                if zone is None or zone == "none" or (r["cls"] == "primary" and zone not in PRIMARY_ZONES) or \
+                if zone in (None, "none") or (r["cls"] == "primary" and zone not in PRIMARY_ZONES) or \
                         (lane and zone not in LANE_ZONES):
                     s += 6.0
                     prev_ok = False
@@ -1680,6 +1784,15 @@ def pass_lots(k):
                     if not bad:
                         c_, u_, a_, b_ = min_rect(placed)
                         bad = cover(win, W, rect_pts(c_, u_, a_ + BARE_GROW, b_ + BARE_GROW))[1] > BARE_NEAR
+                if not bad and zone == "apartment":
+                    if roofs is None:
+                        roofs = housing.Raster(G["roofs"], win.x0, win.z0, win.x0 + TILE + 2 * MARGIN, win.z0 + TILE + 2 * MARGIN)
+                    if roofed(roofs, placed) < ROOFS_FLATS:
+                        if in_tile_of(placed, k):
+                            st["flats: no roofs there (GHS-BUILT-S)"] += 1
+                        s += 6.0
+                        prev_ok = False
+                        continue
                 if bad:
                     if in_tile_of(placed, k):
                         st["lots: not built on (WorldCover)"] += 1
@@ -1697,10 +1810,10 @@ def pass_lots(k):
                 cen = centroid(placed)
                 in_tile = (int(math.floor(cen[0] / TILE)), int(math.floor(cen[1] / TILE))) == k
                 kind = {"villa": "villa", "apartment": "apartment", "commercial": "commercial", "city": "commercial",
-                        "industrial": "warehouse", "farm": "farm"}[zone]
+                        "industrial": "warehouse", "farm": "farm", "pens": "shed"}[zone]
                 if kind == "warehouse" and (r["cls"] not in ("residential", "service") or rnd() < 0.3):
                     kind = "workshop"
-                lay = lot_layout(kind, placed, Rnd(h32("lay", rnd.s)), corner, zone)
+                lay = lot_layout(kind, placed, Rnd(h32("lay", rnd.s)), corner, zone, G["homes"].height(*cen), G["homes"].suburb(*cen))
                 if lay is None:
                     s = s1
                     prev_ok = False
@@ -2011,7 +2124,7 @@ def groups_and_amenities(stats):
     gc = np.array([centroid(G["gen"][k][n]["lot"]) for k, n in allg]) if allg else np.zeros((0, 2))
     P = G["places_xy"]
     for pi, pl in enumerate(G["places"]):
-        if pl["place"] not in ("suburb", "town") or pl["style"] not in ("villa",):
+        if pl["place"] not in ("suburb", "town") or G["homes"].zone(pl["x"], pl["z"]) not in (None, "villa", "apartment"):
             continue
         x, z = pl["x"], pl["z"]
         # (this suburb's: nearer its centre than any other's)
@@ -2264,17 +2377,15 @@ def finish_record(r, real=False):
     if r.get("height") and not r.get("levels"):
         r["levels"] = max(1, int(round(r["height"] / 3.4)))
     if not r.get("levels"):
-        z = r.get("zone")
+        z, h, a = r.get("zone"), r.get("h") or 0.0, abs(area(np.asarray(r["p"], float))) if len(r["p"]) >= 3 else 0.0
         if kind == "villa":
-            r["levels"] = 3 if rnd() < 0.62 else 2
+            r["levels"] = villa_levels(h, rnd)
         elif kind == "apartment":
-            lo, hi = LEVELS["apartment"] if z != "villa" else (3, 6)
-            r["levels"] = int(round(rnd.uni(lo, hi)))
+            r["levels"] = housing.storeys(r.get("suburb"), h, a, r.get("med") or 400.0, rnd, G["homes"].storeys)
         elif kind in ("commercial", "civic"):
-            lo, hi = LEVELS.get(z, (2, 4)) if z in ("city", "apartment", "commercial") else (1, 3)
-            r["levels"] = int(round(rnd.uni(lo, hi)))
+            r["levels"] = office_levels(h, a, z, rnd)
         elif kind == "tower":
-            r["levels"] = int(round(rnd.uni(14, 30)))
+            r["levels"] = int(round(min(30.0, max(8.0, h / 3.6 * rnd.uni(1.0, 1.6)))))
         elif kind in ("school",):
             r["levels"] = 2
         elif kind == "hospital":
@@ -2283,6 +2394,8 @@ def finish_record(r, real=False):
             r["levels"] = 2
         else:
             r["levels"] = 1
+    if kind == "villa":
+        r["levels"] = min(r["levels"], 4)
     if kind == "commercial" and r["levels"] >= 14:
         r["kind"] = "tower"
 
@@ -2307,6 +2420,15 @@ def build(only=None):
     log(f"  {len(places)} places, {len(areas)} mapped areas")
     G.update(tiles=tiles, ground=ground, places=places, areas=areas,
              places_xy=np.array([[p["x"], p["z"]] for p in places]))
+    log("villas or flats, street block by street block (housing.py) …")
+
+    def streets(x0, z0, x1, z1):
+        for i in range(int(x0 // TILE) - 1, int(x1 // TILE) + 2):
+            for j in range(int(z0 // TILE) - 1, int(z1 // TILE) + 2):
+                for r in tiles[(i, j)]["roads"] if (i, j) in tiles else ():
+                    yield r["p"], r["w"]
+    G["homes"] = housing.decide(blds, housing.street_blocks(np.array([b["c"] for b in blds]), streets, lambda: Pool(JOBS)))
+    G["roofs"] = housing.download(ROOFS_URL, os.path.join(housing.CACHE, "ghsl", "GHS_BUILT_S_E2018_54009_10_R6_C23.tif"))
     by_tile = defaultdict(list)
     for b in blds:
         by_tile[b["tile"]].append(b)
@@ -2345,7 +2467,7 @@ def build(only=None):
         tt = time.time()
         st = Counter()
         for p in range(4):
-            with Pool(4) as pool:
+            with Pool(JOBS) as pool:
                 for k, out, s in pool.imap(fn, phases[p], chunksize=4):
                     merge(store, k, out)
                     st.update(s)
@@ -2383,7 +2505,7 @@ def build(only=None):
             r = {"kind": kind, "p": b["p"], "lot": y[0] if y else None, "gate": y[1] if y else 255,
                  "flags": REAL | (WALLED if y else 0), "levels": b["levels"], "height": b["height"],
                  "seed": b["id"], "name": b["name"] if kind in ("mosque", "mall", "coop", "school", "hospital", "tower", "civic") else None,
-                 "zone": b.get("zone")}
+                 "zone": b.get("zone"), "h": b.get("h"), "med": b.get("med"), "suburb": b.get("suburb")}
             if kind == "villa" and y is not None:
                 rr = Rnd(b["id"])
                 if rr() < 0.5:
@@ -2430,7 +2552,10 @@ def build(only=None):
 
 
 def main():
+    global JOBS
     only = None
+    if "--jobs" in sys.argv:
+        JOBS = max(1, int(sys.argv[sys.argv.index("--jobs") + 1]))
     if "--tiles" in sys.argv:
         only = [tuple(int(v) for v in s.split("_")) for s in sys.argv[sys.argv.index("--tiles") + 1].split(",")]
     build(only)
