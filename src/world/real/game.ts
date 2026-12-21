@@ -406,6 +406,10 @@ export async function startReal(s: Shared): Promise<void> {
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
   });
+  // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
+  drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
+  traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
+  traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
   // a 4×4 beside you to start with
   drive.summon("suv");
 

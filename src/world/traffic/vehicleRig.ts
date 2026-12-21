@@ -29,7 +29,7 @@ import { isModelCar, modelCarMade, modelCarPaint } from "./modelCars";
 
 /** 0 … 1 each; the rig smooths `brake` itself (on in ~0.1 s, off in ~0.2 s: carGlow.ts `stepLamp`) */
 export interface LightState {
-  head: number; brake: number; reverse: number; indicator?: -1 | 0 | 1;
+  head: number; brake: number; reverse: number; indicator?: -1 | 0 | 1 | 2;
   /** the daytime running lights: 1 while the engine runs (the driven car), 0 parked (0 unless set) */
   drl?: number;
   /** false: no spot lights from its headlamps onto the road (the traffic's rigs: the shared two are for the driven car) */

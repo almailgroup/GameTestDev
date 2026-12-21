@@ -5,7 +5,8 @@ import { chaseYaw, turnToward } from "../../engine/vehicle/logic";
  * The camera while driving: behind the vehicle and above it, swinging round after it through the
  * corners (not locked to it, which makes you seasick), further back and wider the faster it goes.
  * The mouse or right stick looks round; let go and, on the move, it drifts back behind. It comes in
- * rather than go through a wall, and stays above the ground.
+ * rather than go through a wall, and stays above the ground. A hard knock (`shake`) shakes it for a
+ * moment, harder the harder the knock.
  */
 export class ChaseCam {
   /** radians: the way it looks (0 along +z) */
@@ -21,6 +22,9 @@ export class ChaseCam {
   private readonly look = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
   private dist = 0;
+  /** the shake: how hard (m of jolt), and its clock */
+  private jolt = 0;
+  private joltT = 0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -29,6 +33,12 @@ export class ChaseCam {
     this.yaw = yaw;
     this.lookYaw = this.lookPitch = 0;
     this.placed = false;
+  }
+
+  /** A knock of `dv` m/s (the vehicle's change of speed): shakes the view for a moment. */
+  shake(dv: number): void {
+    if (dv < 1.2) return;
+    this.jolt = Math.max(this.jolt, Math.min(0.45, 0.025 * dv));
   }
 
   /** The mouse or right stick (radians this frame), and the wheel (zoom steps). */
@@ -79,6 +89,14 @@ export class ChaseCam {
     // looks at are on the same upright line through the middle, so turning the view round swings it
     // evenly about the vehicle's centre, not about a point off its nose
     this.look.set(at.x, this.pivot.y + 0.2, at.z);
+    // (shaken: a quick wobble of the eye and where it looks, dying away)
+    if (this.jolt > 1e-3) {
+      this.joltT += dt;
+      const j = this.jolt, t = this.joltT * 31;
+      pos.x += Math.sin(t) * j; pos.y += Math.sin(t * 1.37 + 1) * j * 0.6; pos.z += Math.sin(t * 0.83 + 2) * j;
+      this.look.y += Math.sin(t * 1.13 + 3) * j * 0.4;
+      this.jolt *= Math.exp(-dt * 5);
+    } else this.jolt = 0;
     this.camera.position.copy(pos);
     this.camera.lookAt(this.look);
     const fov = 58 + Math.min(14, fast * 0.22);

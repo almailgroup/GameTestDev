@@ -544,6 +544,12 @@ async function start(): Promise<void> {
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
   });
+  // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
+  drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
+  if (traffic) {
+    traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
+    traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
+  }
   // the Failaka ferry: a boat waiting at each end, boarded at the pier's end (E, or Y)
   const ferry = metro?.ferryPier && failaka?.pier ? new Ferry({
     scene, world, stage, input, player, follow, toast: t => hud.toast(t),
