@@ -30,7 +30,7 @@ void main() {
   vKind = aSpot.x;
   // (a beacon is never smaller than a few pixels: a red point on the far skyline; a halo can vanish)
   vSize = s;
-  gl_PointSize = aSpot.x < 0.5 ? clamp(s, 3.0, 64.0) : aSpot.x > 2.5 ? clamp(s, 2.0, 12.0) : clamp(s, 0.0, 256.0);
+  gl_PointSize = aSpot.x < 0.5 ? clamp(s, 4.0, 64.0) : aSpot.x > 2.5 ? clamp(s, 3.0, 14.0) : clamp(s, 0.0, 256.0);
   // (pulled a little towards the eye, so its own tower's top doesn't hide its near half)
   gl_Position.z -= 0.0004 * gl_Position.w;
   float k = uCrown;

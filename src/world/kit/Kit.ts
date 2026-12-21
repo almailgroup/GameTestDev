@@ -451,7 +451,7 @@ export class Kit {
    * white point that flashes at random in the night's sparkle bursts (real/sparkle.ts), drawn by
    * the sky-lights layer with the beacons, in the same one draw.
    */
-  sparkle(x: number, y: number, z: number, size = 1.4): void {
+  sparkle(x: number, y: number, z: number, size = 2.2): void {
     if (!this.planting) return;
     const w = this.toWorld(x, y, z);
     plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 3, size: size * this.f.k, r: 1, g: 0.97, b: 0.92, owner: this.group, phase: sparkleSeed(w.x, w.y, w.z) });

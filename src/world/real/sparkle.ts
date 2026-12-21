@@ -38,8 +38,8 @@ export function sparkleBurst(t: number): number {
 /** how bright a point with this seed is at t (s), burst aside: 0 … 1 */
 export function sparkleFlash(t: number, seed: number): number {
   const rate = 0.8 + 1.6 * fract(seed * 7.13), x = t * rate + seed * 13.7, beat = Math.floor(x);
-  const on = hash1((beat % 997) + seed * 91) < 0.5 ? 1 : 0;
-  return on * (1 - smooth(0, 0.1, fract(x)));
+  const on = hash1((beat % 997) + seed * 91) < 0.6 ? 1 : 0;
+  return on * (1 - smooth(0.04, 0.2, fract(x)));
 }
 
 export const SPARKLE_GLSL = /* glsl */ `
@@ -50,6 +50,6 @@ export const SPARKLE_GLSL = /* glsl */ `
   }
   float sparkleFlash(float t, float seed) {
     float rate = 0.8 + 1.6 * fract(seed * 7.13), x = t * rate + seed * 13.7, beat = floor(x);
-    float on = step(sparkleHash(mod(beat, 997.0) + seed * 91.0), 0.5);
-    return on * (1.0 - smoothstep(0.0, 0.1, fract(x)));
+    float on = step(sparkleHash(mod(beat, 997.0) + seed * 91.0), 0.6);
+    return on * (1.0 - smoothstep(0.04, 0.2, fract(x)));
   }`;
