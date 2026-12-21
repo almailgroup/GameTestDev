@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { loadGrip } from "../src/engine/vehicle/Vehicle";
 import { describeHandling, measure } from "./helpers/handling";
 
 /**
@@ -54,4 +55,16 @@ describe("driving, as a road test", () => {
       expect(h.slide).toBeGreaterThan(35);
     }, 120000);
   }
+
+  it("a tyre pressed harder grips less per newton: a tall, heavy SUV corners less hard than a saloon", async () => {
+    expect(loadGrip(1)).toBe(1);
+    expect(loadGrip(1.5)).toBeLessThan(0.92);
+    expect(loadGrip(0.5)).toBeGreaterThan(1.08);
+    // (so the pair across an axle, one loaded and one lightened, has less grip between them than at rest)
+    expect(1.5 * loadGrip(1.5) + 0.5 * loadGrip(0.5)).toBeLessThan(2 * 0.95);
+    const saloon = await measure("sedan", 0), suv = await measure("qx80", 0);
+    // (a saloon on road tyres about 0.85 g; a full-size SUV nearer 0.75–0.8)
+    expect(suv.lateral).toBeLessThan(saloon.lateral - 0.03);
+    expect(suv.lateral).toBeLessThan(0.86);
+  }, 120000);
 });

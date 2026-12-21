@@ -242,7 +242,7 @@ function rawSpec(name: string, variant: number): RawSpec {
         springs: old ? OLD_SUV : SUV,
         steer: 0.6, torque: old ? 450 : 500, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
-        drive: "all", lsd: 1.3, top_speed: old ? 48 : 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 1.05, tyre: "road",
+        drive: "all", lsd: 1.3, top_speed: old ? 48 : 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 0.98, tyre: "road",
         wheelInertia: 2.0, drag: old ? 1.45 : 1.25, rolling: 0.013,
         seat: [0.42, 0.95, 0.15], open: false, chase: { distance: 7.6, height: 2.6 },
       };
@@ -258,7 +258,7 @@ function rawSpec(name: string, variant: number): RawSpec {
         gears: crew ? [4.3, 2.6, 1.7, 1.25, 1.0, 0.8] : [3.8, 2.2, 1.45, 1.05, 0.8], reverse: -3.6, final: crew ? 3.55 : 3.9,
         shiftUp: crew ? 5100 : 5000, shiftDown: 1900,
         drive: crew ? "all" : "rear", lsd: crew ? 1.3 : 1.6, top_speed: crew ? 50 : 45, brake: crew ? 2900 : 2000, brakeFront: 0.66, handbrake: crew ? 4000 : 3000,
-        grip: 1.05, tyre: "road", wheelInertia: crew ? 2.0 : 1.4, drag: crew ? 1.4 : 1.15, rolling: 0.013,
+        grip: 0.98, tyre: "road", wheelInertia: crew ? 2.0 : 1.4, drag: crew ? 1.4 : 1.15, rolling: 0.013,
         seat: [0.42, 0.95, crew ? 0.6 : 0.55], open: false, chase: { distance: crew ? 8.0 : 7.4, height: 2.6 },
       };
     }
@@ -270,7 +270,7 @@ function rawSpec(name: string, variant: number): RawSpec {
         springs: SALOON,
         steer: 0.62, torque: 275, rpm: 6800, idle: 800, engineInertia: 0.16, curve: PETROL,
         gears: [3.6, 2.15, 1.45, 1.1, 0.87, 0.7], reverse: -3.4, final: 3.9, shiftUp: 6000, shiftDown: 2000,
-        drive: "rear", lsd: 1.5, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, grip: 1.0, tyre: "road",
+        drive: "rear", lsd: 1.5, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, grip: 1.05, tyre: "road",
         wheelInertia: 1.1, drag: 0.68, rolling: 0.012,
         seat: [0.4, 0.75, -0.2], open: false, chase: { distance: 6.8, height: 2.2 },
       };
@@ -324,7 +324,7 @@ function rawSpec(name: string, variant: number): RawSpec {
         springs: SUV,
         steer: 0.6, torque: 650, rpm: 6000, idle: 650, engineInertia: 0.22, curve: TURBO,
         gears: [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1.0, 0.792, 0.64, 0.598], reverse: -4.0, final: 3.31, shiftUp: 5400, shiftDown: 1500,
-        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3300, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
+        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3300, brakeFront: 0.64, handbrake: 4400, grip: 0.98, tyre: "road",
         wheelInertia: 2.2, drag: 1.2, rolling: 0.013,
         seat: [0.44, 0.92, -0.04], open: false, chase: { distance: 7.8, height: 2.7 },
       };
@@ -341,7 +341,7 @@ function rawSpec(name: string, variant: number): RawSpec {
         springs: SUV_IRS,
         steer: 0.58, torque: 550, rpm: 6400, idle: 650, engineInertia: 0.26, curve: BIG_V8,
         gears: [4.887, 3.17, 2.027, 1.412, 1.0, 0.864, 0.775], reverse: -3.858, final: 3.357, shiftUp: 6000, shiftDown: 1700,
-        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3400, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
+        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3400, brakeFront: 0.64, handbrake: 4400, grip: 0.97, tyre: "road",
         wheelInertia: 2.4, drag: 1.12, rolling: 0.013,
         seat: [0.44, 0.9, 0.08], open: false, chase: { distance: 8.3, height: 2.8 },
       };
@@ -359,7 +359,7 @@ function rawSpec(name: string, variant: number): RawSpec {
         springs: SUV,
         steer: 0.6, torque: 680, rpm: 6000, idle: 650, engineInertia: 0.22, curve: HYBRID,
         gears: [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1.0, 0.792, 0.64, 0.598], reverse: -4.0, final: 3.31, shiftUp: 5400, shiftDown: 1500,
-        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3500, brakeFront: 0.64, handbrake: 4400, grip: 1.05, tyre: "road",
+        drive: "all", lsd: 1.3, top_speed: 58.3, brake: 3500, brakeFront: 0.64, handbrake: 4400, grip: 0.98, tyre: "road",
         wheelInertia: 2.3, drag: 1.2, rolling: 0.013,
         seat: [0.44, 0.84, -0.14], open: false, chase: { distance: 8.0, height: 2.75 },
       };

@@ -41,7 +41,14 @@ export const LAYER_VEHICLE = 7;
 export const LAYER_WHEEL = 8;
 /** Meets nothing at all: a body put away for a while (the player's, while they're driving). */
 export const LAYER_GHOST = 9;
-const NUM_LAYERS = 10;
+/**
+ * A vehicle that drives itself along the road (the traffic, a parked car held where it stands):
+ * moved by its velocity, not pushed by gravity or the ground (traffic/crash.ts). It meets what can
+ * hit it (vehicles, loose and thrown things, ragdolls, the player's controller) but not the static
+ * world, people's capsules or the others of its kind: the traffic's own rules keep those apart.
+ */
+export const LAYER_TRAFFIC = 10;
+const NUM_LAYERS = 11;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -121,6 +128,7 @@ export class PhysicsWorld {
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_FOLLOW, LAYER_PEOPLE, LAYER_THROWN]) pairs.EnableCollision(LAYER_THROWN, l);
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_VEHICLE, l);
     pairs.EnableCollision(LAYER_WHEEL, LAYER_STATIC);
+    for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_FOLLOW, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_TRAFFIC, l);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
     const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_STATIC, bpStatic);
@@ -133,6 +141,7 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_VEHICLE, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_WHEEL, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_GHOST, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_TRAFFIC, bpMoving);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
     const settings = new J.JoltSettings();
@@ -200,12 +209,12 @@ export class PhysicsWorld {
   step(dt: number): void {
     this.touchedNow.clear();
     this.jolt.Step(dt, 1);
-    for (const f of this.stepped) f();
+    for (const f of this.stepped) f(dt);
   }
 
-  private readonly stepped = new Set<() => void>();
-  /** Call `f` after every step (to remember where things were, for drawing between steps). Returns how to stop. */
-  onStep(f: () => void): () => void {
+  private readonly stepped = new Set<(dt: number) => void>();
+  /** Call `f` after every step, with the step's length (to remember where things were, for drawing between steps). Returns how to stop. */
+  onStep(f: (dt: number) => void): () => void {
     this.stepped.add(f);
     return () => this.stepped.delete(f);
   }
@@ -470,6 +479,18 @@ export class PhysicsWorld {
     this.bodies.AddBody(body.GetID(), motion === "static" ? J.EActivation_DontActivate : J.EActivation_Activate);
     this.owned.add(body);
     return body;
+  }
+
+  /** How much of gravity pulls on a dynamic body (0: none, as for one moved by its velocity alone). */
+  setGravityFactor(body: Body, k: number): void {
+    this.bodies.SetGravityFactor(body.GetID(), k);
+  }
+
+  /** A dynamic body's damping (linear, angular), as `BodyOptions.damping`. */
+  setDamping(body: Body, linear: number, angular: number): void {
+    const m = body.GetMotionProperties();
+    m.SetLinearDamping(linear);
+    m.SetAngularDamping(angular);
   }
 
   /** Move a body to another collision layer (what it meets). */

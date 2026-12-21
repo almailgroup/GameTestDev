@@ -47,6 +47,8 @@ export class Vehicle {
   private readonly box = gearbox();
   /** a tyre's best grip on the game's ground (what ABS holds the brakes to) */
   private readonly peakGrip: number;
+  /** a wheel's load at rest, N */
+  private readonly restLoad: number;
   /** the hanging point of each wheel's suspension above the model's ground, m */
   private readonly hang: number[] = [];
   /** each wheel's axle, the wheel across from it, and its suspension's state (see `suspension`) */
@@ -78,7 +80,7 @@ export class Vehicle {
     shape.AddRef();
     J.destroy(made); J.destroy(low); J.destroy(drop); J.destroy(centre); J.destroy(half);
     this.body = world.addShape(shape, at, {
-      motion: "dynamic", mass: s.mass, friction: 0.45, restitution: 0.08, layer: LAYER_VEHICLE, fast: true,
+      motion: "dynamic", mass: s.mass, friction: 0.3, restitution: 0.08, layer: LAYER_VEHICLE, fast: true,
       // (air drag is its own force, in `input`: only a little damping, for steadiness)
       damping: { linear: 0.005, angular: 0.12 }, rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
     });
@@ -112,6 +114,7 @@ export class Vehicle {
     vs.mController = cs;
     vs.mWheels.clear();
     const curves = TYRES[s.tyre];
+    this.restLoad = (s.mass * 9.81) / s.wheels.length;
     this.peakGrip = Math.sqrt(Math.max(...curves.long.map(p => p[1])) * s.grip * GROUND);
     for (const w of s.wheels) {
       const ws = new J.WheelSettingsWV();
@@ -177,13 +180,20 @@ export class Vehicle {
     }
     // the friction ellipse: a tyre slipping one way has less grip left for the other
     this.tyres = new J.WheeledVehicleControllerCallbacksJS();
+    // and its load sensitivity: a tyre pressed harder grips less per newton of load, so what the
+    // outside tyres gain in a bend (or the front ones braking) is less than the inside ones lose:
+    // the higher it sits on its track, the less it can corner, and a front-heavy one runs wide first
     const peakLong = curves.peakLong, peakLat = curves.peakLat;
-    this.tyres.OnTireMaxImpulseCallback = (_i: number, out: number, susp: number, fLong: number, fLat: number, sLong: number, sLat: number) => {
+    // (a tyre's grip follows its load over a little of its roll, not at once: a kerb's jolt isn't felt)
+    const rest = (s.mass * 9.81 / s.wheels.length) * STEP_GUESS;
+    const felt = s.wheels.map(() => 1);
+    this.tyres.OnTireMaxImpulseCallback = (i: number, out: number, susp: number, fLong: number, fLat: number, sLong: number, sLat: number) => {
       const r = J.wrapPointer(out, J.TireMaxImpulseCallbackResult);
       const kx = Math.abs(sLong) / peakLong, ky = Math.abs(sLat) / peakLat, k = Math.hypot(kx, ky);
       const shareX = k > 1 ? kx / k : 1, shareY = k > 1 ? ky / k : 1;
-      r.mLongitudinalImpulse = susp * fLong * Math.max(0.35, shareX);
-      r.mLateralImpulse = susp * fLat * Math.max(0.3, shareY);
+      const load = loadGrip((felt[i] = felt[i]! + (susp / rest - felt[i]!) * 0.25));
+      r.mLongitudinalImpulse = susp * fLong * load * Math.max(0.35, shareX);
+      r.mLateralImpulse = susp * fLat * load * Math.max(0.3, shareY);
     };
     this.tyres.SetWheeledVehicleController(this.controller);
     // the suspension, worked out after the wheels have found the ground and before Jolt solves the step
@@ -313,7 +323,7 @@ export class Vehicle {
       // brake's grip: there, full brake, and the tyres slide the last few metres)
       if (braking && fast > ABS_MIN && !(d.handBrake > 0 && !front)) {
         const load = contact ? Math.abs(w.GetSuspensionLambda()) / dt : 0;
-        torque = Math.min(torque, Math.max(150, load * this.peakGrip * ws.radius * 0.95 * a));
+        torque = Math.min(torque, Math.max(150, load * loadGrip(load / this.restLoad) * this.peakGrip * ws.radius * 0.95 * a));
         // (one locked anyway is let go, to spin up again)
         if (contact && Math.abs(surf) < fast * 0.3) torque = 0;
       }
@@ -400,13 +410,18 @@ export class Vehicle {
     return !this.body.IsActive();
   }
 
+  /** How many times it's been put somewhere or set going by hand (not a knock: see Drive). */
+  moved = 0;
+
   /** Put it somewhere, still, upright, facing `yaw`. */
   place(at: V3, yaw: number): void {
+    this.moved++;
     this.world.teleport(this.body, at, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
   }
 
   /** Set its velocity (m/s), keeping its spin unless given. */
   setVelocity(v: V3, spin?: V3): void {
+    this.moved++;
     this.world.setVelocity(this.body, v, spin);
   }
 
@@ -461,6 +476,17 @@ const TYRES: Record<"road" | "offroad", { long: [number, number][]; lat: [number
     peakLong: 0.2, peakLat: (10 * Math.PI) / 180,
   },
 };
+
+/** how much less a tyre grips per unit of load as it's pressed harder than at rest (a road tyre's about 0.15–0.25) */
+export const LOAD_SENSITIVITY = 0.22;
+
+/**
+ * A tyre's grip per unit of load, as a share of what it has at rest, at `ratio` × its load at rest
+ * (linear about rest, as measured tyres are near it; held within reason far from it).
+ */
+export function loadGrip(ratio: number): number {
+  return Math.min(1.15, Math.max(0.6, 1 - LOAD_SENSITIVITY * (ratio - 1)));
+}
 
 /** a wheel's most brake, N·m: the front ones carry more of the stopping */
 function brakeOf(s: DriveSpec, front: boolean): number {

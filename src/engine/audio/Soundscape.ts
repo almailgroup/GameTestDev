@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
-import { carEnergy, emptyHearing, emptyMix, mixAt, VOICES, type Hearing, type Mix, type Source } from "./mix";
+import { carEnergy, emptyHearing, emptyMix, mixAt, panOf, VOICES, type Hearing, type Mix, type Source } from "./mix";
 import { Density, nearestOf, SegmentIndex } from "./places";
 
 /**
@@ -8,7 +8,8 @@ import { Density, nearestOf, SegmentIndex } from "./places";
  * whistle over the dunes), the ring roads' distant tyre hum and the cars going by, the city's hum
  * (loudest late at night along the commercial strips, lowest before dawn), Souq Al-Mubarakiya's
  * talk and its grill, waves at the Gulf Road seawall, and out at the winter camps a diesel generator
- * now and then and the fire pits crackling.
+ * now and then and the fire pits crackling. And now and then a crash (`play`: the thump and crunch
+ * of a knock, a car's horn after).
  *
  * The wind, the hums and the generator are made here from noise and oscillators; the souq, the
  * grill, the waves and the fire are short CC0 recordings (public/assets/audio, see its CREDITS.md).
@@ -150,6 +151,66 @@ export class Soundscape {
   }
 
   get state(): string { return this.ctx?.state ?? "not started"; }
+
+  private crunch: AudioBuffer | null = null;
+  /** the last knock heard (when, where): the same crash told twice (by both cars) is heard once */
+  private lastKnock = { t: -1, x: 0, z: 0 };
+
+  /**
+   * A sound once, at (x, z): a crash's thump and crunch (`strength`: the knock, m/s of change in a
+   * car's speed), or a car's horn held for `secs`. Quieter with distance, panned to its side.
+   */
+  play(kind: "impact" | "horn", x: number, z: number, strength = 1, secs = 0.6): void {
+    const ctx = this.ctx, m = this.master;
+    if (!ctx || !m || ctx.state !== "running") return;
+    const h = this.hearing, d = Math.hypot(x - h.lx, z - h.lz);
+    if (d > 260) return;
+    const near = 1 / (1 + d / 14), t = ctx.currentTime;
+    let out: AudioNode = m;
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = panOf(h, x, z); p.connect(m); out = p; }
+    const env = (node: AudioNode, peak: number, attack: number, hold: number, release: number) => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+      g.gain.setValueAtTime(Math.max(0.0002, peak), t + attack + hold);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + attack + hold + release);
+      node.connect(g);
+      g.connect(out);
+    };
+    if (kind === "impact") {
+      const l = this.lastKnock;
+      if (t - l.t < 0.2 && Math.hypot(x - l.x, z - l.z) < 8) return;
+      l.t = t; l.x = x; l.z = z;
+      const k = Math.min(1, strength / 10);
+      // the thump: a low note dropping away
+      const o = ctx.createOscillator();
+      o.type = "sine";
+      o.frequency.setValueAtTime(70 + 50 * k, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.3);
+      env(o, 0.9 * (0.3 + k) * near, 0.005, 0.02, 0.35);
+      o.start(t); o.stop(t + 0.45);
+      // the crunch: noise, bright and short for a knock, longer for a smash
+      this.crunch ??= noise(ctx, 1, 0x1b873593);
+      const b = ctx.createBufferSource();
+      b.buffer = this.crunch;
+      const f = ctx.createBiquadFilter();
+      f.type = "bandpass"; f.frequency.value = 900 + 1600 * k; f.Q.value = 0.7;
+      b.connect(f);
+      env(f, 0.7 * (0.25 + k) * near, 0.003, 0.03 + 0.1 * k, 0.12 + 0.35 * k);
+      b.start(t); b.stop(t + 0.7);
+    } else {
+      // a car's horn: two notes a third apart, a little buzzy
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass"; f.frequency.value = 2400; f.Q.value = 0.8;
+      for (const hz of [415, 520]) {
+        const o = ctx.createOscillator();
+        o.type = "square"; o.frequency.value = hz * (0.98 + 0.04 * ((x * 13 + z * 7) % 1 + 1) % 1);
+        o.connect(f);
+        o.start(t); o.stop(t + secs + 0.1);
+      }
+      env(f, 0.16 * near, 0.02, Math.max(0.05, secs - 0.06), 0.06);
+    }
+  }
 
   // ---- what's heard ----------------------------------------------------------------------------
 

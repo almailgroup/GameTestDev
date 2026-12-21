@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Controls, Input } from "../../engine/core/Input";
-import { LAYER_FOLLOW, LAYER_GHOST, type Body, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import { LAYER_FOLLOW, LAYER_GHOST, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { Player } from "../../engine/player/Player";
 import {
   ALIGHT_SPEED, canBoard, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, nearestVehicle, parkingCandidates,
@@ -24,6 +24,7 @@ import { padIcon } from "../ui/padIcons";
 import { ChaseCam } from "./ChaseCam";
 import type { Jacker, Taken, TakenDriver } from "./TrafficCabs";
 import type { Seen } from "../../world/traffic/Traffic";
+import { CrashCar, HIT, impactKind } from "../../world/traffic/crash";
 
 /**
  * Driving: vehicles parked about the map that the player can walk up to, get into, drive anywhere
@@ -33,9 +34,12 @@ import type { Seen } from "../../world/traffic/Traffic";
  *   (the city's districts, the country's towns), and quads and buggies at the desert camps. Each
  *   place's vehicles are parked the first time the player comes within reach of it, on clear, level,
  *   dry ground off the traffic's lanes. `summon` brings one alongside wherever the player is.
- * - Physics: a parked vehicle is a static box while the player's near it (nothing at all further
- *   off). The one being driven, and any just left that are still rolling, are Jolt vehicles
- *   (engine/vehicle/Vehicle.ts); once one's stopped, it's parked again where it stands.
+ * - Physics: a parked vehicle is a body of its real weight held where it stands while the player's
+ *   near it (world/traffic/crash.ts; nothing at all further off): run into, it's shoved as its
+ *   weight says, and from then on it's a Jolt vehicle, its handbrake on. The one being driven,
+ *   and any just left that are still rolling, are Jolt vehicles (engine/vehicle/Vehicle.ts); once
+ *   one's stopped, it's parked again where it stands. A hard knock to the one driven shakes the
+ *   camera and the controller (`onImpact` is told).
  * - The sea: the shore stops a vehicle (it won't drive into water deeper than `WADE`); one that ends
  *   up in the sea anyway (off the causeway) is put back where it last stood on dry ground, as is one
  *   that falls out of the world. One on its side or roof is put back on its wheels.
@@ -96,8 +100,8 @@ interface Car {
   /** where it is (its origin: the ground under its middle) and how it's turned */
   pos: THREE.Vector3;
   rot: THREE.Quaternion;
-  /** parked: a static box while the player's near */
-  box: Body | null;
+  /** parked: held where it stands, with its weight, while the player's near */
+  box: CrashCar | null;
   /** being driven, or rolling on after: a Jolt vehicle */
   live: Vehicle | null;
   /** the last two physics steps' poses, to draw between */
@@ -217,6 +221,12 @@ export class Drive {
   private nearTake: Seen | null = null;
   private taking: { uid: number; t: number } | null = null;
   private readonly grabPoint = new THREE.Vector3();
+  /** the driven vehicle's velocity the step before (to feel a knock), and the hardest knock since the last frame, m/s */
+  private readonly lastVel = new THREE.Vector3();
+  private lastFelt: { live: unknown; moved: number } = { live: null, moved: 0 };
+  private knock = 0;
+  /** told of each hard knock to the vehicle driven: its change of speed (m/s) and where */
+  onImpact: ((dv: number, at: THREE.Vector3) => void) | null = null;
 
   constructor(private readonly o: DriveOptions) {
     this.probe = new StaticProbe(o.world);
@@ -388,6 +398,20 @@ export class Drive {
 
   /** After each physics step: the pose to draw between. */
   private afterStep(): void {
+    // a knock to the vehicle driven: more change of speed in a step than its tyres could give
+    const d = this.driven?.live;
+    if (d) {
+      d.velocity(V2);
+      const dv = V2.distanceTo(this.lastVel);
+      // (a step's worth of hard braking or a jump's landing is about 0.25 m/s: well under;
+      // a car just got into, or put somewhere by hand, hasn't been knocked)
+      const moved = d.moved;
+      const same = this.lastFelt.live === d && this.lastFelt.moved === moved;
+      if (dv > 1.2 && same) this.knock = Math.max(this.knock, dv);
+      this.lastFelt.live = d;
+      this.lastFelt.moved = moved;
+      this.lastVel.copy(V2);
+    }
     for (const c of this.cars) {
       if (!c.live) continue;
       c.prevPos.copy(c.pos);
@@ -407,6 +431,17 @@ export class Drive {
   frame(dt: number, alpha: number): void {
     const { player } = this.o;
     const p = player.character.root.position;
+    this.holdParked(dt);
+    if (this.knock > 0) {
+      const k = this.knock;
+      this.knock = 0;
+      if (this.driven) {
+        this.chase.shake(k);
+        const kind = impactKind(k);
+        if (kind !== "touch") this.o.input.rumble(Math.min(1, k / 12), Math.min(1, k / 6), 120 + Math.min(500, k * 40));
+        this.onImpact?.(k, this.driven.pos);
+      }
+    }
     for (const c of this.cars) {
       const m = c.mesh;
       if (c.live) {
@@ -1010,7 +1045,7 @@ export class Drive {
   /** A parked vehicle becomes a Jolt vehicle (it's being got into, or something's to move it). */
   private wake(c: Car): void {
     const { world } = this.o;
-    if (c.box) { world.remove(c.box); c.box = null; }
+    if (c.box) { c.box.dispose(); c.box = null; }
     // (no more than a few at once: the furthest of the others is parked where it is)
     const live = this.cars.filter(o => o.live && o !== this.driven);
     while (live.length >= LIVE_MAX) {
@@ -1040,20 +1075,41 @@ export class Drive {
     this.solidify(this.o.player.character.root.position);
   }
 
-  /** Parked vehicles near the player are solid; further off they're only drawn. */
+  /** Parked vehicles near the player are solid (their real weight, held where they stand); further off they're only drawn. */
   private solidify(p: THREE.Vector3): void {
     const { world } = this.o;
     for (const c of this.cars) {
       if (c.live) continue;
       const d2 = (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2;
       if (!c.box && d2 < SOLID_IN * SOLID_IN) {
-        const s = c.spec, h = s.top - s.bottom;
-        V.set(0, s.bottom + h / 2, s.mid).applyQuaternion(c.rot).add(c.pos);
-        c.box = world.addBox({ x: s.width, y: h, z: s.length }, V, { rotation: { x: c.rot.x, y: c.rot.y, z: c.rot.z, w: c.rot.w }, friction: 0.5 });
+        const s = c.spec;
+        c.box = new CrashCar(world, { length: s.length, width: s.width, height: s.top, mass: s.mass, name: c.kind.name }, c.pos, c.rot);
       } else if (c.box && d2 > SOLID_OUT * SOLID_OUT) {
-        world.remove(c.box);
+        c.box.dispose();
         c.box = null;
       }
+    }
+  }
+
+  /**
+   * Each parked one held where it stands (after the physics' steps, for the next frame's): one
+   * that's been run into is a Jolt vehicle from now on, going as the knock sent it, its handbrake on.
+   */
+  private holdParked(dt: number): void {
+    for (const c of this.cars) {
+      const b = c.box;
+      if (!b || c.live) continue;
+      if (b.hit() > HIT) {
+        const v = b.velocity({ x: 0, y: 0, z: 0 }), w = this.o.world.spin(b.body, { x: 0, y: 0, z: 0 });
+        // (where the knock's put it, upright: its wheels will find the ground)
+        const q = { x: 0, y: 0, z: 0, w: 1 };
+        b.read(c.pos, q);
+        c.rot.set(q.x, q.y, q.z, q.w);
+        this.wake(c);
+        (c.live as Vehicle | null)?.setVelocity(v, w);
+        continue;
+      }
+      if (dt > 0) b.follow(c.pos, c.rot, dt);
     }
   }
 
@@ -1232,7 +1288,7 @@ export class Drive {
   private remove(c: Car): void {
     if (c.rig) { c.rig.dispose(); c.rig.root.removeFromParent(); c.rig = null; c.parts = null; }
     if (c.live) { c.live.dispose(); c.live = null; }
-    if (c.box) { this.o.world.remove(c.box); c.box = null; }
+    if (c.box) { c.box.dispose(); c.box = null; }
     this.o.scene.remove(c.mesh);
     this.cars.splice(this.cars.indexOf(c), 1);
   }

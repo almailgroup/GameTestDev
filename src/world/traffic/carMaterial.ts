@@ -13,7 +13,7 @@ import { ENV, lit } from "../env/shared";
  * - brushed stainless steel (the Cybertruck): metallic but not a mirror, the sky's reflection
  *   blurred, and a fine grain of streaks along its length (faded out where it's too fine to see);
  * - the lamps, lit by `iLamp` (per instance: x the headlamps, y the brake, z reverse, w the
- *   indicator + 1 (0 right, 1 none, 2 left), plus 4 with the daytime lights off). Lit lamps are far
+ *   indicator + 1 (0 right, 1 none, 2 left, 3 both: the hazard lights), plus 4 with the daytime lights off). Lit lamps are far
  *   brighter than anything lit by the sun, as real ones are: the tone mapping takes them to white
  *   hot cores (headlamps), deep red going pink-white (brake lamps), amber.
  *
@@ -98,7 +98,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
         else if (carPart == 6) { ec = vec3(1.0, 0.0, 0.012); e = vLamp.y * uLampPower.w; }
         else if (carPart == 7) { ec = vec3(1.0, 0.97, 0.92); e = vLamp.z * uLampPower2.x; }
         else if (carPart == 8) { ec = vec3(1.0, 0.4, 0.03); e = (ind > 0.5 ? blink : 0.0) * uLampPower2.y; }
-        else if (carPart == 9) { ec = vec3(1.0, 0.4, 0.03); e = (ind < -0.5 ? blink : 0.0) * uLampPower2.y; }
+        else if (carPart == 9) { ec = vec3(1.0, 0.4, 0.03); e = (ind < -0.5 || ind > 1.5 ? blink : 0.0) * uLampPower2.y; }
         // (a lit lamp's lens glows through its own colour: brightest in the middle of the face)
         totalEmissiveRadiance += ec * e;
       }`)
