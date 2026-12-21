@@ -15,14 +15,14 @@ import * as H from "../kit/lib/heritage";
 import type { Life } from "../kit/lib/places";
 import type { Hangout } from "../kuwait/metro/hangouts";
 import type { SiteCtx } from "./siteBuilders";
-import { FOUNTAIN_POOL } from "./sitesExtra";
-import type { P2 } from "./sites";
+import { FOUNTAIN_POOL, GREEN_ARM, GREEN_BODY, GREEN_HULL } from "./sitesExtra";
+import { inPoly, type P2 } from "./sites";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
 
 const DARK = "#2a2c30", WOOD = "#6e4728", WOOD_DARK = "#4a2f1c", WHITE = "#f4f2ec", WARM = "#ffd9a0", GLASS = "#7fa3b8",
-  PAVE = "#d6ccb6", LAWN = "#6f9448", STONE = "#e6dccb", MUD = "#c39a6c", MUD_DARK = "#a97f55", WATER = "#2f8fa8";
+  PAVE = "#d6ccb6", LAWN = "#6f9448", STONE = "#e6dccb", MUD = "#c39a6c", MUD_DARK = "#a97f55", WATER = "#2f8fa8", STEEL = "#9aa3a8";
 
 // ---- small shared parts ----------------------------------------------------------------------------
 
@@ -1064,6 +1064,463 @@ function mutla(k: Kit, c: SiteCtx): void {
   }
   // a winter camp behind the ridge's edge
   k.place(-30, g(-30, -42), -42, 0.3, () => desert.camp(k, 40, 30, 1971));
+}
+
+// ---- Green Island, on its real outline -------------------------------------------------------------
+
+type V3 = [number, number, number];
+/** a quad facing up, whichever way round its corners come */
+function upQuad(k: Kit, a: V3, b: V3, c: V3, d: V3, col: string, o?: Shape): void {
+  const s = (a[0] * b[2] - b[0] * a[2]) + (b[0] * c[2] - c[0] * b[2]) + (c[0] * d[2] - d[0] * c[2]) + (d[0] * a[2] - a[0] * d[2]);
+  if (s < 0) k.quad(a, b, c, d, col, o); else k.quad(d, c, b, a, col, o);
+}
+function upTri(k: Kit, a: V3, b: V3, c: V3, col: string, o?: Shape): void {
+  const s = (a[0] * b[2] - b[0] * a[2]) + (b[0] * c[2] - c[0] * b[2]) + (c[0] * a[2] - a[0] * c[2]);
+  if (s < 0) k.tri(a, b, c, col, o); else k.tri(c, b, a, col, o);
+}
+/** a strip of paving along a line of points, `w` wide, `lift` over the ground */
+function pathStrip(k: Kit, c: SiteCtx, pts: readonly P2[], w: number, col: string, lift = 0.1): void {
+  const y = (x: number, z: number) => c.ground(x, z) + lift;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, az] = pts[i]!, [bx, bz] = pts[i + 1]!, L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 8));
+    const nx = -(bz - az) / L * w / 2, nz = (bx - ax) / L * w / 2;
+    for (let j = 0; j < n; j++) {
+      const p = [ax + (bx - ax) * j / n, az + (bz - az) * j / n], q = [ax + (bx - ax) * (j + 1) / n, az + (bz - az) * (j + 1) / n];
+      upQuad(k, [p[0]! + nx, y(p[0]! + nx, p[1]! + nz), p[1]! + nz], [q[0]! + nx, y(q[0]! + nx, q[1]! + nz), q[1]! + nz], [q[0]! - nx, y(q[0]! - nx, q[1]! - nz), q[1]! - nz], [p[0]! - nx, y(p[0]! - nx, p[1]! - nz), p[1]! - nz], col);
+    }
+    // (a disc's worth at each bend, so the turns don't gap)
+    if (i > 0) upQuad(k, [ax - w / 2, y(ax, az), az], [ax, y(ax, az), az - w / 2], [ax + w / 2, y(ax, az), az], [ax, y(ax, az), az + w / 2], col);
+  }
+}
+/** a ring sector facing up at height y, between radii r0 and r1, from bearing a0 to a1 (from +z towards +x), round (x, z) */
+function sector(k: Kit, x: number, z: number, y: number, r0: number, r1: number, a0: number, a1: number, col: string, seg: number): void {
+  for (let i = 0; i < seg; i++) {
+    const p = a0 + (a1 - a0) * i / seg, q = a0 + (a1 - a0) * (i + 1) / seg;
+    upQuad(k, [x + Math.sin(p) * r0, y, z + Math.cos(p) * r0], [x + Math.sin(q) * r0, y, z + Math.cos(q) * r0], [x + Math.sin(q) * r1, y, z + Math.cos(q) * r1], [x + Math.sin(p) * r1, y, z + Math.cos(p) * r1], col);
+  }
+}
+/** the riser of a ring at radius r, from y0 up to y1, bearings a0 to a1, facing out */
+function riser(k: Kit, x: number, z: number, y0: number, y1: number, r: number, a0: number, a1: number, col: string, seg: number): void {
+  for (let i = 0; i < seg; i++) {
+    const p = a0 + (a1 - a0) * i / seg, q = a0 + (a1 - a0) * (i + 1) / seg;
+    k.quad([x + Math.sin(p) * r, y0, z + Math.cos(p) * r], [x + Math.sin(q) * r, y0, z + Math.cos(q) * r], [x + Math.sin(q) * r, y1, z + Math.cos(q) * r], [x + Math.sin(p) * r, y1, z + Math.cos(p) * r], col, { both: true });
+  }
+}
+/** a low white pavilion of the island's (a restaurant, a café): w × d, a glass ground floor under deep eaves, a smaller upper floor, a pergola on the roof terrace */
+function islandPavilion(k: Kit, w: number, d: number, name: { ar: string; en: string }, upper: boolean): void {
+  k.lod(0);
+  k.box(0, 0, 0, w, 0.5, d, "#d8cfbf");
+  k.box(0, 0.5, 0, w - 3, 3.6, d - 3, "#7f9fb2", { gloss: 0.8, night: 0.45 });
+  for (const s of [-1, 1]) { k.box(s * (w / 2 - 2.2), 0.5, 0, 1.4, 3.6, d - 3, WHITE); k.box(0, 0.5, s * (d / 2 - 2.2), w - 3, 3.6, 1.0, WHITE, { night: 0 }); }
+  k.box(0, 4.1, 0, w + 0.6, 0.6, d + 0.6, WHITE);
+  k.solid(0, 0, w - 3, d - 3, 0, 4.7);
+  if (upper) {
+    k.box(-w * 0.18, 4.7, -d * 0.1, w * 0.5, 3.2, d * 0.55, "#f1ede4");
+    k.box(-w * 0.18, 5.2, -d * 0.1 + d * 0.275 + 0.02, w * 0.42, 2.0, 0.08, "#7f9fb2", { gloss: 0.8, night: 0.45 });
+    k.box(-w * 0.18, 7.9, -d * 0.1, w * 0.5 + 0.4, 0.3, d * 0.55 + 0.4, WHITE);
+    k.solid(-w * 0.18, -d * 0.1, w * 0.5, d * 0.55, 4.7, 7.9);
+  }
+  k.lod(1);
+  // the roof terrace's rail and pergola
+  for (const [ax, az, bx, bz] of [[-w / 2, d / 2, w / 2, d / 2], [w / 2, d / 2, w / 2, -d / 2], [w / 2, -d / 2, -w / 2, -d / 2], [-w / 2, -d / 2, -w / 2, d / 2]] as const) k.beam(ax * 0.98, 5.7, az * 0.98, bx * 0.98, 5.7, bz * 0.98, 0.08, "#9aa3a8");
+  for (let x = w * 0.12; x < w / 2 - 1; x += 1.4) k.box(x, 7.4, d * 0.15, 0.18, 0.18, d * 0.6, "#8a5a3c");
+  for (const x of [w * 0.12, w / 2 - 1.5]) for (const z of [-d * 0.12, d * 0.42]) k.box(x, 4.7, z, 0.25, 2.7, 0.25, WHITE);
+  k.lod(2);
+  k.sign(0, 4.2, d / 2 + 0.34, Math.min(w * 0.5, 9), 0.5, { ...name, style: "shop", bg: "#ffffff", fg: "#2f6f4a" }, { night: 0.6 });
+}
+
+/**
+ * Green Island off the Gulf Road (1988), on its OpenStreetMap outline (sitesExtra.ts's GREEN_BODY and
+ * GREEN_ARM): the round of gardens on the end of the beach, open on its east to a lagoon, the
+ * crescent of beach across the lagoon reached by a footbridge from its north end; a promenade of rose
+ * paving round the outside behind the rock seawall, lawns and dense trees inside; on the lagoon's
+ * shore the slim watchtower on its little pier and the round stepped stage out in the water on its
+ * own bridge; the spiral garden mound, the hedged garden, the curved grass amphitheatre facing its
+ * stage; its restaurants and cafés where OSM has their outlines; parasols along the beach, a
+ * floating jetty in the lagoon, pedal boats.
+ */
+export function* greenIsland(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
+  const life = c.life, rnd = rng(1988), Y = (x: number, z: number) => c.ground(x, z);
+  const ROSE = "#c9a08a", ROSE2 = "#c4997f", ROCK = "#8b8378", LAWN2 = "#5f8a3e", SAND = "#e3cfa6";
+  const inBody = (x: number, z: number) => inPoly(x, z, GREEN_BODY), inArm = (x: number, z: number) => inPoly(x, z, GREEN_ARM);
+  // (where the parapet opens: the footbridge to the beach, the watchtower's pier, the stage's bridge, the jetty)
+  const GAPS: P2[] = [[20, -177], [31, -179], [28, -8], [30, 0], [36, -14], [26, 79], [8, -105]];
+  const open = (x: number, z: number) => GAPS.some(([gx, gz]) => Math.hypot(x - gx, z - gz) < 7);
+  const nearFeature = (x: number, z: number) => FEATURES.some(([fx, fz, r]) => Math.hypot(x - fx, z - fz) < r);
+  const FEATURES: [number, number, number][] = [[28, -10, 12], [-96, 26, 22], [-81, 80, 40], [-23, -8, 18], [-93, -76, 28], [-20, -152, 24], [111, 152, 26], [211, -84, 20], [5, 12, 16]];
+  k.lod(0);
+  // the ground: lawn cells inside the island, sand on the beach (the terrain's own under them); a cell
+  // the shore runs through is split, and its pieces on the land kept, so the lawn meets the promenade
+  const CELL = 10, GREENS = ["#6c9246", "#6f9448", "#6a8f44", "#71964a"];
+  const cell = (x: number, z: number, w: number, depth: number): void => {
+    const mx = x + w / 2, mz = z + w / 2, body = inBody(mx, mz), arm = !body && inArm(mx, mz);
+    const whole = [[x, z], [x + w, z], [x, z + w], [x + w, z + w]].every(([px, pz]) => (body ? inBody(px!, pz!) : inArm(px!, pz!)) && c.coast(px!, pz!) > 1.5);
+    if (!whole && depth > 0) { const h = w / 2; for (const [dx, dz] of [[0, 0], [h, 0], [0, h], [h, h]] as const) cell(x + dx, z + dz, h, depth - 1); return; }
+    if ((!body && !arm) || c.coast(mx, mz) < 2.5) return;
+    const col = arm ? SAND : GREENS[(Math.floor(x / CELL) * 7 + Math.floor(z / CELL) * 13) & 3]!, lift = arm ? 0.04 : 0.06;
+    upQuad(k, [x, Y(x, z) + lift, z], [x + w, Y(x + w, z) + lift, z], [x + w, Y(x + w, z + w) + lift, z + w], [x, Y(x, z + w) + lift, z + w], col);
+  };
+  for (let x = -200; x < 260; x += CELL) {
+    if ((x + 200) % 60 === 0) yield;
+    for (let z = -240; z < 222; z += CELL) {
+      const mx = x + CELL / 2, mz = z + CELL / 2;
+      if (!inPoly(mx, mz, GREEN_HULL) && ![[x, z], [x + CELL, z], [x, z + CELL], [x + CELL, z + CELL]].some(([px, pz]) => inBody(px!, pz!) || inArm(px!, pz!))) continue;
+      cell(x, z, CELL, 2);
+    }
+  }
+  yield;
+  // the promenade round the shore, the parapet on the seawall, the rocks down into the water
+  const shore = (ring: readonly P2[], from: number, to: number, w: number, wall: boolean) => {
+    const n = ring.length, inside = ring === GREEN_BODY ? inBody : inArm;
+    for (let e = from; e < to; e++) {
+      const a = ring[e % n]!, b = ring[(e + 1) % n]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 0.5) continue;
+      let nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      if (!inside(mx + nx * 2, mz + nz * 2)) { nx = -nx; nz = -nz; }
+      // (along the land join, no sea outside it: the paving runs on, no wall)
+      const sea = c.coast(mx - nx * 4, mz - nz * 4) < 0;
+      const yA = Math.max(Y(a[0], a[1]), Y(a[0] + nx * 5, a[1] + nz * 5)), yB = Math.max(Y(b[0], b[1]), Y(b[0] + nx * 5, b[1] + nz * 5));
+      upQuad(k, [a[0], yA + 0.12, a[1]], [b[0], yB + 0.12, b[1]], [b[0] + nx * w, Y(b[0] + nx * w, b[1] + nz * w) + 0.12, b[1] + nz * w], [a[0] + nx * w, Y(a[0] + nx * w, a[1] + nz * w) + 0.12, a[1] + nz * w], e % 2 ? ROSE : ROSE2);
+      // (the bends: a wedge to close the gap with the next edge's strip)
+      upTri(k, [b[0], yB + 0.12, b[1]], [b[0] + nx * w, yB + 0.12, b[1] + nz * w], [b[0] + nz * w * 0.7, yB + 0.12, b[1] - nx * w * 0.7], e % 2 ? ROSE : ROSE2);
+      if (!sea || !wall) continue;
+      k.quad([a[0], yA + 0.1, a[1]], [b[0], yB + 0.1, b[1]], [b[0] - nx * 4.5, c.sea - 1.2, b[1] - nz * 4.5], [a[0] - nx * 4.5, c.sea - 1.2, a[1] - nz * 4.5], ROCK, { both: true });
+      if (open(mx, mz)) continue;
+      k.place(mx + nx * 0.25, Math.min(yA, yB) + 0.12, mz + nz * 0.25, Math.atan2(-(b[1] - a[1]), b[0] - a[0]), () => {
+        k.box(0, 0, 0, L + 0.4, 0.75, 0.45, STONE);
+        k.box(0, 0.75, 0, L + 0.5, 0.08, 0.6, "#d8cdb8");
+        k.solid(0, 0, L + 0.4, 0.5, -0.2, 0.85);
+      });
+    }
+  };
+  shore(GREEN_BODY, 0, GREEN_BODY.length, 7, true);
+  // (the beach's outer side has the promenade and the wall; its lagoon side is the sand, down to the water)
+  shore(GREEN_ARM, 38, GREEN_ARM.length, 8, true);
+  yield;
+  // the paths across the gardens
+  k.lod(0);
+  for (const p of [
+    [[-200, 40], [-170, 38], [-130, 30], [-96, 26], [-60, 20], [-25, 15], [5, 12]],
+    [[-96, 26], [-92, 52], [-81, 70]],
+    [[-96, 26], [-104, -20], [-93, -60]],
+    [[-93, -76], [-62, -112], [-24, -136]],
+    [[-81, 104], [-40, 140], [10, 165], [70, 165], [100, 152]],
+    [[-20, -152], [2, -128], [8, -110]],
+    [[-25, 15], [-34, -40], [-62, -100]],
+    [[-150, 120], [-130, 90], [-110, 60], [-96, 26]],
+    [[5, 12], [12, 40], [10, 62], [26, 78]],
+  ] as P2[][]) pathStrip(k, c, p, 4, ROSE, 0.1);
+  // the plazas: by the watchtower's pier, round the spiral mound
+  for (const [x, z, r] of [[6, 10, 17], [-96, 26, 21]] as const) {
+    const y = Y(x, z) + 0.11, n = 18;
+    for (let i = 0; i < n; i++) {
+      const p = i / n * TAU, q = (i + 1) / n * TAU;
+      upTri(k, [x, y, z], [x + Math.sin(p) * r, y, z + Math.cos(p) * r], [x + Math.sin(q) * r, y, z + Math.cos(q) * r], ROSE);
+    }
+  }
+  yield;
+  // the watchtower on its pier at the lagoon's edge: a square foot, the slim white shaft, the viewing deck, the green crown, its red light
+  {
+    const x = 29, z = -10, g = Y(x, z) + 0.1;
+    k.place(x, g, z, 65.7 * Math.PI / 180, () => {
+      k.lod(0);
+      k.box(0, 0, 0, 11, 0.6, 11, "#d9d2c3");
+      k.box(0, 0.6, 0, 7, 4, 7, WHITE);
+      k.box(0, 1.2, 3.52, 5, 2.6, 0.06, GLASS, { night: 0.5, gloss: 0.8 });
+      k.solid(0, 0, 7, 7, 0, 4.6);
+      k.cyl(0, 4.6, 0, 1.8, 22, "#efe9dc", { top: 1.3, seg: 12 });
+      k.cyl(0, 26.6, 0, 4.6, 0.5, "#d9d2c3", { seg: 14 });
+      k.cyl(0, 27.1, 0, 4.3, 2.6, "#6f9fb8", { seg: 14, gloss: 0.9, night: 0.6 });
+      k.cyl(0, 29.7, 0, 4.8, 0.45, "#d9d2c3", { seg: 14 });
+      k.ball(0, 30.15, 0, 3.1, "#2f8f6a", { seg: 12, from: 0, to: 0.5 });
+      k.cyl(0, 33.2, 0, 0.14, 1.8, STEEL, { seg: 5 });
+      k.beacon(0, 35.4, 0);
+      k.box(0, 29.0, 0, 9.0, 0.12, 9.0, "#ffe6b0", { crown: 1, night: 1 });
+      k.halo(0, 28.4, 0, 14, "#8fd8ff", 0.6);
+      k.solid(0, 0, 3.4, 3.4, 4.6, 33);
+      hang(k, life, "wait", 0, 5.2, 0, 3, 1.5);
+      k.lod(1);
+      for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; k.box(Math.sin(a) * 4.5, 29.7 + 0.45, Math.cos(a) * 4.5, 0.06, 1.0, 0.06, STEEL); }
+    });
+  }
+  // the round stage out in the lagoon on its own bridge: three stone rings stepping up to a floor
+  {
+    const x = 27, z = 50, s0 = c.sea;
+    k.lod(0);
+    for (const [r, h, col] of [[20, 0.9, "#cfc3ab"], [16.5, 1.35, "#ddd3bf"], [13, 1.8, "#e8e0cf"]] as const) {
+      sector(k, x, z, s0 + h, r - 3.5, r, 0, TAU, col, 20);
+      riser(k, x, z, s0 - 1.5, s0 + h, r, 0, TAU, "#b8ad97", 20);
+      for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * TAU, rm = r - 1.75; k.solid(x + Math.sin(a) * rm, z + Math.cos(a) * rm, r * 0.8, 3.5, -2, s0 + h, -a); }
+    }
+    sector(k, x, z, s0 + 1.8, 0, 9.5, 0, TAU, "#e8e0cf", 16);
+    k.solid(x, z, 13.4, 13.4, -2, s0 + 1.8);
+    k.place(x, s0 + 1.8, z, 0, () => { k.lod(1); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; k.box(Math.sin(a) * 8.5, 0, Math.cos(a) * 8.5, 0.3, 4, 0.3, WHITE); } k.lod(2); k.cyl(0, 4, 0, 8.8, 0.2, WHITE, { seg: 12 }); });
+    // (its bridge to the shore, south)
+    const z0 = z + 19.5, z1 = 82, gy = Y(x, z1);
+    k.place(x, 0, (z0 + z1) / 2, 0, () => {
+      const L = z1 - z0;
+      k.box(0, Math.min(gy, s0 + 0.9) + 0.0, 0, 3.6, 0.3, L, "#d9d2c3");
+      for (const s of [-1, 1]) k.box(s * 1.8, Math.min(gy, s0 + 0.9) + 0.3, 0, 0.1, 0.9, L, STEEL);
+      k.solid(0, 0, 3.6, L, -2, Math.min(gy, s0 + 0.9) + 0.3);
+    });
+    hang(k, life, "sit", x, z + 4, Math.PI, 12, 6, s0 + 1.8);
+  }
+  yield;
+  // the spiral garden mound: rings of lawn stepping up, stone at each step, a little dome on top
+  {
+    const x = -96, z = 26, g = Y(x, z) + 0.12;
+    k.lod(0);
+    for (let t = 0; t < 6; t++) {
+      const r = 16 - t * 2.2, y0 = g + t * 0.42, y1 = y0 + 0.42;
+      sector(k, x, z, y1, Math.max(0, r - 2.2), r, 0, TAU, t % 2 ? LAWN : LAWN2, 20);
+      riser(k, x, z, y0, y1, r, 0, TAU, STONE, 20);
+      k.solid(x, z, r * 1.55, r * 1.55, y0 - 1, y1, t * 0.4);
+    }
+    k.place(x, g + 2.52, z, 0, () => {
+      k.lod(1);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; k.box(Math.sin(a) * 2.2, 0, Math.cos(a) * 2.2, 0.25, 2.6, 0.25, WHITE); }
+      k.ball(0, 2.6, 0, 2.6, WHITE, { seg: 10, from: 0, to: 0.5 });
+      hang(k, life, "chat", 0, 0, 0, 3, 1.5);
+    });
+  }
+  // the hedged garden by the plaza
+  {
+    const x = -23, z = -8;
+    for (const r of [13, 8.5]) for (let i = 0; i < 10; i++) {
+      if (i === 2 || i === 7) continue;
+      const p = i / 10 * TAU, q = (i + 1) / 10 * TAU, ax = x + Math.sin(p) * r, az = z + Math.cos(p) * r, bx = x + Math.sin(q) * r, bz = z + Math.cos(q) * r;
+      k.place((ax + bx) / 2, Y((ax + bx) / 2, (az + bz) / 2), (az + bz) / 2, Math.atan2(-(bz - az), bx - ax), () => props.hedge(k, Math.hypot(bx - ax, bz - az)));
+    }
+    tree(k, x, z, 77, "garden", Y(x, z));
+    hang(k, life, "stroll", x, z, 0, 4, 6, Y(x, z));
+  }
+  // the grass amphitheatre: curved tiers of lawn on stone risers round a stage, looking south
+  {
+    const x = -81, z = 92, g = Y(x, z) + 0.12, A = Math.PI - 1.15, B = Math.PI + 1.15;
+    k.lod(0);
+    sector(k, x, z, g + 0.6, 0, 8, Math.PI - 1.4, Math.PI + 1.4, "#e0d6c2", 10);
+    riser(k, x, z, g, g + 0.6, 8, Math.PI - 1.4, Math.PI + 1.4, STONE, 10);
+    k.solid(x, z - 4, 12, 7, g - 1, g + 0.6);
+    for (let t = 0; t < 8; t++) {
+      const r0 = 11 + t * 3, y = g + 0.4 * (t + 1);
+      sector(k, x, z, y, r0, r0 + 3, A, B, t % 2 ? LAWN : LAWN2, 14);
+      riser(k, x, z, y - 0.4, y, r0, A, B, STONE, 14);
+      for (let i = 0; i < 6; i++) { const a = A + (B - A) * (i + 0.5) / 6, rm = r0 + 1.5; k.solid(x + Math.sin(a) * rm, z + Math.cos(a) * rm, (B - A) * rm / 6 + 0.4, 3, y - 1.5, y, -a); }
+    }
+    hang(k, life, "sit", x, z - 20, 0, 14, 8, g + 2);
+    k.place(x, g + 0.6, z - 2, 0, () => { k.lod(2); k.sign(0, 0, -6.2, 4.4, 0.6, { ar: "المسرح المكشوف", en: "Amphitheatre", style: "plate", bg: "#2f4f3a", fg: "#ffffff" }, { double: true }); });
+  }
+  yield;
+  // the restaurants and cafés, where OSM has them
+  for (const [x, z, rot, w, d, upper, name] of [
+    [-93, -76, 66.4, 33, 34, true, { ar: "مطعم الجزيرة", en: "Island Restaurant" }],
+    [-20, -152, 29, 23, 31, true, { ar: "مقهى الجزيرة", en: "Island Café" }],
+    [111, 152, 18, 35, 29, true, { ar: "مطعم البحيرة", en: "Lagoon Restaurant" }],
+    [211, -84, 21.5, 19, 29, false, { ar: "خدمات الشاطئ", en: "Beach Services" }],
+  ] as const) {
+    k.place(x, Y(x, z) + 0.1, z, rot * Math.PI / 180, () => islandPavilion(k, w, d, name, upper));
+    k.place(x, Y(x, z), z, rot * Math.PI / 180, () => { hang(k, life, "browse", 0, d / 2 + 2, Math.PI, 4, 3); hang(k, life, "sit", w / 2 + 3, 0, -HALF, 3, 2); });
+  }
+  // the footbridge across to the beach's north end, and the round court at its tip
+  {
+    const ax = 18, az = -177, bx = 34, bz = -179, L = Math.hypot(bx - ax, bz - az) + 4;
+    k.place((ax + bx) / 2, Math.max(Y(ax, az), Y(bx, bz)) - 0.35, (az + bz) / 2, Math.atan2(bx - ax, bz - az), () => places.islandBridge(k, L, life));
+    const x = 57, z = -198, g = Y(x, z);
+    sector(k, x, z, g + 0.12, 15, 19, 0, TAU, ROSE, 20);
+    k.place(x, g + 0.05, z, 0.3, () => props.volleyballNet(k));
+    hang(k, life, "chat", x + 8, z, 0, 4, 2, g);
+  }
+  // the round lookout at the beach's south tip
+  {
+    const x = 182, z = 112, g = Y(x, z) + 0.12;
+    sector(k, x, z, g, 0, 9, 0, TAU, ROSE, 14);
+    k.place(x, g, z, 0, () => {
+      k.lod(1);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; k.box(Math.sin(a) * 4, 0, Math.cos(a) * 4, 0.25, 3, 0.25, WHITE); }
+      k.cyl(0, 3, 0, 4.6, 0.3, WHITE, { seg: 12 });
+      k.cyl(0, 3.3, 0, 4.3, 1.2, "#2f8f6a", { top: 0.4, seg: 12 });
+      hang(k, life, "chat", 0, 0, 0, 4, 2);
+    });
+  }
+  yield;
+  // the trees: thick in the gardens, palms along the promenade
+  k.lod(1);
+  let n = 0;
+  for (let i = 0; i < 1500 && n < 260; i++) {
+    const x = -195 + rnd() * 370, z = -232 + rnd() * 450;
+    if (!inBody(x, z) || c.coast(x, z) < 11 || nearFeature(x, z)) continue;
+    n++;
+    if (rnd() < 0.25) palm(k, x, z, 6 + rnd() * 3, Math.floor(rnd() * 1e6), Y(x, z));
+    else tree(k, x, z, Math.floor(rnd() * 1e6), rnd() < 0.6 ? "shade" : "garden", Y(x, z));
+  }
+  // the lamps and benches along the promenade; the parasols on the beach
+  const along = (ring: readonly P2[], from: number, to: number, every: number, f: (x: number, z: number, a: number) => void) => {
+    let acc = every / 2;
+    for (let e = from; e < to; e++) {
+      const a = ring[e % ring.length]!, b = ring[(e + 1) % ring.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let t = acc; t < L; t += every) f(a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L, Math.atan2(b[0] - a[0], b[1] - a[1]));
+      acc = (acc - L) % every; if (acc < 0) acc += every;
+    }
+  };
+  const inward = (x: number, z: number, a: number, d: number, inside: (x: number, z: number) => boolean): P2 | null => {
+    for (const s of [1, -1]) { const px = x + Math.cos(a) * d * s, pz = z - Math.sin(a) * d * s; if (inside(px, pz)) return [px, pz]; }
+    return null;
+  };
+  along(GREEN_BODY, 0, GREEN_BODY.length - 3, 28, (x, z, a) => {
+    const p = inward(x, z, a, 6.6, inBody);
+    if (p && c.coast(p[0], p[1]) > 3) lamp(k, life, p[0], p[1], 4.5, Y(p[0], p[1]) + 0.12);
+    const q = inward(x, z, a, 2.2, inBody);
+    if (q && !open(x, z) && rnd() < 0.5) k.place(q[0], Y(q[0], q[1]) + 0.12, q[1], a + HALF, () => props.bench(k));
+  });
+  along(GREEN_ARM, 38, GREEN_ARM.length, 30, (x, z, a) => { const p = inward(x, z, a, 7.4, inArm); if (p) lamp(k, life, p[0], p[1], 4.5, Y(p[0], p[1]) + 0.12); });
+  const COLS = ["#2f7fb8", "#e05a3a", "#2f8f6a", "#f2c62a"];
+  along(GREEN_ARM, 8, 36, 11, (x, z, a) => {
+    const p = inward(x, z, a, 9, inArm);
+    if (!p || c.coast(p[0], p[1]) < 2) return;
+    const col = COLS[Math.floor(rnd() * 4)]!;
+    k.place(p[0], Y(p[0], p[1]), p[1], 0, () => props.beachUmbrella(k, rnd() < 0.5 ? "wood" : "plastic", col));
+    if (rnd() < 0.4) hang(k, life, "sit", p[0] + 1.6, p[1], 0, 2, 1, Y(p[0], p[1]));
+  });
+  // the floating jetty out into the lagoon, the pedal boats by it
+  {
+    const ax = 10, az = -104, bx = 52, bz = -163, L = Math.hypot(bx - ax, bz - az), y = c.sea + 0.35;
+    k.place((ax + bx) / 2, y, (az + bz) / 2, Math.atan2(bx - ax, bz - az), () => {
+      k.lod(0);
+      k.box(0, 0, 0, 2.4, 0.3, L, "#d9d2c3");
+      k.solid(0, 0, 2.4, L, -1, 0.3);
+      k.lod(1);
+      for (let t = -L / 2 + 4; t < L / 2; t += 8) for (const s of [-1, 1]) k.cyl(s * 1.3, -1, t, 0.12, 2.2, STEEL, { seg: 5 });
+      for (let i = 0; i < 4; i++) k.place(3.2, -0.1, L / 2 - 6 - i * 3.4, 0, () => {
+        k.box(-0.7, 0, 0, 0.6, 0.5, 2.6, i % 2 ? "#f2c62a" : "#2f7fb8"); k.box(0.7, 0, 0, 0.6, 0.5, 2.6, i % 2 ? "#f2c62a" : "#2f7fb8");
+        k.box(0, 0.5, -0.2, 1.8, 0.12, 1.6, WHITE); k.box(0, 0.62, 0.3, 1.2, 0.6, 0.12, WHITE);
+      });
+    });
+    hang(k, life, "wait", ax + (bx - ax) * 0.2, az + (bz - az) * 0.2, 0, 3, 1.5, y);
+  }
+  // the name at the way in from the beach, the strollers round the promenade
+  k.place(-196, Y(-196, 40) + 0.1, 40, -HALF, () => plaque(k, 0, 0, 5, { ar: "الجزيرة الخضراء", en: "Green Island" }, "#2f6f4a", "#ffffff"));
+  for (const [x, z] of [[-170, 60], [-150, -120], [-60, -210], [40, 205], [140, 175], [232, 40], [200, -150], [-40, 30]] as const) hang(k, life, "stroll", x, z, 0, 6, 8, Y(x, z));
+}
+
+// ---- Souk Al-Mubarakiya, the whole of its block ------------------------------------------------------
+
+/**
+ * One of the old market's buildings, filling x0..x1, z0..z1 of the frame: one storey or two of plaster
+ * the colour of the mud it was, a low parapet, the ends of the roof's timbers (danchal) in a row under
+ * it, shuttered shopfronts and wooden doors on the faces that a lane or the street runs by, the roof's
+ * clutter of water tanks and air conditioners. `show`: the faces that are seen (1 +z, 2 −z, 4 +x, 8 −x:
+ * those against a lane's stalls aren't).
+ */
+function oldBlock(k: Kit, x0: number, z0: number, x1: number, z1: number, h: number, show: number, seed: number): void {
+  const r = rng(seed), w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const col = ["#d8c8a8", "#cdb994", "#e0d2b4", "#c9b08a"][Math.floor(r() * 4)]!;
+  k.lod(0);
+  k.box(cx, 0, cz, w, h, d, col);
+  k.box(cx, h, cz, w + 0.2, 0.7, d + 0.2, col);
+  k.box(cx, h + 0.05, cz, w - 1, 0.1, d - 1, "#b9a889");
+  k.solid(cx, cz, w, d, 0, h + 0.7);
+  // the faces: [middle along, the face's line, its length, which way it looks]
+  const faces: [number, number, number, number][] = [[cx, z1, w, 0], [cx, z0, w, Math.PI], [x1, cz, d, HALF], [x0, cz, d, -HALF]];
+  for (const [i, [m, line, L, a]] of faces.entries()) {
+    if (!(show & (1 << i))) continue;
+    const along = a === 0 || a === Math.PI;
+    const fx = along ? m : line, fz = along ? line : m;
+    k.place(fx, 0, fz, a, () => {
+      k.lod(1);
+      // shopfronts below, shuttered windows above
+      const n = Math.max(1, Math.floor(L / 5.5)), bw = L / n;
+      for (let i = 0; i < n; i++) {
+        const x = -L / 2 + (i + 0.5) * bw, kind = r();
+        if (kind < 0.55) { k.box(x, 0.1, 0.03, bw - 1.2, 2.6, 0.05, "#5a3c22"); k.box(x, 2.75, 0.2, bw - 0.8, 0.12, 0.45, WOOD_DARK); k.box(x, 0.12, 0.07, bw - 1.4, 2.4, 0.03, i % 3 ? "#8a6a48" : "#ffd9a0", { night: i % 3 ? 0.2 : 0.8 }); }
+        else if (kind < 0.75) door(k, x, 0, 0, 1.4, 2.4, WOOD, col);
+        if (h > 5 && r() < 0.8) { k.box(x, h - 2.6, 0.03, 1.1, 1.4, 0.06, "#4a3424"); k.box(x, h - 2.75, 0.08, 1.4, 0.12, 0.12, WOOD_DARK); }
+      }
+      k.lod(2);
+      for (let x = -L / 2 + 1.2; x < L / 2 - 0.5; x += 2.6) k.box(x, h - 0.45, 0.25, 0.18, 0.18, 0.5, "#6b4a30");
+    });
+  }
+  k.lod(1);
+  for (let i = 0, n = Math.max(1, Math.floor(w * d / 260)); i < n; i++) {
+    const x = x0 + 2 + r() * (w - 4), z = z0 + 2 + r() * (d - 4);
+    if (r() < 0.5) k.cyl(x, h, z, 0.6, 1.4, "#e9e6de", { seg: 6 });
+    else k.box(x, h, z, 1.0, 0.8, 0.8, "#c9c7c0");
+  }
+}
+
+/** a sail of white shade cloth on four masts, w × d, over (0, 0) of the frame */
+function shadeSail(k: Kit, w: number, d: number, h: number): void {
+  k.lod(1);
+  const c: V3[] = [[-w / 2, h, -d / 2], [w / 2, h - 1.4, -d / 2], [w / 2, h, d / 2], [-w / 2, h - 1.4, d / 2]];
+  k.tri(c[0]!, c[1]!, [0, h - 1.0, 0], WHITE, { both: true }); k.tri(c[1]!, c[2]!, [0, h - 1.0, 0], "#ecebe6", { both: true });
+  k.tri(c[2]!, c[3]!, [0, h - 1.0, 0], WHITE, { both: true }); k.tri(c[3]!, c[0]!, [0, h - 1.0, 0], "#ecebe6", { both: true });
+  k.lod(2);
+  for (const p of c) k.cyl(p[0] * 1.04, 0, p[2] * 1.04, 0.1, p[1] + 0.3, STEEL, { seg: 5 });
+}
+
+/**
+ * Souk Al-Mubarakiya in the old town, the whole of its block as OSM has it (240 × 115, its long side
+ * along x): its lanes under timber-and-sheet roofs, stalls both sides (spices, perfume and oud, dates,
+ * cloth, sadu, brass), lanterns hanging down their middles; two long lanes the length of the block,
+ * three running across it; between them the old market's plastered buildings with their timber ends
+ * and shutters, the two newer market halls round their skylit courts, the house on its west end; on
+ * the open square at its north-east the grills and the shawarma under white shade sails, the karak cart.
+ */
+export function* mubarakiya(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
+  const life = c.life;
+  k.lod(0);
+  // (the lanes' floor, the block's ground)
+  groundPatch(k, c, -120, -55, 120, 57.5, 6, "#b3a892", 0.03);
+  // the two long lanes, end to end, and the three across, north and south of them
+  const ew: [number, number][] = [[-115, -88], [-84, -40], [-36, 8], [12, 45]];
+  let seed = 90;
+  for (const v of [-5, 6]) for (const [a, b] of ew) { k.place((a + b) / 2, 0, v, 0, () => shops.souqAlley(k, b - a, seed++)); yield; }
+  // (the lane at 10 opens onto the square: no stalls)
+  for (const u of [-86, -38]) for (const [a, b] of [[-54, -11], [12, 56]] as const) { k.place(u, 0, (a + b) / 2, HALF, () => shops.souqAlley(k, b - a, seed++)); yield; }
+  for (const v of [-5, 6]) for (const [a, b] of ew) { const p = k.toWorld((a + b) / 2, 0, v); life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: k.yaw + HALF, r: (b - a) / 2.4, room: 5 }); }
+  for (const u of [-86, -38]) { const p = k.toWorld(u, 0, -33); life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: k.yaw, r: 16, room: 4 }); }
+  yield;
+  // the buildings between the lanes
+  let bs = 300;
+  for (const [x0, z0, x1, z1, h, show] of [
+    [-120, -55, -91, -11, 7.5, 10], [-81, -55, -43, -31, 4.6, 2], [-81, -27, -43, -11, 5.2, 0], [-33, -55, 5, -11, 7, 6],
+    [15, -55, 120, -49, 7, 7], [80, -45, 120, -11, 7.5, 12], [45, -11, 120, -2, 6.5, 15], [50, 3, 120, 12, 4.8, 14],
+    [-120, 12, -91, 57.5, 6.5, 9], [5, 12, 40, 57.5, 5, 5], [50, 12, 84, 33, 7, 9], [88, 12, 120, 57.5, 6, 5], [50, 37, 84, 57.5, 4.8, 9],
+  ] as const) { k.place(0, 0, 0, 0, () => oldBlock(k, x0, z0, x1, z1, h, show, bs++)); }
+  yield;
+  // the two newer halls south of the lanes, each round a court under a skylight
+  for (const x of [-62, -14]) k.place(x, 0, 35, 0, () => {
+    const W = 36, D = 42, h = 7.5;
+    k.lod(0);
+    for (const [cx, cz, w, d] of [[0, -D / 2 + 4, W, 8], [0, D / 2 - 4, W, 8], [-W / 2 + 4, 0, 8, D - 16], [W / 2 - 4, 0, 8, D - 16]] as const) {
+      k.box(cx, 0, cz, w, h, d, "#d9cbb0"); k.solid(cx, cz, w, d, 0, h);
+    }
+    k.box(0, h, 0, W + 0.4, 0.6, D + 0.4, "#cbbd9f");
+    // (the court's roof: a frame of glass on steel, the stalls' lights under it)
+    k.box(0, h - 0.2, 0, W - 16, 0.15, D - 16, "#9fb7c4", { gloss: 0.9, night: 0.5 });
+    k.roof(0, h + 0.6, 0, W - 16, 2.2, D - 16, "#8fa7b4", { gable: "#8fa7b4" });
+    k.lod(1);
+    for (const s of [-1, 1]) { k.box(0, 0, s * (D / 2 + 0.03), 3.2, 3.4, 0.06, "#5a3c22"); k.sign(0, 3.8, s * (D / 2 + 0.1), 6, 0.8, { ar: "سوق المباركية", en: "Souq Al-Mubarakiya", style: "plate", bg: "#5a3c22", fg: "#f3e2b8" }, { night: 0.5, yaw: s > 0 ? 0 : Math.PI }); }
+    for (let i = 0; i < 6; i++) k.box(-W / 2 + 10 + i * 3.2, 0, -D / 2 + 8.1, 2.6, 2.6, 0.05, "#ffd9a0", { night: 0.9 });
+    const p = k.toWorld(0, 0, 0); life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: k.yaw, r: 6, room: 6 });
+  });
+  // the square at the north-east: the grills, the shawarma and karak, under white sails, lanterns strung across
+  {
+    const gy = 0;
+    groundPatch(k, c, 15, -49, 80, -11, 3, "#c4b79f", 0.06);
+    for (const [x, z] of [[28, -38], [44, -38], [60, -38]] as const) { k.place(x, gy, z, 0, () => shops.grillSeating(k, 95 + x)); k.place(x, gy, z, 0, () => shadeSail(k, 14, 12, 5.2)); }
+    k.place(70, gy, -22, -HALF, () => shops.shawarmaStand(k, 96));
+    k.place(30, gy, -19, Math.PI, () => H.karakStall(k, 62, life));
+    k.lod(2);
+    for (let x = 20; x < 76; x += 3) k.box(x, 4.4, -28, 0.22, 0.3, 0.22, "#ffc477", { night: 1 });
+    k.beam(20, 4.6, -28, 76, 4.6, -28, 0.02, DARK);
+    for (const [x, z] of [[20, -28], [76, -28], [20, -46], [76, -14]] as const) lamp(k, life, x, z, 4.8);
+    const p = k.toWorld(44, 0, -30); life.hangouts.push({ kind: "sit", x: p.x, y: p.y, z: p.z, heading: k.yaw, r: 14, room: 10 });
+  }
+  // the names over the lanes' mouths on the street
+  k.lod(1);
+  for (const [x, z, a] of [[-86, 57.6, 0], [-38, 57.6, 0], [-120.1, 0.5, -HALF], [45, 57.6, 0], [10, -55.1, Math.PI]] as const)
+    k.place(x, 0, z, a, () => { for (const s of [-1, 1]) k.box(s * 2.6, 0, 0, 0.5, 5.2, 0.5, "#c9b08a"); k.box(0, 4.6, 0, 5.8, 0.9, 0.6, "#c9b08a"); k.sign(0, 4.65, 0.32, 4.4, 0.7, { ar: "سوق المباركية", en: "Souq Al-Mubarakiya", style: "plate", bg: "#5a3c22", fg: "#f3e2b8" }, { night: 0.5 }); });
 }
 
 /** the builders, by `build` key */

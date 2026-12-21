@@ -16,11 +16,10 @@ import * as sky from "../kit/lib/skyline";
 import * as H from "../kit/lib/heritage";
 import * as places from "../kit/lib/places";
 import * as desert from "../kit/lib/desert";
-import * as shops from "../kit/lib/commerce";
 import * as props from "../kit/lib/props";
 import type { Life } from "../kit/lib/places";
-import { GREEN_EDGE, SHAHEED_STRIP, sitePoint, type Site } from "./sites";
-import { EXTRA_BUILDERS } from "./siteBuildersExtra";
+import { SHAHEED_STRIP, sitePoint, type Site } from "./sites";
+import { EXTRA_BUILDERS, greenIsland, mubarakiya } from "./siteBuildersExtra";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -141,13 +140,8 @@ const BUILDERS: Record<string, Builder> = {
   assembly: (k, c) => marks.nationalAssembly(k, c.site.w!, c.site.d!),
   sharq: (k, c) => marks.souqSharq(k, c.site.w!, c.site.d!, c.coast(0, c.site.d! / 2 + 30) < -8),
   jacc: k => sky.jacc(k, 90, 50),
-  // Souk Al-Mubarakiya: rows of shaded alleys of stalls, the grills and the shawarma at their end
-  *souq(k, c) {
-    for (const x of [-42, 0]) for (let i = 0; i < 6; i++) { k.place(x, 0, -27.5 + i * 11, 0, () => { shops.souqAlley(k, 40, 90 + i + (x ? 0 : 10)); }); yield; }
-    k.place(34, 0, -10, -Math.PI / 2, () => shops.grillSeating(k, 95));
-    k.place(34, 0, 8, -Math.PI / 2, () => shops.shawarmaStand(k, 96));
-    for (let i = 0; i < 6; i++) { const p = k.toWorld(-21, 0, -27.5 + i * 11); c.life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: Math.PI / 2, r: 18, room: 6 }); }
-  },
+  // Souk Al-Mubarakiya, the whole of its block (siteBuildersExtra.ts)
+  souq: (k, c) => mubarakiya(k, c),
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
   museum: (k, c) => H.nationalMuseum(k, 72, 58, c.life),
   sadu: (k, c) => H.saduHouse(k, 22, 20, c.life),
@@ -158,17 +152,8 @@ const BUILDERS: Record<string, Builder> = {
   },
   // ---- the parks and places ------------------------------------------------------------------------
   *shaheed(k, c) { yield* k.steps(0, 0.12, 0, 0, places.shaheedParkSteps(k, SHAHEED_STRIP, c.life, 965)); },
-  green: (k, c) => {
-    const N = GREEN_EDGE.length;
-    const edge = (a: number) => {
-      const f = ((a / TAU) % 1 + 1) % 1 * N, i = Math.floor(f) % N, t = f - Math.floor(f);
-      return GREEN_EDGE[i]! + (GREEN_EDGE[(i + 1) % N]! - GREEN_EDGE[i]!) * t;
-    };
-    // (the amphitheatre looks north, out over the Gulf; the bridge, if the island's cut off, to the shore south)
-    places.greenIsland(k, edge, Math.PI, 0, c.life, 1988);
-    const len = 26, d0 = edge(0) - 4;
-    if (c.coast(0, d0 + len / 2) < 0) k.place(0, 0, d0 + len / 2, 0, () => places.islandBridge(k, len, c.life));
-  },
+  // (Green Island on its real outline: siteBuildersExtra.ts)
+  green: (k, c) => greenIsland(k, c),
   ascc: (k, c) => places.culturalCentre(k, 150, 88, c.life, 2018),
   science: (k, c) => {
     // (its boardwalk reaches out behind it over the water)

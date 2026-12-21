@@ -16,7 +16,7 @@
  * `suppression`), so the hand-built piece stands there in their place.
  */
 import { toWorld, TILE } from "./geo";
-import { EXTRA_SITE_DEFS } from "./sitesExtra";
+import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
 
 export type P2 = [number, number];
 
@@ -72,8 +72,6 @@ const S6 = 1 / 0.6;
  * places.shaheedPark takes it).
  */
 export const SHAHEED_STRIP: [number, number, number][] = [[-500, -64, 60], [-480, -71, 130], [-440, -81, 146], [-400, -91, 140], [-360, -101, 133], [-320, -111, 126], [-280, -118, 120], [-240, -126, 113], [-200, -134, 107], [-160, -141, 100], [-120, -149, 93], [-80, -149, 87], [-40, -149, 81], [0, -149, 79], [40, -149, 77], [80, -149, 74], [120, -149, 72], [160, -143, 70], [200, -137, 77], [240, -131, 86], [280, -123, 95], [320, -111, 104], [360, -98, 114], [400, -84, 123], [440, -69, 132], [480, -47, 108], [510, -25, 50]];
-/** Green Island's shore, from its middle on each of 36 bearings (from +z towards +x), real metres (OpenStreetMap's outline, way 169995829, its lagoon's mouth closed over) */
-export const GREEN_EDGE = [218, 224, 230, 235, 241, 236, 228, 220, 212, 205, 199, 194, 190, 188, 188, 190, 194, 198, 221, 234, 226, 220, 215, 210, 205, 201, 200, 196, 195, 195, 195, 199, 203, 205, 209, 213];
 const stripPoly = (s: readonly (readonly [number, number, number])[]): P2[] => [...s.map(([z, a]) => [a, z] as P2), ...s.slice().reverse().map(([z, , b]) => [b, z] as P2)];
 /** a tower of the skyline (kit/lib/skyline, at six tenths), set square to the compass, on its plaza */
 const tower = (id: string, name: string, lat: number, lon: number, height: number, foot: number, fd = foot, oz = 0, rot = 0): SiteDef =>
@@ -92,7 +90,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], kind: "landmark" },
   { id: "seif", name: "Seif Palace", lat: 29.37855, lon: 47.97043, rot: 131, height: 32, build: "seif", scale: S6, w: 44, d: 26, foot: [76, 46], kind: "landmark" },
   { id: "assembly", name: "National Assembly", lat: 29.36993, lon: 47.96363, rot: 234.3, height: 30, build: "assembly", scale: S6, w: 120, d: 80, foot: [204, 136], kind: "landmark" },
-  { id: "souq", name: "Souq Al-Mubarakiya", lat: 29.3745, lon: 47.97347, rot: 11.2, height: 8, build: "souq", scale: 1, w: 130, d: 70, foot: [132, 72], kind: "heritage" },
+  { id: "souq", name: "Souq Al-Mubarakiya", lat: 29.374516, lon: 47.973475, rot: 12.1, height: 8, build: "souq", scale: 1, w: 240, d: 113, foot: [242, 114, 0, 1.3], kind: "heritage" },
   { id: "sharq", name: "Souq Sharq", lat: 29.38953, lon: 47.98087, rot: 37, height: 18, build: "sharq", scale: S6, w: 100, d: 44, foot: [170, 76], kind: "landmark" },
   // ---- the skyline: the towers of Sharq, Mirqab and Qibla (kit/lib/skyline) -------------------------
   tower("nbk", "NBK Tower", 29.37788, 47.99187, 300, 36),
@@ -114,7 +112,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "fishmarket", name: "Sharq fish market", lat: 29.38665, lon: 47.979, rot: 123, height: 10, build: "fishmarket", scale: S6, w: 50, d: 24, foot: [84, 40], kind: "heritage" },
   // ---- the parks and the places (kit/lib/places) --------------------------------------------------
   { id: "shaheed", name: "Al Shaheed Park", lat: 29.36076, lon: 47.98048, rot: 97.7, height: 12, build: "shaheed", scale: 1, foot: [300, 1010], poly: stripPoly(SHAHEED_STRIP), spot: [-60, -470], kind: "park" },
-  { id: "green", name: "Green Island", lat: 29.36494, lon: 48.02759, rot: 0, height: 35, build: "green", scale: 1, foot: [470, 470], poly: GREEN_EDGE.map((d, i) => [Math.sin(i / GREEN_EDGE.length * Math.PI * 2) * d, Math.cos(i / GREEN_EDGE.length * Math.PI * 2) * d] as P2).reverse(), kind: "park" },
+  { id: "green", name: "Green Island", lat: 29.36494, lon: 48.02759, rot: 0, height: 35, build: "green", scale: 1, foot: [456, 458, 30, -8], poly: GREEN_HULL, spot: [-215, 60], kind: "park" },
   { id: "ascc", name: "Sheikh Abdullah Al Salem Cultural Centre", lat: 29.34361, lon: 48.04061, rot: 60, height: 40, build: "ascc", scale: 1.6, w: 150, d: 88, foot: [240, 141], kind: "landmark" },
   { id: "science", name: "The Scientific Center", lat: 29.34956, lon: 48.08902, rot: -163.9, height: 30, build: "science", scale: 1.6, w: 104, d: 46, foot: [166, 74], kind: "landmark" },
   { id: "ferry-salmiya", name: "Ferry to Failaka (Ras Salmiya)", lat: 29.3511, lon: 48.0957, rot: 15, height: 10, build: "ferrySalmiya", scale: 1, foot: [26, 20], pier: 64, spot: [0, 14], kind: "coast" },
