@@ -4,6 +4,7 @@ import type { WheelSpot } from "./wheels";
 import type { LampSpot } from "./carMesh";
 import { MODELS, CRUISE, MIX, bodyWidth, catalogModel, mixOf, paintOf, pickModel, seeded, variantsOf, type CatalogModel, type Category, type RoadKind, type Want } from "./catalog";
 import { modelLods, modelReady, modelsPending } from "./modelCars";
+import type { PlateSpot } from "./plates";
 
 /**
  * The vehicles as the traffic, the car parks and the driving know them: one kind for each model in
@@ -66,7 +67,7 @@ export function pickVehicle(r: number, road: RoadKind, ready: (id: string) => bo
  * Each shape carries `aPart` (what each face is, carMesh.ts) for the vehicles' material. Null until
  * its model has loaded.
  */
-export interface CarLods { key: string; geometries: THREE.BufferGeometry[]; wheels: WheelSpot[]; lamps: LampSpot[]; paint: THREE.Color | null }
+export interface CarLods { key: string; geometries: THREE.BufferGeometry[]; wheels: WheelSpot[]; lamps: LampSpot[]; paint: THREE.Color | null; /** its number plates' places on each shape */ plates: PlateSpot[][] }
 
 const paints = new Map<string, THREE.Color>();
 
@@ -77,7 +78,7 @@ export function carLods(kind: VehicleKind, variant: number): CarLods | null {
   const p = paintOf(kind.model, variant);
   let paint: THREE.Color | null = null;
   if (p) { paint = paints.get(p) ?? new THREE.Color(p); paints.set(p, paint); }
-  return { key: kind.name, geometries: m.geometries, wheels: m.wheels.map(w => ({ ...w })), lamps: m.lamps, paint };
+  return { key: kind.name, geometries: m.geometries, wheels: m.wheels.map(w => ({ ...w })), lamps: m.lamps, paint, plates: m.plates };
 }
 
 /** Copies of wheel spots, the front axle's marked as the steered ones. */

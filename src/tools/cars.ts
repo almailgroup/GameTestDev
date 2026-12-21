@@ -7,6 +7,7 @@ import { addCarInstances, carMaterial, syncCarSky } from "../world/traffic/carMa
 import { madeSize, wheelGeometry } from "../world/traffic/wheels";
 import { CarGlow } from "../world/traffic/carGlow";
 import { loadModel, loadNear, modelsLoaded } from "../world/traffic/modelCars";
+import { PlatePair, plateFor } from "../world/traffic/plates";
 
 /**
  * The vehicles, to look at while making them: `cars.html?kind=suv&v=0` one (`&lod=1` its middle
@@ -76,6 +77,10 @@ function place(kindName: string, v: number, x: number, z: number): void {
   mesh.castShadow = mesh.receiveShadow = true;
   group.add(mesh);
   tris += g.index!.count / 3;
+  const plates = new PlatePair(plateFor(v * 7 + 1, kind.category), L.plates[Math.min(lod, L.plates.length - 1)]!);
+  plates.light(lamp.head);
+  plates.mesh.position.set(x, 0, z);
+  group.add(plates.mesh);
   for (const w of L.wheels) {
     const wg = wheelGeometry(w.style, lod === 0 ? "near" : "mid");
     if (!wg) continue;

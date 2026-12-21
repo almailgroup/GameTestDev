@@ -1,6 +1,7 @@
 import type * as THREE from "three";
+import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { parkCar, unparkCars, type CarSpot } from "../env/carSpots";
-import { parkedKind } from "../traffic/vehicles";
+import { parkedKind, vehicleKind } from "../traffic/vehicles";
 import type { Want } from "../traffic/catalog";
 import { stationBays } from "./roadside/stations";
 import type { Site } from "./sites";
@@ -12,6 +13,8 @@ import type { Site } from "./sites";
  * all busy) by where it is, with a vehicle of its category from the models there are: a bus or lorry
  * bay stays empty while the catalog has none. A station's are parked while it's built, on its slab
  * (and drawn only while it's shown); the outskirts' while their tile's held and its ground is in.
+ * No two stand in each other's way (`clearOf`: a pump is left empty if the car at the next one
+ * reaches it), and each is solid.
  */
 export interface BaySites {
   readonly built: ReadonlyMap<string, { y: number; dy: number; group: THREE.Object3D }>;
@@ -23,6 +26,8 @@ export interface BayGround {
   floorAt(x: number, z: number): number;
   isLoaded(x: number, z: number): boolean;
 }
+
+type Body = ReturnType<PhysicsWorld["addBox"]>;
 
 /** how many of each kind of bay are taken */
 const FULL: Record<string, number> = { car: 0.6, bus: 0.7, pickup: 0.85, truck: 0.7 };
@@ -49,13 +54,37 @@ export function bayCar(b: { x: number; z: number; heading: number; category: str
   return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: b.x, y, z: b.z, yaw: b.heading + (at(b.x, b.z, 3) - 0.5) * 0.06, owner };
 }
 
+/** a parked car's footprint: its middle, its axes, half its width and length */
+const box = (s: CarSpot) => {
+  const k = vehicleKind(s.kind), sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
+  return { x: s.x, z: s.z, axes: [[sn, cs], [cs, -sn]] as const, half: [k.length / 2, k.width / 2] as const };
+};
+
+/** Do two parked cars stand clear of each other, with `gap` m between them? */
+export function clearOf(a: CarSpot, b: CarSpot, gap = 0.4): boolean {
+  const p = box(a), q = box(b), dx = q.x - p.x, dz = q.z - p.z;
+  for (const [ax, az] of [...p.axes, ...q.axes]) {
+    const reach = (o: typeof p) => o.half[0] * Math.abs(ax * o.axes[0][0] + az * o.axes[0][1]) + o.half[1] * Math.abs(ax * o.axes[1][0] + az * o.axes[1][1]);
+    if (Math.abs(dx * ax + dz * az) >= reach(p) + reach(q) + gap) return true;
+  }
+  return false;
+}
+
+/** the cars at a station's bays: each bay in turn, left empty if its car would stand in one already there */
+export function stationCars(bays: readonly { x: number; z: number; heading: number; category: string }[], y: number, owner: THREE.Object3D | null): CarSpot[] {
+  const list: CarSpot[] = [];
+  for (const bay of bays) { const s = bayCar(bay, y, owner); if (s && list.every(o => clearOf(o, s))) list.push(s); }
+  return list;
+}
+
 export class BayCars {
   private readonly stations: { id: string; bays: ReturnType<typeof stationBays> }[];
   /** what's parked now: a station's by its id, an outskirts spot's by where it is */
   private readonly parked = new Map<string, CarSpot[]>();
+  private readonly boxes = new Map<string, Body[]>();
   private wait = 0;
 
-  constructor(sites: readonly Site[], private readonly o: { sites: BaySites | null; spots: BaySpots | null; ground: BayGround }) {
+  constructor(sites: readonly Site[], private readonly o: { sites: BaySites | null; spots: BaySpots | null; ground: BayGround; /** the physics, to make them solid */ solids?: Pick<PhysicsWorld, "addBox" | "remove"> | null }) {
     this.stations = sites.filter(s => s.build === "fuelStation" || s.build === "busHub").map(s => ({ id: s.id, bays: stationBays(s) }));
   }
 
@@ -82,9 +111,10 @@ export class BayCars {
       const y = b.y + b.dy + SLAB, had = this.parked.get(key);
       if (had && Math.abs((had[0]?.y ?? y) - y) < 0.05) continue;
       if (had) this.drop(key);
-      const list: CarSpot[] = [];
-      for (const bay of st.bays) { const s = bayCar(bay, y, b.group); if (s) { parkCar(s); list.push(s); } }
+      const list = stationCars(st.bays, y, b.group);
+      for (const s of list) parkCar(s);
       this.parked.set(key, list);
+      this.solid(key, list);
     }
     // the outskirts' spots in the tiles held now, once the ground under them is in
     for (const sp of this.o.spots?.spots(x, z, NEAR) ?? []) {
@@ -95,11 +125,23 @@ export class BayCars {
       const s = bayCar(sp, this.o.ground.floorAt(sp.x, sp.z), null);
       if (s) parkCar(s);
       this.parked.set(key, s ? [s] : []);
+      if (s) this.solid(key, [s]);
     }
     for (const key of [...this.parked.keys()]) if (!seen.has(key)) this.drop(key);
   }
 
+  private solid(key: string, list: readonly CarSpot[]): void {
+    const world = this.o.solids;
+    if (!world || !list.length) return;
+    this.boxes.set(key, list.map(s => {
+      const k = vehicleKind(s.kind), h = k.height - 0.25;
+      return world.addBox({ x: k.width, y: h, z: k.length }, { x: s.x, y: s.y + 0.25 + h / 2, z: s.z }, { rotation: { x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) } });
+    }));
+  }
+
   private drop(key: string): void {
+    for (const b of this.boxes.get(key) ?? []) this.o.solids!.remove(b);
+    this.boxes.delete(key);
     const l = this.parked.get(key);
     this.parked.delete(key);
     if (l?.length) { const mine = new Set(l); unparkCars(s => mine.has(s)); }

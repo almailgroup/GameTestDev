@@ -47,6 +47,8 @@ describe("the catalog", () => {
       expect(Math.abs(base - m.specs.wheelbase) / m.specs.wheelbase, "wheelbase as the real one's").toBeLessThan(0.04);
       expect(m.wheel.radius).toBeGreaterThan(0.3);
       expect(m.wheel.radius).toBeLessThan(0.5);
+      expect(m.wheel.width, "as wide as a tyre").toBeGreaterThan(0.18);
+      expect(m.wheel.width).toBeLessThan(0.37);
       expect(m.steer.at[0], "driven from the left").toBeGreaterThan(0.2);
       const s = m.specs;
       expect(s.kw).toBeGreaterThan(80);
