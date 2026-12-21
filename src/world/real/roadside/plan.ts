@@ -63,8 +63,8 @@ export interface PlanInput {
 
 /** the caps per tile (a phone's) */
 export const CAPS = {
-  desktop: { names: 36, posts: 40, cameras: 6, poles: 14 },
-  phone: { names: 14, posts: 18, cameras: 4, poles: 6 },
+  desktop: { names: 28, posts: 40, cameras: 6, poles: 14 },
+  phone: { names: 12, posts: 18, cameras: 4, poles: 6 },
 };
 
 const LIMITS = new Set([45, 60, 80, 100, 120]);
@@ -154,6 +154,15 @@ class Room {
   }
 }
 
+/** what stands by the roads already (the street lamps, the traffic lights): x, z, room round it (kept a tile, as a plan's made again when its buildings come) */
+const STANDING = new WeakMap<RealTile, [number, number, number][][]>();
+function standing(tile: RealTile, sparse: boolean): [number, number, number][] {
+  let s = STANDING.get(tile);
+  if (!s) STANDING.set(tile, s = []);
+  const k = sparse ? 1 : 0;
+  return s[k] ??= [...lampPosts(tile, sparse).map(l => [l.x, l.z, 0.6] as [number, number, number]), ...signalHeads(tile).map(h => [h.x, h.z, 0.7] as [number, number, number])];
+}
+
 /** Place a tile's signs and flagpoles. */
 export function planRoadside(p: PlanInput): RoadsidePlan {
   const { tile, data } = p;
@@ -164,12 +173,16 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
   const inTile = (x: number, z: number) => x >= ox && x < ox + TILE && z >= oz && z < oz + TILE;
   const builtAt = new Outlines(p.outlines ?? []);
   const blocked = (x: number, z: number, r: number) => !!p.clear?.some(c => inPoly(x, z, c)) || builtAt.hit(x, z, r);
-  for (const l of lampPosts(tile, p.mobile)) room.take(l.x, l.z, 0.6, false);
-  for (const h of signalHeads(tile)) room.take(h.x, h.z, 0.7, false);
+  for (const [x, z, r] of standing(tile, p.mobile)) room.take(x, z, r, false);
   const nodes = lay.nodes;
   const degree = (id: number) => nodes.get(id)?.degree ?? 0;
   const junction = (id: number) => { const n = nodes.get(id); return !!n && n.kind !== "edge" && n.degree >= 3; };
-  const roundaboutAt = (id: number) => lay.rds.some(rd => rd.r.roundabout && (rd.r.a === id || rd.r.b === id));
+  const armsAt = new Map<number, Rd[]>(), rings = new Set<number>();
+  for (const rd of lay.rds) for (const id of [rd.r.a, rd.r.b]) {
+    (armsAt.get(id) ?? armsAt.set(id, []).get(id)!).push(rd);
+    if (rd.r.roundabout) rings.add(id);
+  }
+  const roundaboutAt = (id: number) => rings.has(id);
 
   /** a point on a road's right (side 1) or left (-1) going along it (dir 1: towards b), its verge or kerb, world */
   const beside = (rd: Rd, s: number, dir: 1 | -1, side: 1 | -1, extra = 0): { x: number; z: number; y: number; yaw: number; tx: number; tz: number } => {
@@ -234,7 +247,7 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
       const m = mapped.find(q => Math.hypot(q.x - n.x, q.z - n.z) < 30);
       if (m) { post(rd, s, dir, [m.kind === "stop" ? "stop" : "give-way"]); continue; }
       // (a little street meeting a main road, no lights)
-      if (MINOR.has(r.cls) && !n.signals && lay.rds.some(o => o !== rd && (o.r.a === id || o.r.b === id) && BIG.has(o.r.cls))) post(rd, s, dir, ["give-way"]);
+      if (MINOR.has(r.cls) && !n.signals && (armsAt.get(id) ?? []).some(o => o !== rd && BIG.has(o.r.cls))) post(rd, s, dir, ["give-way"]);
     }
     // no entry: where a one-way street ends at a junction (to anyone who'd turn into it the wrong way)
     if (r.oneWay && !r.roundabout && !LINK(r.cls) && !rd.st.fast && junction(r.b) && !roundaboutAt(r.b) && rd.L > 30) {

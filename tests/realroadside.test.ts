@@ -72,7 +72,7 @@ describe("real roadside data", () => {
       const roads = [-1, 0, 1].flatMap(di => [-1, 0, 1].flatMap(dj => tile(i + di, j + dj)?.roads ?? []));
       const foot = footprint(s);
       for (const r of roads) {
-        if (r.cls === "service" || r.cls === "footway" || r.tunnel || r.bridge || r.cls === "track") continue;
+        if (r.cls === "service" || r.tunnel || r.bridge) continue;
         for (let k = 1; k < r.pts.length; k++) expect(segInPoly(r.pts[k - 1]!, r.pts[k]!, foot), `${s.id} on ${r.cls} ${r.way}`).toBe(false);
       }
       // (its front's middle, a little out: by a road (often a service lane off the street), and nearer the street than its back is)
@@ -80,7 +80,7 @@ describe("real roadside data", () => {
       const bx = s.x - Math.sin(s.yaw) * (s.foot[1] / 2 + 2), bz = s.z - Math.cos(s.yaw) * (s.foot[1] / 2 + 2);
       let front = Infinity, back = Infinity, near = Infinity;
       for (const r of roads) {
-        if (r.tunnel || r.cls === "footway") continue;
+        if (r.tunnel) continue;
         for (let k = 1; k < r.pts.length; k++) {
           const [ax, az] = r.pts[k - 1]!, [cx, cz] = r.pts[k]!, d = segDist(fx, fz, ax, az, cx, cz) - r.width / 2;
           near = Math.min(near, d);
@@ -172,7 +172,7 @@ describe("real roadside signs", () => {
   });
 
   it("keeps every post, plate, camera and flagpole off the carriageways and out of the buildings", () => {
-    for (const [k, { t, p, o }] of plans) {
+    for (const [k, { p, o }] of plans) {
       const [i, j] = k.split("_").map(Number) as [number, number];
       const roads = [-1, 0, 1].flatMap(di => [-1, 0, 1].flatMap(dj => tile(i + di, j + dj)?.roads ?? []));
       const things = [...p.posts.map(s => ["post", s] as const), ...p.names.map(s => ["name", s] as const), ...p.cameras.map(s => ["camera", s] as const), ...p.poles.map(s => ["pole", s] as const)];

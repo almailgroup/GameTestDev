@@ -20,7 +20,7 @@ import type { PhysicsWorld } from "../../../engine/physics/PhysicsWorld";
 import { TILE } from "../geo";
 import { footprint, type Site } from "../sites";
 import type { RealTile } from "../types";
-import { loadRoadsideTile, type RoadsideIndex, type RoadsideTile } from "./data";
+import { loadRoadsideTile, type Panel, type RoadsideIndex, type RoadsideTile } from "./data";
 import { planRoadside, type P2, type RoadsidePlan } from "./plan";
 import { drawPage, pageMaterial, Quads, type PageItem } from "./text";
 
@@ -51,8 +51,15 @@ interface Built {
   body: unknown;
   /** built with its buildings' outlines */
   outlined: boolean;
+  /** the plan made for the next build (a step of its own), and whether it had the outlines */
+  next: RoadsidePlan | null;
+  nextOutlined: boolean;
+  /** its lettering, drawn for the next build (a step of its own too) */
+  page: Page | null;
   counts: { posts: number; names: number; gantries: number; cameras: number; poles: number; triangles: number };
 }
+
+interface Page { texture: THREE.CanvasTexture | null; rects: [number, number, number, number][]; panels: { panel: Panel; pw: number }[][] }
 
 const STEEL = "#8d9499", GALV = "#aab0b4", CONC = "#b9b2a4", BOARD = "#5c6468";
 /** the overhead panels: how high their bottom is over the road, their height, m */
@@ -60,7 +67,7 @@ const PANEL_Y = 6.0, PANEL_H = 3.0, PLATE_W = 1.2, PLATE_H = 0.42;
 
 export class RealRoadside {
   readonly group = new THREE.Group();
-  readonly stats = { tiles: 0, posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0, buildMs: 0, buildMaxMs: 0 };
+  readonly stats = { tiles: 0, posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0, planMs: 0, planMaxMs: 0, letterMs: 0, letterMaxMs: 0, buildMs: 0, buildMaxMs: 0 };
   /** false: none drawn (for comparing) */
   enabled = true;
   private readonly tiles = new Map<string, Built>();
@@ -96,7 +103,7 @@ export class RealRoadside {
       let b = this.tiles.get(t.key);
       if (b && b.tile !== t.tile) { this.drop(b); b = undefined; }
       if (!b) {
-        b = { key: t.key, tile: t.tile, data: null, loading: false, kit: null, text: null, body: null, outlined: false, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
+        b = { key: t.key, tile: t.tile, data: null, loading: false, kit: null, text: null, body: null, outlined: false, next: null, nextOutlined: false, page: null, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
         this.tiles.set(t.key, b);
       }
       if (!b.data && !b.loading) {
@@ -110,10 +117,27 @@ export class RealRoadside {
     for (const b of [...this.tiles.values()]) if (!seen.has(b.key)) { this.drop(b); this.tiles.delete(b.key); }
     if (todo && this.enabled) {
       const t0 = performance.now();
-      this.build(todo, outlined.has(todo.key));
-      const ms = performance.now() - t0;
-      this.stats.buildMs = ms;
-      this.stats.buildMaxMs = Math.max(this.stats.buildMaxMs * 0.99, ms);
+      // (two steps, a frame each: the plan, then the build)
+      const w = outlined.has(todo.key);
+      const st = this.stats;
+      if (!todo.next || todo.nextOutlined !== w) {
+        todo.next = this.plan(todo, w ? this.outlinesOf(todo.key) : null);
+        todo.nextOutlined = w;
+        todo.page?.texture?.dispose();
+        todo.page = null;
+        st.planMs = performance.now() - t0;
+        st.planMaxMs = Math.max(st.planMaxMs * 0.99, st.planMs);
+      } else if (!todo.page) {
+        todo.page = this.letter(todo.next);
+        st.letterMs = performance.now() - t0;
+        st.letterMaxMs = Math.max(st.letterMaxMs * 0.99, st.letterMs);
+      } else {
+        this.build(todo, todo.next, todo.page, w);
+        todo.next = null;
+        todo.page = null;
+        st.buildMs = performance.now() - t0;
+        st.buildMaxMs = Math.max(st.buildMaxMs * 0.99, st.buildMs);
+      }
       this.count();
     }
     for (const b of this.tiles.values()) b.kit?.update(eye);
@@ -146,18 +170,10 @@ export class RealRoadside {
     return planRoadside({ tile: b.tile, data: b.data ?? {}, clear, outlines: outlines ?? undefined, borders: this.borders, mobile: this.o.mobile });
   }
 
-  private build(b: Built, withOutlines: boolean): void {
-    if (b.kit) this.clear(b);
-    const outlines = withOutlines ? this.outlinesOf(b.key) : null;
-    b.outlined = withOutlines;
-    const p = this.plan(b, outlines);
-    const [i, j] = b.key.split("_").map(Number) as [number, number];
-    const origin: [number, number] = [i * TILE, j * TILE];
-    const solids: KitSolid[] = [];
-    const k = new Kit(`roadside ${b.key}`, s => solids.push(s), 250, origin);
-    // the lettering: the overhead panels and the name plates, one picture
+  /** the overhead panels' and the name plates' lettering, one picture */
+  private letter(p: RoadsidePlan): Page {
     const items: PageItem[] = [];
-    const panelsOf = p.gantries.map(g => {
+    const panels = p.gantries.map(g => {
       // (ahead on the left, the exit on the right: over the lanes it leaves from)
       const ps = [...g.panels].sort((a, c) => a[3] - c[3]);
       const span = 2 * (g.half + 2.2), n = ps.length;
@@ -165,7 +181,17 @@ export class RealRoadside {
       return ps.map(panel => { items.push({ kind: "panel", panel, aspect: pw / PANEL_H }); return { panel, pw }; });
     });
     for (const nm of p.names) items.push({ kind: "plate", ar: nm.ar, en: nm.en, main: nm.main, aspect: PLATE_W / PLATE_H });
-    const page = drawPage(items);
+    return { ...drawPage(items), panels };
+  }
+
+  private build(b: Built, p: RoadsidePlan, page: Page, withOutlines: boolean): void {
+    if (b.kit) this.clear(b);
+    b.outlined = withOutlines;
+    const [i, j] = b.key.split("_").map(Number) as [number, number];
+    const origin: [number, number] = [i * TILE, j * TILE];
+    const solids: KitSolid[] = [];
+    const k = new Kit(`roadside ${b.key}`, s => solids.push(s), 250, origin);
+    const panelsOf = page.panels;
     const quads = new Quads(origin);
     let item = 0;
     // -- the overhead signs
@@ -274,6 +300,8 @@ export class RealRoadside {
 
   private drop(b: Built): void {
     this.clear(b);
+    b.page?.texture?.dispose();
+    b.page = null;
     this.count();
   }
 

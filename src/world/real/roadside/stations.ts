@@ -19,6 +19,7 @@
 import { Kit, rng, type Shape } from "../../kit/Kit";
 import type { SiteCtx } from "../siteBuilders";
 import { sitePoint, type Site } from "../sites";
+import { STREET_GAP } from "./data";
 
 const HALF = Math.PI / 2;
 const ASPHALT = "#4a4a4c", LINE = "#e4e0d2", KERB = "#b5afa2", PAVE = "#c8bfad", WHITE = "#f4f3ee", GALV = "#aab0b4",
@@ -138,12 +139,20 @@ function mast(k: Kit, x: number, z: number, h: number, lamps: [number, number, n
 
 /**
  * The way in or out across the pavement: asphalt from the lot's front edge (v0) to where the street's
- * carriageway starts (found from the frame's `onRoad`), `wide` across, a little over the pavement.
+ * carriageway starts, `wide` across, a little over the pavement. The carriageway's edge is found with
+ * the frame's `onRoad` (a search over every near road, so asked few times): between the front edge and
+ * the street's centre line (the lot's `street` gap, when known), halved till it's within a quarter metre.
  */
 function driveway(k: Kit, c: SiteCtx, u: number, v0: number, wide: number): void {
-  let v1 = v0;
-  while (v1 < v0 + 16 && !c.onRoad(u, v1 + 0.5, 0)) v1 += 0.5;
-  if (v1 <= v0 || v1 >= v0 + 16) return;
+  const gap = STREET_GAP.get(c.site.id);
+  let hi = -1;
+  if (gap !== undefined && gap > 0.5 && gap < 20 && c.onRoad(u, v0 + gap, 0)) hi = v0 + gap;
+  else for (let v = v0 + 2; v <= v0 + 16; v += 2.5) if (c.onRoad(u, v, 0)) { hi = v; break; }
+  if (hi < 0 || c.onRoad(u, v0 + 0.25, 0)) return;
+  let lo = v0;
+  while (hi - lo > 0.25) { const m = (lo + hi) / 2; if (c.onRoad(u, m, 0)) hi = m; else lo = m; }
+  const v1 = hi;
+  if (v1 <= v0 + 0.3) return;
   const top = Math.max(c.ground(u - wide / 2, v1), c.ground(u + wide / 2, v1), c.ground(u, (v0 + v1) / 2)) + 0.2;
   k.lod(0);
   k.quad([u - wide / 2, top, v1], [u + wide / 2, top, v1], [u + wide / 2, 0.05, v0], [u - wide / 2, 0.05, v0], ASPHALT);

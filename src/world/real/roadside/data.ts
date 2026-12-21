@@ -85,6 +85,7 @@ function listed(index: RoadsideIndex): Set<string> {
  */
 export function roadsideSites(index: RoadsideIndex | null): SiteDef[] {
   if (!index) return [];
+  for (const f of [...index.fuel, ...(index.hub ? [index.hub] : [])]) STREET_GAP.set(f.id, f.street);
   const out: SiteDef[] = index.fuel.map(f => ({
     id: f.id, name: "Fuel station", lat: f.lat, lon: f.lon, rot: f.rot, height: 8, build: "fuelStation", scale: 1,
     w: f.w, d: f.d, foot: [f.w, f.d] as [number, number], listed: false, seed: hashId(f.id), kind: "roadside" as const,
@@ -97,6 +98,9 @@ export function roadsideSites(index: RoadsideIndex | null): SiteDef[] {
   });
   return out;
 }
+
+/** each station's gap from its front edge's middle to its street's centre line, m (by site id) */
+export const STREET_GAP = new Map<string, number>();
 
 function hashId(s: string): number {
   let h = 2166136261;
