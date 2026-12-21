@@ -21,9 +21,10 @@ ctx.onmessage = e => {
     return;
   }
   try {
-    const grid = buildGrid(new Ground(unpackInput(m.job.input), bare), m.job.step, m.job.apron);
+    const grid = buildGrid(new Ground(unpackInput(m.job.input), bare), m.job.step, m.job.apron, m.job.shore ?? 0);
     const t: Transferable[] = [grid.heights.buffer, grid.normals.buffer, grid.colors.buffer, grid.biome.buffer, grid.road.buffer, grid.coast.buffer];
     if (grid.low) t.push(grid.low.buffer);
+    if (grid.shore) t.push(grid.shore.buffer);
     ctx.postMessage({ id: m.id, grid }, t);
   } catch (err) {
     ctx.postMessage({ id: m.id, error: (err as Error).message });

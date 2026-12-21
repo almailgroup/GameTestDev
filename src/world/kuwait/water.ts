@@ -24,8 +24,16 @@ const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g,
 /**
  * `hole` is a square (x0, z0, x1, z1) the sea's left out of, and `cut` says how it's used: 0 not at
  * all, 1 nothing's drawn inside it (another area's own sea lies there), 2 nothing outside it.
+ *
+ * `shore` (the real-size world's): a finer field of the shore than the grid, as GLSL defining
+ * `vec3 shoreAt(vec2 xz)` (signed distance, + land; the kind of shore 0 sand, 1 rock, 2 wall, 3 quay;
+ * known 0/1), `vec4 shoreKinds(float)` (the kinds' weights) and `float shoreBed(e, kinds, floor)` (the
+ * sea floor e m out), with its uniforms. Where it's known it gives the water's edge (nothing's drawn
+ * over the land), the depth near the shore and where the surf breaks (on the beaches, not at walls).
  */
-export function makeWater(height: Float32Array, coast: Float32Array, n: number, x0: number, z0: number, size: number, sea: number, hole = new THREE.Vector4(), cut = { value: 0 }): THREE.Mesh {
+export interface WaterShore { glsl: string; uniforms: Record<string, THREE.IUniform> }
+
+export function makeWater(height: Float32Array, coast: Float32Array, n: number, x0: number, z0: number, size: number, sea: number, hole = new THREE.Vector4(), cut = { value: 0 }, shore?: WaterShore): THREE.Mesh {
   const tex = (a: Float32Array) => {
     const t = new THREE.DataTexture(a, n, n, THREE.RedFormat, THREE.FloatType);
     t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -59,6 +67,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   uniforms.coast!.value = tex(coast);
   uniforms.normalMap!.value = waterTexture("water-normal.png");
   uniforms.foamTex!.value = waterTexture("foam-noise.png");
+  if (shore) Object.assign(uniforms, shore.uniforms);
 
   const common = /* glsl */ `
     uniform float time, gridSize, gridN, sea;
@@ -66,11 +75,44 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
     uniform vec2 gridMin;
     // (the grid's points are the texture's texel centres: the first at half a texel in, the last half a texel from the end)
     vec2 gridUv(vec2 uv) { return uv * ((gridN - 1.0) / gridN) + 0.5 / gridN; }
-    float seaDepthAt(vec2 xz) {
+    float gridDepthAt(vec2 xz) {
       vec2 uv = (xz - gridMin) / gridSize;
       bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
       return inGrid ? max(0.0, sea - texture2D(ground, gridUv(uv)).r) : 20.0;
-    }`;
+    }
+    // metres out from the coast (the coast grid is negative at sea)
+    float gridOffshoreAt(vec2 xz) {
+      vec2 uv = (xz - gridMin) / gridSize;
+      bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+      return inGrid ? -texture2D(coast, gridUv(uv)).r : 3000.0;
+    }
+    // the shore there (signed distance, kind, known: see WaterShore), and from it the depth, the
+    // distance out, the kinds and whether it's over the land
+    #ifdef SHORE
+      ${shore?.glsl ?? ""}
+      vec3 shoreHere(vec2 xz) { return shoreAt(xz); }
+      float depthFrom(vec2 xz, vec3 s) {
+        float c = gridDepthAt(xz);
+        if (s.z < 0.5) return c;
+        if (s.x >= 0.0) return 0.0;
+        // (a sea floor at least a metre and a half down near the shore, the depth grid's own far out:
+        // the same as where the field isn't known yet, so a tile coming in doesn't show)
+        float e = -s.x;
+        return max(0.0, -shoreBed(e, shoreKinds(s.y), min(-c, -1.5 * (1.0 - smoothstep(100.0, 145.0, e)))));
+      }
+      float offshoreFrom(vec2 xz, vec3 s) { return s.z < 0.5 ? gridOffshoreAt(xz) : s.x <= -140.0 ? max(140.0, gridOffshoreAt(xz)) : -s.x; }
+      vec4 kindsFrom(vec3 s) { return s.z < 0.5 ? vec4(1.0, 0.0, 0.0, 0.0) : shoreKinds(s.y); }
+      // (nothing over the land: kilometres off, a beach a metre over the sea is within a step of the
+      // depth buffer, and the water would show through it)
+      bool overLand(vec2 xz, vec3 s) { return s.z < 0.5 ? -gridOffshoreAt(xz) > 0.5 : s.x > 0.3; }
+    #else
+      vec3 shoreHere(vec2 xz) { return vec3(0.0); }
+      float depthFrom(vec2 xz, vec3 s) { return gridDepthAt(xz); }
+      float offshoreFrom(vec2 xz, vec3 s) { return gridOffshoreAt(xz); }
+      vec4 kindsFrom(vec3 s) { return vec4(1.0, 0.0, 0.0, 0.0); }
+      bool overLand(vec2 xz, vec3 s) { return false; }
+    #endif
+    float seaDepthAt(vec2 xz) { return depthFrom(xz, shoreHere(xz)); }`;
   const shader = {
     vertexShader: /* glsl */ `
       ${common}
@@ -146,11 +188,13 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
           bool inHole = vWorld.x > hole.x && vWorld.x < hole.z && vWorld.z > hole.y && vWorld.z < hole.w;
           if (inHole == (cut < 1.5)) discard;
         }
-        vec2 uv = (vWorld.xz - gridMin) / gridSize;
-        bool inGrid = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
-        float depth = seaDepthAt(vWorld.xz);
-        // metres out from the coast (the coast grid is negative at sea)
-        float offshore = inGrid ? -texture2D(coast, gridUv(uv)).r : 3000.0;
+        vec3 here = shoreHere(vWorld.xz);
+        if (overLand(vWorld.xz, here)) discard;
+        float depth = depthFrom(vWorld.xz, here);
+        float offshore = offshoreFrom(vWorld.xz, here);
+        // the kind of shore: surf on the beaches, a lap of foam at the walls
+        vec4 kinds = kindsFrom(here);
+        float sandy = kinds.x + 0.5 * kinds.y, hard = kinds.z + kinds.w;
         float dist = length(vWorld - cameraPosition);
         vec3 V = normalize(cameraPosition - vWorld);
         vec3 N = ripples(vWorld, normalize(vNormalW), 0.5);
@@ -185,7 +229,12 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
           // (the beaches slope gently, so a thin depth band is already a few metres wide)
           float s = 0.1;
           float th = mix(-s, 1.0 + s, clamp(depth / 0.06, 0.0, 1.0));
-          foam = max(foam, 0.75 * smoothstep(th - s, th + s, foamNoise(p * 0.4 + scroll)));
+          foam = max(foam, 0.75 * (1.0 - 0.8 * hard) * smoothstep(th - s, th + s, foamNoise(p * 0.4 + scroll)));
+        }
+        if (hard > 0.01) {
+          // the wash against a wall's foot: a thin broken line hugging it
+          float w = 1.0 - smoothstep(0.15, 1.2, offshore);
+          foam = max(foam, hard * w * 0.7 * smoothstep(0.35, 0.75, foamNoise(p * 0.5 - scroll * 1.3)));
         }
         {
           // whitecaps only on the tops of the bigger waves
@@ -199,7 +248,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
             float phase = fract(d * 4.0 + time * 0.25);
             float band = 1.0 - clamp(abs(phase - 0.5) / 0.07, 0.0, 1.0);
             float noise = foamNoise(p * 0.12);
-            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7);
+            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7 * sandy);
           }
         }
         // (fine foam far away only shimmers)
@@ -223,12 +272,13 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         #endif
       }`,
   };
+  const defs: Record<string, string> = shore ? { SHORE: "" } : {};
   const dim = new THREE.ShaderMaterial({
-    ...shader, uniforms, defines: { DIM: "" }, fog: true, transparent: true, depthWrite: false,
+    ...shader, uniforms, defines: { DIM: "", ...defs }, fog: true, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
   });
   const add = new THREE.ShaderMaterial({
-    ...shader, uniforms, fog: true, transparent: true, depthWrite: false,
+    ...shader, uniforms, defines: defs, fog: true, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   });
   const rings = waterRings();

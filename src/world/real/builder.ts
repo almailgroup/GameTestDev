@@ -11,6 +11,8 @@ export interface GroundJob {
   /** 1: every fine cell (near); 16: every 16th (far) */
   step: number;
   apron: number;
+  /** the shore field's samples along the side (shore.ts; 0: none) */
+  shore?: number;
 }
 
 /** how the bare ground is sampled, as a worker can be told */
@@ -28,7 +30,7 @@ export class InlineBuilder implements GroundBuilder {
   free = 4;
   constructor(private readonly bare: Bare) {}
   build(job: GroundJob): Promise<GroundGrid> {
-    return Promise.resolve(buildGrid(new Ground(unpackInput(job.input), this.bare), job.step, job.apron));
+    return Promise.resolve(buildGrid(new Ground(unpackInput(job.input), this.bare), job.step, job.apron, job.shore ?? 0));
   }
   dispose(): void {}
 }
