@@ -6,13 +6,15 @@
  *
  * - bare ground: the coarse height grid (TerrainGrid), plus a little desert relief (soft swells,
  *   ripples, dune fields out in the open desert), fading out near roads and the shore;
- * - the coast: the signed distance to the coastline (land on its left) shapes a beach that slopes
- *   below the sea within a few tens of metres, then the grid's own sea floor;
+ * - the coast: the signed distance to the coastline (land on its left; the breakwaters out in the
+ *   sea taken in as land) and the kind of shore there shape the ground through the water's edge
+ *   (shore.ts `shoreHeight`: a beach, rock, a seawall, a quay), then the grid's own sea floor;
  * - the roads: each corridor lays the ground to the road's heights within `half` (and a little more,
  *   so the triangles under a road's edge are flat too), blending back over `blend`; `cut` only digs,
  *   `raise` only banks up.
  */
 import { TILE } from "./geo";
+import { KINDS, LAND_MIN, ROCK, ROCK_CREST, SAND, SEA_MIN, fieldDist, kindWeights, shoreField, shoreHeight, shorePoint, type Mole, type ShorePoint } from "./shore";
 
 /** fine cells along a tile's side (1.953 m each: ≤ 2 m, and a power of two, for the levels of detail) */
 export const CELLS = 512;
@@ -28,14 +30,7 @@ export const SEA = 0;
 export const EXTRA = 2;
 /** how far the coastline is looked for; beyond it a point is plain land or sea, m */
 export const COAST_REACH = 150;
-/** the beach: from the water's edge up to the land's own height over this many metres */
-export const BEACH = 35;
-/** and down to the sea floor over this many */
-export const SHELF = 60;
-/** land never lies lower than this over the sea (beyond the beach): the sea mustn't show through it */
-export const LAND_MIN = 0.4;
-/** the shallowest sea floor beyond the shelf */
-export const SEA_MIN = -1.5;
+export { LAND_MIN, SEA_MIN } from "./shore";
 
 /** what the ground has to make way for (streets.ts Corridor) */
 export interface CorridorLike {
@@ -54,6 +49,10 @@ export interface GroundInput {
   corridors: CorridorLike[];
   /** the coastline pieces of the tile and its eight neighbours (land on the left) */
   coast: [number, number][][];
+  /** each piece's segments' kinds of shore (shore.ts; sand if not given) */
+  coastKinds?: number[][];
+  /** the breakwaters out in the sea reaching the 3 × 3 tiles (shore.ts) */
+  moles?: Mole[];
   /** the 3 × 3 tiles' ground, row by row from (i − 1, j − 1): 0 sea, 1 land, 2 coast, −1 not in the index */
   flags: number[];
   /** the 3 × 3 tiles' road pieces (how built-up each is) */
@@ -63,16 +62,17 @@ export interface GroundInput {
 /**
  * One tile's corridors and coast, packed flat (a worker gets them as a copy of two arrays, not
  * thousands of little ones; worked out once a tile). Corridors: n, half, blend, mode (0 flatten,
- * 1 cut, 2 raise), then n × (x, z, y). Coast: n, then n × (x, z).
+ * 1 cut, 2 raise), then n × (x, z, y). Coast: n, then n × (x, z). Shore: each coast piece's segments'
+ * kinds in turn, then the moles: ring (0/1), kind, half, crest, n, then n × (x, z).
  */
-export interface PackedTile { corridors: Float64Array; coast: Float64Array }
+export interface PackedTile { corridors: Float64Array; coast: Float64Array; shore?: Float64Array }
 
 /** what a worker's given: the 3 × 3 tiles' packed pieces (any order), their flags and density */
 export interface PackedInput { i: number; j: number; tiles: PackedTile[]; flags: number[]; density: number[] }
 
 const MODES = ["flatten", "cut", "raise"] as const;
 
-export function packTile(corridors: readonly CorridorLike[], coast: readonly (readonly [number, number])[][]): PackedTile {
+export function packTile(corridors: readonly CorridorLike[], coast: readonly (readonly [number, number])[][], kinds?: readonly number[][], moles?: readonly Mole[]): PackedTile {
   let n = 0;
   for (const c of corridors) n += 4 + c.pts.length * 3;
   const a = new Float64Array(n);
@@ -86,7 +86,11 @@ export function packTile(corridors: readonly CorridorLike[], coast: readonly (re
   const b = new Float64Array(m);
   o = 0;
   for (const l of coast) { b[o++] = l.length; for (const p of l) { b[o++] = p[0]; b[o++] = p[1]; } }
-  return { corridors: a, coast: b };
+  if (!kinds && !moles?.length) return { corridors: a, coast: b };
+  const sh: number[] = [];
+  coast.forEach((l, k) => { for (let q = 0; q + 1 < l.length; q++) sh.push(kinds?.[k]?.[q] ?? SAND); });
+  for (const m of moles ?? []) { sh.push(m.ring ? 1 : 0, m.kind, m.half, m.crest, m.pts.length); for (const p of m.pts) sh.push(p[0], p[1]); }
+  return { corridors: a, coast: b, shore: Float64Array.from(sh) };
 }
 
 export function unpackInput(p: PackedInput): GroundInput {
@@ -100,11 +104,20 @@ export function unpackInput(p: PackedInput): GroundInput {
       for (let k = 0; k < n; k++, o += 3) { pts.push([a[o]!, a[o + 1]!]); ys.push(a[o + 2]!); }
       input.corridors.push({ pts, ys, half, blend, mode });
     }
-    const b = t.coast;
+    const b = t.coast, sh = t.shore;
+    let q = 0;
     for (let o = 0; o < b.length; ) {
       const n = b[o++]!, l: [number, number][] = [];
       for (let k = 0; k < n; k++, o += 2) l.push([b[o]!, b[o + 1]!]);
       input.coast.push(l);
+      const kinds: number[] = [];
+      for (let k = 0; k + 1 < n; k++) kinds.push(sh ? sh[q++]! : SAND);
+      (input.coastKinds ??= []).push(kinds);
+    }
+    while (sh && q < sh.length) {
+      const ring = sh[q++] === 1, kind = sh[q++]!, half = sh[q++]!, crest = sh[q++]!, n = sh[q++]!, pts: [number, number][] = [];
+      for (let k = 0; k < n; k++, q += 2) pts.push([sh[q]!, sh[q + 1]!]);
+      (input.moles ??= []).push({ ring, kind, half, crest, pts });
     }
   }
   return input;
@@ -124,6 +137,8 @@ export interface Sample {
   urban: number;
   /** how much of the desert relief is there here (0 … 1): dune field */
   dune: number;
+  /** how much of the shore here is a sandy one (0 … 1: rock, walls, quays have no beach) */
+  sand?: number;
 }
 
 const BIN = 25;
@@ -228,9 +243,15 @@ export class Ground {
   // corridor segments: ax az bx bz ya yb flatHalf blend mode
   private readonly cs: Float64Array;
   private readonly cBins: Bins;
-  // coast segments: ax az bx bz, the pseudo-normals at a and b, the segment's own left normal
+  // coast segments: ax az bx bz, the pseudo-normals at a and b, the segment's own left normal; and each one's kind
   private readonly ks: Float64Array;
+  private readonly kk: Uint8Array;
   private readonly kBins: Bins;
+  // the moles' segments: as the coast's, then the half width (−1: an outline's), and the crest
+  private readonly ms: Float64Array;
+  private readonly mBins: Bins;
+  private readonly sp: ShorePoint = shorePoint();
+  private readonly kd = new Float64Array(KINDS);
   private readonly flags: number[];
   private readonly density: number[];
   // the slow fields on their lattice (absolute multiples of LAT)
@@ -267,7 +288,10 @@ export class Ground {
     this.cBins = new Bins(this.x0, this.z0, n, Float64Array.from(cb), cs.length / 9);
     // the coastline's segments, each with its ends' pseudo-normals (the sum of the two segments'
     // left normals meeting there: the side a point is on comes right at a corner too)
-    const ks: number[] = [], kb: number[] = [];
+    const ks: number[] = [], kb: number[] = [], kk: number[] = [];
+    // (the kind of the segment starting at each vertex: the pieces are joined into lines first)
+    const kindAt = new Map<string, number>();
+    input.coast.forEach((l, k) => { const kn = input.coastKinds?.[k]; if (kn) for (let q = 0; q + 1 < l.length; q++) kindAt.set(`${l[q]![0]},${l[q]![1]}`, kn[q]!); });
     for (const line of joinLines(input.coast)) {
       const p = line.pts, m = p.length, segs = line.closed ? m : m - 1;
       if (segs < 1) continue;
@@ -286,10 +310,34 @@ export class Ground {
         if (!overlaps(box)) continue;
         ks.push(ax, az, bx, bz, prev[0] + own[0], prev[1] + own[1], own[0] + next[0], own[1] + next[1], own[0], own[1]);
         kb.push(...box);
+        kk.push(kindAt.get(`${ax},${az}`) ?? SAND);
       }
     }
     this.ks = Float64Array.from(ks);
+    this.kk = Uint8Array.from(kk);
     this.kBins = new Bins(this.x0, this.z0, n, Float64Array.from(kb), ks.length / 10);
+    // the moles: an outline's segments as the coast's (its own pseudo-normals), a line's with its half width
+    const ms: number[] = [], mb: number[] = [];
+    for (const m of input.moles ?? []) {
+      const p = m.pts, L = p.length;
+      if (L < 2) continue;
+      const segs = L - 1, nrm: [number, number][] = [];
+      for (let k = 0; k < segs; k++) {
+        const [ax, az] = p[k]!, [bx, bz] = p[k + 1]!, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
+        nrm.push([dz / l, -dx / l]);
+      }
+      for (let k = 0; k < segs; k++) {
+        const [ax, az] = p[k]!, [bx, bz] = p[k + 1]!;
+        const prev = m.ring ? nrm[(k - 1 + segs) % segs]! : nrm[k]!, next = m.ring ? nrm[(k + 1) % segs]! : nrm[k]!, own = nrm[k]!;
+        const r = COAST_REACH + m.half;
+        const box = [Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r];
+        if (!overlaps(box)) continue;
+        ms.push(ax, az, bx, bz, prev[0] + own[0], prev[1] + own[1], own[0] + next[0], own[1] + next[1], own[0], own[1], m.ring ? -1 : m.half, m.crest);
+        mb.push(...box);
+      }
+    }
+    this.ms = Float64Array.from(ms);
+    this.mBins = new Bins(this.x0, this.z0, n, Float64Array.from(mb), ms.length / 12);
     this.li0 = Math.floor(this.x0 / LAT) - 1;
     this.lj0 = Math.floor(this.z0 / LAT) - 1;
     this.ln = Math.ceil((n * BIN) / LAT) + 3;
@@ -323,37 +371,92 @@ export class Ground {
     return smooth(4, 40, r);
   }
 
-  /** The ground at (x, z). */
-  sample(x: number, z: number, out: Sample): Sample {
-    const bare = this.bare(x, z);
-    // ---- the coast ----
+  /** is there any coast (or mole) near the tile at all? */
+  get hasShore(): boolean { return this.ks.length > 0 || this.ms.length > 0; }
+
+  /**
+   * The shore at (x, z): the signed distance (+ land) to the coast and the moles (their land and
+   * the coast's taken together), capped at ±COAST_REACH, whether it's within reach, and the kinds'
+   * weights (from the nearest shore of each kind: the same whichever order the segments come in).
+   */
+  shoreAt(x: number, z: number, o: ShorePoint): ShorePoint {
+    const kd = this.kd;
+    kd.fill(Infinity);
     let best = Infinity, side = 0;
     const kb = this.kBins.at(x, z);
     if (kb >= 0) {
-      const ks = this.ks, items = this.kBins.items;
+      const ks = this.ks, kk = this.kk, items = this.kBins.items;
       for (let q = this.kBins.start[kb]!, e = this.kBins.start[kb + 1]!; q < e; q++) {
-        const o = items[q]! * 10, ax = ks[o]!, az = ks[o + 1]!, dx = ks[o + 2]! - ax, dz = ks[o + 3]! - az;
+        const s = items[q]!, o = s * 10, ax = ks[o]!, az = ks[o + 1]!, dx = ks[o + 2]! - ax, dz = ks[o + 3]! - az;
         const l2 = dx * dx + dz * dz, px = x - ax, pz = z - az;
         let t = l2 > 0 ? (px * dx + pz * dz) / l2 : 0;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const ex = px - dx * t, ez = pz - dz * t, d2 = ex * ex + ez * ez;
+        if (d2 < kd[kk[s]!]!) kd[kk[s]!] = d2;
         if (d2 < best) {
           best = d2;
           side = t <= 0 ? px * ks[o + 4]! + pz * ks[o + 5]! : t >= 1 ? (x - ks[o + 2]!) * ks[o + 6]! + (z - ks[o + 3]!) * ks[o + 7]! : px * ks[o + 8]! + pz * ks[o + 9]!;
         }
       }
     }
-    let coast: number, land: boolean;
     const dc = Math.sqrt(best);
-    if (dc <= COAST_REACH) { land = side >= 0; coast = land ? dc : -dc; }
-    else {
-      const f = this.flags[this.cellOf(x, z)] ?? -1;
-      land = f === 1 || ((f === 2 || f === -1) && bare > SEA);
-      coast = land ? COAST_REACH : -COAST_REACH;
+    let d = dc <= COAST_REACH ? (side >= 0 ? dc : -dc) : NaN;
+    for (let k = 0; k < KINDS; k++) kd[k] = Math.sqrt(kd[k]!);
+    // the moles: an outline's signed distance (the nearest segment's side), a line's half width less the distance
+    let mBest = Infinity, mSide = 0, mLine = -Infinity, crestR = ROCK_CREST, crestL = ROCK_CREST;
+    const mb = this.mBins.at(x, z);
+    if (mb >= 0) {
+      const ms = this.ms, items = this.mBins.items;
+      for (let q = this.mBins.start[mb]!, e = this.mBins.start[mb + 1]!; q < e; q++) {
+        const o = items[q]! * 12, ax = ms[o]!, az = ms[o + 1]!, dx = ms[o + 2]! - ax, dz = ms[o + 3]! - az;
+        const l2 = dx * dx + dz * dz, px = x - ax, pz = z - az;
+        let t = l2 > 0 ? (px * dx + pz * dz) / l2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = px - dx * t, ez = pz - dz * t, d2 = ex * ex + ez * ez, half = ms[o + 10]!;
+        if (half >= 0) {
+          const v = half - Math.sqrt(d2);
+          if (v > mLine) { mLine = v; crestL = ms[o + 11]!; }
+        } else if (d2 < mBest) {
+          mBest = d2; crestR = ms[o + 11]!;
+          mSide = t <= 0 ? px * ms[o + 4]! + pz * ms[o + 5]! : t >= 1 ? (x - ms[o + 2]!) * ms[o + 6]! + (z - ms[o + 3]!) * ms[o + 7]! : px * ms[o + 8]! + pz * ms[o + 9]!;
+        }
+      }
     }
-    let h: number;
-    if (land) h = Math.max(bare, LAND_MIN) * smooth(0, BEACH, coast);
-    else h = Math.min(bare, SEA_MIN) * smooth(0, SHELF, -coast);
+    const mr = Math.sqrt(mBest), ring = mr <= COAST_REACH ? (mSide >= 0 ? mr : -mr) : -Infinity, line = mLine >= -COAST_REACH ? mLine : -Infinity;
+    const dm = Math.max(ring, line);
+    o.crest = ring >= line ? crestR : crestL;
+    o.mole = 0;
+    if (dm > -Infinity) {
+      // (the coast's kinds count where the coast makes the shore, the mole's rock where the mole
+      // does, both where they're near alike: no step in the ground where one takes over)
+      const dcs = Number.isNaN(d) ? -COAST_REACH : d;
+      const relC = Math.min(1, Math.max(0, (dcs - dm) / 8 + 1)), relM = Math.min(1, Math.max(0, (dm - dcs) / 8 + 1));
+      for (let k = 0; k < KINDS; k++) if (relC < 1) kd[k] = relC <= 0 ? Infinity : kd[k]! + (1 - relC) * 12;
+      const am = Math.abs(dm) + (1 - relM) * 12;
+      if (relM > 0 && am < kd[ROCK]!) kd[ROCK] = am;
+      o.mole = relM;
+      d = Number.isNaN(d) ? dm : Math.max(d, dm);
+    }
+    o.near = !Number.isNaN(d);
+    if (o.near) o.d = Math.max(-COAST_REACH, Math.min(COAST_REACH, d));
+    else {
+      // (no shore within reach: land or sea by the tile's ground, and on a coast's tile, the bare ground's height)
+      const f = this.flags[this.cellOf(x, z)] ?? -1;
+      o.d = f === 1 || ((f === 2 || f === -1) && this.bare(x, z) > SEA) ? COAST_REACH : -COAST_REACH;
+    }
+    kindWeights(kd, o.w);
+    return o;
+  }
+
+  /** The ground at (x, z). */
+  sample(x: number, z: number, out: Sample): Sample {
+    const bare = this.bare(x, z);
+    // ---- the coast ----
+    const sp = this.shoreAt(x, z, this.sp);
+    const coast = sp.d, land = coast >= 0;
+    const h0 = sp.near ? shoreHeight(coast, sp.w, bare, sp.crest, sp.mole) : land ? Math.max(bare, LAND_MIN) : Math.min(bare, SEA_MIN);
+    let h = h0;
+    out.sand = sp.near ? sp.w[SAND]! : 1;
     // ---- the roads ----
     let bw = 0, bd = Infinity, by = 0, bm = 0, road = ROAD_FAR;
     const cb = this.cBins.at(x, z);
@@ -409,7 +512,7 @@ export class Ground {
     return this.sample(x, z, SCRATCH).h;
   }
 }
-const SCRATCH: Sample = { h: 0, coast: 0, road: 0, urban: 0, dune: 0 };
+const SCRATCH: Sample = { h: 0, coast: 0, road: 0, urban: 0, dune: 0, sand: 1 };
 
 /** A tile's ground, sampled on a grid: what the meshes and the physics are made from. */
 export interface GroundGrid {
@@ -431,6 +534,9 @@ export interface GroundGrid {
   low: Float32Array | null;
   /** the coast's signed distance on a 33 × 33 grid over the tile (every 31.25 m) */
   coast: Float32Array;
+  /** the shore field (shore.ts shoreField: (shoreN + 1)² × 2 bytes), null if there's no shore near (or none was asked for) */
+  shore: Uint8Array | null;
+  shoreN: number;
   /** the heights' range over the tile */
   minH: number;
   maxH: number;
@@ -470,7 +576,7 @@ export function toneAt(f: Float32Array, s: Sample, out: number[]): void {
     mix(out, sc, low * 0.9);
     gravel = g * (1 - low);
     salt = low;
-    if (d < 18) mix(out, BEACH_C, 0.75 * (1 - d / 18));
+    if (d < 18) mix(out, BEACH_C, 0.75 * (1 - d / 18) * (s.sand ?? 1));
   }
   if (above < 0.5) mix(out, WET, Math.min(1, Math.max(0, 1 - above / 0.5)) * 0.85);
   if (above < 0) { out[0] = UNDER[0]; out[1] = UNDER[1]; out[2] = UNDER[2]; mix(out, WET, Math.min(0.7, -above / 5)); }
@@ -502,22 +608,32 @@ function lowAt(fa: number, fb: number, at: (fa: number, fb: number) => number, h
   return m;
 }
 
-export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
+/**
+ * A far grid's vertex on the land within a cell and a half of the shore is drawn just under the sea
+ * (the shaders put the water's edge where the shore field says: a 31 m triangle over the water's
+ * edge mustn't hide the sea in front of it). (a, b): the vertex on the 33 × 33 grid.
+ */
+function shoreLow(h: number, shore: Uint8Array | null, n: number, coast: Float32Array, i: number, j: number, a: number, b: number): number {
+  const d = shore ? fieldDist(shore, n, i, j, i * TILE + a * 16 * FINE, j * TILE + b * 16 * FINE) : coast[b * 33 + a]!;
+  return d >= 0 && d < 1.5 * 16 * FINE ? Math.min(h, SEA - 0.05) : h;
+}
+
+export function buildGrid(g: Ground, step: number, apron: number, shoreN = 0): GroundGrid {
   const t0 = performance.now();
   const { i, j } = g.input, cells = CELLS / step, W = cells + 1 + 2 * apron, V = cells + 1;
   const tx = i * TILE, tz = j * TILE;
   // (positions in fine cells from the tile's corner: exact, so a tile's edge is its neighbour's)
   const X = (k: number) => tx + k * FINE, Z = (k: number) => tz + k * FINE;
   const heights = new Float32Array(W * W);
-  const s: Sample = { h: 0, coast: 0, road: 0, urban: 0, dune: 0 };
+  const s: Sample = { h: 0, coast: 0, road: 0, urban: 0, dune: 0, sand: 1 };
   // (what the colours need of each inner sample)
-  const sCoast = new Float32Array(V * V), sRoad = new Float32Array(V * V), sUrban = new Float32Array(V * V), sDune = new Float32Array(V * V), sH = new Float32Array(V * V);
+  const sCoast = new Float32Array(V * V), sRoad = new Float32Array(V * V), sUrban = new Float32Array(V * V), sDune = new Float32Array(V * V), sH = new Float32Array(V * V), sSand = new Float32Array(V * V);
   for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) {
     const fa = (a - apron) * step, fb = (b - apron) * step;
     g.sample(X(fa), Z(fb), s);
     heights[b * W + a] = s.h;
     const ia = a - apron, ib = b - apron;
-    if (ia >= 0 && ib >= 0 && ia < V && ib < V) { const k = ib * V + ia; sCoast[k] = s.coast; sRoad[k] = s.road; sUrban[k] = s.urban; sDune[k] = s.dune; sH[k] = s.h; }
+    if (ia >= 0 && ib >= 0 && ia < V && ib < V) { const k = ib * V + ia; sCoast[k] = s.coast; sRoad[k] = s.road; sUrban[k] = s.urban; sDune[k] = s.dune; sH[k] = s.h; sSand[k] = s.sand ?? 1; }
   }
   const normals = new Int16Array(V * V * 3), colors = new Uint8Array(V * V * 3), biome = new Uint8Array(V * V * 2), road = new Uint8Array(V * V);
   const tone = [0, 0, 0, 0, 0];
@@ -539,7 +655,7 @@ export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
     const k = b * V + a;
     normals[k * 3] = Math.round(nx * 32767); normals[k * 3 + 1] = Math.round(ny * 32767); normals[k * 3 + 2] = Math.round(nz * 32767);
     const sm = s;
-    sm.h = sH[k]!; sm.coast = sCoast[k]!; sm.road = sRoad[k]!; sm.urban = sUrban[k]!; sm.dune = sDune[k]!;
+    sm.h = sH[k]!; sm.coast = sCoast[k]!; sm.road = sRoad[k]!; sm.urban = sUrban[k]!; sm.dune = sDune[k]!; sm.sand = sSand[k]!;
     toneAt(g.fieldsAt(x, z), sm, tone);
     colors[k * 3] = Math.round(tone[0]! * 255); colors[k * 3 + 1] = Math.round(tone[1]! * 255); colors[k * 3 + 2] = Math.round(tone[2]! * 255);
     biome[k * 2] = Math.round(tone[3]! * 255); biome[k * 2 + 1] = Math.round(tone[4]! * 255);
@@ -553,16 +669,17 @@ export function buildGrid(g: Ground, step: number, apron: number): GroundGrid {
     const ia = (a * cstep) / step, ib = (b * cstep) / step;
     coast[b * 33 + a] = step <= cstep && Number.isInteger(ia) ? sCoast[ib * V + ia]! : g.sample(X(a * cstep), Z(b * cstep), s).coast;
   }
+  const shore = shoreN > 0 ? shoreField(g, i, j, shoreN) : null;
   let low: Float32Array | null = null;
   if (step === 16) {
     low = new Float32Array(V * V);
     const f = Math.fround, at = (fa: number, fb: number) => f(g.heightAt(X(fa), Z(fb)));
     for (let b = 0; b < V; b++) for (let a = 0; a < V; a++) {
       const k = b * V + a, h = heights[(b + apron) * W + a + apron]!;
-      low[k] = road[k]! <= LOW_NEAR ? lowAt(a * 16, b * 16, at, h) : h;
+      low[k] = shoreLow(road[k]! <= LOW_NEAR ? lowAt(a * 16, b * 16, at, h) : h, shore, shoreN, coast, i, j, a, b);
     }
   }
-  return { i, j, cells, apron, heights, normals, colors, biome, road, low, coast, minH, maxH, ms: performance.now() - t0 };
+  return { i, j, cells, apron, heights, normals, colors, biome, road, low, coast, shore, shoreN, minH, maxH, ms: performance.now() - t0 };
 }
 
 /** A fine grid's every 16th sample: the tile's far level of detail (the same points, so the same values). */
@@ -580,9 +697,9 @@ export function coarsen(f: GroundGrid, step = 16): GroundGrid {
   if (step === 16) {
     low = new Float32Array(V * V);
     const at = (fa: number, fb: number) => f.heights[(fb + f.apron) * FW + fa + f.apron]!;
-    for (let k = 0, b = 0; b < V; b++) for (let a = 0; a < V; a++, k++) low[k] = road[k]! <= LOW_NEAR ? lowAt(a * step, b * step, at, heights[k]!) : heights[k]!;
+    for (let k = 0, b = 0; b < V; b++) for (let a = 0; a < V; a++, k++) low[k] = shoreLow(road[k]! <= LOW_NEAR ? lowAt(a * step, b * step, at, heights[k]!) : heights[k]!, f.shore, f.shoreN, f.coast, f.i, f.j, a, b);
   }
-  return { i: f.i, j: f.j, cells, apron: 0, heights, normals, colors, biome, road, low, coast: f.coast, minH: f.minH, maxH: f.maxH, ms: 0 };
+  return { i: f.i, j: f.j, cells, apron: 0, heights, normals, colors, biome, road, low, coast: f.coast, shore: f.shore, shoreN: f.shoreN, minH: f.minH, maxH: f.maxH, ms: 0 };
 }
 
 /** a grid's height at (x, z), between its samples as the mesh and the physics split each cell (along the diagonal from (a, b) to (a + 1, b + 1)) */
@@ -595,8 +712,9 @@ export function gridHeight(g: GroundGrid, x: number, z: number): number {
   return u >= v ? p + (q - p) * u + (t - q) * v : p + (r - p) * v + (t - r) * u;
 }
 
-/** a grid's coast distance at (x, z) (bilinear on its 33 × 33 grid) */
+/** a grid's coast distance at (x, z) (its shore field's if it has one; else bilinear on its 33 × 33 grid) */
 export function gridCoast(g: GroundGrid, x: number, z: number): number {
+  if (g.shore) return fieldDist(g.shore, g.shoreN, g.i, g.j, x, z);
   const fx = Math.min(32, Math.max(0, (x - g.i * TILE) / (TILE / 32))), fz = Math.min(32, Math.max(0, (z - g.j * TILE) / (TILE / 32)));
   const a = Math.min(31, Math.floor(fx)), b = Math.min(31, Math.floor(fz)), u = fx - a, v = fz - b, c = g.coast;
   return (c[b * 33 + a]! * (1 - u) + c[b * 33 + a + 1]! * u) * (1 - v) + (c[(b + 1) * 33 + a]! * (1 - u) + c[(b + 1) * 33 + a + 1]! * u) * v;

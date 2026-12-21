@@ -7,14 +7,16 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
 import { caustics } from "../kuwait/water";
-import { CELLS, FINE, SEA, type GroundGrid } from "./ground";
+import { CELLS, FINE, SEA, gridCoast, type GroundGrid } from "./ground";
+import { TILE } from "./geo";
+import { SHORE_FRAGMENT, type ShoreMaterial } from "./shoreLook";
 
 /** chunks along a near tile's side (16 in all), and their cells */
 export const CHUNKS = 4;
 export const CHUNK_CELLS = CELLS / CHUNKS;
 
-/** The ground's material: one for every tile. `renderer` null: a plain one (tests, no textures). */
-export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { value: number }): THREE.Material {
+/** The ground's material: one for every tile. `renderer` null: a plain one (tests, no textures). `shore`: the shore field (shoreLook.ts). */
+export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { value: number }, shore?: ShoreMaterial): THREE.Material {
   if (!renderer) return new THREE.MeshLambertMaterial({ vertexColors: true });
   const base = `${import.meta.env.BASE_URL}assets/textures/sand/`;
   const loader = new THREE.TextureLoader();
@@ -29,17 +31,19 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = 1;
   mat.polygonOffsetUnits = 2;
+  if (shore) mat.defines = { ...mat.defines, SHORE: "" };
   mat.onBeforeCompile = shader => {
     shader.uniforms.sand = { value: sand };
     shader.uniforms.sandMean = { value: new THREE.Vector3(0.4822, 0.3789, 0.2362) };
     shader.uniforms.seaLevel = { value: SEA };
     shader.uniforms.causticsTex = { value: caustics() };
     shader.uniforms.time = time;
+    if (shore) Object.assign(shader.uniforms, shore.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 aBiome;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; vLocal = transformed.xz; vBiome = aBiome; }");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;")
+      .replace("#include <common>", `#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;\n#ifdef SHORE\n${shore?.glsl ?? ""}\n#endif`)
       .replace("#include <map_fragment>", /* glsl */ `
         #include <map_fragment>
         {
@@ -83,8 +87,12 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
             float crust = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(vXZ.x * 0.031 + 2.0 * sin(vXZ.y * 0.017)) * sin(vXZ.y * 0.027 + 1.7 * sin(vXZ.x * 0.013)));
             diffuseColor.rgb *= 1.0 - 0.1 * crack * crust * smoothstep(0.45, 0.95, vBiome.y) * (1.0 - smoothstep(10.0, 45.0, far));
           }
-          // under the sea: caustics (by the tile's own position: it repeats every 2 m, so it runs on across tiles)
+          // the shore's own look, by the shore field (shoreLook.ts): where the water's edge is, at any level of detail
           float depth = seaLevel - vY;
+          #ifdef SHORE
+            ${SHORE_FRAGMENT}
+          #endif
+          // under the sea: caustics (by the tile's own position: it repeats every 2 m, so it runs on across tiles)
           if (depth > 0.0) {
             vec2 cuv = vLocal * 0.5;
             float t = time * 0.05;
@@ -146,9 +154,17 @@ export function gridGeometry(g: GroundGrid, c0: number, b0: number, n: number, s
   // coarse triangle then never rises over the road it spans (a road cut into a slope, or down into
   // an underpass, would have the bank's triangles cover its edge).
   const fine = g.cells === CELLS && s > 1, lo = -g.apron, hi = g.cells + g.apron, near = 1.5 * s * cell + 1;
+  // (and one on the land within a cell and a half of the shore just under the sea: the shaders put the
+  // water's edge where the shore field says, and a coarse triangle over it mustn't hide the sea in front)
+  const shoreNear = (gc: number, gb: number): boolean => {
+    if (!fine) return false;
+    const d = gridCoast(g, g.i * TILE + gc * cell, g.j * TILE + gb * cell);
+    return d >= 0 && d < 1.5 * s * cell;
+  };
   const heightOf = (gc: number, gb: number, k: number): number => {
     if (g.low && s === 1) return g.low[k]!;
-    const h = g.heights[(gb + g.apron) * GW + gc + g.apron]!;
+    const h0 = g.heights[(gb + g.apron) * GW + gc + g.apron]!;
+    const h = shoreNear(gc, gb) ? Math.min(h0, SEA - 0.05) : h0;
     if (!fine || g.road[k]! > near) return h;
     let m = h;
     const wb0 = Math.max(lo, gb - s), wb1 = Math.min(hi, gb + s), wa0 = Math.max(lo, gc - s), wa1 = Math.min(hi, gc + s);

@@ -11,5 +11,9 @@ All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open
 | `osm-waytags.json.gz` | the tags the road export lacks (`tunnel`, `junction`, `ref`, `maxspeed`) for every highway way that has one, by way id (join on the export's `id`, `way/<id>`) | Overpass API, same bbox and date |
 | `osm-buildings.json.gz` | all 184,112 building outlines (`building=*` ways, with their tags and geometry) | Overpass API, same bbox and date |
 | `osm-places.json.gz` | city, town, suburb, village and island names (nodes) | Overpass API, same bbox and date |
+| `osm-shore.json.gz` | what makes the shore: `man_made=breakwater/groyne/pier/quay/jetty/dyke/seawall`, seawalls tagged on walls, `natural=beach/sand/shoal/reef/bare_rock`, tidal flats, `landuse=port/harbour`, `industrial=port`, `leisure=marina/slipway/beach_resort`, `waterway=dock`, `harbour=*` (ways and relations, with geometry; the query is `QUERY` in `tools/kuwait/build_coast.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 
-The game's real-size world is built from these by `tools/kuwait/build_streets.py`.
+The game's real-size world is built from these by `tools/kuwait/build_streets.py`; the shore's kinds
+(beach, rock, seawall, quay), the breakwaters out at sea and the piers by `tools/kuwait/build_coast.py`
+(`public/assets/real/shore.bin`; run it after build_streets.py, as it reads the street tiles' coastline
+and roads; `--fetch` downloads `osm-shore.json.gz` again).

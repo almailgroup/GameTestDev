@@ -11,7 +11,9 @@
  *   sampling runs in workers.
  * - The physics' ground (physicsStream.ts) is kept round the player and every moving vehicle.
  * - The sea: the game's water, one surface following the camera, told the sea floor's depth round
- *   the focus (a 256² texture over 8 × 8 tiles) for its colour and its surf.
+ *   the focus (a 320² texture over 10 × 10 tiles), and the shore field of each of those tiles (shore.ts,
+ *   shoreAtlas.ts: the water's edge, its depth by the shore, where the surf breaks); the ground's
+ *   material reads the same field for the shore's own look.
  */
 import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "./geo";
@@ -21,10 +23,14 @@ import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles, type Bl
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
 import { PhysicsStream, type PatchSolids, type PhysicsLike } from "./physicsStream";
 import { Decks } from "./decks";
+import { buildPiers, type PierBuild } from "./piers";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
 import { makeFixture } from "./fixture";
 import { makeWater } from "../kuwait/water";
+import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } from "./shore";
+import { ShoreAtlas } from "./shoreAtlas";
+import { shoreMaterial } from "./shoreLook";
 import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
 import type { RealIndex, RealTile } from "./types";
@@ -41,6 +47,8 @@ export interface RealSource {
   buildings: Set<string> | null;
   /** a tile's buildings (where there are no workers to fetch them: the tests) */
   loadBuildings?(i: number, j: number): Promise<BuildingTile | null>;
+  /** the kinds of shore, the breakwaters and piers (shore.ts; null: a plain sandy shore, no moles) */
+  shore?: ShoreData | null;
 }
 
 /** The real tiles (null if they aren't there), or the made-up world. */
@@ -51,9 +59,9 @@ export async function loadRealSource(fixture: boolean): Promise<RealSource | nul
   }
   const index = await loadIndex();
   if (!index) return null;
-  const [grid, overview, bidx] = await Promise.all([TerrainGrid.load(index), loadOverview(), loadBuildingsIndex().catch(() => null)]);
+  const [grid, overview, bidx, shore] = await Promise.all([TerrainGrid.load(index), loadOverview(), loadBuildingsIndex().catch(() => null), loadShore(REAL_BASE)]);
   return {
-    index, grid, overview, loadTile: (i, j) => loadTile(i, j), bare: { kind: "grid", terrain: index.terrain, heights: grid.heights }, fixture: false,
+    index, grid, overview, loadTile: (i, j) => loadTile(i, j), bare: { kind: "grid", terrain: index.terrain, heights: grid.heights }, fixture: false, shore,
     buildings: bidx ? new Set(bidx.tiles.map(([i, j]) => tileKey(i, j))) : null, loadBuildings: (i, j) => loadBuildings(i, j),
   };
 }
@@ -83,6 +91,8 @@ export interface RealWorldOptions {
   lamps?: LampLayer | null;
   /** the ground over a tile the landmarks stand on, its buildings left out (sites.ts `suppression`) */
   clearAt?: (i: number, j: number) => Float32Array | null;
+  /** where a landmark builds its own pier or jetty: the map's piers there are left out */
+  pierClear?: (x: number, z: number) => boolean;
 }
 
 /** what the lamps at night need (env/NightLights) */
@@ -98,7 +108,7 @@ const SINK = [0.3, 0.6, 1.5] as const;
 /** a near tile's chunk: its mesh at the detail it has, and the detail it wants */
 interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number; want: number; box: THREE.Box3 }
 
-interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null; decks: Decks | null; ready: boolean }
+interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null; piers: PierBuild | null; deckTris: Float32Array | null; decks: Decks | null; ready: boolean }
 interface Far { grid: GroundGrid; mesh: THREE.Mesh; streets: StreetBuild | null }
 
 /** a tile's buildings, drawn */
@@ -183,6 +193,9 @@ export class RealWorld {
   private readonly env: StreetEnv;
   private readonly waiters: { x: number; z: number; resolve: () => void }[] = [];
   private readonly sea: RealSea | null;
+  /** the shore fields' samples along a tile's side (every tile's grid gets one), and the shaders' copy of them round the focus */
+  private readonly fieldN: number;
+  private readonly atlas: ShoreAtlas | null;
   private lastFocus = new THREE.Vector2(Infinity, Infinity);
   private frameMaxAt = 0;
   private disposed = false;
@@ -201,7 +214,9 @@ export class RealWorld {
     this.env = { ground: (x, z) => src.grid.heightAt(x, z), mobile: o.mobile };
     const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
     this.builder = o.builder ?? (typeof Worker !== "undefined" ? new WorkerBuilder(src.bare, cores >= 4 ? 2 : 1) : new InlineBuilder((x, z) => src.grid.heightAt(x, z)));
-    this.material = terrainMaterial(o.renderer, this.time);
+    this.fieldN = o.mobile ? FIELD_N.phone : FIELD_N.desktop;
+    this.atlas = o.renderer ? new ShoreAtlas(this.fieldN) : null;
+    this.material = terrainMaterial(o.renderer, this.time, this.atlas ? shoreMaterial(this.atlas.uniforms as unknown as Record<string, THREE.IUniform>) : undefined);
     this.blockRings = o.blockRings ?? (o.mobile ? BLOCK_RINGS.phone : BLOCK_RINGS.desktop);
     this.blocks = o.blocks !== undefined ? o.blocks
       : !src.buildings ? null
@@ -210,7 +225,7 @@ export class RealWorld {
     this.physics = new PhysicsStream(o.physics, o.physicsAdd ?? 600, o.physicsKeep ?? 760, src.index.borders);
     this.group.name = "real kuwait";
     o.scene.add(this.group);
-    this.sea = o.renderer ? new RealSea(this) : null;
+    this.sea = o.renderer && this.atlas ? new RealSea(this, this.atlas) : null;
     if (this.sea) this.group.add(this.sea.mesh);
   }
 
@@ -367,7 +382,7 @@ export class RealWorld {
     // 4. the physics round the bodies
     this.physics.update(bodies, {
       fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
-      decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.streets?.deckTris ?? null,
+      decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
       solids: (i, j) => this.slots.get(tileKey(i, j))?.solids ?? null,
     }, () => performance.now() < end);
     this.part("physics", tp);
@@ -385,6 +400,7 @@ export class RealWorld {
       if (s.near) {
         for (const c of s.near.chunks) if (c.mesh) { c.mesh.visible = showNear; if (showNear) { chunks++; tris += triangles(c.mesh.geometry); } }
         if (s.near.streets) s.near.streets.group.visible = showNear;
+        if (s.near.piers?.mesh) s.near.piers.mesh.visible = showNear;
         if (showNear) near++;
       }
       if (s.far) {
@@ -495,7 +511,8 @@ export class RealWorld {
       const k = tileKey(i + di, j + dj), t = this.data.get(k);
       if (!t || this.packed.has(k)) continue;
       if (this.packedThisFrame > 0 && performance.now() > until) return null;
-      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), t.coast));
+      const sh = this.o.source.shore ?? null, moles = sh?.byTile.get(k)?.moles;
+      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), t.coast, sh ? t.coast.map(p => pieceKinds(sh, p)) : undefined, moles));
       this.packedThisFrame++;
     }
     const input: PackedInput = { i, j, tiles: [], flags: [], density: [] };
@@ -531,7 +548,7 @@ export class RealWorld {
       const key = s.key;
       if (fine) s.pendingFine = true; else s.pendingCoarse = true;
       started++;
-      this.builder.build({ input, step: fine ? 1 : 16, apron: fine ? 4 : 0 }).then(g => {
+      this.builder.build({ input, step: fine ? 1 : 16, apron: fine ? 4 : 0, shore: this.fieldN }).then(g => {
         const t = this.slots.get(key);
         if (fine) {
           this.stats.workerMs = g.ms;
@@ -574,6 +591,7 @@ export class RealWorld {
           if (!c.mesh || c.want !== c.step) todo.push({ pri: c.mesh ? d : s.dist - 1, name: `chunk${c.mesh ? c.want : Math.max(c.want, 8)}`, run: () => this.buildChunk(s, c) });
         }
         if (s.level === 0 && !n.streets && tile && tile.roads.length) todo.push({ pri: s.dist + 30, name: "streets0", run: () => this.buildNearStreets(s, tile) });
+        if (s.level === 0 && !n.piers && this.o.source.shore?.byTile.get(s.key)?.piers.length) todo.push({ pri: s.dist + 35, name: "piers", run: () => this.buildNearPiers(s) });
         if (!n.ready && n.chunks.every(c => c.mesh) && (n.streets || !tile || !tile.roads.length)) n.ready = true;
         // going far: its far self made from the fine grid (the same points), then the near one goes
         if (s.level === 1) {
@@ -615,7 +633,7 @@ export class RealWorld {
       chunks.push({ ci, cj, mesh: null, step: 16, want: 16, box });
     }
     this.sea?.write(g);
-    return { grid: g, chunks, streets: null, decks: null, ready: false };
+    return { grid: g, chunks, streets: null, piers: null, deckTris: null, decks: null, ready: false };
   }
 
   private buildChunk(s: Slot, c: Chunk): void {
@@ -638,7 +656,26 @@ export class RealWorld {
     b.group.visible = false;
     this.group.add(b.group);
     n.streets = b;
-    n.decks = b.deckTris.length ? new Decks(b.deckTris) : null;
+    this.setDecks(n);
+  }
+
+  /** a near tile's piers and jetties (piers.ts) */
+  private buildNearPiers(s: Slot): void {
+    const n = s.near, list = this.o.source.shore?.byTile.get(s.key)?.piers;
+    if (!n || n.piers || !list) return;
+    const p = buildPiers(list, s.i, s.j, (x, z) => this.heightAt(x, z), this.o.mobile, this.o.pierClear);
+    if (p.mesh) { p.mesh.visible = false; this.group.add(p.mesh); }
+    n.piers = p;
+    this.setDecks(n);
+  }
+
+  /** a near tile's surfaces over the ground: its bridges' decks and its piers' */
+  private setDecks(n: Near): void {
+    const a = n.streets?.deckTris, b = n.piers?.tris;
+    let t = a?.length ? a : b?.length ? b : null;
+    if (a?.length && b?.length) { t = new Float32Array(a.length + b.length); t.set(a); t.set(b, a.length); }
+    n.deckTris = t;
+    n.decks = t ? new Decks(t) : null;
   }
 
   private buildFarStreets(s: Slot, tile: RealTile): void {
@@ -667,6 +704,7 @@ export class RealWorld {
     if (!n) return;
     for (const c of n.chunks) if (c.mesh) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); }
     if (n.streets) { this.group.remove(n.streets.group); n.streets.dispose(); }
+    if (n.piers?.mesh) { this.group.remove(n.piers.mesh); n.piers.mesh.geometry.dispose(); }
     s.near = null;
   }
 
@@ -778,7 +816,7 @@ export class RealWorld {
   /** what the tiles hold (their grids and geometry; the buildings' too), bytes */
   private memory(): number {
     let b = 0;
-    const grid = (g: GroundGrid | null) => (g ? g.heights.byteLength + g.normals.byteLength + g.colors.byteLength + g.biome.byteLength + g.road.byteLength + (g.low?.byteLength ?? 0) + g.coast.byteLength : 0);
+    const grid = (g: GroundGrid | null) => (g ? g.heights.byteLength + g.normals.byteLength + g.colors.byteLength + g.biome.byteLength + g.road.byteLength + (g.low?.byteLength ?? 0) + g.coast.byteLength + (g.shore?.byteLength ?? 0) : 0);
     const geo = (m: THREE.Mesh | null) => { if (!m) return 0; let n = 0; for (const a of Object.values(m.geometry.attributes)) n += (a as THREE.BufferAttribute).array.byteLength; return n + (m.geometry.index?.array.byteLength ?? 0); };
     for (const s of this.slots.values()) {
       b += grid(s.near?.grid ?? null) + grid(s.far?.grid ?? null) + grid(s.fineGrid) + grid(s.coarseGrid);
@@ -794,6 +832,9 @@ export class RealWorld {
     for (const s of this.slots.values()) { const g = s.far?.grid ?? s.near?.grid; if (g) yield g; }
   }
 
+  /** a tile's grid, if it has one (for the shore fields) */
+  gridAt(i: number, j: number): GroundGrid | null { return this.gridOf(i, j); }
+
   dispose(): void {
     this.disposed = true;
     for (const s of [...this.slots.values()]) this.drop(s);
@@ -802,13 +843,14 @@ export class RealWorld {
     this.blocks?.dispose();
     this.o.scene.remove(this.group);
     this.material.dispose();
+    this.atlas?.dispose();
   }
 }
 
-/** the sea round the focus: the game's water, told the depth and the coast over 8 × 8 tiles */
+/** the sea round the focus: the game's water, told the depth and the coast over WINDOW × WINDOW tiles (past the far ring) */
 class RealSea {
   readonly mesh: THREE.Mesh;
-  private readonly N = 256;
+  private readonly N = WINDOW * 32;
   private readonly depth: Float32Array;
   private readonly coast: Float32Array;
   private readonly depthTex: THREE.DataTexture;
@@ -818,18 +860,12 @@ class RealSea {
   private tj0 = NaN;
   private stale = false;
 
-  constructor(private readonly world: RealWorld) {
-    this.mesh = makeWater(new Float32Array(4).fill(-20), new Float32Array(4).fill(-3000), 2, 0, 0, 1, SEA);
+  constructor(private readonly world: RealWorld, private readonly atlas: ShoreAtlas) {
+    // (the shore field gives the water's edge, the depth by the shore and the surf where it's in; the
+    // coarse grids below, everywhere else)
+    this.mesh = makeWater(new Float32Array(4).fill(-20), new Float32Array(4).fill(-3000), 2, 0, 0, 1, SEA, undefined, undefined,
+      { glsl: SHORE_GLSL, uniforms: atlas.uniforms as unknown as Record<string, THREE.IUniform> });
     this.uniforms = (this.mesh.material as THREE.ShaderMaterial).uniforms;
-    // (none over the land: kilometres off, a beach a metre over the sea is within a step of the
-    // depth buffer, and the water would show through it. The coast's distance is exact enough to cut by.)
-    for (const m of [this.mesh.material, (this.mesh.children[0] as THREE.Mesh).material] as THREE.ShaderMaterial[]) {
-      const at = m.fragmentShader.lastIndexOf("void main() {");
-      m.fragmentShader = `${m.fragmentShader.slice(0, at)}void main() {
-        { vec2 cuv = (vWorld.xz - gridMin) / gridSize;
-          if (all(greaterThanEqual(cuv, vec2(0.0))) && all(lessThanEqual(cuv, vec2(1.0))) && texture2D(coast, gridUv(cuv)).r > 0.5) discard; }
-        ${m.fragmentShader.slice(at + "void main() {".length)}`;
-    }
     this.depth = new Float32Array(this.N * this.N);
     this.coast = new Float32Array(this.N * this.N);
     const tex = (a: Float32Array) => {
@@ -850,25 +886,26 @@ class RealSea {
   update(focus: { x: number; z: number }, t: number): void {
     this.uniforms.time!.value = t;
     const [fi, fj] = tileOf(focus.x, focus.z);
-    if (!(Math.abs(fi - 4 - this.ti0) >= 2 || Math.abs(fj - 4 - this.tj0) >= 2 || Number.isNaN(this.ti0))) {
+    const H = WINDOW / 2;
+    if (!(Math.abs(fi - H - this.ti0) >= 2 || Math.abs(fj - H - this.tj0) >= 2 || Number.isNaN(this.ti0))) {
       if (this.stale) { this.depthTex.needsUpdate = this.coastTex.needsUpdate = true; this.stale = false; }
       return;
     }
     // recentred: every tile's grid there is, the bare ground elsewhere
-    this.ti0 = fi - 4; this.tj0 = fj - 4;
+    this.ti0 = fi - H; this.tj0 = fj - H;
     const x0 = this.ti0 * TILE, z0 = this.tj0 * TILE, c = TILE / 32;
     (this.uniforms.gridMin!.value as THREE.Vector2).set(x0, z0);
+    this.atlas.recentre(this.ti0, this.tj0, (i, j) => this.world.gridAt(i, j));
     const have = new Set<string>();
     for (const g of this.world.grids()) if (this.write(g)) have.add(tileKey(g.i, g.j));
-    // (a tile not in yet: open sea or dry land by its flag, the bare ground every 125 m on a coast:
-    // it's far off, and its own grid comes soon)
-    for (let tj = 0; tj < 8; tj++) for (let ti = 0; ti < 8; ti++) {
+    // (a tile not in yet: the bare ground every 125 m (the sea floor the far tiles will have, as they
+    // will: a flat guess here would show as a square of other water); it's far off, and its own grid comes soon)
+    for (let tj = 0; tj < WINDOW; tj++) for (let ti = 0; ti < WINDOW; ti++) {
       const i = this.ti0 + ti, j = this.tj0 + tj;
       if (have.has(tileKey(i, j))) continue;
-      const f = this.world.flagAt(i, j);
       for (let b = tj * 32; b < tj * 32 + 32; b += 4) for (let a = ti * 32; a < ti * 32 + 32; a += 4) {
         const x = x0 + (a + 2) * c, z = z0 + (b + 2) * c;
-        const h = f === 0 ? -10 : f === 1 ? 2 : this.world.heightAt(x, z), d = f === 0 ? -150 : f === 1 ? 150 : this.world.coastAt(x, z);
+        const h = this.world.heightAt(x, z), d = this.world.coastAt(x, z);
         for (let q = 0; q < 4; q++) { const k = (b + q) * this.N + a; this.depth.fill(h, k, k + 4); this.coast.fill(d, k, k + 4); }
       }
     }
@@ -877,6 +914,7 @@ class RealSea {
 
   /** a tile's grid into the textures (its 32 × 32 points: the 33rd is the next tile's first) */
   write(g: GroundGrid): boolean {
+    this.atlas.write(g);
     const a0 = (g.i - this.ti0) * 32, b0 = (g.j - this.tj0) * 32;
     if (Number.isNaN(a0) || a0 < 0 || b0 < 0 || a0 >= this.N || b0 >= this.N) return false;
     const step = g.cells / 32, W = g.cells + 1 + 2 * g.apron;
