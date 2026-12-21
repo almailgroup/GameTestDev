@@ -290,10 +290,11 @@ export async function startReal(s: Shared): Promise<void> {
     ? new RealInfra({ scene, physics: world, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
     : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
-  const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw });
+  const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids: world });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
   // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
-  void modelsLoaded();
+  // (the streets round you filled as soon as there are cars to fill them with)
+  void modelsLoaded().then(() => traffic?.refill());
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   /** what the life costs a frame, ms (smoothed; `max` the worst lately) */
   const lifeMs = { traffic: 0, people: 0, crowd: 0, tiles: 0, max: 0, peak: { traffic: 0, cabs: 0, people: 0, tiles: 0, parked: 0, crowd: 0 } };

@@ -17,6 +17,7 @@ import { carLods, pickVariant, vehicleKind, type VehicleKind } from "../../world
 import { MODELS, mixOf, pickModel, type Want } from "../../world/traffic/catalog";
 import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
+import { PlatePair, plateFor, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { modelReady, modelsPending } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, type CabinParts, type Driving } from "./DriverBody";
@@ -103,6 +104,8 @@ interface Car {
   spec: DriveSpec;
   /** its body as the traffic draws its kind (the car material: paint, glass, chrome), at `lod` */
   mesh: THREE.Mesh;
+  /** its number plates, on `mesh` (its rig has its own, with the same number) */
+  plates: PlatePair;
   /** the level of detail its body's drawn at now (0 the full model … 3 the plainest; + 10 a model's), and whether an open one shows its rider */
   lod: number;
   rider: boolean;
@@ -647,7 +650,7 @@ export class Drive {
 
   /** A car taken from the traffic, as one of these: where it stood, drawn as the rig it had, its driver in it, its wheels as they were. */
   private fromTraffic(tk: Taken): Car {
-    const c = this.add(tk.kind, tk.variant, tk.x, tk.y - 0.01, tk.z, tk.yaw);
+    const c = this.add(tk.kind, tk.variant, tk.x, tk.y - 0.01, tk.z, tk.yaw, tk.plate);
     this.makeRig(c, { rig: tk.rig, parts: tk.parts });
     c.spec.wheels.forEach((w, i) => {
       const a = c.pose[i]!;
@@ -968,7 +971,8 @@ export class Drive {
     if (given) rig = given.rig;
     else try { rig = buildRig(c.kind, c.variant); } catch { return; }
     rig.root.name = `drive ${c.kind.name}`;
-    rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    rig.plate = c.plates.plate;
+    rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = o.name !== "number plates"; o.receiveShadow = true; } });
     rig.root.position.copy(c.mesh.position);
     rig.root.quaternion.copy(c.mesh.quaternion);
     this.o.scene.add(rig.root);
@@ -1234,7 +1238,7 @@ export class Drive {
     return false;
   }
 
-  private add(kind: VehicleKind, variant: number, x: number, y: number, z: number, yaw: number): Car {
+  private add(kind: VehicleKind, variant: number, x: number, y: number, z: number, yaw: number, plate: PlateNo = plateFor(this.nextId * 577 + 3, kind.category)): Car {
     const spec = driveSpec(kind.name, variant);
     const parts = { wheels: carLods(kind, variant)?.wheels ?? [] };
     const mesh = new THREE.InstancedMesh(this.body(kind, variant, 3), carMaterial(), 1);
@@ -1245,6 +1249,8 @@ export class Drive {
     mesh.position.copy(pos);
     mesh.quaternion.copy(rot);
     this.o.scene.add(mesh);
+    const plates = new PlatePair(plate, carLods(kind, variant)?.plates[2] ?? []);
+    mesh.add(plates.mesh);
     // (the wheels drawn where the model has them; at rest, standing on the ground)
     const pose = spec.wheels.map(w => ({ steer: 0, angle: 0, spin: 0, y: w.radius }));
     const wheelOf = parts.wheels.map(w => {
@@ -1253,7 +1259,7 @@ export class Drive {
       return best;
     });
     const c: Car = {
-      id: this.nextId++, kind, variant, spec, mesh, lod: 3, rider: false, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
+      id: this.nextId++, kind, variant, spec, mesh, plates, lod: 3, rider: false, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
       wheels: parts.wheels, wheelOf, pose, prevPose: pose.map(p => ({ ...p })), rig: null, parts: null, rigWheelOf: [], npc: null,
     };
     this.cars.push(c);
@@ -1265,6 +1271,7 @@ export class Drive {
     if (c.rig) { c.rig.dispose(); c.rig.root.removeFromParent(); c.rig = null; c.parts = null; }
     if (c.live) { c.live.dispose(); c.live = null; }
     if (c.box) { c.box.dispose(); c.box = null; }
+    c.plates.dispose();
     this.o.scene.remove(c.mesh);
     this.cars.splice(this.cars.indexOf(c), 1);
   }
@@ -1300,6 +1307,8 @@ export class Drive {
       if (lod === c.lod) continue;
       c.lod = lod;
       c.mesh.geometry = this.body(c.kind, c.variant, lod);
+      const at = carLods(c.kind, c.variant)?.plates;
+      if (at) c.plates.place(at[Math.min(lod, at.length - 1)]!);
     }
   }
 

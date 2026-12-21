@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ENV } from "../../world/env/shared";
 import "./challenges.css";
 import type { Course } from "./course";
 import { clock, Records, Run, type Store } from "./run";
@@ -196,7 +197,8 @@ export class Challenges {
     const ring = new THREE.Mesh(new THREE.RingGeometry(START_R - 1.4, START_R, 48), glow("#ffd166", 0.75));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.15;
-    const col = new THREE.Mesh(column(START_R - 0.5, 34), glow("#ffd166", 0.35, true));
+    // (a low curtain of light round the ring: enough to find it by, never a wall across the view)
+    const col = new THREE.Mesh(column(START_R - 0.5, 9), glow("#ffd166", 0.3, true));
     g.add(ring, col);
     g.position.set(c.start.x, c.start.y, c.start.z);
     this.root.add(g);
@@ -354,7 +356,24 @@ export class Challenges {
 
 /** a see-through, glowing material, seen through the haze (and against a bright sky) */
 function glow(colour: string, opacity: number, fading = false): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, fog: false, toneMapped: false, vertexColors: fading, side: fading ? THREE.DoubleSide : THREE.FrontSide });
+  const m = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, fog: false, toneMapped: false, vertexColors: fading, side: fading ? THREE.DoubleSide : THREE.FrontSide });
+  if (!fading) return m;
+  // a tube of light has no edge: it thins out towards its sides, gives way as the eye comes up to it
+  // (inside it there's nothing to see), and is dimmer after dark, when a little goes a long way
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uEnvNight = ENV.night;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vTubeN, vTubeV;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvTubeN = normalMatrix * normal; vTubeV = -mvPosition.xyz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vTubeN, vTubeV;\nuniform float uEnvNight;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        { float eye = length(vTubeV);
+          float face = abs(dot(normalize(vTubeN), vTubeV / max(eye, 1e-3)));
+          diffuseColor.a *= smoothstep(0.0, 0.75, face) * smoothstep(6.0, 34.0, eye) * (1.0 - 0.45 * uEnvNight); }`);
+  };
+  m.customProgramCacheKey = () => "challenge-tube";
+  return m;
 }
 
 /** an open tube of light, fading out towards its top */
