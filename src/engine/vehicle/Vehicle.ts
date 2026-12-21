@@ -184,12 +184,14 @@ export class Vehicle {
     // outside tyres gain in a bend (or the front ones braking) is less than the inside ones lose:
     // the higher it sits on its track, the less it can corner, and a front-heavy one runs wide first
     const peakLong = curves.peakLong, peakLat = curves.peakLat;
+    // (a tyre's grip follows its load over a little of its roll, not at once: a kerb's jolt isn't felt)
     const rest = (s.mass * 9.81 / s.wheels.length) * STEP_GUESS;
-    this.tyres.OnTireMaxImpulseCallback = (_i: number, out: number, susp: number, fLong: number, fLat: number, sLong: number, sLat: number) => {
+    const felt = s.wheels.map(() => 1);
+    this.tyres.OnTireMaxImpulseCallback = (i: number, out: number, susp: number, fLong: number, fLat: number, sLong: number, sLat: number) => {
       const r = J.wrapPointer(out, J.TireMaxImpulseCallbackResult);
       const kx = Math.abs(sLong) / peakLong, ky = Math.abs(sLat) / peakLat, k = Math.hypot(kx, ky);
       const shareX = k > 1 ? kx / k : 1, shareY = k > 1 ? ky / k : 1;
-      const load = loadGrip(susp / rest);
+      const load = loadGrip((felt[i] = felt[i]! + (susp / rest - felt[i]!) * 0.25));
       r.mLongitudinalImpulse = susp * fLong * load * Math.max(0.35, shareX);
       r.mLateralImpulse = susp * fLat * load * Math.max(0.3, shareY);
     };
