@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { Kit, rng, type Shape } from "../Kit";
 import { dhow } from "./props";
 
@@ -161,21 +162,35 @@ function crenels(k: Kit, len: number, y: number, z: number, col: string, size = 
 
 // ---- the Kuwait Towers -----------------------------------------------------------------------------
 
-// (the spheres' enamelled steel discs: deep blue, blue-green, sea green and pale grey on white)
-const MOSAIC = ["#1d4d8f", "#2b7d9b", "#5aa3a8", "#c9d6dc"];
+// (the spheres' enamelled steel discs: eight shades of blue, green and grey, as the towers have them)
+const MOSAIC = ["#14356b", "#1d4d8f", "#2662a3", "#2b7d9b", "#3b8f8c", "#5aa3a8", "#94b8bd", "#d3dde0"];
+const _mc = new THREE.Color();
 
 /**
- * A sphere clad in painted discs of blues and greens in spiralling bands; `bands` are rows of windows
- * (lit after dark), `glow` the floodlights on its discs once the city lights up (ENV.crown).
+ * A sphere clad in painted steel discs in spiralling bands of blues, greens and greys (smoothly
+ * shaded, each panel one disc's colour); `bands` are rows of windows (lit after dark), `glow` how
+ * much the floodlights light its discs at night.
  */
 function mosaicBall(k: Kit, x: number, y: number, z: number, r: number, lon: number, lat: number, rnd: () => number, bands: number[] = [], glow = 0.16): void {
-  const prof: [number, number][] = [];
-  for (let j = 0; j <= lat; j++) { const t = -Math.PI / 2 + Math.PI * j / lat; prof.push([Math.cos(t) * r, Math.sin(t) * r]); }
-  lathe(k, x, y, z, prof, lon, (i, j) => {
-    if (bands.includes(j)) return [i % 4 === 3 ? "#9db9d6" : COOL, { night: 0.65, gloss: 0.6 }];
-    const c = rnd() < 0.34 ? Math.floor(rnd() * 4) : (i + 2 * j) % 4;
-    return [MOSAIC[c]!, { gloss: 0.45, crown: glow }];
-  });
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], idx: number[] = [];
+  const at = (i: number, j: number): V3 => { const t = -Math.PI / 2 + Math.PI * j / lat, a = (i / lon) * TAU; return [Math.cos(t) * Math.cos(a), Math.sin(t), Math.cos(t) * Math.sin(a)]; };
+  for (let j = 0; j < lat; j++) for (let i = 0; i < lon; i++) {
+    let c: string, g: number, gl: number;
+    if (bands.includes(j)) { c = i % 4 === 3 ? "#9db9d6" : COOL; g = 0.32; gl = 0.6; }
+    else {
+      // (two spirals winding round it, crossing: each disc the shade its place on them gives, a few out of turn)
+      const u = i / lon, v = j / lat, s1 = Math.floor((u * 3 + v * 2.2) * 8), s2 = Math.floor((u * 3 - v * 2.2) * 8 + 64);
+      c = MOSAIC[rnd() < 0.18 ? Math.floor(rnd() * 8) : (s1 % 2 ? s1 % 8 : (s2 + 3) % 8)]!; g = glow * 0.5; gl = 0.5;
+    }
+    _mc.set(c);
+    const n0 = pos.length / 3;
+    for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const) {
+      const d = at(a, b);
+      pos.push(x + d[0] * r, y + d[1] * r, z + d[2] * r); nor.push(...d); col.push(_mc.r, _mc.g, _mc.b); fx.push(g, gl);
+    }
+    idx.push(n0, n0 + 3, n0 + 2, n0, n0 + 2, n0 + 1);
+  }
+  k.mesh(pos, nor, col, fx, idx);
 }
 
 /**
@@ -198,8 +213,8 @@ export function kuwaitTowers(k: Kit): void {
   stack(k, 0, 0, 0, [[0, 7.2, shaft, fl], [8, 4.9, shaft, fl], [Y1 - R1 * 0.9, 3.7]], 10);
   stack(k, 0, 0, 0, [[Y1 + R1 * 0.9, 3.4, shaft, fl], [Y2 - R2 * 0.9, 3.0]], 10);
   stack(k, 0, 0, 0, [[Y2 + R2 * 0.85, 2.5, shaft, fl], [Y2 + 14, 1.3, shaft, fl], [H, 0.15]], 10);
-  mosaicBall(k, 0, Y1, 0, R1, 14, 8, rnd, [4]);
-  mosaicBall(k, 0, Y2, 0, R2, 10, 6, rnd, [3]);
+  mosaicBall(k, 0, Y1, 0, R1, 24, 12, rnd, [6]);
+  mosaicBall(k, 0, Y2, 0, R2, 18, 10, rnd, [5]);
   k.beacon(0, H + 0.4, 0);
   k.beacon(0, Y2 + 14, 1.4, 2.6);
   k.solid(0, 0, 11, 11, 0, Y1);
@@ -209,7 +224,7 @@ export function kuwaitTowers(k: Kit): void {
   // the water tower
   stack(k, -38, 0, 14, [[0, 6.4, shaft, fl], [8, 4.4, shaft, fl], [YW - RW * 0.9, 3.4]], 10);
   stack(k, -38, 0, 14, [[YW + RW * 0.9, 3.1, shaft, fl], [YW + 30, 1.5, shaft, fl], [HW, 0.15]], 10);
-  mosaicBall(k, -38, YW, 14, RW, 14, 8, rnd);
+  mosaicBall(k, -38, YW, 14, RW, 24, 12, rnd);
   k.solid(-38, 14, 9.5, 9.5, 0, YW);
   k.beacon(-38, HW + 0.4, 14);
   k.halo(-38, YW, 14, RW * 4.2, "#7fc0e0", 0.45);
@@ -220,9 +235,9 @@ export function kuwaitTowers(k: Kit): void {
   k.beacon(22, HN + 0.3, 30);
 
   k.lod(1);
-  mosaicBall(k, 0, Y1, 0, R1 + 0.3, 28, 14, rnd, [8]);
-  mosaicBall(k, 0, Y2, 0, R2 + 0.25, 20, 10, rnd, [5, 6]);
-  mosaicBall(k, -38, YW, 14, RW + 0.3, 28, 14, rnd);
+  mosaicBall(k, 0, Y1, 0, R1 + 0.12, 56, 28, rnd, [14]);
+  mosaicBall(k, 0, Y2, 0, R2 + 0.1, 40, 20, rnd, [10, 11]);
+  mosaicBall(k, -38, YW, 14, RW + 0.12, 56, 28, rnd);
   // (after dark a ring of light round each sphere's waist: the restaurant's and the viewing deck's)
   stack(k, 0, Y1 + 0.6, 0, [[0, R1 + 0.45, "#d8f0ff", { crown: 0.9 }], [0.5, R1 + 0.45]], 24);
   stack(k, 0, Y2 + 0.4, 0, [[0, R2 + 0.4, "#d8f0ff", { crown: 0.9 }], [0.4, R2 + 0.4]], 20);

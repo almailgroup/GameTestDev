@@ -16,6 +16,7 @@
  * `suppression`), so the hand-built piece stands there in their place.
  */
 import { toWorld, TILE } from "./geo";
+import { CITY_SITES } from "./sitesCity";
 
 export type P2 = [number, number];
 
@@ -50,6 +51,8 @@ export interface SiteDef {
   listed?: boolean;
   /** its own ground isn't flat enough to stand on as it is: the lowest of its footprint (default: the middle's) */
   low?: boolean;
+  /** how far its pieces may reach past its footprint, m (a bridge over a road to another site) */
+  reach?: number;
   /** a seed for the builder's randomness */
   seed?: number;
   kind: SiteKind;
@@ -107,6 +110,8 @@ export const SITE_DEFS: SiteDef[] = [
   tower("jon", "Al Jon Tower", 29.3707, 47.97415, 160, 24),
   tower("panasonic", "Panasonic Tower", 29.36241, 47.96407, 167, 26),
   { id: "jacc", name: "Sheikh Jaber Al-Ahmad Cultural Centre", lat: 29.36072, lon: 47.95681, rot: 0, height: 30, build: "jacc", scale: S6, w: 90, d: 50, foot: [150, 84], kind: "landmark" },
+  // ---- the malls, and the city's sites added with them (sitesCity.ts) --------------------------------
+  ...CITY_SITES,
   // ---- the heritage on the Gulf Road (kit/lib/heritage) ---------------------------------------------
   { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: S6, w: 72, d: 58, foot: [120, 97], kind: "heritage" },
   { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: S6, w: 22, d: 20, foot: [37, 33], kind: "heritage" },
@@ -250,9 +255,26 @@ function growPoly(p: readonly P2[], by: number): P2[] {
 
 /** is (x, z) on the footprint (grown by `grow`)? */
 export function onFoot(s: Site, x: number, z: number, grow = 0): boolean {
-  if (s.poly) return inPoly(x, z, footprint(s, grow));
+  // (an outline: in it, or within `grow` of its edge; pushing a concave outline out from its middle would twist it)
+  if (s.poly) {
+    const p = footprint(s);
+    if (!grow) return inPoly(x, z, p);
+    const d = edgeDist(x, z, p);
+    return grow > 0 ? inPoly(x, z, p) || d <= grow : inPoly(x, z, p) && d >= -grow;
+  }
   const c = Math.cos(s.yaw), n = Math.sin(s.yaw), [cx, cz] = footCentre(s), dx = x - cx, dz = z - cz;
   return Math.abs(dx * c - dz * n) <= s.foot[0] / 2 + grow && Math.abs(dx * n + dz * c) <= s.foot[1] / 2 + grow;
+}
+
+/** how far (x, z) is from a polygon's nearest edge */
+export function edgeDist(x: number, z: number, r: readonly P2[]): number {
+  let d = Infinity;
+  for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+    const [xa, za] = r[b]!, ex = r[a]![0] - xa, ez = r[a]![1] - za, L2 = ex * ex + ez * ez || 1;
+    const t = Math.max(0, Math.min(1, ((x - xa) * ex + (z - za) * ez) / L2));
+    d = Math.min(d, Math.hypot(x - xa - ex * t, z - za - ez * t));
+  }
+  return d;
 }
 
 /** where you're put down at a site, and which way you face (towards it) */

@@ -18,8 +18,10 @@ import * as places from "../kit/lib/places";
 import * as desert from "../kit/lib/desert";
 import * as shops from "../kit/lib/commerce";
 import * as props from "../kit/lib/props";
+import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
-import { GREEN_EDGE, SHAHEED_STRIP, sitePoint, type Site } from "./sites";
+import { GREEN_EDGE, SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
+import { MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -146,6 +148,29 @@ const BUILDERS: Record<string, Builder> = {
     k.place(34, 0, -10, -Math.PI / 2, () => shops.grillSeating(k, 95));
     k.place(34, 0, 8, -Math.PI / 2, () => shops.shawarmaStand(k, 96));
     for (let i = 0; i < 6; i++) { const p = k.toWorld(-21, 0, -27.5 + i * 11); c.life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: Math.PI / 2, r: 18, room: 6 }); }
+  },
+  // ---- the malls (kit/lib/malls: drawn over their outlines, in the world's frame) -----------------------
+  *avenues(k, c) { yield* malls.avenuesSteps(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life); },
+  marinaMall: (k, c) => malls.marinaMall(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life),
+  marinaCrescent: (k, c) => {
+    const s = c.site, at = (p: P2): P2 => [p[0] - s.x, p[1] - s.z];
+    malls.marinaCrescent(k, s.poly!, s.x, s.z, c.ground, c.life, MARINA_BASIN);
+    // the bridge over the Gulf Road to the mall, its floor clear over the road's highest point under it
+    const [a, b] = MARINA_BRIDGE.map(at) as [P2, P2];
+    let top = 0;
+    for (let t = 0; t <= 1; t += 0.05) top = Math.max(top, c.ground(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
+    malls.marinaBridge(k, a, b, top + 7.5, c.ground, (u, v) => !c.onRoad(u, v, 2.5));
+    // the yachts in their berths, both sides of each finger pontoon (where it's water)
+    const rnd = rng(2004), spots: [number, number, number][] = [];
+    for (const [r0, r1] of MARINA_FINGERS) {
+      const [ax, az] = at(r0), [bx, bz] = at(r1), L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+      for (let t = 8; t < L - 3; t += 6.5) for (const sd of [-1, 1]) {
+        if (rnd() < 0.22) continue;
+        const off = 2 + 8 + rnd() * 2, x = ax + dx * t - dz * off * sd, z = az + dz * t + dx * off * sd;
+        if (c.coast(x, z) < -4) spots.push([x, z, Math.atan2(-dz * sd, dx * sd) + (rnd() - 0.5) * 0.06]);
+      }
+    }
+    malls.moored(k, spots, c.sea, 2004);
   },
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
   museum: (k, c) => H.nationalMuseum(k, 72, 58, c.life),

@@ -11,6 +11,7 @@ import type { LampLayer } from "../src/world/real/RealWorld";
 import { allSites, footCentre, footprint, footRadius, keepClear, onFoot, pierOf, polysOverlap, roadsOnFoot, SHAHEED_STRIP, suppression, unpackPolys, type Site } from "../src/world/real/sites";
 import { BUILDER_KEYS, builderOf } from "../src/world/real/siteBuilders";
 import { RealSites } from "../src/world/real/RealSites";
+import { trimServiceRoads } from "../src/world/real/siteStreets";
 import { mapPlaces } from "../src/world/real/realMap";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
 import { Kit } from "../src/world/kit/Kit";
@@ -80,6 +81,29 @@ describe("the sites' table", () => {
       const roads = tilesOf(s).flatMap(roadsOf).filter(r => r.cls !== "service");
       expect(roadsOnFoot(s, roads).map(r => r.name ?? r.cls), s.id).toEqual([]);
     }
+  });
+
+  it("cuts the service roads back off every site's ground, a dead end of their own at its walls", () => {
+    let cut = 0;
+    for (const k of new Set(SITES.filter(s => s.kind !== "border").flatMap(s => tilesOf(s)))) {
+      const f = `${DIR}tiles/${k}.bin`;
+      if (!existsSync(f)) continue;
+      const raw = decodeTile(readFileSync(f)), before = raw.roads.length, streets = raw.roads.filter(r => r.cls !== "service").length;
+      const t = trimServiceRoads(raw, SITES), ids = new Set(t.nodes.map(n => n.id));
+      // (the streets as they were; only the service roads cut)
+      expect(t.roads.filter(r => r.cls !== "service").length, k).toBe(streets);
+      cut += before - t.roads.length + t.roads.filter(r => !ids.has(r.a) || !ids.has(r.b)).length;
+      for (const s of SITES) {
+        if (s.kind === "border" || !tilesOf(s).includes(k)) continue;
+        const on = roadsOnFoot(s, t.roads.filter(r => r.cls === "service"), -0.5);
+        expect(on.map(r => r.way), s.id).toEqual([]);
+      }
+      // (a cut end is an end of its own: no other piece of the tile has it)
+      const ends = new Map<number, number>();
+      for (const r of t.roads) for (const id of [r.a, r.b]) if (!ids.has(id)) ends.set(id, (ends.get(id) ?? 0) + 1);
+      for (const [id, n] of ends) expect(n, `${k} node ${id}`).toBe(1);
+    }
+    expect(cut).toBeGreaterThan(5);
   });
 
   it("puts the border posts across the highways at the border", () => {
@@ -206,7 +230,7 @@ describe("the sites, streamed", () => {
       costs.push(`${s.id} ${Math.round(b.triangles / 1000)}k ${b.draws}d ${b.ms.toFixed(0)}ms`);
       // (its solids on or by its footprint: the camps' quads, the oil fields' wells and the piers reach further)
       // (the camps' quads, the oil fields' wells and the piers reach further; the waterfront's jetties and marinas out over the water)
-      const out = s.build === "oilField" || s.build === "ezba" || s.build === "camp" || s.pier || s.build === "kubbar" ? 600 : s.kind === "coast" || s.build === "sharq" || s.build === "fishmarket" || s.build === "science" ? 160 : 60;
+      const out = s.reach ?? (s.build === "oilField" || s.build === "ezba" || s.build === "camp" || s.pier || s.build === "kubbar" ? 600 : s.kind === "coast" || s.build === "sharq" || s.build === "fishmarket" || s.build === "science" ? 160 : 60);
       const off = b.solids.filter(o => !onFoot(s, o.x, o.z, out));
       expect(off.length, `${s.id}: ${off.length} solids off its ground, e.g. ${off[0]?.x.toFixed(0)},${off[0]?.z.toFixed(0)}`).toBe(0);
     }

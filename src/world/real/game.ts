@@ -52,6 +52,7 @@ import { RINGS } from "./ring";
 import { allSites, footCentre, suppression, type Site } from "./sites";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
+import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, realMapScreen, type MapPlace } from "./realMap";
 import { realActivityWorld } from "./realActivities";
 import { Trees } from "../env/Trees";
@@ -136,6 +137,8 @@ export async function startReal(s: Shared): Promise<void> {
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
+  // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
+  if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   const rw = new RealWorld({ scene, physics: world, renderer, mobile: quality.mobile, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites) });
   // the haze: three to four kilometres, just inside the far tiles
   const fogFar = Math.min(rings.far - 300, quality.mobile ? 2400 : 3500);
