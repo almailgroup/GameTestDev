@@ -5,8 +5,17 @@
 
 In: the street tiles (public/assets/real/tiles/, build_streets.py) and, from assets-src/maps/real/
 (OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0): osm-buildings.json.gz (every building=* way),
-osm-landuse.json.gz (land use and the mapped places: mosques, schools, fuel stations …) and
-osm-places.json.gz (the suburbs' names and centres).
+osm-landuse.json.gz (land use and the mapped places: mosques, schools, fuel stations, car parks …),
+osm-places.json.gz (the suburbs' names and centres) and the HOT export's service lanes (highway=service,
+hotosm_kwt_roads_osm_gpkg.zip; from the street tiles instead once they carry them). And ESA WorldCover
+2021 (10 m land cover, CC BY 4.0: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel
+data (2021) processed by ESA WorldCover consortium"), downloaded the first time into
+assets-src/maps/.cache/worldcover/ (four 3 x 3 degree tiles, ~260 MB, from ESA's open bucket: WC_URL)
+and cropped to Kuwait there (kuwait.npy, ~550 MB); and Impact Observatory's 2024 land cover ("Esri
+10m Annual Land Use Land Cover", Impact Observatory, Microsoft and Esri, CC BY 4.0), for the suburbs
+built since 2021: its two UTM zones' files (~300 MB, LC_URL) downloaded beside it the first time and
+resampled onto WorldCover's grid (lulc2024.npy; read by the small TIFF reader here, Pillow decoding the
+tiles). Nothing of either is shipped, only where generated lots went.
 
 Out (public/assets/real/buildings/):
   {i}_{j}.bin    the buildings of tile (i, j) (every building is in the tile its outline's centroid is
@@ -25,22 +34,34 @@ What's in a tile:
   - Mapped places with no building in them (mosques, schools, hospitals, fuel stations, malls,
     supermarkets): a building of that kind, as big as fits (the place's rectangle, shrunk to clear).
   - Generated lots, where OSM has no buildings: along both sides of every street that can front lots
-    (FRONTS; one-way main roads only on their right, the other side being the median), lots of the zone's
-    frontage and depth (LOTS) start behind the pavement; the depth is what the block allows (half its
-    depth back to back with the next street's lots, all of it for a through lot, never into a lot already
-    there). A lot that isn't clear of every street (also the neighbouring tiles', and the corners round
-    every junction: JUNCTION) and of every building, yard, lot and reserved place is moved along or
-    made shallower, or left out. The zone: the mapped land use (residential, commercial, industrial,
-    farmland; nothing in military land, parks, cemeteries, building sites …), else the suburb's own
+    (FRONTS; one-way main roads only on their right, the other side being the median), lots start behind
+    the pavement, their gates on the street; the depth is what the block allows (half its depth back to
+    back with the next street's lots, all of it for a through lot, never into a lot already there). A
+    lot's frontage and depth: one of the mapped buildings' round it (the tile and its neighbours: the
+    houses for villas, the flats and offices for apartment blocks, the warehouses for industry) with the
+    setbacks round it (SETBACKS), else the zone's (LOTS). A lot that isn't clear of every street (also
+    the neighbouring tiles', and the corners round every junction: JUNCTION), every service lane, and
+    every building, yard, lot and reserved place (car parks, pitches, cemeteries, building sites, parks,
+    military land …) is moved along or made shallower, or left out. And a lot is built only where the
+    land is (land_block: WorldCover's, and the 2024 land cover's built area where WorldCover had bare
+    ground in what was neither a town nor farmland in 2021): at least BUILT_MIN of its pixels built-up,
+    at most BARE_MAX bare, and at most BARE_NEAR bare in BARE_GROW round it (the city's vacant plots and sand lots read built-up at 10 m
+    where they're small, and border bare ground where they're not); a farm's, built-up or green. The
+    zone: the mapped land use (residential, commercial, industrial, farmland), else the suburb's own
     character (STYLE_OF: villas, Hawalli-style apartment blocks, the city's offices, industry, farms),
-    else villas where there's a town (streets dense enough, a suburb near), else nothing (the desert).
+    else villas where there's a town (streets dense enough, a suburb near), else, where WorldCover has
+    the ground round the street built on (BUILT_TOWN), what the mapped buildings round it mostly are,
+    else nothing (the desert). The service lanes front lots only in the industrial areas and on the
+    farms (LANE_ZONES), after every street; elsewhere they're car parks' aisles, schools' and malls'
+    drives and back alleys.
   - Each residential block group (an area ringed by collector roads, at most GROUP m across) gets a
     neighbourhood mosque (two lots), a pocket park and a corner baqala unless it has them; each suburb a
     co-op (Al-Jamiya: a few lots on one street) unless OSM maps a supermarket there. Villas: some a
     mazalla (carport), some corner lots a diwaniya.
   - Last, every outline and lot is checked against the streets' centre lines exactly (the rasters work in
     RES pixels, which may eat into SAFE): one nearer than its pavement's back (+ EXACT) is shrunk about
-    its centroid, its annexes with it, or dropped.
+    its centroid, its annexes with it, or dropped. Generated lots and the houses' yards keep off the
+    service lanes the same way; a mapped outline stands where OSM has it, lane or not.
   - Everything is processed tile by tile in a fixed order (by tile parity, then i, j), each tile seeing
     what its neighbours already kept, so two tiles never place things on top of each other and a run
     gives the same files.
@@ -82,6 +103,7 @@ YARD_FRONT = 6.0    # m: a house's yard reaches at most this far out to the stre
 YARD_SIDE = 3.0     # m: and to its other sides
 GROUP = 700.0       # m: block groups bigger than this are split into cells this size
 GROUP_MIN = 12      # houses in a block group before it gets its mosque, park and baqala
+MOSQUE_TRIES = 40   # the houses' lots nearest a group's middle tried for its mosque
 
 # the streets lots front: (zone allows) the classes
 FRONTS = {"residential", "living_street", "unclassified", "tertiary", "secondary", "primary"}
@@ -154,6 +176,55 @@ SUBURB_NEAR = 3000.0  # m: a suburb's centre this close says the place's charact
 
 # storeys by zone (min, max) for generated buildings
 LEVELS = {"villa": (2, 3), "apartment": (6, 12), "commercial": (4, 9), "city": (6, 18), "industrial": (1, 1)}
+
+# ESA WorldCover 2021 v200 (10 m land cover from Sentinel-1 and -2, CC BY 4.0): "© ESA WorldCover
+# project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
+WC_URL = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{}_Map.tif"
+WC_TILES = ("N27E045", "N27E048", "N30E045", "N30E048")
+WC_PX = 12000                                   # its pixels a degree
+WC_N, WC_S, WC_W, WC_E = 30.15, 28.50, 46.50, 48.80   # the crop kept (Kuwait and its islands)
+WC_CACHE = os.path.join(ROOT, "assets-src", "maps", ".cache", "worldcover")
+WC_BUILT, WC_BARE = 50, 60                      # its classes: built-up, bare / sparse vegetation
+WC_GREEN = (10, 20, 30, 40)                     # trees, shrubs, grass, cropland
+# and Impact Observatory's 10 m land cover of 2024 ("Esri 10m Annual Land Use Land Cover", Impact
+# Observatory, Microsoft and Esri, CC BY 4.0), the suburbs built since 2021 (Sabah Al-Ahmad, Jaber
+# Al-Ahmad, Jahra's and Abdullah Al-Mubarak's new blocks …) being bare sand in WorldCover: where it has
+# the land built on, it is (and not bare)
+LC_URL = "https://lulctimeseries.blob.core.windows.net/lulctimeseriesv003/lc2024/{}"
+LC_ZONES = {38: (42.0, 48.0), 39: (48.0, 54.0)}     # its UTM zones' files (zone: its longitudes)
+LC_BUILT = 7
+NEW_R = 150.0       # m: how far round a pixel says whether it was a town in 2021
+NEW_MAX = 0.7       # under this much of it built-up then: not a town yet
+NEW_AREA = 0.6      # and at least this much of it built on in 2024: a new suburb
+NEW_GREEN = 0.03    # but not where this much of it was green in 2021: the farms (their houses, sheds and
+                    # greenhouses read as one built-up blob in 2024's)
+# a generated lot is built only where WorldCover says the land is built on: at least BUILT_MIN of its
+# pixels built-up, at most BARE_MAX bare (farms: FARM_MIN of them built-up or green)
+BUILT_MIN = 0.6
+BARE_MAX = 0.2
+# and, the city's vacant plots and sand lots being mixed pixels that read built-up, at most BARE_NEAR of
+# the ground round it (BARE_GROW m) bare
+BARE_GROW = 15.0
+BARE_NEAR = 0.1
+FARM_MIN = 0.3
+# where neither the land use nor a suburb says, the land is a town's if this much of the ground round a
+# street (BUILT_R m each way) is built-up
+BUILT_TOWN = 0.55
+BUILT_R = 40.0
+
+# the service lanes (highway=service in the HOT export: ~5-6 m paved lanes, no pavement): lots and yards
+# keep clear of them (their half width and LANE_SIDE), and where no street fronts a lot one may
+LANE_W = 5.5
+LANE_SIDE = 0.6
+LANE_RANK = 99      # (after every street: the streets' lots come first)
+# the zones where a lane fronts lots (the yards and sheds of the industrial areas' back lanes, the farms'
+# tracks): in the towns a lane is a car park's aisle, a school's or a mall's drive, a back alley
+LANE_ZONES = {"industrial", "farm"}
+LANE_MIN = 40.0     # m: a lane shorter than this fronts nothing
+
+# sizes from the neighbours: a generated house is sized like the mapped houses round it (the tile and its
+# neighbours), when there are NEIGHBOURS_MIN of them
+NEIGHBOURS_MIN = 12
 
 
 def log(*a):
@@ -399,6 +470,337 @@ def load_area_polys():
         out.append({"kind": kind, "name": name, "p": p, "c": centroid(p), "lo": p.min(axis=0), "hi": p.max(axis=0),
                     "area": abs(area(p))})
     return out
+
+
+# ---------------------------------------------------------------- ESA WorldCover: where the land is built on
+
+def worldcover():
+    """WorldCover 2021's classes over Kuwait (uint8, WC_PX pixels a degree, row 0 at WC_N, column 0 at
+    WC_W), read from the cache; the first run downloads the four 3 x 3 degree tiles Kuwait is in
+    (about 260 MB, from ESA's open bucket) and crops them, once"""
+    os.makedirs(WC_CACHE, exist_ok=True)
+    path = os.path.join(WC_CACHE, "kuwait.npy")
+    if os.path.exists(path):
+        return np.load(path, mmap_mode="r")
+    import urllib.request
+    Image.MAX_IMAGE_PIXELS = None
+    H, W = round((WC_N - WC_S) * WC_PX), round((WC_E - WC_W) * WC_PX)
+    out = np.zeros((H, W), np.uint8)
+    for name in WC_TILES:
+        lat, lon = int(name[1:3]), int(name[4:7])
+        f = os.path.join(WC_CACHE, f"ESA_WorldCover_10m_2021_v200_{name}_Map.tif")
+        if not os.path.exists(f):
+            log(f"  downloading WorldCover {name} …")
+            with urllib.request.urlopen(WC_URL.format(name), timeout=600) as r, open(f + ".tmp", "wb") as o:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    o.write(b)
+            os.replace(f + ".tmp", f)
+        a = np.asarray(Image.open(f))          # 3 x 3 degrees, row 0 at lat + 3, column 0 at lon
+        r0, c0 = round((lat + 3 - WC_N) * WC_PX), round((WC_W - lon) * WC_PX)
+        rs, re_ = max(0, -r0), min(H, a.shape[0] - r0)
+        cs, ce = max(0, -c0), min(W, a.shape[1] - c0)
+        if rs < re_ and cs < ce:
+            out[rs:re_, cs:ce] = a[rs + r0:re_ + r0, cs + c0:ce + c0]
+        del a
+    np.save(path + ".tmp.npy", out)
+    os.replace(path + ".tmp.npy", path)
+    return np.load(path, mmap_mode="r")
+
+
+def _tiff_tags(f):
+    """the first IFD of a little-endian TIFF or BigTIFF: get(tag) -> its values"""
+    f.seek(0)
+    h = f.read(16)
+    big = h[:4] == b"II+\x00"
+    if not big and h[:4] != b"II*\x00":
+        raise ValueError("not a little-endian TIFF")
+    if big:
+        f.seek(struct.unpack("<Q", h[8:16])[0])
+        n, ent, vs = struct.unpack("<Q", f.read(8))[0], "<HHQQ", 8
+    else:
+        f.seek(struct.unpack("<I", h[4:8])[0])
+        n, ent, vs = struct.unpack("<H", f.read(2))[0], "<HHII", 4
+    tags = {}
+    for _ in range(n):
+        code, typ, cnt, val = struct.unpack(ent, f.read(struct.calcsize(ent)))
+        tags[code] = (typ, cnt, val)
+
+    def get(code):
+        typ, cnt, val = tags[code]
+        w, fmt = {1: (1, "B"), 3: (2, "H"), 4: (4, "I"), 12: (8, "d"), 16: (8, "Q")}[typ]
+        if w * cnt <= vs:
+            raw = struct.pack("<Q" if big else "<I", val)[:w * cnt]
+        else:
+            f.seek(val)
+            raw = f.read(w * cnt)
+        return struct.unpack(f"<{cnt}{fmt}", raw)
+    return get
+
+
+def _tiff_tile(f, off, cnt, tw, th, comp, pred):
+    """one tile of a tiled 8-bit TIFF, decoded by Pillow (as a TIFF of its own)"""
+    import io
+    f.seek(off)
+    data = f.read(cnt)
+    ents = [(256, 3, 1, tw), (257, 3, 1, th), (258, 3, 1, 8), (259, 3, 1, comp), (262, 3, 1, 1), (277, 3, 1, 1),
+            (317, 3, 1, pred), (322, 3, 1, tw), (323, 3, 1, th), (324, 4, 1, 8 + 2 + 12 * 11 + 4), (325, 4, 1, cnt)]
+    b = bytearray(b"II*\x00" + struct.pack("<I", 8) + struct.pack("<H", len(ents)))
+    for e in ents:
+        b += struct.pack("<HHII", *e)
+    b += b"\0\0\0\0" + data
+    return np.asarray(Image.open(io.BytesIO(bytes(b))))
+
+
+def utm(lat, lon, zone):
+    """WGS 84 latitude, longitude (degrees) to UTM easting, northing (m), northern hemisphere"""
+    a, f, k0 = 6378137.0, 1 / 298.257223563, 0.9996
+    e2 = f * (2 - f)
+    ep2 = e2 / (1 - e2)
+    p = np.radians(lat)
+    lam = np.radians(lon) - math.radians(zone * 6 - 183)
+    s, c = np.sin(p), np.cos(p)
+    N = a / np.sqrt(1 - e2 * s * s)
+    T = np.tan(p) ** 2
+    C = ep2 * c * c
+    A = c * lam
+    e4, e6 = e2 * e2, e2 * e2 * e2
+    M = a * ((1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * p - (3 * e2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * np.sin(2 * p)
+             + (15 * e4 / 256 + 45 * e6 / 1024) * np.sin(4 * p) - (35 * e6 / 3072) * np.sin(6 * p))
+    x = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000.0
+    y = k0 * (M + N * np.tan(p) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24
+                                   + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720))
+    return x, y
+
+
+def landcover_2024():
+    """Impact Observatory's 2024 land cover (10 m, its classes LC_*) resampled onto WorldCover's grid over
+    Kuwait (the nearest pixel), read from the cache; the first run downloads its two UTM zones' files
+    (~300 MB) and resamples them, once"""
+    path = os.path.join(WC_CACHE, "lulc2024.npy")
+    if os.path.exists(path):
+        return np.load(path, mmap_mode="r")
+    import urllib.request
+    H, W = round((WC_N - WC_S) * WC_PX), round((WC_E - WC_W) * WC_PX)
+    out = np.zeros((H, W), np.uint8)
+    lon_c = WC_W + (np.arange(W) + 0.5) / WC_PX
+    for zone, (lo0, lo1) in LC_ZONES.items():
+        name = f"{zone}R_20240101-20241231.tif"
+        f = os.path.join(WC_CACHE, name)
+        if not os.path.exists(f):
+            log(f"  downloading the 2024 land cover, zone {zone} …")
+            with urllib.request.urlopen(LC_URL.format(name), timeout=600) as r, open(f + ".tmp", "wb") as o:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    o.write(b)
+            os.replace(f + ".tmp", f)
+        cols = np.nonzero((lon_c >= lo0) & (lon_c < lo1))[0]
+        if not len(cols):
+            continue
+        with open(f, "rb") as fh:
+            get = _tiff_tags(fh)
+            iw, ih, tw, th = get(256)[0], get(257)[0], get(322)[0], get(323)[0]
+            comp = get(259)[0]
+            try:
+                pred = get(317)[0]
+            except KeyError:
+                pred = 1
+            e0, n0 = get(33922)[3], get(33922)[4]
+            px = get(33550)[0]
+            offs, cnts = get(324), get(325)
+            ntx = (iw + tw - 1) // tw
+            # the zone's pixels the crop needs (its corners and edges), and the tiles they're in
+            lat_e = np.array([WC_N, WC_S, WC_N, WC_S, (WC_N + WC_S) / 2, (WC_N + WC_S) / 2])
+            lon_e = np.array([lon_c[cols[0]], lon_c[cols[0]], lon_c[cols[-1]], lon_c[cols[-1]], lon_c[cols[0]], lon_c[cols[-1]]])
+            ex, ny = utm(lat_e, lon_e, zone)
+            c0 = max(0, int((ex.min() - e0) / px) - 2)
+            c1 = min(iw, int((ex.max() - e0) / px) + 3)
+            r0 = max(0, int((n0 - ny.max()) / px) - 2)
+            r1 = min(ih, int((n0 - ny.min()) / px) + 3)
+            t_c0, t_c1, t_r0, t_r1 = c0 // tw, (c1 - 1) // tw, r0 // th, (r1 - 1) // th
+            A = np.zeros(((t_r1 - t_r0 + 1) * th, (t_c1 - t_c0 + 1) * tw), np.uint8)
+            for tr in range(t_r0, t_r1 + 1):
+                for tc in range(t_c0, t_c1 + 1):
+                    k = tr * ntx + tc
+                    if cnts[k]:
+                        A[(tr - t_r0) * th:(tr - t_r0 + 1) * th, (tc - t_c0) * tw:(tc - t_c0 + 1) * tw] = \
+                            _tiff_tile(fh, offs[k], cnts[k], tw, th, comp, pred)
+        ax0, ay0 = e0 + t_c0 * tw * px, n0 - t_r0 * th * px
+        for r in range(0, H, 400):
+            lat = WC_N - (np.arange(r, min(H, r + 400)) + 0.5) / WC_PX
+            LA, LO = np.meshgrid(lat, lon_c[cols], indexing="ij")
+            x, y = utm(LA, LO, zone)
+            ci = np.floor((x - ax0) / px).astype(np.int64)
+            ri = np.floor((ay0 - y) / px).astype(np.int64)
+            ok = (ci >= 0) & (ci < A.shape[1]) & (ri >= 0) & (ri < A.shape[0])
+            v = np.zeros(ci.shape, np.uint8)
+            v[ok] = A[ri[ok], ci[ok]]
+            out[r:r + len(lat), cols[0]:cols[-1] + 1] = v
+        del A
+    np.save(path + ".tmp.npy", out)
+    os.replace(path + ".tmp.npy", path)
+    return np.load(path, mmap_mode="r")
+
+
+def land_block(r0, r1, c0, c1):
+    """the land's class (WorldCover's codes) over rows r0..r1, columns c0..c1 of the 10 m grid: WorldCover
+    2021's, except where it has bare ground (or shrubs, grass) that the 2024 land cover has built on in
+    a part of the country that was mostly not built on in 2021 (NEW_R round it under NEW_MAX built-up),
+    is mostly built on now (NEW_AREA) and was no farmland (under NEW_GREEN green): a suburb built since,
+    there it's built-up. (In the towns of 2021 the 2024 land cover's built area runs
+    over the vacant plots and car parks between the buildings, so it's not taken there.)"""
+    wc, lc = G["wc"], G["lc"]
+    H, W = wc.shape
+    pad = int(round(NEW_R / 9.0))
+    a0, a1, b0, b1 = max(0, r0 - pad), min(H, r1 + pad), max(0, c0 - pad), min(W, c1 + pad)
+    if a0 >= a1 or b0 >= b1:
+        return np.zeros((r1 - r0, c1 - c0), np.uint8)
+    w = np.asarray(wc[a0:a1, b0:b1])
+    l = np.asarray(lc[a0:a1, b0:b1])
+    ri = np.arange(w.shape[0])
+    ci = np.arange(w.shape[1])
+    y0, y1 = np.clip(ri - pad, 0, w.shape[0]), np.clip(ri + pad + 1, 0, w.shape[0])
+    x0, x1 = np.clip(ci - pad, 0, w.shape[1]), np.clip(ci + pad + 1, 0, w.shape[1])
+    n = (y1 - y0)[:, None] * (x1 - x0)[None, :]
+
+    def share(m):   # (the share of the pixels within NEW_R that m is true of)
+        S = np.zeros((m.shape[0] + 1, m.shape[1] + 1), np.int32)
+        S[1:, 1:] = m.astype(np.int32).cumsum(0).cumsum(1)
+        return (S[y1][:, x1] - S[y0][:, x1] - S[y1][:, x0] + S[y0][:, x0]) / n
+    lb = l == LC_BUILT
+    # (and a district of it, not the strip it has along every road through the desert)
+    # (and not the farms, green in 2021, whose houses and sheds the 2024 land cover runs into one)
+    new = lb & np.isin(w, (WC_BARE, 20, 30)) & (share(w == WC_BUILT) < NEW_MAX) & (share(lb) >= NEW_AREA)
+    new &= share(np.isin(w, WC_GREEN)) < NEW_GREEN
+    w = np.where(new, WC_BUILT, w).astype(np.uint8)
+    out = np.zeros((r1 - r0, c1 - c0), np.uint8)
+    i0, i1, j0, j1 = max(r0, 0), min(r1, H), max(c0, 0), min(c1, W)
+    if i0 < i1 and j0 < j1:
+        out[i0 - r0:i1 - r0, j0 - c0:j1 - c0] = w[i0 - a0:i1 - a0, j0 - b0:j1 - b0]
+    return out
+
+
+def wc_window(win):
+    """the land's class (land_block) at every pixel of a window (the nearest 10 m pixel: rows go with z,
+    columns with x, so it's two index lists); 0 outside the crop"""
+    c = (np.arange(win.n) + 0.5) * RES
+    lat = bs.LAT0 - (win.z0 + c) / bs.M_LAT
+    lon = bs.LON0 + (win.x0 + c) / bs.M_LON
+    rr = np.floor((WC_N - lat) * WC_PX).astype(np.int64)
+    cc = np.floor((lon - WC_W) * WC_PX).astype(np.int64)
+    r0, r1, c0, c1 = int(rr.min()), int(rr.max()) + 1, int(cc.min()), int(cc.max()) + 1
+    blk = land_block(r0, r1, c0, c1)
+    return blk[np.ix_(rr - r0, cc - c0)]
+
+
+def cover(win, W, p):
+    """the share of a polygon's pixels (those in the window) of each class that counts: (built-up, bare,
+    green), 0..1"""
+    mk = win.mask(p)
+    if mk is None:
+        return 0.0, 1.0, 0.0
+    cl = win.clip(mk)
+    if cl is None:
+        return 0.0, 1.0, 0.0
+    sl, m, _ = cl
+    v = W[sl][m]
+    if not len(v):
+        return 0.0, 1.0, 0.0
+    n = float(len(v))
+    return (float(np.count_nonzero(v == WC_BUILT)) / n, float(np.count_nonzero(v == WC_BARE)) / n,
+            float(np.count_nonzero(np.isin(v, WC_GREEN))) / n)
+
+
+# ---------------------------------------------------------------- service lanes (HOT's highway=service)
+
+def load_lanes(tiles):
+    """the service lanes (driveways, back lanes, the lanes through compounds and car parks), by the tiles
+    they cross: from the street tiles when they carry them (class "service": taken out of the tiles'
+    roads, the lanes having their own rules here), else from the HOT export itself"""
+    by_tile = defaultdict(list)
+    lanes = []
+    for k, t in tiles.items():
+        keep = []
+        for r in t["roads"]:
+            (lanes if r["cls"] == "service" else keep).append(r)
+        t["roads"] = keep
+    if lanes:
+        src = "the street tiles"
+        seen = set()
+        out = []
+        for r in lanes:
+            key = (r["way"], round(float(r["p"][0][0]), 1), round(float(r["p"][0][1]), 1))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(dict(r, one=False, rb=False, tiled=True))
+        lanes = out
+    else:
+        src = "the HOT export"
+        db = bs.open_gpkg()
+        for g, oid in db.execute("select geom, id from roads where highway = 'service'"):
+            if g is None:
+                continue
+            t, geoms = bs.wkb_geoms(g)
+            if t != 2:
+                continue
+            typ, _, num_ = oid.partition("/")
+            wid = int(num_) if typ == "way" else 0
+            for gg in geoms:
+                if len(gg) < 2:
+                    continue
+                x, z = bs.world(gg[:, 0], gg[:, 1])
+                p = np.stack([x, z], axis=1)
+                keep = np.ones(len(p), bool)
+                keep[1:] = np.hypot(*(p[1:] - p[:-1]).T) > 0.05
+                p = p[keep]
+                if len(p) < 2:
+                    continue
+                lanes.append({"way": wid, "cls": "service", "w": LANE_W, "one": False, "rb": False, "br": False,
+                              "tu": False, "a": None, "b": None, "name": None, "p": p})
+    for r in lanes:
+        lo, hi = r["p"].min(axis=0), r["p"].max(axis=0)
+        for a in range(int(math.floor(lo[0] / TILE)), int(math.floor(hi[0] / TILE)) + 1):
+            for b in range(int(math.floor(lo[1] / TILE)), int(math.floor(hi[1] / TILE)) + 1):
+                by_tile[(a, b)].append(r)
+    return by_tile, src, len(lanes)
+
+
+def lanes_near(i, j, d=1):
+    seen = set()
+    for k in tiles_near(i, j, d):
+        for r in G["lanes"].get(k, []):
+            if id(r) not in seen:
+                seen.add(id(r))
+                yield r
+
+
+def lane_clearance(r):
+    """a lane's half width and its verge (no kerb, no pavement: the street builder lays a lane plain)"""
+    return r["w"] / 2 + LANE_SIDE
+
+
+def lane_mask(win):
+    """the service lanes round a window (and their verges, and SAFE)"""
+    im = Image.new("L", (win.n, win.n), 0)
+    d = ImageDraw.Draw(im)
+    lo = np.array([win.x0, win.z0]) - 20
+    hi = lo + TILE + 2 * MARGIN + 40
+    for r in lanes_near(win.i, win.j):
+        p = r["p"]
+        if (p.max(axis=0) < lo).any() or (p.min(axis=0) > hi).any():
+            continue
+        c = lane_clearance(r) + SAFE
+        pts = [(float(a), float(b)) for a, b in win.px(p)]
+        d.line(pts, fill=255, width=max(1, int(math.ceil(2 * c / RES))), joint="curve")
+        rp = c / RES
+        for a, b in (pts[0], pts[-1]):
+            d.ellipse([a - rp, b - rp, a + rp, b + rp], fill=255)
+    return np.asarray(im, np.uint8) > 0
 
 
 # ---------------------------------------------------------------- rasters
@@ -697,7 +1099,26 @@ def place_style(x, z):
     return G["places"][k], float(d[k])
 
 
-def zone_at(win, zr, x, z):
+def zone_at(win, zr, x, z, fill=None):
+    """the zone at a point: the mapped land use's, else the suburb's character, else a town's (streets
+    dense enough), else (given fill: WorldCover's window and the neighbours' character) the neighbours'
+    character where the ground round it is built on, else None (the desert)"""
+    zz = _zone_at(win, zr, x, z)
+    if zz == "none!":   # (a suburb of no houses: the university's, the hospitals')
+        return None
+    if zz is None and fill is not None:
+        W, char = fill
+        c = win.px([[x, z]])[0]
+        h = int(BUILT_R / RES)
+        a0, b0 = int(c[0]) - h, int(c[1]) - h
+        if 0 <= a0 and 0 <= b0 and a0 + 2 * h <= win.n and b0 + 2 * h <= win.n:
+            v = W[b0:b0 + 2 * h:4, a0:a0 + 2 * h:4]
+            if np.count_nonzero(v == WC_BUILT) >= BUILT_TOWN * v.size:
+                return char
+    return zz
+
+
+def _zone_at(win, zr, x, z):
     r, s = zr
     a = int((x - win.x0) / (RES * s))
     b = int((z - win.z0) / (RES * s))
@@ -712,7 +1133,7 @@ def zone_at(win, zr, x, z):
             return pl["style"]
         return zz
     if near:
-        return None if pl["style"] == "none" else pl["style"]
+        return "none!" if pl["style"] == "none" else pl["style"]
     ti, tj = int(math.floor(x / TILE)), int(math.floor(z / TILE))
     if G["density"].get((ti, tj), 0) >= TOWN_DENSITY or G["bcount"].get((ti, tj), 0) >= 40:
         return "villa"
@@ -783,6 +1204,8 @@ def pass_outlines(k):
             st["shrunk"] += 1
         bb = dict(b)
         bb["p"] = q
+        _, _, ha, hb = min_rect(q)
+        bb["wd"] = tuple(sorted((round(2 * ha, 1), round(2 * hb, 1))))
         kept.append(bb)
         draw_into(win, O, q)
         st["kept"] += 1
@@ -842,7 +1265,7 @@ def yard_of(win, R, F, Y, own, b):
 def pass_yards(k):
     i, j = k
     win = Win(i, j)
-    R = road_mask(win, G["tiles"])
+    R = road_mask(win, G["tiles"]) | lane_mask(win)
     sea = sea_mask(win, G["tiles"], G["ground"])
     if sea is not None:
         R = R | sea
@@ -930,6 +1353,12 @@ def lot_layout(kind, lot, r, corner, zone):
                 b = ub - 0.6 - dw - 1.2
             extra.append(("diwaniya", dv, 1))
             flags |= DIWANIYA
+            # (the game puts the mazalla, or the car in the yard, at the gate edge's first end: the lot's
+            # first corner, or its second where the lot is written the other way round (area > 0); so
+            # with the diwaniya there, neither, and the yard shallower)
+            if (corner != 1) == (area(lot) > 0):
+                flags &= ~CARPORT
+                front = min(front, 5.0)
         if r() < 0.5:
             flags |= TREE
         if b - a < 8 or vb - back - front < 9:
@@ -983,15 +1412,69 @@ def lot_layout(kind, lot, r, corner, zone):
     return None
 
 
+# the zone a mapped building's kind says its street is
+ZONE_OF_KIND = {"villa": "villa", "diwaniya": "villa", "apartment": "apartment", "tower": "apartment",
+                "commercial": "commercial", "mall": "commercial", "coop": "commercial", "warehouse": "industrial",
+                "workshop": "industrial", "hangar": "industrial", "shed": "industrial", "tank": "industrial",
+                "farm": "farm", "greenhouse": "farm"}
+# which mapped buildings say how big a zone's buildings are: (kinds, least and most area, m²)
+SIZE_FROM = {"villa": ({"villa"}, 80.0, 700.0), "apartment": ({"apartment", "commercial", "tower"}, 150.0, 2500.0),
+             "commercial": ({"commercial", "apartment"}, 150.0, 2500.0), "city": ({"commercial", "tower", "apartment"}, 200.0, 4000.0),
+             "industrial": ({"warehouse", "workshop", "hangar"}, 120.0, 6000.0)}
+# a neighbour's footprint (w x d, the short side the front) to a lot: + (front: min, max), + (depth: min,
+# max), the lot's frontage (min, max) and depth (min, max), m (what lot_layout's setbacks take off again)
+SETBACKS = {"villa": ((1.0, 3.0), (6.0, 10.0), (12.0, 36.0), (18.0, 48.0)),
+            "apartment": ((1.0, 2.4), (3.5, 6.0), (14.0, 45.0), (14.0, 45.0)),
+            "commercial": ((1.0, 2.4), (3.5, 6.0), (14.0, 45.0), (14.0, 45.0)),
+            "city": ((1.0, 2.4), (3.5, 6.0), (16.0, 55.0), (16.0, 55.0)),
+            "industrial": ((2.0, 6.0), (8.0, 16.0), (16.0, 70.0), (22.0, 80.0))}
+
+
+def in_tile_of(p, k):
+    c = centroid(np.asarray(p, float))
+    return (int(math.floor(c[0] / TILE)), int(math.floor(c[1] / TILE))) == k
+
+
+def character(k):
+    """what the mapped buildings round a tile mostly are (a zone): the town where no land use or suburb says"""
+    c = Counter()
+    for kk in tiles_near(*k):
+        for b in G["kept1"].get(kk, []):
+            z = ZONE_OF_KIND.get(b["kind"])
+            if z:
+                c[z] += 1
+    if not c:
+        return "villa"
+    return sorted(c.items(), key=lambda e: (-e[1], e[0]))[0][0]
+
+
+def neighbour_sizes(k):
+    """the footprints (short side, long side, m) of the mapped buildings round a tile, by the zone they
+    size: {zone: [(w, d)]} (zones with too few left out)"""
+    out = {}
+    near = [b for kk in tiles_near(*k) for b in G["kept1"].get(kk, [])]
+    for zone, (kinds, a0, a1) in SIZE_FROM.items():
+        lst = []
+        for b in near:
+            if b["kind"] in kinds and a0 <= b["area"] <= a1:
+                w, d = b["wd"]
+                if d < 3.5 * w:
+                    lst.append((w, d))
+        if len(lst) >= NEIGHBOURS_MIN:
+            out[zone] = sorted(lst)
+    return out
+
+
 def pass_lots(k):
     """tile k's generated lots and its mapped places' buildings"""
     i, j = k
     win = Win(i, j)
     T = G["tiles"]
-    R = road_mask(win, T)
+    R = road_mask(win, T) | lane_mask(win)
     sea = sea_mask(win, T, G["ground"])
     if sea is not None:
         R = R | sea
+    W = wc_window(win)
     B = np.zeros_like(R)   # everything that isn't a street: outlines, yards, lots, reserved places
     for kk in tiles_near(i, j, 1):
         for b in G["kept1"].get(kk, []):
@@ -1053,7 +1536,10 @@ def pass_lots(k):
         if a["kind"] in RESERVED:
             draw_into(win, B, a["p"])
     zr = zone_raster(win)
-    # the lots, street by street: little streets first, then the bigger ones; each piece's lots in order
+    fill = (W, character(k))
+    sizes = neighbour_sizes(k)
+    # the lots, street by street: little streets first, then the bigger ones, then the service lanes;
+    # each piece's lots in order
     pieces = []
     for kk, t in neighbourhood(T, i, j):
         for n, r in enumerate(t["roads"]):
@@ -1063,15 +1549,21 @@ def pass_lots(k):
             if (p.max(axis=0) < lo + MARGIN - 70).any() or (p.min(axis=0) > hi - MARGIN + 70).any():
                 continue
             pieces.append((bs.RANK.get(r["cls"], 1), kk, n, r))
+    for r in lanes_near(i, j):
+        p = r["p"]
+        if (p.max(axis=0) < lo + MARGIN - 70).any() or (p.min(axis=0) > hi - MARGIN + 70).any():
+            continue
+        pieces.append((LANE_RANK, (0, 0), (r["way"], round(float(p[0][0]), 2), round(float(p[0][1]), 2)), r))
     pieces.sort(key=lambda e: (e[0], e[1], e[2]))
     for _, kk, n, r in pieces:
         p = r["p"]
         seg = np.hypot(*(p[1:] - p[:-1]).T)
         s_cum = np.concatenate([[0], np.cumsum(seg)])
         L = float(s_cum[-1])
-        if L < 15:
+        lane = r["cls"] == "service"
+        if L < (LANE_MIN if lane else 15):
             continue
-        cf = clearance(r) + SAFE + 0.3
+        cf = (lane_clearance(r) if lane else clearance(r)) + SAFE + 0.3
         sides = (1,) if (r["one"] and r["cls"] in DUAL) else (1, -1)
         for side in sides:
             rnd = Rnd(h32("lots", r["way"], round(float(p[0][0]), 2), round(float(p[0][1]), 2), side))
@@ -1082,13 +1574,25 @@ def pass_lots(k):
                 pm, tm = point_at(p, s_cum, min(L, s + 10))
                 nm = np.array([-tm[1], tm[0]]) * side   # right of the way for side 1 (x east, z south)
                 zx, zz = pm + nm * (cf + 12)
-                zone = zone_at(win, zr, zx, zz)
-                if zone is None or zone == "none" or (r["cls"] == "primary" and zone not in PRIMARY_ZONES):
+                zone = zone_at(win, zr, zx, zz, fill)
+                if zone is None or zone == "none" or (r["cls"] == "primary" and zone not in PRIMARY_ZONES) or \
+                        (lane and zone not in LANE_ZONES):
                     s += 6.0
                     prev_ok = False
                     continue
                 (fmin, fmax), (dmin, dmax) = LOTS[zone]
                 F = rnd.uni(fmin, fmax)
+                want = rnd.uni(dmin, dmax)
+                like = sizes.get(zone)
+                if like is not None:
+                    # (a lot the size of one of the neighbours' with its setbacks)
+                    w_, d_ = like[int(rnd() * len(like)) % len(like)]
+                    (af, bf), (ad, bd), (lof, hif), (lod, hid) = SETBACKS[zone]
+                    F = min(hif, max(lof, w_ + rnd.uni(af, bf)))
+                    want = min(hid, max(lod, d_ + rnd.uni(ad, bd)))
+                    fmin = min(fmin, F)
+                    dmin = max(lod, min(dmin, want * 0.9))
+                    dmax = max(dmax, want)
                 s1 = min(L, s + F)
                 if s1 - s < fmin * 0.85:
                     break
@@ -1115,6 +1619,14 @@ def pass_lots(k):
                     s += 3.0
                     prev_ok = False
                     continue
+                # (no use measuring a lot on ground that's plainly not built on: the lot it would be, at
+                # the least depth, first)
+                if zone != "farm":
+                    cb, cbare, _ = cover(win, W, np.array([f0, f1, f1 + n1 * dmin, f0 + n0 * dmin]))
+                    if cb < BUILT_MIN - 0.25 or cbare > BARE_MAX + 0.25:
+                        s += 6.0
+                        prev_ok = False
+                        continue
                 # how deep: rays back from the front
                 steps = np.arange(0.5, 2 * dmax + 3, 0.5)
                 rays = []
@@ -1134,7 +1646,6 @@ def pass_lots(k):
                         out_.append(steps[kx] if row[kx] else math.inf)
                     return min(out_)
                 dr, db = first(hr), first(hb)
-                want = rnd.uni(dmin, dmax)
                 if db < dr:
                     D = min(want, db - 0.5)
                 elif dr < math.inf:
@@ -1160,6 +1671,21 @@ def pass_lots(k):
                     s += 3.0
                     prev_ok = False
                     continue
+                # is the land built on? (WorldCover)
+                cb, cbare, cg = cover(win, W, placed)
+                if zone == "farm":
+                    bad = cb + cg < FARM_MIN
+                else:
+                    bad = cb < BUILT_MIN or cbare > BARE_MAX
+                    if not bad:
+                        c_, u_, a_, b_ = min_rect(placed)
+                        bad = cover(win, W, rect_pts(c_, u_, a_ + BARE_GROW, b_ + BARE_GROW))[1] > BARE_NEAR
+                if bad:
+                    if in_tile_of(placed, k):
+                        st["lots: not built on (WorldCover)"] += 1
+                    s += 6.0
+                    prev_ok = False
+                    continue
                 # a corner lot: a street just past one of its ends
                 corner = 0
                 for which, (a_, b_) in ((1, (placed[0], placed[3])), (2, (placed[1], placed[2]))):
@@ -1172,7 +1698,7 @@ def pass_lots(k):
                 in_tile = (int(math.floor(cen[0] / TILE)), int(math.floor(cen[1] / TILE))) == k
                 kind = {"villa": "villa", "apartment": "apartment", "commercial": "commercial", "city": "commercial",
                         "industrial": "warehouse", "farm": "farm"}[zone]
-                if kind == "warehouse" and (r["cls"] != "residential" or rnd() < 0.3):
+                if kind == "warehouse" and (r["cls"] not in ("residential", "service") or rnd() < 0.3):
                     kind = "workshop"
                 lay = lot_layout(kind, placed, Rnd(h32("lay", rnd.s)), corner, zone)
                 if lay is None:
@@ -1194,6 +1720,8 @@ def pass_lots(k):
                         out.append({"kind": ek, "p": ep, "lot": None, "gate": 255, "flags": 0, "levels": elv,
                                     "seed": h32("x", rec["seed"], ek), "name": None, "zone": zone, "parent": len(out) - 1})
                     st[f"lots: {kind}"] += 1
+                    if lane:
+                        st["lots on a service lane"] += 1
                 draw_into(win, B, placed)
                 prev_ok = in_tile
                 s = s1
@@ -1389,29 +1917,59 @@ def groups_and_amenities(stats):
         return np.dot(u, w) / (np.linalg.norm(u) * np.linalg.norm(w) + 1e-9) > 0.995
 
     def convert(kn, kind, merge=None):
+        """kn's lot (and the lots next to it along the street, merge: one or a list) made a kind; nothing
+        changes if it has no room for one"""
         k, n = kn
         rec = G["gen"][k][n]
         lot = rec["lot"]
-        if merge is not None:
-            o = G["gen"][merge[0]][merge[1]]
-            lot = np.array([lot[0], o["lot"][1], o["lot"][2], lot[3]])
+        merge = [] if merge is None else ([merge] if isinstance(merge, tuple) else list(merge))
+        for m_ in merge:
+            o = G["gen"][m_[0]][m_[1]]
             # (the merged lot's back: the shallower of the two)
-            used.add(merge)
-            o["kind"] = "gone"
+            lot = np.array([lot[0], o["lot"][1], o["lot"][2], lot[3]])
         r = Rnd(h32("amenity", kind, rec["seed"]))
         lay = lot_layout(kind, lot, r, rec.get("corner", 0), rec["zone"])
         if lay is None:
             return False
+        for m_ in merge:
+            used.add(m_)
+            G["gen"][m_[0]][m_[1]]["kind"] = "gone"
         fp, flags, lv, extra = lay
         rec.update({"kind": kind, "p": fp, "lot": lot, "flags": flags | (rec["flags"] & CORNER), "levels": lv,
                     "gate": 0 if kind != "park" else 255})
         used.add(kn)
-        # (a villa's diwaniya goes with it)
-        for kk in (k,):
-            for m, x in enumerate(G["gen"][kk]):
-                if x.get("parent") == n and kk == k:
+        # (a villa's diwaniya goes with it, and the merged ones')
+        for kk, nn in [kn] + merge:
+            for x in G["gen"][kk]:
+                if x.get("parent") == nn:
                     x["kind"] = "gone"
         return True
+
+    def place_mosque(lst, cen):
+        """the group's mosque on the houses' lots nearest its middle: two lots side by side along the
+        street, else three (the plots the neighbours have being narrow), else one, at the first of
+        MOSQUE_TRIES lots that has the room"""
+        near = []
+        for kn in lst:
+            rec = G["gen"][kn[0]][kn[1]]
+            if kn in used or rec["kind"] != "villa":
+                continue
+            c = centroid(rec["lot"])
+            near.append((math.hypot(c[0] - cen[0], c[1] - cen[1]), kn))
+        near.sort()
+        for _, kn in near[:MOSQUE_TRIES]:
+            if kn in used:
+                continue
+            run = [kn]
+            while len(run) < 3:
+                nb = next_in_run(*run[-1])
+                if nb is None or nb in used or nb in run:
+                    break
+                run.append(nb)
+            for m in (2, 3, 1):
+                if len(run) >= m and convert(kn, "mosque", run[1:m]):
+                    return True
+        return False
 
     cnt = Counter()
     for gk, lst in sorted(members.items(), key=lambda e: str(e[0])):
@@ -1421,14 +1979,7 @@ def groups_and_amenities(stats):
         cen = np.mean([centroid(G["gen"][k][n]["lot"]) for k, n in lst], axis=0)
         lst = sorted(lst)
         if "mosque" not in has[gk]:
-            kn = pick(lst, cen, pair=True)
-            ok = False
-            if kn is not None:
-                nb = next_in_run(*kn)
-                ok = convert(kn, "mosque", nb)
-            if not ok:
-                kn = pick(lst, cen)
-                ok = kn is not None and convert(kn, "mosque")
+            ok = place_mosque(lst, cen)
             cnt["mosques added" if ok else "no room for a mosque"] += 1
         else:
             cnt["mosque already there"] += 1
@@ -1532,8 +2083,9 @@ SHOP_NEAR = 10.0
 
 
 def road_segments(k):
-    """the centre lines' segments of the streets round a tile: a (n, 2), b (n, 2), the clearance each needs (n,)"""
-    A, B, C, M = [], [], [], []
+    """the centre lines' segments of the streets and service lanes round a tile: a (n, 2), b (n, 2), the
+    clearance each needs (n,), whether it's a shop street's (n,), whether it's a service lane's (n,)"""
+    A, B, C, M, L = [], [], [], [], []
     for _, t in neighbourhood(G["tiles"], *k):
         for r in t["roads"]:
             p = r["p"]
@@ -1543,9 +2095,17 @@ def road_segments(k):
             B.append(p[1:])
             C.append(np.full(len(p) - 1, clearance(r) + EXACT))
             M.append(np.full(len(p) - 1, r["cls"] in SHOP_STREETS))
+            L.append(np.zeros(len(p) - 1, bool))
+    for r in lanes_near(*k):
+        p = r["p"]
+        A.append(p[:-1])
+        B.append(p[1:])
+        C.append(np.full(len(p) - 1, lane_clearance(r) + EXACT))
+        M.append(np.zeros(len(p) - 1, bool))
+        L.append(np.ones(len(p) - 1, bool))
     if not A:
-        return np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0), np.zeros(0, bool)
-    return np.concatenate(A), np.concatenate(B), np.concatenate(C), np.concatenate(M)
+        return np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0), np.zeros(0, bool), np.zeros(0, bool)
+    return np.concatenate(A), np.concatenate(B), np.concatenate(C), np.concatenate(M), np.concatenate(L)
 
 
 def _pt_seg(P, A, B):
@@ -1577,7 +2137,7 @@ def exact_clear(k, recs, st):
     """every record's outline and lot checked against the streets' centre lines exactly (the rasters'
     pixels may eat into SAFE): a record too near is shrunk about its lot's (else its outline's) centroid,
     its annexes with it, or dropped. Returns the records kept."""
-    A, B, C, M = road_segments(k)
+    A, B, C, M, LN = road_segments(k)
     lo, hi = np.minimum(A, B), np.maximum(A, B)
 
     def near(shapes, extra=0.0):
@@ -1601,6 +2161,15 @@ def exact_clear(k, recs, st):
     for r in recs:
         if r.get("parent_rec") is not None or not len(r["p"]):
             continue
+        real = bool(r["flags"] & REAL)
+        if real and r.get("lot") is not None:
+            # (a mapped house stands where OSM has it, a service lane or not; its yard keeps off the lanes)
+            y = np.asarray(r["lot"], float)
+            m = near([y]) & LN
+            if not ok([y], m):
+                r["lot"], r["gate"] = None, 255
+                r["flags"] &= ~WALLED
+                st["exact: a yard on a service lane, left out"] += 1
         fam = [r] + children[id(r)]
         shapes = [np.asarray(x["p"], float).reshape(-1, 2) for x in fam if len(x["p"]) >= 3]
         if r.get("lot") is not None:
@@ -1608,6 +2177,8 @@ def exact_clear(k, recs, st):
         if not shapes:
             continue
         m = near(shapes)
+        if real:
+            m &= ~LN
         if ok(shapes, m):
             continue
         st["exact: too near a street"] += 1
@@ -1673,7 +2244,8 @@ def encode(k, recs):
         if len(lot) >= 3 and area(lot) > 0:
             lot = lot[::-1]
             if gate != 255:
-                gate = (len(lot) - 1 - gate) % len(lot)
+                # (edge g ran lot[g] -> lot[g + 1]; reversed, it runs from the new lot[n - 2 - g])
+                gate = (len(lot) - 2 - gate) % len(lot)
         head[-20 + 5:-20 + 6] = bytes([gate])
         for q in (fp, lot):
             for x, z in q:
@@ -1721,6 +2293,13 @@ def build(only=None):
     log("reading the street tiles …")
     tiles, ground = load_tiles()
     log(f"  {len(tiles)} tiles ({time.time() - t0:.0f} s)")
+    lanes, src, nl = load_lanes(tiles)
+    G["lanes"] = lanes
+    log(f"  {nl} service lanes, from {src}")
+    stats["service lanes"] = {"from": src, "lanes": nl}
+    G["wc"] = worldcover()
+    G["lc"] = landcover_2024()
+    log(f"  WorldCover: {G['wc'].shape} ({time.time() - t0:.0f} s)")
     blds = load_buildings()
     log(f"  {len(blds)} outlines ({time.time() - t0:.0f} s)")
     places = load_places()
