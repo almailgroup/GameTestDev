@@ -38,6 +38,7 @@ import { TrafficCabs } from "../../playground/drive/TrafficCabs";
 import { Crowd } from "../../playground/crowd/Crowd";
 import { CityLife } from "../../playground/crowd/CityLife";
 import { StaticProbe } from "../../engine/vehicle/probe";
+import type { Ground } from "../../engine/vehicle/tyres";
 import { RealLife } from "./life/RealLife";
 import { trafficRoads } from "./life/roads";
 import type { Road } from "../traffic/roads";
@@ -60,6 +61,8 @@ import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
 import { RealInfra } from "./infra/RealInfra";
 import { BayCars } from "./bayCars";
+import { RoadSkin, tileStreets } from "./roadSkin";
+import { airNow } from "../env/airNow";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
@@ -76,7 +79,7 @@ import type { RoadClass, RealTile } from "./types";
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
-const _dir = new THREE.Vector3();
+const _dir = new THREE.Vector3(), _wreck = new THREE.Vector3(), _turn = new THREE.Quaternion();
 
 export interface Shared {
   app: HTMLElement;
@@ -232,7 +235,20 @@ export async function startReal(s: Shared): Promise<void> {
   // (`&life=0`: none of it, to compare)
   const lifeOn = params.get("life") !== "0";
   const traffic = new Traffic(scene, [], { world, max: quality.traffic });
-  const probe = new StaticProbe(world);
+  // (the people's: the ground and buildings, not the drawn streets' own surfaces, there only round the cars; the pavements' tops are `pavedY`'s)
+  const probe = new StaticProbe(world, true);
+  // the streets as they're drawn, for the cars' wheels to stand on
+  const skin = new RoadSkin(world, tileStreets((i, j) => rw.streetsOf(i, j)));
+  /** the drawn ground's height at (x, z) about `y`: a street's surface, a deck, or the bare ground */
+  const standAt = (x: number, z: number, y: number): number | null => {
+    if (rw.groundDetail(x, z) < 2 || !skin.known(x, z)) return null;
+    const g = rw.floorAt(x, z, y + 0.6), t = skin.top(x, z, y + 0.6);
+    return t && t.y > g - 0.4 ? Math.max(t.y, g) : g;
+  };
+  const underWheel = (x: number, y: number, z: number): Ground => {
+    const t = skin.top(x, z, y + 0.25);
+    return t && t.y > y - 0.25 ? t.ground : rw.groundKind(x, z);
+  };
   const UPN = new THREE.Vector3(0, 1, 0);
   let realLife: RealLife | null = null;
   /** what's underfoot for the people: the physics' ground and buildings, the raised pavements over it */
@@ -256,6 +272,7 @@ export async function startReal(s: Shared): Promise<void> {
   });
   realLife = new RealLife({ scene, world: rw, traffic, life, lamps, mobile: quality.mobile });
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
+  parked.standAt = standAt;
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
@@ -426,6 +443,8 @@ export async function startReal(s: Shared): Promise<void> {
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
+    ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env),
+    tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
   });
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
@@ -478,7 +497,7 @@ export async function startReal(s: Shared): Promise<void> {
     places: PLACES,
     sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
-    roadside, bays: allBays(sites), bayCars,
+    roadside, bays: allBays(sites), bayCars, skin, standAt, underWheel,
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
@@ -590,6 +609,9 @@ export async function startReal(s: Shared): Promise<void> {
     for (const c of drive.debug) if (c.live || c.driven) bodies.push({ x: c.x, z: c.z });
     if (hold) bodies.push(hold);
     rw.update({ x: focus.x, z: focus.z }, camera, raw, bodies);
+    // (the drawn streets for wheels: round the player, the cars moving, and the wrecks near)
+    for (const c of traffic.crashedNear) { c.read(_wreck, _turn); bodies.push({ x: _wreck.x, z: _wreck.z }); }
+    skin.update(bodies, quality.mobile ? 1 : 2);
     // the landmarks and sites round there (the skyline from everywhere), their physics by you and the vehicles
     const ts = performance.now();
     realSites.update({ x: focus.x, z: focus.z }, bodies, camera.position);

@@ -1,5 +1,8 @@
 # The suspension
 
+(What sets each catalog car apart, its road tests and its tyres are in [car-physics.md](car-physics.md);
+the cars listed there have springs of their own instead of the shared templates below.)
+
 How the driveable vehicles' suspension works, where its numbers come from, and how it measures
 against real vehicles. The code is in `src/engine/vehicle/suspension.ts` (the model: springs,
 bump stops, tyres, dampers, roll), `src/engine/vehicle/specs.ts` (each vehicle's data) and

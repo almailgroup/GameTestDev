@@ -236,16 +236,19 @@ describe("the traffic", () => {
     const scene = new THREE.Scene();
     const t = new Traffic(scene, [straight(2)], { seed: 10 });
     run(t, 10, new THREE.Vector3(30, 0, 0));
-    let drawn = 0, wheels = 0;
+    let drawn = 0, wheels = 0, shades = 0;
     for (const o of scene.children) {
       expect(o).toBeInstanceOf(THREE.InstancedMesh);
       const m = o as THREE.InstancedMesh;
       // (the wheels: instanced too, a few meshes for them all; the plain far ones cast no shadow)
       if (m.name.includes("wheels")) { if (!m.name.includes("caliper")) wheels += m.count; continue; }
+      // (and one mesh for the dark under them all)
+      if (m.name === "car ground shadow") { shades++; expect(m.count).toBeLessThanOrEqual(t.count); continue; }
       expect(m.castShadow).toBe(true);
       drawn += m.count;
     }
     expect(drawn).toBe(t.count);
+    expect(shades).toBe(1);
     const near = all(t).filter(v => (v.x - 30) ** 2 + v.z ** 2 < 230 ** 2);
     expect(wheels).toBe(near.reduce((n, v) => n + (v.kind.name === "scooter" ? 2 : v.kind.name === "tanker" ? 6 : 4), 0));
     t.dispose();

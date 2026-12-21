@@ -1,3 +1,5 @@
+import { standRig } from "../../world/traffic/stance";
+import { spokeBlur } from "../../world/traffic/tyreSquash";
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
@@ -432,6 +434,7 @@ export class TrafficCabs implements Jacker {
     root.position.set(s.x, s.y, s.z);
     root.updateMatrixWorld(true);
     rig.wheels.forEach((w, j) => { w.rotation.x = s.spin; w.rotation.y = j < 2 ? s.steer : 0; });
+    standRig(rig, spokeBlur(s.speed / Math.max(0.2, rig.tyres[0]?.hub.value.w ?? 0.35)));
     // the steering wheel from the road wheels' turn, at the car's own ratio
     const want = wheelAngle(s.steer, cab.lock, rig.steering.lockAngle);
     cab.wheel += (want - cab.wheel) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Kit } from "../kit/Kit";
+import { squashed, STANDING } from "./tyreSquash";
 
 /**
  * Wheels that turn: tyres with rounded shoulders, sidewalls and a tread of blocks; rims with spokes
@@ -14,7 +15,8 @@ import { Kit } from "../kit/Kit";
  *   origin, rolling forward (towards +z) as it turns about +x. Each kind is made at one size and
  *   stretched to each vehicle's.
  *
- * Colours are the Kit's (flat, by vertex, with gloss), so the wheels share its material.
+ * Colours are the Kit's (flat, by vertex, with gloss), so the wheels share its material (with the
+ * tyres pressed flat where they meet the ground, and a fast one's spokes run together: tyreSquash.ts).
  */
 
 /** the kinds of wheel: road alloys, pressed steel, a truck's deep steel ones, a scooter's, and knobbly desert ones */
@@ -394,9 +396,12 @@ function buildNear(style: WheelStyle): THREE.BufferGeometry {
   return M.geometry();
 }
 
+/** a few-sided wheel's corners' distance out, for its tread to be as far from its middle as a round one's on average (its flats no more than the tyre's squash short of the ground) */
+const round = (r: number, sides: number): number => (2 * r) / (1 + Math.cos(Math.PI / sides));
+
 /** The plain wheel: a dozen sides round, the rim a disc with its spokes painted dark between them. */
 function buildMid(style: WheelStyle): THREE.BufferGeometry {
-  const m = MAKES[style], M = new Mesher(), w = m.w / 2, a = m.rim, R = m.r, face = RIM_FACE * m.w;
+  const m = MAKES[style], M = new Mesher(), w = m.w / 2, a = m.rim, R = round(m.r, 12), face = RIM_FACE * m.w;
   const h = R - a;
   M.lathe([
     [-w * 0.86, a, m.wall, 0, 1], [-w, a + h * 0.55, m.wall], [-w * 0.8, R, m.tyre, 0, 1], [w * 0.8, R, m.tyre, 0, 1],
@@ -421,7 +426,7 @@ function buildMid(style: WheelStyle): THREE.BufferGeometry {
 
 /** The plainest wheel (about 60 triangles), for a still car a long way off: the tyre's tread and shoulders, the rim's face in its colour round a dark hub. */
 function buildFar(style: WheelStyle): THREE.BufferGeometry {
-  const m = MAKES[style], M = new Mesher(), w = m.w / 2, a = m.rim, R = m.r, face = RIM_FACE * m.w;
+  const m = MAKES[style], M = new Mesher(), w = m.w / 2, a = m.rim, R = round(m.r, 8), face = RIM_FACE * m.w;
   M.lathe([[-w * 0.86, a, m.wall, 0, 1], [-w * 0.8, R, m.tyre, 0, 1], [w * 0.8, R, m.tyre, 0, 1], [w * 0.86, a, m.wall]], 8);
   M.disc(face, a * 0.3, a + 0.004, 8, 1, m.rimCol, style === "alloy" ? 0.6 : 0.35);
   M.disc(face - 0.006, 0, a * 0.3, 4, 1, "#2a2c2f");
@@ -517,7 +522,13 @@ export function steerFromArc(turned: number, distance: number, base: number, loc
 
 // ---- drawing many ---------------------------------------------------------------------------------
 
-interface Slot { mesh: THREE.InstancedMesh; n: number }
+interface Slot { mesh: THREE.InstancedMesh; n: number; flat: THREE.InstancedBufferAttribute; wide: THREE.InstancedBufferAttribute }
+
+let wheelMat: THREE.MeshStandardMaterial | null = null;
+/** the Kit's material, its tyres pressed onto the ground (per instance: `aFlat`, `aWide`) */
+function wheelMaterial(): THREE.MeshStandardMaterial {
+  return (wheelMat ??= squashed(Kit.material().clone(), Kit.material(), null));
+}
 
 /**
  * Every wheel of a set of vehicles, drawn instanced: call `begin`, `add` each wheel, then `end`.
@@ -525,7 +536,7 @@ interface Slot { mesh: THREE.InstancedMesh; n: number }
  */
 export class WheelBatch {
   private readonly slots = new Map<string, Slot>();
-  private readonly material = Kit.material();
+  private readonly material = wheelMaterial();
 
   constructor(private readonly scene: THREE.Scene, private readonly name: string) {}
 
@@ -536,7 +547,16 @@ export class WheelBatch {
     const g = wheelGeometry(style, part);
     if (!g) return null;
     const size = Math.max(16, need * 2, s ? s.mesh.instanceMatrix.count * 2 : 0);
-    const mesh = new THREE.InstancedMesh(g, this.material, size);
+    // (the shape's own buffers, shared; this batch's own tyres' numbers for each instance)
+    const own = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(g.attributes)) own.setAttribute(k, a);
+    own.setIndex(g.index);
+    own.boundingSphere = g.boundingSphere;
+    own.boundingBox = g.boundingBox;
+    const flat = new THREE.InstancedBufferAttribute(new Float32Array(size * 4), 4).setUsage(THREE.DynamicDrawUsage), wide = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    own.setAttribute("aFlat", flat);
+    own.setAttribute("aWide", wide);
+    const mesh = new THREE.InstancedMesh(own, this.material, size);
     mesh.name = `${this.name} wheels ${key}`;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
@@ -547,10 +567,13 @@ export class WheelBatch {
     if (s) {
       mesh.instanceMatrix.array.set(s.mesh.instanceMatrix.array.subarray(0, s.n * 16));
       mesh.instanceColor.array.set(s.mesh.instanceColor!.array.subarray(0, s.n * 3));
+      flat.array.set(s.flat.array.subarray(0, s.n * 4));
+      wide.array.set(s.wide.array.subarray(0, s.n * 2));
       this.scene.remove(s.mesh);
+      s.mesh.geometry.dispose();
       s.mesh.dispose();
-      s.mesh = mesh;
-    } else this.slots.set(key, s = { mesh, n: 0 });
+      s.mesh = mesh; s.flat = flat; s.wide = wide;
+    } else this.slots.set(key, s = { mesh, n: 0, flat, wide });
     this.scene.add(mesh);
     return s;
   }
@@ -562,28 +585,37 @@ export class WheelBatch {
   /**
    * One wheel: its vehicle's matrix (column-major 16, at `co`), where on it, how high its middle is
    * (y, in the vehicle's frame), its steering and spin, `near` for the full wheel (`far` for the
-   * plainest, otherwise the plain one), and a shade for its rim (1 as made; less for darker).
+   * plainest, otherwise the plain one), a shade for its rim (1 as made; less for darker), how much its
+   * tyre's squashed (m: its middle's drawn that much lower, its tread flat on the ground under it),
+   * and how blurred its spokes are (tyreSquash.ts `spokeBlur`).
    */
-  add(car: ArrayLike<number>, co: number, w: WheelSpot, y: number, steer: number, spin: number, near: boolean, shade = 1, far = false): void {
+  add(car: ArrayLike<number>, co: number, w: WheelSpot, y: number, steer: number, spin: number, near: boolean, shade = 1, far = false, squash = STANDING, blur = 0): void {
     const part = near ? "near" : far ? "far" : "mid";
     const s = this.slots.get(`${w.style}/${part}`);
     const slot = s && s.n < s.mesh.instanceMatrix.count ? s : this.slot(w.style, part, (s?.n ?? 0) + 1);
     if (!slot) return;
     const i = slot.n++;
-    wheelMatrix(slot.mesh.instanceMatrix.array as Float32Array, i * 16, car, co, w, y, steer, spin);
+    const mats = slot.mesh.instanceMatrix.array as Float32Array;
+    wheelMatrix(mats, i * 16, car, co, w, y - squash, steer, spin);
+    // (the ground's plane under it: square to the car's own up, a squashed tyre's radius below its middle)
+    const ux = car[co + 4]!, uy = car[co + 5]!, uz = car[co + 6]!, F = slot.flat.array, W = slot.wide.array;
+    F[i * 4] = ux; F[i * 4 + 1] = uz; F[i * 4 + 2] = ux * mats[i * 16 + 12]! + uy * mats[i * 16 + 13]! + uz * mats[i * 16 + 14]! - (w.radius - squash); F[i * 4 + 3] = w.radius;
+    W[i * 2] = w.width / 2; W[i * 2 + 1] = blur;
     slot.mesh.instanceColor!.array[i * 3] = shade; slot.mesh.instanceColor!.array[i * 3 + 1] = shade; slot.mesh.instanceColor!.array[i * 3 + 2] = shade;
     if (!near || !MAKES[w.style].caliper) return;
     const c = this.slots.get(`${w.style}/caliper`);
     const cs = c && c.n < c.mesh.instanceMatrix.count ? c : this.slot(w.style, "caliper", (c?.n ?? 0) + 1);
     if (!cs) return;
     const j = cs.n++;
-    wheelMatrix(cs.mesh.instanceMatrix.array as Float32Array, j * 16, car, co, w, y, steer, 0, false);
+    wheelMatrix(cs.mesh.instanceMatrix.array as Float32Array, j * 16, car, co, w, y - squash, steer, 0, false);
+    // (it's nowhere near the ground)
+    cs.flat.array[j * 4] = 0; cs.flat.array[j * 4 + 1] = 0; cs.flat.array[j * 4 + 2] = -1e6; cs.flat.array[j * 4 + 3] = w.radius;
     cs.mesh.instanceColor!.array[j * 3] = cs.mesh.instanceColor!.array[j * 3 + 1] = cs.mesh.instanceColor!.array[j * 3 + 2] = 1;
   }
 
   end(): void {
     for (const s of this.slots.values()) {
-      if (s.n || s.mesh.count) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; }
+      if (s.n || s.mesh.count) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; s.flat.needsUpdate = true; s.wide.needsUpdate = true; }
       s.mesh.count = s.n;
       s.mesh.visible = s.n > 0;
     }
@@ -597,7 +629,7 @@ export class WheelBatch {
   }
 
   dispose(): void {
-    for (const s of this.slots.values()) { this.scene.remove(s.mesh); s.mesh.dispose(); }
+    for (const s of this.slots.values()) { this.scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.dispose(); }
     this.slots.clear();
   }
 }

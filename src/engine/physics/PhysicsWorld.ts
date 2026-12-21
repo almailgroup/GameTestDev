@@ -48,7 +48,14 @@ export const LAYER_GHOST = 9;
  * world, people's capsules or the others of its kind: the traffic's own rules keep those apart.
  */
 export const LAYER_TRAFFIC = 10;
-const NUM_LAYERS = 11;
+/**
+ * The streets as they're drawn (the asphalt's few centimetres over the ground, the pavements and
+ * kerbs), where the ground itself is laid flat under them: only wheels and ground probes meet them.
+ */
+export const LAYER_ROAD = 11;
+/** Only for asking: the static world without the drawn streets (LAYER_ROAD). */
+export const LAYER_FEET = 12;
+const NUM_LAYERS = 13;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -128,6 +135,8 @@ export class PhysicsWorld {
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_FOLLOW, LAYER_PEOPLE, LAYER_THROWN]) pairs.EnableCollision(LAYER_THROWN, l);
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_VEHICLE, l);
     pairs.EnableCollision(LAYER_WHEEL, LAYER_STATIC);
+    pairs.EnableCollision(LAYER_WHEEL, LAYER_ROAD);
+    pairs.EnableCollision(LAYER_FEET, LAYER_STATIC);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_FOLLOW, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_TRAFFIC, l);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
     const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
@@ -142,6 +151,8 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_WHEEL, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_GHOST, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_TRAFFIC, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_ROAD, bpStatic);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_FEET, bpMoving);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
     const settings = new J.JoltSettings();

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
 import { carEnergy, emptyHearing, emptyMix, mixAt, panOf, VOICES, type Hearing, type Mix, type Source } from "./mix";
 import { Density, nearestOf, SegmentIndex } from "./places";
+import { TyreSound, type TyreHeard } from "./TyreSound";
 
 /**
  * Kuwait's soundscape, in Web Audio: wind over the city's concrete and the desert's sand (and its
@@ -9,7 +10,7 @@ import { Density, nearestOf, SegmentIndex } from "./places";
  * (loudest late at night along the commercial strips, lowest before dawn), Souq Al-Mubarakiya's
  * talk and its grill, waves at the Gulf Road seawall, and out at the winter camps a diesel generator
  * now and then and the fire pits crackling. And now and then a crash (`play`: the thump and crunch
- * of a knock, a car's horn after).
+ * of a knock, a car's horn after); and the tyres of the car you drive (`tyres`: TyreSound.ts).
  *
  * The wind, the hums and the generator are made here from noise and oscillators; the souq, the
  * grill, the waves and the fire are short CC0 recordings (public/assets/audio, see its CREDITS.md).
@@ -212,6 +213,20 @@ export class Soundscape {
     }
   }
 
+  private tyreSound: TyreSound | null = null;
+  private tyreWait = 0;
+  private readonly tyreNow: TyreHeard = { speed: 0, slide: 0, loose: 0, wet: 0, pan: 0, near: 1 };
+  /** The tyres of the car being driven, each frame (TyreSound.ts): how fast they roll, how fast the hardest one's sliding on tarmac (m/s), how much of them's on loose ground, how wet it is; nothing: `speed` 0. */
+  tyres(dt: number, h: { speed: number; slide: number; loose: number; x: number; z: number }, wet: number): void {
+    this.tyreWait -= dt;
+    if (!this.tyreSound || this.tyreWait > 0 || this.ctx?.state !== "running") return;
+    this.tyreWait = 1 / 20;
+    const n = this.tyreNow, l = this.hearing, d = Math.hypot(h.x - l.lx, h.z - l.lz);
+    n.speed = h.speed; n.slide = h.slide; n.loose = h.loose; n.wet = wet;
+    n.pan = h.speed > 0 ? panOf(l, h.x, h.z) : 0; n.near = 1 / (1 + Math.max(0, d - 6) / 18);
+    this.tyreSound.set(n);
+  }
+
   // ---- what's heard ----------------------------------------------------------------------------
 
   private listen(camera: THREE.Camera, sky: Sky): void {
@@ -323,6 +338,7 @@ export class Soundscape {
     chug.gain.value = 0.18;
     osc(6.2, "sine").connect(chug).connect(engine.gain);
     chan("generator", engine, { type: "lowpass", q: 1.2, lo: 200, hi: 700, tc: 0.9, trim: 0.3 });
+    this.tyreSound = new TyreSound(ctx, master, road);
     // the recordings, each as it arrives
     const clip = (c: Clip, names: (keyof Mix)[], rates: number[]) => {
       const bus: GainNode[] = names.map(() => ctx.createGain());

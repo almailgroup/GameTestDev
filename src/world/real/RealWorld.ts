@@ -17,12 +17,13 @@
  */
 import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "./geo";
-import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
+import { CELLS, FINE, SEA, coarsen, fbm, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
 import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles, type BlockRings, type Level, type Rings } from "./ring";
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
 import { PhysicsStream, patchSolids, type PatchSolids, type PhysicsLike } from "./physicsStream";
 import { Decks } from "./decks";
+import type { Ground } from "../../engine/vehicle/tyres";
 import { buildPiers, type PierBuild } from "./piers";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
@@ -34,7 +35,7 @@ import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
 import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
 import type { RealIndex, RealTile } from "./types";
-import { coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
+import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
 import type { FloraPlan } from "./flora/plan";
 import { roofInstances, type FloraLayer } from "./flora/RealFlora";
@@ -332,6 +333,36 @@ export class RealWorld {
     return b ? { lod: b.lod, triangles: b.build.triangles, group: b.build.group } : null;
   }
 
+  /** a near tile's streets as they're drawn (null: not built) */
+  streetsOf(i: number, j: number): { group: THREE.Group } | null {
+    return this.slots.get(tileKey(i, j))?.near?.streets ?? null;
+  }
+
+  /**
+   * What the bare ground is at (x, z), off the streets (for tyres): paved lots and yards, and out of
+   * town gravel plains, salt flats, loose sand (beaches, dune fields, the soft ground the map marks),
+   * and firm desert between.
+   */
+  groundKind(x: number, z: number): Ground {
+    const [i, j] = tileOf(x, z), g = this.gridOf(i, j), c = this.covers.get(tileKey(i, j));
+    if (c) {
+      const [paved, green, asphalt, soft] = coverAt(c.tile, c.weights, x, z, this.coverNow) as [number, number, number, number];
+      if (asphalt > 0.45) return "tarmac";
+      if (paved + asphalt > 0.5) return "paving";
+      if (green > 0.5) return "dirt";
+      if (soft > 0.4) return "sand";
+    }
+    if (!g) return "sand";
+    const coast = gridCoast(g, x, z), V = g.cells + 1, step = TILE / g.cells;
+    const k = Math.min(g.cells, Math.max(0, Math.round((z - j * TILE) / step))) * V + Math.min(g.cells, Math.max(0, Math.round((x - i * TILE) / step)));
+    if (coast < 45) return "sand";
+    if (g.biome[k * 2 + 1]! > 130) return "sabkha";
+    if (g.biome[k * 2]! > 110) return "gravel";
+    // (firm ground with soft patches in it)
+    return fbm(x / 90 + 5.3, z / 90 + 2.9) > 0.42 ? "sand" : "dirt";
+  }
+  private readonly coverNow: [number, number, number, number] = [0, 0, 0, 0];
+
   /** a tile's buildings' physics, patch by patch (null: none, or not drawn) */
   solidsOf(i: number, j: number): PatchSolids | null {
     return this.slots.get(tileKey(i, j))?.solids ?? null;
@@ -522,7 +553,7 @@ export class RealWorld {
   }
 
   /** each tile's land cover, in its own copy of the ground's material (none: bare sand, or not here yet) */
-  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material } | null>();
+  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
   private fetchCover(i: number, j: number): void {
     const c = this.o.source.cover, k = tileKey(i, j);
     if (!c || !this.o.renderer || !c.tiles.has(k) || this.covers.has(k)) return;
@@ -530,8 +561,8 @@ export class RealWorld {
     c.load(i, j).then(t => {
       // (gone by the time it came: let go)
       if (!t || !this.covers.has(k) || this.disposed) return;
-      const texture = coverTexture(coverWeights(t)), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
-      this.covers.set(k, { texture, material });
+      const weights = coverWeights(t), texture = coverTexture(weights), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
+      this.covers.set(k, { texture, material, tile: t, weights });
       // (its meshes drawn so far with the plain one)
       const s = this.slots.get(k);
       for (const c of s?.near?.chunks ?? []) if (c.mesh) c.mesh.material = material;

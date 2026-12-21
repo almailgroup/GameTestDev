@@ -3,6 +3,8 @@ import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
 import { carLods, kindOrNull, type CarLods } from "./vehicles";
 import { addCarInstances, carMaterial } from "./carMaterial";
 import { WHEEL_DETAIL, WheelBatch } from "./wheels";
+import { GroundShade } from "./groundShade";
+import { settle, type Stance, type StandAt } from "./stance";
 
 /**
  * Every still vehicle the builders parked (car parks, kerbside parking, carports, the camps' 4×4s,
@@ -27,6 +29,8 @@ interface Fleet { mesh: THREE.InstancedMesh; n: number; lamp: THREE.InstancedBuf
 interface Seen { s: CarSpot; look: Look; d2: number; lod: number }
 
 const CELL = 64;
+/** the ones this near are stood on the ground as it's drawn, m */
+const STAND = 110;
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 
 const _eye = new THREE.Vector3();
@@ -41,6 +45,10 @@ export class ParkedCars {
   private readonly looks = new Map<string, Look>();
   private readonly fleets = new Map<string, Fleet>();
   private readonly wheels: WheelBatch;
+  private readonly shade: GroundShade;
+  /** the drawn ground's height by a point (null: not there yet), to stand them on it; and how each one near stands */
+  standAt: StandAt | null = null;
+  private readonly stances = new WeakMap<CarSpot, Stance>();
   private readonly seen: Seen[] = [];
   private readonly pool: Seen[] = [];
   private readonly shownOf = new Map<THREE.Object3D, boolean>();
@@ -50,6 +58,7 @@ export class ParkedCars {
 
   constructor(private readonly scene: THREE.Scene, readonly options: ParkedOptions = { range: 420, nearMax: 12 }) {
     this.wheels = new WheelBatch(scene, "parked");
+    this.shade = new GroundShade(scene, 64);
   }
 
   /** a model's look (made the first time it's wanted, once its model has loaded, then shared); null until then */
@@ -175,7 +184,8 @@ export class ParkedCars {
       want.set(key, (want.get(key) ?? 0) + 1);
     }
     this.wheels.begin();
-    let tris = 0;
+    this.shade.begin();
+    let tris = 0, fitted = 0;
     const m = this.mats;
     for (const o of seen) {
       const key = `${o.look.lods.key}#${Math.min(o.lod, o.look.lods.geometries.length - 1)}`;
@@ -185,6 +195,14 @@ export class ParkedCars {
       m[4] = 0; m[5] = 1; m[6] = 0; m[7] = 0;
       m[8] = sn; m[9] = 0; m[10] = c; m[11] = 0;
       m[12] = s.x; m[13] = s.y; m[14] = s.z; m[15] = 1;
+      // (close by, stood on the ground as it's drawn: tipped to its slope, each wheel down on it; a few a frame)
+      let st: Stance | undefined;
+      const wheels = o.look.lods.wheels;
+      if (o.d2 < STAND * STAND && this.standAt && !s.bare && wheels.length === 4) {
+        st = this.stances.get(s);
+        if (!st && fitted++ < 4) { const made = settle(s.x, s.y, s.z, s.yaw, wheels, this.standAt); if (made) this.stances.set(s, st = made); }
+        if (st) for (let k = 0; k < 16; k++) m[k] = st.matrix[k]!;
+      }
       a.set(m, at);
       const p = s.paint ? this.colour(s.paint) : o.look.lods.paint, pa = f.paint.array;
       if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; } else pa[i * 4 + 3] = 1;
@@ -192,9 +210,14 @@ export class ParkedCars {
       // its wheels: in full close by, plain ones further off, none far away
       // (each stopped with its spokes somewhere else)
       const spin = ((s.x * 7.13 + s.z * 3.71) % 6.2832 + 6.2832) % 6.2832;
-      if (o.lod < 3 && !s.bare) for (const w of o.look.lods.wheels) this.wheels.add(m, 0, w, w.radius, 0, spin, o.lod === 0, w.shade, o.lod === 2);
+      if (o.lod < 3 && !s.bare) for (let k = 0; k < wheels.length; k++) { const w = wheels[k]!; this.wheels.add(m, 0, w, w.radius + (st?.wheels[k] ?? 0), 0, spin, o.lod === 0, w.shade, o.lod === 2); }
+      if (o.d2 < this.shade.reach2 && !s.bare && wheels.length > 1) {
+        const b = o.look.lods.geometries[0]!.boundingBox, w = wheels[0]!, r = wheels[wheels.length - 1]!;
+        this.shade.add(m, 0, Math.abs(w.x) + w.width / 2, b ? (b.max.z - b.min.z) / 2 : w.z - r.z, Math.abs(w.x), w.z, r.z, w.width / 2);
+      }
     }
     this.wheels.end();
+    this.shade.end();
     let draws = 0;
     for (const f of this.fleets.values()) {
       if (f.n || f.mesh.count) {
@@ -227,6 +250,7 @@ export class ParkedCars {
     for (const f of this.fleets.values()) { this.scene.remove(f.mesh); f.mesh.geometry.dispose(); f.mesh.dispose(); }
     this.fleets.clear();
     this.wheels.dispose();
+    this.shade.dispose();
   }
 }
 

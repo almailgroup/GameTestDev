@@ -6,6 +6,7 @@ import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { cyberMade } from "./cybertruck";
 import { envLevel, modelMade, type LampKind } from "./modelCars";
+import { squashWheel, type Flat } from "./tyreSquash";
 import { paintOf } from "./catalog";
 import { ENV } from "../env/shared";
 
@@ -44,6 +45,8 @@ export interface VehicleRig {
    * (+ rolls forward) compose as a real wheel's; `position.y` is the wheel's centre height (its radius at rest).
    */
   wheels: THREE.Object3D[];
+  /** each of those wheels' tyres on the ground (tyreSquash.ts `pressWheel`: set after it's posed; round until then) */
+  tyres: Flat[];
   /** the driver's door (front left, +x side), or null (quads, buggies) */
   door: null | {
     pivot: THREE.Object3D;            // rotate about its local y to open; set via open()
@@ -237,12 +240,15 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
 
   // the wheels, FL FR RL RR (the model's own, its outside towards +x: turned round for the right side)
   const order = orderWheels(spots);
+  const tyres: Flat[] = [];
   const wheels = order.map((w, i) => {
     const pivot = new THREE.Object3D();
     pivot.name = ["FL", "FR", "RL", "RR"][i]!;
     pivot.rotation.order = "YXZ";
     pivot.position.set(w.x, w.radius, w.z);
-    const m = part(mm.wheelMesh, "wheel", false);
+    const m = part(mm.wheelMesh, "wheel", false), mine: THREE.Material[] = [];
+    tyres.push(squashWheel(m, w.width / 2, w.radius, mine));
+    for (const c of mine) { ownMats.push(c); shown.add(c as THREE.MeshStandardMaterial); }
     if (w.side < 0) m.rotation.y = Math.PI;
     pivot.add(m);
     root.add(pivot);
@@ -405,7 +411,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, door, steering,
+    root, wheels, tyres, door, steering,
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     dispose() {
