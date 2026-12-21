@@ -8,7 +8,8 @@
  * the site's walls (a dead end at the kerb, the way a drive meets a garage door): each stretch of a
  * service road that's on a site's ground goes, and the stretches either side of it end there, at
  * an end of their own (a node no other piece has, so the street layout ends it as a dead end).
- * A service road wholly on a site's ground is dropped.
+ * A service road wholly on a site's ground is dropped. (A site's round plaza, where it's wider than
+ * its footprint, counts as its ground here: `SiteDef.plaza`.)
  */
 import type { RealTile, TileRoad } from "./types";
 import { TILE } from "./geo";
@@ -25,6 +26,7 @@ function sitesOver(sites: readonly Site[], i: number, j: number): { s: Site; p: 
     const p = footprint(s);
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
     for (const [x, z] of p) { a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, z); d = Math.max(d, z); }
+    if (s.plaza) { a = Math.min(a, s.x - s.plaza); c = Math.max(c, s.x + s.plaza); b = Math.min(b, s.z - s.plaza); d = Math.max(d, s.z + s.plaza); }
     if (c < x0 || a > x1 || d < z0 || b > z1) continue;
     out.push({ s, p, box: [a - SERVICE_STOP, b - SERVICE_STOP, c + SERVICE_STOP, d + SERVICE_STOP] as [number, number, number, number] });
   }
@@ -36,7 +38,7 @@ export function trimServiceRoads(tile: RealTile, sites: readonly Site[]): RealTi
   const here = sitesOver(sites, tile.i, tile.j);
   if (!here.length) return tile;
   const on = (x: number, z: number, g: number) => here.some(({ s, p, box }) => x >= box[0] - g && x <= box[2] + g && z >= box[1] - g && z <= box[3] + g &&
-    (s.poly ? inPoly(x, z, p) || edgeDist(x, z, p) <= g : onFoot(s, x, z, g)));
+    ((s.poly ? inPoly(x, z, p) || edgeDist(x, z, p) <= g : onFoot(s, x, z, g)) || (!!s.plaza && Math.hypot(x - s.x, z - s.z) <= s.plaza + g)));
   const near = (r: TileRoad) => here.some(({ box }) => r.pts.some(([x, z], k) => {
     const [x2, z2] = r.pts[k + 1] ?? [x, z];
     const g = r.width / 2;

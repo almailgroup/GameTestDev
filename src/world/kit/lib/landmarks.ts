@@ -533,7 +533,7 @@ export function grandMosque(k: Kit, w: number, d: number): void {
   k.box(0, 0, hz, s, hh, s, stone, fl);
   k.box(0, hh, hz, s * 0.46, 6, s * 0.46, stone, fl);
   stack(k, 0, hh + 6, hz, [[0, 14, pale, fl], [4.5, 13.6]], 12);
-  k.ball(0, hh + 10.5, hz, 13.6, "#e9dfc6", { seg: 12, to: 0.5, squash: 0.62, night: 0.2 });
+  k.ball(0, hh + 10.5, hz, 13.6, "#e9dfc6", { seg: 16, to: 0.5, squash: 0.62, night: 0.2 });
   k.box(0, ph, zf + pd / 2, s, 2.2, pd, stone, fl);
   k.solid(0, hz, s, s, 0, hh);
   k.solid(0, hz, s * 0.46, s * 0.46, hh, hh + 6);
@@ -584,6 +584,16 @@ export function grandMosque(k: Kit, w: number, d: number): void {
     stack(k, x, hh, z, [[0.9, 4, pale, fl], [3, 3.9]], 8);
     k.ball(x, hh + 3, z, 3.9, "#e9dfc6", { seg: 8, to: 0.5, squash: 0.75, night: 0.2 });
   }
+  // (the dome's band of blue and gold tiles round its drum, its ribs, and its gilded finial)
+  stack(k, 0, hh + 6, hz, [[3.2, 14.08, "#1f4f8f", { night: 0.25, gloss: 0.4 }], [3.75, 14.08, "#d6a531", { gloss: 0.7 }], [4.15, 14.08, "#1f4f8f", { night: 0.25, gloss: 0.4 }], [4.5, 14.08]], 24);
+  for (let i = 0; i < 16; i++) {
+    const a = i * TAU / 16;
+    for (let j = 0; j < 8; j++) {
+      const t0 = j / 8 * Math.PI / 2, t1 = (j + 1) / 8 * Math.PI / 2, R = 13.7;
+      k.beam(Math.cos(a) * R * Math.cos(t0), hh + 10.5 + R * 0.62 * Math.sin(t0), hz + Math.sin(a) * R * Math.cos(t0), Math.cos(a) * R * Math.cos(t1), hh + 10.5 + R * 0.62 * Math.sin(t1), hz + Math.sin(a) * R * Math.cos(t1), 0.28, "#d4c7a8");
+    }
+  }
+  k.ball(0, hh + 18.9, hz, 1.1, "#d9aa2e", { seg: 8, gloss: 0.8 });
   k.beam(0, hh + 18.7, hz, 0, hh + 22, hz, 0.3, "#d9aa2e");
   crescent(k, 0, hh + 22, hz, 1.1, "#e8bb3a", { night: 0.8, gloss: 0.6 });
   // the minaret's panels, lit balconies and crescent

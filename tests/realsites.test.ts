@@ -97,6 +97,8 @@ describe("the sites' table", () => {
         if (s.kind === "border" || !tilesOf(s).includes(k)) continue;
         const on = roadsOnFoot(s, t.roads.filter(r => r.cls === "service"), -0.5);
         expect(on.map(r => r.way), s.id).toEqual([]);
+        // (a round plaza wider than the footprint: no service road on it, and no street either)
+        if (s.plaza) for (const r of t.roads) for (const [x, z] of r.pts) expect(Math.hypot(x - s.x, z - s.z) + 0.5, `${s.id}: ${r.cls} ${r.way}`).toBeGreaterThan(s.plaza + (r.cls === "service" ? 0 : r.width / 2));
       }
       // (a cut end is an end of its own: no other piece of the tile has it)
       const ends = new Map<number, number>();

@@ -53,6 +53,8 @@ export interface SiteDef {
   low?: boolean;
   /** how far its pieces may reach past its footprint, m (a bridge over a road to another site) */
   reach?: number;
+  /** the radius of its round plaza or lawn about its origin where that's wider than its footprint, m: the service roads are cut back off it too (siteStreets.ts) */
+  plaza?: number;
   /** a seed for the builder's randomness */
   seed?: number;
   kind: SiteKind;
@@ -88,7 +90,7 @@ const tower = (id: string, name: string, lat: number, lon: number, height: numbe
 export const SITE_DEFS: SiteDef[] = [
   // ---- the old town's landmarks (kit/lib/landmarks, at six tenths: built 1 / 0.6 larger) ----------
   // (the three towers on their plaza at the point of Dasman, the main tower at the origin)
-  { id: "towers", name: "Kuwait Towers", lat: 29.38968, lon: 48.0032, rot: -27, height: 187, build: "towers", scale: S6, foot: [130, 130, -10, 16], spot: [-20, 85], kind: "landmark" },
+  { id: "towers", name: "Kuwait Towers", lat: 29.38968, lon: 48.0032, rot: -27, height: 187, build: "towers", scale: S6, foot: [130, 130, -10, 16], plaza: 55 * S6, spot: [-20, 85], kind: "landmark" },
   { id: "hamra", name: "Al Hamra Tower", lat: 29.37923, lon: 47.99309, rot: 0, height: 413, build: "hamra", scale: S6, foot: [66, 66, 6, 0], kind: "tower" },
   { id: "liberation", name: "Liberation Tower", lat: 29.36824, lon: 47.975, rot: 0, height: 372, build: "liberation", scale: S6, foot: [76, 82, 0, 4], kind: "tower" },
   { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], kind: "landmark" },
