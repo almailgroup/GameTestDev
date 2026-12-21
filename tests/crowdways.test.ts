@@ -321,16 +321,20 @@ describe("crossing the road", () => {
       for (const c of traffic.near(0, 0, 90)) { cars.add(c.x, c.z, c.yaw, c.kind.width / 2, c.kind.length / 2, 0); if (Math.abs(c.x) < 3 && Math.abs(c.z) < 3) passed++; }
       for (const w of q.crowd.people) {
         if (w.away || w.ghost) { on.set(w, false); continue; }
-        const p = w.c.root.position, r = L.net.onRoad(p.x, p.z, -0.4), was = on.get(w) ?? false;
+        const p = w.c.root.position, y = w.way, r = L.net.onRoad(p.x, p.z, -0.4), was = on.get(w) ?? false;
         if (w.hold) waited += DT;
-        if (r && !was && Math.max(Math.abs(p.x), Math.abs(p.z)) < 19 && t > 5) {
-          over++;
-          // (the road they're stepping onto: the arm their way crosses)
-          const across = Math.abs(Math.cos(w.heading)) > 0.7 ? LIT.slice(0, 2) : LIT.slice(2), c = across.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b)), l = traffic.signalAt(c.x, c.z, Math.atan2(c.hx, c.hz));
-          if (l !== "red" && task(w)?.kind === "trip" && w.way!.road[w.way!.k]) against++;
+        // stepping off the kerb onto the road their way takes them over (not the corner of the other one, round
+        // somebody): with the cars on it stopped
+        if (r && !was && y && y.k < y.n && y.road[y.k] && task(w)?.kind === "trip") {
+          const dx = y.x[y.k]! - y.px(), dz = y.z[y.k]! - y.pz(), l = Math.hypot(dx, dz) || 1;
+          if (L.net.crossing(p.x, p.z, dx / l, dz / l) && Math.max(Math.abs(p.x), Math.abs(p.z)) < 19 && t > 5) {
+            over++;
+            const c = LIT.filter(k => Math.abs(k.hx * dx + k.hz * dz) < 0.7 * l).reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b));
+            if (traffic.signalAt(c.x, c.z, Math.atan2(c.hx, c.hz)) !== "red") against++;
+          }
         }
-        on.set(w, !!r);
         if (r) least = Math.min(least, cars.gap(p.x, p.z, 3));
+        on.set(w, !!r);
       }
     }
     traffic.dispose();
