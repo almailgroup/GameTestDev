@@ -31,9 +31,9 @@ export interface MapPlace {
 
 /** the kinds of site, in the list's order, and their colour on the maps */
 export const KIND_COLOUR: Record<SiteKind, string> = {
-  tower: "#3f6fd8", landmark: "#d23b3b", heritage: "#b8732e", park: "#2f9a4e", sport: "#8a4fc8", coast: "#1f8fb0", island: "#14a3a3", desert: "#c7922f", oil: "#4a4a4a", border: "#6b6b6b",
+  tower: "#3f6fd8", landmark: "#d23b3b", heritage: "#b8732e", park: "#2f9a4e", sport: "#8a4fc8", coast: "#1f8fb0", island: "#14a3a3", desert: "#c7922f", oil: "#4a4a4a", border: "#6b6b6b", roadside: "#e0761c",
 };
-const ORDER: SiteKind[] = ["landmark", "tower", "heritage", "park", "coast", "sport", "island", "desert", "oil", "border"];
+const ORDER: SiteKind[] = ["landmark", "tower", "heritage", "park", "coast", "sport", "island", "desert", "oil", "border", "roadside"];
 
 /**
  * Where you're put down coming to each listed site: its own spot if it has one, else just off its

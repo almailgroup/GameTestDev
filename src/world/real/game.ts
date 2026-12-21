@@ -53,7 +53,10 @@ import { REAL_BASE } from "./blocks";
 import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
 import { RINGS } from "./ring";
-import { allSites, footCentre, suppression, type Site } from "./sites";
+import { allSites, footCentre, footprint, polysOverlap, resolve, suppression, type Site } from "./sites";
+import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
+import { RealRoadside } from "./roadside/RealRoadside";
+import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
 import { trimServiceRoads } from "./siteStreets";
@@ -143,6 +146,12 @@ export async function startReal(s: Shared): Promise<void> {
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
+  // (the fuel stations and the bus station, where they're mapped: sites too, but not on a landmark's ground)
+  const roadsideIndex = sitesOn ? await loadRoadsideIndex() : null;
+  if (roadsideIndex) {
+    const feet = sites.map(s => footprint(s, 4));
+    for (const d of roadsideSites(roadsideIndex)) { const s = resolve(d), f = footprint(s); if (!feet.some(r => polysOverlap(f, r))) sites.push(s); }
+  }
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
@@ -251,15 +260,21 @@ export async function startReal(s: Shared): Promise<void> {
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
+  // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
+  const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: world, mobile: quality.mobile }) : null;
   /** is (x, z) within r of a street (the near tiles')? */
   const onRoad = (x: number, z: number, r: number) => {
-    for (const t of rw.nearTiles()) for (const rd of t.roads) {
-      if (rd.tunnel) continue;
-      for (let k = 0; k + 1 < rd.pts.length; k++) {
-        const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-        if (Math.min(ax, bx) - x > r + 30 || x - Math.max(ax, bx) > r + 30 || Math.min(az, bz) - z > r + 30 || z - Math.max(az, bz) > r + 30) continue;
-        const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-        if (Math.hypot(x - ax - dx * u, z - az - dz * u) < r + rd.width / 2) return true;
+    for (const t of rw.nearTiles()) {
+      // (only the tiles round the point: a station's driveway asks a few times as it's built)
+      if (x < t.i * 1000 - r - 60 || x > t.i * 1000 + 1060 + r || z < t.j * 1000 - r - 60 || z > t.j * 1000 + 1060 + r) continue;
+      for (const rd of t.roads) {
+        if (rd.tunnel) continue;
+        for (let k = 0; k + 1 < rd.pts.length; k++) {
+          const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+          if (Math.min(ax, bx) - x > r + 30 || x - Math.max(ax, bx) > r + 30 || Math.min(az, bz) - z > r + 30 || z - Math.max(az, bz) > r + 30) continue;
+          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+          if (Math.hypot(x - ax - dx * u, z - az - dz * u) < r + rd.width / 2) return true;
+        }
       }
     }
     return false;
@@ -452,6 +467,8 @@ export async function startReal(s: Shared): Promise<void> {
     goToXZ: (x: number, z: number) => teleport(x, z),
     places: PLACES,
     sites: realSites, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
+    /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
+    roadside, bays: allBays(sites),
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
@@ -639,6 +656,7 @@ export async function startReal(s: Shared): Promise<void> {
     trees.update(camera);
     props.update(camera);
     flora?.update(camera);
+    roadside?.update(camera.position);
     flags.update(camera, animDt);
     skyLights.update(camera, renderer.domElement.height);
     camera.updateMatrixWorld();

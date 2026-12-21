@@ -22,7 +22,7 @@ import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
 export type P2 = [number, number];
 
 /** what kind of thing it is (the map's colour, and how far off it's drawn) */
-export type SiteKind = "tower" | "landmark" | "heritage" | "park" | "sport" | "coast" | "island" | "desert" | "oil" | "border";
+export type SiteKind = "tower" | "landmark" | "heritage" | "park" | "sport" | "coast" | "island" | "desert" | "oil" | "border" | "roadside";
 
 export interface SiteDef {
   id: string;

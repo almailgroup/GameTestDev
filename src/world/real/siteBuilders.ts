@@ -21,6 +21,7 @@ import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
 import { sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
+import { ROADSIDE_BUILDERS } from "./roadside/stations";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
 import { soorGardens } from "./siteShaheed";
 
@@ -273,7 +274,7 @@ const BUILDERS: Record<string, Builder> = {
 /** the builder for a site (null: none by that name) */
 export function builderOf(s: Site): Builder | null {
   if (s.build === "camp") return camp(s.seed ?? 100, Number(s.id.replace(/\D/g, "")) - 1);
-  return BUILDERS[s.build] ?? null;
+  return BUILDERS[s.build] ?? ROADSIDE_BUILDERS[s.build] ?? null;
 }
 
 /** every builder's key (for the tests) */
