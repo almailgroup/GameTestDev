@@ -11,13 +11,16 @@ All of this is from OpenStreetMap, © OpenStreetMap contributors, under the Open
 | `osm-waytags.json.gz` | the tags the road export lacks (`tunnel`, `junction`, `ref`, `maxspeed`) for every highway way that has one, by way id (join on the export's `id`, `way/<id>`) | Overpass API, same bbox and date |
 | `osm-buildings.json.gz` | all 184,112 building outlines (`building=*` ways, with their tags and geometry) | Overpass API, same bbox and date |
 | `osm-places.json.gz` | city, town, suburb, village and island names (nodes) | Overpass API, same bbox and date |
+| `osm-labels.json.gz` | every `place=*` node, way and relation (with their tags, the ways' centres and the bounds; the query is `QUERY` in `tools/kuwait/build_map.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 | `osm-shore.json.gz` | what makes the shore: `man_made=breakwater/groyne/pier/quay/jetty/dyke/seawall`, seawalls tagged on walls, `natural=beach/sand/shoal/reef/bare_rock`, tidal flats, `landuse=port/harbour`, `industrial=port`, `leisure=marina/slipway/beach_resort`, `waterway=dock`, `harbour=*` (ways and relations, with geometry; the query is `QUERY` in `tools/kuwait/build_coast.py`) | Overpass API (the maps.mail.ru mirror), same bbox, 2026-12-21 |
 
 The game's real-size world is built from these by `tools/kuwait/build_streets.py` (the streets,
 service roads among them) and `tools/kuwait/build_cover.py` (the land cover); the shore's kinds
 (beach, rock, seawall, quay), the breakwaters out at sea and the piers by `tools/kuwait/build_coast.py`
 (`public/assets/real/shore.bin`; run it after build_streets.py, as it reads the street tiles' coastline
-and roads; `--fetch` downloads `osm-shore.json.gz` again).
+and roads; `--fetch` downloads `osm-shore.json.gz` again). The map screen's coastline and the place names (on the map and
+floating over it in hover mode) are `public/assets/real/map.json`, by `tools/kuwait/build_map.py`
+(`--fetch` downloads `osm-labels.json.gz` again).
 
 The land cover also uses **ESA WorldCover 2021 v200** (10 m), © ESA WorldCover project 2021 / Contains
 modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0. It isn't

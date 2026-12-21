@@ -189,8 +189,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `C` | Crouch / stand up (at a sprint: slide) |
 | Hold `Q` | Aim: strafe, the camera in over the shoulder (LT on a gamepad) |
 | `M` | Phone (D-pad up on a gamepad) |
-| `Tab` | The map of Kuwait: pick a place to go there (View on a gamepad) |
-| `O` | Hover mode: fly a free camera over the map, `Enter` to land |
+| `Tab` | The map of Kuwait: pick a place to go there (View on a gamepad); the place names come in as you zoom (wheel, or pinch) |
+| `O` | Hover mode: fly a free camera over the map, the place names floating over it (`L` hides them), `Enter` to land |
 | `1`–`8` | Go to a place in Kuwait City |
 | `R` | Back to the start |
 | `V` | Physics view |

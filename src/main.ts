@@ -50,6 +50,7 @@ import { createSkyTools } from "./playground/ui/skytools";
 import { FogSetting } from "./world/env/fogSetting";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
+import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
 import { measureRefresh, qualityFor, ResolutionScaler, touchFirst } from "./engine/core/device";
 import { TouchControls } from "./playground/ui/touch";
@@ -530,6 +531,9 @@ async function start(): Promise<void> {
   }, cityGround) : null;
   // hover mode (O, or Y on the map screen): a free camera over the map, the character waiting
   const hover = kuwait ? new HoverCam(kuwait) : null;
+  // the map's places floating over it while you fly (L hides them): Kuwait City biggest, the towns and islands under it
+  const flyLabels = kuwait ? new FlyLabels(stage, kuwait.info.places.map(p => ({ en: p.name, ar: "", x: p.x, z: p.z, tier: p.name === "Kuwait City" ? 1 : /ridge/i.test(p.name) ? 4 : 2, kind: "place", pop: 0 })),
+    (x, z) => Math.max(kuwait.info.sea, kuwait.heightAt(x, z)), { mobile: quality.mobile }) : null;
   // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
   // the traffic close by as the cars you drive are (see-through glass, someone at the wheel), and taking one from its driver
   const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile }) : null;
@@ -555,7 +559,7 @@ async function start(): Promise<void> {
     hud.toast(input.lastDevice === "controller"
       ? "Hover mode: left stick fly · right stick look · RT up · LT down · LS faster · A land here · B end"
       : input.lastDevice === "touch" ? "Hover mode: stick to fly · drag to look · Up and Down buttons · Land to set down here"
-      : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
+      : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · L place names · Enter land here · O end");
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
@@ -593,6 +597,7 @@ async function start(): Promise<void> {
     const menuWas = !!mapScreen?.open || !!hover?.active || phone.out;
     // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes)
     if (hover && !phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
+    if (hover?.active && flyLabels && input.tapped("KeyL")) { flyLabels.enabled = !flyLabels.enabled; hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover?.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
       // (onto whatever is under the camera: a roof, not the inside of the building below it)
@@ -762,6 +767,7 @@ async function start(): Promise<void> {
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
     if (!drive.view(raw)) follow.update(raw, p, player.params.height / 100, course.solids, floorAt);
     if (hover?.active) hover.apply(camera);
+    if (flyLabels && kuwait) flyLabels.update(camera, raw, !!hover?.active && !mapScreen?.open && !acts.photoOn, Math.max(kuwait.info.sea, kuwait.heightAt(camera.position.x, camera.position.z)));
     acts.photo.apply(camera);
     // High over the map the near edge of the view moves out with the height (the roads lie 2 cm
     // over the ground: from up there the two flicker through each other otherwise), and the haze
