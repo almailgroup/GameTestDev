@@ -308,7 +308,7 @@ Then open <http://localhost:5181>.
 | `tools/kuwait/build_cover.py` | Real-size Kuwait's land cover from ESA WorldCover (10 m) and OpenStreetMap (`python3 tools/kuwait/build_cover.py`, after `build_streets.py`): what each 7.8 m of ground is (paved, a car park, an empty lot, green, crops, wet, bare sand), for the ground's shader; read by `src/world/real/cover.ts` |
 | `public/assets/real/` | Those tiles (`tiles/{i}_{j}.bin`), their `index.json`, the height grid (`terrain.bin`), the main roads for the map (`overview.bin`) and the land cover (`cover/`): © OpenStreetMap contributors, ODbL 1.0; the land cover also © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0 (see [`ASSETS.md`](ASSETS.md)) |
 | `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
-| `public/assets/trees/` | Date palms, fan palms, tamarisks and garden trees (CC BY 4.0, see its `CREDITS.md`) |
+| `public/assets/trees/` | Date palms, fan palms, a Canary palm, tamarisks, garden trees and shrubs (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/vehicles/` | The Cybertruck (CC BY 4.0) and three full-size SUVs (CC BY-NC-SA 4.0: non-commercial only), see its `CREDITS.md` |
 | `public/assets/signs/` | Kuwait's road signs, baked from Wikimedia Commons SVGs (public domain, CC0, CC BY-SA 4.0, see its `CREDITS.md`) |
@@ -329,13 +329,17 @@ The trees (`public/assets/trees/`) are made from models by
 - "Realistic HD Hong Kong orchid tree (28/40)" (<https://sketchfab.com/3d-models/38c85e1273ba4ab3b91c543541a19e6a>)
 - "Realistic HD Bottlebrush rigidus (12/20)" (<https://sketchfab.com/3d-models/5fa741bcda4c4c269f7fc1374e5fa544>)
 - "Realistic HD Common fig tree (23/30)" (<https://sketchfab.com/3d-models/d4bf107f273c414cb7dc4b6c934f62a9>)
+- "Realistic HD Canary Island date palm (19/40)" (<https://sketchfab.com/3d-models/d8c5c6c23fb64d22928539cad2270bec>)
+- "Realistic HD Chinese hibiscus (4/20)" (<https://sketchfab.com/3d-models/ef986d46d304495ca8b262901d6d58e8>)
+- "Realistic HD Golden dewberry (3/20)" (<https://sketchfab.com/3d-models/e45a6783fecd40f9acef109022df263a>)
+- "Realistic HD Rosemary willow (45/99)" (<https://sketchfab.com/3d-models/9ce85f7d511c4e59a303f7bc4f9e8abc>)
 
 All by [PlantCatalog](https://sketchfab.com/PlantCatalog), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
 the full credit line for each file is in [`public/assets/trees/CREDITS.md`](public/assets/trees/CREDITS.md).
 
 The props close by (`public/assets/props/`: desert scrub, dry grass and rocks, camels, Bedouin tents,
 a generator, gas cylinders, old tyres, plastic chairs, jersey barriers, AC condensers, rooftop water
-tanks, satellite dishes, dumpsters, traffic cones) are made from these models on Sketchfab, all licensed under
+tanks, satellite dishes, dumpsters, traffic cones, a bench, a bus shelter, a beach umbrella, a fishing boat) are made from these models on Sketchfab, all licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: mesh simplified and rescaled, textures resized.
 
 - "Dried-up-Bush" (<https://sketchfab.com/3d-models/5a5419c67770470586025bb2f2666397>) by [sx-y-za](https://sketchfab.com/sxyza)
@@ -356,6 +360,10 @@ tanks, satellite dishes, dumpsters, traffic cones) are made from these models on
 - "Trash can" (<https://sketchfab.com/3d-models/3836ff67877248c2a820e6a969984aac>) by [bazz4r](https://sketchfab.com/bazz4r)
 - "Aged Plastic Garden Chair" (<https://sketchfab.com/3d-models/4a92b3b9964c446cb5ec9eff053d830c>) by [Nikoleta.Zhecheva](https://sketchfab.com/Nikoleta.Zhecheva)
 - "Traffic cone (Game ready)" (<https://sketchfab.com/3d-models/8cdac192abd044988c314eeb6377a3a0>) by [PT34](https://sketchfab.com/PT34)
+- "Classic Park Bench (Low Poly)" (<https://sketchfab.com/3d-models/01a5b64427984632bb44242da3813bb1>) by [Berk Gedik](https://sketchfab.com/berkgedik)
+- "Standard Bus Stop" (<https://sketchfab.com/3d-models/32cc4c5f6aa147acabdb173e2d2373fa>) by [Pukka Films](https://sketchfab.com/pukkafilms)
+- "Beach umbrella" (<https://sketchfab.com/3d-models/bc2b553cf87142ada6a721e73d3d96b8>) by [damien59492](https://sketchfab.com/damien59492)
+- "Fishing boat" (<https://sketchfab.com/3d-models/2f894eb760ca49eca14c38c2d49058a1>) by [Aurélien Duval](https://sketchfab.com/aurelien.d)
 
 The full credit line for each file, with what was changed, is in [`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md).
 

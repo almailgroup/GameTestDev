@@ -37,7 +37,8 @@ if (!src) {
 /**
  * The trees: file name, Sketchfab uid and title, the atlas size (px), the triangles wanted near
  * (lod0) and farther (lod1); `cards`: which materials are leaves (default: those whose pictures cut
- * anything out); `soft`: light the leaves as one crown; `drop`: parts left out; `cutoff`: alpha cut.
+ * anything out); `soft`: light the leaves as one crown; `drop`: parts left out; `cutoff`: alpha cut;
+ * `err`: how far (a share of the tree's size) the trunk and branches may be simplified, near and farther.
  */
 export const TREES = [
   { name: "date-palm-infant", uid: "30722ba1ab6e4373bdf2d68e7f263279", title: "Realistic HD Date palm (9/78)", atlas: 512, lod0: 2500, lod1: 900, cards: /dact_lft/ },
@@ -55,6 +56,10 @@ export const TREES = [
   { name: "bauhinia", uid: "38c85e1273ba4ab3b91c543541a19e6a", title: "Realistic HD Hong Kong orchid tree (28/40)", atlas: 1024, lod0: 8000, lod1: 2000, soft: true },
   { name: "bottlebrush", uid: "5fa741bcda4c4c269f7fc1374e5fa544", title: "Realistic HD Bottlebrush rigidus (12/20)", atlas: 512, lod0: 2500, lod1: 600, soft: true, drop: /fruits/ },
   { name: "fig", uid: "d4bf107f273c414cb7dc4b6c934f62a9", title: "Realistic HD Common fig tree (23/30)", atlas: 1024, lod0: 5500, lod1: 1400, soft: true, drop: /lf_stk/ },
+  { name: "canary-palm", uid: "d8c5c6c23fb64d22928539cad2270bec", title: "Realistic HD Canary Island date palm (19/40)", atlas: 1024, lod0: 5000, lod1: 1800, err: [0.01, 0.04] },
+  { name: "hibiscus", uid: "ef986d46d304495ca8b262901d6d58e8", title: "Realistic HD Chinese hibiscus (4/20)", atlas: 512, lod0: 3000, lod1: 800, soft: true, err: [0.012, 0.05] },
+  { name: "duranta", uid: "e45a6783fecd40f9acef109022df263a", title: "Realistic HD Golden dewberry (3/20)", atlas: 512, lod0: 3000, lod1: 800, soft: true, err: [0.03, 0.1] },
+  { name: "willow-hedge", uid: "9ce85f7d511c4e59a303f7bc4f9e8abc", title: "Realistic HD Rosemary willow (45/99)", atlas: 512, lod0: 3500, lod1: 900, soft: true, err: [0.012, 0.05] },
 ];
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -394,7 +399,7 @@ for (const t of TREES) {
   const scene = doc.createScene(t.name);
   const tris = [];
   const list = pieces(V, I);
-  for (const [name, target, maxErr] of [["lod0", t.lod0, 0.004], ["lod1", t.lod1, 0.015]]) {
+  for (const [name, target, maxErr] of [["lod0", t.lod0, t.err?.[0] ?? 0.004], ["lod1", t.lod1, t.err?.[1] ?? 0.015]]) {
     const l = lod(V, I, card, list, target, maxErr, 7);
     const m = compact(l.V, l.I);
     tris.push(m.I.length / 3);

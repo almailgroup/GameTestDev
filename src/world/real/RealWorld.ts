@@ -21,7 +21,7 @@ import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, packTile, type Ground
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
 import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles, type BlockRings, type Level, type Rings } from "./ring";
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
-import { PhysicsStream, type PatchSolids, type PhysicsLike } from "./physicsStream";
+import { PhysicsStream, patchSolids, type PatchSolids, type PhysicsLike } from "./physicsStream";
 import { Decks } from "./decks";
 import { buildPiers, type PierBuild } from "./piers";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
@@ -35,6 +35,9 @@ import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockB
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
 import type { RealIndex, RealTile } from "./types";
 import { coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
+import type { FloraBuilder } from "./flora/builder";
+import type { FloraPlan } from "./flora/plan";
+import { roofInstances, type FloraLayer } from "./flora/RealFlora";
 
 /** where the world comes from: the real tiles, or the made-up ones */
 export interface RealSource {
@@ -97,6 +100,9 @@ export interface RealWorldOptions {
   clearAt?: (i: number, j: number) => Float32Array | null;
   /** where a landmark builds its own pier or jetty: the map's piers there are left out */
   pierClear?: (x: number, z: number) => boolean;
+  /** the trees and small things (flora/): where each near tile's are planted, and the layer that draws them (and the
+   * buildings' rooftop things); left out, the buildings draw their own plain palms and rooftop shapes */
+  flora?: { layer: FloraLayer; builder: FloraBuilder } | null;
 }
 
 /** what the lamps at night need (env/NightLights) */
@@ -108,6 +114,9 @@ export interface LampLayer {
 /** how far below the lowest ground round it a building's foundations go, by its level of detail, m (the
  * ground's mesh is coarser further off, and may lie a little under the fine ground it's made from) */
 const SINK = [0.3, 0.6, 1.5] as const;
+
+/** how far off a tile's planting is kept (past the farthest impostors), m */
+const FLORA_KEEP = 2200;
 
 /** a near tile's chunk: its mesh at the detail it has, and the detail it wants */
 interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number; want: number; box: THREE.Box3 }
@@ -133,6 +142,12 @@ interface Slot {
   needSolids: boolean;
   /** its buildings' outlines (the mini map) */
   outlines: Float32Array | null;
+  /** its trees and small things (planted once its fine ground's in; kept while it's within the impostors' reach), the job out, their trunks' physics */
+  flora: FloraPlan | null;
+  floraJob: boolean;
+  floraSolids: PatchSolids | null;
+  /** the buildings' and the trunks' physics as one (made when either changes) */
+  merged: { b: PatchSolids | null; f: PatchSolids | null; out: PatchSolids | null } | null;
   /** the level wanted (null: not wanted, about to go) */
   level: Level | null;
   dist: number;
@@ -164,6 +179,8 @@ export interface RealStats {
   lamps: number;
   /** buildings left out for the landmarks (each tile counted once) */
   blocksCleared: number;
+  /** the trees and small things: tiles planted, jobs out, the worker's last and slowest tile (ms) */
+  floraTiles: number; floraPending: number; floraMs: number; floraMaxMs: number;
 }
 
 export class RealWorld {
@@ -171,6 +188,7 @@ export class RealWorld {
   readonly stats: RealStats = {
     near: 0, far: 0, chunks: 0, triangles: 0, workerMs: 0, workerMaxMs: 0, taskMaxMs: 0, frameMs: 0, frameMaxMs: 0, streetsMs: 0, streetsMaxMs: 0, pending: 0, fetching: 0, tilesData: 0, patches: 0, memoryMB: 0,
     blocks: [0, 0, 0], blockTris: 0, blocksMs: 0, blocksMaxMs: 0, blocksWorkerMs: 0, blocksWorkerMaxMs: 0, blocksPending: 0, blocksMB: 0, blockBodies: 0, blockBoxes: 0, blockAddMs: 0, blockAddMaxMs: 0, lamps: 0, blocksCleared: 0,
+    floraTiles: 0, floraPending: 0, floraMs: 0, floraMaxMs: 0,
   };
   readonly physics: PhysicsStream;
   readonly index: RealIndex;
@@ -367,6 +385,7 @@ export class RealWorld {
     this.part("feed", tp);
     tp = performance.now();
     this.feedBlocks();
+    this.feedFlora();
     this.part("feedBlocks", tp);
     // 3. this thread's work, nearest first, in the frame's budget (one thing always gets done)
     tp = performance.now();
@@ -389,7 +408,7 @@ export class RealWorld {
     this.physics.update(bodies, {
       fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
       decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
-      solids: (i, j) => this.slots.get(tileKey(i, j))?.solids ?? null,
+      solids: (i, j) => this.physicsSolids(this.slots.get(tileKey(i, j))),
     }, () => performance.now() < end);
     this.part("physics", tp);
     // 5. what's shown: a near tile once it's all there, its far self until then
@@ -435,6 +454,9 @@ export class RealWorld {
       for (const p of s.solids ?? []) if (p) bytes += p.boxes.byteLength + p.tris.byteLength;
     }
     st.blocksPending = jobs; st.blocksMB = bytes / 1048576; st.lamps = lamps;
+    let ft = 0, fj = 0;
+    for (const s of this.slots.values()) { if (s.flora) ft++; if (s.floraJob) fj++; }
+    st.floraTiles = ft; st.floraPending = fj;
     const ps = this.physics.stats;
     st.blockBodies = ps.blocks; st.blockBoxes = ps.boxes; st.blockAddMs = ps.blockMs; st.blockAddMaxMs = ps.maxBlockMs;
   }
@@ -472,6 +494,7 @@ export class RealWorld {
         s = {
           i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
           blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, outlines: null,
+          flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
         this.fetchCover(w.i, w.j);
@@ -487,6 +510,8 @@ export class RealWorld {
       s.blocksWant = blockLod(s.level, s.dist, at0 ? 0 : null, this.blockRings);
       s.needSolids = s.level === 0 && bodies.some(b => tileDistance(b.x, b.z, s.i, s.j) <= keep);
       if (s.level !== 0) s.solids = null;
+      // (a tile's planting let go well beyond the impostors' reach: planted again if it comes near)
+      if (s.flora && s.level !== 0 && s.dist > FLORA_KEEP) this.dropFlora(s);
     }
     // (the data of tiles well out of reach is let go)
     const R = this.rings.far + this.rings.hysteresis + 2 * TILE;
@@ -747,6 +772,7 @@ export class RealWorld {
     this.dropNear(s);
     this.dropFar(s);
     this.dropBlocks(s);
+    this.dropFlora(s);
     const c = this.covers.get(s.key);
     if (c) { c.material.dispose(); c.texture.dispose(); }
     this.covers.delete(s.key);
@@ -789,7 +815,7 @@ export class RealWorld {
     if (solidsOnly) s.solidsJob = true; else s.blocksJob = lod;
     let clear = this.clears.get(s.key);
     if (clear === undefined) this.clears.set(s.key, clear = this.o.clearAt?.(s.i, s.j) ?? null);
-    const job = { i: s.i, j: s.j, lod, solidsOnly, mobile: this.o.mobile, sink: SINK[lod], ground, roads: roads ?? null, outlines: !s.outlines && lod < 2, clear: clear ? clear.slice() : null };
+    const job = { i: s.i, j: s.j, lod, solidsOnly, mobile: this.o.mobile, sink: SINK[lod], ground, roads: roads ?? null, outlines: !s.outlines && lod < 2, clear: clear ? clear.slice() : null, furnish: !!this.o.flora };
     this.blocks!.build(job).then(r => {
       if (this.slots.get(s.key) !== s || this.disposed) return;
       if (solidsOnly) s.solidsJob = false; else s.blocksJob = null;
@@ -830,6 +856,12 @@ export class RealWorld {
       if (lod === 0 && r.lamps.length) this.o.lamps.addGroup(s.key, r.lamps, (x, z) => this.heightAt(x, z));
       else this.o.lamps.removeGroup(s.key);
     }
+    // (the rooftop tanks, AC units and dishes, drawn with the trees: in full only)
+    const fl = this.o.flora?.layer;
+    if (fl) {
+      if (lod === 0 && r.roof?.length) fl.addTile(`${s.key}:roof`, roofInstances(r.roof));
+      else fl.removeTile(`${s.key}:roof`);
+    }
     const ms = performance.now() - t0;
     this.stats.blocksMs = ms;
     this.stats.blocksMaxMs = Math.max(this.stats.blocksMaxMs, ms);
@@ -838,8 +870,70 @@ export class RealWorld {
   private dropBlocks(s: Slot): void {
     if (s.blocks) { s.blocks.build.dispose(); s.blocks = null; }
     this.o.lamps?.removeGroup(s.key);
+    this.o.flora?.layer.removeTile(`${s.key}:roof`);
     s.blocksIn = null;
     s.solids = null;
+  }
+
+  // ---- the trees and small things -------------------------------------------------------------------
+
+  /** plant the near tiles that aren't yet (once their fine ground's in), nearest first, one a frame (each copies its ground) */
+  private feedFlora(): void {
+    const F = this.o.flora;
+    if (!F || F.builder.free <= 0) return;
+    let best: Slot | null = null;
+    for (const s of this.slots.values()) {
+      if (s.level !== 0 || !s.near || s.flora || s.floraJob) continue;
+      if (!best || s.dist < best.dist) best = s;
+    }
+    if (!best) return;
+    const s = best, g = s.near!.grid;
+    s.floraJob = true;
+    let clear = this.clears.get(s.key);
+    if (clear === undefined) this.clears.set(s.key, clear = this.o.clearAt?.(s.i, s.j) ?? null);
+    const ground = { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice(), road: g.road.slice(), coast: g.coast.slice(), shore: g.shore ? g.shore.slice() : null, shoreN: g.shoreN };
+    F.builder.build({ i: s.i, j: s.j, mobile: this.o.mobile, ground, clear: clear ? clear.slice() : null }).then(r => {
+      if (this.slots.get(s.key) !== s || this.disposed) return;
+      s.floraJob = false;
+      this.stats.floraMs = r.ms;
+      this.stats.floraMaxMs = Math.max(this.stats.floraMaxMs, r.ms);
+      s.flora = r.plan;
+      s.floraSolids = r.plan.boxes.length ? patchSolids(s.i, s.j, r.plan.boxes, new Float32Array(0)) : null;
+      F.layer.addTile(s.key, r.plan.inst, r.plan.lit);
+    }, e => {
+      if (this.slots.get(s.key) !== s || this.disposed) return;
+      // (left unplanted: tried again when it next comes near)
+      s.floraJob = false;
+      s.flora = { i: s.i, j: s.j, inst: [], boxes: new Float32Array(0), count: 0, lit: new Float32Array(0) };
+      console.warn(`flora ${s.key}`, e);
+    });
+  }
+
+  private dropFlora(s: Slot): void {
+    if (s.flora) this.o.flora?.layer.removeTile(s.key);
+    s.flora = null;
+    s.floraSolids = null;
+    s.merged = null;
+  }
+
+  /** a near tile's physics on top of its ground: its buildings', and its trees' trunks */
+  private physicsSolids(s: Slot | undefined): PatchSolids | null {
+    if (!s) return null;
+    const b = s.solids, f = s.level === 0 ? s.floraSolids : null;
+    if (!f) return b;
+    const m = s.merged;
+    if (m && m.b === b && m.f === f) return m.out;
+    const out: PatchSolids = f.map((fp, k) => {
+      const bp = b?.[k] ?? null;
+      if (!fp) return bp;
+      if (!bp) return fp;
+      const boxes = new Float32Array(bp.boxes.length + fp.boxes.length);
+      boxes.set(bp.boxes);
+      boxes.set(fp.boxes, bp.boxes.length);
+      return { boxes, tris: bp.tris };
+    });
+    s.merged = { b, f, out };
+    return out;
   }
 
   /** what the tiles hold (their grids and geometry; the buildings' too), bytes */
@@ -870,6 +964,7 @@ export class RealWorld {
     this.physics.clear();
     this.builder.dispose();
     this.blocks?.dispose();
+    this.o.flora?.builder.dispose();
     this.o.scene.remove(this.group);
     this.material.dispose();
     this.atlas?.dispose();
