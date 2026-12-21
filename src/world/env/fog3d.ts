@@ -5,7 +5,8 @@ import * as THREE from "three";
  *
  * The air is dusty low down and clearer higher up: its density falls off exponentially with height,
  * σ(y) = σ₀·e^(−k·y). What a fragment loses to the haze is that density integrated along the ray
- * from the eye to it, which has a closed form (`hazeDepth`): so the ground and the sea far off fade
+ * from the eye to it, which has a closed form (`hazeDepth`), eased in so the first few hundred
+ * metres stay crisp (`hazeAmount`): so the ground and the sea far off fade
  * into the horizon's colour while the towers rise out of it, and from the air you see a long way.
  * Looking towards the sun the haze glows with its light (strongest at dawn and dusk, when the sun's
  * low); at night it takes the moon's and the city's tint. Past the haze, the streamed world's far
@@ -75,7 +76,9 @@ const PARS_FRAGMENT = /* glsl */ `
 		// the density integrated along the ray: σ·d·(1 − e^(−k·Δy))/(k·Δy)
 		float kdy = clamp( fogHeight.x * ray.y, - 60.0, 60.0 );
 		float g = abs( kdy ) > 1e-3 ? ( 1.0 - exp( - kdy ) ) / kdy : 1.0 - 0.5 * kdy;
-		float keep = exp( - fogHeight.y * length( ray ) * g );
+		float tau = fogHeight.y * length( ray ) * g;
+		// (eased in: the first few hundred metres stay crisp, the kilometres beyond do the hazing)
+		float keep = exp( - tau * tau / ( tau + 0.25 ) );
 		keep *= 1.0 - smoothstep( fogEdge.z, fogEdge.w, length( cameraPosition.xz + ray.xz - fogEdge.xy ) );
 		return 1.0 - keep;
 	}
@@ -139,9 +142,13 @@ export function hazeDepth(sigma: number, k: number, d: number, dy: number): numb
   return sigma * d * g;
 }
 
-/** how much of a thing `d` off (climbing `dy`) the haze hides, 0 … 1, edge aside */
+/**
+ * How much of a thing `d` off (climbing `dy`) the haze hides, 0 … 1, edge aside: of the optical
+ * depth τ, τ²/(τ + ¼), so the near air stays clear and the haze builds over the kilometres.
+ */
 export function hazeAmount(sigma: number, k: number, d: number, dy: number): number {
-  return 1 - Math.exp(-hazeDepth(sigma, k, d, dy));
+  const tau = hazeDepth(sigma, k, d, dy);
+  return 1 - Math.exp(-tau * tau / (tau + 0.25));
 }
 
 /** three.js's ACES filmic tone mapping (as its shader chunk has it), in place */

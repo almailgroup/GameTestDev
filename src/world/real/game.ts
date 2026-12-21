@@ -146,6 +146,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (the city whose lights glow on the night sky's haze: Greater Kuwait City, Sharq to Salmiya)
   env.city.set(3000, 0, 2500);
   env.cityReach.splice(0, 2, 7000, 20000);
+  env.cityGlow = 0.5;
   camera.near = 0.08;
   camera.far = rings.far + 1500;
   camera.updateProjectionMatrix();

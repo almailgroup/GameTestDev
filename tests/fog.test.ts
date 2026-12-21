@@ -42,6 +42,9 @@ describe("the 3D haze", () => {
     const reach = 9000, sigma = 3.9 / reach;
     expect(hazeAmount(sigma, 1 / 650, 1000, 0)).toBeLessThan(0.4);
     expect(hazeAmount(sigma, 1 / 650, reach, 0)).toBeGreaterThan(0.97);
+    // (and the first few hundred metres stay crisp)
+    expect(hazeAmount(sigma, 1 / 650, 300, 0)).toBeLessThan(0.05);
+    expect(hazeAmount(sigma, 1 / 650, 300, 0)).toBeLessThan(0.5 * (1 - Math.exp(-hazeDepth(sigma, 1 / 650, 300, 0))));
   });
 
   it("tone maps as three.js's ACES does, and stays in range", () => {
@@ -99,6 +102,8 @@ describe("the 3D haze", () => {
     // (with the shared uniforms missing, 0, it's three.js's own fog)
     expect(THREE.ShaderChunk.fog_pars_fragment).toContain("fogHeight.z < 0.5");
     expect(THREE.ShaderChunk.fog_fragment).toContain("fogAmount()");
+    // (the shader eases the haze in as hazeAmount does)
+    expect(THREE.ShaderChunk.fog_pars_fragment).toContain("tau * tau / ( tau + 0.25 )");
   });
 });
 

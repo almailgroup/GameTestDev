@@ -145,6 +145,8 @@ export class Environment {
   /** the middle of the city, whose lights glow on the night sky; within the first of these (m) it's all round you, by the second it's off on the horizon */
   readonly city = new THREE.Vector3(14950, 0, 100);
   readonly cityReach: [number, number] = [900, 2600];
+  /** how bright the city's glow on the night sky and in its haze */
+  cityGlow = 1;
   private readonly air: Air = { rayleigh: 1, mie: 3, mieTint: new THREE.Color(1, 1, 1), g: 0.76 };
   private readonly fog: THREE.FogExp2;
   private readonly uniforms;
@@ -299,7 +301,7 @@ export class Environment {
     const cx = this.city.x - this.camera.position.x, cz = this.city.z - this.camera.position.z, cd = Math.hypot(cx, cz);
     const inside = 1 - smooth(this.cityReach[0], this.cityReach[1], cd);
     u.uCityDir.value.set(cx / (cd || 1), 1 - inside, cz / (cd || 1));
-    const glow = this.night * (0.3 + 0.7 * inside) / (1 + cd / 30000) * (1 + 1.5 * w.cover);
+    const glow = this.night * this.cityGlow * (0.3 + 0.7 * inside) / (1 + cd / 30000) * (1 + 1.5 * w.cover);
     u.uGlow.value.setRGB(0.085, 0.052, 0.024).multiplyScalar(glow);
 
     // ---- the light ---------------------------------------------------------------------------------
@@ -388,7 +390,7 @@ export class Environment {
     this.fogStarted = true;
     // density: at the ground, a clear day's `reach` is the distance the haze hides all but 2 % of
     // (meteorological visibility); a dust storm's much shorter
-    const sigma0 = 3.9 / (Math.max(60, reach) * w.vis);
+    const sigma0 = 3.9 * (1 + 0.6 * w.dust) / (Math.max(60, reach) * w.vis);
     const k = 1 / (w.hazeH * this.hazeScale);
     const eye = Math.max(-50, this.camera.position.y);
     FOG.fogHeight.value.set(k, sigma0 * Math.exp(-k * eye) * this.fogK, 1, 0);
@@ -417,7 +419,7 @@ export class Environment {
     u.uFogSun.value.copy(light);
     // as the screen shows them (the sky's tone mapped, and the fog's laid on after the tone mapping)
     const tm = this.renderer.toneMapping, ex = this.renderer.toneMappingExposure;
-    const g = u.uGlow.value, tone = FOG.fogTone.value.setRGB(fog.r + g.r * 0.7, fog.g + g.g * 0.7, fog.b + g.b * 0.7);
+    const g = u.uGlow.value, tone = FOG.fogTone.value.setRGB(fog.r + g.r * 0.5, fog.g + g.g * 0.5, fog.b + g.b * 0.5);
     const lit = FOG.fogSunCol.value.copy(tone).add(light);
     onScreen(tone, tm, ex);
     onScreen(lit, tm, ex);
