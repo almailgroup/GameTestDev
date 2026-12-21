@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Crowd } from "../../src/playground/crowd/Crowd";
 import { CityLife, type LifeProbes } from "../../src/playground/crowd/CityLife";
 import { FootMap } from "../../src/playground/crowd/footmap";
+import type { RayProbe } from "../../src/engine/player/Mantle";
 import type { Road } from "../../src/world/traffic/roads";
 
 /**
@@ -61,6 +62,18 @@ export function street(n: number, probes: Partial<LifeProbes> & { foot?: FootMap
       Math.random = rnd;
       try { crowd.avoid.copy(me); crowd.update(dt, camera); life.update(dt, me, camera, hour); } finally { Math.random = old; }
     },
+  };
+}
+
+/** The first thing solid along a ray, by the people's map (everything on it taken for 2.4 m high). */
+export function senseOf(foot: FootMap, floor: (x: number, z: number) => number = () => 0): RayProbe {
+  const up = new THREE.Vector3(0, 1, 0);
+  return (from, dir, far) => {
+    for (let d = 0; d <= far; d += 0.2) {
+      const x = from.x + dir.x * d, y = from.y + dir.y * d, z = from.z + dir.z * d;
+      if (y < floor(x, z) + 2.4 && foot.gap(x, z) < 0.04) return { point: new THREE.Vector3(x, y, z), normal: up, distance: d };
+    }
+    return null;
   };
 }
 

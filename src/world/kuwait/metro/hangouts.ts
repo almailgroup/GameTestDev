@@ -15,7 +15,7 @@ export type What =
  * - `chat`: two or three stand in a ring of `r` round the point, facing each other
  * - `sit`: a seat at the point, facing `heading` (a bench, a café chair)
  * - `stroll`: wander about inside `r` of the point (a park, a promenade, a market's walk)
- * - `enter`: a way in: the point's on the wall (or a villa's gate), `heading` into the building;
+ * - `enter`: a way in: the point's its step, just off the wall (or a villa's gate), `heading` into the building;
  *   people go in, out of sight, and come out again later
  */
 export interface Hangout {

@@ -272,6 +272,15 @@ export class WalkNet {
     return best;
   }
 
+  /** Is (x, z) on a road that somebody going the way (dx, dz) (a unit vector) is crossing, rather than one they're going along? */
+  crossing(x: number, z: number, dx: number, dz: number): boolean {
+    for (const s of this.segs.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+      const ax = s.bx - s.ax, az = s.bz - s.az;
+      if (Math.abs(ax * dx + az * dz) < 0.75 * Math.hypot(ax, az) && segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.road.width / 2) return true;
+    }
+    return false;
+  }
+
   /** Does the straight line a → b go over a road nobody crosses on foot (a highway, a roundabout)? Sets `crossed` if it goes over any road. */
   barred(ax: number, az: number, bx: number, bz: number): boolean {
     const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(l / 1.5));

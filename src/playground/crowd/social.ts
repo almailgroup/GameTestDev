@@ -20,7 +20,7 @@ type How = "shake" | "nose" | "cheek" | "heart" | "ask";
 interface Meet {
   a: Walker; b: Walker;
   how: How;
-  phase: "notice" | "close" | "greet" | "talk" | "part";
+  phase: "close" | "greet" | "talk" | "part";
   /** when this phase began (the crowd's clock), and how long they'll talk, s */
   at: number;
   secs: number;
@@ -41,7 +41,7 @@ interface Meet {
 interface Talk { speaker?: Walker; turnAt: number }
 
 /** how near they stand, by how they greet, m; and to talk */
-const NEAR: Record<How, number> = { shake: 0.84, nose: 0.72, cheek: 0.68, heart: 1.15, ask: 1.2 }, APART = 1.0;
+const NEAR: Record<How, number> = { shake: 0.84, nose: 0.67, cheek: 0.62, heart: 1.15, ask: 1.2 }, APART = 1.0;
 /** how long the greeting takes, s */
 const GREET: Record<How, number> = { shake: 3, nose: 3.6, cheek: 3.5, heart: 1.9, ask: 1.1 };
 /** the sample's clips for talking with the hands, full length (standing about) */
@@ -122,8 +122,8 @@ export class Social {
     if (w.away || w.mode !== "walk" || w.hold || w.ghost || w.onRoad || w.fleeing || w.persona.kind === "jogger" || this.crowd.busy(w)) return false;
     const t = this.taskOf(w);
     if (t?.kind !== "trip" || t.thinking) return false;
-    // (going along with others, or nearly there)
-    if (w.party || !w.way || w.way.k >= w.way.n || w.way.road[w.way.k]) return false;
+    // (nearly there, or about to cross)
+    if (!w.way || w.way.k >= w.way.n || w.way.road[w.way.k]) return false;
     return now - (this.lastly.get(w) ?? -99) > 40;
   }
 
@@ -140,11 +140,11 @@ export class Social {
       for (const b of people) {
         if (b === a || b.away) continue;
         const pb = b.c.root.position, dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz);
-        if (d > 7.5 || d < 1.3 || dx * fx + dz * fz < d * 0.55) continue;
+        if (d > 8.5 || d < 2.6 || dx * fx + dz * fz < d * 0.55) continue;
         const k = bond(a.seed, b.seed);
         if (this.free4(b, now)) {
           // (coming towards each other, and friends)
-          if (dx * Math.sin(b.heading) + dz * Math.cos(b.heading) > -d * 0.3 || k > 0.5 * (a.persona.social + b.persona.social) * 0.75) continue;
+          if (dx * Math.sin(b.heading) + dz * Math.cos(b.heading) > -d * 0.3 || k > 0.5 * (a.persona.social + b.persona.social) * 0.85 || (a.party && a.party === b.party)) continue;
           if (this.meet(a, b, greeting(a.c.params.sex === "female", b.c.params.sex === "female", bond(a.seed + 7, b.seed + 7)), now)) return;
         } else if (k > 0.93 && d < 6) {
           // somebody standing about, asked the way
@@ -161,7 +161,7 @@ export class Social {
     const s = this.spots(pa.x, pa.z, pb.x, pb.z, NEAR[how] * (a.c.scale + b.c.scale) / 2, still);
     if (!s) return false;
     const tb = this.taskOf(b)!, m: Meet = {
-      a, b, how, phase: "notice", at: now, secs: still ? 5.5 : 7 + this.rnd() * 22, ...s, still, toA: this.taskOf(a)!.goal, toB: still ? undefined : tb.goal,
+      a, b, how, phase: "close", at: now, secs: still ? 5.5 : 7 + this.rnd() * 22, ...s, still, toA: this.taskOf(a)!.goal, toB: still ? undefined : tb.goal,
       turnAt: 0, said: 0, away: this.rnd() * 6.28,
     };
     this.meets.push(m);
@@ -170,10 +170,11 @@ export class Social {
     this.lastly.set(b, now);
     a.task = { kind: "meet", until: 0 } satisfies Task;
     if (!still) b.task = { kind: "meet", until: 0 } satisfies Task;
-    // eyes met, both slow; one of them waves, from a way off
+    // eyes met, both slow, and come over to each other; one of them waves, from a way off
+    a.match = b.match = undefined;
+    this.crowd.go(a, [m.pa], 0.03, 0.85);
+    if (!still) this.crowd.go(b, [m.pb], 0.03, 0.85);
     a.eyes = b; b.eyes = a;
-    a.match = a.persona.speed * 0.75;
-    if (!still) b.match = b.persona.speed * 0.75;
     if (!still && Math.hypot(pa.x - pb.x, pa.z - pb.z) > 3.6 && this.rnd() < 0.6) this.crowd.mannersOf(this.rnd() < 0.5 ? a : b).start("wave", 1.3);
     return true;
   }
@@ -195,7 +196,7 @@ export class Social {
 
   private there(w: Walker, p: P2): boolean {
     const q = w.c.root.position;
-    return w.mode === "stand" && Math.hypot(q.x - p[0], q.z - p[1]) < 0.4;
+    return w.mode === "stand" && Math.hypot(q.x - p[0], q.z - p[1]) < 0.5 && w.v < 0.4;
   }
 
   private on(m: Meet, now: number): void {
@@ -203,25 +204,15 @@ export class Social {
     if (a.away || b.away || crowd.busy(a) || crowd.busy(b)) { this.end(m); return; }
     const next = (p: Meet["phase"]) => { m.phase = p; m.at = now; };
     switch (m.phase) {
-      case "notice": {
-        const pa = a.c.root.position, pb = b.c.root.position, d = Math.hypot(pa.x - pb.x, pa.z - pb.z);
-        if (t < 1.1 && d > 2.2) return;
-        const s = this.spots(pa.x, pa.z, pb.x, pb.z, NEAR[m.how] * (a.c.scale + b.c.scale) / 2, m.still);
-        if (!s) { this.end(m); return; }
-        Object.assign(m, s);
-        crowd.go(a, [m.pa], 0.1, 0.85);
-        if (!m.still) crowd.go(b, [m.pb], 0.1, 0.85);
-        a.eyes = b; b.eyes = a;
-        next("close");
-        return;
-      }
       case "close": {
-        const ready = this.there(a, m.pa) && (m.still || this.there(b, m.pb));
-        if (!ready) { if (t > 7) this.end(m); return; }
+        const pa = a.c.root.position, pb = b.c.root.position, wide = Math.hypot(pa.x - pb.x, pa.z - pb.z) > NEAR[m.how] * (a.c.scale + b.c.scale) / 2 + 0.17;
+        // (near enough: a last half step, or it'll have to do)
+        const ready = this.there(a, m.pa) && (m.still || this.there(b, m.pb)) && (!wide || t > 9);
+        if (!ready) { if (t > 13) this.end(m); return; }
         a.near2 = b; b.near2 = a;
         if (m.still) { b.face = m.yaw + Math.PI; b.until = Math.max(b.until, now + 14); }
         // (turned to each other first)
-        if (off(a.heading, m.yaw) > 0.4 || off(b.heading, m.yaw + Math.PI) > 0.4) { if (t > 9) this.end(m); return; }
+        if (off(a.heading, m.yaw) > 0.4 || off(b.heading, m.yaw + Math.PI) > 0.4) { if (t > 15) this.end(m); return; }
         next("greet");
         if (m.how === "heart" || m.how === "ask") {
           ma.start("heart", 1.5); ma.nod(1);
@@ -241,9 +232,9 @@ export class Social {
         if (!m.still) {
           const back = (APART * (a.c.scale + b.c.scale) / 2 - Math.hypot(m.pa[0] - m.pb[0], m.pa[1] - m.pb[1])) / 2;
           if (back > 0.03) { const s = Math.sin(m.yaw), c = Math.cos(m.yaw); m.pa = [m.pa[0] - s * back, m.pa[1] - c * back]; m.pb = [m.pb[0] + s * back, m.pb[1] + c * back]; }
-          crowd.stay(b, m.secs + 6, m.yaw + Math.PI, m.pb, 0.12);
+          crowd.stay(b, m.secs + 6, m.yaw + Math.PI, m.pb, 0.07);
         }
-        crowd.stay(a, m.secs + 6, m.yaw, m.pa, 0.12);
+        crowd.stay(a, m.secs + 6, m.yaw, m.pa, 0.07);
         a.near2 = b.near2 = undefined;
         next("talk");
         return;
@@ -279,9 +270,8 @@ export class Social {
   arrived(w: Walker): void {
     const m = this.meetOf(w);
     if (!m) { this.life.think(w); return; }
-    if (m.phase === "notice") return;
     const a = w === m.a;
-    this.crowd.stay(w, 30, a ? m.yaw : m.yaw + Math.PI, a ? m.pa : m.pb, 0.12);
+    this.crowd.stay(w, 30, a ? m.yaw : m.yaw + Math.PI, a ? m.pa : m.pb, 0.1);
     w.eyes = a ? m.b : m.a;
   }
 
@@ -320,8 +310,8 @@ export class Social {
     if (m.busy && m.doing !== "talk") return;
     const r = rnd();
     if (r < 0.12) for (const w of ring) { if (ok(w) && (w === speaker || rnd() < 0.8)) crowd.mannersOf(w).laugh(1.2 + rnd() * 0.9); }
-    else if (r < 0.24 && !pair && !speaker.cup && speaker.carry !== "bag" && crowd.gesture(speaker, GESTURES[Math.floor(rnd() * GESTURES.length)]!)) { /* (the sample's own) */ }
-    else if (r < 0.8) m.start("talk", talk.turnAt - now + 0.2);
+    else if (r < 0.2 && !pair && !speaker.cup && speaker.carry !== "bag" && crowd.gesture(speaker, GESTURES[Math.floor(rnd() * GESTURES.length)]!)) { /* (the sample's own) */ }
+    else if (r < 0.88) m.start("talk", talk.turnAt - now + 0.2);
   }
 
   /** Out walking together: a word now and then, a look at whoever's speaking. */

@@ -203,7 +203,11 @@ export function crossingsOf(tile: RealTile): TileCrossing[] {
   for (const j of lay.junctions) if (j.node.signals) for (const a of j.arms) {
     const rd = a.rd, e0 = rd.ends[0].kind === "junction" ? rd.ends[0].t : 0, e1 = rd.L - (rd.ends[1].kind === "junction" ? rd.ends[1].t : 0);
     if (e1 - e0 < 10 || !rd.urban) continue;
-    add(rd, a.end === 0 ? e0 + 2.4 : e1 - 2.4, true);
+    // (on the zebra; or on the near edge of it, where the cars' line comes that close to the junction)
+    let wide = 0;
+    for (const b of j.arms) if (b !== a && Math.abs(a.d[0] * b.d[0] + a.d[1] * b.d[1]) < 0.8) wide = Math.max(wide, b.h * 2);
+    const t = a.end === 0 ? e0 : rd.L - e1, s = Math.max(t + 0.7, Math.min(t + 2.4, wide ? wide / 2 + STOP_LINE - 1.5 : t + 2.4));
+    add(rd, a.end === 0 ? s : rd.L - s, true);
   }
   for (const p of tile.points) {
     if (p.kind !== "crossing") continue;

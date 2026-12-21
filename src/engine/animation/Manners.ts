@@ -122,17 +122,21 @@ export class Manners {
     let bend = 0, tip = 0, crane = 0;
     const l = this.lean;
     if (l) {
+      // (as far as it takes for the two heads to meet, from how far apart they stand)
+      const o = l.other!.root.position, p = c.root.position, apart = Math.hypot(o.x - p.x, o.z - p.z), lean = THREE.MathUtils.clamp((apart - (l.act === "nose" ? 0.31 : 0.2) * s) / 2 / (0.38 * s), 0, 0.72);
       l.t += dt;
-      const k = ease(l.t / 0.45) * (1 - ease((l.t - l.secs + 0.5) / 0.5));
+      let k = ease(l.t / 0.45) * (1 - ease((l.t - l.secs + 0.5) / 0.5));
       if (l.act === "nose") {
         // (in, and in again: two light touches)
-        const twice = 0.86 + 0.14 * Math.abs(Math.cos(Math.PI * Math.max(0, l.t - 0.45) / 0.6));
-        bend = 0.4 * k * twice; crane = 0.16 * k;
+        const twice = 0.9 + 0.1 * Math.abs(Math.cos(Math.PI * Math.max(0, l.t - 0.45) / 0.6));
+        bend = lean * k * twice; crane = lean * 0.45 * k;
       } else {
         // one cheek, then the other (each to their own right first)
         const u = (l.t - 0.3) / Math.max(0.1, l.secs - 0.6), side = Math.cos(Math.PI * Math.min(1, Math.max(0, u)) * 2 * 0.98) > 0 ? 1 : -1;
         this.side += (side - this.side) * (1 - Math.exp(-dt * 9));
-        bend = 0.4 * k; crane = 0.12 * k; tip = 0.2 * k * this.side;
+        // (back a little between the two, so as not to go through each other)
+        k *= 0.5 + 0.5 * Math.abs(this.side);
+        bend = lean * k; crane = lean * 0.35 * k; tip = 0.2 * k * this.side;
       }
       if (l.t >= l.secs) this.lean = null;
     } else this.side = 0;

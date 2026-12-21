@@ -1,0 +1,447 @@
+import * as THREE from "three";
+import { beforeAll, describe, expect, it } from "vitest";
+import { Manners } from "../src/engine/animation/Manners";
+import type { Character } from "../src/engine/character/Character";
+import { company, staysFor, wants, whatOf, type Who } from "../src/playground/crowd/agenda";
+import type { Task } from "../src/playground/crowd/CityLife";
+import type { Walker } from "../src/playground/crowd/Crowd";
+import { FootMap, REACH } from "../src/playground/crowd/footmap";
+import { bond, greeting } from "../src/playground/crowd/social";
+import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "../src/playground/crowd/steer";
+import type { Crossing } from "../src/playground/crowd/walks";
+import { declination, leadFor, PRAYERS, prayerPull, prayerTimes, STAY } from "../src/world/life/prayer";
+import type { Hangout } from "../src/world/kuwait/metro/hangouts";
+import { splitAtJunctions } from "../src/world/traffic/roadnet";
+import { Traffic } from "../src/world/traffic/Traffic";
+import { useModelCars } from "./helpers/modelCars";
+import { road, seeded, senseOf, street } from "./helpers/puppets";
+import { skeleton } from "./helpers/skeleton";
+
+const box = (x: number, z: number, w: number, d: number, yaw = 0, y0 = 0, y1 = 3) => ({ size: { x: w, y: y1 - y0, z: d }, pos: { x, y: (y0 + y1) / 2, z }, yaw });
+const task = (w: Walker) => w.task as Task | undefined;
+const hhmm = (h: number) => Math.floor(h) * 60 + (h % 1) * 60;
+
+describe("the prayers", () => {
+  it("fall when the mosques in Kuwait call them, to a few minutes, in June and in December", () => {
+    // (Kuwait City, local time: the published timetables' minutes)
+    const june = prayerTimes({ lat: 29.37, tilt: declination(172), noon: 11.83 }), dec = prayerTimes({ lat: 29.37, tilt: declination(355), noon: 11.77 });
+    const near = (got: number, h: number, m: number, slack = 9) => expect(Math.abs(hhmm(got) - (h * 60 + m)), `${got}`).toBeLessThan(slack);
+    near(june.fajr, 3, 14); near(june.dhuhr, 11, 50); near(june.asr, 15, 24); near(june.maghrib, 18, 50); near(june.isha, 20, 21);
+    near(dec.fajr, 5, 14); near(dec.dhuhr, 11, 46); near(dec.asr, 14, 38); near(dec.maghrib, 16, 55); near(dec.isha, 18, 17);
+  });
+
+  it("follow the game's own sun: Maghrib as it sets, about ten to six", () => {
+    const t = prayerTimes();
+    expect(t.maghrib).toBeGreaterThan(17.7);
+    expect(t.maghrib).toBeLessThan(18.1);
+    for (let k = 1; k < 5; k++) expect(t[PRAYERS[k]!]).toBeGreaterThan(t[PRAYERS[k - 1]!]);
+  });
+
+  it("draw people a while before each, let nobody out till it's over, and nobody in between", () => {
+    const t = prayerTimes();
+    for (const p of PRAYERS) {
+      expect(prayerPull(t[p] - 0.1).go, p).toBeGreaterThan(0.6);
+      expect(prayerPull(t[p] - 0.1).next).toBe(p);
+      expect(prayerPull(t[p] + 0.15).pray, p).toBe(true);
+      expect(prayerPull(t[p] + 0.15).go, p).toBe(0);
+      expect(prayerPull(t[p] + STAY + 0.05).pray, p).toBe(false);
+    }
+    expect(prayerPull(9.5).go).toBe(0);
+    // (a day of 48 minutes: an hour in two; they've a minute and a half to walk there, not forty seconds)
+    expect(leadFor(120)).toBeCloseTo(0.75, 5);
+    expect(leadFor(3600)).toBeCloseTo(0.35, 5);
+  });
+});
+
+describe("what people go out for", () => {
+  const man: Who = { kind: "stroller", woman: false, elder: false }, clerk: Who = { ...man, kind: "commuter" }, runner: Who = { ...man, kind: "jogger" };
+  it("depends on the hour and who they are", () => {
+    expect(wants("work", clerk, 7.5)).toBeGreaterThan(5 * wants("work", clerk, 21));
+    expect(wants("work", clerk, 7.5)).toBeGreaterThan(4 * wants("work", man, 7.5));
+    expect(wants("cafe", man, 22)).toBeGreaterThan(2 * wants("cafe", man, 13));
+    expect(wants("mall", man, 20)).toBeGreaterThan(1);
+    expect(wants("mall", man, 4)).toBe(0);
+    expect(wants("shop", man, 3)).toBeLessThan(0.1);
+    expect(wants("corniche", man, 20)).toBeGreaterThan(4 * wants("corniche", man, 13));
+    expect(wants("corniche", runner, 6)).toBeGreaterThan(wants("mall", runner, 18));
+    expect(wants("home", man, 1)).toBeGreaterThan(wants("home", man, 18));
+    // the mosque: when it's time, and only then; and then before anything else
+    expect(wants("mosque", man, 12, 1, 0)).toBe(0);
+    for (const w of ["shop", "cafe", "mall", "home", "eat"] as const) expect(wants("mosque", man, 17.7, 1, 0.9)).toBeGreaterThan(2 * wants(w, man, 17.7, 1, 0.9));
+  });
+  it("is worked out from the place, where it doesn't say", () => {
+    expect(whatOf({ kind: "wait" })).toBe("bus");
+    expect(whatOf({ kind: "enter", what: "mosque" })).toBe("mosque");
+    expect(whatOf({ kind: "sit", does: "cafe" })).toBe("cafe");
+    expect(whatOf({ kind: "chat" })).toBeNull();
+  });
+  it("is often in company of an evening, seldom at dawn", () => {
+    const rnd = seeded(3), n = (h: number) => { let k = 0; for (let i = 0; i < 600; i++) if (company(man, h, rnd) > 1) k++; return k / 600; };
+    expect(n(20)).toBeGreaterThan(0.4);
+    expect(n(6)).toBeLessThan(0.2);
+    for (let i = 0; i < 50; i++) expect(staysFor("mall", rnd)).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe("the map of what's solid", () => {
+  it("knows how far everything is from a wall, a turned one too, and forgets what's taken away", () => {
+    const foot = new FootMap(() => 0), wall = foot.add([box(10, 5, 8, 0.3, 0.6)]), post = foot.posts([{ x: 4, z: 4, y: 0, r: 0.1 }]);
+    const rnd = seeded(5);
+    for (let k = 0; k < 400; k++) {
+      const x = 4 + rnd() * 12, z = rnd() * 10, dx = x - 10, dz = z - 5, c = Math.cos(0.6), s = Math.sin(0.6);
+      const u = Math.max(0, Math.abs(dx * c - dz * s) - 4), v = Math.max(0, Math.abs(dx * s + dz * c) - 0.15), p = Math.max(0, Math.hypot(Math.max(0, Math.abs(x - 4) - 0.1), Math.max(0, Math.abs(z - 4) - 0.1)));
+      expect(Math.abs(foot.gap(x, z) - Math.min(REACH, Math.hypot(u, v), p))).toBeLessThan(0.13);
+    }
+    expect(foot.way(10, 0, 10, 10)).toBe(false);
+    expect(foot.way(0, 0, 0, 10)).toBe(true);
+    const told: number[][] = [];
+    foot.onChange = (...a) => told.push(a);
+    foot.remove(wall);
+    expect(told.length).toBe(1);
+    expect(foot.way(10, 0, 10, 10)).toBe(true);
+    expect(foot.gap(4, 4)).toBeLessThan(0.08);
+    foot.remove(post);
+    expect(foot.gap(4, 4)).toBe(REACH);
+  });
+
+  it("lets a kerb be stepped over and a roof be walked under, and nobody through a building", () => {
+    const foot = new FootMap(() => 2);
+    foot.add([box(0, 0, 4, 4, 0, 1.8, 2.3), box(20, 0, 6, 6, 0, 4.2, 4.6), box(40, 0, 4, 4, 0, 1.7, 2.9)]);
+    expect(foot.gap(0, 0)).toBe(REACH);
+    expect(foot.gap(20, 0)).toBe(REACH);
+    expect(foot.gap(40, 0)).toBe(0);
+    // (an odd-shaped building comes as triangles: its walls, and its roof over what's inside)
+    const T = (...p: number[]) => p;
+    foot.add([], [...T(60, 2, 0, 66, 2, 0, 66, 6, 0), ...T(60, 2, 0, 66, 6, 0, 60, 6, 0), ...T(60, 6, 0, 66, 6, 0, 60, 6, 8)]);
+    expect(foot.gap(62, 2)).toBe(0);
+    expect(foot.gap(62, -0.5)).toBeGreaterThan(0.3);
+    expect(foot.way(62, -3, 62, 3)).toBe(false);
+  });
+
+  it("finds a way round, not through, and none out of a closed yard", () => {
+    const foot = new FootMap(() => 0);
+    foot.add([box(0, 0, 0.3, 12), box(3, -6, 6, 0.3)]);
+    const p = foot.path(-3, 0, 3, 0)!;
+    expect(p).toBeTruthy();
+    let x = -3, z = 0, l = 0;
+    for (const q of p) { expect(foot.way(x, z, q[0], q[1], 0.25)).toBe(true); l += Math.hypot(q[0] - x, q[1] - z); [x, z] = q; }
+    expect([x, z]).toEqual([3, 0]);
+    expect(l).toBeGreaterThan(12);
+    expect(l).toBeLessThan(18);
+    foot.add([box(20, -4, 8, 0.3), box(20, 4, 8, 0.3), box(16, 0, 0.3, 8), box(24, 0, 0.3, 8)]);
+    expect(foot.path(20, 0, 30, 0)).toBeNull();
+    // what it costs counts: the long way round rather than over the road
+    const dear = foot.path(-3, 20, 3, 20, { cost: (px, pz) => (Math.abs(px) < 1 && pz < 26 ? Infinity : 1) })!;
+    expect(Math.max(...dear.map(q => q[1]))).toBeGreaterThan(25);
+  });
+});
+
+/** some people, each on their way, moved as the steering says (turning and speeding up as people do) */
+function walkThem(goers: Goer[], f: Footing, cars: Boxes | null, secs: number, each: (t: number) => void): void {
+  const DT = 1 / 30, who = new Bodies(), next: Stride[] = goers.map(() => ({ yaw: 0, speed: 0, there: false, blocked: false }));
+  for (let k = 0; k < secs / DT; k++) {
+    who.n = 0;
+    for (const g of goers) g.self = who.add(g.x, g.z, Math.sin(g.yaw) * g.v, Math.cos(g.yaw) * g.v, g.r, g.party);
+    if (k % 3 === 0) goers.forEach((g, i) => steer(g, f, who, cars, next[i]!));
+    goers.forEach((g, i) => {
+      const n = next[i]!, d = Math.atan2(Math.sin(n.yaw - g.yaw), Math.cos(n.yaw - g.yaw));
+      g.yaw += Math.max(-3 * DT, Math.min(3 * DT, d));
+      g.v += Math.max(-3 * DT, Math.min(2 * DT, (n.there ? 0 : n.speed) - g.v));
+      g.x += Math.sin(g.yaw) * g.v * DT; g.z += Math.cos(g.yaw) * g.v * DT;
+    });
+    each(k * DT);
+  }
+}
+const goer = (x: number, z: number, tx: number, tz: number, pace = 1.3): Goer => ({ x, z, yaw: Math.atan2(tx - x, tz - z), v: pace, pace, r: 0.24, way: new Way().clear(x, z).add(tx, tz), near: 0.5, self: -1, party: 0, room: 0 });
+const open: Footing = { gap: () => 1, road: () => false };
+
+describe("how people get by each other", () => {
+  it("coming head on, each steps to their right in time, and neither brushes the other", () => {
+    const a = goer(0, 0, 0, 24), b = goer(0, 20, 0, -4);
+    let near = 9, side = 0;
+    walkThem([a, b], open, null, 18, () => { const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < near) { near = d; side = a.x; } });
+    expect(near).toBeGreaterThan(0.5);
+    expect(near).toBeLessThan(1.6);
+    // (a walks towards +z: their right is −x)
+    expect(side).toBeLessThan(0);
+    expect(a.z).toBeGreaterThan(22);
+    expect(b.z).toBeLessThan(-2);
+  });
+
+  it("overtake somebody slower, and twelve people crossing a square every way miss one another", () => {
+    const slow = goer(0, 4, 0, 60, 0.8), quick = goer(0, 0, 0, 60, 1.6);
+    walkThem([slow, quick], open, null, 14, () => { expect(Math.hypot(slow.x - quick.x, slow.z - quick.z)).toBeGreaterThan(0.42); });
+    expect(quick.z).toBeGreaterThan(slow.z + 2);
+    const all = Array.from({ length: 12 }, (_, i) => { const t = i / 12 * Math.PI * 2; return goer(Math.sin(t) * 9, Math.cos(t) * 9, -Math.sin(t) * 9, -Math.cos(t) * 9, 1 + (i % 5) * 0.13); });
+    let close = 0, n = 0;
+    walkThem(all, open, null, 30, () => { for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) { n++; if (Math.hypot(all[i]!.x - all[j]!.x, all[i]!.z - all[j]!.z) < 0.3) close++; } });
+    expect(close / n).toBeLessThan(0.001);
+    for (const g of all) expect(Math.hypot(g.x - g.way.endX, g.z - g.way.endZ)).toBeLessThan(1.2);
+  });
+
+  it("keep off the walls, go round a car that's stopped across the pavement, and take a corner in a curve", () => {
+    const foot = new FootMap(() => 0);
+    foot.add([box(1.6, 15, 0.3, 40), box(-1.6, 15, 0.3, 30)]);
+    const f: Footing = { gap: (x, z) => foot.gap(x, z), road: () => false }, cars = new Boxes();
+    cars.add(0.7, 14, Math.PI / 2 + 0.2, 0.9, 0.8, 0);
+    const g = goer(0, 0, 0, 34);
+    let tight = 1, hit = 1;
+    walkThem([g], f, cars, 34, () => { tight = Math.min(tight, foot.gap(g.x, g.z)); hit = Math.min(hit, cars.gap(g.x, g.z)); });
+    expect(tight).toBeGreaterThan(0.12);
+    expect(hit).toBeGreaterThan(0.08);
+    expect(g.z).toBeGreaterThan(32);
+    // round a right angle: never turning on the spot, the corner rounded off
+    const c = goer(0, 0, 0, 12);
+    c.way.add(12, 12);
+    let most = 0, was = c.yaw, slow = 9;
+    walkThem([c], open, null, 21, t => { most = Math.max(most, Math.abs(c.yaw - was) * 30); was = c.yaw; if (t > 1 && Math.hypot(c.x - 12, c.z - 12) > 2) slow = Math.min(slow, c.v); });
+    expect(slow).toBeGreaterThan(0.6);
+    expect(most).toBeLessThan(3.05);
+    expect(Math.hypot(c.x - 12, c.z - 12)).toBeLessThan(1);
+  });
+});
+
+describe("greeting", () => {
+  const person = (z: number, yaw: number) => {
+    const bones = skeleton(), root = bones.get("pelvis")!.parent!;
+    root.position.set(0, 0, z); root.rotation.y = yaw; root.updateMatrixWorld(true);
+    return { c: { root, scale: 1, bone: (n: string) => bones.get(n) } as unknown as Character, at: (n: string) => bones.get(n)!.getWorldPosition(new THREE.Vector3()), all: () => [...bones.values()].map(b => b.quaternion.toArray()).flat() };
+  };
+
+  it("suits who's meeting: a hand on the heart between a man and a woman, nose to nose only for close friends", () => {
+    for (let k = 0; k <= 1; k += 0.05) {
+      expect(greeting(true, false, k)).toBe("heart");
+      expect(greeting(true, true, k)).toMatch(/cheek|heart/);
+      expect(greeting(false, false, k)).toMatch(/shake|nose|cheek|heart/);
+    }
+    expect(greeting(false, false, 0.9)).toBe("nose");
+    expect(bond(12, 99)).toBe(bond(99, 12));
+  });
+
+  it("shaking hands, both hands meet, a little above the waist, palm to palm; and the arms go back as they were", () => {
+    const a = person(0, 0), b = person(0.84, Math.PI), ma = new Manners(a.c, () => 0.5), mb = new Manners(b.c, () => 0.5), before = a.all();
+    ma.start("shake", 2.1, b.c); mb.start("shake", 2.1, a.c);
+    for (let k = 0; k < 60; k++) { ma.undo(); mb.undo(); ma.apply(1 / 60, 0); mb.apply(1 / 60, Math.PI); }
+    const ha = a.at("hand_r"), hb = b.at("hand_r");
+    // (wrist to wrist about two palms' length)
+    expect(ha.distanceTo(hb)).toBeGreaterThan(0.08);
+    expect(ha.distanceTo(hb)).toBeLessThan(0.23);
+    expect(ha.y).toBeGreaterThan(0.9);
+    expect(ha.y).toBeLessThan(1.12);
+    for (let k = 0; k < 90; k++) { ma.undo(); ma.apply(1 / 60, 0); }
+    ma.undo();
+    a.all().forEach((q, i) => expect(q).toBeCloseTo(before[i]!, 6));
+    expect(ma.busy).toBe(false);
+  });
+
+  it("nose to nose, the heads come close and no closer; cheek to cheek, past each other's side", () => {
+    for (const [act, gap] of [["nose", 0.67], ["cheek", 0.62]] as const) {
+      const a = person(0, 0), b = person(gap, Math.PI), ma = new Manners(a.c, () => 0.5), mb = new Manners(b.c, () => 0.5);
+      const apart0 = a.at("Head").distanceTo(b.at("Head"));
+      ma.leanIn(act, 2.2, b.c); mb.leanIn(act, 2.2, a.c);
+      let least = 9, side = 0;
+      for (let k = 0; k < 130; k++) {
+        ma.undo(); mb.undo(); ma.apply(1 / 60, 0); mb.apply(1 / 60, Math.PI);
+        const ha = a.at("Head"), hb = b.at("Head"), d = ha.distanceTo(hb);
+        if (d < least) { least = d; side = Math.abs(ha.x - hb.x); }
+      }
+      expect(least, act).toBeLessThan(apart0 - 0.25);
+      // (from head bone to head bone: a face reaches some 14 cm ahead of its own)
+      expect(least, act).toBeGreaterThan(act === "nose" ? 0.24 : 0.1);
+      expect(least, act).toBeLessThan(act === "nose" ? 0.38 : 0.34);
+      if (act === "cheek") expect(side).toBeGreaterThan(0.08); else expect(side).toBeLessThan(0.05);
+    }
+  });
+
+  it("a hand on the heart is on the chest; pointing, the arm's out the way it points", () => {
+    const a = person(0, 0), m = new Manners(a.c, () => 0.5);
+    m.start("heart", 1.5);
+    for (let k = 0; k < 45; k++) { m.undo(); m.apply(1 / 60, 0); }
+    expect(a.at("middle_01_r").distanceTo(a.at("spine_03"))).toBeLessThan(0.24);
+    m.reset();
+    m.start("point", 2, undefined, -1.2);
+    for (let k = 0; k < 60; k++) { m.undo(); m.apply(1 / 60, 0); }
+    const s = a.at("upperarm_r"), h = a.at("hand_r");
+    expect(Math.atan2(h.x - s.x, h.z - s.z)).toBeCloseTo(-1.2, 1);
+    expect(h.distanceTo(s)).toBeGreaterThan(0.45);
+  });
+});
+
+// ---- a made-up quarter: two roads crossing at lights, a shop and a mosque ------------------------------
+
+const ROADS = [road([[-160, 0], [160, 0]], "main", 12, { lanes: 2, speed: 14, name: "Main" }), road([[0, -160], [0, 160]], "main", 12, { lanes: 2, speed: 14, name: "Cross" })];
+const LIT: Crossing[] = [{ x: 12.5, z: 0, hx: 1, hz: 0, lit: true }, { x: -12.5, z: 0, hx: 1, hz: 0, lit: true }, { x: 0, z: 12.5, hx: 0, hz: 1, lit: true }, { x: 0, z: -12.5, hx: 0, hz: 1, lit: true }];
+const DOORS: Hangout[] = [
+  { kind: "enter", what: "shop", x: 30, y: 0, z: 12, heading: 0, r: 1, room: 9 }, { kind: "enter", what: "shop", x: -34, y: 0, z: -12, heading: Math.PI, r: 1, room: 9 },
+  { kind: "enter", what: "mosque", x: -30, y: 0, z: 12, heading: 0, r: 1, room: 60 }, { kind: "enter", what: "cafe", x: 34, y: 0, z: -12, heading: Math.PI, r: 1, room: 9 },
+  { kind: "enter", what: "home", x: 60, y: 0, z: 12, heading: 0, r: 1, room: 9 }, { kind: "enter", what: "home", x: -60, y: 0, z: -12, heading: Math.PI, r: 1, room: 9 },
+  { kind: "chat", x: 24, y: 0, z: 10, heading: 0, r: 0.9, room: 3 }, { kind: "wait", x: -20, y: 0, z: -9.5, heading: 0, r: 1.5, room: 3, what: "bus" },
+];
+function quarter(people: number, seed: number, traffic: Traffic | null) {
+  const foot = new FootMap(() => 0);
+  for (const s of [1, -1]) for (const t of [1, -1]) foot.add([box(47 * s, 18 * t, 66, 12)]);
+  const paved = (x: number, z: number) => (Math.abs(z) > 6.25 && Math.abs(z) < 9.5) || (Math.abs(x) > 6.25 && Math.abs(x) < 9.5);
+  const s = street(people, { foot, traffic, paved, sense: senseOf(foot) }, seed, new THREE.Vector3(8.2, 0, 8.2), new THREE.Vector3(-3, 2.5, -4));
+  s.life.add(ROADS, DOORS.map(d => ({ ...d })), LIT);
+  return { ...s, foot };
+}
+
+describe("crossing the road", () => {
+  beforeAll(() => useModelCars(), 60_000);
+
+  it("they go with the lights, wait at the kerb, and nobody's run over; the cars wait for them too", () => {
+    const traffic = new Traffic(new THREE.Scene(), splitAtJunctions(ROADS), { max: 46, seed: 4, signals: [{ x: 0, z: 0 }] }), q = quarter(34, 5, traffic), DT = 1 / 20, L = q.life;
+    const on = new Map<Walker, boolean>(), cars = new Boxes();
+    let over = 0, against = 0, waited = 0, least = 9, held = 0, passed = 0;
+    for (let t = 0; t < 420; t += DT) {
+      traffic.obstacles.length = 0;
+      L.warn(traffic.obstacles);
+      if (traffic.obstacles.length) held++;
+      traffic.update(DT, q.me);
+      q.step(DT, 20);
+      cars.n = 0;
+      for (const c of traffic.near(0, 0, 90)) { cars.add(c.x, c.z, c.yaw, c.kind.width / 2, c.kind.length / 2, 0); if (Math.abs(c.x) < 3 && Math.abs(c.z) < 3) passed++; }
+      for (const w of q.crowd.people) {
+        if (w.away || w.ghost) { on.set(w, false); continue; }
+        const p = w.c.root.position, r = L.net.onRoad(p.x, p.z, -0.4), was = on.get(w) ?? false;
+        if (w.hold) waited += DT;
+        if (r && !was && Math.max(Math.abs(p.x), Math.abs(p.z)) < 19 && t > 5) {
+          over++;
+          // (the road they're stepping onto: the arm their way crosses)
+          const across = Math.abs(Math.cos(w.heading)) > 0.7 ? LIT.slice(0, 2) : LIT.slice(2), c = across.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b)), l = traffic.signalAt(c.x, c.z, Math.atan2(c.hx, c.hz));
+          if (l !== "red" && task(w)?.kind === "trip" && w.way!.road[w.way!.k]) against++;
+        }
+        on.set(w, !!r);
+        if (r) least = Math.min(least, cars.gap(p.x, p.z, 3));
+      }
+    }
+    traffic.dispose();
+    const what = JSON.stringify({ over, against, waited, least, held, passed, tally: L.tally });
+    expect(over, what).toBeGreaterThan(15);
+    expect(against, what).toBe(0);
+    expect(waited, what).toBeGreaterThan(20);
+    expect(least, what).toBeGreaterThan(0.15);
+    // (and the traffic isn't brought to a stand for good)
+    expect(passed, what).toBeGreaterThan(200);
+  }, 60_000);
+
+  it("a driver stops short of somebody crossing in front of them, and goes on when they're over", () => {
+    const R = [road([[-200, 0], [200, 0]], "street", 7, { speed: 13 })], traffic = new Traffic(new THREE.Scene(), R, { max: 14, seed: 2 }), me = new THREE.Vector3(0, 0, 30);
+    const s = street(1, { foot: new FootMap(() => 0), traffic: null }, 3, me, new THREE.Vector3(0, 200, 0.1)), w = s.crowd.people[0]!;
+    s.life.add(R, []);
+    for (let k = 0; k < 40; k++) s.step(0.05);
+    for (let k = 0; k < 600; k++) traffic.update(0.05, me);
+    // over and back, over and back, stepping out once the nearest car coming is 26 m off or more: a second
+    // and a half or two away, for a road that takes six to cross. It's the drivers who must see to it
+    let least = 9, crossed = 0, moving = 0, n = 0, slowed = 0;
+    for (let k = 0; k < 3000; k++) {
+      if (w.mode !== "walk" || !w.way || w.way.k >= w.way.n || Math.abs(w.c.root.position.z - w.way.endZ) < 0.8) {
+        const side = w.c.root.position.z > 0 ? -1 : 1, coming = traffic.near(0, 0, 90).filter(c => c.speed > 1).map(c => -c.x * Math.sin(c.yaw)).filter(d => d > -4);
+        if (coming.some(d => d < 26)) { traffic.obstacles.length = 0; traffic.update(0.05, me); continue; }
+        if (coming.some(d => d < 60)) slowed++;
+        s.crowd.place(w, 0, -side * 4.6, side > 0 ? 0 : Math.PI, 0);
+        w.task = { kind: "trip", until: 0, over: 1, goal: { place: null, x: 0, z: side * 4.6 } } satisfies Task;
+        (w.way ??= new Way()).clear(0, -side * 4.6).add(0, -side * 3.9).add(0, side * 3.9, 1).add(0, side * 5.2);
+        s.crowd.walk(w, 0.3);
+        crossed++;
+      }
+      traffic.obstacles.length = 0;
+      s.life.warn(traffic.obstacles);
+      traffic.update(0.05, me);
+      s.crowd.avoid.copy(me); s.crowd.update(0.05, s.camera);
+      const p = w.c.root.position, b = new Boxes();
+      for (const c of traffic.near(0, 0, 60)) { b.add(c.x, c.z, c.yaw, c.kind.width / 2, c.kind.length / 2, 0); n++; if (c.speed > 1) moving++; }
+      if (Math.abs(p.z) < 3.3) least = Math.min(least, b.gap(p.x, p.z, 4));
+    }
+    traffic.dispose();
+    expect(crossed).toBeGreaterThan(8);
+    // (with cars coming, a good many of the times)
+    expect(slowed).toBeGreaterThanOrEqual(5);
+    expect(least, `${crossed} crossings`).toBeGreaterThan(0.3);
+    expect(moving / n).toBeGreaterThan(0.05);
+  }, 60_000);
+});
+
+describe("a day in the quarter", () => {
+  /** how many go in at each sort of door in `secs` from `hour`, the game's day running at its own pace */
+  const goIns = (hour: number, secs: number, seed = 9) => {
+    const q = quarter(40, seed, null), n: Record<string, number> = {}, was = new Map<Walker, boolean>();
+    let h = hour;
+    for (let t = 0; t < secs; t += 0.05) {
+      h = (hour + t / 120) % 24;
+      q.step(0.05, h);
+      for (const w of q.crowd.people) { const k = task(w), inside = !!w.away && k?.kind === "inside"; if (inside && !was.get(w)) { const what = k.at!.what ?? "-"; n[what] = (n[what] ?? 0) + 1; } was.set(w, inside); }
+    }
+    return { n, h, q };
+  };
+
+  it("before Maghrib the mosque fills; nobody comes out till the prayer's over, and then they do, together", () => {
+    const maghrib = prayerTimes().maghrib, { n, q } = goIns(maghrib - 1.4, 1.4 * 120 + 20);
+    const p = [...(q.life as unknown as { places: Map<number, { what: string; inside: number }[]> }).places.values()].flat().find(o => o.what === "mosque")!;
+    expect(n.mosque ?? 0, JSON.stringify(n)).toBeGreaterThan(5);
+    expect(p.inside).toBeGreaterThan(2);
+    let full = p.inside;
+    // the prayer (a third of an hour: forty seconds), and a minute after
+    for (let t = 20; t < STAY * 120 - 2; t += 0.05) { q.step(0.05, maghrib + t / 120); expect(p.inside).toBeGreaterThanOrEqual(full); full = p.inside; }
+    expect(full).toBeGreaterThan(6);
+    // (the emptiest it gets: with the day this quick, people are soon setting out for Isha)
+    let least = full;
+    for (let t = STAY * 120; t < STAY * 120 + 70; t += 0.05) { q.step(0.05, maghrib + t / 120); least = Math.min(least, p.inside); }
+    expect(least).toBeLessThan(full * 0.35);
+    // and in the middle of the morning hardly anyone goes
+    expect(goIns(9, 150).n.mosque ?? 0).toBe(0);
+  }, 60_000);
+
+  it("fewer are out in the small hours, and at noon in summer; more of them in the evening", () => {
+    const out = (h: number) => { const q = quarter(40, 3, null); let n = 0; for (let k = 0; k < 900; k++) { q.step(0.05, h); if (k > 500) n += q.life.out; } return n / 399; };
+    const night = out(3.5), noon = out(13.2), evening = out(20);
+    expect(evening).toBeGreaterThan(night * 1.8);
+    expect(evening).toBeGreaterThan(noon * 1.5);
+    expect(night).toBeGreaterThan(2);
+  }, 60_000);
+
+  it("people who know each other stop face to face at a natural distance, talk, and part; those out together keep together", () => {
+    const q = quarter(40, 21, null), L = q.life, DT = 1 / 20, met = new Set<object>(), talks: { apart: number; face: number }[] = [], apartAfter: number[] = [];
+    const pairs = new Map<object, { a: Walker; b: Walker; over: number }>();
+    let beside = 0, withs = 0, far = 0;
+    for (let t = 0; t < 500; t += DT) {
+      q.step(DT, 20);
+      for (const m of L.social.meets) {
+        met.add(m);
+        pairs.set(m, { a: m.a, b: m.b, over: t });
+        if (m.phase !== "talk" || q.crowd.now - m.at < 1.5) continue;
+        const a = m.a.c.root.position, b = m.b.c.root.position, yaw = Math.atan2(b.x - a.x, b.z - a.z), off = (x: number, y: number) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
+        talks.push({ apart: Math.hypot(a.x - b.x, a.z - b.z), face: Math.max(off(m.a.heading, yaw), off(m.b.heading, yaw + Math.PI)) });
+      }
+      for (const [m, p] of pairs) if (Math.abs(t - p.over - 9) < DT / 2) { apartAfter.push(Math.hypot(p.a.c.root.position.x - p.b.c.root.position.x, p.a.c.root.position.z - p.b.c.root.position.z)); pairs.delete(m); }
+      for (const w of q.crowd.people) if (!w.away && task(w)?.kind === "with" && task(w)!.stage === "by") {
+        const lead = q.crowd.people.find(o => o.party === w.party && task(o)?.kind !== "with");
+        if (!lead || lead.away) continue;
+        const d = Math.hypot(lead.c.root.position.x - w.c.root.position.x, lead.c.root.position.z - w.c.root.position.z);
+        withs++; if (d < 2.2) beside++; if (d > 8) far++;
+      }
+    }
+    const what = `${met.size} met; ${talks.length} looks at them talking; after: ${apartAfter.map(d => d.toFixed(1))}`;
+    expect(met.size, what).toBeGreaterThan(3);
+    expect(talks.length, what).toBeGreaterThan(200);
+    talks.sort((a, b) => a.apart - b.apart);
+    expect(talks[Math.floor(talks.length * 0.02)]!.apart, what).toBeGreaterThan(0.6);
+    expect(talks[Math.floor(talks.length * 0.98)]!.apart, what).toBeLessThan(1.6);
+    expect(talks.filter(k => k.face > 0.5).length / talks.length, what).toBeLessThan(0.02);
+    // (gone their ways after)
+    expect(apartAfter.filter(d => d < 3).length, what).toBeLessThanOrEqual(apartAfter.length * 0.3);
+    expect(beside / withs).toBeGreaterThan(0.85);
+    expect(far / withs).toBeLessThan(0.02);
+  }, 60_000);
+
+  it("costs little: under half a millisecond a frame for sixty people, and next to nothing asleep", () => {
+    const q = quarter(60, 8, null);
+    for (let k = 0; k < 400; k++) q.step(1 / 30, 20);
+    const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
+    let ms = Infinity;
+    // (the best of a few goes: other things run on the machine)
+    for (let go = 0; go < 4; go++) { const t = cpu(); for (let k = 0; k < 300; k++) { q.crowd.now; q.life.update(1 / 30, q.me, q.camera, 20); } ms = Math.min(ms, (cpu() - t) / 300); }
+    console.info(`the director: ${ms.toFixed(3)} ms a frame, ${q.life.out} people out`);
+    expect(ms).toBeLessThan(0.5);
+  }, 60_000);
+});

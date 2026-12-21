@@ -223,8 +223,8 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
   const f = ring.length >= 3 ? front() : null;
   // (facing the building: the way back in along its outward normal)
   const facing = (n: P2) => Math.atan2(-n[0], -n[1]);
-  /** a way in on the street side, `t` (−0.5 … 0.5) of the front along */
-  const door = (t: number, what: What, room: number) => f && add("enter", f.m[0] - f.n[1] * t * f.len, f.m[1] + f.n[0] * t * f.len, facing(f.n), 1, room, what);
+  /** a way in on the street side, `t` (−0.5 … 0.5) of the front along: its step, just off the wall */
+  const door = (t: number, what: What, room: number) => f && add("enter", f.m[0] - f.n[1] * t * f.len + f.n[0] * STEP, f.m[1] + f.n[0] * t * f.len + f.n[1] * STEP, facing(f.n), 1, room, what);
   // (a walled lot's way in is its gate: see gateDoor)
   const walled = !!lot && (b.flags & 32) !== 0 && b.kind !== "mosque" && b.kind !== "coop";
   if (f && f.len >= 3.5 && !walled) switch (b.kind) {
@@ -287,11 +287,14 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
   }
 }
 
+/** a door's step: this far out from the wall it's in, m */
+const STEP = 0.3;
+
 /** A walled lot's way in: its gate, at (x, z), `n` the way out of the lot (a villa's people go in and out by it). */
 export function gateDoor(c: LifeCtx, b: RealBuilding, x: number, z: number, y: number, n: P2): void {
   const what: What | null = b.kind === "villa" || b.kind === "diwaniya" || b.kind === "apartment" ? "home" : b.kind === "school" ? "school" : b.kind === "hospital" ? "clinic"
     : b.kind === "commercial" || b.kind === "civic" || b.kind === "tower" || b.kind === "warehouse" || b.kind === "workshop" ? "work" : null;
-  if (what) c.spots.people.push({ kind: "enter", what, x: x + c.ox, y, z: z + c.oz, heading: Math.atan2(-n[0], -n[1]), r: 1, room: 4 });
+  if (what) c.spots.people.push({ kind: "enter", what, x: x + n[0] * STEP + c.ox, y, z: z + n[1] * STEP + c.oz, heading: Math.atan2(-n[0], -n[1]), r: 1, room: 4 });
 }
 
 /** Let go of the places that came out inside a building (a shop front against its neighbour's wall). */
@@ -308,7 +311,7 @@ export function prunePeople(c: LifeCtx, local: Local[]): void {
   }
   c.spots.people = c.spots.people.filter(h => {
     // (a way in: the step in front of it)
-    const out = h.kind === "enter" ? 1.1 : 0, x = h.x - c.ox - Math.sin(h.heading) * out, z = h.z - c.oz - Math.cos(h.heading) * out;
+    const out = h.kind === "enter" ? 0.8 : 0, x = h.x - c.ox - Math.sin(h.heading) * out, z = h.z - c.oz - Math.cos(h.heading) * out;
     return !(cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).some(r => inside(x, z, r) || distToRing(x, z, r) < 0.6);
   });
 }

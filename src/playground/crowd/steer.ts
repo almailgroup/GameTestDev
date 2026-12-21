@@ -19,12 +19,14 @@ export class Way {
   n = 0;
   /** the point being walked to */
   k = 0;
+  /** a kerb they mustn't look past yet (a point's number; Infinity: none) */
+  gate = Infinity;
   /** where it started */
   ox = 0;
   oz = 0;
 
   clear(ox: number, oz: number): this {
-    this.n = 0; this.k = 0; this.ox = ox; this.oz = oz;
+    this.n = 0; this.k = 0; this.gate = Infinity; this.ox = ox; this.oz = oz;
     return this;
   }
 
@@ -150,7 +152,7 @@ const close = new Int32Array(24);
 
 /** On along the way: past the points already reached or passed. */
 export function follow(w: Way, x: number, z: number): void {
-  while (w.k < w.n - 1) {
+  while (w.k < w.n - 1 && w.k < w.gate) {
     const ax = w.px(), az = w.pz(), bx = w.x[w.k]!, bz = w.z[w.k]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
     const t = l2 > 1e-6 ? ((x - ax) * dx + (z - az) * dz) / l2 : 1, d2 = (bx - x) ** 2 + (bz - z) ** 2;
     // (past it, or at it; or already well on towards the next)
@@ -168,10 +170,12 @@ function lookOn(w: Way, x: number, z: number, l: number): void {
   t = t < 0 ? 0 : t > len ? len : t;
   let left = l - (len - t), k = w.k;
   LROAD = w.road[k]! > 0;
+  if (k >= w.gate && left > 0) left = 0, l = len - t;
   if (left <= 0) { const u = len > 1e-3 ? (t + l) / len : 1; LX = ax + dx * u; LZ = az + dz * u; return; }
   for (k++; k < w.n; k++) {
     const px = w.x[k - 1]!, pz = w.z[k - 1]!, ex = w.x[k]! - px, ez = w.z[k]! - pz, s = Math.hypot(ex, ez);
     LROAD ||= w.road[k]! > 0;
+    if (k >= w.gate && left > s) left = s;
     if (left <= s) { const u = s > 1e-3 ? left / s : 1; LX = px + ex * u; LZ = pz + ez * u; return; }
     left -= s;
   }

@@ -398,26 +398,36 @@ export class Crowd {
   }
 
   constructor(private readonly scene: THREE.Scene, private readonly assets: CharacterAssets, private readonly world?: PhysicsWorld) {
-    this.db = matchDatabase("stand", this.moves(), assets.bodies.male.scene);
+    this.db = matchDatabase("stand", this.walks(), assets.bodies.male.scene);
   }
 
-  /** the Unreal sample's standing and moving clips, for motion matching */
+  /** the Unreal sample's standing and walking clips, for motion matching */
   private readonly db: MotionDatabase | null;
+  /** the same in the sample's Relaxed style, and its runs: each made when first wanted */
+  private dbRelaxed: MotionDatabase | null = null;
+  private dbRun: MotionDatabase | null = null;
+  private dbAsk = 0;
   /**
-   * The sample's clips to match from: not its lean and head-turn poses. Those are filed with the
-   * walks and runs, so they'd be matched too: picked from a standstill they're held, and whoever
-   * was setting off stays where they are, leaning.
+   * The sample's clips to match from, for somebody going about at a walk: standing, walking, turning.
+   * Not its lean and head-turn poses (filed with the walks and runs, they'd be matched too: picked from
+   * a standstill they're held, and whoever was setting off stays where they are, leaning), nor what
+   * nobody does in the street: getting up from a crouch, the skid out of a sprint (the nearest match
+   * now and then for somebody only slowing down, and down they'd dive), spinning right round. The runs
+   * are kept apart, for those running.
    */
-  private moves(): Map<string, THREE.AnimationClip> {
+  private walks(): Map<string, THREE.AnimationClip> { return this.kept(this.walkClips, /_Poses?_|Crouch|Sprint|_Run_|_Spin_/); }
+  private runs(): Map<string, THREE.AnimationClip> { return this.kept(this.runClips, /_Poses?_|Crouch|Sprint|_Spin_/); }
+  private kept(out: Map<string, THREE.AnimationClip>, not: RegExp): Map<string, THREE.AnimationClip> {
     const all = this.assets.clips;
-    if (this.movesOf !== all.size) {
-      this.movesOf = all.size;
-      for (const [name, clip] of all) if (!/_Poses?_/.test(name)) this.moveClips.set(name, clip);
+    if (this.keptOf.get(out) !== all.size) {
+      this.keptOf.set(out, all.size);
+      for (const [name, clip] of all) if (!not.test(name)) out.set(name, clip);
     }
-    return this.moveClips;
+    return out;
   }
-  private readonly moveClips = new Map<string, THREE.AnimationClip>();
-  private movesOf = -1;
+  private readonly walkClips = new Map<string, THREE.AnimationClip>();
+  private readonly runClips = new Map<string, THREE.AnimationClip>();
+  private readonly keptOf = new Map<object, number>();
   private readonly step: RootStep = { dx: 0, dz: 0, dyaw: 0 };
   /** within this far of the camera people move by motion matching (everyone, however far) */
   static matchNear = Infinity;
@@ -438,15 +448,20 @@ export class Crowd {
     const c = w.c, p = c.root.position, s = c.scale;
     // about two in five people walk in the Relaxed style, once its clips have loaded in the background
     if (!w.relaxedReady && ((Math.imul(w.seed | 0, 2654435761) >>> 0) % 5) < 2) {
-      const relaxed = matchDatabase("stand", this.moves(), this.assets.bodies.male.scene, "Relaxed");
-      if (relaxed) { w.mm = Object.assign(new MotionMatcher(relaxed), { tuning: { ...MATCH, searchEvery: 0.15 } }); w.matching = false; w.relaxedReady = true; }
+      // (looked for now and then till they're in)
+      if (!this.dbRelaxed && this.time > this.dbAsk) { this.dbAsk = this.time + 1; this.dbRelaxed = matchDatabase("stand", this.walks(), this.assets.bodies.male.scene, "Relaxed"); }
+      if (this.dbRelaxed) w.relaxedReady = true;
     }
     const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
+    // (at a run, from the runs: from half way between a walk and one)
+    const fast = Math.hypot(vx, vz) > 2.1 * s || (w.v > 2.1 * s && Math.hypot(vx, vz) > 0.3);
+    const from = fast ? (this.dbRun ??= matchDatabase("stand", this.runs(), this.assets.bodies.male.scene)) : w.relaxedReady ? this.dbRelaxed : this.db;
+    if (from && mm.db !== from) mm.use(from);
     if (!w.matching) {
-      // (each starts at their own point of the stride)
       const vx0 = Math.sin(w.heading) * w.v, vz0 = Math.cos(w.heading) * w.v;
       const start = w.v < 0.5 * s ? undefined : w.v < 2.8 * s ? UNREAL.Walk_Loop : UNREAL.Jog_Fwd_Loop;
-      mm.reset(p.x, p.z, w.heading, vx0, vz0, start);
+      // (each at a point of the stride of their own: no two who set off together march in step)
+      mm.reset(p.x, p.z, w.heading, vx0, vz0, start, start ? ((w.seed >>> 3) % 97) / 97 * 4 : 0);
       w.matching = true;
     }
     // How fast they go is how long a step and how quick: both a little more or less than the clip's own
@@ -456,7 +471,7 @@ export class Crowd {
     const asked = Math.hypot(vx, vz) / s, running = asked > 2.1;
     let wantK = w.strideK ?? STRIDE.walk, wantB = 1;
     if (asked >= 0.05) {
-      const native = running ? GAIT.run : w.relaxedReady ? GAIT.Relaxed : GAIT.Neutral, q = running ? asked / (GAIT.run * STRIDE.run) : asked / AMBLE;
+      const native = running ? GAIT.run : w.relaxedReady && !fast ? GAIT.Relaxed : GAIT.Neutral, q = running ? asked / (GAIT.run * STRIDE.run) : asked / AMBLE;
       wantB = THREE.MathUtils.clamp(q ** 0.45, 0.8, 1.16);
       const mate = w.beside;
       if (mate && !running && mate.v > 0.4 && mate.beat) {
@@ -1026,7 +1041,7 @@ export class Crowd {
 
   /** Out of a wall, a parked car: a little at a time, towards the open. */
   private keepOut(w: Walker, led: Director, dt: number): void {
-    const p = w.c.root.position, f = led.footing, R = 0.2, most = 1.5 * dt;
+    const p = w.c.root.position, f = led.footing, R = 0.2, most = 1.8 * dt;
     const g = f.gap(p.x, p.z);
     if (g < R) {
       const e = 0.3, dx = f.gap(p.x + e, p.z) - f.gap(p.x - e, p.z), dz = f.gap(p.x, p.z + e) - f.gap(p.x, p.z - e), l = Math.hypot(dx, dz);
@@ -1136,16 +1151,20 @@ export class Crowd {
         // (not from far off, and not onto you, if that's where you're standing)
         if (w.post && !w.watch && Math.hypot(w.post.x - this.avoid.x, w.post.y - this.avoid.z) > 1.2) {
           const dx = w.post.x - p.x, dz = w.post.y - p.z, d = Math.hypot(dx, dz);
-          if (d < 1.5 && d > (w.stepping ? 0.08 : w.slack ?? 0.3)) { const sp = Math.min(0.8, 0.3 + d); vx = dx / d * sp; vz = dz / d * sp; }
+          if (d < 1.5 && d > (w.stepping ? 0.05 : w.slack ?? 0.3)) {
+            // (a pace or two off: walked; less, shuffled over, still facing as they are, the feet stepping after)
+            if (d > 0.55) { const sp = Math.min(0.8, 0.3 + d); vx = dx / d * sp; vz = dz / d * sp; }
+            else { const go = Math.min(d, 0.34 * dt); p.x += dx / d * go; p.z += dz / d * go; w.stepping = true; }
+          } else w.stepping = false;
         }
-        w.stepping = vx !== 0 || vz !== 0;
+        if (vx || vz) w.stepping = true;
         if ((w.fidgetUntil ?? 0) > this.time) {
           // in the middle of an idle break
         } else if (this.matchesIdle(w, cam)) {
           this.matchMove(w, vx, vz, face, dt);
           // now and then (loiterers often) a fidget, a stretch or a look round: the sample's idle breaks
           const often = w.fidget ?? (w.persona.kind === "loiterer" ? 1 / 6 : 1 / 20);
-          const brk = !w.watch && !w.stepping && Math.random() < dt * often ? this.idleBreak(w) : null;
+          const brk = !w.watch && !w.stepping && !w.eyes && Math.random() < dt * often ? this.idleBreak(w) : null;
           if (brk) {
             w.c.play(brk, 0.4);
             w.matching = false;
@@ -1263,6 +1282,8 @@ export class Crowd {
           const st = (w.stride ??= { k: 1, shift: 0, dx: 0, dz: 1 });
           st.k = w.matching ? w.strideK ?? 1 : 1;
           st.shift = st.k < 0.999 ? Math.min(STRIDE.shift * w.v, STRIDE.maxShift * w.c.scale) : 0;
+          // (and the knees no more bent for the shorter step)
+          st.rise = st.k < 0.999 && w.v > 0.25 && w.v < 2.2 * w.c.scale ? 0.15 * w.c.scale : 0;
           st.dx = Math.sin(w.heading);
           st.dz = Math.cos(w.heading);
           const at = w.c.root.position;
@@ -1344,7 +1365,7 @@ export class Crowd {
    * so it reads as a sidestep, and the feet step to follow.
    */
   private separate(dt: number): void {
-    const people = this.people, most = 1.2 * dt, a0 = this.avoid;
+    const people = this.people, most = 1.2 * dt, a0 = this.avoid, led = this.led;
     for (let i = 0; i < people.length; i++) {
       const a = people[i]!;
       if (a.away || a.active || a.mode === "physical" || a.ghost) continue;
@@ -1365,12 +1386,15 @@ export class Crowd {
         const shove = Math.min(want - d, most), sa = (shove * ma) / (ma + mb), sb = (shove * mb) / (ma + mb);
         pa.x -= nx * sa; pa.z -= nz * sa;
         pb.x += nx * sb; pb.z += nz * sb;
+        // (not into a wall, or a parked car)
+        if (led) { if (sa) this.keepOut(a, led, dt); if (sb) this.keepOut(b, led, dt); }
       }
       // and out of your way
       const dx = pa.x - a0.x, dz = pa.z - a0.z, want = ra + 0.3, d2 = dx * dx + dz * dz;
       if (ma && d2 < want * want && d2 > 1e-8) {
         const d = Math.sqrt(d2), sh = Math.min(want - d, most);
         pa.x += (dx / d) * sh; pa.z += (dz / d) * sh;
+        if (led) this.keepOut(a, led, dt);
       }
     }
   }
