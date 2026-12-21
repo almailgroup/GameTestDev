@@ -16,6 +16,7 @@
  * `suppression`), so the hand-built piece stands there in their place.
  */
 import { toWorld, TILE } from "./geo";
+import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
 
 export type P2 = [number, number];
 
@@ -50,6 +51,8 @@ export interface SiteDef {
   listed?: boolean;
   /** its own ground isn't flat enough to stand on as it is: the lowest of its footprint (default: the middle's) */
   low?: boolean;
+  /** drawn over the ground as it is, the town left standing on it (no buildings left out, the streets crossing it): the Sea City's canals */
+  overlay?: boolean;
   /** a seed for the builder's randomness */
   seed?: number;
   kind: SiteKind;
@@ -71,8 +74,6 @@ const S6 = 1 / 0.6;
  * places.shaheedPark takes it).
  */
 export const SHAHEED_STRIP: [number, number, number][] = [[-500, -64, 60], [-480, -71, 130], [-440, -81, 146], [-400, -91, 140], [-360, -101, 133], [-320, -111, 126], [-280, -118, 120], [-240, -126, 113], [-200, -134, 107], [-160, -141, 100], [-120, -149, 93], [-80, -149, 87], [-40, -149, 81], [0, -149, 79], [40, -149, 77], [80, -149, 74], [120, -149, 72], [160, -143, 70], [200, -137, 77], [240, -131, 86], [280, -123, 95], [320, -111, 104], [360, -98, 114], [400, -84, 123], [440, -69, 132], [480, -47, 108], [510, -25, 50]];
-/** Green Island's shore, from its middle on each of 36 bearings (from +z towards +x), real metres (OpenStreetMap's outline, way 169995829, its lagoon's mouth closed over) */
-export const GREEN_EDGE = [218, 224, 230, 235, 241, 236, 228, 220, 212, 205, 199, 194, 190, 188, 188, 190, 194, 198, 221, 234, 226, 220, 215, 210, 205, 201, 200, 196, 195, 195, 195, 199, 203, 205, 209, 213];
 const stripPoly = (s: readonly (readonly [number, number, number])[]): P2[] => [...s.map(([z, a]) => [a, z] as P2), ...s.slice().reverse().map(([z, , b]) => [b, z] as P2)];
 /** a tower of the skyline (kit/lib/skyline, at six tenths), set square to the compass, on its plaza */
 const tower = (id: string, name: string, lat: number, lon: number, height: number, foot: number, fd = foot, oz = 0, rot = 0): SiteDef =>
@@ -91,7 +92,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], kind: "landmark" },
   { id: "seif", name: "Seif Palace", lat: 29.37855, lon: 47.97043, rot: 131, height: 32, build: "seif", scale: S6, w: 44, d: 26, foot: [76, 46], kind: "landmark" },
   { id: "assembly", name: "National Assembly", lat: 29.36993, lon: 47.96363, rot: 234.3, height: 30, build: "assembly", scale: S6, w: 120, d: 80, foot: [204, 136], kind: "landmark" },
-  { id: "souq", name: "Souq Al-Mubarakiya", lat: 29.3745, lon: 47.97347, rot: 11.2, height: 8, build: "souq", scale: 1, w: 130, d: 70, foot: [132, 72], kind: "heritage" },
+  { id: "souq", name: "Souq Al-Mubarakiya", lat: 29.374516, lon: 47.973475, rot: 12.1, height: 8, build: "souq", scale: 1, w: 240, d: 113, foot: [242, 114, 0, 1.3], kind: "heritage" },
   { id: "sharq", name: "Souq Sharq", lat: 29.38953, lon: 47.98087, rot: 37, height: 18, build: "sharq", scale: S6, w: 100, d: 44, foot: [170, 76], kind: "landmark" },
   // ---- the skyline: the towers of Sharq, Mirqab and Qibla (kit/lib/skyline) -------------------------
   tower("nbk", "NBK Tower", 29.37788, 47.99187, 300, 36),
@@ -108,12 +109,12 @@ export const SITE_DEFS: SiteDef[] = [
   tower("panasonic", "Panasonic Tower", 29.36241, 47.96407, 167, 26),
   { id: "jacc", name: "Sheikh Jaber Al-Ahmad Cultural Centre", lat: 29.36072, lon: 47.95681, rot: 0, height: 30, build: "jacc", scale: S6, w: 90, d: 50, foot: [150, 84], kind: "landmark" },
   // ---- the heritage on the Gulf Road (kit/lib/heritage) ---------------------------------------------
-  { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: S6, w: 72, d: 58, foot: [120, 97], kind: "heritage" },
+  { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: 1, foot: [172, 168, -22, -20], kind: "heritage" },
   { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: S6, w: 22, d: 20, foot: [37, 33], kind: "heritage" },
   { id: "fishmarket", name: "Sharq fish market", lat: 29.38665, lon: 47.979, rot: 123, height: 10, build: "fishmarket", scale: S6, w: 50, d: 24, foot: [84, 40], kind: "heritage" },
   // ---- the parks and the places (kit/lib/places) --------------------------------------------------
   { id: "shaheed", name: "Al Shaheed Park", lat: 29.36076, lon: 47.98048, rot: 97.7, height: 12, build: "shaheed", scale: 1, foot: [300, 1010], poly: stripPoly(SHAHEED_STRIP), spot: [-60, -470], kind: "park" },
-  { id: "green", name: "Green Island", lat: 29.36494, lon: 48.02759, rot: 0, height: 35, build: "green", scale: 1, foot: [470, 470], poly: GREEN_EDGE.map((d, i) => [Math.sin(i / GREEN_EDGE.length * Math.PI * 2) * d, Math.cos(i / GREEN_EDGE.length * Math.PI * 2) * d] as P2).reverse(), kind: "park" },
+  { id: "green", name: "Green Island", lat: 29.36494, lon: 48.02759, rot: 0, height: 35, build: "green", scale: 1, foot: [456, 458, 30, -8], poly: GREEN_HULL, spot: [-215, 60], kind: "park" },
   { id: "ascc", name: "Sheikh Abdullah Al Salem Cultural Centre", lat: 29.34361, lon: 48.04061, rot: 60, height: 40, build: "ascc", scale: 1.6, w: 150, d: 88, foot: [240, 141], kind: "landmark" },
   { id: "science", name: "The Scientific Center", lat: 29.34956, lon: 48.08902, rot: -163.9, height: 30, build: "science", scale: 1.6, w: 104, d: 46, foot: [166, 74], kind: "landmark" },
   { id: "ferry-salmiya", name: "Ferry to Failaka (Ras Salmiya)", lat: 29.3511, lon: 48.0957, rot: 15, height: 10, build: "ferrySalmiya", scale: 1, foot: [26, 20], pier: 64, spot: [0, 14], kind: "coast" },
@@ -121,7 +122,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "sadaqa", name: "Al-Sadaqua Walsalam Stadium", lat: 29.32902, lon: 47.98767, rot: 109, height: 22, build: "stadiumClub", scale: 1.3, foot: [200, 158], kind: "sport" },
   { id: "watertowers", name: "Kuwait Water Towers", lat: 29.32955, lon: 47.98465, rot: 16, height: 62, build: "waterTowers", scale: S6, foot: [180, 160], kind: "landmark" },
   { id: "tareq", name: "Tareq Rajab Museum", lat: 29.31696, lon: 48.04723, rot: 115.2, height: 10, build: "tareq", scale: 1, w: 30, d: 36, foot: [30, 36], kind: "heritage" },
-  { id: "shaab", name: "Al-Sha'ab Sea Club", lat: 29.3603, lon: 48.01431, rot: 180, height: 8, build: "seaClubShaab", scale: 1, foot: [60, 36], kind: "coast" },
+  { id: "shaab", name: "Al-Sha'ab Sea Club", lat: 29.34306, lon: 48.04966, rot: -31, height: 8, build: "seaClubShaab", scale: 1, foot: [60, 36], kind: "coast" },
   // ---- out in the country (kit/lib/heritage) --------------------------------------------------------
   { id: "redfort", name: "Red Fort (Jahra)", lat: 29.34813, lon: 47.6798, rot: 219.2, height: 10, build: "redFort", scale: 1, foot: [74, 94], kind: "heritage" },
   { id: "reserve", name: "Jahra Pools Reserve", lat: 29.3632, lon: 47.6959, rot: 0, height: 8, build: "reserve", scale: 1, foot: [150, 110], kind: "park" },
@@ -129,7 +130,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "boulevard", name: "Boulevard Park (Salmiya)", lat: 29.33188, lon: 48.07372, rot: 60, height: 12, build: "boulevard", scale: 1.4, foot: [252, 182], kind: "park" },
   { id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, rot: 88.6, height: 10, build: "murouj", scale: 1.4, foot: [168, 112], kind: "park" },
   { id: "golf", name: "Sahara Golf", lat: 29.2575, lon: 48.0296, rot: 0, height: 8, build: "golf", scale: 1, foot: [200, 120], kind: "park" },
-  { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: 0, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
+  { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: -70, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
   { id: "kout", name: "Al Kout waterfront (Fahaheel)", lat: 29.07798, lon: 48.13927, rot: 27, height: 20, build: "kout", scale: 1.4, foot: [196, 101], kind: "coast" },
   { id: "fahaheel-fish", name: "Fahaheel fish market", lat: 29.0812, lon: 48.1422, rot: 27, height: 10, build: "fishFahaheel", scale: 1, foot: [60, 26], kind: "coast" },
   { id: "exhibition", name: "Ahmad Al-Jaber Oil & Gas Exhibition", lat: 29.07818, lon: 48.0858, rot: 0, height: 30, build: "exhibition", scale: 1, foot: [84, 64], kind: "heritage" },
@@ -215,7 +216,7 @@ export function resolve(d: SiteDef): Site {
 
 /** every site (the border posts too, given the overview's roads and the borders) */
 export function allSites(roads: readonly { cls: string; name?: string; pts: P2[] }[] = [], borders: readonly P2[][] = []): Site[] {
-  return [...SITE_DEFS, ...outskirts(), ...borderSites(roads, borders)].map(resolve);
+  return [...SITE_DEFS, ...EXTRA_SITE_DEFS, ...outskirts(), ...borderSites(roads, borders)].map(resolve);
 }
 
 /** a point of a site's own frame (real metres), in the world */
@@ -282,7 +283,7 @@ export function suppression(sites: readonly Site[], i: number, j: number): Float
   // (a tile's buildings reach a little past its edges: a site just over the edge may stand on one of them)
   const M = 250, x0 = i * TILE - M, z0 = j * TILE - M, T = TILE + 2 * M, polys: P2[][] = [];
   for (const s of sites) {
-    if (s.kind === "border") continue;
+    if (s.kind === "border" || s.overlay) continue;
     const p = footprint(s, CLEAR_GROW);
     if (p.every(q => q[0] < x0) || p.every(q => q[0] > x0 + T) || p.every(q => q[1] < z0) || p.every(q => q[1] > z0 + T)) continue;
     polys.push(p);
