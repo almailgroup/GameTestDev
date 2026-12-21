@@ -10,6 +10,7 @@
  */
 import * as THREE from "three";
 import { loadCharacters } from "../../engine/character/assets";
+import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import { fromSeed, newSeed, type BodyParams } from "../../engine/character/params";
 import { FollowCamera } from "../../engine/core/FollowCamera";
@@ -249,6 +250,7 @@ export async function startReal(s: Shared): Promise<void> {
   const crowd = new Crowd(scene, assets, world);
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
+  crowd.whereAt = peopleAt(rw, sites);
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic,

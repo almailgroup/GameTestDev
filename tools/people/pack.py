@@ -1,0 +1,300 @@
+"""Puts every finished piece into the files the game loads:
+
+  people.bin       every mesh (desktop): positions, shading, weights and moves as small integers,
+                   compressed with meshoptimizer; three index lists a piece (near, middle, far)
+  people-lite.bin  the same without the near lists and the points only they use (phones)
+  colour, normal, mask .webp, and the same at half size for phones
+
+The layout of the .bin files is written out in src/engine/character/people/kit.ts, which reads them.
+"""
+import copy
+import json
+import os
+import struct
+import numpy as np
+import meshoptimizer as mo
+from PIL import Image
+
+import bake
+import faces
+import outfits
+import parts
+
+ATLAS = (4096, 2048)
+VERSION = 1
+
+
+def stream(out, a, stride):
+    """append an array of points' data, compressed; returns [offset, bytes]"""
+    a = np.ascontiguousarray(a)
+    raw = a.view(np.uint8).reshape(len(a), -1)
+    if raw.shape[1] < stride:
+        raw = np.concatenate([raw, np.zeros((len(raw), stride - raw.shape[1]), np.uint8)], 1)
+    b = mo.encode_vertex_buffer(np.ascontiguousarray(raw), len(raw), stride)
+    b = bytes(b)
+    at = len(out)
+    out += b
+    while len(out) % 4:
+        out.append(0)
+    return [at, len(b)]
+
+
+def indices(out, tris, n):
+    t = np.ascontiguousarray(tris.astype(np.uint32)).ravel()
+    b = bytes(mo.encode_index_buffer(t, len(t), n))
+    at = len(out)
+    out += b
+    while len(out) % 4:
+        out.append(0)
+    return [at, len(b), int(len(t))]
+
+
+def order(P):
+    """points and triangles in the order the graphics card likes, far level's points first"""
+    n = len(P.p)
+    level = np.full(n, 9)
+    for k in range(len(P.lods) - 1, -1, -1):
+        level[np.unique(P.lods[k])] = np.minimum(level[np.unique(P.lods[k])], len(P.lods) - 1 - k)
+    o = np.argsort(level, kind="stable")
+    m = np.empty(n, int)
+    m[o] = np.arange(n)
+    return o, [m[l] for l in P.lods]
+
+
+def take(P, o, lods):
+    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src"):
+        v = getattr(P, k)
+        if v is not None:
+            setattr(P, k, v[o])
+    P.moves = {k: v[o] for k, v in P.moves.items()}
+    for k in ("covered", "paint"):
+        v = getattr(P, k, None)
+        if v is not None:
+            setattr(P, k, v[o])
+    if getattr(P, "faces12", None):
+        P.faces12 = [v[o] for v in P.faces12]
+    if P.bind is not None:
+        P.bind = (P.bind[0][o], P.bind[1][o])
+    P.lods = lods
+
+
+def moves8(d):
+    """small moves as bytes, with the metres one step stands for"""
+    s = max(1e-6, float(np.abs(d).max())) / 127
+    return np.round(d / s).astype(np.int8), s
+
+
+# the far level, thinner still, where a dress is made of many pieces (triangles)
+FAR = {"hair_a": 230, "hair_b": 230, "hair_c": 230, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 120, "sareeSkirt_f": 200,
+       "vest_m": 150, "agal": 84, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 480, "cap_m": 130, "tshirt_f": 220}
+
+
+# and the near level, where one piece needn't be as fine as it was made
+NEAR = {"hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "hair_a": 2100, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1200, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
+        "kameez_f": 3600, "dupatta_f": 1500, "saree_f": 1600, "sareeSkirt_f": 1900, "tshirt_f": 2000}
+MIDDLE = {"shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 600, "sareeSkirt_f": 680, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
+
+
+def thinner(P, k, target):
+    idx = parts.simplify(P.pose, P.lods[k], P.shade(P.tris), target, 1.0, None, (0.2, 0.2, 0.2))
+    if k and len(idx) > target * 1.2:
+        idx = parts.simplify(P.pose, idx, P.shade(P.tris), target, 0.5, None, (0.2, 0.2, 0.2), prune=True)
+    P.lods = [idx if i == k else l for i, l in enumerate(P.lods)]
+
+
+def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
+    out = bytearray()
+    head = []
+    skins = {}
+    near = {s: None for s in "mf"}
+    for name in names:
+        P = copy.copy(made[name].part)
+        if name.startswith("skin_"):
+            near[P.sex] = copy.copy(P)
+            near[P.sex].lods = P.lods[levels[0]:]
+        elif getattr(P, "bound", False):
+            P = parts.bind_to(P, near[P.sex])
+        if name in FAR:
+            thinner(P, 2, FAR[name])
+        if name in NEAR:
+            thinner(P, 0, NEAR[name])
+        if name in MIDDLE:
+            thinner(P, 1, MIDDLE[name])
+        P.lods = P.lods[levels[0]: levels[1]]
+        used = np.unique(np.concatenate([l.ravel() for l in P.lods]))
+        remap = np.full(len(P.p), -1)
+        remap[used] = np.arange(len(used))
+        P.lods = [remap[l] for l in P.lods]
+        lods = P.lods
+        take(P, used, lods)
+        o, lods = order(P)
+        take(P, o, lods)
+        if name.startswith("skin_"):
+            back = np.full(len(remap), -1)
+            m2 = np.empty(len(o), int)
+            m2[o] = np.arange(len(o))
+            back[used] = m2
+            skins[P.sex] = back
+        n = len(P.p)
+        rect = atlas.rect(made[name].tile)
+        face = np.zeros(n, bool)
+        uv = P.uv * rect[2:] + rect[:2]
+        if name.startswith("skin_"):
+            face = (P.flags & 2) > 0
+            r0 = atlas.rect(f"face_{P.sex}0")
+            uv[face] = P.uv[face] * r0[2:] + r0[:2]
+        lo, hi = P.p.min(0), P.p.max(0)
+        q = np.round((P.p - lo) / np.maximum(1e-9, hi - lo) * 65535).astype(np.uint16)
+        ix, wt = parts.top4(P.W)
+        nn = np.round(P.n * 127).astype(np.int8)
+        rec = dict(name=name, sex=P.sex, n=n, lo=[round(float(x), 6) for x in lo], size=[round(float(x), 6) for x in hi - lo])
+        if name in outfits.MADE_FROM:
+            rec["by"] = outfits.MADE_FROM[name]
+        rec["pos"] = stream(out, q, 8)
+        rec["nrm"] = stream(out, np.concatenate([nn, P.slot[:, None].astype(np.int8)], 1), 4)
+        rec["uv"] = stream(out, np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 4)
+        rec["bone"] = stream(out, ix, 4)
+        rec["wgt"] = stream(out, wt, 4)
+        if P.flags.any():
+            rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
+        if P.moves:
+            rec["moves"] = {}
+            for k in ("heavy", "thin", "muscle"):
+                b, s = moves8(P.moves[k])
+                rec["moves"][k] = [round(s, 9), *stream(out, b, 4)]
+        if getattr(P, "faces12", None):
+            rec["faces"] = []
+            # only the points that move
+            for d in P.faces12:
+                b, s = moves8(d)
+                rec["faces"].append([round(s, 9), *stream(out, b, 4)])
+        if getattr(P, "paint", None) is not None:
+            rec["paint"] = stream(out, np.round(np.clip(P.paint, 0, 1) * 255).astype(np.uint8), 4)
+        if P.bind is not None:
+            ids = skins[P.sex][P.bind[0]]
+            assert (ids >= 0).all(), name
+            w3 = np.round(P.bind[1] * 255).astype(np.uint8)
+            rec["bind"] = stream(out, np.concatenate([ids.astype(np.uint16), np.zeros((n, 1), np.uint16)], 1), 8)
+            rec["bindw"] = stream(out, w3, 4)
+        if getattr(P, "covered", None) is not None:
+            rec["cover"] = stream(out, P.covered.astype(np.uint32)[:, None], 4)
+        rec["lods"] = [indices(out, l, n) for l in P.lods]
+        head.append(rec)
+        say("   ", name, n, "points,", [int(l[2] / 3) for l in rec["lods"]], "triangles")
+    return head, out
+
+
+# what each garment hides, as bits: those that hide something
+def covers(w, made, say):
+    """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "glasses", "shades", "agal"))]
+    bits = {}
+    for s in "mf":
+        for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
+            assert i < 31, "too many garments for 31 bits"
+            bits[n] = i
+    # what lies over what: a piece hides only what is below it
+    layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
+                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 6 if n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3)
+    under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and layer(n) < 5), key=layer) for s in "mf"}
+    # (pairs nobody wears together, which needn't be worked out: everything else is)
+    never = {(a, b) for a in outer for b in ("dishdasha", "dress_f", "kameez_m") if a != b and not a.startswith("shalwar")}
+    long = ("dishdasha", "abaya", "abaya_open", "dress_f", "saree", "kameez_m", "kameez_f")
+    for s in "mf":
+        trees = {n: parts.tree(made[n].part.pose, made[n].part.lods[0]) for n in bits if made[n].part.sex == s}
+        for inner in under[s]:
+            if inner not in made:
+                continue
+            P = made[inner].part
+            n = P.shade(P.tris)
+            # each place once
+            _, one, back = np.unique(P.place, return_index=True, return_inverse=True)
+            q, d = P.pose[one], n[one]
+            out = np.zeros(len(one), np.uint32)
+            a, b = back.ravel()[P.tris[:, [0, 1, 2]]], back.ravel()[P.tris[:, [1, 2, 0]]]
+            for g, t in trees.items():
+                if layer(g) <= layer(inner) or (inner, g) in never:
+                    continue
+                # (from a little inside: tight clothes dip under the skin here and there)
+                deep = 0.018 if inner.startswith("skin") else 0.028
+                reach = deep + (0.30 if g in long else 0.07)
+                hit = np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, d)])
+                if g in long:
+                    # shins stay: the hem swings up off them
+                    hit &= ~((q[:, 1] < 0.30) & (w.figs[s].leg[P.src[one]] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
+                def ring(x, join):
+                    y = x.copy()
+                    for i in range(3):
+                        join.at(y, a[:, i], x[b[:, i]])
+                        join.at(y, b[:, i], x[a[:, i]])
+                    return y
+
+                # a stray point missed here and there is hidden with those round it; and then only where
+                # the neighbours are hidden too: a cuff's edge needs an arm under it
+                for join in [np.logical_or] * 2 + [np.logical_and] * (2 + (2 if inner.startswith("skin") else 1)):
+                    hit = ring(hit, join)
+                out |= hit.astype(np.uint32) << np.uint32(bits[g])
+            P.covered = out[back.ravel()]
+        say("  hidden under clothes:", s, len(trees), "garments")
+    return bits
+
+
+def write(w, made, folder, say):
+    os.makedirs(folder, exist_ok=True)
+    bits = covers(w, made, say)
+    # the pictures
+    A = bake.Atlas(*ATLAS)
+    sizes, src = {}, {}
+    for name, m in made.items():
+        if m.tile not in sizes:
+            sizes[m.tile if not name.startswith("skin_") else name] = m.size
+        if name.startswith("skin_"):
+            m.tile = name
+            for i, c in enumerate(m.extra["faces"]):
+                sizes[f"face_{m.part.sex}{i}"] = c.shape[1::-1]
+            sizes[f"masks_{m.part.sex}"] = m.extra["masks"].shape[1::-1]
+            sizes[f"second_{m.part.sex}"] = m.extra["second"].shape[1::-1]
+    shrunk = A.fit(sizes, {n for n in sizes if n.startswith(("face_", "masks_", "second_", "eyes", "skin_"))})
+    say(f"the pictures fit, cloth at {shrunk:.0%}")
+    done = set()
+    for name, m in made.items():
+        if name.startswith("skin_"):
+            s = m.part.sex
+            for i, c in enumerate(m.extra["faces"]):
+                A.put(f"face_{s}{i}", c, m.extra["face_normal"], np.zeros(c.shape[:2]))
+            A.put(f"masks_{s}", bake.srgb(m.extra["masks"]), np.full(m.extra["masks"].shape[:2] + (2,), 0.5))
+            A.put(f"second_{s}", bake.srgb(m.extra["second"]), np.full(m.extra["masks"].shape[:2] + (2,), 0.5))
+        if m.tile in done:
+            continue
+        done.add(m.tile)
+        A.put(m.tile, m.colour, m.normal, m.mask)
+    pics = {
+        "colour": np.clip(A.colour, 0, 1),
+        "normal": np.concatenate([np.clip(A.normal, 0, 1), np.ones(A.normal.shape[:2] + (1,), np.float32)], -1),
+        "mask": np.repeat(np.clip(A.mask, 0, 1)[..., None], 3, -1),
+    }
+    q = {"colour": (90, 84), "normal": (94, 88), "mask": (88, 82)}
+    for k, a in pics.items():
+        im = Image.fromarray((a * 255 + 0.5).astype(np.uint8))
+        im.save(os.path.join(folder, f"{k}.webp"), quality=q[k][0], method=6)
+        im.resize((ATLAS[0] // 2, ATLAS[1] // 2), Image.BOX).save(os.path.join(folder, f"{k}-half.webp"), quality=q[k][1], method=6)
+        im.save(os.path.join(w.cache, f"{k}.png"))
+    # the meshes: the skins first (others are tied to them)
+    names = sorted(made, key=lambda n: (not n.startswith("skin_"), n))
+    skel = {}
+    for s, fig in w.figs.items():
+        sk = fig.skel
+        skel[s] = dict(height=round(fig.height, 4), p=[[round(float(x), 5) for x in r] for r in sk.p])
+    common = dict(
+        version=VERSION, bones=w.figs["m"].skel.names, skeletons=skel,
+        tiles={n: [round(float(x), 6) for x in A.rect(n)] for n in A.tiles if n.startswith(("face_", "masks_", "second_"))},
+        ways=[f[0] for f in faces.FACES], neutral=bake.NEUTRAL, covers=bits)
+    for file, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
+        head, body = mesh_file(made, names, A, sizes, None, skel, levels, say)
+        h = json.dumps(dict(common, parts=head), separators=(",", ":")).encode()
+        while (len(h) + 12) % 4:
+            h += b" "
+        with open(os.path.join(folder, file), "wb") as o:
+            o.write(b"N9PP" + struct.pack("<II", VERSION, len(h)) + h + bytes(body))
+    for n in sorted(os.listdir(folder)):
+        say(f"  {n}: {os.path.getsize(os.path.join(folder, n)) / 1e6:.2f} MB")

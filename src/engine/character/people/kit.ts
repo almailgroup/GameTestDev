@@ -1,0 +1,193 @@
+import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { fetchRetry } from "../../../world/real/fetchRetry";
+
+/**
+ * The people kit: every piece people are made of (bodies with faces and hands, clothes, headwear,
+ * hair, shoes), made by tools/people/build.py. Read here; put together into a person by build.ts.
+ *
+ *   "N9PP" | u32 version | u32 header bytes | header JSON (padded to 4) | data
+ *
+ * Each piece's streams are meshoptimizer vertex buffers ([offset, bytes] into the data): positions as
+ * 16-bit shares of the piece's box, normals and moves as bytes (a move's step in metres comes with it).
+ * They're unpacked when a piece is first worn, so loading doesn't stall.
+ */
+
+export type Sexed = "m" | "f";
+type Span = [number, number];
+/** how a piece's points move: metres a step, then where the bytes are */
+type Moves = [number, number, number];
+
+interface PieceHeader {
+  name: string;
+  sex: Sexed | "*";
+  /** whose work it's made from (CREDITS.md); none: made for this game */
+  by?: string;
+  /** how many points */
+  n: number;
+  lo: [number, number, number];
+  size: [number, number, number];
+  pos: Span;
+  /** x, y, z and the slot (what colours it) */
+  nrm: Span;
+  uv: Span;
+  bone: Span;
+  wgt: Span;
+  flag?: Span;
+  moves?: Record<"heavy" | "thin" | "muscle", Moves>;
+  /** one per way a face can differ */
+  faces?: Moves[];
+  /** how much hair grows at each point: the scalp, the beard, the moustache */
+  paint?: Span;
+  /** tied to the skin: three of its points and how much of each */
+  bind?: Span;
+  bindw?: Span;
+  /** which garments hide each point (one bit each) */
+  cover?: Span;
+  /** triangles for near, middle and far: offset, bytes, how many corners */
+  lods: [number, number, number][];
+}
+
+interface Header {
+  version: number;
+  bones: string[];
+  skeletons: Record<Sexed, { height: number; p: [number, number, number][] }>;
+  tiles: Record<string, [number, number, number, number]>;
+  ways: string[];
+  /** dyed cloth, skin and hair are stored as this share of their colour */
+  neutral: number;
+  /** the garments' bits in `cover` */
+  covers?: Record<string, number>;
+  parts: PieceHeader[];
+}
+
+/** A piece, unpacked. */
+export interface Piece {
+  name: string;
+  sex: Sexed | "*";
+  n: number;
+  pos: Float32Array;
+  /** four bytes a point: the normal, and the slot */
+  nrm: Int8Array;
+  uv: Uint16Array;
+  bone: Uint8Array;
+  wgt: Uint8Array;
+  flag: Uint8Array | null;
+  moves: { by: number; d: Int8Array }[] | null;
+  faces: { by: number; d: Int8Array }[] | null;
+  paint: Uint8Array | null;
+  bind: Uint16Array | null;
+  bindw: Uint8Array | null;
+  cover: Uint32Array | null;
+  lods: Uint32Array[];
+}
+
+export interface KitTextures {
+  colour: THREE.Texture;
+  normal: THREE.Texture;
+  mask: THREE.Texture;
+}
+
+export class PeopleKit {
+  private readonly pieces = new Map<string, Piece>();
+  private readonly at = new Map<string, PieceHeader>();
+  private readonly base: number;
+
+  constructor(readonly header: Header, private readonly buffer: ArrayBuffer, base: number, readonly textures: KitTextures | null) {
+    this.base = base;
+    for (const p of header.parts) this.at.set(p.name, p);
+  }
+
+  /** read a people.bin (the decoder must be ready: await MeshoptDecoder.ready) */
+  static read(buffer: ArrayBuffer, textures: KitTextures | null): PeopleKit {
+    const view = new DataView(buffer);
+    if (new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== "N9PP") throw new Error("not a people file");
+    const bytes = view.getUint32(8, true);
+    const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, bytes))) as Header;
+    if (header.version !== 1) throw new Error(`people file version ${header.version}`);
+    return new PeopleKit(header, buffer, 12 + bytes, textures);
+  }
+
+  get names(): string[] {
+    return this.header.parts.map(p => p.name);
+  }
+
+  has(name: string): boolean {
+    return this.at.has(name);
+  }
+
+  /** how many levels of detail the file has (the phones' leaves the nearest out) */
+  get levels(): number {
+    return this.header.parts[0]!.lods.length;
+  }
+
+  private vertices([at, len]: Span, n: number, stride: number): Uint8Array {
+    const out = new Uint8Array(n * stride);
+    MeshoptDecoder.decodeVertexBuffer(out, n, stride, new Uint8Array(this.buffer, this.base + at, len));
+    return out;
+  }
+
+  piece(name: string): Piece {
+    const known = this.pieces.get(name);
+    if (known) return known;
+    const h = this.at.get(name);
+    if (!h) throw new Error(`no piece ${name} in the people file`);
+    const n = h.n;
+    const q = new Uint16Array(this.vertices(h.pos, n, 8).buffer);
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = h.lo[k]! + (q[i * 4 + k]! / 65535) * h.size[k]!;
+    const moves = (m: Moves) => ({ by: m[0], d: new Int8Array(this.vertices([m[1], m[2]], n, 4).buffer) });
+    const lods = h.lods.map(([at, len, count]) => {
+      const out = new Uint8Array(count * 4);
+      MeshoptDecoder.decodeIndexBuffer(out, count, 4, new Uint8Array(this.buffer, this.base + at, len));
+      return new Uint32Array(out.buffer);
+    });
+    const p: Piece = {
+      name, sex: h.sex, n, pos,
+      nrm: new Int8Array(this.vertices(h.nrm, n, 4).buffer),
+      uv: new Uint16Array(this.vertices(h.uv, n, 4).buffer),
+      bone: this.vertices(h.bone, n, 4),
+      wgt: this.vertices(h.wgt, n, 4),
+      flag: h.flag ? this.vertices(h.flag, n, 4) : null,
+      moves: h.moves ? [moves(h.moves.heavy), moves(h.moves.thin), moves(h.moves.muscle)] : null,
+      faces: h.faces ? h.faces.map(moves) : null,
+      paint: h.paint ? this.vertices(h.paint, n, 4) : null,
+      bind: h.bind ? new Uint16Array(this.vertices(h.bind, n, 8).buffer) : null,
+      bindw: h.bindw ? this.vertices(h.bindw, n, 4) : null,
+      cover: h.cover ? new Uint32Array(this.vertices(h.cover, n, 4).buffer) : null,
+      lods,
+    };
+    this.pieces.set(name, p);
+    return p;
+  }
+}
+
+function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
+  return fetchRetry(url)
+    .then(r => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status} ${url}`))))
+    // (nothing premultiplied or colour-managed: these are numbers as much as pictures)
+    .then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }))
+    .then(image => {
+      const t = new THREE.Texture(image);
+      t.flipY = false;
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.generateMipmaps = true;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      return t;
+    });
+}
+
+/** Fetch the kit: the whole of it, or the phones' lighter one. */
+export async function loadKit(url: (file: string) => string, lite: boolean): Promise<PeopleKit> {
+  const h = lite ? "-half" : "";
+  const [bin, colour, normal, mask] = await Promise.all([
+    fetchRetry(url(lite ? "people-lite.bin" : "people.bin")).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`people: ${r.status}`)))),
+    picture(url(`colour${h}.webp`), true),
+    picture(url(`normal${h}.webp`), false),
+    picture(url(`mask${h}.webp`), false),
+    MeshoptDecoder.ready,
+  ]);
+  return PeopleKit.read(bin, { colour, normal, mask });
+}

@@ -6,6 +6,7 @@ import { loadCharacters } from "./engine/character/assets";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import type { Character } from "./engine/character/Character";
 import { fromSeed, newSeed, type BodyParams } from "./engine/character/params";
+import { isWinter } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
@@ -263,6 +264,7 @@ async function start(): Promise<void> {
   crowd.ground = groundAt;
   // (they walk about the square)
   crowd.zone = course.square;
+  crowd.whereAt = () => ({ place: "street", winter: isWinter(new Date()) });
   crowd.reflexes = settings.reflexes;
   let crowdSeed = 1;
   crowd.fill(quality.crowd, crowdSeed);

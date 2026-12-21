@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
-import { fromSeed, rng } from "../../engine/character/params";
+import { rng } from "../../engine/character/params";
+import { isWinter, personFor } from "../../engine/character/people/look";
 import { boardingScript, pulledOutScript, seatedScript, newSample, type BoardScript, type Person } from "../../engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
 import { nearestVehicle, type VehicleSpot } from "../../engine/vehicle/logic";
@@ -480,7 +481,7 @@ export class TrafficCabs implements Jacker {
   /** Someone new to drive (a body handed back by the crowd, made someone else; or a new one). */
   private makeDriver(): Driver {
     const seed = Math.floor(this.random() * 2 ** 31);
-    const params = fromSeed(seed);
+    const params = personFor(seed, { place: "street", driving: true, winter: isWinter(new Date()) });
     const spare = this.spares.pop();
     const c = spare ?? new Character(this.o.assets, params);
     if (spare) c.apply(params);

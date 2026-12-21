@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
-import { fromSeed, rng } from "../../engine/character/params";
+import { rng } from "../../engine/character/params";
+import { personFor, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
@@ -329,6 +330,8 @@ export class Crowd {
   foe: Foe | null = null;
   /** what happened in a fight lately, for the readout */
   lastFight = "";
+  /** what kind of place a spot is, for who's about there and what they wear (nothing said: any street) */
+  whereAt: ((x: number, z: number) => Where) | null = null;
   /** who sends them about the city, if anyone (without one they wander `zone`) */
   director: Director | null = null;
   private get led(): Director | null {
@@ -457,11 +460,12 @@ export class Crowd {
     for (let i = 0; i < count; i++) {
       const s = Math.floor(r() * 2 ** 31);
       const pr = rng(s ^ 0x5bd1e995);
-      const c = new Character(this.assets, fromSeed(s));
       const spot = this.spot(pr);
+      const c = new Character(this.assets, personFor(s, this.whereAt?.(spot.x, spot.y)));
       // (on the ground there: the square's paving is a step above the ground it's laid on)
       c.root.position.set(spot.x, this.ground?.(spot.x, spot.y, 1.5, 4)?.y ?? 0, spot.y);
       const walker = this.walkerFor(c, s, pr);
+      if (walker.persona.kind === "jogger") c.apply(personFor(s, { ...this.whereAt?.(spot.x, spot.y), jogging: true }));
       c.root.rotation.set(0, walker.heading, 0);
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
@@ -619,6 +623,7 @@ export class Crowd {
   /** Put someone somewhere at once (their capsule with them), standing, facing `heading`; back from being away. */
   place(w: Walker, x: number, z: number, heading: number, y = this.ground?.(x, z, 1.5, 4)?.y ?? 0): void {
     const c = w.c, p = c.root.position;
+    if (w.away) this.redress(w, x, z);
     p.set(x, y, z);
     w.heading = heading;
     c.root.rotation.set(0, heading, 0);
@@ -661,6 +666,15 @@ export class Crowd {
     w.c.root.position.y = -1000;
     if (w.body) { this.world?.remove(w.body); w.body = undefined; }
   }
+
+  /** Someone turning up at a place is someone from there: new clothes and a new face on the same body. */
+  private redress(w: Walker, x: number, z: number): void {
+    const p = w.c.params;
+    if (!this.whereAt || p.mannequin) return;
+    const n = personFor((this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), { ...this.whereAt(x, z), sex: p.sex, jogging: w.persona.kind === "jogger" });
+    w.c.wear(n.look);
+  }
+  private fresh = 965;
 
   /** The Unreal sample's clip in place of a built-in one, where there is one (the same walk and run as the player). */
   private unreal(name: string): string {

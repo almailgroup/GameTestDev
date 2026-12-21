@@ -3,6 +3,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
+import { loadKit, type PeopleKit } from "./people/kit";
+import { standKit, type KitBody } from "./people/stand";
 import type { Sex } from "./params";
 import { readUnrealPack } from "./unrealPack";
 
@@ -27,9 +29,34 @@ export interface CharacterAssets {
   /** Epic's mannequin on the game's skeleton (tools/build-mannequin.mjs), if the file is there */
   mannequin: Body | null;
   clips: Map<string, THREE.AnimationClip>;
+  /**
+   * What people are really made of (faces, clothes, headwear): null until its files are here. Until
+   * then, or if they never come, people wear the painted bodies above.
+   */
+  people: PeopleBodies | null;
+  /** whoever is wearing a painted body meanwhile, told when the kit comes */
+  waiting: Set<() => void>;
   /** resolves once the clips loaded after the start (ue/index.json's "lazy" groups) are in `clips` */
   more: Promise<void>;
 }
+
+/** the people kit, and a man's and a woman's skeleton to put it on */
+export interface PeopleBodies {
+  kit: PeopleKit;
+  m: KitBody;
+  f: KitBody;
+}
+
+/** a phone (a small screen that's touched), or ?mobile=1: the kit's lighter files */
+function phone(): boolean {
+  if (typeof location === "undefined") return false;
+  const asked = new URLSearchParams(location.search).get("mobile");
+  if (asked !== null) return asked !== "0";
+  return typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+}
+
+/** how long the start waits for the people kit once everything else is here, ms */
+const KIT_GRACE = 4000;
 
 const url = (f: string) => `${import.meta.env.BASE_URL}assets/characters/${f}`;
 
@@ -133,6 +160,9 @@ export function loadCharacters(): Promise<CharacterAssets> {
     const loader = new GLTFLoader();
     // the Unreal clips are meshopt-compressed (tools/import-ue.mjs)
     loader.setMeshoptDecoder(MeshoptDecoder);
+    // (?people=0: without it, to compare)
+    const off = typeof location !== "undefined" && new URLSearchParams(location.search).get("people") === "0";
+    const people = off ? Promise.resolve(null) : loadKit(f => url(`people/${f}`), phone()).catch((e: unknown) => { console.warn("people kit:", e); return null; });
     const [female, male, mannequin] = await Promise.all([
       body(loader, "female", "body-female.glb"),
       body(loader, "male", "body-male.glb"),
@@ -144,7 +174,16 @@ export function loadCharacters(): Promise<CharacterAssets> {
     for (const c of await loadUnrealClips(loader, false)) clips.set(c.name, c);
     // the rest (other styles, interactions, poses ...) while the game runs
     const more = loadUnrealClips(loader, true).then(list => { for (const c of list) if (!clips.has(c.name)) clips.set(c.name, c); });
-    return { bodies: { female, male }, mannequin, clips, more };
+    const assets: CharacterAssets = { bodies: { female, male }, mannequin, people: null, waiting: new Set(), clips, more };
+    const come = people.then(kit => {
+      if (!kit) return;
+      assets.people = { kit, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene) };
+      for (const tell of [...assets.waiting]) tell();
+      assets.waiting.clear();
+    });
+    // (nearly always here by now; if it's slow, people start in the painted bodies and change)
+    await Promise.race([come, new Promise(r => setTimeout(r, KIT_GRACE))]);
+    return assets;
   })();
   return loading;
 }

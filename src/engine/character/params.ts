@@ -3,6 +3,8 @@
  * Pure data and maths (no three.js), so it can be tested and later sent over the network.
  */
 
+import type { Wear } from "./people/look";
+
 export type Sex = "female" | "male";
 export type TopStyle = "plain" | "stripes" | "twoTone" | "check";
 export type BottomStyle = "plain" | "jeans" | "shorts" | "skirt";
@@ -13,6 +15,11 @@ export interface Look {
   top: { style: TopStyle; color: string; color2: string; sleeve: number };
   bottom: { style: BottomStyle; color: string; length: number };
   shoes: string;
+  /**
+   * What they really wear and whose face they have (people/look.ts), when the people kit is there; the
+   * skin, top, bottoms and shoes above then colour it. Without it, one is made up from the rest.
+   */
+  wear?: Wear;
 }
 
 export interface BodyParams {
@@ -65,10 +72,10 @@ export const DENIM = ["#2a4365", "#2c5282", "#1a365d", "#4a6fa5", "#22303f"] as 
 export const SHOES = ["#111111", "#f2f2f2", "#5d4037", "#3e2723", "#1a237e", "#8d6e63", "#616161"] as const;
 const TOPS: readonly TopStyle[] = ["plain", "plain", "plain", "stripes", "twoTone", "check"];
 
-/** Everything about a person, from one number. */
-export function fromSeed(seed: number): BodyParams {
+/** Everything about a person, from one number (`as`: a man or a woman, whichever the seed says). */
+export function fromSeed(seed: number, as?: Sex): BodyParams {
   const r = rng(seed);
-  const sex: Sex = r() < 0.5 ? "female" : "male";
+  const drawn: Sex = r() < 0.5 ? "female" : "male", sex = as ?? drawn;
   // average heights about 1.64 m and 1.77 m, spread about ±7 cm
   const mean = sex === "female" ? 164 : 177;
   const height = Math.round(clamp(mean + around(r) * 14, HEIGHT.min, HEIGHT.max));
