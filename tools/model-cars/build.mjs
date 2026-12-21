@@ -19,22 +19,32 @@
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { meshopt, prune, textureCompress, cloneDocument } from "@gltf-transform/functions";
 import sharp from "sharp";
-import { dropPieces, lin, io, readModel, texel, visible, boundsOf } from "./lib.mjs";
-import { autoLamp, autoRole, doorBox, findFrame, findPaint, findSteer, pieces, toVehicle, wheelsIn, eigen } from "./auto.mjs";
+import { cross, norm, dropPieces, lin, io, readModel, texel, visible, boundsOf } from "./lib.mjs";
+import { compareBodies, holesText } from "./compare.mjs";
+import { skin } from "./shell.mjs";
+import { drawnWheel } from "./wheel.mjs";
+import { cutOut, edge, pieceInside } from "./door.mjs";
+import { autoLamp, autoRole, doorBox, findFrame, findPaint, findSteer, pieces, toVehicle, wheelPieces, wheelsIn, eigen } from "./auto.mjs";
 
 /** what a face is: the numbers of src/world/traffic/carMesh.ts's PART */
 export const PART = { BAKED: 0, PAINT: 1, GLASS: 2, HEAD: 3, DRL: 4, TAIL: 5, BRAKE: 6, REVERSE: 7, IND_L: 8, IND_R: 9, CHROME: 10, INTERIOR: 11, LENS: 12, SIGN: 13, STEEL: 14 };
 
+const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const hex = h => { const n = parseInt(h.slice(1), 16); return [lin(((n >> 16) & 255) / 255), lin(((n >> 8) & 255) / 255), lin((n & 255) / 255)]; };
 
 /**
  * The traffic's looks for each role (`color`: a fixed colour; "sample": the material's colour times
- * its picture's at each corner; "base": the material's colour), what face it is, its gloss and glow.
+ * its picture's at each corner; "base": the material's colour; "lamp": the picture's again, unlit:
+ * neither black nor a white sheet), what face it is, its gloss and glow.
  */
 const LOOKS = {
   paint: { part: PART.PAINT, color: "sample", gloss: 0.15 },
   glass: { part: PART.GLASS, color: "#10161a", gloss: 0.95 },
+  // (a lamp's clear cover: glass close by; the traffic's bodies, whose glass is solid, go without, so the lamp shows)
+  cover: { part: PART.GLASS, color: "#10161a", gloss: 0.95 },
   chrome: { part: PART.CHROME, color: "#c5c9cd", gloss: 0.8 },
+  // (metal with a picture: as bright as the picture is there)
+  metal: { part: PART.CHROME, color: "sample", gloss: 0.8 },
   darkchrome: { part: PART.CHROME, color: "#3a3d41", gloss: 0.8 },
   black: { part: PART.BAKED, color: "#121315", gloss: 0.65 },
   trim: { part: PART.BAKED, color: "#1a1b1d", gloss: 0.05 },
@@ -51,11 +61,11 @@ const LOOKS = {
   rim: { part: PART.CHROME, color: "#b4b8bc", gloss: 0.6 },
   rimdark: { part: PART.CHROME, color: "#3b3e42", gloss: 0.6 },
   plate: { part: PART.BAKED, color: "#eceae4", gloss: 0.2 },
-  head: { part: PART.HEAD, color: "#f4f2ec", gloss: 0.8 },
-  drl: { part: PART.DRL, color: "#eef2f4", gloss: 0.8 },
+  head: { part: PART.HEAD, color: "lamp", gloss: 0.8 },
+  drl: { part: PART.DRL, color: "lamp", gloss: 0.8 },
   tail: { part: PART.TAIL, color: "#a3121a", gloss: 0.8 },
   brake: { part: PART.BRAKE, color: "#a3121a", gloss: 0.8 },
-  reverse: { part: PART.REVERSE, color: "#dfe3e6", gloss: 0.8 },
+  reverse: { part: PART.REVERSE, color: "lamp", gloss: 0.8 },
   indL: { part: PART.IND_L, color: "#d98a2a", gloss: 0.8 },
   indR: { part: PART.IND_R, color: "#d98a2a", gloss: 0.8 },
   redlens: { part: PART.TAIL, color: "#8e1016", gloss: 0.85 },
@@ -69,7 +79,7 @@ const LAMPS = { head: "head", drl: "drl", tail: "tail", brake: "brake", reverse:
 /** the budgets: triangles in each near piece (a desktop's, a phone's) and in the traffic's three bodies */
 export const BUDGET = {
   near: { body: 200000, door: 16000, steer: 5000, wheel: 9000 },
-  phone: { body: 60000, door: 6000, steer: 2000, wheel: 2500 },
+  phone: { body: 60000, door: 6000, steer: 2000, wheel: 5000 },
   lod: 30000, mid: 10000, far: 3200,
 };
 
@@ -90,13 +100,19 @@ export async function buildCar(cfg, file, log = console.log) {
   const source = prims.reduce((a, p) => a + p.I.length / 3, 0);
   // ---- what each primitive is (null: left out), and duplicates (a configurator's other wheels and trims) out
   const paintMat = cfg.paintMat ?? findPaint(prims);
+  const raw = boundsOf(prims), scale0 = cfg.length / Math.max(raw.hi[0] - raw.lo[0], raw.hi[2] - raw.lo[2]);
   for (const p of prims) {
     const tag = tagOf(p);
-    p.role = cfg.drop?.test(tag) ? null : cfg.role ? cfg.role(tag, p) : autoRole(tag, p, paintMat);
-    if (p.role === undefined) p.role = autoRole(tag, p, paintMat);
+    const told = cfg.roles?.find(([re]) => re.test(tag));
+    p.role = cfg.drop?.test(tag) ? null : told ? told[1] : cfg.role ? cfg.role(tag, p) : autoRole(tag, p, paintMat, scale0);
+    if (p.role === undefined) p.role = autoRole(tag, p, paintMat, scale0);
+    // (a rule's plain colour instead of its picture)
+    if (told?.[2]) p.flat = told[2].map(x => lin(x / 255));
   }
   let kept = prims.filter(p => p.role);
   kept = dropDuplicates(kept, log);
+  const opaque = opaqueOnes(kept);
+  if (!cfg.role) kept = plainPaint(kept, log, cfg.paintColour);
 
   // ---- the frame: the long way along z, the front +z, centred, the tyres on y = 0, at its real length
   let comps = pieces(kept);
@@ -108,8 +124,10 @@ export async function buildCar(cfg, file, log = console.log) {
   comps = pieces(kept);
   let box = boundsOf(kept);
   // (the driver on the left: a right-hand-drive model mirrored)
-  let steer = cfg.steer?.match ? null : findSteer(kept, comps, box);
-  if (steer && steer.at[0] < 0 && !cfg.steer?.match) {
+  // (a rule says where it is: `match` and which faces, or whole loose pieces round `at`)
+  const told = !!cfg.steer?.at;
+  let steer = told ? null : findSteer(kept, comps, box);
+  if (steer && steer.at[0] < 0) {
     log(`  the steering wheel's on the right: mirrored`);
     toVehicle(kept, { all: { lo: [0, 0, 0], hi: [0, 0, 0] }, ground: 0, long: 2, front: 1 }, 1, true);
     comps = pieces(kept);
@@ -126,7 +144,10 @@ export async function buildCar(cfg, file, log = console.log) {
     if (b.tex) { const r = uvRect(p, b.box); if (r) { masks.push({ material: p.material, rect: r }); badges += r.tris; } }
     else badges += dropPieces(p, b.box);
   }
-  if (cfg.logos?.length) {
+  // ---- the door's outline, where a rule draws one: the skins that run on past it cut along it
+  const rule = cfg.door instanceof RegExp ? { match: cfg.door } : cfg.door ?? null;
+  if (rule?.cut) kept.push(...cutOut(kept, rule, tagOf, log));
+  if (cfg.logos?.length || rule?.cut) {
     kept = kept.filter(p => p.I.length);
     comps = pieces(kept);
     // (the pieces are new: the steering wheel's found among them again)
@@ -139,11 +160,22 @@ export async function buildCar(cfg, file, log = console.log) {
   if (wheels.length < 2) throw new Error(`${cfg.name}: no wheels found in the vehicle frame`);
   const frontZ = Math.max(...wheels.map(w => w.c[2]));
   const fl = wheels.filter(w => w.c[2] > frontZ - 0.3).sort((a, b) => b.c[0] - a.c[0])[0];
+  const still = wheelPieces(kept, comps, wheels), frontWheels = wheels.filter(w => w.c[2] > frontZ - 0.3);
+  // (a tread of blocks stands a little below the tyre the ground was found by)
+  const dig = Math.min(...wheels.map(w => w.lo[1]));
+  if (Math.abs(dig) > 0.002) {
+    for (const p of kept) for (let i = 1; i < p.P.length; i += 3) p.P[i] -= dig;
+    for (const q of new Set([...comps, ...wheels])) { q.lo[1] -= dig; q.hi[1] -= dig; }
+    for (const w of wheels) w.c[1] -= dig;
+    if (steer) steer.at[1] -= dig;
+  }
+  const outline = rule?.outline?.map(([z, y]) => [z, y - dig]);
   const wheelOf = new Map();
   wheels.forEach(w => { for (const c of w.parts) wheelOf.set(c, w); });
 
   // ---- the door and the steering wheel: by the config's names, or found
-  const db = cfg.door ? null : doorBox(box, wheels, steer);
+  const db = rule ? null : doorBox(box, wheels, steer);
+  const inDoor = (p, c, tag) => p.isDoor || (rule.match ? rule.match.test(tag) : c.lo[0] > (rule.x ?? 0.6) && p.role !== "hidden" && !rule.not?.test(tag) && pieceInside(p, c, outline, rule.slack));
   const inBox = (c, b) => c.lo.every((x, a) => x >= b.lo[a]) && c.hi.every((x, a) => x <= b.hi[a]);
   const steerComps = new Set(steer?.comps ?? []);
   const pieceOf = new Map();
@@ -151,15 +183,17 @@ export async function buildCar(cfg, file, log = console.log) {
     const p = kept[c.prim], tag = tagOf(p);
     let pc = PIECE.BODY;
     if (wheelOf.has(c) || (cfg.wheels?.test(tag))) pc = wheelOf.get(c) === fl || (!wheelOf.has(c) && quadOf(c, frontZ) === "LF") ? PIECE.WHEEL : PIECE.WHEELS;
-    else if (p.role === "tyre" || p.role === "rim") pc = quadOf(c, frontZ) === "LF" ? PIECE.WHEEL : PIECE.WHEELS;
-    else if (cfg.door ? cfg.door.test(tag) : db && inBox(c, db) && p.role !== "hidden") pc = PIECE.DOOR;
+    else if ((p.role === "tyre" || p.role === "rim") && atWheel(c, wheels)) pc = quadOf(c, frontZ) === "LF" ? PIECE.WHEEL : PIECE.WHEELS;
+    // (a front brake's caliper turns with the steering but not with the wheel: out, rather than through the rim)
+    else if (still.has(c) && frontWheels.some(w => atWheel(c, [w]))) pc = PIECE.DROP;
+    else if (rule ? inDoor(p, c, tag) : db && inBox(c, db) && p.role !== "hidden") pc = PIECE.DOOR;
     else if (steerComps.has(c)) pc = PIECE.STEER;
-    else if (cfg.steer?.match?.test(tag)) pc = PIECE.STEER;
+    else if (cfg.steer?.match ? cfg.steer.match.test(tag) : told && atSteer(c, cfg.steer)) pc = PIECE.STEER;
     pieceOf.set(c, pc);
   }
   // (a door that's too small to be one isn't: no door, and getting in without one)
   let doorTris = comps.filter(c => pieceOf.get(c) === PIECE.DOOR);
-  if (!cfg.door) {
+  if (!rule) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const c of doorTris) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], c.lo[a]); hi[a] = Math.max(hi[a], c.hi[a]); }
     const paintIn = doorTris.some(c => kept[c.prim].role === "paint" && c.hi[2] - c.lo[2] > 0.6 && c.hi[1] - c.lo[1] > 0.35);
@@ -170,9 +204,16 @@ export async function buildCar(cfg, file, log = console.log) {
   }
 
   // ---- every triangle: its piece and role (a lamp's by its colour and place)
-  const tri = kept.map(p => ({ piece: new Uint8Array(p.I.length / 3), role: new Array(p.I.length / 3) }));
-  for (const c of comps) for (const t of c.tris) tri[c.prim].piece[t / 3] = pieceOf.get(c);
-  const refine = cfg.refine ?? (o => autoLamp(o, H));
+  const tri = kept.map(p => ({ piece: new Uint8Array(p.I.length / 3), role: new Array(p.I.length / 3), comp: new Array(p.I.length / 3) }));
+  for (const c of comps) for (const t of c.tris) { tri[c.prim].piece[t / 3] = pieceOf.get(c); tri[c.prim].comp[t / 3] = c; }
+  // (a rule's own word on some loose pieces: what's wholly in its box, on either side with `both`)
+  for (const r of cfg.parts ?? []) for (const c of comps) {
+    const m = [0, 1, 2].map(a => (c.lo[a] + c.hi[a]) / 2), s = r.both && m[0] < 0 ? -1 : 1, x = [c.lo[0] * s, c.hi[0] * s].sort((a, b) => a - b), b = r.box;
+    if (x[0] >= b[0] && x[1] <= b[1] && c.lo[1] >= b[2] - dig && c.hi[1] <= b[3] - dig && c.lo[2] >= b[4] && c.hi[2] <= b[5] && (!r.match || r.match.test(tagOf(kept[c.prim])))) c.role = r.role;
+  }
+  // (a lamp's cover, not a window made of the same clear material: low, at an end of the car, not tall)
+  const atLamp = c => c.hi[1] < H * 0.8 && c.hi[1] - c.lo[1] < 0.45 && Math.max(c.hi[2], -c.lo[2]) > cfg.length * 0.32;
+  const refine = cfg.refine ?? (o => autoLamp(o, H, cfg.length));
   let steerTris = 0, heads = 0, tails = 0;
   const covers = [], glassFront = [], rearRed = [];
   kept.forEach((p, pi) => {
@@ -180,7 +221,8 @@ export async function buildCar(cfg, file, log = console.log) {
     for (let t = 0; t < p.I.length; t += 3) {
       const ia = p.I[t], ib = p.I[t + 1], ic = p.I[t + 2];
       const c = [0, 1, 2].map(a => (p.P[ia * 3 + a] + p.P[ib * 3 + a] + p.P[ic * 3 + a]) / 3);
-      let role = p.role;
+      // (rubber that's nowhere near a wheel: a door's or a window's seal)
+      let role = p.role === "tyre" && T.piece[t / 3] !== PIECE.WHEEL && T.piece[t / 3] !== PIECE.WHEELS ? "trim" : p.role;
       if (role === "lamp" || role === "palette" || role === "lens-clear" || cfg.refine) {
         const uv = p.UV ? [(p.UV[ia * 2] + p.UV[ib * 2] + p.UV[ic * 2]) / 3, (p.UV[ia * 2 + 1] + p.UV[ib * 2 + 1] + p.UV[ic * 2 + 1]) / 3] : [0, 0];
         const e = p.mat.emisTex ? texel(p.mat.emisTex, uv[0], uv[1]) : null;
@@ -188,7 +230,16 @@ export async function buildCar(cfg, file, log = console.log) {
         const mr = p.mat.mrTex ? texel(p.mat.mrTex, uv[0], uv[1]) : null;
         role = refine({ role, tag, c, e, b, mr, uv, mat: p.mat });
       }
+      // ("chrome" by its material's factors, but its pictures say what's metal and how bright: a palette's black plastic isn't)
+      if (role === "chrome" && !cfg.role && p.UV && (p.mat.baseTex || p.mat.mrTex)) {
+        const u = (p.UV[ia * 2] + p.UV[ib * 2] + p.UV[ic * 2]) / 3, v = (p.UV[ia * 2 + 1] + p.UV[ib * 2 + 1] + p.UV[ic * 2 + 1]) / 3;
+        const b = p.mat.baseTex ? texel(p.mat.baseTex, u, v) : [1, 1, 1], mr = p.mat.mrTex ? texel(p.mat.mrTex, u, v) : [0, 0.3, 1];
+        role = mr[2] * p.mat.metal > 0.5 && lum([0, 1, 2].map(a => lin(b[a]) * p.mat.base[a])) > 0.12 ? "metal" : "auto";
+      }
+      const said = T.comp[t / 3].role;
+      if (said !== undefined) role = said;
       if (!role) { T.piece[t / 3] = PIECE.DROP; continue; }
+      if (role === "glass" && said === undefined && atLamp(T.comp[t / 3])) role = "cover";
       // (a hand-written config's steering wheel: what's within r of its middle, and within `depth` of its plane)
       if (T.piece[t / 3] === PIECE.STEER && cfg.steer?.match) {
         const a = cfg.steer.at, d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -201,12 +252,12 @@ export async function buildCar(cfg, file, log = console.log) {
       T.role[t / 3] = role;
       if (role === "tail") tails++;
       // (red at the back at the lamps' height, out to the sides: a tail lamp's lens, if nothing else is the tail lamp)
-      else if ((role === "glass" || role === "auto") && c[2] < box.lo[2] + 0.6 && c[1] > 0.45 && c[1] < Math.min(1.7, H * 0.8) && Math.abs(c[0]) > 0.3
+      else if ((role === "glass" || role === "cover" || role === "auto") && c[2] < box.lo[2] + 0.6 && c[1] > 0.45 && c[1] < Math.min(1.7, H * 0.8) && Math.abs(c[0]) > 0.3
         && p.mat.base[0] > 0.08 && p.mat.base[0] > 2.5 * p.mat.base[1] && p.mat.base[0] > 2.5 * p.mat.base[2]) rearRed.push([pi, t / 3]);
       if (role === "head") heads++;
       // (clear glass in the nose at the lamps' height, out to the sides: a headlamp's cover, if nothing else is the headlamp;
       // a lamp's own cover first, else any glass there)
-      else if (role === "glass" && c[2] > box.hi[2] - 0.6 && c[1] > 0.45 && c[1] < Math.min(1.35, H * 0.62) && Math.abs(c[0]) > 0.3) (p.role === "lamp" ? covers : glassFront).push([pi, t / 3]);
+      else if ((role === "glass" || role === "cover") && c[2] > box.hi[2] - 0.6 && c[1] > 0.45 && c[1] < Math.min(1.35, H * 0.62) && Math.abs(c[0]) > 0.3) (p.role === "lamp" ? covers : glassFront).push([pi, t / 3]);
     }
   });
   // (a model whose headlamps are drawn only by their clear covers, the reflector behind dark in its picture: the covers light)
@@ -229,8 +280,27 @@ export async function buildCar(cfg, file, log = console.log) {
   const S = Float32Array.from(soup), n = ref.length / 2;
   const clear = Uint8Array.from({ length: n }, (_, i) => (LOOKS[tri[ref[i * 2]].role[ref[i * 2 + 1] / 3]]?.part === PART.GLASS ? 0 : 1));
   log(`  seeing ${n} triangles…`);
-  const seenNear = visible(S, n, { eyes, see: clear, res: 0.01 });
-  const seenOut = visible(S, n, { res: 0.014 });
+  const seenNear = visible(S, n, { eyes, see: clear, res: 0.013 }).seen;
+  const solid = Uint8Array.from({ length: n }, (_, i) => (tri[ref[i * 2]].role[ref[i * 2 + 1] / 3] === "cover" ? 0 : 1));
+  // (only what the first look saw can be seen in the second: the same ways, with less glass to see through)
+  const some = [];
+  for (let i = 0; i < n; i++) if (seenNear[i]) some.push(i);
+  const T9 = new Float32Array(some.length * 9), see = new Uint8Array(some.length), seenOut = new Uint8Array(n), shown = new Float32Array(n);
+  some.forEach((i, k) => { T9.set(S.subarray(i * 9, i * 9 + 9), k * 9); see[k] = solid[i]; });
+  const second = visible(T9, some.length, { res: 0.016, see });
+  some.forEach((i, k) => { seenOut[i] = second.seen[k]; shown[i] = second.area[k]; });
+  // (a loose piece called the cabin's by its material (a black shared with the seats, say) is still the
+  // outside's where the outside shows it: more than the little that's glimpsed through a gap)
+  const shows = new Set(), sums = new Map();
+  for (let i = 0; i < n; i++) {
+    const pi = ref[i * 2], t = ref[i * 2 + 1] / 3, c = tri[pi].comp[t], o = i * 9;
+    let e = sums.get(c);
+    if (!e) sums.set(c, e = [0, 0]);
+    const u = [S[o + 3] - S[o], S[o + 4] - S[o + 1], S[o + 5] - S[o + 2]], w = [S[o + 6] - S[o], S[o + 7] - S[o + 1], S[o + 8] - S[o + 2]];
+    const a = Math.hypot(...cross(u, w)) / 2;
+    e[0] += a; e[1] += Math.min(a, shown[i]);
+  }
+  for (const [c, [a, s]] of sums) if (s > a * 0.12) shows.add(c);
   const near = kept.map(p => new Uint8Array(p.I.length / 3)), shell = kept.map(p => new Uint8Array(p.I.length / 3));
   for (let i = 0; i < n; i++) {
     const pi = ref[i * 2], t = ref[i * 2 + 1] / 3, pc = tri[pi].piece[t];
@@ -238,7 +308,10 @@ export async function buildCar(cfg, file, log = console.log) {
     const o = i * 9, cx = (S[o] + S[o + 3] + S[o + 6]) / 3, cy = (S[o + 1] + S[o + 4] + S[o + 7]) / 3, cz = (S[o + 2] + S[o + 5] + S[o + 8]) / 3;
     const close = eyes.some(e => (e[0] - cx) ** 2 + (e[1] - cy) ** 2 + (e[2] - cz) ** 2 < 1.1 * 1.1);
     near[pi][t] = seenNear[i] || close || pc === PIECE.STEER ? 1 : 0;
-    shell[pi][t] = seenOut[i] && pc !== PIECE.STEER && LOOKS[tri[pi].role[t]]?.part !== PART.INTERIOR ? 1 : 0;
+    const inside = LOOKS[tri[pi].role[t]]?.part === PART.INTERIOR, [area, some] = sums.get(tri[pi].comp[t]);
+    // (what hardly shows is left out: a clip or a bolt, a face glimpsed at a slant; and the cabin, but where a good part of a face shows)
+    shell[pi][t] = seenOut[i] && solid[i] && pc !== PIECE.STEER && some > 2e-4 && (shown[i] > 2e-4 || some > area * 0.05) && (!inside || shows.has(tri[pi].comp[t]) || shown[i] > 2e-3) ? 1 : 0;
+    if (inside && shell[pi][t]) tri[pi].role[t] = "auto";
   }
   // (every wheel face is seen; the front left's kept)
   kept.forEach((p, pi) => { for (let t = 0; t < p.I.length / 3; t++) if (tri[pi].piece[t] === PIECE.WHEEL) near[pi][t] = 1; });
@@ -254,17 +327,42 @@ export async function buildCar(cfg, file, log = console.log) {
     nearOut[name] = list;
   }
 
+  // ---- a cut door's edge, and the jamb of the opening it leaves
+  if (outline && nearOut.door) {
+    const flat = list => list.filter(g => g.kind !== "glass").flatMap(g => { const o = []; for (const i of g.I) o.push(g.P[i * 3], g.P[i * 3 + 1], g.P[i * 3 + 2]); return o; });
+    const add = (name, e) => {
+      const like = nearOut.door.find(g => g.kind === "paint") ?? nearOut.door[0];
+      let UV = null;
+      if (like.UV) {
+        // (a picture's paint: the colour of the nearest bit of the door)
+        UV = new Float32Array((e.P.length / 3) * 2);
+        for (let i = 0; i < e.P.length; i += 3) {
+          let best = 0, bd = Infinity;
+          for (let k = 0; k < like.P.length; k += 3) { const d = (like.P[k] - e.P[i]) ** 2 + (like.P[k + 1] - e.P[i + 1]) ** 2 + (like.P[k + 2] - e.P[i + 2]) ** 2; if (d < bd) { bd = d; best = k; } }
+          UV[(i / 3) * 2] = like.UV[(best / 3) * 2]; UV[(i / 3) * 2 + 1] = like.UV[(best / 3) * 2 + 1];
+        }
+      }
+      nearOut[name].push({ piece: like.piece, material: like.material, mat: like.mat, kind: like.kind, flat: like.flat, P: e.P, N: e.N, UV, I: e.I });
+    };
+    if (rule.edge !== false) add("door", edge(outline, flat(nearOut.door), { inset: 0.004, ...rule.edge }));
+    if (rule.jamb !== false) add("body", edge(outline, flat(nearOut.body), { inset: -0.004, facing: -1, depth: 0.1, ...rule.jamb }));
+  }
+
   // ---- the traffic's bodies: the outside, by corner, cheaper and cheaper
   const soupT = bakedTris(kept, tri, shell, cfg);
   const lod = bakedLod(soupT, BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log);
-  const mid = bakedLod(soupT, BUDGET.mid, cfg.name + " mid", [0.04, 0.06, 0.08, 0.12, 0.25], log);
-  const far = bakedLod(soupT, BUDGET.far, cfg.name + " far (careful)", [0.1], log);
+  // (the two cheaper ones from one closed skin round that: shell.mjs)
+  const shape = unbake(lod);
+  const mid = reshade(bakedLod(skin(shape, { size: 0.018, gap: 0.045 }), Math.min(BUDGET.mid, Math.round(lod.I.length / 3 * 0.5)), cfg.name + " mid", [0.01, 0.02, 0.04, 0.08, 0.15], log, SHAPE));
+  const far = reshade(bakedLod(skin(shape, { size: 0.03, gap: 0.07 }), BUDGET.far, cfg.name + " far", [0.02, 0.04, 0.08, 0.15, 0.3], log, SHAPE));
 
   // ---- the numbers the game wants
   const r3 = x => Math.round(x * 1000) / 1000;
   const outer = box3(soupT.map(t => t.v.map(v => v.p)).flat());
+  // (front left, front right, back left, back right: the order the driving pairs them in)
+  wheels.sort((a, b) => (Math.abs(a.c[2] - b.c[2]) > 0.4 ? b.c[2] - a.c[2] : b.c[0] - a.c[0]));
   const spots = wheels.map(w => ({ x: r3(w.c[0]), y: r3(w.c[1]), z: r3(w.c[2]) }));
-  const doorBounds = doorTris.length || cfg.door ? box3(collect(kept, tri, near, PIECE.DOOR)) : null;
+  const doorBounds = doorTris.length || rule ? box3(collect(kept, tri, near, PIECE.DOOR)) : null;
   const extras = {
     scale: Math.round(k * 1e5) / 1e5,
     size: { length: r3(outer.hi[2] - outer.lo[2]), width: r3(outer.hi[0] - outer.lo[0]), height: r3(outer.hi[1]) },
@@ -276,7 +374,24 @@ export async function buildCar(cfg, file, log = console.log) {
     profile: profileOf(soupT, outer),
     badges,
   };
-  return { doc, prims: kept, nearOut, lod, mid, far, extras, masks, stats: { source, badges } };
+  // ---- their wheels: the front left one, by corner too, in its own frame, drawn again in rings (wheel.mjs)
+  const wheelT = bakedTris(kept, tri, kept.map((p, pi) => Uint8Array.from(tri[pi].piece, x => (x === PIECE.WHEEL ? 1 : 0))), cfg);
+  for (const t of wheelT) for (const v of t.v) v.p = [0, 1, 2].map(a => v.p[a] - flC[a]);
+  const rolling = Object.fromEntries(["lod", "mid", "far"].map(level => [level, reshade(drawnWheel(wheelT, level), 0.6)]));
+  // (are they all there: a headlamp each side of the nose, a tail lamp each side of the back?)
+  for (const [name, m] of [["near", lod], ["middling", mid], ["far", far]]) for (const [what, part, end] of [["headlamp", PART.HEAD, 1], ["tail lamp", PART.TAIL, -1]]) for (const side of [1, -1]) {
+    let a = 0;
+    for (let t = 0; t < m.I.length; t += 3) {
+      const [i, j, k] = [0, 1, 2].map(q => m.I[t + q] * 3), c = [0, 1, 2].map(q => (m.P[i + q] + m.P[j + q] + m.P[k + q]) / 3);
+      if (m.F[i] !== part || c[0] * side < 0.2 || c[2] * end < cfg.length / 2 - 1.05) continue;
+      a += Math.hypot(...cross([0, 1, 2].map(q => m.P[j + q] - m.P[i + q]), [0, 1, 2].map(q => m.P[k + q] - m.P[i + q]))) / 2;
+    }
+    if (a < 0.0015) { const text = `${cfg.name}: the ${name} traffic body has no ${what} on the ${side > 0 ? "left" : "right"} (${(a * 1e4).toFixed(0)} cm²)`; if (cfg.strict === false) log(`  ! ${text}`); else throw new Error(text); }
+  }
+  // (are they whole? each looked at beside the near pieces)
+  const shapes = [...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true }));
+  for (const [name, m] of [["near", lod], ["middling", mid], ["far", far]]) log(`  the ${name} traffic body's holes: ${holesText(compareBodies(shapes, [m]))}`);
+  return { doc, prims: kept, nearOut, lod, mid, far, rolling, extras, masks, opaque, stats: { source, badges } };
 }
 
 /** the roof's line: the outside's highest point in each of 16 slices along the car, back to front, as shares of the highest (the classifier's: a pickup's bed, a van's flat roof) */
@@ -305,6 +420,18 @@ function uvRect(p, box) {
 }
 
 const inside = (c, b) => c[0] >= b[0] && c[0] <= b[1] && c[1] >= b[2] && c[1] <= b[3] && c[2] >= b[4] && c[2] <= b[5];
+/** is a loose piece part of the steering wheel a rule places (its middle within `r` of the wheel's and near its plane, and no bigger than it)? */
+function atSteer(c, s) {
+  const d = [0, 1, 2].map(a => (c.lo[a] + c.hi[a]) / 2 - s.at[a]), z = s.depth ?? [-0.07, 0.1], along = d[1] * Math.sin(s.tilt) - d[2] * Math.cos(s.tilt);
+  const flat = Math.hypot(d[0], d[1] * Math.cos(s.tilt) + d[2] * Math.sin(s.tilt));
+  return flat < s.r && along > z[0] && along < z[1] && Math.hypot(...[0, 1, 2].map(a => c.hi[a] - c.lo[a])) < s.r * 2.6 && [0, 2].every(a => c.hi[a] - s.at[a] < s.r * 1.1 && s.at[a] - c.lo[a] < s.r * 1.1);
+}
+
+/** is a loose piece inside one of the wheels (its middle within the wheel's circle, and about its width)? */
+const atWheel = (c, wheels) => {
+  const m = [0, 1, 2].map(a => (c.lo[a] + c.hi[a]) / 2);
+  return wheels.some(w => Math.hypot(m[1] - w.c[1], m[2] - w.c[2]) < w.r && Math.abs(m[0] - w.c[0]) < Math.max(0.3, w.hi[0] - w.lo[0]));
+};
 const quadOf = (c, frontZ) => ((c.lo[0] + c.hi[0]) / 2 > 0 ? "L" : "R") + ((c.lo[2] + c.hi[2]) / 2 > frontZ - 0.6 ? "F" : "B");
 function box3(pts) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -316,6 +443,76 @@ function collect(prims, tri, keep, pc) {
   prims.forEach((p, pi) => { for (let t = 0; t < p.I.length; t += 3) if (tri[pi].piece[t / 3] === pc && keep[pi][t / 3]) for (let k = 0; k < 3; k++) { const i = p.I[t + k]; out.push([p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]]); } });
   return out;
 }
+
+/**
+ * The materials marked see-through that aren't, on the car: their pictures' clear parts are the
+ * blank space between the pieces laid out in them, and no face (or only a few wholly clear ones,
+ * taken out here) uses it. Drawn as see-through they'd be cut out by the picture: far off, where a
+ * picture's small copies run its pieces and the blanks together, a cabin would be full of holes.
+ */
+function opaqueOnes(prims) {
+  const by = new Map();
+  for (const p of prims) {
+    if (p.flat || p.mat.alpha === "OPAQUE" || !p.mat.baseTex || !p.UV || p.mat.base[3] < 0.9) continue;
+    const e = by.get(p.material) ?? by.set(p.material, { all: 0, clear: 0 }).get(p.material), out = [];
+    for (let t = 0; t < p.I.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => p.I[t + k]);
+      let most = 0, clear = 0;
+      for (const [x, y, z] of SPOTS) { const al = texel(p.mat.baseTex, x * p.UV[a * 2] + y * p.UV[b * 2] + z * p.UV[c * 2], x * p.UV[a * 2 + 1] + y * p.UV[b * 2 + 1] + z * p.UV[c * 2 + 1])[3]; most = Math.max(most, al); if (al < 0.5) clear++; }
+      if (most < 0.1) continue;
+      const u = [0, 1, 2].map(k => p.P[b * 3 + k] - p.P[a * 3 + k]), v = [0, 1, 2].map(k => p.P[c * 3 + k] - p.P[a * 3 + k]), area = Math.hypot(...cross(u, v));
+      e.all += area; e.clear += area * clear / SPOTS.length;
+      out.push(a, b, c);
+    }
+    p.I = Uint32Array.from(out);
+  }
+  return new Set([...by].filter(([, e]) => e.clear < e.all * 0.03).map(([m]) => m));
+}
+const SPOTS = [[0.34, 0.33, 0.33], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]];
+
+/**
+ * Paint that's a picture (a palette of colours, or the body's colour with stripes and a maker's
+ * letters printed on it): the faces of the body's own colour, the one most of it has, made plain
+ * paint of that colour (so the traffic can paint it another, and nothing's printed on it); the ones
+ * a palette gives another colour are trim, and keep the picture.
+ */
+function plainPaint(prims, log, wanted = null) {
+  const out = [], by = new Map();
+  const colour = (p, t, w) => { const [a, b, c] = [0, 1, 2].map(k => p.I[t + k] * 2), x = texel(p.mat.baseTex, w[0] * p.UV[a] + w[1] * p.UV[b] + w[2] * p.UV[c], w[0] * p.UV[a + 1] + w[1] * p.UV[b + 1] + w[2] * p.UV[c + 1]); return x; };
+  for (const p of prims) {
+    if (p.role !== "paint" || !p.mat.baseTex || !p.UV) { out.push(p); continue; }
+    (by.get(p.material) ?? by.set(p.material, []).get(p.material)).push(p);
+  }
+  for (const list of by.values()) {
+    const area = new Map();
+    for (const p of list) for (let t = 0; t < p.I.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => p.I[t + k] * 3), A = Math.hypot(...cross([0, 1, 2].map(k => p.P[b + k] - p.P[a + k]), [0, 1, 2].map(k => p.P[c + k] - p.P[a + k])));
+      for (const w of SPOTS.slice(0, 4)) { const x = colour(p, t, w), key = x.slice(0, 3).map(v => Math.round(v * 24)).join(","); const e = area.get(key) ?? area.set(key, [0, 0, 0, 0]).get(key); e[0] += A; for (let k = 0; k < 3; k++) e[k + 1] += A * x[k]; }
+    }
+    // (the one a rule names; else not black, if there's any other: a palette's black is its trim)
+    const some = [...area.values()].sort((a, b) => b[0] - a[0]), off = x => Math.hypot(...[0, 1, 2].map(k => x[k + 1] / x[0] - wanted[k] / 255));
+    const most = wanted ? some.filter(x => x[0] > some[0][0] * 0.02).sort((a, b) => off(a) - off(b))[0] : some.find(x => Math.max(x[1], x[2], x[3]) / x[0] > 0.18) ?? some[0], body = most.slice(1).map(x => x / most[0]);
+    let painted = 0, trim = 0;
+    for (const p of list) {
+      const mine = [], rest = [];
+      for (let t = 0; t < p.I.length; t += 3) {
+        const off = SPOTS.slice(0, 4).map(w => { const x = colour(p, t, w); return Math.hypot(x[0] - body[0], x[1] - body[1], x[2] - body[2]); });
+        // (all of a face another colour, and one that isn't an edge of something printed: a palette's)
+        const other = Math.min(...off) > 0.12 && Math.max(...off) - Math.min(...off) < 0.05 && !printed(p, t);
+        (other ? rest : mine).push(p.I[t], p.I[t + 1], p.I[t + 2]);
+      }
+      painted += mine.length / 3; trim += rest.length / 3;
+      if (mine.length) out.push({ ...p, I: Uint32Array.from(mine), flat: body.map((x, k) => lin(x) * p.mat.base[k]) });
+      // (its own corners: they're moved in place later)
+      if (rest.length) out.push({ ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(rest), role: "auto" });
+    }
+    log(`  the paint's picture has ${some.slice(0, 6).map(x => `(${[1, 2, 3].map(k => Math.round(x[k] / x[0] * 255)).join(", ")})`).join(" ")}`);
+    log(`  the paint's a picture: ${painted} triangles of its colour (${body.map(x => Math.round(x * 255)).join(", ")}), ${trim} others`);
+  }
+  return out;
+}
+/** does a face lie across a good part of the picture (a panel, with something printed there), not in one small patch of it (a palette's)? */
+const printed = (p, t) => { const u = [0, 1, 2].map(k => p.UV[p.I[t + k] * 2]), v = [0, 1, 2].map(k => p.UV[p.I[t + k] * 2 + 1]); return Math.max(...u) - Math.min(...u) + Math.max(...v) - Math.min(...v) > 0.02; };
 
 /** A configurator's model has its options stacked in one place (wheels, trims): of primitives with the same material, bounds and size, only the first. */
 function dropDuplicates(prims, log) {
@@ -351,7 +548,7 @@ function guessSteer(box, wheels) {
 function steerOf(prims, tri, cfg, found) {
   const pts = collect(prims, tri, prims.map(p => new Uint8Array(p.I.length / 3).fill(1)), PIECE.STEER);
   const b = box3(pts);
-  let centre = cfg.steer?.centre ?? (found?.at ?? [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2]);
+  let centre = cfg.steer?.centre ?? (cfg.steer?.at && !cfg.role ? cfg.steer.at : null) ?? (found?.at ?? [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2]);
   let tilt = cfg.steer?.tilt;
   if (tilt === undefined && found) tilt = Math.atan2(found.normal[1], -found.normal[2]);
   if (tilt === undefined) {
@@ -364,12 +561,15 @@ function steerOf(prims, tri, cfg, found) {
   }
   const axis = [0, Math.sin(tilt), -Math.cos(tilt)];
   const ds = pts.map(q => { const d = [q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]], al = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2]; return Math.hypot(d[0] - axis[0] * al, d[1] - axis[1] * al, d[2] - axis[2] * al); }).sort((x, y) => x - y);
-  const radius = found ? found.r - (cfg.steer?.tube ?? 0.016) : ds[Math.floor(ds.length * 0.985)] - (cfg.steer?.tube ?? 0.016);
+  // (the rim's outside, less half its thickness)
+  const radius = ds[Math.floor(ds.length * 0.985)] - (cfg.steer?.tube ?? 0.016);
   const zf = axis, xf = [1, 0, 0], yf = [zf[1] * xf[2] - zf[2] * xf[1], zf[2] * xf[0] - zf[0] * xf[2], zf[0] * xf[1] - zf[1] * xf[0]];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // (a wheel modelled too big: `scale`)
+  const by = cfg.steer?.scale ?? 1;
   return {
-    at: centre, tilt, radius,
-    toFrame: (q, nrm = false) => { const d = nrm ? q : [q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]]; return [dot(d, xf), dot(d, yf), dot(d, zf)]; },
+    at: centre, tilt, radius: radius * by,
+    toFrame: (q, nrm = false) => { const d = nrm ? q : [0, 1, 2].map(a => (q[a] - centre[a]) * by); return [dot(d, xf), dot(d, yf), dot(d, zf)]; },
   };
 }
 
@@ -387,7 +587,7 @@ function nearGroups(prims, tri, keep, frames) {
       if (!keep[pi][t / 3] || pc === PIECE.DROP || pc === PIECE.WHEELS) continue;
       const role = T.role[t / 3];
       const kind = LAMPS[role] ? `lamp:${LAMPS[role]}` : LOOKS[role]?.part === PART.GLASS || role === "lens" && p.mat.alpha === "BLEND" ? "glass" : role === "paint" ? "paint" : "";
-      const key = `${pc}|${mid}|${kind}`;
+      const key = `${pc}|${mid}|${kind}|${p.flat ? "flat" : ""}`;
       let g = groups.get(key);
       if (!g) groups.set(key, g = { piece: pc, prim: p, kind, I: [] });
       g.I.push(pi, p.I[t], pi, p.I[t + 1], pi, p.I[t + 2]);
@@ -412,7 +612,7 @@ function nearGroups(prims, tri, keep, frames) {
       I.push(j);
     }
     const p = g.prim;
-    out.push({ piece: g.piece, material: p.material, mat: p.mat, kind: g.kind, P: Float32Array.from(P), N: Float32Array.from(N), UV: hasUV ? Float32Array.from(UV) : null, I: Uint32Array.from(I) });
+    out.push({ piece: g.piece, material: p.material, mat: p.mat, kind: g.kind, flat: p.flat, P: Float32Array.from(P), N: Float32Array.from(N), UV: hasUV ? Float32Array.from(UV) : null, I: Uint32Array.from(I) });
   }
   return out;
 }
@@ -493,11 +693,13 @@ function bakedTris(prims, tri, keep, cfg) {
       const role = R.role[t / 3], look = LOOKS[role] ?? LOOKS.auto;
       const corner = i => {
         let col;
-        if (look.color === "sample" || look.color === "base") {
+        if (p.flat && look.color !== "lamp" && look.color[0] !== "#") col = cfg.tint?.[role] ? cfg.tint[role](p.flat) : p.flat;
+        else if (look.color === "sample" || look.color === "base" || look.color === "lamp") {
           const f = p.mat.base;
           let s = [1, 1, 1];
-          if (look.color === "sample" && p.mat.baseTex && p.UV) { const x = texel(p.mat.baseTex, p.UV[i * 2], p.UV[i * 2 + 1]); s = [lin(x[0]), lin(x[1]), lin(x[2])]; }
+          if (look.color !== "base" && p.mat.baseTex && p.UV) { const x = texel(p.mat.baseTex, p.UV[i * 2], p.UV[i * 2 + 1]); s = [lin(x[0]), lin(x[1]), lin(x[2])]; }
           col = [f[0] * s[0], f[1] * s[1], f[2] * s[2]];
+          if (look.color === "lamp") { const g = lum(col), to = Math.max(0.1, Math.min(0.42, g)); col = g > 0.01 ? col.map(x => x * to / g) : [to, to, to]; }
           if (cfg.tint?.[role]) col = cfg.tint[role](col);
         } else col = hex((cfg.colors && cfg.colors[role]) || look.color);
         return { p: [p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]], n: [p.N[i * 3], p.N[i * 3 + 1], p.N[i * 3 + 2]], col };
@@ -508,24 +710,68 @@ function bakedTris(prims, tri, keep, cfg) {
   return T;
 }
 
+/** how much each counts in simplifying a skin: its shading and colours less than close by (its shading's worked out again after), its shape and what each face is the most */
+const SHAPE = [0.5, 0.5, 0.5, 0.6, 0.6, 0.6, 4];
+
+/** a lamp face's lamp: its kind, its side and its end ("" for a face that's no lamp) */
+const lampKey = (part, P, I, t) => {
+  if (part < PART.HEAD || part > PART.IND_R) return "";
+  const x = P[I[t] * 3] + P[I[t + 1] * 3] + P[I[t + 2] * 3], z = P[I[t] * 3 + 2] + P[I[t + 1] * 3 + 2] + P[I[t + 2] * 3 + 2];
+  return `${Object.keys(PART).find(k => PART[k] === part)} ${Math.abs(x) < 0.6 ? "middle" : x > 0 ? "left" : "right"} ${z > 0 ? "front" : "back"}`;
+};
+/** how much of each lamp a body has, m² */
+function lampAreas({ P, F, I }) {
+  const out = new Map();
+  for (let t = 0; t < I.length; t += 3) {
+    const key = lampKey(F[I[t] * 3], P, I, t);
+    if (!key) continue;
+    const [a, b, c] = [0, 1, 2].map(k => I[t + k] * 3), u = [0, 1, 2].map(k => P[b + k] - P[a + k]), v = [0, 1, 2].map(k => P[c + k] - P[a + k]);
+    out.set(key, (out.get(key) ?? 0) + Math.hypot(...cross(u, v)) / 2);
+  }
+  return out;
+}
+
+/** a simplified body as coloured triangles again */
+function unbake(m) {
+  const out = [];
+  for (let t = 0; t < m.I.length; t += 3) {
+    const v = [0, 1, 2].map(k => { const i = m.I[t + k]; return { p: m.P.slice(i * 3, i * 3 + 3), n: m.N.slice(i * 3, i * 3 + 3), col: m.C.slice(i * 3, i * 3 + 3) }; }), i0 = m.I[t] * 3;
+    out.push({ v, part: m.F[i0], gloss: m.F[i0 + 1], glow: m.F[i0 + 2] });
+  }
+  return out;
+}
+
 /** the far level: the careful simplifier first; what's left over by a sloppy pass on the paint, the glass and the rest apart */
-function bakedLod(tris, target, label, errors, log) {
+function bakedLod(tris, target, label, errors, log, weights) {
   // (as carefully as will do: each error in turn until it's within its budget; then a sloppy pass on what's left)
   // (an error that takes it far under (loose pieces pruned whole): the one before, brought down by the sloppy pass)
-  let first;
-  for (const error of errors) {
-    const m = simplifyBaked(tris, target, label + (error === errors[0] ? "" : ` (error ${error})`), { prune: true, error }, log);
-    const n = m.I.length / 3;
-    if (n <= target * 1.15 && (n >= target * 0.75 || !first)) return m;
-    if (n <= target * 1.15) break;
-    first = m;
+  const mesh = indexed(tris);
+  const go = lock => {
+    let first;
+    for (const error of errors) {
+      const m = simplifyBaked(mesh, target, label + (error === errors[0] ? "" : ` (error ${error})`), { prune: true, error, weights, lock }, log);
+      const n = m.I.length / 3;
+      if (n <= target * 1.1 && (n >= target * 0.75 || !first)) return { done: m };
+      if (n <= target * 1.1) break;
+      first = m;
+    }
+    return { first };
+  };
+  let { done, first } = go(null);
+  if (done && weights) {
+    // (a small lamp worn away: again, its corners held where they are)
+    const was = lampAreas({ P: mesh.pos, F: mesh.F, I: mesh.I }), now = lampAreas(done), worn = new Set([...was].filter(([k, x]) => x > 5e-4 && (now.get(k) ?? 0) < x * 0.5).map(([k]) => k));
+    if (worn.size) {
+      // (a big one's by a third of its corners: all of them would be most of what there is to spend)
+      const lock = new Uint8Array(mesh.pos.length / 3), its = new Map();
+      for (let t = 0; t < mesh.I.length; t += 3) { const key = lampKey(mesh.F[mesh.I[t] * 3], mesh.pos, mesh.I, t); if (worn.has(key)) for (let k = 0; k < 3; k++) (its.get(key) ?? its.set(key, new Set()).get(key)).add(mesh.I[t + k]); }
+      for (const set of its.values()) { let n = 0; for (const i of set) if (set.size < 40 || n++ % 3 === 0) lock[i] = 1; }
+      log(`  ${label}: kept whole: ${[...worn].join(", ")}`);
+      ({ done, first } = go(lock));
+    }
   }
-  const back = [];
-  for (let t = 0; t < first.I.length; t += 3) {
-    const v = [0, 1, 2].map(k => { const i = first.I[t + k]; return { p: first.P.slice(i * 3, i * 3 + 3), n: first.N.slice(i * 3, i * 3 + 3), col: first.C.slice(i * 3, i * 3 + 3) }; });
-    const i0 = first.I[t];
-    back.push({ v, part: first.F[i0 * 3], gloss: first.F[i0 * 3 + 1], glow: first.F[i0 * 3 + 2] });
-  }
+  if (done) return done;
+  const back = unbake(first);
   const groups = [t => t.part === PART.PAINT, t => t.part === PART.GLASS, t => t.part !== PART.PAINT && t.part !== PART.GLASS];
   const out = { P: [], N: [], C: [], F: [], I: [] };
   for (const g of groups) {
@@ -537,32 +783,100 @@ function bakedLod(tris, target, label, errors, log) {
     out.P.push(...m.P); out.N.push(...m.N); out.C.push(...m.C); out.F.push(...m.F); out.I.push(...m.I.map(i => i + base));
   }
   log(`  ${label}: ${out.I.length / 3} triangles`);
+  return unmix(out);
+}
+
+/** a body whose faces each have corners of one kind (the sloppy simplifier joins across kinds: a corner of another kind copied as this one's) */
+function unmix(m) {
+  for (let t = 0; t < m.I.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => m.F[m.I[t + k] * 3]);
+    if (a === b && b === c) continue;
+    const like = m.I[t + (b === c ? 1 : 0)];
+    for (let k = 0; k < 3; k++) {
+      const i = m.I[t + k];
+      if (m.F[i * 3] === m.F[like * 3]) continue;
+      m.I[t + k] = m.P.length / 3;
+      for (let q = 0; q < 3; q++) { m.P.push(m.P[i * 3 + q]); m.N.push(m.N[i * 3 + q]); m.C.push(m.C[like * 3 + q]); m.F.push(m.F[like * 3 + q]); }
+    }
+  }
+  return m;
+}
+
+/**
+ * A much simplified body's shading worked out again from the faces it's left with: at each corner
+ * the faces round it that turn less than `crease` from this one, the bigger ones counting more (the
+ * model's own shading, taken from a few of its corners, leaves dark and light blotches on a door
+ * that's now a few big faces).
+ */
+export function reshade(m, crease = 0.72) {
+  const nt = m.I.length / 3, face = new Float32Array(nt * 3), at = new Map(), id = [];
+  for (let t = 0; t < nt; t++) {
+    const [a, b, c] = [0, 1, 2].map(k => m.I[t * 3 + k] * 3), P = m.P;
+    face.set(cross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]), t * 3);
+    for (const i of [a, b, c]) {
+      const key = `${Math.round(P[i] * 1e4)},${Math.round(P[i + 1] * 1e4)},${Math.round(P[i + 2] * 1e4)}`;
+      let l = at.get(key);
+      if (!l) at.set(key, l = []);
+      l.push(t); id.push(l);
+    }
+  }
+  const out = { P: [], N: [], C: [], F: [], I: [] }, seen = new Map();
+  const unit = t => norm([face[t * 3], face[t * 3 + 1], face[t * 3 + 2]]);
+  for (let t = 0; t < nt; t++) {
+    const u = unit(t);
+    for (let k = 0; k < 3; k++) {
+      const i = m.I[t * 3 + k], n = [0, 0, 0];
+      for (const s of id[t * 3 + k]) { const v = unit(s); if (v[0] * u[0] + v[1] * u[1] + v[2] * u[2] >= crease) for (let a = 0; a < 3; a++) n[a] += face[s * 3 + a]; }
+      const q = norm(n), key = `${i}|${q.map(x => Math.round(x * 40)).join(",")}`;
+      let j = seen.get(key);
+      if (j === undefined) {
+        seen.set(key, j = out.P.length / 3);
+        out.P.push(m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]); out.N.push(...q); out.C.push(m.C[i * 3], m.C[i * 3 + 1], m.C[i * 3 + 2]); out.F.push(m.F[i * 3], m.F[i * 3 + 1], m.F[i * 3 + 2]);
+      }
+      out.I.push(j);
+    }
+  }
   return out;
 }
 
-/** Weld coloured triangles into an indexed mesh and simplify it to about `target` triangles. */
-export function simplifyBaked(tris, target, label, o = {}, log = console.log) {
-  const map = new Map(), P = [], A = [], F = [], I = [];
+/** Coloured triangles as an indexed mesh, the corners that are the same (place, shading, colour, kind) made one. */
+function indexed(tris) {
+  const map = new Map(), P = [], A = [], F = [], I = [], kinds = new Map();
   const q = (x, s) => Math.round(x * s);
-  for (const t of tris) for (const v of t.v) {
-    const key = `${q(v.p[0], 1e4)},${q(v.p[1], 1e4)},${q(v.p[2], 1e4)}|${q(v.n[0], 50)},${q(v.n[1], 50)},${q(v.n[2], 50)}|${q(v.col[0], 255)},${q(v.col[1], 255)},${q(v.col[2], 255)}|${t.part},${t.gloss},${t.glow}`;
-    let i = map.get(key);
-    if (i === undefined) {
-      i = P.length / 3;
-      map.set(key, i);
-      P.push(...v.p);
-      A.push(v.n[0] * 0.5, v.n[1] * 0.5, v.n[2] * 0.5, v.col[0], v.col[1], v.col[2], t.part === PART.GLASS ? 3 : t.part * 0.2);
-      F.push(t.part, t.gloss, t.glow);
+  for (const t of tris) {
+    const kk = `${t.part},${t.gloss},${t.glow}`;
+    let kind = kinds.get(kk);
+    if (kind === undefined) kinds.set(kk, kind = kinds.size);
+    for (const v of t.v) {
+      // (two whole numbers, not one long string: there are a million and more of these)
+      const place = (q(v.p[0] + 8, 1e4) * 262144 + q(v.p[1] + 1, 1e4)) * 65536 + ((q(v.n[0], 15) + 15) * 32 + q(v.n[1], 15) + 15) * 64 + kind;
+      const rest = (q(v.p[2] + 8, 1e4) * 32 + q(v.n[2], 15) + 15) * 262144 + (q(v.col[0], 63) * 64 + q(v.col[1], 63)) * 64 + q(v.col[2], 63);
+      let m = map.get(place);
+      if (!m) map.set(place, m = []);
+      let i = -1;
+      for (let k = 0; k < m.length; k += 2) if (m[k] === rest) { i = m[k + 1]; break; }
+      if (i < 0) {
+        i = P.length / 3;
+        m.push(rest, i);
+        P.push(v.p[0], v.p[1], v.p[2]);
+        A.push(v.n[0] * 0.5, v.n[1] * 0.5, v.n[2] * 0.5, v.col[0], v.col[1], v.col[2], t.part === PART.GLASS ? 3 : t.part * 0.2);
+        F.push(t.part, t.gloss, t.glow);
+      }
+      I.push(i);
     }
-    I.push(i);
   }
-  const pos = Float32Array.from(P), attrs = Float32Array.from(A);
-  let idx = Uint32Array.from(I);
+  return { pos: Float32Array.from(P), attrs: Float32Array.from(A), F, I: Uint32Array.from(I) };
+}
+
+/** Coloured triangles (or a mesh `indexed` made of them) simplified to about `target` triangles. */
+export function simplifyBaked(tris, target, label, o = {}, log = console.log) {
+  const { pos, attrs, F, I } = Array.isArray(tris) ? indexed(tris) : tris;
+  let idx = I;
   const before = idx.length / 3;
   if (before > target) {
-    const flags = [...(o.prune ? ["Prune"] : [])];
+    const flags = [...(o.prune ? ["Prune"] : [])], weights = o.weights ?? [1, 1, 1, 1.5, 1.5, 1.5, 4];
     if (o.sloppy) idx = MeshoptSimplifier.simplifySloppy(idx, pos, 3, null, target * 3, o.sloppy)[0];
-    else idx = MeshoptSimplifier.simplifyWithAttributes(idx, pos, 3, attrs, 7, [1, 1, 1, 1.5, 1.5, 1.5, 4], null, target * 3, o.error ?? 0.2, flags)[0];
+    else idx = MeshoptSimplifier.simplifyWithAttributes(idx, pos, 3, attrs, 7, weights, o.lock ?? null, target * 3, o.error ?? 0.2, flags)[0];
   }
   const remap = new Map(), pp = [], nn = [], cc = [], ff = [], ii = [];
   for (const i of idx) {
@@ -604,7 +918,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
   const variants = new Map();
   const matFor = (g) => {
     const base = g.material ? matOf(g.material) : null;
-    const key = `${mats.indexOf(base)}|${g.kind}`;
+    const key = `${mats.indexOf(base)}|${g.kind}|${g.flat ? "flat" : ""}`;
     let m = variants.get(key);
     if (m) return m;
     m = base ? (g.kind ? base.clone() : base) : doc.createMaterial("plain").setBaseColorFactor([0.5, 0.5, 0.5, 1]);
@@ -616,7 +930,9 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
       m.setExtension("KHR_materials_transmission", null);
       m.setExtension("KHR_materials_volume", null);
       ex.role = "glass";
-    } else if (g.kind.startsWith("lamp:")) { ex.role = "lamp"; ex.lamp = g.kind.slice(5); }
+    }
+    if (g.flat) m.setBaseColorTexture(null).setBaseColorFactor([...g.flat, 1]).setAlphaMode("OPAQUE");
+    if (g.kind.startsWith("lamp:")) { ex.role = "lamp"; ex.lamp = g.kind.slice(5); }
     else if (g.kind === "paint") ex.role = "paint";
     m.setExtras(ex);
     variants.set(key, m);
@@ -668,6 +984,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
     addBaked("lod.body", built.lod);
     addBaked("mid.body", built.mid);
     addBaked("far.body", built.far);
+    for (const [level, m] of Object.entries(built.rolling)) addBaked(`${level}.wheel`, m);
   }
   await doc.transform(prune({ keepExtras: true }));
   if (part === "lods") {
@@ -677,6 +994,12 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
     for (const e of root.listExtensionsUsed()) e.dispose();
   }
   // (plain names: no maker's name, model or part number left in the file)
+  if (part !== "lods") for (const m of built.opaque ?? []) matOf(m)?.setAlphaMode("OPAQUE").setDoubleSided(true);
+  for (const t of root.listTextures()) {
+    // (a picture only solid materials use has no need of its clear parts, or of the darkness under them)
+    const users = root.listMaterials().filter(m => m.getBaseColorTexture() === t);
+    if (users.length && users.every(m => m.getAlphaMode() === "OPAQUE")) t.setImage(new Uint8Array(await sharp(Buffer.from(t.getImage())).removeAlpha().png().toBuffer())).setMimeType("image/png");
+  }
   root.listMaterials().forEach((m, i) => m.setName(m === baked ? "baked" : `m${i}`));
   root.listTextures().forEach((t, i) => t.setName(`t${i}`).setURI(""));
   root.listMeshes().forEach(m => m.listPrimitives().forEach(p => p.setExtras({})));

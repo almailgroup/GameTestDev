@@ -204,6 +204,8 @@ export const CARS = [
       return "tail";
     },
     logos: [],
+    // (the reflectors round the three projectors in each headlamp)
+    parts: [{ match: /dark_Metal1$/, box: [0.57, 0.83, 1.02, 1.09, 2.07, 2.26], both: true, role: "head" }],
     wheels: /LZ_4/,
     door: /DOORLQ_(001|007|011|012|014)_|DOORLQ_DOORLQ_|DOORBA_1_002_|HSJ_CQ_1_|_67610_6AD90_47_/,
     steer: { match: /IMP_003_/, at: [0.441, 1.163, 0.44], r: 0.21, tilt: 0.42, depth: [-0.045, 0.1] },
@@ -212,6 +214,11 @@ export const CARS = [
 ];
 
 /**
+ * What a car here may say of itself, beyond the three above's: `roles` ([what its tag matches, the
+ * role, and a plain colour instead of its picture], before the automatic one looks), `parts` (loose pieces, by the box they're in: { match, box,
+ * both: on both sides, role }), `paintMat` (its paint's material), `door` (`outline`, `cut`:
+ * door.mjs), `steer` (`at` its middle, `r`, `tilt`, and `match` to cut it off its column).
+ *
  * The automatic build's overrides for some of the added models (what the automatic one can't tell:
  * a badge that's a loose piece among others of its material), by the model's uid.
  */
@@ -229,18 +236,61 @@ const TWEAKS = {
     logos: [{ match: /\|(metal|chrome)$/, box: [-0.45, 0.7, 1.1, 1.25, -2.47, -2.33] }],
   },
   // the Raptor R: the maker's name in the grille and across the tailgate (its own material)
-  "91aedf1119724f3396dcfe87686545c1": { drop: /Grille_F/ },
+  "91aedf1119724f3396dcfe87686545c1": { paintMat: "RaptorPaaint", drop: /Grille_F/ },
   // the RAV4: the badges front and back, and the maker's name lit on the dashboard's screen
   ed155ad0cb7d447085a519eaff9aa2df: {
+    // (its materials are numbered: this one's the panels, the one with more faces the black trim's palette)
+    paintMat: "Tdummy_material_0_085",
     logos: [
       { match: /./, box: [-0.1, 0.1, 0.79, 0.95, 2.25, 2.33] },
       { match: /./, box: [-0.07, 0.07, 1.06, 1.16, -2.28, -2.22] },
       { match: /./, box: [-0.14, 0.12, 1.09, 1.24, 0.59, 0.64] },
     ],
   },
+  // the TRX: its doors' skins, window frames and sill cladding run on into the back doors'
+  "372fbf37230c46eca1997841bfaf0758": {
+    door: {
+      outline: [[1.34, 0.565], [1.385, 0.8], [1.402, 1.0], [1.4, 1.21], [1.385, 1.42], [1.352, 1.5], [1.266, 1.582], [1.1, 1.712], [0.917, 1.832], [0.767, 1.892], [0.6, 1.914], [0.2, 1.932], [0.201, 1.9], [0.241, 1.434], [0.252, 1.16], [0.263, 0.894], [0.245, 0.565]],
+      cut: [{ match: /(Paint|Coloured|Base|Window|Light|Grille3A|Badge)[^|]*Material/, x: 0.68 }],
+    },
+  },
+  // the express van: one body of the whole of it, the front door's gaps drawn on
+  ed2a0b37a01e4e51ba5b82c35d4a9dae: {
+    door: {
+      outline: [[1.368, 0.486], [1.403, 0.587], [1.444, 0.67], [1.469, 0.762], [1.482, 0.887], [1.491, 1.095], [1.494, 1.261], [1.4825, 1.519], [1.116, 1.835], [1.0166, 1.8685], [0.441, 1.898], [0.436, 1.452], [0.4326, 0.486]],
+      cut: [{ match: /./, x: 0.7 }],
+    },
+    // (one piece with its column: cut off behind the rim's plane)
+    steer: { match: /phong2SG1/, at: [0.4935, 1.256, 1.2075], r: 0.215, tilt: 0.44, depth: [-0.05, 0.09] },
+  },
+  // the Charger, the S-Class, the two Raptors and the F-150: every piece of the door its own already
+  d3e9b042718c48a99b661d003abdf004: {
+    // (its steering wheel's a child's: brought up to the real one's 37 cm)
+    steer: { scale: 1.12 },
+    door: { outline: [[0.916, 0.21], [0.943, 0.381], [0.965, 0.588], [0.967, 0.696], [0.953, 0.804], [0.926, 0.903], [0.89, 0.955], [0.72, 1.068], [0.54, 1.18], [0.36, 1.272], [0.199, 1.317], [0, 1.337], [-0.325, 1.348], [-0.253, 0.975], [-0.217, 0.894], [-0.203, 0.696], [-0.205, 0.498], [-0.214, 0.336], [-0.224, 0.21]] },
+  },
+  "53c739ff5512413e8d6c373c65b95047": {
+    door: { outline: [[1.1, 0.288], [1.134, 0.403], [1.156, 0.547], [1.16, 0.718], [1.146, 0.871], [1.128, 0.951], [1.1, 1.005], [1.035, 1.055], [0.9, 1.149], [0.72, 1.25], [0.54, 1.332], [0.36, 1.394], [0.181, 1.428], [0, 1.444], [-0.11, 1.447], [-0.0227, 0.996], [0.004, 0.853], [0.0205, 0.673], [0.0205, 0.493], [0.006, 0.385], [-0.01, 0.288]] },
+  },
+  "2be278ef4dc94d9fa00fae8b33da8273": {
+    door: { outline: [[1.242, 0.49], [1.274, 0.81], [1.287, 1.15], [1.285, 1.33], [1.262, 1.485], [1.172, 1.592], [0.99, 1.702], [0.785, 1.84], [0.625, 1.918], [0.465, 1.948], [-0.026, 1.985], [-0.027, 1.42], [-0.013, 1.195], [-0.011, 0.923], [-0.027, 0.49]] },
+  },
   // the Escalade: the crests front and back, and a trim on each back pillar printed from the wrong
   // part of its picture (white)
   "54a2bdd83bb048fb8ef5b539c1b82346": {
+    // (some fifty loose pieces: the rim's four, the spokes, the buttons, the hub)
+    steer: { at: [0.4415, 1.3325, 0.628], r: 0.195, tilt: 0.375 },
+    // (its lamps' patterns share a material with its badges)
+    roles: [
+      [/common_(high_beams|running_headlight|headlights_etched)[^|]*\|Ealpha_badges/, "head"],
+      [/tail_lamp[^|]*\|Ealpha_badges/, "tail", [150, 12, 16]],
+      [/rear_etchings[^|]*\|Ealpha_badges/, null],
+      // (the strip down each tail lamp: red as sold here, not amber)
+      [/swb[^|]*\|EGlass_Amber/, "tail", [150, 12, 16]],
+      [/common_(running_facia|etches)[^|]*\|Ealpha_badges/, "drl"],
+    ],
+    // (the two projectors' lenses in each headlamp)
+    parts: [{ match: /Plastic_Clear/, box: [0.6, 0.9, 1.095, 1.165, 2.25, 2.43], both: true, role: "head" }],
     logos: [
       { match: /./, box: [-0.16, 0.14, 0.99, 1.14, 2.63, 2.71] },
       { match: /./, box: [-0.16, 0.13, 1.27, 1.41, -2.61, -2.53] },
@@ -257,6 +307,9 @@ const TWEAKS = {
   },
   // the 2009 F-150: the ovals on the grille and the tailgate
   "04bf160284ff4eb89f937954d6a859fd": {
+    // (one piece with its column, and over half a metre across: a third too big)
+    steer: { match: /phong3SG1/, at: [0.4725, 1.211, 0.7715], r: 0.3, tilt: 0.385, depth: [-0.06, 0.1], scale: 0.74 },
+    door: { outline: [[1.247, 0.362], [1.267, 0.651], [1.276, 0.946], [1.276, 1.218], [1.258, 1.29], [1.228, 1.326], [1.054, 1.451], [0.918, 1.565], [0.737, 1.69], [0.6, 1.758], [0.465, 1.783], [-0.061, 1.812], [-0.067, 1.286], [-0.067, 0.362]], cut: [{ match: /phong3SG1/, x: 0.72 }] },
     logos: [
       { match: /./, box: [-0.12, 0.12, 0.88, 0.98, 2.84, 2.9] },
       { match: /./, box: [-0.14, 0.14, 0.92, 1.06, -2.89, -2.81] },

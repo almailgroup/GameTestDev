@@ -60,12 +60,12 @@
       "wheelbase": 2.854,
       "wheel": {
         "radius": 0.413,
-        "width": 0.239
+        "width": 0.226
       },
       "wheels": [
         [0.839, 1.528],
-        [0.839, -1.326],
         [-0.848, 1.528],
+        [0.839, -1.326],
         [-0.848, -1.326]
       ],
       "steer": {
@@ -74,24 +74,27 @@
       },
       "door": true,
       "triangles": {
-        "near.body": 216297,
-        "near.door": 14040,
+        "near.body": 216396,
+        "near.door": 13998,
         "near.steer": 4003,
-        "near.wheel": 2448,
-        "lod.body": 34015,
-        "mid.body": 9515,
-        "far.body": 3184
+        "near.wheel": 9055,
+        "lod.body": 29915,
+        "mid.body": 10000,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 51906,
-        "near.door": 6372,
+        "near.body": 49022,
+        "near.door": 6330,
         "near.steer": 2000,
-        "near.wheel": 2448
+        "near.wheel": 5417
       },
       "bytes": {
-        "near": 2071468,
-        "phone": 508412,
-        "lods": 382780
+        "near": 2095812,
+        "phone": 521864,
+        "lods": 465772
       },
       "sourceTriangles": 1607884,
       "meta": {
@@ -144,7 +147,7 @@
       "category": "suv",
       "classified": {
         "category": "suv",
-        "sure": 9.5,
+        "sure": 12,
         "shape": {
           "length": 4.985,
           "width": 2.295,
@@ -188,10 +191,10 @@
         "width": 0.266
       },
       "wheels": [
-        [-0.83, 1.56],
-        [-0.83, -1.304],
         [0.83, 1.56],
-        [0.83, -1.304]
+        [-0.83, 1.56],
+        [0.83, -1.304],
+        [-0.83, -1.304]
       ],
       "steer": {
         "at": [0.438, 1.268, 0.48],
@@ -199,24 +202,27 @@
       },
       "door": true,
       "triangles": {
-        "near.body": 200003,
-        "near.door": 10920,
+        "near.body": 210311,
+        "near.door": 10822,
         "near.steer": 4999,
         "near.wheel": 8998,
-        "lod.body": 29955,
-        "mid.body": 9997,
-        "far.body": 3123
+        "lod.body": 29969,
+        "mid.body": 9956,
+        "far.body": 3306,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60040,
+        "near.body": 60034,
         "near.door": 5997,
         "near.steer": 1998,
-        "near.wheel": 2499
+        "near.wheel": 4999
       },
       "bytes": {
-        "near": 1891948,
-        "phone": 907672,
-        "lods": 345140
+        "near": 1891692,
+        "phone": 869280,
+        "lods": 456756
       },
       "sourceTriangles": 408529,
       "meta": {
@@ -311,9 +317,9 @@
       },
       "wheels": [
         [0.797, 1.387],
-        [-0.797, -1.305],
+        [-0.797, 1.387],
         [0.797, -1.305],
-        [-0.797, 1.387]
+        [-0.797, -1.305]
       ],
       "steer": {
         "at": [0.362, 1.068, 0.457],
@@ -321,24 +327,27 @@
       },
       "door": true,
       "triangles": {
-        "near.body": 199959,
+        "near.body": 202347,
         "near.door": 16031,
         "near.steer": 2708,
-        "near.wheel": 1650,
-        "lod.body": 29982,
-        "mid.body": 9671,
-        "far.body": 3146
+        "near.wheel": 9003,
+        "lod.body": 29967,
+        "mid.body": 10000,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60661,
+        "near.body": 60349,
         "near.door": 6169,
         "near.steer": 2000,
-        "near.wheel": 1650
+        "near.wheel": 5214
       },
       "bytes": {
-        "near": 2311164,
-        "phone": 1237756,
-        "lods": 345164
+        "near": 2246960,
+        "phone": 1163716,
+        "lods": 455380
       },
       "sourceTriangles": 399174,
       "meta": {
@@ -390,7 +399,7 @@
       "category": "luxury_suv",
       "classified": {
         "category": "luxury_suv",
-        "sure": 7.1,
+        "sure": 7.4,
         "shape": {
           "length": 5.382,
           "width": 2.378,
@@ -431,33 +440,38 @@
         "width": 0.304
       },
       "wheels": [
+        [0.848, 1.701],
         [-0.874, 1.7],
-        [-0.874, -1.365],
         [0.848, -1.363],
-        [0.848, 1.701]
+        [-0.874, -1.365]
       ],
       "steer": {
-        "at": [0.42, 1.222, 0.701],
-        "own": false
+        "at": [0.442, 1.333, 0.628],
+        "own": true
       },
       "door": true,
       "triangles": {
-        "near.body": 200623,
-        "near.door": 16498,
-        "near.wheel": 6080,
-        "lod.body": 29985,
-        "mid.body": 8246,
-        "far.body": 3073
+        "near.body": 200018,
+        "near.door": 16075,
+        "near.steer": 5133,
+        "near.wheel": 9260,
+        "lod.body": 29892,
+        "mid.body": 9957,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 57486,
-        "near.door": 6434,
-        "near.wheel": 2500
+        "near.body": 57062,
+        "near.door": 6498,
+        "near.steer": 2916,
+        "near.wheel": 5317
       },
       "bytes": {
-        "near": 2263716,
-        "phone": 610556,
-        "lods": 382660
+        "near": 2459276,
+        "phone": 746764,
+        "lods": 491900
       },
       "sourceTriangles": 427401,
       "meta": {
@@ -511,9 +525,9 @@
         "shape": {
           "length": 4.873,
           "width": 2.18,
-          "height": 1.904,
+          "height": 1.93,
           "wheels": 4,
-          "profile": [0.79, 0.99, 0.99, 1, 1, 1, 1, 1, 0.99, 0.98, 0.89, 0.67, 0.62, 0.61, 0.59, 0.58]
+          "profile": [0.79, 0.99, 0.99, 1, 1, 1, 1, 1, 0.99, 0.98, 0.89, 0.68, 0.62, 0.61, 0.6, 0.58]
         }
       },
       "weight": 1,
@@ -540,43 +554,46 @@
       "size": {
         "length": 4.873,
         "width": 2.18,
-        "height": 1.904
+        "height": 1.93
       },
       "wheelbase": 2.891,
       "wheel": {
-        "radius": 0.37,
+        "radius": 0.393,
         "width": 0.314
       },
       "wheels": [
-        [0.833, 1.516],
+        [0.833, 1.503],
         [-0.833, 1.516],
         [0.833, -1.375],
         [-0.833, -1.375]
       ],
       "steer": {
-        "at": [0.396, 1.236, 0.462],
+        "at": [0.396, 1.261, 0.462],
         "own": true
       },
       "door": true,
       "triangles": {
-        "near.body": 61155,
-        "near.door": 9000,
+        "near.body": 58069,
+        "near.door": 8868,
         "near.steer": 1146,
-        "near.wheel": 3133,
-        "lod.body": 29993,
-        "mid.body": 9987,
-        "far.body": 3029
+        "near.wheel": 3433,
+        "lod.body": 29999,
+        "mid.body": 9990,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 61155,
-        "near.door": 6041,
+        "near.body": 58069,
+        "near.door": 6017,
         "near.steer": 1146,
-        "near.wheel": 2524
+        "near.wheel": 3433
       },
       "bytes": {
-        "near": 1039636,
-        "phone": 966084,
-        "lods": 365716
+        "near": 1020868,
+        "phone": 988752,
+        "lods": 466068
       },
       "sourceTriangles": 89147,
       "meta": {
@@ -688,23 +705,26 @@
       "door": true,
       "triangles": {
         "near.body": 200015,
-        "near.door": 16001,
+        "near.door": 15998,
         "near.steer": 4999,
-        "near.wheel": 5724,
-        "lod.body": 29981,
-        "mid.body": 11490,
-        "far.body": 3145
+        "near.wheel": 5844,
+        "lod.body": 29983,
+        "mid.body": 9998,
+        "far.body": 3195,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 62761,
-        "near.door": 6216,
+        "near.body": 61408,
+        "near.door": 6181,
         "near.steer": 2000,
-        "near.wheel": 2718
+        "near.wheel": 4999
       },
       "bytes": {
-        "near": 1833216,
-        "phone": 880696,
-        "lods": 469648
+        "near": 1822548,
+        "phone": 876524,
+        "lods": 502276
       },
       "sourceTriangles": 390945,
       "meta": {
@@ -758,7 +778,7 @@
       "category": "luxury_suv",
       "classified": {
         "category": "luxury_suv",
-        "sure": 8.4,
+        "sure": 8.6,
         "shape": {
           "length": 5.34,
           "width": 2.394,
@@ -799,13 +819,13 @@
       "wheelbase": 3.084,
       "wheel": {
         "radius": 0.416,
-        "width": 0.272
+        "width": 0.27
       },
       "wheels": [
-        [0.871, 1.694],
-        [-0.871, 1.694],
-        [0.871, -1.39],
-        [-0.871, -1.39]
+        [0.87, 1.694],
+        [-0.87, 1.694],
+        [0.87, -1.39],
+        [-0.87, -1.39]
       ],
       "steer": {
         "at": [0.441, 1.232, 0.584],
@@ -813,24 +833,27 @@
       },
       "door": true,
       "triangles": {
-        "near.body": 200009,
-        "near.door": 16002,
+        "near.body": 200023,
+        "near.door": 15992,
         "near.steer": 4998,
-        "near.wheel": 9104,
-        "lod.body": 29879,
-        "mid.body": 9963,
-        "far.body": 3200
+        "near.wheel": 9092,
+        "lod.body": 29957,
+        "mid.body": 9995,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60618,
-        "near.door": 6102,
+        "near.body": 60795,
+        "near.door": 6093,
         "near.steer": 2009,
-        "near.wheel": 2623
+        "near.wheel": 5403
       },
       "bytes": {
-        "near": 2665148,
-        "phone": 1581496,
-        "lods": 333848
+        "near": 2668580,
+        "phone": 1601248,
+        "lods": 425820
       },
       "sourceTriangles": 656004,
       "meta": {
@@ -959,7 +982,7 @@
       "category": "pickup",
       "classified": {
         "category": "pickup",
-        "sure": 13.5,
+        "sure": 12.5,
         "shape": {
           "length": 5.89,
           "width": 2.63,
@@ -1000,31 +1023,38 @@
         "width": 0.25
       },
       "wheels": [
-        [-0.888, 1.929],
-        [-0.938, -1.637],
         [0.888, 1.929],
-        [0.937, -1.636]
+        [-0.888, 1.929],
+        [0.937, -1.636],
+        [-0.938, -1.637]
       ],
       "steer": {
-        "at": [0.42, 1.179, 0.929],
-        "own": false
+        "at": [0.473, 1.211, 0.772],
+        "own": true
       },
-      "door": false,
+      "door": true,
       "triangles": {
-        "near.body": 28133,
-        "near.wheel": 708,
-        "lod.body": 25806,
-        "mid.body": 10000,
-        "far.body": 2494
+        "near.body": 21803,
+        "near.door": 1952,
+        "near.steer": 296,
+        "near.wheel": 2101,
+        "lod.body": 20264,
+        "mid.body": 9995,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 28133,
-        "near.wheel": 708
+        "near.body": 21803,
+        "near.door": 1952,
+        "near.steer": 296,
+        "near.wheel": 2101
       },
       "bytes": {
-        "near": 525784,
-        "phone": 445260,
-        "lods": 290232
+        "near": 525016,
+        "phone": 444496,
+        "lods": 324052
       },
       "sourceTriangles": 33373,
       "meta": {
@@ -1080,9 +1110,9 @@
         "shape": {
           "length": 5.539,
           "width": 2.01,
-          "height": 2.03,
+          "height": 2.038,
           "wheels": 4,
-          "profile": [0.66, 0.65, 0.65, 0.65, 0.65, 0.93, 0.93, 0.93, 0.93, 0.92, 0.91, 1, 0.66, 0.66, 0.64, 0.59]
+          "profile": [0.66, 0.66, 0.65, 0.65, 0.65, 0.93, 0.93, 0.93, 0.93, 0.92, 0.91, 1, 0.67, 0.67, 0.64, 0.6]
         }
       },
       "weight": 1,
@@ -1109,43 +1139,46 @@
       "size": {
         "length": 5.539,
         "width": 2.01,
-        "height": 2.03
+        "height": 2.038
       },
       "wheelbase": 3.517,
       "wheel": {
-        "radius": 0.409,
+        "radius": 0.417,
         "width": 0.314
       },
       "wheels": [
         [0.849, 2.016],
         [-0.845, 2.016],
-        [-0.846, -1.501],
-        [0.851, -1.501]
+        [0.851, -1.501],
+        [-0.846, -1.501]
       ],
       "steer": {
-        "at": [0.385, 1.311, 0.752],
+        "at": [0.385, 1.319, 0.752],
         "own": true
       },
       "door": true,
       "triangles": {
-        "near.body": 178021,
-        "near.door": 9656,
+        "near.body": 130042,
+        "near.door": 8446,
         "near.steer": 3863,
-        "near.wheel": 6887,
-        "lod.body": 26313,
-        "mid.body": 6893,
-        "far.body": 3129
+        "near.wheel": 9302,
+        "lod.body": 29927,
+        "mid.body": 9969,
+        "far.body": 3181,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 61620,
-        "near.door": 6368,
+        "near.body": 60050,
+        "near.door": 6019,
         "near.steer": 1999,
-        "near.wheel": 2500
+        "near.wheel": 5483
       },
       "bytes": {
-        "near": 2144332,
-        "phone": 1127096,
-        "lods": 366480
+        "near": 1649724,
+        "phone": 1023836,
+        "lods": 498764
       },
       "sourceTriangles": 301477,
       "meta": {
@@ -1195,7 +1228,7 @@
       "category": "pickup",
       "classified": {
         "category": "pickup",
-        "sure": 12.5,
+        "sure": 16,
         "shape": {
           "length": 5.916,
           "width": 2.502,
@@ -1245,24 +1278,29 @@
         "at": [0.477, 1.386, 0.912],
         "own": true
       },
-      "door": false,
+      "door": true,
       "triangles": {
-        "near.body": 194368,
+        "near.body": 141291,
+        "near.door": 11421,
         "near.steer": 2417,
-        "near.wheel": 3912,
-        "lod.body": 29967,
-        "mid.body": 10685,
-        "far.body": 3134
+        "near.wheel": 9014,
+        "lod.body": 29926,
+        "mid.body": 9988,
+        "far.body": 3192,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60067,
+        "near.body": 60279,
+        "near.door": 6067,
         "near.steer": 1999,
-        "near.wheel": 2500
+        "near.wheel": 5493
       },
       "bytes": {
-        "near": 2283016,
-        "phone": 1147332,
-        "lods": 456292
+        "near": 1911920,
+        "phone": 1146056,
+        "lods": 463752
       },
       "sourceTriangles": 264223,
       "meta": {
@@ -1364,24 +1402,29 @@
         "at": [0.473, 1.44, 0.755],
         "own": true
       },
-      "door": false,
+      "door": true,
       "triangles": {
-        "near.body": 40957,
+        "near.body": 34264,
+        "near.door": 2263,
         "near.steer": 676,
-        "near.wheel": 1260,
-        "lod.body": 29612,
-        "mid.body": 9986,
-        "far.body": 3081
+        "near.wheel": 3325,
+        "lod.body": 29311,
+        "mid.body": 9976,
+        "far.body": 3410,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 40957,
+        "near.body": 34264,
+        "near.door": 2263,
         "near.steer": 676,
-        "near.wheel": 1260
+        "near.wheel": 3325
       },
       "bytes": {
-        "near": 1056488,
-        "phone": 846096,
-        "lods": 376516
+        "near": 840784,
+        "phone": 710808,
+        "lods": 446608
       },
       "sourceTriangles": 62499,
       "meta": {
@@ -1438,9 +1481,9 @@
         "shape": {
           "length": 5.89,
           "width": 2.414,
-          "height": 2.181,
+          "height": 2.191,
           "wheels": 4,
-          "profile": [0.67, 0.66, 0.66, 0.66, 0.66, 0.93, 0.93, 0.89, 0.88, 0.88, 0.88, 0.83, 1, 0.7, 0.67, 0.61]
+          "profile": [0.67, 0.66, 0.66, 0.66, 0.66, 0.93, 0.93, 0.93, 0.92, 0.92, 0.91, 0.84, 1, 0.7, 0.67, 0.65]
         }
       },
       "weight": 1,
@@ -1467,41 +1510,46 @@
       "size": {
         "length": 5.89,
         "width": 2.414,
-        "height": 2.181
+        "height": 2.191
       },
       "wheelbase": 3.68,
       "wheel": {
-        "radius": 0.426,
+        "radius": 0.436,
         "width": 0.311
       },
       "wheels": [
         [0.932, 2.001],
-        [-0.932, -1.678],
+        [-0.932, 2.002],
         [0.932, -1.678],
-        [-0.932, 2.002]
+        [-0.932, -1.678]
       ],
       "steer": {
-        "at": [0.456, 1.416, 0.922],
+        "at": [0.456, 1.425, 0.922],
         "own": true
       },
-      "door": false,
+      "door": true,
       "triangles": {
-        "near.body": 199990,
+        "near.body": 195555,
+        "near.door": 16020,
         "near.steer": 1739,
-        "near.wheel": 5772,
-        "lod.body": 29916,
-        "mid.body": 9974,
-        "far.body": 3156
+        "near.wheel": 9366,
+        "lod.body": 29997,
+        "mid.body": 9958,
+        "far.body": 3397,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60709,
+        "near.body": 60382,
+        "near.door": 6290,
         "near.steer": 1739,
-        "near.wheel": 3194
+        "near.wheel": 5518
       },
       "bytes": {
-        "near": 2505260,
-        "phone": 1368976,
-        "lods": 340948
+        "near": 2568544,
+        "phone": 1497256,
+        "lods": 440688
       },
       "sourceTriangles": 379844,
       "meta": {
@@ -1557,13 +1605,13 @@
       "category": "pickup",
       "classified": {
         "category": "pickup",
-        "sure": 15.5,
+        "sure": 15,
         "shape": {
-          "length": 5.83,
-          "width": 2.486,
-          "height": 1.987,
+          "length": 5.885,
+          "width": 2.492,
+          "height": 1.985,
           "wheels": 4,
-          "profile": [0.71, 0.7, 0.7, 0.7, 0.7, 0.96, 0.97, 0.98, 0.98, 0.97, 0.96, 0.85, 1, 0.73, 0.71, 0.69]
+          "profile": [0.71, 0.7, 0.7, 0.7, 0.7, 0.96, 0.97, 0.98, 0.98, 0.98, 0.98, 0.87, 1, 0.73, 0.72, 0.69]
         }
       },
       "weight": 1,
@@ -1588,9 +1636,9 @@
         "springs": "pickup"
       },
       "size": {
-        "length": 5.83,
-        "width": 2.486,
-        "height": 1.987
+        "length": 5.885,
+        "width": 2.492,
+        "height": 1.985
       },
       "wheelbase": 3.724,
       "wheel": {
@@ -1599,9 +1647,9 @@
       },
       "wheels": [
         [0.917, 1.944],
+        [-0.862, 1.963],
         [0.916, -1.754],
-        [-0.889, -1.761],
-        [-0.862, 1.963]
+        [-0.889, -1.761]
       ],
       "steer": {
         "at": [0.45, 1.335, 0.913],
@@ -1609,24 +1657,27 @@
       },
       "door": true,
       "triangles": {
-        "near.body": 200029,
-        "near.door": 16113,
-        "near.steer": 676,
-        "near.wheel": 2880,
-        "lod.body": 29932,
-        "mid.body": 9978,
-        "far.body": 3469
+        "near.body": 200000,
+        "near.door": 16120,
+        "near.steer": 297,
+        "near.wheel": 9098,
+        "lod.body": 29852,
+        "mid.body": 9990,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 62924,
-        "near.door": 5993,
-        "near.steer": 676,
-        "near.wheel": 2498
+        "near.body": 61966,
+        "near.door": 6004,
+        "near.steer": 297,
+        "near.wheel": 5244
       },
       "bytes": {
-        "near": 1998248,
-        "phone": 879732,
-        "lods": 338444
+        "near": 2036200,
+        "phone": 885208,
+        "lods": 431292
       },
       "sourceTriangles": 478874,
       "meta": {
@@ -1683,9 +1734,9 @@
         "shape": {
           "length": 5.1,
           "width": 2.109,
-          "height": 1.464,
+          "height": 1.492,
           "wheels": 4,
-          "profile": [0.74, 0.73, 0.78, 0.87, 0.94, 1, 0.98, 0.98, 0.97, 0.94, 0.85, 0.74, 0.67, 0.67, 0.65, 0.58]
+          "profile": [0.75, 0.74, 0.79, 0.87, 0.94, 1, 0.98, 0.98, 0.98, 0.94, 0.85, 0.75, 0.68, 0.67, 0.66, 0.59]
         }
       },
       "weight": 1,
@@ -1712,41 +1763,46 @@
       "size": {
         "length": 5.1,
         "width": 2.109,
-        "height": 1.464
+        "height": 1.492
       },
-      "wheelbase": 3.052,
+      "wheelbase": 3.053,
       "wheel": {
-        "radius": 0.331,
+        "radius": 0.335,
         "width": 0.322
       },
       "wheels": [
-        [0.773, 1.606],
-        [-0.773, 1.606],
-        [0.786, -1.446],
-        [-0.786, -1.446]
+        [0.773, 1.608],
+        [-0.773, 1.608],
+        [0.786, -1.445],
+        [-0.786, -1.444]
       ],
       "steer": {
-        "at": [0.378, 0.825, 0.369],
+        "at": [0.378, 0.853, 0.369],
         "own": true
       },
-      "door": false,
+      "door": true,
       "triangles": {
-        "near.body": 69658,
+        "near.body": 64366,
+        "near.door": 4586,
         "near.steer": 894,
-        "near.wheel": 4867,
-        "lod.body": 29985,
-        "mid.body": 9991,
-        "far.body": 2966
+        "near.wheel": 5390,
+        "lod.body": 29997,
+        "mid.body": 10000,
+        "far.body": 3195,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 59975,
+        "near.body": 64366,
+        "near.door": 4586,
         "near.steer": 894,
-        "near.wheel": 2499
+        "near.wheel": 5390
       },
       "bytes": {
-        "near": 1212200,
-        "phone": 849340,
-        "lods": 343112
+        "near": 1213564,
+        "phone": 901448,
+        "lods": 422284
       },
       "sourceTriangles": 127915,
       "meta": {
@@ -1838,36 +1894,41 @@
       "wheelbase": 3.384,
       "wheel": {
         "radius": 0.367,
-        "width": 0.285
+        "width": 0.282
       },
       "wheels": [
-        [-0.825, 1.843],
-        [-0.825, -1.541],
-        [0.804, 1.843],
-        [0.804, -1.541]
+        [0.806, 1.843],
+        [-0.827, 1.843],
+        [0.806, -1.541],
+        [-0.827, -1.541]
       ],
       "steer": {
         "at": [0.389, 0.95, 0.613],
         "own": true
       },
-      "door": false,
+      "door": true,
       "triangles": {
-        "near.body": 136087,
+        "near.body": 80129,
+        "near.door": 4555,
         "near.steer": 2538,
-        "near.wheel": 9235,
-        "lod.body": 29974,
-        "mid.body": 10622,
-        "far.body": 3036
+        "near.wheel": 9713,
+        "lod.body": 29994,
+        "mid.body": 9999,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 62786,
+        "near.body": 60064,
+        "near.door": 4555,
         "near.steer": 2000,
-        "near.wheel": 2689
+        "near.wheel": 5655
       },
       "bytes": {
-        "near": 2670088,
-        "phone": 1194396,
-        "lods": 410496
+        "near": 2276708,
+        "phone": 1173876,
+        "lods": 434000
       },
       "sourceTriangles": 293331,
       "meta": {
@@ -1918,7 +1979,7 @@
       "category": "van",
       "classified": {
         "category": "van",
-        "sure": 15,
+        "sure": 14.5,
         "shape": {
           "length": 5.69,
           "width": 2.419,
@@ -1965,25 +2026,32 @@
         [-0.872, -1.616]
       ],
       "steer": {
-        "at": [0.42, 1.248, 0.859],
-        "own": false
+        "at": [0.494, 1.256, 1.208],
+        "own": true
       },
-      "door": false,
+      "door": true,
       "triangles": {
-        "near.body": 25440,
-        "near.wheel": 1110,
-        "lod.body": 22759,
-        "mid.body": 9997,
-        "far.body": 3147
+        "near.body": 17558,
+        "near.door": 2274,
+        "near.steer": 520,
+        "near.wheel": 2792,
+        "lod.body": 16221,
+        "mid.body": 8104,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 25440,
-        "near.wheel": 1110
+        "near.body": 17558,
+        "near.door": 2274,
+        "near.steer": 520,
+        "near.wheel": 2792
       },
       "bytes": {
-        "near": 674272,
-        "phone": 464628,
-        "lods": 266960
+        "near": 654000,
+        "phone": 444356,
+        "lods": 261520
       },
       "sourceTriangles": 31240,
       "meta": {

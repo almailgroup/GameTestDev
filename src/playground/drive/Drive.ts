@@ -1229,6 +1229,7 @@ export class Drive {
     } else kind = this.pick(this.onRoad(p.x, p.z, 25) ? "pickup" : "desert", this.random());
     if (!kind) { this.o.toast("No vehicle to bring yet: they're still loading"); return; }
     const variant = pickVariant(kind, this.random());
+    void loadNear(kind.name);
     const spec = driveSpec(kind.name, variant);
     // (the one brought last goes: there's only ever the one)
     const old = this.cars.find(c => c.summoned && c !== this.driven);
