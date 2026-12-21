@@ -733,15 +733,17 @@ export class CityLife implements Director {
       if (!o.away || o.task || o === w || o.persona.kind === "jogger" || o.mode === "held" || o.mode === "lineup") continue;
       // (friends of a sort; a couple, or a family, one of each at least)
       if (couple || n > 3 ? party.who.length === 1 && o.c.params.sex === sex : o.c.params.sex !== sex) continue;
+      const inside = task(w)?.kind === "door", at = task(w)?.at;
+      // (beside them, or behind; no room there: they come by themselves)
+      const k = party.who.length, a = w.heading + (k % 2 ? -1 : 1) * 1.5, r = 0.62 + 0.2 * (k >> 1);
+      let x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
+      if (!inside && !this.clear(x, z)) { x = p.x - Math.sin(w.heading) * 0.8 * k; z = p.z - Math.cos(w.heading) * 0.8 * k; if (!this.clear(x, z)) break; }
       party.who.push(o);
       o.party = party.id;
       o.match = undefined;
-      const inside = task(w)?.kind === "door", at = task(w)?.at;
       o.task = { kind: "with", until: 0, stage: inside ? "inside" : "by", at: inside ? at : undefined, door: inside ? task(w)!.door : undefined } satisfies Task;
       if (inside) { at!.inside++; continue; }
-      const k = party.who.length - 1, a = w.heading + (k % 2 ? -1 : 1) * 1.5, r = 0.62 + 0.2 * (k >> 1);
-      const x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, clear = this.clear(x, z);
-      this.crowd.place(o, clear ? x : p.x - Math.sin(w.heading) * 0.8 * k, clear ? z : p.z - Math.cos(w.heading) * 0.8 * k, w.heading, this.probes.floor(p.x, p.z));
+      this.crowd.place(o, x, z, w.heading, this.probes.floor(p.x, p.z));
       this.crowd.stay(o, 4, w.heading);
       this.out++;
     }

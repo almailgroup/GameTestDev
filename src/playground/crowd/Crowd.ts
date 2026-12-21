@@ -173,6 +173,8 @@ export interface Walker {
   /** the way they've been sent along (see `Crowd.go` and steer.ts), if any */
   way?: Way;
   /** being on it: seconds till they next look where they're going; which way and how fast they've settled on */
+  /** walking, but held up for this long, s */
+  halted?: number;
   think?: number;
   wantYaw?: number;
   wantV?: number;
@@ -1000,6 +1002,8 @@ export class Crowd {
   private walkOn(w: Walker, led: Director, at: number, dt: number, cam: THREE.Vector3): void {
     const p = w.c.root.position, way = w.way!, running = w.fleeing || w.persona.kind === "jogger";
     w.think = (w.think ?? 0) - dt;
+    // (how long they've been held up, forgotten again as they get on)
+    w.halted = w.v < 0.2 && !w.hold ? Math.min(3, (w.halted ?? 0) + dt) : Math.max(0, (w.halted ?? 0) - dt * 0.7);
     if (w.think <= 0 || w.wantYaw === undefined) {
       const d = p.distanceTo(cam);
       w.think = (d < 25 ? 0.1 : d < 60 ? 0.18 : 0.3) * (0.85 + 0.3 * Math.random());
@@ -1014,7 +1018,7 @@ export class Crowd {
       } else {
         const g = GOER;
         g.x = p.x; g.z = p.z; g.yaw = w.heading; g.v = w.v; g.pace = w.match ?? full * (w.ease ?? 1); g.r = this.radius(w); g.way = way; g.near = w.near ?? 0.8;
-        g.self = at; g.party = w.party ?? 0; g.room = w.fleeing ? 0 : (w.persona.space - 0.6) * 0.35;
+        g.self = at; g.party = w.party ?? 0; g.room = w.fleeing ? 0 : (w.persona.space - 0.6) * 0.35; g.squeeze = (w.halted ?? 0) > 1.3;
         steer(g, led.footing, this.about, led.cars, NEXT);
         // (you're standing where they're going: as near as that will do)
         if (end < 2.4 && Math.hypot(way.endX - this.avoid.x, way.endZ - this.avoid.z) < 1.2) NEXT.there = true;
@@ -1041,7 +1045,7 @@ export class Crowd {
 
   /** Out of a wall, a parked car: a little at a time, towards the open. */
   private keepOut(w: Walker, led: Director, dt: number): void {
-    const p = w.c.root.position, f = led.footing, R = 0.2, most = 1.8 * dt;
+    const p = w.c.root.position, f = led.footing, R = 0.2, most = Math.max(1.8, w.v + 0.7) * dt;
     const g = f.gap(p.x, p.z);
     if (g < R) {
       const e = 0.3, dx = f.gap(p.x + e, p.z) - f.gap(p.x - e, p.z), dz = f.gap(p.x, p.z + e) - f.gap(p.x, p.z - e), l = Math.hypot(dx, dz);

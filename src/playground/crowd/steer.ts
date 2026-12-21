@@ -135,6 +135,8 @@ export interface Goer {
   party: number;
   /** more room than most like to keep, m */
   room: number;
+  /** held up a while with no way through: they squeeze past, sideways if need be, a step off the kerb if that does it */
+  squeeze?: boolean;
 }
 
 /** What they do next: which way, how fast; whether they're there, and whether there's no way through just now. */
@@ -206,7 +208,9 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
   while (look > 0.5 && !clearTo(f, null, m.x, m.z, LX, LZ, TIGHT * 0.9)) { look *= 0.6; lookOn(w, m.x, m.z, look); }
   let want = Math.atan2(LX - m.x, LZ - m.z);
   if (Math.hypot(LX - m.x, LZ - m.z) < 0.05) want = m.yaw;
-  const crossing = LROAD || w.road[w.k]! > 0 || f.road(m.x, m.z);
+  const crossing = LROAD || w.road[w.k]! > 0 || f.road(m.x, m.z), tight = m.squeeze ? 0.15 : TIGHT;
+  // (running, they look further ahead)
+  const far = Math.max(1, m.v / 1.5);
   // who's near enough to matter (and coming nearer)
   let n = 0;
   for (let i = 0; i < who.n && n < close.length; i++) {
@@ -220,21 +224,21 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
     let cost = Math.abs(turn) * 0.9 + Math.abs(wrap(a - m.yaw)) * 0.12;
     if (cost >= best) { if (c > 0 && Math.abs(turn) * 0.9 >= best) break; continue; }
     // solid things: a step ahead, two, and three
-    const g0 = f.gap(m.x + sx * 0.45, m.z + sz * 0.45), g1 = f.gap(m.x + sx * 0.95, m.z + sz * 0.95);
-    if (g0 < TIGHT) cost += 7 * (1 - g0 / TIGHT) + 1.5;
-    if (g1 < TIGHT) cost += 3.5; else if (g1 < 0.42) cost += (0.42 - g1) * 1.5;
+    const g0 = f.gap(m.x + sx * 0.45 * far, m.z + sz * 0.45 * far), g1 = f.gap(m.x + sx * 0.95 * far, m.z + sz * 0.95 * far);
+    if (g0 < tight) cost += 7 * (1 - g0 / tight) + 1.5;
+    if (g1 < tight) cost += 3.5; else if (g1 < 0.42) cost += (0.42 - g1) * 1.5;
     if (cars?.n) {
       const h0 = cars.gap(m.x + sx * 0.5, m.z + sz * 0.5, 0.4), h1 = cars.gap(m.x + sx * 1.1, m.z + sz * 1.1, 0.4), h2 = cars.gap(m.x + sx * 1.8, m.z + sz * 1.8, 0.4);
       if (h0 < 0.28) cost += 8; if (h1 < 0.28) cost += 4; if (h2 < 0.2) cost += 1.2;
     }
     // (not out onto the road to get round somebody)
-    if (turn && !crossing && f.road(m.x + sx * 1.1, m.z + sz * 1.1)) cost += 2.2;
+    if (turn && !crossing && f.road(m.x + sx * 1.1, m.z + sz * 1.1)) cost += m.squeeze ? 0.6 : 2.2;
     // who they'd come up against, going that way
     let hit = 0;
     const vx = sx * Math.max(0.7, m.v), vz = sz * Math.max(0.7, m.v);
     for (let q = 0; q < n; q++) {
       const i = close[q]!, px = who.x[i]! - m.x, pz = who.z[i]! - m.z, ux = who.vx[i]! - vx, uz = who.vz[i]! - vz, u2 = ux * ux + uz * uz;
-      const mate = m.party !== 0 && who.party[i] === m.party, R = mate ? (m.r + who.r[i]!) * 0.95 : m.r + who.r[i]! + 0.1 + m.room;
+      const mate = m.party !== 0 && who.party[i] === m.party, R = mate || m.squeeze ? (m.r + who.r[i]!) * (m.squeeze ? 0.75 : 0.95) : m.r + who.r[i]! + 0.1 + m.room;
       let t = u2 > 1e-4 ? -(px * ux + pz * uz) / u2 : 0;
       t = t < 0 ? 0 : t > AHEAD ? AHEAD : t;
       const d = Math.hypot(px + ux * t, pz + uz * t);
@@ -256,7 +260,9 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
   // slower round a sharp turn, behind someone slow, and for the last steps
   const off = Math.min(1, Math.abs(wrap(yaw - m.yaw)) / 1.8);
   let v = m.pace * (1 - 0.5 * off * off) * (1 - 0.75 * Math.min(1, worst * 1.25));
-  if (last && end < 1.6) v = Math.min(v, Math.max(0.55, m.pace * (0.45 + 0.35 * end)));
+  // (nobody runs through a tight spot)
+  if (v > 1.2 && (best > 1.6 || far > 1)) v = Math.min(v, Math.max(1, 0.8 + 2.4 * Math.max(0, f.gap(m.x, m.z) - 0.2)));
+  if (last && end < 3) v = Math.min(v, Math.max(0.55, Math.min(m.pace * (0.45 + 0.35 * end), 0.5 + 0.8 * end)));
   if (best > 6.5) { v = 0; out.blocked = true; }
   out.speed = v;
   return out;
