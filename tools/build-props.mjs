@@ -66,6 +66,11 @@ export const PROPS = [
   { name: "dumpster", uid: "3836ff67877248c2a820e6a969984aac", title: "Trash can", author: "bazz4r", user: "bazz4r", h: 1.3, keep: /^group$/, cover: [[0.03, 0.28, 0.115, 0.37, 0.13]], atlas: 512, lod0: 1500, lod1: 350, rough: 0.7, metal: 0.1 },
   { name: "plastic-chair", uid: "4a92b3b9964c446cb5ec9eff053d830c", title: "Aged Plastic Garden Chair", author: "Nikoleta.Zhecheva", user: "Nikoleta.Zhecheva", h: 0.83, yaw: 0, atlas: 512, lod0: 1400, lod1: 300, rough: 0.6 },
   { name: "traffic-cone", uid: "8cdac192abd044988c314eeb6377a3a0", title: "Traffic cone (Game ready)", author: "PT34", user: "PT34", h: 0.72, atlas: 256, lod0: 500, lod1: 120, rough: 0.6 },
+  { name: "bench", uid: "01a5b64427984632bb44242da3813bb1", title: "Classic Park Bench (Low Poly)", author: "Berk Gedik", user: "berkgedik", h: 0.9, yaw: 0, atlas: 512, lod0: 1500, lod1: 300, rough: 0.8 },
+  { name: "bus-shelter", uid: "32cc4c5f6aa147acabdb173e2d2373fa", title: "Standard Bus Stop", author: "Pukka Films", user: "pukkafilms", h: 2.9, yaw: 0, atlas: 512, lod0: 3000, lod1: 700, rough: 0.5, metal: 0.3 },
+  // the shore
+  { name: "beach-umbrella", uid: "bc2b553cf87142ada6a721e73d3d96b8", title: "Beach umbrella", author: "damien59492", user: "damien59492", h: 2.5, atlas: 256, lod0: 800, lod1: 200, rough: 0.8 },
+  { name: "fishing-boat", uid: "2f894eb760ca49eca14c38c2d49058a1", title: "Fishing boat", author: "Aurélien Duval", user: "aurelien.d", h: 6.5, yaw: 90, atlas: 512, lod0: 4000, lod1: 900, rough: 0.7 },
 ];
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);

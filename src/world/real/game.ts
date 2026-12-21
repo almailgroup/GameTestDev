@@ -46,6 +46,9 @@ import { HoverCam } from "../kuwait/HoverCam";
 import { NightLights } from "../env/NightLights";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { loadRealSource, RealWorld } from "./RealWorld";
+import { RealFlora } from "./flora/RealFlora";
+import { fetchSource, InlineFlora, WorkerFlora } from "./flora/builder";
+import { REAL_BASE } from "./blocks";
 import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
 import { RINGS } from "./ring";
@@ -53,7 +56,9 @@ import { allSites, footCentre, suppression, type Site } from "./sites";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
 import { trimServiceRoads } from "./siteStreets";
-import { drawSitesMini, realMapScreen, type MapPlace } from "./realMap";
+import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
+import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
+import { FlyLabels } from "../../playground/ui/FlyLabels";
 import { realActivityWorld } from "./realActivities";
 import { Trees } from "../env/Trees";
 import { Props } from "../env/Props";
@@ -123,7 +128,7 @@ function nearestRoad(tiles: Iterable<RealTile>, x: number, z: number, within = 2
 export async function startReal(s: Shared): Promise<void> {
   const { app, stage, status, renderer, scene, camera, env, quality, scaler } = s;
   const params = new URLSearchParams(location.search);
-  const [assets, world] = await Promise.all([loadCharacters(), PhysicsWorld.create()]);
+  const [assets, world, mapData] = await Promise.all([loadCharacters(), PhysicsWorld.create(), loadMapData()]);
   const settings = load();
   world.setGravity(settings.gravity);
   status.textContent = "Loading real-size Kuwait…";
@@ -139,7 +144,12 @@ export async function startReal(s: Shared): Promise<void> {
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
-  const rw = new RealWorld({ scene, physics: world, renderer, mobile: quality.mobile, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites) });
+  // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
+  const flora = !source.fixture && params.get("flora") !== "0" ? new RealFlora(scene, renderer, quality.mobile) : null;
+  const rw = new RealWorld({
+    scene, physics: world, renderer, mobile: quality.mobile, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites),
+    flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
+  });
   // the haze: three to four kilometres, just inside the far tiles
   const fogFar = Math.min(rings.far - 300, quality.mobile ? 2400 : 3500);
   camera.near = 0.08;
@@ -372,8 +382,13 @@ export async function startReal(s: Shared): Promise<void> {
     if (hover.active) { hover.stop(); hud.toast("Hover mode off"); return; }
     if (phone.out || phone.shown) phone.drop();
     hover.start(camera);
-    hud.toast("Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
+    hud.toast("Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · L place names · Enter land here · O end");
   };
+  // the place names floating over the map while you fly (L hides them): the cities, towns, suburbs, islands and landmarks
+  const placeNames = mapData && !source.fixture ? buildPlaceNames(mapData.places, { abroadAt: (x, z) => rw.abroadAt(x, z) }) : [];
+  const names = [...placeNames, ...landmarkNames(sites, KIND_COLOUR, placeNames)];
+  const terrainAt = (x: number, z: number) => Math.max(SEA, source!.grid.heightAt(x, z));
+  const flyLabels = new FlyLabels(stage, names, terrainAt, { mobile: quality.mobile });
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
   const drive = new Drive({
@@ -397,6 +412,7 @@ export async function startReal(s: Shared): Promise<void> {
     heightAt: (x, z) => source!.grid.heightAt(x, z), abroadAt: (x, z) => rw.abroadAt(x, z),
     bounds: { x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell },
     towns: PLACES.slice(3).map(p => { const [x, z] = toWorld(p.lat, p.lon); return { name: p.name, x, z }; }), go, resolution: quality.mobile ? 1024 : 1536,
+    names, land: mapData && !source.fixture ? { rings: mapData.land, holes: mapData.holes } : null,
   }) : null;
   const mapScreen = map?.screen ?? null;
   if (mapScreen) mapScreen.onHover = () => { mapScreen.toggle(); toggleHover(); };
@@ -430,7 +446,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV) Object.assign(window, { playground: { env, phone, input, player, world, follow, camera, hover, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -448,6 +464,7 @@ export async function startReal(s: Shared): Promise<void> {
     acts?.early(raw);
     const menuWas = hover.active || phone.out || !!mapScreen?.open;
     if (!phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
+    if (hover.active && input.tapped("KeyL")) { flyLabels.enabled = !flyLabels.enabled; hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
       if (at) { hover.stop(); void teleport(at.x, at.z, "here"); hud.toast("Landing"); }
@@ -605,11 +622,13 @@ export async function startReal(s: Shared): Promise<void> {
     parked.update(camera);
     trees.update(camera);
     props.update(camera);
+    flora?.update(camera);
     flags.update(camera, animDt);
     skyLights.update(camera, renderer.domElement.height);
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const w of crowd.people) w.c.cullTo(phone.ui.camera.active ? null : viewFrustum);
+    flyLabels.update(camera, raw, hovering && !mapScreen?.open && !photoOn, terrainAt(camera.position.x, camera.position.z));
     const te = performance.now();
     lifeMs.traffic += (tt - tl - lifeMs.traffic) * 0.1; lifeMs.people += (tp - tt - lifeMs.people) * 0.1; lifeMs.tiles += (te - tp - lifeMs.tiles) * 0.1;
     lifeMs.max = Math.max(lifeMs.max * 0.995, te - tl);
@@ -627,7 +646,8 @@ export async function startReal(s: Shared): Promise<void> {
         `worker ${st.workerMs.toFixed(0)} ms/tile (max ${st.workerMaxMs.toFixed(0)}) · streets ${st.streetsMs.toFixed(1)} ms (max ${st.streetsMaxMs.toFixed(1)}) · world ${st.frameMs.toFixed(1)} ms/frame (max ${st.frameMaxMs.toFixed(1)}) · physics ${st.patches} patches · ${st.memoryMB.toFixed(0)} MB\n` +
         `buildings ${st.blocks[0]}/${st.blocks[1]}/${st.blocks[2]} tiles at lod 0/1/2 · ${Math.round(st.blockTris / 1000)}k tris · ${st.blocksPending} drawing · worker ${st.blocksWorkerMs.toFixed(0)} ms (max ${st.blocksWorkerMaxMs.toFixed(0)}) · meshes ${st.blocksMs.toFixed(1)} ms (max ${st.blocksMaxMs.toFixed(1)}) · physics ${st.blockBodies} patches, ${st.blockBoxes} boxes (add max ${st.blockAddMaxMs.toFixed(1)} ms) · ${st.lamps} lamps\n` +
         `life: traffic ${traffic.count} cars on ${ls.roads} roads, ${ls.signals} lights · ${life.out}/${crowd.people.length} people out, ${ls.places} places · ${parked.stats.spots} parked (${parked.stats.drawn} drawn) · ${ls.posts} street lamps, ${lamps.stats.lamps} lit · ${ls.tiles} tiles, ${ls.queued} waiting · ms traffic ${lifeMs.traffic.toFixed(1)}, people ${(lifeMs.people + lifeMs.crowd).toFixed(1)}, tiles ${lifeMs.tiles.toFixed(1)} (step max ${ls.maxMs.toFixed(1)} ${ls.maxWhat}), frame max ${lifeMs.max.toFixed(1)}\n` +
-        `sites: ${realSites.stats.built} built (${realSites.stats.kept} skyline) · ${Math.round(realSites.stats.triangles / 1000)}k tris, ${realSites.stats.draws} meshes · ${realSites.stats.bodies} with physics (${realSites.stats.boxes} boxes) · build last ${realSites.stats.buildMs.toFixed(1)} ms, max ${realSites.stats.buildMaxMs.toFixed(1)} (${realSites.stats.maxWhat}) · ${sitesMs.toFixed(1)} ms/frame (max ${sitesMax.toFixed(1)}) · ${rw.stats.blocksCleared} buildings cleared · ${skyLights.stats.beacons} beacons`;
+        `sites: ${realSites.stats.built} built (${realSites.stats.kept} skyline) · ${Math.round(realSites.stats.triangles / 1000)}k tris, ${realSites.stats.draws} meshes · ${realSites.stats.bodies} with physics (${realSites.stats.boxes} boxes) · build last ${realSites.stats.buildMs.toFixed(1)} ms, max ${realSites.stats.buildMaxMs.toFixed(1)} (${realSites.stats.maxWhat}) · ${sitesMs.toFixed(1)} ms/frame (max ${sitesMax.toFixed(1)}) · ${rw.stats.blocksCleared} buildings cleared · ${skyLights.stats.beacons} beacons` +
+        (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
     }
     phone.drawViewfinder(renderer, scene);
     env.render(real);

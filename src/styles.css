@@ -99,6 +99,25 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .maphelp { margin-top: 14px; font-size: 12px; line-height: 1.45; color: #9fb2c2; }
 .mapnote { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: rgba(20, 20, 20, 0.85); color: #fff; font-size: 14px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .mapnote.show { opacity: 1; }
+/* hover mode's place names (playground/ui/FlyLabels.ts): sizes as STYLE there */
+.flylabels { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; contain: strict; }
+.flylabel { --k: 1; position: absolute; left: 0; top: 0; will-change: transform, opacity; white-space: nowrap; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif; }
+.flylabel.small { --k: 0.86; }
+.flylabel > div { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; line-height: 1.2; text-shadow: 0 0 2px rgb(0 0 0 / 0.85), 0 0 5px rgb(0 0 0 / 0.55), 0 1px 3px rgb(0 0 0 / 0.6); }
+.flylabel b { font-weight: 600; font-size: calc(var(--k) * 15px); letter-spacing: 0.01em; }
+.flylabel span { font-weight: 500; font-size: calc(var(--k) * 13px); opacity: 0.92; margin-top: 1px; }
+.flylabel.fl0 b { font-size: calc(var(--k) * 15px); text-transform: uppercase; letter-spacing: 0.12em; color: #ffe7bd; }
+.flylabel.fl0 span { color: #ffe7bd; }
+.flylabel.fl1 b { font-size: calc(var(--k) * 22px); font-weight: 800; }
+.flylabel.fl1 span { font-size: calc(var(--k) * 17px); font-weight: 600; }
+.flylabel.fl2 b { font-size: calc(var(--k) * 18px); font-weight: 700; }
+.flylabel.fl2 span { font-size: calc(var(--k) * 15px); }
+.flylabel.fl4 b, .flylabel.fl5 b { font-size: calc(var(--k) * 13px); }
+.flylabel.fl4 span, .flylabel.fl5 span { font-size: calc(var(--k) * 12px); }
+.flylabel.fl4 { color: #ececec; }
+.flylabel.fl5 { color: #fff3da; }
+.flylabel > i { position: absolute; left: 0; top: 0; width: calc(var(--k) * 9px); height: calc(var(--k) * 9px); border-radius: 50%; border: 2px solid #fff; transform: translate(-50%, -50%); box-shadow: 0 0 3px rgb(0 0 0 / 0.7); }
+.flylabel > i + div { transform: translate(calc(var(--k) * 9px), -50%); align-items: flex-start; }
 
 /* driving: the "get in" prompt by a vehicle, and the speed while driving */
 .drive-prompt { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: rgb(20 26 34 / 0.82); color: #fff; font-size: 14px; pointer-events: none; animation: toast-in 0.2s ease-out; }
