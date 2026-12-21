@@ -117,7 +117,7 @@ export const SITE_DEFS: SiteDef[] = [
   ...CITY_SITES,
   // ---- the heritage on the Gulf Road (kit/lib/heritage) ---------------------------------------------
   { id: "museum", name: "Kuwait National Museum", lat: 29.37332, lon: 47.96685, rot: 42, height: 20, build: "museum", scale: 1, foot: [172, 168, -22, -20], kind: "heritage" },
-  { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: S6, w: 22, d: 20, foot: [37, 33], kind: "heritage" },
+  { id: "sadu", name: "Sadu House", lat: 29.37441, lon: 47.96722, rot: 37.7, height: 8, build: "sadu", scale: 1, foot: [74, 70, 1, 0], kind: "heritage" },
   { id: "fishmarket", name: "Sharq fish market", lat: 29.38665, lon: 47.979, rot: 123, height: 10, build: "fishmarket", scale: S6, w: 50, d: 24, foot: [84, 40], kind: "heritage" },
   // ---- the parks and the places (kit/lib/places) --------------------------------------------------
   { id: "shaheed", name: "Al Shaheed Park", lat: 29.36076, lon: 47.98048, rot: 97.7, height: 12, build: "shaheed", scale: 1, foot: [300, 1010], poly: stripPoly(SHAHEED_STRIP), spot: [-60, -470], kind: "park" },

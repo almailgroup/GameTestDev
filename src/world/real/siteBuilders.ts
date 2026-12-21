@@ -184,7 +184,7 @@ const BUILDERS: Record<string, Builder> = {
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
   // (the National Museum on its real plan: siteBuildersExtra.ts)
   museum: (k, c) => nationalMuseum(k, c),
-  sadu: (k, c) => H.saduHouse(k, 22, 20, c.life),
+  // (Sadu House on its real plan: siteHeritage.ts)
   fishmarket: (k, c) => {
     const s = c.site, pier = Math.max(14, outTo(c, -6, s.d! / 2, 0, 44));
     k.place(-6, 0, 0, 0, () => H.fishMarket(k, s.w! - 12, s.d! - 2, pier, c.sea, 1961, c.life));

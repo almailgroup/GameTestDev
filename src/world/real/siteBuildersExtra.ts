@@ -22,6 +22,7 @@ import { SEA_CITY_WATER } from "./seaCityWater";
 import { causewaySpan } from "./siteCauseway";
 import { shaheedMuseums } from "./siteShaheed";
 import { asccCentre, scientificCentre } from "./siteSalmiya";
+import { saduHouseReal } from "./siteHeritage";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
@@ -1358,7 +1359,9 @@ export function* greenIsland(k: Kit, c: SiteCtx): Generator<void, void, unknown>
     n++;
     if (rnd() < 0.25) palm(k, x, z, 6 + rnd() * 3, Math.floor(rnd() * 1e6), Y(x, z));
     else tree(k, x, z, Math.floor(rnd() * 1e6), rnd() < 0.6 ? "shade" : "garden", Y(x, z));
+    if (n % 20 === 0) yield;
   }
+  yield;
   // the lamps and benches along the promenade; the parasols on the beach
   const along = (ring: readonly P2[], from: number, to: number, every: number, f: (x: number, z: number, a: number) => void) => {
     let acc = every / 2;
@@ -1726,7 +1729,7 @@ function museumHall(k: Kit, w: number, d: number, h: number, name: { ar: string;
  * the long fifth hall on the south-west, the Planetarium's ribbed white dome at its west corner, and
  * on the grounds towards the sea the Al-Muhallab dhow up on its cradle.
  */
-export function nationalMuseum(k: Kit, c: SiteCtx): void {
+export function* nationalMuseum(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const life = c.life, y = c.ground(0, 0) + 0.05;
   k.lod(0);
   groundPatch(k, c, -108, -104, 64, 64, 6, "#d8cfbd", 0.04);
@@ -1741,6 +1744,7 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
     // (each hall built along its long side)
     const along = w >= d;
     k.place(x, y, z, along ? 0 : HALF, () => museumHall(k, along ? w : d, along ? d : w, h, name));
+    yield;
   }
   // the court: the garden, the lattice of shades over it on slim columns
   flat(k, 0, 0, 56, 58, LAWN, y + 0.02);
@@ -1759,6 +1763,7 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
     k.tri([x + S / 2, y + H + 0.5, z + S / 2], [x - S / 2, y + H + 0.5, z + S / 2], [x, y + H + 2, z], "#ebe7de", { both: true });
   }
   for (const [x, z] of [[-27, -28], [27, -28], [-27, 28], [27, 28], [0, -28], [0, 28], [-27, 0], [27, 0]] as const) { k.cyl(x, y, z, 0.35, H, "#f2efe8", { seg: 6 }); k.solid(x, z, 0.7, 0.7, 0, H); }
+  yield;
   // the raised walkways across the court's corners
   k.lod(0);
   for (const [ax, az, bx, bz] of [[-7, -34, -34, -7], [28, -34, 32, 4], [-34, 18, -12, 32], [32, 18, 14, 32]] as const) {
@@ -1783,6 +1788,7 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
       }
     }
   });
+  yield;
   // the Al-Muhallab dhow on the grounds towards the sea
   k.place(40, c.ground(40, -90), -90, 0.3, () => {
     k.lod(0);
@@ -1801,5 +1807,6 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
 export const EXTRA_BUILDERS: Record<string, Builder> = {
   science: (k, c) => scientificCentre(k, c),
   ascc: (k, c) => asccCentre(k, c),
+  sadu: (k, c) => saduHouseReal(k, c),
   amricani, maritime, moma, dickson, mirror, othman, souqBlock, zoo, fountain, stadiumKsc, yachtClub, sabahReserve, mutla, messila, seaCity, causewaySpan, shaheedMuseums,
 };
