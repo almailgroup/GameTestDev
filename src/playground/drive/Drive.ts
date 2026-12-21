@@ -29,7 +29,7 @@ import { CrashCar, HIT, impactKind } from "../../world/traffic/crash";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { TyreFx, type Heard } from "./TyreFx";
 import { GroundShade } from "../../world/traffic/groundShade";
-import { settle, type StandAt } from "../../world/traffic/stance";
+import { blurRim, settle, type StandAt } from "../../world/traffic/stance";
 import { pressWheel, shownTurn, spokeBlur, STANDING } from "../../world/traffic/tyreSquash";
 
 /**
@@ -619,7 +619,9 @@ export class Drive {
       up.setFromMatrixColumn(e, 1).normalize();
       if (c.live && c.live.contact(i, k).on && k.ny > 0.6) up.set(k.nx, k.ny, k.nz).lerp(this.wheelAt.setFromMatrixColumn(e, 1), 0.3).normalize();
       at.copy(w.position).applyMatrix4(e);
-      pressWheel(tyre, at.x, at.y, at.z, up.x, up.y, up.z, c.live && !k.on ? 0 : d.flat ?? STANDING, c.live ? spokeBlur(d.spin, this.frameMean) : 0);
+      const blur = c.live ? spokeBlur(d.spin, this.frameMean) : 0;
+      pressWheel(tyre, at.x, at.y, at.z, up.x, up.y, up.z, c.live && !k.on ? 0 : d.flat ?? STANDING, blur);
+      blurRim(this.wheelBatch.rims, rig, j, at, blur);
     });
   }
 

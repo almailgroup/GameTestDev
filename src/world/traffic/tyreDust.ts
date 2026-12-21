@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { ENV } from "../env/shared";
+import { send } from "./upload";
 
 /**
  * What tyres throw up: dust and sand off the road, smoke from rubber really sliding on tarmac, spray
@@ -111,10 +112,8 @@ export class TyreDust {
       // (the newest: the last `fresh` places, round the end)
       const from = (this.at - this.fresh + this.max) % this.max, over = from + this.fresh - this.max;
       for (const a of [this.from, this.vel, this.look]) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(from * 4, Math.min(this.fresh, this.max - from) * 4);
-        if (over > 0) a.addUpdateRange(0, over * 4);
-        a.needsUpdate = true;
+        send(a, from * 4, Math.min(this.fresh, this.max - from) * 4);
+        if (over > 0) send(a, 0, over * 4);
       }
       this.fresh = 0;
     }

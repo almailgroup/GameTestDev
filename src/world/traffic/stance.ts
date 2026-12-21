@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { VehicleRig } from "./vehicleRig";
 import { pressWheel, STANDING } from "./tyreSquash";
+import type { RimBlur } from "./rimBlur";
 
 /**
  * How a standing car stands on the ground as it's drawn: tipped to the slope under its wheels, and
@@ -43,9 +44,16 @@ export function settle(x: number, y: number, z: number, yaw: number, wheels: rea
   return { matrix: m, wheels: wheels.map((w, i) => Math.max(-GIVE, Math.min(GIVE, (h[i]! - (at + a * w.x + b * w.z)) * uy))) };
 }
 
+/** A rig's wheel's spokes, blurred: its middle (world), its turn (steering), which side it's on. */
+export function blurRim(rims: RimBlur, rig: VehicleRig, i: number, at: THREE.Vector3, blur: number): void {
+  if (blur < 0.03) return;
+  const w = rig.wheels[i]!, e = rig.root.matrixWorld.elements, s = w.position.x > 0 ? 1 : -1, c = Math.cos(w.rotation.y) * s, n = -Math.sin(w.rotation.y) * s, l = rig.rim;
+  rims.add(at.x, at.y, at.z, e[0]! * c + e[8]! * n, e[1]! * c + e[9]! * n, e[2]! * c + e[10]! * n, l.out, rig.tyres[i]!.hub.value.w, blur, l.r, l.g, l.b);
+}
+
 const _up = new THREE.Vector3(), _at = new THREE.Vector3();
 /** Put a rig's tyres on the ground square to it (a car standing, or driving along: the traffic's): each wheel down by its squash, its tread flat. */
-export function standRig(rig: VehicleRig, blur: number, squash = STANDING): void {
+export function standRig(rig: VehicleRig, blur: number, rims: RimBlur | null = null, squash = STANDING): void {
   rig.root.updateWorldMatrix(true, false);
   const e = rig.root.matrixWorld;
   _up.setFromMatrixColumn(e, 1).normalize();
@@ -55,5 +63,6 @@ export function standRig(rig: VehicleRig, blur: number, squash = STANDING): void
     w.position.y = f.hub.value.w - squash;
     _at.copy(w.position).applyMatrix4(e);
     pressWheel(f, _at.x, _at.y, _at.z, _up.x, _up.y, _up.z, squash, blur);
+    if (rims) blurRim(rims, rig, i, _at, blur);
   }
 }

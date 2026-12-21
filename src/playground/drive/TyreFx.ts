@@ -104,14 +104,16 @@ export class TyreFx {
   }
 
   private tyre(w: Wheels, i: number, dt: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, vx: number, vz: number, sp: number, ground: Ground, slide: number, abs: number, press: number, width: number, radius: number, front: boolean): void {
+    // (the physics found the ground where the wheel was as its last step began: on by that step)
+    x += vx / 60; z += vz / 60;
     const t = w.trails[i]!, m = markOf(ground, slide, abs, sp, press, this.wet);
     if (m.dark > 0.02 && sp > 0.2) {
       // (across the way it's going; as wide as its tread that way: a wheel sliding sideways drags a wider one)
       this.marks.lay(t, m.kind, x, y, z, vz / sp, -vx / sp, nx, ny, nz, width * 0.46, m.dark, this.now);
     } else if (m.dark > 0.02 && slide > SLIDE_SHOWS) {
       // (spinning on the spot: nothing to draw out)
-      t.on = false;
-    } else t.on = false;
+      this.marks.lift(t);
+    } else this.marks.lift(t);
     // what it throws up
     const soft = SOFT[ground];
     let rate = 0, kind = DUST, colour = 0xffffff, size = 0.3, life = 1.4, up = 0.5, back = 0.25;
@@ -121,10 +123,12 @@ export class TyreFx {
       if (sp > 5) { rate = this.wet * Math.min(18, sp * 0.6) * (front ? 0.7 : 1); kind = SPRAY; colour = 0xc9d2da; size = 0.16 + sp * 0.007; life = 0.45 + this.rnd() * 0.3; up = 1 + sp * 0.05; back = 0.5; }
     } else if (slide > SLIDE_SMOKES) { rate = Math.min(26, (slide - SLIDE_SMOKES) * 3.2 + 4) * Math.min(1.2, press); kind = SMOKE; colour = 0xe2e2e4; size = 0.24 + Math.min(0.4, slide * 0.03); life = 1.1 + this.rnd() * 1.2; up = 0.45; back = 0.15; }
     w.owe[i] = rate > 0 ? Math.min(3, w.owe[i]! + rate * this.few * dt) : 0;
+    // (from behind the tyre, clear of it)
+    const bx = sp > 0.5 ? -vx / sp * (radius * 0.8 + size * 0.5) : 0, bz = sp > 0.5 ? -vz / sp * (radius * 0.8 + size * 0.5) : 0;
     while (w.owe[i]! >= 1) {
       w.owe[i]!--;
       const a = this.rnd() - 0.5, b = this.rnd() - 0.5, k = this.rnd();
-      this.dust.puff(kind, x + a * width, y + radius * 0.25 * k + 0.04, z + b * width, vx * (0.35 - back * k) + a * 1.4, up * (0.4 + 0.9 * k), vz * (0.35 - back * k) + b * 1.4, colour, size * (0.75 + 0.5 * k), life, this.now);
+      this.dust.puff(kind, x + bx + a * width, y + radius * 0.25 * k + 0.04, z + bz + b * width, vx * (0.35 - back * k) + a * 1.4, up * (0.4 + 0.9 * k), vz * (0.35 - back * k) + b * 1.4, colour, size * (0.75 + 0.5 * k), life, this.now);
     }
   }
 

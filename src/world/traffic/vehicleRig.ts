@@ -7,6 +7,7 @@ import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from
 import { cyberMade } from "./cybertruck";
 import { envLevel, modelMade, type LampKind } from "./modelCars";
 import { squashWheel, type Flat } from "./tyreSquash";
+import { rimLook, type RimLook } from "./rimBlur";
 import { paintOf } from "./catalog";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
 import { ENV } from "../env/shared";
@@ -48,6 +49,8 @@ export interface VehicleRig {
   wheels: THREE.Object3D[];
   /** each of those wheels' tyres on the ground (tyreSquash.ts `pressWheel`: set after it's posed; round until then) */
   tyres: Flat[];
+  /** its rims from the side, for when they're too fast to see their spokes (rimBlur.ts) */
+  rim: RimLook;
   /** the driver's door (front left, +x side), or null (quads, buggies) */
   door: null | {
     pivot: THREE.Object3D;            // rotate about its local y to open; set via open()
@@ -422,7 +425,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, tyres, door, steering,
+    root, wheels, tyres, rim: mm.wheelMesh instanceof THREE.Object3D ? rimLook(mm.wheelMesh, order[0]!.radius) : { out: order[0]!.width * 0.42, r: 0.12, g: 0.12, b: 0.125 }, door, steering,
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },

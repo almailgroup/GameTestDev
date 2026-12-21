@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { send } from "./upload";
 
 /**
  * What tyres leave behind them: dark rubber on tarmac where one really slid (hard braking, a spinning
@@ -21,6 +22,7 @@ attribute float aKind;
 varying vec3 vM;
 varying float vKind;
 varying float vAge;
+varying float vFar;
 uniform float uTime;
 void main() {
   // (across −1 … 1, along m, how dark)
@@ -29,6 +31,7 @@ void main() {
   vAge = uTime - aMark.w;
   vec4 wp = modelMatrix * vec4(position, 1.0);
   float far = distance(wp.xyz, cameraPosition);
+  vFar = far;
   vM.z *= 1.0 - smoothstep(70.0, 130.0, far);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
@@ -36,6 +39,7 @@ const FRAG = /* glsl */ `
 varying vec3 vM;
 varying float vKind;
 varying float vAge;
+varying float vFar;
 void main() {
   float x = abs(vM.x), a;
   vec3 c;
@@ -47,10 +51,12 @@ void main() {
     a *= 1.0 - smoothstep(${(LIFE[0] * 0.35).toFixed(1)}, ${LIFE[0].toFixed(1)}, vAge);
     c = vec3(0.012);
   } else {
-    // a track: the ground pressed darker, its tread's blocks across it, a little ridge of thrown sand each side
-    float lug = smoothstep(0.1, 0.5, sin((vM.y + x * 0.05 * sign(vM.x)) * 62.0));
+    // a track: the ground pressed darker, its tread's blocks in it (two rows, slanted, the one between the
+    // other's; run together where they're too small to see), a little ridge of thrown sand each side
+    float lug = smoothstep(-0.35, 0.35, sin((vM.y + x * 0.07) * 74.0 + step(0.0, vM.x) * 3.14159)) * smoothstep(0.04, 0.12, x);
+    lug = mix(lug, 0.5, smoothstep(9.0, 26.0, vFar));
     float bed = 1.0 - smoothstep(0.74, 0.84, x), ridge = smoothstep(0.78, 0.88, x) * (1.0 - smoothstep(0.9, 1.0, x));
-    a = bed * (0.52 + 0.3 * lug) + ridge * 0.42;
+    a = bed * (0.5 + 0.24 * lug) + ridge * 0.42;
     a *= 1.0 - smoothstep(${(LIFE[1] * 0.6).toFixed(1)}, ${LIFE[1].toFixed(1)}, vAge);
     c = mix(vec3(0.07, 0.05, 0.03), vec3(0.62, 0.5, 0.34), ridge * 0.8);
     a *= 0.62;
@@ -61,9 +67,9 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** one wheel's ribbon as it's laid: where it's got to, its last edge, how far along it is */
-export interface Trail { on: boolean; kind: number; x: number; y: number; z: number; lx: number; ly: number; lz: number; rx: number; ry: number; rz: number; along: number; dark: number }
-export const newTrail = (): Trail => ({ on: false, kind: RUBBER, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, along: 0, dark: 0 });
+/** one wheel's ribbon as it's laid: where its last whole length ended, that edge, how far along it is */
+export interface Trail { on: boolean; kind: number; x: number; y: number; z: number; lx: number; ly: number; lz: number; rx: number; ry: number; rz: number; along: number; dark: number; /** the length being drawn out now, or −1 */ open: number }
+export const newTrail = (): Trail => ({ on: false, kind: RUBBER, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, along: 0, dark: 0, open: -1 });
 
 export class TyreMarks {
   readonly mesh: THREE.Mesh;
@@ -106,12 +112,13 @@ export class TyreMarks {
   get count(): number { return Math.min(this.laid, this.max); }
 
   /** Start a ribbon afresh from the next `lay` (the wheel left the ground, or stopped marking it). */
-  lift(t: Trail): void { t.on = false; }
+  lift(t: Trail): void { t.on = false; t.open = -1; }
 
   /**
    * Carry a wheel's ribbon on to (x, y, z), `half` its half width across the way it's going (lx, lz:
    * a unit vector to its left on the ground), the ground's normal there (nx, ny, nz), how dark it is
-   * (0 … 1). Lays a length once it's gone far enough. `now`: s.
+   * (0 … 1). The length under way is drawn out to the tyre each time; far enough, and another's begun.
+   * `now`: s.
    */
   lay(t: Trail, kind: number, x: number, y: number, z: number, lx: number, lz: number, nx: number, ny: number, nz: number, half: number, dark: number, now: number): void {
     // (its left edge along the ground's own slope)
@@ -119,28 +126,29 @@ export class TyreMarks {
     const ax = x + lx * half + nx * up, ay = y + ly * half + ny * up, az = z + lz * half + nz * up, bx = x - lx * half + nx * up, by = y - ly * half + ny * up, bz = z - lz * half + nz * up;
     const d = Math.hypot(x - t.x, y - t.y, z - t.z);
     if (!t.on || t.kind !== kind || d > JUMP) {
-      t.on = true; t.kind = kind; t.dark = 0; t.along %= 100;
+      t.on = true; t.kind = kind; t.dark = 0; t.along %= 100; t.open = -1;
     } else {
-      if (d < STEP) return;
-      const i = this.at, P = this.pos.array, M = this.mark.array;
-      this.at = (this.at + 1) % this.max;
-      this.laid++;
-      const put = (k: number, px: number, py: number, pz: number, u: number, v: number, a: number) => {
-        const o = (i * 4 + k) * 3, q = (i * 4 + k) * 4;
-        P[o] = px; P[o + 1] = py; P[o + 2] = pz;
-        M[q] = u; M[q + 1] = v; M[q + 2] = a; M[q + 3] = now;
-        this.kind.array[i * 4 + k] = kind;
-      };
-      put(0, t.lx, t.ly, t.lz, -1, t.along, t.dark);
-      put(1, t.rx, t.ry, t.rz, 1, t.along, t.dark);
-      t.along += d;
-      put(2, ax, ay, az, -1, t.along, dark);
-      put(3, bx, by, bz, 1, t.along, dark);
-      t.dark = dark;
+      // (begun only once there's a hand's length of it: a moment's scrub leaves nothing)
+      if (d < (t.open < 0 && t.dark === 0 ? STEP * 0.8 : 0.01)) return;
+      if (t.open < 0) { t.open = this.at; this.at = (this.at + 1) % this.max; this.laid++; }
+      const i = t.open, along = t.along + d;
+      this.corner(i, 0, t.lx, t.ly, t.lz, -1, t.along, t.dark, now, kind);
+      this.corner(i, 1, t.rx, t.ry, t.rz, 1, t.along, t.dark, now, kind);
+      this.corner(i, 2, ax, ay, az, -1, along, dark, now, kind);
+      this.corner(i, 3, bx, by, bz, 1, along, dark, now, kind);
       this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i);
+      if (d < STEP) return;
+      t.along = along; t.dark = dark; t.open = -1;
     }
     t.x = x; t.y = y; t.z = z;
     t.lx = ax; t.ly = ay; t.lz = az; t.rx = bx; t.ry = by; t.rz = bz;
+  }
+
+  private corner(i: number, k: number, x: number, y: number, z: number, across: number, along: number, dark: number, now: number, kind: number): void {
+    const v = i * 4 + k, P = this.pos.array, M = this.mark.array;
+    P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z;
+    M[v * 4] = across; M[v * 4 + 1] = along; M[v * 4 + 2] = dark; M[v * 4 + 3] = now;
+    this.kind.array[v] = kind;
   }
 
   /** Once a frame: what's been laid goes to the graphics card (only that), and the clock on. */
@@ -148,7 +156,7 @@ export class TyreMarks {
     this.time.value = now;
     if (this.hi < 0) return;
     const from = this.lo * 4, n = (this.hi - this.lo + 1) * 4;
-    for (const a of [this.pos, this.mark, this.kind]) { a.clearUpdateRanges(); a.addUpdateRange(from * a.itemSize, n * a.itemSize); a.needsUpdate = true; }
+    for (const a of [this.pos, this.mark, this.kind]) send(a, from * a.itemSize, n * a.itemSize);
     this.lo = Infinity; this.hi = -1;
     this.mesh.geometry.setDrawRange(0, this.count * 6);
     this.mesh.visible = true;

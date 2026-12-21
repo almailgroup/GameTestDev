@@ -112,6 +112,18 @@ describe("marks on the road", () => {
   });
 });
 
+describe("what's sent to the graphics card", () => {
+  it("lengths laid in frames that weren't drawn still go with the next that is; a long wait sends it all, once", () => {
+    const m = new TyreMarks(new THREE.Scene(), 400), t = newTrail(), pos = m.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < 12; i++) { m.lay(t, RUBBER, 0, 0, i * 0.2, 1, 0, 0, 1, 0, 0.1, 0.8, 0); m.update(i * 0.01); }
+    const sent = new Set<number>();
+    for (const r of pos.updateRanges) for (let k = r.start; k < r.start + r.count; k++) sent.add(k);
+    expect(sent.size).toBe(m.count * 12);
+    for (let i = 12; i < 200; i++) { m.lay(t, RUBBER, 0, 0, i * 0.2, 1, 0, 0, 1, 0, 0.1, 0.8, 0); m.update(i * 0.01); expect(pos.updateRanges.length).toBeLessThan(27); }
+    expect(pos.updateRanges.some(r => r.start === 0 && r.count === pos.array.length)).toBe(true);
+  });
+});
+
 describe("wheels as they're drawn", () => {
   it("a wheel turns exactly as far as it rolls for as long as its spokes can be seen, at any frame rate; past that they're a blur", () => {
     for (const fps of [120, 60, 30, 20]) for (let kmh = 1; kmh < 250; kmh += 3) {
