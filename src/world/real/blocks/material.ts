@@ -15,7 +15,7 @@
 import * as THREE from "three";
 import { lit } from "../../env/shared";
 import { Kit } from "../../kit/Kit";
-import { DOOR_NAMES, DOORS, NO_DOOR, SPEC_TEXELS, SPECS, specTexels } from "./specs";
+import { DOOR_NAMES, DOORS, NO_DOOR, SHOP_MIX, SPEC, SPEC_TEXELS, SPECS, specTexels } from "./specs";
 import { Layer, LAYERS, SCALE, surfaceTexture } from "./textures";
 import { SIGN_BASE, SIGN_COLS, SIGN_ROWS, signTexture } from "./signs";
 
@@ -30,6 +30,15 @@ const list = (v: number[]): string => `float[](${v.map(f).join(", ")})`;
 /** the layers' scales, as the shaders have them */
 export const SCALE_GLSL = `const vec2 SURF[${LAYERS}] = vec2[](${SCALE.map(([a, b]) => `vec2(${f(1 / a)}, ${f(1 / b)})`).join(", ")});`;
 
+/** what's seen in a shop's window, by what it sells: its walls' goods (a layer; −1: bare walls of a colour), the thing in its middle, its walls' colour */
+const SHOWN: Record<(typeof SHOP_MIX)[number], [number, number, [number, number, number]]> = {
+  baqala: [Layer.Groceries, Layer.Cans, [0.85, 0.84, 0.8]], pharmacy: [Layer.Pharmacy, Layer.Pharmacy, [0.86, 0.9, 0.88]], bakery: [Layer.Planks, Layer.Produce, [0.8, 0.68, 0.5]],
+  laundry: [Layer.Clothes, -1, [0.74, 0.82, 0.88]], barber: [-1, -1, [0.62, 0.62, 0.62]], phones: [Layer.Gadgets, Layer.Gadgets, [0.86, 0.87, 0.9]],
+  restaurant: [Layer.SmallTile, -1, [0.78, 0.62, 0.42]], cafe: [-1, Layer.Planks, [0.3, 0.38, 0.33]], clothes: [Layer.Clothes, Layer.Clothes, [0.84, 0.8, 0.74]],
+  electronics: [Layer.Gadgets, Layer.Gadgets, [0.8, 0.82, 0.86]], perfume: [Layer.Drinks, Layer.Wood, [0.42, 0.3, 0.22]],
+};
+const mix3 = SHOP_MIX.map(k => SHOWN[k]);
+
 const PARS = /* glsl */ `
   varying vec3 vBWN; flat varying vec3 vWin; varying vec4 vWall; flat varying vec4 vMat;
   uniform sampler2D uSpecs, uSigns; uniform highp sampler2DArray uSurf;
@@ -37,7 +46,9 @@ const PARS = /* glsl */ `
   const float DOOR_W[${DOOR_NAMES.length}] = ${list(DOOR_NAMES.map(k => DOORS[k].w))};
   const float DOOR_H[${DOOR_NAMES.length}] = ${list(DOOR_NAMES.map(k => DOORS[k].h))};
   const float DOOR_L[${DOOR_NAMES.length}] = ${list(DOOR_NAMES.map(k => DOORS[k].look))};
-  float bGlass; vec3 bGlow;
+  const vec2 SHOWN[${SHOP_MIX.length}] = vec2[](${mix3.map(([a, b]) => `vec2(${f(a)}, ${f(b)})`).join(", ")});
+  const vec3 SHOWC[${SHOP_MIX.length}] = vec3[](${mix3.map(([, , c]) => `vec3(${c.map(f).join(", ")})`).join(", ")});
+  float bGlass; vec3 bGlow; int bShop;
   vec4 S0, S1, S2, S3, S4, S5;
   float bN, bW, bSh, bL, bTop, bDoor, bBal, bUp, bDz; int bDk;
   float bHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
@@ -83,8 +94,10 @@ const PARS = /* glsl */ `
     else {
       vec2 w = t == tz ? vec2(p.x - xr.x, py) : vec2(p.z + 1.7, py);
       if (shop > 0.5) {
-        float l = ${f(Layer.Groceries)} + floor(fract(hs * 9.0) * 3.0);
-        c = py < 2.2 ? texture(uSurf, vec3(w / 1.6, l)).rgb * 1.5 : vec3(0.85, 0.84, 0.8);
+        // (what it sells along its walls)
+        float l = SHOWN[bShop].x;
+        c = SHOWC[bShop] * (l < 0.0 && py < 1.0 ? 0.55 : 1.0);
+        if (l >= 0.0 && py < 2.2) c = texture(uSurf, vec3(w / 1.6, l)).rgb * 1.5;
       } else {
         c = mix(vec3(0.74, 0.66, 0.54), vec3(0.62, 0.64, 0.62), fract(hs * 3.0));
         // (a cupboard or a doorway, a picture)
@@ -95,7 +108,7 @@ const PARS = /* glsl */ `
     }
     // (something low in the middle of the room: a sofa, a table, a gondola)
     float zf = deep * 0.5;
-    if (d.z * t > zf) { vec3 s = vec3(q, 0.0) + d * (zf / a.z); float mid = abs(s.x - 0.5 * (xr.x + xr.y)); if (s.y - y0 < (shop > 0.5 ? 1.35 : 0.8) && mid < 0.3 * (xr.y - xr.x)) { p = s; c = shop > 0.5 ? texture(uSurf, vec3(s.xy / 1.6, ${f(Layer.Cans)})).rgb : mix(vec3(0.36, 0.2, 0.16), vec3(0.28, 0.31, 0.36), step(0.5, fract(hs * 17.0))); } }
+    if (d.z * t > zf) { vec3 s = vec3(q, 0.0) + d * (zf / a.z); float mid = abs(s.x - 0.5 * (xr.x + xr.y)); if (s.y - y0 < (shop > 0.5 ? (SHOWN[bShop].y < 0.0 ? 0.85 : 1.35) : 0.8) && mid < 0.3 * (xr.y - xr.x)) { p = s; c = shop > 0.5 ? (SHOWN[bShop].y < 0.0 ? vec3(0.34, 0.2, 0.13) : texture(uSurf, vec3(s.xy / 1.6, SHOWN[bShop].y)).rgb) : mix(vec3(0.36, 0.2, 0.16), vec3(0.28, 0.31, 0.36), step(0.5, fract(hs * 17.0))); } }
     vec3 lp = vec3(0.5 * (xr.x + xr.y), y0 + h - 0.25, deep * 0.45) - p;
     float day = (0.09 + 0.42 * exp(-p.z * 0.45)) * (1.0 - uEnvNight);
     vec3 warm = mix(vec3(1.0, 0.8, 0.55), vec3(0.86, 0.93, 1.0), step(0.78, fract(hs * 7.3)) + shop * 0.6);
@@ -134,6 +147,8 @@ const FACADE = /* glsl */ `
         bDoor = mod(vMat.w, 64.0); bBal = step(63.5, mod(vMat.w, 128.0)); bDz = step(127.5, vMat.w); if (bDoor > ${f(NO_DOOR - 0.5)}) bDoor = -1.0;
         bDk = int(mod(vWall.w + 0.5, 16.0));
         bUp = floor((vWall.w + 0.5) / 16.0);
+        // (specs.ts shopMixAt)
+        bShop = st > ${f(SPEC.shopRow - 0.5)} && st < ${f(SPEC.shopRow + 0.5)} ? int(mod(seed + max(floor((P.x - S0.x) / bW), 0.0) * (3.0 + mod(seed, 11.0)) + 0.5, ${f(SHOP_MIX.length)})) : 0;
         vec2 fw = max(fwidth(P), vec2(1e-4));
         // the floors' lines
         float yl = mod(P.y, bSh), band = S3.w * step(0.5, floor(P.y / bSh)) * step(P.y, bTop + 0.3);
@@ -253,7 +268,7 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, bGlass);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;");
   };
-  m.customProgramCacheKey = () => "realBlocks2";
+  m.customProgramCacheKey = () => "realBlocks3";
   facade = lit(m, { kit: true });
   return facade;
 }

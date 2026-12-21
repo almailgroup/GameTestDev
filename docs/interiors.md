@@ -1,0 +1,78 @@
+# Inside the buildings of real-size Kuwait
+
+Any ordinary building by the player can be walked into: a real door in its real wall, no loading screen.
+This is how it's made, and how anything else in the game (the people, say) finds its doors and counters.
+
+## From the map to a room
+
+1. **The plan** (`src/world/real/blocks/plan.ts`). A building's record (its outline, kind, storeys, flags and
+   seed) and the ground it stands on give its *plan*: its floors' levels, which side is its front, where its
+   doors, shops, stairs and lift are, which walls have which windows (`blocks/specs.ts`), what it's finished in
+   (`blocks/look.ts`). Everything after goes by the plan, so the outside and the inside agree.
+2. **The outside** (`blocks/draw.ts`, `blocks/material.ts`). All of a tile's buildings are one mesh. Its windows,
+   doors and shop fronts are drawn by the shader from the same table of specs, set back in the wall, with a
+   room behind the glass worked out along the eye's ray. Cornices, porches, balconies, steps and signs are
+   geometry (near tiles only).
+3. **The rooms** (`interiors/layout.ts`). A storey's outline is cut by straight walls, so the rooms always fill
+   it and never overlap; the cuts keep off the windows; doors join rooms that belong together, then whatever
+   is left out: every room can be reached. What nobody can get to is `void`: shut, its windows only drawn.
+4. **What's in them** (`interiors/furnish.ts`, `items.ts`). Each thing is tried on a grid of where a person can
+   walk, and left out if it would cut a door off.
+5. **The build** (`interiors/build.ts`), in the buildings' worker: the walls again with real holes, frames,
+   glass, floors, ceilings, stairs, furniture, all lit once from the room's windows and lamps and carried by
+   the vertices; what's solid; the doors; the spots. Plain arrays.
+6. **The swap** (`interiors/RealInteriors.ts`), on the game's thread, a step at a time in a budget: when all of
+   it is here, the tile's own drawing of the building (a piece of its index), its gates and its solids go
+   out and the opened building comes in, in one frame. The storeys either side of yours come and go as you
+   climb. Five buildings at once on a desktop, two on a phone.
+
+`real-rooms.html` opens one building on its own, close up, in the game's light (see `src/tools/realRooms.ts`).
+`&rooms=0` on the game's address turns the insides off, to compare.
+
+## For the people (and anything else) that would go in
+
+In development it's `playground.real.rooms`; in code, the `RealInteriors` that `game.ts` makes.
+
+```ts
+rooms.doorsNear(x, z, r): DoorInfo[]     // every door you could go in by, nearest first, its building opened or not
+rooms.spotsNear(x, z, r, kinds?): SpotInfo[]   // places to stand or sit, in the buildings open now
+rooms.roomAt(x, y, z)                    // the room at a point (kind, floor, ceiling, outline), or null
+rooms.openNear(x, z, r)                  // is any building open within r?
+```
+
+A `DoorInfo` has the door's middle at the sill (`x, y, z`), the unit vector out of the building (`nx, nz`), its
+`width`, what it goes into (`kind`: "villa", "apartment", "mosque"… or "gate" for a lot's gate; `shop`: what it
+sells, or null), `isOpen` (enough to walk through), `ready` (its building's open: there's a floor behind it) and
+`open()`: opens it for a few seconds; if its building isn't open yet it's asked for, and opens within a second
+or two if the player's near enough for it to be worth it. Shops' glass doors open by themselves for whoever is
+passed to `update`'s `people`.
+
+A `SpotInfo` has a `kind`, where (`x, y, z`), which way to face (`yaw`, as three.js turns: 0 faces +z), the `room`'s
+kind and its `shop`:
+
+| kind | where |
+|---|---|
+| `till` | behind a counter or a till (whoever serves) |
+| `counter` | before it (whoever's served) |
+| `browse` | before a shelf, a rail, a fridge |
+| `table`, `seat` | a chair at a table; a sofa's or a diwaniya's seat |
+| `prayer` | a place in a mosque's row, facing Mecca |
+| `tap` | a basin, an ablution tap |
+| `desk`, `work`, `bed` | a desk; a bench, a barber's side of the chair, a cooker; a bed |
+
+Walking in: go to 0.8 m outside the door, `open()` it, wait for `ready && isOpen`, then through it to 1 m inside.
+A shut door is solid; from the moment it starts to open there's nothing solid of it. Rooms' own doorways stand
+open. Low furniture is on the physics layer `LAYER_FURNITURE` (it stops people; a ray cast as a wheel looks past
+it), walls, floors and tall furniture on the static layer.
+
+The insides are only there by the player: keep whoever's inside a building that's let go (or put them outside
+its door: `ready` goes false).
+
+## What a mall would take
+
+Malls, souqs and the other landmarks are built by their own builders (`siteBuilders*.ts`, `kit/lib/malls.ts`), not
+from the tiles' outlines, so nothing here opens them yet. The parts carry over: `Mesher` and `items.ts` make shops'
+insides from any rectangle, `furnish` fills any `Shape` (an inner outline with its doorways and windows), `Doors`
+and `Lift` stand anywhere. What's missing is a plan of each mall: its concourse (a polygon with a void and
+escalators), its units along it, and its builder leaving its doors and glass open; then each unit is a shop as
+here, opened a few at a time as you walk along (as a long parade of shops is now: `PARADE` in `layout.ts`).

@@ -177,16 +177,16 @@ export interface WallBays {
 
 /** the openings of a wall's storey `s` (0: its lowest; the door's only there), its storeys `sh` high */
 export function openingsOf(w: WallBays, s: number, sh: number): Opening[] {
-  const p = SPECS[w.spec]!, out: Opening[] = [], at = w.doorAt ?? 0;
+  const p = SPECS[w.spec]!, out: Opening[] = [], at = w.door === NO_DOOR ? -1 : w.doorAt ?? 0, low = w.doorAt ?? 0;
   for (let i = 0; i < w.n; i++) {
     const b = bayAt(w.L, w.n, w.spec, i);
     const hw = Math.min(p.w * (i % 2 ? p.alt : 1), b.w - p.pier) / 2, shop = p.fill === Fill.ShopRow || p.fill === Fill.ShopWindow;
-    if (s === at && shop && (i === w.door || p.fill === Fill.ShopRow)) {
+    if (s === low && shop && ((s === at && i === w.door) || p.fill === Fill.ShopRow)) {
       // (a shop's front: the door in the glass)
-      out.push({ bay: i, u0: b.c - hw, u1: b.c + hw, y0: 0, y1: p.head, arch: false, door: i === w.door ? w.doorKind : "shop", balcony: false, glass: true });
+      out.push({ bay: i, u0: b.c - hw, u1: b.c + hw, y0: 0, y1: p.head, arch: false, door: s === at && i === w.door ? w.doorKind : "shop", balcony: false, glass: true });
       continue;
     }
-    if (s === at && p.fill === Fill.Shutter) {
+    if (s === low && p.fill === Fill.Shutter) {
       out.push({ bay: i, u0: b.c - hw, u1: b.c + hw, y0: 0, y1: p.head, arch: false, door: "shutter", balcony: false, glass: false });
       continue;
     }
@@ -216,6 +216,13 @@ export function specTexels(): Float32Array {
   ], k * SPEC_TEXELS * 4));
   return a;
 }
+
+/**
+ * What the shops of a street front sell: an entry of this list by the wall's seed (0 … 255) and the bay, the
+ * same sum here and in the shader, so a chemist's window shows a chemist's shelves before it's opened.
+ */
+export const SHOP_MIX = ["baqala", "pharmacy", "cafe", "laundry", "clothes", "restaurant", "barber", "phones", "bakery", "clothes", "electronics", "cafe", "perfume", "restaurant", "baqala", "electronics", "barber"] as const;
+export function shopMixAt(seed: number, bay: number): number { return (seed + bay * (3 + (seed % 11))) % SHOP_MIX.length; }
 
 /** the shader's hash (material.ts bHash), in the same 32-bit steps: which rooms are lit, how far curtains are drawn */
 export function windowHash(bay: number, storey: number, seed: number): { lit: number; drawn: number; screen: number } {

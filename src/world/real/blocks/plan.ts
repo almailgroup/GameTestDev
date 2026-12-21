@@ -10,7 +10,7 @@
  */
 import { FLAG, type BuildingKind, type RealBuilding } from "./decode";
 import { centroidOf, inside, minRect, rng, ringArea, type P2 } from "./mesh";
-import { bayAt, bayCount, NO_DOOR, openingsOf, SPEC, type DoorName, type SpecName, type WallBays } from "./specs";
+import { bayAt, bayCount, NO_DOOR, SHOP_MIX, shopMixAt, openingsOf, SPEC, type DoorName, type SpecName, type WallBays } from "./specs";
 import { signFor, type ShopType } from "./signs";
 import { lookOf, type Look } from "./look";
 
@@ -161,7 +161,6 @@ function storeys(b: RealBuilding): { levels: number; gh: number; sh: number; par
 
 const VILLA_SPECS: SpecName[] = ["villa", "villa", "villaArch", "villaModern", "villaModern", "villaScreen", "villaSlot"];
 const FLAT_SPECS: SpecName[] = ["flats", "flats", "flatsWide", "flatsBand", "flatsBand", "flatsGlass"];
-const SHOPS: ShopType[] = ["baqala", "pharmacy", "bakery", "laundry", "barber", "phones", "restaurant", "restaurant", "cafe", "cafe", "clothes", "clothes", "electronics", "perfume"];
 const pick = <T>(r: () => number, l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length]!;
 
 /** what a building's walls are like above and on the ground, front and sides */
@@ -201,7 +200,10 @@ export function depthAt(ring: P2[], X: number): { front: number; back: number } 
   }
   if (zs.length < 2) return null;
   zs.sort((p, q) => q - p);
-  return { front: zs[0]!, back: zs[1]! };
+  // (a wing may stand forward of the front wall: the stretch that starts at it, nearest Z = 0)
+  let best = 0;
+  for (let k = 0; k + 1 < zs.length; k += 2) if (Math.abs(zs[k]!) < Math.abs(zs[best]!)) best = k;
+  return { front: zs[best]!, back: zs[best + 1]! };
 }
 
 export const boxCorners = (q: Box2): P2[] => [[q.x0, q.z1], [q.x1, q.z1], [q.x1, q.z0], [q.x0, q.z0]];
@@ -335,7 +337,8 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     fw.n = 1;
   }
   if (sp.low === "shutters" && fw.n > 0 && FL / fw.n < 5.2) { fw.spec = SPEC.shedHigh; fw.doorKind = "shed"; fw.n = Math.max(1, bayCount(fw.L, fw.spec)); }
-  if (fw.n > 0 && enter) fw.door = Math.max(0, Math.min(fw.n - 1, mid(fw)));
+  // (a wall's vertex has six bits for it)
+  if (fw.n > 0 && enter) fw.door = Math.max(0, Math.min(fw.n - 1, NO_DOOR - 1, mid(fw)));
   // (a house's balcony is over its door)
   if (b.kind === "villa" && levels > 1 && fw.door !== NO_DOOR && r() < 0.62) { high[front]!.door = fw.door; fw.balcony = high[front]!.balcony = true; }
   else if (b.kind === "villa") { fw.balcony = false; for (const w of high) w.balcony = false; }
@@ -344,13 +347,9 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   let shopDepth = 0;
   if (shopFront && enter) {
     if (fw.n < 2 || levels < 2) fw.door = NO_DOOR;
-    let last = "";
     if (fw.spec === SPEC.shopRow) for (let i = 0; i < fw.n; i++) {
       if (i === fw.door) continue;
-      const s2 = rng(b.seed * 40503 + i * 131 + 7);
-      let type = pick(s2, SHOPS);
-      if (type === last) type = pick(s2, SHOPS);
-      last = type;
+      const s2 = rng(b.seed * 40503 + i * 131 + 7), type: ShopType = SHOP_MIX[shopMixAt(seed, i)]!;
       shops.push({ edge: front, bay: i, type, sign: signFor(type, Math.floor(s2() * 1e6)), seed: Math.floor(s2() * 4294967296) >>> 0 });
     }
   } else if (b.kind === "baqala" || b.kind === "coop") shops.push({ edge: front, bay: fw.door, type: b.kind, sign: signFor(b.kind, b.seed), seed: b.seed });

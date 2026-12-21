@@ -87,6 +87,8 @@ class Floor {
   readonly rooms: Room[] = [];
   readonly opens = new Set<string>();
   readonly doors: Doorway[] = [];
+  /** a point that's kept to when a cut leaves several pieces (before the stairs, inside the door): the piece it's in, else the biggest */
+  anchor: P2 | null = null;
   constructor(readonly p: Plan, readonly s: number, readonly ring: P2[], readonly walls: WallBays[], readonly zone: number, readonly focus = -1) {}
 
   room(kind: RoomKind, poly: P2[], unit = 0): Room {
@@ -130,7 +132,7 @@ class Floor {
   cut(r: Room | null, axis: Axis, at: number, give = 0): [Room | null, Room | null] {
     if (!r) return [null, null];
     if (give) at = this.snap(r, axis, at, give);
-    const { lo, hi } = splitPoly(r.poly, axis, at), big = (l: P2[][]) => l.reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a));
+    const { lo, hi } = splitPoly(r.poly, axis, at), A = this.anchor, big = (l: P2[][]) => (A ? l.find(q => inside(A[0], A[1], q)) : undefined) ?? l.reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a));
     if (!lo.length) return [null, r];
     if (!hi.length) return [r, null];
     const a = big(lo), b = big(hi);
@@ -523,7 +525,7 @@ function shops(f: Floor, strip: Room, r: () => number): Room | null {
   if (p.kind === "baqala" || p.kind === "coop") return null;
   let rest: Room | null = strip, lobby: Room | null = null;
   // (what's beyond the front wall's ends isn't the shops': a wing that comes forward beside them)
-  { const [lo, m] = f.cut(rest, "x", -w.L / 2 - 0.02), [m2, hi] = f.cut(m, "x", w.L / 2 + 0.02); if (lo) lo.kind = "void"; if (hi) hi.kind = "void"; rest = m2; }
+  { const e = boundsOf(strip.poly).z1 > 0.4 ? 0.06 : -0.02, [lo, m] = f.cut(rest, "x", e - w.L / 2), [m2, hi] = f.cut(m, "x", w.L / 2 - e); if (lo) lo.kind = "void"; if (hi) hi.kind = "void"; rest = m2; }
   if (!rest) return null;
   const b0 = boundsOf(rest.poly);
   for (let i = 0; i < w.n; i++) {
@@ -639,6 +641,7 @@ export function layoutStorey(p: Plan, s: number, focus = -1): Storey | null {
   const f = new Floor(p, s, ring, walls, s === 0 ? 0 : set ? full : 1, focus), r = rng(p.b.seed * 69069 + s * 40961 + 3);
   const all = f.room("hall", ring);
   let start: Room;
+  if (p.core) f.anchor = [(p.core.stair.x0 + p.core.stair.x1) / 2, p.core.stair.z1 + 0.6]; else if (s === 0) f.anchor = [doorAt(p), -0.6];
   switch (p.kind) {
     case "villa": case "farm": start = house(f, all, r); break;
     case "diwaniya": start = small(f, all, doorAt(p), r); break;
