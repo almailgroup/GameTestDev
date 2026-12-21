@@ -412,7 +412,8 @@ export class TrafficCabs implements Jacker {
     list.push({ rig, parts: cab.parts });
     this.pooledRigs++;
     // (no more than a few put by: the oldest of the biggest pile goes)
-    while (this.pooledRigs > this.limits.max) {
+    // (fewer on a phone: each may hold a model of its own in memory)
+    while (this.pooledRigs > (this.o.phone ? 1 : this.limits.max)) {
       let most: { rig: VehicleRig; parts: CabinParts }[] | null = null;
       for (const l of this.rigPool.values()) if (!most || l.length > most.length) most = l;
       const old = most?.shift();

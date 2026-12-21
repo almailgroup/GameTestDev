@@ -19,7 +19,7 @@ import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { PlatePair, plateFor, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
-import { modelReady, modelsPending } from "../../world/traffic/modelCars";
+import { loadNear, modelReady, modelsPending } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { ChaseCam } from "./ChaseCam";
@@ -1214,6 +1214,7 @@ export class Drive {
     } else kind = this.pick(this.onRoad(p.x, p.z, 25) ? "pickup" : "desert", this.random());
     if (!kind) { this.o.toast("No vehicle to bring yet: they're still loading"); return; }
     const variant = pickVariant(kind, this.random());
+    void loadNear(kind.name);
     const spec = driveSpec(kind.name, variant);
     // (the one brought last goes: there's only ever the one)
     const old = this.cars.find(c => c.summoned && c !== this.driven);

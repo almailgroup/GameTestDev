@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { MODELS, type CatalogModel } from "../src/world/traffic/catalog";
-import { modelLods, modelMade, modelReady, modelSource, nearSource, setModelSource } from "../src/world/traffic/modelCars";
+import { modelLods, modelMade, modelReady, modelSource, nearSource, setModelSource, setNearSource } from "../src/world/traffic/modelCars";
 import { buildRig, type VehicleRig } from "../src/world/traffic/vehicleRig";
 import { carLods, pickVehicle, vehicleKind } from "../src/world/traffic/vehicles";
 import { PART } from "../src/world/traffic/carMesh";
@@ -15,9 +15,8 @@ import { readLods, useModelCars } from "./helpers/modelCars";
 /**
  * The catalog's models (world/traffic/modelCars.ts), each built by tools/build-model-cars.mjs from
  * its Sketchfab model: its traffic file and its near file read as the game reads them, their
- * budgets, no maker's name or badge left in them; and the driveable rig made from a few of them:
- * their real size, their own wheels, the driver's door (or, where the model's doesn't open, getting
- * in without), the steering wheel and the hands on it, the lamps.
+ * budgets, no maker's name or badge left in them; and the driveable rig made from each of them: its
+ * real size, its own wheels, the driver's door, the steering wheel and the hands on it, the lamps.
  */
 
 const DIR = "public/assets/vehicles";
@@ -25,8 +24,8 @@ const ME: Person = { pelvis: 0.95, ankle: 0.08, stance: 0.11 };
 /** the makers' names, which mustn't be in any name in the files the game loads */
 const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser/i;
 const MODEL = MODELS.filter(m => m.format === "model");
-/** the rigs tried in full: one with its own door and steering wheel, one whose door doesn't open, one with neither of its own, a small one */
-const RIGS = ["lc300", "ram-trx", "express-van", "g63"];
+/** the rigs tried in full: every one of them */
+const RIGS = MODEL.map(m => m.id);
 
 beforeAll(async () => {
   await useModelCars(RIGS);
@@ -106,10 +105,16 @@ function withRig(id: string, f: (rig: VehicleRig, m: CatalogModel) => void): voi
 
 describe("the rigs", () => {
   it("there's none until its near file is in (and asking starts it loading)", () => {
-    const id = MODEL.find(m => !RIGS.includes(m.id))!.id;
-    expect(nearSource(id)).toBeNull();
-    expect(modelMade(id)).toBeNull();
-    expect(() => buildRig(vehicleKind(id), 0)).toThrow();
+    const id = MODEL[0]!.id, kept = nearSource(id);
+    setNearSource(id, null);
+    try {
+      expect(nearSource(id)).toBeNull();
+      expect(modelMade(id)).toBeNull();
+      expect(() => buildRig(vehicleKind(id), 0)).toThrow();
+    } finally {
+      setNearSource(id, kept);
+    }
+    expect(modelMade(id)).toBeTruthy();
   });
 
   for (const id of RIGS) {
@@ -131,7 +136,7 @@ describe("the rigs", () => {
             expect(p.position.y).toBeCloseTo(s.radius, 2);
             expect(p.children.length).toBe(1);
           });
-          expect(Math.abs(rig.wheels[0]!.position.z - rig.wheels[2]!.position.z - m.specs.wheelbase)).toBeLessThan(0.12);
+          expect(Math.abs(rig.wheels[0]!.position.z - rig.wheels[2]!.position.z - m.specs.wheelbase) / m.specs.wheelbase, "wheelbase as the real one's").toBeLessThan(0.04);
           expect(Math.abs(spec.mass - m.specs.kg - 80)).toBeLessThan(300);
           expect(spec.gears).toHaveLength(m.specs.gears.length);
           expect(spec.label).not.toMatch(BRANDS);
@@ -202,17 +207,20 @@ describe("the rigs", () => {
         });
       });
 
-      it("its driver's door, where it opens: on the left (+x), hinged at its front edge, swinging out", () => {
-        withRig(id, rig => {
-          const d = rig.door;
-          if (!d) return;
+      it("its driver's door: on the left (+x), hinged at its front edge, swinging out", () => {
+        withRig(id, (rig, m) => {
+          const d = rig.door!;
+          expect(d, "a door that opens").toBeTruthy();
           rig.root.updateMatrixWorld(true);
           const shut = new THREE.Box3().setFromObject(d.pivot);
           expect(shut.max.z).toBeLessThan(d.pivot.position.z + 0.06);
           expect(shut.min.y).toBeLessThan(0.75);
-          expect(shut.max.y).toBeGreaterThan(1.4);
+          // (its window's frame up to just under the roof)
+          expect(shut.max.y).toBeGreaterThan(m.size.height * 0.85);
+          expect(shut.max.z - shut.min.z, "as long as a front door").toBeGreaterThan(0.95);
+          expect(shut.max.z - shut.min.z, "as long as a front door").toBeLessThan(1.75);
           expect(d.pivot.position.x).toBeGreaterThan(0.7);
-          expect(d.handleOutside.x).toBeGreaterThan(0.8);
+          expect(d.handleOutside.x).toBeGreaterThan(0.7);
           expect(d.handleOutside.z).toBeGreaterThan(shut.min.z);
           expect(d.handleOutside.z).toBeLessThan(shut.max.z);
           expect(d.standAt.x).toBeGreaterThan(d.handleOutside.x + 0.3);

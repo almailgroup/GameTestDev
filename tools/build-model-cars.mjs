@@ -188,6 +188,8 @@ await MeshoptSimplifier.ready;
 mkdirSync(OUT, { recursive: true });
 const catalog = readCatalog(CATALOG);
 const save = entry => {
+  // (read again: another build may have put its own in since)
+  catalog.models = readCatalog(CATALOG).models;
   const i = catalog.models.findIndex(m => m.id === entry.id);
   if (i >= 0) catalog.models[i] = entry; else catalog.models.push(entry);
   writeCatalog(CATALOG, catalog);
