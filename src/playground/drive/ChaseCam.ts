@@ -76,6 +76,9 @@ export class ChaseCam {
   /** how fast it's drifting round for them, and up or down, rad/s */
   private drift = 0;
   private driftUp = 0;
+  /** further back, m, looking at them from over the far side of the vehicle, and how fast that's changing */
+  private back = 0;
+  private backV = 0;
   /** how far it's kept out of the vehicle's body, 0 … 1 (the walking camera it takes over from may have been in it: out by degrees) */
   private clear = 1;
   private readonly handover = new Handover();
@@ -101,7 +104,7 @@ export class ChaseCam {
     this.placed = false;
     this.following = false;
     this.touched = touched;
-    this.idle = this.homing = this.drift = this.driftUp = this.near = this.clear = 0;
+    this.idle = this.homing = this.drift = this.driftUp = this.near = this.clear = this.back = this.backV = 0;
     this.handover.start(v, dur);
   }
 
@@ -119,6 +122,7 @@ export class ChaseCam {
   begin(): void {
     this.touched = false;
     this.following = false;
+    this.back = this.backV = 0;
   }
 
   /** A knock of `dv` m/s (the vehicle's change of speed): shakes the view for a moment. */
@@ -176,7 +180,14 @@ export class ChaseCam {
       if (Math.abs(this.pivot.y - want.y) > 2) this.pivot.y = want.y;
     }
     let d = distance * this.zoom * (1 + Math.min(0.45, fast / 90));
-    if (board) d = board.distance + (d - board.distance) * s;
+    if (board) {
+      // (from the vehicle's far side, further back: over it to whoever's at the door, not its roof filling the view)
+      const far = 2 * THREE.MathUtils.smoothstep(Math.sin(this.lookYaw), 0.1, 0.9);
+      this.backV += ((far - this.back) * 7 - this.backV * 5.3) * dt;
+      this.back += this.backV * dt;
+      const w = board.distance + this.back;
+      d = w + (d - w) * s;
+    }
     this.dist = this.placed ? this.dist + (d - this.dist) * (1 - Math.exp(-dt * (8 - 6 * s))) : d;
     const dir = this.dir.set(-Math.sin(yawNow) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yawNow) * Math.cos(pitch));
     // kept in front of a wall behind it, with room to spare: in quickly (a few frames, not a cut, when
