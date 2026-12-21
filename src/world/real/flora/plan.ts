@@ -57,6 +57,8 @@ export interface PlanInput {
   clear?: P2[][] | null;
   /** note how each instance was placed (FloraPlan.on: the tests) */
   trace?: boolean;
+  /** the outskirts' infrastructure's ground (infra/data.ts): its greenhouses, yards, pads and pivots' fields (world rings), and its walls (ax, az, bx, bz each), which nothing's planted on */
+  keep?: { rings: [number, number][][]; segs: Float32Array } | null;
 }
 
 /** a tile's planting */
@@ -153,6 +155,11 @@ class Planter {
   private readonly buf: number[] = [];
   readonly rds: Rd[] = [];
   readonly town: boolean;
+  /** the infrastructure's ground (local rings) and walls (local), and grids over them */
+  private readonly keepRings: P2[][] = [];
+  private readonly keepGrid = new Grid(32);
+  private readonly keepSegs: number[] = [];
+  private readonly keepSegGrid = new Grid(32);
 
   constructor(readonly p: PlanInput) {
     this.ox = p.i * TILE;
@@ -193,6 +200,29 @@ class Planter {
       if (lot && lot.length >= 3) this.lotGrid.add(id, boxOf(lot, 0.5));
     }
     this.town = this.bld.length > 40;
+    if (p.keep) {
+      for (const r of p.keep.rings) {
+        const ring = r.map(([x, z]) => [x - this.ox, z - this.oz] as P2);
+        this.keepGrid.add(this.keepRings.length, boxOf(ring, 0.5));
+        this.keepRings.push(ring);
+      }
+      const sg = p.keep.segs;
+      for (let k = 0; k + 3 < sg.length; k += 4) {
+        const ax = sg[k]! - this.ox, az = sg[k + 1]! - this.oz, bx = sg[k + 2]! - this.ox, bz = sg[k + 3]! - this.oz, id = this.keepSegs.length / 4;
+        this.keepSegs.push(ax, az, bx, bz);
+        this.keepSegGrid.add(id, { x0: Math.min(ax, bx) - 2, z0: Math.min(az, bz) - 2, x1: Math.max(ax, bx) + 2, z1: Math.max(az, bz) + 2 });
+      }
+    }
+  }
+
+  /** on the infrastructure's ground, or within `r` (and a little) of one of its walls? */
+  kept(x: number, z: number, r: number): boolean {
+    if (this.keepRings.length) for (const id of this.keepGrid.query({ x0: x, z0: z, x1: x, z1: z }, this.buf)) if (inside(x, z, this.keepRings[id]!)) return true;
+    if (this.keepSegs.length) {
+      const s = this.keepSegs, m = Math.min(r, 1) * 0.5 + 0.45;
+      for (const id of this.keepSegGrid.query({ x0: x - 1, z0: z - 1, x1: x + 1, z1: z + 1 }, this.buf)) if (segDist(x, z, s[id * 4]!, s[id * 4 + 1]!, s[id * 4 + 2]!, s[id * 4 + 3]!) < m) return true;
+    }
+    return false;
   }
 
   // ---- what's where ---------------------------------------------------------------------------
@@ -307,6 +337,7 @@ class Planter {
       if (cv === CV.asphalt) return false;
     }
     if (this.p.clear) for (const c of this.p.clear) if (inside(wx, wz, c)) return false;
+    if (o.on !== "sea" && this.kept(x, z, r)) return false;
     const m = F[name], s = o.s ?? 1, sy = o.sy ?? s, y = o.y ?? g.height(wx, wz);
     this.inst[m]!.push(wx, y, wz, o.yaw ?? 0, s, sy);
     if (this.p.trace) this.on[m]!.push(ON.indexOf(o.on ?? ""));

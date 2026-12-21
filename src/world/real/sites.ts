@@ -18,6 +18,7 @@
 import { toWorld, TILE } from "./geo";
 import { CITY_SITES } from "./sitesCity";
 import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
+import { NUWAISEEB_SITES } from "./infra/border";
 
 export type P2 = [number, number];
 
@@ -223,7 +224,7 @@ export function resolve(d: SiteDef): Site {
 
 /** every site (the border posts too, given the overview's roads and the borders) */
 export function allSites(roads: readonly { cls: string; name?: string; pts: P2[] }[] = [], borders: readonly P2[][] = []): Site[] {
-  return [...SITE_DEFS, ...EXTRA_SITE_DEFS, ...outskirts(), ...borderSites(roads, borders)].map(resolve);
+  return [...SITE_DEFS, ...EXTRA_SITE_DEFS, ...outskirts(), ...NUWAISEEB_SITES, ...borderSites(roads, borders).filter(b => !NUWAISEEB_SITES.some(n => n.id === b.id))].map(resolve);
 }
 
 /** a point of a site's own frame (real metres), in the world */
