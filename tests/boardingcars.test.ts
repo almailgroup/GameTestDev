@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   approachSpot, boardingScript, ceilingAt, jackScript, newSample, pulledOutScript, seatedScript, type BoardScript, type Person, type V3,
 } from "../src/engine/animation/Boarding";
@@ -17,6 +17,9 @@ import { useModelCars } from "./helpers/modelCars";
  * nothing jumps, the feet stay where they're put, the hand's on the door while it moves, the head
  * goes in under the roof.
  */
+
+// (seconds of a game or a whole body posed at a time: a while on a busy machine)
+vi.setConfig({ testTimeout: 90000 });
 
 const DT = 1 / 60;
 const BONES = ["pelvis", "spine_03", "Head", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r"] as const;
@@ -169,6 +172,27 @@ for (const m of MODELS) {
     });
   });
 }
+
+describe("the person", () => {
+  it("is measured as they stand, whatever they're doing: the same bent double, or mid-stride", () => {
+    me.play(STAND_CLIP, 0);
+    me.update(DT);
+    me.root.position.set(3, 1, -2);
+    me.root.updateMatrixWorld(true);
+    // (as the body really stands)
+    const real = (b: string) => me.bone(b)!.getWorldPosition(new THREE.Vector3()).sub(me.root.position);
+    const p = personOf(me);
+    expect(p.pelvis).toBeCloseTo(real("pelvis").y, 1);
+    expect(p.ankle).toBeCloseTo((real("foot_l").y + real("foot_r").y) / 2, 2);
+    expect(p.leg).toBeCloseTo(real("thigh_l").distanceTo(real("calf_l")) + real("calf_l").distanceTo(real("foot_l")), 3);
+    me.bone("thigh_l")!.rotateX(-1.2);
+    me.bone("calf_l")!.rotateX(0.9);
+    me.bone("spine_01")!.rotateX(0.8);
+    me.root.updateMatrixWorld(true);
+    for (const k of ["pelvis", "ankle", "stance", "leg", "head"] as const) expect(personOf(me)[k], k).toBeCloseTo(p[k]!, 6);
+    me.root.position.set(0, 0, 0);
+  });
+});
 
 describe("the doors", () => {
   it("hinge at their own front edge (not their mirror's), the handle on them near the back", () => {

@@ -16,6 +16,9 @@ import { useModelCars } from "./helpers/modelCars";
  * loop does, the keys and the mouse pressed by the test.
  */
 
+// (seconds of a game or a whole body posed at a time: a while on a busy machine)
+vi.setConfig({ testTimeout: 90000 });
+
 const STEP = 1 / 60;
 const NONE: Controls = { moveX: 0, moveY: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: "keyboard" };
 

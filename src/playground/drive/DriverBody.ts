@@ -169,22 +169,43 @@ function measure(rig: VehicleRig, kind: string, solids: THREE.Object3D[]): Cabin
   };
 }
 
-/** A person's size for the timeline, measured from the body standing as it is now. */
+/**
+ * A body standing at ease, whatever it's doing now: where a bone would be and how it'd be turned, in
+ * its root's frame (from the standing clip's first moment; from the body as it is, without one).
+ */
+function atEase(c: Character): (bone: string) => { p: THREE.Vector3; q: THREE.Quaternion } | null {
+  const clip = c.clip(STAND_CLIP), pose = clip ? new ClipPose(clip) : null, turns = new Map(pose?.tracks.map(t => [t.bone, t]));
+  const hips = clip?.tracks.find(t => t.name.endsWith("pelvis.position"))?.values;
+  return name => {
+    const b = c.bone(name);
+    if (!b) return null;
+    const p = new THREE.Vector3(), q = new THREE.Quaternion();
+    for (let o: THREE.Object3D | null = b; o && o !== c.root; o = o.parent) {
+      // (the wrapper that leans the body, moving: standing, it doesn't)
+      if (o === c.body) continue;
+      const t = turns.get(o.name), turn = t && pose ? pose.sample(t, 0, QC) : o.quaternion;
+      p.multiply(o.scale).applyQuaternion(turn);
+      if (hips && o.name === "pelvis") p.add(V.fromArray(hips as unknown as number[], 0)); else p.add(o.position);
+      q.premultiply(turn);
+    }
+    return { p, q };
+  };
+}
+
+/** A person's size for the timeline, as they stand (whatever they're doing now). */
 export function personOf(c: Character): Person {
-  c.root.updateMatrixWorld(true);
-  const y0 = c.root.position.y, k = c.params.height / 175;
-  const pelvis = c.bone("pelvis")?.getWorldPosition(V).y ?? y0 + 0.95 * k;
-  const fl = c.bone("foot_l")?.getWorldPosition(V).clone(), fr = c.bone("foot_r")?.getWorldPosition(W).clone();
-  const ankle = fl && fr ? (fl.y + fr.y) / 2 - y0 : 0.08 * k;
+  const k = c.params.height / 175, at = atEase(c);
+  const pelvis = at("pelvis")?.p.y ?? 0.95 * k, fl = at("foot_l")?.p, fr = at("foot_r")?.p;
+  const ankle = fl && fr ? (fl.y + fr.y) / 2 : 0.08 * k;
   const stance = fl && fr ? Math.hypot(fl.x - fr.x, fl.z - fr.z) / 2 : 0.11 * k;
   // (the leg straight, and the head's top over the hips, from the bones' own lengths)
-  const far = (a: string, b: string) => { const p = c.bone(a), q = c.bone(b); return p && q ? p.getWorldPosition(V).distanceTo(q.getWorldPosition(W)) : 0; };
+  const far = (a: string, b: string) => { const p = at(a)?.p, q = at(b)?.p; return p && q ? p.distanceTo(q) : 0; };
   const leg = far("thigh_l", "calf_l") + far("calf_l", "foot_l"), back = far("pelvis", "spine_03") + far("spine_03", "neck_01") + far("neck_01", "Head");
   return {
-    pelvis: THREE.MathUtils.clamp(pelvis - y0, 0.8 * k, 1.1 * k),
+    pelvis: THREE.MathUtils.clamp(pelvis, 0.8 * k, 1.1 * k),
     ankle: THREE.MathUtils.clamp(ankle, 0.05 * k, 0.12 * k),
     stance: THREE.MathUtils.clamp(stance, 0.08 * k, 0.14 * k),
-    leg: leg > 0.5 ? leg : undefined, head: back > 0.4 ? back + HEAD.up * c.scale + HEAD.r * c.scale : undefined,
+    leg: leg > 0.5 ? leg : undefined, head: back > 0.4 ? back + (HEAD.up + HEAD.r) * c.scale : undefined,
   };
 }
 
@@ -214,34 +235,15 @@ export class DriverBody {
   private readonly flat: [THREE.Quaternion, THREE.Quaternion] = [new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly toes: [number, number] = [0, 0];
 
-  /**
-   * Note which way the head faces, and how the feet stand flat: from the standing clip, whatever the
-   * body's doing now (or from the body as it is, without one: call with it standing).
-   */
+  /** Note which way the head faces, and how the feet stand flat: as it stands at ease, whatever the body's doing now. */
   calibrate(): void {
-    const c = this.c, clip = c.clip(STAND_CLIP), pose = clip ? new ClipPose(clip) : null;
-    const tracks = new Map(pose?.tracks.map(t => [t.bone, t]));
-    c.root.updateMatrixWorld(true);
-    /** a bone's turn in the root's frame */
-    const turn = (name: string): THREE.Quaternion | null => {
-      const b = c.bone(name);
-      if (!b) return null;
-      const q = new THREE.Quaternion();
-      for (let o: THREE.Object3D | null = b; o && o !== c.root; o = o.parent) {
-        const t = tracks.get(o.name);
-        // (the hips' own wrapper is turned while driving: standing, it isn't)
-        if (o === c.body) continue;
-        q.premultiply(t && pose ? pose.sample(t, 0, QC) : o.quaternion);
-      }
-      return q;
-    };
-    const head = turn("Head");
-    if (head) this.headFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(head.invert());
+    const at = atEase(this.c), head = at("Head");
+    if (head) this.headFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(head.q.invert());
     (["l", "r"] as const).forEach((s, i) => {
-      const q = turn(`foot_${s}`), ball = c.bone(`ball_${s}`);
-      if (!q) return;
-      this.flat[i]!.copy(q);
-      if (ball) { V.copy(ball.position).applyQuaternion(q); this.toes[i] = Math.atan2(V.x, V.z); }
+      const f = at(`foot_${s}`), ball = this.c.bone(`ball_${s}`);
+      if (!f) return;
+      this.flat[i]!.copy(f.q);
+      if (ball) { V.copy(ball.position).applyQuaternion(f.q); this.toes[i] = Math.atan2(V.x, V.z); }
     });
   }
 
