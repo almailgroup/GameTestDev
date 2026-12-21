@@ -526,6 +526,8 @@ export class Traffic {
   private viewing = false;
   private readonly found: Seen[] = [];
   private readonly wheels: WheelBatch;
+  /** the time between frames, smoothed, s (how much the wheels blur) */
+  private frame = 1 / 60;
   /** the dark under each near one (groundShade.ts) */
   private readonly shade: GroundShade;
   private readonly plates: PlateBatch;
@@ -1789,7 +1791,7 @@ export class Traffic {
         // further a frame than its spokes can be seen to turn)
         const r = c.look!.wheels[0]?.radius ?? 0.35, along = (c.x - c.px) * c.hx + (c.z - c.pz) * c.hz;
         c.spin = rollAngle(c.spin, shownTurn(along / r) * r, r);
-        c.blur = dt > 0 ? spokeBlur(along / r / dt) : c.blur;
+        c.blur = dt > 0 ? spokeBlur(along / r / dt, this.frame) : c.blur;
       } else c.blur = 0;
       c.px = c.x; c.pz = c.z; c.phx = c.hx; c.phz = c.hz;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
@@ -1804,6 +1806,7 @@ export class Traffic {
     // (the nearest in full; if there are too many that near, the furthest of those less so)
     if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.d2 - b.d2);
     for (let i = 0; i < close.length && i < WHEEL_DETAIL.nearMax; i++) close[i]!.lod = 0;
+    if (dt > 0) this.frame += (Math.min(0.1, dt) - this.frame) * 0.1;
     this.wheels.begin();
     this.shade.begin();
     this.plates.begin(this.eye);

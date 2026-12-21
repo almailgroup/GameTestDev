@@ -117,6 +117,8 @@ squares round each moving car. Measured on Salmiya's streets, drawn tyre against
 | Now: a car driven 95 m, its tyres as drawn | 0.00 cm | 0.09 cm |
 | Now: parked cars, stood on the ground's own slope | 0.00 cm | 0.00 cm |
 | Now: the traffic's lanes | −0.04 cm | 0.62 cm |
+| A fuel station's slab, before (not in the physics at all) | −6 cm | −7 cm |
+| Now: the slab under a wheel; its bays' parked cars | 0.00; −0.71 cm | 0.00; −1.00 cm |
 
 - `tyreSquash.ts` presses each tyre flat where it touches, by the load on it (1.5 to 2 cm standing), and runs a
   fast wheel's spokes together instead of letting them flicker or seem to go backwards.

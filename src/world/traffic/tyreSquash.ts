@@ -56,7 +56,7 @@ const FRAG = /* glsl */ `
   float tyIn = (1.0 - smoothstep(0.6, 0.66, vTyre.x)) * vTyre.y;
   float tyL = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
   vec3 tyRun = mix(vec3(0.105, 0.108, 0.112), vec3(0.23, 0.235, 0.24), smoothstep(0.1, 0.55, vTyre.x)) * (0.8 + 0.4 * smoothstep(0.02, 0.5, tyL));
-  diffuseColor.rgb = mix(diffuseColor.rgb, tyRun, tyIn * 0.82);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tyRun, tyIn * 0.9);
 }`;
 
 /** Give a material the squash (it runs after any patch the material has already). */
@@ -98,20 +98,26 @@ export function pressWheel(f: Flat, x: number, y: number, z: number, nx: number,
   f.wide.value.y = blur;
 }
 
-/** how blurred a wheel's spokes are at a spin (rad/s): seen up to about 25 km/h, gone by 70 */
-export function spokeBlur(spin: number): number {
-  const u = Math.min(1, Math.max(0, (Math.abs(spin) - 16) / 34));
+/** the furthest a wheel's drawn to turn in a frame, rad (five spokes are 1.26 apart: nearing half that, they'd seem to stand still or go back) */
+const MOST = 0.55;
+
+/**
+ * How blurred a wheel's spokes are (0 … 1) at a spin (rad/s), frames `dt` s apart: as the eye has them
+ * (seen up to about 25 km/h, gone by 70), and always gone by the turn a frame at which a screen could no
+ * longer show which way they go (`shownTurn`), however few frames there are.
+ */
+export function spokeBlur(spin: number, dt = 1 / 60): number {
+  const a = Math.abs(spin), u = Math.min(1, Math.max(0, (a - 16) / 34, (a * dt - MOST * 0.45) / (MOST * 0.5)));
   return u * u * (3 - 2 * u);
 }
 
 /**
- * How far to turn a wheel as drawn this frame, for how far it really turned (`by`, rad): the same,
- * until that's more than a third of the way from one spoke to the next (five or six of them), when a
- * screen would show it standing still or going backwards: then that much, its spokes a blur anyway.
+ * How far to turn a wheel as drawn this frame, for how far it really turned (`by`, rad): the same, for
+ * as long as its spokes can be seen; past that (`spokeBlur` 1) no further than they'd still seem to go
+ * forwards.
  */
 export function shownTurn(by: number): number {
-  const most = 0.42;
-  return by > most ? most : by < -most ? -most : by;
+  return by > MOST ? MOST : by < -MOST ? -MOST : by;
 }
 
 /** a parked or passing car's tyres' squash, m: what a real one's give standing */

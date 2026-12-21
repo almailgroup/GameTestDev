@@ -47,8 +47,8 @@ export class ParkedCars {
   private readonly fleets = new Map<string, Fleet>();
   private readonly wheels: WheelBatch;
   private readonly shade: GroundShade;
-  /** the drawn ground's height by a point (null: not there yet), to stand them on it; and how each one near stands */
-  standAt: StandAt | null = null;
+  /** the drawn ground's height by a point (null: not there yet), for a car to be stood on (none: it stays as it was placed); and how each one near stands */
+  standOn: ((s: CarSpot) => StandAt | null) | null = null;
   private readonly stances = new WeakMap<CarSpot, Stance>();
   private readonly plates: PlateBatch;
   private readonly numbers = new WeakMap<CarSpot, PlateNo>();
@@ -203,9 +203,10 @@ export class ParkedCars {
       // (close by, stood on the ground as it's drawn: tipped to its slope, each wheel down on it; a few a frame)
       let st: Stance | undefined;
       const wheels = o.look.lods.wheels;
-      if (o.d2 < STAND * STAND && this.standAt && !s.bare && wheels.length === 4) {
+      const ground = o.d2 < STAND * STAND && !s.bare && wheels.length === 4 ? this.standOn?.(s) : null;
+      if (ground) {
         st = this.stances.get(s);
-        if (!st && fitted++ < 4) { const made = settle(s.x, s.y, s.z, s.yaw, wheels, this.standAt); if (made) this.stances.set(s, st = made); }
+        if (!st && fitted++ < 4) { const made = settle(s.x, s.y, s.z, s.yaw, wheels, ground); if (made) this.stances.set(s, st = made); }
         if (st) for (let k = 0; k < 16; k++) m[k] = st.matrix[k]!;
       }
       a.set(m, at);

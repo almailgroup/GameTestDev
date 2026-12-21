@@ -565,7 +565,13 @@ async function start(): Promise<void> {
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
     ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
   });
-  parkedCars.standAt = standAt;
+  // (parked where the builders put them, on their own floors; on a road, up on its surface)
+  const onRoad = (x: number, z: number, y: number): number | null => {
+    if (!skin.known(x, z)) return null;
+    const t = skin.top(x, z, y + 0.3);
+    return t && t.y > y - 0.1 ? t.y : y;
+  };
+  parkedCars.standOn = () => onRoad;
   /** the drawn roads round the player, the cars moving, and the wrecks near */
   const cars: { x: number; z: number }[] = [], _w = new THREE.Vector3(), _t = new THREE.Quaternion();
   const roundCars = () => {

@@ -55,6 +55,68 @@ export function tileStreets(streets: (i: number, j: number) => { group: THREE.Gr
   };
 }
 
+/** what this needs of the built sites (RealSites.built) */
+export interface FloorSites { readonly built: ReadonlyMap<string, { site: { x: number; z: number; foot: readonly (number | undefined)[] }; y: number; dy: number; fine: boolean; group: THREE.Object3D }> }
+
+/**
+ * The built sites' floors: a fuel station's slab and driveways, a hub's, a mall's lot, drawn 6 cm and
+ * more over ground the physics has bare. Of each site near, the level (or gently ramped) faces no
+ * more than a kerb's height over its own ground.
+ */
+export function siteFloors(sites: FloorSites): StreetSource {
+  const tiles = new Map<string, { version: number; got: { src: object; pieces: () => Piece[] } | null }>();
+  return (i, j) => {
+    // (what's built now, in a number: it changes with any site in, gone, or set down again)
+    let version = 0, n = 0;
+    for (const b of sites.built.values()) if (b.fine) { n++; version = (version * 31 + Math.round(b.site.x * 7 + b.site.z * 13 + b.dy * 1000)) | 0; }
+    version = version * 64 + (n & 63);
+    const key = tileKey(i, j);
+    let t = tiles.get(key);
+    if (t && t.version === version) return t.got;
+    const here = [...sites.built.values()].filter(b => {
+      const r = Math.hypot(b.site.foot[0]!, b.site.foot[1]!) / 2 + Math.hypot(b.site.foot[2] ?? 0, b.site.foot[3] ?? 0) + 20;
+      return b.fine && b.site.x > i * TILE - r && b.site.x < (i + 1) * TILE + r && b.site.z > j * TILE - r && b.site.z < (j + 1) * TILE + r;
+    });
+    // (the same ones as before: nothing to do again)
+    const same = t?.got && (t.got as { of?: string }).of === here.map(b => `${b.site.x},${b.site.z},${b.dy}`).join(";");
+    if (t && same) { t.version = version; return t.got; }
+    const got = here.length ? { src: {}, of: here.map(b => `${b.site.x},${b.site.z},${b.dy}`).join(";"), pieces: () => here.map(b => floorsOf(b, i * TILE, j * TILE)) } : null;
+    tiles.set(key, t = { version, got });
+    return t.got;
+  };
+}
+
+/** how far over (and under) a site's ground a face may be to be its floor, m; and how level */
+const FLOOR_UP = 0.32, FLOOR_DOWN = 1.2, LEVEL = 0.93;
+
+function floorsOf(b: { y: number; dy: number; group: THREE.Object3D }, ox: number, oz: number): Piece {
+  const out: number[] = [], kinds: number[] = [], y0 = b.y + b.dy;
+  b.group.updateMatrixWorld(true);
+  b.group.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+    const p = m.geometry.getAttribute("position"), ix = m.geometry.index, e = m.matrixWorld.elements, n = ix ? ix.count : p.count, col = m.geometry.getAttribute("color");
+    const P = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (let t = 0; t + 2 < n; t += 3) {
+      let low = Infinity, high = -Infinity;
+      for (let c = 0; c < 3; c++) {
+        const v = ix ? ix.getX(t + c) : t + c, x = p.getX(v), y = p.getY(v), z = p.getZ(v), wy = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!;
+        P[c * 3] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]! - ox; P[c * 3 + 1] = wy; P[c * 3 + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]! - oz;
+        low = Math.min(low, wy); high = Math.max(high, wy);
+      }
+      if (high > y0 + FLOOR_UP || low < y0 - FLOOR_DOWN) continue;
+      const ax = P[3]! - P[0]!, ay = P[4]! - P[1]!, az = P[5]! - P[2]!, bx = P[6]! - P[0]!, by = P[7]! - P[1]!, bz = P[8]! - P[2]!;
+      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      if (ny < LEVEL * Math.hypot(nx, ny, nz) || ny < 1e-4) continue;
+      out.push(...P);
+      // (a lawn's no road)
+      const v = ix ? ix.getX(t) : t;
+      kinds.push(col && col.getY(v) > col.getX(v) * 1.15 ? VERGE : ASPHALT);
+    }
+  });
+  return { pos: new Float32Array(out), index: null, triangles: kinds.length, ox, oz, what: t => kinds[t]! };
+}
+
 /** The small world's: every mesh in the scene drawn in the road material (roadLook.ts), found once. */
 export function sceneStreets(scene: THREE.Object3D): StreetSource {
   let all: { m: THREE.Mesh; x0: number; x1: number; z0: number; z1: number }[] | null = null;
@@ -183,8 +245,9 @@ export class RoadSkin {
     }
     const far = (x: number, z: number) => { let d = Infinity; for (const p of points) d = Math.min(d, Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) - SQ / 2); return d; };
     for (const [k, s] of this.squares) {
-      const i = Math.floor(s.x / TILE), j = Math.floor(s.z / TILE);
-      if (far(s.x, s.z) < OUT && this.streets(i, j)?.src === s.src) continue;
+      // (its tile built again: kept until the new one's sorted, so nothing drops through meanwhile)
+      const now = this.streets(Math.floor(s.x / TILE), Math.floor(s.z / TILE));
+      if (far(s.x, s.z) < OUT && now && (now.src === s.src || !this.known(s.x, s.z))) continue;
       for (const b of s.bodies) this.physics.remove(b);
       this.squares.delete(k);
     }

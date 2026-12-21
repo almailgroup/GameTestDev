@@ -61,7 +61,7 @@ import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
 import { RealInfra } from "./infra/RealInfra";
 import { BayCars } from "./bayCars";
-import { RoadSkin, tileStreets } from "./roadSkin";
+import { RoadSkin, siteFloors, tileStreets } from "./roadSkin";
 import { airNow } from "../env/airNow";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
@@ -239,15 +239,25 @@ export async function startReal(s: Shared): Promise<void> {
   const probe = new StaticProbe(world, true);
   // the streets as they're drawn, for the cars' wheels to stand on
   const skin = new RoadSkin(world, tileStreets((i, j) => rw.streetsOf(i, j)));
+  /** and the built sites' floors (a fuel station's slab), once there are sites */
+  let floors: RoadSkin | null = null;
   /** the drawn ground's height at (x, z) about `y`: a street's surface, a deck, or the bare ground */
   const standAt = (x: number, z: number, y: number): number | null => {
     if (rw.groundDetail(x, z) < 2 || !skin.known(x, z)) return null;
     const g = rw.floorAt(x, z, y + 0.6), t = skin.top(x, z, y + 0.6);
     return t && t.y > g - 0.4 ? Math.max(t.y, g) : g;
   };
+  /** or a floor the physics has over that (a fuel station's slab): not for the streets' parked cars, which would find their own boxes */
+  const standOnFloor = (x: number, z: number, y: number): number | null => {
+    const g = standAt(x, z, y);
+    if (g === null || (floors && !floors.known(x, z))) return null;
+    return Math.max(g, probe.groundY(x, y + 0.4, z, 0.8) ?? -Infinity, floors?.top(x, z, y + 0.4)?.y ?? -Infinity);
+  };
   const underWheel = (x: number, y: number, z: number): Ground => {
     const t = skin.top(x, z, y + 0.25);
-    return t && t.y > y - 0.25 ? t.ground : rw.groundKind(x, z);
+    if (t && t.y > y - 0.25) return t.ground;
+    const f = floors?.top(x, z, y + 0.25);
+    return f && f.y > y - 0.25 ? f.ground : rw.groundKind(x, z);
   };
   const UPN = new THREE.Vector3(0, 1, 0);
   let realLife: RealLife | null = null;
@@ -272,7 +282,7 @@ export async function startReal(s: Shared): Promise<void> {
   });
   realLife = new RealLife({ scene, world: rw, traffic, life, lamps, mobile: quality.mobile });
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
-  parked.standAt = standAt;
+  parked.standOn = s => (s.ground ? standAt : null);
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
@@ -302,6 +312,7 @@ export async function startReal(s: Shared): Promise<void> {
     world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad },
     near: quality.mobile ? 650 : 900, mid: quality.mobile ? 1600 : 2400,
   }, sites);
+  floors = new RoadSkin(world, siteFloors(realSites));
   // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)
   const infra = !source.fixture && params.get("infra") !== "0"
     ? new RealInfra({ scene, physics: world, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
@@ -444,7 +455,7 @@ export async function startReal(s: Shared): Promise<void> {
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
-    ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env),
+    ground: underWheel, standAt: standOnFloor, mobile: quality.mobile, weather: () => airNow(env),
     tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
   });
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
@@ -613,6 +624,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (the drawn streets for wheels: round the player, the cars moving, and the wrecks near)
     for (const c of traffic.crashedNear) { c.read(_wreck, _turn); bodies.push({ x: _wreck.x, z: _wreck.z }); }
     skin.update(bodies, quality.mobile ? 1 : 2);
+    floors?.update(bodies, 1, 1);
     // the landmarks and sites round there (the skyline from everywhere), their physics by you and the vehicles
     const ts = performance.now();
     realSites.update({ x: focus.x, z: focus.z }, bodies, camera.position);

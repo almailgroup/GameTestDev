@@ -198,6 +198,8 @@ export class Drive {
   private readonly shade: GroundShade;
   readonly fx: TyreFx;
   private frameDt = 0;
+  /** the time between frames, smoothed, s (how much the wheels blur) */
+  private frameMean = 1 / 60;
   private readonly drawnPose: WheelPose = { steer: 0, angle: 0, spin: 0, y: 0 };
   /** the bodies, by kind, variant, rider and level of detail (one instance each: its paint, its lamps off) */
   private readonly bodies = new Map<string, THREE.BufferGeometry>();
@@ -465,6 +467,7 @@ export class Drive {
     const { player } = this.o;
     const p = player.character.root.position;
     this.frameDt = dt;
+    if (dt > 0) this.frameMean += (Math.min(0.1, dt) - this.frameMean) * 0.1;
     this.holdParked(dt);
     this.settleParked();
     if (this.knock > 0) {
@@ -564,7 +567,7 @@ export class Drive {
         const w = c.wheels[i]!;
         this.wheelNow(c, c.wheelOf[i]!, alpha, d);
         const flat = d.flat ?? STANDING;
-        this.wheelBatch.add(m.matrix.elements, 0, w, d.y + flat, d.steer, this.shownAngle(c, c.wheelOf[i]!, d), full, w.shade, false, flat, c.live ? spokeBlur(d.spin) : 0);
+        this.wheelBatch.add(m.matrix.elements, 0, w, d.y + flat, d.steer, this.shownAngle(c, c.wheelOf[i]!, d), full, w.shade, false, flat, c.live ? spokeBlur(d.spin, this.frameMean) : 0);
       }
     }
     this.wheelBatch.end();
@@ -616,7 +619,7 @@ export class Drive {
       up.setFromMatrixColumn(e, 1).normalize();
       if (c.live && c.live.contact(i, k).on && k.ny > 0.6) up.set(k.nx, k.ny, k.nz).lerp(this.wheelAt.setFromMatrixColumn(e, 1), 0.3).normalize();
       at.copy(w.position).applyMatrix4(e);
-      pressWheel(tyre, at.x, at.y, at.z, up.x, up.y, up.z, c.live && !k.on ? 0 : d.flat ?? STANDING, c.live ? spokeBlur(d.spin) : 0);
+      pressWheel(tyre, at.x, at.y, at.z, up.x, up.y, up.z, c.live && !k.on ? 0 : d.flat ?? STANDING, c.live ? spokeBlur(d.spin, this.frameMean) : 0);
     });
   }
 

@@ -1,13 +1,20 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { driverInput } from "../src/engine/vehicle/logic";
 import { StaticProbe } from "../src/engine/vehicle/probe";
 import { driveSpec } from "../src/engine/vehicle/specs";
 import { newContact, Vehicle } from "../src/engine/vehicle/Vehicle";
 import { along, trafficRoads } from "../src/world/real/life/roads";
 import { toWorld } from "../src/world/real/geo";
-import { RoadSkin, tileStreets } from "../src/world/real/roadSkin";
+import { RoadSkin, siteFloors, tileStreets } from "../src/world/real/roadSkin";
+import { roadsideSites, type RoadsideIndex } from "../src/world/real/roadside/data";
+import { resolve } from "../src/world/real/sites";
+import { newLife } from "../src/world/kit/lib/places";
+import { stationBays } from "../src/world/real/roadside/stations";
+import { builderOf } from "../src/world/real/siteBuilders";
+import { Kit } from "../src/world/kit/Kit";
+import { plain } from "./helpers/roadtest";
 import { catalogModel } from "../src/world/traffic/catalog";
 import { settle } from "../src/world/traffic/stance";
 import { STANDING } from "../src/world/traffic/tyreSquash";
@@ -136,6 +143,44 @@ describe("on a real street, drawn", () => {
     expect(spread(squash).p5).toBeGreaterThan(0.006);
     expect(spread(squash).max).toBeLessThan(0.07);
   }, 240_000);
+});
+
+describe("a fuel station's forecourt", () => {
+  it("its slab is there for wheels as it's drawn, driveways and all, and the bays' cars stand on it", async () => {
+    // (its signs are drawn on canvases: nothing to see here)
+    const ctx2 = new Proxy({}, { get: (_t, k) => (k === "measureText" ? () => ({ width: 40 }) : k === "getImageData" ? (_x: number, _y: number, a: number, b: number) => ({ data: new Uint8ClampedArray(a * b * 4) }) : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2, style: {} }) });
+    const site = roadsideSites(JSON.parse(readFileSync("public/assets/real/roadside/index.json", "utf8")) as RoadsideIndex).map(resolve).find(s => s.build === "fuelStation")!, solids: unknown[] = [], k = new Kit("station", b => solids.push(b), 96, [site.x, site.z]);
+    const ctx = { site, life: newLife(), sea: -5, ground: () => 0, coast: () => 500, onRoad: (_u: number, v: number) => v > (site.d ?? site.foot[1]) / 2 + 5 };
+    const steps = k.steps(site.x, 4, site.z, site.yaw, (function* () { const p = builderOf(site)!(k, ctx as never); if (p) yield* p; })());
+    while (!steps.next().done);
+    const group = k.build(), scene = new THREE.Scene(), w = await plain();
+    scene.add(group);
+    const built = new Map([[site.id, { site, y: 4, dy: 0, fine: true, group }]]), skin = new RoadSkin(w as never, siteFloors({ built })), wheels = new StaticProbe(w);
+    const bays = stationBays(site), drawn = new Drawn(scene, { x: site.x, z: site.z, r: 60 }), gap: number[] = [], stood: number[] = [];
+    expect(bays.length).toBeGreaterThan(3);
+    for (const b of bays) {
+      for (let i = 0; i < 40; i++) skin.update([b], 2, 50);
+      for (const [dx, dz] of [[0.8, 1.4], [-0.8, 1.4], [0.8, -1.4], [-0.8, -1.4]] as const) {
+        const s = Math.sin(b.heading), c = Math.cos(b.heading), x = b.x + c * dx + s * dz, z = b.z - s * dx + c * dz, d = drawn.top(x, z, 4, 0.3, 0.3);
+        if (!d) continue;
+        gap.push(wheels.groundY(x, 4.3, z, 1)! - d.y);
+        stood.push(4.06 - d.y);
+      }
+    }
+    say(`a station's slab: ${cm(gap)}; its bays' cars ${cm(stood)}`);
+    expect(gap.length).toBeGreaterThan(12);
+    expect(Math.max(...gap.map(Math.abs))).toBeLessThan(0.002);
+    // (a car's middle is put at 6 cm, the films under the canopy are at 7: a tyre standing gives 2)
+    expect(Math.max(...stood.map(Math.abs))).toBeLessThan(0.016);
+    expect(skin.top(bays[0]!.x, bays[0]!.z, 5)!.ground).toBe("tarmac");
+    // gone with the station
+    built.clear();
+    for (let i = 0; i < 5; i++) skin.update([bays[0]!], 2, 50);
+    expect(skin.stats.squares).toBe(0);
+    w.dispose();
+    vi.unstubAllGlobals();
+  }, 60_000);
 });
 
 describe("a parked car's stance", () => {
