@@ -195,8 +195,8 @@ def covers(w, made, say):
             bits[n] = i
     # what lies over what: a piece hides only what is below it
     layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
-                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 6 if n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3)
-    under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and layer(n) < 5), key=layer) for s in "mf"}
+                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 6 if n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
+    under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and (layer(n) < 5 or n == "hijab_b")), key=layer) for s in "mf"}
     # (pairs nobody wears together, which needn't be worked out: everything else is)
     never = {(a, b) for a in outer for b in ("dishdasha", "dress_f", "kameez_m") if a != b and not a.startswith("shalwar")}
     long = ("dishdasha", "abaya", "abaya_open", "dress_f", "saree", "kameez_m", "kameez_f")

@@ -374,7 +374,7 @@ class Wardrobe:
         return Made(P, tile or name, size, bake.fill(pic, on), nm, mk, dict(cards=cards))
 
     def model(self, name, sex, uid, fit, slot, size, lods, weights, pick=None, avoid=(), gap=0.006, colour=None, mask=None, slot_of=None,
-              keep=None, ao=(0.3, 0.7), bumps=1.0, settle=None, flat=True):
+              keep=None, ao=(0.3, 0.7), bumps=1.0, settle=None, flat=True, cut=None):
         """a headcloth or hat from a downloaded model: fitted on (fit: the model's points -> metres on the
         figure standing easy), pressed clear of what's under it, its shape's fine folds baked to bumps"""
         fig = self.figs[sex]
@@ -421,7 +421,7 @@ class Wardrobe:
         if flat:
             # laid out afresh in two halves, cut down the back: its own layout is in too many pieces to
             # thin out along (or overlaps itself)
-            side = ["l" if joint[q][:, 0].mean() > 0 else "r" for q in FJ]
+            side = [("l" if joint[q][:, 0].mean() > 0 else "r") + (cut(joint[q].mean(0)) if cut else "") for q in FJ]
             U = [np.stack([u[:, 0], 1 - u[:, 1]], 1) for u in robes.unwrap(joint, FJ, side)]
         W = weights(joint)
         P = Part(name, sex, fig.st.rest(joint, W, fig.easy_mats), FJ, U, W, slot, name, pose=joint)

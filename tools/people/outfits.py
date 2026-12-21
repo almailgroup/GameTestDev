@@ -434,7 +434,7 @@ def recipes(w):
     red = lambda c: np.clip((c[..., 0] - c[..., 1:].mean(-1) - 0.10) / 0.42, 0, 1)
 
     add("ghutra", lambda: w.model("ghutra", "m", KEFFIYEH, on_keffiyeh, HEAD, (512, 512), (3700, 1200, 340), draped(m, 1.585, 1.46),
-                                  avoid=("dishdasha",), gap=0.008, settle=under_agal, mask=lambda c, on: red(c) * (c.max(-1) > 0.3), ao=(0.35, 0.65)))
+                                  avoid=("dishdasha",), gap=0.008, settle=under_agal, cut=lambda c: "end" if c[1] < 1.44 and c[2] > 0.05 else "", mask=lambda c, on: red(c) * (c.max(-1) > 0.3), ao=(0.35, 0.65)))
     def on_agal(v):
         p = on_keffiyeh(v)
         return p + (p - [0, 0, 0.058]) * [0.03, 0, 0.03]
