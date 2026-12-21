@@ -21,6 +21,7 @@ import { inPoly, type P2 } from "./sites";
 import { SEA_CITY_WATER } from "./seaCityWater";
 import { causewaySpan } from "./siteCauseway";
 import { shaheedMuseums } from "./siteShaheed";
+import { asccCentre, scientificCentre } from "./siteSalmiya";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
@@ -1798,5 +1799,7 @@ export function nationalMuseum(k: Kit, c: SiteCtx): void {
 
 /** the builders, by `build` key */
 export const EXTRA_BUILDERS: Record<string, Builder> = {
+  science: (k, c) => scientificCentre(k, c),
+  ascc: (k, c) => asccCentre(k, c),
   amricani, maritime, moma, dickson, mirror, othman, souqBlock, zoo, fountain, stadiumKsc, yachtClub, sabahReserve, mutla, messila, seaCity, causewaySpan, shaheedMuseums,
 };

@@ -390,3 +390,21 @@ describe("Al Shaheed Park (siteShaheed.ts)", () => {
     }
   });
 });
+
+describe("Salmiya's museums on their real plans (siteSalmiya.ts)", () => {
+  it("builds the Scientific Center and the Abdullah Al Salem Cultural Centre whole, in a budget", () => {
+    for (const [id, lat, lon] of [["science", 29.3497, 48.0896], ["ascc", 29.3436, 48.0406]] as const) {
+      const s = SITES.find(q => q.id === id)!;
+      const [cx, cz] = footCentre(s), x = (lon - 47.9758) * 97078.75140714366, z = -(lat - 29.3727) * 110600;
+      expect(Math.hypot(cx - x, cz - z), id).toBeLessThan(120);
+      const life = newLife(), solids: { y1: number }[] = [], k = new Kit(id, b => solids.push(b));
+      const steps = k.steps(0, 0, 0, 0, (function* () { const p = builderOf(s)!(k, { site: s, life, sea: -2, ground: () => 0, coast: () => 500, onRoad: () => false }); if (p) yield* p; })());
+      while (!steps.next().done);
+      k.build();
+      expect(k.triangles, id).toBeGreaterThan(4000);
+      expect(k.triangles, id).toBeLessThan(45000);
+      expect(Math.max(...solids.map(b => b.y1)), id).toBeGreaterThan(14);
+      expect(life.hangouts.length, id).toBeGreaterThan(4);
+    }
+  });
+});
