@@ -780,7 +780,7 @@ function desert(P: Planter, x0: number, z0: number, r: () => number): void {
   if (g.road(wx, wz) < 8) return;
   if (P.builtNear(x0 + COVER_CELL / 2, z0 + COVER_CELL / 2, 40)) return;
   const n1 = vnoise(wx, wz, 260, 1), n2 = vnoise(wx, wz, 90, 2), n3 = vnoise(wx, wz, 420, 3);
-  const scrub = (0.04 + 0.55 * n1 * n1 * (0.6 + 0.8 * n2)) * P.thin, grass = 0.12 * n2 * P.thin, rock = n3 > 0.62 ? 0.22 * (n3 - 0.62) / 0.38 * P.thin : 0;
+  const scrub = (0.09 + 0.55 * n1 * n1 * (0.6 + 0.8 * n2)) * P.thin, grass = (0.05 + 0.15 * n2) * P.thin, rock = n3 > 0.62 ? 0.22 * (n3 - 0.62) / 0.38 * P.thin : 0;
   if (r() < scrub) P.put("scrub-dry", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, { yaw: r() * TAU, s: 0.6 + r() * 0.9, r: 0.8 });
   if (r() < grass) P.put("grass-dry", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, { yaw: r() * TAU, s: 0.7 + r() * 0.6, r: 0.3 });
   if (r() < rock) {
