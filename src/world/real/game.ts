@@ -30,6 +30,15 @@ import { createSkyTools } from "../../playground/ui/skytools";
 import { createSoundTools } from "../../playground/ui/soundtools";
 import { Drive } from "../../playground/drive/Drive";
 import { loadCybertruck } from "../traffic/cybertruck";
+import { loadModelCars } from "../traffic/modelCars";
+import { Traffic } from "../traffic/Traffic";
+import { ParkedCars } from "../traffic/ParkedCars";
+import { TrafficCabs } from "../../playground/drive/TrafficCabs";
+import { Crowd } from "../../playground/crowd/Crowd";
+import { CityLife } from "../../playground/crowd/CityLife";
+import { StaticProbe } from "../../engine/vehicle/probe";
+import { RealLife } from "./life/RealLife";
+import { trafficRoads } from "./life/roads";
 import type { Road } from "../traffic/roads";
 import type { Environment } from "../env/Environment";
 import { HoverCam } from "../kuwait/HoverCam";
@@ -174,6 +183,42 @@ export async function startReal(s: Shared): Promise<void> {
   player.stand.weight = 1;
   scene.add(player.character.root);
 
+  // the city's life (life/RealLife.ts hands each system a tile's share as it comes near): the
+  // traffic, the people and the places they gather, the parked cars, the traffic lights, the street lamps
+  // (`&life=0`: none of it, to compare)
+  const lifeOn = params.get("life") !== "0";
+  const traffic = new Traffic(scene, [], { world, max: quality.traffic });
+  const probe = new StaticProbe(world);
+  const UPN = new THREE.Vector3(0, 1, 0);
+  let realLife: RealLife | null = null;
+  /** what's underfoot for the people: the physics' ground and buildings, the raised pavements over it */
+  const peopleGround: GroundProbe = (x, z, fromY, down) => {
+    let y = probe.groundY(x, fromY, z, down);
+    const pv = realLife?.pavedY(x, z) ?? null;
+    if (pv !== null && pv <= fromY && pv >= fromY - down && (y === null || (pv > y && pv - y < 0.45))) y = pv;
+    return y === null ? null : { y, normal: UPN };
+  };
+  const peopleSense: RayProbe = (from, dir, far) => {
+    const d = probe.cast(from, dir, far);
+    return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: dir.clone().negate(), distance: d };
+  };
+  const crowd = new Crowd(scene, assets, world);
+  crowd.ground = peopleGround;
+  crowd.reflexes = settings.reflexes;
+  crowd.fill(lifeOn ? quality.crowd : 0, 1);
+  const life = new CityLife(crowd, {
+    ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic,
+    land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
+  });
+  realLife = new RealLife({ scene, world: rw, traffic, life, lamps, mobile: quality.mobile });
+  const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
+  const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
+  // (the full-size SUVs made from real models: in the traffic, parked about, and by the start)
+  void loadModelCars();
+  const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
+  /** what the life costs a frame, ms (smoothed; `max` the worst lately) */
+  const lifeMs = { traffic: 0, people: 0, crowd: 0, tiles: 0, max: 0, peak: { traffic: 0, cabs: 0, people: 0, tiles: 0, parked: 0, crowd: 0 } };
+
   const input = new Input(renderer.domElement);
   const follow = new FollowCamera(camera, settings.camera);
   follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
@@ -283,20 +328,24 @@ export async function startReal(s: Shared): Promise<void> {
     hover.start(camera);
     hud.toast("Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · Enter land here · O end");
   };
+  // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
+  const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
   const drive = new Drive({
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t),
-    spots: [], roads: [], floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs,
+    spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
+    floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
   });
   // a 4×4 beside you to start with
   drive.summon("suv");
 
   const realApi = {
     world: rw,
+    life: realLife, traffic, crowd, people: life, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
     places: PLACES,
   };
-  if (import.meta.env.DEV) Object.assign(window, { playground: { env, phone, input, player, world, follow, camera, hover, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, floorAt, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { env, phone, input, player, world, follow, camera, hover, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -306,6 +355,7 @@ export async function startReal(s: Shared): Promise<void> {
   status.remove();
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0, statsWait = 0, waiting = 0;
+  const _focus = new THREE.Vector3();
   renderer.setAnimationLoop(() => {
     timer.update();
     const real = timer.getDelta(), raw = Math.min(real, 0.1);
@@ -383,16 +433,27 @@ export async function startReal(s: Shared): Promise<void> {
     else { acc += dt; steps = Math.min(MAX_STEPS, Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
+    // running into people knocks them about
+    if (!player.active && !paused && !drive.driving) crowd.barge(pp, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
+    crowd.avoid.copy(pp);
+    crowd.gravity = settings.gravity;
+    const tc = performance.now();
+    crowd.update(animDt, camera);
+    lifeMs.crowd += (performance.now() - tc - lifeMs.crowd) * 0.1;
+    lifeMs.peak.crowd = Math.max(lifeMs.peak.crowd * 0.995, performance.now() - tc);
     const t0 = performance.now();
+    crowd.syncBodies(steps * STEP);
     for (let i = 0; i < steps; i++) {
       if (!drive.driving) player.fixedStep(STEP);
       drive.fixedStep(STEP);
       world.step(STEP);
+      crowd.physicsStep(STEP);
     }
     physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
     const alpha = paused ? 1 : acc / STEP;
     if (!drive.driving) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
+    crowd.draw(alpha);
     const p = player.character.root.position;
     if (drive.driving || hold) { /* (the vehicle keeps itself on the map; a teleport's on its way) */ }
     else if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
@@ -413,17 +474,40 @@ export async function startReal(s: Shared): Promise<void> {
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, reach);
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
+    const tl = performance.now();
+    _focus.set(focus.x, p.y, focus.z);
+    traffic.hour = env.timeOfDay;
+    traffic.update(animDt, _focus, camera);
+    const tc2 = performance.now();
+    cabs.update(animDt, camera);
+    const tt = performance.now();
+    life.heat = env.weather === "winter" ? 0 : 1;
+    if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
+    const tp = performance.now();
+    if (lifeOn) realLife.update(focus, raw);
+    const tr = performance.now();
+    parked.update(camera);
+    camera.updateMatrixWorld();
+    viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const w of crowd.people) w.c.cullTo(phone.ui.camera.active ? null : viewFrustum);
+    const te = performance.now();
+    lifeMs.traffic += (tt - tl - lifeMs.traffic) * 0.1; lifeMs.people += (tp - tt - lifeMs.people) * 0.1; lifeMs.tiles += (te - tp - lifeMs.tiles) * 0.1;
+    lifeMs.max = Math.max(lifeMs.max * 0.995, te - tl);
+    const peak = lifeMs.peak, decay = (k: keyof typeof peak, v: number) => { peak[k] = Math.max(peak[k] * 0.995, v); };
+    decay("traffic", tc2 - tl); decay("cabs", tt - tc2); decay("people", tp - tt); decay("tiles", tr - tp); decay("parked", te - tr);
     sound.update(real, camera, env, paused);
-    physicsView.update(player, [], [player.rag]);
-    hud.update(animDt, player, fps, physicsMs, 0, paused, { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } });
+    physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
+    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } });
     statsWait -= real;
     if (statsWait <= 0) {
       statsWait = 0.5;
-      const st = rw.stats, info = renderer.info.render, [lat, lon] = toLatLon(p.x, p.z);
+      const st = rw.stats, info = renderer.info.render, [lat, lon] = toLatLon(p.x, p.z), ls = realLife.stats;
       readout.textContent = `Real Kuwait${source!.fixture ? " (made-up tiles)" : ""} · ${lat.toFixed(4)}, ${lon.toFixed(4)}${waiting > 0.2 ? " · waiting for the ground" : ""}\n` +
         `tiles ${st.near} near, ${st.far} far · ${st.pending} building · ${st.fetching} loading · ground ${Math.round(st.triangles / 1000)}k tris · frame ${Math.round(info.triangles / 1000)}k tris, ${info.calls} draws\n` +
         `worker ${st.workerMs.toFixed(0)} ms/tile (max ${st.workerMaxMs.toFixed(0)}) · streets ${st.streetsMs.toFixed(1)} ms (max ${st.streetsMaxMs.toFixed(1)}) · world ${st.frameMs.toFixed(1)} ms/frame (max ${st.frameMaxMs.toFixed(1)}) · physics ${st.patches} patches · ${st.memoryMB.toFixed(0)} MB\n` +
-        `buildings ${st.blocks[0]}/${st.blocks[1]}/${st.blocks[2]} tiles at lod 0/1/2 · ${Math.round(st.blockTris / 1000)}k tris · ${st.blocksPending} drawing · worker ${st.blocksWorkerMs.toFixed(0)} ms (max ${st.blocksWorkerMaxMs.toFixed(0)}) · meshes ${st.blocksMs.toFixed(1)} ms (max ${st.blocksMaxMs.toFixed(1)}) · physics ${st.blockBodies} patches, ${st.blockBoxes} boxes (add max ${st.blockAddMaxMs.toFixed(1)} ms) · ${st.lamps} lamps`;
+        `buildings ${st.blocks[0]}/${st.blocks[1]}/${st.blocks[2]} tiles at lod 0/1/2 · ${Math.round(st.blockTris / 1000)}k tris · ${st.blocksPending} drawing · worker ${st.blocksWorkerMs.toFixed(0)} ms (max ${st.blocksWorkerMaxMs.toFixed(0)}) · meshes ${st.blocksMs.toFixed(1)} ms (max ${st.blocksMaxMs.toFixed(1)}) · physics ${st.blockBodies} patches, ${st.blockBoxes} boxes (add max ${st.blockAddMaxMs.toFixed(1)} ms) · ${st.lamps} lamps\n` +
+        `life: traffic ${traffic.count} cars on ${ls.roads} roads, ${ls.signals} lights · ${life.out}/${crowd.people.length} people out, ${ls.places} places · ${parked.stats.spots} parked (${parked.stats.drawn} drawn) · ${ls.posts} street lamps, ${lamps.stats.lamps} lit · ${ls.tiles} tiles, ${ls.queued} waiting · ms traffic ${lifeMs.traffic.toFixed(1)}, people ${(lifeMs.people + lifeMs.crowd).toFixed(1)}, tiles ${lifeMs.tiles.toFixed(1)} (step max ${ls.maxMs.toFixed(1)} ${ls.maxWhat}), frame max ${lifeMs.max.toFixed(1)}`;
     }
     phone.drawViewfinder(renderer, scene);
     env.render(real);

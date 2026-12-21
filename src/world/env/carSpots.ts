@@ -44,3 +44,13 @@ export function clearCars(): void {
   CAR_SPOTS.list.length = 0;
   CAR_SPOTS.version++;
 }
+
+/** Forget the parked vehicles `which` picks (a streamed tile's, as it goes). */
+export function unparkCars(which: (s: CarSpot) => boolean): void {
+  const L = CAR_SPOTS.list;
+  let k = 0;
+  for (const s of L) if (!which(s)) L[k++] = s;
+  if (k === L.length) return;
+  L.length = k;
+  CAR_SPOTS.version++;
+}

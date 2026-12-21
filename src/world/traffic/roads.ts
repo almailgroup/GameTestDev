@@ -17,4 +17,14 @@ export interface Road {
   y?: number;
   ys?: number[];
   name?: string;
+  /**
+   * The nodes at its start and its end, if the roads come as a graph (the real-size world's: every
+   * piece runs from one node to the next, ids the same in every tile). Given, traffic turns from one
+   * road onto another only where they share a node (a flyover passing over a junction is never
+   * joined to it); not given, wherever one's end comes near another (the small world's roads).
+   */
+  a?: number;
+  b?: number;
+  /** its start (0) and end (1) run on into ground not loaded yet (a tile's edge): traffic there drives off rather than turning round */
+  open?: [boolean, boolean];
 }

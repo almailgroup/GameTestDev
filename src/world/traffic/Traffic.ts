@@ -121,8 +121,13 @@ class Path {
   /** the openings in a median that traffic going against its points (0) and along them (1) is coming to */
   readonly opens: (Approach[] | null)[] = [null, null];
   mark = 0;
+  /** the nodes at its start and end (roads that come as a graph), or null */
+  readonly nodes: [number, number] | null;
+  /** taken away (its group of roads let go) */
+  gone = false;
 
   constructor(readonly road: Road) {
+    this.nodes = road.a !== undefined && road.b !== undefined ? [road.a, road.b] : null;
     const xs: number[] = [], zs: number[] = [], ys: number[] = [];
     road.pts.forEach((p, i) => {
       const m = xs.length;
@@ -237,6 +242,8 @@ export interface Seen {
 
 interface Piece { path: Path; s0: number; s1: number; w: number; cls: number }
 interface Cell { pieces: Piece[]; w: number; wk: Float64Array; bw: number }
+/** roads put in together and taken away together (`addRoads`): their paths, where their pieces are filed, the lights and junctions they brought */
+interface Group { paths: Path[]; filed: { key: number; piece: Piece }[]; signals: Signal[]; nodes: number[] }
 interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
 /** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted) */
 interface Look { lods: CarLods; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
@@ -431,7 +438,7 @@ function laneOn(c: Car, link: Link): number {
 }
 
 export class Traffic {
-  private readonly max: number;
+  readonly max: number;
   private readonly world: PhysicsWorld | null;
   private readonly groundY: ((x: number, z: number) => number) | null;
   private readonly random: () => number;
@@ -491,8 +498,16 @@ export class Traffic {
   private lastX = 0;
   private lastZ = 0;
   private spawnIn = 0;
+  /** the groups of roads put in with `addRoads`, by key */
+  private readonly groups = new Map<string, Group>();
+  /** roads that come as a graph: the ends at each node (which road, which end) */
+  private readonly byNode = new Map<number, { p: Path; e: number }[]>();
+  /** and the junction at each node where three or more meet */
+  private readonly nodeJunctions = new Map<number, Junction>();
+  private readonly classOf: ((road: Road) => RoadClass) | null;
 
   constructor(private readonly scene: THREE.Scene, roads: Road[], opts: TrafficOptions = {}) {
+    this.classOf = opts.classOf ?? null;
     this.max = Math.max(0, Math.floor(opts.max ?? 90));
     this.world = opts.world ?? null;
     this.groundY = opts.groundY ?? null;
@@ -506,21 +521,121 @@ export class Traffic {
       const p = new Path(road);
       if (p.n < 2 || p.len < 2 || !(road.width > 0)) continue;
       this.paths.push(p);
-      // cut into pieces, each filed under the square of ground its middle is in
-      const count = Math.max(1, Math.ceil(p.len / (CELL / 2))), each = p.len / count;
-      const rate = DENSITY[road.kind] * p.lanes * (p.twoWay ? 2 : 1), cls = CLASSES.indexOf(opts.classOf?.(road) ?? defaultClass(road));
-      for (let k = 0; k < count; k++) {
-        along(p, (k + 0.5) * each, 0);
-        const key = cellKey(Math.floor(PX / CELL), Math.floor(PZ / CELL));
-        let cell = this.cells.get(key);
-        if (!cell) this.cells.set(key, cell = { pieces: [], w: 0, wk: new Float64Array(CLASSES.length), bw: 0 });
-        cell.pieces.push({ path: p, s0: k * each, s1: (k + 1) * each, w: each * rate, cls });
-        cell.w += each * rate;
-        cell.wk[cls] += each * rate;
-      }
+      this.file(p, null);
     }
     if (opts.signals?.length) this.wire(opts.signals);
     for (const u of opts.uturns ?? []) this.open(u.x, u.z);
+  }
+
+  /** Cut a road into pieces, each filed under the square of ground its middle is in (and noted in `filed`, to be taken out again). */
+  private file(p: Path, filed: { key: number; piece: Piece }[] | null): void {
+    const road = p.road;
+    const count = Math.max(1, Math.ceil(p.len / (CELL / 2))), each = p.len / count;
+    const rate = DENSITY[road.kind] * p.lanes * (p.twoWay ? 2 : 1), cls = CLASSES.indexOf(this.classOf?.(road) ?? defaultClass(road));
+    for (let k = 0; k < count; k++) {
+      along(p, (k + 0.5) * each, 0);
+      const key = cellKey(Math.floor(PX / CELL), Math.floor(PZ / CELL));
+      let cell = this.cells.get(key);
+      if (!cell) this.cells.set(key, cell = { pieces: [], w: 0, wk: new Float64Array(CLASSES.length), bw: 0 });
+      const piece: Piece = { path: p, s0: k * each, s1: (k + 1) * each, w: each * rate, cls };
+      cell.pieces.push(piece);
+      cell.w += each * rate;
+      cell.wk[cls] += each * rate;
+      filed?.push({ key, piece });
+    }
+  }
+
+  // ---- roads that come and go ------------------------------------------------------------------
+
+  /**
+   * Put in a group of roads (a tile's, say: `key` names it), with the junctions among them that have
+   * lights. Roads that come as a graph (`Road.a`, `Road.b`) join those already in at the nodes they
+   * share (a tile's roads run on into the next tile's at the nodes on its edge), whichever comes first.
+   */
+  addRoads(key: string, roads: Road[], signals: SignalPoint[] = []): void {
+    this.removeRoads(key);
+    const g: Group = { paths: [], filed: [], signals: [], nodes: [] };
+    for (const road of roads) {
+      const p = new Path(road);
+      if (p.n < 2 || p.len < 0.3 || !(road.width > 0)) continue;
+      this.paths.push(p);
+      g.paths.push(p);
+      this.file(p, g.filed);
+      if (this.ends) for (const e of [0, 1]) this.endIn(p, e);
+      if (p.nodes) for (const e of [0, 1]) {
+        const node = p.nodes[e]!;
+        let at = this.byNode.get(node);
+        if (!at) { this.byNode.set(node, at = []); g.nodes.push(node); }
+        // (whatever was there turns onto this one too, from now on)
+        for (const o of at) o.p.links[o.e] = null;
+        at.push({ p, e });
+      }
+    }
+    this.groups.set(key, g);
+    if (signals.length) g.signals = this.wire(signals);
+  }
+
+  /** Take a group of roads away again: the vehicles on them go with them, and those about to turn onto them think again. */
+  removeRoads(key: string): void {
+    const g = this.groups.get(key);
+    if (!g) return;
+    this.groups.delete(key);
+    for (const p of g.paths) p.gone = true;
+    for (const c of this.cars) {
+      if (!c.alive) continue;
+      if (c.path!.gone) {
+        if (c.solid >= 0) this.letGo(this.solids[c.solid]!);
+        this.remove(c);
+        continue;
+      }
+      if (c.link?.path.gone && !c.turning) { c.link = null; c.plan = 0; if (c.jn) this.leave(c); }
+    }
+    for (const { key: k, piece } of g.filed) {
+      const cell = this.cells.get(k);
+      if (!cell) continue;
+      const i = cell.pieces.indexOf(piece);
+      if (i < 0) continue;
+      cell.pieces.splice(i, 1);
+      cell.w -= piece.w;
+      cell.wk[piece.cls] -= piece.w;
+      if (!cell.pieces.length) this.cells.delete(k);
+    }
+    const gone = new Set(g.paths);
+    for (let i = this.paths.length - 1; i >= 0; i--) if (gone.has(this.paths[i]!)) this.paths.splice(i, 1);
+    for (const p of g.paths) {
+      if (this.ends) for (const e of [0, 1]) this.endOut(p, e);
+      if (!p.nodes) continue;
+      for (const e of [0, 1]) {
+        const node = p.nodes[e]!, at = this.byNode.get(node);
+        if (!at) continue;
+        for (let i = at.length - 1; i >= 0; i--) if (at[i]!.p === p) at.splice(i, 1);
+        for (const o of at) o.p.links[o.e] = null;
+        if (!at.length) { this.byNode.delete(node); this.nodeJunctions.delete(node); }
+      }
+    }
+    // (and whatever else was told of them: links onto them, lights that were theirs)
+    const lost = new Set(g.signals);
+    for (const p of this.paths) {
+      for (const e of [0, 1]) {
+        if (p.links[e]?.some(l => l.path.gone)) p.links[e] = null;
+        const st = p.stops[e];
+        if (st && (lost.has(st.signal) || st.via?.gone)) p.stops[e] = null;
+      }
+    }
+    if (lost.size) for (const [k, list] of this.signals) {
+      const keep = list.filter(s => !lost.has(s));
+      if (!keep.length) this.signals.delete(k); else if (keep.length !== list.length) this.signals.set(k, keep);
+    }
+  }
+
+  /** Fill the roads round the focus again at the next update, as at the start (roads have come in round it). */
+  refill(): void {
+    this.began = false;
+  }
+
+  /** how many roads it knows now */
+  get roadCount(): number {
+    return this.paths.length;
   }
 
   /** how many vehicles there are now */
@@ -658,10 +773,7 @@ export class Traffic {
     if (!this.ends) {
       // (every road's ends, by the square of ground they're in)
       this.ends = new Map();
-      for (const p of this.paths) for (const e of [0, 1]) {
-        const i = e ? p.n - 1 : 0, key = cellKey(Math.floor(p.x[i]! / 32), Math.floor(p.z[i]! / 32));
-        (this.ends.get(key) ?? this.ends.set(key, []).get(key)!).push({ p, e });
-      }
+      for (const p of this.paths) for (const e of [0, 1]) this.endIn(p, e);
     }
     const out: { p: Path; e: number; d: number }[] = [], k = Math.ceil(r / 32), cx = Math.floor(x / 32), cz = Math.floor(z / 32);
     for (let gz = cz - k; gz <= cz + k; gz++) for (let gx = cx - k; gx <= cx + k; gx++) for (const o of this.ends.get(cellKey(gx, gz)) ?? []) {
@@ -669,6 +781,24 @@ export class Traffic {
       if (d <= r) out.push({ p: o.p, e: o.e, d });
     }
     return out;
+  }
+
+  private endKey(p: Path, e: number): number {
+    const i = e ? p.n - 1 : 0;
+    return cellKey(Math.floor(p.x[i]! / 32), Math.floor(p.z[i]! / 32));
+  }
+
+  private endIn(p: Path, e: number): void {
+    const key = this.endKey(p, e);
+    (this.ends!.get(key) ?? this.ends!.set(key, []).get(key)!).push({ p, e });
+  }
+
+  private endOut(p: Path, e: number): void {
+    const key = this.endKey(p, e), list = this.ends!.get(key);
+    if (!list) return;
+    const i = list.findIndex(o => o.p === p && o.e === e);
+    if (i >= 0) list.splice(i, 1);
+    if (!list.length) this.ends!.delete(key);
   }
 
   /**
@@ -691,8 +821,12 @@ export class Traffic {
    * mark each one's stop line (on the road itself, and on the roads leading straight into it, so
    * drivers see the lights in time).
    */
-  private wire(points: SignalPoint[]): void {
-    const endsNear = (x: number, z: number, r: number) => this.endsNear(x, z, r);
+  private wire(points: SignalPoint[]): Signal[] {
+    const made: Signal[] = [];
+    // (a junction that comes as a node: its arms are the roads that end at it, exactly; else the road ends near its centre)
+    const endsNear = (pt: SignalPoint, r: number) => pt.node !== undefined
+      ? (this.byNode.get(pt.node) ?? []).map(o => ({ p: o.p, e: o.e, d: 0 }))
+      : this.endsNear(pt.x, pt.z, r);
     // centres close together are one junction
     const group = points.map((_, i) => i);
     const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i]!)));
@@ -707,7 +841,7 @@ export class Traffic {
       const pts = points.filter((_, i) => find(i) === g);
       // its arms: the road ends at any of its centres (each at the centre it's nearest), but not the bits of road between two of them
       const found = new Map<Path, ({ p: Path; e: number; pt: SignalPoint; d: number } | undefined)[]>();
-      for (const pt of pts) for (const o of endsNear(pt.x, pt.z, ARM)) {
+      for (const pt of pts) for (const o of endsNear(pt, ARM)) {
         const pair = found.get(o.p) ?? found.set(o.p, []).get(o.p)!, was = pair[o.e];
         if (!was || o.d < was.d) pair[o.e] = { ...o, pt };
       }
@@ -721,6 +855,7 @@ export class Traffic {
       const phase = phasesOf(mine), count = Math.max(...phase) + 1;
       const cycle = cycleFor(pts[0]!.x, pts[0]!.z, count, this.seed);
       const signal: Signal = { pts, cycle, axes: [], patience: cycleLength(cycle) + 15 };
+      made.push(signal);
       for (let k = 0; k < count; k++) { const a = mine[phase.indexOf(k)]!; signal.axes.push({ hx: a.hx, hz: a.hz }); }
       for (const pt of pts) {
         const key = cellKey(Math.floor(pt.x / CELL), Math.floor(pt.z / CELL)), list = this.signals.get(key);
@@ -750,6 +885,7 @@ export class Traffic {
         q = prev.p; e = prev.e;
       }
     }
+    return made;
   }
 
   /** Mark an opening in the median of the two-way road at (x, z). */
@@ -1106,6 +1242,9 @@ export class Traffic {
     // the end of the road
     toTurn = (end - c.s) * c.dir - (c.link ? c.lead : 0);
     if (toTurn <= 0) {
+      // (a road that comes as a graph may be a piece only a few metres long: come off a turn already at its
+      // end, it chooses where next there and then)
+      if (!c.link && c.plan === 0 && p.nodes) this.decide(c);
       if (c.link) this.turn(c, c.link); else this.remove(c);
     }
   }
@@ -1147,6 +1286,9 @@ export class Traffic {
       c.lead = l.side <= 0 || l.straight > 0.75 || out <= 0 ? l.lead : Math.min(14, p.len * 0.4, l.lead + out * Math.min(1.5, Math.sqrt((1 - l.straight) / (1 + l.straight))));
       c.plan = 1;
       this.foresee(c, l, e ? p.len : 0);
+    } else if (p.road.open?.[e]) {
+      // (the road runs on into ground not in yet: it drives off, as it would out of reach)
+      c.plan = 2;
     } else if (p.twoWay && p.len > 20) {
       // a dead end: turn round. (On a wide road it swings round within the road's width, as at an
       // opening in a median; on a narrow one it runs a little past the end, where a turning circle is.)
@@ -1164,6 +1306,7 @@ export class Traffic {
 
   /** Where a road's end (`e` 1) or start (0) leads: the roads that start, end or pass within reach of it. */
   private linksFrom(p: Path, e: number): Link[] {
+    if (p.nodes) return this.nodeLinks(p, e);
     const out: Link[] = [], i0 = e ? p.n - 1 : 0, i1 = e ? p.n - 2 : 1;
     const ex = p.x[i0]!, ez = p.z[i0]!;
     let hx = ex - p.x[i1]!, hz = ez - p.z[i1]!;
@@ -1213,6 +1356,51 @@ export class Traffic {
       }
     }
     return out;
+  }
+
+  /**
+   * Where a road that comes as a graph leads from its end `e` (1) or start (0): onto the others that
+   * end at the same node (and no other: what passes over or under it isn't joined to it). Where three
+   * or more meet it's a junction (traffic waits its turn at its edge); where two do, the road just runs on.
+   */
+  private nodeLinks(p: Path, e: number): Link[] {
+    const out: Link[] = [], node = p.nodes![e]!, i0 = e ? p.n - 1 : 0, i1 = e ? p.n - 2 : 1;
+    const ex = p.x[i0]!, ez = p.z[i0]!;
+    let hx = ex - p.x[i1]!, hz = ez - p.z[i1]!;
+    const hl = Math.hypot(hx, hz) || 1;
+    hx /= hl; hz /= hl;
+    const others = (this.byNode.get(node) ?? []).filter(o => !(o.p === p && o.e === e) && !o.p.gone);
+    if (!others.length) return out;
+    const junction = others.length >= 2 ? this.nodeJunction(node, ex, ez) : null;
+    let lead = 0, reach = 0;
+    if (junction) for (const o of others) { lead = Math.max(lead, o.p.road.width / 2); reach = Math.max(reach, o.p.road.width / 2 + 2); }
+    lead = Math.max(0, Math.min(12, p.len * 0.4, lead));
+    for (const o of others) {
+      const q = o.p, d = o.e === 0 ? 1 : -1;
+      if (d < 0 && !q.twoWay) continue;
+      // (into a short piece: not past its end)
+      const room = q.len, adv = junction ? Math.min(lead + 7, Math.max(room - 1, room * 0.6)) : Math.min(4, room * 0.5), at = d > 0 ? 0 : q.len;
+      along(q, at, 0);
+      const bx = PX, bz = PZ;
+      along(q, at + d * adv, 0);
+      const tl = Math.hypot(PX - bx, PZ - bz) || 1, straight = ((PX - bx) * hx + (PZ - bz) * hz) / tl;
+      if (straight < -0.5) continue;
+      const side = hx * (PZ - bz) - hz * (PX - bx) < 0 ? -1 : 1;
+      out.push({ path: q, dir: d, entry: at + d * adv, junction, ex, ez, reach, side, lead, adv, straight, w: straight > 0.75 ? 5 : 1, vt: straight > 0.75 ? Infinity : 5.5 });
+    }
+    return out;
+  }
+
+  /** The junction at a node (made the first time it's wanted): lit if a junction with lights is there. */
+  private nodeJunction(node: number, x: number, z: number): Junction {
+    let j = this.nodeJunctions.get(node);
+    if (j) return j;
+    j = { x, z, lights: false, inside: 0, from: null, dir: 1, hx: 0, hz: 1, straight: true, mixed: false, claim: null, claimAt: 0 };
+    for (let gz = Math.floor((z - ARM) / CELL); gz <= Math.floor((z + ARM) / CELL) && !j.lights; gz++) for (let gx = Math.floor((x - ARM) / CELL); gx <= Math.floor((x + ARM) / CELL); gx++) {
+      if (this.signals.get(cellKey(gx, gz))?.some(g => g.pts.some(p => p.node === node || (p.node === undefined && (p.x - x) ** 2 + (p.z - z) ** 2 < (ARM + 4) ** 2)))) { j.lights = true; break; }
+    }
+    this.nodeJunctions.set(node, j);
+    return j;
   }
 
   /** The junction at a road's end: the one already known within 20 m, or a new one. */

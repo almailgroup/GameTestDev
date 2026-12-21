@@ -167,6 +167,32 @@ export class WalkNet {
     }
   }
 
+  /** Let go of some roads taken in with `add` (and their walks; the walks that met them find their links again). */
+  remove(roads: ReadonlySet<Road>): void {
+    if (!roads.size) return;
+    for (const [k, list] of this.segs) {
+      const keep = list.filter(s => !roads.has(s.road));
+      if (!keep.length) this.segs.delete(k); else if (keep.length !== list.length) this.segs.set(k, keep);
+    }
+    const gone = new Set<Walk>();
+    for (let i = this.pieces.length - 1; i >= 0; i--) {
+      const p = this.pieces[i]!;
+      if (!roads.has(p.road)) continue;
+      for (const w of p.walks ?? []) gone.add(w);
+      this.pieces.splice(i, 1);
+    }
+    for (const [k, list] of this.cells) {
+      const keep = list.filter(p => !roads.has(p.road));
+      if (!keep.length) this.cells.delete(k); else if (keep.length !== list.length) this.cells.set(k, keep);
+    }
+    if (gone.size) for (const p of this.pieces) for (const w of p.walks ?? []) if (w.links?.some(l => gone.has(l.to))) w.links = null;
+  }
+
+  /** how many pieces of road it holds */
+  get size(): number {
+    return this.pieces.length;
+  }
+
   /** The road whose carriageway (x, z) is on (the biggest, if several), give or take `margin`; not `except`. */
   onRoad(x: number, z: number, margin = 0, except?: Road): Road | null {
     let best: Road | null = null;

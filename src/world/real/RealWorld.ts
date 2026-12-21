@@ -25,7 +25,7 @@ import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from 
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
 import { makeFixture } from "./fixture";
 import { makeWater } from "../kuwait/water";
-import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BuildingTile } from "./blocks";
+import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
 import type { RealIndex, RealTile } from "./types";
 
@@ -100,7 +100,7 @@ interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null;
 interface Far { grid: GroundGrid; mesh: THREE.Mesh; streets: StreetBuild | null }
 
 /** a tile's buildings, drawn */
-interface Drawn { lod: 0 | 1 | 2; build: BlockBuild; bytes: number; lamps: number }
+interface Drawn { lod: 0 | 1 | 2; build: BlockBuild; bytes: number; lamps: number; spots: Pick<BlockSpots, "cars" | "people"> | null }
 
 interface Slot {
   i: number; j: number; key: string;
@@ -291,6 +291,20 @@ export class RealWorld {
   /** the buildings' outlines (n, then n × (x, z), outline after outline) of every tile drawn at lod 0 or 1 (the mini map) */
   *blockOutlines(): Generator<{ i: number; j: number; outlines: Float32Array }> {
     for (const s of this.slots.values()) if (s.outlines && s.blocks && s.blocks.lod < 2) yield { i: s.i, j: s.j, outlines: s.outlines };
+  }
+
+  /**
+   * Each near tile, for the life layers (traffic, parked cars, people, street lamps): its roads, whether
+   * its ground's in and shown, and (its buildings drawn in full) where cars are parked and people gather.
+   */
+  *lifeTiles(): Generator<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null }> {
+    for (const s of this.slots.values()) {
+      if (!s.near || s.level === null) continue;
+      const t = this.data.get(s.key);
+      if (!t) continue;
+      const b = s.blocks?.lod === 0 ? s.blocks : null;
+      yield { key: s.key, i: s.i, j: s.j, tile: t, ready: s.near.ready, dist: s.dist, spots: b?.spots ?? null, owner: b?.build.group ?? null };
+    }
   }
 
   /** every near tile's roads (for the mini map, the spawn) */
@@ -728,7 +742,7 @@ export class RealWorld {
     if (m) bytes += m.pos.byteLength + m.nor.byteLength + m.col.byteLength + m.fx.byteLength + m.win.byteLength + m.idx.byteLength;
     for (const v of Object.values(r.arrays.inst)) if (v) bytes += v.byteLength * (64 / 24);
     if (old) old.build.dispose();
-    s.blocks = { lod, build, bytes, lamps: lod === 0 ? r.lamps.length / 3 : 0 };
+    s.blocks = { lod, build, bytes, lamps: lod === 0 ? r.lamps.length / 3 : 0, spots: lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [] } : null };
     if (this.o.lamps) {
       if (lod === 0 && r.lamps.length) this.o.lamps.addGroup(s.key, r.lamps, (x, z) => this.heightAt(x, z));
       else this.o.lamps.removeGroup(s.key);
