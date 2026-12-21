@@ -158,10 +158,20 @@ export function plateSpot(shape: PlateShape, end: 1 | -1, x: number, y: number, 
 }
 
 /** a model's two plates, front and back, on one of its bodies */
-export function fitPlates(id: string, tris: () => Triangles, wheelRadius: number, size: { length: number; height: number }): PlateSpot[] {
+export function fitPlates(id: string, each: (use: (t: ArrayLike<number>) => void) => void, wheelRadius: number, size: { length: number; height: number }): PlateSpot[] {
   const want = plateWants(id, wheelRadius, size.height), out: PlateSpot[] = [], minZ = size.length * 0.3;
-  for (const [w, end] of [[want.front, 1], [want.rear, -1]] as const) {
-    const s = fitPlate(tris(), w, end, minZ) ?? fitPlate(tris(), w, end, minZ, 2) ?? fitPlate(tris(), w, end, minZ, 3.2);
+  // (gone over once: what's anywhere near either plate is kept)
+  const ends = ([[want.front, 1], [want.rear, -1]] as const).map(([w, end]) => ({ w, end, x: w.x ?? 0, hw: PLATE_SIZE[w.shape][0] * 1.6, hh: PLATE_SIZE[w.shape][1] * 1.6, near: [] as number[][] }));
+  each(t => {
+    for (const e of ends) {
+      if (Math.max(t[2]! * e.end, t[5]! * e.end, t[8]! * e.end) < minZ) continue;
+      if (Math.min(t[0]!, t[3]!, t[6]!) > e.x + e.hw || Math.max(t[0]!, t[3]!, t[6]!) < e.x - e.hw) continue;
+      if (Math.min(t[1]!, t[4]!, t[7]!) > e.w.y + e.hh || Math.max(t[1]!, t[4]!, t[7]!) < e.w.y - e.hh) continue;
+      e.near.push(Array.from(t));
+    }
+  });
+  for (const { w, end, near } of ends) {
+    const s = fitPlate(near, w, end, minZ) ?? fitPlate(near, w, end, minZ, 2) ?? fitPlate(near, w, end, minZ, 3.2);
     // (nothing at all there: at the end of the car, upright)
     out.push(s ?? plateSpot(w.shape, end, w.x ?? 0, w.y, end * (size.length / 2 + 0.01), 0));
   }
