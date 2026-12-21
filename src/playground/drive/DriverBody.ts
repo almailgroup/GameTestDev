@@ -145,19 +145,19 @@ function measure(rig: VehicleRig, kind: string, solids: THREE.Object3D[]): Cabin
   const inside = surfacesAt(root, meshesOf(pv), "x", from.map(a => [y, hinge.z - a] as const));
   const shoulder = new THREE.Vector3(hip[0] + 0.32, hip[1] + 0.35, hip[2] + 0.1), sat = new THREE.Vector3(hip[0] + 0.2, hip[1] + 0.4, hip[2]);
   const p = new THREE.Vector3();
-  let grip: V3 | null = null, reach = 0;
+  let grip: V3 | null = null, reach = 0, best = -Infinity;
   from.forEach((a, i) => {
     const x = inside[i]!.find(q => q > hip[0] + 0.12) ?? hinge.x - 0.14;
     const g: V3 = [Math.max(hip[0] + 0.24, Math.min(x, hinge.x - 0.04)) - 0.015, y, hinge.z - a];
-    // (and still in reach, sat back, once it's shut)
-    if (grip && a <= 0.62 && p.set(...g).distanceTo(sat) > REACH) { grip = g; return; }
     let open = 0.3;
     for (let o = 0.32; o <= 0.8; o += 0.02) {
       p.set(g[0] - hinge.x, g[1], g[2] - hinge.z).applyAxisAngle(UP, angle * o);
       p.x += hinge.x; p.z += hinge.z;
       if (p.distanceTo(shoulder) <= REACH) open = o;
     }
-    if (!grip || open > reach - 1e-6) { grip = g; reach = open; }
+    // (and still in reach, sat back, once it's shut: that before all)
+    const score = open - 5 * Math.max(0, p.set(...g).distanceTo(sat) - REACH) + a * 0.05;
+    if (score > best) { best = score; grip = g; reach = open; }
   });
   const inv = m0.clone().invert(), hold: V3 = grip!;
   return {
@@ -222,6 +222,8 @@ export class DriverBody {
 
   /** how far round from the way it's bent each elbow's being turned, while a hand's on its way to or from something (null: it isn't) */
   private readonly elbow: { l: number | null; r: number | null } = { l: null, r: null };
+  /** and how far it still has to come */
+  private readonly behind = { l: 0, r: 0 };
 
   /** how far the hips have sunk for the head to clear the roof, m (for tests) */
   sunk = 0;
@@ -384,8 +386,9 @@ export class DriverBody {
         target.copy(arm).applyAxisAngle(across, raise).negate().add(toe);
         heel += raise;
       }
-      // the knee over the toes standing; up, and out a little, sitting
-      const pole = W.copy(fwd).add(ahead).multiplyScalar(0.5 * (1 - sit)).addScaledVector(up, 0.9 * sit).addScaledVector(fwd, 0.35 * sit)
+      // the knee over the toes standing; up in front, the foot lifted high (over a sill); up, and out a little, sitting
+      const high = THREE.MathUtils.smoothstep(target.y - leg.a.getWorldPosition(X).y, -0.6, -0.15);
+      const pole = W.copy(fwd).add(ahead).multiplyScalar(0.5 * (1 - sit)).addScaledVector(up, 0.9 * Math.max(sit, high)).addScaledVector(fwd, 0.35 * sit)
         .addScaledVector(left, out * (0.12 + (cabin.style === "straddle" ? 0.55 : 0.2) * sit)).normalize();
       QC.copy(flat);
       const flatNow = QC.clone();
@@ -433,7 +436,7 @@ export class DriverBody {
       const wsum = targets.reduce((a, t) => a + t.w, 0);
       // (a free arm hangs, however the body's leaning)
       if (lean > 0.02 && wsum < 1) turnWorld(arm.a, axis, -lean * 0.7 * (1 - Math.min(1, wsum)) * (1 - sit));
-      if (wsum <= 0.001) { this.elbow[side] = null; continue; }
+      if (wsum <= 0.001) { this.elbow[side] = null; this.behind[side] = 0; continue; }
       const at = new THREE.Vector3(), fingers = new THREE.Vector3(), palm = new THREE.Vector3();
       for (const t of targets) { at.addScaledVector(t.at, t.w / wsum); fingers.addScaledVector(t.fingers, t.w); palm.addScaledVector(t.palm, t.w); }
       fingers.normalize();
@@ -473,6 +476,7 @@ export class DriverBody {
       const goal = arm.c.getWorldPosition(new THREE.Vector3());
       // the elbow down and out (by degrees, from the way it's bent)
       const pole = new THREE.Vector3().copy(up).multiplyScalar(-0.85).addScaledVector(left, (side === "l" ? 1 : -1) * 0.6).addScaledVector(fwd, -0.15);
+      const most = 9 * Math.max(dt, 1e-3);
       if (w < 1) {
         // (the bend it has, carried round with the arm to where the hand's going, then turned toward that)
         const from = arm.a.getWorldPosition(V), now = goal.clone().sub(from), bent = arm.b.getWorldPosition(new THREE.Vector3()).sub(from);
@@ -485,16 +489,26 @@ export class DriverBody {
           if (bent.lengthSq() > 1e-6 && square.lengthSq() > 1e-6) {
             let turn = Math.atan2(new THREE.Vector3().crossVectors(bent, square).dot(to), bent.dot(square));
             // (the same way round as a frame ago, and no faster than an elbow swings: never flipping over half way)
-            const was = this.elbow[side], most = 9 * Math.max(dt, 1e-3);
+            const was = this.elbow[side], all = turn;
             if (was !== null) {
               turn += Math.round((was - turn) / (Math.PI * 2)) * Math.PI * 2;
               turn = was + THREE.MathUtils.clamp(turn - was, -most, most);
             }
+            this.behind[side] = Math.atan2(Math.sin(all - turn), Math.cos(all - turn));
             this.elbow[side] = turn;
             pole.copy(bent).applyAxisAngle(to, turn * w);
           }
         }
-      } else { goal.copy(wrist); this.elbow[side] = null; }
+      } else {
+        goal.copy(wrist);
+        this.elbow[side] = null;
+        // (there, and the elbow still coming round to it)
+        const left = this.behind[side];
+        if (left) {
+          pole.applyAxisAngle(W.subVectors(goal, arm.a.getWorldPosition(V)).normalize(), -left);
+          this.behind[side] = Math.sign(left) * Math.max(0, Math.abs(left) - most);
+        }
+      }
       reach(arm.a, arm.b, arm.c, goal, pole);
       orientHand(arm.c, side, fingers, palm, w);
       curlFingers(n => c.bone(n), side, 0.88 * w);

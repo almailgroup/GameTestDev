@@ -8,7 +8,8 @@ import { Drive } from "../src/playground/drive/Drive";
 import { TrafficCabs } from "../src/playground/drive/TrafficCabs";
 import { Traffic } from "../src/world/traffic/Traffic";
 import { PLAYER, playerAssets } from "./helpers/character";
-import { useModelCars } from "./helpers/modelCars";
+import { readNear, useModelCars } from "./helpers/modelCars";
+import { setNearSource, type NearSource } from "../src/world/traffic/modelCars";
 
 /**
  * Getting into a car and out of it in the game itself (playground/drive/Drive.ts), on a flat plain
@@ -23,6 +24,9 @@ const STEP = 1 / 60;
 const NONE: Controls = { moveX: 0, moveY: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: "keyboard" };
 
 let world: PhysicsWorld, player: Player, drive: Drive, follow: FollowCamera, camera: THREE.PerspectiveCamera, traffic: Traffic, cabs: TrafficCabs;
+/** a car whose detailed model isn't in yet, till a test says it is */
+const LATE = "silverado";
+let late: NearSource;
 /** the traffic going (only for the test that takes one of its cars) */
 let busy = false;
 const tapped = new Set<string>(), held = new Set<string>();
@@ -34,6 +38,9 @@ interface Shot { dt: number; phase: string; pos: THREE.Vector3; dir: THREE.Vecto
 
 beforeAll(async () => {
   await useModelCars(["lc300", "charger-hellcat", "rav4", "g63", "lx700h"]);
+  late = await readNear(LATE);
+  // (asked for, it's never found here: a test puts it in)
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   const el = () => ({ className: "", hidden: false, innerHTML: "", append() {} });
   vi.stubGlobal("document", { createElement: el });
   world = await PhysicsWorld.create();
@@ -217,6 +224,76 @@ describe("getting into a car and out, in the game", () => {
     expect(player.body.ground).toBe("ground");
   });
 
+  /** what's in the car being driven: whether it's drawn as its rig (with its driver to be seen), how far the driver's hips are from its seat, m */
+  const inside = () => {
+    const c = (drive as unknown as { driven: { rig: { root: THREE.Object3D; seat: { hip: THREE.Vector3 } } | null; pos: THREE.Vector3 } | null }).driven!;
+    if (!c.rig) return { rig: false, shown: player.character.root.visible, off: NaN, at: c.pos.clone() };
+    const hip = c.rig.root.localToWorld(c.rig.seat.hip.clone());
+    return { rig: true, shown: player.character.root.visible, off: player.character.bone("pelvis")!.getWorldPosition(new THREE.Vector3()).distanceTo(hip), at: c.pos.clone() };
+  };
+
+  it("its detailed model not in when they reach the door: waits there for it, then gets in by the door as ever", () => {
+    setNearSource(LATE, null);
+    beside(LATE);
+    const shots = [frame({}, "KeyE"), ...run(150)];
+    // (2.5 s on: there, stood waiting, not in the seat)
+    expect(drive.boarding).toBe("approach");
+    expect(drive.driving).toBe(false);
+    const stood = shots.at(-1)!.hips.clone();
+    shots.push(...run(20));
+    expect(shots.at(-1)!.hips.distanceTo(stood)).toBeLessThan(0.05);
+    setNearSource(LATE, late);
+    shots.push(...until(s => s.phase === "seated"), ...run(30));
+    expect([...new Set(shots.map(s => s.phase))]).toEqual(["approach", "reach", "open", "step", "sit", "close", "grip", "seated"]);
+    const j = jumps(shots);
+    expect(j.dv, j.at).toBeLessThan(0.6);
+    expect(j.hips).toBeLessThan(0.08);
+    expect(inside().rig).toBe(true);
+    expect(inside().off).toBeLessThan(0.1);
+  });
+
+  it.each([["waited as long as anyone would", false], ["didn't wait: pressed again", true]])("got in without it (%s): the car takes its cabin and its driver as soon as it's in, on the move, with no jump", (_, again) => {
+    setNearSource(LATE, null);
+    beside(LATE);
+    frame({}, "KeyE");
+    if (again) { run(40); frame({}, "KeyE"); }
+    const waited = until(() => drive.driving).length / 60;
+    if (again) expect(waited).toBeLessThan(0.1);
+    else { expect(waited).toBeGreaterThan(2.8); expect(waited).toBeLessThan(5); }
+    run(60);
+    // (as before: the plain body, whoever's driving out of sight)
+    expect(inside()).toMatchObject({ rig: false, shown: false });
+    // driven off, turning, and the model comes in
+    held.add("KeyW");
+    const shots = run(120, { moveX: 0.4 });
+    setNearSource(LATE, late);
+    const before = inside().at;
+    const seen: { rig: boolean; shown: boolean; off: number }[] = [];
+    let at = before;
+    for (let i = 0; i < 60; i++) {
+      shots.push(frame({ moveX: 0.4 }));
+      const now = inside();
+      seen.push(now);
+      // (the car itself carries straight on)
+      expect(now.at.distanceTo(at)).toBeLessThan(0.35);
+      at = now.at;
+    }
+    held.clear();
+    const first = seen.findIndex(x => x.rig);
+    expect(first, "frames till it's its rig").toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThan(25);
+    // the driver in the seat from the very first frame, and there from then on
+    for (const x of seen.slice(first)) { expect(x.shown).toBe(true); expect(x.off).toBeLessThan(0.12); }
+    const j = jumps(shots);
+    expect(j.dv, j.at).toBeLessThan(0.6);
+    expect(j.dw, j.at).toBeLessThan(0.12);
+    // and out by the door as ever, once stopped
+    frame({}, "KeyE");
+    const out = until(s => s.phase === "foot", 1500);
+    expect([...new Set(out.map(s => s.phase))]).toEqual(expect.arrayContaining(["open", "legs", "stand", "close", "free"]));
+    run(10);
+  });
+
   it("takes a car from the traffic: its driver pulled out by the door, the camera free and smooth all through it", () => {
     if (drive.driving) drive.exit();
     busy = true;
@@ -252,5 +329,44 @@ describe("getting into a car and out, in the game", () => {
     expect(traffic.find(uid)).toBeNull();
     expect([...new Set(rest.map(x => x.phase))]).toEqual(expect.arrayContaining(["pull", "step", "sit", "close", "grip", "seated"]));
     busy = false;
+  });
+
+  it("a traffic car whose detailed model isn't in yet is held a little longer for it; if it never comes, it's let go to drive on", () => {
+    if (drive.driving) drive.exit();
+    busy = true;
+    const take = vi.spyOn(cabs, "take"), hold = vi.spyOn(cabs, "hold");
+    try {
+      player.respawn(new THREE.Vector3(70, 0.02, 0), 0);
+      run(60);
+      let uid = -1;
+      for (let i = 0; i < 1500 && uid < 0; i++) { run(1); uid = traffic.near(60, 0, 80).find(s => s.kind.model.door)?.uid ?? -1; }
+      expect(uid).toBeGreaterThanOrEqual(0);
+      const beside = () => { const s = traffic.find(uid)!, x = Math.cos(s.yaw), z = -Math.sin(s.yaw); player.respawn(new THREE.Vector3(s.x + x * 2.6, 0.02, s.z + z * 2.6), s.yaw - Math.PI / 2); };
+      cabs.hold(uid, true);
+      for (let i = 0; i < 600 && cabs.speed(uid) > 0.05; i++) run(1);
+      beside();
+      run(20);
+      // never in: let go within a few seconds
+      take.mockReturnValue(null);
+      hold.mockClear();
+      drive.takeTraffic(uid);
+      run(500);
+      expect(hold).toHaveBeenLastCalledWith(uid, false);
+      expect(drive.boarding).toBeNull();
+      expect(traffic.find(uid)!.speed).toBeGreaterThan(0.5);
+      // in after a moment: taken as ever
+      cabs.hold(uid, true);
+      for (let i = 0; i < 600 && cabs.speed(uid) > 0.05; i++) run(1);
+      beside();
+      run(20);
+      drive.takeTraffic(uid);
+      run(90);
+      expect(drive.boarding).toBeNull();
+      expect(traffic.find(uid)!.held).toBe(true);
+      take.mockRestore();
+      run(3);
+      expect(drive.boarding).not.toBeNull();
+      drive.abandon();
+    } finally { take.mockRestore(); hold.mockRestore(); busy = false; }
   });
 });

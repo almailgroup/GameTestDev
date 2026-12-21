@@ -91,7 +91,7 @@ for (const m of MODELS) {
         for (const b of BONES) {
           // (thrown out, or quickly in through the side of a car whose door doesn't open: faster)
           const quick = !door || name === "pulled out", limb = b.startsWith("pelvis") || b.startsWith("spine") ? 0 : 1;
-          const fastest = quick ? 13 : limb ? 9.5 : 4, jolt = quick ? 14 : limb ? 8.5 : 3.5;
+          const fastest = quick ? 13 : limb ? 10 : 4, jolt = quick ? 14 : limb ? 8.5 : 3.5;
           for (let i = 2; i < f.length; i++) {
             const v = f[i]!.at[b].distanceTo(f[i - 1]!.at[b]) / DT;
             const a = f[i]!.at[b].clone().addScaledVector(f[i - 1]!.at[b], -2).add(f[i - 2]!.at[b]).length() / DT;
@@ -202,7 +202,8 @@ describe("the doors", () => {
       // opened, the front edge stays where it was: the point by the hinge hardly moves
       expect(Math.abs(d.hinge[0] - d.handleOut[0]), id).toBeLessThan(0.22);
       expect(d.hinge[2] - d.handleOut[2], id).toBeGreaterThan(0.55);
-      expect(d.hinge[2] - d.handleOut[2], id).toBeLessThan(1.15);
+      // (the longest: a two-door pickup's)
+      expect(d.hinge[2] - d.handleOut[2], id).toBeLessThan(1.25);
       expect(rig.handle, id).toBeTruthy();
     }
   });

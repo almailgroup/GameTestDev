@@ -394,6 +394,18 @@ function railOf(cabin: Cabin): number {
 const legOf = (p: Person) => p.leg ?? (p.pelvis - p.ankle) * 1.01;
 const headOf = (p: Person) => p.head ?? p.pelvis * 0.83;
 
+/** how far they bend down (m) to a handle lower than a hand comes to without: a saloon's */
+const stoop = (cabin: Cabin, ground: number) => THREE.MathUtils.clamp(1.05 - (cabin.door!.handleOut[1] - ground), 0, 0.4);
+
+/**
+ * Where the hips can be, at `x`, for a hand still to be on the handle with the door wide open: `z`,
+ * or as much nearer the handle as it takes (a long door's is a good way off).
+ */
+function within(cabin: Cabin, x: number, z: number): number {
+  const d = cabin.door!, h = doorPoint(d, d.handleOut, 1), dx = h.x - x;
+  return Math.max(z, h.z - Math.sqrt(Math.max(0.04, 0.7 ** 2 - dx * dx)));
+}
+
 /** the spots outside a door the body uses: to open it, stood back while it swings, in its opening, and where the left foot stands to go in or come out */
 export function doorSpots(cabin: Cabin): { open: [number, number]; back: [number, number]; entry: [number, number]; foot: [number, number]; yawOpen: number; yawBack: number; yawEntry: number } {
   const d = cabin.door!, side = cabin.side, h = d.handleOut, hip = cabin.hip;
@@ -511,7 +523,7 @@ function firstFoot(cabin: Cabin, p: Person): V3 {
  * edge with the hips at height `hipY` there: a good deal for a saloon, less for a van.
  */
 function bow(cabin: Cabin, p: Person, hipY: number): number {
-  const room = railOf(cabin) - 0.05 - hipY, H = headOf(p);
+  const room = railOf(cabin) - 0.08 - hipY, H = headOf(p);
   return THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp(room / H, -1, 1)), 0.3, 1.1);
 }
 
@@ -590,17 +602,20 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   // the weight: a little onto the handle's side, back with the pull, round behind the door into its
   // opening, over the left foot, in under the roof and down onto the seat
   const up = hip[1] + Math.max(0.035, 0.36 * (P - hip[1])), mid = Math.max(up, (P + up) / 2 - 0.02);
-  tr.hip.add(T + 0.24, [s.open[0] - 0.03, P - 0.016, s.open[1] + 0.02]).add(T + 0.58, [s.back[0], P - 0.04, s.back[1]]);
-  tr.hip.add(U + 1.06, [side + 0.46, P - 0.025, hip[2] - 0.08]).add(U + 1.32, [side + 0.31, P - 0.03, hip[2] + 0.03])
+  const low = stoop(cabin, g), sink = low * 0.22;
+  tr.hip.add(T + 0.24, [s.open[0] - 0.03, P - 0.016 - sink, s.open[1] + 0.02]).add(T + 0.58, [s.back[0], P - 0.04 - sink, s.back[1]]);
+  tr.hip.add(U + 1.06, [side + 0.46, P - 0.025 - (pull > 0 ? 0 : sink), within(cabin, side + 0.46, hip[2] - 0.08)]).add(U + 1.32, [side + 0.31, P - 0.03, hip[2] + 0.03])
     .add(U + 1.56, [side + 0.1, mid, hip[2] + 0.05]).add(U + 1.8, [(side + hip[0]) / 2, up, hip[2] + 0.03]).add(U + 2.16, hip, true);
   tr.yaw.add(T + 0.58, Math.max(Y, s.yawBack)).add(U + 1.06, E).add(U + 1.5, E + 0.1).add(U + 1.9, -0.5).add(U + 2.26, -0.12).add(U + 2.52, 0);
   // the feet: the right back with the pull, the left on round to the sill, the right in, the left last
   const footL = plant(p, s.foot[0] + 0.03, s.foot[1] - 0.06, E, 1, g);
   tr.feet[1].step(T + 0.34, T + 0.62, plant(p, s.back[0], s.back[1] - 0.02, Y, -1, g), undefined, Y);
-  if (pull > 0) hauling(tr, cabin, p, T + 1.1, g, E);
+  if (pull > 0) hauling(tr, cabin, p, T + 1.1, g, E, sink);
   // (through past the left leg, up over the sill, down in front of the seat)
   tr.feet[0].step(U + 0.66, U + 1.02, footL, undefined, E + 0.1);
-  tr.feet[1].swing(U + 1.0, U + 1.66, firstFoot(cabin, p), -0.35, [0.36, [side + 0.24, Math.min(over - 0.1, g + 0.36), hip[2] - 0.04]], [0.58, [side + 0.07, over, hip[2] + 0.2]], [0.7, [side - 0.1, over, hip[2] + 0.3]])
+  // (off the ground sooner if the hips have gone on from it further than it reaches: a long door's)
+  const off = pull > 0 ? U + 0.96 : leaves(tr, p, tr.feet[1].end, -1, U + 0.8, U + 0.97);
+  tr.feet[1].swing(off, U + 1.66, firstFoot(cabin, p), -0.35, [0.36, [side + 0.24, Math.min(over - 0.1, g + 0.36), hip[2] - 0.04]], [0.58, [side + 0.07, over, hip[2] + 0.2]], [0.7, [side - 0.1, over, hip[2] + 0.3]])
     .step(U + 2.3, U + 2.6, seatR, undefined, 0);
   const lift = leaves(tr, p, footL, 1, U + 1.5, U + 1.98);
   tr.feet[0].swing(lift, lift + 0.58, seatL, LEFT_OUT, [0.44, [side + 0.07, over, hip[2] + 0.32]], [0.58, [side - 0.1, over, hip[2] + 0.44]]);
@@ -609,7 +624,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   // how the body leans: to the handle, back against the pull, well down and in under the roof, up as
   // it sits, out after the door, and back against the seat
   const b = bow(cabin, p, mid);
-  tr.tilt.add(T + 0.24, [-0.07, 0.06]).add(T + 0.58, [0.07, -0.07]).add(T + 0.98, [0.06, 0.12]).add(U + 1.14, [-0.08, 0.14]).add(U + 1.5, [-b * 0.5, b * 0.62])
+  tr.tilt.add(T + 0.24, [-0.07 - low * 0.5, 0.06 + low * 0.7]).add(T + 0.58, [0.07 + low * 0.2, -0.07 + low * 0.9]).add(T + 0.98, [0.06 + low * 0.5, 0.12 + low * 1.1]).add(U + 1.14, [-0.08, 0.14 + (pull > 0 ? 0 : low * 0.6)]).add(U + 1.5, [-b * 0.5, b * 0.62])
     .add(U + 1.72, [-b * 0.56, b * 0.72]).add(U + 2.0, [-b * 0.26, b * 0.46]).add(U + 2.3, [0.3, 0.32]).add(U + 2.56, [0.28, 0.3]).add(U + 2.86, [0.06, 0.08]).add(U + 3.08, [0, 0], true);
   tr.twist.add(T + 0.24, -0.14).add(T + 0.62, 0.28).add(U + 1.1, 0.12).add(U + 1.6, 0).add(U + 2.34, -0.22).add(U + 2.62, -0.16).add(U + 3.0, 0, true);
   tr.duck.add(U + 1.1, 0).add(U + 1.5, 1).add(U + 1.84, 1).add(U + 2.26, 0);
@@ -618,8 +633,8 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   // after them as they sit (as far as they'll reach from the seat), and shut once the left leg's in
   const drawn = Math.min(0.72, cabin.door!.reach ?? 0.7);
   tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + 1.12, 1).add(T + 1.42, 0);
-  tr.door.add(T + 0.27, 0, true).add(T + 1.1, 1, true).add(U + 1.66, 1, true).add(U + 2.2, drawn).add(U + 2.56, drawn * 0.7).add(U + 2.94, 0, true);
-  tr.lIn.add(U + 1.34, 0).add(U + 1.7, 1).add(U + 2.96, 1).add(U + 3.12, 0);
+  tr.door.add(T + 0.27, 0, true).add(T + 1.1, 1, true).add(U + 1.6, 1, true).add(U + 2.15, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
+  tr.lIn.add(U + 1.26, 0).add(U + 1.6, 1).add(U + 2.96, 1).add(U + 3.12, 0);
   // the right hand to the wheel's near side to come in by, on to its own side once sat
   tr.rNear.add(U + 1.2, 0).add(U + 1.56, 1).add(U + 1.98, 1).add(U + 2.3, 0);
   tr.rWheel.add(U + 1.98, 0).add(U + 2.3, 1);
@@ -639,16 +654,18 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
  * under the roof to take hold of whoever's in it, the weight thrown back to haul them out, two steps
  * back out of their way behind the opening as they go by, and up again.
  */
-function hauling(tr: Tracks, cabin: Cabin, p: Person, t0: number, g: number, yaw: number): void {
+function hauling(tr: Tracks, cabin: Cabin, p: Person, t0: number, g: number, yaw: number, sink: number): void {
   const side = cabin.side, z = cabin.hip[2], P = p.pelvis + g;
-  tr.hip.add(t0 - 0.06, [side + 0.52, P - 0.03, z - 0.22]).add(t0 + 0.2, [side + 0.44, P - 0.07, z - 0.3])
+  const near = within(cabin, side + 0.52, z - 0.22);
+  tr.hip.add(t0 - 0.06, [side + 0.52, P - 0.03 - sink, near]).add(t0 + 0.2, [side + 0.44, P - 0.07, z - 0.3])
     .add(t0 + 0.58, [side + 0.64, P - 0.07, z - 0.6]).add(t0 + 0.8, [side + 0.63, P - 0.03, z - 0.62]);
   tr.yaw.add(t0 - 0.05, yaw).add(t0 + 0.2, yaw + 0.12).add(t0 + 0.6, yaw - 0.1).add(t0 + 0.86, yaw - 0.05);
   tr.feet[0].step(t0 - 0.36, t0 - 0.02, plant(p, side + 0.5, z - 0.32, yaw, 1, g), undefined, yaw)
     .step(t0 + 0.42, t0 + 0.7, plant(p, side + 0.62, z - 0.58, yaw, 1, g), undefined, yaw);
-  tr.feet[1].step(t0 + 0.22, t0 + 0.5, plant(p, side + 0.7, z - 0.66, yaw - 0.15, -1, g), undefined, yaw - 0.15)
+  const off = leaves(tr, p, tr.feet[1].end, -1, t0 - 0.35, t0 + 0.22);
+  tr.feet[1].step(off, off + 0.28, plant(p, side + 0.7, Math.max(z - 0.66, near - 0.52), yaw - 0.15, -1, g), undefined, yaw - 0.15)
     .step(t0 + 0.86, t0 + 1.12, plant(p, side + 0.56, z - 0.26, yaw, -1, g), undefined, yaw);
-  tr.tilt.add(t0 - 0.02, [-0.1, 0.1]).add(t0 + 0.2, [-0.5, 0.3]).add(t0 + 0.56, [0.16, -0.16]).add(t0 + 0.9, [0, 0]);
+  tr.tilt.add(t0 + 0.02, [-0.08, 0.1]).add(t0 + 0.2, [-0.5, 0.3]).add(t0 + 0.56, [0.16, -0.16]).add(t0 + 0.9, [0, 0]);
   tr.twist.add(t0 - 0.02, 0).add(t0 + 0.2, 0.28).add(t0 + 0.58, -0.32).add(t0 + 0.92, 0);
 }
 
@@ -658,38 +675,41 @@ function doorOut(cabin: Cabin, p: Person, g: number): BoardScript {
   const over = Math.max(cabin.sill, g) + p.ankle + 0.06;
   const yawEnd = s.yawOpen + 0.25;
   const up = hip[1] + Math.max(0.03, 0.3 * (P - hip[1])), mid = Math.max(up, (P + up) / 2);
+  const low = stoop(cabin, g), sink = low * 0.22;
+  // (a long door is a longer walk back out of the way of: that much more time over it)
+  const hold = within(cabin, side + 0.47, hip[2] - 0.04), K = Math.max(0, Math.hypot(s.back[0] - side - 0.47, s.back[1] - hold) / 1.3 - 0.34);
   // open it from inside: a push, and it swings on
   tr.lWheel.add(0, 1).add(0.28, 0);
   tr.lIn.add(0.06, 0).add(0.4, 1).add(0.86, 1).add(1.12, 0);
-  tr.door.add(0.42, 0, true).add(0.86, THREE.MathUtils.clamp((cabin.door!.reach ?? 0.7) - 0.12, 0.51, 0.6)).add(1.28, 1, true);
+  tr.door.add(0.42, 0, true).add(0.86, THREE.MathUtils.clamp((cabin.door!.reach ?? 0.7) - 0.14, 0.51, 0.6)).add(1.28, 1, true);
   // round to the opening (the right hand on the wheel to turn by), out over the left foot, up; then
   // round to the door, and back out of its way as it comes
-  tr.yaw.add(0.55, 0, true).add(1.05, 0.5).add(1.45, 0.72).add(1.9, 0.5).add(2.6, -0.45).add(3.15, yawEnd, true);
+  tr.yaw.add(0.55, 0, true).add(1.05, 0.5).add(1.45, 0.72).add(1.9, 0.5).add(2.6 + K, -0.45).add(3.15 + K, yawEnd, true);
   tr.hip.add(0.78, hip, true).add(1.16, [hip[0] + 0.12, hip[1] + 0.02, hip[2] + 0.04]).add(1.46, [side - 0.02, up, hip[2] + 0.08])
     .add(1.72, [side + 0.22, mid, hip[2] + 0.08]).add(2.08, [side + 0.42, P - 0.02, hip[2] + 0.02])
-    .add(2.32, [side + 0.47, P - 0.03, hip[2] - 0.04]).add(2.66, [s.back[0], P - 0.04, s.back[1]]).add(3.1, [s.open[0], P - 0.012, s.open[1]]).add(3.4, [s.open[0], P, s.open[1]], true);
+    .add(2.32, [side + 0.47, P - 0.03 - sink, hold]).add(2.66 + K, [s.back[0], P - 0.04 - sink, s.back[1]]).add(3.04 + K, [s.open[0], P - 0.012 - sink, s.open[1]]).add(3.4 + K, [s.open[0], P, s.open[1]], true);
   const footL = plant(p, side + 0.3, hip[2] + 0.1, 0.55, 1, g);
   const footR = plant(p, side + 0.46, hip[2] - 0.04, 0.1, -1, g);
   const down = lands(tr, p, footL, 1, 1.44);
-  tr.feet[0].swing(down - 0.6, down, footL, 0.5, [0.36, [side - 0.1, over, hip[2] + 0.46]], [0.52, [side + 0.07, over, hip[2] + 0.38]]).step(2.4, 2.72, plant(p, s.back[0], s.back[1] + 0.02, -0.5, 1, g), undefined, -0.5).step(2.86, 3.14, plant(p, ...s.open, yawEnd, 1, g), undefined, yawEnd);
+  tr.feet[0].swing(down - 0.6, down, footL, 0.5, [0.36, [side - 0.1, over, hip[2] + 0.46]], [0.52, [side + 0.07, over, hip[2] + 0.38]]).step(2.36 + K * 0.5, 2.68 + K * 0.8, plant(p, s.back[0], s.back[1] + 0.02, -0.5, 1, g), undefined, -0.5).step(2.86 + K, 3.14 + K, plant(p, ...s.open, yawEnd, 1, g), undefined, yawEnd);
   tr.feet[1].step(0.96, 1.26, [hip[0] + 0.06, cabin.feet[1] + p.ankle + 0.02, hip[2] + (cabin.feet[2] - hip[2]) * 0.66], undefined, 0.3)
-    .swing(1.46, 2.04, footR, 0, [0.34, [side - 0.1, over, hip[2] + 0.34]], [0.48, [side + 0.07, over, hip[2] + 0.26]], [0.72, [side + 0.3, Math.min(over - 0.1, g + 0.34), hip[2] + 0.02]]).step(2.12, 2.46, plant(p, s.back[0], s.back[1] - 0.02, -0.35, -1, g), undefined, -0.4).step(3.08, 3.36, plant(p, ...s.open, yawEnd, -1, g), undefined, yawEnd);
+    .swing(1.46, 2.04, footR, 0, [0.34, [side - 0.1, over, hip[2] + 0.34]], [0.48, [side + 0.07, over, hip[2] + 0.26]], [0.72, [side + 0.3, Math.min(over - 0.1, g + 0.34), hip[2] + 0.02]]).step(2.12 + K * 0.4, 2.46 + K * 0.6, plant(p, s.back[0], s.back[1] - 0.02, -0.35, -1, g), undefined, -0.4).step(3.08 + K, 3.36 + K, plant(p, ...s.open, yawEnd, -1, g), undefined, yawEnd);
   tr.rest[0].add(0.8, 1).add(1.1, 0);
   tr.rest[1].add(0.92, 1).add(1.24, 0.25).add(1.58, 0.25).add(1.8, 0);
   const b = bow(cabin, p, mid);
-  tr.tilt.add(0.3, [0.06, 0.12]).add(0.8, [0.3, 0.36]).add(1.15, [0.1, 0.3]).add(1.46, [b * 0.2, b * 0.88]).add(1.7, [b * 0.16, b * 0.84])
-    .add(2.08, [0.05, 0.16]).add(2.5, [0.04, 0.03]).add(3.05, [-0.06, 0.05]).add(3.42, [0, 0], true);
-  tr.twist.add(0.3, -0.06).add(0.8, -0.26).add(1.4, 0).add(2.08, -0.05).add(2.6, 0.18).add(3.02, -0.12).add(3.42, 0, true);
+  tr.tilt.add(0.3, [0.06, 0.12]).add(0.8, [0.3, 0.36]).add(1.12, [0.14, b * 0.55]).add(1.38, [b * 0.2, b * 0.9]).add(1.7, [b * 0.16, b * 0.84])
+    .add(2.12, [0.05 + low * 0.5, 0.16 + low * 1.1]).add(2.5 + K, [0.04 + low * 0.3, 0.03 + low]).add(3.0 + K, [-0.06 - low * 0.5, 0.05 + low * 0.7]).add(3.42 + K, [0, 0], true);
+  tr.twist.add(0.3, -0.06).add(0.8, -0.26).add(1.4, 0).add(2.08, -0.05).add(2.6 + K, 0.18).add(3.02 + K, -0.12).add(3.42 + K, 0, true);
   tr.duck.add(1.0, 0).add(1.44, 1).add(1.76, 1).add(2.12, 0);
   tr.sit.add(1.12, 1).add(1.78, 0);
   tr.rWheel.add(0, 1).add(1.3, 1).add(1.62, 0);
   // the handle as they turn to it, the door coming after them as they step back, and shut
-  tr.lOut.add(1.84, 0).add(2.22, 1).add(3.06, 1).add(3.34, 0);
-  tr.door.add(2.26, 1, true).add(3.06, 0, true);
-  tr.hipW.add(3.12, 1).add(3.46, 0);
+  tr.lOut.add(1.84, 0).add(2.22, 1).add(3.06 + K, 1).add(3.34 + K, 0);
+  tr.door.add(2.26, 1, true).add(3.06 + K, 0, true);
+  tr.hipW.add(3.12 + K, 1).add(3.46 + K, 0);
   const phases = [
     { name: "open", start: 0, end: 0.86 }, { name: "legs", start: 0.86, end: 1.46 }, { name: "stand", start: 1.46, end: 2.08 },
-    { name: "step", start: 2.08, end: 2.26 }, { name: "close", start: 2.26, end: 3.06 }, { name: "free", start: 3.06, end: 3.48 },
+    { name: "step", start: 2.08, end: 2.26 }, { name: "close", start: 2.26, end: 3.06 + K }, { name: "free", start: 3.06 + K, end: 3.48 + K },
   ];
   return script("out", "door", phases, tr, { at: [s.open[0], g, s.open[1]], yaw: yawEnd });
 }
