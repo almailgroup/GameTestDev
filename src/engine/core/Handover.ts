@@ -16,6 +16,9 @@ export interface View {
   drift?: number;
 }
 
+/** no pace carried over is faster than this, m/s (it'd be a cut, not a movement) */
+const FASTEST = 12;
+
 /** The picture a camera shows, frame by frame (to hand over to another). */
 export class Picture {
   private readonly pos = new THREE.Vector3();
@@ -29,10 +32,11 @@ export class Picture {
   /** Note what's shown this frame, `dt` after the last. */
   note(dt: number, pos: THREE.Vector3, look: THREE.Vector3, fov: number, yaw: number): void {
     const arm = turn(P.subVectors(pos, look), -yaw);
-    if (dt > 0) {
+    // (a frame that took next to no time says nothing of the pace)
+    if (dt > 0.002) {
       const k = this.shown ? 1 / dt : 0;
-      this.vel.look.subVectors(look, this.look).multiplyScalar(k);
-      this.vel.arm.subVectors(arm, this.arm).multiplyScalar(k);
+      this.vel.look.subVectors(look, this.look).multiplyScalar(k).clampLength(0, FASTEST);
+      this.vel.arm.subVectors(arm, this.arm).multiplyScalar(k).clampLength(0, FASTEST);
       this.vel.fov = (fov - this.fov) * k;
       this.shown = true;
     }
@@ -117,7 +121,7 @@ export class Handover {
       this.look.v.set(0, 0, 0);
       this.fovV = 0;
     } else {
-      if (this.last && dt > 0) {
+      if (this.last && dt > 0.002) {
         // (the second: the difference in pace, from how the new one's going)
         const { look: l, arm: a, fov: w, view: f } = this.last;
         this.last = null;

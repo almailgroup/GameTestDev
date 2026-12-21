@@ -10,6 +10,56 @@ import * as THREE from "three";
 
 type P3 = readonly [number, number, number];
 
+/** Every triangle of an object's meshes, as nine numbers in the frame of `root` (a car's body is a couple of hundred thousand of them: no objects made). */
+export function eachTriangle(root: THREE.Object3D, meshes: readonly THREE.Object3D[], f: (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => void): void {
+  const m = new THREE.Matrix4(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), v = new THREE.Vector3();
+  for (const o of meshes) {
+    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    if (!g) continue;
+    m.multiplyMatrices(inv, o.matrixWorld);
+    const p = g.getAttribute("position"), n = p.count, P = new Float32Array(n * 3), I = g.index;
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+    const count = I ? I.count : n;
+    for (let t = 0; t + 2 < count; t += 3) {
+      const a = (I ? I.getX(t) : t) * 3, b = (I ? I.getX(t + 1) : t + 1) * 3, c = (I ? I.getX(t + 2) : t + 2) * 3;
+      f(P[a]!, P[a + 1]!, P[a + 2]!, P[b]!, P[b + 1]!, P[b + 2]!, P[c]!, P[c + 1]!, P[c + 2]!);
+    }
+  }
+}
+
+/** an object's own meshes, and those under it */
+export function meshesOf(o: THREE.Object3D): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [];
+  o.traverse(x => { if ((x as THREE.Mesh).isMesh) out.push(x); });
+  return out;
+}
+
+/**
+ * Every surface met going straight along x or y (`axis`) through each of some points (the other two
+ * coordinates: y and z, or x and z), in one pass over the meshes: how far along each is, in order.
+ */
+export function surfacesAt(root: THREE.Object3D, meshes: readonly THREE.Object3D[], axis: "x" | "y", points: readonly (readonly [number, number])[]): number[][] {
+  const out: number[][] = points.map(() => []);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const [u, v] of points) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const alongX = axis === "x";
+  eachTriangle(root, meshes, (ax, ay, az, bx, by, bz, cx, cy, cz) => {
+    if (az < v0 && bz < v0 && cz < v0 || az > v1 && bz > v1 && cz > v1) return;
+    const au = alongX ? ay : ax, bu = alongX ? by : bx, cu = alongX ? cy : cx;
+    if (au < u0 && bu < u0 && cu < u0 || au > u1 && bu > u1 && cu > u1) return;
+    const d = (bu - cu) * (az - cz) + (cz - bz) * (au - cu);
+    if (Math.abs(d) < 1e-12) return;
+    for (let i = 0; i < points.length; i++) {
+      const pu = points[i]![0], pv = points[i]![1];
+      const s = ((bu - cu) * (pv - cz) + (cz - bz) * (pu - cu)) / d, t = ((cu - au) * (pv - cz) + (az - cz) * (pu - cu)) / d;
+      if (s < -1e-5 || t < -1e-5 || s + t > 1 + 1e-5) continue;
+      out[i]!.push(alongX ? s * ax + t * bx + (1 - s - t) * cx : s * ay + t * by + (1 - s - t) * cy);
+    }
+  });
+  for (const l of out) l.sort((a, b) => a - b);
+  return out;
+}
+
 /** How far out (+x) a body's side is at each point (z along it, y up it), on a grid `step` m apart. */
 export class SideSkin {
   readonly nz: number;
@@ -23,22 +73,22 @@ export class SideSkin {
   }
 
   /** Take in a triangle (its outermost points are kept). */
-  add(a: P3, b: P3, c: P3): void {
+  readonly add = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): void => {
+    if (ax < 0.3 && bx < 0.3 && cx < 0.3) return;
     const { z0, y0, step, nz, ny } = this;
-    if (Math.max(a[0], b[0], c[0]) < 0.3) return;
-    const i0 = Math.max(0, Math.ceil((Math.min(a[2], b[2], c[2]) - z0) / step)), i1 = Math.min(nz - 1, Math.floor((Math.max(a[2], b[2], c[2]) - z0) / step));
-    const j0 = Math.max(0, Math.ceil((Math.min(a[1], b[1], c[1]) - y0) / step)), j1 = Math.min(ny - 1, Math.floor((Math.max(a[1], b[1], c[1]) - y0) / step));
+    const i0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / step)), i1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - z0) / step));
+    const j0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) - y0) / step)), j1 = Math.min(ny - 1, Math.floor((Math.max(ay, by, cy) - y0) / step));
     if (i0 > i1 || j0 > j1) return;
-    const d = (b[1] - c[1]) * (a[2] - c[2]) + (c[2] - b[2]) * (a[1] - c[1]);
+    const d = (by - cy) * (az - cz) + (cz - bz) * (ay - cy);
     if (Math.abs(d) < 1e-12) return;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const z = z0 + i * step, y = y0 + j * step;
-      const u = ((b[1] - c[1]) * (z - c[2]) + (c[2] - b[2]) * (y - c[1])) / d, v = ((c[1] - a[1]) * (z - c[2]) + (a[2] - c[2]) * (y - c[1])) / d;
+      const u = ((by - cy) * (z - cz) + (cz - bz) * (y - cy)) / d, v = ((cy - ay) * (z - cz) + (az - cz) * (y - cy)) / d;
       if (u < -1e-4 || v < -1e-4 || u + v > 1 + 1e-4) continue;
-      const x = u * a[0] + v * b[0] + (1 - u - v) * c[0], k = i * ny + j;
+      const x = u * ax + v * bx + (1 - u - v) * cx, k = i * ny + j;
       if (x > this.x[k]!) this.x[k] = x;
     }
-  }
+  };
 
   /** How far out it is at (z, y), or −Infinity where there's nothing. */
   at(z: number, y: number): number {
@@ -133,12 +183,14 @@ export interface DoorPlaces {
 }
 
 /**
- * Measure the driver's door from the triangles of the door itself (`door`), or, for a car whose door
- * doesn't open, those of its body (then only the handle's known). `hip` is the driver's hip point.
+ * Measure the driver's door from the shape of the door itself (`of` it, in the car's frame), or, for a
+ * car whose door doesn't open (`door` false), of its body (then only the handle's known). `hip` is
+ * the driver's hip point.
  */
-export function doorPlaces(tris: Iterable<{ a: P3; b: P3; c: P3 }>, hip: P3, door: boolean): DoorPlaces {
+export function doorPlaces(of: THREE.Object3D, hip: P3, door: boolean): DoorPlaces {
   const skin = new SideSkin(hip[2] - 0.8, hip[2] + 1.8, 0.25, 2.3);
-  for (const t of tris) skin.add(t.a, t.b, t.c);
+  of.updateMatrixWorld(true);
+  eachTriangle(of, meshesOf(of), skin.add);
   // (the lower part of the door: under the mirror, the window and the handle)
   const lo = hip[1] - 0.25, from = hip[2] + 0.2;
   const front = door ? skinEdge(skin, from, 1, lo, lo + 0.2) : null, back = door ? skinEdge(skin, from, -1, lo, lo + 0.2) : null;

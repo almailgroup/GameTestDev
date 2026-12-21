@@ -179,13 +179,12 @@ export class ChaseCam {
     if (board) d = board.distance + (d - board.distance) * s;
     this.dist = this.placed ? this.dist + (d - this.dist) * (1 - Math.exp(-dt * (8 - 6 * s))) : d;
     const dir = this.dir.set(-Math.sin(yawNow) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yawNow) * Math.cos(pitch));
-    // in front of a wall behind it: in quickly, never beyond it, and out again by degrees
-    const hit = cast(this.pivot, dir, this.dist + 0.4);
-    const less = hit === null ? 0 : this.dist - Math.max(Math.min(1.2, this.dist), hit - 0.4);
-    this.near += (Math.max(0, less) - this.near) * (this.placed ? 1 - Math.exp(-dt * (less > this.near ? 22 : 5)) : 1);
-    let reach = this.dist - this.near;
-    if (hit !== null) reach = Math.min(reach, Math.max(Math.min(1.2, this.dist), hit - 0.1));
-    const pos = this.pos.copy(this.pivot).addScaledVector(dir, reach);
+    // kept in front of a wall behind it, with room to spare: in quickly (a few frames, not a cut, when
+    // something comes between all at once), and out again by degrees
+    const hit = cast(this.pivot, dir, this.dist + 0.6);
+    const less = hit === null ? 0 : this.dist - Math.max(Math.min(1.2, this.dist), hit - 0.5);
+    this.near += (Math.max(0, less) - this.near) * (this.placed ? 1 - Math.exp(-dt * (less > this.near ? 28 : 5)) : 1);
+    const pos = this.pos.copy(this.pivot).addScaledVector(dir, this.dist - this.near);
     const clear = 0.2 + 0.25 * s;
     pos.y = Math.max(pos.y, floor(pos.x, pos.z) + clear);
     const outside = (soft: number) => { if (body) pos.y = higher(pos.y, at.y + over(body, at, yaw, pos.x, pos.z) * THREE.MathUtils.smoothstep(this.clear, 0, 1), soft); };

@@ -718,9 +718,14 @@ export class ActiveRagdoll {
     r.freshStart();
   }
 
-  /** The next `track` puts the body straight where the animation is (after the character jumped somewhere). */
+  /**
+   * The next `track` puts the body straight where the animation is (after the character jumped
+   * somewhere), at rest: the jump itself isn't a speed (half a metre in a frame, out of a car, was
+   * flung on into the car's side, and taken for a blow).
+   */
   resync(): void {
     this.snapNext = true;
+    this.fresh = true;
   }
 
   /**

@@ -167,7 +167,7 @@ const CELL = 64;
 /** parked vehicles this near the player are drawn as rigs (at most `RIG_MAX`, the nearest), and go back to plain beyond `RIG_OUT`, m */
 const RIG_IN = 28, RIG_OUT = 45, RIG_MAX = 3;
 /** walking up to the door: give up (and get in the quick way) after this long, s */
-const WALK_UP = 6;
+const WALK_UP = 9;
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
@@ -202,7 +202,7 @@ export class Drive {
   private gaugeKey = "";
   private readonly random = rng(96501);
   /** walking up to a vehicle's door to get in: the way there (world, the last is the spot to stand) */
-  private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number; held: { x: number; y: number } | null; looked: boolean } | null = null;
+  private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number; held: { x: number; y: number } | null; looked: boolean; far: boolean } | null = null;
   /** what the walk up asks the player for (a direction on the ground, 0 … 1) */
   private readonly walkWish = new THREE.Vector2();
   /** getting in or out, animated: the timeline and how far through it */
@@ -371,7 +371,7 @@ export class Drive {
       follow.zoomBy(ctl.zoom);
       if (ctl.lookX || ctl.lookY) a.looked = true;
       const w = paused ? 0 : 1;
-      this.o.player.control({ x: this.walkWish.x * w, z: this.walkWish.y * w, mode: "walk", jump: false, aim: false, aimYaw: this.o.player.move.heading });
+      this.o.player.control({ x: this.walkWish.x * w, z: this.walkWish.y * w, mode: a.far ? "sprint" : "walk", jump: false, aim: false, aimYaw: this.o.player.move.heading });
       return true;
     }
     if (!this.driven) return false;
@@ -504,9 +504,9 @@ export class Drive {
       p.copy(V);
       player.character.root.rotation.set(0, yaw, 0);
     }
-    player.move.heading = yaw;
-    // (getting out may just have finished)
+    // (getting out may just have finished: they're facing the way it left them)
     if (!this.driven) return;
+    player.move.heading = yaw;
     // the traffic brakes for it (its nose and its tail), and people in its way are knocked over
     const live = c.live!;
     live.velocity(V2);
@@ -663,13 +663,14 @@ export class Drive {
 
   /**
    * Getting in: walk up to the driver's door (round the vehicle if need be), then the timeline (open
-   * the door, in, shut it). A vehicle with no rig, or the walk up taking too long, the quick way.
+   * the door, in, shut it). A vehicle whose rig isn't in by then, or the walk up taking too long, the quick way.
    */
   private startApproach(c: Car): void {
     const player = this.o.player;
     this.makeRig(c);
-    if (!c.rig || !c.parts) { this.getIn(c); return; }
-    const spot = approachSpot(c.parts.cabin);
+    // (its detailed model not in yet, as on a phone the first time: on their way to about where its door is meanwhile)
+    const [sx, sy, sz] = c.spec.seat;
+    const spot = approachSpot(c.parts?.cabin ?? { style: "step", side: c.spec.width / 2 - 0.1, hip: [sx, sy, sz], feet: [sx, 0.4, sz + 0.75], sill: 0.4, top: Infinity, roof: Infinity });
     const to = this.toWorld(c, spot.at[0], 0, spot.at[1]);
     const p = player.character.root.position;
     // the way there: round the front or the back if the player's on the far side or at an end
@@ -683,7 +684,7 @@ export class Drive {
       if (local.z > mid + s.length / 2 || local.z < mid - s.length / 2 || local.x < -s.width / 2) corner(hw, front ? mid + hl : mid - hl);
     }
     path.push(to);
-    this.approach = { car: c, path, t: 0, slow: 0, held: null, looked: false };
+    this.approach = { car: c, path, t: 0, slow: 0, held: null, looked: false, far: false };
     this.nearCar = null;
     this.showPrompt(null);
   }
@@ -703,8 +704,12 @@ export class Drive {
     // (a pace short of it: the last steps, up to the handle and turning to it, are the timeline's)
     if ((last && d < 0.3) || a.slow > 0.25) { this.walkWish.set(0, 0); this.beginIn(a.car); return; }
     if (a.t > WALK_UP) { const c = a.car; this.approach = null; this.getIn(c); return; }
+    // (a run round to it if it's a way off: round from the far side)
+    let left = d;
+    for (let i = 1; i < a.path.length; i++) left += a.path[i]!.distanceTo(a.path[i - 1]!);
+    a.far = left > 2.6;
     // (slowing for the last stretch, so the walk ends with a stop, not an overshoot)
-    const amount = last ? THREE.MathUtils.clamp(d / 0.9, 0.3, 0.8) : 0.8;
+    const amount = last ? THREE.MathUtils.clamp(d / 0.9, 0.35, 1) : 1;
     this.walkWish.set(((next.x - p.x) / Math.max(d, 1e-3)) * amount, ((next.z - p.z) / Math.max(d, 1e-3)) * amount);
   }
 
@@ -769,6 +774,7 @@ export class Drive {
 
   /** At the door: the timeline for getting in (no room for it: the quick way). */
   private beginIn(c: Car): void {
+    this.makeRig(c);
     const player = this.o.player, looked = this.approach?.looked ?? false;
     this.person = personOf(player.character);
     this.readyBody();

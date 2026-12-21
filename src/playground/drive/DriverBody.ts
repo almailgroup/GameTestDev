@@ -3,6 +3,7 @@ import { ceilingAt, type BoardSample, type Cabin, type Person, type V3 } from ".
 import { ClipLayer, ClipPose } from "../../engine/animation/ClipLayer";
 import { curlFingers, orientHand, reach, setWorldQuaternion, SteeringHands, swing, turnWorld } from "../../engine/animation/Seated";
 import type { Character } from "../../engine/character/Character";
+import { meshesOf, surfacesAt } from "../../world/traffic/doorShape";
 import type { VehicleRig } from "../../world/traffic/vehicleRig";
 
 /**
@@ -36,7 +37,7 @@ const LEAN = [0.24, 0.24, 0.3, 0.22] as const, SEATED_HIPS = 0.4;
 const NEAR_SIDE = -0.75;
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), OUT = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 const QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), QC = new THREE.Quaternion();
 const M = new THREE.Matrix4();
 
@@ -64,113 +65,108 @@ const SEATED_LEG = 0.79;
 /** how far a hand reaches from the shoulder to what it holds, the elbow a little bent, m */
 const REACH = 0.6;
 
-/** The parts of a rig that getting in and sitting need (measured once a rig is built). */
+/** what's been measured, by the body's shape (every rig of a model shares it) */
+const measured = new WeakMap<THREE.BufferGeometry, CabinParts>();
+
+/** The parts of a rig that getting in and sitting need (measured the first time a model's rig is built). */
 export function cabinOf(rig: VehicleRig, kind: string): CabinParts {
   const root = rig.root;
-  const saved = { p: root.position.clone(), q: root.quaternion.clone() };
-  // (measured with the rig at the origin)
-  root.position.set(0, 0, 0);
-  root.quaternion.identity();
-  rig.door?.open(0);
-  root.updateMatrixWorld(true);
-  const hip = rig.seat.hip.toArray() as V3, feet = rig.seat.feet.toArray() as V3;
-  const body = new THREE.Box3();
   const skip = new Set<THREE.Object3D>([...rig.wheels, rig.steering.pivot, ...(rig.door ? [rig.door.pivot] : [])]);
   const solids: THREE.Object3D[] = [];
   root.traverse(o => {
     for (let p: THREE.Object3D | null = o; p && p !== root; p = p.parent) if (skip.has(p)) return;
-    if ((o as THREE.Mesh).isMesh) { body.expandByObject(o); solids.push(o); }
+    if ((o as THREE.Mesh).isMesh) solids.push(o);
   });
-  const ray = new THREE.Raycaster();
-  /** the first thing along x, y or z from a point (at least `least` on), or null */
-  const cast = (x: number, y: number, z: number, dir: THREE.Vector3, far: number, on = solids, least = 0): THREE.Vector3 | null => {
-    ray.set(V.set(x, y, z), dir);
-    ray.near = least;
-    ray.far = far;
-    return ray.intersectObjects(on, false)[0]?.point ?? null;
-  };
-  let cabin: Cabin;
-  let handleOut: THREE.Vector3 | null = null, gripIn: THREE.Vector3 | null = null;
-  const door = rig.door;
-  if (kind === "motorbike") {
-    const roof = cast(hip[0], hip[1] + 0.35, hip[2], UP, 2.5)?.y ?? Infinity;
-    cabin = { style: "straddle", side: hip[0] + 0.34, hip, feet, sill: hip[1] + 0.05, top: Infinity, roof, rests: 0.27 };
-  } else {
-    // the floor under the driver's feet (the models' are lower than a sports car's: the knees bent, not straight out)
-    const floors = [0.5, 0.6, 0.7].map(dz => cast(hip[0], hip[1] - 0.12, hip[2] + dz, DOWN, 1)?.y).filter((y): y is number => y !== undefined && y < hip[1] - 0.2).sort((a, b) => a - b);
-    if (floors.length) {
-      feet[1] = THREE.MathUtils.clamp(floors[floors.length >> 1]!, hip[1] - 0.46, hip[1] - 0.24);
-      const down = hip[1] - 0.03 - (feet[1] + 0.12);
-      feet[2] = Math.min(feet[2], hip[2] + Math.sqrt(Math.max(0.3, SEATED_LEG ** 2 - down ** 2)));
-    }
-    // what's over the seat and out to the opening's edge: the roof (never lower than a head needs
-    // there: a partition or a sun visor isn't), its rail
-    const handle = rig.handle ?? null;
-    const side = door ? door.handleOutside.x - 0.03 : handle ? handle.x - 0.03 : Math.max(hip[0] + 0.3, body.max.x - 0.04);
-    const up = (x: number) => {
-      const least = x < hip[0] + 0.25 ? 0.76 : 0.5;
-      let y = Infinity;
-      for (const dz of [0, 0.12]) y = Math.min(y, cast(x, hip[1], hip[2] + dz, UP, 2.5, solids, least)?.y ?? Infinity);
-      return y;
-    };
-    const dx = 0.04, over: number[] = [];
-    for (let x = hip[0]; x <= side + 1e-6; x += dx) over.push(up(x));
-    while (over.length && !Number.isFinite(over[over.length - 1]!)) over.pop();
-    for (let i = over.length - 2; i >= 0; i--) if (!Number.isFinite(over[i]!)) over[i] = over[i + 1]!;
-    // (its steps eased off to a slope either side: a head goes under an edge by degrees, not all at once)
-    for (let i = 1; i < over.length; i++) over[i] = Math.min(over[i]!, over[i - 1]! + dx * 0.6);
-    for (let i = over.length - 2; i >= 0; i--) over[i] = Math.min(over[i]!, over[i + 1]! + dx * 0.6);
-    const roof = cast(hip[0], hip[1], hip[2], UP, 2.5, solids, 0.76)?.y ?? Infinity, sill = Math.max(door ? new THREE.Box3().setFromObject(door.pivot).min.y + 0.02 : 0, feet[1] + 0.05);
-    const shared = { side, hip, feet, roof, over: over.length ? { x0: hip[0], dx, y: over } : undefined };
-    if (door) {
-      const pv = door.pivot;
-      const m0 = pv.matrixWorld.clone();
-      const hinge = new THREE.Vector3().setFromMatrixPosition(m0);
-      door.open(1);
-      root.updateMatrixWorld(true);
-      const r = pv.matrixWorld.clone().multiply(m0.clone().invert());
-      const angle = Math.atan2(r.elements[8]!, r.elements[0]!);
-      door.open(0);
-      root.updateMatrixWorld(true);
-      // where to hold the door from inside: on its inside, at an armrest's height, as far from the
-      // hinge as lets it be drawn shut from the furthest open: reached from the seat, leaning out after it
-      const panels: THREE.Object3D[] = [];
-      pv.traverse(o => { if ((o as THREE.Mesh).isMesh) panels.push(o); });
-      const y = hip[1] + 0.25, shoulder = new THREE.Vector3(hip[0] + 0.32, hip[1] + 0.35, hip[2] + 0.1);
-      const at = new THREE.Vector3();
-      let grip: V3 | null = null, reach = 0;
-      for (let a = 0.26; a <= 0.8; a += 0.03) {
-        const z = hinge.z - a, x = cast(hip[0] + 0.12, y, z, OUT, 1.2, panels)?.x ?? hinge.x - 0.14;
-        const p: V3 = [Math.max(hip[0] + 0.24, Math.min(x, hinge.x - 0.04)) - 0.015, y, z];
-        // (and still in reach, sat back, once it's shut)
-        if (grip && a <= 0.62 && at.set(...p).distanceTo(V.set(hip[0] + 0.2, hip[1] + 0.4, hip[2])) > REACH) { grip = p; continue; }
-        let open = 0.3;
-        for (let o = 0.32; o <= 0.8; o += 0.02) {
-          at.set(p[0] - hinge.x, p[1], p[2] - hinge.z).applyAxisAngle(UP, angle * o);
-          at.x += hinge.x; at.z += hinge.z;
-          if (at.distanceTo(shoulder) <= REACH) open = o;
-        }
-        if (!grip || open > reach - 1e-6) { grip = p; reach = open; }
-      }
-      cabin = {
-        style: "door", ...shared, sill, top: door.top ?? new THREE.Box3().setFromObject(pv).max.y,
-        door: { hinge: hinge.toArray() as V3, angle, handleOut: door.handleOutside.toArray() as V3, gripIn: grip!, reach },
-      };
-      const inv = m0.clone().invert();
-      handleOut = door.handleOutside.clone().applyMatrix4(inv);
-      gripIn = new THREE.Vector3(...grip!).applyMatrix4(inv);
-    } else if (handle) {
-      // (a car whose door doesn't open: a hand to its handle, and in)
-      cabin = { style: "step", ...shared, sill, top: Infinity, handle: handle.toArray() as V3 };
-      handleOut = handle.clone();
-    } else {
-      cabin = { style: "climb", ...shared, sill: Math.min(hip[1] + 0.05, Math.max(feet[1] + 0.25, 0.5)), top: Infinity };
-    }
-  }
+  const shape = (solids[0] as THREE.Mesh | undefined)?.geometry;
+  const had = shape && measured.get(shape);
+  if (had) return had;
+  const saved = { p: root.position.clone(), q: root.quaternion.clone() };
+  // (measured with the rig at the origin, its door shut)
+  root.position.set(0, 0, 0);
+  root.quaternion.identity();
+  rig.door?.open(0);
+  root.updateMatrixWorld(true);
+  const parts = measure(rig, kind, solids);
   root.position.copy(saved.p);
   root.quaternion.copy(saved.q);
   root.updateMatrixWorld(true);
-  return { cabin, handleOut, gripIn };
+  if (shape) measured.set(shape, parts);
+  return parts;
+}
+
+function measure(rig: VehicleRig, kind: string, solids: THREE.Object3D[]): CabinParts {
+  const root = rig.root, door = rig.door, handle = rig.handle ?? null;
+  const hip = rig.seat.hip.toArray() as V3, feet = rig.seat.feet.toArray() as V3;
+  if (kind === "motorbike") {
+    return { cabin: { style: "straddle", side: hip[0] + 0.34, hip, feet, sill: hip[1] + 0.05, top: Infinity, roof: Infinity, rests: 0.27 }, handleOut: null, gripIn: null };
+  }
+  const side = door ? door.handleOutside.x - 0.03 : handle ? handle.x - 0.03 : hip[0] + 0.5;
+  // everything over and under the driver, in one go: the floor ahead of the seat; what's over it, out to the side
+  const dx = 0.04, xs: number[] = [], ahead = [0.5, 0.6, 0.7];
+  for (let x = hip[0]; x <= side + 1e-6; x += dx) xs.push(x);
+  const at = surfacesAt(root, solids, "y", [...ahead.map(dz => [hip[0], hip[2] + dz] as const), ...[0, 0.12].flatMap(dz => xs.map(x => [x, hip[2] + dz] as const))]);
+  // the floor under the driver's feet (the models' are lower than a sports car's: the knees bent, not straight out)
+  const floors = ahead.map((_, i) => at[i]!.filter(y => y < hip[1] - 0.12).pop()).filter((y): y is number => y !== undefined && y < hip[1] - 0.2).sort((a, b) => a - b);
+  if (floors.length) {
+    feet[1] = THREE.MathUtils.clamp(floors[floors.length >> 1]!, hip[1] - 0.46, hip[1] - 0.24);
+    const down = hip[1] - 0.03 - (feet[1] + 0.12);
+    feet[2] = Math.min(feet[2], hip[2] + Math.sqrt(Math.max(0.3, SEATED_LEG ** 2 - down ** 2)));
+  }
+  // what's over the seat and out to the opening's edge: the roof (never lower than a head needs
+  // there: a partition or a sun visor isn't), its rail
+  const above = (i: number, least: number) => at[ahead.length + i]!.find(y => y > hip[1] + least) ?? Infinity;
+  const over = xs.map((x, i) => { const least = x < hip[0] + 0.25 ? 0.76 : 0.5; return Math.min(above(i, least), above(i + xs.length, least)); });
+  while (over.length && !Number.isFinite(over[over.length - 1]!)) over.pop();
+  for (let i = over.length - 2; i >= 0; i--) if (!Number.isFinite(over[i]!)) over[i] = over[i + 1]!;
+  // (its steps eased off to a slope either side: a head goes under an edge by degrees, not all at once)
+  for (let i = 1; i < over.length; i++) over[i] = Math.min(over[i]!, over[i - 1]! + dx * 0.6);
+  for (let i = over.length - 2; i >= 0; i--) over[i] = Math.min(over[i]!, over[i + 1]! + dx * 0.6);
+  const box = door ? new THREE.Box3().setFromObject(door.pivot) : null;
+  const shared = {
+    side, hip, feet, roof: above(0, 0.76), over: over.length ? { x0: hip[0], dx, y: over } : undefined,
+    sill: Math.max(box ? box.min.y + 0.02 : 0, feet[1] + 0.05),
+  };
+  if (!door) {
+    // (a car whose door doesn't open: a hand to its handle, and in)
+    if (handle) return { cabin: { style: "step", ...shared, top: Infinity, handle: handle.toArray() as V3 }, handleOut: handle.clone(), gripIn: null };
+    return { cabin: { style: "climb", ...shared, sill: Math.min(hip[1] + 0.05, Math.max(feet[1] + 0.25, 0.5)), top: Infinity }, handleOut: null, gripIn: null };
+  }
+  const pv = door.pivot, m0 = pv.matrixWorld.clone(), hinge = new THREE.Vector3().setFromMatrixPosition(m0);
+  door.open(1);
+  root.updateMatrixWorld(true);
+  const r = pv.matrixWorld.clone().multiply(m0.clone().invert());
+  const angle = Math.atan2(r.elements[8]!, r.elements[0]!);
+  door.open(0);
+  root.updateMatrixWorld(true);
+  // where to hold the door from inside: on its inside, at an armrest's height, as far from the
+  // hinge as lets it be drawn shut from the furthest open: reached from the seat, leaning out after it
+  const y = hip[1] + 0.25, from: number[] = [];
+  for (let a = 0.26; a <= 0.8; a += 0.03) from.push(a);
+  const inside = surfacesAt(root, meshesOf(pv), "x", from.map(a => [y, hinge.z - a] as const));
+  const shoulder = new THREE.Vector3(hip[0] + 0.32, hip[1] + 0.35, hip[2] + 0.1), sat = new THREE.Vector3(hip[0] + 0.2, hip[1] + 0.4, hip[2]);
+  const p = new THREE.Vector3();
+  let grip: V3 | null = null, reach = 0;
+  from.forEach((a, i) => {
+    const x = inside[i]!.find(q => q > hip[0] + 0.12) ?? hinge.x - 0.14;
+    const g: V3 = [Math.max(hip[0] + 0.24, Math.min(x, hinge.x - 0.04)) - 0.015, y, hinge.z - a];
+    // (and still in reach, sat back, once it's shut)
+    if (grip && a <= 0.62 && p.set(...g).distanceTo(sat) > REACH) { grip = g; return; }
+    let open = 0.3;
+    for (let o = 0.32; o <= 0.8; o += 0.02) {
+      p.set(g[0] - hinge.x, g[1], g[2] - hinge.z).applyAxisAngle(UP, angle * o);
+      p.x += hinge.x; p.z += hinge.z;
+      if (p.distanceTo(shoulder) <= REACH) open = o;
+    }
+    if (!grip || open > reach - 1e-6) { grip = g; reach = open; }
+  });
+  const inv = m0.clone().invert(), hold: V3 = grip!;
+  return {
+    cabin: {
+      style: "door", ...shared, top: door.top ?? box!.max.y,
+      door: { hinge: hinge.toArray() as V3, angle, handleOut: door.handleOutside.toArray() as V3, gripIn: hold, reach },
+    },
+    handleOut: door.handleOutside.clone().applyMatrix4(inv), gripIn: new THREE.Vector3(...hold).applyMatrix4(inv),
+  };
 }
 
 /** A person's size for the timeline, measured from the body standing as it is now. */

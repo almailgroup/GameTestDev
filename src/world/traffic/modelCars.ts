@@ -508,7 +508,7 @@ function makeRigParts(src: NearSource): ModelMade {
   // the door's hinge: at its front edge, just inside its skin, half way up; its handle near its back edge at the belt
   let hinge: V3 = [0.9, 0, 1], handleOut: V3 = [1, hip[1] + 0.24, 0], handleIn: V3 = [0.8, hip[1] + 0.33, 0.5], standAt: V3 = [1.6, 0, 0.8];
   // (measured from the door's own shape: doorShape.ts; its box takes in its mirror and more)
-  const at = doorPlaces(objectTris(src.door && info.door ? src.door : src.body), hip, !!(src.door && info.door));
+  const at = doorPlaces(src.door && info.door ? src.door : src.body, hip, !!(src.door && info.door));
   let doorTop: number | undefined;
   handleOut = at.handle.toArray();
   if (src.door && info.door) {

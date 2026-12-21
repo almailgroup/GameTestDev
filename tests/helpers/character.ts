@@ -14,8 +14,11 @@ import { SEAT_CLIP, STAND_CLIP } from "../../src/playground/drive/DriverBody";
 const DIR = "public/assets/characters";
 const bufOf = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 
-/** The player's body (the mannequin) without its pictures, and the clips a driver's body uses, read as the game reads them. */
-async function assets(): Promise<CharacterAssets> {
+/**
+ * The player's body (the mannequin) without its pictures, and its clips, read as the game reads them:
+ * the ones a driver's body uses, or (`all`) every one the game starts with, to walk about.
+ */
+async function assets(all: boolean): Promise<CharacterAssets> {
   await Decoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": Decoder });
   const doc = await io.read(`${DIR}/body-mannequin.glb`);
@@ -36,16 +39,19 @@ async function assets(): Promise<CharacterAssets> {
   const marks = { neckY: 1.5, neckZ: 0, waistY: 1, kneeY: 0.5, ankleY: 0.1, armX: 0.2, elbowX: 0.45, wristX: 0.7 };
   const body: Body = { sex: "male", scene: gltf.scene, height: top, marks, material: new THREE.MeshStandardMaterial() };
   const clips = new Map<string, THREE.AnimationClip>();
-  for (const pack of ["idle", "interactions"]) for (const c of await readUnrealPack(bufOf(readFileSync(`${DIR}/ue/${pack}.bin`)))) if (c.name === STAND_CLIP || c.name === SEAT_CLIP) clips.set(c.name, c);
+  const packs = all ? ["idle", "walk-neutral", "run-neutral", "sprint", "crouch", "interactions"] : ["idle", "interactions"];
+  for (const pack of packs) for (const c of await readUnrealPack(bufOf(readFileSync(`${DIR}/ue/${pack}.bin`)))) if (all || c.name === STAND_CLIP || c.name === SEAT_CLIP) clips.set(c.name, c);
   return { bodies: { female: body, male: body }, mannequin: body, clips, more: Promise.resolve() };
 }
 
-let loaded: Promise<CharacterAssets> | null = null;
+/** the player as the game makes them */
+export const PLAYER: BodyParams = { ...fromSeed(1), mannequin: true, sex: "male", height: 180, weight: 0, muscle: 0.3, shoulders: 0, legs: 0, arms: 0, head: 0 };
 
-/** The player, standing (`height` cm: 180 as the game has them). */
-export async function player(height = 180): Promise<Character> {
-  const params: BodyParams = { ...fromSeed(1), mannequin: true, sex: "male", height, weight: 0, muscle: 0.3, shoulders: 0, legs: 0, arms: 0, head: 0 };
-  const c = new Character(await (loaded ??= assets()), params);
+export const playerAssets = (): Promise<CharacterAssets> => assets(true);
+
+/** The player's body, standing. */
+export async function player(): Promise<Character> {
+  const c = new Character(await assets(false), PLAYER);
   c.play(STAND_CLIP, 0);
   c.update(1 / 60);
   c.root.updateMatrixWorld(true);
