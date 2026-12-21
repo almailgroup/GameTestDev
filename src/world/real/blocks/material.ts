@@ -34,8 +34,8 @@ export const SCALE_GLSL = `const vec2 SURF[${LAYERS}] = vec2[](${SCALE.map(([a, 
 const SHOWN: Record<(typeof SHOP_MIX)[number], [number, number, [number, number, number]]> = {
   baqala: [Layer.Groceries, Layer.Cans, [0.85, 0.84, 0.8]], pharmacy: [Layer.Pharmacy, Layer.Pharmacy, [0.86, 0.9, 0.88]], bakery: [Layer.Planks, Layer.Produce, [0.8, 0.68, 0.5]],
   laundry: [Layer.Clothes, -1, [0.74, 0.82, 0.88]], barber: [-1, -1, [0.62, 0.62, 0.62]], phones: [Layer.Gadgets, Layer.Gadgets, [0.86, 0.87, 0.9]],
-  restaurant: [Layer.SmallTile, -1, [0.78, 0.62, 0.42]], cafe: [-1, Layer.Planks, [0.3, 0.38, 0.33]], clothes: [Layer.Clothes, Layer.Clothes, [0.84, 0.8, 0.74]],
-  electronics: [Layer.Gadgets, Layer.Gadgets, [0.8, 0.82, 0.86]], perfume: [Layer.Drinks, Layer.Wood, [0.42, 0.3, 0.22]],
+  restaurant: [Layer.SmallTile, -1, [0.78, 0.62, 0.42]], cafe: [-1, -1, [0.3, 0.38, 0.33]], clothes: [Layer.Clothes, Layer.Clothes, [0.84, 0.8, 0.74]],
+  electronics: [Layer.Gadgets, Layer.Gadgets, [0.8, 0.82, 0.86]], perfume: [Layer.Drinks, -1, [0.42, 0.3, 0.22]],
 };
 const mix3 = SHOP_MIX.map(k => SHOWN[k]);
 

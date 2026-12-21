@@ -271,6 +271,10 @@ npm run dev
 
 Then open <http://localhost:5181>. That's Kuwait at its real size (1:1), streamed round you
 (`src/world/real/`). The older quarter-size map is still there at <http://localhost:5181/?world=small>.
+Its villas, blocks of flats, shops, mosques, offices, schools and sheds can be walked into: **E** (Y on a pad, the
+Open button on a phone) opens the door in front of you and works the lift; shops' glass doors slide open by
+themselves. How they're made, and how to find a door or a counter from code, is in [`docs/interiors.md`](docs/interiors.md);
+<http://localhost:5181/real-rooms.html> shows one building on its own.
 
 | Command | What it does |
 | --- | --- |

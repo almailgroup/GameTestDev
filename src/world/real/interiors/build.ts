@@ -11,7 +11,7 @@
 import { Geo, type GeoArrays, type P2, type Paint, rgb, triangulate, ringArea } from "../blocks/mesh";
 import { ROOF_DROP, roofOf, TOWER_H, wallFaces, domeOf, minaretOf, type WallFace } from "../blocks/draw";
 import { balconies, edgeLength, floorY, frameYaw, fromFrame, fullLevels, LANDING, OUTER_T, toFrame, WALL_T, type Plan } from "../blocks/plan";
-import { SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
+import { Fill, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
 import { Layer } from "../blocks/textures";
 import { SHOP_TYPES } from "../blocks/signs";
 import { MOSQUES } from "../blocks/look";
@@ -249,6 +249,7 @@ function frameMat(spec: number): Mat {
   return m;
 }
 /** glass: (its red) how much it hides of a room by day seen from outside; a home's, a shop's */
+const BLIND = mat("#d3c9b6", Layer.Curtain);
 const PANE: Mat = { c: [150, 0, 0], layer: 0, gloss: 1, glow: 0, own: false }, SHOP_PANE: Mat = { ...PANE, c: [58, 0, 0] };
 const SILL = mat("#e6e0d4", Layer.Marble, 0.6);
 
@@ -374,9 +375,9 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     const wy = Math.atan2(-dF[1], dF[0]), F = frameMat(spec), W2 = o.u1 - o.u0, H = o.y1 - o.y0, t = 0.055, z = -(dp + 0.03);
     m.at(aF[0] + dF[0] * c, 0, aF[1] + dF[1] * c, wy, () => gl.at(aF[0] + dF[0] * c, 0, aF[1] + dF[1] * c, wy, () => {
       const bar = (x: number, y: number, w: number, h: number) => m.box(x, y, z, w, h, 0.06, F, { under: true });
-      if (!o.arch) bar(0, o.y1 - t, W2, t); else for (let q = 0; q < 10; q++) m.bar([arc[q]![0] - c, arc[q]![1] - 0.02, z], [arc[q + 1]![0] - c, arc[q + 1]![1] - 0.02, z], t, F);
+      if (!o.arch) bar(0, o.y1 - t, W2 + 0.02, t + 0.01); else for (let q = 0; q < 10; q++) m.bar([arc[q]![0] - c, arc[q]![1] - 0.02, z], [arc[q + 1]![0] - c, arc[q + 1]![1] - 0.02, z], t, F);
       const top = o.arch ? spring - o.y0 : H;
-      for (const e of [-1, 1]) bar(e * (W2 / 2 - t / 2), o.y0, t, top);
+      for (const e of [-1, 1]) bar(e * (W2 / 2 - t / 2 + 0.005), o.y0, t + 0.01, top);
       if (o.glass) {
         // a shop's front: the posts, the transom, the plinth, the door's jambs
         const n = sp.mull + 1;
@@ -389,8 +390,8 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
         for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; bar(x, o.y0, 0.04, o.arch ? top + Math.sqrt(Math.max(0, hw * hw - x * x)) : H); }
         for (let q = 1; q <= sp.bars; q++) bar(0, o.y0 + q * H / (sp.bars + 1) - 0.018, W2, 0.036);
       }
-      // the glass
-      const pane = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.02 && y1 - y0 > 0.02) gl.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], o.glass ? SHOP_PANE : PANE); };
+      // the glass (a shop's is clear, wherever it is on its front)
+      const glassy = o.glass || sp.fill === Fill.ShopWindow || sp.fill === Fill.ShopRow, pane = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.02 && y1 - y0 > 0.02) gl.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], glassy ? SHOP_PANE : PANE); };
       if (o.glass) { pane(-W2 / 2, W2 / 2, 2.44, o.y1); pane(-W2 / 2, -0.88, 0.16, 2.42); pane(0.88, W2 / 2, 0.16, 2.42); }
       else {
         pane(-W2 / 2, W2 / 2, o.y0, spring);
@@ -400,14 +401,18 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
       if (sp.screen > 0 && windowHash(o.bay, s, p.seed).screen < sp.screen) { const sc = mat("#8a6644", Layer.Screen); for (const e of [0, 1]) { const q = [[-W2 / 2, o.y0], [W2 / 2, o.y0], [W2 / 2, spring], [-W2 / 2, spring]].map(([x, y]) => [x!, y!, -0.05 - e * 0.012]); const [A, B, C, D] = e ? [q[1]!, q[0]!, q[3]!, q[2]!] : [q[0]!, q[1]!, q[2]!, q[3]!]; m.quad(A!, B!, C!, D!, sc, [A![0]!, A![1]!, B![0]!, B![1]!, C![0]!, C![1]!, D![0]!, D![1]!]); } }
       // the reveal inside, and the sill
       const wm = fur[room]?.wall ?? mat("#eee9df", Layer.Stucco), z0 = -(dp + 0.06), zi = -T;
+      // (a wall between two rooms that meets the window: the room has its own part of it, the rest is shut by a blind)
+      const mine = isHead ? undefined : st!.outer.find(q => q.edge === edge && q.room === room && q.u1 > o.u0 && q.u0 < o.u1);
+      const l0 = mine && mine.u0 > o.u0 + 0.02 && !door ? mine.u0 + WALL_T / 2 - c : -W2 / 2, r0 = mine && mine.u1 < o.u1 - 0.02 && !door ? mine.u1 - WALL_T / 2 - c : W2 / 2;
+      for (const [x0, x1] of [[-W2 / 2, l0], [r0, W2 / 2]] as const) if (x1 - x0 > 0.01) m.quad([x0, o.y0, z0 - 0.005], [x1, o.y0, z0 - 0.005], [x1, o.y1, z0 - 0.005], [x0, o.y1, z0 - 0.005], BLIND);
       if (z0 > zi + 0.01) {
-        m.quad([-W2 / 2, o.y0, z0], [-W2 / 2, o.y0, zi], [-W2 / 2, spring, zi], [-W2 / 2, spring, z0], wm, null, 0.9);
-        m.quad([W2 / 2, o.y0, zi], [W2 / 2, o.y0, z0], [W2 / 2, spring, z0], [W2 / 2, spring, zi], wm, null, 0.9);
-        if (!o.arch) m.quad([-W2 / 2, o.y1, z0], [-W2 / 2, o.y1, zi], [W2 / 2, o.y1, zi], [W2 / 2, o.y1, z0], wm, null, 0.8);
+        m.quad([l0, o.y0, z0], [l0, o.y0, zi], [l0, spring, zi], [l0, spring, z0], wm, null, 0.9);
+        m.quad([r0, o.y0, zi], [r0, o.y0, z0], [r0, spring, z0], [r0, spring, zi], wm, null, 0.9);
+        if (!o.arch) m.quad([l0, o.y1, z0], [l0, o.y1, zi], [r0, o.y1, zi], [r0, o.y1, z0], wm, null, 0.8);
         else for (let q = 0; q < 10; q++) { const [u0, y0] = arc[q]!, [u1, y1] = arc[q + 1]!; m.quad([u0 - c, y0, z0], [u0 - c, y0, zi], [u1 - c, y1, zi], [u1 - c, y1, z0], wm, null, 0.85); }
       }
-      if (!door && o.y0 > 0.05) m.box(0, o.y0 - 0.02, (z0 + zi) / 2 - 0.02, W2 + 0.04, 0.03, z0 - zi + 0.06, SILL, { under: true });
-      else m.quad([-W2 / 2, o.y0 + 0.006, zi], [W2 / 2, o.y0 + 0.006, zi], [W2 / 2, o.y0 + 0.006, z0], [-W2 / 2, o.y0 + 0.006, z0], SILL);
+      if (!door && o.y0 > 0.05) m.box((l0 + r0) / 2, o.y0 - 0.02, (z0 + zi) / 2 - 0.02, r0 - l0 + 0.04, 0.03, z0 - zi + 0.06, SILL, { under: true });
+      else m.quad([l0, o.y0 + 0.006, zi], [r0, o.y0 + 0.006, zi], [r0, o.y0 + 0.006, z0], [l0, o.y0 + 0.006, z0], SILL);
     }));
   }
 
@@ -555,7 +560,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     // the ones that open
     if (d.leaf === "outer" || d.leaf === "door" || d.leaf === "lift") {
       const [x, z] = W(d.x, d.z), [x1, z1] = W(d.x + d.ux, d.z + d.uz), ux = x1 - x, uz = z1 - z, room = st.rooms[d.a]!, far = d.b >= 0 ? st.rooms[d.b]! : null;
-      const into = d.leaf === "door" ? (inA.kind === "entry" ? inA : far!) : room, glassy = outF && (d.open?.glass || DOORS_GLASS.has(d.kind!));
+      const into = d.leaf === "door" ? (inA.kind === "corridor" ? far! : inA) : room, glassy = outF && (d.open?.glass || DOORS_GLASS.has(d.kind!));
       // (room a is on the left of the wall's run: out of it is to the right)
       let nx = -uz, nz = ux;
       if (d.leaf === "door" && far === into) { nx = -nx; nz = -nz; }

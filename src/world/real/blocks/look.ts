@@ -46,9 +46,9 @@ const CLASSIC = [
 ] as const;
 const MODERN = [
   { body: "#f1eee8", trim: "#4b4843", accent: "#9a7350", wall: "#e9e5dd", shade: "#8f877b" },
-  { body: "#cbc5ba", trim: "#3f3d3a", accent: "#a98260", wall: "#d3cdc2", shade: "#8a8378" },
+  { body: "#ddd5c6", trim: "#4a4640", accent: "#a98260", wall: "#dfd8ca", shade: "#9b9283" },
   { body: "#e2dccf", trim: "#6a645c", accent: "#87684c", wall: "#dcd5c7", shade: "#a89d8b" },
-  { body: "#a39d93", trim: "#ece8df", accent: "#b89470", wall: "#bbb6ac", shade: "#7a746b" },
+  { body: "#c4bbab", trim: "#efeae0", accent: "#b08a64", wall: "#d2cabb", shade: "#8f8678" },
   { body: "#f5f3ee", trim: "#9b958b", accent: "#7a746b", wall: "#f0ede6", shade: "#b5aea2" },
 ] as const;
 const FLATS = ["#e6d6b8", "#d9c3a0", "#efe3cf", "#cfc6b8", "#c9a98a", "#e8d9c9", "#bfae95", "#d7cbb5", "#e3cdb5", "#b9a58c", "#d9d6cf", "#c4beb4"] as const;

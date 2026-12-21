@@ -145,7 +145,8 @@ export class WalkWorld {
       if (free[k]! < 0) {
         const x = x0 + (i + 0.5) * c, z = z0 + (j + 0.5) * c;
         const inDoor = shut.some(d => { const dx = x - d.x, dz = z - d.z; return Math.abs(dx * d.nx + dz * d.nz) < 0.65 && Math.abs(dx * d.nz - dz * d.nx) < d.w / 2 - 0.32; });
-        free[k] = inDoor || !this.probe.boxHits({ x, y: ay + 1.12, z }, 0.5, 1.4, 0.5, yaw) ? 1 : 0;
+        // (and there's a floor to stand on: no way through the air off a balcony)
+        free[k] = inDoor || (!this.probe.boxHits({ x, y: ay + 1.12, z }, 0.5, 1.4, 0.5, yaw) && this.probe.groundY(x, ay + 0.4, z, 1) !== null) ? 1 : 0;
       }
       return free[k] === 1;
     };

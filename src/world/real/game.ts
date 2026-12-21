@@ -655,6 +655,11 @@ export async function startReal(s: Shared): Promise<void> {
       follow.snapBehind(safe.at, safe.heading, player.params.height / 100);
       hud.toast("Back on solid ground");
     }
+    // (in a wall indoors, for a second: back to where you last stood clear)
+    if (rooms && !drive.driving && !hold && !ferry?.riding && !player.active && !paused) {
+      const q = rooms.stuck(raw, p, (x, y, z) => probe.boxHits({ x, y, z }, 0.08, 0.5, 0.08, 0));
+      if (q) player.respawn(new THREE.Vector3(q.x, q.y + 0.05, q.z), player.move.heading);
+    }
     phone.pose(player.character, animDt);
     follow.focus = phone.shot();
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;

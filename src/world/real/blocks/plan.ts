@@ -249,27 +249,48 @@ function houseCore(ring: P2[], doorX: number, hmax: number, r: () => number): Co
   return null;
 }
 
+/** how badly walls at X = a and X = b would run into the openings of the outside walls they meet (front and back; both storeys' kinds) */
+function clash(ring: P2[], kinds: WallBays[][], sh: number): (a: number, b: number) => number {
+  const at: [number, number, number][] = [];
+  for (let k = 0; k < ring.length; k++) {
+    const p = ring[k]!, q = ring[(k + 1) % ring.length]!, L = hyp(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / (L || 1);
+    if (Math.abs(ux) < 0.94) continue;
+    kinds.forEach((w, s) => { for (const o of openingsOf(w[k]!, s, sh)) { const e = p[0] + ux * o.u0, g = p[0] + ux * o.u1; at.push([Math.min(e, g), Math.max(e, g), o.door ? 4 : 1]); } });
+  }
+  const one = (v: number): number => { let c = 0; for (const [a, b, w] of at) { const over = Math.min(v - a, b - v) + 0.16; if (over > 0) c += w + over; } return c; };
+  return (a, b) => one(a) + one(b);
+}
+
 /** where flats' or offices' stairs and lift go: side by side behind a corridor across, behind the shops or the lobby */
-function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, lift: boolean): Core | null {
-  const d = stairDepth(hmax), lw = lift ? 2.1 : 0, cw = STAIR_W + lw, cross = 1.8;
+function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, lift: boolean, hits: (a: number, b: number) => number): Core | null {
+  const d = stairDepth(hmax), lw0 = lift ? 2.1 : 0, cross = 1.8, cw0 = STAIR_W + lw0;
   let X0 = Infinity, X1 = -Infinity;
   for (const [x] of ring) { X0 = Math.min(X0, x); X1 = Math.max(X1, x); }
-  const tries = [0, -0.8, 0.8, -1.8, 1.8, -3, 3, -4.5, 4.5].map(d => doorX + d - cw / 2);
-  // (a narrow building: against one side, so what's left is wide enough to live in)
-  if ((X1 - X0 - cw) / 2 < 3.6) { const l = X0 + OUTER_T - WALL_T / 2, r = X1 - OUTER_T + WALL_T / 2 - cw; tries.unshift(...(Math.abs(l + cw / 2 - doorX) < Math.abs(r + cw / 2 - doorX) ? [l, r] : [r, l]).flatMap(v => [v, v + (v === l ? 0.25 : -0.25)])); }
-  for (const x0 of tries) {
-    const x1 = x0 + cw;
+  const fit = (x0: number, wide: number): Core | null => {
+    const x1 = x0 + cw0 + wide, sw = STAIR_W + (lift ? 0 : wide);
     const L = depthAt(ring, x0 + 0.05), R = depthAt(ring, x1 - 0.05), M = depthAt(ring, (x0 + x1) / 2);
-    if (!L || !R || !M) continue;
+    if (!L || !R || !M) return null;
     const front = Math.min(L.front, R.front, M.front), back = Math.max(L.back, R.back, M.back), D = front - back;
     let fz = Math.max(frontZone, Math.min(D * 0.3, 6)), rest = D - fz - cross - d;
     if (rest < 0) { fz = D - cross - d; rest = 0; }
-    if (fz < 2.6) continue;
+    if (fz < 2.6) return null;
     if (rest < 2.6) { fz += rest; rest = 0; }
     const z1 = front - fz - cross, z0 = rest ? z1 - d : back;
-    if (!boxIn({ x0: x0 + 0.3, x1: x1 - 0.3, z0: z0 + 0.4, z1: front - 0.4 }, ring, 0)) continue;
-    return { stair: { x0, x1: x0 + STAIR_W, z0, z1 }, lift: lift ? { x0: x0 + STAIR_W, x1, z0: z1 - 2.1, z1 } : null, x0, x1, side: 0, cross };
+    if (!boxIn({ x0: x0 + 0.3, x1: x1 - 0.3, z0: z0 + 0.4, z1: front - 0.4 }, ring, 0)) return null;
+    return { stair: { x0, x1: x0 + sw, z0, z1 }, lift: lift ? { x0: x0 + sw, x1, z0: z1 - 2.1, z1 } : null, x0, x1, side: 0, cross };
+  };
+  // (a narrow building: against one side, so what's left is wide enough to live in)
+  if ((X1 - X0 - cw0) / 2 < 3.6) {
+    const l = X0 + OUTER_T - WALL_T / 2, r = X1 - OUTER_T + WALL_T / 2 - cw0;
+    for (const v of Math.abs(l + cw0 / 2 - doorX) < Math.abs(r + cw0 / 2 - doorX) ? [l, r] : [r, l]) { const c = fit(v, 0) ?? fit(v + (v === l ? 0.25 : -0.25), 0); if (c) return c; }
+  } else {
+    // (its walls between the windows, if a little to one side or a wider lift does it; the door's in it)
+    const at: [number, number, number][] = [];
+    for (let o = -1.4; o <= 1.41; o += 0.2) for (const wide of [0, 0.25, 0.5, 0.75]) { const x0 = doorX + o - (cw0 + wide) / 2; at.push([hits(x0, x0 + cw0 + wide) + Math.abs(o) * 0.12 + wide * 0.1, x0, wide]); }
+    at.sort((a, b) => a[0] - b[0]);
+    for (const [, x0, wide] of at.slice(0, 12)) { const c = fit(x0, wide); if (c) return c; }
   }
+  for (const o of [0, -0.8, 0.8, -1.8, 1.8, -3, 3, -4.5, 4.5]) { const c = fit(doorX + o - cw0 / 2, 0); if (c) return c; }
   return null;
 }
 
@@ -362,7 +383,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     if (b.kind === "villa") core = houseCore(ringF, doorAt, hmax, r);
     else if (b.kind === "apartment" || b.kind === "commercial" || b.kind === "tower" || b.kind === "civic" || b.kind === "hospital") {
       shopDepth = shops.length ? Math.min(9, Math.max(4.6, 6 + r() * 2.5)) : 0;
-      core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, levels > 2);
+      core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, levels > 2, clash(ringF, [low, high], st.sh));
       if (core && shops.length) shopDepth = depthAt(ringF, (core.x0 + core.x1) / 2)!.front - core.stair.z1 - core.cross;
     }
   }

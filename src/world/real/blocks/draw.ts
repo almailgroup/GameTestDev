@@ -22,8 +22,8 @@ import { hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPl
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
 import { balconies, edgeLength, edgeNormal, floorY, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
 import { type Finish, MOSQUES } from "./look";
-import { bayAt, DOOR_NAMES, NO_DOOR, SPEC, SPECS, type WallBays } from "./specs";
-import { NAME_CELL, NAMES, SHOP_TYPES } from "./signs";
+import { bayAt, DOOR_NAMES, NO_DOOR, openingsOf, SPEC, SPECS, type WallBays } from "./specs";
+import { NAME_CELL, NAMES, SHOP_TYPES, TRADE_CELL, TRADES } from "./signs";
 import { Layer } from "./textures";
 
 /** where later layers furnish a tile (all world coordinates) */
@@ -572,9 +572,64 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
   if (!c.env.mobile) for (let k = 0; k < p.ring.length; k++) {
     if (k === p.front || edgeLength(p.ring, k) < 7 || r() < 0.4) continue;
     const wl = onWall(p.ring, k), wk = p.high[k]!, n = edgeNormal(p.ring, k);
-    for (let i = 0; i + 1 < wk.n && i < 3; i++) if (r() < 0.6) {
+    for (let i = 0; i + 1 < wk.n && i < 3; i++) if (r() < 0.4) {
       const q = wl.at(bayAt(wk.L, wk.n, wk.spec, i).c + bayAt(wk.L, wk.n, wk.spec, i).w / 2, 0.24), fl = Math.floor(r() * fullLevels(p));
       c.put("ac", q[0], floorY(p, fl) + 2.2, q[1], Math.atan2(n[0], n[1]), 1);
+    }
+  }
+}
+
+/** the stretches of a wall with no opening in them from the ground to the parapet (along it, m) */
+function piers(p: Plan, k: number): [number, number][] {
+  const L = p.low[k]!.L, holes = [...openingsOf(p.low[k]!, 0, p.gh), ...(fullLevels(p) > 1 ? openingsOf(p.high[k]!, 1, p.sh) : [])].map(o => [o.u0, o.u1] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let u = 0;
+  for (const [a, b] of holes) { if (a - u > 0.05) out.push([u, a]); u = Math.max(u, b); }
+  if (L - u > 0.05) out.push([u, L]);
+  return out;
+}
+
+/** what makes a house more than a box: a slab of stone past the parapet, an eyebrow over the ground floor, fins; pilasters, a string course, hoods over the windows */
+function massing(c: Ctx, p: Plan, r: () => number): void {
+  const g = c.g, P = p.look, modern = !P.cornice, k = p.front, w = onWall(p.ring, k), up = p.high[k]!, high = p.top + p.para, two = fullLevels(p) > 1;
+  const d = outerDoors(p)[0], du = d ? bayAt(p.low[k]!.L, p.low[k]!.n, p.low[k]!.spec, d.bay).c : -99, free = piers(p, k), yard = d ? yardAt(p, d) : 3;
+  if (yard < 0.7) return;
+  const grounded = (u0: number, u1: number, o: number, top: number, m: Paint): void => { const q = w.at((u0 + u1) / 2, o / 2), foot = footing(c, q[0], q[1], Math.max(u1 - u0, o) / 2); wallBox(g, w, u0, u1, 0, o, foot, top, m, false); c.box(q[0], foot, q[1], (u1 - u0) / 2, o / 2, Math.min(top, p.f0 + 3), w.yaw); };
+  if (modern) {
+    const clear = free.filter(([a, b]) => b - a > 0.7 && (b < du - 1.4 || a > du + 1.4)).sort((a, b) => Math.abs((a[0] + a[1]) / 2 - du) - Math.abs((b[0] + b[1]) / 2 - du));
+    const stone = paint(r() < 0.5 ? P.accent : P.shade, { layer: pick(r, [Layer.Split, Layer.Panels, Layer.Planks]) }), a = clear[0];
+    if (a && r() < 0.7) {
+      // a slab of another stone, past the parapet, by the way in
+      const m = (a[0] + a[1]) / 2, hw = Math.min(0.75, (a[1] - a[0]) / 2 - 0.12);
+      grounded(m - hw, m + hw, 0.34, high + 0.55, stone);
+    }
+    if (two && !P.frame && r() < 0.6) wallBox(g, w, 0, w.L, 0, Math.min(0.55, yard - 0.3), floorY(p, 1) - 0.3, floorY(p, 1) - 0.08, paint(P.trim, { layer: Layer.Render }));
+    const b = clear.find(q => q !== a && q[1] - q[0] > 1.0);
+    if (b && two && !c.env.mobile && r() < 0.6) {
+      // upright fins between two windows
+      const n = Math.min(6, Math.floor((b[1] - b[0] - 0.2) / 0.24)), m = (b[0] + b[1]) / 2, fin = paint(P.accent, { layer: Layer.Planks }), y0 = floorY(p, 1) + 0.1, y1 = p.top - 0.15;
+      for (let i = 0; i < n; i++) wallBox(g, w, m + (i - (n - 1) / 2) * 0.24 - 0.035, m + (i - (n - 1) / 2) * 0.24 + 0.035, 0, 0.17, y0, y1, fin, false);
+    }
+    return;
+  }
+  const trim = paint(P.trim, { layer: Layer.Marble }), kind = r();
+  if (two && kind > 0.2) band(g, p.ring, floorY(p, 1) - 0.34, floorY(p, 1) - 0.12, 0.09, trim, false);
+  if (c.env.mobile) return;
+  if (kind < 0.45) {
+    // pilasters at the ends and between the windows, up to the cornice
+    for (const [a, b] of free) {
+      if (b - a < 0.5 || (b > du - 1.0 && a < du + 1.0)) continue;
+      const u = a < 0.05 ? 0.2 : b > w.L - 0.05 ? w.L - 0.2 : (a + b) / 2, hw = 0.2;
+      grounded(u - hw, u + hw, 0.12, high - 0.34, trim);
+      wallBox(g, w, u - hw - 0.06, u + hw + 0.06, 0, 0.18, high - 0.56, high - 0.36, trim);
+    }
+  }
+  if (kind > 0.45 && two && !SPECS[up.spec]!.arch) {
+    // a hood over each window upstairs, a sill under it
+    for (const o of openingsOf(up, 1, p.sh)) {
+      const y = floorY(p, 1);
+      wallBox(g, w, o.u0 - 0.2, o.u1 + 0.2, 0, 0.2, y + o.y1 + 0.13, y + o.y1 + 0.25, trim);
+      if (!o.balcony) wallBox(g, w, o.u0 - 0.14, o.u1 + 0.14, 0, 0.14, y + o.y0 - 0.2, y + o.y0 - 0.1, trim, false);
     }
   }
 }
@@ -613,6 +668,7 @@ function villa(c: Ctx, p: Plan): void {
   coping(g, p.ring, p.top + p.para + (P.cornice ? 0.05 : 0), trim, 0.26);
   if (p.ann) coping(g, p.ann.ring, p.ann.top + p.para, trim, 0.22);
   houseFront(c, p, r);
+  massing(c, p, rng(p.b.seed * 1540483477 + 13));
   drawBalconies(c, p);
   // tanks, dishes and condensers on the roof (the lower one, clear of the top storey)
   const yaw = rectYaw(minRect(p.ring)), y = p.top;
@@ -787,7 +843,12 @@ function block(c: Ctx, p: Plan): void {
   if (p.shops.length) shopFronts(c, p);
   if (kind === "workshop" && p.low[p.front]!.n) {
     const w = onWall(p.ring, p.front), wb = p.low[p.front]!;
-    for (let i = 0; i < wb.n; i++) { const q = bayAt(wb.L, wb.n, wb.spec, i); wallBox(g, w, q.c - q.w / 2 + 0.2, q.c + q.w / 2 - 0.2, 0, 0.14, p.f0 + 4.45, p.f0 + 5.3, paint(pick(r, ["#e3b61f", "#d2372f", "#2f6fb5", "#3f9a52", "#e57b24", "#f1ece0"]), { glow: 0.35 })); }
+    const from = Math.floor(r() * TRADES.length), by = 1 + 2 * Math.floor(r() * 4);
+    for (let i = 0; i < wb.n; i++) {
+      const q = bayAt(wb.L, wb.n, wb.spec, i), y = p.f0 + 4.45, hw = Math.min(q.w - 0.4, 5) / 2, A = w.at(q.c - hw, 0.152), B = w.at(q.c + hw, 0.152);
+      if (lod === 0) wallBox(g, w, q.c - hw, q.c + hw, 0, 0.14, y, y + 0.88, paint("#3a3d42"));
+      g.signFace(A[0], A[1], B[0], B[1], y + 0.03, y + 0.85, TRADE_CELL + (from + i * by) % TRADES.length, 0.35);
+    }
   }
   if (p.lot && (b.flags & 32 || p.kind === "coop")) lotWalls(c, p, kind === "coop" ? { h: 0.9, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: null, pillars: false } : { h: low ? 2.4 : 2.2, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: p.look.gate, pillars: false });
   if (lod !== 0) return;

@@ -127,8 +127,8 @@ const put = (l: Layer, grain: number, fine: number, draw: (g: G, S: number) => v
 const flat = (v: number) => (g: G, S: number): void => { g.fillStyle = grey(v); g.fillRect(0, 0, S, S); };
 
 put(Layer.Plain, 0.02, 0.01, flat(0.86));
-put(Layer.Render, 0.05, 0.05, flat(0.86));
-put(Layer.Stucco, 0.03, 0.035, flat(0.86));
+put(Layer.Render, 0.016, 0.06, flat(0.86));
+put(Layer.Stucco, 0.012, 0.035, flat(0.86));
 put(Layer.Blocks, 0.07, 0.07, (g, S) => pieces(g, S, 4, 4, S / 110, r => grey(0.8 + r() * 0.12), grey(0.62), 0.5, 3, S / 300));
 put(Layer.Panels, 0.05, 0.03, (g, S) => pieces(g, S, 2, 4, S / 170, r => grey(0.83 + r() * 0.07), grey(0.55), 0, 5, S / 400));
 put(Layer.Split, 0.16, 0.2, (g, S) => {

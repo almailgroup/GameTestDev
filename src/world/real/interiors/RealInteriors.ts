@@ -116,6 +116,8 @@ export class RealInteriors {
   private readonly todo: { what: string; key: string; run: () => void }[] = [];
   private readonly light: THREE.PointLight | null;
   private wait = 0;
+  /** how long it's held you, s */
+  private held = 0;
   private door: Door | null = null;
   private lift: Lift | null = null;
   /** buildings asked to open by somebody else (a door's `open`), and until when */
@@ -189,20 +191,41 @@ export class RealInteriors {
     return true;
   }
 
+  private readonly stood: V3 = { x: 0, y: 0, z: 0 };
+  private jammed = -1;
+  /**
+   * Indoors, are you in a wall (a door shut on you, a room built round you)? `solid` says whether there's anything at
+   * a point. After a second of it: the last spot you stood clear, to be put back at; else null.
+   */
+  stuck(dt: number, at: V3, solid: (x: number, y: number, z: number) => boolean): V3 | null {
+    if (!this.inside) { this.jammed = -1; return null; }
+    if (!solid(at.x, at.y + 1.1, at.z)) { this.stood.x = at.x; this.stood.y = at.y; this.stood.z = at.z; this.jammed = 0; return null; }
+    if (this.jammed < 0) return null;
+    this.jammed += dt;
+    return this.jammed > 1 ? this.stood : null;
+  }
+
   /** the room the player's in */
   private where(at: V3, free: boolean): void {
-    this.inside = null; this.waiting = false;
-    if (!free) return;
+    this.inside = null;
+    if (!free) { this.waiting = false; return; }
     for (const p of this.opens.values()) {
       if (!p.shown || Math.hypot(at.x - p.x, at.z - p.z) > p.r + 1) continue;
       const room = this.roomIn(p, at.x, at.y, at.z);
-      if (room) { this.inside = { room, kind: p.kind, key: p.key }; return; }
+      if (room) { this.inside = { room, kind: p.kind, key: p.key }; this.waiting = false; return; }
       if (p.lift?.holds(at)) { this.inside = { room: p.lift.room, kind: p.kind, key: p.key }; return; }
     }
   }
+  /** (in a doorway, in the thickness of the wall, you're in the room nearest) */
   private roomIn(p: Open, x: number, y: number, z: number): BuiltRoom | null {
-    for (const e of p.storeys.values()) for (const r of e.built.rooms) if (y > r.y0 - 0.5 && y < r.y1 + 0.1 && inRing(x, z, r.ring)) return r;
-    return null;
+    let best: BuiltRoom | null = null, d = 0.34;
+    for (const e of p.storeys.values()) for (const r of e.built.rooms) {
+      if (y < r.y0 - 0.5 || y > r.y1 + 0.1) continue;
+      if (inRing(x, z, r.ring)) return r;
+      const q = toRing(x, z, r.ring);
+      if (q < d) { d = q; best = r; }
+    }
+    return best;
   }
 
   // ---- which buildings, which storeys ----------------------------------------------------------------------
@@ -237,8 +260,8 @@ export class RealInteriors {
       const f = found.find(q => q.key === p.key);
       if (!here.has(p.key)) { this.shutDown(p, false); continue; }
       if (p.key === mine) continue;
-      // (come along a parade of shops, past the ones opened: opened again for these)
-      if (f && p.focus >= 0 && f.bay >= 0 && Math.abs(f.bay - p.focus) >= PARADE - 1 && p.shown) { this.shutDown(p, true); continue; }
+      // (come along a parade of shops, past the ones opened: opened again for these; never with you anywhere in it)
+      if (f && at.y < p.y + 1.5 && !this.inOutline(p, at) && p.focus >= 0 && f.bay >= 0 && Math.abs(f.bay - p.focus) >= PARADE - 1 && p.shown) { this.shutDown(p, true); continue; }
       if (!f || f.d > this.far || (!keep.has(p.key) && f.d > this.near * 0.6)) this.shutDown(p, true);
     }
     if (free) for (const f of found) {
@@ -248,6 +271,7 @@ export class RealInteriors {
       break; // (one a look: a fifth of a second apart)
     }
     // the storeys wanted
+    let hold = false;
     for (const p of this.opens.values()) {
       if (!p.shell) continue;
       const want = new Set<number>(), F = p.shell.floors, up = this.storeyOf(p, at.y), close = Math.hypot(at.x - p.x, at.z - p.z) < p.r + 2.5;
@@ -263,11 +287,14 @@ export class RealInteriors {
       if (ask.length) this.ask(p, ask, false);
       // (one left behind is kept a while on a desktop: only the furthest go)
       if (p.shown) for (const [s] of p.storeys) if (!want.has(s) && Math.abs(s - up) > (this.o.mobile ? 0 : 1)) this.dropStorey(p, s);
-      if (this.inside === null && close && free) { const s = up; if (at.y > F[0]! - 0.6 && at.y < F[F.length - 1]! && !p.storeys.has(s) && this.inOutline(p, at)) this.waiting = true; }
+      if (this.inside === null && close && free) { const s = up; if (at.y > F[0]! - 0.6 && at.y < F[F.length - 1]! && !p.storeys.has(s) && this.inOutline(p, at)) hold = true; }
     }
+    // (never for long: whatever happens, you can move again)
+    this.held = hold ? this.held + 0.2 : 0;
+    this.waiting = hold && this.held < 3;
   }
   private inOutline(p: Open, at: V3): boolean {
-    for (const e of p.storeys.values()) for (const r of e.built.rooms) if (inRing(at.x, at.z, r.ring)) return true;
+    for (const e of p.storeys.values()) for (const r of e.built.rooms) if (inRing(at.x, at.z, r.ring) || toRing(at.x, at.z, r.ring) < 0.4) return true;
     return false;
   }
   /** which storey a height is on */
@@ -493,6 +520,15 @@ function inRing(x: number, z: number, r: Float32Array): boolean {
   let c = false;
   for (let k = 0, n = r.length, m = n - 2; k < n; m = k, k += 2) if ((r[k + 1]! > z) !== (r[m + 1]! > z) && x < r[k]! + ((z - r[k + 1]!) * (r[m]! - r[k]!)) / (r[m + 1]! - r[k + 1]!)) c = !c;
   return c;
+}
+/** how far (x, z) is from an outline */
+function toRing(x: number, z: number, r: Float32Array): number {
+  let best = Infinity;
+  for (let k = 0, n = r.length, m = n - 2; k < n; m = k, k += 2) {
+    const ax = r[m]!, az = r[m + 1]!, dx = r[k]! - ax, dz = r[k + 1]! - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return best;
 }
 export { DOOR_NAMES };
 export type { BuiltDoor, LeafKind };

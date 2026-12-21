@@ -49,8 +49,15 @@ export const NAMES: readonly { ar: string; en: string }[] = [
   { ar: "عمارة الندى", en: "Al Nada Building" }, { ar: "برج المها", en: "Al Maha Residence" }, { ar: "عمارة الصفاة", en: "Al Safat Building" }, { ar: "سكن الريان", en: "Al Rayyan Flats" },
   { ar: "عمارة البدر", en: "Al Bader Building" }, { ar: "مجمع الهدى", en: "Al Huda Complex" }, { ar: "عمارة لؤلؤة", en: "Lulua House" }, { ar: "سكن المرجان", en: "Marjan Residence" },
 ];
-/** the first cell of the buildings' names */
+/** what a workshop's bays say over their shutters */
+export const TRADES: readonly { ar: string; en: string; bg: string; fg: string }[] = [
+  { ar: "كراج الطريق", en: "Al Tareeq Garage", bg: "#e3b61f", fg: "#1b1b1b" }, { ar: "تبديل زيوت", en: "Oil Change", bg: "#d2372f", fg: "#ffffff" }, { ar: "إطارات وبطاريات", en: "Tyres & Batteries", bg: "#2f6fb5", fg: "#ffffff" },
+  { ar: "سمكرة وصبغ", en: "Bodywork & Paint", bg: "#3f9a52", fg: "#ffffff" }, { ar: "كهرباء سيارات", en: "Auto Electric", bg: "#e57b24", fg: "#ffffff" }, { ar: "ميزان وفحص", en: "Alignment & Check", bg: "#f1ece0", fg: "#a8231c" },
+  { ar: "قطع غيار", en: "Spare Parts", bg: "#23282e", fg: "#f0c33c" }, { ar: "حدادة ولحام", en: "Welding Works", bg: "#5a6470", fg: "#ffffff" },
+];
+/** the first cell of the buildings' names, and of the workshops' */
 export const NAME_CELL = SIGNS.length;
+export const TRADE_CELL = NAME_CELL + NAMES.length;
 
 const BY = new Map<ShopType, number[]>();
 SIGNS.forEach((s, k) => (BY.get(s.type) ?? BY.set(s.type, []).get(s.type)!).push(k));
@@ -103,6 +110,7 @@ export function signTexture(phone = false): THREE.Texture {
   };
   SIGNS.forEach((s, k) => one(k, s));
   NAMES.forEach((s, k) => one(NAME_CELL + k, { ...s, bg: ["#2c2a27", "#e9e2d2"][k % 2]!, fg: ["#d9b873", "#3a2f22"][k % 2]! }));
+  TRADES.forEach((s, k) => one(TRADE_CELL + k, s));
   tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
