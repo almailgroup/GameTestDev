@@ -77,4 +77,6 @@ export const EXTRA_SITE_DEFS: SiteDef[] = [
   { id: "sabah-reserve", name: "Sabah Al-Ahmad Natural Reserve", lat: 29.52466, lon: 47.81871, rot: -144, height: 9, build: "sabahReserve", scale: 1, foot: [70, 44], spot: [0, 40], kind: "park" },
   // the overlook on Mutla Ridge, by its observation tower (OSM node 2576921202), over the bay and Jahra
   { id: "mutla", name: "Mutla Ridge overlook", lat: 29.41677, lon: 47.68807, rot: 45, height: 18, build: "mutla", scale: 1, foot: [40, 30], spot: [0, -26], low: true, kind: "desert" },
+  // the causeway's navigation span, on the pylon OSM marks between the carriageways (causeway.ts); u runs over the main span, south-west
+  { id: "causeway", name: "Sheikh Jaber Causeway", lat: 29.4341441, lon: 47.9638029, rot: -128.41, height: 150, build: "causewaySpan", scale: 1, foot: [290, 44, 55, 0], overlay: true, listed: false, kind: "landmark" },
 ];

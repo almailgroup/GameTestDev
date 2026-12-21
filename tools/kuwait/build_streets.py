@@ -771,6 +771,35 @@ MIN_ROAD = 1.2        # m: no road lower than this above the sea (a causeway on 
 STEEPER = [0.09, 0.12, 0.15]   # the ramps allowed where GRADE can't clear a crossing, in turn
 STEEP_REACH = 250.0   # m: how far round such a crossing
 
+# a cable-stayed navigation span lifts its deck over the shipping channel (the OSM ways are tagged as
+# one flat bridge): the deck's road surface at s m along the causeway from the pylon is at least
+#   deck - drop(x), x = how far s is beyond the crest; drop: a vertical curve `curve` m long, then `grade`
+# (src/world/real/causeway.ts has the same numbers, and the pylon, stays and piers: change both together)
+NAV_SPANS = [
+    {"name": "Sheikh Jaber Al-Ahmad Al-Sabah Causeway", "ways": (687403816, 687403818),
+     "lat": 29.4341441, "lon": 47.9638029, "dir": (-0.6212, 0.7837),
+     "deck": 30.0, "crest": (-20.0, 190.0), "curve": 300.0, "grade": 0.04},
+]
+
+
+def nav_span_floors(net):
+    """{vertex: the least road height} along the navigation spans' ways"""
+    out = {}
+    for sp in NAV_SPANS:
+        px, pz = world(sp["lon"], sp["lat"])
+        ux, uz = sp["dir"]
+        for w in net.ways:
+            if w["way"] not in sp["ways"]:
+                continue
+            for v in w["v"]:
+                s = (net.vx[v] / Q - px) * ux + (net.vz[v] / Q - pz) * uz
+                x = max(0.0, sp["crest"][0] - s, s - sp["crest"][1])
+                L, g = sp["curve"], sp["grade"]
+                h = sp["deck"] - (g * x * x / (2 * L) if x < L else g * L / 2 + g * (x - L))
+                if h > 0:
+                    out[v] = max(out.get(v, -1e9), h)
+    return out
+
 
 class Graph:
     """the ways' edges as adjacency lists (for spreading the ramps along the roads)"""
@@ -948,7 +977,7 @@ def lay_heights(net, T, pairs, stats, extra=None):
             elif s == -1:
                 for v in (w["v"][k], w["v"][k + 1]):
                     ceils[v] = min(ceils.get(v, 1e9), base[v] + DECK * min(-1, L))
-    for v, h in (extra or {}).items():
+    for v, h in list((extra or {}).items()) + list(nav_span_floors(net).items()):
         floors[v] = max(floors.get(v, -1e9), h)
     graph = Graph(net)
     rec = {"crossings": len(pairs)}
