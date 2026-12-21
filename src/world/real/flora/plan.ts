@@ -17,7 +17,7 @@
  * - the cover's trees and green where it has them (Gulf Road's parks, the green belts): trees and bushes;
  * - the open desert, by its kind: dry arfaj scrub and grass tufts, thicker in some stretches than others,
  *   rocks where it's gravelly; scrub in the cover's scrubland, a tamarisk now and then;
- * - bus shelters at the mapped bus stops, dumpsters on the kerbs by the junctions, plastic chairs outside
+ * - bus shelters at the mapped bus stops (and every 450 m or so along the town's main roads where none's mapped), dumpsters on the kerbs by the junctions, plastic chairs outside
  *   the diwaniyas and some shop fronts, tyres and gas cylinders outside the workshops, cones and jersey
  *   barriers round building sites and road works, beach umbrellas on the beaches, fishing boats moored
  *   off the shore by town.
@@ -804,6 +804,20 @@ function furniture(P: Planter): void {
     const px = rx - dz * side * off, pz = rz + dx * side * off;
     // (its front, +z, to the road)
     P.put("bus-shelter", px, pz, { yaw: facing(dz * side, -dx * side), r: 1.5, on: "kerb" });
+  }
+  // (and along the town's main roads where none's mapped: a shelter each side every 450 m or so, as the buses stop)
+  const mapped = t.points.filter(q => q.kind === "bus_stop");
+  for (const rd of P.rds) {
+    if (!rd.urban || (rd.r.cls !== "primary" && rd.r.cls !== "secondary") || rd.r.bridge || rd.r.tunnel || rd.L < 260) continue;
+    const r = rnd(rd.r.way * 7 + 3);
+    for (let s0 = 120 + r() * 200; s0 < rd.L - 80; s0 += 420 + r() * 80) for (const side of rd.r.oneWay ? [1] : [1, -1]) {
+      const s = side === 1 ? s0 : Math.min(rd.L - 60, s0 + 50);
+      if (s < 60) continue;
+      const [rx, rz, dx, dz] = at(rd.pts, rd.len, s), wx = rx + P.ox, wz = rz + P.oz;
+      if (mapped.some(q => Math.hypot(q.x - wx, q.z - wz) < 300)) continue;
+      const off = rd.h + KERB_W + Math.min(rd.st.side, 2.5) * 0.5 + 0.7;
+      P.put("bus-shelter", rx - dz * side * off, rz + dx * side * off, { yaw: facing(dz * side, -dx * side), r: 1.5, on: "kerb" });
+    }
   }
   // dumpsters: by the junctions of the residential streets, on the pavement
   const ends = new Map<number, { rd: Rd; end: 0 | 1 }[]>();
