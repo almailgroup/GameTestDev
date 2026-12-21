@@ -119,8 +119,9 @@ new ResizeObserver(fit).observe(stage);
 async function start(): Promise<void> {
   // (the screen's refresh, timed over a few blank frames while nothing else runs: 120 on a fast phone)
   scaler.target = await measureRefresh();
-  // real-size Kuwait, streamed (?world=real): its own world, built round the same sky and renderer
-  if (new URLSearchParams(location.search).get("world") === "real") {
+  // real-size Kuwait, streamed: what opens by default, built round the same sky and renderer.
+  // The older quarter-size map is still there with ?world=small.
+  if (new URLSearchParams(location.search).get("world") !== "small") {
     const { startReal } = await import("./world/real/game");
     return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler });
   }

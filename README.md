@@ -268,7 +268,8 @@ npm install
 npm run dev
 ```
 
-Then open <http://localhost:5181>.
+Then open <http://localhost:5181>. That's Kuwait at its real size (1:1), streamed round you
+(`src/world/real/`). The older quarter-size map is still there at <http://localhost:5181/?world=small>.
 
 | Command | What it does |
 | --- | --- |

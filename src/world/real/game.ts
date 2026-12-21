@@ -1,5 +1,5 @@
 /**
- * Real-size Kuwait, as a game (`?world=real`; `&fixture=1` for the made-up tiles): the streamed world
+ * Real-size Kuwait, as a game (what the game opens; `?fixture=1` for the made-up tiles, `?world=small` for the older quarter-size map): the streamed world
  * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the readout, the
  * phone, the soundscape, the mini map and hover mode (O); the city's life (life/RealLife.ts); the
  * landmarks and sites at their real places (sites.ts, RealSites.ts), the map screen (Tab) with its
