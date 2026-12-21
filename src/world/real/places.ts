@@ -137,22 +137,24 @@ const ss = (a: number, b: number, t: number) => { const k = Math.min(1, Math.max
 /**
  * How far off a tier's names show in hover mode, m along the ground, at a height over the ground
  * (`alt`, m): the cities from anywhere, the towns and the suburbs further the higher you are, the
- * areas and the landmarks only lower down, the governorates only from high up. 0: not at this height.
+ * areas and the landmarks only lower down, the governorates only from high up; a landmark the
+ * further the taller it stands (`height`, m: the skyline's towers from across the city). 0: not at
+ * this height.
  */
-export function flyReach(tier: Tier, alt: number): number {
+export function flyReach(tier: Tier, alt: number, height = 0): number {
   switch (tier) {
     case 0: return alt < 700 ? 0 : 90000;
     case 1: return 70000;
     case 2: return 5000 + alt * 12;
     case 3: return 2600 + alt * 4.5;
     case 4: return alt > 900 ? 0 : 1300 + alt * 2.2;
-    case 5: return alt > 1300 ? 0 : 1100 + alt * 2.4;
+    case 5: return alt > 1300 ? 0 : 1100 + alt * 2.4 + Math.max(0, height) * 9;
   }
 }
 
 /** how much of a name shows in hover mode (0 to 1): faded towards the edge of its reach and its height's limits */
-export function flyAlpha(tier: Tier, dist: number, alt: number): number {
-  const r = flyReach(tier, alt);
+export function flyAlpha(tier: Tier, dist: number, alt: number, height = 0): number {
+  const r = flyReach(tier, alt, height);
   if (r <= 0) return 0;
   let a = 1 - ss(r * 0.72, r, dist);
   if (tier === 0) a *= ss(700, 1100, alt);

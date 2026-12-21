@@ -12,7 +12,8 @@ import { declutter, flyAlpha, type LabelBox, type PlaceName, type Tier } from ".
  * the towns further the higher you are, the suburbs and landmarks lower down, faded towards the
  * edge of their reach; then, most important first, a name only where it overlaps none already
  * shown. A name that's showing keeps its place before one that isn't, so they don't flicker as you
- * fly, and each fades in and out. Nothing behind the camera; at most `max` at once (fewer on a phone).
+ * fly, and each fades in and out. Nothing behind the camera, nothing cut off at the screen's edge;
+ * at most `max` at once (fewer on a phone).
  */
 
 /** each tier's text: the English and the Arabic sizes, px, and how far over the ground it floats, m */
@@ -111,7 +112,7 @@ export class FlyLabels {
     for (const it of this.items) {
       it.inFront = false;
       const d = Math.hypot(it.p.x - cx, it.p.z - cz);
-      const want = flyAlpha(it.p.tier, d, alt);
+      const want = flyAlpha(it.p.tier, d, alt, it.p.height);
       if (want <= 0.02 && it.alpha <= 0.01) continue;
       const v = this.v.copy(it.at).applyMatrix4(view);
       if (v.z > -1) continue;
@@ -119,7 +120,9 @@ export class FlyLabels {
       const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
       if (sx < -it.w || sx > W + it.w || sy < -it.h || sy > H + it.h) continue;
       it.sx = sx; it.sy = sy; it.inFront = true;
-      if (want > 0.02) cands.push({ it, want, d });
+      // (only a name wholly on the screen comes in: one going off the edge fades where it is, not cut in half)
+      const x0 = it.p.dot ? sx - 7 * this.scale : sx - it.w / 2;
+      if (want > 0.02 && x0 >= 2 && x0 + it.w <= W - 2 && sy - it.h / 2 >= 2 && sy + it.h / 2 <= H - 2) cands.push({ it, want, d });
     }
     // most important first; of a tier, the ones showing before the ones that aren't (no flicker), then the nearer
     cands.sort((a, b) => a.it.p.tier - b.it.p.tier || Number(b.it.alpha > 0.35) - Number(a.it.alpha > 0.35) || a.d - b.d);

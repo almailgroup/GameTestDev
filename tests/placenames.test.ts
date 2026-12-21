@@ -95,6 +95,9 @@ describe("when they show", () => {
     expect(flyAlpha(0, 10000, 2500)).toBe(1);
     expect(flyAlpha(4, 800, 1200)).toBe(0);
     expect(flyAlpha(5, 900, 200)).toBe(1);
+    // (a tower of the skyline from across the city; a two-storey museum only close)
+    expect(flyAlpha(5, 4000, 500, 413)).toBe(1);
+    expect(flyAlpha(5, 4000, 500, 8)).toBe(0);
     // the higher, the further the towns
     expect(flyReach(2, 2500)).toBeGreaterThan(flyReach(2, 500));
     // fading out towards the edge of the reach, never back in
