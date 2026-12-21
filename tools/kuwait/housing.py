@@ -58,7 +58,7 @@ GHS_URL = ("https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL/GHS_BUILT_H_GL
            "GHS_BUILT_H_ANBH_E2018_GLOBE_R2023A_54009_100_V1_0_R6_C23.zip")
 
 CH, MG, RG = 6000.0, 600.0, 2.0   # the street blocks' chunks: side, margin, pixel (m)
-STEP = 4                          # the kept grid: every STEP-th pixel (8 m)
+STEP = 5                          # the kept grid: every STEP-th pixel (10 m)
 OPEN = 1.5e8                      # m2: a district bigger than this with no blocks is open country, whatever it's tagged
 BIG = 90000.0                     # m2: ground with no streets in it bigger than this is cut into cells
 CELL = 150.0                      # m: ... this size
@@ -298,7 +298,7 @@ G = {}   # what the workers read
 
 def _chunk(ck):
     """one chunk of the country: its street blocks. Returns (chunk, keys, grid, points' index, points'
-    cell): grid is each STEP-th pixel's cell (the chunk alone, no margin), an index into keys, -1 a street;
+    cell): grid is each STEP-th pixel's cell (the chunk alone, no margin), an index into keys, -1 a wide road;
     a key is (kind, x, z, suburb, block, ...), the same whichever chunk sees it"""
     from build_buildings import label_runs
     x0, z0 = ck[0] * CH - MG, ck[1] * CH - MG
@@ -333,7 +333,7 @@ def _chunk(ck):
     S, B = paint(G["subs"]), paint(G["blks"])
 
     def keys_at(u, v):
-        """the cells of pixels (u, v): (m, 6) ints"""
+        """the cells of pixels (u, v): (m, 6) ints; on a street, the nearest one's within 14 m"""
         L = lab[v, u]
         for du, dv in ((2, 0), (-2, 0), (0, 2), (0, -2), (4, 0), (-4, 0), (0, 4), (0, -4), (7, 7), (-7, 7), (7, -7), (-7, -7)):
             z = L == 0
@@ -349,15 +349,14 @@ def _chunk(ck):
         k[:, 2] = np.where(lo, np.floor(wz / CELL), np.round(z0 + fz * RG))
         k[:, 3], k[:, 4] = S[v, u], B[v, u]
         # (a loose cell keeps the two sides of a street that ends in the open apart no better than CELL does)
-        return k
+        return k, L == 0
     a, b = int(MG / RG), int((MG + CH) / RG)
     g = np.arange(a + STEP // 2, b, STEP)
     U, V = np.meshgrid(g, g)
-    kg = keys_at(U.ravel(), V.ravel())
-    street = lab[V.ravel(), U.ravel()] == 0
+    kg, street = keys_at(U.ravel(), V.ravel())
     pi = G["pts_by_chunk"].get(ck, np.zeros(0, np.int64))
     P = G["pts"][pi]
-    kp = keys_at(((P[:, 0] - x0) / RG).astype(int), ((P[:, 1] - z0) / RG).astype(int)) if len(pi) else np.zeros((0, 6), np.int64)
+    kp = keys_at(((P[:, 0] - x0) / RG).astype(int), ((P[:, 1] - z0) / RG).astype(int))[0] if len(pi) else np.zeros((0, 6), np.int64)
     uniq, inv = np.unique(np.concatenate([kg, kp]), axis=0, return_inverse=True)
     inv = inv.ravel().astype(np.int32)
     grid = inv[:len(kg)].copy()
@@ -634,6 +633,7 @@ def decide(outlines, SB):
                  tagged=bool(raw[k] == "apartments" and tagged[c] and not flats[c]))
     out.names = [x["name"] for x in subs]
     out.storeys = {x["name"]: tuple(r["storeys"]) for x, r in zip(subs, rec) if r.get("storeys")}
+    out.plot = {x["name"]: r["plot"] for x, r in zip(subs, rec) if r.get("plot")}
     out.use = {x["name"]: v for x, v in zip(subs, use)}
     out.cells = {"n": n, "h": h, "med": med, "score": sc, "x": cx, "z": cz, "sub": csub, "blk": cblk, "zone": zone}
     out.subs, out.blks = subs, blks
@@ -670,12 +670,13 @@ def _neighbours(cx, cz, blk, n, sc):
 
 def storeys(sub, h, area_, med, rnd, table):
     """how many storeys a block of flats has: its suburb's range, higher the higher its street block is in
-    the raster, the bigger the outline beside its neighbours, and by chance"""
+    the raster, the bigger the outline beside its neighbours, and by chance; where the range is a wide one
+    (Mahboula's, the seafronts'), most of them near its foot and a few towers"""
     lo, hi = table.get(sub) or (5, 9)
     a = min(1.0, max(0.0, (h - 15.0) / 17.0)) if h > 0 else 0.4
     b = min(1.0, max(0.0, 0.5 + 0.6 * math.log(max(60.0, area_) / max(120.0, med))))
     q = 0.4 * a + 0.25 * b + 0.35 * rnd()
-    return int(round(lo + (hi - lo) * q ** 1.25))
+    return int(round(lo + (hi - lo) * q ** (1.25 + 0.1 * max(0, hi - lo - 9))))
 
 
 if __name__ == "__main__":

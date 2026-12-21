@@ -1,5 +1,5 @@
 {
- "about": "Where in Kuwait blocks of flats may stand, and what else a suburb is, with the sources: read by tools/kuwait/housing.py, which decides street block by street block with the building heights of GHS-BUILT-H. Facts looked up and written down by hand; no source's text or tables are copied. Each source's 'says' is only what it says; what is concluded from it is in the suburb's note. 'read' is how it was read: the page itself, or a search engine's extract of it where the page refuses robots or is gone. A suburb is named as OpenStreetMap's admin_level 6 relation is (name:en, osm-blocks.json.gz); one not listed here is private housing: villas. flats: true, it has investment land; \"tagged\", its few flats are the ones tagged in OpenStreetMap. private_land: false, the price tables have investment land there and no private (some villas there may be all the same). flats_blocks: all the blocks of flats it has, by the sources; villa_blocks: blocks the sources name as villas. storeys: the least and the most its blocks of flats have. use: what a suburb is that isn't homes.",
+ "about": "Where in Kuwait blocks of flats may stand, and what else a suburb is, with the sources: read by tools/kuwait/housing.py, which decides street block by street block with the building heights of GHS-BUILT-H. Facts looked up and written down by hand; no source's text or tables are copied. Each source's 'says' is only what it says; what is concluded from it is in the suburb's note. 'read' is how it was read: the page itself, or a search engine's extract of it where the page refuses robots or is gone. A suburb is named as OpenStreetMap's admin_level 6 relation is (name:en, osm-blocks.json.gz); one not listed here is private housing: villas. flats: true, it has investment land; \"tagged\", its few flats are the ones tagged in OpenStreetMap. private_land: false, the price tables have investment land there and no private (some villas there may be all the same). flats_blocks: all the blocks of flats it has, by the sources; villa_blocks: blocks the sources name as villas. plot: its smallest investment plot for sale, m2. storeys: the least and the most its blocks of flats have. use: what a suburb is that isn't homes.",
  "sources": {
   "kfh-2024q4": {
    "title": "Kuwait Finance House, Local Real Estate Report Q4 2024 (Arabic): tables 2 to 7 and charts 15 to 25 (prices of private housing land, by suburb), 8 to 13 (of investment land, by suburb and street) and 30 (rents of investment housing, by suburb)",
@@ -125,7 +125,8 @@
    "sources": [
     "kfh-2024q4"
    ],
-   "private_land": false
+   "private_land": false,
+   "plot": 750
   },
   {
    "name": "Salmiya",
@@ -137,7 +138,8 @@
    "sources": [
     "kfh-2024q4"
    ],
-   "private_land": false
+   "private_land": false,
+   "plot": 750
   },
   {
    "name": "Shaab",
@@ -154,7 +156,8 @@
    "note": "Al-Shaab Al-Bahri, the seafront's block; the others are villas",
    "flats_blocks": [
     8
-   ]
+   ],
+   "plot": 750
   },
   {
    "name": "Jabriya",
@@ -171,7 +174,8 @@
     "kfh-2024q4",
     "wikipedia-jabriya"
    ],
-   "note": "the investment blocks are 1 (A, B) and 3 (A, B): the streets the price tables name for Jabriya's investment land (the Fourth Ring Road, Al-Maghreb, Ibrahim Hussain Marafi Street) are those two's, and they alone are 24 m high in GHS-BUILT-H, the other blocks 13"
+   "note": "the investment blocks are 1 (A, B) and 3 (A, B): the streets the price tables name for Jabriya's investment land (the Fourth Ring Road, Al-Maghreb, Ibrahim Hussain Marafi Street) are those two's, and they alone are 24 m high in GHS-BUILT-H, the other blocks 13",
+   "plot": 750
   },
   {
    "name": "Bnaid Al Qar",
@@ -183,7 +187,8 @@
    "sources": [
     "kfh-2024q4"
    ],
-   "private_land": false
+   "private_land": false,
+   "plot": 500
   },
   {
    "name": "Farwaniya",
@@ -195,7 +200,8 @@
    "sources": [
     "kfh-2024q4",
     "alrai-farwaniya-66"
-   ]
+   ],
+   "plot": 500
   },
   {
    "name": "Khaitan",
@@ -214,7 +220,8 @@
     "aljarida-khaitan-5",
     "wikipedia-khaitan",
     "alrai-farwaniya-66"
-   ]
+   ],
+   "plot": 600
   },
   {
    "name": "Jaleeb Al Shoyoukh",
@@ -227,7 +234,8 @@
     "kfh-2024q4",
     "zawya-jleeb"
    ],
-   "note": "blocks of flats stand in private blocks here all the same (Abbasiya, Hasawi): the heights show which"
+   "note": "blocks of flats stand in private blocks here all the same (Abbasiya, Hasawi): the heights show which",
+   "plot": 500
   },
   {
    "name": "Riggai",
@@ -239,7 +247,8 @@
    "sources": [
     "kfh-2024q4"
    ],
-   "private_land": false
+   "private_land": false,
+   "plot": 750
   },
   {
    "name": "Al-Fintas",
@@ -250,7 +259,8 @@
    ],
    "sources": [
     "kfh-2024q4"
-   ]
+   ],
+   "plot": 750
   },
   {
    "name": "Mahboula",
@@ -262,7 +272,8 @@
    "sources": [
     "kfh-2024q4"
    ],
-   "private_land": false
+   "private_land": false,
+   "plot": 500
   },
   {
    "name": "Abu Halifa",
@@ -274,7 +285,8 @@
    "sources": [
     "kfh-2024q4"
    ],
-   "private_land": false
+   "private_land": false,
+   "plot": 500
   },
   {
    "name": "Mangaf",
@@ -285,7 +297,8 @@
    ],
    "sources": [
     "kfh-2024q4"
-   ]
+   ],
+   "plot": 500
   },
   {
    "name": "Fahaheel",
@@ -296,7 +309,8 @@
    ],
    "sources": [
     "kfh-2024q4"
-   ]
+   ],
+   "plot": 500
   },
   {
    "name": "Sabah Al Salem",
@@ -314,7 +328,8 @@
     "kfh-2024q4",
     "mourjan-sabah-al-salem"
    ],
-   "note": "these three blocks hardly have an outline in OpenStreetMap: their flats are generated"
+   "note": "these three blocks hardly have an outline in OpenStreetMap: their flats are generated",
+   "plot": 500
   },
   {
    "name": "Jahra",

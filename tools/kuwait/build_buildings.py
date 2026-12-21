@@ -79,7 +79,7 @@ What's in a tile:
 ODbL: the tiles are a database derived from OpenStreetMap, © OpenStreetMap contributors, under the
 Open Database License 1.0; the game must credit "© OpenStreetMap contributors".
 """
-import gzip, json, math, os, struct, sys, time, zlib, hashlib
+import gc, gzip, json, math, os, struct, sys, time, zlib, hashlib
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 import numpy as np
@@ -127,7 +127,7 @@ JOBS = 2            # processes at once (--jobs N: 4 on a machine with nothing e
 # zones: lot frontage (min, max), depth (min, max), m
 LOTS = {
     "villa": ((20.0, 25.0), (22.0, 35.0)),
-    "apartment": ((18.0, 28.0), (20.0, 32.0)),
+    "apartment": ((20.0, 30.0), (25.0, 34.0)),
     "commercial": ((18.0, 30.0), (20.0, 34.0)),
     "city": ((22.0, 40.0), (22.0, 40.0)),
     "industrial": ((28.0, 50.0), (30.0, 60.0)),
@@ -182,12 +182,15 @@ LEVELS = {"commercial": (2, 5), "city": (4, 10)}
 OFFICE_STOREY = 3.8   # m: an office's or a shop's storey
 
 # GHS-BUILT-S R2023A (JRC, CC BY 4.0): how much of each 10 m pixel is under a roof, 2018 (0..100 m2). A block of flats
-# is generated only where it has roofs (ROOFS_FLATS at least, the mean over the lot): OSM has nearly all
-# of Kuwait's 13,170, and the gaps between them are car parks and sand
+# is generated only where it has roofs (ROOFS_FLATS at least, the mean over the lot; ROOFS_THIN where OSM has
+# hardly mapped anything within THIN_R: fewer than THIN_N outlines), and only on a plot as big as the
+# suburb's smallest for sale (housing.json, else PLOT_FLATS; less PLOT_SLACK): OSM has nearly all of Kuwait's
+# 13,170, and the gaps between them are car parks and sand
 ROOFS_URL = ("https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL/GHS_BUILT_S_GLOBE_R2023A/"
              "GHS_BUILT_S_E2018_GLOBE_R2023A_54009_10/V1-0/tiles/"
              "GHS_BUILT_S_E2018_GLOBE_R2023A_54009_10_V1_0_R6_C23.zip")
-ROOFS_FLATS = 42.0
+ROOFS_FLATS, ROOFS_THIN, THIN_R, THIN_N = 42.0, 22.0, 110.0, 8
+PLOT_FLATS, PLOT_SLACK = 500.0, 0.85
 
 # ESA WorldCover 2021 v200 (10 m land cover from Sentinel-1 and -2, CC BY 4.0): "© ESA WorldCover
 # project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
@@ -424,8 +427,29 @@ def num(s):
     return bs.num(s)
 
 
+def tidy():
+    """memory that's done with handed back to the system, before the workers are forked"""
+    gc.collect()
+    gc.freeze()     # (so the workers' collectors leave the pages they share with this process alone)
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass        # (not glibc: no matter)
+
+
 def load_buildings():
-    out = []
+    """the mapped outlines (read in a process of its own: the 180,000 elements' JSON would leave this one's
+    memory in holes, five times what the outlines need)"""
+    with Pool(1) as pool:
+        recs, pts, off = pool.apply(_read_buildings)
+    for k, b in enumerate(recs):
+        b["p"] = pts[off[k]:off[k + 1]]
+    return recs
+
+
+def _read_buildings():
+    out, pts, off = [], [], [0]
     for e in bs.load_json_gz("osm-buildings.json.gz"):
         g = e.get("geometry")
         if not g or len(g) < 4:
@@ -450,10 +474,12 @@ def load_buildings():
         lv = num(t.get("building:levels"))
         ht = num(t.get("height"))
         c = centroid(p)
-        out.append({"id": e["id"], "p": p, "c": c, "area": abs(a), "kind": osm_kind(t, a), "raw": t.get("building", "yes"),
+        pts.append(p)
+        off.append(off[-1] + len(p))
+        out.append({"id": e["id"], "c": (float(c[0]), float(c[1])), "area": abs(a), "kind": osm_kind(t, a), "raw": t.get("building", "yes"),
                     "levels": int(lv) if lv and 0 < lv < 120 else None, "height": ht if ht and 1 < ht < 500 else None,
                     "name": t.get("name:en") or t.get("name"), "tile": (int(math.floor(c[0] / TILE)), int(math.floor(c[1] / TILE)))})
-    return out
+    return out, np.concatenate(pts), off
 
 
 def load_places():
@@ -1120,11 +1146,11 @@ def place_dist(x, z):
     return float(np.min(np.hypot(P[:, 0] - x, P[:, 1] - z)))
 
 
-def zone_at(win, zr, x, z, fill=None):
+def zone_at(win, zr, x, z, fill=None, own=None):
     """the zone at a point: the mapped land use's, else the street block's own (housing.py: villas or flats,
     or what the suburb is), else a town's (streets dense enough), else (given fill: WorldCover's window and the neighbours' character) the neighbours'
-    character where the ground round it is built on, else None (the desert)"""
-    zz = _zone_at(win, zr, x, z)
+    character where the ground round it is built on, else None (the desert). own: its street block's, where it's known"""
+    zz = _zone_at(win, zr, x, z, own)
     if zz == "none!":   # (a suburb of no houses: the university's, the hospitals', the airport)
         return "none"
     if zz is None and fill is not None:
@@ -1139,14 +1165,14 @@ def zone_at(win, zr, x, z, fill=None):
     return zz
 
 
-def _zone_at(win, zr, x, z):
+def _zone_at(win, zr, x, z, own=None):
     r, s = zr
     a = int((x - win.x0) / (RES * s))
     b = int((z - win.z0) / (RES * s))
     code = 0
     if 0 <= a < r.shape[1] and 0 <= b < r.shape[0]:
         code = int(r[b, a])
-    own = G["homes"].zone(x, z)     # (housing.py: the suburb's own, its street blocks villas or flats)
+    own = own or G["homes"].zone(x, z)     # (housing.py: the suburb's own, its street blocks villas or flats)
     if code and ZONES[code] != "villa":
         return ZONES[code]
     if own == "none":
@@ -1239,7 +1265,7 @@ def pass_outlines(k):
     zr = zone_raster(win)
     for b in mine:
         b = dict(b)
-        z = b["zone"] = zone_at(win, zr, *b["c"])
+        z = b["zone"] = zone_at(win, zr, *b["c"], own=b["home"])
         b["kind"] = kind_at(b, z, place_at(k, *b["c"]) if b["kind"] is None else None)
         p = b["p"]
         c = b["c"]
@@ -1518,7 +1544,7 @@ SIZE_FROM = {"villa": ({"villa"}, 80.0, 700.0), "apartment": ({"apartment", "com
 # a neighbour's footprint (w x d, the short side the front) to a lot: + (front: min, max), + (depth: min,
 # max), the lot's frontage (min, max) and depth (min, max), m (what lot_layout's setbacks take off again)
 SETBACKS = {"villa": ((1.0, 3.0), (6.0, 10.0), (12.0, 36.0), (18.0, 48.0)),
-            "apartment": ((2.0, 4.0), (7.5, 10.0), (16.0, 45.0), (18.0, 45.0)),
+            "apartment": ((2.0, 4.0), (7.5, 10.0), (20.0, 45.0), (24.0, 45.0)),
             "commercial": ((1.0, 2.4), (3.5, 6.0), (14.0, 45.0), (14.0, 45.0)),
             "city": ((1.0, 2.4), (3.5, 6.0), (16.0, 55.0), (16.0, 55.0)),
             "industrial": ((2.0, 6.0), (8.0, 16.0), (16.0, 70.0), (22.0, 80.0))}
@@ -1787,7 +1813,15 @@ def pass_lots(k):
                 if not bad and zone == "apartment":
                     if roofs is None:
                         roofs = housing.Raster(G["roofs"], win.x0, win.z0, win.x0 + TILE + 2 * MARGIN, win.z0 + TILE + 2 * MARGIN)
-                    if roofed(roofs, placed) < ROOFS_FLATS:
+                    m_ = centroid(placed)
+                    thin = not len(bc) or np.count_nonzero(np.hypot(bc[:, 0] - m_[0], bc[:, 1] - m_[1]) < THIN_R) < THIN_N
+                    if abs(area(placed)) < PLOT_SLACK * G["homes"].plot.get(G["homes"].suburb(*m_), PLOT_FLATS):
+                        if in_tile_of(placed, k):
+                            st["flats: no plot that big"] += 1
+                        s += 6.0
+                        prev_ok = False
+                        continue
+                    if roofed(roofs, placed) < (ROOFS_THIN if thin else ROOFS_FLATS):
                         if in_tile_of(placed, k):
                             st["flats: no roofs there (GHS-BUILT-S)"] += 1
                         s += 6.0
@@ -1896,16 +1930,12 @@ def groups_and_amenities(stats):
             if nlab == 0:
                 continue
             cnt = np.bincount(lab.ravel(), minlength=nlab + 1)
-            rows, cols = np.nonzero(lab)
             # (each component's first pixel, in world terms: its name, the same from any chunk that sees all of it)
+            # (written backwards, so the first is what stays)
             first = np.full(nlab + 1, -1, np.int64)
-            flat = rows.astype(np.int64) * N + cols
-            order = np.argsort(lab[rows, cols], kind="stable")
-            lr = lab[rows, cols][order]
-            starts = np.searchsorted(lr, np.arange(nlab + 1))
-            for comp in range(1, nlab + 1):
-                if starts[comp] < len(lr) and lr[starts[comp]] == comp:
-                    first[comp] = flat[order[starts[comp]]]
+            for r_ in range(N - 1, -1, -1):
+                c_ = np.nonzero(lab[r_])[0][::-1]
+                first[lab[r_, c_]] = r_ * N + c_
             border = np.zeros(nlab + 1, bool)
             border[np.unique(lab[0, :])] = True
             border[np.unique(lab[-1, :])] = True
@@ -2428,10 +2458,12 @@ def build(only=None):
                 for r in tiles[(i, j)]["roads"] if (i, j) in tiles else ():
                     yield r["p"], r["w"]
     G["homes"] = housing.decide(blds, housing.street_blocks(np.array([b["c"] for b in blds]), streets, lambda: Pool(JOBS)))
+    del G["homes"].cells
     G["roofs"] = housing.download(ROOFS_URL, os.path.join(housing.CACHE, "ghsl", "GHS_BUILT_S_E2018_54009_10_R6_C23.tif"))
     by_tile = defaultdict(list)
     for b in blds:
         by_tile[b["tile"]].append(b)
+    del blds
     G["bld_by_tile"] = by_tile
     G["bcount"] = {k: sum(len(by_tile.get((a, b), [])) for a, b in tiles_near(*k)) for k in tiles}
     abt = defaultdict(list)
@@ -2467,7 +2499,9 @@ def build(only=None):
         tt = time.time()
         st = Counter()
         for p in range(4):
-            with Pool(JOBS) as pool:
+            tidy()
+            # (a worker comes to own the pages it reads, their reference counts changing: a new one now and then)
+            with Pool(JOBS, maxtasksperchild=40) as pool:
                 for k, out, s in pool.imap(fn, phases[p], chunksize=4):
                     merge(store, k, out)
                     st.update(s)
@@ -2476,7 +2510,11 @@ def build(only=None):
 
     G["kept1"], G["yards"], G["gen"] = {}, {}, {}
     log("pass 1: the real outlines …")
-    run(pass_outlines, "outlines", G["kept1"], lambda s, k, o: s.__setitem__(k, o))
+
+    def keep(s, k, o):
+        s[k] = o
+        by_tile[k] = ()     # (done with: not kept twice)
+    run(pass_outlines, "outlines", G["kept1"], keep)
     log("pass 2: the houses' yards …")
     run(pass_yards, "yards", G["yards"], lambda s, k, o: s.__setitem__(k, o))
     log("pass 3: generated lots and mapped places …")
