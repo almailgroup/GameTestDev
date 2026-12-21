@@ -141,6 +141,9 @@ let doubleSided: THREE.MeshStandardMaterial | null = null;
 function make(see: boolean, side: THREE.Side): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side });
   if (see) { m.transparent = true; m.depthWrite = false; }
+  // (its shadow cast by both sides of its faces: a body is a shell with no floor, and by its insides
+  // alone, as three.js casts them, the sun would shine through its roof onto the road)
+  m.shadowSide = THREE.DoubleSide;
   m.onBeforeCompile = sh => patch(sh, see);
   m.customProgramCacheKey = () => `car${see ? "-see" : ""}`;
   return lit(m, { kit: true });
