@@ -577,6 +577,9 @@ export class Vehicle {
     }
   }
 
+  private readonly patchAt = { x: 0, y: 0, z: 0 };
+  private readonly patchRot = { x: 0, y: 0, z: 0, w: 1 };
+
   /**
    * A tyre on the ground now, for what's seen and heard of it: where it touches (world), the ground's
    * slope there, the load on it (N), how fast its tread's rubbing over the ground (m/s: 0 while it
@@ -587,9 +590,16 @@ export class Vehicle {
     out.on = w.HasContact();
     out.ground = t.ground;
     if (!out.on) { out.load = out.slide = out.use = out.abs = 0; return out; }
-    const p = w.GetContactPosition(), m = w.GetContactNormal();
-    out.x = p.GetX(); out.y = p.GetY(); out.z = p.GetZ();
-    out.nx = m.GetX(); out.ny = m.GetY(); out.nz = m.GetZ();
+    const p = w.GetContactPosition(), m = w.GetContactNormal(), nx = m.GetX(), ny = m.GetY(), nz = m.GetZ();
+    // (Jolt's own point is whichever edge of the tread is deepest, where the car was a step ago: the
+    // patch is under the wheel's middle as it is now, on the plane it touched)
+    const s = this.spec.wheels[i]!, at = this.patchAt, q = this.patchRot, y = this.hang[i]! - w.GetSuspensionLength();
+    this.read(at, q);
+    const tx = 2 * (q.y * s.z - q.z * y), ty = 2 * (q.z * s.x - q.x * s.z), tz = 2 * (q.x * y - q.y * s.x);
+    const hx = at.x + s.x + q.w * tx + q.y * tz - q.z * ty, hy = at.y + y + q.w * ty + q.z * tx - q.x * tz, hz = at.z + s.z + q.w * tz + q.x * ty - q.y * tx;
+    const d = (hx - p.GetX()) * nx + (hy - p.GetY()) * ny + (hz - p.GetZ()) * nz;
+    out.x = hx - nx * d; out.y = hy - ny * d; out.z = hz - nz * d;
+    out.nx = nx; out.ny = ny; out.nz = nz;
     out.load = t.load;
     out.slide = t.slide;
     out.use = t.slip;

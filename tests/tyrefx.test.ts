@@ -85,6 +85,25 @@ describe("marks on the road", () => {
     expect(fast.fx.heard.loose).toBe(1);
   }, 60_000);
 
+  it("the tracks lie on the ground over rises and dips, under the middle of each wheel, with no jogs in them", async () => {
+    const w = await plain(), t: number[] = [], S = 2, h = (x: number, z: number) => 1.5 + 0.35 * Math.sin(z / 5) * Math.sin(x / 6), q = (x: number, z: number) => [x, h(x, z), z];
+    for (let x = 460; x < 540; x += S) for (let z = -20; z < 140; z += S) { const a = q(x, z), b = q(x + S, z), c = q(x + S, z + S), d = q(x, z + S); t.push(...a, ...c, ...b, ...a, ...d, ...c); }
+    w.addMesh(t, { friction: 0.8 });
+    const at = (x: number, z: number) => { const i = Math.floor(x / S) * S, j = Math.floor(z / S) * S, u = (x - i) / S, v = (z - j) / S, a = h(i, j), b = h(i + S, j), c = h(i + S, j + S), d = h(i, j + S); return u > v ? a + (b - a) * u + (c - b) * v : a + (d - a) * v + (c - d) * u; };
+    const car = new Vehicle(w, driveSpec("raptor"), { x: 500, y: 2, z: 0 }, 0), fx = new TyreFx(new THREE.Scene(), false);
+    car.ground = () => "sand";
+    run(w, car, 1, () => HOLD);
+    run(w, car, 5, () => ({ throttle: 0.8, brake: 0, steer: 0, handbrake: false }), () => { fx.begin(STEP); fx.car(car, STEP, true); fx.end(); });
+    const P = fx.marks.mesh.geometry.getAttribute("position").array, n = fx.marks.count;
+    expect(n).toBeGreaterThan(400);
+    let out = 0;
+    for (let i = 0; i < n * 4; i++) { const up = P[i * 3 + 1]! - at(P[i * 3]!, P[i * 3 + 2]!); expect(up).toBeGreaterThan(-0.004); if (up > 0.03) out++; }
+    // (over a crease of the ground a length spans it by a little)
+    expect(out / (n * 4)).toBeLessThan(0.02);
+    for (let i = 0; i < n; i++) { const a = i * 12; expect(Math.abs((P[a + 6]! + P[a + 9]!) / 2 - (P[a]! + P[a + 3]!) / 2)).toBeLessThan(0.03); }
+    car.dispose(); w.dispose();
+  }, 60_000);
+
   it("never more than there's room for: the oldest length goes, the drawn count stays, a phone has fewer", () => {
     const scene = new THREE.Scene(), m = new TyreMarks(scene, 50), t = newTrail();
     for (let i = 0; i < 400; i++) { m.lay(t, RUBBER, 0, 0, i * 0.2, 1, 0, 0, 1, 0, 0.1, 0.8, i * 0.01); m.update(i * 0.01); }

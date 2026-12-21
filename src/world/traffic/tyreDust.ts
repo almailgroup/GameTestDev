@@ -20,6 +20,7 @@ uniform vec3 uWind;
 varying vec2 vUv;
 varying vec4 vCol;
 varying float vSeed;
+varying float vOver;
 void main() {
   float age = uTime - iFrom.w, life = iVel.w, u = age / life;
   if (u < 0.0 || u >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -33,7 +34,10 @@ void main() {
   float d = -mv.z;
   float s = sin(iFrom.w * 37.0 + age * 0.7), c = cos(iFrom.w * 37.0 + age * 0.7);
   vUv = position.xy;
-  mv.xy += mat2(c, s, -s, c) * position.xy * size;
+  vec2 off = mat2(c, s, -s, c) * position.xy * size;
+  mv.xy += off;
+  // (how far this corner is over the ground it came from, in puffs: it thins out into it, not cut by it)
+  vOver = (p.y + off.x * viewMatrix[1][0] + off.y * viewMatrix[1][1] - iFrom.y + 0.04) / size;
   gl_Position = projectionMatrix * mv;
   // (in fast, out slow; none right at the eye or far off)
   float a = smoothstep(0.0, 0.08, u) * pow(1.0 - u, 1.5) * smoothstep(0.6, 2.2, d) * (1.0 - smoothstep(90.0, 150.0, d));
@@ -44,13 +48,14 @@ const FRAG = /* glsl */ `
 varying vec2 vUv;
 varying vec4 vCol;
 varying float vSeed;
+varying float vOver;
 uniform float uLight;
 void main() {
   float r = dot(vUv, vUv);
   if (r > 1.0) discard;
   // (a lumpy edge: two slow waves round it)
   float ang = atan(vUv.y, vUv.x), lump = 0.82 + 0.1 * sin(ang * 3.0 + vSeed * 19.0) + 0.08 * sin(ang * 5.0 - vSeed * 7.0);
-  float a = vCol.a * (1.0 - smoothstep(0.05, lump * lump, r));
+  float a = vCol.a * (1.0 - smoothstep(0.05, lump * lump, r)) * smoothstep(0.0, 0.45, vOver);
   if (a < 0.004) discard;
   // (a little lit from above)
   gl_FragColor = vec4(vCol.rgb * uLight * (0.9 + 0.16 * vUv.y), a * 0.5);

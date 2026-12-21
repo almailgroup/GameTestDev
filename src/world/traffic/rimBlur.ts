@@ -9,7 +9,7 @@ import * as THREE from "three";
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _c = new THREE.Color();
 
 /** the rim's reach out of the tyre's middle, as a share of the tyre's radius: the disc covers it, soft at its edge */
-const RIM = 0.66;
+const RIM = 0.74;
 
 let shared: THREE.MeshStandardMaterial | null = null;
 function material(): THREE.MeshStandardMaterial {
@@ -21,8 +21,8 @@ function material(): THREE.MeshStandardMaterial {
 {
   // (the hub's solid, the spokes' part darker the further out they thin, a brighter ring where they join the rim)
   float r = length(vRim.xy);
-  diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(0.12, 0.6, r)) + 0.35 * smoothstep(0.7, 0.86, r);
-  diffuseColor.a = vRim.z * (1.0 - smoothstep(0.86, 1.0, r)) * mix(1.0, 0.86, smoothstep(0.1, 0.6, r));
+  diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(0.12, 0.6, r)) + 0.3 * smoothstep(0.72, 0.86, r);
+  diffuseColor.a = vRim.z * 0.97 * (1.0 - smoothstep(0.9, 1.0, r));
 }`);
   };
   m.customProgramCacheKey = () => "rim blur";

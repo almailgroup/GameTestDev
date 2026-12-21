@@ -104,8 +104,6 @@ export class TyreFx {
   }
 
   private tyre(w: Wheels, i: number, dt: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, vx: number, vz: number, sp: number, ground: Ground, slide: number, abs: number, press: number, width: number, radius: number, front: boolean): void {
-    // (the physics found the ground where the wheel was as its last step began: on by that step)
-    x += vx / 60; z += vz / 60;
     const t = w.trails[i]!, m = markOf(ground, slide, abs, sp, press, this.wet);
     if (m.dark > 0.02 && sp > 0.2) {
       // (across the way it's going; as wide as its tread that way: a wheel sliding sideways drags a wider one)
