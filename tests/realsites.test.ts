@@ -76,7 +76,7 @@ describe("the sites' table", () => {
         const wet = footprint(s).filter(([x, z]) => terrain.heightAt(x, z) < 0);
         expect(wet.length, s.id).toBeLessThanOrEqual(2);
       }
-      if (s.kind === "border") continue;
+      if (s.kind === "border" || s.overlay) continue;
       // (not the service roads: a site's own drives and car parks run in to it)
       const roads = tilesOf(s).flatMap(roadsOf).filter(r => r.cls !== "service");
       expect(roadsOnFoot(s, roads).map(r => r.name ?? r.cls), s.id).toEqual([]);
@@ -94,7 +94,7 @@ describe("the sites' table", () => {
       expect(t.roads.filter(r => r.cls !== "service").length, k).toBe(streets);
       cut += before - t.roads.length + t.roads.filter(r => !ids.has(r.a) || !ids.has(r.b)).length;
       for (const s of SITES) {
-        if (s.kind === "border" || !tilesOf(s).includes(k)) continue;
+        if (s.kind === "border" || s.overlay || !tilesOf(s).includes(k)) continue;
         const on = roadsOnFoot(s, t.roads.filter(r => r.cls === "service"), -0.5);
         expect(on.map(r => r.way), s.id).toEqual([]);
         // (a round plaza wider than the footprint: no service road on it, and no street either)
@@ -271,4 +271,53 @@ describe("the map's places to go", () => {
       expect(Math.hypot(p.x - footCentre(p.site)[0], p.z - footCentre(p.site)[1]), p.name).toBeLessThan(footRadius(p.site) + 150);
     }
   });
+});
+
+describe("the further landmarks (sitesExtra.ts)", () => {
+  const W = (lat: number, lon: number): [number, number] => [(lon - 47.9758) * 97078.75140714366, -(lat - 29.3727) * 110600];
+  it("stand where the real ones are", () => {
+    // (each OSM node or outline's middle, as sitesExtra.ts's notes give them: within a few metres of its footprint, or on it)
+    const REAL: [string, number, number][] = [
+      ["amricani", 29.36791, 47.96234], ["maritime", 29.38556, 47.98264], ["moma", 29.384505, 47.983423], ["dickson", 29.383729, 47.978201],
+      ["mirror", 29.34713, 48.00978], ["othman", 29.34063, 48.01362], ["zoo", 29.30037, 47.96109], ["fountain", 29.36187, 47.9587],
+      ["ksc", 29.342748, 47.952219], ["yacht", 29.34258, 48.05072], ["mutla", 29.41677, 47.68807], ["messila", 29.26602, 48.08958],
+      ["souq", 29.374516, 47.973475], ["shaab", 29.34306, 48.04966], ["green", 29.36494, 48.02759],
+    ];
+    for (const [id, lat, lon] of REAL) {
+      const s = SITES.find(q => q.id === id)!;
+      expect(s, id).toBeDefined();
+      const [x, z] = W(lat, lon);
+      expect(onFoot(s, x, z, 5), id).toBe(true);
+    }
+    // the Sea City's canals: drawn over the ground, the town left standing round them (none of its buildings cleared)
+    const sea = SITES.find(q => q.id === "seacity")!;
+    expect(sea.overlay).toBe(true);
+    const [si, sj] = tileOf(...footCentre(sea));
+    expect(unpackPolys(suppression([sea], si, sj) ?? new Float32Array([0])).length).toBe(0);
+  });
+
+  it("stand on their ground: built on the terrain, nothing under it", () => {
+    const world = { heightAt: (x: number, z: number) => terrain.heightAt(x, z), coastAt: (x: number, z: number) => (terrain.heightAt(x, z) > 0 ? 150 : -150), groundDetail: () => 2 as const };
+    const IDS = ["amricani", "maritime", "moma", "dickson", "mirror", "othman", "souq-kuwait", "souq-maseel", "souq-watiya", "zoo", "fountain", "ksc", "yacht", "sabah-reserve", "mutla", "messila", "souq", "museum", "green"];
+    const list = SITES.filter(s => IDS.includes(s.id));
+    expect(list.length).toBe(IDS.length);
+    const rs = new RealSites({ scene: new THREE.Scene(), world, physics: null, lamps: null, near: 1e9, mid: 1e9 }, list);
+    for (const s of list) {
+      rs.build(s);
+      const b = rs.built.get(s.id)!;
+      // (it stands on the ground: a good share of its solids start within a metre of it, over land; the rest are
+      // decks, walkways and roofs over those)
+      const dry = b.solids.filter(o => terrain.heightAt(o.x, o.z) > 0.3);
+      const onGround = dry.filter(o => Math.abs(o.y0 - terrain.heightAt(o.x, o.z)) < 1.2 || (o.y0 < terrain.heightAt(o.x, o.z) && o.y1 > terrain.heightAt(o.x, o.z)));
+      // (a club on the water's edge may stand where the coarse terrain here has the sea)
+      if (!dry.length && s.kind === "coast") continue;
+      expect(dry.length, s.id).toBeGreaterThan(0);
+      expect(onGround.length / dry.length, s.id).toBeGreaterThan(0.3);
+      // (and none buried: every one reaches up out of the ground; those topping out about the sea's height are
+      // jetties and stages out in water the coarse terrain here has as land)
+      const buried = dry.filter(o => o.y1 < terrain.heightAt(o.x, o.z) - 0.5 && o.y1 > 1.5);
+      expect(buried.length, `${s.id}: ${buried.length} solids under the ground, e.g. ${buried.slice(0, 3).map(o => `${o.x.toFixed(0)},${o.z.toFixed(0)} ${o.y1.toFixed(1)}/${terrain.heightAt(o.x, o.z).toFixed(1)}`).join(" ")}`).toBe(0);
+    }
+    rs.disposeAll();
+  }, 60000);
 });

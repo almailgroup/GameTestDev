@@ -22,7 +22,8 @@ export const SERVICE_STOP = 2;
 function sitesOver(sites: readonly Site[], i: number, j: number): { s: Site; p: P2[]; box: [number, number, number, number] }[] {
   const M = 60, x0 = i * TILE - M, z0 = j * TILE - M, x1 = (i + 1) * TILE + M, z1 = (j + 1) * TILE + M, out = [];
   for (const s of sites) {
-    if (s.kind === "border") continue;
+    // (the border posts stand across the highways; an overlay leaves the streets crossing it as they are)
+    if (s.kind === "border" || s.overlay) continue;
     const p = footprint(s);
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
     for (const [x, z] of p) { a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, z); d = Math.max(d, z); }

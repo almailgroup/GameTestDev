@@ -16,12 +16,12 @@ import * as sky from "../kit/lib/skyline";
 import * as H from "../kit/lib/heritage";
 import * as places from "../kit/lib/places";
 import * as desert from "../kit/lib/desert";
-import * as shops from "../kit/lib/commerce";
 import * as props from "../kit/lib/props";
 import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
-import { GREEN_EDGE, SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
+import { SHAHEED_STRIP, sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
+import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -142,13 +142,8 @@ const BUILDERS: Record<string, Builder> = {
   assembly: (k, c) => marks.nationalAssembly(k, c.site.w!, c.site.d!),
   sharq: (k, c) => marks.souqSharq(k, c.site.w!, c.site.d!, c.coast(0, c.site.d! / 2 + 30) < -8),
   jacc: k => sky.jacc(k, 90, 50),
-  // Souk Al-Mubarakiya: rows of shaded alleys of stalls, the grills and the shawarma at their end
-  *souq(k, c) {
-    for (const x of [-42, 0]) for (let i = 0; i < 6; i++) { k.place(x, 0, -27.5 + i * 11, 0, () => { shops.souqAlley(k, 40, 90 + i + (x ? 0 : 10)); }); yield; }
-    k.place(34, 0, -10, -Math.PI / 2, () => shops.grillSeating(k, 95));
-    k.place(34, 0, 8, -Math.PI / 2, () => shops.shawarmaStand(k, 96));
-    for (let i = 0; i < 6; i++) { const p = k.toWorld(-21, 0, -27.5 + i * 11); c.life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: Math.PI / 2, r: 18, room: 6 }); }
-  },
+  // Souk Al-Mubarakiya, the whole of its block (siteBuildersExtra.ts)
+  souq: (k, c) => mubarakiya(k, c),
   // (over its own outline, stepping in as it climbs to the sloping crown, as built; Assima Mall is a site of its own, beside it)
   assima: (k, c) => malls.steppedTower(k, c.site.poly!, c.ground, 290, { seed: 2023, glass: "#5b8199", tiers: [[0.58, 0], [0.8, 1.6], [0.93, 3.2], [1, 4.6]], fall: 24, high: 1, mast: 12, sparkle: 360 }),
   // ---- the malls (kit/lib/malls: drawn over their outlines, in the world's frame) -----------------------
@@ -186,7 +181,8 @@ const BUILDERS: Record<string, Builder> = {
   boursa: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 38, name: { ar: "بورصة الكويت", en: "Boursa Kuwait" }, seed: 1983, stone: "#cdbb98", vault: false, doors: 2 }),
   arabiya: (k, c) => malls.ringTower(k, c.site.poly!, c.ground, 150, { seed: 2009, glass: "#4f7f97", taper: 2, mast: 10, podium: 8, sparkle: 140 }),
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
-  museum: (k, c) => H.nationalMuseum(k, 72, 58, c.life),
+  // (the National Museum on its real plan: siteBuildersExtra.ts)
+  museum: (k, c) => nationalMuseum(k, c),
   sadu: (k, c) => H.saduHouse(k, 22, 20, c.life),
   fishmarket: (k, c) => {
     const s = c.site, pier = Math.max(14, outTo(c, -6, s.d! / 2, 0, 44));
@@ -195,17 +191,8 @@ const BUILDERS: Record<string, Builder> = {
   },
   // ---- the parks and places ------------------------------------------------------------------------
   *shaheed(k, c) { yield* k.steps(0, 0.12, 0, 0, places.shaheedParkSteps(k, SHAHEED_STRIP, c.life, 965)); },
-  green: (k, c) => {
-    const N = GREEN_EDGE.length;
-    const edge = (a: number) => {
-      const f = ((a / TAU) % 1 + 1) % 1 * N, i = Math.floor(f) % N, t = f - Math.floor(f);
-      return GREEN_EDGE[i]! + (GREEN_EDGE[(i + 1) % N]! - GREEN_EDGE[i]!) * t;
-    };
-    // (the amphitheatre looks north, out over the Gulf; the bridge, if the island's cut off, to the shore south)
-    places.greenIsland(k, edge, Math.PI, 0, c.life, 1988);
-    const len = 26, d0 = edge(0) - 4;
-    if (c.coast(0, d0 + len / 2) < 0) k.place(0, 0, d0 + len / 2, 0, () => places.islandBridge(k, len, c.life));
-  },
+  // (Green Island on its real outline: siteBuildersExtra.ts)
+  green: (k, c) => greenIsland(k, c),
   ascc: (k, c) => places.culturalCentre(k, 150, 88, c.life, 2018),
   science: (k, c) => {
     // (its boardwalk reaches out behind it over the water)
@@ -283,6 +270,7 @@ const BUILDERS: Record<string, Builder> = {
     void c;
   },
   ...Object.fromEntries(Object.entries(SKYLINE).map(([id, b]) => [id, (k: Kit) => b(k)])),
+  ...EXTRA_BUILDERS,
 };
 
 /** the builder for a site (null: none by that name) */
