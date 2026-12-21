@@ -7,6 +7,7 @@
 import { decodeBuildings, type BuildingTile } from "./blocks/decode";
 import { drawArrays, type BlockArrays } from "./blocks/draw";
 import { gridHeight, type GroundGrid } from "./ground";
+import { TILE } from "./geo";
 import { patchSolids, type PatchSolids } from "./physicsStream";
 import { keepClear, unpackPolys } from "./sites";
 import { urbanRoads } from "./streets/layout";
@@ -40,6 +41,8 @@ export interface BlocksJob {
   outlines: boolean;
   /** the ground the landmarks stand on (sites.ts `suppression`): no building whose outline or lot reaches it is drawn */
   clear?: Float32Array | null;
+  /** the trees and the rooftop things are another layer's (flora/): none drawn here, the rooftop ones sent back in `roof` */
+  furnish?: boolean;
 }
 
 export interface BlocksResult {
@@ -54,6 +57,8 @@ export interface BlocksResult {
   ms: number;
   /** how many buildings were left out for the landmarks */
   cleared?: number;
+  /** (a `furnish` job, lod 0) the rooftop tanks, AC units and dishes: kind (0, 1, 2), x, y, z (world), yaw each */
+  roof?: Float32Array | null;
 }
 
 export interface BlocksBuilder {
@@ -136,7 +141,17 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
   const roads = job.roads ? unpackRoads(job.roads) : undefined;
   // (the buildings face the streets, not the service lanes behind them; the cars along the kerbs keep off both)
   const tile = { i: job.i, j: job.j, roads: roads?.filter(r => r.cls !== "service") } as unknown as Pick<RealTile, "i" | "j"> & Partial<RealTile>;
-  const a = drawArrays(tile, bt, { ground: groundOf(job.ground), mobile: job.mobile, sink: job.sink }, job.lod, roads);
+  const a = drawArrays(tile, bt, { ground: groundOf(job.ground), mobile: job.mobile, sink: job.sink, trees: !job.furnish }, job.lod, roads);
+  let roof: Float32Array | null = null;
+  if (job.furnish) {
+    const ox = job.i * TILE, oz = job.j * TILE, by = [a.inst.tank, a.inst.ac, a.inst.dish];
+    roof = new Float32Array(by.reduce((n, v) => n + (v ? (v.length / 6) * 5 : 0), 0));
+    let o = 0;
+    by.forEach((v, kind) => {
+      for (let k = 0; v && k + 6 <= v.length; k += 6) { roof![o++] = kind; roof![o++] = v[k]! + ox; roof![o++] = v[k + 1]!; roof![o++] = v[k + 2]! + oz; roof![o++] = v[k + 3]!; }
+    });
+    a.inst = {};
+  }
   // (what nothing on the other side uses isn't sent: the props' and trees' spots, a solids-only job's meshes)
   a.spots.props = [];
   a.spots.trees = [];
@@ -157,7 +172,7 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
     }
   }
   const solids = job.lod === 0 ? patchSolids(job.i, job.j, a.boxes, a.tris) : null;
-  return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0, cleared };
+  return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0, cleared, roof };
 }
 
 /** the buffers a result can hand over rather than copy */
@@ -166,6 +181,7 @@ export function transferables(r: BlocksResult): Transferable[] {
   if (a.mesh) t.push(a.mesh.pos.buffer, a.mesh.nor.buffer, a.mesh.col.buffer, a.mesh.fx.buffer, a.mesh.win.buffer, a.mesh.idx.buffer);
   for (const v of Object.values(a.inst)) if (v) t.push(v.buffer);
   if (r.outlines) t.push(r.outlines.buffer);
+  if (r.roof) t.push(r.roof.buffer);
   for (const p of r.solids ?? []) if (p) t.push(p.boxes.buffer, p.tris.buffer);
   return t as Transferable[];
 }
