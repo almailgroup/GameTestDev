@@ -297,7 +297,9 @@ function fromCatalog(m: CatalogModel): RawSpec {
   const mass = g.mass ?? Math.round(r.kg + 80);
   const front = Math.max(...m.wheels.map(w => w[1]));
   const radius = m.wheel.radius, width = m.wheel.width;
-  const wheels = m.wheels.map(([x, z]) => W(x, z, radius, width, z > front - 0.3));
+  // (in one order, whatever the model's file has: front left, front right, back left, back right; the
+  // differentials go by number)
+  const wheels = m.wheels.map(([x, z]) => W(x, z, radius, width, z > front - 0.3)).sort((a, b) => Number(b.front) - Number(a.front) || b.x - a.x);
   const [bottom, cg] = LOW[cat] ?? [0.32, 0.36];
   const electric = r.engine === "electric";
   const at = m.steer.at;
