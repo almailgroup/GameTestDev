@@ -329,6 +329,8 @@ describe("the streaming world", () => {
     for (let k = 0; k < 60 && !done; k++) { rw.update(at, null, 1 / 60); await new Promise(r => setTimeout(r)); }
     expect(done).toBe(true);
     expect(rw.isLoaded(sx, sz)).toBe(true);
+    // (ready means the spawn is walkable; the far ring can still be building on a slow machine)
+    for (let k = 0; k < 120 && rw.stats.far === 0; k++) { rw.update(at, null, 1 / 60); await new Promise(r => setTimeout(r)); }
     expect(rw.stats.near).toBeGreaterThan(0);
     expect(rw.stats.far).toBeGreaterThan(0);
     // the ground's where the grid says, and the spawn's on land
