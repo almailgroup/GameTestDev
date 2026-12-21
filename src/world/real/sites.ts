@@ -90,7 +90,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "liberation", name: "Liberation Tower", lat: 29.36824, lon: 47.975, rot: 0, height: 372, build: "liberation", scale: S6, foot: [76, 82, 0, 4], kind: "tower" },
   { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], kind: "landmark" },
   { id: "seif", name: "Seif Palace", lat: 29.37855, lon: 47.97043, rot: 131, height: 32, build: "seif", scale: S6, w: 44, d: 26, foot: [76, 46], kind: "landmark" },
-  { id: "assembly", name: "National Assembly", lat: 29.36993, lon: 47.96363, rot: 54.3, height: 30, build: "assembly", scale: S6, w: 120, d: 80, foot: [204, 136], kind: "landmark" },
+  { id: "assembly", name: "National Assembly", lat: 29.36993, lon: 47.96363, rot: 234.3, height: 30, build: "assembly", scale: S6, w: 120, d: 80, foot: [204, 136], kind: "landmark" },
   { id: "souq", name: "Souq Al-Mubarakiya", lat: 29.3745, lon: 47.97347, rot: 11.2, height: 8, build: "souq", scale: 1, w: 130, d: 70, foot: [132, 72], kind: "heritage" },
   { id: "sharq", name: "Souq Sharq", lat: 29.38953, lon: 47.98087, rot: 37, height: 18, build: "sharq", scale: S6, w: 100, d: 44, foot: [170, 76], kind: "landmark" },
   // ---- the skyline: the towers of Sharq, Mirqab and Qibla (kit/lib/skyline) -------------------------

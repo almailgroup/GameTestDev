@@ -138,6 +138,12 @@ function surface(k: Kit, nu: number, nv: number, at: (u: number, v: number) => V
  * open-air amphitheatre at the south end. A jogging track and a walking path wind its length.
  */
 export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, number])[], life: Life, seed = 1): void {
+  const steps = shaheedParkSteps(k, strip, life, seed);
+  while (!steps.next().done) { /* all in one go */ }
+}
+
+/** Al Shaheed Park (see `shaheedPark`), built a part at a time: it stops after each (for `Kit.steps`) */
+export function* shaheedParkSteps(k: Kit, strip: readonly (readonly [number, number, number])[], life: Life, seed = 1): Generator<void, void, unknown> {
   const rnd = rng(seed), n = strip.length;
   const zOf = (i: number) => strip[i]![0], c = (z: number) => lerpStrip(strip, z, 1) / 2 + lerpStrip(strip, z, 2) / 2;
   const hw = (z: number) => (lerpStrip(strip, z, 2) - lerpStrip(strip, z, 1)) / 2;
@@ -150,6 +156,7 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
     const ia = Math.min(2, (ea - wa) / 2 - 0.1), ib = Math.min(2, (eb - wb) / 2 - 0.1);
     k.quad([wa + ia, 0.022, za], [wb + ib, 0.022, zb], [eb - ib, 0.022, zb], [ea - ia, 0.022, za], i % 2 ? LAWN : LAWN2);
   }
+  yield;
   // the winding jogging track (rubber red) and the walking path (pale stone)
   const track: [number, number][] = [], walk: [number, number][] = [];
   for (let z = z0 + 6; z <= z1 - 6; z += 3) {
@@ -163,14 +170,19 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
     const [x, z] = track[i]!;
     k.place(x, 0, z, 0, () => hang(k, life, "stroll", 0, 0, 0, 3, 10));
   }
+  yield;
   // lamps along the walk, palms down the edges
   for (let i = 3; i < walk.length; i += 7) { const [x, z] = walk[i]!; lamp(k, life, x + 1.8, z, 4.6); }
-  for (let z = z0 + 10; z < z1 - 6; z += 13) for (const s of [-1, 1]) {
-    const x = c(z) + s * (hw(z) - 1.1);
-    if (hw(z) > 6) palm(k, x, z, 6 + rnd() * 2.5, Math.floor(rnd() * 1e6), s > 0 ? "fan" : "date");
+  for (let z = z0 + 10, n = 0; z < z1 - 6; z += 13) {
+    for (const s of [-1, 1]) {
+      const x = c(z) + s * (hw(z) - 1.1);
+      if (hw(z) > 6) palm(k, x, z, 6 + rnd() * 2.5, Math.floor(rnd() * 1e6), s > 0 ? "fan" : "date");
+    }
+    if (++n % 12 === 0) yield;
   }
   const wide = (z: number) => hw(z) * 2;
 
+  yield;
   // the north tip: a corten portal framing Al Hamra Tower to the north, and a step to stand on
   {
     const z = z0 + 14, x = c(z);
@@ -203,8 +215,10 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
       hang(k, life, "browse", 0, 8.6, Math.PI, 3, 2);
     });
   }
+  yield;
   // the first lake: still water reflecting the towers, a stone rim, benches round it
   lake(k, life, c(z0 + 64), z0 + 64, Math.min(13, hw(z0 + 64) - 5), 9, rnd);
+  yield;
   // the botanical garden: beds of flowers in rows, shrubs, shade trees, a glasshouse
   {
     const za = z0 + 82, zb = z0 + 122, cols = ["#c9405a", "#e0a43a", "#8e5fb0", "#f2efe6", "#d96a3a"];
@@ -217,7 +231,9 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
         k.box(bx, 0.28, z, 3.1, 0.12, 2.3, cols[Math.floor(rnd() * cols.length)]!);
         if (rnd() < 0.35) k.place(bx + 1.2, 0.3, z, 0, () => props.shrub(k, Math.floor(rnd() * 1e6)));
       }
+      if ((z - za) % 10 === 5) yield;
     }
+    yield;
     for (let z = za + 3; z < zb; z += 11) for (const s of [-1, 1]) k.place(c(z) + s * (hw(z) - 4), 0, z, rnd() * 6, () => props.shadeTree(k, Math.floor(rnd() * 1e6), "garden"));
     // the glasshouse
     const z = (za + zb) / 2 + 2, x = c(z) + hw(z) * 0.32;
@@ -230,6 +246,7 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
     });
     for (let i = 0; i < 2; i++) { const zz = za + 8 + i * 22; k.place(c(zz) - hw(zz) * 0.3, 0, zz, 0, () => hang(k, life, "stroll", 0, 0, 0, 3, 6)); }
   }
+  yield;
   // the Habitat Museum, half sunk under its garden
   {
     const z = z0 + 132, w = Math.min(24, wide(z) - 12), x = c(z) - 2;
@@ -245,10 +262,12 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
       hang(k, life, "browse", w / 2 + 1.6, 0, -Math.PI / 2, 2, 1.5);
     });
   }
+  yield;
   // contemporary sculptures: a twisting steel ribbon, stacked cubes, a ring
   sculpture(k, c(z0 + 146) + hw(z0 + 146) * 0.35, z0 + 146, 0, rnd);
   sculpture(k, c(z0 + 112) - hw(z0 + 112) * 0.45, z0 + 112, 1, rnd);
   sculpture(k, c(z0 + 190) + hw(z0 + 190) * 0.4, z0 + 190, 2, rnd);
+  yield;
   // the second lake, and a café terrace by it
   {
     const z = z0 + 160;
@@ -267,6 +286,7 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
     });
     terrace(k, life, tx - 5, tz, 2, 2, rnd);
   }
+  yield;
   // open lawns for picnics: families sit out on the grass after sunset
   for (const z of [z0 + 178, z0 + 198, z0 + 112 - 20 + 0]) {
     if (z > z1 - 30) continue;
@@ -274,6 +294,7 @@ export function shaheedPark(k: Kit, strip: readonly (readonly [number, number, n
   }
   for (let z = z0 + 20; z < z1 - 26; z += 26) bench(k, life, c(z) + (hw(z) - 3.2), z, -Math.PI / 2);
   for (let z = z0 + 33; z < z1 - 26; z += 26) bench(k, life, c(z) - (hw(z) - 3.2), z, Math.PI / 2);
+  yield;
   // the open-air amphitheatre at the south end: grass terraces in a half ring round a stage
   {
     const zs = z1 - 7, x = c(zs), R = Math.min(19, hw(zs - 10) + 4);

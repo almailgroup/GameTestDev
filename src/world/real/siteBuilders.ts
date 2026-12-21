@@ -38,7 +38,8 @@ export interface SiteCtx {
   pierTop?: number;
 }
 
-type Builder = (k: Kit, c: SiteCtx) => void;
+/** a site's builder: all at once, or (a generator) a part at a time, stopping after each part so a big site's spread over a few frames */
+type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 const TAU = Math.PI * 2;
 
 /** how far the water runs out from (u, v) along the frame's heading `a` before it's deep (coast below `deep`), m of the frame */
@@ -140,8 +141,8 @@ const BUILDERS: Record<string, Builder> = {
   sharq: (k, c) => marks.souqSharq(k, c.site.w!, c.site.d!, c.coast(0, c.site.d! / 2 + 30) < -8),
   jacc: k => sky.jacc(k, 90, 50),
   // Souk Al-Mubarakiya: rows of shaded alleys of stalls, the grills and the shawarma at their end
-  souq: (k, c) => {
-    for (const x of [-42, 0]) for (let i = 0; i < 6; i++) k.place(x, 0, -27.5 + i * 11, 0, () => { shops.souqAlley(k, 40, 90 + i + (x ? 0 : 10)); });
+  *souq(k, c) {
+    for (const x of [-42, 0]) for (let i = 0; i < 6; i++) { k.place(x, 0, -27.5 + i * 11, 0, () => { shops.souqAlley(k, 40, 90 + i + (x ? 0 : 10)); }); yield; }
     k.place(34, 0, -10, -Math.PI / 2, () => shops.grillSeating(k, 95));
     k.place(34, 0, 8, -Math.PI / 2, () => shops.shawarmaStand(k, 96));
     for (let i = 0; i < 6; i++) { const p = k.toWorld(-21, 0, -27.5 + i * 11); c.life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: Math.PI / 2, r: 18, room: 6 }); }
@@ -155,7 +156,7 @@ const BUILDERS: Record<string, Builder> = {
     k.place(s.w! / 2 - 4, 0, -2, 0, () => H.karakStall(k, 62, c.life));
   },
   // ---- the parks and places ------------------------------------------------------------------------
-  shaheed: (k, c) => k.place(0, 0.12, 0, 0, () => places.shaheedPark(k, SHAHEED_STRIP, c.life, 965)),
+  *shaheed(k, c) { yield* k.steps(0, 0.12, 0, 0, places.shaheedParkSteps(k, SHAHEED_STRIP, c.life, 965)); },
   green: (k, c) => {
     const N = GREEN_EDGE.length;
     const edge = (a: number) => {

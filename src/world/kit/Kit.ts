@@ -315,6 +315,23 @@ export class Kit {
       this.pick();
     }
   }
+  /**
+   * `place`, a step at a time, for what's too big to build in one go: `steps` is run on to its next
+   * `yield` in the frame each time the generator returned here is stepped (the level of detail it had
+   * got to carried over from step to step, so the result is what running it all in one `place` makes).
+   */
+  *steps(x: number, y: number, z: number, yaw: number, steps: Iterator<unknown>, scale = 1): Generator<void, void, unknown> {
+    let level: 0 | 1 | 2 | null = null, done = false;
+    for (;;) {
+      this.place(x, y, z, yaw, () => {
+        if (level !== null) this.lod(level);
+        done = !!steps.next().done;
+        level = this.level as 0 | 1 | 2;
+      }, scale);
+      if (done) return;
+      yield;
+    }
+  }
   private depth = 0;
   /** how many outermost frames have been opened */
   piece = 0;

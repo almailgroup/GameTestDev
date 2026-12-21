@@ -8,11 +8,13 @@ import { tileOf } from "../src/world/real/geo";
 import type { RealIndex, TileRoad } from "../src/world/real/types";
 import type { PhysicsLike } from "../src/world/real/physicsStream";
 import type { LampLayer } from "../src/world/real/RealWorld";
-import { allSites, footCentre, footprint, footRadius, keepClear, onFoot, pierOf, polysOverlap, roadsOnFoot, suppression, unpackPolys, type Site } from "../src/world/real/sites";
+import { allSites, footCentre, footprint, footRadius, keepClear, onFoot, pierOf, polysOverlap, roadsOnFoot, SHAHEED_STRIP, suppression, unpackPolys, type Site } from "../src/world/real/sites";
 import { BUILDER_KEYS, builderOf } from "../src/world/real/siteBuilders";
 import { RealSites } from "../src/world/real/RealSites";
 import { mapPlaces } from "../src/world/real/realMap";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
+import { Kit } from "../src/world/kit/Kit";
+import { newLife, shaheedPark, shaheedParkSteps } from "../src/world/kit/lib/places";
 import { SKY_SPOTS } from "../src/world/env/skySpots";
 
 /**
@@ -150,7 +152,7 @@ describe("the sites, streamed", () => {
     const hang = new Set<object>(), people = { add: (_r: never[], h?: object[]) => h?.forEach(o => hang.add(o)), remove: (_r: never[], h?: object[]) => h?.forEach(o => hang.delete(o)) };
     const physics = mockPhysics(), scene = new THREE.Scene();
     const world = { heightAt: (x: number, z: number) => terrain.heightAt(x, z), coastAt: (x: number, z: number) => (terrain.heightAt(x, z) > 0 ? 150 : -150), groundDetail: () => 2 as const };
-    const rs = new RealSites({ scene, world, physics, lamps, people, near: 900, mid: 2400 }, SITES);
+    const rs = new RealSites({ scene, world, physics, lamps, people, near: 900, mid: 2400, budget: 1 }, SITES);
     const run = (x: number, z: number, n: number) => { for (let k = 0; k < n; k++) rs.update({ x, z }, [{ x, z }], new THREE.Vector3(x, 2, z)); };
     // in the old town, by Souq Al-Mubarakiya
     const [x, z] = footCentre(SITES.find(s => s.id === "souq")!);
@@ -168,6 +170,9 @@ describe("the sites, streamed", () => {
     expect(SKY_SPOTS.list.filter(p => p.owner === rs.built.get("hamra")!.group).length).toBeGreaterThan(0);
     expect(groups.size).toBeGreaterThan(0);
     expect(hang.size).toBeGreaterThan(0);
+    // (the big ones built a part a frame; the rest at once, or drawn the frame after)
+    expect(rs.built.get("souq")!.slices).toBeGreaterThan(3);
+    expect(rs.built.get("mosque")!.slices).toBeLessThanOrEqual(2);
     // the Red Fort, in Jahra: the old town's lesser sites go, with their physics, lamps, trees and people
     const gone = ["souq", "sadu", "museum", "mosque"].map(id => rs.built.get(id)!.group);
     const [fx, fz] = footCentre(SITES.find(s => s.id === "redfort")!);
@@ -193,7 +198,7 @@ describe("the sites, streamed", () => {
     const rs = new RealSites({ scene: new THREE.Scene(), world, physics: null, lamps: null, near: 1e9, mid: 1e9 }, SITES);
     const costs: string[] = [];
     for (const s of SITES) {
-      (rs as unknown as { build(s: Site): void }).build(s);
+      rs.build(s);
       const b = rs.built.get(s.id)!;
       expect(b, s.id).toBeDefined();
       expect(b.triangles, s.id).toBeGreaterThan(50);
@@ -209,6 +214,23 @@ describe("the sites, streamed", () => {
     console.info(`sites: ${SITES.length} built, ${Math.round(tris / 1000)}k triangles in all`);
     rs.disposeAll();
   }, 120000);
+});
+
+describe("a site built a part a frame", () => {
+  it("comes out just as it would all at once", () => {
+    const drawn = (k: Kit) => { const g = k.build(), out: number[][] = []; g.traverse(o => { if (o instanceof THREE.Mesh) out.push(Array.from(o.geometry.getAttribute("position").array as Float32Array)); }); return { out, tris: k.triangles }; };
+    const a = new Kit("at once");
+    a.place(0, 0.12, 0, 0, () => shaheedPark(a, SHAHEED_STRIP, newLife(), 965));
+    const b = new Kit("a part at a time");
+    const steps = b.steps(0, 0.12, 0, 0, shaheedParkSteps(b, SHAHEED_STRIP, newLife(), 965));
+    let n = 0;
+    while (!steps.next().done) n++;
+    expect(n).toBeGreaterThan(5);
+    const da = drawn(a), db = drawn(b);
+    expect(db.tris).toBe(da.tris);
+    expect(db.out.length).toBe(da.out.length);
+    for (let i = 0; i < da.out.length; i++) expect(db.out[i]).toEqual(da.out[i]);
+  });
 });
 
 describe("the map's places to go", () => {

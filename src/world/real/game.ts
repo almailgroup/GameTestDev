@@ -325,7 +325,7 @@ export async function startReal(s: Shared): Promise<void> {
   let timeScale = 1, stepOnce = false;
   /** a teleport in progress: the world streams round there until the ground's in */
   let hold: { x: number; z: number } | null = null;
-  const teleport = async (x: number, z: number, name?: string, exact: { heading: number } | null = null): Promise<void> => {
+  const teleport = async (x: number, z: number, name?: string, exact: { heading: number } | null = null, face: readonly [number, number] | null = null): Promise<void> => {
     hold = { x, z };
     drive.abandon();
     ferry?.abandon();
@@ -335,6 +335,8 @@ export async function startReal(s: Shared): Promise<void> {
     // (a site's own spot: there, facing it; anywhere else: beside the nearest road; a moment for the site's physics to go in)
     if (exact) for (let k = 0; k < 6; k++) await new Promise(r => requestAnimationFrame(r));
     const p = exact ? { at: new THREE.Vector3(x, rw.floorAt(x, z) + 0.05, z), heading: exact.heading } : placeAt(x, z);
+    // (by the road beside a site: turned to it)
+    if (face) p.heading = Math.atan2(face[0] - p.at.x, face[1] - p.at.z);
     player.respawn(p.at, p.heading);
     follow.snapBehind(p.at, p.heading, player.params.height / 100);
     hold = null;
@@ -384,7 +386,7 @@ export async function startReal(s: Shared): Promise<void> {
   const ferry = piers.length === 2 ? new Ferry({ scene, world, stage, input, player, follow, toast: t => hud.toast(t), seaAt: () => SEA, cruise: 30 }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
 
   // the map screen (Tab, or View): the country, its roads, the sites marked, and the places to go
-  const go = (p: MapPlace) => { const [x, z] = [p.x, p.z]; void teleport(x, z, p.name, p.exact ? { heading: p.heading } : null); };
+  const go = (p: MapPlace) => { const [x, z] = [p.x, p.z]; void teleport(x, z, p.name, p.exact ? { heading: p.heading } : null, p.site ? footCentre(p.site) : null); };
   const T = source.index.terrain;
   const map = sites.length ? realMapScreen({
     stage, sites, overview: rw.overview, borders: source.index.borders,
