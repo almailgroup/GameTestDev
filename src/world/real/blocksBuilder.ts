@@ -13,6 +13,7 @@ import { keepClear, unpackPolys } from "./sites";
 import { urbanRoads } from "./streets/layout";
 import { lampPhase } from "./life/roads";
 import type { RealTile, RoadClass } from "./types";
+import { fetchRetry } from "./fetchRetry";
 
 /** the ground a tile's buildings stand on: a grid's heights (what the meshes the player sees are made of) */
 export interface BlocksGround {
@@ -263,7 +264,7 @@ export function absoluteBase(base: string, page: string | undefined = globalThis
 
 export async function fetchBuildings(base: string, i: number, j: number): Promise<BuildingTile | null> {
   try {
-    const r = await fetch(`${base}buildings/${i}_${j}.bin`);
+    const r = await fetchRetry(`${base}buildings/${i}_${j}.bin`);
     return r.ok ? decodeBuildings(await r.arrayBuffer()) : null;
   } catch {
     return null;

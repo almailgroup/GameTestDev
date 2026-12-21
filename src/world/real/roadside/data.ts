@@ -12,6 +12,7 @@
  */
 import { tileKey } from "../geo";
 import type { SiteDef } from "../sites";
+import { fetchRetry } from "../fetchRetry";
 
 /** a station's lot: its middle, its turn (sites.ts `rot`: the way its front faces), its size, m */
 export interface StationLot {
@@ -64,7 +65,7 @@ export async function loadRoadsideIndex(base = ROADSIDE_BASE): Promise<RoadsideI
 export async function loadRoadsideTile(index: RoadsideIndex | null, i: number, j: number, base = ROADSIDE_BASE): Promise<RoadsideTile> {
   if (!index || !listed(index).has(tileKey(i, j))) return {};
   try {
-    const r = await fetch(`${base}${i}_${j}.json`);
+    const r = await fetchRetry(`${base}${i}_${j}.json`);
     return r.ok ? (await r.json()) as RoadsideTile : {};
   } catch {
     return {};

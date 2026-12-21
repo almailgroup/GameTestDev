@@ -31,6 +31,7 @@ import { Mesher, pylonModel, propHeight, propModel, propScale } from "./parts";
 
 type V3 = [number, number, number];
 import { fieldFlares } from "./fields";
+import { fetchRetry } from "../fetchRetry";
 
 export interface InfraWorld {
   heightAt(x: number, z: number): number;
@@ -348,7 +349,7 @@ export class RealInfra {
   private async fetchTile(key: string): Promise<void> {
     this.loading.add(key);
     try {
-      const r = await fetch(`${this.base}${key}.bin`);
+      const r = await fetchRetry(`${this.base}${key}.bin`);
       if (!r.ok) throw new Error(`${r.status}`);
       const data = decodeInfra(await r.arrayBuffer());
       this.queue.push({ key, data });

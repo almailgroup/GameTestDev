@@ -33,6 +33,7 @@
  */
 import { TILE } from "./geo";
 import type { NodeKind, PointKind, RealIndex, RealTile, RoadClass, TileArea, TileNode, TilePoint, TileRoad } from "./types";
+import { fetchRetry } from "./fetchRetry";
 
 const BASE = `${import.meta.env?.BASE_URL ?? "/"}assets/real/`;
 
@@ -49,7 +50,7 @@ const Q = 1 / 64;
 
 async function get(url: string): Promise<Response | null> {
   try {
-    const r = await fetch(url);
+    const r = await fetchRetry(url);
     return r.ok ? r : null;
   } catch {
     return null;

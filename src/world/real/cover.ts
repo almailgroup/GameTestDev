@@ -15,6 +15,7 @@
  * show, and broken up with noise where it's drawn.
  */
 import * as THREE from "three";
+import { fetchRetry } from "./fetchRetry";
 
 export const COVER_MAGIC = 0x31434b52;
 /** the grid's cells along a side, with the apron */
@@ -75,7 +76,7 @@ export async function loadCoverIndex(base = BASE): Promise<CoverIndex | null> {
 
 /** one tile's cover (null: none, all sand) */
 export async function loadCover(i: number, j: number, base = BASE): Promise<CoverTile | null> {
-  const r = await fetch(`${base}${i}_${j}.bin`);
+  const r = await fetchRetry(`${base}${i}_${j}.bin`);
   return r.ok ? decodeCover(await r.arrayBuffer()) : null;
 }
 

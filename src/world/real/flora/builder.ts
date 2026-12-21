@@ -13,6 +13,7 @@ import { unpackPolys } from "../sites";
 import { decodeInfra, type InfraTile } from "../infra/data";
 import type { RealTile } from "../types";
 import { planFlora, type FloraPlan, type PlanGround } from "./plan";
+import { fetchRetry } from "../fetchRetry";
 
 /** the ground a tile's planting stands on: its fine grid's heights, road distances and coast */
 export interface FloraGround {
@@ -78,7 +79,7 @@ export async function runFlora(job: FloraJob, src: FloraSource): Promise<FloraRe
 
 async function bytes(url: string): Promise<ArrayBuffer | null> {
   try {
-    const r = await fetch(url);
+    const r = await fetchRetry(url);
     return r.ok ? await r.arrayBuffer() : null;
   } catch {
     return null;

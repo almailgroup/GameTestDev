@@ -32,6 +32,7 @@ import type { RealTile } from "./types";
 import { decodeBuildings, type BlockEnv, type BuildingTile } from "./blocks/decode";
 import { drawArrays, type BlockSpots } from "./blocks/draw";
 import { finishBlocks } from "./blocks/finish";
+import { fetchRetry } from "./fetchRetry";
 
 export type { BlockSpots, BlockArrays, InstKind } from "./blocks/draw";
 export { drawArrays } from "./blocks/draw";
@@ -46,7 +47,7 @@ export type { BuildingKind, RealBuilding, BuildingTile, BlockEnv } from "./block
 
 async function get(url: string): Promise<Response | null> {
   try {
-    const r = await fetch(url);
+    const r = await fetchRetry(url);
     return r.ok ? r : null;
   } catch {
     return null;
