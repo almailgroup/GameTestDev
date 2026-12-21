@@ -223,6 +223,7 @@ export class Drive {
   private readonly grabPoint = new THREE.Vector3();
   /** the driven vehicle's velocity the step before (to feel a knock), and the hardest knock since the last frame, m/s */
   private readonly lastVel = new THREE.Vector3();
+  private lastFelt: { live: unknown; moved: number } = { live: null, moved: 0 };
   private knock = 0;
   /** told of each hard knock to the vehicle driven: its change of speed (m/s) and where */
   onImpact: ((dv: number, at: THREE.Vector3) => void) | null = null;
@@ -402,8 +403,13 @@ export class Drive {
     if (d) {
       d.velocity(V2);
       const dv = V2.distanceTo(this.lastVel);
-      // (a step's worth of hard braking or a jump's landing is about 0.25 m/s: well under)
-      if (dv > 1.2) this.knock = Math.max(this.knock, dv);
+      // (a step's worth of hard braking or a jump's landing is about 0.25 m/s: well under;
+      // a car just got into, or put somewhere by hand, hasn't been knocked)
+      const moved = d.moved;
+      const same = this.lastFelt.live === d && this.lastFelt.moved === moved;
+      if (dv > 1.2 && same) this.knock = Math.max(this.knock, dv);
+      this.lastFelt.live = d;
+      this.lastFelt.moved = moved;
       this.lastVel.copy(V2);
     }
     for (const c of this.cars) {

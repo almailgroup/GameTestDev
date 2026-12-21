@@ -113,3 +113,44 @@ export function describeCrash(name: string, r: CrashResult): string {
     `bullet ${(r.bulletAfter * 3.6).toFixed(1)} km/h, target ${(r.targetAfter * 3.6).toFixed(1)} km/h; momentum kept ${(r.p1 / r.p0 * 100).toFixed(0)}%; ` +
     `shoved ${r.shoved.toFixed(1)} m in ${r.stopT.toFixed(1)} s; knock ${r.knock.toFixed(1)} m/s${r.crashed ? "" : " (NO CRASH)"}`;
 }
+
+export interface WallResult {
+  /** km/h: going in, and 0.5 s after it touched */
+  before: number;
+  after: number;
+  /** km/h along the wall and away from it, 0.5 s on */
+  along: number;
+  away: number;
+  /** the most its speed fell in one step, m/s */
+  worstStep: number;
+}
+
+/** The player's car driven at `kmh` into a long wall at `angle` degrees to it (90: head on), coasting. */
+export async function intoWall(angle: number, kmh = 50, bullet = "suv"): Promise<WallResult> {
+  const w = await plain();
+  try {
+    // the wall: its face on x = 0, along z
+    w.addBox({ x: 1, y: 3, z: 400 }, { x: 0.5, y: 1.5, z: 0 }, { friction: 0.8 });
+    const spec = driveSpec(bullet), a = (angle * Math.PI) / 180, back = 60;
+    const car = new Vehicle(w, spec, { x: -1.2 - Math.sin(a) * back, y: 0.3, z: -Math.cos(a) * back }, a);
+    car.setVelocity({ x: (Math.sin(a) * kmh) / 3.6, y: 0, z: (Math.cos(a) * kmh) / 3.6 });
+    const steer = { now: 0 }, v = { x: 0, y: 0, z: 0 };
+    let prev = kmh / 3.6, before = prev, hit = -1, worstStep = 0;
+    for (let t = 0; t < 12; t += STEP) {
+      drive(car, { throttle: hit < 0 && car.forwardSpeed * 3.6 < kmh ? 0.6 : 0, brake: 0, steer: 0, handbrake: false }, steer);
+      w.step(STEP);
+      car.velocity(v);
+      const sp = Math.hypot(v.x, v.z);
+      if (hit < 0 && prev - sp > 0.6) { hit = t; before = prev; }
+      if (hit >= 0) {
+        worstStep = Math.max(worstStep, prev - sp);
+        if (t - hit > 0.5) break;
+      }
+      prev = sp;
+    }
+    car.dispose();
+    return { before: before * 3.6, after: Math.hypot(v.x, v.z) * 3.6, along: v.z * 3.6, away: -v.x * 3.6, worstStep };
+  } finally {
+    w.dispose();
+  }
+}
