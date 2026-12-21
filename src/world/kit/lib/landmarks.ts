@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Kit, rng, type Shape } from "../Kit";
 import { dhow } from "./props";
+import { sparkleRound } from "./malls";
 
 /**
  * Kuwait City's landmarks and coastal structures: the Kuwait Towers, the Liberation Tower, Al Hamra,
@@ -300,6 +301,9 @@ export function liberationTower(k: Kit): void {
   roundSolid(k, 0, 0, 22, 0, 7);
   roundSolid(k, 0, 0, 14, 7, 14);
   k.solid(0, 0, 13, 13, 14, P0);
+  // (the sparkle: white strobes up the fluted shaft and round the pod, in the night's bursts)
+  sparkleRound(k, 0, 0, y => shaftR(y) + 0.8, 16, P0 - 8, 300, 3720);
+  sparkleRound(k, 0, 0, () => 9.4, P0 + 3, P0 + 15, 60, 3721);
 
   k.lod(1);
   // the flutes' lit edges, up the whole shaft (lit by the clock)
@@ -409,6 +413,13 @@ export function alHamra(k: Kit): void {
       if (pts.length === 4 && i < N - 1) slit(pts, 0.2 + rnd() * 0.6, rnd() < 0.25);
     });
   }
+  // (the sparkle: white strobes over the glass of the two wings, in the night's bursts)
+  { const sp = rng(4130);
+    for (let m = 0; m < 520; m++) {
+      const li = sp() * (N - 3), lo = cut(li) + Q / 2 + E, hi = lo + 3 * Q - 2 * E;
+      const p = sq(R + 0.5, lo + (hi - lo) * sp(), li);
+      k.sparkle(p[0], p[1], p[2]);
+    } }
   // the sloping roof
   const lo = cut(N) + Q / 2, hi = lo + 3 * Q, mid: V3 = [0, top(0, 0), 0];
   k.tri(mid, sq(R, lo, N), sq(R, lo + E, N), stone);
@@ -782,6 +793,11 @@ export function seifPalace(k: Kit, w: number, d: number): void {
     k.quad([-0.1, 27, 0.12], [0.1, 27, 0.12], [1, 28.3, 0.12], [0.8, 28.3, 0.12], "#222");
     k.quad([0, 26.9, 0.12], [0, 27.1, 0.12], [-1.6, 27.5, 0.12], [-1.6, 27.3, 0.12], "#222");
     panel(k, 0, 15.5, 0.06, 1.6, 2.8, turq);
+    // (the blue tiles' pattern: rows of pale diamonds between the windows, as the tower's faience has it)
+    for (let r = 0; r < 3; r++) for (const x of [-3.2, 3.2, ...(r === 1 ? [] : [-1.8, 1.8]).filter(() => r < 2)]) {
+      const y = r < 2 ? 15.2 + r * 2.2 : 25.8, q = 0.55;
+      k.quad([x, y - q, 0.07], [x + q, y, 0.07], [x, y + q, 0.07], [x - q, y, 0.07], r % 2 ? "#e6d9a6" : "#9fd2e0");
+    }
     panel(k, -2.6, 20.2, 0.06, 1.2, 2.6, "#8fc3e0");
     panel(k, 2.6, 20.2, 0.06, 1.2, 2.6, "#8fc3e0");
     panel(k, 0, 31.9, -1.14, 2.4, 2.6, "#20303f");

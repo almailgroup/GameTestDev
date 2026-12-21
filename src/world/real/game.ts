@@ -234,7 +234,7 @@ export async function startReal(s: Shared): Promise<void> {
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
-  const skyLights = new SkyLights(scene);
+  const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   /** is (x, z) within r of a street (the near tiles')? */
   const onRoad = (x: number, z: number, r: number) => {
     for (const t of rw.nearTiles()) for (const rd of t.roads) {

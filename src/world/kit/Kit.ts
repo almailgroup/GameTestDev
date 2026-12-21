@@ -8,6 +8,7 @@ import { ROAD_SIGN_STRIP, ROAD_SIGNS, signOutline, signUV, type RoadSignId } fro
 
 import { placeSound, type SoundKind } from "../env/soundSpots";
 import { plantSkyLight } from "../env/skySpots";
+import { sparkleSeed } from "../real/sparkle";
 
 /**
  * The building kit: everything the world is furnished with (villas, shops, signs, lamps, tents,
@@ -443,6 +444,17 @@ export class Kit {
     const w = this.toWorld(x, y, z);
     _c.set(color);
     plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: shift ? 2 : 1, size: size * this.f.k, r: _c.r * k, g: _c.g * k, b: _c.b * k, owner: this.group });
+  }
+
+  /**
+   * One of a facade's sparkle strobes at (x, y, z) of the current frame (just off the glass): a tiny
+   * white point that flashes at random in the night's sparkle bursts (real/sparkle.ts), drawn by
+   * the sky-lights layer with the beacons, in the same one draw.
+   */
+  sparkle(x: number, y: number, z: number, size = 1.4): void {
+    if (!this.planting) return;
+    const w = this.toWorld(x, y, z);
+    plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 3, size: size * this.f.k, r: 1, g: 0.97, b: 0.92, owner: this.group, phase: sparkleSeed(w.x, w.y, w.z) });
   }
 
   /** The level of detail of what follows: 0 massing, 1 middling, 2 small. */

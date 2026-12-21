@@ -150,7 +150,7 @@ const BUILDERS: Record<string, Builder> = {
     for (let i = 0; i < 6; i++) { const p = k.toWorld(-21, 0, -27.5 + i * 11); c.life.hangouts.push({ kind: "browse", x: p.x, y: p.y, z: p.z, heading: Math.PI / 2, r: 18, room: 6 }); }
   },
   // (over its own outline, stepping in as it climbs to the sloping crown, as built; Assima Mall is a site of its own, beside it)
-  assima: (k, c) => malls.steppedTower(k, c.site.poly!, c.ground, 290, { seed: 2023, glass: "#5b8199", tiers: [[0.58, 0], [0.8, 1.6], [0.93, 3.2], [1, 4.6]], fall: 24, high: 1, mast: 12 }),
+  assima: (k, c) => malls.steppedTower(k, c.site.poly!, c.ground, 290, { seed: 2023, glass: "#5b8199", tiers: [[0.58, 0], [0.8, 1.6], [0.93, 3.2], [1, 4.6]], fall: 24, high: 1, mast: 12, sparkle: 360 }),
   // ---- the malls (kit/lib/malls: drawn over their outlines, in the world's frame) -----------------------
   *avenues(k, c) { yield* malls.avenuesSteps(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life); },
   marinaMall: (k, c) => malls.marinaMall(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life),
@@ -184,7 +184,7 @@ const BUILDERS: Record<string, Builder> = {
   cube: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 20, name: { ar: "ذا كيوب مول", en: "The Cube Mall" }, seed: 2016, stone: "#e9e7e2", doors: 3 }),
   magic: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 18, name: { ar: "مجمع الكويت ماجيك", en: "Kuwait Magic Mall" }, seed: 2015, dome: 10, doors: 3 }),
   boursa: (k, c) => malls.mallBlock(k, c.site.poly!, c.ground, c.life, { h: 38, name: { ar: "بورصة الكويت", en: "Boursa Kuwait" }, seed: 1983, stone: "#cdbb98", vault: false, doors: 2 }),
-  arabiya: (k, c) => malls.ringTower(k, c.site.poly!, c.ground, 150, { seed: 2009, glass: "#4f7f97", taper: 2, mast: 10, podium: 8 }),
+  arabiya: (k, c) => malls.ringTower(k, c.site.poly!, c.ground, 150, { seed: 2009, glass: "#4f7f97", taper: 2, mast: 10, podium: 8, sparkle: 140 }),
   // ---- the heritage on the Gulf Road ---------------------------------------------------------------
   museum: (k, c) => H.nationalMuseum(k, 72, 58, c.life),
   sadu: (k, c) => H.saduHouse(k, 22, 20, c.life),

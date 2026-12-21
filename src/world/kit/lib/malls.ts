@@ -739,7 +739,7 @@ export function mallBlock(k: Kit, ring: readonly P2[], ground: Ground, life: Lif
  * A tower over its outline (world frame): glass between floor bands up to `h`, its edges in stone or
  * metal fins, a lit crown (by the clock) and the red beacons at its corners; a mast if `mast`.
  */
-export function ringTower(k: Kit, ring: readonly P2[], ground: Ground, h: number, o: { glass?: Col; frame?: Col; seed: number; mast?: number; podium?: number; crown?: Col; taper?: number }): void {
+export function ringTower(k: Kit, ring: readonly P2[], ground: Ground, h: number, o: { glass?: Col; frame?: Col; seed: number; mast?: number; podium?: number; crown?: Col; taper?: number; sparkle?: number }): void {
   const glass = o.glass ?? "#557891", frame = o.frame ?? "#c9cfd2", rnd = rng(o.seed), floors = Math.round(h / 4);
   const nn = edgeNormals(ring), top = offsetRing(ring, -(o.taper ?? 0));
   k.lod(0);
@@ -769,6 +769,7 @@ export function ringTower(k: Kit, ring: readonly P2[], ground: Ground, h: number
       k.place(x, 0, z, faceYaw(nn[i]!), () => k.box(0, 0, 0.12, 0.25, h * 0.9, 0.3, frame));
     }
   }
+  if (o.sparkle) sparkleRing(k, ring, (o.podium ?? 0) + 2, h * 0.9, o.sparkle, o.seed + 7);
   for (let f = 2; f < floors * 0.9; f++) if (rnd() < 0.25) ringBand(k, ring, f * 4 + 0.4, f * 4 + 3.2, 0.05, rnd() < 0.6 ? "#fff0cf" : "#e6f0ff", { night: 0.5 }, i => rnd() < 0.5 || i < 0);
   k.lod(0);
 }
@@ -779,7 +780,7 @@ export function ringTower(k: Kit, ring: readonly P2[], ground: Ground, h: number
  * (the top as a share of the height, the inset in metres), the last the crown's; `fall` is how far
  * the crown's top drops towards the outline's back end (-1 along its axis to +1 the high end).
  */
-export function steppedTower(k: Kit, ring: readonly P2[], ground: Ground, h: number, o: { glass?: Col; frame?: Col; seed: number; tiers: [number, number][]; fall: number; high?: 1 | -1; mast?: number; lobby?: number }): void {
+export function steppedTower(k: Kit, ring: readonly P2[], ground: Ground, h: number, o: { glass?: Col; frame?: Col; seed: number; tiers: [number, number][]; fall: number; high?: 1 | -1; mast?: number; lobby?: number; sparkle?: number }): void {
   const glass = o.glass ?? "#557891", frame = o.frame ?? "#dfe4e6", rnd = rng(o.seed), ax = ringAxis(ring), hi = o.high ?? 1;
   const along = (u: number, v: number) => ((u - ax.c[0]) * ax.d[0] + (v - ax.c[1]) * ax.d[1]) / ax.half * hi;
   const lobby = o.lobby ?? 9;
@@ -823,6 +824,8 @@ export function steppedTower(k: Kit, ring: readonly P2[], ground: Ground, h: num
     for (let y = y0 + 4.6; y < y1 - (last ? o.fall + 4 : 3); y += 4.2) if (rnd() < 0.22) ringBand(k, r, y, y + 2.8, 0.04, rnd() < 0.6 ? "#fff0cf" : "#e6f0ff", { night: 0.5 }, () => rnd() < 0.55);
     y0 = y1;
   });
+  // (the sparkle: white strobes over the glass, in the night's bursts)
+  if (o.sparkle) sparkleRing(k, ring, lobby + 2, o.tiers[0]![0] * h, o.sparkle, o.seed + 7);
   // the mast off the crown's high end, and the beacons
   k.lod(0);
   const last = offsetRing(ring, -o.tiers[o.tiers.length - 1]![1]);
@@ -831,4 +834,33 @@ export function steppedTower(k: Kit, ring: readonly P2[], ground: Ground, h: num
   const mx = ax.c[0] + (tip[0] - ax.c[0]) * 0.55, mz = ax.c[1] + (tip[1] - ax.c[1]) * 0.55, ytop = o.tiers[o.tiers.length - 1]![0] * h;
   if (o.mast) { k.cyl(mx, ytop - 2, mz, 1.1, o.mast + 2, "#d9dee2", { top: 0.12, seg: 8 }); k.beacon(mx, ytop + o.mast + 0.3, mz); k.halo(mx, ytop - 4, mz, 26, "#ffe2b0", 0.45); }
   for (const s of [0.15, 0.4, 0.65, 0.9]) { const p = last[Math.floor(s * last.length)]!; k.beacon(p[0], ytop - o.fall * (1 - along(...p)) / 2 + 0.5, p[1], 2.6); }
+}
+
+/**
+ * A tower's facade sparkle (Kit.sparkle): `n` strobes scattered over the outline's walls from y0 to
+ * y1 (`out` m off the glass), each wall's share by its length.
+ */
+export function sparkleRing(k: Kit, ring: readonly P2[], y0: number, y1: number, n: number, seed: number, out = 0.5): void {
+  const rnd = rng(seed), nn = edgeNormals(ring), lens = ring.map((p, i) => { const q = ring[(i + 1) % ring.length]!; return Math.hypot(q[0] - p[0], q[1] - p[1]); });
+  const total = lens.reduce((a, b) => a + b, 0);
+  for (let m = 0; m < n; m++) {
+    let d = rnd() * total, i = 0;
+    while (i < lens.length - 1 && d > lens[i]!) d -= lens[i++]!;
+    const p = ring[i]!, q = ring[(i + 1) % ring.length]!, t = d / (lens[i]! || 1);
+    k.sparkle(p[0] + (q[0] - p[0]) * t + nn[i]![0] * out, y0 + (y1 - y0) * rnd(), p[1] + (q[1] - p[1]) * t + nn[i]![1] * out);
+  }
+}
+
+/** the same over a box's four walls (w by d about x, z) */
+export function sparkleBox(k: Kit, x: number, z: number, w: number, d: number, y0: number, y1: number, n: number, seed: number): void {
+  sparkleRing(k, [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]], y0, y1, n, seed);
+}
+
+/** the same round a shaft whose radius at height y is r(y) */
+export function sparkleRound(k: Kit, x: number, z: number, r: (y: number) => number, y0: number, y1: number, n: number, seed: number): void {
+  const rnd = rng(seed);
+  for (let m = 0; m < n; m++) {
+    const a = rnd() * Math.PI * 2, y = y0 + (y1 - y0) * rnd(), R = r(y) + 0.5;
+    k.sparkle(x + Math.cos(a) * R, y, z + Math.sin(a) * R);
+  }
 }

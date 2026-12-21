@@ -11,16 +11,17 @@ export interface SkySpot {
   x: number;
   y: number;
   z: number;
-  /** 0: a blinking aviation beacon; 1: a steady halo round a lit crown; 2: a halo shifting through the city's colours */
-  kind: 0 | 1 | 2;
+  /** 0: a blinking aviation beacon; 1: a steady halo round a lit crown; 2: a halo shifting through the city's colours; 3: a facade's sparkle strobe (real/sparkle.ts) */
+  kind: 0 | 1 | 2 | 3;
   /** how big the glow is (its radius), m */
   size: number;
   /** its colour (linear, 0 … 1) and how bright */
   r: number;
   g: number;
   b: number;
-  /** (a beacon) seconds between its flashes, or (negative) between the peaks of a slow breathing glow; and where in its cycle it starts (0 … 1) */
+  /** (a beacon) seconds between its flashes, or (negative) between the peaks of a slow breathing glow */
   period?: number;
+  /** (a beacon) where in its cycle it starts; (a sparkle) its seed, 0 … 1 */
   phase?: number;
   /** the builder's group (not used to hide it: the towers are seen from everywhere) */
   owner: THREE.Object3D | null;
