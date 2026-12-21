@@ -12,11 +12,20 @@
  * breakwaters); see docs/heritage.md for the pieces themselves and their references.
  */
 import type { P2, SiteDef } from "./sites";
+import { SEA_CITY_AT, SEA_CITY_MAIN, SEA_CITY_WATER } from "./seaCityWater";
 
 /** the zoo's ground in Omariya: OSM way 167443095's outline, eased in off the streets round it (the motorway's ramp at its north-east corner, Street 103 down its west side; own x, z, real metres) */
 const ZOO: P2[] = [[148, 180], [148, -128], [118, -180], [-146, -180], [-146, 20], [-122, 180]];
 /** the stadium's ground: its OSM outline's rectangle, its north-west corner cut where Suwais Street turns by it */
 const KSC: P2[] = [[107, 77], [107, -77], [-107, -77], [-107, 45], [-75, 77]];
+/** a flat [x, z, x, z, …] outline as points, anticlockwise from above as a footprint is */
+function ringOf(f: readonly number[]): P2[] {
+  const p: P2[] = [];
+  for (let i = 0; i + 1 < f.length; i += 2) p.push([f[i]!, f[i + 1]!]);
+  let a = 0;
+  for (let i = 0; i < p.length; i++) { const q = p[i]!, r = p[(i + 1) % p.length]!; a += q[0] * r[1] - r[0] * q[1]; }
+  return a < 0 ? p.reverse() : p;
+}
 /** the musical fountain's pool, a bean in the garden (own x, z from its middle, m) */
 export const FOUNTAIN_POOL: P2[] = [[-4, -52], [10, -50], [20, -40], [22, -26], [16, -12], [12, 2], [18, 16], [24, 30], [22, 44], [12, 54], [-4, 58], [-18, 52], [-26, 38], [-26, 18], [-22, 0], [-20, -18], [-18, -36], [-14, -48]];
 
@@ -54,10 +63,15 @@ export const EXTRA_SITE_DEFS: SiteDef[] = [
   { id: "zoo", name: "Kuwait Zoo", lat: 29.30037, lon: 47.96109, rot: 0, height: 14, build: "zoo", scale: 1, foot: [296, 360], poly: ZOO, spot: [160, -20], kind: "park" },
   // the musical fountain in the Sheikh Jaber Al-Ahmad Cultural Centre's garden (OSM node 6220434341; the pool from the satellite picture)
   { id: "fountain", name: "Musical Fountain", lat: 29.36187, lon: 47.9587, rot: -6, height: 30, build: "fountain", scale: 1, foot: [70, 128], spot: [40, 0], kind: "park" },
+  // Messila Water Village beside the Jumeirah Messilah hotel (not in OSM: its pools from the satellite picture)
+  { id: "messila", name: "Messila Water Village", lat: 29.26609, lon: 48.08946, rot: 0, height: 15, build: "messila", scale: 1, foot: [130, 100, 0, -5], spot: [-20, 56], kind: "park" },
   // the Kuwait Sports Club's stadium in Kaifan (OSM way 69306378): the track, the covered main stand on its west side
   { id: "ksc", name: "Al Kuwait Sports Club Stadium", lat: 29.342748, lon: 47.952219, rot: 108.1, height: 40, build: "stadiumKsc", scale: 1, foot: [214, 154], poly: KSC, kind: "sport" },
   // the yacht club on the big marina at Shaab, Salmiya (OSM's marina way 167072387): the clubhouse at the root of its breakwater, the pontoons out over the water
   { id: "yacht", name: "Kuwait Yacht Club", lat: 29.34258, lon: 48.05072, rot: 160, height: 10, build: "yachtClub", scale: 1, foot: [56, 34], kind: "coast" },
+  // ---- the south: Sabah Al-Ahmad Sea City and Al Khiran ----------------------------------------------
+  // the canals OSM has as water (seaCityWater.ts), which the coastline, and so the ground, leaves out: drawn over the ground, the town left as it is
+  { id: "seacity", name: "Sabah Al-Ahmad Sea City", lat: SEA_CITY_AT.lat, lon: SEA_CITY_AT.lon, rot: 0, height: 3, build: "seaCity", scale: 1, foot: [6950, 11790], poly: ringOf(SEA_CITY_WATER[SEA_CITY_MAIN]![0]!), spot: [1406, -3122], overlay: true, kind: "coast" },
   // ---- out in the country ------------------------------------------------------------------------------------
   // the Sabah Al-Ahmad Natural Reserve's gate, off the Subiya road (the reserve's gate, N 29°31.489′ E 47°49.064′)
   { id: "sabah-reserve", name: "Sabah Al-Ahmad Natural Reserve", lat: 29.52466, lon: 47.81871, rot: -144, height: 9, build: "sabahReserve", scale: 1, foot: [70, 44], spot: [0, 40], kind: "park" },

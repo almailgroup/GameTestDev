@@ -51,6 +51,8 @@ export interface SiteDef {
   listed?: boolean;
   /** its own ground isn't flat enough to stand on as it is: the lowest of its footprint (default: the middle's) */
   low?: boolean;
+  /** drawn over the ground as it is, the town left standing on it (no buildings left out, the streets crossing it): the Sea City's canals */
+  overlay?: boolean;
   /** a seed for the builder's randomness */
   seed?: number;
   kind: SiteKind;
@@ -120,7 +122,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "sadaqa", name: "Al-Sadaqua Walsalam Stadium", lat: 29.32902, lon: 47.98767, rot: 109, height: 22, build: "stadiumClub", scale: 1.3, foot: [200, 158], kind: "sport" },
   { id: "watertowers", name: "Kuwait Water Towers", lat: 29.32955, lon: 47.98465, rot: 16, height: 62, build: "waterTowers", scale: S6, foot: [180, 160], kind: "landmark" },
   { id: "tareq", name: "Tareq Rajab Museum", lat: 29.31696, lon: 48.04723, rot: 115.2, height: 10, build: "tareq", scale: 1, w: 30, d: 36, foot: [30, 36], kind: "heritage" },
-  { id: "shaab", name: "Al-Sha'ab Sea Club", lat: 29.3603, lon: 48.01431, rot: 180, height: 8, build: "seaClubShaab", scale: 1, foot: [60, 36], kind: "coast" },
+  { id: "shaab", name: "Al-Sha'ab Sea Club", lat: 29.34306, lon: 48.04966, rot: -31, height: 8, build: "seaClubShaab", scale: 1, foot: [60, 36], kind: "coast" },
   // ---- out in the country (kit/lib/heritage) --------------------------------------------------------
   { id: "redfort", name: "Red Fort (Jahra)", lat: 29.34813, lon: 47.6798, rot: 219.2, height: 10, build: "redFort", scale: 1, foot: [74, 94], kind: "heritage" },
   { id: "reserve", name: "Jahra Pools Reserve", lat: 29.3632, lon: 47.6959, rot: 0, height: 8, build: "reserve", scale: 1, foot: [150, 110], kind: "park" },
@@ -128,7 +130,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "boulevard", name: "Boulevard Park (Salmiya)", lat: 29.33188, lon: 48.07372, rot: 60, height: 12, build: "boulevard", scale: 1.4, foot: [252, 182], kind: "park" },
   { id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, rot: 88.6, height: 10, build: "murouj", scale: 1.4, foot: [168, 112], kind: "park" },
   { id: "golf", name: "Sahara Golf", lat: 29.2575, lon: 48.0296, rot: 0, height: 8, build: "golf", scale: 1, foot: [200, 120], kind: "park" },
-  { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: 0, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
+  { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: -70, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
   { id: "kout", name: "Al Kout waterfront (Fahaheel)", lat: 29.07798, lon: 48.13927, rot: 27, height: 20, build: "kout", scale: 1.4, foot: [196, 101], kind: "coast" },
   { id: "fahaheel-fish", name: "Fahaheel fish market", lat: 29.0812, lon: 48.1422, rot: 27, height: 10, build: "fishFahaheel", scale: 1, foot: [60, 26], kind: "coast" },
   { id: "exhibition", name: "Ahmad Al-Jaber Oil & Gas Exhibition", lat: 29.07818, lon: 48.0858, rot: 0, height: 30, build: "exhibition", scale: 1, foot: [84, 64], kind: "heritage" },
@@ -281,7 +283,7 @@ export function suppression(sites: readonly Site[], i: number, j: number): Float
   // (a tile's buildings reach a little past its edges: a site just over the edge may stand on one of them)
   const M = 250, x0 = i * TILE - M, z0 = j * TILE - M, T = TILE + 2 * M, polys: P2[][] = [];
   for (const s of sites) {
-    if (s.kind === "border") continue;
+    if (s.kind === "border" || s.overlay) continue;
     const p = footprint(s, CLEAR_GROW);
     if (p.every(q => q[0] < x0) || p.every(q => q[0] > x0 + T) || p.every(q => q[1] < z0) || p.every(q => q[1] > z0 + T)) continue;
     polys.push(p);

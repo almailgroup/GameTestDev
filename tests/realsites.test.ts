@@ -75,7 +75,7 @@ describe("the sites' table", () => {
         const wet = footprint(s).filter(([x, z]) => terrain.heightAt(x, z) < 0);
         expect(wet.length, s.id).toBeLessThanOrEqual(2);
       }
-      if (s.kind === "border") continue;
+      if (s.kind === "border" || s.overlay) continue;
       // (not the service roads: a site's own drives and car parks run in to it)
       const roads = tilesOf(s).flatMap(roadsOf).filter(r => r.cls !== "service");
       expect(roadsOnFoot(s, roads).map(r => r.name ?? r.cls), s.id).toEqual([]);

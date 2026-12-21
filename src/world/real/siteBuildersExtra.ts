@@ -6,6 +6,7 @@
  * in its site's own frame (its middle at 0, its front along +z), real metres, as siteBuilders.ts's do;
  * what it needs of the ground it asks `c`. References: docs/heritage.md.
  */
+import * as THREE from "three";
 import { rng, type Kit, type Shape } from "../kit/Kit";
 import * as places from "../kit/lib/places";
 import * as props from "../kit/lib/props";
@@ -17,6 +18,7 @@ import type { Hangout } from "../kuwait/metro/hangouts";
 import type { SiteCtx } from "./siteBuilders";
 import { FOUNTAIN_POOL, GREEN_ARM, GREEN_BODY, GREEN_HULL } from "./sitesExtra";
 import { inPoly, type P2 } from "./sites";
+import { SEA_CITY_WATER } from "./seaCityWater";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
@@ -1523,7 +1525,173 @@ export function* mubarakiya(k: Kit, c: SiteCtx): Generator<void, void, unknown> 
     k.place(x, 0, z, a, () => { for (const s of [-1, 1]) k.box(s * 2.6, 0, 0, 0.5, 5.2, 0.5, "#c9b08a"); k.box(0, 4.6, 0, 5.8, 0.9, 0.6, "#c9b08a"); k.sign(0, 4.65, 0.32, 4.4, 0.7, { ar: "سوق المباركية", en: "Souq Al-Mubarakiya", style: "plate", bg: "#5a3c22", fg: "#f3e2b8" }, { night: 0.5 }); });
 }
 
+// ---- Messila Water Village -------------------------------------------------------------------------
+
+/** a pool: its outline (a shape its middle sees all of) sunk under a deck, a white coping round it, the water `deep` down */
+function pool(k: Kit, pts: readonly P2[], y: number, water: string, deep = 0.35): void {
+  k.lod(0);
+  fan(k, pts.map(([x, z]) => { const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length, d = Math.hypot(x - cx, z - cz) || 1; return [x + (x - cx) / d * 0.8, z + (z - cz) / d * 0.8] as P2; }), y + 0.02, "#f2f0ea");
+  fan(k, pts, y - deep + 0.1, water, { gloss: 0.9 });
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+    k.quad([a[0], y - deep, a[1]], [b[0], y - deep, b[1]], [b[0], y + 0.03, b[1]], [a[0], y + 0.03, a[1]], "#9fd3df", { both: true });
+  }
+}
+
+/** a slide from (ax, ay, az) down to (bx, by, bz), its trough `col`, curving `bend` m to the side half way */
+function slide(k: Kit, a: V3, b: V3, bend: number, col: string): void {
+  const N = 10, pts: V3[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, s = Math.sin(t * Math.PI) * bend, dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz) || 1;
+    pts.push([a[0] + dx * t - dz / L * s, a[1] + (b[1] - a[1]) * (t * t * (3 - 2 * t)), a[2] + dz * t + dx / L * s]);
+  }
+  k.lod(0);
+  for (let i = 0; i < N; i++) k.beam(pts[i]![0], pts[i]![1], pts[i]![2], pts[i + 1]![0], pts[i + 1]![1], pts[i + 1]![2], 1.1, col);
+  k.lod(1);
+  for (let i = 1; i < N; i += 2) if (pts[i]![1] > 1.2) k.cyl(pts[i]![0], 0, pts[i]![2], 0.14, pts[i]![1] - 0.5, STEEL, { seg: 5 });
+}
+
+/**
+ * Messila Water Village on the beach road beside the Jumeirah Messilah hotel (1992), lot 130 × 100 as
+ * the satellite picture has it: the free-form lagoon pool with its sand beach on the west, the long
+ * L-shaped pool along the beach on the east, the children's splash pool with its slides south of the
+ * slide tower in the middle, the water-play frame of buckets and sprays in the north-west, decks of
+ * pale paving with palms, parasols and loungers between them, the gate and the café on the road side.
+ */
+function messila(k: Kit, c: SiteCtx): void {
+  const life = c.life, y0 = c.ground(0, 0), rnd = rng(1992);
+  k.lod(0);
+  groundPatch(k, c, -65, -55, 65, 45, 5, "#ddd6c6", 0.05);
+  const y = y0 + 0.08;
+  // the lagoon pool and its beach
+  const lagoon: P2[] = [[-60, 6], [-52, -2], [-40, -4], [-30, 0], [-24, 8], [-28, 16], [-34, 20], [-36, 30], [-42, 34], [-50, 30], [-52, 20], [-60, 14]];
+  fan(k, lagoon.map(([x, z]) => [-42 + (x + 42) * 1.18, 15 + (z - 15) * 1.18] as P2), y + 0.03, "#ecdcb6");
+  pool(k, lagoon, y + 0.04, "#43b7c9", 0.4);
+  // the long pool by the beach
+  pool(k, [[32, -47], [56, -47], [56, 12], [44, 12], [44, -8], [32, -14]], y, "#3fb0c6");
+  // the splash pool and the slide tower over it
+  pool(k, [[4, 12], [26, 12], [28, 30], [20, 42], [6, 40], [2, 26]], y, "#57c3a8", 0.3);
+  k.place(2, y, -13, 0, () => {
+    k.lod(0);
+    k.box(0, 0, 0, 24, 4.2, 20, "#e9e4d8"); k.solid(0, 0, 24, 20, 0, 4.2);
+    k.box(0, 4.2, 0, 24.6, 0.4, 20.6, "#2f7fb8");
+    k.box(0, 0.4, 10.02, 18, 2.8, 0.06, GLASS, { night: 0.5, gloss: 0.8 });
+    // (the tower's stair and its deck, 12 m up)
+    k.box(8, 4.6, 6, 5, 7.6, 5, "#f2c62a"); k.solid(8, 6, 5, 5, 4.6, 12.2);
+    k.box(8, 12.2, 6, 6.4, 0.4, 6.4, "#e05a3a");
+    k.lod(1);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) k.box(8 + sx * 2.9, 12.6, 6 + sz * 2.9, 0.12, 2.2, 0.12, STEEL);
+    k.roof(8, 14.8, 6, 6.6, 1.6, 6.6, "#e05a3a");
+    k.lod(2);
+    k.sign(0, 2.6, 10.3, 9, 1.0, { ar: "قرية المسيلة المائية", en: "Messila Water Village", style: "plate", bg: "#2f7fb8", fg: "#ffffff" }, { night: 0.6 });
+  });
+  slide(k, [10, y + 12.4, -5], [12, y + 0.5, 20], 6, "#e05a3a");
+  slide(k, [12, y + 12.4, -6], [22, y + 0.5, 22], -5, "#f2c62a");
+  slide(k, [8, y + 12.4, -4], [6, y + 0.5, 30], 9, "#2f8f6a");
+  // the water-play frame: posts and beams in bright colours, buckets tipping on top, sprays
+  k.place(-48, y, -40, 0.3, () => {
+    k.lod(0);
+    const cols = ["#e05a3a", "#f2c62a", "#2f7fb8", "#2f8f6a"];
+    flat(k, 0, 0, 22, 18, "#57c3a8", 0.04, { gloss: 0.6 });
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.cyl(-7.5 + i * 5, 0, -5 + j * 5, 0.18, 4 + (i % 2) * 2, cols[(i + j) % 4]!, { seg: 6 });
+    for (let j = 0; j < 3; j++) k.box(0, 4, -5 + j * 5, 15.4, 0.4, 0.4, cols[j]!);
+    for (let i = 0; i < 4; i++) k.box(-7.5 + i * 5, 6, 0, 0.4, 0.4, 10.4, cols[(i + 2) % 4]!);
+    k.lod(1);
+    for (let i = 0; i < 3; i++) k.cyl(-5 + i * 5, 6.4, 0, 0.9, 1.2, cols[i]!, { top: 1.2, seg: 8 });
+    k.ball(0, 7.4, 0, 1.4, "#f2c62a", { seg: 8, from: 0, to: 0.5 });
+    k.solid(0, 0, 15, 10, 0, 0.1);
+    hang(k, life, "stroll", 0, 0, 0, 6, 6);
+  });
+  // palms, parasols and loungers on the decks
+  for (let i = 0; i < 26; i++) {
+    const x = -62 + rnd() * 124, z = -52 + rnd() * 94;
+    if (Math.abs(x - 2) < 15 && Math.abs(z + 13) < 13) continue;
+    if (x > 28 && x < 60 && z < 15) continue;
+    if (x > 0 && x < 30 && z > 8 && z < 44) continue;
+    if (Math.hypot(x + 42, z - 15) < 24 || Math.hypot(x + 48, z + 40) < 14) continue;
+    palm(k, x, z, 5 + rnd() * 3, Math.floor(rnd() * 1e6), c.ground(x, z) + 0.08);
+  }
+  for (let i = 0; i < 8; i++) for (const [x0, z0, dz] of [[-22, -30, 4.5], [26, -44, 6.5]] as const) {
+    if (x0 > 0 && i > 6) continue;
+    const x = x0 + (x0 > 0 ? 0 : (i % 4) * 4), z = z0 + (x0 > 0 ? i : Math.floor(i / 4)) * dz;
+    k.place(x, y, z, x0 > 0 ? HALF : 0, () => { props.beachUmbrella(k, "plastic", i % 2 ? "#2f7fb8" : "#e05a3a"); k.lod(2); k.box(1.4, 0, 0, 0.7, 0.35, 1.9, WHITE); });
+    if (i % 2) hang(k, life, "sit", x + 1.4, z, 0, 2, 1, y);
+  }
+  // the gate and the ticket booth on the road side, the fence round the rest
+  k.place(-20, y, 44, 0, () => {
+    k.lod(0);
+    for (const s of [-1, 1]) { k.box(s * 5, 0, 0, 1.6, 6, 1.6, "#2f7fb8"); k.solid(s * 5, 0, 1.6, 1.6, 0, 6); }
+    k.box(0, 5.2, 0, 11.6, 1.4, 1.2, "#2f7fb8");
+    k.sign(0, 5.3, 0.62, 9, 1.1, { ar: "قرية المسيلة المائية", en: "Messila Water Village", style: "plate", bg: "#2f7fb8", fg: "#ffffff" }, { night: 0.7, double: true });
+    k.box(9, 0, -2, 4, 2.8, 3, WHITE); k.solid(9, -2, 4, 3, 0, 2.8);
+    k.box(9, 1.0, -0.48, 2.6, 1.0, 0.04, GLASS, { night: 0.6 });
+    hang(k, life, "queue", 9, 1, 0, 4, 1);
+  });
+  k.lod(1);
+  for (const [ax, az, bx, bz] of [[-65, 45, -27, 45], [-13, 45, 65, 45], [-65, -55, 65, -55], [-65, -55, -65, 45]] as const) wall(k, ax, az, bx, bz, 2.0, 0.12, "#7fa3b8", y - 0.08, true, { gloss: 0.3 });
+  for (const [x, z] of [[-30, 40], [0, 40], [30, 30], [-10, -45], [20, -50], [-60, 0]] as const) lamp(k, life, x, z, 4.4, c.ground(x, z) + 0.08);
+  hang(k, life, "stroll", -10, 0, 0, 10, 14, y);
+  hang(k, life, "chat", 40, 20, 0, 4, 2, y);
+}
+
+// ---- Sabah Al-Ahmad Sea City: its canals --------------------------------------------------------------
+
+/**
+ * The canals of Sabah Al-Ahmad Sea City and Al Khiran (seaCityWater.ts: OSM's water there, which the
+ * coastline leaves out, so the ground has it as desert): each canal's water laid over the ground (its
+ * outline cut into triangles none longer than 90 m a side, each corner on the ground, so it lies as
+ * the ground does), a strip of pale sand along its banks, the boats of the chalets and villas moored
+ * along them. The town's own streets and houses stand round it as they are.
+ */
+export function* seaCity(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
+  const rnd = rng(2016), WET = "#2b6c73", BANK = "#d9c9a3", MAX = 90;
+  const Y = (x: number, z: number) => c.ground(x, z) + 0.12;
+  const big: [number, number, number][] = [];
+  const water = (a: P2, b: P2, d: P2, n: number): void => {
+    const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bd = Math.hypot(d[0] - b[0], d[1] - b[1]), da = Math.hypot(a[0] - d[0], a[1] - d[1]);
+    // (split across its longest side till none is longer than MAX: a sliver's cut into a few, not into many)
+    if (n < 14 && Math.max(ab, bd, da) > MAX) {
+      if (ab >= bd && ab >= da) { const m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; water(a, m, d, n + 1); water(m, b, d, n + 1); }
+      else if (bd >= da) { const m: P2 = [(b[0] + d[0]) / 2, (b[1] + d[1]) / 2]; water(a, b, m, n + 1); water(a, m, d, n + 1); }
+      else { const m: P2 = [(d[0] + a[0]) / 2, (d[1] + a[1]) / 2]; water(a, b, m, n + 1); water(m, b, d, n + 1); }
+      return;
+    }
+    upTri(k, [a[0], Y(a[0], a[1]), a[1]], [b[0], Y(b[0], b[1]), b[1]], [d[0], Y(d[0], d[1]), d[1]], WET, { gloss: 0.9 });
+    const area = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])) / 2;
+    if (area > 400) big.push([(a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3, area]);
+  };
+  const ringOf = (f: readonly number[]): P2[] => { const p: P2[] = []; for (let i = 0; i + 1 < f.length; i += 2) p.push([f[i]!, f[i + 1]!]); return p; };
+  for (const poly of SEA_CITY_WATER) {
+    const outer = ringOf(poly[0]!), holes = poly.slice(1).map(ringOf);
+    k.lod(0);
+    const v2 = (p: readonly P2[]) => p.map(([x, z]) => new THREE.Vector2(x, z));
+    const all = [...outer, ...holes.flat()];
+    for (const [i, j, l] of THREE.ShapeUtils.triangulateShape(v2(outer), holes.map(v2))) water(all[i]!, all[j]!, all[l]!, 0);
+    // the banks: sand on the land side of each edge
+    for (const [ri, ring] of [outer, ...holes].entries()) {
+      for (let e = 0; e < ring.length; e++) {
+        const a = ring[e]!, b = ring[(e + 1) % ring.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 0.5) continue;
+        let nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, inRing = inPoly(mx + nx, mz + nz, ring);
+        // (out of the outline, into a hole)
+        if (ri === 0 ? inRing : !inRing) { nx = -nx; nz = -nz; }
+        const W = 3.5;
+        upQuad(k, [a[0], Y(a[0], a[1]) + 0.02, a[1]], [b[0], Y(b[0], b[1]) + 0.02, b[1]], [b[0] + nx * W, Y(b[0] + nx * W, b[1] + nz * W) - 0.02, b[1] + nz * W], [a[0] + nx * W, Y(a[0] + nx * W, a[1] + nz * W) - 0.02, a[1] + nz * W], BANK);
+      }
+    }
+    yield;
+  }
+  // the boats moored about the canals
+  k.lod(1);
+  for (let i = 0; i < 60 && big.length; i++) {
+    const [x, z] = big[Math.floor(rnd() * big.length)]!;
+    const len = 8 + rnd() * 10;
+    k.place(x, Y(x, z) - 0.05, z, rnd() * TAU, () => yacht(k, len, Math.floor(rnd() * 1e6)));
+  }
+}
+
 /** the builders, by `build` key */
 export const EXTRA_BUILDERS: Record<string, Builder> = {
-  amricani, maritime, moma, dickson, mirror, othman, souqBlock, zoo, fountain, stadiumKsc, yachtClub, sabahReserve, mutla,
+  amricani, maritime, moma, dickson, mirror, othman, souqBlock, zoo, fountain, stadiumKsc, yachtClub, sabahReserve, mutla, messila, seaCity,
 };
