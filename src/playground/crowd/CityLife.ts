@@ -1426,14 +1426,14 @@ export class CityLife implements Director {
     }
     // (no cutting the corner out onto it: to the kerb first)
     way.gate = k - 1;
-    // (on it already: over they go. Unless it's the road before they're still coming off)
+    // (well on it already: over they go. Unless it's the road before they're still coming off; a step over the edge is still the kerb)
     if (this.footing.road(p.x, p.z)) {
       const ax = way.x[k]! - kx, az = way.z[k]! - kz, l = Math.hypot(ax, az) || 1, on = ((p.x - kx) * ax + (p.z - kz) * az) / l, by = Math.abs((p.x - kx) * az - (p.z - kz) * ax) / l;
-      if (k === 0 || (on > 0.2 && by < 0.9 && this.net.crossing(p.x, p.z, ax / l, az / l))) {
+      if (k === 0 || (on > 1.1 && by < 0.9 && this.net.crossing(p.x, p.z, ax / l, az / l))) {
         t.over = k; way.gate = kerbAfter(way, k); w.hold = false; w.gaze = undefined;
         return;
       }
-      if (d > 1) return;
+      if (d > 1.4) return;
     }
     // (there; or as near as those already waiting let them; or one of those, shoved back a little)
     if (d > (t.kerb === k ? 3.5 : w.v < 0.25 ? 2.5 : 0.75 + 0.55 * w.v) && way.k !== k) { w.hold = false; w.gaze = undefined; return; }

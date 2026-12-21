@@ -263,6 +263,8 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
   // (nobody runs through a tight spot)
   if (v > 1.2 && (best > 1.6 || far > 1)) v = Math.min(v, Math.max(1, 0.8 + 2.4 * Math.max(0, f.gap(m.x, m.z) - 0.2)));
   if (last && end < 3) v = Math.min(v, Math.max(0.55, Math.min(m.pace * (0.45 + 0.35 * end), 0.5 + 0.8 * end)));
+  // (coming up to a kerb they may have to stop at: not at a run)
+  if (w.k === w.gate) v = Math.min(v, Math.max(0.55, 0.5 + 0.9 * Math.hypot(w.x[w.k]! - m.x, w.z[w.k]! - m.z)));
   if (best > 6.5) { v = 0; out.blocked = true; }
   out.speed = v;
   return out;
