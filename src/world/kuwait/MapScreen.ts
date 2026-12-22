@@ -721,8 +721,8 @@ export class MapScreen {
 
   /** the mouse over the map: where it points, and a hand over anything it could pick */
   private hover(sx: number, sy: number): void {
-    if (this.cross) return;
-    [this.cursor.x, this.cursor.z] = this.toWorld(sx, sy);
+    // (while the crosshair's up the place it's on stays the crosshair's)
+    if (!this.cross) [this.cursor.x, this.cursor.z] = this.toWorld(sx, sy);
     const m = this.iconAt(sx, sy, 17), hit = m >= 0 ? this.marks[m]!.p : this.hitAt(sx, sy)?.p;
     this.canvas.style.cursor = hit ? "pointer" : "";
     // (its name, for an icon with no room for one beside it)
@@ -1284,6 +1284,8 @@ export class MapScreen {
       const [sx, sy] = this.toScreen(l.x, l.z);
       if (sx < -400 || sx > W + 400 || sy < -200 || sy > H + 200) continue;
       if (isSea(l.name)) taken.push(...seaName(g, l.name, this.seaX(sx, sy, W - clear.right - 12), sy));
+      // (not half under the scale bar)
+      else if (sx - 100 < left + 238 && Math.abs(sy - (foot - 36)) < 50) continue;
       else taken.push(countryName(g, l.name, sx, sy, l.name === "KUWAIT"));
     }
     // you (the icons stand beside you, the names keep off), and where you're going: kept clear

@@ -49,6 +49,10 @@
 @media (max-width: 640px) and (orientation: portrait) {
   .mapglass .mapside { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 40vh; }
   .mapglass .mapside.folded { height: auto; }
+  /* (the groups on one line, slid sideways, and no help: the room is the list's) */
+  .mapglass .mapchips { flex: none; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; touch-action: pan-x; }
+  .mapglass .mapchip { flex: none; }
+  .mapglass .maphelp { display: none; }
 }
 /* a low screen (a phone on its side): a narrower list, smaller lines, the chips in one row that slides */
 @media (max-height: 480px) {
@@ -60,6 +64,7 @@
   .mapglass .maphelp { display: none; }
 }
 /* a touch screen: the list starts under the row of buttons along the top */
+.touch-ui .mapglass .maphover kbd { display: none; }
 .touch-ui .mapglass .mapside { top: 54px; }
 @media (max-width: 640px) and (orientation: portrait) { .touch-ui .mapglass .mapside { top: auto; } }
 .touch-ui .mapglass .maplegend-body { max-height: calc(100vh - 170px - var(--map-clear-bottom, 0px)); }

@@ -649,6 +649,17 @@ describe("a click and a tap on the map", () => {
   /** where a point of the world is on the 1000 × 600 picture */
   const at = (x: number, z: number): [number, number] => [500 + (x - screen.view.cx) / screen.view.scale, 300 + (z - screen.view.cz) / screen.view.scale];
 
+  it("over an icon it's a hand with the place's name, crosshair up or not, and the crosshair stays where it was", () => {
+    open(); Object.assign(screen, { cx: 23000, cz: 10000, scale: 60 }); screen.draw();
+    expect(inside().cross).toBe(true);
+    const was = { ...screen.cursor }, [x, y] = [inside().canvas.clientWidth / 2 - 50, inside().canvas.clientHeight / 2], style = inside().canvas.style as unknown as { cursor: string };
+    point("pointermove", x, y);
+    expect(style.cursor).toBe("pointer");
+    expect((inside().canvas as unknown as { title: string }).title).toBe("Kuwait Towers");
+    expect(screen.cursor).toEqual(was);
+    point("pointermove", x, y + 150);
+    expect(style.cursor).toBe("");
+  });
   it("a click on a mark picks it, on open land makes that where you're going, on the sea neither", () => {
     screen.toggle(); frame();
     Object.assign(screen, { scale: 60, cx: 23000, cz: 10000 });
