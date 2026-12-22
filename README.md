@@ -207,7 +207,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `N` | Sound off / on (kept for next time; `?sound=0` in the address starts without it) |
 | `P` / `.` | Pause / step one frame |
 | `H` | Hide the controls help |
-| `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
+| `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end, a push at the stick on the way to the door takes you back, and the view's yours to look round with all the way |
 | `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
 
 **Driving** (any of the catalog's vehicles: one of each kind is parked by the start, `B` in the city brings them in turn, and the traffic's can be taken from their drivers):

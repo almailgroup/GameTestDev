@@ -10,6 +10,7 @@ import { fitPlates, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
 import { dressPacked, PACKED_LAMPS } from "./packed";
 import { setWheelShapes } from "./wheelShapes";
+import { doorPlaces } from "./doorShape";
 
 /**
  * The vehicles' models (catalog.ts lists them; tools/build-model-cars.mjs builds them from their
@@ -546,6 +547,8 @@ export interface ModelMade {
   wheel: THREE.Object3D;
   lamps: LampSpot[];
   hinge: V3; handleOut: V3; handleIn: V3; standAt: V3;
+  /** the top of the door's frame, m (none: no door) */
+  doorTop?: number;
   wheelAt: V3; r: number; tilt: number;
   lock: number;
   hip: V3; feet: V3;
@@ -585,19 +588,20 @@ function makeRigParts(src: NearSource): ModelMade {
   const tris = (o: THREE.Object3D | null) => { let n = 0; o?.traverse(x => { const g = (x as THREE.Mesh).geometry; if (g) n += (g.index ? g.index.count : g.getAttribute("position").count) / 3; }); return n; };
   // the door's hinge: at its front edge, just inside its skin, half way up; its handle near its back edge at the belt
   let hinge: V3 = [0.9, 0, 1], handleOut: V3 = [1, hip[1] + 0.24, 0], handleIn: V3 = [0.8, hip[1] + 0.33, 0.5], standAt: V3 = [1.6, 0, 0.8];
+  // (measured from the door's own shape: doorShape.ts; its box takes in its mirror and more)
+  const at = doorPlaces(src.door && info.door ? src.door : src.body, hip, !!(src.door && info.door));
+  let doorTop: number | undefined;
+  handleOut = at.handle.toArray();
   if (src.door && info.door) {
     const d = info.door, dz = d.hi[2], midY = (d.lo[1] + d.hi[1]) / 2;
-    hinge = [sideX(src.door, midY - 0.2, dz - 0.06, 0.08, false, d.hi[0]) - 0.03, 0, dz - 0.02];
-    const hy = hip[1] + 0.24, hz = Math.max(d.lo[2] + 0.16, Math.min(hip[2], dz - 0.5));
-    handleOut = [sideX(src.door, hy, hz, 0.05, false, d.hi[0]) + 0.03, hy, hz];
+    hinge = at.hinge ? [at.hinge.x, 0, at.hinge.z] : [sideX(src.door, midY - 0.2, dz - 0.06, 0.08, false, d.hi[0]) - 0.03, 0, dz - 0.02];
+    doorTop = at.top ?? d.hi[1];
     const yIn = hip[1] + 0.33, zIn = hinge[2] - 0.3;
     handleIn = [sideX(src.door, yIn, zIn, 0.06, true, hinge[0] - 0.12) - 0.02, yIn, zIn];
     standAt = [handleOut[0] + 0.55, 0, hinge[2] - 0.15];
   } else {
     // (no door that opens: they stand by the front of the cabin and climb in)
-    const x = info.size.width / 2;
-    handleOut = [x, hip[1] + 0.24, hip[2] + 0.3];
-    standAt = [x + 0.45, 0, hip[2] + 0.2];
+    standAt = [info.size.width / 2 + 0.45, 0, hip[2] + 0.2];
   }
   let door: THREE.Object3D | null = null;
   if (src.door && info.door) {
@@ -608,7 +612,7 @@ function makeRigParts(src: NearSource): ModelMade {
     body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel,
     lamps: lampSpots(lampFaces(src.body, src.door)),
     plates: fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size),
-    hinge, handleOut, handleIn, standAt,
+    hinge, handleOut, handleIn, standAt, doorTop,
     wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
     // (a hydraulic rack: about 1.3 turns each way)
     lock: THREE.MathUtils.degToRad(470),

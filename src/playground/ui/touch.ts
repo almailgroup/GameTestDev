@@ -100,6 +100,12 @@ export function modeOf(s: TouchState): Mode {
   return "walk";
 }
 
+/** Does a thumb that's looking round carry on doing so when the controls change from one lot to another? Between walking and driving, yes. */
+export function keepsLook(from: Mode | null, to: Mode): boolean {
+  const game = (m: Mode | null) => m === "walk" || m === "drive";
+  return game(from) && game(to);
+}
+
 interface ButtonSpec {
   label: string;
   /** a picture to go with the label (an SVG's inside, 24 × 24) */
@@ -266,8 +272,11 @@ export class TouchControls {
     this.state = s;
     const mode = modeOf(s);
     if (mode !== this.mode) {
+      // (a thumb looking round goes on looking round: getting into a car, or out)
+      const look = keepsLook(this.mode, mode) ? this.lookTouch : null;
       this.mode = mode;
       this.release();
+      this.lookTouch = look;
       this.el.dataset.mode = mode;
       for (const [m, g] of this.pads) g.hidden = m !== mode;
       for (const t of this.tops) t.b.hidden = !t.modes.includes(mode);
