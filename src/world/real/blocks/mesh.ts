@@ -349,6 +349,8 @@ export interface GeoArrays {
   pos: Float32Array; nor: Int8Array; col: Uint8Array; fx: Uint8Array; win: Float32Array; wal: Uint16Array; mat: Uint8Array; idx: Uint32Array | Uint16Array;
   /** the bounds: x0, y0, z0, x1, y1, z1 */
   box: number[];
+  /** the triangles' blocks, where they stand (a tile's buildings: parts.ts) */
+  parts?: Float32Array;
 }
 
 /** a mesh's geometry from a Geo's arrays (taken as they are: not copied) */

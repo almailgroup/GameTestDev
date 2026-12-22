@@ -22,6 +22,7 @@ import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, 
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
 import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
 import { type Finish, MOSQUES } from "./look";
+import { fileParts, type Span } from "./parts";
 import { bayAt, DOOR_NAMES, NO_DOOR, openingsOf, SPEC, SPECS, type WallBays } from "./specs";
 import { NAME_CELL, NAMES, SHOP_TYPES, TRADE_CELL, TRADES } from "./signs";
 import { Layer } from "./textures";
@@ -1171,10 +1172,12 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
   c.inYards = all.filter(l => l.b.kind === "diwaniya").map(l => l.ring);
   // (the diwaniyas' own ways in from the street, through the walls of the houses they belong to)
   for (const { plan: p } of all) if (p?.host && p.enter) { const d = outerDoors(p)[0]; if (d && yardAt(p, d) < 9) c.guests.push({ x: d.x, z: d.z, nx: d.nx, nz: d.nz, lot: p.host }); }
+  const spans: Span[] = [], spanOf: number[] = [];
   for (let k = 0; k < all.length; k++) {
     const { b, ring, lot, plan: p } = all[k]!;
     if (ring.length < 3 && b.kind !== "park") continue;
     c.at = k;
+    const at = ring.length >= 3 ? ring : lot, [x, z] = at ? centroidOf(at) : [0, 0], span: Span = { i0: c.g.ni, i1: 0, v0: c.g.nv, v1: 0, x, z };
     switch (b.kind) {
       case "villa": case "diwaniya": villa(c, p!); break;
       case "apartment": flats(c, p!); break;
@@ -1188,6 +1191,9 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
       case "yard": break;
       default: block(c, p!); break;
     }
+    span.i1 = c.g.ni; span.v1 = c.g.nv;
+    spanOf[k] = spans.length;
+    spans.push(span);
     // (who's about: at the shops, the co-op, the mosque, the park)
     if (lod === 0 && LIFE_KINDS.has(b.kind)) {
       const base = p ? p.f0 - 0.1 : lot ? env.ground(centroidOf(lot)[0] + ox, centroidOf(lot)[1] + oz) + 0.06 : 0;
@@ -1206,8 +1212,19 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
     kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729, out);
   }
   if (lod === 0) prunePeople(c, local);
+  const mesh = c.g.arrays();
+  if (mesh) {
+    // (filed by where they stand, and what's hidden when a building's opened looked for where it is now)
+    const { parts, starts } = fileParts(mesh.idx, mesh.pos, spans);
+    mesh.parts = parts;
+    for (let h = 0; h < c.homes.length; h += HOME.SIZE) {
+      const k = spanOf[c.homes[h + HOME.index]!]!, by = starts[k]! - spans[k]!.i0;
+      c.homes[h + HOME.first]! += by;
+      if (c.homes[h + HOME.gateCount]) c.homes[h + HOME.gateFirst]! += by;
+    }
+  }
   return {
-    i: tile.i, j: tile.j, lod, mesh: c.g.arrays(), triangles: c.g.triangles,
+    i: tile.i, j: tile.j, lod, mesh, triangles: c.g.triangles,
     inst: Object.fromEntries(INST_KINDS.filter(k => lod === 0 && c.inst[k].length).map(k => [k, new Float32Array(c.inst[k])])) as Partial<Record<InstKind, Float32Array>>,
     boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), boxOf: new Uint16Array(c.boxOf), triOf: new Uint16Array(c.triOf),
     homes: new Float32Array(c.homes), doors: new Float32Array(c.doors), spots: c.spots,

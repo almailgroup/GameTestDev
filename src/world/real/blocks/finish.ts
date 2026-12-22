@@ -9,6 +9,7 @@ import type { BlockBuild } from "../blocks";
 import { INST_KINDS, type BlockArrays, type InstKind } from "./draw";
 import { facadeMaterial, propMaterial } from "./material";
 import { geometryOf } from "./mesh";
+import { drawParts } from "./parts";
 
 const STEEL = "#5a6066";
 let instGeo: Record<InstKind, THREE.BufferGeometry> | null = null;
@@ -68,6 +69,7 @@ export function finishBlocks(a: BlockArrays): BlockBuild {
     m.castShadow = a.lod < 2;
     m.receiveShadow = true;
     m.name = "buildings";
+    if (a.mesh.parts) drawParts(m, a.mesh.parts);
     group.add(m);
     geos.push(geo);
     triangles += a.triangles;
