@@ -338,8 +338,9 @@ describe("getting into a car and out, in the game", () => {
     try {
       player.respawn(new THREE.Vector3(70, 0.02, 0), 0);
       run(60);
+      // (one on its way: not one queued behind the car the test before left standing in the road)
       let uid = -1;
-      for (let i = 0; i < 1500 && uid < 0; i++) { run(1); uid = traffic.near(60, 0, 80).find(s => s.kind.model.door)?.uid ?? -1; }
+      for (let i = 0; i < 1500 && uid < 0; i++) { run(1); uid = traffic.near(60, 0, 80).find(s => s.kind.model.door && s.speed > 6)?.uid ?? -1; }
       expect(uid).toBeGreaterThanOrEqual(0);
       const beside = () => { const s = traffic.find(uid)!, x = Math.cos(s.yaw), z = -Math.sin(s.yaw); player.respawn(new THREE.Vector3(s.x + x * 2.6, 0.02, s.z + z * 2.6), s.yaw - Math.PI / 2); };
       cabs.hold(uid, true);

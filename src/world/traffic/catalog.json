@@ -146,7 +146,7 @@
         "own": true
       },
       "door": true,
-      "v": "a3d846 c72a5e 410b61"
+      "v": "bc1a93 59b47f c62052"
     },
     {
       "id": "rav4",
@@ -342,7 +342,7 @@
         "own": true
       },
       "door": true,
-      "v": "47149d 41e6a3 f67c13"
+      "v": "94197f 6c6dcf 5f3446"
     },
     {
       "id": "lx700h",
@@ -741,7 +741,7 @@
         "own": true
       },
       "door": true,
-      "v": "1850b5 6faf44 7ae872"
+      "v": "3b6f03 a82d1f b3da59"
     },
     {
       "id": "raptor-r",
@@ -839,7 +839,7 @@
         "own": true
       },
       "door": true,
-      "v": "2ef9e6 bec244 993fab"
+      "v": "70cde5 200326 fd3cf8"
     },
     {
       "id": "silverado",
@@ -986,7 +986,7 @@
         "own": true
       },
       "door": true,
-      "v": "550d63 b31597 bdbc0a"
+      "v": "935ec3 69cb55 93cf91"
     },
     {
       "id": "maybach",
@@ -1084,7 +1084,7 @@
         "own": true
       },
       "door": true,
-      "v": "69f848 e3987d d6edbe"
+      "v": "4fd4a1 71b858 ecf581"
     },
     {
       "id": "c63s-coupe",
@@ -1129,11 +1129,11 @@
         [-0.77, -1.318]
       ],
       "steer": {
-        "at": [0.346, 0.899, 0.383],
+        "at": [0.346, 0.899, 0.384],
         "own": true
       },
       "door": true,
-      "v": "10b6b5 d0a7e1 75cae1"
+      "v": "16f844 7afad7 f4e49b"
     },
     {
       "id": "mustang-boss",
@@ -1182,7 +1182,7 @@
         "own": true
       },
       "door": true,
-      "v": "a73aa4 c701a2 a4d297"
+      "v": "0d0cc1 f4bb40 a4d297"
     },
     {
       "id": "express-van",

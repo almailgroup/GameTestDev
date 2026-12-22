@@ -183,8 +183,8 @@
         "shareAlike": true
       },
       "classified": {
-        "category": "sedan",
-        "sure": 0.2,
+        "category": "suv",
+        "sure": 0.3,
         "shape": {
           "length": 4.656,
           "width": 2.128,
@@ -197,27 +197,27 @@
       "model": "NX 350h",
       "known": true,
       "triangles": {
-        "near.body": 199784,
-        "near.door": 15942,
+        "near.body": 199789,
+        "near.door": 15854,
         "near.steer": 4982,
         "near.wheel": 8957,
-        "lod.body": 29862,
-        "mid.body": 9996,
-        "far.body": 3200,
+        "lod.body": 30145,
+        "mid.body": 10000,
+        "far.body": 3198,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129326,
-        "near.door": 11917,
+        "near.body": 129942,
+        "near.door": 11971,
         "near.steer": 4982,
         "near.wheel": 7860
       },
       "bytes": {
-        "near": 3351252,
-        "phone": 2435416,
-        "lods": 445116
+        "near": 3351100,
+        "phone": 2441176,
+        "lods": 439932
       },
       "sourceTriangles": 908464,
       "meta": {
@@ -534,27 +534,27 @@
       "model": "Hummer EV SUV",
       "known": true,
       "triangles": {
-        "near.body": 199204,
+        "near.body": 199090,
         "near.door": 14119,
         "near.steer": 5000,
         "near.wheel": 8927,
-        "lod.body": 30434,
-        "mid.body": 9964,
-        "far.body": 3185,
+        "lod.body": 30438,
+        "mid.body": 9962,
+        "far.body": 3443,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129548,
+        "near.body": 129928,
         "near.door": 11982,
         "near.steer": 5000,
         "near.wheel": 7874
       },
       "bytes": {
-        "near": 2858072,
-        "phone": 1980608,
-        "lods": 473800
+        "near": 2857824,
+        "phone": 1984512,
+        "lods": 477300
       },
       "sourceTriangles": 627073,
       "meta": {
@@ -1133,7 +1133,7 @@
       },
       "classified": {
         "category": "pickup",
-        "sure": 34,
+        "sure": 34.5,
         "shape": {
           "length": 5.611,
           "width": 2.499,
@@ -1146,8 +1146,8 @@
       "model": "F-150 SVT Raptor",
       "known": true,
       "triangles": {
-        "near.body": 124590,
-        "near.door": 10816,
+        "near.body": 125494,
+        "near.door": 9868,
         "near.steer": 4998,
         "near.wheel": 8991,
         "lod.body": 30277,
@@ -1158,14 +1158,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 124590,
-        "near.door": 10816,
+        "near.body": 125494,
+        "near.door": 9868,
         "near.steer": 4998,
         "near.wheel": 7985
       },
       "bytes": {
-        "near": 1570764,
-        "phone": 1408296,
+        "near": 1568848,
+        "phone": 1406708,
         "lods": 462344
       },
       "sourceTriangles": 220993,
@@ -1323,8 +1323,8 @@
       "model": "Sierra 1500 AT4X",
       "known": true,
       "triangles": {
-        "near.body": 199921,
-        "near.door": 15944,
+        "near.body": 199874,
+        "near.door": 15229,
         "near.steer": 4666,
         "near.wheel": 8970,
         "lod.body": 30175,
@@ -1335,15 +1335,15 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129537,
-        "near.door": 11972,
+        "near.body": 129466,
+        "near.door": 11939,
         "near.steer": 4666,
         "near.wheel": 7937
       },
       "bytes": {
-        "near": 2664004,
-        "phone": 1489444,
-        "lods": 413404
+        "near": 2657996,
+        "phone": 1486948,
+        "lods": 413116
       },
       "sourceTriangles": 432510,
       "meta": {
@@ -1579,27 +1579,27 @@
       "model": "Malibu",
       "known": true,
       "triangles": {
-        "near.body": 199947,
-        "near.door": 15992,
+        "near.body": 199827,
+        "near.door": 15991,
         "near.steer": 4991,
         "near.wheel": 8994,
-        "lod.body": 29986,
-        "mid.body": 9993,
+        "lod.body": 30197,
+        "mid.body": 9991,
         "far.body": 3196,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129338,
-        "near.door": 11952,
+        "near.body": 129410,
+        "near.door": 11974,
         "near.steer": 4991,
         "near.wheel": 7993
       },
       "bytes": {
-        "near": 3674892,
-        "phone": 2173504,
-        "lods": 429768
+        "near": 3663792,
+        "phone": 2172632,
+        "lods": 432192
       },
       "sourceTriangles": 353179,
       "meta": {
@@ -1746,27 +1746,27 @@
       "model": "C 63 Edition 507",
       "known": true,
       "triangles": {
-        "near.body": 69073,
-        "near.door": 9826,
+        "near.body": 69839,
+        "near.door": 8934,
         "near.steer": 4382,
         "near.wheel": 3181,
-        "lod.body": 21608,
+        "lod.body": 21658,
         "mid.body": 10000,
-        "far.body": 3200,
+        "far.body": 3198,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 69073,
-        "near.door": 9826,
+        "near.body": 69839,
+        "near.door": 8934,
         "near.steer": 4382,
         "near.wheel": 3181
       },
       "bytes": {
-        "near": 904392,
-        "phone": 900156,
-        "lods": 353648
+        "near": 901672,
+        "phone": 897420,
+        "lods": 353384
       },
       "sourceTriangles": 118356,
       "meta": {
@@ -1833,11 +1833,11 @@
       "model": "C 63 S Coupe",
       "known": true,
       "triangles": {
-        "near.body": 54197,
-        "near.door": 5260,
-        "near.steer": 1844,
+        "near.body": 54653,
+        "near.door": 5249,
+        "near.steer": 1746,
         "near.wheel": 4688,
-        "lod.body": 30097,
+        "lod.body": 30098,
         "mid.body": 9999,
         "far.body": 3200,
         "lod.wheel": 1680,
@@ -1845,15 +1845,15 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 54197,
-        "near.door": 5260,
-        "near.steer": 1844,
+        "near.body": 54653,
+        "near.door": 5249,
+        "near.steer": 1746,
         "near.wheel": 4688
       },
       "bytes": {
-        "near": 835204,
-        "phone": 809520,
-        "lods": 414388
+        "near": 826368,
+        "phone": 803256,
+        "lods": 413256
       },
       "sourceTriangles": 87848,
       "meta": {
@@ -1905,7 +1905,7 @@
       },
       "classified": {
         "category": "coupe",
-        "sure": 10.5,
+        "sure": 10,
         "shape": {
           "length": 4.778,
           "width": 2.037,
@@ -1918,8 +1918,8 @@
       "model": "Mustang Boss 302",
       "known": true,
       "triangles": {
-        "near.body": 25069,
-        "near.door": 2120,
+        "near.body": 24977,
+        "near.door": 2058,
         "near.steer": 356,
         "near.wheel": 2800,
         "lod.body": 18036,
@@ -1930,14 +1930,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 25069,
-        "near.door": 2120,
+        "near.body": 24977,
+        "near.door": 2058,
         "near.steer": 356,
         "near.wheel": 2800
       },
       "bytes": {
-        "near": 509956,
-        "phone": 456300,
+        "near": 508248,
+        "phone": 454504,
         "lods": 328288
       },
       "sourceTriangles": 40698,

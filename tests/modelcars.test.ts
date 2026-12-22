@@ -46,7 +46,9 @@ for (const m of MODEL) {
       const src = modelSource(m.id)!, t = src.info.triangles;
       // (each within about a sixth over its budget: 30,000, 10,000, 3,000)
       expect(t["lod.body"]!).toBeLessThanOrEqual(35000);
-      expect(t["lod.body"]!).toBeGreaterThan(15000);
+      // (a model with fewer than that outside to begin with keeps what it has)
+      const whole = (jsonOf(m.file).scenes[0]!.extras as { triangles: Record<string, number> }).triangles["near.body"]!;
+      expect(t["lod.body"]!).toBeGreaterThan(Math.min(15000, whole * 0.5));
       expect(t["mid.body"]!).toBeLessThanOrEqual(11500);
       expect(t["mid.body"]!).toBeLessThan(t["lod.body"]! * 0.6);
       expect(t["far.body"]!).toBeLessThanOrEqual(3600);
