@@ -231,6 +231,8 @@ export class RealWorld {
   private readonly packed = new Map<string, PackedTile>();
   /** the tiles whose corridors are being worked out */
   private readonly packing = new Set<string>();
+  /** how long this frame has been at handing tiles to the streets' worker, ms (each is flattened for it here) */
+  private packMs = 0;
   private readonly fetching = new Set<string>();
   private readonly listed = new Set<string>();
   private readonly flags = new Map<string, 0 | 1 | 2>();
@@ -725,7 +727,8 @@ export class RealWorld {
   private pack(k: string): boolean {
     const t = this.data.get(k);
     if (!t || this.packed.has(k)) return true;
-    if (this.packing.has(k) || this.packing.size >= 12) return false;
+    // (several can come in at once: about a millisecond of them a frame, unless you're being put somewhere)
+    if (this.packing.has(k) || this.packing.size >= 12 || (this.packMs > 1 && this.settling <= 0)) return false;
     this.packing.add(k);
     const done = (c: Float64Array, roads: Float32Array | null) => {
       this.packing.delete(k);
@@ -736,7 +739,9 @@ export class RealWorld {
     };
     // (no roads, no corridors: nothing to ask)
     if (!t.roads.length) { done(new Float64Array(0), null); return true; }
+    const t0 = performance.now();
     this.streets.packs(t).then(r => done(r.corridors, r.roads), e => { if (!this.disposed) console.warn(`corridors ${k}`, e); done(new Float64Array(0), null); });
+    this.packMs += performance.now() - t0;
     return false;
   }
 
@@ -758,6 +763,7 @@ export class RealWorld {
 
   /** start the workers on what's wanted, nearest first */
   private feed(): void {
+    this.packMs = 0;
     // (the data first, nearest first, so it's here by the time a worker's free)
     for (const s of this.order) {
       if (this.fetching.size >= 8) break;
