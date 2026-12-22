@@ -150,6 +150,35 @@ describe("a robe hangs", () => {
     expect(most).toBeLessThan(0.03);
   }, 60000);
 
+  it("and falls back to the ankles after a run, for everyone and at any frame rate: never left turned up over itself", async () => {
+    const IDLE = "M_Neutral_Stand_Idle_Loop";
+    for (const [dress, hz] of [["me", 60], ["me", 30], ["dishdasha", 60], ["abaya", 30]] as const) {
+      const { c, mesh, cloak } = await robed(dress === "me" ? playerBody("dishdasha", 7, true) : personFor(3, { place: "street", dress }), dress === "me"), { cols, rows, hem } = cloak.drape;
+      let z = 0, folded = 0;
+      const go = (clip: string, speed: number, secs: number) => {
+        for (let i = 0; i < secs * hz; i++) {
+          if (speed) c.playPaced(clip, speed, 0); else c.play(clip, 0.25);
+          z += speed / hz;
+          c.root.position.z = z;
+          c.update(1 / hz);
+          c.root.updateMatrixWorld(true);
+          mesh.skeleton.update();
+          // (turned up all the way round: the hem above the cloth a third of the way up from it)
+          let up = 0;
+          for (let q = 0; q < cols; q++) if (cloak.p[((rows - 1) * cols + q) * 3 + 1]! > cloak.p[((rows - 1 - Math.round(rows / 3)) * cols + q) * 3 + 1]!) up++;
+          if (up > cols * 0.6) folded++;
+        }
+      };
+      go(IDLE, 0, 1);
+      go(WALK, 1.4, 1.5);
+      go(RUN, 4.2, 3);
+      go(IDLE, 0, 1.2);
+      const who = `${dress}, ${hz} frames a second`;
+      expect(folded / hz, `${who}: seconds turned up`).toBeLessThan(0.3);
+      for (let q = 0; q < cols; q++) expect(cloak.p[((rows - 1) * cols + q) * 3 + 1]!, `${who}, line ${q}: how high the hem hangs`).toBeLessThan(hem * c.scale + 0.12);
+    }
+  }, 120000);
+
   it("on everyone who wears one, down to where it was cut to, without falling apart", async () => {
     for (const dress of ["dishdasha", "abaya", "kameez", "dress"] as DressName[]) {
       const { mesh, cloak, person, go } = await robed(personFor(3, { place: "street", dress }), false), D = cloak.drape;

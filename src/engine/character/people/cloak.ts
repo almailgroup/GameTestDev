@@ -602,12 +602,14 @@ export class Cloak {
       }
     }
 
-    // it can gather, but not fold up over itself: from the hips to the knees each ring stays below the one above
+    // it can gather, but not fold up over itself: each ring stays below the one above, the way the legs go there. Below
+    // the knees too (less: a heel lifts it level): turned up there, it's a cuff, as stiff as a tube, that stands up to
+    // the hips and never falls again
     for (let r = 1; r < rows; r++) {
-      if (D.top + ((D.hem - D.top) * r) / (rows - 1) < 0.42) break;
+      const least = 0.45 - 0.25 * smooth(0.5, 0.3, D.top + ((D.hem - D.top) * r) / (rows - 1));
       const o = r * 9, ax = rowsNow[o + 4]! * rowsNow[o + 8]! - rowsNow[o + 5]! * rowsNow[o + 7]!, ay = rowsNow[o + 5]! * rowsNow[o + 6]! - rowsNow[o + 3]! * rowsNow[o + 8]!, az = rowsNow[o + 3]! * rowsNow[o + 7]! - rowsNow[o + 4]! * rowsNow[o + 6]!;
       for (let col = 0; col < cols; col++) {
-        const w = (r * cols + col) * 3, u = w - cols * 3, short = down[r * cols + col]! * size * 0.45 - (p[w]! - p[u]!) * ax - (p[w + 1]! - p[u + 1]!) * ay - (p[w + 2]! - p[u + 2]!) * az;
+        const w = (r * cols + col) * 3, u = w - cols * 3, short = down[r * cols + col]! * size * least - (p[w]! - p[u]!) * ax - (p[w + 1]! - p[u + 1]!) * ay - (p[w + 2]! - p[u + 2]!) * az;
         if (short > 0) { p[w]! += ax * short; p[w + 1]! += ay * short; p[w + 2]! += az * short; q[w]! += ax * short * 0.8; q[w + 1]! += ay * short * 0.8; q[w + 2]! += az * short * 0.8; }
       }
     }
