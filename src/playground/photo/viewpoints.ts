@@ -40,9 +40,10 @@ const toward = (x: number, z: number, tx: number, tz: number, d: number): [numbe
  * What another world's viewpoints are laid differently by (real-size Kuwait's: world/real/realActivities.ts):
  * `scale`, how much bigger its landmarks are drawn than the small world's (1 / 0.6 at real size);
  * `shaheed`, Al Shaheed Park's middle; `city`, what the Mutla overlook looks at; `base`, the
- * landmarks' plinth.
+ * landmarks' plinth; `mutla`, where the overlook stands, on the escarpment's edge (a map too big
+ * for the crest to be found by searching round the camp).
  */
-export interface ViewpointWorld { scale: number; shaheed: [number, number]; city: [number, number]; base: number }
+export interface ViewpointWorld { scale: number; shaheed: [number, number]; city: [number, number]; base: number; mutla?: [number, number] }
 
 /** what the viewpoints are laid from: the ground, and the places marked on the map */
 export interface ViewWorld {
@@ -125,16 +126,18 @@ export function buildViewpoints(w: ViewWorld, sites: Sites, ground: (x: number, 
       eye: [ex, g + 4, ez], look: [at.x, g + 95 * K, at.z], fov: 62, clear: true,
     });
   }
-  const crest = mutlaCrest(w);
+  const crest = vw?.mutla ?? mutlaCrest(w);
   if (crest) {
     const [cx, cz] = crest, g = ground(cx, cz);
     // looking out towards Kuwait City over the bay, from just over the crest's edge
     const city: [number, number] = vw?.city ?? [14950, 100];
     const [ex, ez] = toward(cx, cz, city[0], city[1], 25);
+    const far = vw?.mutla ? toward(cx, cz, city[0], city[1], 2500) : null;
     out.push({
       id: "mutla", name: "Mutla Ridge overlook", place: "On the crest of Jal Az-Zor, above the desert camp",
       stand: { x: cx, y: g, z: cz },
-      eye: [ex, ground(ex, ez) + 6, ez], look: [city[0], 0, city[1]], fov: 32,
+      // (at real size the city's far beyond what's drawn: the view is the fall of the scarp to the bay)
+      eye: [ex, Math.max(g, ground(ex, ez)) + 6, ez], look: far ? [far[0], g - 110, far[1]] : [city[0], 0, city[1]], fov: far ? 56 : 32,
     });
   }
   return out;

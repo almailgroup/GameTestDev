@@ -522,7 +522,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (sites.length) {
     const aw = realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z));
     acts = createActivities({
-      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt,
+      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, leave: () => ferry?.abandon(),
       terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
       sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
       busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,

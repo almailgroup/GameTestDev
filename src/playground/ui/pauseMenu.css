@@ -2,7 +2,7 @@
 .am[hidden], .ph-panel[hidden] { display: none; }
 .am button, .ph-panel button { border: 1px solid rgb(255 255 255 / 0.22); background: rgb(255 255 255 / 0.1); color: #fff; border-radius: 999px; padding: 7px 14px; font: 600 13px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
 .am button:hover:not(:disabled), .ph-panel button:hover { background: rgb(255 255 255 / 0.2); }
-.am { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, 92vw); max-height: min(80vh, 560px); overflow-y: auto; padding: 12px; border-radius: 14px; background: rgb(20 26 34 / 0.84); color: #fff; font: 14px/1.35 system-ui, sans-serif; z-index: 1000; box-shadow: 0 8px 30px rgb(0 0 0 / 0.3); touch-action: pan-y; }
+.am { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, 92vw); max-height: min(88vh, 640px); overflow-y: auto; padding: 12px; border-radius: 14px; background: rgb(20 26 34 / 0.84); color: #fff; font: 14px/1.35 system-ui, sans-serif; z-index: 1000; box-shadow: 0 8px 30px rgb(0 0 0 / 0.3); touch-action: pan-y; }
 .am h2 { margin: 10px 4px 6px; font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
 .am h2:first-child { margin-top: 2px; }
 .am button { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 5px; padding: 8px 12px; border-radius: 10px; text-align: left; }
