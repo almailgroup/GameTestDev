@@ -102,6 +102,8 @@ const STALE = 40;
 const U_SHARE = 0.1, U_LEAD = 6.5, U_SPEED = 4;
 /** drivers think about an opening from this far off, m: far enough to come down to the turn's speed gently from a main road's */
 const U_SEE = 240;
+/** kept waiting this long at an opening for a gap to turn in, a driver thinks better of it and drives on, s */
+const U_WAIT = 22;
 /** the most a driver brakes just to come down to a lower speed (a turn ahead, a slower road), and the most sideways pull taken round a turn and round a bend in the road, m/s² */
 const EASE = 2.2, SIDE = 2.8, BEND = 3.5;
 /** coming down to a turn's or a bend's speed a driver plans on braking half this, m/s², and to be there this far before it, m */
@@ -1412,6 +1414,11 @@ export class Traffic {
       }
       // (the opening's its own from when it's about to go)
       if (u) { if (wait) { if (user === c) u.user = null; } else if (toTurn < 6 + L / 2) u.user = c; }
+      // (no gap in it: it gives the turn up, or the lane behind it would fill with everyone waiting)
+      if (u && wait && c.v < 0.3 && toTurn < 6 + L / 2) {
+        if (!c.asked) c.asked = this.clock + 1e-6;
+        else if (this.clock - c.asked > U_WAIT) { c.u = null; c.link = null; c.plan = 0; c.asked = 0; }
+      }
       // (held at a red light it's not at the junction yet)
       const j = halted ? null : link.junction;
       if (j) {

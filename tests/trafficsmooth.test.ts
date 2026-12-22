@@ -251,6 +251,25 @@ describe("the traffic drives smoothly", () => {
     t.dispose();
   }, 240_000);
 
+  it("kept waiting at an opening by traffic with no gap in it, a driver gives the turn up and drives on: no queue for ever behind them", () => {
+    // (a busy highway: many never get their gap)
+    const t = new Traffic(new THREE.Scene(), [road([[0, -2000], [0, 2000]], 3, "highway", 17)], { seed: 9, uturns: [-1200, -600, 0, 600, 1200].map(z => ({ x: 0, z })), max: 95 });
+    const focus = new THREE.Vector3(45, 0, 0), waits = new Map<number, number>();
+    let longest = 0, gaveUp = 0;
+    for (let i = 0; i < 240 * 30; i++) {
+      t.update(1 / 30, focus);
+      for (const c of innerCars(t)) {
+        const u = c.u as { s: number } | null, waited = waits.get(c.uid) ?? 0;
+        if (c.alive && u && c.v < 0.3 && Math.abs(u.s - c.s) < 14) { waits.set(c.uid, waited + 1 / 30); longest = Math.max(longest, waited + 1 / 30); }
+        else if (waited > 0 && !u) { if (c.alive && !c.turning) gaveUp++; waits.delete(c.uid); }
+      }
+    }
+    expect(longest).toBeGreaterThan(5);
+    expect(longest).toBeLessThan(26);
+    expect(gaveUp).toBeGreaterThan(0);
+    t.dispose();
+  }, 240_000);
+
   it("round something standing in a lane (a crashed car): indicator, across along the S, no second crash", async () => {
     const world = await PhysicsWorld.create();
     world.addBox({ x: 2000, y: 2, z: 2000 }, { x: 0, y: -1, z: 0 }, { friction: 0.8 });
