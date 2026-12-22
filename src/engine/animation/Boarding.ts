@@ -716,8 +716,9 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
     { name: "sit", start: U + 1.6, end: U + 2.34 }, { name: "close", start: U + 2.34, end: U + 2.96 }, { name: "grip", start: U + 2.96, end: U + 3.34 },
   ];
   if (pull > 0) phases.splice(2, 0, { name: "pull", start: T + 1.1, end: U + 1.1 });
-  // (the hand's on the handle all the while, at arm's length: no more than it takes)
-  aside(tr, cabin, p, 0, U + 1.5, [0, T + 1.06], 0.175);
+  // (the hand's on the handle all the while, at arm's length: no more than it takes; taking it, they
+  // stay close by the open door, and a saloon's low handle draws them down over its frame: a bit more)
+  aside(tr, cabin, p, 0, U + 1.5, [0, T + 1.06], pull > 0 ? 0.215 : 0.175);
   const sc = script("in", "door", phases, tr, { at: from.at, yaw: from.yaw });
   if (pull > 0) sc.pull = { at: T + 1.1, dur: pull };
   return sc;

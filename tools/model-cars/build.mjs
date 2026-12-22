@@ -158,7 +158,7 @@ export async function buildCar(cfg, file, log = console.log) {
     }
     if (!its.length) continue;
     p.I = Uint32Array.from(rest);
-    kept.push({ ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(its), role: r.role, flat: r.flat?.map(x => lin(x / 255)) });
+    kept.push({ ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(its), role: r.role, keep: !!r.keep, flat: r.flat?.map(x => lin(x / 255)) });
   }
   // ---- the marks a rule covers over (on the body, on every wheel's cap, on the steering wheel's boss)
   if (cfg.covers) {
@@ -203,11 +203,25 @@ export async function buildCar(cfg, file, log = console.log) {
 
   // ---- the door and the steering wheel: by the config's names, or found
   const db = rule ? null : doorBox(box, wheels, steer);
-  const inDoor = (p, c, tag) => p.isDoor || (rule.match ? rule.match.test(tag) : c.lo[0] > (rule.x ?? 0.6) && p.role !== "hidden" && !rule.not?.test(tag) && pieceInside(p, c, outline, rule.slack));
+  // (`also`: { match, box }: a long loose piece that's the door's though it reaches past its line: a card's back edge; `out`: boxes of what isn't)
+  const also = (c, tag) => c.hi[2] - c.lo[2] > 0.5 && rule.also?.some(r => r.match.test(tag) && [0, 1, 2].every(a => c.lo[a] >= r.box[a * 2] - (a === 1 ? dig : 0) && c.hi[a] <= r.box[a * 2 + 1] - (a === 1 ? dig : 0)));
+  const inDoor = (p, c, tag) => p.isDoor || also(c, tag) || !rule.out?.some(r => [0, 1, 2].every(a => c.lo[a] >= r[a * 2] - (a === 1 ? dig : 0) && c.hi[a] <= r[a * 2 + 1] - (a === 1 ? dig : 0))) && (rule.match ? rule.match.test(tag) : c.lo[0] > (rule.x ?? 0.6) && p.role !== "hidden" && !rule.not?.test(tag) && pieceInside(p, c, outline, rule.slack));
   const inBox = (c, b) => c.lo.every((x, a) => x >= b.lo[a]) && c.hi.every((x, a) => x <= b.hi[a]);
   // (and all of the steering wheel found, not only the ring it was found by: its spokes, its boss, the other halves of its rim)
   const round = steer && { at: steer.at, r: Math.max(0.195, steer.r * 1.06), tilt: Math.atan2(steer.normal[1], -steer.normal[2]) };
   const steerComps = new Set([...(steer?.comps ?? []), ...(round ? comps.filter(c => atSteer(c, round)) : [])]);
+  // (what of it reaches past the door's back edge or over its frame is drawn in to it: a door ends there, inside and out)
+  const cross2 = (at, a, b, pick) => { let z = null; outline.forEach((q, i) => { const r = outline[(i + 1) % outline.length]; if (q[a] > at !== r[a] > at) { const v = q[b] + ((at - q[a]) / (r[a] - q[a])) * (r[b] - q[b]); z = z === null ? v : pick(z, v); } }); return z; };
+  if (rule?.also) for (const c of comps) {
+    const p = kept[c.prim];
+    if (!also(c, tagOf(p))) continue;
+    for (const t of c.tris) for (let k = 0; k < 3; k++) {
+      const i = p.I[t + k] * 3, z = cross2(p.P[i + 1], 1, 0, Math.min);
+      if (z !== null && p.P[i + 2] < z) p.P[i + 2] = z;
+      const y = cross2(p.P[i + 2] + 1e-4, 0, 1, Math.max);
+      if (y !== null) p.P[i + 1] = Math.min(p.P[i + 1], y - 0.014);
+    }
+  }
   const pieceOf = new Map();
   for (const c of comps) {
     const p = kept[c.prim], tag = tagOf(p);
@@ -326,7 +340,8 @@ export async function buildCar(cfg, file, log = console.log) {
     }
   });
   const S = Float32Array.from(soup), n = ref.length / 2;
-  const clear = Uint8Array.from({ length: n }, (_, i) => (LOOKS[tri[ref[i * 2]].role[ref[i * 2 + 1] / 3]]?.part === PART.GLASS ? 0 : 1));
+  // (a lamp's or a reflector's coloured cover too: what's behind shows through it)
+  const clear = Uint8Array.from({ length: n }, (_, i) => { const role = tri[ref[i * 2]].role[ref[i * 2 + 1] / 3]; const m = kept[ref[i * 2]].mat; return LOOKS[role]?.part === PART.GLASS || m.alpha === "BLEND" && (LAMPS[role] || m.base[3] < 0.9) ? 0 : 1; });
   log(`  seeing ${n} triangles…`);
   const seenNear = visible(S, n, { eyes, see: clear, res: 0.013 }).seen;
   const solid = Uint8Array.from({ length: n }, (_, i) => (tri[ref[i * 2]].role[ref[i * 2 + 1] / 3] === "cover" ? 0 : 1));
@@ -355,11 +370,31 @@ export async function buildCar(cfg, file, log = console.log) {
     // (what's right round the seats is seen, whatever the seeing says: a big face over the head spans the eye's six views and is in none)
     const o = i * 9, cx = (S[o] + S[o + 3] + S[o + 6]) / 3, cy = (S[o + 1] + S[o + 4] + S[o + 7]) / 3, cz = (S[o + 2] + S[o + 5] + S[o + 8]) / 3;
     const close = eyes.some(e => (e[0] - cx) ** 2 + (e[1] - cy) ** 2 + (e[2] - cz) ** 2 < 1.1 * 1.1);
-    near[pi][t] = seenNear[i] || close || pc === PIECE.STEER ? 1 : 0;
+    near[pi][t] = seenNear[i] || close || pc === PIECE.STEER || kept[pi].keep ? 1 : 0;
     const inside = LOOKS[tri[pi].role[t]]?.part === PART.INTERIOR, [area, some] = sums.get(tri[pi].comp[t]);
     // (what hardly shows is left out: a clip or a bolt, a face glimpsed at a slant; and the cabin, but where a good part of a face shows)
     shell[pi][t] = seenOut[i] && solid[i] && pc !== PIECE.STEER && some > 2e-4 && (shown[i] > 2e-4 || some > area * 0.05) && (!inside || shows.has(tri[pi].comp[t]) || shown[i] > 2e-3) ? 1 : 0;
     if (inside && shell[pi][t]) tri[pi].role[t] = "auto";
+  }
+  // (and in the cabin what joins on to what's seen, a few faces further: a head leans, and past a ragged edge the body's paint would show)
+  {
+    const BITS = 1 << 24, on = new Uint8Array(BITS), cell = q => { let h = 0; for (let a = 0; a < 3; a++) h = Math.imul(h ^ Math.round(q[a] * 5000), 0x9e3779b1) ^ (h >>> 13); return (h >>> 0) % BITS; }, at = [];
+    for (let i = 0; i < n; i++) {
+      const o = i * 9;
+      if (!eyes.some(e => (e[0] - S[o]) ** 2 + (e[1] - S[o + 1]) ** 2 + (e[2] - S[o + 2]) ** 2 < 1.8 * 1.8)) continue;
+      // (the paint stays as it's seen: it's what mustn't show there)
+      if (tri[ref[i * 2]].role[ref[i * 2 + 1] / 3] === "paint") continue;
+      const c = [0, 3, 6].map(k => cell([S[o + k], S[o + k + 1], S[o + k + 2]]));
+      if (near[ref[i * 2]][ref[i * 2 + 1] / 3]) for (const h of c) on[h] = 1; else at.push(i, ...c);
+    }
+    let more = 0;
+    for (let ring = 0; ring < 6; ring++) {
+      const add = [];
+      for (let k = 0; k < at.length; k += 4) if (at[k] >= 0 && (on[at[k + 1]] || on[at[k + 2]] || on[at[k + 3]])) add.push(k);
+      for (const k of add) { near[ref[at[k] * 2]][ref[at[k] * 2 + 1] / 3] = 1; at[k] = -1; more++; }
+      for (const k of add) for (let c = 1; c < 4; c++) on[at[k + c]] = 1;
+    }
+    log(`  ${more} more round what's seen in the cabin`);
   }
   // (every wheel face is seen; the front left's kept)
   kept.forEach((p, pi) => { for (let t = 0; t < p.I.length / 3; t++) if (tri[pi].piece[t] === PIECE.WHEEL) near[pi][t] = 1; });
@@ -665,6 +700,13 @@ function nearGroups(prims, tri, keep, frames) {
   return out;
 }
 
+/** a group's normals and picture coordinates, five numbers a corner: what the simplifier keeps in line besides the shape */
+function attributes(g) {
+  const nv = g.P.length / 3, A = new Float32Array(nv * 5);
+  for (let i = 0; i < nv; i++) { A[i * 5] = g.N[i * 3]; A[i * 5 + 1] = g.N[i * 3 + 1]; A[i * 5 + 2] = g.N[i * 3 + 2]; A[i * 5 + 3] = g.UV ? g.UV[i * 2] : 0; A[i * 5 + 4] = g.UV ? g.UV[i * 2 + 1] : 0; }
+  return A;
+}
+
 /**
  * Simplify a near piece's groups together to about `target` triangles (each by the same share; small
  * ones left alone), keeping the pictures' seams and the shading; allowing more error until it's
@@ -678,12 +720,13 @@ export function simplifyNear(list, target) {
   for (const error of [0.01, 0.025, 0.06, 0.15, 0.3, 0.6]) {
     const now = out.reduce((a, g) => a + g.I.length / 3, 0);
     if (now <= target * 1.1) break;
-    const ratio = target / now;
+    // (the paint keeps four times its share: big smooth panels, where a few faces show as dents)
+    const count = f => out.reduce((a, g) => a + (f(g) ? g.I.length / 3 : 0), 0), paint = count(g => g.kind === "paint"), much = Math.min(1, (target / now) * 4), rest = Math.max(0.05, Math.min(1, (target - Math.min(paint * much, target * 0.6)) / Math.max(1, now - paint)));
+    const most = Math.min(much, (target * 0.6) / Math.max(1, paint));
     out = out.map(g => {
-      const n = g.I.length / 3;
-      if (n < 40) return { ...g };
-      const nv = g.P.length / 3, A = new Float32Array(nv * 5);
-      for (let i = 0; i < nv; i++) { A[i * 5] = g.N[i * 3]; A[i * 5 + 1] = g.N[i * 3 + 1]; A[i * 5 + 2] = g.N[i * 3 + 2]; A[i * 5 + 3] = g.UV ? g.UV[i * 2] : 0; A[i * 5 + 4] = g.UV ? g.UV[i * 2 + 1] : 0; }
+      const n = g.I.length / 3, ratio = g.kind === "paint" ? most : rest;
+      if (n < 40 || ratio >= 1) return { ...g };
+      const A = attributes(g);
       const want = Math.max(24, Math.round(n * ratio)) * 3;
       const [idx] = MeshoptSimplifier.simplifyWithAttributes(g.I, g.P, 3, A, 5, [0.5, 0.5, 0.5, 1.5, 1.5], null, want, error, []);
       return { ...g, I: idx };
@@ -691,6 +734,11 @@ export function simplifyNear(list, target) {
   }
   // (a model that won't simplify so (a CAD model's thousands of loose pieces): what's still far over, by the sloppy simplifier)
   const left = out.reduce((a, g) => a + g.I.length / 3, 0);
+  // (only a bit over, what isn't paint: faces joined across their hard edges and seams in the picture too)
+  if (left > target * 1.16 && left <= target * 1.3) {
+    const paint = out.reduce((a, g) => a + (g.kind === "paint" ? g.I.length / 3 : 0), 0), ratio = (target * 1.14 - paint) / (left - paint);
+    out = out.map(g => (g.kind === "paint" || g.I.length < 300 ? g : { ...g, I: MeshoptSimplifier.simplifyWithAttributes(g.I, g.P, 3, attributes(g), 5, [0.5, 0.5, 0.5, 1.5, 1.5], null, Math.round(g.I.length / 3 * ratio) * 3, 0.01, ["Permissive"])[0] }));
+  }
   if (left > target * 1.3) {
     const ratio = target / left;
     out = out.map(g => {
@@ -700,7 +748,38 @@ export function simplifyNear(list, target) {
       return idx.length ? { ...g, I: idx } : g;
     });
   }
-  return out.map(compact);
+  return out.map(g => (g.kind === "paint" ? smoothed(compact(g)) : compact(g)));
+}
+
+/**
+ * Paint's shading where it no longer goes with its faces (a corner kept from a fold, left in the middle
+ * of a door that's now a few big faces): worked out again there from the faces round it that turn
+ * little from each other.
+ */
+function smoothed(g) {
+  const nt = g.I.length / 3, face = new Float32Array(nt * 3), at = new Map(), of = [];
+  for (let t = 0; t < nt; t++) {
+    const [a, b, c] = [0, 1, 2].map(k => g.I[t * 3 + k] * 3), P = g.P;
+    face.set(cross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]), t * 3);
+    for (const i of [a, b, c]) { const key = `${Math.round(P[i] * 1e4)},${Math.round(P[i + 1] * 1e4)},${Math.round(P[i + 2] * 1e4)}`; const l = at.get(key) ?? at.set(key, []).get(key); l.push(t); of.push(l); }
+  }
+  const P = [], N = [], UV = [], I = [], seen = new Map();
+  for (let t = 0; t < nt; t++) {
+    const u = norm([face[t * 3], face[t * 3 + 1], face[t * 3 + 2]]);
+    for (let k = 0; k < 3; k++) {
+      const i = g.I[t * 3 + k], n = [0, 0, 0], was = [g.N[i * 3], g.N[i * 3 + 1], g.N[i * 3 + 2]], l = Math.hypot(...was) || 1;
+      for (const s of of[t * 3 + k]) { const v = norm([face[s * 3], face[s * 3 + 1], face[s * 3 + 2]]); if (v[0] * u[0] + v[1] * u[1] + v[2] * u[2] >= 0.8) for (let a = 0; a < 3; a++) n[a] += face[s * 3 + a]; }
+      // (some models' faces are wound the other way from their shading)
+      let q = norm(n);
+      const d = (q[0] * was[0] + q[1] * was[1] + q[2] * was[2]) / l;
+      q = Math.abs(d) > 0.93 || !Number.isFinite(d) ? was : d < 0 ? q.map(x => -x) : q;
+      const key = `${i}|${q === was ? "" : q.map(x => Math.round(x * 40)).join(",")}`;
+      let j = seen.get(key);
+      if (j === undefined) { seen.set(key, j = P.length / 3); P.push(g.P[i * 3], g.P[i * 3 + 1], g.P[i * 3 + 2]); N.push(...q); if (g.UV) UV.push(g.UV[i * 2], g.UV[i * 2 + 1]); }
+      I.push(j);
+    }
+  }
+  return { ...g, P: Float32Array.from(P), N: Float32Array.from(N), UV: g.UV ? Float32Array.from(UV) : null, I: Uint32Array.from(I) };
 }
 
 /** a group's corners that are the same (place, shading, picture: to a tenth of a millimetre, a degree, a texel) made one */
@@ -979,7 +1058,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
       m.setExtension("KHR_materials_volume", null);
       ex.role = "glass";
     }
-    if (g.flat) m.setBaseColorTexture(null).setBaseColorFactor([...g.flat, 1]).setAlphaMode("OPAQUE");
+    if (g.flat) m.setBaseColorTexture(null).setNormalTexture(null).setBaseColorFactor([...g.flat, 1]).setAlphaMode("OPAQUE");
     if (g.rubber) m.setNormalTexture(null).setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.9);
     if (g.kind.startsWith("lamp:")) {
       ex.role = "lamp"; ex.lamp = g.kind.slice(5);

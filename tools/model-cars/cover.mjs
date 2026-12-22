@@ -12,7 +12,7 @@
 //          was the letters): [[u, w], …], how far out it is along u; `thick`: and how thick the bar is
 //   lift   how far over what was there it lies (0.0015 m)
 
-import { cross, norm } from "./lib.mjs";
+import { cross, lin, norm, texel } from "./lib.mjs";
 
 /** the frames: a point → [u, v, w] (w towards the looker), and back; `o` the origin, axes U, V, W */
 function frameOf(on, spot) {
@@ -141,6 +141,8 @@ export function cover(prims, c, { spot = null, pieces, tagOf }) {
   }
   if (!like) throw new Error(`a cover on the ${c.on} at ${cu}, ${cv}: no material like ${c.like}`);
   const UV = like.UV ? Float32Array.from({ length: (P.length / 3) * 2 }, (_, i) => like.UV[li * 2 + (i % 2)]) : null;
-  const prim = { ...like, node: `cover ${c.on}`, P: Float32Array.from(P), N: Float32Array.from(N), UV, I: Uint32Array.from(I), isDoor: false, onSteer: c.on === "steer" };
+  // (plain, in the colour the picture has there: the bumps at one spot of a picture would come out as grain)
+  const x = like.mat.baseTex && like.UV && !like.flat ? texel(like.mat.baseTex, UV[0], UV[1]) : null, flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : undefined);
+  const prim = { ...like, flat, node: `cover ${c.on}`, P: Float32Array.from(P), N: Float32Array.from(N), UV, I: Uint32Array.from(I), isDoor: false, onSteer: c.on === "steer" };
   return { prim, gone };
 }

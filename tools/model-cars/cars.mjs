@@ -93,8 +93,10 @@ export const CARS = [
     name: "qx80", uid: "ed9cdb2c7fc04459bd51e316b7928fb5", title: "2021 Infiniti QX80", author: "Ddiaz Design", user: "ddiaz-design",
     label: "luxury full-size SUV (QX80 style)",
     length: 5.34,
+    // (its rims dark, as they are close up)
+    colors: { rim: "#36373a" },
     // (the strips behind the back bumper's joints: black, they drew broken lines round every panel and the towing eye's cover)
-    repaint: [{ match: /Mesh_208_Chassis/, box: [-0.92, 0.92, 0.46, 0.72, -2.7, -2.36], role: "paint", flat: [236, 236, 233] }],
+    repaint: [[-0.92, 0.92, 0.585, 0.72], [-0.29, 0.29, 0.46, 0.72]].map(b => ({ match: /Mesh_208_Chassis/, box: [...b, -2.7, -2.36], role: "paint", flat: [236, 236, 233], keep: true })),
     role(tag) {
       const n = tag.split("|")[0];
       // the badges: the grille's, the wheels' (all four in one mesh), the lettering on the tailgate's bar; the sill plates' lettering
@@ -364,7 +366,7 @@ const TWEAKS = {
   },
   "53c739ff5512413e8d6c373c65b95047": {
     paints: [{ match: /phong14SG1/, rect: [0.04, 0.77, 0.17, 0.89], fill: [203, 190, 163] }, { match: /phong14SG1/, rect: [0, 0.645, 0.26, 0.69], clear: true, fill: [15, 15, 16] }, { match: /phong14SG1/, rect: [0.28, 0.275, 0.39, 0.37], clear: true, fill: [15, 15, 16] }],
-    door: { outline: [[1.1, 0.288], [1.134, 0.403], [1.156, 0.547], [1.16, 0.718], [1.146, 0.871], [1.128, 0.951], [1.1, 1.005], [1.035, 1.055], [0.9, 1.149], [0.72, 1.25], [0.54, 1.332], [0.36, 1.394], [0.181, 1.428], [0, 1.444], [-0.11, 1.447], [-0.0227, 0.996], [0.004, 0.853], [0.0205, 0.673], [0.0205, 0.493], [0.006, 0.385], [-0.01, 0.288]] },
+    door: { also: [{ match: /phong14SG1/, box: [0.58, 0.96, 0.28, 1.47, -0.13, 1.17] }], out: [[0.58, 0.705, 0.4, 1.2, -0.15, 0.2]], outline: [[1.1, 0.288], [1.134, 0.403], [1.156, 0.547], [1.16, 0.718], [1.146, 0.871], [1.128, 0.951], [1.1, 1.005], [1.035, 1.055], [0.9, 1.149], [0.72, 1.25], [0.54, 1.332], [0.36, 1.394], [0.181, 1.428], [0, 1.444], [-0.11, 1.447], [-0.0227, 0.996], [0.004, 0.853], [0.0205, 0.673], [0.0205, 0.493], [0.006, 0.385], [-0.01, 0.288]] },
     // (the star standing on the bonnet, the one on the boot, the plate's frame; the name along the grille's top)
     logos: [
       { match: /phong7SG1/, box: [-0.06, 0.04, 0.855, 0.97, 2.48, 2.54] },
@@ -433,7 +435,8 @@ const TWEAKS = {
     steer: { match: /phong3SG1/, at: [0.4725, 1.211, 0.7715], r: 0.3, tilt: 0.385, depth: [-0.06, 0.1], scale: 0.74 },
     door: { outline: [[1.247, 0.362], [1.267, 0.651], [1.276, 0.946], [1.276, 1.218], [1.258, 1.29], [1.228, 1.326], [1.054, 1.451], [0.918, 1.565], [0.737, 1.69], [0.6, 1.758], [0.465, 1.783], [-0.061, 1.812], [-0.067, 1.286], [-0.067, 0.362]], cut: [{ match: /phong3SG1/, x: 0.72 }] },
     // (its badges: all one material)
-    roles: [[/phong9SG1/, null]],
+    // (and the black round the windscreen: called a mirror, and bright as one in the traffic)
+    roles: [[/phong9SG1/, null], [/GlassOpaque_Mirror[^|]*phong2SG1/, "black"]],
     covers: [{ on: "rear", at: [0, 0.988], r: [0.136, 0.062], like: /phong4SG1/ }, { on: "wheel", r: 0.042, dome: 0.003 }, { on: "steer", size: [0.04, 0.03] }],
   },
 };

@@ -108,9 +108,9 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
   // ---- the atlas: each set's part that's used, side by side
   const slots = [...sets.values()].filter(s => s.again), GAP = 6;
   let size = null, scale = 1;
-  /** the set's places in rows W wide (the tallest first; a corner kept for the plain ones' white), and how high that is */
+  /** the set's places in rows W wide (the tallest first; a corner kept for the plain ones' white: whole blocks of it, so the packing of the picture leaves it white), and how high that is */
   const place = (W, k) => {
-    let x = 12, y = 0, row = 12;
+    let x = 48, y = 0, row = 48;
     for (const s of [...slots].sort((a, b) => (b.hi[1] - b.lo[1]) * b.h - (a.hi[1] - a.lo[1]) * a.h)) {
       const w = Math.max(2, Math.ceil((s.hi[0] - s.lo[0]) * s.w * k)) + GAP * 2, h = Math.max(2, Math.ceil((s.hi[1] - s.lo[1]) * s.h * k)) + GAP * 2;
       if (w > W) return Infinity;
@@ -193,8 +193,8 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
     if (kind === "" && !(s?.em) && Math.max(...ef) > 0.01) { const t = [0, 1, 2].map(a => Math.max(c[a], ef[a])); glow = Math.min(4, strong * lum(ef) / Math.max(1e-3, lum(t))); c = [...t, c[3]]; }
     if (s?.em && s.again) { glow = kind === "" ? Math.min(4, strong) : 0; c = [1, 1, 1, c[3]]; }
     if (s && !s.again && !tiled && s.mean) c = c.map((x, a) => x * s.mean[a]);
-    // (a tail lamp's or an indicator's coloured cover: it colours what's behind it, lit or not)
-    if (cls === "clear") c[3] = Math.max(c[3], LENS[kind] ?? 0);
+    // (a tail lamp's, a reflector's or an indicator's coloured cover: it colours what's behind it, lit or not)
+    if (cls === "clear") c[3] = Math.max(c[3], LENS[kind] ?? (!kind && q.ex.role !== "glass" && c[0] > 0.1 && c[0] > c[1] * 2 ? LENS.tail : 0));
     // (one that hardly shines at a glance, as cloth: rough)
     if (spec < 0.4 && !kind && cls !== "clear") rough = Math.max(rough, 0.95 - spec * 0.4);
     const tint = [srgb8(c[0]), srgb8(c[1]), srgb8(c[2]), Math.round(Math.min(1, c[3]) * 255)], its = [Math.round(rough * 255), Math.round(metal * 255), KIND[kind], Math.round(glow / 4 * 255)];
@@ -204,7 +204,7 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
       for (let a = 0; a < 3; a++) { g.P.push(q.P[i * 3 + a]); g.N.push(q.N[i * 3 + a]); }
       if (inAtlas) g.U.push((at[0] + ((q.U[i * 2] - s.lo[0]) / (s.hi[0] - s.lo[0])) * at[2]) / W, (at[1] + ((q.U[i * 2 + 1] - s.lo[1]) / (s.hi[1] - s.lo[1])) * at[3]) / H);
       else if (tiled) g.U.push(q.U[i * 2], q.U[i * 2 + 1]);
-      else g.U.push(5 / W, 5 / H);
+      else g.U.push(16 / W, 16 / H);
       g.C.push(...tint); g.L.push(its[0], its[1], inside(i), its[3]);
     }
     for (const i of q.I) g.I.push(i + b);
