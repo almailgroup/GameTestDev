@@ -315,7 +315,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (the bags, cups and phones in their hands)
   const carried = new Carried(scene, quality.crowd + 8);
   realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, mobile: quality.mobile });
-  const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 10, near: 22 });
+  const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   parked.standOn = s => (s.ground ? standAt : null);
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);

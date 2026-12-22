@@ -79,8 +79,6 @@ const CELL = 128;
 const HEADWAY = 1.1, STILL = 2, BRAKE = 3, HARD = 9;
 /** headlamps light the road under vehicles this near the focus, m */
 const POOL_IN = 130;
-/** the full shape is drawn no further than this from the eye, m */
-const NEAR_SHAPE = 25;
 /** a vehicle this near the player may cast a shadow that's seen, m */
 const CAST = 80;
 const PART_HEAD = PART.HEAD;
@@ -1784,9 +1782,7 @@ export class Traffic {
 
   private draw(dt: number, fx: number, fz: number): void {
     for (const f of this.fleets) f.n = 0;
-    // (by how big it is on the screen: the middling shape's no different to the eye from the full one past
-    // 25 m, nor the plain one from it past some 65 m)
-    const near = Math.min(NEAR_SHAPE, WHEEL_DETAIL.near), far = WHEEL_DETAIL.far, close = this.closest, mid2 = (far * 0.28) ** 2;
+    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, close = this.closest, mid2 = (far * 0.5) ** 2;
     close.length = 0;
     // (how dark it is for lamps, and whether the halos and pools are wanted)
     const dark = lampDark(), glowing = dark > 0.04, all = this.allRound || !this.viewing, eye = this.eye;

@@ -391,7 +391,7 @@ async function start(): Promise<void> {
   // (and every other flag of Kuwait, waving in the same wind)
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   // (and every car the builders parked, as the traffic's own models: car parks, kerbs, carports, camps)
-  const parkedCars = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 10, near: 22 });
+  const parkedCars = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   // (the towers' aviation beacons and the glow round their lit crowns, after dark)
   const skyLights = new SkyLights(scene);
   /**
