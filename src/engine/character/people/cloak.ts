@@ -749,9 +749,10 @@ export class Cloak {
       }
     }
 
-    // the legs; then (up close) round once more, for what they pushed aside draws the rest along, and the legs again
+    // the legs; then (up close, at the end of a move) round once more, for what they pushed aside draws the rest along,
+    // and the legs again
     this.clear(p, q, legsNow, rowsNow, size, floor);
-    if (!this.quick) {
+    if (!this.quick && k === 1) {
       this.rings(rows >> 1, back);
       this.clear(p, q, legsNow, rowsNow, size, floor);
     }
