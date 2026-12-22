@@ -1,7 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { MODELS } from "../src/world/traffic/catalog";
-import { modelMade, NEAR_KEPT, nearsHeld, setNearSource } from "../src/world/traffic/modelCars";
+import { modelMade, nearCame, NEAR_KEPT, nearsHeld, setNearSource } from "../src/world/traffic/modelCars";
 import { buildRig } from "../src/world/traffic/vehicleRig";
 import { vehicleKind } from "../src/world/traffic/vehicles";
 import { readNear, useModelCars } from "./helpers/modelCars";
@@ -35,6 +35,35 @@ describe("the near files' memory", () => {
       // (one that's gone is simply asked for again)
       expect(modelMade(ids[2]!)).toBeNull();
     } finally {
+      for (const id of nearsHeld()) setNearSource(id, null);
+      for (const id of kept) setNearSource(id, await readNear(id));
+    }
+  }, 240000);
+
+  it("leaves the car you're getting into its cabin with every place taken by the traffic's, and gives it back if nobody takes it", async () => {
+    const ids = MODEL.map(m => m.id), kept = nearsHeld(), full = ids.slice(0, NEAR_KEPT.desktop), mine = ids[NEAR_KEPT.desktop]!, other = ids[NEAR_KEPT.desktop + 1]!;
+    for (const id of kept) setNearSource(id, null);
+    const src = new Map<string, Awaited<ReturnType<typeof readNear>>>();
+    for (const id of [...full, mine, other]) src.set(id, await readNear(id));
+    vi.useFakeTimers();
+    const rigs: ReturnType<typeof buildRig>[] = [];
+    try {
+      for (const id of full) { nearCame(id, src.get(id)!); rigs.push(buildRig(vehicleKind(id), 0)); }
+      vi.advanceTimersByTime(60000);
+      expect(nearsHeld().sort()).toEqual([...full].sort());
+      // yours comes in, and another for the traffic just after: yours is still there when its rig's made
+      nearCame(mine, src.get(mine)!);
+      nearCame(other, src.get(other)!);
+      vi.advanceTimersByTime(1500);
+      expect(nearsHeld()).toContain(mine);
+      rigs.push(buildRig(vehicleKind(mine), 0));
+      // (the one nobody took goes; yours stays as long as you're in it)
+      vi.advanceTimersByTime(60000);
+      expect(nearsHeld()).toContain(mine);
+      expect(nearsHeld()).not.toContain(other);
+    } finally {
+      vi.useRealTimers();
+      for (const r of rigs) r.dispose();
       for (const id of nearsHeld()) setNearSource(id, null);
       for (const id of kept) setNearSource(id, await readNear(id));
     }

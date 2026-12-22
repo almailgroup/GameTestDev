@@ -331,6 +331,24 @@ export const NEAR_KEPT = { desktop: 9, phone: 4 } as const;
 /** fetched (not put here by a test); how many rigs are made of each; and when each was last wanted */
 const fetched = new Set<string>(), held = new Map<string, number>(), lastUse = new Map<string, number>();
 let use = 0;
+/** just fetched, for a car that's about to have a rig of it: not given back for a moment, however many others are on show */
+const justIn = new Map<string, ReturnType<typeof setTimeout>>();
+const MOMENT = 6000;
+
+/**
+ * A near file's come in. (With as many models on show as are kept, as a phone's four in busy traffic,
+ * the newcomer would be the only one to give back, before the car it was fetched for could take it:
+ * the player's own car would never have its cabin.)
+ */
+export function nearCame(id: string, src: NearSource): void {
+  nears.set(id, src);
+  madeOf.delete(id);
+  fetched.add(id);
+  lastUse.set(id, ++use);
+  clearTimeout(justIn.get(id));
+  justIn.set(id, setTimeout(() => { justIn.delete(id); trimNears(); }, MOMENT));
+  trimNears();
+}
 
 /** A rig's been made of a model's near file: it stays while there is one. */
 export function holdNear(id: string): void {
@@ -352,7 +370,7 @@ function trimNears(): void {
   const most = onPhone() ? NEAR_KEPT.phone : NEAR_KEPT.desktop;
   while (fetched.size > most) {
     let old: string | null = null;
-    for (const id of fetched) if (!held.get(id) && (old === null || (lastUse.get(id) ?? 0) < (lastUse.get(old) ?? 0))) old = id;
+    for (const id of fetched) if (!held.get(id) && !justIn.has(id) && (old === null || (lastUse.get(id) ?? 0) < (lastUse.get(old) ?? 0))) old = id;
     if (old === null) return;
     forgetNear(old);
   }
@@ -362,6 +380,8 @@ function trimNears(): void {
 function forgetNear(id: string): void {
   const src = nears.get(id);
   nears.delete(id); nearLoading.delete(id); madeOf.delete(id); fetched.delete(id); lastUse.delete(id);
+  clearTimeout(justIn.get(id));
+  justIn.delete(id);
   if (!src) return;
   const done = new Set<object>();
   for (const o of [src.body, src.door, src.steer, src.wheel]) o?.traverse(x => {
@@ -391,7 +411,7 @@ export function loadNear(id: string): Promise<boolean> {
   if (p) return p;
   const m = catalogModel(id);
   if (!m || m.format !== "model") return Promise.resolve(false);
-  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(g => { nears.set(id, nearFromScene(id, g.scene)); madeOf.delete(id); fetched.add(id); lastUse.set(id, ++use); trimNears(); return true; }).catch(e => {
+  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(g => { nearCame(id, nearFromScene(id, g.scene)); return true; }).catch(e => {
     console.warn(`no near ${id} model`, e);
     // (asked for again, another time)
     setTimeout(() => { if (!nears.has(id)) nearLoading.delete(id); }, 15000);
