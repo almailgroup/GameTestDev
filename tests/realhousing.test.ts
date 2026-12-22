@@ -166,14 +166,15 @@ describe("real Kuwait's villas and flats", () => {
 
   it("puts no flats in a suburb of villas without a word of evidence for each", () => {
     // no investment land there: nothing generated, and a mapped one only where its own tags say so
-    // (tagged flats, a few in a block; five storeys or more)
+    // (tagged flats, a few in a block; five storeys or more; the towers on the Gulf Road in Daiya's corner,
+    // each with its height mapped)
     const known = new Set(table.suburbs.filter(s => s.flats || s.use).map(s => s.name));
     const generated = homes.filter(h => h.suburb && !known.has(h.suburb) && h.b.kind === "apartment" && !(h.b.flags & FLAG.REAL));
     expect(generated.map(h => `${h.suburb} ${h.block} ${h.x.toFixed(0)},${h.z.toFixed(0)}`).slice(0, 5)).toEqual([]);
     let worst = "";
     for (const [name, l] of bySuburb) {
       if (!name || known.has(name)) continue;
-      const h = l.filter(e => e.b.kind === "villa" || e.b.kind === "apartment");
+      const h = l.filter(e => e.b.kind === "villa" || (e.b.kind === "apartment" && !(e.b.flags & FLAG.REAL && e.b.height > 0)));
       if (h.length > 300 && share(h) > 0.01) worst += `${name}: ${flats(h)} of ${h.length}; `;
     }
     expect(worst).toBe("");

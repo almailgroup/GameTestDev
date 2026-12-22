@@ -1514,6 +1514,10 @@ def lot_layout(kind, lot, r, corner, zone, h=0.0, sub=""):
         fw, fd = r.uni(12, 18), r.uni(12, 16)
         a = ua + r.uni(4, max(5, ub - ua - fw - 4))
         house = fr(a, a + fw, 5.0, 5.0 + fd)
+        # (its store, close by its side, the wider one)
+        sw = 3.8
+        left = a - ua > ub - a - fw
+        extra.append(("shed", fr(a - 0.8 - sw, a - 0.8, 5.5, 4.5 + fd) if left else fr(a + fw + 0.8, a + fw + 0.8 + sw, 5.5, 4.5 + fd), 1))
         if r() < 0.6:
             gv0 = 5.0 + fd + 8
             n = int(r.uni(2, 6))
