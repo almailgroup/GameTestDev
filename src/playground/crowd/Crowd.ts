@@ -285,6 +285,8 @@ const GOER: Goer = { x: 0, z: 0, yaw: 0, v: 0, pace: 0, r: 0, way: new Way(), ne
 const NEXT: Stride = { yaw: 0, speed: 0, there: false, blocked: false };
 
 const ME = new THREE.Vector2(), TO = new THREE.Vector2(), PUSH = new THREE.Vector2(), FWD = new THREE.Vector3();
+/** frames longer than the first are long, shorter than the second aren't, ms */
+const LONG = [40, 30] as const;
 /** somebody out of sight this far from you isn't posed at all, m */
 const UNSEEN = 5;
 const LOOK = new THREE.Vector3(), LOOK2 = new THREE.Vector3(), SIDE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -617,6 +619,22 @@ export class Crowd {
     }
     makeAhead(1);
   }
+
+  /** While frames run long, one robe fewer hangs each second; and one more once they don't. */
+  private easeRobes(): void {
+    const now = performance.now(), took = now - this.lastAt;
+    this.lastAt = now;
+    // (a pause, or another tab)
+    if (took > 400) return;
+    this.took += (took - this.took) * 0.04;
+    if (now < this.easeAt || (this.took > LONG[0] ? Character.robesOff >= Character.robes : this.took > LONG[1] || Character.robesOff <= 0)) return;
+    Character.robesOff += this.took > LONG[0] ? 1 : -1;
+    this.easeAt = now + 1000;
+  }
+  /** when the last frame was, how long they've been taking, smoothed, and when the next robe may change, ms */
+  private lastAt = 0;
+  private took = 16;
+  private easeAt = 0;
 
   /** Someone new: `c`, made from seed `s` (who they are drawn from `pr`). */
   private walkerFor(c: Character, s: number, pr: () => number): Walker {
@@ -1263,6 +1281,7 @@ export class Crowd {
     this.gather(whole);
     if (this.late.size) this.changeLate();
     this.prepare();
+    this.easeRobes();
     let at = -1;
     for (const w of this.people) {
       at++;

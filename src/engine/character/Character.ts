@@ -75,8 +75,9 @@ export class Character {
   } | null = null;
   /** time since the robe last moved, s */
   private owed = 0;
-  /** how many people besides the player may have a robe that moves by itself at once: each takes about 0.4 ms a frame */
+  /** how many people besides the player may have a robe that moves by itself at once, and how many fewer just now (frames run long) */
   static robes = 8;
+  static robesOff = 0;
   /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
   finest: number | null = null;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
@@ -364,7 +365,7 @@ export class Character {
         let nearer = 0;
         const far = me.hangs ? me.far - 1.5 : me.far;
         for (const o of HUNG_NOW) if (now - o.drawn > 250) HUNG_NOW.delete(o); else if (o !== me && o.far < far) nearer++;
-        on = far < HANGS_TO && nearer < Character.robes;
+        on = far < HANGS_TO && nearer < Character.robes - Character.robesOff;
       }
       me.drawn = now;
       if (on && this.finest !== 0) HUNG_NOW.add(me); else HUNG_NOW.delete(me);
