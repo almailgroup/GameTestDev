@@ -842,6 +842,55 @@
       "v": "3acf69 d997a6 647955"
     },
     {
+      "id": "avalon",
+      "file": "avalon.glb",
+      "phone": "avalon.phone.glb",
+      "lods": "avalon.lods.glb",
+      "format": "model",
+      "category": "sedan",
+      "weight": 0.8,
+      "recolour": true,
+      "label": "hybrid full-size saloon",
+      "specs": {
+        "kw": 160,
+        "nm": 320,
+        "kg": 1690,
+        "wheelbase": 2.87,
+        "gears": [2.8, 1.8, 1.25, 0.95, 0.72],
+        "reverse": 2.8,
+        "final": 3.389,
+        "to100": 8.1,
+        "top": 180,
+        "drive": "fwd",
+        "engine": "hybrid",
+        "redline": 6000,
+        "springs": "saloon",
+        "handling": {"front":0.6,"cg":0.55,"circle":11.6,"turns":2.7,"tyre":"comfort","tyreR":0.334,"pad":0.84,"stop":42.5,"under":3,"spare":0.13,"cd":0.27,"area":2.3,"split":1,"centre":"open","springs":{"front":[1.22,0.08,0.075,40],"rear":[1.36,0.085,0.08,38],"roll":4,"damp":0.95,"anti":1},"shift":0.12,"stall":1.3,"lag":0.1,"slip":0.8,"esc":6,"nm":0.84}
+      },
+      "size": {
+        "length": 4.974,
+        "width": 2.143,
+        "height": 1.446
+      },
+      "wheelbase": 2.878,
+      "wheel": {
+        "radius": 0.343,
+        "width": 0.223
+      },
+      "wheels": [
+        [0.815, 1.515],
+        [-0.815, 1.515],
+        [0.815, -1.363],
+        [-0.815, -1.363]
+      ],
+      "steer": {
+        "at": [0.363, 0.912, 0.485],
+        "own": true
+      },
+      "door": true,
+      "v": "b3d10e ebebc4 e06ad9"
+    },
+    {
       "id": "charger-hellcat",
       "file": "charger-hellcat.glb",
       "phone": "charger-hellcat.phone.glb",

@@ -7,7 +7,7 @@ changed: rescaled to its real size and moved into the game's frame; simplified; 
 taken out or painted over; its pictures made smaller (WebP); the driver's door, the steering wheel
 and a wheel made separate pieces, and cheaper versions of its outside added for the traffic far off.
 
-**Non-commercial models.** 17 of these models are under a NonCommercial licence (CC BY-NC or
+**Non-commercial models.** 18 of these models are under a NonCommercial licence (CC BY-NC or
 CC BY-NC-SA): they, and the files made from them, may be used for non-commercial purposes only. If
 this game is ever sold, carries ads or earns money in any other way, those models have to come out
 of it (`models.json`'s `licence.nonCommercial`). The ShareAlike ones' files here are shared under
@@ -18,6 +18,7 @@ Where a model's page itself credits others, its lines are given as they stand th
 
 | Files | Kind | Credit |
 |---|---|---|
+| `avalon.glb`, `avalon.phone.glb`, `avalon.lods.glb` | sedan | "2023 Toyota Avalon Hybrid Limited" (<https://sketchfab.com/3d-models/f69f35f15ea74b29ae8be8e56751fe58>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.** This changed copy is shared under the same licence, CC BY-NC-SA 4.0. Its page says: “Based on a Toyota 3d model”; “Credits: GameModels Community Discord Server <https://discord.gg/XkCQGws>”. Simplified from about 273,900 triangles to 166,500 near (30,000, 10,000 and 3,200 further off). |
 | `captiva.glb`, `captiva.phone.glb`, `captiva.lods.glb` | suv | "2024 Chevrolet Captiva Premier XL" (<https://sketchfab.com/3d-models/e951a6fb3c8640cf9090cb7974d080ad>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.** This changed copy is shared under the same licence, CC BY-NC-SA 4.0. Its page says: “Based on a Chevrolet 3d model”; “Credits: <https://vk.com/album-84830094_265110560>”. Simplified from about 603,300 triangles to 198,400 near (30,000, 10,000 and 3,200 further off). |
 | `charger-hellcat.glb`, `charger-hellcat.phone.glb`, `charger-hellcat.lods.glb` | sedan | "2015 Dodge Charger SRT Hellcat" (<https://sketchfab.com/3d-models/d3e9b042718c48a99b661d003abdf004>) by [Ddiaz Design](https://sketchfab.com/ddiaz-design), licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only.** This changed copy is shared under the same licence, CC BY-NC-SA 4.0. Its page says: “Based on a Need For Speed Unbound 3d model”; “Credits: <https://www.facebook.com/p/GM25-100042237200164/>”. Simplified from about 127,900 triangles to 76,000 near (30,000, 10,000 and 3,200 further off). |
 | `cybertruck.glb` | pickup | "Tesla Cybertruck" (<https://sketchfab.com/3d-models/f12e67159f75486bb21213e573520612>) by [Lexyc16](https://sketchfab.com/Lexyc16), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Built by tools/build-vehicles.mjs: rescaled to real size and moved into the game's frame, parts joined by material, one wheel kept for all four; in the game the driver's door is cut out of the body and a cabin built inside it. |

@@ -1373,6 +1373,89 @@
         "Credits: https://vk.com/album-84830094_265110560"
       ]
     },
+    "avalon": {
+      "title": "2023 Toyota Avalon Hybrid Limited",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/f69f35f15ea74b29ae8be8e56751fe58",
+      "uid": "f69f35f15ea74b29ae8be8e56751fe58",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 1.5,
+        "shape": {
+          "length": 4.974,
+          "width": 2.143,
+          "height": 1.446,
+          "wheels": 4,
+          "profile": [0.74, 0.8, 0.88, 0.94, 0.99, 0.99, 1, 1, 0.99, 0.96, 0.88, 0.77, 0.69, 0.67, 0.65, 0.61]
+        }
+      },
+      "make": "Toyota",
+      "model": "Avalon Hybrid",
+      "known": true,
+      "triangles": {
+        "near.body": 166494,
+        "near.door": 15970,
+        "near.steer": 4999,
+        "near.wheel": 7155,
+        "lod.body": 29986,
+        "mid.body": 9994,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129684,
+        "near.door": 11987,
+        "near.steer": 4999,
+        "near.wheel": 7155
+      },
+      "bytes": {
+        "near": 1452340,
+        "phone": 1266060,
+        "lods": 434204
+      },
+      "sourceTriangles": 273897,
+      "meta": {
+        "uid": "f69f35f15ea74b29ae8be8e56751fe58",
+        "name": "2023 Toyota Avalon Hybrid Limited",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://image.made-in-china.com/2f0j00KMVkmslaQwoh/used-Toyota-Avalon-2023-New-Car-for-Sale-with-Good-Price.webp)\n\nThe facelifted Avalon for the Chinese market was launched on 28 March 2022, it retained the five trim levels from the pre-facelift model s",
+        "tags": [
+          "avalon",
+          "hybrid",
+          "toyota",
+          "limited",
+          "configurator",
+          "2023",
+          "toyota-avalon"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Toyota 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
     "charger-hellcat": {
       "title": "2015 Dodge Charger SRT Hellcat",
       "author": "Ddiaz Design",
