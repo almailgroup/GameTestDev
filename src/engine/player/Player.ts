@@ -23,7 +23,7 @@ import { AimOffset } from "../animation/AimOffset";
 import { PoseLayer } from "../animation/PoseLayer";
 import { clipRoot } from "../motion/clipRoot";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../ragdoll/handBack";
-import { MATCH, crouchDatabase, locomotionDatabase, matchDatabase, MotionMatcher, type MoveStyle, type RootStep } from "../motion/Matcher";
+import { MATCH, crouchDatabase, databaseAhead, locomotionDatabase, matchDatabase, MotionMatcher, type MoveStyle, type RootStep } from "../motion/Matcher";
 import { rootAt, type MotionDatabase } from "../motion/Database";
 import { jumpSet, landing as landingClip, takeOff, type JumpSet, type JumpWay } from "../motion/Jumps";
 import {
@@ -298,6 +298,8 @@ export class Player {
     this.matcher = db ? new MotionMatcher(db) : null;
     this.standDb = db;
     this.crouchDb = crouchDatabase(assets.clips, assets.bodies.male.scene);
+    // (going sideways, for when you first aim: made while the game goes on)
+    for (const kind of ["stand", "crouch"] as const) databaseAhead(kind, assets.clips, assets.bodies.male.scene, "Neutral", "strafe");
     this.clipSet = assets.clips;
     this.skeleton = assets.bodies.male.scene;
     this.jumps = jumpSet(assets.clips, assets.bodies.male.scene);

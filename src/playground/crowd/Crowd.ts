@@ -18,7 +18,7 @@ import { clipRoot } from "../../engine/motion/clipRoot";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
 import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
-import { MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
+import { databaseAhead, makeAhead, MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
 import { STRIDE } from "../../engine/player/Player";
 import { Sip } from "../../world/life/Sip";
 import { Manners } from "../../engine/animation/Manners";
@@ -430,7 +430,7 @@ export class Crowd {
 
   /** the Unreal sample's standing and walking clips, for motion matching */
   private readonly db: MotionDatabase | null;
-  /** the same in the sample's Relaxed style, and its runs: each made when first wanted */
+  /** the same in the sample's Relaxed style, and its runs: each made while the game goes on, before it's wanted */
   private dbRelaxed: MotionDatabase | null = null;
   private dbRun: MotionDatabase | null = null;
   private dbAsk = 0;
@@ -475,8 +475,6 @@ export class Crowd {
     const c = w.c, p = c.root.position, s = c.scale;
     // about two in five people walk in the Relaxed style, once its clips have loaded in the background
     if (!w.relaxedReady && ((Math.imul(w.seed | 0, 2654435761) >>> 0) % 5) < 2) {
-      // (looked for now and then till they're in)
-      if (!this.dbRelaxed && this.time > this.dbAsk) { this.dbAsk = this.time + 1; this.dbRelaxed = matchDatabase("stand", this.walks(), this.assets.bodies.male.scene, "Relaxed"); }
       if (this.dbRelaxed) w.relaxedReady = true;
     }
     const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
@@ -605,6 +603,17 @@ export class Crowd {
     }
     this.lined = false;
     this.director?.reset();
+  }
+
+  /** The sets of moves some of them will want before long (the Relaxed walks once they've loaded, the runs), made a little each frame. */
+  private prepare(): void {
+    if ((!this.dbRun || !this.dbRelaxed) && this.time > this.dbAsk) {
+      this.dbAsk = this.time + 1;
+      const from = this.assets.bodies.male.scene;
+      this.dbRun ??= databaseAhead("stand", this.runs(), from);
+      this.dbRelaxed ??= databaseAhead("stand", this.walks(), from, "Relaxed");
+    }
+    makeAhead(1);
   }
 
   /** Someone new: `c`, made from seed `s` (who they are drawn from `pr`). */
@@ -1251,6 +1260,7 @@ export class Crowd {
     camera.getWorldDirection(FWD);
     this.gather(whole);
     if (this.late.size) this.changeLate();
+    this.prepare();
     let at = -1;
     for (const w of this.people) {
       at++;

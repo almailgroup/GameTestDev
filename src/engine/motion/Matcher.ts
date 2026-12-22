@@ -115,12 +115,10 @@ void ORIENTING;
 
 const dbs = new WeakMap<object, Map<string, MotionDatabase>>();
 
-/**
- * The matching database for standing or crouched moving, in a style, facing where it goes or
- * strafing: built once per set of clips and shared by every character. Null while its clips haven't
- * loaded (asked again later, it's built then).
- */
-export function matchDatabase(kind: "stand" | "crouch", clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D, style: MoveStyle = "Neutral", mode: MoveMode = "orient"): MotionDatabase | null {
+/** the sets asked for ahead, still being made */
+const ahead: MotionDatabase[] = [];
+
+function databaseOf(kind: "stand" | "crouch", clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D, style: MoveStyle, mode: MoveMode, now: boolean): MotionDatabase | null {
   let m = dbs.get(clips);
   if (!m) dbs.set(clips, (m = new Map()));
   const key = `${kind}/${style}/${mode}`;
@@ -128,9 +126,34 @@ export function matchDatabase(kind: "stand" | "crouch", clips: Map<string, THREE
   if (have) return have;
   const use = (kind === "stand" ? locomotionClips : crouchClips)(clips.values(), style, mode);
   if (use.length <= 20) return null;
-  const db = new MotionDatabase(use, rigOf(skeleton));
+  const db = new MotionDatabase(use, rigOf(skeleton), now);
   m.set(key, db);
+  if (!now) ahead.push(db);
   return db;
+}
+
+/**
+ * The matching database for standing or crouched moving, in a style, facing where it goes or
+ * strafing: built once per set of clips and shared by every character. Null while its clips haven't
+ * loaded (asked again later, it's built then). It takes a good many frames' time to make, all at once
+ * here: a set that isn't needed at the start is better asked for with `databaseAhead`.
+ */
+export function matchDatabase(kind: "stand" | "crouch", clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D, style: MoveStyle = "Neutral", mode: MoveMode = "orient"): MotionDatabase | null {
+  const db = databaseOf(kind, clips, skeleton, style, mode, true);
+  db?.make();
+  return db;
+}
+
+/** The same, once it's been made: until then null, and it's being made a little each frame (`makeAhead`). */
+export function databaseAhead(kind: "stand" | "crouch", clips: Map<string, THREE.AnimationClip>, skeleton: THREE.Object3D, style: MoveStyle = "Neutral", mode: MoveMode = "orient"): MotionDatabase | null {
+  const db = databaseOf(kind, clips, skeleton, style, mode, false);
+  return db?.make(0) ? db : null;
+}
+
+/** Go on making the sets asked for ahead, for about `ms`. Once a frame. */
+export function makeAhead(ms: number): void {
+  while (ahead.length && ahead[0]!.make(0)) ahead.shift();
+  if (ahead[0]?.make(ms)) ahead.shift();
 }
 
 /** The standing-locomotion database for a set of clips (built once, shared by every character). */

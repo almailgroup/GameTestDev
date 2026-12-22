@@ -64,6 +64,39 @@ describe("motion database", async () => {
     }
   });
 
+  it("finds the same frame as looking at every one of them", () => {
+    const F = db.features, all = (q: Float32Array, limit: number, skip: (c: number) => boolean) => {
+      let row = -1, best = limit;
+      for (let r = 0; r < db.frames; r++) {
+        const c = db.clipOf[r]!;
+        if (!db.searchable[r] || skip(c)) continue;
+        let s = db.clipBias[c]!;
+        for (let d = 0; d < DIMS; d++) s += (F[r * DIMS + d]! - q[d]!) ** 2;
+        if (s < best) { best = s; row = r; }
+      }
+      return row;
+    };
+    db.clips.forEach((c, i) => { db.clipBias[i] = c.loops ? -1.5 : 0; });
+    for (let i = 0; i < 60; i++) {
+      // (somewhere between two frames, and off to a side)
+      const a = (i * 7919) % db.frames, b = (i * 104729) % db.frames, q = new Float32Array(DIMS);
+      for (let d = 0; d < DIMS; d++) q[d] = F[a * DIMS + d]! * 0.7 + F[b * DIMS + d]! * 0.3 + Math.sin(i * 3 + d) * 0.2;
+      const skip = (c: number) => i % 3 === 0 && c % 4 === 1, from = i % 2 ? a : -1, r = { ...db.search(q, from, skip) };
+      expect(r.row).toBe(all(q, from < 0 ? Infinity : r.currentCost, skip));
+    }
+    db.clipBias.fill(0);
+  });
+
+  it("can be made a little at a time, and comes out the same", () => {
+    const slow = new MotionDatabase(clips.slice(0, 30), rig, false), whole = new MotionDatabase(clips.slice(0, 30), rig);
+    let goes = 0;
+    while (!slow.make(0)) goes++;
+    expect(goes).toBeGreaterThan(100);
+    expect(slow.features).toEqual(whole.features);
+    const q = whole.features.slice(DIMS * 100, DIMS * 101);
+    expect(slow.search(q)).toEqual(whole.search(q));
+  });
+
   it("standing still, asked to walk ahead, picks a walk start", () => {
     const idle = db.byName.get("M_Neutral_Stand_Idle_Loop")!;
     const row = db.row(idle, 0.5);
