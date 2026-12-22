@@ -573,6 +573,7 @@ async function start(): Promise<void> {
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
     ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
+    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
   });
   // (parked where the builders put them, on their own floors; on a road, up on its surface)
   const onRoad = (x: number, z: number, y: number): number | null => {
@@ -701,15 +702,15 @@ async function start(): Promise<void> {
     if (world3d && input.tapped("KeyR")) goTo(0);
     if (world3d) course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
     const spots = course.spots.length;
-    if (pad("Left")) goTo((spot + spots - 1) % spots);
-    if (pad("Right")) goTo((spot + 1) % spots);
-    if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
+    if (pad("Left") && !drive.driving) goTo((spot + spots - 1) % spots);
+    if (pad("Right") && !drive.driving) goTo((spot + 1) % spots);
+    if (input.tapped("KeyV") || (pad("Down") && !drive.driving)) tools.togglePhysicsView();
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && (input.tapped("Period") || (paused && pad("RB")))) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
     if (input.tapped("KeyJ")) fog.toggle();
     if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
-    if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
+    if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);

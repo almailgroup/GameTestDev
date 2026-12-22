@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DRIVE_PAD_HELP, PAD_HELP, type Device } from "../../engine/core/Input";
+import { DRIVE_KEY_HELP, DRIVE_PAD_HELP, PAD_HELP, type Device } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
 import { padIcon } from "../ui/padIcons";
 
@@ -45,7 +45,7 @@ export class Hud {
     if (driving) {
       this.help.innerHTML = device === "controller"
         ? DRIVE_PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
-        : `${k("W")} accelerate · ${k("S")} brake / reverse · ${k("A")} ${k("D")} steer · ${k("Space")} handbrake · ${k("E")} get out · ${mouseLook ? "mouse looks round" : "drag to look round"} · ${k("Tab")} map · ${k("P")} pause (viewpoints) · ${k("K")} photo mode · ${k("H")} hide this`;
+        : `${k("W")} accelerate · ${k("S")} brake / reverse · ${k("A")} ${k("D")} steer · ${k("Space")} handbrake · ${k("E")} get out · ${DRIVE_KEY_HELP.map(([b, what]) => `${k(b)} ${what}`).join(" · ")} · ${mouseLook ? "mouse looks round" : "drag to look round"} · ${k("Tab")} map · ${k("P")} pause (viewpoints) · ${k("K")} photo mode · ${k("H")} hide this`;
       return;
     }
     this.help.innerHTML = device === "controller"

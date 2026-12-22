@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { lampLevel, stepLamp } from "../src/world/traffic/carGlow";
 import { WHEEL_DETAIL } from "../src/world/traffic/wheels";
-import { buildRig } from "../src/world/traffic/vehicleRig";
+import { buildRig, MAIN_BEAM } from "../src/world/traffic/vehicleRig";
+import { ENV } from "../src/world/env/shared";
 import { vehicleKind } from "../src/world/traffic/vehicles";
 import { useModelCars } from "./helpers/modelCars";
 
@@ -102,6 +103,59 @@ describe("the driveable rigs' lamps", () => {
       expect(Math.abs(a! - b!)).toBeGreaterThan(1);
       rig.dispose();
     } finally { Object.assign(WHEEL_DETAIL, keep); }
+  });
+
+  it("the main beam flashed: quick on and off, seen by day (a halo on the headlamps alone), and over the dipped lamps after dark", () => {
+    const night = ENV.night.value;
+    try {
+      const scene = new THREE.Scene(), rig = buildRig(vehicleKind("lc300"), 0), now = rig.lights.now!;
+      scene.add(rig.root);
+      const halos = () => (rig.root.getObjectByName("lamp glow") as THREE.InstancedMesh | undefined)?.count ?? 0;
+      const faces = () => { let most = 0; rig.root.traverse(o => { const a = (o as THREE.Mesh).geometry?.getAttribute?.("iLamp"); if (a) most = Math.max(most, a.array[0]!); }); return most; };
+      // broad daylight, on the brakes with the hazard lights on: no halo on anything
+      ENV.night.value = 0;
+      const day = { head: 0, brake: 1, reverse: 0, drl: 1, indicator: 2 as const };
+      rig.lights.set(day, 1);
+      expect(halos()).toBe(0);
+      expect(now.flash).toBe(0);
+      // flashed: half way up in a fiftieth of a second, full on in a twentieth
+      rig.lights.set({ ...day, flash: 1 }, 0.02);
+      expect(now.flash).toBeGreaterThan(0.3);
+      rig.lights.set({ ...day, flash: 1 }, 0.03);
+      expect(now.flash).toBe(1);
+      // (the dipped lamps aren't on: the flash is its own)
+      expect(now.head).toBe(0);
+      const lit = halos();
+      expect(lit).toBeGreaterThan(0);
+      // the headlamps' halos alone: the same with nothing else lit
+      rig.lights.set({ head: 0, brake: 0, reverse: 0, drl: 1, flash: 1 }, 1);
+      expect(halos()).toBe(lit);
+      if (faces() > 0) expect(faces()).toBeCloseTo(1 + MAIN_BEAM, 5);
+      // and off again in a tenth of a second
+      rig.lights.set(day, 0.05);
+      expect(now.flash).toBeGreaterThan(0);
+      expect(now.flash).toBeLessThan(1);
+      rig.lights.set(day, 0.05);
+      expect(now.flash).toBe(0);
+      expect(halos()).toBe(0);
+      // after dark, dipped: the beams on the road; flashed, more than twice as bright and further up it
+      ENV.night.value = 1;
+      const dark = { head: 1, brake: 0, reverse: 0, drl: 1 };
+      rig.lights.set(dark, 1);
+      const beams = scene.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[];
+      const dipped = beams.map(b => b.intensity), reach = beams.map(b => b.target.position.z - b.position.z), haloed = halos();
+      for (const d of dipped) expect(d).toBeGreaterThan(50);
+      rig.lights.set({ ...dark, flash: 1 }, 1);
+      expect(now.head).toBe(1);
+      beams.forEach((b, i) => {
+        expect(b.intensity).toBeGreaterThan(dipped[i]! * 2);
+        expect(b.target.position.z - b.position.z).toBeGreaterThan(reach[i]! + 10);
+      });
+      expect(halos()).toBe(haloed);
+      rig.lights.set(dark, 1);
+      beams.forEach((b, i) => expect(b.intensity).toBeCloseTo(dipped[i]!, 5));
+      rig.dispose();
+    } finally { ENV.night.value = night; }
   });
 
 });

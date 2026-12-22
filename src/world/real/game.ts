@@ -488,6 +488,7 @@ export async function startReal(s: Shared): Promise<void> {
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
     ground: underWheel, standAt: standOnFloor, mobile: quality.mobile, weather: () => airNow(env),
     tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
+    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
   });
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
@@ -609,13 +610,13 @@ export async function startReal(s: Shared): Promise<void> {
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
     if (world3d && input.tapped("KeyR")) goTo(0);
     if (world3d) PLACES.forEach((_, i) => { if (input.tapped(`Digit${i + 1}`)) goTo(i); });
-    if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
+    if (input.tapped("KeyV") || (pad("Down") && !drive.driving)) tools.togglePhysicsView();
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && input.tapped("Period")) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
     if (input.tapped("KeyJ")) fog.toggle();
     if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) player.trip();
-    if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
+    if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     const ctl = input.read(raw);
     if (photoOn) {

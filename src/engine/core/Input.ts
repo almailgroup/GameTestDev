@@ -64,8 +64,12 @@ export const PAD_HELP: [string, string][] = [
 /** What each controller button does while driving. */
 export const DRIVE_PAD_HELP: [string, string][] = [
   ["RT", "accelerate"], ["LT", "brake / reverse"], ["LS", "steer"], ["A", "handbrake"], ["Y", "get out"], ["RS", "look round"],
+  ["L3", "horn"], ["R3", "flash headlamps"], ["←", "left signal"], ["→", "right signal"], ["↓", "hazard lights"],
   ["View", "map"], ["Menu", "pause (viewpoints, photo)"],
 ];
+
+/** The driver's other switches on the keyboard (the keys' codes are these letters': KeyB …), as the help line names them. */
+export const DRIVE_KEY_HELP: [string, string][] = [["B", "horn"], ["F", "flash headlamps"], ["Z", "left signal"], ["C", "right signal"], ["X", "hazard lights"]];
 
 const MOUSE_SENS = 0.0042;
 /** radians per pixel dragged on a touch screen */

@@ -37,7 +37,12 @@ export interface LightState {
   drl?: number;
   /** false: no spot lights from its headlamps onto the road (the traffic's rigs: the shared two are for the driven car) */
   beams?: boolean;
+  /** the main beam flashed: 1 while it's on (brighter than dipped, and seen by day too) */
+  flash?: number;
 }
+
+/** how far over a dipped headlamp's face the main beam shows (the lamp's own level is 1) */
+export const MAIN_BEAM = 0.8;
 
 export interface VehicleRig {
   /** the whole drawn vehicle: body, glass, interior, wheels, door, steering wheel. Model frame: front +z, wheels on y = 0, +x the vehicle's LEFT (the driver sits on the left: Kuwait drives on the right) */
@@ -78,7 +83,7 @@ export interface VehicleRig {
   lights: {
     set(s: LightState, dt: number): void;
     /** the lamps as they show now, after smoothing (0 … 1 each; for tests and readouts) */
-    readonly now?: Readonly<{ head: number; brake: number; reverse: number; indicator: number; drl: number }>;
+    readonly now?: Readonly<{ head: number; brake: number; reverse: number; indicator: number; drl: number; flash?: number }>;
   };
   /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
   plate: PlateNo;
@@ -361,8 +366,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     return c;
   };
   const beamFrom = [headAt(1), headAt(-1)];
-  const now = { head: 0, brake: 0, reverse: 0, indicator: 0, drl: 0 };
-  let headT = 0, brakeT = 0, revT = 0, glow: CarGlow | null = null;
+  const now = { head: 0, brake: 0, reverse: 0, indicator: 0, drl: 0, flash: 0 };
+  let headT = 0, brakeT = 0, revT = 0, flashT = 0, glow: CarGlow | null = null;
   const levels: LampLevels = { head: 0, brake: 0, reverse: 0, indicator: 0 };
   const me = {};
   const release = () => {
@@ -381,16 +386,21 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       now.reverse = lampLevel(revT);
       now.indicator = s.indicator ?? 0;
       now.drl = s.drl ?? 0;
+      // (a flash is quick on and quick off: a main beam's own switch)
+      flashT = stepLamp(flashT, s.flash ? 1 : 0, dt, 0.04, 0.09);
+      now.flash = lampLevel(flashT);
+      // the headlamps' faces: dipped, or the main beam over them
+      const lit = now.head + now.flash * (1 + MAIN_BEAM - now.head);
       plates.light(now.head);
       const w = now.indicator + 1 + (now.drl < 0.5 ? 4 : 0);
       for (const a of lampAttrs) {
-        a.array[0] = now.head; a.array[1] = now.brake; a.array[2] = now.reverse; a.array[3] = w;
+        a.array[0] = lit; a.array[1] = now.brake; a.array[2] = now.reverse; a.array[3] = w;
         a.needsUpdate = true;
       }
       // (a model's lamps lit, each by its number on the corners)
       if (packs.length) {
         const blink = blinkAt(ENV.time.value);
-        const level = (k: LampKind): number => k === "head" ? now.head * LAMP_POWER.head * 0.6
+        const level = (k: LampKind): number => k === "head" ? lit * LAMP_POWER.head * 0.6
           : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
           : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 1.8
           : k === "brake" ? now.brake * 2.2
@@ -404,7 +414,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       for (const { look } of packs) look.daylight(env);
       const dark = lampDark();
       // the halos round the lit lamps
-      if (dark > 0.04 && lamps.length && !glow) {
+      if ((dark > 0.04 || now.flash > 0.01) && lamps.length && !glow) {
         glow = new CarGlow(root, 48);
         // (light, not a thing: no shadow, nothing to hit, whatever is done to the rig's meshes)
         glow.mesh.raycast = () => {};
@@ -412,9 +422,11 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       }
       if (glow) glow.mesh.castShadow = glow.mesh.receiveShadow = false;
       if (glow) {
-        levels.head = now.head; levels.brake = now.brake; levels.reverse = now.reverse; levels.indicator = now.indicator;
+        levels.head = now.head; levels.brake = now.brake; levels.reverse = now.reverse; levels.indicator = now.indicator; levels.flash = now.flash;
+        // (by day only a flash has a halo: the other lamps' are for the dark)
+        if (dark <= 0.04) levels.brake = levels.reverse = levels.indicator = 0;
         glow.begin();
-        if (dark > 0.04) glow.add(lamps, null, 0, levels, dark);
+        if (dark > 0.04 || now.flash > 0.01) glow.add(lamps, null, 0, levels, dark);
         glow.end();
       }
       // the beams on the road
@@ -422,6 +434,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       if (!scene || !root.visible || s.beams === false) { release(); return; }
       const list = beamsIn(scene), k = now.head * (0.1 + 0.9 * dark);
       if (k < 0.01) { release(); return; }
+      // (flashed: the main beam, further up the road and brighter, where the lamps are lit at all)
+      const far = 11 + 14 * now.flash, more = 1 + 1.6 * now.flash;
       root.updateWorldMatrix(true, false);
       const mw = root.matrixWorld, one = list.length === 1;
       list.forEach((b, i) => {
@@ -434,10 +448,10 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         _v.set(from[0], from[1], from[2] + 0.2).applyMatrix4(mw);
         l.position.copy(_v);
         const toward = one ? 0 : from[0] > 0 ? 0.3 : -0.7;
-        _w.set(from[0] + toward, 0, from[2] + 11).applyMatrix4(mw);
+        _w.set(from[0] + toward, 0, from[2] + far).applyMatrix4(mw);
         l.target.position.copy(_w);
         l.target.updateMatrixWorld();
-        l.intensity = (one ? 200 : 115) * k;
+        l.intensity = (one ? 200 : 115) * k * more;
         if (l.castShadow) l.shadow.needsUpdate = true;
       });
     },

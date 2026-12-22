@@ -223,6 +223,10 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `A` / `D` | Steer (the left stick) |
 | `Space` | Handbrake (A) |
 | `E` | Get out (Y) |
+| `B` | Horn, for as long as it's held (press the left stick in) |
+| `F` | Flash the headlamps' main beam: a tap for one flash, or held (press the right stick in) |
+| `Z` / `C` | Left / right turn signal (D-pad left / right); again for off. It cancels itself after a corner or a lane change, and when you get out |
+| `X` | Hazard lights (D-pad down) |
 
 You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md). Each car drives on its own real data (weight, tyres, steering, brakes, differentials) and is road-tested against its published figures: [docs/car-physics.md](docs/car-physics.md). Tyres stand on the road as it's drawn, flatten under load, and mark, dust, smoke or squeal only when they're really slipping.
 | Drag, or mouse look | Look round (the right stick); the camera swings back behind on its own |

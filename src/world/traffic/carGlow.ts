@@ -13,8 +13,8 @@ import { PART, type LampSpot } from "./carMesh";
  *   road under each of the nearest vehicles.
  */
 
-/** the state of one vehicle's lamps (0 … 1 each; indicator +1 left, −1 right, 2 both: the hazard lights) */
-export interface LampLevels { head: number; brake: number; reverse: number; indicator?: number }
+/** the state of one vehicle's lamps (0 … 1 each; indicator +1 left, −1 right, 2 both: the hazard lights; flash: the main beam flashed, by day too) */
+export interface LampLevels { head: number; brake: number; reverse: number; indicator?: number; flash?: number }
 
 const HALO_VERT = /* glsl */ `
 attribute vec3 iPos;
@@ -126,7 +126,7 @@ export class CarGlow {
     for (const l of lamps) {
       let c: THREE.Color, k: number, size = l.size;
       switch (l.part) {
-        case PART.HEAD: c = HEAD_C; k = s.head * (0.15 + 0.85 * dark) * 0.85; size *= 1.5; break;
+        case PART.HEAD: c = HEAD_C; k = (s.head * (0.15 + 0.85 * dark) + (s.flash ?? 0) * (0.5 + 0.5 * dark)) * 0.85; size *= 1.5 + 0.6 * (s.flash ?? 0); break;
         case PART.TAIL: c = RED_C; k = (s.head * 0.32 * dark + s.brake * 0.85) * day; size *= 1.1; break;
         case PART.BRAKE: c = RED_C; k = s.brake * 0.7 * day; size *= 1.3; break;
         case PART.REVERSE: c = WHITE_C; k = s.reverse * 0.55 * day; size *= 1.4; break;

@@ -97,6 +97,88 @@ export function driverInput(wish: DriverWish, forwardSpeed: number, steerNow: nu
   return { forward: p.forward, brake: p.brake, right: steerToward(steerNow, wish.steer, forwardSpeed, dt, car), handBrake: wish.handbrake ? 1 : 0 };
 }
 
+// ---- nothing sudden ---------------------------------------------------------------------------
+
+/** a pedal under a key: seconds from nothing to the floor, and back up (a foot's own time) */
+export const FOOT = { gasDown: 0.2, gasUp: 0.12, brakeDown: 0.2, brakeUp: 0.12 };
+
+/**
+ * A pedal worked by a key: held, it goes down over `down` s, let go it comes up over `up` s, at a
+ * steady pace (a key's all-or-nothing would be a kick in the back each time). Where it is now, 0 … 1.
+ * A trigger's own pull needs none of this: it's passed as it is.
+ */
+export function easePedal(now: number, held: boolean, dt: number, down: number, up: number): number {
+  return held ? Math.min(1, now + dt / down) : Math.max(0, now - dt / up);
+}
+
+/** a steering wheel in a driver's hands: where it is (−1 … 1 of its lock, + right) and how fast it's turning (1/s) */
+export interface Hands { at: number; rate: number }
+
+/** s: the hands getting the wheel up to speed; and, at speed, how long they take out to as far as it's let go, and back (for hands of 1.5 locks a second: quicker ones are quicker) */
+const HANDS_EASE = 0.08, SWEEP_OUT = 0.3, SWEEP_BACK = 0.22;
+
+/**
+ * `steerToward` with nothing sudden in it, for the car being driven: the wheel gathers speed and
+ * slows into where it's going (no start or stop in a single step), and at speed, where only a
+ * little of the lock is any use, it sweeps that little in the time hands take, not in a blink: a key
+ * held still takes the car to its limit, but leaning into it, and letting go lets it out as gently.
+ * `hands` is kept from step to step. Each car's own quickness stays (`car.turns`).
+ */
+export function steerSmooth(hands: Hands, wish: number, speed: number, dt: number, car?: Steers): number {
+  const limit = steerLimit(speed, car);
+  const target = Math.max(-1, Math.min(1, wish)) * limit;
+  const d = target - hands.at;
+  const back = Math.abs(target) < Math.abs(hands.at) || target * hands.at < 0;
+  const out = car ? Math.min(3.2, Math.max(1, (2 * HANDS) / car.turns)) : 2.6;
+  const top = !car ? (back ? 5.5 : 2.6) : back ? Math.min(6, out * BACK) : out;
+  const reach = Math.max(limit, Math.abs(hands.at));
+  const most = Math.min(top, (reach / (back ? SWEEP_BACK : SWEEP_OUT)) * (out / 1.5));
+  const gain = most / HANDS_EASE, step = gain * dt;
+  // (no faster than can still slow, a step at a time, to stop on the mark)
+  const want = Math.sign(d) * Math.min(most, Math.sqrt(2 * gain * Math.abs(d) + step * step * 0.25) - step * 0.5);
+  const dv = want - hands.rate;
+  hands.rate = Math.abs(dv) <= step ? want : hands.rate + Math.sign(dv) * step;
+  const next = hands.at + hands.rate * dt;
+  // (on the mark: the last of the way there, and there it stays)
+  if ((target - next) * d <= 0) { hands.rate = d / dt; hands.at = target; }
+  else hands.at = next;
+  return hands.at;
+}
+
+/** a stop's eased from this speed down, m/s; rolling slower than `STOPPED` it's as good as stopped: the other gear's taken */
+export const SOFT = 3, STOPPED = 0.25;
+/** the share of the brakes still on as it comes to rest (enough to hold it on any road's slope) */
+const LAST = 0.3;
+
+/**
+ * The last of a stop, and the turn from braking into going the other way. `pedals` holds the brakes
+ * full on down to `CREEP`, lets them go there and takes the other gear with the car still rolling:
+ * the nose dives, then springs up. Here, for the car being driven, the brakes ease off with the last
+ * few km/h (as a chauffeur stops: about a quarter of a metre further), stay on until it's all but
+ * still, and fade out as the other gear takes up. Changes `d` (what `driverInput` gave) and returns it.
+ */
+export function settleStop(d: DriverInput, forwardSpeed: number): DriverInput {
+  const v = Math.abs(forwardSpeed);
+  if (v >= SOFT) return d;
+  // (asked to go against the way it's rolling: the pedal that stopped it, still held)
+  const against = d.forward * forwardSpeed < 0;
+  if (!against && (d.forward !== 0 || d.brake <= 0)) return d;
+  const pedal = against ? Math.abs(d.forward) : d.brake;
+  if (v > STOPPED) {
+    d.brake = pedal * (LAST + (1 - LAST) * ((v - STOPPED) / (SOFT - STOPPED)));
+    d.forward = 0;
+  } else d.brake = pedal * LAST * (v / STOPPED);
+  return d;
+}
+
+/**
+ * A vehicle's horn by its weight (kg): the lower of its two notes, Hz. A small car's is high and
+ * thin, a big pickup's or a 4x4's low (about 540 Hz at a tonne, 350 at three).
+ */
+export function hornNote(mass: number): number {
+  return Math.round(540 - 95 * Math.max(-0.7, Math.min(2.2, (mass - 1000) / 1000)));
+}
+
 // ---- the gearbox ------------------------------------------------------------------------------
 
 /** An automatic gearbox's state: the gear (−1 reverse, 0 neutral), the clutch (0 out … 1 in), seconds since it last changed, and seconds left of a change. */
