@@ -509,7 +509,7 @@ export async function startReal(s: Shared): Promise<void> {
     places: PLACES,
     sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
-    roadside, bays: allBays(sites), bayCars, skin, standAt, underWheel,
+    roadside, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
