@@ -10,7 +10,7 @@
  */
 import { FLAG, type BuildingKind, type RealBuilding } from "./decode";
 import { centroidOf, inside, minRect, rng, ringArea, type P2 } from "./mesh";
-import { bayAt, bayCount, NO_DOOR, SHOP_MIX, shopMixAt, openingsOf, SPEC, type DoorName, type SpecName, type WallBays } from "./specs";
+import { bayAt, bayCount, DOORS, NO_DOOR, SHOP_MIX, shopMixAt, openingsOf, SPEC, type DoorName, type SpecName, type WallBays } from "./specs";
 import { signFor, type ShopType } from "./signs";
 import { lookOf, type Look } from "./look";
 
@@ -384,6 +384,11 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     else if (b.kind === "apartment" || b.kind === "commercial" || b.kind === "tower" || b.kind === "civic" || b.kind === "hospital") {
       shopDepth = shops.length ? Math.min(9, Math.max(4.6, 6 + r() * 2.5)) : 0;
       core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, levels > 2, clash(ringF, [low, high], st.sh));
+      // (the street door opens on the hall before the stairs: in a narrow building, where they're to one side, it goes there too)
+      if (core && !shops.length && fw.n) {
+        const c = core, dw = DOORS[fw.doorKind].w / 2, in0 = (i: number) => { const x = bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2; return Math.min(x - dw - c.x0, c.x1 - x - dw); };
+        if (fw.door === NO_DOOR || in0(fw.door) < 0.25) { let at = -1; for (let i = 0; i < Math.min(fw.n, NO_DOOR); i++) if (at < 0 || in0(i) > in0(at)) at = i; if (at >= 0 && (fw.door === NO_DOOR || in0(at) > in0(fw.door))) fw.door = at; }
+      }
       if (core && shops.length) shopDepth = depthAt(ringF, (core.x0 + core.x1) / 2)!.front - core.stair.z1 - core.cross;
     }
   }

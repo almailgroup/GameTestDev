@@ -275,7 +275,7 @@ function swingOf(st: Storey, d: Doorway, shapes: (Shape | null)[], id: number): 
 }
 
 /** the leaf's timber (or steel), by its own number: the same the shader shows from outside */
-export function doorTint(seed: number): string { const f = (seed * 0.173) % 1; return f < 0.4 ? "#825c3f" : f < 0.75 ? "#9d785a" : "#544b46"; }
+export function doorTint(seed: number): string { const f = (seed * 0.173) % 1; return f < 0.4 ? "#825c3f" : f < 0.75 ? "#9d785a" : "#6f635b"; }
 
 /** one storey of an opened building */
 export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: boolean, focus = -1): BuiltStorey | null {

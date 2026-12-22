@@ -143,6 +143,20 @@ describe("every kind of building's inside, over real outlines", () => {
     expect(rooms / storeys).toBeGreaterThan(3);
   }, 120000);
 
+  it("has the street door of a block open on its lobby, not in somebody's flat", () => {
+    const odd: string[] = [];
+    let n = 0;
+    for (const [i, j] of [[4, 3], [8, 4], [-1, -1]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {
+      if (!p?.enter || !p.core || p.kind === "villa") return;
+      const st = layoutStorey(p, 0)!, d = st.doors.find(q => q.b < 0 && q.edge === p.front && q.open?.bay === p.low[p.front]!.door);
+      if (!d) return;
+      n++;
+      if (st.rooms[d.a]!.unit !== 0) odd.push(`${p.kind} ${k} of ${i}_${j}: the ${st.rooms[d.a]!.kind}`);
+    });
+    expect(n).toBeGreaterThan(600);
+    expect(odd.length / n, odd.join("; ")).toBeLessThan(0.004);
+  }, 60000);
+
   it("stands nothing in a doorway or outside its room, and gives the same inside every time", () => {
     let things = 0, bare = 0, spots = 0;
     for (const { plan: p, what } of ALL.filter((_, k) => k % 2 === 0)) for (const s of storeysOf(p).slice(0, 3)) {

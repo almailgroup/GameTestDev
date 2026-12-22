@@ -115,7 +115,7 @@ export function leafMaterial(): THREE.MeshLambertMaterial {
       .replace("#include <common>", `#include <common>\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint;\nuniform highp sampler2DArray uSurf;\n${SCALE_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         diffuseColor.rgb *= mix(vRTint.rgb, vec3(1.0), step(0.5, vRSurf.w)) * texture(uSurf, vec3(vRUv * SURF[int(vRSurf.x + 0.5)], vRSurf.x)).rgb * 1.4;`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vRTint.a * vec3(0.3, 0.27, 0.22);");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vRTint.a * vec3(0.42, 0.39, 0.33);");
   };
   m.customProgramCacheKey = () => "realLeaf1";
   leaf = lit(m as unknown as THREE.MeshStandardMaterial) as unknown as THREE.MeshLambertMaterial;
