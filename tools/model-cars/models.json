@@ -425,6 +425,90 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "x5": {
+      "title": "2024 Bmw X5 xDrive40i",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/b453ba441ff04f9290955d09c3d46b9f",
+      "uid": "b453ba441ff04f9290955d09c3d46b9f",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 9.5,
+        "shape": {
+          "length": 4.935,
+          "width": 2.246,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.81, 0.95, 0.99, 0.99, 1, 1, 1, 0.99, 0.98, 0.94, 0.85, 0.74, 0.67, 0.66, 0.63, 0.6]
+        }
+      },
+      "make": "BMW",
+      "model": "X5 xDrive40i",
+      "known": true,
+      "triangles": {
+        "near.body": 199564,
+        "near.door": 15971,
+        "near.steer": 4963,
+        "near.wheel": 8927,
+        "lod.body": 29976,
+        "mid.body": 9982,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129576,
+        "near.door": 11973,
+        "near.steer": 4963,
+        "near.wheel": 7952
+      },
+      "bytes": {
+        "near": 2803984,
+        "phone": 2156668,
+        "lods": 478000
+      },
+      "sourceTriangles": 414341,
+      "meta": {
+        "uid": "b453ba441ff04f9290955d09c3d46b9f",
+        "name": "2024 Bmw X5 xDrive40i",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://images.kb-qatar.com/11338/4f5f/knightsbridge-automotive-lg.jpg)\n\nCon el BMW X5, disfrutarás de una gran comodidad en el interior y de una funcionalidad innovadora con un diseño deportivo:\nPotente motor de combustión de 6 cilindros BMW TwinPower ",
+        "tags": [
+          "bmw",
+          "suv",
+          "2024",
+          "bmw-x5",
+          "xdrive",
+          "racing-master",
+          "xdrive-40-i",
+          "40-i"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Master 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
     "escalade": {
       "title": "2021 Cadillac Escalade Premium",
       "author": "Ddiaz Design",

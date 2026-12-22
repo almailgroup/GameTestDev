@@ -247,6 +247,55 @@
       "v": "cc8461 ee4785 bf3d4f"
     },
     {
+      "id": "x5",
+      "file": "x5.glb",
+      "phone": "x5.phone.glb",
+      "lods": "x5.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.8,
+      "recolour": true,
+      "label": "luxury mid-size SUV",
+      "specs": {
+        "kw": 280,
+        "nm": 540,
+        "kg": 2240,
+        "wheelbase": 2.975,
+        "gears": [5.5, 3.52, 2.2, 1.72, 1.317, 1, 0.823, 0.64],
+        "reverse": 3.993,
+        "final": 3.385,
+        "to100": 5.4,
+        "top": 250,
+        "drive": "awd",
+        "engine": "turbo",
+        "redline": 7000,
+        "springs": "suv_irs",
+        "handling": {"front":0.5,"cg":0.7,"circle":12.6,"turns":2.3,"tyre":"sport","tyreR":0.378,"pad":0.87,"stop":39.2,"under":2.7,"spare":0.07,"cd":0.33,"area":2.9,"split":0.38,"centre":"lsd","springs":{"front":[1.2,0.09,0.085,56],"rear":[1.34,0.1,0.09,58],"roll":4.1,"damp":1,"anti":1},"shift":0.12,"stall":1.9,"lag":0.1,"slip":1,"esc":7,"nm":0.92}
+      },
+      "size": {
+        "length": 4.935,
+        "width": 2.246,
+        "height": 1.751
+      },
+      "wheelbase": 2.981,
+      "wheel": {
+        "radius": 0.378,
+        "width": 0.276
+      },
+      "wheels": [
+        [0.837, 1.586],
+        [-0.837, 1.586],
+        [0.83, -1.394],
+        [-0.831, -1.395]
+      ],
+      "steer": {
+        "at": [0.395, 1.108, 0.419],
+        "own": true
+      },
+      "door": true,
+      "v": "432b71 312c56 8baf42"
+    },
+    {
       "id": "escalade",
       "file": "escalade.glb",
       "phone": "escalade.phone.glb",

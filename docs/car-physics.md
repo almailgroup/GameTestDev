@@ -33,6 +33,7 @@ plain set in `specs.ts`.
 | Express 2500 | A tall steel box: slow, noisy, leaning; empty, its tail goes light and hops | 2450 (56) | 0.8 | highway | rear | open/open/open | 3.6 |
 | Q5 45 TFSI | Tidy and sure-footed: snap gear changes, all four pulling it out of a bend, its heavy nose running wide first | 1835 (55) | 0.66 | highway | 60 % | open/lsd/open | 2.7 |
 | Captiva | A light seven-seater on a small turbo and a belt: drones up to speed, soft, leans, pushes its nose wide | 1590 (58) | 0.67 | highway | front | open/open/open | 2.9 |
+| X5 xDrive40i | A big six's smooth shove and rear-led four-wheel drive: flat, quick to turn for its weight, stops short | 2240 (50) | 0.7 | sport | 38 % | open/lsd/open | 2.3 |
 
 ## On the test track
 
@@ -63,6 +64,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Express 2500 | 9.8 → **8.8** (9.2) | 10.4 → 9.3 | 17.6 @ 127 → **16.7 @ 134** (17 @ 131*) | 160 → **160** (160) | 41.7 → **49.2** (48.5*) | 0.89/0.89 → **0.68/0.68** (0.65*) | 15.5 → **15.0** (14.9) |
 | Q5 45 TFSI | **5.6** (5.6) | 5.9 | **14.3 @ 153** (14.2 @ 157) | **234** (237) | **41.7** (41.5*) | **0.83/0.83** (0.85*) | **11.9** (11.8) |
 | Captiva | **9.7** (9.9*) | 10.3 | **17.4 @ 127** (17.4 @ 131*) | **178** (180) | **42.9** (42.5*) | **0.76/0.76** (0.78*) | **11.5** (11.4) |
+| X5 xDrive40i | **4.6** (4.5) | 4.9 | **13.4 @ 164** (13.15 @ 167) | **250** (250) | **39.3** (39.2*) | **0.85/0.85** (0.87*) | **12.7** (12.6) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -85,6 +87,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Express 2500 | 0.5 → 4.1 | 5.9 → 6.9 | 1.9 → 1.9 | 0.6 → 0.7 | 1.2 / 82 % → 1.1 / 82 % | 14 → 5 | 0.1 → 0.3 | 23.7 / 51 |
 | Q5 45 TFSI | 2.9 | 4.2 | 2.5 | 1.6 | 2.0 / 87 % | 5 | 0.0 | 5.5 / 97 |
 | Captiva | 3.3 | 5.2 | 3.0 | 1.2 | 1.4 / 88 % | 5 | 0.1 | 15.3 / 66 |
+| X5 xDrive40i | 2.6 | 4.2 | 3.0 | 2.0 | 1.7 / 80 % | 5 | 0.2 | 5.3 / 100 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -158,6 +161,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Express 2500:** axle weights from published specifications; turning circle Cars.com; Eric Peters' road test of the V8 (8.7 s).
 - **Q5 45 TFSI:** Car and Driver's 2021 test (0–60 5.5 s, 14.2 s at 97 mph, 4,185 lb), AudiWorld (5.97 s, 14.3 s at 99 mph); power, torque, wheelbase and turning circle auto motor und sport's data sheet; gear ratios from the S tronic's published specifications; braking and skidpad estimated from its class.
 - **Captiva:** DriveArabia's GCC figures for the 1.5 turbo with the CVT (149 hp, 255 Nm, front-driven, 180 km/h) and the maker's Middle East page for its sizes; nobody has timed one carefully, so its sprint, quarter mile, stop and cornering are worked out from its power and weight
+- **X5 xDrive40i:** Car and Driver's 2025 xDrive40i test as 0-60specs lists it (4.4 s, 13.1 s @ 104 mph) and MotorTrend's (4.6 s, 13.2 s @ 104.2 mph, 5,000 lb); BMW's own figures (280 kW, 540 Nm, 0–100 km/h in 5.4 s, 250 km/h, the ZF eight-speed's ratios); its stop and skidpad estimated from its class and tyres
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

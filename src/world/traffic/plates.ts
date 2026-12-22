@@ -89,6 +89,7 @@ export const PLATE_AT: Readonly<Record<string, { front: PlateWant; rear: PlateWa
   "express-van": { front: { shape: "gulf", y: 0.47 }, rear: { shape: "gulf", y: 0.975, x: -0.34 } },
   q5: { front: { shape: "long", y: 0.587 }, rear: { shape: "long", y: 0.838 } },
   captiva: { front: { shape: "long", y: 0.557 }, rear: { shape: "long", y: 0.96 } },
+  x5: { front: { shape: "long", y: 0.56 }, rear: { shape: "long", y: 0.8 } },
 };
 
 /** where a model's plates go; one nobody has placed: the middle of the bumper, and of the boot lid or tailgate's foot */
