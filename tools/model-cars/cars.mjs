@@ -570,6 +570,24 @@ const TWEAKS = {
     ],
     covers: [{ on: "wheel", r: 0.036, dome: 0.003 }],
   },
+  // the sports saloon: its roundels (bonnet, boot, wheel caps, the steering wheel's boss) are discs with
+  // the mark printed on them; the little trim marks on both front wings
+  "a587961a125340738ca1c6ba53c57cd8": {
+    door: /left_door_Mesh/,
+    // (its paint is the material named for the body, with the bonnet's own, the bumpers' and sills', the mirror caps'; the one found by size is its black trim)
+    paintMat: "bmwcar_body1",
+    roles: [[/car_hood1/, "paint"], [/\|bmwcar_bodykit1$/, "paint"], [/\|CarP_2$/, "paint"]],
+    logos: [
+      { match: /car_plast1/, box: [0.87, 0.89, 0.78, 0.805, 1.0, 1.06] },
+      { match: /car_plast1/, box: [-0.89, -0.87, 0.78, 0.805, 1.0, 1.06] },
+    ],
+    covers: [
+      { on: "top", at: [0, 2.219], r: 0.047, dome: 0.003, like: /car_hood1/ },
+      { on: "rear", at: [0, 0.9545], r: 0.044, dome: 0.002 },
+      { on: "wheel", r: 0.034, dome: 0.003 },
+      { on: "steer", r: [0.027, 0.027], dome: 0.002 },
+    ],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

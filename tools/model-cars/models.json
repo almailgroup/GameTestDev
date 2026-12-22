@@ -1289,6 +1289,91 @@
         "Credits: https://vk.com/album-84830094_265110560"
       ]
     },
+    "bmw-330i": {
+      "title": "2025 BMW 330i xDrive",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/a587961a125340738ca1c6ba53c57cd8",
+      "uid": "a587961a125340738ca1c6ba53c57cd8",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2,
+        "shape": {
+          "length": 4.713,
+          "width": 2.074,
+          "height": 1.451,
+          "wheels": 4,
+          "profile": [0.72, 0.77, 0.86, 0.94, 0.99, 1, 1, 0.99, 0.98, 0.94, 0.83, 0.7, 0.68, 0.66, 0.64, 0.58]
+        }
+      },
+      "make": "BMW",
+      "model": "330i xDrive",
+      "known": true,
+      "triangles": {
+        "near.body": 58428,
+        "near.door": 4628,
+        "near.steer": 2042,
+        "near.wheel": 5458,
+        "lod.body": 30000,
+        "mid.body": 9993,
+        "far.body": 3193,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 58428,
+        "near.door": 4628,
+        "near.steer": 2042,
+        "near.wheel": 5458
+      },
+      "bytes": {
+        "near": 921788,
+        "phone": 753444,
+        "lods": 422172
+      },
+      "sourceTriangles": 89577,
+      "meta": {
+        "uid": "a587961a125340738ca1c6ba53c57cd8",
+        "name": "2025 BMW 330i xDrive",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://hips.hearstapps.com/mtg-prod/67e316142727b0000807a114/001-2025-bmw-330i-front-three-quarter-static-lead.jpg?w=768&width=768&q=75&format=webp)\n\nSeveral of the enhancements to the 2025 BMW 3 Series lineup are clearly intended to throw a bone to en",
+        "tags": [
+          "bmw",
+          "2025",
+          "x-drive",
+          "330i",
+          "xdrive",
+          "bmw-330i",
+          "racing-kingdom",
+          "330i-xdrive",
+          "bmw-330i-xdrive"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Kingdom 3d model",
+        "Credits: ACMP Discord Server (https://discord.ly/acmp) - SuperGears Games"
+      ]
+    },
     "camry": {
       "title": "2022 Toyota Camry (XV70) Hybrid",
       "author": "Ddiaz Design",

@@ -216,6 +216,14 @@ export const HANDLING = {
     shift: 0.12, stall: 2, lag: 0.03, launch: 0.8, slip: 1.4, esc: 10, nm: 0.86,
     real: { to60: 4.4, quarter: [12.9, 175], top: 260, est: ["stop", "pad"] },
   },
+  "330i xDrive": {
+    says: "Taut and exact: light on its feet, four wheels sharing a strong turbo four, the back doing a little more of the work",
+    front: 0.515, cg: 0.52, circle: 12, turns: 2.3, tyre: "summer", tyreR: 0.33, pad: 0.91, stop: 37.9, under: 2.2, spare: 0.06, cd: 0.26, area: 2.2,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.45, 0.075, 0.07, 44], rear: [1.6, 0.08, 0.075, 46], roll: 3.4, damp: 1.05, anti: 1 },
+    shift: 0.12, stall: 1.9, lag: 0.15, launch: 0.9, slip: 1, esc: 8, nm: 0.93,
+    real: { to60: 5.3, quarter: [13.9, 161], top: 250, est: ["stop", "pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */
