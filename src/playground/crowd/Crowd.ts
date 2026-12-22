@@ -188,8 +188,11 @@ export interface Walker {
   /** in there, somebody in their way: how long they've waited for them, s, and when they last did */
   gave?: number;
   gaveAt?: number;
-  /** squeezing past you, since when (Crowd.time); and their capsule while it isn't solid for it */
-  slip?: number;
+  /** and the same for you, whether it's them you're in the way of or somebody before them */
+  kept?: number;
+  keptAt?: number;
+  /** squeezing past you: since when (Crowd.time), since when they've touched you and how long that may nudge you, s, how far to one side of you they're making for, m (their left); and their capsule while it isn't solid for it */
+  slip?: { at: number; touch?: number; nudge?: number; side?: number };
   thin?: Body;
   /** on a road's carriageway */
   onRoad?: boolean;
@@ -262,6 +265,10 @@ export interface Director {
   fleeTo(w: Walker, dx: number, dz: number): THREE.Vector2 | null;
   /** somebody in a building (`floored`): is there floor for them at (bx, bz), clear of its walls and furniture, and straight on to it from (ax, az)? null: there's no telling (only just in at the door) */
   indoors(w: Walker, ax: number, az: number, bx: number, bz: number): boolean | null;
+  /** and is there floor for them (or open ground) at (x, z)? as they come in and go out at the door, too */
+  room(w: Walker, x: number, z: number): boolean;
+  /** has the building they're in been let go behind them? (then there's no floor there for them just now, and they stay up where they are) */
+  letGo(w: Walker): boolean;
   /** and somebody's standing in their way there, at (x, z): send them round by another, `r` m from their middle; false if there's none */
   round(w: Walker, x: number, z: number, r: number): boolean;
   /** everyone has been replaced */
@@ -270,8 +277,8 @@ export interface Director {
 
 /** the ground speeds the sample's walks go at (m/s, a 1.75 m body): what a stride and a beat of the clip are measured by; and the pace they look most like it at */
 const GAIT = { Neutral: 1.95, Relaxed: 1.61, run: 4.9 } as const, AMBLE = 1.4;
-/** indoors: how long they wait for somebody who's in their way, s (you; anybody else), how fast they squeeze past you then, m/s, and how long they may nudge you doing it, s */
-const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.8;
+/** indoors: how long they wait for somebody who's in their way, s (you; anybody else), how fast they squeeze past you then, m/s, and how long they may nudge you doing it, s (the first of them: nobody again for `AGAIN` s); and how near they come to you before they wait, m */
+const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.35, AGAIN = 20, BY = 0.45;
 /** (the steering's own, used again for each) */
 const GOER: Goer = { x: 0, z: 0, yaw: 0, v: 0, pace: 0, r: 0, way: new Way(), near: 0, self: -1, party: 0, room: 0 };
 const NEXT: Stride = { yaw: 0, speed: 0, there: false, blocked: false };
@@ -1106,7 +1113,7 @@ export class Crowd {
         w.wantYaw = w.heading; w.wantV = Math.min(w.v, full); w.think = 0;
       } else { w.wantYaw = NEXT.yaw; w.wantV = w.hold ? 0 : NEXT.speed; }
     }
-    const v = w.wantV ?? 0, yaw = w.wantYaw ?? w.heading;
+    const v = w.wantV ?? 0, yaw = w.wantYaw ?? w.heading, off = w.floored && !w.slip && this.time - (w.keptAt ?? -99) < 0.2 ? Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) : 0;
     if (this.canMatch(w, cam)) this.matchMove(w, Math.sin(yaw) * v, Math.cos(yaw) * v, yaw, dt);
     else {
       // (in a building there's no room for a wide turn: round first, then on)
@@ -1114,6 +1121,11 @@ export class Crowd {
       this.turnTo(w, yaw, dt, 1.2 + 1.2 / (1 + w.v));
       if (on > 0.05 || w.v > 0.05) this.stride(w, this.unreal(running && v > 1.9 ? "Jog_Fwd_Loop" : "Walk_Loop"), on, dt);
       else { w.v = 0; w.c.play(w.idle, 0.4); }
+    }
+    // (waiting for you: a stride takes most of a metre to end, and it doesn't end in you)
+    if (off) {
+      const dx = p.x - this.avoid.x, dz = p.z - this.avoid.z, d = Math.hypot(dx, dz), least = Math.min(off, this.radius(w) + 0.3);
+      if (d < least && d > 1e-3) { p.x += dx * (least / d - 1); p.z += dz * (least / d - 1); }
     }
     // and never into anything solid: eased out along the way it's clearest
     if (!w.ghost) this.keepOut(w, led, dt);
@@ -1124,26 +1136,36 @@ export class Crowd {
    * before them: they go after them if they're off the same way, round them if there's floor beside
    * them, and else they wait, as at a kerb; a few seconds, and then on, past you slowly and to one
    * side, so that nobody holds a doorway for good (nor are you pushed along before them: a nudge, and
-   * they're through).
+   * they're through: `squeeze`). However many come: whoever's behind somebody you hold up has been
+   * waiting for you as long, and it's one nudge between them.
    */
   private giveWay(w: Walker, led: Director, at: number, end: number): void {
-    const p = w.c.root.position, b = this.about, me = this.people.length, yaw = NEXT.yaw, sx = Math.sin(yaw), sz = Math.cos(yaw), r = this.radius(w), ex = w.way!.endX, ez = w.way!.endZ, thin = this.slipping(w);
-    if (thin) NEXT.speed = Math.min(NEXT.speed, SQUEEZE * 2);
+    const p = w.c.root.position, b = this.about, me = this.people.length, yaw = NEXT.yaw, sx = Math.sin(yaw), sz = Math.cos(yaw), r = this.radius(w), ex = w.way!.endX, ez = w.way!.endZ, past = this.squeeze(w, led, sx, sz);
     let who = -1, d = Infinity, side = 0, gap = 0;
     for (let i = 0; i < b.n; i++) {
       const dx = b.x[i]! - p.x, dz = b.z[i]! - p.z;
-      if (i === at || (i === me && thin) || Math.abs(dx) > 2.8 || Math.abs(dz) > 2.8 || Math.abs((i < me ? this.people[i]!.c.root.position.y : this.avoid.y) - p.y) > 1.2) continue;
+      if (i === at || (i === me && past) || Math.abs(dx) > 2.8 || Math.abs(dz) > 2.8 || Math.abs((i < me ? this.people[i]!.c.root.position.y : this.avoid.y) - p.y) > 1.2) continue;
       // (how far along their way, and how far to their left of it: not beside or behind them, nor out of touch of where they're going; the sooner, the faster they're closing)
       const a = dx * sx + dz * sz, s = dx * sz - dz * sx, reach = r + b.r[i]!, l = Math.hypot(dx, dz);
-      if (a < 0.08 || a > reach + 0.5 + Math.max(0, w.v - b.vx[i]! * sx - b.vz[i]! * sz) * 0.7 || l >= d || Math.abs(s) > reach || (a - b.r[i]! > end && Math.hypot(b.x[i]! - ex, b.z[i]! - ez) > reach)) continue;
+      // (the nearest; but you, once they're up to you, whoever else is nearer: one of their own on past you, whom they'd follow, and push you along before them)
+      if (a < 0.08 || a > reach + 0.5 + Math.max(0, w.v - b.vx[i]! * sx - b.vz[i]! * sz) * 0.7 || (l >= d && !(i === me && a - reach <= BY)) || Math.abs(s) > reach || (a - b.r[i]! > end && Math.hypot(b.x[i]! - ex, b.z[i]! - ez) > reach)) continue;
       who = i; d = l; side = s; gap = a - reach;
     }
     if (who < 0) return;
-    const reach = r + b.r[who]!, ox = b.x[who]!, oz = b.z[who]!, along = b.vx[who]! * sx + b.vz[who]! * sz;
-    if (along > 0.25) { NEXT.speed = Math.min(NEXT.speed, d < reach + 0.15 ? along * 0.8 : along); return; }
+    const reach = r + b.r[who]!, ox = b.x[who]!, oz = b.z[who]!, along = b.vx[who]! * sx + b.vz[who]! * sz, o = who === me ? null : this.people[who]!;
+    // (you in the way, or they're behind somebody you're in the way of: held up by you all this while, shuffle about as they may, and in the end it's enough)
+    const held = o ? !!o.slip || this.time - (o.keptAt ?? -99) < 0.5 : gap <= BY;
+    if (held) {
+      const since = this.time - (w.keptAt ?? -99);
+      w.kept = since > 8 ? 0 : (w.kept ?? 0) + Math.min(since, 0.5);
+      w.keptAt = this.time;
+    }
+    // (up against you, it may be them you're moving for: that's not going the same way)
+    if (along > 0.25 && !(who === me && d < reach + 0.1)) { NEXT.speed = Math.min(NEXT.speed, d < reach + 0.15 ? along * 0.8 : along); return; }
     // (there's somebody where they're going: as near as that will do)
     if (end < reach + 0.4 && Math.hypot(ox - ex, oz - ez) < reach && led.indoors(w, p.x, p.z, p.x, p.z)) { NEXT.there = true; return; }
     // close by them on the side they're less on, or aren't stepping to (face to face: both to their right), if there's floor there (up against them: a little away from them, too)
+    if (!o && gap <= BY && w.kept! > WAITS.you) { w.slip = { at: this.time }; this.squeeze(w, led, sx, sz); return; }
     const R = reach + 0.05, to = Math.atan2(ox - p.x, oz - p.z), off = d < R ? Math.PI / 2 + Math.min(0.7, (R - d) * 10) : Math.asin(R / d), far = Math.max(0.4, Math.sqrt(Math.max(0, d * d - R * R)) + 0.15), drift = b.vx[who]! * sz - b.vz[who]! * sx, first = Math.abs(drift) > 0.15 ? -Math.sign(drift) : side < -0.1 ? 1 : -1;
     for (const s of [first, -first]) {
       // (not the way they're stepping themselves: they've no other, so they're let by)
@@ -1155,21 +1177,47 @@ export class Crowd {
       return;
     }
     // (none: up to them, and wait)
-    if (gap > 0.45) { NEXT.speed = Math.min(NEXT.speed, 0.7); return; }
-    const since = this.time - (w.gaveAt ?? -9);
-    w.gave = since > 1.2 ? 0 : (w.gave ?? 0) + since;
-    w.gaveAt = this.time;
+    if (gap > Math.max(BY, o ? 0 : w.v * 0.7)) { NEXT.speed = Math.min(NEXT.speed, 0.7); return; }
+    // (behind somebody you hold up: in line there till it's enough, not on into them)
+    const line = !o || (held && w.kept! < WAITS.you);
+    if (o) { const since = this.time - (w.gaveAt ?? -99); w.gave = line ? 0 : since > 1.2 ? 0 : (w.gave ?? 0) + since; w.gaveAt = this.time; }
     // (no room right beside them: another way round, if there is one)
-    if (w.gave > 0.5 && led.round(w, ox, oz, R)) { w.gave = 0; NEXT.speed = 0; return; }
-    if (w.gave < (who === me ? WAITS.you : WAITS.them)) { NEXT.speed = 0; return; }
-    if (who === me) { w.slip ??= this.time; NEXT.speed = Math.min(NEXT.speed, SQUEEZE); NEXT.yaw += first * 0.6; }
+    if ((line ? w.kept! : w.gave!) > 0.5 && led.round(w, ox, oz, R)) { if (o) w.gave = 0; NEXT.speed = 0; return; }
+    if (line || w.gave! < WAITS.them) NEXT.speed = 0;
   }
-  /** squeezing past you, and done nudging? (till they're clear of you) */
+  /** Is somebody in the middle of squeezing past you? (till they're clear of you, or you of them) */
   private slipping(w: Walker): boolean {
-    const p = w.c.root.position;
     if (w.slip === undefined) return false;
-    if (!w.floored || Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) > 0.65) { w.slip = undefined; return false; }
-    return this.time > w.slip + NUDGE;
+    const p = w.c.root.position, a = this.avoid;
+    if (!w.floored || Math.abs(p.y - a.y) > 1.2 || Math.hypot(p.x - a.x, p.z - a.z) > this.radius(w) + 1.2 || this.time > w.slip.at + 9) { w.slip = undefined; w.kept = 0; return false; }
+    return true;
+  }
+  /** and they've nudged you as long as they may: straight on past you now */
+  private nudged(w: Walker): boolean { const s = w.slip; return s?.touch !== undefined && this.time > s.touch + s.nudge!; }
+  /** when somebody last began to nudge you out of their way */
+  private nudgeAt = -99;
+  /**
+   * Past you, once that's begun: on, to one side as far as there's floor for it, till they're by you; no more
+   * stopping, nor back to waiting. True while they're at it (which way and how fast: `NEXT`).
+   */
+  private squeeze(w: Walker, led: Director, sx: number, sz: number): boolean {
+    if (!this.slipping(w)) return false;
+    const slip = w.slip!, p = w.c.root.position, a = this.avoid, dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz), on = dx * sx + dz * sz, reach = this.radius(w) + 0.34, now = this.time;
+    if (on < 0 && d > reach) { w.slip = undefined; w.kept = 0; return false; }
+    if (d < reach && slip.touch === undefined) { slip.touch = now; slip.nudge = now - this.nudgeAt > AGAIN ? NUDGE : 0; this.nudgeAt = now; }
+    NEXT.speed = Math.min(NEXT.speed, this.nudged(w) ? SQUEEZE * 2 : SQUEEZE);
+    if (on < 0.1) {
+      // (level with you: and where you're standing is where they were going)
+      if (Math.hypot(a.x - w.way!.endX, a.z - w.way!.endZ) < reach) NEXT.there = true;
+      return true;
+    }
+    if (slip.side === undefined) {
+      // (which side: where there's more floor; as much on both, the one they're on)
+      const [l, r] = [1, -1].map(s => { let m = 0; for (let e = 0.1; e < reach + 0.1; e += 0.08) if (led.room(w, a.x + sz * s * e, a.z - sx * s * e)) m = e; else if (m) break; return m; }) as [number, number];
+      slip.side = Math.abs(l - r) < 0.12 ? (dx * sz - dz * sx > 0 ? -1 : 1) * Math.max(l, 0.25) : l > r ? l : -r;
+    }
+    NEXT.yaw = Math.atan2(dx + sz * slip.side + sx * 0.25, dz - sx * slip.side + sz * 0.25);
+    return true;
   }
   /** is there anybody else (you count; `but` doesn't) where a body of radius `r` would be at (x, z)? */
   private taken(at: number, but: number, y: number, x: number, z: number, r: number): boolean {
@@ -1234,9 +1282,9 @@ export class Crowd {
       if (w.seat && w.mode !== "stand") w.seat = undefined;
       // standing on the ground under them (kerbs, the paving), not at one height throughout
       if (w.mode !== "physical" && this.ground && !w.seat && (!w.ghost || w.floored)) {
-        // (in a building: up a step, never up onto a shelf they've brushed against)
+        // (in a building: up a step, never up onto a shelf they've brushed against; and not down to the street's level when it's let go behind them, to stand knee-deep in the floor when it's opened again)
         const inn = !!w.floored, g = this.ground(p.x, p.z, p.y + (inn ? 0.3 : 0.6), 1.5);
-        if (g && !(inn && g.y > p.y + 0.28)) p.y += (g.y - p.y) * Math.min(1, dt * 12);
+        if (g && (!inn || Math.abs(g.y - p.y) < 0.28 || (g.y < p.y && !this.director?.letGo(w)))) p.y += (g.y - p.y) * Math.min(1, dt * 12);
       }
       if (w.mode === "physical") {
         // the physics moves the body (see physicsStep); here the bones follow it
@@ -1646,7 +1694,8 @@ export class Crowd {
     for (const w of this.people) {
       if (!w.body) continue;
       const p = w.c.root.position;
-      const thin = this.slipping(w);
+      // (squeezing past you: solid for the first moment they touch you, a nudge, and not again till they're clear of you)
+      const by = this.slipping(w) && this.nudged(w), thin = by || (w.thin === w.body && Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) < this.radius(w) + 0.32);
       if (thin !== (w.thin === w.body)) { this.world.setLayer(w.body, thin ? LAYER_GHOST : LAYER_PEOPLE); w.thin = thin ? w.body : undefined; }
       this.world.moveKinematic(w.body, p, q, dt);
     }

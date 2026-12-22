@@ -60,7 +60,11 @@ export const LAYER_FEET = 12;
  * whoever asks as a wheel does (the walking camera, a ground probe) looks past it.
  */
 export const LAYER_FURNITURE = 13;
-const NUM_LAYERS = 14;
+/** Clear glass (a shop's window, a glass door): the static world to everything, but not to whoever asks what's in sight (LAYER_SIGHT). */
+export const LAYER_GLASS = 14;
+/** Only for asking: what hides something from view, the static world without the drawn streets and the clear glass. */
+export const LAYER_SIGHT = 15;
+const NUM_LAYERS = 16;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -144,6 +148,8 @@ export class PhysicsWorld {
     pairs.EnableCollision(LAYER_FEET, LAYER_STATIC);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_FOLLOW, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_TRAFFIC, l);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_FURNITURE, l);
+    for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE, LAYER_WHEEL, LAYER_FEET]) pairs.EnableCollision(LAYER_GLASS, l);
+    pairs.EnableCollision(LAYER_SIGHT, LAYER_STATIC);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
     const bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_STATIC, bpStatic);
@@ -160,6 +166,8 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_ROAD, bpStatic);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_FEET, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_FURNITURE, bpStatic);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_GLASS, bpStatic);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_SIGHT, bpMoving);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
     const settings = new J.JoltSettings();

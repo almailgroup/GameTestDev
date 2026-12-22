@@ -89,24 +89,47 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
 
 - `blocks/life.ts` marks the real doors as places to go in (`Hangout` kind `enter`); a shop's window or queue finds
   the real door nearest it (`Indoors.door`).
-- `goIn` has the door opened (`open`): it swings or slides as they step through, and shuts behind them.
+- `goIn` has the doors on their way opened (`enter`, told the step they start from): each swings or slides as they
+  step through, and shuts behind them. Where a villa's gate is a step from its front door that's both.
 - Just inside, `visit` gives them somewhere to go for what they came for, and the way there and back between the
   furniture (a grid of where there's room to walk, `walk.ts`, made with the storey in its worker): a shop's shelves and its
   counter, a café's counter and a table, a seat in the majlis (across the yard from the gate), a place in the
-  mosque's row (the men: a woman goes on to the women's part, which isn't drawn, out of sight), a desk, a bench or
-  a rack in a warehouse; in a block of flats, up the stairs and gone. A spot's kept for whoever's sent to it, by the
-  crowd's own clock (the game paused, it stays theirs). Finding the way takes a millisecond or two, but for the
-  first of all in a big hall (some 7 ms, before the browser's compiled it).
+  mosque's row (the men: a woman goes on through a room at the back to the women's part, which isn't drawn, out of
+  sight), a desk, a bench or a rack in a warehouse; in a block of flats, up the stairs and gone. In a parade it's only
+  that shop's own things. Finding the way takes a millisecond or two, but for the first of all in a big hall (10 to
+  16 ms, before the browser's compiled it); the grid has its parts numbered, so what can't be got to isn't looked for.
+- A spot's kept for whoever's sent to it, by the crowd's own clock (the game paused, it stays theirs) and by where it
+  is: whose inside it is and which storey (`Inside`) is a building's key and a number, so let go of and opened again
+  it's the same place, with the same people in the same seats.
+- Two or more together go in after one another: whoever leads to the counter, the others to the shelves or the seats
+  nearest them, and they're done when the first is. The step in front of a door is for going in and coming out by
+  (`CityLife.doorstep`, `turn`, `byDoor`): of those who'd go in, whoever's nearest it goes first; whoever isn't about
+  to do either (in once already since their leader last went in, `Party.been`, or he's out and waiting for the rest)
+  waits beside it, a metre off at least, or if there's nowhere to, goes on by themselves. A party that breaks up with
+  some of them in there leaves each of them to finish and come out alone.
+- Every place taken, they stand about a while, behind whoever's at the counter or wherever there's an arm's length of
+  room; and where there's not even that, they turn round and go out again by the door.
 - On their way they keep to it, and nothing steers them, so `Crowd.giveWay` looks out for whoever's before them
   (you, too): round them where there's floor beside them (`clear`), by another way if they stay there (`round`), else
   they wait, as at a kerb: two seconds for one another, five for you, and then squeeze by slowly, so that nobody holds
-  a doorway for good; they nudge you for less than a second doing it, and aren't solid for the rest of it. Standing
-  about in there they don't sidestep into the shelves: they're eased aside only onto clear floor.
-- Nobody's gone, or there, before your eyes: at the half landing in plain view they go on up the second flight and in
-  at a flat's own door (`further`), if that floor's open, and are gone once the door's shut on them or you look away.
+  a doorway for good. They stop short of you, not against you, and whoever's behind somebody you hold up waits in line
+  there, as long. Once they've begun on squeezing by they finish (`Crowd.squeeze`): past you on the side with more
+  floor, solid for the first third of a second they touch you, and not again till they're clear of you; the next to
+  come by within twenty seconds aren't solid to you at all, so however many they are you're moved some 20 to 35 cm.
+  Standing about in there they don't sidestep into the shelves:
+  they're eased aside only onto clear floor.
+- Nobody's gone, or there, before your eyes. What hides somebody is asked of a ray that goes through clear glass (a
+  shop's windows, its glass doors: `LAYER_GLASS`, as solid as a wall to everybody else; `LifeProbes.sight`). At the
+  half landing in plain view they go on up the second flight and in at a flat's own door (`further`), if that floor's
+  open, and are gone once the door's shut on them or you look away; with nowhere to go on to, they come back down.
 - Somebody who was out of sight in there comes out from a back room, or out of a flat and down the stairs (`from`), the
-  same person as went in; not while you can see the spot, or stand by it.
-- Where the building isn't open they go in and are gone, as in any other town; if it's let go with them in it, too.
+  same person as went in; not while you can see the spot, or stand by it. Kept in for 20 s by your watching the door,
+  they've left by some other way, and turn up somewhere else.
+- Where the building isn't open they go in and are gone, as in any other town. If it's let go with them in it they stay
+  at what they're about, and at the height of its floor (`letGo`), for when it's opened again; their time there up while
+  it's still shut, they're gone (inside).
+- A long parade's opened part moves along with you (`RealInteriors.moveAlong`): the next part's made while this one
+  stays as it is, and they're changed over within a frame, doors, people and all; only what's out of reach by then shuts.
 
 ## What a mall would take
 

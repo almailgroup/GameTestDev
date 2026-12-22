@@ -50,6 +50,8 @@ export interface InteriorsOptions {
   mobile: boolean;
   /** the layer low furniture is on: it stops people, not the camera (PhysicsWorld LAYER_FURNITURE) */
   furnitureLayer?: number;
+  /** and the clear glass, a shop's windows and glass doors: solid, but it hides nobody (PhysicsWorld LAYER_GLASS) */
+  glassLayer?: number;
   /** no meshes (the tests) */
   bare?: boolean;
   /** has an object's shaders made ready off the frame (`renderer.compileAsync`) */
@@ -101,6 +103,10 @@ interface Open {
   gone: boolean;
   /** the bay of its front it was opened for (a long parade opens only the shops round it; −1: all of it) */
   focus: number;
+  /** the shops round another bay are on their way, to take the place of those open now */
+  moving: boolean;
+  /** storeys back from the worker that aren't in yet */
+  coming: Set<In>;
 }
 
 /** a car going slower than this may be turning in at a gate, m/s; and a gate this near it, m */
@@ -144,7 +150,7 @@ export class RealInteriors {
     this.far = o.far ?? this.near + 12;
     this.budget = o.budget ?? (o.mobile ? 1.5 : 2);
     for (let k = this.max - 1; k >= 0; k--) this.slots.push(k);
-    this.doors = new Doors(o.physics, !o.bare);
+    this.doors = new Doors(o.physics, !o.bare, o.glassLayer);
     this.group.name = "interiors";
     if (!o.bare) { this.group.add(this.doors.group); o.scene.add(this.group); }
   }
@@ -296,8 +302,8 @@ export class RealInteriors {
       const f = found.find(q => q.key === p.key);
       if (!here.has(p.key)) { this.shutDown(p, false); continue; }
       if (p.key === mine) continue;
-      // (come along a parade of shops, past the ones opened: opened again for these; never with you anywhere in it)
-      if (f && at.y < p.y + 1.5 && !this.inOutline(p, at) && p.focus >= 0 && f.bay >= 0 && Math.abs(f.bay - p.focus) >= PARADE - 1 && p.shown) { this.shutDown(p, true); continue; }
+      // (come along a parade of shops, past the ones opened: on to these; never with you anywhere in it)
+      if (f && at.y < p.y + 1.5 && !this.inOutline(p, at) && p.focus >= 0 && f.bay >= 0 && Math.abs(f.bay - p.focus) >= PARADE - 1 && p.shown) this.moveAlong(p, f.bay);
       if (!f || f.d > this.far || (!keep.has(p.key) && f.d > this.near * 0.6)) this.shutDown(p, true);
     }
     // (standing at the door of one that isn't open, every place taken: the furthest gives way)
@@ -355,7 +361,7 @@ export class RealInteriors {
     for (let k = 0; k < f.doors.length; k += DOOR.SIZE) if (f.doors[k + DOOR.home] === f.row) most = Math.max(most, f.doors[k + DOOR.bay]!);
     const p: Open = {
       key: f.key, i: f.i, j: f.j, row: f.row, index: H[a + HOME.index]!, kind: KINDS[H[a + HOME.kind]!]!, x: H[a + HOME.x]!, z: H[a + HOME.z]!, r: H[a + HOME.r]!, y: H[a + HOME.y]!, levels: H[a + HOME.levels]!,
-      slot: this.slots.pop()!, shell: null, mesh: null, cut: new Map(), shut: new Map(), roof: [], storeys: new Map(), asked: new Set(), none: new Set(), shown: false, gates: [], lift: null, lamps: 0, gone: false, focus: most > 2 * PARADE ? f.bay : -1,
+      slot: this.slots.pop()!, shell: null, mesh: null, cut: new Map(), shut: new Map(), roof: [], storeys: new Map(), asked: new Set(), none: new Set(), shown: false, gates: [], lift: null, lamps: 0, gone: false, focus: most > 2 * PARADE ? f.bay : -1, moving: false, coming: new Set(),
     };
     this.opens.set(p.key, p);
     this.ask(p, [0], true);
@@ -374,34 +380,62 @@ export class RealInteriors {
     }, e => { if (!p.gone) { console.warn(`interiors ${p.key}`, e); this.shutDown(p, true); } });
   }
 
+  /**
+   * On along a parade: the shops round another bay opened in place of those round the last one. The street floor's
+   * built again for them while what's open stays as it is, and takes its place in one go (`reveal`): the shops in
+   * both, their doors and whoever's in there never go away.
+   */
+  private moveAlong(p: Open, bay: number): void {
+    if (p.moving || !p.storeys.has(0)) return;
+    p.moving = true;
+    p.focus = bay;
+    this.o.world.buildOpen(p.i, p.j, p.index, { shell: false, storeys: [0], lite: this.o.mobile, focus: bay }).then(r => {
+      if (p.gone) return;
+      const b = r?.storeys[0];
+      if (!b) { p.moving = false; return; }
+      this.stats.workerMs = r.ms; this.stats.workerMaxMs = Math.max(this.stats.workerMaxMs, r.ms);
+      this.bring(p, b);
+    }, e => { console.warn(`interiors ${p.key}`, e); p.moving = false; });
+  }
+
   private step(p: Open, what: string, run: () => void): void { this.todo.push({ what, key: p.key, run: () => { if (!p.gone) run(); } }); }
 
   /** a storey back from the worker: its meshes, its solids, then in with it */
   private bring(p: Open, b: BuiltStorey): void {
     const e: In = { built: b, meshes: null, bodies: [], doors: [] };
+    p.coming.add(e);
     if (!this.o.bare) this.step(p, "storey meshes", () => { e.meshes = storeyMeshes(b, p.slot); e.meshes.group.position.set(p.i * TILE, 0, p.j * TILE); e.meshes.group.visible = false; e.meshes.group.updateMatrixWorld(true); this.group.add(e.meshes.group); });
-    if (p.shown) this.step(p, "storey solids", () => { this.solids(e); this.things(e); this.reveal(p, e); });
-    else this.step(p, "storey stands by", () => { p.storeys.set(b.s, e); p.asked.delete(b.s); });
+    if (p.shown) { this.step(p, "storey solids", () => this.solids(e)); this.step(p, "storey furniture", () => this.things(e)); this.step(p, "storey", () => this.reveal(p, e)); }
+    else this.step(p, "storey stands by", () => { p.storeys.set(b.s, e); p.coming.delete(e); p.asked.delete(b.s); });
   }
 
   private solids(e: In): void {
     const b = e.built, P = this.o.physics;
     if (b.boxes.length) e.bodies.push(P.addBoxes(boxList(b.boxes), { friction: 0.7 }));
+    if (b.clear.length) e.bodies.push(P.addBoxes(boxList(b.clear), { friction: 0.7, ...(this.o.glassLayer !== undefined ? { layer: this.o.glassLayer } : {}) }));
     if (b.tris.length >= 9) e.bodies.push(P.addMesh(b.tris, { friction: 0.8 }));
   }
   private things(e: In): void {
     if (e.built.things.length) e.bodies.push(this.o.physics.addBoxes(boxList(e.built.things), this.o.furnitureLayer !== undefined ? { friction: 0.6, layer: this.o.furnitureLayer } : { friction: 0.6 }));
   }
 
-  /** a storey takes its plain self's place */
+  /** a storey takes its plain self's place (or, along a parade, that of the same one with other shops open) */
   private reveal(p: Open, e: In): void {
-    const s = e.built.s;
+    const s = e.built.s, was = p.storeys.get(s);
     for (const b of p.shut.get(s) ?? []) this.o.physics.remove(b as never);
     p.shut.delete(s);
     this.cut(p, s, true);
     if (e.meshes) e.meshes.group.visible = true;
-    for (const d of e.built.doors) { const q = this.doors.add(d); if (d.leaf === "lift") { q.locked = true; p.lift?.landing(s, q); } e.doors.push(q); }
+    for (const d of e.built.doors) {
+      // (one that's there already stays as it is, open or shut)
+      const k = was && was !== e ? was.doors.findIndex(q => q.leaf === d.leaf && Math.abs(q.x - d.x) + Math.abs(q.z - d.z) < 0.02) : -1;
+      if (k >= 0) { e.doors.push(was!.doors.splice(k, 1)[0]!); continue; }
+      const q = this.doors.add(d); if (d.leaf === "lift") { q.locked = true; p.lift?.landing(s, q); } e.doors.push(q);
+    }
+    if (was && was !== e) this.free(p, was);
+    if (s === 0) p.moving = false;
     p.storeys.set(s, e);
+    p.coming.delete(e);
     p.asked.delete(s);
   }
 
@@ -484,12 +518,12 @@ export class RealInteriors {
     // (what's coming in and what's going out change places within this one call)
     if (p.shown && back) this.o.world.setOpen(p.i, p.j, p.row, false);
     p.lift?.dispose(); p.lift = null;
-    for (const e of p.storeys.values()) this.free(p, e);
+    for (const e of [...p.storeys.values(), ...p.coming]) this.free(p, e);
     for (const l of p.shut.values()) for (const b of l) this.o.physics.remove(b as never);
     for (const b of p.roof) this.o.physics.remove(b as never);
     for (const d of p.gates) this.doors.remove(d);
     if (p.mesh) { p.mesh.geometry.dispose(); p.mesh.removeFromParent(); }
-    p.storeys.clear(); p.shut.clear(); p.roof = []; p.gates = []; p.mesh = null; p.shown = false;
+    p.storeys.clear(); p.coming.clear(); p.shut.clear(); p.roof = []; p.gates = []; p.mesh = null; p.shown = false;
     if (this.door && !this.doors.all.has(this.door)) this.door = null;
     for (let k = this.todo.length - 1; k >= 0; k--) if (this.todo[k]!.key === p.key) this.todo.splice(k, 1);
     this.slots.push(p.slot);
@@ -555,13 +589,12 @@ export class RealInteriors {
   /** is any building open within `r` of (x, z)? */
   openNear(x: number, z: number, r = 0): boolean { for (const p of this.opens.values()) if (p.shown && Math.hypot(x - p.x, z - p.z) < p.r + r) return true; return false; }
 
-  /** the ground storey behind a door (its `id`), if it's open now; and is a storey still in? (visits.ts) */
-  storeyOfDoor(id: string): BuiltStorey | null { const p = this.opens.get(id.slice(0, id.lastIndexOf("_"))); return p?.shown ? p.storeys.get(0)?.built ?? null : null; }
-  /** the storey over one, if it's open as well */
-  above(b: BuiltStorey): BuiltStorey | null { for (const p of this.opens.values()) if (p.shown && p.storeys.get(b.s)?.built === b) return p.storeys.get(b.s + 1)?.built ?? null; return null; }
+  /** a storey of an opened building, if it's in: by its building's key (a door's `id` without its last number) and which it is (visits.ts); each time it's opened it's another, just like the last */
+  storeyAt(key: string, s: number): BuiltStorey | null { const p = this.opens.get(key); return p?.shown ? p.storeys.get(s)?.built ?? null : null; }
+  /** the ground storey behind a door (its `id`), if it's open now */
+  storeyOfDoor(id: string): BuiltStorey | null { return this.storeyAt(keyOf(id), 0); }
   /** somebody opens an inside door (a flat's), by where it is */
   openAt(x: number, y: number, z: number, from: { x: number; z: number }): boolean { const d = this.at(x, y, z); if (d) this.doors.open(d, from, 2); return !!d; }
-  isOpen(b: BuiltStorey): boolean { for (const p of this.opens.values()) if (p.shown && p.storeys.get(b.s)?.built === b) return true; return false; }
 
   /** the opened buildings, for a look in the console */
   get list(): { key: string; kind: BuildingKind; storeys: number[]; shown: boolean }[] { return [...this.opens.values()].map(p => ({ key: p.key, kind: p.kind, storeys: [...p.storeys.keys()], shown: p.shown })); }
@@ -572,7 +605,9 @@ function boxList(B: Float32Array): { size: V3; pos: V3; yaw: number }[] {
   for (let q = 0, k = 0; q < B.length; q += 7, k++) l[k] = { size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! };
   return l;
 }
-function inRing(x: number, z: number, r: Float32Array): boolean {
+/** whose door it is, by its `id` */
+export const keyOf = (id: string): string => id.slice(0, id.lastIndexOf("_"));
+export function inRing(x: number, z: number, r: Float32Array): boolean {
   let c = false;
   for (let k = 0, n = r.length, m = n - 2; k < n; m = k, k += 2) if ((r[k + 1]! > z) !== (r[m + 1]! > z) && x < r[k]! + ((z - r[k + 1]!) * (r[m]! - r[k]!)) / (r[m + 1]! - r[k + 1]!)) c = !c;
   return c;

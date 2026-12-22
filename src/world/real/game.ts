@@ -17,7 +17,7 @@ import { personFor } from "../../engine/character/people/look";
 import { playerBody, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
-import { LAYER_FURNITURE, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import { LAYER_FURNITURE, LAYER_GLASS, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { Phone, PHONE_LAYER } from "../../engine/phone/Phone";
 import type { RayProbe } from "../../engine/player/Mantle";
 import { Player } from "../../engine/player/Player";
@@ -283,8 +283,14 @@ export async function startReal(s: Shared): Promise<void> {
     const d = probe.cast(from, dir, far);
     return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: dir.clone().negate(), distance: d };
   };
+  /** and what hides somebody from you: not the shops' clear glass */
+  const eyes = new StaticProbe(world, "sight");
+  const peopleSight: RayProbe = (from, dir, far) => {
+    const d = eyes.cast(from, dir, far);
+    return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: dir.clone().negate(), distance: d };
+  };
   // the buildings' insides, opened as you come up to them (interiors/; `&rooms=0`: none, to compare)
-  const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, lamps, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
+  const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, lamps, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, glassLayer: LAYER_GLASS, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
   const crowd = new Crowd(scene, assets, world);
   /** whoever's on their way through a doorway: the shops' doors open for them, and none shuts on them; and you, down on the floor: your head and your feet, wherever your middle is */
   const byDoors: THREE.Vector3[] = [];
@@ -295,7 +301,7 @@ export async function startReal(s: Shared): Promise<void> {
   crowd.whereAt = peopleAt(rw, sites, () => env.weather === "winter");
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
-    ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
+    ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     // (in at the buildings' real doors, and about in the ones that are open)
     indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),

@@ -1,5 +1,5 @@
 import type JoltNS from "jolt-physics/wasm-compat";
-import { LAYER_FEET, LAYER_WHEEL, type PhysicsWorld, type V3 } from "../physics/PhysicsWorld";
+import { LAYER_FEET, LAYER_SIGHT, LAYER_WHEEL, type PhysicsWorld, type V3 } from "../physics/PhysicsWorld";
 
 /**
  * Questions put to the static world (the ground, the kerbs, the causeway's deck, the buildings and
@@ -24,12 +24,12 @@ export class StaticProbe {
   private readonly at: JoltNS.RVec3;
   private readonly rot: JoltNS.Quat;
 
-  /** `feet`: without the drawn streets' own surfaces (LAYER_ROAD: there only round the cars) */
-  constructor(world: PhysicsWorld, feet = false) {
-    const J = (this.J = world.J);
+  /** `feet`: without the drawn streets' own surfaces (LAYER_ROAD: there only round the cars); "sight": nor the clear glass (LAYER_GLASS) */
+  constructor(world: PhysicsWorld, feet: boolean | "sight" = false) {
+    const J = (this.J = world.J), layer = feet === "sight" ? LAYER_SIGHT : feet ? LAYER_FEET : LAYER_WHEEL;
     this.q = world.system.GetNarrowPhaseQuery();
-    this.bp = new J.DefaultBroadPhaseLayerFilter(world.jolt.GetObjectVsBroadPhaseLayerFilter(), feet ? LAYER_FEET : LAYER_WHEEL);
-    this.obj = new J.DefaultObjectLayerFilter(world.jolt.GetObjectLayerPairFilter(), feet ? LAYER_FEET : LAYER_WHEEL);
+    this.bp = new J.DefaultBroadPhaseLayerFilter(world.jolt.GetObjectVsBroadPhaseLayerFilter(), layer);
+    this.obj = new J.DefaultObjectLayerFilter(world.jolt.GetObjectLayerPairFilter(), layer);
     this.bodyFilter = new J.BodyFilter();
     this.shapeFilter = new J.ShapeFilter();
     this.ray = new J.RRayCast();
