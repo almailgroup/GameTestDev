@@ -420,7 +420,7 @@ export function* sheet(k: Kit, ring: readonly P2[], y: number, deep: string, sha
 
 /** a lake of a park's land: its water, its wall down from the rim, and its shore (a coping of `shore`; `rocks`: boulders along it, that far apart) */
 export function* water(k: Kit, land: Land, w: Land["waters"][number], o: { deep?: string; shallow?: string; shore?: string; wide?: number; rocks?: number } = {}): Generator<void, void, unknown> {
-  const r = w.ring, y = w.y, top = (p: P2) => land.at(p[0], p[1]) + 0.05, out = offsetRing(r, o.wide ?? 0.9);
+  const r = w.ring, y = w.y, top = (p: P2) => land.at(p[0], p[1]) + 0.08, out = offsetRing(r, o.wide ?? 0.9);
   yield* sheet(k, r, y, o.deep ?? "#2c6d62", o.shallow ?? "#4c9184");
   yield;
   k.patch(r[0]![0], r[0]![1]);
@@ -471,7 +471,7 @@ export function* slabs(k: Kit, land: Land, where: { line: readonly P2[]; wide: n
     if (![0, 1, 2, 3].every(i => flat(q[i]!, q[(i + 1) % 4]!)) || !flat(q[0]!, q[2]!) || !flat(q[1]!, q[3]!)) return;
     if (n % 40 === 0) k.patch(x, z);
     k.lod(1);
-    upQuad(k, q[0]!, q[1]!, q[2]!, q[3]!, cols[Math.floor(rnd() * cols.length)]!, { grain: "slab" });
+    upQuad(k, q[0]!, q[1]!, q[2]!, q[3]!, cols[Math.floor(rnd() * cols.length)]!, { grain: "sand" });
   };
   if ("line" in where) {
     const m = Math.floor(where.wide / w);
@@ -491,10 +491,11 @@ export function* slabs(k: Kit, land: Land, where: { line: readonly P2[]; wide: n
 /** a low clump: five-sided, its top drawn in (a shrub), or straight to a point (a tuft of grass) */
 export function clump(k: Kit, x: number, y: number, z: number, r: number, h: number, col: string, top = col, pointed = false): void {
   const N = 5, a0 = x * 1.7 + z * 2.3, p = (i: number, q: number, e: number): V3 => [x + Math.cos(a0 + i * TAU / N) * q, y + e, z + Math.sin(a0 + i * TAU / N) * q];
+  const sh: Shape | undefined = pointed ? undefined : { grain: "leaf" };
   for (let i = 0; i < N; i++) {
-    if (!pointed) k.quad(p(i + 1, r * 0.86, -0.1), p(i, r * 0.86, -0.1), p(i, r, h * 0.55), p(i + 1, r, h * 0.55), col);
+    if (!pointed) k.quad(p(i + 1, r * 0.86, -0.1), p(i, r * 0.86, -0.1), p(i, r, h * 0.55), p(i + 1, r, h * 0.55), col, sh);
     const e = pointed ? -0.1 : h * 0.55;
-    k.tri(p(i + 1, r, e), p(i, r, e), [x + r * 0.12, y + h, z], pointed ? (i % 2 ? col : top) : top);
+    k.tri(p(i + 1, r, e), p(i, r, e), [x + r * 0.12, y + h, z], pointed ? (i % 2 ? col : top) : top, sh);
   }
 }
 

@@ -13,7 +13,7 @@ import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
 import { BLVD_EDGE, BLVD_LAKE, BLVD_MALL, BLVD_MAZE, BLVD_PATHS } from "./siteParksData";
 import { along, deck, drape, draping, ellipse, fill, floor, jet, Land, offsetRing, onLand, Planting, pts, ribbon, rounded, TAU, water, type V3 } from "./parkLand";
-import { bench, block, flagPole, floodMast, goal, hipPavilion, hipRoof, pergola, playHouse, railing, seesaw, shade, swings, table, twinLamp, type Name } from "./parkProps";
+import { bench, LEAF, block, flagPole, floodMast, goal, hipPavilion, hipRoof, pergola, playHouse, railing, seesaw, shade, swings, table, twinLamp, type Name } from "./parkProps";
 
 type Gen = Generator<void, void, unknown>;
 const GRASS = ["#6b9145", "#648a40", "#729a4a", "#5f843d", "#7a9a50"], PATH = "#cfb898", PLAZA = "#d9c5a4", SAND = "#e3d3ab", TILE = "#c8694a", CREAM = "#ecdfc4", TIMBER = "#6d3b26";
@@ -122,15 +122,15 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   const ways = BLVD_PATHS.map(pts), wide = new Set([0, 1, 2]);
   for (let i = 0; i < ways.length; i++) {
     const w = ways[i]!, W = wide.has(i) ? 3.6 : 3;
-    for (const r of onLand(land, w, W * 0.55)) { k.patch(r[0]![0], r[0]![1]); ribbon(k, land, rounded(r), W, PATH, { lift: 0.092 + (i % 5) * 0.003, border: "#a98f70" }); }
+    for (const r of onLand(land, w, W * 0.55)) { k.patch(r[0]![0], r[0]![1]); ribbon(k, land, rounded(r), W, PATH, { lift: 0.092 + (i % 5) * 0.003, close: 0.01, border: "#a98f70" }); }
     P.line(w, W + 1.2);
     if (i % 3 === 2) yield;
   }
   // the promenade round the lake, broad and paved, its stone coping, and the village's plaza
   k.patch(230, 60);
-  drape(k, land, [[161, 91], [163.5, 72], [166, 58], [174, 50.5], [186, 46], [200, 45.5], [214, 48], [232, 53], [252, 61], [268, 72], [282, 86], [294, 103], [302, 121], [306, 139], [309.5, 160], [310, 178], [304, 176], [303, 162], [300.4, 151], [297.6, 139], [295.6, 130.5], [291.6, 120.5], [285.6, 109.5], [277.6, 97.4], [268.5, 87.4], [258.4, 78.4], [248.4, 71.4], [235.3, 65.4], [222.2, 60.4], [210.1, 55.4], [198, 53.4], [189.8, 54.4], [179.6, 59.5], [173.4, 66], [173.4, 70.2], [176.4, 75.2], [177.4, 81], [175.4, 86.6], [169.8, 90.4]], (x, z) => (Math.floor(x / 8) + Math.floor(z / 8)) % 2 ? PLAZA : "#d2bc99", 0.058);
+  drape(k, land, [[161, 91], [163.5, 72], [166, 58], [174, 50.5], [186, 46], [200, 45.5], [214, 48], [232, 53], [252, 61], [268, 72], [282, 86], [294, 103], [302, 121], [306, 139], [309.5, 160], [310, 178], [304, 176], [303, 162], [300.4, 151], [297.6, 139], [295.6, 130.5], [291.6, 120.5], [285.6, 109.5], [277.6, 97.4], [268.5, 87.4], [258.4, 78.4], [248.4, 71.4], [235.3, 65.4], [222.2, 60.4], [210.1, 55.4], [198, 53.4], [189.8, 54.4], [179.6, 59.5], [173.4, 66], [173.4, 70.2], [176.4, 75.2], [177.4, 81], [175.4, 86.6], [169.8, 90.4]], (x, z) => (Math.floor(x / 8) + Math.floor(z / 8)) % 2 ? PLAZA : "#d2bc99", 0.028);
   yield;
-  ribbon(k, land, offsetRing(lakeRing, 3.2).slice(2, -1), 4.4, PLAZA, { lift: 0.05, border: "#b39a78" });
+  ribbon(k, land, offsetRing(lakeRing, 3.2).slice(2, -1), 4.4, PLAZA, { lift: 0.066, close: 0.008, border: "#b39a78" });
   P.shape(offsetRing(lakeRing, 6), 0.5);
   yield* water(k, land, land.waters[0]!, { shore: "#d5c7ab", wide: 1 });
   for (const i of [1, 2, 3, 4]) { const w = land.waters[i]!; yield* water(k, land, w, { deep: i === 4 ? "#4f8f7a" : "#2c6a55", shallow: "#578f78", rocks: i === 4 ? 0 : 4.2, wide: 0.7, shore: "#c4b496" }); P.shape(w.ring, 2); }
@@ -258,7 +258,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
     }
     k.cyl(0, -0.2, 0, 2.2, 0.55, "#b9c2bb", { seg: 10 });
     jet(k, 0, 0.35, 0, 11, 0.45);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; jet(k, Math.cos(a) * 1.5, 0.3, Math.sin(a) * 1.5, 5); }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; jet(k, Math.cos(a) * 1.5, 0.33, Math.sin(a) * 1.5, 5); }
     k.lampLight(life.lamps, 0, 1.2, 0);
   });
   yield;
@@ -299,7 +299,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   // ---- the spiral garden: its hill's low hedges, a ring of flowers, trees on top -------------------------------
   k.patch(103, 155);
   drape(k, land, ellipse(103, 155, 9, 9, 16), "#8a6f4c", 0.05, false);
-  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = 29; if (i % 6 !== 5) put(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, -a, () => { k.lod(1); k.box(0, 0, 0, 1.1, 0.5, 5.4, i % 2 ? "#5c7a3c" : "#668645"); k.lod(2); k.box(0, 0.5, 0, 0.8, 0.22, 4.8, ["#c2477a", "#e0a33a", "#d8dbe2"][i % 3]!); }, 0); }
+  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = 29; if (i % 6 !== 5) put(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, -a, () => { k.lod(1); k.box(0, 0, 0, 1.1, 0.5, 5.4, i % 2 ? "#5c7a3c" : "#668645", LEAF); k.lod(2); k.box(0, 0.5, 0, 0.8, 0.22, 4.8, ["#c2477a", "#e0a33a", "#d8dbe2"][i % 3]!); }, 0); }
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, r = 5 + (i % 2) * 2.6; P.one(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, i % 3 ? "garden" : "date", 5.5 + (i % 3), 0.3, 1.4); }
   // the crescent of seats beside it
   drape(k, land, [[133.5, 130], [131, 141], [132, 153], [137, 163], [143, 160.5], [147.5, 150], [148.4, 138], [146.5, 127], [140.5, 121.5]], SAND, 0.054);
@@ -337,7 +337,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
       if (++seen % 30 === 0) yield;
       if (gone(x, z) || done.some(([u, v]) => Math.hypot(u - x, v - z) < 0.75)) continue;
       done.push([x, z]);
-      put(x, z, Math.atan2(-(b[1] - a[1]), b[0] - a[0]), () => { k.lod(1); k.box(0, 0, 0, L / n + 0.25, 1.75, 0.75, hedges % 3 ? "#4f7034" : "#5a7c3b"); k.solid(0, 0, L / n + 0.2, 0.7, 0, 1.75); }, 0);
+      put(x, z, Math.atan2(-(b[1] - a[1]), b[0] - a[0]), () => { k.lod(1); k.box(0, 0, 0, L / n + 0.25, 1.72 + (hedges % 3) * 0.02, 0.75, hedges % 3 ? "#4f7034" : "#5a7c3b", LEAF); k.solid(0, 0, L / n + 0.2, 0.7, 0, 1.75); }, 0);
       hedges++;
     }
   }
@@ -447,7 +447,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   // ---- the south-west gardens and the entrance ---------------------------------------------------------------------
   k.patch(-10, 130);
   drape(k, land, [[-1, 77], [5, 100], [3.5, 135], [7, 172], [14, 188], [22, 186], [16, 160], [11, 130], [11, 98], [10, 80]], "#c79c78", 0.062);
-  for (const [x, z, r, a] of [[-35, 118, 6, 0.4], [-14, 126, 7, 0.1], [-13, 138, 5, 0.6], [-6, 150, 3, 1.2]] as const) { drape(k, land, rect(x, z, r * 1.7, r * 1.7, a), "#c79c78", 0.068 + r * 0.001); put(x, z, a, () => { k.lod(1); k.box(0, 0, 0, 2.6, 0.55, 2.6, "#d9cdb8"); k.box(0, 0.55, 0, 2.2, 0.5, 2.2, "#5f7d3f"); k.solid(0, 0, 2.6, 2.6, 0, 0.6); }); put(x + r * 0.62, z, a - Math.PI / 2, () => bench(k, life)); P.disc(x, z, r * 1.2); }
+  for (const [x, z, r, a] of [[-35, 118, 6, 0.4], [-14, 126, 7, 0.1], [-13, 138, 5, 0.6], [-6, 150, 3, 1.2]] as const) { drape(k, land, rect(x, z, r * 1.7, r * 1.7, a), "#c79c78", 0.068 + r * 0.001); put(x, z, a, () => { k.lod(1); k.box(0, 0, 0, 2.6, 0.55, 2.6, "#d9cdb8"); k.box(0, 0.55, 0, 2.2, 0.5, 2.2, "#5f7d3f", LEAF); k.solid(0, 0, 2.6, 2.6, 0, 0.6); }); put(x + r * 0.62, z, a - Math.PI / 2, () => bench(k, life)); P.disc(x, z, r * 1.2); }
   put(-10, 167, 0.5, () => { k.lod(0); k.box(0, -0.3, 0, 13, 4.3, 11, "#c9c4b6"); k.box(0, 4, 0, 13.6, 0.3, 11.6, "#e6e0d2"); k.box(0, 4.3, -1, 6, 1.3, 4, "#d8d6cf"); k.quad([-3, 0.1, 5.56], [3, 0.1, 5.56], [3, 2.7, 5.56], [-3, 2.7, 5.56], "#7ea2ab", { gloss: 0.8, night: 0.6 }); k.solid(0, 0, 13, 11, 0, 4.3); });
   P.shape(rect(-10, 167, 15, 13, 0.5)); P.shape([[-1, 77], [5, 100], [3.5, 135], [7, 172], [14, 188], [22, 186], [16, 160], [11, 130], [11, 98], [10, 80]], 0.4);
   // the pale pavilion at the south walk, the flags and the name at the lake's south gate

@@ -63,9 +63,9 @@ export interface Shape {
   grain?: Grain;
 }
 
-/** what a surface is made of (env/shared.ts: GRAIN_GLSL): ground (grass, pavers, slabs, sand), or walls (brick, blocks of cut stone), or plain stone and concrete; and the number its corners carry for it */
-export type Grain = "grass" | "pave" | "slab" | "sand" | "brick" | "ashlar" | "stone";
-const GRAIN_CODE: Record<Grain, number> = { grass: 1 / 8, pave: 2 / 8, slab: 3 / 8, sand: 4 / 8, brick: 5 / 8, ashlar: 6 / 8, stone: 7 / 8 };
+/** what a surface is made of (env/shared.ts: GRAIN_GLSL): ground (grass, pavers, slabs, sand), or walls (brick, blocks of cut stone), or plain stone and concrete, or a clipped hedge; and the number its corners carry for it */
+export type Grain = "grass" | "pave" | "slab" | "sand" | "brick" | "ashlar" | "stone" | "leaf";
+const GRAIN_CODE: Record<Grain, number> = { grass: 1 / 8, pave: 2 / 8, slab: 3 / 8, sand: 4 / 8, brick: 5 / 8, ashlar: 6 / 8, stone: 7 / 8, leaf: 1 };
 
 /** (`piece`: which outermost `place` it was made in, so a checker can tell one building from the next) */
 export interface KitSolid { x: number; z: number; w: number; d: number; y0: number; y1: number; yaw: number; piece?: number }
@@ -538,7 +538,8 @@ export class Kit {
       // a prop's range for a prop: a mesh without the attribute at all reads it as (0, 0, 0, 1), neither)
       if (!b.tree) { b.tree = []; for (let i = b.pos.length / 3 - 1; i > 0; i--) b.tree.push(0, 0, 0, 1); }
       const n = b.pos.length - 3;
-      if (t) b.tree.push(t[0] - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]!, t[3] ?? 0);
+      // (its foot is in the world's metres, the corners in the mesh's own, from `origin`)
+      if (t) b.tree.push(t[0] - ox - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - oz - b.pos[n + 2]!, t[3] ?? 0);
       else b.tree.push(0, 0, 0, 1);
     }
     return b.pos.length / 3 - 1;

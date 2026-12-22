@@ -20,7 +20,7 @@ import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
 import { P2_EDGE, P2_GATE_EDGE, P2_OLD_TOWN, P2_PATHS, P2_PAVED, P2_TRACK, P2_WEST_EDGE } from "./siteParksData";
 import { along, bed, deck, drape, ellipse, fill, jet, Land, lineDist, onLand, Planting, slabs, polyDist, pts, ribbon, rounded, TAU, water, type V3 } from "./parkLand";
-import { bench, block, bollardLight, flagPole, postLamp, shade, table, type Name } from "./parkProps";
+import { bench, LEAF, block, bollardLight, flagPole, postLamp, shade, table, type Name } from "./parkProps";
 import { bowl, lawnTint, rect } from "./siteBoulevard";
 
 type Gen = Generator<void, void, unknown>;
@@ -85,9 +85,9 @@ function ovalCafe(k: Kit, c: SiteCtx, a: number, b: number, name: Name): void {
 /** a kiosk: a limestone box under a planted roof with a lantern of glass in it */
 function kiosk(k: Kit, c: SiteCtx, w: number, d: number, name: Name | null): void {
   k.lod(0);
-  k.box(0, -0.5, 0, w + 0.8, 0.6, d + 0.8, "#c9c1b0");
+  k.box(0, -0.5, 0, w + 0.8, 0.69, d + 0.8, "#c9c1b0", { grain: "stone" });
   k.box(0, 0.1, -0.3, w - 1, 3.3, d - 1.6, LIME, { grain: "ashlar" });
-  k.quad([-w / 2 + 1.1, 0.12, d / 2 - 1.05], [w / 2 - 1.1, 0.12, d / 2 - 1.05], [w / 2 - 1.1, 2.9, d / 2 - 1.05], [-w / 2 + 1.1, 2.9, d / 2 - 1.05], GLASS, { gloss: 0.8, night: 0.8 });
+  k.quad([-w / 2 + 1.1, 0.21, d / 2 - 1.05], [w / 2 - 1.1, 0.21, d / 2 - 1.05], [w / 2 - 1.1, 2.9, d / 2 - 1.05], [-w / 2 + 1.1, 2.9, d / 2 - 1.05], GLASS, { gloss: 0.8, night: 0.8 });
   slab(k, c, rect(0, 0, w, d), () => 4, 0.55, SEDUM, "#4b4a45");
   k.box(0, 4, 0, w * 0.36, 0.9, d * 0.34, "#efece3"); k.box(0, 4.9, 0, w * 0.32, 0.12, d * 0.3, "#8fb0ba", { gloss: 0.8, night: 0.5 });
   k.lod(1);
@@ -173,8 +173,8 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
     for (const s of [-1, 1]) {
       // two wings of dark glass, the way in to the park between them
       const cx = s * (L / 4 + 2.4), w = L / 2 - 4.8;
-      k.box(cx, -0.6, 0, w + 0.6, 0.75, D + 0.4, GREY, { grain: "stone" });
-      k.box(cx, 0.15, 0, w, H - 0.7, D - 1.2, "#3f545d", { gloss: 0.85, night: 0.5 });
+      k.box(cx, -0.6, 0, w + 0.6, 0.8, D + 0.4, GREY, { grain: "stone" });
+      k.box(cx, 0.15, 0, w, H - 0.6, D - 1.2, "#3f545d", { gloss: 0.85, night: 0.5 });
       k.box(s * (L / 2 - 1.2), 0.15, 0, 2.2, H - 0.7, D - 0.6, LIME, { grain: "ashlar" }); k.box(s * 5.6, 0.15, 0, 1.6, H - 0.7, D - 0.6, LIME, { grain: "ashlar" });
       k.solid(cx, 0, w, D - 1, -0.6, H);
       k.lod(1);
@@ -587,14 +587,14 @@ export function* shaheedWest(k: Kit, c: SiteCtx): Gen {
   yield* water(k, land, land.waters[0]!, { deep: "#235a63", shallow: "#4b98a0", shore: "#efe9da", wide: 1.4 });
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; jet(k, -26.5 + Math.cos(a) * 5.5, land.waters[0]!.y, -42.6 + Math.sin(a) * 5.5, 2.6); }
   jet(k, -26.5, land.waters[0]!.y, -42.6, 6, 0.4);
-  ribbon(k, land, ellipse(-26.5, -42.6, 12.3, 12.3, 24), 4, "#e5dac2", { closed: true, lift: 0.055, border: "#b8ab90" });
+  ribbon(k, land, ellipse(-26.5, -42.6, 12.3, 12.3, 24), 4, "#e5dac2", { closed: true, lift: 0.085, close: 0.01, border: "#b8ab90" });
   P.disc(-26.5, -42.6, 15);
   // the stepped plaza from the pool to the round place at its far end, terrace by terrace
   const ax = Math.atan2(41 + 26.5, 52.7 + 42.6), sx = Math.sin(ax), sz = Math.cos(ax), pt = (s: number, t: number): P2 => [-26.5 + sx * s + sz * t, -42.6 + sz * s - sx * t];
   for (const [i, [s0, s1, t0, t1]] of ([[13, 38, -5, 5], [30, 52, -13, 9], [44, 74, -8, 16], [62, 88, -14, 8], [80, 108, -6, 6]] as const).entries()) { k.patch(...pt((s0 + s1) / 2, 0)); drape(k, land, [pt(s0, t0), pt(s0, t1), pt(s1, t1), pt(s1, t0)].reverse(), i % 2 ? "#e2d5b8" : "#eadfc8", 0.05 + i * 0.007); P.shape([pt(s0, t0), pt(s0, t1), pt(s1, t1), pt(s1, t0)], 0.6); }
   drape(k, land, ellipse(41, 52.7, 10, 10, 24), "#eadfc8", 0.09); drape(k, land, ellipse(41, 52.7, 4, 4, 16), "#cdb993", 0.108, false); P.disc(41, 52.7, 11);
   yield;
-  for (const [s, t, w] of [[34, -9, 8], [34, 6.5, 6], [56, 12, 8], [58, -6, 7], [75, -11, 8], [78, 5.5, 5]] as const) { const p = pt(s, t); put(...p, ax, () => { k.lod(0); k.box(0, 0, 0, 3, 0.62, w, "#efe9da"); k.box(0, 0.62, 0, 2.5, 0.4, w - 0.6, "#5f7d3f"); k.solid(0, 0, 3, w, 0, 0.64); hang(k, life, "sit", 1.75, 0, Math.PI / 2, 1, 0.5, 0.45); k.box(1.8, 0, 0, 0.6, 0.45, w - 0.4, "#d8ccb2"); k.solid(1.8, 0, 0.6, w - 0.4, 0, 0.45); }, 0.08); }
+  for (const [s, t, w] of [[34, -9, 8], [34, 6.5, 6], [56, 12, 8], [58, -6, 7], [75, -11, 8], [78, 5.5, 5]] as const) { const p = pt(s, t); put(...p, ax, () => { k.lod(0); k.box(0, 0, 0, 3, 0.62, w, "#efe9da"); k.box(0, 0.62, 0, 2.5, 0.4, w - 0.6, "#5f7d3f", LEAF); k.solid(0, 0, 3, w, 0, 0.64); hang(k, life, "sit", 1.75, 0, Math.PI / 2, 1, 0.5, 0.45); k.box(1.8, 0, 0, 0.6, 0.45, w - 0.4, "#d8ccb2"); k.solid(1.8, 0, 0.6, w - 0.4, 0, 0.45); }, 0.08); }
   for (const s of [22, 46, 70, 96]) for (const t of [-4.6, 4.6]) { const p = pt(s, t); put(...p, ax, () => postLamp(k, life, 4.2), 0.09); }
   put(41, 52.7, ax + Math.PI, () => { k.lod(0); k.cyl(0, 0, 0, 1.3, 0.5, "#efe9da", { seg: 12 }); k.roof(0, 0.5, 0, 0.5, 2.6, 1.8, WHITE); k.solid(0, 0, 2.2, 2.2, 0, 0.6); }, 0.11);
   const g = pt(30, 0); hang(k, life, "stroll", ...g, 0, 5, 9, at(...g)); hang(k, life, "chat", ...pt(66, 2), 0, 3, 1.4, at(...pt(66, 2))); hang(k, life, "stroll", ...pt(92, 0), 0, 4, 8, at(...pt(92, 0)));

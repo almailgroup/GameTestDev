@@ -77,7 +77,7 @@ export interface LitOptions {
  * What surfaces are made of, drawn into their colour by where they are (metres), finer the closer you
  * are: grass in soft patches and, at your feet, blades; pavers of 20 × 10 cm in a running bond; slabs
  * of 60 cm; raked sand; on walls, bricks of 22 × 7.5 cm and blocks of cut stone; plain stone and
- * concrete, mottled. `k`: which (kit/Kit.ts: GRAIN_CODE), `d`: how far off. Each keeps the colour
+ * concrete, mottled; a clipped hedge's leaves. `k`: which (kit/Kit.ts: GRAIN_CODE), `d`: how far off. Each keeps the colour
  * it's given on the whole.
  */
 const GRAIN_GLSL = /* glsl */ `
@@ -99,6 +99,11 @@ const GRAIN_GLSL = /* glsl */ `
       if (n1 > 0.0) c *= mix(1.0, 0.62 + 0.76 * gNoise(p * 8.7), 0.7 * n1);
       if (n2 > 0.0) c *= mix(1.0, 0.5 + 1.0 * gNoise(vec2(p.x * 46.0 + 3.0 * sin(p.y * 9.0), p.y * 31.0)), 0.75 * n2);
       return c;
+    }
+    if (k > 0.94) {
+      float n = 1.0 - smoothstep(10.0, 45.0, d);
+      c *= 0.7 + 0.3 * a + 0.3 * b;
+      return c * mix(1.0, 0.35 + 0.8 * gNoise(p * 11.0) + 0.5 * gNoise(p * 27.0 + 3.1), 0.8 * n);
     }
     if (k > 0.8 || (k > 0.44 && k < 0.56)) {
       float s = k > 0.8 ? 0.5 : 1.0, n = 1.0 - smoothstep(8.0, 40.0, d);

@@ -105,7 +105,8 @@ describe("the parks' and museums' ground", () => {
       b.group.traverse(o => { const g = (o as THREE.Mesh).geometry; if (g) for (const [n, a] of Object.entries(g.attributes)) expect(a.array.findIndex(v => !Number.isFinite(v)), `${s.id}'s ${n}`).toBe(-1); });
       expect(b.floor.every(Number.isFinite), s.id).toBe(true);
       expect(b.triangles, s.id).toBeLessThan(s.id === "boulevard" ? 100000 : BIG.has(s.id) ? 70000 : 25000);
-      expect(b.draws, s.id).toBeLessThan(70);
+      // (the racecourse is a kilometre long: most of its pieces are out of sight at once)
+      expect(b.draws, s.id).toBeLessThan(s.id === "golf" ? 80 : 60);
       expect(b.triangles, s.id).toBeGreaterThan(3000);
       expect(b.lamps, s.id).toBeGreaterThan(0);
       expect(b.hangouts.length, s.id).toBeGreaterThan(0);
@@ -158,35 +159,58 @@ describe("the parks' and museums' ground", () => {
         expect(hit && `${s.id}: ${h.kind} at ${(h.x - s.x).toFixed(1)}, ${(h.z - s.z).toFixed(1)} in a solid ${hit.w.toFixed(1)} × ${hit.d.toFixed(1)}`, s.id).toBeUndefined();
       }
       for (const t of trees) {
-        expect(edgeDist(t.x, t.z, r), `${s.id}: a tree at ${(t.x - s.x).toFixed(1)}, ${(t.z - s.z).toFixed(1)}`).toBeLessThan(0);
+        // (Murouj's car park is beside its outline, round the map's own aisles: its trees stand clear of those)
+        const out = edgeDist(t.x, t.z, r), at = `${s.id}: a tree at ${(t.x - s.x).toFixed(1)}, ${(t.z - s.z).toFixed(1)}`;
+        if (s.id === "murouj" && out > 0) expect(roads.some(q => q.pts.some((a, i) => i > 0 && segDist(t.x, t.z, q.pts[i - 1]!, a) < q.width / 2 + 1)), at).toBe(false); else expect(out, at).toBeLessThan(0);
         const hit = b.solids.find(o => Math.max(o.w, o.d) > 1.2 && o.y1 > heightAt(t.x, t.z) + 1.2 && inSolid(o, t.x, t.z));
         expect(hit && `${s.id}: a tree at ${(t.x - s.x).toFixed(1)}, ${(t.z - s.z).toFixed(1)} in a solid ${hit.w.toFixed(1)} × ${hit.d.toFixed(1)}`, s.id).toBeUndefined();
       }
     }
   });
 
+  it("knows where every plain tree and prop stands, so it's put away where its model is drawn", () => {
+    // (the shader hides a tree's corners by how far its foot is: see hideNearTrees)
+    let corners = 0;
+    for (const { s, b, trees } of made.values()) {
+      const feet = new Set(trees.map(t => `${Math.round((t.x - s.x) * 4)},${Math.round((t.z - s.z) * 4)}`)), near = (x: number, z: number) => [-1, 0, 1].some(i => [-1, 0, 1].some(j => feet.has(`${Math.round(x * 4) + i},${Math.round(z * 4) + j}`)));
+      b.group.traverse(o => {
+        const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null, t = g?.getAttribute("aTree"), p = g?.getAttribute("position");
+        if (!t || !p) return;
+        for (let i = 0; i < t.count; i++) {
+          if (t.getW(i) > 0.5) continue;
+          corners++;
+          const x: number = p.getX(i) + t.getX(i) / 256, z: number = p.getZ(i) + t.getZ(i) / 256;
+          if (!near(x, z)) expect.fail(`${s.id}: ${o.name}: a tree's corner at ${p.getX(i).toFixed(1)}, ${p.getZ(i).toFixed(1)} says its foot is at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        }
+      });
+    }
+    expect(corners).toBeGreaterThan(1000);
+  });
+
   it("lays no two floors in one plane (they'd flicker)", () => {
     for (const { s, b } of made.values()) {
       b.group.updateMatrixWorld(true);
-      // each upward face over a grid of points set off the round metres; at each, the heights, colours and tilts found (two that cross at an angle aren't in one plane)
-      const G = 1.37, O = 0.313, found = new Map<string, [number, number, number, number][]>(), clash: string[] = [], p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+      // each upward face over a grid of points set off the round metres; at each, the heights, colours and tilts found (two of one colour don't show; two that cross at an angle aren't in one plane)
+      const G = 1.37, O = 0.313, found = new Map<string, [number, number[], number, number][]>(), clash: string[] = [], p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
       b.group.traverse(o => {
         const g = (o as THREE.Mesh).geometry;
-        if (!g || g.getAttribute("aTree")) return;
-        const a = g.getAttribute("position"), col = g.getAttribute("color"), ix = g.getIndex()!;
+        if (!g) return;
+        // (the shared trees and props in it are as they come)
+        const tree = g.getAttribute("aTree"), a = g.getAttribute("position"), col = g.getAttribute("color"), ix = g.getIndex()!;
         for (let i = 0; i < ix.count; i += 3) {
+          if (tree && (tree.getW(ix.getX(i)) < 0.5 || tree.getW(ix.getX(i)) > 1.5)) continue;
           for (let j = 0; j < 3; j++) p[j]!.fromBufferAttribute(a, ix.getX(i + j)).applyMatrix4(o.matrixWorld);
           const [A, B, C] = p, d = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
           // (facing up: anticlockwise from above; steep ones aren't floors)
           const nx = (B.y - A.y) * (C.z - A.z) - (B.z - A.z) * (C.y - A.y), ny = (B.z - A.z) * (C.x - A.x) - (B.x - A.x) * (C.z - A.z), nz = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
           if (ny <= 0 || ny < 0.7 * Math.hypot(nx, ny, nz) || Math.abs(d) < 1e-6) continue;
-          const c = ix.getX(i), hue = Math.round(col.getX(c) * 255) * 65536 + Math.round(col.getY(c) * 255) * 256 + Math.round(col.getZ(c) * 255);
+          const at = (n: number) => [0, 1, 2].map(j => col.getComponent(ix.getX(i + n), j)), [ca, cb, cc] = [at(0), at(1), at(2)];
           const [x0, x1, z0, z1] = [Math.min(A.x, B.x, C.x), Math.max(A.x, B.x, C.x), Math.min(A.z, B.z, C.z), Math.max(A.z, B.z, C.z)];
           for (let gx = Math.ceil((x0 - O) / G); gx * G + O < x1; gx++) for (let gz = Math.ceil((z0 - O) / G); gz * G + O < z1; gz++) {
             const x = gx * G + O, z = gz * G + O, u = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / d, v = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / d;
             if (u < 1e-4 || v < 1e-4 || u + v > 1 - 1e-4) continue;
-            const y = u * A.y + v * B.y + (1 - u - v) * C.y, k = `${gx},${gz}`, l = found.get(k) ?? [];
-            for (const [h, q, a1, a2] of l) if (Math.abs(h - y) < 0.0025 && q !== hue && Math.hypot(a1 - nx / ny, a2 - nz / ny) < 0.06) clash.push(`${(x - s.x).toFixed(1)}, ${(z - s.z).toFixed(1)} at ${(y - heightAt(x, z)).toFixed(2)}`);
+            const y = u * A.y + v * B.y + (1 - u - v) * C.y, hue = ca.map((q, j) => q * u + cb[j]! * v + cc[j]! * (1 - u - v)), k = `${gx},${gz}`, l = found.get(k) ?? [];
+            for (const [h, q, a1, a2] of l) if (Math.abs(h - y) < 0.0025 && q.some((e, j) => Math.abs(e - hue[j]!) > 0.02) && Math.hypot(a1 - nx / ny, a2 - nz / ny) < 0.06) clash.push(`${(x - s.x).toFixed(1)}, ${(z - s.z).toFixed(1)} at ${(y - heightAt(x, z)).toFixed(2)}`);
             l.push([y, hue, nx / ny, nz / ny]); found.set(k, l);
           }
         }

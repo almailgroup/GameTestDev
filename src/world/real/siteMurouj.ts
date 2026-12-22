@@ -13,14 +13,22 @@ import { rng, type Kit, type Shape } from "../kit/Kit";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
-import { MUROUJ_BLOCKS, MUROUJ_EDGE } from "./siteParksData";
-import { along, boxOf, draping, drape, ellipse, fill, jet, Land, Planting, ribbon, rounded, TAU, water, type V3 } from "./parkLand";
-import { bench, flagPole, playHouse, postLamp, seesaw, shade, swings, table, type Name } from "./parkProps";
+import { MUROUJ_BLOCKS, MUROUJ_DRIVES, MUROUJ_EDGE } from "./siteParksData";
+import { along, boxOf, draping, drape, ellipse, fill, jet, Land, lineDist, Planting, polyDist, ribbon, rounded, TAU, water, type V3 } from "./parkLand";
+import { type BayRow, bench, LEAF, carBays, flagPole, playHouse, postLamp, seesaw, shade, swings, table, type Name } from "./parkProps";
 import { lawnTint, rect } from "./siteBoulevard";
 import { solidWall } from "./siteShaheed2";
 
 type Gen = Generator<void, void, unknown>;
 const PAVE = ["#c2bdb1", "#bcb7ab", "#c8c3b8"], LAWN = ["#6c9446", "#74994c", "#668d41", "#7ba052"], STONE = "#d8cfbd", STEEL = "#2b2e30", WHITE = "#f4f3ef";
+
+/** the car park's rows: each aisle's middle line, north to south (its right hand's the west), from the map */
+const AISLE = { a: [[-59, -262], [-59, -224], [-61, -132], [-61, -92]], b: [[-37, -262], [-37, -249], [-38, -163], [-39, -98]], c: [[-62, -72], [-63, -8], [-63, 15], [-64, 104]], d: [[-40, -68], [-42, 15], [-42, 26], [-43, 46], [-44, 104]], e: [[-22, 30], [-24, 93], [-25, 110]], f: [[-3, 24], [-4, 48], [-4, 72], [-5, 96], [-6, 118]], g: [[11, 34], [10, 53], [10, 110]], h: [[-66, 141], [-67, 161], [-72, 231]], i: [[-44, 143], [-44, 218]], j: [[-25, 143], [-25, 222]], l: [[-6, 143], [-6, 217]], m: [[9, 143], [9, 189], [8, 236]] } satisfies Record<string, P2[]>;
+const row = (line: P2[], side: 1 | -1, back = 0, trees = 0): BayRow => ({ line, side, from: -300, to: 300, back, trees });
+const MUROUJ_BAYS: BayRow[] = [
+  row(AISLE.a, 1), row(AISLE.a, -1, 3, 5), row(AISLE.b, 1, 3, 0), row(AISLE.c, 1, 0.6), row(AISLE.c, -1, 2.6, 5), row(AISLE.d, 1, 2.6), row(AISLE.d, -1, 1.4, 5), row(AISLE.e, 1, 1.4), row(AISLE.e, -1, 1, 6), row(AISLE.f, 1, 1),
+  row(AISLE.f, -1), row(AISLE.g, 1), row(AISLE.h, 1, 0.6), row(AISLE.h, -1, 3, 5), row(AISLE.i, 1, 3), row(AISLE.i, -1, 1.8, 5), row(AISLE.j, 1, 1.8), row(AISLE.j, -1, 1.8, 5), row(AISLE.l, 1, 1.8), row(AISLE.l, -1), row(AISLE.m, 1),
+];
 
 interface Front { wall: string; trim: string; glass: string; face: "timber" | "stone" | "plain" | "green"; roof: "terrace" | "plant"; awn: string; name: Name; sign: [string, string] }
 const FRONTS: Front[] = [
@@ -76,7 +84,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
         k.lod(1);
         if (q.face === "timber") for (let h = 0.4; h < H; h += 0.7) k.box(0, h, 0.03, e.L - 0.2, 0.34, 0.06, q.trim);
         if (q.face === "stone") for (let h = 0.7; h < H; h += 0.8) k.box(0, h, 0.01, e.L, 0.05, 0.04, "#b7a88a");
-        if (q.face === "green") for (let i = 0; i < Math.floor(e.L / 2.4); i++) k.box(-w + 1.3 + i * 2.4, 0.2, 0.1, 1.8, H - 0.9 - (i % 3) * 0.6, 0.22, i % 2 ? "#5f7d3f" : "#6d8b49");
+        if (q.face === "green") for (let i = 0; i < Math.floor(e.L / 2.4); i++) k.box(-w + 1.3 + i * 2.4, 0.2, 0.1, 1.8, H - 0.9 - (i % 3) * 0.6, 0.22, i % 2 ? "#5f7d3f" : "#6d8b49", LEAF);
         if (e.nx < -0.35 && e.L > 8) { k.box(w * 0.4, 0, 0.05, 1.1, 2.2, 0.1, "#55585a"); k.box(-w * 0.3, 2.2, 0.06, e.L * 0.3, 0.9, 0.12, q.glass, { gloss: 0.7, night: 0.5 }); }
       }
       // the parapet's inside and its coping
@@ -95,7 +103,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
       for (const s of [-1, 1]) for (const t of [-1, 1]) { k.box(W * 0.16 + s * W * 0.14, 0, t * D * 0.2, 0.12, 2.6, 0.12, q.trim); }
       k.lod(1);
       for (let i = 0; i < 5; i++) k.box(W * 0.16, 2.72, -D * 0.18 + i * D * 0.09, W * 0.31, 0.08, 0.14, q.trim);
-      for (const s of [-1, 1]) { k.box(W * 0.16, 0, s * D * 0.27, W * 0.26, 0.5, 0.6, "#8b6f50"); k.box(W * 0.16, 0.5, s * D * 0.27, W * 0.25, 0.45, 0.5, "#64834a"); }
+      for (const s of [-1, 1]) { k.box(W * 0.16, 0, s * D * 0.27, W * 0.26, 0.5, 0.6, "#8b6f50"); k.box(W * 0.16, 0.5, s * D * 0.27, W * 0.25, 0.41, 0.5, "#64834a", LEAF); }
       for (const [x, z] of [[0.1, -0.1], [0.22, 0.02], [0.1, 0.12]] as const) k.place(x * W, 0, z * D, x * 9, () => table(k, life, 3, "#4b4d4f"));
     } else { k.lod(1); for (let i = 0; i < 6; i++) k.box(W * 0.02 + (i % 3) * 2.6, 0, -D * 0.15 + Math.floor(i / 3) * 2.8, 1.8, 1.2, 1.9, i % 2 ? "#c9c8c2" : "#dad8d2"); k.beam(W * 0.02, 0.4, D * 0.2, W * 0.25, 0.4, D * 0.2, 0.5, "#b9bab8"); }
   });
@@ -106,7 +114,7 @@ function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg:
   const life = c.life, G = 3.3, T = 6.9;
   k.lod(0);
   k.box(0, -0.7, 0, w + 1, 0.8, d + 1, "#b5b0a5"); k.solid(0, 0, w + 1, d + 1, -0.7, 0.1);
-  k.box(0, 0.1, 0, w - 1.6, G, d - 2, "#6f8c96", { gloss: 0.85, night: 0.85 });
+  k.box(0, 0.1, 0, w - 1.6, G + 0.1, d - 2, "#6f8c96", { gloss: 0.85, night: 0.85 });
   for (const s of [-1, 1]) { k.box(s * (w / 2 - 1.1), 0.1, -d * 0.2, 0.9, G, d * 0.45, "#3a3c3d"); k.box(s * (w / 2 - 1.0), 0.1, d * 0.3, 0.4, G, 0.4, "#3a3c3d"); }
   k.box(0, G, 0, w, T - G, d, WHITE);
   // its parapet and what's in it: a skylight, the plant
@@ -139,13 +147,13 @@ function violet(k: Kit, h: number, seed: number): void {
   const r = rng(seed), cols = ["#9a78c4", "#8a68b6", "#ab8bd0", "#7d5fa8", "#b79ad8"], fork = h * 0.4;
   k.lod(0);
   k.cyl(0, -0.1, 0, 0.13, fork + 0.1, "#6b5a4d", { seg: 5, top: 0.09, caps: false });
-  k.ball(0, h * 0.72, 0, h * 0.2, cols[1]!, { seg: 6, squash: 0.8 });
+  k.ball(0, h * 0.72, 0, h * 0.2, cols[1]!, { seg: 6, squash: 0.8, grain: "leaf" });
   for (let i = 0; i < 6; i++) {
     const a = i * TAU / 6 + r() * 0.6, d = h * (0.17 + r() * 0.07), y = h * (0.58 + (i % 3) * 0.1 + r() * 0.05), q = h * (0.105 + r() * 0.045);
-    k.lod(1); k.ball(Math.cos(a) * d, y, Math.sin(a) * d, q, cols[(i + seed) % 5]!, { seg: 5, squash: 0.85 });
+    k.lod(1); k.ball(Math.cos(a) * d, y, Math.sin(a) * d, q, cols[(i + seed) % 5]!, { seg: 5, squash: 0.85, grain: "leaf" });
     if (i % 2) k.beam(0, fork * 0.95, 0, Math.cos(a) * d * 0.8, y, Math.sin(a) * d * 0.8, 0.07, "#6b5a4d");
     k.lod(2);
-    for (let j = 0; j < 9; j++) { const b = r() * TAU, e = r() * 1.7 - 0.7, x = Math.cos(a) * d + Math.cos(b) * q * Math.cos(e) * 1.12, z = Math.sin(a) * d + Math.sin(b) * q * Math.cos(e) * 1.12, w = y + q * 0.85 * Math.sin(e) * 1.15, t = 0.13 + r() * 0.12, c = r() * TAU; k.tri([x + Math.cos(c) * t, w + t * 0.5, z + Math.sin(c) * t], [x - Math.cos(c) * t, w + t * 0.4, z - Math.sin(c) * t], [x + Math.sin(c) * t * 0.6, w - t, z - Math.cos(c) * t * 0.6], cols[j % 5]!, { both: true }); }
+    for (let j = 0; j < 6; j++) { const b = r() * TAU, e = r() * 1.7 - 0.7, x = Math.cos(a) * d + Math.cos(b) * q * Math.cos(e) * 1.03, z = Math.sin(a) * d + Math.sin(b) * q * Math.cos(e) * 1.03, w = y + q * 0.85 * Math.sin(e) * 1.15, t = 0.07 + r() * 0.06, c = r() * TAU; k.tri([x + Math.cos(c) * t, w + t * 0.5, z + Math.sin(c) * t], [x - Math.cos(c) * t, w + t * 0.4, z - Math.sin(c) * t], [x + Math.sin(c) * t * 0.6, w - t, z - Math.cos(c) * t * 0.6], cols[j % 5]!, { both: true }); }
   }
   k.solid(0, 0, 0.3, 0.3, 0, h * 0.6);
 }
@@ -184,7 +192,7 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
   for (let i = 0; i < 9; i++) jet(k, 38 + 4 * Math.pow((i - 4) / 4, 2), land.waters[0]!.y, -196 + i * 9, 1.6 + (i % 2) * 0.8, 0.2);
   const cres: P2[] = [[60.9, -100.6], [50.6, -105.3], [40, -113], [33.2, -118.7], [27.6, -126], [24.3, -132.1], [18.8, -147], [17.4, -162.5], [19.5, -178], [25.8, -193.4], [35, -206.4], [48.3, -217.1], [58, -221], [64.4, -221.3]];
   k.patch(24, -160);
-  ribbon(k, land, rounded(cres), 6, STONE, { lift: 0.065, border: "#a9a08f" }); P.line(cres, 7.5);
+  ribbon(k, land, rounded(cres), 6, STONE, { lift: 0.085, close: 0.008, border: "#a9a08f" }); P.line(cres, 7.5);
   yield;
   // (a long low seat of stone round its inside, facing the water)
   for (const [i, q] of along(rounded(cres), 6.6, -3.7, 14).entries()) if (i % 4 !== 3 && q.x < 52) put(q.x, q.z, q.a - Math.PI / 2, () => { k.lod(1); k.box(0, -0.2, 0, 5.4, 0.65, 0.7, "#ded5c4"); k.solid(0, 0, 5.4, 0.7, -0.2, 0.45); for (const s of [-1.3, 1.3]) if ((i + (s > 0 ? 1 : 0)) % 2) { const p = k.toWorld(s, 0.45, 0); life.hangouts.push({ kind: "sit", what: "park", x: p.x, y: p.y, z: p.z, heading: k.yaw + Math.PI, r: 0.6, room: 1 }); } });
@@ -230,7 +238,7 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     put(x, z, yaw, () => {
       const nx = Math.max(1, Math.floor(w / 3.2)), nz = Math.max(1, Math.floor(d / 3.2));
       for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) if ((a * 2 + b + i) % 5 !== 0) k.place((a - (nx - 1) / 2) * 3.1, 0.03, (b - (nz - 1) / 2) * 3.1, a + b * 0.7, () => table(k, life, (a + b) % 2 ? 4 : 3, i % 2 ? "#3d4a44" : "#7a5638", (a + b + i) % 3 === 0 ? ["#efe6d2", "#b4472f", "#efe6d2", "#2f6a5c"][i % 4] : undefined));
-      if (w < d) for (const s of [-1, 1]) { k.lod(1); k.box(0, 0, s * (d / 2 - 0.3), w * 0.8, 0.55, 0.55, f.trim); k.box(0, 0.55, s * (d / 2 - 0.3), w * 0.78, 0.45, 0.45, s > 0 ? "#64834a" : "#5a7a42"); k.solid(0, s * (d / 2 - 0.3), w * 0.8, 0.55, 0, 0.9); }
+      if (w < d) for (const s of [-1, 1]) { k.lod(1); k.box(0, 0, s * (d / 2 - 0.3), w * 0.8, 0.55, 0.55, f.trim); k.box(0, 0.55, s * (d / 2 - 0.3), w * 0.78, 0.45, 0.45, s > 0 ? "#64834a" : "#5a7a42", LEAF); k.solid(0, s * (d / 2 - 0.3), w * 0.8, 0.55, 0, 0.9); }
     }, 0.06);
     if (i % 3 === 2) yield;
   }
@@ -332,7 +340,7 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     if (land.inside(q.x, q.z) < 5) continue;
     k.patch(q.x, q.z);
     drape(k, land, rect(q.x, q.z, half * 2, 7.6, q.a), i % 2 ? "#6f8548" : "#7d8b52", 0.05);
-    put(q.x, q.z, q.a, () => { k.lod(1); for (let j = 0; j < 4; j++) { const x = (j % 2 ? 1 : -1) * half * 0.52, z = (j < 2 ? -1 : 1) * 2; k.box(x, 0, z, half * 0.8, 0.42 + (j * 7 + i) % 3 * 0.12, 2.8, ["#8f9a63", "#a99f63", "#748a4b", "#9a8f8a"][(i + j) % 4]!); } });
+    put(q.x, q.z, q.a, () => { k.lod(1); for (let j = 0; j < 4; j++) { const x = (j % 2 ? 1 : -1) * half * 0.52, z = (j < 2 ? -1 : 1) * 2; k.box(x, 0, z, half * 0.8, 0.42 + (j * 7 + i) % 3 * 0.12, 2.8, ["#8f9a63", "#a99f63", "#748a4b", "#9a8f8a"][(i + j) % 4]!, LEAF); } });
     if (i % 2) P.one(q.x, q.z, "date", 8 + (i % 3) * 0.6, 0.2, 2);
     else { put(q.x, q.z, 0, () => violet(k, 5 + (i % 3) * 0.5, 70 + i)); }
     P.shape(rect(q.x, q.z, half * 2, 7.6, q.a), 0.2);
@@ -345,6 +353,11 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
   for (const [x, z, a] of [[40, -89.6, Math.PI], [61, -266.4, Math.PI]] as const) { put(x, z, a, () => { k.lod(0); k.box(0, -0.2, 0, 7.4, 1.5, 0.7, "#e9e4d8"); for (const s of [1, -1]) k.sign(0, 0.22, s * 0.37, 6, 0.92, { ar: "مروج", en: "MUROUJ", style: "shop", bg: "#e9e4d8", fg: "#4a6a3a" }, { night: 0.8, yaw: s > 0 ? 0 : Math.PI }); k.solid(0, 0, 7.4, 0.7, -0.2, 1.3); }); P.shape(rect(x, z, 8, 2), 0.5); }
   for (const x of [33, 47]) { put(x, -91, 0, () => flagPole(k, 9)); P.disc(x, -91, 0.8); }
   yield;
+  // the car park between it and the road: bays down both sides of the map's own aisles, trees between
+  // the rows, the band of bays for disabled people across them all by the south pavilions
+  const clear = (x: number, z: number): boolean => polyDist(x, z, MUROUJ_EDGE) > 0.3 && MUROUJ_DRIVES.every(([w, l]) => lineDist(x, z, l) > w / 2 + 0.45);
+  yield* carBays(k, MUROUJ_BAYS, c.ground, clear, { blue: (_, z) => z > 173 && z < 182, full: 0.46, life });
+
   // trees: the lawn's own, the shade by the car park, the hedge of them along the south pavilions' backs
   for (const [x, z, r] of [[12, -170, 8], [50, -160, 9], [27, -165, 4]] as const) P.disc(x, z, r);
   yield* P.wood(34, 5.5, ["garden", "shade", "date"], [5, 7.5], lawn);

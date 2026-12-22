@@ -3,13 +3,18 @@
  * tables, hipped and flat-roofed pavilions, pergolas, railings, play sets, pitches' goals and
  * floodlights. Each is built in the current frame of the Kit, its front +z.
  */
-import type { Kit, Shape } from "../kit/Kit";
+import { rng, type Kit, type Shape } from "../kit/Kit";
 import * as props from "../kit/lib/props";
+import { parked } from "../traffic/vehicles";
 import type { SiteCtx } from "./siteBuilders";
-import { hang } from "./siteBuildersExtra";
-import { TAU, type V3 } from "./parkLand";
+import type { P2 } from "./sites";
+import { hang, upQuad } from "./siteBuildersExtra";
+import { along, plant, TAU, type V3 } from "./parkLand";
 
 type Life = SiteCtx["life"];
+/** a clipped hedge's, a shrub's leaves */
+export const LEAF: Shape = { grain: "leaf" };
+
 export type Name = { ar: string; en: string };
 
 /** a park lamp with two arms, a lantern hung from each */
@@ -75,7 +80,7 @@ export function table(k: Kit, life: Life, n: number, chair: string, parasol?: st
       k.lod(2);
       k.box(0, 0.4, 0, 0.44, 0.06, 0.44, chair);
       k.box(0, 0.46, -0.2, 0.44, 0.42, 0.05, chair);
-      k.box(0, 0, 0, 0.34, 0.4, 0.34, "#3a3c3e");
+      k.cyl(0, 0, 0, 0.22, 0.4, "#3a3c3e", { seg: 4, caps: false });
     });
   }
   const p = k.toWorld(0, 0, 0);
@@ -161,10 +166,10 @@ export function boxPavilion(k: Kit, life: Life, w: number, d: number, h: number,
   k.box(0, 2.45, f - 0.58, w - 1.4, 0.08, 0.1, look.trim);
   if (look.face === "timber") for (let y = 0.5; y < h - 0.2; y += 0.42) for (const s of [-1, 1]) k.box(s * (w / 2 - 0.24), y, -0.2, 0.06, 0.2, d - 1.2, look.trim);
   if (look.face === "stone") for (let y = 0.7; y < h; y += 0.75) for (const s of [-1, 1]) k.box(s * (w / 2 - 0.24), y, -0.2, 0.05, 0.05, d - 1.2, look.trim);
-  if (look.face === "green") for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.box(s * (w / 2 - 0.2), 0.3 + (i % 2) * 0.4, -d * 0.35 + i * d * 0.2, 0.25, h - 1 - (i % 3) * 0.5, d * 0.17, i % 2 ? "#5f7d3f" : "#6d8b49");
+  if (look.face === "green") for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.box(s * (w / 2 - 0.2), 0.3 + (i % 2) * 0.4, -d * 0.35 + i * d * 0.2, 0.25, h - 1 - (i % 3) * 0.5, d * 0.17, i % 2 ? "#5f7d3f" : "#6d8b49", LEAF);
   if (look.name) k.sign(0, h - 0.72, f + 0.06, Math.min(5.4, w * 0.45), 0.66, { ...look.name, style: "shop", bg: look.sign?.bg ?? "#2d2f31", fg: look.sign?.fg ?? "#f4ecdc" }, { night: 0.9 });
   if (look.terrace) {
-    for (const s of [-1, 1]) k.box(s * w * 0.28, h, -d * 0.24, w * 0.3, 0.55, 0.7, "#8b6f50"), k.box(s * w * 0.28, h + 0.55, -d * 0.24, w * 0.29, 0.4, 0.6, "#64834a");
+    for (const s of [-1, 1]) k.box(s * w * 0.28, h, -d * 0.24, w * 0.3, 0.55, 0.7, "#8b6f50"), k.box(s * w * 0.28, h + 0.55, -d * 0.24, w * 0.29, 0.4, 0.6, "#64834a", LEAF);
     k.box(0, h + 2.5, -d * 0.08, w * 0.6, 0.12, d * 0.4, look.trim);
     for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) k.box(x * w * 0.29, h, -d * 0.08 + z * d * 0.19, 0.12, 2.5, 0.12, look.trim);
   } else {
@@ -275,3 +280,51 @@ export function flagPole(k: Kit, h: number, len = h * 0.24): void {
 }
 
 export { props };
+
+// ---- a car park -------------------------------------------------------------------------------------------
+
+/** a row of bays: along its aisle's middle line, on its right side (1) or left (−1) going along it; `back`: how much asphalt lies behind the bays; `trees`: a tree in a stone kerb behind every so many bays */
+export interface BayRow { line: P2[]; side: 1 | -1; from: number; to: number; back?: number; trees?: number }
+
+/**
+ * Bays in rows beside their aisles (which are the map's own roads): asphalt, white lines, the cars of
+ * whoever's come, trees behind. Only where `keep` lets a bay be (its corners are asked). `blue`: the bays kept for disabled people.
+ */
+export function* carBays(k: Kit, rows: readonly BayRow[], at: (x: number, z: number) => number, keep: (x: number, z: number) => boolean, o: { blue?: (x: number, z: number) => boolean; full?: number; /** the lamps, if it's lit: a tall post among the trees every so often */ life?: Life } = {}): Generator<void, void, unknown> {
+  const W = 2.6, D = 4.7, F = 2.9, rnd = rng(1965), full = o.full ?? 0.6;
+  let n = 0;
+  for (const r of rows) {
+    const q = along(r.line, W, 0, W / 2).filter(p => p.z > r.from && p.z < r.to);
+    // (a point `f` along the aisle from a bay's middle, `b` back from the aisle's)
+    const pt = (p: { x: number; z: number; a: number }, f: number, b: number, up: number): V3 => { const s = Math.sin(p.a), c = Math.cos(p.a), x = p.x + s * f - c * b * r.side, z = p.z + c * f + s * b * r.side; return [x, at(x, z) + up, z]; };
+    const good = q.map(p => [[-1, F - 0.8], [1, F - 0.8], [1, F + D], [-1, F + D], [0, F + D / 2]].every(([i, b]) => { const v = pt(p, i! * W / 2, b!, 0); return keep(v[0], v[2]); }));
+    for (let i = 0; i < q.length; i++) {
+      if (!good[i]) continue;
+      const p = q[i]!, m = pt(p, 0, F + D / 2, 0), B = F + D + (r.back ?? 0);
+      k.patch(m[0], m[2]);
+      k.lod(0);
+      // (its asphalt in lengths of up to eight bays)
+      if (i % 8 === 0 || !good[i - 1]) {
+        let e = i; while (e % 8 < 7 && good[e + 1]) e++;
+        const z = q[e]!;
+        upQuad(k, pt(p, -W / 2, F - 0.8, 0.045), pt(z, W / 2, F - 0.8, 0.045), pt(z, W / 2, B, 0.045), pt(p, -W / 2, B, 0.045), "#55524e", { grain: "sand" });
+      }
+      k.lod(1);
+      const blue = o.blue?.(m[0], m[2]), line = (f: number): void => upQuad(k, pt(p, f - 0.06, F, 0.075), pt(p, f + 0.06, F, 0.075), pt(p, f + 0.06, F + D, 0.075), pt(p, f - 0.06, F + D, 0.075), "#dcdad2");
+      line(-W / 2); if (!good[i + 1]) line(W / 2);
+      if (blue) upQuad(k, pt(p, -W / 2 + 0.1, F, 0.065), pt(p, W / 2 - 0.1, F, 0.065), pt(p, W / 2 - 0.1, F + D, 0.065), pt(p, -W / 2 + 0.1, F + D, 0.065), "#2f6fae");
+      if (rnd() < full) { const nose = rnd() < 0.75 ? 0 : Math.PI; k.place(m[0], at(m[0], m[2]) + 0.05, m[2], p.a - r.side * Math.PI / 2 + nose + (rnd() - 0.5) * 0.05, () => parked(k, "car", 1965 + n * 97)); }
+      if (r.trees && i % r.trees === 2) {
+        const t = pt(p, W / 2, F + D + Math.min(1.5, (r.back ?? 0) - 0.5), 0);
+        k.place(t[0], t[1], t[2], p.a, () => { k.lod(1); k.box(0, -0.1, 0, 1.6, 0.28, 1.6, "#b8b3a8"); k.quad([-0.62, 0.2, 0.62], [0.62, 0.2, 0.62], [0.62, 0.2, -0.62], [-0.62, 0.2, -0.62], "#7a634a"); });
+        plant(k, t[0], t[2], t[1], n % 3 ? "shade" : "garden", 4.6 + (n % 4) * 0.4, 700 + n);
+        k.solid(t[0], t[2], 0.5, 0.5, t[1], t[1] + 3);
+      }
+      if (r.trees && o.life && i % (r.trees * 2) === r.trees) {
+        const t = pt(p, W / 2, F + D + Math.min(1.5, (r.back ?? 0) - 0.5), 0);
+        k.place(t[0], t[1], t[2], p.a + Math.PI / 2, () => postLamp(k, o.life!, 6.5));
+      }
+      if (++n % 12 === 0) yield;
+    }
+  }
+}
