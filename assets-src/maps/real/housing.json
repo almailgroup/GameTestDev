@@ -1,0 +1,519 @@
+{
+ "about": "Where in Kuwait blocks of flats may stand, and what else a suburb is, with the sources: read by tools/kuwait/housing.py, which decides street block by street block with the building heights of GHS-BUILT-H. Facts looked up and written down by hand; no source's text or tables are copied. Each source's 'says' is only what it says; what is concluded from it is in the suburb's note. 'read' is how it was read: the page itself, or a search engine's extract of it where the page refuses robots or is gone. A suburb is named as OpenStreetMap's admin_level 6 relation is (name:en, osm-blocks.json.gz); one not listed here is private housing: villas. flats: true, it has investment land; \"tagged\", its few flats are the ones tagged in OpenStreetMap. private_land: false, the price tables have investment land there and no private (some villas there may be all the same). flats_blocks: all the blocks of flats it has, by the sources; villa_blocks: blocks the sources name as villas. plot: its smallest investment plot for sale, m2. storeys: the least and the most its blocks of flats have. use: what a suburb is that isn't homes.",
+ "sources": {
+  "kfh-2024q4": {
+   "title": "Kuwait Finance House, Local Real Estate Report Q4 2024 (Arabic): tables 2 to 7 and charts 15 to 25 (prices of private housing land, by suburb), 8 to 13 (of investment land, by suburb and street) and 30 (rents of investment housing, by suburb)",
+   "url": "https://kfh.com/reports/kuwait/RE-Reports/KFH-Local-Real-Estate-Report---Q4-2024/document/Real%20Estate%20Report%20Final-Q4-2024.pdf.pdf",
+   "says": "the suburbs that have investment land at all, its plots (500 to 1,000 m2) and building ratio (250 %, 400 % in the city; private housing's is 210 %); Jabriya's is on the Fourth Ring Road, Al-Maghreb and Ibrahim Hussain Marafi Street and the streets behind them. Private housing land is priced in Shaab, Jabriya, Farwaniya, Khaitan, Jleeb Al-Shuyoukh, Mangaf, Fintas, Fahaheel and Jahra too, not in Hawalli, Salmiya, Bneid Al-Gar, Riggae, Mahboula or Abu Halifa; Riqqa, Hadiya, Sabahiya, Egaila, Firdous, Rihab, Ishbiliya, Omariya and the other suburbs have private land only",
+   "read": "the page"
+  },
+  "wikipedia-jabriya": {
+   "title": "Wikipedia, Jabriya",
+   "url": "https://en.wikipedia.org/wiki/Jabriya",
+   "says": "Jabriya has twelve blocks, two of them, 1 and 3, split into A and B parts",
+   "read": "the page"
+  },
+  "alrai-farwaniya-66": {
+   "title": "Al-Rai, the Municipal Council's Farwaniya committee (2025)",
+   "url": "https://www.alraimedia.com/ampArticle/1757076",
+   "says": "single workers live in private housing in Khaitan and in Farwaniya block 66, which a council member asks to be made investment housing",
+   "read": "the page"
+  },
+  "zawya-jleeb": {
+   "title": "Zawya, Proposed transformation of Jleeb blocks contradicts structural plan (6 March 2010)",
+   "url": "https://www.zawya.com/en/business/kuwait-proposed-transformation-of-jleeb-blocks-contradicts-structural-plan-qmidluzb",
+   "says": "in 2010 the Municipality refused to turn Jleeb Al-Shuyoukh's blocks 1, 2, 3, 4, 13 and 21 from private into investment housing",
+   "read": "a search engine's extract"
+  },
+  "mourjan-sabah-al-salem": {
+   "title": "Mourjan, buildings for sale in Sabah Al-Salem",
+   "url": "https://www.mourjan.com/kw/sabah-al-salem/buildings/for-sale/c-963-2/",
+   "says": "blocks of flats and 500 to 1,000 m2 plots for them for sale in blocks 1, 2 and 3 (one of 11 storeys, one of 7)",
+   "read": "the page"
+  },
+  "alanba-nws": {
+   "title": "Al-Anba, 5 December 2013, page 9",
+   "url": "https://pdf.alanba.com.kw/pdf/2013/12/05-12-2013/09.pdf",
+   "says": "Northwest Sulaibikhat has 62 government buildings of flats, each of 5 storeys, 310 flats in all",
+   "read": "the page"
+  },
+  "alrai-2024": {
+   "title": "Al-Rai, 222.6 thousand buildings in Kuwait (Public Authority for Civil Information, end of 2024)",
+   "url": "https://www.alraimedia.com/ampArticle/1717378",
+   "says": "167,800 houses, 13,170 blocks of flats; by governorate all buildings: Ahmadi 51,500, Jahra 43,500, Farwaniya 34,350, Hawalli 34,122, Capital 33,321, Mubarak Al-Kabeer 25,800",
+   "read": "the page"
+  },
+  "timeskuwait-2025": {
+   "title": "Times Kuwait, building statistics of the Public Authority for Civil Information (first half of 2025)",
+   "url": "https://timeskuwait.com/?p=53910",
+   "says": "Hawalli governorate has the most residential buildings, 5,317, and 146,165 of the country's 357,854 flats; Jahra the fewest flats, 7,502; Ahmadi the most villas, 34,270 of 153,004",
+   "read": "the page"
+  },
+  "osm-landuse": {
+   "title": "OpenStreetMap, the suburb's or its blocks' landuse",
+   "url": "https://www.openstreetmap.org/copyright",
+   "says": "the landuse of the suburb's relation, of its blocks or of most of the ground mapped in it",
+   "read": "the data"
+  },
+  "aljarida-khaitan-5": {
+   "title": "Al-Jarida, the Municipality again: no expropriation of Khaitan block 5 (2024)",
+   "url": "https://www.aljarida.com/article/80518",
+   "says": "Khaitan block 5 is private housing, and the study for the fourth structural plan keeps it so",
+   "read": "a search engine's extract"
+  },
+  "wikipedia-khaitan": {
+   "title": "Wikipedia, Khaitan",
+   "url": "https://en.wikipedia.org/wiki/Khaitan",
+   "says": "ten blocks; block 3 is known for its villas, block 10 for its prefabricated houses, block 2 for its many expatriates",
+   "read": "the page"
+  },
+  "boshamlan-kabd": {
+   "title": "Boshamlan, farms for rent in Kabd",
+   "url": "https://boshamlan.com/en/rent/farms/al-jahra-governorate/kabd",
+   "says": "Kabd is an area of livestock pens (jakhour) and stables, twelve blocks of them",
+   "read": "a search engine's extract"
+  },
+  "mourjan-ardiya": {
+   "title": "Mourjan, warehouses for sale in Al-Ardiya",
+   "url": "https://www.mourjan.com/kw/al-ardiya/warehouses/for-sale/en/c-5162-2/",
+   "says": "plots of about 1,000 m2 with warehouses in Ardiya Industrial",
+   "read": "the page"
+  },
+  "osm-names": {
+   "title": "OpenStreetMap, the suburb's own name",
+   "url": "https://www.openstreetmap.org/copyright",
+   "says": "the Arabic name is what it is: al-herafiya, crafts; jawakher, livestock pens; mu'askarat, camps; al-wizarat, ministries",
+   "read": "the data"
+  },
+  "ghs-built-s": {
+   "title": "GHS-BUILT-S R2023A (European Commission, Joint Research Centre, CC BY 4.0)",
+   "url": "https://doi.org/10.2905/9F06F36F-4B11-47EC-ABB0-4F8B7B1D72EA",
+   "says": "how much of the ground was built on in 2018: next to none of it here",
+   "read": "the data"
+  },
+  "mourjan-shaab": {
+   "title": "Mourjan, apartments for rent in Al-Shaab",
+   "url": "https://www.mourjan.com/kw/al-shaab/apartments/rental/c-1809-2/",
+   "says": "flats for rent in Al-Shaab Al-Bahri, block 8",
+   "read": "the page"
+  },
+  "osm-levels": {
+   "title": "OpenStreetMap, building:levels",
+   "url": "https://www.openstreetmap.org/copyright",
+   "says": "the storeys mapped building by building: in Shaab the tall ones (5 to 43 storeys) are all in block 8",
+   "read": "the data"
+  }
+ },
+ "register": {
+  "houses": 167800,
+  "flats_buildings": 13170,
+  "year": 2024,
+  "source": "alrai-2024",
+  "flats_buildings_by_governorate": {
+   "Hawalli": 5317
+  },
+  "governorate_source": "timeskuwait-2025"
+ },
+ "suburbs": [
+  {
+   "name": "Hawally",
+   "flats": true,
+   "storeys": [
+    5,
+    12
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "private_land": false,
+   "plot": 750
+  },
+  {
+   "name": "Salmiya",
+   "flats": true,
+   "storeys": [
+    5,
+    14
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "private_land": false,
+   "plot": 750
+  },
+  {
+   "name": "Shaab",
+   "flats": true,
+   "storeys": [
+    5,
+    16
+   ],
+   "sources": [
+    "kfh-2024q4",
+    "mourjan-shaab",
+    "osm-levels"
+   ],
+   "note": "Al-Shaab Al-Bahri, the seafront's block; the others are villas",
+   "flats_blocks": [
+    8
+   ],
+   "plot": 750
+  },
+  {
+   "name": "Jabriya",
+   "flats": true,
+   "storeys": [
+    5,
+    9
+   ],
+   "flats_blocks": [
+    1,
+    3
+   ],
+   "sources": [
+    "kfh-2024q4",
+    "wikipedia-jabriya"
+   ],
+   "note": "the investment blocks are 1 (A, B) and 3 (A, B): the streets the price tables name for Jabriya's investment land (the Fourth Ring Road, Al-Maghreb, Ibrahim Hussain Marafi Street) are those two's, and they alone are 24 m high in GHS-BUILT-H, the other blocks 13",
+   "plot": 750
+  },
+  {
+   "name": "Bnaid Al Qar",
+   "flats": true,
+   "storeys": [
+    5,
+    16
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "private_land": false,
+   "plot": 500
+  },
+  {
+   "name": "Farwaniya",
+   "flats": true,
+   "storeys": [
+    5,
+    10
+   ],
+   "sources": [
+    "kfh-2024q4",
+    "alrai-farwaniya-66"
+   ],
+   "plot": 500
+  },
+  {
+   "name": "Khaitan",
+   "flats": true,
+   "storeys": [
+    5,
+    10
+   ],
+   "villa_blocks": [
+    3,
+    5,
+    10
+   ],
+   "sources": [
+    "kfh-2024q4",
+    "aljarida-khaitan-5",
+    "wikipedia-khaitan",
+    "alrai-farwaniya-66"
+   ],
+   "plot": 600
+  },
+  {
+   "name": "Jaleeb Al Shoyoukh",
+   "flats": true,
+   "storeys": [
+    4,
+    9
+   ],
+   "sources": [
+    "kfh-2024q4",
+    "zawya-jleeb"
+   ],
+   "note": "blocks of flats stand in private blocks here all the same (Abbasiya, Hasawi): the heights show which",
+   "plot": 500
+  },
+  {
+   "name": "Riggai",
+   "flats": true,
+   "storeys": [
+    5,
+    10
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "private_land": false,
+   "plot": 750
+  },
+  {
+   "name": "Al-Fintas",
+   "flats": true,
+   "storeys": [
+    5,
+    14
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "plot": 750
+  },
+  {
+   "name": "Mahboula",
+   "flats": true,
+   "storeys": [
+    6,
+    22
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "private_land": false,
+   "plot": 500
+  },
+  {
+   "name": "Abu Halifa",
+   "flats": true,
+   "storeys": [
+    5,
+    14
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "private_land": false,
+   "plot": 500
+  },
+  {
+   "name": "Mangaf",
+   "flats": true,
+   "storeys": [
+    5,
+    13
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "plot": 500
+  },
+  {
+   "name": "Fahaheel",
+   "flats": true,
+   "storeys": [
+    5,
+    13
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ],
+   "plot": 500
+  },
+  {
+   "name": "Sabah Al Salem",
+   "flats": true,
+   "storeys": [
+    8,
+    14
+   ],
+   "flats_blocks": [
+    1,
+    2,
+    3
+   ],
+   "sources": [
+    "kfh-2024q4",
+    "mourjan-sabah-al-salem"
+   ],
+   "note": "these three blocks hardly have an outline in OpenStreetMap: their flats are generated",
+   "plot": 500
+  },
+  {
+   "name": "Jahra",
+   "flats": true,
+   "storeys": [
+    4,
+    9
+   ],
+   "sources": [
+    "kfh-2024q4"
+   ]
+  },
+  {
+   "name": "Northwest Sulaibikhat",
+   "flats": "tagged",
+   "storeys": [
+    5,
+    5
+   ],
+   "sources": [
+    "alanba-nws"
+   ],
+   "note": "the 62 government buildings are each tagged in OpenStreetMap, the only flats among its houses"
+  },
+  {
+   "name": "Sharq",
+   "use": "city",
+   "sources": [
+    "kfh-2024q4",
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Mirqab",
+   "use": "city",
+   "sources": [
+    "kfh-2024q4",
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Qibla",
+   "use": "city",
+   "sources": [
+    "kfh-2024q4",
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Dasman",
+   "use": "city",
+   "sources": [
+    "kfh-2024q4"
+   ]
+  },
+  {
+   "name": "Rai",
+   "use": "industrial",
+   "sources": [
+    "osm-landuse"
+   ],
+   "note": "showrooms, workshops and stores"
+  },
+  {
+   "name": "Ardhiya 6",
+   "use": "industrial",
+   "sources": [
+    "osm-landuse",
+    "mourjan-ardiya"
+   ],
+   "note": "Ardhiya's stores and workshops"
+  },
+  {
+   "name": "Herafi Ardiya",
+   "use": "industrial",
+   "sources": [
+    "osm-names",
+    "mourjan-ardiya"
+   ],
+   "note": "Ardhiya's crafts (herafi) area: garages"
+  },
+  {
+   "name": "Dajeej",
+   "use": "industrial",
+   "sources": [
+    "osm-landuse"
+   ],
+   "note": "stores and offices by the airport"
+  },
+  {
+   "name": "Shuaiba Industrial Western",
+   "use": "industrial",
+   "sources": [
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Kabd",
+   "use": "pens",
+   "sources": [
+    "boshamlan-kabd"
+   ],
+   "note": "livestock pens and stables (jawakheer), no housing"
+  },
+  {
+   "name": "Jawakher Al Jahra",
+   "use": "pens",
+   "sources": [
+    "osm-names"
+   ],
+   "note": "Jahra's livestock pens"
+  },
+  {
+   "name": "Ardhiya 4",
+   "use": "none",
+   "sources": [
+    "osm-landuse"
+   ],
+   "note": "the public authorities' campuses"
+  },
+  {
+   "name": "Shuwaikh Medical",
+   "use": "none",
+   "sources": [
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Shuwaikh Educational",
+   "use": "none",
+   "sources": [
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Kuwait University - Shaddadiya Campus",
+   "use": "none",
+   "sources": [
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Ministries Area",
+   "use": "none",
+   "sources": [
+    "osm-names"
+   ]
+  },
+  {
+   "name": "International Airport",
+   "use": "none",
+   "sources": [
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Sulaibikhat Cemetery",
+   "use": "none",
+   "sources": [
+    "osm-landuse"
+   ]
+  },
+  {
+   "name": "Jahra Camps",
+   "use": "none",
+   "sources": [
+    "osm-names"
+   ]
+  },
+  {
+   "name": "South Khaitan",
+   "use": "none",
+   "sources": [
+    "ghs-built-s"
+   ],
+   "note": "cleared, not yet built on"
+  },
+  {
+   "name": "Abdally",
+   "use": "farm",
+   "sources": [
+    "osm-landuse"
+   ],
+   "note": "Abdali's farms: 331 mapped farmland areas"
+  }
+ ]
+}

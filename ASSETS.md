@@ -29,6 +29,45 @@ skin tones and clothes are made in code at run time (`src/character/`), not take
 
 The tool (`tools/build-characters.mjs`) lists exactly which clips it takes from each pack.
 
+## People (`public/assets/characters/people/`)
+
+The people out in the street: bodies, faces, hair, clothes and headwear, made by `tools/people/`.
+Who made what, with links and licences (all **CC0** or **CC BY**), is in
+[`CREDITS.md`](public/assets/characters/people/CREDITS.md) beside the files. In short:
+
+- **Bodies, faces, skins, hair and much of the everyday clothing** are from **MakeHuman**
+  (<https://static.makehumancommunity.org>): its base mesh, targets and skin weights as shipped in the
+  MPFB extension, and the MakeHuman Community's asset packs. MakeHuman's asset licence is CC0; the
+  single pieces from the CC BY packs are credited one by one. (The Debian/Ubuntu package of the same
+  data is marked AGPL, so it isn't used.)
+- **The ghutra and agal and the two hijabs** are Sketchfab models under CC BY 4.0, by
+  MohammadRajabloo, lam_m_zack and witmerad.
+- **The dishdasha, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya, hi-vis
+  vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
+
+The files: `people.bin` (every mesh, three levels of detail) and `people-lite.bin` (phones: without
+the nearest), and three pictures everyone shares, `colour`, `normal` and `mask` (`-half` for phones).
+`src/engine/character/people/` reads them (`kit.ts`), puts a person together (`build.ts`), colours them
+(`material.ts`) and decides who wears what (`look.ts`: the outfits, colours and the mix per kind of
+place are plain tables there). `people.html` (with `npm run dev`) is a line-up of all of them.
+
+The player's own body can wear any of it too, but doesn't yet: it's the orange mannequin until
+`PLAYER_WEARS` in `src/engine/character/people/player.ts` names an outfit. `?player=dishdasha` (or
+`suit`, `abaya` and so on, the names in `look.ts`) tries one. A phone then fetches the whole
+`people.bin` rather than the lighter one, as the player is always seen close.
+
+### Rebuilding them
+
+1. A Python 3.13 environment with `pip install bpy numpy scipy pillow meshoptimizer`.
+2. Download once and keep (the MakeHuman site asks bots not to fetch its packs over and over):
+   MPFB (<https://extensions.blender.org/add-ons/mpfb/>), unzipped; these packs from
+   <https://static.makehumancommunity.org/assets/assetpacks.html>, each unzipped in a folder of its own:
+   system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, hats 01 and 02, hair 02, glasses 01;
+   and the three Sketchfab models as `<folder>/<model id>/model.glb`.
+3. `node tools/people/export-rig.mjs rig.json`, `python tools/people/unpack_models.py <folder>/*`, then
+   `python tools/people/build.py --mpfb ... --packs ... --sketchfab ... --rig rig.json --cache ...`
+   (the cloth takes a quarter of an hour the first time; `--only NAME` makes single pieces again).
+
 ## Trees (`public/assets/trees/`)
 
 Nineteen models by **PlantCatalog** (<https://sketchfab.com/PlantCatalog>), downloaded from Sketchfab,
@@ -300,7 +339,19 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   WorldCover tiles and the two land-cover zones Kuwait is in from their open buckets into
   `assets-src/maps/.cache/worldcover/` (not committed) the first time it runs; nothing of either is
   shipped, only where generated lots went. The service lanes the lots keep clear of are HOT's export's `highway=service`.
-  - **Before release:** credit both in the game's credits.
+  Which homes are villas and which blocks of flats, and how high, is decided street block by street block
+  (`tools/kuwait/housing.py`) from: the **Global Human Settlement Layer** of the European Commission's Joint
+  Research Centre, licence **CC BY 4.0**, (c) European Union (https://human-settlement.emergency.copernicus.eu):
+  "Pesaresi M., Politis P. (2023): GHS-BUILT-H R2023A - GHS building height, derived from AW3D30, SRTM30, and
+  Sentinel2 composite (2018). doi:10.2905/85005901-3A49-48DD-9D19-6261354F56FE" (100 m) and "Pesaresi M.,
+  Politis P. (2023): GHS-BUILT-S R2023A - GHS built-up surface grid, derived from Sentinel2 composite and
+  Landsat, multitemporal (1975-2030). doi:10.2905/9F06F36F-4B11-47EC-ABB0-4F8B7B1D72EA" (10 m, 2018), changed:
+  read over each street block and building, none of the rasters shipped (both downloaded into
+  `assets-src/maps/.cache/ghsl/`); OpenStreetMap's suburbs and blocks (`osm-blocks.json.gz`, ODbL 1.0, as
+  above); and `assets-src/maps/real/housing.json`, facts about which suburbs and blocks have investment
+  housing, each with the page it was looked up on (no text or tables copied). Satellite pictures (Esri World
+  Imagery) were only looked at to check the result; none of them is used or shipped.
+  - **Before release:** credit all three (ESA WorldCover, Impact Observatory, GHSL) in the game's credits.
 
 - **Real-size Kuwait's infrastructure (`public/assets/real/infra/`):** the power lines, substations,
   power stations, pipelines, oil wells, tanks, flares and farm plots are placed from OpenStreetMap data

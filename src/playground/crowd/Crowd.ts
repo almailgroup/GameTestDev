@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
-import { fromSeed, rng } from "../../engine/character/params";
+import { rng } from "../../engine/character/params";
+import { personFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
@@ -393,6 +394,8 @@ export class Crowd {
   foe: Foe | null = null;
   /** what happened in a fight lately, for the readout */
   lastFight = "";
+  /** what kind of place a spot is, for who's about there and what they wear (nothing said: any street) */
+  whereAt: ((x: number, z: number) => Where) | null = null;
   /** who sends them about the city, if anyone (without one they wander `zone`) */
   director: Director | null = null;
   private get led(): Director | null {
@@ -557,11 +560,14 @@ export class Crowd {
     for (let i = 0; i < count; i++) {
       const s = Math.floor(r() * 2 ** 31);
       const pr = rng(s ^ 0x5bd1e995);
-      const c = new Character(this.assets, fromSeed(s));
       const spot = this.spot(pr);
+      const c = new Character(this.assets, personFor(s, this.whereAt?.(spot.x, spot.y)));
       // (on the ground there: the square's paving is a step above the ground it's laid on)
       c.root.position.set(spot.x, this.ground?.(spot.x, spot.y, 1.5, 4)?.y ?? 0, spot.y);
       const walker = this.walkerFor(c, s, pr);
+      c.whenKitCame = () => { this.late.add(c); };
+      const { kind, elder } = walker.persona;
+      if (kind === "jogger" || elder) c.apply(personFor(s, { ...this.whereAt?.(spot.x, spot.y), sex: c.params.sex, elder, jogging: kind === "jogger" }));
       c.root.rotation.set(0, walker.heading, 0);
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
@@ -612,8 +618,11 @@ export class Crowd {
    * there. Someone taken in this way never fights back.
    */
   adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { walker: Walker; spare: Character | null } {
-    const fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995));
+    let fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995));
+    // (not somebody out for a run: they're dressed for the drive)
+    for (let k = 1; fresh.persona.kind === "jogger"; k++) fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995 ^ (k * 0x9e3779b1)));
     fresh.temper = 1;
+    c.whenKitCame = () => { this.late.add(c); };
     const q = c.root.quaternion;
     fresh.heading = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
     let w = this.people.find(o => o.away && o.mode !== "held" && o.mode !== "lineup");
@@ -732,9 +741,14 @@ export class Crowd {
     return true;
   }
 
-  /** Put someone somewhere at once (their capsule with them), standing, facing `heading`; back from being away. */
-  place(w: Walker, x: number, z: number, heading: number, y = this.ground?.(x, z, 1.5, 4)?.y ?? 0): void {
+  /**
+   * Put someone somewhere at once (their capsule with them), standing, facing `heading`; back from
+   * being away, as somebody new from there (`as`: dressed for that kind of place, whatever the map
+   * says; "same": who they were, back out from wherever they'd gone in).
+   */
+  place(w: Walker, x: number, z: number, heading: number, y = this.ground?.(x, z, 1.5, 4)?.y ?? 0, as?: Place | "same"): void {
     const c = w.c, p = c.root.position;
+    if (w.away && as !== "same") this.redress(w, x, z, as);
     p.set(x, y, z);
     w.heading = heading;
     c.root.rotation.set(0, heading, 0);
@@ -782,6 +796,47 @@ export class Crowd {
     w.c.root.position.y = -1000;
     if (w.body) { this.world?.remove(w.body); w.body = undefined; }
   }
+
+  /** Someone turning up at a place is someone from there: new clothes and a new face on the same body. */
+  private redress(w: Walker, x: number, z: number, as?: Place): void {
+    const p = w.c.params;
+    if (!this.whereAt || p.mannequin) return;
+    const at = this.whereAt(x, z);
+    const n = personFor((this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), { ...at, place: as ?? at.place, sex: p.sex, elder: w.persona.elder, jogging: !as && w.persona.kind === "jogger" });
+    w.c.wear(n.look);
+  }
+
+  /** How many of those about at a place would be women, 0 … 1 (null: nobody's said what the place is). */
+  womenAt(x: number, z: number): number | null {
+    return this.whereAt ? womenShare(this.whereAt(x, z)) : null;
+  }
+
+  /** Those whose clothes came late (the people's files): each changes once they're on their feet, not half-way through a fall. */
+  private readonly late = new Set<Character>();
+  private changeLate(): void {
+    for (const c of this.late) {
+      const w = this.people.find(o => o.c === c);
+      if (w && !w.away && (w.active || (w.mode !== "walk" && w.mode !== "stand" && w.mode !== "held" && w.mode !== "lineup"))) continue;
+      this.late.delete(c);
+      if (w) this.remade(w, () => c.apply(c.params));
+      else c.apply(c.params);
+    }
+  }
+
+  /** Give someone another body (`make`), with everything that poses it starting afresh on its new bones, in the pose they're in. */
+  private remade(w: Walker, make: () => void): void {
+    w.sip?.undo();
+    w.manners?.undo();
+    w.spring?.undo();
+    w.ik?.undo();
+    w.clamp?.undo();
+    make();
+    w.ik = undefined; w.stand = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined;
+    if (w.punch) { w.punch.undo(); w.punch.useClips(w.c, true); }
+    w.matching = false;
+    w.c.update(0);
+  }
+  private fresh = 965;
 
   /** The Unreal sample's clip in place of a built-in one, where there is one (the same walk and run as the player). */
   private unreal(name: string): string {
@@ -1066,6 +1121,7 @@ export class Crowd {
     this.eye.copy(cam);
     camera.getWorldDirection(FWD);
     this.gather(whole);
+    if (this.late.size) this.changeLate();
     let at = -1;
     for (const w of this.people) {
       at++;
@@ -1800,6 +1856,7 @@ export class Crowd {
 
   /** Rebuild someone's capsule after their body was edited. */
   refit(w: Walker): void {
+    if (!w.active) this.remade(w, () => {});
     w.rad = undefined;
     if (!this.world || !w.body || w.active) return;
     this.world.remove(w.body);
