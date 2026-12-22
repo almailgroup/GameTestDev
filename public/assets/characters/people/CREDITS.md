@@ -38,6 +38,6 @@ https://creativecommons.org/licenses/by/3.0/
 ## Made for this game
 
 The dishdasha, the abaya, the shalwar kameez and its dupatta, the saree, the long dress, loose
-trousers and shorts, the niqab, the gahfiya, the hi-vis vest and the hard hat: cut in
+trousers and shorts, the niqab, the under-scarf, the gahfiya, the hi-vis vest and the hard hat: cut in
 `tools/people/` and hung on the bodies by Blender's cloth simulation; the beards, scalps and lips
 are painted there too.

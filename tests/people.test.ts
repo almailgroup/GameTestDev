@@ -273,13 +273,13 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|gahfiya|vest|hardhat/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat/);
   });
 });
 
 describe("the face", () => {
   it("no scarf takes a bite out of the lips, near or far, on a computer or a phone", () => {
-    for (const k of [kit, lite]) for (const [sex, scarves] of [["f", ["hijab_a", "hijab_b"]], ["m", ["ghutra"]]] as const) for (let level = 0; level < k.levels; level++) {
+    for (const k of [kit, lite]) for (const [sex, scarves] of [["f", ["hijab_a", "underscarf", "hijab_b"]], ["m", ["ghutra"]]] as const) for (let level = 0; level < k.levels; level++) {
       const none = { sex, face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0 };
       const mouth = mouthOf(k.piece(`eyes_${sex}`)), skin = k.piece(`skin_${sex}`);
       let points = 0;
@@ -296,6 +296,45 @@ describe("the face", () => {
       const bare = of([]);
       expect(bare.length).toBeGreaterThan(level === k.levels - 1 ? 3 : 20);
       for (const s of scarves) expect(of([s]), `${s}, level ${level}`).toEqual(bare);
+    }
+  });
+
+  it("the dishdasha has an upright collar, close round the neck; a niqab leaves only the eyes", () => {
+    /** how far a ray from outside, in towards the middle of the neck or head at a height, goes before it meets a piece: its distance from the middle, m */
+    const out = (piece: string, y: number, a: number, z0: number): number | null => {
+      const p = kit.piece(piece), ix = p.lods[0]!, v = (i: number) => new THREE.Vector3(p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!);
+      const d = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), ray = new THREE.Ray(new THREE.Vector3(d.x * 0.4, y, z0 + d.z * 0.4), d.clone().negate()), hit = new THREE.Vector3();
+      let best: number | null = null;
+      for (let i = 0; i < ix.length; i += 3) if (ray.intersectTriangle(v(ix[i]!), v(ix[i + 1]!), v(ix[i + 2]!), false, hit)) { const r = 0.4 - hit.distanceTo(ray.origin); if (r > 0 && (best === null || r > best)) best = r; }
+      return best;
+    };
+    for (const piece of ["dishdasha", "kameez_m"]) {
+      const p = kit.piece(piece);
+      // the edge highest up at the nape and at the throat (the body resting: arms out, standing straight)
+      const neck = new THREE.Vector3(0, 0, 0);
+      let n = 0, top = 0;
+      for (let i = 0; i < p.n; i++) top = Math.max(top, p.pos[i * 3 + 1]!);
+      for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > top - 0.035) { neck.x += p.pos[i * 3]!; neck.z += p.pos[i * 3 + 2]!; n++; }
+      neck.divideScalar(n);
+      let off = 0, at = 0;
+      for (let k = 0; k < 16; k++) for (const down of [0.022, 0.034]) {
+        const a = (k / 16) * Math.PI * 2, cloth = out(piece, top - down, a, neck.z), skin = out("skin_m", top - down, a, neck.z);
+        if (cloth === null || skin === null || Math.abs(Math.sin(a / 2)) < 0.6) continue; // (in front it's lower, under the jaw)
+        at++;
+        off += cloth - skin;
+        expect(cloth - skin, `${piece} at ${((a * 180) / Math.PI).toFixed(0)}°, ${down} down`).toBeLessThan(0.02);
+      }
+      expect(at, piece).toBeGreaterThan(8);
+      expect(off / at, piece).toBeLessThan(0.012);
+    }
+    // the forehead over a niqab's brows is covered, the eyes aren't
+    const eyes = kit.piece("eyes_f");
+    let y = 0;
+    for (let i = 0; i < eyes.n; i++) y += eyes.pos[i * 3 + 1]! / eyes.n;
+    for (const a of [-0.5, 0, 0.5]) {
+      expect(out("niqab", y + 0.045, a, 0.03), "forehead").toBeGreaterThan(out("skin_f", y + 0.045, a, 0.03)!);
+      expect(out("niqab", y - 0.05, a, 0.03), "mouth").toBeGreaterThan(out("skin_f", y - 0.05, a, 0.03)!);
+      expect(out("niqab", y, a, 0.03), "eyes").toBeNull();
     }
   });
 

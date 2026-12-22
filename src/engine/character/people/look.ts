@@ -130,7 +130,7 @@ const TROUSERS: SlotChoice = { of: CHINO, rough: 0.88 };
 const TEE: SlotChoice = { of: CASUAL, second: CASUAL, patterns: TEES, rough: 0.9 };
 const SHIRT: SlotChoice = { of: SHIRTS, second: ["#f2f2ef", "#33486b", "#5b1f24", "#2f3b34", "#54575c"], patterns: SHIRTING, rough: 0.85 };
 const AGAL: SlotChoice = { of: ["#1c1c1e"], rough: 0.75 };
-const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a"]], [1, ["hijab_b"]]];
+const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a", "underscarf"]], [1, ["hijab_b"]]];
 /** men's haircuts: cropped close (painted on the scalp), or hair with a shape */
 const CUTS: Record<"tight" | "young" | "older", Weighted<string>> = {
   tight: [[7, "crop"], [3, "hair_curls"]],
