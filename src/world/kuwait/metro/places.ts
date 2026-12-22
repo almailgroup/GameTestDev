@@ -35,8 +35,8 @@ export interface PlaceHost {
   spots: { name: string; x: number; z: number; heading: number }[];
 }
 
-/** the ferry's pier: where it leaves the shore, which way it points (out to sea), how long, its deck's height */
-export interface PierSpot { x: number; z: number; dir: P2; len: number; top: number; name: string }
+/** the ferry's pier: where it leaves the shore, which way it points (out to sea), how long, its deck's height; `out`: the way out from its end to open water, where it lies in a harbour */
+export interface PierSpot { x: number; z: number; dir: P2; len: number; top: number; name: string; out?: readonly P2[] }
 
 export interface PlacesBuilt {
   /** where each one went (for the tests, and the map) */

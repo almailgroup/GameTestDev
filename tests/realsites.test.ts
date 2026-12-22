@@ -199,9 +199,9 @@ describe("the sites, streamed", () => {
     expect(SKY_SPOTS.list.filter(p => p.owner === rs.built.get("hamra")!.group).length).toBeGreaterThan(0);
     expect(groups.size).toBeGreaterThan(0);
     expect(hang.size).toBeGreaterThan(0);
-    // (the big ones built a part a frame; the rest at once, or drawn the frame after)
+    // (the big ones built a part a frame; the rest at once, or their meshes joined in the frame or two after)
     expect(rs.built.get("souq")!.slices).toBeGreaterThan(3);
-    expect(rs.built.get("mosque")!.slices).toBeLessThanOrEqual(2);
+    expect(rs.built.get("mosque")!.slices).toBeLessThanOrEqual(3);
     // the Red Fort, in Jahra: the old town's lesser sites go, with their physics, lamps, trees and people
     const gone = ["souq", "sadu", "museum", "mosque"].map(id => rs.built.get(id)!.group);
     const [fx, fz] = footCentre(SITES.find(s => s.id === "redfort")!);
@@ -269,7 +269,11 @@ describe("the map's places to go", () => {
     const places = mapPlaces(SITES, (x, z) => terrain.heightAt(x, z));
     expect(places.length).toBeGreaterThan(40);
     for (const p of places) {
-      expect(terrain.heightAt(p.x, p.z), p.name).toBeGreaterThan(0);
+      // (right by the water the coarse terrain may have the sea where the real shore has land, as above: tests/sitenature.test.ts looks at the real ground there)
+      if (terrain.heightAt(p.x, p.z) <= 0) {
+        expect(flags.get(tileOf(p.x, p.z).join("_")), p.name).toBe(2);
+        expect([0, 1, 2, 3, 4, 5, 6, 7].some(a => terrain.heightAt(p.x + Math.sin(a * Math.PI / 4) * 60, p.z + Math.cos(a * Math.PI / 4) * 60) > 0), p.name).toBe(true);
+      }
       expect(flags.has(tileOf(p.x, p.z).join("_")), p.name).toBe(true);
       if (!p.site) continue;
       expect(Math.hypot(p.x - footCentre(p.site)[0], p.z - footCentre(p.site)[1]), p.name).toBeLessThan(footRadius(p.site) + 150);

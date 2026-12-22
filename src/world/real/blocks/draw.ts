@@ -17,7 +17,8 @@ import { TILE } from "../geo";
 import type { RealTile } from "../types";
 import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
-import { KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
+import { FLAG, KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
+import { ruin } from "./ruin";
 import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
 import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
@@ -1176,7 +1177,7 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
     if (ring.length < 3 && b.kind !== "park") continue;
     c.at = k;
     switch (b.kind) {
-      case "villa": case "diwaniya": villa(c, p!); break;
+      case "villa": case "diwaniya": if (b.flags & FLAG.EMPTY) ruin(c, p!, paint, (r, y0, y1) => solidOf(c, r, y0, y1), ROOF_DROP); else villa(c, p!); break;
       case "apartment": flats(c, p!); break;
       case "mosque": mosque(c, p!); break;
       case "fuel": fuel(c, b, ring); break;
@@ -1189,13 +1190,15 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
       default: block(c, p!); break;
     }
     // (who's about: at the shops, the co-op, the mosque, the park)
-    if (lod === 0 && LIFE_KINDS.has(b.kind)) {
+    if (lod === 0 && LIFE_KINDS.has(b.kind) && !(b.flags & FLAG.EMPTY)) {
       const base = p ? p.f0 - 0.1 : lot ? env.ground(centroidOf(lot)[0] + ox, centroidOf(lot)[1] + oz) + 0.06 : 0;
       hangoutsAt(c, b, ring, lot, ring.length >= 3 ? p?.fwd ?? streetSide(c, b, ring, lot) : null, base, p?.enter ? outerDoors(p).map(d => ({ x: d.x, z: d.z, nx: d.nx, nz: d.nz, kind: d.kind, sells: d.shop >= 0 ? p.shops[d.shop]!.type : null })) : [], !p || (p.kind !== "villa" && p.kind !== "diwaniya") || !!gatesOf(p));
     }
   }
   // (and the cars along the kerbs, last: clear of everything else)
-  if (lod === 0 && roads) {
+  // (nobody parks in a street of empty houses)
+  const homes = all.filter(l => l.b.kind === "villa"), left = homes.filter(l => l.b.flags & FLAG.EMPTY).length;
+  if (lod === 0 && roads && left * 2 <= homes.length) {
     const out: number[] = [...c.ways];
     // (what's solid and isn't a building's own walls, and the way out of every door and gate)
     for (let k = 0; k < c.boxOf.length; k++) if (!c.boxOf[k]) { const q = k * 7, B = c.boxes; out.push(B[q]! - ox, B[q + 2]! - oz, B[q + 3]!, B[q + 5]!, B[q + 6]!); }

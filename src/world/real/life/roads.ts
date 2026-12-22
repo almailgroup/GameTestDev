@@ -12,6 +12,7 @@ import { STOP_LINE, type SignalHead, type SignalPoint } from "../../traffic/sign
 import { TILE } from "../geo";
 import { layout } from "../streets/layout";
 import { H, KERB_W, hash, styleOf } from "../streets/style";
+import { onFailaka } from "../wildLand";
 import type { RealTile, RoadClass, TileNode, TileRoad } from "../types";
 import { lampStations } from "./lampPlan";
 
@@ -60,6 +61,8 @@ export function trafficRoads(tile: RealTile): TrafficRoads {
     const ys = r.ys.map(y => y + H.road);
     roads.push({
       pts: r.pts, width: r.width, lanes: lanesEach({ ...r, oneWay }), oneWay, kind: KIND[r.cls] ?? "street", speed: speedOf(r),
+      // (Failaka: a few people and their cars on a whole town's streets)
+      ...(onFailaka(r.pts[0]![0], r.pts[0]![1]) ? { share: 0.12 } : null),
       ys, name: r.name, a: r.a, b: r.b, open: [nodes.get(r.a)?.kind === "edge", nodes.get(r.b)?.kind === "edge"],
     });
     from.push(r);

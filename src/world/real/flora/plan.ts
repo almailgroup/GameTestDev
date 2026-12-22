@@ -15,6 +15,8 @@
  * - the farms (their lots, the mapped farmland, the cover's crops and groves) in rows of date palms on a
  *   grid, a tamarisk windbreak round the edge, a dead palm here and there;
  * - the cover's trees and green where it has them (Gulf Road's parks, the green belts): trees and bushes;
+ * - the Jahra Pools' reed beds (wildLand.ts), thick to the water's edge, and the salt bushes and tamarisks
+ *   of the flats round them;
  * - the open desert, by its kind: dry arfaj scrub and grass tufts, thicker in some stretches than others,
  *   rocks where it's gravelly; scrub in the cover's scrubland, a tamarisk now and then;
  * - bus shelters at the mapped bus stops (and every 450 m or so along the town's main roads where none's mapped), dumpsters on the kerbs by the junctions, plastic chairs outside
@@ -28,7 +30,8 @@
 import { TILE } from "../geo";
 import type { RealTile, TileRoad } from "../types";
 import { FLAG, type BuildingTile, type RealBuilding } from "../blocks/decode";
-import { COVER_APRON, COVER_CELL, COVER_CLASSES, COVER_N, type CoverTile } from "../cover";
+import { COVER_APRON, COVER_CELL, COVER_CLASSES, COVER_N, WILD_CLASSES, type CoverTile } from "../cover";
+import { bareGround, onFailaka, openWater, POOL_RINGS } from "../wildLand";
 import { at, layout, type Rd } from "../streets/layout";
 import { Grid } from "../streets/grid";
 import { KERB_W, styleOf } from "../streets/style";
@@ -109,7 +112,7 @@ function vnoise(x: number, z: number, cell: number, salt: number): number {
 const hyp = Math.hypot;
 const TAU = Math.PI * 2;
 /** the cover's class numbers */
-const CV = Object.fromEntries(COVER_CLASSES.map((c, k) => [c, k])) as Record<(typeof COVER_CLASSES)[number], number>;
+const CV = Object.fromEntries([...COVER_CLASSES, ...WILD_CLASSES].map((c, k) => [c, k])) as Record<(typeof COVER_CLASSES)[number] | (typeof WILD_CLASSES)[number], number>;
 
 /** where nothing grows (mapped areas) */
 const BARE = new Set(["parking", "cemetery", "pitch", "water", "stadium", "fuel", "military", "landfill", "quarry"]);
@@ -344,7 +347,8 @@ class Planter {
     this.take(x, z, r);
     this.count++;
     const sol = FLORA[m]!.solid, crown = FLORA[m]!.crown;
-    if (o.lit && crown && name !== "date-palm-dead") this.lit.push(wx, y, wz, crown * sy, ((sol?.[0] ?? 0.18) * 1.05 + 0.02) * s);
+    // (none on Failaka: nobody strings up lights on an island left empty)
+    if (o.lit && crown && name !== "date-palm-dead" && !onFailaka(wx, wz)) this.lit.push(wx, y, wz, crown * sy, ((sol?.[0] ?? 0.18) * 1.05 + 0.02) * s);
     if (sol) {
       const h = MODEL_H[name] * sy * sol[1];
       this.boxes.push(wx, y + h / 2, wz, sol[0] * s, h / 2, sol[0] * s, o.yaw ?? 0);
@@ -572,7 +576,7 @@ function lots(P: Planter): void {
       // the malls' and the towers' forecourts: a row of palms, lit at night
       case "mall": case "tower": if (lot && r() < 0.8) edgeRow(P, ring, lot, r, "palm", true); break;
       case "farm": if (lot) farm(P, lot, r, b.seed); break;
-      case "diwaniya": chairs(P, ring, r, 4 + Math.floor(r() * 3)); break;
+      case "diwaniya": if (!(b.flags & FLAG.EMPTY)) chairs(P, ring, r, 4 + Math.floor(r() * 3)); break;
       case "commercial": case "baqala": if ((b.flags & FLAG.SHOPS) && r() < 0.15) chairs(P, ring, r, 2 + Math.floor(r() * 3)); break;
       case "workshop": case "warehouse": if (r() < (b.kind === "workshop" ? 0.6 : 0.25)) yardJunk(P, ring, r); break;
       default: break;
@@ -797,9 +801,69 @@ function cover(P: Planter): void {
         else if (cls === CV.lot && t > 0.997) P.put("tyres", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, { yaw: r() * TAU, r: 0.5 });
         break;
       }
+      case CV.marsh: {
+        // (a phone: every other cell, the stands bigger)
+        if (P.p.mobile && ((a + b) & 1)) break;
+        if (g.road(wx, wz) < 5) {
+          // (by a track: small ones, up to its edge)
+          for (let k = 0; k < (P.p.mobile ? 3 : 5); k++) reed(P, x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, r, 0.42 + r() * 0.16, 1.3);
+          break;
+        }
+        // (anywhere in the cell, or a little over its edge, big and small, some cells with two: one in the middle
+        // of each showed from the air as rows; the beds stand taller and lower in drifts)
+        for (let k = P.p.mobile || r() > 0.4 ? 1 : 2; k > 0; k--) {
+          const tall = vnoise(wx, wz, 46, 9), size = (P.p.mobile ? 1.05 : 0.66) + 0.4 * tall + r() * 0.42;
+          reed(P, cx + (r() - 0.5) * 10, cz + (r() - 0.5) * 10, r, size, P.p.mobile ? 2.4 : 1.7);
+        }
+        break;
+      }
+      case CV.bush: case CV.thicket: {
+        // (thicker on Kubbar than on the flats)
+        const isle = P.ox > 45000, n = cls === CV.thicket ? 5 + Math.floor(r() * 4) : isle ? 2 + Math.floor(r() * 4) : 1 + Math.floor(r() * 3);
+        for (let k = 0; k < n; k++) {
+          const px = x0 + r() * COVER_CELL, pz = z0 + r() * COVER_CELL, q = r();
+          if (r() > P.thin || bareGround(px + P.ox, pz + P.oz, 0.8)) continue;
+          // (salt bushes, green and dry; on the mainland's flats a tamarisk among them)
+          if (q < 0.1 && P.ox < 0) P.tree(r() < 0.7 ? "tamarisk-adult" : "tamarisk-old", px, pz, r, {}, 0.8 + r() * 0.3);
+          else if (q < (isle ? 0.72 : 0.55)) P.put("willow-hedge", px, pz, { yaw: r() * TAU, s: 0.5 + r() * 0.55, sy: 0.35 + r() * 0.3, r: isle ? 0.6 : 0.8 });
+          else P.put("scrub-dry", px, pz, { yaw: r() * TAU, s: 0.8 + r() * 0.8, r: 0.7 });
+        }
+        break;
+      }
       case CV.sand: desert(P, x0, z0, r); break;
       default: break;
     }
+  }
+}
+
+/** a stand of reeds, `k` of its full size, `room` m to itself: out of the open water but for its toes, off the hides' ground */
+function reed(P: Planter, x: number, z: number, r: () => number, k: number, room: number): boolean {
+  const wx = x + P.ox, wz = z + P.oz;
+  if (openWater(wx, wz) > -1.2 * k || bareGround(wx, wz, 2.5 + 2 * k)) return false;
+  // (a small stand's nearly as tall as a wide one)
+  return P.put("reeds", x, z, { yaw: r() * TAU, s: k, sy: (0.55 + 0.4 * Math.min(1, k)) * (0.8 + r() * 0.35), r: room });
+}
+
+/** the reeds along the pools' edges, stand by stand, so that the water ends in them and not in a line of cells */
+function reedRims(P: Planter): void {
+  for (const ring of POOL_RINGS) {
+    if (ring.x1 < P.ox || ring.x0 > P.ox + TILE || ring.z1 < P.oz || ring.z0 > P.oz + TILE) continue;
+    let left = 0;
+    ring.p.forEach((a, i) => {
+      const b = ring.p[(i + 1) % ring.p.length]!, L = hyp(b[0] - a[0], b[1] - a[1]);
+      if (L < 1e-3) return;
+      const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+      for (; left < L; left += P.p.mobile ? 6.5 : 4.2) {
+        const r = rnd(hashOf(Math.round((a[0] + dx * left) * 4), Math.round((a[1] + dz * left) * 4), 31) * 4294967296);
+        // (a gap here and there: bare mud, where the birds come down)
+        if (r() < 0.12) continue;
+        const k = 0.6 + r() * 0.3, x = a[0] + dx * left - P.ox, z = a[1] + dz * left - P.oz, o = 1.6 + r() * 1.4;
+        // (whichever side of the line is out of the water)
+        const s = openWater(x + P.ox - dz * 1.5, z + P.oz + dx * 1.5) < 0 ? 1 : -1;
+        reed(P, x - dz * o * s, z + dx * o * s, r, k, 1.9);
+      }
+      left -= L;
+    });
   }
 }
 
@@ -902,6 +966,7 @@ export function planFlora(p: PlanInput): FloraPlan {
   lots(P);
   areas(P);
   shore(P);
+  reedRims(P);
   cover(P);
   return P.plan();
 }

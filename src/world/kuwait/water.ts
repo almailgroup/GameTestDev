@@ -27,7 +27,8 @@ const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g,
  *
  * `shore` (the real-size world's): a finer field of the shore than the grid, as GLSL defining
  * `vec3 shoreAt(vec2 xz)` (signed distance, + land; the kind of shore 0 sand, 1 rock, 2 wall, 3 quay;
- * known 0/1), `vec4 shoreKinds(float)` (the kinds' weights) and `float shoreBed(e, kinds, floor)` (the
+ * known 0/1), `float shoreSwell(vec2 xz)` (how much of the open sea's swell gets there, 0 … 1),
+ * `vec4 shoreKinds(float)` (the kinds' weights) and `float shoreBed(e, kinds, floor)` (the
  * sea floor e m out), with its uniforms. Where it's known it gives the water's edge (nothing's drawn
  * over the land), the depth near the shore and where the surf breaks (on the beaches, not at walls).
  */
@@ -105,12 +106,14 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
       // (nothing over the land: kilometres off, a beach a metre over the sea is within a step of the
       // depth buffer, and the water would show through it)
       bool overLand(vec2 xz, vec3 s) { return s.z < 0.5 ? -gridOffshoreAt(xz) > 0.5 : s.x > 0.3; }
+      float swellAt(vec2 xz) { return shoreSwell(xz); }
     #else
       vec3 shoreHere(vec2 xz) { return vec3(0.0); }
       float depthFrom(vec2 xz, vec3 s) { return gridDepthAt(xz); }
       float offshoreFrom(vec2 xz, vec3 s) { return gridOffshoreAt(xz); }
       vec4 kindsFrom(vec3 s) { return vec4(1.0, 0.0, 0.0, 0.0); }
       bool overLand(vec2 xz, vec3 s) { return false; }
+      float swellAt(vec2 xz) { return 1.0; }
     #endif
     float seaDepthAt(vec2 xz) { return depthFrom(xz, shoreHere(xz)); }`;
   const shader = {
@@ -127,7 +130,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         float spacing = max(0.05 * (dist + 6.0), dist * 6.2832 / 384.0);
         // waves fade out far away, and calm down in the shallows so they don't climb the beach
         float d = clamp(seaDepthAt(p.xz) / 2.0, 0.0, 1.0);
-        float fade = (1.0 - clamp((dist - 150.0) / 250.0, 0.0, 1.0)) * d * d * (3.0 - 2.0 * d);
+        float fade = (1.0 - clamp((dist - 150.0) / 250.0, 0.0, 1.0)) * d * d * (3.0 - 2.0 * d) * swellAt(p.xz);
         float total = 0.0;
         for (int i = 0; i < 4; i++) total += clamp(waves[i].z, 0.0, 1.0);
         float norm = total > 1.0 ? 1.0 / total : 1.0;
@@ -248,7 +251,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
             float phase = fract(d * 4.0 + time * 0.25);
             float band = 1.0 - clamp(abs(phase - 0.5) / 0.07, 0.0, 1.0);
             float noise = foamNoise(p * 0.12);
-            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7 * sandy);
+            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7 * sandy * max(0.0, swellAt(p) * 1.14 - 0.14));
           }
         }
         // (fine foam far away only shimmers)

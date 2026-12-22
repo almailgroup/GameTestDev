@@ -105,6 +105,8 @@ export class Trees {
   private readonly counts: number[][] = MODELS.map(() => [0, 0]);
   private readonly grid = new Map<string, Planted[]>();
   private indexed = 0;
+  /** the list's version less its length when last taken in: the same for as long as it's only added to */
+  private base = 0;
   private readonly seen = new Map<THREE.Object3D, boolean>();
 
   /** `near`: the full models within this (m); `far`: models at all within this, plain trees beyond */
@@ -178,7 +180,9 @@ export class Trees {
   /** take in the trees planted since last time */
   private index(): void {
     const list = TREE_SPOTS.list;
-    if (this.indexed > list.length) { this.grid.clear(); this.indexed = 0; }
+    // (some taken out, or moved, since: all of them again. The length alone can't say so: as many may have been put in the same frame)
+    const base = TREE_SPOTS.version - list.length;
+    if (this.indexed > list.length || base !== this.base) { this.grid.clear(); this.indexed = 0; this.base = base; }
     for (; this.indexed < list.length; this.indexed++) {
       const p = this.plant(list[this.indexed]!);
       if (!p) continue;
@@ -231,7 +235,7 @@ export class Trees {
     const on = this.enabled && this.ready;
     this.group.visible = on;
     if (!on) { TREE_NEAR.value.w = 0; return; }
-    if (this.indexed !== TREE_SPOTS.list.length) this.index();
+    if (this.indexed !== TREE_SPOTS.list.length || TREE_SPOTS.version - this.indexed !== this.base) this.index();
     camera.getWorldPosition(_eye);
     TREE_NEAR.value.set(_eye.x, _eye.y, _eye.z, this.far);
     _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

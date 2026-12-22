@@ -16,6 +16,9 @@
 import { TILE } from "./geo";
 import { KINDS, LAND_MIN, ROCK, ROCK_CREST, SAND, SEA_MIN, fieldDist, kindWeights, shoreField, shoreHeight, shorePoint, type Mole, type ShorePoint } from "./shore";
 
+import { harbourCap } from "./harbour";
+import { dug } from "./wildLand";
+
 /** fine cells along a tile's side (1.953 m each: ≤ 2 m, and a power of two, for the levels of detail) */
 export const CELLS = 512;
 /** the fine cell, m (125/64: exact in binary, so every tile works out the same positions) */
@@ -455,7 +458,8 @@ export class Ground {
     const sp = this.shoreAt(x, z, this.sp);
     const coast = sp.d, land = coast >= 0;
     const h0 = sp.near ? shoreHeight(coast, sp.w, bare, sp.crest, sp.mole) : land ? Math.max(bare, LAND_MIN) : Math.min(bare, SEA_MIN);
-    let h = h0;
+    // (a harbour's walls and piers stand clear of the ground under them)
+    let h = land || coast > -20 ? Math.min(h0, harbourCap(x, z)) : h0;
     out.sand = sp.near ? sp.w[SAND]! : 1;
     // ---- the roads ----
     let bw = 0, bd = Infinity, by = 0, bm = 0, road = ROAD_FAR;
@@ -505,6 +509,8 @@ export class Ground {
       const to = h + (by - h) * bw;
       h = bm === 0 || bm === 3 ? to : bm === 1 ? Math.min(h, to) : Math.max(h, to);
     }
+    // (dug for standing water: the reserve's pools, the Heritage Village's lake)
+    h -= dug(x, z);
     out.h = h; out.coast = coast; out.road = road; out.urban = urban; out.dune = dune;
     return out;
   }

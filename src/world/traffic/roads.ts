@@ -27,6 +27,8 @@ export interface Road {
   b?: number;
   /** a lane between buildings, a car park's aisle: nobody drives through, but people walk along it */
   lane?: boolean;
+  /** how much of the usual traffic is on it (1): a road few drive has less */
+  share?: number;
   /** its start (0) and end (1) run on into ground not loaded yet (a tile's edge): traffic there drives off rather than turning round */
   open?: [boolean, boolean];
 }
