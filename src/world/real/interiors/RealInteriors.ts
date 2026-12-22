@@ -50,6 +50,8 @@ export interface InteriorsOptions {
   mobile: boolean;
   /** the layer low furniture is on: it stops people, not the camera (PhysicsWorld LAYER_FURNITURE) */
   furnitureLayer?: number;
+  /** and the clear glass, a shop's windows and glass doors: solid, but it hides nobody (PhysicsWorld LAYER_GLASS) */
+  glassLayer?: number;
   /** no meshes (the tests) */
   bare?: boolean;
   /** has an object's shaders made ready off the frame (`renderer.compileAsync`) */
@@ -144,7 +146,7 @@ export class RealInteriors {
     this.far = o.far ?? this.near + 12;
     this.budget = o.budget ?? (o.mobile ? 1.5 : 2);
     for (let k = this.max - 1; k >= 0; k--) this.slots.push(k);
-    this.doors = new Doors(o.physics, !o.bare);
+    this.doors = new Doors(o.physics, !o.bare, o.glassLayer);
     this.group.name = "interiors";
     if (!o.bare) { this.group.add(this.doors.group); o.scene.add(this.group); }
   }
@@ -387,6 +389,7 @@ export class RealInteriors {
   private solids(e: In): void {
     const b = e.built, P = this.o.physics;
     if (b.boxes.length) e.bodies.push(P.addBoxes(boxList(b.boxes), { friction: 0.7 }));
+    if (b.clear.length) e.bodies.push(P.addBoxes(boxList(b.clear), { friction: 0.7, ...(this.o.glassLayer !== undefined ? { layer: this.o.glassLayer } : {}) }));
     if (b.tris.length >= 9) e.bodies.push(P.addMesh(b.tris, { friction: 0.8 }));
   }
   private things(e: In): void {
@@ -555,13 +558,12 @@ export class RealInteriors {
   /** is any building open within `r` of (x, z)? */
   openNear(x: number, z: number, r = 0): boolean { for (const p of this.opens.values()) if (p.shown && Math.hypot(x - p.x, z - p.z) < p.r + r) return true; return false; }
 
-  /** the ground storey behind a door (its `id`), if it's open now; and is a storey still in? (visits.ts) */
-  storeyOfDoor(id: string): BuiltStorey | null { const p = this.opens.get(id.slice(0, id.lastIndexOf("_"))); return p?.shown ? p.storeys.get(0)?.built ?? null : null; }
-  /** the storey over one, if it's open as well */
-  above(b: BuiltStorey): BuiltStorey | null { for (const p of this.opens.values()) if (p.shown && p.storeys.get(b.s)?.built === b) return p.storeys.get(b.s + 1)?.built ?? null; return null; }
+  /** a storey of an opened building, if it's in: by its building's key (a door's `id` without its last number) and which it is (visits.ts); each time it's opened it's another, just like the last */
+  storeyAt(key: string, s: number): BuiltStorey | null { const p = this.opens.get(key); return p?.shown ? p.storeys.get(s)?.built ?? null : null; }
+  /** the ground storey behind a door (its `id`), if it's open now */
+  storeyOfDoor(id: string): BuiltStorey | null { return this.storeyAt(keyOf(id), 0); }
   /** somebody opens an inside door (a flat's), by where it is */
   openAt(x: number, y: number, z: number, from: { x: number; z: number }): boolean { const d = this.at(x, y, z); if (d) this.doors.open(d, from, 2); return !!d; }
-  isOpen(b: BuiltStorey): boolean { for (const p of this.opens.values()) if (p.shown && p.storeys.get(b.s)?.built === b) return true; return false; }
 
   /** the opened buildings, for a look in the console */
   get list(): { key: string; kind: BuildingKind; storeys: number[]; shown: boolean }[] { return [...this.opens.values()].map(p => ({ key: p.key, kind: p.kind, storeys: [...p.storeys.keys()], shown: p.shown })); }
@@ -572,7 +574,9 @@ function boxList(B: Float32Array): { size: V3; pos: V3; yaw: number }[] {
   for (let q = 0, k = 0; q < B.length; q += 7, k++) l[k] = { size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! };
   return l;
 }
-function inRing(x: number, z: number, r: Float32Array): boolean {
+/** whose door it is, by its `id` */
+export const keyOf = (id: string): string => id.slice(0, id.lastIndexOf("_"));
+export function inRing(x: number, z: number, r: Float32Array): boolean {
   let c = false;
   for (let k = 0, n = r.length, m = n - 2; k < n; m = k, k += 2) if ((r[k + 1]! > z) !== (r[m + 1]! > z) && x < r[k]! + ((z - r[k + 1]!) * (r[m]! - r[k]!)) / (r[m + 1]! - r[k + 1]!)) c = !c;
   return c;

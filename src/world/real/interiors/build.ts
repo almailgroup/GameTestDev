@@ -56,6 +56,8 @@ export interface BuiltStorey {
   boxes: Float32Array;
   tris: Float32Array;
   things: Float32Array;
+  /** the clear glass in the walls: solid, but seen through */
+  clear: Float32Array;
   doors: BuiltDoor[];
   spots: BuiltSpot[];
   rooms: BuiltRoom[];
@@ -252,6 +254,8 @@ function frameMat(spec: number): Mat {
 /** glass: (its red) how much it hides of a room by day seen from outside; a home's, a shop's */
 const BLIND = mat("#d3c9b6", Layer.Curtain);
 const PANE: Mat = { c: [150, 0, 0], layer: 0, gloss: 1, glow: 0, own: false }, SHOP_PANE: Mat = { ...PANE, c: [58, 0, 0] };
+/** is it glass you see right in by? (a shop's front) */
+const isClear = (spec: number): boolean => { const f = SPECS[spec]!.fill; return f === Fill.ShopWindow || f === Fill.ShopRow; };
 const SILL = mat("#e6e0d4", Layer.Marble, 0.6);
 
 /** which way a room's door stands open: into which room, towards which end of the wall, flat against it if there's room */
@@ -285,7 +289,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   if (!st) return null;
   const fr = p.frame, Y = p.f0 + st.y, yaw = frameYaw(fr), W = (x: number, z: number): P2 => { const [a, b] = fromFrame(fr, x, z); return [a + ox, b + oz]; };
   const g = new Geo(2048), m = new Mesher(fr.ox, fr.oz, fr.ux, fr.uz, Y, 16384), gl = new Mesher(fr.ox, fr.oz, fr.ux, fr.uz, Y, 1024);
-  const boxes: number[] = [], tris: number[] = [], things: number[] = [], doors: BuiltDoor[] = [], spots: BuiltSpot[] = [], rooms: BuiltRoom[] = [], lampXYZ: number[] = [];
+  const boxes: number[] = [], clear: number[] = [], tris: number[] = [], things: number[] = [], doors: BuiltDoor[] = [], spots: BuiltSpot[] = [], rooms: BuiltRoom[] = [], lampXYZ: number[] = [];
   const box = (to: number[], x: number, z: number, hw: number, hd: number, y0: number, y1: number, a: number) => { const [wx, wz] = W(x, z); to.push(wx, Y + (y0 + y1) / 2, wz, hw, (y1 - y0) / 2, hd, yaw + a); };
   const isHead = s === p.levels, big = p.kind === "warehouse" || p.kind === "hangar" || p.kind === "workshop" || p.kind === "shed";
 
@@ -341,7 +345,18 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     if (isHead && k === 0) g.flat(ringT, [0, 1, 2, 0, 2, 3], Y + TOWER_H, { col: rgb(p.look.roof), layer: Layer.Concrete });
     // what's solid of it: the wall between its doors (the windows' glass too), and over them
     const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, by = Math.atan2(-uz, ux), T = isHead ? 0.16 : OUTER_T;
-    const wall = (u0: number, u1: number, lo: number, hi: number) => { if (u1 - u0 < 0.02 || hi - lo < 0.02) return; const c = (u0 + u1) / 2; boxes.push(a[0] + ux * c + uz * T / 2 + ox, (lo + hi) / 2, a[1] + uz * c - ux * T / 2 + oz, (u1 - u0) / 2, (hi - lo) / 2, T / 2, by); };
+    const part = (to: number[], u0: number, u1: number, lo: number, hi: number) => { if (u1 - u0 < 0.02 || hi - lo < 0.02) return; const c = (u0 + u1) / 2; to.push(a[0] + ux * c + uz * T / 2 + ox, (lo + hi) / 2, a[1] + uz * c - ux * T / 2 + oz, (u1 - u0) / 2, (hi - lo) / 2, T / 2, by); };
+    // (the clear glass of it apart: a shop's window hides nobody)
+    const panes = isHead ? [] : own.filter(({ o }) => o.glass || isClear(st.walls[k]!.spec));
+    const wall = (u0: number, u1: number, lo: number, hi: number) => {
+      for (const { o } of panes) {
+        const p0 = Math.max(u0, o.u0), p1 = Math.min(u1, o.u1), y0 = Math.max(lo, Y + o.y0), y1 = Math.min(hi, Y + (o.arch ? o.y1 - (o.u1 - o.u0) / 2 : o.y1));
+        if (p1 - p0 < 0.02 || y1 - y0 < 0.02) continue;
+        part(boxes, u0, p0, lo, hi); part(boxes, p0, p1, lo, y0); part(boxes, p0, p1, y1, hi); part(clear, p0, p1, y0, y1);
+        u0 = p1;
+      }
+      part(boxes, u0, u1, lo, hi);
+    };
     const lo = s === 0 ? p.foot : Y - 0.02, hi = isHead ? Y + TOWER_H : Y + st.h;
     let q = 0;
     for (const { o, door } of own.filter(h => h.door)) {
@@ -392,7 +407,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
         for (let q = 1; q <= sp.bars; q++) bar(0, o.y0 + q * H / (sp.bars + 1) - 0.018, W2, 0.036);
       }
       // the glass (a shop's is clear, wherever it is on its front)
-      const glassy = o.glass || sp.fill === Fill.ShopWindow || sp.fill === Fill.ShopRow, pane = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.02 && y1 - y0 > 0.02) gl.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], glassy ? SHOP_PANE : PANE); };
+      const glassy = o.glass || isClear(spec), pane = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.02 && y1 - y0 > 0.02) gl.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], glassy ? SHOP_PANE : PANE); };
       if (o.glass) { pane(-W2 / 2, W2 / 2, 2.44, o.y1); pane(-W2 / 2, -0.88, 0.16, 2.42); pane(0.88, W2 / 2, 0.16, 2.42); }
       else {
         pane(-W2 / 2, W2 / 2, o.y0, spring);
@@ -664,7 +679,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     add(at(c, b.depth / 2), hw, b.depth / 2, b.y - 0.2, b.y); add(at(c, b.depth - 0.03), hw, 0.03, b.y, b.y + 1.05); add(at(b.u0 + 0.03, b.depth / 2), 0.03, b.depth / 2, b.y, b.y + 1.05); add(at(b.u1 - 0.03, b.depth / 2), 0.03, b.depth / 2, b.y, b.y + 1.05);
   }
   void big;
-  const solid = { rooms, boxes: new Float32Array(boxes), things: new Float32Array(things) };
+  const solid = { rooms, boxes: new Float32Array(boxes), clear: new Float32Array(clear), things: new Float32Array(things) };
   return {
     s, outer: g.arrays(), inner: m.arrays(), glass: gl.arrays(), ...solid, tris: new Float32Array(tris), doors, spots, lamps: new Float32Array(lampXYZ), walk: walkOf(solid),
     climb: up ? [...W((up.x0 + up.mid) / 2, up.zA + 0.6), ...W((up.x0 + up.mid) / 2, up.zB - 0.5), ...W((up.mid + up.x1) / 2, up.zB - 0.5), ...W((up.mid + up.x1) / 2, up.zA + 0.6)] as NonNullable<BuiltStorey["climb"]> : null,

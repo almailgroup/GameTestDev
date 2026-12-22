@@ -14,7 +14,7 @@ import { leafMaterial } from "./material";
 
 /** what the doors need of the physics */
 export interface DoorPhysics {
-  addBox(size: { x: number; y: number; z: number }, pos: { x: number; y: number; z: number }, o?: { friction?: number; rotation?: { x: number; y: number; z: number; w: number } }): unknown;
+  addBox(size: { x: number; y: number; z: number }, pos: { x: number; y: number; z: number }, o?: { friction?: number; layer?: number; rotation?: { x: number; y: number; z: number; w: number } }): unknown;
   remove(body: never): void;
 }
 
@@ -81,7 +81,8 @@ export class Doors {
   private readonly s = new THREE.Vector3();
   private readonly p = new THREE.Vector3();
 
-  constructor(private readonly physics: DoorPhysics, private readonly draw = true) { this.group.name = "doors"; }
+  /** `glass`: the layer clear glass is on */
+  constructor(private readonly physics: DoorPhysics, private readonly draw = true, private readonly glass?: number) { this.group.name = "doors"; }
 
   private of(kind: LeafKind): { mesh: THREE.InstancedMesh; tint: THREE.InstancedBufferAttribute; free: number[]; used: number } {
     let k = this.meshes.get(kind);
@@ -136,7 +137,7 @@ export class Doors {
     if (d.body) return;
     // (its plane: an outside door stands back in its wall)
     const o = this.depth(d), h = d.h, x = d.x - d.nx * o, z = d.z - d.nz * o, yaw = Math.atan2(d.nx, d.nz);
-    d.body = this.physics.addBox({ x: d.w, y: h, z: 0.07 }, { x, y: d.y + h / 2, z }, { friction: 0.3, rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) } });
+    d.body = this.physics.addBox({ x: d.w, y: h, z: 0.07 }, { x, y: d.y + h / 2, z }, { friction: 0.3, ...(this.glass !== undefined && (d.leaf === "glass" || d.leaf === "slide") ? { layer: this.glass } : {}), rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) } });
   }
   private depth(d: Door): number { return d.leaf === "gate" ? 0 : d.outer ? (d.leaf === "slide" ? 0.21 : d.leaf === "glass" ? 0.23 : 0.24) : d.leaf === "lift" ? 0.03 : 0; }
 

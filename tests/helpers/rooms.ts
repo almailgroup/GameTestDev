@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { PhysicsWorld } from "../../src/engine/physics/PhysicsWorld";
+import { LAYER_GLASS, type PhysicsWorld } from "../../src/engine/physics/PhysicsWorld";
 import { CharacterBody } from "../../src/engine/physics/CharacterBody";
 import { StaticProbe } from "../../src/engine/vehicle/probe";
 import { decodeBuildings, type BuildingTile } from "../../src/world/real/blocks/decode";
@@ -57,7 +57,7 @@ export class WalkWorld {
       buildOpen: async (_i, _j, k, q) => { for (let n = 0; n < (q.shell ? 0 : o.slow ?? 0); n++) await new Promise(r => setTimeout(r, 0)); const pl = t.local[k]!.plan!, ox = t.i * TILE, oz = t.j * TILE; return { shell: q.shell ? buildShell(pl, ox, oz) : null, storeys: q.storeys.map(s => buildStorey(pl, s, ox, oz, q.lite, q.focus)).filter(b => !!b), ms: 0 }; },
       setOpen: (_i, _j, row, on) => { const id = self.drawn.homes[row * HOME.SIZE + HOME.index]! + 1; if (on) self.opened.add(id); else self.opened.delete(id); self.solids(x, z); return true; },
     };
-    this.rooms = new RealInteriors({ scene: null as never, world: w, physics: world as never, mobile: o.mobile ?? false, bare: true, max: 1, near: o.near ?? 12, far: 60, budget: 1e9 });
+    this.rooms = new RealInteriors({ scene: null as never, world: w, physics: world as never, mobile: o.mobile ?? false, bare: true, max: 1, near: o.near ?? 12, far: 60, budget: 1e9, glassLayer: LAYER_GLASS });
     this.solids(x, z);
     this.probe = new StaticProbe(world);
     const d = this.door();

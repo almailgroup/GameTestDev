@@ -6,7 +6,7 @@ import type { BuiltStorey } from "./build";
 
 type P2 = [number, number];
 
-/** a grid: its corner (world x, z), its squares each way and their size, m; and which of them are clear */
+/** a grid: its corner (world x, z), its squares each way and their size, m; and which of them are clear (0: not; else which of the floor's parts it's in, 1 … 255: there's a way between any two squares of a part) */
 export interface Walk { x0: number; z0: number; n: number; h: number; c: number; free: Uint8Array }
 
 /** half a person's width, and a bit; the grid's cells, m */
@@ -66,6 +66,19 @@ export class WalkGrid {
       }
     }
   }
+  /** the floor's parts numbered (what can't be got to from the door's then no question of looking for a way) */
+  part(): void {
+    const f = this.free, n = this.n, N = f.length, todo: number[] = [], NEW = 255;
+    for (let k = 0; k < N; k++) if (f[k]) f[k] = NEW;
+    let id = 0;
+    for (let s = 0; s < N; s++) {
+      if (f[s] !== NEW) continue;
+      // (more than there are numbers for: the last lot share one, and are looked for as they come)
+      if (++id >= NEW) return;
+      f[s] = id; todo.push(s);
+      while (todo.length) { const k = todo.pop()!; for (const q of [k - 1, k + 1, k - n, k + n]) if (f[q] === NEW) { f[q] = id; todo.push(q); } }
+    }
+  }
   private i(x: number): number { return Math.floor((x - this.x0) / this.c); }
   private j(z: number): number { return Math.floor((z - this.z0) / this.c); }
   private x(i: number): number { return this.x0 + (i + 0.5) * this.c; }
@@ -75,6 +88,8 @@ export class WalkGrid {
   private near(x: number, z: number, r: number): number {
     const i0 = this.i(x), j0 = this.j(z), m = Math.ceil(r / this.c);
     let best = -1, d = r;
+    // (on floor themselves: that square)
+    if (i0 >= 0 && j0 >= 0 && i0 < this.n && j0 < this.h && this.free[j0 * this.n + i0]) return j0 * this.n + i0;
     for (let j = Math.max(0, j0 - m); j <= Math.min(this.h - 1, j0 + m); j++) for (let i = Math.max(0, i0 - m); i <= Math.min(this.n - 1, i0 + m); i++) {
       if (!this.free[j * this.n + i]) continue;
       const l = Math.hypot(this.x(i) - x, this.z(j) - z);
@@ -83,10 +98,21 @@ export class WalkGrid {
     return best;
   }
 
+  /** which part of the floor (x, z) is on, or by (0: none): there's a way between any two places on the same one (no more than a look: `way` finds it) */
+  on(x: number, z: number): number {
+    const k = this.near(x, z, 0.7);
+    return k < 0 ? 0 : this.free[k]!;
+  }
+  /** is there floor at (x, z) with room to stand about on it, `r` m every way? */
+  roomy(x: number, z: number, r: number): boolean {
+    for (let k = 0; k < 9; k++) { const a = k * Math.PI / 4, e = k < 8 ? r : 0, px = x + Math.sin(a) * e, pz = z + Math.cos(a) * e; if (!this.has(px, pz) || !this.free[this.j(pz) * this.n + this.i(px)]) return false; }
+    return true;
+  }
+
   /** the way from a to b (where it starts, its corners, b's own nearest spot the last), or null */
   way(ax: number, az: number, bx: number, bz: number): P2[] | null {
     const n = this.n, a = this.near(ax, az, 0.7), b = this.near(bx, bz, 0.7);
-    if (a < 0 || b < 0) return null;
+    if (a < 0 || b < 0 || this.free[a] !== this.free[b]) return null;
     const h = this.h, free = this.free, N = n * h;
     if (FROM.length < N) { FROM = new Int32Array(N); QUEUE = new Int32Array(N); }
     const from = FROM.fill(-2, 0, N), q = QUEUE;
@@ -115,13 +141,13 @@ export class WalkGrid {
   }
   /** the way from a to b round somebody standing at (ox, oz), `r` m clear of their middle, or null */
   round(ax: number, az: number, bx: number, bz: number, ox: number, oz: number, r: number): P2[] | null {
-    const f = this.free, n = this.n, was: number[] = [];
+    const f = this.free, n = this.n, was: [number, number][] = [];
     for (let j = Math.max(0, this.j(oz - r)); j <= Math.min(this.h - 1, this.j(oz + r)); j++) for (let i = Math.max(0, this.i(ox - r)); i <= Math.min(n - 1, this.i(ox + r)); i++) {
       const k = j * n + i;
-      if (f[k] && Math.hypot(this.x(i) - ox, this.z(j) - oz) < r) { f[k] = 0; was.push(k); }
+      if (f[k] && Math.hypot(this.x(i) - ox, this.z(j) - oz) < r) { was.push([k, f[k]!]); f[k] = 0; }
     }
     const w = this.way(ax, az, bx, bz);
-    for (const k of was) f[k] = 1;
+    for (const [k, v] of was) f[k] = v;
     return w;
   }
   private has(x: number, z: number): boolean { const i = this.i(x), j = this.j(z); return i >= 0 && j >= 0 && i < this.n && j < this.h; }
@@ -135,7 +161,7 @@ export class WalkGrid {
 }
 
 /** a storey's grid */
-export function walkOf(b: Pick<BuiltStorey, "rooms" | "boxes" | "things">): Walk {
+export function walkOf(b: Pick<BuiltStorey, "rooms" | "boxes" | "clear" | "things">): Walk {
   const Y = b.rooms[0]?.y0 ?? 0, rooms = b.rooms.filter(r => r.kind !== "lift");
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const { ring: r } of rooms) for (let k = 0; k < r.length; k += 2) { x0 = Math.min(x0, r[k]!); x1 = Math.max(x1, r[k]!); z0 = Math.min(z0, r[k + 1]!); z1 = Math.max(z1, r[k + 1]!); }
@@ -145,6 +171,7 @@ export function walkOf(b: Pick<BuiltStorey, "rooms" | "boxes" | "things">): Walk
   const w: Walk = { x0: x0 - 2 * c, z0: z0 - 2 * c, n, h, c, free: new Uint8Array(n * h) }, g = new WalkGrid(w);
   // in a room, or in the thickness of a wall beside one (the walls themselves come out next: what's left is the doorways)
   for (const { ring } of rooms) g.fill(ring, 0.2);
-  for (const B of [b.boxes, b.things]) g.cut(B, Y + 0.3, Y + 1.8);
+  for (const B of [b.boxes, b.clear, b.things]) g.cut(B, Y + 0.3, Y + 1.8);
+  g.part();
   return w;
 }

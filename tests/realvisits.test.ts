@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { LAYER_PEOPLE, PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
+import type { RayProbe } from "../src/engine/player/Mantle";
 import { FootMap } from "../src/playground/crowd/footmap";
 import type { Visit } from "../src/playground/crowd/indoors";
 import type { Task } from "../src/playground/crowd/CityLife";
+import { StaticProbe } from "../src/engine/vehicle/probe";
 import { Visits } from "../src/world/real/interiors/visits";
 import { seeded, street } from "./helpers/puppets";
 import { planned, terrain, WalkWorld } from "./helpers/rooms";
@@ -54,6 +56,8 @@ describe("people in the buildings", () => {
         expect(seen.has(key), key).toBe(false);
         seen.add(key);
         const s = w.rooms.spotsNear(at[0]!, at[1]!, 0.75)[0];
+        // (nothing of its own in that shop: they stand about in it a while)
+        if (!s && name === "shops under flats") { expect(w.rooms.roomAt(at[0]!, w.plan.f0 + 0.1, at[1]!)?.kind).toBe("shop"); continue; }
         expect(s, "a spot there").toBeDefined();
         expect(kinds).toContain(s!.kind);
         expect(s!.room, "not in the back").not.toBe("stock");
@@ -89,7 +93,7 @@ describe("people in the buildings", () => {
       who.task = { kind: "door", at: place, door, until: 0 };
       L.inside(who, who.task);
       const v = (who.task as Task).visit;
-      if (sex === "female") expect(v, "a woman among the men").toBeUndefined();
+      if (sex === "female") { expect(v, "a woman on through the hall").toBeDefined(); expect(v!.gone, "out of sight").toBe(true); expect(v!.legs.some(l => l.stop), "not among the men").toBe(false); const e = v!.legs[v!.legs.length - 1]!; expect(w.rooms.roomAt(e.x, f0 + 0.1, e.z)?.kind).not.toBe("prayer"); }
       else { expect(v, "a man to the rows").toBeDefined(); expect(v!.legs.some(l => l.stop?.still)).toBe(true); }
     }
     w.dispose(); world.dispose();
@@ -157,13 +161,14 @@ const town = async (i: number, j: number, pick: (p: NonNullable<ReturnType<typeo
   const d = w.door(), me = new THREE.Vector3(d.x + d.nx * 9, f0, d.z + d.nz * 9);
   let s!: ReturnType<typeof street>;
   const visits = new Visits(w.rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => s.crowd.now);
+  const eyes = new StaticProbe(world, "sight"), ray = (q: () => StaticProbe): RayProbe => (from, dir, far) => { const l = q().cast(from, dir, far); return l === null ? null : { point: from.clone().addScaledVector(dir, l), normal: up, distance: l }; };
   const ground = (x: number, z: number, y: number, down: number) => { const g = probe!.groundY(x, y, z, down); return g === null ? null : { y: g, normal: up }; };
-  s = street(n, { foot, floor: (x, z) => terrain.heightAt(x, z), ground, indoors: visits, sense: (from, dir, far) => { const l = probe!.cast(from, dir, far); return l === null ? null : { point: from.clone().addScaledVector(dir, l), normal: up, distance: l }; } }, 3, me);
+  s = street(n, { foot, floor: (x, z) => terrain.heightAt(x, z), ground, indoors: visits, sense: ray(() => probe!), sight: ray(() => eyes) }, 3, me);
   s.crowd.ground = ground;
   s.life.add([], [{ kind: "enter", what, x: d.x + d.nx * 0.3, y: f0, z: d.z + d.nz * 0.3, heading: Math.atan2(-d.nx, -d.nz), r: 1, room: 30 }] as never, []);
   s.step(0.05, 17);
   const L = s.life as unknown as { places: Map<number, Place[]>; doorOf(p: Place): Door; goIn(w: Walker, p: Place, d: Door): void; inside(w: Walker, t: unknown): void; comeOut(w: Walker, t: unknown): boolean; onward(w: Walker, t: unknown): void; update: unknown };
-  const place = [...L.places.values()].flat().find(p => p.h.kind === "enter")!, door = L.doorOf(place), st = w.rooms.storeyOfDoor(w.rooms.doorsNear(d.x, d.z, 1)[0]!.id)!;
+  const place = [...L.places.values()].flat().find(p => p.h.kind === "enter")!, door = L.doorOf(place), st = w.rooms.storeyOfDoor(w.rooms.doorsNear(d.x, d.z, 1)[0]!.id)!, at0 = visits.enter(door.ix, door.iz, [door.fx, door.fz])!.at;
   /** you're there (feet at y), looking along `yaw` from behind your own eyes */
   const stand = (x: number, z: number, yaw = 0, y = f0) => { me.set(x, y, z); s.camera.position.set(x, y + 1.65, z); s.camera.rotation.set(0, yaw + Math.PI, 0); s.camera.updateMatrixWorld(true); w.body.teleport({ x, y: y + 0.03, z }); };
   /** time goes by, for the people and the doors; nobody new turns up */
@@ -178,7 +183,7 @@ const town = async (i: number, j: number, pick: (p: NonNullable<ReturnType<typeo
   };
   /** put somebody down inside the door, about what they came for */
   const enter = (who: Walker) => { s.crowd.place(who, door.ix, door.iz, 0, f0, "same"); who.party = 0; who.task = { kind: "door", at: place, door, until: 0 }; L.inside(who, who.task); };
-  return { world, w, s, L, visits, place, door, d, st, f0, stand, run, enter, me, people: s.crowd.people, end: () => { w.dispose(); world.dispose(); } };
+  return { world, w, s, L, visits, place, door, d, st, at: at0, f0, stand, run, enter, me, people: s.crowd.people, end: () => { w.dispose(); world.dispose(); } };
 };
 interface Place { h: { kind: string }; inside: number; let: number }
 interface Door { fx: number; fz: number; ix: number; iz: number; yaw: number }
@@ -263,12 +268,12 @@ describe("people in the buildings, with you there", () => {
     let met = 0;
     for (let k = 0; k < 6; k++) {
       // (face to face down the hall, along a row: each to where the other started)
-      const row = spots[Math.floor(k * spots.length / 6)]!, far = spots.filter(q => Math.hypot(q.x - row.x, q.z - row.z) > 5 && T.visits.clear({ at: T.st, legs: [] }, T.f0, row.x, row.z, q.x, q.z))[k * 3];
+      const row = spots[Math.floor(k * spots.length / 6)]!, far = spots.filter(q => Math.hypot(q.x - row.x, q.z - row.z) > 5 && T.visits.clear({ at: T.at }, T.f0, row.x, row.z, q.x, q.z))[k * 3];
       if (!far) continue;
       met++;
       for (const [who, from, to] of [[a, row, far], [b, far, row]] as const) {
         T.s.crowd.place(who, from.x, from.z, 0, T.f0, "same");
-        who.task = { kind: "door", at: T.place, door: T.door, until: 0, leg: 0, visit: { at: T.st, legs: [{ x: to.x, z: to.z }, { x: to.x, z: to.z, stop: { yaw: 0, secs: 60 } }] } };
+        who.task = { kind: "door", at: T.place, door: T.door, until: 0, leg: 0, visit: { at: T.at, legs: [{ x: to.x, z: to.z }, { x: to.x, z: to.z, stop: { yaw: 0, secs: 60 } }] } };
         T.L.onward(who, who.task);
       }
       let near = 9;
@@ -284,7 +289,7 @@ describe("people in the buildings, with you there", () => {
   it("goes on up the stairs and in at a flat's own door while you look, and comes out of one: nobody's gone, or there, before your eyes", async () => {
     const T = await town(4, 3, p => p.kind === "apartment" && !p.shops.length && !!p.core && p.levels > 2, "home", 1), who = T.people[0]!, p = who.c.root.position, c = T.st.climb!;
     // at the stairs' foot, beside the way, looking up at the half landing
-    const life = T.s.life as unknown as { before(x: number, y: number, z: number): boolean }, L = Math.hypot(c[0] - c[2], c[1] - c[3]), back = [(c[0] - c[2]) / L, (c[1] - c[3]) / L] as const, v: Visit = { at: T.st, legs: [] };
+    const life = T.s.life as unknown as { before(x: number, y: number, z: number): boolean }, L = Math.hypot(c[0] - c[2], c[1] - c[3]), back = [(c[0] - c[2]) / L, (c[1] - c[3]) / L] as const, v: Visit = { at: T.at, legs: [] };
     let bx = 0, bz = 0;
     look: for (const u of [1.6, 1.3, 1, 0.7, 0.4]) for (const q of [0.9, -0.9, 0.6, -0.6, 0.3, -0.3, 0]) {
       bx = c[0] + back[0] * u - back[1] * q; bz = c[1] + back[1] * u + back[0] * q;
@@ -342,7 +347,7 @@ describe("people in the buildings, with you there", () => {
     const T = await town(9, 6, p => p.kind === "baqala", "baqala", 1), who = T.people[0]!, p = who.c.root.position, spots = T.st.spots.filter(q => q.kind === "browse" && q.room !== "stock");
     let tried = 0;
     for (const q of spots.slice(0, 12)) for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]] as const) {
-      const v: Visit = { at: T.st, legs: [{ x: q.x, z: q.z }] };
+      const v: Visit = { at: T.at, legs: [{ x: q.x, z: q.z }] };
       if (!T.visits.clear(v, T.f0, q.x, q.z, q.x + dx, q.z + dz) || !T.visits.clear(v, T.f0, q.x, q.z, q.x, q.z)) continue;
       tried++;
       T.s.crowd.place(who, q.x, q.z, q.yaw, T.f0, "same");
@@ -375,5 +380,223 @@ describe("people in the buildings, with you there", () => {
       expect(way, kind).toBeLessThan(3);
       T.end();
     }
+  }, 60000);
+
+  /** the place's own people, sent in together, or by themselves */
+  type Town = Awaited<ReturnType<typeof town>>;
+  const life = (T: Town) => T.s.life as unknown as { parties: Map<number, { id: number; who: Walker[]; turnAt: number }>; before(x: number, y: number, z: number): boolean; hidden(x: number, z: number, y?: number): boolean };
+  /** you, inside, by the back of the room, looking at the door */
+  const within = (T: Town, off = 3.2) => { let at: [number, number] | null = null; for (const side of [1.4, -1.4, 0.9, -0.9, 0.5, -0.5]) for (const d of [off, off - 0.8, off - 1.4]) { const x = T.d.x - T.d.nx * d + T.d.nz * side, z = T.d.z - T.d.nz * d - T.d.nx * side; if (!at && T.visits.clear({ at: T.at }, T.f0, x, z, x, z)) at = [x, z]; } expect(at, "somewhere to stand").not.toBeNull(); T.stand(at![0], at![1], Math.atan2(T.door.ix - at![0], T.door.iz - at![1])); T.run(0.1); };
+
+  it("has two who come together both go about in there, and both leave by the door: nobody's gone before your eyes", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 2), [a, b] = T.people as [Walker, Walker], L = life(T);
+    within(T);
+    for (const [w, d] of [[a, 1.6], [b, 2.4]] as const) T.s.crowd.place(w, T.d.x + T.d.nx * d, T.d.z + T.d.nz * d, 0, terrain.heightAt(T.d.x + T.d.nx * d, T.d.z + T.d.nz * d), "same");
+    a.party = b.party = 99;
+    L.parties.set(99, { id: 99, who: [a, b], turnAt: 1e9 });
+    b.task = { kind: "with", stage: "by", until: 0 } satisfies Task;
+    T.L.goIn(a, T.place, T.door);
+    const stops = new Map<Walker, number>(), outs = new Set<Walker>();
+    const secs = T.run(150, () => {
+      for (const w of [a, b]) {
+        if (w.away) return true;
+        const q = w.c.root.position, t = w.task as Task | undefined, inn = (q.x - T.d.x) * -T.d.nx + (q.z - T.d.z) * -T.d.nz;
+        if (t?.visit && w.mode === "stand" && t.visit.legs.some(l => l.stop)) stops.set(w, (stops.get(w) ?? 0) + 1);
+        if (stops.has(w) && inn < -0.3) outs.add(w);
+      }
+      return outs.size === 2;
+    });
+    expect(!!a.away || !!b.away, "gone before your eyes").toBe(false);
+    expect(stops.size, "both at something").toBe(2);
+    expect(outs.size, `both out by the door, ${secs.toFixed(0)} s`).toBe(2);
+    expect(T.place.inside, "nobody counted in there still").toBe(0);
+    T.end();
+  }, 90000);
+
+  it("sends somebody there's no place for back out by the door while you look", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 1), who = T.people[0]!, p = who.c.root.position;
+    within(T);
+    T.visits.visit = () => null;
+    T.enter(who);
+    let out = false;
+    T.run(40, () => { if (who.away) return true; if ((p.x - T.d.x) * T.d.nx + (p.z - T.d.z) * T.d.nz > 0.5) out = true; return out; });
+    expect(who.away, "gone before your eyes").toBeFalsy();
+    expect(out, "out by the door").toBe(true);
+    expect(T.place.inside).toBe(0);
+    T.end();
+  }, 60000);
+
+  it("finds them a place to stand when everything's taken, an arm's length from anybody", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 1), at: [number, number][] = [], rnd = seeded(8), taken = (T.visits as unknown as { taken: Map<string, { x: number; y: number; z: number; until: number }> }).taken;
+    // (somebody at every shelf and every counter: till they've been sent there there's no more)
+    for (let k = 0; k < 200; k++) T.visits.visit(T.door.ix, T.door.iz, "baqala", rnd);
+    for (const [k, q] of taken) if (T.st.spots.every(s => Math.hypot(s.x - q.x, s.z - q.z) > 0.05)) taken.delete(k);
+    for (let k = 0; k < 6; k++) {
+      const v = T.visits.visit(T.door.ix, T.door.iz, "baqala", rnd);
+      if (!v) continue;
+      expect(clear(T.w, T.door.ix, T.door.iz, v), `visit ${k}`).toBeNull();
+      const l = v.legs.filter(q => q.stop);
+      expect(l.length).toBe(1);
+      at.push([l[0]!.x, l[0]!.z]);
+    }
+    expect(at.length, "stood about").toBeGreaterThan(0);
+    for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) expect(Math.hypot(at[i]![0] - at[j]![0], at[i]![1] - at[j]![1]), `${i}, ${j}`).toBeGreaterThan(0.55);
+    T.end();
+  }, 60000);
+
+  it("sees through a shop's clear glass, that nobody walks through", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 1), C = T.st.clear, eyes = new StaticProbe(T.world, "sight"), at = new THREE.Vector3(), dir = new THREE.Vector3();
+    expect(C.length, "clear panes of its own").toBeGreaterThan(6);
+    let through = 0;
+    for (let q = 0; q < C.length; q += 7) {
+      // (straight at the pane's middle, across the wall's thickness)
+      const thin = C[q + 3]! < C[q + 5]! ? [Math.cos(C[q + 6]!), -Math.sin(C[q + 6]!)] : [Math.sin(C[q + 6]!), Math.cos(C[q + 6]!)];
+      if (C[q + 4]! < 0.3) continue;
+      const off = Math.min(C[q + 3]!, C[q + 5]!) + 0.05;
+      dir.set(thin[0]!, 0, thin[1]!);
+      at.set(C[q]! - dir.x * off, C[q + 1]!, C[q + 2]! - dir.z * off);
+      expect(T.w.probe.cast(at, dir, off * 2), "solid to walk into").not.toBeNull();
+      if (eyes.cast(at, dir, off * 2) === null) through++;
+    }
+    expect(through, "seen through").toBeGreaterThan(0);
+    // and from the pavement: somebody just inside the window's seen, by the game's own reckoning
+    let seen = 0, looked = 0;
+    for (let q = 0; q < C.length; q += 7) {
+      if (C[q + 4]! < 0.3 || Math.max(C[q + 3]!, C[q + 5]!) < 0.4) continue;
+      const x = C[q]!, z = C[q + 2]!, X = x - T.d.nx * 0.9, Z = z - T.d.nz * 0.9;
+      T.stand(x + T.d.nx * 4, z + T.d.nz * 4, Math.atan2(-T.d.nx, -T.d.nz));
+      T.run(0.05);
+      looked++;
+      if (!life(T).hidden(X, Z, T.f0)) seen++;
+    }
+    expect(looked).toBeGreaterThan(0);
+    expect(seen).toBeGreaterThan(0);
+    T.end();
+  }, 60000);
+
+  it("keeps everybody's place while their building's let go and opened again: the same seat, theirs still, and they leave by the door", async () => {
+    const T = await town(9, 6, p => p.kind === "villa", "home", 1), who = T.people[0]!, p = who.c.root.position;
+    T.stand(T.d.x + T.d.nx * 9, T.d.z + T.d.nz * 9);
+    T.enter(who);
+    const v = (who.task as Task).visit!;
+    expect(v).toBeDefined();
+    T.run(60, () => who.mode === "stand" && (who.task as Task).leg! > 0 && !!v.legs[(who.task as Task).leg! - 1]?.stop);
+    who.until = T.s.crowd.now + 25;
+    const at = p.clone(), key = T.w.rooms.list[0]!.key, stop = v.legs.find(l => l.stop)!.stop!, seat = stop.seat ?? [p.x, p.z];
+    T.w.rooms.clear();
+    expect(T.visits.there(v), "let go").toBe(false);
+    await T.w.settle(16);
+    expect(T.w.rooms.list[0]!.key).toBe(key);
+    expect(T.w.rooms.storeyOfDoor(T.w.rooms.doorsNear(T.d.x, T.d.z, 1)[0]!.id), "another of the same").not.toBe(T.st);
+    expect(T.visits.there(v), "still the same inside").toBe(true);
+    // (nobody else is sent to it)
+    const rnd = seeded(12);
+    for (let k = 0; k < 40; k++) for (const l of T.visits.visit(T.door.ix, T.door.iz, "home", rnd)?.legs ?? []) if (l.stop) expect(Math.hypot((l.stop.seat ?? [l.x, l.z])[0]! - seat[0]!, (l.stop.seat ?? [l.x, l.z])[1]! - seat[1]!), "somebody in their seat").toBeGreaterThan(0.3);
+    within(T);
+    let out = false;
+    T.run(15, () => { expect(who.away ?? false).toBe(false); });
+    expect(Math.hypot(p.x - at.x, p.z - at.z), "where they were").toBeLessThan(0.3);
+    T.run(90, () => { if (who.away) return true; out = (p.x - T.d.x) * T.d.nx + (p.z - T.d.z) * T.d.nz > 0.3; return out; });
+    expect(out, "up, and out by the door").toBe(true);
+    T.end();
+  }, 90000);
+
+  it("opens the gate and the front door both where they're a step apart, and gets everybody in", async () => {
+    let close = 0;
+    const seen: number[] = [];
+    for (const [i, j, x, z] of [[5, 5, 5410, 5950], [5, 5, 5415, 5962], [5, 5, 5377, 5993]] as const) {
+      // (the villa whose gate that is, 1.15 m inside it)
+      const villas = planned(i, j).local.filter(l => l.plan?.enter && l.plan.kind === "villa"), far = villas.map(l => Math.hypot(l.plan!.frame.ox + i * 1000 - x, l.plan!.frame.oz + j * 1000 - z)), nth = far.indexOf(Math.min(...far));
+      const T = await town(i, j, p => p.kind === "villa", "home", 1, nth), who = T.people[0]!, p = who.c.root.position;
+      const g = T.w.rooms.doorsNear(x, z, 3).find(q => q.kind === "gate");
+      if (!g) { T.end(); continue; }
+      const h = T.w.rooms.doorsNear(g.x, g.z, 40).find(q => q.kind !== "gate")!, step = (g.x - g.nx * 1.15 - h.x) * h.nx + (g.z - g.nz * 1.15 - h.z) * h.nz;
+      seen.push(step);
+      if (step > 0.95) { T.end(); continue; }
+      close++;
+      const inn: [number, number] = [g.x - g.nx * 1.15, g.z - g.nz * 1.15], front: [number, number] = [g.x + g.nx * 0.95, g.z + g.nz * 0.95], leaf = (q: { x: number; z: number }) => [...T.w.rooms.doors.all].filter(e => Math.hypot(e.x - q.x, e.z - q.z) < 0.6);
+      T.stand(g.x + g.nx * 6, g.z + g.nz * 6, Math.atan2(-g.nx, -g.nz));
+      // (through both doorways, each seen open as they pass it)
+      T.s.crowd.place(who, front[0], front[1], 0, terrain.heightAt(front[0], front[1]), "same");
+      T.L.goIn(who, T.place, { fx: front[0], fz: front[1], ix: inn[0], iz: inn[1], yaw: Math.atan2(-g.nx, -g.nz) });
+      const was = p.clone(), shut: string[] = [];
+      let sat = false;
+      T.run(60, () => {
+        for (const q of [g, h]) { const a = (was.x - q.x) * q.nx + (was.z - q.z) * q.nz, b = (p.x - q.x) * q.nx + (p.z - q.z) * q.nz; if (a > 0 && b <= 0 && Math.max(0, ...leaf(q).map(e => e.at)) < 0.35) shut.push(q.kind); }
+        was.copy(p);
+        sat ||= who.mode === "stand" && T.w.rooms.roomAt(p.x, p.y + 0.1, p.z) !== null && !!(who.task as Task).visit;
+        return sat || !!who.away;
+      });
+      expect(shut, `through a shut door at ${x}, ${z}`).toEqual([]);
+      expect(sat, `in at ${x}, ${z}`).toBe(true);
+      T.end();
+    }
+    expect(close, `gates a step from the door (${seen.map(q => q.toFixed(2)).join()})`).toBeGreaterThan(0);
+  }, 120000);
+
+  it("gets out past you in the doorway after one wait, not waiting over and over, and you're hardly moved", async () => {
+    const H = 1 / 60;
+    for (const nth of [0, 1, 2, 3]) {
+      const T = await town(5, 6, p => p.kind === "villa", "home", 1, nth), who = T.people[0]!, p = who.c.root.position, B = T.w.body, C = T.s.crowd as unknown as { world: PhysicsWorld | null };
+      C.world = T.world;
+      who.body = T.world.addStandingCapsule(0.225, 1.75, p, { motion: "kinematic", layer: LAYER_PEOPLE });
+      T.stand(T.d.x + T.d.nx * 9, T.d.z + T.d.nz * 9);
+      T.enter(who);
+      const v = (who.task as Task).visit!;
+      for (const l of v.legs) if (l.stop) { l.stop.secs = 3; delete l.stop.seat; }
+      T.run(40, () => who.mode === "stand");
+      // (while they're about it, you come and stand in the door)
+      const x = T.d.x - T.d.nx * 0.15, z = T.d.z - T.d.nz * 0.15;
+      T.stand(x, z);
+      let most = 0, by = -1, waits = 0, was = 0;
+      const secs = T.run(90, () => {
+        for (let k = 0; k < 3; k++) { T.s.crowd.syncBodies(H); B.step(H, 0, 0); T.world.step(H); }
+        T.me.set(B.position.x, B.position.y, B.position.z);
+        most = Math.max(most, Math.hypot(T.me.x - x, T.me.z - z));
+        if (by < 0 && who.mode === "walk" && Math.hypot(p.x - T.d.x, p.z - T.d.z) < 1.6) by = T.s.crowd.now;
+        if ((who.gave ?? 0) < was - 2) waits++;
+        was = who.gave ?? 0;
+        return !!who.away || (p.x - T.d.x) * T.d.nx + (p.z - T.d.z) * T.d.nz > 0.9;
+      });
+      expect(secs, `villa ${nth}: out at all`).toBeLessThan(80);
+      expect(T.s.crowd.now - by, `villa ${nth}: held up by you, s`).toBeLessThan(16);
+      expect(waits, `villa ${nth}: waits`).toBeLessThan(2);
+      expect(most, `villa ${nth}: you were moved, m`).toBeLessThan(0.5);
+      C.world = null;
+      T.end();
+    }
+  }, 120000);
+
+  it("comes out over a raised floor with their feet on it, and lets whoever you keep in there go some other way", async () => {
+    // (a cafe a step up from the pavement)
+    const T = await town(4, 3, p => p.kind === "apartment" && p.shops.length > 3, "cafe", 1), who = T.people[0]!, p = who.c.root.position;
+    const from = T.visits.from.bind(T.visits), low = terrain.heightAt(T.door.fx, T.door.fz);
+    expect(T.f0 - low, "a step up").toBeGreaterThan(0.1);
+    T.visits.from = () => null;
+    // nobody looking: out at once, straight from the door
+    T.stand(T.d.x + T.d.nx * 9, T.d.z + T.d.nz * 9, Math.atan2(T.d.nx, T.d.nz));
+    T.run(0.1);
+    T.place.let = -99; T.place.inside = 1;
+    T.s.crowd.park(who);
+    who.task = { kind: "inside", at: T.place, door: T.door, until: 0, self: true };
+    expect(T.L.comeOut(who, who.task)).toBe(true);
+    let sunk = 0;
+    T.run(8, () => { const inn = (p.x - T.d.x) * -T.d.nx + (p.z - T.d.z) * -T.d.nz; if (inn > 0.15) sunk = Math.max(sunk, T.f0 - p.y); return inn < -0.5; });
+    expect(sunk, "under the floor, m").toBeLessThan(0.08);
+    // you stand and watch the door: they're due out, and can't be seen to turn up
+    T.visits.from = from;
+    const f = from(T.door.ix, T.door.iz, seeded(4));
+    T.visits.from = () => ({ x: T.door.ix, z: T.door.iz, y: T.f0, visit: f?.visit ?? { at: T.at, legs: [] } });
+    T.stand(T.d.x + T.d.nx * 3, T.d.z + T.d.nz * 3, Math.atan2(-T.d.nx, -T.d.nz));
+    T.run(0.1);
+    T.place.let = -99; T.place.inside = 1;
+    T.s.crowd.park(who);
+    who.task = { kind: "inside", at: T.place, door: T.door, until: 0, self: true };
+    expect(T.L.comeOut(who, who.task), "not before your eyes").toBe(false);
+    const secs = T.run(60, () => who.task === undefined || (who.task as Task).kind !== "inside");
+    expect(secs, "a while").toBeGreaterThan(15);
+    expect(secs, "not for as long as you stand there").toBeLessThan(30);
+    expect(T.place.inside).toBe(0);
+    T.end();
   }, 60000);
 });
