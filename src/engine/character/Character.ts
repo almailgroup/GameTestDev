@@ -4,11 +4,13 @@ import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
-import { buildFigure, drapeOf } from "./people/build";
+import { buildFigure, drapeOf, type Figure } from "./people/build";
 import { Cloak } from "./people/cloak";
 import { figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
+import { unpack, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
+import { quicken, sleep } from "./bones";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
 const LEG = ["calf_l", "calf_r", "foot_l", "foot_r"];
@@ -20,10 +22,17 @@ const LAMBDA = Math.LN2 / 0.07;
 const LEG_SHARE = 0.47;
 /** the kit's people: how far off each level of detail is used, m (on a screen seen at about 50°) */
 const LEVELS = [9, 26, Infinity];
-/** the net a robe hangs on, points round and down: the player's, and everyone else's; and how far off it still moves, m */
-const NET_FINE = [32, 19] as const, NET_PLAIN = [28, 16] as const, HANGS_TO = 18;
+/** and that they're made this many times as far off, before they're needed */
+const AHEAD = 1.4;
+/**
+ * The net a robe hangs on, points round and down: the player's; everyone else's, half as many; and a
+ * kameez's, short as it is (its squares as big, but as many round, or its front gathers up). And how far
+ * off a robe still moves, m.
+ */
+const NET_FINE = [32, 19] as const, NET_PLAIN = [20, 12] as const, NET_SHORT = [28, 9] as const, HANGS_TO = 18;
 /** everyone whose robe hangs now: how far off they are, and when they were last drawn, ms */
 const HUNG_NOW = new Set<{ far: number; drawn: number }>();
+const EXT = new THREE.Quaternion(), TURN = new THREE.Quaternion(), AXIS = new THREE.Vector3();
 /** building a person's mesh takes a few milliseconds: no more than one this often, ms */
 const BUILD_EVERY = 12;
 
@@ -61,11 +70,14 @@ export class Character {
     paint: PersonMaterial; key: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number;
     /** their robe's cloth, if they wear one (undefined: not made yet); how much it carries now; how far off they were last drawn, m */
     cloak: Cloak | null | undefined; hangs: number; far: number; drawn: number;
+    /** a finer mesh of theirs is being made (people/tailor.ts); the one they'll want next */
+    asked: boolean; next: number;
   } | null = null;
   /** time since the robe last moved, s */
   private owed = 0;
-  /** how many people besides the player may have a robe that moves by itself at once: each takes about 0.4 ms a frame */
-  static robes = 4;
+  /** how many people besides the player may have a robe that moves by itself at once, and how many fewer just now (frames run long) */
+  static robes = 8;
+  static robesOff = 0;
   /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
   finest: number | null = null;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
@@ -90,16 +102,16 @@ export class Character {
    * moving the way it was moving, slowing to a stop, and the new clip blends in over it. Nothing
    * snaps, nothing freezes, and the new clip is in charge at once (no crossfade of two clips).
    */
-  private inertia: { q: THREE.Quaternion[]; w: THREE.Vector3[]; p: THREE.Vector3; v: THREE.Vector3; t: number; dur: number } | null = null;
-  /** the bones the animation drives, and their last two poses as shown (for how fast they move) */
+  private readonly inertia = { on: false, q: new Float64Array(0), w: new Float64Array(0), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dur: 0 };
+  /** the bones the animation drives, and their last two poses as shown (for how fast they move): four numbers a bone */
   private animBones: THREE.Bone[] = [];
-  private shownQ: THREE.Quaternion[] = [];
-  private prevQ: THREE.Quaternion[] = [];
+  private shownQ: Float64Array = new Float64Array(0);
+  private prevQ: Float64Array = new Float64Array(0);
   private shownP = new THREE.Vector3();
   private prevP = new THREE.Vector3();
   private shownDt = 0;
   /** the pose as the mixer left it (the blend is undone before the mixer runs again) */
-  private pureQ: THREE.Quaternion[] = [];
+  private pureQ: Float64Array = new Float64Array(0);
   private rawP = new THREE.Vector3();
   private pureSet = false;
   /** the two clips blended by speed (walk and run), while that's what's playing */
@@ -173,14 +185,18 @@ export class Character {
     this.showLevel(me.level);
   }
 
+  /** how many points the net of their robe has, if this is one (none at the far level: it never hangs there) */
+  private netFor(f: Figure, level: number): readonly [number, number] | null {
+    if (level >= this.assets.people!.kit.levels - 1) return null;
+    return this.finest === 0 ? NET_FINE : f.parts.some(n => n.startsWith("kameez")) ? NET_SHORT : NET_PLAIN;
+  }
+
   private showLevel(level: number): void {
     const me = this.person!;
     if (!me.shapes[level]) {
-      const kit = this.assets.people!.kit, f = figureOf(this.params, wearOf(this.params));
-      // (the far one never hangs)
-      const net = level < kit.levels - 1;
+      const kit = this.assets.people!.kit, f = figureOf(this.params, wearOf(this.params)), net = this.netFor(f, level);
       if (net && me.cloak === undefined) {
-        const [cols, rows] = this.finest === 0 ? NET_FINE : NET_PLAIN, drape = drapeOf(kit, f, cols, rows);
+        const drape = drapeOf(kit, f, net[0], net[1]);
         me.cloak = drape && new Cloak(drape, this.finest !== 0);
       }
       // (the player's robe always hangs, clear of whole legs)
@@ -190,10 +206,39 @@ export class Character {
     this.meshes[0]!.geometry = me.shapes[level]!;
   }
 
+  /** Have this level of detail made for them, for when it's needed. */
+  private ask(level: number, tailor: Tailor): void {
+    const me = this.person!, key = me.key;
+    if (me.asked || !tailor.free) return;
+    const f = figureOf(this.params, wearOf(this.params));
+    me.asked = true;
+    tailor.make({ figure: f, level, net: me.cloak === null ? null : this.netFor(f, level), drape: me.cloak?.drape ?? null }, sewn => {
+      me.asked = false;
+      // (they've changed since, or gone)
+      if (!sewn || me !== this.person || me.key !== key) return;
+      const { shape, drape } = unpack(sewn);
+      if (level < me.shapes.length - 1) me.cloak ??= drape && new Cloak(drape, true);
+      me.shapes[level]?.dispose();
+      me.shapes[level] = shape;
+      if (me.level === level) this.showLevel(level);
+    });
+  }
+
   /** the level of detail they're seen at (one step at a time, and one person at a time) */
   private keepLevel(): void {
     const me = this.person;
-    if (!me || me.want === me.level) return;
+    if (!me) return;
+    const tailor = this.finest === 0 ? null : this.assets.people!.tailor;
+    if (tailor && !tailor.lost) {
+      if (!me.shapes[me.want]) this.ask(me.want, tailor);
+      else if (!me.shapes[me.next]) this.ask(me.next, tailor);
+      // (till it's here, the finest they have that's no finer than that)
+      let level = me.want;
+      while (!me.shapes[level]) level++;
+      if (level !== me.level) this.showLevel(level);
+      return;
+    }
+    if (me.want === me.level) return;
     if (!me.shapes[me.want]) {
       const now = performance.now();
       if (now - Character.builtAt < BUILD_EVERY) return;
@@ -241,7 +286,7 @@ export class Character {
     const kit = sex === "m" || sex === "f" ? this.assets.people!.kit : null;
     if (kit) {
       this.material = null;
-      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0 };
+      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1 };
     } else this.material = this.materialFor(sex);
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
@@ -259,14 +304,20 @@ export class Character {
         this.rest.set(o.name, o.position.clone());
       }
     });
+    quicken(this.model);
+    this.rests = false;
     this.body.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
+    this.sized = [LEG, ARM, SHOULDER].flatMap(of => of.flatMap(n => { const b = this.bones.get(n); return b ? [[b, this.rest.get(n)!, of] as const] : []; }));
     this.animBones = [...this.bones.values()];
-    this.shownQ = this.animBones.map(b => b.quaternion.clone());
-    this.prevQ = this.animBones.map(b => b.quaternion.clone());
-    this.pureQ = this.animBones.map(b => b.quaternion.clone());
+    const n = this.animBones.length;
+    this.shownQ = this.turnsNow(new Float64Array(n * 4));
+    this.prevQ = this.shownQ.slice();
+    this.pureQ = this.shownQ.slice();
     this.shownDt = 0;
-    this.inertia = null;
+    this.inertia.on = false;
+    this.inertia.q = new Float64Array(n * 4);
+    this.inertia.w = new Float64Array(n * 4);
     this.pureSet = false;
     this.sexBuilt = sex;
     this.speeds.clear();
@@ -287,11 +338,15 @@ export class Character {
     const d = Math.hypot(e[12]! - c[12]!, e[13]! + 1 - c[13]!, e[14]! - c[14]!) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / 0.466;
     me.far = d;
     // (the phones' file starts at the middle one)
-    const skip = LEVELS.length - me.shapes.length;
+    const skip = LEVELS.length - me.shapes.length, finest = Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1);
     let want = 0;
     // a level lets go a little later than it takes hold, so nobody flickers between two
     while (want < me.shapes.length - 1 && d > LEVELS[want + skip]! * (me.level <= want ? 1.12 : 1)) want++;
-    me.want = Math.max(want, Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1));
+    me.want = Math.max(want, finest);
+    // (coming nearer: what they'll be drawn in then)
+    let next = 0;
+    while (next < me.shapes.length - 1 && d > LEVELS[next + skip]! * AHEAD) next++;
+    me.next = Math.max(next, finest);
   };
 
   /**
@@ -312,7 +367,7 @@ export class Character {
         let nearer = 0;
         const far = me.hangs ? me.far - 1.5 : me.far;
         for (const o of HUNG_NOW) if (now - o.drawn > 250) HUNG_NOW.delete(o); else if (o !== me && o.far < far) nearer++;
-        on = far < HANGS_TO && nearer < Character.robes;
+        on = far < HANGS_TO && nearer < Character.robes - Character.robesOff;
       }
       me.drawn = now;
       if (on && this.finest !== 0) HUNG_NOW.add(me); else HUNG_NOW.delete(me);
@@ -334,17 +389,12 @@ export class Character {
     this.person = null;
   }
 
+  /** the bones whose length is this person's own: each, how it is at rest, and which limb's */
+  private sized: (readonly [THREE.Bone, THREE.Vector3, string[]])[] = [];
+
   /** Put the proportion bones back at their lengths (animations may have moved them). */
   private proportions(): void {
-    const set = (names: string[], k: number) => {
-      for (const n of names) {
-        const b = this.bones.get(n), r = this.rest.get(n);
-        if (b && r) b.position.copy(r).multiplyScalar(k);
-      }
-    };
-    set(LEG, this.legK);
-    set(ARM, this.armK);
-    set(SHOULDER, this.shoulderK);
+    for (const [b, r, of] of this.sized) b.position.copy(r).multiplyScalar(of === LEG ? this.legK : of === ARM ? this.armK : this.shoulderK);
   }
 
   /**
@@ -702,9 +752,12 @@ export class Character {
       this.shown = shown;
       this.model.visible = shown;
     }
+    if (shown) this.wake();
     return shown;
   }
   private shown = true;
+  /** could the camera see them when it was last asked? */
+  get inView(): boolean { return this.shown; }
   private static readonly cullSphere = new THREE.Sphere();
 
   bone(name: string): THREE.Bone | undefined {
@@ -761,38 +814,77 @@ export class Character {
     if (this.current) this.current.timeScale = v;
   }
 
+  /** how each of the animated bones is turned now, four numbers each */
+  private turnsNow(out: Float64Array): Float64Array {
+    const bones = this.animBones;
+    for (let i = 0, o = 0; i < bones.length; i++, o += 4) {
+      const q = bones[i]!.quaternion;
+      out[o] = q.x; out[o + 1] = q.y; out[o + 2] = q.z; out[o + 3] = q.w;
+    }
+    return out;
+  }
+
   /** Start a transition: from the pose as shown, moving as it moves, into whatever plays next. */
   transition(dur: number): void {
-    if (!this.animBones.length) return;
-    const dt = this.shownDt;
-    const w = this.animBones.map((_, i) => {
-      if (dt <= 0) return new THREE.Vector3();
-      // angular velocity (local), from the last two poses shown
-      const d = this.shownQ[i]!.clone().multiply(this.prevQ[i]!.clone().invert());
-      if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
-      const sinH = Math.hypot(d.x, d.y, d.z);
-      if (sinH < 1e-6) return new THREE.Vector3();
-      const ang = 2 * Math.atan2(sinH, d.w);
-      return new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(Math.min(ang / dt, 25) / sinH);
-    });
-    const v = dt > 0 ? this.shownP.clone().sub(this.prevP).divideScalar(dt) : new THREE.Vector3();
-    if (v.length() > 6) v.setLength(6);
-    this.inertia = { q: this.shownQ.map(q => q.clone()), w, p: this.shownP.clone(), v, t: 0, dur: Math.max(0.02, dur) };
+    const tr = this.inertia, dt = this.shownDt, a = this.shownQ, b = this.prevQ, w = tr.w;
+    if (!a.length) return;
+    // how each bone turns (its own axis, and how fast), from the last two poses shown
+    for (let o = 0; o < a.length; o += 4) {
+      w[o + 3] = 0;
+      if (dt <= 0) continue;
+      const ax = a[o]!, ay = a[o + 1]!, az = a[o + 2]!, aw = a[o + 3]!, bx = -b[o]!, by = -b[o + 1]!, bz = -b[o + 2]!, bw = b[o + 3]!;
+      const k = aw * bw - ax * bx - ay * by - az * bz < 0 ? -1 : 1;
+      const x = k * (ax * bw + aw * bx + ay * bz - az * by), y = k * (ay * bw + aw * by + az * bx - ax * bz), z = k * (az * bw + aw * bz + ax * by - ay * bx);
+      const sinH = Math.sqrt(x * x + y * y + z * z);
+      if (sinH < 1e-6) continue;
+      w[o] = x / sinH; w[o + 1] = y / sinH; w[o + 2] = z / sinH;
+      w[o + 3] = Math.min((2 * Math.atan2(sinH, k * (aw * bw - ax * bx - ay * by - az * bz))) / dt, 25);
+    }
+    tr.q.set(a);
+    tr.p.copy(this.shownP);
+    if (dt > 0) tr.v.copy(this.shownP).sub(this.prevP).divideScalar(dt).clampLength(0, 6); else tr.v.set(0, 0, 0);
+    tr.t = 0;
+    tr.dur = Math.max(0.02, dur);
+    tr.on = true;
   }
 
   /** true while a transition is blending */
   get transitioning(): boolean {
-    return this.inertia !== null;
+    return this.inertia.on;
+  }
+
+  /**
+   * Out of sight, and near nobody who could touch them: the time's counted, but they aren't posed, till
+   * somebody sees them (`cullTo`) or this is false again.
+   */
+  get resting(): boolean { return this.rests; }
+  set resting(on: boolean) {
+    if (on === this.rests) return;
+    this.rests = on;
+    sleep(this.model, on);
+  }
+  private rests = false;
+  /** the time gone by while resting, s */
+  private late = 0;
+  /** Be posed as they'd be by now, if they've been resting. */
+  wake(): void {
+    if (!this.rests) return;
+    this.resting = false;
+    this.update(0);
   }
 
   update(dt: number): void {
     this.owed += dt;
+    if (this.rests) { this.late += dt; return; }
+    dt += this.late;
+    this.late = 0;
     if (this.person) this.keepLevel();
     // the transition's blend comes off first: the mixer only writes values that changed
     // (and anything else drawn over the pose since: start from what the mixer last wrote)
-    const pelvis = this.bones.get("pelvis");
+    const pelvis = this.bones.get("pelvis"), bones = this.animBones;
     if (this.pureSet) {
-      for (let i = 0; i < this.animBones.length; i++) this.animBones[i]!.quaternion.copy(this.pureQ[i]!);
+      const q = this.pureQ;
+      for (let i = 0, o = 0; i < bones.length; i++, o += 4) bones[i]!.quaternion.set(q[o]!, q[o + 1]!, q[o + 2]!, q[o + 3]!);
       pelvis?.position.copy(this.rawP);
     }
     if (this.pacedSpeed !== null && this.current && !this.blendPair) {
@@ -813,61 +905,48 @@ export class Character {
       // longer legs stand the hips higher
       pelvis.position.multiplyScalar(this.legK);
     }
-    for (let i = 0; i < this.animBones.length; i++) this.pureQ[i]!.copy(this.animBones[i]!.quaternion);
+    this.turnsNow(this.pureQ);
     this.pureSet = true;
     const r = this.recovering;
     if (r) {
       r.t += dt;
       const k = Math.min(1, r.t / r.dur);
       const e = k * k * (3 - 2 * k);
-      const tq = new THREE.Quaternion(), tp = new THREE.Vector3();
       for (const [b, f] of r.from) {
-        tq.copy(b.quaternion);
-        b.quaternion.slerpQuaternions(f.q, tq, e);
-        tp.copy(b.position);
-        b.position.lerpVectors(f.p, tp, e);
+        b.quaternion.copy(TURN.slerpQuaternions(f.q, b.quaternion, e));
+        b.position.lerpVectors(f.p, b.position, e);
       }
       if (k >= 1) this.recovering = null;
     }
     const tr = this.inertia;
-    if (tr) {
+    if (tr.on) {
       tr.t += dt;
       const x = Math.min(1, tr.t / tr.dur);
       // the new clip comes in smoothly (zero speed and acceleration of the blend at both ends)
       const e = x * x * x * (x * (x * 6 - 15) + 10);
       // the old pose's motion, slowing to a stop (half-life HALF): how far it has turned by now
       const tau = (1 - Math.exp(-LAMBDA * tr.t)) / LAMBDA;
-      const ext = new THREE.Quaternion(), turn = new THREE.Quaternion(), axis = new THREE.Vector3();
-      for (let i = 0; i < this.animBones.length; i++) {
-        const b = this.animBones[i]!, w = tr.w[i]!;
-        const sp = w.length();
-        if (sp > 1e-6) {
-          axis.copy(w).divideScalar(sp);
-          turn.setFromAxisAngle(axis, sp * tau);
-          ext.multiplyQuaternions(turn, tr.q[i]!);
-        } else ext.copy(tr.q[i]!);
-        b.quaternion.slerpQuaternions(ext, b.quaternion.clone(), e);
+      const w = tr.w, q = tr.q;
+      for (let i = 0, o = 0; i < bones.length; i++, o += 4) {
+        const sp = w[o + 3]!;
+        EXT.set(q[o]!, q[o + 1]!, q[o + 2]!, q[o + 3]!);
+        if (sp > 1e-6) EXT.premultiply(TURN.setFromAxisAngle(AXIS.set(w[o]!, w[o + 1]!, w[o + 2]!), sp * tau));
+        const b = bones[i]!.quaternion;
+        b.copy(EXT.slerp(b, e));
       }
-      if (pelvis) {
-        const from = tr.p.clone().addScaledVector(tr.v, tau);
-        pelvis.position.lerpVectors(from, pelvis.position.clone(), e);
-      }
-      if (x >= 1) this.inertia = null;
+      if (pelvis) pelvis.position.copy(AXIS.copy(tr.p).addScaledVector(tr.v, tau).lerp(pelvis.position, e));
+      if (x >= 1) tr.on = false;
     }
     // the pose as shown, for the next transition's start
     if (dt > 0) {
-      for (let i = 0; i < this.animBones.length; i++) {
-        this.prevQ[i]!.copy(this.shownQ[i]!);
-        this.shownQ[i]!.copy(this.animBones[i]!.quaternion);
-      }
+      const was = this.prevQ;
+      this.prevQ = this.shownQ;
+      this.shownQ = this.turnsNow(was);
       if (pelvis) { this.prevP.copy(this.shownP); this.shownP.copy(pelvis.position); }
       this.shownDt = dt;
     } else if (this.shownDt === 0) {
       // (a body just made: standing still in the pose it's put in, not on its way there with its arms out)
-      for (let i = 0; i < this.animBones.length; i++) {
-        this.shownQ[i]!.copy(this.animBones[i]!.quaternion);
-        this.prevQ[i]!.copy(this.shownQ[i]!);
-      }
+      this.prevQ.set(this.turnsNow(this.shownQ));
       if (pelvis) { this.shownP.copy(pelvis.position); this.prevP.copy(this.shownP); }
     }
   }

@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
+import { face } from "./FootIK";
 
 const AXIS = new THREE.Vector3(), R = new THREE.Quaternion();
-const PARENT = new THREE.Quaternion(), WORLD = new THREE.Quaternion(), PW = new THREE.Quaternion();
-const THIGHS = [new THREE.Quaternion(), new THREE.Quaternion()];
+const WORLD = new THREE.Quaternion(), THIGHS = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
 
 /**
  * Lean forward (+) or back from the hips, by `angle` radians about the body's own side: the pelvis
@@ -15,22 +16,16 @@ export function tiltHips(c: Character, angle: number): void {
   if (Math.abs(angle) < 1e-4) return;
   const pelvis = c.bone("pelvis"), tl = c.bone("thigh_l"), tr = c.bone("thigh_r");
   if (!pelvis?.parent || !tl || !tr) return;
-  c.root.updateMatrixWorld(true);
+  // (only the hips and the thighs are worked out here: what hangs from them is, once, when it's needed)
+  pelvis.updateWorldMatrix(true, false);
+  put(tl); put(tr);
   AXIS.set(1, 0, 0).applyQuaternion(c.root.quaternion);
   R.setFromAxisAngle(AXIS, angle);
-  tl.getWorldQuaternion(THIGHS[0]!);
-  tr.getWorldQuaternion(THIGHS[1]!);
-  pelvis.parent.getWorldQuaternion(PARENT);
-  pelvis.getWorldQuaternion(WORLD);
-  // the pelvis's new world turn, back into its parent's frame
-  pelvis.quaternion.copy(PARENT.invert().multiply(R.multiply(WORLD)));
-  pelvis.updateMatrixWorld(true);
-  pelvis.getWorldQuaternion(PW).invert();
-  [tl, tr].forEach((t, i) => {
-    const tp = t.parent === pelvis ? PW.clone() : t.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
-    t.quaternion.copy(tp.multiply(THIGHS[i]!));
-    t.updateMatrixWorld(true);
-  });
+  turned(tl, THIGHS[0]);
+  turned(tr, THIGHS[1]);
+  face(pelvis, R.multiply(turned(pelvis, WORLD)));
+  face(tl, THIGHS[0]);
+  face(tr, THIGHS[1]);
 }
 
 /** how far back (radians) a walk is straightened: the sample's walk stoops forward about 10°, a person walking about 4° */

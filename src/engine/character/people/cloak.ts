@@ -70,6 +70,11 @@ export class Drape {
   readonly rods: Float32Array;
   readonly rodBones: Int16Array;
   readonly pelvis: number;
+  /** the bones it follows, and which of those each point, each rod's end and the hips go with */
+  readonly used: number[];
+  readonly slot: Uint8Array;
+  readonly rodSlots: Uint8Array;
+  readonly pelvisSlot: number;
 
   constructor(kit: PeopleKit, sex: Sexed, readonly cols: number, readonly rows: number, cloth: Points, legs: readonly Points[]) {
     const names = kit.header.bones, at = kit.header.skeletons[sex].p, n = this.n = cols * rows;
@@ -188,6 +193,10 @@ export class Drape {
       }
       this.gap[i] = GAP + (Math.max(-0.04, room - 0.002) - GAP) * smooth(hip - 0.2, hip - 0.05, y);
     }
+    this.used = [...new Set([this.pelvis, ...this.rodBones, ...this.bone.filter((_, k) => this.wgt[k]! > 0)])];
+    this.slot = this.bone.map((b, k) => (this.wgt[k]! > 0 ? this.used.indexOf(b) : 0));
+    this.rodSlots = Uint8Array.from(this.rodBones, b => this.used.indexOf(b));
+    this.pelvisSlot = this.used.indexOf(this.pelvis);
   }
 
   thickAt(s: number, t: number): number {
@@ -287,8 +296,28 @@ const STRIDE = 1.55;
 const G = 9.81, AIR_FRONT = 0.3, AIR_LEE = 0.1, WEIGHT = 0.17;
 /** how strongly it keeps from crumpling, round and down, a step */
 const STIFF_ROUND = 0.12, STIFF_DOWN = 0.1;
-/** a step of the simulation at most, s */
-const STEP = 1 / 240;
+/** how much further round a robe goes when it's pulled hard, before it pulls back as hard (a sprint's strides are longer than a robe is wide) */
+const GIVE = 1.3;
+/**
+ * The cloth moves at most this often, s: on a screen that shows more frames than that, those between are
+ * drawn part of the way from how it lay to how it lies (and off the legs as they are by then).
+ */
+const BEAT = 0.0099;
+/** a small step of the simulation, s, and how many at most a move is made in: the player's robe, and anybody else's */
+const STEP_FINE = 1 / 240, STEP_QUICK = 1 / 120, MOST_FINE = 3, MOST_QUICK = 2;
+/** legs that move no further than this from one move to the next do with the quick steps, m: walking, standing, at the wheel */
+const EASY = 0.07;
+/** the small steps it settles in when it starts (somebody in the street is still bending with their legs then, for the most part) */
+const SETTLE_FINE = 40, SETTLE_QUICK = 8;
+
+/** which parts of the legs may push a row: near the hem all of them, up to over the knees the thighs and shins, and the thighs all the way up (a heel flings the hem as high as that) */
+const LOW = [0, 1, 2, 3, 4, 5, 6, 7], KNEES = [0, 1, 4, 5], HIGH = [0, 4];
+/** what's worked out once for a part of a leg before going through the points: its joint, its way, one over its length squared, where it ends, and as thick as it gets */
+const ROD_NOW = 9, RODS = new Float64Array(LEGS.length * ROD_NOW);
+/** and for each column, which way is out from a leg there and which along the ring (a foot goes by its shin) */
+let WAYS = new Float64Array(4 * 32 * 6);
+/** a point's threads, one after another: how long they are to the points up, up and on, on and up, on, two on, two up; how far it may be from the hips; and how much wider a leg counts for it */
+const THREADS = 8;
 
 /** One robe moving. */
 export class Cloak {
@@ -297,35 +326,45 @@ export class Cloak {
   /** the net as the shader reads it: places, then the ways it faces; a column more than it has, so that it goes round */
   readonly picture: THREE.DataTexture;
   private readonly out: Float32Array;
-  /** the net now, a step ago, and how fast it moves; all measured from where the person stands */
-  readonly p: Float32Array;
-  private readonly q: Float32Array;
-  private readonly v: Float32Array;
-  private readonly face: Float32Array;
-  /** where the robe would be if it bent with the bones: now and at the last frame */
-  private readonly aim: Float32Array;
-  private readonly aimWas: Float32Array;
-  /** the legs' joints, and each row's middle, left and front: the same */
-  private readonly legs = new Float32Array(LEGS.length * 6);
-  private readonly legsWas = new Float32Array(LEGS.length * 6);
-  private readonly legsNow = new Float32Array(LEGS.length * 6);
-  private readonly ways = new Float32Array(LEGS.length * 6);
-  private readonly rowsAt: Float32Array;
-  private readonly rowsWas: Float32Array;
-  private readonly rowsNow: Float32Array;
+  /** the net now, a small step ago, how fast it moves, and how it was a move ago; all measured from where the person stands (then) */
+  readonly p: Float64Array;
+  private readonly q: Float64Array;
+  private readonly v: Float64Array;
+  private readonly was: Float64Array;
+  /** the net as it's drawn, and the ways that faces */
+  private readonly drawn: Float64Array;
+  private readonly face: Float64Array;
+  /** where the robe would be if it bent with the bones: now, and at the last move (only as many rows as are asked for) */
+  private readonly aim: Float64Array;
+  private readonly aimWas: Float64Array;
+  private aimed = 0;
+  /** the legs' joints, and each row's middle, left and front: the same, and in between */
+  private readonly legs = new Float64Array(LEGS.length * 6);
+  private readonly legsWas = new Float64Array(LEGS.length * 6);
+  private readonly legsNow = new Float64Array(LEGS.length * 6);
+  private readonly rowsAt: Float64Array;
+  private readonly rowsWas: Float64Array;
+  private readonly rowsNow: Float64Array;
+  /** the threads' lengths on somebody of this size */
+  private readonly threads: Float64Array;
+  private sized = 0;
   private readonly stood = new THREE.Vector3();
   private readonly speed = new THREE.Vector3();
   private started = false;
   private seat = 0;
   private clock = 0;
   private turn = false;
+  /** time gone by since the last move, how long that move was, and how far into it the drawing is, s */
+  private owed = 0;
+  private beat = 1;
+  private shown = 1;
 
   /** `quick`: half as many steps, for people in the street */
   constructor(readonly drape: Drape, private readonly quick = false) {
-    const n = drape.n * 3;
-    this.p = new Float32Array(n); this.q = new Float32Array(n); this.v = new Float32Array(n); this.face = new Float32Array(n);
-    this.aim = new Float32Array(n); this.aimWas = new Float32Array(n);
-    this.rowsAt = new Float32Array(drape.rows * 9); this.rowsWas = new Float32Array(drape.rows * 9); this.rowsNow = new Float32Array(drape.rows * 9);
+    const n = drape.n * 3, all = () => new Float64Array(n), rows = () => new Float64Array(drape.rows * 9);
+    this.p = all(); this.q = all(); this.v = all(); this.was = all(); this.drawn = all(); this.face = all(); this.aim = all(); this.aimWas = all();
+    this.rowsAt = rows(); this.rowsWas = rows(); this.rowsNow = rows();
+    this.threads = new Float64Array(drape.n * THREADS);
     const w = drape.cols + 1;
     this.out = new Float32Array(w * drape.rows * 2 * 4);
     this.picture = new THREE.DataTexture(this.out, w, drape.rows * 2, THREE.RGBAFormat, THREE.FloatType);
@@ -345,260 +384,356 @@ export class Cloak {
    * the picture's numbers are measured from); `stand`: where the person is; `size`: how big they are.
    */
   step(mesh: THREE.SkinnedMesh, stand: THREE.Matrix4, size: number, dt: number): void {
-    const sk = mesh.skeleton, S = stand.elements, sx = S[12]!, sy = S[13]!, sz = S[14]!;
-    const mx = sx - this.stood.x, my = sy - this.stood.y, mz = sz - this.stood.z, moved = Math.hypot(mx, my, mz);
-    if (moved > 2.5 || dt > 0.4) this.started = false;
-    this.stood.set(sx, sy, sz);
-    if (this.started) { this.aimWas.set(this.aim); this.legsWas.set(this.legs); this.rowsWas.set(this.rowsAt); }
-    this.pose(sk, sx, sy, sz);
+    const S = stand.elements, sx = S[12]!, sy = S[13]!, sz = S[14]!;
+    const mx = sx - this.stood.x, my = sy - this.stood.y, mz = sz - this.stood.z, gone = this.owed += dt;
+    if (Math.sqrt(mx * mx + my * my + mz * mz) > 2.5 || gone > 0.4) this.started = false;
+    if (this.sized !== size) this.measure(size);
+    const p = this.p;
     if (!this.started) {
+      this.pose(mesh.skeleton, sx, sy, sz, true);
       this.started = true;
-      this.p.set(this.aim);
+      p.set(this.aim);
       this.v.fill(0);
       this.speed.set(0, 0, 0);
-      this.aimWas.set(this.aim); this.legsWas.set(this.legs); this.rowsWas.set(this.rowsAt);
-      facesOf(this.p, this.drape.cols, this.drape.rows, this.face);
-      for (let i = 0; i < 40; i++) this.go(1 / 120, 1, size);
+      this.keep(sx, sy, sz);
+      this.lay(p, mesh.matrixWorld, sx, sy, sz);
+      for (let i = this.quick ? SETTLE_QUICK : SETTLE_FINE; i > 0; i--) this.go(1 / 120, 1, size);
       this.v.fill(0);
-    } else if (dt > 0) {
-      const t = Math.min(dt, 0.1), steps = Math.max(1, Math.ceil(t / (this.quick ? STEP * 2 : STEP) - 0.01)), h = t / steps;
-      // the ground they cover: the net stays where it is in the world, unless they're carried (a car, a boat, a lift)
-      const ux = mx / dt, uy = my / dt, uz = mz / dt, fast = Math.hypot(ux, uy, uz), with_ = smooth(7, 10, fast);
-      const cx = ux * with_, cy = uy * with_, cz = uz * with_, sp = this.speed;
-      const p = this.p, v = this.v, gx = cx - sp.x, gy = cy - sp.y, gz = cz - sp.z;
-      sp.set(cx, cy, cz);
-      for (let i = 0; i < p.length; i += 3) {
-        p[i]! -= mx - cx * dt; p[i + 1]! -= my - cy * dt; p[i + 2]! -= mz - cz * dt;
-        v[i]! -= gx; v[i + 1]! -= gy; v[i + 2]! -= gz;
+      this.was.set(p);
+      this.beat = this.shown = 1;
+    } else {
+      this.pose(mesh.skeleton, sx, sy, sz, false);
+      if (gone > BEAT) {
+        this.was.set(p);
+        // the ground they cover: the net stays where it is in the world, unless they're carried (a car, a boat, a lift)
+        const ux = mx / gone, uy = my / gone, uz = mz / gone, with_ = smooth(7, 10, Math.sqrt(ux * ux + uy * uy + uz * uz));
+        const cx = ux * with_, cy = uy * with_, cz = uz * with_, sp = this.speed, v = this.v, gx = cx - sp.x, gy = cy - sp.y, gz = cz - sp.z;
+        const bx = mx - cx * gone, by = my - cy * gone, bz = mz - cz * gone;
+        sp.set(cx, cy, cz);
+        for (let i = 0; i < p.length; i += 3) {
+          p[i]! -= bx; p[i + 1]! -= by; p[i + 2]! -= bz;
+          v[i]! -= gx; v[i + 1]! -= gy; v[i + 2]! -= gz;
+        }
+        // (and so with where everything was at the last move)
+        back(this.aimWas, this.aimed * this.drape.cols * 3, 3, bx, by, bz);
+        back(this.legsWas, this.legsWas.length, 3, bx, by, bz);
+        back(this.rowsWas, this.rowsWas.length, 9, bx, by, bz);
+        const quick = this.quick || !stirred(this.legs, this.legsWas, EASY), t = Math.min(gone, 0.1);
+        const steps = Math.min(quick ? MOST_QUICK : MOST_FINE, Math.max(1, Math.ceil(t / (quick ? STEP_QUICK : STEP_FINE) - 0.01))), h = t / steps;
+        this.clock += t;
+        for (let i = 1; i <= steps; i++) this.go(h, i / steps, size);
+        this.keep(sx, sy, sz);
+        this.beat = gone;
+        this.shown = 0;
       }
-      // (and so with where everything was a frame ago)
-      for (const a of [this.aimWas, this.legsWas]) for (let i = 0; i < a.length; i += 3) { a[i]! -= mx - cx * dt; a[i + 1]! -= my - cy * dt; a[i + 2]! -= mz - cz * dt; }
-      for (let i = 0; i < this.rowsWas.length; i += 9) { this.rowsWas[i]! -= mx - cx * dt; this.rowsWas[i + 1]! -= my - cy * dt; this.rowsWas[i + 2]! -= mz - cz * dt; }
-      this.clock += t;
-      for (let i = 1; i <= steps; i++) this.go(h, i / steps, size);
+      this.shown += dt;
     }
-    facesOf(this.p, this.drape.cols, this.drape.rows, this.face);
-    this.write(mesh.matrixWorld, sx, sy, sz);
+    const k = this.shown / this.beat;
+    if (k > 0.99 && this.owed === 0) { this.lay(p, mesh.matrixWorld, sx, sy, sz); return; }
+    // between two moves: some of the way from the one to the other, hung from the hips and clear of the legs as they are now
+    const { drawn, was, aim } = this, to = Math.min(1, k), top = this.drape.cols * 3;
+    for (let i = 0; i < top; i++) drawn[i] = aim[i]!;
+    for (let i = top; i < p.length; i++) drawn[i] = was[i]! + (p[i]! - was[i]!) * to;
+    // (twice: pushed off one leg it may be on the other)
+    const floor = floorOf(this.legs, size);
+    this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
+    this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
+    this.lay(drawn, mesh.matrixWorld, sx, sy, sz);
   }
 
-  /** where the bones put everything, from where the person stands */
-  private pose(sk: THREE.Skeleton, sx: number, sy: number, sz: number): void {
-    const { drape, aim, legs, rowsAt } = this, D = drape, rest = D.rest;
+  /** that's where everything was at the last move */
+  private keep(sx: number, sy: number, sz: number): void {
+    this.owed = 0;
+    this.stood.set(sx, sy, sz);
+    this.aimWas.set(this.aim);
+    this.legsWas.set(this.legs);
+    this.rowsWas.set(this.rowsAt);
+  }
+
+  /** the threads as long as they are on somebody this big */
+  private measure(size: number): void {
+    const { down, slantA, slantB, across, bendAcross, bendDown, fall, n } = this.drape, L = this.threads;
+    this.sized = size;
+    for (let i = 0, o = 0; i < n; i++, o += THREADS) {
+      L[o] = down[i]! * size; L[o + 1] = slantA[i]! * size; L[o + 2] = slantB[i]! * size; L[o + 3] = across[i]! * size;
+      L[o + 4] = bendAcross[i]! * size; L[o + 5] = bendDown[i]! * size; L[o + 6] = fall[i]! * size * 1.01; L[o + 7] = across[i]! * size * 0.6;
+    }
+  }
+
+  /** where the bones put everything, from where the person stands (`whole`: all of the robe, not just what it hangs from) */
+  private pose(sk: THREE.Skeleton, sx: number, sy: number, sz: number, whole: boolean): void {
+    const { drape: D, aim, legs: L, rowsAt } = this, { rest, used, slot, wgt, cols } = D, M = BONES;
     // (only the few bones the net follows)
-    const used = MATS;
-    used.clear();
-    const mat = (b: number) => {
-      let m = used.get(b);
-      if (!m) used.set(b, m = (POOL[used.size] ??= new THREE.Matrix4()).multiplyMatrices(sk.bones[b]!.matrixWorld, sk.boneInverses[b]!));
-      return m.elements;
-    };
-    for (let i = 0; i < D.n; i++) {
+    for (let k = 0; k < used.length; k++) {
+      const a = sk.bones[used[k]!]!.matrixWorld.elements, b = sk.boneInverses[used[k]!]!.elements, o = k * 12;
+      for (let c = 0; c < 4; c++) {
+        const b0 = b[c * 4]!, b1 = b[c * 4 + 1]!, b2 = b[c * 4 + 2]!, last = c === 3 ? 1 : 0;
+        M[o + c * 3] = a[0]! * b0 + a[4]! * b1 + a[8]! * b2 + last * (a[12]! - sx);
+        M[o + c * 3 + 1] = a[1]! * b0 + a[5]! * b1 + a[9]! * b2 + last * (a[13]! - sy);
+        M[o + c * 3 + 2] = a[2]! * b0 + a[6]! * b1 + a[10]! * b2 + last * (a[14]! - sz);
+      }
+    }
+    for (let i = 0; i < LEGS.length * 2; i++) {
+      const o = (i >> 1) * 6 + (i & 1) * 3;
+      // (a joint is where its bone is, however the bones between have been stretched)
+      if (LEGS[i >> 1]!.to) { const b = sk.bones[D.rodBones[i]!]!.matrixWorld.elements; L[o] = b[12]! - sx; L[o + 1] = b[13]! - sy; L[o + 2] = b[14]! - sz; continue; }
+      const m = D.rodSlots[i]! * 12, x = D.rods[o]!, y = D.rods[o + 1]!, z = D.rods[o + 2]!;
+      L[o] = M[m]! * x + M[m + 3]! * y + M[m + 6]! * z + M[m + 9]!;
+      L[o + 1] = M[m + 1]! * x + M[m + 4]! * y + M[m + 7]! * z + M[m + 10]!;
+      L[o + 2] = M[m + 2]! * x + M[m + 5]! * y + M[m + 8]! * z + M[m + 11]!;
+    }
+    // sitting (both thighs well forward): the seat isn't known here, so the robe lies as the legs do
+    this.seat = smooth(0.35, 0.65, Math.min(level(L, 0), level(L, ROD)));
+    const aimed = whole || this.seat > 0 ? D.rows : 2;
+    for (let i = 0; i < aimed * cols; i++) {
       const x = rest[i * 3]!, y = rest[i * 3 + 1]!, z = rest[i * 3 + 2]!;
       let ax = 0, ay = 0, az = 0;
-      for (let k = 0; k < 4; k++) {
-        const w = D.wgt[i * 4 + k]!;
+      for (let k = i * 4; k < i * 4 + 4; k++) {
+        const w = wgt[k]!, m = slot[k]! * 12;
         if (!w) continue;
-        const e = mat(D.bone[i * 4 + k]!);
-        ax += w * (e[0]! * x + e[4]! * y + e[8]! * z + e[12]! - sx);
-        ay += w * (e[1]! * x + e[5]! * y + e[9]! * z + e[13]! - sy);
-        az += w * (e[2]! * x + e[6]! * y + e[10]! * z + e[14]! - sz);
+        ax += w * (M[m]! * x + M[m + 3]! * y + M[m + 6]! * z + M[m + 9]!);
+        ay += w * (M[m + 1]! * x + M[m + 4]! * y + M[m + 7]! * z + M[m + 10]!);
+        az += w * (M[m + 2]! * x + M[m + 5]! * y + M[m + 8]! * z + M[m + 11]!);
       }
       aim[i * 3] = ax; aim[i * 3 + 1] = ay; aim[i * 3 + 2] = az;
     }
-    for (let i = 0; i < LEGS.length * 2; i++) {
-      const o = (i >> 1) * 6 + (i & 1) * 3, e = mat(D.rodBones[i]!), x = D.rods[o]!, y = D.rods[o + 1]!, z = D.rods[o + 2]!;
-      // (a joint is where its bone is, however the bones between have been stretched)
-      const b = LEGS[i >> 1]!.to ? sk.bones[D.rodBones[i]!]!.matrixWorld.elements : null;
-      legs[o] = (b ? b[12]! : e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) - sx;
-      legs[o + 1] = (b ? b[13]! : e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) - sy;
-      legs[o + 2] = (b ? b[14]! : e[2]! * x + e[6]! * y + e[10]! * z + e[14]!) - sz;
-    }
+    // (rows nobody asked for at the last move: they were where they are)
+    if (aimed > this.aimed) for (let i = this.aimed * cols * 3; i < aimed * cols * 3; i++) this.aimWas[i] = aim[i]!;
+    this.aimed = aimed;
     // the rows' middles go down between the two legs, and each row faces across that
-    const pe = mat(D.pelvis), L = legs;
-    const mid = (o: number) => (L[o]! + L[ROD + o]!) / 2, hx = mid(0), hy = mid(1), hz = mid(2);
-    const kx = mid(3), ky = mid(4), kz = mid(5);
-    const fx = mid(9), fy = mid(10), fz = mid(11);
-    const J = D.rods, hipY = J[1]!, kneeY = J[4]!, footY = J[10]!;
-    const down = (o: number, r: number) => {
-      // (the two legs' ways, together)
-      let x = 0, y = 0, z = 0;
-      for (const s of [o, o + ROD]) { const a = L[s + 3]! - L[s]!, b = L[s + 4]! - L[s + 1]!, c = L[s + 5]! - L[s + 2]!, l = Math.hypot(a, b, c) || 1; x += a / l; y += b / l; z += c / l; }
-      WAY[r] = x / 2; WAY[r + 1] = y / 2; WAY[r + 2] = z / 2;
-    };
-    down(0, 0);
-    down(6, 3);
-    const pl = Math.hypot(pe[0]!, pe[1]!, pe[2]!) || 1, xx = pe[0]! / pl, xy = pe[1]! / pl, xz = pe[2]! / pl, pd = Math.hypot(pe[4]!, pe[5]!, pe[6]!) || 1;
+    const pe = D.pelvisSlot * 12, hx = (L[0]! + L[ROD]!) / 2, hy = (L[1]! + L[ROD + 1]!) / 2, hz = (L[2]! + L[ROD + 2]!) / 2;
+    const kx = (L[3]! + L[ROD + 3]!) / 2, ky = (L[4]! + L[ROD + 4]!) / 2, kz = (L[5]! + L[ROD + 5]!) / 2;
+    const fx = (L[9]! + L[ROD + 9]!) / 2, fy = (L[10]! + L[ROD + 10]!) / 2, fz = (L[11]! + L[ROD + 11]!) / 2;
+    const hipY = D.rods[1]!, kneeY = D.rods[4]!, footY = D.rods[10]!;
+    legsWay(L, 0, 0);
+    legsWay(L, 6, 3);
+    const pl = long(M[pe]!, M[pe + 1]!, M[pe + 2]!), xx = M[pe]! / pl, xy = M[pe + 1]! / pl, xz = M[pe + 2]! / pl, pd = long(M[pe + 3]!, M[pe + 4]!, M[pe + 5]!);
     for (let r = 0; r < D.rows; r++) {
       const y = D.top + ((D.hem - D.top) * r) / (D.rows - 1), o = r * 9;
       const up = smooth(hipY - 0.16, D.top, y), low = smooth(kneeY + 0.14, kneeY - 0.14, y);
-      let ax = -pe[4]! / pd * up + (1 - up) * (WAY[0]! * (1 - low) + WAY[3]! * low);
-      let ay = -pe[5]! / pd * up + (1 - up) * (WAY[1]! * (1 - low) + WAY[4]! * low);
-      let az = -pe[6]! / pd * up + (1 - up) * (WAY[2]! * (1 - low) + WAY[5]! * low);
-      let l = Math.hypot(ax, ay, az) || 1;
+      let ax = -M[pe + 3]! / pd * up + (1 - up) * (WAY[0]! * (1 - low) + WAY[3]! * low);
+      let ay = -M[pe + 4]! / pd * up + (1 - up) * (WAY[1]! * (1 - low) + WAY[4]! * low);
+      let az = -M[pe + 5]! / pd * up + (1 - up) * (WAY[2]! * (1 - low) + WAY[5]! * low);
+      let l = long(ax, ay, az);
       ax /= l; ay /= l; az /= l;
       // front = down x left, and left again square to both
       let zx = ay * xz - az * xy, zy = az * xx - ax * xz, zz = ax * xy - ay * xx;
-      l = Math.hypot(zx, zy, zz) || 1;
+      l = long(zx, zy, zz);
       zx /= l; zy /= l; zz /= l;
-      const t = y > kneeY ? (hipY - y) / (hipY - kneeY) : (kneeY - y) / (kneeY - footY);
-      const [ox, oy, oz, ex, ey, ez] = y > kneeY ? [hx, hy, hz, kx, ky, kz] : [kx, ky, kz, fx, fy, fz];
-      rowsAt[o] = ox + (ex - ox) * t; rowsAt[o + 1] = oy + (ey - oy) * t; rowsAt[o + 2] = oz + (ez - oz) * t;
+      if (y > kneeY) { const t = (hipY - y) / (hipY - kneeY); rowsAt[o] = hx + (kx - hx) * t; rowsAt[o + 1] = hy + (ky - hy) * t; rowsAt[o + 2] = hz + (kz - hz) * t; }
+      else { const t = (kneeY - y) / (kneeY - footY); rowsAt[o] = kx + (fx - kx) * t; rowsAt[o + 1] = ky + (fy - ky) * t; rowsAt[o + 2] = kz + (fz - kz) * t; }
       rowsAt[o + 3] = zy * az - zz * ay; rowsAt[o + 4] = zz * ax - zx * az; rowsAt[o + 5] = zx * ay - zy * ax;
       rowsAt[o + 6] = zx; rowsAt[o + 7] = zy; rowsAt[o + 8] = zz;
     }
-    // sitting (both thighs well forward): the seat isn't known here, so the robe lies as the legs do
-    const level = (s: number) => 1 - Math.abs(L[s + 4]! - L[s + 1]!) / (Math.hypot(L[s + 3]! - L[s]!, L[s + 4]! - L[s + 1]!, L[s + 5]! - L[s + 2]!) || 1);
-    this.seat = smooth(0.35, 0.65, Math.min(level(0), level(ROD)));
   }
 
-  /** keep the cloth off the legs, and off the ground */
-  private clear(size: number, floor: number): void {
-    const { drape: D, p, q, legsNow, rowsNow, ways } = this, { cols, rows, across, round, gap, thick } = D, knee = D.rods[4]!;
+  /** keep the cloth (`p`; `q`: where it was a small step ago) off the legs, and off the ground */
+  private clear(p: Float64Array, q: Float64Array | null, legs: Float64Array, ats: Float64Array, size: number, floor: number): void {
+    const { drape: D, threads } = this, { cols, rows, round, gap, thick } = D, knee = D.rods[4]!, K = RODS, last = STATIONS - 1;
+    if (WAYS.length < 24 * cols) WAYS = new Float64Array(24 * cols);
+    const T = WAYS, lx = ats[3]!, ly = ats[4]!, lz = ats[5]!;
     // each part's own left and front: a calf thrown up behind faces the sky, and cloth on the back of it lies on top
     // (a foot goes by its shin)
     for (let s = 0; s < LEGS.length; s++) {
-      const j = (s % PARTS < 2 ? s : s - (s % PARTS) + 1) * 6, v = s * 6, lx = rowsNow[3]!, ly = rowsNow[4]!, lz = rowsNow[5]!;
-      let dx = legsNow[j + 3]! - legsNow[j]!, dy = legsNow[j + 4]! - legsNow[j + 1]!, dz = legsNow[j + 5]! - legsNow[j + 2]!, l = Math.hypot(dx, dy, dz) || 1;
-      dx /= l; dy /= l; dz /= l;
-      const by = lx * dx + ly * dy + lz * dz;
-      let ax = lx - dx * by, ay = ly - dy * by, az = lz - dz * by;
-      l = Math.hypot(ax, ay, az) || 1;
-      ax /= l; ay /= l; az /= l;
-      ways[v] = ax; ways[v + 1] = ay; ways[v + 2] = az;
-      ways[v + 3] = dy * az - dz * ay; ways[v + 4] = dz * ax - dx * az; ways[v + 5] = dx * ay - dy * ax;
+      const j = s * 6, o = s * ROD_NOW, dx = legs[j + 3]! - legs[j]!, dy = legs[j + 4]! - legs[j + 1]!, dz = legs[j + 5]! - legs[j + 2]!, len2 = dx * dx + dy * dy + dz * dz;
+      let most = 0;
+      for (let k = s * STATIONS; k < (s + 1) * STATIONS; k++) if (thick[k]! > most) most = thick[k]!;
+      K[o] = legs[j]!; K[o + 1] = legs[j + 1]!; K[o + 2] = legs[j + 2]!; K[o + 3] = dx; K[o + 4] = dy; K[o + 5] = dz; K[o + 6] = 1 / (len2 || 1e-9);
+      // (a shin goes on down to the ground, with no rounded end to slip off: a hem that fell past the ankle
+      // would go back under the foot)
+      K[o + 7] = s % PARTS === 1 ? 1 + (0.115 * size) / Math.sqrt(len2 || 1e-9) : 1;
+      K[o + 8] = most * size + GAP;
+      if (s % PARTS > 1) continue;
+      const l = long(dx, dy, dz), ex = dx / l, ey = dy / l, ez = dz / l, by = lx * ex + ly * ey + lz * ez;
+      let ax = lx - ex * by, ay = ly - ey * by, az = lz - ez * by;
+      const m = long(ax, ay, az);
+      ax /= m; ay /= m; az /= m;
+      const bx = ey * az - ez * ay, bY = ez * ax - ex * az, bz = ex * ay - ey * ax;
+      for (let c = 0, w = ((s >> 2) * 2 + (s & 1)) * cols * 6; c < cols; c++, w += 6) {
+        const cx = round[c * 2]!, cz = round[c * 2 + 1]!;
+        T[w] = ax * cx + bx * cz; T[w + 1] = ay * cx + bY * cz; T[w + 2] = az * cx + bz * cz;
+        T[w + 3] = bx * cx - ax * cz; T[w + 4] = bY * cx - ay * cz; T[w + 5] = bz * cx - az * cz;
+      }
     }
     for (let r = 1; r < rows; r++) {
-      const o = r * 9, y = D.top + ((D.hem - D.top) * r) / (rows - 1);
-      // (a thigh pushes all of it: a heel flings the hem up as high as that)
-      const mask = 1 | (y < 0.72 ? 2 : 0) | (y < 0.45 ? 12 : 0);
-      for (let col = 0; col < cols; col++) {
-        const i = r * cols + col, w = i * 3, cx = round[col * 2]!, cz = round[col * 2 + 1]!;
-        const nx = rowsNow[o + 3]! * cx + rowsNow[o + 6]! * cz, ny = rowsNow[o + 4]! * cx + rowsNow[o + 7]! * cz, nz = rowsNow[o + 5]! * cx + rowsNow[o + 8]! * cz;
-        let x = p[w]!, yy = p[w + 1]!, z = p[w + 2]!;
-        const wasX = x, wasY = yy, wasZ = z, wide = across[i]! * size * 0.6;
+      const o = r * 9, y = D.top + ((D.hem - D.top) * r) / (rows - 1), some = y < 0.45 ? LOW : y < 0.72 ? KNEES : HIGH, n = some.length;
+      const mx = ats[o]!, my = ats[o + 1]!, mz = ats[o + 2]!, ax = ats[o + 3]!, ay = ats[o + 4]!, az = ats[o + 5]!, bx = ats[o + 6]!, bY = ats[o + 7]!, bz = ats[o + 8]!;
+      for (let col = 0, i = r * cols, w = i * 3; col < cols; col++, i++, w += 3) {
+        const cx = round[col * 2]!, cz = round[col * 2 + 1]!, nx = ax * cx + bx * cz, ny = ay * cx + bY * cz, nz = az * cx + bz * cz;
+        const wasX = p[w]!, wasY = p[w + 1]!, wasZ = p[w + 2]!, wide = threads[i * THREADS + 7]!, near = gap[i]!;
+        let x = wasX, yy = wasY, z = wasZ;
         // (front stays front and back stays back)
-        const in_ = (x - rowsNow[o]!) * nx + (yy - rowsNow[o + 1]!) * ny + (z - rowsNow[o + 2]!) * nz - 0.02;
+        const in_ = (x - mx) * nx + (yy - my) * ny + (z - mz) * nz - 0.02;
         if (in_ < 0) { x -= in_ * nx; yy -= in_ * ny; z -= in_ * nz; }
-        for (let s = 0; s < LEGS.length; s++) {
-          const part = s % PARTS;
-          if (!(mask & (1 << part)) || (part === 2 && cz > 0.3) || (part === 3 && cz < -0.3)) continue;
-          const j = s * 6, ax = legsNow[j]!, ay = legsNow[j + 1]!, az = legsNow[j + 2]!, dx = legsNow[j + 3]! - ax, dy = legsNow[j + 4]! - ay, dz = legsNow[j + 5]! - az;
-          const len2 = dx * dx + dy * dy + dz * dz;
-          // (a shin goes on down to the ground, with no rounded end to slip off: a hem that fell past the ankle
-          // would go back under the foot)
-          const end = part === 1 ? 1 + (0.115 * size) / Math.sqrt(len2) : 1;
-          let t = ((x - ax) * dx + (yy - ay) * dy + (z - az) * dz) / len2;
-          t = t < 0 ? 0 : t > end ? end : t;
-          const g = Math.min(t, 1) * (STATIONS - 1), at = g >= STATIONS - 1 ? STATIONS - 2 : g | 0, u = s * STATIONS + at;
-          const R = (thick[u]! + (thick[u + 1]! - thick[u]!) * (g - at)) * size + gap[i]!;
+        for (let a = 0; a < n; a++) {
+          const s = some[a]!, part = s & 3, k = s * ROD_NOW, e = ((s >> 2) * 2 + (part ? 1 : 0)) * cols * 6 + col * 6;
+          if (part > 1 && (part === 2 ? cz > 0.3 : cz < -0.3)) continue;
           // out from this part of the leg, for cloth on this side of it, and along the ring there
-          const v = s * 6, ux = ways[v]! * cx + ways[v + 3]! * cz, uy = ways[v + 1]! * cx + ways[v + 4]! * cz, uz = ways[v + 2]! * cx + ways[v + 5]! * cz;
-          const ax_ = ways[v + 3]! * cx - ways[v]! * cz, ay_ = ways[v + 4]! * cx - ways[v + 1]! * cz, az_ = ways[v + 5]! * cx - ways[v + 2]! * cz;
-          const ex = x - ax - dx * t, ey = yy - ay - dy * t, ez = z - az - dz * t, en = ex * ux + ey * uy + ez * uz;
+          const ux = T[e]!, uy = T[e + 1]!, uz = T[e + 2]!, vx = T[e + 3]!, vy = T[e + 4]!, vz = T[e + 5]!;
+          const px = x - K[k]!, py = yy - K[k + 1]!, pz = z - K[k + 2]!, dx = K[k + 3]!, dy = K[k + 4]!, dz = K[k + 5]!, most = K[k + 8]!;
+          let l = px * vx + py * vy + pz * vz, en = px * ux + py * uy + pz * uz;
+          // (most points are well to one side of it or well out from it: a thigh and a shin lie square to both ways)
+          if (part < 2 && (en >= most || l >= most + wide || l <= -most - wide)) continue;
+          const along = (px * dx + py * dy + pz * dz) * K[k + 6]!, end = K[k + 7]!, t = along < 0 ? 0 : along > end ? end : along;
+          const g = t >= 1 ? last : t * last, at = g >= last ? last - 1 : g | 0, u = s * STATIONS + at;
+          const R = (thick[u]! + (thick[u + 1]! - thick[u]!) * (g - at)) * size + near, R2 = R * R;
+          let ex = 0, ey = 0, ez = 0;
+          if (part > 1) {
+            ex = px - dx * t; ey = py - dy * t; ez = pz - dz * t;
+            l = ex * vx + ey * vy + ez * vz; en = ex * ux + ey * uy + ez * uz;
+          }
           // how far along the ring from the leg's middle; a leg counts as wider that way than it is, by half
           // a thread, so that two columns or more lie on it, and it can't come out between them
-          const l = ex * ax_ + ey * ay_ + ez * az_, l2 = (l * R / (R + wide)) ** 2;
-          if (l2 >= R * R) continue;
-          const ox = ex - l * ax_, oy = ey - l * ay_, oz = ez - l * az_, m2 = ox * ox + oy * oy + oz * oz;
+          const l1 = (l * R) / (R + wide), l2 = l1 * l1;
+          if (l2 >= R2) continue;
+          // (what's left without that: straight out, and past an end)
+          let ox: number, oy: number, oz: number;
+          if (part > 1) { ox = ex - l * vx; oy = ey - l * vy; oz = ez - l * vz; }
+          else { const past = along - t; ox = ux * en + dx * past; oy = uy * en + dy * past; oz = uz * en + dz * past; }
+          const m2 = ox * ox + oy * oy + oz * oz;
           if (en > 0) {
-            if (m2 + l2 >= R * R || m2 < 1e-10) continue;
+            if (m2 + l2 >= R2 || m2 < 1e-10) continue;
             // off the leg, but not sideways round it: two points that slid apart would let it out too
-            const by = Math.sqrt((R * R - l2) / m2) - 1;
+            const by = Math.sqrt((R2 - l2) / m2) - 1;
             x += ox * by; yy += oy * by; z += oz * by;
-          } else if (part < 3) {
+          } else if (part < 2) {
             // through the leg: back out on its own side, straight off the leg (not down it: a stride too long
-            // for the robe draws its hem up the shin, and it mustn't slip under the foot instead); an instep only
-            // holds up what lies on it
-            const slip = (ux * dx + uy * dy + uz * dz) / len2, mx = ux - dx * slip, my = uy - dy * slip, mz = uz - dz * slip, m = Math.hypot(mx, my, mz);
-            if (m < 0.2) continue;
-            const em = (ex * mx + ey * my + ez * mz) / m, side2 = m2 - em * em + l2;
+            // for the robe draws its hem up the shin, and it mustn't slip under the foot instead)
             // (the front of the thigh, over a calf thrown up behind, isn't through that calf)
-            if (part === 1 && y > knee && em < -R - 0.05) continue;
-            if (side2 < R * R) { const by = Math.min(0.2, Math.sqrt(R * R - side2) - em) / m; x += mx * by; yy += my * by; z += mz * by; }
+            if (part === 1 && y > knee && en < -R - 0.05) continue;
+            const side2 = m2 - en * en + l2;
+            if (side2 < R2) { const by = Math.min(0.2, Math.sqrt(R2 - side2) - en); x += ux * by; yy += uy * by; z += uz * by; }
+          } else if (part === 2) {
+            // (an instep only holds up what lies on it)
+            const slip = (ux * dx + uy * dy + uz * dz) * K[k + 6]!, qx = ux - dx * slip, qy = uy - dy * slip, qz = uz - dz * slip, m = Math.sqrt(qx * qx + qy * qy + qz * qz);
+            if (m < 0.2) continue;
+            const em = (ex * qx + ey * qy + ez * qz) / m, side2 = m2 - em * em + l2;
+            if (side2 < R2) { const by = Math.min(0.2, Math.sqrt(R2 - side2) - em) / m; x += qx * by; yy += qy * by; z += qz * by; }
           }
         }
         if (yy < floor) yy = floor;
-        const bx = x - wasX, by = yy - wasY, bz = z - wasZ;
-        if (bx || by || bz) {
-          p[w] = x; p[w + 1] = yy; p[w + 2] = z;
-          // it's moved aside, not thrown; and cloth against a leg doesn't slide freely
-          q[w]! += bx * 0.85; q[w + 1]! += by * 0.85; q[w + 2]! += bz * 0.85;
-        }
+        if (x === wasX && yy === wasY && z === wasZ) continue;
+        p[w] = x; p[w + 1] = yy; p[w + 2] = z;
+        // it's moved aside, not thrown; and cloth against a leg doesn't slide freely
+        if (q) { q[w]! += (x - wasX) * 0.85; q[w + 1]! += (yy - wasY) * 0.85; q[w + 2]! += (z - wasZ) * 0.85; }
       }
     }
   }
 
-  /** one small step; `k`: how far through the frame it ends */
+  /** the rings from half way down, pulled in where they're stretched */
+  private rings(from: number, back: boolean): void {
+    const { p, threads: L } = this, { cols, rows } = this.drape;
+    for (let r = from; r < rows; r++) {
+      const row = r * cols;
+      for (let q = 0; q < cols; q++) {
+        const col = back ? cols - 1 - q : q, i = row + col, rest = L[i * THREADS + 3]!, a = i * 3, b = (row + (col + 1 < cols ? col + 1 : 0)) * 3;
+        const dx = p[b]! - p[a]!, dy = p[b + 1]! - p[a + 1]!, dz = p[b + 2]! - p[a + 2]!, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= rest * rest) continue;
+        const l = Math.sqrt(d2), k = (l > rest * GIVE ? l - rest * GIVE + rest * (GIVE - 1) * 0.35 : (l - rest) * 0.35) / l / 2;
+        p[a]! += dx * k; p[a + 1]! += dy * k; p[a + 2]! += dz * k;
+        p[b]! -= dx * k; p[b + 1]! -= dy * k; p[b + 2]! -= dz * k;
+      }
+    }
+  }
+
+  /** one small step; `k`: how far through the move it ends */
   private go(h: number, k: number, size: number): void {
-    const { drape: D, p, q, v, face, aim, aimWas, legs, legsWas, legsNow, rowsAt, rowsWas, rowsNow } = this;
-    const { cols, rows, n } = D;
+    const { drape: D, p, q, v, face, aim, aimWas, legs, legsWas, legsNow, rowsAt, rowsWas, rowsNow, threads: L } = this;
+    const { cols, rows, n } = D, W = cols * 3;
     for (let i = 0; i < legs.length; i++) legsNow[i] = legsWas[i]! + (legs[i]! - legsWas[i]!) * k;
     for (let i = 0; i < rowsAt.length; i++) rowsNow[i] = rowsWas[i]! + (rowsAt[i]! - rowsWas[i]!) * k;
-    // nothing hangs below the ground they're on: under the soles, or the knees and hips of someone who's down
-    let floor = Infinity;
-    for (let o = 0; o < legsNow.length; o += ROD) floor = Math.min(floor, legsNow[o + 13]! - 0.041, legsNow[o + 16]! - 0.039, legsNow[o + 4]! - 0.07 * size, legsNow[o + 1]! - 0.1 * size);
-    floor += 0.012;
+    const floor = floorOf(legsNow, size);
 
     // the air: a breeze that comes and goes
     const c = this.clock, gust = 0.75 + 0.45 * Math.sin(c * 0.9 + 1.3) * Math.sin(c * 0.37) + 0.2 * Math.sin(c * 2.3);
     const wx = Cloak.air.x * gust, wz = Cloak.air.z * gust;
-    const slow = Math.exp(-0.9 * h), push = (0.5 * 1.2 * h) / WEIGHT, still = this.seat;
-    for (let r = 0; r < rows; r++) {
-      const hold = r === 0 ? 1 : r === 1 ? 0.35 : 0;
-      for (let col = 0; col < cols; col++) {
-        const i = (r * cols + col) * 3;
-        q[i] = p[i]!; q[i + 1] = p[i + 1]!; q[i + 2] = p[i + 2]!;
-        if (hold === 1) {
-          p[i] = aimWas[i]! + (aim[i]! - aimWas[i]!) * k; p[i + 1] = aimWas[i + 1]! + (aim[i + 1]! - aimWas[i + 1]!) * k; p[i + 2] = aimWas[i + 2]! + (aim[i + 2]! - aimWas[i + 2]!) * k;
-          continue;
-        }
-        let vx = v[i]! * slow, vy = (v[i + 1]! - G * h * (1 - still)) * slow, vz = v[i + 2]! * slow;
+    const slow = Math.exp(-0.9 * h), push = (0.5 * 1.2 * h) / WEIGHT, still = this.seat, weight = G * h * (1 - still);
+    q.set(p);
+    for (let i = 0; i < W; i++) p[i] = aimWas[i]! + (aim[i]! - aimWas[i]!) * k;
+    for (let r = 1; r < rows; r++) {
+      const pull = (r === 1 ? 0.35 : 0) + still * 0.12;
+      for (let i = r * W; i < (r + 1) * W; i += 3) {
+        let vx = v[i]! * slow, vy = (v[i + 1]! - weight) * slow, vz = v[i + 2]! * slow;
         // the air presses on cloth it meets face on
         const rx = wx - vx, ry = -vy, rz = wz - vz, nx = face[i]!, ny = face[i + 1]!, nz = face[i + 2]!, on_ = rx * nx + ry * ny + rz * nz;
-        const a = Math.min(0.5, push * (on_ < 0 ? AIR_FRONT : AIR_LEE) * Math.hypot(rx, ry, rz)) * on_;
+        const a = Math.min(0.5, push * (on_ < 0 ? AIR_FRONT : AIR_LEE) * Math.sqrt(rx * rx + ry * ry + rz * rz)) * on_;
         vx += a * nx; vy += a * ny; vz += a * nz;
-        p[i]! += vx * h; p[i + 1]! += vy * h; p[i + 2]! += vz * h;
-        const pull = hold + still * 0.12;
-        if (pull) for (let x = 0; x < 3; x++) p[i + x]! += (aimWas[i + x]! + (aim[i + x]! - aimWas[i + x]!) * k - p[i + x]!) * pull;
+        let x = p[i]! + vx * h, y = p[i + 1]! + vy * h, z = p[i + 2]! + vz * h;
+        if (pull) {
+          x += (aimWas[i]! + (aim[i]! - aimWas[i]!) * k - x) * pull;
+          y += (aimWas[i + 1]! + (aim[i + 1]! - aimWas[i + 1]!) * k - y) * pull;
+          z += (aimWas[i + 2]! + (aim[i + 2]! - aimWas[i + 2]!) * k - z) * pull;
+        }
+        p[i] = x; p[i + 1] = y; p[i + 2] = z;
       }
     }
 
-    // the threads: hard to stretch, easy to fold
-    const { down, across, slantA, slantB, bendDown, bendAcross, fall } = D;
+    // The threads: hard to stretch, easy to fold. Each point's in turn, from the one above it on: two points a
+    // thread joins are brought towards its length, all the way if it's stretched, a little if it's slack.
     // (round one way, then the other: a pull is passed on the way it's worked through)
     const back = (this.turn = !this.turn);
     for (let r = 1; r < rows; r++) {
-      const row = r * cols;
-      for (let q = 0; q < cols; q++) {
-        const col = back ? cols - 1 - q : q, i = row + col, e = row + (col + 1 < cols ? col + 1 : 0);
-        {
-          thread(p, i, i - cols, down[i]! * size, r === 1 ? 1 : 0.5, r === 1 ? 0 : 0.5, 1, 0.35);
-          thread(p, i, e - cols, slantA[i]! * size, r === 1 ? 1 : 0.5, r === 1 ? 0 : 0.5, 0.16, 0.04);
-          thread(p, e, i - cols, slantB[i]! * size, r === 1 ? 1 : 0.5, r === 1 ? 0 : 0.5, 0.16, 0.04);
-          ringThread(p, i, e, across[i]! * size, 0.3);
-          const f = row + ((col + 2) % cols);
-          thread(p, i, f, bendAcross[i]! * size, 0.5, 0.5, 0, 0.05);
-          if (r > 1) thread(p, i, i - 2 * cols, bendDown[i]! * size, r === 2 ? 1 : 0.5, r === 2 ? 0 : 0.5, 0, 0.07);
-          // (no further from the hips than the cloth is long)
-          const t = col * 3, w = i * 3, dx = p[w]! - p[t]!, dy = p[w + 1]! - p[t + 1]!, dz = p[w + 2]! - p[t + 2]!, d2 = dx * dx + dy * dy + dz * dz, most = fall[i]! * size * 1.01;
-          if (d2 > most * most) { const s = most / Math.sqrt(d2) - 1; p[w]! += dx * s; p[w + 1]! += dy * s; p[w + 2]! += dz * s; }
+      const row = r * W, wi = r === 1 ? 1 : 0.5, wj = r === 1 ? 0 : 0.5, bi = r === 2 ? 1 : 0.5, bj = r === 2 ? 0 : 0.5;
+      for (let s = 0; s < cols; s++) {
+        const col = back ? cols - 1 - s : s, I = row + col * 3, E = row + (col + 1 < cols ? col + 1 : 0) * 3, U = I - W, V = E - W, o = (I / 3) * THREADS;
+        let x = p[I]!, y = p[I + 1]!, z = p[I + 2]!, ux = p[U]!, uy = p[U + 1]!, uz = p[U + 2]!, ex = p[E]!, ey = p[E + 1]!, ez = p[E + 2]!;
+        // to the one above
+        let len = L[o]!, dx = ux - x, dy = uy - y, dz = uz - z, d2 = dx * dx + dy * dy + dz * dz + 1e-12;
+        let f = (1 - len / Math.sqrt(d2)) * (d2 > len * len ? 1 : 0.35), fi = f * wi, fj = f * wj;
+        x += dx * fi; y += dy * fi; z += dz * fi;
+        ux -= dx * fj; uy -= dy * fj; uz -= dz * fj;
+        // the slants
+        len = L[o + 1]!; dx = p[V]! - x; dy = p[V + 1]! - y; dz = p[V + 2]! - z; d2 = dx * dx + dy * dy + dz * dz + 1e-12;
+        f = (1 - len / Math.sqrt(d2)) * (d2 > len * len ? 0.16 : 0.04); fi = f * wi; fj = f * wj;
+        x += dx * fi; y += dy * fi; z += dz * fi;
+        p[V]! -= dx * fj; p[V + 1]! -= dy * fj; p[V + 2]! -= dz * fj;
+        len = L[o + 2]!; dx = ux - ex; dy = uy - ey; dz = uz - ez; d2 = dx * dx + dy * dy + dz * dz + 1e-12;
+        f = (1 - len / Math.sqrt(d2)) * (d2 > len * len ? 0.16 : 0.04); fi = f * wi; fj = f * wj;
+        ex += dx * fi; ey += dy * fi; ez += dz * fi;
+        p[U] = ux - dx * fj; p[U + 1] = uy - dy * fj; p[U + 2] = uz - dz * fj;
+        // to the next one round: it gives a little
+        len = L[o + 3]!; dx = ex - x; dy = ey - y; dz = ez - z; d2 = Math.sqrt(dx * dx + dy * dy + dz * dz + 1e-12);
+        f = (d2 > len * GIVE ? d2 - len * GIVE + len * (GIVE - 1) * 0.35 : d2 > len ? (d2 - len) * 0.35 : (d2 - len) * 0.3) / d2 / 2;
+        x += dx * f; y += dy * f; z += dz * f;
+        p[E] = ex - dx * f; p[E + 1] = ey - dy * f; p[E + 2] = ez - dz * f;
+        // (it keeps from folding tight, round and down)
+        const F = row + (col + 2 < cols ? col + 2 : col + 2 - cols) * 3;
+        len = L[o + 4]!; dx = p[F]! - x; dy = p[F + 1]! - y; dz = p[F + 2]! - z; d2 = dx * dx + dy * dy + dz * dz + 1e-12;
+        if (d2 < len * len) {
+          f = (1 - len / Math.sqrt(d2)) * 0.025;
+          x += dx * f; y += dy * f; z += dz * f;
+          p[F]! -= dx * f; p[F + 1]! -= dy * f; p[F + 2]! -= dz * f;
         }
+        if (r > 1) {
+          const Z = U - W;
+          len = L[o + 5]!; dx = p[Z]! - x; dy = p[Z + 1]! - y; dz = p[Z + 2]! - z; d2 = dx * dx + dy * dy + dz * dz + 1e-12;
+          if (d2 < len * len) {
+            f = (1 - len / Math.sqrt(d2)) * 0.07; fi = f * bi; fj = f * bj;
+            x += dx * fi; y += dy * fi; z += dz * fi;
+            p[Z]! -= dx * fj; p[Z + 1]! -= dy * fj; p[Z + 2]! -= dz * fj;
+          }
+        }
+        // (no further from the hips than the cloth is long)
+        len = L[o + 6]!; dx = x - p[col * 3]!; dy = y - p[col * 3 + 1]!; dz = z - p[col * 3 + 2]!; d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > len * len) { f = len / Math.sqrt(d2) - 1; x += dx * f; y += dy * f; z += dz * f; }
+        p[I] = x; p[I + 1] = y; p[I + 2] = z;
       }
     }
 
     // (a stride pulls a robe tight round the shins: once more there, the other way)
-    for (let r = rows >> 1; r < rows; r++) for (let q = 0; q < cols; q++) { const col = back ? q : cols - 1 - q, i = r * cols + col; ringThread(p, i, r * cols + (col + 1 < cols ? col + 1 : 0), across[i]! * size, 0); }
+    this.rings(rows >> 1, !back);
 
     // cloth doesn't crumple point by point: each is drawn towards the line of its neighbours, round and down
     const { curve } = D;
     for (let r = 1; r < rows; r++) {
-      const row = r * cols, last = r === rows - 1;
+      const row = r * W, down = r === rows - 1 ? 0 : STIFF_DOWN, D3 = r === rows - 1 ? 0 : W;
+      // (the one before it, as it's just been put)
+      let lx = p[row + W - 3]!, ly = p[row + W - 2]!, lz = p[row + W - 1]!;
       for (let col = 0; col < cols; col++) {
-        const i = row + col, w = i * 3, l = (row + (col ? col - 1 : cols - 1)) * 3, m = (row + (col + 1 < cols ? col + 1 : 0)) * 3, u = w - cols * 3, d = last ? w : w + cols * 3, c1 = curve[i]! * size;
-        for (let k = 0; k < 3; k++) {
-          const x = p[w + k]!;
-          p[w + k] = x + ((p[l + k]! + p[m + k]!) / 2 + face[w + k]! * c1 - x) * STIFF_ROUND + (last ? 0 : ((p[u + k]! + p[d + k]!) / 2 - x) * STIFF_DOWN);
-        }
+        const w = row + col * 3, m = row + (col + 1 < cols ? col + 1 : 0) * 3, u = w - W, d = w + D3, c1 = curve[w / 3]! * size, x = p[w]!, y = p[w + 1]!, z = p[w + 2]!;
+        p[w] = lx = x + ((lx + p[m]!) / 2 + face[w]! * c1 - x) * STIFF_ROUND + ((p[u]! + p[d]!) / 2 - x) * down;
+        p[w + 1] = ly = y + ((ly + p[m + 1]!) / 2 + face[w + 1]! * c1 - y) * STIFF_ROUND + ((p[u + 1]! + p[d + 1]!) / 2 - y) * down;
+        p[w + 2] = lz = z + ((lz + p[m + 2]!) / 2 + face[w + 2]! * c1 - z) * STIFF_ROUND + ((p[u + 2]! + p[d + 2]!) / 2 - z) * down;
       }
     }
 
@@ -608,61 +743,83 @@ export class Cloak {
     for (let r = 1; r < rows; r++) {
       const least = 0.45 - 0.25 * smooth(0.5, 0.3, D.top + ((D.hem - D.top) * r) / (rows - 1));
       const o = r * 9, ax = rowsNow[o + 4]! * rowsNow[o + 8]! - rowsNow[o + 5]! * rowsNow[o + 7]!, ay = rowsNow[o + 5]! * rowsNow[o + 6]! - rowsNow[o + 3]! * rowsNow[o + 8]!, az = rowsNow[o + 3]! * rowsNow[o + 7]! - rowsNow[o + 4]! * rowsNow[o + 6]!;
-      for (let col = 0; col < cols; col++) {
-        const w = (r * cols + col) * 3, u = w - cols * 3, short = down[r * cols + col]! * size * least - (p[w]! - p[u]!) * ax - (p[w + 1]! - p[u + 1]!) * ay - (p[w + 2]! - p[u + 2]!) * az;
+      for (let w = r * W, i = r * cols * THREADS; w < (r + 1) * W; w += 3, i += THREADS) {
+        const u = w - W, short = L[i]! * least - (p[w]! - p[u]!) * ax - (p[w + 1]! - p[u + 1]!) * ay - (p[w + 2]! - p[u + 2]!) * az;
         if (short > 0) { p[w]! += ax * short; p[w + 1]! += ay * short; p[w + 2]! += az * short; q[w]! += ax * short * 0.8; q[w + 1]! += ay * short * 0.8; q[w + 2]! += az * short * 0.8; }
       }
     }
 
-    // the legs; then (up close) round once more, for what they pushed aside draws the rest along, and the legs again
-    this.clear(size, floor);
-    if (!this.quick) {
-      for (let r = rows >> 1; r < rows; r++) for (let q = 0; q < cols; q++) { const col = back ? cols - 1 - q : q, i = r * cols + col; ringThread(p, i, r * cols + (col + 1 < cols ? col + 1 : 0), across[i]! * size, 0); }
-      this.clear(size, floor);
+    // the legs; then (up close, at the end of a move) round once more, for what they pushed aside draws the rest along,
+    // and the legs again
+    this.clear(p, q, legsNow, rowsNow, size, floor);
+    if (!this.quick && k === 1) {
+      this.rings(rows >> 1, back);
+      this.clear(p, q, legsNow, rowsNow, size, floor);
     }
     const inv = 1 / h;
-    for (let i = cols * 3; i < n * 3; i += 3) {
+    for (let i = 0; i < n * 3; i += 3) {
       let vx = (p[i]! - q[i]!) * inv, vy = (p[i + 1]! - q[i + 1]!) * inv, vz = (p[i + 2]! - q[i + 2]!) * inv;
-      const s = Math.hypot(vx, vy, vz);
-      if (s > 9) { const l = 9 / s; vx *= l; vy *= l; vz *= l; }
+      const s = vx * vx + vy * vy + vz * vz;
+      if (s > 81) { const l = 9 / Math.sqrt(s); vx *= l; vy *= l; vz *= l; }
       v[i] = vx; v[i + 1] = vy; v[i + 2] = vz;
     }
-    for (let i = 0; i < cols * 3; i++) v[i] = (p[i]! - q[i]!) * inv;
   }
 
-  /** into the picture, measured as the mesh's own points are */
-  private write(world: THREE.Matrix4, sx: number, sy: number, sz: number): void {
-    const { cols, rows } = this.drape, { p, face, out } = this, e = BACK.copy(world).invert().elements, w = cols + 1, half = w * rows * 4;
-    const tx = e[0]! * sx + e[4]! * sy + e[8]! * sz + e[12]!, ty = e[1]! * sx + e[5]! * sy + e[9]! * sz + e[13]!, tz = e[2]! * sx + e[6]! * sy + e[10]! * sz + e[14]!;
-    for (let r = 0; r < rows; r++) for (let c = 0; c <= cols; c++) {
-      const i = (r * cols + (c === cols ? 0 : c)) * 3, o = (r * w + c) * 4;
-      const x = p[i]!, y = p[i + 1]!, z = p[i + 2]!, a = face[i]!, b = face[i + 1]!, d = face[i + 2]!;
-      out[o] = e[0]! * x + e[4]! * y + e[8]! * z + tx; out[o + 1] = e[1]! * x + e[5]! * y + e[9]! * z + ty; out[o + 2] = e[2]! * x + e[6]! * y + e[10]! * z + tz;
-      out[half + o] = e[0]! * a + e[4]! * b + e[8]! * d; out[half + o + 1] = e[1]! * a + e[5]! * b + e[9]! * d; out[half + o + 2] = e[2]! * a + e[6]! * b + e[10]! * d;
+  /** a net (`p`) into the picture, measured as the mesh's own points are, with the ways it faces */
+  private lay(p: Float64Array, world: THREE.Matrix4, sx: number, sy: number, sz: number): void {
+    const { cols, rows } = this.drape, { face, out } = this, W = cols * 3, w = (cols + 1) * 4, half = w * rows, e = BACK.copy(world).invert().elements;
+    const e0 = e[0]!, e1 = e[1]!, e2 = e[2]!, e4 = e[4]!, e5 = e[5]!, e6 = e[6]!, e8 = e[8]!, e9 = e[9]!, e10 = e[10]!;
+    const tx = e0 * sx + e4 * sy + e8 * sz + e[12]!, ty = e1 * sx + e5 * sy + e9 * sz + e[13]!, tz = e2 * sx + e6 * sy + e10 * sz + e[14]!;
+    for (let r = 0; r < rows; r++) {
+      const row = r * W, up = r ? -W : 0, dn = r < rows - 1 ? W : 0;
+      for (let c = 0; c < cols; c++) {
+        const i = row + c * 3, l = c ? i - 3 : row + W - 3, m = c < cols - 1 ? i + 3 : row, u = i + up, d = i + dn, o = r * w + c * 4;
+        const ax = p[m]! - p[l]!, ay = p[m + 1]! - p[l + 1]!, az = p[m + 2]! - p[l + 2]!, bx = p[d]! - p[u]!, by = p[d + 1]! - p[u + 1]!, bz = p[d + 2]! - p[u + 2]!;
+        let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        const s = 1 / long(nx, ny, nz), x = p[i]!, y = p[i + 1]!, z = p[i + 2]!;
+        face[i] = nx *= s; face[i + 1] = ny *= s; face[i + 2] = nz *= s;
+        out[o] = e0 * x + e4 * y + e8 * z + tx; out[o + 1] = e1 * x + e5 * y + e9 * z + ty; out[o + 2] = e2 * x + e6 * y + e10 * z + tz;
+        out[half + o] = e0 * nx + e4 * ny + e8 * nz; out[half + o + 1] = e1 * nx + e5 * ny + e9 * nz; out[half + o + 2] = e2 * nx + e6 * ny + e10 * nz;
+      }
+      // (and the first column again, to go round)
+      for (let k = 0, o = r * w; k < 3; k++) { out[o + w - 4 + k] = out[o + k]!; out[half + o + w - 4 + k] = out[half + o + k]!; }
     }
     this.picture.needsUpdate = true;
   }
 }
 
-const MATS = new Map<number, THREE.Matrix4>(), POOL: THREE.Matrix4[] = [], BACK = new THREE.Matrix4(), WAY = new Float32Array(6);
+/** a bone's matrix each for as many bones as a net follows, three numbers a column */
+const BONES = new Float64Array(12 * 64), BACK = new THREE.Matrix4(), WAY = new Float64Array(6);
 
-/** how much further round a robe goes when it's pulled hard, before it pulls back as hard */
-const GIVE = 1.3;
-/** the thread from one point to the next one round: it gives a little (a sprint's strides are longer than a robe is wide) */
-function ringThread(p: Float32Array, i: number, j: number, rest: number, push: number): void {
-  const a = i * 3, b = j * 3, dx = p[b]! - p[a]!, dy = p[b + 1]! - p[a + 1]!, dz = p[b + 2]! - p[a + 2]!, l = Math.hypot(dx, dy, dz);
-  if (l < 1e-6) return;
-  const off = l > rest * GIVE ? l - rest * GIVE + rest * (GIVE - 1) * 0.35 : l > rest ? (l - rest) * 0.35 : (l - rest) * push, k = off / l / 2;
-  p[a]! += dx * k; p[a + 1]! += dy * k; p[a + 2]! += dz * k;
-  p[b]! -= dx * k; p[b + 1]! -= dy * k; p[b + 2]! -= dz * k;
+const long = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z) || 1;
+
+/** has any of these places moved by more than `far` since */
+function stirred(a: Float64Array, was: Float64Array, far: number): boolean {
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i]! - was[i]!) > far) return true;
+  return false;
 }
 
-/** Two points a thread joins: brought towards its length, `long` of the way if it's stretched, `short` if it's slack. */
-function thread(p: Float32Array, i: number, j: number, len: number, wi: number, wj: number, long: number, short: number): void {
-  const a = i * 3, b = j * 3, x = p[b]! - p[a]!, y = p[b + 1]! - p[a + 1]!, z = p[b + 2]! - p[a + 2]!, d2 = x * x + y * y + z * z;
-  const k = d2 > len * len ? long : short;
-  if (!k || d2 < 1e-12) return;
-  const s = (1 - len / Math.sqrt(d2)) * k;
-  p[a]! += x * s * wi; p[a + 1]! += y * s * wi; p[a + 2]! += z * s * wi;
-  p[b]! -= x * s * wj; p[b + 1]! -= y * s * wj; p[b + 2]! -= z * s * wj;
+/** places that stay put in the world while what they're measured from moves on by (x, y, z) */
+function back(a: Float64Array, n: number, each: number, x: number, y: number, z: number): void {
+  for (let i = 0; i < n; i += each) { a[i]! -= x; a[i + 1]! -= y; a[i + 2]! -= z; }
+}
+
+/** how level a thigh lies, 0 … 1 */
+function level(L: Float64Array, s: number): number {
+  const x = L[s + 3]! - L[s]!, y = L[s + 4]! - L[s + 1]!, z = L[s + 5]! - L[s + 2]!;
+  return 1 - Math.abs(y) / long(x, y, z);
+}
+
+/** the way a part of the two legs goes, both together, into WAY at `r` */
+function legsWay(L: Float64Array, o: number, r: number): void {
+  let x = 0, y = 0, z = 0;
+  for (let s = o; s <= o + ROD; s += ROD) { const a = L[s + 3]! - L[s]!, b = L[s + 4]! - L[s + 1]!, c = L[s + 5]! - L[s + 2]!, l = long(a, b, c); x += a / l; y += b / l; z += c / l; }
+  WAY[r] = x / 2; WAY[r + 1] = y / 2; WAY[r + 2] = z / 2;
+}
+
+/** nothing hangs below the ground they're on: under the soles, or the knees and hips of someone who's down */
+function floorOf(legs: Float64Array, size: number): number {
+  let floor = Infinity;
+  for (let o = 0; o < legs.length; o += ROD) floor = Math.min(floor, legs[o + 13]! - 0.041, legs[o + 16]! - 0.039, legs[o + 4]! - 0.07 * size, legs[o + 1]! - 0.1 * size);
+  return floor + 0.012;
 }

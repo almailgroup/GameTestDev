@@ -157,7 +157,11 @@ export class MotionDatabase {
   readonly mean = new Float32Array(DIMS);
   readonly scale = new Float32Array(DIMS);
 
-  constructor(clips: THREE.AnimationClip[], rig: Rig) {
+  /** what's still to do to make it (null: it's made) */
+  private left: Generator<void> | null;
+
+  /** `now`: false to have it made a little at a time (`make`), before it's needed */
+  constructor(clips: THREE.AnimationClip[], rig: Rig, now = true) {
     const usable = clips.filter(c => {
       const d = c.userData as { root?: RootPath; fps?: number };
       return d.root && d.fps && d.root.yaw.length >= 2;
@@ -172,14 +176,30 @@ export class MotionDatabase {
     }
     this.frames = total;
     this.clipBias = new Float32Array(this.clips.length);
-    const raw = new Float32Array(total * DIMS);
     this.clipOf = new Uint16Array(total);
     this.searchable = new Uint8Array(total);
-    usable.forEach((clip, ci) => this.fill(clip, this.clips[ci]!, ci, rig, raw));
-    this.normalise(raw);
+    this.left = this.making(usable, rig);
+    if (now) this.make();
   }
 
-  private fill(clip: THREE.AnimationClip, info: DbClip, ci: number, rig: Rig, raw: Float32Array): void {
+  /** Go on making it for about `ms` (to the end, if not given); true once it's made, and can be searched. */
+  make(ms = Infinity): boolean {
+    const until = performance.now() + ms;
+    while (this.left) {
+      if (this.left.next().done) this.left = null;
+      else if (performance.now() >= until) return false;
+    }
+    return true;
+  }
+
+  private *making(usable: THREE.AnimationClip[], rig: Rig): Generator<void> {
+    const raw = new Float32Array(this.frames * DIMS);
+    for (const [ci, clip] of usable.entries()) yield* this.fill(clip, this.clips[ci]!, ci, rig, raw);
+    yield* this.normalise(raw);
+    yield* this.block();
+  }
+
+  private *fill(clip: THREE.AnimationClip, info: DbClip, ci: number, rig: Rig, raw: Float32Array): Generator<void> {
     const n = info.n;
     // the tracks the chain needs (dense: one key per frame)
     const rot = new Map<string, ArrayLike<number>>();
@@ -195,6 +215,7 @@ export class MotionDatabase {
     const world = CHAIN.map(() => new THREE.Matrix4());
     const local = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     for (let f = 0; f < n; f++) {
+      if (f % 32 === 31) yield;
       CHAIN.forEach((name, k) => {
         const bi = ids[k]!;
         if (bi < 0) { world[k]!.identity(); return; }
@@ -216,6 +237,7 @@ export class MotionDatabase {
     const r0 = { x: 0, z: 0, yaw: 0 }, r1 = { x: 0, z: 0, yaw: 0 }, ra = { x: 0, z: 0, yaw: 0 }, rb = { x: 0, z: 0, yaw: 0 };
     const dt = 1 / info.fps;
     for (let f = 0; f < n; f++) {
+      if (f % 64 === 63) yield;
       const row = (info.start + f) * DIMS;
       this.clipOf[info.start + f] = ci;
       this.searchable[info.start + f] = info.loops || f * dt <= info.duration - END_MARGIN ? 1 : 0;
@@ -257,24 +279,27 @@ export class MotionDatabase {
     return [r.x + x * c + z * s, r.z - x * s + z * c];
   }
 
-  private normalise(raw: Float32Array): void {
+  private *normalise(raw: Float32Array): Generator<void> {
     const n = Math.max(1, this.frames);
     for (let d = 0; d < DIMS; d++) {
       let s = 0;
       for (let f = 0; f < this.frames; f++) s += raw[f * DIMS + d]!;
       this.mean[d] = s / n;
+      if (d % 4 === 3) yield;
     }
     for (const g of GROUPS) {
       // one spread for the whole group, so (x, z) pairs stay in proportion
       let v = 0;
       for (let d = g.at; d < g.at + g.size; d++) {
         for (let f = 0; f < this.frames; f++) { const e = raw[f * DIMS + d]! - this.mean[d]!; v += e * e; }
+        yield;
       }
       const std = Math.sqrt(v / (n * g.size)) || 1;
       for (let d = g.at; d < g.at + g.size; d++) this.scale[d] = g.weight / std;
     }
     this.features = new Float32Array(raw.length);
     for (let f = 0; f < this.frames; f++) {
+      if (f % 2048 === 2047) yield;
       for (let d = 0; d < DIMS; d++) this.features[f * DIMS + d] = (raw[f * DIMS + d]! - this.mean[d]!) * this.scale[d]!;
     }
   }
@@ -314,36 +339,82 @@ export class MotionDatabase {
   }
 
   /**
+   * The frames in blocks of 16 (each within one clip), and those in fours: the least and the most each
+   * feature gets to in each. A block that couldn't be nearer than the best so far anywhere between those
+   * is passed over whole, which leaves about one frame in ten to look at.
+   */
+  private blocks!: { from: Int32Array; to: Int32Array; clip: Uint16Array; box: Float32Array; four: Float32Array; n: number };
+  private *block(): Generator<void> {
+    const from: number[] = [], to: number[] = [], clip: number[] = [];
+    this.clips.forEach((c, ci) => {
+      let n = 0;
+      for (let r = c.start; r < c.start + c.n; r += BLOCK) { from.push(r); to.push(Math.min(c.start + c.n, r + BLOCK)); clip.push(ci); n++; }
+      // (a clip starts a new four)
+      for (; n % 4; n++) { from.push(0); to.push(0); clip.push(ci); }
+    });
+    const n = from.length, F = this.features, box = new Float32Array(n * DIMS * 2), four = new Float32Array((n / 4) * DIMS * 2);
+    for (const a of [box, four]) for (let i = 0; i < a.length; i += DIMS * 2) { a.fill(Infinity, i, i + DIMS); a.fill(-Infinity, i + DIMS, i + DIMS * 2); }
+    for (let b = 0; b < n; b++) {
+      if (b % 32 === 31) yield;
+      for (let r = from[b]!; r < to[b]!; r++) {
+        if (!this.searchable[r]) continue;
+        for (const [a, o] of [[box, b * DIMS * 2], [four, (b >> 2) * DIMS * 2]] as const) for (let d = 0; d < DIMS; d++) {
+          const x = F[r * DIMS + d]!;
+          if (x < a[o + d]!) a[o + d] = x;
+          if (x > a[o + DIMS + d]!) a[o + DIMS + d] = x;
+        }
+      }
+    }
+    this.blocks = { from: Int32Array.from(from), to: Int32Array.from(to), clip: Uint16Array.from(clip), box, four, n };
+  }
+
+  /**
    * The frame most like `query` (DIMS numbers, already normalised), its cost, and the cost of
-   * `current` (a row, or -1). Rows where `skip(row)` is true aren't considered.
+   * `current` (a row, or -1). Clips for which `skip(clip)` is true aren't considered. (The answer is this
+   * database's own to write over: read it before searching again.)
    */
   search(query: Float32Array, current = -1, skip?: (clip: number) => boolean): { row: number; cost: number; currentCost: number } {
-    const F = this.features;
-    const cost = (r: number, limit: number) => {
-      let s = 0;
-      const o = r * DIMS;
-      for (let d = 0; d < DIMS; d++) {
-        const e = F[o + d]! - query[d]!;
-        s += e * e;
-        if (s > limit) return s;
+    const F = this.features, B = this.clipBias, S = this.searchable, { from, to, clip, box, four, n } = this.blocks;
+    const currentCost = current >= 0 ? cost(F, current, query, Infinity) + B[this.clipOf[current]!]! : Infinity;
+    let best = -1, bestCost = currentCost, last = -1, skipping = false;
+    for (let b = 0; b < n; b++) {
+      const c = clip[b]!, bias = B[c]!;
+      if (skip && c !== last) { last = c; skipping = skip(c); }
+      if (skipping || ((b & 3) === 0 && apart(four, b >> 2, query, bestCost - bias))) { b |= 3; continue; }
+      if (apart(box, b, query, bestCost - bias)) continue;
+      for (let r = from[b]!, end = to[b]!; r < end; r++) {
+        if (!S[r]) continue;
+        const s = cost(F, r, query, bestCost - bias) + bias;
+        if (s < bestCost) { bestCost = s; best = r; }
       }
-      return s;
-    };
-    const B = this.clipBias;
-    const currentCost = current >= 0 ? cost(current, Infinity) + B[this.clipOf[current]!]! : Infinity;
-    let best = -1, bestCost = currentCost;
-    let skipped = -1, skipping = false;
-    for (let r = 0; r < this.frames; r++) {
-      if (!this.searchable[r]) continue;
-      const c = this.clipOf[r]!;
-      if (skip) {
-        if (c !== skipped) { skipped = c; skipping = skip(c); }
-        if (skipping) continue;
-      }
-      const b = B[c]!;
-      const s = cost(r, bestCost - b) + b;
-      if (s < bestCost) { bestCost = s; best = r; }
     }
-    return { row: best, cost: bestCost, currentCost };
+    const out = this.found;
+    out.row = best; out.cost = bestCost; out.currentCost = currentCost;
+    return out;
   }
+  private readonly found = { row: -1, cost: 0, currentCost: 0 };
+}
+
+const BLOCK = 16;
+
+/** how far a frame is from a query, as soon as that's over `limit` */
+function cost(F: Float32Array, row: number, query: Float32Array, limit: number): number {
+  let s = 0;
+  for (let d = 0, o = row * DIMS; d < DIMS; d++, o++) {
+    const e = F[o]! - query[d]!;
+    s += e * e;
+    if (s > limit) return s;
+  }
+  return s;
+}
+
+/** Is everything in a block (`at`: which) `limit` or further from a query? */
+function apart(box: Float32Array, at: number, query: Float32Array, limit: number): boolean {
+  let s = 0;
+  for (let d = 0, o = at * DIMS * 2; d < DIMS; d++, o++) {
+    const x = query[d]!, lo = box[o]! - x, hi = x - box[o + DIMS]!;
+    if (lo > 0) s += lo * lo; else if (hi > 0) s += hi * hi;
+    if (s >= limit) return true;
+  }
+  return false;
 }

@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
+import { put, turned } from "../../engine/character/bones";
 import { Character } from "../../engine/character/Character";
 import { rng } from "../../engine/character/params";
 import { personFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
-import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
+import { face, FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
@@ -17,7 +18,7 @@ import { clipRoot } from "../../engine/motion/clipRoot";
 import { GET_UPS, getUpClip, getUpFrom, getUpTime, standFrom } from "../../engine/ragdoll/handBack";
 import { hitClip } from "../../engine/animation/hitClips";
 import { Punch } from "../../engine/combat/Punch";
-import { MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
+import { databaseAhead, makeAhead, MATCH, matchDatabase, MotionMatcher, type RootStep } from "../../engine/motion/Matcher";
 import { STRIDE } from "../../engine/player/Player";
 import { Sip } from "../../world/life/Sip";
 import { Manners } from "../../engine/animation/Manners";
@@ -284,8 +285,12 @@ const GOER: Goer = { x: 0, z: 0, yaw: 0, v: 0, pace: 0, r: 0, way: new Way(), ne
 const NEXT: Stride = { yaw: 0, speed: 0, there: false, blocked: false };
 
 const ME = new THREE.Vector2(), TO = new THREE.Vector2(), PUSH = new THREE.Vector2(), FWD = new THREE.Vector3();
+/** frames longer than the first are long, shorter than the second aren't, ms */
+const LONG = [40, 30] as const;
+/** somebody out of sight this far from you isn't posed at all, m */
+const UNSEEN = 5;
 const LOOK = new THREE.Vector3(), LOOK2 = new THREE.Vector3(), SIDE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-const QP = new THREE.Quaternion(), QB = new THREE.Quaternion(), QY = new THREE.Quaternion(), QX = new THREE.Quaternion();
+const QB = new THREE.Quaternion(), QY = new THREE.Quaternion(), QX = new THREE.Quaternion();
 
 /**
  * Who the crowd fights (the player): where they are, whether they're down, and what happens when a
@@ -429,7 +434,7 @@ export class Crowd {
 
   /** the Unreal sample's standing and walking clips, for motion matching */
   private readonly db: MotionDatabase | null;
-  /** the same in the sample's Relaxed style, and its runs: each made when first wanted */
+  /** the same in the sample's Relaxed style, and its runs: each made while the game goes on, before it's wanted */
   private dbRelaxed: MotionDatabase | null = null;
   private dbRun: MotionDatabase | null = null;
   private dbAsk = 0;
@@ -474,8 +479,6 @@ export class Crowd {
     const c = w.c, p = c.root.position, s = c.scale;
     // about two in five people walk in the Relaxed style, once its clips have loaded in the background
     if (!w.relaxedReady && ((Math.imul(w.seed | 0, 2654435761) >>> 0) % 5) < 2) {
-      // (looked for now and then till they're in)
-      if (!this.dbRelaxed && this.time > this.dbAsk) { this.dbAsk = this.time + 1; this.dbRelaxed = matchDatabase("stand", this.walks(), this.assets.bodies.male.scene, "Relaxed"); }
       if (this.dbRelaxed) w.relaxedReady = true;
     }
     const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
@@ -605,6 +608,33 @@ export class Crowd {
     this.lined = false;
     this.director?.reset();
   }
+
+  /** The sets of moves some of them will want before long (the Relaxed walks once they've loaded, the runs), made a little each frame. */
+  private prepare(): void {
+    if ((!this.dbRun || !this.dbRelaxed) && this.time > this.dbAsk) {
+      this.dbAsk = this.time + 1;
+      const from = this.assets.bodies.male.scene;
+      this.dbRun ??= databaseAhead("stand", this.runs(), from);
+      this.dbRelaxed ??= databaseAhead("stand", this.walks(), from, "Relaxed");
+    }
+    makeAhead(1);
+  }
+
+  /** While frames run long, one robe fewer hangs each second; and one more once they don't. */
+  private easeRobes(): void {
+    const now = performance.now(), took = now - this.lastAt;
+    this.lastAt = now;
+    // (a pause, or another tab)
+    if (took > 400) return;
+    this.took += (took - this.took) * 0.04;
+    if (now < this.easeAt || (this.took > LONG[0] ? Character.robesOff >= Character.robes : this.took > LONG[1] || Character.robesOff <= 0)) return;
+    Character.robesOff += this.took > LONG[0] ? 1 : -1;
+    this.easeAt = now + 1000;
+  }
+  /** when the last frame was, how long they've been taking, smoothed, and when the next robe may change, ms */
+  private lastAt = 0;
+  private took = 16;
+  private easeAt = 0;
 
   /** Someone new: `c`, made from seed `s` (who they are drawn from `pr`). */
   private walkerFor(c: Character, s: number, pr: () => number): Walker {
@@ -1068,10 +1098,10 @@ export class Crowd {
   }
 
   /** how many frames someone at `p` may go between one move and the next */
-  private beats(p: THREE.Vector3, cam: THREE.Vector3): number {
-    const dx = p.x - cam.x, dy = p.y + 1 - cam.y, dz = p.z - cam.z, d = Math.hypot(dx, dy, dz);
-    // (behind the camera, but near enough to hear: a frame in two)
-    if (d > 6 && dx * FWD.x + dy * FWD.y + dz * FWD.z < d * 0.25) return d > 30 ? 4 : 2;
+  private beats(w: Walker, cam: THREE.Vector3): number {
+    const p = w.c.root.position, dx = p.x - cam.x, dy = p.y + 1 - cam.y, dz = p.z - cam.z, d = Math.hypot(dx, dy, dz);
+    // (behind the camera or to one side, but near enough to hear: a frame in two)
+    if (d > 6 && (!w.c.inView || dx * FWD.x + dy * FWD.y + dz * FWD.z < d * 0.25)) return d > 30 ? 4 : 2;
     return d > 90 ? 3 : d > 42 ? 2 : 1;
   }
 
@@ -1250,20 +1280,24 @@ export class Crowd {
     camera.getWorldDirection(FWD);
     this.gather(whole);
     if (this.late.size) this.changeLate();
+    this.prepare();
+    this.easeRobes();
     let at = -1;
     for (const w of this.people) {
       at++;
-      if (w.away) continue;
+      if (w.away) { w.c.resting = true; continue; }
       const p = w.c.root.position;
       // Far off, or behind you: they move on every second, third or fourth frame only, by all the time
       // gone by since (nobody can tell, and it's most of what a crowd costs).
       dt = whole;
-      const every = this.restful(w) ? this.beats(p, cam) : 1;
+      const calm = this.restful(w), every = calm ? this.beats(w, cam) : 1;
       w.owed = (w.owed ?? 0) + whole;
       if (every > 1 && (this.frame + at) % every !== 0 && w.owed < 0.25) { w.skipped = 1; continue; }
       w.skipped = 0;
       dt = w.took = w.owed;
       w.owed = 0;
+      // (nobody sees them, nor could touch them: they go about, but aren't posed)
+      w.c.resting = calm && !w.c.inView && Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) > UNSEEN;
       me.set(p.x, p.z);
       // (motion matching has them only while something below hands them to it, frame by frame)
       if (!w.matchedNow) w.matching = false;
@@ -1450,6 +1484,8 @@ export class Crowd {
           a.see(w.mode === "getup" || w.mode === "held" ? [] : this.threats, this.gravity, dt);
           a.apply(dt);
         }
+        // (unseen: only what they're in the middle of doing with somebody goes on)
+        if (w.c.resting) { w.ik?.release(); if (w.manners?.busy) w.manners.apply(dt, w.heading); continue; }
         const d2 = w.c.root.position.distanceToSquared(cam);
         // further off, only someone walking needs their feet placed (on level ground at their feet:
         // cheap), so the feet keep pace with the ground on the shorter stride; further still, nothing
@@ -1633,16 +1669,15 @@ export class Crowd {
     const turn = (b: THREE.Object3D | undefined, share: number) => {
       if (!b?.parent) return;
       // a turn about the world's up, then a nod about the body's side, applied in the bone's frame
-      b.parent.getWorldQuaternion(QP);
-      b.getWorldQuaternion(QB);
+      turned(b, QB);
       QY.setFromAxisAngle(UP, yaw * share);
       SIDE.set(Math.cos(w.heading + yaw), 0, -Math.sin(w.heading + yaw));
       QX.setFromAxisAngle(SIDE, pitch * share);
-      QB.premultiply(QY).premultiply(QX);
-      b.quaternion.copy(QP.invert().multiply(QB));
-      b.updateMatrixWorld(true);
+      face(b, QB.premultiply(QY).premultiply(QX));
     };
+    // (the head's place was just asked for: everything it hangs from is where it should be)
     turn(neck, 0.35);
+    put(head);
     turn(head, 0.65);
   }
 
@@ -1868,6 +1903,7 @@ export class Crowd {
   private goPhysical(w: Walker): void {
     if (!this.world) return;
     const c = w.c;
+    c.wake();
     const moving = w.mode === "walk" || w.mode === "lineup";
     const sp = moving ? w.v : 0;
     const vel = { x: Math.sin(w.heading) * sp + w.knock.x, y: 0, z: Math.cos(w.heading) * sp + w.knock.y };

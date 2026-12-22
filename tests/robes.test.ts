@@ -13,7 +13,7 @@ import { standKit } from "../src/engine/character/people/stand";
 import { playerAssets } from "./helpers/character";
 
 const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
-const WALK = "M_Neutral_Walk_Loop_F", RUN = "M_Neutral_Run_Loop_F", BENCH = "M_interaction_bench_idle_loop";
+const WALK = "M_Neutral_Walk_Loop_F", RUN = "M_Neutral_Run_Loop_F", SPRINT = "M_Neutral_Sprint_Loop_F", BENCH = "M_interaction_bench_idle_loop";
 
 let assets: Promise<CharacterAssets> | null = null;
 const load = () => assets ??= (async () => {
@@ -32,12 +32,12 @@ async function robed(p: BodyParams, me: boolean) {
   inside.person.far = 2;
   const mesh = inside.meshes[0]!;
   let z = 0;
-  const go = (clip: string, speed: number, frames: number, each?: () => void) => {
+  const go = (clip: string, speed: number, frames: number, each?: () => void, dt = 1 / 60) => {
     for (let i = 0; i < frames; i++) {
       if (speed) c.playPaced(clip, speed, 0); else c.play(clip, 0);
-      z += speed / 60;
+      z += speed * dt;
       c.root.position.z = z;
-      c.update(1 / 60);
+      c.update(dt);
       c.root.updateMatrixWorld(true);
       mesh.skeleton.update();
       each?.();
@@ -178,6 +178,50 @@ describe("a robe hangs", () => {
       for (let q = 0; q < cols; q++) expect(cloak.p[((rows - 1) * cols + q) * 3 + 1]!, `${who}, line ${q}: how high the hem hangs`).toBeLessThan(hem * c.scale + 0.12);
     }
   }, 120000);
+
+  it("and is the right side out after a run, whenever they stop and however long the frames are", async () => {
+    // (turned up below the knees all the way round, it stayed so: the hem's ring held it)
+    for (const me of [true, false]) {
+      const { cloak, go } = await robed(me ? playerBody("dishdasha", 7, true) : personFor(3, { place: "street", dress: "abaya" }), me), { cols, rows } = cloak.drape;
+      for (const [clip, speed, secs, dt] of [[SPRINT, 6.5, 1.6, 1 / 60], [SPRINT, 6.5, 2.1, 1 / 30], [RUN, 4.2, 1.5, 1 / 120], [RUN, 3.8, 2.3, 1 / 20], [RUN, 4.6, 1.3, 1 / 60], [SPRINT, 6.5, 1.9, 1 / 120], [RUN, 3.7, 2, 1 / 60]] as const) {
+        go(clip, speed, Math.round(secs / dt), undefined, dt);
+        go("M_Neutral_Stand_Idle_Loop", 0, Math.round(1.5 / dt), undefined, dt);
+        let up = 0;
+        for (let i = cols; i < rows * cols; i++) if (cloak.p[i * 3 + 1]! > cloak.p[(i - cols) * 3 + 1]!) up++;
+        expect(up, `${clip} for ${secs} s, ${Math.round(1 / dt)} frames a second`).toBe(0);
+      }
+    }
+  }, 60000);
+
+  it("is worked out about sixty times a second at most, and drawn between, with no leg through it there either", async () => {
+    const { mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true), legs = legsOf(mesh), work = cloak as unknown as { go(...a: number[]): void };
+    let steps = 0, frames = 0, most = 0, out = 0, k = 0;
+    const one = work.go;
+    work.go = function (...a) { steps++; one.apply(this, a); };
+    go(RUN, 4.2, 120, undefined, 1 / 120);
+    const px = cloak.picture.image.data as Float32Array, { cols, rows } = cloak.drape, hem = (rows - 1) * (cols + 1) * 4, moved: number[] = [];
+    let was = px.slice(hem, hem + 3);
+    const each = () => {
+      frames++;
+      const now = px.slice(hem, hem + 3);
+      moved.push(Math.hypot(now[0]! - was[0]!, now[1]! - was[1]!, now[2]! - was[2]!));
+      was = now;
+      if (k++ % 7 === 0) { most = Math.max(most, through(mesh, cloak, legs)); out += outside(mesh, cloak); }
+    };
+    steps = 0;
+    go(RUN, 4.2, 120, each, 1 / 120);
+    // (three small steps to a move at most, a move every other frame)
+    expect(steps / frames).toBeLessThanOrEqual(1.6);
+    expect(most, `${(most * 100).toFixed(1)} cm out`).toBeLessThan(0.005);
+    expect(out).toBe(0);
+    // it moves in every frame, not in every other
+    const even = moved.filter((_, i) => i % 2 === 0).reduce((a, b) => a + b, 0), odd = moved.filter((_, i) => i % 2 === 1).reduce((a, b) => a + b, 0);
+    expect(Math.min(even, odd) / Math.max(even, odd)).toBeGreaterThan(0.6);
+    // and a long frame costs no more than a short one
+    steps = frames = 0;
+    go(RUN, 4.2, 20, () => { frames++; }, 1 / 15);
+    expect(steps / frames).toBeLessThanOrEqual(3);
+  }, 60000);
 
   it("on everyone who wears one, down to where it was cut to, without falling apart", async () => {
     for (const dress of ["dishdasha", "abaya", "kameez", "dress"] as DressName[]) {
