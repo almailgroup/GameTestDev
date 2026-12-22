@@ -111,22 +111,16 @@ function without(poly: P2[], q: { x0: number; x1: number; z0: number; z1: number
 }
 
 /** a polygon less a circle: wedges round it */
-function round(poly: P2[], cx: number, cz: number, R: number, n = 24): P2[][] {
-  const out: P2[][] = [], clip = (r: P2[], nx: number, nz: number, d: number): P2[] => {
-    const o: P2[] = [];
-    for (let k = 0; k < r.length; k++) {
-      const a = r[k]!, b = r[(k + 1) % r.length]!, da = a[0] * nx + a[1] * nz - d, db = b[0] * nx + b[1] * nz - d;
-      if (da >= 0) o.push(a);
-      if (da >= 0 !== db >= 0) { const t = da / (da - db); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-    }
-    return o;
-  };
+export function round(poly: P2[], cx: number, cz: number, R: number, n = 24): P2[][] {
+  // (what's on the far side of a line, for an outline of any shape: turned so the line's upright, cut, turned back)
+  const half = (l: P2[][], nx: number, nz: number, d: number): P2[][] => l.flatMap(r => splitPoly(r.map(([x, z]) => [x * nx + z * nz, z * nx - x * nz] as P2), "x", d).hi.map(q => q.map(([u, v]) => [u * nx - v * nz, u * nz + v * nx] as P2)));
+  const out: P2[][] = [];
   for (let k = 0; k < n; k++) {
     const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, am = (a0 + a1) / 2;
-    let r = clip(poly, -Math.sin(a0), Math.cos(a0), -Math.sin(a0) * cx + Math.cos(a0) * cz);
-    r = clip(r, Math.sin(a1), -Math.cos(a1), Math.sin(a1) * cx - Math.cos(a1) * cz);
-    r = clip(r, Math.cos(am), Math.sin(am), Math.cos(am) * cx + Math.sin(am) * cz + R * Math.cos((a1 - a0) / 2));
-    if (r.length >= 3 && ringArea(r) > 1e-3) out.push(r);
+    let l = half([poly], -Math.sin(a0), Math.cos(a0), -Math.sin(a0) * cx + Math.cos(a0) * cz);
+    l = half(l, Math.sin(a1), -Math.cos(a1), Math.sin(a1) * cx - Math.cos(a1) * cz);
+    l = half(l, Math.cos(am), Math.sin(am), Math.cos(am) * cx + Math.sin(am) * cz + R * Math.cos((a1 - a0) / 2));
+    for (const r of l) if (r.length >= 3 && ringArea(r) > 1e-3) out.push(r);
   }
   return out;
 }

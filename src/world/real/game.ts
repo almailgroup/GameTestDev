@@ -37,6 +37,8 @@ import { ParkedCars } from "../traffic/ParkedCars";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
 import { Crowd } from "../../playground/crowd/Crowd";
 import { CityLife } from "../../playground/crowd/CityLife";
+import { FootMap } from "../../playground/crowd/footmap";
+import { Carried } from "../../playground/crowd/Carried";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import { RealLife } from "./life/RealLife";
 import { trafficRoads } from "./life/roads";
@@ -159,8 +161,10 @@ export async function startReal(s: Shared): Promise<void> {
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
   const flora = !source.fixture && params.get("flora") !== "0" ? new RealFlora(scene, renderer, quality.mobile) : null;
-  const rw = new RealWorld({
-    scene, physics: world, renderer, mobile: quality.mobile, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites),
+  // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
+  const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
+  const rw: RealWorld = new RealWorld({
+    scene, physics: solids, renderer, mobile: quality.mobile, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
   // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
@@ -258,10 +262,12 @@ export async function startReal(s: Shared): Promise<void> {
   crowd.reflexes = settings.reflexes;
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
-    ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic,
+    ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
   });
-  realLife = new RealLife({ scene, world: rw, traffic, life, lamps, mobile: quality.mobile });
+  // (the bags, cups and phones in their hands)
+  const carried = new Carried(scene, quality.crowd + 8);
+  realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, mobile: quality.mobile });
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
@@ -269,7 +275,7 @@ export async function startReal(s: Shared): Promise<void> {
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
-  const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: world, mobile: quality.mobile }) : null;
+  const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
   /** is (x, z) within r of a street (the near tiles')? */
   const onRoad = (x: number, z: number, r: number) => {
     for (const t of rw.nearTiles()) {
@@ -288,16 +294,16 @@ export async function startReal(s: Shared): Promise<void> {
     return false;
   };
   const realSites = new RealSites({
-    scene, physics: world, lamps, people: life as unknown as ConstructorParameters<typeof RealSites>[0]["people"],
+    scene, physics: solids, lamps, people: life as unknown as ConstructorParameters<typeof RealSites>[0]["people"],
     world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad },
     near: quality.mobile ? 650 : 900, mid: quality.mobile ? 1600 : 2400,
   }, sites);
   // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)
   const infra = !source.fixture && params.get("infra") !== "0"
-    ? new RealInfra({ scene, physics: world, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
+    ? new RealInfra({ scene, physics: solids, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
     : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
-  const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids: world });
+  const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
   // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
   // (the streets round you filled as soon as there are cars to fill them with)
@@ -481,7 +487,7 @@ export async function startReal(s: Shared): Promise<void> {
 
   const realApi = {
     world: rw,
-    life: realLife, traffic, crowd, people: life, parked, cabs, costs: lifeMs,
+    life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
     places: PLACES,
@@ -682,12 +688,15 @@ export async function startReal(s: Shared): Promise<void> {
     const tl = performance.now();
     _focus.set(focus.x, p.y, focus.z);
     traffic.hour = env.timeOfDay;
+    // (its drivers told who's crossing)
+    life.warn(traffic.obstacles);
     traffic.update(animDt, _focus, camera);
     const tc2 = performance.now();
     cabs.update(animDt, camera);
     const tt = performance.now();
     life.heat = env.weather === "winter" ? 0 : 1;
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
+    carried.update(crowd.people);
     const tp = performance.now();
     if (lifeOn) realLife.update(focus, raw);
     const tr = performance.now();

@@ -99,6 +99,8 @@ export const LANDING = 1.15;
 export const stairDepth = (h: number): number => (stairSteps(h) / 2 - 1) * TREAD + 2 * LANDING + WALL_T;
 
 export interface PlanEnv {
+  /** a phone's: balconies on the street front alone */
+  mobile?: boolean;
   ground(x: number, z: number): number;
   /** how far foundations go below the lowest ground, m */
   sink: number;
@@ -421,6 +423,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     const s = core.stair;
     tower = [[s.x0, s.z1], [s.x1, s.z1], [s.x1, s.z0], [s.x0, s.z0]].map(([X, Z]) => fromFrame(frame, X!, Z!));
   }
+  if (env.mobile) high.forEach((w, k) => { if (k !== front) w.balcony = false; });
   return {
     b, kind: b.kind, ring, lot, gate, foot: g.lo - env.sink, f0, top, para: st.para, levels, gh: st.gh, sh: st.sh, fwd, front, frame, ringF, low, high, ann, core, tower, shops, shopDepth, look, seed, enter,
   };

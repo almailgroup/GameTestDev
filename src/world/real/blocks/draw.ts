@@ -18,7 +18,7 @@ import type { RealTile } from "../types";
 import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import { KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
-import { hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
+import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
 import { balconies, edgeLength, edgeNormal, floorY, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
 import { type Finish, MOSQUES } from "./look";
@@ -122,7 +122,7 @@ export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h:
 // ---- the tile ---------------------------------------------------------------------------------------------
 
 /** the kinds people gather at (blocks/life.ts) */
-const LIFE_KINDS = new Set<string>(["commercial", "baqala", "mall", "apartment", "coop", "mosque", "park"]);
+const LIFE_KINDS = new Set<string>(["commercial", "baqala", "mall", "apartment", "coop", "mosque", "park", "civic", "tower", "hospital", "school", "villa", "diwaniya"]);
 
 let scratch: Geo | null = null;
 
@@ -311,6 +311,10 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
       let t = 0;
       for (const q of cuts) { if (q[0] > t + 1e-4) parts.push([t, q[0], 0]); parts.push(q); t = q[1]; }
       if (t < 1 - 1e-4) parts.push([t, 1, 0]);
+    } else if (!G && k === (p.gate >= 0 ? p.gate : longest(lot)) && (!look.gate || (p.gate < 0 && plan?.kind === "mosque")) && L > 7) {
+      // (no gate: a gap to walk and drive in by)
+      const gw = Math.min(6, L * 0.4) / L;
+      parts = [[0, 0.5 - gw / 2, 0], [0.5 + gw / 2, 1, 0]];
     }
     if (beside.some(v => v)) {
       const cut: [number, number, number][] = [];
@@ -363,16 +367,20 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
       } else {
         // a gate: its leaves set back a little, pillars each side with a lamp on top
         const [nx, nz] = edgeNormal(lot, k), inx = -nx * 0.12, inz = -nz * 0.12, hh = look.h - (kind === 1 ? 0.15 : 0.35);
-        leaves.push({ a: [p0[0] + inx, p0[1], p0[2] + inz], b: [p1[0] + inx, p1[1], p1[2] + inz], hh });
-        if (c.lod === 0 && plan?.enter) {
-          const mx = (p0[0] + p1[0]) / 2 + inx, mz = (p0[2] + p1[2]) / 2 + inz;
-          c.doors.push(c.homes.length / HOME.SIZE - 1, kind === 2 ? -1 : -2, mx + ox, Math.min(p0[1], p1[1]) + 0.04, mz + oz, nx, nz, hyp(p1[0] - p0[0], p1[2] - p0[2]), hh, -1, -1);
+        if (c.lod === 0 && plan && kind === (parts.some(q => q[2] === 2) ? 2 : 1)) gateDoor(c, plan.b, (p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2, (p0[1] + p1[1]) / 2, [nx, nz]);
+        // (a mosque's stand open)
+        if (plan?.kind !== "mosque") {
+          leaves.push({ a: [p0[0] + inx, p0[1], p0[2] + inz], b: [p1[0] + inx, p1[1], p1[2] + inz], hh });
+          if (c.lod === 0 && plan?.enter) {
+            const mx = (p0[0] + p1[0]) / 2 + inx, mz = (p0[2] + p1[2]) / 2 + inz;
+            c.doors.push(c.homes.length / HOME.SIZE - 1, kind === 2 ? -1 : -2, mx + ox, Math.min(p0[1], p1[1]) + 0.04, mz + oz, nx, nz, hyp(p1[0] - p0[0], p1[2] - p0[2]), hh, -1, -1);
+          }
         }
         if (look.pillars && c.lod === 0) {
           for (const p of [p0, p1]) {
             const yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]);
             g.box(p[0], p[1] - 0.3, p[2], 0.55, look.h + 0.75, 0.55, yaw, tp);
-            g.box(p[0], p[1] + look.h + 0.45, p[2], 0.26, 0.28, 0.26, yaw, paint(LAMP, { glow: 0.5 }), true);
+            if (kind === 2 || !c.env.mobile) g.box(p[0], p[1] + look.h + 0.45, p[2], 0.26, 0.28, 0.26, yaw, paint(LAMP, { glow: 0.5 }), !c.env.mobile);
             c.spots.lamps.push([p[0] + ox, p[1] + look.h + 0.6, p[2] + oz]);
           }
         }
@@ -383,6 +391,13 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
   const first = g.ni, gp = look.gate ? paint(look.gate, { layer: Layer.Gate, gloss: 0.25 }) : wp;
   for (const l of leaves) g.wall(l.a[0], l.a[2], l.b[0], l.b[2], l.a[1] + 0.03, l.b[1] + 0.03, l.a[1] + l.hh, l.b[1] + l.hh, gp);
   if (c.lod === 0 && plan?.enter && leaves.length) { const at = c.homes.length - HOME.SIZE; c.homes[at + HOME.gateFirst] = first; c.homes[at + HOME.gateCount] = g.ni - first; }
+}
+
+/** a lot's longest edge */
+function longest(lot: P2[]): number {
+  let at = 0, best = 0;
+  for (let k = 0, n = lot.length; k < n; k++) { const a = lot[k]!, b = lot[(k + 1) % n]!, l = hyp(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; at = k; } }
+  return at;
 }
 
 /** the frame of a lot's front (its gate edge): origin at the edge's start, u along it, v into the lot */
@@ -493,11 +508,13 @@ function drawBalconies(c: Ctx, p: Plan): void {
     if (b.edge !== last) { w = onWall(p.ring, b.edge); last = b.edge; }
     const D = b.depth, y = b.y, h = y + 1.02, A = w.at(b.u0, 0), B = w.at(b.u0, D), C = w.at(b.u1, D), E = w.at(b.u1, 0);
     // (a solid parapet and the slab's edge are one face; its floor's drawn where you could see it from the street or a house across it)
-    const whole = p.look.balcony === 0, y0 = whole ? y - 0.2 : y;
-    g.wall(A[0], A[1], B[0], B[1], y0, y0, h, h, guard); g.wall(B[0], B[1], C[0], C[1], y0, y0, h, h, guard); g.wall(C[0], C[1], E[0], E[1], y0, y0, h, h, guard);
+    // (a phone's: one face for the parapet and the slab's edge, no ends to them high up)
+    const phone = c.env.mobile, whole = p.look.balcony === 0 || phone, y0 = whole ? y - 0.2 : y, ends = !phone || y - p.f0 < 13;
+    if (ends) { g.wall(A[0], A[1], B[0], B[1], y0, y0, h, h, guard); g.wall(C[0], C[1], E[0], E[1], y0, y0, h, h, guard); }
+    g.wall(B[0], B[1], C[0], C[1], y0, y0, h, h, guard);
     if (!whole) g.wall(B[0], B[1], C[0], C[1], y - 0.2, y - 0.2, y, y, slab);
     g.quad([A[0], y - 0.2, A[1]], [E[0], y - 0.2, E[1]], [C[0], y - 0.2, C[1]], [B[0], y - 0.2, B[1]], [0, -1, 0], slab);
-    if (y - p.f0 < 9 || !whole) g.quad([A[0], y, A[1]], [B[0], y, B[1]], [C[0], y, C[1]], [E[0], y, E[1]], [0, 1, 0], slab);
+    if (y - p.f0 < (phone ? 4.5 : 9) || !whole) g.quad([A[0], y, A[1]], [B[0], y, B[1]], [C[0], y, C[1]], [E[0], y, E[1]], [0, 1, 0], slab);
   }
 }
 
@@ -528,7 +545,8 @@ function steps(c: Ctx, p: Plan, d: OuterDoor, width: number): void {
 /** a house's front: its cornice and plinth, its way in, a frame round the middle windows upstairs */
 function houseFront(c: Ctx, p: Plan, r: () => number): void {
   const g = c.g, P = p.look, trim = paint(P.trim, { layer: Layer.Render });
-  if (P.cornice) { band(g, p.ring, p.top + p.para - 0.34, p.top + p.para - 0.06, P.cornice, trim); band(g, p.ring, p.top + p.para - 0.06, p.top + p.para + 0.05, P.cornice + 0.07, trim); }
+  if (P.cornice && c.env.mobile) band(g, p.ring, p.top + p.para - 0.34, p.top + p.para + 0.05, P.cornice, trim);
+  else if (P.cornice) { band(g, p.ring, p.top + p.para - 0.34, p.top + p.para - 0.06, P.cornice, trim); band(g, p.ring, p.top + p.para - 0.06, p.top + p.para + 0.05, P.cornice + 0.07, trim); }
   const d = outerDoors(p)[0];
   if (!d) return;
   const w = onWall(p.ring, d.edge), wb = p.low[d.edge]!, u = bayAt(wb.L, wb.n, wb.spec, d.bay).c, yard = yardAt(p, d), bal = balconies(p).length > 0, floor = p.f0;
@@ -539,7 +557,7 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
     const hw = wide / 2 - 0.25, top = floor + (bal ? p.gh - 0.24 : 3.0), stone = paint(P.trim, { layer: Layer.Stucco });
     for (const s of [-1, 1]) {
       const q = w.at(u + s * hw, deep - 0.28);
-      g.cyl(q[0], floor + 0.3, q[1], 0.17, 0.145, top - floor - 0.62, 10, stone, false);
+      g.cyl(q[0], floor + 0.3, q[1], 0.17, 0.145, top - floor - 0.62, c.env.mobile ? 6 : 10, stone, false);
       const foot = footing(c, q[0], q[1], 0.25);
       g.box(q[0], foot, q[1], 0.46, floor + 0.32 - foot, 0.46, w.yaw, stone);
       g.box(q[0], top - 0.34, q[1], 0.44, 0.16, 0.44, w.yaw, stone, true);
@@ -567,7 +585,7 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
       wallBox(g, w, u0, u1, 0, o, y1 - 0.22, y1, pt); wallBox(g, w, u0, u0 + 0.22, 0, o, bal ? floorY(p, 1) : y0, y1, pt); wallBox(g, w, u1 - 0.22, u1, 0, o, bal ? floorY(p, 1) : y0, y1, pt);
     }
   }
-  if (P.plinth) plinth(g, p, P.plinth, paint(P.shade, { layer: Layer.Split }));
+  if (P.plinth && !c.env.mobile) plinth(g, p, P.plinth, paint(P.shade, { layer: Layer.Split }));
   // split units on the side walls
   if (!c.env.mobile) for (let k = 0; k < p.ring.length; k++) {
     if (k === p.front || edgeLength(p.ring, k) < 7 || r() < 0.4) continue;
@@ -797,7 +815,7 @@ function flats(c: Ctx, p: Plan): void {
   if (lod === 2) return;
   if (p.shops.length) shopFronts(c, p);
   if (lod === 1) return;
-  coping(g, p.ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }));
+  if (!c.env.mobile) coping(g, p.ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }));
   if (p.look.cornice) band(g, p.ring, p.top + p.para - 0.3, p.top + p.para, p.look.cornice, paint(p.look.trim, { layer: Layer.Render }));
   drawBalconies(c, p);
   entrances(c, p);
@@ -852,9 +870,9 @@ function block(c: Ctx, p: Plan): void {
   }
   if (p.lot && (b.flags & 32 || p.kind === "coop")) lotWalls(c, p, kind === "coop" ? { h: 0.9, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: null, pillars: false } : { h: low ? 2.4 : 2.2, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: p.look.gate, pillars: false });
   if (lod !== 0) return;
-  coping(g, p.ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }));
+  if (!c.env.mobile) coping(g, p.ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }));
   if (p.look.cornice) band(g, p.ring, p.top + p.para - 0.3, p.top + p.para, p.look.cornice, paint(p.look.trim, { layer: Layer.Render }));
-  if (p.look.plinth) plinth(g, p, p.look.plinth, paint(p.look.shade, { layer: Layer.Split }));
+  if (p.look.plinth && !c.env.mobile) plinth(g, p, p.look.plinth, paint(p.look.shade, { layer: Layer.Split }));
   entrances(c, p, kind !== "warehouse" && kind !== "workshop" && kind !== "hangar");
   const [cx, cz] = centroidOf(p.ring);
   if (kind === "school") c.spots.flags.push({ x: cx + c.ox, y: p.top + p.para, z: cz + c.oz, len: 6 });
@@ -1114,7 +1132,7 @@ export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env:
     }
   }
   const penv = {
-    ground: (x: number, z: number) => env.ground(x + ox, z + oz), sink: env.sink ?? 0.15, road: (x: number, z: number) => road(x + ox, z + oz),
+    ground: (x: number, z: number) => env.ground(x + ox, z + oz), sink: env.sink ?? 0.15, mobile: env.mobile, road: (x: number, z: number) => road(x + ox, z + oz),
     taken: (x: number, z: number, own: P2[]) => (cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).some(r => r !== own && inside(x, z, r)),
   };
   out.forEach((l, k) => { if (l.ring.length >= 3 && !PLANLESS.has(l.b.kind) && (only < 0 || only === k)) l.plan = planOf(l.b, l.ring, l.lot, penv); });

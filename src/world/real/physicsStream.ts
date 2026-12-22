@@ -16,6 +16,9 @@ export interface PhysicsLike {
   addMesh(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
   addBoxes(boxes: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[], o?: { friction?: number }): unknown;
   remove(body: never): void;
+  /** the physics itself, when this one tells somebody of each solid that comes and goes (the people's map: crowd/footmap.ts); and bodies put in by it to take others' places */
+  quiet?: PhysicsLike;
+  swap?(from: readonly unknown[], to: readonly unknown[]): void;
 }
 
 /** a tile's fine ground and bridge decks, if they're there */
@@ -152,8 +155,9 @@ export class PhysicsStream {
       if (!sol || sol !== b.src) continue;
       const out = this.outOf(src, p, sol);
       if (out.key === b.out) continue;
-      const bodies = this.bodiesOf(sol, out.set);
-      for (const body of b.bodies) this.world.remove(body as never);
+      // (whoever keeps count of what's solid isn't told: seen from the street nothing's changed)
+      const W = this.world, bodies = this.bodiesOf(sol, out.set, W.quiet ?? W);
+      if (W.swap) W.swap(b.bodies, bodies); else for (const body of b.bodies) W.remove(body as never);
       this.blockBodies.set(k, { bodies, src: sol, out: out.key });
     }
   }
@@ -168,16 +172,16 @@ export class PhysicsStream {
   }
 
   /** a patch's buildings as bodies: their boxes one, their odd shapes' triangles another */
-  private bodiesOf(sol: NonNullable<PatchSolids[number]>, out: ReadonlySet<number> | null): unknown[] {
+  private bodiesOf(sol: NonNullable<PatchSolids[number]>, out: ReadonlySet<number> | null, world: PhysicsLike = this.world): unknown[] {
     const bodies: unknown[] = [], B = sol.boxes, list: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[] = [];
     for (let q = 0, k = 0; q < B.length; q += 7, k++) {
       if (out && sol.boxOf?.[k] && out.has(sol.boxOf[k]!)) continue;
       list.push({ size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! });
     }
-    if (list.length) bodies.push(this.world.addBoxes(list, { friction: 0.6 }));
+    if (list.length) bodies.push(world.addBoxes(list, { friction: 0.6 }));
     let T = sol.tris;
     if (out && sol.triOf?.some(id => id && out.has(id))) { const t: number[] = []; for (let k = 0; k < sol.triOf.length; k++) if (!sol.triOf[k] || !out.has(sol.triOf[k]!)) for (let q = 0; q < 9; q++) t.push(T[k * 9 + q]!); T = new Float32Array(t); }
-    if (T.length >= 9) bodies.push(this.world.addMesh(T, { friction: 0.6 }));
+    if (T.length >= 9) bodies.push(world.addMesh(T, { friction: 0.6 }));
     return bodies;
   }
 

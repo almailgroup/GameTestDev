@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
-import { inside, ringArea, type P2 } from "../src/world/real/blocks/mesh";
+import { inside, ringArea, triangulate, type P2 } from "../src/world/real/blocks/mesh";
 import { ENTERABLE, floorY, frameYaw, fromFrame, outerDoors, OUTER_T, type Plan } from "../src/world/real/blocks/plan";
 import { bayAt, bayCount, DOORS, openingsOf, SPEC, SPEC_NAMES, SPECS, windowHash } from "../src/world/real/blocks/specs";
 import { SIGNS, SHOP_TYPES, signFor } from "../src/world/real/blocks/signs";
 import { wallFaces } from "../src/world/real/blocks/draw";
 import { TILE } from "../src/world/real/geo";
-import { buildShell, buildStorey, shapeOf } from "../src/world/real/interiors/build";
+import { PhysicsStream } from "../src/world/real/physicsStream";
+import { FootMap } from "../src/playground/crowd/footmap";
+import { buildShell, buildStorey, round, shapeOf } from "../src/world/real/interiors/build";
 import { furnish, homeOf } from "../src/world/real/interiors/furnish";
 import { flightOf, layoutStorey, type Storey } from "../src/world/real/interiors/layout";
 import { drawIn, edgeDistance, splitPoly } from "../src/world/real/interiors/poly";
@@ -81,6 +83,17 @@ describe("cutting an outline into rooms", () => {
     // (across both legs of the U: two pieces on one side)
     expect(splitPoly(U, "z", -6).lo.length).toBe(2);
   });
+  it("cuts a round hole in a ceiling of any shape and leaves all the rest", () => {
+    // (a hall with a corner out of it, and one like a U: pieces either side of a gap)
+    const shapes: [P2[], number, number, number][] = [[[[0, 0], [20, 0], [20, -8], [14, -8], [14, -18], [0, -18]], 7, -9, 4], [[[0, 0], [24, 0], [24, -20], [16, -20], [16, -14], [8, -14], [8, -20], [0, -20]], 12, -7, 4]];
+    for (const [poly, x, z, R] of shapes) {
+      const l = round(poly, x, z, R), hole = 24 * 0.5 * R * R * Math.sin(Math.PI / 12);
+      expect(l.reduce((a, r) => a + ringArea(r), 0)).toBeCloseTo(ringArea(poly) - hole, 1);
+      // (and each piece's triangles cover it)
+      for (const r of l) { const t = triangulate(r); let sum = 0; for (let k = 0; k < t.length; k += 3) sum += ringArea([r[t[k]!]!, r[t[k + 1]!]!, r[t[k + 2]!]!]); expect(sum).toBeCloseTo(ringArea(r), 2); }
+    }
+  });
+
   it("draws a room in from its walls, the wall's end showing where an opening meets it", () => {
     const r: P2[] = [[0, 0], [6, 0], [6, -4], [0, -4]], sides = r.map((a, k) => ({ a, b: r[(k + 1) % 4]!, inset: k === 0 ? 0.3 : 0.08 }));
     const { pts } = drawIn(sides);
@@ -317,6 +330,34 @@ describe("walking through", () => {
     w.dispose();
     world.dispose();
   }, 60000);
+});
+
+describe("what the rest of the world makes of it", () => {
+  it("keeps the people's map as it was while a building's open, and clears it when its patch goes", () => {
+    let id = 0;
+    const live = new Set<number>(), put = (): number => { live.add(++id); return id; };
+    const foot = new FootMap(() => 0), tap = foot.tap({ addHeightField: put, addMesh: put, addBoxes: put, remove: (b: never) => { live.delete(b); } });
+    let changes = 0;
+    foot.onChange = () => { changes++; };
+    // (a patch of two houses, one of them opened, then the patch let go)
+    const boxes = new Float32Array([10, 3, 5, 4, 3, 4, 0, 30, 3, 5, 4, 3, 4, 0]);
+    const solids = [{ boxes, tris: new Float32Array(0), boxOf: Uint32Array.from([1, 2]), triOf: new Uint32Array(0) }], open = new Set<number>();
+    const stream = new PhysicsStream(tap as never, 200, 300), grid = { i: 0, j: 0, cells: 512, apron: 0, heights: new Float32Array(513 * 513) };
+    const src = { fine: (i: number, j: number) => (i === 0 && j === 0 ? grid : null), decks: () => null, solids: () => solids, opened: () => open };
+    stream.update([{ x: 20, z: 5 }], src as never, () => true);
+    expect(foot.gap(10, 5)).toBe(0);
+    expect(foot.gap(30, 5)).toBe(0);
+    changes = 0;
+    open.add(1);
+    stream.refresh(src as never, 10, 5, 5);
+    expect(foot.gap(10, 5), "still a house on the people's map").toBe(0);
+    open.delete(1);
+    stream.refresh(src as never, 10, 5, 5);
+    expect(changes, "nothing redrawn").toBe(0);
+    stream.clear();
+    expect(live.size).toBe(0);
+    expect(foot.gap(10, 5)).toBeGreaterThan(0.9);
+  });
 });
 
 describe("the lift", () => {
