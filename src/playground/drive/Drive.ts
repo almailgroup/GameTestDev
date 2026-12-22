@@ -330,9 +330,10 @@ export class Drive {
    * Once a frame, before the controls: getting in and out (E, or Y on a controller), bringing a
    * vehicle (B, or the right stick held), the prompt, and parking the vehicles of places drawing near.
    * `game`: the game has the controls (no menu, no hover mode); `busy`: the player can't get in now
-   * (the phone's out, they're knocked down or getting up).
+   * (the phone's out, they're knocked down or getting up). `at`: they're at a door that E opens, or
+   * inside a building (no vehicle's offered: not through the wall; and none's brought into a room).
    */
-  update(dt: number, game: boolean, busy: boolean): void {
+  update(dt: number, game: boolean, busy: boolean, at: "door" | "inside" | null = null): void {
     const { input, player } = this.o;
     const p = player.character.root.position;
     this.siteWait -= dt;
@@ -374,9 +375,9 @@ export class Drive {
       else this.walkUp(dt);
     } else {
       const onFeet = !player.active && player.gettingUp <= 0 && player.body.ground !== "air";
-      this.nearCar = game && onFeet && !busy ? this.nearest(p, player.move.heading) : null;
+      this.nearCar = game && onFeet && !busy && !at ? this.nearest(p, player.move.heading) : null;
       // (none parked in reach: one of the traffic's, slow or stopped, to take from its driver)
-      this.nearTake = !this.nearCar && game && onFeet && !busy && this.o.jack ? this.o.jack.near(p, player.move.heading) : null;
+      this.nearTake = !this.nearCar && game && onFeet && !busy && !at && this.o.jack ? this.o.jack.near(p, player.move.heading) : null;
       if (this.taking) this.waitToTake(dt, onFeet && !busy);
       this.showPrompt(this.taking ? null : this.nearCar, this.taking ? null : this.nearTake);
       if (pressed && this.nearCar && canBoard({ onFeet, busy, vehicleSpeed: this.speedOf(this.nearCar) })) this.startApproach(this.nearCar);
@@ -384,7 +385,7 @@ export class Drive {
     }
     // bring a vehicle: B, or the right stick held in
     this.summonHeld = game && input.padHeld("RS") ? this.summonHeld + dt : 0;
-    if (game && !this.driven && (input.tapped("KeyB") || (this.summonHeld >= SUMMON_HOLD && this.summonHeld - dt < SUMMON_HOLD))) this.summon();
+    if (game && !this.driven && (input.tapped("KeyB") || (this.summonHeld >= SUMMON_HOLD && this.summonHeld - dt < SUMMON_HOLD))) { if (at === "inside") this.o.toast("Go outside to bring a vehicle"); else this.summon(); }
     this.showGauge();
   }
 
@@ -1487,8 +1488,8 @@ export class Drive {
   }
 
   /** for playtests: the vehicles, where they are and whether they're live */
-  get debug(): { kind: string; x: number; y: number; z: number; live: boolean; solid: boolean; driven: boolean }[] {
-    return this.cars.map(c => ({ kind: c.kind.name, x: c.pos.x, y: c.pos.y, z: c.pos.z, live: !!c.live, solid: !!c.box, driven: c === this.driven }));
+  get debug(): { kind: string; x: number; y: number; z: number; yaw: number; length: number; width: number; live: boolean; solid: boolean; driven: boolean }[] {
+    return this.cars.map(c => ({ kind: c.kind.name, x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), length: c.spec.length, width: c.spec.width, live: !!c.live, solid: !!c.box, driven: c === this.driven }));
   }
 
   /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say (`walk`: walking up and opening the door, as E does) */

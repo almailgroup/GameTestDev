@@ -130,9 +130,11 @@ export class FootMap {
    * A physics world that tells this map of every solid it's given (`addBox`, `addBoxes`, `addMesh`) and of each
    * one taken away: hand it to whatever builds the world in place of the physics itself. (A bridge's
    * deck is ground, not a wall: its level triangles are at the floor's own height, and let be.)
+   * `quiet` is the physics itself, and `swap` has bodies it made stand for others that go: the map keeps what it had
+   * (a building opened to be walked into: ../../world/real/interiors).
    */
   tap<W extends PhysicsAdds>(world: W): W {
-    const mine = new Map<unknown, Solids>();
+    const mine = new Map<unknown, Solids>(), more = new Map<unknown, Solids[]>();
     return {
       addHeightField: (...a: never[]) => world.addHeightField(...a),
       addBox: (size: BoxLike["size"], pos: BoxLike["pos"], o?: { rotation?: { x: number; y: number; z: number; w: number } }) => {
@@ -144,7 +146,13 @@ export class FootMap {
       // (kerbs and pavements: ground, a step up, nothing in the way)
       addGround: (m: ArrayLike<number>, o?: { friction?: number }) => world.addMesh(m, o),
       addMesh: (m: ArrayLike<number>, o?: { friction?: number }) => { const b = world.addMesh(m, o); mine.set(b, this.add([], m)); return b; },
-      remove: (b: never) => { const s = mine.get(b); if (s) { mine.delete(b); this.remove(s); } world.remove(b); },
+      remove: (b: never) => { const s = mine.get(b); if (s) { mine.delete(b); this.remove(s); } for (const q of more.get(b) ?? []) this.remove(q); more.delete(b); world.remove(b); },
+      quiet: world,
+      swap: (from: never[], to: never[]) => {
+        const had: Solids[] = [];
+        for (const b of from) { const s = mine.get(b); if (s) { mine.delete(b); had.push(s); } had.push(...more.get(b) ?? []); more.delete(b); world.remove(b); }
+        if (to.length) more.set(to[0], had); else for (const s of had) this.remove(s);
+      },
     } as unknown as W;
   }
 

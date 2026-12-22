@@ -4,10 +4,16 @@
  * triangulation, their smallest rectangle, points inside).
  *
  * A vertex: position (float), normal (int8), colour (uint8 sRGB), the Kit's glow and gloss (aFx, uint8:
- * see env/shared `lit`), and the facade (aWin: style, base y, top y; the shader draws the windows from
- * it: see material.ts). Positions are relative to the tile's corner.
+ * see env/shared `lit`), and the facade, which the shader draws the windows and the surface from
+ * (material.ts): aWin (the wall's spec, or a sign's cell from SIGN_BASE; its lowest storey's floor; the top
+ * of its highest storey), aWall (how far along the wall, the wall's length, its storeys' height, all cm;
+ * its door's kind + 16 × the storey its lowest one is), aMat (the surface's layer, a seed, how many bays,
+ * which bay's the door + 64 if it has balconies). Positions are relative to the tile's corner.
  */
 import * as THREE from "three";
+import { Layer } from "./textures";
+import { NO_DOOR } from "./specs";
+import { SIGN_BASE } from "./signs";
 
 export type P2 = [number, number];
 
@@ -24,9 +30,25 @@ export function rgb(c: string): [number, number, number] {
   return v;
 }
 
-/** the facade a face shows (material.ts draws it) */
-export const enum Win {
-  None = 0, Villa = 1, Flats = 2, FlatsShops = 3, Office = 4, Glass = 5, Shed = 6, Mosque = 7, School = 8, Shop = 9,
+/** a wall's facade: what the shader needs to lay its windows out (specs.ts) */
+export interface Facade {
+  /** the spec's number (specs.ts SPEC) */
+  spec: number;
+  /** the floor of its lowest storey and the top of its highest, m, absolute */
+  y0: number;
+  y1: number;
+  /** its storeys' height, m */
+  sh: number;
+  /** how many bays, which is the door (NO_DOOR: none), the door's kind (DOOR_NAMES) */
+  n: number;
+  door: number;
+  doorKind: number;
+  /** balconies on it */
+  balcony: boolean;
+  /** its door's on its lowest storey though that's not the building's (a terrace's) */
+  high?: boolean;
+  /** which storey of the building its lowest is */
+  up: number;
 }
 
 export interface Paint {
@@ -34,10 +56,10 @@ export interface Paint {
   /** glow at night (0 … 0.5), or always (over 0.5): the Kit's aFx.x */
   glow?: number;
   gloss?: number;
-  win?: Win;
-  /** the facade's base and top (m, absolute): its storeys are counted from the base */
-  base?: number;
-  top?: number;
+  /** the surface's texture (textures.ts) */
+  layer?: Layer;
+  /** the building's own number (0 … 255): its rooms' lights and curtains, its door's timber */
+  seed?: number;
 }
 
 export class Geo {
@@ -46,15 +68,18 @@ export class Geo {
   col: Uint8Array;
   fx: Uint8Array;
   win: Float32Array;
+  wal: Uint16Array;
+  mat: Uint8Array;
   idx: Uint32Array;
   nv = 0;
   ni = 0;
-  /** the facade's base and top for paints that don't say (set per building) */
-  fb = 0;
-  ft = 0;
-
-  /** the facade the next faces show: its base and top (m, absolute) */
-  fac(base: number, top: number): this { this.fb = base; this.ft = top; return this; }
+  /** the facade the next walls show (null: none), and the wall the next corners are on: how far along it, its length, m */
+  private fac: Facade | null = null;
+  private sign = 0;
+  private wu = 0;
+  private wl = 0;
+  /** a gate's leaf (its picture once over it): how far up it, 0 … 1 (−1: not one) */
+  private up = -1;
 
   constructor(cap = 4096) {
     this.pos = new Float32Array(cap * 3);
@@ -62,13 +87,15 @@ export class Geo {
     this.col = new Uint8Array(cap * 3);
     this.fx = new Uint8Array(cap * 2);
     this.win = new Float32Array(cap * 3);
+    this.wal = new Uint16Array(cap * 4);
+    this.mat = new Uint8Array(cap * 4);
     this.idx = new Uint32Array(cap * 2);
   }
 
   get triangles(): number { return this.ni / 3; }
 
   /** empty it to be written again (its arrays kept: a tile's build reuses the last one's) */
-  reset(): this { this.nv = 0; this.ni = 0; this.fb = 0; this.ft = 0; return this; }
+  reset(): this { this.nv = 0; this.ni = 0; this.fac = null; this.sign = 0; return this; }
 
   private grow(nv: number, ni: number): void {
     if (this.nv + nv > this.pos.length / 3) {
@@ -78,6 +105,8 @@ export class Geo {
       const c = new Uint8Array(cap * 3); c.set(this.col); this.col = c;
       const f = new Uint8Array(cap * 2); f.set(this.fx); this.fx = f;
       const w = new Float32Array(cap * 3); w.set(this.win); this.win = w;
+      const l = new Uint16Array(cap * 4); l.set(this.wal); this.wal = l;
+      const m = new Uint8Array(cap * 4); m.set(this.mat); this.mat = m;
     }
     if (this.ni + ni > this.idx.length) {
       const i = new Uint32Array(Math.max(this.idx.length * 2, this.ni + ni)); i.set(this.idx); this.idx = i;
@@ -90,7 +119,18 @@ export class Geo {
     nor[k3] = nx * 127; nor[k3 + 1] = ny * 127; nor[k3 + 2] = nz * 127;
     col[k3] = c[0]; col[k3 + 1] = c[1]; col[k3 + 2] = c[2];
     this.fx[k2] = (p.glow ?? 0) * 255; this.fx[k2 + 1] = (p.gloss ?? 0) * 255;
-    win[k3] = p.win ?? 0; win[k3 + 1] = p.base ?? this.fb; win[k3 + 2] = p.top ?? this.ft;
+    const k4 = k * 4, F = this.fac, wal = this.wal, mat = this.mat;
+    mat[k4] = p.layer ?? 0; mat[k4 + 1] = p.seed ?? 0;
+    wal[k4] = this.wu * 100 + 0.5; wal[k4 + 1] = this.wl * 100 + 0.5;
+    if (F) {
+      win[k3] = F.spec; win[k3 + 1] = F.y0; win[k3 + 2] = F.y1;
+      wal[k4 + 2] = F.sh * 100 + 0.5; wal[k4 + 3] = F.doorKind + 16 * F.up;
+      mat[k4 + 2] = F.n; mat[k4 + 3] = F.door + (F.balcony ? 64 : 0) + (F.high ? 128 : 0);
+    } else {
+      win[k3] = this.sign; win[k3 + 1] = this.sign ? this.sy0 : 0; win[k3 + 2] = this.sign ? this.sy1 : 0;
+      wal[k4 + 2] = this.up < 0 ? 340 : this.up * 100 + 0.5; wal[k4 + 3] = 0;
+      mat[k4 + 2] = this.up < 0 ? 0 : 1; mat[k4 + 3] = NO_DOOR;
+    }
     return k;
   }
 
@@ -101,9 +141,70 @@ export class Geo {
     // (the outward normal of an anticlockwise-from-above ring in x east, z south: (dz, -dx)… see ringSign)
     const nx = -dz / L, nz = dx / L;
     this.grow(4, 6);
-    const a = this.v(x0, b0, z0, nx, 0, nz, p), b = this.v(x1, b1, z1, nx, 0, nz, p);
-    const c = this.v(x1, t1, z1, nx, 0, nz, p), d = this.v(x0, t0, z0, nx, 0, nz, p);
+    this.wl = Math.min(L, 650);
+    this.wu = 0;
+    const a = this.v(x0, b0, z0, nx, 0, nz, p), d = this.v(x0, t0, z0, nx, 0, nz, p);
+    this.wu = this.wl;
+    const b = this.v(x1, b1, z1, nx, 0, nz, p), c = this.v(x1, t1, z1, nx, 0, nz, p);
     this.tri(a, b, c); this.tri(a, c, d);
+  }
+
+  /** a shut gate on the line from (x0, z0) to (x1, z1), as its real leaves look when it's opened (../interiors/doors.ts): one, or two that meet in the middle; its surface's picture once over each */
+  gate(x0: number, z0: number, x1: number, z1: number, b0: number, b1: number, t0: number, t1: number, pair: boolean, p: Paint): void {
+    const L = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / (L || 1), nz = (x1 - x0) / (L || 1), n = pair ? 2 : 1;
+    if (L < 1e-4) return;
+    this.grow(4 * n, 6 * n);
+    const at = (t: number, up: number, u: number): number => { this.wu = u; this.up = up; return this.v(x0 + (x1 - x0) * t, up ? t0 + (t1 - t0) * t : b0 + (b1 - b0) * t, z0 + (z1 - z0) * t, nx, 0, nz, p); };
+    for (let k = 0; k < n; k++) {
+      const s = k / n, e = (k + 1) / n, us = k, ue = 1 - k, a = at(s, 0, us), b = at(e, 0, ue), c = at(e, 1, ue), d = at(s, 1, us);
+      this.tri(a, b, c); this.tri(a, c, d);
+    }
+    this.up = -1; this.wu = 0;
+  }
+
+  /**
+   * A piece of a facade: of the wall from a to b (its own length L), the part from u0 to u1 along it and
+   * from y0 to y1; the shader draws the windows that fall in it.
+   */
+  facade(a: P2, b: P2, u0: number, u1: number, y0: number, y1: number, F: Facade | null, p: Paint, out = 0): void {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.sqrt(dx * dx + dz * dz);
+    if (L < 1e-4 || u1 - u0 < 1e-4 || y1 - y0 < 1e-4) return;
+    const ux = dx / L, uz = dz / L, nx = -uz, nz = ux;
+    this.grow(4, 6);
+    this.fac = F;
+    this.wl = Math.min(L, 650);
+    const X = (u: number) => a[0] + ux * u + nx * out, Z = (u: number) => a[1] + uz * u + nz * out;
+    this.wu = Math.min(u0, 650);
+    const i = this.v(X(u0), y0, Z(u0), nx, 0, nz, p), l = this.v(X(u0), y1, Z(u0), nx, 0, nz, p);
+    this.wu = Math.min(u1, 650);
+    const j = this.v(X(u1), y0, Z(u1), nx, 0, nz, p), k = this.v(X(u1), y1, Z(u1), nx, 0, nz, p);
+    this.tri(i, j, k); this.tri(i, k, l);
+    this.fac = null;
+    this.wu = this.wl = 0;
+  }
+
+  /** the same for any flat shape on the wall: its corners (along it, up), a convex polygon anticlockwise seen from outside */
+  facadePoly(a: P2, b: P2, pts: readonly (readonly [number, number])[], F: Facade | null, p: Paint): void {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.sqrt(dx * dx + dz * dz);
+    if (L < 1e-4 || pts.length < 3) return;
+    const ux = dx / L, uz = dz / L;
+    this.grow(pts.length, (pts.length - 2) * 3);
+    this.fac = F;
+    this.wl = Math.min(L, 650);
+    const first = this.nv;
+    for (const [u, y] of pts) { this.wu = Math.max(0, Math.min(u, 650)); this.v(a[0] + ux * u, y, a[1] + uz * u, -uz, 0, ux, p); }
+    for (let k = 2; k < pts.length; k++) this.tri(first, first + k - 1, first + k);
+    this.fac = null;
+    this.wu = this.wl = 0;
+  }
+
+  private sy0 = 0;
+  private sy1 = 0;
+  /** a sign's face: cell `cell` of the signs' picture (signs.ts) on an upright quad from (x0, z0) to (x1, z1), y0 to y1 */
+  signFace(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, cell: number, glow: number): void {
+    this.sign = SIGN_BASE + cell; this.sy0 = y0; this.sy1 = y1;
+    this.wall(x0, z0, x1, z1, y0, y0, y1, y1, { col: [255, 255, 255], glow });
+    this.sign = 0;
   }
 
   /** a quad by its four corners (anticlockwise seen from its front), its normal given */
@@ -231,7 +332,7 @@ export class Geo {
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
     return {
-      pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 3), col: this.col.slice(0, n * 3), fx: this.fx.slice(0, n * 2), win: this.win.slice(0, n * 3),
+      pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 3), col: this.col.slice(0, n * 3), fx: this.fx.slice(0, n * 2), win: this.win.slice(0, n * 3), wal: this.wal.slice(0, n * 4), mat: this.mat.slice(0, n * 4),
       idx: n > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)), box: [x0, y0, z0, x1, y1, z1],
     };
   }
@@ -245,7 +346,7 @@ export class Geo {
 
 /** a Geo's arrays, as a worker can send them */
 export interface GeoArrays {
-  pos: Float32Array; nor: Int8Array; col: Uint8Array; fx: Uint8Array; win: Float32Array; idx: Uint32Array | Uint16Array;
+  pos: Float32Array; nor: Int8Array; col: Uint8Array; fx: Uint8Array; win: Float32Array; wal: Uint16Array; mat: Uint8Array; idx: Uint32Array | Uint16Array;
   /** the bounds: x0, y0, z0, x1, y1, z1 */
   box: number[];
 }
@@ -258,6 +359,8 @@ export function geometryOf(a: GeoArrays): THREE.BufferGeometry {
   g.setAttribute("color", new THREE.BufferAttribute(a.col, 3, true));
   g.setAttribute("aFx", new THREE.BufferAttribute(a.fx, 2, true));
   g.setAttribute("aWin", new THREE.BufferAttribute(a.win, 3));
+  g.setAttribute("aWall", new THREE.BufferAttribute(a.wal, 4));
+  g.setAttribute("aMat", new THREE.BufferAttribute(a.mat, 4));
   g.setIndex(new THREE.BufferAttribute(a.idx, 1));
   // (the bounds by hand: three's walk every vertex through their accessors, several times slower)
   const b = a.box;
@@ -296,7 +399,7 @@ export function inside(x: number, z: number, r: P2[]): boolean {
   return c;
 }
 
-/** the polygon moved in by `d` at every edge (mitred, the mitres capped): for a parapet's inner face */
+/** the polygon moved in by `d` at every edge (out, if it's negative; mitred, the mitres capped): for a parapet's inner face, a cornice */
 export function inset(r: P2[], d: number): P2[] {
   const n = r.length, out: P2[] = new Array(n);
   const sgn = shoelace(r) < 0 ? 1 : -1;
@@ -310,7 +413,7 @@ export function inset(r: P2[], d: number): P2[] {
     let mx = n1x + n2x, mz = n1z + n2z;
     const ml = Math.hypot(mx, mz);
     if (ml < 1e-6) { mx = n1x; mz = n1z; } else { mx /= ml; mz /= ml; }
-    const cos = mx * n1x + mz * n1z, f = Math.min(d / Math.max(cos, 0.3), d * 3);
+    const cos = mx * n1x + mz * n1z, f = d / Math.max(cos, 1 / 3);
     out[k] = [c[0] - mx * f, c[1] - mz * f];
   }
   return out;

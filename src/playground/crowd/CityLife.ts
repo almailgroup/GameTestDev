@@ -10,6 +10,7 @@ import { leadFor, prayerPull, PRAYERS, type Prayer } from "../../world/life/pray
 import { carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
 import type { FootMap } from "./footmap";
+import type { Indoors, Visit } from "./indoors";
 import { Router, type Access } from "./routes";
 import { bond, Social } from "./social";
 import { Boxes, Way, type Footing } from "./steer";
@@ -52,6 +53,8 @@ export interface LifeProbes {
   paved?: (x: number, z: number) => boolean;
   /** the traffic: what to look out for before crossing a road, and the lights that hold it */
   traffic?: { near(x: number, z: number, r: number): Vehicle[]; signalAt?(x: number, z: number, heading: number): Light | null } | null;
+  /** its buildings' insides, if they've any (indoors.ts) */
+  indoors?: Indoors | null;
   /** most time a frame spends on learning the ground somewhere just come to, ms (5, if not given) */
   haste?: number;
   /** chance (the tests give their own) */
@@ -175,6 +178,9 @@ export interface Task {
   stage?: "by" | "door" | "in" | "inside" | "out";
   /** inside: they went in themselves (so it's them who come out) */
   self?: boolean;
+  /** in a building there's an inside of: what they've come for, and how far they've got with it (see `onward`) */
+  visit?: Visit;
+  leg?: number;
 }
 
 /** People out together: whoever leads is first. */
@@ -852,7 +858,11 @@ export class CityLife implements Director {
       }
       return p.door = null;
     }
-    if (!foot || (h.kind !== "browse" && h.kind !== "queue")) return p.door = null;
+    if (h.kind !== "browse" && h.kind !== "queue") return p.door = null;
+    // (a shop's real door, where there are such)
+    const real = this.probes.indoors?.door(p.x, p.z, 4.5);
+    if (real && this.clear(real.x + real.nx * 0.9, real.z + real.nz * 0.9)) return p.door = { fx: real.x + real.nx * 0.9, fz: real.z + real.nz * 0.9, ix: real.x - real.nx * 1.1, iz: real.z - real.nz * 1.1, yaw: Math.atan2(-real.nx, -real.nz) };
+    if (!foot) return p.door = null;
     for (let d = 0.4; d < 4.5; d += 0.15) {
       if (foot.gap(p.x + sx * d, p.z + sz * d) > 0.02) continue;
       for (const e of [0.4, 0.8, 1.2, 1.6]) if (foot.gap(p.x + sx * (d + e), p.z + sz * (d + e)) > 0.02) return p.door = null;
@@ -1025,7 +1035,7 @@ export class CityLife implements Director {
     w.cup = undefined;
     w.hold = w.ghost = false;
     if (!p) return;
-    if (t.kind === "inside" || t.stage === "inside") p.inside = Math.max(0, p.inside - 1);
+    if (t.kind === "inside" || t.stage === "inside" || t.visit) p.inside = Math.max(0, p.inside - 1);
     if (p.server === w) p.server = undefined;
     const i = p.who.indexOf(w);
     if (i < 0) return;
@@ -1305,20 +1315,72 @@ export class CityLife implements Director {
   private goIn(w: Walker, p: Place, door: Door, stage?: Task["stage"]): void {
     this.lately.set(w, p);
     w.task = { kind: stage ? "with" : "door", at: p, door, until: 0, stage } satisfies Task;
-    this.crowd.through(w, door.ix, door.iz);
+    this.crowd.through(w, door.ix, door.iz, this.probes.indoors?.open(door.ix, door.iz) ?? false);
+  }
+
+  /** On with what they came in for (`Task.visit`): to the next thing, or out again by the door. */
+  private onward(w: Walker, t: Task): void {
+    const p = t.at!, d = t.door!, v = t.visit!, real = this.probes.indoors, leg = v.legs[t.leg!];
+    t.seated = undefined;
+    // (let go of behind them, or they've gone up the stairs: out of sight then, as everywhere)
+    if (!real?.there(v) || (!leg && v.gone)) { t.visit = undefined; p.inside = Math.max(0, p.inside - 1); this.vanish(w, t); return; }
+    if (leg) {
+      if (leg.door) real.open(leg.door[0], leg.door[1]);
+      this.crowd.through(w, leg.x, leg.z, true);
+      return;
+    }
+    // (somebody in the doorway: after them)
+    if (this.crowd.now - p.let < 1.2 || this.crowded(d.fx, d.fz, 0.7)) { this.crowd.stay(w, 0.8); return; }
+    p.let = this.crowd.now;
+    p.inside = Math.max(0, p.inside - 1);
+    this.lately.set(w, p);
+    this.tally.outs++;
+    this.give(w, carries(p.what, this.rnd));
+    w.task = { kind: "door", out: true, at: p, door: d, until: 0 } satisfies Task;
+    this.crowd.through(w, d.fx, d.fz, real.open(d.ix, d.iz));
+  }
+
+  /** At a point of their visit: a while at what's there, or on. */
+  private reached(w: Walker, t: Task): void {
+    const stop = t.visit!.legs[t.leg!]?.stop;
+    t.leg = t.leg! + 1;
+    if (!stop) { this.onward(w, t); return; }
+    w.fidget = stop.still ? 0 : undefined;
+    if (stop.still) { w.carry = null; w.cup = undefined; }
+    t.seated = stop.seat;
+    if (stop.seat && this.crowd.sit(w, stop.secs, stop.yaw, SEAT)) return;
+    t.seated = undefined;
+    this.crowd.stay(w, stop.secs, stop.yaw);
   }
 
   /** They've gone in: out of sight till they've done what they came for. */
   private inside(w: Walker, t: Task): void {
-    const p = t.at!, door = t.door!, now = this.crowd.now;
+    const p = t.at!, door = t.door!;
+    // somewhere there's an inside of: on to what they came for, in plain view
+    // (a mosque's hall is the men's: a woman goes on to the women's, out of sight)
+    const visit = t.kind === "door" && !w.party && !(p.what === "mosque" && w.c.params.sex === "female") ? this.probes.indoors?.visit(door.ix, door.iz, p.what, this.rnd) : null;
+    if (visit) {
+      this.tally.ins++;
+      p.inside++;
+      // (to pray with nothing in hand)
+      if (p.what === "mosque") { w.carry = null; w.cup = undefined; }
+      w.task = { kind: "door", at: p, door, until: 0, visit, leg: 0 } satisfies Task;
+      this.onward(w, w.task as Task);
+      return;
+    }
     // (seen in there after all, over a low wall, say: a step further in, and they wait till they aren't)
     if (Math.hypot(door.ix - this.px, door.iz - this.pz) < 60 && seen(this.view, door.ix, door.iz) && !this.hidden(door.ix, door.iz) && (t.stuck ?? 0) < 8) {
       t.stuck = (t.stuck ?? 0) + 1;
       this.crowd.stay(w, 1.5);
       return;
     }
-    const by = t.kind === "with";
     this.tally.ins++;
+    this.vanish(w, t);
+  }
+
+  /** Out of sight in there, till they've done what they came for. */
+  private vanish(w: Walker, t: Task): void {
+    const p = t.at!, door = t.door!, now = this.crowd.now, by = t.kind === "with";
     p.inside++;
     if (!w.away) this.out--;
     this.crowd.park(w);
@@ -1335,6 +1397,16 @@ export class CityLife implements Director {
     if (now - p.let < 1.4 || this.crowded(d.fx, d.fz, 0.85) || this.crowded(d.ix, d.iz, 0.7) || Math.hypot(d.fx - this.px, d.fz - this.pz) < 1.2) return false;
     const far = Math.hypot(d.ix - this.px, d.iz - this.pz);
     if (far > GONE) { p.inside--; w.task = undefined; this.leaveParty(w, false); return false; }
+    // (an inside that's there to be seen: from a room at the back of it, on their own feet)
+    const way = t.kind === "inside" && far < 60 ? this.probes.indoors?.from(d.ix, d.iz, this.rnd) : null;
+    if (way && this.crowded(way.x, way.z, 0.7)) return false;
+    if (way) {
+      this.crowd.place(w, way.x, way.z, way.visit.legs.length ? Math.atan2(way.visit.legs[0]!.x - way.x, way.visit.legs[0]!.z - way.z) : d.yaw + Math.PI, way.y);
+      this.out++;
+      w.task = { kind: "door", at: p, door: d, until: 0, visit: way.visit, leg: 0 } satisfies Task;
+      this.onward(w, w.task as Task);
+      return true;
+    }
     if (far < 60 && seen(this.view, d.ix, d.iz) && !this.hidden(d.ix, d.iz)) return false;
     p.let = now;
     p.inside = Math.max(0, p.inside - 1);
@@ -1345,7 +1417,7 @@ export class CityLife implements Director {
     this.out++;
     this.give(w, carries(p.what, this.rnd));
     w.task = { kind: t.kind === "with" ? "with" : "door", stage: t.kind === "with" ? "out" : undefined, out: true, at: p, door: d, until: 0 } satisfies Task;
-    this.crowd.through(w, d.fx, d.fz);
+    this.crowd.through(w, d.fx, d.fz, this.probes.indoors?.open(d.ix, d.iz) ?? false);
     return true;
   }
 
@@ -1601,7 +1673,7 @@ export class CityLife implements Director {
         // (called away on the way somewhere: on there from here)
         else this.resume(w, t.goal);
         return true;
-      case "idle": case "door": if (t.kind === "door" && !t.out && t.stuck) this.inside(w, t); else this.think(w); return true;
+      case "idle": case "door": if (t.visit) this.onward(w, t); else if (t.kind === "door" && !t.out && t.stuck) this.inside(w, t); else this.think(w); return true;
       case "inside": return true;
       case "with":
         if (t.stage === "in" && t.stuck) { this.inside(w, t); return true; }
@@ -1641,7 +1713,7 @@ export class CityLife implements Director {
         if (!this.enter(w, q, false)) this.think(w);
         return;
       }
-      case "door": if (t.out) { this.lately.set(w, t.at!); this.drop(w); this.think(w); } else this.inside(w, t); return;
+      case "door": if (t.visit) this.reached(w, t); else if (t.out) { this.lately.set(w, t.at!); this.drop(w); this.think(w); } else this.inside(w, t); return;
       case "with":
         if (t.stage === "door") { this.goIn(w, t.at!, t.door!, "in"); return; }
         if (t.stage === "in") { this.inside(w, t); return; }

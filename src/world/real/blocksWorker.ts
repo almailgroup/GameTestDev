@@ -4,10 +4,10 @@
  * detail changes), and sends the drawing back as plain arrays.
  */
 import type { BuildingTile } from "./blocks/decode";
-import { fetchBuildings, runBlocks, transferables, type BlocksJob } from "./blocksBuilder";
+import { fetchBuildings, openTransferables, runBlocks, runOpen, transferables, type BlocksJob, type OpenJob } from "./blocksBuilder";
 
 const ctx = self as unknown as {
-  onmessage: ((e: MessageEvent<{ type: "init"; base: string } | { type: "job"; id: number; job: BlocksJob }>) => void) | null;
+  onmessage: ((e: MessageEvent<{ type: "init"; base: string } | { type: "job"; id: number; job: BlocksJob } | { type: "open"; id: number; job: OpenJob }>) => void) | null;
   postMessage(m: unknown, transfer?: Transferable[]): void;
 };
 
@@ -26,6 +26,7 @@ ctx.onmessage = async e => {
     if (files.size > 40) files.delete(files.keys().next().value!);
     const bt = await p;
     if (!bt) { ctx.postMessage({ id: m.id, result: null }); return; }
+    if (m.type === "open") { const r = runOpen(m.job, bt); ctx.postMessage({ id: m.id, result: r }, openTransferables(r)); return; }
     const result = runBlocks(m.job, bt);
     ctx.postMessage({ id: m.id, result }, transferables(result));
   } catch (err) {

@@ -122,6 +122,11 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 /* driving: the "get in" prompt by a vehicle, and the speed while driving */
 .drive-prompt { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: rgb(20 26 34 / 0.82); color: #fff; font-size: 14px; pointer-events: none; animation: toast-in 0.2s ease-out; }
 .drive-prompt[hidden] { display: none; }
+/* the lift's buttons, while you're in it */
+.lift-panel { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; flex-wrap: wrap; max-height: min(70vh, 420px); gap: 6px; padding: 8px; border-radius: 14px; background: rgb(20 26 34 / 0.72); z-index: 6; }
+.lift-panel button { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / 0.35); background: rgb(255 255 255 / 0.1); color: #fff; font: 650 15px/1 system-ui, sans-serif; cursor: pointer; touch-action: none; }
+.lift-panel button.here { border-color: #ffb45a; }
+.lift-panel button.to { background: #ffb45a; color: #20160a; }
 .drive-gauge { position: absolute; right: 16px; bottom: 64px; min-width: 96px; padding: 6px 12px; border-radius: 10px; background: rgb(20 26 34 / 0.72); color: #fff; font: 13px/1.3 system-ui, sans-serif; text-align: right; pointer-events: none; font-variant-numeric: tabular-nums; }
 .drive-gauge[hidden] { display: none; }
 .drive-gauge b { font-size: 26px; font-weight: 650; }
@@ -188,6 +193,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .touch-ui .drive-prompt kbd { background: rgb(255 255 255 / 0.15); border-color: var(--ui-line); }
 /* (the speedometer up in the top left, clear of the wheel and the pedals) */
 .touch-ui .drive-gauge { right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); transform: none; background: var(--ui-bg); color: var(--ui-ink); border: 1px solid var(--ui-line); }
+/* (the lift's floors: clear of the buttons under the right thumb) */
+.touch-ui .lift-panel { right: calc(196px + env(safe-area-inset-right)); top: 47%; max-height: min(64vh, 330px); }
 .touch-ui .drive-gauge span { background: rgb(255 255 255 / 0.15); }
 .touch-ui .drive-gauge small { color: rgb(255 255 255 / 0.65); }
 .touch-ui .toasts { top: 58px; }
