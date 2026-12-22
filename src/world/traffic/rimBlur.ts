@@ -43,6 +43,7 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
   const had = looks.get(source);
   if (had) return had;
   let out = 0, r = 0, g = 0, b = 0, w = 0;
+  let painted = 0;
   const faces: number[] = [], front = [0, 0, 0, 0], metal = [0, 0, 0, 0], reach = radius * RIM * 0.9, c1 = new THREE.Vector3(), c2 = new THREE.Vector3();
   const v = new THREE.Vector3(), inv = new THREE.Matrix4(), m4 = new THREE.Matrix4();
   source.updateWorldMatrix(true, true);
@@ -61,6 +62,7 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
         v.fromBufferAttribute(p, j).applyMatrix4(m4);
         if (Math.hypot(v.y, v.z) > radius * RIM * 0.9) continue;
         out = Math.max(out, v.x);
+        if (mat.map) painted++;
         // (its area seen from the side, in its ring)
         const j1 = I ? I.getX(i + 1) : i + 1, j2 = I ? I.getX(i + 2) : i + 2;
         c1.fromBufferAttribute(p, j1).applyMatrix4(m4); c2.fromBufferAttribute(p, j2).applyMatrix4(m4);
@@ -74,7 +76,8 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
   // (only what's in front, in each ring: the brake and the barrel behind are the dark between the spokes)
   for (let i = 0; i < faces.length; i += 3) if (faces[i + 1]! > front[faces[i]!]! - 0.03) metal[faces[i]!]! += faces[i + 2]!;
   const ring = (k: number) => { const a = (reach * k) / 4, z = (reach * (k + 1)) / 4; return Math.max(0.12, Math.min(1, metal[k]! / (Math.PI * (z * z - a * a)))); };
-  const full: RimLook["full"] = metal.some(q => q > 0) ? [ring(0), ring(1), ring(2), ring(3)] : SPOKED;
+  // (spokes painted in a picture on a plain disc: not to be told from its shape)
+  const full: RimLook["full"] = metal.some(q => q > 0) && !(painted > w / 2 && metal.every((_, k) => ring(k) > 0.8)) ? [ring(0), ring(1), ring(2), ring(3)] : SPOKED;
   const look = w ? { out, r: r / w, g: g / w, b: b / w, full } : { out, r: 0.2, g: 0.2, b: 0.2, full };
   looks.set(source, look);
   return look;
@@ -102,7 +105,7 @@ export class RimBlur {
     a[o] = _x.x * k; a[o + 1] = _x.y * k; a[o + 2] = _x.z * k; a[o + 3] = 0;
     a[o + 4] = _y.x * k; a[o + 5] = _y.y * k; a[o + 6] = _y.z * k; a[o + 7] = 0;
     a[o + 8] = ax; a[o + 9] = ay; a[o + 10] = az; a[o + 11] = 0;
-    const d = out + 0.004;
+    const d = out + 0.008;
     a[o + 12] = x + ax * d; a[o + 13] = y + ay * d; a[o + 14] = z + az * d; a[o + 15] = 1;
     this.blur!.array[i] = Math.min(1, blur);
     const f = this.full!.array;

@@ -28,7 +28,7 @@ vec3 tyrePressed(vec3 p, vec3 n, float w, vec3 hub, float R, vec3 axle, float ha
   vec3 d = p - hub;
   float side = dot(d, axle), r = length(d - axle * side), high = dot(n, p) - w, flat_ = max(0.0, R - (dot(n, hub) - w));
   // the sidewall beside the patch: out by most of what the tyre's flattened, nothing at the rim or the tread
-  float wall = smoothstep(0.6, 0.78, r / R) * (1.0 - smoothstep(0.93, 1.0, r / R)), low = 1.0 - smoothstep(0.0, R * 0.55, high);
+  float wall = smoothstep(0.74, 0.86, r / R) * (1.0 - smoothstep(0.93, 1.0, r / R)), low = 1.0 - smoothstep(0.0, R * 0.55, high);
   p += axle * (sign(side) * smoothstep(0.45, 0.9, abs(side) / halfW) * wall * low * low * flat_ * 0.55);
   // and nothing under the ground
   p += n * max(0.0, 0.002 - high) * step(-0.25, high);
