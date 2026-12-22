@@ -29,6 +29,7 @@ const LEVELS = [9, 26, Infinity];
 const NET_FINE = [32, 19] as const, NET_PLAIN = [20, 12] as const, NET_SHORT = [28, 9] as const, HANGS_TO = 18;
 /** everyone whose robe hangs now: how far off they are, and when they were last drawn, ms */
 const HUNG_NOW = new Set<{ far: number; drawn: number }>();
+const EXT = new THREE.Quaternion(), TURN = new THREE.Quaternion(), AXIS = new THREE.Vector3();
 /** building a person's mesh takes a few milliseconds: no more than one this often, ms */
 const BUILD_EVERY = 12;
 
@@ -95,16 +96,16 @@ export class Character {
    * moving the way it was moving, slowing to a stop, and the new clip blends in over it. Nothing
    * snaps, nothing freezes, and the new clip is in charge at once (no crossfade of two clips).
    */
-  private inertia: { q: THREE.Quaternion[]; w: THREE.Vector3[]; p: THREE.Vector3; v: THREE.Vector3; t: number; dur: number } | null = null;
-  /** the bones the animation drives, and their last two poses as shown (for how fast they move) */
+  private readonly inertia = { on: false, q: new Float64Array(0), w: new Float64Array(0), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dur: 0 };
+  /** the bones the animation drives, and their last two poses as shown (for how fast they move): four numbers a bone */
   private animBones: THREE.Bone[] = [];
-  private shownQ: THREE.Quaternion[] = [];
-  private prevQ: THREE.Quaternion[] = [];
+  private shownQ: Float64Array = new Float64Array(0);
+  private prevQ: Float64Array = new Float64Array(0);
   private shownP = new THREE.Vector3();
   private prevP = new THREE.Vector3();
   private shownDt = 0;
   /** the pose as the mixer left it (the blend is undone before the mixer runs again) */
-  private pureQ: THREE.Quaternion[] = [];
+  private pureQ: Float64Array = new Float64Array(0);
   private rawP = new THREE.Vector3();
   private pureSet = false;
   /** the two clips blended by speed (walk and run), while that's what's playing */
@@ -266,12 +267,16 @@ export class Character {
     quicken(this.model);
     this.body.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
+    this.sized = [LEG, ARM, SHOULDER].flatMap(of => of.flatMap(n => { const b = this.bones.get(n); return b ? [[b, this.rest.get(n)!, of] as const] : []; }));
     this.animBones = [...this.bones.values()];
-    this.shownQ = this.animBones.map(b => b.quaternion.clone());
-    this.prevQ = this.animBones.map(b => b.quaternion.clone());
-    this.pureQ = this.animBones.map(b => b.quaternion.clone());
+    const n = this.animBones.length;
+    this.shownQ = this.turnsNow(new Float64Array(n * 4));
+    this.prevQ = this.shownQ.slice();
+    this.pureQ = this.shownQ.slice();
     this.shownDt = 0;
-    this.inertia = null;
+    this.inertia.on = false;
+    this.inertia.q = new Float64Array(n * 4);
+    this.inertia.w = new Float64Array(n * 4);
     this.pureSet = false;
     this.sexBuilt = sex;
     this.speeds.clear();
@@ -339,17 +344,12 @@ export class Character {
     this.person = null;
   }
 
+  /** the bones whose length is this person's own: each, how it is at rest, and which limb's */
+  private sized: (readonly [THREE.Bone, THREE.Vector3, string[]])[] = [];
+
   /** Put the proportion bones back at their lengths (animations may have moved them). */
   private proportions(): void {
-    const set = (names: string[], k: number) => {
-      for (const n of names) {
-        const b = this.bones.get(n), r = this.rest.get(n);
-        if (b && r) b.position.copy(r).multiplyScalar(k);
-      }
-    };
-    set(LEG, this.legK);
-    set(ARM, this.armK);
-    set(SHOULDER, this.shoulderK);
+    for (const [b, r, of] of this.sized) b.position.copy(r).multiplyScalar(of === LEG ? this.legK : of === ARM ? this.armK : this.shoulderK);
   }
 
   /**
@@ -766,28 +766,43 @@ export class Character {
     if (this.current) this.current.timeScale = v;
   }
 
+  /** how each of the animated bones is turned now, four numbers each */
+  private turnsNow(out: Float64Array): Float64Array {
+    const bones = this.animBones;
+    for (let i = 0, o = 0; i < bones.length; i++, o += 4) {
+      const q = bones[i]!.quaternion;
+      out[o] = q.x; out[o + 1] = q.y; out[o + 2] = q.z; out[o + 3] = q.w;
+    }
+    return out;
+  }
+
   /** Start a transition: from the pose as shown, moving as it moves, into whatever plays next. */
   transition(dur: number): void {
-    if (!this.animBones.length) return;
-    const dt = this.shownDt;
-    const w = this.animBones.map((_, i) => {
-      if (dt <= 0) return new THREE.Vector3();
-      // angular velocity (local), from the last two poses shown
-      const d = this.shownQ[i]!.clone().multiply(this.prevQ[i]!.clone().invert());
-      if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
-      const sinH = Math.hypot(d.x, d.y, d.z);
-      if (sinH < 1e-6) return new THREE.Vector3();
-      const ang = 2 * Math.atan2(sinH, d.w);
-      return new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(Math.min(ang / dt, 25) / sinH);
-    });
-    const v = dt > 0 ? this.shownP.clone().sub(this.prevP).divideScalar(dt) : new THREE.Vector3();
-    if (v.length() > 6) v.setLength(6);
-    this.inertia = { q: this.shownQ.map(q => q.clone()), w, p: this.shownP.clone(), v, t: 0, dur: Math.max(0.02, dur) };
+    const tr = this.inertia, dt = this.shownDt, a = this.shownQ, b = this.prevQ, w = tr.w;
+    if (!a.length) return;
+    // how each bone turns (its own axis, and how fast), from the last two poses shown
+    for (let o = 0; o < a.length; o += 4) {
+      w[o + 3] = 0;
+      if (dt <= 0) continue;
+      const ax = a[o]!, ay = a[o + 1]!, az = a[o + 2]!, aw = a[o + 3]!, bx = -b[o]!, by = -b[o + 1]!, bz = -b[o + 2]!, bw = b[o + 3]!;
+      const k = aw * bw - ax * bx - ay * by - az * bz < 0 ? -1 : 1;
+      const x = k * (ax * bw + aw * bx + ay * bz - az * by), y = k * (ay * bw + aw * by + az * bx - ax * bz), z = k * (az * bw + aw * bz + ax * by - ay * bx);
+      const sinH = Math.sqrt(x * x + y * y + z * z);
+      if (sinH < 1e-6) continue;
+      w[o] = x / sinH; w[o + 1] = y / sinH; w[o + 2] = z / sinH;
+      w[o + 3] = Math.min((2 * Math.atan2(sinH, k * (aw * bw - ax * bx - ay * by - az * bz))) / dt, 25);
+    }
+    tr.q.set(a);
+    tr.p.copy(this.shownP);
+    if (dt > 0) tr.v.copy(this.shownP).sub(this.prevP).divideScalar(dt).clampLength(0, 6); else tr.v.set(0, 0, 0);
+    tr.t = 0;
+    tr.dur = Math.max(0.02, dur);
+    tr.on = true;
   }
 
   /** true while a transition is blending */
   get transitioning(): boolean {
-    return this.inertia !== null;
+    return this.inertia.on;
   }
 
   update(dt: number): void {
@@ -795,9 +810,10 @@ export class Character {
     if (this.person) this.keepLevel();
     // the transition's blend comes off first: the mixer only writes values that changed
     // (and anything else drawn over the pose since: start from what the mixer last wrote)
-    const pelvis = this.bones.get("pelvis");
+    const pelvis = this.bones.get("pelvis"), bones = this.animBones;
     if (this.pureSet) {
-      for (let i = 0; i < this.animBones.length; i++) this.animBones[i]!.quaternion.copy(this.pureQ[i]!);
+      const q = this.pureQ;
+      for (let i = 0, o = 0; i < bones.length; i++, o += 4) bones[i]!.quaternion.set(q[o]!, q[o + 1]!, q[o + 2]!, q[o + 3]!);
       pelvis?.position.copy(this.rawP);
     }
     if (this.pacedSpeed !== null && this.current && !this.blendPair) {
@@ -818,61 +834,48 @@ export class Character {
       // longer legs stand the hips higher
       pelvis.position.multiplyScalar(this.legK);
     }
-    for (let i = 0; i < this.animBones.length; i++) this.pureQ[i]!.copy(this.animBones[i]!.quaternion);
+    this.turnsNow(this.pureQ);
     this.pureSet = true;
     const r = this.recovering;
     if (r) {
       r.t += dt;
       const k = Math.min(1, r.t / r.dur);
       const e = k * k * (3 - 2 * k);
-      const tq = new THREE.Quaternion(), tp = new THREE.Vector3();
       for (const [b, f] of r.from) {
-        tq.copy(b.quaternion);
-        b.quaternion.slerpQuaternions(f.q, tq, e);
-        tp.copy(b.position);
-        b.position.lerpVectors(f.p, tp, e);
+        b.quaternion.copy(TURN.slerpQuaternions(f.q, b.quaternion, e));
+        b.position.lerpVectors(f.p, b.position, e);
       }
       if (k >= 1) this.recovering = null;
     }
     const tr = this.inertia;
-    if (tr) {
+    if (tr.on) {
       tr.t += dt;
       const x = Math.min(1, tr.t / tr.dur);
       // the new clip comes in smoothly (zero speed and acceleration of the blend at both ends)
       const e = x * x * x * (x * (x * 6 - 15) + 10);
       // the old pose's motion, slowing to a stop (half-life HALF): how far it has turned by now
       const tau = (1 - Math.exp(-LAMBDA * tr.t)) / LAMBDA;
-      const ext = new THREE.Quaternion(), turn = new THREE.Quaternion(), axis = new THREE.Vector3();
-      for (let i = 0; i < this.animBones.length; i++) {
-        const b = this.animBones[i]!, w = tr.w[i]!;
-        const sp = w.length();
-        if (sp > 1e-6) {
-          axis.copy(w).divideScalar(sp);
-          turn.setFromAxisAngle(axis, sp * tau);
-          ext.multiplyQuaternions(turn, tr.q[i]!);
-        } else ext.copy(tr.q[i]!);
-        b.quaternion.slerpQuaternions(ext, b.quaternion.clone(), e);
+      const w = tr.w, q = tr.q;
+      for (let i = 0, o = 0; i < bones.length; i++, o += 4) {
+        const sp = w[o + 3]!;
+        EXT.set(q[o]!, q[o + 1]!, q[o + 2]!, q[o + 3]!);
+        if (sp > 1e-6) EXT.premultiply(TURN.setFromAxisAngle(AXIS.set(w[o]!, w[o + 1]!, w[o + 2]!), sp * tau));
+        const b = bones[i]!.quaternion;
+        b.copy(EXT.slerp(b, e));
       }
-      if (pelvis) {
-        const from = tr.p.clone().addScaledVector(tr.v, tau);
-        pelvis.position.lerpVectors(from, pelvis.position.clone(), e);
-      }
-      if (x >= 1) this.inertia = null;
+      if (pelvis) pelvis.position.copy(AXIS.copy(tr.p).addScaledVector(tr.v, tau).lerp(pelvis.position, e));
+      if (x >= 1) tr.on = false;
     }
     // the pose as shown, for the next transition's start
     if (dt > 0) {
-      for (let i = 0; i < this.animBones.length; i++) {
-        this.prevQ[i]!.copy(this.shownQ[i]!);
-        this.shownQ[i]!.copy(this.animBones[i]!.quaternion);
-      }
+      const was = this.prevQ;
+      this.prevQ = this.shownQ;
+      this.shownQ = this.turnsNow(was);
       if (pelvis) { this.prevP.copy(this.shownP); this.shownP.copy(pelvis.position); }
       this.shownDt = dt;
     } else if (this.shownDt === 0) {
       // (a body just made: standing still in the pose it's put in, not on its way there with its arms out)
-      for (let i = 0; i < this.animBones.length; i++) {
-        this.shownQ[i]!.copy(this.animBones[i]!.quaternion);
-        this.prevQ[i]!.copy(this.shownQ[i]!);
-      }
+      this.prevQ.set(this.turnsNow(this.shownQ));
       if (pelvis) { this.shownP.copy(pelvis.position); this.prevP.copy(this.shownP); }
     }
   }
