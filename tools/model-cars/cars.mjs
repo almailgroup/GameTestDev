@@ -84,6 +84,7 @@ export const CARS = [
       { match: /Trunk/, box: [0.45, 0.85, 0.95, 1.15, -2.6, -2.3] },
       { match: /Trunk/, box: [-0.85, -0.45, 0.95, 1.15, -2.6, -2.3] },
     ],
+    paints: [{ match: /Dashboard_007/, rect: [0, 0.45, 1, 1], art: "map" }],
     door: /SK_Door_FL/,
     steer: { match: /Body_Bones_101_001_MI_Exhaust_02[1-5]/, at: [0.435, 1.24, 0.5], r: 0.24 },
     eyes: [[0.42, 1.62, -0.05], [-0.42, 1.62, -0.05], [0.4, 1.6, -1.0]],
@@ -144,6 +145,8 @@ export const CARS = [
       { match: /Mesh_212_/, box: [-0.82, -0.42, 0.92, 1.04, -2.8, -2.3] },
       { match: /Chrome|leather_black_little_details/, box: [0.37, 0.51, 1.16, 1.31, 0.48, 0.66] },
     ],
+    covers: [{ on: "steer", r: [0.034, 0.019], dome: 0.002 }],
+    paints: [{ match: /\|Display$/, rect: [0.28, 0.6, 0.76, 0.92], art: "map" }],
     wheels: /Mesh_23[4678]_/,
     door: /Mesh_(116|117|118|119|120|121|122|69|161|162|163|164|165|166|167|168|169|170|171|172|77|78|79)(?!\d)|L_Greed_Speaker/,
     steer: { match: /Mesh_9[67]_|leather_black_little_details|stitch_steering|steering_stich|mesh_20_|mesh_20_1_|black_plain|toggle_button|Plane_words_black|srs_plan|chrome_blured_interior|mesh_12_1_/, at: [0.44, 1.231, 0.584], r: 0.22, tilt: 0.45, depth: [-0.05, 0.1] },
@@ -204,6 +207,11 @@ export const CARS = [
       return "tail";
     },
     logos: [],
+    // (the reflectors round the three projectors in each headlamp)
+    parts: [{ match: /dark_Metal1$/, box: [0.57, 0.83, 1.02, 1.09, 2.07, 2.26], both: true, role: "head" }],
+    // (the emblem's place on the steering wheel's boss)
+    covers: [{ on: "steer", r: [0.038, 0.028], dome: 0.002 }],
+    paints: [{ match: /display1$/, rect: [0, 0, 1, 0.37], art: "map" }],
     wheels: /LZ_4/,
     door: /DOORLQ_(001|007|011|012|014)_|DOORLQ_DOORLQ_|DOORBA_1_002_|HSJ_CQ_1_|_67610_6AD90_47_/,
     steer: { match: /IMP_003_/, at: [0.441, 1.163, 0.44], r: 0.21, tilt: 0.42, depth: [-0.045, 0.1] },
@@ -212,35 +220,169 @@ export const CARS = [
 ];
 
 /**
+ * What a car here may say of itself, beyond the three above's: `roles` ([what its tag matches, the
+ * role, and a plain colour instead of its picture], before the automatic one looks), `parts` (loose pieces, by the box they're in: { match, box,
+ * both: on both sides, role }), `paintMat` (its paint's material), `door` (`outline`, `cut`:
+ * door.mjs), `covers` (makers' marks covered over: cover.mjs), `paints` (squares of a picture painted
+ * over: { match, rect: [left, top, right, bottom] as shares, fill, clear, art }), `steer` (`at` its middle, `r`, `tilt`, and `match` to cut it off its column).
+ *
  * The automatic build's overrides for some of the added models (what the automatic one can't tell:
  * a badge that's a loose piece among others of its material), by the model's uid.
  */
 const TWEAKS = {
-  // the G-class: the star in the grille and the little one on the bonnet's nose
+  // the G-class: the star in the grille and the little one on the bonnet's nose, the star on the
+  // spare's cover, the lettering either side of it and on the wings; the grille's two bars the star
+  // stood across made whole
   f583b5bfc17346c08573dc4f1edebefe: {
+    steer: { at: [0.396, 1.238, 0.452], r: 0.205, tilt: 0.42, depth: [-0.08, 0.1] },
+    paints: [
+      { match: /Details_INT1/, rect: [0, 0.2, 0.26, 0.45] }, { match: /Details_INT1/, rect: [0.03, 0.475, 0.3, 0.55] }, { match: /Details_INT1/, rect: [0.04, 0.92, 0.57, 0.99] },
+      { match: /Details_EXT1/, rect: [0, 0, 0.52, 0.52] }, { match: /Details_EXT1/, rect: [0.04, 0.52, 0.78, 0.72] },
+      { match: /Tire_Hub1/, rect: [0, 0, 0.6, 0.15] }, { match: /Tire_Hub1/, rect: [0.15, 0.2, 0.86, 0.92] }, { match: /Tire_Brake1/, rect: [0.08, 0.36, 0.86, 0.86] },
+      { match: /G63SUV[^|]*Wheel1A/, rect: [0.02, 0.02, 0.27, 0.24] }, { match: /G63SUV[^|]*Wheel1A/, rect: [0.01, 0.28, 0.13, 0.88] },
+    ],
     logos: [
-      { match: /./, box: [-0.17, 0.17, 0.7, 1.02, 2.15, 2.45] },
+      { match: /./, box: [-0.115, 0.115, 0.712, 0.946, 2.255, 2.335] },
       { match: /./, box: [-0.06, 0.06, 1.05, 1.22, 1.95, 2.25] },
+      { match: /MAT_Details/, box: [0.1, 0.215, 1.04, 1.16, -2.445, -2.42] },
+      { match: /MAT_Details/, box: [0.59, 0.79, 0.91, 0.94, -2.12, -2.06] },
+      { match: /MAT_Details/, box: [-0.72, -0.595, 0.91, 0.945, -2.12, -2.08] },
+      { match: /MAT_Details/, box: [0.885, 0.905, 0.91, 0.955, 0.86, 0.98] },
+      { match: /MAT_Details/, box: [-0.905, -0.885, 0.91, 0.955, 0.86, 0.98] },
+    ],
+    covers: [
+      { on: "front", at: [0.078, 0.83], size: [0.011, 0.07], w: [[0.06, 2.298], [0.1, 2.298]], thick: 0.05, lift: 0, like: /MAT_Details_MAT1/ },
+      { on: "front", at: [-0.078, 0.83], size: [0.011, 0.07], w: [[-0.1, 2.298], [-0.06, 2.298]], thick: 0.05, lift: 0, like: /MAT_Details_MAT1/ },
+      { on: "wheel", r: 0.046, dome: 0.003 },
+      { on: "steer", at: [0, -0.03], r: 0.043, dome: 0.002 },
     ],
   },
-  // the Land Cruiser 250: the maker's name across the grille, and the badges and lettering on the tailgate
+  // the Land Cruiser 250: the maker's name across the grille (on a plate cut out round it), the
+  // name on the tailgate, the holes its emblem and plate were fixed in
   b53e78d5e3474474a788e7ef4deccda0: {
-    drop: /53101_60N60_04_shell/,
+    drop: /53101_60N60_04_shell|75441_60800|45130_60760/,
     logos: [{ match: /\|(metal|chrome)$/, box: [-0.45, 0.7, 1.1, 1.25, -2.47, -2.33] }],
+    covers: [
+      { on: "front", at: [-0.0095, 0.989], size: [0.112, 0.061], w: [[-0.13, 2.409], [0.11, 2.409]], thick: 0.012, lift: 0, deep: 0.03, like: /\|metal$/ },
+      { on: "rear", at: [-0.01, 1.035], size: [0.16, 0.085], like: /\|CarPaint$/ },
+      { on: "rear", at: [-0.0095, 1.183], size: [0.2, 0.0235], lift: 0.003, like: /plas_black_shine/ },
+      { on: "wheel", r: 0.041, dome: 0.003 },
+    ],
   },
-  // the Raptor R: the maker's name in the grille and across the tailgate (its own material)
-  "91aedf1119724f3396dcfe87686545c1": { drop: /Grille_F/ },
-  // the RAV4: the badges front and back, and the maker's name lit on the dashboard's screen
+  // the Gladiator: the name on the steering wheel's boss (a decal)
+  "98bc399af1e948eda5db6d75c5bb649d": {
+    logos: [{ match: /InteriorB/, box: [0.35, 0.42, 1.29, 1.33, 0.72, 0.74] }],
+    // (an open bed and a cab with many windows: a few more faces from far off)
+    far: 3250,
+  },
+  // the Raptor R: the maker's name that is the grille's middle bar (a plain bar in its place) and
+  // the one across the tailgate, the model's names under it
+  "91aedf1119724f3396dcfe87686545c1": {
+    paints: [
+      { match: /Dashb$/, rect: [0.12, 0.3, 0.86, 0.38] }, { match: /Dashb$/, rect: [0.02, 0.1, 0.84, 0.6], art: "map" },
+      { match: /Int_T$/, rect: [0, 0.8, 0.44, 1], clear: true, fill: [30, 30, 30] }, { match: /Int_T$/, rect: [0.3, 0.63, 0.5, 0.74], clear: true, fill: [30, 30, 30] }, { match: /Int_T$/, rect: [0.65, 0.71, 1, 0.78], clear: true, fill: [30, 30, 30] },
+    ],
+    paintMat: "RaptorPaaint", drop: /Grille_F/,
+    // (amber running lights round its headlamps; tail lamps printed nearer orange than red)
+    lampAs: { front: "drl", back: "tail" },
+    covers: [
+      { on: "front", at: [0, 1.074], size: [0.585, 0.053], w: [[-0.6, 2.838], [-0.55, 2.848], [-0.307, 2.88], [0, 2.891], [0.307, 2.88], [0.55, 2.848], [0.6, 2.838]], thick: 0.05, lift: 0, deep: 0.11, cut: true, step: 0.012, like: /RaptorMAT$/ },
+      { on: "rear", at: [0, 1.1], size: [0.645, 0.056], cut: true, step: 0.012, like: /RaptorMAT$/ },
+      { on: "rear", at: [0.71, 1.0], size: [0.115, 0.03], like: /RaptorMAT$/ },
+      { on: "rear", at: [-0.665, 1.0], size: [0.125, 0.03], like: /RaptorMAT$/ },
+      { on: "steer", size: [0.045, 0.024] },
+    ],
+  },
+  // the RAV4: the badges front and back (a plain disc in each one's place), the names on the
+  // tailgate, and the maker's name lit on the dashboard's screen
   ed155ad0cb7d447085a519eaff9aa2df: {
+    paints: [{ match: /material_1_031/, rect: [0, 0.42, 1, 1], art: "map" }],
+    // (its materials are numbered: this one's the panels, the one with more faces the black trim's palette)
+    paintMat: "Tdummy_material_0_085",
     logos: [
-      { match: /./, box: [-0.1, 0.1, 0.79, 0.95, 2.25, 2.33] },
-      { match: /./, box: [-0.07, 0.07, 1.06, 1.16, -2.28, -2.22] },
+      { match: /material_7_015/, box: [0.48, 0.64, 0.86, 0.9, -2.24, -2.17] },
+      { match: /material_7_015/, box: [-0.63, -0.485, 0.83, 0.9, -2.24, -2.17] },
       { match: /./, box: [-0.14, 0.12, 1.09, 1.24, 0.59, 0.64] },
+    ],
+    covers: [
+      { on: "front", at: [0, 0.8695], r: [0.087, 0.059], w: [[-0.1, 2.288], [0, 2.296], [0.1, 2.288]], dome: 0.004, deep: 0.03, like: /material_0_055/ },
+      { on: "rear", at: [0, 1.1085], r: [0.058, 0.04], dome: 0.003, like: /material_0_055/ },
+      { on: "wheel", r: 0.035, dome: 0.003 },
+      { on: "steer", r: [0.034, 0.024], dome: 0.002 },
+    ],
+  },
+  // the TRX: its doors' skins, window frames and sill cladding run on into the back doors'
+  "372fbf37230c46eca1997841bfaf0758": {
+    paints: [
+      { match: /InteriorA_Material/, rect: [0.29, 0.375, 0.72, 0.475] }, { match: /InteriorA_Material/, rect: [0.39, 0.745, 0.64, 0.8] }, { match: /InteriorA_Material/, rect: [0.48, 0.815, 1, 0.875] },
+    ],
+    door: {
+      outline: [[1.34, 0.565], [1.385, 0.8], [1.402, 1.0], [1.4, 1.21], [1.385, 1.42], [1.352, 1.5], [1.266, 1.582], [1.1, 1.712], [0.917, 1.832], [0.767, 1.892], [0.6, 1.914], [0.2, 1.932], [0.201, 1.9], [0.241, 1.434], [0.252, 1.16], [0.263, 0.894], [0.245, 0.565]],
+      cut: [{ match: /(Paint|Coloured|Base|Window|Light|Grille3A|Badge)[^|]*Material/, x: 0.68 }],
+    },
+    // (the frames of the maker's name in the grille)
+    logos: [{ match: /Coloured_Material/, box: [-0.32, 0.32, 1.055, 1.155, 2.85, 2.9] }],
+    covers: [{ on: "steer", r: [0.036, 0.036], dome: 0.002 }],
+  },
+  // the express van: one body of the whole of it, the front door's gaps drawn on
+  ed2a0b37a01e4e51ba5b82c35d4a9dae: {
+    door: {
+      outline: [[1.368, 0.486], [1.403, 0.587], [1.444, 0.67], [1.469, 0.762], [1.482, 0.887], [1.491, 1.095], [1.494, 1.261], [1.4825, 1.519], [1.116, 1.835], [1.0166, 1.8685], [0.441, 1.898], [0.436, 1.452], [0.4326, 0.486]],
+      cut: [{ match: /./, x: 0.7 }],
+    },
+    // (one piece with its column: cut off behind the rim's plane)
+    steer: { match: /phong2SG1/, at: [0.4935, 1.256, 1.2075], r: 0.215, tilt: 0.44, depth: [-0.05, 0.09] },
+    covers: [{ on: "wheel", r: 0.045, dome: 0.004 }, { on: "steer", size: [0.05, 0.02] }],
+  },
+  // the Charger, the S-Class, the two Raptors and the F-150: every piece of the door its own already
+  d3e9b042718c48a99b661d003abdf004: {
+    steer: { at: [0.378, 0.8755, 0.384], r: 0.21, tilt: 0.6015 },
+    paints: [{ match: /phong5SG1/, rect: [0.01, 0.325, 0.2, 0.36], fill: [22, 22, 24] }, { match: /phong5SG1/, rect: [0.33, 0.765, 0.53, 0.815], fill: [22, 22, 24] }, { match: /Wheel1A/, rect: [0, 0, 0.37, 0.125], fill: [26, 26, 28] }],
+    door: { outline: [[0.916, 0.21], [0.943, 0.381], [0.965, 0.588], [0.967, 0.696], [0.953, 0.804], [0.926, 0.903], [0.89, 0.955], [0.72, 1.068], [0.54, 1.18], [0.36, 1.272], [0.199, 1.317], [0, 1.337], [-0.325, 1.348], [-0.253, 0.975], [-0.217, 0.894], [-0.203, 0.696], [-0.205, 0.498], [-0.214, 0.336], [-0.224, 0.21]] },
+    // (the emblem on the steering wheel's boss)
+    logos: [{ match: /phong5SG1/, box: [0.3, 0.46, 0.82, 0.93, 0.32, 0.375] }],
+    // (the plate's black panel, with a window in it the paint shows through)
+    covers: [{ on: "wheel", r: 0.032, dome: 0.002 }, { on: "rear", at: [0, 0.5355], size: [0.149, 0.07], step: 0.01, lift: 0.004, like: /PlasticRoughBlack/ }],
+  },
+  "53c739ff5512413e8d6c373c65b95047": {
+    paints: [{ match: /phong14SG1/, rect: [0.04, 0.77, 0.17, 0.89], fill: [203, 190, 163] }, { match: /phong14SG1/, rect: [0, 0.645, 0.26, 0.69], clear: true }, { match: /phong14SG1/, rect: [0.28, 0.275, 0.39, 0.37], clear: true }],
+    door: { outline: [[1.1, 0.288], [1.134, 0.403], [1.156, 0.547], [1.16, 0.718], [1.146, 0.871], [1.128, 0.951], [1.1, 1.005], [1.035, 1.055], [0.9, 1.149], [0.72, 1.25], [0.54, 1.332], [0.36, 1.394], [0.181, 1.428], [0, 1.444], [-0.11, 1.447], [-0.0227, 0.996], [0.004, 0.853], [0.0205, 0.673], [0.0205, 0.493], [0.006, 0.385], [-0.01, 0.288]] },
+    // (the star standing on the bonnet, the one on the boot, the plate's frame; the name along the grille's top)
+    logos: [
+      { match: /phong7SG1/, box: [-0.06, 0.04, 0.855, 0.97, 2.48, 2.54] },
+      { match: /phong7SG1/, box: [-0.06, 0.04, 0.98, 1.07, -2.665, -2.615] },
+      { match: /phong7SG1/, box: [-0.17, 0.15, 0.755, 0.91, -2.64, -2.59] },
+    ],
+    covers: [
+      { on: "front", at: [-0.01, 0.797], size: [0.15, 0.0125], like: /phong7SG1/, slope: 0.02 },
+      { on: "wheel", r: 0.04, w: [[-0.05, 0.1365], [0.05, 0.1365]], dome: 0.003, like: /Rim_Main[^|]*\|Mphong22SG1/ },
+    ],
+  },
+  "2be278ef4dc94d9fa00fae8b33da8273": {
+    paints: [{ match: /Interior_Max1/, rect: [0.32, 0.485, 0.605, 0.62], fill: [30, 30, 31] }],
+    door: { outline: [[1.242, 0.49], [1.274, 0.81], [1.287, 1.15], [1.285, 1.33], [1.262, 1.485], [1.172, 1.592], [0.99, 1.702], [0.785, 1.84], [0.625, 1.918], [0.465, 1.948], [-0.026, 1.985], [-0.027, 1.42], [-0.013, 1.195], [-0.011, 0.923], [-0.027, 0.49]] },
+    covers: [
+      { on: "front", at: [0, 1.072], size: [0.515, 0.054], w: [[-0.55, 2.829], [-0.5, 2.836], [-0.4, 2.85], [-0.3, 2.862], [-0.2, 2.871], [-0.1, 2.876], [0.1, 2.876], [0.2, 2.871], [0.3, 2.862], [0.4, 2.85], [0.5, 2.836], [0.55, 2.829]], thick: 0.05, lift: 0.001, deep: 0.06, cut: true, step: 0.012, like: /PlasticRoughBlack/ },
+      { on: "rear", at: [0, 1.169], size: [0.81, 0.061], step: 0.012, like: /PlasticRoughBlack/ },
     ],
   },
   // the Escalade: the crests front and back, and a trim on each back pillar printed from the wrong
   // part of its picture (white)
   "54a2bdd83bb048fb8ef5b539c1b82346": {
+    // (some fifty loose pieces: the rim's four, the spokes, the buttons, the hub)
+    steer: { at: [0.4415, 1.3325, 0.628], r: 0.195, tilt: 0.375 },
+    covers: [{ on: "wheel", r: 0.036, dome: 0.003 }, { on: "steer", size: [0.043, 0.025] }],
+    // (its lamps' patterns share a material with its badges)
+    roles: [
+      [/common_(high_beams|running_headlight|headlights_etched)[^|]*\|Ealpha_badges/, "head"],
+      [/tail_lamp[^|]*\|Ealpha_badges/, "tail", [150, 12, 16]],
+      [/rear_etchings[^|]*\|Ealpha_badges/, null],
+      // (the strip down each tail lamp: red as sold here, not amber)
+      [/swb[^|]*\|EGlass_Amber/, "tail", [150, 12, 16]],
+      [/common_(running_facia|etches)[^|]*\|Ealpha_badges/, "drl"],
+    ],
+    // (the two projectors' lenses in each headlamp)
+    parts: [{ match: /Plastic_Clear/, box: [0.6, 0.9, 1.095, 1.165, 2.25, 2.43], both: true, role: "head" }],
     logos: [
       { match: /./, box: [-0.16, 0.14, 0.99, 1.14, 2.63, 2.71] },
       { match: /./, box: [-0.16, 0.13, 1.27, 1.41, -2.61, -2.53] },
@@ -248,19 +390,31 @@ const TWEAKS = {
       { match: /combined_texture_maps_004/, box: [-1.0, -0.65, 1.38, 1.92, -1.55, -0.9] },
     ],
   },
-  // the Silverado: the bow ties on the grille and the tailgate
+  // the Silverado: the bow ties on the grille, the tailgate, the wheels and the steering wheel, the names on the tailgate
   "652324cc8a974d3a9869ce2b0f3beaaa": {
+    steer: { at: [0.45, 1.328, 0.908], r: 0.205, tilt: 0.45 },
+    paints: [{ match: /_Interior_0\|/, rect: [0.53, 0.745, 0.67, 0.8] }],
     logos: [
-      { match: /./, box: [-0.18, 0.18, 0.98, 1.11, 2.86, 2.94] },
       { match: /./, box: [-0.14, 0.14, 1.26, 1.36, -2.92, -2.83] },
+      { match: /Ext_Door_Trunk/, box: [0.36, 0.78, 0.9, 0.94, -2.87, -2.8] },
+      { match: /Ext_Door_Trunk/, box: [-0.72, -0.6, 0.9, 0.94, -2.86, -2.8] },
+    ],
+    covers: [
+      // (the bow tie stood across the gap between the grille's two bars: a plain plate there)
+      { on: "front", at: [0, 1.05], size: [0.215, 0.066], w: [[-0.25, 2.884], [-0.2, 2.89], [-0.1, 2.899], [0, 2.9055], [0.1, 2.899], [0.2, 2.89], [0.25, 2.884]], thick: 0.04, deep: 0.08, step: 0.01, like: /Black_Paint/ },
+      { on: "wheel", r: 0.046, dome: 0.003 },
+      { on: "steer", size: [0.052, 0.024] },
     ],
   },
   // the 2009 F-150: the ovals on the grille and the tailgate
   "04bf160284ff4eb89f937954d6a859fd": {
-    logos: [
-      { match: /./, box: [-0.12, 0.12, 0.88, 0.98, 2.84, 2.9] },
-      { match: /./, box: [-0.14, 0.14, 0.92, 1.06, -2.89, -2.81] },
-    ],
+    paints: [{ match: /phong3SG1/, rect: [0.64, 0.5, 0.72, 0.63], fill: [58, 60, 62] }],
+    // (one piece with its column, and over half a metre across: a third too big)
+    steer: { match: /phong3SG1/, at: [0.4725, 1.211, 0.7715], r: 0.3, tilt: 0.385, depth: [-0.06, 0.1], scale: 0.74 },
+    door: { outline: [[1.247, 0.362], [1.267, 0.651], [1.276, 0.946], [1.276, 1.218], [1.258, 1.29], [1.228, 1.326], [1.054, 1.451], [0.918, 1.565], [0.737, 1.69], [0.6, 1.758], [0.465, 1.783], [-0.061, 1.812], [-0.067, 1.286], [-0.067, 0.362]], cut: [{ match: /phong3SG1/, x: 0.72 }] },
+    // (its badges: all one material)
+    roles: [[/phong9SG1/, null]],
+    covers: [{ on: "rear", at: [0, 0.988], r: [0.136, 0.062], like: /phong4SG1/ }, { on: "wheel", r: 0.042, dome: 0.003 }, { on: "steer", size: [0.04, 0.03] }],
   },
 };
 

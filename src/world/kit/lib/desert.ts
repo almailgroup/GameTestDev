@@ -572,23 +572,6 @@ export function camp(k: Kit, w: number, d: number, seed: number): void {
 
 // ---- the farm --------------------------------------------------------------------------------------------------
 
-/** A tractor, nose to +z. */
-function tractor(k: Kit, col: Col): void {
-  k.lod(1);
-  for (const x of [-0.85, 0.85]) { cylX(k, x - 0.22, 0.8, -0.6, 0.8, 0.44, TYRE, { seg: 8 }); cylX(k, x - 0.12, 0.45, 1.5, 0.45, 0.24, TYRE, { seg: 6 }); }
-  k.box(0, 0.75, 0.95, 0.75, 0.65, 1.9, col);
-  k.box(0, 0.5, -0.5, 0.8, 0.6, 1.4, DARK);
-  k.box(0, 2.35, -0.55, 1.4, 0.08, 1.5, col);
-  for (const x of [-0.65, 0.65]) for (const z of [-1.2, 0.1]) tube(k, [x, 1.1, z], [x, 2.35, z], 0.06, DARK);
-  k.lod(2);
-  k.box(0, 1.1, -0.75, 0.5, 0.5, 0.45, "#1f1f22");
-  for (const x of [-0.85, 0.85]) k.box(x, 1.62, -0.6, 0.5, 0.06, 1.3, col);
-  tube(k, [0.3, 1.4, 1.5], [0.3, 2.2, 1.5], 0.08, DARK, 4);
-  k.box(0, 0.35, -1.9, 2.2, 0.12, 0.2, "#6a7074");
-  for (const x of [-0.8, 0, 0.8]) tube(k, [x, 0.4, -1.9], [x, 0, -2.2], 0.07, "#6a7074");
-  k.solid(0, -0.2, 2, 3.8, 0, 2.4);
-}
-
 /** A plastic tunnel greenhouse along z; `torn` leaves the front part as bare hoops. */
 function tunnel(k: Kit, x: number, z0: number, z1: number, wide: number, col: Col, torn: boolean): void {
   const hw = wide / 2, arch: P2[] = [[-hw, 0], [-hw * 0.72, 2.2], [0, 3.1], [hw * 0.72, 2.2], [hw, 0]];
@@ -612,7 +595,7 @@ function tunnel(k: Kit, x: number, z0: number, z1: number, wide: number, col: Co
 /**
  * A walled farm plot (mazra'a) in the Wafra and Abdali manner: plastic tunnel greenhouses, a date
  * palm grove with irrigation basins, crop strips, a centre-pivot arm over its green circle, a
- * farmhouse with a water tower, a pump house with its reservoir and a tractor.
+ * farmhouse with a water tower, and a pump house with its reservoir.
  */
 export function farm(k: Kit, w: number, d: number, seed: number): void {
   const r = rng(seed), sx = w / 120, sz = d / 90, X = (x: number) => x * sx, Z = (z: number) => z * sz;
@@ -704,7 +687,7 @@ export function farm(k: Kit, w: number, d: number, seed: number): void {
   });
   k.lod(1);
   k.place(hx - 9, 0, hz - 9, span(r, -0.4, 0.4), () => pickup(k, "#e9e6dc"));
-  // the pump house, its reservoir, the tractor
+  // the pump house and its reservoir
   const qx = X(6), qz = Z(-2);
   k.lod(1);
   k.box(qx, 0, qz, 3.4, 2.6, 3, "#cfc3a6");
@@ -717,7 +700,6 @@ export function farm(k: Kit, w: number, d: number, seed: number): void {
   k.lod(2);
   tube(k, [qx - 1.7, 0.5, qz + 0.6], [qx - 2.6, 1.3, qz + 0.6], 0.16, "#3f6b8c", 4);
   tube(k, [qx + 1.7, 0.3, qz], [px, 0.3, pz], 0.14, "#3f6b8c", 4);
-  k.place(X(1), 0, Z(4), span(r, 0, 6.28), () => tractor(k, pick(r, ["#b3423a", "#3f6b8c", "#4f7a4a"])));
   // a windbreak of athel tamarisks along the back wall, behind the pivot (its own random numbers,
   // so the rest of the farm is as it was)
   const rt = rng(seed * 7 + 11);
@@ -1423,5 +1405,4 @@ export const CATALOG: Record<string, (k: Kit) => void> = {
   bedouinTent: k => bedouinTent(k),
   gasCylinders: k => { for (let i = 0; i < 3; i++) k.place(i * 0.4, 0, 0, 0, () => gasCylinder(k)); },
   tyres: k => tyres(k),
-  waterTanker: k => waterTanker(k),
 };

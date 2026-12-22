@@ -7,7 +7,9 @@ import { fetchRetry } from "../real/fetchRetry";
 import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
 import { fitPlates, type PlateSpot } from "./plates";
-import { WHEEL_DETAIL, type WheelSpot } from "./wheels";
+import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
+import { dressPacked, PACKED_LAMPS } from "./packed";
+import { setWheelShapes } from "./wheelShapes";
 
 /**
  * The vehicles' models (catalog.ts lists them; tools/build-model-cars.mjs builds them from their
@@ -35,6 +37,8 @@ export interface Piece { pos: Float32Array; nor: Float32Array; col: Uint8Array; 
 
 export const LOD_PIECES = ["lod.body", "mid.body", "far.body"] as const;
 export type LodPiece = (typeof LOD_PIECES)[number];
+/** its own wheel at the same three levels (wheelShapes.ts draws them) */
+const WHEEL_PIECES = { near: "lod.wheel", mid: "mid.wheel", far: "far.wheel" } as const;
 
 /** what the build tool measured (each file's scene's extras) */
 export interface ModelInfo {
@@ -48,7 +52,7 @@ export interface ModelInfo {
 }
 
 /** a model's traffic file, read */
-export interface ModelSource { id: string; pieces: Record<LodPiece, Piece>; info: ModelInfo }
+export interface ModelSource { id: string; pieces: Record<LodPiece, Piece>; wheels: Record<WheelLevel, Piece>; info: ModelInfo }
 
 const sources = new Map<string, ModelSource>();
 const loading = new Map<string, Promise<boolean>>();
@@ -78,7 +82,7 @@ export function modelSource(id: string): ModelSource | null {
 
 /** Use this model (tests: one read from its file; null to forget it). */
 export function setModelSource(id: string, s: ModelSource | null): void {
-  if (s) sources.set(id, s); else sources.delete(id);
+  if (s) { sources.set(id, s); setWheelShapes(id, s.wheels); } else sources.delete(id);
   lodsOf.delete(id);
 }
 
@@ -127,8 +131,8 @@ export function loadModel(id: string): Promise<boolean> {
 
 /**
  * Load every model: the traffic's files, a few at a time (each a few hundred KB); resolves once
- * they're in. Then, on a desktop, the near ones one after another (on a phone only when one's
- * wanted close by). (Use `modelsLoaded`: this once.)
+ * they're in. (The near ones only when one's wanted close by: `loadNear`.) (Use `modelsLoaded`: this
+ * once.)
  */
 async function loadModels(): Promise<void> {
   wanted = true;
@@ -137,8 +141,6 @@ async function loadModels(): Promise<void> {
   const order = [...MODELS].sort((a, b) => b.weight - a.weight);
   const queue = [...order];
   await Promise.all([0, 1, 2].map(async () => { for (let m = queue.shift(); m; m = queue.shift()) await loadModel(m.id); }));
-  // (resolved here: the near ones load on behind)
-  if (!onPhone()) void (async () => { for (const m of order) if (m.format === "model") await loadNear(m.id); })();
 }
 
 let all: Promise<void> | null = null;
@@ -150,10 +152,10 @@ export function modelsLoaded(): Promise<void> {
 /** A loaded traffic file's pieces, as plain arrays. */
 export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
   scene.updateMatrixWorld(true);
-  const pieces: Partial<Record<LodPiece, Piece>> = {};
+  const pieces: Record<string, Piece> = {}, all = [...LOD_PIECES, ...Object.values(WHEEL_PIECES)];
   const nm = new THREE.Matrix3(), v = new THREE.Vector3();
   // (three's loader takes the dots out of the names: "lod.body" is "lodbody")
-  const byName = new Map<string, LodPiece>(LOD_PIECES.map(p => [p.replace(".", ""), p]));
+  const byName = new Map<string, string>(all.map(p => [p.replace(".", ""), p]));
   scene.traverse(o => {
     const m = o as THREE.Mesh, piece = m.isMesh ? byName.get(m.name.replace(".", "")) : undefined;
     if (!piece) return;
@@ -171,9 +173,9 @@ export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
     }
     pieces[piece] = { pos, nor, col, fx, part, idx: Uint32Array.from(g.index!.array as ArrayLike<number>) };
   });
-  const missing = LOD_PIECES.filter(r => !pieces[r]);
+  const missing = all.filter(r => !pieces[r]);
   if (missing.length) throw new Error(`the ${id} model has no ${missing.join(", ")}`);
-  return { id, pieces: pieces as Record<LodPiece, Piece>, info: scene.userData as ModelInfo };
+  return { id, pieces: pieces as Record<LodPiece, Piece>, wheels: { near: pieces[WHEEL_PIECES.near]!, mid: pieces[WHEEL_PIECES.mid]!, far: pieces[WHEEL_PIECES.far]! }, info: scene.userData as ModelInfo };
 }
 
 // ---- the traffic's shapes ---------------------------------------------------------------------------
@@ -259,10 +261,10 @@ function* pieceTris(p: Piece): Generator<{ a: V3; b: V3; c: V3; part: number }> 
 }
 
 /** where a model's wheels go (front axle first, left before right), their size from the model */
-export function wheelSpots(info: ModelInfo): WheelSpot[] {
+export function wheelSpots(id: string, info: ModelInfo): WheelSpot[] {
   const r = info.wheel.radius, front = Math.max(...info.wheels.map(w => w.z));
   const sorted = [...info.wheels].sort((a, b) => b.z - a.z || b.x - a.x);
-  return sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > front - 0.3, style: "alloy", side: w.x > 0 ? 1 : -1, shade: 1 }));
+  return sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > front - 0.3, style: id, side: w.x > 0 ? 1 : -1, shade: 1 }));
 }
 
 /** A model's shapes for the traffic and car parks: near, middling, far (the car material's); its wheels and lamps. */
@@ -277,8 +279,8 @@ export function modelLods(id: string): ModelLods | null {
     // (the Cybertruck's model is a few thousand triangles: the same near and far)
     const c = cyberMade();
     if (!c) return null;
-    const at = fitPlates(id, () => geometryCorners(c.body), c.spots[0]?.radius ?? 0.45, m.size);
-    l = { geometries: [c.body, c.body, c.body], wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [at, at, at] };
+    const at = fitPlates(id, use => { for (const t of geometryCorners(c.far)) use(t); }, c.spots[0]?.radius ?? 0.45, m.size);
+    l = { geometries: [c.far, c.far, c.far], wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [at, at, at] };
     lodsOf.set(id, l);
     return l;
   }
@@ -287,13 +289,13 @@ export function modelLods(id: string): ModelLods | null {
   const P = src.pieces, shapes = [P["lod.body"], P["mid.body"], P["far.body"]];
   l = {
     geometries: shapes.map(p => geometryOf([p])),
-    wheels: wheelSpots(src.info), lamps: lampSpots(pieceTris(P["lod.body"])),
+    wheels: wheelSpots(id, src.info), lamps: lampSpots(pieceTris(P["lod.body"])),
     plates: [],
   };
   // (a far shape too plain to have anything there: where the one before it has its plate)
   let before: PlateSpot[] = [];
   for (const p of shapes) {
-    const at = fitPlates(id, () => pieceCorners(p), src.info.wheel.radius, src.info.size), was = before;
+    const at = fitPlates(id, use => { for (const t of pieceCorners(p)) use(t); }, src.info.wheel.radius, src.info.size), was = before;
     l.plates.push(before = ([1, -1] as const).flatMap(end => at.find(s => s.end === end) ?? was.find(s => s.end === end) ?? []));
   }
   lodsOf.set(id, l);
@@ -315,15 +317,80 @@ export function nearSource(id: string): NearSource | null {
   return nears.get(id) ?? null;
 }
 
-/** Load a model's near file (once; a phone's on a phone). */
+/**
+ * How many models' near files are kept: each is 20 to 60 MB of memory once it's drawn (its pictures
+ * unpacked, its faces), so they're fetched when a car of theirs is wanted close by, and those longest
+ * out of use go when there are more than this. (One that's on show, or put by for a moment, stays.)
+ */
+export const NEAR_KEPT = { desktop: 9, phone: 4 } as const;
+/** fetched (not put here by a test); how many rigs are made of each; and when each was last wanted */
+const fetched = new Set<string>(), held = new Map<string, number>(), lastUse = new Map<string, number>();
+let use = 0;
+
+/** A rig's been made of a model's near file: it stays while there is one. */
+export function holdNear(id: string): void {
+  held.set(id, (held.get(id) ?? 0) + 1);
+  lastUse.set(id, ++use);
+}
+
+/** A rig made of it is gone. */
+export function letNearGo(id: string): void {
+  held.set(id, Math.max(0, (held.get(id) ?? 0) - 1));
+  lastUse.set(id, ++use);
+  trimNears();
+}
+
+/** the models whose near files are in memory now (for a readout, and tests) */
+export const nearsHeld = (): string[] => [...nears.keys()];
+
+function trimNears(): void {
+  const most = onPhone() ? NEAR_KEPT.phone : NEAR_KEPT.desktop;
+  while (fetched.size > most) {
+    let old: string | null = null;
+    for (const id of fetched) if (!held.get(id) && (old === null || (lastUse.get(id) ?? 0) < (lastUse.get(old) ?? 0))) old = id;
+    if (old === null) return;
+    forgetNear(old);
+  }
+}
+
+/** Give a near file's memory back: its shapes, its materials, its pictures (the browser's copies of them too). It's fetched again (from the browser's cache) if it's wanted. */
+function forgetNear(id: string): void {
+  const src = nears.get(id);
+  nears.delete(id); nearLoading.delete(id); madeOf.delete(id); fetched.delete(id); lastUse.delete(id);
+  if (!src) return;
+  const done = new Set<object>();
+  for (const o of [src.body, src.door, src.steer, src.wheel]) o?.traverse(x => {
+    const mesh = x as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    for (const mat of [mesh.material].flat()) {
+      if (done.has(mat)) continue;
+      done.add(mat);
+      // (every picture of its own: not the sky they all reflect)
+      for (const v of Object.values(mat)) {
+        const t = v as THREE.Texture | null;
+        if (!t?.isTexture || t === envTex || done.has(t)) continue;
+        done.add(t);
+        const im = t.image as { close?: () => void } | null;
+        t.dispose();
+        im?.close?.();
+      }
+      mat.dispose();
+    }
+  });
+}
+
+/** Load a model's near file (a phone's on a phone), if it isn't in or on its way. */
 export function loadNear(id: string): Promise<boolean> {
   let p = nearLoading.get(id);
   if (p) return p;
   const m = catalogModel(id);
   if (!m || m.format !== "model") return Promise.resolve(false);
   const file = onPhone() && m.phone ? m.phone : m.file;
-  p = readFile(url(file)).then(g => { nears.set(id, nearFromScene(id, g.scene)); madeOf.delete(id); return true; }).catch(e => {
+  p = readFile(url(file)).then(g => { nears.set(id, nearFromScene(id, g.scene)); madeOf.delete(id); fetched.add(id); lastUse.set(id, ++use); trimNears(); return true; }).catch(e => {
     console.warn(`no near ${id} model`, e);
+    // (asked for again, another time)
+    setTimeout(() => { if (!nears.has(id)) nearLoading.delete(id); }, 15000);
     return false;
   });
   nearLoading.set(id, p);
@@ -394,7 +461,10 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
         mat.envMapIntensity = 1.6;
         mesh.castShadow = false;
       }
-      if (role === "lamp" && LAMP_KINDS.has(mat.userData.lamp)) {
+      // (see-through and seen from both sides: drawn once, not its back and then its front)
+      if (mat.transparent) mat.forceSinglePass = true;
+      if (mat.userData.packed) dressPacked(mat);
+      else if (role === "lamp" && LAMP_KINDS.has(mat.userData.lamp)) {
         mat.userData.lampKind = mat.userData.lamp as LampKind;
         if (!mat.emissiveMap) mat.emissive.set(0x000000);
       }
@@ -405,41 +475,62 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
   return { id, body, door: find("near.door"), steer: find("near.steer"), wheel, info: scene.userData as ModelInfo };
 }
 
-/** every triangle of an object's meshes (in the object's frame), each with its lamp's part (0 if not a lamp) */
-function* objectTris(root: THREE.Object3D): Generator<{ a: V3; b: V3; c: V3; part: number }> {
+/**
+ * Every triangle of an object's meshes, its corners in the object's frame (the same nine numbers each
+ * time: copy them to keep them), and its lamp's part (0 if it isn't a lamp). `lamps`: only the lamps'.
+ * (A near model has some 200,000 of them, gone over when one is first seen close by, in a frame: each
+ * corner is moved once and nothing's made for a face.)
+ */
+function eachFace(root: THREE.Object3D, use: (t: Float64Array, part: number) => void, lamps = false): void {
   root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
-  const meshes: THREE.Mesh[] = [];
-  root.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
-  for (const mesh of meshes) {
-    m.multiplyMatrices(inv, mesh.matrixWorld);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), t = new Float64Array(9);
+  root.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
     const g = mesh.geometry, p = g.getAttribute("position"), I = g.index;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const groups = g.groups.length ? g.groups : [{ start: 0, count: I ? I.count : p.count, materialIndex: 0 }];
+    let at: Float32Array | null = null;
     for (const gr of groups) {
-      const kind = mats[gr.materialIndex ?? 0]?.userData.lampKind as LampKind | undefined;
-      const part = kind ? LAMP_PART[kind] : 0;
-      const P = (i: number): V3 => { v.fromBufferAttribute(p, i).applyMatrix4(m); return [v.x, v.y, v.z]; };
-      for (let t = gr.start; t < gr.start + gr.count; t += 3) {
-        const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2;
-        yield { a: P(a), b: P(b), c: P(c), part };
+      const kind = mats[gr.materialIndex ?? 0]?.userData.lampKind as LampKind | undefined, part = kind ? LAMP_PART[kind] : 0;
+      // (a packed material's lamps: which each is, on its corners)
+      const its = mats[gr.materialIndex ?? 0]?.userData.packed ? g.getAttribute("_look") : null;
+      if (lamps && !part && !its) continue;
+      if (!at) {
+        m.multiplyMatrices(inv, mesh.matrixWorld);
+        at = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); at[i * 3] = v.x; at[i * 3 + 1] = v.y; at[i * 3 + 2] = v.z; }
+      }
+      for (let f = gr.start; f < gr.start + gr.count; f += 3) {
+        let is = part;
+        if (its) {
+          const k = PACKED_LAMPS[Math.round(its.getZ(I ? I.getX(f) : f) * 255)];
+          is = k ? LAMP_PART[k] : 0;
+          if (lamps && !is) continue;
+        }
+        for (let k = 0; k < 3; k++) { const c = (I ? I.getX(f + k) : f + k) * 3; t[k * 3] = at[c]!; t[k * 3 + 1] = at[c + 1]!; t[k * 3 + 2] = at[c + 2]!; }
+        use(t, is);
       }
     }
-  }
+  });
 }
 
-/** those triangles, as the plates want them (each only as it's asked for) */
-function* corners(faces: { a: V3; b: V3; c: V3 }[]): Generator<number[]> {
-  for (const { a, b, c } of faces) yield [a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]];
+/** an object's lamps' faces */
+function lampFaces(...roots: (THREE.Object3D | null)[]): { a: V3; b: V3; c: V3; part: number }[] {
+  const out: { a: V3; b: V3; c: V3; part: number }[] = [];
+  for (const r of roots) if (r) eachFace(r, (t, part) => { out.push({ a: [t[0]!, t[1]!, t[2]!], b: [t[3]!, t[4]!, t[5]!], c: [t[6]!, t[7]!, t[8]!], part }); }, true);
+  return out;
 }
 
 /** an object's outermost (or innermost, `inner`) x within r (in y and z) of (y, z), on its +x side */
 function sideX(root: THREE.Object3D, y: number, z: number, r: number, inner = false, fallback = 0.9): number {
   let best = inner ? Infinity : -Infinity;
-  for (const t of objectTris(root)) for (const q of [t.a, t.b, t.c]) {
-    if (Math.abs(q[1] - y) > r || Math.abs(q[2] - z) > r || q[0] < 0.3) continue;
-    best = inner ? Math.min(best, q[0]) : Math.max(best, q[0]);
-  }
+  eachFace(root, t => {
+    for (let k = 0; k < 9; k += 3) {
+      if (Math.abs(t[k + 1]! - y) > r || Math.abs(t[k + 2]! - z) > r || t[k]! < 0.3) continue;
+      best = inner ? Math.min(best, t[k]!) : Math.max(best, t[k]!);
+    }
+  });
   return Number.isFinite(best) ? best : fallback;
 }
 
@@ -469,6 +560,7 @@ const madeOf = new Map<string, ModelMade>();
 
 /** A model's rig parts (made the first time, from its near file), or null if that isn't in (its loading started). */
 export function modelMade(id: string): ModelMade | null {
+  lastUse.set(id, ++use);
   let m = madeOf.get(id);
   if (m) return m;
   const src = nears.get(id);
@@ -512,23 +604,24 @@ function makeRigParts(src: NearSource): ModelMade {
     door = src.door.clone();
     door.position.set(-hinge[0], 0, -hinge[2]);
   }
-  const faces = [...objectTris(src.body)];
   return {
     body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel,
-    lamps: lampSpots([...faces, ...(src.door ? objectTris(src.door) : [])]),
-    plates: fitPlates(src.id, () => corners(faces), info.wheel.radius, info.size),
+    lamps: lampSpots(lampFaces(src.body, src.door)),
+    plates: fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size),
     hinge, handleOut, handleIn, standAt,
     wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
     // (a hydraulic rack: about 1.3 turns each way)
     lock: THREE.MathUtils.degToRad(470),
-    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(info), tris: tris(src.body) + tris(src.door),
+    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(src.id, info), tris: tris(src.body) + tris(src.door),
   };
 }
 
-/** for tests: a near source as if loaded */
-export function setNearSource(id: string, s: NearSource | null): void {
+/** for tests: a near source as if loaded (`asFetched`: and like one that was, given back when there are too many) */
+export function setNearSource(id: string, s: NearSource | null, asFetched = false): void {
   if (s) nears.set(id, s); else nears.delete(id);
   madeOf.delete(id);
+  fetched.delete(id);
+  if (s && asFetched) { fetched.add(id); lastUse.set(id, ++use); trimNears(); }
 }
 
 export type { CatalogModel };

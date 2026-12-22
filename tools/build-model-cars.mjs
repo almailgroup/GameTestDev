@@ -1,5 +1,6 @@
 // The game's vehicles: each made from a model on Sketchfab, listed in
-// src/world/traffic/catalog.json (what it is, its kind, its real numbers, its credit), credited
+// src/world/traffic/catalog.json (what it is, its kind, its real numbers; what only the tools need, its
+// page, author and licence among it, in tools/model-cars/models.json), credited
 // in public/assets/vehicles/CREDITS.md (written from the catalog).
 //
 //   node tools/build-model-cars.mjs add <sketchfab url or uid> [--category X] [--id name] [--length m] [--weight w]
@@ -43,7 +44,7 @@ import { HAND } from "./model-cars/cars.mjs";
 import { buildCar, writeCar, BUDGET } from "./model-cars/build.mjs";
 import { classify, CATEGORIES } from "./model-cars/classify.mjs";
 import { lookUp } from "./model-cars/specs.mjs";
-import { licenceOf, writeCredits, readCatalog, writeCatalog } from "./model-cars/catalog.mjs";
+import { licenceOf, writeCredits, readCatalog, thanksIn, writeCatalog } from "./model-cars/catalog.mjs";
 import { readModel } from "./model-cars/lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -188,6 +189,8 @@ await MeshoptSimplifier.ready;
 mkdirSync(OUT, { recursive: true });
 const catalog = readCatalog(CATALOG);
 const save = entry => {
+  // (read again: another build may have put its own in since)
+  catalog.models = readCatalog(CATALOG).models;
   const i = catalog.models.findIndex(m => m.id === entry.id);
   if (i >= 0) catalog.models[i] = entry; else catalog.models.push(entry);
   writeCatalog(CATALOG, catalog);
@@ -213,7 +216,7 @@ if (cmd === "add") {
   const was = catalog.models.find(m => m.uid === uid);
   const id = opts.id ?? was?.id ?? idFrom(meta, new Set(catalog.models.map(m => m.id)));
   const entry = await build({ uid, file, meta, id, category: opts.category, weight: opts.weight ? Number(opts.weight) : undefined, entry: was });
-  save({ ...entry, meta: slimMeta(meta), ...(opts.category ? { categoryForced: true } : {}) });
+  save({ ...entry, meta: slimMeta(meta), credits: thanksIn(meta.description), ...(opts.category ? { categoryForced: true } : {}) });
   console.log(`added ${id} as ${entry.category}`);
 } else if (cmd === "rebuild") {
   const raw = opts.raw ?? CACHE;
@@ -223,7 +226,7 @@ if (cmd === "add") {
     const file = rawIn(raw, m.uid) ?? rawIn(CACHE, m.uid);
     if (!file) { console.warn(`${m.id}: no download of ${m.uid} in ${raw}: not rebuilt`); continue; }
     const entry = await build({ uid: m.uid, file, meta: m.meta, id: m.id, category: m.categoryForced ? m.category : undefined, entry: m });
-    save({ ...entry, meta: m.meta, ...(m.categoryForced ? { categoryForced: true } : {}) });
+    save({ ...entry, meta: m.meta, ...(m.credits ? { credits: m.credits } : {}), ...(m.categoryForced ? { categoryForced: true } : {}) });
   }
 } else if (cmd === "classify") {
   const meta = JSON.parse(readFileSync(opts.meta, "utf8"));

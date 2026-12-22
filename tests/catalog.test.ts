@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { CATEGORIES, MIX, MODELS, PARKED, pickModel, shares, mixOf, variantsOf, paintOf, type CatalogModel, type Category, type Mix } from "../src/world/traffic/catalog";
 import { pickVehicle, parkedKind, VEHICLES } from "../src/world/traffic/vehicles";
 import { classify, type Shape } from "../tools/model-cars/classify.mjs";
-import { licenceOf } from "../tools/model-cars/catalog.mjs";
+import { licenceOf, readCatalog, thanksIn } from "../tools/model-cars/catalog.mjs";
 import { lookUp, TYPICAL } from "../tools/model-cars/specs.mjs";
 
 /**
@@ -15,12 +15,15 @@ import { lookUp, TYPICAL } from "../tools/model-cars/specs.mjs";
 
 const DIR = "public/assets/vehicles";
 const CREDITS = readFileSync(`${DIR}/CREDITS.md`, "utf8");
+/** what only the tools know of each model: its page, its author and licence, the shape it was sorted by */
+interface Known { id: string; uid: string; title: string; author: string; source: string; licence: { slug: string; name: string; nonCommercial: boolean }; credits?: string[]; meta?: object; classified?: { shape?: Shape } }
+const KNOWN = new Map((readCatalog("src/world/traffic/catalog.json").models as unknown as Known[]).map(m => [m.id, m]));
 
 describe("the catalog", () => {
   it("lists at least the sixteen cars the game was given, each once", () => {
     expect(MODELS.length).toBeGreaterThanOrEqual(17);
     expect(new Set(MODELS.map(m => m.id)).size).toBe(MODELS.length);
-    expect(new Set(MODELS.map(m => m.uid)).size).toBe(MODELS.length);
+    expect(new Set(MODELS.map(m => KNOWN.get(m.id)!.uid)).size).toBe(MODELS.length);
     for (const id of ["lc300", "qx80", "lx700h", "cybertruck", "gladiator", "ram-trx", "g63", "maybach", "express-van", "lc250", "raptor-r", "rav4", "escalade", "silverado", "raptor", "charger-hellcat", "f150"])
       expect(MODELS.some(m => m.id === id), id).toBe(true);
   });
@@ -47,6 +50,8 @@ describe("the catalog", () => {
       expect(Math.abs(base - m.specs.wheelbase) / m.specs.wheelbase, "wheelbase as the real one's").toBeLessThan(0.04);
       expect(m.wheel.radius).toBeGreaterThan(0.3);
       expect(m.wheel.radius).toBeLessThan(0.5);
+      expect(m.wheel.width, "as wide as a tyre").toBeGreaterThan(0.18);
+      expect(m.wheel.width).toBeLessThan(0.37);
       expect(m.steer.at[0], "driven from the left").toBeGreaterThan(0.2);
       const s = m.specs;
       expect(s.kw).toBeGreaterThan(80);
@@ -57,17 +62,37 @@ describe("the catalog", () => {
       expect(s.to100).toBeGreaterThan(2);
       expect(["4wd", "awd", "rwd", "fwd"]).toContain(s.drive);
       // credited, with a licence that lets a changed copy be shared; non-commercial ones said so
-      expect(["cc0", "by", "by-sa", "by-nc", "by-nc-sa"]).toContain(m.licence.slug);
+      const k = KNOWN.get(m.id)!;
+      expect(["cc0", "by", "by-sa", "by-nc", "by-nc-sa"]).toContain(k.licence.slug);
       const row = CREDITS.split("\n").find(l => l.includes(m.file));
       expect(row, `${m.file} in CREDITS.md`).toBeTruthy();
-      expect(row).toContain(m.author);
-      expect(row).toContain(m.licence.name);
-      expect(row).toContain(m.uid);
-      if (m.licence.nonCommercial) expect(row).toMatch(/non-commercial/i);
+      expect(row).toContain(k.author);
+      expect(row).toContain(k.licence.name);
+      expect(row).toContain(k.uid);
+      if (k.licence.nonCommercial) expect(row).toMatch(/non-commercial/i);
+      for (const t of k.credits ?? []) expect(row, "whom its page credits").toContain(t.replace(/https?:\/\/\S+/g, u => `<${u}>`));
+      // …and in the file itself
+      const b = readFileSync(`${DIR}/${m.file}`), extras = (JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { asset: { extras?: Record<string, string> } }).asset.extras;
+      expect(extras?.author, `${m.file} says who made it`).toContain(k.author);
+      expect(extras?.source).toContain(k.uid);
+      expect(extras?.license).toMatch(/creativecommons/);
+      expect(extras?.title).toBe(k.title);
       // the game calls it by its kind, not its maker's name
       expect(m.label).not.toMatch(/toyota|lexus|infiniti|nissan|jeep|ram\b|mercedes|chevrolet|chevy|gmc|ford|cadillac|dodge|tesla|maybach/i);
     });
   }
+});
+
+describe("the catalog's two halves", () => {
+  it("the game's has only what the game reads: no page's words, no links", () => {
+    const raw = readFileSync("src/world/traffic/catalog.json", "utf8");
+    expect(raw).not.toMatch(/https?:|"meta"|"classified"|"title"|"author"|"tags"/);
+    expect(raw.length).toBeLessThan(1500 * MODELS.length);
+  });
+  it("reads whom a page credits out of its description, and nothing else of it", () => {
+    expect(thanksIn("A fine car.\n\n![](https://example.com/a.jpg)\nBased on a *Maker* 3d model\nCredits: https://example.com/a_b_c\nThe credits roll on.")).toEqual(["Based on a Maker 3d model", "Credits: https://example.com/a_b_c"]);
+    expect(thanksIn(null)).toEqual([]);
+  });
 });
 
 /** a few made-up models, for picking from */
@@ -147,17 +172,22 @@ describe("picking by category", () => {
 
 describe("the build tool's classifier", () => {
   it("puts every catalog model in its category from its page and its measured shape", () => {
-    for (const m of MODELS as (CatalogModel & { meta?: object; classified?: { shape?: Shape } })[]) {
-      if (!m.meta || !m.classified?.shape) continue;
-      expect(classify(m.meta, m.classified.shape).category, m.id).toBe(m.category);
+    let n = 0;
+    for (const m of MODELS) {
+      const k = KNOWN.get(m.id)!;
+      if (!k.meta || !k.classified?.shape) continue;
+      n++;
+      expect(classify(k.meta, k.classified.shape).category, m.id).toBe(m.category);
     }
+    expect(n).toBeGreaterThanOrEqual(16);
   });
 
   it("from the shape alone: a pickup's bed, a van's flat roof, an SUV's, a saloon's", () => {
-    for (const m of MODELS as (CatalogModel & { classified?: { shape?: Shape } })[]) {
-      if (!m.classified?.shape) continue;
+    for (const m of MODELS) {
+      const shape = KNOWN.get(m.id)!.classified?.shape;
+      if (!shape) continue;
       const want = m.category === "luxury_suv" ? "suv" : m.category;
-      expect(classify({ name: "car" }, m.classified.shape).category, m.id).toBe(want);
+      expect(classify({ name: "car" }, shape).category, m.id).toBe(want);
     }
   });
 

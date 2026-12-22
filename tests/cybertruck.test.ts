@@ -127,8 +127,10 @@ describe("the Cybertruck as a rig", () => {
         expect(m.castShadow, o.name).toBe(o.name !== "number plates");
       });
       for (const n of ["body", "door panel", "steering wheel", "number plates"]) expect(names.has(n), n).toBe(true);
-      expect(meshes).toBeLessThanOrEqual(8);
-      expect(tris).toBeLessThan(15000);
+      // (its cabin's four materials and the screen's, its door's card's three)
+      for (const n of ["cabin", "door card", "screen"]) expect(names.has(n), n).toBe(true);
+      expect(meshes).toBeLessThanOrEqual(17);
+      expect(tris).toBeLessThan(60000);
       // (the glass in its own group, drawn with the tinted see-through material)
       const body = rig.root.getObjectByName("body") as THREE.InstancedMesh;
       expect(Array.isArray(body.material)).toBe(true);

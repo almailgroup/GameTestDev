@@ -212,14 +212,6 @@ export class CarMesh {
     this.cap(ring, cross(u, w), l);
   }
 
-  /** A panel on a face that looks along +z or −z (`facing`), at depth z: centre x, y, half sizes, corner radius. Mirrored to −x too if `pair`. */
-  zpanel(z: number, facing: 1 | -1, x: number, y: number, hx: number, hy: number, r: number, l: Look, pair = false, k = 3): void {
-    for (const s of pair ? [1, -1] : [1]) {
-      if (pair && x === 0 && s < 0) continue;
-      this.panel([s * x, y, z], [facing, 0, 0], [0, 1, 0], hx, hy, r, l, k);
-    }
-  }
-
   /** A tube along a path of points, `rad` round with `seg` sides; `closed` loops it. */
   tube(path: V3[], rad: number, l: Look, seg = 6, closed = false): void {
     const n = path.length;
@@ -265,22 +257,6 @@ export class CarMesh {
     this.grid(P, i => (typeof l === "function" ? l(i) : l), { wrap: true, flip });
   }
 
-  /** Mirror everything made since `from` (corner index) across x = 0. */
-  mirror(fromVert: number, fromIdx: number): void {
-    const nv = this.pos.length / 3, base = nv - fromVert;
-    for (let i = fromVert; i < nv; i++) {
-      this.pos.push(-this.pos[i * 3]!, this.pos[i * 3 + 1]!, this.pos[i * 3 + 2]!);
-      this.nor.push(-this.nor[i * 3]!, this.nor[i * 3 + 1]!, this.nor[i * 3 + 2]!);
-      this.col.push(this.col[i * 3]!, this.col[i * 3 + 1]!, this.col[i * 3 + 2]!);
-      this.fx.push(this.fx[i * 2]!, this.fx[i * 2 + 1]!);
-      // (a left indicator mirrored is the right one)
-      const p = this.part[i]!;
-      this.part.push(p === PART.IND_L ? PART.IND_R : p === PART.IND_R ? PART.IND_L : p);
-    }
-    const ni = this.idx.length;
-    for (let i = fromIdx; i < ni; i += 3) this.idx.push(this.idx[i]! + base, this.idx[i + 2]! + base, this.idx[i + 1]! + base);
-  }
-
   /** Add another mesh's triangles whose part `keep` says to (its lamps too). */
   append(o: CarMesh, keep: (part: number) => boolean = () => true): void {
     const map = new Map<number, number>();
@@ -302,50 +278,6 @@ export class CarMesh {
       }
     }
     this.lamps.push(...o.lamps);
-  }
-
-  /**
-   * Move the triangles made since index `fromIdx` whose middle `to` sends to another mesh into that
-   * mesh (and the lamps whose spot it sends there too).
-   */
-  split(fromIdx: number, to: (c: V3) => CarMesh | null): void {
-    const kept: number[] = [], moved = new Map<CarMesh, CarMesh>();
-    const pick = (t: number[]) => {
-      const c: V3 = [0, 0, 0];
-      for (const i of t) { c[0] += this.pos[i * 3]! / 3; c[1] += this.pos[i * 3 + 1]! / 3; c[2] += this.pos[i * 3 + 2]! / 3; }
-      return to(c);
-    };
-    for (let t = fromIdx; t < this.idx.length; t += 3) {
-      const tri = [this.idx[t]!, this.idx[t + 1]!, this.idx[t + 2]!];
-      const where = pick(tri);
-      if (!where || where === this) { kept.push(...tri); continue; }
-      let part = moved.get(where);
-      if (!part) moved.set(where, part = new CarMesh());
-      part.idx.push(...tri);
-    }
-    for (const [where, part] of moved) {
-      // (the moved triangles, read from this mesh's corners)
-      const map = new Map<number, number>();
-      for (const i of part.idx) {
-        let j = map.get(i);
-        if (j === undefined) {
-          j = where.pos.length / 3;
-          where.pos.push(this.pos[i * 3]!, this.pos[i * 3 + 1]!, this.pos[i * 3 + 2]!);
-          where.nor.push(this.nor[i * 3]!, this.nor[i * 3 + 1]!, this.nor[i * 3 + 2]!);
-          where.col.push(this.col[i * 3]!, this.col[i * 3 + 1]!, this.col[i * 3 + 2]!);
-          where.fx.push(this.fx[i * 2]!, this.fx[i * 2 + 1]!);
-          where.part.push(this.part[i]!);
-          map.set(i, j);
-        }
-        where.idx.push(j);
-      }
-    }
-    this.idx.length = fromIdx;
-    this.idx.push(...kept);
-    for (let i = this.lamps.length - 1; i >= 0; i--) {
-      const where = to(this.lamps[i]!.p);
-      if (where && where !== this) where.lamps.push(...this.lamps.splice(i, 1));
-    }
   }
 
   get vertCount(): number { return this.pos.length / 3; }
@@ -465,32 +397,4 @@ export function roundRect(hu: number, hw: number, r: number, k = 3): [number, nu
     }
   }
   return out;
-}
-
-/**
- * A smooth curve through points (z, value), z descending or ascending, without overshoot
- * (monotone cubic, Fritsch–Carlson): its value at z, held flat beyond the ends.
- */
-export function smoothCurve(pts: readonly [number, number][]): (z: number) => number {
-  const p = [...pts].sort((a, b) => a[0] - b[0]);
-  const n = p.length;
-  if (n === 1) return () => p[0]![1];
-  const x = p.map(q => q[0]), y = p.map(q => q[1]);
-  const d: number[] = [], m: number[] = new Array(n).fill(0);
-  for (let i = 0; i < n - 1; i++) d.push((y[i + 1]! - y[i]!) / Math.max(1e-6, x[i + 1]! - x[i]!));
-  m[0] = d[0]!; m[n - 1] = d[n - 2]!;
-  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1]! * d[i]! <= 0 ? 0 : (d[i - 1]! + d[i]!) / 2;
-  for (let i = 0; i < n - 1; i++) {
-    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
-    const a = m[i]! / d[i]!, b = m[i + 1]! / d[i]!, h = a * a + b * b;
-    if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * d[i]!; m[i + 1] = t * b * d[i]!; }
-  }
-  return (z: number) => {
-    if (z <= x[0]!) return y[0]!;
-    if (z >= x[n - 1]!) return y[n - 1]!;
-    let i = 0;
-    while (i < n - 2 && z > x[i + 1]!) i++;
-    const h = x[i + 1]! - x[i]!, t = (z - x[i]!) / h, t2 = t * t, t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * y[i]! + (t3 - 2 * t2 + t) * h * m[i]! + (-2 * t3 + 3 * t2) * y[i + 1]! + (t3 - t2) * h * m[i + 1]!;
-  };
 }
