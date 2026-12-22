@@ -39,6 +39,9 @@ void main() {
   // (how far this corner is over the ground it came from, in puffs: it thins out into it, not cut by it)
   vOver = (p.y + off.x * viewMatrix[1][0] + off.y * viewMatrix[1][1] - iFrom.y + 0.04) / size;
   gl_Position = projectionMatrix * mv;
+  // (told to be a little nearer the eye than it is: a wheel in the middle of a puff is all behind it, not cut in two by it)
+  vec4 nearer = projectionMatrix * vec4(mv.xy, mv.z + min(size * 0.9, d * 0.35), 1.0);
+  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   // (in fast, out slow; none right at the eye or far off)
   float a = smoothstep(0.0, 0.08, u) * pow(1.0 - u, 1.5) * smoothstep(0.6, 2.2, d) * (1.0 - smoothstep(90.0, 150.0, d));
   vCol = vec4(iLook.rgb, a);

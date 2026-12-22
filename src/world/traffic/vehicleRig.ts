@@ -5,7 +5,7 @@ import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from "./carMaterial";
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { cyberMade } from "./cybertruck";
-import { envLevel, modelMade, type LampKind } from "./modelCars";
+import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
 import { squashWheel, type Flat } from "./tyreSquash";
 import { rimLook, type RimLook } from "./rimBlur";
 import { paintOf } from "./catalog";
@@ -200,6 +200,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const { made: mm, wheels: spots, paint: own } = partsFor(kind, variant);
   const root = new THREE.Group();
   root.name = `rig ${kind.name} ${variant}`;
+  holdNear(kind.name);
+  let gone = false;
   const owned: THREE.BufferGeometry[] = [];
   const ownMats: THREE.Material[] = [];
   const lampAttrs: THREE.InstancedBufferAttribute[] = [];
@@ -438,6 +440,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       for (const g of owned) g.dispose();
       for (const m of ownMats) m.dispose();
       root.removeFromParent();
+      if (!gone) { gone = true; letNearGo(kind.name); }
     },
   };
 }
