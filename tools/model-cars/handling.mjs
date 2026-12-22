@@ -200,6 +200,14 @@ export const HANDLING = {
     shift: 0.2, stall: 1.9, lag: 0.3, launch: 0.7, slip: 1.3, esc: 10, nm: 0.82,
     real: { to60: 6.9, quarter: [15.4, 142], top: 160, est: ["quarter", "stop", "pad"] },
   },
+  "S 63 Coupe": {
+    says: "Two tonnes flung like one: all four wheels and 612 horses off the line, flat on air, the tail helping out of a bend",
+    front: 0.55, cg: 0.5, circle: 11.9, turns: 2.3, tyre: "summer", tyreR: 0.356, pad: 0.92, stop: 36, under: 2.0, spare: 0.04, cd: 0.29, area: 2.2,
+    split: 0.35, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.35, 0.075, 0.07, 52], rear: [1.5, 0.08, 0.075, 54], roll: 3.2, damp: 1, anti: 1.2 },
+    shift: 0.1, stall: 2, lag: 0.12, launch: 0.95, slip: 1.4, esc: 10, nm: 0.93,
+    real: { to60: 3.0, quarter: [11.2, 203], top: 250, est: ["stop", "pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */

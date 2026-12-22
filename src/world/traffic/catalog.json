@@ -989,6 +989,55 @@
       "v": "24c841 2f6e1d d11f0f"
     },
     {
+      "id": "s63-coupe",
+      "file": "s63-coupe.glb",
+      "phone": "s63-coupe.phone.glb",
+      "lods": "s63-coupe.lods.glb",
+      "format": "model",
+      "category": "coupe",
+      "weight": 0.2,
+      "recolour": true,
+      "label": "luxury grand tourer",
+      "specs": {
+        "kw": 450,
+        "nm": 900,
+        "kg": 2100,
+        "wheelbase": 2.945,
+        "gears": [5.35, 3.24, 2.25, 1.64, 1.21, 1, 0.87, 0.72, 0.6],
+        "reverse": 4.8,
+        "final": 2.82,
+        "to100": 3.5,
+        "top": 250,
+        "drive": "awd",
+        "engine": "turbo",
+        "redline": 7000,
+        "springs": "air_saloon",
+        "handling": {"front":0.55,"cg":0.5,"circle":11.9,"turns":2.3,"tyre":"summer","tyreR":0.356,"pad":0.92,"stop":36,"under":2,"spare":0.04,"cd":0.29,"area":2.2,"split":0.35,"centre":"lsd","rearDiff":"lsd","springs":{"front":[1.35,0.075,0.07,52],"rear":[1.5,0.08,0.075,54],"roll":3.2,"damp":1,"anti":1.2},"shift":0.1,"stall":2,"lag":0.12,"launch":0.95,"slip":1.4,"esc":10,"nm":0.93}
+      },
+      "size": {
+        "length": 5.044,
+        "width": 2.105,
+        "height": 1.432
+      },
+      "wheelbase": 2.936,
+      "wheel": {
+        "radius": 0.356,
+        "width": 0.283
+      },
+      "wheels": [
+        [0.813, 1.541],
+        [-0.813, 1.541],
+        [0.797, -1.395],
+        [-0.797, -1.395]
+      ],
+      "steer": {
+        "at": [0.379, 0.933, 0.328],
+        "own": true
+      },
+      "door": true,
+      "v": "e61b83 271ee9 39ad95"
+    },
+    {
       "id": "express-van",
       "file": "express-van.glb",
       "phone": "express-van.phone.glb",

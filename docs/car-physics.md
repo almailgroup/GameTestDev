@@ -35,6 +35,7 @@ plain set in `specs.ts`.
 | Camry Hybrid | Quiet and unhurried: a motor's shove off the line, then a long even pull; soft, safe, front-led | 1665 (59) | 0.55 | comfort | front | open/open/open | 2.7 |
 | LS 500h | A long, hushed limousine on air: glides away on its motor, a distant V6 when pressed, never in a hurry to turn | 2265 (52) | 0.56 | comfort | rear | open/open/open | 2.6 |
 | Canyon AT4X | A narrow truck on tall mud tyres: a big turbo four that wakes late, spool-valve dampers taking rocks and kerbs square | 2245 (57) | 0.76 | all-terrain | 35 % | open/lsd/locked | 3.2 |
+| S 63 Coupe | Two tonnes flung like one: all four wheels and 612 horses off the line, flat on air, the tail helping out of a bend | 2100 (55) | 0.5 | summer | 35 % | open/lsd/lsd | 2.3 |
 
 ## On the test track
 
@@ -68,6 +69,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Camry Hybrid | **7.8** (7.5*) | 8.3 | **16.0 @ 142** (15.8 @ 146*) | **180** (180) | **43.7** (43.2) | **0.84/0.84** (0.84) | **11.5** (11.4) |
 | LS 500h | **5.9** (5.6) | 6.2 | **14.4 @ 162** (14.3 @ 159) | **250** (250) | **43.2** (42.5) | **0.82/0.82** (0.83*) | **11.5** (11.4) |
 | Canyon AT4X | **6.8** (6.9) | 7.2 | **15.3 @ 142** (15.4 @ 142*) | **160** (160) | **46.9** (46.5*) | **0.72/0.72** (0.72*) | **13.0** (12.9) |
+| S 63 Coupe | **2.9** (3) | 3.0 | **11.1 @ 200** (11.2 @ 203) | **250** (250) | **35.9** (36*) | **0.92/0.92** (0.92*) | **12.0** (11.9) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -92,6 +94,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Camry Hybrid | 2.9 | 4.3 | 2.3 | 1.0 | 1.6 / 92 % | 6 | 0.1 | never / 46 |
 | LS 500h | 2.5 | 3.8 | 2.4 | 1.2 | 1.3 / 92 % | 6 | 0.4 | never / 44 |
 | Canyon AT4X | 4.3 | 5.7 | 2.2 | 1.5 | 1.1 / 75 % | 6 | 0.0 | 4.0 / 102 |
+| S 63 Coupe | 1.9 | 3.2 | 2.0 | 1.4 | 2.5 / 95 % | 6 | 0.5 | 4.9 / 117 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -167,6 +170,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Camry Hybrid:** Car and Driver's road test of the Camry Hybrid XLE (0–60 mph 7.5 s, quarter mile 15.8 s at 91 mph, 70–0 mph 180 ft, 0.84 g); Toyota's own weights, ratios and 11.4 m turning circle
 - **LS 500h:** Car and Driver's road test (0–60 mph 5.6 s, quarter mile 14.3 s at 99 mph, 70–0 mph 177 ft); Lexus's published figures (264 kW together, 250 km/h, 11.4 m turning circle); the skidpad is an estimate
 - **Canyon AT4X:** GMC's published figures for the AT4X (231 kW, 583 Nm, eight-speed, 33-inch mud-terrain tyres, front and rear locking differentials); Consumer Reports' 0–60 mph of 6.9 s; the quarter mile, braking and skidpad are estimates on those tyres
+- **S 63 Coupe:** Mercedes-AMG's published figures (450 kW, 900 Nm, nine-speed, 4MATIC+, 0–100 km/h 3.5 s, limited to 250 km/h); Car and Driver's test of the S 63 (0–60 mph 3.0 s, quarter mile 11.2 s at 126 mph, 4,784 lb as weighed); braking and skidpad are estimates
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

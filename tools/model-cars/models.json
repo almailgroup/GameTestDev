@@ -1624,6 +1624,91 @@
         "Credits: https://cardesi.cc/"
       ]
     },
+    "s63-coupe": {
+      "title": "2018 Mercedes-Benz S63 AMG Coupe",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/3a6de17e394c489391608279354d2bee",
+      "uid": "3a6de17e394c489391608279354d2bee",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "coupe",
+        "sure": 0.8,
+        "shape": {
+          "length": 5.044,
+          "width": 2.105,
+          "height": 1.432,
+          "wheels": 4,
+          "profile": [0.73, 0.76, 0.84, 0.93, 0.97, 0.99, 1, 1, 0.99, 0.93, 0.78, 0.72, 0.7, 0.67, 0.63, 0.58]
+        }
+      },
+      "make": "Mercedes-AMG",
+      "model": "S 63 Coupe",
+      "known": true,
+      "triangles": {
+        "near.body": 139142,
+        "near.door": 12093,
+        "near.steer": 4985,
+        "near.wheel": 6893,
+        "lod.body": 29996,
+        "mid.body": 9999,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 103752,
+        "near.door": 9593,
+        "near.steer": 4985,
+        "near.wheel": 6893
+      },
+      "bytes": {
+        "near": 1675752,
+        "phone": 1584120,
+        "lods": 443056
+      },
+      "sourceTriangles": 266695,
+      "meta": {
+        "uid": "3a6de17e394c489391608279354d2bee",
+        "name": "2018 Mercedes-Benz S63 AMG Coupe",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://cdn.motor1.com/images/mgl/BnQNe/s1/2018-mercedes-amg-s63-coupe.webp)\n\nMercedes-AMG is updating its S-Class Coupés and Cabriolets with a host of technical and visual highlights. The new-design front end is dominated by the Panamericana radiator g",
+        "tags": [
+          "amg",
+          "coupe",
+          "MERCEDES-BENZ",
+          "s-class",
+          "2018",
+          "s63",
+          "s63-amg",
+          "csr2",
+          "mercedes-benz-s63"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a CSR2 3d model",
+        "Credits: ZD 3D Modelling and Design Discord Server (discord.gg/ZwWHzxk2zu)"
+      ]
+    },
     "express-van": {
       "title": "2003 Chevrolet Express GMC Savana 2500 Cargo Van",
       "author": "Ddiaz Design",

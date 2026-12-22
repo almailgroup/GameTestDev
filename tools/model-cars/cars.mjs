@@ -537,6 +537,28 @@ const TWEAKS = {
       { match: /Ext_Roof_antenna/, box: [-0.02, 0.02, 1.82, 2.1, -0.85, -0.7] },
     ],
   },
+  // the big coupe: its marks are printed on plain discs (the grille's, the wheel caps', the steering
+  // wheel's boss), on the armrest's lid, and stand on the boot lid; the trim line's name in letters on
+  // the console; the tuner's show plate at the back, the empty ring on the bonnet; its doors' glass has no frame
+  "3a6de17e394c489391608279354d2bee": {
+    logos: [
+      { match: /ManufacturerPlate/, box: [-0.16, 0.16, 0.42, 0.58, -2.5, -2.45] },
+      { match: /Coloured_Geo/, box: [-0.035, 0.035, 0.745, 0.785, 2.385, 2.45] },
+      { match: /Interior_Geo/, box: [-0.05, 0.05, 0.7, 0.72, 0.41, 0.45] },
+      { match: /Engine_Geo/, box: [0.34, 0.42, 0.91, 0.95, -0.36, -0.325] },
+      { match: /Engine_Geo/, box: [-0.42, -0.34, 0.9, 0.94, -0.4, -0.365] },
+      { match: /Interior_Geo/, box: [0.35, 0.41, 0.9, 0.95, 0.29, 0.32], tex: true },
+      { match: /Interior_Geo/, box: [-0.045, 0.045, 0.6, 0.8, -0.01, 0.08], tex: true },
+    ],
+    // (one skin for the body: the door's own loose pieces by its outline, the cabin's side cut along it)
+    door: { outline: [[0.89, 0.26], [0.89, 1.03], [0.66, 1.05], [0.64, 1.14], [0.1, 1.345], [-0.56, 1.345], [-0.56, 0.26]], not: /SeatBelt/, cut: [{ match: /Interior_Geo/, x: 0.7 }], edge: { top: 1.04 }, jamb: { top: 1.04 } },
+    covers: [
+      { on: "front", at: [0, 0.5835], r: 0.062, dome: 0.004 },
+      { on: "rear", at: [0, 0.8405], r: 0.05, dome: 0.002, like: /Paint_Geo/ },
+      { on: "wheel", r: 0.052, dome: 0.003 },
+      { on: "steer", r: 0.031, dome: 0.003 },
+    ],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */
