@@ -179,7 +179,7 @@ export class PhysicsStream {
       added++;
       this.changed = true;
     }
-    this.updateStreets(points, src, more);
+    this.updateStreets(points, src, more, added > 0);
     // the decks and walls of every tile that has a patch in
     const tiles = this.tiles;
     if (this.changed) {
@@ -188,10 +188,15 @@ export class PhysicsStream {
       for (const [k, d] of this.deckBodies) if (!tiles.has(k)) { this.world.remove(d.body as never); this.deckBodies.delete(k); }
       for (const [k, b] of this.wallBodies) if (!tiles.has(k)) { this.world.remove(b as never); this.wallBodies.delete(k); }
     }
+    // (a whole tile's bridges are some milliseconds: one tile's a frame, the nearest first, more if there's time)
+    let laid = 0;
     for (const [k, { i, j }] of tiles) {
       const tris = src.decks(i, j), have = this.deckBodies.get(k);
-      if (have && have.tris !== tris) { this.world.remove(have.body as never); this.deckBodies.delete(k); }
-      if (tris && tris.length >= 9 && !this.deckBodies.has(k)) this.deckBodies.set(k, { body: this.world.addMesh(tris, { friction: 0.8, quick: true }), tris });
+      // (one that's changed stays till the new one goes in)
+      if (tris !== (have?.tris ?? null) && (!tris || !laid++ || more())) {
+        if (have) { this.world.remove(have.body as never); this.deckBodies.delete(k); }
+        if (tris && tris.length >= 9) this.deckBodies.set(k, { body: this.world.addMesh(tris, { friction: 0.8, quick: true }), tris });
+      }
       const wall = this.border.get(k);
       if (wall && !this.wallBodies.has(k)) {
         this.wallBodies.set(k, this.world.addBoxes(wall.map(s => ({ size: { x: 2, y: 80, z: s.len }, pos: { x: s.x, y: 20, z: s.z }, yaw: s.yaw })), { friction: 0.2 }));
@@ -220,8 +225,8 @@ export class PhysicsStream {
     return true;
   }
 
-  /** the streets close round the bodies: the nearest square that's missing goes in (one a frame, more if there's time) */
-  private updateStreets(points: readonly { x: number; z: number }[], src: FineSource, more: () => boolean): void {
+  /** the streets close round the bodies: the nearest square that's missing goes in (one a frame, more if there's time; `busy`: something else has this frame, so only one that's right here) */
+  private updateStreets(points: readonly { x: number; z: number }[], src: FineSource, more: () => boolean, busy: boolean): void {
     if (!src.streets) return;
     for (const [k, s] of this.streetBodies) if (offSquare(points, s.a, s.b) > STREET_OUT || streetsAt(src, s.a, s.b) !== s.src) { this.world.remove(s.body as never); this.streetBodies.delete(k); }
     for (let n = 0; ; n++) {
@@ -233,7 +238,7 @@ export class PhysicsStream {
           if (t) { wa = a; wb = b; wd = d; tris = t; }
         }
       }
-      if (!tris || (n > 0 && !more())) return;
+      if (!tris || ((n > 0 || (busy && wd > 12)) && !more())) return;
       const t0 = performance.now();
       this.streetBodies.set(squareKey(wa, wb), { a: wa, b: wb, body: (this.world.addGround ?? this.world.addMesh).call(this.world, tris, { friction: 0.8, quick: true }), src: tris });
       const ms = performance.now() - t0;

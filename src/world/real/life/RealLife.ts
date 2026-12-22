@@ -88,6 +88,8 @@ interface TileLife {
   spots: Pick<BlockSpots, "cars" | "people"> | null;
   owner: THREE.Object3D | null;
   parked: number;
+  /** the next of its cars to be picked (−1: none, or all done) */
+  picked: number;
   places: Hangout[];
   /** the bus stops' places (from the street tile) */
   stops: Hangout[] | null;
@@ -174,7 +176,7 @@ export class RealLife {
         if (l) this.drop(l);
         l = {
           key: t.key, seen: now, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
-          spots: null, owner: null, parked: 0, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null,
+          spots: null, owner: null, parked: 0, picked: -1, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null,
         };
         this.tiles.set(t.key, l);
       }
@@ -248,7 +250,7 @@ export class RealLife {
     if (l.traffic && !l.lights && l.heads === 0) return "signals";
     if (l.ready && !l.lampsDone) return "lamps";
     if (l.ready && !l.walks && this.o.life) return "walks";
-    return l.want && !l.spots ? "spots" : null;
+    return l.want && (!l.spots || l.picked >= 0) ? "spots" : null;
   }
 
   /** (the slowest step lately) */
@@ -338,12 +340,16 @@ export class RealLife {
   }
 
   private addSpots(l: TileLife, spots: Pick<BlockSpots, "cars" | "people">, owner: THREE.Object3D | null): void {
-    l.spots = spots;
-    l.owner = owner;
+    if (!l.spots) { l.spots = spots; l.owner = owner; l.picked = 0; }
     if (this.o.parked !== false) {
-      for (const c of spots.cars) { const spot = carAt(c, owner); if (!spot) continue; parkCar(spot); l.cars.push(spot); }
+      // (which car's in each, some a step; they're parked together, as the cars' layer looks through them all again each time)
+      const end = Math.min(spots.cars.length, l.picked + 100);
+      for (; l.picked < end; l.picked++) { const spot = carAt(spots.cars[l.picked]!, owner); if (spot) l.cars.push(spot); }
+      if (end < spots.cars.length) return;
+      for (const s of l.cars) parkCar(s);
       l.parked = l.cars.length;
     }
+    l.picked = -1;
     l.places = spots.people;
     if (this.o.life && l.places.length) this.o.life.add([], l.places);
   }
@@ -352,7 +358,7 @@ export class RealLife {
     if (l.cars.length) { const mine = new Set(l.cars); unparkCars(s => mine.has(s)); }
     l.cars = [];
     if (this.o.life && l.places.length) this.o.life.remove([], l.places);
-    l.spots = null; l.owner = null; l.parked = 0; l.places = [];
+    l.spots = null; l.owner = null; l.parked = 0; l.places = []; l.picked = -1;
   }
 
   /** take a tile's life away */

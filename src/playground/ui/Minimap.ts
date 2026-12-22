@@ -17,6 +17,8 @@ export class Minimap {
   private readonly canvas: HTMLCanvasElement;
   private readonly route: RouteFinder;
   private readonly near = new Set<number>();
+  /** the roads' lines as the canvas takes them, each made the first time it's near */
+  private readonly paths = new WeakMap<Road, Path2D>();
   private dest: Destination | null = null;
   private way: { pts: [number, number][]; length: number; startRoad: number } | null = null;
   private wait = 0;
@@ -117,9 +119,9 @@ export class Minimap {
         if ((pass === 1) !== big) continue;
         g.strokeStyle = big ? "rgba(255,255,255,0.62)" : "rgba(255,255,255,0.38)";
         g.lineWidth = Math.max(big ? 3.2 : 2, r.width * s * 0.8) / s;
-        g.beginPath();
-        r.pts.forEach(([x, z], k) => (k ? g.lineTo(x, z) : g.moveTo(x, z)));
-        g.stroke();
+        let p = this.paths.get(r);
+        if (!p) { this.paths.set(r, p = new Path2D()); for (let k = 0; k < r.pts.length; k++) if (k) p.lineTo(r.pts[k]![0], r.pts[k]![1]); else p.moveTo(r.pts[k]![0], r.pts[k]![1]); }
+        g.stroke(p);
       }
     }
     // the way to where you're going
