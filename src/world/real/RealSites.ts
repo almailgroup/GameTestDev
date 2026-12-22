@@ -81,9 +81,9 @@ interface Built {
   group: THREE.Group;
   solids: KitSolid[];
   body: unknown;
-  /** the ground it makes of its own (world), and its physics */
+  /** the ground it makes of its own (world), and its physics: a patch of it at a time (`FLOOR`) */
   floor: Float32Array | number[];
-  floorBody: unknown;
+  floors: FloorPatch[];
   /** the frame's 0, world y, as built; and how much it's been moved since (set down again) */
   y: number;
   dy: number;
@@ -99,6 +99,26 @@ interface Built {
   slices: number;
   /** … of them running its builder, not joining its meshes */
   parts: number;
+}
+
+/** a patch of the ground a site makes of its own: its triangles, its middle and how far it reaches, and its physics once it's in */
+interface FloorPatch { tris: Float32Array; x: number; z: number; r: number; body: unknown }
+/** how big a patch, m (a park's thousands of triangles, as one mesh of the physics', were tens of ms in one frame) */
+const FLOOR = 48;
+
+/** a site's own ground in patches, each triangle whole in one of them */
+export function floorPatches(tris: ArrayLike<number>): FloorPatch[] {
+  const cells = new Map<string, number[]>();
+  for (let k = 0; k + 8 < tris.length; k += 9) {
+    const key = `${Math.floor((tris[k]! + tris[k + 3]! + tris[k + 6]!) / 3 / FLOOR)},${Math.floor((tris[k + 2]! + tris[k + 5]! + tris[k + 8]!) / 3 / FLOOR)}`;
+    (cells.get(key) ?? cells.set(key, []).get(key)!).push(k);
+  }
+  return [...cells.values()].map(at => {
+    const t = new Float32Array(at.length * 9);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    at.forEach((k, i) => { for (let q = 0; q < 9; q += 3) { const x = tris[k + q]!, z = tris[k + q + 2]!, o = i * 9 + q; t[o] = x; t[o + 1] = tris[k + q + 1]!; t[o + 2] = z; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } });
+    return { tris: t, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, body: null };
+  });
 }
 
 /** a site being built, a part a frame (or being made of what the worker sent back) */
@@ -212,7 +232,8 @@ export class RealSites {
       const { x: cx, z: cz, r } = this.feet.get(b.site)!;
       let d = Infinity;
       for (const p of bodies) d = Math.min(d, Math.hypot(p.x - cx, p.z - cz) - r);
-      if (!b.body && b.solids.length && b.fine && d < this.phys) { this.addBody(b); break; }
+      if (!b.body && b.solids.length && b.fine && d < this.phys) { this.addBody(b); this.addFloor(b, bodies, false); break; }
+      if (b.body && b.fine && d < this.phys && this.addFloor(b, bodies, true)) break;
       if (b.body && d > this.phys + 200) { this.removeBody(b); break; }
     }
     if (eye) { _eye.copy(eye); for (const b of this.built.values()) b.kit.update(_eye); }
@@ -363,7 +384,7 @@ export class RealSites {
     const lights = [...life.lamps, ...life.floods];
     if (lights.length && this.o.lamps) this.o.lamps.addGroup(`site ${s.id}`, lights.flat(), (x, z) => w.heightAt(x, z));
     if (life.hangouts.length) this.o.people?.add([], life.hangouts);
-    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, floor: ctx.floor ?? [], floorBody: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices, parts: p.parts });
+    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, floor: ctx.floor ?? [], floors: floorPatches(ctx.floor ?? []), y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices, parts: p.parts });
     this.stats.builds++;
     this.stats.lamps += lights.length;
   }
@@ -388,20 +409,34 @@ export class RealSites {
     const boxes = b.solids.filter(s => s.w > 0.02 && s.d > 0.02 && s.y1 - s.y0 > 0.02)
       .map(s => ({ size: { x: s.w, y: s.y1 - s.y0, z: s.d }, pos: { x: s.x, y: (s.y0 + s.y1) / 2 + b.dy, z: s.z }, yaw: s.yaw }));
     b.body = boxes.length ? this.o.physics.addBoxes(boxes, { friction: 0.8 }) : null;
-    if (b.floor.length) {
-      const f = new Float32Array(b.floor);
-      if (b.dy) for (let i = 1; i < f.length; i += 3) f[i]! += b.dy;
-      b.floorBody = (this.o.physics.addGround ?? this.o.physics.addMesh).call(this.o.physics, f, { friction: 0.8 });
-    }
     this.stats.boxes += boxes.length;
     this.stats.physicsMaxMs = Math.max(this.stats.physicsMaxMs, performance.now() - t0);
   }
 
+  /** the physics of a site's own ground: every patch by a body, and (`more`) the next nearest one. Did any go in? */
+  private addFloor(b: Built, bodies: readonly { x: number; z: number }[], more: boolean): boolean {
+    let next: FloorPatch | null = null, least = Infinity, any = false;
+    const put = (p: FloorPatch) => {
+      const f = b.dy ? p.tris.map((v, i) => (i % 3 === 1 ? v + b.dy : v)) : p.tris;
+      p.body = (this.o.physics!.addGround ?? this.o.physics!.addMesh).call(this.o.physics, f, { friction: 0.8 });
+      any = true;
+    };
+    for (const p of b.floors) {
+      if (p.body || !this.o.physics) continue;
+      let d = Infinity;
+      for (const q of bodies) d = Math.min(d, Math.hypot(q.x - p.x, q.z - p.z) - p.r);
+      if (d < 25) put(p);
+      else if (d < least) { least = d; next = p; }
+    }
+    if (more && next && !any) put(next);
+    return any;
+  }
+
   private removeBody(b: Built): void {
     if (b.body && this.o.physics) this.o.physics.remove(b.body as never);
-    if (b.floorBody && this.o.physics) this.o.physics.remove(b.floorBody as never);
+    for (const p of b.floors) { if (p.body && this.o.physics) this.o.physics.remove(p.body as never); p.body = null; }
     if (b.body) this.stats.boxes -= b.solids.length;
-    b.body = b.floorBody = null;
+    b.body = null;
   }
 
   private dispose(b: Built): void {
