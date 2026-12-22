@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CharacterBody, STEP_UP, capsuleFor } from "../src/engine/physics/CharacterBody";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
+import { StaticProbe } from "../src/engine/vehicle/probe";
 
 const DT = 1 / 60;
 let world: PhysicsWorld;
@@ -37,6 +38,31 @@ beforeAll(async () => {
 });
 
 afterAll(() => world.dispose());
+
+describe("a mesh made of triangles", () => {
+  it("is where its triangles say, and the same however quickly it's made", () => {
+    // (rolling ground at x 1000: 40 × 40 m in metre squares, each point's height known)
+    const h = (x: number, z: number) => Math.sin(x * 0.4) * 0.8 + Math.cos(z * 0.3) * 0.6, t: number[] = [];
+    for (let x = 1000; x < 1040; x++) for (let z = 0; z < 40; z++) {
+      const p = (a: number, b: number) => [x + a, h(x + a, z + b), z + b];
+      t.push(...p(0, 0), ...p(0, 1), ...p(1, 1), ...p(0, 0), ...p(1, 1), ...p(1, 0));
+    }
+    const probe = new StaticProbe(world), down = { x: 0, y: -1, z: 0 }, asked = (quick: boolean) => {
+      const m = world.addMesh(new Float32Array(t), { friction: 0.8, quick }), out: number[] = [];
+      world.step(DT);
+      for (let k = 0; k < 400; k++) {
+        const x = 1000.5 + (k % 20) * 1.95, z = 0.5 + Math.floor(k / 20) * 1.95, far = probe.cast({ x, y: 5, z }, down, 10)!;
+        // (on the triangle's plane: near enough the curve it's cut from)
+        expect(Math.abs(5 - far - h(x, z))).toBeLessThan(0.05);
+        out.push(far);
+      }
+      world.remove(m);
+      return out;
+    };
+    const slow = asked(false);
+    asked(true).forEach((far, k) => expect(far).toBeCloseTo(slow[k]!, 5));
+  });
+});
 
 describe("a person's body (character controller)", () => {
   it("drops onto the ground and stands on it", () => {

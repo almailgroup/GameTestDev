@@ -32,6 +32,22 @@ const u32 = (n: number) => new Buf(new Uint32Array(n), m => new Uint32Array(m));
 /** where a flat mesh's geometry keeps how many corners each layer has, in turn (roadSkin.ts takes it apart by them) */
 export const FLAT_LAYERS = "layers";
 
+/** a mesh as plain arrays (what a worker hands back; `streetMesh` makes it a mesh): the flat surfaces (`road`, `s`, `idx`, `layers`) or solid things (`stripe`) */
+export interface MeshArrays {
+  name: string;
+  pos: Float32Array;
+  nor: Int8Array;
+  col: Uint8Array;
+  road?: Uint8Array;
+  s?: Float32Array;
+  stripe?: Float32Array;
+  idx?: Uint32Array | Uint16Array;
+  layers?: number[];
+  /** its bounds: x, y, z least, then most */
+  box: [number, number, number, number, number, number];
+  cast: boolean;
+}
+
 /** the flat surfaces, lowest layer first (drawn in that order, so far off the later one wins) */
 export class FlatBuilder {
   private readonly pos = f32(1 << 15);
@@ -63,7 +79,7 @@ export class FlatBuilder {
     this.triangles += n - 2;
   }
 
-  build(name: string, material: THREE.Material): THREE.Mesh | null {
+  arrays(name: string): MeshArrays | null {
     const nv = this.pos.n / 3;
     let ni = 0;
     for (const I of this.idx) ni += I.n;
@@ -73,20 +89,8 @@ export class FlatBuilder {
     for (const I of this.idx) { idx.set(I.view, o); o += I.n; }
     const nor = new Int8Array(nv * 3);
     for (let i = 0; i < nv; i++) nor[i * 3 + 1] = 127;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(this.pos.view.slice(), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
-    g.setAttribute("color", new THREE.BufferAttribute(this.col.view.slice(), 3, true));
-    g.setAttribute("aRoad", new THREE.BufferAttribute(this.road.view.slice(), 4));
-    g.setAttribute("aRoadS", new THREE.BufferAttribute(this.s.view.slice(), 1));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.userData[FLAT_LAYERS] = this.idx.map(I => I.n);
-    bound(g);
-    const m = new THREE.Mesh(g, material);
-    m.name = name;
-    m.receiveShadow = true;
-    m.renderOrder = 1;
-    return m;
+    const pos = this.pos.view.slice();
+    return { name, pos, nor, col: this.col.view.slice(), road: this.road.view.slice(), s: this.s.view.slice(), idx, layers: this.idx.map(I => I.n), box: bounds(pos), cast: false };
   }
 }
 
@@ -152,32 +156,43 @@ export class SolidBuilder {
 
   get empty(): boolean { return this.pos.n === 0; }
 
-  build(name: string, material: THREE.Material, shadows: boolean): THREE.Mesh | null {
+  arrays(name: string, cast: boolean): MeshArrays | null {
     if (!this.pos.n) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(this.pos.view.slice(), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(this.nor.view.slice(), 3, true));
-    g.setAttribute("color", new THREE.BufferAttribute(this.col.view.slice(), 3, true));
-    g.setAttribute("aStripe", new THREE.BufferAttribute(this.stripe.view.slice(), 1));
-    bound(g);
-    const m = new THREE.Mesh(g, material);
-    m.name = name;
-    m.castShadow = shadows;
-    m.receiveShadow = true;
-    return m;
+    const pos = this.pos.view.slice();
+    return { name, pos, nor: this.nor.view.slice(), col: this.col.view.slice(), stripe: this.stripe.view.slice(), box: bounds(pos), cast };
   }
 }
 
-/** the bounds, from a box (three's own sphere takes two passes over every point) */
-function bound(g: THREE.BufferGeometry): void {
-  const a = (g.getAttribute("position") as THREE.BufferAttribute).array as Float32Array;
+/** a mesh's bounds, from its corners */
+function bounds(a: Float32Array): MeshArrays["box"] {
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   for (let i = 0; i < a.length; i += 3) {
     const x = a[i]!, y = a[i + 1]!, z = a[i + 2]!;
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
-  g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  return [x0, y0, z0, x1, y1, z1];
+}
+
+/** a street mesh from its arrays (nothing's worked out here: the arrays are the geometry's own) */
+export function streetMesh(a: MeshArrays): THREE.Mesh {
+  const g = new THREE.BufferGeometry(), { flat, solid } = materials();
+  g.setAttribute("position", new THREE.BufferAttribute(a.pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(a.nor, 3, true));
+  g.setAttribute("color", new THREE.BufferAttribute(a.col, 3, true));
+  if (a.road) g.setAttribute("aRoad", new THREE.BufferAttribute(a.road, 4));
+  if (a.s) g.setAttribute("aRoadS", new THREE.BufferAttribute(a.s, 1));
+  if (a.stripe) g.setAttribute("aStripe", new THREE.BufferAttribute(a.stripe, 1));
+  if (a.idx) g.setIndex(new THREE.BufferAttribute(a.idx, 1));
+  if (a.layers) g.userData[FLAT_LAYERS] = a.layers;
+  // (the sphere from the box: three's own takes two passes over every point)
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(a.box[0], a.box[1], a.box[2]), new THREE.Vector3(a.box[3], a.box[4], a.box[5]));
   g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+  const m = new THREE.Mesh(g, a.layers ? flat : solid);
+  m.name = a.name;
+  m.castShadow = a.cast;
+  m.receiveShadow = true;
+  if (a.layers) m.renderOrder = 1;
+  return m;
 }
 
 let mats: { flat: THREE.Material; solid: THREE.Material } | null = null;

@@ -29,6 +29,10 @@ export const APRON = 4;
 export const NSTEP = 2;
 /** the sea's level */
 export const SEA = 0;
+
+/** the bare ground's height where no grid's in yet, by what the index says is there (0 sea, 1 land, 2 coast, −1 not in it), and how far that is from the coast */
+export const bareHeight = (h: number, flag: number): number => (flag === 0 ? Math.min(h, -1.5) : flag === 1 ? Math.max(h, 0.4) : h);
+export const bareCoast = (h: number, flag: number): number => (flag === 1 ? 150 : flag === 0 ? -150 : h > SEA ? 150 : -150);
 /** flat ground kept beyond a corridor's `half` (so a grid cell under a road's edge is flat as well), m */
 export const EXTRA = 2;
 /** how far the coastline is looked for; beyond it a point is plain land or sea, m */
@@ -75,7 +79,8 @@ export interface PackedInput { i: number; j: number; tiles: PackedTile[]; flags:
 
 const MODES = ["flatten", "cut", "raise", "land"] as const;
 
-export function packTile(corridors: readonly CorridorLike[], coast: readonly (readonly [number, number])[][], kinds?: readonly number[][], moles?: readonly Mole[]): PackedTile {
+/** the corridors alone, packed (the streets' worker's share: streetsBuilder.ts) */
+export function packCorridors(corridors: readonly CorridorLike[]): Float64Array {
   let n = 0;
   for (const c of corridors) n += 4 + c.pts.length * 3;
   const a = new Float64Array(n);
@@ -84,10 +89,16 @@ export function packTile(corridors: readonly CorridorLike[], coast: readonly (re
     a[o++] = c.pts.length; a[o++] = c.half; a[o++] = c.blend; a[o++] = MODES.indexOf(c.mode);
     for (let k = 0; k < c.pts.length; k++) { a[o++] = c.pts[k]![0]; a[o++] = c.pts[k]![1]; a[o++] = c.ys[k]!; }
   }
+  return a;
+}
+
+/** `corridors`: as they are, or packed already */
+export function packTile(corridors: readonly CorridorLike[] | Float64Array, coast: readonly (readonly [number, number])[][], kinds?: readonly number[][], moles?: readonly Mole[]): PackedTile {
+  const a = corridors instanceof Float64Array ? corridors : packCorridors(corridors);
   let m = 0;
   for (const l of coast) m += 1 + l.length * 2;
   const b = new Float64Array(m);
-  o = 0;
+  let o = 0;
   for (const l of coast) { b[o++] = l.length; for (const p of l) { b[o++] = p[0]; b[o++] = p[1]; } }
   if (!kinds && !moles?.length) return { corridors: a, coast: b };
   const sh: number[] = [];

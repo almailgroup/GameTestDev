@@ -254,6 +254,42 @@ describe("the real world's life, tile by tile", () => {
     traffic.dispose();
   });
 
+  it("lets go of a tile a little a frame, and has one that comes back halfway whole again, nothing of it twice", () => {
+    clearCars();
+    const scene = new THREE.Scene(), traffic = new Traffic(scene, [], { max: 0 }), groups = new Set<string>(), solid = new Set<object>();
+    const lamps = { addGroup: (k: string) => { groups.add(k); }, removeGroup: (k: string) => { groups.delete(k); } };
+    const net = new WalkNet({ clear: () => true, way: () => true });
+    const life = { add: (r: unknown[]) => { net.add(r as never); }, remove: (r: unknown[]) => { net.remove(new Set(r as never)); } };
+    const foot = { posts: () => { const b = {}; solid.add(b); return b; }, remove: (b: object) => { expect(solid.delete(b)).toBe(true); } };
+    const spots = new Map([["3_2", { cars: [{ x: 3500, y: 3, z: 2100, yaw: 0, where: "home" as const }], people: [] }]]);
+    // (no time at all: a step a frame)
+    const w = world(["3_2"], spots), rl = new RealLife({ scene, world: w, traffic, life, lamps, foot: foot as never, mobile: false, budget: 0 });
+    const step = () => { rl.update({ x: 3500, z: 2500 }, DT); return `${traffic.roadCount} ${groups.size} ${net.size} ${CAR_SPOTS.list.length} ${solid.size} ${scene.children.length}`; };
+    const none = `0 0 0 0 0 ${scene.children.length}`;
+    for (let k = 0; k < 12; k++) step();
+    const whole = step(), paved = rl.paved(3500, 2500);
+    expect(solid.size).toBe(2);
+    let frames = 0;
+    w.keys = [];
+    while (step() !== none && frames < 20) frames++;
+    expect(frames).toBeGreaterThan(2);
+    // (back again after one frame of going, two, …)
+    for (let n = 1; n <= frames; n++) {
+      w.keys = ["3_2"];
+      for (let k = 0; k < 14; k++) step();
+      expect(step(), `after ${n - 1} frames of going`).toBe(whole);
+      expect(rl.paved(3500, 2500)).toBe(paved);
+      w.keys = [];
+      for (let k = 0; k < n; k++) step();
+    }
+    w.keys = [];
+    for (let k = 0; k < 14; k++) step();
+    expect(step()).toBe(none);
+    expect(rl.tileKeys).toEqual([]);
+    rl.dispose();
+    traffic.dispose();
+  });
+
   it("puts the street lamps beside the roads, off them", () => {
     const posts = lampPosts(T32);
     expect(posts.length).toBeGreaterThan(30);

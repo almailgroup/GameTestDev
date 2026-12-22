@@ -7,12 +7,15 @@ const BIN = 16;
 
 export class Decks {
   /** the triangles by bin, row by row over their own box: `items[start[b] … start[b + 1])` */
-  private readonly start: Uint32Array;
-  private readonly items: Uint32Array;
+  readonly start: Uint32Array;
+  readonly items: Uint32Array;
   private readonly i0: number;
   private readonly j0: number;
   private readonly w: number;
   private readonly d: number;
+
+  /** filed already, in a worker (streetsBuilder.ts): what came over of it made whole again */
+  static from(d: Decks): Decks { return Object.assign(Object.create(Decks.prototype) as Decks, d); }
 
   constructor(readonly tris: Float32Array) {
     const n = Math.floor(tris.length / 9), box = new Int32Array(n * 4);

@@ -12,7 +12,7 @@
  */
 import * as THREE from "three";
 import { lit } from "../env/shared";
-import type { Kit } from "../kit/Kit";
+import { Kit } from "../kit/Kit";
 import type { V3 } from "./siteShapes";
 
 /** what a face is made of (the Kit's `gloss` for the shapes drawn in this skin; its `night`, 0 … 1: how worn a plaster is) */
@@ -97,10 +97,13 @@ let making: Generator<void, void, unknown> | null = null, made = false;
 
 /** fill the pattern in, a slice a step, if it hasn't been (a builder that draws in this skin goes through this first) */
 export function* earthSteps(): Generator<void, void, unknown> {
-  if (made) return;
+  // (in a worker there's nothing to draw it with: the page works it out, Kit.SKINS)
+  if (made || !Kit.pictures) return;
   if (!making) making = (function* () { const d = new Uint8Array(NX * NY * NZ * 4); yield* fill(d); TEX.value = volume(d, NX, NY, NZ); made = true; })();
   while (!making.next().done) yield;
 }
+
+Kit.SKINS.set("earth", { material: () => earth(), steps: earthSteps });
 
 const f = (v: number) => v.toFixed(5);
 const PARS = /* glsl */ `

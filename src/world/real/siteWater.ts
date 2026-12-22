@@ -6,6 +6,7 @@
  */
 import * as THREE from "three";
 import { ENV, lit } from "../env/shared";
+import { Kit } from "../kit/Kit";
 import { SKY } from "../kuwait/water";
 
 let mat: THREE.MeshStandardMaterial | null = null;
@@ -42,3 +43,4 @@ export function pond(): THREE.MeshStandardMaterial {
   mat.customProgramCacheKey = () => "pond";
   return lit(mat);
 }
+Kit.SKINS.set("pond", { material: pond });

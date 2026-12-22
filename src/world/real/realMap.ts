@@ -160,16 +160,19 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
   return { screen, places };
 }
 
+/** each site as the mini map draws it (twenty times a second: worked out once) */
+const MINI = new WeakMap<Site, { cx: number; cz: number; R: number; foot: Path2D | null }>();
+
 /** the sites on the mini map: their ground, and a dot with a letter for the landmarks (in world metres) */
 export function drawSitesMini(g: CanvasRenderingContext2D, sites: readonly Site[], x: number, z: number, reach: number, s: number): void {
   for (const site of sites) {
-    const [cx, cz] = footCentre(site), R = footRadius(site);
+    let on = MINI.get(site);
+    if (!on) { const [cx, cz] = footCentre(site); MINI.set(site, on = { cx, cz, R: footRadius(site), foot: null }); }
+    const { cx, cz, R } = on;
     if (Math.abs(cx - x) > reach + R || Math.abs(cz - z) > reach + R) continue;
+    if (!on.foot) { const p = on.foot = new Path2D(); footprint(site).forEach(([px, pz], k) => (k ? p.lineTo(px, pz) : p.moveTo(px, pz))); p.closePath(); }
     g.fillStyle = KIND_COLOUR[site.kind] + "66";
-    g.beginPath();
-    footprint(site).forEach(([px, pz], k) => (k ? g.lineTo(px, pz) : g.moveTo(px, pz)));
-    g.closePath();
-    g.fill();
+    g.fill(on.foot);
     g.fillStyle = KIND_COLOUR[site.kind];
     g.strokeStyle = "rgba(255,255,255,0.9)";
     g.lineWidth = 1.5 / s;

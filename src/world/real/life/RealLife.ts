@@ -30,11 +30,13 @@ import type { BlockSpots } from "../blocks";
 import { H, hash, styleOf } from "../streets/style";
 import type { RealTile } from "../types";
 import { farLampSteps } from "./farLamps";
-import { crossingsOf, lampLight, lampPosts, signalHeads, trafficRoads, walkRoads, type TileCrossing } from "./roads";
+import type { StreetLife } from "../streetsBuilder";
+import { crossingsOf, lampLight, lampPosts, signalHeads, trafficRoads, walkRoads, walksOf, type TileCrossing } from "./roads";
 
 /** what the life layer needs of the streamed world */
 export interface LifeWorld {
-  lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null }>;
+  /** (`laid`: its lamp posts, walks and crossings, from the worker that laid its streets; worked out here without) */
+  lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null; laid?: StreetLife | null }>;
   floorAt(x: number, z: number, fromY?: number): number;
   /** the tiles drawn further off (their street lamps are lit too) */
   farTiles?(): Iterable<{ key: string; tile: RealTile; dist: number }>;
@@ -71,6 +73,10 @@ export interface RealLifeOptions {
 
 interface TileLife {
   key: string;
+  /** the frame it was last one of the near tiles */
+  seen: number;
+  /** some of what it had is gone already (dropSome) */
+  leaving: boolean;
   tile: RealTile;
   dist: number;
   traffic: boolean;
@@ -88,6 +94,8 @@ interface TileLife {
   spots: Pick<BlockSpots, "cars" | "people"> | null;
   owner: THREE.Object3D | null;
   parked: number;
+  /** the next of its cars to be picked (−1: none, or all done) */
+  picked: number;
   places: Hangout[];
   /** the bus stops' places (from the street tile) */
   stops: Hangout[] | null;
@@ -99,6 +107,7 @@ interface TileLife {
   ready: boolean;
   want: Pick<BlockSpots, "cars" | "people"> | null;
   wantOwner: THREE.Object3D | null;
+  laid?: StreetLife | null;
 }
 
 export interface LifeStats {
@@ -136,6 +145,9 @@ export class RealLife {
   /** the pavements by 32 m cell: each a road's segment and its pavement's band (from, to: m from the centre line) */
   private readonly pave = new Map<number, { ax: number; az: number; bx: number; bz: number; ya: number; yb: number; h0: number; h1: number; key: string }[]>();
   private maxAt = 0;
+  private frame = 0;
+  /** the near tiles with a step waiting, nearest first (this frame) */
+  private readonly order: TileLife[] = [];
   /** the focus last frame (a big jump: the traffic fills in afresh round the new place) */
   private fx = NaN;
   private fz = NaN;
@@ -167,54 +179,57 @@ export class RealLife {
   /** Bring the tiles' life in and out round `focus` (call every frame). */
   update(focus: { x: number; z: number }, dt: number): void {
     const t0 = performance.now(), end = t0 + this.budget;
-    const seen = new Set<string>();
+    const now = ++this.frame;
     for (const t of this.o.world.lifeTiles()) {
-      seen.add(t.key);
       let l = this.tiles.get(t.key);
-      if (!l || l.tile !== t.tile) {
+      // (one that comes back half gone: all gone, and then in again)
+      if (!l || l.tile !== t.tile || l.leaving) {
         if (l) this.drop(l);
         l = {
-          key: t.key, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
-          spots: null, owner: null, parked: 0, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null,
+          key: t.key, seen: now, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
+          spots: null, owner: null, parked: 0, picked: -1, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null, leaving: false,
         };
         this.tiles.set(t.key, l);
       }
+      l.seen = now;
       l.dist = t.dist;
       l.ready = t.ready;
+      l.laid = t.laid;
       // (the buildings drawn again, or no longer in full: their cars and places go)
       if (l.spots && (t.spots !== l.spots || t.owner !== l.owner)) this.dropSpots(l);
       l.want = t.spots;
       l.wantOwner = t.owner;
     }
-    // (the tiles gone out of reach: let go of, a few a frame, before anything new is put in)
+    // (the tiles gone out of reach: let go of, a little a frame, before anything new is put in)
     let did = 0;
-    for (const l of [...this.tiles.values()]) {
-      if (seen.has(l.key)) continue;
-      if (did > 0 && performance.now() > end) break;
-      const s = performance.now();
-      this.drop(l);
-      this.tiles.delete(l.key);
-      this.note(`drop ${l.key}`, s);
-      did++;
+    for (const l of this.tiles.values()) {
+      if (l.seen === now) continue;
+      for (let gone = false; !gone && (did === 0 || performance.now() <= end); did++) {
+        const s = performance.now();
+        gone = this.dropSome(l);
+        if (gone) this.tiles.delete(l.key);
+        this.note(`drop ${l.key}`, s);
+      }
+      if (performance.now() > end) break;
     }
     // a long way at once (a teleport): the traffic fills in round the new place
     const jump = !Number.isFinite(this.fx) || Math.hypot(focus.x - this.fx, focus.z - this.fz) > 150;
     this.fx = focus.x; this.fz = focus.z;
     // the steps waiting, nearest tile first
-    const order = [...this.tiles.values()].filter(l => seen.has(l.key)).sort((a, b) => a.dist - b.dist);
+    const order = this.order;
+    order.length = 0;
+    for (const l of this.tiles.values()) if (l.seen === now && this.due(l)) order.push(l);
+    if (order.length > 1) order.sort((a, b) => a.dist - b.dist);
     let queued = 0, refill = false;
     for (const l of order) {
-      const x = l;
-      const steps: [string, () => void][] = [];
-      if (x.ready && !l.traffic && this.o.traffic) steps.push(["traffic", () => { this.addTraffic(l); if (l.dist < 450) refill = true; }]);
-      if (l.traffic && !l.lights && l.heads === 0) steps.push(["signals", () => this.addSignals(l)]);
-      if (x.ready && !l.lampsDone) steps.push(["lamps", () => this.addLamps(l)]);
-      if (x.ready && !l.walks && this.o.life) steps.push(["walks", () => this.addWalks(l)]);
-      if (x.want && !l.spots) steps.push(["spots", () => this.addSpots(l, x.want!, x.wantOwner)]);
-      for (const [what, run] of steps) {
-        if (did > 0 && performance.now() > end) { queued++; continue; }
+      for (let what = this.due(l); what; what = this.due(l)) {
+        if (did > 0 && performance.now() > end) { queued++; break; }
         const s = performance.now();
-        run();
+        if (what === "traffic") { this.addTraffic(l); if (l.dist < 450) refill = true; }
+        else if (what === "signals") this.addSignals(l);
+        else if (what === "lamps") this.addLamps(l);
+        else if (what === "walks") this.addWalks(l);
+        else this.addSpots(l, l.want!, l.wantOwner);
         this.note(`${what} ${l.key}`, s);
         did++;
       }
@@ -235,11 +250,20 @@ export class RealLife {
     let roads = 0, sig = 0, poles = 0, posts = 0, lights = 0, walks = 0, places = 0, parked = 0;
     for (const l of this.tiles.values()) {
       if (l.traffic) roads += l.tile.roads.length;
-      sig += Math.max(0, l.heads); poles += l.poles?.count ?? 0; posts += l.posts.reduce((n, m) => n + m.count, 0); lights += l.lamps;
+      sig += Math.max(0, l.heads); poles += l.poles?.count ?? 0; for (const m of l.posts) posts += m.count; lights += l.lamps;
       walks += l.walks?.length ?? 0; places += l.places.length + (l.stops?.length ?? 0); parked += l.parked;
     }
-    Object.assign(st, { roads, signals: sig, poles, posts, lights, walks, places, parked });
+    st.roads = roads; st.signals = sig; st.poles = poles; st.posts = posts; st.lights = lights; st.walks = walks; st.places = places; st.parked = parked;
     st.ms = performance.now() - t0;
+  }
+
+  /** the next step a tile's waiting for (null: none) */
+  private due(l: TileLife): "traffic" | "signals" | "lamps" | "walks" | "spots" | null {
+    if (l.ready && !l.traffic && this.o.traffic) return "traffic";
+    if (l.traffic && !l.lights && l.heads === 0) return "signals";
+    if (l.ready && !l.lampsDone) return "lamps";
+    if (l.ready && !l.walks && this.o.life) return "walks";
+    return l.want && (!l.spots || l.picked >= 0) ? "spots" : null;
   }
 
   /** (the slowest step lately) */
@@ -308,7 +332,7 @@ export class RealLife {
 
   private addLamps(l: TileLife): void {
     l.lampsDone = true;
-    const posts = lampPosts(l.tile, this.o.mobile);
+    const posts = l.laid?.lamps ?? lampPosts(l.tile, this.o.mobile);
     if (!posts.length) return;
     if (this.geo) {
       const m = new THREE.InstancedMesh(this.geo.lamp, this.mat, posts.length);
@@ -332,11 +356,12 @@ export class RealLife {
   }
 
   private addWalks(l: TileLife): void {
-    l.walks = walkRoads(l.tile, true);
+    const walks = l.laid?.walks ?? walksOf(l.tile);
+    l.walks = walkRoads(l.tile, true, walks);
     // (the pavements, for `paved`: from the kerb's back out the pavement's width)
-    for (const r of l.walks) {
+    for (const [w, r] of l.walks.entries()) {
       if (r.ys || r.lane) continue;
-      const tr = l.tile.roads.find(o => o.pts === r.pts);
+      const tr = l.tile.roads[walks[w]![0]];
       const h = r.width / 2, side = styleOf(tr?.cls ?? "residential").side, up = H.road + H.raised;
       for (let k = 1; k < r.pts.length; k++) {
         const [ax, az] = r.pts[k - 1]!, [bx, bz] = r.pts[k]!, m = h + side + 1;
@@ -351,18 +376,22 @@ export class RealLife {
       }
     }
     // the bus stops: people wait there
-    l.crossings = crossingsOf(l.tile);
+    l.crossings = l.laid?.crossings ?? crossingsOf(l.tile);
     l.stops = l.tile.points.filter(p => p.kind === "bus_stop").map(p => ({ kind: "wait" as const, what: "bus" as const, x: p.x, y: this.o.world.floorAt(p.x, p.z), z: p.z, heading: 0, r: 1.6, room: 3 }));
     this.o.life?.add(l.walks, l.stops, l.crossings);
   }
 
   private addSpots(l: TileLife, spots: Pick<BlockSpots, "cars" | "people">, owner: THREE.Object3D | null): void {
-    l.spots = spots;
-    l.owner = owner;
+    if (!l.spots) { l.spots = spots; l.owner = owner; l.picked = 0; }
     if (this.o.parked !== false) {
-      for (const c of spots.cars) { const spot = carAt(c, owner); if (!spot) continue; parkCar(spot); l.cars.push(spot); }
+      // (which car's in each, some a step; they're parked together, as the cars' layer looks through them all again each time)
+      const end = Math.min(spots.cars.length, l.picked + 100);
+      for (; l.picked < end; l.picked++) { const spot = carAt(spots.cars[l.picked]!, owner); if (spot) l.cars.push(spot); }
+      if (end < spots.cars.length) return;
+      for (const s of l.cars) parkCar(s);
       l.parked = l.cars.length;
     }
+    l.picked = -1;
     l.places = spots.people;
     if (this.o.life && l.places.length) this.o.life.add([], l.places);
   }
@@ -371,22 +400,38 @@ export class RealLife {
     if (l.cars.length) { const mine = new Set(l.cars); unparkCars(s => mine.has(s)); }
     l.cars = [];
     if (this.o.life && l.places.length) this.o.life.remove([], l.places);
-    l.spots = null; l.owner = null; l.parked = 0; l.places = [];
+    l.spots = null; l.owner = null; l.parked = 0; l.places = []; l.picked = -1;
   }
 
-  /** take a tile's life away */
+  /** take a tile's life away, all at once */
   private drop(l: TileLife): void {
-    if (l.traffic) this.o.traffic?.removeRoads(l.key);
-    l.traffic = false;
-    if (l.poles) { this.o.scene.remove(l.poles); l.poles.dispose(); l.poles = null; }
-    if (l.lights) { l.lights.dispose(); l.lights = null; }
-    l.heads = 0;
-    for (const m of l.posts) { this.o.scene.remove(m); m.dispose(); }
-    l.posts = [];
-    l.lamps = 0;
-    l.lampsDone = false;
-    if (l.walks && this.o.life) this.o.life.remove(l.walks, l.stops ?? [], l.crossings);
-    l.walks = null; l.stops = null; l.crossings = [];
+    while (!this.dropSome(l)) { /* (all of it) */ }
+  }
+
+  /** take the next kind of thing of a tile's life away: is there nothing left? (all of them in one frame are 5 ms and more, in town) */
+  private dropSome(l: TileLife): boolean {
+    l.leaving = true;
+    if (l.poles || l.lights || l.heads) {
+      if (l.poles) { this.o.scene.remove(l.poles); l.poles.dispose(); l.poles = null; }
+      if (l.lights) { l.lights.dispose(); l.lights = null; }
+      l.heads = 0;
+      return false;
+    }
+    if (l.traffic) { this.o.traffic?.removeRoads(l.key); l.traffic = false; return false; }
+    if (l.lampsDone) {
+      for (const m of l.posts) { this.o.scene.remove(m); m.dispose(); }
+      l.posts = [];
+      // (their lights stay for as long as the tile's drawn at all: farLights)
+      l.lamps = 0;
+      l.lampsDone = false;
+      return false;
+    }
+    if (l.walks) {
+      this.o.life?.remove(l.walks, l.stops ?? [], l.crossings);
+      l.walks = null; l.stops = null; l.crossings = [];
+      return false;
+    }
+    if (l.spots) { this.dropSpots(l); return false; }
     for (const s of l.solid) this.o.foot?.remove(s as never);
     l.solid = [];
     for (const key of new Set(l.paveKeys)) {
@@ -396,7 +441,7 @@ export class RealLife {
       if (keep.length) this.pave.set(key, keep); else this.pave.delete(key);
     }
     l.paveKeys = [];
-    if (l.spots) this.dropSpots(l);
+    return true;
   }
 
   /** the tiles it holds, and what of each is in (the tests, the readout) */

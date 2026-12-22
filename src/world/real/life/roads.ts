@@ -171,6 +171,20 @@ export function along(r: Pick<TileRoad, "pts" | "ys">, s: number): [number, numb
 
 // ---- the walks -------------------------------------------------------------------------------------
 
+/** a road on the ground, by its place in the tile's list: is it one people walk beside? */
+export type Walk = [road: number, walked: boolean];
+
+/** a tile's roads on the ground, and which of them have walks (from its layout: the streets' worker's share, streetsBuilder.ts) */
+export function walksOf(tile: RealTile): Walk[] {
+  const at = new Map(tile.roads.map((r, k) => [r, k])), out: Walk[] = [];
+  for (const rd of layout(tile).rds) {
+    const r = rd.r;
+    if (r.bridge || r.tunnel || r.layer !== 0) continue;
+    out.push([at.get(r)!, !rd.st.fast && !LINK(r.cls) && !r.roundabout && rd.urban]);
+  }
+  return out;
+}
+
 /**
  * The roads people walk beside: the town's kerbed streets on the ground (not the motorways, the
  * flyovers and underpasses, or the slip roads), as the crowd's walks want them (no heights of their
@@ -178,16 +192,12 @@ export function along(r: Pick<TileRoad, "pts" | "ys">, s: number): [number, numb
  * no walks of their own: they're only there to be crossed, or not). `lanes`: and the lanes between
  * the buildings, the car parks' aisles and the back ways, marked as what they are.
  */
-export function walkRoads(tile: RealTile, lanes = false): Road[] {
-  const lay = layout(tile), out: Road[] = [];
-  for (const rd of lay.rds) {
-    const r = rd.r;
-    if (r.bridge || r.tunnel || r.layer !== 0) continue;
-    const walked = !rd.st.fast && !LINK(r.cls) && !r.roundabout && rd.urban;
+export function walkRoads(tile: RealTile, lanes = false, walks: readonly Walk[] = walksOf(tile)): Road[] {
+  return walks.map(([k, walked]) => {
+    const r = tile.roads[k]!;
     // (the rest on the ground only as carriageways to cross, or not: a height of their own, so no walks of their own)
-    out.push({ pts: r.pts, width: r.width, lanes: lanesEach(r), oneWay: r.oneWay || r.roundabout, kind: KIND[r.cls] ?? "street", speed: speedOf(r), name: r.name, ys: walked ? undefined : r.ys, ...(lanes && r.cls === "service" ? { lane: true } : {}) });
-  }
-  return out;
+    return { pts: r.pts, width: r.width, lanes: lanesEach(r), oneWay: r.oneWay || r.roundabout, kind: KIND[r.cls] ?? "street", speed: speedOf(r), name: r.name, ys: walked ? undefined : r.ys, ...(lanes && r.cls === "service" ? { lane: true } : {}) };
+  });
 }
 
 /** where a town's roads are crossed on foot: at (x, z) on the road's middle, the road running (hx, hz) there; `lit`: at its traffic lights */

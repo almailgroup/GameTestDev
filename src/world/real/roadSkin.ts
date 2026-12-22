@@ -281,7 +281,7 @@ export class RoadSkin {
       const o = (t.start[q]! + k) * 4, p = t.pieces[t.tri[o]!]!;
       for (let c = 0; c < 3; c++) { const v = t.tri[o + 1 + c]! * 3; out[k * 9 + c * 3] = p.pos[v]! + p.ox; out[k * 9 + c * 3 + 1] = p.pos[v + 1]!; out[k * 9 + c * 3 + 2] = p.pos[v + 2]! + p.oz; }
     }
-    const bodies = n ? [this.physics.addMesh(out, { friction: 0.8, layer: LAYER_ROAD })] : [];
+    const bodies = n ? [this.physics.addMesh(out, { friction: 0.8, layer: LAYER_ROAD, quick: true })] : [];
     this.squares.set(key(a, b), { bodies, src: t.src, x, z });
     this.stats.triangles = n;
     this.stats.addMs = performance.now() - t0;

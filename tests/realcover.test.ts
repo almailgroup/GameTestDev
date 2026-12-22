@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
-import { COVER_APRON, COVER_CELL, COVER_CLASSES, COVER_N, coverAt, coverWeights, decodeCover, type CoverIndex, type CoverTile } from "../src/world/real/cover";
+import { COVER_APRON, COVER_CELL, COVER_CLASSES, COVER_MIX, COVER_N, coverAt, coverWeights, decodeCover, type CoverIndex, type CoverTile } from "../src/world/real/cover";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import { TILE } from "../src/world/real/geo";
 import type { RealIndex } from "../src/world/real/types";
@@ -73,6 +73,17 @@ describe.skipIf(!HAVE)("real-size Kuwait: the land cover", () => {
       }
     }
     expect(edges).toBeGreaterThan(10);
+  });
+
+  it("works the shares out quickly to the same numbers as cell by cell", async () => {
+    const n = COVER_N, at = (v: number) => Math.min(n - 1, Math.max(0, v));
+    for (const [i, j] of [[8, 4], [0, 0]] as const) {
+      const c = (await cover(i, j))!, raw = new Float32Array(n * n * 4), tmp = new Float32Array(n * n * 4), out = new Uint8Array(n * n * 4);
+      for (let k = 0; k < n * n; k++) raw.set(COVER_MIX[COVER_CLASSES[c.cls[k]!]!], k * 4);
+      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) for (let q = 0; q < 4; q++) tmp[(b * n + a) * 4 + q] = 0.25 * raw[(b * n + at(a - 1)) * 4 + q]! + 0.5 * raw[(b * n + a) * 4 + q]! + 0.25 * raw[(b * n + at(a + 1)) * 4 + q]!;
+      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) for (let q = 0; q < 4; q++) out[(b * n + a) * 4 + q] = Math.round(255 * (0.25 * tmp[(at(b - 1) * n + a) * 4 + q]! + 0.5 * tmp[(b * n + a) * 4 + q]! + 0.25 * tmp[(at(b + 1) * n + a) * 4 + q]!));
+      expect(Buffer.compare(coverWeights(c), out)).toBe(0);
+    }
   });
 
   it("blurs its shares smoothly, each cell's adding up to about one at most (wet ground has a little green)", async () => {

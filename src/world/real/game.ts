@@ -37,6 +37,7 @@ import { createSkyTools } from "../../playground/ui/skytools";
 import { FogSetting } from "../env/fogSetting";
 import { createSoundTools } from "../../playground/ui/soundtools";
 import { Drive } from "../../playground/drive/Drive";
+import { Kit } from "../kit/Kit";
 import { modelsLoaded } from "../traffic/modelCars";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
@@ -72,6 +73,8 @@ import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
+import { WorkerSites } from "./sitesBuilder";
+import { onRoads } from "./siteGround";
 import { RealInfra } from "./infra/RealInfra";
 import { BayCars } from "./bayCars";
 import { RoadSkin, siteFloors, tileStreets } from "./roadSkin";
@@ -334,27 +337,11 @@ export async function startReal(s: Shared): Promise<void> {
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
   const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
-  /** is (x, z) within r of a street (the near tiles')? */
-  const onRoad = (x: number, z: number, r: number) => {
-    for (const t of rw.nearTiles()) {
-      // (only the tiles round the point: a station's driveway asks a few times as it's built)
-      if (x < t.i * 1000 - r - 60 || x > t.i * 1000 + 1060 + r || z < t.j * 1000 - r - 60 || z > t.j * 1000 + 1060 + r) continue;
-      for (const rd of t.roads) {
-        if (rd.tunnel) continue;
-        for (let k = 0; k + 1 < rd.pts.length; k++) {
-          const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-          if (Math.min(ax, bx) - x > r + 30 || x - Math.max(ax, bx) > r + 30 || Math.min(az, bz) - z > r + 30 || z - Math.max(az, bz) > r + 30) continue;
-          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-          if (Math.hypot(x - ax - dx * u, z - az - dz * u) < r + rd.width / 2) return true;
-        }
-      }
-    }
-    return false;
-  };
   const realSites = new RealSites({
     scene, physics: solids, lamps, people: life as unknown as ConstructorParameters<typeof RealSites>[0]["people"],
-    world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad },
+    world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad: (x, z, r) => onRoads(rw.nearRoads(), x, z, r), siteGround: (g, r) => rw.siteGround(g, r) },
     near: quality.mobile ? 650 : 900, mid: quality.mobile ? 1600 : 2400,
+    builder: sites.length && typeof Worker !== "undefined" ? new WorkerSites(source.grid, source.index) : null, uploads: rw.uploads,
   }, sites);
   floors = new RoadSkin(world, siteFloors(realSites));
   // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)
@@ -578,7 +565,9 @@ export async function startReal(s: Shared): Promise<void> {
   void sight.settled().then(() => status.remove());
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0, statsWait = 0, waiting = 0, sitesMs = 0, sitesMax = 0;
-  const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3();
+  const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3(), _barge = new THREE.Vector3();
+  /** what the physics is kept round, this frame: you, the vehicles moving */
+  const bodies: { x: number; z: number }[] = [];
   const hoverFocus = () => {
     camera.getWorldDirection(_ahead);
     const up = Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z));
@@ -601,7 +590,7 @@ export async function startReal(s: Shared): Promise<void> {
     }
     // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes, X sets it as where you're going)
     if (mapScreen) {
-      const c = drive.debug.find(v => v.driven);
+      const c = drive.at;
       mapScreen.you = { x: c?.x ?? player.character.root.position.x, z: c?.z ?? player.character.root.position.z, heading: player.move.heading };
       if (mapScreen.dest && minimap.destination === null) mapScreen.dest = null;
       if (!hover.active && !acts?.photoOn && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
@@ -666,7 +655,7 @@ export async function startReal(s: Shared): Promise<void> {
     hud.setDevice(ctl.device, input.mouseLook, drive.driving);
     // (with the on-screen controls there it's their button, whatever was touched last)
     doorPrompt?.show(byDoor ? rooms!.prompt : null, touch && ctl.device !== "controller" ? "touch" : ctl.device);
-    const pp = player.character.root.position, car = drive.debug.find(c => c.driven);
+    const pp = player.character.root.position, car = drive.at;
     {
       camera.getWorldDirection(_dir);
       const sp = drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
@@ -680,21 +669,22 @@ export async function startReal(s: Shared): Promise<void> {
     // destination), and keeps the physics' ground under you and every moving vehicle
     // (high over the map, ahead of the camera: what it looks out over is drawn, not what's behind it)
     const focus = hold ?? (hovering ? hoverFocus() : car ?? pp);
-    const bodies: { x: number; z: number }[] = [{ x: pp.x, z: pp.z }];
-    for (const c of drive.debug) if (c.live || c.driven) bodies.push({ x: c.x, z: c.z });
+    bodies.length = 0;
+    bodies.push(pp);
+    drive.moving(bodies);
     if (hold) bodies.push(hold);
-    rw.update({ x: focus.x, z: focus.z }, camera, raw, bodies);
+    rw.update(focus, camera, raw, bodies);
     // (the drawn streets for wheels: round the player, the cars moving, and the wrecks near)
     for (const c of traffic.crashedNear) { c.read(_wreck, _turn); bodies.push({ x: _wreck.x, z: _wreck.z }); }
     skin.update(bodies, quality.mobile ? 1 : 2);
     floors?.update(bodies, 1, 1);
     // the landmarks and sites round there (the skyline from everywhere), their physics by you and the vehicles
     const ts = performance.now();
-    realSites.update({ x: focus.x, z: focus.z }, bodies, camera.position);
+    realSites.update(focus, bodies, camera.position);
     sitesMs = performance.now() - ts;
-    infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
+    infra?.update(focus, camera, bodies, renderer.domElement.height);
     bayCars.update(raw, focus.x, focus.z);
-    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.debug.filter(c => Math.abs(c.x - pp.x) < 40 && Math.abs(c.z - pp.z) < 40));
+    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
@@ -707,7 +697,7 @@ export async function startReal(s: Shared): Promise<void> {
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
     // running into people knocks them about
-    if (!player.active && !paused && !drive.driving) crowd.barge(pp, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
+    if (!player.active && !paused && !drive.driving) crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
     crowd.avoid.copy(pp);
     crowd.gravity = settings.gravity;
     const tc = performance.now();
@@ -813,6 +803,7 @@ export async function startReal(s: Shared): Promise<void> {
         (rooms ? `\nrooms: ${rooms.stats.open} buildings open, ${rooms.stats.storeys} storeys · ${Math.round(rooms.stats.triangles / 1000)}k tris · worker ${rooms.stats.workerMs.toFixed(0)} ms (max ${rooms.stats.workerMaxMs.toFixed(0)}) · step max ${rooms.stats.stepMaxMs.toFixed(1)} ms (${rooms.stats.stepMaxWhat}) · ${rooms.stats.frameMs.toFixed(1)} ms/frame${rooms.inside ? ` · in a ${rooms.inside.kind}'s ${rooms.inside.room.kind}` : ""}` : "") +
         (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
     }
+    Kit.sendSigns(renderer);
     phone.drawViewfinder(renderer, scene);
     env.render(real);
     renderer.render(scene, camera);

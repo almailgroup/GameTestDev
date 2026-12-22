@@ -152,7 +152,13 @@ function areaPier(g: Geo, p: Pier, ground: Ground): void {
  * Tile (i, j)'s piers, of those reaching it (`piers`): their mesh (placed at the tile's corner) and
  * decks. `ground` is the ground's height, `clear` says where a landmark builds its own.
  */
-export function buildPiers(piers: readonly Pier[], i: number, j: number, ground: Ground, mobile: boolean, clear?: (x: number, z: number) => boolean): PierBuild {
+export function buildPiers(...a: Parameters<typeof layPiers>): PierBuild {
+  const steps = layPiers(...a);
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+
+/** `buildPiers`, a pier a step (a marina's two hundred are 40 ms) */
+export function* layPiers(piers: readonly Pier[], i: number, j: number, ground: Ground, mobile: boolean, clear?: (x: number, z: number) => boolean): Generator<void, PierBuild, unknown> {
   const g = new Geo();
   let count = 0;
   for (const p of piers) {
@@ -162,6 +168,7 @@ export function buildPiers(piers: readonly Pier[], i: number, j: number, ground:
     if (p.area) areaPier(g, p, ground);
     else linePier(g, p, ground, mobile);
     count++;
+    yield;
   }
   const tris = new Float32Array(g.tris);
   if (!g.pos.length) return { mesh: null, tris, count };
