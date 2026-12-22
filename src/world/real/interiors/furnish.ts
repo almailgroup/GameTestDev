@@ -71,7 +71,7 @@ class Grid {
       if (!near) for (const f of shape.faces) {
         if (f.kind === "open") continue;
         const t = (x - f.a[0]) * f.ux + (z - f.a[1]) * f.uz, d = (x - f.a[0]) * f.nx + (z - f.a[1]) * f.nz;
-        if (d < RAD - 0.06 && d > -0.05 && t > -0.1 && t < f.len + 0.1 && !f.doors.some(q => t > q.t0 + 0.24 && t < q.t1 - 0.24)) { near = true; break; }
+        if (d < RAD - 0.08 && d > -0.05 && t > -0.1 && t < f.len + 0.1 && !f.doors.some(q => t > q.t0 + 0.24 && t < q.t1 - 0.24)) { near = true; break; }
       }
       this.cell[j * this.n + i] = near ? 1 : 0;
     }
@@ -552,7 +552,8 @@ function prayer(f: Furnisher, p: Plan, out: Furnished, P: Palette): void {
   f.placed.push({ item: { w: 0, d: 0, h: 0, solid: null, draw: () => {}, spots }, x: 0, z: 0, yaw: 0 });
   // (the prayer times where everybody sees them as they stand: beside the mihrab, if there's room)
   clock(f, out, (e, t) => -(e.nx * to[0] + e.nz * to[1]) * 8 - Math.hypot(e.a[0] + e.ux * t - cx, e.a[1] + e.uz * t - cz) * 0.3);
-  f.light("chandelier", f.shape.area > 200 ? 6.4 : 4.6, 2.2, true);
+  // (in a great hall further apart: three dozen of them at most)
+  f.light("chandelier", Math.max(f.shape.area > 200 ? 6.4 : 4.6, Math.sqrt(f.shape.area / 36)), 2.2, true);
 }
 
 /** a warehouse's racks and pallets, a workshop's lifts and benches */

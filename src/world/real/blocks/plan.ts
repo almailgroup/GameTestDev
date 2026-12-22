@@ -144,12 +144,16 @@ export function groundUnder(r: P2[], ground: (x: number, z: number) => number, s
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0, hi: 0 };
 }
 
-/** shops along its ground floor: where the map says so, and in most commercial blocks, that it doesn't say it of */
-const hasShops = (b: RealBuilding): boolean => (b.flags & FLAG.SHOPS) !== 0 || (b.kind === "commercial" && (b.seed >>> 3) % 10 < 7);
+/** would it have shops along its ground floor, if there's a street before it: most commercial blocks that the map doesn't say it of (it does of some: FLAG.SHOPS) */
+const mightTrade = (b: RealBuilding): boolean => b.kind === "commercial" && (b.levels < 3 || (b.seed >>> 3) % 10 < 7);
+/** how far out from a wall a street is still its street, m */
+const BEFORE = 25;
+/** what stands with its front to a street, wherever that is about it */
+const FRONTED = new Set<BuildingKind>(["commercial", "apartment", "tower", "civic", "hospital", "baqala", "warehouse", "workshop", "hangar", "shed"]);
 
 /** storeys: how many, the ground floor's height, the others', the parapet */
-function storeys(b: RealBuilding): { levels: number; gh: number; sh: number; para: number } {
-  const L = Math.max(1, b.levels), H = b.height, shops = hasShops(b);
+function storeys(b: RealBuilding, shops: boolean): { levels: number; gh: number; sh: number; para: number } {
+  const L = Math.max(1, b.levels), H = b.height;
   const by = (gh: number, sh: number, para: number, n = L) => {
     if (!(H > 0)) return { levels: n, gh, sh, para };
     // (its mapped height: the storeys shared out over it)
@@ -180,15 +184,14 @@ const FLAT_SPECS: SpecName[] = ["flats", "flats", "flatsWide", "flatsBand", "fla
 const pick = <T>(r: () => number, l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length]!;
 
 /** what a building's walls are like above and on the ground, front and sides */
-function specsFor(b: RealBuilding, r: () => number): { low: SpecName; high: SpecName; sideLow: SpecName; sideHigh: SpecName; door: DoorName } {
+function specsFor(b: RealBuilding, r: () => number, shops: boolean): { low: SpecName; high: SpecName; sideLow: SpecName; sideHigh: SpecName; door: DoorName } {
   const same = (s: SpecName, door: DoorName) => ({ low: s, high: s, sideLow: s, sideHigh: s, door });
-  const shops = hasShops(b);
   switch (b.kind) {
     case "villa": return same(pick(r, VILLA_SPECS), "villa");
     case "diwaniya": case "farm": return same(pick(r, ["villa", "villaArch", "villa", "villaScreen"] as SpecName[]), b.kind === "farm" ? "side" : "villa");
     case "apartment": { const s = pick(r, FLAT_SPECS); return { low: shops ? "shopRow" : s, high: s, sideLow: s, sideHigh: s, door: "lobby" }; }
     case "commercial": {
-      if (b.levels < 3) return { low: "shopRow", high: "civic", sideLow: "civic", sideHigh: "civic", door: "lobby" };
+      if (b.levels < 3) return { low: shops ? "shopRow" : "civic", high: "civic", sideLow: "civic", sideHigh: "civic", door: shops ? "lobby" : "office" };
       const s = pick(r, ["office", "office", "officeGrid", "officeGrid", "glass"] as SpecName[]);
       return { low: shops ? "shopRow" : s === "glass" ? "glass" : s, high: s, sideLow: s, sideHigh: s, door: shops ? "lobby" : "office" };
     }
@@ -313,7 +316,7 @@ function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, s
 
 /** a building's plan */
 export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanEnv, host: P2[] | null = null): Plan {
-  const r = rng(b.seed * 1597334677 + 19), st = storeys(b), g = groundUnder(ring, env.ground);
+  const r = rng(b.seed * 1597334677 + 19), g = groundUnder(ring, env.ground);
   const [cx, cz] = centroidOf(ring);
   // towards the street: the lot's gate, else the nearest road; a walled lot with no gate gets one on that side
   let gate = b.gate, fwd: P2 | null = null;
@@ -329,7 +332,6 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   }
   if (lot && gate >= 0) fwd = edgeNormal(lot, gate);
   else fwd = env.road(cx, cz);
-  if (b.kind === "mosque" && !st.gh) { const q = minRect(ring); st.gh = q.a * q.b > 900 ? 9 : 7.2; }
   // the front: the longest edge that looks at the street and has room before it
   const free = (k: number): boolean => {
     if (!env.taken) return true;
@@ -346,6 +348,26 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     const pray = b.kind === "mosque" ? Math.max(0, n[0] * QIBLA[0] + n[1] * QIBLA[1] - 0.5) * 90 : 0;
     if (s - pray > best) { best = s - pray; front = k; open = ok; }
   }
+  // how far out from a wall a street runs, nothing standing between, m (Infinity: there's none before it)
+  const street = (k: number): number => {
+    const a = ring[k]!, c = ring[(k + 1) % ring.length]!, n = edgeNormal(ring, k);
+    let near = Infinity;
+    if (env.gap) for (const t of [0.5, 0.2, 0.8]) for (let o = 1; o <= BEFORE && o < near; o += 2) {
+      const x = a[0] + (c[0] - a[0]) * t + n[0] * o, z = a[1] + (c[1] - a[1]) * t + n[1] * o;
+      if (env.taken?.(x, z, ring)) break;
+      if (env.gap(x, z) < 0.5) near = o;
+    }
+    return near;
+  };
+  // (a big one's middle is a long way from any road, or nearer the wrong one: the wall that does look on a street, then)
+  let before = FRONTED.has(b.kind) ? street(front) : Infinity;
+  if (before === Infinity && FRONTED.has(b.kind) && !(lot && b.gate >= 0)) {
+    let at = -1, bs = -Infinity;
+    for (let k = 0; k < ring.length; k++) { const L = edgeLength(ring, k); if (k === front || L < 5 || !free(k)) continue; const d = street(k), v = Math.min(L, 40) * 0.5 - d + (square(k) ? 6 : 0); if (d < Infinity && v > bs) { bs = v; at = k; } }
+    if (at >= 0) { front = at; open = true; fwd = edgeNormal(ring, at); before = street(at); }
+  }
+  const trades = (b.flags & FLAG.SHOPS) !== 0 || (mightTrade(b) && before < Infinity), st = storeys(b, trades);
+  if (b.kind === "mosque" && !st.gh) { const q = minRect(ring); st.gh = q.a * q.b > 900 ? 9 : 7.2; }
   const fa = ring[front]!, fb = ring[(front + 1) % ring.length]!, FL = edgeLength(ring, front) || 1;
   const frame: Frame = { ox: (fa[0] + fb[0]) / 2, oz: (fa[1] + fb[1]) / 2, ux: (fb[0] - fa[0]) / FL, uz: (fb[1] - fa[1]) / FL };
   const ringF = ring.map(([x, z]) => toFrame(frame, x, z));
@@ -354,7 +376,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   // and over the pavement, where there's one at its front (streets.ts lays it up to 0.3 m over the ground)
   const paved = !!env.gap && [0.2, 0.5, 0.8].some(t => { const n = edgeNormal(ring, front); return env.gap!(fa[0] + (fb[0] - fa[0]) * t + n[0], fa[1] + (fb[1] - fa[1]) * t + n[1]) < PAVED; });
   const steep = slope > 1.5, f0 = (steep ? (g.lo + g.hi) / 2 : g.hi) + (paved ? (SHEDS.has(b.kind) ? 0.2 : 0.32) : 0.12);
-  const sp = specsFor(b, r), look = lookOf(b, SPEC[sp.high === "none" ? sp.low : sp.high], r), seed = (b.seed ^ (b.seed >>> 8) ^ (b.seed >>> 16)) & 255;
+  const sp = specsFor(b, r, trades), look = lookOf(b, SPEC[sp.high === "none" ? sp.low : sp.high], r), seed = (b.seed ^ (b.seed >>> 8) ^ (b.seed >>> 16)) & 255;
   // the walls' bays
   const facingStreet = (k: number): boolean => { if (k === front) return true; if (!fwd) return false; const n = edgeNormal(ring, k); return n[0] * fwd[0] + n[1] * fwd[1] > 0.45 && free(k); };
   const wall = (k: number, up: boolean): WallBays => {
@@ -409,11 +431,11 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
         if (fw.door === NO_DOOR || in0(fw.door) < 0.25) { let at = -1; for (let i = 0; i < Math.min(fw.n, NO_DOOR); i++) if (at < 0 || in0(i) > in0(at)) at = i; if (at >= 0 && (fw.door === NO_DOOR || in0(at) > in0(fw.door))) fw.door = at; }
       }
       if (!core) {
-        // (too shallow for stairs: no door that says there's a way up; the ground floor's all shops)
+        // (too shallow for stairs: no door that says there's a way up; the ground floor's all shops, on a street; else it's shut)
         shopDepth = 0;
         const had = fw.door;
         fw.door = NO_DOOR;
-        if (b.kind === "apartment" || b.kind === "commercial") {
+        if ((b.kind === "apartment" || b.kind === "commercial") && (trades || before < Infinity)) {
           if (shops.length) { if (had !== NO_DOOR) { shopIn(had); shops.sort((p, q) => p.bay - q.bay); } }
           else if (fw.spec !== SPEC.shopRow) { fw.spec = SPEC.shopRow; fw.n = Math.max(1, bayCount(fw.L, fw.spec)); st.gh = Math.max(st.gh, 4.1); for (let i = 0; i < fw.n; i++) shopIn(i); }
         }

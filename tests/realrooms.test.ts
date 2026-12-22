@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { DOOR, drawArrays, GATE_PAIR, HOME, liftRoom, porchOf } from "../src/world/real/blocks/draw";
+import { DOOR, drawArrays, GATE_PAIR, HOME, liftRoom, porchOf, roadFinder } from "../src/world/real/blocks/draw";
 import { distToRing, rectsMeet } from "../src/world/real/blocks/life";
 import { inside, type P2 } from "../src/world/real/blocks/mesh";
-import { floorY, fromFrame, gatesOf, LANDING, outerDoors, yardAt, type Plan } from "../src/world/real/blocks/plan";
+import { edgeLength, edgeNormal, floorY, fromFrame, gatesOf, LANDING, outerDoors, yardAt, type Plan } from "../src/world/real/blocks/plan";
 import { SIGNS } from "../src/world/real/blocks/signs";
 import { NO_DOOR } from "../src/world/real/blocks/specs";
 import { Layer } from "../src/world/real/blocks/textures";
@@ -12,7 +12,8 @@ import { buildStorey, shapeOf } from "../src/world/real/interiors/build";
 import { Doors } from "../src/world/real/interiors/doors";
 import { furnish, homeOf, type Furnished, type Shape } from "../src/world/real/interiors/furnish";
 import { layoutStorey, type Room } from "../src/world/real/interiors/layout";
-import { env, planned } from "./helpers/rooms";
+import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
+import { env, planned, WalkWorld } from "./helpers/rooms";
 
 /**
  * What a Kuwaiti would notice: a mosque that doesn't pray to Mecca, a flat without a kitchen, a bedroom
@@ -228,8 +229,63 @@ describe("the ways in", () => {
     // somebody else's, parked by it: it stays shut; driven past along the street: it stays shut
     run(4, [car(4, false), car(3, false, Math.PI / 2)]);
     expect(gate.at).toBe(0);
+    // put there with a car already standing in it (you've turned in and got out): never solid through it, it opens for it
+    const late = doors.add({ x: 50, y: 0, z: 0, nx: 0, nz: 1, w: 4.6, h: 2.6, leaf: "gate", pair: true, auto: false, into: "hall", outer: true, shop: null, seed: 1 }), there = { ...car(1.2, false), x: 50 };
+    expect(late.body).toBeNull();
+    for (let k = 0; k < 600; k++) { doors.update(1 / 60, [], [there]); expect(late.body).toBeNull(); }
+    expect(late.at).toBe(1);
+    // (and somebody standing in one, on foot)
+    const third = doors.add({ x: 90, y: 0, z: 0, nx: 0, nz: 1, w: 1.15, h: 2.3, leaf: "gate", pair: false, auto: false, into: "hall", outer: true, shop: null, seed: 1 });
+    for (let k = 0; k < 60; k++) { doors.update(1 / 60, [{ x: 90, y: 0, z: 0.2 }]); expect(third.body).toBeNull(); }
+    for (let k = 0; k < 3; k++) doors.update(1 / 60, [{ x: 90, y: 0, z: 0.8 }]);
+    expect(third.body, "solid once they're out of it").not.toBeNull();
     doors.dispose();
   });
+
+  it("open the gate you turn in at, at the wheel: that house and no other, and none as you drive by", async () => {
+    const world = await PhysicsWorld.create(), t = planned(9, 6), at = t.local.findIndex((l, k) => k > 20 && l.plan?.enter && l.plan.kind === "villa" && !!gatesOf(l.plan)?.car), w = new WalkWorld(world, t, at, { near: 17 }), D = w.drawn.doors, H = w.drawn.homes;
+    let g = -1;
+    for (let k = 0; k < D.length; k += DOOR.SIZE) if (D[k + DOOR.kind] === -2 && H[D[k]! * HOME.SIZE + HOME.index] === at) g = k;
+    expect(g).toBeGreaterThanOrEqual(0);
+    const [gx, gy, gz, nx, nz] = [D[g + 2]!, D[g + 3]!, D[g + 4]!, D[g + 5]!, D[g + 6]!], me = { x: 0, y: gy, z: 0 };
+    // (along the street, `v` m/s; or straight at the gate)
+    const drive = async (from: [number, number], dir: [number, number], v: number, secs: number): Promise<number> => {
+      let most = 0;
+      for (let k = 0; k < secs * 60; k++) {
+        me.x = from[0] + dir[0] * v * k / 60; me.z = from[1] + dir[1] * v * k / 60;
+        w.rooms.update(1 / 60, me, { x: dir[0], z: dir[1] }, false, 0, [], [{ ...me, yaw: Math.atan2(dir[0], dir[1]), length: 4.9, width: 1.95, driven: true }]);
+        if (k % 3 === 0) await new Promise(r => setTimeout(r, 0));
+        most = Math.max(most, w.rooms.stats.open);
+      }
+      return most;
+    };
+    expect(await drive([gx + nx * 5 - nz * 60, gz + nz * 5 + nx * 60], [nz, -nx], 14, 8), "driving by").toBe(0);
+    expect(await drive([gx + nx * 22, gz + nz * 22], [-nx, -nz], 3.5, 4.4), "turning in").toBe(1);
+    const gate = [...w.rooms.doors.all].find(d => d.leaf === "gate" && Math.hypot(d.x - gx, d.z - gz) < 0.1)!;
+    expect(w.rooms.list.length).toBe(1);
+    expect(gate.want, "open before you're at it").toBe(1);
+    expect(gate.body).toBeNull();
+    w.dispose(); world.dispose();
+  }, 60000);
+
+  it("have shops only on a street, on the side that looks at it", () => {
+    let given = 0, marked = 0, blind = 0, camps = 0;
+    for (const [i, j] of [[8, 4], [4, 3], [5, 4], [0, 0], [-1, -1], [-3, 12], [-54, -37], [-54, -36]] as const) {
+      const t = planned(i, j), road = roadFinder(t.tile);
+      t.local.forEach(({ plan: p }, k) => {
+        if (p?.kind !== "commercial" || !p.shops.length) return;
+        if (i === -54) camps++;
+        const sees = (e: number): boolean => { const a = p.ring[e]!, b = p.ring[(e + 1) % p.ring.length]!, n = edgeNormal(p.ring, e); for (const s of [0.1, 0.2, 0.5, 0.8, 0.9]) for (let o = 0; o <= 25; o++) if (road.gap(a[0] + (b[0] - a[0]) * s + n[0] * o + i * TILE, a[1] + (b[1] - a[1]) * s + n[1] * o + j * TILE) < 0.6) return true; return false; };
+        if (!(p.b.flags & 16)) { given++; expect(sees(p.front), `block ${k} of ${i}_${j}: ${p.shops.length} shops looking at no street`).toBe(true); return; }
+        // (the map's own: some have none by them at all; but not on the wrong side)
+        marked++;
+        if (!sees(p.front) && p.ring.some((_, e) => edgeLength(p.ring, e) > 8 && sees(e))) blind++;
+      });
+    }
+    expect(given).toBeGreaterThan(30);
+    expect(blind / marked).toBeLessThan(0.02);
+    expect(camps, "shops in a camp in the desert").toBe(0);
+  }, 60000);
 
   it("have names that aren't somebody's", () => {
     for (const s of SIGNS) expect(/aseel|house of oud|yasmin|shifa|الأصيل|الياسمين|الشفاء/i.test(`${s.en} ${s.ar}`), s.en).toBe(false);

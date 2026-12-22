@@ -140,6 +140,8 @@ interface Slot {
   blocksWant: 0 | 1 | 2 | null;
   /** none there (or its file wouldn't load) */
   noBlocks: boolean;
+  /** its buildings' drawing went with the graphics card's memory: to be drawn again */
+  redraw: boolean;
   /** its buildings' physics (from a lod-0 drawing), patch by patch; wanted when a body's within the physics' reach */
   solids: PatchSolids | null;
   solidsJob: boolean;
@@ -238,7 +240,7 @@ export class RealWorld {
     const src = o.source;
     // (before the first building's drawn: a phone's textures are a quarter of the size)
     setPhone(o.mobile);
-    if (o.mobile) o.renderer?.domElement?.addEventListener?.("webglcontextrestored", () => location.reload());
+    if (o.mobile) o.renderer?.domElement?.addEventListener?.("webglcontextlost", () => this.lostDrawing());
     this.index = src.index;
     this.overview = src.overview;
     for (const [i, j] of src.index.tiles) this.listed.add(tileKey(i, j));
@@ -609,7 +611,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
+          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -916,7 +918,7 @@ export class RealWorld {
     for (const s of order) {
       if (B.free <= 0 || this.startedThisFrame) break;
       const want = s.blocksWant, have = s.blocksIn?.arrays.lod ?? s.blocks?.lod ?? null;
-      if (want !== null && s.blocksJob === null && want !== have) {
+      if (want !== null && s.blocksJob === null && (want !== have || (s.redraw && !s.blocksIn))) {
         const g = want === 2 ? s.far?.grid ?? null : s.near?.grid ?? null;
         if (g) this.startBlocks(s, want, false, g);
       } else if (s.needSolids && !s.solids && !s.solidsJob && s.blocksJob !== 0 && s.near) {
@@ -966,7 +968,9 @@ export class RealWorld {
     s.blocksIn = null;
     if (!r || s.level === null) return;
     const lod = r.arrays.lod, want = s.blocksWant ?? lod, old = s.blocks;
-    if (old && Math.abs(lod - want) >= Math.abs(old.lod - want)) return;
+    const again = s.redraw && old?.lod === lod;
+    if (old && !s.redraw && Math.abs(lod - want) >= Math.abs(old.lod - want)) return;
+    s.redraw = false;
     const t0 = performance.now();
     const build = finishBlocks(r.arrays);
     if (this.o.mobile && this.o.renderer) keepOneCopy(build);
@@ -979,7 +983,7 @@ export class RealWorld {
     for (const v of Object.values(r.arrays.inst)) if (v) bytes += v.byteLength * (64 / 24);
     if (old) old.build.dispose();
     s.homes = lod === 0 && r.arrays.homes.length ? { homes: r.arrays.homes, doors: r.arrays.doors } : null;
-    s.blocks = { lod, build, bytes, lamps: lod === 0 ? r.lamps.length / 3 : 0, spots: lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [] } : null };
+    s.blocks = { lod, build, bytes, lamps: lod === 0 ? r.lamps.length / 3 : 0, spots: again ? old!.spots : lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [] } : null };
     // (drawn again in full while some are open: hidden in the new drawing too; drawn plainer: nobody's in them)
     if (lod === 0) for (const row of [...s.opened.keys()]) s.opened.set(row, this.hide(s, row));
     else { s.opened.clear(); s.openedIds.clear(); }
@@ -998,7 +1002,20 @@ export class RealWorld {
     this.stats.blocksMaxMs = Math.max(this.stats.blocksMaxMs, ms);
   }
 
+  /**
+   * The graphics card has lost everything (a phone does that to a page that's been away): three.js sends it
+   * again from what's kept here, but the buildings aren't (keepOneCopy), so they're out of sight till the
+   * workers have drawn them again: a second or two, and nobody's moved.
+   */
+  private lostDrawing(): void {
+    for (const s of this.slots.values()) {
+      const m = s.blocks?.build.group.getObjectByName("buildings");
+      if (m) { m.visible = false; s.redraw = true; }
+    }
+  }
+
   private dropBlocks(s: Slot): void {
+    s.redraw = false;
     if (s.blocks) { s.blocks.build.dispose(); s.blocks = null; }
     this.o.lamps?.removeGroup(s.key);
     this.o.flora?.layer.removeTile(`${s.key}:roof`);

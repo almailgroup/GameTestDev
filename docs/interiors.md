@@ -16,8 +16,10 @@ This is how it's made, and how anything else in the game (the people, say) finds
 3. **The rooms** (`interiors/layout.ts`). A storey's outline is cut by straight walls, so the rooms always fill
    it and never overlap; the cuts keep off the windows; doors join rooms that belong together, then whatever
    is left out: every room can be reached. What nobody can get to is `void`: shut, its windows only drawn.
+   A school and a co-op have only their ground floor to go into: no way up is drawn.
    A flat without a kitchen, a bathroom, a living room or a bedroom is given it (`complete`), or shut. A block
-   too shallow for stairs has no way up to offer: its ground floor is all shops (`planOf`).
+   too shallow for stairs has no way up to offer: its ground floor is all shops, on a street, or it's shut (`planOf`).
+   A commercial block the map doesn't give shops has them only where a street runs before its front.
 4. **What's in them** (`interiors/furnish.ts`, `items.ts`). Each thing is tried on a grid of where a person can
    walk, and left out if it would cut a door off. A mosque's rows, carpet and mihrab face Mecca: along the wall
    that looks that way if it's within 8° (a mosque's built to it), else across the hall, the mihrab on a pier of
@@ -71,7 +73,8 @@ kind and its `shop`:
 
 Walking in: go to 0.8 m outside the door, `open()` it, wait for `ready && isOpen`, then through it to 1 m inside.
 A lot's gate and a roll-up shutter open for the car you drive up to them, and stay open while one's in them (`update`'s
-`cars`). A diwaniya in a house's yard has a way in of its own through the lot's wall, always open.
+`cars`): at the wheel, going slowly (`TURN_IN`), the one building whose gate or shutter is just ahead is opened. They're
+solid only once nobody and no car's in them. A diwaniya in a house's yard has a way in of its own through the lot's wall, always open.
 A shut door is solid; from the moment it starts to open there's nothing solid of it. Rooms' own doorways stand
 open. Low furniture is on the physics layer `LAYER_FURNITURE` (it stops people; a ray cast as a wheel looks past
 it), walls, floors and tall furniture on the static layer.

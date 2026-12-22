@@ -103,6 +103,9 @@ interface Open {
   focus: number;
 }
 
+/** a car going slower than this may be turning in at a gate, m/s; and a gate this near it, m */
+const TURN_IN = 8, GATE_NEAR = 15;
+
 export interface InteriorsStats { open: number; storeys: number; triangles: number; bodies: number; workerMs: number; workerMaxMs: number; stepMs: number; stepMaxMs: number; stepMaxWhat: string; frameMs: number; frameMaxMs: number; swaps: number }
 
 export class RealInteriors {
@@ -128,6 +131,8 @@ export class RealInteriors {
   /** buildings asked to open by somebody else (a door's `open`), and until when */
   private readonly wanted = new Map<string, number>();
   private clock = 0;
+  /** where the car you're driving was at the last look, and when */
+  private wheel: { x: number; z: number; t: number } | null = null;
   private readonly max: number;
   private readonly near: number;
   private readonly far: number;
@@ -153,7 +158,14 @@ export class RealInteriors {
     this.wait -= dt;
     this.where(at, free);
     if (free) this.warmUp();
-    if (this.wait <= 0) { this.wait = 0.2; this.choose(at, free && this.warm === 2); }
+    if (this.wait <= 0) {
+      this.wait = 0.2;
+      // (at the wheel, and slowly: the one house whose gate, or the workshop whose shutter, is just ahead)
+      const c = cars.find(q => q.driven) ?? null, slow = !!c && !!this.wheel && Math.hypot(c.x - this.wheel.x, c.z - this.wheel.z) / Math.max(1e-3, this.clock - this.wheel.t) < TURN_IN;
+      this.wheel = c ? { x: c.x, z: c.z, t: this.clock } : null;
+      if (slow) this.warmUp();
+      this.choose(free ? at : slow ? c! : at, free && this.warm === 2, slow && this.warm === 2);
+    }
     // a step or two of building, within the budget
     let did = 0;
     while (this.todo.length && (did === 0 || performance.now() - t0 < this.budget)) {
@@ -253,7 +265,7 @@ export class RealInteriors {
 
   // ---- which buildings, which storeys ----------------------------------------------------------------------
 
-  private choose(at: V3, free: boolean): void {
+  private choose(at: V3, free: boolean, driving = false): void {
     const found: { key: string; d: number; i: number; j: number; row: number; homes: Float32Array; doors: Float32Array; bay: number }[] = [], here = new Set<string>();
     const R = this.far + 2;
     for (const t of this.o.world.homeTiles()) {
@@ -263,7 +275,8 @@ export class RealInteriors {
       for (let k = 0; k < D.length; k += DOOR.SIZE) {
         const dx = D[k + DOOR.x]! - at.x, dz = D[k + DOOR.z]! - at.z;
         if (Math.abs(dx) > R || Math.abs(dz) > R) continue;
-        const d = Math.hypot(dx, dz), row = D[k + DOOR.home]!;
+        const d = Math.hypot(dx, dz), row = D[k + DOOR.home]!, kind = D[k + DOOR.kind]!;
+        if (driving && (d > GATE_NEAR || (kind !== -2 && DOOR_NAMES[kind] !== "shutter"))) continue;
         if (d < R && d < (best.get(row) ?? Infinity)) { best.set(row, d); bays.set(row, D[k + DOOR.bay]!); }
       }
       for (let row = 0; row * HOME.SIZE < H.length; row++) {
@@ -288,12 +301,12 @@ export class RealInteriors {
       if (!f || f.d > this.far || (!keep.has(p.key) && f.d > this.near * 0.6)) this.shutDown(p, true);
     }
     // (standing at the door of one that isn't open, every place taken: the furthest gives way)
-    const first = found[0];
-    if (free && first && first.d < 5 && !this.opens.has(first.key) && this.opens.size >= this.max) {
+    const first = driving ? found.find(f => !this.opens.has(f.key)) : found[0];
+    if (first && (driving || (free && first.d < 5)) && !this.opens.has(first.key) && this.opens.size >= this.max) {
       const far = [...this.opens.values()].filter(p => p.key !== mine && p.shown && !this.inOutline(p, at)).sort((a, b) => (found.find(f => f.key === b.key)?.d ?? 1e3) - (found.find(f => f.key === a.key)?.d ?? 1e3))[0];
       if (far) this.shutDown(far, true);
     }
-    if (free) for (const f of found) {
+    if (free || driving) for (const f of found) {
       if (this.opens.size >= this.max || !this.slots.length) break;
       if (f.d > this.near || this.opens.has(f.key)) continue;
       this.openUp(f);

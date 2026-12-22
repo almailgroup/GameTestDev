@@ -286,9 +286,10 @@ export async function startReal(s: Shared): Promise<void> {
   // the buildings' insides, opened as you come up to them (interiors/; `&rooms=0`: none, to compare)
   const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, lamps, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
   const crowd = new Crowd(scene, assets, world);
-  /** whoever's on their way through a doorway: the shops' doors open for them, and none shuts on them */
+  /** whoever's on their way through a doorway: the shops' doors open for them, and none shuts on them; and you, down on the floor: your head and your feet, wherever your middle is */
   const byDoors: THREE.Vector3[] = [];
-  const atDoors = (): THREE.Vector3[] => { byDoors.length = 0; for (const w of crowd.people) if (w.ghost && !w.away) byDoors.push(w.c.root.position); return byDoors; };
+  const atDoors = (): THREE.Vector3[] => { byDoors.length = 0; for (const w of crowd.people) if (w.ghost && !w.away) byDoors.push(w.c.root.position); if (player.active) LIMBS.forEach((b, k) => { const q = player.character.bone(b); if (q) byDoors.push(q.getWorldPosition(_limb[k]!)); }); return byDoors; };
+  const LIMBS = ["Head", "foot_l", "foot_r"] as const, _limb = LIMBS.map(() => new THREE.Vector3());
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
   crowd.whereAt = peopleAt(rw, sites, () => env.weather === "winter");

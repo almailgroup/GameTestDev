@@ -1,8 +1,10 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
-import { decodeBuildings, type BuildingsIndex } from "../src/world/real/blocks";
+import { decodeBuildings, drawArrays, finishBlocks, keepOneCopy, type BuildingsIndex } from "../src/world/real/blocks";
 import { InlineBuilder } from "../src/world/real/builder";
 import { InlineBlocks } from "../src/world/real/blocksBuilder";
 import { RealWorld, type LampLayer, type RealSource } from "../src/world/real/RealWorld";
@@ -87,6 +89,52 @@ describe("the buildings' levels of detail", () => {
     expect(p[2]!.tris.length).toBe(9);
     expect(p.filter(Boolean)).toHaveLength(3);
   });
+});
+
+describe("a phone's one copy of the buildings", () => {
+  const gc = (() => { setFlagsFromString("--expose-gc"); return runInNewContext("gc") as () => void; })();
+
+  it("is all there is once they're on the graphics card: nothing here holds on to the arrays they came in", async () => {
+    const bt = (await source().loadBuildings!(9, 6))!;
+    const held = (() => {
+      const a = drawArrays({ i: 9, j: 6 }, bt, { ground: (x, z) => terrain.heightAt(x, z), mobile: true }, 0), m = a.mesh!, refs = [m.pos, m.nor, m.col, m.win, m.wal, m.mat].map(v => new WeakRef(v)), build = finishBlocks(a);
+      keepOneCopy(build);
+      // (as the renderer does, once it's sent them)
+      const mesh = build.group.getObjectByName("buildings") as THREE.Mesh;
+      for (const v of Object.values(mesh.geometry.attributes)) (v as THREE.BufferAttribute).onUploadCallback();
+      return { refs, build };
+    })();
+    await new Promise(r => setTimeout(r, 20));
+    gc(); await new Promise(r => setTimeout(r, 20)); gc();
+    expect(held.refs.filter(r => r.deref()).length, "arrays still held").toBe(0);
+    // (what's needed to open a building, and to take it down, is still there)
+    expect((held.build.group.getObjectByName("buildings") as THREE.Mesh).geometry.index!.array.length).toBeGreaterThan(1000);
+    held.build.dispose();
+  }, 60000);
+
+  it("is drawn again where it's lost (the page away, the graphics card's memory taken): out of sight till then, and what was open still open", async () => {
+    const rw = new RealWorld({
+      scene: new THREE.Scene(), physics: mockPhysics(), renderer: null, mobile: true, source: source(), builder: new InlineBuilder((x, z) => terrain.heightAt(x, z)),
+      blocks: new InlineBlocks(source().loadBuildings!), rings: { near: 300, far: 600, hysteresis: 100 }, blockRings: { lod0: 200, give: 100 }, budget: 1000, physicsAdd: 200, physicsKeep: 300,
+    });
+    const [x, z] = centre("9_6"), S = () => (rw as unknown as { slots: Map<string, { blocks: { lod: number; spots: unknown; build: { group: THREE.Group } }; opened: Map<number, unknown>; redraw: boolean }> }).slots.get("9_6")!;
+    await settle(rw, x, z);
+    expect(rw.setOpen(9, 6, 5, true)).toBe(true);
+    const was = S().blocks, mesh = was.build.group.getObjectByName("buildings")!;
+    (rw as unknown as { lostDrawing(): void }).lostDrawing();
+    expect(mesh.visible).toBe(false);
+    await settle(rw, x, z);
+    const now = S().blocks, again = now.build.group.getObjectByName("buildings") as THREE.Mesh;
+    expect(now.build).not.toBe(was.build);
+    expect(S().redraw).toBe(false);
+    expect(again.visible && now.build.group.visible).toBe(true);
+    expect((again.geometry.getAttribute("position") as THREE.BufferAttribute).array.length).toBeGreaterThan(1000);
+    // (the cars parked and the people's places as they were; the open house still cut out of it)
+    expect(now.spots).toBe(was.spots);
+    const o = S().opened.get(5) as { first: number; idx: ArrayLike<number> }[], a = again.geometry.index!.array;
+    expect(new Set(a.slice(o[0]!.first, o[0]!.first + o[0]!.idx.length)).size, "nothing drawn of it").toBe(1);
+    rw.dispose();
+  }, 60000);
 });
 
 describe("the lamps of streamed tiles", () => {
