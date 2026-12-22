@@ -1,7 +1,8 @@
 """Real-size Kuwait: every building, as the 1 km tiles the game streams (beside the street tiles).
 
-    python3 -I tools/kuwait/build_buildings.py            (20 to 30 minutes with 2 processes, --jobs 4 with 4;
-                                                          under 2 GB; numpy and Pillow)
+    python3 -I tools/kuwait/build_buildings.py            (1 h 45 min with 2 processes on a machine busy
+                                                          with other jobs, --jobs 4 on an idle one; about
+                                                          1.5 GB; numpy and Pillow)
     python3 -I tools/kuwait/build_buildings.py --tiles 5_3,9_4   (just those tiles' 3 x 3 neighbourhoods: a quick look)
 
 In: the street tiles (public/assets/real/tiles/, build_streets.py) and, from assets-src/maps/real/
