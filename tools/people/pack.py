@@ -277,9 +277,9 @@ def covers(w, made, say):
 
                 # a stray point missed here and there is hidden with those round it
                 # (the dishdasha's points are close together: one ring only, or the gap between a ghutra's two ends is
-                # taken for hidden; and then three back, for a ghutra's edge stands off the chest and is seen under)
+                # taken for hidden; and then five back, for a ghutra's edge stands off the chest and is seen under)
                 robe = inner == "dishdasha"
-                for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (4 if robe else 3):
+                for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (6 if robe else 3):
                     hit = ring(hit, join)
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):

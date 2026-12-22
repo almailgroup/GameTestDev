@@ -1558,7 +1558,7 @@ def finish(fig, P, ghutra, skin, say):
     near_ = robes.smoothstep(0.86, 1.09, X[:, 1]) * (1 - robes.smoothstep(1.44, 1.485, X[:, 1])) * (1 - robes.smoothstep(0.0, 0.06, X[:, 2])) * (1 - robes.smoothstep(0.25, 0.32, np.abs(X[:, 0])))
     # (well inside the ghutra's edge the robe isn't drawn at all (pack.covers), and may lie as it fell)
     seen = ~on
-    for _ in range(5):
+    for _ in range(8):
         seen = seen | (M @ seen.astype(float) > 0)
     for way in WAYS:
         push = np.zeros(places)

@@ -108,13 +108,13 @@ uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
 
 /**
  * The sun's shadow is asked for from a little further off the cloth where the light only grazes it: its
- * map's texels are four centimetres, and their steps would show as bands across a white robe. No further
- * than one of them, or what lies close over the cloth (a ghutra's edge) would throw no shadow on it. And
+ * map's texels are four centimetres, and their steps would show as bands across a white robe. Only there,
+ * or what lies close over the cloth (a ghutra's edge on the chest) would throw no shadow on it. And
  * what is turned away from the sun gets none of it, whatever way a fold in the picture leans.
  */
 const SUNLIT = THREE.ShaderChunk.lights_fragment_begin.replace(
   "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
-  "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * 0.04 * ( 1.0 - smoothstep( 0.0, 0.4, dot( nonPerturbedNormal, directLight.direction ) ) ), 0.0 )",
+  "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * 0.07 * ( 1.0 - smoothstep( 0.15, 0.4, dot( nonPerturbedNormal, directLight.direction ) ) ), 0.0 )",
 ).replace(
   "getDirectionalLightInfo( directionalLight, directLight );",
   "getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= smoothstep( - 0.1, 0.06, dot( nonPerturbedNormal, directLight.direction ) );",
