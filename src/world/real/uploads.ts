@@ -43,20 +43,16 @@ export class Uploads {
   /** (each frame, before it's drawn) what was sent last frame is there: on with the next, `budget` bytes of it (one array at least) */
   update(budget: number): void {
     for (const s of this.stands) { s.visible = false; s.geometry = this.none; }
+    // (whatever's all been given back went with an earlier frame)
+    while (this.jobs.length && (this.jobs[0]!.off || this.jobs[0]!.geos.every(g => !g.left.length))) {
+      const job = this.jobs.shift()!;
+      if (!job.off) job.done();
+    }
     let bytes = 0, stand = 0;
-    while (this.jobs.length) {
-      const job = this.jobs[0]!;
-      if (job.off) { this.jobs.shift(); continue; }
-      while (job.geos.length && !job.geos[0]!.left.length) job.geos.shift();
-      if (!job.geos.length) {
-        // (its last arrays went in an earlier frame: it's all there. This frame's, not yet)
-        if (stand) break;
-        this.jobs.shift();
-        job.done();
-        continue;
-      }
+    for (const job of this.jobs) for (const g of job.geos) {
+      if (job.off || !g.left.length) continue;
       if (stand && bytes >= budget) break;
-      const g = job.geos[0]!, m = this.stands[stand] ?? this.stand();
+      const m = this.stands[stand] ?? this.stand();
       stand++;
       m.geometry = g.geo;
       m.visible = true;
@@ -65,10 +61,6 @@ export class Uploads {
         g.geo.setAttribute(name, a);
         bytes += a.array.byteLength;
       } while (g.left.length && bytes < budget);
-      // (the stand-in keeps it in the scene till the frame's drawn)
-      if (g.left.length) break;
-      if (job.geos.length === 1) break;
-      job.geos.shift();
     }
     this.stats.waiting = this.jobs.length;
     this.stats.frameKB = bytes / 1024;

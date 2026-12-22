@@ -544,7 +544,9 @@ export async function startReal(s: Shared): Promise<void> {
   status.remove();
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0, statsWait = 0, waiting = 0, sitesMs = 0, sitesMax = 0;
-  const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3();
+  const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3(), _barge = new THREE.Vector3();
+  /** what the physics is kept round, this frame: you, the vehicles moving */
+  const bodies: { x: number; z: number }[] = [];
   const hoverFocus = () => {
     camera.getWorldDirection(_ahead);
     const up = Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z));
@@ -566,7 +568,7 @@ export async function startReal(s: Shared): Promise<void> {
     }
     // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes, X sets it as where you're going)
     if (mapScreen) {
-      const c = drive.debug.find(v => v.driven);
+      const c = drive.at;
       mapScreen.you = { x: c?.x ?? player.character.root.position.x, z: c?.z ?? player.character.root.position.z, heading: player.move.heading };
       if (mapScreen.dest && minimap.destination === null) mapScreen.dest = null;
       if (!hover.active && !acts?.photoOn && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
@@ -631,7 +633,7 @@ export async function startReal(s: Shared): Promise<void> {
     hud.setDevice(ctl.device, input.mouseLook, drive.driving);
     // (with the on-screen controls there it's their button, whatever was touched last)
     doorPrompt?.show(byDoor ? rooms!.prompt : null, touch && ctl.device !== "controller" ? "touch" : ctl.device);
-    const pp = player.character.root.position, car = drive.debug.find(c => c.driven);
+    const pp = player.character.root.position, car = drive.at;
     {
       camera.getWorldDirection(_dir);
       const sp = drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
@@ -645,21 +647,22 @@ export async function startReal(s: Shared): Promise<void> {
     // destination), and keeps the physics' ground under you and every moving vehicle
     // (high over the map, ahead of the camera: what it looks out over is drawn, not what's behind it)
     const focus = hold ?? (hovering ? hoverFocus() : car ?? pp);
-    const bodies: { x: number; z: number }[] = [{ x: pp.x, z: pp.z }];
-    for (const c of drive.debug) if (c.live || c.driven) bodies.push({ x: c.x, z: c.z });
+    bodies.length = 0;
+    bodies.push(pp);
+    drive.moving(bodies);
     if (hold) bodies.push(hold);
-    rw.update({ x: focus.x, z: focus.z }, camera, raw, bodies);
+    rw.update(focus, camera, raw, bodies);
     // (the drawn streets for wheels: round the player, the cars moving, and the wrecks near)
     for (const c of traffic.crashedNear) { c.read(_wreck, _turn); bodies.push({ x: _wreck.x, z: _wreck.z }); }
     skin.update(bodies, quality.mobile ? 1 : 2);
     floors?.update(bodies, 1, 1);
     // the landmarks and sites round there (the skyline from everywhere), their physics by you and the vehicles
     const ts = performance.now();
-    realSites.update({ x: focus.x, z: focus.z }, bodies, camera.position);
+    realSites.update(focus, bodies, camera.position);
     sitesMs = performance.now() - ts;
-    infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
+    infra?.update(focus, camera, bodies, renderer.domElement.height);
     bayCars.update(raw, focus.x, focus.z);
-    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.debug.filter(c => Math.abs(c.x - pp.x) < 40 && Math.abs(c.z - pp.z) < 40));
+    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
@@ -672,7 +675,7 @@ export async function startReal(s: Shared): Promise<void> {
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
     // running into people knocks them about
-    if (!player.active && !paused && !drive.driving) crowd.barge(pp, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
+    if (!player.active && !paused && !drive.driving) crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
     crowd.avoid.copy(pp);
     crowd.gravity = settings.gravity;
     const tc = performance.now();

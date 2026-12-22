@@ -197,6 +197,8 @@ const RIG_IN = 28, RIG_OUT = 45, RIG_MAX = 3;
 const WALK_UP = 9;
 /** at the door, its detailed model (its door, its cabin) not in yet: wait for it this long, s, then in without */
 const WAIT_FOR = 3;
+/** (no vehicles near) */
+const NONE: Drive["debug"] = [];
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0), M4 = new THREE.Matrix4();
 
@@ -1491,6 +1493,21 @@ export class Drive {
   /** for playtests: the vehicles, where they are and whether they're live */
   get debug(): { kind: string; x: number; y: number; z: number; yaw: number; length: number; width: number; live: boolean; solid: boolean; driven: boolean }[] {
     return this.cars.map(c => ({ kind: c.kind.name, x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), length: c.spec.length, width: c.spec.width, live: !!c.live, solid: !!c.box, driven: c === this.driven }));
+  }
+
+  /** where the vehicle you're in is (null: on foot); not to be changed */
+  get at(): Readonly<THREE.Vector3> | null { return this.driven?.pos ?? null; }
+
+  /** the vehicles that move (each's place itself, not a copy), added to `out` */
+  moving(out: { x: number; z: number }[]): void {
+    for (const c of this.cars) if (c.live || c === this.driven) out.push(c.pos);
+  }
+
+  /** the vehicles within r m of p (as `debug` has them), for the people indoors */
+  near(p: { x: number; z: number }, r: number): Drive["debug"] {
+    let any = false;
+    for (const c of this.cars) if (Math.abs(c.pos.x - p.x) < r && Math.abs(c.pos.z - p.z) < r) { any = true; break; }
+    return any ? this.debug.filter(c => Math.abs(c.x - p.x) < r && Math.abs(c.z - p.z) < r) : NONE;
   }
 
   /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say (`walk`: walking up and opening the door, as E does) */

@@ -133,6 +133,8 @@ export class RealSites {
   readonly built = new Map<string, Built>();
   /** the ferry's piers, by site id (their `top` put right when the site's built) */
   readonly piers = new Map<string, NonNullable<ReturnType<typeof pierOf>>>();
+  /** each site's footprint's middle and how far it reaches from it */
+  private readonly feet = new Map<Site, { x: number; z: number; r: number }>();
   readonly stats = { built: 0, kept: 0, triangles: 0, draws: 0, bodies: 0, boxes: 0, buildMs: 0, buildMaxMs: 0, maxWhat: "", physicsMaxMs: 0, lamps: 0, builds: 0, disposals: 0 };
   private readonly near: number;
   private readonly mid: number;
@@ -158,7 +160,11 @@ export class RealSites {
     this.budget = o.budget ?? 5;
     this.group.name = "real sites";
     o.scene.add(this.group);
-    for (const s of sites) { const p = pierOf(s); if (p) this.piers.set(s.id, p); }
+    for (const s of sites) {
+      const p = pierOf(s), [x, z] = footCentre(s);
+      if (p) this.piers.set(s.id, p);
+      this.feet.set(s, { x, z, r: footRadius(s) });
+    }
   }
 
   /** how far a site's built (from its footprint's edge), m */
@@ -174,7 +180,7 @@ export class RealSites {
     this.pending ??= this.back.shift() ?? null;
     const busy = !!this.pending && !this.advance(this.pending, this.budget), W = this.o.builder;
     for (const s of this.sites) {
-      const [cx, cz] = footCentre(s), d = Math.max(0, Math.hypot(cx - focus.x, cz - focus.z) - footRadius(s)), reach = this.reach(s), b = this.built.get(s.id);
+      const { x: cx, z: cz, r } = this.feet.get(s)!, d = Math.max(0, Math.hypot(cx - focus.x, cz - focus.z) - r), reach = this.reach(s), b = this.built.get(s.id);
       if (b) {
         if (d > reach + this.give) { this.dispose(b); continue; }
         // (set down again on the ground in full, once it's in)
@@ -192,15 +198,17 @@ export class RealSites {
     else if (want && !busy) { const p = this.start(want.s); if (p) this.advance(p, this.budget); }
     // the physics: in while a body's near, out past that with give (one change a frame)
     for (const b of this.built.values()) {
-      const [cx, cz] = footCentre(b.site), R = footRadius(b.site) + 450;
-      const d = bodies.reduce((m, p) => Math.min(m, Math.hypot(p.x - cx, p.z - cz)), Infinity) - R + 450;
+      const { x: cx, z: cz, r } = this.feet.get(b.site)!;
+      let d = Infinity;
+      for (const p of bodies) d = Math.min(d, Math.hypot(p.x - cx, p.z - cz) - r);
       if (!b.body && b.solids.length && b.fine && d < this.phys) { this.addBody(b); break; }
       if (b.body && d > this.phys + 200) { this.removeBody(b); break; }
     }
     if (eye) { _eye.copy(eye); for (const b of this.built.values()) b.kit.update(_eye); }
     let tris = 0, draws = 0, bodies2 = 0, kept = 0;
     for (const b of this.built.values()) { tris += b.triangles; draws += b.draws; if (b.body) bodies2++; if (this.keep(b.site)) kept++; }
-    Object.assign(this.stats, { built: this.built.size, kept, triangles: tris, draws, bodies: bodies2 });
+    const st = this.stats;
+    st.built = this.built.size; st.kept = kept; st.triangles = tris; st.draws = draws; st.bodies = bodies2;
   }
 
   /** where to stand coming to a site: its own spot, or beside it (the side nearest the focus's roads is the caller's to choose) */

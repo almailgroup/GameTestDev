@@ -229,6 +229,8 @@ export class RealInfra {
   enabled = true;
   private index: InfraIndex | null = null;
   private readonly have = new Set<string>();
+  /** (every one there is) */
+  private readonly all: { i: number; j: number; key: string }[] = [];
   private readonly tiles = new Map<string, TileState>();
   private readonly loading = new Set<string>();
   private readonly queue: { key: string; data: InfraTile }[] = [];
@@ -269,7 +271,7 @@ export class RealInfra {
       if (!r.ok) throw new Error(`${r.status}`);
       const idx = await r.json() as InfraIndex & { flares?: [number, number, number][]; beacons?: [number, number, number][] };
       this.index = idx;
-      for (const [i, j] of idx.tiles) this.have.add(tileKey(i, j));
+      for (const [i, j] of idx.tiles) { const key = tileKey(i, j); this.have.add(key); this.all.push({ i, j, key }); }
       this.base = base;
       this.makeLights(idx.flares ?? [], idx.beacons ?? []);
     } catch (e) {
@@ -502,18 +504,20 @@ export class RealInfra {
     if (!this.index || !this.enabled) return;
     const now = performance.now();
     // the tiles wanted: those in reach of the focus, nearest first
-    const R = this.reach, i0 = Math.floor((focus.x - R) / TILE), i1 = Math.floor((focus.x + R) / TILE), j0 = Math.floor((focus.z - R) / TILE), j1 = Math.floor((focus.z + R) / TILE);
-    const want: [number, string][] = [];
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const key = tileKey(i, j);
-      if (!this.have.has(key) || this.tiles.has(key) || this.loading.has(key) || this.queue.some(q => q.key === key)) continue;
-      const d = rectDist(focus.x, focus.z, i, j);
-      if (d < R) want.push([d, key]);
+    const R = this.reach;
+    while (this.loading.size < 4) {
+      let next: string | null = null, nd = R;
+      for (const { i, j, key } of this.all) {
+        const d = rectDist(focus.x, focus.z, i, j);
+        if (d >= nd || !this.have.has(key) || this.tiles.has(key) || this.loading.has(key) || this.queue.some(q => q.key === key)) continue;
+        nd = d;
+        next = key;
+      }
+      if (!next) break;
+      void this.fetchTile(next);
     }
-    want.sort((a, b) => a[0] - b[0]);
-    for (const [, key] of want) { if (this.loading.size >= 4) break; void this.fetchTile(key); }
     // (built two a frame at most, nearest first, and none that's gone out of reach meanwhile)
-    this.queue.sort((a, b) => rectDist(focus.x, focus.z, a.data.i, a.data.j) - rectDist(focus.x, focus.z, b.data.i, b.data.j));
+    if (this.queue.length > 1) this.queue.sort((a, b) => rectDist(focus.x, focus.z, a.data.i, a.data.j) - rectDist(focus.x, focus.z, b.data.i, b.data.j));
     for (let n = 0, t0 = performance.now(); n < 2 && this.queue.length && performance.now() - t0 < 6; n++) {
       const q = this.queue.shift()!;
       if (rectDist(focus.x, focus.z, q.data.i, q.data.j) > R + 200) continue;
@@ -623,7 +627,8 @@ export class RealInfra {
     let added = false, nb = 0, nx = 0;
     for (const t of this.tiles.values()) {
       if (!t.boxes.length || t.pending) continue;
-      const d = Math.min(...bodies.map(b => rectDist(b.x, b.z, t.i, t.j)));
+      let d = Infinity;
+      for (const b of bodies) d = Math.min(d, rectDist(b.x, b.z, t.i, t.j));
       if (!t.body && !added && d < ADD) { t.body = ph.addBoxes(t.boxes, { friction: 0.8 }); added = true; }
       else if (t.body && d > KEEP) { ph.remove(t.body as never); t.body = null; }
       if (t.body) { nb++; nx += t.boxes.length; }

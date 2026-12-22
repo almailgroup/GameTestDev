@@ -69,6 +69,8 @@ export interface RealLifeOptions {
 
 interface TileLife {
   key: string;
+  /** the frame it was last one of the near tiles */
+  seen: number;
   tile: RealTile;
   dist: number;
   traffic: boolean;
@@ -131,6 +133,9 @@ export class RealLife {
   /** the pavements by 32 m cell: each a road's segment and its pavement's band (from, to: m from the centre line) */
   private readonly pave = new Map<number, { ax: number; az: number; bx: number; bz: number; ya: number; yb: number; h0: number; h1: number; key: string }[]>();
   private maxAt = 0;
+  private frame = 0;
+  /** the near tiles with a step waiting, nearest first (this frame) */
+  private readonly order: TileLife[] = [];
   /** the focus last frame (a big jump: the traffic fills in afresh round the new place) */
   private fx = NaN;
   private fz = NaN;
@@ -162,18 +167,18 @@ export class RealLife {
   /** Bring the tiles' life in and out round `focus` (call every frame). */
   update(focus: { x: number; z: number }, dt: number): void {
     const t0 = performance.now(), end = t0 + this.budget;
-    const seen = new Set<string>();
+    const now = ++this.frame;
     for (const t of this.o.world.lifeTiles()) {
-      seen.add(t.key);
       let l = this.tiles.get(t.key);
       if (!l || l.tile !== t.tile) {
         if (l) this.drop(l);
         l = {
-          key: t.key, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
+          key: t.key, seen: now, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
           spots: null, owner: null, parked: 0, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null,
         };
         this.tiles.set(t.key, l);
       }
+      l.seen = now;
       l.dist = t.dist;
       l.ready = t.ready;
       l.laid = t.laid;
@@ -184,8 +189,8 @@ export class RealLife {
     }
     // (the tiles gone out of reach: let go of, a few a frame, before anything new is put in)
     let did = 0;
-    for (const l of [...this.tiles.values()]) {
-      if (seen.has(l.key)) continue;
+    for (const l of this.tiles.values()) {
+      if (l.seen === now) continue;
       if (did > 0 && performance.now() > end) break;
       const s = performance.now();
       this.drop(l);
@@ -197,20 +202,20 @@ export class RealLife {
     const jump = !Number.isFinite(this.fx) || Math.hypot(focus.x - this.fx, focus.z - this.fz) > 150;
     this.fx = focus.x; this.fz = focus.z;
     // the steps waiting, nearest tile first
-    const order = [...this.tiles.values()].filter(l => seen.has(l.key)).sort((a, b) => a.dist - b.dist);
+    const order = this.order;
+    order.length = 0;
+    for (const l of this.tiles.values()) if (l.seen === now && this.due(l)) order.push(l);
+    if (order.length > 1) order.sort((a, b) => a.dist - b.dist);
     let queued = 0, refill = false;
     for (const l of order) {
-      const x = l;
-      const steps: [string, () => void][] = [];
-      if (x.ready && !l.traffic && this.o.traffic) steps.push(["traffic", () => { this.addTraffic(l); if (l.dist < 450) refill = true; }]);
-      if (l.traffic && !l.lights && l.heads === 0) steps.push(["signals", () => this.addSignals(l)]);
-      if (x.ready && !l.lampsDone) steps.push(["lamps", () => this.addLamps(l)]);
-      if (x.ready && !l.walks && this.o.life) steps.push(["walks", () => this.addWalks(l)]);
-      if (x.want && !l.spots) steps.push(["spots", () => this.addSpots(l, x.want!, x.wantOwner)]);
-      for (const [what, run] of steps) {
-        if (did > 0 && performance.now() > end) { queued++; continue; }
+      for (let what = this.due(l); what; what = this.due(l)) {
+        if (did > 0 && performance.now() > end) { queued++; break; }
         const s = performance.now();
-        run();
+        if (what === "traffic") { this.addTraffic(l); if (l.dist < 450) refill = true; }
+        else if (what === "signals") this.addSignals(l);
+        else if (what === "lamps") this.addLamps(l);
+        else if (what === "walks") this.addWalks(l);
+        else this.addSpots(l, l.want!, l.wantOwner);
         this.note(`${what} ${l.key}`, s);
         did++;
       }
@@ -230,11 +235,20 @@ export class RealLife {
     let roads = 0, sig = 0, poles = 0, posts = 0, lights = 0, walks = 0, places = 0, parked = 0;
     for (const l of this.tiles.values()) {
       if (l.traffic) roads += l.tile.roads.length;
-      sig += Math.max(0, l.heads); poles += l.poles?.count ?? 0; posts += l.posts.reduce((n, m) => n + m.count, 0); lights += l.lamps;
+      sig += Math.max(0, l.heads); poles += l.poles?.count ?? 0; for (const m of l.posts) posts += m.count; lights += l.lamps;
       walks += l.walks?.length ?? 0; places += l.places.length + (l.stops?.length ?? 0); parked += l.parked;
     }
-    Object.assign(st, { roads, signals: sig, poles, posts, lights, walks, places, parked });
+    st.roads = roads; st.signals = sig; st.poles = poles; st.posts = posts; st.lights = lights; st.walks = walks; st.places = places; st.parked = parked;
     st.ms = performance.now() - t0;
+  }
+
+  /** the next step a tile's waiting for (null: none) */
+  private due(l: TileLife): "traffic" | "signals" | "lamps" | "walks" | "spots" | null {
+    if (l.ready && !l.traffic && this.o.traffic) return "traffic";
+    if (l.traffic && !l.lights && l.heads === 0) return "signals";
+    if (l.ready && !l.lampsDone) return "lamps";
+    if (l.ready && !l.walks && this.o.life) return "walks";
+    return l.want && !l.spots ? "spots" : null;
   }
 
   /** (the slowest step lately) */

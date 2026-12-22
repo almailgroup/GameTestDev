@@ -195,7 +195,7 @@ export interface RealStats {
   workerMs: number; workerMaxMs: number; taskMaxMs: number; frameMs: number; frameMaxMs: number;
   streetsMs: number; streetsMaxMs: number;
   pending: number; fetching: number; tilesData: number;
-  patches: number; memoryMB: number;
+  patches: number; readonly memoryMB: number;
   /** the buildings: tiles drawn at each level, their triangles, this thread's making them into meshes (ms), the worker's drawing (ms), jobs out, bytes held */
   blocks: [number, number, number]; blockTris: number; blocksMs: number; blocksMaxMs: number; blocksWorkerMs: number; blocksWorkerMaxMs: number; blocksPending: number; blocksMB: number;
   /** the buildings' physics: patches with their bodies in, boxes, the last and slowest add (ms) */
@@ -210,15 +210,20 @@ export interface RealStats {
 
 export class RealWorld {
   readonly group = new THREE.Group();
-  readonly stats: RealStats = {
-    near: 0, far: 0, chunks: 0, triangles: 0, workerMs: 0, workerMaxMs: 0, taskMaxMs: 0, frameMs: 0, frameMaxMs: 0, streetsMs: 0, streetsMaxMs: 0, pending: 0, fetching: 0, tilesData: 0, patches: 0, memoryMB: 0,
+  readonly stats: RealStats = ((w: RealWorld) => ({
+    near: 0, far: 0, chunks: 0, triangles: 0, workerMs: 0, workerMaxMs: 0, taskMaxMs: 0, frameMs: 0, frameMaxMs: 0, streetsMs: 0, streetsMaxMs: 0, pending: 0, fetching: 0, tilesData: 0, patches: 0,
+    // (counted up only when it's asked for)
+    get memoryMB() { return w.memory() / 1048576; },
     blocks: [0, 0, 0], blockTris: 0, blocksMs: 0, blocksMaxMs: 0, blocksWorkerMs: 0, blocksWorkerMaxMs: 0, blocksPending: 0, blocksMB: 0, blockBodies: 0, blockBoxes: 0, blockAddMs: 0, blockAddMaxMs: 0, lamps: 0, blocksCleared: 0,
     floraTiles: 0, floraPending: 0, floraMs: 0, floraMaxMs: 0,
-  };
+  }))(this);
   readonly physics: PhysicsStream;
   readonly index: RealIndex;
   readonly overview: RealOverview | null;
   private readonly slots = new Map<string, Slot>();
+  /** the same by a number: asked for by the hundred every frame (the ground's height under everything) */
+  private readonly slotsAt = new Map<number, Slot>();
+  private slotAt(i: number, j: number): Slot | undefined { return this.slotsAt.get((i + 4096) * 8192 + j + 4096); }
   /** the slots wanted, nearest first (as of the last plan) */
   private readonly order: Slot[] = [];
   private readonly data = new Map<string, RealTile | null>();
@@ -296,7 +301,7 @@ export class RealWorld {
 
   /** the finest grid there is for a tile */
   private gridOf(i: number, j: number): GroundGrid | null {
-    const s = this.slots.get(tileKey(i, j));
+    const s = this.slotAt(i, j);
     return s?.near?.grid ?? s?.fineGrid ?? s?.far?.grid ?? s?.coarseGrid ?? null;
   }
 
@@ -310,7 +315,7 @@ export class RealWorld {
   /** the top of what's underfoot at (x, z): the ground, a street (its asphalt, a kerb, a pavement), a bridge deck: the highest no higher than `fromY` (any, if not given) */
   floorAt(x: number, z: number, fromY = Infinity): number {
     const h = this.heightAt(x, z);
-    const [i, j] = tileOf(x, z), d = this.slots.get(tileKey(i, j))?.near?.decks;
+    const [i, j] = tileOf(x, z), d = this.slotAt(i, j)?.near?.decks;
     let y = h;
     if (d) for (const q of d) { const top = q.top(x, z, fromY + 0.3); if (top !== null && top > y) y = top; }
     return y;
@@ -337,22 +342,22 @@ export class RealWorld {
 
   /** how fine the ground known at (x, z) is: 2 a near tile's own, 1 a far tile's, 0 only the country's grid */
   groundDetail(x: number, z: number): 0 | 1 | 2 {
-    const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
+    const [i, j] = tileOf(x, z), s = this.slotAt(i, j);
     return s?.near?.grid || s?.fineGrid ? 2 : s?.far?.grid || s?.coarseGrid ? 1 : 0;
   }
 
   /** what the near tiles give the physics */
   private readonly fine: FineSource = {
-    fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
-    decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
-    streets: (i, j) => this.slots.get(tileKey(i, j))?.near?.squares ?? null,
-    solids: (i, j) => this.physicsSolids(this.slots.get(tileKey(i, j))),
-    opened: (i, j) => this.slots.get(tileKey(i, j))?.openedIds ?? null,
+    fine: (i, j) => this.slotAt(i, j)?.near?.grid ?? null,
+    decks: (i, j) => this.slotAt(i, j)?.near?.deckTris ?? null,
+    streets: (i, j) => this.slotAt(i, j)?.near?.squares ?? null,
+    solids: (i, j) => this.physicsSolids(this.slotAt(i, j)),
+    opened: (i, j) => this.slotAt(i, j)?.openedIds ?? null,
   };
 
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
   isLoaded(x: number, z: number): boolean {
-    const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
+    const [i, j] = tileOf(x, z), s = this.slotAt(i, j);
     if (!s?.near?.ready || !this.physics.solid(x, z) || !this.physics.hasStreets(x, z, this.fine)) return false;
     // (and its buildings drawn, and those on the patch in the physics: no walking through a wall at the start)
     if (!this.blocks || s.noBlocks || !this.o.source.buildings?.has(s.key)) return true;
@@ -372,7 +377,7 @@ export class RealWorld {
 
   /** a tile's buildings as drawn (null: none, or not yet) */
   blocksOf(i: number, j: number): { lod: 0 | 1 | 2; triangles: number; group: THREE.Group } | null {
-    const b = this.slots.get(tileKey(i, j))?.blocks;
+    const b = this.slotAt(i, j)?.blocks;
     return b ? { lod: b.lod, triangles: b.build.triangles, group: b.build.group } : null;
   }
 
@@ -392,7 +397,7 @@ export class RealWorld {
 
   /** a near tile's streets as they're drawn (null: not built) */
   streetsOf(i: number, j: number): { group: THREE.Group } | null {
-    return this.slots.get(tileKey(i, j))?.near?.streets ?? null;
+    return this.slotAt(i, j)?.near?.streets ?? null;
   }
 
   /**
@@ -422,7 +427,7 @@ export class RealWorld {
 
   /** a tile's buildings' physics, patch by patch (null: none, or not drawn) */
   solidsOf(i: number, j: number): PatchSolids | null {
-    return this.slots.get(tileKey(i, j))?.solids ?? null;
+    return this.slotAt(i, j)?.solids ?? null;
   }
 
   // ---- opened buildings (interiors/) --------------------------------------------------------------------
@@ -434,7 +439,7 @@ export class RealWorld {
 
   /** have an opened building's shell and storeys built (null: its tile's gone, or it can't be) */
   async buildOpen(i: number, j: number, index: number, o: { shell: boolean; storeys: number[]; lite: boolean; focus: number }): Promise<OpenResult | null> {
-    const s = this.slots.get(tileKey(i, j)), B = this.blocks;
+    const s = this.slotAt(i, j), B = this.blocks;
     if (!s?.near || !B?.open) return null;
     const job = { i, j, index, ...o, drawn: o.shell ? this.drawnJob(s) : null }, r = await B.open(job);
     if (!r?.lost) return r;
@@ -452,7 +457,7 @@ export class RealWorld {
    * once) or shut again. `row`: which of `homeTiles`' homes. False if its tile isn't drawn in full any more.
    */
   setOpen(i: number, j: number, row: number, on: boolean): boolean {
-    const s = this.slots.get(tileKey(i, j)), H = s?.homes?.homes;
+    const s = this.slotAt(i, j), H = s?.homes?.homes;
     if (!s || !H || s.blocks?.lod !== 0) return false;
     const at = row * HOME.SIZE, id = H[at + HOME.index]! + 1;
     if (on === s.opened.has(row)) return true;
@@ -508,7 +513,7 @@ export class RealWorld {
 
   /** What's mostly built round (x, z): homes, works, or neither (null); undefined: not known yet. */
   usedFor(x: number, z: number): "homes" | "works" | null | undefined {
-    const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
+    const [i, j] = tileOf(x, z), s = this.slotAt(i, j);
     if (!s || (s.uses === undefined && !s.noBlocks && this.blocks)) return undefined;
     const u = s.uses ? useAt(s.uses, i, j, x, z) : USE.other;
     return u === USE.homes ? "homes" : u === USE.works ? "works" : null;
@@ -573,7 +578,8 @@ export class RealWorld {
     this.part("physics", tp);
     // 5. what's shown: a near tile once it's all there, its far self until then
     let near = 0, far = 0, chunks = 0, tris = 0, blockTris = 0;
-    const bl: [number, number, number] = [0, 0, 0];
+    const bl = this.stats.blocks;
+    bl[0] = bl[1] = bl[2] = 0;
     for (const s of this.slots.values()) {
       const showNear = !!s.near?.ready && (s.level === 0 || !s.far || !this.whole(s, s.far));
       // (a tile's buildings once its ground shows)
@@ -601,21 +607,20 @@ export class RealWorld {
     const ms = performance.now() - t0, st = this.stats;
     st.near = near; st.far = far; st.chunks = chunks; st.triangles = tris; st.frameMs = ms;
     if (ms > st.frameMaxMs || t0 - this.frameMaxAt > 3000) { st.frameMaxMs = ms; this.frameMaxAt = t0; }
-    st.pending = [...this.slots.values()].filter(s => s.pendingFine || s.pendingCoarse).length;
     st.fetching = this.fetching.size;
     st.tilesData = this.data.size;
     st.patches = this.physics.stats.patches;
-    st.memoryMB = this.memory() / 1048576;
-    st.blocks = bl; st.blockTris = blockTris;
-    let jobs = 0, bytes = 0, lamps = 0;
+    st.blockTris = blockTris;
+    let pending = 0, jobs = 0, bytes = 0, lamps = 0, ft = 0, fj = 0;
     for (const s of this.slots.values()) {
+      if (s.pendingFine || s.pendingCoarse) pending++;
       if (s.blocksJob !== null || s.solidsJob) jobs++;
       if (s.blocks) { bytes += s.blocks.bytes; if (s.blocks.lod === 0) lamps += s.blocks.lamps; }
-      for (const p of s.solids ?? []) if (p) bytes += p.boxes.byteLength + p.tris.byteLength;
+      if (s.solids) for (const p of s.solids) if (p) bytes += p.boxes.byteLength + p.tris.byteLength;
+      if (s.flora) ft++;
+      if (s.floraJob) fj++;
     }
-    st.blocksPending = jobs; st.blocksMB = bytes / 1048576; st.lamps = lamps;
-    let ft = 0, fj = 0;
-    for (const s of this.slots.values()) { if (s.flora) ft++; if (s.floraJob) fj++; }
+    st.pending = pending; st.blocksPending = jobs; st.blocksMB = bytes / 1048576; st.lamps = lamps;
     st.floraTiles = ft; st.floraPending = fj;
     const ps = this.physics.stats;
     st.blockBodies = ps.blocks; st.blockBoxes = ps.boxes; st.blockAddMs = ps.blockMs; st.blockAddMaxMs = ps.maxBlockMs;
@@ -657,6 +662,7 @@ export class RealWorld {
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
+        this.slotsAt.set((s.i + 4096) * 8192 + s.j + 4096, s);
         this.fetchCover(w.i, w.j);
       }
       s.level = w.level;
@@ -991,6 +997,7 @@ export class RealWorld {
     if (c) { c.material.dispose(); c.texture.dispose(); }
     this.covers.delete(s.key);
     this.slots.delete(s.key);
+    this.slotsAt.delete((s.i + 4096) * 8192 + s.j + 4096);
   }
 
   // ---- the buildings -----------------------------------------------------------------------------
