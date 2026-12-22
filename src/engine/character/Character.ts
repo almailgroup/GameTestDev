@@ -9,6 +9,7 @@ import { Cloak } from "./people/cloak";
 import { figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
+import { quicken } from "./bones";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
 const LEG = ["calf_l", "calf_r", "foot_l", "foot_r"];
@@ -20,8 +21,12 @@ const LAMBDA = Math.LN2 / 0.07;
 const LEG_SHARE = 0.47;
 /** the kit's people: how far off each level of detail is used, m (on a screen seen at about 50°) */
 const LEVELS = [9, 26, Infinity];
-/** the net a robe hangs on, points round and down: the player's, and everyone else's; and how far off it still moves, m */
-const NET_FINE = [32, 19] as const, NET_PLAIN = [28, 16] as const, HANGS_TO = 18;
+/**
+ * The net a robe hangs on, points round and down: the player's; everyone else's, half as many; and a
+ * kameez's, short as it is (its squares as big, but as many round, or its front gathers up). And how far
+ * off a robe still moves, m.
+ */
+const NET_FINE = [32, 19] as const, NET_PLAIN = [20, 12] as const, NET_SHORT = [28, 9] as const, HANGS_TO = 18;
 /** everyone whose robe hangs now: how far off they are, and when they were last drawn, ms */
 const HUNG_NOW = new Set<{ far: number; drawn: number }>();
 /** building a person's mesh takes a few milliseconds: no more than one this often, ms */
@@ -180,7 +185,7 @@ export class Character {
       // (the far one never hangs)
       const net = level < kit.levels - 1;
       if (net && me.cloak === undefined) {
-        const [cols, rows] = this.finest === 0 ? NET_FINE : NET_PLAIN, drape = drapeOf(kit, f, cols, rows);
+        const [cols, rows] = this.finest === 0 ? NET_FINE : f.parts.some(n => n.startsWith("kameez")) ? NET_SHORT : NET_PLAIN, drape = drapeOf(kit, f, cols, rows);
         me.cloak = drape && new Cloak(drape, this.finest !== 0);
       }
       // (the player's robe always hangs, clear of whole legs)
@@ -258,6 +263,7 @@ export class Character {
         this.rest.set(o.name, o.position.clone());
       }
     });
+    quicken(this.model);
     this.body.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.animBones = [...this.bones.values()];
