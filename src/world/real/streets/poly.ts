@@ -178,16 +178,16 @@ export function intersect(p: Poly, q: Poly, tag: number = Tag.C): Poly | null {
   return cur;
 }
 
-/** p − q (q convex), as convex pieces; the new edges are tagged C */
-export function subtract(p: Poly, q: Poly): Poly[] {
+/** p − q (q convex), as convex pieces; the new edges are tagged `tag` */
+export function subtract(p: Poly, q: Poly, tag: number = Tag.C): Poly[] {
   const out: Poly[] = [];
   let cur: Poly | null = p;
   const e = lines(q), n = e.length / 3;
   for (let i = 0; i < n && cur; i++) {
     const a = e[i * 3]!, b = e[i * 3 + 1]!, c = e[i * 3 + 2]!;
-    const outside = clipHalf(cur, -a, -b, -c, Tag.C);
+    const outside = clipHalf(cur, -a, -b, -c, tag);
     if (outside) out.push(outside);
-    cur = clipHalf(cur, a, b, c, Tag.C);
+    cur = clipHalf(cur, a, b, c, tag);
   }
   return out;
 }

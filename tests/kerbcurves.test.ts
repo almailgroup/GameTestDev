@@ -184,6 +184,24 @@ describe.skipIf(!HAVE)("real tiles' kerbs", () => {
     expect(side.set.frags.some(f => side.items[f.item]!.raised && inside(f.p, 623, 936))).toBe(false);
   });
 
+  it("the paving behind a kerb stays behind its face (a narrow median's comes from its other side)", () => {
+    let spots = 0;
+    const out: string[] = [], buf: number[] = [];
+    for (const [k, { now }] of tiles) {
+      const { chains, side } = parts(k, now), set = side.set;
+      for (const c of chains as Chain[]) if (c.kind === "kerb") for (let i = 0; i + 1 < c.pts.length; i++) {
+        const a = c.pts[i]!, b = c.pts[i + 1]!, l = dist(a, b);
+        if (l < 0.5) continue;
+        spots++;
+        // (three centimetres back from the middle of its face)
+        const x = (a[0] + b[0]) / 2 + (b[1] - a[1]) / l * 0.03, z = (a[1] + b[1]) / 2 - (b[0] - a[0]) / l * 0.03, y = (a[2] + b[2]) / 2;
+        if (set.near({ x0: x, x1: x, z0: z, z1: z }, buf).some(j => { const f = set.frags[j]!; return side.items[f.item]!.raised && f.y0 > y - 0.3 && f.y1 < y + 0.6 && inside(f.p, x, z); })) out.push(`${k} ${x.toFixed(1)},${z.toFixed(1)}`);
+      }
+    }
+    expect(spots).toBeGreaterThan(10_000);
+    expect(out.length / spots, out.slice(0, 20).join(" | ")).toBeLessThan(0.001);
+  });
+
   it("a kerb that simply stops comes down to the road, and what's stood on is the kerb that's drawn", () => {
     const { now } = tiles.get("9_4")!, b = buildStreets(now, env, 0), decks = new Decks(new Float32Array(b.laidTris));
     let mesh: THREE.Mesh | null = null;

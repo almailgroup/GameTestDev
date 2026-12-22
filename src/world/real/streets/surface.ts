@@ -39,7 +39,7 @@ export interface Item {
   colour: string;
 }
 
-export interface Frag { p: Poly; item: number; box: Box; y0: number; y1: number; whole: boolean }
+export interface Frag { p: Poly; item: number; box: Box; y0: number; y1: number; whole: boolean; /** what's cut against it is tagged so (C if nothing's said) */ cut?: number }
 
 export class FragSet {
   readonly frags: Frag[] = [];
@@ -195,7 +195,7 @@ export function resolve(items: Item[], set: FragSet, against: FragSet[], tol: nu
         const next: Poly[] = pieces.slice(0, hit);
         for (let k = hit; k < pieces.length; k++) {
           const p = pieces[k]!;
-          if (k === hit || overlaps(p, g.p)) { const r = subtract(p, g.p); for (const q of r) next.push(q); } else next.push(p);
+          if (k === hit || overlaps(p, g.p)) { const r = subtract(p, g.p, g.cut); for (const q of r) next.push(q); } else next.push(p);
         }
         pieces = next;
         if (!pieces.length) break;

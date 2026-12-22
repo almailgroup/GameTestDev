@@ -11,7 +11,7 @@ import { TILE } from "../geo";
 import { type Fine, len2, mitres, roundOff, thinned, type V } from "./curves";
 import type { Junction, Layout, Rd } from "./layout";
 import { Seg } from "./layout";
-import { area, type Box, boxOf, inside, type Poly, poly, S, segmentInside, Tag, yRange } from "./poly";
+import { area, type Box, boxOf, inside, lines, type Poly, poly, S, segmentInside, Tag, yRange } from "./poly";
 import { C, H, hash, KERB_W } from "./style";
 import { clipTile, type FragSet, type Item, resolve, type Surface } from "./surface";
 
@@ -246,10 +246,29 @@ function lay(surf: Surface, fills: { p: Poly; rd: Rd | null }[]): void {
   surf.byItem.push(...by.map(l => l.map(i => i + from)));
 }
 
+/** whether a kerb runs along a piece of asphalt's own edges */
+function kerbed(): (it: Item) => boolean {
+  const is = new Map<Item, boolean>();
+  return it => { let k = is.get(it); if (k === undefined) is.set(it, k = srcOf(it).kind === "kerb"); return k; };
+}
+
+/** how far back from a kerb's face the paving behind it stays, m (it goes under the kerb's top, a little higher) */
+const BACK = 0.08;
+/** the asphalt as what's beside it is cut to it: with a kerb along it, so much wider, and the cut's side never seen */
+function widened(surf: Surface, has: (it: Item) => boolean): FragSet {
+  const frags = surf.set.frags.map(f => {
+    const t = f.p.t;
+    if (!has(surf.items[f.item]!) || !t.some(k => k === Tag.L || k === Tag.R || k === Tag.K)) return f;
+    const e = lines(f.p).slice();
+    for (let i = 0; i < t.length; i++) if (t[i] === Tag.L || t[i] === Tag.R || t[i] === Tag.K) e[i * 3 + 2]! += BACK;
+    return { ...f, p: { v: f.p.v, t, e }, cut: Tag.X };
+  });
+  return Object.create(surf.set, { frags: { value: frags } }) as FragSet;
+}
+
 /** whether a piece of what's beside the asphalt is all under its kerb: never seen, it needn't be there */
-function underKerb(surf: Surface): (p: Poly, box: Box) => boolean {
-  const M = KERB_W - 0.03, buf: number[] = [], kerbed = new Map<Item, boolean>();
-  const has = (it: Item) => { let k = kerbed.get(it); if (k === undefined) kerbed.set(it, k = srcOf(it).kind === "kerb"); return k; };
+function underKerb(surf: Surface, has: (it: Item) => boolean): (p: Poly, box: Box) => boolean {
+  const M = KERB_W - 0.03, buf: number[] = [];
   return (p, box) => {
     const w = box.x1 - box.x0, d = box.z1 - box.z0, v = p.v;
     if (area(p) > M * (w + d)) return false;
@@ -344,7 +363,7 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
     if (p) items.push({ poly: p, prio: 2, rd: null, junction: null, seg: Seg.Ground, w: 0, colour: grass ? C.grass : C.sand, raised: true });
   }
   const set = new (surf.set.constructor as new () => FragSet)();
-  const byItem = resolve(items, set, [surf.set], 1.5, underKerb(surf));
+  const has = kerbed(), byItem = resolve(items, set, [lod ? surf.set : widened(surf, has)], 1.5, underKerb(surf, has));
   return { items, set, byItem };
 }
 
