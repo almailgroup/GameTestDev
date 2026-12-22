@@ -219,6 +219,13 @@ describe("the map's icons and names", () => {
         expect(hits.length, what).toBeGreaterThan(8);
         for (const h of hits) expect(h.box.x1, `${what}: ${h.p.en}`).toBeLessThanOrEqual(1020);
       }
+      // the sea's name slides west out from under it, where there's water for it
+      const letters = (cv: SvgCanvas) => (cv.ops as Op[]).filter(o => o.kind === "text" && o.text!.length === 1 && o.x0 > 100);
+      const under = letters(kit.view(0, -200, 150));
+      expect(under.length).toBe(22);
+      for (const o of under) expect(o.x1, `the sea's ${o.text}`).toBeLessThanOrEqual(1020);
+      // (no water to slide to, with the shore that near the list: it stays where it belongs)
+      expect(letters(kit.view(-14000, 20000, 220)).some(o => o.x1 > 1020)).toBe(true);
       // folded away: the map's free again under where it was
       side.classList.add("folded");
       side.rect = { left: 1020, top: 12, width: 248, height: 56 };

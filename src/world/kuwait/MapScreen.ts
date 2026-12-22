@@ -678,6 +678,20 @@ export class MapScreen {
     return { right: 0, bottom: 0, box };
   }
 
+  /**
+   * Where the sea's name is written, across: where it belongs (`sx`), or slid west out from under
+   * the list (`edge`: the list's left side) when it would run under it and there's water further
+   * west for the whole of it.
+   */
+  private seaX(sx: number, sy: number, edge: number): number {
+    const half = 132;
+    if (sx + half <= edge || sx - half >= edge) return sx;
+    const to = edge - half;
+    // (its west end sits a little lower: the name climbs eastwards)
+    for (const [x, y] of [[to - half, sy + 26], [to - half * 0.5, sy + 12], [to, sy]] as const) if (this.landAt(...this.toWorld(x, y))) return sx;
+    return to;
+  }
+
   draw(): void {
     const cv = this.canvas, dpr = devicePixelRatio;
     const W = cv.clientWidth, H = cv.clientHeight;
@@ -699,12 +713,14 @@ export class MapScreen {
     if (this.legend.style.bottom !== tab) this.legend.style.bottom = tab;
     // (nothing's written under the list, nor on a touch screen under the row of buttons along the top)
     const taken: LabelBox[] = clear.box ? [clear.box] : [];
-    if (this.el.closest?.(".touch-ui")) taken.push({ x0: W * 0.26, y0: 0, x1: W, y1: 50 });
+    const touch = !!this.el.closest?.(".touch-ui"), upright = touch && W < 640;
+    // (held upright those buttons fill the width, in two rows)
+    if (touch) taken.push({ x0: upright ? 0 : W * 0.26, y0: 0, x1: W, y1: upright ? 78 : 50 });
     // country and sea names
     for (const l of i.labels) {
       const [sx, sy] = this.toScreen(l.x, l.z);
       if (sx < -400 || sx > W + 400 || sy < -200 || sy > H + 200) continue;
-      if (isSea(l.name)) taken.push(...seaName(g, l.name, sx, sy));
+      if (isSea(l.name)) taken.push(...seaName(g, l.name, this.seaX(sx, sy, W - clear.right - 12), sy));
       else taken.push(countryName(g, l.name, sx, sy, l.name === "KUWAIT"));
     }
     // you, and where you're going: kept clear of the names
@@ -713,7 +729,8 @@ export class MapScreen {
     const dest = this.dest ? this.toScreen(this.dest.x, this.dest.z) : null;
     if (dest) taken.push({ x0: dest[0] - 11, y0: dest[1] - 30, x1: dest[0] + 11, y1: dest[1] + 4 });
     // (and the compass, the scale bar, the legend's tab and the credit, in the corners)
-    taken.push({ x0: 8, y0: 8, x1: 66, y1: 66 }, { x0: 8, y0: foot - 100, x1: 110, y1: foot - 56 }, { x0: 8, y0: foot - 56, x1: 250, y1: foot });
+    const north = upright ? 112 : 37;
+    taken.push({ x0: 8, y0: north - 29, x1: 66, y1: north + 29 }, { x0: 8, y0: foot - 100, x1: 110, y1: foot - 56 }, { x0: 8, y0: foot - 56, x1: 250, y1: foot });
     const cx = W - clear.right - 10;
     if (this.opts.credit) taken.push({ x0: cx - 190, y0: foot - 26, x1: cx, y1: foot });
     this.drawLabels(g, W, H, taken);
@@ -721,7 +738,7 @@ export class MapScreen {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (dest) destPin(g, dest[0], dest[1]);
     youArrow(g, yx, yy, Math.PI - this.you.heading);
-    compass(g, 37, 37);
+    compass(g, 37, north);
     // scale bar: a round length, at least 60 pixels long
     const metres = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000].find(m => m / this.scale >= 60) ?? 25000, bar = metres / this.scale;
     const say = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
