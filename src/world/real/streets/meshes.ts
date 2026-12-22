@@ -93,6 +93,8 @@ export class FlatBuilder {
 
 /** a kerb's edge to the road is rounded, as a cast one's is: its radius, m; and what an unpainted kerb's corners have for their stripe (other things: -1) */
 export const KERB_ROUND = 0.05, PLAIN = -2;
+/** how far a kerb's face goes down past the road's top, m: two roads that meet aren't always quite level */
+export const KERB_FOOT = 0.15;
 
 /** solid things: quads and triangles with their own (flat) normals, strips with shared (round) ones, colours, and kerb paint (stripe ≥ 0: a metre yellow, a metre black) */
 export class SolidBuilder {
@@ -222,7 +224,7 @@ export function materials(): { flat: THREE.Material; solid: THREE.Material } {
           float y = max(dot(normal, up), 0.0);
           vec3 side = normal - up * y;
           float x = max(length(side), 1e-4), w = min(x, y) / (x + y), f = w / (0.7071 - 0.4142 * w);
-          float turned = 0.7854 * clamp(1.0 - (1.0 - f) * (y > x ? ${((KERB_W - 0.0146) / KERB_ROUND).toFixed(2)} : ${((H.kerb + 0.03 - 0.0146) / KERB_ROUND).toFixed(2)}), 0.0, 1.0);
+          float turned = 0.7854 * clamp(1.0 - (1.0 - f) * (y > x ? ${((KERB_W - 0.0146) / KERB_ROUND).toFixed(2)} : ${((H.kerb + KERB_FOOT - 0.0146) / KERB_ROUND).toFixed(2)}), 0.0, 1.0);
           float a = y > x ? 1.5708 - turned : turned;
           normal = normalize(side / x * cos(a) + up * sin(a));
         }`)

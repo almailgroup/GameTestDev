@@ -25,8 +25,43 @@ const HOLE = 1.6;
 /** what an edge of a piece is: inside the junction, an open side, or across an arm where its ribbon starts */
 const IN = Tag.X, SIDE = Tag.K, ACROSS = Tag.O;
 
-/** the junction's surface in triangles (their edges tagged K along its kerbs), or null if its outline can't be made out */
+/** the junction's surface in convex pieces (their edges tagged K along its kerbs), or null if its outline can't be made out */
 export function junctionShape(j: Junction, all: Stations[], fine: Fine): Poly[] | null {
+  const loops = traced(j, all);
+  if (!loops) return null;
+  // (the outermost, and what's open inside it)
+  const outer: { v: V[]; a: number }[] = [], holes: V[][] = [];
+  for (const v of loops) {
+    let a = 0, l = 0;
+    for (let i = 0, k = v.length - 1; i < v.length; k = i++) { a += (v[k]!.x * v[i]!.z - v[i]!.x * v[k]!.z) / 2; l += len2(v[i]!.x - v[k]!.x, v[i]!.z - v[k]!.z); }
+    if (a > 0.3 && a * 4 / l > 0.3) outer.push({ v, a });
+    // (across its middle, about: a long thin one by its width; and the ground four roads leave at the middle of their crossing is driven over, turning left)
+    else if (a < 0 && -a * 4 / (l || 1) > HOLE && corners(v) !== 4) holes.push(v);
+  }
+  if (!outer.length) return null;
+  // (service roads have no kerbs to see it by)
+  const few = j.arms.every(a => a.rd.r.cls === "service") ? 1 : fine;
+  const tidy = (v: V[], most: number) => { const c = roundOff(v, few, (a, b) => Math.min(most, a?.st.radius ?? 5, b?.st.radius ?? 5)); return simple(c) ? c : simple(v) ? v : null; };
+  const out: Poly[] = [], inner = holes.map(v => tidy(v, ISLAND)).filter((v): v is V[] => !!v);
+  if (inner.length < holes.length) return null;
+  for (const { v: raw } of outer) {
+    const v = tidy(raw, Infinity);
+    if (!v) return null;
+    const mine = inner.filter(h => within(v, h[0]!.x, h[0]!.z));
+    for (const h of mine) for (const p of h) if (!within(v, p.x, p.z)) return null;
+    fill(v, mine, out);
+  }
+  return out;
+}
+
+/** how many corners an outline has (35° or more) */
+const corners = (v: V[]): number => v.reduce((n, b, i) => {
+  const a = v[(i + v.length - 1) % v.length]!, c = v[(i + 1) % v.length]!;
+  return n + (Math.abs(Math.atan2(cross(a, b, c), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z))) > 0.6 ? 1 : 0);
+}, 0);
+
+/** the outlines of what a junction's roads cover between them, as they come (null if they don't close) */
+function traced(j: Junction, all: Stations[]): V[][] | null {
   const parts: { p: Poly; rd: Rd; box: Box }[] = [];
   const add = (p: Poly | null, rd: Rd) => { if (p) for (const q of convexParts(p)) parts.push({ p: q, rd, box: boxOf(q) }); };
   // the arms' stubs and the inner pieces, quad by quad
@@ -49,31 +84,7 @@ export function junctionShape(j: Junction, all: Stations[], fine: Fine): Poly[] 
   for (const rd of j.inner) ribbon(rd, 0, rd.L, SIDE, SIDE);
   // round each node, where two roads next to each other turn away from one another: the outside of a bend, filled round to its width
   for (const w of wedges(j, all)) add(w.p, w.rd);
-  const loops = outlines(parts);
-  if (!loops) return null;
-  // (the outermost, and what's open inside it)
-  const outer: { v: V[]; a: number }[] = [], holes: V[][] = [];
-  for (const v of loops) {
-    let a = 0, l = 0;
-    for (let i = 0, k = v.length - 1; i < v.length; k = i++) { a += (v[k]!.x * v[i]!.z - v[i]!.x * v[k]!.z) / 2; l += len2(v[i]!.x - v[k]!.x, v[i]!.z - v[k]!.z); }
-    if (a > 0.3 && a * 4 / l > 0.3) outer.push({ v, a });
-    // (across its middle, about: a long thin one by its width)
-    else if (a < 0 && -a * 4 / (l || 1) > HOLE) holes.push(v);
-  }
-  if (!outer.length) return null;
-  // (service roads have no kerbs to see it by)
-  const few = j.arms.every(a => a.rd.r.cls === "service") ? 1 : fine;
-  const tidy = (v: V[], most: number) => { const c = roundOff(v, few, (a, b) => Math.min(most, a?.st.radius ?? 5, b?.st.radius ?? 5)); return simple(c) ? c : simple(v) ? v : null; };
-  const out: Poly[] = [], inner = holes.map(v => tidy(v, ISLAND)).filter((v): v is V[] => !!v);
-  if (inner.length < holes.length) return null;
-  for (const { v: raw } of outer) {
-    const v = tidy(raw, Infinity);
-    if (!v) return null;
-    const mine = inner.filter(h => within(v, h[0]!.x, h[0]!.z));
-    for (const h of mine) for (const p of h) if (!within(v, p.x, p.z)) return null;
-    fill(v, mine, out);
-  }
-  return out;
+  return outlines(parts);
 }
 
 /** an arm or an inner piece's end at a node: the way it goes out, and its two edges there (seen going out) */
@@ -104,10 +115,9 @@ function wedges(j: Junction, all: Stations[]): { p: Poly | null; rd: Rd }[] {
       while (span < 0) span += Math.PI * 2;
       if (span < 0.02 || span > Math.PI) continue;
       const k = Math.max(1, Math.ceil(span / STEP)), P = (q: number) => { const f = q / k, r = r0 + (r1 - r0) * f; return q === 0 ? A.l : q === k ? B.r : [g.x + Math.cos(a0 + span * f) * r, g.z + Math.sin(a0 + span * f) * r, g.y]; };
-      for (let q = 0; q < k; q++) {
-        const p0 = P(q), p1 = P(q + 1);
-        out.push({ p: poly([[g.x, g.z, g.y, g.y, 0, 0], [p0[0]!, p0[1]!, p0[2]!, p0[2]!, 0, 0], [p1[0]!, p1[1]!, p1[2]!, p1[2]!, 0, 0]], [IN, SIDE, IN]), rd: A.rd });
-      }
+      const c = [[g.x, g.z, g.y, g.y, 0, 0]], tags: number[] = [IN];
+      for (let q = 0; q <= k; q++) { const [x, z, y] = P(q) as [number, number, number]; c.push([x, z, y, y, 0, 0]); tags.push(q < k ? SIDE : IN); }
+      out.push({ p: poly(c, tags), rd: A.rd });
     }
   }
   return out;
@@ -144,7 +154,7 @@ function outlines(parts: { p: Poly; rd: Rd; box: Box }[]): V[][] | null {
   };
   /** (an edge is looked at a little way outside it) */
   const OUT = 0.003;
-  const raw: { ax: number; az: number; ay: number; bx: number; bz: number; by: number; own: number; across: boolean }[] = [];
+  const raw: { ax: number; az: number; ay: number; bx: number; bz: number; by: number; x0: number; x1: number; z0: number; z1: number; own: number; across: boolean }[] = [];
   parts.forEach(({ p }, own) => {
     const v = p.v, n = v.length / S;
     for (let k = 0; k < n; k++) {
@@ -153,25 +163,25 @@ function outlines(parts: { p: Poly; rd: Rd; box: Box }[]): V[][] | null {
       const m = (k + 1) % n, ax = v[k * S]!, az = v[k * S + 1]!, bx = v[m * S]!, bz = v[m * S + 1]!;
       const l = len2(bx - ax, bz - az), ox = (bz - az) / l * OUT, oz = -(bx - ax) / l * OUT;
       if (l < 1e-6 || covered(own, ax + ox, az + oz, bx + ox, bz + oz)) continue;
-      raw.push({ ax, az, ay: v[k * S + 2]!, bx, bz, by: v[m * S + 2]!, own, across: tag === ACROSS });
+      raw.push({ ax, az, ay: v[k * S + 2]!, bx, bz, by: v[m * S + 2]!, x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz), own, across: tag === ACROSS });
     }
   });
   // (each cut where any other meets it: then every stretch is covered all along or not at all, its middle says which)
   const E: Edge[] = [];
   for (const e of raw) {
     const dx = e.bx - e.ax, dz = e.bz - e.az, l = len2(dx, dz), at: number[] = [0, 1];
-    const x0 = Math.min(e.ax, e.bx) - SNAP, x1 = Math.max(e.ax, e.bx) + SNAP, z0 = Math.min(e.az, e.bz) - SNAP, z1 = Math.max(e.az, e.bz) + SNAP;
+    // (its own ends are there already)
+    const cut = (t: number) => { if (t * l > SNAP && (1 - t) * l > SNAP) { let k = at.length; at.push(1); while (at[k - 1]! > t) { at[k] = at[k - 1]!; k--; } at[k] = t; } };
+    const x0 = e.x0 - SNAP, x1 = e.x1 + SNAP, z0 = e.z0 - SNAP, z1 = e.z1 + SNAP;
     for (const f of raw) {
-      if (f === e || (f.ax < x0 && f.bx < x0) || (f.ax > x1 && f.bx > x1) || (f.az < z0 && f.bz < z0) || (f.az > z1 && f.bz > z1)) continue;
+      if (f.x1 < x0 || f.x0 > x1 || f.z1 < z0 || f.z0 > z1 || f === e) continue;
       const da = (dx * (f.az - e.az) - dz * (f.ax - e.ax)) / l, db = (dx * (f.bz - e.az) - dz * (f.bx - e.ax)) / l;
-      if (Math.abs(da) < SNAP) at.push(((f.ax - e.ax) * dx + (f.az - e.az) * dz) / (l * l));
-      if (Math.abs(db) < SNAP) at.push(((f.bx - e.ax) * dx + (f.bz - e.az) * dz) / (l * l));
-      if (da * db < 0) { const g = da / (da - db); at.push(((f.ax + (f.bx - f.ax) * g - e.ax) * dx + (f.az + (f.bz - f.az) * g - e.az) * dz) / (l * l)); }
+      if (Math.abs(da) < SNAP) cut(((f.ax - e.ax) * dx + (f.az - e.az) * dz) / (l * l));
+      if (Math.abs(db) < SNAP) cut(((f.bx - e.ax) * dx + (f.bz - e.az) * dz) / (l * l));
+      if (da * db < 0) { const g = da / (da - db); cut(((f.ax + (f.bx - f.ax) * g - e.ax) * dx + (f.az + (f.bz - f.az) * g - e.az) * dz) / (l * l)); }
     }
-    at.sort((p, q) => p - q);
     let from = -1, fx = 0, fz = 0;
     for (const t of at) {
-      if (t < 0 || t > 1) continue;
       const x = e.ax + dx * t, z = e.az + dz * t, to = point(x, z, e.ay + (e.by - e.ay) * t);
       if (to === from) continue;
       if (from >= 0) { const mx = (fx + x) / 2 + dz / l * OUT, mz = (fz + z) / 2 - dx / l * OUT; if (!covered(e.own, mx, mz, mx, mz)) E.push({ a: from, b: to, across: e.across, rd: parts[e.own]!.rd }); }
@@ -248,17 +258,34 @@ function within(v: V[], x: number, z: number): boolean {
   return c;
 }
 
-/** an outline (and the holes in it) cut into triangles */
+/** an outline (and the holes in it) cut into convex pieces: triangles, those joined that make a convex piece together (fewer to lay, and to cut against each other) */
 function fill(v: V[], holes: V[][], out: Poly[]): void {
-  const vec = (q: V[]) => q.map(p => new THREE.Vector2(p.x, p.z)), pts = [v, ...holes].flat();
+  const vec = (q: V[]) => q.map(p => new THREE.Vector2(p.x, p.z)), pts = [v, ...holes].flat(), N = pts.length;
   // (each point's next, and what the edge to it is)
   const next: number[] = [];
   let at = 0;
   for (const q of [v, ...holes]) { q.forEach((_, i) => next.push(at + (i + 1) % q.length)); at += q.length; }
-  const tag = (a: number, b: number) => next[a] === b ? (pts[a]!.across ? Tag.X : Tag.K) : next[b] === a ? (pts[b]!.across ? Tag.X : Tag.K) : Tag.X;
+  const pieces: (number[] | null)[] = [], own = new Map<number, number>();
   for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(vec(v), holes.map(vec)) as [number, number, number][]) {
-    const corner = (q: number) => { const p = pts[q]!; return [p.x, p.z, p.y + H.road, p.y + H.road, 0, 0]; };
-    const p = poly([corner(a), corner(b), corner(c)], [tag(a, b), tag(b, c), tag(c, a)]);
+    const t = cross(pts[a]!, pts[b]!, pts[c]!) < 0 ? [a, c, b] : [a, b, c];
+    t.forEach((p, i) => own.set(p * N + t[(i + 1) % 3]!, pieces.length));
+    pieces.push(t);
+  }
+  for (const [k, i0] of own) {
+    // (over each line between two triangles: joined, if both its ends stay corners that turn left)
+    const a = Math.floor(k / N), b = k % N, q0 = own.get(b * N + a);
+    if (a > b || q0 === undefined || q0 === i0) continue;
+    const P = pieces[i0]!, Q = pieces[q0]!, i = P.indexOf(a), j = Q.indexOf(b), n = P.length, m = Q.length;
+    if (cross(pts[P[(i + n - 1) % n]!]!, pts[a]!, pts[Q[(j + 2) % m]!]!) < 1e-4 || cross(pts[Q[(j + m - 1) % m]!]!, pts[b]!, pts[P[(i + 2) % n]!]!) < 1e-4) continue;
+    const all: number[] = [];
+    for (let q = 1; q <= n; q++) all.push(P[(i + q) % n]!);
+    for (let q = 2; q < m; q++) all.push(Q[(j + q) % m]!);
+    pieces[i0] = all; pieces[q0] = null;
+    Q.forEach((p, q) => own.set(p * N + Q[(q + 1) % m]!, i0));
+  }
+  for (const t of pieces) {
+    if (!t) continue;
+    const p = poly(t.map(q => { const p = pts[q]!; return [p.x, p.z, p.y + H.road, p.y + H.road, 0, 0]; }), t.map((a, i) => next[a] === t[(i + 1) % t.length] && !pts[a]!.across ? Tag.K : Tag.X));
     if (p) out.push(p);
   }
 }

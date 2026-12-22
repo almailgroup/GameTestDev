@@ -44,9 +44,10 @@ function edgeDist(ring: P2[], x: number, z: number): number {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [ax, az] = ring[j]!, [bx, bz] = ring[i]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
     const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-    d = Math.min(d, Math.hypot(x - ax - dx * u, z - az - dz * u));
+    const ox = x - ax - dx * u, oz = z - az - dz * u;
+    d = Math.min(d, ox * ox + oz * oz);
   }
-  return d;
+  return Math.sqrt(d);
 }
 
 /**

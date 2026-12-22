@@ -515,6 +515,17 @@ function junction(nodes: (TileNode | null)[], arms: Arm[], inner: Rd[], at0: P2)
       }
     });
   }
+  // (a road inside the junction that meets an arm at its node: the arm begins past that road's edge, and the corner's curve)
+  for (const rd of inner) for (const end of [0, 1] as const) {
+    const o = end ? rd.pts[rd.pts.length - 1]! : rd.pts[0]!, d = out(rd, end);
+    arms.forEach((A, i) => {
+      if (Math.hypot(A.ox - o[0], A.oz - o[1]) > 0.05) return;
+      const c = A.d[0] * d[0] + A.d[1] * d[1], s = Math.sqrt(Math.max(0, 1 - c * c));
+      if (s < 0.4) return;
+      const R = Math.min(A.rd.st.fast || rd.st.fast ? 2 : 3, A.rd.st.radius, rd.st.radius);
+      need[i] = Math.max(need[i]!, Math.min(cap[i]!, 0.6 * A.rd.L, (rd.h + A.h * c) / s + R * (1 + c) / s));
+    });
+  }
   for (let i = 0; i < n; i++) {
     const A = arms[i]!;
     // (at least a little, so the junction's own surface is there to hold the corners)

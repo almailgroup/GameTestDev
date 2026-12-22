@@ -5,6 +5,8 @@ import { CUT_IN, roundBends, STRAY } from "../src/world/real/bends";
 import { Decks } from "../src/world/real/decks";
 import { TILE } from "../src/world/real/geo";
 import { buildStreets, streetParts, type StreetEnv } from "../src/world/real/streets";
+import { KERB_FOOT } from "../src/world/real/streets/meshes";
+import { inside, sampleAt } from "../src/world/real/streets/poly";
 import type { Chain } from "../src/world/real/streets/sides";
 import { STREET_HEIGHTS } from "../src/world/real/streets";
 import { decodeTile, mappedTile, TerrainGrid } from "../src/world/real/tiles";
@@ -151,6 +153,35 @@ describe.skipIf(!HAVE)("real tiles' kerbs", () => {
       }
     }
     expect(nodes).toBeGreaterThan(10);
+  });
+
+  it("a kerb's foot reaches the asphalt beside it, and the middle of a crossing is open to drive over", () => {
+    let spots = 0, over = 0;
+    const seen: string[] = [], buf: number[] = [];
+    for (const [k, { now }] of tiles) {
+      const { chains, surf } = parts(k, now), set = surf.set;
+      for (const c of chains as Chain[]) if (c.kind === "kerb") for (let i = 0; i + 1 < c.pts.length; i++) {
+        const a = c.pts[i]!, b = c.pts[i + 1]!, l = dist(a, b);
+        if (l < 0.2) continue;
+        // (either side of its middle: whichever side the road is)
+        for (const s of [0.06, -0.06]) {
+          const x = (a[0] + b[0]) / 2 + (b[1] - a[1]) / l * s, z = (a[1] + b[1]) / 2 - (b[0] - a[0]) / l * s;
+          let under = Infinity;
+          for (const j of set.near({ x0: x, x1: x, z0: z, z1: z }, buf)) { const g = set.frags[j]!.p; if (inside(g, x, z)) { const d = (a[2] + b[2]) / 2 + 0.05 - sampleAt(g, x, z, 2); if (Math.abs(d) < Math.abs(under)) under = d; } }
+          if (under > 0.6) continue;
+          spots++;
+          if (under > KERB_FOOT) { over++; seen.push(`${k} ${x.toFixed(1)},${z.toFixed(1)}: ${under.toFixed(2)}`); }
+        }
+      }
+    }
+    expect(spots).toBeGreaterThan(10_000);
+    expect(over / spots, seen.join(" | ")).toBeLessThan(0.0002);
+    // (two dual carriageways crossing: the square between their four lines)
+    const raw = bytes("2_-2");
+    if (!raw) return;
+    const { surf, side } = streetParts(decodeTile(raw), env, 0);
+    expect(surf.set.frags.some(f => inside(f.p, 623, 936))).toBe(true);
+    expect(side.set.frags.some(f => side.items[f.item]!.raised && inside(f.p, 623, 936))).toBe(false);
   });
 
   it("a kerb that simply stops comes down to the road, and what's stood on is the kerb that's drawn", () => {

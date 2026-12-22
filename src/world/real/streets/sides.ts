@@ -267,8 +267,9 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
   const band = (c: Chain, o0: number, o1: number, top0: number, top1: number, colour: string, raised: boolean, prio: number, tags: [number, number, number, number]) => {
     const n = c.pts.length, m = c.closed ? n : n - 1;
     const off = (o: number) => c.pts.map((p, k) => [p[0] + c.nrm[k]![0] * o, p[1] + c.nrm[k]![1] * o]);
-    const I = off(o0), O = off(o1), up = (top: number, k: number) => 0.02 + (top - 0.02) * c.lift[k]!;
-    // (round the inside of a tight bend the far edge would fold back on itself: draw it in to a point)
+    const I = off(o0), O = off(o1), y = c.pts.map(p => p[2]), up = (top: number, k: number) => 0.02 + (top - 0.02) * c.lift[k]!;
+    // (round the inside of a tight bend the far edge would fold back on itself: draw it in to a point, at one height)
+    let drawn = false;
     for (let pass = 0; pass < 6; pass++) {
       let bad = false;
       for (let k = 0; k < m; k++) {
@@ -276,18 +277,26 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
         const dx = b[0] - a[0], dz = b[1] - a[1];
         if ((ob[0] - oa[0]) * dx + (ob[1] - oa[1]) * dz >= 0.05 * (dx * dx + dz * dz)) continue;
         const mx = (oa[0] + ob[0]) / 2, mz = (oa[1] + ob[1]) / 2;
-        oa[0] = ob[0] = mx; oa[1] = ob[1] = mz;
-        bad = true;
+        oa[0] = ob[0] = mx; oa[1] = ob[1] = mz; y[k] = y[j] = (y[k]! + y[j]!) / 2;
+        bad = drawn = true;
       }
       if (!bad) break;
+    }
+    // (those all but in one place by now: in one)
+    if (drawn) for (let k = 0, j = 1; k < n; k = j++) {
+      while (j < n && len2(O[j]![0]! - O[j - 1]![0]!, O[j]![1]! - O[j - 1]![1]!) < 0.15) j++;
+      if (j - k < 2) continue;
+      let x = 0, z = 0, h = 0;
+      for (let q = k; q < j; q++) { x += O[q]![0]!; z += O[q]![1]!; h += y[q]!; }
+      for (let q = k; q < j; q++) { O[q]![0] = x / (j - k); O[q]![1] = z / (j - k); y[q] = h / (j - k); }
     }
     for (let k = 0; k < m; k++) {
       const j = (k + 1) % n, a = c.pts[k]!, b = c.pts[j]!;
       const p = clipTile(poly([
         [I[k]![0], I[k]![1], a[2] + up(top0, k), a[2] - 0.05, 0, 0],
         [I[j]![0], I[j]![1], b[2] + up(top0, j), b[2] - 0.05, 0, 0],
-        [O[j]![0], O[j]![1], b[2] + up(top1, j), b[2] - 0.05, 0, 0],
-        [O[k]![0], O[k]![1], a[2] + up(top1, k), a[2] - 0.05, 0, 0],
+        [O[j]![0], O[j]![1], y[j]! + up(top1, j), y[j]! - 0.05, 0, 0],
+        [O[k]![0], O[k]![1], y[k]! + up(top1, k), y[k]! - 0.05, 0, 0],
       ], tags));
       if (p) items.push({ poly: p, prio, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour, raised });
     }

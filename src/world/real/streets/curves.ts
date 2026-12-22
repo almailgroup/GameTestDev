@@ -15,7 +15,7 @@ const SHARP = 11.5 * Math.PI / 180;
 /** how many points curves get: near, far off, near on a phone */
 export type Fine = 0 | 1 | 2;
 /** by that: the most a curve turns at one of its points (a small one, a kerb's nose, half as much again), and how far it may be from the true one, m */
-const STEP = [14 * Math.PI / 180, 24 * Math.PI / 180, 20 * Math.PI / 180] as const, SMALL = 1.5, SAG = [0.035, 0.15, 0.08] as const;
+const STEP = [12 * Math.PI / 180, 24 * Math.PI / 180, 20 * Math.PI / 180] as const, SMALL = 1.5, SAG = [0.03, 0.15, 0.08] as const;
 
 /** points on top of each other, or in the way of a straight line, taken out */
 export function clean(v: V[]): V[] {

@@ -13,7 +13,7 @@ import { inside, S, sampleAt, segmentInside, Tag } from "./poly";
 import type { Chain } from "./sides";
 import { C, H, KERB_W } from "./style";
 import type { FragSet, Item, Surface } from "./surface";
-import { KERB_ROUND, PLAIN, type SolidBuilder } from "./meshes";
+import { KERB_FOOT, KERB_ROUND, PLAIN, type SolidBuilder } from "./meshes";
 
 export interface Solids {
   /** concrete: decks, piers, walls, barriers (casts shadows) */
@@ -55,12 +55,11 @@ export function laid(surf: Surface, set: FragSet, items: (Item & { raised: boole
  * A kerb from the road up its face and back over its top: how far back each line of it is, how high (of
  * its height over the road, and less), and which way it faces there (to the road, up). Its edge is
  * rounded, as a cast one's is (KERB_ROUND): the line between face and top lies on that curve, and the
- * light turns over it (meshes.ts), so two strips look round.
+ * light turns over it (meshes.ts), so two strips look round. Where it stops it comes down to FOOT, just
+ * into the road.
  */
 type Line = readonly [back: number, up: number, less: number, out: number, y: number];
-const EDGE = KERB_ROUND * (1 - Math.SQRT1_2), SHAPE: readonly Line[] = [[0, 0, 0, 1, 0], [EDGE, 1, EDGE, Math.SQRT1_2, Math.SQRT1_2], [KERB_W, 1, 0, 0, 1]];
-/** a kerb's foot, a little into the road */
-const FOOT = -0.03;
+const EDGE = KERB_ROUND * (1 - Math.SQRT1_2), FOOT = -0.03, SHAPE: readonly Line[] = [[0, 0, KERB_FOOT + FOOT, 1, 0], [EDGE, 1, EDGE, Math.SQRT1_2, Math.SQRT1_2], [KERB_W, 1, 0, 0, 1]];
 
 export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
   if (lod) return;
@@ -77,26 +76,23 @@ export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
       return [p[0] + q[0] * back, p[2] + H.road + FOOT + (up * (H.kerb - FOOT) - less) * f, p[1] + q[1] * back];
     };
     // a cross-section at each point, its corners shared by the stretches either side: the light runs smoothly along the bend (but not round a sharp corner) and over the edge
-    const row = (k: number, nx: number, nz: number): number => {
-      let first = -1;
-      for (const s of SHAPE) { const [x, y, z] = at(k, s), i = o.small.corner(x, y, z, -nx * s[3], s[4], -nz * s[3], colour, c.paintedKerb ? run * metre : PLAIN); if (first < 0) first = i; }
-      return first;
+    const row = (p: V3[], nx: number, nz: number): number => {
+      let last = 0;
+      for (let q = 0; q < 3; q++) { const [x, y, z] = p[q]!, s = SHAPE[q]!; last = o.small.corner(x, y, z, -nx * s[3], s[4], -nz * s[3], colour, c.paintedKerb ? run * metre : PLAIN); }
+      return last - 2;
     };
-    let was = -1, u = c.closed ? seg(n - 1) : seg(0);
+    let was = -1, before: V3[] = [], u = c.closed ? seg(n - 1) : seg(0);
     for (let k = 0; k <= m; k++) {
       const i = k % n, v = k < m || c.closed ? seg(k % m) : u, sharp = u[0] * v[0] + u[1] * v[1] < 0.85;
-      const x = u[0] + v[0], z = u[1] + v[1], l = Math.hypot(x, z) || 1;
-      let r = sharp ? row(i, u[0], u[1]) : row(i, x / l, z / l);
-      if (was >= 0) {
-        for (let q = 0; q < 2; q++) {
-          const a = SHAPE[q]!, b = SHAPE[q + 1]!;
-          o.small.face(was + q, r + q, r + q + 1, was + q + 1);
-          physQuad(o.laid, at(k - 1, a), at(i, a), at(i, b), at(k - 1, b));
-        }
+      const x = u[0] + v[0], z = u[1] + v[1], l = Math.hypot(x, z) || 1, p = SHAPE.map(s => at(i, s));
+      let r = sharp ? row(p, u[0], u[1]) : row(p, x / l, z / l);
+      if (was >= 0) for (let q = 0; q < 2; q++) {
+        o.small.face(was + q, r + q, r + q + 1, was + q + 1);
+        physQuad(o.laid, before[q]!, p[q]!, p[q + 1]!, before[q + 1]!);
       }
       if (k === m) break;
-      if (sharp) r = row(i, v[0], v[1]);
-      was = r; u = v; run += v[2];
+      if (sharp) r = row(p, v[0], v[1]);
+      was = r; before = p; u = v; run += v[2];
     }
   }
 }
