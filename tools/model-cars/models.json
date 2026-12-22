@@ -1,6 +1,94 @@
 {
   "about": "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.",
   "models": {
+    "captiva": {
+      "title": "2024 Chevrolet Captiva Premier XL",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/e951a6fb3c8640cf9090cb7974d080ad",
+      "uid": "e951a6fb3c8640cf9090cb7974d080ad",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 1.5,
+        "shape": {
+          "length": 4.655,
+          "width": 2.137,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.78, 0.93, 0.98, 0.98, 0.99, 1, 1, 1, 0.99, 0.95, 0.87, 0.79, 0.69, 0.67, 0.65, 0.62]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "Captiva",
+      "known": true,
+      "triangles": {
+        "near.body": 198381,
+        "near.door": 15992,
+        "near.steer": 4999,
+        "near.wheel": 8989,
+        "lod.body": 29959,
+        "mid.body": 10000,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129728,
+        "near.door": 11959,
+        "near.steer": 4999,
+        "near.wheel": 7987
+      },
+      "bytes": {
+        "near": 2905688,
+        "phone": 1654276,
+        "lods": 434204
+      },
+      "sourceTriangles": 603333,
+      "meta": {
+        "uid": "e951a6fb3c8640cf9090cb7974d080ad",
+        "name": "2024 Chevrolet Captiva Premier XL",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://i.ytimg.com/vi/CRIUtW0uXRo/maxresdefault.jpg)\n\nA mediados de 2024 se estrenó su más reciente actualización, ahora renombrada como Captiva XL. Es una evolución que, contando con tres filas de asientos, busca atraer a familias numerosas con un muy",
+        "tags": [
+          "chevrolet",
+          "xl",
+          "premier",
+          "configurator",
+          "2024",
+          "captiva",
+          "captiva-premier",
+          "chevrolet-captiva",
+          "premier-xl",
+          "chevrolet-captiva-premier",
+          "chevrolet-captiva-xl",
+          "captiva-xl"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Chevrolet 3d model",
+        "Credits: https://vk.com/album-84830094_265110560"
+      ]
+    },
     "lc250": {
       "title": "2025 Toyota Land Cruiser 250",
       "author": "Ddiaz Design",

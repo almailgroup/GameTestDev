@@ -2,6 +2,55 @@
   "about": "The game's vehicles (catalog.ts), by tools/build-model-cars.mjs; the rest of each: tools/model-cars/models.json.",
   "models": [
     {
+      "id": "captiva",
+      "file": "captiva.glb",
+      "phone": "captiva.phone.glb",
+      "lods": "captiva.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 1.2,
+      "recolour": true,
+      "label": "seven-seat crossover",
+      "specs": {
+        "kw": 110,
+        "nm": 255,
+        "kg": 1590,
+        "wheelbase": 2.75,
+        "gears": [2.65, 1.85, 1.38, 1.07, 0.85, 0.69, 0.57, 0.48],
+        "reverse": 2.6,
+        "final": 5.4,
+        "to100": 10.5,
+        "top": 180,
+        "drive": "fwd",
+        "engine": "turbo",
+        "redline": 6000,
+        "springs": "saloon",
+        "handling": {"front":0.58,"cg":0.67,"circle":11.4,"turns":2.9,"tyre":"highway","tyreR":0.347,"pad":0.78,"stop":42.5,"under":3.3,"spare":0.13,"cd":0.36,"area":2.6,"split":1,"centre":"open","springs":{"front":[1.24,0.085,0.08,40],"rear":[1.4,0.09,0.09,38],"roll":5.1,"damp":0.95,"anti":1},"shift":0.12,"stall":1.5,"lag":0.28,"slip":0.8,"esc":6,"nm":0.85}
+      },
+      "size": {
+        "length": 4.655,
+        "width": 2.137,
+        "height": 1.751
+      },
+      "wheelbase": 2.748,
+      "wheel": {
+        "radius": 0.354,
+        "width": 0.222
+      },
+      "wheels": [
+        [0.764, 1.356],
+        [-0.764, 1.356],
+        [0.764, -1.392],
+        [-0.764, -1.392]
+      ],
+      "steer": {
+        "at": [0.354, 1.116, 0.554],
+        "own": true
+      },
+      "door": true,
+      "v": "40f17a d6d702 f7b103"
+    },
+    {
       "id": "lc250",
       "file": "lc250.glb",
       "phone": "lc250.phone.glb",
