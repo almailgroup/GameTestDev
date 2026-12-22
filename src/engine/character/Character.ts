@@ -4,6 +4,9 @@ import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
+import { buildFigure } from "./people/build";
+import { figureOf, paintOf, wearOf } from "./people/look";
+import { PersonMaterial, shadowOf } from "./people/material";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
@@ -14,6 +17,10 @@ const SHOULDER = ["upperarm_l", "upperarm_r"];
 const LAMBDA = Math.LN2 / 0.07;
 /** about how much of a person's height is leg */
 const LEG_SHARE = 0.47;
+/** the kit's people: how far off each level of detail is used, m (on a screen seen at about 50°) */
+const LEVELS = [9, 26, Infinity];
+/** building a person's mesh takes a few milliseconds: no more than one this often, ms */
+const BUILD_EVERY = 12;
 
 /**
  * One person: the shared body, made into someone by their BodyParams (height, build, proportions,
@@ -44,7 +51,20 @@ export class Character {
   private armK = 1;
   private shoulderK = 1;
   private material: (THREE.MeshStandardMaterial & { setLook(look: Look): void }) | null = null;
-  /** which body is built: "female", "male" or "mannequin" */
+  /** wearing the people kit: their paint, and their mesh at each level of detail made so far */
+  private person: { paint: PersonMaterial; key: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number } | null = null;
+  /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
+  finest: number | null = null;
+  /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
+  whenKitCame: (() => void) | null = null;
+  private readonly kitCame = () => {
+    if (this.whenKitCame) { this.whenKitCame(); return; }
+    this.apply(this.params);
+    // (in the pose they were in, not the arms-out one the body is made in)
+    this.update(0);
+  };
+  private static builtAt = 0;
+  /** which body is built: "female", "male" or "mannequin", or the kit's "m" or "f" */
   private sexBuilt: string | null = null;
   private speeds = new Map<string, number>();
   private phases = new Map<string, number>();
@@ -80,8 +100,10 @@ export class Character {
   /** Become this person (rebuilding the body only when switching between female and male). */
   apply(params: BodyParams): void {
     this.params = structuredClone(params);
-    const kind = params.mannequin && this.assets.mannequin ? "mannequin" : params.sex;
+    const kind = params.mannequin && this.assets.mannequin ? "mannequin" : this.assets.people ? (params.sex === "female" ? "f" : "m") : params.sex;
     if (this.sexBuilt !== kind) this.build(kind);
+    // (the kit isn't here yet: dressed as soon as it is)
+    if (!this.assets.people && kind !== "mannequin") this.assets.waiting?.add(this.kitCame);
     const p = this.params;
     // build
     const w = shapeWeights(p.weight, p.muscle);
@@ -105,15 +127,68 @@ export class Character {
     this.mass = massOf(p);
     this.speeds.clear();
     this.paces.clear();
-    this.material!.setLook(p.look);
+    if (this.person) this.dress();
+    else this.material!.setLook(p.look);
   }
 
-  private bodyOf(kind: string) {
+  /** Other clothes and another face, on the same body (its height, build and walk stay). */
+  wear(look: Look): void {
+    this.params.look = structuredClone(look);
+    if (this.person) {
+      this.dress();
+      // (they're put on out of sight, mostly: a finer mesh is made once someone sees them near)
+      this.person.want = this.person.level;
+    } else this.material?.setLook(look);
+  }
+
+  /** the kit's person: the colours now, the mesh again if the body or what they wear has changed */
+  private dress(): void {
+    const me = this.person!, kit = this.assets.people!.kit, p = this.params, wear = wearOf(p);
+    const f = figureOf(p, wear), key = JSON.stringify(f);
+    me.paint.dress(paintOf(p.look, wear), f.sex, f.face, f.parts.some(n => n.startsWith("hair_")));
+    if (key === me.key) return;
+    me.key = key;
+    for (const g of me.shapes) g?.dispose();
+    // the far one at once (it's quick to make); nearer ones as they're needed
+    me.shapes = Array.from({ length: kit.levels }, () => null);
+    me.level = kit.levels - 1;
+    me.want = Math.min(me.want, me.level);
+    this.showLevel(me.level);
+  }
+
+  private showLevel(level: number): void {
+    const me = this.person!;
+    me.shapes[level] ??= buildFigure(this.assets.people!.kit, figureOf(this.params, wearOf(this.params)), level);
+    me.level = level;
+    this.meshes[0]!.geometry = me.shapes[level]!;
+  }
+
+  /** the level of detail they're seen at (one step at a time, and one person at a time) */
+  private keepLevel(): void {
+    const me = this.person;
+    if (!me || me.want === me.level) return;
+    if (!me.shapes[me.want]) {
+      const now = performance.now();
+      if (now - Character.builtAt < BUILD_EVERY) return;
+      Character.builtAt = now;
+    }
+    this.showLevel(me.want);
+  }
+
+  /** Have this level of detail now, whatever the distance (0 the finest: a photograph, a line-up). */
+  showDetail(level: number): void {
+    const me = this.person;
+    if (me) this.showLevel(me.want = Math.min(level, me.shapes.length - 1));
+  }
+
+  private bodyOf(kind: string): { scene: THREE.Object3D; height: number } {
+    if (kind === "m" || kind === "f") return this.assets.people![kind];
     return kind === "mannequin" && this.assets.mannequin ? this.assets.mannequin : this.assets.bodies[kind === "female" ? "female" : "male"];
   }
 
   /** the mannequin wears its own texture; everyone else the clothes shader */
-  private materialFor(body: ReturnType<Character["bodyOf"]>) {
+  private materialFor(kind: string) {
+    const body = kind === "mannequin" && this.assets.mannequin ? this.assets.mannequin : this.assets.bodies[kind === "female" ? "female" : "male"];
     if (!body.material) return outfitMaterial(body.marks);
     const m = body.material.clone() as THREE.MeshStandardMaterial & { setLook(look: Look): void };
     // Unreal's normal maps have green pointing down
@@ -126,7 +201,7 @@ export class Character {
     if (this.model) {
       this.body.remove(this.model);
       this.mixer.stopAllAction();
-      this.material?.dispose();
+      this.undress();
       // (each skeleton keeps its bones in a texture of its own on the graphics card)
       for (const m of this.meshes) m.skeleton.dispose();
     }
@@ -135,11 +210,16 @@ export class Character {
     this.meshes = [];
     this.bones.clear();
     this.rest.clear();
-    this.material = this.materialFor(body);
+    const kit = sex === "m" || sex === "f" ? this.assets.people!.kit : null;
+    if (kit) {
+      this.material = null;
+      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1 };
+    } else this.material = this.materialFor(sex);
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
       if (m.isSkinnedMesh) {
-        m.material = this.material!;
+        m.material = this.person ? this.person.paint : this.material!;
+        if (this.person) { m.onBeforeRender = this.seenBy; m.customDepthMaterial = shadowOf(kit!); }
         m.castShadow = true;
         m.receiveShadow = true;
         // skinned bodies move far from where their bounds were measured
@@ -169,6 +249,27 @@ export class Character {
     this.current = null;
     this.currentName = "";
     if (name) this.play(name, 0);
+  }
+
+  /** drawn for a camera: which level of detail that's worth, from next frame */
+  private readonly seenBy = (_r: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera): void => {
+    const me = this.person, cam = camera as THREE.PerspectiveCamera;
+    if (!me || !cam.isPerspectiveCamera) return;
+    const e = this.root.matrixWorld.elements, c = cam.matrixWorld.elements;
+    const d = Math.hypot(e[12]! - c[12]!, e[13]! + 1 - c[13]!, e[14]! - c[14]!) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / 0.466;
+    // (the phones' file starts at the middle one)
+    const skip = LEVELS.length - me.shapes.length;
+    let want = 0;
+    // a level lets go a little later than it takes hold, so nobody flickers between two
+    while (want < me.shapes.length - 1 && d > LEVELS[want + skip]! * (me.level <= want ? 1.12 : 1)) want++;
+    me.want = Math.max(want, Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1));
+  };
+
+  private undress(): void {
+    this.material?.dispose();
+    this.person?.paint.dispose();
+    for (const g of this.person?.shapes ?? []) g?.dispose();
+    this.person = null;
   }
 
   /** Put the proportion bones back at their lengths (animations may have moved them). */
@@ -478,6 +579,9 @@ export class Character {
       partSegment(s, n => this.bones.get(n)!, H, a, b);
       seg.set(s.name, { a, b });
     }
+    // (someone in clothes: the body under them; a sleeve, a shawl or a robe's skirt is no thicker a limb)
+    const mesh = this.meshes[0], worn = mesh?.geometry, bare = this.person ? buildFigure(this.assets.people!.kit, { ...figureOf(this.params, wearOf(this.params)), parts: [] }, Math.max(0, this.assets.people!.kit.levels - 2)) : null;
+    if (bare) mesh!.geometry = bare;
     const dists = new Map<string, number[]>();
     const v = new THREE.Vector3(), line = new THREE.Line3(), near = new THREE.Vector3();
     for (const m of this.meshes) {
@@ -496,6 +600,7 @@ export class Character {
         list.push(near.distanceTo(v));
       }
     }
+    if (bare) { mesh!.geometry = worn!; bare.dispose(); }
     const out = new Map<string, number>();
     // the trunk is flatter than round (a lower share: it may press in a little at the sides); the
     // head, hands and feet are what show going through a floor (nearly all of them)
@@ -619,6 +724,7 @@ export class Character {
   }
 
   update(dt: number): void {
+    if (this.person) this.keepLevel();
     // the transition's blend comes off first: the mixer only writes values that changed
     // (and anything else drawn over the pose since: start from what the mixer last wrote)
     const pelvis = this.bones.get("pelvis");
@@ -693,6 +799,13 @@ export class Character {
       }
       if (pelvis) { this.prevP.copy(this.shownP); this.shownP.copy(pelvis.position); }
       this.shownDt = dt;
+    } else if (this.shownDt === 0) {
+      // (a body just made: standing still in the pose it's put in, not on its way there with its arms out)
+      for (let i = 0; i < this.animBones.length; i++) {
+        this.shownQ[i]!.copy(this.animBones[i]!.quaternion);
+        this.prevQ[i]!.copy(this.shownQ[i]!);
+      }
+      if (pelvis) { this.shownP.copy(pelvis.position); this.prevP.copy(this.shownP); }
     }
   }
 
@@ -763,7 +876,8 @@ export class Character {
 
   dispose(): void {
     this.mixer.stopAllAction();
-    this.material?.dispose();
+    this.assets.waiting?.delete(this.kitCame);
+    this.undress();
     for (const m of this.meshes) m.skeleton.dispose();
     this.root.removeFromParent();
   }

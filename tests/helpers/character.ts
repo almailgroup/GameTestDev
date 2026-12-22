@@ -41,7 +41,7 @@ async function assets(all: boolean): Promise<CharacterAssets> {
   const clips = new Map<string, THREE.AnimationClip>();
   const packs = all ? ["idle", "walk-neutral", "run-neutral", "sprint", "crouch", "interactions"] : ["idle", "interactions"];
   for (const pack of packs) for (const c of await readUnrealPack(bufOf(readFileSync(`${DIR}/ue/${pack}.bin`)))) if (all || c.name === STAND_CLIP || c.name === SEAT_CLIP) clips.set(c.name, c);
-  return { bodies: { female: body, male: body }, mannequin: body, clips, more: Promise.resolve() };
+  return { bodies: { female: body, male: body }, mannequin: body, clips, more: Promise.resolve(), people: null, waiting: new Set() };
 }
 
 /** the player as the game makes them */

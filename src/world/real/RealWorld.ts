@@ -33,6 +33,7 @@ import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } fr
 import { ShoreAtlas } from "./shoreAtlas";
 import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
 import { finishBlocks, keepOneCopy, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
+import { USE, useAt } from "./blocks/landUse";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult, type OpenResult } from "./blocksBuilder";
 import { HOME } from "./blocks/draw";
 import { setPhone } from "./blocks/material";
@@ -150,6 +151,8 @@ interface Slot {
   openedIds: Set<number>;
   /** its buildings' outlines (the mini map) */
   outlines: Float32Array | null;
+  /** what its ground's used for (blocks/landUse.ts); undefined: its buildings aren't in yet to tell */
+  uses: Uint8Array | null | undefined;
   /** its trees and small things (planted once its fine ground's in; kept while it's within the impostors' reach), the job out, their trunks' physics */
   flora: FloraPlan | null;
   floraJob: boolean;
@@ -465,6 +468,14 @@ export class RealWorld {
     }
   }
 
+  /** What's mostly built round (x, z): homes, works, or neither (null); undefined: not known yet. */
+  usedFor(x: number, z: number): "homes" | "works" | null | undefined {
+    const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
+    if (!s || (s.uses === undefined && !s.noBlocks && this.blocks)) return undefined;
+    const u = s.uses ? useAt(s.uses, i, j, x, z) : USE.other;
+    return u === USE.homes ? "homes" : u === USE.works ? "works" : null;
+  }
+
   /** every near tile's roads (for the mini map, the spawn) */
   *nearTiles(): Generator<RealTile> {
     for (const s of this.slots.values()) if (s.near) { const t = this.data.get(s.key); if (t) yield t; }
@@ -598,7 +609,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null,
+          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -937,6 +948,7 @@ export class RealWorld {
       if (r.cleared && !this.clearedTiles.has(s.key)) { this.clearedTiles.set(s.key, r.cleared); this.stats.blocksCleared += r.cleared; }
       if (r.solids && !s.solids && s.level === 0) s.solids = r.solids;
       if (r.outlines && !s.outlines) s.outlines = r.outlines;
+      if (s.uses === undefined) s.uses = r.uses ?? null;
       if (!solidsOnly) s.blocksIn = r;
     }, e => {
       if (this.slots.get(s.key) !== s || this.disposed) return;

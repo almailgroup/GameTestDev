@@ -6,6 +6,7 @@
  */
 import { decodeBuildings, type BuildingTile } from "./blocks/decode";
 import { drawArrays, planTile, roadFinder, type BlockArrays } from "./blocks/draw";
+import { landUse } from "./blocks/landUse";
 import type { Plan } from "./blocks/plan";
 import { buildShell, buildStorey, type BuiltShell, type BuiltStorey } from "./interiors/build";
 import { gridHeight, type GroundGrid } from "./ground";
@@ -62,6 +63,8 @@ export interface BlocksResult {
   cleared?: number;
   /** (a `furnish` job, lod 0) the rooftop tanks, AC units and dishes: kind (0, 1, 2), x, y, z (world), yaw each */
   roof?: Float32Array | null;
+  /** what the ground's used for, square by square (blocks/landUse.ts) */
+  uses?: Uint8Array | null;
 }
 
 /**
@@ -197,7 +200,7 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
     }
   }
   const solids = job.lod === 0 ? patchSolids(job.i, job.j, a.boxes, a.tris, a.boxOf, a.triOf) : null;
-  return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0, cleared, roof };
+  return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0, cleared, roof, uses: landUse(bt) };
 }
 
 /** the plans of the buildings opened lately */

@@ -1,0 +1,481 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { describe, expect, it } from "vitest";
+import { atMouth, buildFigure, FLAG, mouthOf } from "../src/engine/character/people/build";
+import { letGo, PeopleKit } from "../src/engine/character/people/kit";
+import { DRESSES, figureOf, FOLK, MIX, mixAt, modest, paintOf, personFor, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
+import { standKit } from "../src/engine/character/people/stand";
+import { PersonMaterial, shadowOf, SLOTS } from "../src/engine/character/people/material";
+import { isDress, PLAYER_WEARS, playerBody, playerWears } from "../src/engine/character/people/player";
+import type { CharacterAssets } from "../src/engine/character/assets";
+import { Character } from "../src/engine/character/Character";
+import { PART_SHAPES } from "../src/engine/ragdoll/Ragdoll";
+import { fromSeed, type BodyParams } from "../src/engine/character/params";
+import { readUnrealPack } from "../src/engine/character/unrealPack";
+import { driverOf } from "../src/playground/drive/TrafficCabs";
+import { decodeBuildings } from "../src/world/real/blocks/decode";
+import { landUse, USE, useAt } from "../src/world/real/blocks/landUse";
+import { TILE, toWorld } from "../src/world/real/geo";
+import { peopleAt } from "../src/world/real/streetPeople";
+
+const dir = "public/assets/characters/", people = `${dir}people/`;
+const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
+await MeshoptDecoder.ready;
+const kit = PeopleKit.read(buf(`${people}people.bin`), null);
+const lite = PeopleKit.read(buf(`${people}people-lite.bin`), null);
+const PLACES = Object.keys(MIX) as Place[];
+const NAMES = Object.keys(DRESSES) as DressName[];
+
+describe("who people are", () => {
+  it("the same seed at the same place is always the same person", () => {
+    for (let s = 0; s < 200; s++) {
+      const w = { place: PLACES[s % PLACES.length]!, winter: s % 2 === 0 };
+      expect(personFor(s, w)).toEqual(personFor(s, w));
+    }
+    const all = new Set(Array.from({ length: 400 }, (_, s) => JSON.stringify(personFor(s).look.wear)));
+    expect(all.size).toBeGreaterThan(395);
+  });
+
+  it("the clothes at each kind of place come out as its mix says", () => {
+    const N = 6000;
+    for (const place of PLACES) {
+      const mix = mixAt({ place }), sum = mix.reduce((a, [w]) => a + w, 0);
+      const seen = new Map<string, number>();
+      for (let s = 0; s < N; s++) { const d = wearFor(s * 31 + 7, { place }).dress; seen.set(d, (seen.get(d) ?? 0) + 1); }
+      for (const [w, d] of mix) {
+        const p = w / sum, got = (seen.get(d) ?? 0) / N;
+        expect(Math.abs(got - p), `${place}: ${d}, ${got} for ${p}`).toBeLessThan(4.5 * Math.sqrt((p * (1 - p)) / N) + 1e-9);
+      }
+      for (const d of seen.keys()) expect(MIX[place]).toHaveProperty(d);
+    }
+  });
+
+  it("a street has Kuwaiti dress and everyone else's; the works, workers; joggers are dressed for it", () => {
+    const share = (place: Place, test: (d: string) => boolean) => { let k = 0; for (let s = 0; s < 2000; s++) if (test(wearFor(s, { place }).dress)) k++; return k / 2000; };
+    const gulf = (d: string) => /dishdasha|abaya|niqab/.test(d);
+    expect(share("street", gulf)).toBeGreaterThan(0.25);
+    expect(share("street", gulf)).toBeLessThan(0.45);
+    expect(share("souq", gulf)).toBeGreaterThan(share("street", gulf) + 0.15);
+    expect(share("works", d => d === "coverall" || d === "hiVis")).toBeGreaterThan(0.4);
+    for (let s = 0; s < 100; s++) expect(["sport", "sportF"]).toContain(wearFor(s, { place: "corniche", jogging: true }).dress);
+    for (let s = 0; s < 400; s++) expect(["rider", "sport", "sportF"]).not.toContain(wearFor(s, { driving: true }).dress);
+  });
+
+  it("each car of the traffic has its own driver, the same one every time", () => {
+    const who = Array.from({ length: 60 }, (_, uid) => JSON.stringify(driverOf(uid, true).params));
+    expect(new Set(who).size).toBeGreaterThan(55);
+    for (let uid = 0; uid < 60; uid++) expect(JSON.stringify(driverOf(uid, true).params)).toBe(who[uid]);
+    const all = who.map(l => JSON.parse(l) as BodyParams);
+    expect(new Set(all.map(p => p.look.wear!.dress)).size).toBeGreaterThan(8);
+    expect(new Set(all.map(p => p.sex)).size).toBe(2);
+  });
+
+  it("winter brings out the darker dishdashas; no sweaters in summer", () => {
+    const light = (c: string) => { const n = parseInt(c.slice(1), 16); return (((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255)) / 765; };
+    const dark = (winter: boolean) => {
+      let k = 0, n = 0;
+      for (let s = 0; s < 3000; s++) { const w = wearFor(s, { winter }); if (/dishdasha/.test(w.dress)) { n++; if (light(w.paint.slots.top!.colour) < 0.75) k++; } }
+      return k / n;
+    };
+    expect(dark(false)).toBe(0);
+    expect(dark(true)).toBeGreaterThan(0.25);
+    for (let s = 0; s < 2000; s++) expect(wearFor(s, { winter: false }).dress).not.toBe("sweater");
+  });
+
+  it("at every kind of place there's variety among the men and among the women, and hardly any women at the works", () => {
+    for (const place of PLACES) for (const sex of ["male", "female"] as const) for (const winter of [false, true]) {
+      const mix = mixAt({ place, sex, winter }), sum = mix.reduce((a, [w]) => a + w, 0);
+      expect(mix.filter(([w]) => w > 0).length, `${place}, ${sex}`).toBeGreaterThanOrEqual(4);
+      expect(Math.max(...mix.map(([w]) => w)) / sum, `${place}, ${sex}`).toBeLessThan(0.55);
+    }
+    expect(womenShare({ place: "works" })).toBeLessThan(0.03);
+    expect(womenShare({ place: "mosque" })).toBeLessThan(0.15);
+    expect(womenShare({ place: "mall" })).toBeGreaterThan(0.35);
+  });
+
+  it("at a mosque everyone's modestly dressed; bare hair, shorts, helmets and vests aren't", () => {
+    for (let s = 0; s < 3000; s++) expect(modest(personFor(s, { place: "mosque", winter: s % 2 === 0 }))).toBe(true);
+    for (const d of ["sport", "hiVis", "coverall", "rider", "sportF", "teeJeansF", "blouse", "dress", "salwar", "saree"] as const) expect(modest(personFor(5, { dress: d })), d).toBe(false);
+    for (const d of ["dishdasha", "kameez", "polo", "capTee", "abaya", "niqab", "tunicHijab", "blouseHijab"] as const) expect(modest(personFor(5, { dress: d })), d).toBe(true);
+  });
+
+  it("stays the same person as their skin and colours are changed, and wears the colours picked", () => {
+    for (const p of [fromSeed(12, "male"), personFor(12, { sex: "male" })]) {
+      const was = wearOf(p);
+      for (let k = 0; k <= 20; k++) {
+        p.look.skin = k / 20;
+        p.look.top.color = `#${(k * 12).toString(16).padStart(2, "0")}4020`;
+        expect(wearOf(p)).toEqual(was);
+      }
+      if (p.look.wear) { const s = paintOf(p.look, wearOf(p)).slots; expect((s.top ?? s.over)!.colour).toBe("#f04020"); }
+    }
+    // a man's clothes don't go on a woman when their sex is changed
+    for (const d of NAMES) {
+      const p = personFor(9, { dress: d }), other = p.sex === "male" ? "female" : "male";
+      p.sex = other;
+      const w = wearOf(p);
+      expect(DRESSES[w.dress].sex, d).toBe(other);
+      for (const n of figureOf(p, w).parts) expect(n, d).not.toMatch(other === "male" ? /_f$/ : /_m$/);
+    }
+  });
+
+  it("faces, skins and beards stay in range, and only men have beards", () => {
+    let beards = 0, men = 0;
+    for (let s = 0; s < 3000; s++) {
+      const p = personFor(s), w = p.look.wear!;
+      expect(w.figure.ways).toHaveLength(kit.header.ways.length);
+      for (const v of w.figure.ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.35);
+      const [a, b] = FOLK[w.group].skin;
+      expect(p.look.skin).toBeGreaterThanOrEqual(a);
+      expect(p.look.skin).toBeLessThanOrEqual(b);
+      if (p.sex === "female") { expect(w.paint.beard + w.paint.tache).toBe(0); expect(w.figure.beard).toBe(0); }
+      else { men++; if (w.paint.beard > 0.8) beards++; }
+      expect(kit.header.tiles).toHaveProperty(`face_${p.sex === "female" ? "f" : "m"}${w.figure.face}`);
+    }
+    expect(beards / men).toBeGreaterThan(0.2);
+    expect(beards / men).toBeLessThan(0.5);
+  });
+
+  it("someone made without clothes gets some, always the same", () => {
+    const p = fromSeed(12);
+    expect(p.look.wear).toBeUndefined();
+    expect(wearOf(p)).toEqual(wearOf(fromSeed(12)));
+    expect(paintOf(p.look, wearOf(p)).slots.skin).toBeDefined();
+  });
+
+  it("the map says who's about", () => {
+    const ring = (x: number, z: number, r: number): [number, number][] => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+    const areas = [{ kind: "residential", ring: ring(500, 500, 400) }, { kind: "mosque", ring: ring(500, 500, 20) }, { kind: "industrial", ring: ring(500, 920, 40) }];
+    const at = peopleAt({ nearTiles: () => [{ i: 0, j: 0, areas }], coastAt: x => x }, [{ id: "mubarakiya", name: "Souq Al-Mubarakiya", kind: "heritage", x: 5000, z: 0, foot: [200, 100] }], () => false);
+    expect(at(500, 500).place).toBe("mosque");
+    expect(at(700, 700).place).toBe("homes");
+    expect(at(110, 700).place).toBe("corniche");
+    expect(at(500, 920).place).toBe("works");
+    expect(at(980, 980).place).toBe("street");
+    expect(at(5010, 20).place).toBe("souq");
+    expect(at(500, 500).winter).toBe(false);
+  });
+
+  it("clothes go by the weather there, not by the date", () => {
+    let wet = false;
+    const at = peopleAt({ nearTiles: () => [], coastAt: () => 5000 }, [], () => wet);
+    expect(at(1, 1).winter).toBe(false);
+    wet = true;
+    expect(at(1, 1).winter).toBe(true);
+  });
+
+  it("the real neighbourhoods are homes and the real workshops' streets works, by what's built there", () => {
+    const seen = { villa: 0, homes: 0, shop: 0, works: 0 };
+    // Jabriya and Salwa's villas; Shuwaikh Industrial's and Al Rai's workshops (geo.ts: 1 km tiles, east and south of Kuwait City)
+    for (const [i, j] of TILES_OF.homes.concat(TILES_OF.works)) {
+      const t = decodeBuildings(buf(`public/assets/real/buildings/${i}_${j}.bin`)), u = landUse(t);
+      for (const b of t.buildings) {
+        if (b.ring.length < 3) continue;
+        const x = b.ring.reduce((a, p) => a + p[0], 0) / b.ring.length, z = b.ring.reduce((a, p) => a + p[1], 0) / b.ring.length, is = u ? useAt(u, i, j, x, z) : 0;
+        if (b.kind === "villa") { seen.villa++; if (is === USE.homes) seen.homes++; }
+        if (b.kind === "workshop" || b.kind === "warehouse") { seen.shop++; if (is === USE.works) seen.works++; }
+      }
+    }
+    expect(seen.villa).toBeGreaterThan(1500);
+    expect(seen.homes / seen.villa).toBeGreaterThan(0.9);
+    expect(seen.shop).toBeGreaterThan(300);
+    expect(seen.works / seen.shop).toBeGreaterThan(0.85);
+    // (inland, the world says 150 m from the sea, however far it is: that's no corniche)
+    const inland = peopleAt({ nearTiles: () => [], coastAt: () => 150, usedFor: () => "homes" }, []);
+    expect(inland(500, 500).place).toBe("homes");
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 150 }, [])(500, 500).place).toBe("street");
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 60, usedFor: () => "homes" }, [])(500, 500).place).toBe("corniche");
+    // (not known yet isn't the same as nothing in particular)
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 150, usedFor: () => undefined }, [])(5, 5)).toMatchObject({ place: "street", unsure: true });
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 150, usedFor: () => null }, [])(5, 5).unsure).toBeUndefined();
+    // the map's own word goes first; a fuel station's as its neighbourhood is
+    const ring: [number, number][] = [[400, 400], [600, 400], [600, 600], [400, 600]];
+    const at = peopleAt({ nearTiles: () => [{ i: 0, j: 0, areas: [{ kind: "fuel", ring }] }], coastAt: () => 5000, usedFor: x => (x < 700 ? "homes" : "works") }, []);
+    expect(at(500, 500).place).toBe("homes");
+    expect(at(800, 500).place).toBe("works");
+  });
+});
+
+/** the tiles over Jabriya and Salwa, and over Shuwaikh Industrial and Al Rai */
+const TILES_OF: Record<"homes" | "works", [number, number][]> = { homes: [], works: [] };
+for (const [k, spots] of [["homes", [[29.318, 48.028], [29.296, 48.078]]], ["works", [[29.322, 47.935], [29.317, 47.945], [29.325, 47.945]]]] as const) for (const [lat, lon] of spots) { const [x, z] = toWorld(lat, lon); TILES_OF[k].push([Math.floor(x / TILE), Math.floor(z / TILE)]); }
+
+/** a person in each dress, at a few seeds */
+const wearing = (d: DressName, n = 1) => {
+  const place = PLACES.find(p => MIX[p][d])!, out = [];
+  for (let s = 0; out.length < n && s < 60000; s++) { const w = { place, sex: DRESSES[d].sex, winter: true }; if (wearFor(s, w).dress === d) out.push(personFor(s, w)); }
+  return out;
+};
+
+describe("the people kit", () => {
+  it("has every piece people wear, in both files", () => {
+    for (const d of Object.values(DRESSES)) {
+      const names = [...d.parts, ...("oneOf" in d ? (d.oneOf as readonly (readonly (readonly [number, readonly string[]])[])[]).flat().flatMap(([, l]) => l) : [])];
+      for (const n of names) { expect(kit.has(n), n).toBe(true); expect(lite.has(n), n).toBe(true); }
+    }
+    for (const s of SLOTS) expect(s).toBeTruthy();
+    for (let s = 0; s < 3000; s++) for (const n of wearFor(s, { winter: true }).figure.parts) expect(kit.has(n), n).toBe(true);
+  });
+
+  it("every piece is skinned to the game's bones, its weights adding up to 1", async () => {
+    const gltf = await new GLTFLoader().parseAsync(buf(`${dir}body-male.glb`), "");
+    const names: string[] = [];
+    gltf.scene.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !names.length) names.push(...m.skeleton.bones.map(b => b.name)); });
+    expect(kit.header.bones).toEqual(names);
+    for (const k of [kit, lite]) for (const n of k.names) {
+      const p = k.piece(n);
+      for (let i = 0; i < p.n; i++) {
+        let sum = 0;
+        for (let c = 0; c < 4; c++) { sum += p.wgt[i * 4 + c]!; if (p.bone[i * 4 + c]! >= names.length) throw new Error(`${n}: no bone ${p.bone[i * 4 + c]}`); }
+        if (sum !== 255) throw new Error(`${n}: weights of point ${i} add up to ${sum}`);
+      }
+      for (const l of p.lods) { expect(l.length % 3).toBe(0); for (const i of l) if (i >= p.n) throw new Error(`${n}: no point ${i}`); }
+    }
+  });
+
+  it("people keep within their triangles: near, middle, far, and half that on phones", () => {
+    for (const d of NAMES) for (const p of wearing(d, 3)) {
+      const f = figureOf(p, p.look.wear!);
+      const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
+      expect(t[0], `${d} near`).toBeLessThan(15000);
+      expect(t[1], `${d} middle`).toBeLessThan(5500);
+      expect(t[2], `${d} far`).toBeLessThan(1520);
+      const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
+      expect(far[0], `${d} on a phone`).toBeLessThan(5500);
+      expect(far[1], `${d} far on a phone`).toBeLessThan(1520);
+    }
+  });
+
+  it("the files are small enough to download", () => {
+    const size = (f: string) => statSync(people + f).size;
+    const files = readdirSync(people).filter(f => /\.(bin|webp)$/.test(f));
+    const phone = files.filter(f => /-lite\.bin$|-half\.webp$/.test(f)), desk = files.filter(f => !phone.includes(f));
+    expect(desk.reduce((a, f) => a + size(f), 0)).toBeLessThan(8e6);
+    expect(phone.reduce((a, f) => a + size(f), 0)).toBeLessThan(4e6);
+  });
+
+  it("everything made from someone's work is credited", () => {
+    const text = readFileSync(`${people}CREDITS.md`, "utf8"), assets = readFileSync("ASSETS.md", "utf8");
+    expect(existsSync(`${people}CREDITS.md`)).toBe(true);
+    expect(assets).toContain("characters/people/");
+    const by = new Set(kit.header.parts.map(p => p.by).filter((b): b is string => !!b));
+    expect(by.size).toBeGreaterThan(8);
+    for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
+    // the README names whoever has to be named, and each of their pieces has a link of its own
+    const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
+    expect(rows).toHaveLength(9);
+    for (const l of rows) {
+      const [, , who, , where] = l.split("|").map(c => c.trim());
+      expect(readme, who).toContain(who);
+      expect(where, l).toMatch(/sketchfab\.com\/3d-models\/|makehumancommunity\.org\/node\/\d+/);
+    }
+    // the pieces nobody is named for are the ones made here
+    const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|gahfiya|vest|hardhat/);
+  });
+});
+
+describe("the face", () => {
+  it("no scarf takes a bite out of the lips, near or far, on a computer or a phone", () => {
+    for (const k of [kit, lite]) for (const [sex, scarves] of [["f", ["hijab_a", "hijab_b"]], ["m", ["ghutra"]]] as const) for (let level = 0; level < k.levels; level++) {
+      const none = { sex, face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0 };
+      const mouth = mouthOf(k.piece(`eyes_${sex}`)), skin = k.piece(`skin_${sex}`);
+      let points = 0;
+      for (const i of skin.lods[level]!) points = Math.max(points, i + 1);
+      const of = (parts: string[]) => {
+        const g = buildFigure(k, { ...none, parts }, level), ix = g.index!, out: string[] = [], P = g.attributes.position!;
+        // (the skin's points come first, in the order they're in the file)
+        for (let i = 0; i < ix.count; i += 3) {
+          const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
+          if (t.every(v => v < points && atMouth(skin, v, mouth))) out.push(t.map(v => `${v}:${P.getX(v).toFixed(5)},${P.getY(v).toFixed(5)},${P.getZ(v).toFixed(5)}`).join(" "));
+        }
+        return out;
+      };
+      const bare = of([]);
+      expect(bare.length).toBeGreaterThan(level === k.levels - 1 ? 3 : 20);
+      for (const s of scarves) expect(of([s]), `${s}, level ${level}`).toEqual(bare);
+    }
+  });
+
+  it("the eyes have no light of their own", () => {
+    const blank = new THREE.Texture(), full = PeopleKit.read(buf(`${people}people.bin`), { colour: blank, normal: blank, mask: blank });
+    const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    new PersonMaterial(full).onBeforeCompile(s as never, null as never);
+    expect(s.fragmentShader).not.toMatch(/totalEmissiveRadiance\s*\+=/);
+  });
+
+  it("a picture's own copy is let go once it's uploaded", () => {
+    let closed = 0;
+    const t = new THREE.Texture({ close: () => { closed++; } } as never);
+    letGo(t);
+    expect(closed).toBe(1);
+    expect(t.image).toBeNull();
+    letGo(t);
+  });
+});
+
+describe("the player's own body", async () => {
+  const gltf = await new GLTFLoader().parseAsync(buf(`${dir}body-male.glb`), "");
+  const blank = new THREE.Texture(), full = PeopleKit.read(buf(`${people}people.bin`), { colour: blank, normal: blank, mask: blank });
+  const body = { sex: "male" as const, scene: gltf.scene, height: 1.8, marks: { neckY: 1.5, neckZ: 0, waistY: 1, kneeY: 0.5, ankleY: 0.1, armX: 0.2, elbowX: 0.45, wristX: 0.7 } };
+  const world = (here: boolean): CharacterAssets => ({
+    bodies: { male: body, female: { ...body, sex: "female" } }, mannequin: { ...body, material: new THREE.MeshStandardMaterial() }, clips: new Map(), more: Promise.resolve(), waiting: new Set(),
+    people: here ? { kit: full, finest: 0, m: standKit(full, "m", gltf.scene), f: standKit(full, "f", gltf.scene) } : null,
+  });
+
+  it("is the orange mannequin unless asked otherwise, and can be anyone in any of the dresses", () => {
+    expect(PLAYER_WEARS).toBe("mannequin");
+    expect(playerWears("")).toBe("mannequin");
+    expect(playerWears("?player=abaya&x=1")).toBe("abaya");
+    expect(playerWears("?player=toString")).toBe("mannequin");
+    expect(isDress("suit")).toBe(true);
+    expect(playerBody("mannequin", 7, true)).toMatchObject({ mannequin: true, sex: "male", height: 180, weight: 0 });
+    for (const d of NAMES) {
+      const p = playerBody(d, 7, true);
+      expect(p.mannequin).toBeUndefined();
+      expect(p.look.wear!.dress).toBe(d);
+      expect(p.sex).toBe(DRESSES[d].sex);
+      expect(p).toEqual(playerBody(d, 7, true));
+    }
+  });
+
+  it("in any dress has the limbs of a body, for the physics: a robe's skirt isn't a leg", () => {
+    const assets = world(true), plain = new Character(assets, playerBody("sport", 7, true)).partRadii(PART_SHAPES);
+    for (const d of NAMES) {
+      const c = new Character(assets, playerBody(d, 7, true));
+      c.showDetail(0);
+      expect(c.bone("pelvis"), d).toBeDefined();
+      const r = c.partRadii(PART_SHAPES);
+      for (const [part, v] of r) {
+        expect(Number.isFinite(v) && v > 0.015, `${d} ${part}`).toBe(true);
+        expect(v, `${d} ${part}`).toBeLessThan((plain.get(part) ?? 0.1) * 1.6 + 0.03);
+      }
+    }
+  });
+
+  it("changes when the kit comes late, by way of whoever holds its bones", () => {
+    const assets = world(false), c = new Character(assets, playerBody("dishdasha", 7, true)), other = new Character(assets, personFor(3));
+    const was = c.bone("Head"), theirs = other.bone("Head");
+    let told = 0;
+    c.whenKitCame = () => { told++; c.apply(c.params); };
+    assets.people = world(true).people;
+    for (const tell of assets.waiting) tell();
+    expect(told).toBe(1);
+    expect(c.bone("Head")).not.toBe(was);
+    expect(other.bone("Head")).not.toBe(theirs);
+    expect(c.params.look.wear!.dress).toBe("dishdasha");
+  });
+});
+
+describe("how they are drawn", () => {
+  it("three.js's shader still has every line this one changes", () => {
+    const blank = new THREE.Texture(), full = PeopleKit.read(buf(`${people}people.bin`), { colour: blank, normal: blank, mask: blank });
+    const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    new PersonMaterial(full).onBeforeCompile(s as never, null as never);
+    expect(s.vertexShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
+    expect(s.fragmentShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
+    expect(s.fragmentShader).toContain("float faceDirection = dot(");
+    expect(s.fragmentShader).not.toContain("#include <map_fragment>");
+    expect(s.vertexShader).toContain("mix(pr, pl, k)");
+    const d = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: "" };
+    shadowOf(full).onBeforeCompile(d as never, null as never);
+    expect(d.vertexShader).toContain("mix(pr, pl, k)");
+    expect(shadowOf(full)).toBe(shadowOf(full));
+  });
+});
+
+describe("long clothes on real moves", async () => {
+  const gltf = await new GLTFLoader().parseAsync(buf(`${dir}body-male.glb`), "");
+  const clips = new Map<string, THREE.AnimationClip>();
+  for (const g of ["walk-neutral", "run-neutral", "interactions", "idle-relaxed"]) for (const c of await readUnrealPack(buf(`${dir}ue/${g}.bin`))) clips.set(c.name, c);
+
+  /** the pose at a moment of a clip, as the skinned mesh, and points of a piece put through it as the shader does */
+  function posed(sex: "m" | "f", clip: string, at: number) {
+    const body = standKit(kit, sex, gltf.scene);
+    let mesh: THREE.SkinnedMesh | null = null;
+    body.scene.traverse(o => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh; });
+    const mixer = new THREE.AnimationMixer(body.scene), c = clips.get(clip)!;
+    mixer.clipAction(c).play();
+    mixer.setTime(at * c.duration);
+    body.scene.updateMatrixWorld(true);
+    const sk = mesh!.skeleton;
+    const mats = sk.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, sk.boneInverses[i]!));
+    const idx = (n: string) => kit.header.bones.indexOf(n);
+    const L = [idx("thigh_l"), idx("ball_leaf_l")] as const, R = [idx("thigh_r"), idx("ball_leaf_r")] as const, hips = idx("pelvis");
+    const v = new THREE.Vector3(), h = new THREE.Vector4();
+    const point = (g: THREE.BufferGeometry, i: number, out: THREE.Vector3): THREE.Vector3 => {
+      const p = g.attributes.position!, b = g.attributes.skinIndex!, w = g.attributes.skinWeight!, meta = g.attributes.aMeta!;
+      v.fromBufferAttribute(p as THREE.BufferAttribute, i);
+      const sum = [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)], k = [0, 0, 0];
+      for (let c2 = 0; c2 < 4; c2++) {
+        const ww = w.getComponent(i, c2), bi = b.getComponent(i, c2);
+        if (!ww) continue;
+        const side = bi >= L[0] && bi <= L[1] ? 0 : bi >= R[0] && bi <= R[1] ? 1 : 2;
+        sum[side]!.addScaledVector(h.set(v.x, v.y, v.z, 1).applyMatrix4(mats[bi]!), ww);
+        k[side] = k[side]! + ww;
+      }
+      if (meta.getY(i) === FLAG.skirt && k[0]! > 0.01 && k[1]! > 0.01) {
+        const both = k[0]! + k[1]!, pl = sum[2]!.clone().addScaledVector(sum[0]!, both / k[0]!), pr = sum[2]!.clone().addScaledVector(sum[1]!, both / k[1]!);
+        const o = new THREE.Vector3(v.x, 0, v.z + 1e-4).transformDirection(mats[hips]!);
+        const d = (pl.x - pr.x) * o.x + (pl.y - pr.y) * o.y + (pl.z - pr.z) * o.z;
+        const m = THREE.MathUtils.clamp(k[0]! / both + 1 / (1 + Math.exp(-60 * d)) - 0.5, 0, 1);
+        pr.lerp(pl, m);
+        return out.set(pr.x, pr.y, pr.z);
+      }
+      return out.set(sum[0]!.x + sum[1]!.x + sum[2]!.x, sum[0]!.y + sum[1]!.y + sum[2]!.y, sum[0]!.z + sum[1]!.z + sum[2]!.z);
+    };
+    return { point, bone: (n: string) => new THREE.Vector3().setFromMatrixPosition(sk.bones[idx(n)]!.matrixWorld) };
+  }
+
+  const MOMENTS: [string, number, number][] = [
+    ...[0, 0.13, 0.25, 0.38, 0.5, 0.63, 0.75, 0.88].map(t => ["M_Neutral_Walk_Loop_F", t, 0.03] as [string, number, number]),
+    ["M_Relaxed_Stand_Idle_Loop", 0.1, 0.01], ["M_interaction_bench_idle_loop", 0.1, 0.03],
+    ...[0, 0.25, 0.5, 0.75].map(t => ["M_Neutral_Run_Loop_F", t, 0.08] as [string, number, number]),
+  ];
+
+  it.each([["dishdasha", "m"], ["abaya", "f"], ["dress_f", "f"], ["sareeSkirt_f", "f"]] as const)("%s keeps the legs inside it, walking, running, standing and sitting", (piece, sex) => {
+    const none = { sex, face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0 };
+    const cloth = buildFigure(kit, { ...none, parts: [piece] }, 0), skinOnly = kit.piece(`skin_${sex}`).lods[0]!.length;
+    // the robe's own triangles (the skin's come first; what the robe hides of it is gone)
+    const ix = cloth.index!, start = skinPoints(cloth);
+    expect(skinOnly).toBeGreaterThan(0);
+    const legs = buildFigure(kit, { ...none, parts: [] }, 0);
+    const meta = kit.header.bones, calf = { l: meta.indexOf("calf_l"), r: meta.indexOf("calf_r") };
+    for (const [clip, at, allow] of MOMENTS) {
+      const pose = posed(sex, clip, at);
+      const P: THREE.Vector3[] = [];
+      for (let i = start; i < cloth.attributes.position!.count; i++) P[i] = pose.point(cloth, i, new THREE.Vector3());
+      const tris: [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [];
+      for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); if (a >= start) tris.push([P[a]!, P[ix.getX(i + 1)]!, P[ix.getX(i + 2)]!]); }
+      let bad = 0, all = 0;
+      const ray = new THREE.Ray(), hit = new THREE.Vector3(), q = new THREE.Vector3(), line = new THREE.Line3(), near = new THREE.Vector3();
+      for (const s of ["l", "r"] as const) {
+        line.set(pose.bone(`calf_${s}`), pose.bone(`foot_${s}`));
+        const pos = legs.attributes.position!, b = legs.attributes.skinIndex!, w = legs.attributes.skinWeight!;
+        for (let i = 0; i < pos.count; i += 2) {
+          if (b.getX(i) !== calf[s] || w.getX(i) < 0.7 || pos.getY(i) > 0.32 || pos.getY(i) < 0.14) continue;
+          pose.point(legs, i, q);
+          line.closestPointToPoint(q, true, near);
+          const d = q.distanceTo(near);
+          ray.origin.copy(near);
+          ray.direction.subVectors(q, near).normalize();
+          all++;
+          // through the shin's skin from inside: the cloth must not be met before the skin is
+          for (const t of tris) if (ray.intersectTriangle(t[0], t[1], t[2], false, hit) && hit.distanceTo(near) < d - 0.003) { bad++; break; }
+        }
+      }
+      expect(all).toBeGreaterThan(15);
+      expect(bad / all, `${piece}, ${clip} at ${at}`).toBeLessThanOrEqual(allow);
+    }
+  }, 60000);
+
+  /** how many points come from the skin */
+  function skinPoints(g: THREE.BufferGeometry): number {
+    const slot = g.attributes.aMeta!;
+    let n = 0;
+    while (n < slot.count && slot.getX(n) === 1) n++;
+    return n;
+  }
+});
