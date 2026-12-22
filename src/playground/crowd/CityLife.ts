@@ -10,7 +10,7 @@ import { leadFor, prayerPull, PRAYERS, type Prayer } from "../../world/life/pray
 import { carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
 import type { FootMap } from "./footmap";
-import type { Indoors, Leg, Visit } from "./indoors";
+import type { Indoors, Inside, Leg, Visit } from "./indoors";
 import { Router, type Access } from "./routes";
 import { bond, Social } from "./social";
 import { Boxes, Way, type Footing } from "./steer";
@@ -41,6 +41,8 @@ export interface LifeProbes {
   ground: GroundProbe;
   /** the first solid along a ray */
   sense: RayProbe;
+  /** and the first that hides what's behind it (`sense`, if there's no clear glass to tell apart) */
+  sight?: RayProbe;
   /** the top of the open ground at a point: the paving, the sand (not what's built on it) */
   floor: (x: number, z: number) => number;
   /** what's solid on foot, as a map (footmap.ts): without one the probes are asked instead, dearly, and people only go where there's a clear straight way */
@@ -90,6 +92,12 @@ const SEAT = "M_interaction_bench_idle_loop";
 const SEAT_FWD = 0.16;
 /** people further than this are moved on; further than `LOST` if the camera isn't facing them, m */
 const GONE = 150, LOST = 84;
+/** how long somebody's kept inside for your watching the door, before they've left some other way, s */
+const KEPT = 20;
+/** where somebody waits by a door for the others: how far to one side of the step in front of it, how far out, m; and how far off it they're out of the way */
+const ASIDE = [[1.4, 0.3], [-1.4, 0.3], [1.2, 1.2], [-1.2, 1.2], [2.2, 0.4], [-2.2, 0.4], [0.6, 1.8], [-0.6, 1.8]] as const, CLEAR = 1;
+/** and how long somebody done in there waits for whoever they came with, s */
+const LINGER = 70;
 /** how far off somebody will set out for, m */
 const FAR = 190;
 const CELL = 64;
@@ -185,10 +193,23 @@ export interface Task {
   /** in a building there's an inside of: what they've come for, and how far they've got with it (see `onward`) */
   visit?: Visit;
   leg?: number;
+  /** in at a real door, or out of it: whose floor they're on */
+  on?: Inside | null;
+  /** out of sight in there, and due out, but you'd see them come: since when (with somebody: done in there themselves, and waiting for them) */
+  held?: number;
+  /** waiting for the others by the door */
+  for?: boolean;
 }
 
 /** People out together: whoever leads is first. */
-export interface Party { id: number; who: Walker[]; speaker?: Walker; turnAt: number }
+export interface Party {
+  id: number;
+  who: Walker[];
+  speaker?: Walker;
+  turnAt: number;
+  /** who's been in after whoever leads since he last went in somewhere */
+  been?: Set<Walker>;
+}
 
 /** the lights at a crossing: what they showed when last looked at, and since when (NaN: since before) */
 interface Watch { x: number; z: number; yaw: number; light: Light | null; since: number; asked: number }
@@ -779,7 +800,7 @@ export class CityLife implements Director {
       o.party = party.id;
       o.match = undefined;
       o.task = { kind: "with", until: 0, stage: inside ? "inside" : "by", at: inside ? at : undefined, door: inside ? task(w)!.door : undefined } satisfies Task;
-      if (inside) { at!.inside++; continue; }
+      if (inside) { (party.been ??= new Set()).add(o); at!.inside++; continue; }
       this.crowd.place(o, x, z, w.heading, this.probes.floor(p.x, p.z));
       this.crowd.stay(o, 4, w.heading);
       this.out++;
@@ -797,7 +818,7 @@ export class CityLife implements Director {
     for (const [side, h] of HIDES) {
       D.set(dx - dz / flat * side, base + h - this.eye.y, dz + dx / flat * side);
       const l = D.length();
-      if (!this.probes.sense(V.copy(this.eye), D.multiplyScalar(1 / l), l - 0.8)) return false;
+      if (!(this.probes.sight ?? this.probes.sense)(V.copy(this.eye), D.multiplyScalar(1 / l), l - 0.8)) return false;
     }
     return true;
   }
@@ -1335,25 +1356,29 @@ export class CityLife implements Director {
   /** In at a door: straight through, and out of sight inside. (With `comeOut`, all there is to entering a building.) */
   private goIn(w: Walker, p: Place, door: Door, stage?: Task["stage"]): void {
     this.lately.set(w, p);
-    w.task = { kind: stage ? "with" : "door", at: p, door, until: 0, stage } satisfies Task;
-    this.crowd.through(w, door.ix, door.iz, this.probes.indoors?.open(door.ix, door.iz) ?? false);
+    const with_ = w.party ? this.parties.get(w.party) : undefined;
+    if (with_) { if (with_.who[0] === w) with_.been = undefined; else (with_.been ??= new Set()).add(w); }
+    const on = this.probes.indoors?.enter(door.ix, door.iz, [door.fx, door.fz]) ?? null;
+    w.task = { kind: stage ? "with" : "door", at: p, door, until: 0, stage, on } satisfies Task;
+    this.crowd.through(w, door.ix, door.iz, !!on);
   }
 
   /** On with what they came in for (`Task.visit`): to the next thing, or out again by the door. */
   private onward(w: Walker, t: Task): void {
-    const p = t.at!, d = t.door!, v = t.visit!, real = this.probes.indoors, leg = v.legs[t.leg!];
+    const p = t.at!, d = t.door!, v = t.visit!, real = this.probes.indoors!, leg = v.legs[t.leg!], q = w.c.root.position, there = real.there(v, q.x, q.z);
     t.seated = undefined;
-    // (up the stairs, and you can see them there: on up, and in at their own door; you're after them: they wait till you aren't)
-    if (!leg && v.gone && real?.there(v)) {
-      const q = w.c.root.position;
-      if (this.before(q.x, q.y, q.z)) {
-        const on = real.further(v);
-        if (on) { v.legs.push(...on); this.onward(w, t); } else this.crowd.stay(w, 1.5);
-        return;
-      }
-    }
     // (let go of behind them, or they've gone up the stairs: out of sight then, as everywhere)
-    if (!real?.there(v) || (!leg && v.gone)) { t.visit = undefined; p.inside = Math.max(0, p.inside - 1); this.vanish(w, t); return; }
+    if ((!there || (!leg && v.gone)) && !this.before(q.x, q.y, q.z)) { t.visit = undefined; p.inside = Math.max(0, p.inside - 1); this.vanish(w, t); return; }
+    // (up the stairs, and you can see them there: on up, and in at their own door; you're after them: they wait till you aren't, and in the end go back down)
+    if (!leg && v.gone) {
+      const on = there ? real.further(v) : null;
+      if (on) { v.legs.push(...on); this.onward(w, t); return; }
+      if ((t.stuck = (t.stuck ?? 0) + 1) < 8) { this.crowd.stay(w, 1.5); return; }
+      v.gone = false;
+      v.legs.push(...v.legs.slice(0, -1).map(({ x, z }, k) => ({ x, z, door: v.legs[k + 1]!.door })).reverse(), { x: d.ix, z: d.iz });
+      this.onward(w, t);
+      return;
+    }
     if (leg) {
       if (leg.door) real.open(leg.door[0], leg.door[1], leg.door[2]);
       this.crowd.through(w, leg.x, leg.z, true);
@@ -1361,13 +1386,69 @@ export class CityLife implements Director {
     }
     // (somebody in the doorway: after them)
     if (this.crowd.now - p.let < 1.2 || this.crowded(d.fx, d.fz, 0.7)) { this.crowd.stay(w, 0.8); return; }
-    p.let = this.crowd.now;
     p.inside = Math.max(0, p.inside - 1);
-    this.lately.set(w, p);
     this.tally.outs++;
     this.give(w, carries(p.what, this.rnd));
-    w.task = { kind: "door", out: true, at: p, door: d, until: 0 } satisfies Task;
-    this.crowd.through(w, d.fx, d.fz, real.open(d.ix, d.iz));
+    this.goOut(w, t);
+  }
+
+  /** From just inside a door out of it again, to the step in front. */
+  private goOut(w: Walker, t: Task): void {
+    const p = t.at!, d = t.door!, by = t.kind === "with", on = this.probes.indoors?.enter(d.ix, d.iz, [d.fx, d.fz], true) ?? null;
+    p.let = this.crowd.now;
+    this.lately.set(w, p);
+    w.task = { kind: by ? "with" : "door", stage: by ? "out" : undefined, out: true, at: p, door: d, until: 0, on } satisfies Task;
+    this.crowd.through(w, d.fx, d.fz, !!on);
+  }
+  /** who the party they're in is led by */
+  private leads(w: Walker): Walker | null { return (w.party ? this.parties.get(w.party)?.who[0] : undefined) ?? null; }
+  /** on their way out of a building again: done with all they came for */
+  private leaving(w: Walker, t: Task | undefined): boolean {
+    const v = t?.visit;
+    return !!v && !v.gone && w.mode === "walk" && !v.legs.slice(t!.leg).some(l => l.stop);
+  }
+  /** out, and the others of their party aren't yet */
+  private others(w: Walker): boolean {
+    const p = this.probes.indoors && w.party ? this.parties.get(w.party) : undefined;
+    return !!p && p.who[0] === w && p.who.some(o => { const s = task(o)?.stage; return o !== w && (s === "in" || s === "inside" || s === "out"); });
+  }
+  // A party at a door (where there are insides): the step in front of it is for going in and coming out by, one
+  // after another; whoever isn't doing either waits beside it, never on it. Each time whoever leads goes in, the
+  // rest go in after them, once (`Party.been`); once they've been, or whoever leads is on the way out or out and
+  // waiting for them (`Task.for`), they wait by the door too, not at the leader's side.
+
+  /** The door whoever leads a party is at: on the way in or out, in there, or by it till the rest are out (null: none; or there are no insides, and they've simply gone). */
+  private doorstep(lead: Walker): Door | null {
+    const t = task(lead);
+    return this.probes.indoors && (t?.kind === "inside" || t?.kind === "door" || t?.for) ? t.door ?? null : null;
+  }
+  /** Is it somebody's turn on the step of a door? Nobody's on it; or only such as stand there waiting to go in themselves, further off it than they are. */
+  private turn(w: Walker, d: Door): boolean {
+    const p = w.c.root.position, mine = Math.hypot(p.x - d.fx, p.z - d.fz);
+    let first = false;
+    for (const o of this.crowd.people) {
+      if (o === w) { first = true; continue; }
+      if (o.away) continue;
+      const q = o.c.root.position, l = Math.hypot(q.x - d.fx, q.z - d.fz);
+      if (l < 0.6 && !(o.mode === "stand" && task(o)?.stage === "by" && (l > mine || (first && l === mine)))) return false;
+    }
+    return true;
+  }
+  /** Waiting outside a door for the others: off its step, if they're on it, to one side (from the step itself, where the walls are too close to go straight). They've nowhere to wait, and they go on by themselves. */
+  private byDoor(w: Walker, t: Task, d: Door): void {
+    const p = w.c.root.position, ox = -Math.sin(d.yaw), oz = -Math.cos(d.yaw);
+    if (Math.hypot(p.x - d.fx, p.z - d.fz) >= CLEAR) { t.stuck = 0; this.crowd.stay(w, 1.5); return; }
+    for (const [side, on] of ASIDE) {
+      const x = d.fx + ox * on + oz * side, z = d.fz + oz * on - ox * side;
+      if (!this.clear(x, z) || this.net.onRoad(x, z, 0.3) || this.crowded(x, z, 0.6, w)) continue;
+      const straight = this.way(p.x, p.z, x, z);
+      if (!straight && !this.way(d.fx, d.fz, x, z)) continue;
+      this.crowd.go(w, straight ? [[x, z]] : [[d.fx, d.fz], [x, z]], 0.25, 0.8);
+      return;
+    }
+    if ((t.stuck = (t.stuck ?? 0) + 1) < 4) this.crowd.stay(w, 1.5);
+    else if (t.kind === "with") this.leaveParty(w, true);
+    else this.think(w);
   }
 
   /** At a point of their visit: a while at what's there, or on. */
@@ -1393,21 +1474,36 @@ export class CityLife implements Director {
 
   /** They've gone in: out of sight till they've done what they came for. */
   private inside(w: Walker, t: Task): void {
-    const p = t.at!, door = t.door!;
+    const p = t.at!, door = t.door!, real = this.probes.indoors, by = t.kind === "with";
     // somewhere there's an inside of: on to what they came for, in plain view
-    // (a mosque's hall is the men's: a woman goes on to the women's, out of sight)
-    const visit = t.kind === "door" && !w.party && !(p.what === "mosque" && w.c.params.sex === "female") ? this.probes.indoors?.visit(door.ix, door.iz, p.what, this.rnd) : null;
-    if (visit) {
-      this.tally.ins++;
-      p.inside++;
-      // (to pray with nothing in hand)
-      if (p.what === "mosque") { w.carry = null; w.cup = undefined; }
-      w.task = { kind: "door", at: p, door, until: 0, visit, leg: 0 } satisfies Task;
-      this.onward(w, w.task as Task);
-      return;
+    if (real) {
+      // (whoever they came with is on their way out again: so are they)
+      const lead = by ? this.leads(w) : null, lt = lead && task(lead), off = by && (lt?.at !== p || !!lt.out || this.leaving(lead!, lt));
+      const stop = lt?.visit?.legs.slice(Math.max(0, lt.leg! - 1)).find(l => l.stop);
+      // (a mosque's hall is the men's: a woman goes on to the women's, out of sight)
+      const visit = off ? null : real.visit(door.ix, door.iz, p.what, this.rnd, { front: [door.fx, door.fz], beside: by ? stop?.stop?.seat ?? (stop ? [stop.x, stop.z] : [door.ix, door.iz]) : undefined, aside: p.what === "mosque" && w.c.params.sex === "female" });
+      if (visit) {
+        this.tally.ins++;
+        p.inside++;
+        // (to pray with nothing in hand)
+        if (p.what === "mosque") { w.carry = null; w.cup = undefined; }
+        w.task = { kind: t.kind, stage: t.stage, at: p, door, until: 0, visit, leg: 0 } satisfies Task;
+        this.onward(w, w.task as Task);
+        return;
+      }
+      const q = w.c.root.position;
+      if (this.before(q.x, q.y, q.z)) {
+        // nowhere for them in there, and you're looking: a look round, and out again by the door
+        t.stuck = (t.stuck ?? 0) + 1;
+        if (!off && t.stuck < 2) { this.crowd.stay(w, 1.5); return; }
+        if (this.crowd.now - p.let < 1.2 || this.crowded(door.fx, door.fz, 0.7)) { this.crowd.stay(w, 0.8); return; }
+        if (!off) p.later = Math.max(p.later, this.crowd.now + 20 + this.rnd() * 20);
+        this.goOut(w, t);
+        return;
+      }
     }
     // (seen in there after all, over a low wall, say: a step further in, and they wait till they aren't)
-    if (Math.hypot(door.ix - this.px, door.iz - this.pz) < 60 && seen(this.view, door.ix, door.iz) && !this.hidden(door.ix, door.iz) && (t.stuck ?? 0) < 8) {
+    else if (Math.hypot(door.ix - this.px, door.iz - this.pz) < 60 && seen(this.view, door.ix, door.iz) && !this.hidden(door.ix, door.iz) && (t.stuck ?? 0) < 8) {
       t.stuck = (t.stuck ?? 0) + 1;
       this.crowd.stay(w, 1.5);
       return;
@@ -1431,33 +1527,42 @@ export class CityLife implements Director {
 
   /** Out again: from inside the door to the step in front of it, once there's nobody in the way. */
   private comeOut(w: Walker, t: Task): boolean {
-    const p = t.at!, d = t.door!, now = this.crowd.now;
+    const p = t.at!, d = t.door!, now = this.crowd.now, real = this.probes.indoors, front: P2 = [d.fx, d.fz];
     if (now - p.let < 1.4 || this.crowded(d.fx, d.fz, 0.85) || this.crowded(d.ix, d.iz, 0.7) || Math.hypot(d.fx - this.px, d.fz - this.pz) < 1.2) return false;
     const far = Math.hypot(d.ix - this.px, d.iz - this.pz);
     if (far > GONE) { p.inside--; w.task = undefined; this.leaveParty(w, false); return false; }
     // (an inside that's there to be seen: from a room at the back of it, on their own feet)
-    const way = t.kind === "inside" && far < 60 ? this.probes.indoors?.from(d.ix, d.iz, this.rnd) : null;
+    const way = far < 60 ? real?.from(d.ix, d.iz, this.rnd, front) : null;
     if (way) {
       // (not out of the air before your eyes, nor at your elbow: a little later, or from another room)
-      if (this.crowded(way.x, way.z, 0.7) || this.before(way.x, way.y, way.z)) { t.until = now + 1; return false; }
+      if (this.crowded(way.x, way.z, 0.7)) { t.until = now + 1; return false; }
+      if (this.before(way.x, way.y, way.z)) { this.keptIn(w, t); return false; }
       this.crowd.place(w, way.x, way.z, way.visit.legs.length ? Math.atan2(way.visit.legs[0]!.x - way.x, way.visit.legs[0]!.z - way.z) : d.yaw + Math.PI, way.y, t.self ? "same" : placeOf(p));
       this.out++;
-      w.task = { kind: "door", at: p, door: d, until: 0, visit: way.visit, leg: 0 } satisfies Task;
+      const by = t.kind === "with";
+      w.task = { kind: by ? "with" : "door", stage: by ? "in" : undefined, at: p, door: d, until: 0, visit: way.visit, leg: 0 } satisfies Task;
       this.onward(w, w.task as Task);
       return true;
     }
-    if (far < 60 && seen(this.view, d.ix, d.iz) && !this.hidden(d.ix, d.iz)) return false;
-    p.let = now;
+    if (far < 60 && seen(this.view, d.ix, d.iz) && !this.hidden(d.ix, d.iz)) { this.keptIn(w, t); return false; }
     p.inside = Math.max(0, p.inside - 1);
-    this.lately.set(w, p);
     this.tally.outs++;
-    // (whoever went in comes out; or it's somebody who was in there all along)
-    this.crowd.place(w, d.ix, d.iz, d.yaw + Math.PI, this.probes.floor(d.fx, d.fz), t.self ? "same" : placeOf(p));
+    // (whoever went in comes out; or it's somebody who was in there all along; on the floor in there, not the pavement's)
+    this.crowd.place(w, d.ix, d.iz, d.yaw + Math.PI, real?.floor(d.ix, d.iz, front) ?? this.probes.floor(d.fx, d.fz), t.self ? "same" : placeOf(p));
     this.out++;
     this.give(w, carries(p.what, this.rnd));
-    w.task = { kind: t.kind === "with" ? "with" : "door", stage: t.kind === "with" ? "out" : undefined, out: true, at: p, door: d, until: 0 } satisfies Task;
-    this.crowd.through(w, d.fx, d.fz, this.probes.indoors?.open(d.ix, d.iz) ?? false);
+    this.goOut(w, t);
     return true;
+  }
+  /** Due out, but not before your eyes: they wait, a while; and then they've gone some other way, to turn up somewhere else. */
+  private keptIn(w: Walker, t: Task): void {
+    if (!this.probes.indoors) return;
+    const now = this.crowd.now;
+    t.until = Math.max(t.until, now + 0.8);
+    if (now - (t.held ??= now) < KEPT) return;
+    t.at!.inside = Math.max(0, t.at!.inside - 1);
+    w.task = undefined;
+    this.leaveParty(w, false);
   }
 
   // ---- company ----------------------------------------------------------------------------------------
@@ -1474,9 +1579,13 @@ export class CityLife implements Director {
     const t = task(w);
     if (t?.kind === "with") {
       if (t.stage === "inside") { t.kind = "inside"; t.until = this.crowd.now; }
-      else { w.task = undefined; if (on && !w.away) this.think(w); }
+      // (in a building, or in its doorway: on with that by themselves; `on` outlasts the doorway, so it's by where they've got to: out in the street again they've no door to go on through)
+      else if (t.visit || (t.on && (t.stage === "in" || t.stage === "out"))) { t.kind = "door"; t.out = t.stage === "out"; t.stage = undefined; }
+      else { w.task = undefined; if (on && !w.away && !this.crowd.busy(w)) this.think(w); }
     }
     if (p.who.length < 2 || i === 0) {
+      // (each on with what they're about by themselves, those inside too; the party's gone once they've all left it)
+      if (this.probes.indoors) for (const o of [...p.who]) if (o.party === p.id) this.leaveParty(o, true);
       this.parties.delete(p.id);
       for (const o of [...p.who]) this.leaveParty(o, true);
     }
@@ -1493,13 +1602,20 @@ export class CityLife implements Director {
       const t = task(w);
       if (!w.away && crowd.busy(w)) continue;
       if (!t || t.kind !== "with") { this.leaveParty(w, false); continue; }
-      if (t.stage === "inside") { if (!lead.away && lt?.kind !== "door") this.comeOut(w, t); continue; }
-      if (t.stage === "in" || t.stage === "out") continue;
+      const step = this.doorstep(lead), off = !lead.away && !!step && (!!lt!.out || this.leaving(lead, lt));
+      if (t.stage === "inside") { if (!lead.away && (lt?.kind !== "door" || off)) this.comeOut(w, t); continue; }
+      if (t.stage === "in" || t.stage === "out") { if (t.visit) this.along(w, t, !lead.away && (off || lt?.at !== t.at)); continue; }
       const at = w.c.root.position, d = lead.away ? 0 : Math.hypot(at.x - q.x, at.z - q.z);
       if (d > 28) { this.leaveParty(w, true); continue; }
       // (gone in: in after them)
-      if (lt?.kind === "inside" || (lt?.kind === "door" && !lt.out && d < 3)) {
-        if (t.stage !== "door" && !this.crowded(lt.door!.fx, lt.door!.fz, 0.6, w)) { t.stage = "door"; t.door = lt.door; t.at = lt.at; w.beside = undefined; crowd.go(w, [[lt.door!.fx, lt.door!.fz]], 0.3, 0.9); }
+      if (lt?.kind === "inside" || (lt?.kind === "door" && !lt.out && (d < 3 || lt.visit)) || (step && (lt!.out || lt!.for))) {
+        // (still after a point ahead of the leader's side, which nobody ever gets to and nothing moves on now they're at a door: they stop, and it's their turn at the step or their place beside it)
+        if (step && t.stage === "by" && w.mode === "walk" && w.near === -1) crowd.stay(w, 0.4);
+        // (been in already, or they're on their way out again, or out: by the door, till they're all out)
+        if (step && (off || lt!.for || p.been?.has(w))) {
+          if (t.stage === "door") { t.stage = "by"; crowd.stay(w, 0); }
+          if (w.mode === "stand" && w.until < now + 0.3) this.byDoor(w, t, step);
+        } else if (t.stage !== "door" && (step ? this.turn(w, step) : !this.crowded(lt!.door!.fx, lt!.door!.fz, 0.6, w))) { t.stage = "door"; t.door = lt!.door; t.at = lt!.at; w.beside = undefined; crowd.go(w, [[lt!.door!.fx, lt!.door!.fz]], 0.3, 0.9); }
         continue;
       }
       if (t.stage === "door") t.stage = "by";
@@ -1512,6 +1628,15 @@ export class CityLife implements Director {
       }
     }
     if (p.who.length > 1 && !lead.away) this.social.chatter(p);
+  }
+
+  /** Somebody in a building with whoever leads them: done there when they are (`out`: they're on their way out). */
+  private along(w: Walker, t: Task, out: boolean): void {
+    const legs = t.visit!.legs, now = this.crowd.now, at = w.mode === "stand" && !!legs[t.leg! - 1]?.stop;
+    if (out) {
+      for (let k = t.leg!; k < legs.length; k++) legs[k]!.stop = undefined;
+      if (at) w.until = Math.min(w.until, now + 0.3 + this.rnd() * 1.5);
+    } else if (at && w.until < now + 1 && !legs.slice(t.leg).some(l => l.stop) && now - (t.held ??= now) < LINGER) w.until = now + 1.2;
   }
 
   /** Where the `k`th of a party goes: at the leader's side where there's room for it, else behind them. */
@@ -1528,7 +1653,7 @@ export class CityLife implements Director {
   /** Keeping up with whoever leads: on to their place at the leader's side, a little quicker or slower to be there. */
   private keepBy(w: Walker, t: Task): void {
     const p = w.party ? this.parties.get(w.party) : undefined, lead = p?.who[0];
-    if (!p || !lead || t.stage !== "by" || lead.away) return;
+    if (!p || !lead || t.stage !== "by" || lead.away || this.doorstep(lead)) return;
     const k = p.who.indexOf(w), at = w.c.root.position, s = this.slotBy(lead, k), [x, z] = s;
     const way = w.way!.clear(at.x, at.z), d = Math.hypot(x - at.x, z - at.z);
     if (lead.mode === "walk" && !lead.hold && lead.v > 0.15) {
@@ -1712,9 +1837,10 @@ export class CityLife implements Director {
         // (called away on the way somewhere: on there from here)
         else this.resume(w, t.goal);
         return true;
-      case "idle": case "door": if (t.visit) this.onward(w, t); else if (t.kind === "door" && !t.out && t.stuck) this.inside(w, t); else this.think(w); return true;
+      case "idle": case "door": if (t.for && now < t.until && this.others(w)) this.byDoor(w, t, t.door!); else if (t.visit) this.onward(w, t); else if (t.kind === "door" && !t.out && t.stuck) this.inside(w, t); else this.think(w); return true;
       case "inside": return true;
       case "with":
+        if (t.visit) { this.onward(w, t); return true; }
         if (t.stage === "in" && t.stuck) { this.inside(w, t); return true; }
         if (t.stage !== "by" && t.stage !== "door") t.stage = "by";
         crowd.stay(w, 3);
@@ -1752,15 +1878,22 @@ export class CityLife implements Director {
         if (!this.enter(w, q, false)) this.think(w);
         return;
       }
-      case "door": if (t.visit) this.reached(w, t); else if (t.out) { this.lately.set(w, t.at!); this.drop(w); this.think(w); } else this.inside(w, t); return;
+      case "door": if (t.visit) this.reached(w, t); else if (t.out) {
+        this.lately.set(w, t.at!);
+        this.drop(w);
+        // (the others are still in there: by the door till they come)
+        if (this.others(w)) { const by = w.task = { kind: "idle", until: now + 15, for: true, door: t.door } satisfies Task; this.byDoor(w, by, t.door!); } else this.think(w);
+      } else this.inside(w, t); return;
       case "with":
+        if (t.visit) { this.reached(w, t); return; }
         if (t.stage === "door") { this.goIn(w, t.at!, t.door!, "in"); return; }
         if (t.stage === "in") { this.inside(w, t); return; }
         t.stage = "by";
-        this.crowd.stay(w, 2.5);
+        // (out before whoever leads them, or while they're waiting for the rest: off the step at once)
+        { const lead = t.out ? this.leads(w) : null, d = lead && this.doorstep(lead); t.out = undefined; if (d) this.byDoor(w, t, d); else this.crowd.stay(w, 2.5); }
         return;
       case "meet": this.social.arrived(w); return;
-      case "idle": case "inside": this.think(w); return;
+      case "idle": case "inside": if (t.for) this.crowd.stay(w, 1); else this.think(w); return;
       case "serve": this.crowd.stay(w, 20, t.face, t.slot); return;
     }
     if (t.kind === "stroll" && !t.coming) {
@@ -1775,6 +1908,18 @@ export class CityLife implements Director {
   indoors(w: Walker, ax: number, az: number, bx: number, bz: number): boolean | null {
     const v = task(w)?.visit, real = this.probes.indoors;
     return !v || !real?.there(v) ? null : real.clear(v, w.c.root.position.y, ax, az, bx, bz);
+  }
+
+  /** Somebody in a building, or in its doorway: is there clear floor (or open ground) for them at (x, z)? */
+  room(w: Walker, x: number, z: number): boolean {
+    const t = task(w), v = t?.visit ?? t?.on;
+    return !!v && !!this.probes.indoors?.clear(v, w.c.root.position.y, x, z, x, z);
+  }
+
+  /** Somebody on a visit: has the building been let go behind them? */
+  letGo(w: Walker): boolean {
+    const v = task(w)?.visit, p = w.c.root.position;
+    return !!v && !this.probes.indoors?.there(v, p.x, p.z);
   }
 
   /** Somebody in the way of a visitor who stays there: on by another way, to the point they were making for or the next they can get to. */
