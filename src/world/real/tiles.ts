@@ -31,6 +31,7 @@
  * (index.json `terrain`). TerrainGrid.heightAt is bilinear between them, the tool's `height_at` step
  * for step: the roads' heights were laid on it.
  */
+import { roundBends } from "./bends";
 import { TILE } from "./geo";
 import type { NodeKind, PointKind, RealIndex, RealTile, RoadClass, TileArea, TileNode, TilePoint, TileRoad } from "./types";
 import { fetchRetry } from "./fetchRetry";
@@ -86,8 +87,11 @@ function readStrings(dv: DataView, off: number, n: number): [(string | undefined
   return [out, off];
 }
 
-/** a tile from its file's bytes (pure: no fetching) */
-export function decodeTile(bytes: ArrayBuffer | ArrayBufferView): RealTile {
+/** a tile from its file's bytes, its roads' bends rounded (bends.ts; pure: no fetching) */
+export const decodeTile = (bytes: ArrayBuffer | ArrayBufferView): RealTile => roundBends(mappedTile(bytes));
+
+/** the same with its roads as they're mapped, in straight pieces from point to point */
+export function mappedTile(bytes: ArrayBuffer | ArrayBufferView): RealTile {
   const dv = view(bytes);
   if (dv.getUint32(0, true) !== TILE_MAGIC) throw new Error("not a street tile");
   if (dv.getUint16(4, true) !== 1) throw new Error("unknown street tile version");

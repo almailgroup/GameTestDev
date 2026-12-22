@@ -11,7 +11,7 @@
  */
 import * as THREE from "three";
 import type { RealTile } from "./types";
-import { layout, Seg, yAt } from "./streets/layout";
+import { layout, Seg, yAt, type Rd } from "./streets/layout";
 import { buildSurface } from "./streets/surface";
 import { buildPaint } from "./streets/paint";
 import { parkingBays } from "./streets/bays";
@@ -55,6 +55,12 @@ export interface StreetBuild {
 /** what a build cost (also in group.userData.streets) */
 export interface StreetStats { ms: number; triangles: number; drawCalls: number; pieces: number; junctions: number }
 
+/** the height `e` past a road's end by its last piece's slope alone (the ground beyond a tile's edge takes the lower of this and the road's own: a steep one would lift it through the next tile's road) */
+function pastEnd(rd: Rd, end: 0 | 1, e: number): number {
+  const { len, ys } = rd, n = ys.length, a = end ? n - 1 : 0, b = end ? n - 2 : 1;
+  return ys[a]! + (ys[a]! - ys[b]!) * e / (Math.abs(len[a]! - len[b]!) || 1);
+}
+
 /**
  * The corridors of a tile's roads (cheap: the terrain needs them before it's built). With the bare
  * ground's height (`ground`, the same as StreetEnv's) it can tell ramps and cuttings the map doesn't
@@ -74,8 +80,8 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
         const pts: [number, number][] = [], ys: number[] = [];
         for (let q = k0; q <= k; q++) { pts.push(W(rd.pts[q]![0], rd.pts[q]![1])); ys.push(rd.ys[q]!); }
         // (run on past the tile's edge, so the ground meets the next tile's)
-        if (k0 === 0 && rd.ends[0].ext > 0) { const e = rd.ends[0].ext, [a, b] = [rd.pts[0]!, rd.pts[1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.unshift(W(a[0] - (b[0] - a[0]) / l * e, a[1] - (b[1] - a[1]) / l * e)); ys.unshift(yAt(rd, -e)); }
-        if (k === rd.seg.length && rd.ends[1].ext > 0) { const e = rd.ends[1].ext, n = rd.pts.length, [a, b] = [rd.pts[n - 2]!, rd.pts[n - 1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.push(W(b[0] + (b[0] - a[0]) / l * e, b[1] + (b[1] - a[1]) / l * e)); ys.push(yAt(rd, rd.L + e)); }
+        if (k0 === 0 && rd.ends[0].ext > 0) { const e = rd.ends[0].ext, [a, b] = [rd.pts[0]!, rd.pts[1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.unshift(W(a[0] - (b[0] - a[0]) / l * e, a[1] - (b[1] - a[1]) / l * e)); ys.unshift(Math.min(yAt(rd, -e), pastEnd(rd, 0, e))); }
+        if (k === rd.seg.length && rd.ends[1].ext > 0) { const e = rd.ends[1].ext, n = rd.pts.length, [a, b] = [rd.pts[n - 2]!, rd.pts[n - 1]!], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.push(W(b[0] + (b[0] - a[0]) / l * e, b[1] + (b[1] - a[1]) / l * e)); ys.push(Math.min(yAt(rd, rd.L + e), pastEnd(rd, 1, e))); }
         if (mode === Seg.Cut) out.push({ pts, ys, half: rd.h + 0.6, blend: 1.5, mode: "cut" });
         else if (mode === Seg.Bank && rd.r.cls !== "service") out.push({ pts, ys, half: rd.h + sideW, blend: 8, mode: "raise" });
         // (a service road, a quay's or a beach car park's aisle, levels the land only: its edge is often
@@ -124,9 +130,9 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
 /** the parts of a tile's streets before they're meshes (for buildStreets, and for checking them) */
 export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1) {
   const lay = layout(tile, env.ground);
-  const surf = buildSurface(lay, lod);
+  const surf = buildSurface(lay, lod, env.mobile);
   const marks = buildPaint(lay, surf, lod);
-  const cs = chains(surf, lod === 1);
+  const cs = chains(surf, lod === 1, env.mobile);
   const side = sideItems(lay, surf, cs, lod);
   const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], laid: [], piers: [] };
   kerbs(cs, o, lod);
