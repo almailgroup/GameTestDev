@@ -7,13 +7,12 @@ import { ENV } from "../world/env/shared";
  * while making it. `kit.html?item=<file>.<name>` shows one; `&night=1` after dark; `&az=40&el=20`
  * turns the camera (degrees); `&zoom=1.5` moves it closer; `&bare=1` hides the list.
  *
- * A file in `src/world/kit/lib` (or `src/world/traffic`) joins by exporting
+ * A file in `src/world/kit/lib` joins by exporting
  * `CATALOG: Record<string, (k: Kit) => void>`.
  */
 type Catalog = Record<string, (k: Kit) => void>;
 const files = {
   ...import.meta.glob<{ CATALOG?: Catalog }>("../world/kit/lib/*.ts", { eager: true }),
-  ...import.meta.glob<{ CATALOG?: Catalog }>("../world/traffic/*.ts", { eager: true }),
 };
 const items = new Map<string, (k: Kit) => void>();
 for (const [path, mod] of Object.entries(files)) {

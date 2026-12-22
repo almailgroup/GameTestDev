@@ -104,8 +104,9 @@ flares), the pylons, and the chalets of the southern coast.
 ## Traffic (`src/world/traffic`)
 
 Vehicles drive the old town's real roads and the new ones, on the right, in lanes, keeping their
-distance and stopping for the player: mostly white 4×4s and pickups, with saloons, vans, taxis,
-three bus liveries, delivery scooters and tankers.
+distance and stopping for the player: mostly white 4×4s and pickups, with saloons and vans, picked
+by category from the vehicle catalog (`catalog.json`), each a model of its own. The categories it has
+no model of yet (taxis, buses, lorries, motorbikes) give their share to the others.
 
 ### Signals and U-turns
 

@@ -675,7 +675,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   const up = hip[1] + Math.max(0.035, 0.36 * (P - hip[1])), mid = Math.max(up, (P + up) / 2 - 0.02);
   const low = stoop(cabin, g), sink = low * 0.22;
   tr.hip.add(T + 0.24, [s.open[0] - 0.03, P - 0.016 - sink, s.open[1] + 0.02]).add(T + 0.58, [s.back[0], P - 0.04 - sink, s.back[1]]);
-  tr.hip.add(U + 1.06 + (pull > 0 ? 0 : low * 0.2), [side + 0.46, P - 0.025 - (pull > 0 ? 0 : sink), within(cabin, side + 0.46, hip[2] - 0.08, 0.7 - low * 0.16)]).add(U + 1.32 + (pull > 0 ? 0 : low * 0.15), [side + 0.31, P - 0.03, hip[2] + 0.03])
+  tr.hip.add(U + 1.06 + low * 0.2, [side + 0.46, P - 0.025 - (pull > 0 ? 0 : sink), within(cabin, side + 0.46, hip[2] - 0.08, 0.7 - low * 0.16)]).add(U + 1.32 + low * 0.15, [side + 0.31, P - 0.03, hip[2] + 0.03])
     .add(U + 1.56, [side + 0.1, mid, hip[2] + 0.05]).add(U + 1.8, [(side + hip[0]) / 2, up, hip[2] + 0.03]).add(U + 2.16, hip, true);
   tr.yaw.add(T + 0.58, Math.max(Y, s.yawBack)).add(U + 1.06, E).add(U + 1.5, E + 0.1).add(U + 1.9, -0.5).add(U + 2.26, -0.12).add(U + 2.52, 0);
   // the feet: the right back with the pull, the left on round to the sill, the right in, the left last

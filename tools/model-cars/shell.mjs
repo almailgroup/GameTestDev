@@ -154,6 +154,8 @@ export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
     if (k === undefined) { byKey.set(key, k = kinds.length); kinds.push(s); }
     kind[t] = k;
   }
+  /** the colour of a face that's a grille's bars and gaps together */
+  const mix = new Map();
   // (a lamp down in a narrow slot between two dark blades is closed over with the slot: its colour brought up to the skin over it, till there's about as much of it as there was)
   const LAMP = p => p >= 3 && p <= 9, side = x => (x > 0 ? "left" : "right");
   /** each lamp of the model's (a kind, a side): its triangles, how much of it there is */
@@ -188,6 +190,59 @@ export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
       if (q === undefined) { byKey.set(l.part, q = kinds.length); kinds.push(tris[l.tris[0]]); }
       kind[f.t] = q; of[f.t] = [l.tris[f.h[0]], f.h[1], f.h[2]];
     }
+  }
+  // (bright bars and the dark between them, a hand's width in: a grille. The skin lies over the bars, and
+  // there aren't the faces to show them one by one: there it's all one metal, as bright as the bars and the
+  // gaps between them are together, looked at square on)
+  {
+    const TRIM = 0, BRIGHT = 10, R = size * 3.5, bit = 0.006, views = [[2, 1], [2, -1], [0, 1], [0, -1], [1, 1]].map(([w, s]) => ({ w, s, u: (w + 1) % 3, v: (w + 2) % 3 }));
+    let mixed = -1;
+    for (const q of views) {
+      const W = Math.ceil((hi[q.u] - lo[q.u]) / bit), H = Math.ceil((hi[q.v] - lo[q.v]) / bit), z = new Float32Array(W * H).fill(-Infinity), id = new Int32Array(W * H).fill(-1);
+      for (let t = 0; t < n; t++) {
+        const c = [0, 3, 6].map(k => [(P[t * 9 + k + q.u] - lo[q.u]) / bit, (P[t * 9 + k + q.v] - lo[q.v]) / bit, P[t * 9 + k + q.w] * q.s]), [A, B, C] = c, area = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+        if (Math.abs(area) < 1e-9) continue;
+        for (let y = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))), y1 = Math.min(H - 1, Math.max(A[1], B[1], C[1])); y <= y1; y++) for (let x = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))), x1 = Math.min(W - 1, Math.max(A[0], B[0], C[0])); x <= x1; x++) {
+          const X = x + 0.5 - A[0], Y = y + 0.5 - A[1], g = (X * (C[1] - A[1]) - (C[0] - A[0]) * Y) / area, h = ((B[0] - A[0]) * Y - X * (B[1] - A[1])) / area;
+          if (g < 0 || h < 0 || g + h > 1) continue;
+          const d = A[2] + g * (B[2] - A[2]) + h * (C[2] - A[2]);
+          if (d > z[y * W + x]) { z[y * W + x] = d; id[y * W + x] = t; }
+        }
+      }
+      const r = Math.ceil(R / bit);
+      for (let t = 0; t < nf; t++) {
+        const p = kinds[kind[t]].part;
+        if (p !== TRIM && p !== BRIGHT || kinds[kind[t]].mixed) continue;
+        const a = F[t * 3] * 3, b = F[t * 3 + 1] * 3, c = F[t * 3 + 2] * 3, g = [0, 1, 2].map(x => vn[a + x] + vn[b + x] + vn[c + x]);
+        // (looked at from the side it faces)
+        if (g[q.w] * q.s < 0.75 * Math.max(Math.abs(g[0]), Math.abs(g[1]), Math.abs(g[2]))) continue;
+        const m = face(t).m, cx = Math.floor((m[q.u] - lo[q.u]) / bit), cy = Math.floor((m[q.v] - lo[q.v]) / bit), sum = [0, 0, 0, 0, 0];
+        let all = 0;
+        for (let y = Math.max(0, cy - r); y <= Math.min(H - 1, cy + r); y += 2) for (let x = Math.max(0, cx - r); x <= Math.min(W - 1, cx + r); x += 2) {
+          if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+          all++;
+          const o = y * W + x, i = id[o];
+          if (i < 0) { sum[0]++; continue; }
+          const k = tris[i], bright = k.part === BRIGHT;
+          if (!bright && k.part !== TRIM || Math.abs(z[o] - m[q.w] * q.s) > 0.25) continue;
+          sum[0]++; if (bright) sum[1]++;
+          for (let e = 0; e < 3; e++) sum[2 + e] += (k.v[0].col[e] + k.v[1].col[e] + k.v[2].col[e]) / 3 * (bright ? 0.5 : 1);
+        }
+        const share = sum[1] / sum[0];
+        if (sum[0] < all * 0.4 || !(share > 0.18 && share < 0.8)) continue;
+        if (mixed < 0) { mixed = kinds.length; kinds.push({ part: TRIM, gloss: 0.45, glow: 0, mixed: true }); }
+        kind[t] = mixed;
+        mix.set(t, [2, 3, 4].map(e => sum[e] / sum[0]));
+      }
+    }
+  }
+  // (and there it's flat: a bar's front here, the back of a gap there, would shade as dents)
+  if (mix.size) {
+    const own = new Uint8Array(nv).fill(1), near = new Map();
+    for (let t = 0; t < nf; t++) if (!kinds[kind[t]].mixed) for (let k = 0; k < 3; k++) own[F[t * 3 + k]] = 0;
+    for (const t of mix.keys()) for (let k = 0; k < 3; k++) { const i = F[t * 3 + k]; if (own[i]) (near.get(i) ?? near.set(i, new Set()).get(i)).add(F[t * 3 + (k + 1) % 3]).add(F[t * 3 + (k + 2) % 3]); }
+    for (let it = 0; it < 12; it++) for (const [i, s] of near) for (let a = 0; a < 3; a++) { let m = 0; for (const j of s) m += V[j * 3 + a]; V[i * 3 + a] = V[i * 3 + a] * 0.3 + 0.7 * m / s.size; }
+    normals();
   }
   const edge = new Map(), next = new Int32Array(nf * 3).fill(-1);
   for (let t = 0; t < nf; t++) for (let k = 0; k < 3; k++) {
@@ -227,14 +282,14 @@ export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
     if (v) return v;
     const o = i * 3, k = kinds[kind[t]], g = [vn[o], vn[o + 1], vn[o + 2]];
     let h = hit(V[o], V[o + 1], V[o + 2], g, size * 3);
-    if (!h || tris[h[0]].part !== k.part) h = of[t] && tris[of[t][0]].part === k.part ? of[t] : h;
-    let col = k.v[0].col, nn = g;
+    if (!k.mixed && (!h || tris[h[0]].part !== k.part)) h = of[t] && tris[of[t][0]].part === k.part ? of[t] : h;
+    let col = k.mixed ? mix.get(t) ?? [0.12, 0.12, 0.125] : k.v[0].col, nn = g;
     if (h) {
       const s = tris[h[0]].v, w = [1 - h[1] - h[2], h[1], h[2]];
-      if (tris[h[0]].part === k.part) col = [0, 1, 2].map(a => w[0] * s[0].col[a] + w[1] * s[1].col[a] + w[2] * s[2].col[a]);
+      if (tris[h[0]].part === k.part && !k.mixed) col = [0, 1, 2].map(a => w[0] * s[0].col[a] + w[1] * s[1].col[a] + w[2] * s[2].col[a]);
       const m = norm([0, 1, 2].map(a => w[0] * s[0].n[a] + w[1] * s[1].n[a] + w[2] * s[2].n[a])), d = m[0] * g[0] + m[1] * g[1] + m[2] * g[2];
       // (the model's own shading, turned outwards, where it's about the way the skin faces)
-      if (Math.abs(d) > 0.6) nn = d > 0 ? m : m.map(x => -x);
+      if (Math.abs(d) > 0.6 && !k.mixed) nn = d > 0 ? m : m.map(x => -x);
     }
     looks.set(key, v = { p: [V[o], V[o + 1], V[o + 2]], n: nn, col });
     return v;

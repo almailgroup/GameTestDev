@@ -3,7 +3,8 @@ import data from "./catalog.json";
 /**
  * The game's vehicles: every one made from a model on Sketchfab, listed in catalog.json (written by
  * tools/build-model-cars.mjs: `node tools/build-model-cars.mjs add <sketchfab link>` builds a model
- * and adds it; public/assets/vehicles/CREDITS.md credits each). Each says what kind of vehicle it is
+ * and adds it; public/assets/vehicles/CREDITS.md credits each, and tools/model-cars/models.json has
+ * what only the tools need: its page, author, licence). Each says what kind of vehicle it is
  * (its category: worked out from its page's words and its measured shape), how often it turns up
  * among its kind, whether the traffic may paint it other colours, the real vehicle's numbers (for
  * driving: engine/vehicle/specs.ts), its size and where its wheels are.
@@ -25,8 +26,6 @@ export interface CatalogModel {
   lods?: string;
   /** "model": made by build-model-cars (the generic one); "cyber": the Cybertruck's own (cybertruck.ts) */
   format: "model" | "cyber";
-  title: string; author: string; authorUrl: string; source: string; uid: string;
-  licence: { slug: string; name: string; url: string | null; nonCommercial: boolean; shareAlike: boolean };
   category: Category;
   /** its share of its category's traffic (1: as common as any other of its kind) */
   weight: number;
@@ -34,7 +33,6 @@ export interface CatalogModel {
   recolour: boolean;
   /** what the game calls it ("full-size pickup") */
   label: string;
-  make: string | null; model: string | null;
   /** the real vehicle's: power kW, torque N·m, kerb mass kg, wheelbase m, the gearbox, 0–100 km/h s, top speed km/h, which wheels drive, the engine's kind, its red line, its suspension's kind */
   specs: {
     kw: number; nm: number; kg: number; wheelbase: number; gears: number[]; reverse: number; final: number;
@@ -50,7 +48,6 @@ export interface CatalogModel {
   steer: { at: [number, number, number]; own: boolean };
   /** the driver's door opens (the model's own); false: got into without one */
   door: boolean;
-  triangles?: Record<string, number>;
 }
 
 /** every model, as catalog.json lists them */

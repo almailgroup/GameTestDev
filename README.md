@@ -141,8 +141,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     and a corner grocery), a co-op centre per district, the apartment streets of Hawalli and
     Salmiya, Shuwaikh's industrial grid, Souk Al-Mubarakiya's alleys, malls, fuel stations, the
     Gulf Road's corniche and the causeway across the bay.
-  - **Traffic:** white SUVs and pickups, vans, sedans, taxis, delivery bikes and buses in three
-    liveries drive the roads, keep their lanes and distance, and stop for you.
+  - **Traffic:** white SUVs and pickups, big luxury 4×4s, saloons and vans, each a real model on its
+    own wheels, drive the roads, keep their lanes and distance, and stop for you.
   - **The desert:** gravel plains, dune fields, the Mutla escarpment and coastal salt flats, with
     winter camps, farms, camel pens, oil fields (flares burning at night), pylon lines, pipelines
     and beach chalets.
@@ -373,7 +373,8 @@ tanks, satellite dishes, dumpsters, traffic cones, a bench, a bus shelter, a bea
 The full credit line for each file, with what was changed, is in [`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md).
 
 Every vehicle (`public/assets/vehicles/`) is made from a model published on Sketchfab, listed in the
-vehicle catalog (`src/world/traffic/catalog.json`). Each model was changed: rescaled to its real
+vehicle catalog (`src/world/traffic/catalog.json`; their pages, authors and licences in
+`tools/model-cars/models.json`). Each model was changed: rescaled to its real
 size and turned into the game's frame, simplified, the faces never seen left out, the makers'
 badges, logos and lettering taken out, its pictures made smaller, the driver's door, the steering
 wheel and a wheel made separate pieces, and cheaper versions of its outside added for the traffic

@@ -67,7 +67,7 @@ describe("the traffic: a car drawn by something else, held, and taken off the ro
 
   it("leaves a car it's told to the rig drawn in its place (its body not drawn), then draws it again", () => {
     const { t, focus } = busy();
-    const s = t.near(0, 0, 1e5).find(v => v.kind.name !== "scooter")!;
+    const s = t.near(0, 0, 1e5)[0]!;
     t.update(DT, focus);
     const before = t.bodyTriangles;
     t.show(s.uid, false);
@@ -102,7 +102,7 @@ describe("the traffic: a car drawn by something else, held, and taken off the ro
   it("takes a car off the roads for good: no ghost left where it was, and the rest carry on round it", () => {
     const { t, focus } = busy();
     // (a copy: `near`'s list and what's in it are used again by the next call)
-    const s = { ...t.near(0, 0, 1e5).filter(v => Math.abs(v.z) < 200 && v.kind.name !== "scooter")[0]! };
+    const s = { ...t.near(0, 0, 1e5).filter(v => Math.abs(v.z) < 200)[0]! };
     t.hold(s.uid, true);
     for (let i = 0; i < 150; i++) t.update(DT, focus);
     const was = t.find(s.uid)!, n = t.count;

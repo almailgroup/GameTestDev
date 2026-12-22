@@ -2,7 +2,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
+import { cabinMeshes, cabinObject, cyberCabin, cyberSteer, doorCard, type CabinRoom } from "./cyberCabin";
+import { cyberWheel } from "./cyberWheel";
 import type { WheelSpot } from "./wheels";
+import { setWheelShapes } from "./wheelShapes";
 
 /**
  * The Cybertruck, from a real model (public/assets/vehicles/cybertruck.glb: "Tesla Cybertruck" by
@@ -19,13 +22,12 @@ import type { WheelSpot } from "./wheels";
  *   panel seams), skin and glass, given a thickness, a door card with an armrest, pull and lever
  *   inside, hinged at its front edge; the opening it leaves lined (the A and B pillars' faces, the
  *   sill, the roof rail) so an open door shows the cabin, not through the car;
- * - a cabin inside: floor, firewall, the long flat dashboard under the windscreen with its big
- *   screen in the middle, the console, two front seats and a rear bench (low enough for the sloping
- *   roof), door cards, mirror, pedals, the column, and the squared-off steering wheel ("squircle");
- * - its own wheel (tyre and rim), drawn four times.
+ * - a cabin inside, built (cyberCabin.ts: the model has none), low enough for the sloping roof, and
+ *   the squared-off steering wheel ("squircle"); for the traffic, a plain one of the same shapes;
+ * - its wheels, built at the model's size (cyberWheel.ts: the model's are flat slabs).
  *
- * Loading is async (`loadCybertruck`); until it's loaded `cyberSource()` is null and a Cybertruck is
- * drawn with its plain low-detail shape (vehicles.ts), as far-off and parked ones are.
+ * Loading is async (`loadCybertruck`); until it's loaded `cyberSource()` is null and there's no
+ * Cybertruck to be seen.
  *
  * Frame: the vehicle's (front +z, wheels on y = 0, +x its left; the driver sits on the left).
  */
@@ -108,6 +110,11 @@ export interface CyberMade {
   body: THREE.BufferGeometry;
   door: THREE.BufferGeometry;
   steer: THREE.BufferGeometry;
+  /** the cabin's textured parts, and the door's card (in the door's frame) */
+  cabin: THREE.Object3D;
+  doorCard: THREE.Object3D;
+  /** the body for the traffic, a plain cabin in it */
+  far: THREE.BufferGeometry;
   wheel: THREE.BufferGeometry;
   lamps: LampSpot[];
   hinge: V3; handleOut: V3; handleIn: V3; standAt: V3;
@@ -291,8 +298,6 @@ const MARKER: Look = { color: "#c9ced2", part: PART.LENS, gloss: 0.8 };
 const TAIL: Look = { color: "#a3121a", part: PART.TAIL, gloss: 0.8 };
 const REVERSE: Look = { color: "#dfe3e6", part: PART.REVERSE, gloss: 0.8 };
 const IND: Look = { color: "#d9dde0", part: PART.IND_L, gloss: 0.8 };
-const TYRE: Look = { color: "#1b1c1e", gloss: 0 };
-const RIMC: Look = { color: "#3c3f43", part: PART.CHROME, gloss: 0.4 };
 
 /** the light bar's two ends, from this far out either side: the headlamps */
 export const HEAD_FROM = 0.46;
@@ -316,12 +321,6 @@ function polysOf(t: Tris): Poly[] {
 
 function corners(poly: Poly): Cv[] {
   return poly.p.map((p, i) => ({ p, n: poly.vn[i]! }));
-}
-
-function steps(a: number, b: number, n: number): number[] {
-  const out: number[] = [];
-  for (let i = 0; i <= n; i++) out.push(a + ((b - a) * i) / n);
-  return out;
 }
 
 function makeCyber(src: CyberSource): CyberMade {
@@ -403,157 +402,88 @@ function makeCyber(src: CyberSource): CyberMade {
   lining(door, 0, y => (y > SILL_IN ? GLOSS : steelIn));
   lining(body, -0.004, y => (y < 0.6 ? trimIn : y > SILL_IN ? GLOSS : steelIn));
 
-  // the trim inside: dark (the real one's black and grey)
-  const t = { base: "#2c2d30", seat: "#1d1e20", dash: "#1a1b1d", carpet: "#151516", head: "#3a3b3e" };
-  const look = (color: string, gloss = 0, glow = 0): Look => ({ color, part: PART.INTERIOR, gloss, glow });
   const innerL = (y: number, z: number, by: number) => Math.max(0.2, left.near(y, z, 0.86) - by);
   const innerR = (y: number, z: number, by: number) => Math.max(0.2, right.near(y, z, 0.86) - by);
+  const x = POS.x, [hipY, hipZ] = POS.hip, floor = POS.floor, back = -0.95;
+  const wheelAt: V3 = [x, POS.wheel[0], POS.wheel[1]];
+  // (the glass over the cabin: the windscreen's slope ahead of the peak, the back glass's behind it)
+  const roof = (z: number) => (z > 0.364 ? 1.887 - ((z - 0.364) * (1.887 - 1.344)) / (1.985 - 0.364) : 1.887 - ((0.364 - z) * (1.887 - 1.726)) / (0.364 + 0.782));
+  const room: CabinRoom = {
+    inner: (s, y, z, by) => (s > 0 ? innerL : innerR)(y, z, by), roof, wheelAt, tilt: POS.tilt,
+    hip: [x, hipY, hipZ], feet: POS.feet, floor, rear: POS.rear, back, door: [Z0, Z1], sill: SILL_IN,
+  };
 
-  // the door's card (a door's depth in from the skin), its armrest, the pull in it, the lever, a speaker
-  {
-    const z0 = Z0 - 0.02, z1 = Z1 + 0.012, y0 = 0.512;
-    const zs = steps(z0, z1, 8), ys = steps(y0, SILL_IN, 7);
-    door.grid(zs.map(z => ys.map((y): V3 => [innerL(y, z, DEPTH), y, z])), (_i, j) => (j === 5 ? look(t.seat) : look(t.base)), {});
-    // (the window's sill along its top)
-    door.grid(zs.map(z => [[left.near(SILL_IN, z, 0.86) - 0.004, SILL_IN, z], [innerL(SILL_IN, z, DEPTH), SILL_IN, z]] as V3[]), () => look(t.dash), { flip: true });
-    const yArm = POS.hip[0] + 0.2, zArm = (z0 + z1) / 2 - 0.05, xArm = innerL(yArm, zArm, DEPTH);
-    door.rbox([xArm - 0.04, yArm, zArm], [0.045, 0.03, (z0 - z1) * 0.3], 0.02, look(t.seat), { k: 2 });
-    door.rbox([xArm - 0.02, yArm + 0.055, zArm + (z0 - z1) * 0.22], [0.025, 0.012, 0.06], 0.008, look("#18191b", 0.4), { k: 1 });
-    const yLever = yArm + 0.13, zLever = z0 - 0.24;
-    door.rbox([innerL(yLever, zLever, DEPTH) - 0.012, yLever, zLever], [0.012, 0.018, 0.05], 0.009, { color: "#9ea3a8", part: PART.CHROME, gloss: 0.8 }, { k: 1 });
-    const ySpk = y0 + 0.16, zSpk = z0 - 0.22;
-    door.lathe([innerL(ySpk, zSpk, DEPTH) - 0.004, ySpk, zSpk], [-1, 0, 0], [[0.0, 0.008], [0.075, 0.006], [0.085, 0.0]], 12, look("#111214"), true);
-    // (a strip of light along the card, as the real one has: lit at night)
-    door.rbox([innerL(SILL_IN - 0.06, zArm, DEPTH) - 0.006, SILL_IN - 0.06, zArm], [0.005, 0.005, (z0 - z1) * 0.4], 0.003, look("#cfd6dc", 0.3, 0.6), { k: 1 });
-  }
+  // the door's card (a door's depth in from the skin), the lever over its shelf
+  const doorIn = cabinMeshes();
+  const yLever = POS.hip[0] + 0.33, zLever = Z0 - 0.26;
+  doorCard(doorIn, 1, Z0 - 0.02, Z1 + 0.012, room, DEPTH, { speaker: true });
+  doorIn.trim.rbox([innerL(yLever, zLever, DEPTH) - 0.016, yLever, zLever], [0.01, 0.014, 0.05], 0.009, { color: "#a9adb1", part: PART.CHROME, gloss: 0.7 }, { k: 2 });
   const hx = left.near(1.1, Z0 - 0.02, 0.88) - 0.01;
   const hinge: V3 = [hx, 0, Z0];
   const handleOut: V3 = [left.near(HANDLE[1], HANDLE[0], 0.9) + 0.025, HANDLE[1], HANDLE[0]];
-  const yLever = POS.hip[0] + 0.33;
-  const handleIn: V3 = [innerL(yLever, Z0 - 0.26, DEPTH) - 0.03, yLever, Z0 - 0.26];
+  const handleIn: V3 = [innerL(yLever, zLever, DEPTH) - 0.03, yLever, zLever];
   const standAt: V3 = [left.near(1.1, Z0, 0.9) + 0.55, 0, Z0 - 0.1];
-  door.shift(0, [-hinge[0], 0, -hinge[2]]);
+  // (shut, for the traffic's body)
+  const shut = new CarMesh();
+  shut.append(door);
+  door.append(doorIn.trim);
+  for (const m of [door, doorIn.leather, doorIn.perf, doorIn.cloth, doorIn.plastic]) m.shift(0, [-hinge[0], 0, -hinge[2]]);
 
-  // ---- the cabin
-  const x = POS.x, [hipY, hipZ] = POS.hip, floor = POS.floor;
-  const wheelAt: V3 = [x, POS.wheel[0], POS.wheel[1]];
-  const back = -0.95, toe = POS.feet[1] + 0.2;
-  const dashRear = wheelAt[2] + 0.13, dashTop = 1.335, front = 1.86;
-  const half = (y: number, z: number, by: number) => Math.min(innerL(y, z, by), innerR(y, z, by));
-  // the floor, from the toe board back, and the toe board up to the dash
-  {
-    const zs = steps(toe, back, 8);
-    body.grid(zs.map(z => { const w = half(floor + 0.08, z, 0.08); return [[-w, floor, z], [0, floor + 0.01, z], [w, floor, z]] as V3[]; }), () => look(t.carpet), { flip: true });
-    const w = half(floor + 0.2, toe, 0.1);
-    body.quad([-w, floor, toe], [w, floor, toe], [w, 0.86, toe + 0.3], [-w, 0.86, toe + 0.3]);
-    body.look(look(t.carpet));
-    // (and the firewall up to the dash's underside)
-    body.quad([-w, 0.86, toe + 0.3], [w, 0.86, toe + 0.3], [w, 1.0, front], [-w, 1.0, front]);
-  }
-  // the dashboard: one long flat slab under the windscreen, carried across the cabin
-  {
-    const prof: [number, number][] = [
-      [dashTop, front], [dashTop + 0.01, dashRear + 0.2], [dashTop, dashRear + 0.04], [dashTop - 0.04, dashRear],
-      [dashTop - 0.16, dashRear + 0.02], [dashTop - 0.24, dashRear + 0.1], [0.9, dashRear + 0.35], [0.9, front],
-    ];
-    const w = half(dashTop - 0.1, dashRear + 0.1, 0.05);
-    const P2: V3[][] = prof.map(([y, z]) => [[-w, y, z], [w, y, z]]);
-    P2.push(P2[0]!);
-    body.grid(P2, () => look(t.dash, 0.15), {});
-    body.cap(prof.map(([y, z]): V3 => [-w, y, z]), [-1, 0, 0], look(t.dash, 0.15));
-    body.cap(prof.map(([y, z]): V3 => [w, y, z]), [1, 0, 0], look(t.dash, 0.15));
-    // (a grey band along its face, and the vent's slot right across under the windscreen)
-    body.look(look("#4a4b4d", 0.2));
-    body.quad([-w + 0.02, dashTop - 0.13, dashRear + 0.003], [w - 0.02, dashTop - 0.13, dashRear + 0.003], [w - 0.02, dashTop - 0.06, dashRear - 0.005], [-w + 0.02, dashTop - 0.06, dashRear - 0.005]);
-    body.panel([0, dashTop - 0.02, dashRear + 0.02], [-1, 0, 0], [0, 0.6, -0.8], w - 0.05, 0.008, 0.004, look("#0b0c0d"), 1);
-    // the big screen in the middle, on its stand
-    body.rbox([0, dashTop + 0.15, dashRear + 0.06], [0.215, 0.13, 0.014], 0.012, look("#0a0b0d", 0.95, 0.25), { k: 1, pitch: -0.3 });
-    body.rbox([0, dashTop + 0.04, dashRear + 0.1], [0.05, 0.05, 0.02], 0.01, look(t.dash, 0.2), { k: 1, pitch: -0.3 });
-  }
-  // the console between the seats
-  {
-    const zf = dashRear + 0.05, zb = hipZ - 0.35, mid = (zf + zb) / 2;
-    body.rbox([0, floor + (hipY - floor) * 0.55, mid], [0.13, (hipY - floor) * 0.55 + 0.04, (zf - zb) / 2], 0.05, look(t.dash, 0.15), { k: 2 });
-    body.rbox([0, hipY + 0.16, zb + 0.18], [0.11, 0.035, 0.18], 0.03, look(t.seat), { k: 2 });
-  }
-  // the seats: the two in front, the bench behind (low and reclined: the roof slopes down over it)
-  const seat = (cx: number, cz: number, y: number, hw: number, rest: number, recline: number) => {
-    body.rbox([cx, y - 0.05, cz + 0.2], [hw, 0.065, 0.25], 0.05, look(t.seat, 0.15), { k: 2, pitch: -0.08 });
-    body.rbox([cx, y - 0.16, cz + 0.2], [hw - 0.03, 0.06, 0.22], 0.02, look(t.carpet), { k: 1 });
-    body.rbox([cx, y + 0.3, cz - 0.1], [hw, 0.33, 0.07], 0.06, look(t.seat, 0.15), { k: 2, pitch: -recline });
-    if (rest > 0) body.rbox([cx, y + rest, cz - 0.1 - Math.sin(recline) * (rest - 0.05)], [Math.min(hw, 0.14), 0.09, 0.05], 0.045, look(t.seat, 0.15), { k: 2, pitch: -recline + 0.1 });
-  };
-  seat(x, hipZ, hipY, 0.25, 0.72, 0.3);
-  seat(-x, hipZ, hipY, 0.25, 0.72, 0.3);
-  const rz = hipZ - POS.rear;
-  seat(0, rz, hipY - 0.04, Math.min(0.66, half(hipY, rz, 0.12)), 0.6, 0.38);
-  // the door cards on the other side, behind the driver's door, and ahead of it
-  const card = (s: 1 | -1, za: number, zb: number) => {
-    if (za - zb < 0.05) return;
-    const zs = steps(za, zb, 8), inner = s > 0 ? innerL : innerR;
-    body.grid(zs.map(z => steps(floor + 0.03, SILL_IN, 5).map((y): V3 => [s * inner(y, z, 0.075), y, z])), (_i, j) => (j === 3 ? look(t.seat) : look(t.base)), { flip: s < 0 });
-    body.grid(zs.map(z => [[s * ((s > 0 ? left : right).near(SILL_IN, z, 0.86) - 0.004), SILL_IN, z], [s * inner(SILL_IN, z, 0.075), SILL_IN, z]] as V3[]), () => look(t.dash), { flip: s > 0 });
-  };
-  card(-1, 1.6, back);
-  card(1, 0.1, back);
-  card(1, 1.6, Z0 + 0.03);
-  // the back wall of the cab (the bed behind it)
-  {
-    const w = half(floor + 0.2, back, 0.06);
-    body.quad([-w, floor, back], [-w, 1.62, back], [w, 1.62, back], [w, floor, back]);
-    body.look(look(t.base));
-  }
-  // under the glass roof: no headliner, only a rail along each side; the mirror and the visors at the apex
-  {
-    for (const s of [1, -1]) {
-      const zs = steps(back + 0.05, 1.3, 10);
-      // (under the roof's line: ahead of the peak that's the windscreen's slope, behind it the back glass's)
-      const roofY = (z: number) => (z > 0.364 ? 1.887 - ((z - 0.364) * (1.887 - 1.344)) / (1.985 - 0.364) : 1.887 - ((0.364 - z) * (1.887 - 1.726)) / (0.364 + 0.782));
-      body.tube(zs.map((z): V3 => { const sd = s > 0 ? left : right, y = Math.min(skinTop(z, 1.87), roofY(z)) - 0.05; return [s * (sd.near(y, z, 0.7) - 0.04), y, z]; }), 0.025, look(t.head), 6);
-    }
-    body.rbox([0, 1.76, 0.5], [0.12, 0.035, 0.012], 0.01, look("#1a1b1d", 0.3), { k: 1, pitch: 0.25 });
-    body.panel([0, 1.76, 0.487], [-1, 0, 0], [0, 1, 0], 0.11, 0.028, 0.008, { color: "#9fb0bd", part: PART.CHROME, gloss: 0.98 }, 1);
-    body.tube([[0, 1.85, 0.46], [0, 1.79, 0.5]], 0.008, look("#1a1b1d"), 5);
-    for (const vx of [x, -x]) body.rbox([vx, 1.8, 0.55], [0.17, 0.012, 0.08], 0.01, look(t.head), { k: 1, pitch: 0.33 });
-  }
-  // the column, from the wheel's hub down into the dash, and the pedals
-  {
-    const [cx, cy, cz] = wheelAt, tilt = POS.tilt;
-    const ax: V3 = [0, Math.sin(tilt), -Math.cos(tilt)];
-    const at = (k: number): V3 => [cx - ax[0] * k, cy - ax[1] * k, cz - ax[2] * k];
-    body.tube([at(0.06), at(0.3)], 0.032, look("#141517", 0.2), 8);
-    body.rbox(at(0.1), [0.05, 0.045, 0.06], 0.03, look("#141517", 0.2), { k: 1, pitch: -tilt });
-    for (const [px, w] of [[x - 0.07, 0.035], [x + 0.07, 0.05]] as const) body.rbox([px, POS.feet[0] + 0.1, POS.feet[1] + 0.12], [w, 0.04, 0.01], 0.008, look("#232427", 0.3), { k: 1, pitch: -0.5 });
-  }
+  // ---- the cabin (cyberCabin.ts); for the traffic, a plain one of the same shapes
+  const cabin = cabinMeshes(), far = new CarMesh();
+  cyberCabin(cabin, room);
+  far.append(body);
+  far.append(shut);
+  plainCabin(far, room);
+  body.append(cabin.trim);
+  const sw = cyberSteer(rimRadius, RIM.a, RIM.tube);
 
-  // the steering wheel (its own frame: the rim in x-y, +z the column towards the driver)
-  const sw = new CarMesh();
-  {
-    const rim: V3[] = [];
-    for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, r = rimRadius(a); rim.push([Math.cos(a) * r, Math.sin(a) * r, 0]); }
-    sw.tube(rim, RIM.tube, { color: "#151618", part: PART.INTERIOR, gloss: 0.25 }, 8, true);
-    const spoke: Look = { color: "#1f2022", part: PART.INTERIOR, gloss: 0.3 };
-    for (const s of [1, -1]) sw.rbox([s * RIM.a * 0.56, -0.01, -0.026], [RIM.a * 0.42, 0.028, 0.011], 0.01, spoke, { k: 1 });
-    sw.rbox([0, -0.008, -0.034], [0.07, 0.055, 0.03], 0.025, { color: "#18191b", part: PART.INTERIOR, gloss: 0.2 }, { k: 2 });
-    // (the scroll wheels under the thumbs)
-    for (const s of [1, -1]) sw.lathe([s * RIM.a * 0.72, 0.012, -0.012], [1, 0, 0], [[0.012, -0.004], [0.012, 0.004]], 10, { color: "#5a5d61", part: PART.CHROME, gloss: 0.5 });
-  }
+  // the wheel (its own frame): built (cyberWheel.ts), at the size of the model's
+  const info = src.info, r = info.wheel.radius, { outside, inside } = info.wheel;
+  const wheel = cyberWheel("rig", r, outside, inside);
+  setWheelShapes("cybertruck", { near: cyberWheel("near", r, outside, inside).geometry(), mid: cyberWheel("mid", r, outside, inside).geometry(), far: cyberWheel("far", r, outside, inside).geometry() });
 
-  // the wheel (its own frame)
-  const wheel = new CarMesh();
-  for (const tt of P.tyre) emit(wheel, corners(tt), TYRE);
-  for (const tt of P.rim) emit(wheel, corners(tt), RIMC);
-
-  const info = src.info, r = info.wheel.radius;
   const sorted = [...info.wheels].sort((a, b) => b.z - a.z || b.x - a.x);
-  const spots: WheelSpot[] = sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > 0, style: "truck", side: w.x > 0 ? 1 : -1, shade: 0.45 }));
+  const spots: WheelSpot[] = sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > 0, style: "cybertruck", side: w.x > 0 ? 1 : -1 }));
 
   const tris = body.triCount + door.triCount;
   return {
-    body: body.geometry(true), door: door.geometry(true), steer: sw.geometry(), wheel: wheel.geometry(),
+    body: body.geometry(true), far: far.geometry(true), door: door.geometry(true), steer: sw.geometry(), wheel: wheel.geometry(),
+    cabin: cabinObject(cabin, "cabin", true), doorCard: cabinObject(doorIn, "door card", false),
     lamps, hinge, handleOut, handleIn, standAt,
     wheelAt, r: RIM.a, tilt: POS.tilt, rimRadius, lock: LOCK,
     hip: [x, hipY, hipZ], feet: [x, POS.feet[0], POS.feet[1]],
     swing: THREE.MathUtils.degToRad(68), spots, tris,
   };
+}
+
+/** The cabin as the traffic shows it: the same places in a few plain shapes. */
+function plainCabin(m: CarMesh, r: CabinRoom): void {
+  const look = (color: string): Look => ({ color, part: PART.INTERIOR });
+  const [x, hipY, hipZ] = r.hip, dash = r.wheelAt[2] + 0.13, half = (y: number, z: number) => Math.min(r.inner(1, y, z, 0.07), r.inner(-1, y, z, 0.07));
+  const w = half(r.floor + 0.2, 1.4), wd = half(1.3, dash);
+  m.look(look("#2b2c2f"));
+  m.quad([-w, r.floor, 1.6], [-w, r.floor, r.back], [w, r.floor, r.back], [w, r.floor, 1.6]);
+  m.quad([-w, r.floor, 1.5], [w, r.floor, 1.5], [w, 1.0, 1.86], [-w, 1.0, 1.86]);
+  m.look(look("#63666a"));
+  m.quad([-w, r.floor, r.back], [-w, 1.6, r.back], [w, 1.6, r.back], [w, r.floor, r.back]);
+  // the dash: its pale top, its dark face; the screen, the console
+  m.look(look("#c9c8c4"));
+  m.quad([-wd, 1.345, dash], [wd, 1.345, dash], [wd, 1.35, 1.86], [-wd, 1.35, 1.86]);
+  m.look(look("#4c4f53"));
+  m.quad([-wd, 1.345, dash], [-wd, 1.0, dash + 0.08], [wd, 1.0, dash + 0.08], [wd, 1.345, dash]);
+  m.rbox([0, 1.363, 1.0], [0.21, 0.12, 0.01], 0.005, { color: "#1c2a36", part: PART.INTERIOR, gloss: 0.6 }, { k: 1, pitch: 0.22 });
+  m.box([0, (r.floor + hipY) / 2, (dash + hipZ - 0.3) / 2], [0.13, (hipY - r.floor) / 2, (dash - hipZ + 0.3) / 2], look("#33353a"));
+  const seat = (cx: number, z: number, y: number, hw: number, back: number, lean: number, heads: number[]) => {
+    m.rbox([cx, y - 0.1, z + 0.17], [hw, 0.07, 0.26], 0.05, look("#a9a9a7"), { k: 2, pitch: -0.1 });
+    m.rbox([cx, y + back / 2 - 0.03, z - 0.17 - Math.sin(lean) * back / 2 + 0.03], [hw, back / 2, 0.06], 0.05, look("#a9a9a7"), { k: 2, pitch: -lean });
+    for (const h of heads) m.rbox([cx + h, y + back + 0.03, z - 0.15 - Math.sin(lean) * (back + 0.08)], [0.12, 0.08, 0.04], 0.03, look("#8f9193"), { k: 1, pitch: -lean });
+  };
+  for (const s of [x, -x]) seat(s, hipZ, hipY, 0.25, 0.6, 0.3, [0]);
+  seat(0, hipZ - r.rear, hipY - 0.04, 0.64, 0.55, 0.38, [0.43, -0.43]);
+  // the doors' cards
+  for (const s of [1, -1] as const) {
+    const zs = [1.6, 1.0, 0.4, -0.2, r.back];
+    m.grid(zs.map(z => [r.floor, 1.08, r.sill].map((y): V3 => [s * r.inner(s, y, z, 0.08), y, z])), (_i, j) => look(j ? "#b5b4b0" : "#45474b"), { flip: s < 0 });
+  }
 }

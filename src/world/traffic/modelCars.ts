@@ -7,7 +7,9 @@ import { fetchRetry } from "../real/fetchRetry";
 import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
 import { fitPlates, type PlateSpot } from "./plates";
-import { WHEEL_DETAIL, type WheelSpot } from "./wheels";
+import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
+import { dressPacked, PACKED_LAMPS } from "./packed";
+import { setWheelShapes } from "./wheelShapes";
 import { doorPlaces } from "./doorShape";
 
 /**
@@ -36,6 +38,8 @@ export interface Piece { pos: Float32Array; nor: Float32Array; col: Uint8Array; 
 
 export const LOD_PIECES = ["lod.body", "mid.body", "far.body"] as const;
 export type LodPiece = (typeof LOD_PIECES)[number];
+/** its own wheel at the same three levels (wheelShapes.ts draws them) */
+const WHEEL_PIECES = { near: "lod.wheel", mid: "mid.wheel", far: "far.wheel" } as const;
 
 /** what the build tool measured (each file's scene's extras) */
 export interface ModelInfo {
@@ -49,7 +53,7 @@ export interface ModelInfo {
 }
 
 /** a model's traffic file, read */
-export interface ModelSource { id: string; pieces: Record<LodPiece, Piece>; info: ModelInfo }
+export interface ModelSource { id: string; pieces: Record<LodPiece, Piece>; wheels: Record<WheelLevel, Piece>; info: ModelInfo }
 
 const sources = new Map<string, ModelSource>();
 const loading = new Map<string, Promise<boolean>>();
@@ -79,7 +83,7 @@ export function modelSource(id: string): ModelSource | null {
 
 /** Use this model (tests: one read from its file; null to forget it). */
 export function setModelSource(id: string, s: ModelSource | null): void {
-  if (s) sources.set(id, s); else sources.delete(id);
+  if (s) { sources.set(id, s); setWheelShapes(id, s.wheels); } else sources.delete(id);
   lodsOf.delete(id);
 }
 
@@ -149,10 +153,10 @@ export function modelsLoaded(): Promise<void> {
 /** A loaded traffic file's pieces, as plain arrays. */
 export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
   scene.updateMatrixWorld(true);
-  const pieces: Partial<Record<LodPiece, Piece>> = {};
+  const pieces: Record<string, Piece> = {}, all = [...LOD_PIECES, ...Object.values(WHEEL_PIECES)];
   const nm = new THREE.Matrix3(), v = new THREE.Vector3();
   // (three's loader takes the dots out of the names: "lod.body" is "lodbody")
-  const byName = new Map<string, LodPiece>(LOD_PIECES.map(p => [p.replace(".", ""), p]));
+  const byName = new Map<string, string>(all.map(p => [p.replace(".", ""), p]));
   scene.traverse(o => {
     const m = o as THREE.Mesh, piece = m.isMesh ? byName.get(m.name.replace(".", "")) : undefined;
     if (!piece) return;
@@ -170,9 +174,9 @@ export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
     }
     pieces[piece] = { pos, nor, col, fx, part, idx: Uint32Array.from(g.index!.array as ArrayLike<number>) };
   });
-  const missing = LOD_PIECES.filter(r => !pieces[r]);
+  const missing = all.filter(r => !pieces[r]);
   if (missing.length) throw new Error(`the ${id} model has no ${missing.join(", ")}`);
-  return { id, pieces: pieces as Record<LodPiece, Piece>, info: scene.userData as ModelInfo };
+  return { id, pieces: pieces as Record<LodPiece, Piece>, wheels: { near: pieces[WHEEL_PIECES.near]!, mid: pieces[WHEEL_PIECES.mid]!, far: pieces[WHEEL_PIECES.far]! }, info: scene.userData as ModelInfo };
 }
 
 // ---- the traffic's shapes ---------------------------------------------------------------------------
@@ -258,10 +262,10 @@ function* pieceTris(p: Piece): Generator<{ a: V3; b: V3; c: V3; part: number }> 
 }
 
 /** where a model's wheels go (front axle first, left before right), their size from the model */
-export function wheelSpots(info: ModelInfo): WheelSpot[] {
+export function wheelSpots(id: string, info: ModelInfo): WheelSpot[] {
   const r = info.wheel.radius, front = Math.max(...info.wheels.map(w => w.z));
   const sorted = [...info.wheels].sort((a, b) => b.z - a.z || b.x - a.x);
-  return sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > front - 0.3, style: "alloy", side: w.x > 0 ? 1 : -1, shade: 1 }));
+  return sorted.map(w => ({ x: w.x, z: w.z, radius: r, width: info.wheel.width, front: w.z > front - 0.3, style: id, side: w.x > 0 ? 1 : -1, shade: 1 }));
 }
 
 /** A model's shapes for the traffic and car parks: near, middling, far (the car material's); its wheels and lamps. */
@@ -276,8 +280,8 @@ export function modelLods(id: string): ModelLods | null {
     // (the Cybertruck's model is a few thousand triangles: the same near and far)
     const c = cyberMade();
     if (!c) return null;
-    const at = fitPlates(id, use => { for (const t of geometryCorners(c.body)) use(t); }, c.spots[0]?.radius ?? 0.45, m.size);
-    l = { geometries: [c.body, c.body, c.body], wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [at, at, at] };
+    const at = fitPlates(id, use => { for (const t of geometryCorners(c.far)) use(t); }, c.spots[0]?.radius ?? 0.45, m.size);
+    l = { geometries: [c.far, c.far, c.far], wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [at, at, at] };
     lodsOf.set(id, l);
     return l;
   }
@@ -286,7 +290,7 @@ export function modelLods(id: string): ModelLods | null {
   const P = src.pieces, shapes = [P["lod.body"], P["mid.body"], P["far.body"]];
   l = {
     geometries: shapes.map(p => geometryOf([p])),
-    wheels: wheelSpots(src.info), lamps: lampSpots(pieceTris(P["lod.body"])),
+    wheels: wheelSpots(id, src.info), lamps: lampSpots(pieceTris(P["lod.body"])),
     plates: [],
   };
   // (a far shape too plain to have anything there: where the one before it has its plate)
@@ -460,7 +464,8 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
       }
       // (see-through and seen from both sides: drawn once, not its back and then its front)
       if (mat.transparent) mat.forceSinglePass = true;
-      if (role === "lamp" && LAMP_KINDS.has(mat.userData.lamp)) {
+      if (mat.userData.packed) dressPacked(mat);
+      else if (role === "lamp" && LAMP_KINDS.has(mat.userData.lamp)) {
         mat.userData.lampKind = mat.userData.lamp as LampKind;
         if (!mat.emissiveMap) mat.emissive.set(0x000000);
       }
@@ -489,15 +494,23 @@ function eachFace(root: THREE.Object3D, use: (t: Float64Array, part: number) => 
     let at: Float32Array | null = null;
     for (const gr of groups) {
       const kind = mats[gr.materialIndex ?? 0]?.userData.lampKind as LampKind | undefined, part = kind ? LAMP_PART[kind] : 0;
-      if (lamps && !part) continue;
+      // (a packed material's lamps: which each is, on its corners)
+      const its = mats[gr.materialIndex ?? 0]?.userData.packed ? g.getAttribute("_look") : null;
+      if (lamps && !part && !its) continue;
       if (!at) {
         m.multiplyMatrices(inv, mesh.matrixWorld);
         at = new Float32Array(p.count * 3);
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); at[i * 3] = v.x; at[i * 3 + 1] = v.y; at[i * 3 + 2] = v.z; }
       }
       for (let f = gr.start; f < gr.start + gr.count; f += 3) {
+        let is = part;
+        if (its) {
+          const k = PACKED_LAMPS[Math.round(its.getZ(I ? I.getX(f) : f) * 255)];
+          is = k ? LAMP_PART[k] : 0;
+          if (lamps && !is) continue;
+        }
         for (let k = 0; k < 3; k++) { const c = (I ? I.getX(f + k) : f + k) * 3; t[k * 3] = at[c]!; t[k * 3 + 1] = at[c + 1]!; t[k * 3 + 2] = at[c + 2]!; }
-        use(t, part);
+        use(t, is);
       }
     }
   });
@@ -603,7 +616,7 @@ function makeRigParts(src: NearSource): ModelMade {
     wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
     // (a hydraulic rack: about 1.3 turns each way)
     lock: THREE.MathUtils.degToRad(470),
-    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(info), tris: tris(src.body) + tris(src.door),
+    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(src.id, info), tris: tris(src.body) + tris(src.door),
   };
 }
 
