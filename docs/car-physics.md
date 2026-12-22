@@ -34,6 +34,7 @@ plain set in `specs.ts`.
 | Polo 1.6 | Small, light and honest: an eager little engine worked hard through a slow automatic, nose-led and tidy | 1140 (62) | 0.53 | comfort | front | open/open/open | 2.9 |
 | Camry Hybrid | Quiet and unhurried: a motor's shove off the line, then a long even pull; soft, safe, front-led | 1665 (59) | 0.55 | comfort | front | open/open/open | 2.7 |
 | LS 500h | A long, hushed limousine on air: glides away on its motor, a distant V6 when pressed, never in a hurry to turn | 2265 (52) | 0.56 | comfort | rear | open/open/open | 2.6 |
+| Canyon AT4X | A narrow truck on tall mud tyres: a big turbo four that wakes late, spool-valve dampers taking rocks and kerbs square | 2245 (57) | 0.76 | all-terrain | 35 % | open/lsd/locked | 3.2 |
 
 ## On the test track
 
@@ -66,6 +67,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Polo 1.6 | **10.6** (10.9*) | 11.3 | **17.9 @ 124** (18 @ 124*) | **179** (187) | **41.3** (41*) | **0.80/0.80** (0.8*) | **10.7** (10.6) |
 | Camry Hybrid | **7.8** (7.5*) | 8.3 | **16.0 @ 142** (15.8 @ 146*) | **180** (180) | **43.7** (43.2) | **0.84/0.84** (0.84) | **11.5** (11.4) |
 | LS 500h | **5.9** (5.6) | 6.2 | **14.4 @ 162** (14.3 @ 159) | **250** (250) | **43.2** (42.5) | **0.82/0.82** (0.83*) | **11.5** (11.4) |
+| Canyon AT4X | **6.8** (6.9) | 7.2 | **15.3 @ 142** (15.4 @ 142*) | **160** (160) | **46.9** (46.5*) | **0.72/0.72** (0.72*) | **13.0** (12.9) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -89,6 +91,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Polo 1.6 | 3.2 | 4.4 | 2.6 | 1.2 | 2.5 / 94 % | 5 | 0.2 | never / 43 |
 | Camry Hybrid | 2.9 | 4.3 | 2.3 | 1.0 | 1.6 / 92 % | 6 | 0.1 | never / 46 |
 | LS 500h | 2.5 | 3.8 | 2.4 | 1.2 | 1.3 / 92 % | 6 | 0.4 | never / 44 |
+| Canyon AT4X | 4.3 | 5.7 | 2.2 | 1.5 | 1.1 / 75 % | 6 | 0.0 | 4.0 / 102 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -163,6 +166,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Polo 1.6:** Volkswagen's published figures for the 1.6 MPI (77 kW, 153 Nm, six-speed automatic: 0–100 km/h 11.5 s, 187 km/h, 10.6 m turning circle, 1,140 kg); the quarter mile, braking and skidpad are estimates from road tests of the same body
 - **Camry Hybrid:** Car and Driver's road test of the Camry Hybrid XLE (0–60 mph 7.5 s, quarter mile 15.8 s at 91 mph, 70–0 mph 180 ft, 0.84 g); Toyota's own weights, ratios and 11.4 m turning circle
 - **LS 500h:** Car and Driver's road test (0–60 mph 5.6 s, quarter mile 14.3 s at 99 mph, 70–0 mph 177 ft); Lexus's published figures (264 kW together, 250 km/h, 11.4 m turning circle); the skidpad is an estimate
+- **Canyon AT4X:** GMC's published figures for the AT4X (231 kW, 583 Nm, eight-speed, 33-inch mud-terrain tyres, front and rear locking differentials); Consumer Reports' 0–60 mph of 6.9 s; the quarter mile, braking and skidpad are estimates on those tyres
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

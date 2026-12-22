@@ -591,6 +591,91 @@
         "Credits: https://3dwarehouse.sketchup.com/user/u9da13335-caf8-472a-af19-c20647fd81cf/Gh%C3%B8st"
       ]
     },
+    "canyon": {
+      "title": "2023 GMC Canyon AT4X",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/372b6c66794649499c7bffbb07888609",
+      "uid": "372b6c66794649499c7bffbb07888609",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 3,
+        "shape": {
+          "length": 5.416,
+          "width": 2.251,
+          "height": 1.858,
+          "wheels": 4,
+          "profile": [0.73, 0.71, 0.71, 0.71, 0.71, 1, 1, 0.99, 0.99, 0.98, 0.95, 0.81, 0.74, 0.73, 0.72, 0.69]
+        }
+      },
+      "make": "GMC",
+      "model": "Canyon AT4X",
+      "known": true,
+      "triangles": {
+        "near.body": 199995,
+        "near.door": 15965,
+        "near.steer": 4991,
+        "near.wheel": 8989,
+        "lod.body": 29852,
+        "mid.body": 9993,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 128858,
+        "near.door": 11986,
+        "near.steer": 4991,
+        "near.wheel": 7920
+      },
+      "bytes": {
+        "near": 2938432,
+        "phone": 1499060,
+        "lods": 419784
+      },
+      "sourceTriangles": 542593,
+      "meta": {
+        "uid": "372b6c66794649499c7bffbb07888609",
+        "name": "2023 GMC Canyon AT4X",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://fotos.perfil.com/2025/07/15/trim/1280/720/nueva-gmc-canyon-at4x-2026-asi-es-la-pickup-off-road-2061624.jpg)\n\nCanyon AT4X is purposefully engineered to be a premium, no-compromises, off-road midsize truck. With a higher factory lift than every ot",
+        "tags": [
+          "canyon",
+          "gmc",
+          "configurator",
+          "2023",
+          "at4x",
+          "gmc-canyon",
+          "canyon-at4x",
+          "gmc-canyon-at4x"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a GMC 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ],
+      "categoryForced": true
+    },
     "cybertruck": {
       "title": "Tesla Cybertruck",
       "author": "Lexyc16",

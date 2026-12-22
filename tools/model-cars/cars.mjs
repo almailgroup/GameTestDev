@@ -523,6 +523,20 @@ const TWEAKS = {
       { match: /INT_Chrome/, box: [0.3, 0.385, 0.88, 0.94, 0.48, 0.515] },
     ],
   },
+  // the mid-size pickup: the maker's letters and the truck's name across its tailgate, the trim's on
+  // the tailgate and both front doors; its roof aerial's mast (a hair, and a quarter of a metre on its height)
+  "372b6c66794649499c7bffbb07888609": {
+    // (a loudspeaker maker's name on the dashboard)
+    roles: [[/\|Bose$/, null]],
+    logos: [
+      { match: /Ext_Tailgate_(chromebright1|plasticshiny__red\.)/, box: [-0.24, 0.24, 1.01, 1.1, -2.64, -2.6] },
+      { match: /Ext_Tailgate_chromebright\./, box: [-0.25, 0.25, 0.96, 1.0, -2.645, -2.62] },
+      { match: /Ext_Tailgate_(chrome2|plasticshiny)/, box: [-0.74, -0.45, 0.74, 0.79, -2.62, -2.575] },
+      { match: /ext_doorFL_/, box: [0.955, 0.98, 0.63, 0.685, 0.76, 1.14] },
+      { match: /ext_doorFR_/, box: [-0.98, -0.955, 0.63, 0.685, 0.76, 1.14] },
+      { match: /Ext_Roof_antenna/, box: [-0.02, 0.02, 1.82, 2.1, -0.85, -0.7] },
+    ],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

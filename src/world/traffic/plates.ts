@@ -90,6 +90,7 @@ export const PLATE_AT: Readonly<Record<string, { front: PlateWant; rear: PlateWa
   polo: { front: { shape: "long", y: 0.505 }, rear: { shape: "long", y: 0.525 } },
   camry: { front: { shape: "long", y: 0.485 }, rear: { shape: "gulf", y: 0.76 } },
   ls500h: { front: { shape: "long", y: 0.395 }, rear: { shape: "gulf", y: 0.775 } },
+  canyon: { front: { shape: "gulf", y: 0.54 }, rear: { shape: "gulf", y: 0.645 } },
 };
 
 /** where a model's plates go; one nobody has placed: the middle of the bumper, and of the boot lid or tailgate's foot */

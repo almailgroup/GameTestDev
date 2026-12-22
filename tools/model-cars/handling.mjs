@@ -192,6 +192,14 @@ export const HANDLING = {
     shift: 0.2, stall: 2.1, lag: 0.04, slip: 1.4, esc: 6, nm: 0.94,
     real: { to60: 5.6, quarter: [14.3, 159], top: 250, est: ["pad"] },
   },
+  "Canyon AT4X": {
+    says: "A narrow truck on tall mud tyres: a big turbo four that wakes late, spool-valve dampers taking rocks and kerbs square",
+    front: 0.57, cg: 0.76, circle: 12.9, turns: 3.2, slack: 0.2, tyre: "at", tyreR: 0.415, pad: 0.72, stop: 46.5, under: 4.3, spare: 0.08, cd: 0.46, area: 3.1,
+    split: 0.35, centre: "lsd", frontDiff: "open", rearDiff: "locked",
+    springs: { front: [1.2, 0.12, 0.11, 66], rear: [1.42, 0.13, 0.13, 100], roll: 5.6, damp: 1.1, anti: 0.6 },
+    shift: 0.2, stall: 1.9, lag: 0.3, launch: 0.7, slip: 1.3, esc: 10, nm: 0.82,
+    real: { to60: 6.9, quarter: [15.4, 142], top: 160, est: ["quarter", "stop", "pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */
