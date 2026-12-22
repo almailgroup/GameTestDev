@@ -113,16 +113,18 @@ export function scaleBar(g: CanvasRenderingContext2D, x: number, y: number, bar:
   g.restore();
 }
 
-/** You: a blue arrow, edged white, on a soft blue disc so it's found at any zoom; `turn` radians clockwise from north. */
+/** You: a blue arrow on a white disc with a soft blue glow round it, so it's found at any zoom and over anything; `turn` radians clockwise from north. */
 export function youArrow(g: CanvasRenderingContext2D, x: number, y: number, turn: number): void {
   g.save();
   g.translate(x, y);
-  g.fillStyle = "rgba(47,125,246,0.2)"; g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 1.4;
-  g.beginPath(); g.arc(0, 0, 18, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = "rgba(47,125,246,0.24)";
+  g.beginPath(); g.arc(0, 0, 20, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#fff"; g.strokeStyle = "#2f7df6"; g.lineWidth = 1.8;
+  g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.fill(); g.stroke();
   g.rotate(turn);
   g.lineJoin = "round";
-  g.fillStyle = "#2f7df6"; g.strokeStyle = "#fff"; g.lineWidth = 2.4;
-  g.beginPath(); g.moveTo(0, -13); g.lineTo(9.5, 9.5); g.lineTo(0, 4.5); g.lineTo(-9.5, 9.5); g.closePath(); g.stroke(); g.fill();
+  g.fillStyle = "#2f7df6";
+  g.beginPath(); g.moveTo(0, -9.5); g.lineTo(7, 7); g.lineTo(0, 3.2); g.lineTo(-7, 7); g.closePath(); g.fill();
   g.restore();
 }
 

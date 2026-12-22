@@ -666,12 +666,16 @@ export class MapScreen {
     g.drawImage(b.canvas, -GROUND_MARGIN, -GROUND_MARGIN, bw, bh);
   }
 
-  /** how much of the canvas the side list covers: along its right edge, or (a narrow screen) its bottom */
-  private covered(W: number, H: number): { right: number; bottom: number } {
+  /** how much of the canvas the side list covers, along its right edge or (a narrow screen) its bottom, and the box it lies over (folded: its title's) */
+  private covered(W: number, H: number): { right: number; bottom: number; box: LabelBox | null } {
     const s = this.side.getBoundingClientRect?.(), c = this.canvas.getBoundingClientRect?.();
-    if (!s || !c || !s.width || !s.height || this.side.classList.contains("folded")) return { right: 0, bottom: 0 };
-    const left = s.left - c.left, top = s.top - c.top;
-    return left > W * 0.4 ? { right: Math.max(0, W - left), bottom: 0 } : top > H * 0.3 ? { right: 0, bottom: Math.max(0, H - top) } : { right: 0, bottom: 0 };
+    if (!s || !c || !s.width || !s.height) return { right: 0, bottom: 0, box: null };
+    const left = s.left - c.left, top = s.top - c.top, box = { x0: left - 4, y0: top - 4, x1: left + s.width + 4, y1: top + s.height + 4 };
+    if (this.side.classList.contains("folded")) return { right: 0, bottom: 0, box };
+    // (to the screen's edge: nothing's written in the sliver past it)
+    if (left > W * 0.4) return { right: W - left, bottom: 0, box: { x0: left - 4, y0: 0, x1: W, y1: H } };
+    if (top > H * 0.3) return { right: 0, bottom: H - top, box: { x0: 0, y0: top - 4, x1: W, y1: H } };
+    return { right: 0, bottom: 0, box };
   }
 
   draw(): void {
@@ -693,8 +697,10 @@ export class MapScreen {
     // (the legend's tab sits over the scale bar, wherever the list leaves that)
     const tab = `${clear.bottom + 62}px`;
     if (this.legend.style.bottom !== tab) this.legend.style.bottom = tab;
+    // (nothing's written under the list, nor on a touch screen under the row of buttons along the top)
+    const taken: LabelBox[] = clear.box ? [clear.box] : [];
+    if (this.el.closest?.(".touch-ui")) taken.push({ x0: W * 0.26, y0: 0, x1: W, y1: 50 });
     // country and sea names
-    const taken: LabelBox[] = [];
     for (const l of i.labels) {
       const [sx, sy] = this.toScreen(l.x, l.z);
       if (sx < -400 || sx > W + 400 || sy < -200 || sy > H + 200) continue;

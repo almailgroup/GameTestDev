@@ -55,19 +55,20 @@ const LABEL: Record<string, string> = {
 const short = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, "");
 
 /**
- * The sites worth a mark: every one on the list, the causeway, and (closest in) the other desert
- * camps and pens; `at` gives where each stands. Two marks never share a name on the map: the
+ * The sites worth a mark: every one on the list, the causeway, and (closest in) the fuel stations
+ * and the other desert camps and pens; `at` gives where each stands. Two marks never share a name on the map: the
  * second keeps its full one.
  */
 export function siteMarks<S extends Markable>(sites: readonly S[], at: (s: S) => [number, number]): MapMark[] {
   const out: MapMark[] = [], used = new Set<string>();
   for (const s of sites) {
-    const listed = s.listed !== false;
-    if (!listed && s.id !== "causeway" && !/^(camp|pens)\d/.test(s.id)) continue;
+    const listed = s.listed !== false, fuel = !listed && s.kind === "roadside";
+    if (!listed && !fuel && s.id !== "causeway" && !/^(camp|pens)\d/.test(s.id)) continue;
     if (!artFor(s.id, s.kind)) continue;
     const [x, z] = at(s);
-    let label = LABEL[s.id] ?? short(s.name);
-    if (used.has(label)) label = s.name;
+    // (a fuel station's pump says what it is: no name by it)
+    let label = fuel ? "" : LABEL[s.id] ?? short(s.name);
+    if (label && used.has(label)) label = s.name;
     used.add(label);
     out.push({ id: s.id, kind: s.kind, name: s.name, label, x, z, rank: rankOf(s.id, listed || s.id === "causeway") });
   }

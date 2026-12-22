@@ -709,12 +709,24 @@ const city: Draw = () => {
   return p.art();
 };
 
+const bus: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 42];
+  // a city bus, side on: a row of windows over a blue band
+  p.path(["M", 9, 42, "Q", 9, 32, 19, 32, "L", 78, 32, "Q", 91, 34, 92, 52, "L", 92, 80, "L", 9, 80, "Z"], WHITE);
+  p.rect(9, 62, 83, 9, BLUE, { flat: true });
+  for (const x of [15, 30, 45, 60]) p.rect(x, 39, 11.5, 14, GLASS, { flat: true });
+  p.poly([76, 39, 87, 41, 90, 54, 76, 54], GLASS, { flat: true }).rect(87.5, 66, 4.5, 4, GOLD, { flat: true });
+  for (const x of [29, 72]) p.oval(x, 81, 8.5, 8.5, DARK).oval(x, 81, 3.4, 3.4, STEEL, { flat: true });
+  return p.art();
+};
+
 /** the drawings by name: a landmark's own (its id), or a kind's */
 const DRAWINGS: Record<string, Draw> = {
   towers, liberation, hamra, mosque, seif, assembly, jacc, ascc, souq, dhow, science, shaheed, green: greenIsland, avenues, watertowers: waterTowers,
   stadium, redfort: redFort, failaka, kubbar, causeway, ridge, airport, oil, camp, camel, farm, border, port, kout, canals, zoo: giraffe, fountain,
   waterpark: slide, golf, reserve, sail, ferry, fish, beach, tower: tower(0), tower1: tower(1), tower2: tower(2), civic, museum, heritage, ruins, park, island,
-  mall, market, fuel, town, city,
+  mall, market, fuel, bus, town, city,
 };
 
 /** every drawing's name */
@@ -729,7 +741,7 @@ const OWN: Record<string, string> = {
   maritime: "dhow", fishmarket: "fish", "fahaheel-fish": "fish", "kout-marina": "sail", yacht: "sail", ikaros: "ruins", dilmun: "ruins", "tell-saad": "ruins",
   museum: "museum", moma: "museum", tareq: "museum", qurain: "museum", quraintank: "museum", exhibition: "museum",
   "marina-mall": "mall", "marina-crescent": "mall", mall360: "mall", mall360x: "mall", "assima-mall": "mall", fanar: "mall", cube: "mall", magic: "mall", boulevardmall: "mall", "kout-mall": "mall",
-  "souq-kuwait": "market", "souq-maseel": "market", "souq-watiya": "market", boursa: "civic",
+  "souq-kuwait": "market", "souq-maseel": "market", "souq-watiya": "market", boursa: "civic", "bus-hub": "bus",
 };
 /** ... and the families of them, by how their id begins */
 const FAMILY: [RegExp, string][] = [[/^camp/, "camp"], [/^pens/, "camel"], [/^field-/, "oil"], [/^border-/, "border"], [/^ferry-/, "ferry"], [/^farm/, "farm"], [/^port/, "port"], [/^boulevard(quarter|crescent|south)/, "mall"]];

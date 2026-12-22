@@ -159,7 +159,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
   const like = (X0: number, Z0: number, S: number) => ({
     info: {
       x0: X0, z0: Z0, sea: 0, cell: 200, n: Math.ceil(S / 200), shrink: 1, places: places.map(p => ({ name: p.name, x: p.x, z: p.z })), borders: o.borders,
-      labels: [{ name: "KUWAIT", x: -20000, z: 30000 }, { name: "IRAQ", x: -60000, z: -110000 }, { name: "SAUDI ARABIA", x: -60000, z: 140000 }, { name: "Persian Gulf", x: 66000, z: 14000 }],
+      labels: [{ name: "KUWAIT", x: -20000, z: 30000 }, { name: "IRAQ", x: -60000, z: -110000 }, { name: "SAUDI ARABIA", x: -60000, z: 140000 }, { name: "Persian Gulf", x: 52000, z: 13000 }],
     },
     size: S,
     heightAt: (x: number, z: number) => o.heightAt(x, z),

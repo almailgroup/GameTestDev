@@ -51,10 +51,15 @@
   .mapglass .mapside { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 40vh; }
   .mapglass .mapside.folded { height: auto; }
 }
-/* a low screen (a phone on its side): a narrower list, smaller lines */
+/* a low screen (a phone on its side): a narrower list, smaller lines, the chips in one row that slides */
 @media (max-height: 480px) {
   .mapglass .mapside { top: 8px; right: 8px; bottom: 8px; width: 216px; padding: 9px; border-radius: 14px; }
   .mapglass .mapside h2 { font-size: 15px; margin-bottom: 7px; }
+  .mapglass .mapchips { flex: none; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 7px; padding-bottom: 2px; scrollbar-width: none; touch-action: pan-x; }
+  .mapglass .mapchip { flex: none; }
   .mapglass .maplist button { padding: 3px 8px 3px 5px; font-size: 12.5px; }
   .mapglass .maphelp { display: none; }
 }
+/* a touch screen: the list starts under the row of buttons along the top */
+.touch-ui .mapglass .mapside { top: 54px; }
+@media (max-width: 640px) and (orientation: portrait) { .touch-ui .mapglass .mapside { top: auto; } }

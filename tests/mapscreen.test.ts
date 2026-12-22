@@ -8,7 +8,7 @@ import type { KuwaitMap, MapInfo } from "../src/world/kuwait/KuwaitMap";
 import { isSea } from "../src/world/kuwait/mapDraw";
 import { art, ART_NAMES, artFor } from "../src/world/kuwait/mapIconArt";
 import { drawPlaceIcon, iconKinds } from "../src/world/kuwait/mapIcons";
-import { GROUPS, groupOf, layout, MAP_ONLY, markShows, placeMark, type MarkIn, type NameIn } from "../src/world/kuwait/mapMarks";
+import { GROUPS, groupOf, layout, MAP_ONLY, markShows, placeMark, siteMarks, type MarkIn, type NameIn } from "../src/world/kuwait/mapMarks";
 import { mapShows, type LabelBox } from "../src/world/real/places";
 import { abroadFrom, realMarks } from "../src/world/real/realMap";
 import { footCentre } from "../src/world/real/sites";
@@ -80,6 +80,16 @@ describe("the map's icons", () => {
     for (const id of ["towers", "failaka-village", "kubbar", "mutla", "airport"]) expect(far.map(m => m.id)).toContain(id);
     expect(marks.filter(m => markShows(m.rank, 40)).length).toBeGreaterThan(far.length + 15);
     expect(marks.filter(m => markShows(m.rank, 3)).length).toBe(marks.length);
+  });
+
+  it("marks the bus station with a bus and the fuel stations, close in, with a pump and no name", () => {
+    const marks = siteMarks([{ id: "bus-hub", name: "Kuwait City Bus Station", kind: "roadside" }, { id: "fuel-12", name: "Fuel station", kind: "roadside", listed: false }, { id: "yard", name: "A yard", kind: "landmark", listed: false }], () => [1, 2]);
+    expect(marks.map(m => m.id)).toEqual(["bus-hub", "fuel-12"]);
+    expect(artFor("bus-hub", "roadside")).toBe("bus");
+    expect(artFor("fuel-12", "roadside")).toBe("fuel");
+    expect(marks[1]!.label).toBe("");
+    expect(markShows(marks[1]!.rank, 12)).toBe(false);
+    expect(markShows(marks[1]!.rank, 8)).toBe(true);
   });
 
   it("draws an icon inside its box, once, and stamps it from then on", () => {
@@ -196,6 +206,27 @@ describe("the map's icons and names", () => {
       const hits = (kit.screen as unknown as { hits: { box: LabelBox }[] }).hits;
       expect(hits.length).toBeGreaterThanOrEqual(icons.length);
     }
+  });
+
+  it("keep out from under the side list", () => {
+    const side = kit.el.querySelector(".mapside")!;
+    side.rect = { left: 1020, top: 12, width: 248, height: 696 };
+    try {
+      for (const [what, cx, cz, scale] of VIEWS.slice(1, 5)) {
+        kit.view(cx, cz, scale);
+        // (the icons with their names, and the place names, that are on the screen)
+        const hits = (kit.screen as unknown as { hits: { box: LabelBox; p: { en: string } }[] }).hits.filter(h => h.box.y0 < 720 && h.box.y1 > 0 && h.box.x0 < 1280);
+        expect(hits.length, what).toBeGreaterThan(8);
+        for (const h of hits) expect(h.box.x1, `${what}: ${h.p.en}`).toBeLessThanOrEqual(1020);
+      }
+      // folded away: the map's free again under where it was
+      side.classList.add("folded");
+      side.rect = { left: 1020, top: 12, width: 248, height: 56 };
+      kit.view(-9000, 4000, 12);
+      const boxes = (kit.screen as unknown as { hits: { box: LabelBox; p: { en: string } }[] }).hits.filter(h => h.box.y0 < 720 && h.box.y1 > 0 && h.box.x0 < 1280);
+      expect(boxes.some(h => h.box.x0 > 1020)).toBe(true);
+      for (const h of boxes) expect(h.box.x1 > 1020 && h.box.x0 < 1268 && h.box.y1 > 12 && h.box.y0 < 68, `${h.p.en} under the folded title`).toBe(false);
+    } finally { side.classList.remove("folded"); side.rect = { left: 0, top: 0, width: 0, height: 0 }; }
   });
 
   it("show the best known places with the whole country in view, the city's as you come in", () => {
