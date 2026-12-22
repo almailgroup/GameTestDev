@@ -325,6 +325,10 @@ class Wardrobe:
         M = cloth.neighbours(len(o), f)
         W = cloth.smooth(W, M, 6, 0.6)
         W /= W.sum(1, keepdims=True)
+        # Folds pinched tight become slivers when the mesh is thinned, and black lines: the mesh itself is
+        # eased, and the folds as they fell are kept in the bumps.
+        fell = cloth.normals(o, f)
+        o = cloth.smooth(o, M, 9, 0.5)
         rest = fig.st.rest(o, W, fig.easy_mats)
         mv = {k: cloth.smooth(m, M, 8, 0.6) for k, m in zip(("heavy", "thin", "muscle"), mv)}
         # (moves are given as it stands easy: turned back to rest with each point's own matrix)
@@ -333,10 +337,9 @@ class Wardrobe:
         legs = W[:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("thigh", "calf"))]].sum(1)
         P = Part(name, sex, rest, f, [np.stack([q[:, 0], 1 - q[:, 1]], 1) for q in u], W, slot if slot_of is None else slot_of(v, T), name, pose=o, moves=mv,
                  flags=np.where(legs > 0.02, FLAG_SKIRT, 0) if skirt else 0)
-        fine_n = P.shade(P.tris)
-        body = parts.tree(fig.easy[:figure.BODY], [q for q in fig.faces if fig.hand[q].max() < 0.5])
+        fine_n = fell[P.src]
         own = parts.tree(P.pose, P.tris)
-        sky = parts.occlusion(P.pose, fine_n, [own], reach=0.16, rays=20)
+        sky = parts.occlusion(P.pose, P.shade(P.tris), [own], reach=0.16, rays=20)
         P.thin(lods, weights=(0.35, 0.35, 0.35), errors=(0.01, 0.03, 0.12))
         low = P.shade(P.lods[0])
         xy, on = bake.normal_map(size, (P.pose, fine_n, P.uv, P.tris), (P.pose, low, P.uv, P.lods[0]), bumps)
