@@ -152,7 +152,8 @@ tracks) in `wildLand.ts`; animals in `wildlife.ts`, the standing birds in `birds
   `islandRise` gives the island a smooth low rise (`TerrainGrid.heightAt`). The reef lies under the
   water and shows through it. You arrive on the western track facing the tower.
 - **Not known:** the tower's exact pattern of bracing and paint; the coral patches off the north and west
-  are placed by us. The small tidal pool on the south-western spit isn't there.
+  are placed by us. The small tidal pool on the south-western spit isn't there, and the scrub stops
+  some 25 m short on the west side, where the next map tile has no ground cover to carry it on.
 
 ## The Jahra Pools Reserve (`reserve`, `reserve-south`, `reserve-east`, `reserve-centre`, `reserve-lodge`)
 

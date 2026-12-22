@@ -47,6 +47,11 @@ export interface Look { y: number; col: V3; gloss?: number }
  * or sand and not as facets.
  */
 export function sheet(k: Kit, ring: readonly P2[], holes: readonly (readonly P2[])[], side: number, at: (x: number, z: number) => Look): void {
+  const steps = sheetSteps(k, ring, holes, side, at);
+  while (!steps.next().done);
+}
+/** a big sheet, a part at a time (its corners' looks are what take long): it's drawn when it's done */
+export function* sheetSteps(k: Kit, ring: readonly P2[], holes: readonly (readonly P2[])[], side: number, at: (x: number, z: number) => Look): Generator<void, void, unknown> {
   const { pts, tri } = tiles(ring, holes), mid = new Map<number, number>(), P: P2[] = [...pts], out: number[] = [];
   const len = (a: number, b: number) => Math.hypot(P[a]![0] - P[b]![0], P[a]![1] - P[b]![1]);
   const half = (a: number, b: number) => {
@@ -57,7 +62,8 @@ export function sheet(k: Kit, ring: readonly P2[], holes: readonly (readonly P2[
   };
   // (the longest side halved until none is too long: both the triangles on a side cut it at the same points)
   const todo = tri.map(t => [...t] as [number, number, number]);
-  while (todo.length) {
+  for (let turn = 1; todo.length; turn++) {
+    if (turn % 1500 === 0) yield;
     const [a, b, c] = todo.pop()!, ab = len(a, b), bc = len(b, c), ca = len(c, a), m = Math.max(ab, bc, ca);
     if (m <= side) { out.push(a, b, c); continue; }
     if (m === ab) { const h = half(a, b); todo.push([a, h, c], [h, b, c]); }
@@ -65,7 +71,7 @@ export function sheet(k: Kit, ring: readonly P2[], holes: readonly (readonly P2[
     else { const h = half(c, a); todo.push([a, b, h], [h, b, c]); }
   }
   const pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [];
-  for (const [x, z] of P) { const l = at(x, z); pos.push(x, l.y, z); nor.push(0, 1, 0); col.push(...l.col); fx.push(0, l.gloss ?? 0); }
+  for (const [i, [x, z]] of P.entries()) { if (i % 160 === 159) yield; const l = at(x, z); pos.push(x, l.y, z); nor.push(0, 1, 0); col.push(...l.col); fx.push(0, l.gloss ?? 0); }
   k.mesh(pos, nor, col, fx, out);
 }
 

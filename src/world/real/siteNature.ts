@@ -15,7 +15,7 @@ import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { coot, tern, wader, WADERS, type Wader } from "./birds";
 import { hang, lamp, tree } from "./siteBuildersExtra";
-import { band, blend, linear, raise, sheet, solidPlan, track } from "./siteShapes";
+import { band, blend, linear, raise, sheet, sheetSteps, solidPlan, track } from "./siteShapes";
 import { launch } from "./boats";
 import { FAILAKA_BUILDERS } from "./siteFailaka";
 import { HIDE_TRACKS, inRing, KUBBAR_TRACKS, POOL_ISLETS, POOLS, RESERVE, ringEdge, ringOf, TRACK_HALF, type Ring } from "./wildLand";
@@ -39,7 +39,7 @@ function* pool(k: Kit, c: SiteCtx, name: string, u: number, v: number): Steps {
   const deep = linear(WATERS[name] ?? "#4a5b56"), shallow = blend(deep, linear(MUD_WET), 0.55), big = edge.x1 - edge.x0 > 60;
   yield;
   k.lod(0);
-  sheet(k, ring, holes, big ? 13 : 8, (x, z) => {
+  yield* sheetSteps(k, ring, holes, big ? 13 : 8, (x, z) => {
     let d = ringEdge(edge, x, z);
     for (const h of isles) d = Math.min(d, ringEdge(h, x, z));
     const t = Math.min(1, d / 11), w = 0.5 + 0.5 * Math.sin(x * 0.05 + Math.sin(z * 0.07) * 1.7) * Math.sin(z * 0.043 + 1.3);
@@ -440,6 +440,7 @@ export function* reserveLodge(k: Kit, c: SiteCtx): Steps {
   k.lod(0);
   sheet(k, [[-24, -21], [-9, -21], [-15, 7.5], [-22, 5]], [], 5, (x, z) => ({ y: g(x, z) + 0.06, col: linear("#7d9150") }));
   for (const [x, z, s, kind] of [[-21, -18, 1, "shade"], [-14, -19, 2, "tamarisk"], [-20, -9, 3, "garden"], [-17, -1, 4, "shade"], [-21, 2, 5, "tamarisk"], [9, -23, 6, "tamarisk"], [17, -20, 7, "shade"], [18, -9, 8, "tamarisk"], [9, 13, 9, "tamarisk"]] as const) tree(k, x, z, s, kind, g(x, z));
+  yield;
   k.place(-15.5, g(-15.5, -9), -9, 0.4, () => {
     k.lod(1);
     for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]] as const) { k.box(x, 0, z, 0.1, 2.3, 0.1, TIMBER_DARK); k.solid(x, z, 0.12, 0.12, 0, 2.3); }
@@ -573,7 +574,7 @@ function* kubbar(k: Kit, c: SiteCtx): Steps {
   // (it thins out to sand at both its ends)
   const tip = [[REEF_SHORE[0]!, REEF_EDGE[0]!], [REEF_SHORE[REEF_SHORE.length - 1]!, REEF_EDGE[REEF_EDGE.length - 1]!]], ends = (x: number, z: number) => Math.min(...tip.map(l => lineDist(l, x, z)));
   k.lod(0);
-  sheet(k, ring, [], 6.5, (x, z) => {
+  yield* sheetSteps(k, ring, [], 6.5, (x, z) => {
     const d = lineDist(REEF_SHORE, x, z), e = lineDist(REEF_EDGE, x, z), n = ripple(x, z), t = Math.min(1, d / 9) * Math.min(1, 0.35 + n), f = Math.min(1, ends(x, z) / 34);
     return { y: shelf(x, z), col: blend(sand, e < 1 ? dark : blend(blend(sand, olive, t), brown, Math.max(0, n * 1.6 - 0.75) * Math.min(1, d / 14)), f) };
   });
@@ -585,6 +586,7 @@ function* kubbar(k: Kit, c: SiteCtx): Steps {
     const x = -90 + q() * 355, z = -85 + q() * 315, d = lineDist(REEF_SHORE, x, z);
     if (d < 5 || ends(x, z) < 14 || lineDist(REEF_EDGE, x, z) < 2 || !inPlan(ring, x, z)) continue;
     const s = 0.5 + q() * 1.1;
+    if (n % 40 === 39) yield;
     // (under the water, all of them)
     k.ball(x, Math.min(shelf(x, z) - 0.15, -0.3 - s * 0.6), z, s, ["#6e6234", "#574527", "#7b6a3f", "#6a5a63", "#4d4a2a"][n % 5]!, { seg: 6, to: 0.5, squash: 0.45 + q() * 0.3 });
     n++;

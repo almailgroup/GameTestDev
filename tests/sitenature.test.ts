@@ -17,7 +17,7 @@ import { decodeOverview, decodeTile } from "../src/world/real/tiles";
 import type { RealIndex } from "../src/world/real/types";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
 import { dens } from "../src/world/real/wildlife";
-import { islandRise } from "../src/world/real/wildLand";
+import { islandRise, wildClass } from "../src/world/real/wildLand";
 
 /**
  * The landmarks out of town: the Jahra Pools Reserve, Kubbar and Failaka (siteNature.ts, siteFailaka.ts,
@@ -165,6 +165,8 @@ describe("Kubbar", () => {
     expect(across.reduce((p, q) => p + q, 0) / 24).toBeGreaterThan(340);
     expect(across.reduce((p, q) => p + q, 0) / 24).toBeLessThan(440);
     edge.forEach((r, a) => expect(Math.abs(r - (edge[(a + 1) % 48]! + edge[(a + 47) % 48]!) / 2), `direction ${a}: ${edge.join(" ")}`).toBeLessThan(16));
+    // (its scrub stops short of the next tile, which has no ground cover to carry it on)
+    for (let z = s.z - 300; z < s.z + 300; z += 5) expect(wildClass("sand", 50004, z)).toBe("sand");
     // (and nowhere else in the country is moved)
     expect(islandRise(0, 0)).toBe(-Infinity);
     expect(islandRise(...toWorld(29.4362, 48.2812))).toBe(-Infinity);

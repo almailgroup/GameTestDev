@@ -77,9 +77,9 @@ const BEDS = at([[-893, 515], [-737, 691], [284, 567], [505, 520], [700, 470], [
 /** the salt flats between the motorway and the bay, the reserve in them */
 const FLATS = at([[-2403, 223], [-1757, 567], [-1237, 836], [-924, 1001], [-674, 1115], [-549, 1043], [-362, 1063], [-257, 1249], [97, 1477], [284, 1684], [5846, 1684], [5846, -3983], [-2403, -3983]]);
 const KUBBAR = toWorld(29.07187, 48.4926);
-/** Kubbar's scrub, inside its beaches (x, z from the light tower) */
 const KUBBAR_LIGHT = toWorld(29.07201, 48.49248);
-const KUBBAR_SCRUB = ringOf(at([[-117, -120], [-65, -139], [-13, -148], [75, -135], [106, -104], [158, -89], [171, -26], [200, 15], [179, 62], [143, 108], [96, 155], [44, 176], [-29, 178], [-81, 165], [-128, 134], [-162, 108], [-177, 15], [-167, -47], [-138, -99]], KUBBAR_LIGHT));
+/** Kubbar's scrub, inside its beaches (x, z from the light tower; short of -158, where the next tile starts, which has no ground cover: it would end there in a ruled line) */
+const KUBBAR_SCRUB = ringOf(at([[-117, -120], [-65, -139], [-13, -148], [75, -135], [106, -104], [158, -89], [171, -26], [200, 15], [179, 62], [143, 108], [96, 155], [44, 176], [-29, 178], [-81, 165], [-124, 136], [-141, 112], [-134, 84], [-147, 52], [-142, 24], [-149, -6], [-139, -34], [-146, -62], [-132, -98]], KUBBAR_LIGHT));
 /**
  * The least the bare ground stands at (x, z): Kubbar's low round rise and the shallows about it. The
  * height grid's points are 200 m apart, and only four of them are on the island: without this it's a
