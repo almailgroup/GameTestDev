@@ -66,6 +66,7 @@ export class Lift {
   private panel: HTMLElement | null = null;
   private shown = "";
   private ride = false;
+  private moving = false;
 
   constructor(private readonly s: { x: number; z: number; yaw: number; w: number; d: number; nx: number; nz: number }, private readonly floors: number[], private readonly physics: LiftPhysics, private readonly doors: Doors, parent: THREE.Group | null) {
     this.y = floors[0]!;
@@ -150,7 +151,10 @@ export class Lift {
   }
 
   fixedStep(dt: number): void {
+    // (just come to rest: the body's told so, or it would drift on at the speed it had)
+    if (this.moving && this.target === null) { this.moving = false; this.physics.teleport(this.body as never, { x: 0, y: this.y, z: 0 }); }
     if (this.target === null || !this.ride) return;
+    this.moving = true;
     const to = this.floors[this.target]!, left = to - this.y, dir = Math.sign(left);
     // (up to speed and down again, gently)
     const top = Math.min(SPEED, Math.sqrt(2 * 1.1 * Math.abs(left)) + 0.04);

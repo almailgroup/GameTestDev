@@ -305,4 +305,47 @@ describe("walking through", () => {
   }, 60000);
 });
 
+describe("the lift", () => {
+  it("comes when it's called, takes you to a floor and lets you out there, and down again", async () => {
+    const world = await PhysicsWorld.create(), t = planned(4, 3), l = t.local.map((q, n) => ({ p: q.plan, n })).filter(o => o.p?.enter && o.p.kind === "apartment" && o.p.core?.lift && o.p.levels >= 6 && !o.p.shops.length), k = l[0]!.n;
+    const had = world.count, w = new WalkWorld(world, t, k), p = w.plan, d = w.door(), q = p.core!.lift!, W = (x: number, z: number): P2 => { const [a, b] = fromFrame(p.frame, x, z); return [a + 4 * TILE, b + 3 * TILE]; };
+    const mid = (q.x0 + q.x1) / 2, before = W(mid, q.z1 + 0.9), inCar = W(mid, (q.z0 + q.z1) / 2), lift = (): { target: number | null; choose(k: number): void } => [...(w.rooms as unknown as { opens: Map<string, { lift: { target: number | null; choose(k: number): void } }> }).opens.values()][0]!.lift;
+    const to = async ([x, z]: P2, n = 240): Promise<number> => { let L = 9; for (let i = 0; i < n; i++) { const b = w.body.position; L = Math.hypot(x - b.x, z - b.z); if (L < 0.12) break; w.step((x - b.x) / L * 1.3, (z - b.z) / L * 1.3); if (i % 60 === 0) await new Promise(r => setTimeout(r, 0)); } return L; };
+    const wait = async (s: number): Promise<void> => { for (let i = 0; i < s * 60; i++) { w.step(); if (i % 30 === 0) await new Promise(r => setTimeout(r, 0)); } };
+    await w.settle(12);
+    await w.go(d.x - d.nx * 1.3, d.z - d.nz * 1.3);
+    await w.go(...before);
+    // (shut, there's no walking into the shaft)
+    await to(inCar, 120);
+    const [ax, az] = before, dx = inCar[0] - ax, dz = inCar[1] - az, L = Math.hypot(dx, dz), deep = ((w.body.position.x - ax) * dx + (w.body.position.z - az) * dz) / L;
+    expect(deep, "stopped by its doors").toBeLessThan(0.9);
+    for (const floor of [3, 0]) {
+      await w.go(...before);
+      w.facing = { x: dx / L, z: dz / L };
+      w.step();
+      if (floor) { expect(w.rooms.prompt).toBe("call the lift"); expect(w.rooms.act(w.body.position)).toBe(true); }
+      await wait(2.5);
+      expect(await to(inCar), "in").toBeLessThan(0.2);
+      w.step();
+      expect(w.rooms.inside?.room.kind).toBe("lift");
+      expect(w.rooms.prompt).toBe("choose a floor");
+      lift().choose(floor);
+      let most = 0;
+      for (let i = 0; i < 40 * 60 && (i < 180 || lift().target !== null); i++) { const y = w.body.position.y; w.step(); most = Math.max(most, Math.abs(w.body.position.y - y)); if (i % 30 === 0) await new Promise(r => setTimeout(r, 0)); }
+      expect(Math.abs(w.body.position.y - floorY(p, floor)), `at floor ${floor}`).toBeLessThan(0.06);
+      // (carried smoothly)
+      expect(most).toBeLessThan(0.05);
+      await wait(2);
+      expect(await to(before), "out").toBeLessThan(0.2);
+      w.step();
+      expect(w.rooms.inside?.room.kind).toBe("corridor");
+      expect(Math.abs(w.body.position.y - floorY(p, floor))).toBeLessThan(0.06);
+    }
+    await w.go(d.x + d.nx * 2.2, d.z + d.nz * 2.2);
+    w.dispose();
+    expect(world.count).toBe(had);
+    world.dispose();
+  }, 180000);
+});
+
 export type { Storey };
