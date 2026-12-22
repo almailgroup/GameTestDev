@@ -297,7 +297,7 @@ export async function startReal(s: Shared): Promise<void> {
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     // (in at the buildings' real doors, and about in the ones that are open)
-    indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25)) : null,
+    indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
   });
   // (the bags, cups and phones in their hands)

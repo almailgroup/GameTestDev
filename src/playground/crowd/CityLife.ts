@@ -10,7 +10,7 @@ import { leadFor, prayerPull, PRAYERS, type Prayer } from "../../world/life/pray
 import { carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
 import type { FootMap } from "./footmap";
-import type { Indoors, Visit } from "./indoors";
+import type { Indoors, Leg, Visit } from "./indoors";
 import { Router, type Access } from "./routes";
 import { bond, Social } from "./social";
 import { Boxes, Way, type Footing } from "./steer";
@@ -159,6 +159,10 @@ export interface Task {
   ring?: number;
   /** sitting (or about to): where on the seat */
   seated?: P2;
+  /** in a building: sent back to a point of their visit they were kept from */
+  again?: boolean;
+  /** and how often they've gone round somebody since they last got to one */
+  rounds?: number;
   /** a trip: where to, how often they've been held up on it, and whether they're waiting for the way to be worked out */
   goal?: Goal;
   stuck?: number;
@@ -785,9 +789,9 @@ export class CityLife implements Director {
     this.parties.set(party.id, party);
   }
 
-  /** Is someone at (x, z) hidden from the camera by something solid (all of them: a lamp post in the way hides nobody)? */
-  hidden(x: number, z: number): boolean {
-    const base = this.probes.floor(x, z), dx = x - this.eye.x, dz = z - this.eye.z, flat = Math.hypot(dx, dz);
+  /** Is someone at (x, z) hidden from the camera by something solid (all of them: a lamp post in the way hides nobody)? `base`: what they stand on, in a building. */
+  hidden(x: number, z: number, base = this.probes.floor(x, z)): boolean {
+    const dx = x - this.eye.x, dz = z - this.eye.z, flat = Math.hypot(dx, dz);
     if (flat < 1) return false;
     // (their chest, a knee to one side, their head to the other)
     for (const [side, h] of HIDES) {
@@ -796,6 +800,12 @@ export class CityLife implements Director {
       if (!this.probes.sense(V.copy(this.eye), D.multiplyScalar(1 / l), l - 0.8)) return false;
     }
     return true;
+  }
+
+  /** Would you see somebody on the floor at (x, y, z) come or go, or be right next to them? */
+  private before(x: number, y: number, z: number): boolean {
+    const d = Math.hypot(x - this.px, z - this.pz);
+    return (d < 1.5 && Math.abs(y + 1.6 - this.eye.y) < 2.2) || (d < 60 && seen(this.view, x, z) && !this.hidden(x, z, y));
   }
 
   /** Is anyone within `r` of (x, z)? */
@@ -1322,10 +1332,19 @@ export class CityLife implements Director {
   private onward(w: Walker, t: Task): void {
     const p = t.at!, d = t.door!, v = t.visit!, real = this.probes.indoors, leg = v.legs[t.leg!];
     t.seated = undefined;
+    // (up the stairs, and you can see them there: on up, and in at their own door; you're after them: they wait till you aren't)
+    if (!leg && v.gone && real?.there(v)) {
+      const q = w.c.root.position;
+      if (this.before(q.x, q.y, q.z)) {
+        const on = real.further(v);
+        if (on) { v.legs.push(...on); this.onward(w, t); } else this.crowd.stay(w, 1.5);
+        return;
+      }
+    }
     // (let go of behind them, or they've gone up the stairs: out of sight then, as everywhere)
     if (!real?.there(v) || (!leg && v.gone)) { t.visit = undefined; p.inside = Math.max(0, p.inside - 1); this.vanish(w, t); return; }
     if (leg) {
-      if (leg.door) real.open(leg.door[0], leg.door[1]);
+      if (leg.door) real.open(leg.door[0], leg.door[1], leg.door[2]);
       this.crowd.through(w, leg.x, leg.z, true);
       return;
     }
@@ -1342,9 +1361,17 @@ export class CityLife implements Director {
 
   /** At a point of their visit: a while at what's there, or on. */
   private reached(w: Walker, t: Task): void {
-    const stop = t.visit!.legs[t.leg!]?.stop;
+    const v = t.visit!, leg = v.legs[t.leg!], stop = leg?.stop, p = w.c.root.position, off = leg ? Math.hypot(leg.x - p.x, leg.z - p.z) : 0;
+    // (they've had to go round somebody: back onto their way first, unless it's clear from here)
+    if (off > 0.35 && !t.again) {
+      const next = v.legs[t.leg! + 1];
+      if (stop || (next && !this.probes.indoors?.clear(v, p.y, p.x, p.z, next.x, next.z))) { t.again = true; this.crowd.through(w, leg!.x, leg!.z, true); return; }
+    }
+    t.again = false;
     t.leg = t.leg! + 1;
-    if (!stop) { this.onward(w, t); return; }
+    // (and somebody's at the seat they were going to)
+    if (stop) t.rounds = 0;
+    if (!stop || (stop.seat && off > 0.7)) { this.onward(w, t); return; }
     w.fidget = stop.still ? 0 : undefined;
     if (stop.still) { w.carry = null; w.cup = undefined; }
     t.seated = stop.seat;
@@ -1399,9 +1426,10 @@ export class CityLife implements Director {
     if (far > GONE) { p.inside--; w.task = undefined; this.leaveParty(w, false); return false; }
     // (an inside that's there to be seen: from a room at the back of it, on their own feet)
     const way = t.kind === "inside" && far < 60 ? this.probes.indoors?.from(d.ix, d.iz, this.rnd) : null;
-    if (way && this.crowded(way.x, way.z, 0.7)) return false;
     if (way) {
-      this.crowd.place(w, way.x, way.z, way.visit.legs.length ? Math.atan2(way.visit.legs[0]!.x - way.x, way.visit.legs[0]!.z - way.z) : d.yaw + Math.PI, way.y);
+      // (not out of the air before your eyes, nor at your elbow: a little later, or from another room)
+      if (this.crowded(way.x, way.z, 0.7) || this.before(way.x, way.y, way.z)) { t.until = now + 1; return false; }
+      this.crowd.place(w, way.x, way.z, way.visit.legs.length ? Math.atan2(way.visit.legs[0]!.x - way.x, way.visit.legs[0]!.z - way.z) : d.yaw + Math.PI, way.y, t.self ? "same" : placeOf(p));
       this.out++;
       w.task = { kind: "door", at: p, door: d, until: 0, visit: way.visit, leg: 0 } satisfies Task;
       this.onward(w, w.task as Task);
@@ -1730,6 +1758,31 @@ export class CityLife implements Director {
       else this.amble(w, t);
     } else if (t.coming && !t.back) this.settle(w, t, false);
     else { t.coming = false; t.back = false; this.stand(w, t); }
+  }
+
+  /** Somebody on a visit: is there clear floor for them at (bx, bz), and straight on to it? */
+  indoors(w: Walker, ax: number, az: number, bx: number, bz: number): boolean | null {
+    const v = task(w)?.visit, real = this.probes.indoors;
+    return !v || !real?.there(v) ? null : real.clear(v, w.c.root.position.y, ax, az, bx, bz);
+  }
+
+  /** Somebody in the way of a visitor who stays there: on by another way, to the point they were making for or the next they can get to. */
+  round(w: Walker, x: number, z: number, r: number): boolean {
+    const t = task(w), v = t?.visit, real = this.probes.indoors, p = w.c.root.position;
+    if (!v || !real?.there(v) || (t.rounds ?? 0) >= 4) return false;
+    for (let k = t.leg!; k < v.legs.length; k++) {
+      const leg = v.legs[k]!, way = leg.door ? null : real.round(v, p.y, p.x, p.z, leg.x, leg.z, x, z, r);
+      if (way) {
+        const on: Leg[] = way.slice(1, -1).map(([a, b]) => ({ x: a, z: b }));
+        v.legs.splice(t.leg!, k - t.leg!, ...on);
+        t.rounds = (t.rounds ?? 0) + 1;
+        const next = v.legs[t.leg!]!;
+        this.crowd.through(w, next.x, next.z, true);
+        return true;
+      }
+      if (leg.door || leg.stop) break;
+    }
+    return false;
   }
 
   /** Somewhere to run to, about (dx, dz) from where they are: that way if it's clear, or as near it as there's a clear run. */
