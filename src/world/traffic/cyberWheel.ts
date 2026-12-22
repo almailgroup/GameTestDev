@@ -25,7 +25,7 @@ export function cyberWheel(level: CyberWheelLevel, R: number, outside: number, i
   /** rings of corners round the axle, [across (−1 … 1), radius] each, skinned outwards; `tall(k, i)`: how far a ring's corner stands out at that step round */
   const rings = (prof: readonly (readonly [number, number])[], look: (k: number, i: number) => Look, tall: (k: number, i: number) => number = () => 0) => {
     const P = prof.map(([u, r], k) => Array.from({ length: round }, (_, i): V3 => at(X(u), r + tall(k, i), (i / round) * TAU)));
-    m.grid(P, look, { wrap: true });
+    m.grid(P, look, { wrap: true, flip: true });
   };
   // ---- the tyre: from its outer bead over the wall, across the tread, down the inner wall
   if (level === "far") rings([[0.86, rim], [1, R * 0.87], [0.8, R], [-0.8, R], [-0.86, rim]], () => TYRE);
@@ -42,7 +42,7 @@ export function cyberWheel(level: CyberWheelLevel, R: number, outside: number, i
   m.cap(back, [-1, 0, 0], DARK);
   // ---- the rim's lip, and what's in the slots
   const face = X(0.8);
-  if (level === "far") { m.cap(Array.from({ length: 7 }, (_, i) => at(face, rim, ((i + 0.5) / 7) * TAU)), [1, 0, 0], COVER); return m; }
+  if (level === "far") { m.cap(Array.from({ length: round }, (_, i) => at(X(0.86), rim, (i / round) * TAU)), [1, 0, 0], COVER); return m; }
   rings(deep ? [[0.62, rim * 0.93], [0.86, rim * 0.965], [0.88, rim * 1.005]] : [[0.45, rim * 0.95], [0.88, rim * 1.005]], () => RIM);
   if (deep) {
     if (level === "rig") rings([[-0.1, rim * 0.93], [0.62, rim * 0.93]], () => DARK);

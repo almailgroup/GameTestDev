@@ -423,6 +423,9 @@ function makeCyber(src: CyberSource): CyberMade {
   const handleOut: V3 = [left.near(HANDLE[1], HANDLE[0], 0.9) + 0.025, HANDLE[1], HANDLE[0]];
   const handleIn: V3 = [innerL(yLever, zLever, DEPTH) - 0.03, yLever, zLever];
   const standAt: V3 = [left.near(1.1, Z0, 0.9) + 0.55, 0, Z0 - 0.1];
+  // (shut, for the traffic's body)
+  const shut = new CarMesh();
+  shut.append(door);
   door.append(doorIn.trim);
   for (const m of [door, doorIn.leather, doorIn.perf, doorIn.cloth, doorIn.plastic]) m.shift(0, [-hinge[0], 0, -hinge[2]]);
 
@@ -430,6 +433,7 @@ function makeCyber(src: CyberSource): CyberMade {
   const cabin = cabinMeshes(), far = new CarMesh();
   cyberCabin(cabin, room);
   far.append(body);
+  far.append(shut);
   plainCabin(far, room);
   body.append(cabin.trim);
   const sw = cyberSteer(rimRadius, RIM.a, RIM.tube);
