@@ -8,16 +8,20 @@ import * as THREE from "three";
  * than what's under a pixel there. (Worked out once the file's in, on a worker: a second or so.)
  */
 
-/** for each: from how far off it's drawn (from the car's nearest end), and how far its surface may be from the real one, m */
+/**
+ * for each: from how far off it's drawn (from the car's nearest end), and how far its surface may be from
+ * the real one, m; and how much a bend in its shading counts next to that, on what's glossy (paint and
+ * glass: the sky in them shows a dent the eye would never find by its shape) and on the rest
+ */
 export const LIGHTER = [
-  { from: 3.5, off: 0.0025 },
-  { from: 10, off: 0.006 },
-  { from: 26, off: 0.015 },
+  { from: 3.5, off: 0.0025, gloss: 1000, dull: 100 },
+  { from: 10, off: 0.006, gloss: 600, dull: 60 },
+  { from: 26, off: 0.015, gloss: 400, dull: 30 },
 ] as const;
 
 /** numbers for each corner, as they lie in a file's buffer: `count` corners, each three numbers from `offset`, `stride` apart, each worth `unit` */
 export interface Corners { array: ArrayLike<number>; count: number; stride: number; offset: number; unit: number }
-export interface Shape { position: Corners; normal: Corners; index: Uint16Array | Uint32Array; /** what a metre is in its own numbers */ metre: number }
+export interface Shape { position: Corners; normal: Corners; index: Uint16Array | Uint32Array; /** what a metre is in its own numbers */ metre: number; /** paint or glass */ glossy: boolean }
 export type Triangles = Uint16Array | Uint32Array;
 
 /** meshoptimizer's simplifier (three/examples/jsm/libs/meshopt_simplifier.module.js), as much of it as is used here */
@@ -36,9 +40,8 @@ const flat = (c: Corners): Float32Array => {
 export function lighten(s: Shape, by: Simplifier): Triangles[] {
   const pos = flat(s.position), nor = flat(s.normal);
   let from = Uint32Array.from(s.index);
-  return LIGHTER.map(({ off }) => {
-    // (a bend in the shading counts too: about 30 degrees of it as much as all the way a corner may move)
-    const e = off * s.metre, w = 2 * e;
+  return LIGHTER.map(({ off, gloss, dull }) => {
+    const e = off * s.metre, w = (s.glossy ? gloss : dull) * e;
     from = Uint32Array.from(by.simplifyWithAttributes(from, pos, 3, nor, 3, [w, w, w], null, 0, e, ["ErrorAbsolute", "Prune"])[0]);
     return s.position.count > 65535 ? from : Uint16Array.from(from);
   });
@@ -56,6 +59,9 @@ const made = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
 /** A near model's shape's lighter ones, for each of LIGHTER (none yet: undefined). */
 export const lighterOf = (g: THREE.BufferGeometry): readonly THREE.BufferGeometry[] | undefined => made.get(g);
 
+/** the near models' materials that shine (modelCars.ts) */
+const GLOSSY = new Set(["paint", "clear"]);
+
 /** what's to be made lighter in these: each shape, and how big its numbers are where it stands in them */
 function shapesIn(things: readonly THREE.Object3D[]): Map<THREE.BufferGeometry, Shape> {
   const out = new Map<THREE.BufferGeometry, Shape>(), one = new THREE.Vector3();
@@ -65,7 +71,7 @@ function shapesIn(things: readonly THREE.Object3D[]): Map<THREE.BufferGeometry, 
       const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null, ix = g?.index;
       if (!g || !ix || g.groups.length || out.has(g) || made.has(g)) return;
       one.setFromMatrixScale(o.matrixWorld);
-      out.set(g, { position: corners(g.getAttribute("position")), normal: corners(g.getAttribute("normal")), index: ix.array as Triangles, metre: 1 / one.x });
+      out.set(g, { position: corners(g.getAttribute("position")), normal: corners(g.getAttribute("normal")), index: ix.array as Triangles, metre: 1 / one.x, glossy: GLOSSY.has(((o as THREE.Mesh).material as THREE.Material).name) });
     });
   }
   return out;
