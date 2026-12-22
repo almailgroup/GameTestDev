@@ -96,6 +96,13 @@ function hang(k: Kit, out: Sink | null, kind: Hangout["kind"], lx: number, lz: n
   out.hangouts.push({ kind, x: p.x, y: p.y, z: p.z, heading: k.yaw + turn, r, room });
 }
 
+/** a stool or a chair drawn at (lx, lz) that someone sits on, facing `turn` (they come up beside it), a glass or a cup in hand */
+function seat(k: Kit, out: Sink | null, lx: number, lz: number, turn: number, cup?: Hangout["cup"]): void {
+  if (!out) return;
+  const p = k.toWorld(lx, 0, lz);
+  out.hangouts.push({ kind: "sit", x: p.x, y: p.y, z: p.z, heading: k.yaw + turn, r: 0.8, room: 1, seat: [p.x, p.z], ...(cup ? { cup } : {}) });
+}
+
 function palm(k: Kit, x: number, z: number, h: number, seed: number, kind: "date" | "fan" = "date"): void {
   k.place(x, 0, z, 0, () => props.datePalm(k, h, seed, kind));
 }
@@ -499,13 +506,12 @@ export function karakStall(k: Kit, seed = 1, out: Sink | null = null): void {
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI + 0.2, x = Math.cos(a) * 2.4, z = 2.6 + Math.sin(a) * 1.2;
     stool(k, x, z, sc);
+    // (four of the six taken when it's busy, turned in to the tables and the hatch, a glass of karak in hand)
+    if (i !== 1 && i !== 3) seat(k, out, x, z, Math.atan2(-x, 2.2 - z), "tea");
   }
   for (const x of [-0.9, 0.9]) k.box(x, 0, 2.8, 0.5, 0.5, 0.5, "#ece9e0");
   hang(k, out, "queue", 0, 1.4, Math.PI, 4);
-  hang(k, out, "sit", -2.3, 2.9, HALF, 1);
-  hang(k, out, "sit", 2.3, 2.9, -HALF, 1);
-  hang(k, out, "sit", -1.2, 3.6, Math.PI * 0.75, 1);
-  hang(k, out, "chat", 0.5, 4.2, 0, 4, 1.1);
+  hang(k, out, "chat", 0.2, 5.3, 0, 4, 1.1);
 }
 
 // ---- Tareq Rajab Museum, Jabriya -------------------------------------------------------------------
@@ -1093,8 +1099,8 @@ function pavilion(k: Kit, seed: number, name: { ar: string; en: string }, out: S
   for (let i = 0; i < 3; i++) {
     const x = -3.4 + i * 3.4, z = 2.4 + (i % 2) * 0.6;
     tableForTwo(k, x, z, "#e9e4d8", awn);
-    hang(k, out, "sit", x - 0.62, z, HALF, 1);
-    hang(k, out, "sit", x + 0.62, z, -HALF, 1);
+    seat(k, out, x - 0.62, z, HALF, "coffee");
+    seat(k, out, x + 0.62, z, -HALF, "coffee");
   }
 }
 
