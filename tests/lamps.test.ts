@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Kit } from "../src/world/kit/Kit";
 import { highwayLamp, streetLamp } from "../src/world/kit/lib/props";
 import "../src/world/env/fog3d";
-import { LAMP, LAMPS, lampLightAt, lampOn, lampPower, lampReach, lampWrites, lampWritesLow, type LampTexel } from "../src/world/env/lampMap";
+import { LAMP, LAMPS, lampHalves, lampLightAt, lampOn, lampPower, lampReach, lampWrites, lampWritesLow, type LampTexel } from "../src/world/env/lampMap";
 import { lampMapFor, NightLights } from "../src/world/env/NightLights";
 
 /** the glowing faces' corners of everything a Kit built, in the world (what lights up at night) */
@@ -286,7 +286,40 @@ function lit(mobile: boolean) {
   };
   /** frames till the pass under way (or the one that's due) is done */
   const finish = () => { const p = map.stats.passes; let n = 0; while (map.stats.passes === p) { step(); if (++n > 500) throw new Error("the map's never done"); } return n; };
-  return { lamps, map, eye, rec, step, shown, finish };
+  // the map as a material reads it: each half's texels on their grid in the world, added up from the lamps drawn into that
+  // half (nothing beyond its edge), the four round a spot mixed as the card mixes them, and the two halves as the shader does
+  const texels = [new Map<number, LampTexel>(), new Map<number, LampTexel>()];
+  let of: Drawn[][] | undefined;
+  const texelAt = (h: 0 | 1, i: number, j: number): LampTexel => {
+    const t = h ? map.o.far : map.o.near, x = (i + 0.5) * t, z = (j + 0.5) * t, key = (i + 40000) * 80000 + j + 40000, mid = h ? LAMPS.uLampFar.value : LAMPS.uLampNear.value;
+    let v = texels[h]!.get(key);
+    if (v) return v;
+    const sum = [0, 0, 0, 0, 0] as [number, number, number, number, number];
+    if (Math.max(Math.abs(x - mid.x), Math.abs(z - mid.y)) < (map.o.size * t) / 2) for (const [lx, lz, lh, reach, power] of of![h]!) {
+      const dx = lx - x, dz = lz - z;
+      if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;
+      const r = Math.hypot(dx, dz), e = lampWrites(power, reach, r);
+      sum[0] += dx * e; sum[1] += dz * e; sum[2] += e; sum[3] += lh * e; sum[4] += lampWritesLow(e, r);
+    }
+    texels[h]!.set(key, v = sum);
+    return v;
+  };
+  /** what a material reads of the map at (x, z), you being where `eye` is */
+  const read = (x: number, z: number): LampTexel => {
+    const held = [...rec.held.entries()].find(([q]) => q.texture === LAMPS.uLampMap.value)?.[1];
+    if (held !== of) { of = held; texels[0]!.clear(); texels[1]!.clear(); }
+    const out = [0, 0, 0, 0, 0] as [number, number, number, number, number];
+    if (!of) return out;
+    lampHalves(x, z, eye.position.x, eye.position.z, LAMPS.uLampNear.value, LAMPS.uLampFar.value).forEach((w, h) => {
+      if (w <= 0) return;
+      const t = h ? map.o.far : map.o.near, u = x / t - 0.5, v = z / t - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+      for (const [di, dj, k] of [[0, 0, (1 - fu) * (1 - fv)], [1, 0, fu * (1 - fv)], [0, 1, (1 - fu) * fv], [1, 1, fu * fv]] as const) { const q = texelAt(h as 0 | 1, i + di, j + dj); for (let c = 0; c < 5; c++) out[c]! += q[c]! * k * w; }
+    });
+    return out;
+  };
+  /** the lamps' light on the ground there, face up */
+  const ground = (x: number, z: number): number => lampOn(lampLightAt(read(x, z), 0), [0, 1, 0]);
+  return { lamps, map, eye, rec, step, shown, finish, ground };
 }
 
 /** a tile's worth of street lamps round (x, z): x, y, z of each, flat */
@@ -347,6 +380,53 @@ describe("the map of the lamps' light, as it's drawn", () => {
         finish();
       }
     }, 240000);
+
+    it(`doesn't step the light under a lamp, on ${on}, when the map moves on as you come`, () => {
+      const { lamps, map, eye, step, ground } = lit(mobile);
+      // a street, a lamp every 32 m on alternate sides; and a town's worth of lamps round it, so the map takes the frames it does
+      const street: number[] = [], town: number[] = [];
+      for (let k = -6; k <= 6; k++) street.push(k * 32, 8.2, k % 2 ? 4 : -4);
+      for (let i = 0; i < 10000; i++) town.push(((i * 7919) % 6000) - 3000, 8.2, (i % 2 ? 300 : -300) + ((i * 104729) % 2500) * (i % 2 ? 1 : -1));
+      lamps.addGroup("street", street);
+      lamps.addGroup("town", town);
+      // the road under each of the middle lamps, beside it and between two
+      const spots: [number, number][] = [];
+      for (let k = -3; k <= 3; k++) spots.push([k * 32, k % 2 ? 4 : -4], [k * 32 + 3, 0], [k * 32 + 16, 0]);
+      // coming along it from 1300 m, fast (4 m a frame), and on past
+      const was = spots.map(() => NaN);
+      let worst = 0, where = 0, first = 0, least = 1e9, most = 0;
+      for (let x = -1300; x <= 500; x += 4) {
+        eye.position.set(x, 1.7, 0.3 * Math.sin(x / 50));
+        step();
+        if (x === -1200) first = map.stats.passes;
+        spots.forEach(([sx, sz], q) => {
+          const e = ground(sx, sz);
+          if (x > -1200) { const d = Math.abs(e - was[q]!) / Math.max(e, was[q]!); if (d > worst) { worst = d; where = Math.hypot(sx - x, sz); } }
+          if (q === 9) { least = Math.min(least, e); most = Math.max(most, e); }
+          was[q] = e;
+        });
+      }
+      // (the map moved on many times meanwhile; and the coarse half does show a lamp's road less bright than the fine one: there is something to step)
+      expect(map.stats.passes - first).toBeGreaterThan(10);
+      expect(most / least).toBeGreaterThan(1.15);
+      // (as the fine half gave way round the map's middle, which goes on 80 m or more at once, this was a quarter)
+      expect(worst, `${(worst * 100).toFixed(1)}% in a frame, ${where.toFixed(0)} m off`).toBeLessThan(0.03);
+      lamps.dispose();
+    });
+
+    it(`reads the fine half, on ${on}, only where it has something: never by its edge, wherever you are on it`, () => {
+      const o = lampMapFor(mobile, mobile ? 2600 : 3800), side = o.size * o.near, near = { x: 4000, y: -2000, z: 1 / side }, far = { x: 4000, y: -2000, z: 1 / (o.size * o.far) };
+      for (let k = 0; k < 20000; k++) {
+        const r = (n: number) => ((k * n) % 1000) / 1000 - 0.5;
+        // (you anywhere on the fine half, even where you never are but for a moment: right at its edge)
+        const ex = near.x + r(7919) * side, ez = near.y + r(104729) * side, x = near.x + r(611953) * side * 1.3, z = near.y + r(15485863) * side * 1.3;
+        const [fine, coarse] = lampHalves(x, z, ex, ez, near, far), off = Math.max(Math.abs(x - near.x), Math.abs(z - near.y)) / side;
+        if (off >= 0.49) expect(fine).toBe(0);
+        expect(fine + coarse).toBeCloseTo(1, 6);
+        // (and all of it round you, when you're where you are as a rule: within an eighth of its side of its middle)
+        if (Math.hypot(ex - near.x, ez - near.y) < side / 8 && Math.hypot(x - ex, z - ez) < side * 0.24) expect(fine).toBe(1);
+      }
+    });
 
     it(`draws the whole map again, on ${on}, the frame after the graphics card has lost everything and come back`, () => {
       const { lamps, map, eye, rec, step, shown } = lit(mobile);

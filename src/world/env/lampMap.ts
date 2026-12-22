@@ -24,7 +24,9 @@ import * as THREE from "three";
  *
  * It's drawn by the graphics card, a small square a lamp, only when lamps come or go or you've moved
  * on a way; a share of the lamps a frame, into a second texture that takes the first one's place when
- * it's done. Its texels keep to a fixed grid in the world, so nothing shimmers when that happens.
+ * it's done. Its texels keep to a fixed grid in the world, so nothing shimmers when that happens; and
+ * where the fine half gives way to the coarse one goes by how far off you are, not by where the map's
+ * middle is just now, so nothing steps either.
  */
 
 /** a street lamp's light: how strong (cd at full night), how fast it falls off (1/dᵖ), how far it reaches along the ground (m) */
@@ -39,6 +41,13 @@ const MOST = 8;
 const ROUND = 0.8;
 /** the second height they're written for, in the map's second texture: 4 m under the lamp (a lorry's roof, a sign, a flyover beside it) */
 const LOW2 = 16;
+
+/** where the fine half gives way to the coarse one: from how far off the eye to how far, in sides of the fine half */
+const GIVES = [0.24, 0.38] as const;
+/** and by the fine half's own edge, wherever the eye is: from how far off its middle to how far */
+const EDGE = [0.45, 0.49] as const;
+/** where the coarse half's light fades out, off its middle, in its sides */
+const FADE = [0.42, 0.49] as const;
 
 /** the uniforms every program shares (fog3d.ts puts them in) */
 export const LAMPS = {
@@ -64,7 +73,10 @@ const PARS = /* glsl */ `
   // the map at (x, z): xy the way to the lamps, z their light's strength, w their height, each × the strength; low: how much stronger it is 4 m under them
   vec4 lampMapAt( vec2 p, out float low ) {
     vec2 a = ( p - uLampNear.xy ) * uLampNear.z, b = ( p - uLampFar.xy ) * uLampFar.z;
-    float k = smoothstep( 0.39, 0.47, max( abs( a.x ), abs( a.y ) ) ), far = max( abs( b.x ), abs( b.y ) );
+    // (the fine half gives way to the coarse one round the eye, which goes on smoothly, not round the map's middle, which
+    // goes on 80 m or more at once: the light under a lamp out there would step with it. By the fine half's own edge, whatever.)
+    float k = max( smoothstep( ${GIVES[0].toFixed(2)}, ${GIVES[1].toFixed(2)}, distance( p, cameraPosition.xz ) * uLampNear.z ), smoothstep( ${EDGE[0].toFixed(2)}, ${EDGE[1].toFixed(2)}, max( abs( a.x ), abs( a.y ) ) ) );
+    float far = max( abs( b.x ), abs( b.y ) );
     vec4 s = vec4( 0.0 );
     low = 0.0;
     if ( k < 1.0 ) {
@@ -72,9 +84,9 @@ const PARS = /* glsl */ `
       s = textureLod( uLampMap, uv, 0.0 ) * ( 1.0 - k );
       low = textureLod( uLampLow, uv, 0.0 ).r * ( 1.0 - k );
     }
-    if ( k > 0.0 && far < 0.49 ) {
+    if ( k > 0.0 && far < ${FADE[1].toFixed(2)} ) {
       vec2 uv = vec2( 0.75 + 0.5 * b.x, 0.5 + b.y );
-      float w = k * ( 1.0 - smoothstep( 0.42, 0.49, far ) );
+      float w = k * ( 1.0 - smoothstep( ${FADE[0].toFixed(2)}, ${FADE[1].toFixed(2)}, far ) );
       s += textureLod( uLampMap, uv, 0.0 ) * w;
       low += textureLod( uLampLow, uv, 0.0 ).r * w;
     }
@@ -171,6 +183,18 @@ export function lampPower(h: number, mast = false): number {
 /** how far it reaches along the ground, m */
 export function lampReach(h: number, mast = false): number {
   return LAMP.reach * Math.min(2.5, Math.max(0.5, madeFor(h, mast) / LAMP.height));
+}
+
+const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/**
+ * How much of the map's fine half and of its coarse one is read at (x, z), the eye at (ex, ez); `near` and `far`: each
+ * half's middle (x, y) and 1 / its side (z), as `LAMPS.uLampNear` and `uLampFar` hold them.
+ */
+export function lampHalves(x: number, z: number, ex: number, ez: number, near: { x: number; y: number; z: number }, far: { x: number; y: number; z: number }): [number, number] {
+  const a = Math.max(Math.abs(x - near.x), Math.abs(z - near.y)) * near.z, b = Math.max(Math.abs(x - far.x), Math.abs(z - far.y)) * far.z;
+  const k = Math.max(smooth(GIVES[0], GIVES[1], Math.hypot(x - ex, z - ez) * near.z), smooth(EDGE[0], EDGE[1], a));
+  return [1 - k, b < FADE[1] ? k * (1 - smooth(FADE[0], FADE[1], b)) : 0];
 }
 
 /** what a lamp writes into the map `r` off along the ground (its strength there, for a surface 8 m under it) */
@@ -281,6 +305,10 @@ export class LampMap {
    */
   private snap = new Float32Array(0);
   private stale = true;
+  /** where you were last frame (x, z), how fast you're going (m a frame), and how many frames the last map took */
+  private readonly eye = new THREE.Vector2(NaN, NaN);
+  private readonly speed = new THREE.Vector2();
+  private took = 0;
   /** what the renderer draws on: it tells when the graphics card, having lost everything, is going again */
   private canvas: EventTarget | null = null;
   /**
@@ -332,13 +360,21 @@ export class LampMap {
       canvas?.addEventListener?.("webglcontextrestored", this.lost);
       this.canvas = canvas;
     }
+    // how fast you're going, m a frame (evened out; a leap to somewhere else is no speed)
+    const dx = x - this.eye.x, dz = z - this.eye.y, side = size * near;
+    if (Math.abs(dx) < 30 && Math.abs(dz) < 30) this.speed.set(this.speed.x * 0.8 + dx * 0.2, this.speed.y * 0.8 + dz * 0.2); else this.speed.set(0, 0);
+    this.eye.set(x, z);
     if (!this.job) {
+      // (a map takes some frames to draw, and is read for as many more till the next is done: its middle is put where
+      // you'll be half way through that. Going fast on a phone you were a sixth of its side off it by then, up against
+      // the edge where the fine half has to give way all at once.)
+      const lead = 1.5 * this.took, lx = x + Math.min(side / 8, Math.max(-side / 8, this.speed.x * lead)), lz = z + Math.min(side / 8, Math.max(-side / 8, this.speed.y * lead));
       // (moved on by a sixteenth of the near half: well inside where it gives way to the far one)
-      const moved = Math.max(Math.abs(x - this.at[0].x), Math.abs(z - this.at[0].y));
-      if (!this.stale && moved < (size * near) / 16) return;
+      const moved = Math.max(Math.abs(lx - this.at[0].x), Math.abs(lz - this.at[0].y));
+      if (!this.stale && moved < side / 16) return;
       this.stale = false;
       // (texels on a fixed grid in the world: the same lamp writes the same into each)
-      const middle = (t: number) => new THREE.Vector3(Math.round(x / t) * t, Math.round(z / t) * t, 1 / (size * t));
+      const middle = (t: number) => new THREE.Vector3(Math.round(lx / t) * t, Math.round(lz / t) * t, 1 / (size * t));
       const na = middle(near), fa = middle(far), reach = LAMP.reach * 2.5, d = lamps.data;
       let w = 0;
       const take = (i: number) => {
@@ -384,6 +420,7 @@ export class LampMap {
       LAMPS.uLampFar.value.set(job.fa.x, job.fa.y, job.fa.z, 0);
       this.job = null;
       this.ready = true;
+      this.took = this.stats.frames;
       this.stats.passes++;
       this.stats.lamps = n0;
     }
