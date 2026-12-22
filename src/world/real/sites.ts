@@ -45,6 +45,8 @@ export interface SiteDef {
   foot: [w: number, d: number, ox?: number, oz?: number];
   /** the ferry's pier: how long it runs out to sea from the terminal's back (along its −z), m */
   pier?: number;
+  /** ... and the ferry's way from its end out of the harbour to open water, metres of the site's own axes */
+  pierOut?: readonly P2[];
   /** its ground's outline, if it isn't the footprint's rectangle: own x, z from its origin, real metres (anticlockwise from above) */
   poly?: P2[];
   /** where you're put down coming here: own x, z from its origin, real metres (default: the nearest road's edge) */
@@ -133,7 +135,12 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "shaab", name: "Al-Sha'ab Sea Club", lat: 29.34306, lon: 48.04966, rot: -31, height: 8, build: "seaClubShaab", scale: 1, foot: [60, 36], kind: "coast" },
   // ---- out in the country (kit/lib/heritage) --------------------------------------------------------
   { id: "redfort", name: "Red Fort (Jahra)", lat: 29.34813, lon: 47.6798, rot: 219.2, height: 10, build: "redFort", scale: 1, foot: [74, 94], kind: "heritage" },
-  { id: "reserve", name: "Jahra Pools Reserve", lat: 29.3632, lon: 47.6959, rot: 0, height: 8, build: "reserve", scale: 1, foot: [150, 110], kind: "park" },
+  // the Jahra Pools (siteNature.ts, wildLand.ts): the main pool from the bird hide on it, the southern pools, the salt lagoon, the visitors' yard
+  { id: "reserve", name: "Jahra Pools Reserve", lat: 29.364425, lon: 47.692737, rot: 0, height: 8, build: "reserve", scale: 1, foot: [460, 560, -60, -20], spot: [12, 3.5], overlay: true, kind: "park" },
+  { id: "reserve-south", name: "Jahra Pools Reserve (the southern pools)", lat: 29.361441, lon: 47.691913, rot: 0, height: 4, build: "reserveSouth", scale: 1, foot: [440, 560], overlay: true, listed: false, kind: "park" },
+  { id: "reserve-east", name: "Jahra Pools Reserve (the salt lagoon)", lat: 29.363069, lon: 47.699948, rot: 0, height: 4, build: "reserveEast", scale: 1, foot: [800, 420], overlay: true, listed: false, kind: "park" },
+  { id: "reserve-centre", name: "Jahra Reserve visitor centre", lat: 29.356723, lon: 47.691662, rot: 0, height: 6, build: "reserveCentre", scale: 1, foot: [71, 62], poly: [[-30.5, 8.2], [0, 14], [25, 18.5], [30.2, 19.4], [32.2, 9], [33.2, 6.2], [36.2, 1.4], [39, -1.2], [39.5, -28.2], [27.9, -32], [5.6, -38], [-20.3, -41.7]], spot: [6, -26], kind: "park" },
+  { id: "reserve-lodge", name: "Jahra Reserve offices", lat: 29.356739, lon: 47.692453, rot: 0, height: 6, build: "reserveLodge", scale: 1, foot: [63, 124, 4, -30], poly: [[-24, 14.5], [-21.5, 29], [-2, 32], [7, 24], [20, -8], [36, -55], [36, -92], [-10, -92], [-18, -60], [-26, -32], [-26.5, -2]], listed: false, kind: "park" },
   { id: "qurain", name: "Al-Qurain Martyrs Museum", lat: 29.19708, lon: 48.07074, rot: 8, height: 8, build: "qurain", scale: 1, foot: [34, 30], kind: "heritage" },
   { id: "boulevard", name: "Boulevard Park (Salmiya)", lat: 29.33188, lon: 48.07372, rot: 60, height: 12, build: "boulevard", scale: 1.4, foot: [252, 182], kind: "park" },
   { id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, rot: 88.6, height: 10, build: "murouj", scale: 1.4, foot: [168, 112], kind: "park" },
@@ -143,12 +150,13 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "fahaheel-fish", name: "Fahaheel fish market", lat: 29.0812, lon: 48.1422, rot: 27, height: 10, build: "fishFahaheel", scale: 1, foot: [60, 26], kind: "coast" },
   { id: "exhibition", name: "Ahmad Al-Jaber Oil & Gas Exhibition", lat: 29.07818, lon: 48.0858, rot: 0, height: 30, build: "exhibition", scale: 1, foot: [84, 64], kind: "heritage" },
   { id: "khiran", name: "Khiran canals (Sea City)", lat: 28.668, lon: 48.385, rot: 0, height: 10, build: "khiran", scale: 1, foot: [150, 120], kind: "coast" },
-  { id: "kubbar", name: "Kubbar Island", lat: 29.07187, lon: 48.4926, rot: 0, height: 25, build: "kubbar", scale: 1, foot: [40, 40], spot: [-30, 0], low: true, kind: "island" },
+  { id: "kubbar", name: "Kubbar Island", lat: 29.07201, lon: 48.49248, rot: 0, height: 27, build: "kubbar", scale: 1, foot: [40, 40, -3, 2], spot: [-84, 36], low: true, kind: "island" },
   // ---- Failaka Island's old town at Az-Zour, and its pier (kit/lib/places) ---------------------------
-  { id: "ferry-failaka", name: "Failaka ferry pier", lat: 29.43104, lon: 48.27072, rot: 95, height: 10, build: "ferryFailaka", scale: 1, foot: [26, 20], pier: 112, spot: [0, 14], kind: "island" },
-  { id: "failaka-village", name: "Failaka Heritage Village", lat: 29.4362, lon: 48.2812, rot: 0, height: 10, build: "failakaVillage", scale: 1, foot: [130, 130], spot: [0, 70], kind: "island" },
-  { id: "ikaros", name: "Ikaros temple ruins (Failaka)", lat: 29.4404, lon: 48.2904, rot: 6, height: 8, build: "ikaros", scale: 1, foot: [70, 70], spot: [0, 45], kind: "island" },
-  { id: "dilmun", name: "Dilmun footings (Failaka)", lat: 29.4389, lon: 48.2743, rot: -11, height: 2, build: "dilmun", scale: 1, foot: [32, 26], spot: [0, 20], listed: false, kind: "island" },
+  { id: "ferry-failaka", name: "Failaka ferry pier", lat: 29.430761, lon: 48.269636, rot: 131.05, height: 10, build: "ferryFailaka", scale: 1, foot: [60, 110, 0, -55], poly: [[34, 25.5], [23.8, 10.6], [5.6, 7.2], [-2, 45.4], [28.6, 51.2]], pier: 111, pierOut: [[0, -190], [8, -225], [31, -268], [62, -325], [85, -430]], spot: [-1.9, 12], kind: "island" },
+  { id: "failaka-village", name: "Failaka Heritage Village", lat: 29.441061, lon: 48.281574, rot: -15.1, height: 10, build: "failakaVillage", scale: 1, foot: [420, 560, 0, -126], poly: [[-116.5, -198], [-116.5, -153], [-68.5, -153], [-68.5, -99], [-116.5, -99], [-116.5, 196], [113.5, 199.4], [119, -198]], spot: [-86, -126], kind: "island" },
+  { id: "ikaros", name: "Ikaros temple and fort (Failaka)", lat: 29.430607, lon: 48.279362, rot: 9, height: 4, build: "ikaros", scale: 1, foot: [98, 114, -5.6, 9.6], spot: [12.5, 7.5], low: true, kind: "island" },
+  { id: "dilmun", name: "Dilmun palace and temples (Failaka)", lat: 29.429477, lon: 48.275985, rot: 0, height: 5, build: "dilmun", scale: 1, foot: [58, 70, 0, 4], spot: [2.5, 31], low: true, kind: "island" },
+  { id: "tell-saad", name: "Tell Sa'ad (Failaka)", lat: 29.429018, lon: 48.271633, rot: 0, height: 5, build: "tellSaad", scale: 1, foot: [148, 136], poly: [[-10.6, -67.5], [-73, -8.6], [25.5, 67.6], [73.4, 23.2]], spot: [16, 14], listed: false, low: true, kind: "island" },
 ];
 
 // ---- the outskirts: where the small world puts its camps, pens and oil fields -----------------------
@@ -289,10 +297,10 @@ export function arrival(s: Site): { x: number; z: number; heading: number } | nu
 }
 
 /** a ferry site's pier, as the ferry wants it (its deck's height `top` is put right once it's built on the ground) */
-export function pierOf(s: Site): { x: number; z: number; dir: P2; len: number; top: number; name: string } | null {
+export function pierOf(s: Site): { x: number; z: number; dir: P2; len: number; top: number; name: string; out?: P2[] } | null {
   if (!s.pier) return null;
   const [x, z] = sitePoint(s, 0, -9);
-  return { x, z, dir: [-Math.sin(s.yaw), -Math.cos(s.yaw)], len: s.pier, top: 1.4, name: s.kind === "island" ? "Failaka" : "Ras Salmiya" };
+  return { x, z, dir: [-Math.sin(s.yaw), -Math.cos(s.yaw)], len: s.pier, top: 1.4, name: s.kind === "island" ? "Failaka" : "Ras Salmiya", ...(s.pierOut ? { out: s.pierOut.map(([u, v]) => sitePoint(s, u, v)) } : {}) };
 }
 
 // ---- the buildings left out where a site stands -------------------------------------------------------

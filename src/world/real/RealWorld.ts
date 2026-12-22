@@ -40,6 +40,7 @@ import { setPhone } from "./blocks/material";
 import { resendSurfaces } from "./blocks/textures";
 import type { RealIndex, RealTile } from "./types";
 import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
+import { wildTile } from "./wildLand";
 import type { FloraBuilder } from "./flora/builder";
 import type { FloraPlan } from "./flora/plan";
 import { roofInstances, type FloraLayer } from "./flora/RealFlora";
@@ -652,7 +653,7 @@ export class RealWorld {
     c.load(i, j).then(t => {
       // (gone by the time it came: let go)
       if (!t || !this.covers.has(k) || this.disposed) return;
-      const weights = coverWeights(t), texture = coverTexture(weights), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
+      const weights = coverWeights(t), texture = coverTexture(weights, wildTile(t.i, t.j)), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
       this.covers.set(k, { texture, material, tile: t, weights });
       // (its meshes drawn so far with the plain one)
       const s = this.slots.get(k);

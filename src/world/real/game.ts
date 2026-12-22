@@ -58,6 +58,7 @@ import { REAL_BASE } from "./blocks";
 import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
 import { RINGS } from "./ring";
+import { RealWildlife } from "./wildlife";
 import { allSites, footCentre, footprint, polysOverlap, resolve, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
@@ -341,6 +342,8 @@ export async function startReal(s: Shared): Promise<void> {
     : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
+  // the camels, sheep and sea birds where the real ones are
+  const wildlife = new RealWildlife({ scene, sites, world: rw, mobile: quality.mobile });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => env.weather === "winter" });
   // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
   // (the streets round you filled as soon as there are cars to fill them with)
@@ -542,7 +545,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -750,7 +753,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);
     const tp = performance.now();
-    if (lifeOn) realLife.update(focus, raw);
+    if (lifeOn) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
     const tr = performance.now();
     parked.update(camera);
     trees.update(camera);

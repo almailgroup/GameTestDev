@@ -23,6 +23,8 @@ export interface FloraModel {
   solid?: [number, number];
   /** where the impostor's picture from above lies, as a share of the model's height (default 0.6) */
   topAt?: number;
+  /** grows in beds: its colour drifts from place to place (olive to rust), so a bed of it isn't one flat green */
+  bed?: boolean;
 }
 
 /** every model, in a fixed order (a plan's arrays are by this index) */
@@ -71,6 +73,8 @@ export const FLORA: readonly FloraModel[] = [
   // the shore
   { file: "beach-umbrella", dir: "props", lod0: 40, lod1: 150, far: 600, shadow: true, topAt: 0.85 },
   { file: "fishing-boat", dir: "props", lod0: 60, lod1: 250, far: 1200, shadow: true },
+  // the marsh (ours: tools/build-reeds.mjs): a stand of common reed some 8 m across
+  { file: "reeds", dir: "trees", lod0: 45, lod1: 150, far: 1100, shadow: false, topAt: 0.7, bed: true },
 ];
 
 export type FloraName =
@@ -78,7 +82,7 @@ export type FloraName =
   | "tamarisk-adult" | "tamarisk-old" | "fig" | "bauhinia" | "frangipani" | "willow-hedge" | "duranta" | "hibiscus" | "bottlebrush"
   | "scrub-dry" | "grass-dry" | "rock-tan" | "rock-red" | "rock-pale" | "camel" | "camel-dark" | "bedouin-tent" | "generator"
   | "ac-unit" | "water-tank" | "dish" | "dumpster" | "plastic-chair" | "gas-cylinder" | "tyres" | "traffic-cone" | "jersey" | "bench" | "bus-shelter"
-  | "beach-umbrella" | "fishing-boat";
+  | "beach-umbrella" | "fishing-boat" | "reeds";
 
 /** a model's index by its name */
 export const F = Object.fromEntries(FLORA.map((m, i) => [m.file, i])) as Record<FloraName, number>;
@@ -98,5 +102,5 @@ export const MODEL_H: Record<FloraName, number> = {
   "canary-palm": 12.18, "tamarisk-adult": 2.97, "tamarisk-old": 4.16, fig: 3.48, bauhinia: 5.07, frangipani: 2.98, "willow-hedge": 1.55, duranta: 1.79,
   hibiscus: 2.51, bottlebrush: 0.93, "scrub-dry": 0.9, "grass-dry": 0.7, "rock-tan": 0.7, "rock-red": 0.55, "rock-pale": 0.6, camel: 2.1, "camel-dark": 2.2,
   "bedouin-tent": 4.1, generator: 1.55, "ac-unit": 0.66, "water-tank": 1.6, dish: 1, dumpster: 1.3, "plastic-chair": 0.83, "gas-cylinder": 0.62, tyres: 0.24,
-  "traffic-cone": 0.72, jersey: 0.81, bench: 0.9, "bus-shelter": 2.9, "beach-umbrella": 2.5, "fishing-boat": 6.5,
+  "traffic-cone": 0.72, jersey: 0.81, bench: 0.9, "bus-shelter": 2.9, "beach-umbrella": 2.5, "fishing-boat": 6.5, reeds: 3.2,
 };

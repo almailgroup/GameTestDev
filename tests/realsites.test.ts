@@ -269,7 +269,11 @@ describe("the map's places to go", () => {
     const places = mapPlaces(SITES, (x, z) => terrain.heightAt(x, z));
     expect(places.length).toBeGreaterThan(40);
     for (const p of places) {
-      expect(terrain.heightAt(p.x, p.z), p.name).toBeGreaterThan(0);
+      // (right by the water the coarse terrain may have the sea where the real shore has land, as above: tests/sitenature.test.ts looks at the real ground there)
+      if (terrain.heightAt(p.x, p.z) <= 0) {
+        expect(flags.get(tileOf(p.x, p.z).join("_")), p.name).toBe(2);
+        expect([0, 1, 2, 3, 4, 5, 6, 7].some(a => terrain.heightAt(p.x + Math.sin(a * Math.PI / 4) * 60, p.z + Math.cos(a * Math.PI / 4) * 60) > 0), p.name).toBe(true);
+      }
       expect(flags.has(tileOf(p.x, p.z).join("_")), p.name).toBe(true);
       if (!p.site) continue;
       expect(Math.hypot(p.x - footCentre(p.site)[0], p.z - footCentre(p.site)[1]), p.name).toBeLessThan(footRadius(p.site) + 150);

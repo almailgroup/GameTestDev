@@ -16,6 +16,7 @@
  */
 import * as THREE from "three";
 import { fetchRetry } from "./fetchRetry";
+import { wildClass, wildTile, type WildClass } from "./wildLand";
 
 export const COVER_MAGIC = 0x31434b52;
 /** the grid's cells along a side, with the apron */
@@ -45,6 +46,11 @@ export const COVER_MIX: Record<CoverClass, [number, number, number, number]> = {
   yard: [0.45, 0, 0.35, 0.2],
 };
 
+/** the wild ground's own classes (wildLand.ts), numbered on after the files': what they're made of (a marsh both green and soft in full: the shader's sign for its dark mud) */
+export const WILD_CLASSES = ["marsh", "bush", "thicket"] as const satisfies readonly WildClass[];
+const WILD_MIX: Record<WildClass, [number, number, number, number]> = { marsh: [0, 0.55, 0, 1], bush: [0, 0.38, 0, 0.16], thicket: [0, 0.68, 0, 0.12] };
+const WILD_NAMES: readonly string[] = [...COVER_CLASSES, ...WILD_CLASSES];
+
 /** public/assets/real/cover/index.json */
 export interface CoverIndex {
   version: number;
@@ -59,7 +65,7 @@ export interface CoverIndex {
 export interface CoverTile {
   i: number;
   j: number;
-  /** COVER_N² classes (indices into COVER_CLASSES) */
+  /** COVER_N² classes (indices into COVER_CLASSES, then WILD_CLASSES) */
   cls: Uint8Array;
 }
 
@@ -96,6 +102,11 @@ export async function decodeCover(bytes: ArrayBuffer | ArrayBufferView): Promise
   const cls = await inflate(u8.subarray(14));
   if (cls.length !== n * n) throw new Error(`cover tile ${i}_${j}: ${cls.length} cells, not ${n * n}`);
   for (let k = 0; k < cls.length; k++) if (cls[k]! >= COVER_CLASSES.length) throw new Error(`cover tile ${i}_${j}: class ${cls[k]}`);
+  // (the wild places the satellite's classes have wrong: Jahra's reed beds, the islands' scrub)
+  if (wildTile(i, j)) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+    const was = COVER_CLASSES[cls[b * n + a]!]!, is = wildClass(was, i * 1000 + (a - COVER_APRON + 0.5) * COVER_CELL, j * 1000 + (b - COVER_APRON + 0.5) * COVER_CELL);
+    if (is !== was) cls[b * n + a] = WILD_NAMES.indexOf(is);
+  }
   return { i, j, cls };
 }
 
@@ -107,7 +118,7 @@ export async function decodeCover(bytes: ArrayBuffer | ArrayBufferView): Promise
  */
 export function coverWeights(c: CoverTile): Uint8Array {
   const n = COVER_N, raw = new Float32Array(n * n * 4), tmp = new Float32Array(n * n * 4), out = new Uint8Array(n * n * 4);
-  const mix = COVER_CLASSES.map(k => COVER_MIX[k]);
+  const mix = [...COVER_CLASSES.map(k => COVER_MIX[k]), ...WILD_CLASSES.map(k => WILD_MIX[k])];
   for (let k = 0; k < n * n; k++) { const m = mix[c.cls[k]!]!; raw[k * 4] = m[0]; raw[k * 4 + 1] = m[1]; raw[k * 4 + 2] = m[2]; raw[k * 4 + 3] = m[3]; }
   // (along x, then z)
   for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
@@ -134,8 +145,8 @@ export function coverAt(c: CoverTile, w: Uint8Array, x: number, z: number, out: 
   return out;
 }
 
-/** a tile's cover as a texture (dispose it with the tile) */
-export function coverTexture(w: Uint8Array): THREE.DataTexture {
+/** a tile's cover as a texture (dispose it with the tile); `wild`: its green is salt scrub, no lawn (wildLand.ts wildTile) */
+export function coverTexture(w: Uint8Array, wild = false): THREE.DataTexture {
   const t = new THREE.DataTexture(w, COVER_N, COVER_N, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.NoColorSpace;
   t.magFilter = THREE.LinearFilter;
@@ -143,6 +154,7 @@ export function coverTexture(w: Uint8Array): THREE.DataTexture {
   t.generateMipmaps = true;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.needsUpdate = true;
+  t.userData.wild = wild;
   return t;
 }
 

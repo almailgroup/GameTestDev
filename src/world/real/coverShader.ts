@@ -9,7 +9,7 @@
  * car park's asphalt over them wherever its share passes a half, with a smooth, made edge.
  * Paved ground is pale concrete and interlock (its slabs' and pavers' joints close up), asphalt the
  * dusty grey of a car park, green Kuwait's irrigated green (grass mottled with the darker shade of
- * trees), soft ground packed sand, damp and dark where it lies low by the sea. The sand's relief (its
+ * trees), soft ground packed sand, damp and dark where it lies low by the sea or in a marsh. The sand's relief (its
  * normal map) is mostly flattened on paving and asphalt. A phone skips the joints.
  */
 import * as THREE from "three";
@@ -17,6 +17,7 @@ import { blankCover, COVER_APRON, COVER_CELL, COVER_N, coverNoise } from "./cove
 
 const GLSL_PARS = /* glsl */ `
   uniform sampler2D coverTex, coverNoise;
+  uniform float coverWild;
   float coverRelief = 1.0;`;
 
 const f = (v: number) => v.toFixed(5);
@@ -32,8 +33,8 @@ const GLSL_COVER = (lite: boolean) => /* glsl */ `
     float cfar = length(vViewPosition);
     // (the texture holds COVER_APRON cells beyond the tile on each side; its texels' centres are the cells')
     vec4 cw = texture2D(coverTex, (vLocal * ${f(1 / COVER_CELL)} + ${f(COVER_APRON)}) * ${f(1 / COVER_N)});
-    // (none on the beach and under the sea: those are the desert's own)
-    cw *= smoothstep(0.6, 1.8, vY - seaLevel);
+    // (none on the beach and under the sea: those are the desert's own; a wild tile's own cover knows its beaches, and grows lower)
+    cw *= smoothstep(0.6 - 0.35 * coverWild, 1.8 - 1.1 * coverWild, vY - seaLevel);
     if (cw.r + cw.g + cw.b + cw.a > 0.003) {
       vec4 nA = texture2D(coverNoise, vXZ * ${f(1 / 61)});
       vec4 nB = texture2D(coverNoise, vXZ * ${f(1 / 9.3)} + 0.37);
@@ -89,10 +90,20 @@ const GLSL_COVER = (lite: boolean) => /* glsl */ `
       // green: grass and the darker shade of trees, mottled
       vec3 green = mix(${lin("#6f7c3f")}, ${lin("#3f4d28")}, smoothstep(0.42, 0.68, nB.a));
       green = mix(green, ${lin("#8a8550")}, 0.4 * smoothstep(0.55, 0.8, nA.b));
+      // (a wild tile's is nobody's lawn: the dull olive and brown of salt scrub, wildLand.ts)
+      // (two sizes of the noise, turned from one another: big stretches of it are seen from the air, and one alone repeats)
+      if (coverWild > 0.5) {
+        float wn = texture2D(coverNoise, vec2(vXZ.x * 0.81 + vXZ.y * 0.59, vXZ.y * 0.81 - vXZ.x * 0.59) * ${f(1 / 37)}).a, wm = texture2D(coverNoise, vec2(vXZ.x * 0.47 - vXZ.y * 0.88, vXZ.y * 0.47 + vXZ.x * 0.88) * ${f(1 / 14.7)}).a;
+        green = mix(${lin("#a3946a")}, ${lin("#6b6942")}, smoothstep(0.38, 0.66, wn * 0.45 + wm * 0.3 + nB.a * 0.25));
+      }
       green *= 0.85 + 0.3 * nB.b;
       // soft ground: packed sand, tyre-worn; damp and dark low by the sea
       vec3 lot = mix(${lin("#c6b08b")}, ${lin("#b8a27f")}, smoothstep(0.3, 0.75, nA.b)) * (0.95 + 0.1 * nB.b);
       lot = mix(lot, ${lin("#8f7e64")}, smoothstep(3.4, 1.4, vY - seaLevel));
+      // a marsh (cover.ts: both green and soft in full, which nothing else is): dark damp mud, moss and litter under the reeds
+      float marsh = smoothstep(1.05, 1.45, cw.g + cw.a);
+      lot = mix(lot, mix(${lin("#6a5f46")}, ${lin("#857655")}, smoothstep(0.35, 0.75, nB.a)), marsh);
+      green = mix(green, mix(${lin("#59602f")}, ${lin("#6f6a42")}, smoothstep(0.4, 0.7, nA.g)), marsh);
       vec3 cov = W.x * paved + W.y * green + W.z * asph + W.w * lot;
       cov *= mix(1.0, grain, 0.25 + 0.35 * gNear);
       diffuseColor.rgb = diffuseColor.rgb * e0 + cov;
@@ -104,14 +115,15 @@ const GLSL_COVER = (lite: boolean) => /* glsl */ `
 export function patchCover(shader: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }, uniforms: CoverUniforms, lite: boolean): void {
   shader.uniforms.coverTex = uniforms.coverTex;
   shader.uniforms.coverNoise = uniforms.coverNoise;
+  shader.uniforms.coverWild = uniforms.coverWild;
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${GLSL_PARS}`)
     .replace("#include <color_fragment>", `#include <color_fragment>\n${GLSL_COVER(lite)}`)
     .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * coverRelief;"));
 }
 
-export interface CoverUniforms { coverTex: THREE.IUniform<THREE.Texture>; coverNoise: THREE.IUniform<THREE.Texture> }
+export interface CoverUniforms { coverTex: THREE.IUniform<THREE.Texture>; coverNoise: THREE.IUniform<THREE.Texture>; coverWild: THREE.IUniform<number> }
 
 export function coverUniforms(cover: THREE.Texture | null): CoverUniforms {
-  return { coverTex: { value: cover ?? blankCover() }, coverNoise: { value: coverNoise() } };
+  return { coverTex: { value: cover ?? blankCover() }, coverNoise: { value: coverNoise() }, coverWild: { value: cover?.userData.wild ? 1 : 0 } };
 }

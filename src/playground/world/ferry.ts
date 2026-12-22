@@ -70,6 +70,19 @@ export function trapezoid(S: number, v: number, a: number): { T: number; at: (t:
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** the seaward end of a harbour's way out (`from` itself, none), and the way it's heading there */
+function seaward(from: [number, number], dir: [number, number], out: readonly (readonly [number, number])[]): [number, number, number, number] {
+  if (!out.length) return [from[0], from[1], dir[0], dir[1]];
+  const p = out[out.length - 1]!, q = out[out.length - 2] ?? from, dx = p[0] - q[0], dz = p[1] - q[1], l = Math.hypot(dx, dz) || 1;
+  return [p[0], p[1], dx / l, dz / l];
+}
+/** a line's corners rounded off, its ends kept: a boat's turns */
+function rounded(line: readonly (readonly [number, number])[]): [number, number][] {
+  let p = line.map(q => [q[0], q[1]] as [number, number]);
+  for (let n = 0; n < 4; n++) p = [p[0]!, ...p.slice(1).flatMap((b, i) => { const a = p[i]!; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]] as [number, number][]; }), p[p.length - 1]!];
+  return p;
+}
+
 /**
  * One crossing, from one pier's berth to the other's: out along a curve to a point off the far pier
  * (arriving bows first), a swing round there, then backing in to the berth. `lane`: +1 or −1, which
@@ -98,22 +111,30 @@ export class Voyage {
     const a = this.from = berthOf(from), b = this.to = berthOf(to);
     const tx = b.end[0] + b.dir[0] * TURN_OFF, tz = b.end[1] + b.dir[1] * TURN_OFF;
     this.turnAt = [tx, tz];
-    const L = Math.hypot(tx - a.x, tz - a.z);
+    // (from a pier in a harbour, first out by its mouth; to one, in by it: the open-sea curve runs from mouth to mouth)
+    const outA = from.out ?? [], outB = to.out ?? [];
+    const [ax, az, adx, adz] = seaward([a.x, a.z], a.dir, outA), [bx, bz, bdx, bdz] = seaward([tx, tz], b.dir, outB);
+    const L = Math.hypot(bx - ax, bz - az);
     // (the lane: the middle of the way pushed off to one side, its ends left as they are; each boat
     // keeps to its own side, so the two pass well apart)
-    const cx = (tx - a.x) / L, cz = (tz - a.z) / L, off = lane * Math.min(260, L * 0.05);
-    const p1: [number, number] = [a.x + a.dir[0] * L * 0.3, a.z + a.dir[1] * L * 0.3];
-    const p2: [number, number] = [tx + b.dir[0] * L * 0.3, tz + b.dir[1] * L * 0.3];
+    const cx = (bx - ax) / L, cz = (bz - az) / L, off = lane * Math.min(260, L * 0.05);
+    const p1: [number, number] = [ax + adx * L * 0.3, az + adz * L * 0.3];
+    const p2: [number, number] = [bx + bdx * L * 0.3, bz + bdz * L * 0.3];
     const N = 256;
     let s = 0;
+    const put = (p: [number, number]) => {
+      if (this.pts.length) { const l = this.pts[this.pts.length - 1]!; s += Math.hypot(p[0] - l[0], p[1] - l[1]); }
+      this.pts.push(p);
+      this.dist.push(s);
+    };
+    if (outA.length) rounded([[a.x, a.z], ...outA]).slice(0, -1).forEach(put);
     for (let i = 0; i <= N; i++) {
       const t = i / N, u = 1 - t;
       const w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t, bump = 16 * t * t * u * u * off;
-      const p: [number, number] = [w0 * a.x + w1 * p1[0] + w2 * p2[0] + w3 * tx + cz * bump, w0 * a.z + w1 * p1[1] + w2 * p2[1] + w3 * tz - cx * bump];
-      if (i > 0) s += Math.hypot(p[0] - this.pts[i - 1]![0], p[1] - this.pts[i - 1]![1]);
-      this.pts.push(p);
-      this.dist.push(s);
+      const p: [number, number] = [w0 * ax + w1 * p1[0] + w2 * p2[0] + w3 * bx + cz * bump, w0 * az + w1 * p1[1] + w2 * p2[1] + w3 * bz - cx * bump];
+      put(p);
     }
+    if (outB.length) rounded([[tx, tz], ...outB]).reverse().slice(1).forEach(put);
     this.length = s;
     this.run = trapezoid(s, cruise, ACCEL);
     // arriving bows to the pier, it swings round (the shorter way) to face out to sea again
