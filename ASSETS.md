@@ -166,8 +166,12 @@ others); their Sketchfab licence is what we rely on.
   reversing, indicators), so the game lights and repaints them.
 - `<id>.phone.glb`: the same for phones, about 60,000 triangles and 512 px pictures.
 - `<id>.lods.glb`: the traffic's and the car parks': three bodies coloured by corner, about 30,000,
-  10,000 and 3,000 triangles (each face told what it is: paint, glass, chrome, lamps), loaded first
-  (a few hundred KB each). A model's car isn't drawn anywhere until this file is in.
+  10,000 and 3,000 triangles (each face told what it is: paint, glass, chrome, lamps), a few hundred
+  KB each. A model's car isn't drawn anywhere until this file is in. Only the models in play are
+  fetched and held (`src/world/traffic/carPool.ts`: a dozen of the catalog on a phone, eighteen on a
+  computer, another coming in every minute or stretch of road in place of one that's been in
+  longest), so the catalog can grow without the game's start, its memory or its draw calls growing
+  with it; `?cars=all` on the game's address holds every model at once, to compare.
 
 The Cybertruck (`cybertruck.glb`, CC BY 4.0, by Lexyc16) is built by its own tool,
 `tools/build-vehicles.mjs`: it has no cabin, so the game cuts its door out and builds one inside it
