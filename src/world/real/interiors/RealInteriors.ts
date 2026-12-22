@@ -285,7 +285,12 @@ export class RealInteriors {
         if (driving && (d > GATE_NEAR || (kind !== -2 && DOOR_NAMES[kind] !== "shutter"))) continue;
         if (d < R && d < (best.get(row) ?? Infinity)) { best.set(row, d); bays.set(row, D[k + DOOR.bay]!); }
       }
-      for (let row = 0; row * HOME.SIZE < H.length; row++) {
+      // (only the homes with a door in reach, and those open or asked for: a tile has hundreds)
+      const rows = new Set(best.keys()), mine = `${t.i}_${t.j}_`;
+      for (const p of this.opens.values()) if (p.i === t.i && p.j === t.j) rows.add(p.row);
+      for (const k of this.wanted.keys()) if (k.startsWith(mine)) rows.add(+k.slice(mine.length));
+      for (const row of [...rows].sort((a, b) => a - b)) {
+        if (row * HOME.SIZE >= H.length) continue;
         const key = `${t.i}_${t.j}_${row}`, a = row * HOME.SIZE;
         let d = best.get(row) ?? Infinity;
         // (one you're in, or by the back of, counts as near however far its door is)
