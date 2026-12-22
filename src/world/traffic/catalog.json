@@ -345,6 +345,55 @@
       "v": "543331 84dba9 db3fd8"
     },
     {
+      "id": "range-sport",
+      "file": "range-sport.glb",
+      "phone": "range-sport.phone.glb",
+      "lods": "range-sport.lods.glb",
+      "format": "model",
+      "category": "luxury_suv",
+      "weight": 0.2,
+      "recolour": false,
+      "label": "tuned performance SUV",
+      "specs": {
+        "kw": 405,
+        "nm": 680,
+        "kg": 2335,
+        "wheelbase": 2.923,
+        "gears": [4.71, 3.14, 2.11, 1.67, 1.29, 1, 0.84, 0.67],
+        "reverse": 3.32,
+        "final": 3.31,
+        "to100": 4.7,
+        "top": 260,
+        "drive": "4wd",
+        "engine": "sc",
+        "redline": 6500,
+        "springs": "air",
+        "handling": {"front":0.52,"cg":0.7,"circle":12.3,"turns":2.7,"tyre":"sport","tyreR":0.39,"pad":0.88,"stop":36.5,"under":2.6,"spare":0.06,"cd":0.37,"area":2.9,"split":0.5,"centre":"lsd","rearDiff":"lsd","springs":{"front":[1.3,0.1,0.085,62],"rear":[1.45,0.11,0.09,64],"roll":4,"damp":1.05,"anti":0.9},"shift":0.12,"stall":2,"lag":0.03,"launch":0.8,"slip":1.4,"esc":10,"nm":0.86}
+      },
+      "size": {
+        "length": 4.872,
+        "width": 2.219,
+        "height": 1.751
+      },
+      "wheelbase": 2.88,
+      "wheel": {
+        "radius": 0.378,
+        "width": 0.292
+      },
+      "wheels": [
+        [0.863, 1.535],
+        [-0.863, 1.535],
+        [0.866, -1.345],
+        [-0.865, -1.345]
+      ],
+      "steer": {
+        "at": [0.42, 1.148, 0.342],
+        "own": true
+      },
+      "door": true,
+      "v": "bcc904 697a8c 5dbeb7"
+    },
+    {
       "id": "canyon",
       "file": "canyon.glb",
       "phone": "canyon.phone.glb",

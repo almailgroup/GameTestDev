@@ -61,6 +61,8 @@ export const KNOWN = [
   { match: /\bls.?500h/, make: "Lexus", model: "LS 500h", label: "hybrid luxury saloon", kw: 264, nm: 520, kg: 2265, length: 5.235, wheelbase: 3.125, gears: TOY10, reverse: 4.0, final: 3.357, to100: 5.4, top: 250, drive: "rwd", engine: "hybrid", redline: 6600, springs: "air_saloon" },
   { match: /canyon/, make: "GMC", model: "Canyon AT4X", label: "off-road mid-size pickup", kw: 231, nm: 583, kg: 2245, length: 5.416, wheelbase: 3.337, gears: [4.56, 2.97, 2.08, 1.69, 1.27, 1.0, 0.85, 0.65], reverse: 3.82, final: 3.42, to100: 7.2, top: 160, drive: "4wd", engine: "turbo", redline: 6000, springs: "pickup" },
   { first: true, match: /\bs.?63\b.*coup/, make: "Mercedes-AMG", model: "S 63 Coupe", label: "luxury grand tourer", kw: 450, nm: 900, kg: 2100, length: 5.044, wheelbase: 2.945, gears: MB9, reverse: 4.8, final: 2.82, to100: 3.5, top: 250, drive: "awd", engine: "turbo", redline: 7000, springs: "air_saloon" },
+  // (a tuner's body on the SVR: the SVR's own engine and gearbox)
+  { match: /range.?rover.?sport/, make: "Land Rover", model: "Range Rover Sport SVR", label: "tuned performance SUV", kw: 405, nm: 680, kg: 2335, length: 4.872, wheelbase: 2.923, gears: ZF8, reverse: 3.32, final: 3.31, to100: 4.7, top: 260, drive: "4wd", engine: "sc", redline: 6500, springs: "air" },
 ];
 // (a row marked `first` is looked at before the plainer rows its page's words match too: a model's other engine or trim)
 KNOWN.sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0));

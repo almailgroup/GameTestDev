@@ -36,6 +36,7 @@ plain set in `specs.ts`.
 | LS 500h | A long, hushed limousine on air: glides away on its motor, a distant V6 when pressed, never in a hurry to turn | 2265 (52) | 0.56 | comfort | rear | open/open/open | 2.6 |
 | Canyon AT4X | A narrow truck on tall mud tyres: a big turbo four that wakes late, spool-valve dampers taking rocks and kerbs square | 2245 (57) | 0.76 | all-terrain | 35 % | open/lsd/locked | 3.2 |
 | S 63 Coupe | Two tonnes flung like one: all four wheels and 612 horses off the line, flat on air, the tail helping out of a bend | 2100 (55) | 0.5 | summer | 35 % | open/lsd/lsd | 2.3 |
+| Range Rover Sport SVR | A supercharged bellow in a tall body held flat by its active bars: quick, loud, heavier than it pretends | 2335 (52) | 0.7 | sport | 50 % | open/lsd/lsd | 2.7 |
 
 ## On the test track
 
@@ -70,6 +71,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | LS 500h | **5.9** (5.6) | 6.2 | **14.4 @ 162** (14.3 @ 159) | **250** (250) | **43.2** (42.5) | **0.82/0.82** (0.83*) | **11.5** (11.4) |
 | Canyon AT4X | **6.8** (6.9) | 7.2 | **15.3 @ 142** (15.4 @ 142*) | **160** (160) | **46.9** (46.5*) | **0.72/0.72** (0.72*) | **13.0** (12.9) |
 | S 63 Coupe | **2.9** (3) | 3.0 | **11.1 @ 200** (11.2 @ 203) | **250** (250) | **35.9** (36*) | **0.92/0.92** (0.92*) | **12.0** (11.9) |
+| Range Rover Sport SVR | **4.2** (4.4) | 4.5 | **12.8 @ 175** (12.9 @ 175) | **260** (260) | **36.4** (36.5*) | **0.86/0.86** (0.88*) | **12.4** (12.3) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -95,6 +97,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | LS 500h | 2.5 | 3.8 | 2.4 | 1.2 | 1.3 / 92 % | 6 | 0.4 | never / 44 |
 | Canyon AT4X | 4.3 | 5.7 | 2.2 | 1.5 | 1.1 / 75 % | 6 | 0.0 | 4.0 / 102 |
 | S 63 Coupe | 1.9 | 3.2 | 2.0 | 1.4 | 2.5 / 95 % | 6 | 0.5 | 4.9 / 117 |
+| Range Rover Sport SVR | 2.5 | 4.0 | 3.0 | 1.8 | 1.4 / 80 % | 5 | 0.1 | 4.4 / 109 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -171,6 +174,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **LS 500h:** Car and Driver's road test (0–60 mph 5.6 s, quarter mile 14.3 s at 99 mph, 70–0 mph 177 ft); Lexus's published figures (264 kW together, 250 km/h, 11.4 m turning circle); the skidpad is an estimate
 - **Canyon AT4X:** GMC's published figures for the AT4X (231 kW, 583 Nm, eight-speed, 33-inch mud-terrain tyres, front and rear locking differentials); Consumer Reports' 0–60 mph of 6.9 s; the quarter mile, braking and skidpad are estimates on those tyres
 - **S 63 Coupe:** Mercedes-AMG's published figures (450 kW, 900 Nm, nine-speed, 4MATIC+, 0–100 km/h 3.5 s, limited to 250 km/h); Car and Driver's test of the S 63 (0–60 mph 3.0 s, quarter mile 11.2 s at 126 mph, 4,784 lb as weighed); braking and skidpad are estimates
+- **Range Rover Sport SVR:** Land Rover's published figures for the Sport SVR (405 kW, 680 Nm, eight-speed, 0–100 km/h 4.7 s, 260 km/h, 2,335 kg); road tests of it (0–60 mph about 4.4 s, quarter mile about 12.9 s); braking and skidpad are estimates. The tuner's body kit and wheels are taken to change nothing but its look
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

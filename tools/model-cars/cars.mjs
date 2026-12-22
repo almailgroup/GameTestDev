@@ -559,6 +559,17 @@ const TWEAKS = {
       { on: "steer", r: 0.031, dome: 0.003 },
     ],
   },
+  // the tuned SUV keeps its own matt paint; the lettering on its wheel caps is printed, the tuner's mark
+  // sewn on both front seats' backs; its body is one skin, so the door is by its outline and the cabin's side is cut
+  "23528a98d95a485faa97ed733122a911": {
+    recolour: false,
+    door: { outline: [[0.94, 0.18], [0.94, 1.18], [0.3, 1.64], [-0.39, 1.64], [-0.39, 0.18]], cut: [{ match: /\|Interior$/, x: 0.72 }] },
+    logos: [
+      { match: /M_Interior_Max/, box: [0.47, 0.575, 1.085, 1.15, -0.33, -0.285] },
+      { match: /M_Interior_Max/, box: [-0.37, -0.265, 1.085, 1.15, -0.33, -0.285] },
+    ],
+    covers: [{ on: "wheel", r: 0.036, dome: 0.003 }],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

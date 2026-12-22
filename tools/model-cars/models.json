@@ -591,6 +591,94 @@
         "Credits: https://3dwarehouse.sketchup.com/user/u9da13335-caf8-472a-af19-c20647fd81cf/Gh%C3%B8st"
       ]
     },
+    "range-sport": {
+      "title": "2016 Mansory Range Rover Sport SVR",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/23528a98d95a485faa97ed733122a911",
+      "uid": "23528a98d95a485faa97ed733122a911",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "luxury_suv",
+        "sure": 11.7,
+        "shape": {
+          "length": 4.872,
+          "width": 2.219,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.94, 0.95, 1, 1, 0.97, 0.98, 0.98, 0.98, 0.98, 0.95, 0.82, 0.68, 0.67, 0.66, 0.63, 0.6]
+        }
+      },
+      "make": "Land Rover",
+      "model": "Range Rover Sport SVR",
+      "known": true,
+      "triangles": {
+        "near.body": 93490,
+        "near.door": 5136,
+        "near.steer": 1622,
+        "near.wheel": 4505,
+        "lod.body": 29981,
+        "mid.body": 9979,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 93490,
+        "near.door": 5136,
+        "near.steer": 1622,
+        "near.wheel": 4505
+      },
+      "bytes": {
+        "near": 1626168,
+        "phone": 1379956,
+        "lods": 475248
+      },
+      "sourceTriangles": 135089,
+      "meta": {
+        "uid": "23528a98d95a485faa97ed733122a911",
+        "name": "2016 Mansory Range Rover Sport SVR",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://ltmotorwerks.com/cdn/shop/products/mansory_sport_svr_01_1024x1024.jpg?v=1497373083)\n\nIt’s a well-known fact that the Range Rover will amaze everyone. But what if it surprised you yet again? MANSORY offers newly designed add-on extensions from th",
+        "tags": [
+          "rover",
+          "2016",
+          "range-rover",
+          "land-rover",
+          "svr",
+          "mansory",
+          "sport",
+          "land-rover-range-rover",
+          "need-for-speed-unbound",
+          "range-rover-sport",
+          "sport-svr",
+          "range-rover-sport-svr"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Unbound 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
     "canyon": {
       "title": "2023 GMC Canyon AT4X",
       "author": "Ddiaz Design",
