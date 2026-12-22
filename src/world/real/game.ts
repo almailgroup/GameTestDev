@@ -3,7 +3,7 @@
  * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the readout, the
  * phone, the soundscape, the mini map and hover mode (O); the city's life (life/RealLife.ts); the
  * landmarks and sites at their real places (sites.ts, RealSites.ts), the map screen (Tab) with its
- * places to go, the driving challenges and viewpoints (the pause menu, P) and the Failaka ferry.
+ * places to go, the viewpoints (the pause menu, P) and the Failaka ferry.
  *
  * In development, `playground.real.goTo(lat, lon)` (or `goToXZ(x, z)`) takes you anywhere: the world
  * streams in round there, and you're put down once the ground's in.
@@ -51,7 +51,7 @@ import { trafficRoads } from "./life/roads";
 import type { Road } from "../traffic/roads";
 import type { Environment } from "../env/Environment";
 import { HoverCam } from "../kuwait/HoverCam";
-import { NightLights } from "../env/NightLights";
+import { lampMapFor, NightLights } from "../env/NightLights";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { loadRealSource, RealWorld } from "./RealWorld";
 import { RealFlora } from "./flora/RealFlora";
@@ -60,6 +60,7 @@ import { REAL_BASE } from "./blocks";
 import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
 import { RINGS } from "./ring";
+import { RealWildlife } from "./wildlife";
 import { allSites, footCentre, footprint, polysOverlap, resolve, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
@@ -81,9 +82,10 @@ import { realActivityWorld } from "./realActivities";
 import { Trees } from "../env/Trees";
 import { Props } from "../env/Props";
 import { Flags } from "../env/Flags";
+import { Jets } from "../env/Jets";
 import { SkyLights } from "../env/SkyLights";
 import { Ferry } from "../../playground/world/ferry";
-import { createActivities, type Activities } from "../../playground/challenges/activities";
+import { createActivities, type Activities } from "../../playground/photo/activities";
 import type { RealOverview } from "./tiles";
 import type { RoadClass, RealTile } from "./types";
 
@@ -158,7 +160,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
   const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
   // (the gate and shop lamps of the buildings drawn in full, lit at night: they come and go with their tiles)
-  const lamps = new NightLights(scene, quality.nightLights, { range: rings.near, max: quality.mobile ? 8000 : 20000 });
+  const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
@@ -319,6 +321,7 @@ export async function startReal(s: Shared): Promise<void> {
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
+  const jets = new Jets(scene);
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
   const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
@@ -351,6 +354,8 @@ export async function startReal(s: Shared): Promise<void> {
     : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
+  // the camels, sheep and sea birds where the real ones are
+  const wildlife = new RealWildlife({ scene, sites, world: rw, mobile: quality.mobile });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => env.weather === "winter" });
   // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
   // (the streets round you filled as soon as there are cars to fill them with)
@@ -524,21 +529,17 @@ export async function startReal(s: Shared): Promise<void> {
   // the sites on the mini map, over its roads
   if (sites.length) minimap.overlay = (g, x, z, reach, px) => drawSitesMini(g, sites, x, z, reach, px);
 
-  // the driving challenges, the viewpoints and photo mode, in the pause menu (P): laid on the real roads
-  // a moment after the start (laying them takes a second or so)
+  // the viewpoints and photo mode, in the pause menu (P)
   let acts: Activities | null = null;
-  if (sites.length) setTimeout(() => {
-    const t0 = performance.now();
-    const aw = realActivityWorld(sites, roads, rw.overview, (x, z) => source!.grid.heightAt(x, z));
+  if (sites.length) {
+    const aw = realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z));
     acts = createActivities({
-      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt,
+      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt,
       terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
-      roads: aw.roads, sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
+      sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
       busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
     });
-    console.info(`real world: activities laid in ${(performance.now() - t0).toFixed(0)} ms (${acts.courses.length} challenges, ${acts.viewpoints.length} viewpoints${acts.errors.length ? `; not laid: ${acts.errors.join(", ")}` : ""})`);
-    Object.assign(realApi, { acts });
-  }, 1500);
+  }
 
   const realApi = {
     world: rw,
@@ -548,13 +549,13 @@ export async function startReal(s: Shared): Promise<void> {
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms,
-    sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
+    sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -714,7 +715,6 @@ export async function startReal(s: Shared): Promise<void> {
     ferry?.pose(animDt);
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
-    acts?.frame(raw, paused, timer.getElapsed());
     crowd.draw(alpha);
     const p = player.character.root.position;
     if (drive.driving || hold || ferry?.riding) { /* (the vehicle, or the ferry, keeps itself on the map; a teleport's on its way) */ }
@@ -747,7 +747,7 @@ export async function startReal(s: Shared): Promise<void> {
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     lamps.indoors = sound.indoors;
-    lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
     const tl = performance.now();
     _focus.set(focus.x, p.y, focus.z);
@@ -763,7 +763,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);
     const tp = performance.now();
-    if (lifeOn) realLife.update(focus, raw);
+    if (lifeOn) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
     const tr = performance.now();
     parked.update(camera);
     trees.update(camera);
@@ -771,6 +771,7 @@ export async function startReal(s: Shared): Promise<void> {
     flora?.update(camera);
     roadside?.update(camera.position);
     flags.update(camera, animDt);
+    jets.update(camera, animDt);
     skyLights.update(camera, renderer.domElement.height);
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

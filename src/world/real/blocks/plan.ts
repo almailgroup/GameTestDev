@@ -393,7 +393,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   // the door: the bay nearest the middle
   const mid = (w: WallBays): number => (w.n % 2 ? (w.n - 1) / 2 : w.n / 2 - (r() < 0.5 ? 1 : 0));
   let shopFront = sp.low === "shopRow";
-  let enter = ENTERABLE.has(b.kind) && open && !steep && FL >= 3 && area >= 22;
+  let enter = ENTERABLE.has(b.kind) && !(b.flags & FLAG.EMPTY) && open && !steep && FL >= 3 && area >= 22;
   if (fw.n === 0 && enter) {
     // (a short front: one bay, the door in it)
     const alt = b.kind === "baqala" || b.kind === "coop" ? SPEC.shopWindow : SPEC.villa;

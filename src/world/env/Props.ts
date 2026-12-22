@@ -107,6 +107,8 @@ export class Props {
   private readonly counts: number[][] = MODELS.map(() => [0, 0]);
   private readonly grid = new Map<string, Placed[]>();
   private indexed = 0;
+  /** the list's version less its length when last taken in: the same for as long as it's only added to */
+  private base = 0;
   private readonly seen = new Map<THREE.Object3D, boolean>();
   private readonly far = Math.max(...Object.values(PROP_KINDS).map(k => k.range));
 
@@ -175,7 +177,9 @@ export class Props {
   /** take in the props placed since last time */
   private index(): void {
     const list = PROP_SPOTS.list;
-    if (this.indexed > list.length) { this.grid.clear(); this.indexed = 0; }
+    // (some taken out, or moved, since: all of them again. The length alone can't say so: as many may have been put in the same frame)
+    const base = PROP_SPOTS.version - list.length;
+    if (this.indexed > list.length || base !== this.base) { this.grid.clear(); this.indexed = 0; this.base = base; }
     for (; this.indexed < list.length; this.indexed++) {
       const p = this.plant(list[this.indexed]!);
       if (!p) continue;
@@ -228,7 +232,7 @@ export class Props {
     const on = this.enabled && this.ready && this.share > 0;
     this.group.visible = on;
     if (!on) { PROP_NEAR.value.w = 0; return; }
-    if (this.indexed !== PROP_SPOTS.list.length) this.index();
+    if (this.indexed !== PROP_SPOTS.list.length || PROP_SPOTS.version - this.indexed !== this.base) this.index();
     camera.getWorldPosition(_eye);
     PROP_NEAR.value.set(_eye.x, _eye.y, _eye.z, this.share);
     _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

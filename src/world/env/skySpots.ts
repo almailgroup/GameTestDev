@@ -11,8 +11,8 @@ export interface SkySpot {
   x: number;
   y: number;
   z: number;
-  /** 0: a blinking aviation beacon; 1: a steady halo round a lit crown; 2: a halo shifting through the city's colours; 3: a facade's sparkle strobe (real/sparkle.ts) */
-  kind: 0 | 1 | 2 | 3;
+  /** 0: a blinking aviation beacon; 1: a steady halo round a lit crown; 2: a halo shifting through the city's colours; 3: a facade's sparkle strobe (real/sparkle.ts); 4: a lighthouse: two flashes close together every `period` seconds, then dark */
+  kind: 0 | 1 | 2 | 3 | 4;
   /** how big the glow is (its radius), m */
   size: number;
   /** its colour (linear, 0 … 1) and how bright */

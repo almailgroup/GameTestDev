@@ -598,7 +598,7 @@ export class Traffic {
   private file(p: Path, filed: { key: number; piece: Piece }[] | null): void {
     const road = p.road;
     const count = Math.max(1, Math.ceil(p.len / (CELL / 2))), each = p.len / count;
-    const rate = DENSITY[road.kind] * p.lanes * (p.twoWay ? 2 : 1), cls = CLASSES.indexOf(this.classOf?.(road) ?? defaultClass(road));
+    const rate = DENSITY[road.kind] * p.lanes * (p.twoWay ? 2 : 1) * (road.share ?? 1), cls = CLASSES.indexOf(this.classOf?.(road) ?? defaultClass(road));
     for (let k = 0; k < count; k++) {
       along(p, (k + 0.5) * each, 0);
       const key = cellKey(Math.floor(PX / CELL), Math.floor(PZ / CELL));

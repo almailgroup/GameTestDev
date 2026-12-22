@@ -1,9 +1,6 @@
-import type { Store } from "../challenges/run";
-import { mutlaCrest, type ChallengeWorld } from "../challenges/routes";
-
 /**
- * Viewpoints: places with a view, found by going there (a marker on the ground: walk or drive
- * to it), and once found, there to go back to from the menu, with the camera set up for the view.
+ * Viewpoints: places with a view, to go to from the pause menu with the camera set up for the
+ * view. (Nothing marks them in the world.)
  *
  * - Kuwait Towers: the main tower's viewing sphere, 85 m up, looking over the city to Al Hamra.
  * - Liberation Tower: the observation decks of its pod, 160 m up, looking along the old town to the towers.
@@ -15,11 +12,10 @@ import { mutlaCrest, type ChallengeWorld } from "../challenges/routes";
 export interface Viewpoint {
   id: string;
   name: string;
-  /** where to find it, for the menu before it's found */
-  hint: string;
-  /** the marker on the ground: get within `radius` m of it to find it */
-  marker: { x: number; y: number; z: number };
-  radius: number;
+  /** where it is, for the menu */
+  place: string;
+  /** where you stand there, on the ground */
+  stand: { x: number; y: number; z: number };
   /** the camera there: where it is, what it looks at, its field of view (degrees) */
   eye: [number, number, number];
   look: [number, number, number];
@@ -48,7 +44,33 @@ const toward = (x: number, z: number, tx: number, tz: number, d: number): [numbe
  */
 export interface ViewpointWorld { scale: number; shaheed: [number, number]; city: [number, number]; base: number }
 
-export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: number, z: number) => number, vw: ViewpointWorld | null = null): Viewpoint[] {
+/** what the viewpoints are laid from: the ground, and the places marked on the map */
+export interface ViewWorld {
+  height(x: number, z: number): number;
+  /** dry land in Kuwait there */
+  dry(x: number, z: number): boolean;
+  /** the places to go to (the teleport spots), with their ground height */
+  spots: { name: string; x: number; y: number; z: number; heading: number }[];
+  /** the places named on the map of Kuwait */
+  places: { name: string; x: number; z: number }[];
+}
+
+/** where the Mutla Ridge overlook is: the top of Jal Az-Zor's crest above the camp (null: no ridge on this map) */
+export function mutlaCrest(w: ViewWorld): [number, number] | null {
+  const camp = w.spots.find(s => s.name === "Desert camp (Mutla Ridge)"), ridge = w.places.find(p => p.name === "Jal Az-Zor ridge");
+  if (!camp || !ridge) return null;
+  // (the highest dry ground, every 10 m, between the camp and the ridge's mark, on the escarpment's edge)
+  const cx = (camp.x + ridge.x) / 2, cz = (camp.z + ridge.z) / 2 - 250, R = 420;
+  let best: [number, number] = [cx, cz], top = -Infinity;
+  for (let dx = -R; dx <= R; dx += 10) for (let dz = -R; dz <= R; dz += 10) {
+    if (dx * dx + dz * dz > R * R) continue;
+    const x = cx + dx, z = cz + dz, y = w.height(x, z);
+    if (y > top && w.dry(x, z)) { top = y; best = [x, z]; }
+  }
+  return best;
+}
+
+export function buildViewpoints(w: ViewWorld, sites: Sites, ground: (x: number, z: number) => number, vw: ViewpointWorld | null = null): Viewpoint[] {
   const out: Viewpoint[] = [];
   const spot = (name: string) => w.spots.find(s => s.name === name);
   // the landmarks stand on a plinth this far up (see Metro.oldTown)
@@ -74,8 +96,8 @@ export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: num
     const ex = towers.x + Math.sin(aim) * 10 * K, ez = towers.z + Math.cos(aim) * 10 * K;
     const lookAt: [number, number, number] = [ex + Math.sin(aim) * 400 * K, g + 64 * K, ez + Math.cos(aim) * 400 * K];
     out.push({
-      id: "towers", name: "Kuwait Towers viewing sphere", hint: "At the foot of Kuwait Towers, on the Gulf Road",
-      marker: { x: towersSpot.x, y: towersSpot.y, z: towersSpot.z }, radius: 14,
+      id: "towers", name: "Kuwait Towers viewing sphere", place: "At the foot of Kuwait Towers, on the Gulf Road",
+      stand: { x: towersSpot.x, y: towersSpot.y, z: towersSpot.z },
       eye: [ex, g + 86 * K, ez], look: lookAt, fov: 58,
     });
   }
@@ -86,8 +108,8 @@ export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: num
     // (beside the pod's widest deck, 21.5 m round at 166 m)
     const [ex, ez] = toward(lib.x, lib.z, at.x, at.z, 25 * K);
     out.push({
-      id: "liberation", name: "Liberation Tower observation deck", hint: "At the foot of the Liberation Tower, by Safat Square",
-      marker: { x: libSpot.x, y: libSpot.y, z: libSpot.z }, radius: 14,
+      id: "liberation", name: "Liberation Tower observation deck", place: "At the foot of the Liberation Tower, by Safat Square",
+      stand: { x: libSpot.x, y: libSpot.y, z: libSpot.z },
       eye: [ex, g + 162 * K, ez], look: [at.x, g + 40 * K, at.z], fov: 55,
     });
   }
@@ -98,49 +120,22 @@ export function buildViewpoints(w: ChallengeWorld, sites: Sites, ground: (x: num
     // in the way, while the park isn't laid out: see `clear`)
     const [ex, ez] = toward(px, pz, at.x, at.z, -30);
     out.push({
-      id: "shaheed", name: "Al Shaheed Park", hint: "In the park south of Al Hamra Tower, on the First Ring Road",
-      marker: { x: px, y: g, z: pz }, radius: 22,
+      id: "shaheed", name: "Al Shaheed Park", place: "In the park south of Al Hamra Tower, on the First Ring Road",
+      stand: { x: px, y: g, z: pz },
       eye: [ex, g + 4, ez], look: [at.x, g + 95 * K, at.z], fov: 62, clear: true,
     });
   }
-  try {
-    const [cx, cz] = mutlaCrest(w), g = ground(cx, cz);
+  const crest = mutlaCrest(w);
+  if (crest) {
+    const [cx, cz] = crest, g = ground(cx, cz);
     // looking out towards Kuwait City over the bay, from just over the crest's edge
     const city: [number, number] = vw?.city ?? [14950, 100];
     const [ex, ez] = toward(cx, cz, city[0], city[1], 25);
     out.push({
-      id: "mutla", name: "Mutla Ridge overlook", hint: "On the crest of Jal Az-Zor, above the desert camp",
-      marker: { x: cx, y: g, z: cz }, radius: 30,
+      id: "mutla", name: "Mutla Ridge overlook", place: "On the crest of Jal Az-Zor, above the desert camp",
+      stand: { x: cx, y: g, z: cz },
       eye: [ex, ground(ex, ez) + 6, ez], look: [city[0], 0, city[1]], fov: 32,
     });
-  } catch { /* (no ridge on this map) */ }
+  }
   return out;
-}
-
-/** Which viewpoints have been found, kept. */
-export class ViewpointLog {
-  static readonly KEY = "nation965.viewpoints.found";
-  private readonly found: Set<string>;
-  constructor(private readonly store: Store) {
-    let list: unknown = [];
-    try { list = JSON.parse(store.getItem(ViewpointLog.KEY) ?? "[]"); } catch { /* (spoilt: start again) */ }
-    this.found = new Set(Array.isArray(list) ? list.filter((v): v is string => typeof v === "string") : []);
-  }
-  has(id: string): boolean { return this.found.has(id); }
-  get count(): number { return this.found.size; }
-  /** Mark it found; true if it's the first time. */
-  discover(id: string): boolean {
-    if (this.found.has(id)) return false;
-    this.found.add(id);
-    try { this.store.setItem(ViewpointLog.KEY, JSON.stringify([...this.found])); } catch { /* (full, or not allowed) */ }
-    return true;
-  }
-  /** The viewpoints found by someone at (x, z) (on foot or at the wheel) this moment: the ones newly found. */
-  visit(list: Viewpoint[], x: number, y: number, z: number): Viewpoint[] {
-    const out: Viewpoint[] = [];
-    for (const v of list) {
-      if (Math.hypot(v.marker.x - x, v.marker.z - z) <= v.radius && Math.abs(v.marker.y - y) < 12 && this.discover(v.id)) out.push(v);
-    }
-    return out;
-  }
 }

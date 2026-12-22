@@ -5,7 +5,8 @@ import { Traffic } from "../src/world/traffic/Traffic";
 import { CAR_SPOTS, clearCars } from "../src/world/env/carSpots";
 import { WalkNet } from "../src/playground/crowd/walks";
 import { fixtureTiles } from "../src/world/real/streets/fixtures";
-import { lampPosts, signalHeads, trafficRoads, walkRoads } from "../src/world/real/life/roads";
+import { farLamps } from "../src/world/real/life/farLamps";
+import { lampLight, lampPosts, signalHeads, trafficRoads, walkRoads } from "../src/world/real/life/roads";
 import { RealLife, type LifeWorld } from "../src/world/real/life/RealLife";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import { decodeBuildings, drawArrays } from "../src/world/real/blocks";
@@ -259,6 +260,49 @@ describe("the real world's life, tile by tile", () => {
     for (const p of posts) {
       for (const r of T32.roads) if (!r.tunnel) expect(lineDist(r.pts, p.x, p.z), `${p.x} ${p.z}`).toBeGreaterThan(r.width / 2 - 0.05);
     }
+  });
+
+  it("lights the same lamps from far off as stand there when you come", () => {
+    const real = ["3_4", "5_4", "-2_5"].map(k => k.split("_").map(Number)).filter(([i, j]) => existsSync(`public/assets/real/tiles/${i}_${j}.bin`)).map(([i, j]) => decodeTile(readFileSync(`public/assets/real/tiles/${i}_${j}.bin`)));
+    expect(real.length).toBeGreaterThan(1);
+    for (const tile of [T32, ...real]) for (const sparse of [false, true]) {
+      const far = farLamps(tile, sparse), near = lampPosts(tile, sparse).map(lampLight), n = far.length / 3;
+      expect(n).toBeGreaterThan(20);
+      expect(Math.abs(n - near.length)).toBeLessThanOrEqual(Math.max(1, near.length * 0.02));
+      let off = 0;
+      for (let k = 0; k < n; k++) if (!near.some(p => Math.hypot(p[0] - far[k * 3]!, p[2] - far[k * 3 + 2]!) < 1 && Math.abs(p[1] - far[k * 3 + 1]!) < 0.5)) off++;
+      expect(off, `tile ${tile.i}_${tile.j}: lamps that would jump`).toBeLessThanOrEqual(n * 0.02);
+    }
+  });
+
+  it("keeps a tile's lamps lit as it goes from far to near and back, and puts them out only when it's gone", () => {
+    const groups = new Map<string, number>(), puts: string[] = [];
+    const lamps = { addGroup: (k: string, f: ArrayLike<number>) => { groups.set(k, f.length / 3); }, removeGroup: (k: string) => { if (groups.delete(k)) puts.push(k); } };
+    const w = world(["3_2"]) as LifeWorld & { farTiles?: LifeWorld["farTiles"] };
+    const nearTiles = w.lifeTiles.bind(w);
+    let near = false, far = ["3_2", "4_2"];
+    w.lifeTiles = () => near ? nearTiles() : [];
+    w.farTiles = () => far.map(key => ({ key, tile: tiles.get(key)!, dist: key === "3_2" ? 1500 : 2500 }));
+    const rl = new RealLife({ scene: new THREE.Scene(), world: w, traffic: null, life: null, lamps, mobile: false, budget: 1000 });
+    // (the nearest tile's first, in small steps)
+    for (let k = 0; k < 500 && groups.size < 1; k++) rl.update({ x: 0, z: 0 }, DT);
+    expect([...groups.keys()]).toEqual(["street 3_2"]);
+    for (let k = 0; k < 500 && groups.size < 2; k++) rl.update({ x: 0, z: 0 }, DT);
+    expect(groups.size).toBe(2);
+    const n = groups.get("street 3_2")!;
+    near = true; far = ["4_2"];
+    for (let k = 0; k < 3; k++) rl.update({ x: 3500, z: 2500 }, DT);
+    expect(rl.stats.posts).toBeGreaterThan(20);
+    expect(Math.abs(groups.get("street 3_2")! - n)).toBeLessThanOrEqual(1);
+    near = false; far = ["3_2", "4_2"];
+    for (let k = 0; k < 3; k++) rl.update({ x: 0, z: 0 }, DT);
+    expect(rl.stats.posts).toBe(0);
+    expect(puts).toEqual([]);
+    far = ["4_2"];
+    rl.update({ x: 0, z: 0 }, DT);
+    expect(puts).toEqual(["street 3_2"]);
+    rl.dispose();
+    expect(groups.size).toBe(0);
   });
 
   it("keeps the people's walks on the pavements", () => {

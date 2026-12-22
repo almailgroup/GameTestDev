@@ -29,7 +29,7 @@ import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { City } from "./world/kuwait/City";
 import { Environment } from "./world/env/Environment";
-import { NightLights } from "./world/env/NightLights";
+import { lampMapFor, NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { modelsLoaded, readyNears } from "./world/traffic/modelCars";
@@ -72,7 +72,7 @@ import { classifyRoads, Life } from "./world/life/Life";
 import { Soundscape } from "./engine/audio/Soundscape";
 import { urbanity } from "./engine/audio/places";
 import { createSoundTools } from "./playground/ui/soundtools";
-import { createActivities } from "./playground/challenges/activities";
+import { createActivities } from "./playground/photo/activities";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -102,7 +102,7 @@ if (quality.mobile) document.body.classList.add("touch-ui");
 LOD_RANGE[1] = quality.lod[0];
 LOD_RANGE[2] = quality.lod[1];
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
-if (quality.mobile) Character.robes = 3;
+if (quality.mobile) Character.robes = 1;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.setPixelRatio(quality.pixelRatio);
@@ -211,16 +211,16 @@ async function start(): Promise<void> {
   void modelsLoaded().then(() => traffic?.refill());
   // (every lamp in sight lit at night, as far as the world is drawn: the whole city and the
   // highways out of it, from anywhere)
-  const lamps = new NightLights(scene, quality.nightLights, { range: quality.viewFar, max: quality.mobile ? 12000 : 20000 });
+  const lamps = new NightLights(scene, { range: quality.viewFar, map: lampMapFor(quality.mobile, quality.viewFar) });
   lamps.add(course.lamps, terrainAt);
   if (metro) {
     lamps.add(metro.lamps, terrainAt);
     for (const s of metro.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, 0.4, s.z), heading: s.heading });
   }
   if (failaka) lamps.add(failaka.lamps, terrainAt);
-  // (the stadiums' floodlights: big white ones, their glow seen from across the city; no real lights)
-  const floods = metro?.floods.length ? new NightLights(scene, 0, { range: quality.mobile ? 2400 : 4200, max: 200, color: "#f2f6ff", size: 4, pool: 0.5 }) : null;
-  floods?.add(metro!.floods, terrainAt);
+  // (the stadiums' floodlights: big white ones, their glow seen from across the city; their light on the pitch is with the other lamps')
+  const floods = metro?.floods.length ? new NightLights(scene, { range: quality.mobile ? 2400 : 4200, map: null, color: "#f2f6ff", size: 4 }) : null;
+  if (floods) { floods.add(metro!.floods, terrainAt); lamps.add(metro!.floods, terrainAt, false); }
   // (and the new places on the map screen's list)
   if (kuwait && metro) for (const s of metro.spots) if (s.name in metro.placeSites || s.name.startsWith("Ferry to") || s.name === "Al-Sadaqua Walsalam Stadium") kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
@@ -632,14 +632,13 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps, parkedCars });
-  // the driving challenges, the viewpoints, photo mode, and the pause menu that holds them
+  // the viewpoints, photo mode, and the pause menu that holds them
   const acts = createActivities({
-    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt, terrainAt,
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, terrainAt,
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
-    roads: allRoads, sites: course.sites, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
-    marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [], marks: course.marks ?? null },
+    sites: course.sites, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
+    marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [] },
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
-    country: kuwait, city: cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.size] : undefined,
   });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, skin, standAt, underWheel, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
 
@@ -818,7 +817,6 @@ async function start(): Promise<void> {
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
     roundCars();
-    acts.frame(raw, paused, timer.getElapsed());
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
@@ -850,9 +848,9 @@ async function start(): Promise<void> {
     ring.visible = !!chosen.walker;
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
-    lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
     sound.update(real, camera, env, paused);
-    floods?.update(raw, p, env.night, camera, renderer.domElement.height);
+    floods?.update(p, env.night, camera, renderer.domElement.height);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
     if (traffic) traffic.hour = env.timeOfDay;
     // (its drivers told who's crossing)

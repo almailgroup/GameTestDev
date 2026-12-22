@@ -27,10 +27,12 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   float depth = max(-mvPosition.z, 0.1);
   float s = aSpot.y * 2.0 * uScale / depth;
-  vKind = aSpot.x;
+  // (a lighthouse's looks like a beacon's, only brighter: it's its timing that's its own)
+  bool lighthouse = aSpot.x > 3.5;
+  vKind = lighthouse ? 0.0 : aSpot.x;
   // (a beacon is never smaller than a few pixels: a red point on the far skyline; a halo can vanish)
   vSize = s;
-  gl_PointSize = aSpot.x < 0.5 ? clamp(s, 4.0, 64.0) : aSpot.x > 2.5 ? clamp(s, 3.0, 14.0) : clamp(s, 0.0, 256.0);
+  gl_PointSize = lighthouse ? clamp(s, 5.0, 160.0) : aSpot.x < 0.5 ? clamp(s, 4.0, 64.0) : aSpot.x > 2.5 ? clamp(s, 3.0, 14.0) : clamp(s, 0.0, 256.0);
   // (pulled a little towards the eye, so its own tower's top doesn't hide its near half)
   gl_Position.z -= 0.0004 * gl_Position.w;
   float k = uCrown;
@@ -40,6 +42,12 @@ void main() {
     // a flash, about a fifth of its period long, rising and falling quickly; or a slow breath
     if (aSpot.z > 0.0) k *= 0.06 + 0.94 * smoothstep(0.0, 0.05, ph) * (1.0 - smoothstep(0.16, 0.28, ph));
     else k *= 0.12 + 0.88 * pow(0.5 - 0.5 * cos(ph * 6.2831853), 1.6);
+  } else if (lighthouse) {
+    // two flashes, half a second each, 2.5 s apart; then dark till the next pair
+    float t = fract(uTime / aSpot.z + aSpot.w) * aSpot.z;
+    if (t > 2.5) t -= 2.5;
+    k *= smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.4, 0.62, t));
+    if (k < 0.004) gl_PointSize = 0.0;
   } else if (aSpot.x > 2.5) {
     // a sparkle: a white strobe, in the bursts (or always, uSparkle 1)
     k *= sparkleFlash(uTime, aSpot.w) * max(sparkleBurst(uTime), uSparkle);

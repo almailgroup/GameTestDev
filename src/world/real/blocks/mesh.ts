@@ -422,7 +422,9 @@ export function inset(r: P2[], d: number): P2[] {
 }
 
 /** a polygon's triangles (indices into it) */
-export function triangulate(r: P2[]): number[] {
+/** (`holes`: rings inside it left open; their corners follow its own in the numbers returned) */
+export function triangulate(r: P2[], holes: P2[][] = []): number[] {
+  if (holes.length) { const v = (q: P2[]) => q.map(([x, z]) => new THREE.Vector2(x, z)); return THREE.ShapeUtils.triangulateShape(v(r), holes.map(v)).flat(); }
   if (r.length === 3) return [0, 1, 2];
   if (r.length === 4 && convex4(r)) return [0, 1, 2, 0, 2, 3];
   const pts = r.map(([x, z]) => new THREE.Vector2(x, z));

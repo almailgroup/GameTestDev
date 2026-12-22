@@ -1,5 +1,5 @@
 /* ---- photo mode: the screen cleared, the camera's controls in a small panel ---- */
-.photo-mode .minimap, .photo-mode .hud, .photo-mode .help, .photo-mode .fps, .photo-mode .drive-gauge, .photo-mode .drive-prompt, .photo-mode .ch-hud, .photo-mode .ch-count, .photo-mode .panel { display: none !important; }
+.photo-mode .minimap, .photo-mode .hud, .photo-mode .help, .photo-mode .fps, .photo-mode .drive-gauge, .photo-mode .drive-prompt, .photo-mode .panel { display: none !important; }
 .photo-clean .touch, .photo-clean .t-top, .photo-clean .toasts { display: none !important; }
 .ph-panel { position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: 270px; padding: 10px 12px; border-radius: 12px; background: rgb(20 26 34 / 0.78); color: #fff; font: 13px/1.3 system-ui, sans-serif; z-index: 1000; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ph-title { font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; margin-bottom: 6px; }

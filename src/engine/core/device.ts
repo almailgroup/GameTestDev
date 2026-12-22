@@ -21,8 +21,6 @@ export interface Quality {
   /** the real trees: drawn in full this close, in their middle detail this close */
   treesNear: number;
   treesFar: number;
-  /** street lamps that cast real light at once */
-  nightLights: number;
   /** the camera's far plane, and the most the haze lets you see */
   viewFar: number;
   fogFar: number;
@@ -40,9 +38,12 @@ export function touchFirst(search = location.search, mm: (q: string) => boolean 
 
 /** The picture for a device: `dpr` its pixels per CSS pixel, `small` its shorter side under 500 CSS px. */
 export function qualityFor(mobile: boolean, dpr: number, _small = false): Quality {
+  // (a computer whose graphics card can't keep up with a sharp screen draws fewer pixels too, down to two
+  // thirds of them each way, but never fewer than one for each of the page's own)
+  const own = Math.min(dpr, 2);
   if (!mobile) return {
-    mobile, antialias: true, pixelRatio: Math.min(dpr, 2), minPixelRatio: Math.min(dpr, 2), maxPixelRatio: Math.min(dpr, 2),
-    shadowSize: 2048, clouds: "medium", crowd: 40, traffic: 110, treesNear: 60, treesFar: 190, nightLights: 6,
+    mobile, antialias: true, pixelRatio: own, minPixelRatio: Math.min(own, Math.round(Math.max(1, own * 2 / 3) * 10) / 10), maxPixelRatio: own,
+    shadowSize: 2048, clouds: "medium", crowd: 40, traffic: 110, treesNear: 60, treesFar: 190,
     viewFar: 9000, fogFar: 4200, lod: [420, 150],
   };
   // A phone starts at its screen's own resolution, every pixel. If it can't keep up with the screen's
@@ -50,7 +51,7 @@ export function qualityFor(mobile: boolean, dpr: number, _small = false): Qualit
   // Edges are smoothed too where the screen's pixels are big enough to show steps.
   return {
     mobile, antialias: dpr < 2, pixelRatio: dpr, minPixelRatio: Math.min(dpr, Math.round(Math.max(1.5, dpr * 2 / 3) * 10) / 10), maxPixelRatio: dpr,
-    shadowSize: 1024, clouds: "low", crowd: 16, traffic: 50, treesNear: 35, treesFar: 110, nightLights: 3,
+    shadowSize: 1024, clouds: "low", crowd: 16, traffic: 50, treesNear: 35, treesFar: 110,
     viewFar: 5000, fogFar: 2800, lod: [260, 95],
   };
 }

@@ -1,24 +1,15 @@
+import "./pauseMenu.css";
 import type { Input } from "../../engine/core/Input";
-import type { Viewpoint, ViewpointLog } from "../photo/viewpoints";
-import type { Course } from "./course";
-import { clock, type Records } from "./run";
+import type { Viewpoint } from "../photo/viewpoints";
 
 /**
  * The menu while the game's paused (P, Menu on a controller, the Pause button on a touch screen):
- * the driving challenges with your best times, the viewpoints you've found (go there, framed for a
- * photo), photo mode, the credits. Up and down (arrows, W/S, the D-pad or stick) pick, Enter / A chooses, Esc /
+ * the viewpoints (go there, framed for a photo), photo mode, the settings, the credits. Up and down (arrows, W/S, the D-pad or stick) pick, Enter / A chooses, Esc /
  * B (or P, Menu) goes back to the game; or click or tap.
  */
 
 export interface MenuHooks {
-  courses: Course[];
-  records: Records;
   viewpoints: Viewpoint[];
-  found: ViewpointLog;
-  /** the challenge under way, if any */
-  current: () => Course | null;
-  start: (c: Course) => void;
-  quit: () => void;
   visit: (v: Viewpoint) => void;
   photo: () => void;
   resume: () => void;
@@ -31,7 +22,7 @@ export interface MenuOption { name: string; state: () => string; toggle: () => v
 
 interface Item { b: HTMLButtonElement; act: (() => void) | null }
 
-export class ActivityMenu {
+export class PauseMenu {
   readonly el = document.createElement("div");
   private items: Item[] = [];
   private at = 0;
@@ -96,19 +87,8 @@ export class ActivityMenu {
     };
     head("Paused");
     item("Resume", "", () => this.close(h.resume));
-    head("Driving challenges");
-    const cur = h.current();
-    if (cur) item(`Quit ${cur.name}`, "", () => this.close(h.quit));
-    for (const c of h.courses) {
-      const best = h.records.get(c.id);
-      item(`${cur?.id === c.id ? "Restart" : "Drive"} ${c.name}`, best ? `best ${clock(best)}` : `par ${clock(c.par)}`, () => this.close(() => h.start(c)),
-        `${(c.length / 1000).toFixed(1)} km · ${c.gates.length} gates · ${c.blurb}`);
-    }
-    head(`Viewpoints · ${h.viewpoints.filter(v => h.found.has(v.id)).length} of ${h.viewpoints.length} found`);
-    for (const v of h.viewpoints) {
-      if (h.found.has(v.id)) item(v.name, "go there", () => this.close(() => h.visit(v)));
-      else item("Not found yet", "", null, v.hint);
-    }
+    head("Viewpoints");
+    for (const v of h.viewpoints) item(v.name, "go there", () => this.close(() => h.visit(v)), v.place);
     head("Photo mode");
     item("Take photos here", "K", () => this.close(h.photo));
     if (h.options?.length) {

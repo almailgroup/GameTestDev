@@ -31,6 +31,7 @@ import { makeFixture } from "./fixture";
 import { FOG } from "../env/fog3d";
 import { makeWater } from "../kuwait/water";
 import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } from "./shore";
+import { withBasins } from "./basins";
 import { ShoreAtlas } from "./shoreAtlas";
 import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
 import { finishBlocks, keepOneCopy, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
@@ -40,7 +41,7 @@ import { HOME } from "./blocks/draw";
 import { setPhone } from "./blocks/material";
 import { resendSurfaces } from "./blocks/textures";
 import type { RealIndex, RealTile } from "./types";
-import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
+import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, wildMask, wildTexture, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
 import type { FloraPlan } from "./flora/plan";
 import { roofInstances, type FloraLayer } from "./flora/RealFlora";
@@ -489,6 +490,15 @@ export class RealWorld {
     return u === USE.homes ? "homes" : u === USE.works ? "works" : null;
   }
 
+  /** each tile drawn further off, for its street lamps' lights: its roads, and how far it is */
+  *farTiles(): Generator<{ key: string; tile: RealTile; dist: number }> {
+    for (const s of this.slots.values()) {
+      if (s.level === null || s.near?.ready) continue;
+      const t = this.data.get(s.key);
+      if (t) yield { key: s.key, tile: t, dist: s.dist };
+    }
+  }
+
   /** every near tile's roads (for the mini map, the spawn) */
   *nearTiles(): Generator<RealTile> {
     for (const s of this.slots.values()) if (s.near) { const t = this.data.get(s.key); if (t) yield t; }
@@ -653,7 +663,7 @@ export class RealWorld {
   }
 
   /** each tile's land cover, in its own copy of the ground's material (none: bare sand, or not here yet) */
-  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
+  private readonly covers = new Map<string, { texture: THREE.Texture; wild: THREE.Texture | null; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
   private fetchCover(i: number, j: number): void {
     const c = this.o.source.cover, k = tileKey(i, j);
     if (!c || !this.o.renderer || !c.tiles.has(k) || this.covers.has(k)) return;
@@ -661,8 +671,9 @@ export class RealWorld {
     c.load(i, j).then(t => {
       // (gone by the time it came: let go)
       if (!t || !this.covers.has(k) || this.disposed) return;
-      const weights = coverWeights(t), texture = coverTexture(weights), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
-      this.covers.set(k, { texture, material, tile: t, weights });
+      const weights = coverWeights(t), mask = wildMask(t.i, t.j), texture = coverTexture(weights), wild = mask && wildTexture(mask);
+      const material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook, wild);
+      this.covers.set(k, { texture, wild, material, tile: t, weights });
       // (its meshes drawn so far with the plain one)
       const s = this.slots.get(k);
       for (const c of s?.near?.chunks ?? []) if (c.mesh) c.mesh.material = material;
@@ -693,7 +704,8 @@ export class RealWorld {
       if (!t || this.packed.has(k)) continue;
       if (this.packedThisFrame > 0 && performance.now() > until) return null;
       const sh = this.o.source.shore ?? null, moles = sh?.byTile.get(k)?.moles;
-      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), t.coast, sh ? t.coast.map(p => pieceKinds(sh, p)) : undefined, moles));
+      const shore = withBasins(k, t.coast, sh ? t.coast.map(p => pieceKinds(sh, p)) : undefined);
+      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), shore.coast, shore.kinds, moles));
       this.packedThisFrame++;
     }
     const input: PackedInput = { i, j, tiles: [], flags: [], density: [] };
@@ -912,7 +924,7 @@ export class RealWorld {
     this.dropBlocks(s);
     this.dropFlora(s);
     const c = this.covers.get(s.key);
-    if (c) { c.material.dispose(); c.texture.dispose(); }
+    if (c) { c.material.dispose(); c.texture.dispose(); c.wild?.dispose(); }
     this.covers.delete(s.key);
     this.slots.delete(s.key);
   }

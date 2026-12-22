@@ -199,6 +199,8 @@ The Cybertruck (`cybertruck.glb`, CC BY 4.0, by Lexyc16) is built by its own too
 3. Look at it: `cars.html?kind=<id>&rig=1` (`&az=150` turns round it, `&in=1` sits in the driver's
    seat). A badge it missed: add a box for it in `tools/model-cars/cars.mjs` (`TWEAKS`, by the
    model's uid) and run `node tools/build-model-cars.mjs rebuild <id> --raw <folder of downloads>`.
+   Either way, then run `npm run car-measures`: it writes down where each car's door, handles, lamps and
+   plates are (`src/world/traffic/measured.ts`), so the game needn't work them out as you drive past one.
 
 Other commands: `rebuild [ids]` builds the catalog's models again from their downloads,
 `classify --meta page.json` says what kind a page reads as, `credits` writes CREDITS.md again.
