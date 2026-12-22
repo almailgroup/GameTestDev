@@ -155,6 +155,9 @@ def neutral(rgb, mask, by="light", keep=0.0, contrast=1.0, spread=None):
     return srgb(np.clip(out * NEUTRAL, 0, 1))
 
 
+ROUND = 8                     # how far each picture's edge goes on round it, texels
+
+
 class Atlas:
     """tiles packed into one big picture, each as low down as it fits on what is already there"""
 
@@ -180,22 +183,24 @@ class Atlas:
                     raise
 
     def place(self, sizes):
-        """sizes: {name: (w, h)}, in texels, multiples of 8 (so the smaller mipmaps don't mix neighbours)"""
+        """sizes: {name: (w, h)}, in texels, multiples of 8 (so the smaller mipmaps don't mix neighbours), a gap of
+        ROUND round each, where its own edge goes on (so that the smallest don't either)"""
         top = np.zeros(self.w // 8, int)  # how high each column is filled, in eighths
         for n, (w, h) in sorted(sizes.items(), key=lambda t: (-t[1][1], -t[1][0], t[0])):
             assert w % 8 == 0 and h % 8 == 0, (n, w, h)
-            c, r = w // 8, h // 8
+            c, r = (w + 2 * ROUND) // 8, (h + 2 * ROUND) // 8
             best = min(range(len(top) - c + 1), key=lambda i: (top[i: i + c].max(), i))
             y = int(top[best: best + c].max())
             if (y + r) * 8 > self.h:
                 raise ValueError(f"the atlas is full at {n}: {(y + r) * 8} > {self.h}")
             top[best: best + c] = y + r
-            self.tiles[n] = (best * 8, y * 8, w, h)
+            self.tiles[n] = (best * 8 + ROUND, y * 8 + ROUND, w, h)
         return int(top.max()) * 8
 
     def put(self, name, colour=None, normal=None, mask=None):
         x, y, w, h = self.tiles[name]
-        s = np.s_[y: y + h, x: x + w]
+        s = np.s_[y - ROUND: y + h + ROUND, x - ROUND: x + w + ROUND]
+        round_ = lambda a: np.pad(a, [(ROUND, ROUND)] * 2 + [(0, 0)] * (a.ndim - 2), mode="edge")
 
         def size(a):
             if a is None or a.shape[:2] == (h, w):
@@ -206,11 +211,11 @@ class Atlas:
 
         colour, normal, mask = size(colour), size(normal), size(mask)
         if colour is not None:
-            self.colour[s] = colour
+            self.colour[s] = round_(colour)
         if normal is not None:
-            self.normal[s] = normal
+            self.normal[s] = round_(normal)
         if mask is not None:
-            self.mask[s] = mask
+            self.mask[s] = round_(mask)
 
     def rect(self, name):
         x, y, w, h = self.tiles[name]

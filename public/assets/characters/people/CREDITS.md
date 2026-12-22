@@ -39,5 +39,6 @@ https://creativecommons.org/licenses/by/3.0/
 
 The dishdasha, the abaya, the shalwar kameez and its dupatta, the saree, the long dress, loose
 trousers and shorts, the niqab, the under-scarf, the gahfiya, the hi-vis vest and the hard hat: cut in
-`tools/people/` and hung on the bodies by Blender's cloth simulation; the beards, scalps and lips
-are painted there too.
+`tools/people/` and hung on the bodies by Blender's cloth simulation (the dishdasha by our own), its
+picture `robe.webp` and the weave of every cloth worked out by code, traced from nothing; the beards,
+scalps and lips are painted there too.

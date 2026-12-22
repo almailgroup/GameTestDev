@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FABRICS, THREADS, weaveTexture, type FabricName } from "./fabric";
 import type { PeopleKit } from "./kit";
 import type { Paint } from "./look";
 
@@ -6,7 +7,9 @@ import type { Paint } from "./look";
  * How a person is coloured. Everyone shares the kit's three pictures (colour, bumps, mask) and one
  * shader; what differs is numbers: a colour for each slot (skin, hair, top, bottoms ...), a second
  * colour where the mask says (a shemagh's checks, embroidery, stripes), a woven or printed pattern,
- * and on the face how much of the painted eyebrows, scalp, beard and lips shows.
+ * what cloth it is (fabric.ts: its threads, how soft the light lies on it), and on the face how much
+ * of the painted eyebrows, scalp, beard and lips shows. The dishdasha has a picture of its own, finer
+ * than everybody's: its bumps and its shade, three times one number (kit.ts, header.robe).
  */
 
 /** what each point of a person is coloured by (tools/people/parts.py) */
@@ -14,6 +17,9 @@ export const SLOT = { raw: 0, skin: 1, hair: 2, top: 3, low: 4, shoe: 5, head: 6
 export type SlotName = keyof typeof SLOT;
 export const SLOTS = Object.keys(SLOT) as SlotName[];
 const N = SLOTS.length;
+
+/** what cloth is usual in each slot */
+const USUAL: Partial<Record<SlotName, FabricName>> = { top: "cotton", low: "twill", head: "voile", over: "crepe", trim: "cotton" };
 
 /** woven and printed patterns, drawn from where a point is on the resting body */
 export const PATTERN = { plain: 0, hoops: 1, stripes: 2, check: 3, plaid: 4, print: 5, dots: 6 } as const;
@@ -24,13 +30,16 @@ attribute vec4 aMeta;
 uniform vec3 uTint[${N}];
 uniform vec3 uTint2[${N}];
 uniform vec3 uCloth[${N}];
+uniform vec4 uFabric[${N}];
+uniform vec2 uYarn[${N}];
 uniform vec4 uLegs;
 uniform float uHips;
 varying vec3 vRest;
 varying vec3 vTintA;
 varying vec3 vTintB;
 varying vec4 vKind;
-varying float vWeave;
+varying vec4 vFabric;
+varying vec4 vWeave;
 `;
 
 /**
@@ -69,17 +78,74 @@ const inside = (chunk: string) => chunk.replace(/\bvarying\b/g, "centroid varyin
 const FACING = THREE.ShaderChunk.normal_fragment_begin.replace(
   "float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;",
   "float faceDirection = dot( normalize( vNormal ), normalize( vViewPosition ) ) < - 0.2 ? - 1.0 : 1.0;",
-);
-const NOT_AWAY = /* glsl */ `#include <normal_fragment_maps>
-{ vec3 eye = normalize( vViewPosition ); normal = normalize( normal + eye * max( 0.0, 0.05 - dot( normal, eye ) ) ); }`;
+// (across and down the picture in texels, not in shares of it: it's twice as wide as it is high, and
+// the bumps would lean half as much across as down)
+).replace("vNormalMapUv", "clothAt");
+const BUMPS = /* glsl */ `{
+  normal = normalize( tbn * vec3( clothBump * normalScale, sqrt( saturate( 1.0 - dot( clothBump, clothBump ) ) ) ) );
+  vec3 eye = normalize( vViewPosition );
+  normal = normalize( normal + eye * max( 0.0, 0.05 - dot( normal, eye ) ) );
+  float edge = 1.0 - saturate( dot( normal, eye ) );
+  clothRim = vFabric.y * edge * edge * edge;
+}`;
+
+/**
+ * Cloth as each light lies on it: as on anything, and then a little fuller where the light comes from
+ * the side (a soft surface has always some of itself turned to it), and at the edges, where the fuzz
+ * stands up into it.
+ */
+const CLOTH_LIGHT = /* glsl */ `#include <lights_physical_pars_fragment>
+void RE_Direct_Cloth( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  float lies = saturate( dot( geometryNormal, directLight.direction ) );
+  reflectedLight.directDiffuse += lies * ( vFabric.x * ( 1.0 - lies ) + clothRim ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Cloth
+#if NUM_DIR_LIGHTS > 0 && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
+#endif`;
+
+/**
+ * The sun behind a skirt of thin cloth comes through it a little. In its own shadow it always is, so the
+ * shadow is asked of what's more than 0.8 m nearer the sun: a wall, not the man or the rest of his robe.
+ * (Less where it's gathered into a fold, with more of it to come through.)
+ */
+const THROUGH = /* glsl */ `#if NUM_DIR_LIGHTS > 0
+if ( vFabric.z > 0.0 ) {
+  float away = - dot( normal, directionalLights[ 0 ].direction );
+  if ( away > 0.0 ) {
+    float open = 1.0;
+    #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    if ( receiveShadow ) {
+      mat4 m = directionalShadowMatrix[ 0 ];
+      DirectionalLightShadow s = directionalLightShadows[ 0 ];
+      open = getShadow( directionalShadowMap[ 0 ], s.shadowMapSize, s.shadowIntensity, s.shadowBias - 0.8 * length( vec3( m[ 0 ].z, m[ 1 ].z, m[ 2 ].z ) ), s.shadowRadius, vDirectionalShadowCoord[ 0 ] );
+    }
+    #endif
+    reflectedLight.directDiffuse += open * away * vFabric.z * clothHollow * clothHollow * directionalLights[ 0 ].color * BRDF_Lambert( material.diffuseContribution );
+  }
+}
+#endif
+reflectedLight.indirectDiffuse *= clothHollow * ( 1.0 + clothRim );
+reflectedLight.indirectSpecular *= clothHollow;`;
 
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vRest;
 varying vec3 vTintA;
 varying vec3 vTintB;
 varying vec4 vKind;
-varying float vWeave;
+varying vec4 vFabric;
+varying vec4 vWeave;
 uniform sampler2D uMask;
+uniform sampler2D uThreads;
+uniform sampler2D uRobe;
+uniform vec4 uRobeIs;
+// what the picture and the threads say of this pixel, and how the light is to lie on it
+vec2 clothBump;
+vec2 clothAt;
+float clothHollow = 1.0;
+float clothRim = 0.0;
 uniform vec4 uTiles;
 uniform vec4 uFaceTile;
 uniform vec4 uGrow;
@@ -127,6 +193,32 @@ float weave(float kind, float size, vec2 cloth) {
 const COLOUR = /* glsl */ `
 vec4 pic = texture2D( map, vMapUv );
 float mark = texture2D( uMask, vMapUv ).r;
+clothBump = texture2D( normalMap, vNormalMapUv ).xy;
+clothAt = vMapUv * vec2(4096.0, 2048.0);
+{
+  vec2 sx = dFdx( vMapUv ), sy = dFdy( vMapUv );
+  if (vWeave.y > 0.5) {
+    // the robe's own picture: bumps across, bumps down, shade, one above the other
+    vec2 third = vec2( 0.0, 1.0 / 3.0 ), at = vec2( vMapUv.x, vMapUv.y * third.y );
+    sx.y *= third.y; sy.y *= third.y;
+    clothBump = vec2( textureGrad( uRobe, at, sx, sy ).r, textureGrad( uRobe, at + third, sx, sy ).r );
+    float shade = textureGrad( uRobe, at + 2.0 * third, sx, sy ).r * uRobeIs.z;
+    clothAt = vMapUv * uRobeIs.xy;
+    // (part of the shade is the cloth's own, seams and stitches; the hollows are darker for the sky than for the sun)
+    pic.rgb = vec3( uRobeIs.w * mix( 1.0, shade, 0.62 ) );
+    clothHollow = mix( 1.0, min( shade, 1.0 ), 0.7 );
+    mark = 0.0;
+  }
+}
+clothBump = clothBump * 2.0 - 1.0;
+{
+  // the threads (none once there are two to a pixel: they'd shimmer), and further apart the streaks uneven yarn leaves
+  vec2 cloth = clothAt * vWeave.x * 2e-5, wide = fwidth( cloth ) * vWeave.z * float(${THREADS});
+  vec4 yarn = mix( texture2D( uThreads, cloth * vWeave.z ), vec4( 0.5 ), smoothstep( 0.4, 1.0, max( wide.x, wide.y ) ) );
+  float streak = texture2D( uThreads, cloth * 6.7 + 0.37 ).a;
+  clothBump += ( yarn.xy * 2.0 - 1.0 ) * vFabric.w;
+  pic.rgb *= 1.0 + ( yarn.b * 2.0 - 1.0 ) * vFabric.w * 0.55 + ( streak * 2.0 - 1.0 ) * vWeave.w;
+}
 float rough = vKind.z;
 if (vKind.x > 1.5 && vKind.x < 2.5) {
 #ifdef HAIR_CARDS
@@ -139,7 +231,7 @@ if (vKind.x > 1.5 && vKind.x < 2.5) {
   diffuseColor.rgb = min(pic.rgb * 1.3, vec3(1.0)); // (the eyes: wet, they catch what light there is)
 } else {
   float k = mark;
-  if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, vMapUv * vec2(4096.0, 2048.0) * vWeave * 2e-5));
+  if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, clothAt * vWeave.x * 2e-5));
   diffuseColor.rgb = pic.rgb * mix(vTintA, vTintB, k);
 }
 if (vRest.z < -90.0) {
@@ -185,11 +277,18 @@ export function shadowOf(kit: PeopleKit): THREE.MeshDepthMaterial {
   return m;
 }
 
+/** no robe's picture: flat cloth */
+const plain = () => {
+  const t = new THREE.DataTexture(new Uint8Array([128, 128, 255]), 1, 3, THREE.RedFormat);
+  t.needsUpdate = true;
+  return t;
+};
+
 /** one material a person: they share the compiled shader and the pictures */
 export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
-    uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>;
-    uMask: U<THREE.Texture>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
+    uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
+    uMask: U<THREE.Texture>; uThreads: U<THREE.Texture>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>;
   };
   private readonly tiles: PeopleKit["header"]["tiles"];
@@ -204,7 +303,13 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uTint: { value: SLOTS.map(() => new THREE.Color(1, 1, 1)) },
       uTint2: { value: SLOTS.map(() => new THREE.Color(1, 1, 1)) },
       uCloth: { value: SLOTS.map(() => new THREE.Vector3()) },
+      uFabric: { value: SLOTS.map(() => new THREE.Vector4()) },
+      uYarn: { value: SLOTS.map(() => new THREE.Vector2()) },
       uMask: { value: t.mask },
+      uThreads: { value: weaveTexture() },
+      uRobe: { value: t.robe ?? plain() },
+      // (how big it is, and what turns its shade into the share of a colour the others' pictures keep)
+      uRobeIs: { value: new THREE.Vector4(...(kit.header.robe?.size ?? [1, 1]), 1 / (kit.header.robe?.bright ?? 1), kit.header.neutral) },
       uTiles: { value: new THREE.Vector4() },
       uFaceTile: { value: new THREE.Vector4() },
       uGrow: { value: new THREE.Vector4(1, 0, 0, 0) },
@@ -227,7 +332,9 @@ vTintA = uTint[slot];
 vTintB = uTint2[slot];
 vKind = vec4(aMeta.x, uCloth[slot]);
 vRest = position;
-vWeave = aMeta.z;
+vFabric = uFabric[slot];
+vFabric.z *= aMeta.y > 0.5 && aMeta.y < 1.5 ? 1.0 - smoothstep(0.5, 0.95, position.y) : 0.0; // (only a skirt hangs clear of the body)
+vWeave = vec4(aMeta.z, aMeta.w, uYarn[slot]);
 // (the face is told apart by a depth nobody has)
 if (aMeta.y > 1.5) vRest.z = -100.0;`)
         .replace("#include <skinning_vertex>", SKIRT);
@@ -237,7 +344,12 @@ if (aMeta.y > 1.5) vRest.z = -100.0;`)
         .replace("#include <uv_pars_fragment>", inside(THREE.ShaderChunk.uv_pars_fragment))
         .replace("#include <normal_pars_fragment>", inside(THREE.ShaderChunk.normal_pars_fragment))
         .replace("#include <normal_fragment_begin>", FACING)
-        .replace("#include <normal_fragment_maps>", NOT_AWAY)
+        .replace("#include <normal_fragment_maps>", BUMPS)
+        .replace("#include <lights_physical_pars_fragment>", CLOTH_LIGHT)
+        // (cloth is no mirror: half of what a smooth surface gives back, and less towards its edges)
+        .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
+if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBlended *= 0.55; material.specularF90 = 0.45; }`)
+        .replace("#include <aomap_fragment>", THROUGH)
         .replace("#include <map_fragment>", COLOUR)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;");
     };
@@ -257,6 +369,9 @@ if (aMeta.y > 1.5) vRest.z = -100.0;`)
       u.uTint.value[i]!.set(c?.colour ?? "#808080").multiplyScalar(k);
       u.uTint2.value[i]!.set(c?.second ?? c?.colour ?? "#808080").multiplyScalar(k);
       u.uCloth.value[i]!.set(c?.pattern ? PATTERN[c.pattern] : 0, c?.rough ?? 0.85, c?.size ?? 0.05);
+      const f = FABRICS[c?.cloth ?? USUAL[s] ?? "none"];
+      u.uFabric.value[i]!.set(f.soft, f.fuzz, f.thin, f.thread);
+      u.uYarn.value[i]!.set(1000 / (THREADS * f.pitch), f.uneven * 0.075);
     });
     const f = this.tiles[`face_${sex}${face}`]!, m = this.tiles[`masks_${sex}`]!, s = this.tiles[`second_${sex}`]!;
     // (the painted masks are the same layout as the face, smaller)
