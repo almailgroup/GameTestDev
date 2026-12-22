@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { put } from "../character/bones";
 import type { Character } from "../character/Character";
 import { solveTwoBone, type GroundProbe } from "./FootIK";
 
@@ -24,6 +25,12 @@ const LIMBS: Limb[] = [
   { a: "thigh_r", b: "calf_r", end: "foot_r", points: [["foot_r", 0.045], ["ball_r", 0]], side: -1 },
 ];
 
+/** joints, each after what it hangs from: the legs, then the trunk and the arms as far as the wrists (from the hips on) */
+const JOINTS = ["thigh_l", "calf_l", "foot_l", "ball_l", "thigh_r", "calf_r", "foot_r", "ball_r", "spine_01", "spine_02", "spine_03", "neck_01", "Head",
+  "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"];
+/** how far a finger's end is from the wrist, at the most, m (and to spare) */
+const FINGERS = 0.24;
+
 const P = new THREE.Vector3(), T = new THREE.Vector3(), L = new THREE.Vector3();
 const QE = new THREE.Quaternion(), QP = new THREE.Quaternion();
 
@@ -41,34 +48,54 @@ export class GroundClamp {
     this.applied = 0;
   }
 
+  /** those joints of this body, and the hips they hang from */
+  private hips: THREE.Object3D | undefined;
+  private joints: THREE.Object3D[] = [];
+
+  /**
+   * Where everything is that could be in the ground: the trunk, the legs and the arms down to the
+   * wrists. (All of a body, fingers too, is three times as much, and only somebody with a hand near the
+   * ground needs it.)
+   */
+  private find(): void {
+    const c = this.c, hips = c.bone("pelvis");
+    if (hips !== this.hips) {
+      this.hips = hips;
+      this.joints = JOINTS.map(n => c.bone(n)).filter(b => b !== undefined);
+    }
+    hips?.updateWorldMatrix(true, false);
+    for (const b of this.joints) put(b);
+  }
+
   /** Lift and bend so nothing is under the ground. `dt` eases the lift back down. */
   apply(ground: GroundProbe, dt: number): void {
     const c = this.c;
     const k = c.params.height / 175;
     // the floor under a point, looking from a little above it (not from high up, where it would
-    // find the top of whatever the point is beside)
     // find the top of whatever the point is beside). Only floor near the feet's level counts: a
     // hand beside a post or over a table isn't on the ground
     const floorTop = c.root.position.y + 0.4 * k;
-    const groundAt = (x: number, z: number, y: number) => {
-      const g = ground(x, z, y + 0.25 * k, 0.6 * k)?.y;
-      return g !== undefined && g < floorTop ? g : -Infinity;
+    /** how far a point (P) is under the ground, allowing for `clr`: 0 or less if it isn't (one well above any floor that counts isn't looked at) */
+    const under = (clr: number) => {
+      if (P.y - clr * k >= floorTop) return 0;
+      const g = ground(P.x, P.z, P.y + 0.25 * k, 0.6 * k)?.y;
+      return g !== undefined && g < floorTop ? g + clr * k - P.y : 0;
     };
-    c.root.updateMatrixWorld(true);
+    this.find();
     // the trunk: how far under the ground the deepest part is
     let need = 0;
     for (const [name, clr] of TRUNK) {
       const b = c.bone(name);
       if (!b) continue;
-      b.getWorldPosition(P);
-      need = Math.max(need, groundAt(P.x, P.z, P.y) + clr * k - P.y);
+      P.setFromMatrixPosition(b.matrixWorld);
+      need = Math.max(need, under(clr));
     }
     // up at once, down slowly (so it doesn't bob)
     this.lift = need > this.lift ? need : Math.max(need, this.lift - 0.4 * dt);
     if (this.lift > 1e-4) {
       c.body.position.y += this.lift;
       this.applied += this.lift;
-      c.root.updateMatrixWorld(true);
+      this.find();
     }
     // hands and feet: bend the limb so they rest on the ground
     for (let li = 0; li < LIMBS.length; li++) {
@@ -76,16 +103,18 @@ export class GroundClamp {
       const a = c.bone(limb.a), b = c.bone(limb.b), end = c.bone(limb.end);
       if (!a || !b || !end) continue;
       let up = 0;
-      for (const [name, clr] of limb.points) {
+      // (nor the fingers of a hand held well above it)
+      const arm = li < 2, low = !arm || end.matrixWorld.elements[13]! - FINGERS * c.scale < floorTop;
+      if (arm && low) end.updateMatrixWorld(true);
+      if (low) for (const [name, clr] of limb.points) {
         const bone = c.bone(name);
         if (!bone) continue;
-        bone.getWorldPosition(P);
-        up = Math.max(up, groundAt(P.x, P.z, P.y) + clr * k - P.y);
+        P.setFromMatrixPosition(bone.matrixWorld);
+        up = Math.max(up, under(clr));
       }
       // ease towards it (about 50 ms): a hand that slips under the floor comes out over a few frames
       // instead of the arm snapping, and eases back once it's clear
       const was = this.limbUp[li]!;
-      up = Math.max(0, up);
       this.limbUp[li] = was + (up - was) * Math.min(1, dt / 0.05);
       up = this.limbUp[li]!;
       if (up <= 1e-4) continue;

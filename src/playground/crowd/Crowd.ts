@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
+import { put, turned } from "../../engine/character/bones";
 import { Character } from "../../engine/character/Character";
 import { rng } from "../../engine/character/params";
 import { personFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
-import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
+import { face, FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
@@ -285,7 +286,7 @@ const NEXT: Stride = { yaw: 0, speed: 0, there: false, blocked: false };
 
 const ME = new THREE.Vector2(), TO = new THREE.Vector2(), PUSH = new THREE.Vector2(), FWD = new THREE.Vector3();
 const LOOK = new THREE.Vector3(), LOOK2 = new THREE.Vector3(), SIDE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-const QP = new THREE.Quaternion(), QB = new THREE.Quaternion(), QY = new THREE.Quaternion(), QX = new THREE.Quaternion();
+const QB = new THREE.Quaternion(), QY = new THREE.Quaternion(), QX = new THREE.Quaternion();
 
 /**
  * Who the crowd fights (the player): where they are, whether they're down, and what happens when a
@@ -1633,16 +1634,15 @@ export class Crowd {
     const turn = (b: THREE.Object3D | undefined, share: number) => {
       if (!b?.parent) return;
       // a turn about the world's up, then a nod about the body's side, applied in the bone's frame
-      b.parent.getWorldQuaternion(QP);
-      b.getWorldQuaternion(QB);
+      turned(b, QB);
       QY.setFromAxisAngle(UP, yaw * share);
       SIDE.set(Math.cos(w.heading + yaw), 0, -Math.sin(w.heading + yaw));
       QX.setFromAxisAngle(SIDE, pitch * share);
-      QB.premultiply(QY).premultiply(QX);
-      b.quaternion.copy(QP.invert().multiply(QB));
-      b.updateMatrixWorld(true);
+      face(b, QB.premultiply(QY).premultiply(QX));
     };
+    // (the head's place was just asked for: everything it hangs from is where it should be)
     turn(neck, 0.35);
+    put(head);
     turn(head, 0.65);
   }
 

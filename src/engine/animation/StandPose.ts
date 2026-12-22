@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
-import { KNEE_SPREAD, solveTwoBone } from "./FootIK";
+import { bend, face, KNEE_SPREAD, putLegs, type Leg } from "./FootIK";
 
 /**
  * A relaxed human standing posture over the idle clip. The idle animation stands wide with bent
@@ -28,14 +29,17 @@ export interface StandSettings {
 
 export const STAND: StandSettings = { amount: 1, width: 0.2, straight: 0.995, stagger: 0.06 };
 
-const A = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3(), mid = new THREE.Vector3();
-const left = new THREE.Vector3(), fwd = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), mid = new THREE.Vector3();
+const left = new THREE.Vector3(), fwd = new THREE.Vector3(), up = new THREE.Vector3(), base = new THREE.Matrix4();
+const TARGETS = [new THREE.Vector3(), new THREE.Vector3()] as const, FEET = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
 
 export class StandPose {
   /** 0 … 1, eased towards how still the body is */
   weight = 0;
   /** how far the hips were raised last frame (for the readout) */
   raised = 0;
+
+  private known: Leg[] | null = null;
 
   constructor(private readonly c: Character, readonly settings: StandSettings = STAND) {}
 
@@ -50,59 +54,58 @@ export class StandPose {
     if (w < 0.01) return;
     const c = this.c;
     const pelvis = c.bone("pelvis");
-    const legs = (["l", "r"] as const).map(s => ({ thigh: c.bone(`thigh_${s}`), calf: c.bone(`calf_${s}`), foot: c.bone(`foot_${s}`) }));
-    if (!pelvis || legs.some(l => !l.thigh || !l.calf || !l.foot)) return;
-    const L = legs as { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone }[];
-    c.root.updateMatrixWorld(true);
+    if (this.known?.[0]!.thigh !== c.bone("thigh_l")) {
+      const L = (["l", "r"] as const).map(s => ({ thigh: c.bone(`thigh_${s}`), calf: c.bone(`calf_${s}`), foot: c.bone(`foot_${s}`) }));
+      this.known = L.some(l => !l.thigh || !l.calf || !l.foot) ? null : L as Leg[];
+    }
+    const L = this.known;
+    if (!pelvis || !L) return;
+    // (only the legs are worked out here: what else hangs from the hips is, once, when it's needed)
+    putLegs(L);
     const k = c.scale;
     left.set(1, 0, 0).applyQuaternion(c.root.quaternion);
     fwd.set(0, 0, 1).applyQuaternion(c.root.quaternion);
 
     // where each ankle goes: in towards the middle of the two, and nearly level with the other
     // (the idle stands one foot well ahead), keeping its height
-    const ankles = L.map(l => l.foot.getWorldPosition(new THREE.Vector3()));
-    const feetQ = L.map(l => l.foot.getWorldQuaternion(new THREE.Quaternion()));
-    mid.addVectors(ankles[0]!, ankles[1]!).multiplyScalar(0.5);
-    const targets = ankles.map(a => {
-      const side = a.clone().sub(mid).dot(left);
+    L.forEach((l, i) => { TARGETS[i]!.setFromMatrixPosition(l.foot.matrixWorld); turned(l.foot, FEET[i]!); });
+    mid.addVectors(TARGETS[0], TARGETS[1]).multiplyScalar(0.5);
+    for (const a of TARGETS) {
+      A.subVectors(a, mid);
+      const side = A.dot(left);
       const s = Math.sign(side) || 1;
       const half = Math.min(Math.abs(side), (this.settings.width * k) / 2);
-      const ahead = a.clone().sub(mid).dot(fwd);
+      const ahead = A.dot(fwd);
       const lim = (this.settings.stagger * k) / 2;
       const along = THREE.MathUtils.clamp(ahead, -lim, lim);
-      return a.clone().addScaledVector(left, (s * half - side) * w).addScaledVector(fwd, (along - ahead) * w);
-    });
+      a.addScaledVector(left, (s * half - side) * w).addScaledVector(fwd, (along - ahead) * w);
+    }
 
     // how far the hips can rise before a leg is straighter than wanted
     let rise = Infinity;
     L.forEach((l, i) => {
-      l.thigh.getWorldPosition(A);
-      const la = A.distanceTo(l.calf.getWorldPosition(C)), lb = C.distanceTo(l.foot.getWorldPosition(T));
-      const reach = (la + lb) * this.settings.straight;
-      const d = targets[i]!.clone().sub(A);
-      const flat = d.x * d.x + d.z * d.z;
+      A.setFromMatrixPosition(l.thigh.matrixWorld);
+      B.setFromMatrixPosition(l.calf.matrixWorld);
+      const la = A.distanceTo(B), lb = B.distanceTo(C.setFromMatrixPosition(l.foot.matrixWorld));
+      const reach = (la + lb) * this.settings.straight, to = TARGETS[i]!;
+      const flat = (to.x - A.x) ** 2 + (to.z - A.z) ** 2;
       // the hip at height A.y + r: (A.y + r - target.y)² + flat = reach²
       const needY = Math.sqrt(Math.max(0, reach * reach - flat));
-      rise = Math.min(rise, needY - (A.y - targets[i]!.y));
+      rise = Math.min(rise, needY - (A.y - to.y));
     });
     rise = THREE.MathUtils.clamp(rise, 0, 0.15 * k) * w;
     this.raised = rise;
     if (rise > 0) {
       // the hips go up in the world: into the pelvis's parent's frame
-      const p = pelvis.parent!;
-      const worldUp = up.clone().multiplyScalar(rise);
-      const inv = new THREE.Matrix4().copy(p.matrixWorld).invert();
-      const o = new THREE.Vector3().applyMatrix4(inv);
-      const local = worldUp.applyMatrix4(inv).sub(o);
-      pelvis.position.add(local);
-      pelvis.updateMatrixWorld(true);
+      const e = base.copy(pelvis.parent!.matrixWorld).invert().elements;
+      pelvis.position.add(up.set(e[4]! * rise, e[5]! * rise, e[6]! * rise));
+      put(pelvis);
+      for (const l of L) { put(l.thigh); put(l.calf); put(l.foot); }
     }
     L.forEach((l, i) => {
-      solveTwoBone(l, targets[i]!, left, KNEE_SPREAD);
+      bend(l, TARGETS[i]!, left, KNEE_SPREAD);
       // the foot keeps its own angle to the ground
-      const parent = l.foot.parent!.getWorldQuaternion(new THREE.Quaternion());
-      l.foot.quaternion.copy(parent.invert().multiply(feetQ[i]!));
-      l.foot.updateMatrixWorld(true);
+      face(l.foot, FEET[i]!);
     });
   }
 }
