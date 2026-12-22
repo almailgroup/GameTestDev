@@ -28,7 +28,7 @@ import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { City } from "./world/kuwait/City";
 import { Environment } from "./world/env/Environment";
-import { NightLights } from "./world/env/NightLights";
+import { lampMapFor, NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { modelsLoaded } from "./world/traffic/modelCars";
@@ -198,16 +198,16 @@ async function start(): Promise<void> {
   void modelsLoaded().then(() => traffic?.refill());
   // (every lamp in sight lit at night, as far as the world is drawn: the whole city and the
   // highways out of it, from anywhere)
-  const lamps = new NightLights(scene, quality.nightLights, { range: quality.viewFar, max: quality.mobile ? 12000 : 20000 });
+  const lamps = new NightLights(scene, { range: quality.viewFar, map: lampMapFor(quality.mobile, quality.viewFar) });
   lamps.add(course.lamps, terrainAt);
   if (metro) {
     lamps.add(metro.lamps, terrainAt);
     for (const s of metro.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, 0.4, s.z), heading: s.heading });
   }
   if (failaka) lamps.add(failaka.lamps, terrainAt);
-  // (the stadiums' floodlights: big white ones, their glow seen from across the city; no real lights)
-  const floods = metro?.floods.length ? new NightLights(scene, 0, { range: quality.mobile ? 2400 : 4200, max: 200, color: "#f2f6ff", size: 4, pool: 0.5 }) : null;
-  floods?.add(metro!.floods, terrainAt);
+  // (the stadiums' floodlights: big white ones, their glow seen from across the city; their light on the pitch is with the other lamps')
+  const floods = metro?.floods.length ? new NightLights(scene, { range: quality.mobile ? 2400 : 4200, map: null, color: "#f2f6ff", size: 4 }) : null;
+  if (floods) { floods.add(metro!.floods, terrainAt); lamps.add(metro!.floods, terrainAt, false); }
   // (and the new places on the map screen's list)
   if (kuwait && metro) for (const s of metro.spots) if (s.name in metro.placeSites || s.name.startsWith("Ferry to") || s.name === "Al-Sadaqua Walsalam Stadium") kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
@@ -833,9 +833,9 @@ async function start(): Promise<void> {
     ring.visible = !!chosen.walker;
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
-    lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
     sound.update(real, camera, env, paused);
-    floods?.update(raw, p, env.night, camera, renderer.domElement.height);
+    floods?.update(p, env.night, camera, renderer.domElement.height);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
     if (traffic) traffic.hour = env.timeOfDay;
     // (its drivers told who's crossing)

@@ -49,7 +49,7 @@ import { trafficRoads } from "./life/roads";
 import type { Road } from "../traffic/roads";
 import type { Environment } from "../env/Environment";
 import { HoverCam } from "../kuwait/HoverCam";
-import { NightLights } from "../env/NightLights";
+import { lampMapFor, NightLights } from "../env/NightLights";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { loadRealSource, RealWorld } from "./RealWorld";
 import { RealFlora } from "./flora/RealFlora";
@@ -156,7 +156,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
   const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
   // (the gate and shop lamps of the buildings drawn in full, lit at night: they come and go with their tiles)
-  const lamps = new NightLights(scene, quality.nightLights, { range: rings.near, max: quality.mobile ? 8000 : 20000 });
+  const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
@@ -735,7 +735,7 @@ export async function startReal(s: Shared): Promise<void> {
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     lamps.indoors = sound.indoors;
-    lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
     const tl = performance.now();
     _focus.set(focus.x, p.y, focus.z);

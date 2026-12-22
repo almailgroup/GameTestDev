@@ -26,8 +26,10 @@ One number drives everything: `Environment.timeOfDay`, 0 … 24.
   storm: amber fast cloud, thick fog, a muted sun, sand sheets blowing over the asphalt). Weather
   eases from one to the next.
 - **Night** (`ENV.night`, 0 … 1) switches on everything that lights up: lamp heads, shop signs and
-  neon, windows, minarets, vehicle lights, fuel stations. A few real lights (`NightLights.ts`) follow
-  the player from lamp to lamp. Flare stacks burn (and flicker) day and night.
+  neon, windows, minarets, vehicle lights, fuel stations. Every street lamp lights the ground, the cars and
+  the walls round it as far as the world is drawn, and looks the same from any distance: their light is drawn
+  into one map of the ground that every lit material reads (`lampMap.ts`, `NightLights.ts`), so no lamp is
+  switched on as you come near. Flare stacks burn (and flicker) day and night.
 - At midday far asphalt shimmers with the sky (a mirage); in the rain it darkens and reflects.
 
 The panel's "Sky and weather" section sets the hour, the day's length, the weather and the clouds'

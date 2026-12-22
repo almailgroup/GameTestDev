@@ -481,6 +481,15 @@ export class RealWorld {
     return u === USE.homes ? "homes" : u === USE.works ? "works" : null;
   }
 
+  /** each tile drawn further off, for its street lamps' lights: its roads, and how far it is */
+  *farTiles(): Generator<{ key: string; tile: RealTile; dist: number }> {
+    for (const s of this.slots.values()) {
+      if (s.level === null || s.near?.ready) continue;
+      const t = this.data.get(s.key);
+      if (t) yield { key: s.key, tile: t, dist: s.dist };
+    }
+  }
+
   /** every near tile's roads (for the mini map, the spawn) */
   *nearTiles(): Generator<RealTile> {
     for (const s of this.slots.values()) if (s.near) { const t = this.data.get(s.key); if (t) yield t; }

@@ -96,7 +96,7 @@ Every place records its benches, café terraces, lawns, picnic spots, queues and
   four corner floodlight masts, a car park round it (see Wikipedia's Al-Sadaqua Walsalam Stadium).
 - **Floodlights at night:** the pitches glow (the Kit's night glow) and every floodlight head
   (26 of them) is drawn as a big white glow with a pool of light under it by a second `NightLights`
-  (white, 4 times the glow size, no real lights: two draws, cheap on phones), seen from across the
+  (white, 4 times the glow size: one draw, cheap on phones), seen from across the
   city (4.2 km; 2.4 km on phones).
 
 ## Failaka Island

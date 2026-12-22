@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LAMPS } from "./lampMap";
 
 /**
  * The haze, in three dimensions, for every material at once.
@@ -105,9 +106,9 @@ THREE.ShaderChunk.fog_vertex = VERTEX;
 THREE.ShaderChunk.fog_pars_fragment = PARS_FRAGMENT;
 THREE.ShaderChunk.fog_fragment = FRAGMENT;
 
-/** Put the shared uniforms into a program's own (each material's are its own copies). */
+/** Put the shared uniforms into a program's own (each material's are its own copies): the haze's, and the street lamps' light (lampMap.ts). */
 export function injectFog(shader: { uniforms?: Record<string, THREE.IUniform> }): void {
-  if (shader.uniforms) Object.assign(shader.uniforms, FOG);
+  if (shader.uniforms) Object.assign(shader.uniforms, FOG, LAMPS);
 }
 
 // every material's onBeforeCompile injects them: the default one, and any a material sets, wrapped
