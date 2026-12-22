@@ -29,7 +29,9 @@
 //   - keeps what's seen (from outside, through the glass, and from the seats), with the model's own
 //     materials and pictures (WebP, at most 2048 px; a phone's file 512 px), simplified to a budget:
 //     the near pieces (body with its cabin, door, steering wheel, a wheel), and three cheaper bodies
-//     of the outside only, coloured by corner, for the traffic further off;
+//     of the outside only, coloured by corner, and three wheels, for the traffic further off;
+//   - makes the near pieces' many materials a few, their pictures side by side in one, so a car's a
+//     dozen draw calls (tools/model-cars/pack.mjs);
 //   - works out its kind from its page's words and its measured shape (tools/model-cars/classify.mjs;
 //     --category says it instead), and its real numbers from its make and model
 //     (tools/model-cars/specs.mjs; the kind's typical ones if it isn't known);
@@ -159,8 +161,8 @@ async function build({ uid, file, meta, id, category: forced, weight, entry }) {
   if (!CATEGORIES.includes(category)) throw new Error(`no such kind: ${category} (${CATEGORIES.join(", ")})`);
   console.log(`  kind: ${c.category} (by ${c.sure.toFixed(1)}: ${c.why.slice(0, 6).join("; ")})${category !== c.category ? `; ${category} as told` : ""}`);
   const real = lookUp(w, category);
-  const near = await writeCar(built, { budget: hand.budget ?? BUDGET.near, tex: 2048, part: "near" });
-  const phone = await writeCar(built, { budget: BUDGET.phone, tex: 512, part: "near" });
+  const near = await writeCar(built, { budget: hand.budget ?? BUDGET.near, tex: 2048, part: "near", pack: {} });
+  const phone = await writeCar(built, { budget: BUDGET.phone, tex: 512, part: "near", pack: { side: 2048, room: 1.6e6, bumps: false, lacquer: false, tiles: false, fine: false } });
   const lods = await writeCar(built, { part: "lods" });
   writeFileSync(join(OUT, `${id}.glb`), near.bin);
   writeFileSync(join(OUT, `${id}.phone.glb`), phone.bin);

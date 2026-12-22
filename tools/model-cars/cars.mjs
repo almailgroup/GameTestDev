@@ -93,6 +93,8 @@ export const CARS = [
     name: "qx80", uid: "ed9cdb2c7fc04459bd51e316b7928fb5", title: "2021 Infiniti QX80", author: "Ddiaz Design", user: "ddiaz-design",
     label: "luxury full-size SUV (QX80 style)",
     length: 5.34,
+    // (the strips behind the back bumper's joints: black, they drew broken lines round every panel and the towing eye's cover)
+    repaint: [{ match: /Mesh_208_Chassis/, box: [-0.92, 0.92, 0.46, 0.72, -2.7, -2.36], role: "paint", flat: [236, 236, 233] }],
     role(tag) {
       const n = tag.split("|")[0];
       // the badges: the grille's, the wheels' (all four in one mesh), the lettering on the tailgate's bar; the sill plates' lettering
@@ -260,6 +262,8 @@ const TWEAKS = {
   // the Land Cruiser 250: the maker's name across the grille (on a plate cut out round it), the
   // name on the tailgate, the holes its emblem and plate were fixed in
   b53e78d5e3474474a788e7ef4deccda0: {
+    // (from 1.6 million triangles, its door's in hundreds of small pieces that simplify no further than a fifth over)
+    budget: { body: 190000, door: 12500, steer: 5000, wheel: 9000 },
     drop: /53101_60N60_04_shell|75441_60800|45130_60760/,
     logos: [{ match: /\|(metal|chrome)$/, box: [-0.45, 0.7, 1.1, 1.25, -2.47, -2.33] }],
     covers: [
@@ -272,6 +276,11 @@ const TWEAKS = {
   // the Gladiator: the name on the steering wheel's boss (a decal)
   "98bc399af1e948eda5db6d75c5bb649d": {
     logos: [{ match: /InteriorB/, box: [0.35, 0.42, 1.29, 1.33, 0.72, 0.74] }],
+    // (its doors' skins are the body's, their shut lines drawn on)
+    door: {
+      outline: [[1.0535, 0.6504], [1.0898, 0.7285], [1.0935, 0.9917], [1.0946, 1.1562], [1.0913, 1.2698], [1.0863, 1.3126], [1.0725, 1.3503], [0.9896, 1.4874], [0.9044, 1.6319], [0.8062, 1.7612], [0.1377, 1.7868], [0.1432, 1.2903], [0.1460, 0.9883], [0.1440, 0.8283], [0.1731, 0.7557], [0.2275, 0.6740], [0.2911, 0.6323], [0.9900, 0.6251]],
+      cut: [{ match: /(Paint|Coloured|Base|Window)[^|]*Material/, x: 0.66 }],
+    },
     // (an open bed and a cab with many windows: a few more faces from far off)
     far: 3250,
   },
@@ -285,6 +294,10 @@ const TWEAKS = {
     paintMat: "RaptorPaaint", drop: /Grille_F/,
     // (amber running lights round its headlamps; tail lamps printed nearer orange than red)
     lampAs: { front: "drl", back: "tail" },
+    // (the front doors' window frames: white in the source, black on the real one)
+    roles: [[/SK_Door[^|]*\|Exhaust$/, "trim", [14, 14, 15]]],
+    // (its paint's picture leaves the panels' insides white, and two corners of the bonnet orange)
+    whiteToo: true, repaint: [{ match: /SK_Hood[^|]*\|RaptorPaaint$/, box: [-1.1, 1.1, 1.2, 1.6, 1.5, 2.95], role: "paint", flat: [111, 0, 0] }],
     covers: [
       { on: "front", at: [0, 1.074], size: [0.585, 0.053], w: [[-0.6, 2.838], [-0.55, 2.848], [-0.307, 2.88], [0, 2.891], [0.307, 2.88], [0.55, 2.848], [0.6, 2.838]], thick: 0.05, lift: 0, deep: 0.11, cut: true, step: 0.012, like: /RaptorMAT$/ },
       { on: "rear", at: [0, 1.1], size: [0.645, 0.056], cut: true, step: 0.012, like: /RaptorMAT$/ },
@@ -321,7 +334,12 @@ const TWEAKS = {
       cut: [{ match: /(Paint|Coloured|Base|Window|Light|Grille3A|Badge)[^|]*Material/, x: 0.68 }],
     },
     // (the frames of the maker's name in the grille)
-    logos: [{ match: /Coloured_Material/, box: [-0.32, 0.32, 1.055, 1.155, 2.85, 2.9] }],
+    // (and its model's, on the dashboard before the passenger; the maker's on the tray over the screen)
+    logos: [
+      { match: /Coloured_Material/, box: [-0.32, 0.32, 1.055, 1.155, 2.85, 2.9] },
+      { match: /./, box: [-0.66, -0.52, 1.33, 1.36, 1.1, 1.14] },
+      { match: /Grille7A/, box: [-0.05, 0.05, 1.52, 1.55, 1.19, 1.22] },
+    ],
     covers: [{ on: "steer", r: [0.036, 0.036], dome: 0.002 }],
   },
   // the express van: one body of the whole of it, the front door's gaps drawn on
@@ -345,7 +363,7 @@ const TWEAKS = {
     covers: [{ on: "wheel", r: 0.032, dome: 0.002 }, { on: "rear", at: [0, 0.5355], size: [0.149, 0.07], step: 0.01, lift: 0.004, like: /PlasticRoughBlack/ }],
   },
   "53c739ff5512413e8d6c373c65b95047": {
-    paints: [{ match: /phong14SG1/, rect: [0.04, 0.77, 0.17, 0.89], fill: [203, 190, 163] }, { match: /phong14SG1/, rect: [0, 0.645, 0.26, 0.69], clear: true }, { match: /phong14SG1/, rect: [0.28, 0.275, 0.39, 0.37], clear: true }],
+    paints: [{ match: /phong14SG1/, rect: [0.04, 0.77, 0.17, 0.89], fill: [203, 190, 163] }, { match: /phong14SG1/, rect: [0, 0.645, 0.26, 0.69], clear: true, fill: [15, 15, 16] }, { match: /phong14SG1/, rect: [0.28, 0.275, 0.39, 0.37], clear: true, fill: [15, 15, 16] }],
     door: { outline: [[1.1, 0.288], [1.134, 0.403], [1.156, 0.547], [1.16, 0.718], [1.146, 0.871], [1.128, 0.951], [1.1, 1.005], [1.035, 1.055], [0.9, 1.149], [0.72, 1.25], [0.54, 1.332], [0.36, 1.394], [0.181, 1.428], [0, 1.444], [-0.11, 1.447], [-0.0227, 0.996], [0.004, 0.853], [0.0205, 0.673], [0.0205, 0.493], [0.006, 0.385], [-0.01, 0.288]] },
     // (the star standing on the bonnet, the one on the boot, the plate's frame; the name along the grille's top)
     logos: [
@@ -356,6 +374,8 @@ const TWEAKS = {
     covers: [
       { on: "front", at: [-0.01, 0.797], size: [0.15, 0.0125], like: /phong7SG1/, slope: 0.02 },
       { on: "wheel", r: 0.04, w: [[-0.05, 0.1365], [0.05, 0.1365]], dome: 0.003, like: /Rim_Main[^|]*\|Mphong22SG1/ },
+      // (the star pressed into the steering wheel's boss)
+      { on: "steer", r: 0.047, dome: 0.003, like: /phong14SG1/ },
     ],
   },
   "2be278ef4dc94d9fa00fae8b33da8273": {

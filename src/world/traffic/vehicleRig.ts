@@ -7,7 +7,7 @@ import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from
 import { cyberMade } from "./cybertruck";
 import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
 import { paintOf } from "./catalog";
-import { dressPacked, LAMP_COLOUR, PACKED_LAMPS, type PackedLook } from "./packed";
+import { dressPacked, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
 import { ENV } from "../env/shared";
 
@@ -202,15 +202,14 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const owned: THREE.BufferGeometry[] = [];
   const ownMats: THREE.Material[] = [];
   const lampAttrs: THREE.InstancedBufferAttribute[] = [];
-  /** the model's materials this rig lights or paints (its own copies), and every one it shows (to dim their reflections at night) */
-  const lampMats: { mat: THREE.MeshStandardMaterial; kind: LampKind }[] = [];
+  /** every material of the model's this rig shows (to dim their reflections at night) */
   const shown = new Set<THREE.MeshStandardMaterial>();
-  /** the packed ones' paint and lamps (packed.ts), and which lamps each has */
+  /** its own copies of the packed ones, each with its paint and lamps (packed.ts), and which lamps are in it */
   const packs: { look: PackedLook; lamps: LampKind[] }[] = [];
   const copies = new Map<THREE.Material, THREE.Material>();
   const paint = own ? new THREE.Color(own) : null;
 
-  /** a part: a geometry drawn with the car material (one instance: its lamps and paint), or a model's object (its materials; the lamps' and paint's its own copies) */
+  /** a part: a geometry drawn with the car material (one instance: its lamps and paint), or a model's object (its materials, this rig's own copies: its paint and lamps are its own) */
   const part = (src: THREE.BufferGeometry | THREE.Object3D, name: string, glass: boolean): THREE.Object3D => {
     if (!(src instanceof THREE.BufferGeometry)) {
       const o = src.clone(true);
@@ -219,28 +218,15 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         const mesh = x as THREE.Mesh;
         if (!mesh.isMesh) return;
         const swap = (m: THREE.Material): THREE.Material => {
-          const sm = m as THREE.MeshStandardMaterial, lamp = sm.userData.lampKind as LampKind | undefined;
-          if (sm.userData.packed) {
-            let c = copies.get(m) as THREE.MeshStandardMaterial | undefined;
-            if (!c) {
-              copies.set(m, c = sm.clone());
-              const look = dressPacked(c);
-              if (paint) look.paint.set(paint.r, paint.g, paint.b, 1);
-              packs.push({ look, lamps: (sm.userData.lamps ?? []) as LampKind[] });
-              ownMats.push(c);
-              shown.add(c);
-            }
-            return c;
-          }
-          const recolour = paint && sm.userData.role === "paint";
-          if (!lamp && !recolour) { shown.add(sm); return m; }
+          const sm = m as THREE.MeshStandardMaterial;
+          if (!sm.userData.packed) { shown.add(sm); return m; }
           let c = copies.get(m) as THREE.MeshStandardMaterial | undefined;
           if (!c) {
-            c = sm.clone();
-            copies.set(m, c);
+            copies.set(m, c = sm.clone());
+            const look = dressPacked(c);
+            if (paint) look.paint.set(paint.r, paint.g, paint.b, 1);
+            packs.push({ look, lamps: (sm.userData.lamps ?? []) as LampKind[] });
             ownMats.push(c);
-            if (recolour) c.color.copy(paint!);
-            if (lamp) lampMats.push({ mat: c, kind: lamp });
             shown.add(c);
           }
           return c;
@@ -377,25 +363,21 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         a.array[0] = now.head; a.array[1] = now.brake; a.array[2] = now.reverse; a.array[3] = w;
         a.needsUpdate = true;
       }
-      // (a model's lamps lit: each kind's own material, or its number on a packed one's corners)
-      if (lampMats.length || packs.length) {
+      // (a model's lamps lit, each by its number on the corners)
+      if (packs.length) {
         const blink = blinkAt(ENV.time.value);
         const level = (k: LampKind): number => k === "head" ? now.head * LAMP_POWER.head * 0.6
           : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
-          : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 3
-          : k === "brake" ? now.brake * 3.5
+          : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 1.8
+          : k === "brake" ? now.brake * 2.2
           : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
           : (k === "indL" ? now.indicator > 0 : now.indicator < 0) ? blink * 3 : 0;
-        for (const { mat, kind: k } of lampMats) {
-          if (!mat.emissiveMap) mat.emissive.set(LAMP_COLOUR[k]);
-          else mat.emissive.set(0xffffff);
-          mat.emissiveIntensity = level(k);
-        }
         for (const { look, lamps: has } of packs) for (const k of has) look.lamps[PACKED_LAMPS.indexOf(k)] = level(k);
       }
       // (the reflections dimmed at night)
       const env = envLevel();
       for (const m of shown) m.envMapIntensity = (m.userData.role === "glass" ? 1.6 : 1) * env;
+      for (const { look } of packs) look.daylight(env);
       const dark = lampDark();
       // the halos round the lit lamps
       if (dark > 0.04 && lamps.length && !glow) {

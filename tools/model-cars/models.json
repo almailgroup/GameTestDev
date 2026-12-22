@@ -16,7 +16,7 @@
       },
       "classified": {
         "category": "suv",
-        "sure": 13.5,
+        "sure": 13,
         "shape": {
           "length": 4.925,
           "width": 2.114,
@@ -29,8 +29,8 @@
       "model": "Land Cruiser 250",
       "known": true,
       "triangles": {
-        "near.body": 214777,
-        "near.door": 13926,
+        "near.body": 207526,
+        "near.door": 11101,
         "near.steer": 5060,
         "near.wheel": 9022,
         "lod.body": 29923,
@@ -41,14 +41,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 48442,
-        "near.door": 6375,
+        "near.body": 50205,
+        "near.door": 6308,
         "near.steer": 2029,
         "near.wheel": 5285
       },
       "bytes": {
-        "near": 2088704,
-        "phone": 523848,
+        "near": 2019708,
+        "phone": 453524,
         "lods": 464948
       },
       "sourceTriangles": 1607884,
@@ -131,8 +131,8 @@
         "near.wheel": 4999
       },
       "bytes": {
-        "near": 1890464,
-        "phone": 869724,
+        "near": 1772256,
+        "phone": 757208,
         "lods": 459384
       },
       "sourceTriangles": 408529,
@@ -184,7 +184,7 @@
       },
       "classified": {
         "category": "suv",
-        "sure": 10,
+        "sure": 9.5,
         "shape": {
           "length": 4.601,
           "width": 2.129,
@@ -197,7 +197,7 @@
       "model": "RAV4 Hybrid",
       "known": true,
       "triangles": {
-        "near.body": 196793,
+        "near.body": 198294,
         "near.door": 16028,
         "near.steer": 4998,
         "near.wheel": 9002,
@@ -209,14 +209,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60368,
-        "near.door": 6168,
+        "near.body": 60367,
+        "near.door": 6158,
         "near.steer": 2109,
         "near.wheel": 5349
       },
       "bytes": {
-        "near": 2231368,
-        "phone": 1163880,
+        "near": 1847768,
+        "phone": 801176,
         "lods": 454136
       },
       "sourceTriangles": 399174,
@@ -280,8 +280,8 @@
       "model": "Escalade",
       "known": true,
       "triangles": {
-        "near.body": 200018,
-        "near.door": 16070,
+        "near.body": 200022,
+        "near.door": 16047,
         "near.steer": 4999,
         "near.wheel": 9245,
         "lod.body": 29892,
@@ -292,14 +292,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 57062,
-        "near.door": 6363,
+        "near.body": 57210,
+        "near.door": 6555,
         "near.steer": 2712,
         "near.wheel": 5309
       },
       "bytes": {
-        "near": 2446116,
-        "phone": 732688,
+        "near": 2406436,
+        "phone": 637092,
         "lods": 495008
       },
       "sourceTriangles": 427401,
@@ -361,8 +361,8 @@
       "model": "G 63",
       "known": true,
       "triangles": {
-        "near.body": 58219,
-        "near.door": 8235,
+        "near.body": 59345,
+        "near.door": 7109,
         "near.steer": 2060,
         "near.wheel": 3607,
         "lod.body": 29997,
@@ -373,14 +373,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 58219,
-        "near.door": 6007,
+        "near.body": 59345,
+        "near.door": 6004,
         "near.steer": 2060,
         "near.wheel": 3607
       },
       "bytes": {
-        "near": 996724,
-        "phone": 969168,
+        "near": 865316,
+        "phone": 781600,
         "lods": 467272
       },
       "sourceTriangles": 89147,
@@ -466,8 +466,8 @@
         "near.wheel": 4999
       },
       "bytes": {
-        "near": 1816024,
-        "phone": 869536,
+        "near": 1778892,
+        "phone": 816408,
         "lods": 504848
       },
       "sourceTriangles": 390945,
@@ -520,7 +520,7 @@
       },
       "classified": {
         "category": "luxury_suv",
-        "sure": 8.6,
+        "sure": 8.1,
         "shape": {
           "length": 5.34,
           "width": 2.394,
@@ -533,7 +533,7 @@
       "model": "QX80",
       "known": true,
       "triangles": {
-        "near.body": 200023,
+        "near.body": 200027,
         "near.door": 15992,
         "near.steer": 5001,
         "near.wheel": 9092,
@@ -545,15 +545,15 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60795,
+        "near.body": 60808,
         "near.door": 6093,
         "near.steer": 2008,
         "near.wheel": 5395
       },
       "bytes": {
-        "near": 2673992,
-        "phone": 1605828,
-        "lods": 427880
+        "near": 1793700,
+        "phone": 652368,
+        "lods": 427568
       },
       "sourceTriangles": 656004,
       "meta": {
@@ -660,8 +660,8 @@
         "near.wheel": 2249
       },
       "bytes": {
-        "near": 484908,
-        "phone": 405868,
+        "near": 352516,
+        "phone": 284648,
         "lods": 328400
       },
       "sourceTriangles": 33373,
@@ -712,7 +712,7 @@
       },
       "classified": {
         "category": "pickup",
-        "sure": 3.5,
+        "sure": 3,
         "shape": {
           "length": 5.539,
           "width": 2.01,
@@ -725,27 +725,27 @@
       "model": "Gladiator",
       "known": true,
       "triangles": {
-        "near.body": 129594,
-        "near.door": 8316,
+        "near.body": 130547,
+        "near.door": 8746,
         "near.steer": 4433,
         "near.wheel": 9440,
-        "lod.body": 29928,
-        "mid.body": 9973,
-        "far.body": 3237,
+        "lod.body": 29917,
+        "mid.body": 9971,
+        "far.body": 3239,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60063,
-        "near.door": 6018,
+        "near.body": 60064,
+        "near.door": 6001,
         "near.steer": 2015,
         "near.wheel": 5435
       },
       "bytes": {
-        "near": 1661164,
-        "phone": 1030492,
-        "lods": 500668
+        "near": 1595516,
+        "phone": 917148,
+        "lods": 499980
       },
       "sourceTriangles": 301477,
       "meta": {
@@ -806,7 +806,7 @@
       "model": "1500 TRX",
       "known": true,
       "triangles": {
-        "near.body": 138396,
+        "near.body": 138334,
         "near.door": 11362,
         "near.steer": 5206,
         "near.wheel": 9013,
@@ -818,14 +818,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60315,
+        "near.body": 60312,
         "near.door": 6065,
         "near.steer": 2003,
         "near.wheel": 5356
       },
       "bytes": {
-        "near": 1919940,
-        "phone": 1151172,
+        "near": 1717676,
+        "phone": 923488,
         "lods": 465256
       },
       "sourceTriangles": 264223,
@@ -876,7 +876,7 @@
       },
       "classified": {
         "category": "pickup",
-        "sure": 24,
+        "sure": 24.5,
         "shape": {
           "length": 5.89,
           "width": 2.602,
@@ -907,8 +907,8 @@
         "near.wheel": 3325
       },
       "bytes": {
-        "near": 834064,
-        "phone": 704088,
+        "near": 582972,
+        "phone": 469876,
         "lods": 444084
       },
       "sourceTriangles": 62499,
@@ -973,27 +973,27 @@
       "model": "F-150 Raptor R",
       "known": true,
       "triangles": {
-        "near.body": 186192,
-        "near.door": 16006,
+        "near.body": 190890,
+        "near.door": 13101,
         "near.steer": 5063,
         "near.wheel": 9489,
-        "lod.body": 29928,
-        "mid.body": 9956,
+        "lod.body": 29999,
+        "mid.body": 9955,
         "far.body": 3199,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60349,
-        "near.door": 6212,
+        "near.body": 60371,
+        "near.door": 6153,
         "near.steer": 2024,
         "near.wheel": 5545
       },
       "bytes": {
-        "near": 2493864,
-        "phone": 1477772,
-        "lods": 436376
+        "near": 2203772,
+        "phone": 985808,
+        "lods": 433608
       },
       "sourceTriangles": 379844,
       "meta": {
@@ -1060,8 +1060,8 @@
       "model": "Silverado 1500 Trail Boss",
       "known": true,
       "triangles": {
-        "near.body": 199999,
-        "near.door": 16102,
+        "near.body": 199996,
+        "near.door": 16011,
         "near.steer": 4999,
         "near.wheel": 9106,
         "lod.body": 29857,
@@ -1072,14 +1072,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 61837,
-        "near.door": 5989,
+        "near.body": 61967,
+        "near.door": 5992,
         "near.steer": 1998,
         "near.wheel": 5379
       },
       "bytes": {
-        "near": 2063892,
-        "phone": 897792,
+        "near": 2010072,
+        "phone": 739464,
         "lods": 431812
       },
       "sourceTriangles": 478874,
@@ -1162,8 +1162,8 @@
         "near.wheel": 5008
       },
       "bytes": {
-        "near": 1212348,
-        "phone": 898540,
+        "near": 961680,
+        "phone": 684832,
         "lods": 422760
       },
       "sourceTriangles": 127915,
@@ -1229,9 +1229,9 @@
       "model": "S 580",
       "known": true,
       "triangles": {
-        "near.body": 79226,
+        "near.body": 79228,
         "near.door": 4555,
-        "near.steer": 2710,
+        "near.steer": 2836,
         "near.wheel": 9713,
         "lod.body": 29996,
         "mid.body": 9987,
@@ -1247,8 +1247,8 @@
         "near.wheel": 5702
       },
       "bytes": {
-        "near": 2266824,
-        "phone": 1172668,
+        "near": 1207116,
+        "phone": 806072,
         "lods": 434040
       },
       "sourceTriangles": 293331,
@@ -1329,8 +1329,8 @@
         "near.wheel": 2986
       },
       "bytes": {
-        "near": 637148,
-        "phone": 427504,
+        "near": 408200,
+        "phone": 260076,
         "lods": 261076
       },
       "sourceTriangles": 31240,

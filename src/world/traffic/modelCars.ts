@@ -426,9 +426,8 @@ export function envLevel(): number {
   return 1 - 0.85 * Math.min(1, ENV.night.value);
 }
 
-/** the lamps a material lights (its extras' `lamp`, the build tool's) */
+/** a car's lamps, by what they're for (a near model's: packed.ts) */
 export type LampKind = "head" | "drl" | "tail" | "brake" | "reverse" | "indL" | "indR";
-const LAMP_KINDS = new Set<string>(["head", "drl", "tail", "brake", "reverse", "indL", "indR"]);
 const LAMP_PART: Record<LampKind, Part> = { head: PART.HEAD, drl: PART.DRL, tail: PART.TAIL, brake: PART.BRAKE, reverse: PART.REVERSE, indL: PART.IND_L, indR: PART.IND_R };
 
 /** The near file's pieces, their materials made ready: reflections, the glass see-through, the lamps told what they are. */
@@ -464,10 +463,6 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
       // (see-through and seen from both sides: drawn once, not its back and then its front)
       if (mat.transparent) mat.forceSinglePass = true;
       if (mat.userData.packed) dressPacked(mat);
-      else if (role === "lamp" && LAMP_KINDS.has(mat.userData.lamp)) {
-        mat.userData.lampKind = mat.userData.lamp as LampKind;
-        if (!mat.emissiveMap) mat.emissive.set(0x000000);
-      }
     }
   });
   const body = find("near.body"), wheel = find("near.wheel");
@@ -492,24 +487,23 @@ function eachFace(root: THREE.Object3D, use: (t: Float64Array, part: number) => 
     const groups = g.groups.length ? g.groups : [{ start: 0, count: I ? I.count : p.count, materialIndex: 0 }];
     let at: Float32Array | null = null;
     for (const gr of groups) {
-      const kind = mats[gr.materialIndex ?? 0]?.userData.lampKind as LampKind | undefined, part = kind ? LAMP_PART[kind] : 0;
-      // (a packed material's lamps: which each is, on its corners)
+      // (which lamp a face is, if any: on its corners)
       const its = mats[gr.materialIndex ?? 0]?.userData.packed ? g.getAttribute("_look") : null;
-      if (lamps && !part && !its) continue;
+      if (lamps && !its) continue;
       if (!at) {
         m.multiplyMatrices(inv, mesh.matrixWorld);
-        at = new Float32Array(p.count * 3);
-        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); at[i * 3] = v.x; at[i * 3 + 1] = v.y; at[i * 3 + 2] = v.z; }
+        // (only the lamps' corners wanted: moved one by one as they come)
+        if (lamps) at = new Float32Array(0);
+        else at = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count && !lamps; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); at[i * 3] = v.x; at[i * 3 + 1] = v.y; at[i * 3 + 2] = v.z; }
       }
       for (let f = gr.start; f < gr.start + gr.count; f += 3) {
-        let is = part;
-        if (its) {
-          const k = PACKED_LAMPS[Math.round(its.getZ(I ? I.getX(f) : f) * 255)];
-          is = k ? LAMP_PART[k] : 0;
-          if (lamps && !is) continue;
-        }
-        for (let k = 0; k < 3; k++) { const c = (I ? I.getX(f + k) : f + k) * 3; t[k * 3] = at[c]!; t[k * 3 + 1] = at[c + 1]!; t[k * 3 + 2] = at[c + 2]!; }
-        use(t, is);
+        const k = its ? PACKED_LAMPS[Math.round(its.getZ(I ? I.getX(f) : f) * 255)] : null, part = k ? LAMP_PART[k] : 0;
+        if (lamps) {
+          if (!part) continue;
+          for (let k = 0; k < 3; k++) v.fromBufferAttribute(p, I ? I.getX(f + k) : f + k).applyMatrix4(m).toArray(t as unknown as number[], k * 3);
+        } else for (let k = 0; k < 3; k++) { const c = (I ? I.getX(f + k) : f + k) * 3; t[k * 3] = at[c]!; t[k * 3 + 1] = at[c + 1]!; t[k * 3 + 2] = at[c + 2]!; }
+        use(t, part);
       }
     }
   });

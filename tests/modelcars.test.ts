@@ -32,7 +32,7 @@ beforeAll(async () => {
 });
 
 /** a file's JSON chunk */
-function jsonOf(file: string): { nodes: { name?: string; mesh?: number }[]; meshes: { name?: string }[]; materials?: { name?: string; extras?: { role?: string; lamp?: string } }[]; images?: { name?: string }[]; textures?: unknown[]; scenes: { extras?: Record<string, unknown> }[] } {
+function jsonOf(file: string): { nodes: { name?: string; mesh?: number }[]; meshes: { name?: string }[]; materials?: { name?: string; extras?: { role?: string; lamps?: string[] } }[]; images?: { name?: string }[]; textures?: unknown[]; scenes: { extras?: Record<string, unknown> }[] } {
   const b = readFileSync(`${DIR}/${file}`);
   return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8"));
 }
@@ -67,7 +67,7 @@ for (const m of MODEL) {
       expect((j.images ?? []).length, "pictures").toBeGreaterThan(0);
       const roles = new Set((j.materials ?? []).map(x => x.extras?.role));
       expect(roles.has("glass"), "glass").toBe(true);
-      const lamps = new Set((j.materials ?? []).map(x => x.extras?.lamp).filter(Boolean));
+      const lamps = new Set((j.materials ?? []).flatMap(x => x.extras?.lamps ?? []));
       for (const l of ["head", "tail"]) expect(lamps.has(l), l).toBe(true);
       const p = jsonOf(m.phone!), px = p.scenes[0]!.extras as { triangles: Record<string, number> };
       expect(px.triangles["near.body"]!).toBeLessThanOrEqual(70000);

@@ -21,6 +21,7 @@ import { meshopt, prune, textureCompress, cloneDocument } from "@gltf-transform/
 import sharp from "sharp";
 import { cross, norm, dropPieces, lin, io, readModel, texel, visible, boundsOf } from "./lib.mjs";
 import { compareBodies, holesText } from "./compare.mjs";
+import { packNear } from "./pack.mjs";
 import { skin } from "./shell.mjs";
 import { drawnWheel } from "./wheel.mjs";
 import { cover } from "./cover.mjs";
@@ -116,7 +117,7 @@ export async function buildCar(cfg, file, log = console.log) {
   let kept = prims.filter(p => p.role);
   kept = dropDuplicates(kept, log);
   const opaque = opaqueOnes(kept);
-  if (!cfg.role) kept = plainPaint(kept, log, cfg.paintColour);
+  if (!cfg.role) kept = plainPaint(kept, log, cfg.paintColour, cfg.whiteToo);
 
   // ---- the frame: the long way along z, the front +z, centred, the tyres on y = 0, at its real length
   let comps = pieces(kept);
@@ -148,6 +149,17 @@ export async function buildCar(cfg, file, log = console.log) {
     if (b.tex) { const r = uvRect(p, b.box); if (r) { masks.push({ material: p.material, rect: r }); badges += r.tris; } }
     else badges += dropPieces(p, b.box);
   }
+  // ---- faces that are another thing than the rest of their material, by where they are (`repaint`: { match, box, role, flat })
+  for (const r of cfg.repaint ?? []) for (const p of kept.filter(p => r.match.test(tagOf(p)))) {
+    const its = [], rest = [];
+    for (let t = 0; t < p.I.length; t += 3) {
+      const m = [0, 1, 2].map(a => (p.P[p.I[t] * 3 + a] + p.P[p.I[t + 1] * 3 + a] + p.P[p.I[t + 2] * 3 + a]) / 3);
+      (inside(m, r.box) ? its : rest).push(p.I[t], p.I[t + 1], p.I[t + 2]);
+    }
+    if (!its.length) continue;
+    p.I = Uint32Array.from(rest);
+    kept.push({ ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(its), role: r.role, flat: r.flat?.map(x => lin(x / 255)) });
+  }
   // ---- the marks a rule covers over (on the body, on every wheel's cap, on the steering wheel's boss)
   if (cfg.covers) {
     const tyres = wheelsIn(pieces(kept), box.hi[1]), at = cfg.steer?.at ? { at: cfg.steer.at, t: cfg.steer.tilt } : steer && { at: steer.at, t: Math.atan2(steer.normal[1], -steer.normal[2]) };
@@ -163,7 +175,7 @@ export async function buildCar(cfg, file, log = console.log) {
   if (rule?.cut) kept.push(...cutOut(kept, rule, tagOf, log));
   // (and the ones printed in a picture: a screen's, a dial's)
   const paints = (cfg.paints ?? []).flatMap(q => [...new Set(kept.filter(p => q.match.test(tagOf(p))).map(p => p.material))].map(material => ({ ...q, material })));
-  if (cfg.logos?.length || cfg.covers || rule?.cut) {
+  if (cfg.logos?.length || cfg.covers || cfg.repaint || rule?.cut) {
     kept = kept.filter(p => p.I.length);
     comps = pieces(kept);
     // (the pieces are new: the steering wheel's found among them again)
@@ -220,6 +232,16 @@ export async function buildCar(cfg, file, log = console.log) {
     if (!doorTris.length || hi[2] - lo[2] < 0.75 || hi[1] - lo[1] < 0.6 || !paintIn) {
       for (const c of doorTris) pieceOf.set(c, PIECE.BODY);
       doorTris = [];
+    } else {
+      // (what's round its skin only: a seat belt, a pillar's trim, a bracket under the sill reach out past it)
+      const skins = doorTris.filter(c => kept[c.prim].role === "paint" && c.hi[2] - c.lo[2] > 0.5), b = [0, 1, 2].map(a => [Math.min(...skins.map(c => c.lo[a])), Math.max(...skins.map(c => c.hi[a]))]);
+      // (and not what's further in than a door's card reaches: the seat's side, the dashboard's end)
+      const wide = Math.max(...wheels.map(w => Math.max(Math.abs(w.lo[0]), Math.abs(w.hi[0])))), deep = c => c.hi[0] < wide - 0.35 || c.lo[0] < wide - 0.47 && c.lo[1] > b[1][0] + 0.65 && c.hi[2] > b[2][1] - 0.4;
+      const past = c => deep(c) || c.lo[1] < b[1][0] - 0.03 || c.lo[2] < b[2][0] - 0.03 || c.hi[2] > b[2][1] + 0.05 || c.hi[1] > b[1][1] + 0.05 || c.hi[1] - c.lo[1] > 0.6 && c.hi[2] - c.lo[2] < 0.24 && c.hi[0] - c.lo[0] < 0.26 && c.lo[2] < b[2][0] + 0.2;
+      const out = skins.length ? doorTris.filter(c => !skins.includes(c) && past(c)) : [];
+      for (const c of out) pieceOf.set(c, PIECE.BODY);
+      if (out.length) log(`  ${out.length} pieces round the door aren't its`);
+      doorTris = doorTris.filter(c => !out.includes(c));
     }
   }
 
@@ -502,7 +524,7 @@ const SPOTS = [[0.34, 0.33, 0.33], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 
  * paint of that colour (so the traffic can paint it another, and nothing's printed on it); the ones
  * a palette gives another colour are trim, and keep the picture.
  */
-function plainPaint(prims, log, wanted = null) {
+function plainPaint(prims, log, wanted = null, white = false) {
   const out = [], by = new Map();
   const colour = (p, t, w) => { const [a, b, c] = [0, 1, 2].map(k => p.I[t + k] * 2), x = texel(p.mat.baseTex, w[0] * p.UV[a] + w[1] * p.UV[b] + w[2] * p.UV[c], w[0] * p.UV[a + 1] + w[1] * p.UV[b + 1] + w[2] * p.UV[c + 1]); return x; };
   for (const p of prims) {
@@ -524,7 +546,7 @@ function plainPaint(prims, log, wanted = null) {
       for (let t = 0; t < p.I.length; t += 3) {
         const off = SPOTS.slice(0, 4).map(w => { const x = colour(p, t, w); return Math.hypot(x[0] - body[0], x[1] - body[1], x[2] - body[2]); });
         // (all of a face another colour, and one that isn't an edge of something printed: a palette's)
-        const other = Math.min(...off) > 0.12 && Math.max(...off) - Math.min(...off) < 0.05 && !printed(p, t);
+        const other = Math.min(...off) > 0.12 && Math.max(...off) - Math.min(...off) < 0.05 && !printed(p, t) && !(white && Math.min(...colour(p, t, SPOTS[0]).slice(0, 3)) > 0.75);
         (other ? rest : mine).push(p.I[t], p.I[t + 1], p.I[t + 2]);
       }
       painted += mine.length / 3; trim += rest.length / 3;
@@ -929,7 +951,7 @@ export function simplifyBaked(tris, target, label, o = {}, log = console.log) {
  * made plain (no maker's name in the file), the glass made see-through, the textures at most `tex`
  * px (WebP), meshopt-compressed. Returns the file's bytes and each piece's triangles.
  */
-export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras = {}, part = "all" } = {}) {
+export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras = {}, part = "all", pack = null } = {}) {
   const doc = cloneDocument(built.doc);
   const root = doc.getRoot();
   // (the clone's materials, by the original's place in the list)
@@ -1062,7 +1084,14 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
       tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear)).setMimeType("image/png");
     }
   }
-  await doc.transform(textureCompress({ encoder: sharp, targetFormat: "webp", resize: [tex, tex], quality: 82, effort: 70 }));
+  // (a few materials, their pictures side by side: a few draw calls)
+  if (pack && part === "near") {
+    const r = await packNear(doc, { most: tex, ...pack, car: built.extras });
+    console.log(`  ${tex <= 512 ? "phone's" : "near"} meshes: ${Object.entries(r.counts).map(([k, n]) => `${k.slice(5)} ${n}`).join(", ")}; atlas ${r.atlas?.join(" × ") ?? "none"}${r.scale < 1 ? ` (at ${r.scale.toFixed(2)})` : ""}${r.tiled ? `, ${r.tiled} that repeat` : ""}`);
+    await doc.transform(prune({ keepExtras: true }));
+  }
+  const side = pack ? 4096 : tex;
+  await doc.transform(textureCompress({ encoder: sharp, targetFormat: "webp", resize: [side, side], quality: 82, effort: 70 }));
   scene.setExtras({ ...built.extras, ...extras, triangles: tris });
   await MeshoptEncoder.ready;
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "medium", quantizeNormal: 8, quantizeTexcoord: 14 }));
