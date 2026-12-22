@@ -596,6 +596,9 @@ async function start(): Promise<void> {
   if (traffic) {
     traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
     traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
+    // your own horn and flashed headlamps: a driver dawdling ahead gets going, or moves over
+    drive.onHorn = (x, z, yaw) => traffic.heardHorn(x, z, yaw);
+    drive.onFlash = (x, z, yaw) => traffic.sawFlash(x, z, yaw);
   }
   // the Failaka ferry: a boat waiting at each end, boarded at the pier's end (E, or Y)
   const ferry = metro?.ferryPier && failaka?.pier ? new Ferry({
