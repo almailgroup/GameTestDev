@@ -163,7 +163,7 @@ async function build({ uid, file, meta, id, category: forced, weight, entry }) {
   console.log(`  kind: ${c.category} (by ${c.sure.toFixed(1)}: ${c.why.slice(0, 6).join("; ")})${category !== c.category ? `; ${category} as told` : ""}`);
   const real = lookUp(w, category);
   const near = await writeCar(built, { budget: hand.budget ?? BUDGET.near, tex: 2048, part: "near", pack: {} });
-  const phone = await writeCar(built, { budget: BUDGET.phone, tex: 512, part: "near", pack: { side: 2048, room: 2.2e6, lacquer: false, tiles: 3, fine: false } });
+  const phone = await writeCar(built, { budget: { ...BUDGET.phone, ...hand.phone }, tex: 512, part: "near", pack: { side: 2048, room: 2.2e6, lacquer: false, tiles: 3, fine: false } });
   const lods = await writeCar(built, { part: "lods" });
   writeFileSync(join(OUT, `${id}.glb`), near.bin);
   writeFileSync(join(OUT, `${id}.phone.glb`), phone.bin);

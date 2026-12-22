@@ -138,7 +138,7 @@ export function trace(outline, step, by = 0) {
  * from the skin in to the card (or `depth` m in). `tris`: the corners (nine numbers each) of the
  * faces it's to join: the door's, or the body's. Returns { P, N, I } (both sides drawn).
  */
-export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1 } = {}) {
+export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1, top = Infinity } = {}) {
   const line = trace(outline, step, inset), look = trace(outline, step, Math.sign(inset) * (Math.abs(inset) + seek));
   const n = line.length, outX = new Float32Array(n).fill(-Infinity), inX = new Float32Array(n).fill(Infinity);
   for (let t = 0; t < tris.length; t += 9) {
@@ -156,6 +156,9 @@ export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, 
       outX[i] = Math.max(outX[i], X); inX[i] = Math.min(inX[i], X);
     }
   }
+  // (how many places along the line the nearest one is that met a skin)
+  const met = Float32Array.from(outX, x => (x > -Infinity ? 0 : Infinity));
+  for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, b = n - 1 - i, c = (b + 1) % n; met[i] = Math.min(met[i], met[a] + 1); met[b] = Math.min(met[b], met[c] + 1); }
   // (where nothing's met (the window's corner, a gap), as at the next place that has something)
   const fill = (a, bad) => { for (let i = 0; i < n; i++) if (a[i] === bad) for (let k = 1; k < n; k++) { const l = a[(i - k + n) % n], r = a[(i + k) % n]; if (l !== bad && !Object.is(l, NaN)) { a[i] = l; break; } if (r !== bad) { a[i] = r; break; } } };
   fill(outX, -Infinity);
@@ -168,6 +171,10 @@ export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, 
   const P = [], N = [], I = [];
   for (let i = 0; i < n; i++) {
     const a = line[i], b = line[(i + 1) % n], j = (i + 1) % n, o = P.length / 3;
+    // (`top`: none over that height, where a door's glass has no frame round it)
+    if (Math.max(a.y, b.y) > top) continue;
+    // (nor where there's no skin near for it to join: it would stand in the air)
+    if (Math.max(met[i], met[j]) > 3) continue;
     P.push(outX[i] - 0.002, a.y, a.z, outX[j] - 0.002, b.y, b.z, inX[j], b.y, b.z, inX[i], a.y, a.z);
     // (the door's edge faces out of the outline, the jamb into it)
     const nn = [0, -a.ny * facing, -a.nz * facing];

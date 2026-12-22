@@ -17,7 +17,7 @@ import { lookUp, TYPICAL } from "../tools/model-cars/specs.mjs";
 const DIR = "public/assets/vehicles";
 const CREDITS = readFileSync(`${DIR}/CREDITS.md`, "utf8");
 /** what only the tools know of each model: its page, its author and licence, the shape it was sorted by */
-interface Known { id: string; uid: string; title: string; author: string; source: string; licence: { slug: string; name: string; nonCommercial: boolean }; credits?: string[]; meta?: object; classified?: { shape?: Shape } }
+interface Known { id: string; uid: string; title: string; author: string; source: string; licence: { slug: string; name: string; nonCommercial: boolean }; credits?: string[]; meta?: object; classified?: { shape?: Shape }; categoryForced?: boolean }
 const KNOWN = new Map((readCatalog("src/world/traffic/catalog.json").models as unknown as Known[]).map(m => [m.id, m]));
 
 describe("the catalog", () => {
