@@ -7,6 +7,8 @@ import bake
 import cloth
 import figure
 import parts
+from scipy.spatial import cKDTree
+
 import rig
 import robes
 from parts import FLAG_SKIRT, GEAR, HAIR, HEAD, LOW, OVER, Part, RAW, SHOE, TOP, TRIM
@@ -18,9 +20,9 @@ step = robes.smoothstep
 MADE_FROM = {
     **{n: "the MakeHuman team" for n in (
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m",
-        "hair_b", "hair_pony", "hair_braid", "hair_long")},
+        "hair_b", "hair_fringe", "hair_curls", "hair_pony", "hair_braid", "hair_long")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo", "cap_m": "Margaret Toigo",
-    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "sandals_m": "Elvaerwyn", "hair_wave": "Elvaerwyn", "helmet_m": "culturalibre",
+    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "sandals_m": "Elvaerwyn", "hair_wave": "Elvaerwyn", "hair_quiff": "Elvaerwyn", "helmet_m": "culturalibre",
     "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
     "ghutra": "MohammadRajabloo", "agal": "MohammadRajabloo", "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
@@ -119,7 +121,7 @@ def recipes(w):
     add("coverall_m", lambda: w.worn("coverall_m", "m", "male_casualsuit01", TOP, (448, 448), (4600, 1600, 440), flat=0.8))
     add("shoes_m", lambda: w.worn("shoes_m", "m", "shoes03", SHOE, (192, 192), (1300, 420, 110), flat=0.3, wash=0.6))
     add("tunic_f", lambda: w.worn("tunic_f", "f", "janexx_old_female_sweater", TOP, (400, 400), (3000, 1000, 300), flat=1.0))
-    add("blouse_f", lambda: w.worn("blouse_f", "f", "female_elegantsuit01", TOP, (512, 512), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.2, flat=1.0))
+    add("blouse_f", lambda: w.worn("blouse_f", "f", "female_elegantsuit01", TOP, (512, 512), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.2, flat=1.0, tuck=1.06))
     add("flats_f", lambda: w.worn("flats_f", "f", "toigo_ballet_flats", SHOE, (128, 128), (1300, 420, 110), flat=0.7))
 
     def suit_slot(uv, rgb):
@@ -224,7 +226,7 @@ def recipes(w):
 
     # ------------------------------------------------------------ a hi-vis vest
     def vest():
-        cut = robes.Cut(m, waist=1.05, hem=0.93, rows=5, ease=(0.030, 0.034), sleeve=(0.030, 0.030), sleeve_to=0.16, neck_to=1.475, girth=(0.20, 0.17), hip_ease=0.035)
+        cut = robes.Cut(m, waist=1.05, hem=0.93, rows=5, ease=(0.022, 0.030), sleeve=(0.018, 0.018), sleeve_to=0.09, neck_to=1.475, girth=(0.20, 0.17), hip_ease=0.035)
         band = lambda y, a, b: step(a - 0.002, a + 0.002, y) * step(b + 0.002, b - 0.002, y)
 
         def paint(p, t, front):
@@ -347,6 +349,22 @@ def recipes(w):
             return W / W.sum(1, keepdims=True)
         return f
 
+    def lying(fig, name, top, low):
+        """a headcloth lying on `name`'s shoulders: it goes with that cloth there, so as the arms come down it comes down with them"""
+        above = draped(fig, top, low)
+
+        def f(p):
+            D = w.finished(name).part
+            far, at = cKDTree(D.pose).query(p, k=24)
+            near = 1 / (far + 0.02) ** 2
+            on = (D.W[at] * near[..., None]).sum(1) / near.sum(1)[:, None]
+            W = above(p)
+            chest = W[:, [fig.bone("spine_03")]].copy()
+            W[:, fig.bone("spine_03")] = 0
+            W += on * chest
+            return W / W.sum(1, keepdims=True)
+        return f
+
     KEFFIYEH = "c28467f2dddc4902b5b3eebaf41a39f1"
 
     def on_keffiyeh(v):
@@ -443,7 +461,7 @@ def recipes(w):
 
     red = lambda c: np.clip((c[..., 0] - c[..., 1:].mean(-1) - 0.10) / 0.42, 0, 1)
 
-    add("ghutra", lambda: w.resurfaced("ghutra", "m", KEFFIYEH, on_keffiyeh, HEAD, (560, 560), (3700, 1200, 340), draped(m, 1.585, 1.46), (1.672, 0.058), (1.0, 0.02),
+    add("ghutra", lambda: w.resurfaced("ghutra", "m", KEFFIYEH, on_keffiyeh, HEAD, (560, 560), (3700, 1200, 340), lying(m, "dishdasha", 1.585, 1.46), (1.672, 0.058), (1.0, 0.02),
                                        pick=lambda uv, p, lab: not is_black(uv, p, lab), avoid=("dishdasha",), gap=0.007, settle=lie, mask=lambda c, on: red(c) * (c.max(-1) > 0.3)))
 
     def on_agal(v):
@@ -458,7 +476,7 @@ def recipes(w):
         x, y, z = v[:, 0], v[:, 1], v[:, 2]
         return np.stack([x * 0.090, (y - 1.933) * 0.128 + 1.783, (z + 0.55) * 0.094 + 0.041], 1)
 
-    add("hijab_a", lambda: w.model("hijab_a", "f", HIJAB, on_hijab, HEAD, (448, 448), (4200, 1400, 380), draped(f, 1.60, 1.47),
+    add("hijab_a", lambda: w.model("hijab_a", "f", HIJAB, on_hijab, HEAD, (448, 448), (4200, 1400, 380), lying(f, "abaya", 1.60, 1.47),
                                    pick=lambda uv, p, lab: lab == 1, avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)))
     HIJAB2 = "73d96cfb751d4ad9a8decae6082c1a07"
 
@@ -466,8 +484,8 @@ def recipes(w):
         x, y, z = v[:, 0] - 0.010, v[:, 1], v[:, 2]
         return np.stack([x * 0.98, y * 1.0 + 1.532, z * 1.0 - 0.002], 1)
 
-    add("hijab_b", lambda: w.model("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), draped(f, 1.60, 1.47),
-                                   avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)))
+    add("hijab_b", lambda: w.resurfaced("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), lying(f, "abaya", 1.60, 1.47), (1.632, 0.04), (1.22, 0.02),
+                                        avoid=("abaya", "body_f"), gap=0.006))
     def dome(fig, name, slot, size, y0, tilt, radius, rows=14, cols=40, lods=(1000, 420, 140), brim=None, **k):
         """a cap: rings from its edge up over the crown. radius(angle, height 0..1) -> how far off the head, m"""
         t = parts.tree(*w.surface("body_" + fig.sex))
@@ -588,6 +606,9 @@ def recipes(w):
         add("shades_" + s_, lambda s_=s_: shades(s_))
     cards = dict(cards=True)
     add("hair_b", lambda: w.on_head("hair_b", "m", "short04", HAIR, (320, 320), (1000, 700, 260), **cards))
+    add("hair_fringe", lambda: w.on_head("hair_fringe", "m", "short02", HAIR, (256, 256), (2000, 900, 240), **cards))
+    add("hair_curls", lambda: w.on_head("hair_curls", "m", "afro01", HAIR, (256, 256), (2100, 950, 240), **cards))
+    add("hair_quiff", lambda: w.on_head("hair_quiff", "m", "elvs_maxwell_hair", HAIR, (256, 256), (1468, 900, 240), **cards))
     add("hair_pony", lambda: w.on_head("hair_pony", "f", "ponytail01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))
     add("hair_wave", lambda: w.on_head("hair_wave", "f", "elvs_hazel_hair", HAIR, (320, 320), (3000, 1200, 300), stiff=False, **cards))
     add("hair_braid", lambda: w.on_head("hair_braid", "f", "braid01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))

@@ -3,7 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { Character } from "../engine/character/Character";
 import { loadCharacters } from "../engine/character/assets";
 import { Manners } from "../engine/animation/Manners";
-import { DRESSES, personFor, wearFor, type DressName, type Place, type Where } from "../engine/character/people/look";
+import { DRESSES, personFor, type DressName, type Place, type Where } from "../engine/character/people/look";
 import type { BodyParams } from "../engine/character/params";
 
 /**
@@ -47,19 +47,8 @@ scene.add(floor);
 const assets = await loadCharacters();
 const where: Where = { place: (q.get("place") as Place | null) ?? "street", winter: q.get("winter") === "1" };
 
-/** a person in this dress: the first seeds that come out that way */
-function wearing(dress: DressName, nth: number): BodyParams {
-  let k = 0;
-  for (const place of ["street", "souq", "corniche", "mall", "offices", "works", "homes", "mosque"] as const) {
-    for (let s = 1; s < 4000; s++) {
-      // (sweaters only come out in winter)
-      const w = { ...where, winter: where.winter || dress === "sweater", place, sex: DRESSES[dress].sex };
-      if (wearFor(s, w).dress !== dress) continue;
-      if (k++ === nth) return personFor(s, w);
-    }
-  }
-  throw new Error(`nobody wears ${dress}`);
-}
+/** a person in this dress (the nth) */
+const wearing = (dress: DressName, nth: number): BodyParams => personFor(nth * 7919 + 17 + Object.keys(DRESSES).indexOf(dress) * 104729, { ...where, winter: where.winter || dress === "sweater", dress });
 
 const asked: BodyParams[] = [];
 const n = num("n", 1), from = num("seed", 0);

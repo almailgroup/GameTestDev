@@ -113,7 +113,7 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
     edge = e[2] + np.interp(y, [e[1] - 0.012, e[1] + 0.006, L["eye"] + 0.03, L["eye"] + 0.062], [0.012, 0.020, 0.040, 0.060])
     temple = step(-0.004, 0.004, edge - z + blotch * 0.0012) * step(e[1] - 0.016, e[1] - 0.006, y) * step(0.045, 0.055, x)
     scalp = np.clip(np.maximum(np.maximum(scalp, temple * ~ear), np.clip(crown, 0, 1) * ~ear), 0, 1)
-    scalp = ndimage.gaussian_filter(scalp, 2.0)
+    scalp = ndimage.gaussian_filter(bake.fill(scalp, on), 2.0)
     # a beard: along the jaw from the sideburns, over the chin, joined to the moustache
     s = np.clip((z - L["ear"][2]) / (L["front"] - L["ear"][2]), 0, 1)
     top = L["mouth"] + 0.010 + (L["ear"][1] + 0.012 - L["mouth"] - 0.010) * (1 - s) ** 1.7
@@ -166,4 +166,6 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
         m = np.clip(ndimage.gaussian_filter(m, 0.6) * (1.25 if fig.sex == "m" else 1.45), 0, 1)
         lash = lash_line(pos, on, rim, L["eye"], *((0.40, 0.08, 0.0017) if fig.sex == "m" else (0.72, 0.16, 0.0023)))
         out.append(np.maximum(m, lash))
-    return dict(brows=out, scalp=grain(scalp, 0.10), beard=grain(beard, 0.16), tache=grain(tache, 0.16), lips=lips)
+    # (carried past the edges of the face's pieces, or a line of bare skin shows where they join)
+    over = lambda m: bake.fill(m, on)
+    return dict(brows=out, scalp=over(grain(scalp, 0.10)), beard=over(grain(beard, 0.16)), tache=over(grain(tache, 0.16)), lips=lips)

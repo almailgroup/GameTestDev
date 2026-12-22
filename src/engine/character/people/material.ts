@@ -56,6 +56,23 @@ if (aMeta.y > 0.5 && aMeta.y < 1.5) {
 }
 #endif`;
 
+/**
+ * Pixels on an edge are shaded where the triangle isn't, unless what's carried across it is read
+ * inside it ("centroid"): a fold seen edge-on then shows dark specks along its edge.
+ */
+const inside = (chunk: string) => chunk.replace(/\bvarying\b/g, "centroid varying");
+/**
+ * Cloth has two sides, but which one is seen is told by the way it faces, not by the triangle: just
+ * past the edge of a fold the triangle is turned away while the cloth's smooth normal still isn't,
+ * and turning that round would light it from behind (more dark specks).
+ */
+const FACING = THREE.ShaderChunk.normal_fragment_begin.replace(
+  "float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;",
+  "float faceDirection = dot( normalize( vNormal ), normalize( vViewPosition ) ) < - 0.2 ? - 1.0 : 1.0;",
+);
+const NOT_AWAY = /* glsl */ `#include <normal_fragment_maps>
+{ vec3 eye = normalize( vViewPosition ); normal = normalize( normal + eye * max( 0.0, 0.05 - dot( normal, eye ) ) ); }`;
+
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vRest;
 varying vec3 vTintA;
@@ -85,7 +102,7 @@ float stripe(float x, float share) {
 float weave(float kind, float size, vec2 cloth) {
   vec3 p = vRest;
   // along the sleeves the cloth runs sideways (the body rests with its arms straight out)
-  float arm = smoothstep(0.20, 0.23, abs(p.x)) * step(1.25, p.y);
+  float arm = step(0.212, abs(p.x)) * step(1.25, p.y); // (the seam where a sleeve is sewn on)
   float down = mix(p.y, p.x, arm), across = mix(p.x, p.y, arm);
   if (kind < 1.5) return stripe(down / size, 0.45);
   if (kind < 2.5) return stripe(across / size, 0.35);
@@ -143,6 +160,31 @@ if (vRest.z < -90.0) {
 
 type U<T> = { value: T };
 
+/** the legs' bones (thigh to toe, one after another in the skeleton), left then right; and the hips */
+const legsOf = (kit: PeopleKit): { uLegs: U<THREE.Vector4>; uHips: U<number> } => ({
+  uLegs: { value: new THREE.Vector4(...["thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"].map((n, i) => kit.header.bones.indexOf(n) + (i % 2 ? 0.5 : -0.5)) as [number, number, number, number]) },
+  uHips: { value: kit.header.bones.indexOf("pelvis") },
+});
+
+/** What casts everyone's shadow: the same shape as is drawn, skirts and all (or a robe would shade itself). */
+const shadows = new WeakMap<PeopleKit, THREE.MeshDepthMaterial>();
+export function shadowOf(kit: PeopleKit): THREE.MeshDepthMaterial {
+  let m = shadows.get(kit);
+  if (!m) {
+    m = new THREE.MeshDepthMaterial();
+    const u = legsOf(kit);
+    m.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, u);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec4 aMeta;\nuniform vec4 uLegs;\nuniform float uHips;")
+        .replace("#include <skinning_vertex>", SKIRT);
+    };
+    m.customProgramCacheKey = () => "person-shadow";
+    shadows.set(kit, m);
+  }
+  return m;
+}
+
 /** one material a person: they share the compiled shader and the pictures */
 export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
@@ -169,9 +211,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uHair: { value: new THREE.Color() },
       uScalp: { value: new THREE.Color() },
       uLips: { value: new THREE.Vector4() },
-      // the legs' bones (thigh to toe, one after another in the skeleton), left then right; and the hips
-      uLegs: { value: new THREE.Vector4(...["thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"].map((n, i) => kit.header.bones.indexOf(n) + (i % 2 ? 0.5 : -0.5)) as [number, number, number, number]) },
-      uHips: { value: kit.header.bones.indexOf("pelvis") },
+      ...legsOf(kit),
       uBrows: { value: 0 },
     };
     // (the bumps' picture keeps x and y; z is worked out)
@@ -179,7 +219,10 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     this.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
+        .replace("#include <common>", `#include <common>\n${inside(VERTEX_HEAD)}`)
+        .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
+        .replace("#include <uv_pars_vertex>", inside(THREE.ShaderChunk.uv_pars_vertex))
+        .replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex))
         .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
 int slot = int(aMeta.x + 0.5);
 vTintA = uTint[slot];
@@ -191,7 +234,12 @@ vWeave = aMeta.z;
 if (aMeta.y > 1.5) vRest.z = -100.0;`)
         .replace("#include <skinning_vertex>", SKIRT);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
+        .replace("#include <common>", `#include <common>\n${inside(FRAGMENT_HEAD)}`)
+        .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
+        .replace("#include <uv_pars_fragment>", inside(THREE.ShaderChunk.uv_pars_fragment))
+        .replace("#include <normal_pars_fragment>", inside(THREE.ShaderChunk.normal_pars_fragment))
+        .replace("#include <normal_fragment_begin>", FACING)
+        .replace("#include <normal_fragment_maps>", NOT_AWAY)
         .replace("#include <map_fragment>", COLOUR)
         // eyes are wet and catch the light even in the shade of a brow
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (vKind.x < 0.5) totalEmissiveRadiance += pic.rgb * 0.10;")

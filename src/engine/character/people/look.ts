@@ -131,6 +131,12 @@ const TEE: SlotChoice = { of: CASUAL, second: CASUAL, patterns: TEES, rough: 0.9
 const SHIRT: SlotChoice = { of: SHIRTS, second: ["#f2f2ef", "#33486b", "#5b1f24", "#2f3b34", "#54575c"], patterns: SHIRTING, rough: 0.85 };
 const AGAL: SlotChoice = { of: ["#1c1c1e"], rough: 0.75 };
 const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a"]], [1, ["hijab_b"]]];
+/** men's haircuts: cropped close (painted on the scalp), or hair with a shape */
+const CUTS: Record<"tight" | "young" | "older", Weighted<string>> = {
+  tight: [[7, "crop"], [3, "hair_curls"]],
+  young: [[4, "crop"], [2, "hair_b"], [2, "hair_quiff"], [1.6, "hair_fringe"], [0.8, "hair_curls"]],
+  older: [[6, "crop"], [3, "hair_b"], [0.8, "hair_fringe"]],
+};
 const WOMENS_HAIR: Weighted<readonly string[]> = [[3, ["hair_pony"]], [2, ["hair_long"]], [3, ["hair_wave"]], [1.4, ["hair_braid"]]];
 const WOMENS_SHOES: Weighted<readonly string[]> = [[2, ["flats_f"]], [1, ["sneakers_f"]]];
 const MENS_SHOES: Weighted<readonly string[]> = [[2, ["sneakers_m"]], [1, ["shoes_m"]], [0.7, ["sandals_m"]]];
@@ -368,6 +374,8 @@ export interface Where {
   elder?: boolean;
   /** only a man or a woman */
   sex?: Sex;
+  /** in this, whatever people wear there */
+  dress?: DressName;
 }
 
 /** November to March */
@@ -384,7 +392,7 @@ export function mixAt(w: Where): Weighted<DressName> {
 /** A person's clothes and face, from a seed: the same seed and place always give the same. */
 export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; skin: number; age: number } {
   const r = rng(seed ^ 0x3a51c7);
-  const name = choose(r, mixAt(where));
+  const drawn = choose(r, mixAt(where)), name = where.dress ?? drawn;
   const d: Dress = DRESSES[name];
   const group = choose(r, d.groups);
   const folk = FOLK[group];
@@ -420,9 +428,9 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
     const bald = age > 38 && r() < 0.25;
     if (bald) { scalp = 0.35 + r() * 0.2; cap = 0; }
     else {
-      const cut = choose(r, [[7, "crop"], [3, "hair_b"]] as const);
+      const cut = choose(r, group === "african" ? CUTS.tight : age < 40 ? CUTS.young : CUTS.older);
       if (cut === "crop") cap = 0.006 + r() * 0.006;
-      else { parts.push(cut); cap = 0.006; }
+      else { parts.push(cut); cap = 0; scalp = 1; }
     }
   } else if (man) cap = 0;
   else { scalp = 0.95; cap = d.hair === "shown" ? 0.002 : 0; }

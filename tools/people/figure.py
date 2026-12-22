@@ -18,8 +18,8 @@ SHAPES = {
     "thin": dict(weight=0.08),
     "muscle": dict(muscle=0.95),
 }
-# MakeHuman's neutral face frowns a little: people out for a walk don't
-CALM = [("mouth/mouth-angles-up", 0.45), ("eyebrows/eyebrows-angle-up", 0.55), ("eyebrows/eyebrows-trans-up", 0.15), ("eyes/l-eye-height2-incr", 0.25), ("eyes/r-eye-height2-incr", 0.25)]
+# MakeHuman's neutral face frowns a little, and stares (its upper lids are clear of the iris): people out for a walk don't
+CALM = [("mouth/mouth-angles-up", 0.45), ("eyebrows/eyebrows-angle-up", 0.55), ("eyebrows/eyebrows-trans-up", 0.15), ("expression/units/caucasian/eye-left-closure", 0.14), ("expression/units/caucasian/eye-right-closure", 0.14)]
 # metres per MakeHuman decimetre (None: as tall as puts the hips where the game's are)
 SCALE = {"m": None, "f": 0.109}
 

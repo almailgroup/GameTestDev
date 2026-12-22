@@ -7,7 +7,11 @@ import { buildFigure, FLAG } from "../src/engine/character/people/build";
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { DRESSES, figureOf, FOLK, isWinter, MIX, mixAt, paintOf, personFor, wearFor, wearOf, type DressName, type Place } from "../src/engine/character/people/look";
 import { standKit } from "../src/engine/character/people/stand";
-import { SLOTS } from "../src/engine/character/people/material";
+import { PersonMaterial, shadowOf, SLOTS } from "../src/engine/character/people/material";
+import { isDress, PLAYER_WEARS, playerBody, playerWears } from "../src/engine/character/people/player";
+import type { CharacterAssets } from "../src/engine/character/assets";
+import { Character } from "../src/engine/character/Character";
+import { PART_SHAPES } from "../src/engine/ragdoll/Ragdoll";
 import { fromSeed } from "../src/engine/character/params";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
 import { peopleAt } from "../src/world/real/streetPeople";
@@ -171,6 +175,76 @@ describe("the people kit", () => {
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
     for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|gahfiya|vest|hardhat/);
+  });
+});
+
+describe("the player's own body", async () => {
+  const gltf = await new GLTFLoader().parseAsync(buf(`${dir}body-male.glb`), "");
+  const blank = new THREE.Texture(), full = PeopleKit.read(buf(`${people}people.bin`), { colour: blank, normal: blank, mask: blank });
+  const body = { sex: "male" as const, scene: gltf.scene, height: 1.8, marks: { neckY: 1.5, neckZ: 0, waistY: 1, kneeY: 0.5, ankleY: 0.1, armX: 0.2, elbowX: 0.45, wristX: 0.7 } };
+  const world = (here: boolean): CharacterAssets => ({
+    bodies: { male: body, female: { ...body, sex: "female" } }, mannequin: { ...body, material: new THREE.MeshStandardMaterial() }, clips: new Map(), more: Promise.resolve(), waiting: new Set(),
+    people: here ? { kit: full, finest: 0, m: standKit(full, "m", gltf.scene), f: standKit(full, "f", gltf.scene) } : null,
+  });
+
+  it("is the orange mannequin unless asked otherwise, and can be anyone in any of the dresses", () => {
+    expect(PLAYER_WEARS).toBe("mannequin");
+    expect(playerWears("")).toBe("mannequin");
+    expect(playerWears("?player=abaya&x=1")).toBe("abaya");
+    expect(playerWears("?player=toString")).toBe("mannequin");
+    expect(isDress("suit")).toBe(true);
+    expect(playerBody("mannequin", 7, true)).toMatchObject({ mannequin: true, sex: "male", height: 180, weight: 0 });
+    for (const d of NAMES) {
+      const p = playerBody(d, 7, true);
+      expect(p.mannequin).toBeUndefined();
+      expect(p.look.wear!.dress).toBe(d);
+      expect(p.sex).toBe(DRESSES[d].sex);
+      expect(p).toEqual(playerBody(d, 7, true));
+    }
+  });
+
+  it("in any dress has the limbs of a body, for the physics: a robe's skirt isn't a leg", () => {
+    const assets = world(true), plain = new Character(assets, playerBody("sport", 7, true)).partRadii(PART_SHAPES);
+    for (const d of NAMES) {
+      const c = new Character(assets, playerBody(d, 7, true));
+      c.showDetail(0);
+      expect(c.bone("pelvis"), d).toBeDefined();
+      const r = c.partRadii(PART_SHAPES);
+      for (const [part, v] of r) {
+        expect(Number.isFinite(v) && v > 0.015, `${d} ${part}`).toBe(true);
+        expect(v, `${d} ${part}`).toBeLessThan((plain.get(part) ?? 0.1) * 1.6 + 0.03);
+      }
+    }
+  });
+
+  it("changes when the kit comes late, by way of whoever holds its bones", () => {
+    const assets = world(false), c = new Character(assets, playerBody("dishdasha", 7, true)), other = new Character(assets, personFor(3));
+    const was = c.bone("Head"), theirs = other.bone("Head");
+    let told = 0;
+    c.whenKitCame = () => { told++; c.apply(c.params); };
+    assets.people = world(true).people;
+    for (const tell of assets.waiting) tell();
+    expect(told).toBe(1);
+    expect(c.bone("Head")).not.toBe(was);
+    expect(other.bone("Head")).not.toBe(theirs);
+    expect(c.params.look.wear!.dress).toBe("dishdasha");
+  });
+});
+
+describe("how they are drawn", () => {
+  it("three.js's shader still has every line this one changes", () => {
+    const blank = new THREE.Texture(), full = PeopleKit.read(buf(`${people}people.bin`), { colour: blank, normal: blank, mask: blank });
+    const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    new PersonMaterial(full).onBeforeCompile(s as never, null as never);
+    expect(s.vertexShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
+    expect(s.fragmentShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
+    expect(s.fragmentShader).toContain("float faceDirection = dot(");
+    expect(s.fragmentShader).not.toContain("#include <map_fragment>");
+    expect(s.vertexShader).toContain("mix(pr, pl, k)");
+    const d = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: "" };
+    shadowOf(full).onBeforeCompile(d as never, null as never);
+    expect(d.vertexShader).toContain("mix(pr, pl, k)");
+    expect(shadowOf(full)).toBe(shadowOf(full));
   });
 });
 

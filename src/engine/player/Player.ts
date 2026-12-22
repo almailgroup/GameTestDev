@@ -278,6 +278,9 @@ export class Player {
 
   constructor(assets: CharacterAssets, private readonly world: PhysicsWorld, params: BodyParams, start: THREE.Vector3, heading = 0) {
     this.character = new Character(assets, params);
+    // (dressed as a person: always close to the camera, and its bones held by the physics body)
+    this.character.finest = 0;
+    this.character.whenKitCame = () => this.apply(this.character.params);
     this.start = start.clone();
     const c = this.character;
     this.body = new CharacterBody(world, capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass), start);

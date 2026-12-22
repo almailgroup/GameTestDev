@@ -196,7 +196,7 @@ class Wardrobe:
     # ---------------------------------------------------------------- clothes from MakeHuman's packs
 
     def worn(self, name, sex, asset, slot, size, lods=(3600, 1300, 380), pick=None, crop=None, kind="cloth", flat=0.0,
-             bump=1.0, tile=None, clean=None, mask=None, slots=None, ao=(0.35, 0.65), colour=None, double=None, normal=None, wash=1.0):
+             bump=1.0, tile=None, clean=None, mask=None, slots=None, ao=(0.35, 0.65), colour=None, double=None, normal=None, wash=1.0, tuck=None):
         """one garment. pick(uv middle, place middle) -> keep this face?  crop: the part of its picture used
         (v down). flat: how far its picture is evened out to plain cloth (0..1). clean: boxes of its picture
         (logos) painted over. slots(uv middle, rgb) -> a slot for each face."""
@@ -204,6 +204,14 @@ class Wardrobe:
         c = self.clothes(asset)
         r, w, mv = fig.wear(c)
         pose = rig.skin(r, w, fig.easy_mats)
+        if tuck is not None:
+            # tucked in: flat on the skin below the waistband (tuck: its height), full again just above it
+            t_ = parts.tree(*self.surface("body_" + sex))
+            for i in np.nonzero((pose[:, 1] < tuck + 0.03) & (np.abs(pose[:, 0]) < 0.24) & (fig_arm(fig, w) < 0.3))[0]:
+                q, n_, _, d_ = t_.find_nearest(pose[i].tolist())
+                k_ = smoothstep(tuck + 0.03, tuck + 0.004, pose[i, 1])
+                pose[i] += (np.array(q) + np.array(n_) * 0.0025 - pose[i]) * k_
+            r = fig.st.rest(pose, w, fig.easy_mats)
         F, U = [], []
         # (each separate piece of it, by its lowest and highest point: a pocket, a belt, the trousers)
         lab = components(len(pose), [[q[0] for q in f] for f in c.faces])
@@ -578,7 +586,10 @@ class Wardrobe:
                 o, w_ = np.array([0, hy, hz]), np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
             else:
                 y = hy - (d - crown)
-                o, w_ = np.array([0, y, hz + (fz - hz) * smoothstep(hy - 0.08, hy - 0.26, y)]), np.array([np.sin(a), 0, np.cos(a)])
+                # (from above over the shoulders, where the cloth lies nearly flat, most of all at the sides)
+                y_ = y - hy + 1.672
+                e = 0.8 * smoothstep(1.66, 1.42, y_) * smoothstep(1.10, 1.36, y_) * (0.3 + 0.7 * abs(np.sin(a)))
+                o, w_ = np.array([0, y, hz + (fz - hz) * smoothstep(hy - 0.08, hy - 0.26, y)]), np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
             r = 0.55
             for _ in range(4):
                 h = t.ray_cast((o + w_ * r).tolist(), (-w_).tolist(), r)
@@ -717,6 +728,11 @@ class Wardrobe:
     def recipes(self):
         import outfits
         return outfits.recipes(self)
+
+
+def fig_arm(fig, w):
+    """how much each point goes with an arm"""
+    return w[:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
 
 
 def smoothstep(a, b, x):

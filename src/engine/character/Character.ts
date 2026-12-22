@@ -4,9 +4,9 @@ import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
-import { buildFigure, FLAG } from "./people/build";
+import { buildFigure } from "./people/build";
 import { figureOf, paintOf, wearOf } from "./people/look";
-import { PersonMaterial } from "./people/material";
+import { PersonMaterial, shadowOf } from "./people/material";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
@@ -53,7 +53,11 @@ export class Character {
   private material: (THREE.MeshStandardMaterial & { setLook(look: Look): void }) | null = null;
   /** wearing the people kit: their paint, and their mesh at each level of detail made so far */
   private person: { paint: PersonMaterial; key: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number } | null = null;
-  private readonly kitCame = () => this.apply(this.params);
+  /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
+  finest: number | null = null;
+  /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
+  whenKitCame: (() => void) | null = null;
+  private readonly kitCame = () => { if (this.whenKitCame) this.whenKitCame(); else this.apply(this.params); };
   private static builtAt = 0;
   /** which body is built: "female", "male" or "mannequin", or the kit's "m" or "f" */
   private sexBuilt: string | null = null;
@@ -207,7 +211,7 @@ export class Character {
       const m = o as THREE.SkinnedMesh;
       if (m.isSkinnedMesh) {
         m.material = this.person ? this.person.paint : this.material!;
-        if (this.person) m.onBeforeRender = this.seenBy;
+        if (this.person) { m.onBeforeRender = this.seenBy; m.customDepthMaterial = shadowOf(kit!); }
         m.castShadow = true;
         m.receiveShadow = true;
         // skinned bodies move far from where their bounds were measured
@@ -250,7 +254,7 @@ export class Character {
     let want = 0;
     // a level lets go a little later than it takes hold, so nobody flickers between two
     while (want < me.shapes.length - 1 && d > LEVELS[want + skip]! * (me.level <= want ? 1.12 : 1)) want++;
-    me.want = want;
+    me.want = Math.max(want, Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1));
   };
 
   private undress(): void {
@@ -567,15 +571,15 @@ export class Character {
       partSegment(s, n => this.bones.get(n)!, H, a, b);
       seg.set(s.name, { a, b });
     }
+    // (someone in clothes: the body under them; a sleeve, a shawl or a robe's skirt is no thicker a limb)
+    const mesh = this.meshes[0], worn = mesh?.geometry, bare = this.person ? buildFigure(this.assets.people!.kit, { ...figureOf(this.params, wearOf(this.params)), parts: [] }, Math.max(0, this.assets.people!.kit.levels - 2)) : null;
+    if (bare) mesh!.geometry = bare;
     const dists = new Map<string, number[]>();
     const v = new THREE.Vector3(), line = new THREE.Line3(), near = new THREE.Vector3();
     for (const m of this.meshes) {
       const pos = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
-      const meta = m.geometry.attributes.aMeta;
       if (!pos || !si || !sw) continue;
       for (let i = 0; i < pos.count; i += 3) {
-        // (a robe's skirt isn't a leg's thickness)
-        if (meta && meta.getY(i) & FLAG.skirt) continue;
         let bi = 0, bw = -1;
         for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
         const part = owner.get(m.skeleton.bones[bi]?.name ?? "");
@@ -588,6 +592,7 @@ export class Character {
         list.push(near.distanceTo(v));
       }
     }
+    if (bare) { mesh!.geometry = worn!; bare.dispose(); }
     const out = new Map<string, number>();
     // the trunk is flatter than round (a lower share: it may press in a little at the sides); the
     // head, hands and feet are what show going through a floor (nearly all of them)

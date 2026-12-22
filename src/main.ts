@@ -6,6 +6,7 @@ import { loadCharacters } from "./engine/character/assets";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import type { Character } from "./engine/character/Character";
 import { fromSeed, newSeed, type BodyParams } from "./engine/character/params";
+import { playerBody, playerWears } from "./engine/character/people/player";
 import { isWinter } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
@@ -249,11 +250,8 @@ async function start(): Promise<void> {
   const area = () => kuwait ?? cityGround;
   const home = course.spots[0]!;
   let playerSeed = 20261216;
-  // the player wears Epic's orange mannequin when its file is there
-  // (the mannequin's own shape: Epic's Manny is 1.80 m, average build)
-  const playerParams = (seed: number): BodyParams => assets.mannequin
-    ? { ...fromSeed(seed), mannequin: true, sex: "male", height: 180, weight: 0, muscle: 0.3, shoulders: 0, legs: 0, arms: 0, head: 0 }
-    : fromSeed(seed);
+  // the orange mannequin, or a person in one of the kit's dresses
+  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
   // what's in front, for climbing

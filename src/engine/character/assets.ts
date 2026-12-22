@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
+import { playerWears } from "./people/player";
 import { loadKit, type PeopleKit } from "./people/kit";
 import { standKit, type KitBody } from "./people/stand";
 import type { Sex } from "./params";
@@ -43,6 +44,8 @@ export interface CharacterAssets {
 /** the people kit, and a man's and a woman's skeleton to put it on */
 export interface PeopleBodies {
   kit: PeopleKit;
+  /** the finest level of detail the crowd is worth here (a phone with the whole kit: the middle one) */
+  finest: number;
   m: KitBody;
   f: KitBody;
 }
@@ -161,8 +164,10 @@ export function loadCharacters(): Promise<CharacterAssets> {
     // the Unreal clips are meshopt-compressed (tools/import-ue.mjs)
     loader.setMeshoptDecoder(MeshoptDecoder);
     // (?people=0: without it, to compare)
+    // (a phone gets the whole kit only if the player's own body is made of it: they're always close)
+    const small = phone(), dressed = playerWears() !== "mannequin";
     const off = typeof location !== "undefined" && new URLSearchParams(location.search).get("people") === "0";
-    const people = off ? Promise.resolve(null) : loadKit(f => url(`people/${f}`), phone()).catch((e: unknown) => { console.warn("people kit:", e); return null; });
+    const people = off ? Promise.resolve(null) : loadKit(f => url(`people/${f}`), small && !dressed, small).catch((e: unknown) => { console.warn("people kit:", e); return null; });
     const [female, male, mannequin] = await Promise.all([
       body(loader, "female", "body-female.glb"),
       body(loader, "male", "body-male.glb"),
@@ -177,7 +182,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
     const assets: CharacterAssets = { bodies: { female, male }, mannequin, people: null, waiting: new Set(), clips, more };
     const come = people.then(kit => {
       if (!kit) return;
-      assets.people = { kit, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene) };
+      assets.people = { kit, finest: small && dressed ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene) };
       for (const tell of [...assets.waiting]) tell();
       assets.waiting.clear();
     });

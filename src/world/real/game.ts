@@ -13,6 +13,7 @@ import { loadCharacters } from "../../engine/character/assets";
 import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import { fromSeed, newSeed, type BodyParams } from "../../engine/character/params";
+import { playerBody, playerWears } from "../../engine/character/people/player";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
 import { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
@@ -221,9 +222,7 @@ export async function startReal(s: Shared): Promise<void> {
   console.info(`real world: spawn ready in ${loadMs.toFixed(0)} ms`, { ...rw.stats });
 
   const playerSeed = 20261216;
-  const playerParams = (seed: number): BodyParams => assets.mannequin
-    ? { ...fromSeed(seed), mannequin: true, sex: "male", height: 180, weight: 0, muscle: 0.3, shoulders: 0, legs: 0, arms: 0, head: 0 }
-    : fromSeed(seed);
+  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
   player.sense = senseAt;

@@ -80,9 +80,20 @@ function placesOf(p: Piece): Uint32Array {
   return out;
 }
 
+/** Glasses worn with a headcloth: the arms go in under it, instead of lying over it. */
+function underCloth(v: Float32Array, n: number): void {
+  let front = -Infinity;
+  for (let i = 0; i < n; i++) front = Math.max(front, v[i * 3 + 2]!);
+  for (let i = 0; i < n; i++) v[i * 3] = v[i * 3]! * (1 - 0.3 * Math.min(1, Math.max(0, (front - 0.035 - v[i * 3 + 2]!) / 0.04)));
+}
+
+/** how far covered skin and cloth is drawn in under what covers it, m */
+const DRAWN_IN = 0.006;
+
 /**
  * Which points of a piece can't be seen for what's worn over it: hidden by any of it, and `rings` rings
- * of points in from where that ends (a cuff needs an arm under its edge). 1: hidden.
+ * of points in from where that ends (a cuff needs an arm under its edge). 2: hidden; 1: covered, but
+ * near enough to an edge to be drawn.
  */
 function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number): Uint8Array | null {
   if (!p.cover || !worn) return null;
@@ -90,6 +101,7 @@ function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number): Uint8
   let any = false;
   for (let i = 0; i < p.n; i++) if (p.cover[i]! & worn) { hide[at[i]!] = 1; any = true; }
   if (!any) return null;
+  const under = hide.slice();
   for (let r = 0; r < rings; r++) {
     const edge = hide.slice();
     for (let i = 0; i < ix.length; i += 3) {
@@ -98,7 +110,7 @@ function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number): Uint8
     }
     hide.set(edge);
   }
-  for (let i = p.n - 1; i >= 0; i--) hide[i] = hide[at[i]!]!;
+  for (let i = p.n - 1; i >= 0; i--) hide[i] = under[at[i]!]! + hide[at[i]!]!;
   return hide;
 }
 
@@ -131,6 +143,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
   // which face: the face's part of the picture is moved to theirs
   const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = kit.header.tiles[`face_${f.sex}${f.face}`] ?? t0;
   const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
+  const cloth = f.parts.some(q => q === "ghutra" || q === "niqab" || q.startsWith("hijab"));
   let at = 0;
   pieces.forEach((p, k) => {
     const n = counts[k]!;
@@ -147,6 +160,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
           }
         }
       }
+      if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
       pos.set(v, at * 3);
     }
     nrm.set(p.nrm.subarray(0, n * 4), at * 4);
@@ -163,10 +177,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];
     // (further off the points are far apart as it is: a ring there is half an arm)
     const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0);
+    // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
+    if (hide) for (let i = 0; i < n; i++) if (hide[i]) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * DRAWN_IN;
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
-      if (hide && hide[a]! + hide[b]! + hide[c]! > (last ? 1 : 2)) continue;
+      if (hide && (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last ? 1 : 2)) continue;
       index.push(at + a, at + b, at + c);
     }
     at += n;

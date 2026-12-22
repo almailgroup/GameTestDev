@@ -184,9 +184,9 @@ function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
     });
 }
 
-/** Fetch the kit: the whole of it, or the phones' lighter one. */
-export async function loadKit(url: (file: string) => string, lite: boolean): Promise<PeopleKit> {
-  const h = lite ? "-half" : "";
+/** Fetch the kit: the whole of it, or the phones' lighter one (`small`: the pictures at half size). */
+export async function loadKit(url: (file: string) => string, lite: boolean, small = lite): Promise<PeopleKit> {
+  const h = small ? "-half" : "";
   const [bin, colour, normal, mask] = await Promise.all([
     fetchRetry(url(lite ? "people-lite.bin" : "people.bin")).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`people: ${r.status}`)))),
     picture(url(`colour${h}.webp`), true),
