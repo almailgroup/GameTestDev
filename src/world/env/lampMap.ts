@@ -12,9 +12,15 @@ import * as THREE from "three";
  *
  * The map's a half-float texture in two halves: the near one fine, over the few hundred metres round
  * you, the far one coarse, as far as the lamps are drawn. For each spot on the ground it holds the
- * strength of the light there and where it comes from (which way, and how high the lamp is), all
- * weighted by the strength: enough to work out one lamp's light exactly, as a point light's, on a
- * surface of any height and slant, and a fair mix where several overlap (`lampLightAt`).
+ * strength of the light there and where it comes from (which way, how far off and how high the lamps
+ * are), all weighted by the strength: enough to work out one lamp's light exactly, as a point light's,
+ * on a surface of any height and slant, and a fair mix where several overlap (`lampLightAt`).
+ *
+ * How far off they are is kept apart from which way, in a second texture of one number (the light's
+ * strength 4 m under the lamps as well as 8 m: the nearer the lamps, the more those differ). Between
+ * two lamps that face each other the ways cancel, and the distance mustn't, or a lorry's roof there
+ * would be lit as if a lamp hung right over it. Where they cancel, the light's known to come from all
+ * round: it's taken off what comes from the one way, and given to the faces turned sideways.
  *
  * It's drawn by the graphics card, a small square a lamp, only when lamps come or go or you've moved
  * on a way; a share of the lamps a frame, into a second texture that takes the first one's place when
@@ -29,9 +35,16 @@ const H2 = 64;
 /** how far a surface may be brighter than that (right under a low lamp, a wall beside it) */
 const MOST = 8;
 
+/** how much of the light that comes from all round a face turned sideways gets (all of it between two lamps it faces; less in a ring of them) */
+const ROUND = 0.8;
+/** the second height they're written for, in the map's second texture: 4 m under the lamp (a lorry's roof, a sign, a flyover beside it) */
+const LOW2 = 16;
+
 /** the uniforms every program shares (fog3d.ts puts them in) */
 export const LAMPS = {
   uLampMap: { value: null as THREE.Texture | null },
+  /** how much stronger the lamps' light is 4 m under them (the map's second texture: it tells how far off they are) */
+  uLampLow: { value: null as THREE.Texture | null },
   /** the near half: x, z of its middle; 1 / its side; how strongly lit (0: by day, or no map yet) */
   uLampNear: { value: new THREE.Vector4(0, 0, 1, 0) },
   /** the far half: x, z of its middle; 1 / its side */
@@ -45,16 +58,26 @@ export const LAMPS = {
 
 const PARS = /* glsl */ `
 #ifdef USE_FOG
-  uniform sampler2D uLampMap;
+  uniform sampler2D uLampMap, uLampLow;
   uniform vec4 uLampNear, uLampFar, uLampIn, uLampRoom;
   uniform vec3 uLampColor;
-  // the map at (x, z): xy the way to the lamps, z their light's strength, w their height, each × the strength
-  vec4 lampMapAt( vec2 p ) {
+  // the map at (x, z): xy the way to the lamps, z their light's strength, w their height, each × the strength; low: how much stronger it is 4 m under them
+  vec4 lampMapAt( vec2 p, out float low ) {
     vec2 a = ( p - uLampNear.xy ) * uLampNear.z, b = ( p - uLampFar.xy ) * uLampFar.z;
     float k = smoothstep( 0.39, 0.47, max( abs( a.x ), abs( a.y ) ) ), far = max( abs( b.x ), abs( b.y ) );
     vec4 s = vec4( 0.0 );
-    if ( k < 1.0 ) s = textureLod( uLampMap, vec2( 0.25 + 0.5 * a.x, 0.5 + a.y ), 0.0 ) * ( 1.0 - k );
-    if ( k > 0.0 && far < 0.49 ) s += textureLod( uLampMap, vec2( 0.75 + 0.5 * b.x, 0.5 + b.y ), 0.0 ) * ( k * ( 1.0 - smoothstep( 0.42, 0.49, far ) ) );
+    low = 0.0;
+    if ( k < 1.0 ) {
+      vec2 uv = vec2( 0.25 + 0.5 * a.x, 0.5 + a.y );
+      s = textureLod( uLampMap, uv, 0.0 ) * ( 1.0 - k );
+      low = textureLod( uLampLow, uv, 0.0 ).r * ( 1.0 - k );
+    }
+    if ( k > 0.0 && far < 0.49 ) {
+      vec2 uv = vec2( 0.75 + 0.5 * b.x, 0.5 + b.y );
+      float w = k * ( 1.0 - smoothstep( 0.42, 0.49, far ) );
+      s += textureLod( uLampMap, uv, 0.0 ) * w;
+      low += textureLod( uLampLow, uv, 0.0 ).r * w;
+    }
     return s;
   }
 #endif`;
@@ -69,21 +92,30 @@ const LIGHT = /* glsl */ `
   // the street lamps (lampMap.ts)
   if ( uLampNear.w > 0.0 ) {
     vec3 lampP = cameraPosition + vFogRay;
-    vec4 lampS = lampMapAt( lampP.xz );
+    float lampLow;
+    vec4 lampS = lampMapAt( lampP.xz, lampLow );
     if ( lampS.z > 1e-3 ) {
       vec3 lampO = vec3( lampS.x, lampS.w, lampS.y ) / lampS.z;
       lampO.y -= lampP.y;
-      float r2 = dot( lampO.xz, lampO.xz );
+      // (how far off they are, not how far off their middle is: between two lamps that's nothing)
+      float r2 = clamp( ${(H2 - LOW2).toFixed(1)} * lampS.z / max( lampLow, 1e-9 ) - ${LOW2.toFixed(1)}, 0.0, 1e6 ), lampM2 = dot( lampO.xz, lampO.xz );
+      if ( lampM2 > r2 ) { lampO.xz *= sqrt( r2 / lampM2 ); lampM2 = r2; }
+      float lampD = inversesqrt( r2 + lampO.y * lampO.y + 1e-4 );
       float lampE = uLampNear.w * lampS.z * pow( min( ( ${H2.toFixed(1)} + r2 ) / ( r2 + lampO.y * lampO.y + 0.05 ), ${MOST.toFixed(1)} ), ${(LAMP.decay / 2).toFixed(3)} );
       // (a street lamp shines down: little of it goes up past its head)
       lampE *= 1.0 - 0.85 * smoothstep( 0.5, 7.0, - lampO.y );
       if ( uLampIn.w > 0.0 ) lampE *= 1.0 - uLampIn.w * ( 1.0 - smoothstep( 14.0, 24.0, distance( lampP, uLampIn.xyz ) ) );
-      directLight.color = uLampColor * lampE;
+      // (what comes from the one way: all of one lamp's, less where several pull against each other)
+      float lampK = min( length( lampO ) * lampD, 1.0 );
+      directLight.color = uLampColor * ( lampE * lampK );
       directLight.direction = normalize( ( viewMatrix * vec4( lampO, 0.0 ) ).xyz );
       directLight.visible = true;
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+      // (the rest comes from all round, on the faces turned sideways: a lorry's side between two lamps)
+      float lampUp = dot( geometryNormal, viewMatrix[ 1 ].xyz );
+      float lampRound = 0.5 * max( ${ROUND.toFixed(2)} * sqrt( max( r2 - lampM2, 0.0 ) * max( 1.0 - lampUp * lampUp, 0.0 ) ) * lampD - lampK * abs( dot( geometryNormal, directLight.direction ) ), 0.0 );
       // (and what the street throws back, on what the lamp itself doesn't reach)
-      reflectedLight.indirectDiffuse += directLight.color * LAMP_ALBEDO * 0.04;
+      reflectedLight.indirectDiffuse += uLampColor * LAMP_ALBEDO * ( lampE * ( 0.04 + lampRound * RECIPROCAL_PI ) );
     }
   }
   // the lamp of the room you're in
@@ -130,12 +162,38 @@ export function lampWrites(power: number, reach: number, r: number): number {
   return q >= 1 ? 0 : power * (1 - q * q) ** 2 * Math.pow(H2 + r * r, -LAMP.decay / 2);
 }
 
-/** a texel (or a mix of them) as a surface at height y reads it: the light's strength there and where it comes from */
-export function lampLightAt(s: readonly [number, number, number, number], y: number): { e: number; to: [number, number, number] } {
-  if (s[2] <= 1e-3) return { e: 0, to: [0, 1, 0] };
-  const ox = s[0] / s[2], oz = s[1] / s[2], oy = s[3] / s[2] - y, r2 = ox * ox + oz * oz;
-  const t = Math.min(1, Math.max(0, (-oy - 0.5) / 6.5));
-  return { e: s[2] * Math.pow(Math.min((H2 + r2) / (r2 + oy * oy + 0.05), MOST), LAMP.decay / 2) * (1 - 0.85 * t * t * (3 - 2 * t)), to: [ox, oy, oz] };
+/** and into the map's second texture, beside a strength `e`: how much stronger it is on a surface 4 m under the lamp (the nearer the lamp, the more) */
+export function lampWritesLow(e: number, r: number): number {
+  return e * (H2 - LOW2) / (LOW2 + r * r);
+}
+
+/** what the map holds of a spot: the way to the lamps (x, z), their light's strength (8 m under them), their height, each × the strength; and how much stronger it is 4 m under them */
+export type LampTexel = readonly [x: number, z: number, e: number, h: number, low: number];
+
+/** the light a surface at height y reads from a texel (or a mix of them) */
+export interface LampLight {
+  /** how strong the light from the one way is, and the way it comes from */
+  e: number;
+  to: [number, number, number];
+  /** how strong the rest is, that comes from all round (lamps facing each other): for the faces turned sideways */
+  round: number;
+}
+
+export function lampLightAt(s: LampTexel, y: number): LampLight {
+  if (s[2] <= 1e-3) return { e: 0, to: [0, 1, 0], round: 0 };
+  let ox = s[0] / s[2], oz = s[1] / s[2], m2 = ox * ox + oz * oz;
+  const oy = s[3] / s[2] - y, r2 = Math.min(1e6, Math.max(0, (H2 - LOW2) * s[2] / Math.max(s[4], 1e-9) - LOW2));
+  // (the way to them is never further off than they are)
+  if (m2 > r2) { const k = Math.sqrt(r2 / m2); ox *= k; oz *= k; m2 = r2; }
+  const t = Math.min(1, Math.max(0, (-oy - 0.5) / 6.5)), d = Math.sqrt(r2 + oy * oy + 1e-4);
+  const e = s[2] * Math.pow(Math.min((H2 + r2) / (r2 + oy * oy + 0.05), MOST), LAMP.decay / 2) * (1 - 0.85 * t * t * (3 - 2 * t));
+  return { e: e * Math.min(1, Math.sqrt(m2 + oy * oy) / d), to: [ox, oy, oz], round: e * ROUND * Math.sqrt(r2 - m2) / d };
+}
+
+/** how brightly that lights a face whose normal is `n` (a real light's strength × the cosine) */
+export function lampOn(l: LampLight, n: readonly [number, number, number]): number {
+  const one = l.e * (l.to[0] * n[0] + l.to[1] * n[1] + l.to[2] * n[2]) / (Math.hypot(...l.to) || 1);
+  return Math.max(0, one) + 0.5 * Math.max(0, l.round * Math.hypot(n[0], n[2]) - Math.abs(one));
 }
 
 // ---- drawing it ---------------------------------------------------------------------------------------
@@ -155,13 +213,16 @@ void main() {
 }`;
 
 const SPLAT_FRAG = /* glsl */ `
+layout( location = 0 ) out highp vec4 outMap;
+layout( location = 1 ) out highp vec4 outLow;
 varying vec2 vTo;
 flat varying vec3 vL;
 void main() {
   float r2 = dot( vTo, vTo ), q = r2 * vL.y;
   if ( q >= 1.0 ) discard;
   float w = 1.0 - q * q, e = vL.z * w * w * pow( ${H2.toFixed(1)} + r2, ${(-LAMP.decay / 2).toFixed(3)} );
-  gl_FragColor = vec4( vTo * e, e, vL.x * e );
+  outMap = vec4( vTo * e, e, vL.x * e );
+  outLow = vec4( e * ${(H2 - LOW2).toFixed(1)} / ( ${LOW2.toFixed(1)} + r2 ), 0.0, 0.0, 1.0 );
 }`;
 
 export interface LampMapOptions {
@@ -204,9 +265,12 @@ export class LampMap {
   constructor(readonly o: LampMapOptions) {
     const target = () => {
       const rt = new THREE.WebGLRenderTarget(o.size * 2, o.size, {
-        type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+        type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, count: 2,
       });
       rt.texture.name = "lamp map";
+      // (the second texture holds one number: a quarter of the first one's memory)
+      rt.textures[1]!.format = THREE.RedFormat;
+      rt.textures[1]!.name = "lamp map, low";
       rt.scissorTest = true;
       return rt;
     };
@@ -218,7 +282,7 @@ export class LampMap {
     g.setAttribute("aLamp", new THREE.InterleavedBufferAttribute(this.buf, 4, 0));
     g.setAttribute("aPower", new THREE.InterleavedBufferAttribute(this.buf, 1, 4));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      vertexShader: SPLAT_VERT, fragmentShader: SPLAT_FRAG, uniforms: { uAt: { value: new THREE.Vector3() } }, side: THREE.DoubleSide,
+      glslVersion: THREE.GLSL3, vertexShader: SPLAT_VERT, fragmentShader: SPLAT_FRAG, uniforms: { uAt: { value: new THREE.Vector3() } }, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, fog: false,
     }));
     this.mesh.frustumCulled = false;
@@ -274,6 +338,7 @@ export class LampMap {
       this.shown = 1 - this.shown;
       this.at[0].copy(job.na); this.at[1].copy(job.fa);
       LAMPS.uLampMap.value = rt.texture;
+      LAMPS.uLampLow.value = rt.textures[1]!;
       LAMPS.uLampNear.value.set(job.na.x, job.na.y, job.na.z, LAMPS.uLampNear.value.w);
       LAMPS.uLampFar.value.set(job.fa.x, job.fa.y, job.fa.z, 0);
       this.job = null;
@@ -291,7 +356,7 @@ export class LampMap {
     for (const rt of this.rts) rt.dispose();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
-    if (this.rts.some(rt => rt.texture === LAMPS.uLampMap.value)) { LAMPS.uLampMap.value = null; LAMPS.uLampNear.value.w = 0; }
+    if (this.rts.some(rt => rt.texture === LAMPS.uLampMap.value)) { LAMPS.uLampMap.value = LAMPS.uLampLow.value = null; LAMPS.uLampNear.value.w = 0; }
   }
 }
 
