@@ -6,12 +6,13 @@ import type { Road } from "./roads";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
 import { VEHICLES, carLods, pickVariant, pickVehicle, wheelbase, type CarLods, type VehicleKind } from "./vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "./carMaterial";
-import { PART } from "./carMesh";
+import { PART, type LampSpot } from "./carMesh";
 import { CarGlow, RoadPools, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { PlateBatch, trafficPlate, type PlateNo } from "./plates";
 import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } from "./wheels";
 import { shownTurn, spokeBlur, STANDING } from "./tyreSquash";
 import { GroundShade } from "./groundShade";
+import { signalSpots } from "./signalSpots";
 import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhythm";
 import { BLEN, BMAX, BTX, BTZ, BX, BZ, FIRM, bendAt, bendCurve, bendOver, bendSet, bendStep, easeAcc, laneRun, laneSecs, sweep, sweepAt, sweepBend, sweepSlope } from "./glide";
 
@@ -305,8 +306,8 @@ interface Cell { pieces: Piece[]; w: number; wk: Float64Array; bw: number }
 /** roads put in together and taken away together (`addRoads`): their paths, where their pieces are filed, the lights and junctions they brought */
 interface Group { paths: Path[]; filed: { key: number; piece: Piece }[]; signals: Signal[]; nodes: number[] }
 interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
-/** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted) */
-interface Look { lods: CarLods; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
+/** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted); its lamp spots, with a turn signal at every corner */
+interface Look { lods: CarLods; lamps: LampSpot[]; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
 interface Solid { body: CrashCar | null; car: Car | null }
 
 class Car {
@@ -2233,7 +2234,7 @@ export class Traffic {
     }
     const tails = lods.lamps.filter(s => s.p[2] < 0);
     if (tails.length) rear = Math.min(...tails.map(s => s.p[2]));
-    l = { lods, fleets: lods.geometries.map(() => null), wheels: lods.wheels, base: wheelbase(lods.wheels), front, rear, spread };
+    l = { lods, lamps: signalSpots(lods.lamps), fleets: lods.geometries.map(() => null), wheels: lods.wheels, base: wheelbase(lods.wheels), front, rear, spread };
     this.looks.set(key, l);
     return l;
   }
@@ -2272,6 +2273,7 @@ export class Traffic {
     close.length = 0;
     // (how dark it is for lamps, and whether the halos and pools are wanted)
     const dark = lampDark(), glowing = dark > 0.04;
+    let signalling = false;
     if (this.scene.fog) syncCarSky((this.scene.fog as THREE.Fog).color);
     for (const c of this.cars) {
       if (!c.alive) continue;
@@ -2297,6 +2299,7 @@ export class Traffic {
       // its lamps: headlamps on once it's dark enough for this driver (some sooner than others), brake lamps as it brakes
       c.head = stepLamp(c.head, dark > 0.08 + (c.keen - 0.8) * 0.7 ? 1 : 0, dt, 0.35, 0.5);
       c.brakeT = stepLamp(c.brakeT, c.braking ? 1 : 0, dt);
+      if (c.ind !== 0) signalling = true;
     }
     // (the nearest in full; if there are too many that near, the furthest of those less so)
     if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.d2 - b.d2);
@@ -2305,7 +2308,8 @@ export class Traffic {
     this.wheels.begin();
     this.shade.begin();
     this.plates.begin(this.eye);
-    const glow = glowing ? (this.glow ??= new CarGlow(this.scene, 1400)) : this.glow;
+    // (by day, only for those signalling: a turn signal has to be seen in the sun)
+    const glow = glowing || signalling ? (this.glow ??= new CarGlow(this.scene, 1400)) : this.glow;
     glow?.begin();
     const pooled = this.pooled;
     pooled.length = 0;
@@ -2342,8 +2346,8 @@ export class Traffic {
       }
       if (glow) {
         const s = this.lampNow;
-        s.head = head; s.brake = brake; s.indicator = c.ind;
-        if (f) glow.add(c.look!.lods.lamps, m, o, s, dark);
+        s.head = head; s.brake = glowing ? brake : 0; s.indicator = c.ind;
+        if (f && (glowing || c.ind !== 0)) glow.add(c.look!.lamps, m, o, s, dark);
         if (glowing && (head > 0.02 || brake > 0.02) && c.d2 < POOL_IN * POOL_IN) pooled.push(c);
       }
     }

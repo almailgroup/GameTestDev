@@ -230,7 +230,7 @@ describe("the driveable rigs' lamps", () => {
 });
 
 describe("the traffic's lamps", () => {
-  it("light per vehicle: brake lamps while held up, headlamps after dark, halos only then", async () => {
+  it("light per vehicle: brake lamps while held up, headlamps after dark, halos only then (but for a turn signal, seen by day too)", async () => {
     const { Traffic } = await import("../src/world/traffic/Traffic");
     const { ENV } = await import("../src/world/env/shared");
     const road = { pts: [[0, -700], [0, 700]] as [number, number][], width: 14, lanes: 2, oneWay: false, kind: "main" as const, speed: 16 };
@@ -257,7 +257,7 @@ describe("the traffic's lamps", () => {
       expect([0, 1, 2]).toContain(w);
     }
     expect(l.some(([, b]) => b > 0.99)).toBe(true);
-    expect(scene.children.some(o => o.name === "lamp glow")).toBe(false);
+    expect(scene.children.some(o => o.name === "lamp glow" && (o as THREE.InstancedMesh).count > l.filter(([, , , w]) => w !== 1).length * 3)).toBe(false);
     ENV.night.value = 1;
     for (let i = 0; i < 30; i++) t.update(1 / 30, focus);
     l = lamps();
@@ -266,5 +266,34 @@ describe("the traffic's lamps", () => {
     ENV.night.value = 0;
     t.dispose();
     expect(scene.children).toHaveLength(0);
+  });
+
+  it("a turn signal is seen by day: amber halos on whoever's signalling, front and back, and on nobody else", async () => {
+    const { Traffic } = await import("../src/world/traffic/Traffic");
+    const { ENV } = await import("../src/world/env/shared");
+    const { blinkAt } = await import("../src/world/traffic/carGlow");
+    const road = { pts: [[0, -700], [0, 700]] as [number, number][], width: 21, lanes: 3, oneWay: false, kind: "main" as const, speed: 16 };
+    const scene = new THREE.Scene(), t = new Traffic(scene, [road], { max: 60, seed: 3 }), focus = new THREE.Vector3(30, 0, 0);
+    const time = ENV.time.value, night = ENV.night.value;
+    ENV.night.value = 0;
+    try {
+      let seen = 0;
+      for (let i = 0; i < 1800; i++) {
+        ENV.time.value += 1 / 30;
+        t.update(1 / 30, focus);
+        const cars = t.near(focus.x, focus.z, 900).filter(c => c.ind !== 0);
+        const m = scene.children.find(o => o.name === "lamp glow") as THREE.InstancedMesh | undefined, n = m?.count ?? 0;
+        const blink = blinkAt(ENV.time.value);
+        if (blink === 0 || !cars.length) { expect(n).toBe(0); continue; }
+        if (blink < 0.05) continue;
+        // (a corner each at the front and the back, and a mirror's repeater on some)
+        expect(n).toBeGreaterThanOrEqual(cars.length * 2);
+        expect(n).toBeLessThanOrEqual(cars.length * 4);
+        const c = m!.geometry.getAttribute("iCol");
+        for (let k = 0; k < n; k++) { expect(c.getX(k)).toBeGreaterThan(c.getY(k) * 1.5); expect(c.getY(k)).toBeGreaterThan(c.getZ(k) * 3); }
+        seen++;
+      }
+      expect(seen).toBeGreaterThan(60);
+    } finally { ENV.time.value = time; ENV.night.value = night; t.dispose(); }
   });
 });
