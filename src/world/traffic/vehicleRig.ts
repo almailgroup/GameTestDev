@@ -4,6 +4,7 @@ import { WHEEL_DETAIL, wheelGeometry, type WheelSpot } from "./wheels";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from "./carMaterial";
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
+import { signalSpots } from "./signalSpots";
 import { cyberMade } from "./cybertruck";
 import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
 import { squashWheel, type Flat } from "./tyreSquash";
@@ -356,7 +357,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   // the lamps
-  const lamps = mm.lamps;
+  const lamps = signalSpots(mm.lamps);
   const heads = lamps.filter(l => l.part === PART.HEAD);
   const headAt = (side: number): V3 => {
     const mine = heads.filter(l => Math.sign(l.p[0]) === side);
@@ -414,7 +415,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       for (const { look } of packs) look.daylight(env);
       const dark = lampDark();
       // the halos round the lit lamps
-      if ((dark > 0.04 || now.flash > 0.01) && lamps.length && !glow) {
+      const byDay = now.flash > 0.01 || now.indicator !== 0;
+      if ((dark > 0.04 || byDay) && lamps.length && !glow) {
         glow = new CarGlow(root, 48);
         // (light, not a thing: no shadow, nothing to hit, whatever is done to the rig's meshes)
         glow.mesh.raycast = () => {};
@@ -423,10 +425,10 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       if (glow) glow.mesh.castShadow = glow.mesh.receiveShadow = false;
       if (glow) {
         levels.head = now.head; levels.brake = now.brake; levels.reverse = now.reverse; levels.indicator = now.indicator; levels.flash = now.flash;
-        // (by day only a flash has a halo: the other lamps' are for the dark)
-        if (dark <= 0.04) levels.brake = levels.reverse = levels.indicator = 0;
+        // (by day only a flash and a turn signal have a halo: the other lamps' are for the dark)
+        if (dark <= 0.04) levels.brake = levels.reverse = 0;
         glow.begin();
-        if (dark > 0.04 || now.flash > 0.01) glow.add(lamps, null, 0, levels, dark);
+        if (dark > 0.04 || byDay) glow.add(lamps, null, 0, levels, dark);
         glow.end();
       }
       // the beams on the road

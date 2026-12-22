@@ -130,8 +130,9 @@ export class CarGlow {
         case PART.TAIL: c = RED_C; k = (s.head * 0.32 * dark + s.brake * 0.85) * day; size *= 1.1; break;
         case PART.BRAKE: c = RED_C; k = s.brake * 0.7 * day; size *= 1.3; break;
         case PART.REVERSE: c = WHITE_C; k = s.reverse * 0.55 * day; size *= 1.4; break;
-        case PART.IND_L: c = AMBER_C; k = (s.indicator ?? 0) > 0.5 ? blink * 0.75 * day : 0; size *= 2.2; break;
-        case PART.IND_R: c = AMBER_C; k = (s.indicator ?? 0) < -0.5 || (s.indicator ?? 0) > 1.5 ? blink * 0.75 * day : 0; size *= 2.2; break;
+        // (a turn signal's bright enough to be seen in daylight, where it's drawn by day)
+        case PART.IND_L: c = AMBER_C; k = (s.indicator ?? 0) > 0.5 ? blink * 0.75 * Math.max(day, 0.5) : 0; size *= 2.2; break;
+        case PART.IND_R: c = AMBER_C; k = (s.indicator ?? 0) < -0.5 || (s.indicator ?? 0) > 1.5 ? blink * 0.75 * Math.max(day, 0.5) : 0; size *= 2.2; break;
         default: continue;
       }
       if (k < 0.01 || this.n >= this.max) continue;
