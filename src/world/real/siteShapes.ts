@@ -78,8 +78,9 @@ export function* sheetSteps(k: Kit, ring: readonly P2[], holes: readonly (readon
 /**
  * A band along a line (closed or not), from `a` to `b` m to its left (looking along it, from above; − to
  * its right), each side's height and colour as `at` says (`t`: 0 at a, 1 at b; `s`: how far along).
+ * `wide`: how much of the way out to b it goes, by how far along (a ragged outer edge).
  */
-export function band(k: Kit, line: readonly P2[], closed: boolean, a: number, b: number, at: (x: number, z: number, t: number, s: number) => Look): void {
+export function band(k: Kit, line: readonly P2[], closed: boolean, a: number, b: number, at: (x: number, z: number, t: number, s: number) => Look, wide?: (s: number) => number): void {
   const n = line.length, pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], idx: number[] = [];
   let s = 0;
   for (let i = 0; i < n + (closed ? 1 : 0); i++) {
@@ -88,7 +89,7 @@ export function band(k: Kit, line: readonly P2[], closed: boolean, a: number, b:
     const l = Math.hypot(dx, dz) || 1;
     dx /= l; dz /= l;
     if (i) { const o = line[(i - 1) % n]!; s += Math.hypot(p[0] - o[0], p[1] - o[1]); }
-    for (const [t, d] of [[0, a], [1, b]] as const) {
+    for (const [t, d] of [[0, a], [1, wide ? a + (b - a) * wide(s) : b]] as const) {
       const x = p[0] + dz * d, z = p[1] - dx * d, o = at(x, z, t, s);
       pos.push(x, o.y, z); nor.push(0, 1, 0); col.push(...o.col); fx.push(0, o.gloss ?? 0);
     }
@@ -98,7 +99,7 @@ export function band(k: Kit, line: readonly P2[], closed: boolean, a: number, b:
 }
 
 /** a path of trodden sand (or tarmac) along a line, `w` wide, over the lie of the land, its edges running out into the ground's own colour */
-export function track(k: Kit, c: SiteCtx, line: readonly P2[], w: number, col: string, edge: string, lift = 0.06): void {
+export function track(k: Kit, c: SiteCtx, line: readonly P2[], w: number, col: string, edge: string, lift = 0.06, gloss = 0): void {
   const fine: P2[] = [];
   line.forEach((p, i) => {
     if (!i) { fine.push(p); return; }
@@ -107,7 +108,7 @@ export function track(k: Kit, c: SiteCtx, line: readonly P2[], w: number, col: s
   });
   const A = linear(col), B = linear(edge), h = w / 2;
   for (const [a, b, p, q] of [[-h, -h * 0.55, B, A], [-h * 0.55, h * 0.55, A, A], [h * 0.55, h, A, B]] as const) {
-    band(k, fine, false, a, b, (x, z, t) => ({ y: c.ground(x, z) + (t === 0 ? (p === B ? lift * 0.3 : lift) : q === B ? lift * 0.3 : lift), col: t ? q : p }));
+    band(k, fine, false, a, b, (x, z, t) => ({ y: c.ground(x, z) + (t === 0 ? (p === B ? lift * 0.3 : lift) : q === B ? lift * 0.3 : lift), col: t ? q : p, gloss }));
   }
 }
 

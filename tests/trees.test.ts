@@ -2,7 +2,8 @@ import { describe, expect, it, beforeEach } from "vitest";
 import * as THREE from "three";
 import { Kit } from "../src/world/kit/Kit";
 import { datePalm } from "../src/world/kit/lib/props";
-import { clearTrees, TREE_OFFSET_SCALE, TREE_SPOTS } from "../src/world/env/treeSpots";
+import { clearTrees, plantTree, TREE_OFFSET_SCALE, TREE_SPOTS } from "../src/world/env/treeSpots";
+import { Trees } from "../src/world/env/Trees";
 
 describe("planting trees", () => {
   beforeEach(() => clearTrees());
@@ -54,5 +55,24 @@ describe("planting trees", () => {
   it("plants nothing for shapes made on their own", () => {
     Kit.geometry(k => datePalm(k, 6, 2));
     expect(TREE_SPOTS.list).toHaveLength(0);
+  });
+
+  it("draws a new place's trees though as many of the last one's went in the same frame", async () => {
+    const t = new Trees(new THREE.Scene(), 60, 190, "none/"), was = new THREE.Group(), now = new THREE.Group(), box = { geo: new THREE.BoxGeometry(), mat: new THREE.MeshBasicMaterial() };
+    // (no models to be had here: a box for each)
+    const inside = t as unknown as { lods: unknown[]; ready: boolean };
+    await new Promise(r => setTimeout(r, 50));
+    inside.lods = Array.from({ length: 40 }, () => [box, box]); inside.ready = true;
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 500), plant = (owner: THREE.Group, n: number) => { for (let i = 0; i < n; i++) plantTree({ kind: "shade", x: i * 3 - 9, y: 0, z: -40, h: 8, yaw: 0, seed: i, owner }); };
+    plant(was, 6); t.update(cam);
+    expect(t.stats.near).toBe(6);
+    // one site taken down and another put up between two frames
+    TREE_SPOTS.list.splice(0, 6); TREE_SPOTS.version++; was.visible = false;
+    plant(now, 7); t.update(cam);
+    expect(t.stats.near).toBe(7);
+    // one set down again lower: its trees go with it
+    for (const p of TREE_SPOTS.list) p.y -= 200;
+    TREE_SPOTS.version++; t.update(cam);
+    expect(t.stats.near).toBe(0);
   });
 });

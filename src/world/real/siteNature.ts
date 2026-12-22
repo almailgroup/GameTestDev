@@ -10,15 +10,18 @@
  *
  * The reeds, the salt bushes and the tamarisks round them aren't drawn here: flora/plan.ts plants them.
  */
+import { Faces } from "./siteEarth";
 import { rng, type Kit } from "../kit/Kit";
-import type { P2 } from "./sites";
+import { plantSkyLight } from "../env/skySpots";
+import { sitePoint, type P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { coot, tern, wader, WADERS, type Wader } from "./birds";
 import { hang, lamp, tree } from "./siteBuildersExtra";
 import { band, blend, linear, raise, sheet, sheetSteps, solidPlan, track } from "./siteShapes";
 import { launch } from "./boats";
+import { pond } from "./siteWater";
 import { FAILAKA_BUILDERS } from "./siteFailaka";
-import { HIDE_TRACKS, inRing, KUBBAR_TRACKS, POOL_ISLETS, POOLS, RESERVE, ringEdge, ringOf, TRACK_HALF, type Ring } from "./wildLand";
+import { DITCH, DITCH_HALF, dug, HIDE_TRACKS, inRing, KUBBAR_TRACKS, POOL_ISLETS, POOLS, RESERVE, ringEdge, ringOf, SALT_HALF, SALT_PAN, TRACK_HALF, type Ring } from "./wildLand";
 
 type Steps = Generator<void, void, unknown>;
 const TAU = Math.PI * 2;
@@ -28,6 +31,8 @@ const TIMBER = "#8a6f52", TIMBER_DARK = "#5f4a36", CREAM = "#e8dcc2", CREAM_DARK
 
 /** how deep the water lies over the ground as it's drawn, m: wading depth, so what stands in it stands on the bottom */
 const DEEP = 0.16;
+/** how high the water stands at a point of the frame: over the bottom as it was before it was dug (wildLand.ts) */
+const level = (c: SiteCtx, u: number, v: number): number => c.ground(u, v) + dug(...sitePoint(c.site, u, v)) + DEEP;
 
 /** a pool's water in the middle of it, by name: the big one milky green, the southern ones dark, the lagoon pale over its salt */
 const WATERS: Record<string, string> = { main: "#7d8c7c", south: "#4a5c5c", west: "#4d5e59", dark: "#465857", lagoon: "#93a59c", far: "#53645f" };
@@ -38,21 +43,27 @@ function* pool(k: Kit, c: SiteCtx, name: string, u: number, v: number): Steps {
   const ring = own(POOLS[name]!), edge = ringOf(ring), holes = name === "main" ? POOL_ISLETS.map(own) : [], isles = holes.map(ringOf);
   const deep = linear(WATERS[name] ?? "#4a5b56"), shallow = blend(deep, linear(MUD_WET), 0.55), big = edge.x1 - edge.x0 > 60;
   yield;
-  k.lod(0);
+  k.lod(0); k.skin(pond());
   yield* sheetSteps(k, ring, holes, big ? 13 : 8, (x, z) => {
     let d = ringEdge(edge, x, z);
     for (const h of isles) d = Math.min(d, ringEdge(h, x, z));
     const t = Math.min(1, d / 11), w = 0.5 + 0.5 * Math.sin(x * 0.05 + Math.sin(z * 0.07) * 1.7) * Math.sin(z * 0.043 + 1.3);
-    return { y: c.ground(x, z) + DEEP, col: blend(blend(shallow, deep, t), [0.36, 0.42, 0.34], 0.12 * w * t), gloss: 0.55 + 0.4 * t };
+    return { y: level(c, x, z), col: blend(blend(shallow, deep, t), [0.36, 0.42, 0.34], 0.12 * w * t), gloss: 0.12 + 0.62 * t };
   });
+  k.skin(null);
   yield;
   // the mud: wet and dark at the water's edge, dry and pale farther up; white with salt here and there on the north shore
   const wet = linear(MUD_WET), dry = linear(MUD_DRY), salt = linear(SALT), cz = (edge.z0 + edge.z1) / 2, turn = shoelace(ring) > 0 ? 1 : -1;
-  const line = (r: readonly P2[], s: number, out: number, salted: boolean) => band(k, r, true, s * 0.02, s * out, (x, z, t, along) => {
-    const north = salted && z < cz ? Math.max(0, Math.sin(along * 0.07 + 1) * 1.4 - 0.55) : 0;
-    return { y: c.ground(x, z) + (t ? 0.03 : DEEP), col: t ? blend(dry, salt, Math.min(0.5, north)) : blend(wet, salt, Math.min(0.75, north)), gloss: t ? 0 : 0.45 };
-  });
-  line(ring, turn, big ? 4 : 2.6, true);
+  // (its dry edge ragged: tongues of mud running out into the reeds; along, the ring once round comes back to where it began)
+  const line = (r: readonly P2[], s: number, out: number, salted: boolean) => {
+    const round = r.reduce((n, p, i) => { const q = r[(i + 1) % r.length]!; return n + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0), f = (m: number) => Math.round(round / m) * TAU / round;
+    const a1 = f(23), a2 = f(9.7), a3 = f(4.9);
+    band(k, r, true, s * 0.02, s * out, (x, z, t, along) => {
+      const north = salted && z < cz ? Math.max(0, Math.sin(along * 0.07 + 1) * 1.4 - 0.55) : 0;
+      return { y: t ? c.ground(x, z) + 0.03 : level(c, x, z), col: t ? blend(dry, salt, Math.min(0.5, north)) : blend(wet, salt, Math.min(0.75, north)), gloss: t ? 0 : 0.45 };
+    }, along => 0.75 + 0.3 * Math.sin(along * a1 + 1) + 0.22 * Math.sin(along * a2 + 2) + 0.16 * Math.sin(along * a3));
+  };
+  line(big ? fine([...ring, ring[0]!], 2.6).slice(0, -1) : ring, turn, big ? 4 : 2.6, true);
   for (const h of holes) line(h, shoelace(h) > 0 ? -1 : 1, 2.5, false);
 }
 /** (+: the ring runs clockwise seen from above, its outside on the left) */
@@ -62,15 +73,49 @@ function shoelace(r: readonly P2[]): number {
   return s;
 }
 
+/**
+ * Sedge and young reeds along a pool's edge where it's kept open for the view, within `r` m of (x, z): in
+ * tufts, thick in places and thin in others, from a stride out in the water to a few up the mud, none on `keep`
+ */
+function* sedge(k: Kit, c: SiteCtx, ring: readonly P2[], x: number, z: number, r: number, seed: number, keep: (x: number, z: number) => boolean): Steps {
+  const q = rng(seed), out = shoelace(ring) > 0 ? 1 : -1, shore = fine([...ring, ring[0]!], 1.1), root = linear("#59602f"), tips = [linear("#8d8d4b"), linear("#a59a62"), linear("#76803f")];
+  let blade = new Faces(), had = 0;
+  k.skin(null);
+  for (let i = 1; i < shore.length; i++) {
+    const a = shore[i - 1]!, b = shore[i]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, away = Math.hypot(b[0] - x, b[1] - z);
+    if (away > r) continue;
+    const nx = (b[1] - a[1]) / L * out, nz = -(b[0] - a[0]) / L * out, thick = 0.5 + 0.5 * Math.sin(i * 0.37 + seed) + 0.35 * Math.sin(i * 0.91);
+    for (let n = Math.floor(thick * 5 + q()); n > 0; n--) {
+      const w = -0.8 + q() * (0.4 + 0.6 * q()) * 5.4, u = b[0] + nx * w + (q() - 0.5), v = b[1] + nz * w + (q() - 0.5);
+      if (keep(u, v)) continue;
+      const y = c.ground(u, v), tall = (0.35 + q() * 0.5) * (away > r * 0.55 ? 1.5 : 1), tip = tips[Math.floor(q() * 3)]!;
+      for (let j = 0, m = 5 + Math.floor(q() * 3); j < m; j++) {
+        const e = q() * TAU, o = q() * 0.2, h = tall * (0.7 + q() * 0.5), lean = 0.06 + q() * 0.32, t = 0.012 + q() * 0.01, cx = -Math.sin(e) * t, cz = Math.cos(e) * t, bu = u + Math.cos(e) * o, bv = v + Math.sin(e) * o, X = bu + Math.cos(e) * lean, Z = bv + Math.sin(e) * lean, sd = j % 2 ? 1 : -1;
+        blade.quad([bu - cx, y - 0.05, bv - cz], [bu + cx, y - 0.05, bv + cz], [X + cx * 0.3, y + h, Z + cz * 0.3], [X - cx * 0.3, y + h, Z - cz * 0.3], root, root, tip, tip, Math.cos(e) * sd, 0.2 * sd, Math.sin(e) * sd, 0);
+      }
+      if (++had % 24 === 0) { blade.put(k, 1); blade = new Faces(); yield; }
+    }
+  }
+  blade.put(k, 1);
+}
+
+/** is (x, z) in the box round (cx, cz), turned by `yaw`, `w` and `d` its half width and depth? */
+function inBox(x: number, z: number, cx: number, cz: number, yaw: number, w: number, d: number): boolean {
+  const u = x - cx, v = z - cz, S = Math.sin(yaw), C = Math.cos(yaw);
+  return Math.abs(u * C - v * S) < w && Math.abs(u * S + v * C) < d;
+}
+
 /** a flock standing about in the shallows round (x, z) within r: `n` birds of a kind, a yard or two apart, on the bottom; clear of `keep` */
-function flock(k: Kit, c: SiteCtx, water: readonly Ring[], b: Wader, x: number, z: number, r: number, n: number, seed: number, far: boolean, near = 0.6): void {
+function* flock(k: Kit, c: SiteCtx, water: readonly Ring[], b: Wader, x: number, z: number, r: number, n: number, seed: number, far: boolean, near = 0.6): Steps {
   const q = rng(seed), had: P2[] = [];
   for (let i = 0, tries = 0; i < n && tries < n * 14; tries++) {
     const a = q() * TAU, d = Math.sqrt(q()) * r, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
     if (!water.some(w => inRing(w, px, pz) && ringEdge(w, px, pz) > near) || had.some(p => Math.hypot(p[0] - px, p[1] - pz) < 0.55 + b.body)) continue;
     had.push([px, pz]);
     const s = 0.9 + q() * 0.2, yaw = q() * TAU, id = seed + i++;
-    k.place(px, c.ground(px, pz), pz, yaw, () => wader(k, b, id, far), s);
+    // (none wades in deeper than its legs let it: over that depth it's stood a little up the slope of the bottom)
+    k.place(px, Math.max(c.ground(px, pz), level(c, px, pz) - b.leg * 0.62), pz, yaw, () => wader(k, b, id, far), s);
+    if (i % 12 === 11) yield;
   }
 }
 /** coots and ducks afloat round (x, z) */
@@ -78,7 +123,7 @@ function afloat(k: Kit, c: SiteCtx, water: readonly Ring[], x: number, z: number
   const q = rng(seed);
   for (let i = 0; i < n; i++) {
     const a = q() * TAU, d = Math.sqrt(q()) * r, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-    if (water.some(w => inRing(w, px, pz) && ringEdge(w, px, pz) > 1.5)) k.place(px, c.ground(px, pz) + DEEP, pz, q() * TAU, () => coot(k, seed + i, q() < 0.35), 0.95 + q() * 0.2);
+    if (water.some(w => inRing(w, px, pz) && ringEdge(w, px, pz) > 1.5)) k.place(px, level(c, px, pz), pz, q() * TAU, () => coot(k, seed + i, q() < 0.35), 0.95 + q() * 0.2);
   }
 }
 
@@ -93,17 +138,24 @@ function waterHide(k: Kit, c: SiteCtx, len: number, down: number): void {
   const R = 3.1, side = R, ap = R * Math.cos(Math.PI / 6), at = (i: number, r = R): P2 => [Math.sin((i + 0.5) * TAU / 6) * r, Math.cos((i + 0.5) * TAU / 6) * r];
   k.lod(0);
   // the deck, and the walkway down to the track (its last metres sloping)
-  k.cyl(0, -0.22, 0, R + 0.25, 0.22, "#cfc7b4", { seg: 6 });
+  k.cyl(0, -0.22, 0, R + 0.25, 0.22, "#a18b6b", { seg: 6 });
   const flatTo = Math.max(ap + 0.5, len - 3.2), W = 1.9;
-  k.box(0, -0.2, (ap + flatTo) / 2, W, 0.2, flatTo - ap, "#d8d1c0");
-  k.quad([-W / 2, -down, len], [W / 2, -down, len], [W / 2, 0, flatTo], [-W / 2, 0, flatTo], "#d8d1c0", { both: true });
+  // (boards across it, each a shade of its own, on two bearers; short of the deck's own edge)
+  const along = (z: number) => z <= flatTo ? 0 : -down * (z - flatTo) / (len - flatTo), edge = (R + 0.25) * Math.cos(Math.PI / 6) + 0.012, n = Math.round((len - edge) / 0.21), B = ["#a99373", "#9c8666", "#b39d7c", "#937d5f", "#a68f6e"], q = rng(83);
+  for (let i = 0; i < n; i++) {
+    const z0 = edge + (len - edge) * i / n, z1 = edge + (len - edge) * (i + 1) / n - 0.012, y0 = along(z0), y1 = along(z1), e = W / 2 + (q() - 0.5) * 0.05, col = B[Math.floor(q() * 5)]!;
+    k.quad([-e, y1, z1], [e, y1, z1], [e, y0, z0], [-e, y0, z0], col);
+    for (const s of [-1, 1]) k.quad(s > 0 ? [e, y1 - 0.05, z1] : [-e, y0 - 0.05, z0], s > 0 ? [e, y0 - 0.05, z0] : [-e, y1 - 0.05, z1], s > 0 ? [e, y0, z0] : [-e, y1, z1], s > 0 ? [e, y1, z1] : [-e, y0, z0], TIMBER_DARK);
+  }
+  for (const s of [-1, 1]) { k.box(s * (W / 2 - 0.3), -0.24, (ap + flatTo) / 2, 0.12, 0.18, flatTo - ap, TIMBER_DARK); k.beam(s * (W / 2 - 0.3), -0.15, flatTo, s * (W / 2 - 0.3), -down - 0.13, len, 0.12, TIMBER_DARK, { tall: 0.18 }); }
   for (let i = 0; i < 4; i++) k.solid(0, flatTo + (len - flatTo) * (i + 0.5) / 4, W, (len - flatTo) / 4 + 0.02, -down - 0.5, -down * (i + 1) / 5);
   k.solid(0, (ap + flatTo) / 2, W, flatTo - ap + 0.3, -1.4, 0);
   for (const a of [0, TAU / 6, TAU / 3]) k.solid(0, 0, side, ap * 2, -1.4, 0, a);
   // posts down through the water to the mud
   k.lod(1);
   for (let i = 0; i < 6; i++) { const [x, z] = at(i, R - 0.1); k.cyl(x, -1.5, z, 0.11, 4.15, TIMBER, { seg: 5, caps: false }); }
-  for (let z = ap + 1.2; z < flatTo + 0.1; z += 2.1) for (const s of [-1, 1]) k.cyl(s * (W / 2 - 0.05), -1.5, z, 0.07, 2.5, TIMBER, { seg: 5, caps: false });
+  const posts = Math.max(2, Math.round((len - ap - 0.5) / 1.6));
+  for (let i = 0; i <= posts; i++) for (const s of [-1, 1]) { const z = ap + 0.4 + (len - ap - 0.5) * i / posts; k.cyl(s * (W / 2 - 0.05), -1.5, z, 0.07, 2.52 + along(z), TIMBER, { seg: 5, caps: false }); }
   // the walls (all but the entrance side): boards to 1.05 m, the slots, boards again under the eaves
   for (let i = 0; i < 6; i++) {
     const m = (i + 1) * TAU / 6;
@@ -132,8 +184,9 @@ function waterHide(k: Kit, c: SiteCtx, len: number, down: number): void {
   // the walkway's rails
   k.lod(1);
   for (const s of [-1, 1]) {
-    for (const y of [0.55, 1.0]) k.box(s * (W / 2 - 0.05), y, (ap + flatTo) / 2 + 0.1, 0.07, 0.07, flatTo - ap - 0.2, TIMBER);
+    for (const y of [0.32, 0.64, 0.97]) { k.box(s * (W / 2 - 0.05), y, (ap + flatTo) / 2 + 0.1, 0.07, 0.07, flatTo - ap - 0.2, TIMBER); k.beam(s * (W / 2 - 0.05), y + 0.035, flatTo, s * (W / 2 - 0.05), y + 0.035 - down, len - 0.08, 0.07, TIMBER); }
     k.solid(s * (W / 2 - 0.05), (ap + flatTo) / 2 + 0.1, 0.1, flatTo - ap - 0.2, 0, 1.05);
+    for (let i = 0; i < 3; i++) k.solid(s * (W / 2 - 0.05), flatTo + (len - flatTo) * (i + 0.5) / 3, 0.1, (len - flatTo) / 3, -down - 0.4, 1.05 - down * (i + 0.5) / 3);
   }
   lamp(k, c.life, -W / 2 - 0.35, len - 0.4, 2.6, -down - 0.05, TIMBER_DARK);
   hang(k, c.life, "browse", 0, 0.2, Math.PI, 3, 1.6);
@@ -148,7 +201,9 @@ function screenHide(k: Kit, c: SiteCtx, ground: (x: number, z: number) => number
   const each = (f: (i: number) => void) => { for (let i = 0; i < N; i++) { const a = (i - (N - 1) / 2) * turn; k.place(Math.sin(a) * R, 0, Math.cos(a) * R - R, a, () => f(i)); } };
   each(i => {
     k.lod(0);
-    k.box(0, -0.8, -D / 2 + 0.15, w + 0.28, 0.8 + 0.1, D, "#cfc3a9");
+    k.box(0, -0.8, -D / 2 + 0.15, w + 0.28, 0.8 + 0.09, D, "#8c7c62");
+    // (its floor's boards, running to the screen)
+    for (let j = 0; j < 9; j++) { const p = w + 0.28, x = -p / 2 + p * (j + 0.5) / 9; k.box(x, 0.08 + (i % 2) * 0.006, -D / 2 + 0.15, p / 9 - 0.02, 0.025, D - 0.04, ["#b09a78", "#a28b69", "#b8a382", "#99835f"][(i * 5 + j * 3) % 4]!); }
     k.box(0, H, -D / 2 + 0.3, w + 0.36, 0.28, D + 1.1, CREAM);
     k.solid(0, -D / 2 + 0.15, w + 0.2, D, -0.8, 0.1);
     k.solid(0, -D / 2 + 0.3, w + 0.2, D + 1, H, H + 0.28);
@@ -160,7 +215,15 @@ function screenHide(k: Kit, c: SiteCtx, ground: (x: number, z: number) => number
     k.lod(1);
     k.box(-w / 2, 0.1, -D + 0.35, 0.16, H - 0.1, 0.16, CREAM_DARK);
     if (i === N - 1) k.box(w / 2, 0.1, -D + 0.35, 0.16, H - 0.1, 0.16, CREAM_DARK);
+    // (the screen's cladding: boards on both faces of it, with the frame's posts; the beam under the roof)
+    k.lod(1);
+    for (const f of [-1, 1]) {
+      for (const [y0, y1] of [[0.14, 1.03], [1.58, H - 0.02]] as const) for (let y = y0, j = 0; y < y1 - 0.05; y += 0.19, j++) k.box(0, y, f * 0.118, w - 0.02, Math.min(0.172, y1 - y), 0.03, ["#e6d9bd", "#d9caa9", "#e0d2b3", "#d2c29f"][(i * 3 + j * 2 + (f > 0 ? 1 : 0)) % 4]!);
+      k.box(-w / 2, 0.1, f * 0.15, 0.11, H - 0.1, 0.05, CREAM_DARK);
+    }
+    k.box(0, H - 0.16, -D + 0.35, w + 0.1, 0.16, 0.14, TIMBER);
     k.lod(2);
+    for (let z = -D + 0.7; z < -0.4; z += 0.62) k.box(0, H - 0.1, z, w + 0.1, 0.1, 0.08, TIMBER);
     k.box(0, 1.05, -0.05, w, 0.06, 0.5, "#a58a68");
     k.box(w / 2, 1.1, 0, 0.1, 0.45, 0.2, CREAM_DARK);
     if (i % 2) { k.box(0, 0.5, -0.95, 1.8, 0.07, 0.36, "#a58a68"); for (const x of [-0.7, 0.7]) k.box(x, 0.1, -0.95, 0.08, 0.4, 0.3, TIMBER_DARK); }
@@ -206,33 +269,67 @@ export function* reserveMain(k: Kit, c: SiteCtx): Steps {
   yield* pool(k, c, "dark", 0, 0);
   // the hide, its walkway to the track's edge
   const hx = -0.5, hz = -1.5, yaw = 0.511, len = 6.8, ex = hx + Math.sin(yaw) * len, ez = hz + Math.cos(yaw) * len;
-  const deck = Math.max(g(hx, hz), g(hx - 3, hz - 3), g(hx + 3, hz)) + DEEP + 0.42;
+  const deck = Math.max(level(c, hx, hz), level(c, hx - 3, hz - 3), level(c, hx + 3, hz)) + 0.42;
   k.place(hx, deck, hz, yaw, () => waterHide(k, c, len, deck - g(ex, ez) - 0.04));
+  yield;
+  // (not under the hide, on its walkway or before the board)
+  yield* sedge(k, c, POOLS.main!, 0, 0, 42, 977, (x, z) => Math.hypot(x - hx, z - hz) < 3.8 || inBox(x, z, (hx + ex) / 2, (hz + ez) / 2, yaw, 1.3, len / 2 + 0.8) || Math.hypot(x - 13.6, z + 5.6) < 1.8);
   k.place(13.6, g(13.6, -5.6), -5.6, 0.95, () => board(k, "طيور المحمية", "Birds of the Reserve"));
   hang(k, c.life, "chat", 7.4, 4, 2.4, 2, 1.4, g(7.4, 4));
   yield;
   // the flamingos, a loose crowd of them out from the hide and more up the pool's north arm
   const F = WADERS.flamingo;
-  flock(k, c, water, F, -22, -46, 17, 26, 11, true, 3);
+  yield* flock(k, c, water, F, -22, -46, 17, 26, 11, true, 3);
   yield;
-  flock(k, c, water, F, 8, -84, 15, 14, 71, true, 3);
-  flock(k, c, water, WADERS.young, -30, -58, 14, 7, 211, true, 3);
+  yield* flock(k, c, water, F, 8, -84, 15, 14, 71, true, 3);
+  yield* flock(k, c, water, WADERS.young, -30, -58, 14, 7, 211, true, 3);
   yield;
-  flock(k, c, water, F, 74, -190, 20, 16, 131, true, 2);
-  flock(k, c, water, F, -110, 20, 22, 12, 171, true, 3);
+  yield* flock(k, c, water, F, 74, -190, 20, 16, 131, true, 2);
+  yield* flock(k, c, water, F, -110, 20, 22, 12, 171, true, 3);
   yield;
   // herons and egrets along the reeds' edges, stilts in the mud by the hide, coots and ducks out on the open water
-  flock(k, c, water, WADERS.heron, -58, 26, 16, 3, 301, true, 0.4);
-  flock(k, c, water, WADERS.heron, 40, -62, 14, 3, 321, true, 0.4);
-  flock(k, c, water, WADERS.egret, 10, -16, 12, 4, 341, true, 0.4);
-  flock(k, c, water, WADERS.egret, -150, -20, 20, 5, 361, true, 0.4);
-  flock(k, c, water, WADERS.stilt, 12, -20, 13, 9, 401, false, 0.3);
-  flock(k, c, water, WADERS.stilt, -20, 8, 10, 7, 431, false, 0.3);
+  yield* flock(k, c, water, WADERS.heron, -58, 26, 16, 3, 301, true, 0.4);
+  yield* flock(k, c, water, WADERS.heron, 40, -62, 14, 3, 321, true, 0.4);
+  yield* flock(k, c, water, WADERS.egret, 10, -16, 12, 4, 341, true, 0.4);
+  yield* flock(k, c, water, WADERS.egret, -150, -20, 20, 5, 361, true, 0.4);
+  yield* flock(k, c, water, WADERS.stilt, 12, -20, 13, 9, 401, false, 0.3);
+  yield* flock(k, c, water, WADERS.stilt, -20, 8, 10, 7, 431, false, 0.3);
   yield;
   afloat(k, c, water, -14, -24, 20, 16, 501);
   afloat(k, c, water, -80, -50, 30, 14, 541);
   afloat(k, c, water, -120, 195, 30, 12, 571);
-  flock(k, c, water, WADERS.heron, -225, 250, 30, 3, 601, true, 0.5);
+  yield* flock(k, c, water, WADERS.heron, -225, 250, 30, 3, 601, true, 0.5);
+}
+
+/** a line with a point at least every `step` m along it */
+function fine(l: readonly P2[], step: number): P2[] {
+  const out: P2[] = [l[0]!];
+  for (let i = 1; i < l.length; i++) {
+    const a = l[i - 1]!, b = l[i]!, n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+    for (let j = 1; j <= n; j++) out.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+  }
+  return out;
+}
+/** a sandy track on a low bank, `lift` m over the ground, its sides sloping off; run down to the ground over the first and last `from`, `to` m (0: not) */
+function* bank(k: Kit, c: SiteCtx, line: readonly P2[], lift: number, from: number, to: number): Steps {
+  const l = fine(line, 6), at: number[] = [0];
+  for (let i = 1; i < l.length; i++) at.push(at[i - 1]! + Math.hypot(l[i]![0] - l[i - 1]![0], l[i]![1] - l[i - 1]![1]));
+  const L = at[at.length - 1]!, up = (s: number) => 0.05 + (lift - 0.05) * Math.min(1, from ? s / from : 1, to ? (L - s) / to : 1);
+  const A = linear(SAND), B = linear(SAND_EDGE), M = linear(MUD_DRY), h = TRACK_HALF;
+  k.lod(0);
+  // (the crown, a strip between the wheels' ruts a touch paler; the shoulders)
+  const ruts = blend(A, B, 0.7);
+  for (const s of [-1, 1]) {
+    band(k, l, false, 0, s * h * 0.5, (x, z, t, d) => ({ y: c.ground(x, z) + up(d) + (t ? 0 : 0.03), col: t ? ruts : A }));
+    band(k, l, false, s * h * 0.5, s * h, (x, z, _t, d) => ({ y: c.ground(x, z) + up(d), col: _t ? A : ruts }));
+    band(k, l, false, s * h, s * (h + 1.5), (x, z, t, d) => ({ y: c.ground(x, z) + (t ? -0.03 : up(d)), col: t ? M : B }), d => 0.85 + 0.2 * Math.sin(d * 0.23) + 0.15 * Math.sin(d * 0.61));
+  }
+  yield;
+  for (let i = 0; i + 1 < l.length; i++) {
+    const a = l[i]!, b = l[i + 1]!, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, y = c.ground(x, z), u = up((at[i]! + at[i + 1]!) / 2), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (u < 0.1) continue;
+    k.place(x, y, z, Math.atan2(b[0] - a[0], b[1] - a[1]), () => { k.solid(0, 0, h * 2, d + 0.1, -0.4, u); k.solid(0, 0, h * 2 + 1.5, d + 0.1, -0.4, u * 0.5); });
+  }
 }
 
 /** the southern pools, the two curved hides on their mounds and the sandy tracks to them */
@@ -244,7 +341,19 @@ export function* reserveSouth(k: Kit, c: SiteCtx): Steps {
   yield* pool(k, c, "deep", u, v);
   // (the tracks' lower ends start on the reserve's own round)
   k.lod(0);
-  for (const t of HIDE_TRACKS) { track(k, c, t.map(([x, z]) => [x + u, z + v] as P2), TRACK_HALF * 2, SAND, SAND_EDGE); yield; }
+  const own = (t: readonly P2[]) => t.map(([x, z]) => [x + u, z + v] as P2);
+  for (const t of HIDE_TRACKS.slice(0, 2)) { track(k, c, own(t), TRACK_HALF * 2, SAND, SAND_EDGE); yield; }
+  // the pair of banks down the height of the beds and the branch off them to the east hide; the ditch between them, the salt along them
+  for (const [i, t] of HIDE_TRACKS.slice(2).entries()) { yield* bank(k, c, own(t), [0.32, 0.36, 0.26, 0.22][i]!, i < 2 ? 14 : 0, 14); yield; }
+  k.lod(0);
+  const wet = linear(MUD_WET), dry = linear(MUD_DRY), salt = linear(SALT), pan = own(fine(SALT_PAN, 6)), cut = own(fine(DITCH, 6)), ooze = linear("#4a4f45");
+  for (const s of [-1, 1]) {
+    band(k, cut, false, s * 0.8, s * (DITCH_HALF + 0.7), (x, z, t, l) => ({ y: c.ground(x, z) + (t ? 0.02 : 0.07), col: t ? blend(dry, salt, 0.35 + 0.3 * Math.sin(l * 0.11)) : wet, gloss: t ? 0 : 0.5 }), l => 0.8 + 0.25 * Math.sin(l * 0.31) + 0.15 * Math.sin(l * 0.83));
+    band(k, pan, false, 0, s * 4, (x, z, t, l) => ({ y: c.ground(x, z) + 0.06, col: t ? blend(salt, dry, 0.12 + 0.12 * Math.sin(l * 0.09)) : salt }));
+    band(k, pan, false, s * 4, s * SALT_HALF, (x, z, t, l) => ({ y: c.ground(x, z) + (t ? 0.02 : 0.06), col: t ? dry : blend(salt, dry, 0.12 + 0.12 * Math.sin(l * 0.09)) }), l => 0.8 + 0.35 * Math.sin(l * 0.13) + 0.2 * Math.sin(l * 0.37));
+  }
+  band(k, cut, false, -0.8, 0.8, (x, z) => ({ y: c.ground(x, z) + 0.07, col: ooze, gloss: 0.85 }));
+  yield;
   // the hides: the west one looks north-east up the pool, the east one north-west over it
   const hides: readonly [number, number, number][] = [[-197, 409, 2.8], [20, 441, -2.4]];
   for (const [x, z, yaw] of hides) {
@@ -259,11 +368,11 @@ export function* reserveSouth(k: Kit, c: SiteCtx): Steps {
     k.place(bx + u + 3, g(bx + 3, bz + 2), bz + v + 2, yaw + 1.9, () => tourCart(k));
     yield;
   }
-  flock(k, c, water, WADERS.flamingo, -120 + u, 372 + v, 22, 14, 811, true, 3);
-  flock(k, c, water, WADERS.heron, -160 + u, 380 + v, 26, 4, 841, true, 0.5);
+  yield* flock(k, c, water, WADERS.flamingo, -120 + u, 372 + v, 22, 14, 811, true, 3);
+  yield* flock(k, c, water, WADERS.heron, -160 + u, 380 + v, 26, 4, 841, true, 0.5);
   yield;
-  flock(k, c, water, WADERS.egret, -4 + u, 425 + v, 22, 6, 861, true, 0.5);
-  flock(k, c, water, WADERS.stilt, 4 + u, 436 + v, 14, 8, 881, false, 0.4);
+  yield* flock(k, c, water, WADERS.egret, -4 + u, 425 + v, 22, 6, 861, true, 0.5);
+  yield* flock(k, c, water, WADERS.stilt, 4 + u, 436 + v, 14, 8, 881, false, 0.4);
   yield;
   afloat(k, c, water, -130 + u, 345 + v, 28, 18, 901);
   afloat(k, c, water, 10 + u, 200 + v, 26, 12, 931);
@@ -275,13 +384,13 @@ export function* reserveEast(k: Kit, c: SiteCtx): Steps {
   const water = names.map(n => ringOf(POOLS[n]!.map(([x, z]) => [x + u, z + v] as P2)));
   for (const n of names) yield* pool(k, c, n, u, v);
   const hx = 466.5, hz = 81, tx = 460.5, tz = 64.5, yaw = Math.atan2(tx - hx, tz - hz), len = Math.hypot(tx - hx, tz - hz);
-  const deck = Math.max(g(hx, hz), g(tx, tz) - 0.2, g(hx + 3, hz + 3)) + DEEP + 0.42;
+  const deck = Math.max(level(c, hx + u, hz + v), g(tx, tz) - 0.04, level(c, hx + 3 + u, hz + 3 + v)) + 0.42;
   k.place(hx + u, deck, hz + v, yaw, () => waterHide(k, c, len, deck - g(tx, tz) - 0.04));
   yield;
-  for (const [x, z, r, n, s] of [[900, 210, 34, 34, 1], [960, 235, 30, 30, 2], [1010, 270, 26, 22, 3], [1070, 335, 22, 14, 4]] as const) { flock(k, c, water, WADERS.flamingo, x + u, z + v, r, n, 1000 + s * 100, true, 4); yield; }
-  flock(k, c, water, WADERS.young, 930 + u, 260 + v, 26, 10, 1501, true, 3);
-  flock(k, c, water, WADERS.stilt, 480 + u, 88 + v, 14, 8, 1531, false, 0.4);
-  flock(k, c, water, WADERS.heron, 372 + u, 5 + v, 14, 2, 1551, true, 0.5);
+  for (const [x, z, r, n, s] of [[900, 210, 34, 34, 1], [960, 235, 30, 30, 2], [1010, 270, 26, 22, 3], [1070, 335, 22, 14, 4]] as const) { yield* flock(k, c, water, WADERS.flamingo, x + u, z + v, r, n, 1000 + s * 100, true, 4); yield; }
+  yield* flock(k, c, water, WADERS.young, 930 + u, 260 + v, 26, 10, 1501, true, 3);
+  yield* flock(k, c, water, WADERS.stilt, 480 + u, 88 + v, 14, 8, 1531, false, 0.4);
+  yield* flock(k, c, water, WADERS.heron, 372 + u, 5 + v, 14, 2, 1551, true, 0.5);
 }
 
 // ---- the visitors' yard ----------------------------------------------------------------------------
@@ -541,7 +650,8 @@ function* kubbar(k: Kit, c: SiteCtx): Steps {
     k.lod(1);
     for (const s of [-1, 1]) { for (const y of [0.55, 1.05]) { k.box(0, H + 0.18 + y, s * 2.04, 4.2, 0.05, 0.05, "#d8dadb"); k.box(s * 2.04, H + 0.18 + y, 0, 0.05, 0.05, 4.2, "#d8dadb"); } for (const x of [-2.04, 0, 2.04]) k.box(x, H + 0.18, s * 2.04, 0.05, 1.1, 0.05, "#d8dadb"); }
     k.quad([-1.7, H + 0.6, 2.2], [1.7, H + 0.6, 2.2], [1.7, H + 1.7, 1.75], [-1.7, H + 1.7, 1.75], "#1f2d4a", { both: true, gloss: 0.6 });
-    k.beacon(0, H + 1.7, 0, 3);
+    // (the light itself, as the lists of lights have it: white, two flashes every ten seconds)
+    { const w = k.toWorld(0, H + 1.65, 0); plantSkyLight({ x: w.x, y: w.y, z: w.z, kind: 4, size: 9, r: 1.5, g: 1.42, b: 1.25, owner: k.group, period: 10, phase: 0.2 }); }
   });
   yield;
   // the keepers' hut at its foot (a rusty tin roof), the equipment box, the fence that's left, a pole with its lamp
@@ -601,10 +711,10 @@ function* kubbar(k: Kit, c: SiteCtx): Steps {
     for (let j = 0; j < 5; j++) for (let i = 0; i <= n; i++) { const [p, c2] = at(i, j); pos.push(...p); nor.push(0, 1, 0); col.push(...c2); }
     for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) { const a = j * stride + i, b = a + 1, d = a + stride, e = d + 1; if (j) idx.push(a, b, d); idx.push(b, e, d); }
     k.mesh(pos, nor, col, new Float32Array(pos.length / 3 * 2), idx);
+    yield;
   }
-  yield;
   // the boats at anchor off the landing beaches
-  for (const [i, [x, z, a, L, kind]] of KUBBAR_BOATS.entries()) k.place(x, 0.02, z, a, () => launch(k, L, kind, i + 3));
+  for (const [i, [x, z, a, L, kind]] of KUBBAR_BOATS.entries()) { k.place(x, 0.02, z, a, () => launch(k, L, kind, i + 3)); if (i % 2) yield; }
   yield;
   // the day's visitors on the beach by the boats: umbrellas, mats and a cool box
   for (const [i, [x, z]] of ([[-176, 44], [-172, 92], [-158, 126], [-176, 12]] as const).entries()) k.place(x, g(x, z), z, i * 1.3, () => {

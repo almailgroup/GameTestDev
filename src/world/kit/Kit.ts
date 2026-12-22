@@ -206,6 +206,9 @@ export class Kit {
   private readonly meshes: { mesh: THREE.Mesh; lod: number; x: number; z: number }[] = [];
   private f: Frame = { x: 0, y: 0, z: 0, c: 1, s: 0, yaw: 0, k: 1 };
   private level = 0;
+  /** the material of its own what's being drawn is in (null: the Kit's plain one), and those used so far by name */
+  private skinned: THREE.Material | null = null;
+  private readonly skins = new Map<string, THREE.Material>();
   private cellKey = "0,0";
   private cur!: Bucket;
   /** the current patch and level's bucket, and its crown lights' (made when first wanted) */
@@ -297,7 +300,7 @@ export class Kit {
    * metres are this many of the frame's (everything in it, and its solids and spots, grows with it).
    */
   place(x: number, y: number, z: number, yaw: number, build: () => void, scale = 1): void {
-    const was = this.f, lod = this.level;
+    const was = this.f, lod = this.level, skin = this.skinned;
     // (x · 1 is x exactly: unscaled frames come out as they always have)
     const X = x * was.k, Y = y * was.k, Z = z * was.k;
     const wx = was.x + X * was.c + Z * was.s, wz = was.z - X * was.s + Z * was.c;
@@ -314,6 +317,7 @@ export class Kit {
       this.depth--;
       this.f = was;
       this.level = lod;
+      this.skinned = skin;
       if (top) this.cellKey = "0,0";
       this.pick();
     }
@@ -324,12 +328,14 @@ export class Kit {
    * got to carried over from step to step, so the result is what running it all in one `place` makes).
    */
   *steps(x: number, y: number, z: number, yaw: number, steps: Iterator<unknown>, scale = 1): Generator<void, void, unknown> {
-    let level: 0 | 1 | 2 | null = null, done = false;
+    let level: 0 | 1 | 2 | null = null, done = false, skin: THREE.Material | null = null;
     for (;;) {
       this.place(x, y, z, yaw, () => {
         if (level !== null) this.lod(level);
+        if (skin) this.skin(skin);
         done = !!steps.next().done;
         level = this.level as 0 | 1 | 2;
+        skin = this.skinned;
       }, scale);
       if (done) return;
       yield;
@@ -352,8 +358,9 @@ export class Kit {
     const s = (Math.imul(Math.round(w.x * 10), 73856093) ^ Math.imul(Math.round(w.z * 10), 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0;
     plantTree({ kind, x: w.x, y: w.y, z: w.z, h: h * this.f.k, yaw: (s % 6283) / 1000, seed: s, owner: this.group });
     this.treeAt = [w.x, w.y, w.z];
+    if (this.skinned) this.pick();
     try { build(); }
-    finally { this.treeAt = null; }
+    finally { this.treeAt = null; if (this.skinned) this.pick(); }
   }
 
   /**
@@ -371,8 +378,9 @@ export class Kit {
     placeProp({ kind, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, w: sw, h: sh, d: sd, seed: s, owner: this.group });
     if (!build) return;
     this.propAt = [w.x, w.y, w.z, PROP_KINDS[kind].range];
+    if (this.skinned) this.pick();
     try { build(); }
-    finally { this.propAt = null; }
+    finally { this.propAt = null; if (this.skinned) this.pick(); }
   }
 
   /**
@@ -463,6 +471,19 @@ export class Kit {
     this.pick();
   }
 
+  /**
+   * What follows is drawn in a material of its own (by its `name`: rubble and mud plaster, say), and not
+   * in the Kit's plain one; null: the plain one again. `place` puts back the one it started with, as it
+   * does the level of detail. It gets the Kit's own attributes (colour, `aFx`: glow and gloss, to do with
+   * as it likes) in the place's own metres. Each skin costs a draw at each level it's used at. Signs, crown
+   * lights, trees and props keep their own.
+   */
+  skin(m: THREE.Material | null): void {
+    if (m) this.skins.set(m.name, m);
+    this.skinned = m;
+    this.pick();
+  }
+
   /** A point of the current frame, in the world. */
   toWorld(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
     const f = this.f, X = x * f.k, Z = z * f.k;
@@ -481,7 +502,8 @@ export class Kit {
   }
 
   private bucket(kind: "m" | "s" | "c"): Bucket {
-    const key = `${this.cellKey}|${this.level}|${kind}`;
+    const skin = kind === "m" && this.skinned && !this.treeAt && !this.propAt ? this.skinned.name : "";
+    const key = skin ? `${this.cellKey}|${this.level}|x${skin}` : `${this.cellKey}|${this.level}|${kind}`;
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, b = new Bucket());
     return b;
@@ -509,7 +531,8 @@ export class Kit {
       // a prop's range for a prop: a mesh without the attribute at all reads it as (0, 0, 0, 1), neither)
       if (!b.tree) { b.tree = []; for (let i = b.pos.length / 3 - 1; i > 0; i--) b.tree.push(0, 0, 0, 1); }
       const n = b.pos.length - 3;
-      if (t) b.tree.push(t[0] - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]!, t[3] ?? 0);
+      // (the corners are kept from the kit's own origin, the plant's foot in the world)
+      if (t) b.tree.push(t[0] - b.pos[n]! - ox, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]! - oz, t[3] ?? 0);
       else b.tree.push(0, 0, 0, 1);
     }
     return b.pos.length / 3 - 1;
@@ -780,15 +803,22 @@ export class Kit {
 
   /** Join everything made so far into meshes (call once, when the building's done). */
   build(): THREE.Group {
-    if (this.built) return this.group;
+    for (const _ of this.joining()) { /* all of them at once */ }
+    return this.group;
+  }
+
+  /** the same a mesh at a time, for what's too big to join in one go: the group's whole when it's done */
+  *joining(): Generator<void, void, unknown> {
+    if (this.built) return;
     this.built = true;
     for (const [key, b] of this.buckets) {
       if (!b.idx.length) continue;
-      const [cell, lod, kind] = key.split("|") as [string, string, string];
+      if (this.meshes.length) yield;
+      const [cell, lod, kind] = key.split("|") as [string, string, string], own = kind[0] === "x" ? this.skins.get(kind.slice(1)) : undefined;
       const g = Kit.toGeometry(b, kind === "s");
       const trees = !!g.getAttribute("aTree");
-      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : trees ? Kit.treeMaterial() : Kit.material());
-      mesh.castShadow = kind === "m" && Number(lod) < 2;
+      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : own ?? (trees ? Kit.treeMaterial() : Kit.material()));
+      mesh.castShadow = (own ? !own.transparent : kind === "m") && Number(lod) < 2;
       mesh.receiveShadow = true;
       mesh.name = `${this.group.name} ${cell} lod${lod}${kind}`;
       if (trees) mesh.customDepthMaterial = Kit.depthMaterial();
@@ -799,7 +829,6 @@ export class Kit {
     }
     this.buckets.clear();
     this.group.position.set(this.origin[0], 0, this.origin[1]);
-    return this.group;
   }
 
   /** Draw only what's near enough to see at its level of detail (call each frame). */

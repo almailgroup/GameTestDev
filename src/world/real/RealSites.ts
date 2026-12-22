@@ -98,8 +98,8 @@ interface Pending {
   ms: number;
   worst: number;
   slices: number;
-  /** all its parts built, to be drawn next frame */
-  done?: boolean;
+  /** all its parts built: its meshes being joined, one after another (how far that's got) */
+  joins?: Generator<void, void, unknown>;
 }
 
 const _eye = new THREE.Vector3();
@@ -237,18 +237,19 @@ export class RealSites {
   /** run a site's building on for up to `budget` ms (it always gets one part in): has it been built? */
   private advance(p: Pending, budget: number): boolean {
     const t0 = performance.now();
-    // (all its parts built last frame: now it's drawn)
-    if (p.done) { this.finish(p); return this.after(p, t0, true); }
     let done = false;
-    while (!done) {
+    const joining = !!p.joins;
+    while (!done && !joining) {
       const sounds0 = new Set(SOUND_SPOTS.list);
       try { done = !!p.steps.next().done; }
       catch (e) { console.warn(`site ${p.s.id}`, e); done = true; }
       for (const q of SOUND_SPOTS.list) if (!sounds0.has(q)) p.sounds.push(q);
       if (performance.now() - t0 >= budget) break;
     }
-    // (drawing it, the Kit's meshes made, is a frame's work of its own for a big one)
-    if (done && budget !== Infinity && performance.now() - t0 > budget / 2) { p.done = true; return this.after(p, t0, false); }
+    // (its parts all built: the Kit's meshes made of them, a mesh at a time, in the frames after if there's no time left in this one)
+    if (done) p.joins = p.kit.joining();
+    done = false;
+    if (p.joins && (joining || performance.now() - t0 < budget / 2)) do done = !!p.joins.next().done; while (!done && performance.now() - t0 < budget);
     if (done) this.finish(p);
     return this.after(p, t0, done);
   }

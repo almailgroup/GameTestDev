@@ -31,7 +31,7 @@ import { TILE } from "../geo";
 import type { RealTile, TileRoad } from "../types";
 import { FLAG, type BuildingTile, type RealBuilding } from "../blocks/decode";
 import { COVER_APRON, COVER_CELL, COVER_CLASSES, COVER_N, WILD_CLASSES, type CoverTile } from "../cover";
-import { bareGround, openWater, POOL_RINGS } from "../wildLand";
+import { bareGround, onFailaka, openWater, POOL_RINGS } from "../wildLand";
 import { at, layout, type Rd } from "../streets/layout";
 import { Grid } from "../streets/grid";
 import { KERB_W, styleOf } from "../streets/style";
@@ -347,7 +347,8 @@ class Planter {
     this.take(x, z, r);
     this.count++;
     const sol = FLORA[m]!.solid, crown = FLORA[m]!.crown;
-    if (o.lit && crown && name !== "date-palm-dead") this.lit.push(wx, y, wz, crown * sy, ((sol?.[0] ?? 0.18) * 1.05 + 0.02) * s);
+    // (none on Failaka: nobody strings up lights on an island left empty)
+    if (o.lit && crown && name !== "date-palm-dead" && !onFailaka(wx, wz)) this.lit.push(wx, y, wz, crown * sy, ((sol?.[0] ?? 0.18) * 1.05 + 0.02) * s);
     if (sol) {
       const h = MODEL_H[name] * sy * sol[1];
       this.boxes.push(wx, y + h / 2, wz, sol[0] * s, h / 2, sol[0] * s, o.yaw ?? 0);
@@ -808,7 +809,12 @@ function cover(P: Planter): void {
           for (let k = 0; k < (P.p.mobile ? 3 : 5); k++) reed(P, x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, r, 0.42 + r() * 0.16, 1.3);
           break;
         }
-        reed(P, cx + (r() - 0.5) * 1.6, cz + (r() - 0.5) * 1.6, r, P.p.mobile ? 1.3 : 0.9 + r() * 0.25, 3);
+        // (anywhere in the cell, or a little over its edge, big and small, some cells with two: one in the middle
+        // of each showed from the air as rows; the beds stand taller and lower in drifts)
+        for (let k = P.p.mobile || r() > 0.4 ? 1 : 2; k > 0; k--) {
+          const tall = vnoise(wx, wz, 46, 9), size = (P.p.mobile ? 1.05 : 0.66) + 0.4 * tall + r() * 0.42;
+          reed(P, cx + (r() - 0.5) * 10, cz + (r() - 0.5) * 10, r, size, P.p.mobile ? 2.4 : 1.7);
+        }
         break;
       }
       case CV.bush: case CV.thicket: {

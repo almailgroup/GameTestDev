@@ -33,7 +33,7 @@ export function ruin(c: RuinCtx, p: Plan, paint: (col: string, o?: Omit<Paint, "
   // (how badly it was shot at)
   const hard = r() < 0.3 ? 1 : 0.35;
   const stain = paint(darker(col, 0.85), { layer: Layer.Stucco }), inner = paint(darker(col, 0.7), { layer: Layer.Stucco });
-  let torn = false;
+  let torn = false, way: P2 | null = null;
   let shots = c.env.mobile ? 24 : Math.round(40 + hard * 60);
   for (let k = 0; k < n; k++) {
     const a = p.ring[k]!, b = p.ring[(k + 1) % n]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -46,6 +46,7 @@ export function ruin(c: RuinCtx, p: Plan, paint: (col: string, o?: Omit<Paint, "
     for (let s = 0; s < full; s++) {
       const y0 = floor(s), y1 = s === full - 1 ? p.top : floor(s + 1), lo = s ? y0 : p.foot, holes = openingsOf((s ? p.high : p.low)[k]!, s, y1 - y0).filter(o => o.u0 > 0.1 && o.u1 < L - 0.1 && o.u1 > o.u0).sort((q, w) => q.u0 - w.u0);
       // (the way in: the front's middle opening, down to the floor)
+      if (front && !s && holes.length) { const o = holes.find(q => q.door) ?? holes[Math.floor(holes.length / 2)]!; way = [a[0] + ux * (o.u0 + o.u1) / 2, a[1] + uz * (o.u0 + o.u1) / 2]; }
       if (front && !s && holes.length && !holes.some(o => o.door)) { const o = holes[Math.floor(holes.length / 2)]!, m = (o.u0 + o.u1) / 2, h = Math.min(0.6, (o.u1 - o.u0) / 2); o.u0 = m - h; o.u1 = m + h; o.y0 = 0.02; o.y1 = 2.25; }
       if (c.lod === 1) { for (const o of holes) face(o.u0, o.u1, y0 + o.y0, Math.min(y1 - 0.1, y0 + o.y1), hollow, 0.05); continue; }
       const block = (u0: number, u1: number) => { if (u1 - u0 < 0.05) return; const m = P((u0 + u1) / 2, 0, -0.17); c.box(m[0], p.foot, m[2], (u1 - u0) / 2, 0.17, p.top + p.para * 0.5, yaw); };
@@ -114,14 +115,78 @@ export function ruin(c: RuinCtx, p: Plan, paint: (col: string, o?: Omit<Paint, "
   }
   const roof = paint("#a59a86", { layer: Layer.Concrete });
   const tris = triangulate(p.ring);
-  g.flat(p.ring, tris, p.top - roofDrop, roof);
+  // (a shell came through the roof of half of them: a ragged hole with the sky in it, what it brought down lying under it)
+  const q = rnd(p.b.seed * 31 + 7), hole = q() < 0.55 ? shellHole(p.ring, q) : null, lid = p.top - roofDrop;
+  if (!hole) g.flat(p.ring, tris, lid, roof);
+  else if (c.lod === 1) { g.flat(p.ring, tris, lid, roof); g.flat(hole.ring, triangulate(hole.ring), lid + 0.05, hollow); }
+  else {
+    g.flat([...p.ring, ...hole.ring], triangulate(p.ring, [hole.ring]), lid, roof);
+    const m = hole.ring.length;
+    for (let i = 0; i < m; i++) {
+      const a = hole.ring[i]!, b = hole.ring[(i + 1) % m]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = hole.x - (a[0] + b[0]) / 2, nz = hole.z - (a[1] + b[1]) / 2, l = Math.hypot(nx, nz) || 1;
+      if (L < 0.05) continue;
+      const y1 = lid, y0 = lid - 0.24, f = (b[0] - a[0]) * nz - (b[1] - a[1]) * nx > 0 ? [b, a] as const : [a, b] as const;
+      g.quad([f[0][0], y0, f[0][1]], [f[1][0], y0, f[1][1]], [f[1][0], y1, f[1][1]], [f[0][0], y1, f[0][1]], [nx / l, 0, nz / l], blocks);
+      // (a bar or two of the slab's steel left bent across it)
+      if (q() < 0.5) g.box(a[0] + nx / l * 0.3, lid - 0.14, a[1] + nz / l * 0.3, 0.03, 0.03, 0.5 + q() * 0.7, Math.atan2(nx, nz) + (q() - 0.5) * 0.7, hollow);
+    }
+    const down = floor(full - 1);
+    for (let i = 0; i < 13; i++) { const f = q() * 7, e = Math.sqrt(q()) * hole.r * 1.1, z = 0.2 + q() * 0.55; g.box(hole.x + Math.cos(f) * e, down - 0.05, hole.z + Math.sin(f) * e, z, 0.12 + q() * 0.42, z * (0.6 + q() * 0.6), q() * 3, i % 3 ? blocks : damp); }
+  }
   if (c.lod === 0) {
+    rooms(c, p, q, way, full, floor, lid, inner);
     // (bare rooms inside: the floor, the storey over it)
     g.flat(p.ring, tris, p.f0, damp);
     for (let s = 1; s < full; s++) g.flat(p.ring, tris, floor(s), roof);
     solid(p.ring, p.foot, p.f0); solid(p.ring, p.top - 0.2, p.top);
   }
   if (p.lot && c.lod === 0) yardWalls(c, p, r, coat, blocks);
+}
+
+/** where a shell came through a roof: a ragged ring clear of the outline's edges, its middle and size; null where there's no room */
+function shellHole(ring: P2[], q: () => number): { x: number; z: number; r: number; ring: P2[] } | null {
+  const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  for (let i = 0; i < 12; i++) {
+    const x = x0 + (x1 - x0) * (0.2 + q() * 0.6), z = z0 + (z1 - z0) * (0.2 + q() * 0.6), r = 0.8 + q() * 1.3;
+    if (!within(x, z, ring) || edgeTo(x, z, ring) < r * 1.25 + 0.5) continue;
+    return { x, z, r, ring: Array.from({ length: 9 }, (_, j) => { const a = j / 9 * Math.PI * 2, e = r * (0.62 + q() * 0.6); return [x + Math.cos(a) * e, z + Math.sin(a) * e] as P2; }) };
+  }
+  return null;
+}
+const within = (x: number, z: number, r: P2[]): boolean => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, b = r[j]!; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+const edgeTo = (x: number, z: number, r: P2[]): number => r.reduce((m, a, i) => { const b = r[(i + 1) % r.length]!, dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.min(m, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); }, Infinity);
+
+/** the walls that parted its rooms: one across behind the front rooms, one or two back from it, each with its doorway; some broken down */
+function rooms(c: RuinCtx, p: Plan, q: () => number, way: P2 | null, full: number, floor: (s: number) => number, lid: number, inner: Paint): void {
+  const n = p.ring.length, a = p.ring[p.front] ?? p.ring[0]!, b = p.ring[(p.front + 1) % n] ?? p.ring[1]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+  // (the front's own frame: along it, and in from it)
+  const U = (v: P2) => (v[0] - a[0]) * ux + (v[1] - a[1]) * uz, V = (v: P2) => (v[0] - a[0]) * uz - (v[1] - a[1]) * ux, us = p.ring.map(U), vs = p.ring.map(V), sg = Math.abs(Math.max(...vs)) > Math.abs(Math.min(...vs)) ? 1 : -1;
+  const deep = Math.max(...vs.map(v => v * sg)), u0 = Math.min(...us), u1 = Math.max(...us), mid = deep * (0.42 + q() * 0.14);
+  if (deep < 6 || u1 - u0 < 6) return;
+  const at = (u: number, v: number): P2 => [a[0] + ux * u + uz * v * sg, a[1] + uz * u - ux * v * sg];
+  /** a wall from s0 to s1 along a line (`f`: a point of it), cut to the outline, with a doorway */
+  const wall = (f: (t: number) => P2, t0: number, t1: number, yaw: number, s: number, clear: number | null) => {
+    const y0 = floor(s), y1 = s === full - 1 ? lid - 0.24 : floor(s + 1) - 0.02, ins: number[] = [];
+    for (let t = t0; t <= t1; t += 0.25) { const m = f(t); if (within(m[0], m[1], p.ring) && edgeTo(m[0], m[1], p.ring) > 0.36) ins.push(t); }
+    if (ins.length < 8) return;
+    const A = ins[0]!, B = ins[ins.length - 1]!, D = Math.max(A + 0.2, Math.min(B - 1.3, clear ?? A + 0.7 + q() * Math.max(0, B - A - 2.4)));
+    const piece = (s0: number, s1: number, lo: number, hi: number) => { if (s1 - s0 < 0.12 || hi - lo < 0.05) return; const m = f((s0 + s1) / 2); c.g.box(m[0], lo, m[1], s1 - s0, hi - lo, 0.17, yaw, inner); if (!s) c.box(m[0], lo, m[1], (s1 - s0) / 2, 0.09, hi, yaw); };
+    piece(A, D, y0, y1); piece(D, Math.min(B, D + 1.1), y0 + 2.1, y1);
+    // (the far end of some of them down to a stump)
+    if (q() < 0.4 && B - D > 2.6) { const e = B - 0.8 - q() * 0.8; piece(D + 1.1, e, y0, y1); piece(e, B, y0, y0 + 0.4 + q() * 1.2); } else piece(D + 1.1, B, y0, y1);
+  };
+  const along = Math.atan2(-uz, ux);
+  for (let s = 0; s < full; s++) {
+    // (the doorway in line with the way in, so there's a view right through)
+    const door = way && !s ? U(way) - 0.55 : null;
+    wall(t => at(t, mid), u0, u1, along, s, door);
+    const w = u1 - u0;
+    for (const k of w > 11 ? [0.3, 0.68] : [q() < 0.5 ? 0.36 : 0.64]) {
+      const u = u0 + w * (k + (q() - 0.5) * 0.06);
+      wall(t => at(u, t), mid + 0.09, deep, along + Math.PI / 2, s, null);
+      if (way && Math.abs(U(way) - u) > 1.4 && q() < 0.7) wall(t => at(u, t), 0, mid - 0.09, along + Math.PI / 2, s, null);
+    }
+  }
 }
 
 /** the yard's walls as far as they still stand: whole, half down, or a line of blocks; the gate's gone */

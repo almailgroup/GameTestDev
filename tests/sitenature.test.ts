@@ -17,7 +17,7 @@ import { decodeOverview, decodeTile } from "../src/world/real/tiles";
 import type { RealIndex } from "../src/world/real/types";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
 import { dens } from "../src/world/real/wildlife";
-import { islandRise, wildClass } from "../src/world/real/wildLand";
+import { dug, islandRise, wildClass } from "../src/world/real/wildLand";
 
 /**
  * The landmarks out of town: the Jahra Pools Reserve, Kubbar and Failaka (siteNature.ts, siteFailaka.ts,
@@ -28,7 +28,7 @@ import { islandRise, wildClass } from "../src/world/real/wildLand";
 const DIR = "public/assets/real/";
 const index = JSON.parse(readFileSync(DIR + "index.json", "utf8")) as RealIndex;
 const SITES = allSites(decodeOverview(readFileSync(DIR + "overview.bin")).roads, index.borders);
-const MINE: [string, number][] = [["reserve", 60000], ["reserve-south", 25000], ["reserve-east", 25000], ["reserve-centre", 25000], ["reserve-lodge", 25000], ["kubbar", 60000], ["ferry-failaka", 25000], ["failaka-village", 60000], ["ikaros", 25000], ["dilmun", 25000], ["tell-saad", 25000]];
+const MINE: [string, number][] = [["reserve", 60000], ["reserve-south", 30000], ["reserve-east", 25000], ["reserve-centre", 25000], ["reserve-lodge", 25000], ["kubbar", 60000], ["ferry-failaka", 25000], ["failaka-village", 67000], ["ikaros", 45000], ["dilmun", 25000], ["tell-saad", 25000]];
 const site = (id: string): Site => SITES.find(s => s.id === id)!;
 
 interface Place { rw: RealWorld; rs: RealSites }
@@ -86,7 +86,8 @@ describe("the reserve, Kubbar and Failaka, on the real ground", () => {
     built.group.traverse(o => { const g = (o as THREE.Mesh).geometry; if (g) for (const [n, a] of Object.entries(g.attributes)) expect(a.array.findIndex(v => !Number.isFinite(v)), `${id}'s ${n}`).toBe(-1); });
     expect(built.triangles).toBeGreaterThan(id === "reserve-lodge" ? 1500 : 3000);
     expect(built.triangles).toBeLessThan(most);
-    expect(built.draws).toBeLessThanOrEqual(6);
+    // (those with rubble walls, mud plaster or clear water draw those in skins of their own)
+    expect(built.draws).toBeLessThanOrEqual(8);
     // an outline of its own goes the way the maker's checks and the clearing need: anticlockwise from above
     if (s.poly) { let a = 0; s.poly.forEach((p, i) => { const q = s.poly![(i + 1) % s.poly!.length]!; a += p[0] * q[1] - q[0] * p[1]; }); expect(a).toBeLessThan(0); }
     // nothing solid over a road (what's left of the service roads once they're cut back, too), but overhead
@@ -189,9 +190,30 @@ describe("Failaka's heritage village", () => {
     for (const [a, b] of sides) { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); for (let k = 1; k < n; k++) { const u = a[0] + (b[0] - a[0]) * k / n, v = a[1] + (b[1] - a[1]) * k / n; if (!at(u, v)) gaps.push(`${u.toFixed(0)},${v.toFixed(0)}`); } }
     expect(gaps).toEqual([]);
     expect(at(-69, -140)).toBe(true); expect(at(-69, -110)).toBe(true);
-    // in from the car park, down the lane to the traders and the lake
-    expect(walk(s, solids, rw, [[-86, -126], [-64, -126], [-50, -143.5], [-30, -152.5], [4, -152.5]])).toEqual([]);
-    expect(walk(s, solids, rw, [[-33, -125], [-28, -96], [8, -90], [13, -80], [11.5, 40]])).toEqual([]);
+    // in from the car park, down the traders' lane to the houses' court and to the lake
+    expect(walk(s, solids, rw, [[-86, -126], [-64, -126], [-31.4, -126], [-30.6, -142], [-26, -154.6], [4, -155.2], [18, -149]])).toEqual([]);
+    expect(walk(s, solids, rw, [[-31.4, -126], [-31.6, -112], [-24, -96], [8, -92], [13, -80], [11.5, 40]])).toEqual([]);
+  }, 180000);
+  it("has a lane of shops from its gate to a house's front, and trees in belts along its walls", async () => {
+    const { s, rw, solids, built } = await placed("failaka-village");
+    // (the traders' counters down both hands of it; its end the doors under the porch)
+    for (const u of [-52, -45, -38]) for (const v of [-131.6, -120.4]) { const [x, z] = sitePoint(s, u, v), y = rw.heightAt(x, z); expect(hits(solids, x, z, 0.6, y + 0.2, y + 0.9), `${u},${v}`).toBeDefined(); }
+    const [dx, dz] = sitePoint(s, -26.9, -126), dy = rw.heightAt(dx, dz);
+    expect(hits(solids, dx, dz, 0.4, dy + 0.5, dy + 1.6)).toBeDefined();
+    const trees = TREE_SPOTS.list.filter(t => t.owner === built.group && t.kind !== "date");
+    expect(trees.length).toBeGreaterThan(110);
+    expect(trees.filter(t => t.h > 7).length).toBeGreaterThan(80);
+    // (none in a house, on the lane, or in the lake)
+    for (const t of trees) for (const [x, z, yaw, w, d] of HOUSES) { const [hx, hz] = sitePoint(s, x, z), a = s.yaw + yaw, ex = t.x - hx, ez = t.z - hz, u = ex * Math.cos(a) - ez * Math.sin(a), v = ex * Math.sin(a) + ez * Math.cos(a); expect(Math.abs(u) < w / 2 + 0.6 && Math.abs(v) < d / 2 + 0.6, sitePointBack(s, t.x, t.z)).toBe(false); }
+    for (const t of trees) expect(dug(t.x, t.z)).toBe(0);
+  }, 180000);
+  it("digs the lake a bed to wade in, its water over it", async () => {
+    const { s, rw } = await placed("failaka-village"), at = (u: number, v: number) => rw.heightAt(...sitePoint(s, u, v));
+    for (const [u, v] of [[60, -40], [62, 40], [60, 140]] as const) { expect(dug(...sitePoint(s, u, v))).toBeCloseTo(0.95, 2); expect(at(u, v)).toBeLessThan(at(15, v) - 0.6); }
+    expect(dug(...sitePoint(s, 10, 40))).toBe(0);
+    // (and in the reserve, wading deep)
+    const [x, z] = toWorld(29.364425, 47.692737);
+    expect(dug(x - 90, z - 48)).toBeGreaterThan(0.1); expect(dug(x + 30, z + 30)).toBe(0);
   }, 180000);
   it("lets you into its houses' courts, and not through their walls", async () => {
     const { s, rw, solids } = await placed("failaka-village");
@@ -229,10 +251,26 @@ describe("Failaka's harbour and ruins", () => {
     expect(standing(solids, rw, ex, ez, 4)).toBeGreaterThan(1);
     expect(built.hangouts.length).toBeGreaterThan(4);
   }, 180000);
+  it("walls the basin and paves its yards, with a slipway you can walk down into the water", async () => {
+    const { s, rw, solids } = await placed("ferry-failaka");
+    // (nothing of the ground's 2 m mesh through the pier's or the quay's sides)
+    for (let v = -20; v > -118; v -= 7) for (const u of [-4.9, 0, 4.9]) expect(rw.heightAt(...sitePoint(s, u, v)), `${u},${v}`).toBeLessThan(-2);
+    for (const [u, v] of [[100, 11], [25, -4], [-30, 6], [-60, 15.5]] as const) { const [x, z] = sitePoint(s, u, v); expect(standing(solids, rw, x, z, 9), `${u},${v}`).toBeGreaterThan(0.9); }
+    expect(walk(s, solids, rw, [[-96, 24], [-93.2, 13.5], [-90, 1.2]])).toEqual([]);
+    expect(walk(s, solids, rw, [[84, 65], [98, 24], [99, 11]])).toEqual([]);
+    const [wx, wz] = sitePoint(s, -88.6, -4), foot = standing(solids, rw, wx, wz, 0.3);
+    expect(foot).toBeLessThan(-0.3);
+  }, 180000);
   it("lets you in at the fort's north gate and round its temple, and keeps you out at its walls", async () => {
     const { s, rw, solids } = await placed("ikaros");
-    expect(walk(s, solids, rw, [[0.6, -60], [0.4, -34], [-3.4, -22], [-1, -8], [2.5, 0], [3, 5]])).toEqual([]);
-    for (const [u, v] of [[-20, -39.1], [15, -37.4], [-31, -20], [30, -8], [-20, 37.5]] as const) { const [x, z] = sitePoint(s, u, v), y = rw.heightAt(x, z); expect(hits(solids, x, z, 0.3, y + 0.3, y + 0.8), `${u},${v}`).toBeDefined(); }
+    expect(walk(s, solids, rw, [[0.6, -60], [0.4, -50], [-0.6, -34], [-1.2, -26], [-4.4, -20.5], [-3.4, -8], [1.5, 0], [3, 5]])).toEqual([]);
+    for (const [u, v] of [[-20, -39.1], [15, -37.4], [-31, -20], [28.2, -8], [32.3, -8], [-20, 37.5]] as const) { const [x, z] = sitePoint(s, u, v), y = rw.heightAt(x, z); expect(hits(solids, x, z, 0.3, y + 0.3, y + 0.8), `${u},${v}`).toBeDefined(); }
+    // nothing left of it over a man's chest but the towers' corners; the temple's walls to his knee
+    const low = (u: number, v: number, r: number) => solids.filter(b => { const [x, z] = sitePoint(s, u, v); return Math.hypot(b.x - x, b.z - z) < r && b.w > 0.5; }).map(b => b.y1 - rw.heightAt(b.x, b.z));
+    expect(Math.max(...low(0, 0, 60))).toBeLessThan(1.8);
+    expect(Math.max(...low(-6.6, 9.6, 5))).toBeLessThan(1.3);
+    // (the small rooms packed inside: as many walls as the satellite picture shows)
+    expect(solids.length).toBeGreaterThan(260);
     // the temple's step up, its columns
     const [tx, tz] = sitePoint(s, -5.6, 9.6);
     expect(standing(solids, rw, tx, tz, rw.heightAt(tx, tz) + 1)).toBeGreaterThan(rw.heightAt(tx, tz) + 0.3);

@@ -16,7 +16,7 @@
  */
 import * as THREE from "three";
 import { fetchRetry } from "./fetchRetry";
-import { wildClass, wildTile, type WildClass } from "./wildLand";
+import { wildClass, wildShare, wildTile, type WildClass } from "./wildLand";
 
 export const COVER_MAGIC = 0x31434b52;
 /** the grid's cells along a side, with the apron */
@@ -145,8 +145,8 @@ export function coverAt(c: CoverTile, w: Uint8Array, x: number, z: number, out: 
   return out;
 }
 
-/** a tile's cover as a texture (dispose it with the tile); `wild`: its green is salt scrub, no lawn (wildLand.ts wildTile) */
-export function coverTexture(w: Uint8Array, wild = false): THREE.DataTexture {
+/** a tile's cover as a texture (dispose it with the tile) */
+export function coverTexture(w: Uint8Array): THREE.DataTexture {
   const t = new THREE.DataTexture(w, COVER_N, COVER_N, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.NoColorSpace;
   t.magFilter = THREE.LinearFilter;
@@ -154,7 +154,28 @@ export function coverTexture(w: Uint8Array, wild = false): THREE.DataTexture {
   t.generateMipmaps = true;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.needsUpdate = true;
-  t.userData.wild = wild;
+  return t;
+}
+
+/** how wild each of a tile's cells is (wildLand.ts wildShare), ×255: COVER_N², the cover's own cells; null where none is */
+export function wildMask(i: number, j: number): Uint8Array | null {
+  if (!wildTile(i, j)) return null;
+  const n = COVER_N, m = new Uint8Array(n * n);
+  let any = false;
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+    const v = Math.round(255 * wildShare(i * 1000 + (a - COVER_APRON + 0.5) * COVER_CELL, j * 1000 + (b - COVER_APRON + 0.5) * COVER_CELL));
+    if (v) { m[b * n + a] = v; any = true; }
+  }
+  return any ? m : null;
+}
+
+/** that as a texture for the shader, cell for cell with the cover's (dispose it with the tile) */
+export function wildTexture(m: Uint8Array, n = COVER_N): THREE.DataTexture {
+  const t = new THREE.DataTexture(m, n, n, THREE.RedFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
   return t;
 }
 
@@ -164,6 +185,10 @@ export function blankCover(): THREE.DataTexture {
   if (!blank) blank = coverTexture(new Uint8Array(COVER_N * COVER_N * 4));
   return blank;
 }
+
+let tame: THREE.DataTexture | null = null;
+/** nothing wild (every tile but the few wildLand.ts knows) */
+export function blankWild(): THREE.DataTexture { return tame ??= wildTexture(new Uint8Array(1), 1); }
 
 let noiseTex: THREE.DataTexture | null = null;
 /**

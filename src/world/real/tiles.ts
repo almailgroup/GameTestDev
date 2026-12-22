@@ -34,7 +34,7 @@
 import { TILE } from "./geo";
 import type { NodeKind, PointKind, RealIndex, RealTile, RoadClass, TileArea, TileNode, TilePoint, TileRoad } from "./types";
 import { fetchRetry } from "./fetchRetry";
-import { islandRise } from "./wildLand";
+import { islandRise, scrubPlot } from "./wildLand";
 
 const BASE = `${import.meta.env?.BASE_URL ?? "/"}assets/real/`;
 
@@ -147,6 +147,8 @@ export function decodeTile(bytes: ArrayBuffer | ArrayBufferView): RealTile {
     const a: TileArea = { kind: str[dv.getUint16(h, true)] ?? "", ring: ring(dv.getUint16(h + 4, true)) };
     const name = str[dv.getUint16(h + 2, true)];
     if (name !== undefined) a.name = name;
+    // (an orchard on the map that's scrub in fact: no palms in rows)
+    if (a.kind === "farmland" && a.ring[0] && scrubPlot(a.ring[0][0], a.ring[0][1], 3)) a.kind = "scrub";
     areas[k] = a;
   }
   const coast: [number, number][][] = new Array(nc);

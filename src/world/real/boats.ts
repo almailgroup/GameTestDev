@@ -6,7 +6,7 @@ import { rng, type Kit } from "../kit/Kit";
  * flared bow and a stripe in the owner's colour, a console under a shade top (or a cabin with its dark
  * windows and a flying bridge), seats, the outboards, the anchor's line off the bow.
  */
-export function launch(k: Kit, L: number, kind: "open" | "cabin", seed: number): void {
+export function launch(k: Kit, L: number, kind: "open" | "cabin", seed: number, ashore = false): void {
   const r = rng(seed * 31 + 7), B = L * 0.145, trim = ["#1f4f8a", "#b3322e", "#2a7f86", "#22262c", "#d08a2c"][Math.floor(r() * 5)]!, WHITE = "#f3f3ef", DECK = "#d9d2c2";
   // (each section: how far along, the deck's and the chine's half widths, the keel's, the chine's and the rail's heights)
   const S: [number, number, number, number, number, number][] = [[-0.5, 0.94, 0.82, -0.42, -0.12, 0.72], [-0.2, 1, 0.86, -0.46, -0.12, 0.76], [0.1, 0.97, 0.78, -0.44, -0.05, 0.86], [0.3, 0.74, 0.46, -0.32, 0.08, 0.99], [0.42, 0.42, 0.18, -0.05, 0.3, 1.1], [0.5, 0.05, 0.02, 0.55, 0.65, 1.18]], hs = 0.7 + L * 0.035;
@@ -58,5 +58,5 @@ export function launch(k: Kit, L: number, kind: "open" | "cabin", seed: number):
   for (const z of L > 8.6 ? [-0.38, 0.38] : [0]) { k.box(-L * 0.5 - 0.32, 0.62 * hs, z, 0.55, 0.55, 0.36, "#33373c"); k.box(-L * 0.5 - 0.3, -0.55, z, 0.2, 0.62 * hs + 0.55, 0.16, "#33373c"); }
   k.lod(2);
   for (const s of [-1, 1]) { const a = at(3, s).deck, b = at(4, s).deck, c = at(5, s).deck, up = 0.42; k.beam(a[0], a[1] + up, a[2] * 0.95, b[0], b[1] + up, b[2] * 0.95, 0.035, "#d5d8da"); k.beam(b[0], b[1] + up, b[2] * 0.95, c[0], c[1] + up * 0.8, c[2], 0.035, "#d5d8da"); for (const p of [a, b]) k.beam(p[0], p[1], p[2] * 0.95, p[0], p[1] + up, p[2] * 0.95, 0.03, "#d5d8da"); }
-  k.beam(L * 0.49, 1.0 * hs, 0, L * 0.49 + 5, -1.4, 0.3, 0.03, "#d8cfb4");
+  if (!ashore) k.beam(L * 0.49, 1.0 * hs, 0, L * 0.49 + 5, -1.4, 0.3, 0.03, "#d8cfb4");
 }

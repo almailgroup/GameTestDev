@@ -20,9 +20,9 @@ let photos: { sand: THREE.Texture; relief: THREE.Texture } | null = null;
 
 /**
  * The ground's material: one for every tile (one more for each tile with its own land cover, `cover`:
- * coverShader.ts; they share one program). `renderer` null: a plain one (tests, no textures). `lite`: a phone's. `shore`: the shore field (shoreLook.ts).
+ * coverShader.ts; they share one program). `renderer` null: a plain one (tests, no textures). `lite`: a phone's. `shore`: the shore field (shoreLook.ts). `wild`: which of the cover's cells are wild ground (cover.ts wildTexture).
  */
-export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { value: number }, lite = false, cover: THREE.Texture | null = null, shore?: ShoreMaterial): THREE.Material {
+export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { value: number }, lite = false, cover: THREE.Texture | null = null, shore?: ShoreMaterial, wild: THREE.Texture | null = null): THREE.Material {
   if (!renderer) return new THREE.MeshLambertMaterial({ vertexColors: true });
   if (!photos) {
     const base = `${import.meta.env.BASE_URL}assets/textures/sand/`;
@@ -42,7 +42,7 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
   mat.polygonOffsetFactor = 1;
   mat.polygonOffsetUnits = 2;
   if (shore) mat.defines = { ...mat.defines, SHORE: "" };
-  const coverU = coverUniforms(cover);
+  const coverU = coverUniforms(cover, wild);
   mat.onBeforeCompile = shader => {
     shader.uniforms.sand = { value: sand };
     shader.uniforms.sandMean = { value: new THREE.Vector3(0.4822, 0.3789, 0.2362) };

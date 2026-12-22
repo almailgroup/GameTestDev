@@ -39,8 +39,7 @@ import { HOME } from "./blocks/draw";
 import { setPhone } from "./blocks/material";
 import { resendSurfaces } from "./blocks/textures";
 import type { RealIndex, RealTile } from "./types";
-import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
-import { wildTile } from "./wildLand";
+import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, wildMask, wildTexture, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
 import type { FloraPlan } from "./flora/plan";
 import { roofInstances, type FloraLayer } from "./flora/RealFlora";
@@ -645,7 +644,7 @@ export class RealWorld {
   }
 
   /** each tile's land cover, in its own copy of the ground's material (none: bare sand, or not here yet) */
-  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
+  private readonly covers = new Map<string, { texture: THREE.Texture; wild: THREE.Texture | null; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
   private fetchCover(i: number, j: number): void {
     const c = this.o.source.cover, k = tileKey(i, j);
     if (!c || !this.o.renderer || !c.tiles.has(k) || this.covers.has(k)) return;
@@ -653,8 +652,9 @@ export class RealWorld {
     c.load(i, j).then(t => {
       // (gone by the time it came: let go)
       if (!t || !this.covers.has(k) || this.disposed) return;
-      const weights = coverWeights(t), texture = coverTexture(weights, wildTile(t.i, t.j)), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
-      this.covers.set(k, { texture, material, tile: t, weights });
+      const weights = coverWeights(t), mask = wildMask(t.i, t.j), texture = coverTexture(weights), wild = mask && wildTexture(mask);
+      const material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook, wild);
+      this.covers.set(k, { texture, wild, material, tile: t, weights });
       // (its meshes drawn so far with the plain one)
       const s = this.slots.get(k);
       for (const c of s?.near?.chunks ?? []) if (c.mesh) c.mesh.material = material;
@@ -904,7 +904,7 @@ export class RealWorld {
     this.dropBlocks(s);
     this.dropFlora(s);
     const c = this.covers.get(s.key);
-    if (c) { c.material.dispose(); c.texture.dispose(); }
+    if (c) { c.material.dispose(); c.texture.dispose(); c.wild?.dispose(); }
     this.covers.delete(s.key);
     this.slots.delete(s.key);
   }
