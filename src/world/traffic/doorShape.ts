@@ -10,18 +10,37 @@ import * as THREE from "three";
 
 type P3 = readonly [number, number, number];
 
+/**
+ * A mesh's corners, moved by `m`: three numbers each. (As three's own fromBufferAttribute and
+ * applyMatrix4 would, but in one go: a car's body has a couple of hundred thousand, and it's gone
+ * over half a dozen times when the first of its kind is seen close by.)
+ */
+export function cornersOf(g: THREE.BufferGeometry, m: THREE.Matrix4): Float32Array {
+  const p = g.getAttribute("position") as THREE.BufferAttribute | THREE.InterleavedBufferAttribute, n = p.count, out = new Float32Array(n * 3), e = m.elements;
+  const woven = (p as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? p as THREE.InterleavedBufferAttribute : null;
+  const from = p.array, step = woven ? woven.data.stride : p.itemSize, first = woven ? woven.offset : 0;
+  // (whole numbers standing for −1..1, as the files have them)
+  const unit = !p.normalized ? 1 : from instanceof Int16Array ? 32767 : from instanceof Int8Array ? 127 : from instanceof Uint16Array ? 65535 : from instanceof Uint8Array ? 255 : 1;
+  const [a, b, c, , d, f, h, , i, j, k, , x0, y0, z0] = e as unknown as number[];
+  for (let v = 0, o = first; v < n; v++, o += step) {
+    const x = Math.max(from[o]! / unit, unit > 1 ? -1 : -Infinity), y = Math.max(from[o + 1]! / unit, unit > 1 ? -1 : -Infinity), z = Math.max(from[o + 2]! / unit, unit > 1 ? -1 : -Infinity);
+    out[v * 3] = a! * x + d! * y + i! * z + x0!;
+    out[v * 3 + 1] = b! * x + f! * y + j! * z + y0!;
+    out[v * 3 + 2] = c! * x + h! * y + k! * z + z0!;
+  }
+  return out;
+}
+
 /** Every triangle of an object's meshes, as nine numbers in the frame of `root` (a car's body is a couple of hundred thousand of them: no objects made). */
 export function eachTriangle(root: THREE.Object3D, meshes: readonly THREE.Object3D[], f: (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => void): void {
-  const m = new THREE.Matrix4(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), v = new THREE.Vector3();
+  const m = new THREE.Matrix4(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   for (const o of meshes) {
     const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (!g) continue;
     m.multiplyMatrices(inv, o.matrixWorld);
-    const p = g.getAttribute("position"), n = p.count, P = new Float32Array(n * 3), I = g.index;
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
-    const count = I ? I.count : n;
+    const P = cornersOf(g, m), I = g.index?.array, count = I ? I.length : P.length / 3;
     for (let t = 0; t + 2 < count; t += 3) {
-      const a = (I ? I.getX(t) : t) * 3, b = (I ? I.getX(t + 1) : t + 1) * 3, c = (I ? I.getX(t + 2) : t + 2) * 3;
+      const a = (I ? I[t]! : t) * 3, b = (I ? I[t + 1]! : t + 1) * 3, c = (I ? I[t + 2]! : t + 2) * 3;
       f(P[a]!, P[a + 1]!, P[a + 2]!, P[b]!, P[b + 1]!, P[b + 2]!, P[c]!, P[c + 1]!, P[c + 2]!);
     }
   }

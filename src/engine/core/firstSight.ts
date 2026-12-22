@@ -98,8 +98,8 @@ export class FirstSight {
     return new Promise(done => { this.settling.push({ until: performance.now() + most, calm: 0, done }); });
   }
 
-  /** Have these things (and all in them) made ready to be drawn, a little a frame: resolves once they are. */
-  ready(things: readonly THREE.Object3D[]): Promise<void> {
+  /** Have these things (and all in them) made ready to be drawn, a little a frame, and some `work` of theirs done, a step at a time: resolves once they are. */
+  ready(things: readonly THREE.Object3D[], work?: Iterator<unknown>): Promise<void> {
     const wears = new Map<THREE.Material, THREE.Object3D>(), pictures = new Set<THREE.Texture>(), shapes = new Set<THREE.BufferGeometry>();
     for (const t of things) t.traverse(o => {
       const mesh = o as THREE.Mesh;
@@ -111,12 +111,16 @@ export class FirstSight {
         for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) pictures.add(v as THREE.Texture);
       }
     });
-    return new Promise(done => {
+    return new Promise((done, failed) => {
       const mats = new Set<THREE.Material>();
       for (const o of new Set(wears.values())) this.jobs.push(camera => { for (const m of this.ask([o], camera)) mats.add(m); });
       for (const p of pictures) this.jobs.push(() => this.renderer.initTexture(p));
       for (const g of shapes) this.jobs.push(() => this.send(g));
-      this.jobs.push(() => { this.waits.push({ mats, done }); });
+      const step = () => {
+        try { if (work && !work.next().done) { this.jobs.unshift(step); return; } } catch (e) { failed(e); return; }
+        this.waits.push({ mats, done });
+      };
+      this.jobs.push(step);
     });
   }
 

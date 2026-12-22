@@ -100,6 +100,18 @@ describe("the first sight of a thing", () => {
     expect(g.frame().length).toBe(2);
   });
 
+  it("does the work that goes with it a step at a time, all of it, before saying it's ready; and says so if it fails", async () => {
+    const g = game(), did: number[] = [];
+    let ready = false, failed = "";
+    void g.sight.ready([mesh()], (function* () { for (let k = 0; k < 5; k++) { did.push(k); yield; } })()).then(() => { ready = true; });
+    for (let i = 0; i < 20 && !ready; i++) { g.frame(); await Promise.resolve(); await Promise.resolve(); }
+    expect(did).toEqual([0, 1, 2, 3, 4]);
+    expect(ready).toBe(true);
+    void g.sight.ready([], (function* () { yield; throw new Error("no"); })()).catch((e: Error) => { failed = e.message; });
+    for (let i = 0; i < 5; i++) { g.frame(); await Promise.resolve(); await Promise.resolve(); }
+    expect(failed).toBe("no");
+  });
+
   it("says when all that's shown is there (for the loading screen)", async () => {
     const g = game(), a = mesh();
     g.slow.add(a.material as THREE.Material);

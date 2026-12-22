@@ -46,7 +46,7 @@ import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
 import { TrafficCabs } from "./playground/drive/TrafficCabs";
-import { beamsIn } from "./world/traffic/vehicleRig";
+import { beamsIn, buildRig } from "./world/traffic/vehicleRig";
 import { WHEEL_DETAIL } from "./world/traffic/wheels";
 import { ParkedCars } from "./world/traffic/ParkedCars";
 import { SignalLamps } from "./world/traffic/SignalLamps";
@@ -57,6 +57,8 @@ import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
+import { cabinOf } from "./playground/drive/DriverBody";
+import { vehicleKind } from "./world/traffic/vehicles";
 import { RoadSkin, sceneStreets } from "./world/real/roadSkin";
 import { StaticProbe } from "./engine/vehicle/probe";
 import { fbm } from "./world/real/ground";
@@ -106,6 +108,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPr
 renderer.setPixelRatio(quality.pixelRatio);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// (a shader's log is asked for while working on the game only: the page waits for the graphics card to answer)
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
@@ -116,7 +120,11 @@ const env = new Environment(scene, renderer, camera, quality.mobile ? CLOUD_QUAL
 env.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
 // (no standing still while a shader's made for something new; the cars' close-up models ready before they're shown)
 const sight = new FirstSight(renderer, scene);
-readyNears(parts => sight.ready(parts));
+readyNears((parts, work) => sight.ready(parts, work), id => {
+  const kind = vehicleKind(id), rig = buildRig(kind, 0);
+  cabinOf(rig, kind.category);
+  rig.dispose();
+});
 // (fewer pixels when the frame rate falls short of the screen's refresh, more when there's room: on a
 // phone only; the refresh is measured before loading starts)
 const scaler = new ResolutionScaler(r => renderer.setPixelRatio(r), quality.pixelRatio, quality.minPixelRatio, quality.maxPixelRatio);
