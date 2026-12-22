@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { clean, type Fine, len2, roundOff, type V } from "./curves";
 import type { Junction, Rd } from "./layout";
-import { boxOf, type Box, convexParts, poly, type Poly, S, segmentInside, Tag } from "./poly";
+import { boxOf, type Box, clipHalf, convexParts, inside, poly, type Poly, S, sampleAt, segmentInside, Tag } from "./poly";
 import { H } from "./style";
 import { bandPoint, type Stations } from "./surface";
 
@@ -21,6 +21,10 @@ const STEP = 10 * Math.PI / 180;
 const ISLAND = 1.2;
 /** the smallest hole worth leaving open: how wide, m (a smaller one's paved over) */
 const HOLE = 3;
+/** how far its surface may lie from its roads' own heights, m */
+const STRAY = 0.2;
+/** … and the squares it's cut into where it lies further, m */
+const CELL = 5;
 
 /** what an edge of a piece is: inside the junction, an open side, or across an arm where its ribbon starts */
 const IN = Tag.X, SIDE = Tag.K, ACROSS = Tag.O;
@@ -54,6 +58,75 @@ export function junctionShape(j: Junction, all: Stations[], fine: Fine): Poly[] 
     const mine = inner.filter(h => within(v, h[0]!.x, h[0]!.z));
     for (const h of mine) for (const p of h) if (!within(v, p.x, p.z)) return null;
     fill(v, mine, out);
+  }
+  return strays(out, j, all) ? shaped(out, j, all) : out;
+}
+
+/**
+ * Does the piece lie well under or over the roads it joins? (Triangles go straight across from one edge to
+ * another: where ramps of different heights run together over a long way they'd cut through the ground, which
+ * keeps to the roads.)
+ */
+function strays(tris: Poly[], j: Junction, all: Stations[]): boolean {
+  const boxes = tris.map(boxOf);
+  const off = (rd: Rd, s0: number, s1: number) => {
+    const st = all[rd.idx]!;
+    for (let i = 0; i < st.s.length; i++) {
+      if (st.s[i]! < s0 || st.s[i]! > s1) continue;
+      const x = st.x[i]!, z = st.z[i]!, k = tris.findIndex((t, q) => x >= boxes[q]!.x0 && x <= boxes[q]!.x1 && z >= boxes[q]!.z0 && z <= boxes[q]!.z1 && inside(t, x, z, -1e-3));
+      if (k >= 0 && Math.abs(sampleAt(tris[k]!, x, z, 2) - H.road - st.y[i]!) > STRAY) return true;
+    }
+    return false;
+  };
+  return j.arms.some(a => a.end ? off(a.rd, a.rd.L - a.t, a.rd.L) : off(a.rd, 0, a.t)) || j.inner.some(rd => off(rd, 0, rd.L));
+}
+
+/**
+ * The same piece cut into squares, each of their corners at the height of the road it's nearest to (a little of the
+ * others' too, so two roads at different heights run into each other): what the ground under it goes by. Its outline
+ * keeps its own points, and their heights.
+ */
+function shaped(tris: Poly[], j: Junction, all: Stations[]): Poly[] {
+  const roads = [...new Set([...j.arms.map(a => a.rd), ...j.inner])].map(rd => all[rd.idx]!);
+  const height = (x: number, z: number): number => {
+    let sum = 0, y = 0;
+    for (const st of roads) {
+      let best = Infinity, at = 0;
+      for (let i = 0; i + 1 < st.s.length; i++) {
+        const dx = st.x[i + 1]! - st.x[i]!, dz = st.z[i + 1]! - st.z[i]!, px = x - st.x[i]!, pz = z - st.z[i]!, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz || 1)));
+        const d = (px - dx * t) ** 2 + (pz - dz * t) ** 2;
+        if (d < best) { best = d; at = st.y[i]! + (st.y[i + 1]! - st.y[i]!) * t; }
+      }
+      const w = (best + 1) ** -3;
+      sum += w; y += at * w;
+    }
+    return y / sum + H.road;
+  };
+  const out: Poly[] = [];
+  for (const p of tris) {
+    const b = boxOf(p), v = p.v, n = v.length / S;
+    // (a point on the outline stays on its line: it's what the kerbs, and the ribbons beside it, go by)
+    const inner = (x: number, z: number) => {
+      for (let i = 0; i < n; i++) {
+        const k = (i + 1) % n, ax = v[i * S]!, az = v[i * S + 1]!, bx = v[k * S]!, bz = v[k * S + 1]!;
+        if (len2(x - ax, z - az) < 1e-6) return false;
+        if (p.t[i] !== IN && Math.abs((bx - ax) * (z - az) - (bz - az) * (x - ax)) < 1e-6 * len2(bx - ax, bz - az)) return false;
+      }
+      return true;
+    };
+    for (let i = Math.floor(b.x0 / CELL); i * CELL < b.x1; i++) {
+      let q = clipHalf(p, 1, 0, -i * CELL, IN);
+      q &&= clipHalf(q, -1, 0, (i + 1) * CELL, IN);
+      for (let k = Math.floor(b.z0 / CELL); q && k * CELL < b.z1; k++) {
+        let c = clipHalf(q, 0, 1, -k * CELL, IN);
+        c &&= clipHalf(c, 0, -1, (k + 1) * CELL, IN);
+        if (!c) continue;
+        const corners: number[][] = [];
+        for (let o = 0; o < c.v.length; o += S) { const x = c.v[o]!, z = c.v[o + 1]!, y = inner(x, z) ? height(x, z) : c.v[o + 2]!; corners.push([x, z, y, y, 0, 0]); }
+        const r = poly(corners, [...c.t]);
+        if (r) out.push(r);
+      }
+    }
   }
   return out;
 }
