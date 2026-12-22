@@ -335,6 +335,16 @@ export class Kit {
       yield;
     }
   }
+  /**
+   * What follows goes in a patch of its own, by where (x, z) of the current frame is, until the next
+   * `patch` or the outermost frame's end: for a site hundreds of metres across built in one frame, whose
+   * far end is drawn or not, and its small things let go, by themselves.
+   */
+  patch(x: number, z: number, size = 200): void {
+    const w = this.toWorld(x, 0, z);
+    this.cellKey = `p${Math.floor(w.x / size)},${Math.floor(w.z / size)}`;
+    this.pick();
+  }
   private depth = 0;
   /** how many outermost frames have been opened */
   piece = 0;
@@ -780,9 +790,14 @@ export class Kit {
 
   /** Join everything made so far into meshes (call once, when the building's done). */
   build(): THREE.Group {
-    if (this.built) return this.group;
-    this.built = true;
-    for (const [key, b] of this.buckets) {
+    if (!this.built) for (const _ of this.meshing()) { /* (all of them, now) */ }
+    return this.group;
+  }
+
+  /** `build`, a mesh at a time (stopping after each): a big site's take tens of ms between them. */
+  *meshing(): Generator<void, void, unknown> {
+    if (this.built) return;
+    for (const [key, b] of [...this.buckets]) {
       if (!b.idx.length) continue;
       const [cell, lod, kind] = key.split("|") as [string, string, string];
       const g = Kit.toGeometry(b, kind === "s");
@@ -796,10 +811,12 @@ export class Kit {
       this.triangles += b.idx.length / 3;
       const c = g.boundingSphere!.center;
       this.meshes.push({ mesh, lod: Number(lod), x: c.x + this.origin[0], z: c.z + this.origin[1] });
+      this.buckets.delete(key);
+      yield;
     }
+    this.built = true;
     this.buckets.clear();
     this.group.position.set(this.origin[0], 0, this.origin[1]);
-    return this.group;
   }
 
   /** Draw only what's near enough to see at its level of detail (call each frame). */

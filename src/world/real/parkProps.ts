@@ -1,0 +1,277 @@
+/**
+ * What stands in real Kuwait's parks and gathering places (siteParks.ts): lamps, benches, café
+ * tables, hipped and flat-roofed pavilions, pergolas, railings, play sets, pitches' goals and
+ * floodlights. Each is built in the current frame of the Kit, its front +z.
+ */
+import type { Kit, Shape } from "../kit/Kit";
+import * as props from "../kit/lib/props";
+import type { SiteCtx } from "./siteBuilders";
+import { hang } from "./siteBuildersExtra";
+import { TAU, type V3 } from "./parkLand";
+
+type Life = SiteCtx["life"];
+export type Name = { ar: string; en: string };
+
+/** a park lamp with two arms, a lantern hung from each */
+export function twinLamp(k: Kit, life: Life, h = 4.6, col = "#2f3b35"): void {
+  k.lod(1);
+  k.cyl(0, 0, 0, 0.09, h, col, { seg: 5, top: 0.055, caps: false });
+  k.box(0, h - 0.12, 0, 1.75, 0.05, 0.05, col);
+  for (const s of [-1, 1]) k.cyl(s * 0.85, h - 0.62, 0, 0.13, 0.42, "#fff0cf", { seg: 5, top: 0.19, night: 1 });
+  k.lod(2);
+  k.cyl(0, 0, 0, 0.2, 0.5, col, { seg: 6, top: 0.12 });
+  for (const s of [-1, 1]) { k.beam(0, h - 0.6, 0, s * 0.45, h - 0.12, 0, 0.04, col); k.cyl(s * 0.85, h - 0.2, 0, 0.24, 0.12, col, { seg: 6, top: 0.05 }); }
+  k.lampLight(life.lamps, 0, h - 0.4, 0);
+  k.solid(0, 0, 0.25, 0.25, 0, h);
+}
+
+/** a slim modern post, its light a bar along the top */
+export function postLamp(k: Kit, life: Life, h = 4.4, col = "#4a4e52"): void {
+  k.lod(1);
+  k.box(0, 0, 0, 0.14, h, 0.14, col);
+  k.box(0, h, 0.3, 0.16, 0.08, 0.9, col);
+  k.box(0, h - 0.05, 0.42, 0.12, 0.05, 0.6, "#fff3d6", { night: 1 });
+  k.lampLight(life.lamps, 0, h - 0.1, 0.42);
+  k.solid(0, 0, 0.2, 0.2, 0, h);
+}
+
+/** a knee-high light by a path */
+export function bollardLight(k: Kit, life: Life, col = "#54585b"): void {
+  k.lod(2);
+  k.cyl(0, 0, 0, 0.08, 0.72, col, { seg: 6 });
+  k.cyl(0, 0.72, 0, 0.08, 0.16, "#fff0cf", { seg: 6, night: 1 });
+  k.cyl(0, 0.88, 0, 0.1, 0.05, col, { seg: 6 });
+  k.lampLight(life.lamps, 0, 0.8, 0);
+}
+
+/** a slatted bench, somebody's place to sit */
+export function bench(k: Kit, life: Life, col = "#a5392e"): void {
+  k.lod(1);
+  for (const [z, y] of [[-0.12, 0.42], [0.02, 0.42], [0.16, 0.42]] as const) k.box(0, y, z, 1.7, 0.05, 0.11, col);
+  k.box(0, 0.6, -0.24, 1.7, 0.1, 0.05, col); k.box(0, 0.78, -0.27, 1.7, 0.1, 0.05, col);
+  k.lod(2);
+  for (const s of [-1, 1]) { k.box(s * 0.7, 0, 0.02, 0.07, 0.42, 0.42, "#2c2f31"); k.box(s * 0.7, 0.42, -0.25, 0.06, 0.48, 0.05, "#2c2f31"); }
+  k.solid(0, -0.03, 1.7, 0.5, 0, 0.45);
+  for (const x of [-0.45, 0.45]) hang(k, life, "sit", x, 0.02, 0, 1, 0.5, 0.45);
+}
+
+/** a stone block to sit on */
+export function block(k: Kit, life: Life, w: number, d: number, col: string, h = 0.45): void {
+  k.lod(1);
+  k.box(0, 0, 0, w, h, d, col);
+  k.solid(0, 0, w, d, 0, h);
+  hang(k, life, "sit", 0, d / 2 - 0.2, 0, 1, 0.5, h);
+}
+
+/** a café table and its chairs (`n`), a parasol over it if it has a colour */
+export function table(k: Kit, life: Life, n: number, chair: string, parasol?: string, top = "#e8e0d0"): void {
+  k.lod(2);
+  k.cyl(0, 0, 0, 0.05, 0.72, "#3c3e40", { seg: 5, caps: false });
+  k.cyl(0, 0.72, 0, 0.45, 0.04, top, { seg: 8 });
+  k.solid(0, 0, 0.7, 0.7, 0, 0.76);
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + 0.4;
+    k.place(Math.sin(a) * 0.82, 0, Math.cos(a) * 0.82, a + Math.PI, () => {
+      k.lod(2);
+      k.box(0, 0.4, 0, 0.44, 0.06, 0.44, chair);
+      k.box(0, 0.46, -0.2, 0.44, 0.42, 0.05, chair);
+      k.box(0, 0, 0, 0.34, 0.4, 0.34, "#3a3c3e");
+    });
+  }
+  const p = k.toWorld(0, 0, 0);
+  life.hangouts.push({ kind: "sit", what: "cafe", x: p.x + Math.sin(0.4 + k.yaw) * 0.82, y: p.y + 0.46, z: p.z + Math.cos(0.4 + k.yaw) * 0.82, heading: k.yaw + 0.4 + Math.PI, r: 0.5, room: 1, cup: "coffee" });
+  if (!parasol) return;
+  k.lod(1);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, b = (i + 1) / 6 * TAU, R = 1.45; k.tri([0, 2.75, 0], [Math.cos(b) * R, 2.25, Math.sin(b) * R], [Math.cos(a) * R, 2.25, Math.sin(a) * R], parasol, { both: true }); }
+  k.lod(2);
+  k.cyl(0, 0.76, 0, 0.03, 2, "#d8d2c4", { seg: 4, caps: false });
+}
+
+/** a hipped roof: w × d at its walls, eaves `over` m out at height y, `h` high, its ridge along the longer side */
+export function hipRoof(k: Kit, x: number, z: number, w: number, d: number, y: number, h: number, over: number, col: string, o?: Shape): void {
+  const X = w / 2 + over, Z = d / 2 + over, r = Math.max(0.01, Math.abs(X - Z)), rx = X > Z ? r : 0.01, rz = X > Z ? 0.01 : r, t = y + h, drop = 0.16;
+  const a: V3 = [x - X, y, z + Z], b: V3 = [x + X, y, z + Z], c: V3 = [x + X, y, z - Z], e: V3 = [x - X, y, z - Z];
+  k.quad(a, b, [x + rx, t, z + rz], [x - rx, t, z + rz], col, o);
+  k.quad(b, c, [x + rx, t, z - rz], [x + rx, t, z + rz], col, o);
+  k.quad(c, e, [x - rx, t, z - rz], [x + rx, t, z - rz], col, o);
+  k.quad(e, a, [x - rx, t, z + rz], [x - rx, t, z - rz], col, o);
+  // its eaves' board, and the ceiling under them
+  for (const [p, q] of [[a, b], [b, c], [c, e], [e, a]] as const) k.quad([p[0], y - drop, p[2]], [q[0], y - drop, q[2]], q, p, "#6b4a35");
+  k.quad([e[0], y - drop, e[2]], [c[0], y - drop, c[2]], [b[0], y - drop, b[2]], [a[0], y - drop, a[2]], "#8c6a4c", { night: 0.12 });
+}
+
+export interface PavilionLook { wall: string; roof: string; timber: string; glass?: string; name?: Name; sign?: { bg: string; fg: string } }
+
+/**
+ * A restaurant under a hipped roof, w × d, its glazed front and veranda on +z: the walls behind, the
+ * dining room's glass between timber posts, a small raised hip over the ridge.
+ */
+export function hipPavilion(k: Kit, life: Life, w: number, d: number, look: PavilionLook, h = 3.3): void {
+  const bd = d * 0.68, bz = -d / 2 + bd / 2, gl = look.glass ?? "#8fb2bb", n = Math.max(3, Math.round(w / 2.6));
+  k.lod(0);
+  k.box(0, -0.6, 0, w + 1, 0.72, d + 1, "#cbb795");
+  k.box(0, 0.12, bz, w * 0.94, h, bd, look.wall);
+  hipRoof(k, 0, 0, w, d, h + 0.3, Math.min(w, d) * 0.3, 1.1, look.roof);
+  hipRoof(k, 0, 0, w * 0.34, d * 0.34, h + 0.3 + Math.min(w, d) * 0.27, Math.min(w, d) * 0.11, 0.4, look.roof);
+  k.box(0, h + 0.3 + Math.min(w, d) * 0.12, 0, w * 0.34, Math.min(w, d) * 0.15, d * 0.34, look.wall, { night: 0.25 });
+  // the glass front, a hand out from its wall
+  k.quad([-w * 0.45, 0.14, bz + bd / 2 + 0.05], [w * 0.45, 0.14, bz + bd / 2 + 0.05], [w * 0.45, h - 0.35, bz + bd / 2 + 0.05], [-w * 0.45, h - 0.35, bz + bd / 2 + 0.05], gl, { gloss: 0.8, night: 0.75 });
+  for (let i = 0; i <= n; i++) { const x = -w / 2 + 0.2 + (w - 0.4) * i / n; k.box(x, 0.12, d / 2 - 0.15, 0.2, h + 0.05, 0.2, look.timber); }
+  k.lod(1);
+  for (let i = 0; i <= n; i++) { const x = -w * 0.45 + w * 0.9 * i / n; k.box(x, 0.12, bz + bd / 2 + 0.1, 0.12, h - 0.4, 0.12, look.timber); }
+  k.box(0, h - 0.35, bz + bd / 2 + 0.12, w * 0.92, 0.3, 0.16, look.timber);
+  // windows down its sides, lit
+  for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
+    const z = bz + (i - 0.5) * bd * 0.45;
+    k.box(s * (w * 0.47 + 0.02), 0.95, z, 0.08, 1.5, bd * 0.26, gl, { gloss: 0.7, night: 0.6 });
+    k.box(s * (w * 0.47 + 0.05), 2.45, z, 0.16, 0.12, bd * 0.3, look.timber);
+  }
+  // timber braces under the eaves
+  k.lod(2);
+  for (let i = 1; i < n; i++) { const x = -w / 2 + 0.2 + (w - 0.4) * i / n; for (const s of [-1, 1]) k.beam(x, h - 0.5, d / 2 - 0.15, x + s * 0.7, h + 0.1, d / 2 - 0.15, 0.09, look.timber); }
+  if (look.name) { k.lod(1); k.sign(0, h - 0.33, d / 2 + 0.02, Math.min(4.6, w * 0.4), 0.62, { ...look.name, style: "plate", bg: look.sign?.bg ?? "#4a3020", fg: look.sign?.fg ?? "#f5e8cf" }, { night: 0.8 }); }
+  k.solid(0, 0, w + 1, d + 1, -0.6, 0.12);
+  k.solid(0, bz, w * 0.94, bd, 0, h);
+  for (const i of [0, n]) k.solid(-w / 2 + 0.2 + (w - 0.4) * i / n, d / 2 - 0.15, 0.25, 0.25, 0, h);
+  hang(k, life, "enter", 0, bz + bd / 2 + 0.7, Math.PI, 3, 1, 0.12);
+}
+
+export interface BoxLook { wall: string; trim: string; glass?: string; name?: Name; /** the face it's of: slats, stone courses, a green wall, plain */ face?: "timber" | "stone" | "plain" | "green"; awning?: string; terrace?: boolean; tall?: number; sign?: { bg: string; fg: string } }
+
+/**
+ * A flat-roofed modern pavilion, w × d × h, its shopfront on +z: a full-height glass front under a
+ * deep canopy, a frame of its own stone, timber or white render, a roof terrace with planters or the
+ * plant behind a screen.
+ */
+export function boxPavilion(k: Kit, life: Life, w: number, d: number, h: number, look: BoxLook): void {
+  const gl = look.glass ?? "#7d9aa5", n = Math.max(2, Math.round(w / 3)), f = d / 2;
+  k.lod(0);
+  k.box(0, -0.6, 0, w + 0.6, 0.72, d + 0.6, "#c9bfae");
+  k.box(0, 0.12, -0.2, w - 0.5, h - 0.12, d - 0.9, look.wall);
+  // the front's frame: jambs and head, proud of the glass
+  for (const s of [-1, 1]) k.box(s * (w / 2 - 0.35), 0.12, f - 0.55, 0.7, h, 1.1, look.wall);
+  k.box(0, h - 0.9, f - 0.55, w - 1.4, 1.02, 1.1, look.wall);
+  k.quad([-w / 2 + 0.7, 0.14, f - 0.62], [w / 2 - 0.7, 0.14, f - 0.62], [w / 2 - 0.7, h - 0.9, f - 0.62], [-w / 2 + 0.7, h - 0.9, f - 0.62], gl, { gloss: 0.85, night: 0.8 });
+  // the canopy
+  if (look.awning) { k.box(0, 2.75, f + 0.75, w - 0.6, 0.16, 2.6, look.awning); for (const s of [-1, 1]) k.box(s * (w / 2 - 0.55), 0.12, f + 1.85, 0.12, 2.64, 0.12, look.trim); }
+  // the parapet
+  for (const [x, z, ww, dd] of [[0, f - 1.2, w - 0.5, 0.2], [0, -d / 2 + 0.35, w - 0.5, 0.2], [w / 2 - 0.35, -0.2, 0.2, d - 1.9], [-w / 2 + 0.35, -0.2, 0.2, d - 1.9]] as const) k.box(x, h, z, ww, look.terrace ? 1.05 : 0.7, dd, look.terrace ? gl : look.wall, look.terrace ? { gloss: 0.8 } : undefined);
+  k.lod(1);
+  for (let i = 1; i < n; i++) k.box(-w / 2 + 0.7 + (w - 1.4) * i / n, 0.12, f - 0.58, 0.08, h - 1.02, 0.1, look.trim);
+  k.box(0, 2.45, f - 0.58, w - 1.4, 0.08, 0.1, look.trim);
+  if (look.face === "timber") for (let y = 0.5; y < h - 0.2; y += 0.42) for (const s of [-1, 1]) k.box(s * (w / 2 - 0.24), y, -0.2, 0.06, 0.2, d - 1.2, look.trim);
+  if (look.face === "stone") for (let y = 0.7; y < h; y += 0.75) for (const s of [-1, 1]) k.box(s * (w / 2 - 0.24), y, -0.2, 0.05, 0.05, d - 1.2, look.trim);
+  if (look.face === "green") for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.box(s * (w / 2 - 0.2), 0.3 + (i % 2) * 0.4, -d * 0.35 + i * d * 0.2, 0.25, h - 1 - (i % 3) * 0.5, d * 0.17, i % 2 ? "#5f7d3f" : "#6d8b49");
+  if (look.name) k.sign(0, h - 0.72, f + 0.06, Math.min(5.4, w * 0.45), 0.66, { ...look.name, style: "shop", bg: look.sign?.bg ?? "#2d2f31", fg: look.sign?.fg ?? "#f4ecdc" }, { night: 0.9 });
+  if (look.terrace) {
+    for (const s of [-1, 1]) k.box(s * w * 0.28, h, -d * 0.24, w * 0.3, 0.55, 0.7, "#8b6f50"), k.box(s * w * 0.28, h + 0.55, -d * 0.24, w * 0.29, 0.4, 0.6, "#64834a");
+    k.box(0, h + 2.5, -d * 0.08, w * 0.6, 0.12, d * 0.4, look.trim);
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) k.box(x * w * 0.29, h, -d * 0.08 + z * d * 0.19, 0.12, 2.5, 0.12, look.trim);
+  } else {
+    k.box(-w * 0.18, h, -d * 0.18, w * 0.4, 1.3, d * 0.3, "#b9b4aa");
+    k.lod(2);
+    for (let i = 0; i < 3; i++) k.box(w * 0.12 + i * 1.5, h, -d * 0.2, 1.1, 0.95, 1.1, "#d2d0cb");
+  }
+  k.solid(0, 0, w + 0.6, d + 0.6, -0.6, 0.12);
+  k.solid(0, -0.2, w - 0.5, d - 0.7, 0, h);
+  if (look.awning) for (const s of [-1, 1]) k.solid(s * (w / 2 - 0.55), f + 1.85, 0.16, 0.16, 0, 2.7);
+  hang(k, life, "enter", 0, f + 0.2, Math.PI, 3, 1, 0.12);
+}
+
+/** a railing along x, `len` long: posts and rails */
+export function railing(k: Kit, len: number, col = "#5b3a28", h = 1.05, solid = true): void {
+  k.lod(1);
+  k.box(0, h - 0.08, 0, len, 0.08, 0.09, col);
+  k.box(0, h * 0.5, 0, len, 0.06, 0.05, col);
+  const n = Math.max(1, Math.round(len / 1.8));
+  for (let i = 0; i <= n; i++) k.box(-len / 2 + len * i / n, 0, 0, 0.09, h, 0.09, col);
+  if (solid) k.solid(0, 0, len, 0.12, 0, h);
+}
+
+/** a pergola of white columns and slats, `len` along x */
+export function pergola(k: Kit, len: number, d = 3.2, h = 2.8, col = "#eee8da", slat = "#7a4a2e"): void {
+  k.lod(0);
+  for (const s of [-1, 1]) k.box(0, h, s * d / 2, len + 0.6, 0.2, 0.16, slat);
+  const n = Math.max(2, Math.round(len / 3));
+  for (let i = 0; i <= n; i++) for (const s of [-1, 1]) { const x = -len / 2 + len * i / n; k.box(x, 0, s * d / 2, 0.34, h, 0.34, col); k.solid(x, s * d / 2, 0.36, 0.36, 0, h); }
+  k.lod(1);
+  for (let x = -len / 2; x <= len / 2; x += 0.75) k.box(x, h + 0.2, 0, 0.1, 0.14, d + 0.9, slat);
+}
+
+/** a play house on posts, with a slide, a ramp and a pitched roof, in bright colours */
+export function playHouse(k: Kit, cols: readonly [string, string, string]): void {
+  const [a, b, c] = cols;
+  k.lod(0);
+  for (const [x, z] of [[-1.6, 0], [1.6, 0]] as const) {
+    k.box(x, 1.3, z, 1.9, 0.12, 1.9, b);
+    k.roof(x, 3.1, z, 2.3, 0.9, 2.3, a);
+  }
+  k.box(0, 1.3, 0, 1.4, 0.1, 0.9, c);
+  k.quad([-2.5, 1.4, 0.95], [-1.7, 1.4, 0.95], [-1.7, 0.15, 3.4], [-2.5, 0.15, 3.4], c, { both: true });
+  k.quad([1.1, 0.02, -3.0], [2.1, 0.02, -3.0], [2.1, 1.36, -0.95], [1.1, 1.36, -0.95], b, { both: true });
+  k.lod(1);
+  for (const x of [-1.6, 1.6]) for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(x + sx * 0.88, 0, sz * 0.88, 0.12, 3.1, 0.12, sx > 0 ? a : c);
+  for (const [x, z, w, d] of [[-1.6, -0.9, 1.8, 0.06], [1.6, 0.9, 1.8, 0.06], [-2.5, 0, 0.06, 1.8], [2.5, 0, 0.06, 1.8]] as const) k.box(x, 1.42, z, w, 0.7, d, z ? c : b);
+  for (const x of [-2.5, -1.7]) k.beam(x, 1.55, 0.95, x, 0.3, 3.4, 0.08, a);
+  k.solid(-1.6, 0, 1.9, 1.9, 1.2, 2.1); k.solid(1.6, 0, 1.9, 1.9, 1.2, 2.1); k.solid(-2.1, 2.2, 0.9, 2.4, 0, 0.8);
+}
+
+/** a pair of swings */
+export function swings(k: Kit, col: string): void {
+  k.lod(1);
+  k.beam(-1.9, 2.3, 0, 1.9, 2.3, 0, 0.1, col);
+  for (const s of [-1, 1]) for (const z of [-1, 1]) k.beam(s * 1.9, 2.3, 0, s * 2.1, 0, z * 0.9, 0.09, col);
+  k.lod(2);
+  for (const x of [-0.8, 0.8]) { for (const s of [-1, 1]) k.beam(x + s * 0.22, 2.25, 0, x + s * 0.22, 0.5, 0.05, 0.02, "#555"); k.box(x, 0.46, 0.05, 0.5, 0.05, 0.2, "#26282a"); }
+  k.solid(0, 0, 4, 0.3, 2.1, 2.4);
+}
+
+/** a seesaw, and a rider on a spring by it */
+export function seesaw(k: Kit, a: string, b: string): void {
+  k.lod(2);
+  k.box(0, 0, 0, 0.3, 0.45, 0.4, "#6c6f72");
+  k.beam(-1.5, 0.28, 0, 1.5, 0.72, 0, 0.16, a);
+  for (const s of [-1, 1]) k.box(s * 1.2, 0.5 + s * 0.17, 0, 0.05, 0.4, 0.4, b);
+  k.cyl(2.6, 0, 0.4, 0.12, 0.4, "#7d8083", { seg: 6 }); k.ball(2.6, 0.62, 0.4, 0.32, b, { seg: 6, squash: 0.8 }); k.ball(2.95, 0.85, 0.4, 0.18, a, { seg: 6 });
+}
+
+/** a square shade: a membrane on four masts, two of its corners up and two down */
+export function shade(k: Kit, w: number, h: number, col: string): void {
+  const r = w / 2, up = h + 1.1, p: V3[] = [[-r, up, -r], [-r, h, r], [r, up, r], [r, h, -r]], m: V3 = [0, h + 0.45, 0];
+  k.lod(0);
+  for (let i = 0; i < 4; i++) k.tri(p[i]!, p[(i + 1) % 4]!, m, col, { both: true });
+  for (const [x, y, z] of p) { k.cyl(x, 0, z, 0.09, y + 0.1, "#8d9194", { seg: 6 }); k.solid(x, z, 0.25, 0.25, 0, y); }
+}
+
+/** a floodlight mast */
+export function floodMast(k: Kit, life: Life, h = 16): void {
+  k.lod(0);
+  k.cyl(0, 0, 0, 0.22, h, "#aeb3b6", { seg: 6, top: 0.12, caps: false });
+  k.lod(1);
+  k.box(0, h, 0, 2.6, 0.12, 0.16, "#888d90");
+  for (let i = -1; i <= 1; i++) k.box(i * 0.9, h + 0.1, 0.16, 0.7, 0.55, 0.2, "#f4f6ff", { night: 1 });
+  k.lampLight(life.floods, 0, h + 0.3, 0.3);
+  k.solid(0, 0, 0.45, 0.45, 0, h);
+}
+
+/** a goal, its net behind it, `w` wide */
+export function goal(k: Kit, w: number, h = 2.2): void {
+  k.lod(1);
+  for (const s of [-1, 1]) { k.box(s * w / 2, 0, 0, 0.1, h, 0.1, "#f4f4f2"); k.beam(s * w / 2, h, 0, s * w / 2, 0, -1.4, 0.05, "#d8d8d4"); }
+  k.box(0, h, 0, w + 0.1, 0.1, 0.1, "#f4f4f2");
+  k.box(0, 0, -1.4, w, 0.05, 0.05, "#d8d8d4");
+  k.solid(0, -0.7, w, 1.4, 0, h);
+}
+
+/** a flagpole with Kuwait's flag on it */
+export function flagPole(k: Kit, h: number, len = h * 0.24): void {
+  k.lod(0);
+  k.cyl(0, 0, 0, 0.1, h, "#e6e6e2", { seg: 6, top: 0.05, caps: false });
+  k.ball(0, h + 0.05, 0, 0.12, "#d9b45a", { seg: 5 });
+  k.lod(1);
+  k.cyl(0, 0, 0, 0.35, 0.3, "#cfc6b4", { seg: 8 });
+  k.flag(0, h - 0.1, 0, len, 0.07);
+  k.solid(0, 0, 0.3, 0.3, 0, h);
+}
+
+export { props };
