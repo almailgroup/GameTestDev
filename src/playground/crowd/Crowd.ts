@@ -185,7 +185,7 @@ export interface Walker {
   ghost?: boolean;
   /** in a building that's open (indoors.ts), on its real floor: from the way in till they're sent off somewhere else */
   floored?: boolean;
-  /** in there, somebody in their way: how long they've waited for them, s, and when they last did */
+  /** in there, somebody in their way: how long they've been held up by them, s (waiting, or stepping to one side of them and the other), and when they last were */
   gave?: number;
   gaveAt?: number;
   /** and the same for you, whether it's them you're in the way of or somebody before them */
@@ -277,7 +277,7 @@ export interface Director {
 
 /** the ground speeds the sample's walks go at (m/s, a 1.75 m body): what a stride and a beat of the clip are measured by; and the pace they look most like it at */
 const GAIT = { Neutral: 1.95, Relaxed: 1.61, run: 4.9 } as const, AMBLE = 1.4;
-/** indoors: how long they wait for somebody who's in their way, s (you; anybody else), how fast they squeeze past you then, m/s, and how long they may nudge you doing it, s (the first of them: nobody again for `AGAIN` s); and how near they come to you before they wait, m */
+/** indoors: how long they wait for somebody who's in their way, s (you; anybody else: twice that of stepping about them, and they go straight on by), how fast they squeeze past you then, m/s, and how long they may nudge you doing it, s (the first of them: nobody again for `AGAIN` s); and how near they come to you before they wait, m */
 const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.35, AGAIN = 20, BY = 0.45;
 /** (the steering's own, used again for each) */
 const GOER: Goer = { x: 0, z: 0, yaw: 0, v: 0, pace: 0, r: 0, way: new Way(), near: 0, self: -1, party: 0, room: 0 };
@@ -788,6 +788,7 @@ export class Crowd {
     w.watch = undefined;
     w.dodge = undefined;
     w.hold = w.ghost = w.onRoad = w.floored = false;
+    w.gave = 0;
     w.seat = undefined;
     w.face = undefined;
     w.post = undefined;
@@ -1166,6 +1167,8 @@ export class Crowd {
     if (end < reach + 0.4 && Math.hypot(ox - ex, oz - ez) < reach && led.indoors(w, p.x, p.z, p.x, p.z)) { NEXT.there = true; return; }
     // close by them on the side they're less on, or aren't stepping to (face to face: both to their right), if there's floor there (up against them: a little away from them, too)
     if (!o && gap <= BY && w.kept! > WAITS.you) { w.slip = { at: this.time }; this.squeeze(w, led, sx, sz); return; }
+    // (somebody who stands beside their way, not held up by you: a step to one side of them, then the other, and on like that for as long as they stand there; after a while of it, straight on by them)
+    if (o && !held && this.heldUp(w) > 2 * WAITS.them) return;
     const R = reach + 0.05, to = Math.atan2(ox - p.x, oz - p.z), off = d < R ? Math.PI / 2 + Math.min(0.7, (R - d) * 10) : Math.asin(R / d), far = Math.max(0.4, Math.sqrt(Math.max(0, d * d - R * R)) + 0.15), drift = b.vx[who]! * sz - b.vz[who]! * sx, first = Math.abs(drift) > 0.15 ? -Math.sign(drift) : side < -0.1 ? 1 : -1;
     for (const s of [first, -first]) {
       // (not the way they're stepping themselves: they've no other, so they're let by)
@@ -1180,10 +1183,16 @@ export class Crowd {
     if (gap > Math.max(BY, o ? 0 : w.v * 0.7)) { NEXT.speed = Math.min(NEXT.speed, 0.7); return; }
     // (behind somebody you hold up: in line there till it's enough, not on into them)
     const line = !o || (held && w.kept! < WAITS.you);
-    if (o) { const since = this.time - (w.gaveAt ?? -99); w.gave = line ? 0 : since > 1.2 ? 0 : (w.gave ?? 0) + since; w.gaveAt = this.time; }
+    if (o) { this.heldUp(w); if (line) w.gave = 0; }
     // (no room right beside them: another way round, if there is one)
     if ((line ? w.kept! : w.gave!) > 0.5 && led.round(w, ox, oz, R)) { if (o) w.gave = 0; NEXT.speed = 0; return; }
     if (line || w.gave! < WAITS.them) NEXT.speed = 0;
+  }
+  /** How long somebody else has held them up by now, s: counted on from the last time, or from nothing once they've been clear of anybody a moment. */
+  private heldUp(w: Walker): number {
+    const since = this.time - (w.gaveAt ?? -99);
+    w.gaveAt = this.time;
+    return (w.gave = since > 1.2 ? 0 : (w.gave ?? 0) + since);
   }
   /** Is somebody in the middle of squeezing past you? (till they're clear of you, or you of them) */
   private slipping(w: Walker): boolean {

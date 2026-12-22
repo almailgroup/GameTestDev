@@ -118,6 +118,8 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
   there, as long. Once they've begun on squeezing by they finish (`Crowd.squeeze`): past you on the side with more
   floor, solid for the first third of a second they touch you, and not again till they're clear of you; the next to
   come by within twenty seconds aren't solid to you at all, so however many they are you're moved some 20 to 35 cm.
+  Somebody else who stands beside their way (a friend waiting for them) is stepped round for four seconds at most,
+  to one side and the other: after that they go straight on by.
   Standing about in there they don't sidestep into the shelves:
   they're eased aside only onto clear floor.
 - Nobody's gone, or there, before your eyes. What hides somebody is asked of a ray that goes through clear glass (a
