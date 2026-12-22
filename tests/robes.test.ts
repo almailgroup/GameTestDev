@@ -103,6 +103,26 @@ function outside(mesh: THREE.SkinnedMesh, net: Cloak): number {
 }
 
 describe("a robe hangs", () => {
+  it("with every point on the net facing out, as it does at rest", async () => {
+    for (const me of [true, false]) {
+      const { c } = await robed(playerBody("dishdasha", 7, true), me);
+      for (const mesh of (c as unknown as Inside).meshes) {
+        const g = mesh.geometry, H = g.attributes.aHang, F = g.attributes.aFace, N = g.attributes.normal!, P = g.attributes.position!;
+        if (!H || !F) continue;
+        let hung = 0, wrong = 0;
+        for (let i = 0; i < P.count; i++) {
+          // (the hem's turned-in lip and the points by a seam face all ways)
+          if (H.getZ(i) < 0.999 || P.getY(i) < 0.16) continue;
+          hung++;
+          // how far a point faces out from the net is how far it faces out from the body, near enough: never the opposite
+          const x = P.getX(i), z = P.getZ(i), out = (N.getX(i) * x + N.getZ(i) * z) / Math.hypot(x, z);
+          if (out > 0.6 && F.getY(i) < 0) wrong++;
+        }
+        expect(hung).toBeGreaterThan(100);
+        expect(wrong).toBe(0);
+      }
+    }
+  });
   for (const [how, clip, speed] of [["walking", WALK, 1.4], ["running", RUN, 4.2]] as const) it(`with no leg through the player's, ${how}`, async () => {
     const { mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true), legs = legsOf(mesh);
     expect(legs.length).toBeGreaterThan(100);

@@ -307,7 +307,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       for (let c = 0; c < 3; c++) {
         hang![m + c] = Math.round(a3[c]! * 65535);
         off![m + c] = Math.round(Math.min(1, Math.max(-1, o3[c]! / OFFSET)) * 32767);
-        face![m + c] = Math.round(f3[c]! * 127);
+        // (a normal read from the file can be a hair over 1 long, and 128 would come out as -128: facing in)
+        face![m + c] = Math.round(Math.min(1, Math.max(-1, f3[c]!)) * 127);
       }
     }
     for (let i = 0; i < ix.length; i += 3) {
