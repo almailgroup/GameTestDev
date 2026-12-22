@@ -142,6 +142,10 @@ export function impactKind(dv: number): "touch" | "bump" | "crash" | "smash" {
 
 /** The hardest a body was shaken by a hit (its velocity this far from what it was told) without counting it a crash, m/s. */
 export const HIT = 0.7;
+/** the game's physics step, s */
+const PHYSICS_STEP = 1 / 60;
+/** turned further than this at once (cos of half of 0.6 rad), it's put there: the physics turns nothing faster than 47 rad/s */
+const TURNED = Math.cos(0.3);
 
 /**
  * What a driver does after a crash (seconds after it): takes their foot off and then brakes hard
@@ -285,14 +289,18 @@ export class CrashCar {
 
   /**
    * Carry it to `pos`, turned `rot`, over the next `dt` seconds (a puppet only). Far off (more than
-   * `snap` m: a jump of the traffic's own), it's put there at once.
+   * `snap` m: a jump of the traffic's own), or turned round at a stroke, it's put there at once. A
+   * frame shorter than a physics step (a 120 Hz screen, or one straight after a hitch) still moves it
+   * a whole step when one comes, so it's never told to go faster than gets it there in that.
    */
   follow(pos: V3, rot: Q4, dt: number, snap = 3): void {
     if (this.mode !== "puppet" || dt <= 0) return;
+    dt = Math.max(dt, PHYSICS_STEP);
     this.measure();
     const p = this.pos, q = this.rot;
     this.world.read(this.body, p, q);
-    if ((pos.x - p.x) ** 2 + (pos.y - p.y) ** 2 + (pos.z - p.z) ** 2 > snap * snap) {
+    const same = Math.abs(rot.x * q.x + rot.y * q.y + rot.z * q.z + rot.w * q.w);
+    if ((pos.x - p.x) ** 2 + (pos.y - p.y) ** 2 + (pos.z - p.z) ** 2 > snap * snap || same < TURNED) {
       this.world.teleport(this.body, pos, rot);
       this.cmd.vx = this.cmd.vy = this.cmd.vz = this.cmd.wx = this.cmd.wy = this.cmd.wz = 0;
       this.told = false;

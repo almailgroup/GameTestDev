@@ -6,7 +6,7 @@ import { loadCharacters } from "./engine/character/assets";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import type { Character } from "./engine/character/Character";
 import { newSeed, type BodyParams } from "./engine/character/params";
-import { playerBody, playerWears } from "./engine/character/people/player";
+import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/player";
 import { personFor } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
@@ -254,7 +254,7 @@ async function start(): Promise<void> {
   };
   const area = () => kuwait ?? cityGround;
   const home = course.spots[0]!;
-  let playerSeed = 20261216;
+  let playerSeed = PLAYER_SEED;
   // the orange mannequin, or a person in one of the kit's dresses
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);

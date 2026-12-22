@@ -8,7 +8,7 @@ import { letGo, PeopleKit } from "../src/engine/character/people/kit";
 import { DRESSES, figureOf, FOLK, MIX, mixAt, modest, paintOf, personFor, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
 import { standKit } from "../src/engine/character/people/stand";
 import { PersonMaterial, shadowOf, SLOTS } from "../src/engine/character/people/material";
-import { isDress, PLAYER_WEARS, playerBody, playerWears } from "../src/engine/character/people/player";
+import { isDress, PLAYER_WEARS, playerBody, playerWears, PLAYER_SEED } from "../src/engine/character/people/player";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
 import { PART_SHAPES } from "../src/engine/ragdoll/Ragdoll";
@@ -364,11 +364,16 @@ describe("the player's own body", async () => {
     people: here ? { kit: full, finest: 0, m: standKit(full, "m", gltf.scene), f: standKit(full, "f", gltf.scene) } : null,
   });
 
-  it("is the orange mannequin unless asked otherwise, and can be anyone in any of the dresses", () => {
-    expect(PLAYER_WEARS).toBe("mannequin");
-    expect(playerWears("")).toBe("mannequin");
+  it("wears a dishdasha and ghutra unless asked otherwise, and can be the mannequin or anyone in any of the dresses", () => {
+    expect(PLAYER_WEARS).toBe("dishdasha");
+    expect(playerWears("")).toBe("dishdasha");
+    expect(playerWears("?player=mannequin")).toBe("mannequin");
+    const me = playerBody(playerWears(""), PLAYER_SEED, true).look.wear!;
+    expect(me.dress).toBe("dishdasha");
+    expect(me.figure.parts.filter(p => /ghutra|agal/.test(p)).length).toBeGreaterThan(0);
+    expect(me.figure.parts.some(p => /glasses|shades/.test(p))).toBe(false);
     expect(playerWears("?player=abaya&x=1")).toBe("abaya");
-    expect(playerWears("?player=toString")).toBe("mannequin");
+    expect(playerWears("?player=toString")).toBe("dishdasha");
     expect(isDress("suit")).toBe(true);
     expect(playerBody("mannequin", 7, true)).toMatchObject({ mannequin: true, sex: "male", height: 180, weight: 0 });
     for (const d of NAMES) {

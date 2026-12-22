@@ -127,6 +127,53 @@ describe("a body of its real weight", () => {
       w.dispose();
     }
   });
+
+  it("goes the speed it's driven at whatever the screen's frame rate, and a frame of next to no time doesn't fling it", async () => {
+    for (const fps of [60, 120, 144, 90, 30]) {
+      const w = await PhysicsWorld.create();
+      try {
+        const cc = new CrashCar(w, { length: 5, width: 2, height: 1.9, category: "suv" }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
+        const p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0, w: 1 }, v = { x: 0, y: 0, z: 0 }, at = { x: 0, y: 0, z: 0 };
+        const V = 20;
+        let t = 0, owed = 0, fastest = 0, knock = 0, off = 0;
+        for (let i = 0; i < 4 * fps; i++) {
+          // (now and then one straight after another, as after a hitch)
+          const dt = i % 37 === 20 ? 1e-4 : 1 / fps;
+          // (as the game's frame: the steps it's owed, then the traffic moves on and says where next)
+          owed += dt;
+          for (; owed >= 1 / 60; owed -= 1 / 60) { w.step(1 / 60); fastest = Math.max(fastest, cc.velocity(v).z); }
+          knock = Math.max(knock, cc.hit());
+          t += dt;
+          at.z = V * (t + dt);
+          cc.follow(at, q, dt);
+          cc.read(p, { x: 0, y: 0, z: 0, w: 1 });
+          if (i > 10) off = Math.max(off, Math.abs(p.z - V * t));
+        }
+        expect(knock, `${fps} fps`).toBeLessThan(0.05);
+        expect(fastest, `${fps} fps`).toBeLessThan(V * 2.1);
+        expect(off, `${fps} fps`).toBeLessThan(V / 30 + 0.05);
+        cc.dispose();
+      } finally {
+        w.dispose();
+      }
+    }
+  });
+
+  it("turned round at a stroke is put there, not spun there (which would read as a crash)", async () => {
+    const w = await PhysicsWorld.create();
+    try {
+      const cc = new CrashCar(w, { length: 5, width: 2, height: 1.9, category: "suv" }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
+      const p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0, w: 1 }, back = { x: 0, y: 1, z: 0, w: 0 };
+      cc.follow(p, q, 1 / 60); w.step(1 / 60);
+      cc.follow({ x: 0, y: 0, z: 0 }, back, 1 / 60); w.step(1 / 60);
+      expect(cc.hit()).toBeLessThan(0.05);
+      cc.read(p, q);
+      expect(Math.abs(q.y)).toBeCloseTo(1, 3);
+      cc.dispose();
+    } finally {
+      w.dispose();
+    }
+  });
 });
 
 // [the struck vehicle, its size and category]
