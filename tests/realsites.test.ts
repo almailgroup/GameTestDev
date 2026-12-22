@@ -231,6 +231,8 @@ describe("the sites, streamed", () => {
       const b = rs.built.get(s.id)!;
       expect(b, s.id).toBeDefined();
       expect(b.triangles, s.id).toBeGreaterThan(50);
+      // (every shape whole: one broken corner and three.js can't tell where the piece is)
+      b.group.traverse(o => { const g = (o as THREE.Mesh).geometry; if (g) for (const [n, a] of Object.entries(g.attributes)) expect(a.array.findIndex(v => !Number.isFinite(v)), `${s.id}'s ${n}`).toBe(-1); });
       costs.push(`${s.id} ${Math.round(b.triangles / 1000)}k ${b.draws}d ${b.ms.toFixed(0)}ms`);
       // (its solids on or by its footprint: the camps' quads, the oil fields' wells and the piers reach further)
       // (the camps' quads, the oil fields' wells and the piers reach further; the waterfront's jetties and marinas out over the water)

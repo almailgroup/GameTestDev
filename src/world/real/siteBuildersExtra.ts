@@ -1089,6 +1089,8 @@ export function pathStrip(k: Kit, c: SiteCtx, pts: readonly P2[], w: number, col
   const y = (x: number, z: number) => c.ground(x, z) + lift;
   for (let i = 0; i + 1 < pts.length; i++) {
     const [ax, az] = pts[i]!, [bx, bz] = pts[i + 1]!, L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 8));
+    // (the map's paths have a point or two given twice: no way along those)
+    if (L < 1e-6) continue;
     const nx = -(bz - az) / L * w / 2, nz = (bx - ax) / L * w / 2;
     for (let j = 0; j < n; j++) {
       const p = [ax + (bx - ax) * j / n, az + (bz - az) * j / n], q = [ax + (bx - ax) * (j + 1) / n, az + (bz - az) * (j + 1) / n];
