@@ -76,7 +76,8 @@ export class FirstSight {
   private work(camera: THREE.Camera): void {
     if (this.fresh.length || this.jobs.length) {
       const t0 = performance.now(), most = Math.max(this.budget, (this.fresh.length + this.jobs.length) / 4);
-      while (this.fresh.length && performance.now() - t0 < most) for (const m of this.ask(this.fresh.splice(0, 8), camera)) if (this.state[m.id] === COMING) this.coming.push(m);
+      // (one at a time while there are few: each may be a shader put together from nothing, several ms)
+      while (this.fresh.length && performance.now() - t0 < most) for (const m of this.ask(this.fresh.splice(0, this.fresh.length > 40 ? 8 : 1), camera)) if (this.state[m.id] === COMING) this.coming.push(m);
       while (this.jobs.length && performance.now() - t0 < most) this.jobs.shift()!(camera);
     }
     for (let i = this.coming.length - 1; i >= 0; i--) if (this.isReady(this.coming[i]!)) { this.state[this.coming[i]!.id] = SHOWN; this.coming[i] = this.coming[this.coming.length - 1]!; this.coming.pop(); }
