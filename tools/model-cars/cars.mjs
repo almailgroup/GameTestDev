@@ -452,6 +452,27 @@ const TWEAKS = {
     roles: [[/phong9SG1/, null], [/GlassOpaque_Mirror[^|]*phong2SG1/, "black"]],
     covers: [{ on: "rear", at: [0, 0.988], r: [0.136, 0.062], like: /phong4SG1/ }, { on: "wheel", r: 0.042, dome: 0.003 }, { on: "steer", size: [0.04, 0.03] }],
   },
+  // the small hatchback: the roundels in its grille, on its tailgate, wheel caps and steering wheel, its
+  // name on the tailgate, the show plates that spell it, its screen's greeting; and the roof aerial (a
+  // hair that would stand 16 cm over the roof in its measured height)
+  "72ed92061c4c4b3fb4fa8244913a80f9": {
+    logos: [
+      { match: /Atlas/, box: [-0.075, 0.075, 0.6, 0.74, 1.8, 1.93] },
+      { match: /Atlas/, box: [-0.27, 0.27, 0.44, 0.57, 1.95, 1.98] },
+      { match: /Atlas/, box: [-0.06, 0.06, 0.85, 0.97, -1.91, -1.86] },
+      { match: /Atlas/, box: [0.37, 0.5, 0.775, 0.81, -1.87, -1.82] },
+      { match: /Atlas/, box: [-0.27, 0.27, 0.465, 0.585, -1.98, -1.91] },
+      { match: /Ext#Material_Atlas/, box: [-0.03, 0.03, 1.42, 1.64, -1.33, -1.14] },
+      { match: /Rim_FL/, box: [0.803, 0.81, 0.267, 0.326, 1.112, 1.171] },
+      { match: /Int_SW/, box: [0.31, 0.353, 0.915, 0.953, 0.255, 0.283] },
+      { match: /Int_SW/, box: [0.31, 0.35, 0.89, 0.902, 0.24, 0.246] },
+    ],
+    // (a plain boss where each roundel was: the grille's, and the tailgate's in its paint)
+    covers: [{ on: "front", at: [0, 0.67], r: 0.062, dome: 0.004, like: /Ext#Material_Atlas/ }, { on: "rear", at: [0, 0.907], r: 0.056, dome: 0.002, like: /Ext_Trunk_Lid#Car_Paint/ }],
+    paints: [{ match: /\|Screen$/, rect: [0, 0, 1, 1], art: "map" }],
+    // (the door by its own parts: a seat's lever and the mat's edge lie as far out as its card)
+    door: /(Ext|Int)_Door_FL[#_]|Door_Limiter_FL/,
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

@@ -20,7 +20,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { meshopt, prune, textureCompress, cloneDocument } from "@gltf-transform/functions";
 import sharp from "sharp";
 import { cross, norm, dropPieces, lin, io, readModel, texel, visible, boundsOf } from "./lib.mjs";
-import { compareBodies, holesText } from "./compare.mjs";
+import { compareBodies, holesFrom, holesText, VIEWS } from "./compare.mjs";
 import { packNear } from "./pack.mjs";
 import { skin } from "./shell.mjs";
 import { drawnWheel } from "./wheel.mjs";
@@ -136,6 +136,8 @@ export async function buildCar(cfg, file, log = console.log) {
   // (a rule says where it is: `match` and which faces, or whole loose pieces round `at`)
   const told = !!cfg.steer?.at;
   let steer = told ? null : findSteer(kept, comps, box);
+  // (`mirror`: a right-hand-drive one whose wheel is in too many pieces to be found; its hand-set places are as mirrored)
+  if (cfg.mirror && !steer) steer = { at: [-1, 0, 0] };
   if (steer && steer.at[0] < 0) {
     log(`  the steering wheel's on the right: mirrored`);
     toVehicle(kept, { all: { lo: [0, 0, 0], hi: [0, 0, 0] }, ground: 0, long: 2, front: 1 }, 1, true);
@@ -471,7 +473,8 @@ export async function buildCar(cfg, file, log = console.log) {
 
   // ---- the traffic's bodies: the outside, by corner, cheaper and cheaper
   const soupT = bakedTris(kept, tri, shell, cfg);
-  const lod = bakedLod(soupT, BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log);
+  const shapes = [...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true }));
+  const lod = bakedLod(soupT, BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log, undefined, shapes);
   // (the two cheaper ones from one closed skin round that: shell.mjs)
   const shape = unbake(lod);
   const mid = reshade(bakedLod(skin(shape, { size: 0.018, gap: 0.045 }), Math.min(BUDGET.mid, Math.round(lod.I.length / 3 * 0.5)), cfg.name + " mid", [0.01, 0.02, 0.04, 0.08, 0.15], log, SHAPE));
@@ -510,7 +513,6 @@ export async function buildCar(cfg, file, log = console.log) {
     if (a < 0.0015) { const text = `${cfg.name}: the ${name} traffic body has no ${what} on the ${side > 0 ? "left" : "right"} (${(a * 1e4).toFixed(0)} cm²)`; if (cfg.strict === false) log(`  ! ${text}`); else throw new Error(text); }
   }
   // (are they whole? each looked at beside the near pieces)
-  const shapes = [...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true }));
   for (const [name, m] of [["near", lod], ["middling", mid], ["far", far]]) log(`  the ${name} traffic body's holes: ${holesText(compareBodies(shapes, [m]))}`);
   return { doc, prims: kept, nearOut, lod, mid, far, rolling, extras, masks, paints, opaque, stats: { source, badges } };
 }
@@ -939,7 +941,7 @@ function unbake(m) {
 }
 
 /** the far level: the careful simplifier first; what's left over by a sloppy pass on the paint, the glass and the rest apart */
-function bakedLod(tris, target, label, errors, log, weights) {
+function bakedLod(tris, target, label, errors, log, weights, near) {
   // (as carefully as will do: each error in turn until it's within its budget; then a sloppy pass on what's left)
   // (an error that takes it far under (loose pieces pruned whole): the one before, brought down by the sloppy pass)
   const mesh = indexed(tris);
@@ -967,6 +969,11 @@ function bakedLod(tris, target, label, errors, log, weights) {
       ({ done, first } = go(lock));
     }
   }
+  if (done && near) {
+    // (seen through, beside the near pieces: what's dark behind a grille's bars hardly shows from outside, and was left out)
+    const r = compareBodies(near, [done]), put = Object.keys(r).filter(v => r[v].hole > WORN).map(v => `${v} ${backing(done, near, v)}`);
+    if (put.length) log(`  ${label}: seen through from the ${put.join(", ")}: dark sheets behind`);
+  }
   if (done) return done;
   const back = unbake(first);
   const groups = [t => t.part === PART.PAINT, t => t.part === PART.GLASS, t => t.part !== PART.PAINT && t.part !== PART.GLASS];
@@ -981,6 +988,35 @@ function bakedLod(tris, target, label, errors, log, weights) {
   }
   log(`  ${label}: ${out.I.length / 3} triangles`);
   return unmix(out);
+}
+
+/** the share of a traffic body, from any one side, missing beside the near pieces that says it's seen through */
+const WORN = 0.055;
+
+/**
+ * Dark sheets in a traffic body's holes from one side (compare.mjs), each as deep in as the near
+ * pieces' furthest face round there: only where the body stands all round (a hole at its outline is
+ * a piece gone, and a sheet there would hang in the air). Returns how many.
+ */
+function backing(m, near, view) {
+  const h = holesFrom(near, [m], view), { axis, from, u, v } = VIEWS[view], end = from > 0 ? h.box.hi[axis] : h.box.lo[axis], dark = hex("#121315");
+  let put = 0;
+  for (let j = 1; j < h.nv - 1; j++) for (let i = 1; i < h.nu - 1; i++) {
+    const k = j * h.nu + i;
+    if (!h.far[k]) continue;
+    let round = 0;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if ((x || y) && h.has[k + y * h.nu + x]) round++;
+    if (round < 6) continue;
+    const c = [0, 0, 0], q = (du, dv) => { c[u] = h.box.lo[u] + (i + 0.5 + du) * h.step; c[v] = h.box.lo[v] + (j + 0.5 + dv) * h.step; c[axis] = end - from * (h.far[k] + 0.02); return [...c]; };
+    const o = m.P.length / 3, n = [0, 0, 0], corners = [q(-0.5, -0.5), q(0.5, -0.5), q(0.5, 0.5), q(-0.5, 0.5)];
+    n[axis] = from;
+    for (const p of corners) { m.P.push(...p); m.N.push(...n); m.C.push(...dark); m.F.push(PART.BAKED, 0.05, 0); }
+    // (turned towards the looker)
+    const g = cross([0, 1, 2].map(a => corners[1][a] - corners[0][a]), [0, 1, 2].map(a => corners[2][a] - corners[0][a]));
+    if (g[axis] * from > 0) m.I.push(o, o + 1, o + 2, o, o + 2, o + 3); else m.I.push(o, o + 2, o + 1, o, o + 3, o + 2);
+    put++;
+  }
+  return put;
 }
 
 /** a body whose faces each have corners of one kind (the sloppy simplifier joins across kinds: a corner of another kind copied as this one's) */

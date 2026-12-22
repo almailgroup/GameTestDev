@@ -793,6 +793,55 @@
       "v": "006b03 4f81de 8dd38a"
     },
     {
+      "id": "polo",
+      "file": "polo.glb",
+      "phone": "polo.phone.glb",
+      "lods": "polo.lods.glb",
+      "format": "model",
+      "category": "hatchback",
+      "weight": 0.6,
+      "recolour": true,
+      "label": "compact hatchback",
+      "specs": {
+        "kw": 77,
+        "nm": 153,
+        "kg": 1140,
+        "wheelbase": 2.469,
+        "gears": [4.148, 2.37, 1.556, 1.155, 0.859, 0.686],
+        "reverse": 3.394,
+        "final": 4.04,
+        "to100": 11.5,
+        "top": 187,
+        "drive": "fwd",
+        "engine": "petrol",
+        "redline": 6200,
+        "springs": "saloon",
+        "handling": {"front":0.62,"cg":0.53,"circle":10.6,"turns":2.9,"tyre":"comfort","tyreR":0.302,"pad":0.8,"stop":41,"under":3.3,"spare":0.12,"cd":0.31,"area":2.04,"split":1,"centre":"open","springs":{"front":[1.36,0.08,0.07,36],"rear":[1.52,0.085,0.08,34],"roll":4.3,"damp":0.95,"anti":1},"shift":0.36,"stall":1.9,"lag":0.05,"slip":0.8,"esc":6,"nm":0.9}
+      },
+      "size": {
+        "length": 3.971,
+        "width": 1.919,
+        "height": 1.462
+      },
+      "wheelbase": 2.462,
+      "wheel": {
+        "radius": 0.296,
+        "width": 0.188
+      },
+      "wheels": [
+        [0.714, 1.141],
+        [-0.714, 1.141],
+        [0.714, -1.321],
+        [-0.714, -1.321]
+      ],
+      "steer": {
+        "at": [0.332, 0.937, 0.283],
+        "own": true
+      },
+      "door": true,
+      "v": "24c841 2f6e1d d11f0f"
+    },
+    {
       "id": "express-van",
       "file": "express-van.glb",
       "phone": "express-van.phone.glb",

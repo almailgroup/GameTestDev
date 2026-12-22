@@ -1283,6 +1283,93 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "polo": {
+      "title": "2021 Volkswagen Polo Comfortline Plus",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/72ed92061c4c4b3fb4fa8244913a80f9",
+      "uid": "72ed92061c4c4b3fb4fa8244913a80f9",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "hatchback",
+        "sure": 13,
+        "shape": {
+          "length": 3.971,
+          "width": 1.919,
+          "height": 1.462,
+          "wheels": 4,
+          "profile": [0.78, 0.94, 0.97, 0.99, 1, 1, 1, 0.99, 0.97, 0.94, 0.83, 0.72, 0.69, 0.66, 0.62, 0.55]
+        }
+      },
+      "make": "Volkswagen",
+      "model": "Polo 1.6",
+      "known": true,
+      "triangles": {
+        "near.body": 198588,
+        "near.door": 13088,
+        "near.steer": 4997,
+        "near.wheel": 6764,
+        "lod.body": 29984,
+        "mid.body": 9998,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129457,
+        "near.door": 11980,
+        "near.steer": 4997,
+        "near.wheel": 6764
+      },
+      "bytes": {
+        "near": 2355396,
+        "phone": 1402184,
+        "lods": 426552
+      },
+      "sourceTriangles": 290475,
+      "meta": {
+        "uid": "72ed92061c4c4b3fb4fa8244913a80f9",
+        "name": "2021 Volkswagen Polo Comfortline Plus",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNnuH1D_qg1BY2iChp4q1JlfSVWhVbCUB4uapCcb-vRvbXHVUm9Fu_CULX&s=10)\n\nEl Volkswagen Polo 2021 Comfortline es un hatchback subcompacto enfocado en el uso diario y la economía de combustible, generalmente ",
+        "tags": [
+          "volkswagen",
+          "plus",
+          "mexico",
+          "Polo",
+          "comfort",
+          "configurator",
+          "2021",
+          "volkswagen-polo",
+          "polo-plus",
+          "comfortline",
+          "polo-comfortline-plus"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Volkswagen 3d model",
+        "Credits: https://cardesi.cc/"
+      ]
+    },
     "express-van": {
       "title": "2003 Chevrolet Express GMC Savana 2500 Cargo Van",
       "author": "Ddiaz Design",

@@ -168,6 +168,14 @@ export const HANDLING = {
     shift: 0.5, stall: 2.2, lag: 0.06, slip: 1.1, esc: 10, nm: 0.93,
     real: { to60: 9.2, quarter: [17.0, 131], top: 160, est: ["quarter", "stop", "pad"] },
   },
+  "Polo 1.6": {
+    says: "Small, light and honest: an eager little engine worked hard through a slow automatic, nose-led and tidy",
+    front: 0.62, cg: 0.53, circle: 10.6, turns: 2.9, tyre: "comfort", tyreR: 0.302, pad: 0.8, stop: 41, under: 3.3, spare: 0.12, cd: 0.31, area: 2.04,
+    split: 1, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.36, 0.08, 0.07, 36], rear: [1.52, 0.085, 0.08, 34], roll: 4.3, damp: 0.95, anti: 1 },
+    shift: 0.36, stall: 1.9, lag: 0.05, slip: 0.8, esc: 6, nm: 0.9,
+    real: { to60: 10.9, quarter: [18.0, 124], top: 187, est: ["to60", "quarter", "stop", "pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */

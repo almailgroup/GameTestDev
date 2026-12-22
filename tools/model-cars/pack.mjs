@@ -292,10 +292,12 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
 
   // ---- the pieces again
   const buffer = root.listBuffers()[0], counts = {}, had = nodes.map(n => n.getMesh());
-  const order = ["solid", "paint", "cut", "clear"];
+  const order = ["solid", "paint", "cut", "clear"], drawn = new Set();
   for (const n of nodes) {
-    const mesh = doc.createMesh(n.getName()), list = [...out.values()].filter(g => g.node === n).sort((a, b) => order.indexOf(a.m.getName()) - order.indexOf(b.m.getName()));
+    // (a phone's file: a cut-out of less than a hand's breadth, a few stitches or a button's sign, isn't worth a draw call)
+    const mesh = doc.createMesh(n.getName()), list = [...out.values()].filter(g => g.node === n && !(lite && g.m.getName() === "cut" && areaOf(g) < 0.04)).sort((a, b) => order.indexOf(a.m.getName()) - order.indexOf(b.m.getName()));
     for (const g of list) {
+      drawn.add(g.m);
       const acc = (type, a) => doc.createAccessor().setType(type).setArray(a).setBuffer(buffer);
       const p = doc.createPrimitive().setMaterial(g.m).setIndices(acc("SCALAR", g.P.length / 3 > 65535 ? Uint32Array.from(g.I) : Uint16Array.from(g.I)))
         .setAttribute("POSITION", acc("VEC3", Float32Array.from(g.P))).setAttribute("NORMAL", acc("VEC3", Float32Array.from(g.N)))
@@ -307,7 +309,7 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
     counts[n.getName()] = list.length;
   }
   for (const m of had) { for (const p of m.listPrimitives()) p.dispose(); m.dispose(); }
-  const keep = new Set(mats.values());
+  const keep = drawn;
   for (const m of root.listMaterials()) if (!keep.has(m)) m.dispose();
   const used = new Set([...keep].flatMap(m => [m.getBaseColorTexture(), m.getNormalTexture(), m.getMetallicRoughnessTexture(), m.getOcclusionTexture()]));
   for (const t of root.listTextures()) if (!used.has(t)) t.dispose();

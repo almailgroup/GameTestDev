@@ -31,6 +31,7 @@ plain set in `specs.ts`.
 | Charger Hellcat | Rear drive and 707 horses: lights its back tyres off the line, and steps its tail out on the throttle | 2075 (56) | 0.55 | summer | rear | open/open/lsd | 2.6 |
 | Maybach S 580 | Floats on air and settles once: hushed, long, planted, turning tighter than it looks | 2370 (52) | 0.585 | comfort | 33 % | open/open/open | 2.4 |
 | Express 2500 | A tall steel box: slow, noisy, leaning; empty, its tail goes light and hops | 2450 (56) | 0.8 | highway | rear | open/open/open | 3.6 |
+| Polo 1.6 | Small, light and honest: an eager little engine worked hard through a slow automatic, nose-led and tidy | 1140 (62) | 0.53 | comfort | front | open/open/open | 2.9 |
 
 ## On the test track
 
@@ -39,6 +40,7 @@ plain set in `specs.ts`.
 no published test found, estimated from the car's tyres, weight and siblings). "Before" was measured without a
 rollout and going round a circle; "now" is as the magazines do it (the clock starts a foot off the line; SAE
 J266 for the skidpad and the understeer), so the old 0–60 figures would read about 0.2 to 0.3 s shorter measured the same way.
+A car added after that change has no "before": its cells hold the one figure, as it tests now.
 
 | Car | 0–60 mph, s | 0–100 km/h, s | Quarter mile, s @ km/h | Top, km/h | 100–0, m | Skidpad, g (left/right) | Turning circle, m |
 |---|---|---|---|---|---|---|---|
@@ -59,6 +61,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Charger Hellcat | 6.2 → **3.9** (3.6) | 6.4 → 4.1 | 14.1 @ 182 → **11.9 @ 200** (11.6 @ 203) | 283 → **312** (320) | 40.1 → **35.9** (36) | 0.93/0.93 → **0.93/0.93** (0.94) | 13.3 → **11.9** (11.9) |
 | Maybach S 580 | 5.8 → **4.2** (4.3) | 6.1 → 4.4 | 14.4 @ 163 → **12.7 @ 179** (12.7 @ 179) | 245 → **250** (250) | 40.4 → **41.6** (41) | 0.91/0.90 → **0.86/0.86** (0.86) | 14.6 → **12.6** (12.4) |
 | Express 2500 | 9.8 → **8.8** (9.2) | 10.4 → 9.3 | 17.6 @ 127 → **16.7 @ 134** (17 @ 131*) | 160 → **160** (160) | 41.7 → **49.2** (48.5*) | 0.89/0.89 → **0.68/0.68** (0.65*) | 15.5 → **15.0** (14.9) |
+| Polo 1.6 | **10.6** (10.9*) | 11.3 | **17.9 @ 124** (18 @ 124*) | **179** (187) | **41.3** (41*) | **0.80/0.80** (0.8*) | **10.7** (10.6) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -79,6 +82,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Charger Hellcat | 0.2 → 1.9 | 3.0 → 2.9 | 1.2 → 1.4 | 0.5 → 0.7 | 2.2 / 94 % → 2.4 / 96 % | 104 → 44 | 5.1 → 3.7 | 16.1 / 60 |
 | Maybach S 580 | 0.4 → 2.4 | 4.0 → 4.7 | 1.8 → 2.4 | 1.0 → 1.7 | 1.7 / 90 % → 1.4 / 92 % | 6 → 4 | 1.3 → 0.1 | 10.1 / 82 |
 | Express 2500 | 0.5 → 4.1 | 5.9 → 6.9 | 1.9 → 1.9 | 0.6 → 0.7 | 1.2 / 82 % → 1.1 / 82 % | 14 → 5 | 0.1 → 0.3 | 23.7 / 51 |
+| Polo 1.6 | 3.2 | 4.4 | 2.6 | 1.2 | 2.5 / 94 % | 5 | 0.2 | never / 43 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -150,6 +154,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Charger Hellcat:** Car and Driver (3.4 s, 11.4 s at 128 mph, 70–0 153 ft, 0.94 g), Edmunds (4.1 s, 11.9 s at 123 mph, 60–0 104 ft, 0.96 g); 204 mph, 56/44 and the turning circle from its published specifications.
 - **Mercedes-Maybach S 580:** Car and Driver (4.1 s, 12.6 s at 112 mph), Edmunds' S 580 (4.7 s, 12.9 s at 110.8 mph, 60–0 129 ft, 0.86 g); turning circle and tracks Mercedes-Benz.
 - **Express 2500:** axle weights from published specifications; turning circle Cars.com; Eric Peters' road test of the V8 (8.7 s).
+- **Polo 1.6:** Volkswagen's published figures for the 1.6 MPI (77 kW, 153 Nm, six-speed automatic: 0–100 km/h 11.5 s, 187 km/h, 10.6 m turning circle, 1,140 kg); the quarter mile, braking and skidpad are estimates from road tests of the same body
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

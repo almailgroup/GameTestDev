@@ -69,5 +69,24 @@ export function compareBodies(near, body, { step = 0.04, tol = 0.1 } = {}) {
   return report;
 }
 
+/**
+ * Where a body has holes from one side, as `compareBodies` counts them: the box and grid looked
+ * along, for each line how far in the near body's furthest face round there is (0: no hole), and
+ * whether the body has a face on it at all.
+ */
+export function holesFrom(near, body, view, { step = 0.04, tol = 0.1 } = {}) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const m of [...near, ...body]) for (const i of m.I) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], m.P[i * 3 + a]); hi[a] = Math.max(hi[a], m.P[i * 3 + a]); }
+  const box = { lo: lo.map(x => x - step), hi: hi.map(x => x + step) };
+  const A = depths(near, view, box, step), B = depths(body, view, box, step), { nu, nv } = A, far = new Float32Array(nu * nv), has = Uint8Array.from(B.d, d => (Number.isFinite(d) ? 1 : 0));
+  for (let j = 1; j < nv - 1; j++) for (let i = 1; i < nu - 1; i++) {
+    const k = j * nu + i;
+    let f = -Infinity;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) f = Math.max(f, A.d[k + y * nu + x]);
+    if (Number.isFinite(f) && B.d[k] > f + tol) far[k] = f;
+  }
+  return { box, step, tol, nu, nv, far, has };
+}
+
 /** the worst of a report, in a few words ("front 0.4 %, top 1.2 %") */
 export const holesText = r => Object.entries(r).map(([k, x]) => `${k} ${(x.hole * 100).toFixed(1)}${x.out > 0.002 ? `+${(x.out * 100).toFixed(1)}` : ""}`).join(", ") + " %";

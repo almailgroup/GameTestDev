@@ -103,7 +103,8 @@ describe("how it's put together", () => {
       expect(h, id).toBeTruthy();
       expect(catalogModel(id)!.specs.handling, `${id}: run node tools/build-model-cars.mjs specs`).toEqual(forGame(h));
     }
-    expect(new Set(REAL.values()).size).toBe(17);
+    // (no two of them from the same row)
+    expect(new Set(REAL.values()).size).toBe(REAL.size);
   });
 
   it("the weight where the real one carries it, more on the front of all but a few", () => {
