@@ -897,6 +897,175 @@ const TWEAKS = {
     logos: [{ match: /\|Chassis$/, box: [-0.07, 0.07, 0.62, 0.72, 2.1, 2.2] }],
     door: { outline: [[0.875, 0.37], [0.895, 0.5], [0.905, 0.75], [0.9, 0.95], [0.88, 1.03], [0.8, 1.13], [0.7, 1.215], [0.6, 1.3], [0.5, 1.38], [0.4, 1.455], [0.3, 1.52], [0.2, 1.565], [0.1, 1.592], [0, 1.607], [-0.2, 1.62], [-0.39, 1.627], [-0.36, 1.4], [-0.325, 1.18], [-0.285, 1.0], [-0.265, 0.7], [-0.27, 0.37]], cut: [{ match: /./, x: 0.7 }], edge: { top: 1.05 }, jamb: { top: 1.05 } },
   },
+  // the NX: the emblem in the grille, on the wheels and the steering wheel, the names across the
+  // tailgate, the name on the screen, its show plates, the tyre maker's names
+  "6ec3585436b8434a89e0023d30b877d1": {
+    drop: /Trunk_Chrome_Shiny/,
+    // (its light grey metal, by its name taken for a lamp)
+    roles: [[/\|MetalLight$/, "auto"]],
+    logos: [
+      { match: /./, box: [-0.09, 0.09, 0.675, 0.81, 2.272, 2.335] },
+      { match: /./, box: [-0.28, 0.28, 0.465, 0.605, 2.275, 2.315] },
+      { match: /./, box: [-0.28, 0.28, 0.75, 0.89, -2.265, -2.185] },
+    ],
+    // (the last: a dark sheet close behind the grille: the orange seats showed through its slits)
+    covers: [
+      { on: "wheel", r: 0.03, dome: 0.003 }, { on: "steer", size: [0.05, 0.035], dome: 0.002 },
+      { on: "front", at: [0, 0.755], size: [0.3, 0.1], w: [[-0.3, 2.197], [-0.15, 2.215], [0.15, 2.215], [0.3, 2.197]], cell: 0.15, lift: 0, over: /^nothing$/, like: /Body_PlasticDark/ },
+    ],
+    door: { match: /FrontLeftDoor_/ },
+    paints: [
+      { match: /\|Screens$/, rect: [0.07, 0.13, 0.92, 0.505], art: "map" },
+      { match: /\|Wheels$/, rect: [0.335, 0.435, 0.445, 0.525], normal: true },
+      { match: /\|Wheels$/, rect: [0.095, 0.44, 0.145, 0.63], normal: true }, { match: /\|Wheels$/, rect: [0.205, 0.46, 0.255, 0.63], normal: true },
+      { match: /\|Wheels$/, rect: [0.855, 0.51, 0.905, 0.71], normal: true }, { match: /\|Wheels$/, rect: [0.765, 0.51, 0.815, 0.67], normal: true },
+      { match: /\|Wheels$/, rect: [0.33, 0.82, 0.61, 0.875], normal: true }, { match: /\|Wheels$/, rect: [0.35, 0.915, 0.67, 0.975], normal: true },
+    ],
+  },
+  // the Hummer: its name spelt out in the light bar, the marks on its doors, tailgate, seats,
+  // steering wheel and dashboard, the wheel caps, the maker's tiles on the screen, the tyre maker's names
+  // (and the seats' stitching and the front doors' switch marks: a draw call each, cut out of pictures that repeat)
+  "7cd584fc9ba54acd9002d4286a08e419": {
+    recolour: false,
+    door: { match: /_Door_FL_/ },
+    drop: /Ext_Hummer_boot_blackpaint|hummerev|\|Alpha_L$|dash_edition_icons|Door_F[LR]_Buttons_icons|\|(stitches|SW_Costura)$/,
+    covers: [
+      { on: "wheel", r: 0.045, dome: 0.003 }, { on: "steer", at: [0, -0.1495], size: [0.036, 0.0115], like: /steeringwheel_plasticdiffuse/ },
+      // (the letters were holes in the light bar's six middle panes: each pane laid again, whole)
+      ...[[0.0907, 2.446, 2.439], [0.275, 2.439, 2.428], [0.4605, 2.427, 2.399]].flatMap(([u, a, b]) => [1, -1].map(m => (
+        { on: "front", at: [u * m, 1.095], size: [0.0752, 0.0158], w: m > 0 ? [[u - 0.075, a], [u + 0.075, b]] : [[-u - 0.075, b], [-u + 0.075, a]], lift: 0, cut: true, over: /LightsMain__Etrunk/, like: /LightsMain__Etrunk/ }))),
+    ],
+    paints: [
+      { match: /\|screen1$/, rect: [0.125, 0.15, 0.925, 0.45], art: "map" },
+      { match: /\|tire$/, rect: [0.32, 0.3, 0.71, 0.385], fill: [20, 20, 20] }, { match: /\|tire$/, rect: [0.33, 0.815, 0.71, 0.895], fill: [20, 20, 20] }, { match: /\|tire$/, rect: [0.215, 0.47, 0.275, 0.71], fill: [20, 20, 20] },
+    ],
+  },
+  // the Sierra: the letters in the grille, on the tailgate, the doors, the bed's wall and the wings'
+  // vents, the red ones on the steering wheel and the sills, the speakers' maker; the seats' and doors'
+  // stitching and the switches' lit marks (a draw call each, cut out of pictures)
+  "41d0b29e3d2f4854a9b6349ccf918a1e": {
+    drop: /Ext_Sierra_AT4_rearcab_plasticdiffuse__grey|Frontgrill_gmc_|Ext_Door_F[LR]_AT4_|Ext_At4x?_Front_|Ext_AT4logo|stealingwheel_selfillumrough__gmc|__gmcred|doorsill_front_selfillumdiffuse__at4x[^|]*\|Interior_ICon|Ext_Door_Trunk_(AT4x|Denali)_chromebright|Trunk_Denali_plasticdiffuse__red1|Frontside_plasticdiffuse__exteriortex|Frontlight_plasticdiffuse__gmc|\|bose$|\|(Costuras|costura_roja|Red_Stitch)$|\|Interior_ICon$/,
+    // (a peg left standing out of the bed's side)
+    logos: [{ match: /rearcab_/, box: [1.005, 1.05, 0.965, 1.055, -1.175, -1.095] }],
+    door: { match: /Door_(details_)?FL_/i, out: [[-2, 0.3, -1, 3, -4, 4]] },
+  },
+  // the Malibu: the bow ties front and rear, on the wheels and the steering wheel, its name on the
+  // boot and the doors, the maker's on the screen, the speakers' maker
+  "c689df3e4b6a4df1b0b409309d00a728": {
+    drop: /goldshiny/,
+    logos: [
+      { match: /Malibu_LS_chrome/, box: [0.4, 0.57, 0.95, 0.985, -2.37, -2.32] },
+      { match: /Malibu_LS_chrome/, box: [-0.1, 0.1, 0.57, 0.66, 2.35, 2.46] }, { match: /Malibu_LS_chrome/, box: [-0.09, 0.09, 0.92, 0.99, -2.42, -2.38] },
+      { match: /Door_FL_chrome/, box: [0.9, 0.93, 0.62, 0.66, 0.59, 0.88] }, { match: /Door_FR_chrome/, box: [-0.93, -0.9, 0.62, 0.66, 0.59, 0.88] },
+    ],
+    covers: [{ on: "wheel", r: 0.03, dome: 0.003 }, { on: "steer", at: [0, 0.034], size: [0.042, 0.022] }],
+    // (both front doors' skins are named the right's, both mirrors' the left's)
+    door: { match: /Ext_Door_FL_|Int_[dD]oor_FL_|Ext_interior_FL_carpaint|Ext_Door_FR_carpaint/, out: [[-2, 0.3, -1, 3, -4, 4]] },
+    paints: [
+      { match: /\|dash$/, rect: [0.765, 0.86, 0.995, 0.995], art: "map" },
+      { match: /\|dash$/, rect: [0.87, 0.77, 0.99, 0.835], fill: [60, 60, 60] }, { match: /\|dash$/, rect: [0.6, 0.055, 0.725, 0.115] },
+    ],
+  },
+  // the 2010 Raptor: the name across the grille, the names on the tailgate and the wings, the
+  // letters on the wheels, the oval on the steering wheel; its cab's skin is one piece, the door's gaps drawn on
+  "607459e78b8141beb99c9e347aabef9a": {
+    recolour: false,
+    paintMat: "CaarP",
+    drop: /winga_body_2_EXT_Metal|body_body_2_EXT_Metal/,
+    roles: [[/digital_gauge/, "interior", [12, 14, 16]]],
+    paints: [{ match: /\|Int_Display$/, rect: [0.165, 0.85, 0.275, 0.898], fill: [7, 8, 9] }],
+    covers: [
+      { on: "front", at: [0, 0.99], size: [0.46, 0.06], w: [[-0.47, 2.655], [-0.4, 2.68], [-0.3, 2.705], [-0.2, 2.72], [-0.1, 2.731], [0, 2.736], [0.1, 2.731], [0.2, 2.72], [0.3, 2.705], [0.4, 2.68], [0.47, 2.655]], thick: 0.05, lift: 0, deep: 0.1, cut: true, step: 0.012, like: /hooda_plastic2/ },
+      { on: "wheel", r: 0.045, dome: 0.003 }, { on: "steer", size: [0.05, 0.024] },
+    ],
+    door: {
+      outline: [[1.173, 0.508], [1.195, 0.75], [1.206, 0.93], [1.206, 1.365], [1.157, 1.414], [1.0, 1.542], [0.844, 1.669], [0.648, 1.806], [0.53, 1.839], [0.256, 1.874], [-0.061, 1.89], [-0.07, 1.4], [-0.086, 0.52]],
+      cut: [{ match: /body_(body|plastic2|rubber_trim|frame|black|weatherstrip)_/, x: 0.7 }, { match: /interior_(plastic|bump_plastic|metal|chrome|mottled)_/, x: 0.78 }],
+      // (the seat's side, the dashboard's end, the pillars' trim)
+      out: [[0.55, 0.785, 0, 2.2, -0.2, 1.3], [0.7, 0.79, 1.5, 1.75, -0.05, 0.05]],
+      // (a thin pillar: an edge along it would show inside the windscreen)
+      edge: { bare: [[0.55, 1.3, 1.25, 1.9]] }, jamb: { bare: [[0.55, 1.3, 1.25, 1.9], [-0.2, 0.02, 1.32, 1.95]] },
+    },
+  },
+  // the 2014 C 63: the star in the grille, on the boot and the wheels, the badge on the bonnet, the
+  // tuner's name round the rims; one skin for the whole body, the door's gaps drawn on
+  "f3b3da1832294845be7b05a21b5ad8fd": {
+    recolour: false,
+    logos: [
+      { match: /./, box: [-0.12, 0.12, 0.49, 0.72, 2.18, 2.31] },
+      { match: /./, box: [-0.05, 0.05, 0.74, 0.8, 2.09, 2.19] },
+      { match: /./, box: [-0.07, 0.07, 0.87, 1.0, -2.27, -2.23] },
+      // (the tuner's name on the seats' backs)
+      { match: /Interior_Geo/, box: [0.31, 0.39, 0.845, 0.865, -0.335, -0.32] }, { match: /Interior_Geo/, box: [-0.405, -0.33, 0.84, 0.855, -0.37, -0.35] },
+    ],
+    covers: [
+      { on: "wheel", r: 0.036, dome: 0.003 }, { on: "steer", r: 0.03, dome: 0.002 },
+      // (the grille's bar goes on across where the star stood)
+      { on: "front", at: [0, 0.6125], size: [0.096, 0.0115], w: [[-0.1, 2.2665], [0, 2.2745], [0.1, 2.2665]], thick: 0.04, lift: 0, over: /Kit0_Coloured/, like: /Kit0_Coloured/ },
+    ],
+    paints: [
+      { match: /d8d3721/, rect: [0, 0, 0.27, 0.27], fill: [70, 70, 70] }, { match: /d8d3721/, rect: [0.29, 0.015, 0.79, 0.095] },
+      // (the tuner's name on the speedometer, the plaque on the dashboard, the crest by the gear lever)
+      { match: /InteriorA_Material/, rect: [0.262, 0.779, 0.338, 0.803], fill: [9, 9, 9] }, { match: /InteriorA_Material/, rect: [0.212, 0.708, 0.4, 0.742] },
+      { match: /InteriorA_Material/, rect: [0.598, 0.222, 0.692, 0.31], fill: [120, 122, 122] },
+    ],
+    door: {
+      outline: [[0.852, 0.249], [0.864, 0.338], [0.878, 0.457], [0.886, 0.594], [0.881, 0.697], [0.86, 0.817], [0.78, 0.93], [0.67, 1.045], [0.46, 1.075], [0.381, 1.125], [0.21, 1.228], [0.004, 1.288], [-0.236, 1.3], [-0.4925, 1.305], [-0.4925, 1.0], [-0.5045, 0.851], [-0.4925, 0.697], [-0.458, 0.543], [-0.415, 0.389], [-0.376, 0.286]],
+      cut: [{ match: /Kit0_(Paint|Coloured|Base|Window|WindowInside)_Geo/, x: 0.55 }, { match: /Interior_Geo/, x: 0.7 }],
+      // (the seat's switches and its belt's buckle)
+      out: [[0.5, 0.685, 0.2, 0.75, -0.55, 0.95]],
+      // (a thin pillar: an edge along it would show inside the windscreen)
+      edge: { bare: [[-0.1, 0.82, 0.9, 1.35]] }, jamb: { bare: [[-0.1, 0.82, 0.9, 1.35], [-0.6, -0.4, 0.97, 1.35]] },
+    },
+    // (bits of the windscreen's frame and the wing's trim that the line catches)
+    notDoor: [[0.55, 0.7, 1.0, 1.06, 0.63, 0.71], [0.78, 0.82, 0.82, 0.89, 0.805, 0.862]],
+  },
+  // the C 63 S: the star in the grille, on the boot, the wheels and the steering wheel, the badge on
+  // the bonnet, the names on the boot, the tuner's on the rims and the brakes, the tyre maker's
+  "07f1e84892384aa08891b1f4cf266dd0": {
+    recolour: false,
+    paintMat: "c63MAT_AMG_C63_Base_004",
+    door: { match: /ANC_Door_L_/ },
+    // (the corner of the sheet behind the wing, that would swing out in the air)
+    notDoor: [[0.75, 0.85, 0.84, 0.97, 0.715, 0.86]],
+    logos: [
+      { match: /./, box: [-0.105, 0.105, 0.48, 0.7, 2.27, 2.36] },
+      { match: /./, box: [-0.04, 0.04, 0.79, 0.85, 2.13, 2.22] },
+      { match: /SM_FrontKit/, box: [0.25, 0.335, 0.555, 0.58, 2.25, 2.325] },
+      { match: /./, box: [0.2, 0.41, 0.73, 0.78, -2.32, -2.25] }, { match: /./, box: [-0.41, -0.22, 0.73, 0.78, -2.31, -2.24] },
+      { match: /MAT_Details_MAT1/, box: [0.85, 0.88, 0.69, 0.73, 0.9, 1.13] }, { match: /MAT_Details_MAT1/, box: [-0.88, -0.85, 0.69, 0.73, 0.9, 1.13] },
+    ],
+    covers: [{ on: "rear", at: [0, 0.838], r: 0.058, like: /MAT_AMG_C63_Base_004/ }, { on: "wheel", r: 0.04, dome: 0.003 },
+      // (the grille's bars go on across where the star stood)
+      ...[-0.062, 0, 0.062].map(u => ({ on: "front", at: [u, 0.592], size: [0.0045, u ? 0.076 : 0.1], w: [[-0.1, 2.338], [0.1, 2.338]], thick: 0.04, lift: 0, over: /SM_FrontKit.*MAT_Details_MAT1/, like: /ANC_SteeringWheel_16/ })),
+      { on: "steer", at: [0, -0.0236], r: 0.038, dome: 0.002, like: /ANC_SteeringWheel_25/ }],
+    paints: [
+      // (the tuner's name on the sills, the steering wheel and the speedometer, the speakers' maker's)
+      { match: /Details_INT1/, rect: [0.085, 0.05, 0.405, 0.095] }, { match: /Details_INT1/, rect: [0.745, 0.497, 0.965, 0.542] }, { match: /Details_INT1/, rect: [0.09, 0.78, 0.168, 0.796], fill: [2, 3, 5] },
+      { match: /Details_INT1/, rect: [0.8, 0.742, 0.92, 0.768] }, { match: /Details_INT1/, rect: [0.828, 0.825, 0.872, 0.872] },
+      { match: /c96cb19/, rect: [0.03, 0.29, 0.11, 0.88] }, { match: /c96cb19/, rect: [0.135, 0.3, 0.205, 0.7] }, { match: /c96cb19/, rect: [0.8, 0.3, 0.885, 0.7] },
+      { match: /MAT_Tire_Brake1/, rect: [0.06, 0.32, 0.95, 0.72], fill: [146, 92, 40] },
+      { match: /MAT_Tire_Hub1/, rect: [0.34, 0.01, 0.96, 0.16], fill: [204, 204, 204] },
+    ],
+  },
+  // the Boss: the pony in the grille and on the steering wheel; its lamps' glow is a picture in
+  // signal colours (green, blue), not light: painted out, and the bulbs' discs that are nothing else left out;
+  // a body all of a piece, the door's gaps drawn on
+  "e15676ce063f41d4aeffde06f36087b2": {
+    recolour: false,
+    paintMat: "Livery",
+    roles: [[/_lod14_Internal_0/, "interior"]],
+    logos: [{ match: /Chrome/, box: [-0.07, 0.08, 0.6, 0.75, 2.23, 2.3] }],
+    covers: [{ on: "steer", r: 0.035 }],
+    paints: [{ match: /\|Light$/, rect: [0, 0, 1, 1], only: "glow" }, { match: /\|Internal$/, rect: [0.09, 0.612, 0.165, 0.642] }],
+    drop: /\|Refr$/,
+    door: {
+      outline: [[0.66, 0.278], [0.711, 0.475], [0.721, 0.594], [0.728, 0.8], [0.677, 0.946], [0.656, 0.97], [0.502, 1.1], [0.331, 1.165], [0.194, 1.228], [0.057, 1.276], [-0.114, 1.3], [-0.286, 1.3], [-0.457, 1.293], [-0.628, 1.276], [-0.666, 1.228], [-0.614, 0.985], [-0.628, 0.834], [-0.611, 0.697], [-0.568, 0.56], [-0.517, 0.423], [-0.465, 0.286]],
+      cut: [{ match: /_lod(11_Livery|16_Plas1|2_Chrome|3_glass|15_glass_surr)_0/, x: 0.6 }, { match: /_lod14_Internal_0/, x: 0.72 }],
+      // (a thin pillar: an edge along it would show inside the windscreen)
+      edge: { most: 0.07, bare: [[-0.1, 0.72, 0.9, 1.35]] }, jamb: { bare: [[-0.1, 0.72, 0.9, 1.35], [-0.75, -0.55, 0.97, 1.35]] },
+    },
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

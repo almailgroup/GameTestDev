@@ -17,7 +17,7 @@ const WORDS = {
   taxi: /\b(taxi|cab|yellow.?cab|hackney)\b(?!.?(over|in))/,
   pickup: /\b(pick.?up|pickup.?truck|ute|hilux|tacoma|tundra|f-?150|f-?250|raptor|ram.?1500|ram.?2500|trx|silverado|sierra|navara|ranger|d-?max|cybertruck|l200|triton|gladiator|colorado|titan|frontier|amarok)\b/,
   luxury_suv: /\b(g-?class|g.?63|g.?wagon|g.?500|range.?rover|escalade|navigator|qx80|qx56|lx.?\d{3}h?|lx570|lx600|gls|x7|cullinan|bentayga|urus|dbx|maybach.?gls|lc.?300.?(vx|gr)|land.?cruiser.?vxr)\b/,
-  suv: /\b(suv|crossover|4x4|four.?by.?four|offroad|off.?road|jeep|wrangler|land.?cruiser|prado|patrol|pajero|tahoe|suburban|yukon|explorer|expedition|4runner|fortuner|rav.?4|cr-?v|x5|q7|q8|cayenne|touareg|tucson|santa.?fe|sportage|sorento|xc90|defender|discovery|bronco|durango|grand.?cherokee|highlander|gx\d*|lc.?250)\b/,
+  suv: /\b(suv|crossover|4x4|four.?by.?four|offroad|off.?road|jeep|wrangler|land.?cruiser|prado|patrol|pajero|tahoe|suburban|yukon|explorer|expedition|4runner|fortuner|rav.?4|nx.?\d{3}h?|cr-?v|x5|q7|q8|cayenne|touareg|tucson|santa.?fe|sportage|sorento|xc90|defender|discovery|bronco|durango|grand.?cherokee|highlander|gx\d*|lc.?250)\b/,
   coupe: /\b(coupe|coupé|sports?.?car|supercar|hypercar|roadster|convertible|cabrio(let)?|spyder|spider|gt3|gt-?r|911|ferrari|lamborghini|huracan|aventador|mclaren|bugatti|corvette|mustang|camaro|supra|aston.?martin|hellcat.?coupe|challenger|amg.?gt|r8|nsx|race.?car)\b/,
   hatchback: /\b(hatchback|hatch|golf|polo|yaris|fiesta|focus|i20|i30|mini.?cooper|swift|jazz|fit|clio|corsa|208|micra)\b/,
   sedan: /\b(sedan|saloon|limousine|limo|camry|corolla|accord|civic.?sedan|altima|maxima|sonata|elantra|accent|charger|s-?class|e-?class|c-?class|5.?series|7.?series|3.?series|a4|a6|a8|ls\d*|es\d*|crown|malibu|impala|taurus|crown.?victoria|maybach)\b/,
@@ -65,10 +65,10 @@ export function classify(meta, shape = null) {
       if (n > 4 || L > 7.2 || (H > 2.6 && L > 6)) add("truck", n > 4 ? 4 : 2.5, n > 4 ? `${n} wheels` : "long or tall");
       if (L < 7 && H > 1.95 && H < 2.9 && flatRoof(profile)) add("van", 2.5, "tall and its roof flat to the back");
       if (L < 7 && bed(profile)) add("pickup", 3.5, "a cab and an open bed");
-      if (L >= 4.1 && L < 5.6 && H >= 1.6 && H < 2.1 && !bed(profile)) add("suv", 2, "tall and wagon-shaped");
+      if (L >= 4.1 && L < 5.6 && H >= 1.58 && H < 2.1 && !bed(profile)) add("suv", 2, "tall and wagon-shaped");
       if (L < 4.35 && H >= 1.38 && H < 1.68) add("hatchback", 1.5, "short");
       if (H < 1.33 && L < 5.2) add("coupe", 2, "low");
-      if (L >= 4.4 && L < 5.6 && H >= 1.33 && H < 1.6 && !bed(profile)) add("sedan", 1.5, "long and low");
+      if (L >= 4.4 && L < 5.6 && H >= 1.33 && H < 1.58 && !bed(profile)) add("sedan", 1.5, "long and low");
       if (L > 7.2) { score.suv -= 3; score.sedan -= 3; score.pickup -= 2; }
       if (H < 1.5) { score.suv -= 2; score.luxury_suv -= 2; score.van -= 3; score.bus -= 5; }
     }
@@ -87,9 +87,10 @@ function flatRoof(p) {
   return high >= 0.78 && back[Math.floor(back.length / 2)] > 0.9;
 }
 
-/** an open bed behind a cab: the back third's top well under the cab's, and the cab's roof high */
+/** an open bed behind a cab: the back third's top well under the cab's, and the cab's roof high
+ * (not the highest of all where an aerial stands a good way over it) */
 function bed(p) {
   if (!p?.length) return false;
   const n = p.length, back = p.slice(0, Math.floor(n * 0.3)), cab = p.slice(Math.floor(n * 0.4), Math.floor(n * 0.75));
-  return Math.max(...back) < 0.76 && Math.max(...back) - Math.min(...back) < 0.08 && Math.max(...cab) > 0.92;
+  return Math.max(...back) < 0.76 && Math.max(...back) - Math.min(...back) < 0.08 && Math.max(...cab) > 0.85;
 }

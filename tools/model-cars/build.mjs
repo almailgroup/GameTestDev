@@ -1330,6 +1330,8 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
     if (q.bump) { const t = m.getNormalTexture(); if (t) t.setImage(await maskImage(t.getImage(), q.rect, q.rect[2] - q.rect[0] >= 1 ? [128, 128, 255] : null)).setMimeType("image/png"); continue; }
     for (const [tex, flat] of [[m.getBaseColorTexture(), q.fill ?? null], [m.getNormalTexture(), [128, 128, 255]], [m.getEmissiveTexture(), q.fill ?? [0, 0, 0]]]) {
       if (!tex || !q.normal && flat?.[2] === 255 && flat[0] === 128) continue;
+      // (`only: "glow"`: its glow's picture alone, the colours left as they are)
+      if (q.only === "glow" && tex !== m.getEmissiveTexture()) continue;
       tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear)).setMimeType("image/png");
     }
   }

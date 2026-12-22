@@ -136,9 +136,10 @@ export function trace(outline, step, by = 0) {
 /**
  * The edges: a strip round the outline, `inset` m inside it (the door's) or outside (the body's jamb),
  * from the skin in to the card (or `depth` m in). `tris`: the corners (nine numbers each) of the
- * faces it's to join: the door's, or the body's. Returns { P, N, I } (both sides drawn).
+ * faces it's to join: the door's, or the body's. Returns { P, N, I } (both sides drawn). `bare`: boxes
+ * ([z0, z1, y0, y1]) of the outline left without one: a pillar so thin the strip would show in the windscreen.
  */
-export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1, top = Infinity } = {}) {
+export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1, top = Infinity, bare = [] } = {}) {
   const line = trace(outline, step, inset), look = trace(outline, step, Math.sign(inset) * (Math.abs(inset) + seek));
   const n = line.length, outX = new Float32Array(n).fill(-Infinity), inX = new Float32Array(n).fill(Infinity);
   for (let t = 0; t < tris.length; t += 9) {
@@ -175,6 +176,7 @@ export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, 
     if (Math.max(a.y, b.y) > top) continue;
     // (nor where there's no skin near for it to join: it would stand in the air)
     if (Math.max(met[i], met[j]) > 3) continue;
+    if (bare.some(r => (a.z + b.z) / 2 >= r[0] && (a.z + b.z) / 2 <= r[1] && (a.y + b.y) / 2 >= r[2] && (a.y + b.y) / 2 <= r[3])) continue;
     P.push(outX[i] - 0.002, a.y, a.z, outX[j] - 0.002, b.y, b.z, inX[j], b.y, b.z, inX[i], a.y, a.z);
     // (the door's edge faces out of the outline, the jamb into it)
     const nn = [0, -a.ny * facing, -a.nz * facing];

@@ -82,7 +82,7 @@ describe("the catalog", () => {
       expect(extras?.license).toMatch(/creativecommons/);
       expect(extras?.title).toBe(k.title);
       // the game calls it by its kind, not its maker's name
-      expect(m.label).not.toMatch(/toyota|lexus|infiniti|nissan|jeep|ram\b|mercedes|chevrolet|chevy|gmc|ford|cadillac|dodge|tesla|maybach|roush|mustang|bmw|porsche/i);
+      expect(m.label).not.toMatch(/toyota|lexus|infiniti|nissan|jeep|ram\b|mercedes|chevrolet|chevy|gmc|ford|cadillac|dodge|tesla|maybach|roush|mustang|bmw|porsche|hummer|sierra|malibu/i);
     });
   }
 });

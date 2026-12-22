@@ -49,6 +49,14 @@ plain set in `specs.ts`.
 | Panamera Turbo | Two tonnes that leave like a sports car: all four dig in, flat on its air springs, and it stops as hard as it goes | 1995 (53) | 0.53 | summer | 30 % | open/lsd/open | 2.5 |
 | S 65 Coupé | A thousand newton metres on a short lead: wafts, then hurls itself at the horizon, and holds itself level through a bend | 2180 (54) | 0.55 | summer | rear | open/open/open | 2.3 |
 | Cayenne (2011) | An SUV that steers like a car: firm, level and keen into a bend, its V6 working hard for its pace | 2030 (55) | 0.68 | sport | 40 % | open/lsd/open | 2.65 |
+| NX 350h | Neat and tied down for a crossover: a motor's shove off the line, then a busy four working hard; turns in keenly, pushes wide when hurried | 1850 (57) | 0.635 | highway | 75 % | open/open/open | 2.35 |
+| Hummer EV SUV | Four tonnes thrown down the road by three motors: squats and goes, turns like a far smaller car on its steering back wheels, takes a long way to stop | 4000 (49) | 0.7 | all-terrain | 37 % | open/open/locked | 2.9 |
+| Sierra 1500 AT4X | A V8 truck in hiking boots: racing dampers hold it level over rough ground, lockers at both ends; soft-edged and slow to turn on its mud tyres | 2540 (58) | 0.78 | all-terrain | 35 % | lsd/lsd/locked | 3.3 |
+| Malibu | Light for a big family saloon: a small turbo on a belt that never shifts, soft, quiet and safe; its nose runs wide long before anything else happens | 1422 (61) | 0.56 | highway | front | open/open/open | 2.7 |
+| SVT Raptor (2010) | The first of the desert trucks: wide, tall, on long soft legs and knobbly tyres, an old V8 working hard to move it; floats, leans and stops in its own time | 2650 (56) | 0.78 | all-terrain | 30 % | open/lsd/locked | 3.4 |
+| C 63 Edition 507 | A big unblown V8 in a small coupe: howls to seven thousand, short and darty, its tail quick to move on the throttle | 1765 (54) | 0.5 | summer | rear | open/open/lsd | 2.3 |
+| C 63 S Coupe | Twin turbos and wide hips: a wall of shove from low down, huge grip, a differential that thinks; quicker than it feels, calmer than the old one | 1830 (55) | 0.49 | summer | rear | open/open/lsd | 2.2 |
+| Mustang Boss 302 | A high-revving V8, a manual box and a live back axle: raw and loud, grips hard on a smooth road, hops and steps aside on a rough one | 1647 (55) | 0.51 | summer | rear | open/open/lsd | 2.6 |
 
 ## On the test track
 
@@ -96,6 +104,14 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Panamera Turbo | **3.1** (3) | 3.3 | **11.5 @ 194** (11.3 @ 196) | **306** (306) | **36.6** (36.8) | **0.94/0.94** (0.94) | **12.0** (11.9) |
 | S 65 Coupé | **3.8** (4) | 3.9 | **11.9 @ 195** (12.2 @ 195) | **250** (250) | **35.0** (34.7) | **0.91/0.91** (0.92) | **12.0** (11.9) |
 | Cayenne (2011) | **7.4** (7.3*) | 7.8 | **15.6 @ 149** (15.6 @ 144*) | **223** (230) | **37.5** (37.5*) | **0.83/0.83** (0.85*) | **11.9** (11.9) |
+| NX 350h | **7.2** (7.4) | 7.7 | **15.7 @ 144** (15.8 @ 143*) | **200** (200) | **43.6** (43.2) | **0.78/0.78** (0.79) | **11.7** (11.6) |
+| Hummer EV SUV | **3.6** (3.6) | 3.8 | **12.1 @ 180** (11.9 @ 180) | **180** (180) | **48.5** (48*) | **0.75/0.75** (0.76) | **11.2** (10.8) |
+| Sierra 1500 AT4X | **5.9** (5.8) | 6.2 | **14.5 @ 155** (14.4 @ 154*) | **180** (180) | **44.7** (44.5*) | **0.71/0.71** (0.71*) | **14.4** (14.3) |
+| Malibu | **7.5** (7.8) | 8.1 | **15.9 @ 139** (16.1 @ 140*) | **207** (210) | **39.7** (39.5) | **0.85/0.85** (0.86) | **11.5** (11.4*) |
+| SVT Raptor (2010) | **8.6** (8.5) | 9.2 | **16.6 @ 136** (16.5 @ 140) | **161** (161) | **49.8** (49*) | **0.69/0.69** (0.69*) | **13.6** (13.6) |
+| C 63 Edition 507 | **4.1** (4) | 4.3 | **12.3 @ 192** (12.3 @ 190*) | **280** (280) | **37.1** (37*) | **0.92/0.92** (0.93*) | **11.8** (11.8) |
+| C 63 S Coupe | **3.9** (3.8) | 4.1 | **12.1 @ 193** (12 @ 195) | **290** (290) | **35.5** (35.5*) | **0.97/0.97** (0.98*) | **11.4** (11.3) |
+| Mustang Boss 302 | **4.2** (4.4) | 4.6 | **12.6 @ 184** (12.85 @ 182) | **249** (249) | **35.8** (35.3) | **0.93/0.93** (0.94) | **11.3** (11.2*) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -134,6 +150,14 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Panamera Turbo | 1.8 | 2.6 | 1.5 | 1.2 | 2.6 / 93 % | 6 | 0.3 | 5.6 / 113 |
 | S 65 Coupé | 2.2 | 2.0 | 2.8 | 1.5 | 1.9 / 87 % | 6 | 0.2 | 16.8 / 57 |
 | Cayenne (2011) | 2.6 | 3.9 | 2.5 | 1.0 | 1.5 / 80 % | 6 | 0.0 | 5.6 / 83 |
+| NX 350h | 3.4 | 4.1 | 2.5 | 1.3 | 1.7 / 93 % | 5 | 0.0 | 7.6 / 89 |
+| Hummer EV SUV | 3.2 | 4.6 | 2.0 | 1.6 | 1.1 / 54 % | 2 | 1.2 | 3.2 / 136 |
+| Sierra 1500 AT4X | 4.5 | 5.6 | 1.7 | 1.1 | 1.1 / 75 % | 6 | 0.0 | 3.6 / 113 |
+| Malibu | 3.0 | 4.4 | 2.6 | 1.1 | 1.6 / 92 % | 6 | 0.1 | 11.4 / 77 |
+| SVT Raptor (2010) | 4.3 | 6.4 | 2.7 | 1.6 | 1.1 / 61 % | 5 | 0.0 | 4.7 / 91 |
+| C 63 Edition 507 | 1.8 | 2.6 | 1.4 | 0.8 | 2.5 / 96 % | 5 | 0.6 | 17.1 / 57 |
+| C 63 S Coupe | 1.7 | 2.3 | 1.4 | 0.8 | 2.4 / 96 % | 6 | 0.5 | 15.1 / 63 |
+| Mustang Boss 302 | 2.0 | 2.7 | 1.7 | 1.0 | 2.3 / 93 % | 5 | 0.5 | 15.1 / 59 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -223,6 +247,14 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Panamera Turbo:** Car and Driver (3.0 s, 11.3 s at 122 mph, 70–0 153 ft, 0.94 g, 4,398 lb); MotorTrend (3.0 s, 11.4 s at 121.2 mph); Porsche's specifications (eight-speed PDK ratios, top speed, turning circle).
 - **S 65 Coupé:** Car and Driver (4.1 s, 12.2 s at 122 mph, 4,851 lb); MotorTrend (4.0 s, 12.3 s at 117.8 mph, 60–0 106 ft, 0.92 g); Mercedes-AMG's specifications (seven-speed ratios, limited top speed).
 - **Cayenne (2011):** Porsche's 2011 specification sheet for the V6 with the eight-speed Tiptronic S (0–60 mph 7.4 s, 143 mph, 4,475 lb, ratios, turning circle). No instrumented test of the V6 found: quarter mile, braking and skidpad estimated.
+- **NX 350h:** Lexus UK's technical specification (0–62 mph 7.7 s with four-wheel drive, 124 mph, kerb weight 1,790–1,870 kg, 4,660 mm long on a 2,690 mm wheelbase, Cd 0.34, 2.35 turns, a 5.8 m turning radius, 235/50 R20); Car and Driver's test (7.6 s, 0.79 g, 180 ft from 70 mph), Autocar's (7.1 s). Its quarter mile is worked out from those.
+- **Hummer EV SUV:** Car and Driver's test (11.9 s @ 112 mph, 0.76 g, a 126.7 in wheelbase), MotorTrend's (3.4 s, 11.8 s @ 112.1 mph, 8,660 lb), Cars.com's (3.76 s, 12.12 s @ 111.9 mph); GMC's 830 hp and 3.5 s. Its stopping distance is worked out from its weight and tyres.
+- **Sierra 1500 AT4X:** GMC's figures for the 6.2 V8 and ten-speed (420 hp, 460 lb-ft); Motor Matchup's test (5.7 s, 13.99 s @ 96 mph, 5,538 lb), Car and Driver's of a like Sierra (5.4 s). Its quarter-mile speed, stopping distance and skidpad are worked out from the ZR2 it shares everything with.
+- **Malibu:** Car and Driver's tests of the 1.5 turbo (7.8 s; 16.4 s @ 85 mph, 171 ft from 70 mph, 0.86 g, 3,135 lb), Edmunds' (113 ft from 60 mph); Chevrolet's dimensions. Its belt drive has no steps: seven are put across its real range. The quarter mile and turning circle are worked out.
+- **F-150 SVT Raptor (2010):** Ford's figures for the 5.4 V8 it was launched with (310 hp, 365 lb-ft, the six-speed's ratios, 4.10 axles); Cars.com's test (8.8 s, 5,800 lb), MotorWeek's (8.6 s, 16.5 s @ 87 mph), Jalopnik's (8.2 s). The model's wing says 6.2 L, the later engine: no full test of that one was found, so the 5.4's figures are used. Its stopping distance and skidpad are worked out from the later Raptor's on the same tyres.
+- **C 63 Edition 507:** Mercedes-AMG's figures (507 PS, 610 Nm, 0–100 km/h 4.2 s, 280 km/h limited, the seven-speed's ratios); Car magazine's kerb weight (1,730 kg). Its quarter mile, stopping distance and skidpad are worked out from tests of the ordinary C 63 coupe.
+- **C 63 S Coupe:** Mercedes-AMG's figures (510 PS, 700 Nm, 0–100 km/h 3.9 s, 290 km/h, the nine-speed's ratios, electronic locking differential); Car and Driver's test of the 2017 coupe (3.8 s, 12.0 s @ 121 mph). Its stopping distance and skidpad are worked out from that test's car on the same tyres.
+- **Mustang Boss 302:** Ford's figures (444 hp, 380 lb-ft, 7,500 rpm, the six-speed's ratios, a 3.73 Torsen axle); Car and Driver's test (4.3 s, 12.8 s @ 113 mph), Edmunds' (4.5 s, 12.9 s @ 112.8 mph, 108 ft from 60 mph, 0.94 g, 3,630 lb). Its turning circle is worked out from the GT's.
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

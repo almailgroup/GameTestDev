@@ -149,6 +149,55 @@
       "v": "dd65b6 b898f6 366685"
     },
     {
+      "id": "nx350h",
+      "file": "nx350h.glb",
+      "phone": "nx350h.phone.glb",
+      "lods": "nx350h.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.8,
+      "recolour": true,
+      "label": "compact luxury SUV",
+      "specs": {
+        "kw": 179,
+        "nm": 345,
+        "kg": 1850,
+        "wheelbase": 2.69,
+        "gears": [3.3, 2.05, 1.45, 1.1, 0.87, 0.7],
+        "reverse": 3.3,
+        "final": 3.605,
+        "to100": 7.7,
+        "top": 200,
+        "drive": "awd",
+        "engine": "hybrid",
+        "redline": 6000,
+        "springs": "saloon",
+        "handling": {"front":0.57,"cg":0.635,"circle":11.6,"turns":2.35,"tyre":"highway","tyreR":0.372,"pad":0.79,"stop":43.2,"under":3.5,"spare":0.12,"cd":0.34,"area":2.6,"split":0.75,"centre":"open","springs":{"front":[1.34,0.08,0.075,44],"rear":[1.48,0.085,0.085,44],"roll":4.1,"damp":1.05,"anti":1},"shift":0.12,"stall":1.3,"lag":0.1,"slip":0.8,"esc":6,"nm":0.87}
+      },
+      "size": {
+        "length": 4.656,
+        "width": 2.128,
+        "height": 1.596
+      },
+      "wheelbase": 2.699,
+      "wheel": {
+        "radius": 0.372,
+        "width": 0.251
+      },
+      "wheels": [
+        [0.794, 1.339],
+        [-0.793, 1.331],
+        [0.793, -1.36],
+        [-0.793, -1.36]
+      ],
+      "steer": {
+        "at": [0.37, 0.985, 0.403],
+        "own": true
+      },
+      "door": true,
+      "v": "bc1a93 59b47f c62052"
+    },
+    {
       "id": "rav4",
       "file": "rav4.glb",
       "phone": "rav4.phone.glb",
@@ -392,6 +441,55 @@
       },
       "door": true,
       "v": "9799e2 209e8a 7cb9c2"
+    },
+    {
+      "id": "hummer-ev",
+      "file": "hummer-ev.glb",
+      "phone": "hummer-ev.phone.glb",
+      "lods": "hummer-ev.lods.glb",
+      "format": "model",
+      "category": "luxury_suv",
+      "weight": 0.15,
+      "recolour": false,
+      "label": "electric off-road SUV",
+      "specs": {
+        "kw": 619,
+        "nm": 1627,
+        "kg": 4000,
+        "wheelbase": 3.218,
+        "gears": [1],
+        "reverse": 1,
+        "final": 10.5,
+        "to100": 3.7,
+        "top": 180,
+        "drive": "awd",
+        "engine": "electric",
+        "redline": 13000,
+        "springs": "air",
+        "handling": {"front":0.49,"cg":0.7,"circle":10.8,"turns":2.9,"rear":10,"tyre":"at","tyreR":0.442,"pad":0.76,"stop":48,"under":3.4,"spare":0.06,"cd":0.5,"area":3.7,"split":0.37,"centre":"open","rearDiff":"locked","springs":{"front":[1.2,0.15,0.15,95],"rear":[1.32,0.15,0.16,100],"roll":4.6,"damp":1.1,"anti":1.1},"shift":0,"stall":1,"lag":0.02,"slip":0.9,"esc":6,"nm":1}
+      },
+      "size": {
+        "length": 5.036,
+        "width": 2.344,
+        "height": 1.925
+      },
+      "wheelbase": 3.217,
+      "wheel": {
+        "radius": 0.437,
+        "width": 0.299
+      },
+      "wheels": [
+        [0.911, 1.665],
+        [-0.911, 1.665],
+        [0.903, -1.552],
+        [-0.903, -1.552]
+      ],
+      "steer": {
+        "at": [0.436, 1.331, 0.582],
+        "own": true
+      },
+      "door": true,
+      "v": "94197f 6c6dcf 5f3446"
     },
     {
       "id": "lx700h",
@@ -842,6 +940,55 @@
       "v": "458bb7 f26399 43532a"
     },
     {
+      "id": "raptor-2010",
+      "file": "raptor-2010.glb",
+      "phone": "raptor-2010.phone.glb",
+      "lods": "raptor-2010.lods.glb",
+      "format": "model",
+      "category": "pickup",
+      "weight": 0.3,
+      "recolour": false,
+      "label": "desert pickup",
+      "specs": {
+        "kw": 231,
+        "nm": 495,
+        "kg": 2650,
+        "wheelbase": 3.386,
+        "gears": [4.17, 2.34, 1.52, 1.14, 0.86, 0.69],
+        "reverse": 3.4,
+        "final": 4.1,
+        "to100": 9,
+        "top": 161,
+        "drive": "4wd",
+        "engine": "v8",
+        "redline": 5700,
+        "springs": "pickup",
+        "handling": {"front":0.565,"cg":0.78,"circle":13.6,"turns":3.4,"slack":0.4,"tyre":"at","tyreR":0.436,"pad":0.69,"stop":49,"under":4.3,"spare":0.07,"cd":0.5,"area":3.7,"split":0.3,"centre":"lsd","rearDiff":"locked","springs":{"front":[1.1,0.14,0.145,70],"rear":[1.25,0.15,0.155,110],"roll":6.3,"damp":0.95,"anti":0.45,"bypass":2},"shift":0.4,"stall":2,"lag":0.05,"launch":0.6,"slip":1.5,"esc":12,"nm":0.9}
+      },
+      "size": {
+        "length": 5.611,
+        "width": 2.499,
+        "height": 2.176
+      },
+      "wheelbase": 3.428,
+      "wheel": {
+        "radius": 0.456,
+        "width": 0.349
+      },
+      "wheels": [
+        [0.935, 1.843],
+        [-0.935, 1.843],
+        [0.945, -1.585],
+        [-0.945, -1.585]
+      ],
+      "steer": {
+        "at": [0.474, 1.316, 0.694],
+        "own": true
+      },
+      "door": true,
+      "v": "3b6f03 a82d1f b3da59"
+    },
+    {
       "id": "raptor-r",
       "file": "raptor-r.glb",
       "phone": "raptor-r.phone.glb",
@@ -889,6 +1036,55 @@
       },
       "door": true,
       "v": "b7063f 92dc13 88c931"
+    },
+    {
+      "id": "sierra",
+      "file": "sierra.glb",
+      "phone": "sierra.phone.glb",
+      "lods": "sierra.lods.glb",
+      "format": "model",
+      "category": "pickup",
+      "weight": 0.6,
+      "recolour": true,
+      "label": "luxury off-road pickup",
+      "specs": {
+        "kw": 313,
+        "nm": 624,
+        "kg": 2540,
+        "wheelbase": 3.745,
+        "gears": [4.69, 2.99, 2.15, 1.77, 1.52, 1.28, 1, 0.85, 0.69, 0.64],
+        "reverse": 4.87,
+        "final": 3.23,
+        "to100": 6.1,
+        "top": 180,
+        "drive": "4wd",
+        "engine": "v8",
+        "redline": 6000,
+        "springs": "pickup",
+        "handling": {"front":0.58,"cg":0.78,"circle":14.3,"turns":3.3,"slack":0.2,"tyre":"at","tyreR":0.421,"pad":0.71,"stop":44.5,"under":4.5,"spare":0.1,"cd":0.43,"area":3.55,"split":0.35,"centre":"lsd","frontDiff":"lsd","rearDiff":"locked","springs":{"front":[1.2,0.115,0.11,66],"rear":[1.44,0.115,0.13,106],"roll":5.5,"damp":1.12,"anti":0.8},"shift":0.2,"stall":1.9,"lag":0.05,"launch":0.62,"slip":1.3,"esc":10,"nm":0.88}
+      },
+      "size": {
+        "length": 5.92,
+        "width": 2.491,
+        "height": 2.242
+      },
+      "wheelbase": 3.742,
+      "wheel": {
+        "radius": 0.434,
+        "width": 0.288
+      },
+      "wheels": [
+        [0.874, 2.053],
+        [-0.874, 2.053],
+        [0.874, -1.689],
+        [-0.874, -1.689]
+      ],
+      "steer": {
+        "at": [0.381, 1.289, 1.096],
+        "own": true
+      },
+      "door": true,
+      "v": "70cde5 200326 fd3cf8"
     },
     {
       "id": "silverado",
@@ -1283,6 +1479,55 @@
       "v": "9e630a 0c0c57 fd819e"
     },
     {
+      "id": "malibu",
+      "file": "malibu.glb",
+      "phone": "malibu.phone.glb",
+      "lods": "malibu.lods.glb",
+      "format": "model",
+      "category": "sedan",
+      "weight": 1.2,
+      "recolour": true,
+      "label": "family saloon",
+      "specs": {
+        "kw": 119,
+        "nm": 250,
+        "kg": 1422,
+        "wheelbase": 2.829,
+        "gears": [2.65, 1.85, 1.33, 0.97, 0.71, 0.52, 0.38],
+        "reverse": 2.65,
+        "final": 5.1,
+        "to100": 8.2,
+        "top": 210,
+        "drive": "fwd",
+        "engine": "turbo",
+        "redline": 6500,
+        "springs": "saloon",
+        "handling": {"front":0.61,"cg":0.56,"circle":11.4,"turns":2.7,"tyre":"highway","tyreR":0.34,"pad":0.86,"stop":39.5,"under":3.1,"spare":0.13,"cd":0.29,"area":2.25,"split":1,"centre":"open","springs":{"front":[1.24,0.085,0.08,40],"rear":[1.38,0.09,0.09,38],"roll":4.3,"damp":0.95,"anti":1},"shift":0.1,"stall":1.6,"lag":0.14,"slip":0.8,"esc":6,"nm":0.9}
+      },
+      "size": {
+        "length": 4.933,
+        "width": 2.229,
+        "height": 1.471
+      },
+      "wheelbase": 2.859,
+      "wheel": {
+        "radius": 0.348,
+        "width": 0.247
+      },
+      "wheels": [
+        [0.79, 1.444],
+        [-0.79, 1.444],
+        [0.79, -1.415],
+        [-0.79, -1.415]
+      ],
+      "steer": {
+        "at": [0.385, 0.877, 0.598],
+        "own": true
+      },
+      "door": true,
+      "v": "935ec3 69cb55 93cf91"
+    },
+    {
       "id": "maybach",
       "file": "maybach.glb",
       "phone": "maybach.phone.glb",
@@ -1479,6 +1724,104 @@
       "v": "24c841 2f6e1d d11f0f"
     },
     {
+      "id": "c63-507",
+      "file": "c63-507.glb",
+      "phone": "c63-507.phone.glb",
+      "lods": "c63-507.lods.glb",
+      "format": "model",
+      "category": "coupe",
+      "weight": 0.15,
+      "recolour": false,
+      "label": "V8 sports coupe",
+      "specs": {
+        "kw": 373,
+        "nm": 610,
+        "kg": 1765,
+        "wheelbase": 2.765,
+        "gears": [4.38, 2.86, 1.92, 1.37, 1, 0.82, 0.73],
+        "reverse": 3.42,
+        "final": 2.82,
+        "to100": 4.2,
+        "top": 280,
+        "drive": "rwd",
+        "engine": "v8",
+        "redline": 7200,
+        "springs": "sports",
+        "handling": {"front":0.54,"cg":0.5,"circle":11.8,"turns":2.3,"tyre":"summer","tyreR":0.318,"pad":0.93,"stop":37,"under":1.9,"spare":0.03,"cd":0.34,"area":2.17,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.75,0.065,0.06,46],"rear":[1.9,0.07,0.065,48],"roll":2.6,"damp":1.05,"anti":0.65},"shift":0.1,"stall":1,"lag":0.03,"slip":1.6,"esc":11,"nm":0.92}
+      },
+      "size": {
+        "length": 4.707,
+        "width": 2,
+        "height": 1.382
+      },
+      "wheelbase": 2.763,
+      "wheel": {
+        "radius": 0.325,
+        "width": 0.266
+      },
+      "wheels": [
+        [0.774, 1.482],
+        [-0.764, 1.482],
+        [0.766, -1.281],
+        [-0.766, -1.281]
+      ],
+      "steer": {
+        "at": [0.351, 0.847, 0.361],
+        "own": true
+      },
+      "door": true,
+      "v": "4fd4a1 71b858 ecf581"
+    },
+    {
+      "id": "c63s-coupe",
+      "file": "c63s-coupe.glb",
+      "phone": "c63s-coupe.phone.glb",
+      "lods": "c63s-coupe.lods.glb",
+      "format": "model",
+      "category": "coupe",
+      "weight": 0.2,
+      "recolour": false,
+      "label": "twin-turbo V8 coupe",
+      "specs": {
+        "kw": 375,
+        "nm": 700,
+        "kg": 1830,
+        "wheelbase": 2.84,
+        "gears": [5.35, 3.24, 2.25, 1.64, 1.21, 1, 0.87, 0.72, 0.6],
+        "reverse": 4.8,
+        "final": 3.07,
+        "to100": 3.9,
+        "top": 290,
+        "drive": "rwd",
+        "engine": "turbo",
+        "redline": 7000,
+        "springs": "sports",
+        "handling": {"front":0.545,"cg":0.49,"circle":11.3,"turns":2.2,"tyre":"summer","tyreR":0.34,"pad":0.98,"stop":35.5,"under":1.7,"spare":0.04,"cd":0.35,"area":2.2,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.7,0.064,0.058,48],"rear":[1.88,0.068,0.062,50],"roll":2.3,"damp":1.1,"anti":0.5},"shift":0.08,"stall":1.5,"lag":0.05,"slip":2.2,"esc":9,"nm":0.94}
+      },
+      "size": {
+        "length": 4.751,
+        "width": 1.984,
+        "height": 1.426
+      },
+      "wheelbase": 2.844,
+      "wheel": {
+        "radius": 0.35,
+        "width": 0.278
+      },
+      "wheels": [
+        [0.786, 1.526],
+        [-0.786, 1.526],
+        [0.771, -1.318],
+        [-0.77, -1.318]
+      ],
+      "steer": {
+        "at": [0.346, 0.899, 0.384],
+        "own": true
+      },
+      "door": true,
+      "v": "16f844 7afad7 f4e49b"
+    },
+    {
       "id": "m4",
       "file": "m4.glb",
       "phone": "m4.phone.glb",
@@ -1575,6 +1918,55 @@
       },
       "door": true,
       "v": "ea4560 3d6d38 b84fde"
+    },
+    {
+      "id": "mustang-boss",
+      "file": "mustang-boss.glb",
+      "phone": "mustang-boss.phone.glb",
+      "lods": "mustang-boss.lods.glb",
+      "format": "model",
+      "category": "coupe",
+      "weight": 0.1,
+      "recolour": false,
+      "label": "track-bred muscle coupe",
+      "specs": {
+        "kw": 331,
+        "nm": 515,
+        "kg": 1647,
+        "wheelbase": 2.72,
+        "gears": [3.66, 2.43, 1.69, 1.32, 1, 0.65],
+        "reverse": 3.32,
+        "final": 3.73,
+        "to100": 4.6,
+        "top": 249,
+        "drive": "rwd",
+        "engine": "v8",
+        "redline": 7500,
+        "springs": "sports",
+        "handling": {"front":0.55,"cg":0.51,"circle":11.2,"turns":2.6,"tyre":"summer","tyreR":0.341,"pad":0.94,"stop":35.3,"under":2.1,"spare":0.02,"cd":0.36,"area":2.2,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.7,0.07,0.065,44],"rear":[1.85,0.075,0.075,62],"roll":2.8,"damp":1.05,"anti":0.5},"shift":0.4,"stall":1,"lag":0.03,"launch":0.8,"slip":1.7,"esc":12,"nm":0.92}
+      },
+      "size": {
+        "length": 4.778,
+        "width": 2.037,
+        "height": 1.405
+      },
+      "wheelbase": 2.724,
+      "wheel": {
+        "radius": 0.343,
+        "width": 0.255
+      },
+      "wheels": [
+        [0.784, 1.471],
+        [-0.784, 1.471],
+        [0.781, -1.253],
+        [-0.781, -1.253]
+      ],
+      "steer": {
+        "at": [0.41, 0.887, 0.183],
+        "own": true
+      },
+      "door": true,
+      "v": "0d0cc1 f4bb40 a4d297"
     },
     {
       "id": "s63-coupe",
