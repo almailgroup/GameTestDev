@@ -1287,6 +1287,89 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "ls500h": {
+      "title": "2023 Lexus LS 500h",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/457847960fd547f7b9e80d4ce6223283",
+      "uid": "457847960fd547f7b9e80d4ce6223283",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 12.3,
+        "shape": {
+          "length": 5.224,
+          "width": 2.127,
+          "height": 1.476,
+          "wheels": 4,
+          "profile": [0.73, 0.78, 0.85, 1, 1, 0.99, 0.99, 0.99, 0.97, 0.93, 0.84, 0.71, 0.68, 0.66, 0.62, 0.56]
+        }
+      },
+      "make": "Lexus",
+      "model": "LS 500h",
+      "known": true,
+      "triangles": {
+        "near.body": 199011,
+        "near.door": 15885,
+        "near.steer": 4998,
+        "near.wheel": 8995,
+        "lod.body": 30041,
+        "mid.body": 10000,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129907,
+        "near.door": 11923,
+        "near.steer": 4998,
+        "near.wheel": 7972
+      },
+      "bytes": {
+        "near": 3255104,
+        "phone": 1867432,
+        "lods": 411512
+      },
+      "sourceTriangles": 649167,
+      "meta": {
+        "uid": "457847960fd547f7b9e80d4ce6223283",
+        "name": "2023 Lexus LS 500h",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://media.whichcar.com.au/uploads/2022/12/75a9a576-2023_lexus_ls_lexus_ls500h_update_australia_1.jpg)\n\nFor this latest update, engineers focused on elevating the sedan's levels of comfort, quiet and overall refinement to help balance a range of new ",
+        "tags": [
+          "lexus",
+          "ls",
+          "configurator",
+          "2023",
+          "500h",
+          "lexus-ls-500h",
+          "ls-500h"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Lexus 3d model",
+        "Credits: https://vk.com/car_designer_mods"
+      ]
+    },
     "maybach": {
       "title": "2021 Mercedes-Benz S-Class Maybach",
       "author": "Ddiaz Design",

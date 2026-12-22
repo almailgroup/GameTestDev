@@ -793,6 +793,55 @@
       "v": "5742a6 5e56fc 2f8ab9"
     },
     {
+      "id": "ls500h",
+      "file": "ls500h.glb",
+      "phone": "ls500h.phone.glb",
+      "lods": "ls500h.lods.glb",
+      "format": "model",
+      "category": "sedan",
+      "weight": 0.6,
+      "recolour": true,
+      "label": "hybrid luxury saloon",
+      "specs": {
+        "kw": 264,
+        "nm": 520,
+        "kg": 2265,
+        "wheelbase": 3.125,
+        "gears": [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1, 0.792, 0.64, 0.598],
+        "reverse": 4,
+        "final": 3.357,
+        "to100": 5.4,
+        "top": 250,
+        "drive": "rwd",
+        "engine": "hybrid",
+        "redline": 6600,
+        "springs": "air_saloon",
+        "handling": {"front":0.52,"cg":0.56,"circle":11.4,"turns":2.6,"tyre":"comfort","tyreR":0.364,"pad":0.83,"stop":42.5,"under":2.5,"spare":0.08,"cd":0.28,"area":2.45,"split":0,"centre":"open","springs":{"front":[1.05,0.09,0.085,50],"rear":[1.16,0.09,0.09,52],"roll":3.8,"damp":0.85,"anti":1.2},"shift":0.2,"stall":2.1,"lag":0.04,"slip":1.4,"esc":6,"nm":0.94}
+      },
+      "size": {
+        "length": 5.224,
+        "width": 2.127,
+        "height": 1.476
+      },
+      "wheelbase": 3.123,
+      "wheel": {
+        "radius": 0.347,
+        "width": 0.262
+      },
+      "wheels": [
+        [0.779, 1.663],
+        [-0.78, 1.663],
+        [0.78, -1.459],
+        [-0.78, -1.46]
+      ],
+      "steer": {
+        "at": [0.343, 0.903, 0.522],
+        "own": true
+      },
+      "door": true,
+      "v": "54f020 741c27 a23107"
+    },
+    {
       "id": "maybach",
       "file": "maybach.glb",
       "phone": "maybach.phone.glb",

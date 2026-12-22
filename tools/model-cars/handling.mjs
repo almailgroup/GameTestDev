@@ -184,6 +184,14 @@ export const HANDLING = {
     shift: 0.1, stall: 1.2, lag: 0.1, slip: 0.8, esc: 6, nm: 0.86,
     real: { to60: 7.5, quarter: [15.8, 146], top: 180, est: ["to60", "quarter"] },
   },
+  "LS 500h": {
+    says: "A long, hushed limousine on air: glides away on its motor, a distant V6 when pressed, never in a hurry to turn",
+    front: 0.52, cg: 0.56, circle: 11.4, turns: 2.6, tyre: "comfort", tyreR: 0.364, pad: 0.83, stop: 42.5, under: 2.5, spare: 0.08, cd: 0.28, area: 2.45,
+    split: 0, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.05, 0.09, 0.085, 50], rear: [1.16, 0.09, 0.09, 52], roll: 3.8, damp: 0.85, anti: 1.2 },
+    shift: 0.2, stall: 2.1, lag: 0.04, slip: 1.4, esc: 6, nm: 0.94,
+    real: { to60: 5.6, quarter: [14.3, 159], top: 250, est: ["pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */

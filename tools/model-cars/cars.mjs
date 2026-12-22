@@ -504,6 +504,25 @@ const TWEAKS = {
       { match: /FEAT_TAILLAMP_BLINKER/, box: [-0.8, -0.3, 0.84, 0.9, -2.3, -2.1], role: "indR" },
     ],
   },
+  // the hybrid limousine: a right-hand-drive model (`mirror`), its steering wheel in dozens of loose pieces
+  // among the dashboard's, its doors named but the driver's card not
+  "457847960fd547f7b9e80d4ce6223283": {
+    mirror: true,
+    steer: { at: [0.343, 0.9025, 0.522], r: 0.2, tilt: 0.416, depth: [-0.035, 0.1] },
+    door: /EXT_DOOR_RF\/|\/body_part13\//,
+    // (its "black glass" is gloss-black trim: most of each wheel, the mirrors' caps, the tail lamps' surrounds)
+    roles: [[/\|EXT_BLACK_GLASS$/, "auto"]],
+    // (the oval in its grille, with its glass and its blue; the one on the boot, the two names under it; the
+    // wheel caps' and the steering wheel's)
+    logos: [
+      { match: /body_part2\.001_EXT_(CHROME_0|BLUE_PLASTIC|HEADLIGHT_GLASS)/, box: [-0.09, 0.09, 0.555, 0.68, 2.56, 2.62] },
+      { match: /front_logo_blue_part/, box: [-0.06, 0.06, 0.94, 1.03, -2.57, -2.54] },
+      { match: /front_logo_blue_part/, box: [-0.39, -0.24, 0.675, 0.71, -2.56, -2.53] },
+      { match: /front_logo_blue_part/, box: [0.21, 0.4, 0.675, 0.71, -2.565, -2.525] },
+      { match: /lf_nipple[^|]*EXT_CHROME_0/, box: [0.84, 0.852, 0.32, 0.375, 1.628, 1.694] },
+      { match: /INT_Chrome/, box: [0.3, 0.385, 0.88, 0.94, 0.48, 0.515] },
+    ],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

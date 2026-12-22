@@ -57,6 +57,8 @@ export const KNOWN = [
   { match: /\bpolo\b/, make: "Volkswagen", model: "Polo 1.6", label: "compact hatchback", kw: 77, nm: 153, kg: 1140, length: 3.971, wheelbase: 2.469, gears: [4.148, 2.37, 1.556, 1.155, 0.859, 0.686], reverse: 3.394, final: 4.04, to100: 11.5, top: 187, drive: "fwd", engine: "petrol", redline: 6200, springs: "saloon" },
   // (an e-CVT has no steps of its own: the six its sequential mode imitates, spaced as the petrol car's six-speed is)
   { first: true, match: /camry.*hybrid|hybrid.*camry/, make: "Toyota", model: "Camry Hybrid", label: "hybrid family saloon", kw: 160, nm: 300, kg: 1665, length: 4.885, wheelbase: 2.825, gears: [3.3, 1.9, 1.42, 1.0, 0.713, 0.608], reverse: 4.148, final: 3.634, to100: 8.1, top: 180, drive: "fwd", engine: "hybrid", redline: 6000, springs: "saloon" },
+  // (its hybrid system imitates ten gears: the ratios of the ten-speed its petrol sister has)
+  { match: /\bls.?500h/, make: "Lexus", model: "LS 500h", label: "hybrid luxury saloon", kw: 264, nm: 520, kg: 2265, length: 5.235, wheelbase: 3.125, gears: TOY10, reverse: 4.0, final: 3.357, to100: 5.4, top: 250, drive: "rwd", engine: "hybrid", redline: 6600, springs: "air_saloon" },
 ];
 // (a row marked `first` is looked at before the plainer rows its page's words match too: a model's other engine or trim)
 KNOWN.sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0));
