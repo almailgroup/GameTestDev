@@ -542,6 +542,8 @@ function drawBalconies(c: Ctx, p: Plan): void {
     g.wall(B[0], B[1], C[0], C[1], y0, y0, h, h, guard);
     if (!whole) g.wall(B[0], B[1], C[0], C[1], y - 0.2, y - 0.2, y, y, slab);
     g.quad([A[0], y - 0.2, A[1]], [E[0], y - 0.2, E[1]], [C[0], y - 0.2, C[1]], [B[0], y - 0.2, B[1]], [0, -1, 0], slab);
+    // (the lowest ones: over the pavement, and the door)
+    if (b.storey === 1) overhead(c, w, b.u0, b.u1, D, y - 0.2);
     if (y - p.f0 < (phone ? 4.5 : 9) || !whole) g.quad([A[0], y, A[1]], [B[0], y, B[1]], [C[0], y, C[1]], [E[0], y, E[1]], [0, 1, 0], slab);
   }
 }
@@ -570,6 +572,13 @@ function steps(c: Ctx, p: Plan, d: OuterDoor, width: number): void {
   }
 }
 
+/** the underside of something over your head on a wall (a canopy, a porch's roof, a balcony), solid: the walking camera, swung up over you with your back to the door, stays under it */
+function overhead(c: Ctx, w: ReturnType<typeof onWall>, u0: number, u1: number, out: number, y: number): void {
+  if (c.lod !== 0) return;
+  const A = w.at(u0, 0), B = w.at(u1, 0), C = w.at(u1, out), D = w.at(u0, out);
+  for (const t of [[A, B, C], [A, C, D]]) { for (const [x, z] of t as P2[]) c.tris.push(x + c.ox, y, z + c.oz); c.triOf.push(0); }
+}
+
 /** a house's front: its cornice and plinth, its way in, a frame round the middle windows upstairs */
 function houseFront(c: Ctx, p: Plan, r: () => number): void {
   const g = c.g, P = p.look, trim = paint(P.trim, { layer: Layer.Render });
@@ -591,18 +600,20 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
       g.box(q[0], top - 0.34, q[1], 0.44, 0.16, 0.44, w.yaw, stone, true);
       c.box(q[0], foot, q[1], 0.2, 0.2, top, w.yaw);
     }
-    if (!bal) { wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top - 0.2, top + 0.28, stone); wallBox(g, w, u - wide / 2 - 0.1, u + wide / 2 + 0.1, 0, deep + 0.1, top + 0.28, top + 0.4, stone); }
+    if (!bal) { wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top - 0.2, top + 0.28, stone); wallBox(g, w, u - wide / 2 - 0.1, u + wide / 2 + 0.1, 0, deep + 0.1, top + 0.28, top + 0.4, stone); overhead(c, w, u - wide / 2, u + wide / 2, deep, top - 0.2); }
   } else if (P.portal === 2 && deep > 0.5) {
     // a tall frame standing out round the door and what's over it
     const o = Math.min(deep, 0.9), hw = wide / 2, top = bal || p.levels < 2 ? floor + Math.min(p.gh - 0.24, 3.1) : p.top - 0.3, m = paint(P.accent, { layer: r() < 0.5 ? Layer.Planks : Layer.Panels });
     for (const s of [-1, 1]) { const q = w.at(u + s * hw, o / 2), foot = footing(c, q[0], q[1], 0.5); wallBox(g, w, u + s * hw - 0.14, u + s * hw + 0.14, 0, o, foot, top, m); c.box(q[0], foot, q[1], 0.14, o / 2, Math.min(top, floor + 3), w.yaw); }
     wallBox(g, w, u - hw - 0.14, u + hw + 0.14, 0, o, top, top + 0.28, m);
+    overhead(c, w, u - hw - 0.14, u + hw + 0.14, o, top);
   } else if (P.portal === 3 && deep > 0.9 && !bal) {
     // a porch on square piers
     const hw = wide / 2 - 0.2, top = floor + 2.95, m = finish(P.low, p.seed);
     for (const s of [-1, 1]) { const q = w.at(u + s * hw, deep - 0.2), foot = footing(c, q[0], q[1], 0.25); g.box(q[0], foot, q[1], 0.4, top - foot, 0.4, w.yaw, m, false); c.box(q[0], foot, q[1], 0.2, 0.2, top, w.yaw); }
     wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top, top + 0.45, m);
-  } else if (!bal) wallBox(g, w, u - 1.15, u + 1.15, 0, Math.min(1.1, Math.max(0.5, deep)), floor + 2.75, floor + 2.9, paint(P.trim, { layer: Layer.Render }));
+    overhead(c, w, u - wide / 2, u + wide / 2, deep, top);
+  } else if (!bal) { const out = Math.min(1.1, Math.max(0.5, deep)); wallBox(g, w, u - 1.15, u + 1.15, 0, out, floor + 2.75, floor + 2.9, paint(P.trim, { layer: Layer.Render })); overhead(c, w, u - 1.15, u + 1.15, out, floor + 2.75); }
   steps(c, p, d, Math.min(wide + 0.5, 3.2));
   // a frame round the middle bays upstairs
   if (P.frame && fullLevels(p) > 1 && wb.n >= 2) {
@@ -831,6 +842,7 @@ function entrances(c: Ctx, p: Plan, canopy = true): void {
   for (const d of outerDoors(p)) {
     if (d.kind === "shop") continue;
     const w = onWall(p.ring, d.edge), wb = p.low[d.edge]!, u = bayAt(wb.L, wb.n, wb.spec, d.bay).c;
+    if (canopy && !p.shops.length) overhead(c, w, u - d.w / 2 - 0.5, u + d.w / 2 + 0.5, 1.3, p.f0 + d.h + 0.35);
     if (canopy && !p.shops.length) wallBox(c.g, w, u - d.w / 2 - 0.5, u + d.w / 2 + 0.5, 0, 1.3, p.f0 + d.h + 0.35, p.f0 + d.h + 0.52, paint(p.kind === "school" || p.kind === "mosque" ? "#e6dfd0" : p.look.trim, { layer: Layer.Render }));
     if (!p.shops.some(s => s.edge === d.edge)) steps(c, p, d, d.w + 0.8);
   }
