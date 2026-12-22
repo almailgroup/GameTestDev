@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Input } from "../src/engine/core/Input";
-import { measureRefresh, nextPixelRatio, qualityFor, refreshFromFrames, ResolutionScaler, snapRefresh, touchFirst } from "../src/engine/core/device";
+import { measureRefresh, qualityFor, refreshFromFrames, snapRefresh, touchFirst } from "../src/engine/core/device";
 import { angleStep, keepsLook, modeOf, springStep, WHEEL_FOLLOW, WHEEL_RETURN, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
 import { isPinch, noPageZoom } from "../src/playground/ui/noZoom";
 
@@ -26,7 +26,10 @@ describe("the picture for a device", () => {
     expect(q.pixelRatio).toBe(2);
     expect(q.crowd).toBe(40);
     expect(q.traffic).toBe(110);
-    expect(q.minPixelRatio).toBe(q.maxPixelRatio);
+    // (it starts with every pixel; one that can't keep up may go down to one for each CSS pixel, never blurrier)
+    expect(q.maxPixelRatio).toBe(2);
+    expect(q.minPixelRatio).toBe(1);
+    expect(qualityFor(false, 1).minPixelRatio).toBe(1);
   });
   it("a phone draws less, but starts at its screen's own resolution and never drops below two thirds of it", () => {
     const q = qualityFor(true, 3, true);
@@ -45,65 +48,6 @@ describe("the picture for a device", () => {
   it("a screen with fewer pixels draws just those", () => {
     expect(qualityFor(true, 1).maxPixelRatio).toBe(1);
     expect(qualityFor(true, 1).minPixelRatio).toBe(1);
-  });
-});
-
-describe("keeping the frame rate up", () => {
-  it("steps down when slow, faster when very slow, up when easy, and holds in between", () => {
-    expect(nextPixelRatio(1, 50, 0.6, 1.5)).toBe(0.9);
-    expect(nextPixelRatio(1, 30, 0.6, 1.5)).toBe(0.8);
-    expect(nextPixelRatio(1, 60, 0.6, 1.5)).toBe(1.1);
-    expect(nextPixelRatio(1, 55, 0.6, 1.5)).toBe(1);
-  });
-  it("aims at a 120 Hz screen's refresh, not at 60", () => {
-    expect(nextPixelRatio(2.5, 100, 2, 3, 120)).toBe(2.4);
-    expect(nextPixelRatio(2.5, 60, 2, 3, 120)).toBe(2.3);
-    expect(nextPixelRatio(2.5, 110, 2, 3, 120)).toBe(2.5);
-    expect(nextPixelRatio(2.5, 119, 2, 3, 120)).toBe(2.6);
-  });
-  it("stays within its limits", () => {
-    expect(nextPixelRatio(0.6, 10, 0.6, 1.5)).toBe(0.6);
-    expect(nextPixelRatio(1.5, 60, 0.6, 1.5)).toBe(1.5);
-  });
-  it("measures for a while before it changes anything, then applies the change", () => {
-    const seen: number[] = [];
-    const s = new ResolutionScaler(r => seen.push(r), 1, 0.6, 1.5);
-    // 20 fps: nothing in the first four seconds, then a step down every two
-    for (let i = 0; i < 20 * 4; i++) s.update(0.05);
-    expect(seen).toEqual([]);
-    for (let i = 0; i < 20 * 2 + 1; i++) s.update(0.05);
-    expect(seen).toEqual([0.8]);
-    expect(s.ratio).toBe(0.8);
-  });
-  it("finds a faster screen than it was told, from the frames it gets", () => {
-    const s = new ResolutionScaler(() => {}, 2, 2, 2, 60);
-    for (let i = 0; i < 120 * 7; i++) s.update(1 / 120);
-    expect(s.target).toBe(120);
-  });
-  it("a hitch now and then doesn't cost sharpness", () => {
-    const seen: number[] = [];
-    const s = new ResolutionScaler(r => seen.push(r), 3, 2, 3, 120);
-    for (let i = 0; i < 120 * 20; i++) s.update(i % 40 === 0 ? 0.05 : 1 / 120);
-    expect(seen).toEqual([]);
-  });
-  it("doesn't keep trying a step up the game can't hold", () => {
-    const seen: number[] = [];
-    const s = new ResolutionScaler(r => seen.push(r), 2, 2, 3, 120);
-    const run = (fps: number, secs: number) => { for (let i = 0; i < fps * secs; i++) s.update(1 / fps); };
-    run(120, 4 + 1.6);
-    expect(seen).toEqual([2.1]);
-    run(90, 1.6);
-    expect(seen).toEqual([2.1, 2]);
-    run(120, 30);
-    expect(s.ratio).toBe(2);
-    run(120, 40);
-    expect(s.ratio).toBeGreaterThan(2);
-  });
-  it("does nothing where its limits are the same (a desktop)", () => {
-    const seen: number[] = [];
-    const s = new ResolutionScaler(r => seen.push(r), 2, 2, 2);
-    for (let i = 0; i < 600; i++) s.update(0.1);
-    expect(seen).toEqual([]);
   });
 });
 

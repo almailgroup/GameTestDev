@@ -477,6 +477,8 @@ function laneOn(c: Car, link: Link): number {
 
 export class Traffic {
   readonly max: number;
+  /** how many of them are out, of what the hour and the roads would have (fewer where the game can't keep up) */
+  share = 1;
   private readonly world: PhysicsWorld | null;
   private readonly groundY: ((x: number, z: number) => number) | null;
   private readonly random: () => number;
@@ -1639,7 +1641,7 @@ export class Traffic {
       biased += w;
     }
     this.aroundN = n; this.aroundW = biased;
-    const want = this.wanted = Math.min(Math.round(this.max * level), Math.round(total * level));
+    const want = this.wanted = Math.round(Math.min(this.max, total) * level * this.share);
     for (let tries = fresh ? this.max * 4 : 6; tries > 0 && this.alive < want; tries--) this.spawn(fx, fz, fresh ? 50 : NEAR);
   }
 

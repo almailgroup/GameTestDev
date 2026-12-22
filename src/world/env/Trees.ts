@@ -108,7 +108,7 @@ export class Trees {
   private readonly seen = new Map<THREE.Object3D, boolean>();
 
   /** `near`: the full models within this (m); `far`: models at all within this, plain trees beyond */
-  constructor(scene: THREE.Scene, readonly near = 60, readonly far = 190, base = `${import.meta.env.BASE_URL}assets/trees/`) {
+  constructor(scene: THREE.Scene, public near = 60, public far = 190, base = `${import.meta.env.BASE_URL}assets/trees/`) {
     this.group.name = "trees";
     scene.add(this.group);
     void this.load(base);

@@ -8,8 +8,10 @@ import { ENV } from "./shared";
  * shows no more of them than this, and every one of its rays costs what the ground under several does).
  */
 export interface CloudQuality { steps: number; light: number; scale: number; most: number }
-export const CLOUD_QUALITY: Record<"low" | "medium" | "high", CloudQuality> = {
+export const CLOUD_QUALITY: Record<"least" | "low" | "fair" | "medium" | "high", CloudQuality> = {
+  least: { steps: 12, light: 2, scale: 0.2, most: 130_000 },
   low: { steps: 16, light: 3, scale: 0.25, most: 230_000 },
+  fair: { steps: 24, light: 4, scale: 0.36, most: 330_000 },
   medium: { steps: 32, light: 5, scale: 0.5, most: 600_000 },
   high: { steps: 48, light: 6, scale: 0.5, most: 1_000_000 },
 };
