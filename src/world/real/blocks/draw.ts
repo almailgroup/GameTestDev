@@ -536,7 +536,7 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
   if (bal) { deep = Math.max(1.45, deep); }
   if (P.portal === 1 && deep > 0.9) {
     // columns carrying an entablature
-    const hw = wide / 2 - 0.25, top = floor + (bal ? p.gh - 0.24 : 3.0), stone = paint(P.trim, { layer: Layer.Marble });
+    const hw = wide / 2 - 0.25, top = floor + (bal ? p.gh - 0.24 : 3.0), stone = paint(P.trim, { layer: Layer.Stucco });
     for (const s of [-1, 1]) {
       const q = w.at(u + s * hw, deep - 0.28);
       g.cyl(q[0], floor + 0.3, q[1], 0.17, 0.145, top - floor - 0.62, 10, stone, false);
@@ -612,7 +612,7 @@ function massing(c: Ctx, p: Plan, r: () => number): void {
     }
     return;
   }
-  const trim = paint(P.trim, { layer: Layer.Marble }), kind = r();
+  const trim = paint(P.trim, { layer: Layer.Stucco }), kind = r();
   if (two && kind > 0.2) band(g, p.ring, floorY(p, 1) - 0.34, floorY(p, 1) - 0.12, 0.09, trim, false);
   if (c.env.mobile) return;
   if (kind < 0.45) {

@@ -252,7 +252,7 @@ export async function startReal(s: Shared): Promise<void> {
     return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: dir.clone().negate(), distance: d };
   };
   // the buildings' insides, opened as you come up to them (interiors/; `&rooms=0`: none, to compare)
-  const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE }) : null;
+  const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
   const crowd = new Crowd(scene, assets, world);
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;

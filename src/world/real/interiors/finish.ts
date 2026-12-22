@@ -4,7 +4,7 @@ import { facadeMaterial } from "../blocks/material";
 import { geometryOf } from "../blocks/mesh";
 import type { BuiltStorey } from "./build";
 import type { InteriorArrays } from "./mesher";
-import { paneMaterial, roomMaterial } from "./material";
+import { leafMaterial, paneMaterial, roomMaterial } from "./material";
 
 export function roomGeometry(a: InteriorArrays): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -39,4 +39,19 @@ export function storeyMeshes(b: BuiltStorey, slot: number): StoreyMeshes {
   if (b.inner) add(roomGeometry(b.inner), roomMaterial(slot), `storey ${b.s} rooms`, false);
   if (b.glass) add(roomGeometry(b.glass), paneMaterial(), `storey ${b.s} glass`, false, 1);
   return { group, triangles, dispose: () => { for (const g of geos) g.dispose(); group.removeFromParent(); } };
+}
+
+/** one of each of the insides' materials on a speck of a triangle: to have their shaders made before the first door's opened */
+export function materialSamples(): THREE.Group {
+  const n = 3, g = new THREE.BufferGeometry(), group = new THREE.Group();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(n * 3), 3, true));
+  g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(n * 3), 3, true));
+  g.setAttribute("aUv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  g.setAttribute("aSurf", new THREE.BufferAttribute(new Uint8Array(n * 4), 4));
+  g.setAttribute("aLit", new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true));
+  const leaf = g.clone();
+  leaf.setAttribute("iTint", new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+  for (const m of [new THREE.Mesh(g, roomMaterial(0)), new THREE.Mesh(g, paneMaterial()), new THREE.InstancedMesh(leaf, leafMaterial(), 1)]) { m.receiveShadow = true; group.add(m); }
+  return group;
 }

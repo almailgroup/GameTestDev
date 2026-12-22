@@ -20,7 +20,7 @@ import { SHOP_TYPES } from "../blocks/signs";
 import { TILE } from "../geo";
 import type { BuiltDoor, BuiltRoom, BuiltShell, BuiltSpot, BuiltStorey, LeafKind } from "./build";
 import { Doors, type Door, type DoorPhysics } from "./doors";
-import { storeyMeshes, type StoreyMeshes } from "./finish";
+import { materialSamples, storeyMeshes, type StoreyMeshes } from "./finish";
 import { Lift } from "./lift";
 import { PARADE } from "./layout";
 import { roomMaterial } from "./material";
@@ -50,6 +50,8 @@ export interface InteriorsOptions {
   furnitureLayer?: number;
   /** no meshes (the tests) */
   bare?: boolean;
+  /** has an object's shaders made ready off the frame (`renderer.compileAsync`) */
+  compile?: (o: THREE.Object3D) => Promise<unknown>;
   /** how many buildings at once, how near their doors open them and how far lets them go, m; this thread's time a frame, ms */
   max?: number;
   near?: number;
@@ -150,7 +152,8 @@ export class RealInteriors {
     this.clock += dt;
     this.wait -= dt;
     this.where(at, free);
-    if (this.wait <= 0) { this.wait = 0.2; this.choose(at, free); }
+    if (free) this.warmUp();
+    if (this.wait <= 0) { this.wait = 0.2; this.choose(at, free && this.warm === 2); }
     // a step or two of building, within the budget
     let did = 0;
     while (this.todo.length && (did === 0 || performance.now() - t0 < this.budget)) {
@@ -178,6 +181,15 @@ export class RealInteriors {
     s.frameMs = performance.now() - t0; s.frameMaxMs = Math.max(s.frameMaxMs, s.frameMs);
     s.open = 0; s.storeys = 0; s.triangles = 0;
     for (const p of this.opens.values()) if (p.shown) { s.open++; s.storeys += p.storeys.size; for (const e of p.storeys.values()) s.triangles += e.meshes?.triangles ?? 0; }
+  }
+
+  /** the insides' shaders: made off the frame, once you're in play, before the first building's opened (else that would take a long frame) */
+  private warm = 0;
+  private warmUp(): void {
+    if (this.warm) return;
+    this.warm = 1;
+    const ready = (): void => { this.warm = 2; };
+    if (this.o.bare || !this.o.compile) ready(); else this.o.compile(materialSamples()).then(ready, ready);
   }
 
   /** a fixed step of the physics is coming: the lifts move with it */
