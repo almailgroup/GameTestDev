@@ -38,6 +38,7 @@ plain set in `specs.ts`.
 | S 63 Coupe | Two tonnes flung like one: all four wheels and 612 horses off the line, flat on air, the tail helping out of a bend | 2100 (55) | 0.5 | summer | 35 % | open/lsd/lsd | 2.3 |
 | Range Rover Sport SVR | A supercharged bellow in a tall body held flat by its active bars: quick, loud, heavier than it pretends | 2335 (52) | 0.7 | sport | 50 % | open/lsd/lsd | 2.7 |
 | 330i xDrive | Taut and exact: light on its feet, four wheels sharing a strong turbo four, the back doing a little more of the work | 1660 (52) | 0.52 | summer | 40 % | open/lsd/open | 2.3 |
+| John Cooper Works | A terrier: short, stiff and darting, tugging at its front wheels under boost, turning on a coin | 1295 (63) | 0.5 | summer | front | open/open/open | 2.5 |
 
 ## On the test track
 
@@ -74,6 +75,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | S 63 Coupe | **2.9** (3) | 3.0 | **11.1 @ 200** (11.2 @ 203) | **250** (250) | **35.9** (36*) | **0.92/0.92** (0.92*) | **12.0** (11.9) |
 | Range Rover Sport SVR | **4.2** (4.4) | 4.5 | **12.8 @ 175** (12.9 @ 175) | **260** (260) | **36.4** (36.5*) | **0.86/0.86** (0.88*) | **12.4** (12.3) |
 | 330i xDrive | **5.0** (5.3) | 5.4 | **13.8 @ 160** (13.9 @ 161) | **250** (250) | **37.9** (37.9*) | **0.91/0.91** (0.91*) | **12.1** (12) |
+| John Cooper Works | **5.4** (5.6) | 5.7 | **13.9 @ 165** (14.2 @ 161) | **242** (246) | **37.4** (37.7*) | **0.91/0.91** (0.9*) | **10.9** (10.8) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -101,6 +103,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | S 63 Coupe | 1.9 | 3.2 | 2.0 | 1.4 | 2.5 / 95 % | 6 | 0.5 | 4.9 / 117 |
 | Range Rover Sport SVR | 2.5 | 4.0 | 3.0 | 1.8 | 1.4 / 80 % | 5 | 0.1 | 4.4 / 109 |
 | 330i xDrive | 2.1 | 3.4 | 1.7 | 1.2 | 1.8 / 88 % | 5 | 0.1 | 5.4 / 93 |
+| John Cooper Works | 2.5 | 2.5 | 1.5 | 0.7 | 3.0 / 89 % | 6 | 0.2 | 14.4 / 68 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -179,6 +182,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **S 63 Coupe:** Mercedes-AMG's published figures (450 kW, 900 Nm, nine-speed, 4MATIC+, 0–100 km/h 3.5 s, limited to 250 km/h); Car and Driver's test of the S 63 (0–60 mph 3.0 s, quarter mile 11.2 s at 126 mph, 4,784 lb as weighed); braking and skidpad are estimates
 - **Range Rover Sport SVR:** Land Rover's published figures for the Sport SVR (405 kW, 680 Nm, eight-speed, 0–100 km/h 4.7 s, 260 km/h, 2,335 kg); road tests of it (0–60 mph about 4.4 s, quarter mile about 12.9 s); braking and skidpad are estimates. The tuner's body kit and wheels are taken to change nothing but its look
 - **330i xDrive:** BMW's published figures for the 330i xDrive (190 kW, 400 Nm, eight-speed, 0–100 km/h 5.6 s, limited to 250 km/h); road tests of the 330i xDrive (0–60 mph 5.2–5.5 s, quarter mile 13.9 s at 100 mph); braking and skidpad are estimates
+- **John Cooper Works:** Mini's published figures for the John Cooper Works hatch (170 kW, 320 Nm, 0–100 km/h 6.1 s with the automatic, 246 km/h, 1,295 kg, 10.8 m turning circle); road tests (0–60 mph about 5.6 s, quarter mile about 14.2 s); braking and skidpad are estimates
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

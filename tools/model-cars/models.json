@@ -1710,6 +1710,88 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "mini-jcw": {
+      "title": "2018 Mini John Cooper Works",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/512f4b36c4204ebc99670c936bdf7566",
+      "uid": "512f4b36c4204ebc99670c936bdf7566",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "hatchback",
+        "sure": 3.5,
+        "shape": {
+          "length": 3.874,
+          "width": 1.928,
+          "height": 1.451,
+          "wheels": 4,
+          "profile": [0.76, 0.97, 1, 1, 0.97, 0.98, 0.61, 0.97, 0.96, 0.95, 0.84, 0.73, 0.66, 0.64, 0.61, 0.55]
+        }
+      },
+      "make": "Mini",
+      "model": "John Cooper Works",
+      "known": true,
+      "triangles": {
+        "near.body": 28004,
+        "near.door": 1697,
+        "near.steer": 402,
+        "near.wheel": 4405,
+        "lod.body": 21803,
+        "mid.body": 10000,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 28004,
+        "near.door": 1697,
+        "near.steer": 402,
+        "near.wheel": 4405
+      },
+      "bytes": {
+        "near": 368644,
+        "phone": 364216,
+        "lods": 350836
+      },
+      "sourceTriangles": 47723,
+      "meta": {
+        "uid": "512f4b36c4204ebc99670c936bdf7566",
+        "name": "2018 Mini John Cooper Works",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://media.drive.com.au/obj/tx_q:50,rs:auto:1920:1080:1/caradvice/private/d1c78d1890071dc55421fe758fc52b58)\n\nMini has an incredible racing heritage, and the 2018 Cooper JCW is the closest you'll get to reliving those days.\n\nInstagram del proyecto: https://www",
+        "tags": [
+          "gp",
+          "2018",
+          "mini-cooper",
+          "rebel-racing",
+          "mini-jhon-cooper-works",
+          "jhon-cooper-works"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Rebel Racing 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
     "polo": {
       "title": "2021 Volkswagen Polo Comfortline Plus",
       "author": "Ddiaz Design",

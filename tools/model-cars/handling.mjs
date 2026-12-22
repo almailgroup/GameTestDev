@@ -224,6 +224,14 @@ export const HANDLING = {
     shift: 0.12, stall: 1.9, lag: 0.15, launch: 0.9, slip: 1, esc: 8, nm: 0.93,
     real: { to60: 5.3, quarter: [13.9, 161], top: 250, est: ["stop", "pad"] },
   },
+  "John Cooper Works": {
+    says: "A terrier: short, stiff and darting, tugging at its front wheels under boost, turning on a coin",
+    front: 0.63, cg: 0.5, circle: 10.8, turns: 2.5, tyre: "summer", tyreR: 0.311, pad: 0.9, stop: 37.7, under: 2.6, spare: 0.08, cd: 0.34, area: 2.07,
+    split: 1, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.75, 0.065, 0.06, 38], rear: [1.95, 0.07, 0.065, 36], roll: 3.2, damp: 1.1, anti: 1 },
+    shift: 0.2, stall: 1.8, lag: 0.15, launch: 0.9, slip: 1.2, esc: 10, nm: 0.98,
+    real: { to60: 5.6, quarter: [14.2, 161], top: 246, est: ["stop", "pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */

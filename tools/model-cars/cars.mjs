@@ -588,6 +588,12 @@ const TWEAKS = {
       { on: "steer", r: [0.027, 0.027], dome: 0.002 },
     ],
   },
+  // the hot hatchback: a plain model in one skin (the door by its outline, cut from the paint, the glass
+  // and the rest); the wings printed on its wheel caps
+  "512f4b36c4204ebc99670c936bdf7566": {
+    door: { outline: [[0.65, 0.3], [0.65, 0.9], [0.47, 0.95], [0, 1.36], [-0.63, 1.36], [-0.63, 0.3]], cut: [{ match: /\|CarPaint$/, x: 0.6 }, { match: /\|windows$/, x: 0.55 }, { match: /\|details$/, x: 0.66 }] },
+    covers: [{ on: "wheel", r: 0.03, dome: 0.002 }],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

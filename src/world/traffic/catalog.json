@@ -1038,6 +1038,55 @@
       "v": "006b03 4f81de 8dd38a"
     },
     {
+      "id": "mini-jcw",
+      "file": "mini-jcw.glb",
+      "phone": "mini-jcw.phone.glb",
+      "lods": "mini-jcw.lods.glb",
+      "format": "model",
+      "category": "hatchback",
+      "weight": 0.2,
+      "recolour": true,
+      "label": "hot hatchback",
+      "specs": {
+        "kw": 170,
+        "nm": 320,
+        "kg": 1295,
+        "wheelbase": 2.495,
+        "gears": [4.459, 2.508, 1.556, 1.142, 0.851, 0.672],
+        "reverse": 3.185,
+        "final": 3.502,
+        "to100": 6.1,
+        "top": 246,
+        "drive": "fwd",
+        "engine": "turbo",
+        "redline": 6500,
+        "springs": "sports",
+        "handling": {"front":0.63,"cg":0.5,"circle":10.8,"turns":2.5,"tyre":"summer","tyreR":0.311,"pad":0.9,"stop":37.7,"under":2.6,"spare":0.08,"cd":0.34,"area":2.07,"split":1,"centre":"open","springs":{"front":[1.75,0.065,0.06,38],"rear":[1.95,0.07,0.065,36],"roll":3.2,"damp":1.1,"anti":1},"shift":0.2,"stall":1.8,"lag":0.15,"launch":0.9,"slip":1.2,"esc":10,"nm":0.98}
+      },
+      "size": {
+        "length": 3.874,
+        "width": 1.928,
+        "height": 1.451
+      },
+      "wheelbase": 2.496,
+      "wheel": {
+        "radius": 0.31,
+        "width": 0.218
+      },
+      "wheels": [
+        [0.728, 1.159],
+        [-0.728, 1.159],
+        [0.75, -1.337],
+        [-0.75, -1.337]
+      ],
+      "steer": {
+        "at": [0.322, 0.9, 0.278],
+        "own": true
+      },
+      "door": true,
+      "v": "4a53d5 66fa07 df153d"
+    },
+    {
       "id": "polo",
       "file": "polo.glb",
       "phone": "polo.phone.glb",
