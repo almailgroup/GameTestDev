@@ -100,6 +100,55 @@
       "v": "e2fab9 182dbb fad8a5"
     },
     {
+      "id": "q5",
+      "file": "q5.glb",
+      "phone": "q5.phone.glb",
+      "lods": "q5.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.7,
+      "recolour": true,
+      "label": "premium compact SUV",
+      "specs": {
+        "kw": 195,
+        "nm": 370,
+        "kg": 1835,
+        "wheelbase": 2.819,
+        "gears": [3.188, 2.19, 1.517, 1.057, 0.738, 0.557, 0.433],
+        "reverse": 2.75,
+        "final": 5.302,
+        "to100": 6.1,
+        "top": 237,
+        "drive": "awd",
+        "engine": "turbo",
+        "redline": 6800,
+        "springs": "saloon",
+        "handling": {"front":0.55,"cg":0.66,"circle":11.8,"turns":2.7,"tyre":"highway","tyreR":0.371,"pad":0.85,"stop":41.5,"under":3,"spare":0.1,"cd":0.3,"area":2.65,"split":0.6,"centre":"lsd","springs":{"front":[1.32,0.085,0.08,46],"rear":[1.48,0.09,0.085,46],"roll":4.2,"damp":1,"anti":1},"shift":0.1,"stall":1.2,"lag":0.2,"slip":0.8,"esc":6,"nm":0.9}
+      },
+      "size": {
+        "length": 4.682,
+        "width": 2.185,
+        "height": 1.676
+      },
+      "wheelbase": 2.826,
+      "wheel": {
+        "radius": 0.381,
+        "width": 0.249
+      },
+      "wheels": [
+        [0.799, 1.44],
+        [-0.799, 1.44],
+        [0.809, -1.386],
+        [-0.809, -1.386]
+      ],
+      "steer": {
+        "at": [0.392, 1.066, 0.335],
+        "own": true
+      },
+      "door": true,
+      "v": "1a8a44 f8bd94 e6249b"
+    },
+    {
       "id": "rav4",
       "file": "rav4.glb",
       "phone": "rav4.phone.glb",

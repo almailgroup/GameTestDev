@@ -136,12 +136,15 @@ export async function buildCar(cfg, file, log = console.log) {
   // (a rule says where it is: `match` and which faces, or whole loose pieces round `at`)
   const told = !!cfg.steer?.at;
   let steer = told ? null : findSteer(kept, comps, box);
-  if (steer && steer.at[0] < 0) {
+  // (`rhd`: a rule's word that it's on the right, where it isn't found there, or is told)
+  if (cfg.rhd || steer && steer.at[0] < 0) {
     log(`  the steering wheel's on the right: mirrored`);
     toVehicle(kept, { all: { lo: [0, 0, 0], hi: [0, 0, 0] }, ground: 0, long: 2, front: 1 }, 1, true);
+    // (`words`: the materials whose pictures have words in them: a screen's, the buttons')
+    if (cfg.words) unmirror(kept.filter(p => cfg.words.test(tagOf(p))));
     comps = pieces(kept);
     box = boundsOf(kept);
-    steer = findSteer(kept, comps, box);
+    steer = told ? null : findSteer(kept, comps, box);
   }
 
   // ---- the badges, out (the loose pieces in each box)
@@ -538,6 +541,34 @@ function uvRect(p, box) {
     for (let k = 0; k < 3; k++) { const i = p.I[t + k], u = p.UV[i * 2], v = p.UV[i * 2 + 1]; r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], u); r[3] = Math.max(r[3], v); }
   }
   return tris ? Object.assign(r, { tris }) : null;
+}
+
+/**
+ * A mirrored model's words the right way round again: each loose piece's picture is turned back
+ * across (within the piece's own part of it), along whichever of the picture's two ways runs level
+ * across the piece, so a screen's text and a button's letters read as they did.
+ */
+function unmirror(prims) {
+  for (const c of pieces(prims)) {
+    const p = prims[c.prim];
+    if (!p.UV) continue;
+    const vs = new Set(), n = [0, 0, 0];
+    for (const t of c.tris) {
+      const [a, b, d] = [0, 1, 2].map(k => p.I[t + k]);
+      for (const i of [a, b, d]) vs.add(i);
+      const e = [0, 1, 2].map(k => p.P[b * 3 + k] - p.P[a * 3 + k]), g = [0, 1, 2].map(k => p.P[d * 3 + k] - p.P[a * 3 + k]), x = cross(e, g);
+      for (let k = 0; k < 3; k++) n[k] += x[k];
+    }
+    // (level across the piece: square to its face and to upright; on a level face, across the car)
+    const flatways = Math.hypot(n[0], n[2]) < 0.5 * Math.abs(n[1]), h = flatways ? [1, 0, 0] : norm([n[2], 0, -n[0]]);
+    const m = [0, 0, 0], lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+    for (const i of vs) { m[0] += p.P[i * 3] * h[0] + p.P[i * 3 + 2] * h[2]; for (let a = 0; a < 2; a++) { const u = p.UV[i * 2 + a]; m[a + 1] += u; lo[a] = Math.min(lo[a], u); hi[a] = Math.max(hi[a], u); } }
+    for (let a = 0; a < 3; a++) m[a] /= vs.size;
+    const cov = [0, 0], spread = [0, 0];
+    for (const i of vs) { const d = p.P[i * 3] * h[0] + p.P[i * 3 + 2] * h[2] - m[0]; for (let a = 0; a < 2; a++) { const u = p.UV[i * 2 + a] - m[a + 1]; cov[a] += d * u; spread[a] += u * u; } }
+    const by = a => Math.abs(cov[a]) / Math.sqrt(spread[a] || 1e-12), a = by(0) >= by(1) ? 0 : 1;
+    for (const i of vs) p.UV[i * 2 + a] = lo[a] + hi[a] - p.UV[i * 2 + a];
+  }
 }
 
 const inside = (c, b) => c[0] >= b[0] && c[0] <= b[1] && c[1] >= b[2] && c[1] <= b[3] && c[2] >= b[4] && c[2] <= b[5];

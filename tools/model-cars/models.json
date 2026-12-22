@@ -169,6 +169,91 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "q5": {
+      "title": "2023 Audi Q5 45 TFSI Quattro",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/a79c9a6542664da6ad15641d7e2b2b7c",
+      "uid": "a79c9a6542664da6ad15641d7e2b2b7c",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 4.5,
+        "shape": {
+          "length": 4.682,
+          "width": 2.185,
+          "height": 1.676,
+          "wheels": 4,
+          "profile": [0.72, 0.89, 0.92, 0.97, 0.97, 0.99, 1, 1, 0.99, 0.94, 0.84, 0.73, 0.68, 0.66, 0.64, 0.6]
+        }
+      },
+      "make": "Audi",
+      "model": "Q5 45 TFSI",
+      "known": true,
+      "triangles": {
+        "near.body": 198534,
+        "near.door": 15895,
+        "near.steer": 5000,
+        "near.wheel": 8983,
+        "lod.body": 29974,
+        "mid.body": 9990,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129011,
+        "near.door": 11993,
+        "near.steer": 5000,
+        "near.wheel": 7953
+      },
+      "bytes": {
+        "near": 3952016,
+        "phone": 2192972,
+        "lods": 421016
+      },
+      "sourceTriangles": 881951,
+      "meta": {
+        "uid": "a79c9a6542664da6ad15641d7e2b2b7c",
+        "name": "2023 Audi Q5 45 TFSI Quattro",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://chileautos.pxcrush.net/chileautos/cars/private/d53sdc5a269enx82yfajz1f9v.png?pxc_format=jpeg&pxc_method=crop&pxc_size=1200,630)\n\nCombining sporty driving performance and SUV versatility, the 2021 Audi Q5 model line continues to set a new standar",
+        "tags": [
+          "suv",
+          "audi",
+          "india",
+          "quattro",
+          "configurator",
+          "tfsi",
+          "2023",
+          "audi-q5",
+          "45-tfsi"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on an Audi 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
     "rav4": {
       "title": "2023 Toyota RAV4 Hybrid",
       "author": "Ddiaz Design",

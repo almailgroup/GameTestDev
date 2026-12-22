@@ -82,10 +82,10 @@ function cells(U, i, j, k, r) {
  * `lacquer`: paint kept apart with its clear coat, `tiles`: whether what repeats too often may keep
  * a material of its own (a number: only the so many pieces whose bumps show most, and no more than
  * their colour and their bumps), `fine`: with the little that's cut out on the wheels and the steering wheel (stitches,
- * a tyre's lettering: a draw call each); `car`: its size, wheels and steering wheel (where its cabin is). Returns how
+ * a tyre's lettering: a draw call each; `little`: the pieces that lose it otherwise); `car`: its size, wheels and steering wheel (where its cabin is). Returns how
  * many meshes each piece is now.
  */
-export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bumps = true, lacquer = true, tiles = true, fine = true, car = null } = {}) {
+export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bumps = true, lacquer = true, tiles = true, fine = true, little: small = /steer|wheel/, car = null } = {}) {
   const root = doc.getRoot(), nodes = root.listNodes().filter(n => n.getMesh() && n.getName().startsWith("near."));
   // ---- every primitive, and the set of pictures it has
   const prims = [], sets = new Map();
@@ -103,7 +103,7 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
   }
 
   if (!fine) for (const n of nodes) {
-    if (!/steer|wheel/.test(n.getName())) continue;
+    if (!small.test(n.getName())) continue;
     const its = prims.filter(q => q.node === n), count = l => l.reduce((a, q) => a + q.I.length, 0), little = its.filter(q => q.mode === "MASK");
     if (count(little) < count(its) * 0.12) for (const q of little) { prims.splice(prims.indexOf(q), 1); if (q.set) q.set.prims.splice(q.set.prims.indexOf(q), 1); }
   }

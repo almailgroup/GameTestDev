@@ -168,6 +168,46 @@ export const HANDLING = {
     shift: 0.5, stall: 2.2, lag: 0.06, slip: 1.1, esc: 10, nm: 0.93,
     real: { to60: 9.2, quarter: [17.0, 131], top: 160, est: ["quarter", "stop", "pad"] },
   },
+  "Q5 45 TFSI": {
+    says: "Tidy and sure-footed: snap gear changes, all four pulling it out of a bend, its heavy nose running wide first",
+    front: 0.55, cg: 0.66, circle: 11.8, turns: 2.7, tyre: "highway", tyreR: 0.371, pad: 0.85, stop: 41.5, under: 3.0, spare: 0.1, cd: 0.3, area: 2.65,
+    split: 0.6, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.32, 0.085, 0.08, 46], rear: [1.48, 0.09, 0.085, 46], roll: 4.2, damp: 1, anti: 1 },
+    shift: 0.1, stall: 1.2, lag: 0.2, slip: 0.8, esc: 6, nm: 0.9,
+    real: { to60: 5.6, quarter: [14.2, 157], top: 237, est: ["stop", "pad"] },
+  },
+  Captiva: {
+    says: "A light seven-seater on a small turbo and a belt: drones up to speed, soft, leans, pushes its nose wide",
+    front: 0.58, cg: 0.67, circle: 11.4, turns: 2.9, tyre: "highway", tyreR: 0.347, pad: 0.78, stop: 42.5, under: 3.3, spare: 0.13, cd: 0.36, area: 2.6,
+    split: 1, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.24, 0.085, 0.08, 40], rear: [1.4, 0.09, 0.09, 38], roll: 5.1, damp: 0.95, anti: 1 },
+    shift: 0.12, stall: 1.5, lag: 0.28, slip: 0.8, esc: 6, nm: 0.85,
+    real: { to60: 9.9, quarter: [17.4, 131], top: 180, est: ["to60", "quarter", "stop", "pad"] },
+  },
+  "X5 xDrive40i": {
+    says: "A big six's smooth shove and rear-led four-wheel drive: flat, quick to turn for its weight, stops short",
+    front: 0.5, cg: 0.7, circle: 12.6, turns: 2.3, tyre: "sport", tyreR: 0.378, pad: 0.87, stop: 39.2, under: 2.7, spare: 0.07, cd: 0.33, area: 2.9,
+    split: 0.38, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.2, 0.09, 0.085, 56], rear: [1.34, 0.1, 0.09, 58], roll: 4.1, damp: 1, anti: 1 },
+    shift: 0.12, stall: 1.9, lag: 0.1, slip: 1, esc: 7, nm: 0.92,
+    real: { to60: 4.5, quarter: [13.15, 167], top: 250, est: ["stop", "pad"] },
+  },
+  "Avalon Hybrid": {
+    says: "Long, quiet and unhurried: the motor fills in from rest, the nose leads, nothing sudden ever happens",
+    front: 0.6, cg: 0.55, circle: 11.6, turns: 2.7, tyre: "comfort", tyreR: 0.334, pad: 0.84, stop: 42.5, under: 3.0, spare: 0.13, cd: 0.27, area: 2.3,
+    split: 1, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.22, 0.08, 0.075, 40], rear: [1.36, 0.085, 0.08, 38], roll: 4.0, damp: 0.95, anti: 1 },
+    shift: 0.12, stall: 1.3, lag: 0.1, slip: 0.8, esc: 6, nm: 0.84,
+    real: { to60: 7.8, quarter: [16.0, 146], top: 180, est: ["stop", "pad"] },
+  },
+  "Bronco 2-door": {
+    says: "Short, tall and on big knobbly tyres: darts and pitches, its turbo six shoves, long to stop on tarmac",
+    front: 0.54, cg: 0.79, circle: 10.9, turns: 3.1, slack: 0.2, tyre: "at", tyreR: 0.445, pad: 0.7, stop: 47.1, under: 4.2, spare: 0.07, cd: 0.53, area: 3.0,
+    split: 0.35, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.16, 0.13, 0.11, 66], rear: [1.3, 0.14, 0.13, 104], roll: 6.1, damp: 0.95, anti: 0.7 },
+    shift: 0.2, stall: 1.8, lag: 0.3, launch: 0.6, slip: 1.3, esc: 9, nm: 0.88,
+    real: { to60: 6.3, quarter: [15.0, 146], top: 161, est: ["stop", "pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */
