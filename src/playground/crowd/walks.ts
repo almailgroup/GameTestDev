@@ -20,6 +20,23 @@ export interface Terrain {
   way(ax: number, az: number, bx: number, bz: number): boolean;
   /** is this raised paving (a town with kerbed sidewalks: they walk on those) */
   paved?(x: number, z: number): boolean;
+  /** what's solid is known here (a streamed town: its buildings and parked cars are in); yes, if not given */
+  known?(x: number, z: number): boolean;
+  /** a way round what's solid from a to b, `cost` what a metre at a point counts for (Infinity: never); null: none */
+  path?(ax: number, az: number, bx: number, bz: number, cost: (x: number, z: number) => number): P2[] | null;
+}
+
+/**
+ * Somewhere a road is crossed on foot: a zebra (by the lights, or on its own), at (x, z) on the
+ * road's middle, the road running (hx, hz) there. `lit`: the traffic lights hold the cars for it.
+ */
+export interface Crossing { x: number; z: number; hx: number; hz: number; lit: boolean }
+
+/** a road crossed: from kerb to kerb (by way of a median, if there's one) */
+export interface Over {
+  /** the kerbs, and the median's edges between: x, z, and whether the stretch up to it is on a carriageway */
+  via: [number, number, 0 | 1][];
+  how: "lit" | "zebra" | "street" | "main" | "open";
 }
 
 /** a point every this far along a walk, m; roads are walked in pieces no longer than `PIECE` */
@@ -28,6 +45,8 @@ const STEP = 3, PIECE = 210;
 const CELL = 64;
 /** walks this near each other join, m; a walk's end looks this far for somewhere to go on to */
 const JOIN = 2.4, REACH = 22;
+/** the widest road (its median too) crossed in one go, m; a crossing's kerb is this near a walk; streets are crossed anywhere, every so many points along */
+const REACH_OVER = 34, BY = 5, EVERY = 7;
 const RANK: Record<Road["kind"], number> = { track: 0, street: 1, main: 2, highway: 3 };
 
 /** A line people walk along one side of a stretch of road. */
@@ -43,11 +62,20 @@ export interface Walk {
   len: number;
   /** where it meets other walks (found when first wanted) */
   links: Link[] | null;
+  /** no longer there (what's solid by it changed, or its road went): it's worked out again */
+  gone?: boolean;
+  /** which walks it can be reached from (its first's number, as of `WalkNet.joined`) */
+  isle?: number;
+  isleAt?: number;
+  /** (a route's search: which search, and by point the cost so far, and how it was come by) */
+  stamp?: number;
+  g?: Float64Array;
+  by?: ({ walk: Walk; i: number; link: Link } | null)[];
   x0: number; z0: number; x1: number; z1: number;
 }
 
-/** From point `i` of a walk onto point `j` of another; `cross`: over a carriageway to get there. */
-export interface Link { i: number; to: Walk; j: number; cross: boolean }
+/** From point `i` of a walk onto point `j` of another; `cross`: over a carriageway to get there (`over`: at a crossing, kerb to kerb). */
+export interface Link { i: number; to: Walk; j: number; cross: boolean; over?: Over }
 
 /** Somewhere on a walk, and which way along it someone's going. */
 export interface Spot { walk: Walk; i: number; dir: 1 | -1 }
@@ -55,7 +83,7 @@ export interface Spot { walk: Walk; i: number; dir: 1 | -1 }
 /** The next stretch of someone's walk: the points to pass, where it leaves them, and whether it ended at a dead end. */
 export interface Leg { pts: P2[]; cross: boolean[]; end: Spot; dead: boolean }
 
-interface Piece { road: Road; pts: P2[]; walks: Walk[] | null; x0: number; z0: number; x1: number; z1: number }
+interface Piece { road: Road; pts: P2[]; walks: Walk[] | null; /** what's solid there isn't known yet: asked again after this many tries */ wait: number; x0: number; z0: number; x1: number; z1: number }
 interface Seg { road: Road; ax: number; az: number; bx: number; bz: number }
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
@@ -95,10 +123,11 @@ export function resample(pts: P2[], step: number): [number, number, number, numb
  * How far out from a road's centre line people walk, the likeliest first: the middle of its sidewalk
  * (a highway's is 3.2 m wide, a collector's 2.6 m), with the next best either side of that for getting
  * round a sign post or a parked car; along the asphalt's edge on a street with no sidewalk; wherever
- * the raised paving is in a town with kerbs. Nobody walks tracks, bridges or the arcs of a roundabout.
+ * the raised paving is in a town with kerbs; beside a lane or in it. Nobody walks tracks, bridges or the arcs of a roundabout.
  */
 export function walkOffsets(road: Road, kerbed = false): number[] {
   const h = road.width / 2;
+  if (road.lane) return [h + 0.45, h + 1.1, h + 1.9, h - 0.4, h - 1.1];
   if (road.kind === "track" || road.ys) return [];
   if (kerbed) return [h + 1.3, h + 2, h + 0.7, h + 2.8, h + 3.6];
   if (road.kind === "highway") return [h + 1.6, h + 2.5, h + 0.8, h + 3.6, h + 4.6];
@@ -115,8 +144,46 @@ export class WalkNet {
   private readonly pieces: Piece[] = [];
   private readonly segs = new Map<number, Seg[]>();
   private readonly cells = new Map<number, Piece[]>();
+  private readonly crossings = new Map<number, Crossing[]>();
+  /** goes up whenever a walk goes or is worked out again; and whenever where one joins others is */
+  version = 0;
+  joined = 0;
 
   constructor(private readonly terrain: Terrain) {}
+
+  /** Take in where roads are crossed (`remove` lets go of them again). */
+  addCrossings(list: Crossing[]): void {
+    for (const c of list) { const k = cellKey(Math.floor(c.x / CELL), Math.floor(c.z / CELL)), l = this.crossings.get(k); if (l) l.push(c); else this.crossings.set(k, [c]); }
+  }
+  removeCrossings(list: readonly Crossing[]): void {
+    const gone = new Set(list);
+    for (const c of list) { const k = cellKey(Math.floor(c.x / CELL), Math.floor(c.z / CELL)), l = this.crossings.get(k)?.filter(o => !gone.has(o)); if (l?.length) this.crossings.set(k, l); else this.crossings.delete(k); }
+  }
+  /** the crossings within `r` of a point */
+  crossingsNear(x: number, z: number, r: number): Crossing[] {
+    const out: Crossing[] = [];
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
+      for (const c of this.crossings.get(cellKey(cx, cz)) ?? []) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c);
+    }
+    return out;
+  }
+
+  /** What's solid in (x0, z0) … (x1, z1) changed: the walks there are worked out again when next wanted. */
+  invalidate(x0: number, z0: number, x1: number, z1: number): void {
+    let any = false;
+    for (const p of this.around(x0, z0, x1, z1)) {
+      p.wait = 0;
+      if (!p.walks) continue;
+      for (const w of p.walks) w.gone = true;
+      p.walks = null;
+      any = true;
+    }
+    if (!any) return;
+    this.version++;
+    this.joined++;
+    const m = REACH_OVER + 4;
+    for (const p of this.around(x0 - m, z0 - m, x1 + m, z1 + m)) for (const w of p.walks ?? []) w.links = null;
+  }
 
   /** Take in some roads (their walks are worked out when someone first comes near). */
   add(roads: Road[]): void {
@@ -138,7 +205,7 @@ export class WalkNet {
       let part: P2[] = [road.pts[0]!], len = 0;
       const done = () => {
         if (part.length < 2) return;
-        const p: Piece = { road, pts: part, walks: null, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+        const p: Piece = { road, pts: part, walks: null, wait: 0, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
         for (const [x, z] of part) { p.x0 = Math.min(p.x0, x); p.x1 = Math.max(p.x1, x); p.z0 = Math.min(p.z0, z); p.z1 = Math.max(p.z1, z); }
         const pad = road.width / 2 + 6;
         p.x0 -= pad; p.z0 -= pad; p.x1 += pad; p.z1 += pad;
@@ -178,9 +245,10 @@ export class WalkNet {
     for (let i = this.pieces.length - 1; i >= 0; i--) {
       const p = this.pieces[i]!;
       if (!roads.has(p.road)) continue;
-      for (const w of p.walks ?? []) gone.add(w);
+      for (const w of p.walks ?? []) { gone.add(w); w.gone = true; }
       this.pieces.splice(i, 1);
     }
+    this.version++;
     for (const [k, list] of this.cells) {
       const keep = list.filter(p => !roads.has(p.road));
       if (!keep.length) this.cells.delete(k); else if (keep.length !== list.length) this.cells.set(k, keep);
@@ -202,6 +270,15 @@ export class WalkNet {
       if (segDist(x, z, s.ax, s.az, s.bx, s.bz) < r.width / 2 + margin) best = r;
     }
     return best;
+  }
+
+  /** Is (x, z) on a road that somebody going the way (dx, dz) (a unit vector) is crossing, rather than one they're going along? */
+  crossing(x: number, z: number, dx: number, dz: number): boolean {
+    for (const s of this.segs.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+      const ax = s.bx - s.ax, az = s.bz - s.az;
+      if (Math.abs(ax * dx + az * dz) < 0.75 * Math.hypot(ax, az) && segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.road.width / 2) return true;
+    }
+    return false;
   }
 
   /** Does the straight line a → b go over a road nobody crosses on foot (a highway, a roundabout)? Sets `crossed` if it goes over any road. */
@@ -232,20 +309,46 @@ export class WalkNet {
    */
   warm(x: number, z: number, r: number): boolean {
     const near = this.around(x - r, z - r, x + r, z + r);
-    for (const p of near) if (!p.walks) { this.build(p); return true; }
-    for (const p of near) for (const w of p.walks!) if (!w.links) { this.linksOf(w); return true; }
+    let left = false;
+    for (const p of near) {
+      if (p.walks) continue;
+      // (what's solid there isn't in yet: looked at again a little later)
+      if (p.wait > 0) { p.wait--; left = true; continue; }
+      if (!this.knows(p)) { p.wait = 20; left = true; continue; }
+      this.build(p);
+      return true;
+    }
+    for (const p of near) for (const w of p.walks ?? []) if (!w.links && !left) { this.linksOf(w); return true; }
     return false;
+  }
+
+  /** is what's solid all along a piece of road known? */
+  private knows(p: Piece): boolean {
+    const known = this.terrain.known;
+    if (!known) return true;
+    const a = p.pts[0]!, m = p.pts[p.pts.length >> 1]!, b = p.pts[p.pts.length - 1]!;
+    return known.call(this.terrain, a[0], a[1]) && known.call(this.terrain, m[0], m[1]) && known.call(this.terrain, b[0], b[1]);
   }
 
   /** The walks within `r` of a point (worked out now if they weren't, unless `ready`: then only those that are). */
   near(x: number, z: number, r: number, ready = false): Walk[] {
     const out: Walk[] = [];
     for (const p of this.around(x - r, z - r, x + r, z + r)) {
-      if (!p.walks && ready) continue;
+      if (!p.walks && (ready || !this.knows(p))) continue;
       for (const w of p.walks ?? this.build(p)) out.push(w);
     }
     return out;
   }
+
+  /** Which lot of walks this one's among: those that can be walked to from one another, one way or another (as far as is known). */
+  isleOf(w: Walk): number {
+    if (w.isleAt === this.joined && w.isle !== undefined) return w.isle;
+    const id = ++this.isles, at = this.joined, todo = [w];
+    w.isle = id; w.isleAt = at;
+    for (let q: Walk | undefined; (q = todo.pop());) for (const l of q.links ?? []) if (!l.to.gone && l.to.isleAt !== at) { l.to.isle = id; l.to.isleAt = at; todo.push(l.to); }
+    return id;
+  }
+  private isles = 0;
 
   /** The nearest point of each walk within `r` of (x, z), nearest first. */
   nearest(x: number, z: number, r: number): { walk: Walk; i: number; d: number }[] {
@@ -277,21 +380,24 @@ export class WalkNet {
         for (const off of [h + 1.3, h + 2.5, -h - 1.3, -h - 2.5]) if (t.paved(x - tz * off, z + tx * off)) kerbed = true;
       }
     }
-    const offs = walkOffsets(road, kerbed);
-    // (a one-way road is one side of a bigger one: its left is the middle of that)
-    const sides: (1 | -1)[] = road.oneWay && (kerbed || road.kind !== "street") ? [1] : [1, -1];
+    // (where a parked car or a planter has the whole pavement of a street: along the gutter past it, as people do)
+    const offs = walkOffsets(road, kerbed), gutter = kerbed && t.path && road.kind === "street" ? road.width / 2 - 0.3 : NaN;
+    // (a one-way road is one side of a bigger one: its left is the middle of that; a one-way street on its own has two pavements)
+    const sides: (1 | -1)[] = road.oneWay && (kerbed || road.kind !== "street") && !(kerbed && road.kind !== "highway" && this.alone(road, S)) ? [1] : [1, -1];
+    /** what a metre costs getting round something: the pavement, else the gutter, never out in the road */
+    const cost = (x: number, z: number) => (this.onRoad(x, z, 0, road) ? Infinity : !this.isOn(road, x, z, 0) ? 1 : road.kind === "street" && !this.isOn(road, x, z, -0.8) ? 2.2 : Infinity);
     for (const side of sides) {
-      let pts: P2[] = [], cross: boolean[] = [];
+      let pts: P2[] = [], cross: boolean[] = [], missed = 0, tried = 0;
       const end = () => {
         this.finish(road, side, pts, cross, walks);
-        pts = []; cross = [];
+        pts = []; cross = []; missed = tried = 0;
       };
       for (const [sx, sz, tx, tz] of S) {
         const nx = -tz * side, nz = tx * side, prev = pts[pts.length - 1], was = cross[cross.length - 1];
-        let got: P2 | null = null, over = false, back = false;
+        let got: P2 | null = null, over = false, back = false, apart: P2 | null = null;
         for (const needPaved of kerbed ? [true, false] : [false]) {
-          for (const off of offs) {
-            const x = sx + nx * off, z = sz + nz * off;
+          for (let k = 0; k < offs.length + (needPaved || !(gutter > 0) ? 0 : 1); k++) {
+            const off = k < offs.length ? offs[k]! : gutter, x = sx + nx * off, z = sz + nz * off;
             const other = this.onRoad(x, z, 0.15, road);
             if (other) {
               // over another road: straight across the mouth of a street or a collector, never a highway
@@ -300,7 +406,8 @@ export class WalkNet {
             if (prev) {
               // (the inside of a bend: the points bunch up and double back)
               if ((x - prev[0]) * tx + (z - prev[1]) * tz < 0.6) { back = true; break; }
-              if (!other && !was && !t.way(prev[0], prev[1], x, z)) continue;
+              if (missed ? !!other : !other && !was) if (missed || !t.way(prev[0], prev[1], x, z)) { apart ??= other ? null : [x, z]; continue; }
+              if (missed && !t.way(prev[0], prev[1], x, z)) { apart ??= [x, z]; continue; }
             }
             got = [x, z]; over = !!other;
             break;
@@ -308,13 +415,41 @@ export class WalkNet {
           if (got || back) break;
         }
         if (back) continue;
+        if (!got && prev && t.path) {
+          // something's in the way: round it, if there's a way that's not much longer
+          if (apart && !was) {
+            const l = Math.hypot(apart[0] - prev[0], apart[1] - prev[1]), round = tried++ < 5 ? t.path(prev[0], prev[1], apart[0], apart[1], cost) : null;
+            let far = 0, a = prev;
+            for (const q of round ?? []) { far += Math.hypot(q[0] - a[0], q[1] - a[1]); a = q; }
+            if (round && far < l * 1.7 + 5) {
+              for (const q of resample([prev, ...round], STEP).slice(1)) { pts.push([q[0], q[1]]); cross.push(false); }
+              missed = tried = 0;
+              continue;
+            }
+          }
+          if (++missed * STEP <= 45 && tried < 5) continue;
+        }
         if (!got) { end(); continue; }
+        missed = tried = 0;
         pts.push(got);
         cross.push(over);
       }
       end();
     }
     return walks;
+  }
+
+  /** Is (x, z) on this road's carriageway, give or take `margin`? */
+  private isOn(road: Road, x: number, z: number, margin: number): boolean {
+    for (const s of this.segs.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) if (s.road === road && segDist(x, z, s.ax, s.az, s.bx, s.bz) < road.width / 2 + margin) return true;
+    return false;
+  }
+
+  /** Is there no other carriageway beside this one on its left (so it's not half of a divided road)? */
+  private alone(road: Road, S: [number, number, number, number][]): boolean {
+    const [x, z, tx, tz] = S[S.length >> 1]!, h = road.width / 2;
+    for (let d = 1; d <= 14; d += 1.5) if (this.onRoad(x + tz * (h + d), z - tx * (h + d), 0, road)) return false;
+    return true;
   }
 
   /** Keep a run of points as a walk (or several): not its ends out on a carriageway, nor a long stretch along one. */
@@ -355,6 +490,7 @@ export class WalkNet {
   linksOf(w: Walk): Link[] {
     if (w.links) return w.links;
     const links: Link[] = w.links = [], n = w.pts.length;
+    this.joined++;
     const others = this.near((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, Math.max(w.x1 - w.x0, w.z1 - w.z0) / 2 + REACH).filter(o => o !== w);
     for (const o of others) {
       if (o.x0 > w.x1 + JOIN || o.x1 < w.x0 - JOIN || o.z0 > w.z1 + JOIN || o.z1 < w.z0 - JOIN) continue;
@@ -399,7 +535,115 @@ export class WalkNet {
         if (++made >= 2) break;
       }
     }
+    if (this.terrain.path) { this.acrossFrom(w, links); this.openFrom(w, links); }
     return links;
+  }
+
+  /** The ways over the road from a walk: at the crossings beside it, and (a street) wherever there's room both sides. */
+  private acrossFrom(w: Walk, links: Link[]): void {
+    const mx = (w.x0 + w.x1) / 2, mz = (w.z0 + w.z1) / 2, R = Math.hypot(w.x1 - w.x0, w.z1 - w.z0) / 2 + REACH_OVER;
+    const over = (x: number, z: number, hx: number, hz: number, how: Over["how"]): boolean => {
+      const v = this.kerbs(x, z, hx, hz);
+      if (!v) return false;
+      const a = v[0]!, b = v[v.length - 1]!, i = nearestPoint(w, a[0], a[1], BY), k = nearestPoint(w, b[0], b[1], BY);
+      if (i < 0 && k < 0) return false;
+      const near = i >= 0 ? a : b, far = i >= 0 ? b : a, at = i >= 0 ? i : k;
+      if (!this.terrain.way(w.pts[at]![0], w.pts[at]![1], near[0], near[1])) return false;
+      let best: Walk | null = null, bj = -1, bd = BY;
+      for (const o of this.near(far[0], far[1], BY + 2)) {
+        if (o === w) continue;
+        const j = nearestPoint(o, far[0], far[1], bd);
+        if (j < 0 || !this.terrain.way(far[0], far[1], o.pts[j]![0], o.pts[j]![1])) continue;
+        best = o; bj = j; bd = Math.hypot(o.pts[j]![0] - far[0], o.pts[j]![1] - far[1]);
+      }
+      if (!best || bd >= BY) return false;
+      // (from this side: the stretches are over the road from the second kerb on)
+      const via = i >= 0 ? v : v.slice().reverse().map((q, n, l) => [q[0], q[1], n ? l[n - 1]![2] : 0] as [number, number, 0 | 1]);
+      links.push({ i: at, to: best, j: bj, cross: true, over: { via, how } });
+      return true;
+    };
+    for (const c of this.crossingsNear(mx, mz, R)) over(c.x, c.z, c.hx, c.hz, c.lit ? "lit" : "zebra");
+    const kind = w.road.kind;
+    if (kind !== "street" && kind !== "main") return;
+    const h = w.road.width / 2, every = kind === "street" ? EVERY : EVERY * 4;
+    for (let i = Math.min(3, w.pts.length >> 1); i < w.pts.length; i += every) {
+      if (w.cross[i]) continue;
+      const [x, z] = w.pts[i]!, [hx, hz] = heading(w, i, 1), l = Math.hypot(hx, hz) || 1, d = lineDist(w.road.pts, x, z) || h;
+      // (from the walk back to the road's middle: the road's on its left, going along its right-hand side)
+      over(x + hz / l * d * w.side, z - hx / l * d * w.side, hx / l, hz / l, kind);
+    }
+  }
+
+  /** From an end that leads nowhere, over open ground to the nearest walks there's a way to (a car park, a plot, between two buildings). */
+  private openFrom(w: Walk, links: Link[]): void {
+    const cost = (x: number, z: number) => (this.onRoad(x, z, 0) ? Infinity : 1);
+    for (const e of [0, w.pts.length - 1]) {
+      if (links.some(l => Math.abs(w.cum[l.i]! - w.cum[e]!) < 12)) continue;
+      const [x, z] = w.pts[e]!;
+      let tried = 0;
+      for (const c of this.nearest(x, z, 40)) {
+        if (c.walk === w || c.walk.cross[c.i] || tried++ >= 3) continue;
+        const [bx, bz] = c.walk.pts[c.i]!, p = this.terrain.path!(x, z, bx, bz, cost);
+        if (!p) continue;
+        let l = 0, ax = x, az = z;
+        for (const q of p) { l += Math.hypot(q[0] - ax, q[1] - az); ax = q[0]; az = q[1]; }
+        if (l > c.d * 2 + 15) continue;
+        const via = p.slice(0, -1).map(q => [q[0], q[1], 0] as [number, number, 0 | 1]);
+        links.push({ i: e, to: c.walk, j: c.i, cross: false, over: { via, how: "open" } });
+        // (and back again)
+        if (c.walk.links) c.walk.links.push({ i: c.i, to: w, j: e, cross: false, over: { via: via.slice().reverse(), how: "open" } });
+        break;
+      }
+    }
+  }
+
+  /**
+   * Straight over the road at (x, z), which runs (hx, hz) there: from the kerb on one side to the
+   * kerb on the other (over a divided road's median and both its carriageways), or null where there's
+   * no footing by it, it's too wide, or it's a road nobody crosses.
+   */
+  private kerbs(x: number, z: number, hx: number, hz: number): [number, number, 0 | 1][] | null {
+    const sides: [number, number, 0 | 1][][] = [];
+    if (!this.onRoad(x, z, 0.35)) return null;
+    for (const s of [1, -1]) {
+      const nx = -hz * s, nz = hx * s, out: [number, number, 0 | 1][] = [];
+      let d = 0;
+      for (; ;) {
+        // off this carriageway …
+        let r: Road | null;
+        while ((r = this.onRoad(x + nx * d, z + nz * d, 0.35))) { if (unwalkable(r) || (d += 0.4) > REACH_OVER / 2 + 4) return null; }
+        // … and is there another beyond, alongside it?
+        let e = d + 0.8, on: Road | null = null;
+        for (; e < d + 12; e += 0.6) if ((on = this.onRoad(x + nx * e, z + nz * e, 0))) break;
+        if (!on || !this.runs(on, x + nx * e, z + nz * e, hx, hz)) break;
+        if (unwalkable(on)) return null;
+        out.push([x + nx * d, z + nz * d, 1], [x + nx * (e - 0.35), z + nz * (e - 0.35), 0]);
+        d = e + 0.2;
+      }
+      // (a step on, clear of the kerb: a parked car there, a little further on)
+      let ok = false;
+      for (const more of [0.35, 0.8, 1.4]) if (this.terrain.clear(x + nx * (d + more), z + nz * (d + more)) && !this.onRoad(x + nx * (d + more), z + nz * (d + more), 0.1)) { d += more; ok = true; break; }
+      if (!ok) return null;
+      out.push([x + nx * d, z + nz * d, 1]);
+      sides.push(out);
+    }
+    const [r, l] = sides as [[number, number, 0 | 1][], [number, number, 0 | 1][]];
+    // (from the left kerb over to the right: each point says whether what leads to it is road)
+    const back = l.slice().reverse(), via: [number, number, 0 | 1][] = back.map((q, n) => [q[0], q[1], n ? back[n - 1]![2] : 0]);
+    for (const q of r) via.push(q);
+    // (the first on the right is reached over the carriageway in the middle)
+    for (let n = 1; n < via.length; n++) if (!this.terrain.way(via[n - 1]![0], via[n - 1]![1], via[n]![0], via[n]![1])) return null;
+    return Math.hypot(via[0]![0] - via[via.length - 1]![0], via[0]![1] - via[via.length - 1]![1]) <= REACH_OVER ? via : null;
+  }
+
+  /** does a road run along (hx, hz) near (x, z)? */
+  private runs(road: Road, x: number, z: number, hx: number, hz: number): boolean {
+    for (const s of this.segs.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+      if (s.road !== road || segDist(x, z, s.ax, s.az, s.bx, s.bz) > road.width / 2 + 0.5) continue;
+      const l = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
+      if (Math.abs(((s.bx - s.ax) * hx + (s.bz - s.az) * hz) / l) > 0.85) return true;
+    }
+    return false;
   }
 
   /**
@@ -445,13 +689,24 @@ export class WalkNet {
   }
 }
 
+/** a walk's point nearest (x, z), if it's within `r`, or −1 */
+function nearestPoint(w: Walk, x: number, z: number, r: number): number {
+  if (x < w.x0 - r || x > w.x1 + r || z < w.z0 - r || z > w.z1 + r) return -1;
+  let best = r * r, at = -1;
+  for (let i = 0; i < w.pts.length; i++) {
+    const d = (w.pts[i]![0] - x) ** 2 + (w.pts[i]![1] - z) ** 2;
+    if (d < best && !w.cross[i]) { best = d; at = i; }
+  }
+  return at;
+}
+
 function heading(w: Walk, i: number, dir: number): [number, number] {
   const a = w.pts[Math.max(0, Math.min(w.pts.length - 1, i - dir))]!, b = w.pts[Math.max(0, Math.min(w.pts.length - 1, i + dir))]!;
   return [b[0] - a[0], b[1] - a[1]];
 }
 
 /** a road nobody crosses on foot: a highway, or the ring of a roundabout */
-function unwalkable(r: Road): boolean {
+export function unwalkable(r: Road): boolean {
   return r.kind === "highway" || (r.kind === "main" && r.oneWay && r.width < 8);
 }
 

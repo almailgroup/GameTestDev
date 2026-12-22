@@ -143,6 +143,12 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     Gulf Road's corniche and the causeway across the bay.
   - **Traffic:** white SUVs and pickups, big luxury 4×4s, saloons and vans, each a real model on its
     own wheels, drive the roads, keep their lanes and distance, and stop for you.
+  - **People** with somewhere to go: to work, the shops, the co-op, cafés, the souq, the park, the
+    corniche of an evening, home, and at the five prayer times the mosque. They walk there along the
+    pavements at their own pace, wait for the lights, go in at the door and come out later, some with
+    a shopping bag or a coffee. Friends stop, shake hands or greet nose to nose and talk; couples and
+    families walk together; some ask the way. The traffic lets them cross. How it works is in
+    [`docs/WORLD.md`](docs/WORLD.md).
   - **The desert:** gravel plains, dune fields, the Mutla escarpment and coastal salt flats, with
     winter camps, farms, camel pens, oil fields (flares burning at night), pylon lines, pipelines
     and beach chalets.
@@ -304,6 +310,7 @@ Then open <http://localhost:5181>. That's Kuwait at its real size (1:1), streame
 | `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
 | `src/world/traffic/` | Vehicles and the traffic that drives the roads |
 | `kit.html` | In development: every kit piece on a turntable (`kit.html?item=homes.villa&night=1`) |
+| `src/playground/crowd/` | The people: `CityLife.ts` (what each does), `agenda.ts` (what for), `routes.ts`, `walks.ts` and `footmap.ts` (the way there), `steer.ts` (getting by each other), `social.ts` (greeting, talking), `Crowd.ts` (their bodies); `src/world/life/prayer.ts` has the prayer times |
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |

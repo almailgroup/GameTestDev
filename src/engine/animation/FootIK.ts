@@ -34,9 +34,11 @@ export interface FootIKSettings {
  * Stride warping (as Unreal's): each foot's path is scaled by `k` about the hips along the way the
  * body goes (`dx`, `dz`, a unit vector on the ground), then moved `shift` m along it. With the body's
  * root motion scaled by the same `k`, a planted foot still keeps pace with the ground, on a shorter
- * stride; `shift` sets where the stride sits under the hips.
+ * stride; `shift` sets where the stride sits under the hips. Shorter steps under hips still as low as
+ * the long ones left them would be taken with the knees bent throughout: `rise`, if given, is how far
+ * (m) the hips may come up to straighten the legs again, as far as the feet still reach.
  */
-export interface StrideWarp { k: number; shift: number; dx: number; dz: number }
+export interface StrideWarp { k: number; shift: number; dx: number; dz: number; rise?: number }
 
 /** What the caller knows that helps the feet: which are down by the clip's own timings, and a stride warp. */
 export interface FootHints {
@@ -95,6 +97,8 @@ const SIDE = new THREE.Vector3();
 export class FootIK {
   /** the hips' drop being applied, metres (smoothed) */
   drop = 0;
+  /** and how far they've come up over a shortened stride, m (smoothed) */
+  rise = 0;
   /** what the feet found last frame, for the physics view */
   readonly contacts: { foot: THREE.Vector3; ground: THREE.Vector3 | null; target: THREE.Vector3 | null }[] = [
     { foot: new THREE.Vector3(), ground: null, target: null }, { foot: new THREE.Vector3(), ground: null, target: null },
@@ -208,7 +212,9 @@ export class FootIK {
     const planted = lifts.map(l => THREE.MathUtils.clamp(1 - (l - lowest) / 0.12, 0, 1));
     const wantDrop = Math.min(0, ...offs.map((o, i) => o * planted[i]!)) * w;
     this.drop += (wantDrop - this.drop) * (1 - Math.exp(-dt / 0.06));
-    body.position.y = this.drop;
+    const wantRise = hints?.stride?.rise && wantDrop > -0.02 ? this.room(legs, hints.stride.rise, planted, this.rootSpeed < 0.25) * w : 0;
+    this.rise += (wantRise - this.rise) * (1 - Math.exp(-dt / (wantRise < this.rise ? 0.05 : 0.08)));
+    body.position.y = this.drop + this.rise;
     // is each foot down? (near the lowest the animation puts it, with a little hysteresis)
     const k = this.c.scale;
     // how slowly a foot must move over the ground to count as down: a running clip's planted foot
@@ -254,7 +260,7 @@ export class FootIK {
       if (!hit) return;
       // keep the foot's height above the ground from the animation (a step's lift), over the new ground
       leg.foot.getWorldPosition(C);
-      const lift = C.y - this.drop - rootY;
+      const lift = C.y - this.drop - this.rise - rootY;
       const targetY = rootY + offs[i]! + lift;
       T.set(C.x, C.y + (targetY - C.y) * w, C.z);
       // foot locking: a foot that's down stays where it touched down until the animation lifts it.
@@ -361,6 +367,19 @@ export class FootIK {
       p.last = planted ? (p.last ?? new THREE.Vector3()).copy(C) : null;
     });
     this.slide += (this.slideNow - this.slide) * (1 - Math.exp(-dt / 0.5));
+  }
+
+  /** How far the hips can come up (m, up to `most`) with each foot still in easy reach: the one that's down with its knee a touch bent (standing, hardly). */
+  private room(legs: Leg[], most: number, planted: number[], standing: boolean): number {
+    let up = most;
+    legs.forEach((leg, i) => {
+      leg.thigh.getWorldPosition(A);
+      leg.calf.getWorldPosition(B);
+      leg.foot.getWorldPosition(C);
+      const full = (A.distanceTo(B) + B.distanceTo(C)) * (planted[i]! > 0.5 && !standing ? 0.99 : 0.997), flat = (A.x - C.x) ** 2 + (A.z - C.z) ** 2;
+      up = Math.min(up, Math.sqrt(Math.max(0, full * full - flat)) - (A.y - C.y));
+    });
+    return Math.max(0, up);
   }
 
   /** Stride warping: each foot moved along the way the body goes (see StrideWarp), its turn kept. */
