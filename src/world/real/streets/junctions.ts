@@ -25,9 +25,13 @@ const HOLE = 1.6;
 /** what an edge of a piece is: inside the junction, an open side, or across an arm where its ribbon starts */
 const IN = Tag.X, SIDE = Tag.K, ACROSS = Tag.O;
 
+/** the outlines are the same near by and far off, only their curves aren't: kept as long as the tile's plan is */
+const kept = new WeakMap<Junction, V[][] | null>();
+
 /** the junction's surface in convex pieces (their edges tagged K along its kerbs), or null if its outline can't be made out */
 export function junctionShape(j: Junction, all: Stations[], fine: Fine): Poly[] | null {
-  const loops = traced(j, all);
+  let loops = kept.get(j);
+  if (loops === undefined) kept.set(j, loops = traced(j, all));
   if (!loops) return null;
   // (the outermost, and what's open inside it)
   const outer: { v: V[]; a: number }[] = [], holes: V[][] = [];
@@ -265,23 +269,24 @@ function fill(v: V[], holes: V[][], out: Poly[]): void {
   const next: number[] = [];
   let at = 0;
   for (const q of [v, ...holes]) { q.forEach((_, i) => next.push(at + (i + 1) % q.length)); at += q.length; }
-  const pieces: (number[] | null)[] = [], own = new Map<number, number>();
+  // (which piece has the edge from one point to another: a table, points across)
+  const pieces: (number[] | null)[] = [], own = new Int32Array(N * N).fill(-1), edges: number[] = [];
   for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(vec(v), holes.map(vec)) as [number, number, number][]) {
     const t = cross(pts[a]!, pts[b]!, pts[c]!) < 0 ? [a, c, b] : [a, b, c];
-    t.forEach((p, i) => own.set(p * N + t[(i + 1) % 3]!, pieces.length));
+    for (let i = 0; i < 3; i++) { const k = t[i]! * N + t[(i + 1) % 3]!; own[k] = pieces.length; edges.push(k); }
     pieces.push(t);
   }
-  for (const [k, i0] of own) {
+  for (const k of edges) {
     // (over each line between two triangles: joined, if both its ends stay corners that turn left)
-    const a = Math.floor(k / N), b = k % N, q0 = own.get(b * N + a);
-    if (a > b || q0 === undefined || q0 === i0) continue;
+    const b = k % N, a = (k - b) / N, i0 = own[k]!, q0 = own[b * N + a]!;
+    if (a > b || q0 < 0 || q0 === i0) continue;
     const P = pieces[i0]!, Q = pieces[q0]!, i = P.indexOf(a), j = Q.indexOf(b), n = P.length, m = Q.length;
     if (cross(pts[P[(i + n - 1) % n]!]!, pts[a]!, pts[Q[(j + 2) % m]!]!) < 1e-4 || cross(pts[Q[(j + m - 1) % m]!]!, pts[b]!, pts[P[(i + 2) % n]!]!) < 1e-4) continue;
     const all: number[] = [];
     for (let q = 1; q <= n; q++) all.push(P[(i + q) % n]!);
     for (let q = 2; q < m; q++) all.push(Q[(j + q) % m]!);
     pieces[i0] = all; pieces[q0] = null;
-    Q.forEach((p, q) => own.set(p * N + Q[(q + 1) % m]!, i0));
+    for (let q = 0; q < m; q++) own[Q[q]! * N + Q[(q + 1) % m]!] = i0;
   }
   for (const t of pieces) {
     if (!t) continue;

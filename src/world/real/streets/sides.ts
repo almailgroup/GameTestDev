@@ -258,10 +258,12 @@ const BACK = 0.08;
 function widened(surf: Surface, has: (it: Item) => boolean): FragSet {
   const frags = surf.set.frags.map(f => {
     const t = f.p.t;
-    if (!has(surf.items[f.item]!) || !t.some(k => k === Tag.L || k === Tag.R || k === Tag.K)) return f;
-    const e = lines(f.p).slice();
-    for (let i = 0; i < t.length; i++) if (t[i] === Tag.L || t[i] === Tag.R || t[i] === Tag.K) e[i * 3 + 2]! += BACK;
-    return { ...f, p: { v: f.p.v, t, e }, cut: Tag.X };
+    let e: number[] | null = null;
+    for (let i = 0; i < t.length; i++) if (t[i] === Tag.L || t[i] === Tag.R || t[i] === Tag.K) {
+      if (!e) { if (!has(surf.items[f.item]!)) return f; e = lines(f.p).slice(); }
+      e[i * 3 + 2]! += BACK;
+    }
+    return e ? { p: { v: f.p.v, t, e }, item: f.item, box: f.box, y0: f.y0, y1: f.y1, whole: f.whole, cut: Tag.X } : f;
   });
   return Object.create(surf.set, { frags: { value: frags } }) as FragSet;
 }
