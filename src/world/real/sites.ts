@@ -60,6 +60,8 @@ export interface SiteDef {
   plaza?: number;
   /** drawn over the ground as it is, the town left standing on it (no buildings left out, the streets crossing it): the Sea City's canals */
   overlay?: boolean;
+  /** a building of the map's off its footprint that's left out with it: its own x, z and how far round, real metres (the Grand Mosque's minaret, an outline of its own behind the prayer hall, which its builder draws itself) */
+  clear?: [x: number, z: number, r: number];
   /** a seed for the builder's randomness */
   seed?: number;
   kind: SiteKind;
@@ -96,7 +98,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "towers", name: "Kuwait Towers", lat: 29.38968, lon: 48.0032, rot: -27, height: 187, build: "towers", scale: S6, foot: [130, 130, -10, 16], plaza: 55 * S6, spot: [-20, 85], kind: "landmark" },
   { id: "hamra", name: "Al Hamra Tower", lat: 29.37923, lon: 47.99309, rot: 0, height: 413, build: "hamra", scale: S6, foot: [66, 66, 6, 0], kind: "tower" },
   { id: "liberation", name: "Liberation Tower", lat: 29.36824, lon: 47.975, rot: 0, height: 372, build: "liberation", scale: S6, foot: [76, 82, 0, 4], kind: "tower" },
-  { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], kind: "landmark" },
+  { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], clear: [-44.6, -78.2, 6], kind: "landmark" },
   { id: "assembly", name: "National Assembly", lat: 29.36993, lon: 47.96363, rot: 234.3, height: 30, build: "assembly", scale: S6, w: 120, d: 80, foot: [204, 136], kind: "landmark" },
   { id: "souq", name: "Souq Al-Mubarakiya", lat: 29.374516, lon: 47.973475, rot: 12.1, height: 8, build: "souq", scale: 1, w: 240, d: 113, foot: [242, 114, 0, 1.3], kind: "heritage" },
   { id: "sharq", name: "Souq Sharq", lat: 29.38953, lon: 47.98087, rot: 37, height: 18, build: "sharq", scale: S6, w: 100, d: 44, foot: [170, 76], kind: "landmark" },
@@ -305,11 +307,11 @@ export const CLEAR_GROW = 3;
 export function suppression(sites: readonly Site[], i: number, j: number): Float32Array | null {
   // (a tile's buildings reach a little past its edges: a site just over the edge may stand on one of them)
   const M = 250, x0 = i * TILE - M, z0 = j * TILE - M, T = TILE + 2 * M, polys: P2[][] = [];
+  const add = (p: P2[]): void => { if (!(p.every(q => q[0] < x0) || p.every(q => q[0] > x0 + T) || p.every(q => q[1] < z0) || p.every(q => q[1] > z0 + T))) polys.push(p); };
   for (const s of sites) {
     if (s.kind === "border" || s.overlay) continue;
-    const p = footprint(s, CLEAR_GROW);
-    if (p.every(q => q[0] < x0) || p.every(q => q[0] > x0 + T) || p.every(q => q[1] < z0) || p.every(q => q[1] > z0 + T)) continue;
-    polys.push(p);
+    add(footprint(s, CLEAR_GROW));
+    if (s.clear) { const [u, v, r] = s.clear; add(Array.from({ length: 8 }, (_, a) => sitePoint(s, u + Math.sin(a * Math.PI / 4) * r, v + Math.cos(a * Math.PI / 4) * r))); }
   }
   if (!polys.length) return null;
   const a = new Float32Array(1 + polys.reduce((n, p) => n + 1 + p.length * 2, 0));

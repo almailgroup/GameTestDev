@@ -142,7 +142,9 @@ describe("the buildings left out for the sites", () => {
       for (const s of SITES) {
         if (s.kind === "border" || !tilesOf(s).includes(k)) continue;
         const foot = footprint(s);
-        for (const b of kept) for (const r of [b.ring, b.lot]) if (r && r.length >= 3) expect(polysOverlap(r, foot), `${s.id}: building ${b.name ?? b.seed}`).toBe(false);
+        // (an overlay leaves the town standing on it: no building of it, but its strip along a street may brush a lot's
+        // edge; what it plants and builds there is kept out of the lots by tests/sitesouth.test.ts)
+        for (const b of kept) for (const r of s.overlay ? [b.ring] : [b.ring, b.lot]) if (r && r.length >= 3) expect(polysOverlap(r, foot), `${s.id}: building ${b.name ?? b.seed}`).toBe(false);
       }
     }
     // (Al Hamra's and the Liberation Tower's own outlines, the skyline's, the souqs'…)

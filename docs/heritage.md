@@ -77,6 +77,17 @@ coral, birds) are in the far level of detail, which is dropped beyond 150 m, and
 is dropped beyond 420 m. Everything goes into the city's and the country's own kit meshes, so
 the pieces add no draw calls of their own.
 
+## Seif Palace's tower: brick or tile
+
+The sources disagree. Wikipedia's page on the palace says its watch tower is "covered in blue tiles", and
+some travel guides repeat it. The clear photographs show something else (the one relied on is Wikimedia
+Commons' "Plaza Sief", taken in 2024): the shaft and the palace's walls are plain yellow-brown brick, and
+the glazed blue-green tile is only the square round each of the clock's four dials, inside a white frame,
+with turquoise eight-pointed stars under the golden dome and green tops to the pinnacles. The government's
+own description of the palace speaks of smoked yellow bricks and names no tiles. The model follows the
+photographs: brick with real courses close up, tile round the dials and under the dome, and the white-framed
+panels of zigzag brick beside the great arch.
+
 ## Not done yet
 
 - The Ahmadi "roundabouts" are green islands in the oil town's turning circles. Traffic doesn't

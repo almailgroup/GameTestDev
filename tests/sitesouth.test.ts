@@ -2,15 +2,18 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
+import { decodeBuildings } from "../src/world/real/blocks/decode";
 import { tileKey, tileOf } from "../src/world/real/geo";
 import { APRON, buildGrid, Ground, gridHeight, packTile, unpackInput, type GroundInput } from "../src/world/real/ground";
 import { decodeShore, FIELD_N, pieceKinds, type ShoreData } from "../src/world/real/shore";
 import { streetCorridors } from "../src/world/real/streets";
 import { BASINS, withBasins } from "../src/world/real/basins";
 import type { RealIndex, RealTile } from "../src/world/real/types";
-import type { KitSolid } from "../src/world/kit/Kit";
-import { allSites, edgeDist, footCentre, footprint, inPoly, sitePoint, type P2, type Site } from "../src/world/real/sites";
-import { AHMADI_BLOCKS, KOUT_JETS, KOUT_MALL, KOUT_POOL, SEIF_SHORE, SOUTH_SITES } from "../src/world/real/sitesSouth";
+import { Kit, type KitSolid } from "../src/world/kit/Kit";
+import { allSites, edgeDist, footCentre, footprint, inPoly, keepClear, polysOverlap, sitePoint, suppression, unpackPolys, type P2, type Site } from "../src/world/real/sites";
+import { AHMADI_BLOCKS, AHMADI_VERGE, FISH_QUAY, KOUT_JETS, KOUT_LANDING, KOUT_MALL, KOUT_POOL, KOUT_WALKS, MARINA, NORTH_QUAY, SEIF_SHORE, SOUTH_SITES, walkPoint } from "../src/world/real/sitesSouth";
+import { BASTION_R, behindParapet, SEIF_BASTIONS } from "../src/world/real/siteSeif";
+import { craft } from "../src/world/real/southParts";
 import { builderOf } from "../src/world/real/siteBuilders";
 import { RealSites } from "../src/world/real/RealSites";
 import { trimServiceRoads } from "../src/world/real/siteStreets";
@@ -143,6 +146,8 @@ describe("where they stand", () => {
 
   it("keep off every street: no kerb on their ground, no service road left on it, none cut to a stub", () => {
     for (const s of MINE) {
+      // (a street of trees is a line of beds along the pavement, broken at each side street: what it lays down is looked at below)
+      if (AHMADI_VERGE[s.id]) continue;
       const p = footprint(s), near = new Set<string>();
       for (const [x, z] of [...footprint(s, 30), footCentre(s)]) near.add(tileOf(x, z).join(","));
       for (const k of near) {
@@ -184,7 +189,7 @@ describe("where they stand", () => {
 
 describe("how they're built", () => {
   it("comes out whole, within its share of triangles, a part a frame", () => {
-    const most: Record<string, number> = { kout: 65000, seif: 60000, "seif-west": 60000, ahmadi: 60000 };
+    const most: Record<string, number> = { kout: 60000, "fahaheel-fish": 34000, seif: 60000, "seif-north": 45000, "seif-west": 56000, "seif-court": 36000, ahmadi: 60000, "ahmadi-court": 44000, "ahmadi-mid": 32000, "ahmadi-south": 44000, "ahmadi-lane": 33000, "ahmadi-hill": 48000 };
     const line: string[] = [];
     for (const s of MINE) {
       const b = built(s.id);
@@ -218,6 +223,86 @@ describe("how they're built", () => {
   }, 120000);
 });
 
+/**
+ * Every face of a site you'd see from above, felt for at points on a grid set off the round metres: the
+ * height there over the world's zero, its colour and its tilt. (The shared trees in it aren't looked at.)
+ */
+function facesUp(b: BuiltSite, see: (x: number, z: number, y: number, hue: number[], tilt: [number, number]) => void): void {
+  const G = 1.37, O = 0.313, p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+  b.group.updateMatrixWorld(true);
+  b.group.traverse(o => {
+    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined, ix = g?.getIndex(), col = g?.getAttribute("color");
+    if (!g || !ix || !col) return;
+    const tree = g.getAttribute("aTree"), a = g.getAttribute("position");
+    for (let i = 0; i < ix.count; i += 3) {
+      if (tree && (tree.getW(ix.getX(i)) < 0.5 || tree.getW(ix.getX(i)) > 1.5)) continue;
+      for (let j = 0; j < 3; j++) p[j]!.fromBufferAttribute(a, ix.getX(i + j)).applyMatrix4(o.matrixWorld);
+      const [A, B, C] = p, d = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+      const nx = (B.y - A.y) * (C.z - A.z) - (B.z - A.z) * (C.y - A.y), ny = (B.z - A.z) * (C.x - A.x) - (B.x - A.x) * (C.z - A.z), nz = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
+      if (ny <= 0 || ny < 0.7 * Math.hypot(nx, ny, nz) || Math.abs(d) < 1e-6) continue;
+      const at = (n: number) => [0, 1, 2].map(j => col.getComponent(ix.getX(i + n), j)), [ca, cb, cc] = [at(0), at(1), at(2)] as [number[], number[], number[]];
+      const [x0, x1, z0, z1] = [Math.min(A.x, B.x, C.x), Math.max(A.x, B.x, C.x), Math.min(A.z, B.z, C.z), Math.max(A.z, B.z, C.z)];
+      for (let gx = Math.ceil((x0 - O) / G); gx * G + O < x1; gx++) for (let gz = Math.ceil((z0 - O) / G); gz * G + O < z1; gz++) {
+        const x = gx * G + O, z = gz * G + O, u = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / d, v = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / d;
+        if (u > 1e-4 && v > 1e-4 && u + v < 1 - 1e-4) see(x, z, u * A.y + v * B.y + (1 - u - v) * C.y, ca.map((q, j) => q * u + cb[j]! * v + cc[j]! * (1 - u - v)), [nx / ny, nz / ny]);
+      }
+    }
+  });
+}
+
+describe("what's laid on the ground", () => {
+  it("has no two floors in one plane (they'd flicker), and none of it lies on a street's asphalt", () => {
+    // (a place at a time, its sites together: one's ground next to another's)
+    for (const place of [/^(kout|fahaheel)/, /^seif/, /^(ahmadi|exhibition)/]) {
+      const found = new Map<string, [number, number[], [number, number]][]>(), clash = new Map<string, string[]>(), over: string[] = [];
+      for (const s of MINE.filter(q => place.test(q.id))) facesUp(built(s.id), (x, z, y, hue, tilt) => {
+        const k = `${x.toFixed(2)},${z.toFixed(2)}`, l = found.get(k) ?? [], where = `${(x - s.x).toFixed(1)}, ${(z - s.z).toFixed(1)} at ${(y - heightAt(x, z)).toFixed(2)}`;
+        for (const [h, q, t] of l) if (Math.abs(h - y) < 0.0025 && q.some((e, j) => Math.abs(e - hue[j]!) > 0.02) && Math.hypot(t[0] - tilt[0], t[1] - tilt[1]) < 0.06) clash.set(s.id, [...clash.get(s.id) ?? [], where]);
+        const up = y - heightAt(x, z);
+        if (up > -0.1 && up < 4 && onRoad(x, z, -0.15)) over.push(`${s.id} ${where}`);
+        l.push([y, hue, tilt]); found.set(k, l);
+      });
+      for (const [id, c] of clash) expect(c.length, `${id}: ${c.slice(0, 8).join(" | ")}`).toBeLessThan(5);
+      expect(over).toEqual([]);
+    }
+  }, 240000);
+
+  it("stands over the ground under it wherever you walk: no sand up through a quay, a landing or the walk by the sea", () => {
+    const buried: string[] = [];
+    const over = (id: string, frame: string, ring: readonly P2[], floor: number, lift = 0.02): void => {
+      const all = built(id).solids, s = site(frame), us = ring.map(p => p[0]), vs = ring.map(p => p[1]);
+      let n = 0;
+      for (let u = Math.min(...us) + 0.4; u < Math.max(...us); u += 1.3) for (let v = Math.min(...vs) + 0.4; v < Math.max(...vs); v += 1.3) {
+        if (!inPoly(u, v, ring) || edgeDist(u, v, ring) < 0.5) continue;
+        const [x, z] = sitePoint(s, u, v), top = Math.max(-9, ...all.filter(o => o.y1 < floor + 1.6 && inBox(o, x, z, 0.06)).map(o => o.y1));
+        n++;
+        if (top < heightAt(x, z) + lift) buried.push(`${id} ${u.toFixed(1)}, ${v.toFixed(1)}: ${top.toFixed(2)} under ${heightAt(x, z).toFixed(2)}`);
+      }
+      expect(n, id).toBeGreaterThan(10);
+    };
+    for (const r of NORTH_QUAY) over("kout", "kout", r, 2.75);
+    over("kout", "kout", [[88.84, 26.4], [97.6, 28.5], [108.3, -37.6], [96.84, -37.6]], KOUT_LANDING);
+    over("kout", "kout", [[97.6, 28.5], [103.6, 28.5], [113.6, -37.6], [108.3, -37.6]], 1.2);
+    for (const r of FISH_QUAY) over("fahaheel-fish", "fahaheel-fish", r, 2.5);
+    expect(buried.slice(0, 12)).toEqual([]);
+  }, 60000);
+
+  it("hangs no tower out over the street: all of the south wing keeps to its own ground", () => {
+    const b = built("kout-wing"), rings = ["kout-wing", "kout", "fahaheel-fish"].map(id => footprint(site(id))), v = new THREE.Vector3(), out: string[] = [];
+    b.group.updateMatrixWorld(true);
+    b.group.traverse(o => {
+      const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined, a = g?.getAttribute("position"), tree = g?.getAttribute("aTree");
+      if (!a || !g!.getAttribute("color")) return;
+      for (let i = 0; i < a.count; i++) {
+        if (tree && (tree.getW(i) < 0.5 || tree.getW(i) > 1.5)) continue;
+        v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld);
+        if (v.y > heightAt(v.x, v.z) + 3.4 && rings.every(r => !inPoly(v.x, v.z, r) && edgeDist(v.x, v.z, r) > 1.7)) out.push(`${(v.x - b.site.x).toFixed(1)}, ${v.y.toFixed(1)}, ${(v.z - b.site.z).toFixed(1)}`);
+      }
+    });
+    expect(out.slice(0, 6)).toEqual([]);
+  });
+});
+
 describe("Al Kout", () => {
   it("is on its real place, its mall on the outline OpenStreetMap has", () => {
     // (way 167494074's middle; the court between the marinas)
@@ -230,7 +315,7 @@ describe("Al Kout", () => {
 
   it("lets you up from the road into the court, along its galleries and round the pool to the harbour steps", () => {
     const b = [built("kout"), built("kout-wing")], s = site("kout");
-    expect(walk(b, s, [s.spot! as P2, [-82, -21], [-82, -43], [-69.5, -43], [-69.5, -51], [-34, -51], [-20, -51], [60, -51], [103.5, -51], [103.5, -43], [97, -41], [94.6, -37.3], [101, -33], [105, -10]])).toBeNull();
+    expect(walk(b, s, [s.spot! as P2, [-82, -21], [-82, -43], [-69.5, -43], [-69.5, -51], [-34, -51], [-20, -51], [60, -51], [103.5, -51], [103.5, -43], [97, -41], [94.6, -37.3], [101, -33], [100.6, -10]])).toBeNull();
     // through the low arches either side of the great one, down its steps and round the end of the pool
     expect(walk(b, s, [[-60, -43.2], [-23, -43.2], [-14, -42]])).toBeNull();
     // the floors have no holes in them, wherever two of them meet: every spot of the paving is walked on at its own height
@@ -262,9 +347,53 @@ describe("Al Kout", () => {
 
   it("has its fish market's hall open to walk in, its counters and columns in the way", () => {
     const b = [built("fahaheel-fish"), built("kout-wing")], s = site("fahaheel-fish");
-    expect(walk(b, s, [s.spot! as P2, [105.6, 60], [105.6, 50.2], [116.9, 50.2], [116.9, 44.5], [100, 44.5]])).toBeNull();
+    expect(walk(b, s, [s.spot! as P2, [103, 64.5], [106.4, 64.5], [106.4, 58], [105.6, 50.2], [116.9, 50.2], [116.9, 44.5], [100, 44.5]])).toBeNull();
+    // (and up the broad steps onto the strip by the boats, all along it)
+    for (let u = 64; u < 118; u += 2) expect(walk(b, s, [[u, u > 105 ? 63 : 65.6], [u, 74]]), `${u}`).toBeNull();
     expect(at(b[0]!, 104, 21, 3.4 - b[0]!.y, 5 - b[0]!.y).length).toBeGreaterThan(0);
     expect(at(b[0]!, 97.5, 16.8, 2.9 - b[0]!.y, 3.6 - b[0]!.y).length).toBeGreaterThan(0);
+  });
+
+  it("lets you into the souk through its great arch, off the forecourt", () => {
+    const b = [built("kout-wing"), built("kout")];
+    expect(walk(b, site("kout-wing"), [[-91, 28], [-84, 28], [-78, 28], [-52, 28]])).toBeNull();
+    // (either side of the arch, wall)
+    for (const v of [19, 37]) expect(walk(b, site("kout-wing"), [[-88, v], [-74, v]]), `${v}`).not.toBeNull();
+  });
+
+  it("has a marina to walk about in: the gate's floor over the sea, the walk along the shore, each pontoon to its end", () => {
+    const b = [built("kout-marina"), built("kout")], s = site("kout-marina"), { gate, gateYaw, walk: shore, pontoons } = MARINA, on = (u: number, v: number): P2 => [gate[0] + u * Math.cos(gateYaw) + v * Math.sin(gateYaw), gate[1] - u * Math.sin(gateYaw) + v * Math.cos(gateYaw)];
+    // the pavilion's floor: well clear of the water, and of the bank beside it, all over
+    for (let u = -12; u <= 12; u += 2) for (let v = -5; v <= 5; v += 1) { const [x, z] = sitePoint(s, ...on(u, v)), top = Math.max(...b[0]!.solids.filter(o => o.y1 < SEA + 3 && inBox(o, x, z, 0)).map(o => o.y1)); expect(top, `${u}, ${v}`).toBeGreaterThan(SEA + 2); expect(top, `${u}, ${v}`).toBeGreaterThan(heightAt(x, z)); }
+    // off the bank, through it, down its steps to the walk
+    const down = [on(0, -12), on(0, 0), on(0, 11)];
+    expect(walk(b, s, down)).toBeNull();
+    // the walk along the shore: to the marina's far end, and up the steps at this one onto Al Kout's quay
+    expect(walk(b, s, [...down, shore[2]!, shore[1]!, shore[0]!])).toBeNull();
+    expect(walk(b, s, [...down, shore[3]!, shore[4]!])).toBeNull();
+    for (const [i, [a, e]] of pontoons.entries()) { const t = (q: number): P2 => [a[0] + (e[0] - a[0]) * q, a[1] + (e[1] - a[1]) * q]; expect(walk(b, s, [...down, ...[[shore[3]!], [shore[2]!], [shore[2]!, shore[1]!]][i]!, t(0), t(0.99)]), `pontoon ${i + 1}`).toBeNull(); expect(heightAt(...sitePoint(s, ...t(0.9)))).toBeLessThan(-0.8); }
+  });
+
+  it("builds its boats with decks: looking down into one you see planks, not the sea", () => {
+    for (const seed of [60, 67, 74, 81, 88, 95, 102, 109]) {
+      const k = new Kit("boat"), ray = new THREE.Raycaster(), g = (() => { craft(k, seed); return k.build(); })();
+      g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g), L = box.max.z - box.min.z;
+      for (const t of [-0.4, -0.3, 0.2, 0.3, 0.4]) {
+        ray.set(new THREE.Vector3(0.12, 30, t * L * 0.94), new THREE.Vector3(0, -1, 0));
+        const hit = ray.intersectObject(g, true).map(h => h.point.y)[0];
+        expect(hit, `boat ${seed} at ${t}`).toBeGreaterThan(0.6);
+      }
+    }
+  });
+
+  it("has walks along both car parks' water side, clear from end to end", () => {
+    for (const [id, l] of [["kout-walk-n", KOUT_WALKS.north], ["kout-walk-s", KOUT_WALKS.south]] as const) {
+      const L = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+      let open = 0;
+      for (let q = l.from + 0.6; q < l.to; q += 0.4) if (walk([built(id)], site(id), [walkPoint(l, 1, q), walkPoint(l, L - 1, q)]) === null) open++;
+      expect(open, id).toBeGreaterThan(0);
+    }
   });
 
   it("moors its boats on the water", () => {
@@ -282,6 +411,32 @@ describe("Seif Palace", () => {
     expect(walk([b], s, [[-14, 66], [-14, 40], [-14, 30]])).toBeNull();
     // (either side of the gate, wall)
     expect(at(b, -22, 50, 1, 2, 3).length).toBeGreaterThan(0); expect(at(b, -6, 50, 1, 2, 3).length).toBeGreaterThan(0);
+  });
+
+  it("opens each round bastion to the walk along the harbour, and walls it on the water's side", () => {
+    const b = ["seif", "seif-north", "seif-mid", "seif-west", "seif-court"].map(built), s = site("seif-north");
+    for (const [x, z] of SEIF_BASTIONS) {
+      const ways: string[] = [], out: number[] = [];
+      for (let i = 0; i < 24; i++) {
+        const a = i / 24 * Math.PI * 2, at = (r: number): P2 => [x + Math.sin(a) * r, z + Math.cos(a) * r];
+        if (behindParapet(...at(BASTION_R + 3)) && walk(b, s, [at(BASTION_R + 3), at(3)]) === null) ways.push(`${i}`);
+        // (from its middle out: over the water there's the parapet)
+        if (!behindParapet(...at(BASTION_R)) && !behindParapet(...at(BASTION_R - 1.5)) && walk(b, s, [at(3), at(BASTION_R + 1)]) === null) out.push(i);
+      }
+      expect(ways.length, `${x}, ${z}`).toBeGreaterThan(3);
+      expect(out, `${x}, ${z}`).toEqual([]);
+    }
+  }, 60000);
+
+  it("leaves the way from its gate to the new palace clear, no planter on its line", () => {
+    const b = ["seif", "seif-north", "seif-mid"].map(built);
+    expect(walk(b, site("seif"), [[-14, 66], [-14, 34], [-14, 10], [-14, -30]])).toBeNull();
+  });
+
+  it("leaves the Grand Mosque's minaret to the mosque: the map's own outline of it is built on no more", () => {
+    // (the round building the map has there: 74 m of blank wall beside the site's own minaret)
+    const x = -156.2, z = -765.3, [i, j] = tileOf(x, z), held = unpackPolys(suppression(SITES, i, j)!);
+    expect(held.some(p => inPoly(x, z, p) && edgeDist(x, z, p) > 3.4)).toBe(true);
   });
 
   it("stands where offices and empty ground stood: none of the town's buildings left on it", () => {
@@ -334,18 +489,67 @@ describe("Al Ahmadi", () => {
         // out of the front, the shorter way to the street: some way across the garden is clear, through the hedge
         const L = Math.max(w, d), W = Math.min(w, d); let yaw = (w >= d ? deg : deg + 90) * Math.PI / 180;
         const out = (a: number) => { let t = 0; while (t < 120 && inPoly(u + Math.sin(a) * t, v + Math.cos(a) * t, poly)) t += 0.5; return t; };
-        if (out(yaw + Math.PI) < out(yaw)) yaw += Math.PI;
+        // (a house stood right against another faces the other way)
+        const shutIn = (a: number) => houses.some(([t, x, z, hw, hd]) => { const q = t * Math.PI / 180, p = u + Math.sin(a) * (W / 2 + 2) - x, o = v + Math.cos(a) * (W / 2 + 2) - z; return (x !== u || z !== v) && Math.abs(p * Math.cos(q) - o * Math.sin(q)) < hw / 2 && Math.abs(p * Math.sin(q) + o * Math.cos(q)) < hd / 2; });
+        if (shutIn(yaw) || (!shutIn(yaw + Math.PI) && out(yaw + Math.PI) < out(yaw))) yaw += Math.PI;
         const F = out(yaw), c = Math.cos(yaw), n = Math.sin(yaw), own = (p: number, q: number): P2 => [u + p * c + q * n, v - p * n + q * c];
-        for (let p = -L / 2 + 0.5; p < L / 2; p += 0.25) if (!walk([b], s, [own(p, F + 1), own(p, W / 2 + 3.2)])) { paths++; break; } else if (p + 0.25 >= L / 2) shut.push(`${id} ${u}, ${v}: ${walk([b], s, [own(0, F + 1), own(0, W / 2 + 3.2)])}`);
+        let way = false;
+        for (let p = -L / 2 + 0.5; p < L / 2 && !way; p += 0.25) way = walk([b], s, [own(p, F + 1), own(p, W / 2 + 3.2)]) === null;
+        // (one well inside the block, by its lane: straight from its door's path to the street some other way)
+        const m = Math.max(1, Math.round(L / 4.2)), q = own((Math.floor(m / 2) + 0.5) * L / m - L / 2, W / 2 + 4.4);
+        for (let i = 0; i < 72 && !way; i++) { const t = i / 72 * Math.PI * 2, on = (r: number): P2 => [q[0] + Math.sin(t) * r, q[1] + Math.cos(t) * r]; let r = 0; while (r < 120 && inPoly(...on(r), poly)) r += 0.5; way = walk([b], s, [on(r + 1), q]) === null; }
+        if (way) paths++; else shut.push(`${id} ${u}, ${v}: ${walk([b], s, [own(0, F + 1), own(0, W / 2 + 3.2)])}`);
       }
     }
     const n = Object.values(AHMADI_BLOCKS).reduce((a, q) => a + q.houses.length, 0);
-    expect(n).toBe(23);
+    expect(n).toBe(59);
     expect(shut).toEqual([]);
     expect(paths).toBe(n);
     // under its trees
-    expect(trees).toBeGreaterThan(200);
+    expect(trees).toBeGreaterThan(500);
   }, 60000);
+
+  it("lines its streets with trees, clear of the asphalt and of each side street", () => {
+    let trees = 0;
+    for (const id of Object.keys(AHMADI_VERGE)) {
+      const b = built(id), mine = TREE_SPOTS.list.filter(t => t.owner === b.group);
+      expect(mine.length, id).toBeGreaterThan(5);
+      for (const t of mine) expect(onRoad(t.x, t.z, 1), `${id}: ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`).toBe(false);
+      trees += mine.length;
+    }
+    expect(trees).toBeGreaterThan(200);
+  });
+
+  it("plants and builds nothing in the houses beside its streets and car parks, or on their lots", () => {
+    const inside: string[] = [], kept = new Map<string, { ring: P2[]; lot: P2[] | null }[]>();
+    const near = (k: string) => {
+      if (!kept.has(k)) {
+        const f = `${DIR}buildings/${k}.bin`, [i, j] = k.split("_").map(Number) as [number, number], clear = suppression(SITES, i, j), all = existsSync(f) ? decodeBuildings(readFileSync(f)).buildings : [];
+        kept.set(k, (clear ? keepClear(all, unpackPolys(clear)).kept : all) as { ring: P2[]; lot: P2[] | null }[]);
+      }
+      return kept.get(k)!;
+    };
+    for (const { id } of SOUTH_SITES) {
+      const s = site(id);
+      if (!s.overlay) continue;
+      const b = built(id), foot = footprint(s, 4), trees = TREE_SPOTS.list.filter(t => t.owner === b.group);
+      for (const k of new Set(foot.map(([x, z]) => tileKey(...tileOf(x, z))))) for (const q of near(k)) for (const r of [q.ring, q.lot]) {
+        if (!r || r.length < 3 || !polysOverlap(r, foot)) continue;
+        for (const t of trees) if (inPoly(t.x, t.z, r)) inside.push(`${id}: a tree at ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`);
+        for (const o of b.solids) {
+          const c = Math.cos(o.yaw), n = Math.sin(o.yaw), box = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([p, m]): P2 => [o.x + p * o.w / 2 * c + m * o.d / 2 * n, o.z - p * o.w / 2 * n + m * o.d / 2 * c]);
+          if (polysOverlap(r, box)) inside.push(`${id}: a ${o.w.toFixed(1)} x ${o.d.toFixed(1)} at ${o.x.toFixed(0)}, ${o.z.toFixed(0)}`);
+        }
+      }
+    }
+    expect(inside).toEqual([]);
+  });
+
+  it("has the company's hall round a court you can walk into", () => {
+    const [deg, hx, hz] = AHMADI_BLOCKS["ahmadi-court"]!.hall!, b = built("ahmadi-court"), s = site("ahmadi-court"), a = deg * Math.PI / 180, on = (u: number, v: number): P2 => [hx + u * Math.cos(a) + v * Math.sin(a), hz - u * Math.sin(a) + v * Math.cos(a)];
+    const ways = [[0, 40, 0, 4], [0, -40, 0, -4], [40, 0, 4, 0], [-40, 0, -4, 0]].filter(([u, v, p, q]) => walk([b], s, [on(u!, v!), on(p!, q!)]) === null);
+    expect(ways.length).toBeGreaterThan(0);
+  });
 
   it("greens its roundabouts, inside their kerbs", () => {
     for (let i = 1; i <= 5; i++) {

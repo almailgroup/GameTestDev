@@ -19,10 +19,11 @@ import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { hang, lamp, palm, sector, upQuad } from "./siteBuildersExtra";
 import { AHMADI_BUILDERS } from "./siteAhmadi";
+import { KOUT_GROUNDS_BUILDERS } from "./siteKoutGrounds";
 import { SEIF_BUILDERS } from "./siteSeif";
-import { KOUT_JETS, KOUT_MALL, KOUT_POOL, SOUTH_WING_YAW } from "./sitesSouth";
+import { FISH_FRONT, FISH_QUAY, KOUT_JETS, KOUT_LANDING, KOUT_MALL, KOUT_POOL, MARINA, NORTH_QUAY, SOUTH_WING_YAW } from "./sitesSouth";
 import {
-  along, archWall, band, box4, cafe, chained, coping, deck, eachEdge, jet, joints, mass, ngon, onWall, onWallSteps, ringWall, slab, steps, TAU, turf, turned, urn, type ArchRow, type V3,
+  along, archWall, band, box4, cafe, chained, coping, deck, eachEdge, jet, joints, mass, ngon, onWall, onWallSteps, ringWall, slab, steps, TAU, turf, turned, urn, type ArchRow, type V3, craft,
 } from "./southParts";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
@@ -44,7 +45,7 @@ interface WallStyle { open?: number; upper?: boolean; lit?: number; blind?: numb
 /** the same, a few bays at a time (for the long ones) */
 function* koutWallSteps(k: Kit, L: number, y0: number, h: number, seed: number, o: WallStyle = {}): Generator<void, void, unknown> {
   const r = rng(seed), n = Math.max(1, Math.round(L / (o.bay ?? 5.7))), bw = L / n, w = Math.min(3.9, bw - 1.75), spring = o.rise ?? 2.75;
-  const row: ArchRow = { n, w, spring, kind: "segment", deep: o.open ?? 0.45, open: !!o.open, back: SHOP, night: o.lit ?? 0.5, gloss: 0.6, trim: 0.5, trimCol: TRIM, out: 0.1, seg: 5, glow: 0.13, bars: o.open ? undefined : "#5b2a26" };
+  const row: ArchRow = { n, w, spring, kind: "segment", deep: o.open ?? 0.45, open: !!o.open, back: SHOP, night: o.lit ?? 0.5, gloss: 0.6, trim: 0.5, trimCol: TRIM, out: 0.1, seg: 5, glow: 0.13, bars: o.open ? undefined : "#5b2a26", grain: "stone" };
   const mid = o.upper ? 5.6 : h;
   const shut = Array.from({ length: n }, () => r() < (o.blind ?? 0));
   archWall(k, 0, L, y0, mid, OCHRE, { ...row, only: o.blind ? i => !shut[i] : undefined });
@@ -52,7 +53,7 @@ function* koutWallSteps(k: Kit, L: number, y0: number, h: number, seed: number, 
   if (o.upper) {
     // (the floor over: small round-headed windows in pairs)
     const m = Math.max(1, n * 2);
-    archWall(k, 0, L, mid, h, PANEL, { n: m, w: 0.95, sill: 1.0, spring: 2.5, kind: "round", deep: 0.35, back: "#3a4650", night: 0.35, seg: 4, trim: 0.18, trimCol: TRIM, out: 0.05, glow: 0.08 });
+    archWall(k, 0, L, mid, h, PANEL, { n: m, w: 0.95, sill: 1.0, spring: 2.5, kind: "round", deep: 0.35, back: "#3a4650", night: 0.35, seg: 4, trim: 0.18, trimCol: TRIM, out: 0.05, glow: 0.08, grain: "stone" });
     k.lod(1);
     k.box(L / 2, mid - 0.12, 0.08, L, 0.3, 0.2, TRIM);
     yield;
@@ -93,14 +94,14 @@ function* koutWallSteps(k: Kit, L: number, y0: number, h: number, seed: number, 
     k.lod(1);
   }
   k.lod(0);
-  coping(k, L, h, "#e2c899", 0.28, 0.2, 0.6);
+  coping(k, L, h, "#e2c899", 0.28, 0.2, 0.6, { grain: "stone" });
 }
 
 /** an eight-sided lantern tower from y to y + h: stone below, dark red lattices between its upper piers, a broad red roof on posts or a cone */
 function octTower(k: Kit, x: number, z: number, y: number, r: number, h: number, o: { roof: "wide" | "cone" | "none"; open?: boolean; lo?: number } = { roof: "cone" }): void {
   const ring = ngon(x, z, r, 8, Math.PI / 8), top = y + h, belt = top - 2.8;
   k.lod(0);
-  ringWall(k, ring, o.lo ?? y, belt, OCHRE);
+  ringWall(k, ring, o.lo ?? y, belt, OCHRE, { grain: "ashlar" });
   eachEdge(k, ring, 0, L => {
     // the crown: a lattice in each side between corner piers
     k.lod(0);
@@ -109,8 +110,8 @@ function octTower(k: Kit, x: number, z: number, y: number, r: number, h: number,
     k.box(L * 0.09, belt + 0.5, -0.3, L * 0.19, top - belt - 0.2, 0.6, OCHRE);
     k.box(L * 0.91, belt + 0.5, -0.3, L * 0.19, top - belt - 0.2, 0.6, OCHRE);
     k.lod(2);
-    for (let i = 1; i < 6; i++) { const t = L * (0.18 + 0.64 * i / 6); k.box(t, belt + 0.5, -0.18, 0.07, top - belt - 0.5, 0.08, MAROON); }
-    for (let i = 1; i < 5; i++) k.box(L / 2, belt + 0.5 + (top - belt - 0.5) * i / 5, -0.18, L * 0.64, 0.07, 0.08, MAROON);
+    for (let i = 1; i < 6; i++) { const t = L * (0.18 + 0.64 * i / 6); k.quad([t - 0.04, belt + 0.5, -0.16], [t + 0.04, belt + 0.5, -0.16], [t + 0.04, top, -0.16], [t - 0.04, top, -0.16], MAROON); }
+    for (let i = 1; i < 5; i++) { const y = belt + 0.5 + (top - belt - 0.5) * i / 5; k.quad([L * 0.18, y, -0.15], [L * 0.82, y, -0.15], [L * 0.82, y + 0.08, -0.15], [L * 0.18, y + 0.08, -0.15], MAROON); }
     k.lod(1);
     k.box(L / 2, belt - 0.2, 0.08, L, 0.22, 0.2, TRIM);
   });
@@ -181,8 +182,8 @@ function shopfronts(k: Kit, c: SiteCtx, L: number, y: number, h: number, seed: n
   k.lod(0);
 }
 
-/** a paved floor: a deck with its joints */
-function paved(k: Kit, r: readonly P2[], y: number, lo: number, gap = 4.6): void { deck(k, r, y, lo, PAVE, COPE); joints(k, r, y, gap, "#b0a48c"); }
+/** a paved floor: stone slabs, with darker bands across them */
+function paved(k: Kit, r: readonly P2[], y: number, lo: number, gap = 6): void { deck(k, r, y, lo, PAVE, COPE, "slab"); joints(k, r, y, gap, "#a99c82", 0.3); }
 
 function* kout(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const life = c.life, S = c.sea, D1 = S + 2.75, D2 = S + 3.3, W1 = S + 2.2, W2 = S + 3.12, LO = S - 2.2, gr = (u: number, v: number) => c.ground(u, v);
@@ -197,14 +198,25 @@ function* kout(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   paved(k, [[-26, -57], [-26, -34], [-11.7, -34], [-10.5, -38.6], [88.7, -27.7], [96, -37.6], [143, -37.6], [143, -57]], D1, LO);
   paved(k, [[-26, -6], [-26, 11.3], [88, 26.3], [81.6, 13.3], [-20, -2.8], [-19.2, -6]], D1, LO);
   paved(k, [[96, -37.6], [88.7, -27.7], [81.6, 13.3], [88, 26.3]], D1, LO);
-  // the wide steps down to the little harbour, and its landing stage
-  onWall(k, [88, 26.3], [96, -37.6], 0, L => k.place(L / 2, 0, 0, 0, () => steps(k, L, D1, S + 1.85, 6, 0.85, "#c4b89f", "#a99e88")));
-  deck(k, [[92.4, 26.9], [103.4, 28.5], [113.4, -37.6], [100.3, -37.6]], S + 1.85, LO, "#b9ad95", COPE);
-  joints(k, [[92.4, 26.9], [103.4, 28.5], [113.4, -37.6], [100.3, -37.6]], S + 1.85, 4, "#a89c84");
+  // two broad steps down to the terrace over the little harbour (above the ground there, which stands up to
+  // 2.3 m over the sea), and from its edge, out past the bank, a flight down to the landing stage
+  const T0: P2 = [97.6, 28.5], T1: P2 = [108.3, -37.6], TY = S + KOUT_LANDING, LS = S + 1.2;
+  onWall(k, [88, 26.3], [96, -37.6], 0, L => k.place(L / 2, 0, 0, 0, () => steps(k, L, D1, TY, 2, 0.85, "#c4b89f", "#a99e88")));
+  paved(k, [[88.84, 26.4], [97.6, 28.5], [108.3, -37.6], [96.84, -37.6]], TY, LO, 5);
+  deck(k, [T0, [103.6, 28.5], [113.6, -37.6], T1], LS, LO, "#b9ad95", COPE, "slab");
+  onWall(k, T0, T1, 0, L => {
+    k.place(L / 2, 0, 0, 0, () => steps(k, L, TY, LS, 7, 0.4, "#c4b89f", "#a99e88"));
+    // (its two ends, shut; a rail down each and two between)
+    for (const x of [0.02, L * 0.34, L * 0.67, L - 0.02]) { k.lod(1); k.beam(x, TY + 0.95, 0, x, LS + 0.95, 2.4, 0.07, "#5c4a3a"); for (const [z, y] of [[0.1, TY], [1.2, LS + 0.5], [2.35, LS]] as const) k.box(x, y - 0.1, z, 0.06, 1.05, 0.06, "#5c4a3a"); k.lod(0); }
+  });
+  for (let i = 0; i < 7; i++) { const t = (i + 0.5) / 7, x = 103.6 + 10 * t - 0.45, z = 28.5 - 66.1 * t; k.lod(1); k.cyl(x, LS, z, 0.17, 0.5, DARK, { seg: 8, gloss: 0.4 }); k.cyl(x, LS + 0.5, z, 0.25, 0.1, DARK, { seg: 8, gloss: 0.4 }); k.solid(x, z, 0.36, 0.36, LS, LS + 0.6); k.lod(0); }
   // the steps between the two courts, and up from the roadside
   for (const [z, w] of [[-40.2, 11.4], [2.6, 16.2], [-51.6, 9.4]] as const) k.place(-26, 0, z, Math.PI / 2, () => steps(k, w, D2, D1, 4, 0.42, "#d6ccb8", "#b3a68e"));
-  turf(k, c, [[-91.8, -58], [-91.8, 40], [-83, 40], [-83, -58]], PAVE2, 0.05, 12);
-  k.place(-84, 0, -21, -Math.PI / 2, () => steps(k, 49, D2, gr(-88, -21) + 0.05, 7, 0.45, "#d6ccb8", "#b3a68e"));
+  turf(k, c, [[-91.6, -58.6], [-91.6, 2.4], [-83, 3.6], [-83, -58.6]], PAVE2, 0.06, 7, "pave");
+  // (its edge against the street's own pavement: a kerb of pale stone, a band of darker pavers inside it)
+  for (let i = 0; i < 8; i++) { const z = -58.6 + (i + 0.5) * 7.625, y = gr(-91.75, z); k.lod(0); k.box(-91.75, y - 0.25, z, 0.3, 0.37, 7.64, "#d9d3c4", { grain: "stone" }); }
+  turf(k, c, [[-91.2, -58.4], [-91.2, 2.4], [-90.5, 2.4], [-90.5, -58.4]], "#8f8676", 0.075, 7, "pave");
+  k.place(-84, 0, -21, -Math.PI / 2, () => steps(k, 49, D2, gr(-88, -21) + 0.06, 7, 0.45, "#d6ccb8", "#b3a68e"));
   yield;
 
   // ---- the water: the upper pool, its channel under the great arch, the weir, and the big pool with its jets
@@ -312,14 +324,24 @@ function* kout(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
 
   // ---- the round stone tower at the harbour's mouth ------------------------------------------------------------------
   roundTower(k, c, 143.5, -32.5, D1, LO);
-  deck(k, [[128, -37.6], [138, -31.5], [143, -30], [146, -37.6]], D1, LO, PAVE, COPE);
+  paved(k, [[143, -57], [143, -37.6], [128, -37.6], [138, -30.4], [156, -30.4], [156, -57]], D1, LO);
+  chained(k, [155.5, -56.4], [155.5, -31], D1, 5); chained(k, [155, -30.9], [151.4, -30.9], D1, 4);
   yield;
   // ---- the north quay's walk: lamps, benches, palms, railings at the water ----------------------------------------------
-  quayWalk(k, c, [[143.4, -103], [143.4, -57], [149, -57], [149, -113]], D1 - 0.6);
-  deck(k, [[-30, -103.6], [143.3, -103.6], [149, -113.5], [5, -106.6]], D1 - 0.6, LO, PAVE2, COPE);
-  for (const [i, [x, z]] of along([10, -105.3], [140, -111], 9).entries()) { lamp(k, life, x, z + 0.6, 4.6, D1 - 0.6); if (i % 2) { k.place(x + 7, D1 - 0.6, z + 1.2, Math.PI, () => props.bench(k)); hang(k, life, "sit", x + 7, z + 1.2, Math.PI, 2, 1, D1 - 0.6); } }
-  hang(k, life, "stroll", 70, -107, 0, 6, 6, D1 - 0.6);
-  chained(k, [8, -106.4], [147, -113], D1 - 0.6, 6);
+  // (level with the terrace round the building, over the ground there, its wall out past the bank's edge)
+  for (const r of NORTH_QUAY) paved(k, r, D1, LO, 5);
+  k.place(-10, 0, -105.8, -Math.PI / 2, () => steps(k, 4.4, D1, gr(-12.5, -105.8) + 0.05, 5, 0.38, "#c9c1b0", "#a89f8c"));
+  turf(k, c, [[-34, -107.8], [-34, -103.7], [-11.4, -103.7], [-11.4, -108]], PAVE2, 0.05, 6, "pave");
+  const quay = (x: number, back: number): number => -108.8 - (x - 5) / 146.6 * 7 + back;
+  for (const [i, x] of [14, 31, 48, 65, 82, 99, 116, 133].entries()) {
+    lamp(k, life, x, quay(x, 1.3), 4.6, D1);
+    k.place(x + 8.5, D1, quay(x + 8.5, 2.1), Math.PI, () => props.bench(k)); hang(k, life, "sit", x + 8.5, quay(x + 8.5, 2.1), Math.PI, 2, 1, D1);
+    // (palms in square tubs of stone along the building's side)
+    if (i > 1) { const px = x + 3, pz = -105.1; k.lod(0); k.box(px, D1, pz, 1.7, 0.5, 1.7, "#cfc3aa", { grain: "ashlar" }); k.solid(px, pz, 1.7, 1.7, D1, D1 + 0.5); palm(k, px, pz, 6.6 + (i % 3) * 0.8, 900 + i, D1 + 0.45); }
+  }
+  yield;
+  hang(k, life, "stroll", 70, -107.4, 0, 6, 4, D1); hang(k, life, "stroll", 20, -107, 0, 4, 1.6, D1); hang(k, life, "stroll", 147.6, -85, 0, 5, 3, D1);
+  chained(k, [9.4, quay(9.4, 0.45)], [150.9, -115.3], D1, 5.5); chained(k, [151.15, -114.6], [151.15, -58], D1, 5.5);
   yield;
 
   // ---- what makes the court: palms, urns, cafés under their parasols, kiosks, tea ------------------------------------
@@ -327,7 +349,7 @@ function* kout(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
 }
 
 /** the wall under a floor, down into the ground or the water */
-function ringWallFoot(k: Kit, L: number, y: number, lo: number): void { k.lod(0); k.quad([0, lo, 0], [L, lo, 0], [L, y, 0], [0, y, 0], FOOT); }
+function ringWallFoot(k: Kit, L: number, y: number, lo: number, x0 = 0): void { k.lod(0); k.quad([x0, lo, 0], [L, lo, 0], [L, y, 0], [x0, y, 0], FOOT, { grain: "ashlar" }); }
 
 /** a square tower with a crown: its corners stand up as steps, open between */
 function crownTower(k: Kit, x: number, z: number, y: number, w: number, h: number): void {
@@ -346,16 +368,11 @@ function crownTower(k: Kit, x: number, z: number, y: number, w: number, h: numbe
   k.lod(0);
 }
 
-/** a quay at the water's edge */
-function quayWalk(k: Kit, c: SiteCtx, r: readonly P2[], y: number): void {
-  deck(k, r, y, c.sea - 2.2, PAVE2, COPE);
-}
-
 /** the round tower standing at the harbour's mouth: four floors of arches, a red steel gallery round the top under a pointed roof */
 function roundTower(k: Kit, c: SiteCtx, x: number, z: number, y: number, lo: number): void {
   const R = 6.6, N = 12, ring = ngon(x, z, R, N, Math.PI / N), FL = 3.5;
   k.lod(0);
-  turned(k, x, lo, z, [[R + 1.3, 0], [R + 1.1, y - lo], [R, y - lo + 0.01]], N, "#b6aa92", undefined, Math.PI / N);
+  turned(k, x, lo, z, [[R + 1.3, 0], [R + 1.1, y - lo + 0.05], [R, y - lo + 0.06]], N, "#b6aa92", undefined, Math.PI / N);
   for (let f = 0; f < 3; f++) {
     const y0 = y + f * FL;
     eachEdge(k, ring, y0, L => {
@@ -388,14 +405,14 @@ function roundTower(k: Kit, c: SiteCtx, x: number, z: number, y: number, lo: num
 
 /** the south wing (its frame its own: x along it to the sea, z to the south): arcaded on the pool, the market halls at its landward end, shops along the back */
 function* koutWing(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
-  const S = c.sea, D1 = S + 2.75, D2 = S + 3.3, ST = D1 + 8.6, LO = S - 1;
+  const S = c.sea, D1 = S + 2.75, D2 = S + 3.3, ST = D1 + 8.6, LO = S - 1, SF = Math.max(...[23, 26, 28, 30, 33].map(z => c.ground(-81.5, z))) + 0.12;
   const south = (fn: () => void): void => fn();
   const A0 = -80, A1 = 91.6, SPLIT = -26, G = 5.6, B1 = 52;
   // the pool front: a gallery of arches with the shops behind it
   const parts: [number, number, number, number][] = [[A0, SPLIT, D2, 31], [SPLIT, 32, D1, 32], [32, A1, D1, 33]];
   for (const [a, b, y, s] of parts) {
     south(() => {
-      deck(k, box4(a, 0, b, G), y, LO, PAVE, COPE);
+      deck(k, box4(a, 0, b, G), y, LO, PAVE, COPE, "slab");
       k.place(b, 0, 0, Math.PI, () => { /* (the face looks north, onto the court) */ koutWall(k, b - a, y, ST, s, { open: 0.9 }); });
       k.lod(0);
       upQuad(k, [a, ST - 0.35, 0.3], [b, ST - 0.35, 0.3], [b, ST - 0.35, G], [a, ST - 0.35, G], ROOF);
@@ -408,24 +425,53 @@ function* koutWing(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   }
   south(() => {
     const body = box4(A0, G, A1, B1);
-    mass(k, body, LO, ST - 0.35, ROOF, 14);
-    k.quad([A1, D1, B1], [A1, D1, G], [A1, ST, G], [A1, ST, B1], OCHRE);
+    k.lod(0);
+    ringFill(k, body, ST - 0.35, ROOF, { grain: "stone" });
+    // (solid all through but for the souk's hall)
+    for (const [x0, z0, x1, z1, y0] of [[A0, G, SOUK.x1, SOUK.z0, LO], [A0, SOUK.z1, SOUK.x1, B1, LO], [SOUK.x1, G, A1, B1, LO], [A0 + 1.4, SOUK.z0, SOUK.x1, SOUK.z1, ST - 1.2]] as const) k.solid((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, y0, ST - 0.35);
+    k.quad([A1, D1, B1], [A1, D1, G], [A1, ST, G], [A1, ST, B1], OCHRE, { grain: "stone" });
     // (a few steps in the gallery where the court steps down)
     k.place(SPLIT, 0, 2.95, Math.PI / 2, () => steps(k, 4.7, D2, D1, 4, 0.42, "#d6ccb8", "#b3a68e"));
-    // (the landward end: the way into the souk, a tall arch with its name over)
+    // (the landward end: the way into the souk, a tall arch standing open, its name over it)
     onWall(k, [A0, 0], [A0, B1], 0, L => {
-      ringWallFoot(k, L, D2, LO);
-      koutWall(k, 20, D2, ST, 41, { lit: 0.6 });
-      archWall(k, 20, 36, LO + 3, ST + 3.4, OCHRE, { n: 1, w: 8.2, spring: 6.0, kind: "round", deep: 1.4, back: "#6b4f34", night: 0.7, trim: 0.9, trimCol: TRIM, out: 0.2, seg: 12, bars: MAROON });
-      k.box(28, ST + 3.4, -0.3, 16.6, 0.4, 1.4, "#e2c899");
-      k.quad([20, ST, -1.6], [20, ST, 0], [20, ST + 3.4, 0], [20, ST + 3.4, -1.6], OCHRE, { both: true }); k.quad([36, ST, -1.6], [36, ST, 0], [36, ST + 3.4, 0], [36, ST + 3.4, -1.6], OCHRE, { both: true });
-      k.quad([36, ST, -1.6], [20, ST, -1.6], [20, ST + 3.4, -1.6], [36, ST + 3.4, -1.6], OCHRE);
+      const m = (SOUK.z0 + SOUK.z1) / 2, a = m - 8, b = m + 8;
+      ringWallFoot(k, a, D2, LO); ringWallFoot(k, L, D2, LO, b);
+      ringWallFoot(k, m - 3.5, SF, LO, a); ringWallFoot(k, b, SF, LO, m + 3.5);
+      koutWall(k, a, D2, ST, 41, { lit: 0.6 });
+      archWall(k, a, b, SF, ST + 3.6, OCHRE, { n: 1, w: 7, spring: 3.3, kind: "round", deep: 1.4, open: true, trim: 0.9, trimCol: TRIM, out: 0.2, seg: 14, glow: 0.14, grain: "ashlar" });
+      k.box(m, ST + 3.6, -0.7, 16.8, 0.4, 1.8, "#e2c899", { grain: "stone" });
+      for (const x of [a, b]) k.quad([x, ST - 0.35, -1.4], [x, ST - 0.35, 0], [x, ST + 3.6, 0], [x, ST + 3.6, -1.4], OCHRE, { both: true, grain: "ashlar" });
       k.lod(1);
-      k.sign(28, ST + 0.6, 0.12, 9, 1.9, { ar: "سوق الكوت", en: "Souq Al Kout", style: "plate", bg: "#5a2226", fg: "#f3dfae" }, { night: 0.8 });
-      hang(k, c.life, "enter", 28, 0.8, Math.PI, 6, 2.5, c.ground(-84, 28) + 0.1);
+      // (a panel framed over the arch, the board in it standing clear of the arch's own trim)
+      const by = SF + 7.95, bh = ST + 3.0 - by;
+      k.box(m, by - 0.25, 0.1, 11.6, bh + 0.5, 0.2, TRIM);
+      k.sign(m, by, 0.34, 10.8, bh, { ar: "سوق الكوت", en: "Souq Al Kout", style: "plate", bg: "#5a2226", fg: "#f3dfae" }, { night: 0.8 });
+      for (const e of [-1, 1]) { k.box(m + e * 6.6, SF + 3.0, 0.3, 0.3, 0.7, 0.3, "#ffdf9f", { night: 1 }); k.box(m + e * 6.6, SF + 3.7, 0.3, 0.42, 0.1, 0.42, DARK); }
+      hang(k, c.life, "enter", m, 1.6, Math.PI, 6, 2.5, c.ground(-84, 28) + 0.1);
       k.lod(0);
-      k.place(36, 0, 0, 0, () => koutWall(k, L - 36, D2, ST, 42, { lit: 0.6 }));
+      k.place(b, 0, 0, 0, () => koutWall(k, L - b, D2, ST, 42, { lit: 0.6 }));
     });
+  });
+  yield;
+  yield* soukHall(k, c, SF, LO);
+  // before it: paving from the street's edge to the walls, beds of hedge and palms either side of the way in
+  k.place(0, 0, 0, 0, () => {
+    const near = (x: number, z: number): number => c.ground(x, z);
+    turf(k, c, [[-91.4, 0.4], [-89.2, 52.2], [-80, 52.2], [-80, 0.4]], PAVE2, 0.06, 6.5, "pave");
+    k.lod(0);
+    for (let i = 0; i < 8; i++) { const z = 0.4 + (i + 0.5) * 6.475, x = -91.5 + 2.2 * (z - 0.4) / 51.8; k.box(x, near(x, z) - 0.25, z, 0.3, 0.37, 6.5, "#d9d3c4", { grain: "stone", yaw: 0.042 }); }
+    for (const [z0, z1] of [[2, 19.5], [36.5, 51]] as const) {
+      const n = Math.round((z1 - z0) / 5.6);
+      for (let i = 0; i < n; i++) {
+        const z = z0 + (i + 0.5) * (z1 - z0) / n, y = near(-83.6, z), w = (z1 - z0) / n + 0.02;
+        k.lod(0); k.box(-83.6, y - 0.3, z, 3.4, 0.62, w, "#cbbfa5", { grain: "ashlar" }); k.solid(-83.6, z, 3.4, w, y - 0.3, y + 0.32);
+        k.box(-83.6, y + 0.32, z, 2.9, 0.42, w, "#577a3a", { grain: "leaf" });
+        k.lod(1); if (i % 2) k.box(-82.5, y + 0.32, z, 0.6, 0.62, w - 0.8, "#b8447a", { grain: "leaf" });
+        palm(k, -83.9, z, 7.2 + (i % 2) * 1.1, 500 + i + Math.round(z0), y + 0.4);
+      }
+    }
+    for (const z of [10, 44]) lamp(k, c.life, -87.6, z, 4.6, near(-87.6, z));
+    for (const z of [20.6, 35.4]) { k.place(-86.4, near(-86.4, z) + 0.06, z, -Math.PI / 2, () => props.bench(k)); hang(k, c.life, "sit", -86.4, z, -Math.PI / 2, 2, 1, near(-86.4, z)); }
   });
   yield;
   // the back, along the quay road: the markets' own doors, their boards and awnings, crates of fruit out in front
@@ -443,7 +489,8 @@ function* koutWing(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
         k.lod(0);
         k.box(x, D1 + 3.4, 0.9, 11, 0.12, 1.8, "#5a2226");
         k.lod(1);
-        k.sign(x, D1 + 3.6, 0.5, 9.4, 1.5, { ar, en, style: "shop", bg: "#5a2226", fg: "#f3dfae" }, { night: 0.9 });
+        for (const e of [-4.4, 4.4]) k.beam(x + e, D1 + 5.2, 0.2, x + e, D1 + 3.5, 1.7, 0.07, DARK);
+        k.sign(x, D1 + 3.42, 1.9, 9.4, 1.5, { ar, en, style: "shop", bg: "#5a2226", fg: "#f3dfae" }, { night: 0.9 });
         hang(k, c.life, "browse", x, 2.4, Math.PI, 5, 3, c.ground(x - 80, 55));
       }
       // striped awnings, green and white, and the fruit stalls under them
@@ -465,7 +512,8 @@ function* koutWing(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   south(() => {
     octTower(k, 31, 6, ST - 0.35, 8.2, 7.2, { roof: "wide" });
     octTower(k, 84, 3.2, ST - 0.4, 4.6, 6.6, { roof: "cone" });
-    octTower(k, -24, 49, ST - 0.4, 6.2, 6.0, { roof: "cone" });
+    // (inside the back wall by 2 m: nothing of it over the street)
+    octTower(k, -24, 43.6, ST - 0.4, 6.2, 6.0, { roof: "cone" });
   });
   yield;
   south(() => {
@@ -476,6 +524,60 @@ function* koutWing(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
     for (let i = 0; i < 9; i++) k.box(-70 + i * 18, ST - 0.35, 15 + (i % 3) * 2, 2.8, 1.5, 2.0, "#b9b6ab");
     k.lod(0);
   });
+  yield;
+}
+
+/** the souk's hall inside the south wing: from its arch, 30 m in */
+const SOUK = { x1: -49, z0: 23.4, z1: 32.6 };
+/** the hall itself: shops down both sides under a boarded ceiling on arches, lanterns, sacks of spice and dates out in front, a café at its end */
+function* soukHall(k: Kit, c: SiteCtx, F: number, LO: number): Generator<void, void, unknown> {
+  const x0 = -78.6, { x1, z0, z1 } = SOUK, H = 7.2, m = (z0 + z1) / 2, L = x1 - x0, r = rng(515);
+  deck(k, box4(-80, z0, x1, z1), F, LO, "#cdb996", FOOT, "slab");
+  for (const [ax, az, yaw] of [[x0, z0, 0], [x1, z1, Math.PI]] as const) {
+    k.place(ax, 0, az, yaw, () => {
+      shopfronts(k, c, L, F, F + 4.2, yaw ? 71 : 72);
+      k.lod(0);
+      archWall(k, 0, L, F + 4.2, F + H, PANEL, { n: 10, w: 1.1, sill: 0.5, spring: 1.5, kind: "round", deep: 0.25, back: "#6b4a30", night: 0.5, seg: 4, glow: 0.2, grain: "stone" });
+      k.box(L / 2, F + 4.05, 0.1, L, 0.26, 0.22, TRIM);
+      k.solid(L / 2, -0.3, L, 0.6, F, F + H);
+    });
+    yield;
+  }
+  k.lod(0);
+  k.quad([x0, F + H, z0], [x1, F + H, z0], [x1, F + H, z1], [x0, F + H, z1], "#7a5636", { night: 0.22 });
+  // (the ceiling's cross arches: a pier on either wall, a beam and its brackets between)
+  for (let i = 0; i <= 5; i++) {
+    const x = x0 + 0.4 + i * (L - 0.8) / 5;
+    k.lod(1);
+    for (const [z, e] of [[z0, 1], [z1, -1]] as const) { k.box(x, F, z + e * 0.16, 0.6, H, 0.32, OCHRE, { grain: "ashlar" }); k.beam(x, F + 4.9, z + e * 0.3, x, F + H - 0.35, z + e * 2.3, 0.3, "#5b3d25"); }
+    k.box(x, F + H - 0.42, m, 0.42, 0.42, z1 - z0, "#5b3d25");
+    if (i < 5) { const lx = x + (L - 0.8) / 10; k.beam(lx, F + H, m, lx, F + 4.7, m, 0.04, DARK); k.cyl(lx, F + 4.1, m, 0.34, 0.6, "#ffdc9c", { seg: 8, night: 1 }); k.cyl(lx, F + 4.7, m, 0.4, 0.1, DARK, { seg: 8 }); if (i % 2 === 0) k.lampLight(c.life.lamps, lx, F + 4.2, m); }
+    k.lod(0);
+  }
+  yield;
+  // (sacks of spices, dates, nuts and dried limes, heaped, their tops turned down; brass scales)
+  const HEAPS = ["#c8641e", "#d9a21f", "#8b2a1c", "#5d3a1e", "#c9b36a", "#6f7a34", "#a9763a", "#e0cfa2"];
+  for (let i = 0; i < 6; i++) for (const e of [-1, 1]) {
+    const x = x0 + 2.6 + i * 4.75;
+    if (r() < 0.12) continue;
+    k.place(x, F, m + e * 3.25, e > 0 ? Math.PI : 0, () => {
+      k.lod(1);
+      k.box(0, 0, 0, 2.3, 0.34, 0.8, "#6b4a2c");
+      for (let j = 0; j < 4; j++) { const sx = -0.84 + j * 0.56; turned(k, sx, 0.34, 0, [[0.24, 0], [0.27, 0.36], [0.23, 0.4]], 7, "#cbb88f"); k.lod(2); turned(k, sx, 0.7, 0, [[0.23, 0], [0.12, 0.14], [0, 0.19]], 7, HEAPS[Math.floor(r() * HEAPS.length)]!); k.lod(1); }
+      k.solid(0, 0, 2.3, 0.8, 0, 0.75);
+      k.lod(0);
+    });
+  }
+  // the end of it: a tea house, its front all lit glass, the kettles in the window
+  onWall(k, [x1, z0], [x1, z1], 0, W => {
+    archWall(k, 0, W, F, F + H, "#d5b987", { n: 3, w: 2.2, spring: 2.7, kind: "round", deep: 0.5, back: "#a77f4a", night: 0.95, gloss: 0.6, trim: 0.3, trimCol: TRIM, bars: "#4a2f1d", seg: 8, grain: "stone" });
+    k.lod(1);
+    k.sign(W / 2, F + 4.7, 0.12, 5.6, 1.1, { ar: "مقهى السوق الشعبي", en: "Souq Tea House", style: "plate", bg: "#24403c", fg: "#f3dfae" }, { night: 0.85 });
+    k.solid(W / 2, -0.3, W, 0.6, F, F + H);
+    k.lod(0);
+  });
+  for (const e of [-1, 1]) cafe(k, c.life, x1 - 2.6, m + e * 2.6, F, e * 0.3, { seed: 40 + e, shade: false });
+  hang(k, c.life, "stroll", x0 + 8, m, 0, 5, 1.6, F); hang(k, c.life, "browse", x0 + 19, m, 0, 4, 1.4, F);
   yield;
 }
 
@@ -516,8 +618,10 @@ function* courtLife(k: Kit, c: SiteCtx, D1: number, D2: number): Generator<void,
   // (watching the fountains)
   for (const [x, z] of [[40, -34.6], [56, -33], [84.6, 4], [44, 9.2]] as const) hang(k, life, "chat", x, z, 0, 3, 1.2, D1);
   yield;
-  // little boats at the landing stage
-  for (let i = 0; i < 4; i++) k.place(109.5 - i * 2.4, c.sea + 0.1, -28 + i * 14, 1.45 + r() * 0.2, () => props.fishingBoat(k, 300 + i));
+  // little boats alongside the landing stage, and somewhere to sit over them
+  for (let i = 0; i < 4; i++) { const t = 0.14 + i * 0.24; k.place(103.6 + 10 * t + 1.35, c.sea + 0.1, 28.5 - 66.1 * t, Math.PI - 0.15 + (r() - 0.5) * 0.06, () => props.fishingBoat(k, 300 + i)); }
+  for (let i = 0; i < 5; i++) { const t = 0.12 + i * 0.19, x = 97.6 + 10.7 * t - 1.3, z = 28.5 - 66.1 * t, y = c.sea + KOUT_LANDING; k.place(x, y, z, Math.PI / 2 + 0.16, () => props.bench(k)); hang(k, life, "sit", x, z, Math.PI / 2 + 0.16, 2, 1, y); }
+  hang(k, life, "stroll", 98.5, 6, 0, 5, 3, c.sea + KOUT_LANDING); hang(k, life, "stroll", 108.6, -18, 0, 3, 1.2, c.sea + 1.2);
   yield;
 }
 
@@ -567,7 +671,7 @@ function fishStall(k: Kit, c: SiteCtx, seed: number): void {
 function* fishMarket(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const life = c.life, S = c.sea, D = S + 2.75, LO = S - 2.4, T = D + 8.6, X0 = 92, X1 = 152, Z0 = 8, Z1 = 52, r = rng(29);
   const hall = box4(X0, Z0, X1, Z1);
-  deck(k, hall, D, LO, "#b7bdb9", FOOT); joints(k, hall, D, 3, "#9ea6a3", 0.06);
+  deck(k, hall, D, LO, "#b7bdb9", FOOT, "slab");
   k.lod(0);
   ringFill(k, hall, T - 0.35, ROOF); ringFill(k, hall, T - 0.8, "#e6dcc6", { down: true, night: 0.25 });
   k.solid((X0 + X1) / 2, (Z0 + Z1) / 2, X1 - X0, Z1 - Z0, T - 0.8, T - 0.35);
@@ -579,7 +683,7 @@ function* fishMarket(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   onWall(k, [X1, Z0], [X0, Z0], 0, L => koutWall(k, L, D, T, 53, { open: 0.9 }));
   yield;
   k.lod(1);
-  for (let x = X0 + 6; x < X1; x += 7) slab(k, x, T - 1.3, Z0, 0.4, 0.5, Z1 - Z0, "#8a4a40");
+  for (let x = X0 + 6; x < X1; x += 7) slab(k, x, T - 1.3, Z0 + 1.2, 0.4, 0.5, Z1 - Z0 - 2.4, "#8a4a40");
   // the columns, the white tiles up to a man's height, the counters in rows with an aisle between
   for (const x of [104, 118, 132, 146]) for (const z of [21, 42]) {
     k.lod(0); k.box(x, D, z, 0.8, T - D - 0.8, 0.8, PANEL); k.lod(1); k.box(x, D, z, 0.9, 1.8, 0.9, "#eef2f2"); k.box(x, D + 1.8, z, 0.94, 0.16, 0.94, "#2f6f9f"); k.solid(x, z, 0.9, 0.9, D, T - 0.8);
@@ -594,35 +698,67 @@ function* fishMarket(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   // the way in, by the wing's back road: its board, and the lantern over the hall
   onWall(k, [X0, Z1], [X1, Z1], 0, () => {
     k.lod(0); k.box(12, D + 4.6, 0.9, 16, 0.14, 2.0, "#1f4a5f");
-    k.lod(1); k.sign(12, D + 4.85, 0.6, 14, 2.1, { ar: "سوق السمك", en: "Fahaheel Fish Market", style: "shop", bg: "#1f4a5f", fg: "#ffffff" }, { night: 0.95 });
+    k.lod(1); for (const e of [-6.6, 6.6]) k.beam(12 + e, D + 6.8, 0.2, 12 + e, D + 4.7, 1.8, 0.07, DARK);
+    k.sign(12, D + 4.62, 2.0, 14, 2.1, { ar: "سوق السمك", en: "Fahaheel Fish Market", style: "shop", bg: "#1f4a5f", fg: "#ffffff" }, { night: 0.95 });
   });
   octTower(k, 126, 29, T - 0.4, 6.8, 5.6, { roof: "cone" });
   yield;
-  // the quay round it: steps down at the back, the auction floor with its crates, nets, boats alongside
-  const q = S + 2.1;
-  deck(k, box4(X0, Z1, X0 + 28, Z1 + 2.4), q, LO, PAVE2, COPE); deck(k, box4(X0 + 28, Z1, X1, Z1 + 11.6), q, LO, PAVE2, COPE); deck(k, box4(X1, Z0 - 7, X1 + 5.6, Z1 + 11.6), q, LO, PAVE2, COPE);
-  deck(k, box4(X0, Z0 - 7, X1, Z0), D, LO, PAVE, COPE);
-  k.place(X0 + 12, 0, Z1, 0, () => steps(k, 15, D, q, 4, 0.4, "#c9c1b0", "#a89f8c")); k.place(X1, 0, (Z0 + Z1) / 2, Math.PI / 2, () => steps(k, 26, D, q, 4, 0.4, "#c9c1b0", "#a89f8c"));
-  // (and from the road up onto it, before the doors and at the road's end)
-  for (const [x, z, w, yaw] of [[X0 + 12, Z1 + 2.4, 15, 0], [X0 + 28, Z1 + 7, 7, -Math.PI / 2]] as const) { const lo = c.ground(x + Math.sin(yaw) * 1.6, z + Math.cos(yaw) * 1.6) + 0.08, n = Math.max(2, Math.round((q - lo) / 0.17)); k.place(x, 0, z, yaw, () => steps(k, w, q, lo, n, 0.3, "#c9c1b0", "#a89f8c")); }
+  // the quay round it, all level with the hall's floor and over the highest of the ground there: a wall down
+  // into the water on its outer sides, out along the arm to the north, round the end of the quay road
+  const q = D;
+  for (const [i, r] of FISH_QUAY.entries()) { deck(k, r, q, LO, i ? PAVE2 : PAVE, COPE, i ? "pave" : "slab"); if (i % 2) yield; }
+  // up onto it from the road: before the doors, at the road's end, and all along the strip by the water
+  const flight = (x: number, z: number, w: number, yaw: number, tread = 0.3): void => { const f = 8 * tread, lo = c.ground(x + Math.sin(yaw) * f, z + Math.cos(yaw) * f) + 0.06, n = Math.max(2, Math.round((q - lo) / 0.17)); k.place(x, 0, z, yaw, () => steps(k, w, q, lo, n, tread, "#c9c1b0", "#a89f8c")); };
+  flight(X0 + 12, FISH_FRONT, 15, 0); flight(X0 + 28, Z1 + 6.4, 8, -Math.PI / 2, 0.28);
+  // (those by the water go up a bank: broad treads, each clear of the ground and the paving on it)
+  for (let i = 0; i < 23; i++) {
+    // (narrower at the ends, where the bank falls away along it too)
+    const w = i < 6 || i > 12 ? 2 : 4, x = i < 6 ? 63.4 + i * 2 : i > 12 ? 101.4 + (i - 13) * 2 : 76.4 + (i - 6) * 4, tread = 0.6;
+    if (x > 119.5) break;
+    const over = (z: number): number => Math.max(...[-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map(e => Math.max(c.ground(x + e * w / 2, z), c.ground(x + e * w / 2, z - tread / 2) - 0.02))) + 0.115, foot = (z: number): number => Math.min(c.ground(x - w / 2, z), c.ground(x, z), c.ground(x + w / 2, z));
+    // (as many as clear the bank; a lower rise where the last would be left too high over it to step up to)
+    let rise = 0.17, n = 1, left = Infinity;
+    for (let h = 0.17; h > 0.09 && left > 0.3; h -= 0.01) {
+      let m = 1;
+      while (m < 16 && q - m * h >= over(71.4 - (m - 1) * tread) && q - m * h > over(71.4 - m * tread)) m++;
+      const l = q - (m - 1) * h - foot(71.4 - (m - 1) * tread);
+      if (l < left - 0.02) { left = l; rise = h; n = m; }
+    }
+    k.place(x, 0, 71.4, Math.PI, () => steps(k, w + 0.01, q, q - n * rise, n, tread, "#c9c1b0", "#a89f8c"));
+  }
+  yield;
   for (let i = 0; i < 16; i++) {
     const x = X0 + 28 + (i % 8) * 2.0, z = Z1 + 2.6 + Math.floor(i / 8) * 1.5, col = ["#2f6fb0", "#2f6fb0", "#d8d4c8", "#d9732b"][i % 4]!;
     k.lod(1); k.box(x, q, z, 1.1, 0.34 + (i % 3) * 0.3, 0.7, col); k.lod(2); k.box(x, q + 0.34 + (i % 3) * 0.3, z, 1.0, 0.06, 0.6, r() < 0.5 ? "#eef6f8" : "#b9c4c8"); k.solid(x, z, 1.1, 0.7, q, q + 0.4 + (i % 3) * 0.3);
   }
-  // (the open quay to the water's edge, either side of the road's end)
-  // (each piece bent outwards only: up to the road's kerbs, and round its end)
+  // (the paving on the ground between those and the road's kerbs)
   for (const r of [
-    [[64, 52.6], [64, 56.2], [92, 57.2], [92, 52.6]], [[92, 54.4], [92, 57.2], [115.4, 58], [115.4, 54.4]], [[115.4, 54.4], [115.4, 77], [120, 77], [120, 54.4]],
-    [[64, 62.1], [64, 77], [115.4, 77], [115.4, 63.8]], [[120, 63.6], [120, 77], [157.6, 77], [157.6, 63.6]],
-  ] as P2[][]) turf(k, c, r, PAVE2, 0.09, 3.4);
-  hang(k, life, "chat", X0 + 35, Z1 + 7.4, 0, 4, 1.4, q); hang(k, life, "stroll", X1 + 3, 30, 0, 4, 2, q); hang(k, life, "stroll", X0 + 44, Z1 + 8.4, 0, 5, 2, q);
-  chained(k, [X0 + 33, Z1 + 11.2], [X1 + 5, Z1 + 11.2], q, 6); chained(k, [X1 + 5.2, Z1 + 10], [X1 + 5.2, Z0 - 6], q, 6);
-  for (const x of [124, 137, 150]) lamp(k, life, x, Z1 + 10.2, 4.6, q);
-  for (const z of [8, 24, 42]) lamp(k, life, X1 + 4.6, z, 4.6, q);
+    [[64, 52.6], [64, 56.2], [92, 57.2], [92, 52.6]], [[92, 54.2], [92, 57.2], [115.4, 58], [115.4, 54.2]], [[115.4, 54.2], [115.4, 66], [120, 66], [120, 54.2]],
+    [[62.4, 62.2], [62.4, 66], [115.4, 66], [115.4, 63.8]], [[104.2, 57.4], [104.2, 63.6], [115.6, 63.9], [115.6, 57.8]],
+  ] as P2[][]) turf(k, c, r, PAVE2, 0.09, 3.4, "pave");
+  // (laid closer to the bank where the broad steps come down it)
+  turf(k, c, [[62.4, 66], [62.4, 71.4], [120, 71.4], [120, 66]], PAVE2, 0.09, 1.4, "pave");
+  // (posts across the road's end)
+  for (let i = 0; i < 5; i++) { const z = 58 + i * 1.3, y = c.ground(105, z); k.lod(1); k.cyl(105, y, z, 0.1, 0.95, "#2f3336", { seg: 8 }); k.ball(105, y + 0.95, z, 0.12, "#c9a24a", { seg: 8 }); k.lod(0); k.solid(105, z, 0.2, 0.2, y - 0.2, y + 1); }
+  yield;
+  hang(k, life, "chat", X0 + 35, Z1 + 7.4, 0, 4, 1.4, q); hang(k, life, "stroll", X1 + 3, 30, 0, 4, 2, q); hang(k, life, "stroll", X0 + 44, Z1 + 12, 0, 5, 3, q);
+  hang(k, life, "stroll", 166, -16, 0, 4, 4, q); hang(k, life, "chat", 163, 24, 0, 3, 1.4, q); hang(k, life, "stroll", 92, 75.4, 0, 4, 2, q);
+  // the edges: bollards on their chains, lamps, the ladders' iron, nets heaped to dry, crates by the boats
+  for (const [a, b, g] of [[[62.2, 79.2], [157.2, 79.2], 6.4], [[157.2, 78.6], [157.2, 47], 6.4], [[158, 46.1], [168, 46.1], 5], [[168.2, 45.4], [170.1, 30.2], 5], [[170.1, 29.4], [171.6, 12], 6], [[171.6, 11.4], [173.6, -4], 6], [[173.6, -4.6], [176.6, -20], 6], [[176.6, -20.6], [176.6, -42.9], 6], [[176, -43], [156.8, -43], 6], [[156.8, -42.2], [156.8, -0.2], 6]] as [P2, P2, number][]) chained(k, a, b, q, g);
+  yield;
+  for (const x of [72, 90, 108, 126, 144]) lamp(k, life, x, 77.6, 4.6, q);
+  for (const [x, z] of [[156, 8], [156, 26], [156, 42], [166.6, 34], [168.4, 12], [172.4, -12], [174.6, -32], [159, -24]] as const) lamp(k, life, x, z, 4.6, q);
+  for (const [i, [x, z]] of ([[162, 36], [165, 4], [170, -26], [162, -36], [80, 76.4], [104, 76.6], [136, 73]] as P2[]).entries()) {
+    k.place(x, q, z, i * 1.3, () => {
+      k.lod(1); turned(k, 0, 0, 0, [[1.5, 0], [1.25, 0.32], [0.6, 0.55], [0, 0.62]], 9, ["#3d6b60", "#5a6f86", "#8a6a3a"][i % 3]!, { grain: "leaf" }); for (let j = 0; j < 4; j++) k.ball(Math.sin(j * 1.7) * 1.2, 0.22, Math.cos(j * 1.7) * 1.2, 0.14, "#e2702c", { seg: 6 });
+      k.solid(0, 0, 2, 2, 0, 0.45);
+      for (let j = 0; j < 3; j++) { k.box(2.3 + (j % 2) * 0.1, j * 0.32, 0.3, 1.1, 0.3, 0.7, j % 2 ? "#d9732b" : "#2f6fb0"); } k.solid(2.3, 0.3, 1.1, 0.7, 0, 0.96); k.lod(0);
+    });
+  }
   k.place(X1 + 1.6, q, Z1 + 5.4, -Math.PI / 2, () => H.karakStall(k, 9, life));
   yield;
   // the fleet: dhows alongside and rafted off the quay, skiffs between them, more lying in the lee of the breakwater
-  const boats: [number, number, number][] = [[86, 87, 0.03], [106, 87.6, -0.04], [126, 87, 0.05], [146, 88, 0], [96, 94, 0.02], [117, 94.6, 0], [138, 95, 0.04], [176, 22, 1.57], [176.4, 42, 1.6], [183, 31, 1.55]];
+  const boats: [number, number, number][] = [[76, 82.6, 0.02], [98, 82.7, -0.02], [120, 82.6, 0.02], [142, 82.8, 0], [88, 87.8, 0.02], [110, 88, 0], [132, 88.2, 0.03], [174.2, 21, 1.49], [172.4, 38.6, 1.46], [179.2, 27, 1.5], [180, -30, 1.57]];
   for (const [x, z, a] of boats) if (c.coast(x, z) < -3) { k.place(x, S, z, a, () => { props.dhow(k); k.solid(0, 0, 15, 4.2, -1, 2.3); }); yield; }
   for (let i = 0; i < 9; i++) {
     const [x, z] = sFrame(236 + (i % 2) * 6 - Math.max(0, i - 5) * 6, -120 + i * 26);
@@ -638,87 +774,105 @@ function sFrame(x: number, z: number): P2 {
   return [X * Math.cos(a) - Z * Math.sin(a), X * Math.sin(a) + Z * Math.cos(a)];
 }
 
-/** a boat at its berth, bow along +z: a motor yacht with a raked wheelhouse, its bigger sister with a flying bridge, or a sailing boat under bare poles */
-function craft(k: Kit, seed: number): void {
-  const r = rng(seed), kind = r(), L = kind < 0.24 ? 12 + r() * 4 : 11 + r() * 10, B = L * (kind < 0.24 ? 0.135 : 0.15), hull = r() < 0.78 ? "#f4f4f1" : r() < 0.5 ? "#22324a" : "#7d1f25", H = kind < 0.24 ? 1.1 : 1.35 + L * 0.02, trim = ["#274d7a", "#8a2a2a", "#2c6e63", "#3a3d42"][Math.floor(r() * 4)]!;
-  // the hull: five stations from the transom to the stem, flaring to the rail
-  const st = [[-0.5, 0.92, 0], [-0.2, 1, 0.02], [0.12, 0.96, 0.1], [0.34, 0.6, 0.24], [0.5, 0.02, 0.42]] as const;
-  k.lod(0);
-  for (let i = 0; i + 1 < st.length; i++) for (const s of [-1, 1]) {
-    const a = st[i]!, b = st[i + 1]!, p: V3 = [s * B * a[1] * 0.78, -0.5, a[0] * L * 0.96], q: V3 = [s * B * b[1] * 0.78, -0.5, b[0] * L * 0.96], u: V3 = [s * B * b[1], H + b[2], b[0] * L], v: V3 = [s * B * a[1], H + a[2], a[0] * L];
-    if (s > 0) k.quad(q, p, v, u, hull); else k.quad(p, q, u, v, hull);
-  }
-  k.quad([-B * 0.72, -0.5, -L * 0.48], [-B * 0.92, H, -L / 2], [B * 0.92, H, -L / 2], [B * 0.72, -0.5, -L * 0.48], hull, { both: true });
-  for (let i = 0; i + 1 < st.length; i++) { const a = st[i]!, b = st[i + 1]!; k.quad([-B * a[1], H + a[2] - 0.12, a[0] * L], [B * a[1], H + a[2] - 0.12, a[0] * L], [B * b[1], H + b[2] - 0.12, b[0] * L], [-B * b[1], H + b[2] - 0.12, b[0] * L], i < 2 ? "#c9ad82" : "#ebe8e0"); }
-  if (kind < 0.24) {
-    // (a sailing boat: a low coachroof, the mast and boom, the sail furled along it)
-    k.box(0, H - 0.1, L * 0.04, B * 1.0, 0.55, L * 0.34, "#f2f1ec");
-    k.beam(0, H, L * 0.1, 0, L * 1.18, L * 0.1, 0.14, "#d5d8d9"); k.lod(1); k.beam(0, H + 1.3, L * 0.09, 0, H + 1.4, -L * 0.34, 0.26, trim);
-    for (const z of [L * 0.49, -L * 0.48]) k.beam(0, L * 1.16, L * 0.1, 0, H, z, 0.03, "#b8bcbe");
-    for (const s of [-1, 1]) k.beam(0, L * 1.0, L * 0.1, s * B, H, L * 0.06, 0.03, "#b8bcbe");
-  } else {
-    const h1 = 1.55, z0 = -L * 0.3, z1 = L * 0.2, w = B * 0.8;
-    // the deckhouse: raked glass forward, a dark band of windows along its sides
-    const lo: V3[] = [[-w, H - 0.1, z0], [w, H - 0.1, z0], [w * 0.8, H, z1], [-w * 0.8, H, z1]], hi: V3[] = [[-w * 0.92, H + h1, z0], [w * 0.92, H + h1, z0], [w * 0.74, H + h1, z1 - L * 0.12], [-w * 0.74, H + h1, z1 - L * 0.12]];
-    k.quad(lo[1]!, lo[0]!, hi[0]!, hi[1]!, "#33434d", { gloss: 0.8 }); k.quad(lo[2]!, lo[1]!, hi[1]!, hi[2]!, "#f4f4f1"); k.quad(lo[0]!, lo[3]!, hi[3]!, hi[0]!, "#f4f4f1"); k.quad(lo[3]!, lo[2]!, hi[2]!, hi[3]!, "#24323c", { gloss: 0.9, night: 0.2 }); k.quad(hi[3]!, hi[2]!, hi[1]!, hi[0]!, "#eceae4");
-    k.lod(1);
-    for (const s of [-1, 1]) { const g = (t: number, y: number): V3 => { const bx = w + (w * 0.8 - w) * t, tx = w * 0.92 + (w * 0.74 - w * 0.92) * t, zz = z0 + (z1 - L * 0.12 * y - z0) * t; return [s * (bx + (tx - bx) * y + 0.02), H + h1 * y, zz]; }; const q = [g(0.08, 0.42), g(0.9, 0.42), g(0.86, 0.8), g(0.08, 0.8)] as const; if (s > 0) k.quad(q[1], q[0], q[3], q[2], "#24323c", { gloss: 0.9, night: 0.35 }); else k.quad(q[0], q[1], q[2], q[3], "#24323c", { gloss: 0.9, night: 0.35 }); }
-    if (L > 15) { k.box(0, H + h1, z0 + L * 0.16, w * 1.3, 0.75, L * 0.2, "#f4f4f1"); k.quad([-w * 0.62, H + h1 + 0.75, z0 + L * 0.26], [w * 0.62, H + h1 + 0.75, z0 + L * 0.26], [w * 0.5, H + h1 + 1.3, z0 + L * 0.22], [-w * 0.5, H + h1 + 1.3, z0 + L * 0.22], "#24323c", { both: true, gloss: 0.9 }); for (const s of [-1, 1]) k.beam(s * w * 0.7, H + h1, z0 + 0.5, s * w * 0.5, H + h1 + 1.9, z0 + 1.0, 0.14, "#eceae4"); k.box(0, H + h1 + 1.9, z0 + 1.0, w * 1.2, 0.16, 0.8, "#eceae4"); }
-    k.lod(2);
-    for (const s of [-1, 1]) k.quad([s * (B + 0.015), H - 0.42, -L * 0.3], [s * (B + 0.015), H - 0.42, L * 0.1], [s * (B + 0.015), H - 0.28, L * 0.1], [s * (B + 0.015), H - 0.28, -L * 0.3], trim, { both: true });
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const t = 0.16 + i * 0.09, w0 = B * (t < 0.34 ? 0.96 + (0.6 - 0.96) * (t - 0.12) / 0.22 : 0.6 + (0.02 - 0.6) * (t - 0.34) / 0.16); k.box(s * w0 * 0.95, H + 0.1, t * L, 0.04, 0.6, 0.04, "#c9cccd"); }
-  }
-  k.lod(0);
-}
-
 // ---- the marina ------------------------------------------------------------------------------------------------------------
 
 /**
- * The marina north of it: yachts and motor boats either side of its three long pontoons (the pontoons are
- * the map's own), and the little domed pavilion at their head on the shore. The frame is the world's.
+ * The marina north of it (its frame the world's): the domed pavilion that's its gate, standing half on the
+ * bank and half over the water; the walk along the shore from it to Al Kout's quay; and three long pontoons
+ * off that, yachts and motor boats lying stern-to down both sides with a finger berth between each two.
  */
 function* marina(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
-  const r = rng(303), S = c.sea, spots: [number, number, number][] = [];
-  const lines: [P2, P2][] = [[[-70, -154], [55, -217]], [[-82, -192], [32, -249]], [[-94, -230], [10, -283]]];
-  for (const [a, b] of lines) {
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+  const r = rng(303), S = c.sea, F = S + MARINA.floor, D = S + MARINA.deck, WOOD = "#a08c70", EDGE = "#d8d5cb", LO = S - 1.1;
+  /** a floating walk from a to b: planks across it, a pale edge down each side, the floats dark under it, piles through its sides */
+  const float = function* (a: P2, b: P2, w: number, y: number, o: { piles?: number } = {}): Generator<void, void, unknown> {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    onWall(k, a, b, 0, () => {
+      k.lod(0);
+      k.box(L / 2, y - 0.34, 0, L, 0.34, w, WOOD); k.solid(L / 2, 0, L, w, LO, y);
+      k.box(L / 2, LO, 0, L - 0.3, y - 0.34 - LO, w - 0.5, "#4a5054");
+      for (const e of [-1, 1]) k.box(L / 2, y - 0.3, e * (w / 2 + 0.03), L + 0.04, 0.33, 0.12, EDGE);
+    });
+    yield;
+    for (let s0 = 0; s0 < L; s0 += 36) {
+      onWall(k, a, b, 0, () => {
+        k.lod(2);
+        for (let s = s0 + 0.6; s < Math.min(L, s0 + 36); s += 1.5) k.quad([s - 0.03, y + 0.012, w / 2 - 0.05], [s + 0.03, y + 0.012, w / 2 - 0.05], [s + 0.03, y + 0.012, -w / 2 + 0.05], [s - 0.03, y + 0.012, -w / 2 + 0.05], "#6f5f49");
+        if (o.piles) { k.lod(1); for (let s = Math.ceil((s0 + 0.01) / o.piles) * o.piles; s < Math.min(L - 1, s0 + 36); s += o.piles) for (const e of [-1, 1]) { k.cyl(s, S - 4.8, e * (w / 2 + 0.26), 0.17, 7.2, "#7d8386", { seg: 7, caps: false }); k.cyl(s, S + 2.4, e * (w / 2 + 0.26), 0.2, 0.22, "#f1f2ee", { seg: 7, top: 0.02 }); k.solid(s, e * (w / 2 + 0.26), 0.3, 0.3, LO, S + 2.5); } }
+        k.lod(0);
+      });
+      yield;
+    }
+  };
+  // the walk along the shore, piece by piece (each a finger's breadth under the next at its bend: no two in one plane)
+  for (let i = 0; i + 1 < MARINA.walk.length; i++) yield* float(MARINA.walk[i]!, MARINA.walk[i + 1]!, 4, D - (i % 2) * 0.012, { piles: 12 });
+  // the pontoons, their finger berths and the boats
+  const spots: [number, number, number][] = [];
+  for (const [j, [a, b]] of MARINA.pontoons.entries()) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, on = (s: number, d: number): P2 => [a[0] + ux * s - uz * d, a[1] + uz * s + ux * d];
+    yield* float(a, b, 3, D - 0.03, { piles: 14.8 });
     for (let s = 24; s < L - 4; s += 7.4) for (const e of [-1, 1]) {
       if (r() < 0.16) continue;
-      const d = e * 12.2, x = a[0] + ux * s - uz * d, z = a[1] + uz * s + ux * d;
+      const [x, z] = on(s, e * 12.2);
       if (c.coast(x, z) > -5 || !spots.every(p => Math.hypot(p[0] - x, p[1] - z) > 5)) continue;
       // (each lies with its stern to the pontoon)
       spots.push([x, z, Math.atan2(-uz * e, ux * e)]);
     }
-  }
-  for (const [i, [x, z, a]] of spots.entries()) { k.place(x, S, z, a, () => craft(k, i * 7 + 60)); if (i % 6 === 5) yield; }
-  // short finger berths between them
-  k.lod(1);
-  for (const [a, b] of lines) {
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
-    for (let s = 27.7; s < L - 4; s += 14.8) for (const e of [-1, 1]) {
-      const x = a[0] + ux * s - uz * e * 7, z = a[1] + uz * s + ux * e * 7;
-      if (c.coast(x, z) < -3) k.box(x, S + 0.7, z, 1.1, 0.35, 10, "#9c8a70", { yaw: Math.atan2(-uz * e, ux * e) });
+    for (let s = 20.3; s < L - 2; s += 14.8) for (const e of [-1, 1]) {
+      const [x, z] = on(s, e * 6.6), yaw = Math.atan2(-uz * e, ux * e);
+      if (c.coast(x, z) > -3) continue;
+      k.lod(1);
+      k.place(x, 0, z, yaw, () => { k.box(0, D - 0.36, 0, 1.2, 0.3, 10.4, WOOD); k.solid(0, 0, 1.2, 10.4, LO, D - 0.06); for (const q of [-0.62, 0.62]) k.box(q, D - 0.34, 0, 0.08, 0.31, 10.4, EDGE); k.cyl(0, S - 4.8, 5.4, 0.16, 7, "#7d8386", { seg: 7, caps: false }); k.cyl(0, S + 2.2, 5.4, 0.19, 0.2, "#f1f2ee", { seg: 7, top: 0.02 }); });
+      k.lod(0);
     }
+    yield;
+    // (between the fingers: a post with water, power and a light, down alternate sides; lamps down the middle of the walk's edge)
+    for (let s = 13, i = 0; s < L - 1; s += 14.8, i++) {
+      const e = i % 2 ? 1 : -1, [x, z] = on(s, e * 1.2);
+      k.lod(1); k.box(x, D - 0.03, z, 0.3, 1.0, 0.3, "#eceae2", { yaw: Math.atan2(-uz, ux) }); k.box(x, D + 0.97, z, 0.34, 0.16, 0.34, "#ffe3ab", { night: 1, yaw: Math.atan2(-uz, ux) }); k.solid(x, z, 0.32, 0.32, D - 0.03, D + 1.1); k.lod(0);
+      if (i % 2 === j % 2) k.lampLight(c.life.lamps, x, D + 1.2, z);
+    }
+    hang(k, c.life, "stroll", ...on(L * 0.45, 0), 0, 4, 1, D - 0.03); hang(k, c.life, "chat", ...on(L - 3, 0), 0, 2, 0.8, D - 0.03);
+    yield;
   }
-  k.lod(0);
+  for (const [i, [x, z, a]] of spots.entries()) { k.place(x, S, z, a, () => craft(k, i * 7 + 60)); if (i % 4 === 3) yield; }
+  // (the walk's far end comes up onto Al Kout's quay: a flight of steps)
+  { const [a, b] = [MARINA.walk[MARINA.walk.length - 2]!, MARINA.walk[MARINA.walk.length - 1]!], yaw = Math.atan2(a[0] - b[0], a[1] - b[1]), T = 9 * 0.3; k.place(b[0] - Math.sin(yaw) * (T + 0.1), 0, b[1] - Math.cos(yaw) * (T + 0.1), yaw, () => { steps(k, 4, S + 2.75, D, 10, 0.3, "#c9c1b0", "#a89f8c"); for (const e of [-1, 1]) { k.quad([e * 2, LO, e > 0 ? T + 0.4 : 0], [e * 2, LO, e > 0 ? 0 : T + 0.4], [e * 2, D + 0.4, e > 0 ? 0 : T + 0.4], [e * 2, D + 0.4, e > 0 ? T + 0.4 : 0], COPE); k.lod(1); k.beam(e * 1.9, S + 3.7, 0, e * 1.9, D + 0.95, T, 0.08, "#5c4a3a"); for (const [z, y] of [[0.05, S + 2.7], [T, D]] as const) k.box(e * 1.9, y, z, 0.08, 1.0, 0.08, "#5c4a3a"); k.lod(0); } }); }
   yield;
-  // the marina's gate: an arched pavilion under a dome with four small ones, at the pontoons' head
-  const y = c.ground(-84, -171);
-  k.place(-86, y, -170, Math.PI / 2 + 0.45, () => {
-    const W = 15, D = 7.4, ring = box4(-W / 2, -D / 2, W / 2, D / 2);
-    deck(k, box4(-W / 2 - 1.5, -D / 2 - 1.5, W / 2 + 1.5, D / 2 + 1.5), 0.18, -1.4, PAVE, COPE);
-    eachEdge(k, ring, 0.18, (L, i) => archWall(k, 0, L, 0, 6, OCHRE, { n: i % 2 ? 3 : 1, w: 3.4, spring: 3.0, kind: "round", deep: 0.7, open: true, trim: 0.4, trimCol: TRIM, seg: 8 }));
+  // the gate: a pavilion of arches 24 m long with the shore beside it and the water under its outer half, a dome
+  // over its middle, a small one over each end's corners; its floor level with the quay's, a wall under it down to the sea bed
+  k.place(MARINA.gate[0], 0, MARINA.gate[1], MARINA.gateYaw, () => {
+    // (x along the shore to the north, +z out to the water)
+    const W = 24, G = 10, deckRing = box4(-W / 2 - 1.5, -G / 2 - 1.3, W / 2 + 1.5, G / 2 + 1.2), mid = box4(-5.6, -G / 2, 5.6, G / 2);
+    deck(k, deckRing, F, S - 5.6, PAVE, COPE, "slab");
+    const arches = (ring: readonly P2[], h: number, shut: number): void => eachEdge(k, ring, F, (L, i) => { if (i !== shut) archWall(k, 0, L, 0, h, OCHRE, { n: Math.max(1, Math.round(L / 3.7)), w: 2.5, spring: 2.5, kind: "round", deep: 0.6, open: true, trim: 0.35, trimCol: TRIM, seg: 7, glow: 0.14, grain: "stone" }); });
     k.lod(0);
-    ringFill(k, ring, 6.18, ROOF); ringFill(k, ring, 5.8, "#d9bf8a", { down: true, night: 0.3 });
-    eachEdge(k, ring, 6.18, L => coping(k, L, 0, "#e2c899", 0.5, 0.3, 0.4));
-    k.cyl(0, 6.2, 0, 2.6, 0.9, OCHRE, { seg: 12 }); k.ball(0, 7.1, 0, 2.5, "#c9a15e", { seg: 14, to: 0.5, squash: 1.1 });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { k.cyl(sx * 6.3, 6.2, sz * 2.6, 0.95, 1.3, OCHRE, { seg: 8 }); k.ball(sx * 6.3, 7.5, sz * 2.6, 0.95, "#c9a15e", { seg: 10, to: 0.5, squash: 1.2 }); }
+    // (the tall middle, then the lower wing either side: each open into the next)
+    arches(mid, 6.4, -1); arches(box4(-W / 2, -G / 2 + 0.6, -5.6, G / 2 - 0.6), 4.9, 2); arches(box4(5.6, -G / 2 + 0.6, W / 2, G / 2 - 0.6), 4.9, 0);
+    for (const [ring, h] of [[mid, 6.4], [box4(-W / 2, -G / 2 + 0.6, -5.6, G / 2 - 0.6), 4.9], [box4(5.6, -G / 2 + 0.6, W / 2, G / 2 - 0.6), 4.9]] as const) {
+      k.lod(0); ringFill(k, ring, F + h, ROOF, { grain: "stone" }); ringFill(k, ring, F + h - 0.4, "#d9bf8a", { down: true, night: 0.32 });
+      eachEdge(k, ring, F + h, L => { k.lod(0); coping(k, L, 0, "#e2c899", 0.45, 0.25, 0.4); k.lod(1); for (let i = 0; i < Math.round(L / 1.1); i++) k.box((i + 0.5) * L / Math.round(L / 1.1), 0.45, -0.05, 0.5, 0.42, 0.3, OCHRE); });
+    }
+    k.lod(0);
+    turned(k, 0, F + 6.4, 0, [[3.7, 0], [3.7, 1.3]], 8, OCHRE, { grain: "stone" }, Math.PI / 8); turned(k, 0, F + 7.7, 0, [[3.85, 0], [3.85, 0.25], [3.4, 0.25]], 16, "#e2c899");
+    turned(k, 0, F + 7.95, 0, [[3.4, 0], [3.32, 0.95], [2.85, 1.95], [2.0, 2.75], [0.95, 3.3], [0, 3.5]], 16, "#c9a15e", { gloss: 0.35 });
+    k.beam(0, F + 11.4, 0, 0, F + 12.7, 0, 0.1, "#d8b45a");
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { turned(k, sx * 10.4, F + 4.9, sz * 2.9, [[1.05, 0], [1.05, 1.0], [1.0, 1.0], [0.9, 1.55], [0.5, 2.05], [0, 2.25]], 10, "#c9a15e", { gloss: 0.3 }); }
     k.lod(1);
-    k.sign(0, 5.0, D / 2 + 0.12, 6.4, 1.0, { ar: "مرسى الكوت", en: "Al Kout Marina", style: "plate", bg: "#5a2226", fg: "#f3dfae" }, { night: 0.8 });
-    k.lampLight(c.life.lamps, 0, 4.6, 0);
-    hang(k, c.life, "stroll", 0, 0, 0, 5, 3, 0.2);
+    for (const [z, yaw] of [[-G / 2 - 0.14, Math.PI], [G / 2 + 0.14, 0]] as const) k.sign(0, F + 4.75, z, 7.6, 1.15, { ar: "مرسى الكوت", en: "Al Kout Marina", style: "plate", bg: "#5a2226", fg: "#f3dfae" }, { night: 0.85, yaw });
+    // (lanterns in it, benches at its ends, urns by the way in)
+    for (const x of [-9, 0, 9]) { const y = F + (x ? 3.5 : 4.4); k.beam(x, F + (x ? 4.5 : 6), 0, x, y, 0, 0.04, DARK); k.cyl(x, y - 0.6, 0, 0.32, 0.6, "#ffdc9c", { seg: 8, night: 1 }); k.lampLight(c.life.lamps, x, y - 0.4, 0); }
+    for (const x of [-9.6, 9.6]) { k.place(x, F, 0, x < 0 ? Math.PI / 2 : -Math.PI / 2, () => props.bench(k)); hang(k, c.life, "sit", x, 0, x < 0 ? Math.PI / 2 : -Math.PI / 2, 2, 1, F); }
+    for (const x of [-4.6, 4.6]) urn(k, x, F, -G / 2 - 0.75, 1.0, POT, 60 + Math.round(x));
+    hang(k, c.life, "stroll", 0, 0, 0, 5, 2.6, F);
     k.lod(0);
+    // a step up to it from the bank, and the stair down to the walk
+    const by = Math.max(...[-10, -5, 0, 5, 10].map(x => c.ground(MARINA.gate[0] + x * Math.cos(MARINA.gateYaw) - 6.9 * Math.sin(MARINA.gateYaw), MARINA.gate[1] - x * Math.sin(MARINA.gateYaw) - 6.9 * Math.cos(MARINA.gateYaw))));
+    k.box(0, by - 1.2, -G / 2 - 1.7, W + 3, 1.2 + (F - by) / 2, 0.8, "#c9c1b0", { grain: "stone" }); k.solid(0, -G / 2 - 1.7, W + 3, 0.8, by - 1.2, by + (F - by) / 2);
+    k.place(0, 0, G / 2 + 1.2, 0, () => steps(k, 9, F, D, 9, 0.3, "#c9c1b0", "#a89f8c"));
+    deck(k, box4(-4.6, G / 2 + 1.2, 4.6, G / 2 + 4.4), D - 0.02, S - 1.2, "#b9ad95", COPE, "slab");
+    for (const [a, b] of [[-W / 2 - 1.2, -4.8], [4.8, W / 2 + 1.2]] as const) chained(k, [a, G / 2 + 0.85], [b, G / 2 + 0.85], F, 4);
   });
+  yield;
 }
 
 // ---- the mall across the road, its hotel, and the bridge ---------------------------------------------------------------------------
@@ -878,6 +1032,6 @@ export const lawn = (k: Kit, c: SiteCtx, r: readonly P2[], col = "#6d9247"): voi
 
 export const SOUTH_BUILDERS: Record<string, Builder> = {
   koutFront: kout, koutWing, koutFish: fishMarket, koutMarina: marina, koutMall: mall, koutBridge: skybridge,
-  ...SEIF_BUILDERS, ...AHMADI_BUILDERS,
+  ...KOUT_GROUNDS_BUILDERS, ...SEIF_BUILDERS, ...AHMADI_BUILDERS,
 };
 void sector;

@@ -70,6 +70,9 @@ interface Built {
   group: THREE.Group;
   solids: KitSolid[];
   body: unknown;
+  /** the ground it makes of its own (world), and its physics */
+  floor: number[];
+  floorBody: unknown;
   /** the frame's 0, world y, as built; and how much it's been moved since (set down again) */
   y: number;
   dy: number;
@@ -223,13 +226,13 @@ export class RealSites {
     const life = newLife();
     const k = s.scale;
     const ctx: SiteCtx = {
-      site: s, life, sea: (SEA - y) / k,
+      site: s, life, sea: (SEA - y) / k, floor: [],
       ground: (u, v) => { const [x, z] = sitePoint(s, u * k, v * k); return (w.heightAt(x, z) - y) / k; },
       coast: (u, v) => { const [x, z] = sitePoint(s, u * k, v * k); return w.coastAt(x, z); },
       onRoad: (u, v, r) => { const [x, z] = sitePoint(s, u * k, v * k); return w.onRoad?.(x, z, r) ?? false; },
     };
     // (a builder that's a generator stops after each part: the rest's run on in the frames after)
-    const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) yield* parts; };
+    const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) { yield* parts; yield; yield* kit.meshing(); } };
     const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0 };
     this.pending = p;
     return p;
@@ -278,7 +281,7 @@ export class RealSites {
     const lights = [...life.lamps, ...life.floods];
     if (lights.length && this.o.lamps) this.o.lamps.addGroup(`site ${s.id}`, lights.flat(), (x, z) => w.heightAt(x, z));
     if (life.hangouts.length) this.o.people?.add([], life.hangouts);
-    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices });
+    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, floor: ctx.floor ?? [], floorBody: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices });
     this.stats.builds++;
     this.stats.lamps += lights.length;
   }
@@ -303,14 +306,20 @@ export class RealSites {
     const boxes = b.solids.filter(s => s.w > 0.02 && s.d > 0.02 && s.y1 - s.y0 > 0.02)
       .map(s => ({ size: { x: s.w, y: s.y1 - s.y0, z: s.d }, pos: { x: s.x, y: (s.y0 + s.y1) / 2 + b.dy, z: s.z }, yaw: s.yaw }));
     b.body = boxes.length ? this.o.physics.addBoxes(boxes, { friction: 0.8 }) : null;
+    if (b.floor.length) {
+      const f = new Float32Array(b.floor);
+      if (b.dy) for (let i = 1; i < f.length; i += 3) f[i]! += b.dy;
+      b.floorBody = (this.o.physics.addGround ?? this.o.physics.addMesh).call(this.o.physics, f, { friction: 0.8 });
+    }
     this.stats.boxes += boxes.length;
     this.stats.physicsMaxMs = Math.max(this.stats.physicsMaxMs, performance.now() - t0);
   }
 
   private removeBody(b: Built): void {
     if (b.body && this.o.physics) this.o.physics.remove(b.body as never);
+    if (b.floorBody && this.o.physics) this.o.physics.remove(b.floorBody as never);
     if (b.body) this.stats.boxes -= b.solids.length;
-    b.body = null;
+    b.body = b.floorBody = null;
   }
 
   private dispose(b: Built): void {

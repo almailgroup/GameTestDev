@@ -42,6 +42,8 @@ export interface SiteCtx {
   onRoad(u: number, v: number, r: number): boolean;
   /** the lamps, floodlights and the places people gather (world) */
   life: Life;
+  /** the ground a builder makes of its own (hills, banks, ramps, decks): its triangles, world x, y, z, to be walked on as they're drawn (parkLand.ts) */
+  floor?: number[];
   /** a ferry site's pier deck height (world), once the builder's set it */
   pierTop?: number;
 }

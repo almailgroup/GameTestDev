@@ -8,7 +8,7 @@
  * its west side, along its south, up its east), so each edge's outside is on the right going along it.
  */
 import * as THREE from "three";
-import { rng, type Kit, type Shape } from "../kit/Kit";
+import { rng, type Grain, type Kit, type Shape } from "../kit/Kit";
 import { inRing, ringFill, ringSolids } from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
 import type { P2 } from "./sites";
@@ -79,13 +79,15 @@ export interface ArchRow {
   glow?: number;
   /** its piers aren't solid (an open row's are, unless told not) */
   soft?: boolean;
+  /** what the wall's made of (kit/Kit.ts) */
+  grain?: Grain;
 }
 /**
  * A length of wall looking +z, from (x0, y0) to (x1, y1) on z = 0, with a row of `n` arched openings cut
  * in it: the wall round them, and (nearer) their reveals and surrounds.
  */
 export function archWall(k: Kit, x0: number, x1: number, y0: number, y1: number, col: string, o: ArchRow): void {
-  const bw = (x1 - x0) / o.n, deep = o.deep ?? 0.5, seg = o.seg ?? 6, sill = y0 + (o.sill ?? 0), spring = y0 + o.spring, curve = archCurve(o.kind, o.w, seg), lit = o.glow ? { night: o.glow } : undefined;
+  const bw = (x1 - x0) / o.n, deep = o.deep ?? 0.5, seg = o.seg ?? 6, sill = y0 + (o.sill ?? 0), spring = y0 + o.spring, curve = archCurve(o.kind, o.w, seg), lit: Shape | undefined = o.glow || o.grain ? { night: o.glow, grain: o.grain } : undefined, cut: Shape | undefined = o.glow || o.grain ? { night: o.glow ? o.glow * 2 : undefined, grain: o.grain } : undefined, side: Shape | undefined = o.grain ? { grain: o.grain } : undefined;
   const face = (ax: number, ay: number, bx: number, by: number): void => {
     if (bx - ax < 0.01 || by - ay < 0.01) return;
     // (a hair wide of its ends, so no light shows at the joints)
@@ -108,19 +110,19 @@ export function archWall(k: Kit, x0: number, x1: number, y0: number, y1: number,
       k.quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], y1, 0], [a[0], y1, 0], col, lit);
       if (o.open) {
         k.quad([b[0], b[1], -deep], [a[0], a[1], -deep], [a[0], y1, -deep], [b[0], y1, -deep], col, lit);
-        k.quad([b[0], b[1], 0], [a[0], a[1], 0], [a[0], a[1], -deep], [b[0], b[1], -deep], col, o.glow ? { night: o.glow * 2 } : undefined);
+        k.quad([b[0], b[1], 0], [a[0], a[1], 0], [a[0], a[1], -deep], [b[0], b[1], -deep], col, cut);
       }
     }
     if (o.open) {
-      k.quad([l, y0, 0], [l, y0, -deep], [l, spring, -deep], [l, spring, 0], col);
-      k.quad([r, y0, -deep], [r, y0, 0], [r, spring, 0], [r, spring, -deep], col);
+      k.quad([l, y0, 0], [l, y0, -deep], [l, spring, -deep], [l, spring, 0], col, side);
+      k.quad([r, y0, -deep], [r, y0, 0], [r, spring, 0], [r, spring, -deep], col, side);
     } else {
       // (what's at the back of it: one sheet behind the wall, as tall as the arch)
       const top = Math.min(y1 - 0.02, spring + archRise(o.kind, o.w) + 0.02);
       k.quad([l, sill, -deep], [r, sill, -deep], [r, top, -deep], [l, top, -deep], o.back ?? "#2a3036", { night: o.night ?? 0, gloss: o.gloss ?? 0.5 });
       k.lod(1);
-      k.quad([l, sill, 0], [l, sill, -deep], [l, spring, -deep], [l, spring, 0], col);
-      k.quad([r, sill, -deep], [r, sill, 0], [r, spring, 0], [r, spring, -deep], col);
+      k.quad([l, sill, 0], [l, sill, -deep], [l, spring, -deep], [l, spring, 0], col, side);
+      k.quad([r, sill, -deep], [r, sill, 0], [r, spring, 0], [r, spring, -deep], col, side);
       for (let j = 0; j + 1 < curve.length; j++) {
         const p = curve[j]!, q = curve[j + 1]!;
         k.quad([m + q[0], spring + q[1], 0], [m + p[0], spring + p[1], 0], [m + p[0], spring + p[1], -deep], [m + q[0], spring + q[1], -deep], col);
@@ -148,20 +150,37 @@ export function archWall(k: Kit, x0: number, x1: number, y0: number, y1: number,
   pier(from, x1);
 }
 
-/** the top of a wall `L` long looking +z: swallow-tailed merlons `w` wide and `h` high, a gap between each */
-export function merlons(k: Kit, L: number, y: number, col: string, o: { w?: number; h?: number; gap?: number; t?: number; edge?: string } = {}): void {
-  const w = o.w ?? 0.9, h = o.h ?? 1.0, t = o.t ?? 0.35, n = Math.max(1, Math.round(L / (w + (o.gap ?? 0.5)))), step = L / n;
+/** the top of a wall `L` long looking +z: merlons, swallow-tailed or (`house`) rising to a point with their edges and the gaps' floors in `edge`, `w` wide and `h` high, a gap between each */
+export function merlons(k: Kit, L: number, y: number, col: string, o: { w?: number; h?: number; gap?: number; t?: number; edge?: string; grain?: Grain; house?: boolean } = {}): void {
+  const g: Shape | undefined = o.grain ? { grain: o.grain } : undefined, w = o.w ?? 0.9, h = o.h ?? 1.0, t = o.t ?? 0.35, n = Math.max(1, Math.round(L / (w + (o.gap ?? 0.5)))), step = L / n;
   k.lod(0);
-  k.box(L / 2, y, -t / 2, L, h * 0.3, t, col);
+  k.box(L / 2, y, -t / 2, L, h * 0.3, t, col, g);
   k.lod(1);
   for (let i = 0; i < n; i++) {
     const a = (i + 0.5) * step - w / 2, b = a + w, m = a + w / 2, lo = y + h * 0.3, hi = y + h, dip = y + h * 0.72;
-    k.quad([a, lo, 0], [m, lo, 0], [m, dip, 0], [a, hi, 0], col);
-    k.quad([m, lo, 0], [b, lo, 0], [b, hi, 0], [m, dip, 0], col);
-    k.quad([m, lo, -t], [a, lo, -t], [a, hi, -t], [m, dip, -t], col);
-    k.quad([b, lo, -t], [m, lo, -t], [m, dip, -t], [b, hi, -t], col);
-    k.quad([a, lo, -t], [a, lo, 0], [a, hi, 0], [a, hi, -t], col);
-    k.quad([b, lo, 0], [b, lo, -t], [b, hi, -t], [b, hi, 0], col);
+    if (o.house) {
+      // (a gable end of brick: square to its shoulders, then up to a point; white down its sides, over its slopes and along the gap's floor)
+      const sh = y + h * 0.74, e = o.edge ?? col;
+      k.quad([a, lo, 0], [b, lo, 0], [b, sh, 0], [a, sh, 0], col, g); k.tri([a, sh, 0], [b, sh, 0], [m, hi, 0], col, g);
+      k.quad([b, lo, -t], [a, lo, -t], [a, sh, -t], [b, sh, -t], col, g); k.tri([b, sh, -t], [a, sh, -t], [m, hi, -t], col, g);
+      k.quad([a, lo, -t], [a, lo, 0], [a, sh, 0], [a, sh, -t], e); k.quad([b, lo, 0], [b, lo, -t], [b, sh, -t], [b, sh, 0], e);
+      k.quad([a, sh, 0], [m, hi, 0], [m, hi, -t], [a, sh, -t], e); k.quad([m, hi, 0], [b, sh, 0], [b, sh, -t], [m, hi, -t], e);
+      if (o.edge) {
+        k.lod(2);
+        const f = 0.02, n2 = 0.07; // (the edging as it shows from the front)
+        k.quad([a, lo, f], [a + n2, lo, f], [a + n2, sh, f], [a, sh, f], e); k.quad([b - n2, lo, f], [b, lo, f], [b, sh, f], [b - n2, sh, f], e);
+        k.quad([a, sh - 0.02, f], [a + n2, sh - 0.05, f], [m, hi - 0.1, f], [m, hi, f], e); k.quad([m, hi, f], [m, hi - 0.1, f], [b - n2, sh - 0.05, f], [b, sh - 0.02, f], e);
+        if (i + 1 < n) k.quad([b, lo - n2, f], [b + step - w, lo - n2, f], [b + step - w, lo, f], [b, lo, f], e);
+        k.lod(1);
+      }
+      continue;
+    }
+    k.quad([a, lo, 0], [m, lo, 0], [m, dip, 0], [a, hi, 0], col, g);
+    k.quad([m, lo, 0], [b, lo, 0], [b, hi, 0], [m, dip, 0], col, g);
+    k.quad([m, lo, -t], [a, lo, -t], [a, hi, -t], [m, dip, -t], col, g);
+    k.quad([b, lo, -t], [m, lo, -t], [m, dip, -t], [b, hi, -t], col, g);
+    k.quad([a, lo, -t], [a, lo, 0], [a, hi, 0], [a, hi, -t], col, g);
+    k.quad([b, lo, 0], [b, lo, -t], [b, hi, -t], [b, hi, 0], col, g);
     const cap = o.edge ?? col;
     k.quad([a, hi, 0], [m, dip, 0], [m, dip, -t], [a, hi, -t], cap);
     k.quad([m, dip, 0], [b, hi, 0], [b, hi, -t], [m, dip, -t], cap);
@@ -169,8 +188,8 @@ export function merlons(k: Kit, L: number, y: number, col: string, o: { w?: numb
 }
 
 /** a coping along a wall's top looking +z: `h` high, standing `out` proud and `back` over the roof behind */
-export function coping(k: Kit, L: number, y: number, col: string, h = 0.35, out = 0.15, back = 0.5): void {
-  k.box(L / 2, y, (out - back) / 2, L + out * 2, h, out + back, col);
+export function coping(k: Kit, L: number, y: number, col: string, h = 0.35, out = 0.15, back = 0.5, o?: Shape): void {
+  k.box(L / 2, y, (out - back) / 2, L + out * 2, h, out + back, col, o);
 }
 
 /** plain walls round a ring from y0 to y1 */
@@ -178,13 +197,13 @@ export function ringWall(k: Kit, r: readonly P2[], y0: number, y1: number, col: 
   eachEdge(k, r, 0, L => k.quad([0, y0, 0], [L, y0, 0], [L, y1, 0], [0, y1, 0], col, o), only);
 }
 /** the skirt under a floor at y: down the outside of its ring to `lo` */
-export function plinth(k: Kit, r: readonly P2[], y: number, lo: number, col: string): void { ringWall(k, r, lo, y, col); }
+export function plinth(k: Kit, r: readonly P2[], y: number, lo: number, col: string, o?: Shape): void { ringWall(k, r, lo, y, col, o); }
 
 /** a floor over a ring: its top at y, its edge down to `lo`, walked on */
-export function deck(k: Kit, r: readonly P2[], y: number, lo: number, col: string, edge = col): void {
+export function deck(k: Kit, r: readonly P2[], y: number, lo: number, col: string, edge = col, grain?: Grain): void {
   k.lod(0);
-  ringFill(k, r, y, col);
-  plinth(k, r, y, lo, edge);
+  ringFill(k, r, y, col, grain ? { grain } : undefined);
+  plinth(k, r, y, lo, edge, grain ? { grain: "stone" } : undefined);
   floorSolids(k, r, lo, y);
 }
 /**
@@ -215,14 +234,15 @@ export function floorSolids(k: Kit, r: readonly P2[], y0: number, y1: number): v
 /** a building's roof inside its parapet, and what you'd bump into: a ring from y0 to y1, its roof at `roof` */
 export function mass(k: Kit, r: readonly P2[], y0: number, roof: number, col: string, step = 6, inset = 0): void {
   k.lod(0);
-  ringFill(k, r, roof, col);
+  ringFill(k, r, roof, col, { grain: "stone" });
   ringSolids(k, r, y0, roof, step, inset);
   // (those keep inside its slanted sides: a wall's thickness along each of these)
   eachEdge(k, r, 0, L => k.solid(L / 2, -0.35, L, 0.7, y0, roof), i => { const a = r[i]!, b = r[(i + 1) % r.length]!; return Math.min(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) > 0.3; });
 }
 
 /** the ground of an outline as the terrain has it: cells `cell` m across (cut to the outline's edge), `lift` over it */
-export function turf(k: Kit, c: SiteCtx, r: readonly P2[], col: string, lift = 0.05, cell = 12): void {
+export function turf(k: Kit, c: SiteCtx, r: readonly P2[], col: string, lift = 0.05, cell = 12, grain?: Grain): void {
+  const o: Shape | undefined = grain ? { grain } : undefined;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const nx = Math.max(1, Math.ceil((x1 - x0) / cell)), nz = Math.max(1, Math.ceil((z1 - z0) / cell));
@@ -232,8 +252,8 @@ export function turf(k: Kit, c: SiteCtx, r: readonly P2[], col: string, lift = 0
     const cut = clip(r, a, p, b, q);
     if (cut.length < 3) continue;
     const at = (v: P2): V3 => [v[0], c.ground(v[0], v[1]) + lift, v[1]];
-    if (cut.length === 4) { upQuad(k, at(cut[0]!), at(cut[1]!), at(cut[2]!), at(cut[3]!), col); continue; }
-    for (const [u, v, w] of THREE.ShapeUtils.triangulateShape(cut.map(([x, z]) => new THREE.Vector2(x, z)), [])) upTri(k, at(cut[u!]!), at(cut[v!]!), at(cut[w!]!), col);
+    if (cut.length === 4) { upQuad(k, at(cut[0]!), at(cut[1]!), at(cut[2]!), at(cut[3]!), col, o); continue; }
+    for (const [u, v, w] of THREE.ShapeUtils.triangulateShape(cut.map(([x, z]) => new THREE.Vector2(x, z)), [])) upTri(k, at(cut[u!]!), at(cut[v!]!), at(cut[w!]!), col, o);
   }
 }
 /** a ring cut to the rectangle a..b by p..q (Sutherland–Hodgman: good for a convex ring, or one bent only outside the cell) */
@@ -259,15 +279,16 @@ export function clip(r: readonly P2[], a: number, p: number, b: number, q: numbe
 
 /** a flight of `n` steps down (looking) +z from y = top at z = 0, `w` wide about x = 0, `tread` deep, to y = foot */
 export function steps(k: Kit, w: number, top: number, foot: number, n: number, tread: number, col: string, riser = col): void {
-  const rise = (top - foot) / n;
+  const rise = (top - foot) / n, o: Shape = { grain: "stone" };
   k.lod(0);
   for (let i = 0; i < n; i++) {
     // (the first tread down from the top is a rise lower than the floor it leaves)
     const y = top - (i + 1) * rise, z0 = i * tread, z1 = z0 + tread;
-    if (i < n - 1) k.quad([-w / 2, y, z1], [w / 2, y, z1], [w / 2, y, z0], [-w / 2, y, z0], col);
-    k.quad([-w / 2, y, z0], [w / 2, y, z0], [w / 2, y + rise, z0], [-w / 2, y + rise, z0], riser);
+    if (i < n - 1) k.quad([-w / 2, y, z1], [w / 2, y, z1], [w / 2, y, z0], [-w / 2, y, z0], col, o);
+    // (the last riser goes on down into the ground, which mayn't be level along it)
+    const b = i < n - 1 ? y : y - 0.4; k.quad([-w / 2, b, z0], [w / 2, b, z0], [w / 2, y + rise, z0], [-w / 2, y + rise, z0], riser, o);
     if (i < n - 1) k.solid(0, (z0 + z1) / 2, w, tread, foot - 1.5, y);
-    if (i < n - 1) for (const s of [-1, 1]) k.quad([s * w / 2, foot - 0.6, s > 0 ? z1 : z0], [s * w / 2, foot - 0.6, s > 0 ? z0 : z1], [s * w / 2, y, s > 0 ? z0 : z1], [s * w / 2, y, s > 0 ? z1 : z0], riser);
+    if (i < n - 1) for (const s of [-1, 1]) k.quad([s * w / 2, foot - 0.6, s > 0 ? z1 : z0], [s * w / 2, foot - 0.6, s > 0 ? z0 : z1], [s * w / 2, y, s > 0 ? z0 : z1], [s * w / 2, y, s > 0 ? z1 : z0], riser, o);
   }
 }
 
@@ -329,8 +350,8 @@ export function hip(k: Kit, x0: number, z0: number, x1: number, z1: number, y: n
 export function hedgeRow(k: Kit, a: P2, b: P2, y: number, h = 0.9, w = 0.8, col = "#4e7034", bloom?: string, solid = true): void {
   onWall(k, a, b, y, L => {
     k.lod(0);
-    k.box(L / 2, -0.3, 0, L, h + 0.3, w, col);
-    if (bloom) k.quad([0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, -w / 2 + 0.05], [0.05, h + 0.02, -w / 2 + 0.05], bloom);
+    k.box(L / 2, -0.3, 0, L, h + 0.3, w, col, { grain: "leaf" });
+    if (bloom) k.quad([0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, -w / 2 + 0.05], [0.05, h + 0.02, -w / 2 + 0.05], bloom, { grain: "leaf" });
     if (solid) k.solid(L / 2, 0, L, w, -0.3, h);
   });
 }
@@ -384,11 +405,10 @@ export function chained(k: Kit, a: P2, b: P2, y: number, gap = 4): void {
     for (let i = 0; i <= n; i++) {
       const x = L * i / n;
       k.lod(1);
-      k.cyl(x, 0, 0, 0.2, 0.62, "#1b1c1e", { seg: 8, gloss: 0.4 });
-      k.cyl(x, 0.62, 0, 0.24, 0.12, "#1b1c1e", { seg: 8, gloss: 0.4 });
+      turned(k, x, 0, 0, [[0.2, 0], [0.19, 0.6], [0.25, 0.64], [0.23, 0.74], [0, 0.77]], 7, "#1b1c1e", { gloss: 0.4 });
       k.solid(x, 0, 0.4, 0.4, 0, 0.74);
       k.lod(2);
-      if (i < n) { const s = L / n; k.beam(x, 0.52, 0, x + s * 0.3, 0.24, 0, 0.045, "#222326"); k.beam(x + s * 0.3, 0.24, 0, x + s * 0.7, 0.24, 0, 0.045, "#222326"); k.beam(x + s * 0.7, 0.24, 0, x + s, 0.52, 0, 0.045, "#222326"); }
+      if (i < n) { const s = L / n, sag: P2[] = [[0.18, 0.55], [s * 0.28, 0.27], [s * 0.72, 0.27], [s - 0.18, 0.55]]; for (let j = 0; j < 3; j++) { const [p, y] = sag[j]!, [q, v] = sag[j + 1]!; k.quad([x + p, y - 0.03, 0], [x + q, v - 0.03, 0], [x + q, v + 0.03, 0], [x + p, y + 0.03, 0], "#222326", { both: true }); } }
     }
     k.lod(0);
   });
@@ -463,4 +483,52 @@ export function scatter(r: readonly P2[], gap: number, seed: number, jitter = 0.
     if (inRing(p[0], p[1], r)) out.push(p);
   }
   return out;
+}
+
+// ---- boats ------------------------------------------------------------------------------------------------------
+
+/** what's on a boat's deck: the seams of its teak in the cockpit, a bench across the stern, the wheel, cushions and a hatch forward, cleats */
+function boatDeck(k: Kit, L: number, B: number, H: number, sail: boolean): void {
+  const y = H - 0.12;
+  k.lod(1);
+  k.box(0, y, -L * 0.44, B * 1.4, 0.48, 0.55, sail ? "#3b5a7a" : "#d8c9a8");
+  k.quad([-B * 0.3, H + 0.13, L * 0.36], [B * 0.3, H + 0.13, L * 0.36], [B * 0.42, H + 0.02, L * 0.25], [-B * 0.42, H + 0.02, L * 0.25], "#e6dcc4");
+  k.lod(2);
+  for (let i = -2; i <= 2; i++) k.quad([i * B * 0.3 - 0.02, y + 0.032, -L * 0.24], [i * B * 0.3 + 0.02, y + 0.032, -L * 0.24], [i * B * 0.3 + 0.02, y + 0.02, -L * 0.42], [i * B * 0.3 - 0.02, y + 0.02, -L * 0.42], "#6f5334");
+  if (sail) { k.box(0, y, -L * 0.3, 0.16, 0.9, 0.16, "#d8dadb"); turned(k, 0, y + 0.9, -L * 0.3, [[0.3, 0], [0.3, 0.07]], 8, "#c9cccd"); }
+  k.lod(0);
+}
+
+/** a boat at its berth, bow along +z: a motor yacht with a raked wheelhouse, its bigger sister with a flying bridge, or a sailing boat under bare poles */
+export function craft(k: Kit, seed: number): void {
+  const r = rng(seed), kind = r(), L = kind < 0.24 ? 12 + r() * 4 : 11 + r() * 10, B = L * (kind < 0.24 ? 0.135 : 0.15), hull = r() < 0.78 ? "#f4f4f1" : r() < 0.5 ? "#22324a" : "#7d1f25", H = kind < 0.24 ? 1.1 : 1.35 + L * 0.02, trim = ["#274d7a", "#8a2a2a", "#2c6e63", "#3a3d42"][Math.floor(r() * 4)]!;
+  // the hull: five stations from the transom to the stem, flaring to the rail
+  const st = [[-0.5, 0.92, 0], [-0.2, 1, 0.02], [0.12, 0.96, 0.1], [0.34, 0.6, 0.24], [0.5, 0.02, 0.42]] as const;
+  k.lod(0);
+  for (let i = 0; i + 1 < st.length; i++) for (const s of [-1, 1]) {
+    const a = st[i]!, b = st[i + 1]!, p: V3 = [s * B * a[1] * 0.78, -0.5, a[0] * L * 0.96], q: V3 = [s * B * b[1] * 0.78, -0.5, b[0] * L * 0.96], u: V3 = [s * B * b[1], H + b[2], b[0] * L], v: V3 = [s * B * a[1], H + a[2], a[0] * L];
+    if (s > 0) k.quad(q, p, v, u, hull); else k.quad(p, q, u, v, hull);
+  }
+  k.quad([-B * 0.72, -0.5, -L * 0.48], [-B * 0.92, H, -L / 2], [B * 0.92, H, -L / 2], [B * 0.72, -0.5, -L * 0.48], hull, { both: true });
+  for (let i = 0; i + 1 < st.length; i++) { const a = st[i]!, b = st[i + 1]!; upQuad(k, [-B * a[1], H + a[2] - 0.12, a[0] * L], [B * a[1], H + a[2] - 0.12, a[0] * L], [B * b[1], H + b[2] - 0.12, b[0] * L], [-B * b[1], H + b[2] - 0.12, b[0] * L], i < 1 ? "#b98f5c" : i < 2 ? "#c9ad82" : "#ebe8e0"); }
+  boatDeck(k, L, B, H, kind < 0.24);
+  if (kind < 0.24) {
+    // (a sailing boat: a low coachroof, the mast and boom, the sail furled along it)
+    k.box(0, H - 0.1, L * 0.04, B * 1.0, 0.55, L * 0.34, "#f2f1ec");
+    k.beam(0, H, L * 0.1, 0, L * 1.18, L * 0.1, 0.14, "#d5d8d9"); k.lod(1); k.beam(0, H + 1.3, L * 0.09, 0, H + 1.4, -L * 0.34, 0.26, trim);
+    for (const z of [L * 0.49, -L * 0.48]) k.beam(0, L * 1.16, L * 0.1, 0, H, z, 0.03, "#b8bcbe");
+    for (const s of [-1, 1]) k.beam(0, L * 1.0, L * 0.1, s * B, H, L * 0.06, 0.03, "#b8bcbe");
+  } else {
+    const h1 = 1.55, z0 = -L * 0.3, z1 = L * 0.2, w = B * 0.8;
+    // the deckhouse: raked glass forward, a dark band of windows along its sides
+    const lo: V3[] = [[-w, H - 0.1, z0], [w, H - 0.1, z0], [w * 0.8, H, z1], [-w * 0.8, H, z1]], hi: V3[] = [[-w * 0.92, H + h1, z0], [w * 0.92, H + h1, z0], [w * 0.74, H + h1, z1 - L * 0.12], [-w * 0.74, H + h1, z1 - L * 0.12]];
+    k.quad(lo[1]!, lo[0]!, hi[0]!, hi[1]!, "#33434d", { gloss: 0.8 }); k.quad(lo[2]!, lo[1]!, hi[1]!, hi[2]!, "#f4f4f1"); k.quad(lo[0]!, lo[3]!, hi[3]!, hi[0]!, "#f4f4f1"); k.quad(lo[3]!, lo[2]!, hi[2]!, hi[3]!, "#24323c", { gloss: 0.9, night: 0.2 }); k.quad(hi[3]!, hi[2]!, hi[1]!, hi[0]!, "#eceae4");
+    k.lod(1);
+    for (const s of [-1, 1]) { const g = (t: number, y: number): V3 => { const bx = w + (w * 0.8 - w) * t, tx = w * 0.92 + (w * 0.74 - w * 0.92) * t, zz = z0 + (z1 - L * 0.12 * y - z0) * t; return [s * (bx + (tx - bx) * y + 0.02), H + h1 * y, zz]; }; const q = [g(0.08, 0.42), g(0.9, 0.42), g(0.86, 0.8), g(0.08, 0.8)] as const; if (s > 0) k.quad(q[1], q[0], q[3], q[2], "#24323c", { gloss: 0.9, night: 0.35 }); else k.quad(q[0], q[1], q[2], q[3], "#24323c", { gloss: 0.9, night: 0.35 }); }
+    if (L > 15) { k.box(0, H + h1, z0 + L * 0.16, w * 1.3, 0.75, L * 0.2, "#f4f4f1"); k.quad([-w * 0.62, H + h1 + 0.75, z0 + L * 0.26], [w * 0.62, H + h1 + 0.75, z0 + L * 0.26], [w * 0.5, H + h1 + 1.3, z0 + L * 0.22], [-w * 0.5, H + h1 + 1.3, z0 + L * 0.22], "#24323c", { both: true, gloss: 0.9 }); for (const s of [-1, 1]) k.beam(s * w * 0.7, H + h1, z0 + 0.5, s * w * 0.5, H + h1 + 1.9, z0 + 1.0, 0.14, "#eceae4"); k.box(0, H + h1 + 1.9, z0 + 1.0, w * 1.2, 0.16, 0.8, "#eceae4"); }
+    k.lod(2);
+    for (const s of [-1, 1]) k.quad([s * (B + 0.015), H - 0.42, -L * 0.3], [s * (B + 0.015), H - 0.42, L * 0.1], [s * (B + 0.015), H - 0.28, L * 0.1], [s * (B + 0.015), H - 0.28, -L * 0.3], trim, { both: true });
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const t = 0.16 + i * 0.09, w0 = B * (t < 0.34 ? 0.96 + (0.6 - 0.96) * (t - 0.12) / 0.22 : 0.6 + (0.02 - 0.6) * (t - 0.34) / 0.16); k.box(s * w0 * 0.95, H + 0.1, t * L, 0.04, 0.6, 0.04, "#c9cccd"); }
+  }
+  k.lod(0);
 }
