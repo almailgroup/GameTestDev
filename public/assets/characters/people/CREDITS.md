@@ -9,7 +9,7 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 | What | Made by | Where |
 | --- | --- | --- |
 | The bodies, faces, body and face shapes, skin weights | the MakeHuman team | MPFB 2.0.18, https://static.makehumancommunity.org/mpfb.html; licence https://static.makehumancommunity.org/about/license.html |
-| Skins, eyes, eyebrows, hair (short01, short02, short04, long01, ponytail01, braid01), T-shirts, shirt, blouse, jeans, work clothes, black shoes | the MakeHuman team | "MakeHuman system assets", https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html |
+| Skins, eyes, eyebrows, hair (short01, short04, long01, ponytail01, braid01), T-shirts, shirt, blouse, jeans, work clothes, black shoes | the MakeHuman team | "MakeHuman system assets", https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html |
 | Polo shirt | Namuhekam | pack "Shirts 01", https://static.makehumancommunity.org/assets/assetpacks/shirts01.html |
 | Knitted sweater | Margaret Toigo | pack "Shirts 01" |
 | Suit | Margaret Toigo | pack "Suits 01", https://static.makehumancommunity.org/assets/assetpacks/suits01.html |

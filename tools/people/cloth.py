@@ -125,8 +125,9 @@ def neighbours(n, faces):
     return sp.diags(1 / np.maximum(d, 1)) @ M
 
 
-def wind(v, faces, mid):
-    """faces turned to agree with their neighbours, and to look away from `mid`: which ones to turn round"""
+def wind(v, faces, away):
+    """faces turned to agree with their neighbours, and on the whole to look `away` (a direction a face):
+    which ones to turn round. (Cloth folded back on itself looks the other way there, as it should.)"""
     import bmesh
     me = bpy.data.meshes.new("wind")
     me.from_pydata(np.asarray(v).tolist(), [], [list(q) for q in faces])
@@ -136,12 +137,9 @@ def wind(v, faces, mid):
     was = np.array([f.normal for f in b.faces])
     bmesh.ops.recalc_face_normals(b, faces=b.faces)
     now = np.array([f.normal for f in b.faces])
-    c = np.array([f.calc_center_median() for f in b.faces])
     a = np.array([f.calc_area() for f in b.faces])
     b.free()
-    out = c - mid
-    # (each connected sheet as a whole)
-    if ((now * out).sum(1) * a).sum() < 0:
+    if ((now * away).sum(1) * a).sum() < 0:
         now = -now
     return (now * was).sum(1) < 0
 

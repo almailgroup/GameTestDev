@@ -67,6 +67,7 @@ uniform vec4 uTiles;
 uniform vec4 uFaceTile;
 uniform vec4 uGrow;
 uniform vec3 uHair;
+uniform vec3 uScalp;
 uniform vec4 uLips;
 uniform float uBrows;
 float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -131,12 +132,12 @@ if (vRest.z < -90.0) {
   // (hairs, finer than the picture: they thin a beard towards its edges)
   float px = max(fwidth(vMapUv.x), fwidth(vMapUv.y)) * 4096.0;
   float strand = mix(noise3(vec3(vMapUv * vec2(3400.0, 1500.0), 1.0)), 0.5, clamp(px * 0.8 - 0.4, 0.0, 1.0));
-  vec3 grow = vec3(a.g * uGrow.y, a.b * uGrow.z, b.b * uGrow.w);
-  float low = max(grow.x, max(grow.y, grow.z));
+  float low = max(a.b * uGrow.z, b.b * uGrow.w), top = smoothstep(0.0, 1.0, a.g * uGrow.y * (0.72 + 0.62 * strand));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uScalp * (0.45 + 1.1 * strand), top * 0.95);
   float hair = clamp(max(mix(a.r, b.r, uBrows) * uGrow.x, smoothstep(0.0, 1.0, low * (0.72 + 0.62 * strand))), 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, uLips.rgb, clamp(b.g * uLips.a, 0.0, 1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, uHair * (0.45 + 1.1 * strand), hair * 0.95);
-  rough = mix(rough, 0.72, hair);
+  rough = mix(rough, 0.76, max(hair, top));
 }
 `;
 
@@ -146,7 +147,7 @@ type U<T> = { value: T };
 export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>;
-    uMask: U<THREE.Texture>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uLips: U<THREE.Vector4>;
+    uMask: U<THREE.Texture>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>;
   };
   private readonly tiles: PeopleKit["header"]["tiles"];
@@ -166,6 +167,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uFaceTile: { value: new THREE.Vector4() },
       uGrow: { value: new THREE.Vector4(1, 0, 0, 0) },
       uHair: { value: new THREE.Color() },
+      uScalp: { value: new THREE.Color() },
       uLips: { value: new THREE.Vector4() },
       // the legs' bones (thigh to toe, one after another in the skeleton), left then right; and the hips
       uLegs: { value: new THREE.Vector4(...["thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"].map((n, i) => kit.header.bones.indexOf(n) + (i % 2 ? 0.5 : -0.5)) as [number, number, number, number]) },
@@ -219,6 +221,7 @@ if (aMeta.y > 1.5) vRest.z = -100.0;`)
     u.uGrow.value.set(p.brows, p.scalp, p.beard, p.tache);
     u.uBrows.value = p.otherBrows ? 1 : 0;
     u.uHair.value.set(p.hair);
+    u.uScalp.value.set(p.scalpColour ?? p.hair);
     const l = new THREE.Color(p.lips ?? "#a05548");
     u.uLips.value.set(l.r, l.g, l.b, p.lips ? (p.lipsBy ?? 0.5) : 0);
     if (cards !== (this.defines!.HAIR_CARDS !== undefined)) {

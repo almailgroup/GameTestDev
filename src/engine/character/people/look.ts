@@ -36,6 +36,8 @@ export interface Paint {
   /** the second of the two shapes of eyebrow there are */
   otherBrows?: boolean;
   scalp: number;
+  /** what covers it, if it isn't hair: the band under a hijab */
+  scalpColour?: string;
   beard: number;
   tache: number;
   lips?: string;
@@ -413,12 +415,12 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
     const bald = age > 38 && r() < 0.25;
     if (bald) { scalp = 0.35 + r() * 0.2; cap = 0; }
     else {
-      const cut = choose(r, [[6, "crop"], [1, "hair_a"], [2, "hair_b"], [2, "hair_c"]] as const);
+      const cut = choose(r, [[6, "crop"], [2, "hair_b"], [2, "hair_c"]] as const);
       if (cut === "crop") cap = 0.006 + r() * 0.006;
       else { parts.push(cut); cap = 0.006; }
     }
   } else if (man) cap = 0;
-  else { scalp = d.hair === "shown" ? 0.95 : 0; cap = d.hair === "shown" ? 0.002 : 0; }
+  else { scalp = 0.95; cap = d.hair === "shown" ? 0.002 : 0; }
   // ---- glasses
   if (name !== "rider" && r() < (age > 45 ? 0.28 : 0.11)) parts.push(man ? "glasses_m" : "glasses_f");
   else if (name !== "rider" && name !== "niqab" && r() < 0.12) parts.push(man ? "shades_m" : "shades_f");
@@ -447,6 +449,8 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
     figure: { parts, face, ways, hair: cap, beard: thick, tache: kind === "tache" || kind === "trimmed" || kind === "full" ? 0.0035 : 0 },
     paint: {
       slots, hair, brows: man ? 0.9 : 0.8, otherBrows: r() < 0.4, scalp, beard, tache,
+      // (under a hijab, a band the colour of it)
+      ...(d.hair === "covered" && !man ? { scalpColour: slots.head!.colour } : {}),
       ...(madeUp ? { lips: pickOf(r, ["#8a2f35", "#a8484a", "#7a2a3a", "#b0605a"]), lipsBy: 0.35 + r() * 0.35 } : {}),
     },
   };

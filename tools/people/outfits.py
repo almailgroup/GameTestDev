@@ -18,7 +18,7 @@ step = robes.smoothstep
 MADE_FROM = {
     **{n: "the MakeHuman team" for n in (
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m",
-        "hair_a", "hair_b", "hair_c", "hair_pony", "hair_braid", "hair_long")},
+        "hair_b", "hair_c", "hair_pony", "hair_braid", "hair_long")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo", "cap_m": "Margaret Toigo",
     "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "sandals_m": "Elvaerwyn", "hair_wave": "Elvaerwyn", "helmet_m": "culturalibre",
     "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
@@ -193,15 +193,15 @@ def recipes(w):
 
 
     def trousers(fig, name, size, lods=(2600, 900, 260), **k):
-        cut = robes.Trousers(fig, **k)
-        top = k.get("waist", 1.06)
+        top = 1.06
+        cut = robes.Trousers(fig, waist=top + 0.05, **k)
 
         def paint(p, t, front):
             y = p[..., 1]
             c = 1 - 0.14 * line(y, k.get("hem", 0.1) + 0.025, 0.002)
             return c, np.zeros(y.shape)
 
-        return w.hung(name, fig.sex, cut, LOW, size, labels=cut.labels(), frames=45, pin=lambda v: np.clip((v[:, 1] - (top - 0.05)) / 0.03, 0, 1), paint=paint, bend=0.4, lods=lods, skirt=False)
+        return w.hung(name, fig.sex, cut, LOW, size, labels=cut.labels(), frames=45, pin=lambda v: np.clip((v[:, 1] - (top - 0.05)) / 0.03, 0, 1), paint=paint, bend=0.4, lods=lods, skirt=False, waistband=top)
 
     add("shalwar_m", lambda: trousers(m, "shalwar_m", (320, 320), ease=(0.012, 0.040, 0.030), straight_leg=0.6, hem=0.105))
     add("shalwar_f", lambda: trousers(f, "shalwar_f", (320, 320), ease=(0.012, 0.035, 0.022), straight_leg=0.35, hem=0.11))
@@ -449,7 +449,7 @@ def recipes(w):
         p = on_keffiyeh(v)
         return p + (p - [0, 0, 0.058]) * [0.03, 0, 0.03]
 
-    add("agal", lambda: w.model("agal", "m", KEFFIYEH, on_agal, GEAR, (64, 64), (700, 280, 100), head_only(m), pick=is_black, ao=(0.5, 0.5)))
+    add("agal", lambda: w.model("agal", "m", KEFFIYEH, on_agal, GEAR, (64, 64), (700, 280, 100), head_only(m), pick=is_black, ao=(0.5, 0.5), layers=0))
 
     HIJAB = "ee50e01adc864ccc880caed9b5eb3bcb"
 
@@ -463,7 +463,7 @@ def recipes(w):
 
     def on_hijab2(v):
         x, y, z = v[:, 0] - 0.010, v[:, 1], v[:, 2]
-        return np.stack([x * 0.98, y * 1.0 + 1.541, z * 1.0 + 0.004], 1)
+        return np.stack([x * 0.98, y * 1.0 + 1.532, z * 1.0 - 0.002], 1)
 
     add("hijab_b", lambda: w.model("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), draped(f, 1.60, 1.47),
                                    avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)))
@@ -586,7 +586,6 @@ def recipes(w):
         add("glasses_" + s_, lambda s_=s_: w.on_head("glasses_" + s_, s_, "spamrakuen_tbm_glasses_frames_01", GEAR, (32, 32), (700, 260, 60), flat=1.0, tile="glasses"))
         add("shades_" + s_, lambda s_=s_: shades(s_))
     cards = dict(cards=True)
-    add("hair_a", lambda: w.on_head("hair_a", "m", "short02", HAIR, (320, 320), (2400, 1100, 300), **cards))
     add("hair_b", lambda: w.on_head("hair_b", "m", "short04", HAIR, (320, 320), (1000, 700, 260), **cards))
     add("hair_c", lambda: w.on_head("hair_c", "m", "short01", HAIR, (320, 320), (2500, 1000, 260), **cards))
     add("hair_pony", lambda: w.on_head("hair_pony", "f", "ponytail01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))

@@ -86,12 +86,12 @@ def moves8(d):
 
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
-FAR = {"hair_a": 230, "hair_b": 230, "hair_c": 230, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
+FAR = {"hair_b": 230, "hair_c": 230, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
        "vest_m": 150, "agal": 84, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 480, "cap_m": 130, "tshirt_f": 220}
 
 
 # and the near level, where one piece needn't be as fine as it was made
-NEAR = {"hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "hair_a": 2100, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1200, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
+NEAR = {"hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1200, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
 MIDDLE = {"shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
 

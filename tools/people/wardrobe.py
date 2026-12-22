@@ -188,6 +188,9 @@ class Wardrobe:
             P.faces12.append((v.rest(c.fit(dm) * v.scale + v.shift, w) - r)[P.src])
         # (they sit in shade: a little lighter than photographed, or people have black holes for eyes)
         im = bake.srgb(np.clip(bake.linear(bake.load(self.system("eyes", "materials", "brown_eye.png"), (128, 128)).astype(float)) * 1.5, 0, 0.95))
+        # (the photograph's brown is a red one)
+        red = np.clip((im[..., 0] - im[..., 2] - 0.10) / 0.12, 0, 1)[..., None]
+        im = im * (1 - red) + red * np.clip(im[..., :1] * [0.78, 0.50, 0.32] + 0.02, 0, 1)
         return Made(P, "eyes", (128, 128), im)
 
     # ---------------------------------------------------------------- clothes from MakeHuman's packs
@@ -256,7 +259,7 @@ class Wardrobe:
     # ---------------------------------------------------------------- what is hung here
 
     def hung(self, name, sex, cut, slot, size, levels=1, finer=1, frames=55, pin=None, lods=(5200, 1700, 460), paint=None, labels=None,
-             after=None, slot_of=None, ao=(0.4, 0.6), mask=None, bumps=1.0, skirt=True, over=(), neckline=None, **sim):
+             after=None, slot_of=None, ao=(0.4, 0.6), mask=None, bumps=1.0, skirt=True, over=(), neckline=None, waistband=None, **sim):
         """a garment cut by robes.py and hung on the figure; paint(maps) adds seams, pockets, plackets"""
         fig = self.figs[sex]
         lab = labels or robes.robe_labels(cut)
@@ -288,6 +291,14 @@ class Wardrobe:
             k = [W.shape[1]] + [3] * 4 + [T.shape[1]]
             o, f, u, X = cloth.subdivide(o, f, u, np.concatenate([W, *mv, v, T], 1))
             W, *mv, v, T = np.split(X, np.cumsum(k)[:-1], 1)
+        if waistband:
+            # cut level at the top
+            keep_ = [k for k, q in enumerate(f) if v[q, 1].max() < waistband + 0.004]
+            f, u = [f[k] for k in keep_], [u[k] for k in keep_]
+            for loop_ in cloth.loops([list(q) for q in f]):
+                L_ = np.array(loop_)
+                if v[L_, 1].min() > waistband - 0.03:
+                    o[L_, 1] += np.clip(waistband - v[L_, 1], -0.01, 0.02)
         if neckline:
             # the neck's opening, a round one: (where the neck's middle is, z; how far out from it, m)
             z0, r0 = neckline
@@ -389,7 +400,7 @@ class Wardrobe:
         return Made(P, tile or name, size, bake.fill(pic, on), nm, mk, dict(cards=cards))
 
     def model(self, name, sex, uid, fit, slot, size, lods, weights, pick=None, avoid=(), gap=0.006, colour=None, mask=None, slot_of=None,
-              keep=None, ao=(0.3, 0.7), bumps=1.0, settle=None, flat=True, cut=None):
+              keep=None, ao=(0.3, 0.7), bumps=1.0, settle=None, flat=True, cut=None, layers=0.02):
         """a headcloth or hat from a downloaded model: fitted on (fit: the model's points -> metres on the
         figure standing easy), pressed clear of what's under it, its shape's fine folds baked to bumps"""
         fig = self.figs[sex]
@@ -422,8 +433,6 @@ class Wardrobe:
                 once.add(frozenset(q))
                 keep_.append(k)
         FJ, U = [FJ[k] for k in keep_], [U[k] for k in keep_]
-        turn = cloth.wind(joint, FJ, np.array([0, fig.height - 0.12, 0.04]))
-        FJ, U = [q[::-1] if t else q for q, t in zip(FJ, turn)], [u[::-1] if t else u for u, t in zip(U, turn)]
         M = cloth.neighbours(len(joint), FJ)
         if avoid:
             trees = [parts.tree(*self.surface(a)) for a in avoid]
@@ -438,19 +447,49 @@ class Wardrobe:
             # thin out along (or overlaps itself)
             side = [("l" if joint[q][:, 0].mean() > 0 else "r") + (cut(joint[q].mean(0)) if cut else "") for q in FJ]
             U = [np.stack([u[:, 0], 1 - u[:, 1]], 1) for u in robes.unwrap(joint, FJ, side)]
-        # layers inside layers, seen from neither side, only fight with the ones over them: left out
+        # Which way is out: away from the body under it. A layer lying close under another is never seen
+        # and only fights with it: left out.
+        c_ = np.array([joint[q].mean(0) for q in FJ])
+        under_ = [parts.tree(*self.surface(x)) for x in (avoid or ("body_" + sex,))]
+        away = np.zeros_like(c_)
+        for i, p_ in enumerate(c_):
+            best = None
+            for t in under_:
+                h = t.find_nearest(p_.tolist(), 0.6)
+                if h[0] is not None and (best is None or h[3] < best[1]):
+                    best = (np.array(p_) - np.array(h[0]), h[3], np.array(h[1]))
+            if best:
+                away[i] = best[0] / best[1] if best[1] > 0.004 and np.dot(best[0], best[2]) > 0 else best[2]
+        turn = cloth.wind(joint, FJ, away)
+        FJ, U = [q[::-1] if t else q for q, t in zip(FJ, turn)], [u[::-1] if t else u for u, t in zip(U, turn)]
         all_ = parts.tree(joint, FJ)
-        nj = parts.shade(joint, cloth.triangles(FJ), np.arange(len(joint)))
-        others = [parts.tree(*self.surface(a)) for a in avoid]
-        open_ = np.maximum(parts.occlusion(joint, nj, [all_, *others], rays=12, reach=0.07), parts.occlusion(joint, -nj, [all_, *others], rays=12, reach=0.07))
-        keep_ = [k for k, q in enumerate(FJ) if open_[q].max() > 0.12]
+        seen_ = np.array([all_.ray_cast((p_ + d_ * 0.0015).tolist(), d_.tolist(), layers)[3] is None for p_, d_ in zip(c_, away)])
+        # (as whole patches: a face here and there left out would only make holes)
+        near_ = cloth.neighbours(len(joint), FJ)
+        up, many = np.zeros(len(joint)), np.zeros(len(joint))
+        for q, k_ in zip(FJ, seen_):
+            up[q] += k_
+            many[q] += 1
+        up = up / np.maximum(many, 1)
+        for _ in range(10):
+            up = up + 0.7 * (near_ @ up - up)
+        keep_ = [k for k, q in enumerate(FJ) if up[q].mean() > 0.42] if layers else list(range(len(FJ)))
+        lab_ = components(len(joint), [FJ[k] for k in keep_])
+        size_ = np.bincount(lab_[[FJ[k][0] for k in keep_]], minlength=lab_.max() + 1)
+        keep_ = [k for k in keep_ if size_[lab_[FJ[k][0]]] > len(FJ) * 0.004]
         self.say("    layers left out:", len(FJ) - len(keep_), "of", len(FJ))
         FJ, U = [FJ[k] for k in keep_], [U[k] for k in keep_]
         W = weights(joint)
         P = Part(name, sex, fig.st.rest(joint, W, fig.easy_mats), FJ, U, W, slot, name, pose=joint)
+        out_ = np.zeros_like(joint)
+        for q, k in zip(FJ, keep_):
+            out_[q] += away[k]
+        out_ = out_[P.src]
         # folds and all: shading of the fine mesh, against the thinned one's
         fine_n = P.shade(P.tris)
-        sky = parts.occlusion(P.pose, fine_n, [parts.tree(P.pose, P.tris)], reach=0.05, rays=14)
+        # (shade as it's seen from outside, also where the cloth is folded back)
+        side_ = np.where((fine_n * out_).sum(1, keepdims=True) < 0, -1.0, 1.0)
+        sky = parts.occlusion(P.pose, fine_n * side_, [parts.tree(P.pose, P.tris)], reach=0.05, rays=14)
         P.thin(lods, weights=(0.25, 0.25, 0.25), errors=(0.03, 0.12, 0.6))
         low = P.shade(P.lods[0])
         xy, on = bake.normal_map(size, (P.pose, fine_n, P.uv, P.tris), (P.pose, low, P.uv, P.lods[0]), bumps)

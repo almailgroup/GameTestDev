@@ -107,7 +107,7 @@ function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number): Uint8
  * marks points that hang away from the body (skirts), for whoever measures the body by its skin.
  */
 export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.BufferGeometry {
-  const lod = Math.min(level, kit.levels - 1), coarse = kit.levels - lod < 3;
+  const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
   const skin = kit.piece(`skin_${f.sex}`);
   const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n)).map(n => kit.piece(n))];
   let worn = 0;
@@ -162,11 +162,11 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     }
     const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];
     // (further off the points are far apart as it is: a ring there is half an arm)
-    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), coarse ? 0 : p === skin ? 2 : 1);
+    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0);
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
-      // near, a triangle goes when all of it is hidden; further off, where everything is cut coarser, when most is
-      if (hide && hide[a]! + hide[b]! + hide[c]! > (coarse ? 1 : 2)) continue;
+      // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
+      if (hide && hide[a]! + hide[b]! + hide[c]! > (last ? 1 : 2)) continue;
       index.push(at + a, at + b, at + c);
     }
     at += n;

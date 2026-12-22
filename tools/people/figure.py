@@ -51,6 +51,10 @@ class Figure:
         near = cloth.neighbours(BODY, self.faces)
         for _ in range(50):
             self.under += (0.6 * on)[:, None] * (near @ self.under - self.under)
+        # (filled out to it, never drawn in: the skin itself must stay inside the cloth)
+        n = cloth.normals(self.easy[:BODY], self.faces)
+        out = ((self.under - self.easy[:BODY]) * n).sum(1, keepdims=True)
+        self.under = self.easy[:BODY] + n * np.maximum(out, 0)
         self.height = float(st.v[:BODY, 1].max())
 
     def human(self, **more):
