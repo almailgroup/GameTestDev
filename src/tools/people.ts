@@ -49,7 +49,8 @@ function wearing(dress: DressName, nth: number): BodyParams {
   let k = 0;
   for (const place of ["street", "souq", "corniche", "mall", "offices", "works", "homes", "mosque"] as const) {
     for (let s = 1; s < 4000; s++) {
-      const w = { ...where, place, sex: DRESSES[dress].sex };
+      // (sweaters only come out in winter)
+      const w = { ...where, winter: where.winter || dress === "sweater", place, sex: DRESSES[dress].sex };
       if (wearFor(s, w).dress !== dress) continue;
       if (k++ === nth) return personFor(s, w);
     }
@@ -74,7 +75,7 @@ const people = asked.map((p, i) => {
   const c = new Character(assets, p);
   const row = Math.floor(i / perRow), col = i % perRow;
   c.root.position.set((col - (Math.min(perRow, asked.length) - 1) / 2) * gap, 0, -row * num("depth", 1.6));
-  c.root.rotation.y = THREE.MathUtils.degToRad(num("turn", 0));
+  c.root.rotation.set(0, THREE.MathUtils.degToRad(num("turn", 0)), 0);
   const clip = q.get("clip") ?? "M_Relaxed_Stand_Idle_Loop", len = c.clipLength(clip) || 1;
   c.playAt(clip, (q.get("strip") ? i / asked.length : num("t", 0.1)) * len, 0);
   c.update(0.001);

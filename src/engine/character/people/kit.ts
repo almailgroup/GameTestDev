@@ -42,6 +42,8 @@ interface PieceHeader {
   /** tied to the skin: three of its points and how much of each */
   bind?: Span;
   bindw?: Span;
+  /** how much cloth a texel of its picture is, in fiftieths of a millimetre (0: not cloth) */
+  weave?: number;
   /** which garments hide each point (one bit each) */
   cover?: Span;
   /** triangles for near, middle and far: offset, bytes, how many corners */
@@ -79,6 +81,8 @@ export interface Piece {
   bind: Uint16Array | null;
   bindw: Uint8Array | null;
   cover: Uint32Array | null;
+  /** how much cloth a texel of its picture is, in fiftieths of a millimetre */
+  weave: number;
   lods: Uint32Array[];
 }
 
@@ -155,6 +159,7 @@ export class PeopleKit {
       bind: h.bind ? new Uint16Array(this.vertices(h.bind, n, 8).buffer) : null,
       bindw: h.bindw ? this.vertices(h.bindw, n, 4) : null,
       cover: h.cover ? new Uint32Array(this.vertices(h.cover, n, 4).buffer) : null,
+      weave: h.weave ?? 0,
       lods,
     };
     this.pieces.set(name, p);

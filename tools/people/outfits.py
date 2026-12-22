@@ -188,7 +188,8 @@ def recipes(w):
             c -= 0.12 * line(y, hem + 0.025, 0.002) * (t < 0.02) + 0.14 * line(t, 0.93, 0.004)
             return c, h
 
-        return w.hung(name, fig.sex, cut, TOP, (448, 448), frames=50, pin=lambda v: np.clip((v[:, 1] - (neck - 0.015)) / 0.02, 0, 1), paint=paint, bend=0.4, lods=(4200, 1400, 400), over=("shalwar_" + fig.sex,))
+        return w.hung(name, fig.sex, cut, TOP, (448, 448), frames=50, pin=lambda v: np.clip((v[:, 1] - (neck - 0.015)) / 0.02, 0, 1), paint=paint, bend=0.4, lods=(4200, 1400, 400), over=("shalwar_" + fig.sex,),
+                      neckline=None if fig.sex == "m" else (0.006, 0.086))
 
 
     def trousers(fig, name, size, lods=(2600, 900, 260), **k):
@@ -217,7 +218,7 @@ def recipes(w):
             c = 1 - 0.20 * line(y, 1.075, 0.003) * (t < 0.02) - 0.12 * line(t, 0.95, 0.004) - 0.10 * line(y, 0.10, 0.002) * (t < 0.02)
             return c, np.zeros(y.shape)
 
-        return w.hung("dress_f", "f", cut, TOP, (512, 512), frames=50, pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, bend=0.25, lods=(4600, 1500, 420))
+        return w.hung("dress_f", "f", cut, TOP, (512, 512), frames=50, pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, bend=0.25, lods=(4600, 1500, 420), neckline=(0.004, 0.080))
 
     add("dress_f", dress)
 
@@ -407,6 +408,15 @@ def recipes(w):
         full = ahead * front[:, None] + behind * (1 - front[:, None])
         return p + (full - p) * q[:, None]
 
+    def lie(p, faces, M):
+        """where the front ends and the cape part over the shoulder the cloth was pulled about: evened out"""
+        k = step(1.53, 1.48, p[:, 1]) * (0.35 + 0.65 * np.exp(-((p[:, 2] - 0.02) / 0.07) ** 2))
+        out = p.copy()
+        for _ in range(14):
+            out += 0.5 * k[:, None] * (M @ out - out)
+        t = parts.tree(*w.surface("dishdasha"))
+        return under_agal(parts.push_out(out, t, 0.006, M, wide=0, close=5), faces, M)
+
     def is_black(uv, p, lab):
         t = is_black.pic
         if t is None:
@@ -434,7 +444,7 @@ def recipes(w):
     red = lambda c: np.clip((c[..., 0] - c[..., 1:].mean(-1) - 0.10) / 0.42, 0, 1)
 
     add("ghutra", lambda: w.model("ghutra", "m", KEFFIYEH, on_keffiyeh, HEAD, (512, 512), (3700, 1200, 340), draped(m, 1.585, 1.46),
-                                  avoid=("dishdasha",), gap=0.008, settle=under_agal, cut=lambda c: "end" if c[1] < 1.44 and c[2] > 0.05 else "", mask=lambda c, on: red(c) * (c.max(-1) > 0.3), ao=(0.35, 0.65)))
+                                  avoid=("dishdasha",), gap=0.008, settle=lie, cut=lambda c: "end" if c[1] < 1.44 and c[2] > 0.05 else "", mask=lambda c, on: red(c) * (c.max(-1) > 0.3), ao=(0.35, 0.65)))
     def on_agal(v):
         p = on_keffiyeh(v)
         return p + (p - [0, 0, 0.058]) * [0.03, 0, 0.03]
@@ -445,7 +455,7 @@ def recipes(w):
 
     def on_hijab(v):
         x, y, z = v[:, 0], v[:, 1], v[:, 2]
-        return np.stack([x * 0.090, (y - 1.933) * 0.128 + 1.792, (z + 0.55) * 0.094 + 0.036], 1)
+        return np.stack([x * 0.090, (y - 1.933) * 0.128 + 1.783, (z + 0.55) * 0.094 + 0.041], 1)
 
     add("hijab_a", lambda: w.model("hijab_a", "f", HIJAB, on_hijab, HEAD, (448, 448), (4200, 1400, 380), draped(f, 1.60, 1.47),
                                    pick=lambda uv, p, lab: lab == 1, avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)))

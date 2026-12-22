@@ -84,15 +84,16 @@ def moves8(d):
     return np.round(d / s).astype(np.int8), s
 
 
+WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
-FAR = {"hair_a": 230, "hair_b": 230, "hair_c": 230, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 120, "sareeSkirt_f": 200,
+FAR = {"hair_a": 230, "hair_b": 230, "hair_c": 230, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
        "vest_m": 150, "agal": 84, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 480, "cap_m": 130, "tshirt_f": 220}
 
 
 # and the near level, where one piece needn't be as fine as it was made
 NEAR = {"hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "hair_a": 2100, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1200, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
-        "kameez_f": 3600, "dupatta_f": 1500, "saree_f": 1600, "sareeSkirt_f": 1900, "tshirt_f": 2000}
-MIDDLE = {"shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 600, "sareeSkirt_f": 680, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
+        "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
+MIDDLE = {"shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
 
 
 def thinner(P, k, target):
@@ -155,6 +156,14 @@ def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
         rec["uv"] = stream(out, np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 4)
         rec["bone"] = stream(out, ix, 4)
         rec["wgt"] = stream(out, wt, 4)
+        if name in WOVEN or P.slot.max() >= parts.TOP:
+            # how much cloth a texel is: the piece's area over its picture's
+            A, B, C = (P.pose[P.lods[0][:, i]] for i in range(3))
+            u0, u1, u2 = (uv[P.lods[0][:, i]] * ATLAS for i in range(3))
+            cloth_ = np.linalg.norm(np.cross(B - A, C - A), axis=1).sum()
+            d1, d2 = u1 - u0, u2 - u0
+            texels = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum()
+            rec["weave"] = int(np.clip(round(np.sqrt(cloth_ / max(texels, 1e-9)) / 2e-5), 1, 255))
         if P.flags.any():
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
         if P.moves:
@@ -194,7 +203,7 @@ def covers(w, made, say):
             assert i < 31, "too many garments for 31 bits"
             bits[n] = i
     # what lies over what: a piece hides only what is below it
-    layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
+    layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" or n.startswith(("sneakers", "shoes", "flats", "sandals")) else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
                        4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 6 if n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
     under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and (layer(n) < 5 or n == "hijab_b")), key=layer) for s in "mf"}
     # (pairs nobody wears together, which needn't be worked out: everything else is)
@@ -216,7 +225,7 @@ def covers(w, made, say):
                 if layer(g) <= layer(inner) or (inner, g) in never:
                     continue
                 # (from a little inside: tight clothes dip under the skin here and there)
-                deep = 0.018 if inner.startswith("skin") else 0.028
+                deep = (0.035 if g in long else 0.018) if inner.startswith("skin") else 0.075 if inner == "blouse_f" else 0.028
                 reach = deep + (0.30 if g in long else 0.07)
                 hit = np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, d)])
                 if g in long:
@@ -229,9 +238,8 @@ def covers(w, made, say):
                         join.at(y, b[:, i], x[a[:, i]])
                     return y
 
-                # a stray point missed here and there is hidden with those round it; and then only where
-                # the neighbours are hidden too: a cuff's edge needs an arm under it
-                for join in [np.logical_or] * 2 + [np.logical_and] * (2 + (2 if inner.startswith("skin") else 1)):
+                # a stray point missed here and there is hidden with those round it
+                for join in [np.logical_or] * 3 + [np.logical_and] * 3:
                     hit = ring(hit, join)
                 out |= hit.astype(np.uint32) << np.uint32(bits[g])
             P.covered = out[back.ravel()]

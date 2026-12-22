@@ -332,7 +332,7 @@ def robe_labels(cut):
 def hang(fig, v, faces, pin=None, over=(), **k):
     """drop the cloth on the figure standing easy (its hands left out, or they'd catch the cloth), and on
     what else it's worn over: (points, faces)"""
-    under = fig.easy[:13380]
+    under = fig.under
     body = [q for q in fig.faces if fig.hand[q].max() < 0.5]
     for p, f in over:
         body = body + [[int(i) + len(under) for i in q] for q in f]

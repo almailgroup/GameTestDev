@@ -45,6 +45,12 @@ class Figure:
         self.leg = part("thigh", "calf", "foot", "ball")
         self.head = part("Head")
         self.neck = part("neck_01", "Head")
+        # what cloth is dropped on: the body with its chest evened out, or every detail of it shows through
+        self.under = self.easy[:BODY].copy()
+        on = np.clip((self.st.v[:BODY, 1] - 1.12) / 0.06, 0, 1) * np.clip((1.46 - self.st.v[:BODY, 1]) / 0.05, 0, 1) * np.clip((self.st.v[:BODY, 2] - 0.02) / 0.04, 0, 1) * (self.arm[:BODY] < 0.4)
+        near = cloth.neighbours(BODY, self.faces)
+        for _ in range(50):
+            self.under += (0.6 * on)[:, None] * (near @ self.under - self.under)
         self.height = float(st.v[:BODY, 1].max())
 
     def human(self, **more):

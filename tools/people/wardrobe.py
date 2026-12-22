@@ -256,7 +256,7 @@ class Wardrobe:
     # ---------------------------------------------------------------- what is hung here
 
     def hung(self, name, sex, cut, slot, size, levels=1, finer=1, frames=55, pin=None, lods=(5200, 1700, 460), paint=None, labels=None,
-             after=None, slot_of=None, ao=(0.25, 0.75), mask=None, bumps=1.0, skirt=True, over=(), **sim):
+             after=None, slot_of=None, ao=(0.4, 0.6), mask=None, bumps=1.0, skirt=True, over=(), neckline=None, **sim):
         """a garment cut by robes.py and hung on the figure; paint(maps) adds seams, pockets, plackets"""
         fig = self.figs[sex]
         lab = labels or robes.robe_labels(cut)
@@ -288,6 +288,19 @@ class Wardrobe:
             k = [W.shape[1]] + [3] * 4 + [T.shape[1]]
             o, f, u, X = cloth.subdivide(o, f, u, np.concatenate([W, *mv, v, T], 1))
             W, *mv, v, T = np.split(X, np.cumsum(k)[:-1], 1)
+        if neckline:
+            # the neck's opening, a round one: (where the neck's middle is, z; how far out from it, m)
+            z0, r0 = neckline
+            top = (T[:, 0] < 0.02) & (o[:, 1] > 1.40)
+            r_ = np.hypot(o[:, 0], o[:, 2] - z0)
+            keep_ = [k for k, q in enumerate(f) if not (top[q] & (r_[q] < r0 - 0.003)).any()]
+            f, u = [f[k] for k in keep_], [u[k] for k in keep_]
+            for loop_ in cloth.loops([list(q) for q in f]):
+                L_ = np.array(loop_)
+                if top[L_].mean() > 0.9:
+                    k_ = np.clip(r0 / np.maximum(r_[L_], 1e-3), 0.8, 1.2)
+                    o[L_, 0] *= k_
+                    o[L_, 2] = z0 + (o[L_, 2] - z0) * k_
         M = cloth.neighbours(len(o), f)
         W = cloth.smooth(W, M, 6, 0.6)
         W /= W.sum(1, keepdims=True)
@@ -323,7 +336,9 @@ class Wardrobe:
             height += dh
         xy = xy + bake.slope(np.where(on, height, 0), metres, size)
         weave = 1 + 0.02 * ndimage.gaussian_filter(r.standard_normal((h, w)), 0.7) / 0.4
-        c = bake.NEUTRAL * colour * weave * np.clip(ao[0] + ao[1] * sh[..., 0], 0, 1)
+        # (the shade in the folds, softened: narrow ones come out as pencil lines)
+        shade = ndimage.gaussian_filter(np.where(on, sh[..., 0], 1.0), 1.6)
+        c = bake.NEUTRAL * colour * weave * np.clip(ao[0] + ao[1] * shade, 0, 1)
         c = bake.srgb(np.clip(c, 0, 1))[..., None] * np.ones(3)
         mk = mask(pat, tt[..., 0], tt[..., 1]) if mask else None
         self.say("   ", name, [len(l) for l in P.lods], "metres", round(metres, 2))
@@ -423,6 +438,14 @@ class Wardrobe:
             # thin out along (or overlaps itself)
             side = [("l" if joint[q][:, 0].mean() > 0 else "r") + (cut(joint[q].mean(0)) if cut else "") for q in FJ]
             U = [np.stack([u[:, 0], 1 - u[:, 1]], 1) for u in robes.unwrap(joint, FJ, side)]
+        # layers inside layers, seen from neither side, only fight with the ones over them: left out
+        all_ = parts.tree(joint, FJ)
+        nj = parts.shade(joint, cloth.triangles(FJ), np.arange(len(joint)))
+        others = [parts.tree(*self.surface(a)) for a in avoid]
+        open_ = np.maximum(parts.occlusion(joint, nj, [all_, *others], rays=12, reach=0.07), parts.occlusion(joint, -nj, [all_, *others], rays=12, reach=0.07))
+        keep_ = [k for k, q in enumerate(FJ) if open_[q].max() > 0.12]
+        self.say("    layers left out:", len(FJ) - len(keep_), "of", len(FJ))
+        FJ, U = [FJ[k] for k in keep_], [U[k] for k in keep_]
         W = weights(joint)
         P = Part(name, sex, fig.st.rest(joint, W, fig.easy_mats), FJ, U, W, slot, name, pose=joint)
         # folds and all: shading of the fine mesh, against the thinned one's

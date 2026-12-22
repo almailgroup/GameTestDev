@@ -413,7 +413,7 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
     const bald = age > 38 && r() < 0.25;
     if (bald) { scalp = 0.35 + r() * 0.2; cap = 0; }
     else {
-      const cut = choose(r, [[3, "crop"], [3, "hair_a"], [2.4, "hair_b"], [2, "hair_c"]] as const);
+      const cut = choose(r, [[6, "crop"], [1, "hair_a"], [2, "hair_b"], [2, "hair_c"]] as const);
       if (cut === "crop") cap = 0.006 + r() * 0.006;
       else { parts.push(cut); cap = 0.006; }
     }
@@ -438,7 +438,7 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
   if (name === "kameez") slots.low = { ...slots.low!, colour: slots.top!.colour };
   if (name === "coverall") slots.low = { ...slots.top! };
   slots.skin = { colour: skinTone(skin), rough: 0.56 };
-  slots.hair = { colour: hair, rough: 0.68 };
+  slots.hair = { colour: hair, rough: 0.8 };
   // glasses' frames and lenses, where the dress has nothing of its own there
   slots.gear ??= { colour: "#101013", rough: 0.3 };
   const madeUp = !man && r() < 0.55;

@@ -30,6 +30,7 @@ varying vec3 vRest;
 varying vec3 vTintA;
 varying vec3 vTintB;
 varying vec4 vKind;
+varying float vWeave;
 `;
 
 /**
@@ -60,6 +61,7 @@ varying vec3 vRest;
 varying vec3 vTintA;
 varying vec3 vTintB;
 varying vec4 vKind;
+varying float vWeave;
 uniform sampler2D uMask;
 uniform vec4 uTiles;
 uniform vec4 uFaceTile;
@@ -79,7 +81,7 @@ float stripe(float x, float share) {
   return mix(smoothstep(share + w, share - w, f), share, clamp(w * 1.2 - 0.3, 0.0, 1.0));
 }
 // how much of the second colour a pattern shows here
-float weave(float kind, float size) {
+float weave(float kind, float size, vec2 cloth) {
   vec3 p = vRest;
   // along the sleeves the cloth runs sideways (the body rests with its arms straight out)
   float arm = smoothstep(0.20, 0.23, abs(p.x)) * step(1.25, p.y);
@@ -90,14 +92,14 @@ float weave(float kind, float size) {
   if (kind < 4.5) return clamp(stripe(down / size, 0.5) * 0.45 + stripe(across / size, 0.5) * 0.45 + stripe(down / size + 0.25, 0.08) * 0.5, 0.0, 1.0);
   if (kind < 5.5) {
     // small flowers, scattered: one a cell, turned and moved about
-    vec2 u = vec2(across, down) / size, c = floor(u);
+    vec2 u = cloth / size, c = floor(u);
     float h = hash3(vec3(c, 3.0)), h2 = hash3(vec3(c, 9.0));
     vec2 d = fract(u) - 0.5 - (vec2(h, h2) - 0.5) * 0.45;
     float r = length(d), petals = 0.20 + 0.09 * cos(5.0 * atan(d.y, d.x) + h * 6.28), w = fwidth(u.x) + fwidth(u.y);
     float bloom = smoothstep(petals + w, petals - w, r) * (1.0 - smoothstep(0.075 + w, 0.055 - w, r));
     return mix(bloom * step(0.25, h2), 0.14, clamp(w * 1.4 - 0.25, 0.0, 1.0));
   }
-  vec2 q = vec2(down, across) / size;
+  vec2 q = cloth / size;
   q.x += step(0.5, fract(q.y * 0.5)) * 0.5;
   float w = fwidth(q.x) + fwidth(q.y);
   return mix(smoothstep(0.24 + w, 0.24 - w, length(fract(q) - 0.5)), 0.18, clamp(w * 1.5 - 0.3, 0.0, 1.0));
@@ -112,14 +114,14 @@ if (vKind.x > 1.5 && vKind.x < 2.5) {
 #ifdef HAIR_CARDS
   // (further off, the picture's own average is less than its strands: ask for less)
   vec2 px = fwidth(vMapUv) * 4096.0;
-  if (mark < mix(0.45, 0.22, clamp((max(px.x, px.y) - 1.0) * 0.35, 0.0, 1.0))) discard;
+  if (mark < mix(0.32, 0.2, clamp((max(px.x, px.y) - 1.0) * 0.35, 0.0, 1.0))) discard;
 #endif
   diffuseColor.rgb = pic.rgb * vTintA;
 } else if (vKind.x < 0.5) {
-  diffuseColor.rgb = pic.rgb;
+  diffuseColor.rgb = pic.rgb; // (the eyes)
 } else {
   float k = mark;
-  if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w));
+  if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, vMapUv * vec2(4096.0, 2048.0) * vWeave * 2e-5));
   diffuseColor.rgb = pic.rgb * mix(vTintA, vTintB, k);
 }
 if (vRest.z < -90.0) {
@@ -133,7 +135,7 @@ if (vRest.z < -90.0) {
   float low = max(grow.x, max(grow.y, grow.z));
   float hair = clamp(max(mix(a.r, b.r, uBrows) * uGrow.x, smoothstep(0.0, 1.0, low * (0.72 + 0.62 * strand))), 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, uLips.rgb, clamp(b.g * uLips.a, 0.0, 1.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, uHair * (0.7 + 0.6 * strand), hair * 0.95);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHair * (0.45 + 1.1 * strand), hair * 0.95);
   rough = mix(rough, 0.72, hair);
 }
 `;
@@ -182,12 +184,15 @@ vTintA = uTint[slot];
 vTintB = uTint2[slot];
 vKind = vec4(aMeta.x, uCloth[slot]);
 vRest = position;
+vWeave = aMeta.z;
 // (the face is told apart by a depth nobody has)
 if (aMeta.y > 1.5) vRest.z = -100.0;`)
         .replace("#include <skinning_vertex>", SKIRT);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
         .replace("#include <map_fragment>", COLOUR)
+        // eyes are wet and catch the light even in the shade of a brow
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (vKind.x < 0.5) totalEmissiveRadiance += pic.rgb * 0.10;")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;");
     };
   }

@@ -62,6 +62,46 @@ function pointsOf(ix: Uint32Array): number {
   return n;
 }
 
+/** the points of a piece that are at the same place (it's split where its picture is), as one number each */
+const places = new WeakMap<Piece, Uint32Array>();
+function placesOf(p: Piece): Uint32Array {
+  let out = places.get(p);
+  if (!out) {
+    out = new Uint32Array(p.n);
+    const seen = new Map<string, number>();
+    for (let i = 0; i < p.n; i++) {
+      const k = `${Math.round(p.pos[i * 3]! * 2e4)},${Math.round(p.pos[i * 3 + 1]! * 2e4)},${Math.round(p.pos[i * 3 + 2]! * 2e4)}`;
+      let j = seen.get(k);
+      if (j === undefined) seen.set(k, (j = i));
+      out[i] = j;
+    }
+    places.set(p, out);
+  }
+  return out;
+}
+
+/**
+ * Which points of a piece can't be seen for what's worn over it: hidden by any of it, and `rings` rings
+ * of points in from where that ends (a cuff needs an arm under its edge). 1: hidden.
+ */
+function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number): Uint8Array | null {
+  if (!p.cover || !worn) return null;
+  const at = placesOf(p), hide = new Uint8Array(p.n);
+  let any = false;
+  for (let i = 0; i < p.n; i++) if (p.cover[i]! & worn) { hide[at[i]!] = 1; any = true; }
+  if (!any) return null;
+  for (let r = 0; r < rings; r++) {
+    const edge = hide.slice();
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = at[ix[i]!]!, b = at[ix[i + 1]!]!, c = at[ix[i + 2]!]!;
+      if (!hide[a] || !hide[b] || !hide[c]) edge[a] = edge[b] = edge[c] = 0;
+    }
+    hide.set(edge);
+  }
+  for (let i = p.n - 1; i >= 0; i--) hide[i] = hide[at[i]!]!;
+  return hide;
+}
+
 /**
  * One person's mesh at a level of detail (0 the nearest the file has). The geometry's userData.loose
  * marks points that hang away from the body (skirts), for whoever measures the body by its skin.
@@ -69,7 +109,7 @@ function pointsOf(ix: Uint32Array): number {
 export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.BufferGeometry {
   const lod = Math.min(level, kit.levels - 1), coarse = kit.levels - lod < 3;
   const skin = kit.piece(`skin_${f.sex}`);
-  const pieces = [skin, ...f.parts.filter(n => kit.has(n)).map(n => kit.piece(n))];
+  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n)).map(n => kit.piece(n))];
   let worn = 0;
   for (const p of pieces) { const bit = kit.header.covers?.[p.name]; if (bit !== undefined) worn |= 1 << bit; }
   // the skin whole (hats and hair are tied to points of the nearest level)
@@ -117,16 +157,16 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
       const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
       meta[m] = p.nrm[i * 4 + 3]!;
       meta[m + 1] = flag;
+      meta[m + 2] = p.weave;
       if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
     }
-    const ix = p.lods[lod]!, own = kit.header.covers?.[p.name], hides = own === undefined ? worn : worn & ~(1 << own);
+    const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];
+    // (further off the points are far apart as it is: a ring there is half an arm)
+    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), coarse ? 0 : p === skin ? 2 : 1);
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
-      if (p.cover) {
-        // near, a triangle goes when all of it is hidden; further off, where everything is cut coarser, when most is
-        const x = p.cover[a]! & hides, y = p.cover[b]! & hides, z = p.cover[c]! & hides;
-        if ((x && y && z) || (coarse && ((x ? 1 : 0) + (y ? 1 : 0) + (z ? 1 : 0) > 1))) continue;
-      }
+      // near, a triangle goes when all of it is hidden; further off, where everything is cut coarser, when most is
+      if (hide && hide[a]! + hide[b]! + hide[c]! > (coarse ? 1 : 2)) continue;
       index.push(at + a, at + b, at + c);
     }
     at += n;
