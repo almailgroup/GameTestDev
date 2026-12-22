@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
-import { rng } from "../../engine/character/params";
+import { rng, type BodyParams, type Sex } from "../../engine/character/params";
 import { isWinter, personFor } from "../../engine/character/people/look";
 import { boardingScript, pulledOutScript, seatedScript, newSample, type BoardScript, type Person } from "../../engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
@@ -58,6 +58,12 @@ export function pickRigs(cands: readonly RigPick[], have: ReadonlySet<number>, m
   const score = (c: RigPick) => c.d - (have.has(c.uid) ? 6 : 0);
   keep.sort((a, b) => score(a) - score(b));
   return new Set(keep.slice(0, Math.max(0, max)).map(c => c.uid));
+}
+
+/** Who drives a traffic vehicle (by its number): the same person each time that vehicle comes near. */
+export function driverOf(uid: number, winter: boolean, sex?: Sex): { seed: number; params: BodyParams } {
+  const seed = Math.imul(uid ^ 0x2c9277b5, 0x5bd1e995) >>> 1;
+  return { seed, params: personFor(seed, { place: "street", driving: true, winter, ...(sex ? { sex } : {}) }) };
 }
 
 /** someone at the wheel */
@@ -507,6 +513,9 @@ export class TrafficCabs implements Jacker {
   private takeDriver(cab: Cab, now: boolean): Driver | null {
     const d = this.drivers.pop() ?? (now ? this.makeDriver() : null);
     if (!d) return null;
+    // (a body put by after another car: this one's driver's face and clothes on it; its size and seat stay)
+    const who = driverOf(cab.uid, isWinter(new Date()), d.c.params.sex);
+    if (d.seed !== who.seed) { d.c.wear(who.params.look); d.seed = who.seed; }
     d.seated = seatedScript(cab.parts.cabin, d.person);
     d.hands.reset(cab.wheel);
     d.body.grabAt = null;

@@ -14,6 +14,7 @@ import { Character } from "../src/engine/character/Character";
 import { PART_SHAPES } from "../src/engine/ragdoll/Ragdoll";
 import { fromSeed } from "../src/engine/character/params";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
+import { driverOf } from "../src/playground/drive/TrafficCabs";
 import { peopleAt } from "../src/world/real/streetPeople";
 
 const dir = "public/assets/characters/", people = `${dir}people/`;
@@ -57,6 +58,16 @@ describe("who people are", () => {
     expect(share("works", d => d === "coverall" || d === "hiVis")).toBeGreaterThan(0.4);
     for (let s = 0; s < 100; s++) expect(["sport", "sportF"]).toContain(wearFor(s, { place: "corniche", jogging: true }).dress);
     for (let s = 0; s < 400; s++) expect(["rider", "sport", "sportF"]).not.toContain(wearFor(s, { driving: true }).dress);
+  });
+
+  it("each car of the traffic has its own driver, the same one every time", () => {
+    const looks = Array.from({ length: 60 }, (_, uid) => JSON.stringify(driverOf(uid, true, "male").params.look));
+    expect(new Set(looks).size).toBeGreaterThan(55);
+    for (let uid = 0; uid < 60; uid++) {
+      expect(JSON.stringify(driverOf(uid, true, "male").params.look)).toBe(looks[uid]);
+      expect(driverOf(uid, false, "female").params.sex).toBe("female");
+    }
+    expect(new Set(looks.map(l => (JSON.parse(l) as { wear: { dress: string } }).wear.dress)).size).toBeGreaterThan(6);
   });
 
   it("winter brings out the darker dishdashas; no sweaters in summer", () => {
