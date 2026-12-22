@@ -2041,8 +2041,11 @@ OVERVIEW_TOL = 4.0    # m: Douglas-Peucker
 
 
 def encode_overview(net, kuwait):
+    """The main roads, simplified, but every point where two of them meet kept in both: the mini
+    map finds its way through them (src/playground/ui/route.ts joins roads at the points they share)."""
     S = Strings()
-    shared = set(net.hash.values())
+    meets = Counter(v for w in net.ways if w["cls"] in OVERVIEW for v in set(w["v"]))
+    shared = set(net.hash.values()) | {v for v, c in meets.items() if c > 1}
     body = bytearray()
     n = 0
     for w in net.ways:
@@ -2052,7 +2055,8 @@ def encode_overview(net, kuwait):
         pts = np.array([[net.vx[v] / Q, net.vz[v] / Q] for v in vs])
         if not any((int(x // TILE), int(z // TILE)) in kuwait for x, z in pts):
             continue
-        keep = dp(pts, OVERVIEW_TOL)
+        pins = [0] + [k for k in range(1, len(vs) - 1) if meets[vs[k]] > 1] + [len(vs) - 1]
+        keep = sorted({a + int(k) for a, b in zip(pins, pins[1:]) for k in dp(pts[a:b + 1], OVERVIEW_TOL)})
         q = np.round(pts[keep] * 10).astype("<i4")
         body += struct.pack("<BBHHH", CLS[w["cls"]], 0, S(w["name"]), S(w["ref"]), len(q)) + q.tobytes()
         n += 1
