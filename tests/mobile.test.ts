@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Input } from "../src/engine/core/Input";
 import { measureRefresh, nextPixelRatio, qualityFor, refreshFromFrames, ResolutionScaler, snapRefresh, touchFirst } from "../src/engine/core/device";
 import { angleStep, keepsLook, modeOf, springStep, WHEEL_FOLLOW, WHEEL_RETURN, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
+import { isPinch, noPageZoom } from "../src/playground/ui/noZoom";
 
 describe("touch-first devices", () => {
   const mm = (coarse: boolean, fine: boolean) => (q: string) => (q === "(pointer: coarse)" ? coarse : q === "(any-pointer: fine)" ? fine : false);
@@ -213,5 +215,75 @@ describe("the on-screen steering wheel", () => {
     const [a] = springStep(0, 0, 1, WHEEL_FOLLOW, 0.05);
     expect(a).toBeGreaterThan(0.3);
     expect(a).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("a thumb on the pedals and a thumb on the wheel", () => {
+  const deaf = () => ({ addEventListener() {} }) as unknown as HTMLElement;
+  let input: Input;
+  beforeEach(() => {
+    vi.stubGlobal("window", deaf());
+    vi.stubGlobal("document", { addEventListener() {}, pointerLockElement: null });
+    input = new Input(deaf());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const steer = () => { const c = input.read(1 / 60); input.endFrame(); return c.steer; };
+
+  for (const [name, pedal] of [["gas", "KeyW"], ["brake and reverse", "KeyS"], ["handbrake", "Space"]] as const) {
+    it(`the wheel steers as far with the ${name} held as without`, () => {
+      for (const turned of [-1, -0.6, -0.05, 0.05, 0.3, 1]) {
+        input.touchSteer(turned);
+        expect(steer()).toBe(turned);
+        input.touchHold(pedal, true);
+        expect(steer()).toBe(turned);
+        expect(input.keyHeld(pedal)).toBe(true);
+        // the wheel moved again with the pedal still down, then the pedal let go
+        input.touchSteer(-turned);
+        expect(steer()).toBe(-turned);
+        input.touchHold(pedal, false);
+        expect(steer()).toBe(-turned);
+      }
+    });
+  }
+  it("gas and brake together still steer, and letting go of everything straightens up", () => {
+    input.touchHold("KeyW", true);
+    input.touchHold("KeyS", true);
+    input.touchSteer(0.8);
+    expect(steer()).toBe(0.8);
+    input.touchRelease();
+    expect(steer()).toBe(0);
+    expect(input.keyHeld("KeyW")).toBe(false);
+  });
+  it("the wheel doesn't walk anyone about, and the stick still does", () => {
+    input.touchSteer(1);
+    expect(input.read(1 / 60)).toMatchObject({ moveX: 0, moveY: 0, steer: 1 });
+    input.touchSteer(0);
+    input.touchMove(0.5, 0.5);
+    expect(input.read(1 / 60)).toMatchObject({ moveX: 0.5, moveY: 0.5 });
+  });
+});
+
+describe("the page doesn't zoom under the thumbs", () => {
+  type On = { ev: string; f: (e: Event) => void; o: AddEventListenerOptions };
+  const page = () => { const on: On[] = []; return { on, el: { addEventListener: (ev: string, f: On["f"], o: On["o"]) => on.push({ ev, f, o }) } }; };
+  const sent = (on: On[], ev: string, more: object = {}) => {
+    let stopped = false;
+    for (const l of on.filter(l => l.ev === ev)) l.f({ cancelable: true, preventDefault: () => { stopped = true; }, ...more } as unknown as Event);
+    return stopped;
+  };
+  it("a pinch is two fingers, or one Safari says has scaled", () => {
+    expect(isPinch(1)).toBe(false);
+    expect(isPinch(2)).toBe(true);
+    expect(isPinch(1, 1.2)).toBe(true);
+  });
+  it("stops Safari's pinch, two fingers moving and a double tap, but lets one finger scroll a list", () => {
+    const doc = page(), controls = page();
+    noPageZoom(controls.el as unknown as HTMLElement, doc.el as unknown as Document);
+    for (const ev of ["gesturestart", "gesturechange", "gestureend", "dblclick"]) expect(sent(doc.on, ev), ev).toBe(true);
+    expect(sent(doc.on, "touchmove", { touches: { length: 2 } })).toBe(true);
+    expect(sent(doc.on, "touchmove", { touches: { length: 1 } })).toBe(false);
+    expect(sent(controls.on, "touchstart")).toBe(true);
+    // (a listener the browser may take as passive can't stop anything)
+    for (const l of [...doc.on, ...controls.on]) expect(l.o.passive, l.ev).toBe(false);
   });
 });

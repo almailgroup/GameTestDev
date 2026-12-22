@@ -21,7 +21,7 @@ import { setNearSource, type NearSource } from "../src/world/traffic/modelCars";
 vi.setConfig({ testTimeout: 90000 });
 
 const STEP = 1 / 60;
-const NONE: Controls = { moveX: 0, moveY: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: "keyboard" };
+const NONE: Controls = { moveX: 0, moveY: 0, steer: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: "keyboard" };
 
 let world: PhysicsWorld, player: Player, drive: Drive, follow: FollowCamera, camera: THREE.PerspectiveCamera, traffic: Traffic, cabs: TrafficCabs;
 /** a car whose detailed model isn't in yet, till a test says it is */

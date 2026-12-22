@@ -137,6 +137,12 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 /* ---- a touch screen: on-screen controls, and room for the game ---------------------------------- */
 .touch { position: absolute; inset: 0; z-index: 4; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .touch[hidden], .t-top[hidden] { display: none; }
+/* the page never zooms or slides under a thumb: neither pinched nor tapped twice (a list still scrolls) */
+html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch-ui .pn-body, .touch-ui .mapside { touch-action: pan-y; overscroll-behavior: contain; }
+/* (an iPhone zooms in on a field with smaller print than this, and stays there) */
+.touch-ui select, .touch-ui input, .touch-ui textarea { font-size: 16px; -webkit-user-select: auto; user-select: auto; }
+
 /* every on-screen control is the same see-through grey, so the game shows through it */
 .touch-ui { --ui-bg: rgb(120 124 130 / 0.3); --ui-bg-held: rgb(175 179 185 / 0.45); --ui-line: rgb(230 233 237 / 0.3); --ui-ink: rgb(255 255 255 / 0.82); --ui-shadow: 0 3px 12px rgb(0 0 0 / 0.12); }
 .t-stick, .t-btn, .t-top-btn, .t-fps, .touch-ui .drive-gauge, .touch-ui .drive-prompt, .touch-ui .toast { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }

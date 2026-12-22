@@ -421,7 +421,7 @@ export class Drive {
     this.wish = {
       throttle: stopping ? 0 : throttle,
       brake: stopping ? 1 : brake,
-      steer: paused ? 0 : ctl.moveX,
+      steer: paused ? 0 : ctl.steer,
       handbrake: !paused && (input.keyHeld("Space") || input.padHeld("A")),
     };
     // (getting in or out: foot off, handbrake on, wheel straight)

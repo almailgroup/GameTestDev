@@ -1,4 +1,5 @@
 import type { Input } from "../../engine/core/Input";
+import { noPageZoom } from "./noZoom";
 
 /**
  * On-screen controls for a touch screen. Put a thumb down anywhere on the left of the screen and a
@@ -253,6 +254,7 @@ export class TouchControls {
     this.el.addEventListener("pointermove", e => this.move(e));
     for (const ev of ["pointerup", "pointercancel"] as const) this.el.addEventListener(ev, e => this.up(e));
     this.el.addEventListener("contextmenu", e => e.preventDefault());
+    noPageZoom(this.el);
     // (a page that goes to the background mid-press never sees the thumb come up)
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.release(); });
     this.update(this.state);
@@ -303,7 +305,7 @@ export class TouchControls {
       const held = !!this.wheelTouch;
       [this.wheelAngle, this.wheelSpin] = springStep(this.wheelAngle, this.wheelSpin, held ? this.wheelTarget : 0, held ? WHEEL_FOLLOW : WHEEL_RETURN, dt);
       this.wheelFace.style.transform = `rotate(${this.wheelAngle}rad) translateZ(0)`;
-      this.input.touchMove(wheelSteer(this.wheelAngle), 0);
+      this.input.touchSteer(wheelSteer(this.wheelAngle));
       this.wheelFrame = held || this.wheelAngle !== 0 || this.wheelSpin !== 0 ? requestAnimationFrame(tick) : 0;
     };
     this.wheelFrame = requestAnimationFrame(tick);

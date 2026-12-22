@@ -16,6 +16,8 @@ export interface Controls {
   /** -1 … 1: right (+) / left, forward (+) / back */
   moveX: number;
   moveY: number;
+  /** -1 … 1: how far a vehicle's wheel is turned, right (+) / left. Its own reading: a pedal held never weakens it */
+  steer: number;
   /** run (held) */
   sprint: boolean;
   /** sprint flat out: Shift tapped twice and held, or the left stick clicked while RT is held */
@@ -103,6 +105,8 @@ export class Input {
   /** the on-screen stick (-1 … 1, + right and forward), and keys the on-screen buttons hold */
   private touchStick = { x: 0, y: 0 };
   private touchKeys = new Set<string>();
+  /** the on-screen steering wheel */
+  private touchWheel = 0;
   /** the controller in use (its index), and its buttons now and last frame */
   private padIndex = -1;
   private held: number[] = [];
@@ -253,6 +257,14 @@ export class Input {
     this.touchStick.y = y;
     if (x || y) this.device = "touch";
   }
+  /**
+   * The on-screen steering wheel, -1 … 1 (+ right). Not the stick: the pedals stand for W and S, and
+   * a stick gives way to keys held, so with a thumb on the gas the wheel did nothing.
+   */
+  touchSteer(x: number): void {
+    this.touchWheel = x;
+    if (x) this.device = "touch";
+  }
   /** a drag on the view: pixels across and down */
   touchLook(dx: number, dy: number): void {
     this.lookX += dx * TOUCH_SENS;
@@ -279,7 +291,7 @@ export class Input {
   touchRelease(): void {
     for (const c of this.touchKeys) this.keys.delete(c);
     this.touchKeys.clear();
-    this.touchStick.x = this.touchStick.y = 0;
+    this.touchStick.x = this.touchStick.y = this.touchWheel = 0;
   }
 
   get mouseLook(): boolean {
@@ -437,11 +449,14 @@ export class Input {
       aim = Math.max(aim, (this.padValue("LT") - 0.1) / 0.9);
     }
 
+    // steering: the on-screen wheel, or the keys or the left stick, whichever is turned further
+    const steer = Math.abs(this.touchWheel) > Math.abs(mx) ? this.touchWheel : mx;
+
     const out: Controls = this.gameplay && this.phoneMode
-      ? { moveX: mx, moveY: my, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }
+      ? { moveX: mx, moveY: my, steer, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }
       : this.gameplay
-      ? { moveX: mx, moveY: my, sprint, dash: dash && sprint, punch, jump, crouch, lookX, lookY, zoom: this.zoom, aim, device: this.device }
-      : { moveX: 0, moveY: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
+      ? { moveX: mx, moveY: my, steer, sprint, dash: dash && sprint, punch, jump, crouch, lookX, lookY, zoom: this.zoom, aim, device: this.device }
+      : { moveX: 0, moveY: 0, steer: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
     this.lookX = this.lookY = this.zoom = 0;
     return out;
   }
