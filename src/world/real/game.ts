@@ -155,7 +155,7 @@ export async function startReal(s: Shared): Promise<void> {
   let note = "";
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
   const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
-  // (the gate and shop lamps of the buildings drawn in full, lit at night: they come and go with their tiles)
+  // (the buildings' gate and shop lamps too, lit at night from as far off as their tiles are drawn: they come and go with them)
   const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";

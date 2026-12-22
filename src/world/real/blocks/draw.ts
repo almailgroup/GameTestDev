@@ -31,7 +31,7 @@ import { Layer } from "./textures";
 export interface BlockSpots {
   trees: { kind: TreeKind; x: number; y: number; z: number; h: number; yaw: number; seed: number }[];
   props: { kind: PropKind; x: number; y: number; z: number; yaw: number; w: number; h: number; d: number; seed: number }[];
-  /** lamps: gate pillars, shop fronts (x, y, z of the light) */
+  /** lamps: gate pillars, shop fronts, minarets (x, y, z of the light): the same ones at every level of detail */
   lamps: [number, number, number][];
   flags: { x: number; y: number; z: number; len: number }[];
   sounds: { kind: SoundKind; x: number; y: number; z: number }[];
@@ -326,13 +326,21 @@ const WALL_STEP = 8;
 
 interface WallLook { h: number; col: string; layer: Layer; trim: string; gate: string | null; pillars: boolean }
 
-/** a lot's walls (following the ground), its gates on the gate edge; edges that run along the building are left out */
-function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?: Plan } | Plan, look: WallLook): void {
+/**
+ * A lot's walls (following the ground), its gates on the gate edge; edges that run along the building are left out.
+ * The lamps on the gates' pillars and over a diwaniya's way in are lit however plainly the tile's drawn, the same
+ * ones in the same places: `draw` false (a tile further off, its walls not drawn) leaves the lamps alone.
+ */
+function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?: Plan } | Plan, look: WallLook, draw = true): void {
   const lot = p.lot!, ring = p.ring, plan = "look" in p ? p : null, G = plan && look.gate ? gatesOf(plan) : null;
   const g = c.g, n = lot.length, wp = paint(look.col, { layer: look.layer }), tp = paint(look.trim, { layer: Layer.Render }), ox = c.ox, oz = c.oz;
   const leaves: { a: [number, number, number]; b: [number, number, number]; hh: number }[] = [];
+  // (not drawn: only the edges that have lamps are gone through)
+  const guests = c.guests.some(d => d.lot === lot);
+  if (!draw && !guests && !(G && look.pillars)) return;
   const gy = lot.map(([x, z]) => c.env.ground(x + ox, z + oz));
   for (let k = 0; k < n; k++) {
+    if (!draw && !guests && k !== G!.edge) continue;
     const a = lot[k]!, bb = lot[(k + 1) % n]!, ya = gy[k]!, yb = gy[(k + 1) % n]!;
     const L = hyp(bb[0] - a[0], bb[1] - a[1]);
     if (L < 0.5) continue;
@@ -340,46 +348,51 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
     const beside: boolean[] = [], bn = Math.max(1, Math.round(L / 1.2));
     for (let q = 0; q < bn; q++) { const t = (q + 0.5) / bn; beside.push(ring.length > 0 && distToRing(a[0] + (bb[0] - a[0]) * t, a[1] + (bb[1] - a[1]) * t, ring) < 0.55); }
     if (beside.every(v => v)) continue;
-    // the pieces of the edge: (from, to, kind) with 0 wall, 1 the car gate, 2 the door
-    let parts: [number, number, number][] = [[0, 1, 0]];
-    if (G && k === G.edge) {
-      // (the vehicles' gate, the people's; further off the people's is wall)
-      const cuts = [...(G.car ? [[G.car[0], G.car[1], 1]] : []), ...(G.door && c.lod === 0 ? [[G.door[0], G.door[1], 2]] : [])].sort((u, v) => u[0]! - v[0]!) as [number, number, number][];
-      parts = [];
-      let t = 0;
-      for (const q of cuts) { if (q[0] > t + 1e-4) parts.push([t, q[0], 0]); parts.push(q); t = q[1]; }
-      if (t < 1 - 1e-4) parts.push([t, 1, 0]);
-    } else if (!G && k === (p.gate >= 0 ? p.gate : longest(lot)) && (!look.gate || (p.gate < 0 && plan?.kind === "mosque")) && L > 7) {
-      // (no gate: a gap to walk and drive in by)
-      const gw = Math.min(6, L * 0.4) / L;
-      parts = [[0, 0.5 - gw / 2, 0], [0.5 + gw / 2, 1, 0]];
-    }
-    // a diwaniya's way in from the street: a gap in the wall before its door, under a lintel, always open
-    for (const d of c.guests) {
-      if (d.lot !== lot) continue;
-      const ex = bb[0] - a[0], ez = bb[1] - a[1], den = d.nx * ez - d.nz * ex;
-      if (Math.abs(den) < L * 0.5) continue;
-      const out = ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / den, w = GUEST / 2 / L, by = 0.45 / L;
-      if (out < -0.4 || out > 9 || t < w || t > 1 - w || parts.some(q => q[2] !== 0 && q[0] < t && q[1] > t)) continue;
-      // (clear of a gate's pillar beside it)
-      let t0 = t - w, t1 = t + w;
-      for (const q of parts) if (q[2] !== 0) { if (q[1] <= t) t0 = Math.max(t0, q[1] + by); else t1 = Math.min(t1, q[0] - by); }
-      if (t - t0 < 0.6 / L || t1 - t < 0.6 / L) continue;
-      parts = parts.flatMap(q => (q[2] !== 0 || q[0] >= t1 || q[1] <= t0 ? [q] : ([[q[0], t0, 0], [t0, t1, 3], [t1, q[1], 0]] as [number, number, number][]).filter(e => e[1] - e[0] > 1e-4)));
-    }
-    if (beside.some(v => v)) {
-      const cut: [number, number, number][] = [];
-      for (const [t0, t1, kind] of parts) {
-        if (kind !== 0) { if (!beside[Math.min(bn - 1, Math.floor((t0 + t1) / 2 * bn))]) cut.push([t0, t1, kind]); continue; }
-        let from = -1;
-        for (let q = Math.floor(t0 * bn); q <= Math.min(bn - 1, Math.floor(t1 * bn - 1e-9)); q++) {
-          const s0 = Math.max(t0, q / bn), s1 = Math.min(t1, (q + 1) / bn);
-          if (beside[q]) { if (from >= 0) cut.push([from, s0, 0]); from = -1; } else if (from < 0) from = s0;
-          if (q === Math.min(bn - 1, Math.floor(t1 * bn - 1e-9)) && from >= 0) cut.push([from, s1, 0]);
-        }
+    // the pieces of the edge: (from, to, kind) with 0 wall, 1 the car gate, 2 the door, 3 a diwaniya's way in
+    // (`full`: as it's drawn in full; the lamps are where those gates are, whatever's drawn)
+    const cut = (full: boolean): [number, number, number][] => {
+      let parts: [number, number, number][] = [[0, 1, 0]];
+      if (G && k === G.edge) {
+        // (the vehicles' gate, the people's; further off the people's is wall)
+        const cuts = [...(G.car ? [[G.car[0], G.car[1], 1]] : []), ...(G.door && full ? [[G.door[0], G.door[1], 2]] : [])].sort((u, v) => u[0]! - v[0]!) as [number, number, number][];
+        parts = [];
+        let t = 0;
+        for (const q of cuts) { if (q[0] > t + 1e-4) parts.push([t, q[0], 0]); parts.push(q); t = q[1]; }
+        if (t < 1 - 1e-4) parts.push([t, 1, 0]);
+      } else if (!G && k === (p.gate >= 0 ? p.gate : longest(lot)) && (!look.gate || (p.gate < 0 && plan?.kind === "mosque")) && L > 7) {
+        // (no gate: a gap to walk and drive in by)
+        const gw = Math.min(6, L * 0.4) / L;
+        parts = [[0, 0.5 - gw / 2, 0], [0.5 + gw / 2, 1, 0]];
       }
-      parts = cut;
-    }
+      // a diwaniya's way in from the street: a gap in the wall before its door, under a lintel, always open
+      for (const d of c.guests) {
+        if (d.lot !== lot) continue;
+        const ex = bb[0] - a[0], ez = bb[1] - a[1], den = d.nx * ez - d.nz * ex;
+        if (Math.abs(den) < L * 0.5) continue;
+        const out = ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / den, w = GUEST / 2 / L, by = 0.45 / L;
+        if (out < -0.4 || out > 9 || t < w || t > 1 - w || parts.some(q => q[2] !== 0 && q[0] < t && q[1] > t)) continue;
+        // (clear of a gate's pillar beside it)
+        let t0 = t - w, t1 = t + w;
+        for (const q of parts) if (q[2] !== 0) { if (q[1] <= t) t0 = Math.max(t0, q[1] + by); else t1 = Math.min(t1, q[0] - by); }
+        if (t - t0 < 0.6 / L || t1 - t < 0.6 / L) continue;
+        parts = parts.flatMap(q => (q[2] !== 0 || q[0] >= t1 || q[1] <= t0 ? [q] : ([[q[0], t0, 0], [t0, t1, 3], [t1, q[1], 0]] as [number, number, number][]).filter(e => e[1] - e[0] > 1e-4)));
+      }
+      if (beside.some(v => v)) {
+        const kept: [number, number, number][] = [];
+        for (const [t0, t1, kind] of parts) {
+          if (kind !== 0) { if (!beside[Math.min(bn - 1, Math.floor((t0 + t1) / 2 * bn))]) kept.push([t0, t1, kind]); continue; }
+          let from = -1;
+          for (let q = Math.floor(t0 * bn); q <= Math.min(bn - 1, Math.floor(t1 * bn - 1e-9)); q++) {
+            const s0 = Math.max(t0, q / bn), s1 = Math.min(t1, (q + 1) / bn);
+            if (beside[q]) { if (from >= 0) kept.push([from, s0, 0]); from = -1; } else if (from < 0) from = s0;
+            if (q === Math.min(bn - 1, Math.floor(t1 * bn - 1e-9)) && from >= 0) kept.push([from, s1, 0]);
+          }
+        }
+        parts = kept;
+      }
+      return parts;
+    };
+    const lit = cut(true), parts = !draw ? [] : c.lod === 0 ? lit : cut(false);
     // (the ground along the edge every few metres, so a long wall follows a bump or a dip)
     // (only where it's off the straight line between the corners by more than the wall's footing hides)
     let m = Math.max(1, Math.ceil(L / WALL_STEP)), ys: number[] = [ya];
@@ -388,6 +401,14 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
     if (ys.every((y, q) => Math.abs(y - (ya + (yb - ya) * q / m)) < 0.12)) { m = 1; ys = [ya, yb]; }
     const yAt = (t: number): number => { const f = Math.min(m - 1e-9, Math.max(0, t * m)), q = Math.floor(f); return ys[q]! + (ys[q + 1]! - ys[q]!) * (f - q); };
     const at = (t: number): [number, number, number] => [a[0] + (bb[0] - a[0]) * t, yAt(t), a[1] + (bb[1] - a[1]) * t];
+    // the lamps: one on each of a gate's pillars, one under the lintel of a diwaniya's way in
+    for (const [t0, t1, kind] of lit) {
+      if (kind === 0 || (kind !== 3 && !look.pillars)) continue;
+      const p0 = at(t0), p1 = at(t1);
+      if (kind === 3) c.spots.lamps.push([(p0[0] + p1[0]) / 2 + ox, Math.max(p0[1], p1[1]) + 2.6, (p0[2] + p1[2]) / 2 + oz]);
+      else for (const q of [p0, p1]) c.spots.lamps.push([q[0] + ox, q[1] + look.h + 0.6, q[2] + oz]);
+    }
+    if (!draw) continue;
     // (a wall piece cut where the ground's looked at: the breaks inside it)
     const pieces: [number, number, number][] = [];
     for (const [t0, t1, kind] of parts) {
@@ -420,7 +441,6 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
         for (const q of [p0, p1]) { g.box(q[0], q[1] - 0.3, q[2], 0.34, y - q[1] + 0.3, 0.34, yaw, tp); c.box(q[0], q[1] - 0.3, q[2], 0.17, 0.17, y, yaw); }
         g.box(X, y, Z, hyp(p1[0] - p0[0], p1[2] - p0[2]) + 0.6, 0.3, 0.6, yaw, tp, true);
         if (!c.env.mobile) g.box(X, y - 0.1, Z, 0.24, 0.1, 0.24, yaw, paint(LAMP, { glow: 0.5 }), true);
-        c.spots.lamps.push([X + ox, y - 0.15, Z + oz]);
         c.ways.push(X, Z, GUEST / 2, 1.2, yaw);
       } else {
         // a gate: its leaves set back a little, pillars each side with a lamp on top
@@ -439,12 +459,12 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
             const yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]);
             g.box(p[0], p[1] - 0.3, p[2], 0.55, look.h + 0.75, 0.55, yaw, tp);
             if (kind === 2 || !c.env.mobile) g.box(p[0], p[1] + look.h + 0.45, p[2], 0.26, 0.28, 0.26, yaw, paint(LAMP, { glow: 0.5 }), !c.env.mobile);
-            c.spots.lamps.push([p[0] + ox, p[1] + look.h + 0.6, p[2] + oz]);
           }
         }
       }
     }
   }
+  if (!draw) return;
   // the gates' leaves, all together (they're hidden when the building's opened: real ones stand there then)
   const first = g.ni, gp = look.gate ? paint(look.gate, { layer: Layer.Gate, gloss: 0.25 }) : wp;
   for (const l of leaves) g.gate(l.a[0], l.a[2], l.b[0], l.b[2], l.a[1] + 0.03, l.b[1] + 0.03, l.a[1] + l.hh, l.b[1] + l.hh, hyp(l.b[0] - l.a[0], l.b[2] - l.a[2]) > GATE_PAIR, gp);
@@ -761,6 +781,8 @@ function onRoof(p: Plan, n: number, r: () => number, ring = p.ring, clear: P2[][
 }
 
 function villa(c: Ctx, p: Plan): void {
+  // (further off its lot's walls aren't drawn; the lamps on its gates are lit all the same)
+  if (c.lod !== 0 && p.lot) lotWalls(c, p, villaWalls(p), false);
   if (c.lod === 2) return;
   const r = rng(p.b.seed * 2654435761 + 7), P = p.look, g = c.g, trim = paint(P.trim, { layer: Layer.Render });
   body(c, p);
@@ -786,10 +808,14 @@ function carFits(c: Ctx, q: P2, v: P2, ring: P2[], lot: P2[]): boolean {
   return true;
 }
 
+/** a villa's lot walls: how high is its own, known however plainly the villa's drawn (the lamps on its gates stand that high) */
+const villaWalls = (p: Plan): WallLook => ({ h: 2.6 + rng(Math.imul(p.b.seed, 374761393) + 5)() * 0.6, col: p.look.wall, layer: p.look.wallLayer, trim: p.look.trim, gate: p.look.gate, pillars: true });
+
 function villaLot(c: Ctx, p: Plan, r: () => number): void {
   const lot = p.lot!, ring = p.ring, b = p.b, base = p.f0 - 0.12;
-  const H = 2.6 + r() * 0.6;
-  lotWalls(c, p, { h: H, col: p.look.wall, layer: p.look.wallLayer, trim: p.look.trim, gate: p.look.gate, pillars: true });
+  // (one number drawn and left: the walls' height was it once, and what's drawn after keeps its own)
+  r();
+  lotWalls(c, p, villaWalls(p));
   if (c.lod !== 0 || p.gate < 0) return;
   const f = frontFrame(lot, p.gate), G = gatesOf(p);
   // how deep the front yard is (the house's nearest point to the front)
@@ -853,22 +879,26 @@ function streetSide(c: Ctx, b: RealBuilding, ring: P2[], lot: P2[] | null): P2 |
   return c.roadDir(cx + c.ox, cz + c.oz);
 }
 
-/** a building's shops from outside: a sign over each, lit at night, a step along the front; and its own name over the way up */
-function shopFronts(c: Ctx, p: Plan): void {
+/**
+ * A building's shops from outside: a sign over each, lit at night, a step along the front; and its own name over the way up.
+ * `draw` false (the building's too far off to be drawn, or only its plain shape is): just the signs' light, the same as near.
+ */
+function shopFronts(c: Ctx, p: Plan, draw = true): void {
   const g = c.g, dark = paint("#3a3d42"), done = new Set<number>();
   const y0 = p.f0 + 3.02, y1 = Math.min(p.f0 + (p.levels > 1 ? p.gh : p.top + p.para - p.f0) - 0.08, y0 + 1.02);
   const one = (edge: number, bay: number, cell: number, glow: number): void => {
     const w = onWall(p.ring, edge), wb = p.low[edge]!, whole = p.kind === "baqala" || p.kind === "coop";
     const b = whole ? { c: wb.L / 2, w: Math.min(wb.L - 0.4, p.kind === "coop" ? 16 : 8) } : bayAt(wb.L, wb.n, wb.spec, bay), hw = Math.min(b.w - 0.16, (y1 - y0) * 6.2) / 2, o = 0.16;
-    const A = w.at(b.c - hw, o + 0.012), B = w.at(b.c + hw, o + 0.012);
+    const A = w.at(b.c - hw, o + 0.012), B = w.at(b.c + hw, o + 0.012), l = w.at(b.c, 1);
+    c.spots.lamps.push([l[0] + c.ox, y0, l[1] + c.oz]);
+    if (!draw) return;
     if (c.lod === 0) wallBox(g, w, b.c - hw, b.c + hw, 0, o, y0, y1, dark);
     g.signFace(A[0], A[1], B[0], B[1], y0 + 0.03, y1 - 0.03, cell, glow);
-    if (c.lod === 0) { const l = w.at(b.c, 1); c.spots.lamps.push([l[0] + c.ox, y0, l[1] + c.oz]); }
   };
   for (const s of p.shops) { one(s.edge, s.bay, s.sign, 0.42); done.add(s.edge); }
   const fd = p.low[p.front]!.door;
   if (done.size && fd !== NO_DOOR && p.kind !== "baqala" && p.kind !== "coop") one(p.front, fd, NAME_CELL + p.seed % NAMES.length, 0.2);
-  if (c.lod !== 0) return;
+  if (c.lod !== 0 || !draw) return;
   // the step along the front, down to the pavement
   for (const k of done) {
     const w = onWall(p.ring, k);
@@ -913,6 +943,8 @@ export function liftRoom(p: Plan): { x: number; z: number; w: number; d: number;
 
 function flats(c: Ctx, p: Plan): void {
   const r = rng(p.b.seed * 2246822519 + 3), g = c.g, lod = c.lod, h = p.top - p.f0;
+  // (the skyline has no shops drawn, but their signs' light is on the street)
+  if (lod === 2 && p.shops.length) shopFronts(c, p, false);
   if (lod === 2 && h < 15) return;
   body(c, p);
   if (lod === 2) return;
@@ -953,6 +985,10 @@ function flats(c: Ctx, p: Plan): void {
 function block(c: Ctx, p: Plan): void {
   const r = rng(p.b.seed * 3266489917 + 11), g = c.g, lod = c.lod, b = p.b, h = p.top - p.f0, kind = p.kind;
   const low = kind === "coop" || kind === "baqala" || kind === "warehouse" || kind === "workshop" || kind === "hangar" || kind === "shed";
+  const walls = (): WallLook | null => !p.lot || !(b.flags & 32 || kind === "coop") ? null
+    : kind === "coop" ? { h: 0.9, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: null, pillars: false } : { h: low ? 2.4 : 2.2, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: p.look.gate, pillars: false };
+  // (the skyline has neither its shops nor its walls, but their lamps are lit)
+  if (lod === 2) { if (p.shops.length) shopFronts(c, p, false); const w = walls(); if (w) lotWalls(c, p, w, false); }
   if (lod === 2 && (h < 15 || low)) return;
   body(c, p);
   if (lod === 2) return;
@@ -971,7 +1007,8 @@ function block(c: Ctx, p: Plan): void {
       g.signFace(A[0], A[1], B[0], B[1], y + 0.03, y + 0.85, TRADE_CELL + (from + i * by) % TRADES.length, 0.35);
     }
   }
-  if (p.lot && (b.flags & 32 || p.kind === "coop")) lotWalls(c, p, kind === "coop" ? { h: 0.9, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: null, pillars: false } : { h: low ? 2.4 : 2.2, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: p.look.gate, pillars: false });
+  const w = walls();
+  if (w) lotWalls(c, p, w);
   if (lod !== 0) return;
   if (!c.env.mobile) coping(g, p.ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }));
   if (p.look.cornice) band(g, p.ring, p.top + p.para - 0.3, p.top + p.para, p.look.cornice, paint(p.look.trim, { layer: Layer.Render }));
@@ -998,8 +1035,13 @@ function mosque(c: Ctx, p: Plan): void {
   const r = rng(b.seed * 2654435761 + 1), M = MOSQUES.find(m => m.dome === p.look.accent) ?? MOSQUES[0], g = c.g, lod = c.lod;
   const base = p.foot, top = p.top, stone = finish(p.look.high, p.seed);
   const mp = minaretOf(p), mh = mp?.h ?? 0, mx = mp?.x ?? 0, mz = mp?.z ?? 0;
+  const walls: WallLook = { h: 1.4, col: M.body, layer: Layer.Render, trim: M.trim, gate: "#2f3a33", pillars: true };
+  // the minaret's lamp, at its gallery (measured from the ground, not from the foundations' foot: that's deeper the plainer the tile's drawn)
+  if (mp) c.spots.lamps.push([mx + c.ox, base + (c.env.sink ?? 0.15) + mh * 0.75, mz + c.oz]);
   if (lod === 2) {
+    // (the skyline: its minaret alone, and the lamps on its gates lit as they are near)
     if (mp) g.cyl(mx, base, mz, 1.1, 0.9, mh, 5, stone);
+    if (lot) lotWalls(c, p, walls, false);
     return;
   }
   body(c, p);
@@ -1021,9 +1063,8 @@ function mosque(c: Ctx, p: Plan): void {
     g.cyl(mx, base + mh * 0.94 + 0.7, mz, 1.05, 0, 3.2, 8, paint(M.dome, { gloss: 0.4 }), false);
     // (solid from the ground, as the hall is; the opened hall's is only what's over its roof)
     if (c.lod === 0) { c.owner = p.enter ? c.at + 1 : 0; c.box(mx, base, mz, 1.3, 1.3, base + mh, 0); c.owner = 0; }
-    c.spots.lamps.push([mx + c.ox, base + mh * 0.75, mz + c.oz]);
   }
-  if (lot && lod <= 1) lotWalls(c, p, { h: 1.4, col: M.body, layer: Layer.Render, trim: M.trim, gate: "#2f3a33", pillars: lod === 0 });
+  if (lot) lotWalls(c, p, walls);
   if (lot && lod === 0) lotCars(c, ring, lot, c.env.mobile ? 6 : 12, 0.5, b.seed + 91);
   if (lod === 0) entrances(c, p);
   if (lod === 0 && c.env.trees !== false && lot) {
@@ -1108,14 +1149,15 @@ function greenhouse(c: Ctx, ring: P2[]): void {
 
 function park(c: Ctx, b: RealBuilding, lot: P2[]): void {
   const r = rng(b.seed + 21), g = c.g, lod = c.lod;
-  if (lod === 2) return;
+  const walls: WallLook = { h: 0.9, col: "#e9e3d3", layer: Layer.Render, trim: "#3f8a63", gate: null, pillars: false };
+  if (lod === 2) { lotWalls(c, { lot, ring: [], gate: b.gate }, walls, false); return; }
   const gy = lot.map(([x, z]) => c.env.ground(x + c.ox, z + c.oz)), base = Math.max(...gy) + 0.06;
   const grass = inset(lot, 0.4);
   g.flat(grass, triangulate(grass), base, paint("#7d8f55"));
   // (on a slope, its kerb down to the ground all round: a raised bed, not a lawn hanging in the air)
   const lo = lowestUnder(c, grass);
   if (base - lo > 0.12) extrude(g, grass, lo - 0.3, base, paint("#cfc6b2"), null);
-  lotWalls(c, { lot, ring: [], gate: b.gate }, { h: 0.9, col: "#e9e3d3", layer: Layer.Render, trim: "#3f8a63", gate: null, pillars: false });
+  lotWalls(c, { lot, ring: [], gate: b.gate }, walls);
   if (lod === 0) {
     const rect = minRect(lot), yaw = rectYaw(rect);
     // a shade over a bench in the middle, palms round it
@@ -1130,13 +1172,14 @@ function park(c: Ctx, b: RealBuilding, lot: P2[]): void {
 
 function farm(c: Ctx, b: RealBuilding, p: Plan | null, lot0: P2[] | null, others: P2[][]): void {
   const r = rng(b.seed + 31), lod = c.lod, ring = p?.ring ?? [], lot = p?.lot ?? lot0;
-  if (lod === 2) return;
+  const walls: WallLook = { h: 2.2, col: "#cfc2a6", layer: Layer.Render, trim: "#bfb294", gate: "#3c4045", pillars: false };
+  if (lod === 2) { if (lot) lotWalls(c, p ?? { lot, ring, gate: b.gate }, walls, false); return; }
   if (p) {
     body(c, p);
     if (lod === 0) { coping(c.g, ring, p.top + p.para, paint(p.look.trim, { layer: Layer.Render }), 0.25); houseFront(c, p, r); for (const q of onRoof(p, 1, r)) c.put("tank", q[0], p.top, q[1], 0, 1.3); }
   }
   if (!lot) return;
-  lotWalls(c, p ?? { lot, ring, gate: b.gate }, { h: 2.2, col: "#cfc2a6", layer: Layer.Render, trim: "#bfb294", gate: "#3c4045", pillars: false });
+  lotWalls(c, p ?? { lot, ring, gate: b.gate }, walls);
   // the palms in rows
   if (lod === 0 && (b.flags & 64) && c.env.trees !== false) {
     const lr = minRect(lot), step = 8.5;
