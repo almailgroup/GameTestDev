@@ -145,15 +145,32 @@ if (!THREE.ShaderChunk.lights_fragment_begin.includes("lampMapAt")) {
 
 // ---- the same sums on the CPU (the tests check them against a point light's) ------------------------
 
-/** how strong a lamp `h` above its ground is: a street lamp's `power`; a low one, on a gate or a shop, a small lamp; a tall one's light still reaches the ground */
-export function lampPower(h: number): number {
-  const t = h / LAMP.height;
+/** the height of a small lamp that hangs on a wall, m */
+const WALL_LAMP = 4;
+/** the tallest post that isn't a mast's (a highway's lamp is 11.8 m up), m; from here to `HUNG` a lamp is less and less likely to be on one */
+const POST = 12.5, HUNG = 14.5;
+/** a mast's lamps aren't made for a higher one than this, m (the tallest stadium's are 54 m up) */
+const MAST = 60;
+
+/**
+ * The height a lamp's light is made for, `h` above what it stands on. Up to a highway lamp's, its own. Higher, a `mast`'s
+ * (a stadium's floodlights) is made for the ground far under it; any other isn't on a post at all: it hangs on a building
+ * (a minaret, a tower's terrace) or its height is over a seabed, and it's a small lamp, a glow on the wall by it.
+ */
+function madeFor(h: number, mast: boolean): number {
+  if (mast) return Math.min(h, MAST);
+  return h <= POST ? h : POST + (WALL_LAMP - POST) * Math.min(1, (h - POST) / (HUNG - POST));
+}
+
+/** how strong a lamp `h` above what it stands on is: a street lamp's `power`; a low one, on a gate or a shop, a small lamp; a `mast`'s tall one's light still reaches the ground */
+export function lampPower(h: number, mast = false): number {
+  const t = madeFor(h, mast) / LAMP.height;
   return LAMP.power * (t < 1 ? Math.max(0.05, Math.pow(t, 2.5)) : Math.pow(t, LAMP.decay));
 }
 
 /** how far it reaches along the ground, m */
-export function lampReach(h: number): number {
-  return LAMP.reach * Math.min(2.5, Math.max(0.5, h / LAMP.height));
+export function lampReach(h: number, mast = false): number {
+  return LAMP.reach * Math.min(2.5, Math.max(0.5, madeFor(h, mast) / LAMP.height));
 }
 
 /** what a lamp writes into the map `r` off along the ground (its strength there, for a surface 8 m under it) */

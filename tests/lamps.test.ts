@@ -89,14 +89,14 @@ describe("the street lamps' light", () => {
 /** three.js's own point light: its strength `d` off (a street lamp's: 150 cd, 1/d^1.7) */
 const pointLight = (power: number, d: number) => power / Math.pow(d, LAMP.decay);
 
-/** lamps: [x, z, height above the ground, the ground's] */
-type Lamps = [number, number, number, number][];
+/** lamps: [x, z, height above the ground, the ground's, on a mast?] */
+type Lamps = [number, number, number, number, boolean?][];
 
 /** what the map holds `at` (x, z), of some lamps */
 function texel(lamps: Lamps, x: number, z: number): LampTexel {
   const s = [0, 0, 0, 0, 0] as [number, number, number, number, number];
-  for (const [lx, lz, h, g] of lamps) {
-    const r = Math.hypot(lx - x, lz - z), e = lampWrites(lampPower(h), lampReach(h), r);
+  for (const [lx, lz, h, g, mast] of lamps) {
+    const r = Math.hypot(lx - x, lz - z), e = lampWrites(lampPower(h, mast), lampReach(h, mast), r);
     s[0] += (lx - x) * e; s[1] += (lz - z) * e; s[2] += e; s[3] += (g + h) * e; s[4] += lampWritesLow(e, r);
   }
   return s;
@@ -105,9 +105,9 @@ function texel(lamps: Lamps, x: number, z: number): LampTexel {
 /** what real lights where the lamps are put on a face at (x, y, z) whose normal is `n`, one by one (as far as each reaches) */
 function real(lamps: Lamps, x: number, y: number, z: number, n: readonly [number, number, number]): number {
   let sum = 0;
-  for (const [lx, lz, h, g] of lamps) {
-    const dx = lx - x, dy = g + h - y, dz = lz - z, d = Math.hypot(dx, dy, dz), q = (Math.hypot(dx, dz) / lampReach(h)) ** 2;
-    if (q < 1) sum += pointLight(lampPower(h), d) * (1 - q * q) ** 2 * Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / d);
+  for (const [lx, lz, h, g, mast] of lamps) {
+    const dx = lx - x, dy = g + h - y, dz = lz - z, d = Math.hypot(dx, dy, dz), q = (Math.hypot(dx, dz) / lampReach(h, mast)) ** 2;
+    if (q < 1) sum += pointLight(lampPower(h, mast), d) * (1 - q * q) ** 2 * Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / d);
   }
   return sum;
 }
@@ -131,14 +131,52 @@ describe("the map of the lamps' light", () => {
   });
 
   it("gives a small lamp on a gate a small light, and a tall floodlight one that reaches the ground", () => {
-    const under = (h: number) => lampLightAt(texel([[0, 0, h, 0]], 0, 0), 0).e;
+    const under = (h: number, mast = false) => lampLightAt(texel([[0, 0, h, 0, mast]], 0, 0), 0).e;
     expect(under(3) / pointLight(150 * (3 / 7.9) ** 2.5, 3)).toBeCloseTo(1, 1);
     // (a gate lamp 2.2 m up, the wall a metre beside it: villa walls are near white, and at 0.57 of what the road gets under a street lamp they glared)
     const wall = lampLightAt(texel([[0, 0, 2.2, 0]], 1, 0), 1.6).e / under(7.9);
     expect(wall).toBeLessThan(0.4);
     expect(wall).toBeGreaterThan(0.15);
-    expect(under(30) / under(7.9)).toBeCloseTo(1, 1);
-    expect(lampReach(30)).toBeGreaterThan(80);
+    expect(under(30, true) / under(7.9)).toBeCloseTo(1, 1);
+    expect(lampReach(30, true)).toBeGreaterThan(80);
+    // (the tallest stadium's masts, 54 m up; and a highway's lamp on its 11.8 m post, no mast)
+    expect(under(54, true) / under(7.9)).toBeGreaterThan(0.85);
+    expect(under(11.8) / under(7.9)).toBeCloseTo(1, 1);
+  });
+
+  it("takes a lamp far up a building for a small one: a minaret's is no floodlight", () => {
+    const street = lampLightAt(texel([[0, 0, 7.9, 0]], 0, 0), 0).e;
+    // (a minaret's lamp is 15 to 20 m over the ground, a tower's higher; as a street lamp that high it had 446 to 728 of power)
+    for (const h of [15, 17.5, 20, 40, 120]) {
+      expect(lampPower(h), `${h} m up`).toBeLessThan(30);
+      expect(lampReach(h), `${h} m up`).toBeLessThan(20);
+      // the wall beside it, at its height: no brighter than the road under a street lamp
+      for (const r of [1.2, 2, 4]) expect(lampLightAt(texel([[0, 0, h, 0]], r, 0), h).e / street, `${h} m up, the wall ${r} m off`).toBeLessThan(1.1);
+    }
+    // none stronger than a highway's lamp, whatever height it's told; and no jump in strength from one height to the next
+    for (let h = 1.5; h < 150; h += 0.05) {
+      expect(lampPower(h), `${h.toFixed(2)} m up`).toBeLessThan(330);
+      expect(Math.abs(lampPower(h + 0.05) - lampPower(h)), `${h.toFixed(2)} m up`).toBeLessThan(12);
+    }
+  });
+
+  it("takes each lamp's height over what it's told it stands on, and a mast's as a mast's", () => {
+    const lamps = new NightLights(new THREE.Scene(), { range: 3800, map: null }), asked: number[][] = [];
+    // (a deck 12 m up at x under 50, the seabed at -3 elsewhere)
+    const ground = (x: number, z: number, y: number) => { asked.push([x, z, y]); return x < 50 ? 12 : -3; };
+    lamps.add([[10, 15, 0], [90, 5, 0]], ground);
+    lamps.addGroup("masts", [200, 37, 0], () => 7, true);
+    lamps.addGroup("tower", [300, 37, 0], () => 7);
+    expect(asked).toEqual([[10, 0, 15], [90, 0, 5]]);
+    const of = (i: number) => Array.from(lamps.data.subarray(i * 5, i * 5 + 5));
+    // on the deck, 3 m over it: a small lamp; over the water, 8 m: a street lamp's
+    expect(of(0)[4]).toBeCloseTo(lampPower(3), 3);
+    expect(of(0)[3]).toBeCloseTo(lampReach(3), 3);
+    expect(of(1)[4]).toBeCloseTo(lampPower(8), 3);
+    expect(of(2)[4]).toBeCloseTo(lampPower(30, true), 1);
+    expect(of(2)[4]).toBeGreaterThan(1000);
+    expect(of(3)[4]).toBeLessThan(30);
+    lamps.dispose();
   });
 
   it("keeps a street evenly lit from lamp to lamp, dark behind the houses, and little of it above the lamps", () => {
