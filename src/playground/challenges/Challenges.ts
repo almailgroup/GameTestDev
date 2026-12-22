@@ -82,7 +82,7 @@ export class Challenges {
     ag.rotateX(Math.PI / 2);
     this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: "#3fe0ff", transparent: true, opacity: 0.92, depthTest: false, fog: false }));
     this.arrow.renderOrder = 999;
-    this.arrow.scale.setScalar(0.75);
+    this.arrow.scale.setScalar(0.42);
     this.arrow.visible = false;
     this.root.add(this.arrow);
 
@@ -172,12 +172,18 @@ export class Challenges {
 
   // ---- the start beacons ------------------------------------------------------------------------
 
+  /** in a vehicle that's been out of every start ring since it was got into */
+  private droveIn = false;
+
   private startBeacons(dt: number, v: ReturnType<ChallengeHooks["vehicle"]>, you: { x: number; y: number; z: number }, paused: boolean): void {
     this.hud.hidden = true;
     this.count.hidden = true;
     const at = v ?? you;
+    // (only driving in counts: a car got into inside the ring, as by the start of the game, isn't asking for a race)
+    if (!v) this.droveIn = false;
     const c = this.courses.find(c => Math.hypot(c.start.x - at.x, c.start.z - at.z) < START_R && Math.abs(c.start.y - at.y) < 8) ?? null;
-    if (!c) { this.inStart = null; this.lastBeacon = null; return; }
+    if (!c) { this.inStart = null; this.lastBeacon = null; if (v) this.droveIn = true; return; }
+    if (v && !this.droveIn) return;
     if (!this.inStart || this.inStart.c !== c) this.inStart = { c, t: 0, told: false };
     const s = this.inStart;
     if (!s.told && this.lastBeacon !== c) {

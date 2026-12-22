@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { measureRefresh, nextPixelRatio, qualityFor, refreshFromFrames, ResolutionScaler, snapRefresh, touchFirst } from "../src/engine/core/device";
-import { angleStep, modeOf, springStep, WHEEL_FOLLOW, WHEEL_RETURN, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
+import { angleStep, keepsLook, modeOf, springStep, WHEEL_FOLLOW, WHEEL_RETURN, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
 
 describe("touch-first devices", () => {
   const mm = (coarse: boolean, fine: boolean) => (q: string) => (q === "(pointer: coarse)" ? coarse : q === "(any-pointer: fine)" ? fine : false);
@@ -141,7 +141,15 @@ describe("which buttons show", () => {
     expect(modeOf({ ...base, hover: true })).toBe("hover");
     expect(modeOf({ ...base, map: true, hover: true })).toBe("map");
   });
-});
+
+
+  it("a thumb looking round goes on looking round getting into a car and out, not onto the map or the phone", () => {
+    expect(keepsLook("walk", "drive")).toBe(true);
+    expect(keepsLook("drive", "walk")).toBe(true);
+    expect(keepsLook("walk", "phone")).toBe(false);
+    expect(keepsLook("map", "walk")).toBe(false);
+    expect(keepsLook(null, "walk")).toBe(false);
+  });});
 
 describe("the screen's refresh", () => {
   it("snaps a measured rate to the screen it most likely is", () => {

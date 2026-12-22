@@ -2,7 +2,8 @@ import type JoltNS from "jolt-physics/wasm-compat";
 import { LAYER_VEHICLE, LAYER_WHEEL, type Body, type PhysicsWorld, type Q4, type V3 } from "../physics/PhysicsWorld";
 import { gearbox, shiftGears, type DriverInput } from "./logic";
 import { type DriveSpec } from "./specs";
-import { compressionFor, corner, damperForce, damperSlope0, TYRE_DAMPING, type Axle, type CornerState } from "./suspension";
+import { compressionFor, corner, damperForce, damperSlope0, tyreSquash, TYRE_DAMPING, type Axle, type CornerState } from "./suspension";
+import { limits, loadShare, onGround, TYRES, type Ground, type Limits, type Tyre } from "./tyres";
 
 /**
  * A vehicle being driven, in the physics world: Jolt's own wheeled vehicle (a VehicleConstraint
@@ -12,13 +13,21 @@ import { compressionFor, corner, damperForce, damperSlope0, TYRE_DAMPING, type A
  * differentials driving them; the body itself bumps into walls, barriers, other vehicles, loose
  * things and people.
  *
- * - The engine has a torque curve, the automatic gearbox real ratios (changing up near the top of
- *   the revs, down low, and not hunting: it waits between changes); limited-slip differentials.
- * - Tyres: grip rises with slip to a peak and falls off gently past it (a progressive slide, not a
- *   snap), and what a tyre spends braking or spinning it hasn't left for cornering (a friction
- *   ellipse: a locked or spinning wheel slides sideways, as a handbrake turn needs).
- * - ABS keeps the brakes off the point of locking; traction control eases the throttle off a
- *   spinning wheel; air drag and rolling resistance slow it.
+ * - The engine has a torque curve and answers the pedal as quickly as its kind does (a turbo builds,
+ *   a motor's all there), through a torque converter that multiplies it off the line; the automatic
+ *   gearbox real ratios (changing up near the top of the revs, down low, and not hunting: it waits
+ *   between changes) and its own quickness; each differential open, limited-slip or locked, and the
+ *   engine's share between the axles the real one's.
+ * - Tyres (tyres.ts): by their kind, on what each wheel's standing on (`ground`), dry or wet: grip
+ *   rises with slip to a peak and falls off past it, and what a tyre spends braking or driving it
+ *   hasn't left for cornering (so power swings a rear-driven tail out, and a locked or spinning
+ *   wheel slides sideways, as a handbrake turn needs). Rolling, they don't slip: how much each one
+ *   really is sliding is there to ask (`contact`), for its marks, its smoke and its squeal.
+ * - ABS holds each wheel's brake at what its tyre can take; traction control eases the throttle off
+ *   a spinning wheel; stability control catches a tail that's stepped out further than the car's
+ *   makers let it. Air drag, the tyres' rolling and soft ground slow it.
+ * - Steering: the inside front wheel turned more than the outside one, the back ones too on a car
+ *   that steers them; a vague one answers late, and every one gives a little as it corners.
  * - The suspension (suspension.ts, docs/suspension.md) is worked out here every step, wheel by
  *   wheel, from real-world data: springs tuned to ride frequencies (progressive leaves on a
  *   pickup's back), the tyre's give in series, foam bump stops, digressive dampers stiffer in
@@ -33,6 +42,7 @@ export class Vehicle {
   private readonly J;
   private readonly constraint: JoltNS.VehicleConstraint;
   private readonly controller: JoltNS.WheeledVehicleController;
+  private readonly diffs: JoltNS.ArrayVehicleDifferentialSettings;
   private readonly tester: JoltNS.VehicleCollisionTester;
   private readonly listener: JoltNS.VehicleConstraintStepListener;
   private readonly tyres: JoltNS.WheeledVehicleControllerCallbacksJS;
@@ -45,10 +55,28 @@ export class Vehicle {
   /** the driven wheels' slip, smoothed */
   private spin = 0;
   private readonly box = gearbox();
-  /** a tyre's best grip on the game's ground (what ABS holds the brakes to) */
-  private readonly peakGrip: number;
-  /** a wheel's load at rest, N */
-  private readonly restLoad: number;
+  /** the clutch's hold, N·m for each rad/s the engine's ahead; the tyres' bite under power, × their grip (`kind.bite`) */
+  private clutch = 14;
+  private bite = 1;
+  private readonly kind: Tyre;
+  /** the engine's answer to the pedal so far (it builds: `spec.lag`) */
+  private push = 0;
+  /** the steering as the road wheels have it (rad: a vague one's lags), what cornering takes off it, and its wander's clock */
+  private steered = 0;
+  private yield = 0;
+  private clock = 0;
+  /** what each wheel's on (asked of `ground` in turn), and its tyre's grip there now: along, across, its rolling resistance */
+  private readonly tyreState: TyreState[] = [];
+  /** the steps taken (each wheel's limits are worked out once a step) */
+  private steps = 0;
+  private readonly lim: Limits = { long: 0, lat: 0, slip: 0 };
+  /**
+   * What's under a point (world x, z; `y` the height there): asked about each wheel a few times a
+   * second. None: tarmac everywhere.
+   */
+  ground: ((x: number, y: number, z: number) => Ground) | null = null;
+  /** 0 dry … 1 soaked */
+  wet = 0;
   /** the hanging point of each wheel's suspension above the model's ground, m */
   private readonly hang: number[] = [];
   /** each wheel's axle, the wheel across from it, and its suspension's state (see `suspension`) */
@@ -62,7 +90,8 @@ export class Vehicle {
   /** what it was last told (kept, to keep the body awake while anything's pressed) */
   private last: DriverInput = { forward: 0, right: 0, brake: 0, handBrake: 1 };
 
-  constructor(private readonly world: PhysicsWorld, readonly spec: DriveSpec, at: V3, yaw: number) {
+  /** `rot`: turned so (standing on a slope), rather than upright facing `yaw` */
+  constructor(private readonly world: PhysicsWorld, readonly spec: DriveSpec, at: V3, yaw: number, rot: Q4 | null = null) {
     const J = (this.J = world.J);
     const s = spec;
     this.at = new J.RVec3(0, 0, 0);
@@ -72,7 +101,7 @@ export class Vehicle {
     const box = new J.BoxShapeSettings(half, 0.05);
     const centre = new J.Vec3(0, (s.top + s.bottom) / 2, s.mid);
     const moved = new J.RotatedTranslatedShapeSettings(centre, J.Quat.prototype.sIdentity(), box);
-    const drop = new J.Vec3(0, s.massY - (s.top + s.bottom) / 2, 0);
+    const drop = new J.Vec3(0, s.massY - (s.top + s.bottom) / 2, s.massZ - s.mid);
     const low = new J.OffsetCenterOfMassShapeSettings(drop, moved);
     const made = low.Create();
     if (made.HasError()) throw new Error(`vehicle: ${made.GetError().c_str()}`);
@@ -82,7 +111,7 @@ export class Vehicle {
     this.body = world.addShape(shape, at, {
       motion: "dynamic", mass: s.mass, friction: 0.3, restitution: 0.08, layer: LAYER_VEHICLE, fast: true,
       // (air drag is its own force, in `input`: only a little damping, for steadiness)
-      damping: { linear: 0.005, angular: 0.12 }, rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
+      damping: { linear: 0.0005, angular: 0.12 }, rotation: rot ? { x: rot.x, y: rot.y, z: rot.z, w: rot.w } : { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
     });
     shape.Release();
 
@@ -110,18 +139,21 @@ export class Vehicle {
     // (changed here, not by Jolt: see `shiftGears`)
     t.mMode = J.ETransmissionMode_Manual;
     t.mClutchStrength = 14;
-    cs.mDifferentialLimitedSlipRatio = 1.4;
+    // (Jolt's clutch pushes by how far the engine's ahead of the gearbox: a big engine's wants more hold)
+    t.mClutchStrength = this.clutch = Math.max(14, s.torque / 45);
+    cs.mDifferentialLimitedSlipRatio = s.lsd.centre;
     vs.mController = cs;
     vs.mWheels.clear();
-    const curves = TYRES[s.tyre];
-    this.restLoad = (s.mass * 9.81) / s.wheels.length;
-    this.peakGrip = Math.sqrt(Math.max(...curves.long.map(p => p[1])) * s.grip * GROUND);
+    this.kind = TYRES[s.tyre];
+    // (each axle's wheels where its two are on average: a model's may be a centimetre or two out, and the car would pull)
+    const wide = { front: mean(s, true, w => Math.abs(w.x)), back: mean(s, false, w => Math.abs(w.x)) }, along = { front: mean(s, true, w => w.z), back: mean(s, false, w => w.z) };
     for (const w of s.wheels) {
+      const wx = Math.sign(w.x) * (w.front ? wide.front : wide.back), wz = w.front ? along.front : along.back;
       const ws = new J.WheelSettingsWV();
       const a = w.front ? s.suspension.front : s.suspension.rear;
       // hung so that, at rest on flat ground, the wheel's bottom is the model's y = 0
       const rest = a.max - compressionFor(a, a.corner * world.gravity);
-      ws.mPosition.Set(w.x, w.radius + rest, w.z);
+      ws.mPosition.Set(wx, w.radius + rest, wz);
       this.hang.push(w.radius + rest);
       this.axleOf.push(a);
       // (its partner across the axle: the same z, the other side)
@@ -139,30 +171,37 @@ export class Vehicle {
       // one point for all of them): at the height that gives its anti-dive and anti-squat; the
       // sideways ones are moved on to the roll centre's height by a torque (see `suspend`)
       ws.mEnableSuspensionForcePoint = true;
-      ws.mSuspensionForcePoint.Set(w.x, a.anti * s.massY, w.z);
-      ws.mMaxSteerAngle = w.front ? s.steer : 0;
+      ws.mSuspensionForcePoint.Set(wx, a.anti * s.massY, wz);
+      ws.mMaxSteerAngle = w.front ? s.steer : s.rearSteer;
       ws.mMaxBrakeTorque = brakeOf(s, w.front);
       ws.mMaxHandBrakeTorque = w.front ? 0 : s.handbrake;
       ws.mInertia = s.wheelInertia;
-      ws.mAngularDamping = 0.25;
-      grip(ws.mLongitudinalFriction, curves.long.map(([x, y]) => [x, y * s.grip]));
-      grip(ws.mLateralFriction, curves.lat.map(([x, y]) => [x, y * s.grip]));
+      ws.mAngularDamping = 0.03;
+      // (the tyres' grip is worked out in `press`: Jolt's own curves only pass the slip on)
+      grip(ws.mLongitudinalFriction, [[0, 1], [1, 1]]);
+      grip(ws.mLateralFriction, [[0, 1], [90, 1]]);
       vs.mWheels.push_back(ws);
-      this.abs.push(1);
+      this.abs.push(0);
+      this.tyreState.push({
+        ground: "tarmac", grip: 1, roll: this.kind.roll, gx: s.gripLong, gy: s.gripLat[w.front ? 0 : 1], rest: a.load, felt: 1, step: -1, long: 0, lat: 0, usedX: 0, usedY: 0,
+        kappa: 0, alpha: 0, slip: 0, slide: 0, load: a.load, squash: tyreSquash(a, a.load), wait: this.tyreState.length * 2,
+      });
     }
     cs.mDifferentials.clear();
-    const axle = (l: number, r: number, share: number) => {
+    const at4 = (front: boolean, left: boolean) => s.wheels.findIndex(w => w.front === front && w.x > 0 === left);
+    const axle = (front: boolean, share: number, lsd: number) => {
       const d = new J.VehicleDifferentialSettings();
-      d.mLeftWheel = l;
-      d.mRightWheel = r;
+      d.mLeftWheel = at4(front, true);
+      d.mRightWheel = at4(front, false);
       d.mEngineTorqueRatio = share;
       d.mDifferentialRatio = s.final;
-      d.mLimitedSlipRatio = s.lsd;
+      // (a limited-slip one is worked out after each step: see `tie`)
+      d.mLimitedSlipRatio = Math.max(lsd, 6);
       cs.mDifferentials.push_back(d);
       J.destroy(d);
     };
-    // (four-wheel drive splits it a little rearwards, as most do)
-    if (s.drive === "all") { axle(0, 1, 0.42); axle(2, 3, 0.58); } else axle(2, 3, 1);
+    if (s.split > 0) axle(true, s.split, s.lsd.front);
+    if (s.split < 1) axle(false, 1 - s.split, s.lsd.rear);
     // (no Jolt anti-roll bars: the bars are in each wheel's force, see `suspend`)
     vs.mAntiRollBars.clear();
     // (the constraint holds on to the settings it was made from: they're not freed here)
@@ -173,39 +212,67 @@ export class Vehicle {
     this.listener = new J.VehicleConstraintStepListener(this.constraint);
     world.system.AddStepListener(J.castObject(this.listener, J.PhysicsStepListener));
     this.controller = J.castObject(this.constraint.GetController(), J.WheeledVehicleController);
+    this.diffs = this.controller.GetDifferentials();
     for (let i = 0; i < s.wheels.length; i++) {
       const w = J.castObject(this.constraint.GetWheel(i), J.WheelWV);
       this.wheelsWV.push(w);
       this.wheelSettings.push(w.GetSettings());
     }
-    // the friction ellipse: a tyre slipping one way has less grip left for the other
+    // the tyres: the most each can push along and across, worked out once a step (`press`), × its load
     this.tyres = new J.WheeledVehicleControllerCallbacksJS();
-    // and its load sensitivity: a tyre pressed harder grips less per newton of load, so what the
-    // outside tyres gain in a bend (or the front ones braking) is less than the inside ones lose:
-    // the higher it sits on its track, the less it can corner, and a front-heavy one runs wide first
-    const peakLong = curves.peakLong, peakLat = curves.peakLat;
-    // (a tyre's grip follows its load over a little of its roll, not at once: a kerb's jolt isn't felt)
-    const rest = (s.mass * 9.81 / s.wheels.length) * STEP_GUESS;
-    const felt = s.wheels.map(() => 1);
-    this.tyres.OnTireMaxImpulseCallback = (i: number, out: number, susp: number, fLong: number, fLat: number, sLong: number, sLat: number) => {
-      const r = J.wrapPointer(out, J.TireMaxImpulseCallbackResult);
-      const kx = Math.abs(sLong) / peakLong, ky = Math.abs(sLat) / peakLat, k = Math.hypot(kx, ky);
-      const shareX = k > 1 ? kx / k : 1, shareY = k > 1 ? ky / k : 1;
-      const load = loadGrip((felt[i] = felt[i]! + (susp / rest - felt[i]!) * 0.25));
-      r.mLongitudinalImpulse = susp * fLong * load * Math.max(0.35, shareX);
-      r.mLateralImpulse = susp * fLat * load * Math.max(0.3, shareY);
+    this.tyres.OnTireMaxImpulseCallback = (i: number, out: number, susp: number, _fLong: number, _fLat: number, sLong: number, sLat: number, dt: number) => {
+      const r = J.wrapPointer(out, J.TireMaxImpulseCallbackResult), t = this.tyreState[i]!;
+      if (t.step !== this.steps) this.press(i, t, susp / Math.max(1e-4, dt), sLong, sLat, dt);
+      r.mLongitudinalImpulse = susp * t.long;
+      r.mLateralImpulse = susp * t.lat;
     };
     this.tyres.SetWheeledVehicleController(this.controller);
     // the suspension, worked out after the wheels have found the ground and before Jolt solves the step
     this.callbacks = new J.VehicleConstraintCallbacksJS();
-    this.callbacks.GetCombinedFriction = (_w: number, _dir: number, friction: number, body2: number) =>
-      // (as Jolt's own: the tyre's and the ground's, geometric mean)
-      Math.sqrt(friction * J.wrapPointer(body2, J.Body).GetFriction());
+    // (the ground's own share is in `press`, by what it is)
+    this.callbacks.GetCombinedFriction = (_w: number, _dir: number, friction: number) => friction;
     this.callbacks.OnPreStepCallback = () => {};
-    this.callbacks.OnPostCollideCallback = (_v: number, context: number) => this.suspend(J.wrapPointer(context, J.PhysicsStepListenerContext).mDeltaTime);
-    this.callbacks.OnPostStepCallback = () => {};
+    this.callbacks.OnPostCollideCallback = (_v: number, context: number) => { this.steps++; this.suspend(J.wrapPointer(context, J.PhysicsStepListenerContext).mDeltaTime); };
+    this.callbacks.OnPostStepCallback = () => { if (this.last.brake > 0) this.unlock(); else if (this.last.forward !== 0) this.tie(); };
     this.callbacks.SetVehicleConstraint(this.constraint);
     this.input(this.last);
+  }
+
+  /**
+   * One tyre for this step: how much it can push along and across, from how fast it's slipping each
+   * way (Jolt's slip ratio and angle), the load on it (N; its grip follows the load over a little of
+   * its roll, not at once: a kerb's jolt isn't felt), and how much of it was in use the step before.
+   */
+  private press(i: number, t: TyreState, load: number, slipLong: number, slipLat: number, dt: number): void {
+    const w = this.wheelsWV[i]!, v = Math.abs(this.speedNow);
+    t.step = this.steps;
+    // (its roll centre's part of the weight thrown across goes straight down the suspension's links
+    // into the tyres, past the springs Jolt has: on to the outside one, off the inside one)
+    // (and what its anti-dive and anti-squat take of the weight thrown along, the same way)
+    const real = Math.max(0.03 * t.rest, load + this.linked(i));
+    t.felt += (real / t.rest - t.felt) * 0.25;
+    t.load = load > 0 ? real : 0;
+    const more = load > 1 ? Math.min(3, real / load) : 1, share = loadShare(t.felt, this.kind.load) * t.grip, gx = t.gx * share * (this.last.brake > 0 ? 1 : this.bite), gy = t.gy * share;
+    // (slip against a few metres a second at least: at a crawl a ratio says nothing)
+    const along = v * Math.cos(slipLat), rub = Math.abs(slipLong) * Math.max(along, 0.05);
+    t.kappa = rub / Math.max(along, 4);
+    t.alpha = Math.abs(slipLat);
+    const was = Math.max(1, t.load * dt);
+    t.usedX = Math.abs(w.GetLongitudinalLambda()) / was / Math.max(0.05, gx);
+    t.usedY = Math.abs(w.GetLateralLambda()) / was / Math.max(0.05, gy);
+    limits(this.kind, t.ground, gx, gy, t.kappa, t.alpha, v, t.usedX, t.usedY, this.lim);
+    t.long = this.lim.long * more; t.lat = this.lim.lat * more; t.slip = this.lim.slip;
+    // (how fast its tread's really rubbing over the ground, m/s: nothing until it's past its grip)
+    t.slide = t.slip > 1 ? Math.hypot(rub, v > 1 ? v * Math.sin(slipLat) : 0) : 0;
+  }
+  private speedNow = 0;
+  /** the weight each axle's roll centre carries across, N (front, back; + on to the left wheel), and its links along (+ on to a back wheel) */
+  private readonly carried: [number, number] = [0, 0];
+  private thrown = 0;
+  /** what the suspension's links put on a tyre beside its spring, N */
+  private linked(i: number): number {
+    const w = this.spec.wheels[i]!;
+    return this.carried[w.front ? 0 : 1]! * Math.sign(w.x) + (w.front ? -this.thrown : this.thrown);
   }
 
   /**
@@ -235,20 +302,28 @@ export class Vehicle {
       sp.mSuspensionSpring.mStiffness = k;
       sp.mSuspensionSpring.mDamping = Math.max(0, damping);
       sp.mSuspensionPreloadLength = c.f / k - X;
+      this.tyreState[i]!.squash = tyreSquash(a, Math.max(0.05 * a.load, c.f + this.linked(i)));
     }
     // the tyres' sideways forces (last step's) moved from where Jolt put them up to the roll centre:
     // the torque of the difference
     let tx = 0, ty = 0, tz = 0;
-    const up = this.up();
+    const up = this.up(), sway = this.sway;
+    sway[0] = sway[1] = 0;
+    let along = 0;
     for (let i = 0; i < n; i++) {
       const w = this.wheelsWV[i]!, a = this.axleOf[i]!;
       if (!this.corners[i]!.contact) continue;
-      const rise = a.rc - a.anti * this.spec.massY, f = (w.GetLateralLambda() / Math.max(1e-4, dt)) * rise;
+      const push = w.GetLateralLambda() / Math.max(1e-4, dt), rise = a.rc - a.anti * this.spec.massY, f = push * rise;
+      // (Jolt's sideways is to the right: pushed right, the left wheel's the outside one)
+      sway[this.spec.wheels[i]!.front ? 0 : 1]! += (push * a.rc) / a.track;
+      along += (w.GetLongitudinalLambda() / Math.max(1e-4, dt)) * a.anti;
       if (f === 0) continue;
       const l = w.GetContactLateral(), lx = l.GetX() * f, ly = l.GetY() * f, lz = l.GetZ() * f;
       // (up × force)
       tx += up.y * lz - up.z * ly; ty += up.z * lx - up.x * lz; tz += up.x * ly - up.y * lx;
     }
+    for (const k of [0, 1] as const) this.carried[k] += (sway[k] - this.carried[k]) * 0.4;
+    this.thrown += ((along * this.spec.massY) / (this.spec.wheels[0]!.z - this.spec.wheels[2]!.z) / 2 - this.thrown) * 0.4;
     if (tx !== 0 || ty !== 0 || tz !== 0) { this.dir.Set(tx, ty, tz); this.body.AddTorque(this.dir); }
     // a bar with one wheel up: the hanging wheel's end pulls its corner of the body down
     for (let i = 0; i < n; i++) {
@@ -263,6 +338,7 @@ export class Vehicle {
     }
   }
 
+  private readonly sway: [number, number] = [0, 0];
   private readonly at: JoltNS.RVec3;
   private readonly dir: JoltNS.Vec3;
 
@@ -299,65 +375,236 @@ export class Vehicle {
   }
 
   /**
-   * The pedals and the wheel, for the next step (call before each step). ABS and traction control
-   * work on what's asked here, and the air's drag is pushed on.
+   * The pedals and the wheel, for the next step (call before each step). ABS, traction and stability
+   * control work on what's asked here, and the air's drag and the ground's are pushed on.
    */
   input(d: DriverInput): void {
     this.last = d;
-    const v = this.forwardSpeed, fast = Math.abs(v);
-    // ABS: each wheel's brake held to what its tyre can take (its load × the peak of its grip), and
-    // eased further while it's slipping past that peak (a bump, a kerb): it stops hard without locking
-    const braking = d.brake > 0 && fast > 1.5, dt = STEP_GUESS;
-    let spin = 0;
-    for (let i = 0; i < this.wheelsWV.length; i++) {
-      const w = this.wheelsWV[i]!, ws = this.spec.wheels[i]!, contact = w.HasContact();
-      // (its slip: how much slower than the ground its tread goes, braking; faster, under power)
-      const surf = w.GetAngularVelocity() * ws.radius, front = ws.front;
-      const slip = contact ? Math.abs(v - surf) / Math.max(1, fast) : 0;
-      let a = this.abs[i]!;
-      if (braking && slip > ABS_SLIP && Math.abs(surf) < fast) a = Math.max(0.6, a * 0.9);
-      else a = Math.min(1, a + 0.05);
-      this.abs[i] = a;
-      let torque = brakeOf(this.spec, front);
-      // (slower, a step stops a wheel dead whatever ABS does, and Jolt holds a stopped wheel by the
-      // brake's grip: there, full brake, and the tyres slide the last few metres)
-      if (braking && fast > ABS_MIN && !(d.handBrake > 0 && !front)) {
-        const load = contact ? Math.abs(w.GetSuspensionLambda()) / dt : 0;
-        torque = Math.min(torque, Math.max(150, load * loadGrip(load / this.restLoad) * this.peakGrip * ws.radius * 0.95 * a));
-        // (one locked anyway is let go, to spin up again)
-        if (contact && Math.abs(surf) < fast * 0.3) torque = 0;
-      }
+    const s = this.spec, dt = STEP_GUESS, v = this.forwardSpeed, fast = Math.abs(v), W = this.world, n = this.wheelsWV.length;
+    const u = W.velocity(this.body, this.v), sp = Math.hypot(u.x, u.y, u.z), turn = W.spin(this.body, this.w);
+    this.speedNow = sp;
+    this.surfaces();
+    // how far its nose is from the way it's going (+ nose to its left of it), going forward at some speed
+    const q = this.q, lx = 1 - 2 * (q.y * q.y + q.z * q.z), lz = 2 * (q.x * q.z - q.w * q.y), side = u.x * lx + u.z * lz;
+    const drift = v > 3 ? -Math.atan2(side, v) : 0;
+    // brakes: each wheel's held to what its tyre can take along (its load, its grip here, less what
+    // cornering's using): it stops as hard as it can without locking. The handbrake locks the back ones
+    const hand = d.handBrake > 0 && fast > 0.5;
+    const hold = this.hold, bite = (this.bite = d.forward > 0 ? this.kind.bite : 1);
+    let slips = 0, driven = 0, most = 0;
+    hold[0] = hold[1] = 0;
+    for (let i = 0; i < n; i++) {
+      const w = this.wheelsWV[i]!, ws = s.wheels[i]!, t = this.tyreState[i]!, contact = w.HasContact();
+      let torque = brakeOf(s, ws.front);
+      if (d.brake > 0 && fast > 1 && !(hand && !ws.front)) {
+        const can = (contact ? t.load : 0) * loadShare(t.felt, this.kind.load) * t.grip * t.gx * Math.sqrt(Math.max(0.1, 1 - Math.min(1, t.usedY) ** 2)) * ws.radius * 0.985;
+        // (how hard ABS is working: what's asked over what the tyre has)
+        this.abs[i] = contact ? Math.min(1, (torque * d.brake) / Math.max(1, can)) : 0;
+        // (Jolt first spends what stops the wheel itself turning; it turns on with the road: see `unlock`)
+        torque = (Math.min(torque * d.brake, Math.max(60, can)) + (Math.abs(w.GetAngularVelocity()) * s.wheelInertia) / dt) / d.brake;
+      } else this.abs[i] = 0;
       this.wheelSettings[i]!.mMaxBrakeTorque = torque;
       // (how much the driven wheels are spinning: under power, faster than the ground)
-      if (d.forward !== 0 && contact && (this.spec.drive === "all" || !front)) spin = Math.max(spin, (Math.sign(d.forward) * (surf - v)) / Math.max(3, fast));
+      if (d.forward !== 0 && contact && (ws.front ? s.split > 0 : s.split < 1)) { slips += Math.max(0, (Math.sign(d.forward) * (w.GetAngularVelocity() * ws.radius - v)) / Math.max(4, fast)); driven++; }
+      // (sand ploughed aside drags the more the faster it's done)
+      most += t.roll * t.load * (contact ? (t.ground === "sand" ? 1 + (fast / 20) ** 2 : 1) : 0);
+      // (what the axle's tyres can put down)
+      if (contact) hold[ws.front ? 0 : 1]! += t.load * loadShare(t.felt, this.kind.load) * t.grip * t.gx * Math.sqrt(Math.max(0.1, 1 - Math.min(1, t.usedY) ** 2)) * ws.radius * bite;
     }
-    // traction control: hold the driven wheels near the slip that grips best (not with the handbrake on: that's wanted)
-    const want = this.spec.tyre === "road" ? TC_SLIP : TC_SLIP * 1.6;
-    this.spin += (spin - this.spin) * 0.3;
-    if (d.handBrake === 0 && d.forward !== 0) this.tc = Math.max(0.4, Math.min(1, this.tc + Math.max(-0.25, Math.min(0.25, want - this.spin)) * 0.25));
+    // traction control: hold the driven wheels near the slip that grips best (more on loose ground,
+    // where it digs in; not with the handbrake on: that's wanted), and stability control: off the
+    // throttle, and a hand on its yaw, once the tail's out past what this car's lets it
+    const loose = this.tyreState[n - 1]!.ground === "tarmac" || this.tyreState[n - 1]!.ground === "paving" ? 1 : 2;
+    this.spin += (slips / Math.max(1, driven) - this.spin) * 0.4;
+    const out = d.handBrake > 0 ? 0 : Math.max(0, Math.abs(drift) - s.esc);
+    if (d.handBrake === 0 && d.forward !== 0) { const e = TC_SLIP * s.slip * loose - this.spin; this.tc = Math.max(0.45, Math.min(1, this.tc + (e < 0 ? Math.max(-0.12, e * 0.5) : 0.05))); }
     else this.tc = 1;
-    // (reverse is a low gear: gently on it, or the tyres just spin)
-    this.controller.SetDriverInput(d.forward * this.tc * (d.forward < 0 ? 0.5 : 1), d.right, d.brake, d.handBrake);
-    // the gearbox, by the driven wheels' revs
-    let wr = 0, n = 0;
-    for (let i = 0; i < this.wheelsWV.length; i++) {
-      if (this.spec.drive === "rear" && this.spec.wheels[i]!.front) continue;
-      wr += this.wheelsWV[i]!.GetAngularVelocity(); n++;
+    if (out > 0 && this.grounded > 1) {
+      // (what braking one side's tyres would turn it by: straightening it, against its spin)
+      const hold = Math.min(1, out * 5), yaw = Math.sign(-drift) * hold * 0.5 - turn.y * 0.35 * hold;
+      this.dir.Set(0, Math.max(-0.5, Math.min(0.5, yaw)) * s.mass * G_YAW, 0);
+      this.body.AddTorque(this.dir);
     }
-    const s = this.spec;
-    shiftGears(this.box, { forward: d.forward, brake: d.brake, wheelRpm: (wr / Math.max(1, n)) * 60 / (2 * Math.PI), gears: s.gears, final: s.final, shiftUp: s.shiftUp, shiftDown: s.shiftDown, dt: STEP_GUESS });
+    // the engine answers the pedal: at once letting off, in its own time building (a turbo's; a motor's at once)
+    const want = d.forward * this.tc * (1 - Math.min(0.75, out * 4)) * (d.forward < 0 ? 0.5 : 1);
+    if (want * this.push < 0 || Math.abs(want) <= Math.abs(this.push)) this.push = want;
+    else this.push += (want - this.push) * Math.min(1, dt / Math.max(dt, s.lag));
+    // (the torque converter: off the line, its engine ahead of its gearbox, the push multiplied)
+    const e = this.controller.GetEngine(), rpm = Math.max(1, e.GetCurrentRPM());
+    const gear = this.box.gear, ratio = Math.abs((gear > 0 ? s.gears[gear - 1]! : gear < 0 ? s.reverse : 0) * s.final);
+    let wr = 0, k = 0;
+    for (let i = 0; i < n; i++) if (s.wheels[i]!.front ? s.split > 0 : s.split < 1) { wr += this.wheelsWV[i]!.GetAngularVelocity(); k++; }
+    const wheelRpm = ((wr / Math.max(1, k)) * 60) / (2 * Math.PI), radius = s.wheels[0]!.radius, roadRpm = ((v / radius) * 60) / (2 * Math.PI);
+    let slipping = 1;
+    if (s.stall > 1) {
+      const ahead = Math.min(1, (Math.abs(wheelRpm) * ratio) / rpm);
+      // (and its engine up towards its stall speed: loosely held, the more so the slower the road)
+      const free = ((s.rpm * 0.4 - Math.abs(wheelRpm) * ratio) * Math.PI) / 30;
+      e.mMaxTorque = s.torque * (1 + (s.stall - 1) * Math.max(0, 1 - ahead / 0.86)) * (s.launch + (1 - s.launch) * Math.min(1, fast / 24));
+      if (free > 1 && d.forward !== 0) slipping = Math.min(1, Math.max(0.12, (Math.abs(this.push) * e.GetTorque(1)) / (this.clutch * free)));
+    }
+    // (and no more than its tyres can put down, a little over for one that's let spin them: the other
+    // half of traction control. A centre differential that locks up sends each axle what it can take)
+    let push = this.push;
+    if (push !== 0 && d.handBrake === 0 && ratio > 0) {
+      const has = e.GetTorque(1) * ratio, over = 0.96 + 0.1 * (s.slip - 0.5) * loose;
+      if (s.split > 0 && s.split < 1) {
+        const by = hold[0] / Math.max(1, hold[0] + hold[1]), k = s.lsd.centre < 1.1 ? 1 : s.lsd.centre < 2 ? 0.75 : 0.2, f = s.split + (by - s.split) * k;
+        const ds = this.diffs;
+        ds.at(0).mEngineTorqueRatio = f; ds.at(1).mEngineTorqueRatio = 1 - f;
+        push = Math.sign(push) * Math.min(Math.abs(push), (hold[0] * over) / Math.max(1, has * f), (hold[1] * over) / Math.max(1, has * (1 - f)));
+      } else push = Math.sign(push) * Math.min(Math.abs(push), (hold[s.split > 0 ? 0 : 1] * over) / Math.max(1, has));
+    }
+    this.controller.SetDriverInput(push, this.steering(d.right, v, turn.y, dt), d.brake, d.handBrake);
+    // the gearbox, by the driven wheels' revs (spinning ones don't change it up early)
+    shiftGears(this.box, { forward: d.forward, brake: d.brake, wheelRpm: Math.sign(wheelRpm) * Math.min(Math.abs(wheelRpm), Math.abs(roadRpm) * 1.06 + 25), gears: s.gears, final: s.final, shiftUp: s.shiftUp, shiftDown: s.shiftDown, dt, shift: s.shift });
     // (not driving and slow, or on the handbrake: the engine's let go of the wheels, as an automatic's
     // converter would, so it neither creeps nor turns the held wheels round against each other)
-    const loose = d.forward === 0 && (d.handBrake > 0 || fast < 2);
-    this.controller.GetTransmission().Set(this.box.gear, loose ? 0 : this.box.clutch);
-    // air and the tyres' rolling slow it
-    const u = this.world.velocity(this.body, this.v), sp = Math.hypot(u.x, u.y, u.z);
+    const off = d.forward === 0 && (d.handBrake > 0 || fast < 2);
+    this.controller.GetTransmission().Set(this.box.gear, off ? 0 : this.box.clutch * slipping);
+    // air, the tyres' rolling and soft ground slow it
     if (sp > 0.3 && this.grounded > 0) {
-      const f = (0.5 * AIR * this.spec.drag * sp * sp + this.spec.rolling * this.spec.mass * this.world.gravity * Math.min(1, sp)) / sp;
-      this.world.force(this.body, { x: -u.x * f, y: -u.y * f * 0.3, z: -u.z * f });
+      const f = (0.5 * AIR * s.drag * sp * sp + most * Math.min(1, sp)) / sp;
+      W.force(this.body, { x: -u.x * f, y: -u.y * f * 0.3, z: -u.z * f });
     }
+    if (this.grounded === 0) this.fly(turn);
     // (a body asleep wouldn't feel its engine)
-    if (d.forward !== 0 || d.right !== 0) this.world.bodies.ActivateBody(this.body.GetID());
+    if (d.forward !== 0 || d.right !== 0) W.bodies.ActivateBody(this.body.GetID());
+  }
+
+  /**
+   * Off the ground altogether (over a crest, off a ramp): held gently towards level and its tumbling
+   * slowed, as a driver does with the throttle and the brakes (the wheels here weigh nothing, so theirs
+   * can't). Not once it's most of the way over: a car that's rolled goes on rolling.
+   */
+  private fly(turn: V3): void {
+    const q = this.q, ux = 2 * (q.x * q.y - q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z + q.w * q.x);
+    if (uy < 0.35) return;
+    const k = this.spec.mass * G_YAW;
+    this.dir.Set(k * (-uz * 1.5 - turn.x * 1.3), 0, k * (ux * 1.5 - turn.z * 1.3));
+    this.body.AddTorque(this.dir);
+  }
+  private readonly w = { x: 0, y: 0, z: 0 };
+  /** the torque each axle's tyres can put down now, N·m (front, back) */
+  private readonly hold: [number, number] = [0, 0];
+
+  /**
+   * The road wheels' turn for what's asked (`right`, −1 … 1): a vague steering answers late (its
+   * slack is taken up first, and it wanders a touch at speed), and every one gives a little by how
+   * hard it's cornering. Each front wheel's own lock is set for its side (the inside one turns
+   * more), the back ones' by speed (against the front at town speeds, with them on the open road).
+   * Returns the share of lock for Jolt.
+   */
+  private steering(right: number, v: number, yawRate: number, dt: number): number {
+    const s = this.spec, want = -right * s.steer;
+    this.clock += dt;
+    if (s.slack > 0) {
+      const e = want - this.steered;
+      if (Math.abs(e) > s.slack) this.steered += e - Math.sign(e) * s.slack;
+      this.steered += (want - this.steered) * (1 - Math.exp(-dt / 0.3));
+    } else this.steered = want;
+    // (+ left: cornering left, a yaw rate + about up)
+    const g = Math.max(-1.2, Math.min(1.2, (v * yawRate) / 9.81));
+    this.yield += (g - this.yield) * Math.min(1, dt * 8);
+    let a = this.steered - this.yield * s.give * (v > 0 ? 1 : 0) * Math.min(1, Math.abs(v) / 5);
+    if (s.slack > 0.006 && v > 18) a += s.slack * 0.055 * Math.min(1, (v - 18) / 10) * (Math.sin(this.clock * 1.1) + 0.6 * Math.sin(this.clock * 2.7 + 1));
+    a = Math.max(-s.steer, Math.min(s.steer, a));
+    const share = -a / s.steer;
+    if (Math.abs(a) < 1e-5) return 0;
+    const fz = s.wheels[0]!.z, bz = s.wheels[2]!.z, L = fz - bz, half = Math.abs(s.wheels[0]!.x), t = Math.tan(Math.abs(a)), across = L / t;
+    for (let i = 0; i < s.wheels.length; i++) {
+      const w = s.wheels[i]!, set = this.wheelSettings[i]!;
+      if (w.front) {
+        const inner = Math.sign(w.x) === Math.sign(a), full = Math.atan(L / Math.max(0.5, across + (inner ? -half : half)));
+        set.mMaxSteerAngle = (Math.abs(a) + (full - Math.abs(a)) * ACKERMANN) / Math.abs(share);
+      } else if (s.rearSteer > 0) {
+        // (against the front up to about 45 km/h, with them past about 75)
+        const k = 1 - 1.35 * Math.max(0, Math.min(1, (Math.abs(v) - 9) / 14));
+        set.mMaxSteerAngle = -s.rearSteer * (k < 0 ? k * 0.6 : k);
+      }
+    }
+    return share;
+  }
+
+  /**
+   * The limited-slip differentials, after a step: an axle's two wheels turning further apart than the
+   * bend takes them are brought together (what one gains the other loses). A locker's only locked on
+   * loose ground; on tarmac it holds as a limited-slip one does. (Jolt's own shoves all the engine at
+   * the slower wheel, back and forth: they'd spin by turns.)
+   */
+  private tie(): void {
+    const s = this.spec;
+    for (let k = 0; k < 2; k++) {
+      const r = k === 0 ? s.lsd.front : s.lsd.rear;
+      if (r > 2 || (k === 0 ? s.split <= 0 : s.split >= 1)) continue;
+      const l = this.wheelsWV[k * 2]!, o = this.wheelsWV[k * 2 + 1]!, wl = l.GetAngularVelocity(), wo = o.GetAngularVelocity(), t = this.tyreState[2]!.ground;
+      const way = Math.abs(this.steered) < 1e-3 ? 0 : (Math.abs(s.wheels[0]!.x) * Math.tan(Math.abs(this.steered))) / (s.wheels[0]!.z - s.wheels[2]!.z);
+      const locked = r < 1.1 && t !== "tarmac" && t !== "paving", free = locked ? 0 : (Math.abs(wl + wo) / 2) * way * 1.15 + 0.3, d = wl - wo;
+      if (Math.abs(d) <= free) continue;
+      const by = ((Math.abs(d) - free) / 2) * (locked ? 1 : 0.5) * Math.sign(d);
+      l.SetAngularVelocity(wl - by); o.SetAngularVelocity(wo + by);
+    }
+  }
+
+  /** What each wheel's on: one of them asked about each step or two, in turn. */
+  private surfaces(): void {
+    for (let i = 0; i < this.tyreState.length; i++) {
+      const t = this.tyreState[i]!;
+      if (--t.wait > 0) continue;
+      t.wait = 8;
+      const w = this.wheelsWV[i]!;
+      if (this.ground && w.HasContact()) { const p = w.GetContactPosition(); t.ground = this.ground(p.GetX(), p.GetY(), p.GetZ()); }
+      const g = onGround(this.kind, t.ground, this.wet);
+      t.grip = g.grip; t.roll = g.roll;
+    }
+  }
+
+  /**
+   * A braked wheel turns on with the road. (Jolt stops one dead in a step once its brake could, long
+   * before its tyre's grip is spent: it would skate the last 40 km/h of every stop with its wheels
+   * still. What its brake pulls with is right either way; this is how it turns.) One the handbrake's
+   * holding, or slid out of its grip, is left.
+   */
+  private unlock(): void {
+    const d = this.last, v = this.forwardSpeed;
+    if (Math.abs(v) < 0.4) return;
+    for (let i = 0; i < this.wheelsWV.length; i++) {
+      const w = this.wheelsWV[i]!, ws = this.spec.wheels[i]!;
+      if (!w.HasContact() || (d.handBrake > 0 && !ws.front)) continue;
+      // (at the edge of its grip it turns a little slower than the road: up to its peak's slip)
+      const t = this.tyreState[i]!, slip = Math.min(1, t.usedX) ** 6 * this.kind.peakLong * 1.12;
+      w.SetAngularVelocity((v / ws.radius) * (1 - slip));
+    }
+  }
+
+  private readonly patchAt = { x: 0, y: 0, z: 0 };
+  private readonly patchRot = { x: 0, y: 0, z: 0, w: 1 };
+
+  /**
+   * A tyre on the ground now, for what's seen and heard of it: where it touches (world), the ground's
+   * slope there, the load on it (N), how fast its tread's rubbing over the ground (m/s: 0 while it
+   * grips), how near its grip's edge it is (1: at it), how hard ABS is working it, and what it's on.
+   */
+  contact(i: number, out: TyreContact): TyreContact {
+    const w = this.wheelsWV[i]!, t = this.tyreState[i]!;
+    out.on = w.HasContact();
+    out.ground = t.ground;
+    if (!out.on) { out.load = out.slide = out.use = out.abs = 0; return out; }
+    const p = w.GetContactPosition(), m = w.GetContactNormal(), nx = m.GetX(), ny = m.GetY(), nz = m.GetZ();
+    // (Jolt's own point is whichever edge of the tread is deepest, where the car was a step ago: the
+    // patch is under the wheel's middle as it is now, on the plane it touched)
+    const s = this.spec.wheels[i]!, at = this.patchAt, q = this.patchRot, y = this.hang[i]! - w.GetSuspensionLength();
+    this.read(at, q);
+    const tx = 2 * (q.y * s.z - q.z * y), ty = 2 * (q.z * s.x - q.x * s.z), tz = 2 * (q.x * y - q.y * s.x);
+    const hx = at.x + s.x + q.w * tx + q.y * tz - q.z * ty, hy = at.y + y + q.w * ty + q.z * tx - q.x * tz, hz = at.z + s.z + q.w * tz + q.x * ty - q.y * tx;
+    const d = (hx - p.GetX()) * nx + (hy - p.GetY()) * ny + (hz - p.GetZ()) * nz;
+    out.x = hx - nx * d; out.y = hy - ny * d; out.z = hz - nz * d;
+    out.nx = nx; out.ny = ny; out.nz = nz;
+    out.load = t.load;
+    out.slide = t.slide;
+    out.use = t.slip;
+    out.abs = this.abs[i]!;
+    return out;
   }
 
   /**
@@ -370,7 +617,10 @@ export class Vehicle {
     out.steer = w.GetSteerAngle();
     out.angle = w.GetRotationAngle();
     out.spin = w.GetAngularVelocity();
-    out.y = this.hang[i]! - w.GetSuspensionLength();
+    // (its tyre's squash is folded into Jolt's rigid wheel: its middle's really that much nearer the ground)
+    const a = this.axleOf[i]!, flat = w.HasContact() ? this.tyreState[i]!.squash : 0;
+    out.flat = Math.min(flat, a.tyreTravel);
+    out.y = this.hang[i]! - w.GetSuspensionLength() - out.flat;
     return out;
   }
 
@@ -445,37 +695,35 @@ export class Vehicle {
 /** A wheel's suspension, as `Vehicle.suspension` tells it. */
 export interface SuspensionState { contact: boolean; travel: number; used: number; force: number; speed: number; damper: number; stop: boolean }
 
-/** A wheel as drawn: steering, how far round it's rolled, how fast it turns, and its middle's height (see `Vehicle.wheel`). */
-export interface WheelPose { steer: number; angle: number; spin: number; y: number }
+/** A wheel as drawn: steering, how far round it's rolled, how fast it turns, its middle's height, and how much its tyre's squashed (m; see `Vehicle.wheel`). */
+export interface WheelPose { steer: number; angle: number; spin: number; y: number; flat?: number }
+
+/** A tyre on the ground, as `Vehicle.contact` tells it. */
+export interface TyreContact { on: boolean; x: number; y: number; z: number; nx: number; ny: number; nz: number; load: number; slide: number; use: number; abs: number; ground: Ground }
+export const newContact = (): TyreContact => ({ on: false, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, load: 0, slide: 0, use: 0, abs: 0, ground: "tarmac" });
+
+/** one tyre's state: its ground and grip there, its own grip, its load standing and as felt, this step's limits, how much it's using and slipping */
+interface TyreState {
+  ground: Ground; grip: number; roll: number; gx: number; gy: number; rest: number; felt: number; step: number;
+  long: number; lat: number; usedX: number; usedY: number; kappa: number; alpha: number; slip: number; slide: number; load: number; squash: number; wait: number;
+}
 
 /** the air's density, kg/m³ (a warm day) */
 const AIR = 1.18;
-/** ABS lets off a wheel's brake past this slip; traction control the throttle past this */
-const ABS_SLIP = 0.3, TC_SLIP = 0.14;
-/** ABS works above this speed, m/s */
-const ABS_MIN = 11;
+/** traction control eases the throttle past this much slip */
+const TC_SLIP = 0.14;
 /** the step the game takes (what a wheel's last impulse is spread over, to know its load) */
 const STEP_GUESS = 1 / 60;
-/** the friction of the ground the game's built of (Jolt mixes it with the tyre's) */
-const GROUND = 0.8;
+/** how much of the way the front wheels are to true Ackermann angles (road cars about half: their tyres' slip does the rest) */
+const ACKERMANN = 0.6;
+/** stability control's hold on the yaw, N·m for each kg and rad/s² (about a car's radius of gyration, squared, and what a braked corner can give) */
+const G_YAW = 2.6;
 
-/**
- * Tyres' grip: longitudinal over slip ratio, lateral over slip angle (degrees), each × the tyres'
- * grip; and where each peaks (for the friction ellipse: slip ratio, and radians, as Jolt hands them over). (Jolt takes the square root of this times
- * the ground's friction: on the game's ground, 0.8, a road tyre's peak is about 1.0 g.)
- */
-const TYRES: Record<"road" | "offroad", { long: [number, number][]; lat: [number, number][]; peakLong: number; peakLat: number }> = {
-  road: {
-    long: [[0, 0.7], [0.06, 1.05], [0.12, 1.25], [0.2, 1.18], [0.4, 1.04], [1, 0.9]],
-    lat: [[0, 0.6], [2, 0.86], [4, 1.08], [7, 1.22], [11, 1.17], [20, 1.05], [45, 0.94], [90, 0.88]],
-    peakLong: 0.12, peakLat: (7 * Math.PI) / 180,
-  },
-  offroad: {
-    long: [[0, 0.65], [0.08, 0.92], [0.14, 1.08], [0.2, 1.16], [0.35, 1.12], [1, 0.98]],
-    lat: [[0, 0.55], [3, 0.8], [6, 1.02], [10, 1.15], [18, 1.1], [40, 1.0], [90, 0.94]],
-    peakLong: 0.2, peakLat: (10 * Math.PI) / 180,
-  },
-};
+/** an axle's wheels' mean of something */
+function mean(s: DriveSpec, front: boolean, of: (w: DriveSpec["wheels"][number]) => number): number {
+  const l = s.wheels.filter(w => w.front === front);
+  return l.reduce((a, w) => a + of(w), 0) / l.length;
+}
 
 /** how much less a tyre grips per unit of load as it's pressed harder than at rest (a road tyre's about 0.15–0.25) */
 export const LOAD_SENSITIVITY = 0.22;

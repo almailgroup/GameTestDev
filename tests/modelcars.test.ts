@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { MODELS, type CatalogModel } from "../src/world/traffic/catalog";
 import { modelLods, modelMade, modelReady, modelSource, nearSource, setModelSource, setNearSource } from "../src/world/traffic/modelCars";
+import { eachTriangle, meshesOf, SideSkin, skinEdge } from "../src/world/traffic/doorShape";
 import { buildRig, type VehicleRig } from "../src/world/traffic/vehicleRig";
 import { carLods, pickVehicle, vehicleKind } from "../src/world/traffic/vehicles";
 import { PART } from "../src/world/traffic/carMesh";
@@ -20,6 +21,8 @@ import { readLods, useModelCars } from "./helpers/modelCars";
  */
 
 const DIR = "public/assets/vehicles";
+/** (cars whose wing couldn't be told from what's round it) */
+const log: string[] = [];
 const ME: Person = { pelvis: 0.95, ankle: 0.08, stance: 0.11 };
 /** the makers' names, which mustn't be in any name in the files the game loads */
 const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser/i;
@@ -178,7 +181,7 @@ describe("the rigs", () => {
           expect(feet.z).toBeGreaterThan(hip.z + 0.6);
           expect(feet.y).toBeLessThan(hip.y - 0.15);
           const cab = cabinOf(rig, m.category).cabin;
-          expect(cab.style).toBe(m.door ? "door" : "climb");
+          expect(cab.style).toBe(m.door ? "door" : "step");
           expect(!!rig.door).toBe(m.door);
           const s = approachSpot(cab);
           const into = boardingScript(cab, "in", ME, { at: [s.at[0] + 0.15, 0, s.at[1] - 0.1], yaw: s.yaw + 0.3 });
@@ -213,13 +216,22 @@ describe("the rigs", () => {
           expect(d, "a door that opens").toBeTruthy();
           rig.root.updateMatrixWorld(true);
           const shut = new THREE.Box3().setFromObject(d.pivot);
-          expect(shut.max.z).toBeLessThan(d.pivot.position.z + 0.06);
+          // (at the door's own front edge, not its mirror's: where the wing ahead of it ends, on the body)
+          const y = rig.seat.hip.y - 0.25, hinge = d.pivot.position.z, near = nearSource(id)!;
+          const wing = new SideSkin(hinge - 0.5, hinge + 0.6, y, y + 0.2);
+          near.body.updateMatrixWorld(true);
+          eachTriangle(near.body, meshesOf(near.body), wing.add);
+          const edge = [0.1, 0.15, 0.2].map(dz => skinEdge(wing, hinge + dz, -1, y, y + 0.2)?.z ?? NaN).filter(z => z > hinge - 0.3);
+          if (edge.length) expect(Math.min(...edge.map(z => Math.abs(z - hinge))), `the wing ends at ${edge.map(z => z.toFixed(2))}, the hinge is at ${hinge.toFixed(2)}`).toBeLessThan(0.08);
+          else { log.push(id); expect(log.length, `told for all but ${log}`).toBeLessThan(4); }
+          expect(d.pivot.position.z).toBeLessThan(shut.max.z);
           expect(shut.min.y).toBeLessThan(0.75);
           // (its window's frame up to just under the roof)
           expect(shut.max.y).toBeGreaterThan(m.size.height * 0.85);
           expect(shut.max.z - shut.min.z, "as long as a front door").toBeGreaterThan(0.95);
           expect(shut.max.z - shut.min.z, "as long as a front door").toBeLessThan(1.75);
-          expect(d.pivot.position.x).toBeGreaterThan(0.7);
+          // (the Jeep's cab is a narrow one, within its wings)
+          expect(d.pivot.position.x).toBeGreaterThan(0.62);
           expect(d.handleOutside.x).toBeGreaterThan(0.7);
           expect(d.handleOutside.z).toBeGreaterThan(shut.min.z);
           expect(d.handleOutside.z).toBeLessThan(shut.max.z);

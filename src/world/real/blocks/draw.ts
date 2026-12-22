@@ -18,7 +18,7 @@ import type { RealTile } from "../types";
 import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import type { BlockEnv, BuildingTile, RealBuilding } from "./decode";
-import { hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
+import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
 import { centroidOf, Geo, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, Win, type P2, type Paint, type Rect } from "./mesh";
 
 /** where later layers furnish a tile (all world coordinates) */
@@ -122,7 +122,7 @@ export interface BlockArrays {
 // ---- the tile ---------------------------------------------------------------------------------------------
 
 /** the kinds people gather at (blocks/life.ts) */
-const LIFE_KINDS = new Set<string>(["commercial", "baqala", "mall", "apartment", "coop", "mosque", "park"]);
+const LIFE_KINDS = new Set<string>(["commercial", "baqala", "mall", "apartment", "coop", "mosque", "park", "civic", "tower", "hospital", "school", "villa", "diwaniya"]);
 
 let scratch: Geo | null = null;
 
@@ -293,6 +293,10 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
     } else if (k === b.gate && look.gate && L > 5) {
       const gw = Math.min(4.4, L * 0.35) / L, g0 = 0.2;
       parts = [[0, g0, 0], [g0, g0 + gw, 1], [g0 + gw, 1, 0]];
+    } else if (k === (b.gate >= 0 ? b.gate : longest(lot)) && (!look.gate || (b.gate < 0 && b.kind === "mosque")) && L > 7) {
+      // (no gate: a gap to walk and drive in by)
+      const gw = Math.min(6, L * 0.4) / L;
+      parts = [[0, 0.5 - gw / 2, 0], [0.5 + gw / 2, 1, 0]];
     }
     // (the ground along the edge every few metres, so a long wall follows a bump or a dip)
     // (only where it's off the straight line between the corners by more than the wall's footing hides)
@@ -332,7 +336,9 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
       } else {
         // a gate: its leaves set back a little, pillars each side with a lamp on top
         const [nx, nz] = edgeNormal(lot, k), inx = -nx * 0.12, inz = -nz * 0.12, hh = look.h - (kind === 1 ? 0.15 : 0.35);
-        g.wall(p0[0] + inx, p0[2] + inz, p1[0] + inx, p1[2] + inz, p0[1] - 0.2, p1[1] - 0.2, p0[1] + hh, p1[1] + hh, paint(look.gate!, { gloss: 0.3 }));
+        if (c.lod === 0 && kind === (parts.some(q => q[2] === 2) ? 2 : 1)) gateDoor(c, b, (p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2, (p0[1] + p1[1]) / 2, [nx, nz]);
+        // (a mosque's stand open)
+        if (b.kind !== "mosque") g.wall(p0[0] + inx, p0[2] + inz, p1[0] + inx, p1[2] + inz, p0[1] - 0.2, p1[1] - 0.2, p0[1] + hh, p1[1] + hh, paint(look.gate!, { gloss: 0.3 }));
         if (look.pillars && c.lod === 0) {
           for (const p of [p0, p1]) {
             const yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]);
@@ -344,6 +350,13 @@ function lotWalls(c: Ctx, b: RealBuilding, lot: P2[], ring: P2[], look: WallLook
       }
     }
   }
+}
+
+/** a lot's longest edge */
+function longest(lot: P2[]): number {
+  let at = 0, best = 0;
+  for (let k = 0, n = lot.length; k < n; k++) { const a = lot[k]!, b = lot[(k + 1) % n]!, l = hyp(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; at = k; } }
+  return at;
 }
 
 /** the frame of a lot's front (its gate edge): origin at the edge's start, u along it, v into the lot */

@@ -519,6 +519,11 @@ export class City {
     for (const b of ok) this.sensed(b.x, b.z, b.w, b.d, b.y0, b.y1, b.yaw);
   }
 
+  /** Every solid box so far, as the physics has them (the people's map of what's solid: playground/crowd/footmap.ts). */
+  solidBoxes(): { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[] {
+    return this.boxes.map(b => ({ size: { x: b.hx * 2, y: b.hy * 2, z: b.hz * 2 }, pos: { x: b.cx, y: b.cy, z: b.cz }, yaw: Math.atan2(b.s, b.c) }));
+  }
+
   /** a box the probes know about (its body is made by the caller) */
   private sensed(x: number, z: number, w: number, d: number, y0: number, y1: number, yaw: number): void {
     const half = (y1 - y0) / 2;

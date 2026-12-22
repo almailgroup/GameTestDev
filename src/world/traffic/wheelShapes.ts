@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
 import type { Piece } from "./modelCars";
+import { FLAT } from "./tyreSquash";
 
 /**
  * The models' own wheels, small enough to draw hundreds of at once: each vehicle's traffic file has
@@ -11,7 +12,8 @@ import type { Piece } from "./modelCars";
  * Seventeen kinds at three levels would be fifty draw calls for every group of wheels, so a level's
  * are drawn as one: every kind's corners are kept in one picture of numbers (a row of it each), and
  * the shader looks up the corner it's drawing in the row its instance says. A wheel with fewer
- * corners than the level has room for draws the rest as nothing.
+ * corners than the level has room for draws the rest as nothing. Each tyre is pressed flat where it
+ * meets the ground, and a fast wheel's spokes run together (tyreSquash.ts).
  */
 
 export type WheelLevel = "near" | "mid" | "far";
@@ -113,8 +115,14 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, level: WheelLevel, 
     .replace("#include <beginnormal_vertex>", "vec3 objectNormal = wheelB.xyz;")
     .replace("#include <color_vertex>", `#include <color_vertex>
       vColor.rgb *= vec3(floor(wheelA.w / 65536.0), floor(mod(wheelA.w, 65536.0) / 256.0), mod(wheelA.w, 256.0)) / 255.0;`)
+    // (the tyre's flat on the ground; the shadow does without)
+    .replace("#include <common>", `#include <common>\n${FLAT.pars}`)
+    .replace("vec3 transformed = wheelA.xyz;", `vec3 transformed = wheelA.xyz;\n${FLAT.vertex}`)
     // (after the shared look has read the glow and gloss off the corner: there's none on it)
     .replace("#include <fog_vertex>", "vFx = vec2(0.0, wheelB.w);\n#include <fog_vertex>");
+  if (!depth) sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", `#include <common>\n${FLAT.varying}`)
+    .replace("#include <color_fragment>", `#include <color_fragment>\n${FLAT.colour}`);
 }
 
 const materials = new Map<WheelLevel, THREE.MeshStandardMaterial>(), depths = new Map<WheelLevel, THREE.MeshDepthMaterial>();

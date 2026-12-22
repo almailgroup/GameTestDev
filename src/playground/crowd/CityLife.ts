@@ -1,24 +1,37 @@
 import * as THREE from "three";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { RayProbe } from "../../engine/player/Mantle";
-import type { Hangout } from "../../world/kuwait/metro/hangouts";
+import type { Hangout, What } from "../../world/kuwait/metro/hangouts";
 import type { Road } from "../../world/traffic/roads";
+import type { Light } from "../../world/traffic/signals";
 import { activityWeight } from "../../world/life/rhythm";
+import { leadFor, prayerPull, PRAYERS, type Prayer } from "../../world/life/prayer";
+import { carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
-import { BAND, peopleOut, pickSpawn, queueSlot, ringSlot, seen, spawnable, walkShare, WalkNet, type Band, type Leg, type P2, type Spot, type Terrain, type View } from "./walks";
+import type { FootMap } from "./footmap";
+import { Router, type Access } from "./routes";
+import { bond, Social } from "./social";
+import { Boxes, Way, type Footing } from "./steer";
+import { BAND, peopleOut, pickSpawn, queueSlot, ringSlot, seen, spawnable, walkShare, WalkNet, type Band, type Crossing, type P2, type Spot, type Terrain, type View } from "./walks";
 
 /**
  * Everyday life in the city: it keeps the crowd's people around the player wherever they go, each
- * with something to do. Some walk somewhere, along a road's sidewalk (or the edge of a street that
- * has none), round corners and over side streets; the rest are at the places the city marks as it's
- * built (`Hangout`): waiting at a bus stop, queueing at a counter, looking in a shop window, talking
- * in twos and threes, sitting on a bench, ambling round a park or a market. Done with one thing they
- * go on to the next. Whoever is left far behind turns up again somewhere ahead, out of sight; fewer
- * are out in the small hours and the midday heat, most in the evening.
+ * out for something. They've somewhere to go, chosen by who they are and the hour (agenda.ts): a
+ * shop, the baqala or the co-op, a café, the mall, the souq, work, a bus, a park or the Corniche, the
+ * mosque as each prayer comes round, home. They walk there along the pavements, over the roads at the
+ * crossings and with the lights (routes.ts), go in at the door and come out again later, some with a
+ * bag or a coffee, and on to something else; or, at a place out of doors, they do what's done there:
+ * wait at a bus stop, queue at a counter, look in a window, stand and talk, sit on a bench, amble round
+ * a park or a market. Some have company, and keep together; people who know each other stop to say
+ * hello (social.ts). Whoever is left far behind turns up again somewhere ahead: out of a door, or out
+ * of sight; fewer are out in the small hours and the midday heat, most in the evening.
  *
- * The crowd (Crowd.ts) still moves them, and has them entirely while they're hit, fighting or down;
- * afterwards they come back here for something to do.
+ * The crowd (Crowd.ts) still moves them (steer.ts says which way), and has them entirely while they're
+ * hit, fighting or down; afterwards they come back here for something to do.
  */
+
+/** A vehicle, as people see it. */
+export interface Vehicle { x: number; z: number; yaw: number; speed?: number; kind?: { length: number; width: number } }
 
 /** What the director asks of the world. */
 export interface LifeProbes {
@@ -28,27 +41,36 @@ export interface LifeProbes {
   sense: RayProbe;
   /** the top of the open ground at a point: the paving, the sand (not what's built on it) */
   floor: (x: number, z: number) => number;
+  /** what's solid on foot, as a map (footmap.ts): without one the probes are asked instead, dearly, and people only go where there's a clear straight way */
+  foot?: FootMap | null;
+  /** is what's solid round a point known yet (a streamed town)? yes, if not given */
+  known?: (x: number, z: number) => boolean;
   /** dry land? (everywhere, if not given) */
   land?: (x: number, z: number) => boolean;
   /** raised paving beside a kerb? (a town whose sidewalks are; none, if not given) */
   paved?: (x: number, z: number) => boolean;
-  /** the traffic, to look at before crossing a road */
-  traffic?: { near(x: number, z: number, r: number): { x: number; z: number; yaw: number }[] } | null;
+  /** the traffic: what to look out for before crossing a road, and the lights that hold it */
+  traffic?: { near(x: number, z: number, r: number): Vehicle[]; signalAt?(x: number, z: number, heading: number): Light | null } | null;
+  /** most time a frame spends on learning the ground somewhere just come to, ms (5, if not given) */
+  haste?: number;
+  /** chance (the tests give their own) */
+  random?: () => number;
 }
+
+/** A way in and out of a building: in front of it, the threshold, and inside out of sight; `yaw`: the way in. */
+export interface Door { fx: number; fz: number; ix: number; iz: number; yaw: number }
 
 type Kind = Persona["kind"];
 type Doing = Hangout["kind"];
 
 /** how much each sort of person likes each thing to do at a place */
 const LIKES: Record<Kind, Record<Doing, number>> = {
-  stroller: { wait: 0.5, queue: 0.7, browse: 1.3, chat: 1.1, sit: 0.7, stroll: 1.4 },
-  commuter: { wait: 1.2, queue: 0.9, browse: 0.3, chat: 0.3, sit: 0.6, stroll: 0.2 },
-  loiterer: { wait: 1.3, queue: 0.4, browse: 0.8, chat: 1.6, sit: 1.4, stroll: 0.7 },
-  jogger: { wait: 0.05, queue: 0, browse: 0, chat: 0.05, sit: 0.1, stroll: 0.5 },
-  nervous: { wait: 0.6, queue: 0.5, browse: 0.7, chat: 0.3, sit: 0.4, stroll: 0.6 },
+  stroller: { wait: 0.5, queue: 0.7, browse: 1.3, chat: 1.1, sit: 0.7, stroll: 1.4, enter: 1 },
+  commuter: { wait: 1.2, queue: 0.9, browse: 0.3, chat: 0.3, sit: 0.6, stroll: 0.2, enter: 1 },
+  loiterer: { wait: 1.3, queue: 0.4, browse: 0.8, chat: 1.6, sit: 1.4, stroll: 0.7, enter: 1 },
+  jogger: { wait: 0.05, queue: 0, browse: 0, chat: 0.05, sit: 0.1, stroll: 0.5, enter: 1 },
+  nervous: { wait: 0.6, queue: 0.5, browse: 0.7, chat: 0.3, sit: 0.4, stroll: 0.6, enter: 1 },
 };
-/** how much each walks rather than stands about; on which roads; how often they turn off, stop at a place they pass, and go on from one place to another */
-const WALKS: Record<Kind, number> = { stroller: 0.9, commuter: 1.5, loiterer: 0.45, jogger: 2.1, nervous: 1.2 };
 const ROADS: Record<Kind, Record<Road["kind"], number>> = {
   stroller: { highway: 0.5, main: 1, street: 0.9, track: 0 },
   commuter: { highway: 0.8, main: 1.1, street: 0.7, track: 0 },
@@ -56,17 +78,16 @@ const ROADS: Record<Kind, Record<Road["kind"], number>> = {
   jogger: { highway: 2.4, main: 1, street: 0.3, track: 0 },
   nervous: { highway: 0.5, main: 1, street: 0.9, track: 0 },
 };
-const TURNS: Record<Kind, number> = { stroller: 0.35, commuter: 0.2, loiterer: 0.4, jogger: 0.08, nervous: 0.3 };
-const STOPS: Record<Kind, number> = { stroller: 0.28, commuter: 0.12, loiterer: 0.5, jogger: 0.02, nervous: 0.15 };
-const LINGER: Record<Kind, number> = { stroller: 0.4, commuter: 0.12, loiterer: 0.6, jogger: 0.05, nervous: 0.2 };
+const WALKS: Record<Kind, number> = { stroller: 0.9, commuter: 1.5, loiterer: 0.45, jogger: 2.1, nervous: 1.2 };
 
-/** the sample's clips for talking with the hands, and for sitting on a bench */
-const GESTURES = ["LookAtPOI_test_relaxed_gesture_agree_v2", "LookAtPOI_test_relaxed_gesture_disagree_v2", "LookAtPOI_test_relaxed_gesture_come_on_in"];
+/** sitting on a bench: the sample's clip */
 const SEAT = "M_interaction_bench_idle_loop";
 /** sitting: how far in front of the hips (over the seat) the clip's own origin is, m, for someone 1.75 m tall */
 const SEAT_FWD = 0.16;
 /** people further than this are moved on; further than `LOST` if the camera isn't facing them, m */
-const GONE = 140, LOST = 72;
+const GONE = 150, LOST = 84;
+/** how far off somebody will set out for, m */
+const FAR = 190;
 const CELL = 64;
 
 /**
@@ -85,8 +106,9 @@ export function placeWeight(h: Hangout, kind: Kind, hour: number, free: number, 
 }
 
 /** somewhere people gather, and who's there */
-interface Place {
+export interface Place {
   h: Hangout;
+  what: What | null;
   /** who's here or on their way (a queue's in order) */
   who: Walker[];
   /** looked at yet? and whether there's anywhere to stand; (x, z): the point, moved onto open ground if it wasn't */
@@ -96,16 +118,30 @@ interface Place {
   z: number;
   /** a seat by the point (looked for when first wanted) */
   seat?: P2 | null;
+  /** its way in (looked for when first wanted; null: none) */
+  door?: Door | null;
+  /** when somebody last came out, and how many are inside */
+  let: number;
+  inside: number;
+  /** where it joins the pavements */
+  access?: Access[];
+  /** somebody serving there, and where they'd stand (null: nowhere) */
+  server?: Walker;
+  counter?: P2 | null;
   /** talking: whose turn it is, until when */
   speaker?: Walker;
   turnAt: number;
-  /** times nobody could be put here */
+  /** times nobody could be put here, or find a way to it; not tried again until */
   failed: number;
+  later: number;
 }
 
+/** Where somebody's off to: a place, or just a spot to walk to. */
+interface Goal { place: Place | null; x: number; z: number }
+
 /** what someone's doing */
-interface Task {
-  kind: "walk" | Doing | "idle";
+export interface Task {
+  kind: "trip" | "door" | "inside" | "with" | "meet" | "serve" | "idle" | Doing;
   /** when they've had enough of it (the crowd's clock) */
   until: number;
   /** where they were when last looked at, and when (walking: getting nowhere, they give up on where they were going) */
@@ -119,34 +155,67 @@ interface Task {
   ring?: number;
   /** sitting (or about to): where on the seat */
   seated?: P2;
-  /** walking: where the stretch in hand leaves them, the stretch (if it crosses a road), and whether it ends at a dead end */
-  spot?: Spot;
-  leg?: Leg;
-  dead?: boolean;
-  /** waiting at a kerb for traffic: since when, the rest of the way, and the crossing already looked at */
+  /** a trip: where to, how often they've been held up on it, and whether they're waiting for the way to be worked out */
+  goal?: Goal;
+  stuck?: number;
+  thinking?: boolean;
+  /** a door: going in, or coming out */
+  out?: boolean;
+  door?: Door;
+  /** at a kerb: the point of the way it's before, since when, and the crossing already begun */
   kerb?: number;
-  rest?: [number, number][];
-  looked?: number;
+  since?: number;
+  over?: number;
+  /** when they were last clear to go over it */
+  went?: number;
+  /** (by traffic lights: the cars needn't be stopped for them) */
+  lit?: boolean;
+  /** going with someone: where they've got to (`by` their side; in at a door after them; inside; out again) */
+  stage?: "by" | "door" | "in" | "inside" | "out";
 }
+
+/** People out together: whoever leads is first. */
+export interface Party { id: number; who: Walker[]; speaker?: Walker; turnAt: number }
+
+/** the lights at a crossing: what they showed when last looked at, and since when (NaN: since before) */
+interface Watch { x: number; z: number; yaw: number; light: Light | null; since: number; asked: number }
 
 const V = new THREE.Vector3(), D = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
-const task = (w: Walker) => w.task as Task | undefined;
+export const task = (w: Walker): Task | undefined => w.task as Task | undefined;
+/** The next kerb along a way, after its point `k`: the last point before a road (within a few points; Infinity: none). */
+function kerbAfter(way: Way, k: number): number {
+  for (let i = k + 1, e = Math.min(way.n, k + 9); i < e; i++) if (way.road[i] && !way.road[i - 1]) return i - 1;
+  return Infinity;
+}
+/** (always red for at least this long, s: signals.ts) */
+const RED = 23;
 
 export class CityLife implements Director {
   readonly net: WalkNet;
+  readonly router: Router;
+  readonly footing: Footing;
+  readonly cars = new Boxes();
+  readonly social: Social;
   private readonly terrain: Terrain;
+  private readonly foot: FootMap | null;
   private readonly places = new Map<number, Place[]>();
   /** the places with anyone at them */
   private readonly live = new Set<Place>();
   /** where each was last (they don't go straight back) */
   private readonly lately = new WeakMap<Walker, Place>();
-  private readonly rnd = Math.random;
+  private readonly rnd: () => number;
   private view: View = { x: 0, z: 0, fx: 0, fz: 1, cos: -1 };
   private readonly eye = new THREE.Vector3();
   private px = 0;
   private pz = 0;
-  private hour = 18;
+  hour = 18;
+  /** real seconds an hour of the game's day takes, as it's been going */
+  private hourSecs = 120;
+  private hourWas = NaN;
+  private hourAt = 0;
+  private pull = prayerPull(18);
+  private pullIn = 0;
   /** how hot the day is: 1 the arid summer (the midday streets near empty), 0 a winter's day */
   heat = 1;
   private began = false;
@@ -154,49 +223,81 @@ export class CityLife implements Director {
   get awake(): boolean {
     return !this.asleep;
   }
+  /** just come somewhere new: people turn up anywhere about, not only out of sight, until then */
+  private freshTill = -1;
   private cursor = 0;
   private spawnIn = 0;
   private tickIn = 0;
+  private carsIn = 0;
+  private lookIn = 0;
+  private townIn = 0;
+  private trimIn = 8;
   /** a place someone's just started talking at alone: the next to appear joins them */
   private pair: Place | null = null;
-  /** how many are out, and how many the hour wants out */
+  /** people waiting for their way to be worked out, one a frame */
+  private readonly thinking: Walker[] = [];
+  private readonly parties = new Map<number, Party>();
+  private partyId = 0;
+  private readonly watches: Watch[] = [];
+  /** (a way being worked out) */
+  private draft = new Way();
+  /** the last place looked at's (scratch) */
+  private readonly circles: { x: number; y: number; z: number; r: number; person: true }[] = [];
+  /** how many are out, how many the hour wants out, and how lively the streets here are (0 … 1) */
   out = 0;
   want = 0;
+  town = 1;
+  /** what's happened so far, for the readout and the tests: trips set out on, ended where they were meant to, given up; in at doors, out of them; ways searched for, and the slowest, ms */
+  readonly tally = { trips: 0, arrived: 0, gaveUp: 0, ins: 0, outs: 0, ways: 0, wayMs: 0, wayMax: 0, greetings: 0, waits: 0 };
 
   constructor(private readonly crowd: Crowd, private readonly probes: LifeProbes) {
+    const foot = (this.foot = probes.foot ?? null);
+    this.rnd = probes.random ?? Math.random;
     this.terrain = {
       clear: (x, z) => this.clear(x, z),
       way: (ax, az, bx, bz) => this.way(ax, az, bx, bz),
       paved: probes.paved,
+      known: probes.known,
+      path: foot ? (ax, az, bx, bz, cost) => foot.path(ax, az, bx, bz, { reach: 5, most: 2500, cost }) : undefined,
     };
     this.net = new WalkNet(this.terrain);
+    this.router = new Router(this.net, foot, (ax, az, bx, bz) => this.way(ax, az, bx, bz));
+    if (foot) foot.onChange = (x0, z0, x1, z1) => this.net.invalidate(x0, z0, x1, z1);
+    this.footing = {
+      gap: (x, z) => (probes.land && !probes.land(x, z) ? 0 : foot ? foot.gap(x, z) : this.clear(x, z) ? 1 : 0),
+      road: (x, z) => !!this.net.onRoad(x, z, 0),
+    };
+    this.social = new Social(crowd, this, this.rnd);
     crowd.director = this;
   }
 
-  /** Take in a town's roads and the places people gather in it (any number of towns: people keep to whatever's near the player). */
-  add(roads: Road[], hangouts: Hangout[] = []): void {
-    this.net.add(roads);
+  /** Take in a town's roads, the places people gather in it and where its roads are crossed (any number of towns: people keep to whatever's near the player). */
+  add(roads: Road[], hangouts: Hangout[] = [], crossings: Crossing[] = []): void {
+    if (crossings.length) this.net.addCrossings(crossings);
+    if (roads.length) this.net.add(roads);
     for (const h of hangouts) {
       const key = cellKey(Math.floor(h.x / CELL), Math.floor(h.z / CELL)), list = this.places.get(key);
-      const p: Place = { h, who: [], checked: false, ok: false, x: h.x, z: h.z, turnAt: 0, failed: 0 };
+      const p: Place = { h, what: whatOf(h), who: [], checked: false, ok: false, x: h.x, z: h.z, let: -99, inside: 0, turnAt: 0, failed: 0, later: 0 };
       if (list) list.push(p); else this.places.set(key, [p]);
       this.byHangout.set(h, p);
     }
   }
   private readonly byHangout = new WeakMap<Hangout, Place>();
 
-  /** Let go of some roads and places taken in with `add` (a streamed town's tile gone out of reach): anyone at those places is moved on. */
-  remove(roads: Road[], hangouts: Hangout[] = []): void {
-    this.net.remove(new Set(roads));
+  /** Let go of some roads, places and crossings taken in with `add` (a streamed town's tile gone out of reach): anyone at those places is moved on. */
+  remove(roads: Road[], hangouts: Hangout[] = [], crossings: Crossing[] = []): void {
+    if (crossings.length) this.net.removeCrossings(crossings);
+    if (roads.length) this.net.remove(new Set(roads));
     for (const h of hangouts) {
       const p = this.byHangout.get(h);
       if (!p) continue;
       for (const w of [...p.who]) {
         this.drop(w);
-        if (!w.away && w.mode !== "held" && w.mode !== "lineup") { this.crowd.park(w); this.out--; }
+        if (!w.away && w.mode !== "held" && w.mode !== "lineup") this.retire(w);
       }
       this.live.delete(p);
       if (this.pair === p) this.pair = null;
+      p.ok = false; p.checked = true;
       const key = cellKey(Math.floor(h.x / CELL), Math.floor(h.z / CELL)), list = this.places.get(key);
       if (list) { const i = list.indexOf(p); if (i >= 0) list.splice(i, 1); if (!list.length) this.places.delete(key); }
       this.byHangout.delete(h);
@@ -231,6 +332,7 @@ export class CityLife implements Director {
   clear(x: number, z: number): boolean {
     const pr = this.probes;
     if (pr.land && !pr.land(x, z)) return false;
+    if (this.foot) return this.foot.gap(x, z) >= 0.3;
     const base = pr.floor(x, z), low = pr.ground(x, z, base + 1.9, 2.6);
     if (!low || low.y > base + 0.45) return false;
     const top = pr.ground(x, z, base + 80, 82);
@@ -248,6 +350,7 @@ export class CityLife implements Director {
 
   /** Can someone walk straight from a to b: nothing solid at shin height along the line, or at table and chest height either side of it. */
   way(ax: number, az: number, bx: number, bz: number): boolean {
+    if (this.foot) return this.foot.way(ax, az, bx, bz, 0.27);
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
     if (l < 0.05) return true;
     const ux = dx / l, uz = dz / l, y = Math.max(this.probes.floor(ax, az), this.probes.floor(bx, bz));
@@ -258,9 +361,9 @@ export class CityLife implements Director {
     return true;
   }
 
-  /** Can someone walk straight from a to b, crossing no road that isn't crossed on foot? */
-  private reach(ax: number, az: number, bx: number, bz: number): boolean {
-    if (this.net.barred(ax, az, bx, bz) || !this.way(ax, az, bx, bz)) return false;
+  /** Can someone walk straight from a to b, over no road (`over`: none that isn't crossed on foot)? */
+  private reach(ax: number, az: number, bx: number, bz: number, over = false): boolean {
+    if (this.net.barred(ax, az, bx, bz) || (!over && this.net.crossed) || !this.way(ax, az, bx, bz)) return false;
     // (a ray misses whatever it starts inside, or passes over or under: someone pressed up against a counter mustn't leave through the shop)
     const l = Math.hypot(bx - ax, bz - az);
     for (let d = 0.9; d < l; d += 0.6) if (!this.clear(ax + (bx - ax) * d / l, az + (bz - az) * d / l)) return false;
@@ -271,54 +374,143 @@ export class CityLife implements Director {
 
   /** Keep the people about `player`, each with something to do; `hour` is the time of day, 0 … 24. */
   update(dt: number, player: THREE.Vector3, camera: THREE.Camera, hour: number): void {
-    const crowd = this.crowd, people = crowd.people;
+    const crowd = this.crowd, people = crowd.people, now = crowd.now;
     this.asleep = false;
-    this.hour = hour;
+    this.clockOn(dt, hour);
     // what the camera sees of the ground (looking straight down: everything about)
     camera.getWorldDirection(F);
     const flat = Math.hypot(F.x, F.z), lens = camera as THREE.PerspectiveCamera;
     const half = lens.isPerspectiveCamera ? Math.atan(Math.tan(lens.fov * Math.PI / 360) * lens.aspect) + 0.16 : 1;
     this.eye.copy(camera.position);
-    this.view = { x: this.eye.x, z: this.eye.z, fx: F.x / (flat || 1), fz: F.z / (flat || 1), cos: flat < 0.35 ? -1 : Math.cos(Math.min(3.1, half)) };
+    const v = this.view;
+    v.x = this.eye.x; v.z = this.eye.z; v.fx = F.x / (flat || 1); v.fz = F.z / (flat || 1); v.cos = flat < 0.35 ? -1 : Math.cos(Math.min(3.1, half));
     // (the first time, and after the player's been moved a long way at once, everyone turns up round them at once)
     const jumped = !this.began || Math.hypot(player.x - this.px, player.z - this.pz) > 60;
     this.began = true;
+    const vx = jumped || dt <= 0 ? 0 : (player.x - this.px) / dt, vz = jumped || dt <= 0 ? 0 : (player.z - this.pz) / dt;
     this.px = player.x;
     this.pz = player.z;
-    // a little more of the map each frame: the walks near here, and where they join
-    for (let k = jumped ? 28 : 1; k > 0 && this.net.warm(this.px, this.pz, jumped ? 110 : 150); k--);
-    this.want = Math.round(people.length * peopleOut(hour, this.heat));
-    this.out = 0;
-    for (const w of people) if (!w.away) this.out++;
     if (jumped) {
+      this.freshTill = now + 3;
+      this.thinking.length = 0;
+      this.watches.length = 0;
+      this.social.clear();
       for (const w of people) {
         if (!w.away && crowd.busy(w)) continue;
-        this.drop(w);
-        if (!w.away) { crowd.park(w); this.out--; }
+        if (w.away && !w.task) continue;
+        this.retire(w);
       }
-      for (const w of people) if (w.away && this.out < this.want && this.appear(w, true)) this.out++;
     }
-    // a few people a frame: anyone left behind, or with nothing to do, is moved on
-    for (let k = Math.min(4, people.length); k > 0; k--) this.look(people[this.cursor++ % people.length]!);
+    const fresh = now < this.freshTill;
+    this.learn(fresh);
+    this.out = 0;
+    for (const w of people) if (!w.away) this.out++;
+    this.townIn -= dt;
+    if (this.townIn <= 0 || jumped) { this.townIn = 2; this.town = this.lively(); }
+    this.want = Math.round(people.length * peopleOut(hour, this.heat) * this.town);
+    // one or two a frame: anyone left behind, or with nothing to do, is moved on
+    for (let k = Math.min(3, people.length); k > 0; k--) this.look(people[this.cursor++ % people.length]!);
+    // somebody's way worked out
+    const w0 = this.thinking.shift();
+    if (w0) this.setOut(w0);
     this.spawnIn -= dt;
-    if (this.spawnIn <= 0 && this.out < this.want) {
+    if (this.out < this.want && (fresh || this.spawnIn <= 0)) {
       this.spawnIn = 0.2;
-      const w = people.find(o => o.away);
-      if (w && this.appear(w, false)) this.out++;
+      for (let k = fresh ? 5 : 1; k > 0 && this.out < this.want; k--) {
+        const w = this.spare();
+        if (!w) { this.hurry(); break; }
+        if (!this.appear(w, fresh)) break;
+      }
     }
     for (const w of people) {
       const t = w.away ? undefined : task(w);
-      if (t?.leg) this.kerb(w, t);
       // sitting down: onto the seat from where they stood in front of it
       if (t?.seated && w.seat) {
         const p = w.c.root.position, dx = t.seated[0] - p.x, dz = t.seated[1] - p.z, d = Math.hypot(dx, dz), go = Math.min(d, dt * 0.9);
         if (d > 1e-3) { p.x += dx / d * go; p.z += dz / d * go; }
       }
     }
+    this.carsIn -= dt;
+    if (this.carsIn <= 0) { this.carsIn = 0.15; this.seeCars(vx, vz); }
+    this.lookIn -= dt;
+    if (this.lookIn <= 0) {
+      this.lookIn = 0.12;
+      for (const p of this.parties.values()) this.together(p);
+      this.social.update();
+    }
     this.tickIn -= dt;
     if (this.tickIn <= 0) {
       this.tickIn = 0.25;
       for (const p of this.live) this.tick(p);
+      for (const w of people) { const t = w.away ? task(w) : undefined; if (t?.kind === "inside" && now >= t.until && !(t.at!.what === "mosque" && this.pull.pray)) this.comeOut(w, t); }
+      this.watchLights();
+    }
+  }
+
+  /** The hour, and how fast the day's going (for how early people set out for the prayers). */
+  private clockOn(dt: number, hour: number): void {
+    this.hour = hour;
+    if ((this.pullIn -= dt) <= 0) { this.pullIn = 0.25; this.pull = prayerPull(hour, leadFor(this.hourSecs)); }
+    if (Number.isNaN(this.hourWas)) this.hourWas = hour;
+    this.hourAt += dt;
+    if (this.hourAt < 4) return;
+    let d = hour - this.hourWas;
+    if (d < -12) d += 24;
+    // (the clock set by hand, or stood still: a day of 48 minutes)
+    if (d > 1e-4 && d < 0.5) this.hourSecs = this.hourAt / d; else this.hourSecs = 120;
+    this.hourWas = hour;
+    this.hourAt = 0;
+  }
+
+  /** A little more of the ground round here: what's solid, the walks, where they join (all there's time for, just come somewhere). */
+  private learn(fresh: boolean): void {
+    if (this.learnt.v === this.net.version && Math.hypot(this.px - this.learnt.x, this.pz - this.learnt.z) < 10 && !fresh) { if (--this.learnt.again > 0) return; }
+    const t0 = performance.now(), foot = this.foot, most = this.probes.haste ?? 5;
+    let more = true;
+    for (let k = 0; more && (k < 1 || (fresh && performance.now() - t0 < most)); k++) {
+      more = false;
+      if (foot?.warm(this.px, this.pz, fresh ? 90 : 130)) more = true;
+      if (this.net.warm(this.px, this.pz, fresh ? 110 : 165)) more = true;
+    }
+    // (all known for now: looked at again when you've gone on a bit, or something's changed)
+    if (!more) { this.learnt.v = this.net.version; this.learnt.x = this.px; this.learnt.z = this.pz; this.learnt.again = 40; }
+    if (foot && --this.trimIn < 0) { this.trimIn = 900; foot.trim(this.px, this.pz, 260); }
+  }
+  private readonly learnt = { v: -1, x: NaN, z: NaN, again: 0 };
+
+  /** How lively the streets are round here: a town's shops and doors about, or a road through the desert. */
+  private lively(): number {
+    let n = 0;
+    for (const p of this.placesNear(this.px, this.pz, 120)) n += p.h.kind === "enter" && p.what === "home" ? 0.45 : 1;
+    return Math.min(1, 0.4 + n / 45);
+  }
+
+  /** The vehicles near, for the steering and for looking out: the traffic's, and yours as you drive it. */
+  private seeCars(vx: number, vz: number): void {
+    const b = this.cars, tr = this.probes.traffic;
+    b.n = 0;
+    const sp = Math.hypot(vx, vz);
+    // (you at a car's speed: you're in one)
+    if (sp > 6.5 && sp < 80) b.add(this.px, this.pz, Math.atan2(vx, vz), 1, 2.4, sp);
+    if (tr) for (const v of tr.near(this.px, this.pz, 62)) {
+      const k = v.kind;
+      b.add(v.x, v.z, v.yaw, k ? k.width / 2 : 0.95, k ? k.length / 2 : 2.3, v.speed ?? 8);
+    }
+    // whoever's in the way of something coming fast gets out of it
+    for (let i = 0; i < b.n; i++) {
+      const v = b.v[i]!;
+      if (v < 5) continue;
+      const s = b.s[i]!, c = b.c[i]!, hw = b.hw[i]! + 0.45, far = b.hl[i]! + v * 1.1;
+      for (const w of this.crowd.people) {
+        if (w.away || w.mode === "physical" || w.fleeing || w.ghost || this.crowd.busy(w)) continue;
+        const p = w.c.root.position, dx = p.x - b.x[i]!, dz = p.z - b.z[i]!;
+        if (Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
+        const on = dx * s + dz * c, side = dx * c - dz * s;
+        if (on < 0 || on > far || Math.abs(side) > hw) continue;
+        // (sideways, off its line)
+        const to = side >= 0 ? 1 : -1;
+        this.crowd.scare(w, p.x + c * to * 3.2 + s * 0.8, p.z - s * to * 3.2 + c * 0.8, p.x - c * to, p.z + s * to);
+      }
     }
   }
 
@@ -327,9 +519,11 @@ export class CityLife implements Director {
     if (this.asleep) return;
     this.asleep = true;
     this.began = false;
+    this.thinking.length = 0;
+    this.social.clear();
     for (const w of this.crowd.people) {
-      this.drop(w);
-      if (!w.away && w.mode !== "held" && w.mode !== "lineup") this.crowd.park(w);
+      if (w.mode === "held" || w.mode === "lineup") { this.drop(w); continue; }
+      if (!w.away || w.task) this.retire(w);
     }
   }
 
@@ -338,9 +532,10 @@ export class CityLife implements Director {
     const doing: Record<string, number> = {};
     let out = 0, away = 0;
     for (const w of this.crowd.people) {
-      if (w.away) { away++; continue; }
+      const t = task(w);
+      if (w.away) { away++; if (t?.kind === "inside") doing.inside = (doing.inside ?? 0) + 1; continue; }
       out++;
-      const t = task(w), k = this.crowd.busy(w) ? "busy" : !t ? "none" : t.coming ? `to ${t.kind}` : t.kind;
+      const k = this.crowd.busy(w) ? "busy" : !t ? "none" : t.kind === "trip" ? (t.thinking ? "thinking" : `to ${t.goal?.place ? t.goal.place.what ?? "meet" : "stroll"}`) : t.coming ? `to ${t.kind}` : t.kind;
       doing[k] = (doing[k] ?? 0) + 1;
     }
     return { out, away, doing };
@@ -348,19 +543,82 @@ export class CityLife implements Director {
 
   /** One person: left far behind (or out of sight with nothing to do, or one too many for the hour), they go, to turn up elsewhere. */
   private look(w: Walker): void {
-    const crowd = this.crowd;
+    const crowd = this.crowd, now = crowd.now;
     if (w.away || crowd.busy(w)) return;
     const t = task(w), p = w.c.root.position;
-    if (!t) { this.rejoin(w); return; }
-    // walking but getting nowhere (someone's standing where they're headed): that'll do as there
-    if (w.mode !== "walk" || !t.was || Math.hypot(p.x - t.was[0], p.z - t.was[1]) > 0.4) t.was = [p.x, p.z, crowd.now];
-    else if (crowd.now - t.was[2] > 3) { t.was = undefined; this.arrived(w); return; }
-    const d = Math.hypot(p.x - this.px, p.z - this.pz), inView = seen(this.view, p.x, p.z);
-    const over = this.out > this.want;
-    if (d > GONE || (d > LOST && !inView) || (!inView && d > 30 && ((t.kind === "idle" && crowd.now > t.until) || (over && d > 45)))) {
-      this.drop(w);
-      if (over || !this.appear(w, false)) { crowd.park(w); this.out--; }
+    if (!t) { this.think(w); return; }
+    // walking but getting nowhere (someone's standing where they're headed, or there's no way through after all)
+    if (w.mode !== "walk" || w.hold || w.ghost || !t.was || Math.hypot(p.x - t.was[0], p.z - t.was[1]) > 0.5) t.was = [p.x, p.z, now];
+    else if (now - t.was[2] > 3.5) {
+      t.was = undefined;
+      if (t.kind === "trip") { this.tally.gaveUp += (t.stuck ?? 0) >= 2 ? 1 : 0; this.think(w, (t.stuck ?? 0) + 1); }
+      else if (t.kind === "with") this.leaveParty(w, true);
+      else if (t.kind === "meet") this.social.abandon(w);
+      else this.arrived(w);
+      return;
     }
+    if (this.pull.go > 0 && this.called(w, t)) return;
+    const d = Math.hypot(p.x - this.px, p.z - this.pz), inView = seen(this.view, p.x, p.z), over = this.out > this.want;
+    // (at a doorway, or going along with somebody who isn't left behind: not now)
+    if (t.kind === "door" || t.kind === "with" || t.kind === "meet") { if (d < GONE + 30) return; }
+    // (nearly where they were going, near you: let them get there)
+    const g = t.kind === "trip" ? t.goal : undefined, lost = g && Math.hypot(g.x - this.px, g.z - this.pz) < 85 ? LOST + 32 : LOST;
+    if ((d > GONE && !inView) || d > GONE + 50 || (d > lost && !inView) || (!inView && d > 30 && ((t.kind === "idle" && now > t.until) || (over && d > 40)))) this.retire(w);
+  }
+
+  /**
+   * The call to prayer's out (or about to be): most of the men drop what they're about and make for the
+   * nearest mosque, some sooner than others; each makes up their mind once.
+   */
+  private called(w: Walker, t: Task): boolean {
+    if (t.thinking || t.coming || t.kind === "door" || t.kind === "with" || t.kind === "meet" || t.kind === "serve" || t.kind === "queue" || t.goal?.place?.what === "mosque" || t.at?.what === "mosque" || w.ghost || w.hold || w.onRoad) return false;
+    const now = this.crowd.now, was = this.heard.get(w), k = bond(w.seed, PRAYERS.indexOf(this.pull.next) * 7919 + 3);
+    if (was && was.for === this.pull.next && now - was.at < 900) return false;
+    // (some set out at the first of it, some only as it's called)
+    if (this.pull.go < 0.34 + 0.42 * k) return false;
+    this.heard.set(w, { for: this.pull.next, at: now });
+    const who = this.who(w), p = w.c.root.position;
+    if (bond(w.seed + 13, PRAYERS.indexOf(this.pull.next) * 104729 + 5) > (who.woman ? 0.2 : who.elder ? 0.92 : who.kind === "jogger" ? 0.3 : 0.74)) return false;
+    let best: Place | null = null, bd = 170;
+    for (const q of this.placesNear(p.x, p.z, 170)) {
+      if (q.what !== "mosque" || q.h.kind !== "enter" || (q.checked && !q.ok) || now < q.later || q.inside >= q.h.room) continue;
+      const d = Math.hypot(q.h.x - p.x, q.h.z - p.z);
+      if (d < bd && Math.hypot(q.h.x - this.px, q.h.z - this.pz) < 140) { bd = d; best = q; }
+    }
+    if (!best || !this.usable(best) || !this.joins(this.from(w), this.accessOf(best))) return false;
+    if (t.at) this.drop(w);
+    this.resume(w, { place: best, x: best.x, z: best.z });
+    return true;
+  }
+  private readonly heard = new WeakMap<Walker, { for: Prayer; at: number }>();
+
+  /** They go (out of sight), and whoever's with them; to turn up elsewhere, as someone's wanted. */
+  private retire(w: Walker): void {
+    const party = w.party ? this.parties.get(w.party) : undefined;
+    this.social.forget(w);
+    if (party && party.who[0] === w) for (const o of [...party.who]) if (o !== w) { this.leaveParty(o, false); if (!this.crowd.busy(o) || o.away) { this.drop(o); this.putAway(o); } else this.drop(o); }
+    this.leaveParty(w, false);
+    this.drop(w);
+    this.putAway(w);
+  }
+  private putAway(w: Walker): void {
+    if (!w.away) this.out--;
+    this.crowd.park(w);
+    w.carry = null;
+    w.cup = undefined;
+  }
+
+  /** somebody who isn't out, nor in anywhere */
+  private spare(): Walker | null {
+    for (const w of this.crowd.people) if (w.away && !w.task && w.mode !== "held" && w.mode !== "lineup") return w;
+    return null;
+  }
+
+  /** (more wanted out than there are to spare: somebody who's been in somewhere a while comes out) */
+  private hurry(): void {
+    let best: Task | null = null;
+    for (const w of this.crowd.people) { const t = w.away ? task(w) : undefined; if (t?.kind === "inside" && (!best || t.until < best.until)) best = t; }
+    if (best) best.until = Math.min(best.until, this.crowd.now);
   }
 
   // ---- turning up somewhere --------------------------------------------------------------------
@@ -368,20 +626,22 @@ export class CityLife implements Director {
   /** Put someone somewhere new round the player with something to do; false if nowhere would do just now. */
   private appear(w: Walker, fresh: boolean): boolean {
     const rnd = this.rnd, kind = w.persona.kind;
-    const band: Band = fresh ? { near: 7, far: 105, shown: 0 } : BAND;
+    // out of a door: in view or not (nobody sees who's behind it)
+    if (rnd() < (fresh ? 0.12 : 0.62) && this.outOfDoor(w)) { this.gather(w); return true; }
+    const band: Band = fresh ? FRESH : BAND;
     type Cand = { x: number; z: number; w: number; place?: Place; spot?: Spot };
     const places: Cand[] = [], walks: Cand[] = [];
     // (not where they'd be left behind at once: far off and out of view)
     const lost = (x: number, z: number) => Math.hypot(x - this.px, z - this.pz) > LOST - 4 && !seen(this.view, x, z);
-    const near = this.placesNear(this.px, this.pz, band.far);
+    const near = this.placesNear(this.px, this.pz, band.far), who = this.who(w);
     // (the parties already sat down somewhere: the rest of them join them)
     const parties = new Set<number>();
     for (const p of near) if (p.h.group !== undefined && p.who.length) parties.add(p.h.group);
     let pull = 0;
     for (const p of near) {
       const free = p.h.room - p.who.length;
-      if (free <= 0 || p.h.shut || lost(p.x, p.z) || !this.usable(p)) continue;
-      let wt = placeWeight(p.h, kind, this.hour, free, p.h.group !== undefined && parties.has(p.h.group), this.heat);
+      if (p.h.kind === "enter" || free <= 0 || p.h.shut || (p.checked && !p.ok) || lost(p.x, p.z)) continue;
+      let wt = placeWeight(p.h, kind, this.hour, free, p.h.group !== undefined && parties.has(p.h.group), this.heat) * (p.h.does ? 1 : wants(p.what, who, this.hour, this.heat, this.pull.go));
       if (p.h.does) pull += wt;
       // (someone talking to nobody wants company)
       if (p.h.kind === "chat" && p.who.length === 1) wt *= 4;
@@ -395,12 +655,12 @@ export class CityLife implements Director {
       let at = rnd() * total, k = ws[0]!;
       for (const o of ws) { k = o; at -= o.len; if (at < 0) break; }
       const i = Math.floor(rnd() * k.pts.length), [x, z] = k.pts[i]!;
-      if (k.cross[i] || lost(x, z) || this.crowded(x, z, 2.5)) continue;
+      if (k.cross[i] || (k.links && !k.links.length && k.len < 60) || lost(x, z) || this.crowded(x, z, 2.5)) continue;
       walks.push({ x, z, w: ROADS[kind][k.road.kind], spot: { walk: k, i, dir: rnd() < 0.5 ? 1 : -1 } });
     }
     // walking somewhere, or standing about? by who they are, the hour, and what there's most room for
     // (fewer, with a busy pocket near by at its hours: they'd rather be there)
-    const share = Math.min(0.92, walkShare(this.hour) * WALKS[kind]) / (1 + Math.min(pull, 12) / 6);
+    const share = Math.min(0.92, walkShare(this.hour) * 1.5 * WALKS[kind]) / (1 + Math.min(pull, 12) / 6);
     const first = !places.length || (walks.length && rnd() < share) ? walks : places;
     const hidden = (c: Cand) => this.hidden(c.x, c.z);
     for (const list of [first, first === walks ? places : walks]) {
@@ -410,12 +670,18 @@ export class CityLife implements Director {
         if (c.spot) {
           const k = c.spot.walk, j = Math.max(0, Math.min(k.pts.length - 1, c.spot.i + c.spot.dir)), q = k.pts[j]!;
           this.crowd.place(w, c.x, c.z, j === c.spot.i ? rnd() * 6.28 : Math.atan2(q[0] - c.x, q[1] - c.z), this.probes.floor(c.x, c.z));
-          this.stride(w, c.spot);
+          this.out++;
+          this.think(w);
+          // (nobody saw them come: some have their hands full already)
+          if (rnd() < 0.18) this.give(w, rnd() < 0.7 ? "bag" : "coffee");
+          else if (rnd() < 0.12) w.carry = "phone";
+          this.gather(w);
           return true;
         }
         // (the place may be big: where they'd stand in it has to do too)
         const ok = (x: number, z: number) => !lost(x, z) && (fresh || spawnable(this.px, this.pz, this.view, x, z, false, { ...band, near: band.near - 6 }) || this.hidden(x, z));
-        if (this.enter(w, c.place!, true, ok)) {
+        if (this.usable(c.place!) && this.enter(w, c.place!, true, ok)) {
+          this.out++;
           this.pair = c.place!.h.kind === "chat" && c.place!.who.length === 1 ? c.place! : this.pair === c.place ? null : this.pair;
           return true;
         }
@@ -425,12 +691,73 @@ export class CityLife implements Director {
     return false;
   }
 
+  /** Somebody comes out of a door near by: out of the shops, the offices at two, the mosque after a prayer, home. False: no door will do. */
+  private outOfDoor(w: Walker): boolean {
+    const who = this.who(w), rnd = this.rnd;
+    let total = 0;
+    const near: Place[] = [], ws: number[] = [], over = !this.pull.pray && prayerPull(this.hour - 0.3).pray;
+    for (const p of this.placesNear(this.px, this.pz, 95)) {
+      if (p.h.kind !== "enter" || p.h.shut || (p.checked && !p.ok) || this.crowd.now - p.let < 5 || this.crowd.now < p.later) continue;
+      const d = Math.hypot(p.x - this.px, p.z - this.pz);
+      if (d < 9) continue;
+      if (p.what === "mosque" && !over) continue;
+      // (whoever went in an hour ago; from home, about as many as are out and about; a mosque's, once they've prayed)
+      const k = (p.what === "home" ? 0.35 : p.what === "mosque" ? 1.6 : 0.15 + wants(p.what, who, this.hour - 0.7, this.heat, 0)) * Math.exp(-d / 48);
+      near.push(p); ws.push(k); total += k;
+    }
+    for (let tries = 0; tries < 3 && total > 1e-6; tries++) {
+      let at = rnd() * total, i = 0;
+      for (; i < near.length - 1; i++) { at -= ws[i]!; if (at < 0) break; }
+      const p = near[i]!;
+      total -= ws[i]!; ws[i] = 0;
+      const door = this.usable(p) ? this.doorOf(p) : null;
+      if (!door || !this.reachable(p)) continue;
+      const t: Task = { kind: "inside", at: p, until: 0, door };
+      p.inside++;
+      w.task = t;
+      if (this.comeOut(w, t)) return true;
+      p.inside--;
+      w.task = undefined;
+    }
+    return false;
+  }
+
+  /** Whether they've company, and who: others who aren't out join them. */
+  private gather(w: Walker): void {
+    const n = company(this.who(w), this.hour, this.rnd);
+    if (n < 2) return;
+    const party: Party = { id: ++this.partyId, who: [w], turnAt: 0 };
+    const sex = w.c.params.sex, couple = n === 2 && this.rnd() < 0.55, p = w.c.root.position;
+    for (const o of this.crowd.people) {
+      if (party.who.length >= n || this.out >= this.want + 2) break;
+      if (!o.away || o.task || o === w || o.persona.kind === "jogger" || o.mode === "held" || o.mode === "lineup") continue;
+      // (friends of a sort; a couple, or a family, one of each at least)
+      if (couple || n > 3 ? party.who.length === 1 && o.c.params.sex === sex : o.c.params.sex !== sex) continue;
+      const inside = task(w)?.kind === "door", at = task(w)?.at;
+      // (beside them, or behind; no room there: they come by themselves)
+      const k = party.who.length, a = w.heading + (k % 2 ? -1 : 1) * 1.5, r = 0.62 + 0.2 * (k >> 1);
+      let x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
+      if (!inside && !this.clear(x, z)) { x = p.x - Math.sin(w.heading) * 0.8 * k; z = p.z - Math.cos(w.heading) * 0.8 * k; if (!this.clear(x, z)) break; }
+      party.who.push(o);
+      o.party = party.id;
+      o.match = undefined;
+      o.task = { kind: "with", until: 0, stage: inside ? "inside" : "by", at: inside ? at : undefined, door: inside ? task(w)!.door : undefined } satisfies Task;
+      if (inside) { at!.inside++; continue; }
+      this.crowd.place(o, x, z, w.heading, this.probes.floor(p.x, p.z));
+      this.crowd.stay(o, 4, w.heading);
+      this.out++;
+    }
+    if (party.who.length < 2) return;
+    w.party = party.id;
+    this.parties.set(party.id, party);
+  }
+
   /** Is someone at (x, z) hidden from the camera by something solid (all of them: a lamp post in the way hides nobody)? */
-  private hidden(x: number, z: number): boolean {
+  hidden(x: number, z: number): boolean {
     const base = this.probes.floor(x, z), dx = x - this.eye.x, dz = z - this.eye.z, flat = Math.hypot(dx, dz);
     if (flat < 1) return false;
     // (their chest, a knee to one side, their head to the other)
-    for (const [side, h] of [[0, 1.3], [0.45, 0.5], [-0.45, 1.65]] as const) {
+    for (const [side, h] of HIDES) {
       D.set(dx - dz / flat * side, base + h - this.eye.y, dz + dx / flat * side);
       const l = D.length();
       if (!this.probes.sense(V.copy(this.eye), D.multiplyScalar(1 / l), l - 0.8)) return false;
@@ -450,7 +777,7 @@ export class CityLife implements Director {
 
   // ---- places ----------------------------------------------------------------------------------
 
-  private placesNear(x: number, z: number, r: number): Place[] {
+  placesNear(x: number, z: number, r: number): Place[] {
     const out: Place[] = [];
     for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
       for (const p of this.places.get(cellKey(cx, cz)) ?? []) if ((p.h.x - x) ** 2 + (p.h.z - z) ** 2 < r * r) out.push(p);
@@ -463,11 +790,13 @@ export class CityLife implements Director {
    * there, so it may be in a wall, on a counter or under a parked car: then the nearest open ground
    * within a few steps (in front of it first) is used instead, and failing that the place is left empty.
    */
-  private usable(p: Place): boolean {
+  usable(p: Place): boolean {
     if (p.checked) return p.ok;
     p.checked = true;
+    const h = p.h;
+    if (h.kind === "enter") { const d = this.doorOf(p); if (d) { p.x = d.fx; p.z = d.fz; } return p.ok = !!d; }
     // (walking up to a counter or a window they stop a little late: more room there)
-    const h = p.h, m = h.kind === "queue" || h.kind === "browse" ? 0.5 : 0.32;
+    const m = h.kind === "queue" || h.kind === "browse" ? 0.5 : 0.32;
     // (a seat set out by the life layer was looked at as it was set out)
     if (h.seat) return p.ok = true;
     const open = (x: number, z: number) => this.roomy(x, z, m) && !this.net.onRoad(x, z, 0.3);
@@ -478,6 +807,49 @@ export class CityLife implements Director {
       if (open(x, z)) { p.x = x; p.z = z; return p.ok = true; }
     }
     return p.ok = false;
+  }
+
+  /**
+   * The way into a building at a place, or null if there's none: the one spot in here that knows
+   * where a door is (a world with doors of its own answers here instead). At a door or a gate (`enter`)
+   * it's just there, the step in front of it clear; at a shop's window or a counter, the wall behind
+   * it does, if it's a building's: tall, and thick enough to be out of sight in.
+   */
+  doorOf(p: Place): Door | null {
+    if (p.door !== undefined) return p.door;
+    const h = p.h, sx = Math.sin(h.heading), sz = Math.cos(h.heading), foot = this.foot;
+    if (h.kind === "enter") {
+      for (const d of [0.7, 1, 1.4, 0.5, 1.9]) {
+        const x = h.x - sx * d, z = h.z - sz * d;
+        if (this.clear(x, z) && !this.net.onRoad(x, z, 0)) return p.door = { fx: x, fz: z, ix: h.x + sx * 1.45, iz: h.z + sz * 1.45, yaw: h.heading };
+      }
+      return p.door = null;
+    }
+    if (!foot || (h.kind !== "browse" && h.kind !== "queue")) return p.door = null;
+    for (let d = 0.4; d < 4.5; d += 0.15) {
+      if (foot.gap(p.x + sx * d, p.z + sz * d) > 0.02) continue;
+      for (const e of [0.4, 0.8, 1.2, 1.6]) if (foot.gap(p.x + sx * (d + e), p.z + sz * (d + e)) > 0.02) return p.door = null;
+      const y = this.probes.floor(p.x, p.z);
+      if (!this.probes.sense(V.set(p.x, y + 2.3, p.z), D.set(sx, 0, sz), d + 0.4)) return p.door = null;
+      const f = Math.max(0, d - 0.85);
+      if (!this.clear(p.x + sx * f, p.z + sz * f)) return p.door = null;
+      return p.door = { fx: p.x + sx * f, fz: p.z + sz * f, ix: p.x + sx * (d + 1.1), iz: p.z + sz * (d + 1.1), yaw: h.heading };
+    }
+    return p.door = null;
+  }
+
+  /** where a place joins the pavements (looked for again if they've changed) */
+  private accessOf(p: Place): Access[] {
+    const a = p.access;
+    if (a && a.length && a.every(q => !q.walk.gone)) return a;
+    if (a && !a.length && this.crowd.now < p.later) return a;
+    const [x, z] = p.h.kind === "enter" && p.door ? [p.door.fx, p.door.fz] : [p.x, p.z];
+    p.access = this.router.access(x, z, 60, 2);
+    if (!p.access.length) p.later = this.crowd.now + 25;
+    return p.access;
+  }
+  private reachable(p: Place): boolean {
+    return this.accessOf(p).length > 0;
   }
 
   /** Somewhere to walk to inside a place people amble about (from `from`, if given: a straight clear walk from there). */
@@ -576,7 +948,7 @@ export class CityLife implements Director {
     // (a coffee or a tea in hand, at a café table or standing talking)
     w.cup = t.kind === "sit" || t.kind === "chat" ? t.at?.h.cup : undefined;
     switch (t.kind) {
-      case "wait": t.until = now + some(35, 110); w.fidget = 1 / 10; break;
+      case "wait": t.until = now + some(35, 110); w.fidget = 1 / 10; if (!w.carry && rnd() < 0.4) w.carry = "phone"; break;
       case "browse": t.until = now + some(5, 20); break;
       // (a queue's front is served in a while: see `tick`)
       case "queue": t.until = Infinity; break;
@@ -615,14 +987,19 @@ export class CityLife implements Director {
     this.crowd.go(w, [to], 0.45, 0.8);
   }
 
-  /** No longer at their place (it has room for someone else; a queue moves up). */
+  /** No longer at their place (it has room for someone else; a queue moves up), nor doing anything. */
   private drop(w: Walker): void {
     const t = task(w), p = t?.at;
     w.task = undefined;
     w.fidget = undefined;
     w.gaze = undefined;
+    w.eyes = undefined;
+    w.near2 = undefined;
     w.cup = undefined;
+    w.hold = w.ghost = false;
     if (!p) return;
+    if (t.kind === "inside" || t.stage === "inside") p.inside = Math.max(0, p.inside - 1);
+    if (p.server === w) p.server = undefined;
     const i = p.who.indexOf(w);
     if (i < 0) return;
     this.lately.set(w, p);
@@ -642,52 +1019,221 @@ export class CityLife implements Director {
     }
   }
 
+  /** Something in their hands from now on. */
+  private give(w: Walker, what: "bag" | "coffee" | null): void {
+    if (what === "bag") { w.carry = "bag"; w.bagHue = this.rnd(); }
+    else if (what === "coffee") w.cup = "coffee";
+  }
+
   /** A place with people at it, four times a second: a queue's front is served, people talking take turns. */
   private tick(p: Place): void {
     const crowd = this.crowd, now = crowd.now, rnd = this.rnd;
     if (p.h.kind === "queue") {
       const w = p.who[0], t = w && task(w);
+      if (w && !p.server && p.counter !== null) this.serve(p);
       if (w && t && !t.coming && t.until === Infinity && !crowd.busy(w)) {
-        t.until = now + 4 + rnd() * 9;
+        const secs = 5 + rnd() * 8, s = p.server;
+        t.until = now + secs;
         w.until = t.until;
+        // what they'd like, asked for; and handed over at the end of it
+        const m = crowd.mannersOf(w);
+        m.start("talk", 1.8);
+        if (s && !s.away) { s.eyes = w; w.eyes = s; crowd.mannersOf(s).nod(1.2); }
+        this.later.push({ at: t.until - 1.3, w, s: s && !s.away ? s : null });
+      }
+      for (let i = this.later.length - 1; i >= 0; i--) {
+        const l = this.later[i]!;
+        if (now < l.at) continue;
+        this.later.splice(i, 1);
+        if (!l.w.away && l.w.mode === "stand") crowd.mannersOf(l.w).start("give", 1.3);
+        if (l.s && !l.s.away && l.s.mode === "stand") crowd.mannersOf(l.s).start("give", 1.3);
       }
     } else if (p.h.kind === "chat") {
-      const here = p.who.filter(w => !task(w)?.coming && w.mode === "stand" && !w.watch);
-      if (here.length < 2) {
+      let here = 0;
+      for (const w of p.who) if (!task(w)?.coming && w.mode === "stand" && !w.watch) here++;
+      if (here < 2) {
         // alone: they look about, and don't wait for ever
-        for (const w of here) {
+        for (const w of p.who) {
           const t = task(w)!;
-          w.gaze = undefined;
+          if (t.coming || w.mode !== "stand") continue;
+          w.eyes = undefined;
           w.fidget = 1 / 8;
           if (p.who.length < 2 && t.until > now + 25) { t.until = now + 8 + rnd() * 14; w.until = t.until; }
         }
         p.speaker = undefined;
         return;
       }
-      if (now < p.turnAt && p.speaker && here.includes(p.speaker)) return;
-      // someone else's turn to talk: the rest look at them, they look at one of the rest (and may talk with their hands)
-      const others = here.filter(w => w !== p.speaker), speaker = others[Math.floor(rnd() * others.length)]!;
-      p.speaker = speaker;
-      p.turnAt = now + 2.5 + rnd() * 5;
-      const head = (w: Walker, out: THREE.Vector3) => out.copy(w.c.root.position).setY(w.c.root.position.y + 1.52 * w.c.scale);
-      const listeners = here.filter(w => w !== speaker);
-      for (const w of listeners) { w.fidget = 0; w.gaze = head(speaker, w.gaze ?? new THREE.Vector3()); }
-      speaker.gaze = head(listeners[Math.floor(rnd() * listeners.length)]!, speaker.gaze ?? new THREE.Vector3());
-      if (rnd() < 0.55) crowd.gesture(speaker, GESTURES[Math.floor(rnd() * GESTURES.length)]!);
+      this.social.converse(p, p.who);
     }
   }
+  private readonly later: { at: number; w: Walker; s: Walker | null }[] = [];
 
-  // ---- walking ---------------------------------------------------------------------------------
+  /** Somebody behind the counter, if there's room there and nobody'd see them come. */
+  private serve(p: Place): void {
+    const h = p.h, sx = Math.sin(h.heading), sz = Math.cos(h.heading);
+    if (p.counter === undefined) {
+      p.counter = null;
+      for (const d of [1.3, 1.6, 2, 2.5]) if (this.clear(p.x + sx * d, p.z + sz * d) && !this.net.onRoad(p.x + sx * d, p.z + sz * d) && !this.way(p.x, p.z, p.x + sx * d, p.z + sz * d)) { p.counter = [p.x + sx * d, p.z + sz * d]; break; }
+    }
+    if (!p.counter) return;
+    const [x, z] = p.counter;
+    if (Math.hypot(x - this.px, z - this.pz) > 55 || (seen(this.view, x, z) && !this.hidden(x, z) && this.crowd.now > this.freshTill)) return;
+    const w = this.spare();
+    if (!w) return;
+    this.crowd.place(w, x, z, h.heading + Math.PI, this.probes.floor(x, z));
+    this.out++;
+    w.task = { kind: "serve", at: p, until: Infinity, slot: p.counter, face: h.heading + Math.PI } satisfies Task;
+    this.crowd.stay(w, 600, h.heading + Math.PI, p.counter);
+    p.server = w;
+  }
 
-  /** Walk the next stretch from a spot on a walk. */
-  private stride(w: Walker, spot: Spot): void {
-    const rnd = this.rnd, turn = TURNS[w.persona.kind];
-    let leg = this.net.leg(spot, rnd, 24 + rnd() * 22, turn);
-    // (at a dead end: back the way they came)
-    if (!leg.pts.length) leg = this.net.leg(leg.end, rnd, 24 + rnd() * 22, turn);
-    if (!leg.pts.length) { this.idle(w); return; }
-    w.task = { kind: "walk", until: 0, spot: leg.end, leg: leg.cross.some(Boolean) ? leg : undefined, dead: leg.dead } satisfies Task;
-    this.crowd.go(w, leg.pts, 0.9);
+  // ---- where they're going -----------------------------------------------------------------------
+
+  private who(w: Walker): Who {
+    return { kind: w.persona.kind, woman: w.c.params.sex === "female", elder: w.persona.elder };
+  }
+
+  /** They stop a moment; what next's worked out as soon as there's time (one person a frame). `stuck`: how often they've been held up on the way they were going. */
+  think(w: Walker, stuck = 0): void {
+    const was = task(w), goal = stuck && stuck < 3 ? was?.goal : undefined;
+    if (was && was.kind !== "trip") this.drop(w);
+    w.task = { kind: "trip", until: 0, thinking: true, stuck, goal } satisfies Task;
+    this.crowd.stay(w, 3);
+    if (!this.thinking.includes(w)) this.thinking.push(w);
+  }
+
+  /** Off again to where they were going (after stopping to talk, or getting out of the way). */
+  resume(w: Walker, goal: Goal | undefined): void {
+    w.task = { kind: "trip", until: 0, thinking: true, goal } satisfies Task;
+    this.crowd.stay(w, 3);
+    if (!this.thinking.includes(w)) this.thinking.push(w);
+  }
+
+  /** Decide where someone's going, and set them on their way. */
+  private setOut(w: Walker): void {
+    const t = task(w);
+    if (!t?.thinking || w.away || this.crowd.busy(w)) return;
+    const from = this.from(w), goal = t.goal ?? this.choose(w, from);
+    t.goal = undefined;
+    if (goal && this.travel(w, goal, t.stuck ?? 0, from)) return;
+    if (goal?.place) { goal.place.failed++; goal.place.later = this.crowd.now + 15 * goal.place.failed; }
+    // (another next frame; no way anywhere: they stand about a bit)
+    t.stuck = (t.stuck ?? 0) + 1;
+    // (caught out on a road: off it first, the nearest way)
+    if (w.onRoad && this.offRoad(w)) return;
+    if (t.stuck < 6) this.thinking.push(w);
+    else this.idle(w);
+  }
+
+  /** Off the road they've been caught out on, to the nearest pavement. */
+  private offRoad(w: Walker): boolean {
+    const p = w.c.root.position;
+    let best: P2 | null = null, bd = 1e9;
+    for (const c of this.net.nearest(p.x, p.z, 30)) {
+      const q = c.walk.pts[c.i]!;
+      // (not on the far side of a car)
+      const d = c.d + (this.cars.gap((p.x + q[0]) / 2, (p.z + q[1]) / 2, 0.5) < 0.3 ? 8 : 0);
+      if (!c.walk.cross[c.i] && d < bd && this.way(p.x, p.z, q[0], q[1])) { bd = d; best = q; }
+    }
+    if (!best) return false;
+    w.task = { kind: "trip", until: 0, goal: { place: null, x: best[0], z: best[1] }, over: 0 } satisfies Task;
+    (w.way ??= new Way()).clear(p.x, p.z).add(best[0], best[1], 1);
+    this.crowd.walk(w, 0.6, 1.1);
+    return true;
+  }
+
+  /** Where they'd join the pavements from here (just out of a place, as it does). */
+  private from(w: Walker): Access[] {
+    const p = w.c.root.position, last = this.lately.get(w);
+    if (last && last.checked && last.ok && (last.x - p.x) ** 2 + (last.z - p.z) ** 2 < 1.5 * 1.5) return this.accessOf(last);
+    return this.router.access(p.x, p.z, 60, 2);
+  }
+  /** can one of these be walked to from one of those? */
+  private joins(a: readonly Access[], b: readonly Access[]): boolean {
+    for (const q of a) for (const r of b) if (this.net.isleOf(q.walk) === this.net.isleOf(r.walk)) return true;
+    return false;
+  }
+
+  /** Somewhere to go: what for by who they are and the hour, then one of the places for it, the nearer the likelier; or just along to somewhere else. */
+  private choose(w: Walker, from: Access[]): Goal | null {
+    const p = w.c.root.position, who = this.who(w), kind = w.persona.kind, rnd = this.rnd, now = this.crowd.now;
+    const size = w.party ? this.parties.get(w.party)?.who.length ?? 1 : 1, last = this.lately.get(w);
+    const near = this.placesNear(p.x, p.z, FAR).filter(q => q !== last && !q.h.shut && now >= q.later && !(q.checked && !q.ok));
+    const by = new Map<What | null, { w: number; sum: number; list: Place[]; ks: number[] }>();
+    const groups = new Set<number>();
+    for (const q of near) if (q.h.group !== undefined && q.who.length) groups.add(q.h.group);
+    for (const q of near) {
+      const d = Math.hypot(q.h.x - p.x, q.h.z - p.z), free = q.h.room - q.who.length - q.inside;
+      if (d < 5 || free < (q.h.kind === "enter" ? 1 : size)) continue;
+      const like = q.h.kind === "enter" ? 1 : placeWeight(q.h, kind, this.hour, free, q.h.group !== undefined && groups.has(q.h.group), this.heat);
+      // (not off where nobody'd see them)
+      const away = Math.hypot(q.h.x - this.px, q.h.z - this.pz), k = like * Math.exp(-d / 75) * (away > 105 ? 0.08 : away > 78 ? 0.35 : 1);
+      if (!(k > 1e-5)) continue;
+      let b = by.get(q.what);
+      if (!b) by.set(q.what, b = { w: wants(q.what, who, this.hour, this.heat, this.pull.go), sum: 0, list: [], ks: [] });
+      b.sum += k; b.list.push(q); b.ks.push(k);
+    }
+    // (only out for the walk: more, the fewer places there are)
+    const spot = kind === "jogger" ? 2.5 : 0.35 + 0.5 * walkShare(this.hour);
+    let total = spot;
+    for (const b of by.values()) total += b.w *= Math.min(1.3, b.sum) ** 0.6;
+    for (let tries = 0; tries < 4; tries++) {
+      let at = rnd() * total;
+      if ((at -= spot) >= 0) for (const b of by.values()) {
+        if ((at -= b.w) >= 0 || !(b.sum > 0)) continue;
+        let u = rnd() * b.sum, i = 0;
+        for (; i < b.list.length - 1; i++) { u -= b.ks[i]!; if (u < 0) break; }
+        const q = b.list[i]!;
+        b.sum -= b.ks[i]!; b.ks[i] = 0;
+        if (this.usable(q) && (this.joins(from, this.accessOf(q)) || Math.hypot(q.x - p.x, q.z - p.z) < 38)) return { place: q, x: q.x, z: q.z };
+        break;
+      } else break;
+    }
+    return this.elsewhere(w, from);
+  }
+
+  /** Somewhere along the pavements a minute or two's walk off, near enough to you. */
+  private elsewhere(w: Walker, from: Access[]): Goal | null {
+    const p = w.c.root.position, rnd = this.rnd, isles = from.map(a => this.net.isleOf(a.walk)), ws = this.net.near(this.px, this.pz, 125, true).filter(q => isles.includes(this.net.isleOf(q)));
+    let best: Goal | null = null, bs = -1;
+    for (let k = 0; k < 10 && ws.length; k++) {
+      const q = ws[Math.floor(rnd() * ws.length)]!, i = Math.floor(rnd() * q.pts.length);
+      if (q.cross[i]) continue;
+      const [x, z] = q.pts[i]!, d = Math.hypot(x - p.x, z - p.z), away = Math.hypot(x - this.px, z - this.pz);
+      if (d < 35 || away > 115) continue;
+      // (a good step off, and the kind of road they like)
+      const s = (away > 80 ? 0.5 : 1) * (1 - Math.abs(d - 100) / 160) * ROADS[w.persona.kind][q.road.kind] * (0.6 + 0.8 * rnd());
+      if (s > bs) { bs = s; best = { place: null, x, z }; }
+    }
+    return best;
+  }
+
+  /** Set someone on the way to somewhere; false if there isn't one. */
+  private travel(w: Walker, goal: Goal, stuck: number, from = this.from(w)): boolean {
+    const p = w.c.root.position, q = goal.place, t0 = performance.now(), R = this.router, d = this.draft;
+    if (q && (q.h.shut || !this.usable(q))) return false;
+    const door = q ? this.doorOf(q) : null, enters = q?.h.kind === "enter";
+    const x = enters ? door!.fx : q ? q.x : goal.x, z = enters ? door!.fz : q ? q.z : goal.z;
+    let ok = false;
+    const straight = R.direct(p.x, p.z, x, z, 40);
+    if (straight) { d.clear(p.x, p.z); for (const s of straight) d.add(s[0], s[1]); ok = true; }
+    else {
+      const to = q ? this.accessOf(q) : R.access(x, z, 20, 1);
+      if (this.joins(from, to)) ok = R.find(p.x, p.z, from, to, d, w.persona.side);
+    }
+    const ms = performance.now() - t0, y = this.tally;
+    y.ways++; y.wayMs += ms; y.wayMax = Math.max(y.wayMax, ms);
+    if (!ok || !d.n) return false;
+    this.draft = w.way ?? new Way();
+    w.way = d;
+    w.task = { kind: "trip", goal, until: 0, stuck } satisfies Task;
+    y.trips++;
+    this.crowd.walk(w, enters ? 0.4 : q ? 1.1 : 1.2);
+    const party = w.party ? this.parties.get(w.party) : undefined;
+    // (the slowest of them sets the pace)
+    if (party) { let v = w.persona.speed; for (const o of party.who) v = Math.min(v, o.persona.speed); w.match = Math.max(0.95, v); }
+    else w.match = undefined;
+    return true;
   }
 
   /** Nothing to do and nowhere to go from here: stand about a while (out of sight, they turn up elsewhere). */
@@ -697,30 +1243,10 @@ export class CityLife implements Director {
     this.crowd.stay(w, secs);
   }
 
-  /** From wherever they are: onto the nearest walk they can get to, or a place near by, or nothing. */
-  private rejoin(w: Walker): void {
-    const p = w.c.root.position, rnd = this.rnd;
-    for (const c of this.net.nearest(p.x, p.z, 40).slice(0, 5)) {
-      const [x, z] = c.walk.pts[c.i]!;
-      if (c.d > 1.2 && !this.reach(p.x, p.z, x, z)) continue;
-      const spot: Spot = { walk: c.walk, i: c.i, dir: rnd() < 0.5 ? 1 : -1 };
-      if (c.d <= 1.2) this.stride(w, spot);
-      else {
-        w.task = { kind: "walk", until: 0, spot };
-        this.crowd.go(w, [[x, z]], 0.9);
-      }
-      return;
-    }
-    if (this.visit(w, 40)) return;
-    // (nowhere else to go from here, as deep in a market: they stay on where they were)
-    const last = this.lately.get(w);
-    if (!last || last.h.shut || last.who.length >= last.h.room || !this.enter(w, last, false)) this.idle(w);
-  }
-
-  /** Go to a place within `r` with room, a straight clear walk away (not the one they've just left); false if there's none. */
+  /** On to another place within `r` with room, a straight clear walk away (not the one they've just left); false if there's none. */
   private visit(w: Walker, r: number, which?: (k: Doing) => boolean): boolean {
     const p = w.c.root.position, kind = w.persona.kind, last = this.lately.get(w);
-    const near = this.placesNear(p.x, p.z, r).filter(q => q !== last && (!which || which(q.h.kind)) && placeWeight(q.h, kind, this.hour, q.h.room - q.who.length, false, this.heat) > 0.2 && this.usable(q));
+    const near = this.placesNear(p.x, p.z, r).filter(q => q !== last && q.h.kind !== "enter" && (!which || which(q.h.kind)) && placeWeight(q.h, kind, this.hour, q.h.room - q.who.length, false, this.heat) > 0.2 && this.usable(q));
     for (let tries = 0; tries < 3 && near.length; tries++) {
       const q = near.splice(Math.floor(this.rnd() * near.length), 1)[0]!;
       if (Math.hypot(q.x - p.x, q.z - p.z) > 1 && !this.reach(p.x, p.z, q.x, q.z)) continue;
@@ -729,46 +1255,307 @@ export class CityLife implements Director {
     return false;
   }
 
-  /** Done at a place: on to another near by (a stall after a stall, often), or off down the street. */
+  /** Done at a place: in at its door, if it has one; on to another near by (a stall after a stall, often), or off somewhere else. */
   private done(w: Walker, t: Task): void {
+    const p = t.at!, door = (t.kind === "browse" || t.kind === "queue") && !w.party ? this.doorOf(p) : null;
     this.drop(w);
-    if (t.kind === "browse" && this.rnd() < 0.6 && this.visit(w, 30, k => k === "browse")) return;
-    if (this.rnd() < LINGER[w.persona.kind] && this.visit(w, 35)) return;
-    this.rejoin(w);
-  }
-
-  /**
-   * About to step onto a road they're crossing: look for traffic, and wait at the kerb if any is
-   * coming (not for ever: after a few seconds they go, as people do).
-   */
-  private kerb(w: Walker, t: Task): void {
-    const leg = t.leg!, crowd = this.crowd;
-    if (w.mode !== "walk" || w.fleeing || !this.probes.traffic) return;
-    const k = leg.pts.length - (w.route?.length ?? 0) - 1;
-    if (k < 0 || !leg.cross[k] || (k > 0 && leg.cross[k - 1]) || t.looked === k) return;
-    const p = w.c.root.position, [x, z] = leg.pts[k]!;
-    if (Math.hypot(x - p.x, z - p.z) > 3.2) return;
-    if (t.kerb === undefined) t.kerb = crowd.now;
-    if (crowd.now - t.kerb < 7 && this.coming(k > 0 ? leg.pts[k - 1]! : [p.x, p.z], leg, k)) {
-      t.rest = [[w.target.x, w.target.y], ...(w.route ?? []).map(q => [q.x, q.y] as [number, number])];
-      crowd.stay(w, 1.2, Math.atan2(x - p.x, z - p.z));
+    if (t.kind === "queue") this.give(w, carries(p.what, this.rnd));
+    if (door && this.rnd() < 0.45 && p.inside < 8) {
+      w.task = { kind: "trip", until: 0, goal: { place: p, x: door.fx, z: door.fz }, door } satisfies Task;
+      this.crowd.go(w, [[door.fx, door.fz]], 0.25);
       return;
     }
-    t.looked = k;
-    t.kerb = undefined;
+    if (t.kind === "browse" && this.rnd() < 0.55 && !w.party && this.visit(w, 30, k => k === "browse")) return;
+    this.think(w);
   }
 
-  /** Is a vehicle heading for the crossing that starts at point `k` of a stretch? */
-  private coming(from: P2, leg: Leg, k: number): boolean {
-    let e = k;
-    while (e + 1 < leg.pts.length && leg.cross[e]) e++;
-    const [bx, bz] = leg.pts[e]!, mx = (from[0] + bx) / 2, mz = (from[1] + bz) / 2, half = Math.hypot(bx - from[0], bz - from[1]) / 2;
-    for (const v of this.probes.traffic!.near(mx, mz, 20 + half)) {
-      const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), rx = mx - v.x, rz = mz - v.z;
-      const ahead = rx * fx + rz * fz;
-      if (ahead > -3 && ahead < 20 && Math.abs(rx * fz - rz * fx) < half + 2) return true;
+  // ---- in at a door, and out again ------------------------------------------------------------------
+
+  /** In at a door: straight through, and out of sight inside. (With `comeOut`, all there is to entering a building.) */
+  private goIn(w: Walker, p: Place, door: Door, stage?: Task["stage"]): void {
+    this.lately.set(w, p);
+    w.task = { kind: stage ? "with" : "door", at: p, door, until: 0, stage } satisfies Task;
+    this.crowd.through(w, door.ix, door.iz);
+  }
+
+  /** They've gone in: out of sight till they've done what they came for. */
+  private inside(w: Walker, t: Task): void {
+    const p = t.at!, door = t.door!, now = this.crowd.now;
+    // (seen in there after all, over a low wall, say: a step further in, and they wait till they aren't)
+    if (Math.hypot(door.ix - this.px, door.iz - this.pz) < 60 && seen(this.view, door.ix, door.iz) && !this.hidden(door.ix, door.iz) && (t.stuck ?? 0) < 8) {
+      t.stuck = (t.stuck ?? 0) + 1;
+      this.crowd.stay(w, 1.5);
+      return;
     }
-    return false;
+    const by = t.kind === "with";
+    this.tally.ins++;
+    p.inside++;
+    if (!w.away) this.out--;
+    this.crowd.park(w);
+    w.carry = w.carry === "phone" ? "phone" : null;
+    w.cup = undefined;
+    w.task = { kind: by ? "with" : "inside", at: p, door, until: now + staysFor(p.what, this.rnd), stage: by ? "inside" : undefined } satisfies Task;
+    // (home for the day, often)
+    if (!by && !w.party && p.what === "home" && this.rnd() < 0.5) { p.inside--; w.task = undefined; }
+  }
+
+  /** Out again: from inside the door to the step in front of it, once there's nobody in the way. */
+  private comeOut(w: Walker, t: Task): boolean {
+    const p = t.at!, d = t.door!, now = this.crowd.now;
+    if (now - p.let < 1.4 || this.crowded(d.fx, d.fz, 0.85) || this.crowded(d.ix, d.iz, 0.7) || Math.hypot(d.fx - this.px, d.fz - this.pz) < 1.2) return false;
+    const far = Math.hypot(d.ix - this.px, d.iz - this.pz);
+    if (far > GONE) { p.inside--; w.task = undefined; this.leaveParty(w, false); return false; }
+    if (far < 60 && seen(this.view, d.ix, d.iz) && !this.hidden(d.ix, d.iz)) return false;
+    p.let = now;
+    p.inside = Math.max(0, p.inside - 1);
+    this.lately.set(w, p);
+    this.tally.outs++;
+    this.crowd.place(w, d.ix, d.iz, d.yaw + Math.PI, this.probes.floor(d.fx, d.fz));
+    this.out++;
+    this.give(w, carries(p.what, this.rnd));
+    w.task = { kind: t.kind === "with" ? "with" : "door", stage: t.kind === "with" ? "out" : undefined, out: true, at: p, door: d, until: 0 } satisfies Task;
+    this.crowd.through(w, d.fx, d.fz);
+    return true;
+  }
+
+  // ---- company ----------------------------------------------------------------------------------------
+
+  /** They go their own way from now on. */
+  private leaveParty(w: Walker, on: boolean): void {
+    const p = w.party ? this.parties.get(w.party) : undefined;
+    w.party = 0;
+    w.beside = undefined;
+    w.match = undefined;
+    if (!p) return;
+    const i = p.who.indexOf(w);
+    if (i >= 0) p.who.splice(i, 1);
+    const t = task(w);
+    if (t?.kind === "with") {
+      if (t.stage === "inside") { t.kind = "inside"; t.until = this.crowd.now; }
+      else { w.task = undefined; if (on && !w.away) this.think(w); }
+    }
+    if (p.who.length < 2 || i === 0) {
+      this.parties.delete(p.id);
+      for (const o of [...p.who]) this.leaveParty(o, true);
+    }
+  }
+
+  /** People out together, a few times a second: whoever's standing about sets off after whoever leads; in at a door after them, and out. */
+  private together(p: Party): void {
+    const lead = p.who[0]!, lt = task(lead), crowd = this.crowd, now = crowd.now;
+    if (crowd.busy(lead) && !lead.away) return;
+    const q = lead.c.root.position;
+    for (let k = p.who.length - 1; k > 0; k--) {
+      const w = p.who[k];
+      if (!w) continue;
+      const t = task(w);
+      if (!w.away && crowd.busy(w)) continue;
+      if (!t || t.kind !== "with") { this.leaveParty(w, false); continue; }
+      if (t.stage === "inside") { if (!lead.away && lt?.kind !== "door") this.comeOut(w, t); continue; }
+      if (t.stage === "in" || t.stage === "out") continue;
+      const at = w.c.root.position, d = lead.away ? 0 : Math.hypot(at.x - q.x, at.z - q.z);
+      if (d > 28) { this.leaveParty(w, true); continue; }
+      // (gone in: in after them)
+      if (lt?.kind === "inside" || (lt?.kind === "door" && !lt.out && d < 3)) {
+        if (t.stage !== "door" && !this.crowded(lt.door!.fx, lt.door!.fz, 0.6, w)) { t.stage = "door"; t.door = lt.door; t.at = lt.at; w.beside = undefined; crowd.go(w, [[lt.door!.fx, lt.door!.fz]], 0.3, 0.9); }
+        continue;
+      }
+      if (t.stage === "door") t.stage = "by";
+      if (w.mode === "stand" && !w.seat) {
+        const s = this.slotBy(lead, k), off = Math.hypot(s[0] - at.x, s[1] - at.z), still = lead.mode !== "walk" || lead.hold;
+        if (still ? off > 0.75 && (lead.v < 0.2) : off > 0.45) {
+          (w.way ??= new Way()).clear(at.x, at.z).add(s[0], s[1]);
+          crowd.walk(w, 0.15);
+        } else if (still && w.until < now + 0.5) crowd.stay(w, 3, lead.mode === "stand" ? Math.atan2(q.x - at.x, q.z - at.z) : lead.heading);
+      }
+    }
+    if (p.who.length > 1 && !lead.away) this.social.chatter(p);
+  }
+
+  /** Where the `k`th of a party goes: at the leader's side where there's room for it, else behind them. */
+  private slotBy(lead: Walker, k: number): P2 {
+    const q = lead.c.root.position, yaw = lead.mode === "walk" && lead.wantYaw !== undefined ? lead.heading + 0.5 * Math.atan2(Math.sin(lead.wantYaw - lead.heading), Math.cos(lead.wantYaw - lead.heading)) : lead.heading;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), side = (k % 2 ? -1 : 1), wide = 0.68;
+    // (their right is (−cos, sin): the first on one side, the second on the other, the rest behind)
+    const back = k > 2 ? 0.95 : 0.05;
+    const x = q.x - Math.cos(yaw) * wide * side * (k > 2 ? 0.55 : 1) - fx * back, z = q.z + Math.sin(yaw) * wide * side * (k > 2 ? 0.55 : 1) - fz * back;
+    if (this.footing.gap(x, z) > 0.33 && (lead.onRoad || !this.footing.road(x, z)) && this.cars.gap(x, z, 0.5) > 0.3) return SLOT(x, z);
+    return SLOT(q.x - fx * 0.85 * k, q.z - fz * 0.85 * k);
+  }
+
+  /** Keeping up with whoever leads: on to their place at the leader's side, a little quicker or slower to be there. */
+  private keepBy(w: Walker, t: Task): void {
+    const p = w.party ? this.parties.get(w.party) : undefined, lead = p?.who[0];
+    if (!p || !lead || t.stage !== "by" || lead.away) return;
+    const k = p.who.indexOf(w), at = w.c.root.position, s = this.slotBy(lead, k), [x, z] = s;
+    const way = w.way!.clear(at.x, at.z), d = Math.hypot(x - at.x, z - at.z);
+    if (lead.mode === "walk" && !lead.hold && lead.v > 0.15) {
+      const yaw = lead.heading, fx = Math.sin(yaw), fz = Math.cos(yaw), on = (x - at.x) * fx + (z - at.z) * fz, beside = Math.hypot(x - lead.c.root.position.x, z - lead.c.root.position.z) < 0.8;
+      way.add(x + fx * 1.4, z + fz * 1.4);
+      w.match = Math.max(0.25, Math.min(lead.v * 1.35 + 0.35, lead.v + on * 0.9));
+      w.near = -1;
+      w.beside = beside && Math.abs(on) < 0.6 ? lead : undefined;
+      // (well behind, or round a corner from them: at a brisk walk, then a trot; and no dawdling on a road)
+      if (d > 1.8) w.match = Math.max(w.match, Math.min(on > 4 || d > 6 ? 2 : 1.7, lead.v * 1.35 + 0.2));
+      if (w.onRoad) w.match = Math.max(w.match, d > 0.8 ? 1.25 : 0);
+    } else { way.add(x, z); w.near = 0.2; w.match = Math.min(1.6, (w.onRoad ? 1.1 : 0.8) + 0.3 * Math.max(0, d - 1.5)); w.beside = undefined; }
+  }
+
+  // ---- crossing a road ----------------------------------------------------------------------------------
+
+  /** What the crowd asks before each look ahead of somebody walking. */
+  guide(w: Walker): void {
+    const t = task(w);
+    if (!t) return;
+    if (t.kind === "with") { this.keepBy(w, t); return; }
+    if (t.kind === "trip" && w.way) this.kerb(w, t, w.way);
+    else w.hold = false;
+  }
+
+  /** About to step onto a road: they stop at the kerb and look both ways, and go when it's safe (and the light's with them). */
+  private kerb(w: Walker, t: Task, way: Way): void {
+    let k = way.k;
+    if (k >= way.n) return;
+    if (!way.road[k]) k++;
+    if (k >= way.n || !way.road[k] || (k > 0 && way.road[k - 1])) { way.gate = kerbAfter(way, way.k); if (w.hold) { w.hold = false; w.gaze = undefined; } return; }
+    const p = w.c.root.position, kx = way.px(k), kz = way.pz(k), d = Math.hypot(kx - p.x, kz - p.z), now = this.crowd.now;
+    if (t.over === k) {
+      // (clear to go a while ago, and still here: they stopped for somebody. They look again)
+      if (w.onRoad || now - (t.went ?? now) < 3 || k === 0) { way.gate = kerbAfter(way, k); return; }
+      t.over = undefined;
+    }
+    // (no cutting the corner out onto it: to the kerb first)
+    way.gate = k - 1;
+    // (well on it already: over they go. Unless it's the road before they're still coming off; a step over the edge is still the kerb)
+    if (this.footing.road(p.x, p.z)) {
+      const ax = way.x[k]! - kx, az = way.z[k]! - kz, l = Math.hypot(ax, az) || 1, on = ((p.x - kx) * ax + (p.z - kz) * az) / l, by = Math.abs((p.x - kx) * az - (p.z - kz) * ax) / l;
+      if (k === 0 || (on > 1.1 && by < 0.9 && this.net.crossing(p.x, p.z, ax / l, az / l))) {
+        t.over = k; way.gate = kerbAfter(way, k); w.hold = false; w.gaze = undefined;
+        return;
+      }
+      if (d > 1.4) return;
+    }
+    // (there; or as near as those already waiting let them; or one of those, shoved back a little)
+    if (d > (t.kerb === k ? 3.5 : w.v < 0.25 ? 2.5 : 0.75 + 0.55 * w.v) && way.k !== k) { w.hold = false; w.gaze = undefined; return; }
+    const waited = t.kerb === k ? now - t.since! : 0, safe = this.safe(way, k, w.match ?? w.persona.speed, waited);
+    t.lit = this.byLights;
+    if (safe) {
+      t.over = k; t.went = now; t.kerb = undefined;
+      way.gate = kerbAfter(way, k);
+      w.hold = false;
+      w.gaze = undefined;
+      return;
+    }
+    if (t.kerb !== k) { t.kerb = k; t.since = now; this.tally.waits++; }
+    w.hold = true;
+    // (one way, then the other)
+    const ax = way.x[k]! - kx, az = way.z[k]! - kz, l = Math.hypot(ax, az) || 1, s = Math.floor(now * 0.7 + (w.seed % 7)) % 2 ? 1 : -1;
+    (w.gaze ??= new THREE.Vector3()).set(kx + ax / l * 4 - az / l * 9 * s, p.y + 1.35, kz + az / l * 4 + ax / l * 9 * s);
+  }
+
+  /** Is it safe to cross from point `k − 1` of a way, the crossing ending where its road does? `waited`: s at the kerb so far. */
+  private safe(way: Way, k: number, pace: number, waited: number): boolean {
+    const tr = this.probes.traffic;
+    if (!tr) return true;
+    let e = k;
+    while (e + 1 < way.n && way.road[e + 1]) e++;
+    const ax = way.px(k), az = way.pz(k), bx = way.x[e]!, bz = way.z[e]!, dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz) || 1, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    const secs = len / Math.max(0.8, pace);
+    // the lights, if the crossing's by any
+    let lit = this.byLights = false;
+    for (const c of this.net.crossingsNear(mx, mz, 15)) {
+      if (!c.lit || Math.abs(c.hx * dx + c.hz * dz) / len > 0.55) continue;
+      const g = this.watch(c.x, c.z, Math.atan2(c.hx, c.hz));
+      if (g.light === null) continue;
+      lit = this.byLights = true;
+      if (g.light !== "red") return false;
+      // (red a while already: not enough of it left; not known how long, they wait for the next)
+      const been = Number.isNaN(g.since) ? (waited > 45 ? 0 : 99) : this.crowd.now - g.since;
+      if (been + secs > RED) return false;
+      break;
+    }
+    const need = lit ? 1.6 : waited > 9 ? 2.4 : waited > 4 ? secs * 0.75 : secs * 0.9 + 0.8;
+    for (const v of tr.near(mx, mz, 46)) {
+      const sp = v.speed ?? 8;
+      if (sp < 0.5) continue;
+      const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), rx = mx - v.x, rz = mz - v.z, on = rx * fx + rz * fz;
+      if (on < -2 || Math.abs(rx * fz - rz * fx) > len / 2 + 1.4) continue;
+      if ((on - 2.6) / sp < need) return false;
+    }
+    // (and you, at the wheel)
+    for (let i = 0; i < this.cars.n; i++) if (this.cars.x[i] === this.px && this.cars.z[i] === this.pz) {
+      const on = (mx - this.px) * this.cars.s[i]! + (mz - this.pz) * this.cars.c[i]!, side = Math.abs((mx - this.px) * this.cars.c[i]! - (mz - this.pz) * this.cars.s[i]!);
+      if (on > -2 && side < len / 2 + 1.5 && (on - 2.6) / this.cars.v[i]! < secs + 1) return false;
+    }
+    return true;
+  }
+
+  /** (whether the crossing last looked at has lights) */
+  private byLights = false;
+
+  /** The light for the road at a crossing, and how long it's shown it. */
+  private watch(x: number, z: number, yaw: number): Watch {
+    for (const g of this.watches) if (g.x === x && g.z === z) { g.asked = this.crowd.now; return g; }
+    const g: Watch = { x, z, yaw, light: this.probes.traffic!.signalAt?.(x, z, yaw) ?? null, since: NaN, asked: this.crowd.now };
+    this.watches.push(g);
+    return g;
+  }
+  private watchLights(): void {
+    const at = this.probes.traffic?.signalAt;
+    if (!at) return;
+    // (the lit crossings near you, whether anybody's waiting or not: so it's known when they changed)
+    if (this.lights.length === 0 || Math.hypot(this.px - this.lightsAt[0], this.pz - this.lightsAt[1]) > 30 || this.crowd.now > this.lightsAt[2]) {
+      this.lights = this.net.crossingsNear(this.px, this.pz, 140).filter(c => c.lit);
+      this.lightsAt = [this.px, this.pz, this.crowd.now + 10];
+    }
+    for (const c of this.lights) this.watch(c.x, c.z, Math.atan2(c.hx, c.hz));
+    for (let i = this.watches.length - 1; i >= 0; i--) {
+      const g = this.watches[i]!, l = this.probes.traffic!.signalAt!(g.x, g.z, g.yaw);
+      if (l !== g.light) { g.light = l; g.since = this.crowd.now; }
+      if (this.crowd.now - g.asked > 30) this.watches.splice(i, 1);
+    }
+  }
+  private lights: Crossing[] = [];
+  private lightsAt: [number, number, number] = [NaN, NaN, 0];
+
+  /**
+   * Tell the traffic who's on the road, or has waited long enough at the kerb to be let over: call it
+   * just before the traffic moves, with the list its drivers brake for (Traffic.obstacles). Each is a
+   * row of small circles across what's left of their way over, so a driver sees where they're going
+   * and stops short of it, not only for where they are.
+   */
+  warn(list: { x: number; y: number; z: number; r: number }[]): void {
+    for (let i = list.length - 1; i >= 0; i--) if ((list[i] as { person?: boolean }).person) { list[i] = list[list.length - 1]!; list.length--; }
+    if (this.asleep) return;
+    let n = 0;
+    const put = (x: number, y: number, z: number, r: number) => {
+      const c = this.circles[n] ?? (this.circles[n] = { x: 0, y: 0, z: 0, r: 0, person: true });
+      n++;
+      c.x = x; c.y = y; c.z = z; c.r = r;
+      list.push(c);
+    };
+    for (const w of this.crowd.people) {
+      if (w.away || n > 60) continue;
+      const p = w.c.root.position, t = task(w);
+      // (no lights, and a while at the kerb: a driver lets them over; not for ever, if they don't take it, nor over a wide road)
+      let waits = false;
+      if (w.hold && t?.kerb !== undefined && !t.lit && w.way) {
+        const s = (this.crowd.now - t.since!) % 24;
+        waits = s > 6 && s < 14 && Math.hypot(w.way.x[t.kerb]! - w.way.px(t.kerb), w.way.z[t.kerb]! - w.way.pz(t.kerb)) < 10;
+      }
+      // (stepping off the kerb: a driver sees it coming)
+      const way = w.way, off = !w.onRoad && !w.hold && w.mode === "walk" && t?.over !== undefined && !!way && t.over < way.n && way.k <= t.over && way.k >= t.over - 1 && Math.hypot(way.px(t.over) - p.x, way.pz(t.over) - p.z) < 1.6;
+      if (!w.onRoad && !waits && !off) continue;
+      put(p.x, p.y, p.z, w.onRoad ? 0.45 : 0.2);
+      if (!way || w.mode !== "walk" || w.fleeing || t?.kind !== "trip") continue;
+      // on from here, a circle every metre and a half, as far as the far kerb (a driver who's let them wait: the near half)
+      let x = p.x, z = p.z, left = waits ? 4.5 : 7;
+      for (let k = waits ? t!.kerb! : off ? t!.over! : way.k; k < way.n && way.road[k] && left > 0; k++) {
+        const l = Math.hypot(way.x[k]! - x, way.z[k]! - z);
+        for (let s = 1.4; s < l && left > 0; s += 1.5, left -= 1.5) put(x + (way.x[k]! - x) * s / l, p.y, z + (way.z[k]! - z) * s / l, 0.3);
+        x = way.x[k]!; z = way.z[k]!;
+      }
+    }
   }
 
   // ---- what the crowd asks ---------------------------------------------------------------------
@@ -776,56 +1563,70 @@ export class CityLife implements Director {
   /** Someone's free (done standing, got away from a fight, let go): back to what they were doing, or on to the next thing. */
   free(w: Walker): boolean {
     const t = task(w), crowd = this.crowd, now = crowd.now, p = w.c.root.position;
-    if (!t) this.rejoin(w);
-    else if (t.at) {
-      const s = t.slot!, off = Math.hypot(p.x - s[0], p.z - s[1]);
-      if (now >= t.until && !t.coming) this.done(w, t);
-      else if (t.kind === "stroll" && !t.coming) this.amble(w, t);
-      else if (off < (t.seated ? 1.1 : 0.5) && !t.coming) this.stand(w, t);
-      else if (off < 1 || this.reach(p.x, p.z, s[0], s[1])) {
-        // (stepped aside, or called away: back to their spot)
-        t.back = !t.coming;
-        t.coming = true;
-        crowd.go(w, [s], 0.22);
-      } else { this.drop(w); this.rejoin(w); }
-    } else if (t.kind === "walk" && t.rest) {
-      // at the kerb: look again
-      const rest = t.rest;
-      t.rest = undefined;
-      crowd.go(w, rest, 0.9);
-    } else if (t.kind === "walk" && t.spot) {
-      const s = t.spot, near = this.nearestOn(s, p.x, p.z);
-      if (near >= 0) this.stride(w, { walk: s.walk, i: near, dir: s.dir });
-      else this.rejoin(w);
-    } else this.rejoin(w);
+    if (!t) { this.think(w); return true; }
+    switch (t.kind) {
+      case "trip":
+        if (t.thinking) { crowd.stay(w, 2); if (!this.thinking.includes(w)) this.thinking.push(w); }
+        // (called away on the way somewhere: on there from here)
+        else this.resume(w, t.goal);
+        return true;
+      case "idle": case "door": if (t.kind === "door" && !t.out && t.stuck) this.inside(w, t); else this.think(w); return true;
+      case "inside": return true;
+      case "with":
+        if (t.stage === "in" && t.stuck) { this.inside(w, t); return true; }
+        if (t.stage !== "by" && t.stage !== "door") t.stage = "by";
+        crowd.stay(w, 3);
+        return true;
+      case "meet": this.social.free(w); return true;
+      case "serve":
+        // (nobody to serve, and nobody looking: gone)
+        if (!t.at!.who.length && !seen(this.view, p.x, p.z)) this.retire(w); else crowd.stay(w, 20, t.face, t.slot);
+        return true;
+    }
+    const s = t.slot!, off = Math.hypot(p.x - s[0], p.z - s[1]);
+    if (now >= t.until && !t.coming) this.done(w, t);
+    else if (t.kind === "stroll" && !t.coming) this.amble(w, t);
+    else if (off < (t.seated ? 1.1 : 0.5) && !t.coming) this.stand(w, t);
+    else if (off < 1 || this.reach(p.x, p.z, s[0], s[1])) {
+      // (stepped aside, or called away: back to their spot)
+      t.back = !t.coming;
+      t.coming = true;
+      crowd.go(w, [s], 0.22);
+    } else { this.drop(w); this.think(w); }
     return true;
   }
 
-  /** the point of a spot's walk within a few steps of (x, z), or −1 */
-  private nearestOn(s: Spot, x: number, z: number): number {
-    let best = 16, at = -1;
-    s.walk.pts.forEach((q, i) => { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < best) { best = d; at = i; } });
-    return at;
-  }
-
-  /** Someone reached the end of the way they were sent: at their place they start on what's done there; walking, the next stretch (or a stop at somewhere they're passing). */
+  /** Someone reached the end of the way they were sent: in at the door, or at their place they start on what's done there. */
   arrived(w: Walker): void {
     const t = task(w), now = this.crowd.now;
-    if (!t) { this.rejoin(w); return; }
-    if (t.at) {
-      if (t.kind === "stroll" && !t.coming) {
-        if (now >= t.until) this.done(w, t);
-        else if (this.rnd() < 0.45) this.crowd.stay(w, 2 + this.rnd() * 6, undefined, t.slot, 0.6);
-        else this.amble(w, t);
-      } else if (t.coming && !t.back) this.settle(w, t, false);
-      else { t.coming = false; t.back = false; this.stand(w, t); }
-      return;
+    if (!t) { this.think(w); return; }
+    switch (t.kind) {
+      case "trip": {
+        const q = t.goal?.place;
+        this.tally.arrived++;
+        if (!q) { this.think(w); return; }
+        const door = t.door ?? (q.h.kind === "enter" ? this.doorOf(q) : null);
+        if (door) { this.goIn(w, q, door); return; }
+        if (!this.enter(w, q, false)) this.think(w);
+        return;
+      }
+      case "door": if (t.out) { this.lately.set(w, t.at!); this.drop(w); this.think(w); } else this.inside(w, t); return;
+      case "with":
+        if (t.stage === "door") { this.goIn(w, t.at!, t.door!, "in"); return; }
+        if (t.stage === "in") { this.inside(w, t); return; }
+        t.stage = "by";
+        this.crowd.stay(w, 2.5);
+        return;
+      case "meet": this.social.arrived(w); return;
+      case "idle": case "inside": this.think(w); return;
+      case "serve": this.crowd.stay(w, 20, t.face, t.slot); return;
     }
-    if (t.kind !== "walk" || !t.spot) { this.rejoin(w); return; }
-    // somewhere to stop near here? (sooner at a dead end than turn straight round)
-    const stop = STOPS[w.persona.kind] * (t.dead ? 2.5 : 1);
-    if (this.rnd() < stop && this.visit(w, 28)) return;
-    this.stride(w, t.spot);
+    if (t.kind === "stroll" && !t.coming) {
+      if (now >= t.until) this.done(w, t);
+      else if (this.rnd() < 0.45) this.crowd.stay(w, 2 + this.rnd() * 6, undefined, t.slot, 0.6);
+      else this.amble(w, t);
+    } else if (t.coming && !t.back) this.settle(w, t, false);
+    else { t.coming = false; t.back = false; this.stand(w, t); }
   }
 
   /** Somewhere to run to, about (dx, dz) from where they are: that way if it's clear, or as near it as there's a clear run. */
@@ -833,22 +1634,26 @@ export class CityLife implements Director {
     const p = w.c.root.position, l = Math.hypot(dx, dz) || 1, a0 = Math.atan2(dx, dz);
     for (const far of [l, l * 0.6, l * 0.35]) for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) {
       const x = p.x + Math.sin(a0 + turn) * far, z = p.z + Math.cos(a0 + turn) * far;
-      if (this.roomy(x, z) && this.reach(p.x, p.z, x, z)) return new THREE.Vector2(x, z);
+      if (this.roomy(x, z) && this.reach(p.x, p.z, x, z, true)) return new THREE.Vector2(x, z);
     }
     return new THREE.Vector2(p.x, p.z);
   }
 
-  /** Can someone step from a to b (stepping round somebody): nothing solid there or in between? */
-  step(ax: number, az: number, bx: number, bz: number): boolean {
-    return this.clear(bx, bz) && this.way(ax, az, bx, bz);
-  }
-
   /** Everyone's been replaced: nobody's anywhere. */
   reset(): void {
-    for (const p of this.live) { p.who.length = 0; p.speaker = undefined; }
+    for (const p of this.live) { p.who.length = 0; p.inside = 0; p.speaker = p.server = undefined; }
     this.live.clear();
+    this.parties.clear();
+    this.thinking.length = 0;
+    this.social.clear();
     this.pair = null;
     this.began = false;
     this.cursor = 0;
   }
 }
+
+const FRESH: Band = { near: 7, far: 105, shown: 0 };
+/** (the parts of somebody that must be hidden: how far to one side, how high) */
+const HIDES = [[0, 1.3], [0.45, 0.5], [-0.45, 1.65]] as const;
+const _slot: P2 = [0, 0];
+const SLOT = (x: number, z: number): P2 => { _slot[0] = x; _slot[1] = z; return _slot; };

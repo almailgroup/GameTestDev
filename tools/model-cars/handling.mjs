@@ -1,0 +1,223 @@
+// How each real vehicle drives: what's particular to it, for the game's physics
+// (src/engine/vehicle/specs.ts makes the driving spec from it; docs/car-physics.md has every
+// figure's source, and what the game then measures against the real one). A model the table hasn't got
+// is driven on its category's typical numbers (TYPICAL_HANDLING).
+//
+//   says       its character in one line: what the numbers are there to make felt
+//   front      share of the weight on the front wheels, with its driver
+//   cg         the centre of mass over the ground, m (NHTSA's static stability factor: half the track / cg)
+//   circle     turning circle, kerb to kerb, m
+//   turns      the steering wheel's turns, lock to lock
+//   rear       degrees the back wheels steer at most (against the front ones at town speeds, with them at speed)
+//   slack      degrees of road-wheel angle lost round straight ahead (a solid front axle's vagueness)
+//   tyre       "summer" | "sport" (an SUV's performance tyre) | "comfort" | "highway" (all-season) | "at" (all-terrain)
+//   tyreR      the real tyre's radius, m (its model's may be a little out: the gearing's put right for it)
+//   pad        the most it holds on a skidpad, g;  stop   100–0 km/h, m
+//   under      understeer gradient, deg/g;  spare   how much more grip the back has than the front at the limit
+//              (large: it only ever runs wide; near nothing: the tail joins in)
+//   cd, area   drag coefficient, frontal area (m²)
+//   split      the engine's share to the front axle (0 rear drive, 1 front drive)
+//   centre, frontDiff, rearDiff   how the differentials share it: "open" | "lsd" | "locked"
+//   springs    front and back: [ride frequency Hz, droop m, bump m, unsprung kg a corner]; roll deg/g;
+//              damp × its kind's damping; anti × its kind's anti-dive and anti-squat; leaf/coil/air by `springs`
+//   shift      seconds a gear change takes;  stall   the torque converter's multiplication at a standstill
+//   lag        seconds the engine takes to answer the pedal (turbos; none for a motor)
+//   launch     the share of its push its electronics let through off the line (all of it by 45 km/h; 1 if not given)
+//   slip       how much wheelspin its traction control lets by (1: the game's usual)
+//   esc        degrees the tail may step out before it's caught
+//   nm         the game's torque, × the real engine's (what's lost between it and the road)
+//   real       the other published figures: to60 (0–60 mph, s, with the magazines' one-foot rollout), quarter
+//              [s, km/h], top (km/h); `est`: which figures (these, or pad, stop, circle) nobody has published for
+//              it: worked out from its nearest relatives
+
+/** by the model's name in specs.mjs's KNOWN */
+export const HANDLING = {
+  "Land Cruiser 250": {
+    says: "Upright and easy-going: leans, dives on its brakes, never hurried",
+    front: 0.54, cg: 0.74, circle: 12.2, turns: 3.24, tyre: "highway", tyreR: 0.414, pad: 0.7, stop: 43.5, under: 3.6, spare: 0.09, cd: 0.36, area: 3.05,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.13, 0.11, 0.1, 62], rear: [1.28, 0.13, 0.12, 92], roll: 6.4, damp: 0.92, anti: 0.6 },
+    shift: 0.3, stall: 1.8, lag: 0.12, launch: 0.55, slip: 0.9, esc: 7, nm: 0.8,
+    real: { to60: 7.9, quarter: [16.2, 138], top: 175, est: [] },
+  },
+  "Land Cruiser 300 VX.R": {
+    says: "Heavy, calm and sure: strong mid-range shove, leans then holds",
+    front: 0.54, cg: 0.74, circle: 11.8, turns: 3.0, tyre: "highway", tyreR: 0.4, pad: 0.73, stop: 42, under: 3.1, spare: 0.08, cd: 0.36, area: 3.15,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.12, 0.1, 0.09, 65], rear: [1.26, 0.13, 0.12, 92], roll: 5.3, damp: 1, anti: 0.9 },
+    shift: 0.24, stall: 1.9, lag: 0.28, launch: 0.36, slip: 1, esc: 8, nm: 0.9,
+    real: { to60: 6.5, quarter: [14.9, 151], top: 210, est: ["quarter", "stop", "pad"] },
+  },
+  "RAV4 Hybrid": {
+    says: "Light and front-led: pulled round by its nose, modest, quick to turn in, runs wide early",
+    front: 0.58, cg: 0.645, circle: 11.0, turns: 2.76, tyre: "highway", tyreR: 0.364, pad: 0.8, stop: 42.8, under: 3.0, spare: 0.13, cd: 0.32, area: 2.65,
+    split: 0.8, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.3, 0.085, 0.08, 42], rear: [1.44, 0.09, 0.09, 42], roll: 4.6, damp: 1, anti: 1 },
+    shift: 0.12, stall: 1.3, lag: 0.12, slip: 0.8, esc: 6, nm: 0.84,
+    real: { to60: 7.8, quarter: [16.0, 141], top: 180, est: ["quarter", "pad"] },
+  },
+  Escalade: {
+    says: "A big V8 lounge: surges and glides, long to stop, unwilling to hurry round bends",
+    front: 0.51, cg: 0.754, circle: 12.1, turns: 3.2, tyre: "highway", tyreR: 0.417, pad: 0.71, stop: 44.5, under: 3.4, spare: 0.1, cd: 0.36, area: 3.35,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.08, 0.095, 0.095, 62], rear: [1.2, 0.1, 0.1, 62], roll: 4.9, damp: 0.95, anti: 0.9 },
+    shift: 0.18, stall: 1.9, lag: 0.06, launch: 0.6, slip: 1, esc: 7, nm: 0.85,
+    real: { to60: 6.0, quarter: [14.6, 155], top: 200, est: ["stop"] },
+  },
+  "G 63": {
+    says: "Tall and brutal: leaps off the line nose up, its weight thrown side to side, stops hard",
+    front: 0.53, cg: 0.79, circle: 13.6, turns: 2.7, tyre: "sport", tyreR: 0.395, pad: 0.81, stop: 37.6, under: 2.6, spare: 0.06, cd: 0.44, area: 3.2,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.36, 0.1, 0.085, 70], rear: [1.52, 0.14, 0.085, 98], roll: 5.4, damp: 1.05, anti: 0.6 },
+    shift: 0.1, stall: 2, lag: 0.14, launch: 0.88, slip: 1.3, esc: 9, nm: 0.92,
+    real: { to60: 4.1, quarter: [12.4, 174], top: 220, est: [] },
+  },
+  LX700h: {
+    says: "Soft on its height-controlled springs, a motor's quiet push under the turbos, wallows if pressed",
+    front: 0.51, cg: 0.755, circle: 12.0, turns: 3.2, tyre: "highway", tyreR: 0.412, pad: 0.73, stop: 43, under: 3.4, spare: 0.09, cd: 0.36, area: 3.15,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.04, 0.105, 0.1, 68], rear: [1.15, 0.125, 0.115, 95], roll: 5.8, damp: 0.95, anti: 0.8 },
+    shift: 0.24, stall: 1.8, lag: 0.05, launch: 0.66, slip: 0.9, esc: 7, nm: 0.86,
+    real: { to60: 5.8, quarter: [14.3, 155], top: 210, est: ["stop", "pad"] },
+  },
+  QX80: {
+    says: "Flat for its size on hydraulic body control: a big V8's rising push, a hard bite on the brakes",
+    front: 0.51, cg: 0.745, circle: 12.6, turns: 3.5, tyre: "highway", tyreR: 0.417, pad: 0.74, stop: 39.5, under: 2.9, spare: 0.07, cd: 0.37, area: 3.35,
+    split: 0.25, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.16, 0.1, 0.1, 65], rear: [1.3, 0.1, 0.1, 66], roll: 4.2, damp: 1.05, anti: 0.7 },
+    shift: 0.3, stall: 2, lag: 0.05, launch: 0.8, slip: 1, esc: 8, nm: 0.86,
+    real: { to60: 6.1, quarter: [14.9, 153], top: 210, est: ["pad"] },
+  },
+  Cybertruck: {
+    says: "Instant and silent: all its shove at once, three tonnes held flat, quick steer-by-wire with the back wheels helping",
+    front: 0.49, cg: 0.645, circle: 13.3, turns: 0.94, rear: 6, tyre: "highway", pad: 0.75, stop: 44.9, under: 2.2, spare: 0.05, cd: 0.34, area: 3.2,
+    split: 0.45, centre: "open", frontDiff: "locked", rearDiff: "locked",
+    springs: { front: [1.24, 0.11, 0.12, 75], rear: [1.38, 0.11, 0.13, 80], roll: 4.2, damp: 1.1, anti: 1.1 },
+    shift: 0, stall: 1, lag: 0.02, slip: 0.9, esc: 6, nm: 1,
+    real: { to60: 4.0, quarter: [12.4, 179], top: 180, est: [] },
+  },
+  "F-150 XLT": {
+    says: "An honest old truck: slow in its steering, light and skittish behind when empty, one wheel spinning in the wet",
+    front: 0.57, cg: 0.746, circle: 13.3, turns: 3.7, slack: 0.4, tyre: "highway", tyreR: 0.401, pad: 0.71, stop: 45.5, under: 4.2, spare: 0.07, cd: 0.4, area: 3.4,
+    split: 0, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.24, 0.09, 0.085, 58], rear: [1.5, 0.09, 0.12, 105], roll: 5.8, damp: 0.9, anti: 0.9 },
+    shift: 0.42, stall: 2.1, lag: 0.05, launch: 0.88, slip: 1.2, esc: 11, nm: 0.86,
+    real: { to60: 8.8, quarter: [16.7, 134], top: 170, est: ["quarter", "stop", "pad"] },
+  },
+  Gladiator: {
+    says: "Two solid axles and a long frame: vague and slow to answer, wanders at speed, unbothered off the road",
+    front: 0.53, cg: 0.75, circle: 13.6, turns: 3.24, slack: 0.9, tyre: "at", tyreR: 0.409, pad: 0.73, stop: 45.1, under: 4.6, spare: 0.08, cd: 0.57, area: 3.1,
+    split: 0.35, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.12, 0.13, 0.11, 100], rear: [1.25, 0.14, 0.13, 102], roll: 6.4, damp: 0.88, anti: 0.7 }, solidFront: true,
+    shift: 0.32, stall: 1.9, lag: 0.05, launch: 0.8, slip: 1.2, esc: 9, nm: 0.9,
+    real: { to60: 8.1, quarter: [16.1, 137], top: 170, est: [] },
+  },
+  "1500 TRX": {
+    says: "Supercharged and firm: nose up, all four clawing, a long-legged truck that flies and lands square",
+    front: 0.57, cg: 0.79, circle: 14.7, turns: 3.1, tyre: "at", tyreR: 0.44, pad: 0.71, stop: 42.2, under: 4, spare: 0.05, cd: 0.5, area: 3.75,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "locked",
+    springs: { front: [1.14, 0.165, 0.165, 78], rear: [1.27, 0.165, 0.165, 112], roll: 5.7, damp: 1.15, anti: 0.45, bypass: 1.8 },
+    shift: 0.12, stall: 2, lag: 0.04, slip: 1.8, esc: 13, nm: 0.93,
+    real: { to60: 3.9, quarter: [12.5, 174], top: 190, est: ["pad"] },
+  },
+  "F-150 Raptor": {
+    says: "Soft and long-legged on knobbly tyres: floats over anything, squirms and takes its time to stop on tarmac",
+    front: 0.57, cg: 0.775, circle: 14.5, turns: 3.3, slack: 0.3, tyre: "at", tyreR: 0.436, pad: 0.68, stop: 50, under: 4.4, spare: 0.07, cd: 0.52, area: 3.7,
+    split: 0.35, centre: "lsd", frontDiff: "lsd", rearDiff: "locked",
+    springs: { front: [1.06, 0.165, 0.165, 72], rear: [1.2, 0.17, 0.18, 112], roll: 6.5, damp: 0.95, anti: 0.4, bypass: 2.2 },
+    shift: 0.17, stall: 1.9, lag: 0.24, launch: 0.85, slip: 1.6, esc: 13, nm: 0.93,
+    real: { to60: 5.3, quarter: [14.0, 157], top: 172, est: ["circle"] },
+  },
+  "F-150 Raptor R": {
+    says: "The Raptor's legs with 720 horses: rears up and goes, coils soaking up dunes and kerbs, steers late",
+    front: 0.585, cg: 0.8, circle: 15.2, turns: 3.3, slack: 0.3, tyre: "at", tyreR: 0.47, pad: 0.69, stop: 44.8, under: 4.6, spare: 0.05, cd: 0.52, area: 3.8,
+    split: 0.38, centre: "lsd", frontDiff: "lsd", rearDiff: "locked",
+    springs: { front: [1.05, 0.165, 0.165, 80], rear: [1.17, 0.175, 0.18, 115], roll: 6.2, damp: 1, anti: 0.35, bypass: 2.4 },
+    shift: 0.12, stall: 2, lag: 0.04, slip: 1.9, esc: 14, nm: 0.93,
+    real: { to60: 3.7, quarter: [12.1, 180], top: 180, est: ["pad"] },
+  },
+  "Silverado 1500 Trail Boss": {
+    says: "Lifted and nose-heavy: ploughs on in a hard bend, a busy leaf-sprung back, an easy V8 lope",
+    front: 0.59, cg: 0.785, circle: 14.1, turns: 3.4, slack: 0.2, tyre: "at", tyreR: 0.407, pad: 0.73, stop: 42.8, under: 4.8, spare: 0.12, cd: 0.42, area: 3.5,
+    split: 0.35, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.22, 0.095, 0.09, 65], rear: [1.5, 0.1, 0.12, 105], roll: 5.9, damp: 1, anti: 0.8 },
+    shift: 0.28, stall: 1.9, lag: 0.05, launch: 0.62, slip: 1.2, esc: 9, nm: 0.88,
+    real: { to60: 6.7, quarter: [15.1, 147], top: 170, est: ["quarter", "pad"] },
+  },
+  "Charger SRT Hellcat": {
+    says: "Rear drive and 707 horses: lights its back tyres off the line, and steps its tail out on the throttle",
+    front: 0.56, cg: 0.55, circle: 11.9, turns: 2.6, tyre: "summer", tyreR: 0.364, pad: 0.94, stop: 36, under: 2, spare: 0.02, cd: 0.39, area: 2.4,
+    split: 0, centre: "open", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.58, 0.07, 0.065, 48], rear: [1.74, 0.075, 0.075, 50], roll: 2.9, damp: 1, anti: 1 },
+    shift: 0.08, stall: 2, lag: 0.03, slip: 2.7, esc: 20, nm: 0.92,
+    real: { to60: 3.6, quarter: [11.6, 203], top: 320, est: [] },
+  },
+  "S 580": {
+    says: "Floats on air and settles once: hushed, long, planted, turning tighter than it looks",
+    front: 0.52, cg: 0.585, circle: 12.4, turns: 2.4, rear: 4.5, tyre: "comfort", tyreR: 0.356, pad: 0.86, stop: 41, under: 2.6, spare: 0.07, cd: 0.25, area: 2.5,
+    split: 0.33, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.02, 0.09, 0.085, 48], rear: [1.12, 0.09, 0.09, 50], roll: 4.7, damp: 0.82, anti: 1.3 },
+    shift: 0.22, stall: 1.9, lag: 0.12, launch: 0.62, slip: 0.7, esc: 6, nm: 0.93,
+    real: { to60: 4.3, quarter: [12.7, 179], top: 250, est: [] },
+  },
+  "Express 2500": {
+    says: "A tall steel box: slow, noisy, leaning; empty, its tail goes light and hops",
+    front: 0.555, cg: 0.8, circle: 14.9, turns: 3.6, slack: 0.5, tyre: "highway", tyreR: 0.387, pad: 0.65, stop: 48.5, under: 4, spare: 0.06, cd: 0.42, area: 3.75,
+    split: 0, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.22, 0.08, 0.08, 62], rear: [1.5, 0.075, 0.13, 110], roll: 7, damp: 0.8, anti: 0.9 },
+    shift: 0.5, stall: 2.2, lag: 0.06, slip: 1.1, esc: 10, nm: 0.93,
+    real: { to60: 9.2, quarter: [17.0, 131], top: 160, est: ["quarter", "stop", "pad"] },
+  },
+};
+
+/** each category's typical handling (a model the table hasn't got) */
+const SUV = {
+  front: 0.53, cg: 0.74, circle: 12.0, turns: 3.2, tyre: "highway", pad: 0.75, stop: 42, under: 3.2, spare: 0.09, cd: 0.36, area: 2.9,
+  split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "open",
+  springs: { front: [1.15, 0.1, 0.09, 62], rear: [1.3, 0.11, 0.11, 80], roll: 5.4, damp: 1, anti: 1 },
+  shift: 0.26, stall: 1.9, lag: 0.12, slip: 1, esc: 7, nm: 0.93,
+};
+const PICKUP = {
+  ...SUV, front: 0.57, cg: 0.75, circle: 13.4, turns: 3.4, slack: 0.3, pad: 0.72, stop: 44, under: 4, spare: 0.08, cd: 0.41, area: 3.2, split: 0.35,
+  springs: { front: [1.2, 0.1, 0.09, 60], rear: [1.45, 0.08, 0.12, 105], roll: 5.8, damp: 0.95, anti: 0.9 }, esc: 9,
+};
+const SALOON = {
+  front: 0.59, cg: 0.55, circle: 11.2, turns: 2.7, tyre: "highway", pad: 0.84, stop: 39, under: 2.8, spare: 0.1, cd: 0.29, area: 2.25,
+  split: 1, centre: "open", frontDiff: "open", rearDiff: "open",
+  springs: { front: [1.3, 0.08, 0.075, 42], rear: [1.45, 0.085, 0.085, 42], roll: 4, damp: 1, anti: 1 },
+  shift: 0.24, stall: 1.8, lag: 0.08, slip: 0.8, esc: 7, nm: 0.93,
+};
+export const TYPICAL_HANDLING = {
+  suv: SUV,
+  luxury_suv: { ...SUV, front: 0.52, cg: 0.75, circle: 12.4, pad: 0.76, stop: 41 },
+  pickup: PICKUP,
+  sedan: SALOON,
+  taxi: { ...SALOON, pad: 0.8, stop: 41, under: 3.2 },
+  hatchback: { ...SALOON, front: 0.62, cg: 0.54, circle: 10.6, area: 2.15, cd: 0.31 },
+  coupe: {
+    ...SALOON, front: 0.52, cg: 0.48, circle: 11.5, turns: 2.4, tyre: "summer", pad: 0.97, stop: 35, under: 1.8, spare: 0.03, split: 0, rearDiff: "lsd",
+    springs: { front: [1.6, 0.07, 0.06, 44], rear: [1.75, 0.075, 0.07, 46], roll: 2.8, damp: 1, anti: 1 }, slip: 1.8, esc: 18, shift: 0.08, stall: 2,
+  },
+  van: {
+    ...PICKUP, front: 0.55, cg: 0.8, pad: 0.67, stop: 47, cd: 0.4, area: 3.7, split: 0,
+    springs: { front: [1.22, 0.08, 0.08, 60], rear: [1.5, 0.075, 0.13, 105], roll: 6.8, damp: 0.85, anti: 0.9 }, shift: 0.4,
+  },
+  bus: { ...PICKUP, front: 0.35, cg: 1.1, circle: 21, turns: 5, pad: 0.45, stop: 60, cd: 0.6, area: 7.5, split: 0, shift: 0.5 },
+  truck: { ...PICKUP, front: 0.4, cg: 1.15, circle: 18, turns: 5, pad: 0.45, stop: 62, cd: 0.7, area: 8, split: 0, shift: 0.6 },
+};
+
+/** What of an entry the game needs (catalog.json's): not its words, its road tests, nor what's as it'd be if not said (an open differential). */
+export function forGame({ says, real, ...h }) {
+  for (const k of ["frontDiff", "rearDiff"]) if (h[k] === "open") delete h[k];
+  return h;
+}
+
+/** A model's handling: its own, or its category's. By its rear/front drive where the table's a category's. */
+export function handlingOf(model, category, drive) {
+  const own = model && HANDLING[model];
+  if (own) return own;
+  const t = TYPICAL_HANDLING[category];
+  if (!t) return undefined;
+  const split = drive === "rwd" ? 0 : drive === "fwd" ? 1 : drive === "awd" && t.split === 1 ? 0.6 : t.split > 0 && t.split < 1 ? t.split : 0.4;
+  return { ...t, split };
+}

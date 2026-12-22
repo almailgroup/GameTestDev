@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { forGame } from "./handling.mjs";
 
 /** Sketchfab's licences: which allow a changed copy to be shared (and on what terms) */
 const LICENCES = {
@@ -69,8 +70,13 @@ export function writeCatalog(file, cat) {
   cat.models.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.id.localeCompare(b.id));
   // (one model a line's too long to read; one field a line, the arrays of numbers kept on one)
   const text = v => JSON.stringify(v, null, 2).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (_, a) => `[${a.split(/,\s*/).join(", ")}]`) + "\n";
+  // (how it handles: only the numbers it's driven by, on one line; what it's like in words and its road
+  // tests are in handling.mjs, for the tests and docs/car-physics.md)
+  const lines = [];
+  const handled = m => m.specs?.handling ? { ...m, specs: { ...m.specs, handling: `@${lines.push(JSON.stringify(forGame(m.specs.handling))) - 1}@` } } : m;
+  const unfold = t => t.replace(/"@(\d+)@"/g, (_, i) => lines[+i]);
   const pick = (m, ours) => Object.fromEntries(Object.entries(m).filter(([k]) => GAME.includes(k) === ours));
-  writeFileSync(file, text({ ...cat, models: cat.models.map(m => pick(m, true)) }));
+  writeFileSync(file, unfold(text({ ...cat, models: cat.models.map(m => pick(handled(m), true)) })));
   writeFileSync(SIDE, text({ about: "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.", models: Object.fromEntries(cat.models.map(m => [m.id, pick(m, false)])) }));
 }
 
