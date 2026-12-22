@@ -5,6 +5,7 @@
  * stopped choosing.
  */
 import * as THREE from "three";
+import { LAYER_STATIC } from "../../../engine/physics/PhysicsWorld";
 import type { BuiltRoom } from "./build";
 import type { Door, Doors } from "./doors";
 import { roomGeometry } from "./finish";
@@ -15,7 +16,7 @@ import { roomMaterial } from "./material";
 
 type V3 = { x: number; y: number; z: number };
 interface LiftPhysics {
-  addBoxes(boxes: { size: V3; pos: V3; yaw: number }[], o?: { friction?: number; motion?: "static" | "kinematic" | "dynamic" }): unknown;
+  addBoxes(boxes: { size: V3; pos: V3; yaw: number }[], o?: { friction?: number; motion?: "static" | "kinematic" | "dynamic"; layer?: number }): unknown;
   moveKinematic(body: never, pos: V3, rot: { x: number; y: number; z: number; w: number }, dt: number): void;
   teleport(body: never, pos: V3): void;
   remove(body: never): void;
@@ -72,10 +73,13 @@ export class Lift {
     this.y = floors[0]!;
     const { w, d } = s, c = Math.cos(s.yaw), sn = Math.sin(s.yaw), at = (x: number, y: number, z: number): V3 => ({ x: s.x + x * c + z * sn, y, z: s.z - x * sn + z * c }), t = 0.06, x = w / 2 - 0.02, z = d / 2 - 0.02;
     this.body = physics.addBoxes([
-      { size: { x: w, y: 0.2, z: d }, pos: at(0, -0.1, 0), yaw: s.yaw }, { size: { x: w, y: 0.1, z: d }, pos: at(0, HIGH + 0.05, 0), yaw: s.yaw },
+      // (its floor a finger's breadth under the storeys', so no foot catches on its edge coming in)
+      { size: { x: w, y: 0.2, z: d }, pos: at(0, -0.115, 0), yaw: s.yaw }, { size: { x: w, y: 0.1, z: d }, pos: at(0, HIGH + 0.05, 0), yaw: s.yaw },
       { size: { x: w, y: HIGH, z: t }, pos: at(0, HIGH / 2, -z), yaw: s.yaw }, { size: { x: t, y: HIGH, z: d }, pos: at(-x, HIGH / 2, 0), yaw: s.yaw }, { size: { x: t, y: HIGH, z: d }, pos: at(x, HIGH / 2, 0), yaw: s.yaw },
       { size: { x: w / 2 - 0.5, y: HIGH, z: t }, pos: at(-(w / 4 + 0.25), HIGH / 2, z - 0.1), yaw: s.yaw }, { size: { x: w / 2 - 0.5, y: HIGH, z: t }, pos: at(w / 4 + 0.25, HIGH / 2, z - 0.1), yaw: s.yaw },
-    ], { friction: 0.9, motion: "kinematic" });
+      // (on the building's own layer, though it moves: the body under your animation passes walls and floors by and is
+      // knocked by moving things, and the lift you're standing in isn't one that hits you; and the camera keeps in it)
+    ], { friction: 0.9, motion: "kinematic", layer: LAYER_STATIC });
     physics.teleport(this.body as never, { x: 0, y: this.y, z: 0 });
     const ring = new Float32Array(8);
     [[-x, z], [x, z], [x, -z], [-x, -z]].forEach(([a, b], k) => { const q = at(a!, 0, b!); ring[k * 2] = q.x; ring[k * 2 + 1] = q.z; });

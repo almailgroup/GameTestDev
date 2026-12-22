@@ -469,13 +469,16 @@ export class RealInteriors {
   clear(): void { for (const p of [...this.opens.values()]) this.shutDown(p, true); }
   dispose(): void { this.clear(); this.doors.dispose(); this.group.removeFromParent(); }
 
-  /** the one real light indoors: under the nearest ceiling lamp */
+  /** the one real light indoors, for whoever's in there (the rooms carry their own): under the nearest ceiling lamp; from the street, a shop's you're looking into */
   private lamp(at: V3, night: number): void {
     const L = this.light;
     if (!L) return;
     let best: V3 | null = null, d = 7;
-    if (this.inside) { const p = this.opens.get(this.inside.key); for (const e of p?.storeys.values() ?? []) { const l = e.built.lamps; for (let k = 0; k < l.length; k += 3) { const q = Math.hypot(l[k]! - at.x, l[k + 2]! - at.z) + Math.abs(l[k + 1]! - at.y - 2.8) * 2; if (q < d) { d = q; best = { x: l[k]!, y: l[k + 1]!, z: l[k + 2]! }; } } } }
-    const want = best ? 5 * (0.25 + 0.75 * night) : 0;
+    if (!this.inside) d = 12;
+    for (const p of this.opens.values()) if (this.inside ? p.key === this.inside.key : p.shown) for (const e of p.storeys.values()) {
+      if (!this.inside && !e.built.rooms.some(r => r.shop)) continue;
+      { const l = e.built.lamps; for (let k = 0; k < l.length; k += 3) { const q = Math.hypot(l[k]! - at.x, l[k + 2]! - at.z) + Math.abs(l[k + 1]! - at.y - 2.8) * 2; if (q < d) { d = q; best = { x: l[k]!, y: l[k + 1]!, z: l[k + 2]! }; } } } }
+    const want = best ? 5 * (0.5 + 0.5 * night) : 0;
     if (best) { const k = L.intensity < 0.1 ? 1 : 0.2; L.position.x += (best.x - L.position.x) * k; L.position.y += (best.y - 0.35 - L.position.y) * k; L.position.z += (best.z - L.position.z) * k; }
     L.intensity += (want - L.intensity) * 0.15;
   }
@@ -516,8 +519,6 @@ export class RealInteriors {
     for (const p of this.opens.values()) if (p.shown) { const r = this.roomIn(p, x, y, z); if (r) return { kind: r.kind, building: p.kind, shop: r.shop, floor: r.y0, ceiling: r.y1, outline: r.ring }; }
     return null;
   }
-  /** the floor of the lift you're in, at (x, z) (null: you're not, or it's not in it): it moves, so the probes that look for what's built don't see it */
-  liftFloor(x: number, z: number): number | null { const r = this.inside?.room; return r?.kind === "lift" && inRing(x, z, r.ring) ? r.y0 : null; }
   /** is any building open within `r` of (x, z)? */
   openNear(x: number, z: number, r = 0): boolean { for (const p of this.opens.values()) if (p.shown && Math.hypot(x - p.x, z - p.z) < p.r + r) return true; return false; }
 

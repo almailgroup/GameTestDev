@@ -1018,6 +1018,8 @@ export class Player {
     // steps up and down are sudden for the capsule: ease the body over them (but not on touching down
     // from the air, where easing would leave the feet hanging above the ground for a moment)
     const stepping = b.ground === "ground" && this.drawnGround && !this.traverse && Math.abs(y - this.smoothY) < 0.5;
+    // (a lift's floor carries you with it: only steps are eased)
+    if (stepping) this.smoothY += b.carried * dt;
     if (stepping) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / (y < this.smoothY ? 0.045 : 0.07)));
     else this.smoothY = y;
     this.drawnGround = b.ground === "ground";
