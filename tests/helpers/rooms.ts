@@ -42,7 +42,7 @@ export class WalkWorld {
   private outside: unknown[] = [];
   private ground: unknown;
   /** what's in the physics for the buildings that aren't opened */
-  constructor(world: PhysicsWorld, readonly t: PlannedTile, readonly at: number, o: { near?: number; mobile?: boolean } = {}) {
+  constructor(world: PhysicsWorld, readonly t: PlannedTile, readonly at: number, o: { near?: number; mobile?: boolean; slow?: number } = {}) {
     this.world = world;
     this.drawn = drawArrays(t.tile, t.bt, env, 0);
     const p = t.local[at]!.plan!, x = p.frame.ox + t.i * TILE, z = p.frame.oz + t.j * TILE;
@@ -53,7 +53,8 @@ export class WalkWorld {
     const self = this;
     const w: InteriorsWorld = {
       *homeTiles() { yield { i: t.i, j: t.j, dist: 0, homes: self.drawn.homes, doors: self.drawn.doors }; },
-      buildOpen: async (_i, _j, k, q) => { const pl = t.local[k]!.plan!, ox = t.i * TILE, oz = t.j * TILE; return { shell: q.shell ? buildShell(pl, ox, oz) : null, storeys: q.storeys.map(s => buildStorey(pl, s, ox, oz, q.lite, q.focus)).filter(b => !!b), ms: 0 }; },
+      // (`slow`: a worker that takes that many frames)
+      buildOpen: async (_i, _j, k, q) => { for (let n = 0; n < (q.shell ? 0 : o.slow ?? 0); n++) await new Promise(r => setTimeout(r, 0)); const pl = t.local[k]!.plan!, ox = t.i * TILE, oz = t.j * TILE; return { shell: q.shell ? buildShell(pl, ox, oz) : null, storeys: q.storeys.map(s => buildStorey(pl, s, ox, oz, q.lite, q.focus)).filter(b => !!b), ms: 0 }; },
       setOpen: (_i, _j, row, on) => { const id = self.drawn.homes[row * HOME.SIZE + HOME.index]! + 1; if (on) self.opened.add(id); else self.opened.delete(id); self.solids(x, z); return true; },
     };
     this.rooms = new RealInteriors({ scene: null as never, world: w, physics: world as never, mobile: o.mobile ?? false, bare: true, max: 1, near: o.near ?? 12, far: 60, budget: 1e9 });
@@ -152,7 +153,9 @@ export class WalkWorld {
       const x = x0 + (i + 0.5) * c, z = z0 + (j + 0.5) * c;
       const inDoor = shut.some(d => { const dx = x - d.x, dz = z - d.z; return Math.abs(dx * d.nx + dz * d.nz) < 0.65 && Math.abs(dx * d.nz - dz * d.nx) < d.w / 2 - 0.32; });
       // (and there's a floor to stand on: no way through the air off a balcony)
-      const ok = inDoor || (!this.probe.boxHits({ x, y: ay + 1.12, z }, 0.5, 1.4, 0.5, yaw) && (inside(x - ox, z - oz, own) || this.probe.groundY(x, ay + 0.4, z, 1) !== null));
+      // (up a shop's steps from the street: over whatever's underfoot there, and the floor inside)
+      const within = inside(x - ox, z - oz, own), low = ay < this.plan.f0 - 0.15, g = within ? null : this.probe.groundY(x, low ? this.plan.f0 + 0.3 : ay + 0.4, z, low ? 2 : 1.7), y = !low ? ay : within ? this.plan.f0 : g ?? ay;
+      const ok = inDoor || (!this.probe.boxHits({ x, y: y + 1.12, z }, 0.5, 1.4, 0.5, yaw) && (within || g !== null));
       known.set(k, ok);
       return ok;
     };

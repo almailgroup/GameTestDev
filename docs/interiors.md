@@ -31,6 +31,9 @@ This is how it's made, and how anything else in the game (the people, say) finds
    climb. Five buildings at once on a desktop, two on a phone. Of the physics only the body a building's in is
    made again (`physicsStream.ts`: a 250 m patch's boxes are in twelve). The lamp by you is one of the street
    lamps' real lights, borrowed (`env/NightLights.ts`, `lend`).
+   A storey that isn't in is one solid block, the lift's shaft and all: with somebody in it the lift waits for the
+   next one (`Lift.fixedStep`), and leaves a landing only once its doors are shut. Anybody in a shaft without the
+   lift, or in a wall, is put back out (`stuck`).
 
 `real-rooms.html` opens one building on its own, close up, in the game's light (see `src/tools/realRooms.ts`).
 `&rooms=0` on the game's address turns the insides off, to compare.
@@ -67,6 +70,8 @@ kind and its `shop`:
 | `desk`, `work`, `bed` | a desk; a bench, a barber's side of the chair, a cooker; a bed |
 
 Walking in: go to 0.8 m outside the door, `open()` it, wait for `ready && isOpen`, then through it to 1 m inside.
+A lot's gate and a roll-up shutter open for the car you drive up to them, and stay open while one's in them (`update`'s
+`cars`). A diwaniya in a house's yard has a way in of its own through the lot's wall, always open.
 A shut door is solid; from the moment it starts to open there's nothing solid of it. Rooms' own doorways stand
 open. Low furniture is on the physics layer `LAYER_FURNITURE` (it stops people; a ray cast as a wheel looks past
 it), walls, floors and tall furniture on the static layer.

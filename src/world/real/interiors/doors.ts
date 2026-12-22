@@ -18,6 +18,9 @@ export interface DoorPhysics {
   remove(body: never): void;
 }
 
+/** a vehicle by the doors: its middle, its turn (three.js), its size; is it the one you're driving? */
+export interface CarBy { x: number; y: number; z: number; yaw: number; length: number; width: number; driven: boolean }
+
 export interface Door extends BuiltDoor {
   id: number;
   /** 0 shut … 1 open, and which it's going to */
@@ -137,13 +140,23 @@ export class Doors {
   private depth(d: Door): number { return d.leaf === "gate" ? 0 : d.outer ? (d.leaf === "slide" ? 0.21 : d.leaf === "glass" ? 0.23 : 0.24) : d.leaf === "lift" ? 0.03 : 0; }
 
   /** each frame: the ones that move, the ones that open by themselves; `near`: is somebody standing in or by this doorway? */
-  update(dt: number, people: readonly { x: number; y: number; z: number }[]): void {
+  update(dt: number, people: readonly { x: number; y: number; z: number }[], cars: readonly CarBy[] = []): void {
     for (const d of this.all) {
       let near = false;
+      // (a gate or a roll-up shutter: a car in it, or just by it, keeps it open; the one you're driving opens it)
+      if (d.leaf === "gate" || d.leaf === "shutter") for (const c of cars) {
+        if (Math.abs(c.y - d.y) > 2.5) continue;
+        const dx = c.x - d.x, dz = c.z - d.z, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), n = Math.abs(fx * d.nx + fz * d.nz), a = Math.abs(fx * d.nz - fz * d.nx);
+        const out = Math.abs(dx * d.nx + dz * d.nz) - c.length / 2 * n - c.width / 2 * a, along = Math.abs(dx * d.nz - dz * d.nx) - c.length / 2 * a - c.width / 2 * n;
+        if (along > d.w / 2 || out > (c.driven && d.w > 2 ? 6 : 1)) continue;
+        if (d.want === 0 && c.driven && d.w > 2) this.open(d, c, 3);
+        if (d.want === 1 || d.at > 0) near = true;
+      }
       for (const p of people) {
         if (Math.abs(p.y - d.y) > 1.6) continue;
         const dx = p.x - d.x, dz = p.z - d.z, out = Math.abs(dx * d.nx + dz * d.nz), along = Math.abs(dx * d.nz - dz * d.nx);
-        if (out < (d.auto && d.want === 0 ? 1.9 : 1.15) && along < d.w / 2 + 0.45) { near = true; if (d.auto && !d.locked) this.open(d, p, 1.4); }
+        // (a lift's: right in the doorway; it's the lift that opens it)
+        if (out < (d.locked ? 0.42 : d.auto && d.want === 0 ? 1.9 : 1.15) && along < d.w / 2 + (d.locked ? 0.05 : 0.45)) { near = true; if (d.auto && !d.locked) this.open(d, p, 1.4); }
       }
       if (d.want === 1 && !d.locked) { if (near) d.hold = Math.max(d.hold, d.auto ? 0.8 : 1.5); else if ((d.hold -= dt) <= 0) d.want = 0; }
       if (d.at === d.want) { if (d.want === 0 && !d.body && !near) this.shut(d); continue; }

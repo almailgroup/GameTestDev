@@ -369,4 +369,26 @@ describe("getting into a car and out, in the game", () => {
       drive.abandon();
     } finally { take.mockRestore(); hold.mockRestore(); busy = false; }
   });
+
+  it("isn't offered through a wall, nor brought into a room: not while you're in a building, or at a door that E opens", () => {
+    beside("lc300");
+    // (walked up to it, as `beside` leaves you by it)
+    const c = drive.debug.at(-1)!, side = c.width / 2 + 0.7;
+    player.respawn(new THREE.Vector3(c.x + Math.cos(c.yaw) * side, 0.02, c.z - Math.sin(c.yaw) * side), Math.atan2(-Math.cos(c.yaw), Math.sin(c.yaw)));
+    run(5);
+    drive.update(1 / 60, true, false);
+    expect(drive.prompting, "outdoors, beside it").toBe(true);
+    for (const at of ["inside", "door"] as const) {
+      tapped.add("KeyE");
+      drive.update(1 / 60, true, false, at);
+      tapped.clear();
+      expect(drive.prompting, at).toBe(false);
+      expect(drive.driving || drive.boarding, at).toBeFalsy();
+    }
+    const before = drive.debug.map(v => [v.x, v.z]);
+    tapped.add("KeyB");
+    drive.update(1 / 60, true, false, "inside");
+    tapped.clear();
+    expect(drive.debug.map(v => [v.x, v.z])).toEqual(before);
+  }, 60000);
 });

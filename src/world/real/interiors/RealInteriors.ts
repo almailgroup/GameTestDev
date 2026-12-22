@@ -19,7 +19,7 @@ import { DOOR_NAMES } from "../blocks/specs";
 import { SHOP_TYPES } from "../blocks/signs";
 import { TILE } from "../geo";
 import type { BuiltDoor, BuiltRoom, BuiltShell, BuiltSpot, BuiltStorey, LeafKind } from "./build";
-import { Doors, type Door, type DoorPhysics } from "./doors";
+import { Doors, type CarBy, type Door, type DoorPhysics } from "./doors";
 import { materialSamples, storeyMeshes, type StoreyMeshes } from "./finish";
 import { Lift } from "./lift";
 import { PARADE } from "./layout";
@@ -147,7 +147,7 @@ export class RealInteriors {
   // ---- each frame ----------------------------------------------------------------------------------------
 
   /** `at`: the player's feet; `free`: on foot and in play (not driving, not on the way somewhere); `night` 0 … 1 */
-  update(dt: number, at: V3, facing: { x: number; z: number }, free: boolean, night: number, people: readonly V3[] = []): void {
+  update(dt: number, at: V3, facing: { x: number; z: number }, free: boolean, night: number, people: readonly V3[] = [], cars: readonly CarBy[] = []): void {
     const t0 = performance.now();
     this.clock += dt;
     this.wait -= dt;
@@ -164,7 +164,7 @@ export class RealInteriors {
       if (ms > this.stats.stepMaxMs) { this.stats.stepMaxMs = ms; this.stats.stepMaxWhat = t.what; }
       did++;
     }
-    this.doors.update(dt, free ? [at, ...people] : people);
+    this.doors.update(dt, free ? [at, ...people] : people, cars);
     for (const p of this.opens.values()) {
       const on = this.inside?.key === p.key ? 1 : 0;
       if (p.lamps !== on) { p.lamps = Math.abs(on - p.lamps) < 0.02 ? on : p.lamps + (on - p.lamps) * Math.min(1, dt * (on ? 5 : 0.8)); if (!this.o.bare && p.slot >= 0) (roomMaterial(p.slot).userData.on as { value: number }).value = p.lamps; }
@@ -193,7 +193,7 @@ export class RealInteriors {
   }
 
   /** a fixed step of the physics is coming: the lifts move with it */
-  fixedStep(dt: number): void { for (const p of this.opens.values()) p.lift?.fixedStep(dt); }
+  fixedStep(dt: number): void { for (const p of this.opens.values()) p.lift?.fixedStep(dt, s => !p.shut.has(s)); }
 
   /** the action key: opens or shuts the door to hand, calls or sends the lift (false: nothing here) */
   act(at: V3): boolean {
@@ -205,11 +205,22 @@ export class RealInteriors {
 
   private readonly stood: V3 = { x: 0, y: 0, z: 0 };
   private jammed = -1;
+  private lost = 0;
   /**
    * Indoors, are you in a wall (a door shut on you, a room built round you)? `solid` says whether there's anything at
    * a point. After a second of it: the last spot you stood clear, to be put back at; else null.
    */
   stuck(dt: number, at: V3, solid: (x: number, y: number, z: number) => boolean): V3 | null {
+    // (in a lift's shaft, and not in the lift: out on the nearest landing there's a storey behind)
+    for (const p of this.opens.values()) if (p.shown && p.lift?.astray(at)) {
+      if ((this.lost += dt) < 0.5) return null;
+      let k = -1;
+      for (const s of p.storeys.keys()) if (s < p.shell!.floors.length && s < p.levels && (k < 0 || Math.abs(p.shell!.floors[s]! - at.y) < Math.abs(p.shell!.floors[k]! - at.y))) k = s;
+      if (k < 0) return null;
+      this.lost = 0;
+      return p.lift.spot(k);
+    }
+    this.lost = 0;
     if (!this.inside) { this.jammed = -1; return null; }
     if (!solid(at.x, at.y + 1.1, at.z)) { this.stood.x = at.x; this.stood.y = at.y; this.stood.z = at.z; this.jammed = 0; return null; }
     if (this.jammed < 0) return null;
@@ -276,6 +287,12 @@ export class RealInteriors {
       if (f && at.y < p.y + 1.5 && !this.inOutline(p, at) && p.focus >= 0 && f.bay >= 0 && Math.abs(f.bay - p.focus) >= PARADE - 1 && p.shown) { this.shutDown(p, true); continue; }
       if (!f || f.d > this.far || (!keep.has(p.key) && f.d > this.near * 0.6)) this.shutDown(p, true);
     }
+    // (standing at the door of one that isn't open, every place taken: the furthest gives way)
+    const first = found[0];
+    if (free && first && first.d < 5 && !this.opens.has(first.key) && this.opens.size >= this.max) {
+      const far = [...this.opens.values()].filter(p => p.key !== mine && p.shown && !this.inOutline(p, at)).sort((a, b) => (found.find(f => f.key === b.key)?.d ?? 1e3) - (found.find(f => f.key === a.key)?.d ?? 1e3))[0];
+      if (far) this.shutDown(far, true);
+    }
     if (free) for (const f of found) {
       if (this.opens.size >= this.max || !this.slots.length) break;
       if (f.d > this.near || this.opens.has(f.key)) continue;
@@ -290,7 +307,7 @@ export class RealInteriors {
       if (this.inside?.key === p.key || (close && up > 0)) {
         want.add(up);
         // (the storeys either side: the stairs go there; on a phone only once you're near them)
-        const kind = this.inside?.room.kind, by = !this.o.mobile || kind === "stairs" || kind === "hall" || kind === "landing" || kind === "corridor" || kind === "lobby" || kind === "head";
+        const kind = this.inside?.room.kind, by = !this.o.mobile || kind === "stairs" || kind === "hall" || kind === "landing" || kind === "corridor" || kind === "lobby" || kind === "head" || kind === "lift";
         if (by) { if (up > 0) want.add(up - 1); if (up < F.length - 1) want.add(up + 1); }
         const to = p.lift?.target; if (to !== null && to !== undefined) want.add(to);
       } else want.add(0);

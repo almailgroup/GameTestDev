@@ -119,6 +119,8 @@ export const HOME = { index: 0, kind: 1, x: 2, z: 3, r: 4, y: 5, levels: 6, firs
 /** a door in `BlockArrays.doors`: whose (its row in `homes`), what it opens on (DOOR_NAMES; −1 a lot's gate for people, −2 for vehicles), its middle at the sill (world), which way is out, its width and height, its shop's kind (SHOP_TYPES; −1 none), its bay of the front, a gate's colour (0xrrggbb; −1 a door) */
 export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h: 8, shop: 9, bay: 10, tint: 11, SIZE: 12 } as const;
 
+/** a diwaniya's way in through its lot's wall is this wide, m */
+const GUEST = 2.1;
 /** a gate wider than this has two leaves, m */
 export const GATE_PAIR = 2;
 
@@ -143,6 +145,10 @@ class Ctx {
   owner = 0;
   /** what else stands in houses' yards (diwaniyas) */
   inYards: P2[][] = [];
+  /** the diwaniyas' doors that look at the wall of the lot they're in */
+  /** where nobody parks: before those ways in (middle, half sizes, turn; local) */
+  readonly ways: number[] = [];
+  readonly guests: { x: number; z: number; nx: number; nz: number; lot: P2[] }[] = [];
   readonly spots: BlockSpots = { trees: [], props: [], lamps: [], flags: [], sounds: [], cars: [], people: [] };
   /** road points by 32 m cell (for which way a shop faces) */
   private roadCells: Map<number, number[]> | null = null;
@@ -347,6 +353,19 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
       const gw = Math.min(6, L * 0.4) / L;
       parts = [[0, 0.5 - gw / 2, 0], [0.5 + gw / 2, 1, 0]];
     }
+    // a diwaniya's way in from the street: a gap in the wall before its door, under a lintel, always open
+    for (const d of c.guests) {
+      if (d.lot !== lot) continue;
+      const ex = bb[0] - a[0], ez = bb[1] - a[1], den = d.nx * ez - d.nz * ex;
+      if (Math.abs(den) < L * 0.5) continue;
+      const out = ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / den, w = GUEST / 2 / L, by = 0.45 / L;
+      if (out < -0.4 || out > 9 || t < w || t > 1 - w || parts.some(q => q[2] !== 0 && q[0] < t && q[1] > t)) continue;
+      // (clear of a gate's pillar beside it)
+      let t0 = t - w, t1 = t + w;
+      for (const q of parts) if (q[2] !== 0) { if (q[1] <= t) t0 = Math.max(t0, q[1] + by); else t1 = Math.min(t1, q[0] - by); }
+      if (t - t0 < 0.6 / L || t1 - t < 0.6 / L) continue;
+      parts = parts.flatMap(q => (q[2] !== 0 || q[0] >= t1 || q[1] <= t0 ? [q] : ([[q[0], t0, 0], [t0, t1, 3], [t1, q[1], 0]] as [number, number, number][]).filter(e => e[1] - e[0] > 1e-4)));
+    }
     if (beside.some(v => v)) {
       const cut: [number, number, number][] = [];
       for (const [t0, t1, kind] of parts) {
@@ -395,6 +414,13 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
           const y0 = p0[1] + look.h + 0.02, y1 = p1[1] + look.h + 0.02;
           g.quad([p0[0] - nx, y0, p0[2] - nz], [p0[0] + nx, y0, p0[2] + nz], [p1[0] + nx, y1, p1[2] + nz], [p1[0] - nx, y1, p1[2] - nz], [0, 1, 0], tp);
         }
+      } else if (kind === 3) {
+        const yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]), y = Math.max(p0[1], p1[1]) + 2.75, X = (p0[0] + p1[0]) / 2, Z = (p0[2] + p1[2]) / 2;
+        for (const q of [p0, p1]) { g.box(q[0], q[1] - 0.3, q[2], 0.34, y - q[1] + 0.3, 0.34, yaw, tp); c.box(q[0], q[1] - 0.3, q[2], 0.17, 0.17, y, yaw); }
+        g.box(X, y, Z, hyp(p1[0] - p0[0], p1[2] - p0[2]) + 0.6, 0.3, 0.6, yaw, tp, true);
+        if (!c.env.mobile) g.box(X, y - 0.1, Z, 0.24, 0.1, 0.24, yaw, paint(LAMP, { glow: 0.5 }), true);
+        c.spots.lamps.push([X + ox, y - 0.15, Z + oz]);
+        c.ways.push(X, Z, GUEST / 2, 1.2, yaw);
       } else {
         // a gate: its leaves set back a little, pillars each side with a lamp on top
         const [nx, nz] = edgeNormal(lot, k), inx = -nx * 0.12, inz = -nz * 0.12, hh = look.h - (kind === 1 ? 0.15 : 0.35);
@@ -630,7 +656,7 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
     wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top, top + 0.45, m);
     overhead(c, w, u - wide / 2, u + wide / 2, deep, top);
   } else if (!bal) { const out = Math.min(1.1, Math.max(0.5, deep)); wallBox(g, w, u - 1.15, u + 1.15, 0, out, floor + 2.75, floor + 2.9, paint(P.trim, { layer: Layer.Render })); overhead(c, w, u - 1.15, u + 1.15, out, floor + 2.75); }
-  steps(c, p, d, Math.min(wide + 0.5, 3.2));
+  steps(c, p, d, p.host ? GUEST - 0.36 : Math.min(wide + 0.5, 3.2));
   // a frame round the middle bays upstairs
   if (P.frame && fullLevels(p) > 1 && wb.n >= 2) {
     const m = Math.min(wb.n, wb.n > 3 ? 3 : 2), i0 = Math.max(0, Math.min(wb.n - m, d.bay - Math.floor(m / 2))), a = bayAt(wb.L, wb.n, wb.spec, i0), b = bayAt(wb.L, wb.n, wb.spec, i0 + m - 1);
@@ -1143,6 +1169,8 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
   // (the farms' greenhouses: the palms keep clear of them)
   const greenhouses = all.filter(l => l.b.kind === "greenhouse").map(l => l.ring), local: { b: RealBuilding; ring: P2[]; lot: P2[] | null }[] = all;
   c.inYards = all.filter(l => l.b.kind === "diwaniya").map(l => l.ring);
+  // (the diwaniyas' own ways in from the street, through the walls of the houses they belong to)
+  for (const { plan: p } of all) if (p?.host && p.enter) { const d = outerDoors(p)[0]; if (d && yardAt(p, d) < 9) c.guests.push({ x: d.x, z: d.z, nx: d.nx, nz: d.nz, lot: p.host }); }
   for (let k = 0; k < all.length; k++) {
     const { b, ring, lot, plan: p } = all[k]!;
     if (ring.length < 3 && b.kind !== "park") continue;
@@ -1168,7 +1196,7 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
   }
   // (and the cars along the kerbs, last: clear of everything else)
   if (lod === 0 && roads) {
-    const out: number[] = [];
+    const out: number[] = [...c.ways];
     // (what's solid and isn't a building's own walls, and the way out of every door and gate)
     for (let k = 0; k < c.boxOf.length; k++) if (!c.boxOf[k]) { const q = k * 7, B = c.boxes; out.push(B[q]! - ox, B[q + 2]! - oz, B[q + 3]!, B[q + 5]!, B[q + 6]!); }
     for (let q = 0; q < c.doors.length; q += DOOR.SIZE) {
@@ -1223,7 +1251,16 @@ export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env:
     ground: (x: number, z: number) => env.ground(x + ox, z + oz), sink: env.sink ?? 0.15, mobile: env.mobile, road: (x: number, z: number) => road(x + ox, z + oz), gap: (x: number, z: number) => road.gap(x + ox, z + oz),
     taken: (x: number, z: number, own: P2[]) => (cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).some(r => r !== own && inside(x, z, r)),
   };
-  out.forEach((l, k) => { if (l.ring.length >= 3 && !PLANLESS.has(l.b.kind) && (only < 0 || only === k)) l.plan = planOf(l.b, l.ring, l.lot, penv); });
+  // (a diwaniya in a house's yard: whose)
+  const hostOf = (l: Local): P2[] | null => { if (l.lot || l.b.kind !== "diwaniya") return null; const [x, z] = centroidOf(l.ring); return out.find(o => o !== l && o.lot && inside(x, z, o.lot))?.lot ?? null; };
+  out.forEach((l, k) => { if (l.ring.length >= 3 && !PLANLESS.has(l.b.kind) && (only < 0 || only === k)) l.plan = planOf(l.b, l.ring, l.lot, penv, hostOf(l)); });
+  for (const { plan: p } of out) {
+    if (!p?.host || !p.enter) continue;
+    const house = out.find(o => o.lot === p.host)?.plan, d = outerDoors(p)[0];
+    if (!house || house.gate < 0 || !d) continue;
+    const a = p.host[house.gate]!, b = p.host[(house.gate + 1) % p.host.length]!, ex = b[0] - a[0], ez = b[1] - a[1], den = d.nx * ez - d.nz * ex, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / (den || 1);
+    if (Math.abs(den) > hyp(ex, ez) * 0.5 && ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den > -0.4 && t > 0 && t < 1) house.guest = t;
+  }
   return out;
 }
 

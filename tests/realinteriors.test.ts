@@ -10,7 +10,7 @@ import { PhysicsStream } from "../src/world/real/physicsStream";
 import { FootMap } from "../src/playground/crowd/footmap";
 import { buildShell, buildStorey, round, shapeOf } from "../src/world/real/interiors/build";
 import { furnish, homeOf } from "../src/world/real/interiors/furnish";
-import { flightOf, layoutStorey, type Storey } from "../src/world/real/interiors/layout";
+import { flightOf, layoutStorey, THROUGH, type Storey } from "../src/world/real/interiors/layout";
 import { drawIn, edgeDistance, splitPoly } from "../src/world/real/interiors/poly";
 import { buildStreets } from "../src/world/real/streets";
 import { Decks } from "../src/world/real/decks";
@@ -137,7 +137,7 @@ describe("every kind of building's inside, over real outlines", () => {
         more = false;
         const link = (a: number, b: number) => { if (got.has(a) !== got.has(b)) { got.add(a); got.add(b); more = true; } };
         for (const d of st.doors) if (d.b >= 0) link(d.a, d.b);
-        for (const q of st.shared) if (q.open) link(q.a, q.b);
+        for (const q of st.shared) if (q.open && q.len > THROUGH) link(q.a, q.b);
       }
       for (const r of st.rooms) { if (r.kind === "void") { shut++; continue; } rooms++; area += ringArea(r.poly); expect(got.has(r.id), `${at}: the ${r.kind} (${r.id})`).toBe(true); }
       // the outside's doors, where the outside has them
@@ -307,7 +307,7 @@ describe("walking through", () => {
 
   const SAMPLE: [string, number, number, string, number, number][] = [
     ["a villa in Rumaithiya, up to its roof", 9, 6, "villa", 13, 9], ["another", 9, 6, "villa", 310, 9], ["a corner baqala", 9, 6, "baqala", 0, 0], ["a block of flats in Hawalli", 4, 3, "apartment", 15, 3],
-    ["a mosque", 9, 6, "mosque", 0, 0], ["a warehouse in Shuwaikh", -4, 5, "warehouse", 4, 0], ["a workshop", -4, 5, "workshop", 4, 0], ["an office block", -1, -1, "commercial", 8, 2], ["a school", 9, 6, "school", 0, 0], ["a co-op", -4, 5, "coop", 0, 0],
+    ["a mosque", 9, 6, "mosque", 0, 0], ["a warehouse in Shuwaikh", -4, 5, "warehouse", 4, 0], ["a workshop", -4, 5, "workshop", 4, 0], ["an office block", -1, -1, "commercial", 8, 2], ["a school", 9, 6, "school", 0, 0], ["a co-op", -4, 5, "coop", 0, 0], ["a diwaniya, from the street", 9, 6, "diwaniya", 0, 0], ["another", -12, 6, "diwaniya", 0, 0],
   ];
   for (const [name, i, j, kind, at, most] of SAMPLE) it(`goes in at the door of ${name}, through every room, and out again`, async () => {
     const world = await PhysicsWorld.create(), t = planned(i, j), had = world.count;

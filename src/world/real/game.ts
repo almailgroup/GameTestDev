@@ -590,7 +590,7 @@ export async function startReal(s: Shared): Promise<void> {
     const riding = !!ferry?.riding;
     // (facing a door within reach, the button's the door's: turn to the car parked by it for the car)
     const atDoor = !!rooms?.prompt && !drive.driving && !drive.boarding;
-    drive.update(raw, game && !paused && !hold && !riding && !atDoor, phone.out || phone.shown);
+    drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown, rooms?.inside && !drive.driving && !drive.boarding ? "inside" : atDoor ? "door" : null);
     ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold, drive.prompting || drive.driving || phone.out || phone.shown);
     // the doors (and the lifts) to hand: E, Y or the button
     const byDoor = atDoor && !drive.prompting && !riding && !ferry?.prompting && game && !paused && !hold;
@@ -656,7 +656,7 @@ export async function startReal(s: Shared): Promise<void> {
     sitesMs = performance.now() - ts;
     infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
     bayCars.update(raw, focus.x, focus.z);
-    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night);
+    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, [], drive.debug.filter(c => Math.abs(c.x - pp.x) < 40 && Math.abs(c.z - pp.z) < 40));
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
@@ -714,8 +714,8 @@ export async function startReal(s: Shared): Promise<void> {
     follow.probe = rooms?.openNear(p.x, p.z, 4) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
     if (!drive.view(raw)) follow.update(raw, p, player.params.height / 100, [], follow.indoors ? undefined : floorAt);
     // (the camera right behind their head in a tight room: they'd fill the view)
-    if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering;
-    sound.indoors += ((rooms?.inside ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
+    if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn;
+    sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts?.photo.apply(camera);
     const alt = hovering ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;

@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { DOOR, drawArrays, GATE_PAIR, HOME, liftRoom, porchOf } from "../src/world/real/blocks/draw";
 import { distToRing, rectsMeet } from "../src/world/real/blocks/life";
 import { inside, type P2 } from "../src/world/real/blocks/mesh";
-import { fromFrame, gatesOf, outerDoors, yardAt, type Plan } from "../src/world/real/blocks/plan";
+import { floorY, fromFrame, gatesOf, LANDING, outerDoors, yardAt, type Plan } from "../src/world/real/blocks/plan";
 import { SIGNS } from "../src/world/real/blocks/signs";
 import { NO_DOOR } from "../src/world/real/blocks/specs";
 import { Layer } from "../src/world/real/blocks/textures";
 import { packRoads, unpackRoads } from "../src/world/real/blocksBuilder";
 import { TILE } from "../src/world/real/geo";
 import { buildStorey, shapeOf } from "../src/world/real/interiors/build";
+import { Doors } from "../src/world/real/interiors/doors";
 import { furnish, homeOf, type Furnished, type Shape } from "../src/world/real/interiors/furnish";
 import { layoutStorey, type Room } from "../src/world/real/interiors/layout";
 import { env, planned } from "./helpers/rooms";
@@ -145,6 +146,90 @@ describe("the ways in", () => {
     expect(up).toBeGreaterThan(600);
     expect(shops).toBeGreaterThan(20);
   }, 120000);
+
+  it("let a diwaniya's guests in from the street, through a way of its own in the lot's wall", () => {
+    let n = 0;
+    for (const [i, j] of [[9, 6], [5, 6], [-15, 10], [-11, 9], [-12, 6], [-30, 3]] as const) {
+      const t = planned(i, j), a = drawArrays(t.tile, t.bt, env, 0);
+      t.local.forEach(({ plan: p }, k) => {
+        if (p?.kind !== "diwaniya" || !p.enter) return;
+        n++;
+        const d = outerDoors(p)[0]!;
+        // (nothing between ankle and head on the way out of the door, till past the wall)
+        for (let o = 0.6; o < Math.min(6, yardAt(p, d) + 1.4); o += 0.2) {
+          const x = d.x + d.nx * o + i * TILE, z = d.z + d.nz * o + j * TILE, B = a.boxes;
+          for (let q = 0; q < B.length; q += 7) if (a.boxOf[q / 7] !== k + 1 && Math.hypot(B[q]! - x, B[q + 2]! - z) < 30 && B[q + 1]! + B[q + 4]! > p.f0 + 0.3 && B[q + 1]! - B[q + 4]! < p.f0 + 1.9) expect(rectsMeet(x, z, 0.28, 0.28, 0, B[q]!, B[q + 2]!, B[q + 3]!, B[q + 5]!, B[q + 6]!), `diwaniya ${k} of ${i}_${j}, ${o.toFixed(1)} m out`).toBe(false);
+        }
+      });
+    }
+    expect(n).toBeGreaterThan(4);
+  }, 60000);
+
+  it("don't squeeze anybody: no room whose only way in is a slit, no terrace door against a wall's end", () => {
+    let n = 0, terraces = 0;
+    const slits: string[] = [];
+    for (const [i, j] of [[4, 3], [9, 6], [8, 4]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {
+      if (!p?.enter || !p.core || (p.kind !== "apartment" && p.kind !== "villa")) return;
+      for (const s of [1, p.levels - 1]) {
+        const st = layoutStorey(p, s);
+        if (!st) continue;
+        for (const r of st.rooms) {
+          if (["void", "stairs", "lift"].includes(r.kind)) continue;
+          n++;
+          const doors = st.doors.filter(d => d.a === r.id || d.b === r.id), open = st.shared.filter(q => q.open && (q.a === r.id || q.b === r.id));
+          if (!doors.length && !open.some(q => q.len > 0.8)) slits.push(`${i}_${j} ${k}, storey ${s}: the ${r.kind}`);
+        }
+        if (!p.ann || s !== p.levels - 1) continue;
+        for (const d of st.doors) if (d.kind === "side" && d.b < 0) {
+          terraces++;
+          // (all of the way through it in the one room)
+          for (const e of [-0.4, 0, 0.4]) expect(inside(d.x + d.ux * e + d.uz * 0.4, d.z + d.uz * e - d.ux * 0.4, st.rooms[d.a]!.poly), `villa ${k} of ${i}_${j}: its terrace door`).toBe(true);
+        }
+      }
+    });
+    expect(n).toBeGreaterThan(5000);
+    expect(terraces).toBeGreaterThan(50);
+    expect(slits).toEqual([]);
+  }, 120000);
+
+  it("have a rail at the top of the stairs, across the half of the well with no way down", () => {
+    let n = 0;
+    for (const [i, j] of [[9, 6], [4, 3]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {
+      if (k % 15 || !p?.enter || !p.core) return;
+      const s = p.tower ? p.levels : p.levels - 1, b = buildStorey(p, s, 0, 0, false);
+      if (!b || s < 1) return;
+      n++;
+      const q = p.core.stair, z = q.z1 - LANDING - 0.03, [x, y] = fromFrame(p.frame, (q.x0 + 0.08 + (q.x0 + q.x1) / 2) / 2, z), floor = floorY(p, s);
+      const there = [...Array(b.boxes.length / 7).keys()].some(e => Math.hypot(b.boxes[e * 7]! - x, b.boxes[e * 7 + 2]! - y) < 0.05 && Math.abs(b.boxes[e * 7 + 1]! + b.boxes[e * 7 + 4]! - floor - 1.05) < 0.02);
+      expect(there, `${p.kind} ${k} of ${i}_${j}`).toBe(true);
+    });
+    expect(n).toBeGreaterThan(30);
+  }, 60000);
+
+  it("open a gate for the car you're driving, and never shut one through a car", () => {
+    let id = 0;
+    const live = new Set<number>(), doors = new Doors({ addBox: () => { live.add(++id); return id; }, remove: (b: never) => { live.delete(b); } }, false);
+    const gate = doors.add({ x: 0, y: 0, z: 0, nx: 0, nz: 1, w: 4.6, h: 2.6, leaf: "gate", pair: true, auto: false, into: "hall", outer: true, shop: null, seed: 1 });
+    const car = (z: number, driven: boolean, yaw = 0) => ({ x: 0, y: 0, z, yaw, length: 4.9, width: 1.95, driven }), run = (secs: number, cars: ReturnType<typeof car>[]) => { for (let k = 0; k < secs * 60; k++) doors.update(1 / 60, [], cars); };
+    run(1, [car(30, true)]);
+    expect(gate.body, "shut, and solid").not.toBeNull();
+    // driven up to it: it opens before you're at it
+    run(2, [car(7.5, true)]);
+    expect(gate.at).toBe(1);
+    expect(gate.body).toBeNull();
+    // left standing in it, for as long as you like
+    run(30, [car(0.5, false)]);
+    expect(gate.at).toBe(1);
+    expect(live.size).toBe(0);
+    // driven off: it shuts
+    run(12, [car(40, true)]);
+    expect(gate.at).toBe(0);
+    expect(gate.body).not.toBeNull();
+    // somebody else's, parked by it: it stays shut; driven past along the street: it stays shut
+    run(4, [car(4, false), car(3, false, Math.PI / 2)]);
+    expect(gate.at).toBe(0);
+    doors.dispose();
+  });
 
   it("have names that aren't somebody's", () => {
     for (const s of SIGNS) expect(/aseel|house of oud|yasmin|shifa|الأصيل|الياسمين|الشفاء/i.test(`${s.en} ${s.ar}`), s.en).toBe(false);

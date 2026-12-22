@@ -49,6 +49,10 @@ export interface Plan {
   ring: P2[];
   lot: P2[] | null;
   gate: number;
+  /** the walled lot it stands in though it's another house's (a diwaniya's: its door has a way of its own through that wall) */
+  host: P2[] | null;
+  /** where along its own lot's gate edge (0 … 1) a diwaniya in its yard has its door: the vehicles' gate keeps clear of it */
+  guest: number;
   /** its foundations' bottom, its ground floor, the roof's level, m (absolute) */
   foot: number;
   f0: number;
@@ -100,7 +104,7 @@ export const stairDepth = (h: number): number => (stairSteps(h) / 2 - 1) * TREAD
 
 /** a pavement reaches this far from the asphalt's edge, m */
 const PAVED = 3.7;
-/** what's driven into: its floor's as low as the ground lets it be */
+/** what's driven into: its floor's as low as the ground (or the pavement) lets it be */
 const SHEDS = new Set<BuildingKind>(["warehouse", "workshop", "hangar", "shed"]);
 
 export interface PlanEnv {
@@ -305,7 +309,7 @@ function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, s
 }
 
 /** a building's plan */
-export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanEnv): Plan {
+export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanEnv, host: P2[] | null = null): Plan {
   const r = rng(b.seed * 1597334677 + 19), st = storeys(b), g = groundUnder(ring, env.ground);
   const [cx, cz] = centroidOf(ring);
   // towards the street: the lot's gate, else the nearest road; a walled lot with no gate gets one on that side
@@ -345,8 +349,8 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   const area = ringArea(ring), slope = g.hi - g.lo;
   // (the ground floor over the highest ground under it; on a steep site it's cut in instead, and has no way in)
   // and over the pavement, where there's one at its front (streets.ts lays it up to 0.3 m over the ground)
-  const paved = !SHEDS.has(b.kind) && !!env.gap && [0.2, 0.5, 0.8].some(t => { const n = edgeNormal(ring, front); return env.gap!(fa[0] + (fb[0] - fa[0]) * t + n[0], fa[1] + (fb[1] - fa[1]) * t + n[1]) < PAVED; });
-  const steep = slope > 1.5, f0 = (steep ? (g.lo + g.hi) / 2 : g.hi) + (paved ? 0.32 : 0.12);
+  const paved = !!env.gap && [0.2, 0.5, 0.8].some(t => { const n = edgeNormal(ring, front); return env.gap!(fa[0] + (fb[0] - fa[0]) * t + n[0], fa[1] + (fb[1] - fa[1]) * t + n[1]) < PAVED; });
+  const steep = slope > 1.5, f0 = (steep ? (g.lo + g.hi) / 2 : g.hi) + (paved ? (SHEDS.has(b.kind) ? 0.2 : 0.32) : 0.12);
   const sp = specsFor(b, r), look = lookOf(b, SPEC[sp.high === "none" ? sp.low : sp.high], r), seed = (b.seed ^ (b.seed >>> 8) ^ (b.seed >>> 16)) & 255;
   // the walls' bays
   const facingStreet = (k: number): boolean => { if (k === front) return true; if (!fwd) return false; const n = edgeNormal(ring, k); return n[0] * fwd[0] + n[1] * fwd[1] > 0.45 && free(k); };
@@ -433,7 +437,13 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
       if (core) { // (a door out on the terrace, before the landing)
         const w = walls[front]!, L2 = w.L, a0 = toFrame(frame, rg[front]![0], rg[front]![1]), mx = (core.x0 + core.x1) / 2 - a0[0];
         if (w.n === 0 && L2 > 1.8) { w.n = 1; }
-        if (w.n) { let bi = 0; for (let i = 1; i < w.n; i++) if (Math.abs(bayAt(L2, w.n, w.spec, i).c - mx) < Math.abs(bayAt(L2, w.n, w.spec, bi).c - mx)) bi = i; w.door = bi; w.doorAt = lv; }
+        if (w.n) {
+          // (clear of the walls either side of the landing, that meet the front there; no such bay: no door)
+          let bi = -1;
+          const x = (i: number): number => bayAt(L2, w.n, w.spec, i).c, clear = (i: number): boolean => [core!.x0, core!.x1].every(v => Math.abs(x(i) - (v - a0[0])) > 0.66);
+          for (let i = 0; i < Math.min(w.n, NO_DOOR); i++) if (clear(i) && (bi < 0 || Math.abs(x(i) - mx) < Math.abs(x(bi) - mx))) bi = i;
+          if (bi >= 0) { w.door = bi; w.doorAt = lv; }
+        }
       }
       ann = { ring: rg, walls, top: top + st.sh };
       break;
@@ -446,7 +456,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   }
   if (env.mobile) high.forEach((w, k) => { if (k !== front) w.balcony = false; });
   return {
-    b, kind: b.kind, ring, lot, gate, foot: g.lo - env.sink, f0, top, para: st.para, levels, gh: st.gh, sh: st.sh, fwd, front, frame, ringF, low, high, ann, core, tower, shops, shopDepth, look, seed, enter,
+    b, kind: b.kind, ring, lot, gate, host, guest: -1, foot: g.lo - env.sink, f0, top, para: st.para, levels, gh: st.gh, sh: st.sh, fwd, front, frame, ringF, low, high, ann, core, tower, shops, shopDepth, look, seed, enter,
   };
 }
 
@@ -517,15 +527,21 @@ export function gatesOf(p: Plan): Gates | null {
   const gw = Math.min(4.6, Math.max(left, right));
   let car: [number, number] | null = null;
   if (gw >= 2.9 && yard > 3.2) { const s = left > right ? Math.max(0.75, left * 0.5 - gw / 2) : c + dw / 2 + 0.75 + Math.max(0, right * 0.5 - gw / 2); car = [s / L, (s + gw) / L]; }
+  if (car && p.guest >= 0) {
+    // (1.5 m of the wall left for the diwaniya's own way in)
+    const g0 = p.guest - 1.5 / L, g1 = p.guest + 1.5 / L;
+    if (car[1] > g0 && car[0] < g1) { car = p.guest > (car[0] + car[1]) / 2 ? [car[0], g0] : [g1, car[1]]; if ((car[1] - car[0]) * L < 2.7) car = null; }
+  }
   return { edge: p.gate, car, door: [(c - dw / 2) / L, (c + dw / 2) / L] };
 }
 
 /** how much room there is in front of a door before the lot's wall, m (no lot: plenty) */
 export function yardAt(p: Plan, d: { x: number; z: number; nx: number; nz: number }): number {
-  if (!p.lot) return 20;
+  const lot = p.lot ?? p.host;
+  if (!lot) return 20;
   let best = 20;
-  for (let k = 0, n = p.lot.length; k < n; k++) {
-    const a = p.lot[k]!, b = p.lot[(k + 1) % n]!, ex = b[0] - a[0], ez = b[1] - a[1], den = d.nx * ez - d.nz * ex;
+  for (let k = 0, n = lot.length; k < n; k++) {
+    const a = lot[k]!, b = lot[(k + 1) % n]!, ex = b[0] - a[0], ez = b[1] - a[1], den = d.nx * ez - d.nz * ex;
     if (Math.abs(den) < 1e-9) continue;
     const t = ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den, s = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / den;
     // (a door on the line itself, or just over it, has no yard)

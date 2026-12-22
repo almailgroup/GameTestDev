@@ -68,6 +68,9 @@ export class Lift {
   private shown = "";
   private ride = false;
   private moving = false;
+  /** somebody's in the car; and how long it's waited between floors for a storey that isn't in yet */
+  private manned = false;
+  private held = 0;
 
   constructor(private readonly s: { x: number; z: number; yaw: number; w: number; d: number; nx: number; nz: number }, private readonly floors: number[], private readonly physics: LiftPhysics, private readonly doors: Doors, parent: THREE.Group | null) {
     this.y = floors[0]!;
@@ -104,6 +107,14 @@ export class Lift {
     const dx = p.x - this.s.x, dz = p.z - this.s.z, u = dx * this.s.nz - dz * this.s.nx, v = dx * this.s.nx + dz * this.s.nz;
     return Math.abs(u) < this.s.w / 2 && Math.abs(v) < this.s.d / 2 + 0.02 && p.y > this.y - 0.4 && p.y < this.y + 1.6;
   }
+  /** is somebody in the shaft and not in the car (over it, under it)? */
+  astray(p: V3): boolean {
+    const dx = p.x - this.s.x, dz = p.z - this.s.z, u = dx * this.s.nz - dz * this.s.nx, v = dx * this.s.nx + dz * this.s.nz;
+    return Math.abs(u) < this.s.w / 2 && Math.abs(v) < this.s.d / 2 - 0.05 && p.y > this.floors[0]! - 2 && p.y < this.floors[this.floors.length - 1]! + 3 && !this.holds(p);
+  }
+  /** a spot before the doors of floor `k` */
+  spot(k: number): V3 { return { x: this.s.x + this.s.nx * (this.s.d / 2 + 0.75), y: this.floors[k]!, z: this.s.z + this.s.nz * (this.s.d / 2 + 0.75) }; }
+
   /** at a landing, before its doors: which floor (−1: no) */
   private before(p: V3, f: { x: number; z: number } | null): number {
     const dx = p.x - this.s.x, dz = p.z - this.s.z, u = dx * this.s.nz - dz * this.s.nx, v = dx * this.s.nx + dz * this.s.nz - this.s.d / 2;
@@ -129,7 +140,9 @@ export class Lift {
   private go(k: number): void { this.target = k; this.pick = null; }
 
   update(dt: number, p: V3, free: boolean): void {
-    const inCar = free && this.holds(p);
+    const inCar = this.manned = free && this.holds(p);
+    // (a landing's doors are shut wherever the car isn't standing)
+    for (const [k, d] of this.landings) if (k !== this.at || this.target !== null) d.want = 0;
     if (this.target === null) {
       // standing: open for whoever called it or is in it; off once somebody's chosen
       const here = this.landings.get(this.at);
@@ -139,9 +152,10 @@ export class Lift {
       if (this.called >= 0 && this.called !== this.at && !inCar) { this.go(this.called); return; }
       this.move(want && !!here ? 1 : 0, dt, here);
     } else {
-      // (the doors shut first)
-      this.move(0, dt, this.landings.get(this.at));
-      if (this.gap <= 0) this.ride = true;
+      // (the doors shut first, the landing's too, solid again and nobody in them: they open again for somebody who is)
+      const here = this.ride ? undefined : this.landings.get(this.at);
+      if (!this.ride) { this.move(0, dt, here); if (here) this.gap = Math.max(this.gap, here.at); if (this.gap <= 0 && (!here || here.body)) this.ride = true; }
+      else this.gap = 0;
     }
     if (this.group) { this.group.position.y = this.y; this.leaves.forEach((l, k) => { l.position.x = (k ? 1 : -1) * (0.51 + this.gap * 0.48); }); }
     this.room.y0 = this.y; this.room.y1 = this.y + HIGH;
@@ -154,17 +168,36 @@ export class Lift {
     if (this.gap > 0.02 && to > 0) { landing.locked = false; this.doors.open(landing, null, 1); landing.locked = true; } else if (to === 0) landing.want = 0;
   }
 
-  fixedStep(dt: number): void {
+  /** `open`: is a storey in, to pass through (one that isn't is a solid block, the shaft and all)? The car waits for it with somebody in it */
+  fixedStep(dt: number, open: (storey: number) => boolean = () => true): void {
     // (just come to rest: the body's told so, or it would drift on at the speed it had)
     if (this.moving && this.target === null) { this.moving = false; this.physics.teleport(this.body as never, { x: 0, y: this.y, z: 0 }); }
     if (this.target === null || !this.ride) return;
     this.moving = true;
-    const to = this.floors[this.target]!, left = to - this.y, dir = Math.sign(left);
+    const F = this.floors;
+    let to = F[this.target]!;
+    if (this.manned) {
+      // as far as it can go now: down to the lowest floor, or up to the highest, with every storey in between in
+      let k = 0;
+      while (k + 1 < F.length && F[k + 1]! <= this.y + 0.02) k++;
+      if (to < this.y) { while (k > 0 && F[k]! > to && open(k - 1)) k--; to = Math.max(to, Math.min(this.y, F[k]!)); }
+      else { while (k + 1 < F.length && F[k]! < to && open(k + 1)) k++; to = Math.min(to, Math.max(this.y, F[k]!)); }
+      if (to !== F[this.target] && Math.abs(to - this.y) < 0.02) {
+        // (there: it stands till the next one's in; never for long, or it lets you out where it is)
+        this.v = 0;
+        if ((this.held += dt) > 8) { this.held = 0; this.target = F.reduce((b, y, q) => (Math.abs(y - this.y) < Math.abs(F[b]! - this.y) ? q : b), 0); }
+        this.physics.moveKinematic(this.body as never, { x: 0, y: this.y, z: 0 }, STILL, dt);
+        return;
+      }
+    }
+    this.held = 0;
+    const left = to - this.y, dir = Math.sign(left), last = to === F[this.target];
     // (up to speed and down again, gently)
     const top = Math.min(SPEED, Math.sqrt(2 * 1.1 * Math.abs(left)) + 0.04);
     this.v = Math.min(top, this.v + 1.3 * dt);
     let y = this.y + dir * this.v * dt;
-    if (Math.abs(left) < 0.004 || (to - y) * dir <= 0) { y = to; this.at = this.target; this.target = null; this.ride = false; this.v = 0; this.stay = 5; if (this.called === this.at) this.called = this.at; }
+    if (!last && (to - y) * dir <= 0) y = to;
+    if (last && (Math.abs(left) < 0.004 || (to - y) * dir <= 0)) { y = to; this.at = this.target; this.target = null; this.ride = false; this.v = 0; this.stay = 5; if (this.called === this.at) this.called = this.at; }
     this.physics.moveKinematic(this.body as never, { x: 0, y, z: 0 }, STILL, dt);
     this.y = y;
   }

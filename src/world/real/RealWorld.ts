@@ -624,6 +624,8 @@ export class RealWorld {
     for (const s of this.slots.values()) {
       const at0 = s.blocks?.lod === 0 || s.blocksJob === 0 || s.blocksIn?.arrays.lod === 0;
       s.blocksWant = blockLod(s.level, s.dist, at0 ? 0 : null, this.blockRings);
+      // (the building you're in stays, however far off you're looking round from: in hover mode)
+      if (s.level === 0 && s.opened.size && bodies[0] && tileDistance(bodies[0].x, bodies[0].z, s.i, s.j) < 60) s.blocksWant = 0;
       s.needSolids = s.level === 0 && bodies.some(b => tileDistance(b.x, b.z, s.i, s.j) <= keep);
       if (s.level !== 0) s.solids = null;
       // (a tile's planting let go well beyond the impostors' reach: planted again if it comes near)

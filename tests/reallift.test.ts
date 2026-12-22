@@ -60,4 +60,96 @@ describe("the player in the lift", () => {
     expect(low, "standing: hips over the feet").toBeGreaterThan(0.75);
     expect(off, "feet on its floor").toBeLessThan(0.08);
   }, 240000);
+
+  // ---- on foot (the capsule alone: quicker), as a phone has it, with a worker that keeps you waiting ----
+  type Car = { target: number | null; y: number; gap: number; at: number; choose(k: number): void };
+  const block = async (o: { mobile?: boolean; slow?: number }) => {
+    const world = await PhysicsWorld.create(), t = planned(4, 3), at = t.local.findIndex(l => l.plan?.enter && l.plan.kind === "apartment" && l.plan.core?.lift && l.plan.levels >= 6 && !l.plan.shops.length);
+    const w = new WalkWorld(world, t, at, o), p = w.plan, q = p.core!.lift!, W = (x: number, z: number): [number, number] => { const [a, b] = fromFrame(p.frame, x, z); return [a + 4 * TILE, b + 3 * TILE]; };
+    const mid = (q.x0 + q.x1) / 2, front = W(mid, q.z1 + 0.9), inside = W(mid, (q.z0 + q.z1) / 2), d = w.door(), rooms = w.rooms;
+    const lift = (): Car => [...(rooms as unknown as { opens: Map<string, { lift: Car }> }).opens.values()][0]!.lift;
+    const landings = () => [...rooms.doors.all].filter(e => e.leaf === "lift");
+    const wait = async (secs: number, done: () => boolean = () => false): Promise<void> => { for (let k = 0; k < secs * 60 && !done(); k++) { w.step(); await new Promise(r => setTimeout(r, 0)); } };
+    const to = async ([x, z]: [number, number], secs = 5): Promise<number> => { let L = 9; for (let k = 0; k < secs * 60; k++) { const b = w.body.position; L = Math.hypot(x - b.x, z - b.z); if (L < 0.12) break; w.step((x - b.x) / L * 1.3, (z - b.z) / L * 1.3); if (k % 5 === 0) await new Promise(r => setTimeout(r, 0)); } return L; };
+    await w.settle(12);
+    w.body.teleport({ x: d.x - d.nx * 1.4, y: p.f0 + 0.05, z: d.z - d.nz * 1.4 });
+    await w.settle(12);
+    await w.go(...front);
+    // (as if you'd turned to it)
+    w.facing = { x: (inside[0] - front[0]) / Math.hypot(inside[0] - front[0], inside[1] - front[1]), z: (inside[1] - front[1]) / Math.hypot(inside[0] - front[0], inside[1] - front[1]) };
+    w.step();
+    if (rooms.prompt === "call the lift") rooms.act(w.body.position);
+    await wait(6, () => lift().gap >= 1);
+    return { world, w, p, front, inside, lift, landings, wait, to, rooms };
+  };
+
+  for (const [name, o] of [["on a phone", { mobile: true }], ["on a phone whose worker's slow", { mobile: true, slow: 70 }], ["on a desktop whose worker's very slow", { slow: 150 }]] as const) it(`takes you with it, up and down, ${name}`, async () => {
+    const { w, p, front, inside, lift, wait, to, rooms, world } = await block(o);
+    for (const floor of [5, 0, 3, 1]) {
+      expect(await to(inside), "in").toBeLessThan(0.2);
+      await wait(0.3);
+      expect(rooms.inside?.room.kind).toBe("lift");
+      lift().choose(floor);
+      let apart = 0, jolt = 0;
+      await wait(1.5);
+      for (let k = 0; k < 90 * 60 && (lift().target !== null || lift().gap < 1); k++) { const y = w.body.position.y; w.step(); apart = Math.max(apart, Math.abs(w.body.position.y - lift().y)); jolt = Math.max(jolt, Math.abs(w.body.position.y - y)); await new Promise(r => setTimeout(r, 0)); }
+      expect(apart, `to floor ${floor}: on its floor all the way`).toBeLessThan(0.12);
+      expect(jolt, "smoothly").toBeLessThan(0.05);
+      expect(Math.abs(w.body.position.y - floorY(p, floor)), `at floor ${floor}`).toBeLessThan(0.06);
+      expect(await to(front), "out").toBeLessThan(0.2);
+      w.step();
+      expect(rooms.inside?.room.kind).toBe("corridor");
+      await wait(1);
+    }
+    w.dispose(); world.dispose();
+  }, 240000);
+
+  it("shuts its doors behind you when you've stepped out again, and never leaves one open on the shaft", async () => {
+    const { w, p, front, inside, lift, landings, wait, to, rooms, world } = await block({});
+    await to(inside);
+    lift().choose(3);
+    // (chosen, and straight out again; then stood before it as it goes)
+    await to(front, 2);
+    w.step();
+    expect(rooms.inside?.room.kind).not.toBe("lift");
+    await wait(20, () => lift().target === null && lift().at !== 0);
+    const open = () => landings().filter(e => e.at > 0 && Math.abs(e.y - lift().y) > 0.5);
+    await wait(2);
+    expect(open().length, "a landing's doors open with no lift behind them").toBe(0);
+    for (const e of landings()) if (Math.abs(e.y - lift().y) > 0.5) expect(e.body, "solid").not.toBeNull();
+    // pressed at, they stay shut
+    await to(inside, 3);
+    expect(Math.abs(w.body.position.y - p.f0)).toBeLessThan(0.1);
+    expect(open().length).toBe(0);
+    // stood in the doorway as it means to leave: it waits, and goes once you're clear
+    rooms.act(w.body.position);
+    await wait(30, () => lift().target === null && lift().at === 0 && lift().gap >= 1);
+    await to(inside);
+    lift().choose(2);
+    const sill: [number, number] = [front[0] + (inside[0] - front[0]) * 0.47, front[1] + (inside[1] - front[1]) * 0.47];
+    await to(sill, 2);
+    await wait(4);
+    expect(lift().y, "waits while you're in its doors").toBeCloseTo(p.f0, 1);
+    await to(front);
+    await wait(12, () => lift().at === 2);
+    expect(lift().at).toBe(2);
+    w.dispose(); world.dispose();
+  }, 240000);
+
+  it("puts anybody in its shaft back out on a landing", async () => {
+    const { w, p, inside, lift, rooms, world } = await block({});
+    lift().choose(0);
+    // (under the lift, over it: however they got there)
+    for (const up of [floorY(p, 2) + 0.4, p.f0 + 2.9]) {
+      let out = null as { x: number; y: number; z: number } | null;
+      const at = { x: inside[0], y: up, z: inside[1] };
+      for (let k = 0; k < 90 && !out; k++) { rooms.update(1 / 60, at, { x: 0, z: 1 }, true, 0); out = rooms.stuck(1 / 60, at, () => false); }
+      expect(out, "put out").not.toBeNull();
+      w.body.teleport({ x: out!.x, y: out!.y + 0.05, z: out!.z });
+      w.step(0, 0, 30);
+      expect(rooms.inside?.room.kind).toBe("corridor");
+      expect(w.body.ground).toBe("ground");
+    }
+    w.dispose(); world.dispose();
+  }, 120000);
 });

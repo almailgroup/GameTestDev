@@ -221,6 +221,8 @@ class Floor {
 /** rooms nobody walks through on the way to another */
 const LEAF = new Set<RoomKind>(["bath", "store", "stock", "maid", "laundry", "dressing", "ablution", "clinic", "classroom", "teachers", "pantry", "head"]);
 const NO_WAY = new Set<RoomKind>(["void", "stairs", "lift"]);
+/** an open side shorter than this is no way through: the walls beside it take 7 cm at each end, and a person's 60 cm wide, m */
+export const THROUGH = 0.85;
 /** how gladly a room's reached from another */
 const WAY: Partial<Record<RoomKind, number>> = { hall: 10, corridor: 10, landing: 10, passage: 9, lobby: 9, entry: 9, schoolhall: 9, vestibule: 8, open: 6, reception: 7, living: 5, dining: 4, majlis: 3, family: 5, shop: 7, warehouse: 7, garage: 7, prayer: 5, kitchen: 2, study: 1, bedroom: -3, master: -2 };
 
@@ -230,7 +232,8 @@ function reach(f: Floor, sh: Shared[], start: Room): void {
   const spread = () => {
     for (let more = true; more;) {
       more = false;
-      for (const s of sh) if (s.open && got.has(s.a) !== got.has(s.b) && !NO_WAY.has(R[s.a]!.kind) && !NO_WAY.has(R[s.b]!.kind)) { got.add(s.a); got.add(s.b); more = true; }
+      // (an open side is a way through if you'd fit)
+      for (const s of sh) if (s.open && s.len > THROUGH && got.has(s.a) !== got.has(s.b) && !NO_WAY.has(R[s.a]!.kind) && !NO_WAY.has(R[s.b]!.kind)) { got.add(s.a); got.add(s.b); more = true; }
       for (const d of f.doors) if (d.b >= 0 && got.has(d.a) !== got.has(d.b)) { got.add(d.a); got.add(d.b); more = true; }
     }
   };
@@ -317,6 +320,8 @@ function middle(f: Floor, all: Room): { L: Room | null; R: Room | null; hall: Ro
   if (aisle) aisle.kind = "corridor";
   if (lift) lift.kind = "lift";
   for (const r of [L, R, back]) if (r && Math.min(xspan(r), zspan(r)) < 1.1) r.kind = "void";
+  // (too narrow to walk down, on a storey that's drawn in: shut)
+  if (aisle && xspan(aisle) < 0.68 + WALL_T / 2 + (edgeDistance(...middleOf(aisle.poly), f.ring) < xspan(aisle) / 2 + 0.05 ? OUTER_T : WALL_T / 2)) aisle.kind = "void";
   return { L, R, hall: front, stair, aisle, back, lift };
 }
 const real = (r: Room | null): Room | null => (r && r.kind !== "void" ? r : null);
@@ -340,7 +345,7 @@ function house(f: Floor, all: Room, r: () => number): Room {
   }
   const m = middle(f, all), hall = m.hall!;
   hall.kind = s === 0 ? "hall" : "landing";
-  f.join(hall, m.stair); f.join(hall, m.aisle);
+  f.join(hall, m.stair); f.join(hall, real(m.aisle));
   const flip = r() < 0.5, A = flip ? m.R : m.L, B = flip ? m.L : m.R, inA: -1 | 1 = flip ? -1 : 1, inB: -1 | 1 = flip ? 1 : -1;
   if (s === 0) {
     rows(f, real(A), [{ d: 6.5, min: 3.8, kinds: ["majlis"] }, { d: 2.3, min: 2, kinds: ["bath", "store"] }, { d: 4.6, min: 3.2, kinds: ["dining"] }, { d: 3.6, min: 2.6, kinds: ["maid"] }], inA);
@@ -418,7 +423,12 @@ function flat(f: Floor, col: Room, extra: Room | null, c0: number, c1: number, i
     const towards = live === front ? 1 : -1, lb = boundsOf(live.poly);
     if (zspan(live) > 8.6) { const [lo, hi] = f.cut(live, "z", towards > 0 ? lb.z0 + 5.4 : lb.z1 - 5.4, 0.8), a = towards > 0 ? lo : hi, o = towards > 0 ? hi : lo; if (a) a.kind = "living"; if (o) { o.kind = "bedroom"; o.unit = unit; } }
   }
-  if (extra) { extra.kind = live ? "dining" : "living"; extra.unit = unit; const l = f.rooms.find(q => q.unit === unit && q.kind === "living" && q !== extra); if (l) f.join(l, extra); }
+  if (extra) {
+    extra.kind = live ? "dining" : "living"; extra.unit = unit;
+    // (one with the living room where they've a real way between them; else a door, or it's walled up: `reach`)
+    const l = f.rooms.find(q => q.unit === unit && q.kind === "living" && q !== extra);
+    if (l && f.shared().some(s => ((s.a === l.id && s.b === extra!.id) || (s.b === l.id && s.a === extra!.id)) && s.len > 1.3)) f.join(l, extra);
+  }
   if (sleep) {
     sleep.unit = unit;
     const D = zspan(sleep), up = sleep === front, sb = boundsOf(sleep.poly), at = (d: number) => (up ? sb.z0 + d : sb.z1 - d);

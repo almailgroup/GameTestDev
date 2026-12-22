@@ -624,6 +624,16 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   }
   // (the edge of the floor over the stairwell)
   if (st.down && p.core && stairRoom >= 0) { const q = p.core.stair, x0 = q.x0 + WALL_T / 2, x1 = q.x1 - WALL_T / 2; m.quad([x1, -0.34, zA], [x0, -0.34, zA], [x0, 0, zA], [x1, 0, zA], mat("#ebe6dc", Layer.Stucco), null, 0.8); }
+  // (at the top, where no flight goes on up: a rail across the half of the well that has none coming up to it, and a little way down between)
+  if (st.down && !st.up && p.core && stairRoom >= 0) {
+    const q = p.core.stair, x0 = q.x0 + WALL_T / 2, xm = (q.x0 + q.x1) / 2, house = !p.core.cross, post = house ? mat("#c9a24a", Layer.Plain, 0.85) : mat("#8a8d90", Layer.Plain, 0.6), rail = house ? home(0).pal.wood : post, z = zA - 0.03, back = zA - 1.3;
+    for (const [ax, az, bx, bz] of [[x0, z, xm, z], [xm, z, xm, back]] as const) {
+      const n = Math.max(2, Math.round(hyp(bx - ax, bz - az) / 0.16));
+      for (let k = 0; k <= n; k++) m.box(ax + (bx - ax) * k / n, 0, az + (bz - az) * k / n, 0.022, 0.95, 0.022, post);
+      m.bar([ax, 0.97, az], [bx, 0.97, bz], 0.055, rail);
+      box(boxes, (ax + bx) / 2, (az + bz) / 2, Math.max(0.03, Math.abs(bx - ax) / 2), Math.max(0.03, Math.abs(bz - az) / 2), 0, 1.05, 0);
+    }
+  }
 
   // ---- the walls, floors and ceilings you can't go through -------------------------------------------------
   for (const q of st.shared) {
