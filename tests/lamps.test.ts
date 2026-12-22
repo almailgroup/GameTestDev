@@ -102,7 +102,11 @@ describe("the map of the lamps' light", () => {
 
   it("gives a small lamp on a gate a small light, and a tall floodlight one that reaches the ground", () => {
     const under = (h: number) => lampLightAt(texel([[0, 0, h, 0]], 0, 0), 0).e;
-    expect(under(3) / pointLight(150 * (3 / 7.9) ** 2, 3)).toBeCloseTo(1, 1);
+    expect(under(3) / pointLight(150 * (3 / 7.9) ** 2.5, 3)).toBeCloseTo(1, 1);
+    // (a gate lamp 2.2 m up, the wall a metre beside it: villa walls are near white, and at 0.57 of what the road gets under a street lamp they glared)
+    const wall = lampLightAt(texel([[0, 0, 2.2, 0]], 1, 0), 1.6).e / under(7.9);
+    expect(wall).toBeLessThan(0.4);
+    expect(wall).toBeGreaterThan(0.15);
     expect(under(30) / under(7.9)).toBeCloseTo(1, 1);
     expect(lampReach(30)).toBeGreaterThan(80);
   });

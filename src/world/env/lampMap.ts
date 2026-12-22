@@ -116,7 +116,7 @@ if (!THREE.ShaderChunk.lights_fragment_begin.includes("lampMapAt")) {
 /** how strong a lamp `h` above its ground is: a street lamp's `power`; a low one, on a gate or a shop, a small lamp; a tall one's light still reaches the ground */
 export function lampPower(h: number): number {
   const t = h / LAMP.height;
-  return LAMP.power * (t < 1 ? Math.max(0.1, t * t) : Math.pow(t, LAMP.decay));
+  return LAMP.power * (t < 1 ? Math.max(0.05, Math.pow(t, 2.5)) : Math.pow(t, LAMP.decay));
 }
 
 /** how far it reaches along the ground, m */
