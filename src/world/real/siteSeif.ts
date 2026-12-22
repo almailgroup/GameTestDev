@@ -30,7 +30,7 @@ const BRICK = "#bd9270", BRICK2 = "#a97e5e", EDGE = "#ece4d4", WINE = "#5a3024",
 /** a palace wall `L` long looking +z from y0 to y1: its row of windows, its battlements */
 function brickWall(k: Kit, L: number, y0: number, y1: number, row: Partial<ArchRow> & { n: number }, o: { crown?: number; band?: boolean; col?: string } = {}): void {
   const col = o.col ?? BRICK;
-  archWall(k, 0, L, y0, y1, col, { w: 1.5, sill: 1.2, spring: 2.9, kind: "pointed", deep: 0.45, back: "#4a3a30", night: 0.45, gloss: 0.5, trim: 0.16, trimCol: EDGE, out: 0.05, seg: 6, ...row });
+  archWall(k, 0, L, y0, y1, col, { w: 1.5, sill: 1.2, spring: 2.9, kind: "pointed", deep: 0.45, back: "#4a3a30", night: 0.45, gloss: 0.5, trim: 0.16, trimCol: EDGE, out: 0.05, seg: 6, glow: 0.12, ...row }); // (`glow`: floodlit from the ground at night)
   if (o.band !== false) { k.lod(1); slab(k, L / 2, y1 - 0.55, 0, L, 0.18, 0.08, BRICK2); k.lod(0); }
   if (o.crown !== 0) merlons(k, L, y1, col, { h: o.crown ?? 1.1, w: 0.95, gap: 0.5, edge: EDGE });
   else coping(k, L, y1, EDGE, 0.22, 0.12, 0.45);
@@ -160,7 +160,7 @@ function* seifOld(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   eachEdge(k, pr, 0, (L, i) => {
     k.lod(0); k.quad([0, yh - 1.2, 0], [L, yh - 1.2, 0], [L, yh, 0], [0, yh, 0], BRICK2);
     if (i === 1) {
-      archWall(k, 0, L, yh, yh + PH, BRICK, { n: 1, w: 6.6, spring: 6.1, kind: "pointed", deep: 2.6, back: "#8d684c", trim: 0.45, trimCol: EDGE, out: 0.1, seg: 12 });
+      archWall(k, 0, L, yh, yh + PH, BRICK, { n: 1, w: 6.6, spring: 6.1, kind: "pointed", deep: 2.6, glow: 0.2, back: "#8d684c", trim: 0.45, trimCol: EDGE, out: 0.1, seg: 12 });
       k.lod(1);
       const m = L / 2;
       // (the panel round it, the doors, a lamp in the arch, small windows either side)
@@ -180,7 +180,7 @@ function* seifOld(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   k.place(0, 0, 51.6, 0, () => {
     const D = 5.2, m = (G0 + G1) / 2, W = G1 - G0;
     k.place(G0, 0, 0, 0, () => {
-      archWall(k, 0, W, gy, gy + GH, BRICK, { n: 1, w: 6.8, spring: 2.9, kind: "pointed", deep: D, open: true, trim: 0.32, trimCol: EDGE, out: 0.1, seg: 12 });
+      archWall(k, 0, W, gy, gy + GH, BRICK, { n: 1, w: 6.8, spring: 2.9, kind: "pointed", deep: D, glow: 0.2, open: true, trim: 0.32, trimCol: EDGE, out: 0.1, seg: 12 });
       merlons(k, W, gy + GH, BRICK, { h: 1.5, w: 1.05, gap: 0.42, edge: EDGE });
     });
     k.lod(0);
@@ -227,7 +227,7 @@ function* seifOld(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const RX0 = 32, RX1 = 97, RZ0 = 37, RZ1 = 61.6, ry = g(64, 58), RH = 10.2, IN = 3.4;
   mass(k, box4(RX0, RZ0, RX1, RZ1 - IN), ry - 1.2, ry + RH - 0.1, "#d8cbb0", 70);
   onWall(k, [RX0, RZ1], [RX1, RZ1], 0, L => {
-    archWall(k, 1.6, L - 1.6, ry - 0.1, ry + RH, BRICK, { n: 10, w: 4.7, spring: 5.3, kind: "round", deep: 1.0, open: true, trim: 0.34, trimCol: "#cfa785", out: 0.12, seg: 10 });
+    archWall(k, 1.6, L - 1.6, ry - 0.1, ry + RH, BRICK, { n: 10, w: 4.7, spring: 5.3, kind: "round", deep: 1.0, glow: 0.16, open: true, trim: 0.34, trimCol: "#cfa785", out: 0.12, seg: 10 });
   });
   yield;
   onWall(k, [RX0, RZ1], [RX1, RZ1], 0, L => {
