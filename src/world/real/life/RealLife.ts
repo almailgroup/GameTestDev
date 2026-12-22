@@ -28,11 +28,13 @@ import type { LampLayer } from "../RealWorld";
 import type { BlockSpots } from "../blocks";
 import { H, hash, styleOf } from "../streets/style";
 import type { RealTile } from "../types";
-import { crossingsOf, lampLight, lampPosts, signalHeads, trafficRoads, walkRoads, type TileCrossing } from "./roads";
+import type { StreetLife } from "../streetsBuilder";
+import { crossingsOf, lampLight, lampPosts, signalHeads, trafficRoads, walkRoads, walksOf, type TileCrossing } from "./roads";
 
 /** what the life layer needs of the streamed world */
 export interface LifeWorld {
-  lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null }>;
+  /** (`laid`: its lamp posts, walks and crossings, from the worker that laid its streets; worked out here without) */
+  lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null; laid?: StreetLife | null }>;
   floorAt(x: number, z: number, fromY?: number): number;
 }
 
@@ -95,6 +97,7 @@ interface TileLife {
   ready: boolean;
   want: Pick<BlockSpots, "cars" | "people"> | null;
   wantOwner: THREE.Object3D | null;
+  laid?: StreetLife | null;
 }
 
 export interface LifeStats {
@@ -173,6 +176,7 @@ export class RealLife {
       }
       l.dist = t.dist;
       l.ready = t.ready;
+      l.laid = t.laid;
       // (the buildings drawn again, or no longer in full: their cars and places go)
       if (l.spots && (t.spots !== l.spots || t.owner !== l.owner)) this.dropSpots(l);
       l.want = t.spots;
@@ -271,7 +275,7 @@ export class RealLife {
 
   private addLamps(l: TileLife): void {
     l.lampsDone = true;
-    const posts = lampPosts(l.tile, this.o.mobile);
+    const posts = l.laid?.lamps ?? lampPosts(l.tile, this.o.mobile);
     if (!posts.length) return;
     if (this.geo) {
       const m = new THREE.InstancedMesh(this.geo.lamp, this.mat, posts.length);
@@ -294,11 +298,12 @@ export class RealLife {
   }
 
   private addWalks(l: TileLife): void {
-    l.walks = walkRoads(l.tile, true);
+    const walks = l.laid?.walks ?? walksOf(l.tile);
+    l.walks = walkRoads(l.tile, true, walks);
     // (the pavements, for `paved`: from the kerb's back out the pavement's width)
-    for (const r of l.walks) {
+    for (const [w, r] of l.walks.entries()) {
       if (r.ys || r.lane) continue;
-      const tr = l.tile.roads.find(o => o.pts === r.pts);
+      const tr = l.tile.roads[walks[w]![0]];
       const h = r.width / 2, side = styleOf(tr?.cls ?? "residential").side, up = H.road + H.raised;
       for (let k = 1; k < r.pts.length; k++) {
         const [ax, az] = r.pts[k - 1]!, [bx, bz] = r.pts[k]!, m = h + side + 1;
@@ -313,7 +318,7 @@ export class RealLife {
       }
     }
     // the bus stops: people wait there
-    l.crossings = crossingsOf(l.tile);
+    l.crossings = l.laid?.crossings ?? crossingsOf(l.tile);
     l.stops = l.tile.points.filter(p => p.kind === "bus_stop").map(p => ({ kind: "wait" as const, what: "bus" as const, x: p.x, y: this.o.world.floorAt(p.x, p.z), z: p.z, heading: 0, r: 1.6, room: 3 }));
     this.o.life?.add(l.walks, l.stops, l.crossings);
   }

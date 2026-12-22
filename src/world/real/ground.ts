@@ -72,7 +72,8 @@ export interface PackedInput { i: number; j: number; tiles: PackedTile[]; flags:
 
 const MODES = ["flatten", "cut", "raise", "land"] as const;
 
-export function packTile(corridors: readonly CorridorLike[], coast: readonly (readonly [number, number])[][], kinds?: readonly number[][], moles?: readonly Mole[]): PackedTile {
+/** the corridors alone, packed (the streets' worker's share: streetsBuilder.ts) */
+export function packCorridors(corridors: readonly CorridorLike[]): Float64Array {
   let n = 0;
   for (const c of corridors) n += 4 + c.pts.length * 3;
   const a = new Float64Array(n);
@@ -81,10 +82,16 @@ export function packTile(corridors: readonly CorridorLike[], coast: readonly (re
     a[o++] = c.pts.length; a[o++] = c.half; a[o++] = c.blend; a[o++] = MODES.indexOf(c.mode);
     for (let k = 0; k < c.pts.length; k++) { a[o++] = c.pts[k]![0]; a[o++] = c.pts[k]![1]; a[o++] = c.ys[k]!; }
   }
+  return a;
+}
+
+/** `corridors`: as they are, or packed already */
+export function packTile(corridors: readonly CorridorLike[] | Float64Array, coast: readonly (readonly [number, number])[][], kinds?: readonly number[][], moles?: readonly Mole[]): PackedTile {
+  const a = corridors instanceof Float64Array ? corridors : packCorridors(corridors);
   let m = 0;
   for (const l of coast) m += 1 + l.length * 2;
   const b = new Float64Array(m);
-  o = 0;
+  let o = 0;
   for (const l of coast) { b[o++] = l.length; for (const p of l) { b[o++] = p[0]; b[o++] = p[1]; } }
   if (!kinds && !moles?.length) return { corridors: a, coast: b };
   const sh: number[] = [];

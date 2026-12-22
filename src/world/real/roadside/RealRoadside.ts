@@ -21,13 +21,16 @@ import { TILE } from "../geo";
 import { footprint, type Site } from "../sites";
 import type { RealTile } from "../types";
 import { loadRoadsideTile, type Panel, type RoadsideIndex, type RoadsideTile } from "./data";
-import { planRoadside, type P2, type RoadsidePlan } from "./plan";
+import type { P2, RoadsidePlan } from "./plan";
+import { runSigns, type SignsJob } from "../streetsBuilder";
 import { drawPage, pageMaterial, Quads, type PageItem } from "./text";
 
 export interface RoadsideWorld {
   lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number }>;
   blockOutlines(): Iterable<{ i: number; j: number; outlines: Float32Array }>;
   floorAt(x: number, z: number, fromY?: number): number;
+  /** a tile's plan, worked out in a worker (streetsBuilder.ts); here without */
+  planSigns?(tile: RealTile, job: SignsJob): Promise<RoadsidePlan>;
 }
 
 export interface RealRoadsideOptions {
@@ -54,6 +57,8 @@ interface Built {
   /** the plan made for the next build (a step of its own), and whether it had the outlines */
   next: RoadsidePlan | null;
   nextOutlined: boolean;
+  /** its plan's being made (in the worker) */
+  planning: boolean;
   /** its lettering, drawn for the next build (a step of its own too) */
   page: Page | null;
   counts: { posts: number; names: number; gantries: number; cameras: number; poles: number; triangles: number };
@@ -103,7 +108,7 @@ export class RealRoadside {
       let b = this.tiles.get(t.key);
       if (b && b.tile !== t.tile) { this.drop(b); b = undefined; }
       if (!b) {
-        b = { key: t.key, tile: t.tile, data: null, loading: false, kit: null, text: null, body: null, outlined: false, next: null, nextOutlined: false, page: null, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
+        b = { key: t.key, tile: t.tile, data: null, loading: false, kit: null, text: null, body: null, outlined: false, next: null, nextOutlined: false, planning: false, page: null, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
         this.tiles.set(t.key, b);
       }
       if (!b.data && !b.loading) {
@@ -111,7 +116,7 @@ export class RealRoadside {
         const bb = b;
         void loadRoadsideTile(this.o.index, t.i, t.j).then(d => { bb.data = d; bb.loading = false; });
       }
-      const want = t.ready && b.data && (!b.kit || (!b.outlined && outlined.has(t.key)));
+      const want = t.ready && b.data && !b.planning && (!b.kit || (!b.outlined && outlined.has(t.key)));
       if (want && t.dist < todoDist) { todo = b; todoDist = t.dist; }
     }
     for (const b of [...this.tiles.values()]) if (!seen.has(b.key)) { this.drop(b); this.tiles.delete(b.key); }
@@ -121,8 +126,7 @@ export class RealRoadside {
       const w = outlined.has(todo.key);
       const st = this.stats;
       if (!todo.next || todo.nextOutlined !== w) {
-        todo.next = this.plan(todo, w ? this.outlinesOf(todo.key) : null);
-        todo.nextOutlined = w;
+        this.plan(todo, w);
         todo.page?.texture?.dispose();
         todo.page = null;
         st.planMs = performance.now() - t0;
@@ -146,28 +150,34 @@ export class RealRoadside {
   /** the plan of a near tile (for the checks in the console) */
   planOf(key: string): RoadsidePlan | null {
     const b = this.tiles.get(key);
-    return b?.data ? this.plan(b, null) : null;
+    return b?.data ? runSigns(b.tile, this.job(b, null)) : null;
   }
 
-  private outlinesOf(key: string): P2[][] | null {
-    for (const o of this.o.world.blockOutlines()) {
-      if (`${o.i}_${o.j}` !== key) continue;
-      const a = o.outlines, out: P2[][] = [];
-      for (let p = 0; p < a.length;) {
-        const n = a[p++]!, ring: P2[] = [];
-        for (let q = 0; q < n; q++, p += 2) ring.push([a[p]!, a[p + 1]!]);
-        out.push(ring);
-      }
-      return out;
-    }
+  private outlinesOf(key: string): Float32Array | null {
+    for (const o of this.o.world.blockOutlines()) if (`${o.i}_${o.j}` === key) return o.outlines;
     return null;
   }
 
-  private plan(b: Built, outlines: P2[][] | null): RoadsidePlan {
+  /** have a tile's plan made for its next build */
+  private plan(b: Built, outlined: boolean): void {
+    const job = this.job(b, outlined ? this.outlinesOf(b.key) : null);
+    b.nextOutlined = outlined;
+    if (!this.o.world.planSigns) { b.next = runSigns(b.tile, job); return; }
+    b.next = null;
+    b.planning = true;
+    this.o.world.planSigns(b.tile, job).then(p => { b.next = p; b.planning = false; }, e => {
+      // (none, rather than asked for again and again)
+      if (this.tiles.get(b.key) === b) console.warn(`signs ${b.key}`, e);
+      b.next = { posts: [], names: [], gantries: [], cameras: [], poles: [] };
+      b.planning = false;
+    });
+  }
+
+  private job(b: Built, outlines: Float32Array | null): SignsJob {
     const [i, j] = b.key.split("_").map(Number) as [number, number];
     const x0 = i * TILE - 40, z0 = j * TILE - 40, x1 = x0 + TILE + 80, z1 = z0 + TILE + 80;
     const clear = this.foots.filter(f => f.x1 > x0 && f.x0 < x1 && f.z1 > z0 && f.z0 < z1).map(f => f.ring);
-    return planRoadside({ tile: b.tile, data: b.data ?? {}, clear, outlines: outlines ?? undefined, borders: this.borders, mobile: this.o.mobile });
+    return { data: b.data ?? {}, clear, outlines, borders: this.borders, mobile: this.o.mobile };
   }
 
   /** the overhead panels' and the name plates' lettering, one picture */

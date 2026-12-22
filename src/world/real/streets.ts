@@ -10,6 +10,7 @@
  * material, the concrete, the kerbs.
  */
 import * as THREE from "three";
+import { TILE } from "./geo";
 import type { RealTile } from "./types";
 import { layout, Seg, yAt } from "./streets/layout";
 import { buildSurface } from "./streets/surface";
@@ -17,7 +18,7 @@ import { buildPaint } from "./streets/paint";
 import { parkingBays } from "./streets/bays";
 import { chains, sideItems } from "./streets/sides";
 import { barriers, bridges, kerbs, laid, raisedSides, walls, type Solids } from "./streets/structures";
-import { FlatBuilder, materials, SolidBuilder } from "./streets/meshes";
+import { FlatBuilder, SolidBuilder, streetMesh, type MeshArrays } from "./streets/meshes";
 import { C, H, KERB_W } from "./streets/style";
 
 /** what the street builder needs to know about the ground */
@@ -137,8 +138,18 @@ export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1) {
   return { lay, surf, marks, chains: cs, side, solids: o };
 }
 
-/** lod 0: everything (near); 1: the asphalt, its main paint and the bridges' bare structure (far) */
-export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): StreetBuild {
+/** a tile's streets as plain arrays: what a worker hands back (streetsBuilder.ts), for `finishStreets` to wrap */
+export interface StreetArrays {
+  i: number;
+  j: number;
+  meshes: MeshArrays[];
+  deckTris: Float32Array;
+  laidTris: Float32Array;
+  stats: StreetStats;
+}
+
+/** a tile's streets worked out (all of the work; pure). lod 0: everything (near); 1: the asphalt, its main paint and the bridges' bare structure (far) */
+export function streetArrays(tile: RealTile, env: StreetEnv, lod: 0 | 1): StreetArrays {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const { lay, surf, marks, side, solids: o } = streetParts(tile, env, lod);
 
@@ -149,22 +160,31 @@ export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): Street
   if (!lod) for (const b of parkingBays(lay, (x, z) => env.surface ? env.surface(x, z) : env.ground(x, z), [surf.set, side.set], env.mobile ? 2500 : 6000)) flat.add(b.p, 2, b.colour, 0);
   for (const f of side.set.frags) { const it = side.items[f.item]!; flat.add(f.p, it.raised ? 3 : 0, it.colour, 0); }
 
-  const { flat: fm, solid: sm } = materials();
-  const group = new THREE.Group();
-  group.name = `streets ${tile.i},${tile.j}`;
-  group.position.set(lay.ox, 0, lay.oz);
-  const meshes = [flat.build("streets: surfaces", fm), o.big.build("streets: concrete", sm, true), o.small.build("streets: kerbs", sm, false)].filter((m): m is THREE.Mesh => !!m);
-  for (const m of meshes) group.add(m);
-  const inWorld = (t: number[]) => {
-    const out = new Float32Array(t.length);
-    for (let i = 0; i < t.length; i += 3) { out[i] = t[i]! + lay.ox; out[i + 1] = t[i + 1]!; out[i + 2] = t[i + 2]! + lay.oz; }
-    return out;
-  };
-  const deckTris = inWorld(o.phys), laidTris = inWorld(o.laid);
+  const meshes = [flat.arrays("streets: surfaces"), o.big.arrays("streets: concrete", true), o.small.arrays("streets: kerbs", false)].filter((m): m is MeshArrays => !!m);
+  // (the decks' triangles, then the laid ones, in world metres: one array between them)
+  const all = new Float32Array(o.phys.length + o.laid.length);
+  let n = 0;
+  for (const t of [o.phys, o.laid]) for (let i = 0; i < t.length; i += 3) { all[n++] = t[i]! + lay.ox; all[n++] = t[i + 1]!; all[n++] = t[i + 2]! + lay.oz; }
   const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
-  const stats: StreetStats = { ms, triangles: flat.triangles + o.big.triangles + o.small.triangles, drawCalls: meshes.length, pieces: lay.rds.length, junctions: lay.junctions.length };
-  group.userData.streets = stats;
-  return { group, deckTris, laidTris, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
+  return {
+    i: tile.i, j: tile.j, meshes, deckTris: all.subarray(0, o.phys.length), laidTris: all.subarray(o.phys.length),
+    stats: { ms, triangles: flat.triangles + o.big.triangles + o.small.triangles, drawCalls: meshes.length, pieces: lay.rds.length, junctions: lay.junctions.length },
+  };
+}
+
+/** the streets' arrays made into meshes (next to nothing: the arrays are used as they are) */
+export function finishStreets(a: StreetArrays): StreetBuild {
+  const group = new THREE.Group(), meshes = a.meshes.map(streetMesh);
+  group.name = `streets ${a.i},${a.j}`;
+  group.position.set(a.i * TILE, 0, a.j * TILE);
+  for (const m of meshes) group.add(m);
+  group.userData.streets = a.stats;
+  return { group, deckTris: a.deckTris, laidTris: a.laidTris, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
+}
+
+/** lod 0: everything (near); 1: the asphalt, its main paint and the bridges' bare structure (far) */
+export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): StreetBuild {
+  return finishStreets(streetArrays(tile, env, lod));
 }
 
 export { C as STREET_COLOURS, H as STREET_HEIGHTS };
