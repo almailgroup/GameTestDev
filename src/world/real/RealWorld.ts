@@ -30,6 +30,7 @@ import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } fro
 import { makeFixture } from "./fixture";
 import { makeWater } from "../kuwait/water";
 import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } from "./shore";
+import { withBasins } from "./basins";
 import { ShoreAtlas } from "./shoreAtlas";
 import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
 import { finishBlocks, keepOneCopy, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
@@ -685,7 +686,8 @@ export class RealWorld {
       if (!t || this.packed.has(k)) continue;
       if (this.packedThisFrame > 0 && performance.now() > until) return null;
       const sh = this.o.source.shore ?? null, moles = sh?.byTile.get(k)?.moles;
-      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), t.coast, sh ? t.coast.map(p => pieceKinds(sh, p)) : undefined, moles));
+      const shore = withBasins(k, t.coast, sh ? t.coast.map(p => pieceKinds(sh, p)) : undefined);
+      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), shore.coast, shore.kinds, moles));
       this.packedThisFrame++;
     }
     const input: PackedInput = { i, j, tiles: [], flags: [], density: [] };

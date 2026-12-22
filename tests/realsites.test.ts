@@ -142,7 +142,9 @@ describe("the buildings left out for the sites", () => {
       for (const s of SITES) {
         if (s.kind === "border" || !tilesOf(s).includes(k)) continue;
         const foot = footprint(s);
-        for (const b of kept) for (const r of [b.ring, b.lot]) if (r && r.length >= 3) expect(polysOverlap(r, foot), `${s.id}: building ${b.name ?? b.seed}`).toBe(false);
+        // (an overlay leaves the town standing on it: no building of it, but its strip along a street may brush a lot's
+        // edge; what it plants and builds there is kept out of the lots by tests/sitesouth.test.ts)
+        for (const b of kept) for (const r of s.overlay ? [b.ring] : [b.ring, b.lot]) if (r && r.length >= 3) expect(polysOverlap(r, foot), `${s.id}: building ${b.name ?? b.seed}`).toBe(false);
       }
     }
     // (Al Hamra's and the Liberation Tower's own outlines, the skyline's, the souqs'…)
@@ -185,7 +187,7 @@ describe("the sites, streamed", () => {
     const run = (x: number, z: number, n: number) => { for (let k = 0; k < n; k++) rs.update({ x, z }, [{ x, z }], new THREE.Vector3(x, 2, z)); };
     // in the old town, by Souq Al-Mubarakiya
     const [x, z] = footCentre(SITES.find(s => s.id === "souq")!);
-    run(x + 80, z, 80);
+    run(x + 80, z, 320);
     const built = () => [...rs.built.keys()];
     // the whole skyline, from anywhere; the old town's landmarks within reach; nothing far
     for (const id of ["towers", "hamra", "liberation", "nbk", "arraya", "assima", "kipco", "crystal", "cbk", "kia", "tijaria", "alshaya", "awadi", "jon", "panasonic", "souq", "sadu", "museum", "seif", "mosque", "assembly"]) expect(built(), id).toContain(id);

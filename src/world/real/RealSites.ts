@@ -20,6 +20,7 @@ import * as THREE from "three";
 import { Kit, type KitSolid } from "../kit/Kit";
 import { newLife } from "../kit/lib/places";
 import { TREE_SPOTS } from "../env/treeSpots";
+import { JET_SPOTS } from "../env/Jets";
 import { PROP_SPOTS } from "../env/propSpots";
 import { FLAG_SPOTS } from "../env/flagSpots";
 import { SKY_SPOTS } from "../env/skySpots";
@@ -231,7 +232,7 @@ export class RealSites {
       onRoad: (u, v, r) => { const [x, z] = sitePoint(s, u * k, v * k); return w.onRoad?.(x, z, r) ?? false; },
     };
     // (a builder that's a generator stops after each part: the rest's run on in the frames after)
-    const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) yield* parts; };
+    const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) { yield* parts; yield; yield* kit.meshing(); } };
     const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0 };
     this.pending = p;
     return p;
@@ -294,8 +295,8 @@ export class RealSites {
     b.dy += dy;
     b.group.position.y = b.dy;
     const g = b.group;
-    for (const l of [TREE_SPOTS.list, PROP_SPOTS.list, FLAG_SPOTS.list, SKY_SPOTS.list] as { y: number; owner: THREE.Object3D | null }[][]) for (const p of l) if (p.owner === g) p.y += dy;
-    TREE_SPOTS.version++; PROP_SPOTS.version++; FLAG_SPOTS.version++; SKY_SPOTS.version++;
+    for (const l of [TREE_SPOTS.list, PROP_SPOTS.list, FLAG_SPOTS.list, SKY_SPOTS.list, JET_SPOTS.list] as { y: number; owner: THREE.Object3D | null }[][]) for (const p of l) if (p.owner === g) p.y += dy;
+    TREE_SPOTS.version++; PROP_SPOTS.version++; FLAG_SPOTS.version++; SKY_SPOTS.version++; JET_SPOTS.version++;
     const pier = this.piers.get(b.site.id);
     if (pier) pier.top += dy;
   }
@@ -329,7 +330,7 @@ export class RealSites {
     const g = b.group;
     // (what it wrote down, forgotten)
     const drop = <T extends { owner: THREE.Object3D | null }>(r: { list: T[]; version: number }) => { if (keepOnly(r.list, p => p.owner !== g)) r.version++; };
-    drop(TREE_SPOTS); drop(PROP_SPOTS); drop(FLAG_SPOTS); drop(SKY_SPOTS);
+    drop(TREE_SPOTS); drop(PROP_SPOTS); drop(FLAG_SPOTS); drop(SKY_SPOTS); drop(JET_SPOTS);
     unparkCars(c => c.owner === g);
     if (b.sounds.length) { const gone = new Set(b.sounds); if (keepOnly(SOUND_SPOTS.list, p => !gone.has(p))) SOUND_SPOTS.version++; }
     if (b.lamps) this.o.lamps?.removeGroup(`site ${b.site.id}`);

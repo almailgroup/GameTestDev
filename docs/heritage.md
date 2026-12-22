@@ -54,6 +54,10 @@ Club and the Yacht Club).
 | **Sea clubs** | Al-Sha'ab Sea Club and the Yacht Club on the city's Gulf Road; Ras Al-Ard Sea Club on the country's Salmiya shore | A white clubhouse with its name over the gate, a pool, palms, shade sails over the beach, a jet-ski slipway and a jetty out over the water with boats moored. | [mapsofworld: yachting in Kuwait](https://www.mapsofworld.com/kuwait/tourism/yachting.html) |
 | **Karak stalls** | every few hundred metres along the Gulf Road's beach, at the Sharq and Fahaheel fish markets, on Al Kout's boardwalk, and on the shoulder of the road out to Mutla Ridge (Route 80) | A small bright kiosk with a lit hatch and a neon "Karak" sign, the steel urn, paper cups, and plastic stools and tables out front. On Route 80 there are cars pulled up at it. | |
 
+In real-size Kuwait (the default world) Al Kout, its fish market, the oil and gas exhibition and
+Ahmadi's company houses are other models, at their real places and sizes: see
+[places.md](places.md#in-real-size-kuwait).
+
 ## Two museums in real-size Kuwait
 
 The table above is the old small world's (`?world=small`). In real-size Kuwait, the default, these
@@ -112,6 +116,17 @@ club 1.0k, a company house 0.56k and a karak stall 0.35k. The small parts (stool
 coral, birds) are in the far level of detail, which is dropped beyond 150 m, and the middle level
 is dropped beyond 420 m. Everything goes into the city's and the country's own kit meshes, so
 the pieces add no draw calls of their own.
+
+## Seif Palace's tower: brick or tile
+
+The sources disagree. Wikipedia's page on the palace says its watch tower is "covered in blue tiles", and
+some travel guides repeat it. The clear photographs show something else (the one relied on is Wikimedia
+Commons' "Plaza Sief", taken in 2024): the shaft and the palace's walls are plain yellow-brown brick, and
+the glazed blue-green tile is only the square round each of the clock's four dials, inside a white frame,
+with turquoise eight-pointed stars under the golden dome and green tops to the pinnacles. The government's
+own description of the palace speaks of smoked yellow bricks and names no tiles. The model follows the
+photographs: brick with real courses close up, tile round the dials and under the dome, and the white-framed
+panels of zigzag brick beside the great arch.
 
 ## Not done yet
 
