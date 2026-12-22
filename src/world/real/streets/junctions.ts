@@ -20,7 +20,7 @@ const STEP = 10 * Math.PI / 180;
 /** a traffic island's corners' radius, m */
 const ISLAND = 1.2;
 /** the smallest hole worth leaving open: how wide, m (a smaller one's paved over) */
-const HOLE = 1.6;
+const HOLE = 3;
 
 /** what an edge of a piece is: inside the junction, an open side, or across an arm where its ribbon starts */
 const IN = Tag.X, SIDE = Tag.K, ACROSS = Tag.O;
