@@ -65,7 +65,7 @@ export class Character {
   /** time since the robe last moved, s */
   private owed = 0;
   /** how many people besides the player may have a robe that moves by itself at once: each takes about 0.4 ms a frame */
-  static robes = 8;
+  static robes = 4;
   /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
   finest: number | null = null;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */

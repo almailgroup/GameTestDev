@@ -40,8 +40,11 @@ export function touchFirst(search = location.search, mm: (q: string) => boolean 
 
 /** The picture for a device: `dpr` its pixels per CSS pixel, `small` its shorter side under 500 CSS px. */
 export function qualityFor(mobile: boolean, dpr: number, _small = false): Quality {
+  // (a computer whose graphics card can't keep up with a sharp screen draws fewer pixels too, down to two
+  // thirds of them each way, but never fewer than one for each of the page's own)
+  const own = Math.min(dpr, 2);
   if (!mobile) return {
-    mobile, antialias: true, pixelRatio: Math.min(dpr, 2), minPixelRatio: Math.min(dpr, 2), maxPixelRatio: Math.min(dpr, 2),
+    mobile, antialias: true, pixelRatio: own, minPixelRatio: Math.min(own, Math.round(Math.max(1, own * 2 / 3) * 10) / 10), maxPixelRatio: own,
     shadowSize: 2048, clouds: "medium", crowd: 40, traffic: 110, treesNear: 60, treesFar: 190, nightLights: 6,
     viewFar: 9000, fogFar: 4200, lod: [420, 150],
   };
