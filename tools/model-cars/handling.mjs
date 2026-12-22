@@ -212,7 +212,7 @@ export const HANDLING = {
     says: "A supercharged bellow in a tall body held flat by its active bars: quick, loud, heavier than it pretends",
     front: 0.52, cg: 0.7, circle: 12.3, turns: 2.7, tyre: "sport", tyreR: 0.39, pad: 0.88, stop: 36.5, under: 2.6, spare: 0.06, cd: 0.37, area: 2.9,
     split: 0.5, centre: "lsd", frontDiff: "open", rearDiff: "lsd",
-    springs: { front: [1.3, 0.1, 0.085, 62], rear: [1.45, 0.11, 0.09, 64], roll: 3.5, damp: 1.05, anti: 0.9 },
+    springs: { front: [1.3, 0.1, 0.085, 62], rear: [1.45, 0.11, 0.09, 64], roll: 3.8, damp: 1.05, anti: 0.9 },
     shift: 0.12, stall: 2, lag: 0.03, launch: 0.8, slip: 1.4, esc: 10, nm: 0.86,
     real: { to60: 4.4, quarter: [12.9, 175], top: 260, est: ["stop", "pad"] },
   },

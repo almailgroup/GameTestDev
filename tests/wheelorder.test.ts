@@ -13,11 +13,11 @@ import { Vehicle } from "../src/engine/vehicle/Vehicle";
 
 const STEP = 1 / 60;
 
-/** A flat place with this grip, and the car standing on it. */
-async function on(friction: number, id: string): Promise<{ w: PhysicsWorld; car: Vehicle }> {
+/** A flat place with this grip, and the car standing on it (`spec`: its own numbers, or changed ones). */
+async function on(friction: number, id: string, spec = driveSpec(id)): Promise<{ w: PhysicsWorld; car: Vehicle }> {
   const w = await PhysicsWorld.create();
   w.addBox({ x: 400, y: 1, z: 400 }, { x: 0, y: -1, z: 0 }, { friction });
-  const car = new Vehicle(w, driveSpec(id), { x: 0, y: 0.05, z: 0 }, 0);
+  const car = new Vehicle(w, spec, { x: 0, y: 0.05, z: 0 }, 0);
   for (let i = 0; i < 60; i++) { car.input({ forward: 0, right: 0, brake: 0, handBrake: 1 }); w.step(STEP); }
   return { w, car };
 }
@@ -53,7 +53,8 @@ describe("each car's wheels", () => {
   it("are driven in pairs, on ice: a rear-drive car's back two spin, neither of its front ones, and never one side alone", async () => {
     const pose = { steer: 0, angle: 0, spin: 0, y: 0 };
     for (const id of DRIVEABLE) {
-      const { w, car } = await on(0.1, id), s = car.spec, most = { FL: 0, FR: 0, RL: 0, RR: 0 };
+      // (its tyres' grip is their own, not the ground's: a quarter of it, so a small engine spins them too)
+      const own = driveSpec(id), { w, car } = await on(0.1, id, { ...own, gripLong: own.gripLong / 4 }), s = car.spec, most = { FL: 0, FR: 0, RL: 0, RR: 0 };
       // (by where each wheel is, not by its number)
       const names = s.wheels.map(x => `${x.z > 0 ? "F" : "R"}${x.x > 0 ? "L" : "R"}` as keyof typeof most);
       for (let t = 0; t < 3; t += STEP) {
