@@ -285,6 +285,8 @@ export class Governor {
   private useless = 0;
   /** seconds before the picture may have back what it's given up */
   private again = 8;
+  /** how many frames running took so long that the page may have been away */
+  private away = 0;
   private lastDrawn = -Infinity;
   private lastRefresh = -Infinity;
   private began = 0;
@@ -355,13 +357,14 @@ export class Governor {
 
   /** Once a frame, with the real time since the last. */
   update(dt: number): void {
-    // (the page was away: that wasn't a frame)
-    if (dt > 0.7) { this.forget(); return; }
+    // (the page was away: that wasn't a frame. Again and again, it's a machine that slow)
+    if (dt <= 0.7) this.away = 0;
+    else if (this.away++ < 3) { this.forget(); return; }
     this.clock += dt;
     if (this.settle > 0) { this.settle -= dt; if (this.settle <= 0) this.forget(); return; }
     this.frames.push(dt);
     this.time += dt;
-    if (this.time < STRETCH || this.frames.length < 12) return;
+    if (this.time < STRETCH || (this.frames.length < 12 && this.time < 4)) return;
     const mean = usual(this.frames), script = usual(this.scripts), stretch = this.time;
     this.fps = 1 / Math.max(1e-4, mean);
     // (the page gets frames faster than it was told: the screen is quicker than the first measure)

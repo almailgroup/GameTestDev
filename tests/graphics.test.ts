@@ -206,6 +206,11 @@ describe("finding the best picture a device can hold", () => {
     expect(r.g.at).toBeGreaterThan(0);
   });
 
+  it("a machine that takes over a second for every frame isn't taken for a page that was away", () => {
+    const d = run({ hz: 60, gpu: 1300, script: 40, looks: desktop(1) });
+    d.go(60);
+    expect(d.g.at).toBeGreaterThan(2);
+  });
   it("a page that was away isn't slow", () => {
     const g = new Governor(desktop(2), () => { throw new Error("changed"); }, { target: 60 });
     for (let k = 0; k < 20; k++) { for (let i = 0; i < 60; i++) g.update(1 / 60); g.update(30); }
