@@ -22,6 +22,7 @@ import { Phone, PHONE_LAYER } from "../../engine/phone/Phone";
 import type { RayProbe } from "../../engine/player/Mantle";
 import { Player } from "../../engine/player/Player";
 import type { Quality, ResolutionScaler } from "../../engine/core/device";
+import type { FirstSight } from "../../engine/core/firstSight";
 import { Soundscape } from "../../engine/audio/Soundscape";
 import { Hud } from "../../playground/debug/Hud";
 import { PhysicsView } from "../../playground/debug/PhysicsView";
@@ -38,6 +39,7 @@ import { modelsLoaded } from "../traffic/modelCars";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
+import { beamsIn } from "../traffic/vehicleRig";
 import { Crowd } from "../../playground/crowd/Crowd";
 import { CityLife } from "../../playground/crowd/CityLife";
 import { FootMap } from "../../playground/crowd/footmap";
@@ -99,6 +101,8 @@ export interface Shared {
   env: Environment;
   quality: Quality;
   scaler: ResolutionScaler;
+  /** what makes shaders ready before they're needed */
+  sight: FirstSight;
 }
 
 /** places to go (the panel's list, and the number keys) */
@@ -142,7 +146,7 @@ function nearestRoad(tiles: Iterable<RealTile>, x: number, z: number, within = 2
 }
 
 export async function startReal(s: Shared): Promise<void> {
-  const { app, stage, status, renderer, scene, camera, env, quality, scaler } = s;
+  const { app, stage, status, renderer, scene, camera, env, quality, scaler, sight } = s;
   const params = new URLSearchParams(location.search);
   const [assets, world, mapData] = await Promise.all([loadCharacters(), PhysicsWorld.create(), loadMapData()]);
   const settings = load();
@@ -309,7 +313,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (the bags, cups and phones in their hands)
   const carried = new Carried(scene, quality.crowd + 8);
   realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, mobile: quality.mobile });
-  const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
+  const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 10, near: 22 });
   parked.standOn = s => (s.ground ? standAt : null);
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
@@ -413,6 +417,8 @@ export async function startReal(s: Shared): Promise<void> {
   const phone = new Phone(scene, stage);
   phone.renderer = renderer;
   phone.ui.hour = () => env.timeOfDay;
+  // (the lights there will be, before any shader's made: they're in all of them)
+  beamsIn(scene);
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
 
@@ -555,7 +561,7 @@ export async function startReal(s: Shared): Promise<void> {
 
   const WORLD_FLOOR = -80;
   const safe = { at: home.at.clone(), heading: home.heading };
-  status.remove();
+  void sight.settled().then(() => status.remove());
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0, statsWait = 0, waiting = 0, sitesMs = 0, sitesMax = 0;
   const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3();

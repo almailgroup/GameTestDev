@@ -464,6 +464,7 @@ export class TrafficCabs implements Jacker {
       root.quaternion.setFromRotationMatrix(M);
     }
     root.position.set(s.x, s.y, s.z);
+    rig.detail(this.eye);
     root.updateMatrixWorld(true);
     rig.wheels.forEach((w, j) => { w.rotation.x = s.spin; w.rotation.y = j < 2 ? s.steer : 0; });
         standRig(rig, spokeBlur(s.speed / Math.max(0.2, rig.tyres[0]?.hub.value.w ?? 0.35), this.frameMean), this.rims);

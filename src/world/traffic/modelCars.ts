@@ -9,6 +9,7 @@ import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
 import { fitPlates, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
 import { dressPacked, PACKED_LAMPS, packedKind } from "./packed";
+import { lighterOf, makeLighter, onWorker } from "./lighter";
 import { setWheelShapes } from "./wheelShapes";
 import { doorPlaces } from "./doorShape";
 
@@ -388,6 +389,7 @@ function forgetNear(id: string): void {
     const mesh = x as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.geometry.dispose();
+    for (const g of lighterOf(mesh.geometry) ?? []) g.dispose();
     for (const mat of [mesh.material].flat()) {
       if (done.has(mat)) continue;
       done.add(mat);
@@ -405,13 +407,24 @@ function forgetNear(id: string): void {
   });
 }
 
+let readied: ((parts: THREE.Object3D[]) => Promise<void>) | null = null;
+/** How a near model's made ready to be drawn before any car shows it (the game's: FirstSight.ready), so the first of each doesn't stop the picture. */
+export function readyNears(how: (parts: THREE.Object3D[]) => Promise<void>): void { readied = how; }
+
 /** Load a model's near file (a phone's on a phone), if it isn't in or on its way. */
 export function loadNear(id: string): Promise<boolean> {
   let p = nearLoading.get(id);
   if (p) return p;
   const m = catalogModel(id);
   if (!m || m.format !== "model") return Promise.resolve(false);
-  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(g => { nearCame(id, nearFromScene(id, g.scene)); return true; }).catch(e => {
+  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(async g => {
+    const src = nearFromScene(id, g.scene), parts = [src.body, src.door, src.steer, src.wheel].filter(o => o !== null);
+    await readied?.(parts);
+    nearCame(id, src);
+    // (and its lighter versions, for further off, once they're worked out)
+    if (typeof Worker !== "undefined") makeLighter(parts, onWorker).catch(e => console.warn(`no lighter ${id}`, e));
+    return true;
+  }).catch(e => {
     console.warn(`no near ${id} model`, e);
     // (asked for again, another time)
     setTimeout(() => { if (!nears.has(id)) nearLoading.delete(id); }, 15000);

@@ -9,7 +9,8 @@ import * as THREE from "three";
  */
 const plain = THREE.Object3D.prototype.updateMatrixWorld;
 
-function walk(o: THREE.Object3D, parent: THREE.Matrix4): void {
+function walk(o: THREE.Object3D, parent: THREE.Matrix4, see: (o: THREE.Object3D) => void): void {
+  see(o);
   if (o.updateMatrixWorld !== plain) {
     // (one with its own way: a camera, a skinned mesh)
     o.updateMatrixWorld(true);
@@ -19,15 +20,15 @@ function walk(o: THREE.Object3D, parent: THREE.Matrix4): void {
   if (o.matrixWorldAutoUpdate) o.matrixWorld.multiplyMatrices(parent, o.matrix);
   o.matrixWorldNeedsUpdate = false;
   const inside = o.children;
-  for (let i = 0; i < inside.length; i++) if (inside[i]!.visible) walk(inside[i]!, o.matrixWorld);
+  for (let i = 0; i < inside.length; i++) if (inside[i]!.visible) walk(inside[i]!, o.matrixWorld, see);
 }
 
-/** Have this scene's things worked out so, each time it's drawn. */
-export function walkShown(scene: THREE.Scene): void {
+/** Have this scene's things worked out so, each time it's drawn (`see`: told each one that's shown). */
+export function walkShown(scene: THREE.Scene, see: (o: THREE.Object3D) => void = () => {}): void {
   scene.updateMatrixWorld = () => {
     scene.updateMatrix();
     scene.matrixWorld.copy(scene.matrix);
     scene.matrixWorldNeedsUpdate = false;
-    for (const o of scene.children) if (o.visible) walk(o, scene.matrixWorld);
+    for (const o of scene.children) if (o.visible) walk(o, scene.matrixWorld, see);
   };
 }

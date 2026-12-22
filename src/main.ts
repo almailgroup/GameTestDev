@@ -10,7 +10,7 @@ import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/
 import { personFor } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
-import { walkShown } from "./engine/core/sceneWalk";
+import { FirstSight } from "./engine/core/firstSight";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
 import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
 import type { RayProbe } from "./engine/player/Mantle";
@@ -32,7 +32,7 @@ import { Environment } from "./world/env/Environment";
 import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
-import { modelsLoaded } from "./world/traffic/modelCars";
+import { modelsLoaded, readyNears } from "./world/traffic/modelCars";
 import { Flags } from "./world/env/Flags";
 import { SkyLights } from "./world/env/SkyLights";
 import { Minimap } from "./playground/ui/Minimap";
@@ -46,6 +46,7 @@ import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
 import { TrafficCabs } from "./playground/drive/TrafficCabs";
+import { beamsIn } from "./world/traffic/vehicleRig";
 import { WHEEL_DETAIL } from "./world/traffic/wheels";
 import { ParkedCars } from "./world/traffic/ParkedCars";
 import { SignalLamps } from "./world/traffic/SignalLamps";
@@ -110,10 +111,12 @@ renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-walkShown(scene);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
 const env = new Environment(scene, renderer, camera, quality.mobile ? CLOUD_QUALITY[quality.clouds] : undefined);
 env.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+// (no standing still while a shader's made for something new; the cars' close-up models ready before they're shown)
+const sight = new FirstSight(renderer, scene);
+readyNears(parts => sight.ready(parts));
 // (fewer pixels when the frame rate falls short of the screen's refresh, more when there's room: on a
 // phone only; the refresh is measured before loading starts)
 const scaler = new ResolutionScaler(r => renderer.setPixelRatio(r), quality.pixelRatio, quality.minPixelRatio, quality.maxPixelRatio);
@@ -134,7 +137,7 @@ async function start(): Promise<void> {
   // The older quarter-size map is still there with ?world=small.
   if (new URLSearchParams(location.search).get("world") !== "small") {
     const { startReal } = await import("./world/real/game");
-    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler });
+    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, sight });
   }
   // (the small map's haze lies lower: its heights are less than life)
   env.hazeScale = 0.5;
@@ -335,6 +338,8 @@ async function start(): Promise<void> {
   phone.renderer = renderer;
   // (the phone keeps the world's time, not the player's)
   phone.ui.hour = () => env.timeOfDay;
+  // (the lights there will be, before any shader's made: they're in all of them)
+  beamsIn(scene);
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
 
@@ -378,7 +383,7 @@ async function start(): Promise<void> {
   // (and every other flag of Kuwait, waving in the same wind)
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   // (and every car the builders parked, as the traffic's own models: car parks, kerbs, carports, camps)
-  const parkedCars = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
+  const parkedCars = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 10, near: 22 });
   // (the towers' aviation beacons and the glow round their lit crowns, after dark)
   const skyLights = new SkyLights(scene);
   /**
@@ -633,7 +638,7 @@ async function start(): Promise<void> {
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
   const safe = { at: home.at.clone(), heading: home.heading };
-  status.remove();
+  void sight.settled().then(() => status.remove());
 
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   let peopleInView = 0;

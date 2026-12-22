@@ -23,8 +23,10 @@ import { settle, type Stance, type StandAt } from "./stance";
 export interface ParkedOptions {
   /** how far parked vehicles are drawn, m */
   range: number;
-  /** at most this many drawn in full detail (the nearest, within `WHEEL_DETAIL.near`) */
+  /** at most this many drawn in full detail (the nearest, within `near`) */
   nearMax: number;
+  /** the full shape no further than this, m (not given: as the wheels', `WHEEL_DETAIL.near`) */
+  near?: number;
 }
 
 interface Look { lods: CarLods; radius: number; mid: number }
@@ -184,7 +186,7 @@ export class ParkedCars {
     // how much of each is drawn: the nearest few in full, then less and less (as the traffic is)
     // (they stand still, so nearer than the traffic's: the middling shape and plain wheels to 0.3 of
     // the wheels' range, then the far shape with the plainest wheels to its end, then no wheels)
-    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, mid2 = (far * 0.3) ** 2;
+    const near = Math.min(this.options.near ?? Infinity, WHEEL_DETAIL.near), far = WHEEL_DETAIL.far, mid2 = (far * 0.3) ** 2;
     seen.sort((a, b) => a.d2 - b.d2);
     let full = 0;
     for (const o of seen) {

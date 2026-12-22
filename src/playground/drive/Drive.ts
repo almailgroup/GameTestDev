@@ -1460,6 +1460,7 @@ export class Drive {
   private detail(): void {
     const eye = this.o.camera.position, near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far;
     for (const c of this.cars) {
+      if (c.rig?.root.visible) c.rig.detail(eye);
       if (!c.mesh.visible) continue;
       const d2 = c.mesh.position.distanceToSquared(eye);
       const lod = c === this.driven || d2 < near * near ? 0 : d2 < (far * 0.5) ** 2 ? 1 : d2 < far * far ? 2 : 3;
