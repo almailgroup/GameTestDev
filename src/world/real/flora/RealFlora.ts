@@ -18,6 +18,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { lit } from "../../env/shared";
+import { sendFirst } from "../../traffic/upload";
 import { TILE } from "../geo";
 import { F, FLORA, PHONE_RANGE, STRIDE } from "./catalog";
 import { FairyLights } from "./fairyLights";
@@ -65,6 +66,14 @@ const tintOf = (x: number, z: number): number => {
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   return 0.86 + 0.2 * (((h ^ (h >>> 13)) >>> 0) / 4294967296);
 };
+
+/** how rusty a bed of reeds is at a point, 0 … 1 (the impostors' shader has the same sum) */
+const rustOf = (x: number, z: number): number => {
+  const t = 0.5 + 0.27 * Math.sin(x * 0.043 + 1.7 * Math.sin(z * 0.031)) + 0.23 * Math.sin(z * 0.057 + 1.3 * Math.sin(x * 0.037)), u = Math.min(1, Math.max(0, (t - 0.42) / 0.5));
+  return u * u * (3 - 2 * u);
+};
+/** a bed's colour where it's green, and where it's rusty */
+const BED_GREEN = [0.84, 0.76, 0.74] as const, BED_RUST = [1.02, 0.72, 0.66] as const;
 
 /** A model's mesh with where it sits in its file baked in, in metres. */
 function placed(mesh: THREE.Mesh): THREE.BufferGeometry {
@@ -142,8 +151,8 @@ export class RealFlora implements FloraLayer {
         const mat = l.mat as THREE.MeshStandardMaterial;
         if (mat.userData.floraReady) continue;
         mat.userData.floraReady = true;
-        // (leaves are cut out of their pictures: alpha to coverage gives them soft edges)
-        if (mat.alphaTest > 0) { mat.alphaToCoverage = true; mat.side = THREE.DoubleSide; }
+        // (leaves are cut out of their pictures: alpha to coverage gives them soft edges; `twoFaced`: the model has its cards' backs)
+        if (mat.alphaTest > 0) { mat.alphaToCoverage = true; mat.side = mat.userData.twoFaced ? THREE.FrontSide : THREE.DoubleSide; }
         lit(mat);
       }
       const box = levels[0]!.geo.boundingBox!;
@@ -168,7 +177,7 @@ export class RealFlora implements FloraLayer {
       if (!m || !this.far[i]) return;
       const geo = this.cards(i, m, W, H);
       const range = { value: new THREE.Vector2(this.lod1[i]!, this.far[i]!) };
-      const mat = this.impostorMaterial(rt.texture, range, f.dir === "trees" ? 0.92 : 1);
+      const mat = this.impostorMaterial(rt.texture, range, f.dir === "trees" ? 0.92 : 1, f.bed ? 1 : 0);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = `flora impostor ${f.file}`;
       mesh.frustumCulled = false;
@@ -275,20 +284,22 @@ export class RealFlora implements FloraLayer {
     return g;
   }
 
-  private impostorMaterial(map: THREE.Texture, range: { value: THREE.Vector2 }, gain: number): THREE.MeshStandardMaterial {
+  private impostorMaterial(map: THREE.Texture, range: { value: THREE.Vector2 }, gain: number, bed: number): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.95, metalness: 0, color: new THREE.Color(gain, gain, gain) });
     mat.alphaToCoverage = true;
     mat.onBeforeCompile = sh => {
       sh.uniforms.uImpEye = this.eyeU;
       sh.uniforms.uImpRange = range;
+      sh.uniforms.uImpBed = { value: bed };
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", `#include <common>
           attribute vec4 aInst;
           attribute vec2 aScale;
           uniform vec3 uImpEye;
           uniform vec2 uImpRange;
+          uniform float uImpBed;
           varying float vImpFade;
-          varying float vImpTint;`)
+          varying vec3 vImpTint;`)
         .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0, 1.0, 0.0);")
         .replace("#include <begin_vertex>", `
           float impC = cos(aInst.w), impS = sin(aInst.w);
@@ -298,14 +309,18 @@ export class RealFlora implements FloraLayer {
           vec3 impTo = uImpEye - aInst.xyz;
           float impD = length(impTo);
           vImpFade = abs(dot(impAxis, impTo / max(impD, 1e-3)));
-          vImpTint = 0.86 + 0.2 * fract(sin(dot(floor(aInst.xz * 8.0), vec2(12.9898, 78.233))) * 43758.5453);`)
+          vImpTint = vec3(0.86 + 0.2 * fract(sin(dot(floor(aInst.xz * 8.0), vec2(12.9898, 78.233))) * 43758.5453));
+          if (uImpBed > 0.5) {
+            float impT = 0.5 + 0.27 * sin(aInst.x * 0.043 + 1.7 * sin(aInst.z * 0.031)) + 0.23 * sin(aInst.z * 0.057 + 1.3 * sin(aInst.x * 0.037));
+            vImpTint *= mix(vec3(${BED_GREEN.join(", ")}), vec3(${BED_RUST.join(", ")}), smoothstep(0.42, 0.92, impT));
+          }`)
         .replace("#include <fog_vertex>", `#include <fog_vertex>
           // (nearer, the model's drawn; farther, nothing: every corner past the far plane)
           if (impD < uImpRange.x || impD > uImpRange.y) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
           varying float vImpFade;
-          varying float vImpTint;`)
+          varying vec3 vImpTint;`)
         .replace("#include <map_fragment>", `#include <map_fragment>
           diffuseColor.rgb *= vImpTint;
           diffuseColor.a *= smoothstep(0.16, 0.42, vImpFade);`);
@@ -349,7 +364,8 @@ export class RealFlora implements FloraLayer {
     FLORA.forEach((_, m) => {
       const imp = this.imps[m];
       if (!imp) return;
-      const R = this.far[m]! + 200, parts: Float32Array[] = [];
+      // (and the 150 m the eye may go before they're looked at again)
+      const R = this.far[m]! + 160, parts: Float32Array[] = [];
       let n = 0;
       for (const t of this.tiles.values()) {
         const a = t.inst[m];
@@ -359,7 +375,6 @@ export class RealFlora implements FloraLayer {
         parts.push(a);
         n += a.length / STRIDE;
       }
-      total += n;
       if (!imp.buf || imp.buf.count < n) {
         const cap = Math.max(64, 2 ** Math.ceil(Math.log2(n * 1.3 + 1)));
         const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
@@ -375,7 +390,14 @@ export class RealFlora implements FloraLayer {
         imp.buf = buf;
       }
       let o = 0;
-      for (const a of parts) { imp.buf.array.set(a, o); o += a.length; }
+      const to = imp.buf.array;
+      for (const a of parts) for (let k = 0; k < a.length; k += STRIDE) {
+        const dx = a[k]! - eye.x, dz = a[k + 2]! - eye.z;
+        if (dx * dx + dz * dz > R * R) continue;
+        for (let q = 0; q < STRIDE; q++) to[o++] = a[k + q]!;
+      }
+      n = o / STRIDE;
+      total += n;
       imp.buf.clearUpdateRanges();
       imp.buf.addUpdateRange(0, o);
       imp.buf.needsUpdate = true;
@@ -450,7 +472,9 @@ export class RealFlora implements FloraLayer {
           e[o + 4] = 0; e[o + 5] = sy; e[o + 6] = 0; e[o + 7] = 0;
           e[o + 8] = sn * s; e[o + 9] = 0; e[o + 10] = c * s; e[o + 11] = 0;
           e[o + 12] = x; e[o + 13] = y; e[o + 14] = z; e[o + 15] = 1;
-          im.instanceColor!.array.fill(tintOf(x, z), n * 3, n * 3 + 3);
+          const tint = tintOf(x, z), col = im.instanceColor!.array;
+          if (FLORA[m]!.bed) { const u = rustOf(x, z); for (let q = 0; q < 3; q++) col[n * 3 + q] = tint * (BED_GREEN[q]! + (BED_RUST[q]! - BED_GREEN[q]!) * u); }
+          else col.fill(tint, n * 3, n * 3 + 3);
           this.counts[m]![lod] = n + 1;
           if (lod === 0) near++; else mid++;
           tris += mod.levels[lod].tris;
@@ -464,12 +488,8 @@ export class RealFlora implements FloraLayer {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;
-      m.instanceMatrix.clearUpdateRanges();
-      m.instanceMatrix.addUpdateRange(0, n * 16);
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.clearUpdateRanges();
-      m.instanceColor!.addUpdateRange(0, n * 3);
-      m.instanceColor!.needsUpdate = true;
+      sendFirst(m.instanceMatrix, n);
+      sendFirst(m.instanceColor!, n);
     }
     const st = this.stats;
     st.near = near; st.mid = mid;

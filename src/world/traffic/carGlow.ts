@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sendFirst } from "./upload";
 import { ENV } from "../env/shared";
 import { PART, type LampSpot } from "./carMesh";
 
@@ -155,7 +156,7 @@ export class CarGlow {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
     if (!this.n) return;
-    for (const a of [this.pos, this.dir, this.col]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+    for (const a of [this.pos, this.dir, this.col]) sendFirst(a, this.n);
   }
 
   dispose(): void {
@@ -252,8 +253,8 @@ export class RoadPools {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
     if (!this.n) return;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.pool.needsUpdate = true;
+    sendFirst(this.mesh.instanceMatrix, this.n);
+    sendFirst(this.pool, this.n);
   }
 
   dispose(): void {

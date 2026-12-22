@@ -20,6 +20,7 @@ import * as THREE from "three";
 import { Kit, type KitSolid } from "../kit/Kit";
 import { newLife } from "../kit/lib/places";
 import { TREE_SPOTS } from "../env/treeSpots";
+import { JET_SPOTS } from "../env/Jets";
 import { PROP_SPOTS } from "../env/propSpots";
 import { FLAG_SPOTS } from "../env/flagSpots";
 import { SKY_SPOTS } from "../env/skySpots";
@@ -69,6 +70,9 @@ interface Built {
   group: THREE.Group;
   solids: KitSolid[];
   body: unknown;
+  /** the ground it makes of its own (world), and its physics */
+  floor: number[];
+  floorBody: unknown;
   /** the frame's 0, world y, as built; and how much it's been moved since (set down again) */
   y: number;
   dy: number;
@@ -82,6 +86,8 @@ interface Built {
   /** how long it took to build, ms, and over how many frames */
   ms: number;
   slices: number;
+  /** … of them running its builder, not joining its meshes */
+  parts: number;
 }
 
 /** a site being built, a part a frame */
@@ -98,8 +104,10 @@ interface Pending {
   ms: number;
   worst: number;
   slices: number;
-  /** all its parts built, to be drawn next frame */
-  done?: boolean;
+  /** … of them running its builder, not joining its meshes */
+  parts: number;
+  /** all its parts built: its meshes being joined, one after another (how far that's got) */
+  joins?: Generator<void, void, unknown>;
 }
 
 const _eye = new THREE.Vector3();
@@ -165,7 +173,8 @@ export class RealSites {
       if (d > reach || busy || this.pending?.s === s) continue;
       // (the skyline from the start, anywhere; the rest only once their ground is in full)
       if (!this.keep(s) && w.groundDetail(cx, cz) < 2) continue;
-      const score = this.keep(s) ? d * 0.25 : d;
+      // (the site you're at, then the skyline, seen from all over town, then the rest: a palace of many parts mustn't keep the towers waiting)
+      const score = this.keep(s) ? d * 0.25 : d < 60 ? d : d + 1500;
       if (!want || score < want.d) want = { s, d: score };
     }
     // (begun, and as much of it built as there's time for)
@@ -222,14 +231,14 @@ export class RealSites {
     const life = newLife();
     const k = s.scale;
     const ctx: SiteCtx = {
-      site: s, life, sea: (SEA - y) / k,
+      site: s, life, sea: (SEA - y) / k, floor: [],
       ground: (u, v) => { const [x, z] = sitePoint(s, u * k, v * k); return (w.heightAt(x, z) - y) / k; },
       coast: (u, v) => { const [x, z] = sitePoint(s, u * k, v * k); return w.coastAt(x, z); },
       onRoad: (u, v, r) => { const [x, z] = sitePoint(s, u * k, v * k); return w.onRoad?.(x, z, r) ?? false; },
     };
     // (a builder that's a generator stops after each part: the rest's run on in the frames after)
     const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) yield* parts; };
-    const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0 };
+    const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0, parts: 0 };
     this.pending = p;
     return p;
   }
@@ -237,18 +246,20 @@ export class RealSites {
   /** run a site's building on for up to `budget` ms (it always gets one part in): has it been built? */
   private advance(p: Pending, budget: number): boolean {
     const t0 = performance.now();
-    // (all its parts built last frame: now it's drawn)
-    if (p.done) { this.finish(p); return this.after(p, t0, true); }
     let done = false;
-    while (!done) {
+    const joining = !!p.joins;
+    if (!joining) p.parts++;
+    while (!done && !joining) {
       const sounds0 = new Set(SOUND_SPOTS.list);
       try { done = !!p.steps.next().done; }
       catch (e) { console.warn(`site ${p.s.id}`, e); done = true; }
       for (const q of SOUND_SPOTS.list) if (!sounds0.has(q)) p.sounds.push(q);
       if (performance.now() - t0 >= budget) break;
     }
-    // (drawing it, the Kit's meshes made, is a frame's work of its own for a big one)
-    if (done && budget !== Infinity && performance.now() - t0 > budget / 2) { p.done = true; return this.after(p, t0, false); }
+    // (its parts all built: the Kit's meshes made of them, a mesh at a time, in the frames after if there's no time left in this one)
+    if (done) p.joins = p.kit.meshing();
+    done = false;
+    if (p.joins && (joining || performance.now() - t0 < budget / 2)) do done = !!p.joins.next().done; while (!done && performance.now() - t0 < budget);
     if (done) this.finish(p);
     return this.after(p, t0, done);
   }
@@ -258,7 +269,7 @@ export class RealSites {
     const ms = performance.now() - t0;
     p.ms += ms; p.slices++;
     const b = done ? this.built.get(p.s.id) : null;
-    if (b) { b.ms = p.ms; b.slices = p.slices; }
+    if (b) { b.ms = p.ms; b.slices = p.slices; b.parts = p.parts; }
     if (ms > p.worst) p.worst = ms;
     if (ms > this.stats.buildMaxMs) { this.stats.buildMaxMs = ms; this.stats.maxWhat = p.s.id; }
     if (done) this.stats.buildMs = p.ms;
@@ -277,7 +288,7 @@ export class RealSites {
     const lights = [...life.lamps, ...life.floods];
     if (lights.length && this.o.lamps) this.o.lamps.addGroup(`site ${s.id}`, lights.flat(), (x, z) => w.heightAt(x, z));
     if (life.hangouts.length) this.o.people?.add([], life.hangouts);
-    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices });
+    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, floor: ctx.floor ?? [], floorBody: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices, parts: p.parts });
     this.stats.builds++;
     this.stats.lamps += lights.length;
   }
@@ -290,8 +301,8 @@ export class RealSites {
     b.dy += dy;
     b.group.position.y = b.dy;
     const g = b.group;
-    for (const l of [TREE_SPOTS.list, PROP_SPOTS.list, FLAG_SPOTS.list, SKY_SPOTS.list] as { y: number; owner: THREE.Object3D | null }[][]) for (const p of l) if (p.owner === g) p.y += dy;
-    TREE_SPOTS.version++; PROP_SPOTS.version++; FLAG_SPOTS.version++; SKY_SPOTS.version++;
+    for (const l of [TREE_SPOTS.list, PROP_SPOTS.list, FLAG_SPOTS.list, SKY_SPOTS.list, JET_SPOTS.list] as { y: number; owner: THREE.Object3D | null }[][]) for (const p of l) if (p.owner === g) p.y += dy;
+    TREE_SPOTS.version++; PROP_SPOTS.version++; FLAG_SPOTS.version++; SKY_SPOTS.version++; JET_SPOTS.version++;
     const pier = this.piers.get(b.site.id);
     if (pier) pier.top += dy;
   }
@@ -302,14 +313,20 @@ export class RealSites {
     const boxes = b.solids.filter(s => s.w > 0.02 && s.d > 0.02 && s.y1 - s.y0 > 0.02)
       .map(s => ({ size: { x: s.w, y: s.y1 - s.y0, z: s.d }, pos: { x: s.x, y: (s.y0 + s.y1) / 2 + b.dy, z: s.z }, yaw: s.yaw }));
     b.body = boxes.length ? this.o.physics.addBoxes(boxes, { friction: 0.8 }) : null;
+    if (b.floor.length) {
+      const f = new Float32Array(b.floor);
+      if (b.dy) for (let i = 1; i < f.length; i += 3) f[i]! += b.dy;
+      b.floorBody = (this.o.physics.addGround ?? this.o.physics.addMesh).call(this.o.physics, f, { friction: 0.8 });
+    }
     this.stats.boxes += boxes.length;
     this.stats.physicsMaxMs = Math.max(this.stats.physicsMaxMs, performance.now() - t0);
   }
 
   private removeBody(b: Built): void {
     if (b.body && this.o.physics) this.o.physics.remove(b.body as never);
+    if (b.floorBody && this.o.physics) this.o.physics.remove(b.floorBody as never);
     if (b.body) this.stats.boxes -= b.solids.length;
-    b.body = null;
+    b.body = b.floorBody = null;
   }
 
   private dispose(b: Built): void {
@@ -319,7 +336,7 @@ export class RealSites {
     const g = b.group;
     // (what it wrote down, forgotten)
     const drop = <T extends { owner: THREE.Object3D | null }>(r: { list: T[]; version: number }) => { if (keepOnly(r.list, p => p.owner !== g)) r.version++; };
-    drop(TREE_SPOTS); drop(PROP_SPOTS); drop(FLAG_SPOTS); drop(SKY_SPOTS);
+    drop(TREE_SPOTS); drop(PROP_SPOTS); drop(FLAG_SPOTS); drop(SKY_SPOTS); drop(JET_SPOTS);
     unparkCars(c => c.owner === g);
     if (b.sounds.length) { const gone = new Set(b.sounds); if (keepOnly(SOUND_SPOTS.list, p => !gone.has(p))) SOUND_SPOTS.version++; }
     if (b.lamps) this.o.lamps?.removeGroup(`site ${b.site.id}`);

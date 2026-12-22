@@ -17,6 +17,7 @@
  *   at any level of detail, and all tiles read the same field, so nothing shows a seam.
  */
 import { TILE } from "./geo";
+import { SHELTER, basinWall } from "./harbour";
 
 export const SAND = 0, ROCK = 1, WALL = 2, QUAY = 3;
 /** how many kinds */
@@ -129,6 +130,8 @@ export function pieceKinds(d: ShoreData | null, pts: readonly (readonly [number,
   const out: number[] = [];
   for (let k = 0; k + 1 < pts.length; k++) {
     if (!d) { out.push(SAND); continue; }
+    // (walls the map leaves out)
+    if (basinWall(pts[k]![0], pts[k]![1], pts[k + 1]![0], pts[k + 1]![1])) { out.push(WALL); continue; }
     const a = d.kinds.get(vertexKey(pts[k]![0], pts[k]![1]));
     if (a !== undefined) { out.push(a & 15); continue; }
     // (a piece starts where the coastline was cut at the tile's edge: the kind the next vertex ends)
@@ -285,6 +288,8 @@ export const SHORE_GLSL = /* glsl */ `
   }
   // the kinds' weights from the blended kind
   vec4 shoreKinds(float k) { return max(vec4(0.0), 1.0 - abs(vec4(k) - vec4(0.0, 1.0, 2.0, 3.0))); }
+  // how much of the open sea's swell and surf gets here: hardly any behind a harbour's breakwaters
+  float shoreSwell(vec2 xz) { return 0.12 + 0.88 * smoothstep(${(SHELTER[2] - 12).toFixed(1)}, ${(SHELTER[2] + 18).toFixed(1)}, distance(xz, vec2(${SHELTER[0].toFixed(1)}, ${SHELTER[1].toFixed(1)}))); }
   float shoreRamp(float t) { t = clamp(t, 0.0, 1.0); return t * (2.0 - t); }
   // the sea floor e m out (seaBed in shore.ts)
   float shoreBed(float e, vec4 w, float floorH) {

@@ -104,49 +104,36 @@ const FETCH = /* glsl */ `
 int wheelAt = (int(aWheel + 0.5) * uWheelCorners + gl_VertexID) * 2;
 vec4 wheelA = texelFetch(uWheels, ivec2(wheelAt % ${WIDE}, wheelAt / ${WIDE}), 0), wheelB = texelFetch(uWheels, ivec2(wheelAt % ${WIDE} + 1, wheelAt / ${WIDE}), 0);`;
 
-function patch(sh: THREE.WebGLProgramParametersWithUniforms, level: WheelLevel, depth: boolean): void {
+function patch(sh: THREE.WebGLProgramParametersWithUniforms, level: WheelLevel): void {
   sh.uniforms.uWheels = { value: picture(level) };
   sh.uniforms.uWheelCorners = { value: WHEEL_TRIANGLES[level] * 3 };
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", `#include <common>\n${LOOK_UP}`)
     .replace("#include <uv_vertex>", `${FETCH}\n#include <uv_vertex>`)
-    .replace("#include <begin_vertex>", "vec3 transformed = wheelA.xyz;");
-  if (!depth) sh.vertexShader = sh.vertexShader
+    .replace("#include <begin_vertex>", "vec3 transformed = wheelA.xyz;")
     .replace("#include <beginnormal_vertex>", "vec3 objectNormal = wheelB.xyz;")
     .replace("#include <color_vertex>", `#include <color_vertex>
       vColor.rgb *= vec3(floor(wheelA.w / 65536.0), floor(mod(wheelA.w, 65536.0) / 256.0), mod(wheelA.w, 256.0)) / 255.0;`)
-    // (the tyre's flat on the ground; the shadow does without)
+    // (the tyre's flat on the ground)
     .replace("#include <common>", `#include <common>\n${FLAT.pars}`)
     .replace("vec3 transformed = wheelA.xyz;", `vec3 transformed = wheelA.xyz;\n${FLAT.vertex}`)
     // (after the shared look has read the glow and gloss off the corner: there's none on it)
     .replace("#include <fog_vertex>", "vFx = vec2(0.0, wheelB.w);\n#include <fog_vertex>");
-  if (!depth) sh.fragmentShader = sh.fragmentShader
+  sh.fragmentShader = sh.fragmentShader
     .replace("#include <common>", `#include <common>\n${FLAT.varying}`)
     .replace("#include <color_fragment>", `#include <color_fragment>\n${FLAT.colour}`);
 }
 
-const materials = new Map<WheelLevel, THREE.MeshStandardMaterial>(), depths = new Map<WheelLevel, THREE.MeshDepthMaterial>();
+const materials = new Map<WheelLevel, THREE.MeshStandardMaterial>();
 
 /** The Kit's look, on the wheels in the picture. */
 export function wheelMaterial(level: WheelLevel): THREE.MeshStandardMaterial {
   let m = materials.get(level);
   if (!m) {
     m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0 });
-    m.onBeforeCompile = sh => patch(sh, level, false);
+    m.onBeforeCompile = sh => patch(sh, level);
     m.customProgramCacheKey = () => "wheels";
     materials.set(level, m = lit(m, { kit: true }));
-  }
-  return m;
-}
-
-/** The same shapes, for their shadows. */
-export function wheelDepth(level: WheelLevel): THREE.MeshDepthMaterial {
-  let m = depths.get(level);
-  if (!m) {
-    m = new THREE.MeshDepthMaterial();
-    m.onBeforeCompile = sh => patch(sh, level, true);
-    m.customProgramCacheKey = () => "wheels";
-    depths.set(level, m);
   }
   return m;
 }

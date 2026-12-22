@@ -54,6 +54,50 @@ Club and the Yacht Club).
 | **Sea clubs** | Al-Sha'ab Sea Club and the Yacht Club on the city's Gulf Road; Ras Al-Ard Sea Club on the country's Salmiya shore | A white clubhouse with its name over the gate, a pool, palms, shade sails over the beach, a jet-ski slipway and a jetty out over the water with boats moored. | [mapsofworld: yachting in Kuwait](https://www.mapsofworld.com/kuwait/tourism/yachting.html) |
 | **Karak stalls** | every few hundred metres along the Gulf Road's beach, at the Sharq and Fahaheel fish markets, on Al Kout's boardwalk, and on the shoulder of the road out to Mutla Ridge (Route 80) | A small bright kiosk with a lit hatch and a neon "Karak" sign, the steel urn, paper cups, and plastic stools and tables out front. On Route 80 there are cars pulled up at it. | |
 
+In real-size Kuwait (the default world) Al Kout, its fish market, the oil and gas exhibition and
+Ahmadi's company houses are other models, at their real places and sizes: see
+[places.md](places.md#in-real-size-kuwait).
+
+## Two museums in real-size Kuwait
+
+The table above is the old small world's (`?world=small`). In real-size Kuwait, the default, these
+two are in `src/world/real/siteMuseums.ts`, at the houses' real places and turned as they stand.
+
+### Al-Qurain Martyrs Museum
+
+On 24 February 1991, two days before Kuwait was freed, nineteen men of the Messilah group held out
+in this house for about ten hours against tanks. Twelve of them were killed. The house was kept as it
+was left and the place is a memorial, so it's built plainly and nothing is made a game of.
+
+- **Where:** 29.1971 N, 48.0707 E (`qurain`; the tank across the street is `quraintank`). You arrive
+  on the paving at the gate, facing the house.
+- **What:** three storeys of yellow brick with their corner shot away, floors hanging, blockwork and
+  rods bared, holes through the walls; the low range by the gate with a shell hole through it; the
+  garden wall with its broken end; on the green before it the memorial, a slab of sandstone on a
+  stepped plinth with the verse (Al Imran 169) and a fingerprint, lit from below; the flag; and in its
+  own railed court across the street, the T-55.
+- **References:** [Atlas Obscura](https://www.atlasobscura.com/places/al-qurain-martyrs-museum),
+  [TracesOfWar](https://www.tracesofwar.com/sights/97212/Al-Qurain-Martyrs-Museum.htm),
+  [Kuwait Times](https://kuwaittimes.com/article/17334/lifestyle/al-qurain-martyrs-museum-symbol-of-bravery-and-unity/amp)
+  and their photographs.
+- **Not known:** the sides and back the photographs don't show, and the board with the date by the
+  gate, are guesses. No coach was found in any photograph, so there is none; one visitors' guide
+  lists a truck and two cars among the exhibits, not where they stand, so they're left out. The rooms
+  can't be gone into.
+
+### Tareq Rajab Museum, Jabriya
+
+- **Where:** 29.3170 N, 48.0472 E, on Street 5 (`tareq`). You arrive in the forecourt, facing the door.
+- **What:** the white stone entrance built out in front of the villa: five openings under arches,
+  bronze lattice in four, the carved Indian door under a pointed arch in the middle, the name over it
+  in Arabic and English, lanterns, the flags; and behind it the house, honey-coloured stone under
+  green tiles, its tall arched window, its band of lattice and its carved timber oriel. The forecourt is
+  paved; a stone garden wall with a lattice top runs round to the side street, old trees over it.
+- **References:** [the museum](https://trmkt.org) and [Wikipedia](https://en.wikipedia.org/wiki/Tareq_Rajab_Museum),
+  photographs of the entrance; the satellite picture for the roof and the trees.
+- **Not known:** the garden wall's pattern and the house's back and sides. The museum's
+  rooms, in the basement, can't be gone into here.
+
 ## Where people gather
 
 Each piece writes down where people gather (`Hangout`s: the seats at the karak stalls and café
@@ -73,6 +117,17 @@ coral, birds) are in the far level of detail, which is dropped beyond 150 m, and
 is dropped beyond 420 m. Everything goes into the city's and the country's own kit meshes, so
 the pieces add no draw calls of their own.
 
+## Seif Palace's tower: brick or tile
+
+The sources disagree. Wikipedia's page on the palace says its watch tower is "covered in blue tiles", and
+some travel guides repeat it. The clear photographs show something else (the one relied on is Wikimedia
+Commons' "Plaza Sief", taken in 2024): the shaft and the palace's walls are plain yellow-brown brick, and
+the glazed blue-green tile is only the square round each of the clock's four dials, inside a white frame,
+with turquoise eight-pointed stars under the golden dome and green tops to the pinnacles. The government's
+own description of the palace speaks of smoked yellow bricks and names no tiles. The model follows the
+photographs: brick with real courses close up, tile round the dials and under the dome, and the white-framed
+panels of zigzag brick beside the great arch.
+
 ## Not done yet
 
 - The Ahmadi "roundabouts" are green islands in the oil town's turning circles. Traffic doesn't
@@ -81,3 +136,114 @@ the pieces add no draw calls of their own.
 - The Sha'ab and Yacht clubs stand on the city's Gulf Road, which is laid out to fit its rings
   rather than surveyed, so they're at the stretches nearest their real places.
 - Festive lighting, highway driving culture and street decals are for later.
+
+# In real-size Kuwait: Failaka, Kubbar and the Jahra pools
+
+What's above is the small world (`?world=small`). The real-size one has these places at their real
+positions and sizes, built again from what's there: the satellite picture for where each thing
+stands and OpenStreetMap for the outlines (both looked at, neither copied into the game). Builders:
+`src/world/real/siteFailaka.ts`, `siteRuins.ts` (the ancient walls) and `siteNature.ts`; the wild ground's plan
+(pools, reeds, scrub, tracks, what's dug out for water) in `wildLand.ts`, the harbour's walls and dredging in
+`harbour.ts`; the skins they're drawn in, `siteEarth.ts` (field stones, mud plaster, trodden earth: a block of
+space we make ourselves, no photographs) and `siteWater.ts` (standing water you see into); animals in `wildlife.ts`, the standing birds in `birds.ts`, boats in
+`boats.ts`; tests in `tests/sitenature.test.ts`.
+
+## Failaka: the harbour (`ferry-failaka`)
+
+- **Real:** the ferry comes into a harbour between two rock breakwaters at Az-Zour, to a concrete
+  pier some 110 m long with a narrow roofed walk down it; the terminal (OSM way 1064527499) stands
+  inside a loop of road at its root, a quay runs along the inside of the northern breakwater. The basin
+  has quay walls from there round the pier's root to the shore road's end; a big asphalt yard lies beside
+  the terminal, a concrete hardstanding by the shore road.
+- **Built:** those, with bollards, tyres, benches under the roof, a launch at the pier's head and
+  boats at the quay and the walls; the yards paved, boats laid up on blocks on the hardstanding, a slipway into
+  the water at the road's end. The map has the basin's edge as a sandy shore with a shoal up to the pier's sides:
+  `harbour.ts` makes it walled, dredges it beside them and keeps the surf outside the breakwaters. You arrive on the terminal's forecourt looking down the pier. The ferry goes
+  in and out by the harbour's mouth (`pierOut` in `sites.ts`, `out` in `ferry.ts`), not over the breakwater.
+- **Not known:** the colours of the trim and the terminal's front; whether the road's end is a slipway (it runs
+  to the water's edge between the two halves of the hardstanding, and the boats must get in somewhere).
+
+## Failaka: the Heritage Village (`failaka-village`)
+
+- **Real:** the walled ground north of the town (OSM way 1064527505): its car park cut into the west
+  side, a group of low courtyard buildings, open yards and animal pens to the south, a basin.
+  [Lonely Planet](https://www.lonelyplanet.com) has "a petting zoo, a lake, horse riding, camel rides", crafts "in a living
+  heritage village"; [UNESCO's tentative list (6800)](https://whc.unesco.org/en/tentativelists/6800/)
+  has the mud-brick houses of Al-Zor and Sheikh Abdullah Al-Salim's house, now a museum.
+- **Built:** the wall and its gate, four mud-plastered courtyard houses where the real buildings are
+  (you can walk in: a court, a colonnade on palm trunks, beam ends, small high grilles, water spouts,
+  worn plaster), a lane from the gate between two rows of open-fronted shops to the shaded end of a
+  house, yard walls joining the houses round a court with trees, a boat being built in the yard behind, the tree
+  belts where the picture has them, the lake (a metre deep: you wade in) with its bank, rushes and
+  boats, the paddock with seven camels, the sheep pens, lamps.
+- **Not known:** what the walls look like from the ground. The wind towers, the gate's shape, the
+  shops along the lane and the boatyard are ours, after Gulf houses in general; from above the real roofs are plain. The satellite
+  picture shows the basin drained; it's drawn full, as the guidebook tells it.
+
+## Failaka: the empty houses
+
+- **Real:** the islanders were made to leave in 1990 and most never came back; the houses are still
+  standing, empty, many with the marks of the shooting practised on them
+  ([Wikipedia](https://en.wikipedia.org/wiki/Failaka_Island)).
+- **Built:** the building files stay as they are. As they're read (`forsaken` in `blocks/decode.ts`), the
+  houses the map's gaps were filled with there become one or two storeys and `EMPTY`, but for one in
+  nine kept up for weekends; `blocks/ruin.ts` draws those as shells: open windows you see through,
+  holes from shells, plaster off the blocks, bullet marks, broken parapets and yard walls, rubble, and
+  a doorway you can walk in at. Nobody lives or parks there. The map's own mosques, hotel and stores
+  are left alone.
+
+## Failaka: Ikaros, Dilmun and Tell Sa'ad (`ikaros`, `dilmun`, `tell-saad`)
+
+- **Real:** the square Hellenistic fort (Tell Sa'id, F5) with towers at its corners and gates north and south, a
+  well, rows of rooms, and in it Temple A (7.5 × 11.5 m; two columns between the ends of its walls,
+  Ionic capitals on Persian bell-shaped bases) and the smaller Temple B: the Danish digs in Kuml
+  (1960) and later reports. West of it the Bronze Age tell F6: the "Palace" (about 20 × 20 m) and a
+  tower temple with walls 2.8 m thick, a temple of 11 × 11 m found in 2024 and another under it in
+  2025. By the shore Tell Sa'ad (F3), its rest house, and the first four squares dug.
+- **Built:** the walls as rough field stones on the lines they have from above (some ninety in the fort, its small
+  rooms with them), their tops broken down in steps, their feet in rubble and sand, loose stones about; the temples
+  in dressed blocks, a course or two high, with their column stumps; the altars, the well, the spoil banks,
+  the walks and boards. You arrive before the temple, or
+  at the end of the walk by the Dilmun walls.
+- **Not known:** the walls' heights stone by stone; what's shown is knee high in the temples, knee to waist high in
+  the rooms, up to the chest at the fort's outer wall and towers. One column stands
+  to a couple of metres, as a guess at how much is there.
+
+## Kubbar Island (`kubbar`)
+
+- **Real:** some 380 m across, low, with a broad beach to the north and north-east; a belt of salt bushes round
+  a browner middle with sandy tracks; the light on a square lattice tower, a hut under it, a helipad to
+  the south-east; a coral shelf along the south-east shore; pleasure boats at anchor off the west. White-cheeked,
+  bridled and lesser crested terns nest under the bushes in summer (BirdLife, the EPA).
+- **Built:** all of those. The country's height grid has a step 200 m wide there and nothing else, so
+  `islandRise` gives the island a smooth low rise (`TerrainGrid.heightAt`). The reef lies under the
+  water and shows through it. The light is white, two flashes every ten seconds, as the published lists give it.
+  You arrive on the western track facing the tower.
+- **Not known:** the tower's exact pattern of bracing and paint; the coral patches off the north and west
+  are placed by us. The small tidal pool on the south-western spit isn't there, and the scrub stops
+  some 25 m short on the west side, where the next map tile has no ground cover to carry it on.
+
+## The Jahra Pools Reserve (`reserve`, `reserve-south`, `reserve-east`, `reserve-centre`, `reserve-lodge`)
+
+- **Real:** about 2.5 km² of reed bed (*Phragmites*) and shallow pools fed with treated water at the
+  head of the bay ([BirdLife](https://datazone.birdlife.org), kuwaitbirds.org), salt flats and scrub round it; sandy
+  tracks; two six-sided hides on posts at the water, two long curved cream screens on stony mounds; the
+  visitor centre, its gatehouse, an ochre-roofed office, two tunnel sheds.
+- **Built:** the pools on their real outlines with muddy, salty edges and islets, the reeds
+  (`tools/build-reeds.mjs`; ours) thick to the water, olive with rusty patches as from above,
+  tamarisk and salt bushes beyond; the hides (walk in, look out of the slots), the screens, the centre
+  with its yard; flamingos, herons, egrets, stilts, coots and ducks. The pair of banked tracks runs down the height
+  of the beds with the ditch between them, its branch to the southern pool's hide, and the white salt pan beside.
+  The pools' beds are dug out (`dug`, `wildLand.ts`), so you wade among the birds, not over them.
+- **The palm forest** that stood there came from the ground cover: the satellite map calls reed beds
+  "trees" and "crop", and `flora/plan.ts` plants date palms on both. `wildClass` (`wildLand.ts`) puts the real
+  cover in as a tile's cover is read: "marsh", "bush" and "thicket".
+- **Not known:** what the hides are made of and how they look from the side. No source has a long
+  boardwalk there, so there's only each hide's own railed walkway.
+
+## Cost
+
+Triangles, all levels of detail together: the village 65 k, Kubbar 30 k, the reserve 29 k, its southern pools
+26 k and eastern lagoon 23 k, the visitor centre 8 k and offices 3 k, Ikaros 39 k (a small room's wall is
+stones, not boxes), Dilmun 14 k, Tell Sa'ad 12 k, the harbour 17 k. Three to seven draws each: the skins
+(earth, water) are materials of their own. The earth's block of texture is made once, a slice a frame.

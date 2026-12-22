@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { SKY } from "../kuwait/water";
 import { CLOUD_QUALITY, Clouds, COVER_GLSL, type CloudQuality } from "./Clouds";
 import { makeCloudNoise, makeWeatherMap } from "./noise";
+import "./darkLights";
 import { FOG, onScreen } from "./fog3d";
 import { ENV } from "./shared";
+import { shadowsOf } from "./shadowPass";
 import { SKY_GLSL, skyColour, sunThrough, type Air } from "./sky";
 
 export type WeatherName = "clear" | "winter" | "toz";
@@ -183,6 +185,7 @@ export class Environment {
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
     scene.add(this.hemi, this.sun, this.sun.target);
+    shadowsOf(scene, this.sun);
 
     this.uniforms = {
       uSunDir: { value: this.sunDir }, uMoonDir: { value: this.moonDir }, uFogCol: { value: this.fog.color },

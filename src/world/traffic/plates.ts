@@ -22,6 +22,7 @@ import { lit } from "../env/shared";
 import type { Category } from "./catalog";
 import { ART, BLOCKS, CELL, drawPlateArt } from "./plateArt";
 import { WHEEL_DETAIL } from "./wheels";
+import { sendFirst } from "./upload";
 
 export type PlateShape = "gulf" | "long" | "small";
 /** m, across and up */
@@ -383,7 +384,7 @@ export class PlateBatch {
 
   end(): void {
     if (this.n || this.mesh.count) {
-      for (const [a, k] of [[this.mesh.instanceMatrix, 16], [this.no, 4]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, this.n) * k); a.needsUpdate = true; }
+      for (const a of [this.mesh.instanceMatrix, this.no]) sendFirst(a, Math.max(1, this.n));
     }
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;

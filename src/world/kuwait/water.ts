@@ -27,7 +27,8 @@ const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g,
  *
  * `shore` (the real-size world's): a finer field of the shore than the grid, as GLSL defining
  * `vec3 shoreAt(vec2 xz)` (signed distance, + land; the kind of shore 0 sand, 1 rock, 2 wall, 3 quay;
- * known 0/1), `vec4 shoreKinds(float)` (the kinds' weights) and `float shoreBed(e, kinds, floor)` (the
+ * known 0/1), `float shoreSwell(vec2 xz)` (how much of the open sea's swell gets there, 0 … 1),
+ * `vec4 shoreKinds(float)` (the kinds' weights) and `float shoreBed(e, kinds, floor)` (the
  * sea floor e m out), with its uniforms. Where it's known it gives the water's edge (nothing's drawn
  * over the land), the depth near the shore and where the surf breaks (on the beaches, not at walls).
  */
@@ -105,12 +106,14 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
       // (nothing over the land: kilometres off, a beach a metre over the sea is within a step of the
       // depth buffer, and the water would show through it)
       bool overLand(vec2 xz, vec3 s) { return s.z < 0.5 ? -gridOffshoreAt(xz) > 0.5 : s.x > 0.3; }
+      float swellAt(vec2 xz) { return shoreSwell(xz); }
     #else
       vec3 shoreHere(vec2 xz) { return vec3(0.0); }
       float depthFrom(vec2 xz, vec3 s) { return gridDepthAt(xz); }
       float offshoreFrom(vec2 xz, vec3 s) { return gridOffshoreAt(xz); }
       vec4 kindsFrom(vec3 s) { return vec4(1.0, 0.0, 0.0, 0.0); }
       bool overLand(vec2 xz, vec3 s) { return false; }
+      float swellAt(vec2 xz) { return 1.0; }
     #endif
     float seaDepthAt(vec2 xz) { return depthFrom(xz, shoreHere(xz)); }`;
   const shader = {
@@ -127,7 +130,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         float spacing = max(0.05 * (dist + 6.0), dist * 6.2832 / 384.0);
         // waves fade out far away, and calm down in the shallows so they don't climb the beach
         float d = clamp(seaDepthAt(p.xz) / 2.0, 0.0, 1.0);
-        float fade = (1.0 - clamp((dist - 150.0) / 250.0, 0.0, 1.0)) * d * d * (3.0 - 2.0 * d);
+        float fade = (1.0 - clamp((dist - 150.0) / 250.0, 0.0, 1.0)) * d * d * (3.0 - 2.0 * d) * swellAt(p.xz);
         float total = 0.0;
         for (int i = 0; i < 4; i++) total += clamp(waves[i].z, 0.0, 1.0);
         float norm = total > 1.0 ? 1.0 / total : 1.0;
@@ -248,7 +251,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
             float phase = fract(d * 4.0 + time * 0.25);
             float band = 1.0 - clamp(abs(phase - 0.5) / 0.07, 0.0, 1.0);
             float noise = foamNoise(p * 0.12);
-            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7 * sandy);
+            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7 * sandy * max(0.0, swellAt(p) * 1.14 - 0.14));
           }
         }
         // (fine foam far away only shimmers)
@@ -303,14 +306,56 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   mesh.onBeforeRender = (_r, _s, camera) => {
     mesh.position.set(Math.round(camera.position.x * 2) / 2, sea, Math.round(camera.position.z * 2) / 2);
     mesh.updateMatrixWorld();
+    // (only the slices of the rings in view, of those with any sea in them)
+    const [from, n] = seaSlices(camera, sea, mesh.userData.open as Uint8Array | undefined);
+    rings.setDrawRange(from * SLICE, n * SLICE);
   };
   return mesh;
 }
 
+/** the rings: how many, and the slices they're cut into, like a cake's; a slice's corners in the index */
+const RINGS = 160, SEGS = 384, SLICE = (RINGS * 2 - 1) * 3;
+const _way = new THREE.Vector3(), _at = new THREE.Vector3();
+
+/**
+ * Which slices of the sea a camera sees: the first, and how many (all of them, looking straight down).
+ * `open`: whether there's any sea out that way, for each of so many equal parts of the round (none
+ * given: everywhere); the slices at either end with none are left out.
+ */
+export function seaSlices(camera: THREE.Camera, sea: number, open?: ArrayLike<number>): [from: number, n: number] {
+  const turn = Math.PI * 2, all: [number, number] = [0, SEGS], e = camera.matrixWorld.elements;
+  // the view's four corners, as ways over the ground, from the middle's
+  const mid = Math.atan2(-e[10]!, -e[8]!);
+  let lo = 0, hi = 0, steep = 0;
+  _at.setFromMatrixPosition(camera.matrixWorld);
+  if (Math.hypot(e[8]!, e[10]!) < 0.15) return all;
+  for (let k = 0; k < 4; k++) {
+    _way.set(k & 1 ? 1 : -1, k & 2 ? 1 : -1, 0.5).applyMatrix4(camera.projectionMatrixInverse).applyMatrix4(camera.matrixWorld).sub(_at);
+    const flat = Math.hypot(_way.x, _way.z), a = Math.atan2(_way.z, _way.x) - mid, d = a - turn * Math.round(a / turn);
+    // (up or down past the upright: every way's in view)
+    if (Math.abs(d) > 1.5) return all;
+    lo = Math.min(lo, d); hi = Math.max(hi, d);
+    steep = Math.max(steep, -_way.y / Math.max(flat, 1e-6));
+  }
+  // (the rings' middle is up to 40 cm from under the eye: that's more of a turn the nearer the nearest
+  // water in view is; and a wave's crest leans over a little)
+  const near = Math.max(0, _at.y - sea - 0.5) / Math.max(steep, 1e-6);
+  if (near < 0.8) return all;
+  const more = Math.asin(0.4 / near) + 0.04, one = turn / SEGS;
+  let from = Math.floor((mid + lo - more) / one), to = Math.ceil((mid + hi + more) / one);
+  if (open) {
+    const m = open.length, at = (s: number) => open[Math.floor((((s % SEGS) + SEGS) % SEGS) * m / SEGS)];
+    while (from < to && !at(from)) from++;
+    while (to > from && !at(to - 1)) to--;
+  }
+  return to - from >= SEGS ? all : [((from % SEGS) + SEGS) % SEGS, to - from];
+}
+
 /** Rings round the centre, 30 cm apart at the middle and wider with distance, out to about 18 km:
- * fine detail for the waves near the camera, few triangles far away. */
+ * fine detail for the waves near the camera, few triangles far away. Filed slice by slice, twice
+ * round, so the slices from any one to any other are one run of the index. */
 function waterRings(): THREE.BufferGeometry {
-  const RINGS = 160, SEGS = 384, A = 6, B = 0.05;
+  const A = 6, B = 0.05;
   const pos: number[] = [0, 0, 0];
   for (let i = 1; i <= RINGS; i++) {
     const r = A * (Math.exp(B * i) - 1);
@@ -321,10 +366,12 @@ function waterRings(): THREE.BufferGeometry {
   }
   const idx: number[] = [];
   const at = (i: number, j: number) => 1 + (i - 1) * SEGS + (j % SEGS);
-  for (let j = 0; j < SEGS; j++) idx.push(0, at(1, j + 1), at(1, j));
-  for (let i = 1; i < RINGS; i++) for (let j = 0; j < SEGS; j++) {
-    const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j), d = at(i + 1, j + 1);
-    idx.push(a, b, c, b, d, c);
+  for (let j = 0; j < SEGS * 2; j++) {
+    idx.push(0, at(1, j + 1), at(1, j));
+    for (let i = 1; i < RINGS; i++) {
+      const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j), d = at(i + 1, j + 1);
+      idx.push(a, b, c, b, d, c);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));

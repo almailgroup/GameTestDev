@@ -424,7 +424,7 @@ for (const t of TREES) {
 const lines = [
   "# Tree models: credits",
   "",
-  "Every tree model in this folder is made from a model by **PlantCatalog**",
+  "Every tree model in this folder but `reeds.glb` (ours, drawn by `tools/build-reeds.mjs`) is made from a model by **PlantCatalog**",
   "(<https://sketchfab.com/PlantCatalog>), published on Sketchfab under",
   "**CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>).",
   "Built by `tools/build-trees.mjs` (see ASSETS.md).",

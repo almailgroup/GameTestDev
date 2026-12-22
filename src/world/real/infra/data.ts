@@ -17,6 +17,7 @@
  *   kept segment (8): a.x, a.z, b.x, b.z
  */
 import { TILE } from "../geo";
+import { scrubPlot } from "../wildLand";
 
 export const INFRA_MAGIC = 0x31494b52;
 
@@ -118,6 +119,9 @@ export function decodeInfra(bytes: ArrayBuffer | ArrayBufferView): InfraTile {
   const segs = new Float32Array(nsg * 4);
   for (let k = 0; k < nsg; k++, o += 8) segs.set([X(0), Z(2), X(4), Z(6)], k * 4);
   if (o !== dv.byteLength) throw new Error(`infrastructure tile ${i}_${j}: ${dv.byteLength - o} bytes left over`);
+  // (the plot by Failaka's temple the tool took for a farm: a chain fence round scrub, no house, shed or pickup on it)
+  for (const w of walls) if (scrubPlot((w.ax + w.bx) / 2, (w.az + w.bz) / 2, 3)) { w.kind = WallKind.Chain; w.h = 1.4; }
+  for (let k = props.length - 1; k >= 0; k--) if (scrubPlot(props[k]!.x, props[k]!.z, 3)) props.splice(k, 1);
   return { i, j, pylons, spans, walls, props, pipes, keep, segs };
 }
 

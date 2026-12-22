@@ -11,6 +11,7 @@ import { Grid } from "./grid";
 import { type Junction, type Layout, type Rd, Seg, yAt } from "./layout";
 import { boxOf, type Box, clipHalf, convexParts, overlaps, type Poly, poly, S, subtract, Tag, yRange } from "./poly";
 import { H } from "./style";
+import { sandTrack } from "../wildLand";
 
 /** a piece's cross-sections, from its start (or past it) to its end: where its quads' corners lie */
 export interface Stations {
@@ -210,10 +211,13 @@ export interface SurfaceOpts { arc: number; lod: 0 | 1 }
 export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
   const items: Item[] = [];
   const all: Stations[] = lay.rds.map(stations);
-  const asph = (rd: Rd) => svc(rd) ? "#4d4c4b" : rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
+  // (a wild place's service roads are packed sand: the Jahra reserve's round)
+  const sandy = (rd: Rd) => { const p = rd.pts[rd.pts.length >> 1]!; return svc(rd) && sandTrack(p[0] + lay.ox, p[1] + lay.oz); };
+  const asph = (rd: Rd) => svc(rd) ? sandy(rd) ? "#a5977b" : "#4d4c4b" : rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
   // (the service roads, drives and car parks' aisles, are laid last of all, junctions and all: cut
   // away wherever a street is, so one comes in at a street's edge, its end under the street)
   const svc = (rd: Rd) => rd.r.cls === "service";
+  const jCol = (j: Junction) => j.arms.length && j.arms.every(a => sandy(a.rd)) ? "#a5977b" : "#47474a";
   const jPrio = (j: Junction) => j.arms.every(a => svc(a.rd)) && j.inner.every(svc) ? 190 : j.rank;
   // the junctions: each one outline (its arms' cross-sections, the kerbs' curves between), cut into
   // triangles; where that outline isn't a simple one (a tangle of short pieces), each arm's stub and
@@ -229,7 +233,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
     if (!tris) continue;
     outlined.add(j);
     const seg = j.deck ? Seg.Deck : Seg.Ground;
-    for (const p0 of tris) { const p = clipTile(p0); if (p) items.push({ poly: p, prio: jPrio(j), rd: null, junction: j, seg, w: 0, colour: "#47474a" }); }
+    for (const p0 of tris) { const p = clipTile(p0); if (p) items.push({ poly: p, prio: jPrio(j), rd: null, junction: j, seg, w: 0, colour: jCol(j) }); }
   }
   for (const rd of lay.rds) {
     const st = all[rd.idx]!;
@@ -266,7 +270,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
     for (const c of j.corners) for (let q = 0; q + 1 < c.pts.length; q++) {
       const a = c.pts[q]!, b = c.pts[q + 1]!;
       const p = clipTile(poly([[j.x, j.z, j.y + H.road, j.y + H.road, 0, 0], [a[0], a[1], a[2] + H.road, a[2] + H.road, 0, 0], [b[0], b[1], b[2] + H.road, b[2] + H.road, 0, 0]], [Tag.X, Tag.K, Tag.X]));
-      if (p) items.push({ poly: p, prio: jPrio(j) + 0.01, rd: null, junction: j, seg, w: 0, colour: "#47474a" });
+      if (p) items.push({ poly: p, prio: jPrio(j) + 0.01, rd: null, junction: j, seg, w: 0, colour: jCol(j) });
     }
   }
   const set = new FragSet();

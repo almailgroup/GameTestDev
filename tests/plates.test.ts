@@ -176,6 +176,8 @@ describe("on the catalog's cars", () => {
     const road: Road = { pts: [[0, -700], [0, 700]], width: 14, lanes: 2, oneWay: false, kind: "main", speed: 16 };
     const traffic = new Traffic(scene, [road], { max: 40 }), eye = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2000);
     eye.position.set(0, 9, 0);
+    // (those behind the eye too)
+    traffic.allRound = true;
     for (let k = 0; k < 600; k++) traffic.update(1 / 30, focus, eye);
     const out = scene.getObjectByName("traffic plates") as THREE.InstancedMesh, no = () => scene.getObjectByName("traffic plates") as THREE.InstancedMesh;
     expect(out).toBeDefined();

@@ -34,6 +34,7 @@
 import { TILE } from "./geo";
 import type { NodeKind, PointKind, RealIndex, RealTile, RoadClass, TileArea, TileNode, TilePoint, TileRoad } from "./types";
 import { fetchRetry } from "./fetchRetry";
+import { islandRise, scrubPlot } from "./wildLand";
 
 const BASE = `${import.meta.env?.BASE_URL ?? "/"}assets/real/`;
 
@@ -146,6 +147,8 @@ export function decodeTile(bytes: ArrayBuffer | ArrayBufferView): RealTile {
     const a: TileArea = { kind: str[dv.getUint16(h, true)] ?? "", ring: ring(dv.getUint16(h + 4, true)) };
     const name = str[dv.getUint16(h + 2, true)];
     if (name !== undefined) a.name = name;
+    // (an orchard on the map that's scrub in fact: no palms in rows)
+    if (a.kind === "farmland" && a.ring[0] && scrubPlot(a.ring[0][0], a.ring[0][1], 3)) a.kind = "scrub";
     areas[k] = a;
   }
   const coast: [number, number][][] = new Array(nc);
@@ -177,7 +180,9 @@ export class TerrainGrid {
     const fx = Math.min(Math.max((x - x0) / cell, 0), n - 1), fz = Math.min(Math.max((z - z0) / cell, 0), m - 1);
     const c = Math.min(Math.floor(fx), n - 2), r = Math.min(Math.floor(fz), m - 2);
     const tx = fx - c, tz = fz - r, k = r * n + c;
-    return (h[k]! * (1 - tx) + h[k + 1]! * tx) * (1 - tz) + (h[k + n]! * (1 - tx) + h[k + n + 1]! * tx) * tz;
+    const y = (h[k]! * (1 - tx) + h[k + 1]! * tx) * (1 - tz) + (h[k + n]! * (1 - tx) + h[k + n + 1]! * tx) * tz;
+    // (an island too small for the grid: no roads on it to have been laid by it)
+    return Math.max(y, islandRise(x, z));
   }
 }
 

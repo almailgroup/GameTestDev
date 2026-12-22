@@ -30,6 +30,8 @@ export const FLAG = {
   TREE: 64,
   /** being built */
   SITE: 128,
+  /** left empty and falling down (never in the files: `forsaken` says so as they're read) */
+  EMPTY: 256,
 } as const;
 
 export const BUILDINGS_MAGIC = 0x31424b52;
@@ -58,6 +60,24 @@ export interface BuildingTile {
   i: number;
   j: number;
   buildings: RealBuilding[];
+}
+
+/** Failaka (world x, z): its people were moved off in 1990 and never came back; most of its houses stand as they were left */
+const FAILAKA = { x0: 26600, z0: -10900, x1: 43200, z1: -700 } as const;
+/**
+ * A building as it is now, where the files (made from the map, its gaps filled with new houses) don't know:
+ * on Failaka the houses, one in nine kept up by a family for weekends, are empty and low; the map's own
+ * outlines there (the mosques, the hotel, the stores) stay as they are.
+ */
+function forsaken(b: RealBuilding): RealBuilding {
+  const at = b.ring[0] ?? b.lot?.[0];
+  if (!at || at[0] < FAILAKA.x0 || at[0] > FAILAKA.x1 || at[1] < FAILAKA.z0 || at[1] > FAILAKA.z1) return b;
+  const made = !(b.flags & FLAG.REAL), house = b.kind === "villa" || b.kind === "diwaniya", low = Math.min(b.levels, b.seed % 100 < 55 ? 1 : 2);
+  // (a park has no outline of its own, a yard does: its lot's)
+  if (made && b.kind === "park" && (b.lot?.length ?? 0) >= 3) return { ...b, kind: "yard", ring: b.lot! };
+  if (!house && !(made && b.kind === "commercial")) return b;
+  if (house && b.seed % 9 === 4) return { ...b, levels: Math.min(b.levels, 2), flags: b.flags & ~FLAG.SITE };
+  return { ...b, kind: b.kind === "diwaniya" ? "diwaniya" : "villa", levels: low, height: 0, flags: (b.flags & (FLAG.REAL | FLAG.CORNER | FLAG.WALLED | (b.seed % 3 ? 0 : FLAG.TREE))) | FLAG.EMPTY };
 }
 
 function view(bytes: ArrayBuffer | ArrayBufferView): DataView {
@@ -101,7 +121,7 @@ export function decodeBuildings(bytes: ArrayBuffer | ArrayBufferView): BuildingT
     };
     const name = str[dv.getUint16(off + 8, true)];
     if (name !== undefined) b.name = name;
-    out[k] = b;
+    out[k] = forsaken(b);
   }
   if (p !== dv.byteLength || np * 4 !== p - (off)) throw new Error(`buildings tile ${i}_${j}: ${dv.byteLength - p} bytes left over`);
   return { i, j, buildings: out };

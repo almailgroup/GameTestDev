@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Character } from "../../engine/character/Character";
 import { curlFingers, orientHand, reach } from "../../engine/animation/Seated";
+import { sendFirst } from "../traffic/upload";
 
 /**
  * Holding a cup of coffee or a glass of tea, and sipping it now and then, on top of whatever the
@@ -154,7 +155,8 @@ export class Cups {
     }
     this.mesh.count = n;
     this.mesh.visible = n > 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (!n) return;
+    sendFirst(this.mesh.instanceMatrix, n);
+    if (this.mesh.instanceColor) sendFirst(this.mesh.instanceColor, n);
   }
 }

@@ -6,11 +6,13 @@ import { MODELS, catalogModel, type CatalogModel } from "./catalog";
 import { fetchRetry } from "../real/fetchRetry";
 import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
-import { fitPlates, type PlateSpot } from "./plates";
+import { fitPlates, plateSpot, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
 import { dressPacked, PACKED_LAMPS, packedKind } from "./packed";
+import { lighterOf, makeLighter, onWorker } from "./lighter";
 import { setWheelShapes } from "./wheelShapes";
-import { doorPlaces } from "./doorShape";
+import { doorPlaces, eachTriangle, meshesOf } from "./doorShape";
+import { measuresOf, type Measures } from "./measures";
 
 /**
  * The vehicles' models (catalog.ts lists them; tools/build-model-cars.mjs builds them from their
@@ -311,8 +313,8 @@ export function modelLods(id: string): ModelLods | null {
 
 const onPhone = () => WHEEL_DETAIL.nearMax < 10;
 
-/** a model's near file, read: its pieces as three.js objects (their materials made ready), and what's measured */
-export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo }
+/** a model's near file, read: its pieces as three.js objects (their materials made ready), and what's measured (`known`: on its shape, beforehand; without it, that's done as its rig is made) */
+export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo; known?: Measures | null }
 
 const nears = new Map<string, NearSource>();
 const nearLoading = new Map<string, Promise<boolean>>();
@@ -388,6 +390,7 @@ function forgetNear(id: string): void {
     const mesh = x as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.geometry.dispose();
+    for (const g of lighterOf(mesh.geometry) ?? []) g.dispose();
     for (const mat of [mesh.material].flat()) {
       if (done.has(mat)) continue;
       done.add(mat);
@@ -405,13 +408,41 @@ function forgetNear(id: string): void {
   });
 }
 
+type Ready = (parts: THREE.Object3D[], work: Iterator<unknown>) => Promise<void>;
+let readied: Ready | null = null, measured: ((id: string) => void) | null = null;
+/**
+ * How a near model's made ready before any car shows it (the game's: FirstSight.ready), so the first
+ * of each doesn't stop the picture: its parts to be drawn, and what's worked out from its shape, a
+ * piece at a time. `first`: what else the first rig of a model has measured (its cabin: DriverBody.ts).
+ */
+export function readyNears(how: Ready, first: (id: string) => void): void { readied = how; measured = first; }
+
+/** what a rig's made of, worked out before the model's given out */
+function* workOut(id: string, src: NearSource, out: { made?: ModelMade }): Generator<void> {
+  const made = out.made = yield* rigParts(src);
+  yield;
+  // (as if it were in already, for as long as it takes to have a rig of it)
+  nears.set(id, src);
+  madeOf.set(id, made);
+  try { measured?.(id); } finally { nears.delete(id); madeOf.delete(id); }
+}
+
 /** Load a model's near file (a phone's on a phone), if it isn't in or on its way. */
 export function loadNear(id: string): Promise<boolean> {
   let p = nearLoading.get(id);
   if (p) return p;
   const m = catalogModel(id);
   if (!m || m.format !== "model") return Promise.resolve(false);
-  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(g => { nearCame(id, nearFromScene(id, g.scene)); return true; }).catch(e => {
+  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(async g => {
+    const src: NearSource = { ...nearFromScene(id, g.scene), known: measuresOf(id) }, parts = [src.body, src.door, src.steer, src.wheel].filter(o => o !== null);
+    const out: { made?: ModelMade } = {};
+    await readied?.(parts, workOut(id, src, out));
+    nearCame(id, src);
+    if (out.made) madeOf.set(id, out.made);
+    // (and its lighter versions, for further off, once they're worked out)
+    if (typeof Worker !== "undefined") makeLighter(parts, onWorker).catch(e => console.warn(`no lighter ${id}`, e));
+    return true;
+  }).catch(e => {
     console.warn(`no near ${id} model`, e);
     // (asked for again, another time)
     setTimeout(() => { if (!nears.has(id)) nearLoading.delete(id); }, 15000);
@@ -494,39 +525,33 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
   return { id, body, door: find("near.door"), steer: find("near.steer"), wheel, info: scene.userData as ModelInfo };
 }
 
-/**
- * Every triangle of an object's meshes, its corners in the object's frame (the same nine numbers each
- * time: copy them to keep them), and its lamp's part (0 if it isn't a lamp). `lamps`: only the lamps'.
- * (A near model has some 200,000 of them, gone over when one is first seen close by, in a frame: each
- * corner is moved once and nothing's made for a face.)
- */
-function eachFace(root: THREE.Object3D, use: (t: Float64Array, part: number) => void, lamps = false): void {
+/** Every triangle of an object's meshes, its corners in the object's frame (the same nine numbers each time: copy them to keep them). */
+function eachFace(root: THREE.Object3D, use: (t: Float64Array) => void): void {
+  const t = new Float64Array(9);
+  root.updateMatrixWorld(true);
+  eachTriangle(root, meshesOf(root), (ax, ay, az, bx, by, bz, cx, cy, cz) => {
+    t[0] = ax; t[1] = ay; t[2] = az; t[3] = bx; t[4] = by; t[5] = bz; t[6] = cx; t[7] = cy; t[8] = cz;
+    use(t);
+  });
+}
+
+/** Those of its lamps, each with which one it's part of (it's on its corners). */
+function eachLampFace(root: THREE.Object3D, use: (t: Float64Array, part: number) => void): void {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), t = new Float64Array(9);
   root.traverse(o => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const g = mesh.geometry, p = g.getAttribute("position"), I = g.index;
+    const g = mesh.geometry, p = g.getAttribute("position"), I = g.index?.array, its = g.getAttribute("_look");
+    if (!its) return;
+    m.multiplyMatrices(inv, mesh.matrixWorld);
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    const groups = g.groups.length ? g.groups : [{ start: 0, count: I ? I.count : p.count, materialIndex: 0 }];
-    let at: Float32Array | null = null;
-    for (const gr of groups) {
-      // (which lamp a face is, if any: on its corners)
-      const its = mats[gr.materialIndex ?? 0]?.userData.packed ? g.getAttribute("_look") : null;
-      if (lamps && !its) continue;
-      if (!at) {
-        m.multiplyMatrices(inv, mesh.matrixWorld);
-        // (only the lamps' corners wanted: moved one by one as they come)
-        if (lamps) at = new Float32Array(0);
-        else at = new Float32Array(p.count * 3);
-        for (let i = 0; i < p.count && !lamps; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); at[i * 3] = v.x; at[i * 3 + 1] = v.y; at[i * 3 + 2] = v.z; }
-      }
+    for (const gr of g.groups.length ? g.groups : [{ start: 0, count: I ? I.length : p.count, materialIndex: 0 }]) {
+      if (!mats[gr.materialIndex ?? 0]?.userData.packed) continue;
       for (let f = gr.start; f < gr.start + gr.count; f += 3) {
-        const k = its ? PACKED_LAMPS[packedKind(its.getZ(I ? I.getX(f) : f))] : null, part = k ? LAMP_PART[k] : 0;
-        if (lamps) {
-          if (!part) continue;
-          for (let k = 0; k < 3; k++) v.fromBufferAttribute(p, I ? I.getX(f + k) : f + k).applyMatrix4(m).toArray(t as unknown as number[], k * 3);
-        } else for (let k = 0; k < 3; k++) { const c = (I ? I.getX(f + k) : f + k) * 3; t[k * 3] = at[c]!; t[k * 3 + 1] = at[c + 1]!; t[k * 3 + 2] = at[c + 2]!; }
+        const k = PACKED_LAMPS[packedKind(its.getZ(I ? I[f]! : f))], part = k ? LAMP_PART[k] : 0;
+        if (!part) continue;
+        for (let c = 0; c < 3; c++) v.fromBufferAttribute(p, I ? I[f + c]! : f + c).applyMatrix4(m).toArray(t as unknown as number[], c * 3);
         use(t, part);
       }
     }
@@ -536,7 +561,7 @@ function eachFace(root: THREE.Object3D, use: (t: Float64Array, part: number) => 
 /** an object's lamps' faces */
 function lampFaces(...roots: (THREE.Object3D | null)[]): { a: V3; b: V3; c: V3; part: number }[] {
   const out: { a: V3; b: V3; c: V3; part: number }[] = [];
-  for (const r of roots) if (r) eachFace(r, (t, part) => { out.push({ a: [t[0]!, t[1]!, t[2]!], b: [t[3]!, t[4]!, t[5]!], c: [t[6]!, t[7]!, t[8]!], part }); }, true);
+  for (const r of roots) if (r) eachLampFace(r, (t, part) => { out.push({ a: [t[0]!, t[1]!, t[2]!], b: [t[3]!, t[4]!, t[5]!], c: [t[6]!, t[7]!, t[8]!], part }); });
   return out;
 }
 
@@ -574,6 +599,8 @@ export interface ModelMade {
   /** where its number plates go (plates.ts) */
   plates: PlateSpot[];
   tris: number;
+  /** what was measured beforehand (none: its rig measures itself) */
+  known: Measures | null;
 }
 
 const madeOf = new Map<string, ModelMade>();
@@ -585,7 +612,11 @@ export function modelMade(id: string): ModelMade | null {
   if (m) return m;
   const src = nears.get(id);
   if (!src) { void loadNear(id); return null; }
-  madeOf.set(id, m = makeRigParts(src));
+  // (all at once: it's wanted now)
+  const steps = rigParts(src);
+  let s = steps.next();
+  while (!s.done) s = steps.next();
+  madeOf.set(id, m = s.value);
   return m;
 }
 
@@ -599,17 +630,20 @@ export function seatFor(at: V3): { hip: V3; feet: V3 } {
   return { hip: [at[0], hipY, hipZ], feet: [at[0], hipY - 0.24, at[2] + 0.32] };
 }
 
-function makeRigParts(src: NearSource): ModelMade {
-  const info = src.info, st = info.steer;
+/** (unless it's been measured beforehand, it goes over the whole model several times: stops for breath after each) */
+function* rigParts(src: NearSource): Generator<void, ModelMade> {
+  const info = src.info, st = info.steer, known = src.known ?? null;
   const { hip, feet } = seatFor(st.at);
   const tris = (o: THREE.Object3D | null) => { let n = 0; o?.traverse(x => { const g = (x as THREE.Mesh).geometry; if (g) n += (g.index ? g.index.count : g.getAttribute("position").count) / 3; }); return n; };
   // the door's hinge: at its front edge, just inside its skin, half way up; its handle near its back edge at the belt
   let hinge: V3 = [0.9, 0, 1], handleOut: V3 = [1, hip[1] + 0.24, 0], handleIn: V3 = [0.8, hip[1] + 0.33, 0.5], standAt: V3 = [1.6, 0, 0.8];
   // (measured from the door's own shape: doorShape.ts; its box takes in its mirror and more)
-  const at = doorPlaces(src.door && info.door ? src.door : src.body, hip, !!(src.door && info.door));
   let doorTop: number | undefined;
-  handleOut = at.handle.toArray();
-  if (src.door && info.door) {
+  const at = known ? null : doorPlaces(src.door && info.door ? src.door : src.body, hip, !!(src.door && info.door));
+  if (at) { handleOut = at.handle.toArray(); yield; }
+  if (known) {
+    ({ hinge, handleOut, handleIn, standAt, doorTop } = known);
+  } else if (at && src.door && info.door) {
     const d = info.door, dz = d.hi[2], midY = (d.lo[1] + d.hi[1]) / 2;
     hinge = at.hinge ? [at.hinge.x, 0, at.hinge.z] : [sideX(src.door, midY - 0.2, dz - 0.06, 0.08, false, d.hi[0]) - 0.03, 0, dz - 0.02];
     doorTop = at.top ?? d.hi[1];
@@ -625,15 +659,18 @@ function makeRigParts(src: NearSource): ModelMade {
     door = src.door.clone();
     door.position.set(-hinge[0], 0, -hinge[2]);
   }
+  yield;
+  const lamps = known?.lamps ?? lampSpots(lampFaces(src.body, src.door));
+  yield;
+  const plates = known?.plates.map(p => plateSpot(p.shape, p.end, p.x, p.y, p.z, p.tilt)) ?? fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size);
+  yield;
   return {
-    body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel,
-    lamps: lampSpots(lampFaces(src.body, src.door)),
-    plates: fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size),
+    body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel, lamps, plates,
     hinge, handleOut, handleIn, standAt, doorTop,
     wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
     // (a hydraulic rack: about 1.3 turns each way)
     lock: THREE.MathUtils.degToRad(470),
-    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(src.id, info), tris: tris(src.body) + tris(src.door),
+    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(src.id, info), tris: tris(src.body) + tris(src.door), known,
   };
 }
 

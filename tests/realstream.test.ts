@@ -139,25 +139,25 @@ describe("a phone's one copy of the buildings", () => {
 
 describe("the lamps of streamed tiles", () => {
   it("come and go by tile (NightLights groups), the other lamps left as they were", () => {
-    const scene = new THREE.Scene(), lights = new NightLights(scene, 2, { range: 500, max: 100 });
+    const scene = new THREE.Scene(), lights = new NightLights(scene, { range: 500, map: null });
     const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
     cam.position.set(0, 2, 0);
     lights.add([[50, 7, 0]]);
     lights.addGroup("a", [10, 3, 0, 20, 3, 0, 30, 3, 5], () => 0);
     lights.addGroup("b", [0, 3, 40], () => 0);
-    lights.update(1, new THREE.Vector3(), 1, cam);
-    expect(lights.stats).toEqual({ drawn: 5, lamps: 5 });
+    lights.update(new THREE.Vector3(), 1, cam);
+    expect(lights.stats).toEqual({ lamps: 5 });
     lights.removeGroup("a");
-    lights.update(1, new THREE.Vector3(), 1, cam);
-    expect(lights.stats).toEqual({ drawn: 2, lamps: 2 });
+    lights.update(new THREE.Vector3(), 1, cam);
+    expect(lights.stats).toEqual({ lamps: 2 });
     // (again under the same key: in place of the old ones; their places used again)
     lights.addGroup("b", [0, 3, 41, 0, 3, 42], () => 0);
-    lights.update(1, new THREE.Vector3(), 1, cam);
-    expect(lights.stats).toEqual({ drawn: 3, lamps: 3 });
+    lights.update(new THREE.Vector3(), 1, cam);
+    expect(lights.stats).toEqual({ lamps: 3 });
     lights.removeGroup("b");
     lights.removeGroup("nothing");
-    lights.update(1, new THREE.Vector3(), 1, cam);
-    expect(lights.stats).toEqual({ drawn: 1, lamps: 1 });
+    lights.update(new THREE.Vector3(), 1, cam);
+    expect(lights.stats).toEqual({ lamps: 1 });
   });
 });
 

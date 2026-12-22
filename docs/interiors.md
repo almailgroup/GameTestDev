@@ -31,8 +31,8 @@ This is how it's made, and how anything else in the game (the people, say) finds
    it is here, the tile's own drawing of the building (a piece of its index), its gates and its solids go
    out and the opened building comes in, in one frame. The storeys either side of yours come and go as you
    climb. Five buildings at once on a desktop, two on a phone. Of the physics only the body a building's in is
-   made again (`physicsStream.ts`: a 250 m patch's boxes are in twelve). The lamp by you is one of the street
-   lamps' real lights, borrowed (`env/NightLights.ts`, `lend`).
+   made again (`physicsStream.ts`: a 250 m patch's boxes are in twelve). The lamp by you is the one
+   real light the street lamps' layer keeps for it (`env/NightLights.ts`, `lend`).
    A storey that isn't in is one solid block, the lift's shaft and all: with somebody in it the lift waits for the
    next one (`Lift.fixedStep`), and leaves a landing only once its doors are shut. Anybody in a shaft without the
    lift, or in a wall, is put back out (`stuck`).

@@ -65,7 +65,7 @@ export class Character {
   /** time since the robe last moved, s */
   private owed = 0;
   /** how many people besides the player may have a robe that moves by itself at once: each takes about 0.4 ms a frame */
-  static robes = 8;
+  static robes = 4;
   /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
   finest: number | null = null;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
@@ -234,6 +234,7 @@ export class Character {
     }
     const body = this.bodyOf(sex);
     this.model = cloneSkinned(body.scene);
+    this.model.visible = this.shown;
     this.meshes = [];
     this.bones.clear();
     this.rest.clear();
@@ -699,7 +700,7 @@ export class Character {
     const shown = !frustum || frustum.intersectsSphere(Character.cullSphere);
     if (shown !== this.shown) {
       this.shown = shown;
-      for (const m of this.meshes) m.visible = shown;
+      this.model.visible = shown;
     }
     return shown;
   }

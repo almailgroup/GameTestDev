@@ -26,8 +26,10 @@ One number drives everything: `Environment.timeOfDay`, 0 … 24.
   storm: amber fast cloud, thick fog, a muted sun, sand sheets blowing over the asphalt). Weather
   eases from one to the next.
 - **Night** (`ENV.night`, 0 … 1) switches on everything that lights up: lamp heads, shop signs and
-  neon, windows, minarets, vehicle lights, fuel stations. A few real lights (`NightLights.ts`) follow
-  the player from lamp to lamp. Flare stacks burn (and flicker) day and night.
+  neon, windows, minarets, vehicle lights, fuel stations. Every street lamp lights the ground, the cars and
+  the walls round it as far as the world is drawn, and looks the same from any distance: their light is drawn
+  into one map of the ground that every lit material reads (`lampMap.ts`, `NightLights.ts`), so no lamp is
+  switched on as you come near. Flare stacks burn (and flicker) day and night.
 - At midday far asphalt shimmers with the sky (a mirage); in the rain it darkens and reflects.
 
 The panel's "Sky and weather" section sets the hour, the day's length, the weather and the clouds'
@@ -49,6 +51,12 @@ own, by day or night.
 | `lib/desert.ts` | winter camps, farms, camel and sheep pens, pylons, pipelines, wellheads, gathering centres, flare stacks, beach chalets, scrub |
 | `lib/landmarks.ts` | the Kuwait Towers, Liberation Tower, Al Hamra, the striped water towers, the Grand Mosque, the National Assembly, Seif Palace, the causeway, the corniche |
 | `../traffic/vehicles.ts` | the vehicle pool |
+
+A shape can say what it's made of (`grain`: grass, pavers, slabs, sand, brick, cut stone, plain stone,
+clipped leaves), and the shader draws that into its colour for whoever's close by (`GRAIN_GLSL` in
+`env/shared.ts`); the lawns, paths and walls of real-size Kuwait's parks and museums use it (places.md,
+heritage.md). A site hundreds of metres across calls `patch(x, z)` as it goes, so its far end and its
+small things are dropped by themselves, and `meshing()` makes its meshes one at a time.
 
 Company names on signs and liveries are invented.
 

@@ -11,7 +11,10 @@ import { rimLook, rimLookOf, type RimLook } from "./rimBlur";
 import { paintOf } from "./catalog";
 import { dressPacked, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
+import { LIGHTER, lighterOf } from "./lighter";
+import type { Measures } from "./measures";
 import { ENV } from "../env/shared";
+import { lightsOf } from "../env/shadowPass";
 
 /**
  * A driveable vehicle drawn as a rig of parts that move: the body (its glass see-through, a cabin
@@ -81,6 +84,12 @@ export interface VehicleRig {
   };
   /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
   plate: PlateNo;
+  /** whether its own shape casts its shadow (as made), not a plain stand-in (carShadows.ts) */
+  ownShadow: boolean;
+  /** As much of its shape as shows from where the eye is (lighter.ts): all of it from up close. */
+  detail(eye: THREE.Vector3): void;
+  /** what was measured on its model beforehand (measures.ts; null: nothing, whoever needs it measures the rig) */
+  known: Measures | null;
   dispose(): void;
 }
 
@@ -111,6 +120,7 @@ interface Made {
   lock: number;
   /** where its number plates go */
   plates: PlateSpot[];
+  known?: Measures | null;
 }
 
 /** the drawn steering wheels of the models without their own (one each size) */
@@ -158,7 +168,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
     body: c.body, door: c.door, steer, lamps: c.lamps,
     hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt, doorTop: c.doorTop,
     wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-    wheelMesh: c.wheel, lock: c.lock, plates: c.plates,
+    wheelMesh: c.wheel, lock: c.lock, plates: c.plates, known: c.known,
   };
   return { made: mm, wheels: c.spots, paint: paintOf(kind.model, variant) };
 }
@@ -171,7 +181,12 @@ const BEAMS = new WeakMap<THREE.Object3D, Beam[]>();
 /** a phone (main.ts lowers the wheels' detail there): two beams still, but no shadows */
 const onPhone = () => WHEEL_DETAIL.nearMax < 10;
 
-function beamsIn(scene: THREE.Object3D): Beam[] {
+/**
+ * The two beams there are for whoever's headlamps are on (dark till then). Asked for as the world's
+ * made: a light more or less in it, and every shader has to be made again, a freeze of a second or
+ * more at the first headlamp lit.
+ */
+export function beamsIn(scene: THREE.Object3D): Beam[] {
   let b = BEAMS.get(scene);
   if (b) return b;
   b = [];
@@ -188,6 +203,7 @@ function beamsIn(scene: THREE.Object3D): Beam[] {
       l.shadow.bias = -0.0005;
       l.shadow.normalBias = 0.03;
       l.shadow.autoUpdate = false;
+      lightsOf(scene).add(l);
     }
     scene.add(l, l.target);
     b.push({ light: l, user: null });
@@ -439,12 +455,37 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     },
   };
 
+  let ownShadow = true, casts: THREE.Object3D[] = [];
+  /** which of its shapes show (0: all of it; else LIGHTER's, less one), and what has them */
+  let level = 0;
+  const shapes: { m: THREE.Mesh; full: THREE.BufferGeometry }[] = [];
+
   return {
-    root, wheels, tyres, rim: rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
+    root, wheels, tyres, rim: mm.known?.rim ?? rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },
     set plate(p: PlateNo) { plates.plate = p; },
+    get ownShadow() { return ownShadow; },
+    set ownShadow(on: boolean) {
+      if (on === ownShadow) return;
+      ownShadow = on;
+      if (!on) { casts = []; root.traverse(o => { if (o.castShadow) casts.push(o); }); }
+      for (const o of casts) o.castShadow = on;
+    },
+    detail(eye: THREE.Vector3) {
+      const d = root.position.distanceTo(eye) - kind.length / 2;
+      let k = level;
+      while (k < LIGHTER.length && d > LIGHTER[k]!.from * 1.1) k++;
+      while (k > 0 && d < LIGHTER[k - 1]!.from) k--;
+      if (k === level) return;
+      if (!shapes.length) root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !owned.includes(m.geometry)) shapes.push({ m, full: m.geometry }); });
+      // (not worked out yet: all of it, and asked again)
+      if (k > 0 && !shapes.some(s => lighterOf(s.full))) k = 0;
+      level = k;
+      for (const { m, full } of shapes) m.geometry = (k ? lighterOf(full)?.[k - 1] : null) ?? full;
+    },
+    known: mm.known ?? null,
     dispose() {
       release();
       plates.dispose();

@@ -7,6 +7,7 @@
  * comes in. Then the medians between carriageways, and the roundabouts' islands.
  */
 import { TILE } from "../geo";
+import { onFailaka } from "../wildLand";
 import type { Junction, Layout, Rd } from "./layout";
 import { Seg } from "./layout";
 import { type Poly, poly, S, segmentInside, Tag, yRange, boxOf } from "./poly";
@@ -32,20 +33,23 @@ export interface Chain {
 /** a kerbed street's pavement is paved up to this rank (every town street, residential and living streets too: the ground behind is paved, cover.ts); a service road has none */
 const PAVED_RANK = 7.5;
 
+/** (Failaka's streets: nobody has painted a kerb there since 1990) */
+const fresh = (rd: Rd): boolean => { const p = rd.r.pts[0]; return !p || !onFailaka(p[0], p[1]); };
+
 interface Src { kind: EdgeKind; side: number; paved: boolean; paintedKerb: boolean; rd: Rd | null }
 
 function srcOf(it: Item): Src {
   if (it.rd && !it.junction) {
     const rd = it.rd;
     const kind: EdgeKind = it.seg === Seg.Deck ? "parapet" : it.seg === Seg.Cut ? "wall" : rd.urban ? "kerb" : "verge";
-    return { kind, side: rd.r.roundabout ? 1.5 : rd.st.side, paved: rd.st.rank <= PAVED_RANK, paintedKerb: rd.st.rank <= 4.5 || hash(rd.r.way) < 0.3, rd };
+    return { kind, side: rd.r.roundabout ? 1.5 : rd.st.side, paved: rd.st.rank <= PAVED_RANK, paintedKerb: (rd.st.rank <= 4.5 || hash(rd.r.way) < 0.3) && fresh(rd), rd };
   }
   const j = it.junction!;
   const urban = j.arms.some(a => a.rd.urban), fast = j.arms.every(a => a.rd.st.fast);
   const cut = j.arms.some(a => a.rd.seg[a.end ? a.rd.seg.length - 1 : 0] === Seg.Cut);
   const kind: EdgeKind = j.deck ? "parapet" : cut ? "wall" : urban && !fast ? "kerb" : "verge";
   const best = j.arms.reduce((m, a) => (a.rd.urban ? a.rd.st.rank : 99) < (m.rd.urban ? m.rd.st.rank : 99) ? a : m, j.arms[0]!);
-  return { kind, side: best.rd.st.side, paved: best.rd.st.rank <= PAVED_RANK, paintedKerb: j.rank <= 4.5 || hash(best.rd.r.way) < 0.3, rd: best.rd };
+  return { kind, side: best.rd.st.side, paved: best.rd.st.rank <= PAVED_RANK, paintedKerb: (j.rank <= 4.5 || hash(best.rd.r.way) < 0.3) && fresh(best.rd), rd: best.rd };
 }
 
 /** the asphalt's open edges, joined into lines */

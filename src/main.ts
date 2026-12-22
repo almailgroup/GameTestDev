@@ -10,6 +10,7 @@ import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/
 import { personFor } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
+import { FirstSight } from "./engine/core/firstSight";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
 import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
 import type { RayProbe } from "./engine/player/Mantle";
@@ -28,10 +29,10 @@ import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { City } from "./world/kuwait/City";
 import { Environment } from "./world/env/Environment";
-import { NightLights } from "./world/env/NightLights";
+import { lampMapFor, NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
-import { modelsLoaded } from "./world/traffic/modelCars";
+import { modelsLoaded, readyNears } from "./world/traffic/modelCars";
 import { Flags } from "./world/env/Flags";
 import { SkyLights } from "./world/env/SkyLights";
 import { Minimap } from "./playground/ui/Minimap";
@@ -45,6 +46,7 @@ import { cityExits, planCountry, type Plan } from "./world/kuwait/country/plan";
 import { AT, FROM, RISE, SCALE } from "./world/kuwait/country/layout";
 import { Traffic } from "./world/traffic/Traffic";
 import { TrafficCabs } from "./playground/drive/TrafficCabs";
+import { beamsIn, buildRig } from "./world/traffic/vehicleRig";
 import { WHEEL_DETAIL } from "./world/traffic/wheels";
 import { ParkedCars } from "./world/traffic/ParkedCars";
 import { SignalLamps } from "./world/traffic/SignalLamps";
@@ -55,6 +57,8 @@ import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
+import { cabinOf } from "./playground/drive/DriverBody";
+import { vehicleKind } from "./world/traffic/vehicles";
 import { RoadSkin, sceneStreets } from "./world/real/roadSkin";
 import { StaticProbe } from "./engine/vehicle/probe";
 import { fbm } from "./world/real/ground";
@@ -68,7 +72,7 @@ import { classifyRoads, Life } from "./world/life/Life";
 import { Soundscape } from "./engine/audio/Soundscape";
 import { urbanity } from "./engine/audio/places";
 import { createSoundTools } from "./playground/ui/soundtools";
-import { createActivities } from "./playground/challenges/activities";
+import { createActivities } from "./playground/photo/activities";
 
 /**
  * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
@@ -98,12 +102,14 @@ if (quality.mobile) document.body.classList.add("touch-ui");
 LOD_RANGE[1] = quality.lod[0];
 LOD_RANGE[2] = quality.lod[1];
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
-if (quality.mobile) Character.robes = 3;
+if (quality.mobile) Character.robes = 1;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.setPixelRatio(quality.pixelRatio);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// (a shader's log is asked for while working on the game only: the page waits for the graphics card to answer)
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
@@ -112,6 +118,13 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
 const env = new Environment(scene, renderer, camera, quality.mobile ? CLOUD_QUALITY[quality.clouds] : undefined);
 env.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+// (no standing still while a shader's made for something new; the cars' close-up models ready before they're shown)
+const sight = new FirstSight(renderer, scene);
+readyNears((parts, work) => sight.ready(parts, work), id => {
+  const kind = vehicleKind(id), rig = buildRig(kind, 0);
+  cabinOf(rig, kind.category);
+  rig.dispose();
+});
 // (fewer pixels when the frame rate falls short of the screen's refresh, more when there's room: on a
 // phone only; the refresh is measured before loading starts)
 const scaler = new ResolutionScaler(r => renderer.setPixelRatio(r), quality.pixelRatio, quality.minPixelRatio, quality.maxPixelRatio);
@@ -132,7 +145,7 @@ async function start(): Promise<void> {
   // The older quarter-size map is still there with ?world=small.
   if (new URLSearchParams(location.search).get("world") !== "small") {
     const { startReal } = await import("./world/real/game");
-    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler });
+    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, sight });
   }
   // (the small map's haze lies lower: its heights are less than life)
   env.hazeScale = 0.5;
@@ -198,16 +211,16 @@ async function start(): Promise<void> {
   void modelsLoaded().then(() => traffic?.refill());
   // (every lamp in sight lit at night, as far as the world is drawn: the whole city and the
   // highways out of it, from anywhere)
-  const lamps = new NightLights(scene, quality.nightLights, { range: quality.viewFar, max: quality.mobile ? 12000 : 20000 });
+  const lamps = new NightLights(scene, { range: quality.viewFar, map: lampMapFor(quality.mobile, quality.viewFar) });
   lamps.add(course.lamps, terrainAt);
   if (metro) {
     lamps.add(metro.lamps, terrainAt);
     for (const s of metro.spots) course.spots.push({ name: s.name, key: "", at: new THREE.Vector3(s.x, 0.4, s.z), heading: s.heading });
   }
   if (failaka) lamps.add(failaka.lamps, terrainAt);
-  // (the stadiums' floodlights: big white ones, their glow seen from across the city; no real lights)
-  const floods = metro?.floods.length ? new NightLights(scene, 0, { range: quality.mobile ? 2400 : 4200, max: 200, color: "#f2f6ff", size: 4, pool: 0.5 }) : null;
-  floods?.add(metro!.floods, terrainAt);
+  // (the stadiums' floodlights: big white ones, their glow seen from across the city; their light on the pitch is with the other lamps')
+  const floods = metro?.floods.length ? new NightLights(scene, { range: quality.mobile ? 2400 : 4200, map: null, color: "#f2f6ff", size: 4 }) : null;
+  if (floods) { floods.add(metro!.floods, terrainAt); lamps.add(metro!.floods, terrainAt, false); }
   // (and the new places on the map screen's list)
   if (kuwait && metro) for (const s of metro.spots) if (s.name in metro.placeSites || s.name.startsWith("Ferry to") || s.name === "Al-Sadaqua Walsalam Stadium") kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
@@ -333,6 +346,8 @@ async function start(): Promise<void> {
   phone.renderer = renderer;
   // (the phone keeps the world's time, not the player's)
   phone.ui.hour = () => env.timeOfDay;
+  // (the lights there will be, before any shader's made: they're in all of them)
+  beamsIn(scene);
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
 
@@ -617,21 +632,20 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps, parkedCars });
-  // the driving challenges, the viewpoints, photo mode, and the pause menu that holds them
+  // the viewpoints, photo mode, and the pause menu that holds them
   const acts = createActivities({
-    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt, terrainAt,
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, terrainAt,
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
-    roads: allRoads, sites: course.sites, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
-    marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [], marks: course.marks ?? null },
+    sites: course.sites, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
+    marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [] },
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
-    country: kuwait, city: cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.size] : undefined,
   });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, skin, standAt, underWheel, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
   const safe = { at: home.at.clone(), heading: home.heading };
-  status.remove();
+  void sight.settled().then(() => status.remove());
 
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   let peopleInView = 0;
@@ -803,7 +817,6 @@ async function start(): Promise<void> {
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
     roundCars();
-    acts.frame(raw, paused, timer.getElapsed());
     crowd.draw(alpha);
     balls.draw(alpha);
     const p = player.character.root.position;
@@ -835,13 +848,14 @@ async function start(): Promise<void> {
     ring.visible = !!chosen.walker;
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
-    lamps.update(raw, p, env.night, camera, renderer.domElement.height);
+    lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
     sound.update(real, camera, env, paused);
-    floods?.update(raw, p, env.night, camera, renderer.domElement.height);
+    floods?.update(p, env.night, camera, renderer.domElement.height);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
     if (traffic) traffic.hour = env.timeOfDay;
     // (its drivers told who's crossing)
     if (traffic) life?.warn(traffic.obstacles);
+    if (traffic) traffic.allRound = phone.ui.camera.active;
     traffic?.update(animDt, p, camera);
     cabs?.update(animDt, camera);
     signalLamps?.update();

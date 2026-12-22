@@ -27,6 +27,9 @@ import { parked } from "../traffic/vehicles";
 import { oilFieldPlan } from "./infra/fields";
 import { NUWAISEEB_BUILDERS } from "./infra/border";
 import { soorGardens } from "./siteShaheed";
+import { NATURE_BUILDERS } from "./siteNature";
+import { PARK_BUILDERS } from "./siteParks";
+import { SOUTH_BUILDERS } from "./siteSouth";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -41,13 +44,14 @@ export interface SiteCtx {
   onRoad(u: number, v: number, r: number): boolean;
   /** the lamps, floodlights and the places people gather (world) */
   life: Life;
+  /** the ground a builder makes of its own (hills, banks, ramps, decks): its triangles, world x, y, z, to be walked on as they're drawn (parkLand.ts) */
+  floor?: number[];
   /** a ferry site's pier deck height (world), once the builder's set it */
   pierTop?: number;
 }
 
 /** a site's builder: all at once, or (a generator) a part at a time, stopping after each part so a big site's spread over a few frames */
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
-const TAU = Math.PI * 2;
 
 /** how far the water runs out from (u, v) along the frame's heading `a` before it's deep (coast below `deep`), m of the frame */
 function outTo(c: SiteCtx, u: number, v: number, a: number, max: number, deep = -18): number {
@@ -65,47 +69,6 @@ const SKYLINE: Record<string, (k: Kit) => void> = {
 function about(k: Kit, c: SiteCtx, u: number, v: number, yaw: number, build: () => void): void {
   if (c.onRoad(u, v, 6) || c.coast(u, v) < 20) return;
   k.place(u, c.ground(u, v), v, yaw, build);
-}
-
-/** Failaka's heritage village: lanes of courtyard houses round a small square with its mosque (as Failaka.ts has it) */
-function failakaVillage(k: Kit, c: SiteCtx): void {
-  const rnd = rng(1990), life = c.life, vr = 62;
-  const dry = (u: number, v: number, m = 6) => c.coast(u, v) > m && c.ground(u, v) > c.sea + 0.35;
-  k.lod(0);
-  k.quad([-14, 0.03, 12], [14, 0.03, 12], [14, 0.03, -12], [-14, 0.03, -12], "#d9c19a");
-  k.place(0, 0, -19, 0, () => places.mudMosque(k, life));
-  k.place(-8, 0, 4, 0.3, () => places.diwaniyaShade(k, life));
-  k.place(8, 0, 6, 0, () => {
-    k.lod(1);
-    k.cyl(0, 0, 0, 1.3, 0.9, "#b8946a", { seg: 10 });
-    k.solid(0, 0, 2.4, 2.4, 0, 0.9);
-    for (const s of [-1, 1]) k.beam(s * 1.1, 0.9, 0, s * 1.1, 2.6, 0, 0.14, "#6b4a30");
-    k.beam(-1.2, 2.6, 0, 1.2, 2.6, 0, 0.14, "#6b4a30");
-  });
-  for (const [x, z] of [[-12, -8], [12, -9], [11, 10], [-12, 10]] as const) k.place(x, 0, z, 0, () => props.datePalm(k, 6 + rnd() * 2, Math.floor(rnd() * 1e6)));
-  { const p = k.toWorld(0, 0, 0); life.hangouts.push({ kind: "stroll", x: p.x, y: p.y, z: p.z, heading: 0, r: 10, room: 6 }); }
-  let n = 0;
-  for (let row = -2; row <= 2; row++) for (let col = -3; col <= 3; col++) {
-    if (Math.abs(row) <= 1 && Math.abs(col) <= 1) continue;
-    const w = 11 + rnd() * 5, d = 10 + rnd() * 4, x = col * 19 + (rnd() - 0.5) * 2, z = row * 20 + (rnd() - 0.5) * 2;
-    if (Math.hypot(x, z) > vr - 8) continue;
-    if (![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => dry(x + a! * w / 2, z + b! * d / 2, 10))) continue;
-    k.place(x, c.ground(x, z), z, row > 0 ? Math.PI : row < 0 ? 0 : col > 0 ? -Math.PI / 2 : Math.PI / 2, () => places.mudHouse(k, w, d, 4000 + n++, life));
-  }
-  for (const [x, z] of [[-10, -12], [10, -12], [-10, 12], [10, 12], [0, 30], [0, -30], [-30, 0], [30, 0]] as const) {
-    if (!dry(x, z, 8)) continue;
-    k.lod(1);
-    k.beam(x, 0, z, x, 3.4, z, 0.12, "#3b3e42");
-    k.box(x, 3.2, z, 0.45, 0.55, 0.45, "#ffd27a", { night: 1 });
-    k.lampLight(life.lamps, x, 3.5, z);
-  }
-  k.lod(0);
-  k.place(0, 0, 14, 0, () => k.sign(0, 0.4, 0, 6, 1, { ar: "قرية فيلكا التراثية", en: "Failaka Heritage Village", style: "plate", bg: "#6b4a30", fg: "#f4ead8" }, { double: true }));
-  // houses broken since 1990, out past the village, and the beach below it
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * TAU + 0.4, d = vr + 25 + rnd() * 40, x = Math.sin(a) * d, z = Math.cos(a) * d;
-    if (dry(x, z, 10)) k.place(x, c.ground(x, z), z, rnd() * 6, () => places.brokenHouse(k, 10 + rnd() * 4, 8 + rnd() * 3, 80 + i));
-  }
 }
 
 /** a ferry's end: the terminal, and the pier from its back out over the water (as places.ts lays them) */
@@ -201,21 +164,14 @@ const BUILDERS: Record<string, Builder> = {
   // (the Abdullah Al Salem Cultural Centre on its real plan: siteSalmiya.ts)
   // (the Scientific Center on its real plan: siteSalmiya.ts)
   ferrySalmiya: ferryEnd({ ar: "عبارة فيلكا", en: "Ferry to Failaka" }),
-  ferryFailaka: ferryEnd({ ar: "عبارة الكويت", en: "Ferry to Kuwait City" }),
   stadiumJaber: (k, c) => places.stadium(k, { L: 184, W: 150, depth: 24, height: 26, roof: true, track: true, seats: ["#1f5fa8", "#2f7fc8"], name: { ar: "استاد جابر الأحمد الدولي", en: "Jaber Al-Ahmad International Stadium" } }, c.life),
   stadiumClub: (k, c) => places.stadium(k, { L: 150, W: 118, depth: 18, height: 17, roof: false, track: false, seats: ["#e8a317", "#f2c94c"], name: { ar: "استاد الصداقة والسلام", en: "Al-Sadaqua Walsalam Stadium" } }, c.life),
   // the water towers of Mushrif: groups of the blue-striped mushrooms
   waterTowers: k => { k.place(-26, 0, 0, 0, () => marks.waterTowers(k, 6, 52)); k.place(36, 0, 6, 0, () => marks.waterTowers(k, 3, 2)); },
-  tareq: (k, c) => H.tareqRajab(k, 30, 36, 1980, c.life),
   seaClubShaab: seaClub({ ar: "نادي الشعب البحري", en: "Al-Sha'ab Sea Club" }, 70),
   seaClubRas: seaClub({ ar: "نادي رأس الأرض البحري", en: "Ras Al-Ard Sea Club" }, 41),
   // ---- out in the country --------------------------------------------------------------------------
   redFort: (k, c) => H.redFort(k, c.life),
-  reserve: (k, c) => H.jahraReserve(k, 150, 110, 19, c.life),
-  qurain: (k, c) => H.qurainMuseum(k, 34, 30, 1991, c.life),
-  boulevard: (k, c) => H.boulevardPark(k, 180, 130, 77, c.life),
-  murouj: (k, c) => H.murouj(k, 120, 80, 21, c.life),
-  golf: (k, c) => H.golf(k, 200, 120, 22, c.life),
   kout: (k, c) => H.alKout(k, 140, 72, 33, c.life),
   fishFahaheel: (k, c) => {
     const pier = Math.max(12, outTo(c, -6, 12, 0, 70, -26));
@@ -226,19 +182,7 @@ const BUILDERS: Record<string, Builder> = {
   },
   exhibition: (k, c) => H.oilExhibition(k, 84, 64, c.life),
   khiran: (k, c) => H.khiranCanals(k, 150, 120, 51, c.life),
-  // Kubbar: the island's own ground (over what the terrain has of it), its lighthouse, jetty and boats
-  kubbar: (k, c) => {
-    const R = 170, shore = (a: number) => R * (1 + 0.12 * Math.sin(2 * a + 1) + 0.05 * Math.sin(5 * a));
-    const height = (x: number, z: number) => {
-      const a = Math.atan2(x, z), f = Math.hypot(x, z) / shore(a);
-      return Math.max(c.sea + 2.6 * (1 - f * f) - 0.4, Math.min(c.ground(x, z), c.sea + 3) + 0.05);
-    };
-    H.kubbar(k, height, shore, R, c.sea, 7, c.life);
-  },
-  // ---- Failaka ---------------------------------------------------------------------------------------
-  failakaVillage,
-  ikaros: (k, c) => { places.fortRuins(k, 62, 77); places.greekTemple(k, 78, c.life); },
-  dilmun: (k, c) => places.dilmunFootings(k, 30, 24, 79, c.life),
+  // (the Jahra Pools and Kubbar: siteNature.ts; Failaka, its harbour, village and ruins: siteFailaka.ts)
   // ---- the desert --------------------------------------------------------------------------------------
   oilField: (k, c) => {
     // (where the wells and flares go: infra/fields.ts, which the flares' far glow reads too)
@@ -270,7 +214,10 @@ const BUILDERS: Record<string, Builder> = {
   },
   ...Object.fromEntries(Object.entries(SKYLINE).map(([id, b]) => [id, (k: Kit) => b(k)])),
   ...EXTRA_BUILDERS,
+  ...NATURE_BUILDERS,
+  ...PARK_BUILDERS,
   ...NUWAISEEB_BUILDERS,
+  ...SOUTH_BUILDERS,
 };
 
 /** the builder for a site (null: none by that name) */

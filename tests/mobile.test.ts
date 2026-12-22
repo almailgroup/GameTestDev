@@ -26,7 +26,14 @@ describe("the picture for a device", () => {
     expect(q.pixelRatio).toBe(2);
     expect(q.crowd).toBe(40);
     expect(q.traffic).toBe(110);
-    expect(q.minPixelRatio).toBe(q.maxPixelRatio);
+    expect(q.maxPixelRatio).toBe(2);
+  });
+  it("a computer that can't keep up on a sharp screen may draw fewer pixels, but one for each of the page's at least", () => {
+    expect(qualityFor(false, 2).minPixelRatio).toBe(1.3);
+    expect(qualityFor(false, 3).minPixelRatio).toBe(1.3);
+    expect(qualityFor(false, 1.25).minPixelRatio).toBe(1);
+    expect(qualityFor(false, 1).minPixelRatio).toBe(1);
+    expect(qualityFor(false, 1).maxPixelRatio).toBe(1);
   });
   it("a phone draws less, but starts at its screen's own resolution and never drops below two thirds of it", () => {
     const q = qualityFor(true, 3, true);

@@ -6,7 +6,8 @@
  * - the traffic (traffic/Traffic.ts): a tile's roads as one group of the lane graph, joined to its
  *   neighbours' at the nodes on the tiles' edges, with its signalised junctions; and their poles
  *   (the Kit's traffic light, instanced) with the lit lamps on them (traffic/SignalLamps.ts)
- * - the street lamps: posts all along the roads (instanced), lit at night (env/NightLights.ts)
+ * - the street lamps: posts all along the roads (instanced), lit at night (env/NightLights.ts); and the
+ *   lights alone of the tiles further off, as far as the world is drawn (farLamps.ts)
  * - the walks people keep to, where they cross the roads and the places they go
  *   (playground/crowd/CityLife.ts), and where a point is raised pavement
  * - the parked cars (env/carSpots.ts, drawn by traffic/ParkedCars.ts): where the buildings' worker
@@ -28,12 +29,15 @@ import type { LampLayer } from "../RealWorld";
 import type { BlockSpots } from "../blocks";
 import { H, hash, styleOf } from "../streets/style";
 import type { RealTile } from "../types";
+import { farLampSteps } from "./farLamps";
 import { crossingsOf, lampLight, lampPosts, signalHeads, trafficRoads, walkRoads, type TileCrossing } from "./roads";
 
 /** what the life layer needs of the streamed world */
 export interface LifeWorld {
   lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null }>;
   floorAt(x: number, z: number, fromY?: number): number;
+  /** the tiles drawn further off (their street lamps are lit too) */
+  farTiles?(): Iterable<{ key: string; tile: RealTile; dist: number }>;
 }
 
 /** what it needs of the people's director (CityLife) */
@@ -122,6 +126,10 @@ const pkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 export class RealLife {
   readonly stats: LifeStats = { tiles: 0, roads: 0, signals: 0, poles: 0, posts: 0, lights: 0, walks: 0, places: 0, parked: 0, ms: 0, maxMs: 0, maxWhat: "", queued: 0 };
   private readonly tiles = new Map<string, TileLife>();
+  /** the tiles whose street lamps are lit, near and far: the roads they were worked out from */
+  private readonly lit = new Map<string, RealTile>();
+  /** the far tile whose lamps are being worked out */
+  private lighting: { key: string; tile: RealTile; steps: Generator<void, Float32Array> } | null = null;
   private readonly budget: number;
   private readonly geo: { pole: THREE.BufferGeometry; lamp: THREE.BufferGeometry } | null;
   private readonly mat: THREE.Material;
@@ -211,6 +219,7 @@ export class RealLife {
         did++;
       }
     }
+    if (this.o.lamps) this.farLights(end);
     if (refill && (jump || (this.o.traffic?.count ?? 0) < (this.o.traffic?.max ?? 0) * 0.3)) this.o.traffic?.refill();
     // the lit lamps of the lights; the posts only near enough to be seen
     const range = this.o.postsRange ?? (this.o.mobile ? 600 : 900);
@@ -237,6 +246,34 @@ export class RealLife {
   private note(what: string, from: number): void {
     const ms = performance.now() - from;
     if (ms > this.stats.maxMs || from - this.maxAt > 3000) { this.stats.maxMs = ms; this.stats.maxWhat = what; this.maxAt = from; }
+  }
+
+  /** The lights of the tiles further off, the nearest tile's first, a millisecond's work a frame; and out with those of the tiles gone. */
+  private farLights(end: number): void {
+    const lamps = this.o.lamps!, here = new Set<string>();
+    let next: { key: string; tile: RealTile; dist: number } | null = null;
+    for (const t of this.o.world.farTiles?.() ?? []) {
+      here.add(t.key);
+      if (this.lit.get(t.key) !== t.tile && (!next || t.dist < next.dist)) next = t;
+    }
+    for (const key of this.lit.keys()) if (!here.has(key) && !this.tiles.has(key)) { this.lit.delete(key); lamps.removeGroup(`street ${key}`); }
+    // (a tile's gone, or it's come near, while its lamps were being worked out)
+    let job = this.lighting;
+    if (job && (!here.has(job.key) || this.lit.get(job.key) === job.tile)) job = null;
+    if (!job && next) job = { key: next.key, tile: next.tile, steps: farLampSteps(next.tile, this.o.mobile) };
+    const from = performance.now();
+    let done: Float32Array | null = null;
+    for (let now = from; job && !done && now < end && now < from + 1; now = performance.now()) {
+      const s = job.steps.next();
+      if (s.done) done = s.value;
+    }
+    if (job && done) {
+      this.lit.set(job.key, job.tile);
+      lamps.addGroup(`street ${job.key}`, done);
+      job = null;
+    }
+    this.lighting = job;
+    if (performance.now() - from > 0.05) this.note("far lamps", from);
   }
 
   // ---- a tile's steps ------------------------------------------------------------------------------
@@ -289,6 +326,7 @@ export class RealLife {
       const flat = new Float32Array(posts.length * 3);
       posts.forEach((p, k) => flat.set(lampLight(p), k * 3));
       this.o.lamps.addGroup(`street ${l.key}`, flat);
+      this.lit.set(l.key, l.tile);
       l.lamps = posts.length;
     }
   }
@@ -345,7 +383,6 @@ export class RealLife {
     l.heads = 0;
     for (const m of l.posts) { this.o.scene.remove(m); m.dispose(); }
     l.posts = [];
-    if (l.lamps) this.o.lamps?.removeGroup(`street ${l.key}`);
     l.lamps = 0;
     l.lampsDone = false;
     if (l.walks && this.o.life) this.o.life.remove(l.walks, l.stops ?? [], l.crossings);
@@ -369,6 +406,8 @@ export class RealLife {
 
   dispose(): void {
     for (const l of this.tiles.values()) this.drop(l);
+    for (const key of this.lit.keys()) this.o.lamps?.removeGroup(`street ${key}`);
+    this.lit.clear();
     this.tiles.clear();
     if (this.geo) for (const g of Object.values(this.geo)) g.dispose();
   }

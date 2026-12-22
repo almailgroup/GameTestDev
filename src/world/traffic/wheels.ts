@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { madeSize, WHEEL_TRIANGLES, wheelDepth, wheelGeometry, wheelMaterial, wheelRow, wheelsGeometry, type WheelLevel } from "./wheelShapes";
+import { madeSize, WHEEL_TRIANGLES, wheelGeometry, wheelMaterial, wheelRow, wheelsGeometry, type WheelLevel } from "./wheelShapes";
 import { RimBlur, rimLookOf } from "./rimBlur";
 import { STANDING } from "./tyreSquash";
+import { sendFirst } from "./upload";
 
 export { madeSize, wheelGeometry, type WheelLevel };
 
@@ -101,7 +102,7 @@ interface Slot { mesh: THREE.InstancedMesh; kind: THREE.InstancedBufferAttribute
 
 /**
  * Every wheel of a set of vehicles, drawn instanced: call `begin`, `add` each wheel, then `end`.
- * (Meshes grow as needed; a level nothing's at costs nothing.)
+ * (Meshes grow as needed; a level nothing's at costs nothing. Their shadows are their vehicles': carShadows.ts.)
  */
 export class WheelBatch {
   private readonly slots = new Map<WheelLevel, Slot>();
@@ -119,12 +120,10 @@ export class WheelBatch {
     geometry.setAttribute("aFlat", flat);
     geometry.setAttribute("aWide", wide);
     const mesh = new THREE.InstancedMesh(geometry, wheelMaterial(level), size);
-    mesh.customDepthMaterial = wheelDepth(level);
     mesh.name = `${this.name} wheels ${level}`;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    mesh.castShadow = level === "near";
     mesh.receiveShadow = true;
     mesh.count = 0;
     // (its corners are the shader's to place: nothing for a ray to meet)
@@ -185,7 +184,7 @@ export class WheelBatch {
   end(): void {
     this.rims.end();
     for (const s of this.slots.values()) {
-      if (s.n || s.mesh.count) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; s.kind.needsUpdate = true; s.flat.needsUpdate = true; s.wide.needsUpdate = true; }
+      if (s.n || s.mesh.count) for (const a of [s.mesh.instanceMatrix, s.mesh.instanceColor!, s.kind, s.flat, s.wide]) sendFirst(a, Math.max(1, s.n));
       s.mesh.count = s.n;
       s.mesh.visible = s.n > 0;
     }

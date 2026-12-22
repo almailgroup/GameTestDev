@@ -234,6 +234,27 @@ describe("the traffic", () => {
     for (const v of all(c)) expect(v.y).toBeCloseTo(3 + v.z * 0.01 + v.x, 5);
   });
 
+  it("draws only those in view, and the rest as soon as they are; all of them for another camera", () => {
+    const scene = new THREE.Scene(), t = new Traffic(scene, [straight(2)], { seed: 10 }), focus = new THREE.Vector3(30, 0, 0);
+    const eye = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2000), view = new THREE.Frustum(), at = new THREE.Vector3();
+    eye.position.set(30, 4, 0);
+    const drawn = () => scene.children.reduce((n, o) => n + (/^traffic .*#/.test(o.name) ? (o as THREE.InstancedMesh).count : 0), 0);
+    const seen = () => { view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)); return all(t).filter(v => view.containsPoint(at.set(v.x, v.y + 1, v.z))).length; };
+    for (const z of [100, -100]) {
+      eye.lookAt(0, 0, z);
+      for (let i = 0; i < 300; i++) t.update(DT, focus, eye);
+      expect(seen()).toBeGreaterThan(2);
+      expect(drawn()).toBeGreaterThanOrEqual(seen());
+      // (and a few at its edges)
+      expect(drawn()).toBeLessThan(seen() + 6);
+      expect(drawn()).toBeLessThan(t.count);
+    }
+    t.allRound = true;
+    t.update(DT, focus, eye);
+    expect(drawn()).toBe(t.count);
+    t.dispose();
+  });
+
   it("draws each look of each kind as one instanced mesh", () => {
     const scene = new THREE.Scene();
     const t = new Traffic(scene, [straight(2)], { seed: 10 });
@@ -242,14 +263,15 @@ describe("the traffic", () => {
     for (const o of scene.children) {
       expect(o).toBeInstanceOf(THREE.InstancedMesh);
       const m = o as THREE.InstancedMesh;
-      // (the wheels: instanced too, a few meshes for them all; the plain far ones cast no shadow)
+      // (the wheels: instanced too, a few meshes for them all)
       if (m.name.includes("wheels")) { wheels += m.count; continue; }
       // (and one mesh for the dark under them all)
       if (m.name === "car rim blur") continue;
       if (m.name === "car ground shadow") { shades++; expect(m.count).toBeLessThanOrEqual(t.count); continue; }
       // (their number plates: one mesh for them all, tests/plates.test.ts)
       if (m.name === "traffic plates") continue;
-      expect(m.castShadow).toBe(true);
+      // (their shadows are a plainer shape's: tests/carshadows.test.ts)
+      expect(m.castShadow).toBe(false);
       drawn += m.count;
     }
     expect(drawn).toBe(t.count);
@@ -376,7 +398,7 @@ describe("wheels", () => {
       expect(m.count).toBe(MODELS.length);
       expect(m.geometry.getAttribute("position").count).toBe(corners);
       const sh = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: "", fragmentShader: "" };
-      (m.customDepthMaterial as THREE.Material).onBeforeCompile(sh as never, null as never);
+      (m.material as THREE.Material).onBeforeCompile(sh as never, null as never);
       const d = (sh.uniforms.uWheels!.value as THREE.DataTexture).image.data as unknown as Float32Array;
       MODELS.forEach(({ id }, i) => {
         // (its first corner, and nothing after its last)

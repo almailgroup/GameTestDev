@@ -23,6 +23,7 @@
  */
 import * as THREE from "three";
 import { ENV, lit } from "../../env/shared";
+import { sendFirst } from "../../traffic/upload";
 import { TILE, tileKey } from "../geo";
 import { footCentre, footRadius, onFoot, type Site } from "../sites";
 import type { PhysicsLike } from "../physicsStream";
@@ -588,7 +589,7 @@ export class RealInfra {
       if (!dr.mesh) return;
       dr.mesh.count = dr.n;
       dr.mesh.visible = dr.n > 0;
-      if (dr.n) { dr.mesh.instanceMatrix.clearUpdateRanges(); dr.mesh.instanceMatrix.addUpdateRange(0, dr.n * 16); dr.mesh.instanceMatrix.needsUpdate = true; drawn += dr.n; draws++; tris += dr.n * dr.tris; }
+      if (dr.n) { sendFirst(dr.mesh.instanceMatrix, dr.n); drawn += dr.n; draws++; tris += dr.n * dr.tris; }
     });
     Object.assign(this.stats, { instances: held, drawn, draws: draws + walls + wires, triangles: tris, walls, wires, fillMs: performance.now() - t0 });
   }

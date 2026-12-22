@@ -28,8 +28,10 @@ import { buildPiers, type PierBuild } from "./piers";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
 import { makeFixture } from "./fixture";
+import { FOG } from "../env/fog3d";
 import { makeWater } from "../kuwait/water";
 import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } from "./shore";
+import { withBasins } from "./basins";
 import { ShoreAtlas } from "./shoreAtlas";
 import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
 import { finishBlocks, keepOneCopy, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
@@ -39,7 +41,7 @@ import { HOME } from "./blocks/draw";
 import { setPhone } from "./blocks/material";
 import { resendSurfaces } from "./blocks/textures";
 import type { RealIndex, RealTile } from "./types";
-import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
+import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, wildMask, wildTexture, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
 import type { FloraPlan } from "./flora/plan";
 import { roofInstances, type FloraLayer } from "./flora/RealFlora";
@@ -312,6 +314,14 @@ export class RealWorld {
     return f === 1 ? 150 : f === 0 ? -150 : this.o.source.grid.heightAt(x, z) > SEA ? 150 : -150;
   }
 
+  /** whether there may be sea in a tile (outside Kuwait: unless it's dry at its corners and in the middle) */
+  seaIn(i: number, j: number): boolean {
+    const f = this.flagAt(i, j);
+    if (f >= 0) return f !== 1;
+    for (const [a, b] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]] as const) if (this.o.source.grid.heightAt((i + a) * TILE, (j + b) * TILE) <= SEA) return true;
+    return false;
+  }
+
   /** outside Kuwait (a tile the index doesn't list, on land) */
   abroadAt(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z);
@@ -480,6 +490,15 @@ export class RealWorld {
     return u === USE.homes ? "homes" : u === USE.works ? "works" : null;
   }
 
+  /** each tile drawn further off, for its street lamps' lights: its roads, and how far it is */
+  *farTiles(): Generator<{ key: string; tile: RealTile; dist: number }> {
+    for (const s of this.slots.values()) {
+      if (s.level === null || s.near?.ready) continue;
+      const t = this.data.get(s.key);
+      if (t) yield { key: s.key, tile: t, dist: s.dist };
+    }
+  }
+
   /** every near tile's roads (for the mini map, the spawn) */
   *nearTiles(): Generator<RealTile> {
     for (const s of this.slots.values()) if (s.near) { const t = this.data.get(s.key); if (t) yield t; }
@@ -644,7 +663,7 @@ export class RealWorld {
   }
 
   /** each tile's land cover, in its own copy of the ground's material (none: bare sand, or not here yet) */
-  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
+  private readonly covers = new Map<string, { texture: THREE.Texture; wild: THREE.Texture | null; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
   private fetchCover(i: number, j: number): void {
     const c = this.o.source.cover, k = tileKey(i, j);
     if (!c || !this.o.renderer || !c.tiles.has(k) || this.covers.has(k)) return;
@@ -652,8 +671,9 @@ export class RealWorld {
     c.load(i, j).then(t => {
       // (gone by the time it came: let go)
       if (!t || !this.covers.has(k) || this.disposed) return;
-      const weights = coverWeights(t), texture = coverTexture(weights), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
-      this.covers.set(k, { texture, material, tile: t, weights });
+      const weights = coverWeights(t), mask = wildMask(t.i, t.j), texture = coverTexture(weights), wild = mask && wildTexture(mask);
+      const material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook, wild);
+      this.covers.set(k, { texture, wild, material, tile: t, weights });
       // (its meshes drawn so far with the plain one)
       const s = this.slots.get(k);
       for (const c of s?.near?.chunks ?? []) if (c.mesh) c.mesh.material = material;
@@ -684,7 +704,8 @@ export class RealWorld {
       if (!t || this.packed.has(k)) continue;
       if (this.packedThisFrame > 0 && performance.now() > until) return null;
       const sh = this.o.source.shore ?? null, moles = sh?.byTile.get(k)?.moles;
-      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), t.coast, sh ? t.coast.map(p => pieceKinds(sh, p)) : undefined, moles));
+      const shore = withBasins(k, t.coast, sh ? t.coast.map(p => pieceKinds(sh, p)) : undefined);
+      this.packed.set(k, packTile(this.streets.corridors(t, this.env.ground), shore.coast, shore.kinds, moles));
       this.packedThisFrame++;
     }
     const input: PackedInput = { i, j, tiles: [], flags: [], density: [] };
@@ -903,7 +924,7 @@ export class RealWorld {
     this.dropBlocks(s);
     this.dropFlora(s);
     const c = this.covers.get(s.key);
-    if (c) { c.material.dispose(); c.texture.dispose(); }
+    if (c) { c.material.dispose(); c.texture.dispose(); c.wild?.dispose(); }
     this.covers.delete(s.key);
     this.slots.delete(s.key);
   }
@@ -1125,6 +1146,9 @@ export class RealWorld {
   }
 }
 
+/** the ways the sea lies are looked at again every so many m */
+const AGAIN = 60;
+
 /** the sea round the focus: the game's water, told the depth and the coast over WINDOW × WINDOW tiles (past the far ring) */
 class RealSea {
   readonly mesh: THREE.Mesh;
@@ -1137,6 +1161,11 @@ class RealSea {
   private ti0 = NaN;
   private tj0 = NaN;
   private stale = false;
+  /** which ways there's any sea to be seen (makeWater draws no others), and where that was worked out from */
+  private readonly open = new Uint8Array(96);
+  private fromX = NaN;
+  private fromZ = NaN;
+  private fromEdge = 0;
 
   constructor(private readonly world: RealWorld, private readonly atlas: ShoreAtlas) {
     // (the shore field gives the water's edge, the depth by the shore and the surf where it's in; the
@@ -1159,10 +1188,29 @@ class RealSea {
     this.uniforms.coast!.value = this.coastTex;
     this.uniforms.gridN!.value = this.N;
     this.uniforms.gridSize!.value = (this.N - 1) * (TILE / 32);
+    this.mesh.userData.open = this.open;
+  }
+
+  /** Look round from (x, z): the ways any tile with sea in it lies, as far as the world's drawn (its edge fades out: fog3d.ts). */
+  private lookRound(x: number, z: number): void {
+    this.fromX = x; this.fromZ = z;
+    this.fromEdge = FOG.fogEdge.value.w;
+    this.open.fill(0);
+    // (looked round from a little way off next time: every tile counts as that much nearer and wider)
+    const slack = AGAIN * 1.5, R = Math.min(19000, this.fromEdge) + slack, n = this.open.length, turn = Math.PI * 2;
+    const [i0, j0] = tileOf(x - R, z - R), [i1, j1] = tileOf(x + R, z + R);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const cx = (i + 0.5) * TILE - x, cz = (j + 0.5) * TILE - z, d = Math.hypot(cx, cz), r = TILE * 0.7072 + slack;
+      if (d - r > R || !this.world.seaIn(i, j)) continue;
+      if (d <= r) { this.open.fill(1); return; }
+      const a = Math.atan2(cz, cx), w = Math.asin(r / d);
+      for (let k = Math.floor((a - w) / turn * n); k <= Math.floor((a + w) / turn * n); k++) this.open[((k % n) + n) % n] = 1;
+    }
   }
 
   update(focus: { x: number; z: number }, t: number): void {
     this.uniforms.time!.value = t;
+    if (!(Math.hypot(focus.x - this.fromX, focus.z - this.fromZ) < AGAIN) || Math.abs(FOG.fogEdge.value.w - this.fromEdge) > 100) this.lookRound(focus.x, focus.z);
     const [fi, fj] = tileOf(focus.x, focus.z);
     const H = WINDOW / 2;
     if (!(Math.abs(fi - H - this.ti0) >= 2 || Math.abs(fj - H - this.tj0) >= 2 || Number.isNaN(this.ti0))) {
