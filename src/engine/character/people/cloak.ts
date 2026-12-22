@@ -299,6 +299,12 @@ const STIFF_ROUND = 0.12, STIFF_DOWN = 0.1;
 /** how much further round a robe goes when it's pulled hard, before it pulls back as hard (a sprint's strides are longer than a robe is wide) */
 const GIVE = 1.3;
 /**
+ * How far below the ring above it each ring stays at least, as a share of the cloth between them: down to
+ * the knees; and from there on, where a heel throws the hem up behind (so it may rise, but only a little
+ * each: free to, the whole hem turned up inside out in a run, and the ring of it held it there afterwards).
+ */
+const GATHER = 0.45, RISE = -0.2;
+/**
  * The cloth moves at most this often, s: on a screen that shows more frames than that, those between are
  * drawn part of the way from how it lay to how it lies (and off the legs as they are by then).
  */
@@ -431,7 +437,10 @@ export class Cloak {
     const { drawn, was, aim } = this, to = Math.min(1, k), top = this.drape.cols * 3;
     for (let i = 0; i < top; i++) drawn[i] = aim[i]!;
     for (let i = top; i < p.length; i++) drawn[i] = was[i]! + (p[i]! - was[i]!) * to;
-    this.clear(drawn, null, this.legs, this.rowsAt, size, floorOf(this.legs, size));
+    // (twice: pushed off one leg it may be on the other)
+    const floor = floorOf(this.legs, size);
+    this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
+    this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
     this.lay(drawn, mesh.matrixWorld, sx, sy, sz);
   }
 
@@ -731,12 +740,12 @@ export class Cloak {
       }
     }
 
-    // it can gather, but not fold up over itself: from the hips to the knees each ring stays below the one above
+    // it can gather, but not fold up over itself: each ring stays below the one above
     for (let r = 1; r < rows; r++) {
-      if (D.top + ((D.hem - D.top) * r) / (rows - 1) < 0.42) break;
+      const least = D.top + ((D.hem - D.top) * r) / (rows - 1) < 0.42 ? RISE : GATHER;
       const o = r * 9, ax = rowsNow[o + 4]! * rowsNow[o + 8]! - rowsNow[o + 5]! * rowsNow[o + 7]!, ay = rowsNow[o + 5]! * rowsNow[o + 6]! - rowsNow[o + 3]! * rowsNow[o + 8]!, az = rowsNow[o + 3]! * rowsNow[o + 7]! - rowsNow[o + 4]! * rowsNow[o + 6]!;
       for (let w = r * W, i = r * cols * THREADS; w < (r + 1) * W; w += 3, i += THREADS) {
-        const u = w - W, short = L[i]! * 0.45 - (p[w]! - p[u]!) * ax - (p[w + 1]! - p[u + 1]!) * ay - (p[w + 2]! - p[u + 2]!) * az;
+        const u = w - W, short = L[i]! * least - (p[w]! - p[u]!) * ax - (p[w + 1]! - p[u + 1]!) * ay - (p[w + 2]! - p[u + 2]!) * az;
         if (short > 0) { p[w]! += ax * short; p[w + 1]! += ay * short; p[w + 2]! += az * short; q[w]! += ax * short * 0.8; q[w + 1]! += ay * short * 0.8; q[w + 2]! += az * short * 0.8; }
       }
     }
