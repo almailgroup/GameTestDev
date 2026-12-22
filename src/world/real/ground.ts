@@ -714,24 +714,6 @@ export function gridHeight(g: GroundGrid, x: number, z: number): number {
   return u >= v ? p + (q - p) * u + (t - q) * v : p + (r - p) * v + (t - r) * u;
 }
 
-/** how far the streets' asphalt lies over the ground laid to its heights (streets/style.ts H.road), m */
-export const ASPHALT = 0.05;
-
-/**
- * A fine grid's height at (x, z) as it's trodden and driven on: the ground, and the asphalt over it on
- * the flat ground under the roads (its samples within reach of one raised by ASPHALT, as the physics'
- * height fields have them). A coarser grid: just the ground.
- */
-export function laidHeight(g: GroundGrid, x: number, z: number): number {
-  const h = gridHeight(g, x, z);
-  if (g.cells !== CELLS) return h;
-  const fx = (x - g.i * TILE) / FINE, fz = (z - g.j * TILE) / FINE, V = CELLS + 1;
-  const a = Math.max(0, Math.min(CELLS - 1, Math.floor(fx))), b = Math.max(0, Math.min(CELLS - 1, Math.floor(fz)));
-  const u = Math.min(1, Math.max(0, fx - a)), v = Math.min(1, Math.max(0, fz - b)), k = b * V + a, r = g.road;
-  const p = r[k] ? 0 : 1, q = r[k + 1] ? 0 : 1, s = r[k + V] ? 0 : 1, t = r[k + V + 1] ? 0 : 1;
-  return h + ASPHALT * (u >= v ? p + (q - p) * u + (t - q) * v : p + (s - p) * v + (t - s) * u);
-}
-
 /** a grid's coast distance at (x, z) (its shore field's if it has one; else bilinear on its 33 × 33 grid) */
 export function gridCoast(g: GroundGrid, x: number, z: number): number {
   if (g.shore) return fieldDist(g.shore, g.shoreN, g.i, g.j, x, z);

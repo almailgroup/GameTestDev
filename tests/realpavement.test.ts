@@ -6,8 +6,8 @@ import { driveSpec } from "../src/engine/vehicle/specs";
 import { Vehicle } from "../src/engine/vehicle/Vehicle";
 import { Decks } from "../src/world/real/decks";
 import { TILE, tileKey } from "../src/world/real/geo";
-import { APRON, ASPHALT, buildGrid, Ground, laidHeight, packTile, unpackInput } from "../src/world/real/ground";
-import { patchTris, PhysicsStream, type PhysicsLike } from "../src/world/real/physicsStream";
+import { APRON, buildGrid, Ground, gridHeight, packTile, unpackInput } from "../src/world/real/ground";
+import { PhysicsStream, streetSquares, type PhysicsLike } from "../src/world/real/physicsStream";
 import { STREET_HEIGHTS, streetCorridors, streetParts, buildStreets, type StreetEnv } from "../src/world/real/streets";
 import { Seg } from "../src/world/real/streets/layout";
 import { S } from "../src/world/real/streets/poly";
@@ -15,9 +15,9 @@ import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import type { RealIndex, RealTile } from "../src/world/real/types";
 
 /**
- * What's stood and driven on in real-size Kuwait is what's drawn: the physics' ground (its height
- * fields raised to the asphalt, the kerbs, pavements, medians and islands on it) and what's asked for
- * underfoot without it (laidHeight and Decks: RealWorld.floorAt) against the street builder's own
+ * What's stood and driven on in real-size Kuwait is what's drawn: the physics' ground (the bare ground,
+ * and on it the asphalt, kerbs, pavements, medians and islands) and what's asked for
+ * underfoot without it (RealWorld.floorAt: the ground and Decks) against the street builder's own
  * surfaces, on real tiles. And a car bumps over such a kerb, it doesn't stop dead at it.
  */
 const DIR = "public/assets/real/", HAVE = existsSync(DIR + "index.json");
@@ -52,21 +52,18 @@ function drawn(i: number, j: number, env: StreetEnv) {
 const share = (list: number[], under: number) => list.filter(d => d <= under).length / Math.max(1, list.length);
 
 describe.skipIf(!HAVE)("real-size Kuwait: feet and wheels on what's drawn", () => {
-  it("the asphalt's height is the one the ground is raised by", () => {
-    expect(ASPHALT).toBe(STREET_HEIGHTS.road);
-  });
-
   // (Salmiya; Jabriya; by the Kuwait Towers)
   for (const [i, j] of [[9, 4], [5, 6], [2, -2]] as const) it(`tile ${i},${j}: the physics and the floor asked for are the drawn asphalt and pavements`, async () => {
     const grid = gridOf(i, j), env: StreetEnv = { ground: bare, mobile: false };
-    const b = buildStreets(read(i, j)!, env, 0), decks = new Decks(new Float32Array([...b.deckTris, ...b.raisedTris]));
+    const b = buildStreets(read(i, j)!, env, 0), decks = new Decks(new Float32Array([...b.deckTris, ...b.laidTris]));
     const world = await PhysicsWorld.create(), stream = new PhysicsStream(world as unknown as PhysicsLike, 2000, 2400);
-    const raised = patchTris(i, j, b.raisedTris);
-    const src = { fine: (a: number, c: number) => (a === i && c === j ? grid : null), decks: (a: number, c: number) => (a === i && c === j ? b.deckTris : null), raised: (a: number, c: number) => (a === i && c === j ? raised : null) };
-    for (let k = 0; k < 3; k++) stream.update([{ x: (i + 0.5) * TILE, z: (j + 0.5) * TILE }], src, () => true);
+    const squares = streetSquares(i, j, b.laidTris);
+    const src = { fine: (a: number, c: number) => (a === i && c === j ? grid : null), decks: (a: number, c: number) => (a === i && c === j ? b.deckTris : null), streets: (a: number, c: number) => (a === i && c === j ? squares : null) };
+    const over = Array.from({ length: 16 }, (_, k) => ({ x: (i + (k % 4 + 0.5) / 4) * TILE, z: (j + (Math.floor(k / 4) + 0.5) / 4) * TILE }));
+    for (let k = 0; k < 3; k++) stream.update(over, src, () => true);
     world.step(1 / 60);
     expect(stream.stats.patches).toBe(16);
-    expect(stream.stats.raised).toBe(raised.filter(Boolean).length);
+    expect(stream.stats.streets).toBe(squares.filter(Boolean).length);
     const probe = new StaticProbe(world), pts = drawn(i, j, env);
     for (const what of ["asphalt", "paving"] as const) {
       const list = pts.filter(p => p.what === what), phys: number[] = [], floor: number[] = [], sunk: number[] = [];
@@ -76,13 +73,16 @@ describe.skipIf(!HAVE)("real-size Kuwait: feet and wheels on what's drawn", () =
         expect(y).not.toBeNull();
         phys.push(Math.abs(y! - p.y));
         sunk.push(p.y - y!);
-        floor.push(Math.abs(Math.max(laidHeight(grid, p.x, p.z), decks.top(p.x, p.z, p.y + 0.3) ?? -Infinity) - p.y));
+        floor.push(Math.abs(Math.max(gridHeight(grid, p.x, p.z), decks.top(p.x, p.z, p.y + 0.3) ?? -Infinity) - p.y));
       }
       // (a kerb's top is 2 cm over the paving behind it; and a few where two roads at different heights meet)
       expect(share(phys, 0.03), `${what}: the physics within 3 cm`).toBeGreaterThan(0.97);
       expect(share(floor, 0.03), `${what}: the floor asked for within 3 cm`).toBeGreaterThan(0.97);
       expect(share(sunk, 0.021), `${what}: not sunk into it`).toBeGreaterThan(0.985);
     }
+    // (only close round a body: near one corner, the far one's are out)
+    stream.update([{ x: i * TILE + 50, z: j * TILE + 50 }], src, () => true);
+    expect(stream.stats.streets).toBeLessThan(squares.filter(Boolean).length / 2);
     stream.clear();
     b.dispose();
   }, 120000);

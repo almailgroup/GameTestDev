@@ -16,7 +16,7 @@ import { buildSurface } from "./streets/surface";
 import { buildPaint } from "./streets/paint";
 import { parkingBays } from "./streets/bays";
 import { chains, sideItems } from "./streets/sides";
-import { barriers, bridges, kerbs, raisedSides, walls, type Solids } from "./streets/structures";
+import { barriers, bridges, kerbs, laid, raisedSides, walls, type Solids } from "./streets/structures";
 import { FlatBuilder, materials, SolidBuilder } from "./streets/meshes";
 import { C, H, KERB_W } from "./streets/style";
 
@@ -47,8 +47,8 @@ export interface StreetBuild {
   group: THREE.Group;
   /** world triangles (x, y, z × 3 each) for the physics: bridge decks and anything else not on the ground */
   deckTris: Float32Array;
-  /** and of what stands up from the ground: kerbs, pavements, medians, islands (none at lod 1) */
-  raisedTris: Float32Array;
+  /** and of the streets on the ground as they're drawn: asphalt, verges, kerbs, pavements, medians, islands (none at lod 1) */
+  laidTris: Float32Array;
   dispose(): void;
 }
 
@@ -128,9 +128,9 @@ export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1) {
   const marks = buildPaint(lay, surf, lod);
   const cs = chains(surf, lod === 1);
   const side = sideItems(lay, surf, cs, lod);
-  const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], raised: [], piers: [] };
+  const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], laid: [], piers: [] };
   kerbs(cs, o, lod);
-  if (!lod) raisedSides(side.set, side.items, o, env.mobile);
+  if (!lod) { laid(surf, side.set, side.items, o); raisedSides(side.set, side.items, o, env.mobile); }
   bridges(lay, surf, cs, env.ground, o, lod);
   walls(lay, surf, cs, env.ground, o, side.set);
   barriers(lay, surf, o, lod);
@@ -160,11 +160,11 @@ export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): Street
     for (let i = 0; i < t.length; i += 3) { out[i] = t[i]! + lay.ox; out[i + 1] = t[i + 1]!; out[i + 2] = t[i + 2]! + lay.oz; }
     return out;
   };
-  const deckTris = inWorld(o.phys), raisedTris = inWorld(o.raised);
+  const deckTris = inWorld(o.phys), laidTris = inWorld(o.laid);
   const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
   const stats: StreetStats = { ms, triangles: flat.triangles + o.big.triangles + o.small.triangles, drawCalls: meshes.length, pieces: lay.rds.length, junctions: lay.junctions.length };
   group.userData.streets = stats;
-  return { group, deckTris, raisedTris, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
+  return { group, deckTris, laidTris, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
 }
 
 export { C as STREET_COLOURS, H as STREET_HEIGHTS };

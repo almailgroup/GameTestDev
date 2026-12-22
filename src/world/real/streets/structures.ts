@@ -22,8 +22,8 @@ export interface Solids {
   small: SolidBuilder;
   /** physics triangles of what's not on the ground (decks, parapets, walls, barriers), in the tile's frame */
   phys: number[];
-  /** physics triangles of what's laid on the ground and stands up from it: kerbs, the tops and sides of pavements, medians and islands */
-  raised: number[];
+  /** physics triangles of what's laid on the ground: asphalt and verges, kerbs, the tops and sides of pavements, medians and islands */
+  laid: number[];
   /** where the piers stand (x, z, half their width), for checking */
   piers?: number[];
 }
@@ -38,6 +38,17 @@ function physWall(out: number[], ax: number, az: number, ay0: number, ay1: numbe
 /** a face (its corners as SolidBuilder.quad's) for the physics */
 function physQuad(out: number[], a: number[], b: number[], c: number[], d: number[]): void {
   out.push(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, c[0]!, c[1]!, c[2]!, a[0]!, a[1]!, a[2]!, c[0]!, c[1]!, c[2]!, d[0]!, d[1]!, d[2]!);
+}
+
+/** a flat piece as it's drawn, for the physics (facing up) */
+function physTop(out: number[], v: ArrayLike<number>): void {
+  for (let i = 1; i + 1 < v.length / S; i++) out.push(v[0]!, v[2]!, v[1]!, v[(i + 1) * S]!, v[(i + 1) * S + 2]!, v[(i + 1) * S + 1]!, v[i * S]!, v[i * S + 2]!, v[i * S + 1]!);
+}
+
+/** the asphalt on the ground (a deck's and a cutting's are `phys`'s: bridges, walls), and the verges, for the physics */
+export function laid(surf: Surface, set: FragSet, items: (Item & { raised: boolean })[], o: Solids): void {
+  for (const f of surf.set.frags) if (surf.items[f.item]!.seg === Seg.Ground) physTop(o.laid, f.p.v);
+  for (const f of set.frags) if (!items[f.item]!.raised) physTop(o.laid, f.p.v);
 }
 
 export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
@@ -55,7 +66,7 @@ export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
       // the face to the road, then the top
       const face = [[a[0], lo(a), a[1]], [b[0], lo(b), b[1]], [b[0], hi(b), b[1]], [a[0], hi(a), a[1]]] as [V3, V3, V3, V3];
       const top = [[a[0], hi(a), a[1]], [b[0], hi(b), b[1]], [b[0] + nb[0] * KERB_W, hi(b), b[1] + nb[1] * KERB_W], [a[0] + na[0] * KERB_W, hi(a), a[1] + na[1] * KERB_W]] as [V3, V3, V3, V3];
-      for (const q of [face, top]) { o.small.quad(...q, colour, st); physQuad(o.raised, ...q); }
+      for (const q of [face, top]) { o.small.quad(...q, colour, st); physQuad(o.laid, ...q); }
       run += l;
     }
   }
@@ -68,7 +79,7 @@ export function raisedSides(set: FragSet, items: (Item & { raised: boolean })[],
     if (!it.raised) continue;
     const v = f.p.v, n = v.length / S;
     // (its top, for the physics)
-    for (let i = 1; i + 1 < n; i++) o.raised.push(v[0]!, v[2]!, v[1]!, v[(i + 1) * S]!, v[(i + 1) * S + 2]!, v[(i + 1) * S + 1]!, v[i * S]!, v[i * S + 2]!, v[i * S + 1]!);
+    physTop(o.laid, v);
     const colour = it.colour === C.paving ? "#a8a193" : it.colour === C.grass ? "#8f8a7c" : "#a9a08c";
     for (let i = 0; i < n; i++) {
       const t = f.p.t[i]!;
@@ -78,7 +89,7 @@ export function raisedSides(set: FragSet, items: (Item & { raised: boolean })[],
       if (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) < 0.02) continue;
       // (facing out: the polygon runs anticlockwise, so out is to the right of a → b)
       const q = [[b[0]!, b[3]!, b[1]!], [a[0]!, a[3]!, a[1]!], [a[0]!, a[2]!, a[1]!], [b[0]!, b[2]!, b[1]!]] as [V3, V3, V3, V3];
-      physQuad(o.raised, ...q);
+      physQuad(o.laid, ...q);
       if (t === Tag.O || !mobile) o.small.quad(...q, colour);
     }
   }
