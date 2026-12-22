@@ -3,7 +3,7 @@
 Every car in the catalog drives on its own real data: where its weight sits, what tyres it's on, how it
 steers, brakes, leans and puts its power down. It's written once, in `tools/model-cars/handling.mjs`, and
 `node tools/build-model-cars.mjs specs [id …]` puts it into `src/world/traffic/catalog.json` (no model is
-rebuilt). `src/engine/vehicle/specs.ts` makes a car of it, `tyres.ts` says what each kind of tyre does on
+rebuilt; the words and the road tests stay with the tools). `src/engine/vehicle/specs.ts` makes a car of it, `tyres.ts` says what each kind of tyre does on
 each kind of ground, and `Vehicle.ts` drives it. The springs are explained in [suspension.md](suspension.md).
 
 A car that isn't in the table yet still drives like its class: `TYPICAL_HANDLING` has a typical SUV, luxury
@@ -109,7 +109,8 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 The physics' ground used to be the bare ground under the road, and the asphalt is drawn 5 cm over it, a
 pavement 18. `src/world/real/roadSkin.ts` gives the wheels (and only them) the drawn streets themselves, in 31 m
 squares round each moving car. Measured on Salmiya's streets, drawn tyre against drawn road
-(`tests/tyregap.test.ts`; + a gap, − sunk in):
+(`tests/tyregap.test.ts`; + a gap, − sunk in); in the running game itself, the driven car's tyres were 0.0 to 0.1 cm
+off the drawn ground standing and rolling, on the street and on the beach, and the traffic's within 0.3:
 
 | | Mean | Worst |
 |---|---|---|
@@ -120,8 +121,9 @@ squares round each moving car. Measured on Salmiya's streets, drawn tyre against
 | A fuel station's slab, before (not in the physics at all) | −6 cm | −7 cm |
 | Now: the slab under a wheel; its bays' parked cars | 0.00; −0.71 cm | 0.00; −1.00 cm |
 
-- `tyreSquash.ts` presses each tyre flat where it touches, by the load on it (1.5 to 2 cm standing), and runs a
-  fast wheel's spokes together instead of letting them flicker or seem to go backwards.
+- `tyreSquash.ts` presses each tyre flat where it touches, by the load on it (1.5 to 2 cm standing). A wheel turns
+  exactly as far as it rolls while its spokes can be seen; past that `rimBlur.ts` runs them together, so they never
+  flicker or seem to go backwards.
 - `groundShade.ts` darkens the ground under each car and each tyre.
 - `tyreMarks.ts` and `tyreDust.ts` draw what the physics says is really happening (`Vehicle.contact`): rubber
   where a tread slides on tarmac, tracks in soft ground, dust, smoke and spray. Rolling in the dry leaves nothing.
