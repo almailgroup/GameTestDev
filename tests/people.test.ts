@@ -364,6 +364,30 @@ describe("the player's own body", async () => {
     people: here ? { kit: full, finest: 0, m: standKit(full, "m", gltf.scene), f: standKit(full, "f", gltf.scene) } : null,
   });
 
+  it("the ghutra hangs in a point to the middle of the back, higher at the sides", () => {
+    for (const k of [kit, lite]) {
+      const p = k.piece("ghutra"), low = (from: number, to: number) => { let y = 9; for (let i = 0; i < p.n; i++) { const x = Math.abs(p.pos[i * 3]!); if (p.pos[i * 3 + 2]! < -0.04 && x >= from && x < to) y = Math.min(y, p.pos[i * 3 + 1]!); } return y; };
+      expect(low(0, 0.05)).toBeGreaterThan(1.02);
+      expect(low(0, 0.05)).toBeLessThan(1.2);
+      expect(low(0.13, 0.19)).toBeGreaterThan(low(0, 0.05) + 0.06);
+    }
+  });
+
+  it("legs in a robe are slimmer than the cloth hangs, but whole at the ankle", () => {
+    const none = { sex: "m" as const, face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0 };
+    const calf = (parts: string[], from: number, to: number) => {
+      const g = buildFigure(kit, { ...none, parts }, 0), P = g.attributes.position!, skin = kit.piece("skin_m"), n = Math.max(...skin.lods[0]!) + 1;
+      let sum = 0, m = 0;
+      for (let i = 0; i < n; i++) { const y = skin.pos[i * 3 + 1]!; if (y < from || y > to) continue; sum += Math.hypot(P.getX(i) - skin.pos[i * 3]!, P.getY(i) - y, P.getZ(i) - skin.pos[i * 3 + 2]!); m++; }
+      expect(m).toBeGreaterThan(5);
+      return sum / m;
+    };
+    const bare = calf([], 0.24, 0.3), robed = calf(["dishdasha"], 0.24, 0.3);
+    expect(robed - bare).toBeGreaterThan(0.018);
+    expect(robed - bare).toBeLessThan(0.035);
+    expect(calf(["dishdasha"], 0.05, 0.11) - calf([], 0.05, 0.11)).toBeLessThan(0.008);
+  });
+
   it("wears a dishdasha and ghutra unless asked otherwise, and can be the mannequin or anyone in any of the dresses", () => {
     expect(PLAYER_WEARS).toBe("dishdasha");
     expect(playerWears("")).toBe("dishdasha");

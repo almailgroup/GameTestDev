@@ -98,6 +98,13 @@ export const atMouth = (p: Piece, i: number, mouth: number): boolean => p.pos[i 
 
 /** how far covered skin and cloth is drawn in under what covers it, m */
 const DRAWN_IN = 0.006;
+/**
+ * Down to the shins in a robe the legs are drawn (its hem swings up off them), but slimmer the
+ * further up they are, m: the cloth hangs straighter than a leg bends, and a calf swung back in a
+ * stride came out through the back of it.
+ */
+const IN_ROBE = 0.024;
+const ROBES = ["dishdasha", "abaya", "abaya_open", "dress_f", "saree_f", "kameez_m", "kameez_f"];
 
 /**
  * Which points of a piece can't be seen for what's worn over it: hidden by any of it, and `rings` rings
@@ -157,6 +164,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
   const mouth = mouthOf(pieces[1]!);
   let scarves = 0;
   for (const q of ["hijab_a", "underscarf", "hijab_b", "ghutra"]) if (f.parts.includes(q)) scarves |= 1 << (kit.header.covers?.[q] ?? 31);
+  const robed = f.parts.some(q => ROBES.includes(q));
   let at = 0;
   pieces.forEach((p, k) => {
     const n = counts[k]!;
@@ -192,6 +200,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0, p === skin ? scarves : 0, mouth);
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * DRAWN_IN;
+    if (robed && p === skin) for (let i = 0; i < n; i++) {
+      const y = p.pos[i * 3 + 1]!;
+      if (y < 0.12 || y > 0.8) continue;
+      const by = IN_ROBE * Math.min(1, (y - 0.12) / 0.12);
+      for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * by;
+    }
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is

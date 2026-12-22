@@ -424,9 +424,15 @@ def recipes(w):
         g_ = lambda x: ndimage.gaussian_filter(x, (1.4, 1.4), mode=("nearest", "wrap"))
         inner = g_(np.where(np.isnan(inner), 0, inner)) / np.maximum(1e-3, g_(w_))
         R = ndimage.gaussian_filter(R, (0.7, 0.8), mode=("nearest", "wrap"))
-        look = lambda G: ndimage.map_coordinates(np.concatenate([G, G[:, :1]], 1), [np.clip((p[:, 1] - 1.0) / (0.56 / (ny - 1)), 0, ny - 1), (th2 + np.pi) / (2 * np.pi) * na], order=1, mode="nearest")
-        r2 = look(R) + 0.012 + np.clip(r - look(inner), -0.004, 0.2) * 0.55
-        behind = np.stack([np.sin(th2) * r2, p[:, 1], mid[1] + np.cos(th2) * r2], 1)
+        look = lambda G, at: ndimage.map_coordinates(np.concatenate([G, G[:, :1]], 1), [np.clip((at - 1.0) / (0.56 / (ny - 1)), 0, ny - 1), (th2 + np.pi) / (2 * np.pi) * na], order=1, mode="nearest")
+        # (the model's cape stops at the shoulder blades; a ghutra, folded corner to corner, hangs in a
+        # soft point to the middle of the back)
+        off = np.pi - np.abs(th2)
+        fall = p[:, 1] - 0.20 * np.clip(1 - off / 1.25, 0, 1) ** 0.75 * np.clip((1.52 - p[:, 1]) / 0.20, 0, 1.05) ** 1.2
+        # (its folds fan out from the nape, deeper the lower they are)
+        folds = 0.0065 * (1 + np.cos(off * np.sign(th2) * 9.5 + 0.7) + 0.45 * np.cos(off * np.sign(th2) * 17 + 2)) * step(1.47, 1.28, fall) * step(1.25, 0.95, off)
+        r2 = look(R, fall) + 0.012 + folds + np.clip(r - look(inner, p[:, 1]), -0.004, 0.2) * 0.55
+        behind = np.stack([np.sin(th2) * r2, fall, mid[1] + np.cos(th2) * r2], 1)
         ahead = p.copy()
         ahead[:, 0] = np.sign(p[:, 0]) * (0.040 + np.maximum(np.abs(p[:, 0]) - 0.045, -0.03) * 0.78)
         depth = np.zeros(60)  # how far back the ends' own back is, by height
