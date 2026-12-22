@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Handover, Picture, type View } from "./Handover";
 
 /**
  * The third-person camera: behind the player and a little over their right shoulder. You turn it
@@ -59,11 +60,17 @@ export class FollowCamera {
   private downNow = 0;
   /** radians: how far it has swung up over the player to stay out of a wall behind them */
   private lift = 0;
+  /** taking over from another camera (out of a vehicle), and what it showed last */
+  private readonly handover = new Handover();
+  private readonly picture = new Picture();
+  /** still being turned round as the last camera was (radians a second), dying away */
+  private drift = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly settings: CameraSettings = CAMERA) {}
 
   /** Turn by mouse or stick amounts. */
   turn(dx: number, dy: number): void {
+    if (dx || dy) this.drift = 0;
     this.yaw -= dx;
     this.pitch = THREE.MathUtils.clamp(this.pitch + dy, MIN_PITCH, MAX_PITCH);
   }
@@ -83,12 +90,37 @@ export class FollowCamera {
     return { fx, fz, rx: -fz, rz: fx };
   }
 
+  /** What it's showing (to hand over to another camera). */
+  view(): View {
+    return this.picture.view();
+  }
+
+  /** How it frames someone `personHeight` tall: how high it looks at, how far to the right of them, from how far, how wide. */
+  framing(personHeight: number): { height: number; shoulder: number; distance: number; fov: number } {
+    const s = this.settings;
+    return { height: personHeight * s.height, shoulder: s.shoulder, distance: s.distance * this.zoom, fov: s.fov };
+  }
+
+  /** Carry on from what another camera shows: looking the same way, easing over to following. */
+  takeOver(v: View, dur = 0.9): void {
+    this.yaw = v.yaw - Math.PI;
+    this.pitch = THREE.MathUtils.clamp(v.pitch, MIN_PITCH, MAX_PITCH);
+    this.lift = 0;
+    this.aimNow = this.aim;
+    this.placed = false;
+    this.drift = v.drift ?? 0;
+    this.handover.start(v, dur);
+  }
+
   /** Put the camera right behind someone facing `heading` (no smoothing). */
   snapBehind(target: THREE.Vector3, heading: number, personHeight: number): void {
     this.yaw = heading + Math.PI;
     this.pitch = 0.22;
     this.lift = 0;
     this.placed = false;
+    this.handover.clear();
+    this.drift = 0;
+    this.picture.cut();
     this.update(0, target, personHeight, []);
   }
 
@@ -98,6 +130,11 @@ export class FollowCamera {
    */
   update(dt: number, target: THREE.Vector3, personHeight: number, solids: THREE.Object3D[], floor?: (x: number, z: number) => number): void {
     const s = this.settings;
+    if (this.drift) {
+      this.yaw += this.drift * dt;
+      this.drift *= Math.exp(-dt * 4);
+      if (Math.abs(this.drift) < 1e-3) this.drift = 0;
+    }
     this.aimNow += (this.aim - this.aimNow) * (dt > 0 ? 1 - Math.exp(-dt * 9) : 1);
     this.downNow += (this.down - this.downNow) * (dt > 0 ? 1 - Math.exp(-dt * 4) : 1);
     // looks at the chest standing, at the body (a little above it) lying down
@@ -156,6 +193,11 @@ export class FollowCamera {
     this.lift += (want2 - this.lift) * (dt > 0 ? 1 - Math.exp(-dt * (want2 > this.lift ? 8 : 3)) : 1);
     place(this.pitch + this.lift, pos);
     pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z) + 0.2 : 0.15);
+    let fov = s.fov * (1 - 0.06 * this.aimNow);
+    if (this.handover.active) {
+      fov = this.handover.apply(dt, pos, look, fov, this.yaw + Math.PI);
+      pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z) + 0.2 : 0.15);
+    }
     // easing into (or out of) a focus shot: smoothstep over `focusTime`
     if (this.focus) {
       this.lastFocus.pos.copy(this.focus.pos);
@@ -169,7 +211,6 @@ export class FollowCamera {
     this.focusK = into > this.focusK ? Math.min(1, this.focusK + step) : Math.max(0, this.focusK - step);
     // (smootherstep: it eases out of following and into the shot, with no jolt at either end)
     const f = this.focusK, k = f * f * f * (f * (f * 6 - 15) + 10);
-    let fov = s.fov * (1 - 0.06 * this.aimNow);
     if (k > 0) {
       // along a curve round `via` (over the shoulder, not through the head), or straight
       if (this.lastFocus.hasVia) {
@@ -191,6 +232,7 @@ export class FollowCamera {
     }
     this.camera.position.copy(pos);
     this.camera.lookAt(look);
+    this.picture.note(dt, pos, look, fov, this.yaw + Math.PI);
   }
 
   /** distance along a ray to the first solid it meets (either side of a face), or null */

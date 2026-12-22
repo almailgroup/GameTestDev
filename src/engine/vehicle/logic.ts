@@ -168,6 +168,26 @@ export function nearestVehicle(px: number, py: number, pz: number, heading: numb
   return best;
 }
 
+/** the movement controls as they stood when the player asked to get in (a direction, or none) */
+export interface HeldPush { x: number; y: number }
+
+/** The movement controls (x, y: −1 … 1 each) held as the button's pressed: what doesn't yet count as changing their mind (`pushedAway`). */
+export function heldPush(x: number, y: number): HeldPush {
+  const p = Math.hypot(x, y);
+  return p > 0.3 ? { x: x / p, y: y / p } : { x: 0, y: 0 };
+}
+
+/**
+ * Walking up to a vehicle's door by itself: does the player's push at the controls take them back?
+ * Any push does, but one they were already giving when they pressed the button (they ran up to it):
+ * that counts once it's let go (`held` is noted so), or turned well away.
+ */
+export function pushedAway(held: HeldPush, x: number, y: number): boolean {
+  const p = Math.hypot(x, y);
+  if (p < 0.2) held.x = held.y = 0;
+  return p > 0.3 && (x * held.x + y * held.y) / p < 0.6;
+}
+
 /** Whether someone can get in now (on their feet, not knocked down or busy, the vehicle slow enough). */
 export function canBoard(o: { onFeet: boolean; busy: boolean; vehicleSpeed: number }): boolean {
   return o.onFeet && !o.busy && o.vehicleSpeed <= BOARD_SPEED;
