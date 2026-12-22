@@ -3,7 +3,7 @@ import { ceilingAt, type BoardSample, type Cabin, type Person, type V3 } from ".
 import { ClipLayer, ClipPose } from "../../engine/animation/ClipLayer";
 import { curlFingers, orientHand, reach, setWorldQuaternion, SteeringHands, swing, turnWorld } from "../../engine/animation/Seated";
 import type { Character } from "../../engine/character/Character";
-import { meshesOf, surfacesAt } from "../../world/traffic/doorShape";
+import { backEdge, meshesOf, surfacesAt } from "../../world/traffic/doorShape";
 import type { VehicleRig } from "../../world/traffic/vehicleRig";
 
 /**
@@ -163,7 +163,7 @@ function measure(rig: VehicleRig, kind: string, solids: THREE.Object3D[]): Cabin
   return {
     cabin: {
       style: "door", ...shared, top: door.top ?? box!.max.y,
-      door: { hinge: hinge.toArray() as V3, angle, handleOut: door.handleOutside.toArray() as V3, gripIn: hold, reach },
+      door: { hinge: hinge.toArray() as V3, angle, handleOut: door.handleOutside.toArray() as V3, gripIn: hold, reach, edge: backEdge(root, meshesOf(pv), hinge, door.top ?? box!.max.y) },
     },
     handleOut: door.handleOutside.clone().applyMatrix4(inv), gripIn: new THREE.Vector3(...hold).applyMatrix4(inv),
   };
@@ -457,16 +457,16 @@ export class DriverBody {
         const ax = new THREE.Vector3().crossVectors(W.clone().sub(V), wrist.clone().sub(V));
         if (ax.lengthSq() > 1e-8) {
           ax.normalize();
-          const bend = Math.min(0.36, short / Math.max(0.2, W.distanceTo(V))) * w;
+          const bend = Math.min(0.42, short / Math.max(0.2, W.distanceTo(V))) * w;
           turnWorld(s1, ax, bend * 0.55);
           turnWorld(s2, ax, bend * 0.45);
         }
         if (clav) {
           clav.getWorldPosition(V);
           arm.a.getWorldPosition(W);
-          // (a shoulder gives a little, no more: 17°)
+          // (a shoulder gives a little, no more: 20°)
           const at = W.clone().sub(V), to = wrist.clone().sub(V);
-          swing(clav, at, to, Math.min(0.35, short * 1.5, 0.3 / Math.max(1e-3, at.angleTo(to))) * w);
+          swing(clav, at, to, Math.min(0.4, short * 1.8, 0.34 / Math.max(1e-3, at.angleTo(to))) * w);
         }
       }
       solve.push({ arm, side, wrist, fingers, palm, w });

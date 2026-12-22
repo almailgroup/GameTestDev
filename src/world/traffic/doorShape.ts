@@ -126,6 +126,37 @@ export function skinEdge(skin: SideSkin, z: number, dir: 1 | -1, lo: number, hi:
 }
 
 /**
+ * A door's back edge at even heights up to its `top`: how far from its hinge it comes, seen from
+ * above, and how far in (x) its inside is about there. (All its meshes: its window's frame leans in over the seat,
+ * and reaches further back than its handle.)
+ */
+export function backEdge(root: THREE.Object3D, meshes: readonly THREE.Object3D[], hinge: THREE.Vector3, top: number, dy = 0.05): { y0: number; dy: number; r: number[]; x: number[] } {
+  const n = Math.max(1, Math.floor(top / dy)), r: number[] = new Array(n).fill(0), x: number[] = new Array(n).fill(0);
+  const y0 = top - (n - 1) * dy - 0.01, at: number[][] = r.map(() => []);
+  const side = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
+    const j0 = Math.max(0, Math.ceil((Math.min(ay, by) - y0) / dy)), j1 = Math.min(n - 1, Math.floor((Math.max(ay, by) - y0) / dy));
+    if (ay === by) return;
+    for (let j = j0; j <= j1; j++) {
+      const u = (y0 + j * dy - ay) / (by - ay), px = ax + (bx - ax) * u, pz = az + (bz - az) * u, q = Math.hypot(px - hinge.x, pz - hinge.z);
+      if (pz > hinge.z - 0.3) continue;
+      at[j]!.push(q, px);
+      if (q > r[j]!) r[j] = q;
+    }
+  };
+  eachTriangle(root, meshes, (ax, ay, az, bx, by, bz, cx, cy, cz) => { side(ax, ay, az, bx, by, bz); side(bx, by, bz, cx, cy, cz); side(cx, cy, cz, ax, ay, az); });
+  // (from the lowest there is, any gap as the one under it)
+  for (let j = 0; j < n; j++) {
+    let least = Infinity;
+    for (let i = 0; i < at[j]!.length; i += 2) if (at[j]![i]! > r[j]! - 0.45) least = Math.min(least, at[j]![i + 1]!);
+    x[j] = least;
+  }
+  const first = r.findIndex(v => v > 0);
+  if (first < 0) return { y0, dy, r: [], x: [] };
+  for (let j = first + 1; j < n; j++) if (!r[j]) { r[j] = r[j - 1]!; x[j] = x[j - 1]!; }
+  return { y0: y0 + first * dy, dy, r: r.slice(first), x: x.slice(first) };
+}
+
+/**
  * The outside handle: a patch about the size of one standing proud of the skin round it (by half a
  * centimetre to 20 cm: a door whose outer skin is a piece of the body shows its inside behind it), within reach of where one would be (`like`: z and height); the likeliest if
  * there are several (a back door's, a badge, a bit of trim). Where it is and how far out, or null

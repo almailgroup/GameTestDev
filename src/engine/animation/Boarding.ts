@@ -67,6 +67,11 @@ export interface Cabin {
     gripIn: V3;
     /** how far open the door can be for whoever's in the seat to have hold of it there (0 … 1) */
     reach?: number;
+    /**
+     * its back edge (shut) at even heights up from `y0`: how far from the hinge it comes, seen from
+     * above, and the x of its inside there: a window's frame reaches further back than the handle, and leans in
+     */
+    edge?: { y0: number; dy: number; r: number[]; x: number[] };
   };
 }
 
@@ -288,6 +293,8 @@ interface Tracks {
   feet: [FootTrack, FootTrack];
   /** the ground's height by the door, m */
   ground: number;
+  /** a lean laid over `tilt`: out of the open door's way (`aside`); gives the shoulders' turn that goes with it */
+  lean?: (t: number, tilt: THREE.Vector2) => number;
 }
 
 function script(way: BoardWay, style: BoardStyle, phases: BoardPhase[], tr: Tracks, outside: { at: V3; yaw: number }): BoardScript {
@@ -312,7 +319,7 @@ function script(way: BoardWay, style: BoardStyle, phases: BoardPhase[], tr: Trac
       }
       s.seatedFeet = Math.min(s.rest[0], s.rest[1]);
       tr.tilt.at(time, tmp); s.tilt.set(tmp[0]!, tmp[1]!);
-      s.twist = tr.twist.at(time, tmp)[0]!;
+      s.twist = tr.twist.at(time, tmp)[0]! + (tr.lean?.(time, s.tilt) ?? 0);
       s.door = THREE.MathUtils.clamp(tr.door.at(time, tmp)[0]!, 0, 1);
       const h = s.hands;
       h.lOut = tr.lOut.at(time, tmp)[0]!;
@@ -401,9 +408,73 @@ const stoop = (cabin: Cabin, ground: number) => THREE.MathUtils.clamp(1.05 - (ca
  * Where the hips can be, at `x`, for a hand still to be on the handle with the door wide open: `z`,
  * or as much nearer the handle as it takes (a long door's is a good way off).
  */
-function within(cabin: Cabin, x: number, z: number): number {
+function within(cabin: Cabin, x: number, z: number, far = 0.7): number {
   const d = cabin.door!, h = doorPoint(d, d.handleOut, 1), dx = h.x - x;
-  return Math.max(z, h.z - Math.sqrt(Math.max(0.04, 0.7 ** 2 - dx * dx)));
+  return Math.max(z, h.z - Math.sqrt(Math.max(0.04, far ** 2 - dx * dx)));
+}
+
+/** from the middle of the head to the open door, at the least (m): half a head, and a little */
+const HEAD_ROOM = 0.19;
+
+/**
+ * The upper body kept clear of the open door: wherever the timeline has the head in the way of its
+ * edge or its window's frame, a lean away from it, begun before it's needed and let go after, by
+ * degrees. `swings` (from, to): the door going past them (they keep out beyond its edge); else it
+ * stands open beside them, and they keep to its inside.
+ */
+function aside(tr: Tracks, cabin: Cabin, p: Person, from: number, to: number, swings: readonly [number, number], keep = HEAD_ROOM): void {
+  const d = cabin.door!, e = d.edge;
+  if (!e || !e.r.length) return;
+  // (the middle of the head: over the hips and a little ahead of them; a lean's spread up the back, so
+  // it moves it by less; and an arm held out further than it goes brings the shoulders after it)
+  const H = headOf(p) - 0.115, LEVER = H * 0.78, AHEAD = 0.1, STEP = 1 / 60, n = Math.ceil(to / STEP) + 30, top = e.y0 + (e.r.length - 1) * e.dy;
+  const out = new Float64Array(n), off = new Float64Array(n), ways: [number, number, number, number][] = [];
+  const hip = [0, 0, 0], tilt = [0, 0], door = [0], yaw = [0], arm = [0], hand = new THREE.Vector3();
+  const at = (a: number[], y: number) => { const u = THREE.MathUtils.clamp((y - e.y0) / e.dy, 0, a.length - 1), i = Math.min(a.length - 2, Math.floor(u)); return a.length < 2 ? a[0]! : a[i]! + (a[i + 1]! - a[i]!) * (u - i); };
+  for (let i = 0; i < n; i++) {
+    const t = i * STEP;
+    tr.hip.at(t, hip); tr.tilt.at(t, tilt); tr.door.at(t, door); tr.yaw.at(t, yaw); tr.lOut.at(t, arm);
+    const lean = Math.hypot(tilt[0]!, tilt[1]!), k = lean > 1e-4 ? LEVER * Math.sin(lean) / lean : LEVER, y = hip[1]! + H * Math.cos(lean) - 0.04;
+    let x = hip[0]! + tilt[0]! * k + Math.sin(yaw[0]!) * AHEAD - d.hinge[0], z = hip[2]! + tilt[1]! * k + Math.cos(yaw[0]!) * AHEAD - d.hinge[2];
+    if (arm[0]! > 0) {
+      doorPoint(d, d.handleOut, door[0]!, hand);
+      const hx = hand.x - d.hinge[0] - x, hz = hand.z - d.hinge[2] - z, way = Math.max(1e-3, Math.hypot(hx, hz)), short = Math.hypot(way, hand.y - y + 0.22) - 0.56;
+      const lent = Math.min(0.24, Math.max(0, short) * 1.25) * arm[0]!;
+      x += hx / way * lent; z += hz / way * lent;
+    }
+    const far = Math.max(1e-3, Math.hypot(x, z));
+    // (the door as it stands: the way along it from its hinge, and out of its inside)
+    const a = THREE.MathUtils.clamp(door[0]!, 0, 1) * d.angle, c = Math.cos(a), s = Math.sin(a), along: [number, number] = [-s, -c], inner: [number, number] = [-c, s];
+    ways.push([x / far, z / far, inner[0], inner[1]]);
+    if (t < from || t > to || door[0]! < 0.02) continue;
+    const moving = t >= swings[0] && t <= swings[1];
+    for (const dy of [-0.1, 0, 0.1]) {
+      const h = Math.min(top, y + dy), D = Math.sqrt(Math.max(0, keep ** 2 - (h - y) ** 2));
+      if (D < 0.01) continue;
+      const r = at(e.r, h), inset = d.hinge[0] - at(e.x, h);
+      const l = x * along[0] + z * along[1], w = x * inner[0] + z * inner[1] - inset, past = l - Math.sqrt(Math.max(0, r * r - inset * inset));
+      if (past >= D) continue;
+      const room = past > 0 ? Math.sqrt(D * D - past * past) : D;
+      if (Math.abs(w) >= room && (moving || w > 0)) continue;
+      if (moving) out[i] = Math.max(out[i]!, Math.min(0.4, r + D - far));
+      else off[i] = Math.max(off[i]!, Math.min(0.3, room - w));
+    }
+  }
+  const ease = (v: Float64Array): Float64Array => {
+    // (the most of what's wanted a fifth of a second either way, and that smoothed over as long)
+    let a = v.map((_, i) => { let m = 0; for (let j = Math.max(0, i - 12); j <= Math.min(n - 1, i + 12); j++) m = Math.max(m, v[j]!); return m; });
+    for (let pass = 0; pass < 3; pass++) a = a.map((_, i) => { let sum = 0; for (let j = i - 4; j <= i + 4; j++) sum += a[THREE.MathUtils.clamp(j, 0, n - 1)]!; return sum / 9; });
+    return a;
+  };
+  if (!out.some(v => v > 0) && !off.some(v => v > 0)) return;
+  const A = ease(out), B = ease(off), X = A.map((v, i) => (v * ways[i]![0] + B[i]! * ways[i]![2]) / LEVER), Z = A.map((v, i) => (v * ways[i]![1] + B[i]! * ways[i]![3]) / LEVER);
+  tr.lean = (t, q) => {
+    const u = THREE.MathUtils.clamp(t / STEP, 0, n - 1), i = Math.min(n - 2, Math.floor(u)), f = u - i;
+    q.x += X[i]! + (X[i + 1]! - X[i]!) * f;
+    q.y += Z[i]! + (Z[i + 1]! - Z[i]!) * f;
+    // (the shoulder of the hand on the door stays with it: turned that way, as the head goes from it)
+    return -0.6 * (A[i]! + (A[i + 1]! - A[i]!) * f);
+  };
 }
 
 /** the spots outside a door the body uses: to open it, stood back while it swings, in its opening, and where the left foot stands to go in or come out */
@@ -604,13 +675,13 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   const up = hip[1] + Math.max(0.035, 0.36 * (P - hip[1])), mid = Math.max(up, (P + up) / 2 - 0.02);
   const low = stoop(cabin, g), sink = low * 0.22;
   tr.hip.add(T + 0.24, [s.open[0] - 0.03, P - 0.016 - sink, s.open[1] + 0.02]).add(T + 0.58, [s.back[0], P - 0.04 - sink, s.back[1]]);
-  tr.hip.add(U + 1.06, [side + 0.46, P - 0.025 - (pull > 0 ? 0 : sink), within(cabin, side + 0.46, hip[2] - 0.08)]).add(U + 1.32, [side + 0.31, P - 0.03, hip[2] + 0.03])
+  tr.hip.add(U + 1.06 + (pull > 0 ? 0 : low * 0.2), [side + 0.46, P - 0.025 - (pull > 0 ? 0 : sink), within(cabin, side + 0.46, hip[2] - 0.08, 0.7 - low * 0.16)]).add(U + 1.32 + (pull > 0 ? 0 : low * 0.15), [side + 0.31, P - 0.03, hip[2] + 0.03])
     .add(U + 1.56, [side + 0.1, mid, hip[2] + 0.05]).add(U + 1.8, [(side + hip[0]) / 2, up, hip[2] + 0.03]).add(U + 2.16, hip, true);
   tr.yaw.add(T + 0.58, Math.max(Y, s.yawBack)).add(U + 1.06, E).add(U + 1.5, E + 0.1).add(U + 1.9, -0.5).add(U + 2.26, -0.12).add(U + 2.52, 0);
   // the feet: the right back with the pull, the left on round to the sill, the right in, the left last
   const footL = plant(p, s.foot[0] + 0.03, s.foot[1] - 0.06, E, 1, g);
   tr.feet[1].step(T + 0.34, T + 0.62, plant(p, s.back[0], s.back[1] - 0.02, Y, -1, g), undefined, Y);
-  if (pull > 0) hauling(tr, cabin, p, T + 1.1, g, E, sink);
+  if (pull > 0) hauling(tr, cabin, p, T + 1.1, g, E, low);
   // (through past the left leg, up over the sill, down in front of the seat)
   tr.feet[0].step(U + 0.66, U + 1.02, footL, undefined, E + 0.1);
   // (off the ground sooner if the hips have gone on from it further than it reaches: a long door's)
@@ -633,7 +704,8 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   // after them as they sit (as far as they'll reach from the seat), and shut once the left leg's in
   const drawn = Math.min(0.72, cabin.door!.reach ?? 0.7);
   tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + 1.12, 1).add(T + 1.42, 0);
-  tr.door.add(T + 0.27, 0, true).add(T + 1.1, 1, true).add(U + 1.6, 1, true).add(U + 2.15, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
+  // (a low one's a saloon's, lighter: open that bit sooner, the arm stretched down to it no longer than it need be)
+  tr.door.add(T + 0.27, 0, true).add(T + 1.1 - low * 0.15, 1, true).add(U + 1.6, 1, true).add(U + 2.15, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
   tr.lIn.add(U + 1.26, 0).add(U + 1.6, 1).add(U + 2.96, 1).add(U + 3.12, 0);
   // the right hand to the wheel's near side to come in by, on to its own side once sat
   tr.rNear.add(U + 1.2, 0).add(U + 1.56, 1).add(U + 1.98, 1).add(U + 2.3, 0);
@@ -644,6 +716,8 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
     { name: "sit", start: U + 1.6, end: U + 2.34 }, { name: "close", start: U + 2.34, end: U + 2.96 }, { name: "grip", start: U + 2.96, end: U + 3.34 },
   ];
   if (pull > 0) phases.splice(2, 0, { name: "pull", start: T + 1.1, end: U + 1.1 });
+  // (the hand's on the handle all the while, at arm's length: no more than it takes)
+  aside(tr, cabin, p, 0, U + 1.5, [0, T + 1.06], 0.175);
   const sc = script("in", "door", phases, tr, { at: from.at, yaw: from.yaw });
   if (pull > 0) sc.pull = { at: T + 1.1, dur: pull };
   return sc;
@@ -654,10 +728,10 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
  * under the roof to take hold of whoever's in it, the weight thrown back to haul them out, two steps
  * back out of their way behind the opening as they go by, and up again.
  */
-function hauling(tr: Tracks, cabin: Cabin, p: Person, t0: number, g: number, yaw: number, sink: number): void {
+function hauling(tr: Tracks, cabin: Cabin, p: Person, t0: number, g: number, yaw: number, low: number): void {
   const side = cabin.side, z = cabin.hip[2], P = p.pelvis + g;
-  const near = within(cabin, side + 0.52, z - 0.22);
-  tr.hip.add(t0 - 0.06, [side + 0.52, P - 0.03 - sink, near]).add(t0 + 0.2, [side + 0.44, P - 0.07, z - 0.3])
+  const near = within(cabin, side + 0.52, z - 0.22, 0.7 - low * 0.45);
+  tr.hip.add(t0 - 0.06, [side + 0.52, P - 0.03 - low * 0.22, near]).add(t0 + 0.2, [side + 0.44, P - 0.07, z - 0.3])
     .add(t0 + 0.58, [side + 0.64, P - 0.07, z - 0.6]).add(t0 + 0.8, [side + 0.63, P - 0.03, z - 0.62]);
   tr.yaw.add(t0 - 0.05, yaw).add(t0 + 0.2, yaw + 0.12).add(t0 + 0.6, yaw - 0.1).add(t0 + 0.86, yaw - 0.05);
   tr.feet[0].step(t0 - 0.36, t0 - 0.02, plant(p, side + 0.5, z - 0.32, yaw, 1, g), undefined, yaw)
@@ -711,6 +785,7 @@ function doorOut(cabin: Cabin, p: Person, g: number): BoardScript {
     { name: "open", start: 0, end: 0.86 }, { name: "legs", start: 0.86, end: 1.46 }, { name: "stand", start: 1.46, end: 2.08 },
     { name: "step", start: 2.08, end: 2.26 }, { name: "close", start: 2.26, end: 3.06 + K }, { name: "free", start: 3.06 + K, end: 3.48 + K },
   ];
+  aside(tr, cabin, p, 1.56, 3.06 + K, [2.26, 3.06 + K]);
   return script("out", "door", phases, tr, { at: [s.open[0], g, s.open[1]], yaw: yawEnd });
 }
 

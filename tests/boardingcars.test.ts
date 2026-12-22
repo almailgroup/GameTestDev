@@ -9,6 +9,7 @@ import { MODELS } from "../src/world/traffic/catalog";
 import { buildRig, type VehicleRig } from "../src/world/traffic/vehicleRig";
 import { vehicleKind } from "../src/world/traffic/vehicles";
 import { player } from "./helpers/character";
+import { eachTriangle, meshesOf } from "../src/world/traffic/doorShape";
 import { useModelCars } from "./helpers/modelCars";
 
 /**
@@ -142,6 +143,33 @@ for (const m of MODELS) {
       for (const [name, sc] of timelines(m.id)) for (const x of play(m.id, sc)) {
         if (name === "pulled out" || x.crown.x > cab.side) continue;
         expect(x.crown.y, `${name} at ${x.t.toFixed(2)}`).toBeLessThan(ceilingAt(cab, x.crown.x) + 0.015);
+      }
+    });
+
+    it("the head keeps out of the door's way: its window's frame, open beside them or swinging past", () => {
+      const { rig } = cars.get(m.id)!;
+      if (!rig.door) return;
+      // (every triangle of the door, in its own turning frame)
+      rig.door.open(0);
+      rig.root.updateMatrixWorld(true);
+      const pivot = rig.door.pivot, shut = pivot.matrixWorld.clone().invert().multiply(rig.root.matrixWorld), tris: THREE.Triangle[] = [], boxes: THREE.Box3[] = [];
+      eachTriangle(rig.root, meshesOf(pivot), (...v) => {
+        const at = [0, 3, 6].map(i => new THREE.Vector3(v[i], v[i + 1], v[i + 2]).applyMatrix4(shut)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+        tris.push(new THREE.Triangle(...at));
+        boxes.push(new THREE.Box3().setFromPoints(at));
+      });
+      const p = new THREE.Vector3(), c = new THREE.Vector3(), back = new THREE.Matrix4();
+      for (const [name, sc] of timelines(m.id)) {
+        if (name === "pulled out") continue;
+        for (const x of play(m.id, sc)) {
+          rig.door.open(x.door);
+          rig.root.updateMatrixWorld(true);
+          p.copy(x.crown).add(x.at.Head).multiplyScalar(0.5).applyMatrix4(back.copy(pivot.matrixWorld).invert());
+          let near = 0.3;
+          for (let i = 0; i < tris.length; i++) if (boxes[i]!.distanceToPoint(p) < near) near = Math.min(near, tris[i]!.closestPointToPoint(p, c).distanceTo(p));
+          // (from the middle of the head, which is some 15 cm across: it went right through the frame on ten of them)
+          expect(near, `${name} at ${x.t.toFixed(2)} s (${x.phase})`).toBeGreaterThan(0.055);
+        }
       }
     });
 
