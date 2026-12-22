@@ -1,6 +1,264 @@
 {
   "about": "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.",
   "models": {
+    "blazer-k5": {
+      "title": "1978 Chevrolet Blazer K5 Cheyenne",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/419524234c7043679abbb9bf6eb0f869",
+      "uid": "419524234c7043679abbb9bf6eb0f869",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 2.5,
+        "shape": {
+          "length": 4.69,
+          "width": 2.384,
+          "height": 1.952,
+          "wheels": 4,
+          "profile": [0.85, 0.99, 1, 0.53, 1, 0.93, 1, 0.97, 1, 0.99, 0.82, 0.7, 0.69, 0.68, 0.68, 0.67]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "K5 Blazer",
+      "known": true,
+      "triangles": {
+        "near.body": 19970,
+        "near.door": 2191,
+        "near.steer": 343,
+        "near.wheel": 3756,
+        "lod.body": 18185,
+        "mid.body": 9071,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 19970,
+        "near.door": 2191,
+        "near.steer": 343,
+        "near.wheel": 3756
+      },
+      "bytes": {
+        "near": 350500,
+        "phone": 337524,
+        "lods": 354940
+      },
+      "sourceTriangles": 37015,
+      "meta": {
+        "uid": "419524234c7043679abbb9bf6eb0f869",
+        "name": "1978 Chevrolet Blazer K5 Cheyenne",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://upload.wikimedia.org/wikipedia/commons/a/a5/1979_Chevrolet_K5_Blazer_Cheyenne.jpg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=original)\n\nThe Chevrolet K5 Blazer is a full-size sport-utility vehicle (SUV) that was marketed by Chevrolet from",
+        "tags": [
+          "suv",
+          "chevrolet",
+          "1978",
+          "k5",
+          "blazer",
+          "cheyenne",
+          "pickup-truck",
+          "chevrolet-blazer",
+          "rebel-racing",
+          "blazer-k5",
+          "blazer-k5-cheyenne"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Rebel Racing 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ],
+      "categoryForced": true
+    },
+    "bronco": {
+      "title": "2021 Ford Bronco 2-door",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/98b8590146a8447da52a1fefce064f0b",
+      "uid": "98b8590146a8447da52a1fefce064f0b",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 9,
+        "shape": {
+          "length": 4.412,
+          "width": 2.218,
+          "height": 1.91,
+          "wheels": 4,
+          "profile": [0.82, 0.99, 0.99, 1, 1, 1, 1, 1, 1, 0.99, 0.89, 0.75, 0.72, 0.71, 0.7, 0.68]
+        }
+      },
+      "make": "Ford",
+      "model": "Bronco 2-door",
+      "known": true,
+      "triangles": {
+        "near.body": 113939,
+        "near.door": 2616,
+        "near.steer": 2309,
+        "near.wheel": 8985,
+        "lod.body": 29980,
+        "mid.body": 9992,
+        "far.body": 3373,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 113939,
+        "near.door": 2616,
+        "near.steer": 2309,
+        "near.wheel": 7984
+      },
+      "bytes": {
+        "near": 1260408,
+        "phone": 1235596,
+        "lods": 527792
+      },
+      "sourceTriangles": 177516,
+      "meta": {
+        "uid": "98b8590146a8447da52a1fefce064f0b",
+        "name": "2021 Ford Bronco 2-door",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://npr.brightspotcdn.com/dims4/default/d393213/2147483647/strip/true/crop/3948x2388+0+0/resize/880x532!/quality/90/?url=http%3A%2F%2Fnpr-brightspot.s3.amazonaws.com%2F4a%2F3c%2Fcd3c16ed46cbb403af0a77d17ea8%2Fbronco1a.jpg)\n\nFord unveiled the 2021 Br",
+        "tags": [
+          "ford",
+          "bronco",
+          "2-door",
+          "2021",
+          "ford-bronco",
+          "forza-customs"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Forza Customs 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "captiva": {
+      "title": "2024 Chevrolet Captiva Premier XL",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/e951a6fb3c8640cf9090cb7974d080ad",
+      "uid": "e951a6fb3c8640cf9090cb7974d080ad",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 1.5,
+        "shape": {
+          "length": 4.655,
+          "width": 2.137,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.78, 0.93, 0.98, 0.98, 0.99, 1, 1, 1, 0.99, 0.95, 0.87, 0.79, 0.69, 0.67, 0.65, 0.62]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "Captiva",
+      "known": true,
+      "triangles": {
+        "near.body": 198381,
+        "near.door": 15992,
+        "near.steer": 4999,
+        "near.wheel": 8989,
+        "lod.body": 29959,
+        "mid.body": 10000,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129728,
+        "near.door": 11959,
+        "near.steer": 4999,
+        "near.wheel": 7987
+      },
+      "bytes": {
+        "near": 2905688,
+        "phone": 1654276,
+        "lods": 434204
+      },
+      "sourceTriangles": 603333,
+      "meta": {
+        "uid": "e951a6fb3c8640cf9090cb7974d080ad",
+        "name": "2024 Chevrolet Captiva Premier XL",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://i.ytimg.com/vi/CRIUtW0uXRo/maxresdefault.jpg)\n\nA mediados de 2024 se estrenó su más reciente actualización, ahora renombrada como Captiva XL. Es una evolución que, contando con tres filas de asientos, busca atraer a familias numerosas con un muy",
+        "tags": [
+          "chevrolet",
+          "xl",
+          "premier",
+          "configurator",
+          "2024",
+          "captiva",
+          "captiva-premier",
+          "chevrolet-captiva",
+          "premier-xl",
+          "chevrolet-captiva-premier",
+          "chevrolet-captiva-xl",
+          "captiva-xl"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Chevrolet 3d model",
+        "Credits: https://vk.com/album-84830094_265110560"
+      ]
+    },
     "lc250": {
       "title": "2025 Toyota Land Cruiser 250",
       "author": "Ddiaz Design",
@@ -345,6 +603,91 @@
         "Credits: https://vk.com/car_designer_mods"
       ]
     },
+    "q5": {
+      "title": "2023 Audi Q5 45 TFSI Quattro",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/a79c9a6542664da6ad15641d7e2b2b7c",
+      "uid": "a79c9a6542664da6ad15641d7e2b2b7c",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 4.5,
+        "shape": {
+          "length": 4.682,
+          "width": 2.185,
+          "height": 1.676,
+          "wheels": 4,
+          "profile": [0.72, 0.89, 0.92, 0.97, 0.97, 0.99, 1, 1, 0.99, 0.94, 0.84, 0.73, 0.68, 0.66, 0.64, 0.6]
+        }
+      },
+      "make": "Audi",
+      "model": "Q5 45 TFSI",
+      "known": true,
+      "triangles": {
+        "near.body": 198534,
+        "near.door": 15895,
+        "near.steer": 5000,
+        "near.wheel": 8983,
+        "lod.body": 29974,
+        "mid.body": 9990,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129011,
+        "near.door": 11993,
+        "near.steer": 5000,
+        "near.wheel": 7953
+      },
+      "bytes": {
+        "near": 3952016,
+        "phone": 2192972,
+        "lods": 421016
+      },
+      "sourceTriangles": 881951,
+      "meta": {
+        "uid": "a79c9a6542664da6ad15641d7e2b2b7c",
+        "name": "2023 Audi Q5 45 TFSI Quattro",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://chileautos.pxcrush.net/chileautos/cars/private/d53sdc5a269enx82yfajz1f9v.png?pxc_format=jpeg&pxc_method=crop&pxc_size=1200,630)\n\nCombining sporty driving performance and SUV versatility, the 2021 Audi Q5 model line continues to set a new standar",
+        "tags": [
+          "suv",
+          "audi",
+          "india",
+          "quattro",
+          "configurator",
+          "tfsi",
+          "2023",
+          "audi-q5",
+          "45-tfsi"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on an Audi 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
     "rav4": {
       "title": "2023 Toyota RAV4 Hybrid",
       "author": "Ddiaz Design",
@@ -512,6 +855,90 @@
         "Credits: https://vk.com/album-84830094_265110560"
       ],
       "categoryForced": true
+    },
+    "x5": {
+      "title": "2024 Bmw X5 xDrive40i",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/b453ba441ff04f9290955d09c3d46b9f",
+      "uid": "b453ba441ff04f9290955d09c3d46b9f",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 9.5,
+        "shape": {
+          "length": 4.935,
+          "width": 2.246,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.81, 0.95, 0.99, 0.99, 1, 1, 1, 0.99, 0.98, 0.94, 0.85, 0.74, 0.67, 0.66, 0.63, 0.6]
+        }
+      },
+      "make": "BMW",
+      "model": "X5 xDrive40i",
+      "known": true,
+      "triangles": {
+        "near.body": 199564,
+        "near.door": 15971,
+        "near.steer": 4963,
+        "near.wheel": 8927,
+        "lod.body": 29976,
+        "mid.body": 9982,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129576,
+        "near.door": 11973,
+        "near.steer": 4963,
+        "near.wheel": 7952
+      },
+      "bytes": {
+        "near": 2803984,
+        "phone": 2156668,
+        "lods": 478000
+      },
+      "sourceTriangles": 414341,
+      "meta": {
+        "uid": "b453ba441ff04f9290955d09c3d46b9f",
+        "name": "2024 Bmw X5 xDrive40i",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://images.kb-qatar.com/11338/4f5f/knightsbridge-automotive-lg.jpg)\n\nCon el BMW X5, disfrutarás de una gran comodidad en el interior y de una funcionalidad innovadora con un diseño deportivo:\nPotente motor de combustión de 6 cilindros BMW TwinPower ",
+        "tags": [
+          "bmw",
+          "suv",
+          "2024",
+          "bmw-x5",
+          "xdrive",
+          "racing-master",
+          "xdrive-40-i",
+          "40-i"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Master 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
     },
     "cayenne": {
       "title": "2011 Porsche Cayenne",
@@ -1896,6 +2323,89 @@
         "Credits: https://vk.com/album-84830094_265110560"
       ]
     },
+    "avalon": {
+      "title": "2023 Toyota Avalon Hybrid Limited",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/f69f35f15ea74b29ae8be8e56751fe58",
+      "uid": "f69f35f15ea74b29ae8be8e56751fe58",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 1.5,
+        "shape": {
+          "length": 4.974,
+          "width": 2.143,
+          "height": 1.446,
+          "wheels": 4,
+          "profile": [0.74, 0.8, 0.88, 0.94, 0.99, 0.99, 1, 1, 0.99, 0.96, 0.88, 0.77, 0.69, 0.67, 0.65, 0.61]
+        }
+      },
+      "make": "Toyota",
+      "model": "Avalon Hybrid",
+      "known": true,
+      "triangles": {
+        "near.body": 166494,
+        "near.door": 15970,
+        "near.steer": 4999,
+        "near.wheel": 7155,
+        "lod.body": 29986,
+        "mid.body": 9994,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129684,
+        "near.door": 11987,
+        "near.steer": 4999,
+        "near.wheel": 7155
+      },
+      "bytes": {
+        "near": 1452340,
+        "phone": 1266060,
+        "lods": 434204
+      },
+      "sourceTriangles": 273897,
+      "meta": {
+        "uid": "f69f35f15ea74b29ae8be8e56751fe58",
+        "name": "2023 Toyota Avalon Hybrid Limited",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://image.made-in-china.com/2f0j00KMVkmslaQwoh/used-Toyota-Avalon-2023-New-Car-for-Sale-with-Good-Price.webp)\n\nThe facelifted Avalon for the Chinese market was launched on 28 March 2022, it retained the five trim levels from the pre-facelift model s",
+        "tags": [
+          "avalon",
+          "hybrid",
+          "toyota",
+          "limited",
+          "configurator",
+          "2023",
+          "toyota-avalon"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Toyota 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
     "bmw-330i": {
       "title": "2025 BMW 330i xDrive",
       "author": "Ddiaz Design",
@@ -2407,6 +2917,88 @@
         "Credits: https://vk.com/car_designer_mods"
       ],
       "categoryForced": true
+    },
+    "is-f": {
+      "title": "2013 Lexus IS-F",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/9da178e523944b37bf70e2594e430c6d",
+      "uid": "9da178e523944b37bf70e2594e430c6d",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2.3,
+        "shape": {
+          "length": 4.66,
+          "width": 2.005,
+          "height": 1.426,
+          "wheels": 4,
+          "profile": [0.77, 0.77, 0.86, 0.94, 1, 0.99, 0.99, 0.98, 0.96, 0.92, 0.75, 0.69, 0.67, 0.65, 0.6, 0.5]
+        }
+      },
+      "make": "Lexus",
+      "model": "IS F",
+      "known": true,
+      "triangles": {
+        "near.body": 26051,
+        "near.door": 3231,
+        "near.steer": 1217,
+        "near.wheel": 1620,
+        "lod.body": 13586,
+        "mid.body": 6786,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 26051,
+        "near.door": 3231,
+        "near.steer": 1217,
+        "near.wheel": 1620
+      },
+      "bytes": {
+        "near": 772044,
+        "phone": 580200,
+        "lods": 265812
+      },
+      "sourceTriangles": 38201,
+      "meta": {
+        "uid": "9da178e523944b37bf70e2594e430c6d",
+        "name": "2013 Lexus IS-F",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://platform.cstatic-images.com/xlarge/in/v2/stock_photos/e6db7bd9-4980-4eef-bf53-a4cb03263c4a/90c3049f-9ccf-49b9-9ca5-67504eedfb3c.png)\n\nMuch of the development of the new IS-F took place at Fuji Speedway and the Higashi-Fuji Technical Center in Japan. The ",
+        "tags": [
+          "lexus",
+          "2013",
+          "xe20",
+          "is-f",
+          "real-racing-3",
+          "lexus-is-f"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @VuckyZ123"
+      ]
     },
     "ls500h": {
       "title": "2023 Lexus LS 500h",
@@ -3083,6 +3675,92 @@
         "Based on a NFS Mobile 3d model",
         "Credits: https://www.vertex-warehouse.com/"
       ]
+    },
+    "continental": {
+      "title": "2010 Bentley Continental Supersports",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/6abdf1c602ad4f9d8dc64dc84d2cc702",
+      "uid": "6abdf1c602ad4f9d8dc64dc84d2cc702",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2,
+        "shape": {
+          "length": 4.804,
+          "width": 2.164,
+          "height": 1.411,
+          "wheels": 4,
+          "profile": [0.73, 0.79, 0.8, 0.86, 0.97, 0.98, 1, 1, 0.98, 0.95, 0.84, 0.75, 0.72, 0.69, 0.66, 0.63]
+        }
+      },
+      "make": "Bentley",
+      "model": "Continental Supersports",
+      "known": true,
+      "triangles": {
+        "near.body": 25517,
+        "near.door": 2154,
+        "near.steer": 512,
+        "near.wheel": 1759,
+        "lod.body": 12889,
+        "mid.body": 6444,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 25517,
+        "near.door": 2154,
+        "near.steer": 512,
+        "near.wheel": 1759
+      },
+      "bytes": {
+        "near": 820692,
+        "phone": 576364,
+        "lods": 268496
+      },
+      "sourceTriangles": 36352,
+      "meta": {
+        "uid": "6abdf1c602ad4f9d8dc64dc84d2cc702",
+        "name": "2010 Bentley Continental Supersports",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://static.wixstatic.com/media/94feea_a6a55decb7af4c5e93ae23a2edc3c6b2~mv2.jpg/v1/fill/w_640,h_426,al_c,q_80,usm_0.66_1.00_0.01,enc_avif,quality_auto/94feea_a6a55decb7af4c5e93ae23a2edc3c6b2~mv2.jpg)\n\nThe Bentley Continental Supersports is the fastest and mos",
+        "tags": [
+          "bentley",
+          "2010",
+          "continental",
+          "supersports",
+          "bentley-continental",
+          "real-racing-3",
+          "bentley-continental-supersports",
+          "continental-ss",
+          "continental-supersports"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @VuckyZ123"
+      ],
+      "categoryForced": true
     },
     "m4": {
       "title": "2025 BMW M4 Competition",

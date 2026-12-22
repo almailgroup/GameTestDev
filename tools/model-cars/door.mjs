@@ -136,10 +136,12 @@ export function trace(outline, step, by = 0) {
 /**
  * The edges: a strip round the outline, `inset` m inside it (the door's) or outside (the body's jamb),
  * from the skin in to the card (or `depth` m in). `tris`: the corners (nine numbers each) of the
- * faces it's to join: the door's, or the body's. Returns { P, N, I } (both sides drawn). `bare`: boxes
- * ([z0, z1, y0, y1]) of the outline left without one: a pillar so thin the strip would show in the windscreen.
+ * faces it's to join: the door's, or the body's. `bare`: boxes ([z0, z1, y0, y1]) of the outline left
+ * without one: a pillar so thin the strip would show in the windscreen. `over`: [y, m]: above that
+ * height no more than so deep (a pillar's jamb would stand across the windscreen). Returns { P, N, I }
+ * (both sides drawn).
  */
-export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1, top = Infinity, bare = [] } = {}) {
+export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1, top = Infinity, bare = [], over = null } = {}) {
   const line = trace(outline, step, inset), look = trace(outline, step, Math.sign(inset) * (Math.abs(inset) + seek));
   const n = line.length, outX = new Float32Array(n).fill(-Infinity), inX = new Float32Array(n).fill(Infinity);
   for (let t = 0; t < tris.length; t += 9) {
@@ -165,7 +167,7 @@ export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, 
   fill(outX, -Infinity);
   // (a skin turns in as it goes up to the roof, but doesn't jump: a mirror stands over the line as it's seen from the side)
   { const far = Float32Array.from(outX); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const y = Math.abs(look[i].y - look[j].y), z = Math.abs(look[i].z - look[j].z); if (y + z < 0.6) outX[i] = Math.min(outX[i], far[j] + 0.012 + y * 0.7 + z * 0.15); } }
-  for (let i = 0; i < n; i++) { if (!(inX[i] < outX[i] - 0.015)) inX[i] = outX[i] - depth; inX[i] = Math.max(inX[i], outX[i] - most); }
+  for (let i = 0; i < n; i++) { if (!(inX[i] < outX[i] - 0.015)) inX[i] = outX[i] - depth; inX[i] = Math.max(inX[i], outX[i] - most); if (over && line[i].y > over[0]) inX[i] = Math.max(inX[i], outX[i] - over[1]); }
   // (evened out a little: a handle's or a fold's face caught here and there)
   const even = a => { const b = Float32Array.from(a); for (let i = 0; i < n; i++) { const w = [-2, -1, 0, 1, 2].map(k => b[(i + k + n) % n]).sort((x, y) => x - y); a[i] = w[2]; } };
   even(outX); even(inX);

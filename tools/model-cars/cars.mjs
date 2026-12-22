@@ -228,7 +228,12 @@ export const CARS = [
  * role, and a plain colour instead of its picture], before the automatic one looks), `parts` (loose pieces, by the box they're in: { match, box,
  * both: on both sides, role }), `paintMat` (its paint's material), `door` (`outline`, `cut`:
  * door.mjs), `covers` (makers' marks covered over: cover.mjs), `paints` (squares of a picture painted
- * over: { match, rect: [left, top, right, bottom] as shares, fill, clear, art }), `steer` (`at` its middle, `r`, `tilt`, and `match` to cut it off its column).
+ * over: { match, rect: [left, top, right, bottom] as shares, fill, smooth, clear, art }), `steer` (`at` its middle, `r`, `tilt`, and `match` to cut it off its column).
+ * `rhd` (its wheel's on the right, where the finder can't tell or `steer` says where: mirrored), `words` (the materials whose pictures have
+ * words in them, turned back round on a mirrored model).
+ * `phone` (a phone's file kept within its draw calls: `tiles`, how many repeating pictures keep a material of their own instead of
+ * three; `little`, which pieces lose their little cut-outs instead of the wheels and the steering wheel; `room`, the texels its
+ * picture may have, where 2.2 million would make its file bigger than the desktop's).
  *
  * The automatic build's overrides for some of the added models (what the automatic one can't tell:
  * a badge that's a loose piece among others of its material), by the model's uid.
@@ -1065,6 +1070,145 @@ const TWEAKS = {
       // (a thin pillar: an edge along it would show inside the windscreen)
       edge: { most: 0.07, bare: [[-0.1, 0.72, 0.9, 1.35]] }, jamb: { bare: [[-0.1, 0.72, 0.9, 1.35], [-0.75, -0.55, 0.97, 1.35]] },
     },
+  },
+  // the Q5: an Indian one, its wheel on the right and in pieces the finder takes a head restraint's hoop for;
+  // the rings on the grille, the tailgate, the wheels' caps and the steering wheel's boss, the names on the
+  // grille and the tailgate, its own plates, and the makers' names on its screens and a speaker
+  a79c9a6542664da6ad15641d7e2b2b7c: {
+    rhd: true, words: /\|(Texture|Icons|Disply)$/,
+    phone: { tiles: 2 },
+    steer: { at: [0.3915, 1.066, 0.335], r: 0.215, tilt: 0.49 },
+    door: /Q5_Ext_Door_F_R\//,
+    drop: /Q5_Ext_Body64_Texture|Boot23_Texture|Door_F_R15_Icons/,
+    logos: [
+      { match: /Map_Chrome_S/, box: [-0.15, 0.15, 0.76, 0.865, 2.25, 2.34] },
+      { match: /Body42_Map_PlasS/, box: [-0.155, 0.155, 0.755, 0.895, 2.225, 2.33] },
+      { match: /Map_Chrome_S|Map_PlasS/, box: [0.26, 0.365, 0.755, 0.78, 2.285, 2.31] },
+      { match: /Map_Chrome_S/, box: [-0.11, 0.11, 0.975, 1.056, -2.26, -2.215] },
+      { match: /Map_Chrome_S/, box: [-0.61, -0.485, 0.775, 0.825, -2.195, -2.155] },
+      { match: /Map_Chrome_S|Map_PlasS/, box: [0.43, 0.61, 0.77, 0.815, -2.195, -2.15] },
+      { match: /Dash_chrome/, box: [0.35, 0.435, 1.068, 1.1, 0.31, 0.34] },
+    ],
+    paints: [
+      { match: /\|Texture$/, rect: [0.1, 0.058, 0.2, 0.082], fill: [0, 0, 0] }, { match: /\|Texture$/, rect: [0.335, 0.52, 0.425, 0.55], fill: [0, 0, 0] }, { match: /\|Texture$/, rect: [0.415, 0.44, 0.45, 0.46], fill: [0, 0, 0] },
+      { match: /\|Disply$/, rect: [0.455, 0.56, 0.58, 0.59], fill: [0, 0, 0] }, { match: /\|Disply$/, rect: [0.565, 0.44, 0.615, 0.47], fill: [0, 0, 0] },
+      { match: /\|Icons$/, rect: [0.44, 0.1, 0.66, 0.135], clear: true },
+    ],
+    covers: [{ on: "wheel", r: 0.031, dome: 0.003 }],
+  },
+  // the two-door Bronco: its materials carry each other's names: the paint a chassis's, the tyres the tailgate's, the tail lamps the bumper's;
+  // the name across the grille, the marks on the bonnet, the doors and the tailgate
+  "98b8590146a8447da52a1fefce064f0b": {
+    paintMat: "BRChassis_XZSG1",
+    roles: [[/\|BRTrunk_XSG1$/, "tyre"], [/\|BRChassis_XZSG1$/, "paint"], [/\|BRChassis_XZSG(3|5|7|9)$/, "auto"], [/Taillights_XTaillights.*BRBumperRear_XSG(5|7)$/, "lamp"]],
+    drop: /Grille_XGrille.*BRBumperFront_XSG5|(Grille|Hood|Trunk|Doors)_X\w+.*\|BRDoors_XSG1/,
+    // (a whip aerial that would count as its height)
+    logos: [{ match: /Mirrors_XMirrors.*BumperFront_XSG3/, box: [-0.7, -0.65, 1.38, 2.2, 0.79, 0.84] }],
+    // (the grille's middle bar has the name's letters cut through it too: a plain bar across them)
+    covers: [{ on: "wheel", r: 0.035, dome: 0.004 }, { on: "front", at: [0, 1.0395], size: [0.415, 0.026], w: [[-0.42, 2.13], [0, 2.149], [0.42, 2.13]], thick: 0.012, lift: 0, deep: 0.03, like: /Grille_XGrille.*BRBumperFront_XSG3/ }],
+    // (its doors are whole loose shells without frames: the glass goes with the door, the mirror and the roof's seals stay, and
+    // the outline is only what's inside it, not a line to put edges along)
+    door: { outline: [[0.76, 0.55], [0.76, 1.38], [0.72, 1.4], [0.58, 1.81], [-0.47, 1.81], [-0.52, 1.38], [-0.52, 0.55]], not: /Roof_XRoof|Mirrors_XMirrors|Seats_XSeats/, edge: false, jamb: false },
+    phone: { room: 1.3e6 },
+    strict: false,
+  },
+  // the Captiva: the gold bow ties on the wheels' caps and the steering wheel's boss, the maker's name in its buttons' picture;
+  // its doors' pieces are named by the door, a few of them by the wrong one
+  e951a6fb3c8640cf9090cb7974d080ad: {
+    phone: { tiles: 2, little: /steer|wheel|door/ },
+    drop: /Ext_wheel_RV8_goldshiny|int_Steering_wheel_goldshiny|int_Steering_wheel_chrome\.001|_inner_glassclear/,
+    door: /door_FL_|doorFL_(?!plasticdiffuse5?\.001)|doorFR_aluminiumbrushed2/i,
+    paints: [{ match: /\|icons$/, rect: [0.02, 0.02, 0.21, 0.06], clear: true }],
+  },
+  // the X5: the roundels on the bonnet, the tailgate, the wheels' caps and the steering wheel, the names on the tailgate,
+  // the dashboard and the sills, the three-coloured tags: the tailgate's letters loose pieces, the rest drawn in its pictures
+  b453ba441ff04f9290955d09c3d46b9f: {
+    door: /SK_Door_FL|SM_SideMirror_L/,
+    phone: { tiles: 2, little: /steer|wheel|door/ },
+    logos: [
+      { match: /SK_Trunk.*material_7$/, box: [0.5, 0.645, 0.885, 0.925, -2.33, -2.275] },
+      { match: /SK_Trunk.*material_7$/, box: [-0.655, -0.47, 0.888, 0.912, -2.33, -2.275] },
+    ],
+    paints: [
+      { match: /RIM_0\|material$/, rect: [0, 0.035, 1, 1], fill: [57, 57, 61] },
+      { match: /\|DISK$/, rect: [0.48, 0.17, 1, 0.4] }, { match: /\|DISK$/, rect: [0.75, 0.45, 1, 1], fill: [10, 10, 12] },
+      { match: /\|INT_MAT$/, rect: [0, 0.645, 0.355, 1] }, { match: /\|INT_MAT$/, rect: [0.34, 0.9, 0.55, 1] }, { match: /\|INT_MAT$/, rect: [0.02, 0.065, 0.215, 0.105] },
+      { match: /\|INT_MAT$/, rect: [0, 0.17, 0.15, 0.225] }, { match: /\|INT_MAT$/, rect: [0.72, 0.78, 0.8, 0.93] },
+      { match: /\|INT_A$/, rect: [0, 0.645, 0.355, 1], clear: true }, { match: /\|INT_A$/, rect: [0.33, 0.9, 0.55, 1], clear: true }, { match: /\|INT_A$/, rect: [0.02, 0.06, 0.22, 0.105], clear: true },
+      { match: /\|INT_A$/, rect: [0, 0.17, 0.15, 0.225], clear: true }, { match: /\|INT_A$/, rect: [0.72, 0.77, 0.81, 0.93], clear: true },
+    ],
+    covers: [{ on: "rear", at: [-0.006, 1.125], r: 0.068, lift: 0.008, like: /CARPAINT/ }, { on: "front", at: [0, 0.971], r: 0.053, lift: 0.008, like: /CARPAINT/ }],
+  },
+  // the Avalon: its steering wheel is in pieces of four materials; the emblems front and rear, on the wheel's boss and the wheels' caps,
+  // the names along the tail and on the front wings
+  f69f35f15ea74b29ae8be8e56751fe58: {
+    steer: { at: [0.363, 0.912, 0.485], r: 0.19, tilt: 0.34 },
+    // (the door with its window's frame and glass: everything loose inside this line but the belt on the pillar behind it)
+    door: { outline: [[1.09, 0.25], [1.09, 1.0], [0.75, 1.25], [0.3, 1.4], [-0.27, 1.4], [-0.27, 0.25]], x: 0.55, out: [[0.57, 0.7, 0.3, 1.25, -0.26, -0.08]], edge: false, jamb: false },
+    drop: /D_66_Chrome|D_50_Chrome|D_95_phong26|shuangqinweizi|zuomenzi/,
+    logos: [{ match: /D_75_Chrome/, box: [0.325, 0.4, 0.888, 0.937, 0.445, 0.48] }],
+    covers: [{ on: "wheel", r: 0.035, dome: 0.004 }],
+  },
+  // the IS F: its badges' material has its grille's mesh too (that stays); the rest of its marks are drawn in its pictures: on the
+  // radio, the screen, the steering wheel's boss and foot, the wheels' caps and the brakes. A special saloon that keeps its blue
+  "9da178e523944b37bf70e2594e430c6d": {
+    recolour: false,
+    roles: [[/FRONTBUMPER_mm_badges|mm_chassis$/, "auto"]],
+    logos: [
+      { match: /FRONTBUMPER_mm_badges/, box: [0.36, 0.49, 0.34, 0.46, 2.2, 2.34] },
+      { match: /FRONTBUMPER_mm_badges/, box: [-0.1, 0.1, 0.5, 0.64, 2.2, 2.3] },
+    ],
+    door: /LOD_A_(INT_)?DOOR_LEFT_mm|GLASS_LEFT_mm_windows|MIRROR(_GLASS)?_LEFT_mm/,
+    paints: [
+      { match: /\|Vehicle_Interior_mm_int$/, rect: [0.235, 0.36, 0.335, 0.39] }, { match: /\|Vehicle_Interior_mm_int$/, rect: [0.75, 0.52, 0.985, 0.99], fill: [0, 0, 0] },
+      { match: /\|Vehicle_Interior_mm_sw$/, rect: [0, 0.9, 0.25, 1], fill: [53, 60, 86] }, { match: /\|Vehicle_Interior_mm_sw$/, rect: [0.86, 0.8, 1, 1] },
+      { match: /\|Vehicle_Exterior_mm_wheel$/, rect: [0.462, 0.465, 0.538, 0.535], fill: [30, 30, 32] }, { match: /\|Vehicle_Exterior_mm_wheel$/, rect: [0.865, 0.86, 0.98, 0.96], fill: [30, 30, 32] },
+      { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.185, 0.035, 0.285, 0.105] }, { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.305, 0.365, 0.375, 0.455] },
+      { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.325, 0.42, 0.47, 0.525] }, { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.96, 0.49, 1, 0.71] },
+      { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.955, 0.04, 1, 0.26] }, { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.37, 0.2, 0.48, 0.27], fill: [0, 0, 0] },
+      { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.14, 0.8, 0.21, 0.86] }, { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.15, 0.955, 0.2, 0.985] },
+    ],
+  },
+  // the K5 Blazer: all of it but its paint and wheels is one material, black where it isn't white: its cabin gets the browns such a one was
+  // sold with. Its lamps are pictures on its trim's material; the bow tie in the grille stands in outline
+  "419524234c7043679abbb9bf6eb0f869": {
+    front: 1,
+    recolour: false,
+    roles: [[/\|Det_2$/, "lamp"]],
+    door: { outline: [[0.67, 0.5], [0.715, 0.7], [0.745, 0.9], [0.755, 1.15], [0.745, 1.36], [0.71, 1.455], [0.59, 1.605], [0.495, 1.715], [0.39, 1.865], [-0.25, 1.865], [-0.285, 1.75], [-0.31, 1.45], [-0.312, 1.1], [-0.322, 0.75], [-0.335, 0.5]], cut: [{ match: /\|(Details|card73)$/, x: 0.62 }], jamb: { depth: 0.2, most: 0.25, over: [1.3, 0.02] } },
+    logos: [{ match: /\|Details$/, box: [-0.13, 0.13, 0.95, 1.06, 2.21, 2.24] }],
+    // (each over the one before, and only what faces the cabin: the cards and the sides, the carpet, the headliner, the dashboard, the seats,
+    // the spare; then the steering wheel, the dials and the radio, the doors' cards)
+    repaint: [
+      [[-0.97, 0.97, 0.6, 1.9, -2.2, 0.86], [128, 100, 72]], [[-0.86, 0.86, 0.45, 0.87, -2.2, 1.05], [70, 54, 40]], [[-0.8, 0.8, 0.5, 1.1, 0.55, 1.2], [70, 54, 40]], [[-0.95, 0.95, 1.5, 1.9, -2.2, 0.75], [170, 158, 138]],
+      [[-0.85, 0.85, 0.95, 1.46, 0.5, 0.83], [76, 56, 38]],
+    ].map(([box, flat]) => ({ match: /\|Details$/, dark: 0.3, to: [0, 1.25, -0.4], box, role: "interior", flat })).concat([
+      [[0.11, 0.77, 0.86, 1.66, -0.45, 0.2], [146, 108, 70]], [[-0.77, -0.11, 0.86, 1.66, -0.45, 0.2], [146, 108, 70]], [[-0.72, 0.72, 0.86, 1.5, -1.3, -0.9], [146, 108, 70]],
+      [[-0.12, 0.12, 0.7, 1.04, -0.5, 0.6], [92, 70, 50]], [[0.6, 0.93, 0.45, 0.95, -2.2, -1.2], [44, 37, 31]], [[-0.93, -0.6, 0.45, 0.95, -2.2, -1.2], [44, 37, 31]],
+      [[-0.69, -0.38, 0.95, 1.6, -2.02, -1.24], [22, 22, 23]], [[0.2, 0.67, 1.12, 1.56, 0.2, 0.446], [36, 28, 22]], [[0.37, 0.5, 1.17, 1.35, 0.38, 0.57], [36, 28, 22]],
+    ].map(([box, flat]) => ({ match: /\|Details$/, dark: 0.3, box, role: "interior", flat })), [
+      { match: /\|Details$/, dark: 0.3, to: [0, 1.4, -0.4], box: [-0.83, 0.77, 1.245, 1.43, 0.54, 0.66], role: "interior", print: "dash73" },
+      ...[[0.7, 0.97], [-0.97, -0.7]].map(x => ({ match: /\|Details$/, dark: 0.3, to: [0, 1.2, 0.1], across: "z", box: [...x, 0.75, 1.4, -0.3, 0.62], role: "interior", print: "card73" })),
+      // (the tailgate's strip, black on one half and bright on the other)
+      { match: /\|Details$/, box: [-0.01, 0.87, 0.9, 0.922, -2.25, -2.2], role: "chrome", flat: [219, 219, 219] },
+    ]),
+    strict: false,
+  },
+  // the Continental: the winged letter on the steering wheel, the gear knob, the dials, the clock (and its maker's name) and the wheels'
+  // caps, the name on the brakes: all drawn in its pictures. Its door's parts are named so
+  "6abdf1c602ad4f9d8dc64dc84d2cc702": {
+    recolour: false,
+    roles: [[/mm_chassis1$/, "auto"]],
+    door: /LOD_A_(INT_)?DOOR_LEFT_mm|GLASS_LEFT_mm_windows|MIRROR(_GLASS)?_LEFT_mm/,
+    paints: [
+      { match: /mm_wheel_\d+$/, rect: [0.455, 0.455, 0.545, 0.545] }, { match: /mm_wheel_\d+$/, rect: [0, 0.83, 0.17, 1], fill: [10, 10, 10] }, { match: /mm_wheel_\d+$/, rect: [0.77, 0.92, 0.86, 1], fill: [10, 10, 10] },
+      { match: /mm_ext1$/, rect: [0, 0.565, 0.078, 0.735], fill: [20, 20, 20] }, { match: /mm_ext1$/, rect: [0.435, 0.255, 0.48, 0.335] },
+      { match: /mm_misc1$/, rect: [0.745, 0.4, 0.885, 0.445] }, { match: /mm_misc1$/, rect: [0.35, 0.66, 0.44, 0.71] }, { match: /mm_misc1$/, rect: [0.38, 0.71, 0.42, 0.98] }, { match: /mm_misc1$/, rect: [0.16, 0.725, 0.25, 0.76] }, { match: /mm_misc1$/, rect: [0.545, 0.725, 0.64, 0.76] },
+      { match: /mm_int1$/, rect: [0.51, 0.565, 0.572, 0.625], fill: [14, 14, 14] }, { match: /mm_int1$/, rect: [0.387, 0.448, 0.45, 0.472], fill: [14, 14, 14] }, { match: /mm_int1$/, rect: [0.372, 0.512, 0.46, 0.543], fill: [14, 14, 14] },
+      { match: /mm_int1$/, rect: [0.375, 0.925, 0.43, 0.975] }, { match: /mm_int1$/, rect: [0.78, 0.925, 0.835, 0.975] },
+      { match: /mm_sw1$/, rect: [0.365, 0.445, 0.635, 0.55], smooth: true },
+      { match: /mm_cab1$/, rect: [0.54, 0.61, 0.6, 0.67] }, { match: /mm_cab1$/, rect: [0.36, 0.7, 0.43, 0.745] }, { match: /mm_cab1$/, rect: [0.03, 0.535, 0.13, 0.565] },
+    ],
   },
 };
 

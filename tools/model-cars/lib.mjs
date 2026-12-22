@@ -56,6 +56,21 @@ export async function readModel(file, scale = 1) {
   return readDoc(doc, scale);
 }
 
+/**
+ * How a material lays its pictures (KHR_texture_transform: upside down, on some models), where it's the
+ * same for all of them: [scale u, v, offset u, v], to go into the corners' own places in the picture, so
+ * a colour looked up there is the one that's drawn; the extension's taken off.
+ */
+function pictureTurn(m) {
+  const all = [[m.getBaseColorTexture(), m.getBaseColorTextureInfo()], [m.getNormalTexture(), m.getNormalTextureInfo()], [m.getMetallicRoughnessTexture(), m.getMetallicRoughnessTextureInfo()], [m.getEmissiveTexture(), m.getEmissiveTextureInfo()], [m.getOcclusionTexture(), m.getOcclusionTextureInfo()]].filter(x => x[0]).map(x => x[1]);
+  const of = i => { const x = i.getExtension("KHR_texture_transform"); return x ? [...x.getScale(), ...x.getOffset(), x.getRotation(), x.getTexCoord() ?? 0] : [1, 1, 0, 0, 0, 0]; };
+  if (!all.length || all.some(i => i.getTexCoord())) return null;
+  const a = of(all[0]);
+  if (a[4] || a[5] || all.some(i => of(i).some((x, k) => Math.abs(x - a[k]) > 1e-6))) return null;
+  for (const i of all) i.setExtension("KHR_texture_transform", null);
+  return a.slice(0, 4);
+}
+
 /** The same, from a document already read (the primitives keep their material: `material`; the list its document: `doc`). */
 export async function readDoc(doc, scale = 1) {
   firstCornersOnly(doc);
@@ -74,6 +89,7 @@ export async function readDoc(doc, scale = 1) {
     mats.set(m, out);
     return out;
   };
+  const turns = new Map(root.listMaterials().map(m => [m, pictureTurn(m)]));
   const prims = [];
   const v = [0, 0, 0], nn = [0, 0, 0], uv = [0, 0];
   for (const node of root.listNodes()) {
@@ -87,7 +103,7 @@ export async function readDoc(doc, scale = 1) {
     for (const p of mesh.listPrimitives()) {
       if (p.getMode() !== 4) continue;
       const pos = p.getAttribute("POSITION"), nor = p.getAttribute("NORMAL"), tc = p.getAttribute("TEXCOORD_0"), idx = p.getIndices();
-      const n = pos.getCount();
+      const n = pos.getCount(), turn = turns.get(p.getMaterial()) ?? [1, 1, 0, 0];
       const P = new Float32Array(n * 3), N = new Float32Array(n * 3), UV = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
         pos.getElement(i, v);
@@ -96,7 +112,7 @@ export async function readDoc(doc, scale = 1) {
         const x = Nm[0] * nn[0] + Nm[3] * nn[1] + Nm[6] * nn[2], y = Nm[1] * nn[0] + Nm[4] * nn[1] + Nm[7] * nn[2], z = Nm[2] * nn[0] + Nm[5] * nn[1] + Nm[8] * nn[2];
         const l = Math.hypot(x, y, z) || 1;
         N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l;
-        if (tc) { tc.getElement(i, uv); UV[i * 2] = uv[0]; UV[i * 2 + 1] = uv[1]; }
+        if (tc) { tc.getElement(i, uv); UV[i * 2] = uv[0] * turn[0] + turn[2]; UV[i * 2 + 1] = uv[1] * turn[1] + turn[3]; }
       }
       const I = idx ? Uint32Array.from(idx.getArray()) : Uint32Array.from({ length: n }, (_, i) => i);
       if (det < 0) for (let i = 0; i < I.length; i += 3) { const s = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = s; }

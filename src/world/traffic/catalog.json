@@ -2,6 +2,153 @@
   "about": "The game's vehicles (catalog.ts), by tools/build-model-cars.mjs; the rest of each: tools/model-cars/models.json.",
   "models": [
     {
+      "id": "blazer-k5",
+      "file": "blazer-k5.glb",
+      "phone": "blazer-k5.phone.glb",
+      "lods": "blazer-k5.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.08,
+      "recolour": false,
+      "label": "classic 4x4",
+      "specs": {
+        "kw": 123,
+        "nm": 353,
+        "kg": 2070,
+        "wheelbase": 2.705,
+        "gears": [2.52, 1.52, 1],
+        "reverse": 1.93,
+        "final": 3.07,
+        "to100": 13.5,
+        "top": 150,
+        "drive": "4wd",
+        "engine": "v8",
+        "redline": 4600,
+        "springs": "pickup",
+        "handling": {"front":0.55,"cg":0.8,"circle":11.5,"turns":3.4,"slack":1,"tyre":"at","tyreR":0.375,"pad":0.63,"stop":54,"under":4.8,"spare":0.07,"cd":0.6,"area":3,"split":0.5,"centre":"open","springs":{"front":[1.5,0.09,0.08,95],"rear":[1.62,0.1,0.1,100],"roll":7.2,"damp":0.8,"anti":0.8},"solidFront":true,"shift":0.6,"stall":2.1,"lag":0.1,"slip":3,"esc":30,"nm":0.85}
+      },
+      "size": {
+        "length": 4.69,
+        "width": 2.384,
+        "height": 1.952
+      },
+      "wheelbase": 2.712,
+      "wheel": {
+        "radius": 0.411,
+        "width": 0.277
+      },
+      "wheels": [
+        [0.882, 1.479],
+        [-0.882, 1.479],
+        [0.882, -1.233],
+        [-0.882, -1.233]
+      ],
+      "steer": {
+        "at": [0.43, 1.327, 0.317],
+        "own": true
+      },
+      "door": true,
+      "v": "c87cec 4af4e0 9ae896"
+    },
+    {
+      "id": "bronco",
+      "file": "bronco.glb",
+      "phone": "bronco.phone.glb",
+      "lods": "bronco.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.4,
+      "recolour": true,
+      "label": "two-door off-roader",
+      "specs": {
+        "kw": 246,
+        "nm": 563,
+        "kg": 2200,
+        "wheelbase": 2.55,
+        "gears": [4.714, 2.997, 2.149, 1.769, 1.521, 1.275, 1, 0.853, 0.689, 0.636],
+        "reverse": 4.885,
+        "final": 4.7,
+        "to100": 6.9,
+        "top": 161,
+        "drive": "4wd",
+        "engine": "turbo",
+        "redline": 6250,
+        "springs": "suv",
+        "handling": {"front":0.54,"cg":0.79,"circle":10.9,"turns":3.1,"slack":0.2,"tyre":"at","tyreR":0.445,"pad":0.7,"stop":47.1,"under":4.2,"spare":0.07,"cd":0.53,"area":3,"split":0.35,"centre":"lsd","rearDiff":"lsd","springs":{"front":[1.16,0.13,0.11,66],"rear":[1.3,0.14,0.13,104],"roll":6.1,"damp":0.95,"anti":0.7},"shift":0.2,"stall":1.8,"lag":0.3,"launch":0.6,"slip":1.3,"esc":9,"nm":0.88}
+      },
+      "size": {
+        "length": 4.412,
+        "width": 2.218,
+        "height": 1.91
+      },
+      "wheelbase": 2.574,
+      "wheel": {
+        "radius": 0.416,
+        "width": 0.299
+      },
+      "wheels": [
+        [0.878, 1.422],
+        [-0.878, 1.422],
+        [0.866, -1.152],
+        [-0.866, -1.152]
+      ],
+      "steer": {
+        "at": [0.385, 1.314, 0.287],
+        "own": true
+      },
+      "door": true,
+      "v": "5b9d5a 31063f c87801"
+    },
+    {
+      "id": "captiva",
+      "file": "captiva.glb",
+      "phone": "captiva.phone.glb",
+      "lods": "captiva.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 1.2,
+      "recolour": true,
+      "label": "seven-seat crossover",
+      "specs": {
+        "kw": 110,
+        "nm": 255,
+        "kg": 1590,
+        "wheelbase": 2.75,
+        "gears": [2.65, 1.85, 1.38, 1.07, 0.85, 0.69, 0.57, 0.48],
+        "reverse": 2.6,
+        "final": 5.4,
+        "to100": 10.5,
+        "top": 180,
+        "drive": "fwd",
+        "engine": "turbo",
+        "redline": 6000,
+        "springs": "saloon",
+        "handling": {"front":0.58,"cg":0.67,"circle":11.4,"turns":2.9,"tyre":"highway","tyreR":0.347,"pad":0.78,"stop":42.5,"under":3.3,"spare":0.13,"cd":0.36,"area":2.6,"split":1,"centre":"open","springs":{"front":[1.24,0.085,0.08,40],"rear":[1.4,0.09,0.09,38],"roll":5.1,"damp":0.95,"anti":1},"shift":0.12,"stall":1.5,"lag":0.28,"slip":0.8,"esc":6,"nm":0.85}
+      },
+      "size": {
+        "length": 4.655,
+        "width": 2.137,
+        "height": 1.751
+      },
+      "wheelbase": 2.748,
+      "wheel": {
+        "radius": 0.354,
+        "width": 0.222
+      },
+      "wheels": [
+        [0.764, 1.356],
+        [-0.764, 1.356],
+        [0.764, -1.392],
+        [-0.764, -1.392]
+      ],
+      "steer": {
+        "at": [0.354, 1.116, 0.554],
+        "own": true
+      },
+      "door": true,
+      "v": "40f17a d6d702 f7b103"
+    },
+    {
       "id": "lc250",
       "file": "lc250.glb",
       "phone": "lc250.phone.glb",
@@ -198,6 +345,55 @@
       "v": "bc1a93 59b47f c62052"
     },
     {
+      "id": "q5",
+      "file": "q5.glb",
+      "phone": "q5.phone.glb",
+      "lods": "q5.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.7,
+      "recolour": true,
+      "label": "premium compact SUV",
+      "specs": {
+        "kw": 195,
+        "nm": 370,
+        "kg": 1835,
+        "wheelbase": 2.819,
+        "gears": [3.188, 2.19, 1.517, 1.057, 0.738, 0.557, 0.433],
+        "reverse": 2.75,
+        "final": 5.302,
+        "to100": 6.1,
+        "top": 237,
+        "drive": "awd",
+        "engine": "turbo",
+        "redline": 6800,
+        "springs": "saloon",
+        "handling": {"front":0.55,"cg":0.66,"circle":11.8,"turns":2.7,"tyre":"highway","tyreR":0.371,"pad":0.85,"stop":41.5,"under":3,"spare":0.1,"cd":0.3,"area":2.65,"split":0.6,"centre":"lsd","springs":{"front":[1.32,0.085,0.08,46],"rear":[1.48,0.09,0.085,46],"roll":4.2,"damp":1,"anti":1},"shift":0.1,"stall":1.2,"lag":0.2,"slip":0.8,"esc":6,"nm":0.9}
+      },
+      "size": {
+        "length": 4.682,
+        "width": 2.185,
+        "height": 1.676
+      },
+      "wheelbase": 2.826,
+      "wheel": {
+        "radius": 0.381,
+        "width": 0.249
+      },
+      "wheels": [
+        [0.799, 1.44],
+        [-0.799, 1.44],
+        [0.809, -1.386],
+        [-0.809, -1.386]
+      ],
+      "steer": {
+        "at": [0.392, 1.066, 0.335],
+        "own": true
+      },
+      "door": true,
+      "v": "1a8a44 f8bd94 e6249b"
+    },
+    {
       "id": "rav4",
       "file": "rav4.glb",
       "phone": "rav4.phone.glb",
@@ -294,6 +490,55 @@
       },
       "door": true,
       "v": "778b6f fba967 25c380"
+    },
+    {
+      "id": "x5",
+      "file": "x5.glb",
+      "phone": "x5.phone.glb",
+      "lods": "x5.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.8,
+      "recolour": true,
+      "label": "luxury mid-size SUV",
+      "specs": {
+        "kw": 280,
+        "nm": 540,
+        "kg": 2240,
+        "wheelbase": 2.975,
+        "gears": [5.5, 3.52, 2.2, 1.72, 1.317, 1, 0.823, 0.64],
+        "reverse": 3.993,
+        "final": 3.385,
+        "to100": 5.4,
+        "top": 250,
+        "drive": "awd",
+        "engine": "turbo",
+        "redline": 7000,
+        "springs": "suv_irs",
+        "handling": {"front":0.5,"cg":0.7,"circle":12.6,"turns":2.3,"tyre":"sport","tyreR":0.378,"pad":0.87,"stop":39.2,"under":2.7,"spare":0.07,"cd":0.33,"area":2.9,"split":0.38,"centre":"lsd","springs":{"front":[1.2,0.09,0.085,56],"rear":[1.34,0.1,0.09,58],"roll":4.1,"damp":1,"anti":1},"shift":0.12,"stall":1.9,"lag":0.1,"slip":1,"esc":7,"nm":0.92}
+      },
+      "size": {
+        "length": 4.935,
+        "width": 2.246,
+        "height": 1.751
+      },
+      "wheelbase": 2.981,
+      "wheel": {
+        "radius": 0.378,
+        "width": 0.276
+      },
+      "wheels": [
+        [0.837, 1.586],
+        [-0.837, 1.586],
+        [0.83, -1.394],
+        [-0.831, -1.395]
+      ],
+      "steer": {
+        "at": [0.395, 1.108, 0.419],
+        "own": true
+      },
+      "door": true,
+      "v": "432b71 312c56 8baf42"
     },
     {
       "id": "cayenne",
@@ -1136,6 +1381,55 @@
       "v": "3acf69 d997a6 647955"
     },
     {
+      "id": "avalon",
+      "file": "avalon.glb",
+      "phone": "avalon.phone.glb",
+      "lods": "avalon.lods.glb",
+      "format": "model",
+      "category": "sedan",
+      "weight": 0.8,
+      "recolour": true,
+      "label": "hybrid full-size saloon",
+      "specs": {
+        "kw": 160,
+        "nm": 320,
+        "kg": 1690,
+        "wheelbase": 2.87,
+        "gears": [2.8, 1.8, 1.25, 0.95, 0.72],
+        "reverse": 2.8,
+        "final": 3.389,
+        "to100": 8.1,
+        "top": 180,
+        "drive": "fwd",
+        "engine": "hybrid",
+        "redline": 6000,
+        "springs": "saloon",
+        "handling": {"front":0.6,"cg":0.55,"circle":11.6,"turns":2.7,"tyre":"comfort","tyreR":0.334,"pad":0.84,"stop":42.5,"under":3,"spare":0.13,"cd":0.27,"area":2.3,"split":1,"centre":"open","springs":{"front":[1.22,0.08,0.075,40],"rear":[1.36,0.085,0.08,38],"roll":4,"damp":0.95,"anti":1},"shift":0.12,"stall":1.3,"lag":0.1,"slip":0.8,"esc":6,"nm":0.84}
+      },
+      "size": {
+        "length": 4.974,
+        "width": 2.143,
+        "height": 1.446
+      },
+      "wheelbase": 2.878,
+      "wheel": {
+        "radius": 0.343,
+        "width": 0.223
+      },
+      "wheels": [
+        [0.815, 1.515],
+        [-0.815, 1.515],
+        [0.815, -1.363],
+        [-0.815, -1.363]
+      ],
+      "steer": {
+        "at": [0.363, 0.912, 0.485],
+        "own": true
+      },
+      "door": true,
+      "v": "b3d10e ebebc4 e06ad9"
+    },
+    {
       "id": "bmw-330i",
       "file": "bmw-330i.glb",
       "phone": "bmw-330i.phone.glb",
@@ -1428,6 +1722,55 @@
       },
       "door": true,
       "v": "686497 a33136 1c0018"
+    },
+    {
+      "id": "is-f",
+      "file": "is-f.glb",
+      "phone": "is-f.phone.glb",
+      "lods": "is-f.lods.glb",
+      "format": "model",
+      "category": "sedan",
+      "weight": 0.15,
+      "recolour": false,
+      "label": "V8 sports saloon",
+      "specs": {
+        "kw": 311,
+        "nm": 505,
+        "kg": 1714,
+        "wheelbase": 2.73,
+        "gears": [4.596, 2.724, 1.863, 1.464, 1.231, 1, 0.824, 0.685],
+        "reverse": 2.176,
+        "final": 2.937,
+        "to100": 4.8,
+        "top": 270,
+        "drive": "rwd",
+        "engine": "v8",
+        "redline": 6800,
+        "springs": "sports",
+        "handling": {"front":0.54,"cg":0.52,"circle":10.2,"turns":2.9,"tyre":"summer","tyreR":0.331,"pad":0.91,"stop":36.6,"under":2.2,"spare":0.04,"cd":0.3,"area":2.2,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.7,0.065,0.06,45],"rear":[1.85,0.07,0.065,46],"roll":2.6,"damp":1.1,"anti":1},"shift":0.1,"stall":1.8,"lag":0.03,"slip":1.6,"esc":13,"nm":0.93}
+      },
+      "size": {
+        "length": 4.66,
+        "width": 2.005,
+        "height": 1.426
+      },
+      "wheelbase": 2.734,
+      "wheel": {
+        "radius": 0.324,
+        "width": 0.232
+      },
+      "wheels": [
+        [0.786, 1.44],
+        [-0.787, 1.44],
+        [0.786, -1.294],
+        [-0.787, -1.294]
+      ],
+      "steer": {
+        "at": [0.366, 0.837, 0.334],
+        "own": true
+      },
+      "door": true,
+      "v": "108a35 3aa033 424aab"
     },
     {
       "id": "ls500h",
@@ -1820,6 +2163,55 @@
       },
       "door": true,
       "v": "16f844 7afad7 f4e49b"
+    },
+    {
+      "id": "continental",
+      "file": "continental.glb",
+      "phone": "continental.phone.glb",
+      "lods": "continental.lods.glb",
+      "format": "model",
+      "category": "coupe",
+      "weight": 0.08,
+      "recolour": false,
+      "label": "grand touring coupe",
+      "specs": {
+        "kw": 463,
+        "nm": 800,
+        "kg": 2240,
+        "wheelbase": 2.745,
+        "gears": [4.171, 2.34, 1.521, 1.143, 0.867, 0.691],
+        "reverse": 3.403,
+        "final": 3.52,
+        "to100": 3.9,
+        "top": 329,
+        "drive": "awd",
+        "engine": "turbo",
+        "redline": 6400,
+        "springs": "air_saloon",
+        "handling": {"front":0.57,"cg":0.5,"circle":11.3,"turns":2.6,"tyre":"summer","tyreR":0.35,"pad":0.92,"stop":35.6,"under":2.4,"spare":0.07,"cd":0.32,"area":2.2,"split":0.4,"centre":"lsd","springs":{"front":[1.3,0.075,0.07,55],"rear":[1.45,0.08,0.075,55],"roll":3.2,"damp":1.05,"anti":0.9},"shift":0.2,"stall":1.6,"lag":0.3,"slip":1,"esc":8,"nm":0.83}
+      },
+      "size": {
+        "length": 4.804,
+        "width": 2.164,
+        "height": 1.411
+      },
+      "wheelbase": 2.74,
+      "wheel": {
+        "radius": 0.355,
+        "width": 0.264
+      },
+      "wheels": [
+        [0.799, 1.437],
+        [-0.799, 1.437],
+        [0.798, -1.303],
+        [-0.799, -1.303]
+      ],
+      "steer": {
+        "at": [0.386, 0.909, 0.367],
+        "own": true
+      },
+      "door": true,
+      "v": "f0b1b0 597944 f2ce41"
     },
     {
       "id": "m4",

@@ -57,6 +57,14 @@ plain set in `specs.ts`.
 | C 63 Edition 507 | A big unblown V8 in a small coupe: howls to seven thousand, short and darty, its tail quick to move on the throttle | 1765 (54) | 0.5 | summer | rear | open/open/lsd | 2.3 |
 | C 63 S Coupe | Twin turbos and wide hips: a wall of shove from low down, huge grip, a differential that thinks; quicker than it feels, calmer than the old one | 1830 (55) | 0.49 | summer | rear | open/open/lsd | 2.2 |
 | Mustang Boss 302 | A high-revving V8, a manual box and a live back axle: raw and loud, grips hard on a smooth road, hops and steps aside on a rough one | 1647 (55) | 0.51 | summer | rear | open/open/lsd | 2.6 |
+| Q5 45 TFSI | Tidy and sure-footed: snap gear changes, all four pulling it out of a bend, its heavy nose running wide first | 1835 (55) | 0.66 | highway | 60 % | open/lsd/open | 2.7 |
+| Captiva | A light seven-seater on a small turbo and a belt: drones up to speed, soft, leans, pushes its nose wide | 1590 (58) | 0.67 | highway | front | open/open/open | 2.9 |
+| X5 xDrive40i | A big six's smooth shove and rear-led four-wheel drive: flat, quick to turn for its weight, stops short | 2240 (50) | 0.7 | sport | 38 % | open/lsd/open | 2.3 |
+| Avalon Hybrid | Long, quiet and unhurried: the motor fills in from rest, the nose leads, nothing sudden ever happens | 1690 (60) | 0.55 | comfort | front | open/open/open | 2.7 |
+| Bronco 2-door | Short, tall and on big knobbly tyres: darts and pitches, its turbo six shoves, long to stop on tarmac | 2200 (54) | 0.79 | all-terrain | 35 % | open/lsd/lsd | 3.1 |
+| IS F | A small saloon with a big V8: howls past 6,000, snaps through eight gears, its tail ready to step out | 1714 (54) | 0.52 | summer | rear | open/open/lsd | 2.9 |
+| Continental Supersports | Two and a quarter tonnes flung by twelve cylinders through all four wheels: vast, planted, relentless | 2240 (57) | 0.5 | summer | 40 % | open/lsd/open | 2.6 |
+| K5 Blazer | A seventies truck on leaf springs and two solid axles: slow, vague, bouncing, leaning, and long to stop | 2070 (55) | 0.8 | all-terrain | 50 % | open/open/open | 3.4 |
 
 ## On the test track
 
@@ -112,6 +120,14 @@ A car added after that change has no "before": its cells hold the one figure, as
 | C 63 Edition 507 | **4.1** (4) | 4.3 | **12.3 @ 192** (12.3 @ 190*) | **280** (280) | **37.1** (37*) | **0.92/0.92** (0.93*) | **11.8** (11.8) |
 | C 63 S Coupe | **3.9** (3.8) | 4.1 | **12.1 @ 193** (12 @ 195) | **290** (290) | **35.5** (35.5*) | **0.97/0.97** (0.98*) | **11.4** (11.3) |
 | Mustang Boss 302 | **4.2** (4.4) | 4.6 | **12.6 @ 184** (12.85 @ 182) | **249** (249) | **35.8** (35.3) | **0.93/0.93** (0.94) | **11.3** (11.2*) |
+| Q5 45 TFSI | **5.6** (5.6) | 5.9 | **14.3 @ 153** (14.2 @ 157) | **234** (237) | **41.7** (41.5*) | **0.83/0.83** (0.85*) | **11.9** (11.8) |
+| Captiva | **9.7** (9.9*) | 10.3 | **17.4 @ 127** (17.4 @ 131*) | **178** (180) | **42.9** (42.5*) | **0.76/0.76** (0.78*) | **11.5** (11.4) |
+| X5 xDrive40i | **4.6** (4.5) | 4.9 | **13.4 @ 164** (13.15 @ 167) | **250** (250) | **39.3** (39.2*) | **0.85/0.85** (0.87*) | **12.7** (12.6) |
+| Avalon Hybrid | **7.8** (7.8) | 8.3 | **16.1 @ 142** (16 @ 146) | **180** (180) | **43.0** (42.5*) | **0.84/0.84** (0.84*) | **11.7** (11.6) |
+| Bronco 2-door | **6.3** (6.3) | 6.6 | **14.9 @ 149** (15 @ 146) | **161** (161) | **47.7** (47.1*) | **0.68/0.68** (0.7*) | **11.0** (10.9) |
+| IS F | **4.2** (4.4) | 4.4 | **12.6 @ 183** (12.8 @ 182) | **270** (270) | **36.9** (36.6) | **0.90/0.90** (0.91) | **10.3** (10.2) |
+| Continental Supersports | **3.6** (3.8) | 3.8 | **12.1 @ 186** (12.2 @ 185) | **314** (329) | **36.0** (35.6) | **0.92/0.92** (0.92*) | **11.4** (11.3) |
+| K5 Blazer | **13.1** (13*) | 14.1 | **19.2 @ 115** (19.2 @ 115*) | **148** (150*) | **55.1** (54*) | **0.62/0.62** (0.63*) | **11.6** (11.5) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -158,6 +174,14 @@ A car added after that change has no "before": its cells hold the one figure, as
 | C 63 Edition 507 | 1.8 | 2.6 | 1.4 | 0.8 | 2.5 / 96 % | 5 | 0.6 | 17.1 / 57 |
 | C 63 S Coupe | 1.7 | 2.3 | 1.4 | 0.8 | 2.4 / 96 % | 6 | 0.5 | 15.1 / 63 |
 | Mustang Boss 302 | 2.0 | 2.7 | 1.7 | 1.0 | 2.3 / 93 % | 5 | 0.5 | 15.1 / 59 |
+| Q5 45 TFSI | 2.9 | 4.2 | 2.5 | 1.6 | 2.0 / 87 % | 5 | 0.0 | 5.5 / 97 |
+| Captiva | 3.3 | 5.2 | 3.0 | 1.2 | 1.4 / 88 % | 5 | 0.1 | 15.3 / 66 |
+| X5 xDrive40i | 2.6 | 4.2 | 3.0 | 2.0 | 1.7 / 80 % | 5 | 0.2 | 5.3 / 100 |
+| Avalon Hybrid | 2.9 | 4.1 | 2.4 | 1.1 | 1.5 / 91 % | 6 | 0.0 | 22.1 / 52 |
+| Bronco 2-door | 4.3 | 6.5 | 4.9 | 2.8 | 1.0 / 76 % | 4 | 0.1 | 3.8 / 107 |
+| IS F | 2.1 | 2.6 | 1.4 | 0.8 | 3.4 / 96 % | 6 | 0.2 | 16.0 / 60 |
+| Continental Supersports | 2.3 | 3.2 | 2.6 | 1.9 | 2.1 / 92 % | 6 | 0.1 | 5.0 / 106 |
+| K5 Blazer | 5.2 | 4.8 | 2.1 | 1.1 | 1.2 / 81 % | 3 | 0.0 | 6.7 / 77 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -255,6 +279,14 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **C 63 Edition 507:** Mercedes-AMG's figures (507 PS, 610 Nm, 0–100 km/h 4.2 s, 280 km/h limited, the seven-speed's ratios); Car magazine's kerb weight (1,730 kg). Its quarter mile, stopping distance and skidpad are worked out from tests of the ordinary C 63 coupe.
 - **C 63 S Coupe:** Mercedes-AMG's figures (510 PS, 700 Nm, 0–100 km/h 3.9 s, 290 km/h, the nine-speed's ratios, electronic locking differential); Car and Driver's test of the 2017 coupe (3.8 s, 12.0 s @ 121 mph). Its stopping distance and skidpad are worked out from that test's car on the same tyres.
 - **Mustang Boss 302:** Ford's figures (444 hp, 380 lb-ft, 7,500 rpm, the six-speed's ratios, a 3.73 Torsen axle); Car and Driver's test (4.3 s, 12.8 s @ 113 mph), Edmunds' (4.5 s, 12.9 s @ 112.8 mph, 108 ft from 60 mph, 0.94 g, 3,630 lb). Its turning circle is worked out from the GT's.
+- **Q5 45 TFSI:** Car and Driver's 2021 test (0–60 5.5 s, 14.2 s at 97 mph, 4,185 lb), AudiWorld (5.97 s, 14.3 s at 99 mph); power, torque, wheelbase and turning circle auto motor und sport's data sheet; gear ratios from the S tronic's published specifications; braking and skidpad estimated from its class.
+- **Captiva:** DriveArabia's GCC figures for the 1.5 turbo with the CVT (149 hp, 255 Nm, front-driven, 180 km/h) and the maker's Middle East page for its sizes; nobody has timed one carefully, so its sprint, quarter mile, stop and cornering are worked out from its power and weight
+- **X5 xDrive40i:** Car and Driver's 2025 xDrive40i test as 0-60specs lists it (4.4 s, 13.1 s @ 104 mph) and MotorTrend's (4.6 s, 13.2 s @ 104.2 mph, 5,000 lb); BMW's own figures (280 kW, 540 Nm, 0–100 km/h in 5.4 s, 250 km/h, the ZF eight-speed's ratios); its stop and skidpad estimated from its class and tyres
+- **Avalon Hybrid:** Car and Driver's 2019 Avalon Hybrid XSE test (7.8 s, 16.0 s @ 91 mph, 3,640 lb); Toyota's figures for the 2.5 hybrid (160 kW together, the e-CVT, limited to 180 km/h); its stop and skidpad estimated from its class and tyres
+- **Bronco 2-door:** Car and Driver's 2021 Bronco First Edition two-door test (2.7 V6, ten-speed: 6.3 s, 15.0 s @ 91 mph, 4,928 lb on 35-inch tyres), Edmunds' (6.7 s) and MotorTrend's (7.7 s for a heavier four-door); Ford's figures (330 hp, 415 lb-ft, the 10R60's ratios, 4.7 axles, limited to 100 mph); its stop and skidpad estimated for a short truck on 35-inch mud tyres
+- **IS F:** Edmunds' test (4.7 s, 12.9 s @ 110.3 mph, 60–0 mph in 112 ft, 0.90 g, 3,780 lb), Motor Trend's (4.3 s, 12.7 s @ 113.4 mph, 108 ft, 0.95 g), Road & Track's (4.4 s, 12.8 s @ 113.3 mph) and Car and Driver's as 0-60specs lists it (4.2 s, 12.7 s @ 114 mph); Lexus's figures for the 5.0 V8 (311 kW, 505 Nm, eight speeds, limited to 270 km/h)
+- **Continental Supersports:** MotorWeek's Continental Supersports test (3.9 s, 12.3 s @ 115 mph, 60–0 mph in 109 ft, 4,939 lb); Bentley's figures (463 kW, 800 Nm, 0–60 mph in 3.7 s, 329 km/h, the six-speed's ratios, 40:60 drive); its skidpad estimated from its class and tyres
+- **K5 Blazer:** Chevrolet's figures for the 1978 K5 with the 5.7 V8 (about 165 hp, the three-speed automatic, a 3.07 axle, part-time four-wheel drive); no careful test of one with this engine was found (Popular Science timed a weaker 1973 one at 22.5 s), so its sprint, quarter mile, top speed, stop, cornering and turning circle are worked out from its power, weight and tyres
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

@@ -27,6 +27,7 @@ describe("the catalog", () => {
     expect(new Set(MODELS.map(m => KNOWN.get(m.id)!.uid)).size).toBe(MODELS.length);
     for (const id of ["lc300", "qx80", "lx700h", "cybertruck", "gladiator", "ram-trx", "g63", "maybach", "express-van", "lc250", "raptor-r", "rav4", "escalade", "silverado", "raptor", "charger-hellcat", "f150"])
       expect(MODELS.some(m => m.id === id), id).toBe(true);
+    for (const id of ["q5", "captiva", "x5", "avalon", "bronco", "is-f", "continental", "blazer-k5"]) expect(MODELS.some(m => m.id === id), id).toBe(true);
   });
 
   for (const m of MODELS) {
@@ -191,6 +192,8 @@ describe("the build tool's classifier", () => {
     for (const m of MODELS) {
       const shape = KNOWN.get(m.id)!.classified?.shape;
       if (!shape) continue;
+      // (a full-size coupe stands as tall as a saloon: by its shape alone it is one)
+      if (m.category === "coupe" && shape.height >= 1.33) { expect(classify({ name: "car" }, shape).category, m.id).toBe("sedan"); continue; }
       const want = m.category === "luxury_suv" ? "suv" : m.category;
       // (a full-size coupe stands as tall as a saloon: by its shape alone it is one)
       if (m.category === "coupe" && shape.height >= 1.33) { expect(classify({ name: "car" }, shape).category, m.id).toBe("sedan"); continue; }
