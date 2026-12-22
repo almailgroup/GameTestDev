@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { decodeBuildings, type RealBuilding } from "../src/world/real/blocks";
+import { decodeBuildings, FLAG, type RealBuilding } from "../src/world/real/blocks";
 import { toWorld } from "../src/world/real/geo";
 
 /**
@@ -11,9 +11,6 @@ import { toWorld } from "../src/world/real/geo";
  * (assets-src/maps/real/osm-blocks.json.gz), the table of which suburbs have investment land and which
  * blocks its sources name (housing.json), and the civil register's own counts of houses and of blocks of
  * flats.
- *
- * So far for the areas rebuilt with it: Jabriya, Salmiya, Hawalli, Farwaniya and the city. The checks over
- * the whole country come with the rest of the tiles.
  */
 const DIR = "public/assets/real/buildings/";
 const SRC = "assets-src/maps/real/";
@@ -102,6 +99,7 @@ const holds = (d: District, x: number, z: number): boolean =>
 const homes: Home[] = [];
 const all: Home[] = [];
 const bySuburb = new Map<string, Home[]>();
+let tall = 0, villas = 0, worstVilla = 0;
 
 beforeAll(() => {
   const { suburbs, blocks } = districts();
@@ -111,6 +109,8 @@ beforeAll(() => {
   for (const [i, j] of index.tiles) {
     const s = cell(suburbs, i, j), k = cell(blocks, i, j);
     for (const b of decodeBuildings(readFileSync(`${DIR}${i}_${j}.bin`)).buildings) {
+      if (b.kind === "villa") { villas++; worstVilla = Math.max(worstVilla, b.levels); }
+      if (b.kind === "tower") tall++;
       if (!s.length || b.ring.length < 3) continue;
       const [x, z] = middle(b.ring);
       const h: Home = {
@@ -154,10 +154,43 @@ describe("real Kuwait's villas and flats", () => {
     expect(lv[Math.floor(lv.length * 0.95)]).toBeLessThanOrEqual(10);
   });
 
+  it("builds flats in every block its sources name, and villas in the ones they name as those", () => {
+    for (const s of table.suburbs) {
+      if (s.flats_blocks) {
+        expect(share(homesIn(s.name, s.flats_blocks)), `${s.name} ${s.flats_blocks}`).toBeGreaterThan(0.8);
+        expect(share(homes.filter(h => h.suburb === s.name && h.block && !s.flats_blocks!.includes(h.block))), `${s.name}, the rest`).toBeLessThan(0.01);
+      }
+      if (s.villa_blocks) expect(share(homesIn(s.name, s.villa_blocks)), `${s.name} ${s.villa_blocks}`).toBeLessThan(0.02);
+    }
+  });
+
+  it("puts no flats in a suburb of villas without a word of evidence for each", () => {
+    // no investment land there: nothing generated, and a mapped one only where its own tags say so
+    // (tagged flats, a few in a block; five storeys or more)
+    const known = new Set(table.suburbs.filter(s => s.flats || s.use).map(s => s.name));
+    const generated = homes.filter(h => h.suburb && !known.has(h.suburb) && h.b.kind === "apartment" && !(h.b.flags & FLAG.REAL));
+    expect(generated.map(h => `${h.suburb} ${h.block} ${h.x.toFixed(0)},${h.z.toFixed(0)}`).slice(0, 5)).toEqual([]);
+    let worst = "";
+    for (const [name, l] of bySuburb) {
+      if (!name || known.has(name)) continue;
+      const h = l.filter(e => e.b.kind === "villa" || e.b.kind === "apartment");
+      if (h.length > 300 && share(h) > 0.01) worst += `${name}: ${flats(h)} of ${h.length}; `;
+    }
+    expect(worst).toBe("");
+    // the suburbs the old map had as flats, which are villas
+    for (const name of ["Riqqa", "Hadiya", "Sabahiya", "Firdous", "Rihab", "Rabiya", "Eqaila"]) {
+      expect(homesIn(name).length, name).toBeGreaterThan(700);
+      expect(share(homesIn(name)), name).toBeLessThan(0.01);
+    }
+  });
+
   it("has the towns' mix of the two as the land's prices and the heights say", () => {
     // [suburb, at least, at most]: the share of flats among the homes
     const bounds: [string, number, number][] = [
-      ["Hawally", 0.75, 1], ["Salmiya", 0.75, 0.95], ["Farwaniya", 0.8, 1], ["Bnaid Al Qar", 0.8, 1], ["Jabriya", 0.05, 0.15],
+      ["Hawally", 0.75, 1], ["Salmiya", 0.75, 0.95], ["Farwaniya", 0.8, 1], ["Riggai", 0.85, 1], ["Mahboula", 0.85, 1],
+      ["Bnaid Al Qar", 0.8, 1], ["Abu Halifa", 0.5, 0.85], ["Khaitan", 0.2, 0.5], ["Jaleeb Al Shoyoukh", 0.15, 0.5],
+      ["Mangaf", 0.15, 0.4], ["Al-Fintas", 0.2, 0.45], ["Fahaheel", 0.15, 0.5], ["Jahra", 0.08, 0.35], ["Shaab", 0.05, 0.25],
+      ["Jabriya", 0.05, 0.15], ["Sabah Al Salem", 0.01, 0.1],
     ];
     const got = bounds.map(([n]) => `${n} ${(100 * share(homesIn(n))).toFixed(0)}% of ${homesIn(n).length}`).join(", ");
     console.log(got);
@@ -165,6 +198,69 @@ describe("real Kuwait's villas and flats", () => {
       expect(share(homesIn(name)), name).toBeGreaterThanOrEqual(lo);
       expect(share(homesIn(name)), name).toBeLessThanOrEqual(hi);
     }
+  });
+
+  it("counts as many blocks of flats as the civil register", () => {
+    // (the country's total is no proof: the tool generates only as many as the register has over the mapped
+    // ones. Hawalli governorate's is: nothing is fitted to it)
+    const n = flats(homes), reg = table.register;
+    const haw = ["Hawally", "Salmiya", "Jabriya", "Shaab"].reduce((s, k) => s + flats(homesIn(k)), 0);
+    console.log(`blocks of flats: ${n} (the register ${reg.flats_buildings}); Hawalli governorate ${haw} (${reg.flats_buildings_by_governorate.Hawalli})`);
+    expect(n / reg.flats_buildings).toBeGreaterThan(0.95);
+    expect(n / reg.flats_buildings).toBeLessThan(1.05);
+    expect(haw / reg.flats_buildings_by_governorate.Hawalli).toBeGreaterThan(0.85);
+    expect(haw / reg.flats_buildings_by_governorate.Hawalli).toBeLessThan(1.2);
+  });
+
+  it("never builds a villa over four storeys, nor flats outside their suburb's range", () => {
+    expect(villas).toBeGreaterThan(200_000);
+    expect(worstVilla).toBeLessThanOrEqual(4);
+    for (const s of table.suburbs) {
+      if (!s.storeys) continue;
+      // (generated ones, and nearly all the mapped: OSM has the storeys of a few, in Shaab's block 8 of
+      // most, from 3 to 43)
+      const l = homesIn(s.name).filter(h => h.b.kind === "apartment");
+      const out = l.filter(h => h.b.levels < s.storeys![0] || h.b.levels > s.storeys![1]);
+      expect(out.filter(h => !(h.b.flags & FLAG.REAL)).length, s.name).toBe(0);
+      expect(out.length, s.name).toBeLessThanOrEqual(Math.max(3, l.length * (s.name === "Shaab" ? 0.4 : 0.12)));
+    }
+    // (towers: the ones OSM has the storeys or the height of, and the city's)
+    expect(tall).toBeLessThan(700);
+  });
+
+  it("keeps homes out of the pens and the industrial areas, and stores out of the suburbs", () => {
+    for (const s of table.suburbs) {
+      if (!s.use || s.use === "city") continue;
+      const made = (bySuburb.get(s.name) ?? []).filter(h => !(h.b.flags & FLAG.REAL) && (h.b.kind === "villa" || h.b.kind === "apartment"));
+      expect(made.length, `${s.name} (${s.use})`).toBeLessThanOrEqual(3);
+    }
+    expect((bySuburb.get("Kabd") ?? []).filter(h => h.b.kind === "shed").length).toBeGreaterThan(1500);
+    // Ardhiya, which the old map had as an industrial area, is villas
+    const ard = bySuburb.get("Ardhiya")!;
+    expect(ard.filter(h => h.b.kind === "villa").length).toBeGreaterThan(3000);
+    expect(ard.filter(h => (h.b.kind === "warehouse" || h.b.kind === "workshop") && !(h.b.flags & FLAG.REAL)).length).toBeLessThanOrEqual(5);
+  });
+
+  it("spaces the farms like Kuwait's, and makes nothing up in the ports and refineries", () => {
+    const farms: P[] = [];
+    for (const [i, j] of index.tiles)
+      for (const b of decodeBuildings(readFileSync(`${DIR}${i}_${j}.bin`)).buildings)
+        if (b.kind === "farm" && !(b.flags & FLAG.REAL) && b.lot) farms.push(middle(b.lot));
+    // (2,880 farms of 4.9 ha in the farming areas, 6,951 of every kind in the register)
+    expect(farms.length).toBeGreaterThan(2500);
+    expect(farms.length).toBeLessThan(6951);
+    const at = new Map<string, P[]>();
+    let close = 0;
+    for (const [x, z] of farms) {
+      const a = Math.floor(x / 200), c = Math.floor(z / 200);
+      for (let i = a - 1; i <= a + 1; i++) for (let j = c - 1; j <= c + 1; j++) for (const [u, v] of at.get(`${i}_${j}`) ?? []) if (Math.hypot(u - x, v - z) < 150) close++;
+      const k = `${a}_${c}`;
+      if (!at.has(k)) at.set(k, []);
+      at.get(k)!.push([x, z]);
+    }
+    expect(close).toBe(0);
+    for (const name of ["Shuaiba", "Shuwaikh Port", "Mina Abdullah Refinery (MAB)"])
+      expect((bySuburb.get(name) ?? []).filter(h => !(h.b.flags & FLAG.REAL) && ["villa", "apartment", "warehouse", "workshop"].includes(h.b.kind)).length, name).toBeLessThanOrEqual(5);
   });
 
   it("stays within the tiles' budgets", () => {

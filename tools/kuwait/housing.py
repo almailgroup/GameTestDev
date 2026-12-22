@@ -22,9 +22,8 @@ The evidence, by what it decides:
      250 to 350 m2 each; flats with open ground round them, 350 to 600 m2 each.
 The unit is the street block (the ground ringed by streets, cut at the Municipality's block boundaries,
 OSM's admin_level 7 relations): zoning runs along the streets, never through a row of houses.
-Everything starts as villas: a street block is flats only if its score says so (decide()), a
-suburb outside the table's investment list needs much more (OUTSIDE), and new suburbs, which the height
-of 2018 knows nothing of, stay villas.
+Everything starts as villas: a street block is flats only in a suburb with investment land and only if its
+score says so (decide()). Elsewhere, the new suburbs too, only a mapped building whose own tags say so is.
 
 Storeys: a street block's height over STOREY m, spread building by building (storeys()) within the
 suburb's own range in the table.
@@ -159,7 +158,7 @@ def load_districts():
             continue
         a = sum(ring_area(q) for q in r)
         rec = {"id": e["id"], "name": t.get("name:en") or t.get("name") or "", "ar": t.get("name:ar") or t.get("name") or "",
-               "rings": r, "area": a, "landuse": t.get("landuse"), "lo": np.min([q.min(axis=0) for q in r], axis=0),
+               "rings": r, "area": a, "landuse": t.get("landuse"), "industrial": t.get("industrial"), "lo": np.min([q.min(axis=0) for q in r], axis=0),
                "hi": np.max([q.max(axis=0) for q in r], axis=0)}
         if kind == "block":
             m = re.search(r"(\d+)\s*([A-Da-d]?)\s*$", re.sub(r"[)\s]+$", "", rec["name"]))
@@ -386,7 +385,7 @@ TAG_K, TAG_H = 3.0, 4.0     # OSM's tags' say in a block of an investment suburb
 NO_VILLAS = 1.0     # a suburb with investment land priced and no private land
 KNOWN = 6.0         # a block the table's sources name
 FEW = 6             # flats tagged in a block of villas: so many are a mapper's word on each, more a mistake
-OUTSIDE = 5.0       # what a suburb with no investment land takes off, or a block that isn't one of those named
+OUTSIDE = 5.0       # what a block that isn't one of those the sources name takes off, in a suburb they name them all of
 SMOOTH = 0.35       # how much of a street block's score is its neighbours' (its own block's, within NEAR m)
 NEAR = 130.0
 RIDGE = 0.15        # unmix(): how hard a street block's height is held to its raster's
@@ -605,14 +604,13 @@ def decide(outlines, SB):
     cz = np.where(sn > 0, sz / np.maximum(sn, 1), np.bincount(cell, pts[:, 1], minlength=nc) / np.maximum(np.bincount(cell, minlength=nc), 1))
     near = _neighbours(cx, cz, cblk, n, sc)
     sc = np.where(np.isnan(near), sc, (1 - SMOOTH) * sc + SMOOTH * near)
-    sc = sc - np.where(flats, 0.0, OUTSIDE)
     no = np.array([b["no"] for b in blks] + [-1])[cblk]
     for k, r in enumerate(rec):
         if r.get("flats_blocks"):
             sc[csub == k] += np.where(np.isin(no[csub == k], r["flats_blocks"]), KNOWN, -OUTSIDE)
         if r.get("villa_blocks"):
             sc[(csub == k) & np.isin(no, r["villa_blocks"])] -= KNOWN
-    is_flats = sc > 0
+    is_flats = (sc > 0) & flats
     zone = np.zeros(nc, np.uint8)
     u = np.array([ZC["villa"] if v == "homes" else ZC.get(v, 0) for v in use] + [0], np.uint8)[csub]
     zone[:] = u
@@ -634,6 +632,10 @@ def decide(outlines, SB):
     out.names = [x["name"] for x in subs]
     out.storeys = {x["name"]: tuple(r["storeys"]) for x, r in zip(subs, rec) if r.get("storeys")}
     out.plot = {x["name"]: r["plot"] for x, r in zip(subs, rec) if r.get("plot")}
+    # (ports and refineries, the ones that aren't cut up into numbered blocks of plots: quays, tanks and plant,
+    # which only the map knows: nothing is made up there)
+    out.plant = {x["name"] for k, x in enumerate(subs) if not (csub == k).any() or (cblk[csub == k] >= 0).mean() < 0.3
+                 and (x["industrial"] in ("port", "refinery") or "refinery" in x["name"].lower())}
     out.use = {x["name"]: v for x, v in zip(subs, use)}
     out.cells = {"n": n, "h": h, "med": med, "score": sc, "x": cx, "z": cz, "sub": csub, "blk": cblk, "zone": zone}
     out.subs, out.blks = subs, blks

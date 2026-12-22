@@ -189,8 +189,17 @@ OFFICE_STOREY = 3.8   # m: an office's or a shop's storey
 ROOFS_URL = ("https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL/GHS_BUILT_S_GLOBE_R2023A/"
              "GHS_BUILT_S_E2018_GLOBE_R2023A_54009_10/V1-0/tiles/"
              "GHS_BUILT_S_E2018_GLOBE_R2023A_54009_10_V1_0_R6_C23.zip")
+# (and of those only as many as the civil register has blocks of flats over the mapped ones, those with the
+# most roof first: flats_to_register())
 ROOFS_FLATS, ROOFS_THIN, THIN_R, THIN_N = 42.0, 22.0, 110.0, 8
 PLOT_FLATS, PLOT_SLACK = 500.0, 0.85
+# Kuwait's farms: 2,880 on 141 km2 (https://www.trade.gov/market-intelligence/kuwait-agriculture), 4.9 ha
+# each: a generated one's house, sheds and greenhouses stand at least this far from the next one's (their
+# lot is only the yard of it; the rest is fields, the land cover's)
+FARM_APART = 200.0  # m
+# flats_to_register(): where fewer than this many outlines are mapped so far round, OSM's own count says
+# nothing (Sabah Al-Salem's blocks 1 to 3, Jleeb's 2 and 3): the generated flats there all stay
+BLANK_R, BLANK_N = 220.0, 12
 
 # ESA WorldCover 2021 v200 (10 m land cover from Sentinel-1 and -2, CC BY 4.0): "© ESA WorldCover
 # project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
@@ -1619,6 +1628,8 @@ def pass_lots(k):
     st = Counter()
     out = []
     roofs = None
+    farms = [tuple(centroid(g["lot"])) for kk in tiles_near(i, j, 1) for g in G["gen"].get(kk, [])
+             if g["kind"] == "farm" and g["lot"] is not None]
     # the mapped places: reserved, and a building where OSM has none
     areas = []
     for kk in tiles_near(i, j, 2):
@@ -1712,6 +1723,10 @@ def pass_lots(k):
                     s += 6.0
                     prev_ok = False
                     continue
+                if zone == "industrial" and G["homes"].suburb(zx, zz) in G["homes"].plant:
+                    s += 12.0
+                    prev_ok = False
+                    continue
                 (fmin, fmax), (dmin, dmax) = LOTS[zone]
                 F = rnd.uni(fmin, fmax)
                 want = rnd.uni(dmin, dmax)
@@ -1767,6 +1782,10 @@ def pass_lots(k):
                         s += 6.0
                         prev_ok = False
                         continue
+                if zone == "farm" and farms and min(math.hypot(guess[0] - a, guess[1] - b) for a, b in farms) < FARM_APART:
+                    s += 12.0
+                    prev_ok = False
+                    continue
                 # how deep: rays back from the front
                 steps = np.arange(0.5, 2 * dmax + 3, 0.5)
                 rays = []
@@ -1860,6 +1879,8 @@ def pass_lots(k):
                     s = s1
                     prev_ok = False
                     continue
+                if kind == "farm":
+                    farms.append((float(cen[0]), float(cen[1])))
                 if in_tile:
                     fp, flags, lv, extra = lay
                     if zone == "city" and lv >= 14:
@@ -1881,6 +1902,36 @@ def pass_lots(k):
                 prev_ok = in_tile
                 s = s1
     return k, out, st
+
+
+def flats_to_register(stats):
+    """the generated blocks of flats cut to as many as the civil register has over the mapped ones
+    (housing.json's register), those with the most roof over them (GHS-BUILT-S) staying; the ones where OSM
+    has hardly anything mapped stay all"""
+    reg = housing.load_table()[1]["register"]["flats_buildings"]
+    mapped = sum(b["kind"] == "apartment" for lst in G["kept1"].values() for b in lst)
+    cand, thin = [], 0
+    for k in sorted(G["gen"]):
+        mine = [n for n, g in enumerate(G["gen"][k]) if g["kind"] == "apartment"]
+        if not mine:
+            continue
+        x0, z0 = k[0] * TILE - MARGIN, k[1] * TILE - MARGIN
+        R = housing.Raster(G["roofs"], x0, z0, x0 + TILE + 2 * MARGIN, z0 + TILE + 2 * MARGIN)
+        bc = np.array([b["c"] for kk in tiles_near(*k) for b in G["kept1"].get(kk, [])]).reshape(-1, 2)
+        for n in mine:
+            lot = G["gen"][k][n]["lot"]
+            m = centroid(lot)
+            if np.count_nonzero(np.hypot(bc[:, 0] - m[0], bc[:, 1] - m[1]) < BLANK_R) < BLANK_N:
+                thin += 1
+            else:
+                cand.append((-round(roofed(R, lot), 3), k, n))
+    cand.sort()
+    keep = max(0, reg - mapped - thin)
+    for _, k, n in cand[keep:]:
+        G["gen"][k][n]["kind"] = "gone"
+    stats["flats"] = {"register": reg, "mapped": mapped, "made where little is mapped": thin,
+                      "made elsewhere": min(keep, len(cand)), "left out": max(0, len(cand) - keep),
+                      "the least roof kept": -cand[min(keep, len(cand)) - 1][0] if cand and keep else None}
 
 
 # ---------------------------------------------------------------- pass 4: block groups, their mosques, parks, baqalas; co-ops
@@ -2527,6 +2578,8 @@ def build(only=None):
     run(pass_yards, "yards", G["yards"], lambda s, k, o: s.__setitem__(k, o))
     log("pass 3: generated lots and mapped places …")
     run(pass_lots, "lots", G["gen"], lambda s, k, o: s.__setitem__(k, o))
+    flats_to_register(stats)
+    log(f"  flats: {stats['flats']}")
     log("pass 4: block groups …")
     groups_and_amenities(stats)
     log(f"  {stats['block groups']}")
