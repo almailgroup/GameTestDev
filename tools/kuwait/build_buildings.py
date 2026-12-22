@@ -1007,12 +1007,14 @@ def label_runs(free):
                 break
     uniq, comp = np.unique(L, return_inverse=True)
     comp = comp + 1
-    # paint the runs
-    ln = ec - sc
+    # paint the runs: each label put in where its run starts and taken out where it ends, and summed along
+    del lab
     start = sr.astype(np.int64) * W + sc
-    pos = np.repeat(start - np.concatenate([[0], np.cumsum(ln)[:-1]]), ln) + np.arange(int(ln.sum()))
-    lab.ravel()[pos] = np.repeat(comp, ln)
-    return lab, len(uniq)
+    p = np.zeros(H * W + 1, np.int32)
+    p[start] += comp.astype(np.int32)
+    p[start + (ec - sc)] -= comp.astype(np.int32)
+    np.cumsum(p, out=p)
+    return p[:-1].reshape(H, W), len(uniq)
 
 
 def sea_mask(win, tiles, ground):
@@ -1757,6 +1759,14 @@ def pass_lots(k):
                         s += 6.0
                         prev_ok = False
                         continue
+                if zone == "apartment":
+                    if roofs is None:
+                        roofs = housing.Raster(G["roofs"], win.x0, win.z0, win.x0 + TILE + 2 * MARGIN, win.z0 + TILE + 2 * MARGIN)
+                    if roofed(roofs, np.array([f0, f1, f1 + n1 * dmin, f0 + n0 * dmin])) < ROOFS_THIN - 6:
+                        st["flats: no roofs there at all (GHS-BUILT-S)"] += 1
+                        s += 6.0
+                        prev_ok = False
+                        continue
                 # how deep: rays back from the front
                 steps = np.arange(0.5, 2 * dmax + 3, 0.5)
                 rays = []
@@ -1811,8 +1821,6 @@ def pass_lots(k):
                         c_, u_, a_, b_ = min_rect(placed)
                         bad = cover(win, W, rect_pts(c_, u_, a_ + BARE_GROW, b_ + BARE_GROW))[1] > BARE_NEAR
                 if not bad and zone == "apartment":
-                    if roofs is None:
-                        roofs = housing.Raster(G["roofs"], win.x0, win.z0, win.x0 + TILE + 2 * MARGIN, win.z0 + TILE + 2 * MARGIN)
                     m_ = centroid(placed)
                     thin = not len(bc) or np.count_nonzero(np.hypot(bc[:, 0] - m_[0], bc[:, 1] - m_[1]) < THIN_R) < THIN_N
                     if abs(area(placed)) < PLOT_SLACK * G["homes"].plot.get(G["homes"].suburb(*m_), PLOT_FLATS):
