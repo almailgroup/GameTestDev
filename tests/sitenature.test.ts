@@ -267,6 +267,8 @@ describe("Failaka's houses", () => {
       if (b.kind === "villa") { homes++; if (b.flags & FLAG.EMPTY) empty++; expect(b.levels).toBeLessThanOrEqual(2); }
       if (b.flags & FLAG.EMPTY) { expect(["villa", "diwaniya"]).toContain(b.kind); expect(b.flags & (FLAG.SHOPS | FLAG.CARPORT | FLAG.SITE)).toBe(0); }
       if (b.kind === "mosque") kept++;
+      // (the gaps' little parks are bare ground now, each with its lot for an outline)
+      if (b.kind !== "park") expect(b.ring.length).toBeGreaterThanOrEqual(3); else expect(b.flags & FLAG.REAL).not.toBe(0);
     }
     expect(homes).toBeGreaterThan(150);
     expect(empty / homes).toBeGreaterThan(0.8);

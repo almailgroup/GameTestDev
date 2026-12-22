@@ -101,6 +101,8 @@ Every place records its benches, café terraces, lawns, picnic spots, queues and
 
 ## Failaka Island
 
+(The small world's. Real-size Kuwait has the island again, from its real plan: docs/heritage.md, "In real-size Kuwait".)
+
 - **Where:** the island is already on the country's map, about 3 × 1.5 km here, 5.5 km of sea off
   Salmiya (20 km in life). Everything is at Az-Zour, its old town on the south-west shore facing
   the mainland. The ground under the village and the sites is levelled (`levelFailaka`, map pads).
@@ -125,6 +127,9 @@ Every place records its benches, café terraces, lawns, picnic spots, queues and
   kuwaitexpat.com's Failaka guide) for the ferry and the village.
 
 ## The ferry
+
+In real-size Kuwait a pier may have a way out of its own (`out`: points from the berth to the open sea):
+Failaka's goes round by the harbour's mouth, and the ferry keeps to it both ways.
 
 Two boats (34 m, white with a blue band, a glazed saloon below, an open upper deck with benches and
 the bridge), one waiting at each pier, stern to the pier's end, bows out to sea.

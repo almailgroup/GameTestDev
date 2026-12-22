@@ -73,7 +73,8 @@ function forsaken(b: RealBuilding): RealBuilding {
   const at = b.ring[0] ?? b.lot?.[0];
   if (!at || at[0] < FAILAKA.x0 || at[0] > FAILAKA.x1 || at[1] < FAILAKA.z0 || at[1] > FAILAKA.z1) return b;
   const made = !(b.flags & FLAG.REAL), house = b.kind === "villa" || b.kind === "diwaniya", low = Math.min(b.levels, b.seed % 100 < 55 ? 1 : 2);
-  if (made && b.kind === "park") return { ...b, kind: "yard" };
+  // (a park has no outline of its own, a yard does: its lot's)
+  if (made && b.kind === "park" && (b.lot?.length ?? 0) >= 3) return { ...b, kind: "yard", ring: b.lot! };
   if (!house && !(made && b.kind === "commercial")) return b;
   if (house && b.seed % 9 === 4) return { ...b, levels: Math.min(b.levels, 2), flags: b.flags & ~FLAG.SITE };
   return { ...b, kind: b.kind === "diwaniya" ? "diwaniya" : "villa", levels: low, height: 0, flags: (b.flags & (FLAG.REAL | FLAG.CORNER | FLAG.WALLED | (b.seed % 3 ? 0 : FLAG.TREE))) | FLAG.EMPTY };
