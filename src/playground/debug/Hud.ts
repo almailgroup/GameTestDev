@@ -45,13 +45,13 @@ export class Hud {
     if (driving) {
       this.help.innerHTML = device === "controller"
         ? DRIVE_PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
-        : `${k("W")} accelerate · ${k("S")} brake / reverse · ${k("A")} ${k("D")} steer · ${k("Space")} handbrake · ${k("E")} get out · ${mouseLook ? "mouse looks round" : "drag to look round"} · ${k("Tab")} map · ${k("P")} pause (challenges, viewpoints) · ${k("K")} photo mode · ${k("H")} hide this`;
+        : `${k("W")} accelerate · ${k("S")} brake / reverse · ${k("A")} ${k("D")} steer · ${k("Space")} handbrake · ${k("E")} get out · ${mouseLook ? "mouse looks round" : "drag to look round"} · ${k("Tab")} map · ${k("P")} pause (viewpoints) · ${k("K")} photo mode · ${k("H")} hide this`;
       return;
     }
     this.help.innerHTML = device === "controller"
       ? PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
       : `${k("WASD")} walk · hold ${k("Shift")} run (tap it twice and hold: sprint) · ${k("Space")} jump / climb · ${k("C")} crouch (running: slide) · hold ${k("Q")} aim (or right mouse with mouse look) · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · ${k("E")} get in a vehicle · ${k("B")} bring a vehicle · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
-        + `<br>${k("Tab")} map (destination, or go there) · ${k("O")} hover over the map · ${k("1")}–${k("8")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("N")} sound · ${k("J")} fog · ${k("P")} pause (challenges, viewpoints) · ${k("K")} photo mode · ${k(".")} step · ${k("H")} hide this`;
+        + `<br>${k("Tab")} map (destination, or go there) · ${k("O")} hover over the map · ${k("1")}–${k("8")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("N")} sound · ${k("J")} fog · ${k("P")} pause (viewpoints) · ${k("K")} photo mode · ${k(".")} step · ${k("H")} hide this`;
   }
 
   /** A short notice that fades away (a controller connected). */

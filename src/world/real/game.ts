@@ -3,7 +3,7 @@
  * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the readout, the
  * phone, the soundscape, the mini map and hover mode (O); the city's life (life/RealLife.ts); the
  * landmarks and sites at their real places (sites.ts, RealSites.ts), the map screen (Tab) with its
- * places to go, the driving challenges and viewpoints (the pause menu, P) and the Failaka ferry.
+ * places to go, the viewpoints (the pause menu, P) and the Failaka ferry.
  *
  * In development, `playground.real.goTo(lat, lon)` (or `goToXZ(x, z)`) takes you anywhere: the world
  * streams in round there, and you're put down once the ground's in.
@@ -83,7 +83,7 @@ import { Flags } from "../env/Flags";
 import { Jets } from "../env/Jets";
 import { SkyLights } from "../env/SkyLights";
 import { Ferry } from "../../playground/world/ferry";
-import { createActivities, type Activities } from "../../playground/challenges/activities";
+import { createActivities, type Activities } from "../../playground/photo/activities";
 import type { RealOverview } from "./tiles";
 import type { RoadClass, RealTile } from "./types";
 
@@ -517,21 +517,17 @@ export async function startReal(s: Shared): Promise<void> {
   // the sites on the mini map, over its roads
   if (sites.length) minimap.overlay = (g, x, z, reach, px) => drawSitesMini(g, sites, x, z, reach, px);
 
-  // the driving challenges, the viewpoints and photo mode, in the pause menu (P): laid on the real roads
-  // a moment after the start (laying them takes a second or so)
+  // the viewpoints and photo mode, in the pause menu (P)
   let acts: Activities | null = null;
-  if (sites.length) setTimeout(() => {
-    const t0 = performance.now();
-    const aw = realActivityWorld(sites, roads, rw.overview, (x, z) => source!.grid.heightAt(x, z));
+  if (sites.length) {
+    const aw = realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z));
     acts = createActivities({
-      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), minimap, tools, drive, player, follow, floorAt,
+      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt,
       terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
-      roads: aw.roads, sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
+      sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
       busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
     });
-    console.info(`real world: activities laid in ${(performance.now() - t0).toFixed(0)} ms (${acts.courses.length} challenges, ${acts.viewpoints.length} viewpoints${acts.errors.length ? `; not laid: ${acts.errors.join(", ")}` : ""})`);
-    Object.assign(realApi, { acts });
-  }, 1500);
+  }
 
   const realApi = {
     world: rw,
@@ -541,7 +537,7 @@ export async function startReal(s: Shared): Promise<void> {
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms,
-    sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
+    sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
     /** go to a site (by id) as the map screen would */
@@ -707,7 +703,6 @@ export async function startReal(s: Shared): Promise<void> {
     ferry?.pose(animDt);
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
-    acts?.frame(raw, paused, timer.getElapsed());
     crowd.draw(alpha);
     const p = player.character.root.position;
     if (drive.driving || hold || ferry?.riding) { /* (the vehicle, or the ferry, keeps itself on the map; a teleport's on its way) */ }
