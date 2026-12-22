@@ -4,12 +4,13 @@ import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
-import { buildFigure, drapeOf } from "./people/build";
+import { buildFigure, drapeOf, type Figure } from "./people/build";
 import { Cloak } from "./people/cloak";
 import { figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
+import { unpack, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
-import { quicken } from "./bones";
+import { quicken, sleep } from "./bones";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
 const LEG = ["calf_l", "calf_r", "foot_l", "foot_r"];
@@ -21,6 +22,8 @@ const LAMBDA = Math.LN2 / 0.07;
 const LEG_SHARE = 0.47;
 /** the kit's people: how far off each level of detail is used, m (on a screen seen at about 50°) */
 const LEVELS = [9, 26, Infinity];
+/** and that they're made this many times as far off, before they're needed */
+const AHEAD = 1.4;
 /**
  * The net a robe hangs on, points round and down: the player's; everyone else's, half as many; and a
  * kameez's, short as it is (its squares as big, but as many round, or its front gathers up). And how far
@@ -67,6 +70,8 @@ export class Character {
     paint: PersonMaterial; key: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number;
     /** their robe's cloth, if they wear one (undefined: not made yet); how much it carries now; how far off they were last drawn, m */
     cloak: Cloak | null | undefined; hangs: number; far: number; drawn: number;
+    /** a finer mesh of theirs is being made (people/tailor.ts); the one they'll want next */
+    asked: boolean; next: number;
   } | null = null;
   /** time since the robe last moved, s */
   private owed = 0;
@@ -179,14 +184,18 @@ export class Character {
     this.showLevel(me.level);
   }
 
+  /** how many points the net of their robe has, if this is one (none at the far level: it never hangs there) */
+  private netFor(f: Figure, level: number): readonly [number, number] | null {
+    if (level >= this.assets.people!.kit.levels - 1) return null;
+    return this.finest === 0 ? NET_FINE : f.parts.some(n => n.startsWith("kameez")) ? NET_SHORT : NET_PLAIN;
+  }
+
   private showLevel(level: number): void {
     const me = this.person!;
     if (!me.shapes[level]) {
-      const kit = this.assets.people!.kit, f = figureOf(this.params, wearOf(this.params));
-      // (the far one never hangs)
-      const net = level < kit.levels - 1;
+      const kit = this.assets.people!.kit, f = figureOf(this.params, wearOf(this.params)), net = this.netFor(f, level);
       if (net && me.cloak === undefined) {
-        const [cols, rows] = this.finest === 0 ? NET_FINE : f.parts.some(n => n.startsWith("kameez")) ? NET_SHORT : NET_PLAIN, drape = drapeOf(kit, f, cols, rows);
+        const drape = drapeOf(kit, f, net[0], net[1]);
         me.cloak = drape && new Cloak(drape, this.finest !== 0);
       }
       // (the player's robe always hangs, clear of whole legs)
@@ -196,10 +205,38 @@ export class Character {
     this.meshes[0]!.geometry = me.shapes[level]!;
   }
 
+  /** Have this level of detail made for them, for when it's needed. */
+  private ask(level: number, tailor: Tailor): void {
+    const me = this.person!, key = me.key, f = figureOf(this.params, wearOf(this.params));
+    if (me.asked || !tailor.free) return;
+    me.asked = true;
+    tailor.make({ figure: f, level, net: me.cloak === null ? null : this.netFor(f, level), drape: me.cloak?.drape ?? null }, sewn => {
+      me.asked = false;
+      // (they've changed since, or gone)
+      if (!sewn || me !== this.person || me.key !== key) return;
+      const { shape, drape } = unpack(sewn);
+      if (level < me.shapes.length - 1) me.cloak ??= drape && new Cloak(drape, true);
+      me.shapes[level]?.dispose();
+      me.shapes[level] = shape;
+      if (me.level === level) this.showLevel(level);
+    });
+  }
+
   /** the level of detail they're seen at (one step at a time, and one person at a time) */
   private keepLevel(): void {
     const me = this.person;
-    if (!me || me.want === me.level) return;
+    if (!me) return;
+    const tailor = this.finest === 0 ? null : this.assets.people!.tailor;
+    if (tailor && !tailor.lost) {
+      if (!me.shapes[me.want]) this.ask(me.want, tailor);
+      else if (!me.shapes[me.next]) this.ask(me.next, tailor);
+      // (till it's here, the finest they have that's no finer than that)
+      let level = me.want;
+      while (!me.shapes[level]) level++;
+      if (level !== me.level) this.showLevel(level);
+      return;
+    }
+    if (me.want === me.level) return;
     if (!me.shapes[me.want]) {
       const now = performance.now();
       if (now - Character.builtAt < BUILD_EVERY) return;
@@ -246,7 +283,7 @@ export class Character {
     const kit = sex === "m" || sex === "f" ? this.assets.people!.kit : null;
     if (kit) {
       this.material = null;
-      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0 };
+      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1 };
     } else this.material = this.materialFor(sex);
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
@@ -265,6 +302,7 @@ export class Character {
       }
     });
     quicken(this.model);
+    this.rests = false;
     this.body.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.sized = [LEG, ARM, SHOULDER].flatMap(of => of.flatMap(n => { const b = this.bones.get(n); return b ? [[b, this.rest.get(n)!, of] as const] : []; }));
@@ -297,11 +335,15 @@ export class Character {
     const d = Math.hypot(e[12]! - c[12]!, e[13]! + 1 - c[13]!, e[14]! - c[14]!) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / 0.466;
     me.far = d;
     // (the phones' file starts at the middle one)
-    const skip = LEVELS.length - me.shapes.length;
+    const skip = LEVELS.length - me.shapes.length, finest = Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1);
     let want = 0;
     // a level lets go a little later than it takes hold, so nobody flickers between two
     while (want < me.shapes.length - 1 && d > LEVELS[want + skip]! * (me.level <= want ? 1.12 : 1)) want++;
-    me.want = Math.max(want, Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1));
+    me.want = Math.max(want, finest);
+    // (coming nearer: what they'll be drawn in then)
+    let next = 0;
+    while (next < me.shapes.length - 1 && d > LEVELS[next + skip]! * AHEAD) next++;
+    me.next = Math.max(next, finest);
   };
 
   /**
@@ -707,9 +749,12 @@ export class Character {
       this.shown = shown;
       for (const m of this.meshes) m.visible = shown;
     }
+    if (shown) this.wake();
     return shown;
   }
   private shown = true;
+  /** could the camera see them when it was last asked? */
+  get inView(): boolean { return this.shown; }
   private static readonly cullSphere = new THREE.Sphere();
 
   bone(name: string): THREE.Bone | undefined {
@@ -805,8 +850,31 @@ export class Character {
     return this.inertia.on;
   }
 
+  /**
+   * Out of sight, and near nobody who could touch them: the time's counted, but they aren't posed, till
+   * somebody sees them (`cullTo`) or this is false again.
+   */
+  get resting(): boolean { return this.rests; }
+  set resting(on: boolean) {
+    if (on === this.rests) return;
+    this.rests = on;
+    sleep(this.model, on);
+  }
+  private rests = false;
+  /** the time gone by while resting, s */
+  private late = 0;
+  /** Be posed as they'd be by now, if they've been resting. */
+  wake(): void {
+    if (!this.rests) return;
+    this.resting = false;
+    this.update(0);
+  }
+
   update(dt: number): void {
     this.owed += dt;
+    if (this.rests) { this.late += dt; return; }
+    dt += this.late;
+    this.late = 0;
     if (this.person) this.keepLevel();
     // the transition's blend comes off first: the mixer only writes values that changed
     // (and anything else drawn over the pose since: start from what the mixer last wrote)

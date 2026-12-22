@@ -6,6 +6,7 @@ import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
 import { playerWears } from "./people/player";
 import { loadKit, type PeopleKit } from "./people/kit";
+import { tailorFor, type Tailor } from "./people/tailor";
 import { standKit, type KitBody } from "./people/stand";
 import type { Sex } from "./params";
 import { readUnrealPack } from "./unrealPack";
@@ -49,6 +50,8 @@ export interface PeopleBodies {
   finest: number;
   m: KitBody;
   f: KitBody;
+  /** who makes their meshes, out of the game's way (none: made as they're needed) */
+  tailor?: Tailor | null;
 }
 
 /** how long the start waits for the people kit once everything else is here, ms */
@@ -177,7 +180,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
     const assets: CharacterAssets = { bodies: { female: male, male }, mannequin, people: null, waiting: new Set(), clips, more };
     const come = people.then(kit => {
       if (!kit) return;
-      assets.people = { kit, finest: small && dressed ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene) };
+      assets.people = { kit, finest: small && dressed ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene), tailor: tailorFor(kit) };
       for (const tell of [...assets.waiting]) tell();
       assets.waiting.clear();
     });

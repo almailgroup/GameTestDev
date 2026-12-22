@@ -285,6 +285,8 @@ const GOER: Goer = { x: 0, z: 0, yaw: 0, v: 0, pace: 0, r: 0, way: new Way(), ne
 const NEXT: Stride = { yaw: 0, speed: 0, there: false, blocked: false };
 
 const ME = new THREE.Vector2(), TO = new THREE.Vector2(), PUSH = new THREE.Vector2(), FWD = new THREE.Vector3();
+/** somebody out of sight this far from you isn't posed at all, m */
+const UNSEEN = 5;
 const LOOK = new THREE.Vector3(), LOOK2 = new THREE.Vector3(), SIDE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const QB = new THREE.Quaternion(), QY = new THREE.Quaternion(), QX = new THREE.Quaternion();
 
@@ -1078,10 +1080,10 @@ export class Crowd {
   }
 
   /** how many frames someone at `p` may go between one move and the next */
-  private beats(p: THREE.Vector3, cam: THREE.Vector3): number {
-    const dx = p.x - cam.x, dy = p.y + 1 - cam.y, dz = p.z - cam.z, d = Math.hypot(dx, dy, dz);
-    // (behind the camera, but near enough to hear: a frame in two)
-    if (d > 6 && dx * FWD.x + dy * FWD.y + dz * FWD.z < d * 0.25) return d > 30 ? 4 : 2;
+  private beats(w: Walker, cam: THREE.Vector3): number {
+    const p = w.c.root.position, dx = p.x - cam.x, dy = p.y + 1 - cam.y, dz = p.z - cam.z, d = Math.hypot(dx, dy, dz);
+    // (behind the camera or to one side, but near enough to hear: a frame in two)
+    if (d > 6 && (!w.c.inView || dx * FWD.x + dy * FWD.y + dz * FWD.z < d * 0.25)) return d > 30 ? 4 : 2;
     return d > 90 ? 3 : d > 42 ? 2 : 1;
   }
 
@@ -1264,17 +1266,19 @@ export class Crowd {
     let at = -1;
     for (const w of this.people) {
       at++;
-      if (w.away) continue;
+      if (w.away) { w.c.resting = true; continue; }
       const p = w.c.root.position;
       // Far off, or behind you: they move on every second, third or fourth frame only, by all the time
       // gone by since (nobody can tell, and it's most of what a crowd costs).
       dt = whole;
-      const every = this.restful(w) ? this.beats(p, cam) : 1;
+      const calm = this.restful(w), every = calm ? this.beats(w, cam) : 1;
       w.owed = (w.owed ?? 0) + whole;
       if (every > 1 && (this.frame + at) % every !== 0 && w.owed < 0.25) { w.skipped = 1; continue; }
       w.skipped = 0;
       dt = w.took = w.owed;
       w.owed = 0;
+      // (nobody sees them, nor could touch them: they go about, but aren't posed)
+      w.c.resting = calm && !w.c.inView && Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) > UNSEEN;
       me.set(p.x, p.z);
       // (motion matching has them only while something below hands them to it, frame by frame)
       if (!w.matchedNow) w.matching = false;
@@ -1461,6 +1465,8 @@ export class Crowd {
           a.see(w.mode === "getup" || w.mode === "held" ? [] : this.threats, this.gravity, dt);
           a.apply(dt);
         }
+        // (unseen: only what they're in the middle of doing with somebody goes on)
+        if (w.c.resting) { w.ik?.release(); if (w.manners?.busy) w.manners.apply(dt, w.heading); continue; }
         const d2 = w.c.root.position.distanceToSquared(cam);
         // further off, only someone walking needs their feet placed (on level ground at their feet:
         // cheap), so the feet keep pace with the ground on the shorter stride; further still, nothing
@@ -1878,6 +1884,7 @@ export class Crowd {
   private goPhysical(w: Walker): void {
     if (!this.world) return;
     const c = w.c;
+    c.wake();
     const moving = w.mode === "walk" || w.mode === "lineup";
     const sp = moving ? w.v : 0;
     const vel = { x: Math.sin(w.heading) * sp + w.knock.x, y: 0, z: Math.cos(w.heading) * sp + w.knock.y };

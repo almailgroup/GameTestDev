@@ -16,6 +16,8 @@ interface Listed extends THREE.Object3D {
   past: number;
   /** how many of its children are in the list too */
   kids: number;
+  /** (the first one) nobody's looking at them: left as they are when the whole scene's worked out */
+  asleep?: boolean;
 }
 
 const quiet = () => {};
@@ -51,8 +53,12 @@ export function put(o: THREE.Object3D): void {
   o.matrixWorldNeedsUpdate = false;
 }
 
+/** Leave a body's bones out when the scene they're in is worked out, or not any more. (One that's asked for is worked out all the same.) */
+export function sleep(top: THREE.Object3D, yes: boolean): void { (top as Listed).asleep = yes; }
+
 /** it and everything that hangs from it (what's been put in its hands too) */
 function down(this: Listed): void {
+  if (this.asleep) return;
   const { line, past } = this;
   for (let i = this.at; i < past; i++) {
     const o = line[i]!, c = o.children;

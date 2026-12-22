@@ -97,7 +97,7 @@ export class PeopleKit {
   private readonly at = new Map<string, PieceHeader>();
   private readonly base: number;
 
-  constructor(readonly header: Header, private readonly buffer: ArrayBuffer, base: number, readonly textures: KitTextures | null) {
+  constructor(readonly header: Header, readonly buffer: ArrayBuffer, base: number, readonly textures: KitTextures | null) {
     this.base = base;
     for (const p of header.parts) this.at.set(p.name, p);
   }
