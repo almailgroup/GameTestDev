@@ -86,6 +86,8 @@ interface Built {
   /** how long it took to build, ms, and over how many frames */
   ms: number;
   slices: number;
+  /** … of them running its builder, not joining its meshes */
+  parts: number;
 }
 
 /** a site being built, a part a frame */
@@ -102,6 +104,8 @@ interface Pending {
   ms: number;
   worst: number;
   slices: number;
+  /** … of them running its builder, not joining its meshes */
+  parts: number;
   /** all its parts built: its meshes being joined, one after another (how far that's got) */
   joins?: Generator<void, void, unknown>;
 }
@@ -169,7 +173,8 @@ export class RealSites {
       if (d > reach || busy || this.pending?.s === s) continue;
       // (the skyline from the start, anywhere; the rest only once their ground is in full)
       if (!this.keep(s) && w.groundDetail(cx, cz) < 2) continue;
-      const score = this.keep(s) ? d * 0.25 : d;
+      // (the site you're at, then the skyline, seen from all over town, then the rest: a palace of many parts mustn't keep the towers waiting)
+      const score = this.keep(s) ? d * 0.25 : d < 60 ? d : d + 1500;
       if (!want || score < want.d) want = { s, d: score };
     }
     // (begun, and as much of it built as there's time for)
@@ -233,7 +238,7 @@ export class RealSites {
     };
     // (a builder that's a generator stops after each part: the rest's run on in the frames after)
     const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) yield* parts; };
-    const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0 };
+    const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0, parts: 0 };
     this.pending = p;
     return p;
   }
@@ -243,6 +248,7 @@ export class RealSites {
     const t0 = performance.now();
     let done = false;
     const joining = !!p.joins;
+    if (!joining) p.parts++;
     while (!done && !joining) {
       const sounds0 = new Set(SOUND_SPOTS.list);
       try { done = !!p.steps.next().done; }
@@ -263,7 +269,7 @@ export class RealSites {
     const ms = performance.now() - t0;
     p.ms += ms; p.slices++;
     const b = done ? this.built.get(p.s.id) : null;
-    if (b) { b.ms = p.ms; b.slices = p.slices; }
+    if (b) { b.ms = p.ms; b.slices = p.slices; b.parts = p.parts; }
     if (ms > p.worst) p.worst = ms;
     if (ms > this.stats.buildMaxMs) { this.stats.buildMaxMs = ms; this.stats.maxWhat = p.s.id; }
     if (done) this.stats.buildMs = p.ms;
@@ -282,7 +288,7 @@ export class RealSites {
     const lights = [...life.lamps, ...life.floods];
     if (lights.length && this.o.lamps) this.o.lamps.addGroup(`site ${s.id}`, lights.flat(), (x, z) => w.heightAt(x, z));
     if (life.hangouts.length) this.o.people?.add([], life.hangouts);
-    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, floor: ctx.floor ?? [], floorBody: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices });
+    this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, floor: ctx.floor ?? [], floorBody: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices, parts: p.parts });
     this.stats.builds++;
     this.stats.lamps += lights.length;
   }

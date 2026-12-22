@@ -187,6 +187,7 @@ describe("the sites, streamed", () => {
     const run = (x: number, z: number, n: number) => { for (let k = 0; k < n; k++) rs.update({ x, z }, [{ x, z }], new THREE.Vector3(x, 2, z)); };
     // in the old town, by Souq Al-Mubarakiya
     const [x, z] = footCentre(SITES.find(s => s.id === "souq")!);
+    // (Seif Palace is six sites of many parts now: up to 300 frames till all the old town's there on a slow machine)
     run(x + 80, z, 320);
     const built = () => [...rs.built.keys()];
     // the whole skyline, from anywhere; the old town's landmarks within reach; nothing far
@@ -201,9 +202,12 @@ describe("the sites, streamed", () => {
     expect(SKY_SPOTS.list.filter(p => p.owner === rs.built.get("hamra")!.group).length).toBeGreaterThan(0);
     expect(groups.size).toBeGreaterThan(0);
     expect(hang.size).toBeGreaterThan(0);
-    // (the big ones built a part a frame; the rest at once, or their meshes joined in the frame or two after)
-    expect(rs.built.get("souq")!.slices).toBeGreaterThan(3);
-    expect(rs.built.get("mosque")!.slices).toBeLessThanOrEqual(3);
+    // (the big ones built a part a frame; the rest at once, their meshes joined in the frames after if there's no time left)
+    expect(rs.built.get("souq")!.parts).toBeGreaterThan(3);
+    expect(rs.built.get("mosque")!.parts).toBeLessThanOrEqual(2);
+    // (the skyline's up before the palace's many parts are begun, nearer though they are)
+    const order = [...rs.built.keys()], late = (id: string) => order.indexOf(id);
+    for (const id of ["towers", "hamra", "liberation", "nbk"]) expect(late(id), id).toBeLessThan(Math.min(...order.filter(q => q.startsWith("seif-")).map(late)));
     // the Red Fort, in Jahra: the old town's lesser sites go, with their physics, lamps, trees and people
     const gone = ["souq", "sadu", "museum", "mosque"].map(id => rs.built.get(id)!.group);
     const [fx, fz] = footCentre(SITES.find(s => s.id === "redfort")!);
