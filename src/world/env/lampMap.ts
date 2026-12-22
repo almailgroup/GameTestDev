@@ -255,8 +255,14 @@ export class LampMap {
   private readonly camera = new THREE.Camera();
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly buf: THREE.InstancedInterleavedBuffer;
-  /** the pass under way: which lamps, how far through, and where the halves will lie */
-  private job: { near: number[]; far: number[]; k: number; na: THREE.Vector3; fa: THREE.Vector3 } | null = null;
+  /** the pass under way: how many lamps in the near half and in both, how far through, and where the halves will lie */
+  private job: { n0: number; n: number; k: number; na: THREE.Vector3; fa: THREE.Vector3 } | null = null;
+  /**
+   * Its lamps, as they were when it began: the near half's, then the far one's, five numbers each. (It's drawn over many
+   * frames, and lamps come and go meanwhile, others taking their numbers: read as they are by then, a tile whose far lamps
+   * gave way to its near ones half way through was drawn with some lamps twice and others missing.)
+   */
+  private snap = new Float32Array(0);
   private stale = true;
   private readonly at = [new THREE.Vector3(NaN, NaN, 1), new THREE.Vector3(NaN, NaN, 1)] as const;
   /** passes finished, lamps drawn in the last, frames it took */
@@ -303,14 +309,19 @@ export class LampMap {
       this.stale = false;
       // (texels on a fixed grid in the world: the same lamp writes the same into each)
       const middle = (t: number) => new THREE.Vector3(Math.round(x / t) * t, Math.round(z / t) * t, 1 / (size * t));
-      const job = { near: [] as number[], far: [] as number[], k: 0, na: middle(near), fa: middle(far) };
-      const reach = LAMP.reach * 2.5;
-      lamps.within(job.na.x, job.na.y, (size * near) / 2 + reach, i => job.near.push(i));
-      lamps.within(job.fa.x, job.fa.y, (size * far) / 2 + reach, i => job.far.push(i));
-      this.job = job;
+      const na = middle(near), fa = middle(far), reach = LAMP.reach * 2.5, d = lamps.data;
+      let w = 0;
+      const take = (i: number) => {
+        if (w + STRIDE > this.snap.length) { const more = new Float32Array(Math.max(4096, this.snap.length * 2)); more.set(this.snap); this.snap = more; }
+        for (let q = 0, from = i * STRIDE; q < STRIDE; q++) this.snap[w++] = d[from + q]!;
+      };
+      lamps.within(na.x, na.y, (size * near) / 2 + reach, take);
+      const n0 = w / STRIDE;
+      lamps.within(fa.x, fa.y, (size * far) / 2 + reach, take);
+      this.job = { n0, n: w / STRIDE, k: 0, na, fa };
       this.stats.frames = 0;
     }
-    const job = this.job, n0 = job.near.length, n = n0 + job.far.length, rt = this.rts[1 - this.shown]!;
+    const job = this.job, { n0, n } = job, rt = this.rts[1 - this.shown]!;
     // (a first map, or one a long way from where you are now, is wanted at once)
     const now = all || !this.ready || Math.hypot(x - this.at[0].x, z - this.at[0].y) > (size * near) / 3;
     const was = renderer.getRenderTarget(), auto = renderer.autoClear;
@@ -319,9 +330,9 @@ export class LampMap {
     const half = (k: 0 | 1) => { rt.viewport.set(k * size, 0, size, size); rt.scissor.set(k * size, 0, size, size); renderer.setRenderTarget(rt); this.mesh.material.uniforms.uAt!.value = k ? job.fa : job.na; };
     if (job.k === 0) for (const k of [0, 1] as const) { half(k); renderer.getClearColor(_c); const ca = renderer.getClearAlpha(); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setClearColor(_c, ca); }
     do {
-      const from = job.k, inFar = from >= n0, end = Math.min(from + share, inFar ? n : n0), list = inFar ? job.far : job.near, less = inFar ? n0 : 0;
-      for (let k = from, w = 0; k < end; k++, w += STRIDE) { const i = list[k - less]! * STRIDE; for (let q = 0; q < STRIDE; q++) a[w + q] = lamps.data[i + q]!; }
+      const from = job.k, inFar = from >= n0, end = Math.min(from + share, inFar ? n : n0);
       if (end > from) {
+        a.set(this.snap.subarray(from * STRIDE, end * STRIDE));
         half(inFar ? 1 : 0);
         this.buf.clearUpdateRanges();
         this.buf.addUpdateRange(0, (end - from) * STRIDE);

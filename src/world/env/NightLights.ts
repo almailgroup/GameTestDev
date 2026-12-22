@@ -164,8 +164,9 @@ export class NightLights implements LampSource {
         if (left?.length) this.cells.set(c, left); else this.cells.delete(c);
       }
       glow[i] = 0;
-      this.spare.push(i);
     }
+    // (the last given back is the first taken again: backwards, so a group put straight back gets its own places, in its own order)
+    for (let k = ids.length - 1; k >= 0; k--) this.spare.push(ids[k]!);
     this.touched(ids);
   }
 

@@ -4,7 +4,7 @@ import { Kit } from "../src/world/kit/Kit";
 import { highwayLamp, streetLamp } from "../src/world/kit/lib/props";
 import "../src/world/env/fog3d";
 import { LAMP, LAMPS, lampLightAt, lampOn, lampPower, lampReach, lampWrites, lampWritesLow, type LampTexel } from "../src/world/env/lampMap";
-import { NightLights } from "../src/world/env/NightLights";
+import { lampMapFor, NightLights } from "../src/world/env/NightLights";
 
 /** the glowing faces' corners of everything a Kit built, in the world (what lights up at night) */
 function glowing(g: THREE.Group): THREE.Vector3[] {
@@ -71,6 +71,18 @@ describe("the street lamps' light", () => {
     expect(lit().slice(4000)).toEqual([[70, 9, 70]]);
     lamps.update(cam.position, 0, cam);
     expect(lamps.glows.visible).toBe(false);
+  });
+
+  it("puts a tile's lamps back where they were when the same ones come again (its far lamps giving way to its near ones)", () => {
+    const lamps = new NightLights(new THREE.Scene(), { range: 3000, map: null });
+    lamps.addGroup("a", tileOfLamps(0, 0, 40, 1));
+    lamps.addGroup("street", tileOfLamps(1000, 0, 300, 2));
+    lamps.addGroup("b", tileOfLamps(0, 1000, 40, 3));
+    const was = lamps.data.slice(), glow = (lamps.glows.geometry.getAttribute("position").array as Float32Array).slice();
+    lamps.addGroup("street", tileOfLamps(1000, 0, 300, 2));
+    expect(lamps.data).toEqual(was);
+    expect(lamps.glows.geometry.getAttribute("position").array).toEqual(glow);
+    expect(lamps.stats.lamps).toBe(380);
   });
 });
 
@@ -198,4 +210,104 @@ describe("the map of the lamps' light", () => {
       expect(sh.uniforms.uLampNear).toBe(LAMPS.uLampNear);
     }
   });
+});
+
+/** a lamp as the map's drawn from it: x, z, height, reach, power */
+type Drawn = [number, number, number, number, number];
+
+/**
+ * A renderer that only writes down what's drawn into each of the map's textures: the lamps in its near half and in its far one
+ * (what a graphics card would add up there). `canvas` is what it would draw on: it tells of the card losing everything.
+ */
+function recorder() {
+  let target: THREE.WebGLRenderTarget | null = null;
+  const held = new Map<THREE.WebGLRenderTarget, [Drawn[], Drawn[]]>(), canvas = new EventTarget();
+  const half = () => (target!.viewport.x > 0 ? 1 : 0);
+  const of = (t: THREE.WebGLRenderTarget) => held.get(t) ?? held.set(t, [[], []]).get(t)!;
+  const renderer = {
+    autoClear: true, domElement: canvas,
+    getRenderTarget: () => target, setRenderTarget: (t: THREE.WebGLRenderTarget | null) => { target = t; },
+    getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor: () => {},
+    clear: () => { of(target!)[half()] = []; },
+    render: (scene: THREE.Scene) => {
+      const g = (scene.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry, a = (g.getAttribute("aLamp") as THREE.InterleavedBufferAttribute).data.array;
+      for (let i = 0; i < g.instanceCount; i++) of(target!)[half()].push([a[i * 5]!, a[i * 5 + 1]!, a[i * 5 + 2]!, a[i * 5 + 3]!, a[i * 5 + 4]!]);
+    },
+  };
+  return { renderer: renderer as unknown as THREE.WebGLRenderer, canvas, held, /** the card's lost all it held */ wipe: () => held.clear() };
+}
+
+/** night lights with their map, somebody to look at them, and the map as it's read now: the lamps in each half, in order */
+function lit(mobile: boolean) {
+  const range = mobile ? 2600 : 3800, lamps = new NightLights(new THREE.Scene(), { range, map: lampMapFor(mobile, range) }), rec = recorder();
+  const eye = new THREE.PerspectiveCamera(), map = lamps.map!;
+  const step = () => lamps.update(eye.position, 1, eye, 720, rec.renderer);
+  const shown = (h: 0 | 1): string[] => {
+    const t = [...rec.held.keys()].find(q => q.texture === LAMPS.uLampMap.value);
+    return (t ? rec.held.get(t)![h] : []).map(l => l.map(v => v.toFixed(2)).join(" ")).sort();
+  };
+  /** frames till the pass under way (or the one that's due) is done */
+  const finish = () => { const p = map.stats.passes; let n = 0; while (map.stats.passes === p) { step(); if (++n > 500) throw new Error("the map's never done"); } return n; };
+  return { lamps, map, eye, rec, step, shown, finish };
+}
+
+/** a tile's worth of street lamps round (x, z): x, y, z of each, flat */
+function tileOfLamps(x: number, z: number, n: number, seed: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(x + ((i * 7919 + seed * 131) % 1000) - 500, 8.2, z + ((i * 104729 + seed * 977) % 1000) - 500);
+  return out;
+}
+
+/** those lamps as the map draws them */
+const drawn = (flat: number[]): string[] => {
+  const out: string[] = [];
+  for (let k = 0; k < flat.length; k += 3) out.push([flat[k]!, flat[k + 2]!, flat[k + 1]! - 0.3, lampReach(7.6), lampPower(7.6)].map(v => Math.fround(v).toFixed(2)).join(" "));
+  return out.sort();
+};
+
+describe("the map of the lamps' light, as it's drawn", () => {
+  for (const mobile of [false, true]) {
+    const on = mobile ? "a phone" : "a computer";
+
+    it(`shows a tile's lamps once each, on ${on}, when they're swapped for others while it's being drawn over several frames`, () => {
+      const { lamps, map, eye, step, shown, finish } = lit(mobile);
+      // 25 tiles round you, as the far ones are lit: their street lamps, and no more
+      const tiles = new Map<string, number[]>();
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) tiles.set(`street ${i}_${j}`, tileOfLamps(i * 1000, j * 1000, 420, (i + 2) * 5 + j + 2));
+      for (const [k, flat] of tiles) lamps.addGroup(k, flat);
+      eye.position.set(30, 10, -40);
+      step();
+      expect(map.stats.passes).toBe(1);
+      const all = () => drawn([...tiles.values()].flat());
+      expect(shown(1)).toEqual(all());
+      let seed = 100;
+      for (const key of ["street 0_0", "street 1_-1", "street -2_2", "street 0_1"]) for (const at of [1, 2, 3, 5, 8]) {
+        // (a lamp somewhere comes on: the map's drawn again, a share of the lamps a frame)
+        lamps.addGroup("one more", [2000 + seed, 8.2, 2000]);
+        const was = all(), p = map.stats.passes;
+        for (let f = 0; f < at; f++) step();
+        expect(map.stats.passes, "the pass is still under way").toBe(p);
+        // the tile comes near: its far lamps give way to its posts' own, the same lamps in another order (and one more, one fewer)
+        const flat = tiles.get(key)!, next: number[] = [];
+        for (let k = flat.length - 3; k >= 3; k -= 3) next.push(flat[k]!, flat[k + 1]!, flat[k + 2]!);
+        next.push(flat[0]! + 3 + seed++, 8.2, flat[2]!);
+        lamps.addGroup(key, next);
+        tiles.set(key, next);
+        // the pass that was under way shows what there was when it began: no lamp twice, none missing
+        finish();
+        const one = [2000 + seed - 1, 2000, 7.9, lampReach(7.6), lampPower(7.6)].map(v => Math.fround(v).toFixed(2)).join(" ");
+        expect(shown(1), `${key} swapped ${at} frames into a pass`).toEqual([...was, one].sort());
+        // and the next one, the new lamps
+        expect(finish()).toBeGreaterThan(3);
+        expect(shown(1), `${key}, the pass after`).toEqual([...all(), one].sort());
+        // (and the near half holds the nearer of them, once each too)
+        const near = shown(0), far = new Set(shown(1));
+        expect(near.length).toBeGreaterThan(200);
+        expect(new Set(near).size).toBe(near.length);
+        expect(near.every(l => far.has(l))).toBe(true);
+        lamps.removeGroup("one more");
+        finish();
+      }
+    }, 240000);
+  }
 });
