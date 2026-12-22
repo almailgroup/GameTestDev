@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Drape, HUNG, OFFSET } from "./cloak";
 import type { PeopleKit, Piece, Sexed } from "./kit";
 
 /**
@@ -131,10 +132,100 @@ function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number, scarve
 }
 
 /**
- * One person's mesh at a level of detail (0 the nearest the file has). The geometry's userData.loose
+ * The net a person's robe hangs on (cloak.ts), or null if they don't wear one: from the robe and the legs
+ * as this body has them. `cols` round, `rows` down.
+ */
+export function drapeOf(kit: PeopleKit, f: Figure, cols: number, rows: number): Drape | null {
+  const robe = f.parts.find(n => HUNG.has(n) && kit.has(n));
+  if (!robe) return null;
+  const p = kit.piece(robe);
+  const points = (q: Piece) => ({ pos: moved(q, f, q.n), bone: q.bone, wgt: q.wgt, n: q.n, triangles: q.lods[0]! });
+  return new Drape(kit, f.sex, cols, rows, points(p), [`skin_${f.sex}`, ...f.parts.filter(n => !HUNG.has(n) && kit.has(n))].map(n => points(kit.piece(n))));
+}
+
+type Stream = Float32Array | Int8Array | Uint8Array | Int16Array | Uint16Array;
+
+/**
+ * Cloth that hangs has to bend round a shin, which a robe's triangles are too big for (the further levels'
+ * most of all): any side longer than the net's own threads is halved, and halved again, each new point
+ * lying on the net between its two ends. The streams are made longer, `index` is changed; gives how many
+ * points there are now.
+ */
+function finer(streams: [string, Stream, number, boolean][], index: number[], total: number, d: Drape): number {
+  const at = (n: string) => streams.findIndex(s => s[0] === n), H = at("aHang"), B = at("skinIndex"), W = at("skinWeight");
+  const tall = d.top - d.hem, round = 2 * Math.PI * 0.2, most = Math.max(tall / (d.rows - 1), round / d.cols) * 1.25;
+  // each new point: its two ends
+  const ends: [number, number][] = [], halves = new Map<number, number>();
+  const hang = streams[H]![1];
+  const u: number[] = [], v: number[] = [], on: boolean[] = [];
+  for (let i = 0; i < total; i++) { u.push(hang[i * 4]! / 65535); v.push(hang[i * 4 + 1]! / 65535); on.push(hang[i * 4 + 2]! > 0); }
+  const between = (a: number, b: number) => { let x = b - a; x -= Math.round(x); const m = a + x / 2; return m - Math.floor(m); };
+  let work = index.slice();
+  for (let pass = 0; pass < 5; pass++) {
+    halves.clear();
+    const half = (a: number, b: number): number => {
+      if (!on[a] || !on[b]) return -1;
+      let du = Math.abs(u[a]! - u[b]!);
+      if (du > 0.5) du = 1 - du;
+      if (Math.hypot(du * round, (v[a]! - v[b]!) * tall) < most) return -1;
+      const k = Math.min(a, b) * 65536 + Math.max(a, b);
+      let m = halves.get(k);
+      if (m === undefined) {
+        halves.set(k, m = total + ends.length);
+        ends.push([a, b]);
+        u.push(between(u[a]!, u[b]!)); v.push((v[a]! + v[b]!) / 2); on.push(true);
+      }
+      return m;
+    };
+    const out: number[] = [];
+    for (let i = 0; i < work.length; i += 3) {
+      const a = work[i]!, b = work[i + 1]!, c = work[i + 2]!, x = half(a, b), y = half(b, c), z = half(c, a), n = +(x >= 0) + +(y >= 0) + +(z >= 0);
+      if (!n) out.push(a, b, c);
+      else if (n === 3) out.push(a, x, z, x, b, y, z, y, c, x, y, z);
+      // (one or two sides halved: cut from there to the corner across, or to the other half)
+      else if (n === 1) { if (x >= 0) out.push(a, x, c, x, b, c); else if (y >= 0) out.push(b, y, a, y, c, a); else out.push(c, z, b, z, a, b); }
+      else if (x < 0) out.push(c, z, y, a, b, y, a, y, z);
+      else if (y < 0) out.push(a, x, z, x, b, c, x, c, z);
+      else out.push(b, y, x, c, a, x, c, x, y);
+    }
+    const same = out.length === work.length;
+    work = out;
+    if (same) break;
+  }
+  if (!ends.length) return total;
+  const n = total + ends.length;
+  streams.forEach((s, k) => {
+    const [, old, size] = s, a = s[1] = new (old.constructor as new (n: number) => Stream)(n * size), whole = !(old instanceof Float32Array);
+    a.set(old);
+    ends.forEach(([p, q], e) => {
+      const o = (total + e) * size;
+      if (k === B || k === W) return;
+      for (let c = 0; c < size; c++) { const m = (a[p * size + c]! + a[q * size + c]!) / 2; a[o + c] = whole ? Math.round(m) : m; }
+      if (k === H) a[o] = Math.round(u[total + e]! * 65535);
+      // (a kind is one or the other's, not between)
+      if (s[0] === "aMeta") for (let c = 0; c < size; c++) a[o + c] = a[p * size + c]!;
+    });
+  });
+  // the bones both ends follow, the four that count for most
+  const bone = streams[B]![1], wgt = streams[W]![1];
+  ends.forEach(([p, q], e) => {
+    const sum = new Map<number, number>();
+    for (const i of [p, q]) for (let c = 0; c < 4; c++) { const w = wgt[i * 4 + c]!; if (w) sum.set(bone[i * 4 + c]!, (sum.get(bone[i * 4 + c]!) ?? 0) + w); }
+    const best = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = best.reduce((x, y) => x + y[1], 0), o = (total + e) * 4;
+    let left = 255;
+    // (the strongest takes what rounding leaves over)
+    for (let c = best.length - 1; c >= 0; c--) { bone[o + c] = best[c]![0]; left -= wgt[o + c] = c ? Math.round((best[c]![1] / all) * 255) : left; }
+  });
+  index.length = 0;
+  for (const i of work) index.push(i);
+  return n;
+}
+
+/**
+ * One person's mesh at a level of detail (0 the nearest the file has), its robe hung on `drape` if given. The geometry's userData.loose
  * marks points that hang away from the body (skirts), for whoever measures the body by its skin.
  */
-export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.BufferGeometry {
+export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Drape | null = null, slim = IN_ROBE): THREE.BufferGeometry {
   const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
   const skin = kit.piece(`skin_${f.sex}`);
   const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n)).map(n => kit.piece(n))];
@@ -152,10 +243,13 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     }
   }
   const counts = pieces.map(p => pointsOf(p.lods[lod]!));
-  const total = counts.reduce((a, b) => a + b, 0);
+  let total = counts.reduce((a, b) => a + b, 0);
   const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
   const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
   const index: number[] = [];
+  // where each point of a robe is on its net, how far off it, and how it faces there
+  const hang = drape && new Uint16Array(total * 4), off = drape && new Int16Array(total * 4), face = drape && new Int8Array(total * 4);
+  const a3 = new Float32Array(3), o3 = new Float32Array(3), f3 = new Float32Array(3);
   // which face: the face's part of the picture is moved to theirs
   const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = kit.header.tiles[`face_${f.sex}${f.face}`] ?? t0;
   const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
@@ -203,8 +297,17 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     if (robed && p === skin) for (let i = 0; i < n; i++) {
       const y = p.pos[i * 3 + 1]!;
       if (y < 0.12 || y > 0.8) continue;
-      const by = IN_ROBE * Math.min(1, (y - 0.12) / 0.12);
+      const by = slim * Math.min(1, (y - 0.12) / 0.12);
       for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * by;
+    }
+    if (drape && HUNG.has(p.name)) for (let i = 0; i < n; i++) {
+      const q = (at + i) * 3, m = (at + i) * 4;
+      if (!drape.hang(pos[q]!, pos[q + 1]!, pos[q + 2]!, p.nrm[i * 4]! / 127, p.nrm[i * 4 + 1]! / 127, p.nrm[i * 4 + 2]! / 127, a3, o3, f3)) continue;
+      for (let c = 0; c < 3; c++) {
+        hang![m + c] = Math.round(a3[c]! * 65535);
+        off![m + c] = Math.round(Math.min(1, Math.max(-1, o3[c]! / OFFSET)) * 32767);
+        face![m + c] = Math.round(f3[c]! * 127);
+      }
     }
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
@@ -217,12 +320,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     at += n;
   });
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(nrm, 4, true));
-  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2, true));
-  g.setAttribute("skinIndex", new THREE.BufferAttribute(bone, 4));
-  g.setAttribute("skinWeight", new THREE.BufferAttribute(wgt, 4, true));
-  g.setAttribute("aMeta", new THREE.BufferAttribute(meta, 4));
+  const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false]];
+  if (drape) {
+    streams.push(["aHang", hang!, 4, true], ["aOff", off!, 4, true], ["aFace", face!, 4, true]);
+    total = finer(streams, index, total, drape);
+  }
+  for (const [name, a, size, norm] of streams) g.setAttribute(name, new THREE.BufferAttribute(a, size, norm));
   g.setIndex(new THREE.BufferAttribute(total < 65536 ? new Uint16Array(index) : new Uint32Array(index), 1));
   // (they're never culled by their box: the Character looks after that)
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2);

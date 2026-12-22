@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { OFFSET, type Cloak } from "./cloak";
 import type { PeopleKit } from "./kit";
 import type { Paint } from "./look";
 
@@ -34,13 +35,48 @@ varying float vWeave;
 `;
 
 /**
- * Long skirts: a point between the legs follows both, half each, and when one leg reaches out (a
+ * A robe that hangs (cloak.ts): its net's places and the ways it faces come in a picture, and each point
+ * of the robe is laid on it, as far off it as it was made. `hung`: how much of a point the net carries.
+ */
+const NET = /* glsl */ `
+attribute vec4 aHang;
+attribute vec4 aOff;
+attribute vec4 aFace;
+uniform highp sampler2D uNet;
+uniform vec3 uHung;
+float hung = 0.0;
+vec3 hungAt;
+vec3 hungFace;
+void hang() {
+  hung = aHang.z * uHung.z;
+  if (hung <= 0.0) return;
+  vec2 g = vec2(aHang.x * uHung.x, aHang.y * (uHung.y - 1.0));
+  ivec2 i = ivec2(min(floor(g), uHung.xy - vec2(1.0, 2.0)));
+  vec2 f = g - vec2(i);
+  ivec2 n = ivec2(0, int(uHung.y));
+  vec3 a = texelFetch(uNet, i, 0).xyz, b = texelFetch(uNet, i + ivec2(1, 0), 0).xyz, c = texelFetch(uNet, i + ivec2(0, 1), 0).xyz, d = texelFetch(uNet, i + ivec2(1, 1), 0).xyz;
+  vec3 out_ = normalize(mix(
+    mix(texelFetch(uNet, i + n, 0).xyz, texelFetch(uNet, i + n + ivec2(1, 0), 0).xyz, f.x),
+    mix(texelFetch(uNet, i + n + ivec2(0, 1), 0).xyz, texelFetch(uNet, i + n + ivec2(1, 1), 0).xyz, f.x), f.y));
+  vec3 round_ = mix(b - a, d - c, f.y);
+  round_ = normalize(round_ - out_ * dot(round_, out_));
+  vec3 down_ = cross(out_, round_), o = aOff.xyz * ${OFFSET.toFixed(3)};
+  hungAt = mix(mix(a, b, f.x), mix(c, d, f.x), f.y) + round_ * o.x + out_ * o.y + down_ * o.z;
+  hungFace = round_ * aFace.x + out_ * aFace.y + down_ * aFace.z;
+}
+`;
+const NET_FACE = /* glsl */ `#include <skinnormal_vertex>
+hang();
+if (hung > 0.0) objectNormal = mix(normalize(objectNormal), normalize(hungFace), hung);`;
+
+/**
+ * Skirts that aren't hung on a net (a saree; anyone far off): a point between the legs follows both, half each, and when one leg reaches out (a
  * running stride) half isn't far enough: the leg comes through. So it goes with whichever leg takes
  * it further out from the body, blending over a couple of centimetres (tools/people measures this).
  */
 const SKIRT = /* glsl */ `#include <skinning_vertex>
 #ifdef USE_SKINNING
-if (aMeta.y > 0.5 && aMeta.y < 1.5) {
+if (aMeta.y > 0.5 && aMeta.y < 1.5 && hung < 1.0) {
   vec4 l = step(uLegs.x, skinIndex) * step(skinIndex, uLegs.yyyy) * skinWeight;
   vec4 r = step(uLegs.z, skinIndex) * step(skinIndex, uLegs.wwww) * skinWeight;
   float wl = dot(l, vec4(1.0)), wr = dot(r, vec4(1.0)), both = wl + wr;
@@ -54,6 +90,7 @@ if (aMeta.y > 0.5 && aMeta.y < 1.5) {
     transformed = (bindMatrixInverse * mix(pr, pl, k)).xyz;
   }
 }
+if (hung > 0.0) transformed = mix(transformed, hungAt, hung);
 #endif`;
 
 /**
@@ -166,22 +203,27 @@ const legsOf = (kit: PeopleKit): { uLegs: U<THREE.Vector4>; uHips: U<number> } =
   uHips: { value: kit.header.bones.indexOf("pelvis") },
 });
 
-/** What casts everyone's shadow: the same shape as is drawn, skirts and all (or a robe would shade itself). */
+/** the net a robe hangs on, as the shader takes it: its picture, and how many points round and down, and how much it counts */
+export interface Hanging { uNet: U<THREE.Texture | null>; uHung: U<THREE.Vector3> }
+const notHanging = (): Hanging => ({ uNet: { value: null }, uHung: { value: new THREE.Vector3(1, 2, 0) } });
+
+/** What casts a person's shadow: the same shape as is drawn, skirts and all (or a robe would shade itself). */
+function shadowWith(kit: PeopleKit, hanging: Hanging): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial(), u = { ...legsOf(kit), ...hanging };
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\nattribute vec4 aMeta;\nuniform vec4 uLegs;\nuniform float uHips;\n${NET}`)
+      .replace("#include <skinning_vertex>", `hang();\n${SKIRT}`);
+  };
+  m.customProgramCacheKey = () => "person-shadow";
+  return m;
+}
 const shadows = new WeakMap<PeopleKit, THREE.MeshDepthMaterial>();
+/** (one for everyone whose robe isn't hanging: PersonMaterial has their own for those whose is) */
 export function shadowOf(kit: PeopleKit): THREE.MeshDepthMaterial {
   let m = shadows.get(kit);
-  if (!m) {
-    m = new THREE.MeshDepthMaterial();
-    const u = legsOf(kit);
-    m.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, u);
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 aMeta;\nuniform vec4 uLegs;\nuniform float uHips;")
-        .replace("#include <skinning_vertex>", SKIRT);
-    };
-    m.customProgramCacheKey = () => "person-shadow";
-    shadows.set(kit, m);
-  }
+  if (!m) shadows.set(kit, m = shadowWith(kit, notHanging()));
   return m;
 }
 
@@ -191,11 +233,12 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>;
     uMask: U<THREE.Texture>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>;
-  };
+  } & Hanging;
+  private own: THREE.MeshDepthMaterial | null = null;
   private readonly tiles: PeopleKit["header"]["tiles"];
   private readonly neutral: number;
 
-  constructor(kit: PeopleKit) {
+  constructor(private readonly kit: PeopleKit) {
     const t = kit.textures!;
     super({ map: t.colour, normalMap: t.normal, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
     this.tiles = kit.header.tiles;
@@ -212,15 +255,17 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uScalp: { value: new THREE.Color() },
       uLips: { value: new THREE.Vector4() },
       ...legsOf(kit),
+      ...notHanging(),
       uBrows: { value: 0 },
     };
     this.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\n${inside(VERTEX_HEAD)}`)
+        .replace("#include <common>", `#include <common>\n${inside(VERTEX_HEAD)}${NET}`)
         .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
         .replace("#include <uv_pars_vertex>", inside(THREE.ShaderChunk.uv_pars_vertex))
         .replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex))
+        .replace("#include <skinnormal_vertex>", NET_FACE)
         .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
 int slot = int(aMeta.x + 0.5);
 vTintA = uTint[slot];
@@ -241,6 +286,23 @@ if (aMeta.y > 1.5) vRest.z = -100.0;`)
         .replace("#include <map_fragment>", COLOUR)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;");
     };
+  }
+
+  /** Hang their robe on this net, `much` of it (0: it bends with their legs again). */
+  hang(net: Cloak | null, much: number): void {
+    const { uNet, uHung } = this.u;
+    if (net) { uNet.value = net.picture; uHung.value.set(net.drape.cols, net.drape.rows, much); }
+    else uHung.value.z = 0;
+  }
+
+  /** what casts their shadow */
+  get shadow(): THREE.MeshDepthMaterial {
+    return this.own ??= shadowWith(this.kit, { uNet: this.u.uNet, uHung: this.u.uHung });
+  }
+
+  override dispose(): void {
+    this.own?.dispose();
+    super.dispose();
   }
 
   /** (one program for everyone, or two: hair in cut-out strands has to throw pixels away, which costs phones) */

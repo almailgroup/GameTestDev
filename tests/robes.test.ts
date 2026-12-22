@@ -1,0 +1,205 @@
+import { readFileSync } from "node:fs";
+import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { describe, expect, it } from "vitest";
+import type { CharacterAssets } from "../src/engine/character/assets";
+import { Character } from "../src/engine/character/Character";
+import type { BodyParams } from "../src/engine/character/params";
+import type { Cloak } from "../src/engine/character/people/cloak";
+import { PeopleKit } from "../src/engine/character/people/kit";
+import { personFor, type DressName } from "../src/engine/character/people/look";
+import { playerBody } from "../src/engine/character/people/player";
+import { standKit } from "../src/engine/character/people/stand";
+import { playerAssets } from "./helpers/character";
+
+const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
+const WALK = "M_Neutral_Walk_Loop_F", RUN = "M_Neutral_Run_Loop_F", BENCH = "M_interaction_bench_idle_loop";
+
+let assets: Promise<CharacterAssets> | null = null;
+const load = () => assets ??= (async () => {
+  await MeshoptDecoder.ready;
+  const base = await playerAssets(), kit = PeopleKit.read(buf("public/assets/characters/people/people.bin"), { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } as never);
+  return { ...base, people: { kit, finest: 0, m: standKit(kit, "m", base.bodies.male!.scene), f: standKit(kit, "f", base.bodies.male!.scene) } } as unknown as CharacterAssets;
+})();
+
+type Inside = { person: { cloak: Cloak; far: number; hangs: number }; meshes: THREE.SkinnedMesh[] };
+
+/** Someone in a robe, `me` as the player is: their mesh, their cloth and a way to have them move for a frame. */
+async function robed(p: BodyParams, me: boolean) {
+  const c = new Character(await load(), p), inside = c as unknown as Inside;
+  if (me) c.finest = 0;
+  c.showDetail(0);
+  inside.person.far = 2;
+  const mesh = inside.meshes[0]!;
+  let z = 0;
+  const go = (clip: string, speed: number, frames: number, each?: () => void) => {
+    for (let i = 0; i < frames; i++) {
+      if (speed) c.playPaced(clip, speed, 0); else c.play(clip, 0);
+      z += speed / 60;
+      c.root.position.z = z;
+      c.update(1 / 60);
+      c.root.updateMatrixWorld(true);
+      mesh.skeleton.update();
+      each?.();
+    }
+  };
+  return { c, mesh, cloak: inside.person.cloak, person: inside.person, go };
+}
+
+/** the points of the legs (from the knees' and ankles' bones up to under the hips), with the bones each goes by */
+function legsOf(mesh: THREE.SkinnedMesh): { i: number; from: THREE.Bone; to: THREE.Bone }[] {
+  const g = mesh.geometry, P = g.attributes.position!, H = g.attributes.aHang!, B = g.attributes.skinIndex!, W = g.attributes.skinWeight!, bones = mesh.skeleton.bones, used = new Set<number>(g.index!.array as Iterable<number>);
+  const named = (n: string) => bones.find(b => b.name === n)!, next: Record<string, THREE.Bone> = { thigh_l: named("calf_l"), thigh_r: named("calf_r"), calf_l: named("foot_l"), calf_r: named("foot_r") };
+  const out: ReturnType<typeof legsOf> = [];
+  for (const i of used) {
+    if (H.getZ(i) > 0 || P.getY(i) > 0.86) continue;
+    let b = 0, w = 0;
+    for (let k = 0; k < 4; k++) if (W.getComponent(i, k) > w) { w = W.getComponent(i, k); b = B.getComponent(i, k); }
+    const to = next[bones[b]!.name];
+    if (to) out.push({ i, from: bones[b]!, to });
+  }
+  return out;
+}
+
+/** How far the legs stand out through the cloth just now, m: the furthest point's way out past it, from the middle of the leg. */
+function through(mesh: THREE.SkinnedMesh, net: Cloak, legs: ReturnType<typeof legsOf>): number {
+  const { cols, rows } = net.drape, inv = mesh.matrixWorld.clone().invert(), px = net.picture.image.data as Float32Array;
+  const at = (r: number, c: number) => new THREE.Vector3().fromArray(px, (r * (cols + 1) + (c % cols)) * 4), P = Array.from({ length: rows * cols }, (_, i) => at((i / cols) | 0, i % cols));
+  const ray = new THREE.Ray(), hit = new THREE.Vector3(), v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  let most = 0;
+  for (const { i, from, to } of legs) {
+    mesh.getVertexPosition(i, v);
+    a.setFromMatrixPosition(from.matrixWorld).applyMatrix4(inv);
+    b.setFromMatrixPosition(to.matrixWorld).applyMatrix4(inv).sub(a);
+    a.addScaledVector(b, THREE.MathUtils.clamp(v.clone().sub(a).dot(b) / b.lengthSq(), 0, 1));
+    const far = a.distanceTo(v);
+    ray.origin.copy(a);
+    ray.direction.copy(v).sub(a).normalize();
+    for (let r = 1; r < rows - 1; r++) for (let q = 0; q < cols; q++) {
+      const A = P[r * cols + q]!, B = P[r * cols + (q + 1) % cols]!, C = P[(r + 1) * cols + q]!, D = P[(r + 1) * cols + (q + 1) % cols]!;
+      if (Math.min(A.distanceToSquared(a), D.distanceToSquared(a)) > 0.09) continue;
+      if (ray.intersectTriangle(A, B, C, false, hit) || ray.intersectTriangle(B, D, C, false, hit)) most = Math.max(most, far - hit.distanceTo(a));
+    }
+  }
+  return most;
+}
+
+/** How many thighs and shins are outside the cloth altogether, or cross it (then none of their skin is found coming through). */
+function outside(mesh: THREE.SkinnedMesh, net: Cloak): number {
+  const { cols, rows } = net.drape, inv = mesh.matrixWorld.clone().invert(), px = net.picture.image.data as Float32Array, bones = mesh.skeleton.bones;
+  const at = (r: number, c: number) => new THREE.Vector3().fromArray(px, (r * (cols + 1) + (c % cols)) * 4), P = Array.from({ length: rows * cols }, (_, i) => at((i / cols) | 0, i % cols));
+  const joint = (n: string) => new THREE.Vector3().setFromMatrixPosition(bones.find(b => b.name === n)!.matrixWorld).applyMatrix4(inv), hit = new THREE.Vector3();
+  let n = 0;
+  for (const s of ["l", "r"]) for (const [from, to] of [["thigh", "calf"], ["calf", "foot"]]) {
+    const a = joint(`${from}_${s}`), b = joint(`${to}_${s}`), ray = new THREE.Ray(a, b.clone().sub(a).normalize()), far = a.distanceTo(b);
+    let out = false;
+    for (let r = 1; r < rows - 1; r++) for (let q = 0; q < cols; q++) {
+      const A = P[r * cols + q]!, B = P[r * cols + (q + 1) % cols]!, C = P[(r + 1) * cols + q]!, D = P[(r + 1) * cols + (q + 1) % cols]!;
+      if (ray.intersectTriangle(A, B, C, false, hit) || ray.intersectTriangle(B, D, C, false, hit)) { const t = hit.distanceTo(a) / far; if (t > 0.02 && t < 1) out = true; }
+    }
+    if (out) n++;
+  }
+  return n;
+}
+
+describe("a robe hangs", () => {
+  for (const [how, clip, speed] of [["walking", WALK, 1.4], ["running", RUN, 4.2]] as const) it(`with no leg through the player's, ${how}`, async () => {
+    const { mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true), legs = legsOf(mesh);
+    expect(legs.length).toBeGreaterThan(100);
+    // (from the first step on)
+    let k = 0, most = 0, out = 0;
+    go(clip, speed, 60, () => { if (k++ % 3 === 0) out += outside(mesh, cloak); });
+    // (every few frames for more than a whole stride of either leg)
+    go(clip, speed, 70, () => { if (k++ % 5 === 0) { most = Math.max(most, through(mesh, cloak, legs)); out += outside(mesh, cloak); } });
+    expect(most, `${(most * 100).toFixed(1)} cm out`).toBeLessThan(0.005);
+    expect(out).toBe(0);
+  }, 60000);
+
+  it("with no leg out of it in a running jump, nor out of anyone's at a run", async () => {
+    const { c, mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true);
+    go(RUN, 4.2, 60);
+    let k = 0, out = 0;
+    const look = () => { if (k++ % 2 === 0) out += outside(mesh, cloak); };
+    for (let i = 0; i < 44; i++) {
+      const t = i / 60;
+      c.root.position.y = Math.max(0, 3.6 * t - 4.9 * t * t);
+      go(i < 24 ? "M_Neutral_Jump_F_Start_Run_Lfoot" : "M_Neutral_Jump_Loop_Fall", 4.2, 1, look);
+    }
+    c.root.position.y = 0;
+    go(RUN, 4.2, 40, look);
+    expect(out).toBe(0);
+    for (const dress of ["dishdasha", "abaya"] as const) {
+      const him = await robed(personFor(3, { place: "street", dress }), false);
+      him.go(RUN, 4, 90, () => { if (k++ % 3 === 0) out += outside(him.mesh, him.cloak); });
+      expect(out, dress).toBe(0);
+    }
+  }, 60000);
+
+  it("and it moves: the hem swings with the stride, reaching past the back foot's heel and coming back", async () => {
+    const { cloak, go } = await robed(playerBody("dishdasha", 7, true), true), { cols, rows } = cloak.drape, backs: number[] = [];
+    const back = () => { let z = Infinity; for (let q = 0; q < cols; q++) z = Math.min(z, cloak.p[((rows - 1) * cols + q) * 3 + 2]!); backs.push(z); };
+    go(WALK, 1.4, 60);
+    go(WALK, 1.4, 70, back);
+    expect(Math.max(...backs) - Math.min(...backs)).toBeGreaterThan(0.12);
+    // it settles once they stand still
+    go("M_Neutral_Stand_Idle_Loop", 0, 150);
+    const was = cloak.p.slice();
+    go("M_Neutral_Stand_Idle_Loop", 0, 6);
+    let most = 0;
+    for (let i = 0; i < was.length; i++) most = Math.max(most, Math.abs(cloak.p[i]! - was[i]!));
+    expect(most).toBeLessThan(0.03);
+  }, 60000);
+
+  it("on everyone who wears one, down to where it was cut to, without falling apart", async () => {
+    for (const dress of ["dishdasha", "abaya", "kameez", "dress"] as DressName[]) {
+      const { mesh, cloak, person, go } = await robed(personFor(3, { place: "street", dress }), false), D = cloak.drape;
+      go(WALK, 1.3, 90);
+      expect(person.hangs, dress).toBe(1);
+      expect(cloak.p.every(Number.isFinite), dress).toBe(true);
+      // (every line of it from the hips to the hem is about as long as it was cut)
+      for (let q = 0; q < D.cols; q++) {
+        let long = 0;
+        for (let i = q + D.cols; i < D.n; i += D.cols) long += Math.hypot(...[0, 1, 2].map(k => cloak.p[i * 3 + k]! - cloak.p[(i - D.cols) * 3 + k]!));
+        expect(long / D.fall[D.n - D.cols + q]!, `${dress}, line ${q}`).toBeLessThan(1.3);
+        expect(long / D.fall[D.n - D.cols + q]!, `${dress}, line ${q}`).toBeGreaterThan(0.75);
+      }
+      // (points put in to let it bend follow the bones as wholly as the rest)
+      const g = mesh.geometry, H = g.attributes.aHang!, W = g.attributes.skinWeight!;
+      for (let i = 0; i < W.count; i++) expect(W.getX(i) + W.getY(i) + W.getZ(i) + W.getW(i)).toBeCloseTo(1, 2);
+      expect(H.count).toBe(g.attributes.position!.count);
+    }
+  }, 60000);
+
+  it("lies along the thighs of somebody sitting", async () => {
+    const { mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true), bones = mesh.skeleton.bones, { cols, rows, top, hem } = cloak.drape;
+    go(BENCH, 0, 120);
+    const knee = new THREE.Vector3().setFromMatrixPosition(bones.find(b => b.name === "calf_l")!.matrixWorld).applyMatrix4(mesh.matrixWorld.clone().invert());
+    // the front of the robe at the height of the knee, as it was cut: near the knee, not hanging through the seat
+    const r = Math.round(((top - 0.5) / (top - hem)) * (rows - 1)), px = cloak.picture.image.data as Float32Array;
+    let near = Infinity;
+    for (let q = 0; q < cols; q++) near = Math.min(near, new THREE.Vector3().fromArray(px, (r * (cols + 1) + q) * 4).distanceTo(knee));
+    expect(near).toBeLessThan(0.16);
+  }, 60000);
+
+  it("starts afresh when they're put somewhere else, instead of being dragged there", async () => {
+    const { c, mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true);
+    go(WALK, 1.4, 60);
+    c.root.position.set(400, 3, -250);
+    c.update(1 / 60);
+    c.root.updateMatrixWorld(true);
+    mesh.skeleton.update();
+    const { cols, rows, n } = cloak.drape, px = cloak.picture.image.data as Float32Array;
+    for (let i = 0; i < n; i++) { const o = (((i / cols) | 0) * (cols + 1) + (i % cols)) * 4; expect(Math.hypot(px[o]!, px[o + 1]! - 0.6, px[o + 2]!)).toBeLessThan(1.2); }
+    expect(rows).toBeGreaterThan(8);
+  }, 60000);
+
+  it("by itself for only the nearest few in a crowd", async () => {
+    const crowd = await Promise.all(Array.from({ length: 12 }, (_, i) => robed(personFor(20 + i, { place: "street", dress: "dishdasha" }), false)));
+    crowd.forEach((p, i) => { p.person.far = 3 + i; });
+    for (let k = 0; k < 30; k++) for (const p of crowd) p.go(WALK, 1.3, 1);
+    const hung = crowd.map(p => p.person.hangs > 0);
+    expect(hung.filter(Boolean).length).toBeLessThanOrEqual(Character.robes + 1);
+    expect(hung.slice(0, Character.robes - 1).every(Boolean)).toBe(true);
+    expect(hung[11]).toBe(false);
+  }, 60000);
+});

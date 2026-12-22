@@ -4,7 +4,7 @@ import "./world/env/fog3d";
 import "./styles.css";
 import { loadCharacters } from "./engine/character/assets";
 import type { GroundProbe } from "./engine/animation/FootIK";
-import type { Character } from "./engine/character/Character";
+import { Character } from "./engine/character/Character";
 import { newSeed, type BodyParams } from "./engine/character/params";
 import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/player";
 import { personFor } from "./engine/character/people/look";
@@ -97,7 +97,8 @@ if (quality.mobile) document.body.classList.add("touch-ui");
 // (the building kit's middle and small detail drawn nearer)
 LOD_RANGE[1] = quality.lod[0];
 LOD_RANGE[2] = quality.lod[1];
-// (and the vehicles' wheels in full detail for fewer, plain ones less far)
+// (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
+if (quality.mobile) Character.robes = 3;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.setPixelRatio(quality.pixelRatio);

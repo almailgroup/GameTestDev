@@ -151,7 +151,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     [`docs/WORLD.md`](docs/WORLD.md). They look
     like the people of Kuwait: dishdashas with a ghutra, shemagh or gahfiya, abayas and hijabs,
     and the clothes of everyone else who lives here, by the kind of place and the weather (the mix is a
-    table in `src/engine/character/people/look.ts`; `people.html` lines them all up).
+    table in `src/engine/character/people/look.ts`; `people.html` lines them all up). Robes hang as
+    cloth from the hips: yours always, and those of the people nearest you; the legs push them from
+    inside and don't come through (`src/engine/character/people/cloak.ts`).
   - **The desert:** gravel plains, dune fields, the Mutla escarpment and coastal salt flats, with
     winter camps, farms, camel pens, oil fields (flares burning at night), pylon lines, pipelines
     and beach chalets.
