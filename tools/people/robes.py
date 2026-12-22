@@ -15,6 +15,21 @@ def wrap(a):
     return np.angle(np.exp(1j * a))
 
 
+# the man's neck: how far forward its middle is at a height, and where a collar's foot runs round it
+NECK_Z = lambda y: 0.042 + 0.32 * (np.minimum(y, 1.56) - 1.50)
+
+
+def neck_angle(p):
+    """round the neck, 0 at the throat"""
+    return np.arctan2(p[..., 0], p[..., 2] - NECK_Z(p[..., 1]))
+
+
+def collar_foot(p):
+    """how high the seam of a stand collar is, on the side of the neck a point is on"""
+    a = neck_angle(p)
+    return 1.4825 - 0.0165 * np.cos(a) + 0.004 * np.sin(a) ** 2
+
+
 class Shell:
     """The part of the tights a garment is cut from, on one figure: which faces, and how points move as it is let out."""
 

@@ -156,7 +156,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
   // (a scarf wrapped under the chin lies out in front of the lips, and hides none of them)
   const mouth = mouthOf(pieces[1]!);
   let scarves = 0;
-  for (const q of ["hijab_a", "hijab_b", "ghutra"]) if (f.parts.includes(q)) scarves |= 1 << (kit.header.covers?.[q] ?? 31);
+  for (const q of ["hijab_a", "underscarf", "hijab_b", "ghutra"]) if (f.parts.includes(q)) scarves |= 1 << (kit.header.covers?.[q] ?? 31);
   let at = 0;
   pieces.forEach((p, k) => {
     const n = counts[k]!;
