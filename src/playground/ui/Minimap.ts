@@ -22,6 +22,8 @@ export class Minimap {
   private wait = 0;
   private rewait = 0;
   private age = 0;
+  /** what the map last showed: where, which way, how far it reached, and how long ago that was */
+  private readonly drawn = { x: NaN, z: NaN, heading: 0, reach: 0, age: 0, W: 0 };
   /** how far the map reaches from you, m (more the faster you go) */
   private reach = 180;
   /** said when you get there */
@@ -47,12 +49,14 @@ export class Minimap {
     this.dest = d;
     this.way = null;
     this.rewait = 0;
+    this.drawn.x = NaN;
     this.el.classList.toggle("going", !!d);
   }
 
   /** Each frame: where you are, which way you face (0 = +z, as the player's heading), how fast. */
   update(dt: number, x: number, z: number, heading: number, speed: number, shown = true): void {
-    this.el.style.display = shown ? "" : "none";
+    const display = shown ? "" : "none";
+    if (this.el.style.display !== display) this.el.style.display = display;
     if (!shown) return;
     // (zooming out as you speed up, slowly)
     const want = 180 + Math.min(420, speed * 9);
@@ -79,14 +83,22 @@ export class Minimap {
     }
     // (drawn some twenty times a second: it needn't be every frame)
     this.wait -= dt;
+    this.drawn.age += dt;
     if (this.wait > 0) return;
     this.wait = 0.05;
+    // (nor at all while it would look the same: only once a second, for what's come in round you since)
+    const was = this.drawn, s = (was.W || 140) / 2 / this.reach, turned = Math.abs(Math.atan2(Math.sin(heading - was.heading), Math.cos(heading - was.heading)));
+    if (Math.hypot(x - was.x, z - was.z) * s < 0.2 && turned < 0.004 && Math.abs(this.reach / was.reach - 1) < 0.003 && was.age < 1) return;
+    was.x = x; was.z = z; was.heading = heading; was.reach = this.reach;
+    // (its size on the page, asked for once a second too: asking has the browser lay the page out there and then)
+    if (was.age >= 1 || !was.W) was.W = this.canvas.clientWidth || 140;
+    if (was.age >= 1) was.age = 0;
     this.draw(x, z, heading);
   }
 
   private draw(px: number, pz: number, heading: number): void {
     const cv = this.canvas, dpr = Math.min(3, window.devicePixelRatio || 1);
-    const W = cv.clientWidth || 140;
+    const W = this.drawn.W;
     if (cv.width !== Math.round(W * dpr)) { cv.width = cv.height = Math.round(W * dpr); }
     const g = cv.getContext("2d")!, R = W / 2, s = (R - 4) / this.reach;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);

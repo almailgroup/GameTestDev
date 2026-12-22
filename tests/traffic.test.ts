@@ -77,6 +77,24 @@ describe("the vehicles", () => {
   });
 });
 
+describe("fewer cars, where the game can't keep up", () => {
+  it("fewer are wanted at once, and the ones over go unseen, a few at a time; asked for again, they come back", async () => {
+    const t = new Traffic(new THREE.Scene(), [straight(2)], { world: await PhysicsWorld.create(), max: 40 }), focus = new THREE.Vector3();
+    run(t, 2, focus);
+    const full = t.count, near = () => all(t).filter(c => Math.hypot(c.x, c.z) < 60).length;
+    expect(full).toBeGreaterThan(10);
+    t.share = 0.5;
+    const beside = near();
+    t.update(DT, focus);
+    expect(near()).toBeGreaterThanOrEqual(beside - 1);
+    run(t, 40, focus);
+    expect(t.count).toBeLessThanOrEqual(Math.round(full * 0.5) + 2);
+    t.share = 1;
+    run(t, 20, focus);
+    expect(t.count).toBeGreaterThan(full * 0.8);
+  });
+});
+
 describe("the traffic", () => {
   it("keeps to the right of the centre line", () => {
     const t = new Traffic(new THREE.Scene(), [straight(2)], { seed: 1 });

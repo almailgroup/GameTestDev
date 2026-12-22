@@ -21,8 +21,9 @@ import { LAYER_FURNITURE, LAYER_GLASS, PhysicsWorld } from "../../engine/physics
 import { Phone, PHONE_LAYER } from "../../engine/phone/Phone";
 import type { RayProbe } from "../../engine/player/Mantle";
 import { Player } from "../../engine/player/Player";
-import type { Quality, ResolutionScaler } from "../../engine/core/device";
+import type { Quality } from "../../engine/core/device";
 import type { FirstSight } from "../../engine/core/firstSight";
+import { CHOICES, type Governor, type GraphicsSetting } from "../../engine/core/graphics";
 import { Soundscape } from "../../engine/audio/Soundscape";
 import { Hud } from "../../playground/debug/Hud";
 import { PhysicsView } from "../../playground/debug/PhysicsView";
@@ -102,7 +103,10 @@ export interface Shared {
   camera: THREE.PerspectiveCamera;
   env: Environment;
   quality: Quality;
-  scaler: ResolutionScaler;
+  scaler: Governor;
+  graphics: GraphicsSetting;
+  /** told how well it's drawn: at once, and whenever that changes */
+  onLook: (f: (q: Quality) => void) => void;
   /** what makes shaders ready before they're needed */
   sight: FirstSight;
 }
@@ -148,7 +152,7 @@ function nearestRoad(tiles: Iterable<RealTile>, x: number, z: number, within = 2
 }
 
 export async function startReal(s: Shared): Promise<void> {
-  const { app, stage, status, renderer, scene, camera, env, quality, scaler, sight } = s;
+  const { app, stage, status, renderer, scene, camera, env, quality, scaler, sight, graphics, onLook } = s;
   const params = new URLSearchParams(location.search);
   const [assets, world, mapData] = await Promise.all([loadCharacters(), PhysicsWorld.create(), loadMapData()]);
   const settings = load();
@@ -322,6 +326,8 @@ export async function startReal(s: Shared): Promise<void> {
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   const jets = new Jets(scene);
+  // (fewer cars out and detail not so far, where the game can't keep up with the screen)
+  onLook(q => { traffic.share = q.traffic / quality.traffic; parked.options.range = q.lod[0]; trees.near = q.treesNear; trees.far = q.treesFar; });
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
   const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
@@ -417,6 +423,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the fog, on or off (J, the pause menu, the panel), kept between visits
   const fog = new FogSetting(env);
   fog.onChange = on => hud.toast(on ? "Fog on" : "Fog off");
+  graphics.onChange = c => { scaler.hold(graphics.place); hud.toast(`Graphics: ${CHOICES[c]}`); };
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   const physicsView = new PhysicsView(scene);
   const phone = new Phone(scene, stage);
@@ -536,7 +543,10 @@ export async function startReal(s: Shared): Promise<void> {
     acts = createActivities({
       scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt,
       terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
-      sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
+      sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [
+        { name: "Graphics", state: () => CHOICES[graphics.choice], toggle: () => graphics.toggle() },
+        { name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() },
+      ],
       busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
     });
   }
@@ -572,7 +582,8 @@ export async function startReal(s: Shared): Promise<void> {
     const k = Math.min(up * 1.2, rings.far * 0.45);
     return _ahead.set(camera.position.x + _ahead.x * k, camera.position.y, camera.position.z + _ahead.z * k);
   };
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop(t => {
+    if (!scaler.begin(t)) return;
     timer.update();
     const real = timer.getDelta(), raw = Math.min(real, 0.1);
     input.poll();
@@ -807,5 +818,6 @@ export async function startReal(s: Shared): Promise<void> {
     frames++;
     fpsTime += real;
     if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; if (touch) { touch.hz = scaler.target; touch.fps = fps; } }
+    scaler.end();
   });
 }

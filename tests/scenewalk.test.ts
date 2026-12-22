@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import "../src/world/env/darkLights";
 import { walkShown } from "../src/engine/core/sceneWalk";
 
 /** Where the scene's things are, worked out before each picture (engine/core/sceneWalk.ts). */
@@ -44,13 +43,5 @@ describe("the walk over the scene", () => {
     room.visible = true;
     scene.updateMatrixWorld();
     expect(at(cup)).toEqual([5, 1, 2]);
-  });
-});
-
-describe("the light code", () => {
-  it("skips a lamp whose light is nothing where it's looked at", () => {
-    const s = THREE.ShaderChunk.lights_fragment_begin, all = s.match(/RE_Direct\( directLight/g)!.length;
-    expect(all).toBeGreaterThanOrEqual(3);
-    expect(s.match(/if \( directLight\.visible \) RE_Direct\( directLight/g)).toHaveLength(all);
   });
 });

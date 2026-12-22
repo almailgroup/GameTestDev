@@ -27,7 +27,8 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
   if (!photos) {
     const base = `${import.meta.env.BASE_URL}assets/textures/sand/`;
     const loader = new THREE.TextureLoader();
-    const aniso = renderer.capabilities.getMaxAnisotropy();
+    // (as sharp at a slant as the roads beside it, no sharper: it's read three times a pixel over half the screen)
+    const aniso = Math.min(lite ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
     const sand = loader.load(`${base}sand-color.jpg`);
     sand.colorSpace = THREE.SRGBColorSpace;
     const relief = loader.load(`${base}sand-normal.jpg`);
@@ -54,13 +55,13 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
       .replace("#include <common>", "#include <common>\nattribute vec2 aBiome;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; vLocal = transformed.xz; vBiome = aBiome; }");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;\n#ifdef SHORE\n${shore?.glsl ?? ""}\n#endif`)
+      .replace("#include <common>", `#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;\nvec3 photo;\n#ifdef SHORE\n${shore?.glsl ?? ""}\n#endif`)
       .replace("#include <map_fragment>", /* glsl */ `
         #include <map_fragment>
         {
           float far = length(vViewPosition);
           // the photo's grain, at two sizes so it doesn't show a repeat, fading out with distance
-          vec3 photo = texture2D(sand, vNormalMapUv).rgb;
+          photo = texture2D(sand, vNormalMapUv).rgb;
           vec3 g1 = photo / sandMean;
           vec3 g2 = texture2D(sand, vNormalMapUv * 0.173 + 0.37).rgb / sandMean;
           vec3 grain = mix(g1, g2, 0.35);

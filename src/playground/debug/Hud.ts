@@ -78,7 +78,8 @@ export class Hud {
     const b = p.body, m = p.move;
     const speed = Math.hypot(b.velocity.x, b.velocity.z);
     const want = p.wantSpeed;
-    if (dt > 0) {
+    // (the graph's only drawn with the numbers)
+    if (dt > 0 && !this.box.hidden) {
       this.time += dt;
       this.samples.push({ t: this.time, v: speed, want, air: b.ground === "air" });
       while (this.samples.length && this.samples[0]!.t < this.time - HISTORY) this.samples.shift();
@@ -88,7 +89,11 @@ export class Hud {
     const now = performance.now();
     if (now - this.last < 100) return;
     this.last = now;
-    if (this.box.hidden) { this.perf.textContent = `${Math.round(fps)} fps`; return; }
+    if (this.box.hidden) {
+      const text = `${Math.round(fps)} fps`;
+      if (this.perf.textContent !== text) this.perf.textContent = text;
+      return;
+    }
     const n = b.groundNormal;
     const slope = b.ground === "air" ? "–" : `${Math.round((Math.acos(Math.min(1, n.y)) * 180) / Math.PI)}°`;
     const deg = (r: number) => `${r >= 0 ? "" : "−"}${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;

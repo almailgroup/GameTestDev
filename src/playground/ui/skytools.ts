@@ -28,7 +28,7 @@ export function createSkyTools(env: Environment, fog?: FogSetting): HTMLElement 
   if (qw && qw in WEATHER_NAMES) { env.weather = qw; Object.assign(env.now, { ...env.now }); }
   const qc = q.get("clouds") as keyof typeof CLOUD_QUALITY | null;
   if (qc && qc in CLOUD_QUALITY) quality = qc;
-  if (quality) env.clouds.setQuality(CLOUD_QUALITY[quality]);
+  if (quality) env.clouds.picked = CLOUD_QUALITY[quality];
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ time: env.timeOfDay, day: env.dayMinutes, weather: env.weather, clouds: quality || undefined })); } catch { /* private mode */ } };
 
   const timeOut = el("output", {}, env.clock);
@@ -54,7 +54,7 @@ export function createSkyTools(env: Environment, fog?: FogSetting): HTMLElement 
   clouds.value = quality;
   clouds.addEventListener("change", () => {
     quality = clouds.value as typeof quality;
-    env.clouds.setQuality(CLOUD_QUALITY[quality || "medium"]);
+    env.clouds.picked = quality ? CLOUD_QUALITY[quality] : null;
     clouds.blur();
     save();
   });

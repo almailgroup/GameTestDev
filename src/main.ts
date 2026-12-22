@@ -64,7 +64,8 @@ import { StaticProbe } from "./engine/vehicle/probe";
 import { fbm } from "./world/real/ground";
 import type { Ground } from "./engine/vehicle/tyres";
 import { airNow } from "./world/env/airNow";
-import { measureRefresh, qualityFor, ResolutionScaler, touchFirst } from "./engine/core/device";
+import { measureRefresh, qualityFor, touchFirst, type Quality } from "./engine/core/device";
+import { CHOICES, drawnAs, Governor, GpuClock, GraphicsSetting, type Look } from "./engine/core/graphics";
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
 import { LOD_RANGE } from "./world/kit/Kit";
@@ -97,15 +98,19 @@ stage.append(status);
 
 // a phone or tablet gets a lighter picture and the on-screen controls (?mobile=1 or 0 forces either)
 const quality = qualityFor(touchFirst(), window.devicePixelRatio || 1, Math.min(screen.width, screen.height) < 500);
+// (how well it's drawn: the player's choice, or found by itself as it runs, starting where it was left the last time;
+// smoothed edges and the people about are settled here, for the whole visit)
+const graphics = new GraphicsSetting();
+const began = graphics.start(quality, stage.clientWidth * stage.clientHeight);
+{
+  const look = began.looks[began.at]!, { crowd } = drawnAs(quality, { ...look, full: Math.max(look.full, began.thin) as Look["full"] });
+  Object.assign(quality, { crowd, antialias: began.smooth });
+}
 if (quality.mobile) document.body.classList.add("touch-ui");
-// (the building kit's middle and small detail drawn nearer)
-LOD_RANGE[1] = quality.lod[0];
-LOD_RANGE[2] = quality.lod[1];
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
 if (quality.mobile) Character.robes = 1;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
-renderer.setPixelRatio(quality.pixelRatio);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // (a shader's log is asked for while working on the game only: the page waits for the graphics card to answer)
@@ -117,7 +122,34 @@ stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
 const env = new Environment(scene, renderer, camera, quality.mobile ? CLOUD_QUALITY[quality.clouds] : undefined);
-env.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+// (drawn without a graphics card, the clouds are the light ones from the start)
+if (env.clouds.quality === CLOUD_QUALITY.low) quality.clouds = "low";
+/** what else in the world goes by how well it's drawn */
+const lookers: ((q: Quality) => void)[] = [];
+const onLook = (f: (q: Quality) => void) => { lookers.push(f); f(drawnAs(quality, scaler.look)); };
+const drawAs = (look: Look) => {
+  const q = drawnAs(quality, look), shadow = env.sun.shadow;
+  if (renderer.getPixelRatio() !== look.ratio) renderer.setPixelRatio(look.ratio);
+  env.clouds.quality = CLOUD_QUALITY[q.clouds];
+  if (shadow.mapSize.x !== q.shadowSize) {
+    shadow.mapSize.set(q.shadowSize, q.shadowSize);
+    shadow.map?.dispose();
+    shadow.map = null;
+    shadow.needsUpdate = true;
+  }
+  // (the building kit's middle and small detail drawn nearer)
+  LOD_RANGE[1] = q.lod[0];
+  LOD_RANGE[2] = q.lod[1];
+  for (const f of lookers) f(q);
+};
+// (the refresh it aims at is measured before loading starts; a phone's graphics card isn't asked for its times: asking slows some)
+const scaler = new Governor(began.looks, drawAs, {
+  at: began.at, thin: began.thin, every: began.every,
+  gpu: quality.mobile ? null : new GpuClock(renderer.getContext() as WebGL2RenderingContext),
+  settled: (at, thin, every) => graphics.settled(at, thin, every),
+});
+if (graphics.place !== null) scaler.hold(graphics.place);
+drawAs(scaler.look);
 // (no standing still while a shader's made for something new; the cars' close-up models ready before they're shown)
 const sight = new FirstSight(renderer, scene);
 readyNears((parts, work) => sight.ready(parts, work), id => {
@@ -125,9 +157,6 @@ readyNears((parts, work) => sight.ready(parts, work), id => {
   cabinOf(rig, kind.category);
   rig.dispose();
 });
-// (fewer pixels when the frame rate falls short of the screen's refresh, more when there's room: on a
-// phone only; the refresh is measured before loading starts)
-const scaler = new ResolutionScaler(r => renderer.setPixelRatio(r), quality.pixelRatio, quality.minPixelRatio, quality.maxPixelRatio);
 
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
@@ -145,7 +174,7 @@ async function start(): Promise<void> {
   // The older quarter-size map is still there with ?world=small.
   if (new URLSearchParams(location.search).get("world") !== "small") {
     const { startReal } = await import("./world/real/game");
-    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, sight });
+    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, sight, graphics, onLook });
   }
   // (the small map's haze lies lower: its heights are less than life)
   env.hazeScale = 0.5;
@@ -339,6 +368,7 @@ async function start(): Promise<void> {
   // the fog, on or off (J, the pause menu, the panel), kept between visits
   const fog = new FogSetting(env);
   fog.onChange = on => hud.toast(on ? "Fog on" : "Fog off");
+  graphics.onChange = c => { scaler.hold(graphics.place); hud.toast(`Graphics: ${CHOICES[c]}`); };
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   const physicsView = new PhysicsView(scene);
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
@@ -392,6 +422,8 @@ async function start(): Promise<void> {
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   // (and every car the builders parked, as the traffic's own models: car parks, kerbs, carports, camps)
   const parkedCars = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
+  // (fewer cars out and detail not so far, where the game can't keep up with the screen)
+  onLook(q => { if (traffic) traffic.share = q.traffic / quality.traffic; parkedCars.options.range = q.lod[0]; trees.near = q.treesNear; trees.far = q.treesFar; });
   // (the towers' aviation beacons and the glow round their lit crowns, after dark)
   const skyLights = new SkyLights(scene);
   /**
@@ -636,7 +668,10 @@ async function start(): Promise<void> {
   const acts = createActivities({
     scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, terrainAt,
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
-    sites: course.sites, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
+    sites: course.sites, options: [
+      { name: "Graphics", state: () => CHOICES[graphics.choice], toggle: () => graphics.toggle() },
+      { name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() },
+    ],
     marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [] },
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
   });
@@ -652,7 +687,8 @@ async function start(): Promise<void> {
   const timer = new THREE.Timer();
   let acc = 0;
   let frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop(t => {
+    if (!scaler.begin(t)) return;
     timer.update();
     const real = timer.getDelta();
     const raw = Math.min(real, 0.1);
@@ -897,6 +933,7 @@ async function start(): Promise<void> {
     // (the real time between frames: the capped one never showed less than 10 a second)
     fpsTime += real;
     if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; if (touch) { touch.hz = scaler.target; touch.fps = fps; } }
+    scaler.end();
   });
 }
 
