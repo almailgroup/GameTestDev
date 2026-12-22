@@ -134,6 +134,10 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
   it's still shut, they're gone (inside).
 - A long parade's opened part moves along with you (`RealInteriors.moveAlong`): the next part's made while this one
   stays as it is, and they're changed over within a frame, doors, people and all; only what's out of reach by then shuts.
+  A shop that's open in both parts is the same shop in both, its furniture and whoever's sitting on it where they were:
+  a room's furnished from its number on the floor, so the shops out of reach are cut up as they would be open, and
+  only then shut (`shops` in `layout.ts`). A storey keeps the places of up to 80 of its lamps (`BuiltStorey.lamps`:
+  where the one real light may hang), enough for every shop of the open part to have its own.
 
 ## What a mall would take
 

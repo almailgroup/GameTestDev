@@ -607,13 +607,15 @@ function shops(f: Floor, strip: Room, r: () => number): Room | null {
     if (!unit) continue;
     if (i === w.door) { lobby = unit; continue; }
     const sh = p.shops.find(q => q.edge === p.front && q.bay === i);
-    // (a long parade: only the shops by whoever's come up to it)
-    if (!sh || (f.focus >= 0 && Math.abs(i - f.focus) > PARADE)) { unit.kind = "void"; continue; }
+    if (!sh) { unit.kind = "void"; continue; }
+    // (a long parade: only the shops by whoever's come up to it. The rest are cut up as they would be open, and then shut: a room is told from the next by how many were made before it, and each of those that stay open as you go along the row is to be the same shop as it was, with the same things in the same places)
+    const off = f.focus >= 0 && Math.abs(i - f.focus) > PARADE;
     unit.unit = 10 + i;
     let main: Room = unit;
     const D = zspan(unit), cap = 12;
     if (D > cap + 1) { const [bk, fr] = f.cut(unit, "z", b0.z1 - cap); if (bk) bk.kind = "void"; main = fr ?? unit; }
-    if (zspan(main) > 7.4) { const mb = boundsOf(main.poly), [bk, fr] = f.cut(main, "z", mb.z0 + 2.1); if (bk) { bk.kind = "stock"; bk.unit = unit.unit; } main = fr ?? main; }
+    if (zspan(main) > 7.4) { const mb = boundsOf(main.poly), [bk, fr] = f.cut(main, "z", mb.z0 + 2.1); if (bk) { bk.kind = off ? "void" : "stock"; bk.unit = off ? 0 : unit.unit; } main = fr ?? main; }
+    if (off) { main.kind = "void"; main.unit = unit.unit = 0; continue; }
     main.kind = "shop"; main.shop = sh; main.unit = 10 + i;
   }
   void r;

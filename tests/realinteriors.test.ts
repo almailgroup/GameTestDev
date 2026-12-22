@@ -252,6 +252,53 @@ describe("every kind of building's inside, over real outlines", () => {
     expect(most).toBeLessThan(90000);
     expect(tris / n).toBeLessThan(25000);
   }, 120000);
+
+  it("keeps each open shop of a long row the shop it was, whichever part of the row is open", () => {
+    // (19 bays, 18 shops: those within four of the one you've come up to are open, and they change as you walk along)
+    const t = planned(2, 3), p = t.local.find(l => (l.plan?.low[l.plan.front]?.n ?? 0) === 19 && l.plan!.shops.length === 18)!.plan!, ox = 2 * TILE, oz = 3 * TILE;
+    const whole = layoutStorey(p, 0)!, all = buildStorey(p, 0, ox, oz, false)!, at = 20, near = (v: ArrayLike<number>) => Array.from(v, q => Math.round(q * at)).join();
+    const within = (r: { ring: Float32Array }, x: number, z: number) => inside(x, z, Array.from({ length: r.ring.length / 2 }, (_, k): P2 => [r.ring[k * 2]!, r.ring[k * 2 + 1]!]));
+    /** what's in a room: where you could sit or stand and the furniture that's solid; its lamps */
+    const holds = (b: NonNullable<ReturnType<typeof buildStorey>>, r: { ring: Float32Array }): string[] => {
+      const out = b.spots.filter(q => within(r, q.x, q.z)).map(q => `${q.kind} ${near([q.x, q.z, q.yaw])}`);
+      for (let k = 0; k < b.things.length; k += 7) if (within(r, b.things[k]!, b.things[k + 2]!)) out.push(`thing ${near(b.things.subarray(k, k + 7))}`);
+      return out.sort();
+    };
+    const lit = (b: NonNullable<ReturnType<typeof buildStorey>>, r: { ring: Float32Array }): string[] => {
+      const out: string[] = [];
+      for (let k = 0; k < b.lamps.length; k += 3) if (within(r, b.lamps[k]!, b.lamps[k + 2]!)) out.push(near(b.lamps.subarray(k, k + 3)));
+      return out.sort();
+    };
+    expect(whole.rooms.filter(r => r.kind === "stock").length, "shops with a room behind: the row's cut up unevenly").toBeGreaterThan(0);
+    let shops = 0, things = 0, lamps = 0, before = new Map<string, string[]>();
+    for (const f of [0, 3, 6, 9, 12, 15, 18]) {
+      const part = layoutStorey(p, 0, f)!, b = buildStorey(p, 0, ox, oz, false, f)!, open = part.rooms.filter(r => r.kind === "shop");
+      expect(b.part).toBe(true);
+      expect(open.length, `at bay ${f}: some open, not all`).toBeGreaterThan(3);
+      expect(open.length).toBeLessThan(18);
+      for (const r of part.rooms) {
+        if (r.kind !== "shop" && r.kind !== "stock") continue;
+        // (the same room of the whole row, by number: what it's furnished from)
+        const same = whole.rooms[r.id]!;
+        expect([same.kind, same.unit, same.seed], `at bay ${f}: shop ${r.unit}`).toEqual([r.kind, r.unit, r.seed]);
+      }
+      for (const r of b.rooms) {
+        if (!r.shop) continue;
+        const same = all.rooms.find(q => q.shop && near(q.ring) === near(r.ring));
+        expect(same, `at bay ${f}: shop ${r.unit} of the whole row`).toBeDefined();
+        const had = holds(all, same!);
+        expect(holds(b, r), `at bay ${f}: what's in shop ${r.unit}`).toEqual(had);
+        shops++; things += had.length;
+      }
+      // (and its lamps, where the one real light may hang: those it had three bays back; the whole row at once has more than are kept)
+      const now = new Map(b.rooms.filter(r => r.shop).map(r => [near(r.ring), lit(b, r)]));
+      for (const [k, l] of now) { lamps += l.length; expect(l.length, `at bay ${f}: lamps in each shop`).toBeGreaterThan(0); if (before.has(k)) expect(l, `at bay ${f}: a shop's lamps`).toEqual(before.get(k)); }
+      before = now;
+    }
+    expect(shops).toBeGreaterThan(40);
+    expect(things / shops, "things in a shop").toBeGreaterThan(4);
+    expect(lamps / shops, "lamps in a shop").toBeGreaterThanOrEqual(1);
+  }, 60000);
 });
 
 /** how much of a's area b covers too (sampled) */

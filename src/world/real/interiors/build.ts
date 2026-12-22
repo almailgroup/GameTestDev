@@ -463,7 +463,8 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
       for (const b of so) if (b.w > 0.01) { const y0 = b.y0 ?? 0, y1 = y0 + (y0 > 0.4 ? b.h : Math.max(b.h, 0.62)); box(y1 > 1.5 && (y0 < 0.4 || b.high) ? boxes : things, it.x + b.x * c + b.z * sn, it.z - b.x * sn + b.z * c, b.w / 2, b.d / 2, y0, y1, it.yaw); }
       for (const e of it.item.spots ?? []) { const [x, z] = W(it.x + e.x * c + e.z * sn, it.z - e.x * sn + e.z * c); spots.push({ kind: e.kind, x, y: Y, z, yaw: yaw + it.yaw + e.yaw, room: room.kind, shop: room.shop?.type ?? null }); }
     }
-    for (const l of F.lamps) if (lampXYZ.length < 72) { const [x, z] = W(l.x, l.z); lampXYZ.push(x, Y + l.y - st.y, z); }
+    // (up to 80 of them, room for all of a long row's open shops: with fewer, which shops had theirs went by where the open part began, and the light in one that stayed open moved as you walked along)
+    for (const l of F.lamps) if (lampXYZ.length < 240) { const [x, z] = W(l.x, l.z); lampXYZ.push(x, Y + l.y - st.y, z); }
     const ring = new Float32Array(sh.pts.length * 2);
     sh.pts.forEach(([x, z], k) => { const w = W(x, z); ring[k * 2] = w[0]; ring[k * 2 + 1] = w[1]; });
     rooms.push({ kind: room.kind, unit: room.unit, ring, y0: Y, y1: Y + (isStair ? st.h : st.ceil), shop: room.shop?.type ?? null, windows: panes[id]!.length });
