@@ -809,4 +809,26 @@ describe("people in the buildings, with you there", () => {
     expect(T.place.inside).toBe(0);
     T.end();
   }, 60000);
+
+  it("stops whoever's walking beside their leader when he's held up at a door, and has them in after him: not round and round and off alone", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 2), [a, b] = T.people as [Walker, Walker], tx = T.d.nz, tz = -T.d.nx;
+    // (you in the doorway: whoever leads waits on the step for you)
+    T.stand(T.d.x - T.d.nx * 0.1, T.d.z - T.d.nz * 0.1);
+    party(T, [a, b], 4);
+    outside(T, a, 0.3, 0);
+    T.L.goIn(a, T.place, T.door);
+    expect((a.task as Task).kind).toBe("door");
+    // the friend as they were a moment before, keeping up beside him: after a point ahead of his side that nobody gets to
+    outside(T, b, 1.6, 0.9);
+    b.task = { kind: "with", stage: "by", until: 0 };
+    const q = b.c.root.position;
+    T.s.crowd.go(b, [[q.x + tx * 1.4, q.z + tz * 1.4]], -1);
+    let turned = 0, yaw = b.heading, inn = false;
+    const secs = T.run(40, () => { turned += Math.abs(Math.atan2(Math.sin(b.heading - yaw), Math.cos(b.heading - yaw))); yaw = b.heading; if (b.party !== 4) return true; inn = !!b.away || !!(b.task as Task | undefined)?.visit; return inn; });
+    expect(b.party, "with him still").toBe(4);
+    expect(inn, "and in after him").toBe(true);
+    expect(secs, "s").toBeLessThan(30);
+    expect(turned / (2 * Math.PI), "turns on the way").toBeLessThan(1.5);
+    T.end();
+  }, 60000);
 });

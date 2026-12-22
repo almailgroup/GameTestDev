@@ -1598,6 +1598,8 @@ export class CityLife implements Director {
       if (d > 28) { this.leaveParty(w, true); continue; }
       // (gone in: in after them)
       if (lt?.kind === "inside" || (lt?.kind === "door" && !lt.out && (d < 3 || lt.visit)) || (step && (lt!.out || lt!.for))) {
+        // (still after a point ahead of the leader's side, which nobody ever gets to and nothing moves on now they're at a door: they stop, and it's their turn at the step or their place beside it)
+        if (step && t.stage === "by" && w.mode === "walk" && w.near === -1) crowd.stay(w, 0.4);
         // (been in already, or they're on their way out again, or out: by the door, till they're all out)
         if (step && (off || lt!.for || p.been?.has(w))) {
           if (t.stage === "door") { t.stage = "by"; crowd.stay(w, 0); }
