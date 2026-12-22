@@ -17,12 +17,13 @@
  */
 import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "./geo";
-import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
+import { CELLS, FINE, SEA, coarsen, fbm, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
 import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles, type BlockRings, type Level, type Rings } from "./ring";
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
-import { PhysicsStream, patchSolids, type PatchSolids, type PhysicsLike } from "./physicsStream";
+import { PhysicsStream, patchSolids, streetSquares, type FineSource, type PatchSolids, type PhysicsLike } from "./physicsStream";
 import { Decks } from "./decks";
+import type { Ground } from "../../engine/vehicle/tyres";
 import { buildPiers, type PierBuild } from "./piers";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
@@ -34,7 +35,7 @@ import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
 import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult } from "./blocksBuilder";
 import type { RealIndex, RealTile } from "./types";
-import { coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
+import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
 import type { FloraPlan } from "./flora/plan";
 import { roofInstances, type FloraLayer } from "./flora/RealFlora";
@@ -121,7 +122,7 @@ const FLORA_KEEP = 2200;
 /** a near tile's chunk: its mesh at the detail it has, and the detail it wants */
 interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number; want: number; box: THREE.Box3 }
 
-interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null; piers: PierBuild | null; deckTris: Float32Array | null; decks: Decks | null; ready: boolean }
+interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null; piers: PierBuild | null; deckTris: Float32Array | null; squares: (Float32Array | null)[] | null; decks: Decks | null; ready: boolean }
 interface Far { grid: GroundGrid; mesh: THREE.Mesh; streets: StreetBuild | null }
 
 /** a tile's buildings, drawn */
@@ -272,7 +273,7 @@ export class RealWorld {
     return f === 0 ? Math.min(b, -1.5) : f === 1 ? Math.max(b, 0.4) : b;
   }
 
-  /** the top of what's underfoot at (x, z): the ground or a bridge deck, the highest no higher than `fromY` (any, if not given) */
+  /** the top of what's underfoot at (x, z): the ground, a street (its asphalt, a kerb, a pavement), a bridge deck: the highest no higher than `fromY` (any, if not given) */
   floorAt(x: number, z: number, fromY = Infinity): number {
     const h = this.heightAt(x, z);
     const [i, j] = tileOf(x, z), d = this.slots.get(tileKey(i, j))?.near?.decks;
@@ -306,10 +307,18 @@ export class RealWorld {
     return s?.near?.grid || s?.fineGrid ? 2 : s?.far?.grid || s?.coarseGrid ? 1 : 0;
   }
 
+  /** what the near tiles give the physics */
+  private readonly fine: FineSource = {
+    fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
+    decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
+    streets: (i, j) => this.slots.get(tileKey(i, j))?.near?.squares ?? null,
+    solids: (i, j) => this.physicsSolids(this.slots.get(tileKey(i, j))),
+  };
+
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
   isLoaded(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
-    if (!s?.near?.ready || !this.physics.solid(x, z)) return false;
+    if (!s?.near?.ready || !this.physics.solid(x, z) || !this.physics.hasStreets(x, z, this.fine)) return false;
     // (and its buildings drawn, and those on the patch in the physics: no walking through a wall at the start)
     if (!this.blocks || s.noBlocks || !this.o.source.buildings?.has(s.key)) return true;
     if (!s.blocks || !s.solids) return false;
@@ -331,6 +340,36 @@ export class RealWorld {
     const b = this.slots.get(tileKey(i, j))?.blocks;
     return b ? { lod: b.lod, triangles: b.build.triangles, group: b.build.group } : null;
   }
+
+  /** a near tile's streets as they're drawn (null: not built) */
+  streetsOf(i: number, j: number): { group: THREE.Group } | null {
+    return this.slots.get(tileKey(i, j))?.near?.streets ?? null;
+  }
+
+  /**
+   * What the bare ground is at (x, z), off the streets (for tyres): paved lots and yards, and out of
+   * town gravel plains, salt flats, loose sand (beaches, dune fields, the soft ground the map marks),
+   * and firm desert between.
+   */
+  groundKind(x: number, z: number): Ground {
+    const [i, j] = tileOf(x, z), g = this.gridOf(i, j), c = this.covers.get(tileKey(i, j));
+    if (c) {
+      const [paved, green, asphalt, soft] = coverAt(c.tile, c.weights, x, z, this.coverNow) as [number, number, number, number];
+      if (asphalt > 0.45) return "tarmac";
+      if (paved + asphalt > 0.5) return "paving";
+      if (green > 0.5) return "dirt";
+      if (soft > 0.4) return "sand";
+    }
+    if (!g) return "sand";
+    const coast = gridCoast(g, x, z), V = g.cells + 1, step = TILE / g.cells;
+    const k = Math.min(g.cells, Math.max(0, Math.round((z - j * TILE) / step))) * V + Math.min(g.cells, Math.max(0, Math.round((x - i * TILE) / step)));
+    if (coast < 45) return "sand";
+    if (g.biome[k * 2 + 1]! > 130) return "sabkha";
+    if (g.biome[k * 2]! > 110) return "gravel";
+    // (firm ground with soft patches in it)
+    return fbm(x / 90 + 5.3, z / 90 + 2.9) > 0.42 ? "sand" : "dirt";
+  }
+  private readonly coverNow: [number, number, number, number] = [0, 0, 0, 0];
 
   /** a tile's buildings' physics, patch by patch (null: none, or not drawn) */
   solidsOf(i: number, j: number): PatchSolids | null {
@@ -405,11 +444,7 @@ export class RealWorld {
     this.part("tasks", tp);
     tp = performance.now();
     // 4. the physics round the bodies
-    this.physics.update(bodies, {
-      fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
-      decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
-      solids: (i, j) => this.physicsSolids(this.slots.get(tileKey(i, j))),
-    }, () => performance.now() < end);
+    this.physics.update(bodies, this.fine, () => performance.now() < end);
     this.part("physics", tp);
     // 5. what's shown: a near tile once it's all there, its far self until then
     let near = 0, far = 0, chunks = 0, tris = 0, blockTris = 0;
@@ -522,7 +557,7 @@ export class RealWorld {
   }
 
   /** each tile's land cover, in its own copy of the ground's material (none: bare sand, or not here yet) */
-  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material } | null>();
+  private readonly covers = new Map<string, { texture: THREE.Texture; material: THREE.Material; tile: CoverTile; weights: Uint8Array } | null>();
   private fetchCover(i: number, j: number): void {
     const c = this.o.source.cover, k = tileKey(i, j);
     if (!c || !this.o.renderer || !c.tiles.has(k) || this.covers.has(k)) return;
@@ -530,8 +565,8 @@ export class RealWorld {
     c.load(i, j).then(t => {
       // (gone by the time it came: let go)
       if (!t || !this.covers.has(k) || this.disposed) return;
-      const texture = coverTexture(coverWeights(t)), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
-      this.covers.set(k, { texture, material });
+      const weights = coverWeights(t), texture = coverTexture(weights), material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook);
+      this.covers.set(k, { texture, material, tile: t, weights });
       // (its meshes drawn so far with the plain one)
       const s = this.slots.get(k);
       for (const c of s?.near?.chunks ?? []) if (c.mesh) c.mesh.material = material;
@@ -683,7 +718,7 @@ export class RealWorld {
       chunks.push({ ci, cj, mesh: null, step: 16, want: 16, box });
     }
     this.sea?.write(g);
-    return { grid: g, chunks, streets: null, piers: null, deckTris: null, decks: null, ready: false };
+    return { grid: g, chunks, streets: null, piers: null, deckTris: null, squares: null, decks: null, ready: false };
   }
 
   private buildChunk(s: Slot, c: Chunk): void {
@@ -720,13 +755,20 @@ export class RealWorld {
     this.setDecks(n);
   }
 
-  /** a near tile's surfaces over the ground: its bridges' decks and its piers' */
+  /** a near tile's surfaces over the ground: its bridges' decks and its piers', its streets */
   private setDecks(n: Near): void {
-    const a = n.streets?.deckTris, b = n.piers?.tris;
-    let t = a?.length ? a : b?.length ? b : null;
-    if (a?.length && b?.length) { t = new Float32Array(a.length + b.length); t.set(a); t.set(b, a.length); }
-    n.deckTris = t;
-    n.decks = t ? new Decks(t) : null;
+    const join = (a?: Float32Array | null, b?: Float32Array | null) => {
+      if (!a?.length || !b?.length) return a?.length ? a : b?.length ? b : null;
+      const t = new Float32Array(a.length + b.length);
+      t.set(a);
+      t.set(b, a.length);
+      return t;
+    };
+    n.deckTris = join(n.streets?.deckTris, n.piers?.tris);
+    const up = n.streets?.laidTris;
+    if (up?.length && !n.squares) n.squares = streetSquares(n.grid.i, n.grid.j, up);
+    const all = join(n.deckTris, up);
+    n.decks = all ? new Decks(all) : null;
   }
 
   private buildFarStreets(s: Slot, tile: RealTile): void {

@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { carLods, type VehicleKind } from "./vehicles";
-import { WHEEL_DETAIL, type WheelSpot } from "./wheels";
+import { WHEEL_DETAIL, wheelGeometry, type WheelSpot } from "./wheels";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from "./carMaterial";
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { cyberMade } from "./cybertruck";
 import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
+import { squashWheel, type Flat } from "./tyreSquash";
+import { rimLook, rimLookOf, type RimLook } from "./rimBlur";
 import { paintOf } from "./catalog";
 import { dressPacked, LAMP_COLOUR, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
@@ -46,6 +48,10 @@ export interface VehicleRig {
    * (+ rolls forward) compose as a real wheel's; `position.y` is the wheel's centre height (its radius at rest).
    */
   wheels: THREE.Object3D[];
+  /** each of those wheels' tyres on the ground (tyreSquash.ts `pressWheel`: set after it's posed; round until then) */
+  tyres: Flat[];
+  /** its rims from the side, for when they're too fast to see their spokes (rimBlur.ts) */
+  rim: RimLook;
   /** the driver's door (front left, +x side), or null (quads, buggies) */
   door: null | {
     pivot: THREE.Object3D;            // rotate about its local y to open; set via open()
@@ -196,6 +202,12 @@ let rigs = 0;
 
 // ---- the rig ---------------------------------------------------------------------------------------
 
+/** A rig's rims from the side: where its own wheel's face is, in the colours of the traffic's (baked: a near one's may be in a picture). */
+function rimOf(id: string, wheel: THREE.BufferGeometry | THREE.Object3D, w: WheelSpot): RimLook {
+  const own = wheel instanceof THREE.Object3D ? rimLook(wheel, w.radius) : rimLookOf(wheel, w.radius), g = wheelGeometry(id, "near");
+  return g ? { ...rimLookOf(g, w.radius), out: own.out } : own;
+}
+
 /** A driveable vehicle as a rig (see the top of this file). */
 export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const { made: mm, wheels: spots, paint: own } = partsFor(kind, variant);
@@ -271,12 +283,15 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
 
   // the wheels, FL FR RL RR (the model's own, its outside towards +x: turned round for the right side)
   const order = orderWheels(spots);
+  const tyres: Flat[] = [];
   const wheels = order.map((w, i) => {
     const pivot = new THREE.Object3D();
     pivot.name = ["FL", "FR", "RL", "RR"][i]!;
     pivot.rotation.order = "YXZ";
     pivot.position.set(w.x, w.radius, w.z);
-    const m = part(mm.wheelMesh, "wheel", false);
+    const m = part(mm.wheelMesh, "wheel", false), mine: THREE.Material[] = [];
+    tyres.push(squashWheel(m, w.width / 2, w.radius, mine));
+    for (const c of mine) { ownMats.push(c); shown.add(c as THREE.MeshStandardMaterial); }
     if (w.side < 0) m.rotation.y = Math.PI;
     pivot.add(m);
     root.add(pivot);
@@ -443,7 +458,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, door, steering, handle: new THREE.Vector3(...mm.handleOut),
+    root, wheels, tyres, rim: rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },

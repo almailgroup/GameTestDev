@@ -51,7 +51,7 @@ export function bayCar(b: { x: number; z: number; heading: number; category: str
   if (at(b.x, b.z, 1) >= (FULL[b.category] ?? 0.6)) return null;
   const p = parkedKind(WANT[b.category] ?? "car", Math.floor(at(b.x, b.z, 2) * 2 ** 31));
   if (!p) return null;
-  return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: b.x, y, z: b.z, yaw: b.heading + (at(b.x, b.z, 3) - 0.5) * 0.06, owner };
+  return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: b.x, y, z: b.z, yaw: b.heading + (at(b.x, b.z, 3) - 0.5) * 0.06, owner, ...(owner ? null : { ground: true }) };
 }
 
 /** a parked car's footprint: its middle, its axes, half its width and length */

@@ -1,36 +1,57 @@
 /**
- * Real-size Kuwait: the surfaces above the ground (bridge decks, from the street builder's
+ * Real-size Kuwait: the surfaces above the ground (bridge decks, kerbs and pavements, from the street builder's
  * `deckTris`), for asking what's underfoot without the physics: the camera, parking, feet.
  */
 
 const BIN = 16;
 
 export class Decks {
-  private readonly bins = new Map<number, number[]>();
+  /** the triangles by bin, row by row over their own box: `items[start[b] … start[b + 1])` */
+  private readonly start: Uint32Array;
+  private readonly items: Uint32Array;
+  private readonly i0: number;
+  private readonly j0: number;
+  private readonly w: number;
+  private readonly d: number;
+
   constructor(readonly tris: Float32Array) {
-    const n = Math.floor(tris.length / 9);
-    for (let t = 0; t < n; t++) {
-      const o = t * 9;
-      const x0 = Math.min(tris[o]!, tris[o + 3]!, tris[o + 6]!), x1 = Math.max(tris[o]!, tris[o + 3]!, tris[o + 6]!);
-      const z0 = Math.min(tris[o + 2]!, tris[o + 5]!, tris[o + 8]!), z1 = Math.max(tris[o + 2]!, tris[o + 5]!, tris[o + 8]!);
-      for (let j = Math.floor(z0 / BIN); j <= Math.floor(z1 / BIN); j++) for (let i = Math.floor(x0 / BIN); i <= Math.floor(x1 / BIN); i++) {
-        const k = Decks.key(i, j);
-        (this.bins.get(k) ?? this.bins.set(k, []).get(k)!).push(t);
-      }
+    const n = Math.floor(tris.length / 9), box = new Int32Array(n * 4);
+    let i0 = Infinity, j0 = Infinity, i1 = -Infinity, j1 = -Infinity;
+    for (let t = 0, o = 0, q = 0; t < n; t++, o += 9, q += 4) {
+      const ax = tris[o]!, az = tris[o + 2]!, bx = tris[o + 3]!, bz = tris[o + 5]!, cx = tris[o + 6]!, cz = tris[o + 8]!;
+      const a = (box[q] = Math.floor(Math.min(ax, bx, cx) / BIN)), b = (box[q + 1] = Math.floor(Math.min(az, bz, cz) / BIN));
+      const c = (box[q + 2] = Math.floor(Math.max(ax, bx, cx) / BIN)), e = (box[q + 3] = Math.floor(Math.max(az, bz, cz) / BIN));
+      if (a < i0) i0 = a;
+      if (b < j0) j0 = b;
+      if (c > i1) i1 = c;
+      if (e > j1) j1 = e;
     }
+    this.i0 = n ? i0 : 0;
+    this.j0 = n ? j0 : 0;
+    this.w = n ? i1 - i0 + 1 : 0;
+    this.d = n ? j1 - j0 + 1 : 0;
+    // (counted, then filed)
+    const start = (this.start = new Uint32Array(this.w * this.d + 1));
+    const each = (f: (bin: number, t: number) => void) => {
+      for (let t = 0, q = 0; t < n; t++, q += 4) for (let j = box[q + 1]!; j <= box[q + 3]!; j++) for (let i = box[q]!; i <= box[q + 2]!; i++) f((j - j0) * this.w + i - i0, t);
+    };
+    each(b => { start[b + 1]!++; });
+    for (let b = 1; b < start.length; b++) start[b]! += start[b - 1]!;
+    const items = (this.items = new Uint32Array(start[start.length - 1]!)), next = start.slice();
+    each((b, t) => { items[next[b]!++] = t; });
   }
-  private static key(i: number, j: number): number { return (i + 32768) * 65536 + (j + 32768); }
 
   get empty(): boolean { return this.tris.length === 0; }
 
   /** the highest surface at (x, z) no higher than `below` (null: none) */
   top(x: number, z: number, below = Infinity): number | null {
-    const list = this.bins.get(Decks.key(Math.floor(x / BIN), Math.floor(z / BIN)));
-    if (!list) return null;
+    const bi = Math.floor(x / BIN) - this.i0, bj = Math.floor(z / BIN) - this.j0;
+    if (bi < 0 || bj < 0 || bi >= this.w || bj >= this.d) return null;
+    const bin = bj * this.w + bi;
     const T = this.tris;
     let best: number | null = null;
-    for (const t of list) {
-      const o = t * 9, ax = T[o]!, ay = T[o + 1]!, az = T[o + 2]!, bx = T[o + 3]!, by = T[o + 4]!, bz = T[o + 5]!, cx = T[o + 6]!, cy = T[o + 7]!, cz = T[o + 8]!;
+    for (let k = this.start[bin]!, e = this.start[bin + 1]!; k < e; k++) {
+      const o = this.items[k]! * 9, ax = T[o]!, ay = T[o + 1]!, az = T[o + 2]!, bx = T[o + 3]!, by = T[o + 4]!, bz = T[o + 5]!, cx = T[o + 6]!, cy = T[o + 7]!, cz = T[o + 8]!;
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
       if (Math.abs(d) < 1e-9) continue;
       const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, w = 1 - u - v;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadGrip } from "../src/engine/vehicle/Vehicle";
+import { catalogModel } from "../src/world/traffic/catalog";
 import { describeHandling, measure } from "./helpers/handling";
 
 /**
@@ -39,8 +40,10 @@ describe("driving, as a road test", () => {
       // stops from 100 in about 40 m (scaled to 100 from whatever it was braked from)
       expect(h.brake * (100 / h.brakeFrom) ** 2).toBeLessThan(46);
       expect(h.brake * (100 / h.brakeFrom) ** 2).toBeGreaterThan(30);
-      // grips like a road tyre: neither ice nor glue
-      expect(h.lateral).toBeGreaterThan(0.75);
+      // grips like a road tyre: neither ice nor glue (the catalog's cars hold what the real ones do on a
+      // skidpad, which for a big SUV is 0.70–0.75 g: docs/car-physics.md)
+      const real = catalogModel(name)?.specs.handling?.pad;
+      expect(h.lateral).toBeGreaterThan(real ? real * 0.93 : 0.75);
       expect(h.lateral).toBeLessThan(1.15);
       // leans in a hard turn at 60 km/h (a little), but doesn't roll over or spin, even flung to full lock
       expect(h.rollNormal).toBeLessThan(0.9998);
