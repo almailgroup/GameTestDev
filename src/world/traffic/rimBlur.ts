@@ -42,9 +42,6 @@ export interface RimLook { out: number; r: number; g: number; b: number; full: r
 export const SPOKED: RimLook["full"] = [0.95, 0.5, 0.42, 0.85];
 const looks = new WeakMap<THREE.Object3D, RimLook>();
 
-/** A near model's wheel's look, known beforehand (measured.ts). */
-export function knowRim(source: THREE.Object3D, look: RimLook): void { looks.set(source, look); }
-
 /** A near model's wheel, looked at once: its outermost face within the rim, and its mean colour there. `radius`: the tyre's. */
 export function rimLook(source: THREE.Object3D, radius: number): RimLook {
   const had = looks.get(source);
