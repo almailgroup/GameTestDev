@@ -381,6 +381,49 @@ describe("the map of the lamps' light, as it's drawn", () => {
       }
     }, 240000);
 
+    it(`has the lamps 15 m, 500 m and 2.5 km away alight in it, on ${on}, before you've gone a step, and no more alight for going nearer`, () => {
+      const { lamps, map, eye, step, shown, ground } = lit(mobile);
+      // three lamps along a road, and a town's worth round about
+      const road = [[15, 8.2, 0], [500, 8.2, 0], [2500, 8.2, 0]], town = [...tileOfLamps(0, 1500, 900, 1), ...tileOfLamps(1500, -1200, 900, 2)];
+      lamps.addGroup("street a", road.flat());
+      lamps.addGroup("street b", town);
+      eye.position.set(0, 1.7, 0);
+      step();
+      // the first frame's map is whole: every lamp as far as they're drawn, each written as strong as the others
+      expect(map.lit).toBe(true);
+      expect(map.stats.passes).toBe(1);
+      expect(LAMPS.uLampNear.value.w).toBe(1);
+      const far0 = shown(1), near0 = shown(0);
+      for (const l of road) expect(far0, `the lamp ${l[0]} m off`).toContain(drawn(l)[0]);
+      for (const l of road.slice(0, 2)) expect(near0, `the lamp ${l[0]} m off`).toContain(drawn(l)[0]);
+      expect(far0).toEqual(drawn([...road.flat(), ...town]));
+      // and each lights the road under it: the nearest as a street lamp does, the furthest still, where the map's about to end
+      const under = lampPower(7.6) / 7.6 ** LAMP.decay, before = road.map(l => ground(l[0]!, 0) / under);
+      expect(before[0]).toBeGreaterThan(0.9);
+      expect(before[0]).toBeLessThan(1.1);
+      expect(before[1]).toBeGreaterThan(0.6);
+      expect(before[1]).toBeLessThan(1.1);
+      expect(before[2]).toBeGreaterThan(mobile ? 0.2 : 0.6);
+      // walking 15 m towards them: no new map, not a lamp more in it, and the road under each as bright as it was
+      // (within a few parts in a hundred: the lamp half a kilometre off is where the fine half begins to be read)
+      for (let k = 1; k <= 15; k++) { eye.position.x = k; step(); }
+      expect(map.stats.passes).toBe(1);
+      expect(shown(1)).toEqual(far0);
+      expect(shown(0)).toEqual(near0);
+      road.forEach((l, q) => expect(Math.abs(ground(l[0]!, 0) / under - before[q]!), `the lamp ${l[0]} m off`).toBeLessThan(q === 1 ? 0.04 : 0.005));
+      // and on, till the map's been drawn again a few times: the same lamps in it, as strong, the far one's road never less lit
+      let least = before[2]!;
+      for (let k = 16; k <= 400; k++) { eye.position.x = k; step(); least = Math.min(least, ground(2500, 0) / under); }
+      expect(map.stats.passes).toBeGreaterThan(3);
+      expect(shown(1)).toEqual(far0);
+      expect(least).toBeGreaterThan(before[2]! - 0.005);
+      // (a phone's fine half has 2 m to a texel: right between four of them, the brightest spot under a lamp is a tenth short)
+      expect(ground(500, 0) / under).toBeGreaterThan(0.85);
+      // (and the first, 385 m behind you now, is read from the coarse half in part, where its brightest spot is spread wider)
+      expect(ground(15, 0) / under).toBeGreaterThan(0.7);
+      lamps.dispose();
+    });
+
     it(`doesn't step the light under a lamp, on ${on}, when the map moves on as you come`, () => {
       const { lamps, map, eye, step, ground } = lit(mobile);
       // a street, a lamp every 32 m on alternate sides; and a town's worth of lamps round it, so the map takes the frames it does
