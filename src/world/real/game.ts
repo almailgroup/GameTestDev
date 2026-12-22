@@ -79,6 +79,7 @@ import { realActivityWorld } from "./realActivities";
 import { Trees } from "../env/Trees";
 import { Props } from "../env/Props";
 import { Flags } from "../env/Flags";
+import { Jets } from "../env/Jets";
 import { SkyLights } from "../env/SkyLights";
 import { Ferry } from "../../playground/world/ferry";
 import { createActivities, type Activities } from "../../playground/challenges/activities";
@@ -309,6 +310,7 @@ export async function startReal(s: Shared): Promise<void> {
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
+  const jets = new Jets(scene);
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
   const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
@@ -758,6 +760,7 @@ export async function startReal(s: Shared): Promise<void> {
     flora?.update(camera);
     roadside?.update(camera.position);
     flags.update(camera, animDt);
+    jets.update(camera, animDt);
     skyLights.update(camera, renderer.domElement.height);
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

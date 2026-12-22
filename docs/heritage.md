@@ -54,6 +54,10 @@ Club and the Yacht Club).
 | **Sea clubs** | Al-Sha'ab Sea Club and the Yacht Club on the city's Gulf Road; Ras Al-Ard Sea Club on the country's Salmiya shore | A white clubhouse with its name over the gate, a pool, palms, shade sails over the beach, a jet-ski slipway and a jetty out over the water with boats moored. | [mapsofworld: yachting in Kuwait](https://www.mapsofworld.com/kuwait/tourism/yachting.html) |
 | **Karak stalls** | every few hundred metres along the Gulf Road's beach, at the Sharq and Fahaheel fish markets, on Al Kout's boardwalk, and on the shoulder of the road out to Mutla Ridge (Route 80) | A small bright kiosk with a lit hatch and a neon "Karak" sign, the steel urn, paper cups, and plastic stools and tables out front. On Route 80 there are cars pulled up at it. | |
 
+In real-size Kuwait (the default world) Al Kout, its fish market, the oil and gas exhibition and
+Ahmadi's company houses are other models, at their real places and sizes: see
+[places.md](places.md#in-real-size-kuwait).
+
 ## Where people gather
 
 Each piece writes down where people gather (`Hangout`s: the seats at the karak stalls and café

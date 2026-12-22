@@ -27,6 +27,7 @@ import { parked } from "../traffic/vehicles";
 import { oilFieldPlan } from "./infra/fields";
 import { NUWAISEEB_BUILDERS } from "./infra/border";
 import { soorGardens } from "./siteShaheed";
+import { SOUTH_BUILDERS } from "./siteSouth";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -270,7 +271,7 @@ const BUILDERS: Record<string, Builder> = {
   },
   ...Object.fromEntries(Object.entries(SKYLINE).map(([id, b]) => [id, (k: Kit) => b(k)])),
   ...EXTRA_BUILDERS,
-  ...NUWAISEEB_BUILDERS,
+  ...NUWAISEEB_BUILDERS, ...SOUTH_BUILDERS,
 };
 
 /** the builder for a site (null: none by that name) */

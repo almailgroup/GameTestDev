@@ -162,3 +162,100 @@ boats about 2 k each; the floodlights two draws.
   geometry, which leaves out the Kit's sign atlas (no name on its bows).
 - The ferry's deck is not walkable: you ride it standing at the stern.
 - The football stadiums have no crowds or matches; the hangouts are there for the crowd code to use.
+
+# In real-size Kuwait
+
+The places below stand in the real-size country (the default world) at their real positions and
+sizes; the ones above are the small world's (`?world=small`). Their rows are in
+`src/world/real/sitesSouth.ts`, their builders in `siteSouth.ts` (Al Kout), `siteSeif.ts` and
+`siteAhmadi.ts`, with the parts they share (walls of arches, battlements, floors, hipped roofs,
+hedges, café tables) in `southParts.ts`. Tests: `tests/sitesouth.test.ts`. Plans were read off
+OpenStreetMap's outlines and the satellite picture, looks off photographs; no picture is in the
+project. Heights are estimated from the photographs unless a source is named.
+
+## Al Kout, Fahaheel
+
+- **Where:** 29.0803 N, 48.1418 E, on the shore between the two marinas; six sites: `kout` (the
+  court, its north wing and the quays), `kout-wing` (the south wing), `fahaheel-fish` (the hall at
+  the south wing's sea end), `kout-marina` (the yachts north of it), `kout-mall` and `kout-bridge`.
+- **What:** two long ochre wings of low segmental arches between buttressed piers (a dark tile band
+  over each plinth, dark red steel ties across the arches, a carved strip under the parapet), either
+  side of a court of water. From the road you go up into the upper court with its pool; the water runs
+  through the great arch and over a turquoise weir into the big pool, where a ring and an S of
+  fountains dance (`src/world/env/Jets.ts`: one draw for all of them, lit white at night). Behind the arches
+  are galleries with shop fronts; round the pool, black bollards on chains, turquoise urns, cafés
+  under parasols, kiosks and a karak stand; at the sea end, wide steps down to the little harbour and
+  the round tower with its red gallery and pointed roof. Eight-sided lantern towers stand on the roofs. The south wing has
+  the souk's own tall arch at the road and the food markets' doors along its back street.
+- **The fish market:** a hall open through the arches on three sides, four rows of white-tiled
+  counters with the catch laid on ice (zubaidi, hamour, nagroor, shrimp, crab), the quay with its
+  crates and karak stall, and dhows and skiffs lying off it.
+- **The mall over the road:** the glazed bow along the coast road, white panels round the rest, the
+  hotel's two brown brick towers with blue glass between, and the enclosed bridge over the road.
+- **References:** OpenStreetMap ways 167494074 (the mall), 310339966 (the hotel, 15 storeys) and
+  311102494; [World Architecture's page on the Al Kut project](https://worldarchitecture.org/architecture-projects/fhvz/kuwaitalkut-project-pages.html)
+  (photographs and plan; it credits Rasem Badran, while the developer's award notice names Dar
+  Al-Omran). Built by Tamdeen; an Islamic architecture award in 2007.
+- **Left out:** the galleries' ends and gate pavilions on the far side of the coast road; the mall's
+  inside. The shops' and the hotel's names are not the real ones.
+
+## Seif Palace
+
+- **Where:** 29.3804 N, 47.9726 E, between the Gulf Road and the sea; five sites round the clock
+  tower's foot: `seif` (the old palace), `seif-north`, `seif-mid`, `seif-west` (the new palace) and
+  `seif-square` (the island in the road before it).
+- **What:** the old palace in yellow-brown brick with battlements: the clock tower (42 m to its tip) with
+  four dials in blue-green frames and an open lantern under a golden dome, the great hall with its
+  tall pointed portal, the gate with the inscription "لو دامت لغيرك ما اتصلت إليك" over it, the road
+  wing of ten tall arches, the arcaded range under red tiles, the paved court, the shaded garden and
+  the formal garden. Behind it, the new palace's pale stone blocks round their courts, the
+  great arch on the old gate's axis between two canals with trees and fountains, the middle block
+  with its long hedges and the lawn down to the road, and to the west the great hall with two
+  lanterns, the cross-shaped pool, the long pools and the gate pavilion. A wall and railings run all
+  round, with gates; along the sea, a walk behind a stone parapet with round bastions.
+- **The harbour** behind the breakwater is missing from the coastline's data (it has land there):
+  `src/world/real/basins.ts` puts it in as a closed ring of shore, with the kind of each side.
+- **References:** the palace was rebuilt in 1961-63 (the first is from 1904) and extended in 1973-83 by
+  Reima and Raili Pietilä; the plan is off the satellite picture and OpenStreetMap, the looks off
+  published photographs.
+- **Left out:** the insides (the gate lets you into the court; the buildings are shut), and the guards.
+  How the new palace's courts look from inside is a guess from above.
+
+## Al Ahmadi and the oil and gas exhibition
+
+- **Where:** the exhibition at 29.0954 N, 48.0759 E (`exhibition`, and `exhibition-walk` for the rest
+  of its walk and its car parks); the old houses round a roundabout at 29.0976 N, 48.0674 E
+  (`ahmadi`, `ahmadi-north`, `ahmadi-west`) and five green roundabouts (`ahmadi-circle-1` to `-5`).
+- **The exhibition:** a round building of pale blocks with small square windows, wrapped by a great
+  sweep of grey standing-seam roof that rises to a glass drum; the tall dark glass front under it
+  with one square stone panel hung in the middle; before it the court of flags and red-brown paving
+  and the long walk with lantern bollards, palms and cycads in white stones between the shaded car
+  parks. Inside the front is one dark hall: the relief map of Kuwait on its table, pictures round the walls.
+- **The oil town:** 23 company houses on their real outlines: pale brick, one storey (a few two),
+  hipped red tile roofs, white verandas, shutters, chimneys, lawns, flower beds, clipped hedges
+  along the pavement, a path and a drive with a shade for the car, and old trees all through.
+- **References:** Kuwait Oil Company's own map link and photographs of the exhibition; OpenStreetMap way
+  1585407246; the town was planned in 1947 by James Mollison Wilson for the oil company; the
+  company's archive photographs of the 1950s houses; the satellite picture for the roofs, hedges and trees.
+- **Left out:** the rest of Ahmadi's blocks keep the ordinary villas of the generated town; the
+  exhibition's service building and its other rooms aren't there.
+
+## Cost
+
+| Site | Triangles (all levels of detail) |
+|---|---|
+| Al Kout's court, north wing and quays (`kout`) | 63,396 |
+| the south wing (`kout-wing`) | 18,726 |
+| the fish market (`fahaheel-fish`) | 28,278 |
+| the marina (`kout-marina`) | 14,154 |
+| the mall and its bridge (`kout-mall`, `kout-bridge`) | 8,050 + 2,924 |
+| the old palace (`seif`) | 49,950 |
+| the new palace (`seif-north`, `-mid`, `-west`) | 23,564 + 11,374 + 45,044 |
+| Seif Square (`seif-square`) | 6,343 |
+| the exhibition (`exhibition`, `exhibition-walk`) | 9,638 + 11,797 |
+| the oil town's three blocks (`ahmadi`, `-north`, `-west`) | 53,382 + 19,813 + 14,355 |
+| a green roundabout (five of them) | 1,342 |
+
+Each is built a part at a time (up to 65 parts for Al Kout's court), so no frame waits long for one,
+and most of the small detail is only drawn close by. Al Kout's court is a little over the 60,000 a big
+site is meant to stay under.

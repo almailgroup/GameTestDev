@@ -185,7 +185,7 @@ describe("the sites, streamed", () => {
     const run = (x: number, z: number, n: number) => { for (let k = 0; k < n; k++) rs.update({ x, z }, [{ x, z }], new THREE.Vector3(x, 2, z)); };
     // in the old town, by Souq Al-Mubarakiya
     const [x, z] = footCentre(SITES.find(s => s.id === "souq")!);
-    run(x + 80, z, 80);
+    run(x + 80, z, 320);
     const built = () => [...rs.built.keys()];
     // the whole skyline, from anywhere; the old town's landmarks within reach; nothing far
     for (const id of ["towers", "hamra", "liberation", "nbk", "arraya", "assima", "kipco", "crystal", "cbk", "kia", "tijaria", "alshaya", "awadi", "jon", "panasonic", "souq", "sadu", "museum", "seif", "mosque", "assembly"]) expect(built(), id).toContain(id);

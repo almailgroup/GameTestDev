@@ -19,6 +19,7 @@ import { toWorld, TILE } from "./geo";
 import { CITY_SITES } from "./sitesCity";
 import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
 import { NUWAISEEB_SITES } from "./infra/border";
+import { SOUTH_SITES } from "./sitesSouth";
 
 export type P2 = [number, number];
 
@@ -96,7 +97,6 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "hamra", name: "Al Hamra Tower", lat: 29.37923, lon: 47.99309, rot: 0, height: 413, build: "hamra", scale: S6, foot: [66, 66, 6, 0], kind: "tower" },
   { id: "liberation", name: "Liberation Tower", lat: 29.36824, lon: 47.975, rot: 0, height: 372, build: "liberation", scale: S6, foot: [76, 82, 0, 4], kind: "tower" },
   { id: "mosque", name: "Grand Mosque", lat: 29.37936, lon: 47.97507, rot: 41.7, height: 74, build: "mosque", scale: S6, w: 66, d: 52, foot: [112, 90], kind: "landmark" },
-  { id: "seif", name: "Seif Palace", lat: 29.37855, lon: 47.97043, rot: 131, height: 32, build: "seif", scale: S6, w: 44, d: 26, foot: [76, 46], kind: "landmark" },
   { id: "assembly", name: "National Assembly", lat: 29.36993, lon: 47.96363, rot: 234.3, height: 30, build: "assembly", scale: S6, w: 120, d: 80, foot: [204, 136], kind: "landmark" },
   { id: "souq", name: "Souq Al-Mubarakiya", lat: 29.374516, lon: 47.973475, rot: 12.1, height: 8, build: "souq", scale: 1, w: 240, d: 113, foot: [242, 114, 0, 1.3], kind: "heritage" },
   { id: "sharq", name: "Souq Sharq", lat: 29.38953, lon: 47.98087, rot: 37, height: 18, build: "sharq", scale: S6, w: 100, d: 44, foot: [170, 76], kind: "landmark" },
@@ -139,9 +139,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, rot: 88.6, height: 10, build: "murouj", scale: 1.4, foot: [168, 112], kind: "park" },
   { id: "golf", name: "Sahara Golf", lat: 29.2575, lon: 48.0296, rot: 0, height: 8, build: "golf", scale: 1, foot: [200, 120], kind: "park" },
   { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: -70, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
-  { id: "kout", name: "Al Kout waterfront (Fahaheel)", lat: 29.07798, lon: 48.13927, rot: 27, height: 20, build: "kout", scale: 1.4, foot: [196, 101], kind: "coast" },
-  { id: "fahaheel-fish", name: "Fahaheel fish market", lat: 29.0812, lon: 48.1422, rot: 27, height: 10, build: "fishFahaheel", scale: 1, foot: [60, 26], kind: "coast" },
-  { id: "exhibition", name: "Ahmad Al-Jaber Oil & Gas Exhibition", lat: 29.07818, lon: 48.0858, rot: 0, height: 30, build: "exhibition", scale: 1, foot: [84, 64], kind: "heritage" },
+  ...SOUTH_SITES,
   { id: "khiran", name: "Khiran canals (Sea City)", lat: 28.668, lon: 48.385, rot: 0, height: 10, build: "khiran", scale: 1, foot: [150, 120], kind: "coast" },
   { id: "kubbar", name: "Kubbar Island", lat: 29.07187, lon: 48.4926, rot: 0, height: 25, build: "kubbar", scale: 1, foot: [40, 40], spot: [-30, 0], low: true, kind: "island" },
   // ---- Failaka Island's old town at Az-Zour, and its pier (kit/lib/places) ---------------------------
