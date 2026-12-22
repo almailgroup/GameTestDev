@@ -8,8 +8,9 @@ import { NO_DOOR } from "../src/world/real/blocks/specs";
 import { Layer } from "../src/world/real/blocks/textures";
 import { packRoads, unpackRoads } from "../src/world/real/blocksBuilder";
 import { TILE } from "../src/world/real/geo";
-import { buildStorey, shapeOf } from "../src/world/real/interiors/build";
+import { buildShell, buildStorey, shapeOf } from "../src/world/real/interiors/build";
 import { Doors } from "../src/world/real/interiors/doors";
+import { RealInteriors } from "../src/world/real/interiors/RealInteriors";
 import { furnish, homeOf, type Furnished, type Shape } from "../src/world/real/interiors/furnish";
 import { layoutStorey, type Room } from "../src/world/real/interiors/layout";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
@@ -267,6 +268,42 @@ describe("the ways in", () => {
     expect(gate.body).toBeNull();
     w.dispose(); world.dispose();
   }, 60000);
+
+  it("settle with three homes' gates in reach of a phone's two places: the car's own opens and stays, no swapping about", async () => {
+    const t = planned(-15, 10), dr = drawArrays(t.tile, t.bt, { ...env, mobile: true }, 0), H = dr.homes, D = dr.doors, gates: number[] = [];
+    for (let k = 0; k < D.length; k += DOOR.SIZE) if (D[k + DOOR.kind] === -2) gates.push(k);
+    // (a car stood 5 m before a gate, two other homes' gates within 15 m of it)
+    const at = (k: number): [number, number] => [D[k + DOOR.x]! + D[k + DOOR.nx]! * 5, D[k + DOOR.z]! + D[k + DOOR.nz]! * 5];
+    const homes = (k: number) => new Set(gates.filter(q => Math.hypot(D[q + DOOR.x]! - at(k)[0], D[q + DOOR.z]! - at(k)[1]) < 14).map(q => D[q]!)).size;
+    const busy = gates.filter(k => homes(k) >= 3).slice(0, 6);
+    expect(busy.length).toBeGreaterThan(2);
+    for (const g of busy) {
+      let clock = 0, swaps = 0;
+      const wait: { at: number; go: () => void }[] = [], parts = new Map<string, unknown>();
+      const world = {
+        *homeTiles() { yield { i: -15, j: 10, dist: 0, homes: H, doors: D }; },
+        setOpen: (_i: number, _j: number, _r: number, open: boolean) => { if (open) swaps++; return true; },
+        // (a worker that takes 0.3 s)
+        buildOpen: (_i: number, _j: number, k: number, q: { shell: boolean; storeys: number[]; focus: number }) => new Promise(done => wait.push({ at: clock + 0.3, go: () => {
+          const pl = t.local[k]!.plan!, key = `${k}|${q.focus}|${q.shell}|${q.storeys}`;
+          if (!parts.has(key)) parts.set(key, { shell: q.shell ? buildShell(pl, -15 * TILE, 10 * TILE) : null, storeys: q.storeys.map(n => buildStorey(pl, n, -15 * TILE, 10 * TILE, true, q.focus)).filter(b => !!b), ms: 0 });
+          done(parts.get(key));
+        } })),
+      };
+      const rooms = new RealInteriors({ scene: null as never, world: world as never, physics: { addBox: () => ({}), addBoxes: () => ({}), addMesh: () => ({}), remove() {} } as never, mobile: true, bare: true, budget: 1e9 } as never);
+      const [x, z] = at(g), me = { x, y: D[g + DOOR.y]!, z }, dir = { x: -D[g + DOOR.nx]!, z: -D[g + DOOR.nz]! };
+      for (let k = 0; k < 60 * 12; k++) {
+        clock += 1 / 60;
+        for (const e of wait.splice(0)) if (e.at <= clock) e.go(); else wait.push(e);
+        rooms.update(1 / 60, me, dir, false, 0, [], [{ ...me, yaw: Math.atan2(dir.x, dir.z), length: 4.9, width: 1.95, driven: true }]);
+        await new Promise(r => setImmediate(r));
+      }
+      expect(swaps, "homes opened in 12 s of standing still").toBeLessThan(5);
+      const mine = [...rooms.doors.all].find(d => d.leaf === "gate" && Math.hypot(d.x - D[g + DOOR.x]!, d.z - D[g + DOOR.z]!) < 0.1);
+      expect(mine?.want, "the gate before the car").toBe(1);
+      rooms.dispose();
+    }
+  }, 120000);
 
   it("have shops only on a street, on the side that looks at it", () => {
     let given = 0, marked = 0, blind = 0, camps = 0;

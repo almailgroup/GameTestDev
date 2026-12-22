@@ -113,6 +113,8 @@ export class RealFlora implements FloraLayer {
     this.lod1 = FLORA.map(m => m.lod1 * k);
     this.far = FLORA.map(m => (m.far ? Math.max(m.far * (mobile ? 0.55 : 1), m.lod1 * k) : 0));
     this.reach = Math.max(...this.lod1);
+    // (after three's own listener, made with the renderer: it's ready to draw again by then)
+    renderer?.domElement?.addEventListener?.("webglcontextrestored", this.repaint);
     void this.load(base);
   }
 
@@ -154,12 +156,37 @@ export class RealFlora implements FloraLayer {
     if (!this.ready) console.warn("no flora models");
   }
 
-  /** each model's three pictures, into one atlas */
+  /** each model's three pictures, into one atlas, and the cards that show them */
   private bake(renderer: THREE.WebGLRenderer): void {
     const rows = Math.ceil((FLORA.length * 3) / COLS), W = COLS * PIC, H = rows * PIC;
-    const rt = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    const rt = (this.atlas = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }));
     rt.texture.colorSpace = THREE.NoColorSpace;
     rt.texture.anisotropy = 4;
+    this.paint(renderer, rt);
+    FLORA.forEach((f, i) => {
+      const m = this.models[i];
+      if (!m || !this.far[i]) return;
+      const geo = this.cards(i, m, W, H);
+      const range = { value: new THREE.Vector2(this.lod1[i]!, this.far[i]!) };
+      const mat = this.impostorMaterial(rt.texture, range, f.dir === "trees" ? 0.92 : 1);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = `flora impostor ${f.file}`;
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.visible = false;
+      mesh.matrixAutoUpdate = false;
+      this.group.add(mesh);
+      this.imps[i] = { mesh, geo, buf: null, range };
+    });
+  }
+
+  /** (the graphics card's lost everything it had, and is back: the pictures were only there) */
+  private readonly repaint = (): void => { if (this.renderer && this.atlas) this.paint(this.renderer, this.atlas); };
+
+  /** the pictures themselves, drawn into `rt` */
+  private paint(renderer: THREE.WebGLRenderer, rt: THREE.WebGLRenderTarget): void {
+    const W = rt.width, H = rt.height;
     const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera();
     const oldTarget = renderer.getRenderTarget(), oldColor = renderer.getClearColor(new THREE.Color()), oldAlpha = renderer.getClearAlpha(), oldAuto = renderer.autoClear;
     renderer.autoClear = false;
@@ -210,24 +237,6 @@ export class RealFlora implements FloraLayer {
     renderer.setRenderTarget(oldTarget);
     renderer.setClearColor(oldColor, oldAlpha);
     renderer.autoClear = oldAuto;
-    this.atlas = rt;
-    // the cards
-    FLORA.forEach((f, i) => {
-      const m = this.models[i];
-      if (!m || !this.far[i]) return;
-      const geo = this.cards(i, m, W, H);
-      const range = { value: new THREE.Vector2(this.lod1[i]!, this.far[i]!) };
-      const mat = this.impostorMaterial(rt.texture, range, f.dir === "trees" ? 0.92 : 1);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.name = `flora impostor ${f.file}`;
-      mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.visible = false;
-      mesh.matrixAutoUpdate = false;
-      this.group.add(mesh);
-      this.imps[i] = { mesh, geo, buf: null, range };
-    });
   }
 
   /** a model's impostor: two crossed upright cards (each two-faced) and one flat at its crown, in its atlas pictures */
@@ -492,6 +501,7 @@ export class RealFlora implements FloraLayer {
     for (const l of this.meshes) for (const m of l) m?.dispose();
     for (const i of this.imps) if (i) { i.geo.dispose(); (i.mesh.material as THREE.Material).dispose(); }
     this.atlas?.dispose();
+    this.renderer?.domElement?.removeEventListener?.("webglcontextrestored", this.repaint);
     this.fairy.dispose();
     this.group.removeFromParent();
   }

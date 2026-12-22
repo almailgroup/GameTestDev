@@ -301,7 +301,9 @@ export class RealInteriors {
       if (!f || f.d > this.far || (!keep.has(p.key) && f.d > this.near * 0.6)) this.shutDown(p, true);
     }
     // (standing at the door of one that isn't open, every place taken: the furthest gives way)
-    const first = driving ? found.find(f => !this.opens.has(f.key)) : found[0];
+    // (the nearest, on foot and at the wheel: taking the nearest that's shut, with more homes in reach than
+    // places, would swap them in and out for ever)
+    const first = found[0];
     if (first && (driving || (free && first.d < 5)) && !this.opens.has(first.key) && this.opens.size >= this.max) {
       const far = [...this.opens.values()].filter(p => p.key !== mine && p.shown && !this.inOutline(p, at)).sort((a, b) => (found.find(f => f.key === b.key)?.d ?? 1e3) - (found.find(f => f.key === a.key)?.d ?? 1e3))[0];
       if (far) this.shutDown(far, true);

@@ -412,6 +412,13 @@ export function surfaceTexture(mobile = false): THREE.DataArrayTexture {
 }
 
 /** are all the layers drawn? */
+/** (the graphics card's lost everything it had: every surface again, not only the ones painted since) */
+export function resendSurfaces(): void {
+  if (!made) return;
+  for (let l = 0; l < LAYERS; l++) made.texture.addLayerUpdate(l);
+  made.texture.needsUpdate = true;
+}
+
 export const surfacesReady = (): boolean => !!made && made.next >= LAYERS;
 
 /** a layer drawn on the canvas, its grain laid on, into the array */

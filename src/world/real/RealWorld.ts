@@ -37,6 +37,7 @@ import { USE, useAt } from "./blocks/landUse";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult, type OpenResult } from "./blocksBuilder";
 import { HOME } from "./blocks/draw";
 import { setPhone } from "./blocks/material";
+import { resendSurfaces } from "./blocks/textures";
 import type { RealIndex, RealTile } from "./types";
 import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
@@ -241,6 +242,7 @@ export class RealWorld {
     // (before the first building's drawn: a phone's textures are a quarter of the size)
     setPhone(o.mobile);
     if (o.mobile) o.renderer?.domElement?.addEventListener?.("webglcontextlost", () => this.lostDrawing());
+    o.renderer?.domElement?.addEventListener?.("webglcontextrestored", () => { this.atlas?.resend(); resendSurfaces(); });
     this.index = src.index;
     this.overview = src.overview;
     for (const [i, j] of src.index.tiles) this.listed.add(tileKey(i, j));

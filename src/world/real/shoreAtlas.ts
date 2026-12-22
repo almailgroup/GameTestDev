@@ -60,6 +60,13 @@ export class ShoreAtlas {
     }
   }
 
+  /** (the graphics card's lost everything it had: every layer again, not only the ones written since) */
+  resend(): void {
+    const tex = this.uniforms.shoreTex.value;
+    for (let s = 0; s < WINDOW * WINDOW; s++) tex.addLayerUpdate(s);
+    tex.needsUpdate = true;
+  }
+
   /** a tile's field into its layer (if the tile's in the window): true if it was */
   write(g: FieldGrid): boolean {
     if (Number.isNaN(this.ti0) || g.i < this.ti0 || g.j < this.tj0 || g.i >= this.ti0 + WINDOW || g.j >= this.tj0 + WINDOW) return false;
