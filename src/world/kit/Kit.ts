@@ -59,7 +59,13 @@ export interface Shape {
   gloss?: number;
   /** turn the shape about its own upright axis, radians */
   yaw?: number;
+  /** what it's made of, drawn into its colour by the shader for whoever's close by (no gloss; the ground's cast no shadow) */
+  grain?: Grain;
 }
+
+/** what a surface is made of (env/shared.ts: GRAIN_GLSL): ground (grass, pavers, slabs, sand), or walls (brick, blocks of cut stone), or plain stone and concrete; and the number its corners carry for it */
+export type Grain = "grass" | "pave" | "slab" | "sand" | "brick" | "ashlar" | "stone";
+const GRAIN_CODE: Record<Grain, number> = { grass: 1 / 8, pave: 2 / 8, slab: 3 / 8, sand: 4 / 8, brick: 5 / 8, ashlar: 6 / 8, stone: 7 / 8 };
 
 /** (`piece`: which outermost `place` it was made in, so a checker can tell one building from the next) */
 export interface KitSolid { x: number; z: number; w: number; d: number; y0: number; y1: number; yaw: number; piece?: number }
@@ -196,6 +202,7 @@ let sharedMat: THREE.MeshStandardMaterial | null = null;
 let sharedTreeMat: THREE.MeshStandardMaterial | null = null;
 let sharedSignMat: THREE.MeshStandardMaterial | null = null;
 let sharedCrownMat: THREE.MeshStandardMaterial | null = null;
+let sharedGrainMat: THREE.MeshStandardMaterial | null = null;
 let sharedDepthMat: THREE.MeshDepthMaterial | null = null;
 
 export class Kit {
@@ -211,6 +218,8 @@ export class Kit {
   /** the current patch and level's bucket, and its crown lights' (made when first wanted) */
   private main!: Bucket;
   private crownB: Bucket | null = null;
+  private groundB: Bucket | null = null;
+  private wallB: Bucket | null = null;
   private r = 1; private g = 1; private b = 1; private fxG = 0; private fxS = 0;
   private built = false;
   /** the foot of the tree being drawn (world), if any */
@@ -263,6 +272,10 @@ export class Kit {
     return sharedCrownMat ??= lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 }), { kit: true, crown: true });
   }
 
+  /** surfaces with their grain: made when a builder first asks for one (`Shape.grain`) */
+  private static grainMaterial(): THREE.MeshStandardMaterial {
+    return sharedGrainMat ??= lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), { kit: true, grain: true });
+  }
   private static signMaterial(): THREE.MeshStandardMaterial {
     if (sharedSignMat) return sharedSignMat;
     const map = Kit.atlas().texture;
@@ -486,15 +499,20 @@ export class Kit {
 
   private pick(signs = false): Bucket {
     const b = this.bucket(signs ? "s" : "m");
-    if (!signs) { this.cur = this.main = b; this.crownB = null; }
+    if (!signs) { this.cur = this.main = b; this.crownB = this.groundB = this.wallB = null; }
     return b;
   }
 
-  private bucket(kind: "m" | "s" | "c"): Bucket {
+  private bucket(kind: "m" | "s" | "c" | "g" | "w"): Bucket {
     const key = `${this.cellKey}|${this.level}|${kind}`;
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, b = new Bucket());
     return b;
+  }
+
+  /** where what has a grain goes: the ground's in a mesh of its own, so it's not drawn into the sun's shadows */
+  private grained(g: Grain): Bucket {
+    return GRAIN_CODE[g] <= 0.5 ? this.groundB ??= this.bucket("g") : this.wallB ??= this.bucket("w");
   }
 
   private paint(color: Col, o?: Shape): void {
@@ -503,6 +521,7 @@ export class Kit {
     // (a crown light goes in a mesh of its own: its material lights by the clock)
     if (o?.crown) { this.cur = this.crownB ??= this.bucket("c"); this.fxG = 0.5 * Math.min(1, o.crown); }
     else { this.cur = this.main; this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0; }
+    if (o?.grain) { this.cur = this.grained(o.grain); this.fxS = GRAIN_CODE[o.grain]; return; }
     this.fxS = o?.crown ? (o.shift ? 1 : Math.min(o.gloss ?? 0, 0.98)) : o?.gloss ?? 0;
   }
 
@@ -551,12 +570,12 @@ export class Kit {
    * the corners' positions and normals (3 each), colours (linear, 0 … 1), glow and gloss (2 each,
    * as the Kit keeps them), and three corners for each triangle.
    */
-  mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>): void {
-    const B = this.cur = this.main, n = pos.length / 3;
+  mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>, grain?: Grain): void {
+    const B = this.cur = grain ? this.grained(grain) : this.main, n = pos.length / 3;
     let first = -1;
     for (let i = 0; i < n; i++) {
       this.r = col[i * 3]!; this.g = col[i * 3 + 1]!; this.b = col[i * 3 + 2]!;
-      this.fxG = fx[i * 2]!; this.fxS = fx[i * 2 + 1]!;
+      this.fxG = fx[i * 2]!; this.fxS = grain ? GRAIN_CODE[grain] : fx[i * 2 + 1]!;
       const v = this.vert(B, pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!, nor[i * 3]!, nor[i * 3 + 1]!, nor[i * 3 + 2]!);
       if (first < 0) first = v;
     }
@@ -802,8 +821,8 @@ export class Kit {
       const [cell, lod, kind] = key.split("|") as [string, string, string];
       const g = Kit.toGeometry(b, kind === "s");
       const trees = !!g.getAttribute("aTree");
-      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : trees ? Kit.treeMaterial() : Kit.material());
-      mesh.castShadow = kind === "m" && Number(lod) < 2;
+      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : kind === "g" || kind === "w" ? Kit.grainMaterial() : trees ? Kit.treeMaterial() : Kit.material());
+      mesh.castShadow = (kind === "m" || kind === "w") && Number(lod) < 2;
       mesh.receiveShadow = true;
       mesh.name = `${this.group.name} ${cell} lod${lod}${kind}`;
       if (trees) mesh.customDepthMaterial = Kit.depthMaterial();

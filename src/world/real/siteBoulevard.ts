@@ -122,7 +122,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   const ways = BLVD_PATHS.map(pts), wide = new Set([0, 1, 2]);
   for (let i = 0; i < ways.length; i++) {
     const w = ways[i]!, W = wide.has(i) ? 3.6 : 3;
-    for (const r of onLand(land, w, W * 0.55)) { k.patch(r[0]![0], r[0]![1]); ribbon(k, land, rounded(r), W, PATH, { lift: 0.05 + (i % 5) * 0.006, border: "#a98f70" }); }
+    for (const r of onLand(land, w, W * 0.55)) { k.patch(r[0]![0], r[0]![1]); ribbon(k, land, rounded(r), W, PATH, { lift: 0.092 + (i % 5) * 0.003, border: "#a98f70" }); }
     P.line(w, W + 1.2);
     if (i % 3 === 2) yield;
   }
@@ -139,6 +139,10 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   // ---- the dining village --------------------------------------------------------------------------
   const village: [number, number, number, number, number][] = [[155.5, 80, 16, 12, Math.PI / 2], [153.5, 52, 14, 12, 1.15], [177, 35.5, 19, 12, 0.3], [217, 39, 20, 12, -0.16], [246, 50.5, 21, 13, -0.4], [277, 71.5, 19, 12, -0.72], [299.5, 95, 17, 12, -1.02]];
   for (const [i, [x, z, w, d, yaw]] of village.entries()) {
+    // (its floor clear of the highest of the ground it stands on)
+    const c0 = Math.cos(yaw), s0 = Math.sin(yaw);
+    let high = at(x, z);
+    for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const u = a / 6 * (w + 1), v = b / 6 * (d + 1); high = Math.max(high, at(x + u * c0 + v * s0, z - u * s0 + v * c0)); }
     put(x, z, yaw, () => {
       hipPavilion(k, life, w, d, { wall: CREAM, roof: i % 3 === 1 ? "#c16243" : TILE, timber: TIMBER, name: TABLES[i], sign: { bg: i % 2 ? "#4a2f1d" : "#2f4a3c", fg: "#f7ecd2" } });
       // the kitchen's yard behind, walled, its plant inside
@@ -151,7 +155,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
       const n = Math.floor(w / 3.6);
       for (let r = 0; r < 2; r++) for (let q = 0; q < n; q++) if ((q + r + i) % 4 !== 3) k.place((q - (n - 1) / 2) * 3.5, 0.03, d / 2 + 2.2 + r * 3, q, () => table(k, life, r ? 3 : 4, i % 2 ? "#8a5a38" : "#3d4a44", r === 0 ? ["#efe6d2", "#b4472f", "#efe6d2", "#2f6a5c"][i % 4]! : undefined));
       hang(k, life, "queue", w * 0.2, d / 2 + 0.6, Math.PI, 2, 1, 0.12);
-    });
+    }, Math.max(0.05, high - at(x, z) - 0.08));
     P.shape(rect(x, z, w + 4, d + 14, yaw), 0.5);
     yield;
   }
@@ -353,7 +357,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   yield* draping(k, land, oval, (x, z) => (Math.floor((x + 200) / 10) + Math.floor((z + 300) / 10)) % 2 ? "#4b8a40" : "#518f45", 0.05, false);
   yield;
   k.lod(0);
-  ribbon(k, land, ellipse(-3, -70, 67.5, 67.5, 48), 0.35, "#f2f3ee", { closed: true, lift: 0.09, walk: false });
+  ribbon(k, land, ellipse(-3, -70, 67.5, 67.5, 48), 0.35, "#f2f3ee", { closed: true, lift: 0.099, walk: false });
   ribbon(k, land, ellipse(-3, -70, 70, 70, 48), 1.1, "#cfc8b8", { closed: true, lift: 0.075 });
   drape(k, land, rect(-2, -72, 24, 12), "#c9825c", 0.072, false);
   drape(k, land, rect(-2, -72, 20.4, 3), "#d9b98c", 0.088, false);

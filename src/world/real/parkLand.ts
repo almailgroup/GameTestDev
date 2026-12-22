@@ -12,7 +12,7 @@
  *   made from), so whatever's laid on it lies on it.
  */
 import * as THREE from "three";
-import { rng, type Kit, type Shape } from "../kit/Kit";
+import { rng, type Grain, type Kit, type Shape } from "../kit/Kit";
 import { inPoly, type P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import type { TreeKind } from "../env/treeSpots";
@@ -20,6 +20,16 @@ import { upQuad, upTri } from "./siteBuildersExtra";
 
 export type V3 = [number, number, number];
 export const TAU = Math.PI * 2;
+
+/** how far (x, z) is from a line of points */
+export function lineDist(x: number, z: number, l: readonly P2[]): number {
+  let m = Infinity;
+  for (let i = 0; i + 1 < l.length; i++) {
+    const [ax, az] = l[i]!, dx = l[i + 1]![0] - ax, dz = l[i + 1]![1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return m;
+}
 
 /** a polygon's edge, near a point: how far (+ outside, − inside) */
 export function polyDist(x: number, z: number, r: readonly P2[]): number {
@@ -184,7 +194,7 @@ export class Land {
   }
 
   /** draw it, `paint` its colour at a point (a hex, from a few), what's raised off the terrain made ground to walk on */
-  *draw(k: Kit, paint: (x: number, z: number) => string): Generator<void, void, unknown> {
+  *draw(k: Kit, paint: (x: number, z: number) => string, look: Grain | undefined = lookOf(paint(this.x0, this.z0))): Generator<void, void, unknown> {
     const { nx, nz, cell, H, F, c } = this, B = Math.max(4, Math.round(96 / cell)), cols = new Map<string, V3>(), _c = new THREE.Color();
     const colour = (hex: string): V3 => { let q = cols.get(hex); if (!q) { _c.set(hex); cols.set(hex, q = [_c.r, _c.g, _c.b]); } return q; };
     type C = { p: V3; n: V3; f: number; t: V3 };
@@ -212,7 +222,7 @@ export class Land {
           for (let e = 1; e + 1 < q.length; e++) { idx.push(i0, i0 + e, i0 + e + 1); if (raised) floor(k, c, q[0]!.p, q[e]!.p, q[e + 1]!.p); }
         }
       }
-      if (idx.length) { k.patch(this.x0 + (bi + B / 2) * cell, this.z0 + (bj + B / 2) * cell); k.mesh(pos, nor, col, fx, idx); }
+      if (idx.length) { k.patch(this.x0 + (bi + B / 2) * cell, this.z0 + (bj + B / 2) * cell); k.mesh(pos, nor, col, fx, idx, look); }
       if (++made % 2 === 0) yield;
     }
   }
@@ -230,7 +240,7 @@ export function deck(k: Kit, c: SiteCtx, a: V3, b: V3, d: V3, e: V3, col: string
   floor(k, c, a, b, d); floor(k, c, a, d, e);
 }
 
-export interface RibbonOptions { /** how finely it may be cut to follow the ground: halved that many times */ fine?: number; lift?: number; closed?: boolean; /** walked on as drawn (default) */ walk?: boolean; /** a border each side, its colour (drawn near) */ border?: string; gloss?: number }
+export interface RibbonOptions { /** how far it may stand off the ground's own bends, metres (2 cm) */ close?: number; /** what it's made of, if its colour doesn't say (lookOf) */ grain?: Grain; /** how finely it may be cut to follow the ground: halved that many times */ fine?: number; lift?: number; closed?: boolean; /** walked on as drawn (default) */ walk?: boolean; /** a border each side, its colour (drawn near) */ border?: string; gloss?: number }
 
 /** the two sides of a line `w` wide, mitred at its corners */
 function sides(p: readonly P2[], w: number, closed: boolean): [P2[], P2[]] {
@@ -252,27 +262,37 @@ function sides(p: readonly P2[], w: number, closed: boolean): [P2[], P2[]] {
 
 /** a way laid on the ground: a path, a promenade, a jogging track, `w` wide along a line, following the ground as closely as it needs to */
 export function ribbon(k: Kit, land: Land, line: readonly P2[], w: number, col: string, o: RibbonOptions = {}): void {
-  const lift = o.lift ?? 0.045, p = line.filter((q, i) => i === 0 || Math.hypot(q[0] - line[i - 1]![0], q[1] - line[i - 1]![1]) > 0.05), sh = o.gloss ? { gloss: o.gloss } : undefined;
+  const lift = o.lift ?? 0.045, p = line.filter((q, i) => i === 0 || Math.hypot(q[0] - line[i - 1]![0], q[1] - line[i - 1]![1]) > 0.05), look = o.grain ?? (o.walk === false || o.gloss ? undefined : lookOf(col)), sh = o.gloss ? { gloss: o.gloss } : look ? { grain: look } : undefined;
   if (p.length < 2) return;
   const [L, R] = sides(p, w, !!o.closed), at = (q: P2, up = lift): V3 => [q[0], land.at(q[0], q[1]) + up, q[1]], mid = (a: P2, b: P2): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const laid: [V3, V3, V3, V3][] = [];
   const strip = (l0: P2, r0: P2, l1: P2, r1: P2, depth: number): void => {
     const lm = mid(l0, l1), rm = mid(r0, r1), a = at(l0), b = at(r0), d = at(r1), e = at(l1);
     const off = Math.max(Math.abs(at(lm)[1] - (a[1] + e[1]) / 2), Math.abs(at(rm)[1] - (b[1] + d[1]) / 2), Math.abs(at(mid(lm, rm))[1] - (a[1] + b[1] + d[1] + e[1]) / 4));
     const len = Math.hypot(l1[0] + r1[0] - l0[0] - r0[0], l1[1] + r1[1] - l0[1] - r0[1]) / 2;
-    if (depth > 0 && (off > 0.02 || len > 30) && len > 1.2) { strip(l0, r0, lm, rm, depth - 1); strip(lm, rm, l1, r1, depth - 1); return; }
+    if (depth > 0 && (off > (o.close ?? 0.02) || len > 30) && len > 1.2) { strip(l0, r0, lm, rm, depth - 1); strip(lm, rm, l1, r1, depth - 1); return; }
     if (o.walk === false) upQuad(k, a, b, d, e, col, sh); else deck(k, land.c, a, b, d, e, col, sh);
+    if (o.border) laid.push([a, b, d, e]);
   };
   const n = p.length, m = o.closed ? n : n - 1;
   k.lod(0);
   for (let i = 0; i < m; i++) { const j = (i + 1) % n; strip(L[i]!, R[i]!, L[j]!, R[j]!, o.fine ?? 5); }
   if (o.border) {
+    // (along both its edges, a hand wide, on the way itself: it can't come through it)
     k.lod(1);
-    for (const S of [L, R]) for (let i = 0; i < m; i++) {
-      const j = (i + 1) % n, a = S[i]!, b = S[j]!, ca = p[i]!, cb = p[j]!, inn = (q: P2, c: P2): P2 => { const d = Math.hypot(c[0] - q[0], c[1] - q[1]) || 1; return [q[0] + (c[0] - q[0]) / d * 0.28, q[1] + (c[1] - q[1]) / d * 0.28]; };
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.max(1, Math.ceil(len / 9)), ia = inn(a, ca), ib = inn(b, cb), f = (u: P2, v: P2, t: number): P2 => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
-      for (let q = 0; q < s; q++) upQuad(k, at(f(a, b, q / s), lift + 0.02), at(f(a, b, (q + 1) / s), lift + 0.02), at(f(ia, ib, (q + 1) / s), lift + 0.02), at(f(ia, ib, q / s), lift + 0.02), o.border);
-    }
+    const on = (u: V3, v: V3, t: number): V3 => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t + 0.02, u[2] + (v[2] - u[2]) * t], t = Math.min(0.4, 0.28 / w);
+    for (const [a, b, d, e] of laid) { upQuad(k, on(a, b, 0), on(e, d, 0), on(e, d, t), on(a, b, t), o.border); upQuad(k, on(b, a, 0), on(d, e, 0), on(d, e, t), on(b, a, t), o.border); }
   }
+}
+
+const looks = new Map<string, Grain | undefined>();
+/** what ground of a colour is made of: greens are grass, deep yellows sand, the paler earth colours pavers; the rest (a court's paint, rubber) plain */
+export function lookOf(col: string): Grain | undefined {
+  if (looks.has(col)) return looks.get(col);
+  const { h, s, l } = new THREE.Color(col).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace), d = h * 360;
+  const look: Grain | undefined = d > 62 && d < 150 && s > 0.16 && l < 0.55 ? "grass" : d > 32 && d < 62 && s > 0.44 && l > 0.6 ? "sand" : d > 8 && d < 62 && l > 0.42 ? "pave" : undefined;
+  looks.set(col, look);
+  return look;
 }
 
 /** a line's runs that lie on the land, `m` m in from its edges: its own corners, and where it comes in and goes out */
@@ -296,10 +316,11 @@ export function onLand(land: Land, line: readonly P2[], m: number): P2[][] {
 
 /** a shape filled in, whatever its outline, each corner at `y` (a height, or the height at a point) */
 export function fill(k: Kit, ring: readonly P2[], y: number | ((x: number, z: number) => number), col: string, o?: Shape & { walk?: SiteCtx }, holes: readonly P2[][] = []): void {
+  const look = o?.walk && !o.gloss && !o.night ? lookOf(col) : undefined, sh = look ? { ...o, grain: look } : o;
   const all = [ring, ...holes].flat(), v = (r: readonly P2[]) => r.map(([a, b]) => new THREE.Vector2(a, b)), Y = (p: P2) => typeof y === "number" ? y : y(p[0], p[1]);
   for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v(ring), holes.map(v)) as [number, number, number][]) {
     const [p, q, r] = [all[a]!, all[b]!, all[c]!].map(t => [t[0], Y(t), t[1]] as V3) as [V3, V3, V3];
-    upTri(k, p, q, r, col, o);
+    upTri(k, p, q, r, col, sh);
     if (o?.walk) floor(k, o.walk, p, q, r);
   }
 }
@@ -330,13 +351,14 @@ export function drape(k: Kit, land: Land, ring: readonly P2[], col: string | ((x
 export function* draping(k: Kit, land: Land, ring: readonly P2[], col: string | ((x: number, z: number) => string), lift = 0.045, walk = true): Generator<void, void, unknown> {
   const [bx0, bz0, bx1, bz1] = boxOf(ring), S = land.cell, at = (p: P2): V3 => [p[0], land.at(p[0], p[1]) + lift, p[1]];
   const tint = (x: number, z: number) => typeof col === "string" ? col : col(x, z);
+  const look = typeof col === "string" ? lookOf(col) : undefined, sh = look ? { grain: look } : undefined;
   // (a lawn, coloured from place to place: its colours run into one another, a corner at a time)
   const _c = new THREE.Color(), lawn = { pos: [] as number[], nor: [] as number[], rgb: [] as number[], fx: [] as number[], idx: [] as number[] };
-  const lay = (): void => { if (lawn.idx.length) k.mesh(lawn.pos, lawn.nor, lawn.rgb, lawn.fx, lawn.idx); for (const l of Object.values(lawn)) l.length = 0; };
+  const lay = (): void => { if (lawn.idx.length) k.mesh(lawn.pos, lawn.nor, lawn.rgb, lawn.fx, lawn.idx, lookOf(tint(bx0, bz0))); for (const l of Object.values(lawn)) l.length = 0; };
   const put = (a: P2, b: P2, c: P2, C: string): void => {
     const p = at(a), q = at(b), r = at(c);
     if (walk) floor(k, land.c, p, q, r);
-    if (typeof col === "string") { upTri(k, p, q, r, C); return; }
+    if (typeof col === "string") { upTri(k, p, q, r, C, sh); return; }
     const up = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0, i0 = lawn.pos.length / 3;
     for (const [x, y, z] of up ? [p, q, r] : [p, r, q]) {
       const nx = land.at(x - 1, z) - land.at(x + 1, z), nz = land.at(x, z - 1) - land.at(x, z + 1), l = Math.hypot(nx, 2, nz);
@@ -433,19 +455,27 @@ export function jet(k: Kit, x: number, y: number, z: number, h: number, r = 0.28
   k.cyl(x, y, z, R * 1.15, 0.05, "#d3e8ec", { seg: 8, top: R, night: 0.2, caps: true });
 }
 
+/** a line moved `by` to its right, corner by corner */
+export function aside(l: readonly P2[], by: number): P2[] {
+  return l.map((p, i) => { const a = l[Math.max(0, i - 1)]!, b = l[Math.min(l.length - 1, i + 1)]!, d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / d * by, p[1] + (b[0] - a[0]) / d * by]; });
+}
+
 /** loose slabs of other colours over a paved line or shape, so its stone isn't one sheet: each `w` × `d`, about `share` of them */
-export function* slabs(k: Kit, land: Land, where: { line: readonly P2[]; wide: number } | { ring: readonly P2[]; yaw?: number }, cols: readonly string[], lift: number, w = 1.2, d = 1.9, share = 0.45): Generator<void, void, unknown> {
+export function* slabs(k: Kit, land: Land, where: { line: readonly P2[]; wide: number; /** but not here */ not?: (x: number, z: number) => boolean } | { ring: readonly P2[]; yaw?: number }, cols: readonly string[], lift: number, w = 1.2, d = 1.9, share = 0.45): Generator<void, void, unknown> {
   const rnd = rng(where && "line" in where ? 71 : 72);
   let n = 0;
   const one = (x: number, z: number, a: number): void => {
     const c = Math.cos(a), s = Math.sin(a), q = ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([i, j]) => { const u = i * (w / 2 - 0.03), v = j * (d / 2 - 0.03), X = x + u * c + v * s, Z = z - u * s + v * c; return [X, land.at(X, Z) + lift, Z] as V3; });
+    // (where the ground bends under one, it would show through)
+    const flat = (u: V3, v: V3): boolean => Math.abs(land.at((u[0] + v[0]) / 2, (u[2] + v[2]) / 2) + lift - (u[1] + v[1]) / 2) < 0.008;
+    if (![0, 1, 2, 3].every(i => flat(q[i]!, q[(i + 1) % 4]!)) || !flat(q[0]!, q[2]!) || !flat(q[1]!, q[3]!)) return;
     if (n % 40 === 0) k.patch(x, z);
     k.lod(1);
-    upQuad(k, q[0]!, q[1]!, q[2]!, q[3]!, cols[Math.floor(rnd() * cols.length)]!);
+    upQuad(k, q[0]!, q[1]!, q[2]!, q[3]!, cols[Math.floor(rnd() * cols.length)]!, { grain: "slab" });
   };
   if ("line" in where) {
     const m = Math.floor(where.wide / w);
-    for (const q of along(where.line, d)) for (let i = 0; i < m; i++) if (rnd() < share) { const t = (i - (m - 1) / 2) * w; one(q.x + Math.cos(q.a) * t, q.z - Math.sin(q.a) * t, q.a); if (++n % 120 === 0) yield; }
+    for (const q of along(where.line, d)) for (let i = 0; i < m; i++) if (rnd() < share) { const t = (i - (m - 1) / 2) * w, x = q.x + Math.cos(q.a) * t, z = q.z - Math.sin(q.a) * t; if (where.not?.(x, z)) continue; one(x, z, q.a); if (++n % 120 === 0) yield; }
     return;
   }
   const [x0, z0, x1, z1] = boxOf(where.ring), a = where.yaw ?? 0, c = Math.cos(a), s = Math.sin(a), R = Math.hypot(x1 - x0, z1 - z0) / 2, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;

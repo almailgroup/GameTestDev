@@ -13,7 +13,7 @@
  *   lattice either side; and the house over it, honey stone under green tiles, its tall arched
  *   window, its band of lattice, its carved timber oriel.
  */
-import { rng, type Kit } from "../kit/Kit";
+import { rng, type Kit, type Shape } from "../kit/Kit";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
@@ -23,7 +23,8 @@ import { rect } from "./siteBoulevard";
 import { QURAIN_AT, TAREQ_AT } from "./sitesParks";
 
 type Gen = Generator<void, void, unknown>;
-const BRICK = ["#cbab72", "#c7a66c", "#cdae77", "#c5a369"], BLOCK = "#a7a094", CONCRETE = "#b3aca0", STEEL = "#6f757a", RUST = "#7a5a44";
+const WALLED: Shape = { grain: "brick" }, ROUGH: Shape = { grain: "stone" }, CUT: Shape = { grain: "ashlar" };
+const BRICK = ["#cbab72", "#c9a970", "#ccac74", "#caa96f"], BLOCK = "#a7a094", CONCRETE = "#b3aca0", STEEL = "#6f757a", RUST = "#7a5a44";
 
 /**
  * A wall of brick standing as a shell left it: `L` along x from its left end, `T` thick, `H` high,
@@ -43,8 +44,8 @@ function* brickwork(k: Kit, frame: (fn: () => void) => void, L: number, H: numbe
       const a = from === 0 ? 0 : from * L / n + ((i & 1) ? 0.09 : 0), b = j === n ? L : j * L / n - ((i & 1) ? 0 : 0.09), c = BRICK[(i * 7 + seed) % 4]!;
       from = -1;
       if (b - a < 0.1) continue;
-      k.quad([a, y, T / 2], [b, y, T / 2], [b, y + h, T / 2], [a, y + h, T / 2], c);
-      k.quad([b, y, -T / 2], [a, y, -T / 2], [a, y + h, -T / 2], [b, y + h, -T / 2], o.back ?? "#bdb3a2");
+      k.quad([a, y, T / 2], [b, y, T / 2], [b, y + h, T / 2], [a, y + h, T / 2], c, WALLED);
+      k.quad([b, y, -T / 2], [a, y, -T / 2], [a, y + h, -T / 2], [b, y + h, -T / 2], o.back ?? "#bdb3a2", ROUGH);
       k.quad([a, y + h, T / 2], [b, y + h, T / 2], [b, y + h, -T / 2], [a, y + h, -T / 2], BLOCK);
       k.quad([a, y, -T / 2], [a, y, T / 2], [a, y + h, T / 2], [a, y + h, -T / 2], BLOCK); k.quad([b, y, T / 2], [b, y, -T / 2], [b, y + h, -T / 2], [b, y + h, T / 2], BLOCK);
       if (y > 0.3 && !there((a + b) / 2, y - 0.05)) k.quad([a, y, -T / 2], [b, y, -T / 2], [b, y, T / 2], [a, y, T / 2], BLOCK);
@@ -221,13 +222,13 @@ export function* qurain(k: Kit, c: SiteCtx): Gen {
     // (front to the west, where you come to it from)
     const S = "#cf9a5f", S2 = "#c78f54", W = 7.6;
     k.lod(0);
-    k.box(-1.6, -0.3, 0.2, W + 2.6, 0.52, 3.6, S2); k.box(0.4, 0.22, 0.1, W, 0.42, 2.4, S);
+    k.box(-1.6, -0.3, 0.2, W + 2.6, 0.52, 3.6, S2, ROUGH); k.box(0.4, 0.22, 0.1, W, 0.42, 2.4, S, ROUGH);
     k.solid(-1.6, 0.2, W + 2.6, 3.6, -0.3, 0.22); k.solid(0.4, 0.1, W, 2.4, 0, 0.64);
     k.lod(1); for (const [y, z, w, x] of [[0.05, 2.02, W + 2.4, -1.6], [0.42, 1.32, W - 0.2, 0.4]] as const) for (let i = 0; i < 4; i++) k.quad([x - w / 2 + i * w / 4, y - 0.03, z], [x - w / 2 + (i + 0.8) * w / 4, y + 0.05, z], [x - w / 2 + (i + 0.8) * w / 4, y + 0.09, z], [x - w / 2 + i * w / 4, y, z], "#a9703c");
     // the slab: its left end cut on the slant, its top not quite level, leaning back a hair
     k.lod(0);
     const o: P2[] = [[-2.9, 0.64], [3.3, 0.64], [3.3, 3.42], [0.2, 3.32], [-1.9, 3.1], [-2.6, 2.62]], zf = (y: number) => 0.28 - (y - 0.64) * 0.05, zb = -0.22;
-    for (let i = 1; i + 1 < o.length; i++) { const [a, b, d] = [o[0]!, o[i]!, o[i + 1]!]; k.tri([a[0], a[1], zf(a[1])], [b[0], b[1], zf(b[1])], [d[0], d[1], zf(d[1])], "#dcb684"); k.tri([b[0], b[1], zb], [a[0], a[1], zb], [d[0], d[1], zb], "#cfa873"); }
+    for (let i = 1; i + 1 < o.length; i++) { const [a, b, d] = [o[0]!, o[i]!, o[i + 1]!]; k.tri([a[0], a[1], zf(a[1])], [b[0], b[1], zf(b[1])], [d[0], d[1], zf(d[1])], "#dcb684", ROUGH); k.tri([b[0], b[1], zb], [a[0], a[1], zb], [d[0], d[1], zb], "#cfa873"); }
     for (let i = 0; i < o.length; i++) { const a = o[i]!, b = o[(i + 1) % o.length]!; k.quad([a[0], a[1], zb], [b[0], b[1], zb], [b[0], b[1], zf(b[1])], [a[0], a[1], zf(a[1])], "#c69c66", { both: true }); }
     k.solid(0.2, 0, 6.2, 0.6, 0.6, 3.3);
     // the verse, cut into it (Al Imran, 169)
@@ -344,8 +345,8 @@ function archPts(r: number, y: number, n: number, pointed = 0): P2[] {
 /** a wall's face with an arched opening in it, x0 … x1 by y0 … y1 at z, and the reveal back to z - deep */
 function archWall(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, cx: number, r: number, spring: number, deep: number, col: string, inner: string, pointed = 0, n = 12): void {
   const e = archPts(r, spring, n, pointed);
-  k.quad([x0, y0, z], [cx - r, y0, z], [cx - r, y1, z], [x0, y1, z], col); k.quad([cx + r, y0, z], [x1, y0, z], [x1, y1, z], [cx + r, y1, z], col);
-  for (let i = 0; i < n; i++) { const p = e[i]!, q = e[i + 1]!; k.quad([cx + q[0], q[1], z], [cx + p[0], p[1], z], [cx + p[0], y1, z], [cx + q[0], y1, z], col); k.quad([cx + p[0], p[1], z - deep], [cx + p[0], p[1], z], [cx + q[0], q[1], z], [cx + q[0], q[1], z - deep], inner, { both: true }); }
+  k.quad([x0, y0, z], [cx - r, y0, z], [cx - r, y1, z], [x0, y1, z], col, CUT); k.quad([cx + r, y0, z], [x1, y0, z], [x1, y1, z], [cx + r, y1, z], col, CUT);
+  for (let i = 0; i < n; i++) { const p = e[i]!, q = e[i + 1]!; k.quad([cx + q[0], q[1], z], [cx + p[0], p[1], z], [cx + p[0], y1, z], [cx + q[0], y1, z], col, CUT); k.quad([cx + p[0], p[1], z - deep], [cx + p[0], p[1], z], [cx + q[0], q[1], z], [cx + q[0], q[1], z - deep], inner, { both: true }); }
   for (const s of [-1, 1]) k.quad([cx + s * r, y0, z - deep], [cx + s * r, y0, z], [cx + s * r, spring, z], [cx + s * r, spring, z - deep], inner, { both: true });
 }
 
@@ -387,10 +388,10 @@ export function* tareqRajab(k: Kit, c: SiteCtx): Gen {
   frame(() => {
     const x0 = -9.6, x1 = 14.4, z0 = -4.2, z1 = 4.6, H = 10.2;
     k.lod(0);
-    k.box((x0 + x1) / 2, -0.7, (z0 + z1) / 2, x1 - x0 + 0.5, 1.3, z1 - z0 + 0.5, HONEY2);
-    k.box((x0 + x1) / 2, 0.6, (z0 + z1) / 2, x1 - x0, H - 0.6, z1 - z0, HONEY);
+    k.box((x0 + x1) / 2, -0.7, (z0 + z1) / 2, x1 - x0 + 0.5, 1.3, z1 - z0 + 0.5, HONEY2, CUT);
+    k.box((x0 + x1) / 2, 0.6, (z0 + z1) / 2, x1 - x0, H - 0.6, z1 - z0, HONEY, CUT);
     // the string courses, the upper floor carried out a little on its brackets
-    k.box((x0 + x1) / 2, 6.0, z1 + 0.18, x1 - x0 + 0.7, 0.34, 0.5, HONEY2); k.box((x0 + x1) / 2, 6.34, z1 + 0.1, x1 - x0 + 0.4, H - 6.34, 0.3, "#e4d2ac"); k.box((x0 + x1) / 2, 9.0, z1 + 0.27, x1 - x0 + 0.6, 0.16, 0.14, HONEY2); k.box((x0 + x1) / 2, 7.72, z1 + 0.27, x1 - x0 + 0.6, 0.14, 0.14, HONEY2);
+    k.box((x0 + x1) / 2, 6.0, z1 + 0.18, x1 - x0 + 0.7, 0.34, 0.5, HONEY2, CUT); k.box((x0 + x1) / 2, 6.34, z1 + 0.1, x1 - x0 + 0.4, H - 6.34, 0.3, "#e4d2ac", CUT); k.box((x0 + x1) / 2, 9.0, z1 + 0.27, x1 - x0 + 0.6, 0.16, 0.14, HONEY2, CUT); k.box((x0 + x1) / 2, 7.72, z1 + 0.27, x1 - x0 + 0.6, 0.14, 0.14, HONEY2, CUT);
     // the green hipped roof, its ridge along the street, its eaves out over the walls
     const ex0 = x0 - 0.9, ex1 = x1 + 0.9, ez0 = z0 - 0.8, ez1 = z1 + 1.1, t = H + 2.3, q = (ez1 - ez0) / 2, rows = 5;
     for (let i = 0; i < rows; i++) {
@@ -400,7 +401,7 @@ export function* tareqRajab(k: Kit, c: SiteCtx): Gen {
     }
     k.quad([ex0, H + 0.02, ez0], [ex1, H + 0.02, ez0], [ex1, H + 0.02, ez1], [ex0, H + 0.02, ez1], "#b9a47c", { both: true }); k.box((ex0 + ex1) / 2, H - 0.12, ez1 - 0.06, ex1 - ex0, 0.2, 0.12, TILE);
     // the garden side, lower, its paler roof falling away
-    k.box(1.6, -0.7, -8, 21, 7.7, 7.6, HONEY); k.quad([-9.5, 7, -4.2], [-9.5, 6.5, -12.1], [12.7, 6.5, -12.1], [12.7, 7, -4.2], "#8fc2b0", { both: true }); k.quad([-9.5, 7.6, -4.22], [12.7, 7.6, -4.22], [12.7, 6.7, -12.1], [-9.5, 6.7, -12.1], "#9accbb", { both: true });
+    k.box(1.6, -0.7, -8, 21, 7.7, 7.6, HONEY, CUT); k.quad([-9.5, 7, -4.2], [-9.5, 6.5, -12.1], [12.7, 6.5, -12.1], [12.7, 7, -4.2], "#8fc2b0", { both: true }); k.quad([-9.5, 7.6, -4.22], [12.7, 7.6, -4.22], [12.7, 6.7, -12.1], [-9.5, 6.7, -12.1], "#9accbb", { both: true });
     k.box(-3.4, H + 0.1, 1.8, 4.4, 2.6, 4, "#eee8da"); k.box(-3.4, H + 2.7, 1.8, 4.7, 0.16, 4.3, "#dcd3c0");
     k.solid((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0 + 0.4, -0.7, H); k.solid(1.6, -8, 21, 7.6, -0.7, 7);
     k.lod(1);
@@ -415,7 +416,7 @@ export function* tareqRajab(k: Kit, c: SiteCtx): Gen {
     for (const s of [-1, 1]) k.quad([bx + s * bw, 0, z1], [bx + s * bw, 0, bz], [bx + s * bw, H + 0.9, bz], [bx + s * bw, H + 0.9, z1], "#e4d2ac", { both: true });
     archWall(k, bx - bw, bx + bw, 0, H + 0.9, bz, bx, 0.92, 8.0, 0.35, "#e4d2ac", HONEY2, 0, 12);
     archPanel(k, bx, 2.6, bz - 0.33, 0.92, 8.0, "#8c9aa0", { gloss: 0.7, night: 0.7 }, 0, 12); k.quad([bx - 0.92, 0, bz - 0.33], [bx + 0.92, 0, bz - 0.33], [bx + 0.92, 2.6, bz - 0.33], [bx - 0.92, 2.6, bz - 0.33], HONEY2);
-    k.box(bx, H + 0.9, z1 + 0.4, bw * 2 + 0.3, 0.3, 1.7, HONEY2); k.box(bx, 9.35, bz + 0.05, bw * 2 + 0.24, 0.3, 0.24, HONEY2); k.solid(bx, z1 + 0.5, bw * 2, 1, 0, H + 0.9);
+    k.box(bx, H + 0.9, z1 + 0.4, bw * 2 + 0.3, 0.3, 1.7, HONEY2, CUT); k.box(bx, 9.35, bz + 0.05, bw * 2 + 0.24, 0.3, 0.24, HONEY2, CUT); k.solid(bx, z1 + 0.5, bw * 2, 1, 0, H + 0.9);
     k.lod(1);
     for (let i = 0; i <= 4; i++) k.box(bx - 0.88 + i * 0.44, 2.6, bz - 0.29, 0.05, i === 0 || i === 4 ? 5.4 : 6.1, 0.06, IRON); for (let y = 2.6; y < 8.6; y += 0.52) k.box(bx, y, bz - 0.29, 1.8, 0.05, 0.06, IRON);
     // the band of lattice under the eaves, each side of it
@@ -433,12 +434,12 @@ export function* tareqRajab(k: Kit, c: SiteCtx): Gen {
     for (let i = 0; i < 5; i++) { k.quad([-0.35 + i * 0.8, 4.2, z1 + 1.23], [0.33 + i * 0.8, 4.2, z1 + 1.23], [0.33 + i * 0.8, 5.9, z1 + 1.23], [-0.35 + i * 0.8, 5.9, z1 + 1.23], "#c99a52", { night: 0.55 }); lattice(k, -0.35 + i * 0.8, 4.2, z1 + 1.245, 0.68, 1.7, 0.23, "#2e1a0f", 0.035); }
     for (let i = 0; i < 9; i++) k.box(-0.3 + i * 0.475, 2.98, z1 + 0.95, 0.1, 0.45, 0.5, "#5a3822");
     k.lod(0);
-    for (const [x, y, w, h] of [[-0.9, 4.0, 0.9, 1.4], [6.4, 3.9, 1.3, 1.8], [9.6, 3.9, 1.3, 1.8], [12.6, 3.9, 1.3, 1.8], [6.4, 6.6, 1.1, 0.9], [9.6, 6.6, 1.1, 0.9], [12.6, 6.6, 1.1, 0.9], [-8, 6.6, 1.0, 0.9]] as const) { const z = y > 6.4 ? z1 + 0.27 : z1 + 0.02; k.box(x, y - 0.12, z, w + 0.4, h + 0.3, 0.16, HONEY2); k.quad([x - w / 2, y, z + 0.1], [x + w / 2, y, z + 0.1], [x + w / 2, y + h, z + 0.1], [x - w / 2, y + h, z + 0.1], "#4b5a60", { gloss: 0.7, night: 0.55 }); }
-    for (const [x, y] of [[6.4, 0.9], [9.6, 0.9], [12.6, 0.9]] as const) { k.box(x, y - 0.1, z1 + 0.02, 1.8, 2.1, 0.16, HONEY2); k.quad([x - 0.7, y, z1 + 0.12], [x + 0.7, y, z1 + 0.12], [x + 0.7, y + 1.8, z1 + 0.12], [x - 0.7, y + 1.8, z1 + 0.12], "#4b5a60", { gloss: 0.7, night: 0.5 }); }
-    for (const [x, z, yaw] of [[14.42, -1.6, Math.PI / 2], [14.42, 2, Math.PI / 2], [-9.62, -1.6, -Math.PI / 2], [-9.62, 1.6, -Math.PI / 2]] as const) for (const y of [1, 4, 6.9]) k.place(x, y, z, yaw, () => { k.box(0, -0.1, 0, 1.6, 1.9, 0.14, HONEY2); k.quad([-0.6, 0, 0.09], [0.6, 0, 0.09], [0.6, 1.6, 0.09], [-0.6, 1.6, 0.09], "#4b5a60", { gloss: 0.7, night: 0.5 }); });
-    for (let i = 0; i < 5; i++) k.place(-6.4 + i * 4, 1, -11.83, Math.PI, () => { for (const y of [0, 3]) { k.box(0, y - 0.1, 0, 1.7, 2, 0.14, HONEY2); k.quad([-0.65, y, 0.09], [0.65, y, 0.09], [0.65, y + 1.7, 0.09], [-0.65, y + 1.7, 0.09], "#4b5a60", { gloss: 0.7, night: 0.5 }); } });
+    for (const [x, y, w, h] of [[-0.9, 4.0, 0.9, 1.4], [6.4, 3.9, 1.3, 1.8], [9.6, 3.9, 1.3, 1.8], [12.6, 3.9, 1.3, 1.8], [6.4, 6.6, 1.1, 0.9], [9.6, 6.6, 1.1, 0.9], [12.6, 6.6, 1.1, 0.9], [-8, 6.6, 1.0, 0.9]] as const) { const z = y > 6.4 ? z1 + 0.27 : z1 + 0.02; k.box(x, y - 0.12, z, w + 0.4, h + 0.3, 0.16, HONEY2, CUT); k.quad([x - w / 2, y, z + 0.1], [x + w / 2, y, z + 0.1], [x + w / 2, y + h, z + 0.1], [x - w / 2, y + h, z + 0.1], "#4b5a60", { gloss: 0.7, night: 0.55 }); }
+    for (const [x, y] of [[6.4, 0.9], [9.6, 0.9], [12.6, 0.9]] as const) { k.box(x, y - 0.1, z1 + 0.02, 1.8, 2.1, 0.16, HONEY2, CUT); k.quad([x - 0.7, y, z1 + 0.12], [x + 0.7, y, z1 + 0.12], [x + 0.7, y + 1.8, z1 + 0.12], [x - 0.7, y + 1.8, z1 + 0.12], "#4b5a60", { gloss: 0.7, night: 0.5 }); }
+    for (const [x, z, yaw] of [[14.42, -1.6, Math.PI / 2], [14.42, 2, Math.PI / 2], [-9.62, -1.6, -Math.PI / 2], [-9.62, 1.6, -Math.PI / 2]] as const) for (const y of [1, 4, 6.9]) k.place(x, y, z, yaw, () => { k.box(0, -0.1, 0, 1.6, 1.9, 0.14, HONEY2, CUT); k.quad([-0.6, 0, 0.09], [0.6, 0, 0.09], [0.6, 1.6, 0.09], [-0.6, 1.6, 0.09], "#4b5a60", { gloss: 0.7, night: 0.5 }); });
+    for (let i = 0; i < 5; i++) k.place(-6.4 + i * 4, 1, -11.83, Math.PI, () => { for (const y of [0, 3]) { k.box(0, y - 0.1, 0, 1.7, 2, 0.14, HONEY2, CUT); k.quad([-0.65, y, 0.09], [0.65, y, 0.09], [0.65, y + 1.7, 0.09], [-0.65, y + 1.7, 0.09], "#4b5a60", { gloss: 0.7, night: 0.5 }); } });
     // the low stone range right of the entrance, its two little white domes
-    k.box(0.2, -0.7, 6.6, 5, 3.7, 3.6, "#d6c6a2"); k.box(0.2, 3, 6.6, 5.2, 0.2, 3.8, HONEY2); for (const [x, z, r] of [[-0.9, 6.7, 1.0], [1.5, 6.9, 0.75]] as const) { k.cyl(x, 3.2, z, r, 0.3, "#e9e2d2", { seg: 12 }); k.ball(x, 3.5, z, r, "#efe9db", { seg: 12, from: 0, to: 0.5, squash: 0.85 }); k.cyl(x, 3.5 + r * 0.82, z, 0.05, 0.35, "#b9a47c", { seg: 5, top: 0.01 }); }
+    k.box(0.2, -0.7, 6.6, 5, 3.7, 3.6, "#d6c6a2", CUT); k.box(0.2, 3, 6.6, 5.2, 0.2, 3.8, HONEY2, CUT); for (const [x, z, r] of [[-0.9, 6.7, 1.0], [1.5, 6.9, 0.75]] as const) { k.cyl(x, 3.2, z, r, 0.3, "#e9e2d2", { seg: 12 }); k.ball(x, 3.5, z, r, "#efe9db", { seg: 12, from: 0, to: 0.5, squash: 0.85 }); k.cyl(x, 3.5 + r * 0.82, z, 0.05, 0.35, "#b9a47c", { seg: 5, top: 0.01 }); }
     k.solid(0.2, 6.6, 5, 3.6, -0.7, 3.2);
   });
   yield;
@@ -502,10 +503,10 @@ export function* tareqRajab(k: Kit, c: SiteCtx): Gen {
   for (let i = 0; i + 1 < wall.length; i++) {
     const a = wall[i]!, b = wall[i + 1]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, h = i < 5 ? 1.75 : 2.3;
     k.patch(mx, mz);
-    k.place(mx, Math.min(land.at(...a), land.at(...b)), mz, yaw, () => { k.lod(0); k.box(0, -0.4, 0, L, h + 0.4, 0.28, HONEY); k.box(0, h, 0, L, 0.12, 0.4, HONEY2); const n = Math.max(1, Math.round(L / 3.4)); for (let j = 0; j < n; j++) { const x = -L / 2 + L * j / n; k.box(x, -0.4, 0, 0.5, h + 0.75, 0.5, HONEY2); if (i < 5) { k.lod(1); lattice(k, x + 0.4, h + 0.12, 0, L / n - 0.8, 0.5, 0.28, "#e9dcbc", 0.05); k.box(x + L / n / 2, h + 0.62, 0, L / n - 0.5, 0.08, 0.14, HONEY2); k.lod(0); } } k.solid(0, 0, L, 0.4, -0.4, h + 0.6); });
+    k.place(mx, Math.min(land.at(...a), land.at(...b)), mz, yaw, () => { k.lod(0); k.box(0, -0.4, 0, L, h + 0.4, 0.28, HONEY, CUT); k.box(0, h, 0, L, 0.12, 0.4, HONEY2, CUT); const n = Math.max(1, Math.round(L / 3.4)); for (let j = 0; j < n; j++) { const x = -L / 2 + L * j / n; k.box(x, -0.4, 0, 0.5, h + 0.75, 0.5, HONEY2, CUT); if (i < 5) { k.lod(1); lattice(k, x + 0.4, h + 0.12, 0, L / n - 0.8, 0.5, 0.28, "#e9dcbc", 0.05); k.box(x + L / n / 2, h + 0.62, 0, L / n - 0.5, 0.08, 0.14, HONEY2, CUT); k.lod(0); } } k.solid(0, 0, L, 0.4, -0.4, h + 0.6); });
     if (i % 3 === 2) yield;
   }
-  { const p = own(0.4, 19.7); k.place(p[0], land.at(...p), p[1], A, () => { k.lod(0); k.box(0, -0.3, 0, 0.6, 2.6, 0.6, HONEY2); k.box(0, 2.3, 0, 0.3, 0.4, 0.3, "#ffe9b8", { night: 1 }); k.box(0, 2.7, 0, 0.5, 0.08, 0.5, "#232425"); k.lampLight(life.lamps, 0, 2.6, 0); k.solid(0, 0, 0.6, 0.6, 0, 2.7); }); }
+  { const p = own(0.4, 19.7); k.place(p[0], land.at(...p), p[1], A, () => { k.lod(0); k.box(0, -0.3, 0, 0.6, 2.6, 0.6, HONEY2, CUT); k.box(0, 2.3, 0, 0.3, 0.4, 0.3, "#ffe9b8", { night: 1 }); k.box(0, 2.7, 0, 0.5, 0.08, 0.5, "#232425"); k.lampLight(life.lamps, 0, 2.6, 0); k.solid(0, 0, 0.6, 0.6, 0, 2.7); }); }
   // planting: the frangipani left of the door, the old trees along both streets, climbers on the right
   const gz = (r: readonly P2[]) => r.map(([x, z]) => own(x, z));
   yield* bed(k, land, gz([[1, 11], [1, 18.8], [9, 18.8], [15.6, 16.6], [17.4, 13], [16, 6], [3.4, 9.6]]), ["#53722f", "#648238", "#4a682c", "#7a8f45"], { gap: 1.4, h: 0.7, soil: "#6f6547" });

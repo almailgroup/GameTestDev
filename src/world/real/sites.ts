@@ -135,7 +135,6 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "redfort", name: "Red Fort (Jahra)", lat: 29.34813, lon: 47.6798, rot: 219.2, height: 10, build: "redFort", scale: 1, foot: [74, 94], kind: "heritage" },
   { id: "reserve", name: "Jahra Pools Reserve", lat: 29.3632, lon: 47.6959, rot: 0, height: 8, build: "reserve", scale: 1, foot: [150, 110], kind: "park" },
   ...PARK_SITES,
-  { id: "golf", name: "Sahara Golf", lat: 29.2575, lon: 48.0296, rot: 0, height: 8, build: "golf", scale: 1, foot: [200, 120], kind: "park" },
   { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: -70, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
   { id: "kout", name: "Al Kout waterfront (Fahaheel)", lat: 29.07798, lon: 48.13927, rot: 27, height: 20, build: "kout", scale: 1.4, foot: [196, 101], kind: "coast" },
   { id: "fahaheel-fish", name: "Fahaheel fish market", lat: 29.0812, lon: 48.1422, rot: 27, height: 10, build: "fishFahaheel", scale: 1, foot: [60, 26], kind: "coast" },

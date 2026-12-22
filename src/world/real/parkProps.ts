@@ -58,7 +58,7 @@ export function bench(k: Kit, life: Life, col = "#a5392e"): void {
 /** a stone block to sit on */
 export function block(k: Kit, life: Life, w: number, d: number, col: string, h = 0.45): void {
   k.lod(1);
-  k.box(0, 0, 0, w, h, d, col);
+  k.box(0, 0, 0, w, h, d, col, { grain: "stone" });
   k.solid(0, 0, w, d, 0, h);
   hang(k, life, "sit", 0, d / 2 - 0.2, 0, 1, 0.5, h);
 }
@@ -109,8 +109,8 @@ export interface PavilionLook { wall: string; roof: string; timber: string; glas
 export function hipPavilion(k: Kit, life: Life, w: number, d: number, look: PavilionLook, h = 3.3): void {
   const bd = d * 0.68, bz = -d / 2 + bd / 2, gl = look.glass ?? "#8fb2bb", n = Math.max(3, Math.round(w / 2.6));
   k.lod(0);
-  k.box(0, -0.6, 0, w + 1, 0.72, d + 1, "#cbb795");
-  k.box(0, 0.12, bz, w * 0.94, h, bd, look.wall);
+  k.box(0, -0.6, 0, w + 1, 0.72, d + 1, "#cbb795", { grain: "slab" });
+  k.box(0, 0.12, bz, w * 0.94, h, bd, look.wall, { grain: "stone" });
   hipRoof(k, 0, 0, w, d, h + 0.3, Math.min(w, d) * 0.3, 1.1, look.roof);
   hipRoof(k, 0, 0, w * 0.34, d * 0.34, h + 0.3 + Math.min(w, d) * 0.27, Math.min(w, d) * 0.11, 0.4, look.roof);
   k.box(0, h + 0.3 + Math.min(w, d) * 0.12, 0, w * 0.34, Math.min(w, d) * 0.15, d * 0.34, look.wall, { night: 0.25 });

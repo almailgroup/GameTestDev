@@ -19,7 +19,7 @@ import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
 import { P2_EDGE, P2_GATE_EDGE, P2_OLD_TOWN, P2_PATHS, P2_PAVED, P2_TRACK, P2_WEST_EDGE } from "./siteParksData";
-import { along, bed, deck, drape, ellipse, fill, jet, Land, onLand, Planting, slabs, polyDist, pts, ribbon, rounded, TAU, water, type V3 } from "./parkLand";
+import { along, bed, deck, drape, ellipse, fill, jet, Land, lineDist, onLand, Planting, slabs, polyDist, pts, ribbon, rounded, TAU, water, type V3 } from "./parkLand";
 import { bench, block, bollardLight, flagPole, postLamp, shade, table, type Name } from "./parkProps";
 import { bowl, lawnTint, rect } from "./siteBoulevard";
 
@@ -45,8 +45,8 @@ export function solidWall(k: Kit, a: P2, b: P2, y0: number, y1: number, t = 0.4)
 function carParkMouth(k: Kit, life: SiteCtx["life"]): void {
   k.lod(0);
   // (its front faces the drive, along +z)
-  for (const s of [-1, 1]) { k.box(s * 4.6, -1, -0.5, 3.2, 5, 1.2, LIME); k.box(s * 3.25, -1, 2.2, 0.5, 2.3, 5, LIME); k.solid(s * 4.6, -0.5, 3.2, 1.2, -1, 4); k.solid(s * 3.25, 2.2, 0.5, 5, -1, 1.3); }
-  k.box(0, 2.75, -0.5, 6, 1.25, 1.2, LIME);
+  for (const s of [-1, 1]) { k.box(s * 4.6, -1, -0.5, 3.2, 5, 1.2, LIME, { grain: "ashlar" }); k.box(s * 3.25, -1, 2.2, 0.5, 2.3, 5, LIME, { grain: "ashlar" }); k.solid(s * 4.6, -0.5, 3.2, 1.2, -1, 4); k.solid(s * 3.25, 2.2, 0.5, 5, -1, 1.3); }
+  k.box(0, 2.75, -0.5, 6, 1.25, 1.2, LIME, { grain: "ashlar" });
   k.box(0, 4, -0.5, 12.6, 0.25, 1.6, "#f0e8d8");
   k.quad([-3, 0.03, -1.0], [3, 0.03, -1.0], [3, 2.75, -1.0], [-3, 2.75, -1.0], "#17191b");
   k.solid(0, -1.2, 6, 0.5, 0, 4);
@@ -86,7 +86,7 @@ function ovalCafe(k: Kit, c: SiteCtx, a: number, b: number, name: Name): void {
 function kiosk(k: Kit, c: SiteCtx, w: number, d: number, name: Name | null): void {
   k.lod(0);
   k.box(0, -0.5, 0, w + 0.8, 0.6, d + 0.8, "#c9c1b0");
-  k.box(0, 0.1, -0.3, w - 1, 3.3, d - 1.6, LIME);
+  k.box(0, 0.1, -0.3, w - 1, 3.3, d - 1.6, LIME, { grain: "ashlar" });
   k.quad([-w / 2 + 1.1, 0.12, d / 2 - 1.05], [w / 2 - 1.1, 0.12, d / 2 - 1.05], [w / 2 - 1.1, 2.9, d / 2 - 1.05], [-w / 2 + 1.1, 2.9, d / 2 - 1.05], GLASS, { gloss: 0.8, night: 0.8 });
   slab(k, c, rect(0, 0, w, d), () => 4, 0.55, SEDUM, "#4b4a45");
   k.box(0, 4, 0, w * 0.36, 0.9, d * 0.34, "#efece3"); k.box(0, 4.9, 0, w * 0.32, 0.12, d * 0.3, "#8fb0ba", { gloss: 0.8, night: 0.5 });
@@ -150,7 +150,7 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
   // ---- the ways: the red track, the stone walks, the paths --------------------------------------------------
   const lay = function* (ls: readonly number[][], w: number, col: string, lift: number, border?: string): Gen {
     for (const [i, l] of ls.entries()) {
-      for (const r of onLand(land, pts(l), w * 0.6)) { k.patch(r[0]![0], r[0]![1]); ribbon(k, land, rounded(r), w, col, { lift: lift + i * 0.003, border }); P.line(r, w + 0.8); yield; }
+      for (const r of onLand(land, pts(l), w * 0.6)) { k.patch(r[0]![0], r[0]![1]); ribbon(k, land, rounded(r), w, col, { lift: lift + (i % 6) * 0.003, border, close: border ? 0.007 : 0.02 }); P.line(r, w + 0.8); yield; }
     }
   };
   yield* lay(P2_PATHS.filter((_, i) => i !== 13), 2.6, WALK, 0.045);
@@ -158,10 +158,10 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
   yield* lay(P2_PAVED, 5, STONE, 0.095, "#a9a294");
   // (its stone is of three colours, sand, buff and grey, laid as they come)
   const tones = ["#b9b0a0", "#a5a29b", "#e6dcc6", "#c9b48e", "#97958f"];
-  for (const l of P2_PAVED) for (const r of onLand(land, pts(l), 3)) yield* slabs(k, land, { line: rounded(r), wide: 5 }, tones, 0.115);
-  // the square between the restaurant, the hall and the old town's harbour
   const plaza: P2[] = [[55, -66.5], [36, -51.5], [33, -38], [31.4, -22], [31, -5], [21, 2.6], [4, -1.6], [7, 6], [10, 22], [12.5, 28.5], [-6, 45.5], [-3, 50.5], [17, 39], [22, 31], [30, 21], [42, 9.5], [48, -1], [57, -13], [54, -17], [49, -13.5], [42, -14.6], [37.4, -23], [37.4, -36], [42.6, -42], [50, -43], [60, -57]];
-  k.patch(35, -5); drape(k, land, plaza, "#cdc4b2", 0.105); yield; yield* slabs(k, land, { ring: plaza, yaw: 0.6435 }, tones, 0.125); P.shape(plaza, 0.5);
+  for (const [i, l] of P2_PAVED.entries()) for (const r of onLand(land, pts(l), 3)) yield* slabs(k, land, { line: rounded(r), wide: 4.5, not: (x, z) => polyDist(x, z, plaza) < 1.2 || P2_PAVED.slice(0, i).some(o => lineDist(x, z, pts(o)) < 3.4) }, tones, 0.129, 1.1);
+  // the square between the restaurant, the hall and the old town's harbour
+  k.patch(35, -5); drape(k, land, plaza, "#cdc4b2", 0.148); yield; yield* slabs(k, land, { ring: plaza, yaw: 0.6435 }, tones, 0.166); P.shape(plaza, 0.5);
   // the white wedges that mark out the track, metre by metre
   for (const l of P2_TRACK) for (const [i, q] of along(rounded(pts(l)), 21, 2.7).entries()) if (i % 2 === 0 && land.inside(q.x, q.z) > 1.5) put(q.x, q.z, q.a, () => { k.lod(1); k.roof(0, 0, 0, 0.5, 0.85, 1.5, WHITE); k.solid(0, 0, 0.5, 1.5, 0, 0.8); });
   yield;
@@ -173,9 +173,9 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
     for (const s of [-1, 1]) {
       // two wings of dark glass, the way in to the park between them
       const cx = s * (L / 4 + 2.4), w = L / 2 - 4.8;
-      k.box(cx, -0.6, 0, w + 0.6, 0.75, D + 0.4, GREY);
+      k.box(cx, -0.6, 0, w + 0.6, 0.75, D + 0.4, GREY, { grain: "stone" });
       k.box(cx, 0.15, 0, w, H - 0.7, D - 1.2, "#3f545d", { gloss: 0.85, night: 0.5 });
-      k.box(s * (L / 2 - 1.2), 0.15, 0, 2.2, H - 0.7, D - 0.6, LIME); k.box(s * 5.6, 0.15, 0, 1.6, H - 0.7, D - 0.6, LIME);
+      k.box(s * (L / 2 - 1.2), 0.15, 0, 2.2, H - 0.7, D - 0.6, LIME, { grain: "ashlar" }); k.box(s * 5.6, 0.15, 0, 1.6, H - 0.7, D - 0.6, LIME, { grain: "ashlar" });
       k.solid(cx, 0, w, D - 1, -0.6, H);
       k.lod(1);
       for (let i = 1; i < 14; i++) for (const q of [-1, 1]) k.box(s * 4.8 + s * w * i / 14, 0.15, q * (D / 2 - 0.58), 0.1, H - 0.7, 0.12, "#23282b");
@@ -237,7 +237,7 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
       const r2 = R.map(([x, z]) => [9 + (x - 9) * 0.88, -18 + (z + 18) * 0.88] as P2);
       for (let i = 0; i < R.length; i++) {
         const a = r2[i]!, b = r2[(i + 1) % r2.length]!, g = i % 3 === 1 || i === 5 || i === 9;
-        face(k, a, b, y - 0.6, top - 0.6, g ? GLASS : LIME, g ? { gloss: 0.8, night: 0.75 } : {}); solidWall(k, a, b, y - 0.6, top - 0.5, 0.5);
+        face(k, a, b, y - 0.6, top - 0.6, g ? GLASS : LIME, g ? { gloss: 0.8, night: 0.75 } : { grain: "ashlar" }); solidWall(k, a, b, y - 0.6, top - 0.5, 0.5);
         if (!g) { k.lod(1); for (let h = 0.9; h < 4; h += 0.9) face(k, [a[0] + (a[0] - 9) * 0.004, a[1] + (a[1] + 18) * 0.004], [b[0] + (b[0] - 9) * 0.004, b[1] + (b[1] + 18) * 0.004], y + h, y + h + 0.05, "#c5b99f"); k.lod(0); }
       }
       for (let i = 0; i < Q.length; i++) { const a = Q[i]!, b = Q[(i + 1) % Q.length]!; face(k, a, b, y, top - 0.6, "#5b7a86", { gloss: 0.8, night: 0.7 }); }
@@ -375,7 +375,7 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
   // ---- the cafés -----------------------------------------------------------------------------------------------------------------
   const ov: [number, number, number, number, number, Name][] = [[-278, 186, 7, 14, 0.12, { ar: "مقهى التلال", en: "HILLSIDE" }], [-191, 253, 6.5, 13, -0.3, { ar: "مقهى البركة", en: "LAKESIDE" }], [-13, 152, 13.5, 6.4, 0.6, { ar: "مقهى الغابة", en: "GROVE CAFE" }]];
   for (const [x, z, a, b, yaw, n] of ov) { put(x, z, yaw, () => ovalCafe(k, c, a, b, n)); P.shape(ellipse(x, z, a + 3, b + 3, 16, -yaw), 1); yield; }
-  put(-210, 135.3, Math.PI / 4, () => { k.lod(0); k.box(0, -0.5, 0, 17, 0.6, 17, "#c9c1b0"); k.box(0, 0.1, 0, 13, 3.4, 13, LIME); slab(k, c, rect(0, 0, 17.4, 17.4), () => 4.2, 0.6, SEDUM2, "#4b4a45"); for (const s of [-1, 1]) { k.quad([-5.6, 0.12, s * 6.56], [5.6, 0.12, s * 6.56], [5.6, 3, s * 6.56], [-5.6, 3, s * 6.56], GLASS, { both: true, gloss: 0.8, night: 0.6 }); for (const q of [-1, 1]) { k.box(s * 8.1, 0, q * 8.1, 0.4, 3.7, 0.4, "#d9d5ca"); k.solid(s * 8.1, q * 8.1, 0.4, 0.4, 0, 3.7); } } k.solid(0, 0, 17, 17, -0.5, 0.1); k.solid(0, 0, 13, 13, 0, 4.2); k.solid(0, 0, 17.4, 17.4, 3.6, 4.2); k.lod(1); k.box(3, 4.2, -2, 4, 1, 4, "#d6d2c8"); k.sign(0, 3.05, 6.65, 3.4, 0.5, { ar: "مصلى", en: "PRAYER ROOM", style: "plate", bg: "#3a3c3e", fg: "#f3f2ec" }, { night: 0.7 }); hang(k, life, "enter", 0, 7.4, Math.PI, 3, 1, 0.1); });
+  put(-210, 135.3, Math.PI / 4, () => { k.lod(0); k.box(0, -0.5, 0, 17, 0.6, 17, "#c9c1b0"); k.box(0, 0.1, 0, 13, 3.4, 13, LIME, { grain: "ashlar" }); slab(k, c, rect(0, 0, 17.4, 17.4), () => 4.2, 0.6, SEDUM2, "#4b4a45"); for (const s of [-1, 1]) { k.quad([-5.6, 0.12, s * 6.56], [5.6, 0.12, s * 6.56], [5.6, 3, s * 6.56], [-5.6, 3, s * 6.56], GLASS, { both: true, gloss: 0.8, night: 0.6 }); for (const q of [-1, 1]) { k.box(s * 8.1, 0, q * 8.1, 0.4, 3.7, 0.4, "#d9d5ca"); k.solid(s * 8.1, q * 8.1, 0.4, 0.4, 0, 3.7); } } k.solid(0, 0, 17, 17, -0.5, 0.1); k.solid(0, 0, 13, 13, 0, 4.2); k.solid(0, 0, 17.4, 17.4, 3.6, 4.2); k.lod(1); k.box(3, 4.2, -2, 4, 1, 4, "#d6d2c8"); k.sign(0, 3.05, 6.65, 3.4, 0.5, { ar: "مصلى", en: "PRAYER ROOM", style: "plate", bg: "#3a3c3e", fg: "#f3f2ec" }, { night: 0.7 }); hang(k, life, "enter", 0, 7.4, Math.PI, 3, 1, 0.1); });
   P.shape(rect(-210, 135.3, 19, 19, Math.PI / 4), 0.5);
   put(-168, 133, 0.25, () => {
     k.lod(0); k.box(0, -0.5, 0, 13, 0.6, 15, "#b9b5ab"); k.box(0, 0.1, -4.4, 9, 3, 5, "#6d6a64"); k.quad([-4, 0.2, -1.88], [4, 0.2, -1.88], [4, 2.7, -1.88], [-4, 2.7, -1.88], GLASS, { gloss: 0.8, night: 0.8 });
@@ -443,13 +443,13 @@ function upBand(k: Kit, x0: number, x1: number, z0: number, z1: number, y: (x: n
 function skatePark(k: Kit, c: SiteCtx): void {
   const life = c.life, W = 25, D = 16, G = "#b3b5b4", E = "#9da1a2";
   k.lod(0);
-  k.box(0, -0.7, 0, W, 0.75, D, G); k.solid(0, 0, W, D, -0.7, 0.05);
+  k.box(0, -0.7, 0, W, 0.75, D, G, { grain: "stone" }); k.solid(0, 0, W, D, -0.7, 0.05);
   // a quarter pipe at each end, its deck behind it
   for (const s of [-1, 1]) {
     const n = 6, R = 2.1, x = (i: number) => s * (W / 2 - 1.4 - R + R * Math.sin(i / n * 1.35)), y = (i: number) => 0.05 + R * (1 - Math.cos(i / n * 1.35)) * 0.95, z0 = -D / 2 + 1, z1 = D / 2 - 1;
     for (let i = 0; i < n; i++) { const a: V3 = [x(i), y(i), z0], b: V3 = [x(i + 1), y(i + 1), z0], p: V3 = [x(i + 1), y(i + 1), z1], q: V3 = [x(i), y(i), z1]; deck(k, c, ...(s > 0 ? [q, p, b, a] : [a, b, p, q]) as [V3, V3, V3, V3], i % 2 ? G : "#bcbebd"); for (const z of [z0, z1]) k.quad([x(i), 0.02, z], [x(i + 1), 0.02, z], [x(i + 1), y(i + 1), z], [x(i), y(i), z], E, { both: true }); }
     const h = y(n), bx = s * (W / 2 - 0.7);
-    k.box(bx, 0.05, 0, 1.5, h - 0.05, D - 2, E); k.solid(bx, 0, 1.4, D - 2, 0, h);
+    k.box(bx, 0.05, 0, 1.5, h - 0.05, D - 2, E, { grain: "stone" }); k.solid(bx, 0, 1.4, D - 2, 0, h);
     k.lod(1); k.cyl(x(n), h, z0, 0.045, D - 2, "#cfd2d3", { axis: "z", seg: 5 }); k.beam(s * (W / 2 - 0.05), h + 1, z0, s * (W / 2 - 0.05), h + 1, z1, 0.05, "#6d7173"); for (const z of [z0, 0, z1]) k.box(s * (W / 2 - 0.05), h, z, 0.05, 1, 0.05, "#6d7173"); k.lod(0);
   }
   // the funbox: two ramps and a flat, a ledge down one side
@@ -567,7 +567,7 @@ export function* shaheedGate(k: Kit, c: SiteCtx): Gen {
     hang(k, life, "enter", 0, -9.2, 0, 4); hang(k, life, "chat", 6, -11, 0, 3, 1.3);
   });
   P.shape([[30, 24], [28, 36], [40, 52], [54, 62], [64, 46], [58, 30], [44, 20]], 1);
-  put(8, 33, 2.45, () => { k.lod(0); for (const s of [-1, 1]) { k.box(s * 2.2, -0.3, 0, 0.4, 1.4, 7, LIME); k.solid(s * 2.2, 0, 0.4, 7, 0, 1.1); } k.box(0, -0.3, -3.6, 4.8, 3.4, 0.5, LIME); k.box(0, 3, -2, 5.2, 0.22, 3.8, LIME); k.quad([-2, 0.04, -3.3], [2, 0.04, -3.3], [2, 2.6, -3.3], [-2, 2.6, -3.3], "#191b1d"); k.solid(0, -3.6, 4.8, 0.5, 0, 3.1); k.box(0, 2.9, -2, 1.4, 0.08, 0.3, "#ffefcc", { night: 1 }); k.lampLight(life.lamps, 0, 2.8, -2); });
+  put(8, 33, 2.45, () => { k.lod(0); for (const s of [-1, 1]) { k.box(s * 2.2, -0.3, 0, 0.4, 1.4, 7, LIME, { grain: "ashlar" }); k.solid(s * 2.2, 0, 0.4, 7, 0, 1.1); } k.box(0, -0.3, -3.6, 4.8, 3.4, 0.5, LIME, { grain: "ashlar" }); k.box(0, 3, -2, 5.2, 0.22, 3.8, LIME, { grain: "ashlar" }); k.quad([-2, 0.04, -3.3], [2, 0.04, -3.3], [2, 2.6, -3.3], [-2, 2.6, -3.3], "#191b1d"); k.solid(0, -3.6, 4.8, 0.5, 0, 3.1); k.box(0, 2.9, -2, 1.4, 0.08, 0.3, "#ffefcc", { night: 1 }); k.lampLight(life.lamps, 0, 2.8, -2); });
   P.disc(8, 33, 5);
   yield;
   for (const l of [w1, w2]) for (const q of along(l, 13, 2.4, 5)) if (P.ok(q.x, q.z, 0.05)) { put(q.x, q.z, q.a - Math.PI / 2, () => postLamp(k, life, 4)); P.disc(q.x, q.z, 0.8); }

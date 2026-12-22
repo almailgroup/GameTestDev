@@ -100,12 +100,12 @@ describe("the parks' and museums' ground", () => {
   });
 
   it("has every shape whole, within its budget", () => {
-    const BIG = new Set(["boulevard", "shaheed2", "murouj"]);
+    const BIG = new Set(["boulevard", "shaheed2", "murouj", "golf"]);
     for (const { s, b } of made.values()) {
       b.group.traverse(o => { const g = (o as THREE.Mesh).geometry; if (g) for (const [n, a] of Object.entries(g.attributes)) expect(a.array.findIndex(v => !Number.isFinite(v)), `${s.id}'s ${n}`).toBe(-1); });
       expect(b.floor.every(Number.isFinite), s.id).toBe(true);
       expect(b.triangles, s.id).toBeLessThan(s.id === "boulevard" ? 100000 : BIG.has(s.id) ? 70000 : 25000);
-      expect(b.draws, s.id).toBeLessThan(50);
+      expect(b.draws, s.id).toBeLessThan(70);
       expect(b.triangles, s.id).toBeGreaterThan(3000);
       expect(b.lamps, s.id).toBeGreaterThan(0);
       expect(b.hangouts.length, s.id).toBeGreaterThan(0);
@@ -131,8 +131,17 @@ describe("the parks' and museums' ground", () => {
       const raw = tile(k);
       if (!raw) continue;
       const len = (r: TileRoad) => { let d = 0; for (let i = 0; i + 1 < r.pts.length; i++) d += Math.hypot(r.pts[i + 1]![0] - r.pts[i]![0], r.pts[i + 1]![1] - r.pts[i]![1]); return d; }, total = (t: RealTile) => t.roads.filter(r => r.cls === "service").reduce((d, r) => d + len(r), 0);
-      const cut = total(raw) - total(trimServiceRoads(raw, PARKS));
+      // (the racecourse is on the map as four service roads, its track's edges: those go, and are looked at below)
+      const cut = total(raw) - total(trimServiceRoads(raw, PARKS.filter(s => s.id !== "golf")));
       expect(cut, `${k}: metres of service road cut`).toBeLessThan(12);
+    }
+    // no piece of a road left by itself round the racecourse, both ends cut
+    const golf = SITES.find(s => s.id === "golf")!;
+    for (const k of tilesOf(golf)) {
+      const raw = tile(k);
+      if (!raw) continue;
+      const t = trimServiceRoads(raw, SITES), ids = new Set(raw.nodes.map(n => n.id));
+      for (const r of t.roads) expect(ids.has(r.a) || ids.has(r.b), `${r.way} at ${r.pts[0]!.map(Math.round).join()}`).toBe(true);
     }
   });
 
@@ -159,8 +168,8 @@ describe("the parks' and museums' ground", () => {
   it("lays no two floors in one plane (they'd flicker)", () => {
     for (const { s, b } of made.values()) {
       b.group.updateMatrixWorld(true);
-      // each upward face over a grid of points set off the round metres; at each, the heights and colours found
-      const G = 1.37, O = 0.313, found = new Map<string, [number, number][]>(), clash: string[] = [], p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+      // each upward face over a grid of points set off the round metres; at each, the heights, colours and tilts found (two that cross at an angle aren't in one plane)
+      const G = 1.37, O = 0.313, found = new Map<string, [number, number, number, number][]>(), clash: string[] = [], p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
       b.group.traverse(o => {
         const g = (o as THREE.Mesh).geometry;
         if (!g || g.getAttribute("aTree")) return;
@@ -177,8 +186,8 @@ describe("the parks' and museums' ground", () => {
             const x = gx * G + O, z = gz * G + O, u = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / d, v = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / d;
             if (u < 1e-4 || v < 1e-4 || u + v > 1 - 1e-4) continue;
             const y = u * A.y + v * B.y + (1 - u - v) * C.y, k = `${gx},${gz}`, l = found.get(k) ?? [];
-            for (const [h, q] of l) if (Math.abs(h - y) < 0.0025 && q !== hue) clash.push(`${(x - s.x).toFixed(1)}, ${(z - s.z).toFixed(1)} at ${(y - heightAt(x, z)).toFixed(2)}`);
-            l.push([y, hue]); found.set(k, l);
+            for (const [h, q, a1, a2] of l) if (Math.abs(h - y) < 0.0025 && q !== hue && Math.hypot(a1 - nx / ny, a2 - nz / ny) < 0.06) clash.push(`${(x - s.x).toFixed(1)}, ${(z - s.z).toFixed(1)} at ${(y - heightAt(x, z)).toFixed(2)}`);
+            l.push([y, hue, nx / ny, nz / ny]); found.set(k, l);
           }
         }
       });

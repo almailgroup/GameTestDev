@@ -69,7 +69,54 @@ export interface LitOptions {
   lamp?: boolean;
   /** (with `kit`) its night glow is a tower's crown lights: on by the clock (ENV.crown), crisp and bright */
   crown?: boolean;
+  /** (with `kit`) its gloss is what it's made of instead, drawn into its colour (GRAIN_GLSL) */
+  grain?: boolean;
 }
+
+/**
+ * What surfaces are made of, drawn into their colour by where they are (metres), finer the closer you
+ * are: grass in soft patches and, at your feet, blades; pavers of 20 × 10 cm in a running bond; slabs
+ * of 60 cm; raked sand; on walls, bricks of 22 × 7.5 cm and blocks of cut stone; plain stone and
+ * concrete, mottled. `k`: which (kit/Kit.ts: GRAIN_CODE), `d`: how far off. Each keeps the colour
+ * it's given on the whole.
+ */
+const GRAIN_GLSL = /* glsl */ `
+  float gHash(vec2 p) { vec3 q = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+  float gJoint(vec2 q, vec2 w) { vec2 fq = abs(fract(q) - 0.5), aa = fwidth(q); float j = max(smoothstep(0.5 - w.x - 1.5 * aa.x, 0.5 - 0.4 * w.x, fq.x), smoothstep(0.5 - w.y - 1.5 * aa.y, 0.5 - 0.4 * w.y, fq.y)); return j * (1.0 - smoothstep(0.2, 0.5, max(aa.x, aa.y))); }
+  vec3 grain(vec3 c, vec3 wp, float k, float d) {
+    vec2 p = wp.xz;
+    // (a wall's own way along it, from which way it faces; a flat top is as the ground)
+    if (k > 0.56) {
+      vec3 n = normalize(cross(dFdx(wp), dFdy(wp)));
+      if (abs(n.y) < 0.7) p = vec2(dot(wp.xz, normalize(vec2(-n.z, n.x) + 1e-5)), wp.y);
+    }
+    float a = gNoise(p * 0.31), b = gNoise(p * 1.9 + 7.3);
+    if (k < 0.19) {
+      c *= 0.79 + 0.24 * a + 0.18 * b;
+      c = mix(c, c * vec3(1.16, 1.0, 0.72), 0.5 * smoothstep(0.55, 0.9, a));
+      float n1 = 1.0 - smoothstep(16.0, 70.0, d), n2 = 1.0 - smoothstep(5.0, 22.0, d);
+      if (n1 > 0.0) c *= mix(1.0, 0.62 + 0.76 * gNoise(p * 8.7), 0.7 * n1);
+      if (n2 > 0.0) c *= mix(1.0, 0.5 + 1.0 * gNoise(vec2(p.x * 46.0 + 3.0 * sin(p.y * 9.0), p.y * 31.0)), 0.75 * n2);
+      return c;
+    }
+    if (k > 0.8 || (k > 0.44 && k < 0.56)) {
+      float s = k > 0.8 ? 0.5 : 1.0, n = 1.0 - smoothstep(8.0, 40.0, d);
+      c *= mix(1.0, 0.9 + 0.13 * a + 0.07 * b, s + 0.2);
+      if (n > 0.0) c *= mix(1.0, 0.8 + 0.22 * gNoise(p * 6.1) + 0.18 * gNoise(p * 41.0), n * s);
+      return c;
+    }
+    c *= 0.93 + 0.09 * a + 0.05 * b;
+    float n = 1.0 - smoothstep(14.0, k > 0.56 ? 90.0 : 60.0, d);
+    if (n <= 0.0) return c;
+    // (each one's across and up, its joint's half width of that, how much they differ, how dark the joint)
+    vec4 u = k < 0.31 ? vec4(5.0, 10.0, 0.035, 0.07) : k < 0.44 ? vec4(1.667, 1.667, 0.012, 0.012) : k < 0.69 ? vec4(4.35, 12.0, 0.022, 0.065) : vec4(1.55, 2.9, 0.008, 0.014);
+    vec2 v = k < 0.31 ? vec2(0.2, 0.3) : k < 0.44 ? vec2(0.1, 0.26) : k < 0.69 ? vec2(0.3, 0.26) : vec2(0.13, 0.24);
+    vec2 q = p * u.xy;
+    if (k < 0.31 || k > 0.56) q.x += 0.5 * mod(floor(q.y), 2.0);
+    c *= mix(1.0, 1.0 - 0.5 * v.x + v.x * gHash(floor(q)), n * (1.0 - smoothstep(0.3, 0.9, fwidth(q.y))));
+    return c * (1.0 - n * v.y * gJoint(q, u.zw));
+  }`;
 
 function bind(sh: { uniforms: Record<string, THREE.IUniform> }): void {
   sh.uniforms.uEnvNight = ENV.night;
@@ -119,6 +166,13 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
             // (a gloss of 1 is a shifting LED crown: through the city's colours, slowly, a wave rising up it)
             if (vFx.y > 0.99) ec = envCityColour(uEnvTime * 0.035 - vEnvWP.y * 0.004 + vEnvWP.x * 0.0003);
             totalEmissiveRadiance += ec * eg * 3.4; }`);
+    } else if (o.kit && o.grain) {
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>\n${GRAIN_GLSL}`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          diffuseColor.rgb = grain(diffuseColor.rgb, vEnvWP, vFx.y, length(vViewPosition));
+          diffuseColor.rgb *= 1.0 - 0.3 * uEnvWet;`)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.4, uEnvWet * 0.8);");
     } else if (o.kit) {
       sh.fragmentShader = sh.fragmentShader
         // gloss: glass and polished metal (the vertex says how much)
@@ -155,7 +209,7 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
             outgoingLight = mix(outgoingLight, uEnvSky * 1.25, saturate(mir)); }`);
     }
   };
-  m.customProgramCacheKey = () => `${key.call(m)}|env${o.kit ? "k" : ""}${o.crown ? "c" : ""}${o.wet ? "w" : ""}${o.lamp ? "l" : ""}`;
+  m.customProgramCacheKey = () => `${key.call(m)}|env${o.kit ? "k" : ""}${o.crown ? "c" : ""}${o.grain ? "g" : ""}${o.wet ? "w" : ""}${o.lamp ? "l" : ""}`;
   m.needsUpdate = true;
   return m;
 }

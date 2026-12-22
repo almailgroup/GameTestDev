@@ -9,7 +9,7 @@
  * violet-flowering trees to the white rail of the horse track, a red running lane inside it; the
  * children's end in the south with its bouncing pillows and splash pools.
  */
-import { rng, type Kit } from "../kit/Kit";
+import { rng, type Kit, type Shape } from "../kit/Kit";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
@@ -49,6 +49,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
   k.lod(0);
   fill(k, ring, y + H, q.roof === "terrace" ? "#b8a68c" : "#cfccc4", { walk: c });
   let named = false;
+  const clad: Shape = { grain: q.face === "stone" ? "ashlar" : "stone" };
   const main = es.filter(e => e.nx > 0.35).sort((a, b) => b.L - a.L)[0];
   for (const e of es) {
     const front = e.nx > 0.35 && e.L > 4;
@@ -58,7 +59,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
       k.lod(0);
       if (front) {
         k.quad([-w, 0.05, 0], [w, 0.05, 0], [w, H - 1.1, 0], [-w, H - 1.1, 0], q.glass, { gloss: 0.85, night: 0.85 });
-        k.quad([-w, H - 1.1, 0], [w, H - 1.1, 0], [w, H + 0.95, 0], [-w, H + 0.95, 0], q.wall);
+        k.quad([-w, H - 1.1, 0], [w, H - 1.1, 0], [w, H + 0.95, 0], [-w, H + 0.95, 0], q.wall, clad);
         k.quad([-w, -0.6, 0], [w, -0.6, 0], [w, 0.05, 0], [-w, 0.05, 0], "#8b857a");
         for (const s of [-1, 1]) k.box(s * (w - 0.3), -0.3, 0.12, 0.6, H + 0.3, 0.3, q.trim);
         k.box(0, 3.05, 1.55, e.L - 0.3, 0.16, 3.1, q.awn);
@@ -71,7 +72,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
         k.lampLight(life.lamps, 0, 2.8, 2);
         if (e === main && !named) { named = true; k.sign(0, H - 0.62, 0.1, Math.min(6.2, e.L * 0.5), 1.0, { ...q.name, style: "shop", bg: q.sign[0], fg: q.sign[1] }, { night: 0.95 }); hang(k, life, "enter", 0, 0.7, Math.PI, 3, 1, 0.05); hang(k, life, "queue", Math.min(2, w - 1), 1.4, Math.PI, 3, 1, 0.05); }
       } else {
-        k.quad([-w, -0.6, 0], [w, -0.6, 0], [w, H + 0.95, 0], [-w, H + 0.95, 0], q.wall);
+        k.quad([-w, -0.6, 0], [w, -0.6, 0], [w, H + 0.95, 0], [-w, H + 0.95, 0], q.wall, clad);
         k.lod(1);
         if (q.face === "timber") for (let h = 0.4; h < H; h += 0.7) k.box(0, h, 0.03, e.L - 0.2, 0.34, 0.06, q.trim);
         if (q.face === "stone") for (let h = 0.7; h < H; h += 0.8) k.box(0, h, 0.01, e.L, 0.05, 0.04, "#b7a88a");

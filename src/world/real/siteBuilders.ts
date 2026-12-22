@@ -214,7 +214,6 @@ const BUILDERS: Record<string, Builder> = {
   // ---- out in the country --------------------------------------------------------------------------
   redFort: (k, c) => H.redFort(k, c.life),
   reserve: (k, c) => H.jahraReserve(k, 150, 110, 19, c.life),
-  golf: (k, c) => H.golf(k, 200, 120, 22, c.life),
   kout: (k, c) => H.alKout(k, 140, 72, 33, c.life),
   fishFahaheel: (k, c) => {
     const pier = Math.max(12, outTo(c, -6, 12, 0, 70, -26));
