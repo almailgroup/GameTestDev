@@ -106,7 +106,8 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
   (`CityLife.doorstep`, `turn`, `byDoor`): of those who'd go in, whoever's nearest it goes first; whoever isn't about
   to do either (in once already since their leader last went in, `Party.been`, or he's out and waiting for the rest)
   waits beside it, a metre off at least, or if there's nowhere to, goes on by themselves. A party that breaks up with
-  some of them in there leaves each of them to finish and come out alone.
+  some of them in there leaves each of them to finish and come out alone; whoever's out in the street again by then
+  simply goes their own way.
 - Every place taken, they stand about a while, behind whoever's at the counter or wherever there's an arm's length of
   room; and where there's not even that, they turn round and go out again by the door.
 - On their way they keep to it, and nothing steers them, so `Crowd.giveWay` looks out for whoever's before them

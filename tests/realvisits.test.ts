@@ -784,4 +784,29 @@ describe("people in the buildings, with you there", () => {
     expect(secs, "s").toBeLessThan(30);
     T.end();
   }, 120000);
+
+  it("lets a friend who's been in there go their own way from the street, not back to the door", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 2), [a, b] = T.people as [Walker, Walker], L = T.L as unknown as { comeOut(w: Walker, t: Task): boolean; leaveParty(w: Walker, on: boolean): void };
+    T.stand(T.d.x + T.d.nx * 14, T.d.z + T.d.nz * 14, Math.atan2(T.d.nx, T.d.nz));
+    T.visits.from = () => null;
+    // (they've been in after him, once: out, they wait by the door for him)
+    party(T, [a, b], 3).been = new Set([b]);
+    // both out by the door, the friend first
+    within_(T, a, "inside"); within_(T, b, "with");
+    expect(L.comeOut(b, b.task as Task)).toBe(true);
+    T.run(12, () => (b.task as Task).stage === "by" && step(T, b) > 0.95);
+    expect(L.comeOut(a, a.task as Task)).toBe(true);
+    T.run(12, () => !a.away && !a.ghost);
+    expect([b.party, (b.task as Task).kind, (b.task as Task).stage], "out, and with him still").toEqual([3, "with", "by"]);
+    // a way off along the street, and no longer with him
+    outside(T, b, 7, 1.5);
+    L.leaveParty(b, true);
+    expect(b.party).toBe(0);
+    expect((b.task as Task | undefined)?.kind, "no door to go on through").not.toBe("door");
+    let back = 0;
+    T.run(8, () => { if (b.ghost || (b.task as Task | undefined)?.kind === "door") back++; });
+    expect(back, "looks at them making for the door again").toBe(0);
+    expect(T.place.inside).toBe(0);
+    T.end();
+  }, 60000);
 });

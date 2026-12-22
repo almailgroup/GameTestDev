@@ -1568,8 +1568,8 @@ export class CityLife implements Director {
     const t = task(w);
     if (t?.kind === "with") {
       if (t.stage === "inside") { t.kind = "inside"; t.until = this.crowd.now; }
-      // (in a building, or in its doorway: on with that by themselves)
-      else if (t.visit || t.on) { t.kind = "door"; t.out = t.stage === "out"; t.stage = undefined; }
+      // (in a building, or in its doorway: on with that by themselves; `on` outlasts the doorway, so it's by where they've got to: out in the street again they've no door to go on through)
+      else if (t.visit || (t.on && (t.stage === "in" || t.stage === "out"))) { t.kind = "door"; t.out = t.stage === "out"; t.stage = undefined; }
       else { w.task = undefined; if (on && !w.away && !this.crowd.busy(w)) this.think(w); }
     }
     if (p.who.length < 2 || i === 0) {
