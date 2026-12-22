@@ -25,7 +25,9 @@ export interface SkinPhysics { addMesh(tris: ArrayLike<number>, o?: BodyOptions)
 /** some drawn triangles: their corners (`ox`, `oz` added), and what each is, by its number (−1: not for wheels, a film of paint) */
 interface Piece { pos: Float32Array; index: ArrayLike<number> | null; triangles: number; ox: number; oz: number; what: (t: number) => number }
 /** a kilometre square's drawn streets (`src`: the same as long as they are), or null: none, or not built */
-export type StreetSource = (i: number, j: number) => { src: object; pieces: () => Piece[] } | null;
+export type StreetSource = (i: number, j: number) => { src: object; pieces: () => Piece[];
+  /** find them, until `end` (performance.now) at most: true once they're all found (none given: `pieces` is quick) */
+  find?: (end: number) => boolean } | null;
 
 /** what a triangle is: a verge (sand, gravel), asphalt, paving (raised), a kerb's top */
 const VERGE = 0, ASPHALT = 1, PAVING = 2, KERB = 3;
@@ -56,7 +58,8 @@ export function tileStreets(streets: (i: number, j: number) => { group: THREE.Gr
 }
 
 /** what this needs of the built sites (RealSites.built) */
-export interface FloorSites { readonly built: ReadonlyMap<string, { site: { x: number; z: number; foot: readonly (number | undefined)[] }; y: number; dy: number; fine: boolean; group: THREE.Object3D }> }
+export interface FloorSites { readonly built: ReadonlyMap<string, Built> }
+interface Built { site: { x: number; z: number; foot: readonly (number | undefined)[] }; y: number; dy: number; fine: boolean; group: THREE.Object3D }
 
 /**
  * The built sites' floors: a fuel station's slab and driveways, a hub's, a mall's lot, drawn 6 cm and
@@ -64,7 +67,19 @@ export interface FloorSites { readonly built: ReadonlyMap<string, { site: { x: n
  * more than a kerb's height over its own ground.
  */
 export function siteFloors(sites: FloorSites): StreetSource {
-  const tiles = new Map<string, { version: number; got: { src: object; pieces: () => Piece[] } | null }>();
+  const tiles = new Map<string, { version: number; got: ReturnType<StreetSource> }>();
+  // (each site's own, found once: a kilometre's landmarks come and go one at a time, and lie over several squares)
+  const found = new WeakMap<object, { dy: number; steps: Generator<void, Piece>; piece: Piece | null }>();
+  const floor = (b: Built, end: number): Piece | null => {
+    let f = found.get(b.group);
+    if (!f || f.dy !== b.dy) found.set(b.group, f = { dy: b.dy, steps: floorsOf(b), piece: null });
+    while (!f.piece) {
+      const n = f.steps.next();
+      if (n.done) f.piece = n.value;
+      else if (performance.now() > end) return null;
+    }
+    return f.piece;
+  };
   return (i, j) => {
     // (what's built now, in a number: it changes with any site in, gone, or set down again)
     let version = 0, n = 0;
@@ -80,7 +95,7 @@ export function siteFloors(sites: FloorSites): StreetSource {
     // (the same ones as before: nothing to do again)
     const same = t?.got && (t.got as { of?: string }).of === here.map(b => `${b.site.x},${b.site.z},${b.dy}`).join(";");
     if (t && same) { t.version = version; return t.got; }
-    const got = here.length ? { src: {}, of: here.map(b => `${b.site.x},${b.site.z},${b.dy}`).join(";"), pieces: () => here.map(b => floorsOf(b, i * TILE, j * TILE)) } : null;
+    const got = here.length ? { src: {}, of: here.map(b => `${b.site.x},${b.site.z},${b.dy}`).join(";"), pieces: () => here.map(b => floor(b, Infinity)!), find: (end: number) => here.every(b => floor(b, end)) } : null;
     tiles.set(key, t = { version, got });
     return t.got;
   };
@@ -89,15 +104,17 @@ export function siteFloors(sites: FloorSites): StreetSource {
 /** how far over (and under) a site's ground a face may be to be its floor, m; and how level */
 const FLOOR_UP = 0.32, FLOOR_DOWN = 1.2, LEVEL = 0.93;
 
-function floorsOf(b: { y: number; dy: number; group: THREE.Object3D }, ox: number, oz: number): Piece {
-  const out: number[] = [], kinds: number[] = [], y0 = b.y + b.dy;
+/** a palace's fifty thousand triangles gone through a slice at a time (from its own middle: nothing's lost to rounding) */
+function* floorsOf(b: Built): Generator<void, Piece> {
+  const out: number[] = [], kinds: number[] = [], y0 = b.y + b.dy, ox = b.site.x, oz = b.site.z, meshes: THREE.Mesh[] = [];
   b.group.updateMatrixWorld(true);
-  b.group.traverse(o => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
-    const p = m.geometry.getAttribute("position"), ix = m.geometry.index, e = m.matrixWorld.elements, n = ix ? ix.count : p.count, col = m.geometry.getAttribute("color");
-    const P = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  b.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh) meshes.push(m); });
+  const P = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  let seen = 0;
+  for (const m of meshes) {
+    const p = m.geometry.getAttribute("position"), ix = m.geometry.index, e = [...m.matrixWorld.elements], n = ix ? ix.count : p.count, col = m.geometry.getAttribute("color");
     for (let t = 0; t + 2 < n; t += 3) {
+      if ((++seen & 1023) === 0) yield;
       let low = Infinity, high = -Infinity;
       for (let c = 0; c < 3; c++) {
         const v = ix ? ix.getX(t + c) : t + c, x = p.getX(v), y = p.getY(v), z = p.getZ(v), wy = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!;
@@ -113,7 +130,7 @@ function floorsOf(b: { y: number; dy: number; group: THREE.Object3D }, ox: numbe
       const v = ix ? ix.getX(t) : t;
       kinds.push(col && col.getY(v) > col.getX(v) * 1.15 ? VERGE : ASPHALT);
     }
-  });
+  }
   return { pos: new Float32Array(out), index: null, triangles: kinds.length, ox, oz, what: t => kinds[t]! };
 }
 
@@ -182,6 +199,7 @@ export class RoadSkin {
     const s = this.streets(i, j), key = tileKey(i, j), had = this.tiles.get(key);
     if (!s) { if (had) this.tiles.delete(key); return null; }
     if (had?.src === s.src) return had;
+    if (s.find && !s.find(end)) return null;
     let w = this.sorting.get(key);
     if (!w || w.src !== s.src) this.sorting.set(key, w = { src: s.src, pieces: s.pieces(), pass: 0, piece: 0, at: 0, count: new Int32Array(N * N + 1), fill: null, tri: new Int32Array(0), kind: new Uint8Array(0) });
     if (!this.sort(w, i * TILE, j * TILE, end)) return null;
