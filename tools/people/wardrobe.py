@@ -264,6 +264,92 @@ class Wardrobe:
         mk = mask(photo, on) if mask else None
         return Made(P, tile or name, size, bake.fill(pic, on), nm, None if mk is None else bake.fill(mk, on))
 
+    def stand_collar(self, fig, high, o, v, T, W, mv, f, u, fell):
+        """a band standing round the neck, `high` at the back, sewn to the edge the garment is cut to there"""
+        body, faces_ = self.surface("body_" + fig.sex)
+        skin = parts.tree(body, faces_)
+        loop = next(np.array(L) for L in cloth.loops(f) if o[L, 1].min() > 1.40 and (T[L, 0] < 0.02).all() and np.abs(o[L, 0]).max() < 0.16)
+        # how far out the neck is, round it, at a height
+        an = np.linspace(-np.pi, np.pi, 72, endpoint=False)
+
+        def girth(y):
+            r = np.zeros(len(an))
+            for i, a in enumerate(an):
+                yy = float(np.interp(a, an, y, period=2 * np.pi)) if np.ndim(y) else y
+                c, d = np.array([0, yy, robes.NECK_Z(yy)]), np.array([np.sin(a), 0, np.cos(a)])
+                h = skin.ray_cast((c + d * 0.3).tolist(), (-d).tolist(), 0.3)
+                r[i] = min(0.3 - h[3], 0.074) if h[3] is not None else 0.05
+            return ndimage.gaussian_filter1d(r, 2.2, mode="wrap")
+
+        ring = np.stack([np.sin(an), np.zeros(len(an)), np.cos(an)], 1)
+        foot = np.array([robes.collar_foot(np.array([np.sin(a) * 0.06, 1.48, robes.NECK_Z(1.48) + np.cos(a) * 0.06])) for a in an])
+        tall = high * (0.93 - 0.07 * np.cos(an))
+        # from the seam up the outside, over the edge and a little down inside: (share of the height, off the neck)
+        ROWS = [(0.0, 0.0085), (0.3, 0.0065), (0.68, 0.0060), (0.96, 0.0060), (1.0, 0.0050), (0.96, 0.0032), (0.62, 0.0024)]
+        curves = [(foot + tall * s, girth(foot + tall * min(s, 0.9)) + gap) for s, gap in ROWS]
+        # each point of the garment's edge goes to the seam, on its own side
+        a = robes.neck_angle(o[loop])
+        at = lambda c, x: np.interp(x, an, c, period=2 * np.pi)
+        put = lambda k: np.stack([np.sin(a) * at(curves[k][1], a), at(curves[k][0], a), robes.NECK_Z(at(curves[k][0], a)) + np.cos(a) * at(curves[k][1], a)], 1)
+        seam = put(0)
+        # (and the cloth round it is let down onto the shoulders, or it stands off them like a dish)
+        d = np.min(np.linalg.norm(o[:, None] - seam[None, ::3], axis=2), axis=1)
+        near = np.nonzero((d < 0.055) & (T[:, 0] < 0.02))[0]
+        for i in near:
+            q, n_, _, _ = skin.find_nearest(o[i].tolist())
+            k = smoothstep(0.055, 0.008, d[i])
+            o[i] += (np.array(q) + np.array(n_) * 0.0085 - o[i]) * k
+        o[loop] = seam
+        M = cloth.neighbours(len(o), f)
+        s_ = cloth.smooth(o, M, 4, 0.5)
+        soft = np.zeros(len(o))
+        soft[near] = 1
+        soft[loop] = 0
+        o = o + (s_ - o) * soft[:, None]
+        # the band's own points, a row at a time, a column for each of the edge's
+        k, n = len(loop), len(o)
+        rows = [put(j) for j in range(1, len(ROWS))]
+        new = np.concatenate(rows)
+        near_ = np.array([body_nearest(skin, body, faces_, p) for p in new])
+        bw = fig.w[:len(body)][near_]
+        W = np.concatenate([W, cloth_even(bw, k)])
+        mv = [np.concatenate([m_, cloth_even(m_[loop][None].repeat(len(rows), 0).reshape(-1, 3), k)]) for m_ in mv]
+        o = np.concatenate([o, new])
+        v = np.concatenate([v, new])
+        T = np.concatenate([T, np.stack([np.zeros(len(new)), (np.cos(np.tile(a, len(rows))) > 0).astype(float)], 1)])
+        idx = [loop] + [np.arange(n + j * k, n + (j + 1) * k) for j in range(len(rows))]
+        # its strip of the picture, where there's room for it
+        order = np.argsort(a)
+        along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.concatenate([seam[order], seam[order[:1]]]), axis=0), axis=1))])
+        length = along[-1]
+        up = np.interp(np.arange(len(ROWS)), [0, 3, 6], [0, tall.mean(), tall.mean() + 0.013])
+        a3 = sum(np.linalg.norm(np.cross(o[q[1]] - o[q[0]], o[q[2]] - o[q[0]])) for q in f[::7])
+        a2 = sum(abs((x[1] - x[0])[0] * (x[2] - x[0])[1] - (x[1] - x[0])[1] * (x[2] - x[0])[0]) for x in u[::7])
+        scale = float(np.sqrt(a2 / a3))
+        x0, y0 = room(u, length * scale, up[-1] * scale)
+        place = np.empty(k, int)
+        place[order] = np.arange(k)
+        for i in range(k):
+            j = (i + 1) % k
+            pi, pj = place[i], place[j]
+            ui, uj = along[pi], along[pj]
+            if abs(ui - uj) > length / 2:  # (across the nape: to the strip's other end)
+                if ui < uj:
+                    ui = length
+                else:
+                    uj = length
+            for r in range(len(ROWS) - 1):
+                # (the other way along the shared edge: both faces look the same way)
+                q = [idx[r][j], idx[r][i], idx[r + 1][i], idx[r + 1][j]]
+                x = [(uj, up[r]), (ui, up[r]), (ui, up[r + 1]), (uj, up[r + 1])]
+                f.append([int(z) for z in q])
+                u.append(np.array(x) * scale + [x0, y0])
+        every = cloth.normals(o, f)
+        fell = np.concatenate([fell, every[n:]])
+        fell[near] = every[near]
+        fell[loop] = every[loop]
+        return o, v, T, W, mv, f, u, fell
+
     # ---------------------------------------------------------------- what is hung here
 
     def hung(self, name, sex, cut, slot, size, levels=1, finer=1, frames=55, pin=None, lods=(5200, 1700, 460), paint=None, labels=None,
@@ -300,8 +386,8 @@ class Wardrobe:
             o, f, u, X = cloth.subdivide(o, f, u, np.concatenate([W, *mv, v, T], 1))
             W, *mv, v, T = np.split(X, np.cumsum(k)[:-1], 1)
         if collar is not None:
-            # a collar cut level, a little lower in front (collar: how high at the neck's middle)
-            lim = collar - 0.15 * (v[:, 2] - 0.02)
+            # cut round the neck where a stand collar is sewn on (collar: how high that stands)
+            lim = robes.collar_foot(v)
             up_ = (T[:, 0] < 0.02) & (v[:, 1] > lim + 0.002)
             f, u = zip(*[(q, x) for q, x in zip(f, u) if not up_[q].any()])
             f, u = [list(q) for q in f], list(u)
@@ -337,6 +423,9 @@ class Wardrobe:
         # eased, and the folds as they fell are kept in the bumps.
         fell = cloth.normals(o, f)
         o = cloth.smooth(o, M, 9, 0.5)
+        if collar is not None:
+            o, v, T, W, mv, f, u, fell = self.stand_collar(fig, collar, o, v, T, W, mv, f, u, fell)
+            M = cloth.neighbours(len(o), f)
         rest = fig.st.rest(o, W, fig.easy_mats)
         mv = {k: cloth.smooth(m, M, 8, 0.6) for k, m in zip(("heavy", "thin", "muscle"), mv)}
         # (moves are given as it stands easy: turned back to rest with each point's own matrix)
@@ -729,6 +818,35 @@ class Wardrobe:
     def recipes(self):
         import outfits
         return outfits.recipes(self)
+
+
+def body_nearest(tree, body, faces_, p):
+    """the point of the body nearest a place"""
+    q, _, i, _ = tree.find_nearest(p.tolist())
+    c = list(faces_[i])
+    return c[int(np.argmin(np.linalg.norm(body[c] - np.array(q), axis=1)))]
+
+
+def cloth_even(x, k):
+    """rows of k values round a ring, evened out round it"""
+    y = x.reshape(-1, k, x.shape[1])
+    return ndimage.gaussian_filter1d(y, 3, axis=1, mode="wrap").reshape(-1, x.shape[1])
+
+
+def room(u, w, h, n=512, margin=0.006):
+    """a corner of the picture (0..1) with nothing of the garment in it, w by h"""
+    from PIL import Image, ImageDraw
+    im = Image.new("L", (n, n), 0)
+    d = ImageDraw.Draw(im)
+    for q in u:
+        d.polygon([(float(a) * n, float(b) * n) for a, b in q], fill=255, outline=255)
+    full = np.asarray(im) > 0
+    W, H = int(np.ceil((w + 2 * margin) * n)), int(np.ceil((h + 2 * margin) * n))
+    s = np.pad(np.cumsum(np.cumsum(full, 0), 1), ((1, 0), (1, 0)))
+    free = s[H:, W:] - s[:-H, W:] - s[H:, :-W] + s[:-H, :-W]
+    y, x = np.unravel_index(np.argmin(free), free.shape)
+    assert free[y, x] == 0, f"no room for {w:.2f} by {h:.2f} in the picture ({free[y, x]} of {W * H} taken)"
+    return x / n + margin, y / n + margin
 
 
 def fig_arm(fig, w):

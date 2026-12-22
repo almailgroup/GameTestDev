@@ -41,39 +41,53 @@ def recipes(w):
     add = lambda name, fn: out.append((name, fn))
 
     # ------------------------------------------------------------ the dishdasha
-    # Kuwaiti cut: a stand collar closed with a button, a covered placket down to the chest, one chest
-    # pocket on the left, straight cuffs, ankle length, cut straight and easy.
+    # Kuwaiti cut: an upright band collar closed at the throat with a button, a short placket under it
+    # with two more, one chest pocket on the left, straight cuffs, ankle length, cut straight and easy.
+    def neckband(p, t, front, end, buttons, high):
+        """how a stand collar and the placket under it are drawn: (colour, height)"""
+        x, y = p[..., 0], p[..., 1]
+        fr = (front > 0.5) & (t < 0.02)
+        c, h = np.zeros(x.shape), np.zeros(x.shape)
+        up = y - robes.collar_foot(p)
+        neck = (t < 0.02) & (np.hypot(x, p[..., 2] - robes.NECK_Z(y)) < 0.10) & (y > 1.44)
+        below = fr & (up < 0) & (y > end)
+        # the placket: a double strip, a stitched edge each side, ending square
+        h += step(0.0165, 0.0135, np.abs(x)) * step(end, end + 0.004, y) * (up < 0) * fr * 0.0011
+        c -= 0.20 * line(np.abs(x), 0.0155, 0.0015) * below + 0.16 * line(y, end + 0.002, 0.0020) * (np.abs(x) < 0.016) * fr
+        # the seam the band stands on, its top edge, and where one end laps over the other
+        c -= 0.26 * line(up, 0.0005, 0.0017) * neck + 0.10 * line(up, high * 0.86 - 0.0045, 0.0009) * neck
+        c -= 0.24 * line(x, 0.0125, 0.0012) * fr * (up > 0) * neck
+        h += step(0.0125, 0.0105, x) * step(0.0, 0.002, up) * fr * neck * 0.0008
+        # a button at the throat, and those down the placket
+        for yb in buttons:
+            r = np.hypot(x, (up - yb) if yb < 0.1 else (y - yb))
+            c -= (0.34 * step(0.0056, 0.0046, r) - 0.20 * step(0.0036, 0.0026, r)) * fr
+            h += step(0.0056, 0.0034, r) * 0.0014 * fr
+        return c, h
+
     def dishdasha():
         cut = robes.Cut(m, girth=(0.225, 0.18), hem=0.085, ease=(0.016, 0.018), sleeve=(0.016, 0.013))
-        neck = 1.482
 
         def paint(p, t, front):
             x, y = p[..., 0], p[..., 1]
             fr = (front > 0.5) & (t < 0.02)
             c, h = np.ones(x.shape), np.zeros(x.shape)
-            # the placket: a double strip with a stitched edge each side, ending in a square
-            on = fr & (y > 1.085)
-            strip = step(0.0175, 0.0145, np.abs(x)) * step(1.085, 1.090, y) * fr
-            h += strip * 0.0011
-            c -= 0.20 * line(np.abs(x), 0.0165, 0.0016) * on + 0.16 * line(y, 1.0875, 0.0022) * (np.abs(x) < 0.017) * fr
-            c -= 0.07 * line(np.abs(x), 0.0125, 0.0010) * on
+            dc, dh = neckband(p, t, front, 1.215, (0.0145, 1.415, 1.325), 0.036)
+            c += dc
+            h += dh
             # the pocket, on the wearer's left
             px, py = step(0.050, 0.052, x) * step(0.152, 0.150, x), step(1.212, 1.215, y - 0.10 * 0) * step(1.338, 1.336, y)
             h += px * py * 0.0009 * fr
             edge = np.maximum(np.maximum(line(x, 0.051, 0.0014), line(x, 0.151, 0.0014)) * py, np.maximum(line(y, 1.2135, 0.0016), line(y, 1.337, 0.0018)) * px)
             c -= 0.20 * edge * fr + 0.08 * line(y, 1.318, 0.0010) * px * fr
-            # collar seam, collar button, cuffs, hem
+            # cuffs, hem
             body = t < 0.02
-            c -= 0.20 * line(y, neck, 0.0022) * body * (y > 1.40)
-            h += step(neck, neck + 0.003, y) * 0.0010 * body
-            c -= 0.30 * step(0.0056, 0.0044, np.hypot(x, y - neck - 0.013)) * fr * (y > neck)
-            h += step(0.0056, 0.0030, np.hypot(x, y - neck - 0.013)) * 0.0014 * fr
             c -= 0.16 * line(t, 0.905, 0.0040) + 0.10 * line(t, 0.985, 0.0030)
             h += step(0.900, 0.910, t) * 0.0010
             c -= 0.10 * line(y, 0.118, 0.0020) * body
             return c, h
 
-        return w.hung("dishdasha", "m", cut, TOP, (704, 704), pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.02, 0, 1), paint=paint, bend=0.6, lods=(4600, 1600, 440), collar=1.512)
+        return w.hung("dishdasha", "m", cut, TOP, (704, 704), pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.02, 0, 1), paint=paint, bend=0.6, lods=(4900, 1700, 460), collar=0.036)
 
     add("dishdasha", dishdasha)
 
@@ -182,16 +196,18 @@ def recipes(w):
             x, y = p[..., 0], p[..., 1]
             fr = (front > 0.5) & (t < 0.02)
             c, h = np.ones(x.shape), np.zeros(x.shape)
-            c -= 0.20 * line(np.abs(x), 0.013, 0.0016) * fr * (y > 1.22) + 0.15 * line(y, 1.222, 0.002) * (np.abs(x) < 0.014) * fr
-            h += step(0.014, 0.011, np.abs(x)) * (y > 1.22) * fr * 0.0009
             if fig.sex == "m":
-                for yb in (1.27, 1.34, 1.41):
-                    c -= 0.35 * step(0.0052, 0.0040, np.hypot(x, y - yb)) * fr
+                dc, dh = neckband(p, t, front, 1.20, (0.0125, 1.42, 1.345, 1.27), 0.031)
+                c += dc
+                h += dh
+            else:
+                c -= 0.20 * line(np.abs(x), 0.013, 0.0016) * fr * (y > 1.22) + 0.15 * line(y, 1.222, 0.002) * (np.abs(x) < 0.014) * fr
+                h += step(0.014, 0.011, np.abs(x)) * (y > 1.22) * fr * 0.0009
             c -= 0.12 * line(y, hem + 0.025, 0.002) * (t < 0.02) + 0.14 * line(t, 0.93, 0.004)
             return c, h
 
         return w.hung(name, fig.sex, cut, TOP, (448, 448), frames=50, pin=lambda v: np.clip((v[:, 1] - (neck - 0.015)) / 0.02, 0, 1), paint=paint, bend=0.4, lods=(4200, 1400, 400), over=("shalwar_" + fig.sex,),
-                      neckline=None if fig.sex == "m" else (0.006, 0.086), collar=1.502 if fig.sex == "m" else None)
+                      neckline=None if fig.sex == "m" else (0.006, 0.086), collar=0.031 if fig.sex == "m" else None)
 
 
     def trousers(fig, name, size, lods=(2600, 900, 260), **k):
@@ -544,19 +560,50 @@ def recipes(w):
 
     add("hardhat_m", lambda: dome(m, "hardhat_m", HEAD, (96, 96), 1.655, 0.006, shell, brim=lambda a: (0.014 + 0.032 * np.clip(np.cos(a), 0, 1) ** 2, 0.006 + 0.010 * np.clip(np.cos(a), 0, 1) ** 2), lods=(1100, 460, 150), ao=(0.7, 0.3)))
     add("cap_m", lambda: w.on_head("cap_m", "m", "toigo_maga_hat", HEAD, (192, 192), (1500, 560, 170), flat=1.0))
-    add("helmet_m", lambda: w.on_head("helmet_m", "m", "culturalibre_motorcycle_helmet", HEAD, (192, 192), (1800, 700, 200),
-                                      colour=lambda c, on: np.full(c.shape, bake.srgb(np.array(bake.NEUTRAL)))))
+    def visor(c, on):
+        """its own picture has the shell grey and the rest, the visor and the lining, black: they stay dark whatever colour the shell is"""
+        shell = np.clip(ndimage.gaussian_filter((c.mean(-1) > 0.08).astype(float), 0.7), 0, 1)[..., None]
+        return shell * bake.srgb(np.array(bake.NEUTRAL)) + (1 - shell) * 0.16
+
+    add("helmet_m", lambda: w.on_head("helmet_m", "m", "culturalibre_motorcycle_helmet", HEAD, (192, 192), (1800, 1000, 220),
+                                      colour=visor))
+
+    def underscarf():
+        """a plain layer close round the throat and over the top of the chest, under the hijab with a long end: what shows between its folds"""
+        t = [parts.tree(*w.surface(n)) for n in ("body_f", "abaya")]
+        cols, rows = 28, 7
+        an = np.linspace(-np.pi, np.pi, cols, endpoint=False)
+        R, Y = np.zeros((rows, cols)), np.zeros((rows, cols))
+        for c, a in enumerate(an):
+            ahead = max(0.0, np.cos(a)) ** 2
+            Y[:, c] = np.linspace(1.602 - 0.040 * ahead, 1.505 - 0.138 * ahead, rows)
+            for r in range(rows):
+                d = np.array([np.sin(a), 0, np.cos(a)])
+                o_ = np.array([0, Y[r, c], 0.03])
+                for k, off in zip(t, (0.004, 0.005)):
+                    h = k.ray_cast((o_ + d * 0.4).tolist(), (-d).tolist(), 0.4)
+                    if h[3] is not None:
+                        R[r, c] = max(R[r, c], min(0.4 - h[3], 0.115 if r < rows - 2 else 0.17) + off)
+        R = np.maximum(R, ndimage.gaussian_filter(R, (0.6, 0.9), mode=("nearest", "wrap")))
+        V = np.array([[np.sin(a) * R[r, c], Y[r, c], 0.03 + np.cos(a) * R[r, c]] for r in range(rows) for c, a in enumerate(an)])
+        F = [[r * cols + c, (r + 1) * cols + c, (r + 1) * cols + (c + 1) % cols, r * cols + (c + 1) % cols] for r in range(rows - 1) for c in range(cols)]
+        X = [np.array([[(c + k) / cols, (r + j) / (rows - 1)] for k, j in ((0, 0), (0, 1), (1, 1), (1, 0))]) for r in range(rows - 1) for c in range(cols)]
+        return w.shaped("underscarf", "f", V, F, X, lying(f, "abaya", 1.60, 1.47)(V), HEAD, (32, 32), (330, 170, 60), ao=(0.75, 0.25))
+
+    add("underscarf", underscarf)
 
     def niqab():
         """a veil from the bridge of the nose down over the chest, and a band across the forehead"""
         t = [parts.tree(*w.surface(n)) for n in ("body_f", "hijab_b", "abaya")]
         cols, rows = 30, 18
-        ys = np.linspace(1.650, 1.36, rows)
         an = np.radians(np.linspace(-88, 88, cols))
         mid = np.array([0, 0, 0.03])
         R = np.zeros((rows, cols))
-        for r, y in enumerate(ys):
+        # (beside the eyes it goes up to the band: only a slit is left)
+        Ys = np.stack([np.linspace(1.650 + 0.056 * step(np.radians(38), np.radians(56), abs(a)), 1.36, rows) for a in an], 1)
+        for r in range(rows):
             for c, a in enumerate(an):
+                y = Ys[r, c]
                 d = np.array([np.sin(a), 0, np.cos(a)])
                 o_ = np.array([mid[0], y, mid[2]])
                 for k in t:
@@ -572,10 +619,23 @@ def recipes(w):
         R = np.maximum(R, ndimage.gaussian_filter(R, (0.8, 1.2), mode="nearest"))
         R += 0.007 * np.exp(-(an / 0.25) ** 2)[None] * np.linspace(1, 0, rows)[:, None]
         R += 0.006 + 0.004 * np.linspace(0, 1, rows)[:, None] * np.sin(an * 9)[None]
-        V = np.array([[mid[0] + np.sin(a) * R[r, c], ys[r] - 0.012 * (abs(a) < 0.35) * (r == 0) * 0, mid[2] + np.cos(a) * R[r, c]] for r in range(rows) for c, a in enumerate(an)])
-        X = np.array([[c / (cols - 1), r / (rows - 1)] for r in range(rows) for c in range(cols)])
+        V = np.array([[mid[0] + np.sin(a) * R[r, c], Ys[r, c], mid[2] + np.cos(a) * R[r, c]] for r in range(rows) for c, a in enumerate(an)])
+        X = np.array([[c / (cols - 1), r / (rows - 1) * 0.78] for r in range(rows) for c in range(cols)])
         F = [[r * cols + c, (r + 1) * cols + c, (r + 1) * cols + c + 1, r * cols + c + 1] for r in range(rows - 1) for c in range(cols - 1)]
-        return w.shaped("niqab", "f", V, F, [X[q] for q in F], lying(f, "abaya", 1.60, 1.47)(V), HEAD, (128, 128), (1000, 420, 130), ao=(0.6, 0.4))
+        # the band: close on the forehead, from just over the brows up under the scarf's edge
+        n, high = len(V), 7
+        yb, ab = np.linspace(1.752, 1.698, high), np.radians(np.linspace(-84, 84, cols))
+        B = np.zeros((high, cols))
+        for r, y in enumerate(yb):
+            for c, a in enumerate(ab):
+                d = np.array([np.sin(a), 0, np.cos(a)])
+                h = t[0].ray_cast((np.array([0, y, mid[2]]) + d * 0.4).tolist(), (-d).tolist(), 0.4)
+                B[r, c] = 0.4 - h[3] if h[3] is not None else 0.1
+        B = np.maximum(B, ndimage.gaussian_filter(B, (0.8, 1.2), mode="nearest")) + 0.0032
+        V = np.concatenate([V, [[np.sin(a) * B[r, c], yb[r], mid[2] + np.cos(a) * B[r, c]] for r in range(high) for c, a in enumerate(ab)]])
+        X = np.concatenate([X, [[c / (cols - 1), 0.83 + 0.17 * r / (high - 1)] for r in range(high) for c in range(cols)]])
+        F += [[n + r * cols + c, n + (r + 1) * cols + c, n + (r + 1) * cols + c + 1, n + r * cols + c + 1] for r in range(high - 1) for c in range(cols - 1)]
+        return w.shaped("niqab", "f", V, F, [X[q] for q in F], lying(f, "abaya", 1.60, 1.47)(V), HEAD, (128, 128), (1200, 520, 150), ao=(0.6, 0.4))
 
     add("niqab", niqab)
     def shades(sex):
