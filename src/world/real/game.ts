@@ -17,7 +17,7 @@ import { personFor } from "../../engine/character/people/look";
 import { playerBody, playerWears } from "../../engine/character/people/player";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
-import { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import { LAYER_FURNITURE, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { Phone, PHONE_LAYER } from "../../engine/phone/Phone";
 import type { RayProbe } from "../../engine/player/Mantle";
 import { Player } from "../../engine/player/Player";
@@ -61,6 +61,9 @@ import { RINGS } from "./ring";
 import { allSites, footCentre, footprint, polysOverlap, resolve, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
+import { RealInteriors } from "./interiors/RealInteriors";
+import { DoorPrompt } from "./interiors/prompt";
+import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
@@ -185,11 +188,14 @@ export async function startReal(s: Shared): Promise<void> {
 
   const floorAt = (x: number, z: number) => Math.max(rw.floorAt(x, z), SEA);
   const groundAt: GroundProbe = (x, z, fromY, down) => {
+    // (in a building, or by one: its floors, its stairs, its step)
+    if (rooms?.openNear(x, z, 2)) { const g = probe.groundY(x, fromY, z, down); return g === null ? null : { y: g, normal: UP }; }
     const y = rw.floorAt(x, z, fromY);
     return fromY >= y && fromY - down <= y ? { y, normal: rw.normalAt(x, z) } : null;
   };
   const UP = new THREE.Vector3(0, 1, 0);
   const senseAt: RayProbe = (from, dir, far) => {
+    if (dir.y < -0.9 && rooms?.openNear(from.x, from.z, 2)) { const d = probe.cast(from, dir, far); return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: UP.clone(), distance: d }; }
     const y = rw.floorAt(from.x, from.z, from.y);
     if (dir.y > -1e-6 || from.y < y) return null;
     const t = (y - from.y) / dir.y;
@@ -277,13 +283,21 @@ export async function startReal(s: Shared): Promise<void> {
     const d = probe.cast(from, dir, far);
     return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: dir.clone().negate(), distance: d };
   };
+  // the buildings' insides, opened as you come up to them (interiors/; `&rooms=0`: none, to compare)
+  const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, lamps, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
   const crowd = new Crowd(scene, assets, world);
+  /** whoever's on their way through a doorway: the shops' doors open for them, and none shuts on them; and you, down on the floor: your head and your feet, wherever your middle is */
+  const byDoors: THREE.Vector3[] = [];
+  const atDoors = (): THREE.Vector3[] => { byDoors.length = 0; for (const w of crowd.people) if (w.ghost && !w.away) byDoors.push(w.c.root.position); if (player.active) LIMBS.forEach((b, k) => { const q = player.character.bone(b); if (q) byDoors.push(q.getWorldPosition(_limb[k]!)); }); return byDoors; };
+  const LIMBS = ["Head", "foot_l", "foot_r"] as const, _limb = LIMBS.map(() => new THREE.Vector3());
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
   crowd.whereAt = peopleAt(rw, sites, () => env.weather === "winter");
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
+    // (in at the buildings' real doors, and about in the ones that are open)
+    indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25)) : null,
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
   });
   // (the bags, cups and phones in their hands)
@@ -475,6 +489,7 @@ export async function startReal(s: Shared): Promise<void> {
 
   // the Failaka ferry: a boat waiting at each end (Ras Salmiya, Failaka's pier), boarded at the pier's end (E, or Y)
   const piers = [...realSites.piers.values()];
+  const doorPrompt = rooms ? new DoorPrompt(stage) : null;
   const ferry = piers.length === 2 ? new Ferry({ scene, world, stage, input, player, follow, toast: t => hud.toast(t), seaAt: () => SEA, cruise: 30 }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
 
   // the map screen (Tab, or View): the country, its roads, the sites marked, and the places to go
@@ -515,6 +530,8 @@ export async function startReal(s: Shared): Promise<void> {
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
     places: PLACES,
+    /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
+    rooms,
     sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts: null as Activities | null,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
@@ -578,8 +595,13 @@ export async function startReal(s: Shared): Promise<void> {
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     const world3d = !hovering && !phone.out && !mapScreen?.open && !photoOn;
     const riding = !!ferry?.riding;
-    drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown);
+    // (facing a door within reach, the button's the door's: turn to the car parked by it for the car)
+    const atDoor = !!rooms?.prompt && !drive.driving && !drive.boarding;
+    drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown, rooms?.inside && !drive.driving && !drive.boarding ? "inside" : atDoor ? "door" : null);
     ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold, drive.prompting || drive.driving || phone.out || phone.shown);
+    // the doors (and the lifts) to hand: E, Y or the button
+    const byDoor = atDoor && !drive.prompting && !riding && !ferry?.prompting && game && !paused && !hold;
+    if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
     if (world3d && input.tapped("KeyR")) goTo(0);
     if (world3d) PLACES.forEach((_, i) => { if (input.tapped(`Digit${i + 1}`)) goTo(i); });
     if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
@@ -611,6 +633,8 @@ export async function startReal(s: Shared): Promise<void> {
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
     hud.setDevice(ctl.device, input.mouseLook, drive.driving);
+    // (with the on-screen controls there it's their button, whatever was touched last)
+    doorPrompt?.show(byDoor ? rooms!.prompt : null, touch && ctl.device !== "controller" ? "touch" : ctl.device);
     const pp = player.character.root.position, car = drive.debug.find(c => c.driven);
     {
       camera.getWorldDirection(_dir);
@@ -618,7 +642,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, !hover.active && !phone.out && !mapScreen?.open && !photoOn);
     }
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: tools.paused, photo: photoOn });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: tools.paused, photo: photoOn });
     scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
@@ -639,10 +663,11 @@ export async function startReal(s: Shared): Promise<void> {
     sitesMs = performance.now() - ts;
     infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
     bayCars.update(raw, focus.x, focus.z);
+    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.debug.filter(c => Math.abs(c.x - pp.x) < 40 && Math.abs(c.z - pp.z) < 40));
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
-    const grounded = rw.physics.solid(pp.x, pp.z) && (!car || rw.physics.solid(car.x, car.z));
+    const grounded = rw.physics.solid(pp.x, pp.z) && (!car || rw.physics.solid(car.x, car.z)) && !rooms?.waiting;
     waiting = grounded ? 0 : waiting + raw;
     const dt = paused ? (stepOnce ? STEP : 0) : grounded ? raw * timeScale : 0;
     let steps = 0;
@@ -663,6 +688,7 @@ export async function startReal(s: Shared): Promise<void> {
     for (let i = 0; i < steps; i++) {
       if (!drive.driving && !riding) player.fixedStep(STEP);
       drive.fixedStep(STEP);
+      rooms?.fixedStep(STEP);
       world.step(STEP);
       crowd.physicsStep(STEP);
     }
@@ -682,10 +708,21 @@ export async function startReal(s: Shared): Promise<void> {
       follow.snapBehind(safe.at, safe.heading, player.params.height / 100);
       hud.toast("Back on solid ground");
     }
+    // (in a wall indoors, for a second: back to where you last stood clear)
+    if (rooms && !drive.driving && !hold && !ferry?.riding && !player.active && !paused) {
+      const q = rooms.stuck(raw, p, (x, y, z) => probe.boxHits({ x, y, z }, 0.08, 0.5, 0.08, 0));
+      if (q) player.respawn(new THREE.Vector3(q.x, q.y + 0.05, q.z), player.move.heading);
+    }
     phone.pose(player.character, animDt);
     follow.focus = phone.shot();
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
-    if (!drive.view(raw)) follow.update(raw, p, player.params.height / 100, [], floorAt);
+    // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
+    follow.indoors = rooms?.inside && !drive.driving ? 1 : 0;
+    follow.probe = rooms?.openNear(p.x, p.z, 4) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
+    if (!drive.view(raw)) follow.update(raw, p, player.params.height / 100, [], follow.indoors ? undefined : floorAt);
+    // (the camera right behind their head in a tight room: they'd fill the view)
+    if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn;
+    sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts?.photo.apply(camera);
     const alt = hovering ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
@@ -693,6 +730,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
+    lamps.indoors = sound.indoors;
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
     const tl = performance.now();
@@ -740,6 +778,7 @@ export async function startReal(s: Shared): Promise<void> {
         `life: traffic ${traffic.count} cars on ${ls.roads} roads, ${ls.signals} lights · ${life.out}/${crowd.people.length} people out, ${ls.places} places · ${parked.stats.spots} parked (${parked.stats.drawn} drawn) · ${ls.posts} street lamps, ${lamps.stats.lamps} lit · ${ls.tiles} tiles, ${ls.queued} waiting · ms traffic ${lifeMs.traffic.toFixed(1)}, people ${(lifeMs.people + lifeMs.crowd).toFixed(1)}, tiles ${lifeMs.tiles.toFixed(1)} (step max ${ls.maxMs.toFixed(1)} ${ls.maxWhat}), frame max ${lifeMs.max.toFixed(1)}\n` +
         `sites: ${realSites.stats.built} built (${realSites.stats.kept} skyline) · ${Math.round(realSites.stats.triangles / 1000)}k tris, ${realSites.stats.draws} meshes · ${realSites.stats.bodies} with physics (${realSites.stats.boxes} boxes) · build last ${realSites.stats.buildMs.toFixed(1)} ms, max ${realSites.stats.buildMaxMs.toFixed(1)} (${realSites.stats.maxWhat}) · ${sitesMs.toFixed(1)} ms/frame (max ${sitesMax.toFixed(1)}) · ${rw.stats.blocksCleared} buildings cleared · ${skyLights.stats.beacons} beacons` +
         (infra ? `\ninfra: ${infra.stats.tiles} tiles (${infra.stats.loading} coming) · ${infra.stats.drawn}/${infra.stats.instances} models drawn in ${infra.stats.draws} draws, ${Math.round(infra.stats.triangles / 1000)}k tris · fill ${infra.stats.fillMs.toFixed(1)} ms, build max ${infra.stats.buildMaxMs.toFixed(1)} ms · ${infra.stats.bodies} tiles' physics (${infra.stats.boxes} boxes) · ${infra.stats.flares} flares, ${infra.stats.beacons} aviation lights` : "") +
+        (rooms ? `\nrooms: ${rooms.stats.open} buildings open, ${rooms.stats.storeys} storeys · ${Math.round(rooms.stats.triangles / 1000)}k tris · worker ${rooms.stats.workerMs.toFixed(0)} ms (max ${rooms.stats.workerMaxMs.toFixed(0)}) · step max ${rooms.stats.stepMaxMs.toFixed(1)} ms (${rooms.stats.stepMaxWhat}) · ${rooms.stats.frameMs.toFixed(1)} ms/frame${rooms.inside ? ` · in a ${rooms.inside.kind}'s ${rooms.inside.room.kind}` : ""}` : "") +
         (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
     }
     phone.drawViewfinder(renderer, scene);

@@ -78,7 +78,7 @@ export interface BlockRings { lod0: number; give: number }
 
 export const BLOCK_RINGS = {
   desktop: { lod0: 600, give: 150 } as BlockRings,
-  phone: { lod0: 400, give: 120 } as BlockRings,
+  phone: { lod0: 280, give: 100 } as BlockRings,
 };
 
 /**

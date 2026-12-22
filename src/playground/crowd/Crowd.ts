@@ -183,6 +183,8 @@ export interface Walker {
   hold?: boolean;
   /** passing through a doorway: straight on, whatever's solid */
   ghost?: boolean;
+  /** in a building that's open (indoors.ts), on its real floor: from the way in till they're sent off somewhere else */
+  floored?: boolean;
   /** on a road's carriageway */
   onRoad?: boolean;
   /** how fast to go, in place of their own pace, m/s (keeping up with someone) */
@@ -682,6 +684,7 @@ export class Crowd {
   walk(w: Walker, near = 0.8, ease = 1): void {
     if (!w.way?.n) return;
     w.mode = "walk";
+    w.floored = false;
     w.fleeing = false;
     w.watch = undefined;
     w.seat = undefined;
@@ -698,10 +701,11 @@ export class Crowd {
     if (!w.matching) w.c.play(w.walk, 0.3, this.paceOf(w, w.walk));
   }
 
-  /** Straight on through a doorway to (x, z), whatever's solid there. */
-  through(w: Walker, x: number, z: number): void {
+  /** Straight on through a doorway to (x, z), whatever's solid there; `floored`: there's a real floor under them all the way. */
+  through(w: Walker, x: number, z: number, floored = false): void {
     this.go(w, [[x, z]], 0.12, 0.8);
     w.ghost = true;
+    w.floored = floored;
   }
 
   /** Have someone stand where they are for `secs`, facing `face` (as they are, if not given), keeping within `slack` m of `post` (x, z) if given. */
@@ -762,7 +766,7 @@ export class Crowd {
     w.fleeing = false;
     w.watch = undefined;
     w.dodge = undefined;
-    w.hold = w.ghost = w.onRoad = false;
+    w.hold = w.ghost = w.onRoad = w.floored = false;
     w.seat = undefined;
     w.face = undefined;
     w.post = undefined;
@@ -789,7 +793,7 @@ export class Crowd {
     w.until = Infinity;
     w.fleeing = false;
     w.watch = undefined;
-    w.hold = w.ghost = w.onRoad = false;
+    w.hold = w.ghost = w.onRoad = w.floored = false;
     w.seat = undefined;
     w.manners?.reset();
     w.c.root.visible = false;
@@ -1153,9 +1157,10 @@ export class Crowd {
       if (w.dodge && w.mode !== "stand") w.dodge = undefined;
       if (w.seat && w.mode !== "stand") w.seat = undefined;
       // standing on the ground under them (kerbs, the paving), not at one height throughout
-      if (w.mode !== "physical" && this.ground && !w.seat && !w.ghost) {
-        const g = this.ground(p.x, p.z, p.y + 0.6, 1.5);
-        if (g) p.y += (g.y - p.y) * Math.min(1, dt * 12);
+      if (w.mode !== "physical" && this.ground && !w.seat && (!w.ghost || w.floored)) {
+        // (in a building: up a step, never up onto a shelf they've brushed against)
+        const inn = !!w.floored, g = this.ground(p.x, p.z, p.y + (inn ? 0.3 : 0.6), 1.5);
+        if (g && !(inn && g.y > p.y + 0.28)) p.y += (g.y - p.y) * Math.min(1, dt * 12);
       }
       if (w.mode === "physical") {
         // the physics moves the body (see physicsStep); here the bones follow it

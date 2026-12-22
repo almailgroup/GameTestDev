@@ -34,6 +34,8 @@ export class CharacterBody {
   readonly velocity: V3 = { x: 0, y: 0, z: 0 };
   readonly groundNormal: V3 = { x: 0, y: 1, z: 0 };
   ground: GroundState = "air";
+  /** how fast what it stands on is going up (a lift; down: negative), m/s */
+  carried = 0;
   /** downward speed when it last landed, m/s (0 until it lands) */
   landingSpeed = 0;
   /** true for the step in which it landed */
@@ -117,6 +119,7 @@ export class CharacterBody {
     const cur = c.GetLinearVelocity();
     let vy = cur.GetY();
     const onGround = state === J.EGroundState_OnGround;
+    this.carried = onGround ? gy : 0;
     let jumped = false;
     if (onGround && vy - gy < 0.1) {
       // standing: move with whatever we stand on

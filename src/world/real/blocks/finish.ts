@@ -49,6 +49,12 @@ function instGeometries(): Record<InstKind, THREE.BufferGeometry> {
 
 const _o = new THREE.Object3D();
 
+/** once a tile's buildings are on the graphics card, let go of this side's copy of them (all but the index, that opening a building changes: RealWorld.setOpen): on a phone the two together are most of what a town takes. (If the card loses everything they're drawn again: RealWorld.lostDrawing.) */
+export function keepOneCopy(b: BlockBuild): void {
+  const m = b.group.getObjectByName("buildings") as THREE.Mesh | undefined;
+  if (m) for (const a of Object.values(m.geometry.attributes)) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { (this as { array: unknown }).array = null; });
+}
+
 /** a tile's meshes (placed at its corner) from its drawn arrays; they're taken as they are, not copied */
 export function finishBlocks(a: BlockArrays): BlockBuild {
   const group = new THREE.Group();
@@ -66,11 +72,12 @@ export function finishBlocks(a: BlockArrays): BlockBuild {
     geos.push(geo);
     triangles += a.triangles;
   }
-  const kinds = INST_KINDS.filter(k => a.inst[k]?.length);
+  // (nothing here may hold on to `a`: its mesh's arrays are let go of once they're on the graphics card, see keepOneCopy)
+  const inst = a.inst, solids = { boxes: a.boxes, tris: a.tris }, spots = a.spots, kinds = INST_KINDS.filter(k => inst[k]?.length);
   if (kinds.length) {
     const ig = instGeometries(), mat = propMaterial(), o = _o;
     for (const kd of kinds) {
-      const v = a.inst[kd]!, n = v.length / 6;
+      const v = inst[kd]!, n = v.length / 6;
       const im = new THREE.InstancedMesh(ig[kd], mat, n);
       for (let k = 0; k < n; k++) {
         o.position.set(v[k * 6]!, v[k * 6 + 1]!, v[k * 6 + 2]!);
@@ -90,7 +97,7 @@ export function finishBlocks(a: BlockArrays): BlockBuild {
   }
   group.updateMatrixWorld(true);
   return {
-    group, solids: { boxes: a.boxes, tris: a.tris }, spots: a.spots, triangles,
+    group, solids, spots, triangles,
     dispose(): void {
       for (const g of geos) g.dispose();
       for (const ch of group.children) if (ch instanceof THREE.InstancedMesh) ch.dispose();

@@ -193,6 +193,8 @@ export class Phone {
     if (!this.envSet && this.renderer) {
       this.model.setEnvironment(skyEnvironment(this.renderer));
       this.envSet = true;
+      // (it's only on the graphics card: made again if that loses all it had)
+      this.renderer.domElement?.addEventListener?.("webglcontextrestored", () => { this.envSet = false; }, { once: true });
     }
     if (this.t > 0) this.painter.update(this.clock);
     else this.painter.sleep();
