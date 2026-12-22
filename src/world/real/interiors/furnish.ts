@@ -45,6 +45,8 @@ export interface Furnished {
   cove: boolean;
   /** a prayer hall's rows: which way they pray (a unit vector), and a point of the line the first of them's 1.7 m behind */
   rows?: { to: P2; at: P2 };
+  /** the prayer times' board: on which face, from where to where along it */
+  board?: { f: Face; t0: number; t1: number };
 }
 
 const RAD = 0.37;
@@ -483,7 +485,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
     }
     case "schoolhall": out.floor = mat("#cfc6b4", Layer.Marble, 0.6); out.dado = { m: mat("#8fb0c4", Layer.Plain, 0.3), h: 1.2 }; f.wall(I.lockers(2.6), q => bare(q)); f.wall(I.lockers(2.6), q => bare(q)); f.corner(I.plant(r, 1.4)); f.art(5, [PIC.notice, PIC.map, PIC.calligraphy, PIC.tower]); f.light("panel", 3.2, 1.4, true); break;
     case "warehouse": case "garage": hallOf(f, room, out, r, P, long, short, lite); break;
-    case "vestibule": out.floor = mat("#d9d2c2", Layer.Marble, 0.6); out.dado = { m: mat("#c9dcd4", Layer.SmallTile, 0.5), h: 1.6 }; for (const q of shape.faces) f.run(q, 0.36, 0.9, 2.2, 0.9, w => I.shoeRack(P, w)); clock(f, (q, t) => away(q) - Math.abs(t - q.len / 2) * 0.1); f.light("disc", 3, 1.2, true); break;
+    case "vestibule": out.floor = mat("#d9d2c2", Layer.Marble, 0.6); out.dado = { m: mat("#c9dcd4", Layer.SmallTile, 0.5), h: 1.6 }; for (const q of shape.faces) f.run(q, 0.36, 0.9, 2.2, 0.9, w => I.shoeRack(P, w)); clock(f, out, (q, t) => away(q) - Math.abs(t - q.len / 2) * 0.1); f.light("disc", 3, 1.2, true); break;
     case "ablution": out.floor = mat("#b9c4c0", Layer.FloorTile, 0.5); out.dado = { m: mat("#cfe0da", Layer.WallTile, 0.6), h: 2.2 }; out.wall = WHITE; out.skirting = null; { const q = f.best(bare); if (q) f.run(q, 1.18, 1.6, 6.4, 1.1, w => I.taps(Math.max(2, Math.floor(w / 0.8)))); } f.light("panel", 3, 1.2, true); break;
     case "prayer": prayer(f, p, out, P); break;
     case "shop": shop(f, room, out, r, P, away, bare, short, longYaw, lite); break;
@@ -493,9 +495,11 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
 }
 
 /** the prayer times, on a clear stretch of wall (none: no board) */
-function clock(f: Furnisher, like: (f: Face, t: number) => number): void {
+function clock(f: Furnisher, out: Furnished, like: (f: Face, t: number) => number): void {
   const q = f.clear(1.04, 1.7, 2.8, like);
-  if (q) f.extras.push(m => m.at(q.f.a[0] + q.f.ux * q.t + q.f.nx * 0.01, 0, q.f.a[1] + q.f.uz * q.t + q.f.nz * 0.01, Math.atan2(q.f.nx, q.f.nz), () => { m.box(0, 1.75, 0.02, 1.0, 1.0, 0.05, mat("#1b1b1b", Layer.Plain, 0.4)); I.picture(m, PIC.prayerTimes, 0, 1.79, 0.048, 0.92, 0.92, 0.5); }));
+  if (!q) return;
+  out.board = { f: q.f, t0: q.t - 0.5, t1: q.t + 0.5 };
+  f.extras.push(m => m.at(q.f.a[0] + q.f.ux * q.t + q.f.nx * 0.01, 0, q.f.a[1] + q.f.uz * q.t + q.f.nz * 0.01, Math.atan2(q.f.nx, q.f.nz), () => { m.box(0, 1.75, 0.02, 1.0, 1.0, 0.05, mat("#1b1b1b", Layer.Plain, 0.4)); I.picture(m, PIC.prayerTimes, 0, 1.79, 0.048, 0.92, 0.92, 0.5); }));
 }
 
 /** how far off a hall's wall may look from Mecca and still be prayed towards as it is, radians: a mosque's built to it; one on a lot that isn't has its rows and its mihrab turned across the hall */
@@ -547,7 +551,7 @@ function prayer(f: Furnisher, p: Plan, out: Furnished, P: Palette): void {
   }
   f.placed.push({ item: { w: 0, d: 0, h: 0, solid: null, draw: () => {}, spots }, x: 0, z: 0, yaw: 0 });
   // (the prayer times where everybody sees them as they stand: beside the mihrab, if there's room)
-  clock(f, (e, t) => -(e.nx * to[0] + e.nz * to[1]) * 8 - Math.hypot(e.a[0] + e.ux * t - cx, e.a[1] + e.uz * t - cz) * 0.3);
+  clock(f, out, (e, t) => -(e.nx * to[0] + e.nz * to[1]) * 8 - Math.hypot(e.a[0] + e.ux * t - cx, e.a[1] + e.uz * t - cz) * 0.3);
   f.light("chandelier", f.shape.area > 200 ? 6.4 : 4.6, 2.2, true);
 }
 

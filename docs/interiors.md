@@ -16,15 +16,21 @@ This is how it's made, and how anything else in the game (the people, say) finds
 3. **The rooms** (`interiors/layout.ts`). A storey's outline is cut by straight walls, so the rooms always fill
    it and never overlap; the cuts keep off the windows; doors join rooms that belong together, then whatever
    is left out: every room can be reached. What nobody can get to is `void`: shut, its windows only drawn.
+   A flat without a kitchen, a bathroom, a living room or a bedroom is given it (`complete`), or shut. A block
+   too shallow for stairs has no way up to offer: its ground floor is all shops (`planOf`).
 4. **What's in them** (`interiors/furnish.ts`, `items.ts`). Each thing is tried on a grid of where a person can
-   walk, and left out if it would cut a door off.
+   walk, and left out if it would cut a door off. A mosque's rows, carpet and mihrab face Mecca: along the wall
+   that looks that way if it's within 8° (a mosque's built to it), else across the hall, the mihrab on a pier of
+   its own; the minbar's on its right.
 5. **The build** (`interiors/build.ts`), in the buildings' worker: the walls again with real holes, frames,
    glass, floors, ceilings, stairs, furniture, all lit once from the room's windows and lamps and carried by
    the vertices; what's solid; the doors; the spots. Plain arrays.
 6. **The swap** (`interiors/RealInteriors.ts`), on the game's thread, a step at a time in a budget: when all of
    it is here, the tile's own drawing of the building (a piece of its index), its gates and its solids go
    out and the opened building comes in, in one frame. The storeys either side of yours come and go as you
-   climb. Five buildings at once on a desktop, two on a phone.
+   climb. Five buildings at once on a desktop, two on a phone. Of the physics only the body a building's in is
+   made again (`physicsStream.ts`: a 250 m patch's boxes are in twelve). The lamp by you is one of the street
+   lamps' real lights, borrowed (`env/NightLights.ts`, `lend`).
 
 `real-rooms.html` opens one building on its own, close up, in the game's light (see `src/tools/realRooms.ts`).
 `&rooms=0` on the game's address turns the insides off, to compare.
@@ -56,7 +62,7 @@ kind and its `shop`:
 | `counter` | before it (whoever's served) |
 | `browse` | before a shelf, a rail, a fridge |
 | `table`, `seat` | a chair at a table; a sofa's or a diwaniya's seat |
-| `prayer` | a place in a mosque's row, facing Mecca |
+| `prayer` | a place in a mosque's row, facing Mecca (within 8°, square to the wall that looks there) |
 | `tap` | a basin, an ablution tap |
 | `desk`, `work`, `bed` | a desk; a bench, a barber's side of the chair, a cooker; a bed |
 

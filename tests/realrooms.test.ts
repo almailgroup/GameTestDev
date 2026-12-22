@@ -1,0 +1,280 @@
+import { describe, expect, it, vi } from "vitest";
+import { DOOR, drawArrays, GATE_PAIR, HOME, liftRoom, porchOf } from "../src/world/real/blocks/draw";
+import { distToRing, rectsMeet } from "../src/world/real/blocks/life";
+import { inside, type P2 } from "../src/world/real/blocks/mesh";
+import { fromFrame, gatesOf, outerDoors, yardAt, type Plan } from "../src/world/real/blocks/plan";
+import { SIGNS } from "../src/world/real/blocks/signs";
+import { NO_DOOR } from "../src/world/real/blocks/specs";
+import { Layer } from "../src/world/real/blocks/textures";
+import { packRoads, unpackRoads } from "../src/world/real/blocksBuilder";
+import { TILE } from "../src/world/real/geo";
+import { buildStorey, shapeOf } from "../src/world/real/interiors/build";
+import { furnish, homeOf, type Furnished, type Shape } from "../src/world/real/interiors/furnish";
+import { layoutStorey, type Room } from "../src/world/real/interiors/layout";
+import { env, planned } from "./helpers/rooms";
+
+/**
+ * What a Kuwaiti would notice: a mosque that doesn't pray to Mecca, a flat without a kitchen, a bedroom
+ * without a bed, a door to nowhere, a car parked in somebody's steps, a gate that changes as you come up to it.
+ */
+
+/** a building's rooms with what's in them */
+function* rooms(p: Plan, s: number): Generator<{ r: Room; sh: Shape; f: Furnished }> {
+  const st = layoutStorey(p, s);
+  if (!st) return;
+  for (const r of st.rooms) if (r.kind !== "void" && r.kind !== "lift") { const sh = shapeOf(st, r, p.seed); yield { r, sh, f: furnish(p, st, r, sh, homeOf(p.b.seed + r.unit * 7717), false) }; }
+}
+/** a way in a building's frame, in the world's (x east, z south) */
+const turned = (p: Plan, [x, z]: P2): P2 => { const [a, b] = fromFrame(p.frame, x, z), [c, d] = fromFrame(p.frame, 0, 0); return [a - c, b - d]; };
+
+describe("the mosques", () => {
+  // the great circle from Kuwait City to the Kaaba
+  const R = Math.PI / 180, la = 29.35 * R, lb = 21.4225 * R, dl = (39.8262 - 47.98) * R;
+  const bearing = Math.atan2(Math.sin(dl) * Math.cos(lb), Math.cos(la) * Math.sin(lb) - Math.sin(la) * Math.cos(lb) * Math.cos(dl)), mecca: P2 = [Math.sin(bearing), -Math.cos(bearing)];
+  const off = (v: P2): number => Math.acos(Math.min(1, (v[0] * mecca[0] + v[1] * mecca[1]) / Math.hypot(v[0], v[1]))) / R;
+  // (Rumaithiya, Hawalli, Jahra, the old town, and generated lots that go by the streets' grid)
+  const all = [[9, 6], [4, 3], [-30, 3], [0, 0], [-12, 6], [-11, 9], [-15, 10]].flatMap(([i, j]) => planned(i!, j!).local.map((l, k) => ({ p: l.plan!, i: i!, j: j!, what: `mosque ${k} of ${i}_${j}` })).filter(q => q.p?.kind === "mosque" && q.p.enter));
+
+  it("prays to Mecca: the rows, the carpet's niches, the mihrab before them and the minbar on its right", () => {
+    expect(all.length).toBeGreaterThan(20);
+    let turnedOnes = 0, mihrabs = 0, bars = 0;
+    for (const { p, i, j, what } of all) {
+      const hall = [...rooms(p, 0)].find(q => q.r.kind === "prayer");
+      expect(hall, what).toBeDefined();
+      const { f, sh } = hall!, to = f.rows!.to;
+      expect(off(turned(p, to)), `${what}: its rows`).toBeLessThan(8.6);
+      if (!sh.faces.some(e => -(e.nx * to[0] + e.nz * to[1]) > 0.999)) turnedOnes++;
+      const mih = f.placed.find(q => q.item.w === 3 && q.item.d < 1), bar = f.placed.find(q => q.item.d === 3.2 && q.item.w === 1);
+      if (mih) {
+        mihrabs++;
+        // (it looks back at the people, who are all behind its line)
+        expect(Math.sin(mih.yaw) * to[0] + Math.cos(mih.yaw) * to[1], what).toBeLessThan(-0.999);
+        if (bar) { const dx = bar.x - mih.x, dz = bar.z - mih.z; if (dx * -to[1] + dz * to[0] > 0) bars++; }
+      }
+      const b = buildStorey(p, 0, i * TILE, j * TILE, false)!, spots = b.spots.filter(q => q.kind === "prayer"), m = b.inner!;
+      expect(spots.length, `${what}: places to pray`).toBeGreaterThan(3);
+      for (const q of spots) expect(off([Math.sin(q.yaw), Math.cos(q.yaw)]), `${what}: somebody praying`).toBeLessThan(8.6);
+      // the carpet's picture is up the way they pray (its niches point that way)
+      let seen = 0;
+      for (let k = 0; k < m.idx.length; k += 3) {
+        const [u, v, w] = [m.idx[k]!, m.idx[k + 1]!, m.idx[k + 2]!];
+        if (m.surf[u * 4] !== Layer.PrayerCarpet) continue;
+        const ax = m.pos[v * 3]! - m.pos[u * 3]!, az = m.pos[v * 3 + 2]! - m.pos[u * 3 + 2]!, bx = m.pos[w * 3]! - m.pos[u * 3]!, bz = m.pos[w * 3 + 2]! - m.pos[u * 3 + 2]!, D = ax * bz - az * bx;
+        if (Math.abs(D) < 0.05) continue;
+        const va = m.uv[v * 2 + 1]! - m.uv[u * 2 + 1]!, vb = m.uv[w * 2 + 1]! - m.uv[u * 2 + 1]!;
+        expect(off([(va * bz - vb * az) / D, (vb * ax - va * bx) / D]), `${what}: its carpet`).toBeLessThan(9.5);
+        seen++;
+      }
+      expect(seen, what).toBeGreaterThan(0);
+    }
+    console.log(`${all.length} mosques, ${turnedOnes} with their rows across the hall, ${mihrabs} mihrabs, ${bars} minbars on the right`);
+    expect(turnedOnes).toBeGreaterThan(3);
+    expect(mihrabs / all.length).toBeGreaterThan(0.95);
+    expect(bars / mihrabs).toBeGreaterThan(0.85);
+  }, 120000);
+
+  it("hangs the prayer times on a wall: no doorway behind them, no window", () => {
+    let boards = 0, n = 0;
+    for (const { p, what } of all) for (const { r, f } of rooms(p, 0)) {
+      if (r.kind !== "prayer" && r.kind !== "vestibule") continue;
+      n++;
+      if (!f.board) continue;
+      boards++;
+      const { f: e, t0, t1 } = f.board;
+      expect(["wall", "outer"], what).toContain(e.kind);
+      expect(t0 >= 0 && t1 <= e.len, what).toBe(true);
+      for (const d of e.doors) expect(t1 < d.t0 || t0 > d.t1, `${what}: over a doorway`).toBe(true);
+      for (const w of e.windows) expect(t1 < w.t0 || t0 > w.t1 || w.y1 < 1.76 || w.y0 > 2.74, `${what}: over a window`).toBe(true);
+    }
+    expect(boards / n).toBeGreaterThan(0.9);
+  }, 60000);
+});
+
+describe("homes", () => {
+  it("have what a home has: every flat somewhere to live, to sleep, to cook and to wash", () => {
+    let flats = 0;
+    const lacking: string[] = [];
+    for (const [i, j] of [[4, 3], [5, 4], [7, 4], [8, 4]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {
+      if (!p?.enter || p.kind !== "apartment" || !p.core) return;
+      for (const s of [0, 1]) {
+        const st = layoutStorey(p, s)!, units = new Map<number, Set<string>>();
+        for (const r of st.rooms) if (r.kind !== "void" && r.unit > 0 && r.unit < 10) (units.get(r.unit) ?? units.set(r.unit, new Set()).get(r.unit)!).add(r.kind);
+        for (const [u, has] of units) { flats++; if (!has.has("living") || !(has.has("bedroom") || has.has("master")) || !has.has("kitchen") || !has.has("bath")) lacking.push(`${i}_${j} ${k}, storey ${s}, flat ${u}: ${[...has]}`); }
+      }
+    });
+    expect(flats).toBeGreaterThan(1000);
+    expect(lacking.length / flats, lacking.slice(0, 5).join("; ")).toBeLessThan(0.004);
+  }, 120000);
+
+  it("have a bed in every bedroom and a toilet in every bathroom", () => {
+    let beds = 0, baths = 0;
+    for (const [i, j] of [[9, 6], [4, 3], [-15, 10]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {
+      if (k % 6 || !p?.enter || (p.kind !== "villa" && p.kind !== "apartment")) return;
+      for (const s of [0, 1]) for (const { r, f } of rooms(p, s)) {
+        if (r.kind === "bedroom" || r.kind === "master" || r.kind === "maid") { beds++; expect(f.placed.some(q => q.item.spots?.some(e => e.kind === "bed")), `${i}_${j} ${k}: the ${r.kind}`).toBe(true); }
+        if (r.kind === "bath") { baths++; expect(f.placed.some(q => q.item.w === 0.42 && q.item.d === 0.7), `${i}_${j} ${k}: a bathroom`).toBe(true); }
+      }
+    });
+    expect(beds).toBeGreaterThan(300);
+    expect(baths).toBeGreaterThan(300);
+  }, 120000);
+
+  it("stop the camera at a kitchen's cupboards", () => {
+    let n = 0;
+    planned(9, 6).local.forEach(({ plan: p }, k) => {
+      if (k % 25 || !p?.enter || p.kind !== "villa") return;
+      const has = [...rooms(p, 0)].some(q => q.r.kind === "kitchen" && q.f.placed.some(e => e.item.solid?.some(b => b.high)));
+      if (!has) return;
+      n++;
+      // (on the walls' layer, that the camera meets: the furniture's it looks past)
+      const B = buildStorey(p, 0, 0, 0, false)!.boxes, found = [...Array(B.length / 7).keys()].some(q => Math.abs(B[q * 7 + 1]! - B[q * 7 + 4]! - p.f0 - 1.48) < 0.01 && Math.abs(B[q * 7 + 4]! * 2 - 0.72) < 0.01);
+      expect(found, `villa ${k}`).toBe(true);
+    });
+    expect(n).toBeGreaterThan(8);
+  }, 60000);
+});
+
+describe("the ways in", () => {
+  it("lead somewhere: a block with storeys over it has stairs behind its street door, or shops and no such door", () => {
+    let up = 0, shops = 0;
+    for (const [i, j] of [[4, 3], [5, 4], [8, 4], [2, 1], [-1, -1]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {
+      if (!p?.enter || p.levels < 2 || !["apartment", "commercial", "tower", "civic", "hospital"].includes(p.kind)) return;
+      if (p.low[p.front]!.door !== NO_DOOR) { up++; expect(p.core, `${p.kind} ${k} of ${i}_${j}, ${p.levels} storeys`).not.toBeNull(); expect(layoutStorey(p, 0)!.rooms.some(r => r.kind === "stairs"), `${p.kind} ${k} of ${i}_${j}`).toBe(true); }
+      else { shops++; expect(p.shops.length, `${p.kind} ${k} of ${i}_${j}`).toBeGreaterThan(0); }
+    });
+    expect(up).toBeGreaterThan(600);
+    expect(shops).toBeGreaterThan(20);
+  }, 120000);
+
+  it("have names that aren't somebody's", () => {
+    for (const s of SIGNS) expect(/aseel|house of oud|yasmin|shifa|الأصيل|الياسمين|الشفاء/i.test(`${s.en} ${s.ar}`), s.en).toBe(false);
+  });
+});
+
+describe("the outsides", () => {
+  // Jabriya, a suburb of villas, Hawalli
+  const drawn = [[5, 6], [-15, 10], [4, 3]].map(([i, j]) => { const t = planned(i!, j!), roads = unpackRoads(packRoads(t.tile as never)); return { i: i!, j: j!, t, a: drawArrays(t.tile, t.bt, env, 0, roads) }; });
+
+  it("keep their steps, porches and shades in their yards, and no car's parked in them or right before a door", () => {
+    let cars = 0;
+    for (const { i, j, t, a } of drawn) {
+      const own: number[][] = [];
+      for (let k = 0; k < a.boxOf.length; k++) if (!a.boxOf[k]) own.push([...a.boxes.subarray(k * 7, k * 7 + 7)]);
+      const cell = new Map<string, number[][]>(), key = (x: number, z: number) => `${Math.floor(x / 16)}_${Math.floor(z / 16)}`;
+      for (const b of own) { const k = key(b[0]!, b[2]!); (cell.get(k) ?? cell.set(k, []).get(k)!).push(b); }
+      const near = (x: number, z: number): number[][] => [-16, 0, 16].flatMap(d => [-16, 0, 16].flatMap(e => cell.get(key(x + d, z + e)) ?? []));
+      for (const c of a.spots.cars) {
+        cars++;
+        for (const b of near(c.x, c.z)) if (Math.hypot(b[0]! - c.x, b[2]! - c.z) > 0.1 && b[3]! < 6 && b[5]! < 6) expect(rectsMeet(c.x, c.z, 0.95, 2.5, c.yaw, b[0]!, b[2]!, b[3]!, b[5]!, b[6]!), `a car at ${c.x.toFixed(1)}, ${c.z.toFixed(1)} in ${i}_${j}`).toBe(false);
+      }
+      t.local.forEach(({ plan: p }, k) => {
+        if (!p?.enter || p.kind !== "villa" || !p.lot) return;
+        const d = outerDoors(p)[0]!, yard = yardAt(p, d), porch = porchOf(p, d);
+        if (yard < 19 && porch.deep > 0) expect(porch.deep, `villa ${k} of ${i}_${j}: its porch, a yard of ${yard.toFixed(2)}`).toBeLessThan(yard + 0.05);
+        // (on its lot's line: no yard, not a deep one)
+        if (distToRing(d.x, d.z, p.lot) < 0.05) expect(yard).toBeLessThan(0.1);
+        if (!gatesOf(p)) return;
+        for (const b of near(d.x + i * TILE, d.z + j * TILE)) {
+          const dx = b[0]! - d.x - i * TILE, dz = b[2]! - d.z - j * TILE, top = b[1]! + b[4]!;
+          if (Math.hypot(dx, dz) > 3 || top > p.f0 || top < p.f0 - 1.2 || Math.abs(b[6]! - Math.atan2(d.nx, d.nz)) > 0.01) continue;
+          expect(dx * d.nx + dz * d.nz + b[5]!, `villa ${k} of ${i}_${j}: its steps, a yard of ${yard.toFixed(2)}`).toBeLessThan(yard + 0.02);
+        }
+      });
+    }
+    expect(cars).toBeGreaterThan(1500);
+  }, 120000);
+
+  it("have their lift rooms inside their walls", () => {
+    let n = 0;
+    for (const { p, k } of drawn[2]!.t.local.map((l, k) => ({ p: l.plan, k }))) {
+      if (p?.kind !== "apartment") continue;
+      const r = liftRoom(p);
+      if (!r) continue;
+      n++;
+      for (const a of [-0.5, 0.5]) for (const b of [-0.5, 0.5]) { const c = Math.cos(r.yaw), s = Math.sin(r.yaw), x = r.x + a * r.w * c + b * r.d * s, z = r.z - a * r.w * s + b * r.d * c; expect(inside(x, z, p.ring), `block ${k}`).toBe(true); }
+    }
+    expect(n).toBeGreaterThan(150);
+  });
+
+  it("lie in planes of their own: nothing flat in two colours at one height", () => {
+    const clash: string[] = [];
+    for (const { i, j, a } of drawn.slice(0, 2)) {
+      const m = a.mesh!, cells = new Map<string, number[]>(), up: number[] = [];
+      for (let k = 0; k < m.idx.length; k += 3) {
+        const q = [m.idx[k]!, m.idx[k + 1]!, m.idx[k + 2]!] as const;
+        if (m.nor[q[0] * 3 + 1]! < 120) continue;
+        const x = (m.pos[q[0] * 3]! + m.pos[q[1] * 3]! + m.pos[q[2] * 3]!) / 3, z = (m.pos[q[0] * 3 + 2]! + m.pos[q[1] * 3 + 2]! + m.pos[q[2] * 3 + 2]!) / 3;
+        up.push(k);
+        const key = `${Math.floor(x / 12)}_${Math.floor(z / 12)}`;
+        (cells.get(key) ?? cells.set(key, []).get(key)!).push(k);
+      }
+      const P = (k: number, c: number): [number, number, number] => { const v = m.idx[k + c]! * 3; return [m.pos[v]!, m.pos[v + 1]!, m.pos[v + 2]!]; };
+      const paint = (k: number): string => { const v = m.idx[k]!; return `${m.col[v * 3]},${m.col[v * 3 + 1]},${m.col[v * 3 + 2]},${m.mat[v * 4]}`; };
+      const on = (x: number, z: number, k: number): number | null => {
+        const [A, B, C] = [P(k, 0), P(k, 1), P(k, 2)], D = (B[2] - C[2]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[2] - C[2]);
+        if (Math.abs(D) < 1e-6) return null;
+        const u = ((B[2] - C[2]) * (x - C[0]) + (C[0] - B[0]) * (z - C[2])) / D, v = ((C[2] - A[2]) * (x - C[0]) + (A[0] - C[0]) * (z - C[2])) / D;
+        return u > 0.02 && v > 0.02 && u + v < 0.98 ? u * A[1] + v * B[1] + (1 - u - v) * C[1] : null;
+      };
+      for (const k of up) {
+        const [A, B, C] = [P(k, 0), P(k, 1), P(k, 2)], x = (A[0] + B[0] + C[0]) / 3, z = (A[2] + B[2] + C[2]) / 3, y = (A[1] + B[1] + C[1]) / 3;
+        if (Math.abs((B[0] - A[0]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[0] - A[0])) < 0.1) continue;
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const o of cells.get(`${Math.floor(x / 12) + dx}_${Math.floor(z / 12) + dz}`) ?? []) {
+          if (o === k || paint(o) === paint(k)) continue;
+          const h = on(x, z, o);
+          if (h !== null && Math.abs(h - y) < 0.003) clash.push(`${i}_${j} at ${x.toFixed(1)}, ${y.toFixed(2)}, ${z.toFixed(1)}`);
+        }
+      }
+    }
+    expect(clash.length, clash.slice(0, 8).join("; ")).toBe(0);
+  }, 120000);
+
+  it("have the same gates shut and opened: each leaf's colour written down with it, its picture once over it", () => {
+    let gates = 0;
+    for (const { t, a } of drawn.slice(0, 2)) {
+      const m = a.mesh!, D = a.doors, H = a.homes;
+      for (let k = 0; k < D.length; k += DOOR.SIZE) {
+        if (D[k + DOOR.kind]! >= 0) { expect(D[k + DOOR.tint]).toBe(-1); continue; }
+        const row = D[k + DOOR.home]! * HOME.SIZE, p = t.local[H[row + HOME.index]!]!.plan!, first = H[row + HOME.gateFirst]!, count = H[row + HOME.gateCount]!;
+        gates++;
+        expect(`#${D[k + DOOR.tint]!.toString(16).padStart(6, "0")}`).toBe(p.look.gate);
+        expect(count, "its leaves in the mesh").toBeGreaterThan(0);
+        const w = D[k + DOOR.w]!, leaves = w > GATE_PAIR ? 2 : 1;
+        // (the piece of the index that's its gates: each leaf from 0 to 1 both ways)
+        let mine = 0;
+        for (let q = first; q < first + count; q += 6) {
+          const vs = [...new Set([...m.idx.slice(q, q + 6)])], x = vs.reduce((s, v) => s + m.pos[v * 3]!, 0) / vs.length + a.i * TILE, z = vs.reduce((s, v) => s + m.pos[v * 3 + 2]!, 0) / vs.length + a.j * TILE;
+          if (Math.hypot(x - D[k + DOOR.x]!, z - D[k + DOOR.z]!) > w / 2) continue;
+          mine++;
+          for (const c of [0, 2]) { const l = vs.map(v => Math.round(m.wal[v * 4 + c]! / 100)); expect(Math.min(...l)).toBe(0); expect(Math.max(...l)).toBe(1); }
+          for (const v of vs) { expect(m.mat[v * 4]).toBe(Layer.Gate); expect(m.mat[v * 4 + 2]).toBe(1); }
+        }
+        expect(mine).toBe(leaves);
+      }
+    }
+    expect(gates).toBeGreaterThan(1000);
+  }, 60000);
+
+  it("are as high as they're mapped, a mall and a stadium too", () => {
+    let n = 0;
+    for (const [i, j] of [[8, 4], [7, 4], [-6, 11], [0, 0]] as const) for (const { plan: p } of planned(i, j).local) if (p && (p.kind === "mall" || p.kind === "stadium") && p.b.height > 0) { n++; expect(Math.abs(p.top - p.f0 - p.b.height), `${p.kind} of ${i}_${j}, ${p.b.height} m`).toBeLessThan(2.6); }
+    expect(n).toBeGreaterThan(0);
+  }, 60000);
+});
+
+describe("a phone", () => {
+  it("has the phone's textures, whatever asks for the first of them", async () => {
+    vi.resetModules();
+    const ctx: unknown = new Proxy(() => {}, { get: (_, k) => (k === "getImageData" ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : k === "measureText" ? () => ({ width: 10 }) : ctx), apply: () => ctx, set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    vi.useFakeTimers();
+    try {
+      const THREE = await import("three"), { RealWorld } = await import("../src/world/real/RealWorld"), { InlineBuilder } = await import("../src/world/real/builder"), M = await import("../src/world/real/blocks/material");
+      const none = () => ({}), physics = { addHeightField: none, addMesh: none, addBoxes: none, remove() {} };
+      void new RealWorld({ scene: new THREE.Scene(), physics: physics as never, renderer: null, mobile: true, source: { index: { tiles: [], ground: [], terrain: { x0: 0, z0: 0, cell: 1000, n: 2, m: 2 } }, overview: null, bare: () => 0, grid: { heightAt: () => 0 } } as never, builder: new InlineBuilder(() => 0) });
+      const t = M.buildingTextures();
+      expect((t.surf.image as { width: number }).width).toBe(256);
+      expect((t.signs.image as { width: number }).width).toBe(1024);
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); }
+  });
+});

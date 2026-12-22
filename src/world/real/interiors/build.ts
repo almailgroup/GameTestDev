@@ -426,6 +426,8 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, R ? (x, z) => [x * R.to[1] - z * R.to[0], x * R.to[0] + z * R.to[1] + back] : undefined);
     const ceilings: P2[][] = isStair && st.up ? splitPoly(sh.pts, "z", zA).hi : tall && room.kind === "prayer" ? roundOpen(sh.pts, tall) : [sh.pts];
     for (const piece of ceilings) tiles(piece, st.ceil, false, F.ceil, dark);
+    // (a wide one's pieces meet at hairlines: a plain sheet over them, so nothing shines through)
+    if (sh.area > 60) for (const piece of ceilings) m.flat(piece, triangulate(piece), st.ceil + 0.04, false, F.ceil, dark);
     // the walls
     const top = isStair && st.up ? st.h : st.ceil;
     for (const f of sh.faces) if (f.kind !== "open") wallOf(f, top, F, isStair && st.down ? zA : null);
