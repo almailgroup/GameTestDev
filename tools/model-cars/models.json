@@ -1758,8 +1758,8 @@
         "near.wheel": 5119
       },
       "bytes": {
-        "near": 1057288,
-        "phone": 873404,
+        "near": 1055568,
+        "phone": 872860,
         "lods": 421556
       },
       "sourceTriangles": 99486,
@@ -1843,8 +1843,8 @@
         "near.wheel": 7997
       },
       "bytes": {
-        "near": 989620,
-        "phone": 897600,
+        "near": 989532,
+        "phone": 897536,
         "lods": 428812
       },
       "sourceTriangles": 125819,
@@ -1927,8 +1927,8 @@
         "near.wheel": 5569
       },
       "bytes": {
-        "near": 1409536,
-        "phone": 1330428,
+        "near": 1390792,
+        "phone": 1316708,
         "lods": 433552
       },
       "sourceTriangles": 225429,
@@ -2014,8 +2014,8 @@
         "near.wheel": 6547
       },
       "bytes": {
-        "near": 484084,
-        "phone": 476296,
+        "near": 483276,
+        "phone": 475488,
         "lods": 199512
       },
       "sourceTriangles": 41486,
