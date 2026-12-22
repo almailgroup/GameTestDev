@@ -376,10 +376,12 @@ export class LampMap {
       // (texels on a fixed grid in the world: the same lamp writes the same into each)
       const middle = (t: number) => new THREE.Vector3(Math.round(lx / t) * t, Math.round(lz / t) * t, 1 / (size * t));
       const na = middle(near), fa = middle(far), reach = LAMP.reach * 2.5, d = lamps.data;
-      let w = 0;
+      let w = 0, to = this.snap;
       const take = (i: number) => {
-        if (w + STRIDE > this.snap.length) { const more = new Float32Array(Math.max(4096, this.snap.length * 2)); more.set(this.snap); this.snap = more; }
-        for (let q = 0, from = i * STRIDE; q < STRIDE; q++) this.snap[w++] = d[from + q]!;
+        if (w + STRIDE > to.length) { to = new Float32Array(Math.max(4096, to.length * 2)); to.set(this.snap); this.snap = to; }
+        const from = i * STRIDE;
+        to[w] = d[from]!; to[w + 1] = d[from + 1]!; to[w + 2] = d[from + 2]!; to[w + 3] = d[from + 3]!; to[w + 4] = d[from + 4]!;
+        w += STRIDE;
       };
       lamps.within(na.x, na.y, (size * near) / 2 + reach, take);
       const n0 = w / STRIDE;
