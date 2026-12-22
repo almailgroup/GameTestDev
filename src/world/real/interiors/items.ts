@@ -7,7 +7,8 @@ import { PIC, Layer } from "../blocks/textures";
 import { mat, pic, type Mat, type Mesher } from "./mesher";
 
 export type SpotKind = "counter" | "till" | "table" | "seat" | "prayer" | "browse" | "desk" | "bed" | "work" | "tap";
-export interface Solid { x: number; z: number; w: number; d: number; y0?: number; h: number }
+/** `high`: a cupboard up on a wall, that the camera mustn't go into */
+export interface Solid { x: number; z: number; w: number; d: number; y0?: number; h: number; high?: boolean }
 export interface Item {
   w: number;
   d: number;
@@ -148,7 +149,7 @@ export function shoeRack(p: Palette, w = 1.2): Item {
 export function kitchen(p: Palette, w: number, r: R): Item {
   const face = one(r, [mat("#f0eee8", Layer.Plain, 0.45), mat("#cfc4ae", Layer.Wood, 0.3), mat("#6d7a78", Layer.Plain, 0.4), p.wood]), hob = w > 2.4 ? w * 0.22 : 9, sink = -w * 0.2;
   return {
-    w, d: 0.62, h: 2.2, clear: 0.7, solid: [{ x: 0, z: 0.31, w, d: 0.62, h: 0.92 }], spots: [{ kind: "work", x: sink, z: 1.0, yaw: Math.PI }],
+    w, d: 0.62, h: 2.2, clear: 0.7, solid: [{ x: 0, z: 0.31, w, d: 0.62, h: 0.92 }, { x: 0, z: 0.17, w, d: 0.34, y0: 1.48, h: 0.72, high: true }], spots: [{ kind: "work", x: sink, z: 1.0, yaw: Math.PI }],
     draw: m => {
       m.box(0, 0, 0.29, w, 0.1, 0.52, BLACK); m.box(0, 0.1, 0.3, w, 0.76, 0.58, face); m.box(0, 0.86, 0.31, w + 0.01, 0.04, 0.63, p.stone);
       const n = Math.max(2, Math.round(w / 0.6));
@@ -316,8 +317,8 @@ export const carLift = (r: R): Item => {
 
 // ---- mosques ---------------------------------------------------------------------------------------------
 
-/** the mihrab: a niche in a tiled, arched surround */
-export const mihrab = (h: number, col: Mat): Item => { const w = 3.0, H = Math.min(3.6, h - 0.5); return { w, d: 0.4, h: H, solid: [{ x: 0, z: 0.1, w, d: 0.2, h: H }], draw: m => { const tile = mat("#e9e2d0", Layer.SmallTile, 0.5), n = 10, R = 0.75, y0 = H - 1.35; m.box(0, 0, 0.09, w, H, 0.18, col); m.box(0, H, 0.12, w + 0.2, 0.16, 0.28, GOLD, { under: true }); for (const s of [-1, 1]) { m.cyl(s * 1.02, 0, 0.27, 0.11, 0.1, y0, 10, mat("#f3efe6", Layer.Marble, 0.7), false); m.box(s * 1.02, y0, 0.27, 0.28, 0.12, 0.28, GOLD, { under: true }); } for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI, a1 = (k + 1) / n * Math.PI, p = (a: number, r: number): number[] => [Math.cos(a) * r, y0 + 0.12 + Math.sin(a) * r * 1.05, 0.2]; m.quad(p(a0, R + 0.35), p(a1, R + 0.35), p(a1, R), p(a0, R), tile); m.quad([0, y0 + 0.12, 0.186], [p(a0, R)[0]!, p(a0, R)[1]!, 0.186], [p(a1, R)[0]!, p(a1, R)[1]!, 0.186], [0, y0 + 0.12, 0.186], mat("#1f5a4a", Layer.SmallTile, 0.5)); } m.quad([-R, 0, 0.186], [R, 0, 0.186], [R, y0 + 0.12, 0.186], [-R, y0 + 0.12, 0.186], mat("#1f5a4a", Layer.SmallTile, 0.5)); m.quad([-0.5, H - 0.42, 0.184], [0.5, H - 0.42, 0.184], [0.5, H - 0.1, 0.184], [-0.5, H - 0.1, 0.184], GOLD); } }; };
+/** the mihrab: a niche in a tiled, arched surround, on the wall or on a pier of its own `pier` deep */
+export const mihrab = (h: number, col: Mat, pier = 0): Item => { const w = 3.0, H = Math.min(3.6, h - 0.5); return { w, d: pier + 0.4, h: H, solid: [{ x: 0, z: pier / 2 + 0.1, w, d: pier + 0.2, h: H }], draw: m0 => { if (pier) m0.box(0, 0, pier / 2, w + 0.12, H + 0.16, pier, col); m0.at(0, 0, pier, 0, () => { const m = m0; const tile = mat("#e9e2d0", Layer.SmallTile, 0.5), n = 10, R = 0.75, y0 = H - 1.35; m.box(0, 0, 0.09, w, H, 0.18, col); m.box(0, H, 0.12, w + 0.2, 0.16, 0.28, GOLD, { under: true }); for (const s of [-1, 1]) { m.cyl(s * 1.02, 0, 0.27, 0.11, 0.1, y0, 10, mat("#f3efe6", Layer.Marble, 0.7), false); m.box(s * 1.02, y0, 0.27, 0.28, 0.12, 0.28, GOLD, { under: true }); } for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI, a1 = (k + 1) / n * Math.PI, p = (a: number, r: number): number[] => [Math.cos(a) * r, y0 + 0.12 + Math.sin(a) * r * 1.05, 0.2]; m.quad(p(a0, R + 0.35), p(a1, R + 0.35), p(a1, R), p(a0, R), tile); m.quad([0, y0 + 0.12, 0.186], [p(a0, R)[0]!, p(a0, R)[1]!, 0.186], [p(a1, R)[0]!, p(a1, R)[1]!, 0.186], [0, y0 + 0.12, 0.186], mat("#1f5a4a", Layer.SmallTile, 0.5)); } m.quad([-R, 0, 0.186], [R, 0, 0.186], [R, y0 + 0.12, 0.186], [-R, y0 + 0.12, 0.186], mat("#1f5a4a", Layer.SmallTile, 0.5)); m.quad([-0.5, H - 0.42, 0.184], [0.5, H - 0.42, 0.184], [0.5, H - 0.1, 0.184], [-0.5, H - 0.1, 0.184], GOLD); }); } }; };
 /** the minbar: steps up to a seat under a small canopy, along the qibla wall */
 export const minbar = (p: Palette): Item => ({ w: 1.0, d: 3.2, h: 3.0, solid: [{ x: 0, z: 0.55, w: 1.0, d: 1.1, h: 1.35 }, { x: 0, z: 2.0, w: 1.0, d: 1.9, h: 0.75 }], draw: m => { m.box(0, 0, 0.5, 0.95, 1.25, 1.0, p.wood); for (let k = 0; k < 5; k++) m.box(0, 0, 1.2 + k * 0.38, 0.86, 1.05 - k * 0.21, 0.38, p.wood, { top: mat("#8e2f2a", Layer.Weave) }); for (const s of [-1, 1]) { m.bar([s * 0.45, 2.1, 1.0], [s * 0.45, 0.95, 3.05], 0.06, p.dark); m.box(s * 0.45, 0, 3.08, 0.08, 1.1, 0.08, p.dark); for (const z of [0.08, 0.95]) m.box(s * 0.43, 1.25, z, 0.07, 1.35, 0.07, p.dark); m.quad(s > 0 ? [0.45, 0.2, 3.0] : [-0.45, 1.25, 1.0], s > 0 ? [0.45, 1.25, 1.0] : [-0.45, 0.2, 3.0], s > 0 ? [0.45, 2.05, 1.0] : [-0.45, 0.92, 3.0], s > 0 ? [0.45, 0.92, 3.0] : [-0.45, 2.05, 1.0], mat("#8a6a45", Layer.Screen)); } m.box(0, 2.6, 0.51, 1.0, 0.1, 1.0, p.dark, { under: true }); m.cyl(0, 2.7, 0.51, 0.42, 0.02, 0.6, 8, p.wood); m.soft(0, 1.25, 0.3, 0.7, 0.12, 0.45, mat("#2f5f4a", Layer.Weave)); } });
 /** ablution: a run of taps over a trough, a stone seat before each */

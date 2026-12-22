@@ -12,8 +12,8 @@
 import * as THREE from "three";
 import type { OpenResult } from "../blocksBuilder";
 import { KINDS, type BuildingKind } from "../blocks/decode";
-import { DOOR, HOME } from "../blocks/draw";
-import { facadeMaterial, setPhone } from "../blocks/material";
+import { DOOR, GATE_PAIR, HOME } from "../blocks/draw";
+import { facadeMaterial } from "../blocks/material";
 import { geometryOf } from "../blocks/mesh";
 import { DOOR_NAMES } from "../blocks/specs";
 import { SHOP_TYPES } from "../blocks/signs";
@@ -43,6 +43,8 @@ export interface InteriorsPhysics extends DoorPhysics {
 
 export interface InteriorsOptions {
   scene: THREE.Scene | THREE.Group;
+  /** the street lamps' real lights: one's borrowed for the room you're in */
+  lamps?: { lend: { x: number; y: number; z: number; i: number } | null };
   world: InteriorsWorld;
   physics: InteriorsPhysics;
   mobile: boolean;
@@ -116,7 +118,8 @@ export class RealInteriors {
   private readonly opens = new Map<string, Open>();
   private readonly slots: number[] = [];
   private readonly todo: { what: string; key: string; run: () => void }[] = [];
-  private readonly light: THREE.PointLight | null;
+  /** the lamp over whoever's inside, and how bright (a light the street lamps lend: env/NightLights.ts) */
+  private readonly light = { x: 0, y: 0, z: 0, i: 0 };
   private wait = 0;
   /** how long it's held you, s */
   private held = 0;
@@ -138,10 +141,7 @@ export class RealInteriors {
     for (let k = this.max - 1; k >= 0; k--) this.slots.push(k);
     this.doors = new Doors(o.physics, !o.bare);
     this.group.name = "interiors";
-    if (!o.bare) { setPhone(o.mobile); this.group.add(this.doors.group); o.scene.add(this.group); }
-    // (one real light by the player indoors, for people's faces: the rooms carry their own)
-    this.light = o.bare ? null : new THREE.PointLight("#ffe2b8", 0, 7, 1.6);
-    if (this.light) this.group.add(this.light);
+    if (!o.bare) { this.group.add(this.doors.group); o.scene.add(this.group); }
   }
 
   // ---- each frame ----------------------------------------------------------------------------------------
@@ -440,7 +440,7 @@ export class RealInteriors {
       const D = t.doors;
       for (let k = 0; k < D.length; k += DOOR.SIZE) {
         if (D[k + DOOR.home] !== p.row || D[k + DOOR.kind]! >= 0) continue;
-        p.gates.push(this.doors.add({ x: D[k + DOOR.x]!, y: D[k + DOOR.y]!, z: D[k + DOOR.z]!, nx: D[k + DOOR.nx]!, nz: D[k + DOOR.nz]!, w: D[k + DOOR.w]!, h: D[k + DOOR.h]!, leaf: "gate", pair: D[k + DOOR.w]! > 2, auto: false, into: "hall", outer: true, shop: null, seed: p.index }));
+        p.gates.push(this.doors.add({ x: D[k + DOOR.x]!, y: D[k + DOOR.y]!, z: D[k + DOOR.z]!, nx: D[k + DOOR.nx]!, nz: D[k + DOOR.nz]!, w: D[k + DOOR.w]!, h: D[k + DOOR.h]!, leaf: "gate", pair: D[k + DOOR.w]! > GATE_PAIR, paint: D[k + DOOR.tint]!, auto: false, into: "hall", outer: true, shop: null, seed: p.index }));
       }
     }
   }
@@ -469,18 +469,19 @@ export class RealInteriors {
   clear(): void { for (const p of [...this.opens.values()]) this.shutDown(p, true); }
   dispose(): void { this.clear(); this.doors.dispose(); this.group.removeFromParent(); }
 
-  /** the one real light indoors, for whoever's in there (the rooms carry their own): under the nearest ceiling lamp; from the street, a shop's you're looking into */
+  /** the one real light indoors, for whoever's in there (the rooms carry their own): under the nearest ceiling lamp; from the street, in a shop you're looking into (not on a phone) */
   private lamp(at: V3, night: number): void {
-    const L = this.light;
-    if (!L) return;
-    let best: V3 | null = null, d = 7;
-    if (!this.inside) d = 12;
-    for (const p of this.opens.values()) if (this.inside ? p.key === this.inside.key : p.shown) for (const e of p.storeys.values()) {
+    const S = this.o.lamps, L = this.light;
+    if (!S) return;
+    let best: V3 | null = null, d = this.inside ? 7 : 12;
+    if (this.inside || !this.o.mobile) for (const p of this.opens.values()) if (this.inside ? p.key === this.inside.key : p.shown) for (const e of p.storeys.values()) {
       if (!this.inside && !e.built.rooms.some(r => r.shop)) continue;
-      { const l = e.built.lamps; for (let k = 0; k < l.length; k += 3) { const q = Math.hypot(l[k]! - at.x, l[k + 2]! - at.z) + Math.abs(l[k + 1]! - at.y - 2.8) * 2; if (q < d) { d = q; best = { x: l[k]!, y: l[k + 1]!, z: l[k + 2]! }; } } } }
-    const want = best ? 5 * (0.5 + 0.5 * night) : 0;
-    if (best) { const k = L.intensity < 0.1 ? 1 : 0.2; L.position.x += (best.x - L.position.x) * k; L.position.y += (best.y - 0.35 - L.position.y) * k; L.position.z += (best.z - L.position.z) * k; }
-    L.intensity += (want - L.intensity) * 0.15;
+      const l = e.built.lamps;
+      for (let k = 0; k < l.length; k += 3) { const q = Math.hypot(l[k]! - at.x, l[k + 2]! - at.z) + Math.abs(l[k + 1]! - at.y - 2.8) * 2; if (q < d) { d = q; best = { x: l[k]!, y: l[k + 1]!, z: l[k + 2]! }; } }
+    }
+    if (best) { const k = L.i < 0.1 ? 1 : 0.2; L.x += (best.x - L.x) * k; L.y += (best.y - 0.35 - L.y) * k; L.z += (best.z - L.z) * k; }
+    L.i += ((best ? 5 * (0.5 + 0.5 * night) : 0) - L.i) * 0.15;
+    S.lend = L.i > 0.02 ? L : null;
   }
 
   // ---- for whoever else wants to go in ---------------------------------------------------------------------

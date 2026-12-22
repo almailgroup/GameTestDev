@@ -43,6 +43,15 @@ export function distToRing(x: number, z: number, r: P2[]): number {
   return best;
 }
 
+/** do two turned rectangles overlap (middles, half sizes along their x and z, three.js turns)? */
+export function rectsMeet(ax: number, az: number, aw: number, ad: number, ay: number, bx: number, bz: number, bw: number, bd: number, by: number): boolean {
+  const dx = bx - ax, dz = bz - az, ca = Math.cos(ay), sa = Math.sin(ay), cb = Math.cos(by), sb = Math.sin(by);
+  for (const [nx, nz] of [[ca, -sa], [sa, ca], [cb, -sb], [sb, cb]] as const) {
+    if (Math.abs(dx * nx + dz * nz) > aw * Math.abs(ca * nx - sa * nz) + ad * Math.abs(sa * nx + ca * nz) + bw * Math.abs(cb * nx - sb * nz) + bd * Math.abs(sb * nx + cb * nz)) return false;
+  }
+  return true;
+}
+
 /** Park a car (local x, z; y absolute), solid. */
 export function park(c: LifeCtx, x: number, y: number, z: number, yaw: number, where: CarPlace["where"]): void {
   c.spots.cars.push({ x: x + c.ox, y, z: z + c.oz, yaw, where });
@@ -99,9 +108,11 @@ interface Local { b: RealBuilding; ring: P2[]; lot: P2[] | null }
 /**
  * The cars along the kerbs: up on the pavement beside the town's streets, one every 6–7 m where
  * there's a house, a block of flats or a shop in front (more by the shops), never within 14 m of a
- * junction, nor where the footprint touches a wall, a building, another road or another car.
+ * junction, nor where the footprint touches a wall, a building, another road or another car; nor
+ * what stands out from the buildings (`keep`: middle x, z, half sizes, turn, local: their steps, their
+ * porches' columns, the way out of their doors).
  */
-export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: number): void {
+export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: number, keep: readonly number[] = []): void {
   const ox = c.ox, oz = c.oz;
   // the buildings and lots by 24 m cell (local)
   const CELL = 24, cells = new Map<number, Local[]>();
@@ -138,6 +149,19 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
       }
     }
   }
+  const things = new Map<number, number[]>();
+  for (let q = 0; q < keep.length; q += 5) {
+    const R = Math.hypot(keep[q + 2]!, keep[q + 3]!);
+    for (let a = Math.floor((keep[q]! - R) / CELL); a <= Math.floor((keep[q]! + R) / CELL); a++) for (let b = Math.floor((keep[q + 1]! - R) / CELL); b <= Math.floor((keep[q + 1]! + R) / CELL); b++) { const k = a * 100003 + b; (things.get(k) ?? things.set(k, []).get(k)!).push(q); }
+  }
+  /** would a car here touch any of those? */
+  const touches = (x: number, z: number, yaw: number): boolean => {
+    const R = CAR_HALF.l + 0.2;
+    for (let a = Math.floor((x - R) / CELL); a <= Math.floor((x + R) / CELL); a++) for (let b = Math.floor((z - R) / CELL); b <= Math.floor((z + R) / CELL); b++) {
+      for (const q of things.get(a * 100003 + b) ?? []) if (rectsMeet(x, z, CAR_HALF.w + 0.1, CAR_HALF.l + 0.1, yaw, keep[q]!, keep[q + 1]!, keep[q + 2]!, keep[q + 3]!, keep[q + 4]!)) return true;
+    }
+    return false;
+  };
   const onRoad = (x: number, z: number) => {
     for (const s of segs.get(key(x, z)) ?? []) {
       if (!s.r.flat) continue;
@@ -193,7 +217,7 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
           }
           if (blocked) break;
         }
-        if (blocked) continue;
+        if (blocked || touches(x, z, yaw)) continue;
         park(c, x, y + 0.05 + 0.13, z, yaw, best.where);
         taken.push([x, z]);
       }

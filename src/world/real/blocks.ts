@@ -36,7 +36,7 @@ import { fetchRetry } from "./fetchRetry";
 
 export type { BlockSpots, BlockArrays, InstKind } from "./blocks/draw";
 export { drawArrays } from "./blocks/draw";
-export { finishBlocks } from "./blocks/finish";
+export { finishBlocks, keepOneCopy } from "./blocks/finish";
 
 const BASE = `${import.meta.env?.BASE_URL ?? "/"}assets/real/`;
 /** where the real world's files are served from */

@@ -89,6 +89,8 @@ class Floor {
   readonly doors: Doorway[] = [];
   /** a point that's kept to when a cut leaves several pieces (before the stairs, inside the door): the piece it's in, else the biggest */
   anchor: P2 | null = null;
+  /** flats that turned out badly: nobody's let in */
+  shut: ReadonlySet<number> = new Set();
   constructor(readonly p: Plan, readonly s: number, readonly ring: P2[], readonly walls: WallBays[], readonly zone: number, readonly focus = -1) {}
 
   room(kind: RoomKind, poly: P2[], unit = 0): Room {
@@ -447,8 +449,52 @@ function flat(f: Floor, col: Room, extra: Room | null, c0: number, c1: number, i
       if (xspan(sleep) > 5.2) { const q = boundsOf(sleep.poly), [lo, hi] = f.cut(sleep, "x", inner < 0 ? q.x0 + 2.1 : q.x1 - 2.1, 0.5), a = inner < 0 ? lo : hi, o = inner < 0 ? hi : lo; if (a) { a.kind = "bath"; a.unit = unit; } if (o) { o.kind = "master"; o.unit = unit; } }
     }
   }
+  complete(f, unit, hall, inner);
   return hall;
 }
+
+/** what every home has, a flat that came out without is given: somewhere to live and to sleep, a kitchen, a bathroom; a room it can spare, or the end of its biggest (nothing big enough: it's shut) */
+function complete(f: Floor, unit: number, hall: Room, inner: -1 | 1): void {
+  const mine = (...k: RoomKind[]): Room[] => f.rooms.filter(q => q.unit === unit && q.kind !== "void" && (!k.length || k.includes(q.kind))).sort((a, b) => areaOf(b.poly) - areaOf(a.poly));
+  const slim = (q: Room): number => Math.min(xspan(q), zspan(q)), apart = (q: Room): void => { for (const k of [...f.opens]) if (k.split("_").includes(String(q.id))) f.opens.delete(k); };
+  const use = (q: Room | undefined, kind: RoomKind): boolean => { if (!q) return false; apart(q); q.kind = kind; return true; };
+  // the end of a room furthest from the hall (what's next to the hall stays the way in), `want` deep
+  const end = (from: RoomKind[], kind: RoomKind, want: number, left: number): boolean => {
+    for (const q of mine(...from)) {
+      const x = xspan(q) > zspan(q), long = Math.max(xspan(q), zspan(q));
+      if (long < want + left || slim(q) < 1.7) continue;
+      const b = boundsOf(q.poly), m = middleOf(hall.poly), high = x ? m[0] < (b.x0 + b.x1) / 2 : m[1] < (b.z0 + b.z1) / 2, was = q.kind;
+      const joined = [...f.opens].filter(k => k.split("_").includes(String(q.id))), [lo, hi] = f.cut(q, x ? "x" : "z", x ? (high ? b.x1 - want : b.x0 + want) : high ? b.z1 - want : b.z0 + want, 0.4);
+      if (!lo || !hi) return false;
+      const far = high ? hi : lo, near = high ? lo : hi;
+      far.kind = kind; near.kind = was; far.unit = near.unit = unit;
+      if (near !== q) for (const k of joined) { f.opens.delete(k); const o = Number(k.split("_").find(e => e !== String(q.id))); f.join(near, f.rooms[o]!); }
+      return true;
+    }
+    return false;
+  };
+  // the hall's far side, where it's as wide as the flat
+  const side = (kind: RoomKind, keep: number, least: number): boolean => {
+    if (xspan(hall) < keep + least || zspan(hall) < 1.8) return false;
+    const b = boundsOf(hall.poly), joined = [...f.opens].filter(k => k.split("_").includes(String(hall.id))).map(k => f.rooms[Number(k.split("_").find(e => e !== String(hall.id)))]!), [lo, hi] = f.cut(hall, "x", inner < 0 ? b.x0 + keep : b.x1 - keep);
+    if (!lo || !hi) return false;
+    const near = inner < 0 ? lo : hi, far = inner < 0 ? hi : lo;
+    if (near !== hall) { const poly = near.poly; near.poly = far.poly; hall.poly = poly; }
+    const o = near === hall ? far : near;
+    hall.kind = "entry"; o.kind = kind; o.unit = unit;
+    void joined;
+    return true;
+  };
+  for (const q of mine("bedroom", "master", "living", "dining", "kitchen")) if (slim(q) < 1.9) { apart(q); q.kind = "store"; }
+  const no = (...k: RoomKind[]): boolean => !mine(...k).length, beds = () => mine("bedroom", "master");
+  if (no("living")) void (use(mine("dining")[0], "living") || (beds().length > 1 && use(mine("bedroom")[0], "living")) || end(["master", "bedroom", "kitchen"], "living", 3.2, 2.7));
+  if (no("bedroom", "master")) void (use(mine("dining")[0], "bedroom") || end(["living", "kitchen"], "bedroom", 3, 3));
+  if (no("kitchen")) void (use(mine("dining")[0], "kitchen") || side("kitchen", 1.7, 2) || end(["living"], "kitchen", 2.3, 3) || (beds().length > 1 && use(beds().pop(), "kitchen")) || end(["master", "bedroom", "entry"], "kitchen", 2.1, 2.8));
+  if (no("bath")) void (side("bath", 1.6, 1.45) || use(mine("store").find(q => slim(q) > 1.45), "bath") || end(["master", "bedroom"], "bath", 1.9, 2.8) || end(["kitchen", "living", "entry"], "bath", 1.9, 3));
+  if (f.shut.has(unit) || lacking(f.rooms, unit)) for (const q of mine()) q.kind = "void";
+}
+/** is a flat without somewhere to live, to sleep, to cook or to wash? */
+const lacking = (R: readonly Room[], unit: number): boolean => { const has = (...k: RoomKind[]): boolean => R.some(q => q.unit === unit && k.includes(q.kind)); return !has("living") || !has("bedroom", "master") || !has("kitchen") || !has("bath"); };
 
 /** a block of flats, an office, a shop building with storeys over it */
 function block(f: Floor, all: Room, r: () => number, sh: () => Shared[]): Room {
@@ -473,7 +519,8 @@ function block(f: Floor, all: Room, r: () => number, sh: () => Shared[]): Room {
   if (!p.core) return hallOnly(f, all, doorX, r);
   const m = middle(f, all), c = p.core;
   // the corridor across, in front of the stairs and the lift
-  const [cross, fr] = f.cut(m.hall, "z", c.stair.z1 + c.cross);
+  // (in a shallow building that's all there is before them)
+  const [cross, fr] = c.stair.z1 + c.cross > boundsOf(m.hall!.poly).z1 - 0.9 ? [m.hall, null] : f.cut(m.hall, "z", c.stair.z1 + c.cross);
   if (cross) cross.kind = "corridor";
   f.join(cross, m.stair);
   const c0 = c.stair.z1, c1 = c0 + c.cross;
@@ -644,7 +691,9 @@ function shed(f: Floor, all: Room): Room {
 }
 
 /** the rooms, doors and windows of a storey (s = levels: the stairs' head on the roof); `focus`: which bay of its front somebody's come up to (−1: all of it) */
-export function layoutStorey(p: Plan, s: number, focus = -1): Storey | null {
+export function layoutStorey(p: Plan, s: number, focus = -1): Storey | null { return laidOut(p, s, focus, new Set()); }
+
+function laidOut(p: Plan, s: number, focus: number, shut: Set<number>): Storey | null {
   const full = fullLevels(p), y = floorY(p, s) - p.f0;
   if (s === p.levels) return head(p, s, y);
   // (upstairs, only where there are stairs)
@@ -652,6 +701,7 @@ export function layoutStorey(p: Plan, s: number, focus = -1): Storey | null {
   const set = s >= full && !!p.ann;
   const ring = set ? p.ann!.ring.map(([x, z]) => toFrame(p.frame, x, z)) : p.ringF, walls = set ? p.ann!.walls : s === 0 ? p.low : p.high;
   const f = new Floor(p, s, ring, walls, s === 0 ? 0 : set ? full : 1, focus), r = rng(p.b.seed * 69069 + s * 40961 + 3);
+  f.shut = shut;
   const all = f.room("hall", ring);
   let start: Room;
   if (p.core) f.anchor = [(p.core.stair.x0 + p.core.stair.x1) / 2, p.core.stair.z1 + 0.6]; else if (s === 0) f.anchor = [doorAt(p), -0.6];
@@ -714,6 +764,17 @@ export function layoutStorey(p: Plan, s: number, focus = -1): Storey | null {
   const units = new Map<number, Room>();
   for (const e of [...starts, start, ...homes]) if (!units.has(e.unit)) units.set(e.unit, e);
   reachUnits(f, sh, units);
+  // (a room that couldn't be got to was a flat's kitchen or its bathroom: another does for it; or that flat's shut, if there's a better one on the floor)
+  if (p.kind === "apartment") {
+    const bad: number[] = [], flats = new Set(homes.map(e => e.unit));
+    for (const u of flats) {
+      const had = (...k: RoomKind[]): Room | undefined => R.find(q => q.unit === u && k.includes(q.kind));
+      if (!had("kitchen")) { const q = had("dining"); if (q) q.kind = "kitchen"; }
+      if (!had("bath")) { const q = had("dressing", "laundry", "store"); if (q && Math.min(xspan(q), zspan(q)) > 1.35) q.kind = "bath"; }
+      if (lacking(R, u)) bad.push(u);
+    }
+    if (bad.length && bad.length < flats.size) return laidOut(p, s, focus, new Set([...shut, ...bad]));
+  }
   // (a dressing room is off a bedroom: off a kitchen it's where the washing's done)
   for (const q of R) if (q.kind === "dressing" && !f.doors.some(d => (d.a === q.id || d.b === q.id) && ["master", "bedroom", "bath"].includes(R[d.a === q.id ? Math.max(0, d.b) : d.a]!.kind))) q.kind = "laundry";
   // (a window whose room was walled up after all is only drawn)

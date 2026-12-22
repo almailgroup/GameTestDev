@@ -134,7 +134,8 @@ const FACADE = /* glsl */ `
       vec2 q = clamp(vec2(vWall.x / vWall.y, P.y / (vWin.z - vWin.y)), 0.004, 0.996);
       diffuseColor.rgb = texture2D(uSigns, vec2((mod(cell, ${f(SIGN_COLS)}) + q.x) / ${f(SIGN_COLS)}, 1.0 - (floor(cell / ${f(SIGN_COLS)}) + 1.0 - q.y) / ${f(SIGN_ROWS)})).rgb;
     } else {
-      vec2 sp = side > 0.5 ? P : vEnvWP.xz;
+      // (a gate's leaf: its picture once over it)
+      vec2 sp = st < 0.5 && vMat.z > 0.5 ? vWall.xz / SURF[int(vMat.x)] : side > 0.5 ? P : vEnvWP.xz;
       vec3 wall = diffuseColor.rgb * bSurf(sp, vMat.x);
       // (dust and damp at the foot of the walls)
       if (st > 0.5) wall *= mix(0.86, 1.0, smoothstep(0.0, 1.1, P.y + 0.25 * sin(P.x * 1.7) * sin(P.x * 0.61)));
@@ -268,7 +269,7 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, bGlass);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;");
   };
-  m.customProgramCacheKey = () => "realBlocks3";
+  m.customProgramCacheKey = () => "realBlocks4";
   facade = lit(m, { kit: true });
   return facade;
 }

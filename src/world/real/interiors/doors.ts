@@ -47,7 +47,7 @@ function leafShape(kind: LeafKind): THREE.BufferGeometry {
     face(white, 0, 1, 0, 1, t, whole); edges(mat("#dcdcdc", Layer.Wood, 0.2));
     for (const s of [-1, 1]) { m.box(0.9, 0.4, s * 0.05, 0.03, 0.12, 0.02, kind === "steel" ? chrome : brass, { under: true }); m.box(0.85, 0.445, s * 0.065, 0.14, 0.012, 0.02, kind === "steel" ? chrome : brass, { under: true }); }
   } else if (kind === "gate") {
-    face(mat("#dcdcdc", Layer.Gate, 0.35), 0, 1, 0, 1, t, whole); edges(mat("#dcdcdc", Layer.Plain, 0.3));
+    face(mat("#ffffff", Layer.Gate, 0.35), 0, 1, 0, 1, t, whole); edges(mat("#dcdcdc", Layer.Plain, 0.3));
   } else if (kind === "shutter") {
     for (let k = 0; k < 24; k++) { const y0 = k / 24, y1 = (k + 1) / 24; m.quad([0, y0, 0.012], [1, y0, 0.012], [1, y0 + 0.028, 0.03], [0, y0 + 0.028, 0.03], mat("#c9ccce", Layer.Plain, 0.3)); m.quad([0, y0 + 0.028, 0.03], [1, y0 + 0.028, 0.03], [1, y1, 0.012], [0, y1, 0.012], mat("#aeb2b5", Layer.Plain, 0.3)); }
     m.quad([1, 0, -0.012], [0, 0, -0.012], [0, 1, -0.012], [1, 1, -0.012], mat("#9ea2a5", Layer.Plain, 0.2));
@@ -98,7 +98,7 @@ export class Doors {
     if (this.draw) {
       const k = this.of(b.leaf);
       d.slot = k.free.pop() ?? -1;
-      const c = new THREE.Color(b.leaf === "timber" ? doorTint(b.seed) : b.leaf === "steel" ? "#8f979c" : b.leaf === "gate" ? ["#3a3a3e", "#6d4c33", "#d8d0bf", "#33503f", "#55585c"][b.seed % 5]! : "#ffffff");
+      const c = new THREE.Color(b.leaf === "timber" ? doorTint(b.seed) : b.leaf === "steel" ? "#8f979c" : b.leaf === "gate" ? b.paint ?? 0x55585c : "#ffffff");
       d.tint.set(c.r, c.g, c.b, b.outer ? 0 : 1);
       this.write(d);
     }

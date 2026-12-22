@@ -20,7 +20,7 @@ import type { PackedRoad } from "../blocksBuilder";
 import { KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
 import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
-import { balconies, edgeLength, edgeNormal, floorY, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
+import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
 import { type Finish, MOSQUES } from "./look";
 import { bayAt, DOOR_NAMES, NO_DOOR, openingsOf, SPEC, SPECS, type WallBays } from "./specs";
 import { NAME_CELL, NAMES, SHOP_TYPES, TRADE_CELL, TRADES } from "./signs";
@@ -116,8 +116,11 @@ export interface BlockArrays {
  * the opened building stands there instead.
  */
 export const HOME = { index: 0, kind: 1, x: 2, z: 3, r: 4, y: 5, levels: 6, first: 7, count: 8, gateFirst: 9, gateCount: 10, SIZE: 11 } as const;
-/** a door in `BlockArrays.doors`: whose (its row in `homes`), what it opens on (DOOR_NAMES; −1 a lot's gate for people, −2 for vehicles), its middle at the sill (world), which way is out, its width and height, its shop's kind (SHOP_TYPES; −1 none), its bay of the front */
-export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h: 8, shop: 9, bay: 10, SIZE: 11 } as const;
+/** a door in `BlockArrays.doors`: whose (its row in `homes`), what it opens on (DOOR_NAMES; −1 a lot's gate for people, −2 for vehicles), its middle at the sill (world), which way is out, its width and height, its shop's kind (SHOP_TYPES; −1 none), its bay of the front, a gate's colour (0xrrggbb; −1 a door) */
+export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h: 8, shop: 9, bay: 10, tint: 11, SIZE: 12 } as const;
+
+/** a gate wider than this has two leaves, m */
+export const GATE_PAIR = 2;
 
 // ---- the tile ---------------------------------------------------------------------------------------------
 
@@ -171,7 +174,7 @@ class Ctx {
     let r = 0;
     for (const [x, z] of p.ring) r = Math.max(r, hyp(x - cx, z - cz));
     this.homes.push(this.at, KINDS.indexOf(p.kind), cx + this.ox, cz + this.oz, r, p.f0, p.levels, first, count, 0, 0);
-    for (const d of outerDoors(p)) this.doors.push(row, DOOR_NAMES.indexOf(d.kind), d.x + this.ox, d.y, d.z + this.oz, d.nx, d.nz, d.w, d.h, d.shop >= 0 ? SHOP_TYPES.indexOf(p.shops[d.shop]!.type) : -1, d.bay);
+    for (const d of outerDoors(p)) this.doors.push(row, DOOR_NAMES.indexOf(d.kind), d.x + this.ox, d.y, d.z + this.oz, d.nx, d.nz, d.w, d.h, d.shop >= 0 ? SHOP_TYPES.indexOf(p.shops[d.shop]!.type) : -1, d.bay, -1);
   }
 
   private roadSegs: Map<number, number[]> | null = null;
@@ -401,7 +404,7 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
           leaves.push({ a: [p0[0] + inx, p0[1], p0[2] + inz], b: [p1[0] + inx, p1[1], p1[2] + inz], hh });
           if (c.lod === 0 && plan?.enter) {
             const mx = (p0[0] + p1[0]) / 2 + inx, mz = (p0[2] + p1[2]) / 2 + inz;
-            c.doors.push(c.homes.length / HOME.SIZE - 1, kind === 2 ? -1 : -2, mx + ox, Math.min(p0[1], p1[1]) + 0.04, mz + oz, nx, nz, hyp(p1[0] - p0[0], p1[2] - p0[2]), hh, -1, -1);
+            c.doors.push(c.homes.length / HOME.SIZE - 1, kind === 2 ? -1 : -2, mx + ox, Math.min(p0[1], p1[1]) + 0.04, mz + oz, nx, nz, hyp(p1[0] - p0[0], p1[2] - p0[2]), hh, -1, -1, parseInt((look.gate || look.col).slice(1), 16));
           }
         }
         if (look.pillars && c.lod === 0) {
@@ -417,7 +420,7 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
   }
   // the gates' leaves, all together (they're hidden when the building's opened: real ones stand there then)
   const first = g.ni, gp = look.gate ? paint(look.gate, { layer: Layer.Gate, gloss: 0.25 }) : wp;
-  for (const l of leaves) g.wall(l.a[0], l.a[2], l.b[0], l.b[2], l.a[1] + 0.03, l.b[1] + 0.03, l.a[1] + l.hh, l.b[1] + l.hh, gp);
+  for (const l of leaves) g.gate(l.a[0], l.a[2], l.b[0], l.b[2], l.a[1] + 0.03, l.b[1] + 0.03, l.a[1] + l.hh, l.b[1] + l.hh, hyp(l.b[0] - l.a[0], l.b[2] - l.a[2]) > GATE_PAIR, gp);
   if (c.lod === 0 && plan?.enter && leaves.length) { const at = c.homes.length - HOME.SIZE; c.homes[at + HOME.gateFirst] = first; c.homes[at + HOME.gateCount] = g.ni - first; }
 }
 
@@ -559,12 +562,20 @@ function footing(c: Ctx, x: number, z: number, r: number): number {
 function steps(c: Ctx, p: Plan, d: OuterDoor, width: number): void {
   const gy = c.env.ground(d.x + d.nx * 0.7 + c.ox, d.z + d.nz * 0.7 + c.oz), rise = p.f0 - gy;
   if (rise < 0.05) return;
-  const n = Math.max(1, Math.ceil(rise / 0.19)), first = d.kind === "villa" || d.kind === "mosque" ? 1.1 : 0.45, pale = p.look.portal || p.kind === "villa" ? p.look.trim : "#d8d0c1";
+  let n = Math.max(1, Math.ceil(rise / 0.19)), first = d.kind === "villa" || d.kind === "mosque" ? 1.1 : 0.45, tread = 0.3;
+  // (in a shallow yard they stop short of its gate: a smaller landing, fewer and steeper steps)
+  const yard = p.lot ? yardAt(p, d) : 20, room = yard < 0.6 ? 20 : yard - 0.18;
+  if (first + (n - 1) * tread > room) {
+    if (0.5 + (n - 1) * 0.26 > room) n = Math.max(1, Math.ceil(rise / 0.33));
+    first = Math.min(first, Math.max(0.4, room - (n - 1) * tread));
+    if (n > 1) tread = Math.max(0.2, Math.min(tread, (room - first) / (n - 1)));
+  }
+  const pale = p.look.portal || p.kind === "villa" ? p.look.trim : "#d8d0c1";
   const pn = paint(pale, { layer: Layer.Marble });
   const Y = Math.atan2(d.nx, d.nz);
   for (let k = 0; k < n; k++) {
     // (the top one a landing before the door; each lower one a tread further out)
-    const top = p.f0 - 0.02 - k * (rise / n), out = first + k * 0.3;
+    const top = p.f0 - 0.02 - k * (rise / n), out = first + k * tread;
     const x = d.x + d.nx * out / 2, z = d.z + d.nz * out / 2, w = width + k * 0.3;
     const foot = footing(c, x, z, Math.max(w, out) / 2);
     c.g.box(x, foot, z, w, top - foot, out, Y, pn);
@@ -579,6 +590,12 @@ function overhead(c: Ctx, w: ReturnType<typeof onWall>, u0: number, u1: number, 
   for (const t of [[A, B, C], [A, C, D]]) { for (const [x, z] of t as P2[]) c.tris.push(x + c.ox, y, z + c.oz); c.triOf.push(0); }
 }
 
+/** the porch over a house's door: how wide, how far out (0: none, there's no yard for one: a balcony hangs on its own) */
+export function porchOf(p: Plan, d: OuterDoor): { wide: number; deep: number } {
+  const wb = p.low[d.edge]!, yard = yardAt(p, d), bal = balconies(p).length > 0, deep = Math.min(1.7, yard - 1.2);
+  return { wide: Math.min(4.2, bayAt(wb.L, wb.n, wb.spec, d.bay).w + 0.6), deep: bal ? (yard < 1.6 ? 0 : Math.max(1.45, deep)) : deep };
+}
+
 /** a house's front: its cornice and plinth, its way in, a frame round the middle windows upstairs */
 function houseFront(c: Ctx, p: Plan, r: () => number): void {
   const g = c.g, P = p.look, trim = paint(P.trim, { layer: Layer.Render });
@@ -587,8 +604,7 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
   const d = outerDoors(p)[0];
   if (!d) return;
   const w = onWall(p.ring, d.edge), wb = p.low[d.edge]!, u = bayAt(wb.L, wb.n, wb.spec, d.bay).c, yard = yardAt(p, d), bal = balconies(p).length > 0, floor = p.f0;
-  let deep = Math.min(1.7, yard - 1.2), wide = Math.min(4.2, bayAt(wb.L, wb.n, wb.spec, d.bay).w + 0.6);
-  if (bal) { deep = Math.max(1.45, deep); }
+  const { wide, deep } = porchOf(p, d);
   if (P.portal === 1 && deep > 0.9) {
     // columns carrying an entablature
     const hw = wide / 2 - 0.25, top = floor + (bal ? p.gh - 0.24 : 3.0), stone = paint(P.trim, { layer: Layer.Stucco });
@@ -603,7 +619,7 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
     if (!bal) { wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top - 0.2, top + 0.28, stone); wallBox(g, w, u - wide / 2 - 0.1, u + wide / 2 + 0.1, 0, deep + 0.1, top + 0.28, top + 0.4, stone); overhead(c, w, u - wide / 2, u + wide / 2, deep, top - 0.2); }
   } else if (P.portal === 2 && deep > 0.5) {
     // a tall frame standing out round the door and what's over it
-    const o = Math.min(deep, 0.9), hw = wide / 2, top = bal || p.levels < 2 ? floor + Math.min(p.gh - 0.24, 3.1) : p.top - 0.3, m = paint(P.accent, { layer: r() < 0.5 ? Layer.Planks : Layer.Panels });
+    const o = Math.min(deep, 0.9), hw = wide / 2, top = bal ? floor + Math.min(p.gh - 0.54, 3.1) : p.levels < 2 ? floor + Math.min(p.gh - 0.24, 3.1) : p.top - 0.3, m = paint(P.accent, { layer: r() < 0.5 ? Layer.Planks : Layer.Panels });
     for (const s of [-1, 1]) { const q = w.at(u + s * hw, o / 2), foot = footing(c, q[0], q[1], 0.5); wallBox(g, w, u + s * hw - 0.14, u + s * hw + 0.14, 0, o, foot, top, m); c.box(q[0], foot, q[1], 0.14, o / 2, Math.min(top, floor + 3), w.yaw); }
     wallBox(g, w, u - hw - 0.14, u + hw + 0.14, 0, o, top, top + 0.28, m);
     overhead(c, w, u - hw - 0.14, u + hw + 0.14, o, top);
@@ -759,9 +775,13 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
     const a = W(0.15, 0.15), bb = W(f.len - 0.15, 0.15), cc = W(f.len - 0.15, set), d = W(0.15, set), y = (q: P2) => c.env.ground(q[0] + c.ox, q[1] + c.oz) + 0.05;
     if ([a, bb, cc, d].every(q => inside(q[0], q[1], lot) || distToRing(q[0], q[1], lot) < 0.3)) c.g.quad([d[0], y(d), d[1]], [cc[0], y(cc), cc[1]], [bb[0], y(bb), bb[1]], [a[0], y(a), a[1]], [0, 1, 0], paint("#c9bfae", { layer: Layer.Paving }));
   }
-  if ((b.flags & 8) && set > 4.2 && G?.car) {
+  // (a shade over the cars stops short of the porch, if that's beside it)
+  const cw = 5.2, d0 = outerDoors(p)[0], porch = d0 ? porchOf(p, d0) : null;
+  let v1 = Math.min(set - 0.4, 7);
+  if (d0 && porch && porch.deep > 0) { const du = (d0.x - f.o[0]) * f.u[0] + (d0.z - f.o[1]) * f.u[1], dv = (d0.x - f.o[0]) * f.v[0] + (d0.z - f.o[1]) * f.v[1]; if (Math.abs(du - cu) < (cw + porch.wide) / 2 + 0.4) v1 = Math.min(v1, dv - porch.deep - 0.25); }
+  if ((b.flags & 8) && set > 4.2 && G?.car && v1 > 3.2) {
     // the mazalla: a shade on white posts over the car gate's side of the yard
-    const v0 = 0.6, v1 = Math.min(set - 0.4, 7), cw = 5.2, y = base + 2.7;
+    const v0 = 0.6, y = base + 2.7;
     const cloth = paint(pick(r, SHADES), { layer: Layer.Weave }), post = paint("#e9e9e4");
     for (const du of [-cw / 2, cw / 2]) {
       const q = W(cu + du, v0 + 0.2);
@@ -848,6 +868,22 @@ function entrances(c: Ctx, p: Plan, canopy = true): void {
   }
 }
 
+/** the room on a block's roof over its stairs and its lift, inside its walls (null: there's no space for one) */
+export function liftRoom(p: Plan): { x: number; z: number; w: number; d: number; yaw: number } | null {
+  const s = p.core?.stair, l = p.core?.lift, m = minRect(p.ring), put = (X: number, Z: number): P2 => fromFrame(p.frame, X, Z);
+  let q: { at: (a: number, b: number) => P2; w: number; d: number; yaw: number };
+  if (s) { const x0 = s.x0, x1 = l ? l.x1 : s.x1, X = (x0 + x1) / 2, Z = (s.z0 + s.z1) / 2; q = { at: (a, b) => put(X + a, Z + b), w: x1 - x0, d: s.z1 - s.z0, yaw: frameYaw(p.frame) }; }
+  else { const c = rectAt(m, 0.2, 0); q = { at: (a, b) => [c[0] + m.ux * a - m.uz * b, c[1] + m.uz * a + m.ux * b], w: Math.min(5, m.a), d: Math.min(4, m.b), yaw: rectYaw(m) }; }
+  // (drawn in till it's clear of the parapet all round)
+  for (let k = 0; k < 14; k++, q.w -= 0.2, q.d -= 0.2) {
+    if (q.w < 1.8 || q.d < 1.8) return null;
+    let ok = true;
+    for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0, 0.5]) { const [x, z] = q.at(a * q.w, b * q.d); ok &&= inside(x, z, p.ring) && distToRing(x, z, p.ring) > 0.06; }
+    if (ok) { const [x, z] = q.at(0, 0); return { x, z, w: q.w, d: q.d, yaw: q.yaw }; }
+  }
+  return null;
+}
+
 function flats(c: Ctx, p: Plan): void {
   const r = rng(p.b.seed * 2246822519 + 3), g = c.g, lod = c.lod, h = p.top - p.f0;
   if (lod === 2 && h < 15) return;
@@ -861,8 +897,8 @@ function flats(c: Ctx, p: Plan): void {
   entrances(c, p);
   const rect = minRect(p.ring), yaw = rectYaw(rect), hi = finish(p.look.high, p.seed);
   // the lift and stair room, the tanks in a row, the dishes
-  const cs = p.core?.stair, sp = cs ? [p.frame.ox + (cs.x0 + cs.x1) / 2 * p.frame.ux - (cs.z0 + cs.z1) / 2 * p.frame.uz, p.frame.oz + (cs.x0 + cs.x1) / 2 * p.frame.uz + (cs.z0 + cs.z1) / 2 * p.frame.ux] as P2 : rectAt(rect, 0.2, 0);
-  if (rect.a > 4 && rect.b > 3) g.box(sp[0], p.top, sp[1], Math.min(5, rect.a), 3, Math.min(4, rect.b), yaw, hi);
+  const sp = liftRoom(p);
+  if (sp) g.box(sp.x, p.top, sp.z, sp.w, 3, sp.d, sp.yaw, hi);
   const nt = Math.min(8, Math.max(2, Math.floor(rect.a / 2.2)));
   for (let k = 0; k < nt; k++) {
     const q = rectAt(rect, -0.85 + (k / Math.max(1, nt - 1)) * 1.7, -0.72);
@@ -1131,7 +1167,16 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
     }
   }
   // (and the cars along the kerbs, last: clear of everything else)
-  if (lod === 0 && roads) kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729);
+  if (lod === 0 && roads) {
+    const out: number[] = [];
+    // (what's solid and isn't a building's own walls, and the way out of every door and gate)
+    for (let k = 0; k < c.boxOf.length; k++) if (!c.boxOf[k]) { const q = k * 7, B = c.boxes; out.push(B[q]! - ox, B[q + 2]! - oz, B[q + 3]!, B[q + 5]!, B[q + 6]!); }
+    for (let q = 0; q < c.doors.length; q += DOOR.SIZE) {
+      const D = c.doors, kind = D[q + DOOR.kind]!, deep = kind >= 0 ? 0.75 : 0.45, nx = D[q + DOOR.nx]!, nz = D[q + DOOR.nz]!;
+      if (kind > -2) out.push(D[q + DOOR.x]! + nx * deep - ox, D[q + DOOR.z]! + nz * deep - oz, D[q + DOOR.w]! / 2 + 0.2, deep, Math.atan2(nx, nz));
+    }
+    kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729, out);
+  }
   if (lod === 0) prunePeople(c, local);
   return {
     i: tile.i, j: tile.j, lod, mesh: c.g.arrays(), triangles: c.g.triangles,

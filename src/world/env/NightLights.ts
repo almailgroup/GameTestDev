@@ -139,6 +139,8 @@ export class NightLights {
   private readonly uniforms = { uColor: { value: WARM.clone() }, uNight: { value: 0 }, uScale: { value: 500 }, uSize: { value: 1 }, uPool: { value: 1 } };
   /** 1: you're in a building (0: you're not) */
   indoors = 0;
+  /** the last of the real lights, borrowed for a lamp in a room by day or by night (null: it's a street's again): one more light would be worked out on everything in the world, wherever it is */
+  lend: { x: number; y: number; z: number; i: number } | null = null;
   /** how many lamps are drawn lit, and how many there are */
   readonly stats = { drawn: 0, lamps: 0 };
 
@@ -257,7 +259,9 @@ export class NightLights {
     this.uniforms.uNight.value = night;
     const off = night < 0.02;
     this.pools.visible = this.glows.visible = !off && !!camera;
-    if (off) { for (const l of this.lights) l.intensity = 0; return; }
+    const lent = this.lend && this.lend.i > 0.01 ? this.lights[this.lights.length - 1] ?? null : null;
+    this.lendOut(lent);
+    if (off) { for (const l of this.lights) if (l !== lent) l.intensity = 0; return; }
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait = 0.2;
@@ -272,6 +276,7 @@ export class NightLights {
     this.lit.length = 0;
     for (let n = 0; n < this.lights.length; n++) {
       const l = this.lights[n]!, hit = this.near[n];
+      if (l === lent) continue;
       if (!hit) { l.intensity = 0; continue; }
       const p = this.lamps[hit.i]!;
       // (just under the bulb, so the head it hangs from doesn't cut it off)
@@ -286,6 +291,14 @@ export class NightLights {
       this.lit.push({ i: hit.i, t: s });
     }
     if (camera) this.drawAll(dt, camera, viewHeight);
+  }
+
+  private lentOut = false;
+  /** the borrowed light over in its room, or back as the others are */
+  private lendOut(l: THREE.PointLight | null): void {
+    if (l) { const at = this.lend!; l.position.set(at.x, at.y, at.z); l.intensity = at.i; if (!this.lentOut) { l.color.set("#ffe2b8"); l.distance = 7; l.decay = 1.6; } }
+    else if (this.lentOut) { const b = this.lights[this.lights.length - 1]!; b.color.copy(this.uniforms.uColor.value); b.distance = 46; b.decay = 1.7; }
+    this.lentOut = !!l;
   }
 
   /** every lamp in range lit: its pool on the ground, its head's glow */

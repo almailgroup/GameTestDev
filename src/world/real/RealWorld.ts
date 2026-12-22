@@ -32,9 +32,10 @@ import { makeWater } from "../kuwait/water";
 import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } from "./shore";
 import { ShoreAtlas } from "./shoreAtlas";
 import { shoreMaterial, type ShoreMaterial } from "./shoreLook";
-import { finishBlocks, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
+import { finishBlocks, keepOneCopy, loadBuildings, loadBuildingsIndex, REAL_BASE, type BlockBuild, type BlockSpots, type BuildingTile } from "./blocks";
 import { InlineBlocks, packRoads, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult, type OpenResult } from "./blocksBuilder";
 import { HOME } from "./blocks/draw";
+import { setPhone } from "./blocks/material";
 import type { RealIndex, RealTile } from "./types";
 import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
@@ -232,6 +233,9 @@ export class RealWorld {
 
   constructor(private readonly o: RealWorldOptions) {
     const src = o.source;
+    // (before the first building's drawn: a phone's textures are a quarter of the size)
+    setPhone(o.mobile);
+    if (o.mobile) o.renderer?.domElement?.addEventListener?.("webglcontextrestored", () => location.reload());
     this.index = src.index;
     this.overview = src.overview;
     for (const [i, j] of src.index.tiles) this.listed.add(tileKey(i, j));
@@ -951,12 +955,13 @@ export class RealWorld {
     if (old && Math.abs(lod - want) >= Math.abs(old.lod - want)) return;
     const t0 = performance.now();
     const build = finishBlocks(r.arrays);
+    if (this.o.mobile && this.o.renderer) keepOneCopy(build);
     build.group.visible = false;
     build.group.matrixAutoUpdate = false;
     this.group.add(build.group);
     let bytes = 0;
     const m = r.arrays.mesh;
-    if (m) bytes += m.pos.byteLength + m.nor.byteLength + m.col.byteLength + m.fx.byteLength + m.win.byteLength + m.idx.byteLength;
+    if (m) bytes += m.pos.byteLength + m.nor.byteLength + m.col.byteLength + m.fx.byteLength + m.win.byteLength + m.wal.byteLength + m.mat.byteLength + m.idx.byteLength;
     for (const v of Object.values(r.arrays.inst)) if (v) bytes += v.byteLength * (64 / 24);
     if (old) old.build.dispose();
     s.homes = lod === 0 && r.arrays.homes.length ? { homes: r.arrays.homes, doors: r.arrays.doors } : null;

@@ -49,6 +49,12 @@ function instGeometries(): Record<InstKind, THREE.BufferGeometry> {
 
 const _o = new THREE.Object3D();
 
+/** once a tile's buildings are on the graphics card, let go of this side's copy of them (all but the index, that opening a building changes: RealWorld.setOpen): on a phone the two together are most of what a town takes. (They can't be sent again: if the card loses everything the page has to be loaded again, see RealWorld.) */
+export function keepOneCopy(b: BlockBuild): void {
+  const m = b.group.getObjectByName("buildings") as THREE.Mesh | undefined;
+  if (m) for (const a of Object.values(m.geometry.attributes)) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { (this as { array: unknown }).array = null; });
+}
+
 /** a tile's meshes (placed at its corner) from its drawn arrays; they're taken as they are, not copied */
 export function finishBlocks(a: BlockArrays): BlockBuild {
   const group = new THREE.Group();

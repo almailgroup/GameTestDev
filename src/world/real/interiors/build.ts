@@ -16,7 +16,7 @@ import { Layer } from "../blocks/textures";
 import { SHOP_TYPES } from "../blocks/signs";
 import { MOSQUES } from "../blocks/look";
 import { boundsOf, drawIn, splitPoly } from "./poly";
-import { flightOf, layoutStorey, qiblaIn, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
+import { flightOf, layoutStorey, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
 import { furnish, homeOf, type Face, type Furnished, type Home, type Shape } from "./furnish";
 import { mat, Mesher, RoomLight, type InteriorArrays, type Mat, type Pane } from "./mesher";
 
@@ -39,6 +39,8 @@ export interface BuiltDoor {
   shop: string | null;
   /** its timber */
   seed: number;
+  /** a gate's colour (0xrrggbb) */
+  paint?: number;
 }
 export interface BuiltSpot { kind: string; x: number; y: number; z: number; yaw: number; room: RoomKind; shop: string | null }
 /** a room you can be in (world): its outline, its floor and ceiling */
@@ -419,9 +421,9 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     const solidF = sh.faces.filter(f => f.kind !== "open");
     const dark = (x: number, z: number): number => { let d = 9; for (const f of solidF) { const t = Math.max(0, Math.min(f.len, (x - f.a[0]) * f.ux + (z - f.a[1]) * f.uz)); d = Math.min(d, hyp(f.a[0] + f.ux * t - x, f.a[1] + f.uz * t - z)); } return 1 - 0.34 * Math.exp(-d / 0.3); };
     const isStair = room.kind === "stairs", floorPieces: P2[][] = isStair && st.down ? splitPoly(sh.pts, "z", zA).hi : [sh.pts];
-    let q = null as P2 | null;
-    if (room.kind === "prayer") { const e = rowsAlong(sh, p); q = e; }
-    for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, q ? (x, z) => [x * q![0] + z * q![1], -x * q![1] + z * q![0]] : undefined);
+    // (a mosque's carpet runs as it's prayed on: its niches point to Mecca, its rows' lines just behind the feet)
+    const R = F.rows, back = R ? 1.82 - R.at[0] * R.to[0] - R.at[1] * R.to[1] : 0;
+    for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, R ? (x, z) => [x * R.to[1] - z * R.to[0], x * R.to[0] + z * R.to[1] + back] : undefined);
     const ceilings: P2[][] = isStair && st.up ? splitPoly(sh.pts, "z", zA).hi : tall && room.kind === "prayer" ? roundOpen(sh.pts, tall) : [sh.pts];
     for (const piece of ceilings) tiles(piece, st.ceil, false, F.ceil, dark);
     // the walls
@@ -434,7 +436,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     for (const it of F.placed) {
       const c = Math.cos(it.yaw), sn = Math.sin(it.yaw), so = it.item.solid === undefined ? [{ x: 0, z: it.item.d / 2, w: it.item.w, d: it.item.d, h: it.item.h, y0: 0 }] : it.item.solid ?? [];
       // (never so low that you'd step up onto it: a sofa's not a stair; the tall things are as walls to the camera, the low ones it looks over)
-      for (const b of so) if (b.w > 0.01) { const y0 = b.y0 ?? 0, y1 = y0 + (y0 > 0.4 ? b.h : Math.max(b.h, 0.62)); box(y1 > 1.5 && y0 < 0.4 ? boxes : things, it.x + b.x * c + b.z * sn, it.z - b.x * sn + b.z * c, b.w / 2, b.d / 2, y0, y1, it.yaw); }
+      for (const b of so) if (b.w > 0.01) { const y0 = b.y0 ?? 0, y1 = y0 + (y0 > 0.4 ? b.h : Math.max(b.h, 0.62)); box(y1 > 1.5 && (y0 < 0.4 || b.high) ? boxes : things, it.x + b.x * c + b.z * sn, it.z - b.x * sn + b.z * c, b.w / 2, b.d / 2, y0, y1, it.yaw); }
       for (const e of it.item.spots ?? []) { const [x, z] = W(it.x + e.x * c + e.z * sn, it.z - e.x * sn + e.z * c); spots.push({ kind: e.kind, x, y: Y, z, yaw: yaw + it.yaw + e.yaw, room: room.kind, shop: room.shop?.type ?? null }); }
     }
     for (const l of F.lamps) if (lampXYZ.length < 72) { const [x, z] = W(l.x, l.z); lampXYZ.push(x, Y + l.y - st.y, z); }
@@ -654,12 +656,5 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
 const COVE = mat("#ffd79a", Layer.Plain, 0, 0.8), BRASS = mat("#c9a24a", Layer.Plain, 0.85);
 const DOORS_GLASS = new Set<DoorName>(["lobby", "office", "shop", "balcony"]);
 
-/** which way a prayer hall's carpet runs: the rows along the wall you face */
-function rowsAlong(sh: Shape, p: Plan): P2 {
-  const q = qiblaIn(p);
-  let best: Face | null = null, b = -Infinity;
-  for (const f of sh.faces) if (f.kind !== "open" && f.kind !== "end") { const v = -(f.nx * q[0] + f.nz * q[1]) * 20 + Math.min(f.len, 12) * 0.5 - f.doors.length * 6; if (v > b) { b = v; best = f; } }
-  return best ? [-best.ux, -best.uz] : [1, 0];
-}
 export { SHOP_TYPES };
 export type { Pane };

@@ -43,6 +43,8 @@ export interface Furnished {
   extras: ((m: Mesher) => void)[];
   /** a lit cove round the ceiling */
   cove: boolean;
+  /** a prayer hall's rows: which way they pray (a unit vector), and a point of the line the first of them's 1.7 m behind */
+  rows?: { to: P2; at: P2 };
 }
 
 const RAD = 0.37;
@@ -252,6 +254,23 @@ class Furnisher {
   }
   rug(x: number, z: number, w: number, d: number, yaw: number, l: Layer = Layer.Rug): void { this.extras.push(m => I.rugAt(m, x, z, w, d, yaw, l)); }
 
+  /** the best clear stretch of wall `w` wide from y0 to y1 (no doorway in it, no window, nothing standing before it), if there's one: its face, its middle along it */
+  clear(w: number, y0: number, y1: number, like: (f: Face, t: number) => number): { f: Face; t: number } | null {
+    let best: { f: Face; t: number } | null = null, s = -Infinity;
+    for (const f of this.shape.faces) {
+      if (f.kind === "open" || f.kind === "end" || f.len < w + 0.1) continue;
+      const lo = w / 2 + 0.05, n = Math.max(1, Math.ceil((f.len - 2 * lo) / 0.2));
+      for (let k = 0; k <= n; k++) {
+        const t = lo + (f.len - 2 * lo) * k / n, v = like(f, t);
+        if (v <= s || f.doors.some(d => t + w / 2 > d.t0 - 0.12 && t - w / 2 < d.t1 + 0.12) || f.windows.some(q => q.y1 > y0 && q.y0 < y1 && t + w / 2 > q.t0 - 0.08 && t - w / 2 < q.t1 + 0.08)) continue;
+        const x = f.a[0] + f.ux * t + f.nx * 0.1, z = f.a[1] + f.uz * t + f.nz * 0.1;
+        if (this.placed.some(p => { if (p.item.h < y0) return false; const c = Math.cos(p.yaw), q = Math.sin(p.yaw), dx = x - p.x, dz = z - p.z, a = dx * c - dz * q, b = dx * q + dz * c; return Math.hypot(Math.max(0, Math.abs(a) - p.item.w / 2), Math.max(0, -b, b - p.item.d)) < w / 2 + 0.05; })) continue;
+        s = v; best = { f, t };
+      }
+    }
+    return best;
+  }
+
   /** pictures on the bare stretches of wall */
   art(n: number, cells: readonly number[]): void {
     let left = n;
@@ -385,16 +404,25 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
     }
     case "bath": {
       out.floor = mat(pick(r, ["#cfd6d4", "#b9b2a4", "#8f9896"]), Layer.FloorTile, 0.5); out.dado = { m: mat(pick(r, TILE), Layer.WallTile, 0.7), h: 2.1 }; out.wall = WHITE; out.skirting = null;
-      f.wall(I.basin(P, short > 1.7 ? 0.9 : 0.6), (q, t) => -away(q) * 0.2 - Math.abs(t - q.len / 2) * 0.2 + r()); f.wall(I.toilet(), q => away(q) + r());
+      // (no room for a toilet: it's somewhere to keep the mops)
+      if (!f.wall(I.toilet(), q => away(q) + r(), 0.15)) { room.kind = "store"; return furnish(p, st, room, shape, home, lite); }
+      const by = r();
+      for (const w of [short > 1.7 ? 0.9 : 0.6, 0.6, 0.45]) if (f.wall(I.basin(P, w), (q, t) => -away(q) * 0.2 - Math.abs(t - q.len / 2) * 0.2 + by)) break;
       if (A > 5.5) f.wall(I.bath(), q => away(q)) || f.corner(I.shower()); else f.corner(I.shower());
       f.light("disc", 3, 1.1, st.windows.every(q => q.room !== room.id));
       break;
     }
     case "bedroom": case "master": case "maid": {
       out.floor = home.soft;
-      const w = room.kind === "master" ? 1.8 : room.kind === "maid" ? 0.95 : r() < 0.5 ? 1.4 : 1.0, n = room.kind === "bedroom" && w === 1.0 && A > 14 ? 2 : 1;
+      const best = room.kind === "master" ? 1.8 : room.kind === "maid" ? 0.95 : r() < 0.5 ? 1.4 : 1.0, n = room.kind === "bedroom" && best === 1.0 && A > 14 ? 2 : 1;
+      let w = best;
+      // (the widest bed there's room for; none at all: it's no bedroom)
+      const like = (q: Face, t: number): number => away(q) * 0.7 - q.windows.length * 1.5 + (w > 1.2 ? -Math.abs(t - q.len / 2) * 0.6 : Math.abs(t - q.len / 2) * 0.3);
+      let bed = f.wall(I.bed(P, w, r), like);
+      for (const e of [1.4, 1.0, 0.95]) if (!bed && e < best) { w = e; bed = f.wall(I.bed(P, w, r), like, 0.12); }
+      if (!bed) { room.kind = A > 6 ? "study" : "store"; return furnish(p, st, room, shape, home, lite); }
       for (let k = 0; k < n; k++) {
-        const b = f.wall(I.bed(P, w, r), (q, t) => away(q) * 0.7 - q.windows.length * 1.5 + (w > 1.2 ? -Math.abs(t - q.len / 2) * 0.6 : Math.abs(t - q.len / 2) * 0.3));
+        const b = k === 0 ? bed : f.wall(I.bed(P, w, r), like);
         if (b) { for (const s of [-1, 1]) f.on(I.sideTable(P, s > 0 || w > 1.2), b.f, b.t + s * (w / 2 + 0.27), 0.03); if (w > 1.2 && k === 0) f.rug(b.f.a[0] + b.f.ux * b.t + b.f.nx * 1.75, b.f.a[1] + b.f.uz * b.t + b.f.nz * 1.75, w + 1.3, 1.7, Math.atan2(b.f.nx, b.f.nz)); }
       }
       f.wall(I.wardrobe(P, Math.min(2.6, Math.max(1.1, long * 0.42)), r), q => bare(q) + r());
@@ -403,7 +431,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
       f.curtains(P.curtain); f.art(2, art); f.light("disc", 4, 1.15);
       break;
     }
-    case "dressing": out.floor = home.soft; for (const q of [...shape.faces].sort((a, b) => b.len - a.len).slice(0, short > 2.5 ? 2 : 1)) f.run(q, 0.62, 1, 2.4, 2.2, w => I.wardrobe(P, w, r)); f.light("disc", 3, 1, st.windows.every(q => q.room !== room.id)); break;
+    case "dressing": out.floor = home.soft; for (const q of [...shape.faces].sort((a, b) => b.len - a.len).slice(0, short > 2.5 ? 2 : 1)) f.run(q, 0.62, 1, 2.4, 2.2, w => I.wardrobe(P, w, r)); if (!f.placed.length && !f.wall(I.wardrobe(P, 1, r), q => bare(q)) && !f.wall(I.console_(P), q => bare(q))) f.corner(I.plant(r)); f.light("disc", 3, 1, st.windows.every(q => q.room !== room.id)); break;
     case "study": case "meeting": case "teachers": {
       if (room.kind === "study") { out.floor = home.soft; f.wall(I.desk(P, 1.5), q => away(q)); f.wall(I.bookcase(P, 1.6), q => bare(q)); f.wall(I.bookcase(P, 1.0), q => bare(q) + r()); if (A > 12) f.wall(I.sofa(P, 2, r), () => r()); f.corner(I.plant(r)); f.curtains(P.curtain); f.art(2, art); f.light("disc", 3.8, 1.3); break; }
       out.floor = mat("#8d9296", Layer.Weave); out.wall = mat("#e9e7e1", Layer.Stucco);
@@ -455,49 +483,71 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
     }
     case "schoolhall": out.floor = mat("#cfc6b4", Layer.Marble, 0.6); out.dado = { m: mat("#8fb0c4", Layer.Plain, 0.3), h: 1.2 }; f.wall(I.lockers(2.6), q => bare(q)); f.wall(I.lockers(2.6), q => bare(q)); f.corner(I.plant(r, 1.4)); f.art(5, [PIC.notice, PIC.map, PIC.calligraphy, PIC.tower]); f.light("panel", 3.2, 1.4, true); break;
     case "warehouse": case "garage": hallOf(f, room, out, r, P, long, short, lite); break;
-    case "vestibule": out.floor = mat("#d9d2c2", Layer.Marble, 0.6); out.dado = { m: mat("#c9dcd4", Layer.SmallTile, 0.5), h: 1.6 }; for (const q of shape.faces) f.run(q, 0.36, 0.9, 2.2, 0.9, w => I.shoeRack(P, w)); f.extras.push(clock(f, r)); f.light("disc", 3, 1.2, true); break;
+    case "vestibule": out.floor = mat("#d9d2c2", Layer.Marble, 0.6); out.dado = { m: mat("#c9dcd4", Layer.SmallTile, 0.5), h: 1.6 }; for (const q of shape.faces) f.run(q, 0.36, 0.9, 2.2, 0.9, w => I.shoeRack(P, w)); clock(f, (q, t) => away(q) - Math.abs(t - q.len / 2) * 0.1); f.light("disc", 3, 1.2, true); break;
     case "ablution": out.floor = mat("#b9c4c0", Layer.FloorTile, 0.5); out.dado = { m: mat("#cfe0da", Layer.WallTile, 0.6), h: 2.2 }; out.wall = WHITE; out.skirting = null; { const q = f.best(bare); if (q) f.run(q, 1.18, 1.6, 6.4, 1.1, w => I.taps(Math.max(2, Math.floor(w / 0.8)))); } f.light("panel", 3, 1.2, true); break;
-    case "prayer": prayer(f, p, out, P, r); break;
+    case "prayer": prayer(f, p, out, P); break;
     case "shop": shop(f, room, out, r, P, away, bare, short, longYaw, lite); break;
     default: f.light("disc", 4, 1.1, true);
   }
   return out;
 }
 
-function clock(f: Furnisher, r: () => number): (m: Mesher) => void {
-  void r;
-  const q = f.best(e => e.len - e.doors.length * 2 - e.windows.length * 2);
-  return m => { if (q) m.at(q.a[0] + q.ux * q.len / 2 + q.nx * 0.01, 0, q.a[1] + q.uz * q.len / 2 + q.nz * 0.01, Math.atan2(q.nx, q.nz), () => { m.box(0, 1.75, 0.02, 1.0, 1.0, 0.05, mat("#1b1b1b", Layer.Plain, 0.4)); I.picture(m, PIC.prayerTimes, 0, 1.79, 0.048, 0.92, 0.92, 0.5); }); };
+/** the prayer times, on a clear stretch of wall (none: no board) */
+function clock(f: Furnisher, like: (f: Face, t: number) => number): void {
+  const q = f.clear(1.04, 1.7, 2.8, like);
+  if (q) f.extras.push(m => m.at(q.f.a[0] + q.f.ux * q.t + q.f.nx * 0.01, 0, q.f.a[1] + q.f.uz * q.t + q.f.nz * 0.01, Math.atan2(q.f.nx, q.f.nz), () => { m.box(0, 1.75, 0.02, 1.0, 1.0, 0.05, mat("#1b1b1b", Layer.Plain, 0.4)); I.picture(m, PIC.prayerTimes, 0, 1.79, 0.048, 0.92, 0.92, 0.5); }));
 }
 
-/** the prayer hall: its carpet in rows towards Mecca, the mihrab and the minbar on that wall, columns, shelves of Qur'ans */
-function prayer(f: Furnisher, p: Plan, out: Furnished, P: Palette, r: () => number): void {
+/** how far off a hall's wall may look from Mecca and still be prayed towards as it is, radians: a mosque's built to it; one on a lot that isn't has its rows and its mihrab turned across the hall */
+const SQUARE = 8 * Math.PI / 180;
+
+/** the prayer hall: its carpet in rows towards Mecca, the mihrab and the minbar at the front of them, columns, shelves of Qur'ans */
+function prayer(f: Furnisher, p: Plan, out: Furnished, P: Palette): void {
   const q = qiblaIn(p), wood = P;
   out.wall = mat("#efe8d8", Layer.Stucco); out.dado = { m: mat("#d9cdb4", Layer.Marble, 0.6), h: 1.5 }; out.skirting = null; out.cove = true;
-  // the wall that looks nearest away from Mecca (you face it praying)
-  const w = f.best(e => -(e.nx * q[0] + e.nz * q[1]) * 20 + Math.min(e.len, 12) * 0.5 - e.doors.length * 6);
-  const yaw = w ? Math.atan2(w.nx, w.nz) : 0;
   out.floor = pic(Layer.PrayerCarpet);
-  if (w) {
+  // the wall you face praying, and which way that is: square to it, if that's near enough to Mecca
+  const w = f.best(e => -(e.nx * q[0] + e.nz * q[1]) * 20 + Math.min(e.len, 12) * 0.5 - e.doors.length * 6);
+  const square = !!w && -(w.nx * q[0] + w.nz * q[1]) > Math.cos(SQUARE), to: P2 = square ? [-w!.nx, -w!.nz] : q;
+  // (looking back at the rows; and to the right of somebody praying, where the minbar is)
+  const yaw = Math.atan2(-to[0], -to[1]), rx = -to[1], rz = to[0], mih = I.mihrab(f.ceil, mat("#ded2b8", Layer.Marble, 0.5), square ? 0 : 0.5), bar = I.minbar(wood);
+  let at: P2 | null = null;
+  if (square) {
     // (the mihrab in the wall's middle, clear of its windows if it can be)
-    const mih = I.mihrab(f.ceil, mat("#ded2b8", Layer.Marble, 0.5));
-    let at = -1;
-    for (let o = 0; o < w.len / 2 - 1.6 && at < 0; o += 0.25) for (const t of [w.len / 2 + o, w.len / 2 - o]) if (at < 0 && !w.windows.some(e => t + 1.45 > e.t0 && t - 1.45 < e.t1) && f.on(mih, w, t)) at = t;
-    if (at < 0) for (let o = 0; o < w.len / 2 - 1.6 && at < 0; o += 0.25) for (const t of [w.len / 2 + o, w.len / 2 - o]) { const it = { ...mih, h: 0.9 }; if (at < 0 && f.on(it, w, t)) at = t; }
-    if (at >= 0) for (const t of [at + 2.4, at - 2.4]) { const it = I.minbar(wood); if (f.on({ ...it, h: 0.95 }, w, t, 0.05)) break; }
-    for (const e of f.shape.faces) if (e !== w && e.kind !== "open") f.run(e, 0.36, 1.2, 2.0, 1.3, x => I.quranShelf(wood, x));
-    // the rows, as spots to stand in: every 1.2 m back from the wall
-    const cx = w.a[0] + w.ux * w.len / 2, cz = w.a[1] + w.uz * w.len / 2, spots: NonNullable<Item["spots"]> = [];
-    for (let j = 0; j < 8; j++) for (let k = -7; k <= 7; k++) { const x = cx + w.ux * k * 0.75 + w.nx * (1.7 + j * 1.2), z = cz + w.uz * k * 0.75 + w.nz * (1.7 + j * 1.2); if (inside(x, z, f.shape.pts) && edgeDistance(x, z, f.shape.pts) > 0.5) spots.push({ kind: "prayer", x: x, z: z, yaw: yaw + Math.PI }); }
-    f.placed.push({ item: { w: 0, d: 0, h: 0, solid: null, draw: () => {}, spots }, x: 0, z: 0, yaw: 0 });
+    const e = w!;
+    let t0 = -1;
+    for (const low of [false, true]) for (let o = 0; o < e.len / 2 - 1.6 && t0 < 0; o += 0.25) for (const t of [e.len / 2 + o, e.len / 2 - o]) if (t0 < 0 && (low || !e.windows.some(v => t + 1.45 > v.t0 && t - 1.45 < v.t1)) && f.on(low ? { ...mih, h: 0.9 } : mih, e, t)) t0 = t;
+    // (along the face runs to the left of somebody facing it)
+    if (t0 >= 0) for (const t of [t0 - 2.4, t0 + 2.4]) if (f.on({ ...bar, h: 0.95 }, e, t, 0.05)) break;
+    at = [e.a[0] + e.ux * e.len / 2, e.a[1] + e.uz * e.len / 2];
+  } else {
+    // on its own pier, as far forward as it goes and near the middle of the hall
+    const tries: [number, number, number][] = [], R = Math.hypot(f.b.x1 - f.b.x0, f.b.z1 - f.b.z0);
+    for (let o = -9; o <= 9; o += 0.6) for (let t = 0; t < R; t += 0.3) { const x = f.mid[0] + rx * o + to[0] * t, z = f.mid[1] + rz * o + to[1] * t; if (inside(x, z, f.shape.pts)) tries.push([t - Math.abs(o) * 0.8, x, z]); }
+    tries.sort((a, b) => b[0] - a[0]);
+    const m = tries.find(([, x, z]) => f.put(mih, x, z, yaw));
+    if (m) {
+      at = [m[1] - to[0] * mih.d, m[2] - to[1] * mih.d];
+      side: for (const s of [1, -1]) for (let t = 0; t < 5; t += 0.3) if (f.put(bar, m[1] + rx * s * 2.3 - to[0] * t, m[2] + rz * s * 2.3 - to[1] * t, yaw)) break side;
+    } else at = [f.mid[0] + to[0] * 4, f.mid[1] + to[1] * 4];
   }
-  // columns in the big halls, on a grid square to the qibla wall, clear of the dome's middle
+  for (const e of f.shape.faces) if ((!square || e !== w) && e.kind !== "open") f.run(e, 0.36, 1.2, 2.0, 1.3, x => I.quranShelf(wood, x));
+  out.rows = { to, at };
+  // columns in the big halls, on a grid square to the walls, clear of the dome's middle
   if (f.shape.area > 190) {
     const m = f.mid, ux = w?.ux ?? 1, uz = w?.uz ?? 0, st = 6.4, col = mat("#efe7d6", Layer.Marble, 0.6), H = f.ceil;
     const one: Item = { w: 0.62, d: 0.62, h: H, draw: e => { e.cyl(0, 0.6, 0.31, 0.22, 0.2, H - 1.3, 12, col, false); e.box(0, 0, 0.31, 0.6, 0.6, 0.6, mat("#8a6a45", Layer.Marble, 0.6)); e.box(0, H - 0.7, 0.31, 0.62, 0.7, 0.62, mat("#e6dac0", Layer.Marble, 0.4)); } };
     for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { if (!(i % 2) || !(j % 2)) continue; const x = m[0] + ux * i * st / 2 - uz * j * st / 2, z = m[1] + uz * i * st / 2 + ux * j * st / 2; if (inside(x, z, f.shape.pts) && edgeDistance(x, z, f.shape.pts) > 1.3) f.put(one, x, z - 0.31, 0); }
   }
-  f.extras.push(clock(f, r));
+  // the rows, as spots to stand in: every 1.2 m back, clear of the columns
+  const spots: NonNullable<Item["spots"]> = [], cx = at[0], cz = at[1];
+  for (let j = 0; j < (square ? 8 : 12); j++) for (let k = -8; k <= 8; k++) {
+    const x = cx + rx * k * 0.75 - to[0] * (1.7 + j * 1.2), z = cz + rz * k * 0.75 - to[1] * (1.7 + j * 1.2), c = f.grid.at(x, z);
+    if (spots.length < 130 && c >= 0 && f.grid.cell[c] !== 2 && inside(x, z, f.shape.pts) && edgeDistance(x, z, f.shape.pts) > 0.5) spots.push({ kind: "prayer", x, z, yaw: yaw + Math.PI });
+  }
+  f.placed.push({ item: { w: 0, d: 0, h: 0, solid: null, draw: () => {}, spots }, x: 0, z: 0, yaw: 0 });
+  // (the prayer times where everybody sees them as they stand: beside the mihrab, if there's room)
+  clock(f, (e, t) => -(e.nx * to[0] + e.nz * to[1]) * 8 - Math.hypot(e.a[0] + e.ux * t - cx, e.a[1] + e.uz * t - cz) * 0.3);
   f.light("chandelier", f.shape.area > 200 ? 6.4 : 4.6, 2.2, true);
 }
 

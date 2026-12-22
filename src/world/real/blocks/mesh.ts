@@ -78,6 +78,8 @@ export class Geo {
   private sign = 0;
   private wu = 0;
   private wl = 0;
+  /** a gate's leaf (its picture once over it): how far up it, 0 … 1 (−1: not one) */
+  private up = -1;
 
   constructor(cap = 4096) {
     this.pos = new Float32Array(cap * 3);
@@ -126,8 +128,8 @@ export class Geo {
       mat[k4 + 2] = F.n; mat[k4 + 3] = F.door + (F.balcony ? 64 : 0) + (F.high ? 128 : 0);
     } else {
       win[k3] = this.sign; win[k3 + 1] = this.sign ? this.sy0 : 0; win[k3 + 2] = this.sign ? this.sy1 : 0;
-      wal[k4 + 2] = 340; wal[k4 + 3] = 0;
-      mat[k4 + 2] = 0; mat[k4 + 3] = NO_DOOR;
+      wal[k4 + 2] = this.up < 0 ? 340 : this.up * 100 + 0.5; wal[k4 + 3] = 0;
+      mat[k4 + 2] = this.up < 0 ? 0 : 1; mat[k4 + 3] = NO_DOOR;
     }
     return k;
   }
@@ -145,6 +147,19 @@ export class Geo {
     this.wu = this.wl;
     const b = this.v(x1, b1, z1, nx, 0, nz, p), c = this.v(x1, t1, z1, nx, 0, nz, p);
     this.tri(a, b, c); this.tri(a, c, d);
+  }
+
+  /** a shut gate on the line from (x0, z0) to (x1, z1), as its real leaves look when it's opened (../interiors/doors.ts): one, or two that meet in the middle; its surface's picture once over each */
+  gate(x0: number, z0: number, x1: number, z1: number, b0: number, b1: number, t0: number, t1: number, pair: boolean, p: Paint): void {
+    const L = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / (L || 1), nz = (x1 - x0) / (L || 1), n = pair ? 2 : 1;
+    if (L < 1e-4) return;
+    this.grow(4 * n, 6 * n);
+    const at = (t: number, up: number, u: number): number => { this.wu = u; this.up = up; return this.v(x0 + (x1 - x0) * t, up ? t0 + (t1 - t0) * t : b0 + (b1 - b0) * t, z0 + (z1 - z0) * t, nx, 0, nz, p); };
+    for (let k = 0; k < n; k++) {
+      const s = k / n, e = (k + 1) / n, us = k, ue = 1 - k, a = at(s, 0, us), b = at(e, 0, ue), c = at(e, 1, ue), d = at(s, 1, us);
+      this.tri(a, b, c); this.tri(a, c, d);
+    }
+    this.up = -1; this.wu = 0;
   }
 
   /**

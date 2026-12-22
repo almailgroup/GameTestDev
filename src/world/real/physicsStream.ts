@@ -4,8 +4,8 @@
  * 1.95 m cell); a patch is put in within `add` of any of the points and taken out once it's `keep`
  * from all of them. The streets as they're drawn (the asphalt a few centimetres over the ground, the
  * kerbs, pavements, medians and islands) go in as small meshes close round the bodies. A tile's bridge decks (a mesh) and its stretch of the land border (an invisible
- * wall) come and go with its patches, and so do the buildings on each patch (their boxes as one
- * body, their odd shapes' triangles another), once the tile's drawn them.
+ * wall) come and go with its patches, and so do the buildings on each patch (their boxes in a few
+ * bodies, their odd shapes' triangles in another), once the tile's drawn them.
  */
 import { CELLS, FINE, type GroundGrid } from "./ground";
 import { TILE, tileKey } from "./geo";
@@ -77,6 +77,8 @@ function streetsAt(src: FineSource, a: number, b: number): Float32Array | null {
 }
 
 const PC = CELLS / 4;
+/** into how many bodies a patch's buildings' boxes go; the one their odd shapes' triangles are in */
+const GROUPS = 12, TRIS = -1;
 
 export class PhysicsStream {
   readonly patches = new Map<string, { pi: number; pj: number; body: unknown; tile: string }>();
@@ -84,7 +86,7 @@ export class PhysicsStream {
   private readonly wallBodies = new Map<string, unknown>();
   /** the streets, by square */
   private readonly streetBodies = new Map<string, { a: number; b: number; body: unknown; src: Float32Array }>();
-  /** each patch's buildings (boxes as one body, triangles another) */
+  /** each patch's buildings (their boxes in a few bodies, their triangles in the last) */
   private readonly blockBodies = new Map<string, { bodies: unknown[]; src: object; out: string }>();
   /** the land border, cut into short lengths, by tile */
   private readonly border = new Map<string, { x: number; z: number; len: number; yaw: number }[]>();
@@ -127,7 +129,7 @@ export class PhysicsStream {
     for (const [k, p] of this.patches) if (!keys.has(k)) { this.world.remove(p.body as never); this.patches.delete(k); }
     for (const [k, b] of this.blockBodies) {
       const p = this.patches.get(k), cur = p ? this.solidsOf(src, p) : null;
-      if (!p || cur !== b.src) { for (const body of b.bodies) this.world.remove(body as never); this.blockBodies.delete(k); }
+      if (!p || cur !== b.src) { for (const body of b.bodies) if (body) this.world.remove(body as never); this.blockBodies.delete(k); }
     }
     // nearest first, each patch's ground and then the buildings on it (one heavy thing a frame, more if there's time)
     let added = 0;
@@ -221,9 +223,18 @@ export class PhysicsStream {
       if (!sol || sol !== b.src) continue;
       const out = this.outOf(src, p, sol);
       if (out.key === b.out) continue;
+      // (only the bodies that the buildings opened or shut are in are made again)
+      const was = new Set(b.out.split(",")), now = new Set(out.key.split(",")), n = b.bodies.length - 1, only = new Set<number>();
+      for (const id of [...was, ...now]) if (id && was.has(id) !== now.has(id)) { only.add(Number(id) % n); if (sol.triOf?.includes(Number(id))) only.add(TRIS); }
       // (whoever keeps count of what's solid isn't told: seen from the street nothing's changed)
-      const W = this.world, bodies = this.bodiesOf(sol, out.set, W.quiet ?? W);
-      if (W.swap) W.swap(b.bodies, bodies); else for (const body of b.bodies) W.remove(body as never);
+      const W = this.world, made = this.bodiesOf(sol, out.set, W.quiet ?? W, only), bodies = [...b.bodies];
+      for (const g of only) {
+        const at = g === TRIS ? n : g, from = b.bodies[at] ? [b.bodies[at]] : [];
+        // (nothing left in that one: a crumb far under the ground stands for it, and for what the count had there)
+        const to = [made[at] ?? (W.quiet ?? W).addBoxes([{ size: { x: 0.02, y: 0.02, z: 0.02 }, pos: { x: (p.pi + 0.5) * PATCH, y: -80, z: (p.pj + 0.5) * PATCH }, yaw: 0 }], { friction: 0.6 })];
+        if (W.swap) W.swap(from, to); else for (const body of from) W.remove(body as never);
+        bodies[at] = to[0]!;
+      }
       this.blockBodies.set(k, { bodies, src: sol, out: out.key });
     }
   }
@@ -237,17 +248,19 @@ export class PhysicsStream {
     return here.length ? { set, key: here.sort((a, b) => a - b).join() } : { set: null, key: "" };
   }
 
-  /** a patch's buildings as bodies: their boxes one, their odd shapes' triangles another */
-  private bodiesOf(sol: NonNullable<PatchSolids[number]>, out: ReadonlySet<number> | null, world: PhysicsLike = this.world): unknown[] {
-    const bodies: unknown[] = [], B = sol.boxes, list: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[] = [];
+  /** a patch's buildings as bodies: their boxes in a few (each building's in the one its number says, so that opening one makes only that one again), their odd shapes' triangles another; null where there's nothing. `only`: those alone */
+  private bodiesOf(sol: NonNullable<PatchSolids[number]>, out: ReadonlySet<number> | null, world: PhysicsLike = this.world, only?: ReadonlySet<number>): unknown[] {
+    const B = sol.boxes, many = B.length > 7 * 60 && !!sol.boxOf, n = many ? GROUPS : 1, lists: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[][] = Array.from({ length: n }, () => []);
     for (let q = 0, k = 0; q < B.length; q += 7, k++) {
-      if (out && sol.boxOf?.[k] && out.has(sol.boxOf[k]!)) continue;
-      list.push({ size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! });
+      const id = sol.boxOf?.[k] ?? 0, g = id % n;
+      if ((out && id && out.has(id)) || (only && !only.has(g))) continue;
+      lists[g]!.push({ size: { x: B[q + 3]! * 2, y: B[q + 4]! * 2, z: B[q + 5]! * 2 }, pos: { x: B[q]!, y: B[q + 1]!, z: B[q + 2]! }, yaw: B[q + 6]! });
     }
-    if (list.length) bodies.push(world.addBoxes(list, { friction: 0.6 }));
+    const bodies: unknown[] = lists.map(l => (l.length ? world.addBoxes(l, { friction: 0.6 }) : null));
+    if (only && !only.has(TRIS)) { bodies.push(null); return bodies; }
     let T = sol.tris;
     if (out && sol.triOf?.some(id => id && out.has(id))) { const t: number[] = []; for (let k = 0; k < sol.triOf.length; k++) if (!sol.triOf[k] || !out.has(sol.triOf[k]!)) for (let q = 0; q < 9; q++) t.push(T[k * 9 + q]!); T = new Float32Array(t); }
-    if (T.length >= 9) bodies.push(world.addMesh(T, { friction: 0.6 }));
+    bodies.push(T.length >= 9 ? world.addMesh(T, { friction: 0.6 }) : null);
     return bodies;
   }
 
@@ -274,7 +287,7 @@ export class PhysicsStream {
     this.streetBodies.clear();
     for (const d of this.deckBodies.values()) this.world.remove(d.body as never);
     for (const b of this.wallBodies.values()) this.world.remove(b as never);
-    for (const b of this.blockBodies.values()) for (const body of b.bodies) this.world.remove(body as never);
+    for (const b of this.blockBodies.values()) for (const body of b.bodies) if (body) this.world.remove(body as never);
     this.patches.clear(); this.deckBodies.clear(); this.wallBodies.clear(); this.blockBodies.clear();
   }
 }

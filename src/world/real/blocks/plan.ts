@@ -162,8 +162,8 @@ function storeys(b: RealBuilding): { levels: number; gh: number; sh: number; par
     case "baqala": return { levels: 1, gh: 4.4, sh: 3.4, para: 0.6 };
     case "farm": return { levels: 1, gh: 3.6, sh: 3.4, para: 0.6 };
     case "school": return by(3.8, 3.8, 1);
-    case "mall": return { levels: Math.max(L, 3), gh: 5, sh: 5, para: 1.5 };
-    case "stadium": return { levels: 1, gh: 16, sh: 3.6, para: 1 };
+    case "mall": return by(5, 5, 1.5, Math.max(L, 3));
+    case "stadium": return { levels: 1, gh: H > 0 ? H : 16, sh: 3.6, para: 1 };
     default: return by(4.2, 3.7, 1);
   }
 }
@@ -271,8 +271,8 @@ function clash(ring: P2[], kinds: WallBays[][], sh: number): (a: number, b: numb
 }
 
 /** where flats' or offices' stairs and lift go: side by side behind a corridor across, behind the shops or the lobby */
-function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, lift: boolean, hits: (a: number, b: number) => number): Core | null {
-  const d = stairDepth(hmax), lw0 = lift ? 2.1 : 0, cross = 1.8, cw0 = STAIR_W + lw0;
+function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, shops: boolean, lift: boolean, hits: (a: number, b: number) => number): Core | null {
+  const d = stairDepth(hmax), lw0 = lift ? 2.1 : 0, cw0 = STAIR_W + lw0;
   let X0 = Infinity, X1 = -Infinity;
   for (const [x] of ring) { X0 = Math.min(X0, x); X1 = Math.max(X1, x); }
   const fit = (x0: number, wide: number): Core | null => {
@@ -280,9 +280,10 @@ function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, l
     const L = depthAt(ring, x0 + 0.05), R = depthAt(ring, x1 - 0.05), M = depthAt(ring, (x0 + x1) / 2);
     if (!L || !R || !M) return null;
     const front = Math.min(L.front, R.front, M.front), back = Math.max(L.back, R.back, M.back), D = front - back;
-    let fz = Math.max(frontZone, Math.min(D * 0.3, 6)), rest = D - fz - cross - d;
+    let cross = 1.8, fz = Math.max(frontZone, Math.min(D * 0.3, 6)), rest = D - fz - cross - d;
     if (rest < 0) { fz = D - cross - d; rest = 0; }
-    if (fz < 2.6) return null;
+    // (a shallow building: straight in from the street to the corridor before the stairs)
+    if (fz < 2.6) { if (shops || D - d < 1.75) return null; cross = D - d; fz = 0; }
     if (rest < 2.6) { fz += rest; rest = 0; }
     const z1 = front - fz - cross, z0 = rest ? z1 - d : back;
     if (!boxIn({ x0: x0 + 0.3, x1: x1 - 0.3, z0: z0 + 0.4, z1: front - 0.4 }, ring, 0)) return null;
@@ -377,13 +378,13 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   // the shops along the street; one of the bays is the way up (if there's more than one, and storeys above)
   const shops: Shop[] = [];
   let shopDepth = 0;
+  const shopIn = (i: number): void => {
+    const s2 = rng(b.seed * 40503 + i * 131 + 7), type: ShopType = SHOP_MIX[shopMixAt(seed, i)]!;
+    shops.push({ edge: front, bay: i, type, sign: signFor(type, Math.floor(s2() * 1e6)), seed: Math.floor(s2() * 4294967296) >>> 0 });
+  };
   if (shopFront && enter) {
     if (fw.n < 2 || levels < 2) fw.door = NO_DOOR;
-    if (fw.spec === SPEC.shopRow) for (let i = 0; i < fw.n; i++) {
-      if (i === fw.door) continue;
-      const s2 = rng(b.seed * 40503 + i * 131 + 7), type: ShopType = SHOP_MIX[shopMixAt(seed, i)]!;
-      shops.push({ edge: front, bay: i, type, sign: signFor(type, Math.floor(s2() * 1e6)), seed: Math.floor(s2() * 4294967296) >>> 0 });
-    }
+    if (fw.spec === SPEC.shopRow) for (let i = 0; i < fw.n; i++) if (i !== fw.door) shopIn(i);
   } else if (b.kind === "baqala" || b.kind === "coop") shops.push({ edge: front, bay: fw.door, type: b.kind, sign: signFor(b.kind, b.seed), seed: b.seed });
   const doorAt = fw.door !== NO_DOOR && fw.n ? bayAt(fw.L, fw.n, fw.spec, fw.door).c - fw.L / 2 : 0;
   // the stairs
@@ -394,11 +395,22 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     if (b.kind === "villa") core = houseCore(ringF, doorAt, hmax, r);
     else if (b.kind === "apartment" || b.kind === "commercial" || b.kind === "tower" || b.kind === "civic" || b.kind === "hospital") {
       shopDepth = shops.length ? Math.min(9, Math.max(4.6, 6 + r() * 2.5)) : 0;
-      core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, levels > 2, clash(ringF, [low, high], st.sh));
+      core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, shops.length > 0, levels > 2, clash(ringF, [low, high], st.sh));
       // (the street door opens on the hall before the stairs: in a narrow building, where they're to one side, it goes there too)
       if (core && !shops.length && fw.n) {
         const c = core, dw = DOORS[fw.doorKind].w / 2, in0 = (i: number) => { const x = bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2; return Math.min(x - dw - c.x0, c.x1 - x - dw); };
         if (fw.door === NO_DOOR || in0(fw.door) < 0.25) { let at = -1; for (let i = 0; i < Math.min(fw.n, NO_DOOR); i++) if (at < 0 || in0(i) > in0(at)) at = i; if (at >= 0 && (fw.door === NO_DOOR || in0(at) > in0(fw.door))) fw.door = at; }
+      }
+      if (!core) {
+        // (too shallow for stairs: no door that says there's a way up; the ground floor's all shops)
+        shopDepth = 0;
+        const had = fw.door;
+        fw.door = NO_DOOR;
+        if (b.kind === "apartment" || b.kind === "commercial") {
+          if (shops.length) { if (had !== NO_DOOR) { shopIn(had); shops.sort((p, q) => p.bay - q.bay); } }
+          else if (fw.spec !== SPEC.shopRow) { fw.spec = SPEC.shopRow; fw.n = Math.max(1, bayCount(fw.L, fw.spec)); st.gh = Math.max(st.gh, 4.1); for (let i = 0; i < fw.n; i++) shopIn(i); }
+        }
+        enter = shops.length > 0;
       }
       if (core && shops.length) shopDepth = depthAt(ringF, (core.x0 + core.x1) / 2)!.front - core.stair.z1 - core.cross;
     }
@@ -516,7 +528,8 @@ export function yardAt(p: Plan, d: { x: number; z: number; nx: number; nz: numbe
     const a = p.lot[k]!, b = p.lot[(k + 1) % n]!, ex = b[0] - a[0], ez = b[1] - a[1], den = d.nx * ez - d.nz * ex;
     if (Math.abs(den) < 1e-9) continue;
     const t = ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den, s = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / den;
-    if (t > 0 && s >= 0 && s <= 1) best = Math.min(best, t);
+    // (a door on the line itself, or just over it, has no yard)
+    if (t > -1.5 && s >= 0 && s <= 1) best = Math.min(best, Math.max(0, t));
   }
   return best;
 }
