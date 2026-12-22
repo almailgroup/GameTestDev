@@ -107,6 +107,15 @@ uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
 #endif`;
 
 /**
+ * The sun's shadow is asked for from a little further off the cloth where the light only grazes it: its
+ * map's texels are four centimetres, and their steps would show as bands across a white robe.
+ */
+const SUNLIT = THREE.ShaderChunk.lights_fragment_begin.replace(
+  "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
+  "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * 0.07 * ( 1.0 - saturate( dot( nonPerturbedNormal, directLight.direction ) ) ), 0.0 )",
+);
+
+/**
  * The sun behind a skirt of thin cloth comes through it a little. In its own shadow it always is, so the
  * shadow is asked of what's more than 0.8 m nearer the sun: a wall, not the man or the rest of his robe.
  * (Less where it's gathered into a fold, with more of it to come through.)
@@ -206,7 +215,7 @@ clothAt = vMapUv * vec2(4096.0, 2048.0);
     clothAt = vMapUv * uRobeIs.xy;
     // (part of the shade is the cloth's own, seams and stitches; the hollows are darker for the sky than for the sun)
     pic.rgb = vec3( uRobeIs.w * mix( 1.0, shade, 0.62 ) );
-    clothHollow = mix( 1.0, min( shade, 1.0 ), 0.7 );
+    clothHollow = mix( 1.0, min( shade, 1.0 ), 0.85 );
     mark = 0.0;
   }
 }
@@ -349,6 +358,7 @@ if (aMeta.y > 1.5) vRest.z = -100.0;`)
         // (cloth is no mirror: half of what a smooth surface gives back, and less towards its edges)
         .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
 if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBlended *= 0.55; material.specularF90 = 0.45; }`)
+        .replace("#include <lights_fragment_begin>", SUNLIT)
         .replace("#include <aomap_fragment>", THROUGH)
         .replace("#include <map_fragment>", COLOUR)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;");

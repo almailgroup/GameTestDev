@@ -156,7 +156,7 @@ class Pattern:
         self.arm = np.array([J - a * 0.045, E, H, H + (H - E) / np.linalg.norm(H - E) * 0.1])
         reach = lengths(self.arm)[2]
         b, c = 0.206, 0.140
-        self.sleeve = L = reach + 0.012 - CUFF + 0.016
+        self.sleeve = L = reach - CUFF - 0.033  # (its cuff ends a centimetre past the wrist, where the thumb begins)
         round_ = lean[1] + lean[-1]
 
         def cap(h):
@@ -996,6 +996,13 @@ def bones(fig, S, x):
     M = cloth.neighbours(S.n, S.tris)
     W = cloth.smooth(W, M, 8, 0.6)
     mv = cloth.smooth(mv, M, 12, 0.6)
+    # (a cuff is worn round the wrist: its edge goes some of the way the hand does, or a bent hand comes out through it)
+    for s in "lr":
+        a, e = S.at["cuff_" + s][:2]
+        k = 0.45 * np.clip(-S.q[a:e, 1] / CUFF, 0, 1)[:, None]
+        hand = np.zeros((1, b))
+        hand[0, fig.skel.names.index("hand_" + s)] = 1
+        W[S.id[a:e]] = W[S.id[a:e]] * (1 - k) + hand * k
     return W / W.sum(1, keepdims=True), mv
 
 

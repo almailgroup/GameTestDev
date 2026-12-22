@@ -515,12 +515,13 @@ describe("the dishdasha's cloth", async () => {
       }
     }
     // and what's sewn together is as long on the one side as on the other, whichever parts of the picture they are
+    // (but for the sleeves, gathered into their cuffs: an eighth of them)
     const key = (i: number) => [0, 1, 2].map(c => Math.round(robe.pos[i * 3 + c]! * 20000)).join(), edges = new Map<string, number[]>();
     for (const t of threes(robe.lods[0]!)) for (let k = 0; k < 3; k++) { const [a, b] = [t[k]!, t[(k + 1) % 3]!], at2 = [at(robe, a), at(robe, b)], e = [key(a), key(b)].sort().join("|"); (edges.get(e) ?? edges.set(e, []).get(e)!).push(Math.hypot(at2[0]![0] - at2[1]![0], at2[0]![1] - at2[1]![1]), at2[0]![0] + at2[1]![0]); }
     let sewn = 0, off = 0;
     for (const l of edges.values()) if (l.length === 4 && Math.abs(l[1]! - l[3]!) > 2 && l[0]! > 8) { sewn++; if (Math.abs(l[0]! / l[2]! - 1) > 0.12) off++; }
     expect(sewn).toBeGreaterThan(100);
-    expect(off / sewn).toBeLessThan(0.12);
+    expect(off / sewn).toBeLessThan(0.15);
   });
 
   it("no part of it is drawn mirrored, and none over another", () => {
