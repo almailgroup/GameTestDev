@@ -72,9 +72,10 @@ describe("no two alike", () => {
   it("their characters show: the muscle saloon's tail, the limousine's calm, the desert trucks' legs, the crossover's nose", () => {
     const t = (id: string) => T.get(id)!, all = [...T.values()];
     // the Hellcat: spins its back tyres off the line, and steps its tail out on the throttle, further than any
+    // (and grips harder than every car whose real one grips less)
     expect(t("charger-hellcat").spinFor).toBeGreaterThan(1);
     expect(t("charger-hellcat").powerOut).toBeGreaterThan(18);
-    for (const o of all) if (o.id !== "charger-hellcat") { expect(o.powerOut, o.id).toBeLessThan(t("charger-hellcat").powerOut * 0.6); expect(o.padL, o.id).toBeLessThan(t("charger-hellcat").padL); }
+    for (const o of all) if (o.id !== "charger-hellcat") { expect(o.powerOut, o.id).toBeLessThan(t("charger-hellcat").powerOut * 0.6); if (REAL.get(o.id)!.pad < REAL.get("charger-hellcat")!.pad) expect(o.padL, o.id).toBeLessThan(t("charger-hellcat").padL); }
     // the van and the old pickup lean and take their time; the Cybertruck stays flat
     expect(t("express-van").to60).toBeGreaterThan(8);
     expect(t("cybertruck").dive).toBeLessThan(t("express-van").dive);

@@ -381,8 +381,9 @@ export function ceilingAt(cabin: Cabin, x: number): number {
     const end = o.x0 + (o.y.length - 1) * o.dx;
     y = a + (b - a) * (u - i);
     if (!Number.isFinite(y)) y = Number.isFinite(a) ? a : b;
-    // (outside the last of it: rising away, so a head comes under it by degrees)
-    if (x > end) y += (x - end) * 2;
+    // (outside the last of it: rising away, slowly at first, so a head comes under it by degrees)
+    const d = x - end;
+    if (d > 0) y += d < 0.08 ? d * d * 12.5 : d * 2 - 0.08;
   } else {
     y = x > cabin.side - 0.1 ? Math.min(cabin.top, cabin.roof) : cabin.roof;
     if (x > cabin.side) y += (x - cabin.side) * 2;
@@ -706,7 +707,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   const drawn = Math.min(0.72, cabin.door!.reach ?? 0.7);
   tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + 1.12, 1).add(T + 1.42, 0);
   // (a low one's a saloon's, lighter: open that bit sooner, the arm stretched down to it no longer than it need be)
-  tr.door.add(T + 0.27, 0, true).add(T + 1.1 - low * 0.15, 1, true).add(U + 1.6, 1, true).add(U + 2.15, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
+  tr.door.add(T + 0.27, 0, true).add(T + 1.1 - low * 0.15, 1, true).add(U + 1.6, 1, true).add(U + 2.13, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
   tr.lIn.add(U + 1.26, 0).add(U + 1.6, 1).add(U + 2.96, 1).add(U + 3.12, 0);
   // the right hand to the wheel's near side to come in by, on to its own side once sat
   tr.rNear.add(U + 1.2, 0).add(U + 1.56, 1).add(U + 1.98, 1).add(U + 2.3, 0);
@@ -732,8 +733,9 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
  */
 function hauling(tr: Tracks, cabin: Cabin, p: Person, t0: number, g: number, yaw: number, low: number): void {
   const side = cabin.side, z = cabin.hip[2], P = p.pelvis + g;
+  // (a long door's handle is well forward: from there they lean in no further back than they can go in the time)
   const near = within(cabin, side + 0.52, z - 0.22, 0.7 - low * 0.45);
-  tr.hip.add(t0 - 0.06, [side + 0.52, P - 0.03 - low * 0.22, near]).add(t0 + 0.2, [side + 0.44, P - 0.07, z - 0.3])
+  tr.hip.add(t0 - 0.06, [side + 0.52, P - 0.03 - low * 0.22, near]).add(t0 + 0.2, [side + 0.44, P - 0.07, Math.max(z - 0.3, near - 0.5)])
     .add(t0 + 0.58, [side + 0.64, P - 0.07, z - 0.6]).add(t0 + 0.8, [side + 0.63, P - 0.03, z - 0.62]);
   tr.yaw.add(t0 - 0.05, yaw).add(t0 + 0.2, yaw + 0.12).add(t0 + 0.6, yaw - 0.1).add(t0 + 0.86, yaw - 0.05);
   tr.feet[0].step(t0 - 0.36, t0 - 0.02, plant(p, side + 0.5, z - 0.32, yaw, 1, g), undefined, yaw)

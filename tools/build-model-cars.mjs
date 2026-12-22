@@ -166,7 +166,8 @@ async function build({ uid, file, meta, id, category: forced, weight, entry }) {
   console.log(`  kind: ${c.category} (by ${c.sure.toFixed(1)}: ${c.why.slice(0, 6).join("; ")})${category !== c.category ? `; ${category} as told` : ""}`);
   const real = lookUp(w, category);
   const near = await writeCar(built, { budget: hand.budget ?? BUDGET.near, tex: 2048, part: "near", pack: {} });
-  const forPhone = k => writeCar(built, { budget: { ...BUDGET.phone, body: BUDGET.phone.body * k, door: BUDGET.phone.door * k }, tex: 512, part: "near", pack: { side: 2048, room: 2.2e6, lacquer: false, tiles: 3, fine: false } });
+  const least = { ...BUDGET.phone, ...hand.phone };
+  const forPhone = k => writeCar(built, { budget: { ...least, body: least.body * k, door: least.door * k }, tex: 512, part: "near", pack: { side: 2048, room: 2.2e6, lacquer: false, tiles: 3, fine: false } });
   let phone = await forPhone(1);
   // (a model about a phone's size already: simplified that little it packs worse than whole, so further, and the phone's file is never the bigger)
   if (phone.bin.length > near.bin.length) phone = await forPhone(0.8);

@@ -20,7 +20,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { meshopt, prune, textureCompress, cloneDocument } from "@gltf-transform/functions";
 import sharp from "sharp";
 import { cross, norm, dropPieces, lin, io, readModel, texel, visible, boundsOf } from "./lib.mjs";
-import { compareBodies, holesFrom, holesText, VIEWS } from "./compare.mjs";
+import { compareBodies, holesFrom, holesText, plugs, VIEWS } from "./compare.mjs";
 import { packNear } from "./pack.mjs";
 import { skin } from "./shell.mjs";
 import { drawnWheel } from "./wheel.mjs";
@@ -110,6 +110,7 @@ export async function buildCar(cfg, file, log = console.log) {
   // ---- what each primitive is (null: left out), and duplicates (a configurator's other wheels and trims) out
   const paintMat = cfg.paintMat ?? findPaint(prims);
   if (cfg.whiteGlow) await whiteGlow(prims, cfg.whiteGlow);
+  if (cfg.rings) await plainRings(prims, cfg.rings);
   const raw = boundsOf(prims), scale0 = cfg.length / Math.max(raw.hi[0] - raw.lo[0], raw.hi[2] - raw.lo[2]);
   for (const p of prims) {
     const tag = tagOf(p);
@@ -121,7 +122,7 @@ export async function buildCar(cfg, file, log = console.log) {
   }
   let kept = prims.filter(p => p.role);
   kept = dropDuplicates(kept, log);
-  const opaque = opaqueOnes(kept);
+  const opaque = opaqueOnes(cfg.plainGlass ? kept.filter(p => !cfg.plainGlass.test(p.mat.name)) : kept);
   if (!cfg.role) kept = plainPaint(kept, log, cfg.paintColour, cfg.whiteToo);
 
   // ---- the frame: the long way along z, the front +z, centred, the tyres on y = 0, at its real length
@@ -158,6 +159,8 @@ export async function buildCar(cfg, file, log = console.log) {
     if (b.tex) { const r = uvRect(p, b.box); if (r) { masks.push({ material: p.material, rect: r }); badges += r.tris; } }
     else badges += dropPieces(p, b.box);
   }
+  // ---- a panel's gap drawn as a ribbon laid on it (`thin`: { match, to }): `to` times as wide, about the line in its picture's middle
+  if (cfg.thin) for (const p of kept) if (cfg.thin.match.test(tagOf(p)) && p.UV) thinned(p, cfg.thin.to);
   // ---- faces that are another thing than the rest of their material, by where they are (`repaint`: { match, box, role, flat })
   for (const r of cfg.repaint ?? []) for (const p of kept.filter(p => r.match.test(tagOf(p)))) {
     const its = [], rest = [];
@@ -396,7 +399,7 @@ export async function buildCar(cfg, file, log = console.log) {
     near[pi][t] = seenNear[i] || close || pc === PIECE.STEER || kept[pi].keep ? 1 : 0;
     const inside = LOOKS[tri[pi].role[t]]?.part === PART.INTERIOR, [area, some] = sums.get(tri[pi].comp[t]);
     // (what hardly shows is left out: a clip or a bolt, a face glimpsed at a slant; and the cabin, but where a good part of a face shows)
-    shell[pi][t] = seenOut[i] && solid[i] && pc !== PIECE.STEER && some > 2e-4 && (shown[i] > 2e-4 || some > area * 0.05) && (!inside || shows.has(tri[pi].comp[t]) || shown[i] > 2e-3) ? 1 : 0;
+    shell[pi][t] = seenOut[i] && solid[i] && pc !== PIECE.STEER && some > 2e-4 && (shown[i] > 2e-4 || some > area * 0.05) && (!inside || shows.has(tri[pi].comp[t]) || shown[i] > 2e-3) && !cfg.nearOnly?.test(tagOf(kept[pi])) ? 1 : 0;
     if (inside && shell[pi][t]) tri[pi].role[t] = "auto";
   }
   // (and in the cabin what joins on to what's seen, a few faces further: a head leans, and past a ragged edge the body's paint would show)
@@ -478,6 +481,17 @@ export async function buildCar(cfg, file, log = console.log) {
   const soupT = bakedTris(kept, tri, shell, cfg);
   const shapes = [...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true }));
   const lod = bakedLod(soupT, BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log, undefined, shapes);
+  // (where it's still seen right through and the near one isn't: a dark square as far in as the near one has something)
+  {
+    const holes = plugs(shapes, [{ P: lod.P, I: lod.I }]);
+    for (const k of ["P", "N", "C", "F", "I"]) if (holes.length && !Array.isArray(lod[k])) lod[k] = Array.from(lod[k]);
+    for (const h of holes) {
+      const o = lod.P.length / 3;
+      for (const p of h.p) { lod.P.push(...p); lod.N.push(...h.n); lod.C.push(0.012, 0.012, 0.013); lod.F.push(PART.BAKED, 0.05, 0); }
+      lod.I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    if (holes.length) log(`  ${cfg.name} lod: seen right through in ${holes.length} places: plugged`);
+  }
   // (the two cheaper ones from one closed skin round that: shell.mjs)
   const shape = unbake(lod);
   const mid = reshade(bakedLod(skin(shape, { size: 0.018, gap: 0.045 }), Math.min(BUDGET.mid, Math.round(lod.I.length / 3 * 0.5)), cfg.name + " mid", [0.01, 0.02, 0.04, 0.08, 0.15], log, SHAPE));
@@ -517,7 +531,7 @@ export async function buildCar(cfg, file, log = console.log) {
   }
   // (are they whole? each looked at beside the near pieces)
   for (const [name, m] of [["near", lod], ["middling", mid], ["far", far]]) log(`  the ${name} traffic body's holes: ${holesText(compareBodies(shapes, [m]))}`);
-  return { doc, prims: kept, nearOut, lod, mid, far, rolling, extras, masks, paints, opaque, stats: { source, badges } };
+  return { doc, prims: kept, nearOut, lod, mid, far, rolling, extras, masks, paints, opaque, plainGlass: cfg.plainGlass, stats: { source, badges } };
 }
 
 /** the roof's line: the outside's highest point in each of 16 slices along the car, back to front, as shares of the highest (the classifier's: a pickup's bed, a van's flat roof) */
@@ -741,7 +755,7 @@ function nearGroups(prims, tri, keep, frames) {
       if (!keep[pi][t / 3] || pc === PIECE.DROP || pc === PIECE.WHEELS) continue;
       const role = T.role[t / 3];
       const kind = LAMPS[role] ? `lamp:${LAMPS[role]}` : LOOKS[role]?.part === PART.GLASS || role === "lens" && p.mat.alpha === "BLEND" ? "glass" : role === "paint" ? "paint" : "";
-      const rubber = role === "sidewall", flat = rubber ? RUBBER : p.flat, key = `${pc}|${mid}|${kind}|${rubber ? "rubber" : flat ? "flat" : ""}`;
+      const rubber = role === "sidewall", flat = rubber ? RUBBER : p.flat, key = `${pc}|${mid}|${kind}|${rubber ? "rubber" : flat ? `flat ${flat.map(x => x.toFixed(4))}` : ""}`;
       let g = groups.get(key);
       if (!g) groups.set(key, g = { piece: pc, prim: p, kind, flat, rubber, I: [] });
       g.I.push(pi, p.I[t], pi, p.I[t + 1], pi, p.I[t + 2]);
@@ -917,13 +931,15 @@ function compact(g) {
 function bakedTris(prims, tri, keep, cfg) {
   const T = [];
   prims.forEach((p, pi) => {
-    const R = tri[pi];
+    // (`farFlat`: [match, colour]: one whose picture says little by corner: a grille's mesh)
+    const R = tri[pi], far = cfg.farFlat?.find(([re]) => re.test(tagOf(p)))?.[1].map(x => lin(x / 255));
     for (let t = 0; t < p.I.length; t += 3) {
       if (!keep[pi][t / 3]) continue;
-      const role = R.role[t / 3], look = LOOKS[role] ?? LOOKS.auto;
+      const role = far ? "auto" : R.role[t / 3], look = LOOKS[role] ?? LOOKS.auto;
       const corner = i => {
         let col;
-        if (p.flat && look.color !== "lamp" && look.color[0] !== "#") col = cfg.tint?.[role] ? cfg.tint[role](p.flat) : p.flat;
+        if (far) col = far;
+        else if (p.flat && look.color !== "lamp" && look.color[0] !== "#") col = cfg.tint?.[role] ? cfg.tint[role](p.flat) : p.flat;
         else if (look.color === "sample" || look.color === "base" || look.color === "lamp") {
           const f = p.mat.base;
           let s = [1, 1, 1];
@@ -969,6 +985,17 @@ function unbake(m) {
     out.push({ v, part: m.F[i0], gloss: m.F[i0 + 1], glow: m.F[i0 + 2] });
   }
   return out;
+}
+
+/** a ribbon (its picture's u 0 … 1 across it, the line at 0.5) made `to` times as wide about its line */
+function thinned(p, to) {
+  const at = i => `${Math.round(p.P[i * 3] * 5000)},${Math.round(p.P[i * 3 + 1] * 5000)},${Math.round(p.P[i * 3 + 2] * 5000)}`, line = new Map();
+  for (let t = 0; t < p.I.length; t += 3) for (let k = 0; k < 3; k++) for (const [a, b] of [[p.I[t + k], p.I[t + (k + 1) % 3]], [p.I[t + (k + 1) % 3], p.I[t + k]]]) {
+    if (Math.abs(p.UV[a * 2] - 0.5) > 0.4 && Math.abs(p.UV[b * 2] - 0.5) < 0.1 && Math.abs(p.UV[a * 2 + 1] - p.UV[b * 2 + 1]) < 0.1) line.set(at(a), [p.P[b * 3], p.P[b * 3 + 1], p.P[b * 3 + 2]]);
+  }
+  const P = p.P.slice();
+  for (let i = 0; i < P.length / 3; i++) if (Math.abs(p.UV[i * 2] - 0.5) > 0.4) { const m = line.get(at(i)); if (m) for (let k = 0; k < 3; k++) P[i * 3 + k] = m[k] + (p.P[i * 3 + k] - m[k]) * to; }
+  p.P = P;
 }
 
 /** the far level: the careful simplifier first; what's left over by a sloppy pass on the paint, the glass and the rest apart */
@@ -1182,7 +1209,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
   const variants = new Map();
   const matFor = (g) => {
     const base = g.material ? matOf(g.material) : null;
-    const key = `${mats.indexOf(base)}|${g.kind}|${g.rubber ? "rubber" : g.flat ? "flat" : ""}`;
+    const key = `${mats.indexOf(base)}|${g.kind}|${g.rubber ? "rubber" : g.flat ? `flat ${g.flat.map(x => x.toFixed(4))}` : ""}`;
     let m = variants.get(key);
     if (m) return m;
     m = base ? (g.kind || g.flat ? base.clone() : base) : doc.createMaterial("plain").setBaseColorFactor([0.5, 0.5, 0.5, 1]);
@@ -1190,12 +1217,16 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
     if (g.kind === "glass") {
       // (glass: see-through, glossy, tinted as the model's is; no transmission pass)
       const c = m.getBaseColorFactor();
+      // (`plainGlass`: one whose picture is clear all over but for its maker's name)
+      if (built.plainGlass?.test(g.material?.getName() ?? "")) m.setBaseColorTexture(null);
       m.setAlphaMode("BLEND").setBaseColorFactor([Math.min(c[0], 0.35) * 0.4, Math.min(c[1], 0.35) * 0.4, Math.min(c[2], 0.35) * 0.4, 0.32]).setRoughnessFactor(0.05).setMetallicFactor(0.1);
       m.setExtension("KHR_materials_transmission", null);
       m.setExtension("KHR_materials_volume", null);
       ex.role = "glass";
     }
     if (g.flat) m.setBaseColorTexture(null).setNormalTexture(null).setBaseColorFactor([...g.flat, 1]).setAlphaMode("OPAQUE");
+    // (a colour given to what was drawn as metal: leather or plastic, no mirror)
+    if (g.flat && !g.kind && m.getMetallicFactor() > 0.5) m.setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(Math.max(0.55, m.getRoughnessFactor()));
     if (g.rubber) m.setNormalTexture(null).setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.9);
     if (g.kind.startsWith("lamp:")) {
       ex.role = "lamp"; ex.lamp = g.kind.slice(5);
@@ -1295,6 +1326,8 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
   for (const q of part === "lods" ? [] : built.paints ?? []) {
     const m = matOf(q.material);
     if (!m) continue;
+    // (`bump`: only what's pressed into it, smoothed as what's round it)
+    if (q.bump) { const t = m.getNormalTexture(); if (t) t.setImage(await maskImage(t.getImage(), q.rect, q.rect[2] - q.rect[0] >= 1 ? [128, 128, 255] : null)).setMimeType("image/png"); continue; }
     for (const [tex, flat] of [[m.getBaseColorTexture(), q.fill ?? null], [m.getNormalTexture(), [128, 128, 255]], [m.getEmissiveTexture(), q.fill ?? [0, 0, 0]]]) {
       if (!tex || !q.normal && flat?.[2] === 255 && flat[0] === 128) continue;
       tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear)).setMimeType("image/png");
@@ -1373,6 +1406,32 @@ async function whiteGlow(prims, match) {
     white(p.mat.emisTex.data);
     const { data, info } = await sharp(Buffer.from(tex.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     white(data);
+    tex.setImage(await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()).setMimeType("image/png");
+  }
+}
+
+/**
+ * A tyre's wall drawn as a ring in its picture, with its maker's name round it: `rings` ([{ match:
+ * the material's name, at: the ring's middle, r: [from, to] }], as shares of the picture). Each
+ * circle of it takes its own middle colour all the way round: the lettering goes, the wall's
+ * shading from rim to tread stays. Both the picture the atlas is laid from and the one read here.
+ */
+async function plainRings(prims, rings) {
+  const plain = (d, w, h, { at, r }) => {
+    const rows = new Map(), cx = at[0] * w, cy = at[1] * h, bin = (x, y) => Math.round(Math.hypot((x + 0.5 - cx) / w, (y + 0.5 - cy) / h) * Math.max(w, h));
+    const each = f => { for (let y = Math.max(0, Math.floor(cy - r[1] * h)); y < Math.min(h, Math.ceil(cy + r[1] * h)); y++) for (let x = Math.max(0, Math.floor(cx - r[1] * w)); x < Math.min(w, Math.ceil(cx + r[1] * w)); x++) { const q = Math.hypot((x + 0.5 - cx) / w, (y + 0.5 - cy) / h); if (q >= r[0] && q <= r[1]) f(bin(x, y), (y * w + x) * 4); } };
+    each((b, i) => (rows.get(b) ?? rows.set(b, [[], [], []]).get(b)).forEach((a, k) => a.push(d[i + k])));
+    const mid = new Map([...rows].map(([b, a]) => [b, a.map(v => v.sort((p, q) => p - q)[v.length >> 1])]));
+    each((b, i) => { const m = mid.get(b); d[i] = m[0]; d[i + 1] = m[1]; d[i + 2] = m[2]; });
+  };
+  const done = new Set();
+  for (const q of rings) for (const p of prims) {
+    const tex = p.material?.getBaseColorTexture();
+    if (!tex || !p.mat.baseTex || done.has(tex) || !q.match.test(p.mat.name)) continue;
+    done.add(tex);
+    plain(p.mat.baseTex.data, p.mat.baseTex.w, p.mat.baseTex.h, q);
+    const { data, info } = await sharp(Buffer.from(tex.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    plain(data, info.width, info.height, q);
     tex.setImage(await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()).setMimeType("image/png");
   }
 }

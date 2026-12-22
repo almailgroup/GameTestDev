@@ -25,7 +25,7 @@ const DIR = "public/assets/vehicles";
 const log: string[] = [];
 const ME: Person = { pelvis: 0.95, ankle: 0.08, stance: 0.11 };
 /** the makers' names, which mustn't be in any name in the files the game loads */
-const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser/i;
+const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser|vxr|es.?300|ct5|traverse|mustang|roush|bmw|porsche|panamera|s.?65|cayenne/i;
 const MODEL = MODELS.filter(m => m.format === "model");
 /** the rigs tried in full: every one of them */
 const RIGS = MODEL.map(m => m.id);

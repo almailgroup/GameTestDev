@@ -17,7 +17,7 @@ import { lookUp, TYPICAL } from "../tools/model-cars/specs.mjs";
 const DIR = "public/assets/vehicles";
 const CREDITS = readFileSync(`${DIR}/CREDITS.md`, "utf8");
 /** what only the tools know of each model: its page, its author and licence, the shape it was sorted by */
-interface Known { id: string; uid: string; title: string; author: string; source: string; licence: { slug: string; name: string; nonCommercial: boolean }; credits?: string[]; meta?: object; classified?: { shape?: Shape } }
+interface Known { id: string; uid: string; title: string; author: string; source: string; licence: { slug: string; name: string; nonCommercial: boolean }; credits?: string[]; meta?: object; classified?: { shape?: Shape }; categoryForced?: boolean }
 const KNOWN = new Map((readCatalog("src/world/traffic/catalog.json").models as unknown as Known[]).map(m => [m.id, m]));
 
 describe("the catalog", () => {
@@ -82,7 +82,7 @@ describe("the catalog", () => {
       expect(extras?.license).toMatch(/creativecommons/);
       expect(extras?.title).toBe(k.title);
       // the game calls it by its kind, not its maker's name
-      expect(m.label).not.toMatch(/toyota|lexus|infiniti|nissan|jeep|ram\b|mercedes|chevrolet|chevy|gmc|ford|cadillac|dodge|tesla|maybach/i);
+      expect(m.label).not.toMatch(/toyota|lexus|infiniti|nissan|jeep|ram\b|mercedes|chevrolet|chevy|gmc|ford|cadillac|dodge|tesla|maybach|roush|mustang|bmw|porsche/i);
     });
   }
 });
@@ -179,7 +179,8 @@ describe("the build tool's classifier", () => {
     let n = 0;
     for (const m of MODELS) {
       const k = KNOWN.get(m.id)!;
-      if (!k.meta || !k.classified?.shape) continue;
+      // (one whose kind was told by hand isn't the classifier's to get right)
+      if (!k.meta || !k.classified?.shape || k.categoryForced) continue;
       n++;
       expect(classify(k.meta, k.classified.shape).category, m.id).toBe(m.category);
     }

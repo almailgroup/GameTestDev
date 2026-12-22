@@ -346,7 +346,7 @@ export class DriverBody {
       neck.getWorldPosition(V);
       V.subVectors(W, V).normalize();
       W.addScaledVector(V, HEAD.up * k).applyMatrix4(M.copy(rm).invert());
-      const over = W.y + r + 0.02 - Math.min(ceilingAt(cabin, W.x - r * 0.6), ceilingAt(cabin, W.x), ceilingAt(cabin, W.x + r * 0.6));
+      const over = W.y + r + 0.025 - Math.min(ceilingAt(cabin, W.x - r * 0.6), ceilingAt(cabin, W.x), ceilingAt(cabin, W.x + r * 0.6));
       // (eased in from just under it: no jolt as it comes to matter)
       const soft = 0.05, sink = over <= -soft ? 0 : over >= soft ? over : (over + soft) ** 2 / (4 * soft);
       this.sunk = Math.min(0.2, sink) * (cabin.style === "step" ? THREE.MathUtils.smoothstep(sit, 0.8, 1) * (1 - THREE.MathUtils.smoothstep(lean, 0, 0.2)) : 1);
