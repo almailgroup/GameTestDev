@@ -35,6 +35,7 @@ plain set in `specs.ts`.
 | Captiva | A light seven-seater on a small turbo and a belt: drones up to speed, soft, leans, pushes its nose wide | 1590 (58) | 0.67 | highway | front | open/open/open | 2.9 |
 | X5 xDrive40i | A big six's smooth shove and rear-led four-wheel drive: flat, quick to turn for its weight, stops short | 2240 (50) | 0.7 | sport | 38 % | open/lsd/open | 2.3 |
 | Avalon Hybrid | Long, quiet and unhurried: the motor fills in from rest, the nose leads, nothing sudden ever happens | 1690 (60) | 0.55 | comfort | front | open/open/open | 2.7 |
+| Bronco 2-door | Short, tall and on big knobbly tyres: darts and pitches, its turbo six shoves, long to stop on tarmac | 2200 (54) | 0.79 | all-terrain | 35 % | open/lsd/lsd | 3.1 |
 
 ## On the test track
 
@@ -67,6 +68,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Captiva | **9.7** (9.9*) | 10.3 | **17.4 @ 127** (17.4 @ 131*) | **178** (180) | **42.9** (42.5*) | **0.76/0.76** (0.78*) | **11.5** (11.4) |
 | X5 xDrive40i | **4.6** (4.5) | 4.9 | **13.4 @ 164** (13.15 @ 167) | **250** (250) | **39.3** (39.2*) | **0.85/0.85** (0.87*) | **12.7** (12.6) |
 | Avalon Hybrid | **7.8** (7.8) | 8.3 | **16.1 @ 142** (16 @ 146) | **180** (180) | **43.0** (42.5*) | **0.84/0.84** (0.84*) | **11.7** (11.6) |
+| Bronco 2-door | **6.3** (6.3) | 6.6 | **14.9 @ 149** (15 @ 146) | **161** (161) | **47.7** (47.1*) | **0.68/0.68** (0.7*) | **11.0** (10.9) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -91,6 +93,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Captiva | 3.3 | 5.2 | 3.0 | 1.2 | 1.4 / 88 % | 5 | 0.1 | 15.3 / 66 |
 | X5 xDrive40i | 2.6 | 4.2 | 3.0 | 2.0 | 1.7 / 80 % | 5 | 0.2 | 5.3 / 100 |
 | Avalon Hybrid | 2.9 | 4.1 | 2.4 | 1.1 | 1.5 / 91 % | 6 | 0.0 | 22.1 / 52 |
+| Bronco 2-door | 4.3 | 6.5 | 4.9 | 2.8 | 1.0 / 76 % | 4 | 0.1 | 3.8 / 107 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -166,6 +169,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Captiva:** DriveArabia's GCC figures for the 1.5 turbo with the CVT (149 hp, 255 Nm, front-driven, 180 km/h) and the maker's Middle East page for its sizes; nobody has timed one carefully, so its sprint, quarter mile, stop and cornering are worked out from its power and weight
 - **X5 xDrive40i:** Car and Driver's 2025 xDrive40i test as 0-60specs lists it (4.4 s, 13.1 s @ 104 mph) and MotorTrend's (4.6 s, 13.2 s @ 104.2 mph, 5,000 lb); BMW's own figures (280 kW, 540 Nm, 0–100 km/h in 5.4 s, 250 km/h, the ZF eight-speed's ratios); its stop and skidpad estimated from its class and tyres
 - **Avalon Hybrid:** Car and Driver's 2019 Avalon Hybrid XSE test (7.8 s, 16.0 s @ 91 mph, 3,640 lb); Toyota's figures for the 2.5 hybrid (160 kW together, the e-CVT, limited to 180 km/h); its stop and skidpad estimated from its class and tyres
+- **Bronco 2-door:** Car and Driver's 2021 Bronco First Edition two-door test (2.7 V6, ten-speed: 6.3 s, 15.0 s @ 91 mph, 4,928 lb on 35-inch tyres), Edmunds' (6.7 s) and MotorTrend's (7.7 s for a heavier four-door); Ford's figures (330 hp, 415 lb-ft, the 10R60's ratios, 4.7 axles, limited to 100 mph); its stop and skidpad estimated for a short truck on 35-inch mud tyres
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

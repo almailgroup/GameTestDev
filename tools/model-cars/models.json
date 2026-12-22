@@ -1,6 +1,88 @@
 {
   "about": "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.",
   "models": {
+    "bronco": {
+      "title": "2021 Ford Bronco 2-door",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/98b8590146a8447da52a1fefce064f0b",
+      "uid": "98b8590146a8447da52a1fefce064f0b",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 9,
+        "shape": {
+          "length": 4.412,
+          "width": 2.218,
+          "height": 1.91,
+          "wheels": 4,
+          "profile": [0.82, 0.99, 0.99, 1, 1, 1, 1, 1, 1, 0.99, 0.89, 0.75, 0.72, 0.71, 0.7, 0.68]
+        }
+      },
+      "make": "Ford",
+      "model": "Bronco 2-door",
+      "known": true,
+      "triangles": {
+        "near.body": 113939,
+        "near.door": 2616,
+        "near.steer": 2309,
+        "near.wheel": 8985,
+        "lod.body": 29980,
+        "mid.body": 9992,
+        "far.body": 3373,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 113939,
+        "near.door": 2616,
+        "near.steer": 2309,
+        "near.wheel": 7984
+      },
+      "bytes": {
+        "near": 1260408,
+        "phone": 1235596,
+        "lods": 527792
+      },
+      "sourceTriangles": 177516,
+      "meta": {
+        "uid": "98b8590146a8447da52a1fefce064f0b",
+        "name": "2021 Ford Bronco 2-door",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://npr.brightspotcdn.com/dims4/default/d393213/2147483647/strip/true/crop/3948x2388+0+0/resize/880x532!/quality/90/?url=http%3A%2F%2Fnpr-brightspot.s3.amazonaws.com%2F4a%2F3c%2Fcd3c16ed46cbb403af0a77d17ea8%2Fbronco1a.jpg)\n\nFord unveiled the 2021 Br",
+        "tags": [
+          "ford",
+          "bronco",
+          "2-door",
+          "2021",
+          "ford-bronco",
+          "forza-customs"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Forza Customs 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
     "captiva": {
       "title": "2024 Chevrolet Captiva Premier XL",
       "author": "Ddiaz Design",

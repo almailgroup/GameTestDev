@@ -2,6 +2,55 @@
   "about": "The game's vehicles (catalog.ts), by tools/build-model-cars.mjs; the rest of each: tools/model-cars/models.json.",
   "models": [
     {
+      "id": "bronco",
+      "file": "bronco.glb",
+      "phone": "bronco.phone.glb",
+      "lods": "bronco.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.4,
+      "recolour": true,
+      "label": "two-door off-roader",
+      "specs": {
+        "kw": 246,
+        "nm": 563,
+        "kg": 2200,
+        "wheelbase": 2.55,
+        "gears": [4.714, 2.997, 2.149, 1.769, 1.521, 1.275, 1, 0.853, 0.689, 0.636],
+        "reverse": 4.885,
+        "final": 4.7,
+        "to100": 6.9,
+        "top": 161,
+        "drive": "4wd",
+        "engine": "turbo",
+        "redline": 6250,
+        "springs": "suv",
+        "handling": {"front":0.54,"cg":0.79,"circle":10.9,"turns":3.1,"slack":0.2,"tyre":"at","tyreR":0.445,"pad":0.7,"stop":47.1,"under":4.2,"spare":0.07,"cd":0.53,"area":3,"split":0.35,"centre":"lsd","rearDiff":"lsd","springs":{"front":[1.16,0.13,0.11,66],"rear":[1.3,0.14,0.13,104],"roll":6.1,"damp":0.95,"anti":0.7},"shift":0.2,"stall":1.8,"lag":0.3,"launch":0.6,"slip":1.3,"esc":9,"nm":0.88}
+      },
+      "size": {
+        "length": 4.412,
+        "width": 2.218,
+        "height": 1.91
+      },
+      "wheelbase": 2.574,
+      "wheel": {
+        "radius": 0.416,
+        "width": 0.299
+      },
+      "wheels": [
+        [0.878, 1.422],
+        [-0.878, 1.422],
+        [0.866, -1.152],
+        [-0.866, -1.152]
+      ],
+      "steer": {
+        "at": [0.385, 1.314, 0.287],
+        "own": true
+      },
+      "door": true,
+      "v": "5b9d5a 31063f c87801"
+    },
+    {
       "id": "captiva",
       "file": "captiva.glb",
       "phone": "captiva.phone.glb",
