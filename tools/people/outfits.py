@@ -18,7 +18,7 @@ step = robes.smoothstep
 MADE_FROM = {
     **{n: "the MakeHuman team" for n in (
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m",
-        "hair_b", "hair_c", "hair_pony", "hair_braid", "hair_long")},
+        "hair_b", "hair_pony", "hair_braid", "hair_long")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo", "cap_m": "Margaret Toigo",
     "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "sandals_m": "Elvaerwyn", "hair_wave": "Elvaerwyn", "helmet_m": "culturalibre",
     "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
@@ -71,7 +71,7 @@ def recipes(w):
             c -= 0.10 * line(y, 0.118, 0.0020) * body
             return c, h
 
-        return w.hung("dishdasha", "m", cut, TOP, (704, 704), pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.02, 0, 1), paint=paint, bend=0.6, lods=(4600, 1600, 440))
+        return w.hung("dishdasha", "m", cut, TOP, (704, 704), pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.02, 0, 1), paint=paint, bend=0.6, lods=(4600, 1600, 440), collar=1.512)
 
     add("dishdasha", dishdasha)
 
@@ -173,7 +173,7 @@ def recipes(w):
         return f_
 
     def kameez(fig, name, hem, girth, short=False):
-        cut = robes.Cut(fig, girth=girth, hem=hem, rows=16, ease=(0.015, 0.020), sleeve=(0.016, 0.018), neck_to=1.505 if fig.sex == "m" else 1.50, sleeve_to=0.6 if short else 1.0, loose=0 if fig.sex == "m" else 24, chest=1.36 if fig.sex == "m" else 1.40)
+        cut = robes.Cut(fig, girth=girth, hem=hem, rows=16, ease=(0.015, 0.020), sleeve=(0.016, 0.018), neck_to=9.0 if fig.sex == "m" else 1.50, sleeve_to=0.6 if short else 1.0, loose=0 if fig.sex == "m" else 24, chest=1.36 if fig.sex == "m" else 1.40)
         neck = 1.482 if fig.sex == "m" else 1.50
 
         def paint(p, t, front):
@@ -189,7 +189,7 @@ def recipes(w):
             return c, h
 
         return w.hung(name, fig.sex, cut, TOP, (448, 448), frames=50, pin=lambda v: np.clip((v[:, 1] - (neck - 0.015)) / 0.02, 0, 1), paint=paint, bend=0.4, lods=(4200, 1400, 400), over=("shalwar_" + fig.sex,),
-                      neckline=None if fig.sex == "m" else (0.006, 0.086))
+                      neckline=None if fig.sex == "m" else (0.006, 0.086), collar=1.502 if fig.sex == "m" else None)
 
 
     def trousers(fig, name, size, lods=(2600, 900, 260), **k):
@@ -443,8 +443,9 @@ def recipes(w):
 
     red = lambda c: np.clip((c[..., 0] - c[..., 1:].mean(-1) - 0.10) / 0.42, 0, 1)
 
-    add("ghutra", lambda: w.model("ghutra", "m", KEFFIYEH, on_keffiyeh, HEAD, (512, 512), (3700, 1200, 340), draped(m, 1.585, 1.46),
-                                  avoid=("dishdasha",), gap=0.008, settle=lie, cut=lambda c: "end" if c[1] < 1.44 and c[2] > 0.05 else "", mask=lambda c, on: red(c) * (c.max(-1) > 0.3), ao=(0.35, 0.65)))
+    add("ghutra", lambda: w.resurfaced("ghutra", "m", KEFFIYEH, on_keffiyeh, HEAD, (560, 560), (3700, 1200, 340), draped(m, 1.585, 1.46), (1.672, 0.058), (1.0, 0.02),
+                                       pick=lambda uv, p, lab: not is_black(uv, p, lab), avoid=("dishdasha",), gap=0.007, settle=lie, mask=lambda c, on: red(c) * (c.max(-1) > 0.3)))
+
     def on_agal(v):
         p = on_keffiyeh(v)
         return p + (p - [0, 0, 0.058]) * [0.03, 0, 0.03]
@@ -587,7 +588,6 @@ def recipes(w):
         add("shades_" + s_, lambda s_=s_: shades(s_))
     cards = dict(cards=True)
     add("hair_b", lambda: w.on_head("hair_b", "m", "short04", HAIR, (320, 320), (1000, 700, 260), **cards))
-    add("hair_c", lambda: w.on_head("hair_c", "m", "short01", HAIR, (320, 320), (2500, 1000, 260), **cards))
     add("hair_pony", lambda: w.on_head("hair_pony", "f", "ponytail01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))
     add("hair_wave", lambda: w.on_head("hair_wave", "f", "elvs_hazel_hair", HAIR, (320, 320), (3000, 1200, 300), stiff=False, **cards))
     add("hair_braid", lambda: w.on_head("hair_braid", "f", "braid01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))

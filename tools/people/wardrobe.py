@@ -259,7 +259,7 @@ class Wardrobe:
     # ---------------------------------------------------------------- what is hung here
 
     def hung(self, name, sex, cut, slot, size, levels=1, finer=1, frames=55, pin=None, lods=(5200, 1700, 460), paint=None, labels=None,
-             after=None, slot_of=None, ao=(0.4, 0.6), mask=None, bumps=1.0, skirt=True, over=(), neckline=None, waistband=None, **sim):
+             after=None, slot_of=None, ao=(0.4, 0.6), mask=None, bumps=1.0, skirt=True, over=(), neckline=None, waistband=None, collar=None, **sim):
         """a garment cut by robes.py and hung on the figure; paint(maps) adds seams, pockets, plackets"""
         fig = self.figs[sex]
         lab = labels or robes.robe_labels(cut)
@@ -291,6 +291,16 @@ class Wardrobe:
             k = [W.shape[1]] + [3] * 4 + [T.shape[1]]
             o, f, u, X = cloth.subdivide(o, f, u, np.concatenate([W, *mv, v, T], 1))
             W, *mv, v, T = np.split(X, np.cumsum(k)[:-1], 1)
+        if collar is not None:
+            # a collar cut level, a little lower in front (collar: how high at the neck's middle)
+            lim = collar - 0.15 * (v[:, 2] - 0.02)
+            up_ = (T[:, 0] < 0.02) & (v[:, 1] > lim + 0.002)
+            f, u = zip(*[(q, x) for q, x in zip(f, u) if not up_[q].any()])
+            f, u = [list(q) for q in f], list(u)
+            for loop_ in cloth.loops(f):
+                L_ = np.array(loop_)
+                if v[L_, 1].min() > 1.44 and (T[L_, 0] < 0.02).all():
+                    o[L_, 1] += np.clip(lim[L_] - v[L_, 1], -0.004, 0.012)
         if waistband:
             # cut level at the top
             keep_ = [k for k, q in enumerate(f) if v[q, 1].max() < waistband + 0.004]
@@ -531,6 +541,162 @@ class Wardrobe:
         mk = mask(at) if mask else None
         return Made(P, name, size, bake.fill(c, on), None if nm is None else bake.fill(nm, on), None if mk is None else bake.fill(mk, on))
 
+    def resurfaced(self, name, sex, uid, fit, slot, size, lods, weights, head, foot, pick=None, avoid=(), gap=0.006, settle=None, mask=None, ao=(0.45, 0.55),
+                   rows=112, cols=140, jump=0.045):
+        """A headcloth made of a downloaded model's *outside*: a clean single sheet, by looking in at the
+        model from all round (over the crown, then down round the neck and shoulders) and laying a grid on
+        the first cloth met. Models fold cloth over itself, layer on layer; only the outer one is seen.
+        head: (middle of the head: y, z), foot: (y the cloth ends above, z of the body's middle)"""
+        fig = self.figs[sex]
+        z = dict(np.load(os.path.join(self.sketchfab, uid, "mesh.npz")))
+        b = z["v"]
+        P0 = fit(np.stack([b[:, 0], b[:, 2], -b[:, 1]], 1))
+        tri, tuv = [], []
+        for q, s in zip(z["f"], z["start"]):
+            q = q[q >= 0]
+            u = z["uv"][s: s + len(q)]
+            for k in range(1, len(q) - 1):
+                tri.append((q[0], q[k], q[k + 1]))
+                tuv.append(u[[0, k, k + 1]])
+        tri, tuv = np.array(tri), np.array(tuv)
+        t = parts.tree(P0, tri)
+        img = bake.load([i for i in glob.glob(os.path.join(self.sketchfab, uid, "*.png"))][0])
+        hy, hz = head
+        fy, fz = foot
+        crown = 0.105 * np.pi / 2
+        long_ = crown + hy - fy
+
+        def look(u, v):
+            """the model at a place of the sheet (u round, 0 and 1 at the back; v from the crown down)"""
+            a = (u - 0.5) * 2 * np.pi
+            d = v * long_
+            if d < crown:
+                e = (1 - d / crown) * np.pi / 2
+                o, w_ = np.array([0, hy, hz]), np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
+            else:
+                y = hy - (d - crown)
+                o, w_ = np.array([0, y, hz + (fz - hz) * smoothstep(hy - 0.08, hy - 0.26, y)]), np.array([np.sin(a), 0, np.cos(a)])
+            r = 0.55
+            for _ in range(4):
+                h = t.ray_cast((o + w_ * r).tolist(), (-w_).tolist(), r)
+                if h[0] is None:
+                    return None
+                p, i = np.array(h[0]), h[2]
+                A, B, C = P0[tri[i]]
+                e0, e1, e2 = B - A, C - A, p - A
+                d00, d01, d11, d20, d21 = e0 @ e0, e0 @ e1, e1 @ e1, e2 @ e0, e2 @ e1
+                den = d00 * d11 - d01 * d01
+                b1, b2 = ((d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den) if abs(den) > 1e-16 else (0.3, 0.3)
+                uv = (1 - b1 - b2) * tuv[i][0] + b1 * tuv[i][1] + b2 * tuv[i][2]
+                if pick is None or pick(uv * [1, -1] + [0, 1], p, 0):
+                    n = np.array(h[1])
+                    return p, uv, n if n @ w_ > 0 else -n
+                r = float((p - o) @ w_) - 0.002  # (past the cord round the head, to the cloth under it)
+            return None
+
+        grid = np.full((rows + 1, cols + 1, 3), np.nan)
+        for r in range(rows + 1):
+            for c in range(cols + 1):
+                h = look(c / cols, r / rows)
+                if h:
+                    grid[r, c] = h[0]
+        # where the cord round the head hid it: from the cloth above to the cloth below
+        for c in range(cols + 1):
+            good_ = np.nonzero(~np.isnan(grid[:, c, 0]))[0]
+            for a_, b_ in zip(good_[:-1], good_[1:]):
+                if 1 < b_ - a_ <= 13 and a_ < rows * 0.45:
+                    for r in range(a_ + 1, b_):
+                        f_ = (r - a_) / (b_ - a_)
+                        grid[r, c] = grid[a_, c] * (1 - f_) + grid[b_, c] * f_
+        # (small holes: from the cloth round them)
+        for _ in range(3):
+            bad = np.isnan(grid[..., 0])
+            near = np.zeros(bad.shape)
+            for sh in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                near += ~np.roll(bad, sh, (0, 1))
+            fillable = bad & (near >= 3)
+            for r, c in zip(*np.nonzero(fillable)):
+                if 0 < r < rows and 0 < c < cols:
+                    grid[r, c] = np.nanmean([grid[r - 1, c], grid[r + 1, c], grid[r, c - 1], grid[r, c + 1]], 0)
+        grid[:, cols] = grid[:, 0]
+        id_ = np.full(grid.shape[:2], -1)
+        ok = ~np.isnan(grid[..., 0])
+        id_[ok] = np.arange(ok.sum())
+        joint = grid[ok]
+        FJ, U = [], []
+        for r in range(rows):
+            for c in range(cols):
+                k = [(r, c), (r + 1, c), (r + 1, c + 1), (r, c + 1)]
+                q = [id_[x] for x in k]
+                if min(q) < 0:
+                    continue
+                V = joint[q]
+                if np.linalg.norm(V - np.roll(V, -1, 0), axis=1).max() > jump * (2.2 if r < rows * 0.2 else 1):
+                    continue  # one fold's edge and the cloth far behind it
+                FJ.append([int(i) for i in q])
+                U.append(np.array([[x[1] / cols, x[0] / rows] for x in k]))
+        # joined round the back, and only the big pieces
+        place = parts.weld(joint)
+        first = np.unique(place, return_index=True)[1]
+        FJ = [[int(place[i]) for i in q] for q in FJ]
+        joint = joint[first]
+        good = [k for k, q in enumerate(FJ) if len(set(q)) == 4 or len(set(q)) == 3]
+        FJ, U = [FJ[k] for k in good], [U[k] for k in good]
+        lab = components(len(joint), FJ)
+        sizes = np.bincount(lab[[q[0] for q in FJ]], minlength=lab.max() + 1)
+        good = [k for k, q in enumerate(FJ) if sizes[lab[q[0]]] > 60]
+        FJ, U = [FJ[k] for k in good], [U[k] for k in good]
+        M = cloth.neighbours(len(joint), FJ)
+        # the cut edges are steps of the grid: drawn along smoothly
+        for L_ in cloth.loops([q for q in FJ if len(set(q)) == 4]):
+            L_ = np.array(L_)
+            for _ in range(8):
+                joint[L_] += 0.5 * ((joint[np.roll(L_, 1)] + joint[np.roll(L_, -1)]) / 2 - joint[L_])
+        fine = joint.copy()
+        joint = cloth.smooth(joint, M, 2, 0.4)
+        for a_ in avoid:
+            joint = parts.push_out(joint, parts.tree(*self.surface(a_)), gap, M, wide=4, spread=10, close=4)
+        if settle:
+            joint = settle(joint, FJ, M)
+        W = weights(joint)
+        P = Part(name, sex, fig.st.rest(joint, W, fig.easy_mats), FJ, U, W, slot, name, pose=joint)
+        P.thin(lods, weights=(0.25, 0.25, 0.25), errors=(0.03, 0.12, 0.6))
+        low = P.shade(P.lods[0])
+        P.set_normals(low, fig.easy_mats)
+        n_ = P.shade(P.tris)
+        sky = parts.occlusion(P.pose, n_, [parts.tree(P.pose, P.tris)], reach=0.05, rays=16)
+        # the picture and the finest folds: the model itself, looked at once a texel
+        w_, h_ = size
+        old, bump = np.zeros((h_, w_, 2)), np.zeros((h_, w_, 3))
+        on = np.zeros((h_, w_), bool)
+        for y in range(h_):
+            for x in range(w_):
+                h = look((x + 0.5) / w_, (y + 0.5) / h_)
+                if h:
+                    old[y, x], bump[y, x], on[y, x] = h[1], h[2], True
+        T_, B_ = bake.tangents(P.pose, P.uv, P.lods[0])
+        k3 = len(P.lods[0])
+        nc, tt, bb, m2 = bake.raster(P.uv[P.lods[0]].reshape(-1, 2), np.arange(3 * k3).reshape(-1, 3), size, low[P.lods[0]].reshape(-1, 3), np.repeat(T_, 3, 0), np.repeat(B_, 3, 0))
+        nc = bake.unit(nc)
+        tt = bake.unit(tt - nc * (tt * nc).sum(-1, keepdims=True))
+        bb = bake.unit(bb - nc * (bb * nc).sum(-1, keepdims=True))
+        zz = np.maximum(0.45, (bump * nc).sum(-1))
+        xy = np.stack([(bump * tt).sum(-1) / zz, (bump * bb).sum(-1) / zz], -1)
+        both = on & m2
+        xy = np.where(both[..., None], np.clip(xy, -0.8, 0.8), 0)
+        # (what laying it on this body turned is no fold: only the fine part is kept)
+        xy = np.stack([(xy[..., k] - ndimage.gaussian_filter(xy[..., k], 14)) for k in range(2)], -1)
+        xy = np.stack([ndimage.gaussian_filter(xy[..., k], 0.8) for k in range(2)], -1) * 0.8
+        hh, ww = img.shape[:2]
+        o2 = old % 1.0
+        photo = np.stack([ndimage.map_coordinates(img[..., k], [(1 - o2[..., 1]) * hh - 0.5, o2[..., 0] * ww - 0.5], order=1, mode="nearest") for k in range(3)], -1)
+        photo = bake.fill(photo, on)
+        sh, m3 = bake.raster(P.uv, P.tris, size, sky[:, None])
+        c = np.full((h_, w_, 1), bake.NEUTRAL) * np.clip(ao[0] + ao[1] * bake.fill(sh, m3), 0, 1)
+        self.say("   ", name, len(P.tris), "->", [len(l) for l in P.lods])
+        P.bound = True
+        return Made(P, name, size, bake.srgb(np.clip(c, 0, 1)) * np.ones(3), bake.encode_normal(xy), mask(photo, on) if mask else None)
+
     def surface(self, name):
         """the outside of something already made (points as it stands easy, faces), to keep cloth off it"""
         if name.startswith("body_"):
@@ -548,6 +714,11 @@ class Wardrobe:
     def recipes(self):
         import outfits
         return outfits.recipes(self)
+
+
+def smoothstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 def components(n, faces):

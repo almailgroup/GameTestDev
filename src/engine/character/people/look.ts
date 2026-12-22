@@ -415,7 +415,7 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
     const bald = age > 38 && r() < 0.25;
     if (bald) { scalp = 0.35 + r() * 0.2; cap = 0; }
     else {
-      const cut = choose(r, [[6, "crop"], [2, "hair_b"], [2, "hair_c"]] as const);
+      const cut = choose(r, [[7, "crop"], [3, "hair_b"]] as const);
       if (cut === "crop") cap = 0.006 + r() * 0.006;
       else { parts.push(cut); cap = 0.006; }
     }

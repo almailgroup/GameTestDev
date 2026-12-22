@@ -86,7 +86,7 @@ def moves8(d):
 
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
-FAR = {"hair_b": 230, "hair_c": 230, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
+FAR = {"hair_b": 230, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
        "vest_m": 150, "agal": 84, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 480, "cap_m": 130, "tshirt_f": 220}
 
 
@@ -228,6 +228,11 @@ def covers(w, made, say):
                 deep = (0.035 if g in long else 0.018) if inner.startswith("skin") else 0.075 if inner == "blouse_f" else 0.028
                 reach = deep + (0.30 if g in long else 0.07)
                 hit = np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, d)])
+                if not inner.startswith("skin"):
+                    # (or straight out from the body's middle: a tail turned under looks the wrong way)
+                    o_ = q * [1, 0, 1] - [0, 0, 0.02]
+                    o_ /= np.maximum(1e-6, np.linalg.norm(o_, axis=1, keepdims=True))
+                    hit |= np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, o_)]) & (q[:, 1] < 1.12) & (np.abs(q[:, 0]) < 0.24)
                 if g in long:
                     # shins stay: the hem swings up off them
                     hit &= ~((q[:, 1] < 0.30) & (w.figs[s].leg[P.src[one]] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
