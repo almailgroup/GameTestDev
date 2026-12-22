@@ -12,7 +12,7 @@ import { buildShell, buildStorey, shapeOf } from "../src/world/real/interiors/bu
 import { Doors } from "../src/world/real/interiors/doors";
 import { RealInteriors } from "../src/world/real/interiors/RealInteriors";
 import { furnish, homeOf, type Furnished, type Shape } from "../src/world/real/interiors/furnish";
-import { layoutStorey, type Room } from "../src/world/real/interiors/layout";
+import { layoutStorey, THROUGH, type Room } from "../src/world/real/interiors/layout";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { env, planned, WalkWorld } from "./helpers/rooms";
 
@@ -148,6 +148,26 @@ describe("the ways in", () => {
     expect(up).toBeGreaterThan(600);
     expect(shops).toBeGreaterThan(20);
   }, 120000);
+
+  it("take you up: from the street door of any block with stairs you can walk to them and to its lift, however narrow or bent it is", () => {
+    // (3_3 to 5_4: Salmiya and Hawalli, the narrowest fronts there are; the two others have blocks with a wing before their front)
+    let up = 0;
+    for (const [i, j] of [[4, 3], [3, 3], [3, 4], [5, 4], [14, 24], [6, 7]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {
+      if (!p?.enter || !p.core?.cross) return;
+      const st = layoutStorey(p, 0)!, w = p.low[p.front]!, in0 = st.doors.find(d => d.b < 0 && d.edge === p.front && d.open?.bay === w.door), who = `${p.kind} ${k} of ${i}_${j}, ${w.n} bays, ${p.shops.length} shops`;
+      expect(in0, who).toBeDefined();
+      const got = new Set([in0!.a]);
+      for (let more = true; more;) {
+        more = false;
+        for (const [a, b] of [...st.doors.filter(d => d.b >= 0).map(d => [d.a, d.b] as const), ...st.shared.filter(o => o.open && o.len > THROUGH).map(o => [o.a, o.b] as const)]) if (got.has(a) !== got.has(b)) { got.add(a); got.add(b); more = true; }
+      }
+      const there = st.rooms.filter(r => r.kind === "stairs" || r.kind === "lift");
+      expect(there.length, who).toBeGreaterThan(p.core.lift ? 1 : 0);
+      for (const r of there) expect(got.has(r.id), `${who}: ${r.kind}`).toBe(true);
+      up++;
+    });
+    expect(up).toBeGreaterThan(900);
+  }, 180000);
 
   it("let a diwaniya's guests in from the street, through a way of its own in the lot's wall", () => {
     let n = 0;

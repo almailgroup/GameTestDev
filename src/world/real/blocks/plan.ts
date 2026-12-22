@@ -239,6 +239,8 @@ export function boxIn(q: Box2, ring: P2[], pad: number): boolean {
   return true;
 }
 
+/** how much wall a lobby and the corridor behind it need in common for a way through, m */
+const LOBBY_WAY = 1.5;
 /** how deep the entrance hall in front of the stairs should be */
 const HALL = 2.4;
 
@@ -390,7 +392,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   let levels = st.levels;
   // the door: the bay nearest the middle
   const mid = (w: WallBays): number => (w.n % 2 ? (w.n - 1) / 2 : w.n / 2 - (r() < 0.5 ? 1 : 0));
-  const shopFront = sp.low === "shopRow";
+  let shopFront = sp.low === "shopRow";
   let enter = ENTERABLE.has(b.kind) && open && !steep && FL >= 3 && area >= 22;
   if (fw.n === 0 && enter) {
     // (a short front: one bay, the door in it)
@@ -411,6 +413,11 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     const s2 = rng(b.seed * 40503 + i * 131 + 7), type: ShopType = SHOP_MIX[shopMixAt(seed, i)]!;
     shops.push({ edge: front, bay: i, type, sign: signFor(type, Math.floor(s2() * 1e6)), seed: Math.floor(s2() * 4294967296) >>> 0 });
   };
+  if (shopFront && enter && fw.n === 1 && levels > 1 && b.kind !== "baqala" && b.kind !== "coop") {
+    // (one bay wide, with storeys above: a small shop beside the way up; no room for both: the way up, or in a low one the shop)
+    if (FL >= 6.2) { fw.n = 2; fw.door = b.seed & 1; }
+    else if (levels > 2) { fw.spec = SPEC[sp.sideLow]; fw.n = Math.max(1, bayCount(fw.L, fw.spec)); fw.door = mid(fw); shopFront = false; }
+  }
   if (shopFront && enter) {
     if (fw.n < 2 || levels < 2) fw.door = NO_DOOR;
     if (fw.spec === SPEC.shopRow) for (let i = 0; i < fw.n; i++) if (i !== fw.door) shopIn(i);
@@ -429,6 +436,18 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
       if (core && !shops.length && fw.n) {
         const c = core, dw = DOORS[fw.doorKind].w / 2, in0 = (i: number) => { const x = bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2; return Math.min(x - dw - c.x0, c.x1 - x - dw); };
         if (fw.door === NO_DOOR || in0(fw.door) < 0.25) { let at = -1; for (let i = 0; i < Math.min(fw.n, NO_DOOR); i++) if (at < 0 || in0(i) > in0(at)) at = i; if (at >= 0 && (fw.door === NO_DOOR || in0(at) > in0(fw.door))) fw.door = at; }
+        // (the stairs only fit off to one side of every door there could be: no way up from the street)
+        if (in0(fw.door) < 0) core = null;
+      }
+      if (core && shops.length) {
+        // (between shops the way up is the bay before the stairs, wherever they've had to go: its lobby opens on the corridor across; none that does, or it's all one shop: no way up)
+        const c = core, over = (i: number): number => { const q = bayAt(fw.L, fw.n, fw.spec, i), x = q.c - fw.L / 2; return Math.min(i === fw.n - 1 ? fw.L / 2 : x + q.w / 2, c.x1) - Math.max(i ? x - q.w / 2 : -fw.L / 2, c.x0); };
+        if (fw.door !== NO_DOOR && over(fw.door) < LOBBY_WAY) {
+          const had = fw.door;
+          for (let i = 0; i < Math.min(fw.n, NO_DOOR); i++) if (over(i) > over(fw.door)) fw.door = i;
+          if (fw.door !== had) { shops.splice(shops.findIndex(q => q.bay === fw.door), 1); shopIn(had); shops.sort((p, q) => p.bay - q.bay); }
+        }
+        if (fw.door === NO_DOOR || over(fw.door) < LOBBY_WAY) core = null;
       }
       if (!core) {
         // (too shallow for stairs: no door that says there's a way up; the ground floor's all shops, on a street; else it's shut)
