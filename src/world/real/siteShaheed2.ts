@@ -129,18 +129,21 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
     for (const [px, pz, bx, bz] of [[-54.5, 16, -0.78, 0.626], [-160.5, 101, 0.813, -0.582]] as const) { const [s, t] = tilt(x, z, px, pz, bx, bz); if (s > -3 && s < 24 && t < 13) h = Math.max(h, 3.3 * Math.min(1, (24 - s) / 15) * Math.min(1, (13 - t) / 7) * Math.min(1, (s + 3) / 3)); }
     return h;
   };
+  // (level ground for the three oval cafés)
+  const pads = ([[-278, 186], [-191, 253], [-13, 152]] as const).map(([x, z]) => { let y = -Infinity; for (let i = 0; i < 33; i++) { const a = i * TAU / 16, r = i === 32 ? 0 : i < 16 ? 9 : 18; y = Math.max(y, c.ground(x + Math.cos(a) * r, z + Math.sin(a) * r)); } return [x, z, y] as const; });
   let steps = 0;
   const hills = (x: number, z: number): number => {
     let h = mouth(x, z);
     for (const [a, b, r, t] of [[-40, 178, 26, 1.7], [10, 142, 22, 1.4], [58, 101, 20, 1.5], [-262, 252, 20, 1.3], [-300, 172, 16, 1.2], [-90, 84, 24, 1.1], [44, 80, 22, 0.9], [-236, 178, 26, 0.7], [148, -8, 14, 1.2]] as const) { const d = Math.hypot(x - a, z - b); if (d < r) h = Math.max(h, t * (0.5 + 0.5 * Math.cos(d / r * Math.PI))); }
     // (the ground behind the lake's steps, brought up to their top)
     const dx = x + 138, dz = z - 189, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
-    if (d > 46 && d < 82 && a > 0.2 && steps) h = Math.max(h, (steps - c.ground(x, z)) * Math.min(1, Math.max(0, (82 - d) / 22)) * Math.min(1, (a - 0.2) / 0.3));
+    if (d > 52.3 && d < 82 && a > 1.35 && a < 3.1 && steps) h = Math.max(h, (steps - 0.07 - c.ground(x, z)) * Math.min(1, (82 - d) / 22, (d - 52.3) / 1.2, (a - 1.35) / 0.25, (3.1 - a) / 0.25));
+    for (const [px, pz, y] of pads) { const w = Math.min(1, (31 - Math.hypot(x - px, z - pz)) / 10); if (w > 0) h += (y - c.ground(x, z) - h) * w; }
     return h;
   };
   const waters = [{ ring: lake, flat: 8, slope: 0.1 }, { ring: stream, flat: 3, slope: 0.12 }, { ring: moat, flat: 4 }, { ring: harbour, flat: 4 }];
   const land = new Land(c, { edge: P2_EDGE, cell: 7, waters, bump: hills });
-  steps = land.waters[0]!.y + land.waters[0]!.rim + 1.4;
+  steps = land.waters[0]!.y + land.waters[0]!.rim + 1.12;
   yield* land.make();
   yield* land.draw(k, lawnTint(GRASS, 3));
   const at = (x: number, z: number) => land.at(x, z), P = new Planting(k, land, 2017);
@@ -354,9 +357,12 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
   // ---- the lake: its steps, its fountains, the stone bridge --------------------------------------------------------------------
   const lw = land.waters[0]!, rim = lw.y + lw.rim;
   k.patch(-140, 230);
-  bowl(k, c, -138, 189, rim - 0.02, 47.6, 4, 1.9, 0.35, 0.42, 2.78, "#cfc7b6", "#a9a08d", 26, [4, 12, 21]);
-  P.shape(ellipse(-138, 189, 57, 57, 24).filter(([, z]) => z > 176), 0);
-  for (let i = 0; i < 9; i++) { const a = 0.6 + i * 0.24, r = 48.1 + (i % 3) * 1.9, p = k.toWorld(-138 + Math.cos(a) * r, rim + 0.35 * (i % 3 + 1), 189 + Math.sin(a) * r); life.hangouts.push({ kind: "sit", what: "park", x: p.x, y: p.y, z: p.z, heading: k.yaw + Math.atan2(-Math.cos(a), -Math.sin(a)), r: 0.6, room: 1 }); }
+  // (three broad steps on its south-west shore, where the walk has left the water; from behind, three ways in over a short ramp each)
+  const yb = rim + 0.07, R = 52.4, a0 = 1.52, a1 = 2.8, ways = [2, 7, 11];
+  bowl(k, c, -138, 189, yb, 47.6, 3, 1.6, 0.35, a0, a1, "#cfc7b6", "#a9a08d", 14, ways);
+  for (const w of ways) { const [p, q] = [0, 1].map(e => a0 + (a1 - a0) * (w + e) / 14) as [number, number], e = (a: number, r: number, y?: number): V3 => { const x = -138 + Math.cos(a) * r, z = 189 + Math.sin(a) * r; return [x, y ?? at(x, z) + 0.05, z]; }; deck(k, c, e(p, R, steps), e(q, R, steps), e(q, R + 0.9), e(p, R + 0.9), "#b9b09c"); }
+  P.shape([...Array(9).keys()].map(i => a0 + (a1 - a0) * i / 8).flatMap((a, i, l) => i ? [[-138 + Math.cos(a) * 54, 189 + Math.sin(a) * 54] as P2] : [[-138 + Math.cos(l[8]!) * 46, 189 + Math.sin(l[8]!) * 46] as P2, [-138 + Math.cos(a) * 46, 189 + Math.sin(a) * 46] as P2, [-138 + Math.cos(a) * 54, 189 + Math.sin(a) * 54] as P2]), 1);
+  for (let i = 0; i < 9; i++) { const a = a0 + 0.1 + i * 0.13, r = 48.1 + (i % 3) * 1.6, p = k.toWorld(-138 + Math.cos(a) * r, yb + 0.35 * (i % 3 + 1), 189 + Math.sin(a) * r); life.hangouts.push({ kind: "sit", what: "park", x: p.x, y: p.y, z: p.z, heading: k.yaw + Math.atan2(-Math.cos(a), -Math.sin(a)), r: 0.6, room: 1 }); }
   k.patch(-140, 214);
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; jet(k, -143 + Math.cos(a) * 8, lw.y, 214 + Math.sin(a) * 7, 2.6 + (i % 2) * 0.5, 0.42); }
   jet(k, -143, lw.y, 214, 5.2, 0.7);

@@ -266,11 +266,18 @@ export function ribbon(k: Kit, land: Land, line: readonly P2[], w: number, col: 
   if (p.length < 2) return;
   const [L, R] = sides(p, w, !!o.closed), at = (q: P2, up = lift): V3 => [q[0], land.at(q[0], q[1]) + up, q[1]], mid = (a: P2, b: P2): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const laid: [V3, V3, V3, V3][] = [];
-  const strip = (l0: P2, r0: P2, l1: P2, r1: P2, depth: number): void => {
+  const strip = (l0: P2, r0: P2, l1: P2, r1: P2, depth: number, across = 3): void => {
     const lm = mid(l0, l1), rm = mid(r0, r1), a = at(l0), b = at(r0), d = at(r1), e = at(l1);
-    const off = Math.max(Math.abs(at(lm)[1] - (a[1] + e[1]) / 2), Math.abs(at(rm)[1] - (b[1] + d[1]) / 2), Math.abs(at(mid(lm, rm))[1] - (a[1] + b[1] + d[1] + e[1]) / 4));
+    let off = Math.max(Math.abs(at(lm)[1] - (a[1] + e[1]) / 2), Math.abs(at(rm)[1] - (b[1] + d[1]) / 2), Math.abs(at(mid(lm, rm))[1] - (a[1] + b[1] + d[1] + e[1]) / 4));
     const len = Math.hypot(l1[0] + r1[0] - l0[0] - r0[0], l1[1] + r1[1] - l0[1] - r0[1]) / 2;
-    if (depth > 0 && (off > (o.close ?? 0.02) || len > 30) && len > 1.2) { strip(l0, r0, lm, rm, depth - 1); strip(lm, rm, l1, r1, depth - 1); return; }
+    // (a bend may come between: at the quarters too)
+    if (off <= (o.close ?? 0.02) && len > 2.4) for (const [u, v, f, g] of [[l0, l1, a, e], [r0, r1, b, d]] as const) for (const t of [0.25, 0.75]) off = Math.max(off, Math.abs(at([u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t])[1] - f[1] - (g[1] - f[1]) * t));
+    if (depth > 0 && (off > (o.close ?? 0.02) || len > 30) && len > 1.2) { strip(l0, r0, lm, rm, depth - 1, across); strip(lm, rm, l1, r1, depth - 1, across); return; }
+    // (where the ground bends across it, it's laid in two halves, then four, then eight)
+    if (across > 0 && !o.border) {
+      const c0 = mid(l0, r0), c1 = mid(l1, r1);
+      if (Math.max(Math.abs(at(c0)[1] - (a[1] + b[1]) / 2), Math.abs(at(c1)[1] - (d[1] + e[1]) / 2), Math.abs(at(mid(lm, rm))[1] - (a[1] + b[1] + d[1] + e[1]) / 4)) > 0.02) { strip(l0, c0, l1, c1, Math.max(depth, 1), across - 1); strip(c0, r0, c1, r1, Math.max(depth, 1), across - 1); return; }
+    }
     if (o.walk === false) upQuad(k, a, b, d, e, col, sh); else deck(k, land.c, a, b, d, e, col, sh);
     if (o.border) laid.push([a, b, d, e]);
   };

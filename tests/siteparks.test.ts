@@ -198,6 +198,37 @@ describe("the parks' and museums' ground", () => {
     }
   });
 
+  it("has no grass coming up through its paths", () => {
+    // (Murouj's lawn and the racecourse's fairways are laid over their ground on purpose)
+    for (const id of ["boulevard", "shaheed2", "shaheed2gate", "shaheed2west"]) {
+      const { b } = made.get(id)!, grass = new Map<string, number[][]>(), ways: number[][] = [];
+      b.group.traverse(o => {
+        const g = (o as THREE.Mesh).isMesh && /lod\dg$/.test(o.name) ? (o as THREE.Mesh).geometry : null;
+        if (!g) return;
+        const p = g.getAttribute("position"), fx = g.getAttribute("aFx"), ix = g.getIndex()!;
+        for (let i = 0; i < ix.count; i += 3) {
+          const t = [0, 1, 2].flatMap(j => { const v = ix.getX(i + j); return [p.getX(v), p.getY(v), p.getZ(v)]; }), up = (t[5]! - t[2]!) * (t[6]! - t[0]!) - (t[3]! - t[0]!) * (t[8]! - t[2]!);
+          if (up < 0.6) continue;
+          // (grass is the first of the grains)
+          if (Math.round(fx.getY(ix.getX(i)) * 8) !== 1) { if (up > 1) ways.push(t); continue; }
+          for (let x = Math.floor(Math.min(t[0]!, t[3]!, t[6]!) / 8); x <= Math.max(t[0]!, t[3]!, t[6]!) / 8; x++) for (let z = Math.floor(Math.min(t[2]!, t[5]!, t[8]!) / 8); z <= Math.max(t[2]!, t[5]!, t[8]!) / 8; z++) { const k = `${x},${z}`; let c = grass.get(k); if (!c) grass.set(k, c = []); c.push(t); }
+        }
+      });
+      expect(ways.length, id).toBeGreaterThan(50);
+      let through = 0, at = "";
+      for (const t of ways) for (const [u, v] of [[0.34, 0.33], [0.1, 0.1], [0.8, 0.1], [0.1, 0.8], [0.45, 0.45], [0.1, 0.45], [0.45, 0.1]] as const) {
+        const w = 1 - u - v, x = u * t[0]! + v * t[3]! + w * t[6]!, y = u * t[1]! + v * t[4]! + w * t[7]!, z = u * t[2]! + v * t[5]! + w * t[8]!;
+        for (const g of grass.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) ?? []) {
+          const d = (g[5]! - g[8]!) * (g[0]! - g[6]!) + (g[6]! - g[3]!) * (g[2]! - g[8]!);
+          if (Math.abs(d) < 1e-9) continue;
+          const a = ((g[5]! - g[8]!) * (x - g[6]!) + (g[6]! - g[3]!) * (z - g[8]!)) / d, e = ((g[8]! - g[2]!) * (x - g[6]!) + (g[0]! - g[6]!) * (z - g[8]!)) / d, up = a * g[1]! + e * g[4]! + (1 - a - e) * g[7]! - y;
+          if (a >= 0 && e >= 0 && a + e <= 1 && up > 0.005 && up < 0.6) { through++; at = `${x.toFixed(0)}, ${z.toFixed(0)} by ${up.toFixed(2)} m`; break; }
+        }
+      }
+      expect(through, `${id}: grass through a path, last at ${at}`).toBe(0);
+    }
+  });
+
   it("knows where every plain tree and prop stands, so it's put away where its model is drawn", () => {
     // (the shader hides a tree's corners by how far its foot is: see hideNearTrees)
     let corners = 0;
@@ -274,7 +305,7 @@ describe("arriving, and walking about", () => {
       ["murouj", "along the white pavilions", [[43, 60], [42.5, 90]]],
       ["shaheed2", "in at the gate from the street's side", [[-107.8, 8.6], [-101.8, 16.5], [-95.8, 24.6]]],
       ["shaheed2", "under the white pergolas", [[-17, 92.7], [-35, 106]]],
-      ["shaheed2", "down the lake's steps", [[-138, 249], [-138, 238.5]]],
+      ["shaheed2", "down the lake's steps", [[-176.5, 241.3], [-173.6, 237.3], [-170.9, 233.6], [-166.5, 227.6]]],
       ["shaheed2", "along the old town's lane", [[98, -21.5], [105, -13]]],
       ["shaheed2gate", "through the Shaab Gate", [[-47.5, -43.4], [-39.2, -33.4]]],
       ["qurain", "to the memorial", [[-26.4, 14.6], [-27, 21], [-25, 24]]],
