@@ -208,6 +208,7 @@ export function wheelPieces(prims, comps, wheels) {
     for (const e of inside) if (!mine.has(e.c) && Math.max(...size(e.c)) < 0.07 && Math.abs(e.m[0]) > Math.abs(axle[0])) mine.add(e.c);
     for (const e of inside) if (mine.has(e.c)) w.parts.push(e.c); else still.add(e.c);
     for (const c of w.parts) for (let a = 1; a < 3; a++) { w.lo[a] = Math.min(w.lo[a], c.lo[a]); w.hi[a] = Math.max(w.hi[a], c.hi[a]); }
+    w.tyre = walls;
     // (its width the tyre's; its radius to the tread's blocks)
     w.lo[0] = tyre.lo[0]; w.hi[0] = tyre.hi[0];
     w.c = mid(w); w.r = (w.hi[1] - w.lo[1]) / 2;

@@ -3,6 +3,9 @@ import * as THREE from "three";
 import { MODELS } from "../src/world/traffic/catalog";
 import { PART } from "../src/world/traffic/carMesh";
 import { LOD_PIECES, modelSource, type LodPiece, type Piece } from "../src/world/traffic/modelCars";
+import { cyberMade } from "../src/world/traffic/cybertruck";
+import { carLods, vehicleKind } from "../src/world/traffic/vehicles";
+import { WHEEL_LEVELS, wheelGeometry } from "../src/world/traffic/wheelShapes";
 import { compareBodies } from "../tools/model-cars/compare.mjs";
 import { readNear, useModelCars } from "./helpers/modelCars";
 
@@ -89,4 +92,26 @@ describe("the traffic's bodies are the near one's shape, with nothing missing", 
       }
     }, 60_000);
   }
+
+  it("cybertruck (built when its file's read): the traffic's body whole too, its driver's door in it", () => {
+    const c = cyberMade()!, g = (x: THREE.BufferGeometry, by: [number, number, number] = [0, 0, 0], double = false): Flat => {
+      const p = x.getAttribute("position"), P = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) P.set([p.getX(i) + by[0], p.getY(i) + by[1], p.getZ(i) + by[2]], i * 3);
+      return { P, I: x.index!.array, double };
+    };
+    const near = [g(c.body, [0, 0, 0], true), g(c.door, [c.hinge[0], 0, c.hinge[2]], true)];
+    for (const [i, x] of carLods(vehicleKind("cybertruck"), 0)!.geometries.entries()) for (const [side, r] of Object.entries(compareBodies(near, [g(x)]))) {
+      expect(r.lines, `level ${i} from the ${side}`).toBeGreaterThan(500);
+      expect(r.hole, `level ${i} from the ${side}: the share missing or well behind`).toBeLessThan(0.02);
+      expect(r.out, `level ${i} from the ${side}: the share sticking out`).toBeLessThan(0.02);
+    }
+  });
+
+  it("every model's traffic wheels are whole from outside, from inside and from above (only their outsides are drawn)", () => {
+    for (const { id } of MODELS) for (const level of WHEEL_LEVELS) {
+      const x = wheelGeometry(id, level)!, P = x.getAttribute("position").array, I = x.index!.array;
+      const r = compareBodies([{ P, I, double: true }], [{ P, I }], { step: 0.02 });
+      for (const side of ["left", "right", "top", "front", "rear"] as const) expect(r[side].hole, `${id} ${level} from the ${side}`).toBeLessThan(0.04);
+    }
+  });
 });

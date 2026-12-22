@@ -23,6 +23,7 @@ import { cross, norm, dropPieces, lin, io, readModel, texel, visible, boundsOf }
 import { compareBodies, holesText } from "./compare.mjs";
 import { skin } from "./shell.mjs";
 import { drawnWheel } from "./wheel.mjs";
+import { cover } from "./cover.mjs";
 import { cutOut, edge, pieceInside } from "./door.mjs";
 import { autoLamp, autoRole, doorBox, findFrame, findPaint, findSteer, pieces, toVehicle, wheelPieces, wheelsIn, eigen } from "./auto.mjs";
 
@@ -58,6 +59,7 @@ const LOOKS = {
   lens: { part: PART.LENS, color: "#c9ced2", gloss: 0.8 },
   housing: { part: PART.CHROME, color: "#2a2c2f", gloss: 0.7 },
   tyre: { part: PART.BAKED, color: "#1b1c1e", gloss: 0.02 },
+  sidewall: { part: PART.BAKED, color: "#17181a", gloss: 0.02 },
   rim: { part: PART.CHROME, color: "#b4b8bc", gloss: 0.6 },
   rimdark: { part: PART.CHROME, color: "#3b3e42", gloss: 0.6 },
   plate: { part: PART.BAKED, color: "#eceae4", gloss: 0.2 },
@@ -73,6 +75,8 @@ const LOOKS = {
   inchrome: { part: PART.INTERIOR, color: "#8f9398", gloss: 0.7 },
   reflector: { part: PART.BAKED, color: "#6e0a10", gloss: 0.85 },
 };
+/** a tyre's wall, close by: plain rubber (no picture: they're where a tyre's maker, or a game, is written) */
+const RUBBER = [0.0086, 0.0091, 0.0097];
 /** the lamp roles: in the near pieces each its own material, lit by the game (its `extras.lamp`) */
 const LAMPS = { head: "head", drl: "drl", tail: "tail", brake: "brake", reverse: "reverse", indL: "indL", indR: "indR", redlens: "tail" };
 
@@ -144,10 +148,22 @@ export async function buildCar(cfg, file, log = console.log) {
     if (b.tex) { const r = uvRect(p, b.box); if (r) { masks.push({ material: p.material, rect: r }); badges += r.tris; } }
     else badges += dropPieces(p, b.box);
   }
+  // ---- the marks a rule covers over (on the body, on every wheel's cap, on the steering wheel's boss)
+  if (cfg.covers) {
+    const tyres = wheelsIn(pieces(kept), box.hi[1]), at = cfg.steer?.at ? { at: cfg.steer.at, t: cfg.steer.tilt } : steer && { at: steer.at, t: Math.atan2(steer.normal[1], -steer.normal[2]) };
+    for (const c of cfg.covers) {
+      const spots = c.on === "wheel" ? tyres.map(w => ({ o: w.c, axes: [[0, 0, 1], [0, 1, 0], [Math.sign(w.c[0]), 0, 0]] }))
+        : c.on === "steer" ? [{ o: at.at, axes: [[1, 0, 0], [0, Math.cos(at.t), Math.sin(at.t)], [0, Math.sin(at.t), -Math.cos(at.t)]] }] : [null];
+      for (const spot of spots) { const { prim, gone } = cover(kept, c, { spot, pieces, tagOf }); kept.push(prim); badges += gone; }
+    }
+  }
+
   // ---- the door's outline, where a rule draws one: the skins that run on past it cut along it
   const rule = cfg.door instanceof RegExp ? { match: cfg.door } : cfg.door ?? null;
   if (rule?.cut) kept.push(...cutOut(kept, rule, tagOf, log));
-  if (cfg.logos?.length || rule?.cut) {
+  // (and the ones printed in a picture: a screen's, a dial's)
+  const paints = (cfg.paints ?? []).flatMap(q => [...new Set(kept.filter(p => q.match.test(tagOf(p))).map(p => p.material))].map(material => ({ ...q, material })));
+  if (cfg.logos?.length || cfg.covers || rule?.cut) {
     kept = kept.filter(p => p.I.length);
     comps = pieces(kept);
     // (the pieces are new: the steering wheel's found among them again)
@@ -177,18 +193,22 @@ export async function buildCar(cfg, file, log = console.log) {
   const db = rule ? null : doorBox(box, wheels, steer);
   const inDoor = (p, c, tag) => p.isDoor || (rule.match ? rule.match.test(tag) : c.lo[0] > (rule.x ?? 0.6) && p.role !== "hidden" && !rule.not?.test(tag) && pieceInside(p, c, outline, rule.slack));
   const inBox = (c, b) => c.lo.every((x, a) => x >= b.lo[a]) && c.hi.every((x, a) => x <= b.hi[a]);
-  const steerComps = new Set(steer?.comps ?? []);
+  // (and all of the steering wheel found, not only the ring it was found by: its spokes, its boss, the other halves of its rim)
+  const round = steer && { at: steer.at, r: Math.max(0.195, steer.r * 1.06), tilt: Math.atan2(steer.normal[1], -steer.normal[2]) };
+  const steerComps = new Set([...(steer?.comps ?? []), ...(round ? comps.filter(c => atSteer(c, round)) : [])]);
   const pieceOf = new Map();
   for (const c of comps) {
     const p = kept[c.prim], tag = tagOf(p);
     let pc = PIECE.BODY;
-    if (wheelOf.has(c) || (cfg.wheels?.test(tag))) pc = wheelOf.get(c) === fl || (!wheelOf.has(c) && quadOf(c, frontZ) === "LF") ? PIECE.WHEEL : PIECE.WHEELS;
+    if (p.onSteer) pc = PIECE.STEER;
+    else if (wheelOf.has(c) || (cfg.wheels?.test(tag))) pc = wheelOf.get(c) === fl || (!wheelOf.has(c) && quadOf(c, frontZ) === "LF") ? PIECE.WHEEL : PIECE.WHEELS;
     else if ((p.role === "tyre" || p.role === "rim") && atWheel(c, wheels)) pc = quadOf(c, frontZ) === "LF" ? PIECE.WHEEL : PIECE.WHEELS;
     // (a front brake's caliper turns with the steering but not with the wheel: out, rather than through the rim)
     else if (still.has(c) && frontWheels.some(w => atWheel(c, [w]))) pc = PIECE.DROP;
+    // (the steering wheel before the door: its rim's near half is as far out as a door's card)
+    else if (!p.isDoor && steerComps.has(c)) pc = PIECE.STEER;
+    else if (!p.isDoor && (cfg.steer?.match ? cfg.steer.match.test(tag) : told && atSteer(c, cfg.steer))) pc = PIECE.STEER;
     else if (rule ? inDoor(p, c, tag) : db && inBox(c, db) && p.role !== "hidden") pc = PIECE.DOOR;
-    else if (steerComps.has(c)) pc = PIECE.STEER;
-    else if (cfg.steer?.match ? cfg.steer.match.test(tag) : told && atSteer(c, cfg.steer)) pc = PIECE.STEER;
     pieceOf.set(c, pc);
   }
   // (a door that's too small to be one isn't: no door, and getting in without one)
@@ -213,9 +233,11 @@ export async function buildCar(cfg, file, log = console.log) {
   }
   // (a lamp's cover, not a window made of the same clear material: low, at an end of the car, not tall)
   const atLamp = c => c.hi[1] < H * 0.8 && c.hi[1] - c.lo[1] < 0.45 && Math.max(c.hi[2], -c.lo[2]) > cfg.length * 0.32;
-  const refine = cfg.refine ?? (o => autoLamp(o, H, cfg.length));
+  // (`lampAs`: a car whose amber strips are its running lights in front, or whose tail lamps are nearer orange than red)
+  const refine = cfg.refine ?? (o => { const r = autoLamp(o, H, cfg.length), as = cfg.lampAs; return as && (r === "indL" || r === "indR") ? (o.c[2] > 0 ? as.front : as.back) ?? r : r; });
   let steerTris = 0, heads = 0, tails = 0;
   const covers = [], glassFront = [], rearRed = [];
+  const walls = new Map(wheels.flatMap(w => w.tyre.map(c => [c, w])));
   kept.forEach((p, pi) => {
     const T = tri[pi], tag = tagOf(p);
     for (let t = 0; t < p.I.length; t += 3) {
@@ -236,7 +258,11 @@ export async function buildCar(cfg, file, log = console.log) {
         const b = p.mat.baseTex ? texel(p.mat.baseTex, u, v) : [1, 1, 1], mr = p.mat.mrTex ? texel(p.mat.mrTex, u, v) : [0, 0.3, 1];
         role = mr[2] * p.mat.metal > 0.5 && lum([0, 1, 2].map(a => lin(b[a]) * p.mat.base[a])) > 0.12 ? "metal" : "auto";
       }
-      const said = T.comp[t / 3].role;
+      const said = T.comp[t / 3].role, wall = walls.get(T.comp[t / 3]);
+      if (wall) {
+        const [y, z] = [c[1] - wall.c[1], c[2] - wall.c[2]], q = cross([0, 1, 2].map(a => p.P[ib * 3 + a] - p.P[ia * 3 + a]), [0, 1, 2].map(a => p.P[ic * 3 + a] - p.P[ia * 3 + a]));
+        if (Math.hypot(y, z) < wall.r * 0.945 && Math.hypot(y, z) > wall.r * 0.5 && Math.abs(norm(q)[0]) > 0.4) role = "sidewall";
+      }
       if (said !== undefined) role = said;
       if (!role) { T.piece[t / 3] = PIECE.DROP; continue; }
       if (role === "glass" && said === undefined && atLamp(T.comp[t / 3])) role = "cover";
@@ -354,7 +380,7 @@ export async function buildCar(cfg, file, log = console.log) {
   // (the two cheaper ones from one closed skin round that: shell.mjs)
   const shape = unbake(lod);
   const mid = reshade(bakedLod(skin(shape, { size: 0.018, gap: 0.045 }), Math.min(BUDGET.mid, Math.round(lod.I.length / 3 * 0.5)), cfg.name + " mid", [0.01, 0.02, 0.04, 0.08, 0.15], log, SHAPE));
-  const far = reshade(bakedLod(skin(shape, { size: 0.03, gap: 0.07 }), BUDGET.far, cfg.name + " far", [0.02, 0.04, 0.08, 0.15, 0.3], log, SHAPE));
+  const far = reshade(bakedLod(skin(shape, { size: 0.03, gap: 0.07 }), cfg.far ?? BUDGET.far, cfg.name + " far", [0.02, 0.04, 0.08, 0.15, 0.3], log, SHAPE));
 
   // ---- the numbers the game wants
   const r3 = x => Math.round(x * 1000) / 1000;
@@ -391,7 +417,7 @@ export async function buildCar(cfg, file, log = console.log) {
   // (are they whole? each looked at beside the near pieces)
   const shapes = [...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true }));
   for (const [name, m] of [["near", lod], ["middling", mid], ["far", far]]) log(`  the ${name} traffic body's holes: ${holesText(compareBodies(shapes, [m]))}`);
-  return { doc, prims: kept, nearOut, lod, mid, far, rolling, extras, masks, opaque, stats: { source, badges } };
+  return { doc, prims: kept, nearOut, lod, mid, far, rolling, extras, masks, paints, opaque, stats: { source, badges } };
 }
 
 /** the roof's line: the outside's highest point in each of 16 slices along the car, back to front, as shares of the highest (the classifier's: a pickup's bed, a van's flat roof) */
@@ -424,7 +450,7 @@ const inside = (c, b) => c[0] >= b[0] && c[0] <= b[1] && c[1] >= b[2] && c[1] <=
 function atSteer(c, s) {
   const d = [0, 1, 2].map(a => (c.lo[a] + c.hi[a]) / 2 - s.at[a]), z = s.depth ?? [-0.07, 0.1], along = d[1] * Math.sin(s.tilt) - d[2] * Math.cos(s.tilt);
   const flat = Math.hypot(d[0], d[1] * Math.cos(s.tilt) + d[2] * Math.sin(s.tilt));
-  return flat < s.r && along > z[0] && along < z[1] && Math.hypot(...[0, 1, 2].map(a => c.hi[a] - c.lo[a])) < s.r * 2.6 && [0, 2].every(a => c.hi[a] - s.at[a] < s.r * 1.1 && s.at[a] - c.lo[a] < s.r * 1.1);
+  return flat < s.r && along > z[0] && along < z[1] && Math.hypot(...[0, 1, 2].map(a => c.hi[a] - c.lo[a])) < s.r * 3 && [0, 2].every(a => c.hi[a] - s.at[a] < s.r * 1.1 && s.at[a] - c.lo[a] < s.r * 1.1);
 }
 
 /** is a loose piece inside one of the wheels (its middle within the wheel's circle, and about its width)? */
@@ -587,9 +613,9 @@ function nearGroups(prims, tri, keep, frames) {
       if (!keep[pi][t / 3] || pc === PIECE.DROP || pc === PIECE.WHEELS) continue;
       const role = T.role[t / 3];
       const kind = LAMPS[role] ? `lamp:${LAMPS[role]}` : LOOKS[role]?.part === PART.GLASS || role === "lens" && p.mat.alpha === "BLEND" ? "glass" : role === "paint" ? "paint" : "";
-      const key = `${pc}|${mid}|${kind}|${p.flat ? "flat" : ""}`;
+      const rubber = role === "sidewall", flat = rubber ? RUBBER : p.flat, key = `${pc}|${mid}|${kind}|${rubber ? "rubber" : flat ? "flat" : ""}`;
       let g = groups.get(key);
-      if (!g) groups.set(key, g = { piece: pc, prim: p, kind, I: [] });
+      if (!g) groups.set(key, g = { piece: pc, prim: p, kind, flat, rubber, I: [] });
       g.I.push(pi, p.I[t], pi, p.I[t + 1], pi, p.I[t + 2]);
     }
   });
@@ -612,7 +638,7 @@ function nearGroups(prims, tri, keep, frames) {
       I.push(j);
     }
     const p = g.prim;
-    out.push({ piece: g.piece, material: p.material, mat: p.mat, kind: g.kind, flat: p.flat, P: Float32Array.from(P), N: Float32Array.from(N), UV: hasUV ? Float32Array.from(UV) : null, I: Uint32Array.from(I) });
+    out.push({ piece: g.piece, material: p.material, mat: p.mat, kind: g.kind, flat: g.flat, rubber: g.rubber, P: Float32Array.from(P), N: Float32Array.from(N), UV: hasUV ? Float32Array.from(UV) : null, I: Uint32Array.from(I) });
   }
   return out;
 }
@@ -699,7 +725,7 @@ function bakedTris(prims, tri, keep, cfg) {
           let s = [1, 1, 1];
           if (look.color !== "base" && p.mat.baseTex && p.UV) { const x = texel(p.mat.baseTex, p.UV[i * 2], p.UV[i * 2 + 1]); s = [lin(x[0]), lin(x[1]), lin(x[2])]; }
           col = [f[0] * s[0], f[1] * s[1], f[2] * s[2]];
-          if (look.color === "lamp") { const g = lum(col), to = Math.max(0.1, Math.min(0.42, g)); col = g > 0.01 ? col.map(x => x * to / g) : [to, to, to]; }
+          if (look.color === "lamp") { const g = lum(col), to = Math.max(0.1, Math.min(0.42, g)); col = g > 0.01 ? col.map(x => (x * 0.3 + g * 0.7) * to / g) : [to, to, to]; }
           if (cfg.tint?.[role]) col = cfg.tint[role](col);
         } else col = hex((cfg.colors && cfg.colors[role]) || look.color);
         return { p: [p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]], n: [p.N[i * 3], p.N[i * 3 + 1], p.N[i * 3 + 2]], col };
@@ -918,10 +944,10 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
   const variants = new Map();
   const matFor = (g) => {
     const base = g.material ? matOf(g.material) : null;
-    const key = `${mats.indexOf(base)}|${g.kind}|${g.flat ? "flat" : ""}`;
+    const key = `${mats.indexOf(base)}|${g.kind}|${g.rubber ? "rubber" : g.flat ? "flat" : ""}`;
     let m = variants.get(key);
     if (m) return m;
-    m = base ? (g.kind ? base.clone() : base) : doc.createMaterial("plain").setBaseColorFactor([0.5, 0.5, 0.5, 1]);
+    m = base ? (g.kind || g.flat ? base.clone() : base) : doc.createMaterial("plain").setBaseColorFactor([0.5, 0.5, 0.5, 1]);
     const ex = { ...(m.getExtras() ?? {}) };
     if (g.kind === "glass") {
       // (glass: see-through, glossy, tinted as the model's is; no transmission pass)
@@ -932,7 +958,12 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
       ex.role = "glass";
     }
     if (g.flat) m.setBaseColorTexture(null).setBaseColorFactor([...g.flat, 1]).setAlphaMode("OPAQUE");
-    if (g.kind.startsWith("lamp:")) { ex.role = "lamp"; ex.lamp = g.kind.slice(5); }
+    if (g.rubber) m.setNormalTexture(null).setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.9);
+    if (g.kind.startsWith("lamp:")) {
+      ex.role = "lamp"; ex.lamp = g.kind.slice(5);
+      // (a red lamp's picture, nearer orange on some: red)
+      if ((ex.lamp === "tail" || ex.lamp === "brake") && m.getBaseColorTexture()) { const c = m.getBaseColorFactor(); m.setBaseColorFactor([c[0], c[1] * 0.35, c[2] * 0.4, c[3]]); }
+    }
     else if (g.kind === "paint") ex.role = "paint";
     m.setExtras(ex);
     variants.set(key, m);
@@ -1022,6 +1053,15 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
       tex.setImage(await maskImage(tex.getImage(), rect, flat)).setMimeType("image/png");
     }
   }
+  // (a rule's own: a square of a picture (left, top, right, bottom, as shares of it) painted over: with what's round it, a colour, nothing at all, or a plain screen)
+  for (const q of part === "lods" ? [] : built.paints ?? []) {
+    const m = matOf(q.material);
+    if (!m) continue;
+    for (const [tex, flat] of [[m.getBaseColorTexture(), q.fill ?? null], [m.getNormalTexture(), [128, 128, 255]], [m.getEmissiveTexture(), q.fill ?? [0, 0, 0]]]) {
+      if (!tex || !q.normal && flat?.[2] === 255 && flat[0] === 128) continue;
+      tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear)).setMimeType("image/png");
+    }
+  }
   await doc.transform(textureCompress({ encoder: sharp, targetFormat: "webp", resize: [tex, tex], quality: 82, effort: 70 }));
   scene.setExtras({ ...built.extras, ...extras, triangles: tris });
   await MeshoptEncoder.ready;
@@ -1030,8 +1070,13 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
   return { bin: await out.writeBinary(doc), tris };
 }
 
+/** what's drawn on a screen whose own showed its maker's name: a map with a route on it, the time and a few buttons (no words) */
+const ART = {
+  map: (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 320 180" preserveAspectRatio="none"><rect width="320" height="180" fill="#0d1319"/><g stroke="#27333d" stroke-width="5" fill="none"><path d="M0 40H320M0 96H320M0 150H320M52 0V180M118 0V180M190 0V180M262 0V180"/></g><g stroke="#394a57" stroke-width="9" fill="none"><path d="M-5 128C70 120 120 60 205 66S300 30 330 10"/></g><path d="M85 185V150H118V96H190V66L262 40" stroke="#2f8ee0" stroke-width="7" fill="none" stroke-linejoin="round"/><path d="M85 152l-9 16 9-5 9 5z" fill="#e8eef2"/><rect width="34" height="180" fill="#070a0d"/><g fill="#8b98a3"><circle cx="17" cy="24" r="6"/><rect x="11" y="50" width="12" height="12" rx="2"/><path d="M11 100l6-10 6 10z"/><circle cx="17" cy="132" r="6" fill="none" stroke="#8b98a3" stroke-width="2"/></g><rect x="236" y="8" width="76" height="26" rx="5" fill="#0a0e12" opacity=".85"/><g stroke="#e8eef2" stroke-width="2.6" fill="none"><path d="M250 14v14M258 14h8v14h-8zM276 14h8v7h-8v7h8M292 14v7h8M300 14v14"/></g></svg>`,
+};
+
 /** a picture with a square (u0 v0 u1 v1) filled: with `flat`, or the middle colour of a ring round it */
-async function maskImage(bytes, [u0, v0, u1, v1], flat) {
+async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = false) {
   const img = sharp(Buffer.from(bytes));
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, frac = x => x - Math.floor(x);
@@ -1051,6 +1096,12 @@ async function maskImage(bytes, [u0, v0, u1, v1], flat) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const o = (((y % H) + H) % H * W + ((x % W) + W) % W) * 4;
     for (let a = 0; a < 3; a++) data[o + a] = fill[a];
+    if (clear) data[o + 3] = 0;
+  }
+  if (art) {
+    const w = x1 - x0, h = y1 - y0, over = await sharp(Buffer.from(ART[art](w, h))).ensureAlpha().raw().toBuffer();
+    // (these pictures are upside down: the bottom row first)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = ((y0 + y) * W + x0 + x) * 4, k = ((h - 1 - y) * w + x) * 4, al = over[k + 3] / 255; for (let a = 0; a < 3; a++) data[o + a] = data[o + a] * (1 - al) + over[k + a] * al; }
   }
   return new Uint8Array(await sharp(data, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer());
 }

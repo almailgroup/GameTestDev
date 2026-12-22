@@ -206,6 +206,12 @@ export const TYPICAL_HANDLING = {
   truck: { ...PICKUP, front: 0.4, cg: 1.15, circle: 18, turns: 5, pad: 0.45, stop: 62, cd: 0.7, area: 8, split: 0, shift: 0.6 },
 };
 
+/** What of an entry the game needs (catalog.json's): not its words, its road tests, nor what's as it'd be if not said (an open differential). */
+export function forGame({ says, real, ...h }) {
+  for (const k of ["frontDiff", "rearDiff"]) if (h[k] === "open") delete h[k];
+  return h;
+}
+
 /** A model's handling: its own, or its category's. By its rear/front drive where the table's a category's. */
 export function handlingOf(model, category, drive) {
   const own = model && HANDLING[model];

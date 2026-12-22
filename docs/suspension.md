@@ -11,6 +11,11 @@ The road tests are in `tests/suspension.test.ts` and `tests/helpers/handling.ts`
 come from `node tools/suspension-report.mjs`, which runs those tests and redraws
 `docs/suspension/*.svg` and `docs/suspension/data.json`.
 
+The measurements below were made on the vehicles the game had then. Now every vehicle is a model
+from the catalog (`src/world/traffic/catalog.json`), and each rides on the springs named there
+(`springs`: `suv`, `suv_irs`, `pickup`, `saloon` …, in `specs.ts`); the old SUV, the work pickup,
+the quad and the buggy are gone, their figures kept here for the bands they set.
+
 ## In short
 
 Before this change, each wheel was Jolt's spring in its frequency mode (1.35–2.0 Hz, one

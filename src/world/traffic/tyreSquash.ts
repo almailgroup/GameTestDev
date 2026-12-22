@@ -12,8 +12,8 @@ import * as THREE from "three";
  *   the eye and a camera have it), rather than flickering or seeming to go backwards.
  *
  * `squashWheel`: a rig's wheel (the near models' own materials), one set of numbers each. The traffic's
- * and the parked cars' instanced wheels carry theirs per instance (wheels.ts, `FLAT_PARS` with
- * `USE_INSTANCING`).
+ * and the parked cars' instanced wheels carry theirs per instance (`FLAT`: wheelShapes.ts puts it in
+ * their shader, wheels.ts gives the numbers).
  */
 
 /** a wheel's numbers: the ground's plane (its normal, and n · p on it, world), the wheel's middle (world) and radius, its half width and how blurred its spokes are (0 … 1) */
@@ -59,16 +59,24 @@ const FRAG = /* glsl */ `
   diffuseColor.rgb = mix(diffuseColor.rgb, tyRun, tyIn * 0.9);
 }`;
 
+/**
+ * The squash and the blur for instanced wheels, to go in their shaders: `pars` with the vertex's
+ * declarations (attributes `aFlat`: the ground's normal's x and z, n · p on it, and the tyre's radius;
+ * `aWide`: its half width, and how blurred its spokes are), `vertex` once `transformed` is set,
+ * `varying` with the fragment's declarations, `colour` once its colour is.
+ */
+export const FLAT = { pars: PARS(true), vertex: VERT(true), varying: "varying vec2 vTyre;", colour: FRAG };
+
 /** Give a material the squash (it runs after any patch the material has already). */
-export function squashed<T extends THREE.Material>(m: T, of: THREE.Material, flat: Flat | null): T {
-  const before = of.onBeforeCompile, key = of.customProgramCacheKey, instanced = !flat;
+function squashed<T extends THREE.Material>(m: T, of: THREE.Material, flat: Flat): T {
+  const before = of.onBeforeCompile, key = of.customProgramCacheKey;
   m.onBeforeCompile = (sh, r) => {
     before.call(m, sh, r);
-    if (flat) { sh.uniforms.uFlat = flat.plane; sh.uniforms.uHub = flat.hub; sh.uniforms.uWide = flat.wide; }
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\n${PARS(instanced)}`).replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERT(instanced)}`);
+    sh.uniforms.uFlat = flat.plane; sh.uniforms.uHub = flat.hub; sh.uniforms.uWide = flat.wide;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\n${PARS(false)}`).replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERT(false)}`);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTyre;").replace("#include <color_fragment>", `#include <color_fragment>\n${FRAG}`);
   };
-  m.customProgramCacheKey = () => `${key.call(of)}|flat${instanced ? "i" : ""}`;
+  m.customProgramCacheKey = () => `${key.call(of)}|flat`;
   return m;
 }
 

@@ -3,7 +3,8 @@ import { MODELS, catalogModel, type CatalogModel } from "../src/world/traffic/ca
 import { DRIVEABLE, driveSpec, handlingOf, lockFor } from "../src/engine/vehicle/specs";
 import { driverInput, steerLimit } from "../src/engine/vehicle/logic";
 import { newContact, Vehicle } from "../src/engine/vehicle/Vehicle";
-import { handlingOf as tableOf, HANDLING, TYPICAL_HANDLING } from "../tools/model-cars/handling.mjs";
+import { forGame, handlingOf as tableOf, HANDLING, TYPICAL_HANDLING } from "../tools/model-cars/handling.mjs";
+import { readCatalog } from "../tools/model-cars/catalog.mjs";
 import { cruise, HOLD, plain, roadTest, run, STEP, yawOf, type RoadTest } from "./helpers/roadtest";
 import { rollOf } from "./helpers/handling";
 
@@ -16,6 +17,9 @@ import { rollOf } from "./helpers/handling";
 const T = new Map<string, RoadTest>();
 beforeAll(async () => { for (const id of DRIVEABLE) T.set(id, await roadTest(id)); }, 240_000);
 
+/** each car's own entry in the tools' table: its character, and the real one's road test */
+const REAL = new Map(readCatalog("src/world/traffic/catalog.json").models.map(m => [m.id as string, HANDLING[m.model as string]!]));
+
 /** within `share` of a published figure (or `least` of it, for small ones) */
 const near = (got: number, real: number, share: number, what: string) => {
   expect(got, `${what}: ${got.toFixed(2)} against ${real}`).toBeGreaterThan(real * (1 - share));
@@ -25,7 +29,7 @@ const near = (got: number, real: number, share: number, what: string) => {
 describe("each car's road test, against the real one's", () => {
   for (const id of DRIVEABLE) {
     it(id, () => {
-      const t = T.get(id)!, h = catalogModel(id)!.specs.handling!, r = h.real!;
+      const t = T.get(id)!, h = REAL.get(id)!, r = h.real!;
       expect(h.says, "its character, in a line").toBeTruthy();
       near(t.to60, r.to60, 0.1, "0–60 mph, s");
       near(t.quarter, r.quarter[0]!, 0.07, "quarter mile, s");
@@ -92,6 +96,14 @@ describe("how it's put together", () => {
       const w = driveSpec(id).wheels;
       expect(w.map(x => `${x.front ? "F" : "R"}${x.x > 0 ? "L" : "R"}`), id).toEqual(["FL", "FR", "RL", "RR"]);
     }
+  });
+
+  it("the catalog has each one's own numbers from the table (written by the tool), and not its words", () => {
+    for (const [id, h] of REAL) {
+      expect(h, id).toBeTruthy();
+      expect(catalogModel(id)!.specs.handling, `${id}: run node tools/build-model-cars.mjs specs`).toEqual(forGame(h));
+    }
+    expect(new Set(REAL.values()).size).toBe(17);
   });
 
   it("the weight where the real one carries it, more on the front of all but a few", () => {

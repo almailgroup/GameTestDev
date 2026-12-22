@@ -117,8 +117,6 @@ export interface DriveSpec {
   rolling: number;
   /** where the driver sits (in its own frame), m: what the world sees as "the player" while driving */
   seat: [number, number, number];
-  /** its character in a line */
-  says?: string;
   /** open to the air: the rider shows (none of the catalog's now) */
   open: boolean;
   /** how far behind it, and how high, the chase camera sits (m) */
@@ -421,7 +419,7 @@ function fromCatalog(m: CatalogModel): RawSpec {
   // (the driver's hip, from the steering wheel: as catalog.ts's model rigs have it, modelCars.ts's seatFor)
   const seat: [number, number, number] = g.seat ?? [at[0], at[1] - 0.31, at[2] - 0.52];
   return {
-    name: m.id, label: g.label ?? m.label, says: h.says, mass, width: bodyWidth(m), length: Math.round(size.length * 0.99 * 1000) / 1000,
+    name: m.id, label: g.label ?? m.label, mass, width: bodyWidth(m), length: Math.round(size.length * 0.99 * 1000) / 1000,
     bottom, top: Math.round((size.height - 0.1) * 100) / 100, mid: 0, massY: h.cg, massZ: zb + (zf - zb) * h.front,
     wheels,
     springs: springsOf(r.springs, h),

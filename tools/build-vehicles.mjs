@@ -167,6 +167,8 @@ async function build(t) {
     return { x: r3(q[0]), y: r3(q[1]), z: r3(q[2]) };
   });
   const fb = bounds(body.map(p => ({ P: joined([p], toFrame).P })));
+  // (its credit where the other models' files have theirs)
+  doc.getRoot().getAsset().extras = { author: `${t.author} (https://sketchfab.com/${t.user})`, license: "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)", source: `https://sketchfab.com/3d-models/${t.uid}`, title: t.title };
   scene.setExtras({
     source: `https://sketchfab.com/3d-models/${t.uid}`, author: t.author, licence: "CC BY 4.0",
     scale: Math.round(k * 1e5) / 1e5,

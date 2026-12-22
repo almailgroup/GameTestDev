@@ -83,6 +83,15 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
   return look;
 }
 
+const shapes = new WeakMap<THREE.BufferGeometry, RimLook>();
+const WHITE = new THREE.MeshBasicMaterial();
+/** The same of a wheel that's a shape with its colours by corner (wheelShapes.ts). */
+export function rimLookOf(g: THREE.BufferGeometry, radius: number): RimLook {
+  let l = shapes.get(g);
+  if (!l) shapes.set(g, l = rimLook(new THREE.Mesh(g, WHITE), radius));
+  return l;
+}
+
 export class RimBlur {
   private mesh: THREE.InstancedMesh | null = null;
   private blur: THREE.InstancedBufferAttribute | null = null;
