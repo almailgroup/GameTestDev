@@ -265,7 +265,9 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
       const what: What | null = w.sells ? FOR[w.sells] ?? "shop" : b.kind === "apartment" || b.kind === "villa" || b.kind === "diwaniya" || b.kind === "farm" ? "home" : b.kind === "mosque" ? "mosque" : b.kind === "school" ? "school" : b.kind === "hospital" ? "clinic" : b.kind === "commercial" || b.kind === "civic" || b.kind === "tower" || b.kind === "warehouse" || b.kind === "workshop" ? "work" : null;
       // (a house's door in a lot's behind its gate)
       if (!what || ((b.kind === "villa" || b.kind === "diwaniya") && lot)) continue;
-      add("enter", w.x + w.nx * STEP, w.z + w.nz * STEP, facing([w.nx, w.nz]), 1, what === "mosque" ? 30 : what === "coop" ? 14 : what === "work" ? 10 : 5, what);
+      const room = what === "mosque" ? 30 : what === "coop" ? 14 : what === "work" ? 10 : 5;
+      // (a mosque's and the co-op's are wide and busy: two abreast)
+      for (const u of what === "mosque" || what === "coop" ? [-0.4, 0.4] : [0]) add("enter", w.x + w.nx * STEP - w.nz * u, w.z + w.nz * STEP + w.nx * u, facing([w.nx, w.nz]), 1, room, what);
     }
   } else if (f && f.len >= 3.5 && !walled) switch (b.kind) {
     case "commercial": {

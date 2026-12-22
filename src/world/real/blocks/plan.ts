@@ -144,9 +144,12 @@ export function groundUnder(r: P2[], ground: (x: number, z: number) => number, s
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0, hi: 0 };
 }
 
+/** shops along its ground floor: where the map says so, and in most commercial blocks, that it doesn't say it of */
+const hasShops = (b: RealBuilding): boolean => (b.flags & FLAG.SHOPS) !== 0 || (b.kind === "commercial" && (b.seed >>> 3) % 10 < 7);
+
 /** storeys: how many, the ground floor's height, the others', the parapet */
 function storeys(b: RealBuilding): { levels: number; gh: number; sh: number; para: number } {
-  const L = Math.max(1, b.levels), H = b.height, shops = (b.flags & FLAG.SHOPS) !== 0;
+  const L = Math.max(1, b.levels), H = b.height, shops = hasShops(b);
   const by = (gh: number, sh: number, para: number, n = L) => {
     if (!(H > 0)) return { levels: n, gh, sh, para };
     // (its mapped height: the storeys shared out over it)
@@ -179,7 +182,7 @@ const pick = <T>(r: () => number, l: readonly T[]): T => l[Math.floor(r() * l.le
 /** what a building's walls are like above and on the ground, front and sides */
 function specsFor(b: RealBuilding, r: () => number): { low: SpecName; high: SpecName; sideLow: SpecName; sideHigh: SpecName; door: DoorName } {
   const same = (s: SpecName, door: DoorName) => ({ low: s, high: s, sideLow: s, sideHigh: s, door });
-  const shops = (b.flags & FLAG.SHOPS) !== 0;
+  const shops = hasShops(b);
   switch (b.kind) {
     case "villa": return same(pick(r, VILLA_SPECS), "villa");
     case "diwaniya": case "farm": return same(pick(r, ["villa", "villaArch", "villa", "villaScreen"] as SpecName[]), b.kind === "farm" ? "side" : "villa");
