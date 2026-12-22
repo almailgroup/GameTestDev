@@ -15,7 +15,7 @@ const SHARP = 11.5 * Math.PI / 180;
 /** how many points curves get: near, far off, near on a phone */
 export type Fine = 0 | 1 | 2;
 /** by that: the most a curve turns at one of its points (a small one, a kerb's nose, half as much again), and how far it may be from the true one, m */
-const STEP = [12 * Math.PI / 180, 24 * Math.PI / 180, 20 * Math.PI / 180] as const, SMALL = 1.5, SAG = [0.03, 0.15, 0.08] as const;
+const STEP = [18 * Math.PI / 180, 30 * Math.PI / 180, 22 * Math.PI / 180] as const, SMALL = 1.5, SAG = [0.035, 0.25, 0.08] as const;
 
 /** points on top of each other, or in the way of a straight line, taken out */
 export function clean(v: V[]): V[] {
@@ -43,10 +43,10 @@ export function clean(v: V[]): V[] {
  * as far from it as its radius asks or there's room for (two corners share what's between them; where a
  * road's own ribbon goes on, its edge is left as that has it). A step (where a wider road runs on into a
  * narrower one) is one long curve across. (A line that isn't closed: its last point's stretch is `across`.)
- * `radius`: a corner's, from the roads either side of it and how it turns, 0 to leave it as it is, less than that if it's a bend's and no corner; `off`: gets
+ * `radius`: a corner's, from the roads either side of it and how it turns, 0 to leave it as it is, less than that if it's a bend's and no corner; `i`, which point it is; `off`: gets
  * the ground between each corner and its curve (the line's own points, then the curve back).
  */
-export function roundOff(v: V[], fine: Fine, radius: (a: Rd | null, b: Rd | null, turn: number) => number, off?: V[][]): V[] {
+export function roundOff(v: V[], fine: Fine, radius: (a: Rd | null, b: Rd | null, turn: number, i: number) => number, off?: V[][]): V[] {
   const n = v.length, len = [0];
   for (let i = 0; i < n; i++) len.push(len[i]! + len2(v[(i + 1) % n]!.x - v[i]!.x, v[(i + 1) % n]!.z - v[i]!.z));
   const L = len[n]!, dir = v.map((p, i): [number, number] => { const q = v[(i + 1) % n]!, l = len[i + 1]! - len[i]! || 1; return [(q.x - p.x) / l, (q.z - p.z) / l]; });
@@ -57,7 +57,7 @@ export function roundOff(v: V[], fine: Fine, radius: (a: Rd | null, b: Rd | null
     const free = !v[i]!.across && !v[(i + n - 1) % n]!.across, a = turnAt(i);
     if (free && Math.abs(a) < SHARP) continue;
     if (!free && v[i]!.across && v[(i + n - 1) % n]!.across) continue;
-    const R = free ? radius(v[(i + n - 1) % n]!.rd, v[i]!.rd, a) : 0;
+    const R = free ? radius(v[(i + n - 1) % n]!.rd, v[i]!.rd, a, i) : 0;
     if (R < 0) continue;
     if (free && !R) { stops.push({ i, s: len[i]!, a, T: 0, free: false }); continue; }
     stops.push({ i, s: len[i]!, a, T: free ? Math.min(30, R * Math.tan(Math.min(2.7, Math.abs(a)) / 2)) : 0, free });
@@ -108,7 +108,7 @@ export function roundOff(v: V[], fine: Fine, radius: (a: Rd | null, b: Rd | null
       const a = (px * w[1] - pz * w[0]) / den, b = (px * u[1] - pz * u[0]) / -den, k = 4 / 3 * Math.tan(Math.abs(th) / 4) / Math.tan(Math.abs(th) / 2);
       if (a > 0 && b > 0 && a < D * 3 && b < D * 3) { hp = a * k; hq = b * k; }
     }
-    const k = c.step ? (fine === 1 ? 3 : 6) : Math.max(1, Math.ceil(Math.abs(th) / Math.min(STEP[fine] * (c.R < SMALL ? 1.5 : 1), Math.sqrt(8 * SAG[fine] / Math.max(0.3, c.R))) - 0.2));
+    const k = c.step ? (fine === 1 ? 3 : 6) : Math.max(1, Math.ceil(Math.abs(th) / Math.min(STEP[fine] * (c.R < SMALL ? 1.5 : 1), Math.sqrt(8 * SAG[fine] / Math.max(0.3, c.R)))));
     const pts: V[] = [];
     for (let q = 0; q <= k; q++) {
       const t = q / k, e = 1 - t, b0 = e * e * e, b1 = 3 * e * e * t, b2 = 3 * e * t * t, b3 = t * t * t;

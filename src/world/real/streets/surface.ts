@@ -114,6 +114,25 @@ export function stations(rd: Rd): Stations {
   return st;
 }
 
+/** how far off, at most, a road's edges seen from afar may be from where they are close by, m (and its height) */
+const AFAR = 0.2, AFAR_Y = 0.05;
+/** a piece's cross-sections as seen from afar: those its shape needs (all of them by the tile's edge, where the next tile's meet them, in junctions, whose outline is the same near by, on bridges and in underpasses) */
+function fewer(st: Stations, rd: Rd): Stations {
+  const n = st.s.length, on: number[] = [0], P = (i: number, o: number): [number, number] => [st.x[i]! + st.cx[i]! * o / st.q[i]!, st.z[i]! + st.cz[i]! * o / st.q[i]!];
+  const must = (i: number) => i === n - 1 || st.x[i]! < 15 || st.z[i]! < 15 || st.x[i]! > TILE - 15 || st.z[i]! > TILE - 15 || st.s[i]! < rd.ends[0].t + 0.06 || st.s[i]! > rd.L - rd.ends[1].t - 0.06
+    || rd.seg[segAt(rd, st.s[i]! - 0.02)] !== Seg.Ground || rd.seg[segAt(rd, st.s[i]! + 0.02)] !== Seg.Ground;
+  /** can what's between two of them be left out? */
+  const straight = (a: number, b: number) => [-rd.h, rd.h].every(o => {
+    const A = P(a, o), B = P(b, o), dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz) || 1;
+    for (let k = a + 1; k < b; k++) { const C = P(k, o); if (Math.abs((C[0] - A[0]) * dz - (C[1] - A[1]) * dx) > AFAR * l || Math.abs(st.y[a]! + (st.y[b]! - st.y[a]!) * (st.s[k]! - st.s[a]!) / (st.s[b]! - st.s[a]! || 1) - st.y[k]!) > AFAR_Y) return false; }
+    return true;
+  });
+  for (let i = 1; i < n; i++) if (must(i) || !straight(on[on.length - 1]!, i + 1)) on.push(i);
+  if (on.length === n) return st;
+  const pick = (v: number[]) => on.map(i => v[i]!);
+  return { s: pick(st.s), x: pick(st.x), z: pick(st.z), cx: pick(st.cx), cz: pick(st.cz), q: pick(st.q), y: pick(st.y), item: on.slice(1).map(() => -1) };
+}
+
 function atS(rd: Rd, s: number): [number, number] {
   const { pts, len } = rd, n = pts.length;
   let i = 1;
@@ -227,7 +246,7 @@ export interface SurfaceOpts { arc: number; lod: 0 | 1 }
 /** every road surface of the tile, laid */
 export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surface {
   const items: Item[] = [];
-  const all: Stations[] = lay.rds.map(stations);
+  const within = new Set(lay.junctions.flatMap(j => j.inner)), all: Stations[] = lay.rds.map(rd => lod && !within.has(rd) ? fewer(stations(rd), rd) : stations(rd));
   const asph = (rd: Rd) => svc(rd) ? "#4d4c4b" : rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
   // (the service roads, drives and car parks' aisles, are laid last of all, junctions and all: cut
   // away wherever a street is, so one comes in at a street's edge, its end under the street)

@@ -5,6 +5,7 @@ import { CUT_IN, roundBends, STRAY } from "../src/world/real/bends";
 import { Decks } from "../src/world/real/decks";
 import { TILE } from "../src/world/real/geo";
 import { buildStreets, streetParts, type StreetEnv } from "../src/world/real/streets";
+import { kerbLine, type P3 } from "../src/world/real/streets/kerbline";
 import { KERB_FOOT } from "../src/world/real/streets/meshes";
 import { inside, sampleAt } from "../src/world/real/streets/poly";
 import type { Chain } from "../src/world/real/streets/sides";
@@ -15,7 +16,7 @@ import type { RealIndex, RealTile, TileRoad } from "../src/world/real/types";
 /**
  * Real-size Kuwait's kerbs are curves: the roads' bends are rounded as a tile is read (bends.ts), the
  * junctions' corners, the medians' noses and the turning circles as they're laid (streets/curves.ts,
- * junctions.ts, sides.ts), and a kerb has a rounded edge and slopes to the ground where it stops. Here,
+ * junctions.ts, sides.ts), where the line it follows is tidied first (kerbline.ts), and a kerb has a rounded edge and slopes to the ground where it stops. Here,
  * on real tiles: the kerbs' lines have hardly a corner left in them, no road leaves its mapped line by
  * more than it may, two tiles agree on a road that runs from one into the other, and what's stood on is
  * what's drawn. (That nothing overlaps: realStreets.test.ts.)
@@ -81,6 +82,52 @@ describe("a road's bend", () => {
   });
 });
 
+describe("the line a kerb follows", () => {
+  const run = (p: [number, number][], closed: boolean, taken = false) => {
+    const fills: P3[][] = [], round = new Set<P3>();
+    return { line: kerbLine(p.map(([x, z]) => [x, z, 0]), closed, 0, fills, () => taken, true, round), fills, round };
+  };
+  /** (the open ground is on a line's right: a ring round it runs that way about) */
+  const ring = (w: number): [number, number][] => [[0, 0], [0, w], [30, w], [30, 0]];
+  it("leaves no kerb round ground too narrow for two, nor a scrap of one", () => {
+    const n = run(ring(0.5), true);
+    expect(n.line).toBeNull();
+    expect(n.fills.length).toBe(1);
+    expect(run([[0, 0], [0.5, 0], [0.9, 0.2]], false).line).toBeNull();
+    expect(run([[0, 0], [10, 0], [20, 1]], false).line).not.toBeNull();
+  });
+  it("ends a median that runs out to nothing in a round nose, both its sides there", () => {
+    const { line, round } = run([[0, 0], [30, 1.5], [30, -1.5]], true);
+    expect(round.size).toBe(7);
+    const x = Math.min(...line!.map(p => p[0]));
+    // (two kerbs wide where it's cut)
+    expect(x).toBeGreaterThan(4);
+    expect(x).toBeLessThan(8);
+  });
+  it("keeps an island that's only narrow at its ends, and a median's wide part", () => {
+    const eye = run([[0, 0], [15, 3], [30, 0], [15, -3]], true).line!, xs = eye.map(p => p[0]);
+    expect(Math.min(...xs)).toBeLessThan(3);
+    expect(Math.max(...xs)).toBeGreaterThan(27);
+    expect(run([[0, 0], [0, 5], [26, 5], [26, 0.3], [25.7, 0]], true).line!.length).toBeGreaterThan(4);
+    // (half a metre wide for 60 m, then five: the narrow part goes, and nothing of the rest)
+    const tail = run([[0, 0], [0, 0.5], [60, 0.5], [60, 5], [80, 5], [80, 0]], true).line!.map(p => p[0]);
+    expect(Math.min(...tail)).toBeGreaterThan(58);
+    expect(Math.min(...tail)).toBeLessThan(61);
+    expect(Math.max(...tail)).toBe(80);
+  });
+  it("runs over a step to another width in a long curve, on the asphalt's side only", () => {
+    // (the asphalt is on the left, going along: at greater z)
+    const { line, fills } = run([[0, 0], [20, 0], [20, -1.5], [50, -1.5]], false), out = run([[0, -1.5], [30, -1.5], [30, 0], [50, 0]], false);
+    for (const l of [line!, out.line!]) {
+      for (let k = 1; k + 1 < l.length; k++) expect(turn(l[k - 1]!, l[k]!, l[k + 1]!)).toBeLessThan(18);
+      for (const p of l) { expect(p[1]).toBeLessThanOrEqual(1e-6); expect(p[1]).toBeGreaterThanOrEqual(-1.5 - 1e-6); }
+    }
+    expect(fills.length).toBeGreaterThan(0);
+    // (not where the curve would take another road's room)
+    expect(run([[0, 0], [20, 0], [20, -1.5], [50, -1.5]], false, true).line!.length).toBe(4);
+  });
+});
+
 describe.skipIf(!HAVE)("real tiles' kerbs", () => {
   const index = HAVE ? JSON.parse(readFileSync(DIR + "index.json", "utf8")) as RealIndex : null!;
   const terrain = HAVE ? TerrainGrid.fromBytes(index.terrain, readFileSync(DIR + "terrain.bin")) : null!;
@@ -130,6 +177,35 @@ describe.skipIf(!HAVE)("real tiles' kerbs", () => {
     expect(points).toBeGreaterThan(20_000);
     expect(corners / points).toBeLessThan(0.001);
     expect(sharp, seen.join(" | ")).toBeLessThan(10);
+  });
+
+  it("no kerb is a scrap or folds back over itself, and none runs in to where two streets meet", () => {
+    const loops: string[] = [], scraps: string[] = [], dents: string[] = [];
+    let two = 0;
+    for (const k of [...KEYS, "2_-1", "4_4", "10_19", "17_46"]) {
+      const b = tiles.get(k)?.now ?? decodeTile(bytes(k)!), { chains, lay } = parts(k, b), kerbs = (chains as Chain[]).filter(c => c.kind === "kerb");
+      const say = (p: P) => `${k} ${p[0]!.toFixed(0)},${p[1]!.toFixed(0)}`, edge = (p: P) => Math.min(p[0]!, p[1]!) < 1 || Math.max(p[0]!, p[1]!) > TILE - 1;
+      for (const c of kerbs) {
+        const p = c.pts, n = p.length, way = (i: number) => { const a = p[i % n]!, b = p[(i + 1) % n]!; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+        let L = 0;
+        for (let i = 0; i + 1 < n; i++) L += dist(p[i]!, p[i + 1]!);
+        if (L < 1.2 && !edge(p[0]!) && !edge(p[n - 1]!)) scraps.push(say(p[0]!));
+        // (how much it turns within 0.8 m: half round is a nose, more is a fold)
+        for (let i = 1; i + 1 < n; i++) {
+          let s = 0, d = 0;
+          for (let j = i; j + 1 < n && d < 0.8; j++) { let t = way(j) - way(j - 1); t -= Math.round(t / (2 * Math.PI)) * 2 * Math.PI; s += t; d += dist(p[j]!, p[j + 1]!); if (Math.abs(s) > 200 * Math.PI / 180) { loops.push(say(p[i]!)); break; } }
+        }
+      }
+      for (const j of lay.junctions) {
+        if (j.arms.length !== 2 || j.inner.length || j.arms.some(a => a.rd.r.cls === "service")) continue;
+        two++;
+        if (kerbs.some(c => off(c.pts, [j.x, j.z]) < 1.5)) dents.push(say([j.x, j.z]));
+      }
+    }
+    expect(two).toBeGreaterThan(30);
+    expect(scraps).toEqual([]);
+    expect(loops).toEqual([]);
+    expect(dents).toEqual([]);
   });
 
   it("two tiles run a road over their shared edge the same way", () => {

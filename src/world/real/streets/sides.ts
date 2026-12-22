@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { TILE } from "../geo";
 import { type Fine, len2, mitres, roundOff, thinned, type V } from "./curves";
+import { kerbLine } from "./kerbline";
 import type { Junction, Layout, Rd } from "./layout";
 import { Seg } from "./layout";
 import { area, type Box, boxOf, inside, lines, type Poly, poly, S, segmentInside, Tag, yRange } from "./poly";
@@ -34,12 +35,15 @@ export interface Chain {
 }
 
 /** how near the asphalt's edge a kerb's line keeps (and on a phone), and its pavement's (whose inner edge is under the kerb), m */
-const THIN = [0.015, 0.045] as const, THIN_PAVING = 0.08;
+const THIN = [0.02, 0.045] as const, THIN_PAVING = 0.12;
 /** how far a pavement's inner edge goes in under its kerb (2 cm higher), m */
 const UNDER = 0.1;
 
 /** a kerbed street's pavement is paved up to this rank (every town street, residential and living streets too: the ground behind is paved, cover.ts); a service road has none */
 const PAVED_RANK = 7.5;
+
+/** how wide a gap in a kerb's line is still closed, m */
+const GAP = 1.1;
 
 interface Src { kind: EdgeKind; side: number; paved: boolean; paintedKerb: boolean; rd: Rd | null }
 
@@ -61,7 +65,9 @@ function srcOf(it: Item): Src {
 export function chains(surf: Surface, structuresOnly = false, mobile = false): Chain[] {
   const set = surf.set, buf: number[] = [];
   interface E { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; src: Src; used: boolean }
-  const edges: E[] = [];
+  const edges: E[] = [], fills: { p: Poly; rd: Rd | null }[] = [], spot: number[] = [];
+  /** is there asphalt at a place, about as high? */
+  const taken = (x: number, z: number, y: number) => set.near({ x0: x, x1: x, z0: z, z1: z }, spot).some(j => { const g = set.frags[j]!; return Math.abs(g.y0 - H.road - y) < 1.5 && inside(g.p, x, z); });
   for (const f of set.frags) {
     const it = surf.items[f.item]!;
     // (far off, only the edges that have something built on them: parapets, walls)
@@ -96,6 +102,11 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
         keep = next;
         if (!keep.length) break;
       }
+      // (a slit between two roads, too narrow for an edge of its own: closed)
+      if (!structuresOnly && src.kind === "kerb") slits(keep, (a, b) => {
+        const at = (t: number, o: number): [number, number, number] => [ax + dx * t + nx * o, az + dz * t + nz * o, ay + (by - ay) * t];
+        if ((b - a) * l > 0.05 && [0.1, 0.5, 0.9].some(f => { const [x, z, y] = at(a + (b - a) * f, 0.006); return !taken(x, z, y); })) { const p = poly([at(a, -LAP), at(b, -LAP), at(b, 0.05 + LAP), at(a, 0.05 + LAP)].map(([x, z, y]) => [x, z, y + H.road, y + H.road, 0, 0]), [Tag.X, Tag.X, Tag.X, Tag.X]); if (p) fills.push({ p, rd: src.rd }); }
+      });
       for (const [a, b] of keep) {
         if ((b - a) * l < 0.05) continue;
         edges.push({ ax: ax + dx * a, az: az + dz * a, ay: ay + (by - ay) * a, bx: ax + dx * b, bz: az + dz * b, by: ay + (by - ay) * b, nx, nz, src, used: false });
@@ -116,8 +127,21 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
     return best;
   };
   const hasPrev = new Uint8Array(edges.length);
-  edges.forEach(e => { const n = nextOf(e); if (n >= 0) hasPrev[n] = 1; });
-  const out: Chain[] = [], fills: { p: Poly; rd: Rd | null }[] = [];
+  const loose: E[] = [], first = new Int32Array(edges.length);
+  edges.forEach((e, i) => { const n = first[i] = nextOf(e); if (n >= 0) hasPrev[n] = 1; else if (e.src.kind === "kerb") loose.push(e); });
+  // (an outline a wider gap breaks, where two pieces of asphalt cross: joined over it too, but to no stray scrap)
+  const over = new Map<E, number>();
+  if (!structuresOnly) for (const e of loose) {
+    if (e.bx < 0.3 || e.bz < 0.3 || e.bx > TILE - 0.3 || e.bz > TILE - 0.3) continue;
+    const i0 = Math.floor(e.bx / CELL), k0 = Math.floor(e.bz / CELL);
+    let best = -1, d = GAP;
+    for (let q = -3; q <= 3; q++) for (let r = -3; r <= 3; r++) for (const i of starts.get(key(i0 + q, k0 + r)) ?? []) {
+      const f = edges[i]!, l = len2(f.ax - e.bx, f.az - e.bz);
+      if (l < d && f !== e && !hasPrev[i] && (first[i]! >= 0 || len2(f.bx - f.ax, f.bz - f.az) > 1) && f.src.kind === "kerb" && Math.abs(f.ay - e.by) < 0.3) { d = l; best = i; }
+    }
+    if (best >= 0) { over.set(e, best); hasPrev[best] = 1; }
+  }
+  const out: Chain[] = [];
   const walk = (i0: number) => {
     const e0 = edges[i0]!;
     const pts: [number, number, number][] = [[e0.ax, e0.az, e0.ay]];
@@ -126,7 +150,10 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
       const e = edges[i]!;
       e.used = true;
       pts.push([e.bx, e.bz, e.by]);
-      i = nextOf(e, i0);
+      // (the one found before, unless another line's had it since)
+      const f = first[i]!;
+      i = f < 0 || f === i0 || !edges[f]!.used ? f : nextOf(e, i0);
+      if (i < 0) { const o = over.get(e); if (o !== undefined && (o === i0 || !edges[o]!.used)) i = o; }
       if (i === i0) { closed = true; break; }
       // (over a gap: straight across it)
       if (i >= 0 && len2(edges[i]!.ax - e.bx, edges[i]!.az - e.bz) > 0.03) pts.push([edges[i]!.ax, edges[i]!.az, edges[i]!.ay]);
@@ -140,7 +167,12 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
     thin();
     // the tip where two roads part, a corner the asphalt goes round: the kerb curves round it, the asphalt filled out to meet it
     if (s.kind === "kerb" && !structuresOnly) {
-      const r = roundTips(pts, closed, s.rd, fills, mobile ? 2 : 0);
+      const more: [number, number, number][][] = [], round = new Set<[number, number, number]>(), here = (p: number[]) => p[0]! > 0.2 && p[1]! > 0.2 && p[0]! < TILE - 0.2 && p[1]! < TILE - 0.2;
+      const l = kerbLine(pts, closed, mobile ? 2 : 0, more, taken, here(pts[0]!) && here(pts[pts.length - 1]!), round);
+      for (const o of more) fill(o, s.rd, fills);
+      if (!l) return;
+      pts.length = 0; pts.push(...l); thin();
+      const r = roundTips(pts, closed, s.rd, fills, mobile ? 2 : 0, round);
       if (r) { pts.length = 0; pts.push(...r); thin(); }
     }
     const nrm = mitres(pts, closed);
@@ -151,6 +183,13 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
   if (fills.length) lay(surf, fills);
   if (!structuresOnly) for (const [c, end] of stops(out)) slope(c, end);
   return out;
+}
+
+/** what's left between some stretches of 0 … 1 (in any order) */
+function slits(keep: [number, number][], each: (a: number, b: number) => void): void {
+  let at = 0;
+  for (const [a, b] of keep.length > 1 ? keep.slice().sort((p, q) => p[0] - q[0]) : keep) { if (a > at) each(at, a); at = b; }
+  if (at < 1) each(at, 1);
 }
 
 /** over how far a kerb that stops comes down to the ground, m */
@@ -199,9 +238,11 @@ function slope(c: Chain, end: 0 | 1): void {
 const TIP = 0.75, TIP_BACK = 6;
 /** what turns less at one point is a curve already */
 const BEND = 24 * Math.PI / 180;
+/** … unless it's more than this with a straight run either side, m: that's a slight corner, eased round by a wide curve */
+const SLIGHT = 11.5 * Math.PI / 180, RUN = 1.9, WIDE = 10;
 
-/** an edge's line with every corner the asphalt goes round curved, the asphalt that fills it out put in `fills`; null where there's none */
-function roundTips(pts: [number, number, number][], closed: boolean, rd: Rd | null, fills: { p: Poly; rd: Rd | null }[], fine: Fine): [number, number, number][] | null {
+/** an edge's line with every corner the asphalt goes round curved, the asphalt that fills it out put in `fills` (`round`: points of a curve already); null where there's none */
+function roundTips(pts: [number, number, number][], closed: boolean, rd: Rd | null, fills: { p: Poly; rd: Rd | null }[], fine: Fine, round: Set<[number, number, number]>): [number, number, number][] | null {
   // (the asphalt is on the left going along: a turn to the right is round open ground)
   const turn = (k: number): number => {
     const n = pts.length;
@@ -209,31 +250,44 @@ function roundTips(pts: [number, number, number][], closed: boolean, rd: Rd | nu
     const a = pts[(k + n - 1) % n]!, b = pts[k % n]!, c = pts[(k + 1) % n]!, ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
     return Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
   };
+  const slight = (k: number, t: number): boolean => t < -SLIGHT && t >= -BEND && [k + pts.length - 1, k + 1].every(j => { const a = pts[k]!, b = pts[j % pts.length]!; return len2(b[0] - a[0], b[1] - a[1]) > RUN; });
   let any = false;
-  for (let k = 0; k < pts.length; k++) if (Math.abs(turn(k)) > BEND) { any = true; break; }
+  for (let k = 0; k < pts.length; k++) if ((Math.abs(turn(k)) > BEND || slight(k, turn(k))) && !round.has(pts[k]!)) { any = true; break; }
   if (!any) return null;
   // (a corner in two halves a hand's breadth apart, a snag where two edges were joined: one corner)
   pts = pts.slice();
   for (let k = 0; k < (closed ? pts.length : pts.length - 1) && pts.length > 3;) {
     const j = (k + 1) % pts.length, a = pts[k]!, b = pts[j]!;
-    if (len2(b[0] - a[0], b[1] - a[1]) > 0.25 || Math.max(Math.abs(turn(k)), Math.abs(turn(j))) < BEND) { k++; continue; }
+    if (round.has(a) || round.has(b) || len2(b[0] - a[0], b[1] - a[1]) > 0.25 || Math.max(Math.abs(turn(k)), Math.abs(turn(j))) < BEND) { k++; continue; }
     const end = !closed && k === 0 ? a : !closed && j === pts.length - 1 ? b : null;
-    pts[k] = end ?? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const m: [number, number, number] = end ?? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], before = pts[(k + pts.length - 1) % pts.length]!, after = pts[(j + 1) % pts.length]!;
+    // (the line moves with it: no gap to the asphalt left beside it)
+    if (!end) for (const t of [[before, a, m], [a, b, m], [b, after, m]]) fill(t, rd, fills);
+    pts[k] = m;
     pts.splice(j, 1);
     k = Math.max(0, k - 2);
   }
   const n = pts.length;
   const off: V[][] = [], v = pts.map(([x, z, y], k): V => ({ x, z, y, across: !closed && k === n - 1, rd }));
-  const r = roundOff(v, fine, (_a, _b, t) => Math.abs(t) < BEND ? -1 : t > 0 ? 0 : Math.min(-t < 0.7 ? 4 : -t < 1.5 ? 2.5 : TIP, TIP_BACK / Math.tan(Math.min(3, -t) / 2)), off);
-  for (const o of off) {
-    for (const t of THREE.ShapeUtils.triangulateShape(o.map(q => new THREE.Vector2(q.x, q.z)), [])) {
-      const p = poly(t.map(k => o[k]!).map(q => [q.x, q.z, q.y + H.road, q.y + H.road, 0, 0]), [Tag.X, Tag.X, Tag.X]);
-      if (p) fills.push({ p, rd });
-    }
-  }
+  const r = roundOff(v, fine, (_a, _b, t, k) => round.has(pts[k]!) ? 0 : Math.abs(t) < BEND ? (slight(k, t) ? WIDE : -1) : t > 0 ? 0 : Math.min(-t < 0.7 ? 4 : -t < 1.5 ? 2.5 : TIP, TIP_BACK / Math.tan(Math.min(3, -t) / 2)), off);
+  for (const o of off) fill(o.map(q => [q.x, q.z, q.y]), rd, fills);
   // (an open line begins where it began)
   const at = closed ? 0 : r.findIndex(p => p.across) + 1;
   return r.map((_, k) => { const p = r[(k + at) % r.length]!; return [p.x, p.z, p.y]; });
+}
+
+/** how far more asphalt goes in under what it meets, m (the kerbs' line is a centimetre or so off the asphalt's: nothing's left open between) */
+const LAP = 0.025;
+/** the ground inside an outline, as pieces of asphalt */
+function fill(o: [number, number, number][], rd: Rd | null, fills: { p: Poly; rd: Rd | null }[]): void {
+  let a = 0;
+  for (let i = 0, k = o.length - 1; i < o.length; k = i++) a += o[k]![0] * o[i]![1] - o[i]![0] * o[k]![1];
+  const m = mitres(o, true), w = a > 0 ? LAP : -LAP;
+  o = o.map(([x, z, y], k) => [x + m[k]![0] * w, z + m[k]![1] * w, y]);
+  for (const t of o.length === 3 ? [[0, 1, 2]] : THREE.ShapeUtils.triangulateShape(o.map(q => new THREE.Vector2(q[0], q[1])), [])) {
+    const p = poly(t.map(k => o[k]!).map(([x, z, y]) => [x, z, y + H.road, y + H.road, 0, 0]), t.map((k, q) => { const d = Math.abs(t[(q + 1) % 3]! - k); return d === 1 || d === o.length - 1 ? Tag.K : Tag.X; }));
+    if (p) fills.push({ p, rd });
+  }
 }
 
 /** more asphalt, laid where there's none yet */
@@ -253,7 +307,7 @@ function kerbed(): (it: Item) => boolean {
 }
 
 /** how far back from a kerb's face the paving behind it stays, m (it goes under the kerb's top, a little higher) */
-const BACK = 0.08;
+const BACK = 0.2;
 /** the asphalt as what's beside it is cut to it: with a kerb along it, so much wider, and the cut's side never seen */
 function widened(surf: Surface, has: (it: Item) => boolean): FragSet {
   const frags = surf.set.frags.map(f => {
@@ -322,11 +376,26 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
       if (p) items.push({ poly: p, prio, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour, raised });
     }
   };
+  /** a small traffic island is paved all over in one piece (the strips from its two sides would meet in the middle, not quite as high) */
+  const island = (c: Chain): boolean => {
+    if (!c.closed) return false;
+    const n = c.pts.length;
+    let a = 0, L = 0, h = 0;
+    for (let i = 0, k = n - 1; i < n; k = i++) { const p = c.pts[k]!, q = c.pts[i]!; a += (p[0] * q[1] - q[0] * p[1]) / 2; L += len2(q[0] - p[0], q[1] - p[1]); h += q[2] / n; }
+    if (a >= 0 || -a > L * 1.3 || c.pts.some(p => Math.abs(p[2] - h) > 0.3)) return false;
+    const o = KERB_W - UNDER, ring = c.pts.map((p, k) => [p[0] + c.nrm[k]![0] * o, p[1] + c.nrm[k]![1] * o, p[2]] as const);
+    for (const t of THREE.ShapeUtils.triangulateShape(ring.map(q => new THREE.Vector2(q[0], q[1])), [])) {
+      const p = clipTile(poly(t.map(k => ring[k]!).map(([x, z, y]) => [x, z, y + H.road + H.raised, y - 0.05, 0, 0]), [Tag.X, Tag.X, Tag.X]));
+      if (p) items.push({ poly: p, prio: 0, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour: C.paving, raised: true });
+    }
+    return true;
+  };
   if (lod === 0) for (const c0 of cs) {
     // (a line of its own, of fewer points than the kerb's)
     const on = thinned(c0.pts, c0.closed, THIN_PAVING, k => c0.lift[k]! < 1 || (c0.lift[k - 1] ?? 1) < 1 || (c0.lift[k + 1] ?? 1) < 1), pts = on.map(k => c0.pts[k]!);
     const c: Chain = on.length < c0.pts.length ? { ...c0, pts, nrm: mitres(pts, c0.closed), lift: on.map(k => c0.lift[k]!) } : c0;
     if (c.kind === "kerb") {
+      if (c.paved && island(c)) continue;
       if (c.paved) band(c, KERB_W - UNDER, KERB_W + c.side, H.road + H.raised, H.road + H.raised, C.paving, true, 0, [Tag.X, Tag.X, Tag.O, Tag.X]);
       else band(c, KERB_W - UNDER, KERB_W + c.side, H.road + H.raised, 0.02, C.sand, false, 0.5, [Tag.X, Tag.X, Tag.X, Tag.X]);
     } else if (c.kind === "verge" && c.side > 0) {

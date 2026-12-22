@@ -91,7 +91,7 @@ function traced(j: Junction, all: Stations[]): V[][] | null {
   return outlines(parts);
 }
 
-/** an arm or an inner piece's end at a node: the way it goes out, and its two edges there (seen going out) */
+/** an arm or an inner piece's end at a node: the way it goes out, and its two edges there: `l` a quarter turn on (the way angles grow), `r` a quarter turn back */
 interface Spoke { rd: Rd; th: number; l: [number, number, number]; r: [number, number, number] }
 
 function wedges(j: Junction, all: Stations[]): { p: Poly | null; rd: Rd }[] {
@@ -99,7 +99,7 @@ function wedges(j: Junction, all: Stations[]): { p: Poly | null; rd: Rd }[] {
   const spoke = (rd: Rd, end: 0 | 1) => {
     const st = all[rd.idx]!, n = rd.pts.length, m = st.s.length;
     const o = end ? rd.pts[n - 1]! : rd.pts[0]!, q = end ? rd.pts[n - 2]! : rd.pts[1]!, i = end ? m - 2 : 0, s = end ? rd.L : 0;
-    const L = bandPoint(st, i, s, end ? rd.h : -rd.h), R = bandPoint(st, i, s, end ? -rd.h : rd.h);
+    const L = bandPoint(st, i, s, end ? -rd.h : rd.h), R = bandPoint(st, i, s, end ? rd.h : -rd.h);
     let g = at.find(a => Math.abs(a.x - o[0]) < 0.02 && Math.abs(a.z - o[1]) < 0.02);
     if (!g) at.push(g = { x: o[0], z: o[1], y: L[2], s: [] });
     g.s.push({ rd, th: Math.atan2(q[1] - o[1], q[0] - o[0]), l: L, r: R });

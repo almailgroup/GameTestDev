@@ -7,6 +7,7 @@
  */
 import { clearOfChannel } from "../causeway";
 import { TILE } from "../geo";
+import { mitres, thinned } from "./curves";
 import type { Layout, Rd } from "./layout";
 import { Seg } from "./layout";
 import { inside, S, sampleAt, segmentInside, Tag } from "./poly";
@@ -61,8 +62,23 @@ export function laid(surf: Surface, set: FragSet, items: (Item & { raised: boole
 type Line = readonly [back: number, up: number, less: number, out: number, y: number];
 const EDGE = KERB_ROUND * (1 - Math.SQRT1_2), FOOT = -0.03, SHAPE: readonly Line[] = [[0, 0, KERB_FOOT + FOOT, 1, 0], [EDGE, 1, EDGE, Math.SQRT1_2, Math.SQRT1_2], [KERB_W, 1, 0, 0, 1]];
 
+/** a kerb's three lines at one of its points, its height there so much of its own */
+const section = (p: V3, out: [number, number], lift: number): V3[] => SHAPE.map(([back, up, less]) => [p[0] + out[0] * back, p[2] + H.road + FOOT + (up * (H.kerb - FOOT) - less) * lift, p[1] + out[1] * back]);
+
+/** the kerbs as the wheels feel them: their face and top, along a line of fewer points (a tyre can't tell) */
+const FELT = 0.06;
+function rolled(cs: Chain[], o: Solids): void {
+  for (const c of cs) {
+    if (c.kind !== "kerb") continue;
+    const on = thinned(c.pts, c.closed, FELT, k => c.lift[k]! < 1 || (c.lift[k - 1] ?? 1) < 1 || (c.lift[k + 1] ?? 1) < 1), pts = on.map(k => c.pts[k]!), nrm = mitres(pts, c.closed), n = pts.length;
+    const rows = pts.map((p, k) => section(p, nrm[k]!, c.lift[on[k]!]!));
+    for (let k = 0; k < (c.closed ? n : n - 1); k++) for (let q = 0; q < 2; q++) { const a = rows[k]!, b = rows[(k + 1) % n]!; physQuad(o.laid, a[q]!, b[q]!, b[q + 1]!, a[q + 1]!); }
+  }
+}
+
 export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
   if (lod) return;
+  rolled(cs, o);
   for (const c of cs) {
     if (c.kind !== "kerb") continue;
     const n = c.pts.length, m = c.closed ? n : n - 1;
@@ -71,28 +87,21 @@ export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
     // (a ring's paint meets itself: its metres a hair longer or shorter)
     let run = 0, metre = 1;
     if (c.closed) { let L = 0; for (let k = 0; k < m; k++) L += seg(k)[2]; metre = Math.max(1, Math.round(L / 2)) * 2 / L; }
-    const at = (k: number, [back, up, less]: Line): V3 => {
-      const p = c.pts[k]!, q = c.nrm[k]!, f = c.lift[k]!;
-      return [p[0] + q[0] * back, p[2] + H.road + FOOT + (up * (H.kerb - FOOT) - less) * f, p[1] + q[1] * back];
-    };
     // a cross-section at each point, its corners shared by the stretches either side: the light runs smoothly along the bend (but not round a sharp corner) and over the edge
     const row = (p: V3[], nx: number, nz: number): number => {
       let last = 0;
       for (let q = 0; q < 3; q++) { const [x, y, z] = p[q]!, s = SHAPE[q]!; last = o.small.corner(x, y, z, -nx * s[3], s[4], -nz * s[3], colour, c.paintedKerb ? run * metre : PLAIN); }
       return last - 2;
     };
-    let was = -1, before: V3[] = [], u = c.closed ? seg(n - 1) : seg(0);
+    let was = -1, u = c.closed ? seg(n - 1) : seg(0);
     for (let k = 0; k <= m; k++) {
       const i = k % n, v = k < m || c.closed ? seg(k % m) : u, sharp = u[0] * v[0] + u[1] * v[1] < 0.85;
-      const x = u[0] + v[0], z = u[1] + v[1], l = Math.hypot(x, z) || 1, p = SHAPE.map(s => at(i, s));
+      const x = u[0] + v[0], z = u[1] + v[1], l = Math.hypot(x, z) || 1, p = section(c.pts[i]!, c.nrm[i]!, c.lift[i]!);
       let r = sharp ? row(p, u[0], u[1]) : row(p, x / l, z / l);
-      if (was >= 0) for (let q = 0; q < 2; q++) {
-        o.small.face(was + q, r + q, r + q + 1, was + q + 1);
-        physQuad(o.laid, before[q]!, p[q]!, p[q + 1]!, before[q + 1]!);
-      }
+      if (was >= 0) for (let q = 0; q < 2; q++) o.small.face(was + q, r + q, r + q + 1, was + q + 1);
       if (k === m) break;
       if (sharp) r = row(p, v[0], v[1]);
-      was = r; before = p; u = v; run += v[2];
+      was = r; u = v; run += v[2];
     }
   }
 }

@@ -24,9 +24,9 @@ export const STRAY = 1;
 /** how much further in than mapped the asphalt's inner edge may come at a sharp turn, m */
 export const CUT_IN = 1;
 /** how far a drawn kerb may be from its curve, m (a service road has no kerb) */
-const SAG = 0.025, SAG_SERVICE = 0.12;
+const SAG = 0.04, SAG_SERVICE = 0.2;
 /** the most, and the least, a curve turns at one of its points (less can't be seen) */
-const STEP = 8 * Math.PI / 180, STEP_SERVICE = 20 * Math.PI / 180, SLIGHT = 5 * Math.PI / 180;
+const STEP = 10 * Math.PI / 180, STEP_SERVICE = 20 * Math.PI / 180, SLIGHT = 5 * Math.PI / 180;
 /** the mapping's own wobble, taken out before the curves are made, m */
 const WOBBLE = 0.2;
 /**
