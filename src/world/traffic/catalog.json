@@ -515,7 +515,7 @@
         "engine": "turbo",
         "redline": 7000,
         "springs": "suv_irs",
-        "handling": {"front":0.5,"cg":0.7,"circle":12.6,"turns":2.3,"tyre":"sport","tyreR":0.378,"pad":0.87,"stop":39.2,"under":2.7,"spare":0.07,"cd":0.33,"area":2.9,"split":0.38,"centre":"lsd","springs":{"front":[1.2,0.09,0.085,56],"rear":[1.34,0.1,0.09,58],"roll":4.1,"damp":1,"anti":1},"shift":0.12,"stall":1.9,"lag":0.1,"slip":1,"esc":7,"nm":0.92}
+        "handling": {"front":0.5,"cg":0.7,"circle":12.6,"turns":2.3,"tyre":"sport","tyreR":0.378,"pad":0.89,"stop":40.8,"under":2.7,"spare":0.07,"cd":0.33,"area":2.9,"split":0.38,"centre":"lsd","springs":{"front":[1.2,0.09,0.085,56],"rear":[1.34,0.1,0.09,58],"roll":4.3,"damp":1,"anti":1},"shift":0.12,"stall":1.9,"lag":0.1,"slip":1,"esc":7,"nm":0.92}
       },
       "size": {
         "length": 4.935,
@@ -858,7 +858,7 @@
         "engine": "sc",
         "redline": 6500,
         "springs": "air",
-        "handling": {"front":0.52,"cg":0.7,"circle":12.3,"turns":2.7,"tyre":"sport","tyreR":0.39,"pad":0.88,"stop":36.5,"under":2.6,"spare":0.06,"cd":0.37,"area":2.9,"split":0.5,"centre":"lsd","rearDiff":"lsd","springs":{"front":[1.3,0.1,0.085,62],"rear":[1.45,0.11,0.09,64],"roll":4,"damp":1.05,"anti":0.9},"shift":0.12,"stall":2,"lag":0.03,"launch":0.8,"slip":1.4,"esc":10,"nm":0.86}
+        "handling": {"front":0.52,"cg":0.7,"circle":12.3,"turns":2.7,"tyre":"sport","tyreR":0.39,"pad":0.88,"stop":36.5,"under":2.6,"spare":0.06,"cd":0.37,"area":2.9,"split":0.5,"centre":"lsd","rearDiff":"lsd","springs":{"front":[1.3,0.1,0.085,62],"rear":[1.45,0.11,0.09,64],"roll":3.5,"damp":1.05,"anti":0.9},"shift":0.12,"stall":2,"lag":0.03,"launch":0.8,"slip":1.4,"esc":10,"nm":0.86}
       },
       "size": {
         "length": 4.872,
@@ -1393,7 +1393,7 @@
       "specs": {
         "kw": 160,
         "nm": 320,
-        "kg": 1690,
+        "kg": 1676,
         "wheelbase": 2.87,
         "gears": [2.8, 1.8, 1.25, 0.95, 0.72],
         "reverse": 2.8,
@@ -1404,7 +1404,7 @@
         "engine": "hybrid",
         "redline": 6000,
         "springs": "saloon",
-        "handling": {"front":0.6,"cg":0.55,"circle":11.6,"turns":2.7,"tyre":"comfort","tyreR":0.334,"pad":0.84,"stop":42.5,"under":3,"spare":0.13,"cd":0.27,"area":2.3,"split":1,"centre":"open","springs":{"front":[1.22,0.08,0.075,40],"rear":[1.36,0.085,0.08,38],"roll":4,"damp":0.95,"anti":1},"shift":0.12,"stall":1.3,"lag":0.1,"slip":0.8,"esc":6,"nm":0.84}
+        "handling": {"front":0.6,"cg":0.55,"circle":11.8,"turns":2.7,"tyre":"comfort","tyreR":0.334,"pad":0.84,"stop":42.5,"under":3.1,"spare":0.13,"cd":0.27,"area":2.3,"split":1,"centre":"open","springs":{"front":[1.22,0.08,0.075,40],"rear":[1.36,0.085,0.08,38],"roll":4.35,"damp":0.95,"anti":1},"shift":0.12,"stall":1.3,"lag":0.1,"slip":0.8,"esc":6,"nm":0.84}
       },
       "size": {
         "length": 4.974,
@@ -1502,7 +1502,7 @@
         "engine": "hybrid",
         "redline": 6000,
         "springs": "saloon",
-        "handling": {"front":0.585,"cg":0.55,"circle":11.4,"turns":2.7,"tyre":"comfort","tyreR":0.334,"pad":0.84,"stop":43.2,"under":3,"spare":0.11,"cd":0.28,"area":2.28,"split":1,"centre":"open","springs":{"front":[1.25,0.085,0.08,44],"rear":[1.4,0.09,0.085,44],"roll":4.2,"damp":0.95,"anti":1},"shift":0.1,"stall":1.2,"lag":0.1,"slip":0.8,"esc":6,"nm":0.86}
+        "handling": {"front":0.585,"cg":0.55,"circle":11.4,"turns":2.7,"tyre":"comfort","tyreR":0.334,"pad":0.84,"stop":43.2,"under":2.75,"spare":0.11,"cd":0.28,"area":2.28,"split":1,"centre":"open","springs":{"front":[1.29,0.085,0.08,44],"rear":[1.44,0.09,0.085,44],"roll":3.95,"damp":0.95,"anti":1},"shift":0.1,"stall":1.2,"lag":0.1,"slip":0.8,"esc":6,"nm":0.86}
       },
       "size": {
         "length": 4.885,
@@ -1698,7 +1698,7 @@
         "engine": "hybrid",
         "redline": 6000,
         "springs": "saloon",
-        "handling": {"front":0.6,"cg":0.56,"circle":11.8,"turns":2.6,"tyre":"comfort","tyreR":0.334,"pad":0.83,"stop":41.3,"under":3.3,"spare":0.14,"cd":0.26,"area":2.3,"split":1,"centre":"open","springs":{"front":[1.2,0.085,0.08,42],"rear":[1.34,0.09,0.085,40],"roll":4.4,"damp":0.9,"anti":1},"shift":0.1,"stall":1.3,"lag":0.1,"slip":0.8,"esc":6,"nm":0.85}
+        "handling": {"front":0.6,"cg":0.56,"circle":11.8,"turns":2.6,"tyre":"comfort","tyreR":0.334,"pad":0.81,"stop":41.3,"under":3.45,"spare":0.14,"cd":0.26,"area":2.3,"split":1,"centre":"open","springs":{"front":[1.16,0.085,0.08,42],"rear":[1.29,0.09,0.085,40],"roll":4.75,"damp":0.9,"anti":1},"shift":0.1,"stall":1.3,"lag":0.1,"slip":0.8,"esc":6,"nm":0.85}
       },
       "size": {
         "length": 4.975,
@@ -1845,7 +1845,7 @@
         "engine": "turbo",
         "redline": 6500,
         "springs": "saloon",
-        "handling": {"front":0.61,"cg":0.56,"circle":11.4,"turns":2.7,"tyre":"highway","tyreR":0.34,"pad":0.86,"stop":39.5,"under":3.1,"spare":0.13,"cd":0.29,"area":2.25,"split":1,"centre":"open","springs":{"front":[1.24,0.085,0.08,40],"rear":[1.38,0.09,0.09,38],"roll":4.3,"damp":0.95,"anti":1},"shift":0.1,"stall":1.6,"lag":0.14,"slip":0.8,"esc":6,"nm":0.9}
+        "handling": {"front":0.61,"cg":0.56,"circle":11.4,"turns":2.7,"tyre":"highway","tyreR":0.34,"pad":0.86,"stop":39.5,"under":3.5,"spare":0.13,"cd":0.29,"area":2.25,"split":1,"centre":"open","springs":{"front":[1.24,0.085,0.08,40],"rear":[1.38,0.09,0.09,38],"roll":4.3,"damp":0.95,"anti":1},"shift":0.1,"stall":1.6,"lag":0.14,"slip":0.8,"esc":6,"nm":0.88}
       },
       "size": {
         "length": 4.933,

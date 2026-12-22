@@ -10,6 +10,10 @@ import { forgetModel, loadFirst, loadModel, modelFailed } from "./modelCars";
  * - The set: every category the catalog has a model of has at least one, the rest shared out as the
  *   roads' traffic is (catalog.ts's MIX); within a category the models are drawn by their weights, so
  *   the common ones are in more often than the rare. A seed picks it: another each visit.
+ * - The rare stay rare: a category's whole share of the traffic goes to its models in play, so two
+ *   exotic ones alone would be every tenth car for minutes. No more than one of a category's rare
+ *   models (`RARE`) is in at a time, beside common ones that take most of its share: a rare one that
+ *   comes takes the last one's place.
  * - It turns over: every `every` seconds, and sooner once the player's gone `after` metres, the
  *   model that's been out longest comes in (its file fetched and its shapes made a bit at a time
  *   between frames: modelCars.ts `loadModel`), and the one of its category that's been in longest
@@ -39,6 +43,8 @@ export const POOL = {
 } as const;
 /** seconds between one model coming in and the next; metres travelled that bring the next sooner, and no sooner than this many seconds */
 export const SWAP_EVERY = 60, SWAP_AFTER = 1200, SWAP_GAP = 15;
+/** a model with less than this share of its category's commonest one's weight is rare; a category with less than this much of the traffic (percent) is itself, and may be served by a rare one alone */
+const RARE = 0.4, SMALL = 5;
 /** a model that's left play and isn't in use for this long gives its shapes back, s */
 const LET_GO = 4;
 
@@ -78,9 +84,16 @@ function roadShare(c: Category): number {
   return ((MIX.highway[c] ?? 0) + (MIX.main[c] ?? 0) + (MIX.street[c] ?? 0)) / 3;
 }
 
+/** the rare models of the categories that carry a good part of the traffic */
+function rareOnes(models: readonly CatalogModel[]): Set<CatalogModel> {
+  const top = new Map<Category, number>();
+  for (const m of models) top.set(m.category, Math.max(top.get(m.category) ?? 0, m.weight));
+  return new Set(models.filter(m => m.weight > 0 && m.weight < top.get(m.category)! * RARE && roadShare(m.category) >= SMALL));
+}
+
 /**
  * How many of each category are in play when `n` models are: one of every category that has a
- * model, then each place more to the category furthest short of its share of the traffic, none
+ * model (then one more of those with rare ones, for a common one to be beside them), then each place more to the category furthest short of its share of the traffic, none
  * given more than it has.
  */
 export function poolPlan(n: number, models: readonly CatalogModel[] = MODELS): Map<Category, number> {
@@ -89,7 +102,9 @@ export function poolPlan(n: number, models: readonly CatalogModel[] = MODELS): M
   const cats = CATEGORIES.filter(c => have.has(c)), plan = new Map<Category, number>(cats.map(c => [c, 1]));
   // (a kind no road's mix has: as a rare one)
   const share = (c: Category) => Math.max(roadShare(c), 0.5), total = cats.reduce((a, c) => a + share(c), 0);
-  for (let left = n - cats.length; left > 0; left--) {
+  let left = n - cats.length;
+  for (const c of new Set([...rareOnes(models)].map(m => m.category))) if (left > 0) { plan.set(c, 2); left--; }
+  for (; left > 0; left--) {
     let best: Category | null = null, short = -Infinity;
     for (const c of cats) {
       const d = n * share(c) / total - plan.get(c)!;
@@ -120,6 +135,7 @@ export class CarPool {
   /** every model that's been in play so far */
   private readonly met = new Set<string>();
   private readonly plan: Map<Category, number>;
+  private readonly rare: Set<CatalogModel>;
   private coming = 0;
   private clock = 0;
   private since = 0;
@@ -132,15 +148,18 @@ export class CarPool {
     this.models = (o.models ?? MODELS).filter(m => m.weight > 0);
     for (const m of this.models) this.byId.set(m.id, m);
     this.plan = poolPlan(o.size, this.models);
+    this.rare = rareOnes(this.models);
     // every model in an order of its own for this seed, the heavier weights mostly sooner
     // (each drawn with its weight, without putting any back: Efraimidis and Spirakis's keys)
     const key = new Map(this.models.map((m, i) => [m, Math.pow(Math.max(1e-9, seeded(o.seed * 7919 + i * 104729 + 17)), 1 / m.weight)]));
     const order = [...this.models].sort((a, b) => key.get(b)! - key.get(a)!);
     // the first set: each category's share of it, in that order; the rest queue up behind
     const first = poolPlan(Math.min(o.first, o.size), this.models), taken = new Map<Category, number>();
+    // (no second rare one of a category, nor one with no place left for a common one)
+    const full = (m: CatalogModel, n: number) => this.rare.has(m) && ((first.get(m.category) ?? 0) < 2 || this.playing.some(p => p.category === m.category && this.rare.has(p)) || n + 1 >= first.get(m.category)! && !this.playing.some(p => p.category === m.category && !this.rare.has(p)));
     for (const m of order) {
       const n = taken.get(m.category) ?? 0;
-      if (n < (first.get(m.category) ?? 0)) { taken.set(m.category, n + 1); this.playing.push(m); this.state.set(m.id, "in"); this.met.add(m.id); }
+      if (n < (first.get(m.category) ?? 0) && !full(m, n)) { taken.set(m.category, n + 1); this.playing.push(m); this.state.set(m.id, "in"); this.met.add(m.id); }
       else this.queue.push(m);
     }
   }
@@ -210,11 +229,17 @@ export class CarPool {
     return false;
   }
 
-  /** who'd leave for a newcomer of a category: the longest in with no car parked about; `any`: or else the longest in (they're in the list in the order they came) */
-  private leaver(c: Category, any: boolean): CatalogModel | undefined {
+  /** a category's rare model in play, if it has one */
+  private rareIn(c: Category): CatalogModel | undefined {
+    return this.playing.find(m => m.category === c && this.rare.has(m));
+  }
+
+  /** who'd leave for a newcomer: the longest in of its category with no car parked about (for a rare one: the rare one that's in); `any`: or else the longest in (they're in the list in the order they came) */
+  private leaver(by: CatalogModel, any: boolean): CatalogModel | undefined {
     let first: CatalogModel | undefined;
+    const only = this.rare.has(by) ? this.rareIn(by.category) : undefined;
     for (const m of this.playing) {
-      if (m.category !== c) continue;
+      if (m.category !== by.category || only && m !== only) continue;
       if (!this.parked(m.id)) return m;
       first ??= m;
     }
@@ -238,8 +263,10 @@ export class CarPool {
       if (!this.byId.has(m.id)) continue;
       const n = this.count(m.category);
       if (filling ? n >= (this.plan.get(m.category) ?? 0) : n < 1) continue;
+      // (a rare one waits while the places fill up if its category has one in)
+      if (filling && this.rare.has(m) && this.rareIn(m.category)) continue;
       // (the last place to linger in isn't given to one that would stay in it)
-      if (!filling && room <= 1 && !this.leaver(m.category, false)) continue;
+      if (!filling && room <= 1 && !this.leaver(m, false)) continue;
       this.since = 0;
       this.atX = x; this.atZ = z;
       this.bring(m, !filling);
@@ -254,7 +281,7 @@ export class CarPool {
       if (q >= 0) this.queue.splice(q, 1);
       const l = this.lingering.findIndex(e => e.id === m.id);
       if (l >= 0) this.lingering.splice(l, 1);
-      const old = swap ? this.leaver(m.category, true) : undefined;
+      const old = swap ? this.leaver(m, true) : undefined;
       if (old) this.leave(old);
       this.playing.push(m);
       this.state.set(m.id, "in");

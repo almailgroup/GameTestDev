@@ -59,6 +59,9 @@ function rig(o: Partial<PoolOptions> & { models?: readonly CatalogModel[] } = {}
 
 const byCategory = (list: readonly CatalogModel[]) => { const n: Partial<Record<Category, number>> = {}; for (const m of list) n[m.category] = (n[m.category] ?? 0) + 1; return n; };
 
+/** each category's heaviest weight */
+const byTop = (list: readonly CatalogModel[]) => { const n: Partial<Record<Category, number>> = {}; for (const m of list) n[m.category] = Math.max(n[m.category] ?? 0, m.weight); return n; };
+
 afterEach(() => stopCarPool());
 
 describe("how many models are in play", () => {
@@ -126,6 +129,26 @@ describe("every category is served", () => {
     }
     expect(common).toBeGreaterThan(rare * 1.3);
     expect(rare).toBeGreaterThan(20);
+  });
+});
+
+describe("the rare stay rare", () => {
+  it("in the game's own catalog no category that carries much of the traffic is ever down to its rare models, and each still has its turn", async () => {
+    const top = byTop(MODELS), rare = (m: CatalogModel) => m.weight < top[m.category]! * 0.4 && !["hatchback", "coupe"].includes(m.category);
+    expect(MODELS.filter(rare).length).toBeGreaterThan(4);
+    for (const device of [POOL.phone, POOL.desktop]) for (const seed of [1, 2, 3, 965]) {
+      const r = rig({ ...device, seed, models: MODELS });
+      await r.pool.start();
+      for (let k = 0; k < MODELS.length + 5; k++) {
+        for (const c of ["suv", "luxury_suv", "pickup", "sedan"] as const) {
+          const its = r.pool.playing.filter(m => m.category === c);
+          expect(its.filter(rare).length, `${c}, seed ${seed}, minute ${k}`).toBeLessThanOrEqual(1);
+          expect(its.length - its.filter(rare).length, `${c}, seed ${seed}, minute ${k}`).toBeGreaterThanOrEqual(1);
+        }
+        await r.run(SWAP_EVERY);
+      }
+      expect(r.pool.debug().met).toBe(MODELS.length);
+    }
   });
 });
 
@@ -367,7 +390,7 @@ describe("the pool in the game", () => {
     expect(out, "a model on the road that another of its kind can take the place of").toBeTruthy();
     const gone: string[] = [];
     for (const g of modelLods(out.id)!.geometries) g.addEventListener("dispose", () => gone.push(out.id));
-    const row = wheelRow(out.id), wheels = wheelRoom().kinds;
+    const row = wheelRow(out.id);
     for (let t = 0; t < 40 * SWAP_EVERY && pool.inPlay(out.id); t++) { pool.update(1, 0, 0); await new Promise(f => setTimeout(f)); }
     expect(pool.inPlay(out.id)).toBe(false);
     // (still on the road: still held, still drawn)
@@ -390,7 +413,8 @@ describe("the pool in the game", () => {
     expect(gone).toHaveLength(3);
     expect(scene.children.some(o => o.name.startsWith(`traffic ${out.id}#`))).toBe(false);
     expect(wheelRow(out.id)).toBe(-1);
-    expect(wheelRoom().kinds).toBeLessThanOrEqual(wheels);
+    // (a row for each model that's held, and no more)
+    expect(wheelRoom().kinds).toBeLessThanOrEqual(modelsHeld().length);
     // (the next to come takes its wheels' row)
     expect(row).toBeGreaterThanOrEqual(0);
     traffic.dispose();
