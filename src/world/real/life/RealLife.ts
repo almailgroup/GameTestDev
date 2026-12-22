@@ -71,6 +71,8 @@ interface TileLife {
   key: string;
   /** the frame it was last one of the near tiles */
   seen: number;
+  /** some of what it had is gone already (dropSome) */
+  leaving: boolean;
   tile: RealTile;
   dist: number;
   traffic: boolean;
@@ -172,11 +174,12 @@ export class RealLife {
     const now = ++this.frame;
     for (const t of this.o.world.lifeTiles()) {
       let l = this.tiles.get(t.key);
-      if (!l || l.tile !== t.tile) {
+      // (one that comes back half gone: all gone, and then in again)
+      if (!l || l.tile !== t.tile || l.leaving) {
         if (l) this.drop(l);
         l = {
           key: t.key, seen: now, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
-          spots: null, owner: null, parked: 0, picked: -1, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null,
+          spots: null, owner: null, parked: 0, picked: -1, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null, leaving: false,
         };
         this.tiles.set(t.key, l);
       }
@@ -189,16 +192,17 @@ export class RealLife {
       l.want = t.spots;
       l.wantOwner = t.owner;
     }
-    // (the tiles gone out of reach: let go of, a few a frame, before anything new is put in)
+    // (the tiles gone out of reach: let go of, a little a frame, before anything new is put in)
     let did = 0;
     for (const l of this.tiles.values()) {
       if (l.seen === now) continue;
-      if (did > 0 && performance.now() > end) break;
-      const s = performance.now();
-      this.drop(l);
-      this.tiles.delete(l.key);
-      this.note(`drop ${l.key}`, s);
-      did++;
+      for (let gone = false; !gone && (did === 0 || performance.now() <= end); did++) {
+        const s = performance.now();
+        gone = this.dropSome(l);
+        if (gone) this.tiles.delete(l.key);
+        this.note(`drop ${l.key}`, s);
+      }
+      if (performance.now() > end) break;
     }
     // a long way at once (a teleport): the traffic fills in round the new place
     const jump = !Number.isFinite(this.fx) || Math.hypot(focus.x - this.fx, focus.z - this.fz) > 150;
@@ -361,20 +365,35 @@ export class RealLife {
     l.spots = null; l.owner = null; l.parked = 0; l.places = []; l.picked = -1;
   }
 
-  /** take a tile's life away */
+  /** take a tile's life away, all at once */
   private drop(l: TileLife): void {
-    if (l.traffic) this.o.traffic?.removeRoads(l.key);
-    l.traffic = false;
-    if (l.poles) { this.o.scene.remove(l.poles); l.poles.dispose(); l.poles = null; }
-    if (l.lights) { l.lights.dispose(); l.lights = null; }
-    l.heads = 0;
-    for (const m of l.posts) { this.o.scene.remove(m); m.dispose(); }
-    l.posts = [];
-    if (l.lamps) this.o.lamps?.removeGroup(`street ${l.key}`);
-    l.lamps = 0;
-    l.lampsDone = false;
-    if (l.walks && this.o.life) this.o.life.remove(l.walks, l.stops ?? [], l.crossings);
-    l.walks = null; l.stops = null; l.crossings = [];
+    while (!this.dropSome(l)) { /* (all of it) */ }
+  }
+
+  /** take the next kind of thing of a tile's life away: is there nothing left? (all of them in one frame are 5 ms and more, in town) */
+  private dropSome(l: TileLife): boolean {
+    l.leaving = true;
+    if (l.poles || l.lights || l.heads) {
+      if (l.poles) { this.o.scene.remove(l.poles); l.poles.dispose(); l.poles = null; }
+      if (l.lights) { l.lights.dispose(); l.lights = null; }
+      l.heads = 0;
+      return false;
+    }
+    if (l.traffic) { this.o.traffic?.removeRoads(l.key); l.traffic = false; return false; }
+    if (l.lampsDone) {
+      for (const m of l.posts) { this.o.scene.remove(m); m.dispose(); }
+      l.posts = [];
+      if (l.lamps) this.o.lamps?.removeGroup(`street ${l.key}`);
+      l.lamps = 0;
+      l.lampsDone = false;
+      return false;
+    }
+    if (l.walks) {
+      this.o.life?.remove(l.walks, l.stops ?? [], l.crossings);
+      l.walks = null; l.stops = null; l.crossings = [];
+      return false;
+    }
+    if (l.spots) { this.dropSpots(l); return false; }
     for (const s of l.solid) this.o.foot?.remove(s as never);
     l.solid = [];
     for (const key of new Set(l.paveKeys)) {
@@ -384,7 +403,7 @@ export class RealLife {
       if (keep.length) this.pave.set(key, keep); else this.pave.delete(key);
     }
     l.paveKeys = [];
-    if (l.spots) this.dropSpots(l);
+    return true;
   }
 
   /** the tiles it holds, and what of each is in (the tests, the readout) */

@@ -554,6 +554,7 @@ export class RealWorld {
     this.feed();
     this.part("feed", tp);
     tp = performance.now();
+    this.copied = false;
     this.feedStreets();
     this.feedBlocks();
     this.feedFlora();
@@ -818,6 +819,8 @@ export class RealWorld {
       }
       if (!best || !at) return;
       const into = best, s = at, tile = this.data.get(s.key)!, g = lod === 0 && paintsGround(tile) ? s.near!.grid : null;
+      if (g && this.copied) return;
+      if (g) this.copied = true;
       into.job = true;
       // (a copy of the ground, for the car parks' paint: it's handed over)
       this.streets.streets(tile, lod, g && { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice() }).then(r => {
@@ -1019,12 +1022,10 @@ export class RealWorld {
   /** start the worker on the buildings wanted, nearest first: a tile's new level (once its ground's in), the physics of a tile near a body */
   private feedBlocks(): void {
     const B = this.blocks;
-    this.startedThisFrame = false;
     if (!B || B.free <= 0) return;
-    // (one job a frame: each copies its tile's ground, a megabyte, for the worker)
     for (const s of this.order) {
       if (s.noBlocks) continue;
-      if (B.free <= 0 || this.startedThisFrame) break;
+      if (B.free <= 0 || this.copied) break;
       const want = s.blocksWant, have = s.blocksIn?.arrays.lod ?? s.blocks?.lod ?? null;
       if (want !== null && s.blocksJob === null && (want !== have || (s.redraw && !s.blocksIn))) {
         const g = want === 2 ? s.far?.grid ?? null : s.near?.grid ?? null;
@@ -1035,13 +1036,14 @@ export class RealWorld {
     }
   }
 
-  private startedThisFrame = false;
+  /** has a worker had its copy of a tile's ground this frame? (a megabyte or more: one a frame, whoever it's for) */
+  private copied = false;
   /** each tile's ground cleared for the landmarks (null: none), and the buildings it took out */
   private readonly clears = new Map<string, Float32Array | null>();
   readonly clearedTiles = new Map<string, number>();
 
   private startBlocks(s: Slot, lod: 0 | 1 | 2, solidsOnly: boolean, g: GroundGrid): void {
-    this.startedThisFrame = true;
+    this.copied = true;
     // (a copy of the ground: it's handed over to the worker)
     const ground: BlocksGround = { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice(), low: g.low ? g.low.slice() : null };
     if (solidsOnly) s.solidsJob = true; else s.blocksJob = lod;
@@ -1158,7 +1160,7 @@ export class RealWorld {
   /** plant the near tiles that aren't yet (once their fine ground's in), nearest first, one a frame (each copies its ground) */
   private feedFlora(): void {
     const F = this.o.flora;
-    if (!F || F.builder.free <= 0) return;
+    if (!F || F.builder.free <= 0 || this.copied) return;
     let best: Slot | null = null;
     for (const s of this.slots.values()) {
       if (s.level !== 0 || !s.near || s.flora || s.floraJob) continue;
@@ -1166,7 +1168,7 @@ export class RealWorld {
     }
     if (!best) return;
     const s = best, g = s.near!.grid;
-    s.floraJob = true;
+    s.floraJob = this.copied = true;
     let clear = this.clears.get(s.key);
     if (clear === undefined) this.clears.set(s.key, clear = this.o.clearAt?.(s.i, s.j) ?? null);
     const ground = { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice(), road: g.road.slice(), coast: g.coast.slice(), shore: g.shore ? g.shore.slice() : null, shoreN: g.shoreN };
