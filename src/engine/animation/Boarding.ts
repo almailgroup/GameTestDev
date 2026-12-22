@@ -601,7 +601,7 @@ function bow(cabin: Cabin, p: Person, hipY: number): number {
 /** when a planted foot has to leave the ground: the hips (`tr.hip`) gone further from it than the leg and a raised heel reach, no later than `latest`, looked for from `t0` */
 function leaves(tr: Tracks, p: Person, foot: V3, s: number, t0: number, latest: number): number {
   const L = legOf(p) + 0.05, q = [0, 0, 0], y = [0];
-  for (let t = t0; t < latest; t += 0.02) {
+  for (let t = t0; t < latest; t += 0.005) {
     tr.hip.at(t, q);
     tr.yaw.at(t, y);
     const jx = q[0]! + Math.cos(y[0]!) * 0.09 * s, jz = q[2]! - Math.sin(y[0]!) * 0.09 * s, jy = q[1]! - 0.03;

@@ -20,7 +20,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { meshopt, prune, textureCompress, cloneDocument } from "@gltf-transform/functions";
 import sharp from "sharp";
 import { cross, norm, dropPieces, lin, io, readModel, texel, visible, boundsOf } from "./lib.mjs";
-import { compareBodies, holesText } from "./compare.mjs";
+import { compareBodies, holesText, plugs } from "./compare.mjs";
 import { packNear } from "./pack.mjs";
 import { skin } from "./shell.mjs";
 import { drawnWheel } from "./wheel.mjs";
@@ -472,6 +472,17 @@ export async function buildCar(cfg, file, log = console.log) {
   // ---- the traffic's bodies: the outside, by corner, cheaper and cheaper
   const soupT = bakedTris(kept, tri, shell, cfg);
   const lod = bakedLod(soupT, BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log);
+  // (where it's seen right through and the near one isn't: a dark square as far in as the near one has something)
+  {
+    const holes = plugs([...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true })), [{ P: lod.P, I: lod.I }]);
+    for (const k of ["P", "N", "C", "F", "I"]) if (holes.length && !Array.isArray(lod[k])) lod[k] = Array.from(lod[k]);
+    for (const h of holes) {
+      const o = lod.P.length / 3;
+      for (const p of h.p) { lod.P.push(...p); lod.N.push(...h.n); lod.C.push(0.012, 0.012, 0.013); lod.F.push(PART.BAKED, 0.05, 0); }
+      lod.I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    if (holes.length) log(`  ${cfg.name} lod: seen right through in ${holes.length} places: plugged`);
+  }
   // (the two cheaper ones from one closed skin round that: shell.mjs)
   const shape = unbake(lod);
   const mid = reshade(bakedLod(skin(shape, { size: 0.018, gap: 0.045 }), Math.min(BUDGET.mid, Math.round(lod.I.length / 3 * 0.5)), cfg.name + " mid", [0.01, 0.02, 0.04, 0.08, 0.15], log, SHAPE));
@@ -1230,6 +1241,8 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
     if (!m) continue;
     for (const [tex, flat] of [[m.getBaseColorTexture(), q.fill ?? null], [m.getNormalTexture(), [128, 128, 255]], [m.getEmissiveTexture(), q.fill ?? [0, 0, 0]]]) {
       if (!tex || !q.normal && flat?.[2] === 255 && flat[0] === 128) continue;
+      // (`only: "glow"`: its glow's picture alone, the colours left as they are)
+      if (q.only === "glow" && tex !== m.getEmissiveTexture()) continue;
       tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear)).setMimeType("image/png");
     }
   }

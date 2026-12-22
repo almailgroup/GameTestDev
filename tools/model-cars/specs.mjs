@@ -54,6 +54,16 @@ export const KNOWN = [
   { match: /mustang/, make: "Ford", model: "Mustang GT", label: "sports coupe", kw: 336, nm: 556, kg: 1750, length: 4.81, wheelbase: 2.72, gears: AT10, reverse: 4.866, final: 3.55, to100: 4.3, top: 250, drive: "rwd", engine: "v8", redline: 7500, springs: "sports" },
   { match: /hiace/, make: "Toyota", model: "Hiace", label: "van", kw: 130, nm: 420, kg: 2300, length: 5.265, wheelbase: 3.21, gears: [3.6, 2.09, 1.49, 1.0, 0.69, 0.58], reverse: 3.7, final: 4.1, to100: 14, top: 160, drive: "rwd", engine: "diesel", redline: 4200, springs: "van" },
   { match: /coaster/, make: "Toyota", model: "Coaster", label: "minibus", kw: 110, nm: 420, kg: 5500, length: 7.0, wheelbase: 3.935, gears: [5.0, 2.86, 1.58, 1.0, 0.72], reverse: 5.0, final: 4.88, to100: 25, top: 110, drive: "rwd", engine: "diesel", redline: 3400, springs: "heavy" },
+  { match: /nx.?350h|lexus.?nx/, make: "Lexus", model: "NX 350h", label: "compact luxury SUV", kw: 179, nm: 345, kg: 1850, length: 4.66, wheelbase: 2.69, gears: [3.3, 2.05, 1.45, 1.1, 0.87, 0.7], reverse: 3.3, final: 3.605, to100: 7.7, top: 200, drive: "awd", engine: "hybrid", redline: 6000, springs: "saloon" },
+  // (its length with the spare on its tailgate, as the model has it)
+  { match: /hummer.?ev/, make: "GMC", model: "Hummer EV SUV", label: "electric off-road SUV", kw: 619, nm: 1627, kg: 4000, length: 5.07, wheelbase: 3.218, gears: [1.0], reverse: 1.0, final: 10.5, to100: 3.7, top: 180, drive: "awd", engine: "electric", redline: 13000, springs: "air" },
+  { match: /sierra.?(1500.?)?at4x/, first: true, make: "GMC", model: "Sierra 1500 AT4X", label: "luxury off-road pickup", kw: 313, nm: 624, kg: 2540, length: 5.92, wheelbase: 3.745, gears: GM10, reverse: 4.87, final: 3.23, to100: 6.1, top: 180, drive: "4wd", engine: "v8", redline: 6000, springs: "pickup" },
+  // (a belt drive with no steps of its own: seven across its real range, 2.65 to 0.38)
+  { match: /malibu/, make: "Chevrolet", model: "Malibu", label: "family saloon", kw: 119, nm: 250, kg: 1422, length: 4.933, wheelbase: 2.829, gears: [2.65, 1.85, 1.33, 0.97, 0.71, 0.52, 0.38], reverse: 2.65, final: 5.1, to100: 8.2, top: 210, drive: "fwd", engine: "turbo", redline: 6500, springs: "saloon" },
+  { match: /svt.?raptor/, first: true, make: "Ford", model: "F-150 SVT Raptor", label: "desert pickup", kw: 231, nm: 495, kg: 2650, length: 5.611, wheelbase: 3.386, gears: [4.17, 2.34, 1.52, 1.14, 0.86, 0.69], reverse: 3.4, final: 4.1, to100: 9.0, top: 161, drive: "4wd", engine: "v8", redline: 5700, springs: "pickup" },
+  { match: /edition.?507/, make: "Mercedes-AMG", model: "C 63 Edition 507", label: "V8 sports coupe", kw: 373, nm: 610, kg: 1765, length: 4.707, wheelbase: 2.765, gears: [4.38, 2.86, 1.92, 1.37, 1.0, 0.82, 0.73], reverse: 3.42, final: 2.82, to100: 4.2, top: 280, drive: "rwd", engine: "v8", redline: 7200, springs: "sports" },
+  { match: /c63.?s\b/, make: "Mercedes-AMG", model: "C 63 S Coupe", label: "twin-turbo V8 coupe", kw: 375, nm: 700, kg: 1830, length: 4.751, wheelbase: 2.84, gears: MB9, reverse: 4.8, final: 3.07, to100: 3.9, top: 290, drive: "rwd", engine: "turbo", redline: 7000, springs: "sports" },
+  { match: /boss.?302/, first: true, make: "Ford", model: "Mustang Boss 302", label: "track-bred muscle coupe", kw: 331, nm: 515, kg: 1647, length: 4.778, wheelbase: 2.72, gears: [3.66, 2.43, 1.69, 1.32, 1.0, 0.65], reverse: 3.32, final: 3.73, to100: 4.6, top: 249, drive: "rwd", engine: "v8", redline: 7500, springs: "sports" },
 ];
 
 /** each kind's typical numbers (a model no one has looked up) */
@@ -79,3 +89,7 @@ export function lookUp(meta, category) {
   const t = TYPICAL[category];
   return { ...t, handling: handlingOf(null, category, t?.drive), make: null, model: null, known: false };
 }
+
+// (a row marked `first` is tried before the others, in the order they're written: a narrower name
+// than one above it that would take its model, "boss 302" before "mustang")
+KNOWN.sort((a, b) => Number(!!b.first) - Number(!!a.first));

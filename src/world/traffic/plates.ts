@@ -87,6 +87,14 @@ export const PLATE_AT: Readonly<Record<string, { front: PlateWant; rear: PlateWa
   "charger-hellcat": { front: { shape: "gulf", y: 0.5 }, rear: { shape: "gulf", y: 0.535 } },
   maybach: { front: { shape: "long", y: 0.47 }, rear: { shape: "gulf", y: 0.835 } },
   "express-van": { front: { shape: "gulf", y: 0.47 }, rear: { shape: "gulf", y: 0.975, x: -0.34 } },
+  nx350h: { front: { shape: "long", y: 0.535 }, rear: { shape: "long", y: 0.82 } },
+  "hummer-ev": { front: { shape: "gulf", y: 0.59 }, rear: { shape: "gulf", y: 0.655, x: 0.41 } },
+  sierra: { front: { shape: "gulf", y: 0.665 }, rear: { shape: "gulf", y: 0.725 } },
+  malibu: { front: { shape: "long", y: 0.455 }, rear: { shape: "long", y: 0.805 } },
+  "raptor-2010": { front: { shape: "gulf", y: 0.75 }, rear: { shape: "gulf", y: 0.725 } },
+  "c63-507": { front: { shape: "long", y: 0.455 }, rear: { shape: "gulf", y: 0.775 } },
+  "c63s-coupe": { front: { shape: "long", y: 0.43 }, rear: { shape: "long", y: 0.585 } },
+  "mustang-boss": { front: { shape: "gulf", y: 0.44 }, rear: { shape: "gulf", y: 0.575 } },
 };
 
 /** where a model's plates go; one nobody has placed: the middle of the bumper, and of the boot lid or tailgate's foot */
