@@ -114,19 +114,20 @@ function drawPlate(g: CanvasRenderingContext2D, x: number, y: number, w: number,
   g.restore();
 }
 
-/** a tile's picture: every item drawn, as a texture (null where there's no canvas: the tests) */
-export function drawPage(items: readonly PageItem[]): { texture: THREE.CanvasTexture | null; rects: [number, number, number, number][] } {
+/** a tile's picture: every item drawn, one a step, as a texture (null where there's no canvas: the tests) */
+export function* drawPage(items: readonly PageItem[]): Generator<void, { texture: THREE.CanvasTexture | null; rects: [number, number, number, number][] }, unknown> {
   const lay = layoutPage(items);
   if (typeof document === "undefined" || !items.length) return { texture: null, rects: lay.rects };
   const canvas = document.createElement("canvas");
   canvas.width = lay.w; canvas.height = lay.h;
   const g = canvas.getContext("2d");
   if (!g) return { texture: null, rects: lay.rects };
-  items.forEach((it, i) => {
+  for (const [i, it] of items.entries()) {
+    yield;
     const [x, y, w, h] = lay.boxes[i]!;
     if (it.kind === "panel") drawPanel(g, x, y, w, h, it.panel);
     else drawPlate(g, x, y, w, h, it.ar, it.en, it.main);
-  });
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;

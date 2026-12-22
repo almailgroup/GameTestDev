@@ -88,6 +88,12 @@ interface Seg { road: Road; ax: number; az: number; bx: number; bz: number }
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 
+/** the squares a box round a → b reaches into, `m` out from it */
+function squares(ax: number, az: number, bx: number, bz: number, m: number, out: Set<number>): void {
+  const x1 = Math.floor((Math.max(ax, bx) + m) / CELL), z1 = Math.floor((Math.max(az, bz) + m) / CELL);
+  for (let cx = Math.floor((Math.min(ax, bx) - m) / CELL); cx <= x1; cx++) for (let cz = Math.floor((Math.min(az, bz) - m) / CELL); cz <= z1; cz++) out.add(cellKey(cx, cz));
+}
+
 /** How far (x, z) is from the segment a → b. */
 export function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
@@ -237,19 +243,32 @@ export class WalkNet {
   /** Let go of some roads taken in with `add` (and their walks; the walks that met them find their links again). */
   remove(roads: ReadonlySet<Road>): void {
     if (!roads.size) return;
-    for (const [k, list] of this.segs) {
+    // (only the squares they're filed in: the town's others are looked at by nobody)
+    const at = new Set<number>();
+    for (const road of roads) {
+      if (road.pts.length < 2 || !(road.width > 0)) continue;
+      const m = road.width / 2 + 1;
+      for (let i = 0; i + 1 < road.pts.length; i++) squares(road.pts[i]![0], road.pts[i]![1], road.pts[i + 1]![0], road.pts[i + 1]![1], m, at);
+    }
+    for (const k of at) {
+      const list = this.segs.get(k);
+      if (!list) continue;
       const keep = list.filter(s => !roads.has(s.road));
       if (!keep.length) this.segs.delete(k); else if (keep.length !== list.length) this.segs.set(k, keep);
     }
     const gone = new Set<Walk>();
-    for (let i = this.pieces.length - 1; i >= 0; i--) {
-      const p = this.pieces[i]!;
-      if (!roads.has(p.road)) continue;
+    at.clear();
+    let n = 0;
+    for (const p of this.pieces) {
+      if (!roads.has(p.road)) { this.pieces[n++] = p; continue; }
       for (const w of p.walks ?? []) { gone.add(w); w.gone = true; }
-      this.pieces.splice(i, 1);
+      squares(p.x0, p.z0, p.x1, p.z1, 0, at);
     }
+    this.pieces.length = n;
     this.version++;
-    for (const [k, list] of this.cells) {
+    for (const k of at) {
+      const list = this.cells.get(k);
+      if (!list) continue;
       const keep = list.filter(p => !roads.has(p.road));
       if (!keep.length) this.cells.delete(k); else if (keep.length !== list.length) this.cells.set(k, keep);
     }

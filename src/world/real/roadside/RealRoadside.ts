@@ -7,10 +7,9 @@
  * Each near tile (the world's life tiles, within `range`) gets one Kit (its levels of detail by the eye),
  * one picture of its lettering with its quads (text.ts), its flags written down for the flag layer, and
  * one static body of boxes for the gantries' legs and the posts (a car hits them). A tile's plan is made
- * in a worker, its lettering drawn in one frame and the rest built a few posts a frame, one tile at a
- * time; a tile gone out of reach is let go of, the flags, the body and the
- * picture with it. A tile whose buildings' outlines come in after it was built is built again once, so
- * nothing stands in a building.
+ * in a worker, its lettering drawn and its posts built a few a frame, one tile at a time; a tile gone
+ * out of reach is let go of, the flags, the body and the picture with it. A tile whose buildings'
+ * outlines come in after it was built is built again once, so nothing stands in a building.
  */
 import * as THREE from "three";
 import { FLAG_SPOTS } from "../../env/flagSpots";
@@ -62,6 +61,7 @@ interface Built {
   planning: boolean;
   /** its lettering, drawn for the next build (a step of its own too) */
   page: Page | null;
+  lettering: Generator<void, Page, unknown> | null;
   /** the next build, under way */
   making: { kit: Kit; steps: Generator<void, void, unknown> } | null;
   counts: { posts: number; names: number; gantries: number; cameras: number; poles: number; triangles: number };
@@ -111,7 +111,7 @@ export class RealRoadside {
       let b = this.tiles.get(t.key);
       if (b && b.tile !== t.tile) { this.drop(b); b = undefined; }
       if (!b) {
-        b = { key: t.key, tile: t.tile, data: null, loading: false, kit: null, text: null, body: null, outlined: false, next: null, nextOutlined: false, planning: false, page: null, making: null, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
+        b = { key: t.key, tile: t.tile, data: null, loading: false, kit: null, text: null, body: null, outlined: false, next: null, nextOutlined: false, planning: false, page: null, lettering: null, making: null, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
         this.tiles.set(t.key, b);
       }
       if (!b.data && !b.loading) {
@@ -125,7 +125,7 @@ export class RealRoadside {
     for (const b of [...this.tiles.values()]) if (!seen.has(b.key)) { this.drop(b); this.tiles.delete(b.key); }
     if (todo && this.enabled) {
       const t0 = performance.now();
-      // (two steps, a frame each: the plan, then the build)
+      // (a little a frame: its plan, its lettering, then the posts)
       const w = outlined.has(todo.key);
       const st = this.stats;
       if (!todo.next || todo.nextOutlined !== w) {
@@ -133,10 +133,12 @@ export class RealRoadside {
         this.plan(todo, w);
         todo.page?.texture?.dispose();
         todo.page = null;
+        todo.lettering = null;
         st.planMs = performance.now() - t0;
         st.planMaxMs = Math.max(st.planMaxMs * 0.99, st.planMs);
       } else if (!todo.page) {
-        todo.page = this.letter(todo.next);
+        const pen = todo.lettering ??= this.letter(todo.next);
+        for (const end = t0 + 1.5; !todo.page && performance.now() < end;) { const r = pen.next(); if (r.done) { todo.page = r.value; todo.lettering = null; } }
         st.letterMs = performance.now() - t0;
         st.letterMaxMs = Math.max(st.letterMaxMs * 0.99, st.letterMs);
       } else {
@@ -187,7 +189,7 @@ export class RealRoadside {
   }
 
   /** the overhead panels' and the name plates' lettering, one picture */
-  private letter(p: RoadsidePlan): Page {
+  private *letter(p: RoadsidePlan): Generator<void, Page, unknown> {
     const items: PageItem[] = [];
     const panels = p.gantries.map(g => {
       // (ahead on the left, the exit on the right: over the lanes it leaves from)
@@ -197,7 +199,7 @@ export class RealRoadside {
       return ps.map(panel => { items.push({ kind: "panel", panel, aspect: pw / PANEL_H }); return { panel, pw }; });
     });
     for (const nm of p.names) items.push({ kind: "plate", ar: nm.ar, en: nm.en, main: nm.main, aspect: PLATE_W / PLATE_H });
-    return { ...drawPage(items), panels };
+    return { ...(yield* drawPage(items)), panels };
   }
 
   /** a tile's signs built, a few posts a step */

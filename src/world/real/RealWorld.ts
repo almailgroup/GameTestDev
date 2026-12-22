@@ -24,7 +24,7 @@ import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, trian
 import { PhysicsStream, patchSolids, type FineSource, type PatchSolids, type PhysicsLike } from "./physicsStream";
 import { Decks } from "./decks";
 import type { Ground } from "../../engine/vehicle/tyres";
-import { buildPiers, type PierBuild } from "./piers";
+import { layPiers, type PierBuild } from "./piers";
 import { roadLines, type RoadLines, type SiteGround } from "./siteGround";
 import { finishStreets, type StreetBuild } from "./streets";
 import { Uploads } from "./uploads";
@@ -133,7 +133,7 @@ interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number;
 /** a tile's streets at a level: out at the worker (`job`), back from it (`back`: not yet made into meshes), made and on their way to the graphics card (`going`), there */
 interface Laid { streets: StreetBuild | null; back: StreetResult | null; job: boolean; going: StreetBuild | null }
 /** `decks`: what's underfoot of the streets, and of the piers */
-interface Near extends Laid { grid: GroundGrid; chunks: Chunk[]; piers: PierBuild | null; /** the streets' decks (bridges), and those with the piers' */ laidDecks: Float32Array | null; deckTris: Float32Array | null; squares: (Float32Array | null)[] | null; decks: Decks[]; life: StreetLife | null; ready: boolean }
+interface Near extends Laid { grid: GroundGrid; chunks: Chunk[]; piers: PierBuild | null; /** (its piers, being built) */ laying: ReturnType<typeof layPiers> | null; /** the streets' decks (bridges), and those with the piers' */ laidDecks: Float32Array | null; deckTris: Float32Array | null; squares: (Float32Array | null)[] | null; decks: Decks[]; life: StreetLife | null; ready: boolean }
 interface Far extends Laid { grid: GroundGrid; mesh: THREE.Mesh }
 
 /** a tile's buildings, drawn */
@@ -895,7 +895,7 @@ export class RealWorld {
       chunks.push({ ci, cj, mesh: null, step: 16, want: 16, box });
     }
     this.sea?.write(g);
-    return { grid: g, chunks, streets: null, back: null, job: false, going: null, piers: null, laidDecks: null, deckTris: null, squares: null, decks: [], life: null, ready: false };
+    return { grid: g, chunks, streets: null, back: null, job: false, going: null, piers: null, laying: null, laidDecks: null, deckTris: null, squares: null, decks: [], life: null, ready: false };
   }
 
   private buildChunk(s: Slot, c: Chunk): void {
@@ -934,12 +934,20 @@ export class RealWorld {
     if (this.uploads) this.uploads.add((g.children as THREE.Mesh[]).map(m => m.geometry), there); else there();
   }
 
-  /** a near tile's piers and jetties (piers.ts) */
+  /** a near tile's piers and jetties (piers.ts), a few a frame */
   private buildNearPiers(s: Slot): void {
     const n = s.near, list = this.o.source.shore?.byTile.get(s.key)?.piers;
     if (!n || n.piers || !list) return;
-    const p = buildPiers(list, s.i, s.j, (x, z) => this.heightAt(x, z), this.o.mobile, this.o.pierClear);
-    if (p.mesh) { p.mesh.visible = false; this.group.add(p.mesh); }
+    const steps = n.laying ??= layPiers(list, s.i, s.j, (x, z) => this.heightAt(x, z), this.o.mobile, this.o.pierClear);
+    let p: PierBuild | null = null;
+    for (const end = performance.now() + 1.5; !p;) { const r = steps.next(); if (r.done) p = r.value; else if (performance.now() > end) return; }
+    n.laying = null;
+    const mesh = p.mesh;
+    if (mesh) {
+      mesh.visible = false;
+      const there = () => this.group.add(mesh);
+      if (this.uploads) this.uploads.add([mesh.geometry], there); else there();
+    }
     n.piers = p;
     if (p.tris.length) n.decks.push(new Decks(p.tris));
     this.setDecks(n);
