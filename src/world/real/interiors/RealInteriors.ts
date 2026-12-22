@@ -516,6 +516,8 @@ export class RealInteriors {
     for (const p of this.opens.values()) if (p.shown) { const r = this.roomIn(p, x, y, z); if (r) return { kind: r.kind, building: p.kind, shop: r.shop, floor: r.y0, ceiling: r.y1, outline: r.ring }; }
     return null;
   }
+  /** the floor of the lift you're in, at (x, z) (null: you're not, or it's not in it): it moves, so the probes that look for what's built don't see it */
+  liftFloor(x: number, z: number): number | null { const r = this.inside?.room; return r?.kind === "lift" && inRing(x, z, r.ring) ? r.y0 : null; }
   /** is any building open within `r` of (x, z)? */
   openNear(x: number, z: number, r = 0): boolean { for (const p of this.opens.values()) if (p.shown && Math.hypot(x - p.x, z - p.z) < p.r + r) return true; return false; }
 

@@ -137,6 +137,8 @@ export class NightLights {
   private readonly glowPos: THREE.BufferAttribute;
   private readonly glowK: THREE.BufferAttribute;
   private readonly uniforms = { uColor: { value: WARM.clone() }, uNight: { value: 0 }, uScale: { value: 500 }, uSize: { value: 1 }, uPool: { value: 1 } };
+  /** 1: you're in a building (0: you're not) */
+  indoors = 0;
   /** how many lamps are drawn lit, and how many there are */
   readonly stats = { drawn: 0, lamps: 0 };
 
@@ -277,7 +279,10 @@ export class NightLights {
       // (full within 30 m, gone by 62: a lamp that's about to lose its light has already dimmed)
       const t = THREE.MathUtils.clamp((62 - Math.hypot(p.x - focus.x, p.z - focus.z)) / 32, 0, 1);
       const s = t * t * (3 - 2 * t);
-      l.intensity = 150 * night * s;
+      // (a low one, on a gate or over a shop, is a small lamp: a street lamp's light a metre from a wall burns it white;
+      // and indoors the ones just outside don't shine in through the walls)
+      const tall = Math.min(1, Math.max(0.1, ((p.y - p.g) / 7) ** 2));
+      l.intensity = 150 * night * s * tall * (1 - this.indoors * THREE.MathUtils.clamp((24 - hit.d) / 10, 0, 1));
       this.lit.push({ i: hit.i, t: s });
     }
     if (camera) this.drawAll(dt, camera, viewHeight);

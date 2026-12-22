@@ -132,23 +132,29 @@ export class WalkWorld {
   /** is there a way to (x, z) from here on this floor? */
   canGo(x: number, z: number): boolean { const p = this.body.position; return this.path(p.x, p.y, p.z, x, z).length > 0; }
 
+  private readonly known = new Map<number, boolean>();
+  private knownFor = "";
   /** a way over the floor at height y, by what's solid from ankle to head (shut doors don't count) */
   private path(ax: number, ay: number, az: number, bx: number, bz: number): [number, number][] {
-    const near = this.search(ax, ay, az, bx, bz, 5);
-    return near.length ? near : this.search(ax, ay, az, bx, bz, 26);
+    for (const m of [3, 8, 26]) { const w = this.search(ax, ay, az, bx, bz, m); if (w.length) return w; }
+    return [];
   }
   private search(ax: number, ay: number, az: number, bx: number, bz: number, m: number): [number, number][] {
-    const c = 0.1, yaw = frameYaw(this.plan.frame), x0 = Math.min(ax, bx) - m, z0 = Math.min(az, bz) - m, n = Math.ceil((Math.abs(ax - bx) + 2 * m) / c), h = Math.ceil((Math.abs(az - bz) + 2 * m) / c);
-    const shut = [...this.rooms.doors.all].filter(d => Math.abs(d.y - ay) < 1.5 && !d.locked), free = new Int8Array(n * h).fill(-1);
+    // (squares of a grid that lies still, so what's found of a floor is kept from one search to the next, till something opens or shuts)
+    const c = 0.1, yaw = frameYaw(this.plan.frame), x0 = Math.floor((Math.min(ax, bx) - m) / c) * c, z0 = Math.floor((Math.min(az, bz) - m) / c) * c, n = Math.ceil((Math.abs(ax - bx) + 2 * m) / c) + 1, h = Math.ceil((Math.abs(az - bz) + 2 * m) / c) + 1;
+    const now = `${this.rooms.list.map(o => `${o.key}:${o.storeys.join()}:${o.shown}`).join(";")}|${this.rooms.doors.all.size}|${Math.round(ay * 5)}`;
+    if (now !== this.knownFor) { this.knownFor = now; this.known.clear(); }
+    const own = this.plan.ring, ox = this.t.i * TILE, oz = this.t.j * TILE, known = this.known, i0 = Math.round(x0 / c), j0 = Math.round(z0 / c);
+    const shut = [...this.rooms.doors.all].filter(d => Math.abs(d.y - ay) < 1.5 && !d.locked);
     const at = (i: number, j: number): boolean => {
-      const k = j * n + i;
-      if (free[k]! < 0) {
-        const x = x0 + (i + 0.5) * c, z = z0 + (j + 0.5) * c;
-        const inDoor = shut.some(d => { const dx = x - d.x, dz = z - d.z; return Math.abs(dx * d.nx + dz * d.nz) < 0.65 && Math.abs(dx * d.nz - dz * d.nx) < d.w / 2 - 0.32; });
-        // (and there's a floor to stand on: no way through the air off a balcony)
-        free[k] = inDoor || (!this.probe.boxHits({ x, y: ay + 1.12, z }, 0.5, 1.4, 0.5, yaw) && this.probe.groundY(x, ay + 0.4, z, 1) !== null) ? 1 : 0;
-      }
-      return free[k] === 1;
+      const k = (i0 + i) * 4194304 + (j0 + j), had = known.get(k);
+      if (had !== undefined) return had;
+      const x = x0 + (i + 0.5) * c, z = z0 + (j + 0.5) * c;
+      const inDoor = shut.some(d => { const dx = x - d.x, dz = z - d.z; return Math.abs(dx * d.nx + dz * d.nz) < 0.65 && Math.abs(dx * d.nz - dz * d.nx) < d.w / 2 - 0.32; });
+      // (and there's a floor to stand on: no way through the air off a balcony)
+      const ok = inDoor || (!this.probe.boxHits({ x, y: ay + 1.12, z }, 0.5, 1.4, 0.5, yaw) && (inside(x - ox, z - oz, own) || this.probe.groundY(x, ay + 0.4, z, 1) !== null));
+      known.set(k, ok);
+      return ok;
     };
     const cell = (x: number, z: number): [number, number] => [Math.floor((x - x0) / c), Math.floor((z - z0) / c)];
     const [si, sj] = cell(ax, az), [gi, gj] = cell(bx, bz), from = new Int32Array(n * h).fill(-2), q: number[] = [sj * n + si];

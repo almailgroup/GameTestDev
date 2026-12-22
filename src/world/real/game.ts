@@ -182,13 +182,13 @@ export async function startReal(s: Shared): Promise<void> {
   const floorAt = (x: number, z: number) => Math.max(rw.floorAt(x, z), SEA);
   const groundAt: GroundProbe = (x, z, fromY, down) => {
     // (in a building, or by one: its floors, its stairs, its step)
-    if (rooms?.openNear(x, z, 2)) { const g = probe.groundY(x, fromY, z, down); return g === null ? null : { y: g, normal: UP }; }
+    if (rooms?.openNear(x, z, 2)) { const l = rooms.liftFloor(x, z), g = l === null ? probe.groundY(x, fromY, z, down) : fromY >= l && fromY - down <= l ? l : null; return g === null ? null : { y: g, normal: UP }; }
     const y = rw.floorAt(x, z, fromY);
     return fromY >= y && fromY - down <= y ? { y, normal: rw.normalAt(x, z) } : null;
   };
   const UP = new THREE.Vector3(0, 1, 0);
   const senseAt: RayProbe = (from, dir, far) => {
-    if (dir.y < -0.9 && rooms?.openNear(from.x, from.z, 2)) { const d = probe.cast(from, dir, far); return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: UP.clone(), distance: d }; }
+    if (dir.y < -0.9 && rooms?.openNear(from.x, from.z, 2)) { const l = rooms.liftFloor(from.x, from.z), d = l === null ? probe.cast(from, dir, far) : from.y >= l && from.y - far <= l ? from.y - l : null; return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: UP.clone(), distance: d }; }
     const y = rw.floorAt(from.x, from.z, from.y);
     if (dir.y > -1e-6 || from.y < y) return null;
     const t = (y - from.y) / dir.y;
@@ -683,6 +683,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
+    lamps.indoors = sound.indoors;
     lamps.update(raw, p, env.night, camera, renderer.domElement.height);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
     const tl = performance.now();
