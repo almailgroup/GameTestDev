@@ -234,6 +234,7 @@ export class Character {
     }
     const body = this.bodyOf(sex);
     this.model = cloneSkinned(body.scene);
+    this.model.visible = this.shown;
     this.meshes = [];
     this.bones.clear();
     this.rest.clear();
@@ -699,7 +700,7 @@ export class Character {
     const shown = !frustum || frustum.intersectsSphere(Character.cullSphere);
     if (shown !== this.shown) {
       this.shown = shown;
-      for (const m of this.meshes) m.visible = shown;
+      this.model.visible = shown;
     }
     return shown;
   }

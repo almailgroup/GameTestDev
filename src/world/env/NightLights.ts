@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sendFirst } from "../traffic/upload";
 
 /**
  * The street lamps' light at night, near and far.
@@ -341,14 +342,7 @@ export class NightLights {
         n++;
       }
       this.pools.count = n;
-      this.pools.instanceMatrix.clearUpdateRanges();
-      this.pools.instanceMatrix.needsUpdate = true;
-      this.poolAttr.clearUpdateRanges();
-      this.poolAttr.needsUpdate = true;
-      this.glowPos.clearUpdateRanges();
-      this.glowPos.needsUpdate = true;
-      this.glowK.clearUpdateRanges();
-      this.glowK.needsUpdate = true;
+      if (n) for (const a of [this.pools.instanceMatrix, this.poolAttr, this.glowPos, this.glowK]) sendFirst(a, n);
       this.glows.geometry.setDrawRange(0, n);
       this.stats.drawn = n;
       this.shaded.length = 0;

@@ -10,6 +10,7 @@ import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/
 import { personFor } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
+import { walkShown } from "./engine/core/sceneWalk";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
 import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
 import type { RayProbe } from "./engine/player/Mantle";
@@ -109,6 +110,7 @@ renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
+walkShown(scene);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
 const env = new Environment(scene, renderer, camera, quality.mobile ? CLOUD_QUALITY[quality.clouds] : undefined);
 env.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);

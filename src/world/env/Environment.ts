@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { SKY } from "../kuwait/water";
 import { CLOUD_QUALITY, Clouds, COVER_GLSL, type CloudQuality } from "./Clouds";
 import { makeCloudNoise, makeWeatherMap } from "./noise";
+import "./darkLights";
 import { FOG, onScreen } from "./fog3d";
 import { ENV } from "./shared";
 import { shadowsOf } from "./shadowPass";

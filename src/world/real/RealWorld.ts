@@ -28,6 +28,7 @@ import { buildPiers, type PierBuild } from "./piers";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
 import { makeFixture } from "./fixture";
+import { FOG } from "../env/fog3d";
 import { makeWater } from "../kuwait/water";
 import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } from "./shore";
 import { ShoreAtlas } from "./shoreAtlas";
@@ -310,6 +311,14 @@ export class RealWorld {
     if (g) return gridCoast(g, x, z);
     const f = this.flagAt(i, j);
     return f === 1 ? 150 : f === 0 ? -150 : this.o.source.grid.heightAt(x, z) > SEA ? 150 : -150;
+  }
+
+  /** whether there may be sea in a tile (outside Kuwait: unless it's dry at its corners and in the middle) */
+  seaIn(i: number, j: number): boolean {
+    const f = this.flagAt(i, j);
+    if (f >= 0) return f !== 1;
+    for (const [a, b] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]] as const) if (this.o.source.grid.heightAt((i + a) * TILE, (j + b) * TILE) <= SEA) return true;
+    return false;
   }
 
   /** outside Kuwait (a tile the index doesn't list, on land) */
@@ -1125,6 +1134,9 @@ export class RealWorld {
   }
 }
 
+/** the ways the sea lies are looked at again every so many m */
+const AGAIN = 60;
+
 /** the sea round the focus: the game's water, told the depth and the coast over WINDOW × WINDOW tiles (past the far ring) */
 class RealSea {
   readonly mesh: THREE.Mesh;
@@ -1137,6 +1149,11 @@ class RealSea {
   private ti0 = NaN;
   private tj0 = NaN;
   private stale = false;
+  /** which ways there's any sea to be seen (makeWater draws no others), and where that was worked out from */
+  private readonly open = new Uint8Array(96);
+  private fromX = NaN;
+  private fromZ = NaN;
+  private fromEdge = 0;
 
   constructor(private readonly world: RealWorld, private readonly atlas: ShoreAtlas) {
     // (the shore field gives the water's edge, the depth by the shore and the surf where it's in; the
@@ -1159,10 +1176,29 @@ class RealSea {
     this.uniforms.coast!.value = this.coastTex;
     this.uniforms.gridN!.value = this.N;
     this.uniforms.gridSize!.value = (this.N - 1) * (TILE / 32);
+    this.mesh.userData.open = this.open;
+  }
+
+  /** Look round from (x, z): the ways any tile with sea in it lies, as far as the world's drawn (its edge fades out: fog3d.ts). */
+  private lookRound(x: number, z: number): void {
+    this.fromX = x; this.fromZ = z;
+    this.fromEdge = FOG.fogEdge.value.w;
+    this.open.fill(0);
+    // (looked round from a little way off next time: every tile counts as that much nearer and wider)
+    const slack = AGAIN * 1.5, R = Math.min(19000, this.fromEdge) + slack, n = this.open.length, turn = Math.PI * 2;
+    const [i0, j0] = tileOf(x - R, z - R), [i1, j1] = tileOf(x + R, z + R);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const cx = (i + 0.5) * TILE - x, cz = (j + 0.5) * TILE - z, d = Math.hypot(cx, cz), r = TILE * 0.7072 + slack;
+      if (d - r > R || !this.world.seaIn(i, j)) continue;
+      if (d <= r) { this.open.fill(1); return; }
+      const a = Math.atan2(cz, cx), w = Math.asin(r / d);
+      for (let k = Math.floor((a - w) / turn * n); k <= Math.floor((a + w) / turn * n); k++) this.open[((k % n) + n) % n] = 1;
+    }
   }
 
   update(focus: { x: number; z: number }, t: number): void {
     this.uniforms.time!.value = t;
+    if (!(Math.hypot(focus.x - this.fromX, focus.z - this.fromZ) < AGAIN) || Math.abs(FOG.fogEdge.value.w - this.fromEdge) > 100) this.lookRound(focus.x, focus.z);
     const [fi, fj] = tileOf(focus.x, focus.z);
     const H = WINDOW / 2;
     if (!(Math.abs(fi - H - this.ti0) >= 2 || Math.abs(fj - H - this.tj0) >= 2 || Number.isNaN(this.ti0))) {
