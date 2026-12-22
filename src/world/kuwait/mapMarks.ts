@@ -1,0 +1,216 @@
+/**
+ * The marks on the map screen: which places get an icon, how famous each is (the dozen best
+ * known show from far out, the rest as you come in), the groups the side list is sorted into, and
+ * where the icons and the names go so that none lies over another: the more important first, each
+ * kept only where it's clear of everything already placed, an icon's name beside it (to its
+ * right, else its left, else under it, else left off). Pure data and arithmetic (no DOM): the tests
+ * lay out real views with it.
+ */
+import type { LabelBox, Tier } from "../real/places";
+import { artFor } from "./mapIconArt";
+
+export interface MapMark {
+  /** a site's id, or a name's own */
+  id: string;
+  /** a site's kind, or a drawing's ("town", "airport") */
+  kind: string;
+  /** its full name (the list's, and what you're told on going there) */
+  name: string;
+  /** its name on the map (shorter) */
+  label: string;
+  x: number;
+  z: number;
+  /** how famous: 0 shows from anywhere, 1 from the city's scale, 2 close in, 3 closest */
+  rank: 0 | 1 | 2 | 3;
+}
+
+/** what a site must have to be marked (world/real/sites.ts's Site has them) */
+export interface Markable { id: string; name: string; kind: string; listed?: boolean }
+
+/** the best known, seen with the whole country in view */
+const RANK0 = new Set(["towers", "failaka-village", "kubbar", "causeway", "mutla", "airport", "redfort", "field-burgan", "seacity", "kout", "border-abdali", "border-nuwaiseeb", "border-salmi", "farm-wafra", "farm-abdali", "sabah-reserve"]);
+/** ... and the next: seen with the city in view */
+const RANK1 = new Set(["liberation", "hamra", "mosque", "seif", "assembly", "jacc", "souq", "sharq", "science", "shaheed", "green", "avenues", "watertowers", "jaber", "museum", "ascc", "mall360", "marina-mall",
+  "port-shuwaikh", "port-shuaiba", "port-doha", "field-magwa", "field-minagish", "field-raudhatain", "field-sabriya", "reserve", "khiran", "ferry-salmiya", "ferry-failaka", "zoo", "camp1", "pens1", "exhibition", "ahmadi"]);
+
+/** places the map marks that aren't sites of the game: [id, kind, name, latitude, longitude] */
+export const MAP_ONLY: readonly [id: string, kind: string, name: string, lat: number, lon: number][] = [
+  ["airport", "airport", "Kuwait International Airport", 29.2405, 47.9712],
+  ["port-shuwaikh", "port", "Shuwaikh Port", 29.3522, 47.9268],
+  ["port-shuaiba", "port", "Shuaiba Port", 29.0372, 48.1626],
+  ["port-doha", "port", "Doha Port", 29.3806, 47.8003],
+  ["farm-wafra", "farm", "Wafra farms", 28.5936, 48.0672],
+  ["farm-abdali", "farm", "Abdali farms", 30.0282, 47.7176],
+];
+
+const rankOf = (id: string, listed: boolean): MapMark["rank"] => (RANK0.has(id) ? 0 : RANK1.has(id) ? 1 : listed ? 2 : 3);
+
+/** the names written on the map where a site's own is long, or says more than the map needs */
+const LABEL: Record<string, string> = {
+  "failaka-village": "Failaka Island", mutla: "Mutla Ridge", kout: "Al Kout", seacity: "Sabah Al-Ahmad Sea City", "sabah-reserve": "Sabah Al-Ahmad Reserve",
+  jacc: "JACC Opera House", ascc: "Abdullah Al-Salem Centre", causeway: "Sheikh Jaber Causeway", science: "Scientific Center", assembly: "National Assembly",
+};
+
+/** a name without what's in brackets after it ("Red Fort (Jahra)": "Red Fort") */
+const short = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, "");
+
+/**
+ * The sites worth a mark: every one on the list, the causeway, and (closest in) the other desert
+ * camps and pens; `at` gives where each stands. Two marks never share a name on the map: the
+ * second keeps its full one.
+ */
+export function siteMarks<S extends Markable>(sites: readonly S[], at: (s: S) => [number, number]): MapMark[] {
+  const out: MapMark[] = [], used = new Set<string>();
+  for (const s of sites) {
+    const listed = s.listed !== false;
+    if (!listed && s.id !== "causeway" && !/^(camp|pens)\d/.test(s.id)) continue;
+    if (!artFor(s.id, s.kind)) continue;
+    const [x, z] = at(s);
+    let label = LABEL[s.id] ?? short(s.name);
+    if (used.has(label)) label = s.name;
+    used.add(label);
+    out.push({ id: s.id, kind: s.kind, name: s.name, label, x, z, rank: rankOf(s.id, listed || s.id === "causeway") });
+  }
+  return out;
+}
+
+/** what a place of the small map is, from its name: [a test of the name, id, kind] */
+const BY_NAME: [RegExp, string, string][] = [
+  [/kuwait towers/i, "towers", "landmark"], [/liberation/i, "liberation", "tower"], [/hamra/i, "hamra", "tower"], [/grand mosque/i, "mosque", "landmark"],
+  [/seif/i, "seif", "landmark"], [/assembly/i, "assembly", "landmark"], [/cultural centre/i, "jacc", "landmark"], [/mubarakiya/i, "souq", "heritage"],
+  [/souq sharq/i, "sharq", "landmark"], [/scientific/i, "science", "landmark"], [/shaheed/i, "shaheed", "park"], [/green island/i, "green", "park"],
+  [/avenues/i, "avenues", "landmark"], [/water towers/i, "watertowers", "landmark"], [/stadium/i, "stadium", "sport"], [/red fort/i, "redfort", "heritage"],
+  [/fish/i, "fishmarket", "heritage"], [/museum/i, "museum", "heritage"], [/sadu|house/i, "sadu", "heritage"], [/ferry/i, "ferry-pier", "coast"],
+  [/heritage village/i, "failaka-village", "island"], [/ikaros|ruins|temple|dilmun/i, "ikaros", "island"], [/kubbar/i, "kubbar", "island"],
+  [/ridge/i, "mutla", "desert"], [/beach|corniche/i, "beach", "beach"], [/marina|sea club|yacht/i, "yacht", "coast"], [/mall|crescent/i, "mall", "mall"],
+  [/souq|souk|market/i, "market", "market"], [/park|garden/i, "park", "park"], [/island/i, "island", "island"], [/airport/i, "airport", "airport"],
+  [/camp/i, "camp", "desert"], [/oil|field/i, "field", "oil"], [/border/i, "border", "border"], [/^kuwait city$/i, "city", "city"],
+  [/^(wafra|abdali)$/i, "farm", "farm"], [/khiran/i, "khiran", "coast"],
+];
+
+/** a mark for a place known only by its name (the small map's): a landmark by what it's called, else a town */
+export function placeMark(p: { name: string; x: number; z: number; id?: string; kind?: string }): MapMark {
+  const hit = BY_NAME.find(b => b[0].test(p.name));
+  const id = p.id ?? hit?.[1] ?? "town", kind = p.kind ?? hit?.[2] ?? "town";
+  return { id, kind, name: p.name, label: short(p.name), x: p.x, z: p.z, rank: kind === "town" || kind === "city" || RANK0.has(id) ? 0 : 1 };
+}
+
+/** whether a mark of a rank shows at `scale` metres a pixel */
+export function markShows(rank: number, scale: number): boolean {
+  return rank <= 0 || scale <= (rank === 1 ? 75 : rank === 2 ? 24 : 10);
+}
+
+/** the side list's groups, and the kinds of place in each */
+export const GROUPS: readonly { id: string; label: string; kinds: readonly string[] }[] = [
+  { id: "landmark", label: "Landmarks", kinds: ["landmark", "mosque", "airport", "port"] },
+  { id: "tower", label: "Towers", kinds: ["tower"] },
+  { id: "heritage", label: "Heritage", kinds: ["heritage", "museum", "ruins"] },
+  { id: "shop", label: "Shopping", kinds: ["mall", "market"] },
+  { id: "park", label: "Parks", kinds: ["park", "farm"] },
+  { id: "sea", label: "Sea", kinds: ["coast", "island", "beach", "ferry"] },
+  { id: "sport", label: "Sport", kinds: ["sport"] },
+  { id: "desert", label: "Desert", kinds: ["desert", "oil", "border", "roadside"] },
+  { id: "town", label: "Towns", kinds: ["town", "city"] },
+];
+/** the malls and souqs among the landmarks (their kind says only "landmark") */
+const SHOPS = new Set(["mall", "market", "souq", "avenues", "kout", "fish"]);
+
+/** the group a place is listed under */
+export function groupOf(id: string, kind: string): string {
+  const a = artFor(id, kind) ?? "";
+  if (SHOPS.has(a) && (kind === "landmark" || kind === "heritage" || kind === "coast")) return "shop";
+  return GROUPS.find(g => g.kinds.includes(kind))?.id ?? "town";
+}
+
+// ---- where everything goes --------------------------------------------------------------------------
+
+/** boxes already placed, on a grid of cells: a new one asks only the cells it covers */
+export class Placed {
+  private readonly grid = new Map<number, LabelBox[]>();
+  constructor(private readonly cell = 96) {}
+  private cells(b: LabelBox, pad: number, f: (l: LabelBox[] | undefined, k: number) => boolean | void): boolean {
+    const C = this.cell;
+    for (let i = Math.floor((b.x0 - pad) / C); i <= Math.floor((b.x1 + pad) / C); i++)
+      for (let j = Math.floor((b.y0 - pad) / C); j <= Math.floor((b.y1 + pad) / C); j++) { const k = i * 65536 + j; if (f(this.grid.get(k), k) === true) return true; }
+    return false;
+  }
+  add(b: LabelBox): void { this.cells(b, 0, (l, k) => { if (l) l.push(b); else this.grid.set(k, [b]); }); }
+  /** does `b`, `pad` pixels round it, lie over one placed? */
+  hits(b: LabelBox, pad = 0): boolean { return this.cells(b, pad, l => !!l?.some(o => b.x0 - pad < o.x1 && b.x1 + pad > o.x0 && b.y0 - pad < o.y1 && b.y1 + pad > o.y0)); }
+}
+
+export interface LayoutView { cx: number; cz: number; scale: number; W: number; H: number }
+/** a name to place: where it is, how important, its size on the screen, whether it sits beside a dot (not centred) */
+export interface NameIn { x: number; z: number; tier: Tier; w: number; h: number; dot?: boolean }
+/** a mark to place, and its name's size on the screen */
+export interface MarkIn { mark: MapMark; w: number; h: number }
+export interface IconOut { i: number; x: number; y: number; size: number; /** how far it reaches from its middle (a ringed one: its disc) */ reach: number; box: LabelBox; label: { x: number; y: number; align: "left" | "right" | "center"; box: LabelBox } | null }
+export interface NameOut { i: number; sx: number; sy: number; box: LabelBox }
+
+/** whether a tier's names show at a zoom (places.ts's mapShows, passed in so this stays free of it) */
+type Shows = (tier: Tier, scale: number) => boolean;
+
+/**
+ * Lay out a view: the icons and the names that show at this zoom, the more important first (the
+ * famous icons, the cities, the next icons, the towns, …), each where it lies over nothing placed
+ * before it or already `taken`. `forced` marks (the one picked, the one you're going to) always
+ * show, `big` times the size; `only` leaves out the rest of the marks (the list's filter).
+ */
+export function layout(view: LayoutView, names: readonly NameIn[], marks: readonly MarkIn[], o: {
+  size: number; taken?: readonly LabelBox[]; forced?: ReadonlySet<MapMark>; big?: number; only?: (m: MapMark) => boolean; shows: Shows;
+}): { icons: IconOut[]; names: NameOut[] } {
+  const { cx, cz, scale, W, H } = view, placed = new Placed();
+  for (const t of o.taken ?? []) placed.add(t);
+  const sx = (x: number) => W / 2 + (x - cx) / scale, sy = (z: number) => H / 2 + (z - cz) / scale;
+  type Cand = { pri: number; icon?: number; name?: number; labelOf?: number };
+  const cands: Cand[] = [], icons: IconOut[] = [], out: NameOut[] = [], iconAt = new Map<number, IconOut>();
+  marks.forEach((m, i) => {
+    const forced = o.forced?.has(m.mark) ?? false;
+    if (!forced && (!markShows(m.mark.rank, scale) || (o.only && !o.only(m.mark)))) return;
+    const x = sx(m.mark.x), y = sy(m.mark.z), s = o.size * (forced ? o.big ?? 1.25 : 1);
+    if (x < -s || x > W + s || y < -s || y > H + s) return;
+    if (forced) {
+      // (ringed: its disc is wider than the picture)
+      const reach = s * 0.7, box = { x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach }, ic = { i, x, y, size: s, reach, box, label: null };
+      placed.add(box); icons.push(ic); iconAt.set(i, ic); cands.push({ pri: -1, labelOf: i });
+      return;
+    }
+    cands.push({ pri: m.mark.rank * 10, icon: i }, { pri: m.mark.rank * 10 + 7, labelOf: i });
+  });
+  names.forEach((n, i) => {
+    if (!o.shows(n.tier, scale)) return;
+    const x = sx(n.x), y = sy(n.z);
+    if (x < -n.w || x > W + n.w || y < -n.h || y > H + n.h) return;
+    cands.push({ pri: n.tier === 0 ? 4 : n.tier === 1 ? 5 : n.tier === 2 ? 14 : n.tier === 3 ? 24 : 34, name: i });
+  });
+  // (a stable sort: among equals, the order given, which is the more important first)
+  cands.sort((a, b) => a.pri - b.pri);
+  for (const c of cands) {
+    if (c.icon !== undefined) {
+      const m = marks[c.icon]!, x = sx(m.mark.x), y = sy(m.mark.z), s = o.size;
+      const box = { x0: x - s / 2 - 1, y0: y - s / 2 - 1, x1: x + s / 2 + 1, y1: y + s / 2 + 1 };
+      if (placed.hits(box, 2)) continue;
+      const ic = { i: c.icon, x, y, size: s, reach: s / 2, box, label: null };
+      placed.add(box); icons.push(ic); iconAt.set(c.icon, ic);
+    } else if (c.labelOf !== undefined) {
+      const ic = iconAt.get(c.labelOf);
+      if (!ic) continue;
+      const { w, h } = marks[c.labelOf]!, r = ic.reach + 3;
+      const tries: IconOut["label"][] = [
+        { x: ic.x + r, y: ic.y, align: "left", box: { x0: ic.x + r, y0: ic.y - h / 2, x1: ic.x + r + w, y1: ic.y + h / 2 } },
+        { x: ic.x - r, y: ic.y, align: "right", box: { x0: ic.x - r - w, y0: ic.y - h / 2, x1: ic.x - r, y1: ic.y + h / 2 } },
+        { x: ic.x, y: ic.y + r + h / 2, align: "center", box: { x0: ic.x - w / 2, y0: ic.y + r, x1: ic.x + w / 2, y1: ic.y + r + h } },
+      ];
+      // (a forced mark's name shows whatever's under it)
+      const fit = tries.find(t => !placed.hits(t!.box, 2)) ?? (c.pri < 0 ? tries[0] : null);
+      if (fit) { placed.add(fit.box); ic.label = fit; }
+    } else {
+      const n = names[c.name!]!, x = sx(n.x), y = sy(n.z), x0 = n.dot ? x - 5 : x - n.w / 2;
+      const box = { x0, y0: y - n.h / 2, x1: x0 + n.w, y1: y + n.h / 2 };
+      if (placed.hits(box, 3)) continue;
+      placed.add(box);
+      out.push({ i: c.name!, sx: x, sy: y, box });
+    }
+  }
+  return { icons, names: out };
+}

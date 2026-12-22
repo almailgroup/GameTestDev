@@ -510,6 +510,7 @@ export async function startReal(s: Shared): Promise<void> {
     bounds: { x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell },
     towns: PLACES.slice(3).map(p => { const [x, z] = toWorld(p.lat, p.lon); return { name: p.name, x, z }; }), go, resolution: quality.mobile ? 1024 : 1536,
     names, land: mapData && !source.fixture ? { rings: mapData.land, holes: mapData.holes } : null,
+    green: mapData?.parks && !source.fixture ? { parks: mapData.parks, farms: mapData.farms ?? [] } : null, built: rw.index.tiles,
   }) : null;
   const mapScreen = map?.screen ?? null;
   if (mapScreen) mapScreen.onHover = () => { mapScreen.toggle(); toggleHover(); };

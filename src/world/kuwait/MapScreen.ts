@@ -1,5 +1,9 @@
+import "./mapScreen.css";
 import type { KuwaitMap, Place } from "./KuwaitMap";
-import { declutter, isArabic, mapShows, type LabelBox, type PlaceName, type Tier } from "../real/places";
+import { isArabic, mapShows, type LabelBox, type PlaceName, type Tier } from "../real/places";
+import { borders, compass, countryName, credit, destPin, isSea, MAP, rgb, scaleBar, seaName, youArrow } from "./mapDraw";
+import { drawPlaceIcon, iconKinds } from "./mapIcons";
+import { GROUPS, groupOf, layout, placeMark, type MapMark, type MarkIn, type NameIn } from "./mapMarks";
 
 /**
  * The map screen (Tab, or the controller's View button): Kuwait and its neighbours drawn from the
@@ -16,6 +20,13 @@ import { declutter, isArabic, mapShows, type LabelBox, type PlaceName, type Tier
  * as on a web map: the governorates and cities from far out, the towns, then the suburbs, the areas
  * and the landmarks as you zoom in, each in English with its Arabic name under it, and none over a
  * more important one (world/real/places.ts).
+ *
+ * The places to go are marked with small pictures (mapIcons.ts): the best known from far out, the
+ * rest as you come in, their names beside them, none over another or over a name (mapMarks.ts).
+ * The ground, the roads and the borders are kept as one picture a little wider than the view: a
+ * redraw that only slides it, or changes what's picked, stamps that picture and draws the names
+ * and icons over it; a zoom stretches it for the moment and it's drawn sharp again once the zoom
+ * rests. The side list, its filter and the legend are see-through grey panels over the map.
  */
 /** the furthest out the map zooms, metres a pixel (the whole country in view) */
 const MAX_SCALE = 90;
@@ -36,6 +47,12 @@ export interface MapScreenOptions {
   names?: readonly PlaceName[];
   /** the land's outline: rings of world x, z (flat), and the holes in them */
   land?: { rings: readonly (readonly number[])[]; holes: readonly (readonly number[])[] } | null;
+  /** the green on the land: the parks' and the farms' outlines, rings of world x, z (flat) */
+  green?: { parks: readonly (readonly number[])[]; farms: readonly (readonly number[])[] } | null;
+  /** how built-up the land is at a point, 0 to 1: the towns are painted a touch darker */
+  builtAt?: (x: number, z: number) => number;
+  /** the places marked with an icon (default: every place of the list, by what it's called) */
+  marks?: readonly MapMark[];
   /** drawn after the names, kept clear of them (`taken`: the names' boxes, add yours): the road numbers and names */
   labels?: (g: CanvasRenderingContext2D, toScreen: (x: number, z: number) => [number, number], scale: number, view: MapView, taken: LabelBox[]) => void;
   /** a credit, in the corner */
@@ -47,13 +64,19 @@ export interface MapView { cx: number; cz: number; scale: number; W: number; H: 
 
 /** each tier's names on the map: the English and Arabic sizes (px), weight, colour */
 const NAME_STYLE: Record<Tier, { en: number; ar: number; weight: number; colour: string }> = {
-  0: { en: 13, ar: 12, weight: 600, colour: "#7a5a36" },
-  1: { en: 17, ar: 14, weight: 800, colour: "#1f1f1f" },
-  2: { en: 14.5, ar: 12.5, weight: 700, colour: "#2b2b2b" },
-  3: { en: 12.5, ar: 11, weight: 600, colour: "#3a3a3a" },
-  4: { en: 11, ar: 10, weight: 600, colour: "#55524c" },
-  5: { en: 11.5, ar: 10.5, weight: 600, colour: "#333" },
+  0: { en: 12.5, ar: 12, weight: 650, colour: "#8a6740" },
+  1: { en: 17, ar: 14, weight: 800, colour: "#23212b" },
+  2: { en: 14.5, ar: 12.5, weight: 700, colour: "#2c2a35" },
+  3: { en: 12.5, ar: 11, weight: 600, colour: "#3b3944" },
+  4: { en: 11, ar: 10, weight: 600, colour: "#5a5750" },
+  5: { en: 11.5, ar: 10.5, weight: 600, colour: "#2c2a35" },
 };
+/** the governorates' capitals are spaced this wide */
+const WIDE = "3.5px";
+/** an icon's size on the map, and its name's letters (CSS px) */
+const ICON = 30, MARK_FONT = 11.5, MARK_LINE = 13.5;
+/** how far the kept picture of the ground reaches past the view on every side, and the most pixels it may hold */
+const GROUND_MARGIN = 112, GROUND_PIXELS = 12e6;
 const NAME_FONT = `system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif`;
 type Ctx = CanvasRenderingContext2D & { letterSpacing: string };
 
@@ -74,6 +97,22 @@ export class MapScreen {
   private readonly names: { p: PlaceName; w: number; h: number }[] = [];
   /** the names drawn last, to click */
   private hits: { box: LabelBox; p: PlaceName }[] = [];
+  private nameIns: NameIn[] = [];
+  /** the places marked with an icon: each with its name's lines and their size, and what a click on it offers */
+  private readonly marks: (MarkIn & { lines: string[]; p: PlaceName })[] = [];
+  private readonly markByName = new Map<string, MapMark>();
+  /** the parks and the farms, as paths in world metres */
+  private readonly green: { parks: Path2D; farms: Path2D } | null = null;
+  /** the ground, the roads and the borders as last drawn: a picture wider than the view, and the view it was drawn for */
+  private ground: { canvas: HTMLCanvasElement; cx: number; cz: number; scale: number; W: number; H: number; dpr: number } | null = null;
+  /** a redraw waiting for a zoom to rest (the ground was stretched), and the redraw that draws it sharp */
+  private settle = 0;
+  private sharp = false;
+  /** the list's filter: a group of places ("": all) */
+  private group = "";
+  private side!: HTMLElement;
+  private legend!: HTMLElement;
+  private dressed = false;
   /** where the zoom's easing to (and the screen point it zooms about) */
   private aim: { scale: number; sx: number; sy: number } | null = null;
   private frame = 0;
@@ -115,6 +154,10 @@ export class MapScreen {
       }
       this.landPath = path;
     }
+    if (opts.green) {
+      const rings = (l: readonly (readonly number[])[]) => { const path = new Path2D(); for (const r of l) { for (let k = 0; k < r.length; k += 2) if (k) path.lineTo(r[k]!, r[k + 1]!); else path.moveTo(r[k]!, r[k + 1]!); path.closePath(); } return path; };
+      this.green = { parks: rings(opts.green.parks), farms: rings(opts.green.farms) };
+    }
     this.picture = this.paint(map, opts.resolution ?? 2048);
     if (opts.names) {
       const g = document.createElement("canvas").getContext("2d") as Ctx;
@@ -122,13 +165,15 @@ export class MapScreen {
       for (const p of order) {
         const st = NAME_STYLE[p.tier], top = p.en || p.ar, sub = p.en ? p.ar : "";
         g.font = `${st.weight} ${st.en}px ${NAME_FONT}`;
-        g.letterSpacing = p.tier === 0 ? "2px" : "0px";
+        g.letterSpacing = p.tier === 0 ? WIDE : "0px";
         let w = g.measureText(p.tier === 0 ? top.toUpperCase() : top).width;
         if (sub) { g.font = `500 ${st.ar}px ${NAME_FONT}`; g.letterSpacing = "0px"; w = Math.max(w, g.measureText(sub).width); }
         if (p.dot) w += 10;
         this.names.push({ p, w: w + 4, h: (st.en + (sub ? st.ar + 2 : 0)) * 1.15 + 2 });
       }
+      this.nameIns = this.names.map(n => ({ x: n.p.x, z: n.p.z, tier: n.p.tier, w: n.w, h: n.h, dot: !!n.p.dot }));
     }
+    this.mark(opts.marks ?? map.info.places.map(placeMark));
     // (painted the first time the map's opened: nothing more to do while the game starts)
     this.detail = city ? { map: city, picture: null } : null;
     (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
@@ -195,6 +240,109 @@ export class MapScreen {
       this.redraw();
     }, { passive: false });
     window.addEventListener("resize", () => this.open && this.draw());
+    this.dress();
+  }
+
+  /** The marks: each one's name as it's written on the map (a long one on two lines), measured once, and what a click on it offers (the list's place of that name, where it has one). */
+  private mark(marks: readonly MapMark[]): void {
+    const g = document.createElement("canvas").getContext("2d")!;
+    g.font = `600 ${MARK_FONT}px ${NAME_FONT}`;
+    const listed = new Map(this.map.info.places.map(p => [p.name, p]));
+    for (const mark of marks) {
+      let lines = [mark.label];
+      if (mark.label.length > 17 && mark.label.includes(" ")) {
+        // (broken at the space nearest its middle)
+        const mid = mark.label.length / 2;
+        let cut = -1;
+        for (let k = 0; k < mark.label.length; k++) if (mark.label[k] === " " && (cut < 0 || Math.abs(k - mid) < Math.abs(cut - mid))) cut = k;
+        lines = [mark.label.slice(0, cut), mark.label.slice(cut + 1)];
+      }
+      const at = listed.get(mark.name) ?? mark;
+      this.marks.push({ mark, lines, w: Math.max(...lines.map(l => g.measureText(l).width)) + 4, h: lines.length * MARK_LINE + 2, p: { en: mark.name, ar: "", x: at.x, z: at.z, tier: 5, kind: "landmark", pop: 0 } });
+      if (!this.markByName.has(mark.name)) this.markByName.set(mark.name, mark);
+    }
+  }
+
+  /** the mark of a place of the list (one of its own if the map marks it, else by what it's called) */
+  private markOf(p: Place): MapMark { return this.markByName.get(p.name) ?? placeMark(p); }
+
+  /**
+   * The panels over the map: the side list gets its filter (a chip for each group of places it
+   * has), a button that folds it away and an icon on every line; the legend sits folded in the
+   * corner. Their little pictures are drawn the first time the map's opened.
+   */
+  private dress(): void {
+    this.el.classList.add("mapglass");
+    this.side = this.el.querySelector(".mapside") as HTMLElement;
+    const places = this.map.info.places, buttons = [...this.list.querySelectorAll("button")];
+    const chips = document.createElement("div");
+    chips.className = "mapchips";
+    const has = new Set(places.map(p => { const m = this.markOf(p); return groupOf(m.id, m.kind); }));
+    const chip = (id: string, label: string) => {
+      const b = document.createElement("button");
+      b.className = id === this.group ? "mapchip on" : "mapchip";
+      b.textContent = label;
+      b.onclick = () => {
+        this.group = id;
+        chips.querySelectorAll("button").forEach(c => c.classList.toggle("on", c === b));
+        buttons.forEach((l, k) => { const m = this.markOf(places[k]!); l.hidden = !!id && groupOf(m.id, m.kind) !== id; });
+        this.draw();
+      };
+      chips.appendChild(b);
+    };
+    chip("", "All");
+    for (const gr of GROUPS) if (has.has(gr.id)) chip(gr.id, gr.label);
+    this.side.insertBefore(chips, this.list);
+    const fold = document.createElement("button");
+    fold.className = "mapfold";
+    fold.title = "Fold the list away";
+    fold.onclick = () => { this.side.classList.toggle("folded"); this.draw(); };
+    this.side.querySelector("h2")?.appendChild(fold);
+    for (const b of buttons) { const c = document.createElement("canvas"); c.className = "mapicon"; b.prepend(c); }
+    this.legend = document.createElement("div");
+    this.legend.className = "maplegend";
+    const head = document.createElement("button");
+    head.className = "maplegend-head";
+    head.textContent = "Legend";
+    head.onclick = () => this.toggleLegend();
+    const body = document.createElement("div");
+    body.className = "maplegend-body";
+    this.legend.append(head, body);
+    this.el.appendChild(this.legend);
+  }
+
+  /** the legend, unfolded or folded away (its pictures drawn the first time it's unfolded) */
+  toggleLegend(): void {
+    const body = this.legend.querySelector(".maplegend-body") as HTMLElement;
+    if (!body.childElementCount) {
+      // the kinds of place this map marks, then its lines
+      const kinds = new Set(this.marks.map(m => m.mark.kind));
+      for (const k of iconKinds()) {
+        if (!kinds.has(k.kind)) continue;
+        const item = document.createElement("span"), c = document.createElement("canvas");
+        c.className = "mapicon";
+        item.append(c, k.label);
+        body.appendChild(item);
+        this.iconInto(c, "", k.kind);
+      }
+      for (const [cls, label] of [["motorway", "Motorway"], ["main", "Main road"], ["street", "Street"], ["border", "Border"]] as const) {
+        if (cls !== "border" && !this.opts.overlay) continue;
+        const item = document.createElement("span"), key = document.createElement("i");
+        key.className = `mapkey mapkey-${cls}`;
+        item.append(key, label);
+        body.appendChild(item);
+      }
+    }
+    this.legend.classList.toggle("open");
+  }
+
+  /** a small icon drawn into a canvas of a panel, at the screen's pixel density */
+  private iconInto(c: HTMLCanvasElement, id: string, kind: string): void {
+    const S = 24, dpr = devicePixelRatio;
+    c.width = c.height = Math.round(S * dpr);
+    const g = c.getContext("2d")!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawPlaceIcon(g, id, kind, S / 2, S / 2, 20, { picked: false, dest: false });
   }
 
   private clampScale(s: number): number { return Math.min(this.opts.maxScale ?? MAX_SCALE, Math.max(0.6, s)); }
@@ -239,6 +387,10 @@ export class MapScreen {
       this.scale = Math.max(14000 / w, 9000 / h);
       this.cx = this.you.x; this.cz = this.you.z;
       this.draw();
+    } else {
+      // (closed: nothing kept, nothing waiting)
+      clearTimeout(this.settle);
+      this.ground = null;
     }
   }
 
@@ -356,7 +508,7 @@ export class MapScreen {
     const cl = canvas(), cs = split ? canvas() : null;
     const gl = cl.getContext("2d")!, gs = cs?.getContext("2d") ?? null;
     const img = gl.createImageData(W, W), simg = gs ? gs.createImageData(W, W) : null;
-    const mix = (a: number[], b: number[], t: number) => a.map((v, k) => v + (b[k]! - v) * t);
+    const mix = (a: readonly number[], b: readonly number[], t: number) => a.map((v, k) => v + (b[k]! - v) * t);
     const ss = (a: number, b: number, t: number) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
     // (the border's side, on a coarse grid, for the blend)
     const AC = 400, an = Math.ceil(m.size / AC) + 2;
@@ -381,17 +533,20 @@ export class MapScreen {
       const xa = Math.max(x0, x - e), xb = Math.min(x0 + m.size, x + e), za = Math.max(z0, z - e), zb = Math.min(z0 + m.size, z + e);
       const sx = (hAt(xb, z) - hAt(xa, z)) / (xb - xa), sz = (hAt(x, zb) - hAt(x, za)) / (zb - za);
       const light = Math.max(-1, Math.min(1, (sx + sz) * -9));
-      let land = [222, 196, 150];
-      land = mix(land, [205, 176, 128], ss(0, 9, h));
-      land = land.map(v => v * (1 + 0.14 * light));
-      if (d < 30) land = mix(land, [238, 222, 186], 0.6 * (1 - d / 30));
+      // (warm sand, a shade deeper on the higher ground inland)
+      let land = mix(MAP.sand, MAP.sandHigh, ss(0, split ? 160 : 9, h));
+      land = land.map(v => v * (1 + 0.12 * light));
+      if (d < 30) land = mix(land, MAP.beach, 0.6 * (1 - d / 30));
       const ab = abroadAt(x, z);
-      if (ab > 0) land = mix(land, [196, 186, 168], 0.45 * ab);
+      // (the towns a touch darker; the land over the borders paler and greyer, so the country stands out)
+      const bu = ab < 1 && this.opts.builtAt ? this.opts.builtAt(x, z) : 0;
+      if (bu > 0) land = mix(land, MAP.built, 0.75 * bu * (1 - ab));
+      if (ab > 0) land = mix(land, MAP.abroad, 0.7 * ab);
       // sea: shallows to deep
       // (under the outline's sea where the grid has land, a little deeper than nothing: no bright patches in the harbours)
       const depth = Math.max(split ? 2.2 : 0, sea - h);
-      let water = mix([92, 190, 190], [30, 122, 158], ss(0.2, 4, depth));
-      water = mix(water, [22, 70, 118], ss(4, 17, depth));
+      let water = mix(MAP.seaShallow, MAP.seaMid, ss(0.2, 4, depth));
+      water = mix(water, MAP.seaDeep, ss(4, 17, depth));
       const o = (j * W + i) * 4;
       if (simg) {
         img.data[o] = land[0]!; img.data[o + 1] = land[1]!; img.data[o + 2] = land[2]!; img.data[o + 3] = 255;
@@ -415,10 +570,108 @@ export class MapScreen {
     for (let k = 0; k < n * n; k++) if (this.map.solidAbove[k] && this.map.coast[k]! > 0) this.abroad[k] = 1;
   }
 
-  /** the world drawn into the canvas' pixels: world metres in, device pixels out */
-  private worldTransform(g: CanvasRenderingContext2D, W: number, H: number, dpr: number): void {
-    const k = dpr / this.scale;
-    g.setTransform(k, 0, 0, k, dpr * W / 2 - this.cx * k, dpr * H / 2 - this.cz * k);
+  /**
+   * The ground under everything else: the sea by its depth, the shallows along the shore, the land
+   * inside its outline with its parks and farms, the beach, the borders, and what the world adds
+   * (its roads), drawn for a view `v` into `g`.
+   */
+  private paintGround(g: CanvasRenderingContext2D, v: MapView): void {
+    const { W, H, dpr } = v, i = this.map.info, size = this.map.size;
+    const at = (x: number, z: number): [number, number] => [W / 2 + (x - v.cx) / v.scale, H / 2 + (z - v.cz) / v.scale];
+    const screen = () => g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // (world metres in, the canvas' pixels out)
+    const world = () => { const k = dpr / v.scale; g.setTransform(k, 0, 0, k, dpr * W / 2 - v.cx * k, dpr * H / 2 - v.cz * k); };
+    screen();
+    // (round the picture: the open sea's deep blue)
+    g.fillStyle = rgb(MAP.seaDeep);
+    g.fillRect(0, 0, W, H);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    const pictures = (which: "land" | "sea") => {
+      const [ax, ay] = at(i.x0, i.z0);
+      g.drawImage(this.picture[which] ?? this.picture.land, ax, ay, size / v.scale, size / v.scale);
+      if (this.detail) {
+        const m = this.detail.map, [dx, dy] = at(m.info.x0, m.info.z0);
+        const pic = this.detail.picture ??= this.paint(m, 1024);
+        g.drawImage(pic[which] ?? pic.land, dx, dy, m.size / v.scale, m.size / v.scale);
+      }
+    };
+    if (this.landPath) {
+      // the sea, a paler band of shallows hugging the shore, then the land inside its outline
+      pictures("sea");
+      g.save();
+      world();
+      g.lineJoin = "round";
+      g.strokeStyle = "rgba(150,214,226,0.2)";
+      g.lineWidth = Math.min(26, Math.max(9, 900 / v.scale)) * v.scale;
+      g.stroke(this.landPath);
+      g.strokeStyle = "rgba(190,234,238,0.3)";
+      g.lineWidth = Math.min(10, Math.max(4, 300 / v.scale)) * v.scale;
+      g.stroke(this.landPath);
+      g.clip(this.landPath);
+      screen();
+      pictures("land");
+      world();
+      if (this.green) {
+        g.fillStyle = MAP.farm; g.fill(this.green.farms);
+        g.fillStyle = MAP.park; g.fill(this.green.parks);
+      }
+      // (a paler beach along the inside of the shore)
+      g.strokeStyle = "rgba(248,238,212,0.6)";
+      g.lineWidth = Math.max(3, 50 / v.scale) * v.scale;
+      g.stroke(this.landPath);
+      g.restore();
+      // the shore itself: a fine line, so the coast is crisp at any zoom
+      g.save();
+      world();
+      g.lineJoin = "round";
+      g.strokeStyle = "rgba(88,128,150,0.6)";
+      g.lineWidth = 1 * v.scale;
+      g.stroke(this.landPath);
+      g.restore();
+      screen();
+    } else pictures("land");
+    borders(g, i.borders, at);
+    this.opts.overlay?.(g, at, v.scale, v);
+    screen();
+  }
+
+  /**
+   * The ground in the view: its kept picture slid to where the view is now, or stretched while a
+   * zoom's under way (and drawn sharp once it rests), else drawn anew a margin wider than the view.
+   */
+  private drawGround(g: CanvasRenderingContext2D, v: MapView): void {
+    const bw = v.W + 2 * GROUND_MARGIN, bh = v.H + 2 * GROUND_MARGIN;
+    // (a very big screen's is kept a little coarser than the screen)
+    const dpr = Math.min(v.dpr, Math.sqrt(GROUND_PIXELS / (bw * bh)));
+    clearTimeout(this.settle);
+    let b = this.ground;
+    if (b && b.W === bw && b.H === bh && b.dpr === dpr) {
+      const r = b.scale / v.scale, x0 = v.W / 2 + (b.cx - v.cx) / v.scale - bw * r / 2, y0 = v.H / 2 + (b.cz - v.cz) / v.scale - bh * r / 2;
+      const covers = x0 <= 0 && y0 <= 0 && x0 + bw * r >= v.W && y0 + bh * r >= v.H, exact = Math.abs(r - 1) < 1e-6;
+      if (covers && exact) { g.drawImage(b.canvas, Math.round(x0 * v.dpr) / v.dpr, Math.round(y0 * v.dpr) / v.dpr, bw, bh); return; }
+      if (covers && !this.sharp && r > 0.72 && r < 1.4) {
+        g.drawImage(b.canvas, x0, y0, bw * r, bh * r);
+        this.settle = window.setTimeout(() => { if (!this.open) return; this.sharp = true; this.draw(); this.sharp = false; }, 120);
+        return;
+      }
+    }
+    if (!b || b.W !== bw || b.H !== bh || b.dpr !== dpr) {
+      const canvas = b?.canvas ?? document.createElement("canvas");
+      canvas.width = Math.round(bw * dpr); canvas.height = Math.round(bh * dpr);
+      b = this.ground = { canvas, cx: 0, cz: 0, scale: 1, W: bw, H: bh, dpr };
+    }
+    b.cx = v.cx; b.cz = v.cz; b.scale = v.scale;
+    this.paintGround(b.canvas.getContext("2d")!, { cx: v.cx, cz: v.cz, scale: v.scale, W: bw, H: bh, dpr });
+    g.drawImage(b.canvas, -GROUND_MARGIN, -GROUND_MARGIN, bw, bh);
+  }
+
+  /** how much of the canvas the side list covers: along its right edge, or (a narrow screen) its bottom */
+  private covered(W: number, H: number): { right: number; bottom: number } {
+    const s = this.side.getBoundingClientRect?.(), c = this.canvas.getBoundingClientRect?.();
+    if (!s || !c || !s.width || !s.height || this.side.classList.contains("folded")) return { right: 0, bottom: 0 };
+    const left = s.left - c.left, top = s.top - c.top;
+    return left > W * 0.4 ? { right: Math.max(0, W - left), bottom: 0 } : top > H * 0.3 ? { right: 0, bottom: Math.max(0, H - top) } : { right: 0, bottom: 0 };
   }
 
   draw(): void {
@@ -427,165 +680,96 @@ export class MapScreen {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext("2d")! as Ctx;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // (round the picture: the Gulf's deep blue)
-    g.fillStyle = "rgb(22,70,118)";
-    g.fillRect(0, 0, W, H);
-    const i = this.map.info, size = this.map.size;
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = "high";
-    const pictures = (which: "land" | "sea") => {
-      const [ax, ay] = this.toScreen(i.x0, i.z0);
-      g.drawImage(this.picture[which] ?? this.picture.land, ax, ay, size / this.scale, size / this.scale);
-      if (this.detail) {
-        const m = this.detail.map, [dx, dy] = this.toScreen(m.info.x0, m.info.z0);
-        const pic = this.detail.picture ??= this.paint(m, 1024);
-        g.drawImage(pic[which] ?? pic.land, dx, dy, m.size / this.scale, m.size / this.scale);
-      }
-    };
+    const i = this.map.info;
     const view: MapView = { cx: this.cx, cz: this.cz, scale: this.scale, W, H, dpr };
-    if (this.landPath) {
-      // the sea, then the land inside its outline, then the shore's line
-      pictures("sea");
-      g.save();
-      this.worldTransform(g, W, H, dpr);
-      g.clip(this.landPath);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      pictures("land");
-      // (a paler beach along the inside of the shore)
-      this.worldTransform(g, W, H, dpr);
-      g.lineJoin = "round";
-      g.strokeStyle = "rgba(240,226,190,0.55)";
-      g.lineWidth = Math.max(3, 50 / this.scale) * this.scale;
-      g.stroke(this.landPath);
-      g.restore();
-      g.save();
-      this.worldTransform(g, W, H, dpr);
-      g.lineJoin = "round";
-      g.strokeStyle = "rgba(240,232,210,0.55)";
-      g.lineWidth = 1.2 * this.scale;
-      g.stroke(this.landPath);
-      g.restore();
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    } else pictures("land");
-    // the land borders: a soft dark line under a dashed white one
-    const line = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, z], k) => { const [sx, sy] = this.toScreen(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.stroke(); };
-    g.lineJoin = "round"; g.lineCap = "round";
-    g.strokeStyle = "rgba(40,25,10,0.45)"; g.lineWidth = 3.5;
-    for (const b of i.borders) line(b);
-    g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1.4; g.setLineDash([7, 5]);
-    for (const b of i.borders) line(b);
-    g.setLineDash([]);
-    g.lineCap = "butt";
-    this.opts.overlay?.(g, (x, z) => this.toScreen(x, z), this.scale, view);
+    if (!this.dressed) {
+      // (the list's little pictures, the first time the map's seen)
+      this.dressed = true;
+      this.list.querySelectorAll("button").forEach((b, k) => { const m = this.markOf(i.places[k]!), c = b.querySelector("canvas"); if (c) this.iconInto(c, m.id, m.kind); });
+    }
+    this.drawGround(g, view);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const clear = this.covered(W, H), foot = H - clear.bottom;
+    // (the legend's tab sits over the scale bar, wherever the list leaves that)
+    const tab = `${clear.bottom + 62}px`;
+    if (this.legend.style.bottom !== tab) this.legend.style.bottom = tab;
     // country and sea names
-    g.textAlign = "center"; g.textBaseline = "middle";
     const taken: LabelBox[] = [];
     for (const l of i.labels) {
       const [sx, sy] = this.toScreen(l.x, l.z);
-      const sea = l.name === "Arabian Gulf";
-      g.font = sea ? "italic 500 16px Georgia, serif" : `700 ${l.name === "KUWAIT" ? 20 : 16}px system-ui, sans-serif`;
-      g.letterSpacing = sea ? "1px" : "5px";
-      g.lineWidth = 3; g.strokeStyle = sea ? "rgba(5,30,60,0.55)" : "rgba(60,40,15,0.5)";
-      g.strokeText(l.name, sx, sy);
-      g.fillStyle = sea ? "rgba(200,225,245,0.95)" : "rgba(255,250,240,0.95)";
-      g.fillText(l.name, sx, sy);
-      const w = g.measureText(l.name).width;
-      taken.push({ x0: sx - w / 2, y0: sy - 11, x1: sx + w / 2, y1: sy + 11 });
+      if (sx < -400 || sx > W + 400 || sy < -200 || sy > H + 200) continue;
+      if (isSea(l.name)) taken.push(...seaName(g, l.name, sx, sy));
+      else taken.push(countryName(g, l.name, sx, sy, l.name === "KUWAIT"));
     }
-    g.letterSpacing = "0px";
-    g.textAlign = "start";
     // you, and where you're going: kept clear of the names
     const [yx, yy] = this.toScreen(this.you.x, this.you.z);
-    taken.push({ x0: yx - 11, y0: yy - 12, x1: yx + 11, y1: yy + 10 });
-    if (this.dest) { const [dx, dy] = this.toScreen(this.dest.x, this.dest.z); taken.push({ x0: dx - 8, y0: dy - 23, x1: dx + 8, y1: dy + 8 }); }
-    // (and the scale bar and the credit, in the corners)
-    taken.push({ x0: 14, y0: H - 66, x1: 200, y1: H - 34 });
-    if (this.opts.credit) taken.push({ x0: W - 190, y0: H - 24, x1: W, y1: H });
-    if (this.names.length) this.drawNames(g, W, H, taken);
-    // places
-    g.font = "600 13px system-ui, sans-serif";
-    g.textBaseline = "middle";
-    // (names keep clear of every mark, not only of other names)
-    const marks = this.names.length ? [] : i.places;
-    if (!this.names.length) for (const p of marks) { const [x, y] = this.toScreen(p.x, p.z); taken.push({ x0: x - 7, y0: y - 7, x1: x + 7, y1: y + 7 }); }
-    const picked = i.places[this.pick];
-    marks.concat(this.names.length && picked ? [picked] : []).forEach(p => {
-      const [sx, sy] = this.toScreen(p.x, p.z);
-      const on = p === picked;
-      g.fillStyle = p.name === "Kuwait City" ? "#e86a33" : "#d23b3b";
-      g.beginPath(); g.arc(sx, sy, on ? 7 : 5, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
-      // a name only where it doesn't overlap one already drawn (all show when zoomed in, or picked)
-      const w = g.measureText(p.name).width, box: LabelBox = { x0: sx + 8, y0: sy - 9, x1: sx + 12 + w, y1: sy + 9 };
-      if (!on && taken.some(t => box.x0 < t.x1 && box.x1 > t.x0 && box.y0 < t.y1 && box.y1 > t.y0)) return;
-      taken.push(box);
-      g.lineWidth = 3.5; g.strokeStyle = "rgba(20,15,8,0.7)";
-      g.strokeText(p.name, sx + 10, sy);
-      g.fillStyle = "#fff";
-      g.fillText(p.name, sx + 10, sy);
-    });
+    taken.push({ x0: yx - 19, y0: yy - 19, x1: yx + 19, y1: yy + 19 });
+    const dest = this.dest ? this.toScreen(this.dest.x, this.dest.z) : null;
+    if (dest) taken.push({ x0: dest[0] - 11, y0: dest[1] - 30, x1: dest[0] + 11, y1: dest[1] + 4 });
+    // (and the compass, the scale bar, the legend's tab and the credit, in the corners)
+    taken.push({ x0: 8, y0: 8, x1: 66, y1: 66 }, { x0: 8, y0: foot - 100, x1: 110, y1: foot - 56 }, { x0: 8, y0: foot - 56, x1: 250, y1: foot });
+    const cx = W - clear.right - 10;
+    if (this.opts.credit) taken.push({ x0: cx - 190, y0: foot - 26, x1: cx, y1: foot });
+    this.drawLabels(g, W, H, taken);
     this.opts.labels?.(g, (x, z) => this.toScreen(x, z), this.scale, view, taken);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // where you're going
-    if (this.dest) {
-      const [dx, dy] = this.toScreen(this.dest.x, this.dest.z);
-      g.fillStyle = "rgb(255,214,120)"; g.strokeStyle = "rgba(30,30,30,0.75)"; g.lineWidth = 2;
-      g.beginPath(); g.arc(dx, dy, 7, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.beginPath(); g.moveTo(dx, dy - 7); g.lineTo(dx, dy - 22); g.stroke();
-    }
-    // you
-    g.save();
-    g.translate(yx, yy);
-    g.rotate(Math.PI - this.you.heading);
-    g.fillStyle = "#2f7df6"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.lineJoin = "round";
-    g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.fill(); g.stroke();
-    g.restore();
+    if (dest) destPin(g, dest[0], dest[1]);
+    youArrow(g, yx, yy, Math.PI - this.you.heading);
+    compass(g, 37, 37);
     // scale bar: a round length, at least 60 pixels long
     const metres = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000].find(m => m / this.scale >= 60) ?? 25000, bar = metres / this.scale;
     const say = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
-    const label = this.opts.scaleLabel ? this.opts.scaleLabel(say(metres)) : `${say(metres)} in the game (${say(metres * i.shrink)} in Kuwait)`;
-    g.fillStyle = "rgba(0,0,0,0.35)";
-    g.fillRect(18, H - 46, bar + 4, 8);
-    g.fillStyle = "rgba(255,255,255,0.95)";
-    g.fillRect(20, H - 44, bar, 4);
-    g.font = "600 12px system-ui, sans-serif";
-    g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.5)";
-    g.strokeText(label, 20, H - 56);
-    g.fillText(label, 20, H - 56);
-    // the credit
-    if (this.opts.credit) {
-      g.font = "500 11px system-ui, sans-serif";
-      const w = g.measureText(this.opts.credit).width;
-      g.fillStyle = "rgba(255,255,255,0.72)";
-      g.beginPath(); g.roundRect(W - w - 16, H - 22, w + 10, 17, 4); g.fill();
-      g.fillStyle = "#333"; g.textBaseline = "middle";
-      g.fillText(this.opts.credit, W - w - 11, H - 13);
-    }
+    scaleBar(g, 24, foot - 22, bar, this.opts.scaleLabel ? this.opts.scaleLabel(say(metres)) : `${say(metres)} in the game (${say(metres * i.shrink)} in Kuwait)`);
+    if (this.opts.credit) credit(g, this.opts.credit, cx, foot - 14);
     this.list.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === this.pick));
   }
 
   /**
-   * The place names in view at this zoom, most important first, each where it overlaps none drawn
-   * already (`taken`; theirs are added): the English over the Arabic, dark with a white halo, the
-   * governorates spaced capitals, the landmarks beside a dot of their kind's colour.
+   * The icons and the place names in view at this zoom, the more important first, each where it
+   * overlaps nothing drawn already (`taken`; theirs are added): an icon with its name beside it,
+   * a place's name in English over the Arabic, dark with a white halo, the governorates in spaced
+   * capitals. The place picked, and the one you're going to, always show, ringed. A click on any
+   * of them offers it (`hits`).
    */
-  private drawNames(g: Ctx, W: number, H: number, taken: LabelBox[]): void {
-    const cands: { n: { p: PlaceName; w: number; h: number }; sx: number; sy: number }[] = [], boxes: LabelBox[] = [];
-    for (const n of this.names) {
-      if (!mapShows(n.p.tier, this.scale)) continue;
-      const [sx, sy] = this.toScreen(n.p.x, n.p.z);
-      if (sx < -n.w || sx > W + n.w || sy < -n.h || sy > H + n.h) continue;
-      const x0 = n.p.dot ? sx - 5 : sx - n.w / 2;
-      cands.push({ n, sx, sy });
-      boxes.push({ x0, y0: sy - n.h / 2, x1: x0 + n.w, y1: sy + n.h / 2 });
-    }
-    const keep = declutter(boxes, 3, Infinity, taken);
+  private drawLabels(g: Ctx, W: number, H: number, taken: LabelBox[]): void {
+    const picked = this.map.info.places[this.pick];
+    const pm = picked ? this.markByName.get(picked.name) : undefined, dm = this.dest ? this.markByName.get(this.dest.name) : undefined;
+    const forced = new Set<MapMark>();
+    if (pm) forced.add(pm);
+    if (dm) forced.add(dm);
+    const group = this.group;
+    const lay = layout({ cx: this.cx, cz: this.cz, scale: this.scale, W, H }, this.nameIns, this.marks, {
+      size: ICON, taken, forced, shows: mapShows, ...(group ? { only: (m: MapMark) => groupOf(m.id, m.kind) === group } : {}),
+    });
     this.hits = [];
     g.textBaseline = "middle";
     g.lineJoin = "round";
-    for (const k of keep) {
-      const { n, sx, sy } = cands[k]!, p = n.p, st = NAME_STYLE[p.tier], box = boxes[k]!;
+    const text = (t: string, x: number, y: number, font: string, colour: string, spacing: string) => {
+      g.font = font;
+      g.letterSpacing = spacing;
+      g.direction = isArabic(t) ? "rtl" : "ltr";
+      // (left and centre are the page's, not the line's: an Arabic line sits where an English one would)
+      g.lineWidth = 3.2; g.strokeStyle = "rgba(255,255,255,0.94)";
+      g.strokeText(t, x, y);
+      g.fillStyle = colour;
+      g.fillText(t, x, y);
+    };
+    for (const ic of lay.icons) {
+      const e = this.marks[ic.i]!, m = e.mark;
+      drawPlaceIcon(g, m.id, m.kind, ic.x, ic.y, ICON, { picked: m === pm, dest: m === dm && m !== pm });
+      taken.push(ic.box);
+      let box = ic.box;
+      if (ic.label) {
+        const l = ic.label, y0 = l.y - (e.lines.length - 1) * MARK_LINE / 2;
+        g.textAlign = l.align;
+        e.lines.forEach((t, k) => text(t, l.x, y0 + k * MARK_LINE, `600 ${MARK_FONT}px ${NAME_FONT}`, NAME_STYLE[5].colour, "0px"));
+        taken.push(l.box);
+        box = { x0: Math.min(box.x0, l.box.x0), y0: Math.min(box.y0, l.box.y0), x1: Math.max(box.x1, l.box.x1), y1: Math.max(box.y1, l.box.y1) };
+      }
+      this.hits.push({ box, p: e.p });
+    }
+    for (const k of lay.names) {
+      const n = this.names[k.i]!, p = n.p, st = NAME_STYLE[p.tier], { sx, sy, box } = k;
       taken.push(box);
       this.hits.push({ box, p });
       const top = p.en || p.ar, sub = p.en ? p.ar : "";
@@ -595,19 +779,17 @@ export class MapScreen {
         g.fillStyle = p.dot; g.strokeStyle = "#fff"; g.lineWidth = 1.6;
         g.beginPath(); g.arc(sx, y1, 4, 0, Math.PI * 2); g.fill(); g.stroke();
       }
-      const text = (t: string, y: number, font: string, colour: string, spacing: string) => {
-        g.font = font;
-        g.letterSpacing = spacing;
-        g.direction = isArabic(t) ? "rtl" : "ltr";
-        // (left and centre are the page's, not the line's: an Arabic line sits where an English one would)
-        const tx = x;
-        g.lineWidth = 3.2; g.strokeStyle = "rgba(255,255,255,0.92)";
-        g.strokeText(t, tx, y);
-        g.fillStyle = colour;
-        g.fillText(t, tx, y);
-      };
-      text(p.tier === 0 ? top.toUpperCase() : top, y1, `${st.weight} ${st.en}px ${NAME_FONT}`, p.dot ?? st.colour, p.tier === 0 ? "2px" : "0px");
-      if (sub) text(sub, y1 + lineH / 2 + st.ar * 0.575 + 2, `500 ${st.ar}px ${NAME_FONT}`, st.colour, "0px");
+      text(p.tier === 0 ? top.toUpperCase() : top, x, y1, `${st.weight} ${st.en}px ${NAME_FONT}`, p.dot ?? st.colour, p.tier === 0 ? WIDE : "0px");
+      if (sub) text(sub, x, y1 + lineH / 2 + st.ar * 0.575 + 2, `500 ${st.ar}px ${NAME_FONT}`, st.colour, "0px");
+    }
+    // a place picked that the map has no icon for: a ringed dot and its name
+    if (picked && !pm) {
+      const [sx, sy] = this.toScreen(picked.x, picked.z);
+      g.fillStyle = "#2f7df6"; g.strokeStyle = "#fff"; g.lineWidth = 2.4;
+      g.beginPath(); g.arc(sx, sy, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.textAlign = "left";
+      text(picked.name, sx + 12, sy, `700 13px ${NAME_FONT}`, NAME_STYLE[1].colour, "0px");
+      taken.push({ x0: sx - 8, y0: sy - 9, x1: sx + 16 + g.measureText(picked.name).width, y1: sy + 9 });
     }
     g.direction = "ltr";
     g.letterSpacing = "0px";

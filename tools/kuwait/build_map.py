@@ -17,7 +17,10 @@ Out: public/assets/real/map.json
   land    the land as rings of world metres, flat [x, z, x, z, …] rounded to the metre: the
           mainland's coast closed round the land side far inland, then the islands
   holes   the lakes and lagoons inside them (the same)
-  The coast is the streets' own (build_streets.load_coast), simplified by Douglas-Peucker to TOL m.
+  parks   the parks, gardens, lawns and woods big enough to see on the map, as rings (the same)
+  farms   the farms' fields and orchards (the same)
+  The coast is the streets' own (build_streets.load_coast), simplified by Douglas-Peucker to TOL m;
+  the green is osm-landuse.json.gz's, simplified to GREEN_TOL m, nothing under GREEN_MIN m2.
 """
 import gzip, json, os, re, sys, urllib.parse, urllib.request
 
@@ -27,6 +30,11 @@ sys.path.insert(0, os.path.dirname(__file__))
 from build_streets import SRC, OUT, dp, load_coast, shoelace, world  # noqa: E402
 
 TOL = 3.0
+GREEN_TOL = 9.0
+GREEN_MIN = 6000.0
+PARK = {("leisure", "park"), ("leisure", "garden"), ("leisure", "golf_course"), ("landuse", "grass"), ("landuse", "forest"), ("landuse", "meadow"),
+        ("landuse", "recreation_ground"), ("landuse", "grassland"), ("tourism", "zoo")}
+FARM = {("landuse", "farmland"), ("landuse", "orchard"), ("landuse", "farm"), ("landuse", "plant_nursery")}
 FAR = 400000.0
 ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
 QUERY = """[out:json][timeout:120][bbox:28.45,46.5,30.15,48.7];
@@ -118,17 +126,44 @@ def coast():
     return land, holes, len(opened)
 
 
+def green():
+    """the parks and the farms as simplified rings, the biggest first"""
+    els = json.load(gzip.open(os.path.join(SRC, "osm-landuse.json.gz"), "rt", encoding="utf-8"))["elements"]
+    parks, farms = [], []
+    for e in els:
+        g = e.get("geometry")
+        if e["type"] != "way" or not g or len(g) < 4 or (g[0]["lat"], g[0]["lon"]) != (g[-1]["lat"], g[-1]["lon"]):
+            continue
+        tags = set(e.get("tags", {}).items())
+        to = parks if tags & PARK else farms if tags & FARM else None
+        if to is None:
+            continue
+        x, z = world([p["lon"] for p in g[:-1]], [p["lat"] for p in g[:-1]])
+        area = abs(shoelace(x, z))
+        if area < GREEN_MIN:
+            continue
+        c = np.stack([x, z], axis=1)
+        ring = np.concatenate([c, c[:1]])
+        q = np.round(ring[dp(ring, GREEN_TOL)][:-1]).astype(int)
+        if len(q) >= 3:
+            to.append((area, q.reshape(-1).tolist()))
+    return [[r for _, r in sorted(l, key=lambda t: -t[0])] for l in (parks, farms)]
+
+
 def main():
     if "--fetch" in sys.argv[1:]:
         fetch()
     p = places()
     land, holes, n_open = coast()
-    data = {"note": "built by tools/kuwait/build_map.py from OpenStreetMap (\u00a9 OpenStreetMap contributors, ODbL 1.0)", "places": p, "land": land, "holes": holes}
-    path = os.path.join(OUT, "map.json")
+    parks, farms = green()
+    data = {"note": "built by tools/kuwait/build_map.py from OpenStreetMap (\u00a9 OpenStreetMap contributors, ODbL 1.0)", "places": p, "land": land, "holes": holes,
+            "parks": parks, "farms": farms}
+    path = os.path.join(os.environ.get("MAP_OUT", OUT), "map.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     log(json.dumps({"places": len(p), "land_rings": len(land), "open_chains": n_open, "holes": len(holes),
-                    "points": sum(len(r) // 2 for r in land + holes), "bytes": os.path.getsize(path)}))
+                    "points": sum(len(r) // 2 for r in land + holes), "parks": len(parks), "farms": len(farms),
+                    "green_points": sum(len(r) // 2 for r in parks + farms), "bytes": os.path.getsize(path)}))
 
 
 if __name__ == "__main__":
