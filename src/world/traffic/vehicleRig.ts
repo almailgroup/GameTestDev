@@ -8,6 +8,7 @@ import { cyberMade } from "./cybertruck";
 import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
 import { squashWheel, type Flat } from "./tyreSquash";
 import { rimLook, rimLookOf, type RimLook } from "./rimBlur";
+import type { Measured } from "./measured";
 import { paintOf } from "./catalog";
 import { dressPacked, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
@@ -76,6 +77,8 @@ export interface VehicleRig {
   };
   /** where the driver sits: the hip (pelvis) point in the model frame, facing +z; and the feet's resting point */
   seat: { hip: THREE.Vector3; feet: THREE.Vector3 };
+  /** what getting in and sitting in it go by, measured beforehand (null: DriverBody.ts `cabinOf` measures it) */
+  measured?: Measured["cabin"] | null;
   lights: {
     set(s: LightState, dt: number): void;
     /** the lamps as they show now, after smoothing (0 … 1 each; for tests and readouts) */
@@ -106,6 +109,7 @@ interface Made {
   doorTop?: number;
   wheel: { at: V3; r: number; tilt: number };
   hip: V3; feet: V3;
+  measured?: Measured["cabin"] | null;
   /** the door opens this far, rad */
   swing: number;
   /** its own wheel (in its own frame: the axle along x, outside +x) */
@@ -164,7 +168,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
     body: c.body, door: c.door, steer, lamps: c.lamps,
     hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt, doorTop: c.doorTop,
     wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-    wheelMesh: c.wheel, lock: c.lock, plates: c.plates,
+    wheelMesh: c.wheel, lock: c.lock, plates: c.plates, measured: c.measured,
   };
   return { made: mm, wheels: c.spots, paint: paintOf(kind.model, variant) };
 }
@@ -459,7 +463,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   return {
     root, wheels, tyres, rim: rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
-    lights,
+    measured: mm.measured, lights,
     get plate() { return plates.plate; },
     set plate(p: PlateNo) { plates.plate = p; },
     get ownShadow() { return ownShadow; },

@@ -6,7 +6,9 @@ import { MODELS, catalogModel, type CatalogModel } from "./catalog";
 import { fetchRetry } from "../real/fetchRetry";
 import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
-import { fitPlates, type PlateSpot } from "./plates";
+import { fitPlates, plateSpot, type PlateSpot } from "./plates";
+import { measuredOf, type Measured } from "./measured";
+import { knowRim } from "./rimBlur";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
 import { dressPacked, PACKED_LAMPS, packedKind } from "./packed";
 import { lighterOf, makeLighter, onWorker } from "./lighter";
@@ -62,9 +64,12 @@ const settled = new Set<string>();
 let wanted = false;
 const lodsOf = new Map<string, ModelLods>();
 
+/** the mark of what's in one of a model's files */
+export const fileMark = (m: CatalogModel, which: "file" | "phone" | "lods"): string | undefined => m.v?.split(" ")[["file", "phone", "lods"].indexOf(which)];
+
 /** the address of one of a model's files, with the mark of what's in it */
 export function modelUrl(m: CatalogModel, which: "file" | "phone" | "lods"): string {
-  const mark = m.v?.split(" ")[["file", "phone", "lods"].indexOf(which)];
+  const mark = fileMark(m, which);
   return `${import.meta.env.BASE_URL}assets/vehicles/${m[which]}${mark ? `?v=${mark}` : ""}`;
 }
 
@@ -313,7 +318,7 @@ export function modelLods(id: string): ModelLods | null {
 const onPhone = () => WHEEL_DETAIL.nearMax < 10;
 
 /** a model's near file, read: its pieces as three.js objects (their materials made ready), and what's measured */
-export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo }
+export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo; /** the mark of the file's bytes (measured.ts goes by it) */ mark?: string }
 
 const nears = new Map<string, NearSource>();
 const nearLoading = new Map<string, Promise<boolean>>();
@@ -432,8 +437,9 @@ export function loadNear(id: string): Promise<boolean> {
   if (p) return p;
   const m = catalogModel(id);
   if (!m || m.format !== "model") return Promise.resolve(false);
-  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(async g => {
-    const src = nearFromScene(id, g.scene), parts = [src.body, src.door, src.steer, src.wheel].filter(o => o !== null);
+  const which = onPhone() && m.phone ? "phone" : "file";
+  p = readFile(modelUrl(m, which)).then(async g => {
+    const src: NearSource = { ...nearFromScene(id, g.scene), mark: fileMark(m, which) }, parts = [src.body, src.door, src.steer, src.wheel].filter(o => o !== null);
     const out: { made?: ModelMade } = {};
     await readied?.(parts, workOut(id, src, out));
     nearCame(id, src);
@@ -597,6 +603,8 @@ export interface ModelMade {
   spots: WheelSpot[];
   /** where its number plates go (plates.ts) */
   plates: PlateSpot[];
+  /** its cabin, measured beforehand (null: it's measured from its first rig) */
+  measured: Measured["cabin"] | null;
   tris: number;
 }
 
@@ -627,18 +635,18 @@ export function seatFor(at: V3): { hip: V3; feet: V3 } {
   return { hip: [at[0], hipY, hipZ], feet: [at[0], hipY - 0.24, at[2] + 0.32] };
 }
 
-/** (it goes over the whole model several times: stops for breath after each) */
-function* rigParts(src: NearSource): Generator<void, ModelMade> {
-  const info = src.info, st = info.steer;
-  const { hip, feet } = seatFor(st.at);
-  const tris = (o: THREE.Object3D | null) => { let n = 0; o?.traverse(x => { const g = (x as THREE.Mesh).geometry; if (g) n += (g.index ? g.index.count : g.getAttribute("position").count) / 3; }); return n; };
+type Places = Pick<ModelMade, "hinge" | "handleOut" | "handleIn" | "standAt" | "doorTop" | "lamps" | "plates">;
+
+/** Where things are on a near model, measured from its shape. (It goes over all of it several times: stops for breath after each.) */
+function* measure(src: NearSource, hip: V3): Generator<void, Places> {
+  const info = src.info;
   // the door's hinge: at its front edge, just inside its skin, half way up; its handle near its back edge at the belt
-  let hinge: V3 = [0.9, 0, 1], handleOut: V3 = [1, hip[1] + 0.24, 0], handleIn: V3 = [0.8, hip[1] + 0.33, 0.5], standAt: V3 = [1.6, 0, 0.8];
+  let hinge: V3 = [0.9, 0, 1], handleIn: V3 = [0.8, hip[1] + 0.33, 0.5], standAt: V3 = [1.6, 0, 0.8];
   // (measured from the door's own shape: doorShape.ts; its box takes in its mirror and more)
   const at = doorPlaces(src.door && info.door ? src.door : src.body, hip, !!(src.door && info.door));
   yield;
   let doorTop: number | undefined;
-  handleOut = at.handle.toArray();
+  const handleOut: V3 = at.handle.toArray();
   if (src.door && info.door) {
     const d = info.door, dz = d.hi[2], midY = (d.lo[1] + d.hi[1]) / 2;
     hinge = at.hinge ? [at.hinge.x, 0, at.hinge.z] : [sideX(src.door, midY - 0.2, dz - 0.06, 0.08, false, d.hi[0]) - 0.03, 0, dz - 0.02];
@@ -650,18 +658,30 @@ function* rigParts(src: NearSource): Generator<void, ModelMade> {
     // (no door that opens: they stand by the front of the cabin and climb in)
     standAt = [info.size.width / 2 + 0.45, 0, hip[2] + 0.2];
   }
-  let door: THREE.Object3D | null = null;
-  if (src.door && info.door) {
-    door = src.door.clone();
-    door.position.set(-hinge[0], 0, -hinge[2]);
-  }
   yield;
   const lamps = lampSpots(lampFaces(src.body, src.door));
   yield;
   const plates = fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size);
   yield;
+  return { hinge, handleOut, handleIn, standAt, doorTop, lamps, plates };
+}
+
+function* rigParts(src: NearSource): Generator<void, ModelMade> {
+  const info = src.info, st = info.steer, { hip, feet } = seatFor(st.at);
+  const tris = (o: THREE.Object3D | null) => { let n = 0; o?.traverse(x => { const g = (x as THREE.Mesh).geometry; if (g) n += (g.index ? g.index.count : g.getAttribute("position").count) / 3; }); return n; };
+  // (measured beforehand, nearly always)
+  const known = measuredOf(src.mark);
+  if (known) knowRim(src.wheel, known.rim);
+  const { hinge, handleOut, handleIn, standAt, doorTop, lamps, plates }: Places = known
+    ? { ...known, plates: known.plates.map(p => plateSpot(p.shape, p.end, p.x, p.y, p.z, p.tilt)) }
+    : yield* measure(src, hip);
+  let door: THREE.Object3D | null = null;
+  if (src.door && info.door) {
+    door = src.door.clone();
+    door.position.set(-hinge[0], 0, -hinge[2]);
+  }
   return {
-    body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel, lamps, plates,
+    body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel, lamps, plates, measured: known?.cabin ?? null,
     hinge, handleOut, handleIn, standAt, doorTop,
     wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
     // (a hydraulic rack: about 1.3 turns each way)

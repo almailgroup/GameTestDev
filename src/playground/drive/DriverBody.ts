@@ -65,11 +65,17 @@ const SEATED_LEG = 0.79;
 /** how far a hand reaches from the shoulder to what it holds, the elbow a little bent, m */
 const REACH = 0.6;
 
-/** what's been measured, by the body's shape (every rig of a model shares it) */
-const measured = new WeakMap<THREE.BufferGeometry, CabinParts>();
+/** what's been measured, by the body's shape (every rig of a model shares it); or by what was known beforehand */
+const measured = new WeakMap<object, CabinParts>();
 
 /** The parts of a rig that getting in and sitting need (measured the first time a model's rig is built). */
 export function cabinOf(rig: VehicleRig, kind: string): CabinParts {
+  if (rig.measured) {
+    const k = rig.measured, at = (v: V3 | null) => v && new THREE.Vector3(...v);
+    let parts = measured.get(k);
+    if (!parts) measured.set(k, parts = { cabin: k.cabin, handleOut: at(k.handleOut), gripIn: at(k.gripIn) });
+    return parts;
+  }
   const root = rig.root;
   const skip = new Set<THREE.Object3D>([...rig.wheels, rig.steering.pivot, ...(rig.door ? [rig.door.pivot] : [])]);
   const solids: THREE.Object3D[] = [];
