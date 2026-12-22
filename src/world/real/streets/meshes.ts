@@ -209,7 +209,8 @@ export function materials(): { flat: THREE.Material; solid: THREE.Material } {
   if (mats) return mats;
   // (the flat surfaces lie centimetres over the ground: drawn a little nearer, they don't flicker through it far off)
   const flat = roadMaterial({ offset: [-2, -4] });
-  const solid = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
+  // (and the kerbs as much: the paving goes in under their tops, only 2 cm lower, and would show through them)
+  const solid = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   const before = solid.onBeforeCompile, key = solid.customProgramCacheKey;
   solid.onBeforeCompile = (sh, r) => {
     sh.vertexShader = sh.vertexShader
