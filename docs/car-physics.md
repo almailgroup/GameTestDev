@@ -32,6 +32,7 @@ plain set in `specs.ts`.
 | Maybach S 580 | Floats on air and settles once: hushed, long, planted, turning tighter than it looks | 2370 (52) | 0.585 | comfort | 33 % | open/open/open | 2.4 |
 | Express 2500 | A tall steel box: slow, noisy, leaning; empty, its tail goes light and hops | 2450 (56) | 0.8 | highway | rear | open/open/open | 3.6 |
 | Polo 1.6 | Small, light and honest: an eager little engine worked hard through a slow automatic, nose-led and tidy | 1140 (62) | 0.53 | comfort | front | open/open/open | 2.9 |
+| Camry Hybrid | Quiet and unhurried: a motor's shove off the line, then a long even pull; soft, safe, front-led | 1665 (59) | 0.55 | comfort | front | open/open/open | 2.7 |
 
 ## On the test track
 
@@ -62,6 +63,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Maybach S 580 | 5.8 → **4.2** (4.3) | 6.1 → 4.4 | 14.4 @ 163 → **12.7 @ 179** (12.7 @ 179) | 245 → **250** (250) | 40.4 → **41.6** (41) | 0.91/0.90 → **0.86/0.86** (0.86) | 14.6 → **12.6** (12.4) |
 | Express 2500 | 9.8 → **8.8** (9.2) | 10.4 → 9.3 | 17.6 @ 127 → **16.7 @ 134** (17 @ 131*) | 160 → **160** (160) | 41.7 → **49.2** (48.5*) | 0.89/0.89 → **0.68/0.68** (0.65*) | 15.5 → **15.0** (14.9) |
 | Polo 1.6 | **10.6** (10.9*) | 11.3 | **17.9 @ 124** (18 @ 124*) | **179** (187) | **41.3** (41*) | **0.80/0.80** (0.8*) | **10.7** (10.6) |
+| Camry Hybrid | **7.8** (7.5*) | 8.3 | **16.0 @ 142** (15.8 @ 146*) | **180** (180) | **43.7** (43.2) | **0.84/0.84** (0.84) | **11.5** (11.4) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -83,6 +85,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Maybach S 580 | 0.4 → 2.4 | 4.0 → 4.7 | 1.8 → 2.4 | 1.0 → 1.7 | 1.7 / 90 % → 1.4 / 92 % | 6 → 4 | 1.3 → 0.1 | 10.1 / 82 |
 | Express 2500 | 0.5 → 4.1 | 5.9 → 6.9 | 1.9 → 1.9 | 0.6 → 0.7 | 1.2 / 82 % → 1.1 / 82 % | 14 → 5 | 0.1 → 0.3 | 23.7 / 51 |
 | Polo 1.6 | 3.2 | 4.4 | 2.6 | 1.2 | 2.5 / 94 % | 5 | 0.2 | never / 43 |
+| Camry Hybrid | 2.9 | 4.3 | 2.3 | 1.0 | 1.6 / 92 % | 6 | 0.1 | never / 46 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -155,6 +158,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Mercedes-Maybach S 580:** Car and Driver (4.1 s, 12.6 s at 112 mph), Edmunds' S 580 (4.7 s, 12.9 s at 110.8 mph, 60–0 129 ft, 0.86 g); turning circle and tracks Mercedes-Benz.
 - **Express 2500:** axle weights from published specifications; turning circle Cars.com; Eric Peters' road test of the V8 (8.7 s).
 - **Polo 1.6:** Volkswagen's published figures for the 1.6 MPI (77 kW, 153 Nm, six-speed automatic: 0–100 km/h 11.5 s, 187 km/h, 10.6 m turning circle, 1,140 kg); the quarter mile, braking and skidpad are estimates from road tests of the same body
+- **Camry Hybrid:** Car and Driver's road test of the Camry Hybrid XLE (0–60 mph 7.5 s, quarter mile 15.8 s at 91 mph, 70–0 mph 180 ft, 0.84 g); Toyota's own weights, ratios and 11.4 m turning circle
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

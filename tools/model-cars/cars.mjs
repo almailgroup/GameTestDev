@@ -473,6 +473,37 @@ const TWEAKS = {
     // (the door by its own parts: a seat's lever and the mat's edge lie as far out as its card)
     door: /(Ext|Int)_Door_FL[#_]|Door_Limiter_FL/,
   },
+  // the hybrid saloon: the ovals in its grille, on its boot, wheel caps and steering wheel, its name
+  // along the boot's bright strip, the "hybrid" plaques on the boot and both wings
+  "032e14c718cb4e7e8fbd5b968cb79d04": {
+    logos: [
+      { match: /PARTS_MESH[^|]*\|Ex_chrome/, box: [-0.09, 0.09, 0.6, 0.72, 2.39, 2.44] },
+      { match: /BOOTDOOR[^|]*\|Ex_chrome/, box: [-0.07, 0.07, 0.93, 1.02, -2.41, -2.38] },
+      { match: /BOOTDOOR[^|]*\|Ex_chrome/, box: [-0.22, 0.22, 0.885, 0.906, -2.405, -2.383] },
+      { match: /BOOTDOOR/, box: [0.3, 0.45, 0.655, 0.685, -2.385, -2.36] },
+      { match: /PARTS_MESH/, box: [0.885, 0.9, 0.79, 0.816, 1.06, 1.2] },
+      { match: /PARTS_MESH/, box: [-0.9, -0.885, 0.79, 0.816, 1.06, 1.2] },
+      { match: /Ex_chrome/, box: [0.868, 0.88, 0.31, 0.352, 1.44, 1.5] },
+      { match: /IN_MESH/, box: [0.33, 0.4, 0.883, 0.927, 0.405, 0.431] },
+    ],
+    // (its lamps: the lit state is drawn on flat sheets over them, which go; the strip under each headlamp is the
+    // indicator (the headlamp's cover lights); the bright strips in the tail lamps are red, the boot's inner ones reverse)
+    roles: [
+      [/HEADLAMP_BLINKER[^|]*\|Light_Emiss/, null],
+      [/TAILLAMP_EMIT[^|]*\|Light_Emiss/, null],
+      [/FEAT_REFLECTOR[^|]*\|Light_Emiss/, null],
+      [/FEAT_REFLECTOR[^|]*\|Light_Reflector/, "reflector"],
+      [/TAILLAMP_EMIT[^|]*\|Checker_Emiss/, "tail", [150, 12, 16]],
+      [/BOOT_TAILLAMP_BLINKER[^|]*\|Light_Emiss/, "reverse"],
+      [/EX_LIGHTS_MESH[^|]*\|Light_Reflector/, "lens"],
+    ],
+    parts: [
+      { match: /HEADLAMP_BLINKER/, box: [0.4, 0.7, 0.6, 0.7, 2.1, 2.3], role: "indL" },
+      { match: /HEADLAMP_BLINKER/, box: [-0.7, -0.4, 0.6, 0.7, 2.1, 2.3], role: "indR" },
+      { match: /FEAT_TAILLAMP_BLINKER/, box: [0.3, 0.8, 0.84, 0.9, -2.3, -2.1], role: "indL" },
+      { match: /FEAT_TAILLAMP_BLINKER/, box: [-0.8, -0.3, 0.84, 0.9, -2.3, -2.1], role: "indR" },
+    ],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

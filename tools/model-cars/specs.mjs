@@ -55,6 +55,8 @@ export const KNOWN = [
   { match: /hiace/, make: "Toyota", model: "Hiace", label: "van", kw: 130, nm: 420, kg: 2300, length: 5.265, wheelbase: 3.21, gears: [3.6, 2.09, 1.49, 1.0, 0.69, 0.58], reverse: 3.7, final: 4.1, to100: 14, top: 160, drive: "rwd", engine: "diesel", redline: 4200, springs: "van" },
   { match: /coaster/, make: "Toyota", model: "Coaster", label: "minibus", kw: 110, nm: 420, kg: 5500, length: 7.0, wheelbase: 3.935, gears: [5.0, 2.86, 1.58, 1.0, 0.72], reverse: 5.0, final: 4.88, to100: 25, top: 110, drive: "rwd", engine: "diesel", redline: 3400, springs: "heavy" },
   { match: /\bpolo\b/, make: "Volkswagen", model: "Polo 1.6", label: "compact hatchback", kw: 77, nm: 153, kg: 1140, length: 3.971, wheelbase: 2.469, gears: [4.148, 2.37, 1.556, 1.155, 0.859, 0.686], reverse: 3.394, final: 4.04, to100: 11.5, top: 187, drive: "fwd", engine: "petrol", redline: 6200, springs: "saloon" },
+  // (an e-CVT has no steps of its own: the six its sequential mode imitates, spaced as the petrol car's six-speed is)
+  { first: true, match: /camry.*hybrid|hybrid.*camry/, make: "Toyota", model: "Camry Hybrid", label: "hybrid family saloon", kw: 160, nm: 300, kg: 1665, length: 4.885, wheelbase: 2.825, gears: [3.3, 1.9, 1.42, 1.0, 0.713, 0.608], reverse: 4.148, final: 3.634, to100: 8.1, top: 180, drive: "fwd", engine: "hybrid", redline: 6000, springs: "saloon" },
 ];
 // (a row marked `first` is looked at before the plainer rows its page's words match too: a model's other engine or trim)
 KNOWN.sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0));

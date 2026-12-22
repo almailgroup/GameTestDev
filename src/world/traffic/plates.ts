@@ -88,6 +88,7 @@ export const PLATE_AT: Readonly<Record<string, { front: PlateWant; rear: PlateWa
   maybach: { front: { shape: "long", y: 0.47 }, rear: { shape: "gulf", y: 0.835 } },
   "express-van": { front: { shape: "gulf", y: 0.47 }, rear: { shape: "gulf", y: 0.975, x: -0.34 } },
   polo: { front: { shape: "long", y: 0.505 }, rear: { shape: "long", y: 0.525 } },
+  camry: { front: { shape: "long", y: 0.485 }, rear: { shape: "gulf", y: 0.76 } },
 };
 
 /** where a model's plates go; one nobody has placed: the middle of the bumper, and of the boot lid or tailgate's foot */

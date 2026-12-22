@@ -1116,6 +1116,92 @@
         "Credits: https://vk.com/album-84830094_265110560"
       ]
     },
+    "camry": {
+      "title": "2022 Toyota Camry (XV70) Hybrid",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/032e14c718cb4e7e8fbd5b968cb79d04",
+      "uid": "032e14c718cb4e7e8fbd5b968cb79d04",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 13.5,
+        "shape": {
+          "length": 4.885,
+          "width": 2.097,
+          "height": 1.44,
+          "wheels": 4,
+          "profile": [0.74, 0.8, 0.88, 0.95, 0.98, 1, 1, 1, 0.99, 0.95, 0.86, 0.75, 0.69, 0.67, 0.64, 0.58]
+        }
+      },
+      "make": "Toyota",
+      "model": "Camry Hybrid",
+      "known": true,
+      "triangles": {
+        "near.body": 199164,
+        "near.door": 15879,
+        "near.steer": 4976,
+        "near.wheel": 8994,
+        "lod.body": 29997,
+        "mid.body": 9984,
+        "far.body": 3195,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129169,
+        "near.door": 11998,
+        "near.steer": 4976,
+        "near.wheel": 7984
+      },
+      "bytes": {
+        "near": 3634736,
+        "phone": 2401768,
+        "lods": 447776
+      },
+      "sourceTriangles": 1203584,
+      "meta": {
+        "uid": "032e14c718cb4e7e8fbd5b968cb79d04",
+        "name": "2022 Toyota Camry (XV70) Hybrid",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://www.elcarrocolombiano.com/wp-content/uploads/2021/11/20211411-Toyota-Camry-2022-2-750x518.jpg)\n\nThe Toyota Camry has won countless awards and distinctions since it first went on sale in 1982. It is sold in more than 100 countries globally, with ",
+        "tags": [
+          "india",
+          "hybrid",
+          "toyota",
+          "configurator",
+          "camry",
+          "kirloskar",
+          "2022",
+          "toyota-camry",
+          "camry-hybrid",
+          "toyota-camry-hybrid"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Toyota 3d model",
+        "Credits: https://3dwarehouse.sketchup.com/user/u9da13335-caf8-472a-af19-c20647fd81cf/Gh%C3%B8st & slavaska GTA V Mod"
+      ]
+    },
     "charger-hellcat": {
       "title": "2015 Dodge Charger SRT Hellcat",
       "author": "Ddiaz Design",

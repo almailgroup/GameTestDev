@@ -176,6 +176,14 @@ export const HANDLING = {
     shift: 0.36, stall: 1.9, lag: 0.05, slip: 0.8, esc: 6, nm: 0.9,
     real: { to60: 10.9, quarter: [18.0, 124], top: 187, est: ["to60", "quarter", "stop", "pad"] },
   },
+  "Camry Hybrid": {
+    says: "Quiet and unhurried: a motor's shove off the line, then a long even pull; soft, safe, front-led",
+    front: 0.585, cg: 0.55, circle: 11.4, turns: 2.7, tyre: "comfort", tyreR: 0.334, pad: 0.84, stop: 43.2, under: 3.0, spare: 0.11, cd: 0.28, area: 2.28,
+    split: 1, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.25, 0.085, 0.08, 44], rear: [1.4, 0.09, 0.085, 44], roll: 4.2, damp: 0.95, anti: 1 },
+    shift: 0.1, stall: 1.2, lag: 0.1, slip: 0.8, esc: 6, nm: 0.86,
+    real: { to60: 7.5, quarter: [15.8, 146], top: 180, est: ["to60", "quarter"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */
