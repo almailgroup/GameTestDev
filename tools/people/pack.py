@@ -4,6 +4,7 @@
                    compressed with meshoptimizer; three index lists a piece (near, middle, far)
   people-lite.bin  the same without the near lists and the points only they use (phones)
   colour, normal, mask .webp, and the same at half size for phones
+  robe, robe-half .webp    the dishdasha's own (tailor.py): bumps across, bumps down, shade, one above the other
 
 The layout of the .bin files is written out in src/engine/character/people/kit.ts, which reads them.
 """
@@ -19,6 +20,7 @@ import bake
 import faces
 import outfits
 import parts
+import tailor
 
 ATLAS = (4096, 2048)
 VERSION = 1
@@ -122,6 +124,11 @@ def thinner(P, k, target):
     P.lods = [idx if i == k else l for i, l in enumerate(P.lods)]
 
 
+def own_picture(m):
+    """a garment's own picture, where it has one (tailor.py), rather than a place on everybody's"""
+    return (m.extra or {}).get("own") if isinstance(m.extra, dict) else None
+
+
 def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
     out = bytearray()
     head = []
@@ -159,7 +166,8 @@ def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
             back[used] = m2
             skins[P.sex] = back
         n = len(P.p)
-        rect = atlas.rect(made[name].tile)
+        own = own_picture(made[name])
+        rect = np.array([0, 0, 1, 1]) if own else atlas.rect(made[name].tile)
         face = np.zeros(n, bool)
         uv = P.uv * rect[2:] + rect[:2]
         if name.startswith("skin_"):
@@ -173,6 +181,8 @@ def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
         rec = dict(name=name, sex=P.sex, n=n, lo=[round(float(x), 6) for x in lo], size=[round(float(x), 6) for x in hi - lo])
         if name in outfits.MADE_FROM:
             rec["by"] = outfits.MADE_FROM[name]
+        if own:
+            rec["own"] = 1
         rec["pos"] = stream(out, q, 8)
         rec["nrm"] = stream(out, np.concatenate([nn, P.slot[:, None].astype(np.int8)], 1), 4)
         rec["uv"] = stream(out, np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 4)
@@ -181,7 +191,7 @@ def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
         if name in WOVEN or P.slot.max() >= parts.TOP:
             # how much cloth a texel is: the piece's area over its picture's
             A, B, C = (P.pose[P.lods[0][:, i]] for i in range(3))
-            u0, u1, u2 = (uv[P.lods[0][:, i]] * ATLAS for i in range(3))
+            u0, u1, u2 = (uv[P.lods[0][:, i]] * (own["size"] if own else ATLAS) for i in range(3))
             cloth_ = np.linalg.norm(np.cross(B - A, C - A), axis=1).sum()
             d1, d2 = u1 - u0, u2 - u0
             texels = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum()
@@ -266,8 +276,14 @@ def covers(w, made, say):
                     return y
 
                 # a stray point missed here and there is hidden with those round it
-                for join in [np.logical_or] * 3 + [np.logical_and] * 3:
+                # (the dishdasha's points are close together: one ring only, or the gap between a ghutra's two ends is
+                # taken for hidden; and then five back, for a ghutra's edge stands off the chest and is seen under)
+                robe = inner == "dishdasha"
+                for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (6 if robe else 3):
                     hit = ring(hit, join)
+                bare = (made[g].extra or {}).get("throat")
+                if bare and inner.startswith("skin"):
+                    hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
                 out |= hit.astype(np.uint32) << np.uint32(bits[g])
             P.covered = out[back.ravel()]
         say("  hidden under clothes:", s, len(trees), "garments")
@@ -276,11 +292,14 @@ def covers(w, made, say):
 
 def write(w, made, folder, say):
     os.makedirs(folder, exist_ok=True)
+    tailor.finish(w.figs["m"], made["dishdasha"].part, made["ghutra"].part, made["skin_m"].part, say)
     bits = covers(w, made, say)
     # the pictures
     A = bake.Atlas(*ATLAS)
     sizes, src = {}, {}
     for name, m in made.items():
+        if own_picture(m):
+            continue
         if m.tile not in sizes:
             sizes[m.tile if not name.startswith("skin_") else name] = m.size
         if name.startswith("skin_"):
@@ -299,7 +318,7 @@ def write(w, made, folder, say):
                 A.put(f"face_{s}{i}", c, m.extra["face_normal"], np.zeros(c.shape[:2]))
             A.put(f"masks_{s}", bake.srgb(m.extra["masks"]), np.full(m.extra["masks"].shape[:2] + (2,), 0.5))
             A.put(f"second_{s}", bake.srgb(m.extra["second"]), np.full(m.extra["masks"].shape[:2] + (2,), 0.5))
-        if m.tile in done:
+        if m.tile in done or own_picture(m):
             continue
         done.add(m.tile)
         A.put(m.tile, m.colour, m.normal, m.mask)
@@ -314,6 +333,13 @@ def write(w, made, folder, say):
         im.save(os.path.join(folder, f"{k}.webp"), quality=q[k][0], method=6)
         im.resize((ATLAS[0] // 2, ATLAS[1] // 2), Image.BOX).save(os.path.join(folder, f"{k}-half.webp"), quality=q[k][1], method=6)
         im.save(os.path.join(w.cache, f"{k}.png"))
+    # the robe's own picture: three planes of one number each (the bumps across and down, the shade), one above
+    # the other in one grey picture, since a webp keeps every pixel of its lightness and a quarter of its colour
+    robe = own_picture(made["dishdasha"])
+    planes = np.clip(robe["planes"], 0, 1)
+    half = planes.reshape(3, planes.shape[1] // 2, 2, planes.shape[2] // 2, 2).mean((2, 4))
+    for f, a, q_ in (("robe", planes, 90), ("robe-half", half, 90)):
+        Image.fromarray((np.concatenate(list(a)) * 255 + 0.5).astype(np.uint8)).convert("RGB").save(os.path.join(folder, f"{f}.webp"), quality=q_, method=6)
     # the meshes: the skins first (others are tied to them)
     names = sorted(made, key=lambda n: (not n.startswith("skin_"), n))
     skel = {}
@@ -323,7 +349,8 @@ def write(w, made, folder, say):
     common = dict(
         version=VERSION, bones=w.figs["m"].skel.names, skeletons=skel,
         tiles={n: [round(float(x), 6) for x in A.rect(n)] for n in A.tiles if n.startswith(("face_", "masks_", "second_"))},
-        ways=[f[0] for f in faces.FACES], neutral=bake.NEUTRAL, covers=bits)
+        ways=[f[0] for f in faces.FACES], neutral=bake.NEUTRAL, covers=bits,
+        robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT))
     for file, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
         head, body = mesh_file(made, names, A, sizes, None, skel, levels, say)
         h = json.dumps(dict(common, parts=head), separators=(",", ":")).encode()

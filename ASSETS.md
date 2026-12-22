@@ -44,16 +44,24 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   MohammadRajabloo, lam_m_zack and witmerad.
 - **The dishdasha, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya, hi-vis
   vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
+  The dishdasha is made as a tailor would (`tools/people/tailor.py`): a flat pattern (front, back, sleeves,
+  cuffs, collar) sewn together and dropped on the man by a cloth solver of our own (`drape.py`), whose pieces
+  are also its places in its picture, so the weave runs with the cloth and every part is at one scale.
+  Last, as the kit is packed, its back is laid in under the ghutra and its cuffs clear of the hands
+  (`tailor.finish`).
 
 The files: `people.bin` (every mesh, three levels of detail) and `people-lite.bin` (phones: without
-the nearest), and three pictures everyone shares, `colour`, `normal` and `mask` (`-half` for phones).
+the nearest), three pictures everyone shares, `colour`, `normal` and `mask` (`-half` for phones), and
+`robe`, the dishdasha's own at 0.8 mm a texel (1.6 on a phone): one grey picture of three, one above the
+other, the bumps across, the bumps down and the shade. The weave, the fuzz and the sheen of each cloth
+are worked out as it's drawn (`fabric.ts`, `material.ts`), from no picture.
 `src/engine/character/people/` reads them (`kit.ts`), puts a person together (`build.ts`), colours them
 (`material.ts`) and decides who wears what (`look.ts`: the outfits, colours and the mix per kind of
 place are plain tables there). `people.html` (with `npm run dev`) is a line-up of all of them.
 
-The player's own body can wear any of it too, but doesn't yet: it's the orange mannequin until
-`PLAYER_WEARS` in `src/engine/character/people/player.ts` names an outfit. `?player=dishdasha` (or
-`suit`, `abaya` and so on, the names in `look.ts`) tries one. A phone then fetches the whole
+The player's own body wears it too: the outfit `PLAYER_WEARS` in `src/engine/character/people/player.ts`
+names, a dishdasha. `?player=suit` (or `abaya` and so on, the names in `look.ts`; `mannequin` for the
+orange mannequin) tries another. A phone then fetches the whole
 `people.bin` rather than the lighter one, as the player is always seen close.
 
 ### Rebuilding them
@@ -66,7 +74,8 @@ The player's own body can wear any of it too, but doesn't yet: it's the orange m
    and the three Sketchfab models as `<folder>/<model id>/model.glb`.
 3. `node tools/people/export-rig.mjs rig.json`, `python tools/people/unpack_models.py <folder>/*`, then
    `python tools/people/build.py --mpfb ... --packs ... --sketchfab ... --rig rig.json --cache ...`
-   (the cloth takes a quarter of an hour the first time; `--only NAME` makes single pieces again).
+   (the cloth takes a quarter of an hour the first time, four minutes of it the dishdasha's; `--only NAME`
+   makes single pieces again).
 
 ## Trees (`public/assets/trees/`)
 

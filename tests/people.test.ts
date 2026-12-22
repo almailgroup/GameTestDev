@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { atMouth, buildFigure, FLAG, mouthOf } from "../src/engine/character/people/build";
+import { weaveTile } from "../src/engine/character/people/fabric";
 import { letGo, PeopleKit } from "../src/engine/character/people/kit";
 import { DRESSES, figureOf, FOLK, MIX, mixAt, modest, paintOf, personFor, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
 import { standKit } from "../src/engine/character/people/stand";
@@ -239,7 +240,7 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(15000);
+      expect(t[0], `${d} near`).toBeLessThan(15500); // (a dishdasha's skirt has to bend: 1400 of them are its net)
       expect(t[1], `${d} middle`).toBeLessThan(5500);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
@@ -445,12 +446,190 @@ describe("how they are drawn", () => {
     expect(s.vertexShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
     expect(s.fragmentShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
     expect(s.fragmentShader).toContain("float faceDirection = dot(");
+    expect(s.fragmentShader).toContain("vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ]");
+    expect(s.fragmentShader).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \);\s+directLight\.color \*= smoothstep/);
     expect(s.fragmentShader).not.toContain("#include <map_fragment>");
     expect(s.vertexShader).toContain("mix(pr, pl, k)");
     const d = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: "" };
     shadowOf(full).onBeforeCompile(d as never, null as never);
     expect(d.vertexShader).toContain("mix(pr, pl, k)");
     expect(shadowOf(full)).toBe(shadowOf(full));
+  });
+});
+
+describe("the dishdasha's cloth", async () => {
+  const { size, bright } = kit.header.robe!;
+  const robe = kit.piece("dishdasha"), small = lite.piece("dishdasha");
+  /** where a point is in the picture, texels */
+  const at = (p: typeof robe, i: number) => [(p.uv[i * 2]! / 65535) * size[0], (p.uv[i * 2 + 1]! / 65535) * size[1]] as const;
+  const V = (p: typeof robe, i: number) => new THREE.Vector3(p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!);
+  /** twice a triangle's area in the picture, more than 0 one way round and less the other */
+  const turn = (p: typeof robe, t: readonly number[]) => { const [a, b, c] = t.map(i => at(p, i)); return (b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0]); };
+  const threes = (l: ArrayLike<number>) => Array.from({ length: l.length / 3 }, (_, k) => [l[k * 3]!, l[k * 3 + 1]!, l[k * 3 + 2]!] as const);
+  /** the front's and the back's skirts, from the hips to the hem, as rows of points across (by where they are in the picture) */
+  const nets = (() => {
+    const rows = new Map<number, Map<number, number>>();
+    for (let i = 0; i < robe.n; i++) { const [x, y] = at(robe, i), k = Math.round(y); if (x < size[0] * 0.768) (rows.get(k) ?? rows.set(k, new Map()).get(k)!).set(Math.round(x), i); }
+    const whole = [...rows].filter(([, r]) => r.size >= 34).sort(([a], [b]) => a - b);
+    // (below the hem is what is turned in: the next rows, a few texels on)
+    const hem = whole.findIndex(([y], k) => k > 0 && y - whole[k - 1]![0] < 20);
+    return whole.slice(hem - 23, hem).map(([y, r]) => ({ y, points: [...r].sort(([a], [b]) => a - b).map(([, i]) => i) }));
+  })();
+  const { default: sharp } = await import("sharp");
+  const picture = async (f: string) => { const { data, info } = await sharp(`${people}${f}`).raw().toBuffer({ resolveWithObject: true }); return { ...info, at: (plane: number, x: number, y: number) => {
+    // (between the four nearest, as the shader reads it)
+    const w = info.width, h = info.height / 3, fx = Math.min(w - 1.001, Math.max(0, x * w - 0.5)), fy = Math.min(h - 1.001, Math.max(0, y * h - 0.5)), i = Math.floor(fx), j = Math.floor(fy), v = (a: number, b: number) => data[((plane * h + b) * w + a) * info.channels]! / 255;
+    return (v(i, j) * (1 - fx + i) + v(i + 1, j) * (fx - i)) * (1 - fy + j) + (v(i, j + 1) * (1 - fx + i) + v(i + 1, j + 1) * (fx - i)) * (fy - j);
+  } }; };
+  const near = await picture("robe.webp"), half = await picture("robe-half.webp");
+
+  it("has a picture of its own, under a millimetre a texel, and half that on a phone", () => {
+    expect(robe.own && small.own).toBe(true);
+    for (const n of kit.names) if (n !== "dishdasha") expect(kit.piece(n).own, n).toBe(false);
+    expect([near.width, near.height]).toEqual([size[0], size[1] * 3]);
+    expect([half.width, half.height]).toEqual([size[0] / 2, (size[1] * 3) / 2]);
+    // (weave: hundredths of a millimetre a texel is)
+    expect(robe.weave / 50).toBeLessThan(1);
+    expect(bright).toBeGreaterThan(0.7);
+  });
+
+  it("every part of it is drawn at one scale, the grain of the cloth down the body and along the sleeve", () => {
+    for (const p of [robe, small]) {
+      const across: number[] = [], down: number[] = [];
+      for (const t of threes(p.lods[0]!)) {
+        const [a, b, c] = t.map(i => at(p, i)), [A, B, C] = t.map(i => V(p, i));
+        // (cloth turned in at the hem and cuffs is out of sight)
+        if (Math.abs(turn(p, t)) < 12) continue;
+        const d = turn(p, t), e = B!.clone().sub(A!), f = C!.clone().sub(A!);
+        const x = e.clone().multiplyScalar((c![1] - a![1]) / d).addScaledVector(f, -(b![1] - a![1]) / d), y = e.clone().multiplyScalar(-(c![0] - a![0]) / d).addScaledVector(f, (b![0] - a![0]) / d);
+        for (let k = 0; k < Math.abs(d) / 40; k++) { across.push(x.length() * 1000); down.push(y.length() * 1000); }
+      }
+      // (as the body rests in the file, arms out: the cloth is a little pulled at the shoulders there, and where a
+      // fold is finer than the mesh the mesh cuts it short)
+      const mm = robe.weave / 50;
+      for (const [name, l] of [["across", across], ["down", down]] as const) {
+        l.sort((a, b) => a - b);
+        const q = (k: number) => l[Math.floor(k * (l.length - 1))]! / mm;
+        expect(q(0.5), name).toBeGreaterThan(0.94);
+        expect(q(0.5), name).toBeLessThan(1.06);
+        expect(q(0.12), name).toBeGreaterThan(0.8);
+        expect(q(0.88), name).toBeLessThan(1.2);
+      }
+    }
+    // and what's sewn together is as long on the one side as on the other, whichever parts of the picture they are
+    // (but for the sleeves, gathered into their cuffs: an eighth of them)
+    const key = (i: number) => [0, 1, 2].map(c => Math.round(robe.pos[i * 3 + c]! * 20000)).join(), edges = new Map<string, number[]>();
+    for (const t of threes(robe.lods[0]!)) for (let k = 0; k < 3; k++) { const [a, b] = [t[k]!, t[(k + 1) % 3]!], at2 = [at(robe, a), at(robe, b)], e = [key(a), key(b)].sort().join("|"); (edges.get(e) ?? edges.set(e, []).get(e)!).push(Math.hypot(at2[0]![0] - at2[1]![0], at2[0]![1] - at2[1]![1]), at2[0]![0] + at2[1]![0]); }
+    let sewn = 0, off = 0;
+    for (const l of edges.values()) if (l.length === 4 && Math.abs(l[1]! - l[3]!) > 2 && l[0]! > 8) { sewn++; if (Math.abs(l[0]! / l[2]! - 1) > 0.12) off++; }
+    expect(sewn).toBeGreaterThan(100);
+    expect(off / sewn).toBeLessThan(0.15);
+  });
+
+  it("no part of it is drawn mirrored, and none over another", () => {
+    // (thinned to its last few hundred, one sliver of the collar may be)
+    for (const p of [robe, small]) p.lods.forEach((l, k) => expect(threes(l).filter(t => turn(p, t) > 0.5).length, `level ${k}`).toBeLessThanOrEqual(k === p.lods.length - 1 ? 1 : 0));
+    const step = 5, w = Math.ceil(size[0] / step), taken = new Uint8Array(w * Math.ceil(size[1] / step));
+    let twice = 0, all = 0;
+    for (const t of threes(robe.lods[0]!)) {
+      const [a, b, c] = t.map(i => at(robe, i)), d = turn(robe, t);
+      if (Math.abs(d) < 12) continue;
+      for (let y = Math.ceil(Math.min(a![1], b![1], c![1]) / step); y * step < Math.max(a![1], b![1], c![1]); y++) for (let x = Math.ceil(Math.min(a![0], b![0], c![0]) / step); x * step < Math.max(a![0], b![0], c![0]); x++) {
+        const P = [x * step + 0.37, y * step + 0.41] as const, side = (p: readonly [number, number], q: readonly [number, number]) => ((q[0] - p[0]) * (P[1] - p[1]) - (q[1] - p[1]) * (P[0] - p[0])) / d;
+        if (side(a!, b!) <= 0.001 || side(b!, c!) <= 0.001 || side(c!, a!) <= 0.001) continue;
+        all++;
+        if (taken[y * w + x]++) twice++;
+      }
+    }
+    expect(all).toBeGreaterThan(60000);
+    expect(twice / all).toBeLessThan(0.001);
+  });
+
+  it("where two parts are sewn together the light and the folds go on across the seam", () => {
+    // the places that are in the picture more than once
+    const here = new Map<string, number[]>();
+    for (let i = 0; i < robe.n; i++) { const v = V(robe, i), k = [v.x, v.y, v.z].map(c => Math.round(c * 20000)).join(); (here.get(k) ?? here.set(k, []).get(k)!).push(i); }
+    let seams = 0, creased = 0, shade = 0;
+    // (a point's own cloth: a little in from the seam, where neither its stitches nor the crease of it are)
+    const inward = new Map<number, [number, number, number]>();
+    for (const t of threes(robe.lods[0]!)) { const m = [0, 1].map(k => (at(robe, t[0])[k]! + at(robe, t[1])[k]! + at(robe, t[2])[k]!) / 3); for (const i of t) { const w = inward.get(i) ?? [0, 0, 0]; w[0] += m[0]!; w[1] += m[1]!; w[2]++; inward.set(i, w); } }
+    const light = (i: number) => { const [x, y] = at(robe, i), w = inward.get(i)!, dx = w[0] / w[2] - x, dy = w[1] / w[2] - y, l = Math.hypot(dx, dy) || 1; return near.at(2, (x + (dx / l) * 14) / size[0], (y + (dy / l) * 14) / size[1]); };
+    for (const l of here.values()) for (let k = 1; k < l.length; k++) {
+      const [a, b] = [l[0]!, l[k]!], n = (i: number) => new THREE.Vector3(robe.nrm[i * 4]!, robe.nrm[i * 4 + 1]!, robe.nrm[i * 4 + 2]!).normalize();
+      if (!inward.has(a) || !inward.has(b) || Math.hypot(at(robe, a)[0] - at(robe, b)[0], at(robe, a)[1] - at(robe, b)[1]) < 1) continue;
+      // (where a collar stands on the robe the light breaks, and so it should: two layers of cloth, not one that goes on)
+      if (n(a).angleTo(n(b)) > 0.05) { creased++; continue; }
+      seams++;
+      shade += Math.abs(light(a) - light(b));
+    }
+    expect(seams).toBeGreaterThan(150);
+    expect(creased).toBeLessThan(seams * 0.4);
+    expect(shade / seams).toBeLessThan(0.05);
+  });
+
+  it("the skirt is an even net from the hem to the hips, its threads down the fall of the cloth", () => {
+    const across = nets[0]!.points.length;
+    expect(nets.length).toBe(23);
+    expect(across).toBe(34); // (two halves of 16 columns)
+    const mm = robe.weave / 50000;
+    let chord = 0;
+    for (let r = 0; r < nets.length; r++) {
+      if (r) { const by = (nets[r]!.y - nets[r - 1]!.y) * mm; expect(by).toBeGreaterThan(0.04); expect(by).toBeLessThan(0.05); }
+      for (let k = 1; k < across; k++) {
+        if (k === across / 2) continue;
+        const [a, b] = [nets[r]!.points[k - 1]!, nets[r]!.points[k]!], wide = (at(robe, b)[0] - at(robe, a)[0]) * mm;
+        expect(wide).toBeGreaterThan(0.034);
+        expect(wide).toBeLessThan(0.05);
+        chord += V(robe, a).distanceTo(V(robe, b)) / wide / (nets.length * 32);
+      }
+    }
+    // (across a fold's edge the mesh cuts the corner)
+    expect(chord).toBeGreaterThan(0.9);
+    expect(chord).toBeLessThan(1.03);
+    // no slivers: the shortest side of a triangle there against its longest
+    const ys = new Set(nets.map(n => n.y)), on = { has: (i: number) => at(robe, i)[0] < size[0] * 0.768 && ys.has(Math.round(at(robe, i)[1])) };
+    let cells = 0;
+    for (const t of threes(robe.lods[0]!)) if (t.every(i => on.has(i))) {
+      cells++;
+      const l = [0, 1, 2].map(k => V(robe, t[k]!).distanceTo(V(robe, t[(k + 1) % 3]!))).sort((a, b) => a - b);
+      expect(l[0]! / l[2]!).toBeGreaterThan(0.42);
+    }
+    expect(cells).toBe(22 * 32 * 2);
+    // about a metre and a half of cloth round the hem; as it hangs, its folds and the net's straight lines take a little of that
+    const round = (r: number, along: (a: number, b: number) => number) => { let sum = 0; for (let k = 1; k < across; k++) if (k !== across / 2) sum += along(nets[r]!.points[k - 1]!, nets[r]!.points[k]!); return sum; };
+    const ends = (along: (a: number, b: number) => number) => [round(0, along), round(nets.length - 1, along)].sort((a, b) => a - b) as [number, number];
+    const [hips, hem] = ends((a, b) => (at(robe, b)[0] - at(robe, a)[0]) * mm);
+    expect(hem).toBeGreaterThan(1.45);
+    expect(hem).toBeLessThan(1.62);
+    expect(hips).toBeGreaterThan(1.15);
+    expect(ends((a, b) => V(robe, a).distanceTo(V(robe, b)))[1]).toBeGreaterThan(1.32);
+    expect(robe.lods[0]!.length / 3).toBeLessThan(7000);
+  });
+
+  it("every corner is lit from the side its triangle faces, and the back is drawn before the front it hides", () => {
+    for (const [p, from] of [[robe, 0], [small, 0]] as const) for (let l = from; l < p.lods.length; l++) {
+      const t = threes(p.lods[l]!);
+      let away = 0;
+      for (const [a, b, c] of t) {
+        const A = V(p, a), n = V(p, b).sub(A).cross(V(p, c).sub(A)).normalize();
+        for (const i of [a, b, c]) if (n.dot(new THREE.Vector3(p.nrm[i * 4]!, p.nrm[i * 4 + 1]!, p.nrm[i * 4 + 2]!).normalize()) < -0.05) away++;
+      }
+      expect(away, `level ${l}`).toBeLessThanOrEqual(2);
+      const back = t.map(([a, b, c]) => { const x = (at(p, a)[0] + at(p, b)[0] + at(p, c)[0]) / 3 / size[0], y = (at(p, a)[1] + at(p, b)[1] + at(p, c)[1]) / 3 / size[1]; return x > 0.768 || y < 0.36 ? 0 : x > 0.385 ? 1 : -1; });
+      // (nearly all of the skirt's back comes before nearly all of its front)
+      const mean = (s: number) => { let k = 0, n = 0; back.forEach((v, i) => { if (v === s) { k += i; n++; } }); return k / n; };
+      expect(mean(1) + t.length * 0.2, `level ${l}`).toBeLessThan(mean(-1));
+    }
+  });
+
+  it("the weave leaves cloth as light as it was and leaning no way, and repeats without a seam", () => {
+    const t = weaveTile(), n = 256, mean = [0, 0, 0, 0];
+    for (let i = 0; i < t.length; i++) mean[i % 4]! += t[i]! / (n * n);
+    for (const m of mean) expect(Math.abs(m - 127.5)).toBeLessThan(2.5);
+    const step = (a: number, b: number) => Math.abs(t[a * 4 + 2]! - t[b * 4 + 2]!);
+    let edge = 0, within = 0;
+    for (let i = 0; i < n; i++) { edge += step(i * n + n - 1, i * n) + step((n - 1) * n + i, i); within += step(i * n + 100, i * n + 99) + step(99 * n + i, 100 * n + i); }
+    expect(edge / within).toBeLessThan(1.6);
   });
 });
 
@@ -536,6 +715,69 @@ describe("long clothes on real moves", async () => {
       }
       expect(all).toBeGreaterThan(15);
       expect(bad / all, `${piece}, ${clip} at ${at}`).toBeLessThanOrEqual(allow);
+    }
+  }, 60000);
+
+  /**
+   * What is seen of a person from one side (`round`: 0 the front, a quarter turn their left), a millimetre and a
+   * half to a pixel, in a square about `mid`: called back with every pixel's nearest triangle and how near it is,
+   * and the nearest one of cloth (of slot `cloth`) that has its outside this way.
+   */
+  function seen(g: THREE.BufferGeometry, P: readonly THREE.Vector3[], mid: THREE.Vector3, half: number, round: number, cloth: number, each: (slot: number, by: number, tri: number) => void): void {
+    const PX = 0.0015, n = Math.ceil((2 * half) / PX), ix = g.index!, meta = g.attributes.aMeta!, c = Math.cos(round), s = Math.sin(round);
+    const top = new Float32Array(n * n).fill(-9), id = new Int32Array(n * n).fill(-1), over = new Float32Array(n * n).fill(-9);
+    const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    for (let t = 0; t < ix.count; t += 3) {
+      let out = true;
+      for (let k = 0; k < 3; k++) {
+        const p = P[ix.getX(t + k)]!, x = p.x - mid.x, z = p.z - mid.z;
+        X[k] = (x * c - z * s) / PX + n / 2; Y[k] = (p.y - mid.y) / PX + n / 2; Z[k] = x * s + z * c;
+        if (X[k]! > 0 && X[k]! < n && Y[k]! > 0 && Y[k]! < n) out = false;
+      }
+      const a = (X[1]! - X[0]!) * (Y[2]! - Y[0]!) - (Y[1]! - Y[0]!) * (X[2]! - X[0]!);
+      if (out || Math.abs(a) < 1e-6) continue;
+      const slot = meta.getX(ix.getX(t));
+      for (let y = Math.max(0, Math.ceil(Math.min(...Y))); y <= Math.min(n - 1, Math.max(...Y)); y++) for (let x = Math.max(0, Math.ceil(Math.min(...X))); x <= Math.min(n - 1, Math.max(...X)); x++) {
+        const u = ((X[1]! - x) * (Y[2]! - y) - (Y[1]! - y) * (X[2]! - x)) / a, w = ((X[2]! - x) * (Y[0]! - y) - (Y[2]! - y) * (X[0]! - x)) / a, k = 1 - u - w;
+        if (u < 0 || w < 0 || k < 0) continue;
+        const z = u * Z[0]! + w * Z[1]! + k * Z[2]!, j = y * n + x;
+        if (z > top[j]!) { top[j] = z; id[j] = t; }
+        if (a > 0 && slot === cloth && z > over[j]!) over[j] = z;
+      }
+    }
+    for (let j = 0; j < id.length; j++) if (id[j]! >= 0 && over[j]! > -8) each(meta.getX(ix.getX(id[j]!)), top[j]! - over[j]!, id[j]!);
+  }
+  const BODIES = { plain: {}, heavy: { heavy: 1 }, thin: { thin: 1 }, muscle: { muscle: 1 }, "half of each": { heavy: 0.5, muscle: 0.6 } };
+  const cm2 = (pixels: number) => pixels * 0.0225;
+
+  it("the ghutra hangs over the back of the robe, which comes through it on nobody, near or further off", () => {
+    for (const [name, body] of Object.entries(BODIES)) for (const level of [0, 1]) {
+      const g = buildFigure(kit, { sex: "m", face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0, ...body, parts: ["dishdasha", "ghutra"] }, level);
+      for (const [clip, at] of [["M_Relaxed_Stand_Idle_Loop", 0.1], ["M_Neutral_Walk_Loop_F", 0.25], ["M_Neutral_Walk_Loop_F", 0.75], ["M_Neutral_Run_Loop_F", 0.25], ["M_Neutral_Run_Loop_F", 0.75]] as const) {
+        const pose = posed("m", clip, at), P = Array.from({ length: g.attributes.position!.count }, (_, i) => pose.point(g, i, new THREE.Vector3()));
+        const mid = pose.bone("spine_03").add(new THREE.Vector3(0, -0.08, 0));
+        for (const round of [Math.PI, Math.PI - 0.5, Math.PI + 0.5]) {
+          let through = 0, all = 0;
+          seen(g, P, mid, 0.17, round, 6, (slot, by) => { all++; if (slot === 3 && by > 0.0003 && by < 0.03) through++; });
+          expect(all).toBeGreaterThan(4000);
+          expect(cm2(through), `${name}, level ${level}, ${clip} at ${at}, from ${round.toFixed(1)}`).toBeLessThan(clip.includes("Stand") ? 1.5 : 3); // (80 before; what is left lies in the armpit)
+        }
+      }
+    }
+  }, 60000);
+
+  it("no hand comes through the edge of a cuff, standing or walking", () => {
+    for (const [name, body] of Object.entries(BODIES)) for (const level of [0, 1]) {
+      const g = buildFigure(kit, { sex: "m", face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0, ...body, parts: ["dishdasha"] }, level);
+      for (const [clip, at] of [["M_Relaxed_Stand_Idle_Loop", 0.1], ["M_Relaxed_Stand_Idle_Loop", 0.55], ["M_Neutral_Walk_Loop_F", 0.25], ["M_Neutral_Walk_Loop_F", 0.75]] as const) {
+        const pose = posed("m", clip, at), P = Array.from({ length: g.attributes.position!.count }, (_, i) => pose.point(g, i, new THREE.Vector3()));
+        for (const s of ["l", "r"]) for (let k = 0; k < 8; k++) {
+          let through = 0, all = 0;
+          seen(g, P, pose.bone(`hand_${s}`), 0.06, (k * Math.PI) / 4, 3, (slot, by) => { all++; if (slot === 1 && by > 0.0003 && by < 0.015) through++; });
+          expect(all).toBeGreaterThan(200);
+          expect(cm2(through), `${name}, level ${level}, ${clip} at ${at}, hand ${s} from ${k}`).toBeLessThan(level ? 1.2 : 0.4);
+        }
+      }
     }
   }, 60000);
 

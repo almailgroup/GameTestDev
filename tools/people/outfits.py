@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 
 import rig
 import robes
+import tailor
 from parts import FLAG_SKIRT, GEAR, HAIR, HEAD, LOW, OVER, Part, RAW, SHOE, TOP, TRIM
 
 step = robes.smoothstep
@@ -65,31 +66,7 @@ def recipes(w):
             h += step(0.0056, 0.0034, r) * 0.0014 * fr
         return c, h
 
-    def dishdasha():
-        cut = robes.Cut(m, girth=(0.225, 0.18), hem=0.085, ease=(0.016, 0.018), sleeve=(0.016, 0.013))
-
-        def paint(p, t, front):
-            x, y = p[..., 0], p[..., 1]
-            fr = (front > 0.5) & (t < 0.02)
-            c, h = np.ones(x.shape), np.zeros(x.shape)
-            dc, dh = neckband(p, t, front, 1.215, (0.0145, 1.415, 1.325), 0.036)
-            c += dc
-            h += dh
-            # the pocket, on the wearer's left
-            px, py = step(0.050, 0.052, x) * step(0.152, 0.150, x), step(1.212, 1.215, y - 0.10 * 0) * step(1.338, 1.336, y)
-            h += px * py * 0.0009 * fr
-            edge = np.maximum(np.maximum(line(x, 0.051, 0.0014), line(x, 0.151, 0.0014)) * py, np.maximum(line(y, 1.2135, 0.0016), line(y, 1.337, 0.0018)) * px)
-            c -= 0.20 * edge * fr + 0.08 * line(y, 1.318, 0.0010) * px * fr
-            # cuffs, hem
-            body = t < 0.02
-            c -= 0.16 * line(t, 0.905, 0.0040) + 0.10 * line(t, 0.985, 0.0030)
-            h += step(0.900, 0.910, t) * 0.0010
-            c -= 0.10 * line(y, 0.118, 0.0020) * body
-            return c, h
-
-        return w.hung("dishdasha", "m", cut, TOP, (704, 704), pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.02, 0, 1), paint=paint, bend=0.6, lods=(4900, 1700, 460), collar=0.036)
-
-    add("dishdasha", dishdasha)
+    add("dishdasha", lambda: tailor.robe(w))
 
     # ------------------------------------------------------------ the abaya
     def abaya():
