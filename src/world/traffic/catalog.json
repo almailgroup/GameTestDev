@@ -391,7 +391,7 @@
         "own": true
       },
       "door": true,
-      "v": "bcc904 697a8c 5dbeb7"
+      "v": "62cb5c 22ee5a 90711d"
     },
     {
       "id": "canyon",
@@ -440,7 +440,7 @@
         "own": true
       },
       "door": true,
-      "v": "81a5b8 ab1079 165720"
+      "v": "5f0a1c bc3e3b 5279ac"
     },
     {
       "id": "cybertruck",
@@ -839,7 +839,7 @@
         "own": true
       },
       "door": true,
-      "v": "d055af cfe25b 32e255"
+      "v": "c1887b 979110 88b824"
     },
     {
       "id": "camry",
@@ -884,11 +884,11 @@
         [-0.781, -1.365]
       ],
       "steer": {
-        "at": [0.364, 0.898, 0.445],
+        "at": [0.364, 0.9, 0.45],
         "own": true
       },
       "door": true,
-      "v": "edecf5 dd4e0f 2f25ea"
+      "v": "54c0b1 9261e6 e8885c"
     },
     {
       "id": "charger-hellcat",
@@ -986,7 +986,7 @@
         "own": true
       },
       "door": true,
-      "v": "d16cfa 8ce135 4b9238"
+      "v": "fa8c68 dfa5b0 dfec21"
     },
     {
       "id": "ls500h",
@@ -1035,7 +1035,7 @@
         "own": true
       },
       "door": true,
-      "v": "54f020 741c27 a23107"
+      "v": "9e630a 0c0c57 fd819e"
     },
     {
       "id": "maybach",
@@ -1133,7 +1133,7 @@
         "own": true
       },
       "door": true,
-      "v": "4a53d5 66fa07 df153d"
+      "v": "efa0b3 68408b df153d"
     },
     {
       "id": "polo",
@@ -1211,7 +1211,7 @@
         "handling": {"front":0.55,"cg":0.5,"circle":11.9,"turns":2.3,"tyre":"summer","tyreR":0.356,"pad":0.92,"stop":36,"under":2,"spare":0.04,"cd":0.29,"area":2.2,"split":0.35,"centre":"lsd","rearDiff":"lsd","springs":{"front":[1.35,0.075,0.07,52],"rear":[1.5,0.08,0.075,54],"roll":3.2,"damp":1,"anti":1.2},"shift":0.1,"stall":2,"lag":0.12,"launch":0.95,"slip":1.4,"esc":10,"nm":0.93}
       },
       "size": {
-        "length": 5.044,
+        "length": 5.033,
         "width": 2.105,
         "height": 1.432
       },
@@ -1231,7 +1231,7 @@
         "own": true
       },
       "door": true,
-      "v": "e61b83 271ee9 39ad95"
+      "v": "2fa74c cd5403 b5a3e7"
     },
     {
       "id": "express-van",

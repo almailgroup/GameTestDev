@@ -476,6 +476,11 @@ const TWEAKS = {
   // the hybrid saloon: the ovals in its grille, on its boot, wheel caps and steering wheel, its name
   // along the boot's bright strip, the "hybrid" plaques on the boot and both wings
   "032e14c718cb4e7e8fbd5b968cb79d04": {
+    // (the door by its own parts: a seat's side, a pillar's trim and a lever lie as far out as its card)
+    door: /EX_FR_DOOR_MESH/,
+    // (its middle by hand, half a centimetre ahead of where it's found: the seat, and where the door is measured from, follow it)
+    mirror: true,
+    steer: { at: [0.364, 0.9, 0.45], r: 0.2, tilt: 0.364 },
     logos: [
       { match: /PARTS_MESH[^|]*\|Ex_chrome/, box: [-0.09, 0.09, 0.6, 0.72, 2.39, 2.44] },
       { match: /BOOTDOOR[^|]*\|Ex_chrome/, box: [-0.07, 0.07, 0.93, 1.02, -2.41, -2.38] },
@@ -510,6 +515,8 @@ const TWEAKS = {
     mirror: true,
     steer: { at: [0.343, 0.9025, 0.522], r: 0.2, tilt: 0.416, depth: [-0.035, 0.1] },
     door: /EXT_DOOR_RF\/|\/body_part13\//,
+    // (its screens and buttons say what they say the right way round again)
+    words: /\|INT_(DISPLAY|ICONS|HEADREST_DISPLAY)$/,
     // (its "black glass" is gloss-black trim: most of each wheel, the mirrors' caps, the tail lamps' surrounds)
     roles: [[/\|EXT_BLACK_GLASS$/, "auto"]],
     // (the oval in its grille, with its glass and its blue; the one on the boot, the two names under it; the
@@ -521,13 +528,23 @@ const TWEAKS = {
       { match: /front_logo_blue_part/, box: [0.21, 0.4, 0.675, 0.71, -2.565, -2.525] },
       { match: /lf_nipple[^|]*EXT_CHROME_0/, box: [0.84, 0.852, 0.32, 0.375, 1.628, 1.694] },
       { match: /INT_Chrome/, box: [0.3, 0.385, 0.88, 0.94, 0.48, 0.515] },
+      // (what it runs on, in letters low on both back doors)
+      { match: /EXT_(CHROME|GAPFILL)/, box: [0.865, 0.895, 0.295, 0.34, -0.97, -0.77] },
+      { match: /EXT_(CHROME|GAPFILL)/, box: [-0.895, -0.865, 0.295, 0.34, -0.97, -0.77] },
+      // (the airbag's words, in letters of their own that a mirrored car has backwards)
+      { match: /EXT_GAPFILL/, box: [0.32, 0.365, 0.825, 0.842, 0.46, 0.48] },
     ],
   },
   // the mid-size pickup: the maker's letters and the truck's name across its tailgate, the trim's on
   // the tailgate and both front doors; its roof aerial's mast (a hair, and a quarter of a metre on its height)
   "372b6c66794649499c7bffbb07888609": {
+    // (the door by its own parts, which both sides and the back doors' handles are named alike: only the
+    // left front's; the dashboard's end vent and the footrest lie as far out as its card)
+    door: { match: /ext_door_?FL_|Ext_base_Door_FL_|int_door_FL_|Int_(Canyon_|Hummer_)?Door_FL_|ext_mirrorFR_/i, out: [[-2, 0.6, -1, 3, -4, 4], [-2, 2, -1, 3, -4, 0]] },
     // (a loudspeaker maker's name on the dashboard)
-    roles: [[/\|Bose$/, null]],
+    // (the grille's gilt outlines are thin: far off, where they're all its grille is, no brighter than the grille is with them)
+    roles: [[/\|Bose$/, null], [/\|Gold$/, "tinted"]],
+    tint: { tinted: c => c.map(x => x * 0.22) },
     logos: [
       { match: /Ext_Tailgate_(chromebright1|plasticshiny__red\.)/, box: [-0.24, 0.24, 1.01, 1.1, -2.64, -2.6] },
       { match: /Ext_Tailgate_chromebright\./, box: [-0.25, 0.25, 0.96, 1.0, -2.645, -2.62] },
@@ -551,24 +568,29 @@ const TWEAKS = {
       { match: /Interior_Geo/, box: [-0.045, 0.045, 0.6, 0.8, -0.01, 0.08], tex: true },
     ],
     // (one skin for the body: the door's own loose pieces by its outline, the cabin's side cut along it)
-    door: { outline: [[0.89, 0.26], [0.89, 1.03], [0.66, 1.05], [0.64, 1.14], [0.1, 1.345], [-0.56, 1.345], [-0.56, 0.26]], not: /SeatBelt/, cut: [{ match: /Interior_Geo/, x: 0.7 }], edge: { top: 1.04 }, jamb: { top: 1.04 } },
+    door: { outline: [[0.89, 0.26], [0.89, 1.03], [0.66, 1.05], [0.64, 1.14], [0.1, 1.345], [-0.56, 1.345], [-0.56, 0.26]], not: /SeatBelt/, cut: [{ match: /Interior_Geo/, x: 0.7 }, { match: /Coloured_Geo/, x: 0.78 }], out: [[0.7, 0.86, 0.3, 0.44, -0.6, 0.9], [0.6, 1.1, 0.15, 0.32, -0.6, 0.9]],
+      // (its skin's own edge, rounder than the outline; the body has jambs of its own)
+      edge: { top: 1, inset: 0.01, line: [[0.87, 0.3], [0.87, 1.02], [-0.467, 1.009], [-0.529, 0.892], [-0.545, 0.805], [-0.534, 0.615], [-0.48, 0.452], [-0.398, 0.365], [-0.262, 0.324], [0.064, 0.302]] }, jamb: false },
     covers: [
-      { on: "front", at: [0, 0.5835], r: 0.062, dome: 0.004 },
-      { on: "rear", at: [0, 0.8405], r: 0.05, dome: 0.002, like: /Paint_Geo/ },
+      { on: "front", at: [0, 0.563], r: 0.083, dome: 0.004, cut: true, deep: 0.05, like: /Base_Geo/ },
+      { on: "rear", at: [0, 0.826], r: 0.06, lift: 0.007, like: /Paint_Geo/ },
       { on: "wheel", r: 0.052, dome: 0.003 },
-      { on: "steer", r: 0.031, dome: 0.003 },
+      { on: "steer", at: [0, -0.0216], r: 0.034, dome: 0.003 },
     ],
   },
   // the tuned SUV keeps its own matt paint; the lettering on its wheel caps is printed, the tuner's mark
   // sewn on both front seats' backs; its body is one skin, so the door is by its outline and the cabin's side is cut
   "23528a98d95a485faa97ed733122a911": {
     recolour: false,
-    door: { outline: [[0.94, 0.18], [0.94, 1.18], [0.3, 1.64], [-0.39, 1.64], [-0.39, 0.18]], cut: [{ match: /\|Interior$/, x: 0.72 }] },
+    door: { outline: [[0.94, 0.18], [0.94, 1.18], [0.3, 1.64], [-0.39, 1.64], [-0.39, 0.18]], cut: [{ match: /\|Interior$/, x: 0.72 }], edge: { top: 1.16 }, jamb: { top: 1.16 } },
+    // (its lamps' glow is drawn in a code's green)
+    whiteGlow: /^(Light_SB|LightB)$/,
     logos: [
       { match: /M_Interior_Max/, box: [0.47, 0.575, 1.085, 1.15, -0.33, -0.285] },
       { match: /M_Interior_Max/, box: [-0.37, -0.265, 1.085, 1.15, -0.33, -0.285] },
     ],
-    covers: [{ on: "wheel", r: 0.036, dome: 0.003 }],
+    // (the airbag's word is upside down in its picture)
+    covers: [{ on: "wheel", r: 0.036, dome: 0.003 }, { on: "steer", at: [0, -0.066], size: [0.027, 0.015], like: /\|Interior$/ }],
   },
   // the sports saloon: its roundels (bonnet, boot, wheel caps, the steering wheel's boss) are discs with
   // the mark printed on them; the little trim marks on both front wings
@@ -582,22 +604,24 @@ const TWEAKS = {
       { match: /car_plast1/, box: [-0.89, -0.87, 0.78, 0.805, 1.0, 1.06] },
     ],
     covers: [
-      { on: "top", at: [0, 2.219], r: 0.047, dome: 0.003, like: /car_hood1/ },
+      { on: "top", at: [0, 2.232], r: 0.061, dome: 0.003, like: /car_hood1/ },
       { on: "rear", at: [0, 0.9545], r: 0.044, dome: 0.002 },
       { on: "wheel", r: 0.034, dome: 0.003 },
-      { on: "steer", r: [0.027, 0.027], dome: 0.002 },
+      { on: "steer", at: [0, -0.011], r: 0.031, dome: 0.002 },
+      // (the sport line's tag, printed on one spoke of each rim)
+      { on: "wheel", at: [0.135, 0], size: [0.019, 0.025] },
     ],
   },
   // the hot hatchback: a plain model in one skin (the door by its outline, cut from the paint, the glass
   // and the rest); the wings printed on its wheel caps
   "512f4b36c4204ebc99670c936bdf7566": {
-    door: { outline: [[0.65, 0.3], [0.65, 0.9], [0.47, 0.95], [0, 1.36], [-0.63, 1.36], [-0.63, 0.3]], cut: [{ match: /\|CarPaint$/, x: 0.6 }, { match: /\|windows$/, x: 0.55 }, { match: /\|details$/, x: 0.66 }] },
+    door: { outline: [[0.65, 0.3], [0.65, 0.9], [0.47, 0.95], [0, 1.36], [-0.63, 1.36], [-0.63, 0.3]], cut: [{ match: /\|CarPaint$/, x: 0.6 }, { match: /\|windows$/, x: 0.55 }, { match: /\|details$/, x: 0.66 }], edge: { top: 0.88 }, jamb: { top: 0.88 } },
     covers: [{ on: "wheel", r: 0.03, dome: 0.002 }],
   },
   // the V8 saloon: its doors are named; the marks on its wheel caps and the steering wheel's boss printed
   "5ad6db0db9ec44aaa63e1c9f3be54a6e": {
     door: /LOD_A_(DOOR|GLASS)_LEFT_mm|INT_DOOR_LEFT_mm|INT_MIRROR_(GLASS_)?LEFT_mm/,
-    covers: [{ on: "wheel", r: 0.032, dome: 0.002 }, { on: "steer", r: [0.03, 0.022], dome: 0.002 }],
+    covers: [{ on: "wheel", r: 0.032, dome: 0.002 }, { on: "steer", at: [0, -0.015], r: [0.044, 0.043], dome: 0.002 }],
   },
 };
 

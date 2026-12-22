@@ -619,27 +619,27 @@
       "model": "Range Rover Sport SVR",
       "known": true,
       "triangles": {
-        "near.body": 93490,
-        "near.door": 5136,
-        "near.steer": 1622,
+        "near.body": 93356,
+        "near.door": 5002,
+        "near.steer": 1654,
         "near.wheel": 4505,
-        "lod.body": 29981,
+        "lod.body": 29978,
         "mid.body": 9979,
-        "far.body": 3199,
+        "far.body": 3197,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 93490,
-        "near.door": 5136,
-        "near.steer": 1622,
+        "near.body": 93356,
+        "near.door": 5002,
+        "near.steer": 1654,
         "near.wheel": 4505
       },
       "bytes": {
-        "near": 1626168,
-        "phone": 1379956,
-        "lods": 475248
+        "near": 1608772,
+        "phone": 1371028,
+        "lods": 474664
       },
       "sourceTriangles": 135089,
       "meta": {
@@ -707,11 +707,11 @@
       "model": "Canyon AT4X",
       "known": true,
       "triangles": {
-        "near.body": 199995,
-        "near.door": 15965,
-        "near.steer": 4991,
+        "near.body": 199624,
+        "near.door": 15993,
+        "near.steer": 4992,
         "near.wheel": 8989,
-        "lod.body": 29852,
+        "lod.body": 29851,
         "mid.body": 9993,
         "far.body": 3197,
         "lod.wheel": 1680,
@@ -719,15 +719,15 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 128858,
-        "near.door": 11986,
-        "near.steer": 4991,
+        "near.body": 129340,
+        "near.door": 11955,
+        "near.steer": 4992,
         "near.wheel": 7920
       },
       "bytes": {
-        "near": 2938432,
-        "phone": 1499060,
-        "lods": 419784
+        "near": 2935560,
+        "phone": 1495584,
+        "lods": 421376
       },
       "sourceTriangles": 542593,
       "meta": {
@@ -761,8 +761,7 @@
       "credits": [
         "Based on a GMC 3d model",
         "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
-      ],
-      "categoryForced": true
+      ]
     },
     "cybertruck": {
       "title": "Tesla Cybertruck",
@@ -1317,11 +1316,11 @@
       "model": "330i xDrive",
       "known": true,
       "triangles": {
-        "near.body": 58428,
+        "near.body": 58431,
         "near.door": 4628,
-        "near.steer": 2042,
-        "near.wheel": 5458,
-        "lod.body": 30000,
+        "near.steer": 2050,
+        "near.wheel": 5509,
+        "lod.body": 29999,
         "mid.body": 9993,
         "far.body": 3193,
         "lod.wheel": 1680,
@@ -1329,15 +1328,15 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 58428,
+        "near.body": 58431,
         "near.door": 4628,
-        "near.steer": 2042,
-        "near.wheel": 5458
+        "near.steer": 2050,
+        "near.wheel": 5509
       },
       "bytes": {
-        "near": 921788,
-        "phone": 753444,
-        "lods": 422172
+        "near": 922316,
+        "phone": 753788,
+        "lods": 422376
       },
       "sourceTriangles": 89577,
       "meta": {
@@ -1402,27 +1401,27 @@
       "model": "Camry Hybrid",
       "known": true,
       "triangles": {
-        "near.body": 199164,
-        "near.door": 15879,
-        "near.steer": 4976,
+        "near.body": 199985,
+        "near.door": 15898,
+        "near.steer": 4998,
         "near.wheel": 8994,
         "lod.body": 29997,
-        "mid.body": 9984,
-        "far.body": 3195,
+        "mid.body": 9982,
+        "far.body": 3197,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129169,
-        "near.door": 11998,
-        "near.steer": 4976,
+        "near.body": 129827,
+        "near.door": 11941,
+        "near.steer": 4998,
         "near.wheel": 7984
       },
       "bytes": {
-        "near": 3634736,
-        "phone": 2401768,
-        "lods": 447776
+        "near": 3645440,
+        "phone": 2416848,
+        "lods": 447960
       },
       "sourceTriangles": 1203584,
       "meta": {
@@ -1573,27 +1572,27 @@
       "model": "Charger R/T",
       "known": true,
       "triangles": {
-        "near.body": 24158,
+        "near.body": 24258,
         "near.door": 2374,
-        "near.steer": 1949,
+        "near.steer": 1938,
         "near.wheel": 1411,
-        "lod.body": 13512,
-        "mid.body": 6754,
+        "lod.body": 13621,
+        "mid.body": 6806,
         "far.body": 3200,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 24158,
+        "near.body": 24258,
         "near.door": 2374,
-        "near.steer": 1949,
+        "near.steer": 1938,
         "near.wheel": 1411
       },
       "bytes": {
-        "near": 619952,
-        "phone": 518584,
-        "lods": 284156
+        "near": 606128,
+        "phone": 497700,
+        "lods": 278212
       },
       "sourceTriangles": 34660,
       "meta": {
@@ -1658,11 +1657,11 @@
       "model": "LS 500h",
       "known": true,
       "triangles": {
-        "near.body": 199011,
+        "near.body": 198538,
         "near.door": 15885,
-        "near.steer": 4998,
+        "near.steer": 4963,
         "near.wheel": 8995,
-        "lod.body": 30041,
+        "lod.body": 30043,
         "mid.body": 10000,
         "far.body": 3200,
         "lod.wheel": 1680,
@@ -1670,15 +1669,15 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129907,
+        "near.body": 129201,
         "near.door": 11923,
-        "near.steer": 4998,
+        "near.steer": 4963,
         "near.wheel": 7972
       },
       "bytes": {
-        "near": 3255104,
-        "phone": 1867432,
-        "lods": 411512
+        "near": 3241172,
+        "phone": 1852392,
+        "lods": 411460
       },
       "sourceTriangles": 649167,
       "meta": {
@@ -1823,8 +1822,8 @@
       "model": "John Cooper Works",
       "known": true,
       "triangles": {
-        "near.body": 28004,
-        "near.door": 1697,
+        "near.body": 27874,
+        "near.door": 1567,
         "near.steer": 402,
         "near.wheel": 4405,
         "lod.body": 21803,
@@ -1835,14 +1834,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 28004,
-        "near.door": 1697,
+        "near.body": 27874,
+        "near.door": 1567,
         "near.steer": 402,
         "near.wheel": 4405
       },
       "bytes": {
-        "near": 368644,
-        "phone": 364216,
+        "near": 366336,
+        "phone": 361884,
         "lods": 350836
       },
       "sourceTriangles": 47723,
@@ -1981,7 +1980,7 @@
         "category": "coupe",
         "sure": 0.8,
         "shape": {
-          "length": 5.044,
+          "length": 5.033,
           "width": 2.105,
           "height": 1.432,
           "wheels": 4,
@@ -1992,27 +1991,27 @@
       "model": "S 63 Coupe",
       "known": true,
       "triangles": {
-        "near.body": 139142,
-        "near.door": 12093,
-        "near.steer": 4985,
+        "near.body": 138856,
+        "near.door": 12245,
+        "near.steer": 4992,
         "near.wheel": 6893,
-        "lod.body": 29996,
-        "mid.body": 9999,
-        "far.body": 3199,
+        "lod.body": 29994,
+        "mid.body": 9997,
+        "far.body": 3200,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 103752,
-        "near.door": 9593,
-        "near.steer": 4985,
+        "near.body": 103957,
+        "near.door": 9565,
+        "near.steer": 4992,
         "near.wheel": 6893
       },
       "bytes": {
-        "near": 1675752,
-        "phone": 1584120,
-        "lods": 443056
+        "near": 1676488,
+        "phone": 1586788,
+        "lods": 444656
       },
       "sourceTriangles": 266695,
       "meta": {
