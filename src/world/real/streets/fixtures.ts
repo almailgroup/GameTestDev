@@ -5,6 +5,7 @@
  * curving coast road, and a road that runs on into the next tile. Ways are cut into pieces the way the
  * tile tool cuts them: at every shared point, at their ends, and at the tiles' edges.
  */
+import { roundBends } from "../bends";
 import { TILE } from "../geo";
 import type { RealTile, RoadClass, TileNode, TilePoint, TileRoad, TileArea } from "../types";
 
@@ -95,6 +96,8 @@ export function makeTiles(ways: FxWay[], extra: { signals?: [number, number][]; 
     const x0 = t.i * TILE, z0 = t.j * TILE, inT = (x: number, z: number) => x >= x0 && x < x0 + TILE && z >= z0 && z < z0 + TILE;
     t.points = (extra.points ?? []).filter(p => inT(p.x, p.z));
     t.areas = (extra.areas ?? []).filter(a => a.ring.some(([x, z]) => inT(x, z)));
+    // (as a tile read from its file)
+    roundBends(t);
   }
   return tiles;
 }

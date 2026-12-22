@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { lit } from "../../env/shared";
 import { ROAD_SPAN, roadMaterial, Surface, surfaceOf } from "../../kuwait/roadLook";
 import { type Poly, S } from "./poly";
+import { H, KERB_W } from "./style";
 
 const _c = new THREE.Color();
 const colours = new Map<string, [number, number, number, number]>();
@@ -90,13 +91,32 @@ export class FlatBuilder {
   }
 }
 
-/** solid things: quads and triangles with their own (flat) normals, colours, and kerb paint (stripe ≥ 0: a metre yellow, a metre black) */
+/** a kerb's edge to the road is rounded, as a cast one's is: its radius, m; and what an unpainted kerb's corners have for their stripe (other things: -1) */
+export const KERB_ROUND = 0.05, PLAIN = -2;
+
+/** solid things: quads and triangles with their own (flat) normals, strips with shared (round) ones, colours, and kerb paint (stripe ≥ 0: a metre yellow, a metre black) */
 export class SolidBuilder {
   private readonly pos = f32(1 << 14);
   private readonly nor = new Buf(new Int8Array(1 << 14), m => new Int8Array(m));
   private readonly col = u8(1 << 14);
   private readonly stripe = f32(1 << 12);
+  private readonly idx = u32(1 << 13);
   triangles = 0;
+
+  /** a corner of its own, to be shared by the faces round it (its normal of length 1): its number */
+  corner(x: number, y: number, z: number, nx: number, ny: number, nz: number, colour: string, stripe = -1): number {
+    const [r, g, b] = colourOf(colour);
+    this.pos.reserve(3); this.nor.reserve(3); this.col.reserve(3); this.stripe.reserve(1);
+    this.vert(x, y, z, Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127), Math.round(Math.min(1, r) * 255), Math.round(Math.min(1, g) * 255), Math.round(Math.min(1, b) * 255), stripe);
+    return this.pos.n / 3 - 1;
+  }
+  /** a quad between four of those, facing as `quad`'s does */
+  face(a: number, b: number, c: number, d: number): void {
+    const I = this.idx;
+    I.reserve(6);
+    I.a[I.n++] = a; I.a[I.n++] = b; I.a[I.n++] = c; I.a[I.n++] = a; I.a[I.n++] = c; I.a[I.n++] = d;
+    this.triangles += 2;
+  }
 
   private vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, g: number, b: number, st: number): void {
     const P = this.pos, N = this.nor, C = this.col, T = this.stripe;
@@ -114,15 +134,13 @@ export class SolidBuilder {
     if (l < 1e-9) return;
     nx = Math.round(nx / l * 127); ny = Math.round(ny / l * 127); nz = Math.round(nz / l * 127);
     const [r, g, bl] = colourOf(colour), R = Math.round(Math.min(1, r) * 255), G = Math.round(Math.min(1, g) * 255), B = Math.round(Math.min(1, bl) * 255);
-    this.pos.reserve(18); this.nor.reserve(18); this.col.reserve(18); this.stripe.reserve(6);
-    const s = stripe;
+    this.pos.reserve(12); this.nor.reserve(12); this.col.reserve(12); this.stripe.reserve(4);
+    const s = stripe, i = this.pos.n / 3;
     this.vert(a[0]!, a[1]!, a[2]!, nx, ny, nz, R, G, B, s ? s[0] : -1);
     this.vert(b[0]!, b[1]!, b[2]!, nx, ny, nz, R, G, B, s ? s[1] : -1);
     this.vert(c[0]!, c[1]!, c[2]!, nx, ny, nz, R, G, B, s ? s[2] : -1);
-    this.vert(a[0]!, a[1]!, a[2]!, nx, ny, nz, R, G, B, s ? s[0] : -1);
-    this.vert(c[0]!, c[1]!, c[2]!, nx, ny, nz, R, G, B, s ? s[2] : -1);
     this.vert(d[0]!, d[1]!, d[2]!, nx, ny, nz, R, G, B, s ? s[3] : -1);
-    this.triangles += 2;
+    this.face(i, i + 1, i + 2, i + 3);
   }
 
   tri(a: number[], b: number[], c: number[], colour: string): void {
@@ -132,7 +150,9 @@ export class SolidBuilder {
     if (l < 1e-9) return;
     nx = Math.round(nx / l * 127); ny = Math.round(ny / l * 127); nz = Math.round(nz / l * 127);
     const [r, g, bl] = colourOf(colour), R = Math.round(Math.min(1, r) * 255), G = Math.round(Math.min(1, g) * 255), B = Math.round(Math.min(1, bl) * 255);
-    this.pos.reserve(9); this.nor.reserve(9); this.col.reserve(9); this.stripe.reserve(3);
+    this.pos.reserve(9); this.nor.reserve(9); this.col.reserve(9); this.stripe.reserve(3); this.idx.reserve(3);
+    const I = this.idx, i = this.pos.n / 3;
+    I.a[I.n++] = i; I.a[I.n++] = i + 1; I.a[I.n++] = i + 2;
     this.vert(a[0]!, a[1]!, a[2]!, nx, ny, nz, R, G, B, -1);
     this.vert(b[0]!, b[1]!, b[2]!, nx, ny, nz, R, G, B, -1);
     this.vert(c[0]!, c[1]!, c[2]!, nx, ny, nz, R, G, B, -1);
@@ -159,6 +179,7 @@ export class SolidBuilder {
     g.setAttribute("normal", new THREE.BufferAttribute(this.nor.view.slice(), 3, true));
     g.setAttribute("color", new THREE.BufferAttribute(this.col.view.slice(), 3, true));
     g.setAttribute("aStripe", new THREE.BufferAttribute(this.stripe.view.slice(), 1));
+    g.setIndex(new THREE.BufferAttribute(this.pos.n / 3 > 65535 ? this.idx.view.slice() : new Uint16Array(this.idx.view), 1));
     bound(g);
     const m = new THREE.Mesh(g, material);
     m.name = name;
@@ -194,16 +215,26 @@ export function materials(): { flat: THREE.Material; solid: THREE.Material } {
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvStripe = aStripe;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vStripe;")
+      // (a kerb's edge, rounded by its light: its face's normal is level at its foot and half way up at the edge, its top's from there to upright at its back; both turned only within the curve)
+      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+        if (vStripe > -0.5 || vStripe < -1.5) {
+          vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          float y = max(dot(normal, up), 0.0);
+          vec3 side = normal - up * y;
+          float x = max(length(side), 1e-4), w = min(x, y) / (x + y), f = w / (0.7071 - 0.4142 * w);
+          float turned = 0.7854 * clamp(1.0 - (1.0 - f) * (y > x ? ${((KERB_W - 0.0146) / KERB_ROUND).toFixed(2)} : ${((H.kerb + 0.03 - 0.0146) / KERB_ROUND).toFixed(2)}), 0.0, 1.0);
+          float a = y > x ? 1.5708 - turned : turned;
+          normal = normalize(side / x * cos(a) + up * sin(a));
+        }`)
       // (painted kerbs: a metre of the vertex's colour, a metre black; soft-edged so it doesn't shimmer far off)
       .replace("#include <color_fragment>", `#include <color_fragment>
         if (vStripe >= 0.0) {
-          float fw = fwidth(vStripe) + 0.02, f = fract(vStripe * 0.5);
-          float b = smoothstep(0.5 - fw, 0.5 + fw, f) * (1.0 - smoothstep(1.0 - fw, 1.0, f)) + (1.0 - smoothstep(0.0, fw, f));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), clamp(b, 0.0, 1.0));
+          float fw = min(0.25, fwidth(vStripe) * 0.5 + 0.004), d = abs(fract(vStripe * 0.5 - 0.25) - 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), 1.0 - smoothstep(0.25 - fw, 0.25 + fw, d));
         }`);
     before.call(solid, sh, r);
   };
-  solid.customProgramCacheKey = () => `${key.call(solid)}|stripe`;
+  solid.customProgramCacheKey = () => `${key.call(solid)}|kerb`;
   mats = { flat, solid };
   return mats;
 }

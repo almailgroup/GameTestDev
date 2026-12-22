@@ -13,7 +13,7 @@ import { inside, S, sampleAt, segmentInside, Tag } from "./poly";
 import type { Chain } from "./sides";
 import { C, H, KERB_W } from "./style";
 import type { FragSet, Item, Surface } from "./surface";
-import type { SolidBuilder } from "./meshes";
+import { KERB_ROUND, PLAIN, type SolidBuilder } from "./meshes";
 
 export interface Solids {
   /** concrete: decks, piers, walls, barriers (casts shadows) */
@@ -51,29 +51,70 @@ export function laid(surf: Surface, set: FragSet, items: (Item & { raised: boole
   for (const f of set.frags) if (!items[f.item]!.raised) physTop(o.laid, f.p.v);
 }
 
+/**
+ * A kerb from the road up its face and back over its top: how far back each line of it is, how high (of
+ * its height over the road, and less), and which way it faces there (to the road, up). Its edge is
+ * rounded, as a cast one's is (KERB_ROUND): the line between face and top lies on that curve, and the
+ * light turns over it (meshes.ts), so two strips look round.
+ */
+type Line = readonly [back: number, up: number, less: number, out: number, y: number];
+const EDGE = KERB_ROUND * (1 - Math.SQRT1_2), SHAPE: readonly Line[] = [[0, 0, 0, 1, 0], [EDGE, 1, EDGE, Math.SQRT1_2, Math.SQRT1_2], [KERB_W, 1, 0, 0, 1]];
+/** a kerb's foot, a little into the road */
+const FOOT = -0.03;
+
 export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
   if (lod) return;
   for (const c of cs) {
     if (c.kind !== "kerb") continue;
     const n = c.pts.length, m = c.closed ? n : n - 1;
-    let run = 0;
     const colour = c.paintedKerb ? C.kerbYellow : C.kerbPlain;
-    for (let k = 0; k < m; k++) {
-      const a = c.pts[k]!, b = c.pts[(k + 1) % n]!, na = c.nrm[k]!, nb = c.nrm[(k + 1) % n]!;
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const lo = (p: V3) => p[2] + H.road - 0.03, hi = (p: V3) => p[2] + H.road + H.kerb;
-      const st: [number, number, number, number] | undefined = c.paintedKerb ? [run, run + l, run + l, run] : undefined;
-      // the face to the road, then the top
-      const face = [[a[0], lo(a), a[1]], [b[0], lo(b), b[1]], [b[0], hi(b), b[1]], [a[0], hi(a), a[1]]] as [V3, V3, V3, V3];
-      const top = [[a[0], hi(a), a[1]], [b[0], hi(b), b[1]], [b[0] + nb[0] * KERB_W, hi(b), b[1] + nb[1] * KERB_W], [a[0] + na[0] * KERB_W, hi(a), a[1] + na[1] * KERB_W]] as [V3, V3, V3, V3];
-      for (const q of [face, top]) { o.small.quad(...q, colour, st); physQuad(o.laid, ...q); }
-      run += l;
+    const seg = (k: number): [number, number, number] => { const a = c.pts[k]!, b = c.pts[(k + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, l]; };
+    // (a ring's paint meets itself: its metres a hair longer or shorter)
+    let run = 0, metre = 1;
+    if (c.closed) { let L = 0; for (let k = 0; k < m; k++) L += seg(k)[2]; metre = Math.max(1, Math.round(L / 2)) * 2 / L; }
+    const at = (k: number, [back, up, less]: Line): V3 => {
+      const p = c.pts[k]!, q = c.nrm[k]!, f = c.lift[k]!;
+      return [p[0] + q[0] * back, p[2] + H.road + FOOT + (up * (H.kerb - FOOT) - less) * f, p[1] + q[1] * back];
+    };
+    // a cross-section at each point, its corners shared by the stretches either side: the light runs smoothly along the bend (but not round a sharp corner) and over the edge
+    const row = (k: number, nx: number, nz: number): number => {
+      let first = -1;
+      for (const s of SHAPE) { const [x, y, z] = at(k, s), i = o.small.corner(x, y, z, -nx * s[3], s[4], -nz * s[3], colour, c.paintedKerb ? run * metre : PLAIN); if (first < 0) first = i; }
+      return first;
+    };
+    let was = -1, u = c.closed ? seg(n - 1) : seg(0);
+    for (let k = 0; k <= m; k++) {
+      const i = k % n, v = k < m || c.closed ? seg(k % m) : u, sharp = u[0] * v[0] + u[1] * v[1] < 0.85;
+      const x = u[0] + v[0], z = u[1] + v[1], l = Math.hypot(x, z) || 1;
+      let r = sharp ? row(i, u[0], u[1]) : row(i, x / l, z / l);
+      if (was >= 0) {
+        for (let q = 0; q < 2; q++) {
+          const a = SHAPE[q]!, b = SHAPE[q + 1]!;
+          o.small.face(was + q, r + q, r + q + 1, was + q + 1);
+          physQuad(o.laid, at(k - 1, a), at(i, a), at(i, b), at(k - 1, b));
+        }
+      }
+      if (k === m) break;
+      if (sharp) r = row(i, v[0], v[1]);
+      was = r; u = v; run += v[2];
     }
   }
 }
 
 /** the sides of raised paving (pavements, medians, islands): where it ends at something lower */
 export function raisedSides(set: FragSet, items: (Item & { raised: boolean })[], o: Solids, mobile: boolean): void {
+  const buf: number[] = [];
+  /** is there paving as high just past an edge? (then nothing of it shows) */
+  const against = (a: number[], b: number[], nx: number, nz: number): boolean => {
+    const x0 = a[0]! + nx * 0.03, z0 = a[1]! + nz * 0.03, x1 = b[0]! + nx * 0.03, z1 = b[1]! + nz * 0.03, y = Math.max(a[2]!, b[2]!) - 0.02;
+    for (const g of set.near({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) }, buf)) {
+      const q = set.frags[g]!;
+      if (q.y0 < y || q.y0 > y + 0.5 || !items[q.item]!.raised) continue;
+      const r = segmentInside(q.p, x0, z0, x1, z1);
+      if (r && r[0] < 0.02 && r[1] > 0.98) return true;
+    }
+    return false;
+  };
   for (const f of set.frags) {
     const it = items[f.item]!;
     if (!it.raised) continue;
@@ -86,11 +127,18 @@ export function raisedSides(set: FragSet, items: (Item & { raised: boolean })[],
       if (t !== Tag.O && t !== Tag.C) continue;
       const j = (i + 1) % n;
       const a = [v[i * S]!, v[i * S + 1]!, v[i * S + 2]!, v[i * S + 3]!], b = [v[j * S]!, v[j * S + 1]!, v[j * S + 2]!, v[j * S + 3]!];
-      if (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) < 0.02) continue;
+      const l = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
+      if (l < 0.02) continue;
       // (facing out: the polygon runs anticlockwise, so out is to the right of a → b)
+      const nx = (b[1]! - a[1]!) / l, nz = -(b[0]! - a[0]!) / l;
+      if (against(a, b, nx, nz)) continue;
       const q = [[b[0]!, b[3]!, b[1]!], [a[0]!, a[3]!, a[1]!], [a[0]!, a[2]!, a[1]!], [b[0]!, b[2]!, b[1]!]] as [V3, V3, V3, V3];
       physQuad(o.laid, ...q);
-      if (t === Tag.O || !mobile) o.small.quad(...q, colour);
+      // (its own edge leans out to its foot, and its top line catches the light as a worn one does; a cut's is plain)
+      if (t === Tag.O) {
+        const K = (p: number[], up: number, off: number, ny: number, out: number) => o.small.corner(p[0]! + nx * off, p[up]!, p[1]! + nz * off, nx * out, ny, nz * out, colour);
+        o.small.face(K(b, 3, 0.04, 0.1, 0.995), K(a, 3, 0.04, 0.1, 0.995), K(a, 2, 0, 0.8, 0.6), K(b, 2, 0, 0.8, 0.6));
+      } else if (!mobile) o.small.quad(...q, colour);
     }
   }
 }

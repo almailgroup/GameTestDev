@@ -26,6 +26,9 @@ export interface End {
   ext: number;
   /** a turning circle at a dead end: its radius */
   circle: number;
+  /** half its width right at the end, where it runs on into a narrower piece (else `h`), and how far in it's back to its own */
+  half: number;
+  taper: number;
 }
 
 export interface Rd {
@@ -61,6 +64,8 @@ export interface Arm {
   /** where its node is (a cluster's arms start at different nodes) */
   ox: number;
   oz: number;
+  /** the arm it carries straight on as, through the junction */
+  on?: Arm;
 }
 
 /** the corner between two arms: a curb's curve (arc points from one arm's edge to the next's) or a rounded outside of a bend */
@@ -140,6 +145,26 @@ export function at(pts: P2[], len: number[], s: number): [number, number, number
   if (s <= 0) i = 1; else if (s >= len[n - 1]!) i = n - 1; else { let lo = 1, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (len[m]! < s) lo = m + 1; else hi = m; } i = lo; }
   const a = pts[i - 1]!, b = pts[i]!, l = len[i]! - len[i - 1]! || 1, t = (s - len[i - 1]!) / l;
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / l, (b[1] - a[1]) / l, i - 1];
+}
+/** half a piece's width s along it (drawn in to a narrower one's where it runs on into that) */
+export function halfAt(rd: Rd, s: number): number {
+  const [a, b] = rd.ends;
+  let h = rd.h;
+  if (s < a.taper) h = Math.min(h, a.half + (rd.h - a.half) * ease(s / a.taper));
+  if (rd.L - s < b.taper) h = Math.min(h, b.half + (rd.h - b.half) * ease((rd.L - s) / b.taper));
+  return h;
+}
+const ease = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+/** a bend's point so near s that a cross-section there would run across the bend's own: how far along it is, or null */
+export function bendBy(rd: Rd, s: number): number | null {
+  const { pts, len } = rd;
+  for (let k = 1; k < pts.length - 1; k++) {
+    const d = Math.abs(len[k]! - s);
+    if (d > 2) continue;
+    const a = pts[k - 1]!, b = pts[k]!, c = pts[k + 1]!, ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+    if (d < rd.h * Math.tan(Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) / 2) * 1.5 + 0.08) return len[k]!;
+  }
+  return null;
 }
 /** the height s along a piece (straight on past its ends) */
 export function yAt(rd: Rd, s: number): number {
@@ -228,8 +253,9 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
     const st = styleOf(r.cls), len = lengths(pts), L = len[len.length - 1]!;
     const [mx, mz] = at(pts, len, L / 2);
     const urban = !st.fast && r.cls !== "service" && (r.cls === "residential" || r.cls === "living_street" || towns.some(a => inRing(a.ring, mx + ox, mz + oz)));
-    const end = (): End => ({ kind: "open", node: null, t: 0, cut: null, ext: 0, circle: 0 });
-    rds.push({ idx: rds.length, r, st, pts, ys, len, L, h: Math.max(1.2, r.width / 2), urban, seg: new Uint8Array(pts.length - 1), ends: [end(), end()], anchor: 0 });
+    const h = Math.max(1.2, r.width / 2);
+    const end = (): End => ({ kind: "open", node: null, t: 0, cut: null, ext: 0, circle: 0, half: h, taper: 0 });
+    rds.push({ idx: rds.length, r, st, pts, ys, len, L, h, urban, seg: new Uint8Array(pts.length - 1), ends: [end(), end()], anchor: 0 });
   }
 
   // in town: where there are streets about (the map has few town areas: a stretch of the tile, 250 m
@@ -295,22 +321,13 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
     const arms = list.map(({ rd, end }) => arm(rd, end));
     if (arms.length === 2) {
       const [a1, a2] = arms as [Arm, Arm];
-      const dev = Math.PI - Math.acos(Math.max(-1, Math.min(1, a1.d[0] * a2.d[0] + a1.d[1] * a2.d[1])));
-      if (dev < 35 * Math.PI / 180 && Math.abs(a1.h - a2.h) <= 0.75) {
-        // a join: both end on the same slanted cross-section, square to the way between them
-        const bx = a2.d[0] - a1.d[0], bz = a2.d[1] - a1.d[1], bl = Math.hypot(bx, bz) || 1;
-        for (const a of arms) {
-          const e = a.rd.ends[a.end];
-          e.kind = "join"; e.node = node;
-          // (the cross direction, pointing to the piece's right: the piece runs out along d at end 0, in at end 1)
-          const tx = a.end ? -a.d[0] : a.d[0], tz = a.end ? -a.d[1] : a.d[1];
-          let cx = -bz / bl, cz = bx / bl;
-          if (cx * -tz + cz * tx < 0) { cx = -cx; cz = -cz; }
-          e.cut = [cx, cz];
-        }
+      if (off(a1, a2) < 35 * Math.PI / 180 && Math.abs(a1.h - a2.h) <= WIDEN) {
+        joined(a1, a2);
+        for (const a of arms) { const e = a.rd.ends[a.end]; e.kind = "join"; e.node = node; }
         continue;
       }
     }
+    through(arms);
     junctions.push(junction([node], arms, [], fp));
   }
   // junctions so close their cut-backs overlap (four nodes where two dual carriageways cross, a
@@ -331,6 +348,46 @@ function edgeExt(rd: Rd, end: 0 | 1, p: P2): number {
   const onX = Math.min(Math.abs(p[0]), Math.abs(p[0] - TILE)) < Math.min(Math.abs(p[1]), Math.abs(p[1] - TILE));
   const c = Math.abs(onX ? dx / l : dz / l);
   return Math.min(40, rd.h * Math.sqrt(Math.max(0, 1 - c * c)) / Math.max(c, 0.05) + 1.5);
+}
+
+/** two pieces whose widths differ by no more than this (each side, m) run on into each other, the wider drawn in to the narrower */
+const WIDEN = 3.6;
+
+/** the way a piece leaves its end (unit, out from the node) */
+function out(rd: Rd, end: 0 | 1): P2 {
+  const n = rd.pts.length, a = end ? rd.pts[n - 1]! : rd.pts[0]!, b = end ? rd.pts[n - 2]! : rd.pts[1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+}
+/** how far from straight on the one's end is from the other's (an angle) */
+function off(a: Arm, b: Arm): number {
+  const u = out(a.rd, a.end), v = out(b.rd, b.end);
+  return Math.PI - Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1])));
+}
+
+/** two arms that are one road going on: both end on the same cross-section, square to the way between them, at the narrower one's width */
+function joined(a1: Arm, a2: Arm): void {
+  const u = out(a1.rd, a1.end), v = out(a2.rd, a2.end), bx = v[0] - u[0], bz = v[1] - u[1], bl = Math.hypot(bx, bz) || 1;
+  for (const [a, d, b] of [[a1, u, a2], [a2, v, a1]] as const) {
+    const e = a.rd.ends[a.end];
+    // (the cross direction, pointing to the piece's right: the piece runs out along d at end 0, in at end 1)
+    const tx = a.end ? -d[0] : d[0], tz = a.end ? -d[1] : d[1];
+    let cx = -bz / bl, cz = bx / bl;
+    if (cx * -tz + cz * tx < 0) { cx = -cx; cz = -cz; }
+    e.cut = [cx, cz];
+    const more = a.h - b.h;
+    if (more > 0.01) { e.half = b.h; e.taper = Math.min(a.rd.L * 0.45, Math.max(3, more * 9)); }
+  }
+}
+
+/** the arms of a junction that carry straight on through it (a street past a side street's end) meet at the node as a join's do */
+function through(arms: Arm[]): void {
+  const used = new Set<Arm>();
+  for (const a of arms) for (const b of arms) {
+    if (a === b || used.has(a) || used.has(b) || a.rd === b.rd || Math.hypot(a.ox - b.ox, a.oz - b.oz) > 0.05 || Math.abs(a.h - b.h) > 0.75 || off(a, b) > 0.02) continue;
+    used.add(a); used.add(b);
+    joined(a, b);
+    a.on = b; b.on = a;
+  }
 }
 
 function arm(rd: Rd, end: 0 | 1): Arm {
@@ -372,6 +429,7 @@ function clusters(js: Junction[]): void {
     const cx = xs.reduce((p, q) => p + q, 0) / g.length, cz = zs.reduce((p, q) => p + q, 0) / g.length;
     const nodes = g.map(j => j.node);
     for (const rd of inside) for (const e of rd.ends) { e.kind = "junction"; e.t = rd.L; }
+    through(arms);
     out.push(junction(nodes, arms, inside, [cx, cz]));
   }
   js.length = 0;
@@ -399,7 +457,7 @@ function junction(nodes: (TileNode | null)[], arms: Arm[], inner: Rd[], at0: P2)
     while (alpha > Math.PI * 2) alpha -= Math.PI * 2;
     const ni: P2 = [-A.d[1], A.d[0]], nj: P2 = [-B.d[1], B.d[0]];
     const ring = A.rd.r.roundabout && B.rd.r.roundabout;
-    if (ring || Math.abs(alpha - Math.PI) < 0.02) continue;
+    if (ring || A.on === B || Math.abs(alpha - Math.PI) < 0.02) continue;
     if (alpha > Math.PI) {
       if (!same) continue;
       // the outside of a bend: round it off about the node
@@ -461,6 +519,8 @@ function junction(nodes: (TileNode | null)[], arms: Arm[], inner: Rd[], at0: P2)
     const A = arms[i]!;
     // (at least a little, so the junction's own surface is there to hold the corners)
     A.t = Math.min(A.rd.L, Math.max(need[i]!, Math.min(1.5, A.rd.L)));
+    const v = bendBy(A.rd, A.end ? A.rd.L - A.t : A.t);
+    if (v !== null) A.t = A.end ? A.rd.L - v : v;
     const e = A.rd.ends[A.end];
     e.kind = "junction"; e.node = nodes[0] ?? null; e.t = A.t;
   }
@@ -594,7 +654,7 @@ function findMedians(rds: Rd[]): Median[] {
           const mine = p.r.oneWay ? o.r.oneWay && (dot > 0 || o.idx > p.idx) : o.r.oneWay || o.idx > p.idx;
           if (mine) {
           const anti = dot < 0, dual = p.r.oneWay && o.r.oneWay && anti;
-          const gap = best - p.h - o.h, yo = o.ys[hit.k]! + (o.ys[hit.k + 1]! - o.ys[hit.k]!) * hit.u, yp = yAt(p, s);
+          const ph = halfAt(p, s), gap = best - ph - halfAt(o, o.len[hit.k]! + hit.u * ol), yo = o.ys[hit.k]! + (o.ys[hit.k + 1]! - o.ys[hit.k]!) * hit.u, yp = yAt(p, s);
           const max = dual ? 30 : 12;
           if (Math.abs(dot) > 0.94 && gap > 0.4 && gap < max && Math.abs(yo - yp) < 1.2 && p.seg[Math.min(p.seg.length - 1, at(p.pts, p.len, s)[4])] !== Seg.Deck) {
             ok = true;
@@ -604,7 +664,7 @@ function findMedians(rds: Rd[]): Median[] {
               out.push(cur);
             }
             const k0 = p.urban ? KERB_W : 0, k1 = o.urban ? KERB_W : 0;
-            cur.s.push(s); cur.o0.push(p.h + k0); cur.o1.push(p.h + Math.max(k0 + 0.2, gap - k1)); cur.y0.push(yp); cur.y1.push(yo);
+            cur.s.push(s); cur.o0.push(ph + k0); cur.o1.push(ph + Math.max(k0 + 0.2, gap - k1)); cur.y0.push(yp); cur.y1.push(yo);
           }
           }
         }
@@ -648,9 +708,11 @@ function findIslands(rds: Rd[]): Island[] {
     const ri = R - h - (g[0]!.urban ? KERB_W : 0.3);
     if (ri < 1.5 || spread > R * 0.35 || R > 160) continue;
     // (an oval ring: its own shape, pulled in; a circle otherwise)
-    const n = Math.max(16, Math.min(64, Math.round(ri * 0.8)));
+    // (with a pavement round it, to the middle of that; round an uneven ring, on in under it: it's cut to what's left)
+    const rr = !g[0]!.urban ? ri : spread < 0.7 ? Math.max(1.2, ri - 0.75) : Math.max(ri, Math.min(ri + spread + 0.9, R - spread + h - 0.5));
+    const n = Math.max(16, Math.min(64, Math.round(Math.PI * 2 / Math.sqrt(8 * 0.05 / rr))));
     const ringPts: P2[] = [];
-    for (let q = 0; q < n; q++) { const a = q / n * Math.PI * 2; ringPts.push([cx + Math.cos(a) * ri, cz + Math.sin(a) * ri]); }
+    for (let q = 0; q < n; q++) { const a = q / n * Math.PI * 2; ringPts.push([cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]); }
     const y = ys.reduce((a, b) => a + b, 0) / ys.length;
     out.push({ ring: ringPts, y, cx, cz, r: ri });
   }
@@ -659,20 +721,23 @@ function findIslands(rds: Rd[]): Island[] {
 
 export { hash };
 
-/** Douglas–Peucker, in place: drop the points that lie within 8 cm of the line (and 4 cm of its height) */
+/** Douglas–Peucker, in place: drop the points that lie within 1 cm of the line (a bend's own points stay: bends.ts) and 4 cm of its height */
 function simplify(pts: P2[], ys: number[]): void {
   const n = pts.length;
   if (n < 3) return;
   const keep = new Uint8Array(n);
   keep[0] = keep[n - 1] = 1;
-  const stack = [0, n - 1];
+  // (over the tile's edge just as it came: the next tile's half has the same cross-section there)
+  const edge = (p: P2) => p.some(v => Math.abs(v) < 1e-6 || Math.abs(v - TILE) < 1e-6), i0 = edge(pts[0]!) ? 1 : 0, i1 = edge(pts[n - 1]!) ? n - 2 : n - 1;
+  keep[i0] = keep[i1] = 1;
+  const stack = i1 > i0 ? [i0, i1] : [];
   while (stack.length) {
     const b = stack.pop()!, a = stack.pop()!;
     const [ax, az] = pts[a]!, [bx, bz] = pts[b]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-12;
     let worst = 1, at = -1;
     for (let i = a + 1; i < b; i++) {
       const [x, z] = pts[i]!, t = ((x - ax) * dx + (z - az) * dz) / l2;
-      const ex = Math.hypot(ax + dx * Math.max(0, Math.min(1, t)) - x, az + dz * Math.max(0, Math.min(1, t)) - z) / 0.08;
+      const ex = Math.hypot(ax + dx * Math.max(0, Math.min(1, t)) - x, az + dz * Math.max(0, Math.min(1, t)) - z) / 0.01;
       const ey = Math.abs(ys[a]! + (ys[b]! - ys[a]!) * Math.max(0, Math.min(1, t)) - ys[i]!) / 0.04;
       const e = Math.max(ex, ey);
       if (e > worst) { worst = e; at = i; }
