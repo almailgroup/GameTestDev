@@ -182,7 +182,9 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
-      if (hide && (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last ? 1 : 2)) continue;
+      // (but not an ankle: a foot by itself under a hem shows, however far)
+      const ankle = p === skin && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) < 0.2;
+      if (hide && (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last && !ankle ? 1 : 2)) continue;
       index.push(at + a, at + b, at + c);
     }
     at += n;
