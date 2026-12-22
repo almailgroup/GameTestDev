@@ -555,6 +555,31 @@ const TWEAKS = {
       { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.14, 0.8, 0.21, 0.86] }, { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.15, 0.955, 0.2, 0.985] },
     ],
   },
+  // the K5 Blazer: all of it but its paint and wheels is one material, black where it isn't white: its cabin gets the browns such a one was
+  // sold with. Its lamps are pictures on its trim's material; the bow tie in the grille stands in outline
+  "419524234c7043679abbb9bf6eb0f869": {
+    front: 1,
+    recolour: false,
+    roles: [[/\|Det_2$/, "lamp"]],
+    door: { outline: [[0.67, 0.5], [0.715, 0.7], [0.745, 0.9], [0.755, 1.15], [0.745, 1.36], [0.71, 1.455], [0.59, 1.605], [0.495, 1.715], [0.39, 1.865], [-0.25, 1.865], [-0.285, 1.75], [-0.31, 1.45], [-0.312, 1.1], [-0.322, 0.75], [-0.335, 0.5]], cut: [{ match: /\|(Details|card73)$/, x: 0.62 }], jamb: { depth: 0.2, most: 0.25, over: [1.3, 0.02] } },
+    logos: [{ match: /\|Details$/, box: [-0.13, 0.13, 0.95, 1.06, 2.21, 2.24] }],
+    // (each over the one before, and only what faces the cabin: the cards and the sides, the carpet, the headliner, the dashboard, the seats,
+    // the spare; then the steering wheel, the dials and the radio, the doors' cards)
+    repaint: [
+      [[-0.97, 0.97, 0.6, 1.9, -2.2, 0.86], [128, 100, 72]], [[-0.86, 0.86, 0.45, 0.87, -2.2, 1.05], [70, 54, 40]], [[-0.8, 0.8, 0.5, 1.1, 0.55, 1.2], [70, 54, 40]], [[-0.95, 0.95, 1.5, 1.9, -2.2, 0.75], [170, 158, 138]],
+      [[-0.85, 0.85, 0.95, 1.46, 0.5, 0.83], [76, 56, 38]],
+    ].map(([box, flat]) => ({ match: /\|Details$/, dark: 0.3, to: [0, 1.25, -0.4], box, role: "interior", flat })).concat([
+      [[0.11, 0.77, 0.86, 1.66, -0.45, 0.2], [146, 108, 70]], [[-0.77, -0.11, 0.86, 1.66, -0.45, 0.2], [146, 108, 70]], [[-0.72, 0.72, 0.86, 1.5, -1.3, -0.9], [146, 108, 70]],
+      [[-0.12, 0.12, 0.7, 1.04, -0.5, 0.6], [92, 70, 50]], [[0.6, 0.93, 0.45, 0.95, -2.2, -1.2], [44, 37, 31]], [[-0.93, -0.6, 0.45, 0.95, -2.2, -1.2], [44, 37, 31]],
+      [[-0.69, -0.38, 0.95, 1.6, -2.02, -1.24], [22, 22, 23]], [[0.2, 0.67, 1.12, 1.56, 0.2, 0.446], [36, 28, 22]], [[0.37, 0.5, 1.17, 1.35, 0.38, 0.57], [36, 28, 22]],
+    ].map(([box, flat]) => ({ match: /\|Details$/, dark: 0.3, box, role: "interior", flat })), [
+      { match: /\|Details$/, dark: 0.3, to: [0, 1.4, -0.4], box: [-0.83, 0.77, 1.245, 1.43, 0.54, 0.66], role: "interior", print: "dash73" },
+      ...[[0.7, 0.97], [-0.97, -0.7]].map(x => ({ match: /\|Details$/, dark: 0.3, to: [0, 1.2, 0.1], across: "z", box: [...x, 0.75, 1.4, -0.3, 0.62], role: "interior", print: "card73" })),
+      // (the tailgate's strip, black on one half and bright on the other)
+      { match: /\|Details$/, box: [-0.01, 0.87, 0.9, 0.922, -2.25, -2.2], role: "chrome", flat: [219, 219, 219] },
+    ]),
+    strict: false,
+  },
   // the Continental: the winged letter on the steering wheel, the gear knob, the dials, the clock (and its maker's name) and the wheels'
   // caps, the name on the brakes: all drawn in its pictures. Its door's parts are named so
   "6abdf1c602ad4f9d8dc64dc84d2cc702": {

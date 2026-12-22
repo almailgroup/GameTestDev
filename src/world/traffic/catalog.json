@@ -2,6 +2,55 @@
   "about": "The game's vehicles (catalog.ts), by tools/build-model-cars.mjs; the rest of each: tools/model-cars/models.json.",
   "models": [
     {
+      "id": "blazer-k5",
+      "file": "blazer-k5.glb",
+      "phone": "blazer-k5.phone.glb",
+      "lods": "blazer-k5.lods.glb",
+      "format": "model",
+      "category": "suv",
+      "weight": 0.08,
+      "recolour": false,
+      "label": "classic 4x4",
+      "specs": {
+        "kw": 123,
+        "nm": 353,
+        "kg": 2070,
+        "wheelbase": 2.705,
+        "gears": [2.52, 1.52, 1],
+        "reverse": 1.93,
+        "final": 3.07,
+        "to100": 13.5,
+        "top": 150,
+        "drive": "4wd",
+        "engine": "v8",
+        "redline": 4600,
+        "springs": "pickup",
+        "handling": {"front":0.55,"cg":0.8,"circle":11.5,"turns":3.4,"slack":1,"tyre":"at","tyreR":0.375,"pad":0.63,"stop":54,"under":4.8,"spare":0.07,"cd":0.6,"area":3,"split":0.5,"centre":"open","springs":{"front":[1.5,0.09,0.08,95],"rear":[1.62,0.1,0.1,100],"roll":7.2,"damp":0.8,"anti":0.8},"solidFront":true,"shift":0.6,"stall":2.1,"lag":0.1,"slip":3,"esc":30,"nm":0.85}
+      },
+      "size": {
+        "length": 4.69,
+        "width": 2.384,
+        "height": 1.952
+      },
+      "wheelbase": 2.712,
+      "wheel": {
+        "radius": 0.411,
+        "width": 0.277
+      },
+      "wheels": [
+        [0.882, 1.479],
+        [-0.882, 1.479],
+        [0.882, -1.233],
+        [-0.882, -1.233]
+      ],
+      "steer": {
+        "at": [0.43, 1.327, 0.317],
+        "own": true
+      },
+      "door": true,
+      "v": "c87cec 4af4e0 9ae896"
+    },
+    {
       "id": "bronco",
       "file": "bronco.glb",
       "phone": "bronco.phone.glb",

@@ -94,6 +94,7 @@ export const PLATE_AT: Readonly<Record<string, { front: PlateWant; rear: PlateWa
   bronco: { front: { shape: "gulf", y: 0.7 }, rear: { shape: "gulf", y: 0.6, x: 0.51 } },
   "is-f": { front: { shape: "long", y: 0.45 }, rear: { shape: "long", y: 0.803 } },
   continental: { front: { shape: "long", y: 0.488 }, rear: { shape: "long", y: 0.56 } },
+  "blazer-k5": { front: { shape: "gulf", y: 0.63 }, rear: { shape: "gulf", y: 0.68 } },
 };
 
 /** where a model's plates go; one nobody has placed: the middle of the bumper, and of the boot lid or tailgate's foot */

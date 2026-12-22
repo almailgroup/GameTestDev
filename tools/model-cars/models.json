@@ -1,6 +1,94 @@
 {
   "about": "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.",
   "models": {
+    "blazer-k5": {
+      "title": "1978 Chevrolet Blazer K5 Cheyenne",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/419524234c7043679abbb9bf6eb0f869",
+      "uid": "419524234c7043679abbb9bf6eb0f869",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 2.5,
+        "shape": {
+          "length": 4.69,
+          "width": 2.384,
+          "height": 1.952,
+          "wheels": 4,
+          "profile": [0.85, 0.99, 1, 0.53, 1, 0.93, 1, 0.97, 1, 0.99, 0.82, 0.7, 0.69, 0.68, 0.68, 0.67]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "K5 Blazer",
+      "known": true,
+      "triangles": {
+        "near.body": 19970,
+        "near.door": 2191,
+        "near.steer": 343,
+        "near.wheel": 3756,
+        "lod.body": 18185,
+        "mid.body": 9071,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 19970,
+        "near.door": 2191,
+        "near.steer": 343,
+        "near.wheel": 3756
+      },
+      "bytes": {
+        "near": 350500,
+        "phone": 337524,
+        "lods": 354940
+      },
+      "sourceTriangles": 37015,
+      "meta": {
+        "uid": "419524234c7043679abbb9bf6eb0f869",
+        "name": "1978 Chevrolet Blazer K5 Cheyenne",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://upload.wikimedia.org/wikipedia/commons/a/a5/1979_Chevrolet_K5_Blazer_Cheyenne.jpg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=original)\n\nThe Chevrolet K5 Blazer is a full-size sport-utility vehicle (SUV) that was marketed by Chevrolet from",
+        "tags": [
+          "suv",
+          "chevrolet",
+          "1978",
+          "k5",
+          "blazer",
+          "cheyenne",
+          "pickup-truck",
+          "chevrolet-blazer",
+          "rebel-racing",
+          "blazer-k5",
+          "blazer-k5-cheyenne"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Rebel Racing 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ],
+      "categoryForced": true
+    },
     "bronco": {
       "title": "2021 Ford Bronco 2-door",
       "author": "Ddiaz Design",

@@ -38,6 +38,7 @@ plain set in `specs.ts`.
 | Bronco 2-door | Short, tall and on big knobbly tyres: darts and pitches, its turbo six shoves, long to stop on tarmac | 2200 (54) | 0.79 | all-terrain | 35 % | open/lsd/lsd | 3.1 |
 | IS F | A small saloon with a big V8: howls past 6,000, snaps through eight gears, its tail ready to step out | 1714 (54) | 0.52 | summer | rear | open/open/lsd | 2.9 |
 | Continental Supersports | Two and a quarter tonnes flung by twelve cylinders through all four wheels: vast, planted, relentless | 2240 (57) | 0.5 | summer | 40 % | open/lsd/open | 2.6 |
+| K5 Blazer | A seventies truck on leaf springs and two solid axles: slow, vague, bouncing, leaning, and long to stop | 2070 (55) | 0.8 | all-terrain | 50 % | open/open/open | 3.4 |
 
 ## On the test track
 
@@ -73,6 +74,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Bronco 2-door | **6.3** (6.3) | 6.6 | **14.9 @ 149** (15 @ 146) | **161** (161) | **47.7** (47.1*) | **0.68/0.68** (0.7*) | **11.0** (10.9) |
 | IS F | **4.2** (4.4) | 4.4 | **12.6 @ 183** (12.8 @ 182) | **270** (270) | **36.9** (36.6) | **0.90/0.90** (0.91) | **10.3** (10.2) |
 | Continental Supersports | **3.6** (3.8) | 3.8 | **12.1 @ 186** (12.2 @ 185) | **314** (329) | **36.0** (35.6) | **0.92/0.92** (0.92*) | **11.4** (11.3) |
+| K5 Blazer | **13.1** (13*) | 14.1 | **19.2 @ 115** (19.2 @ 115*) | **148** (150*) | **55.1** (54*) | **0.62/0.62** (0.63*) | **11.6** (11.5) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -100,6 +102,7 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Bronco 2-door | 4.3 | 6.5 | 4.9 | 2.8 | 1.0 / 76 % | 4 | 0.1 | 3.8 / 107 |
 | IS F | 2.1 | 2.6 | 1.4 | 0.8 | 3.4 / 96 % | 6 | 0.2 | 16.0 / 60 |
 | Continental Supersports | 2.3 | 3.2 | 2.6 | 1.9 | 2.1 / 92 % | 6 | 0.1 | 5.0 / 106 |
+| K5 Blazer | 5.2 | 4.8 | 2.1 | 1.1 | 1.2 / 81 % | 3 | 0.0 | 6.7 / 77 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -178,6 +181,7 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Bronco 2-door:** Car and Driver's 2021 Bronco First Edition two-door test (2.7 V6, ten-speed: 6.3 s, 15.0 s @ 91 mph, 4,928 lb on 35-inch tyres), Edmunds' (6.7 s) and MotorTrend's (7.7 s for a heavier four-door); Ford's figures (330 hp, 415 lb-ft, the 10R60's ratios, 4.7 axles, limited to 100 mph); its stop and skidpad estimated for a short truck on 35-inch mud tyres
 - **IS F:** Edmunds' test (4.7 s, 12.9 s @ 110.3 mph, 60–0 mph in 112 ft, 0.90 g, 3,780 lb), Motor Trend's (4.3 s, 12.7 s @ 113.4 mph, 108 ft, 0.95 g), Road & Track's (4.4 s, 12.8 s @ 113.3 mph) and Car and Driver's as 0-60specs lists it (4.2 s, 12.7 s @ 114 mph); Lexus's figures for the 5.0 V8 (311 kW, 505 Nm, eight speeds, limited to 270 km/h)
 - **Continental Supersports:** MotorWeek's Continental Supersports test (3.9 s, 12.3 s @ 115 mph, 60–0 mph in 109 ft, 4,939 lb); Bentley's figures (463 kW, 800 Nm, 0–60 mph in 3.7 s, 329 km/h, the six-speed's ratios, 40:60 drive); its skidpad estimated from its class and tyres
+- **K5 Blazer:** Chevrolet's figures for the 1978 K5 with the 5.7 V8 (about 165 hp, the three-speed automatic, a 3.07 axle, part-time four-wheel drive); no careful test of one with this engine was found (Popular Science timed a weaker 1973 one at 22.5 s), so its sprint, quarter mile, top speed, stop, cornering and turning circle are worked out from its power, weight and tyres
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

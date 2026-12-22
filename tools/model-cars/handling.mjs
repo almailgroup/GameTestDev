@@ -216,6 +216,14 @@ export const HANDLING = {
     shift: 0.1, stall: 1.8, lag: 0.03, slip: 1.6, esc: 13, nm: 0.93,
     real: { to60: 4.4, quarter: [12.8, 182], top: 270, est: [] },
   },
+  "K5 Blazer": {
+    says: "A seventies truck on leaf springs and two solid axles: slow, vague, bouncing, leaning, and long to stop",
+    front: 0.55, cg: 0.8, circle: 11.5, turns: 3.4, slack: 1, tyre: "at", tyreR: 0.375, pad: 0.63, stop: 54, under: 4.8, spare: 0.07, cd: 0.6, area: 3.0,
+    split: 0.5, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.5, 0.09, 0.08, 95], rear: [1.62, 0.1, 0.1, 100], roll: 7.2, damp: 0.8, anti: 0.8 }, solidFront: true,
+    shift: 0.6, stall: 2.1, lag: 0.1, slip: 3, esc: 30, nm: 0.85,
+    real: { to60: 13.0, quarter: [19.2, 115], top: 150, est: ["to60", "quarter", "top", "stop", "pad", "circle"] },
+  },
   "Continental Supersports": {
     says: "Two and a quarter tonnes flung by twelve cylinders through all four wheels: vast, planted, relentless",
     front: 0.57, cg: 0.5, circle: 11.3, turns: 2.6, tyre: "summer", tyreR: 0.35, pad: 0.92, stop: 35.6, under: 2.4, spare: 0.07, cd: 0.32, area: 2.2,
