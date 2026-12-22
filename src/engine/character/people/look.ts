@@ -317,7 +317,7 @@ export const MIX: Record<Place, Partial<Record<DressName, number>>> = {
   },
   mosque: {
     dishdasha: 24, dishdashaShemagh: 16, dishdashaCap: 9, dishdashaBare: 6,
-    teeJeans: 4, polo: 4, shirt: 8, kameez: 12, sweater: 1, abaya: 5, niqab: 2, dressHijab: 1,
+    teeJeans: 4, polo: 4, shirt: 8, kameez: 12, sweater: 1, abaya: 5, niqab: 2, dressHijab: 1.5, abayaColour: 1.5,
   },
   mall: {
     dishdasha: 13, dishdashaShemagh: 5, dishdashaBare: 5,
@@ -335,7 +335,9 @@ export const MIX: Record<Place, Partial<Record<DressName, number>>> = {
     abaya: 5, niqab: 0.7, abayaColour: 5, dressHijab: 3, tunicHijab: 3, blouse: 8, blouseHijab: 6, dress: 1, teeJeansF: 1,
   },
   works: {
-    coverall: 26, hiVis: 26, teeJeans: 8, polo: 7, shirt: 9, capTee: 9, kameez: 5, rider: 2, office: 1.5, dishdasha: 2, blouse: 0.7,
+    coverall: 26, hiVis: 26, teeJeans: 8, polo: 7, shirt: 9, capTee: 9, kameez: 5, rider: 2, office: 1.5, dishdasha: 2,
+    // (few, and from the offices there)
+    blouseHijab: 0.3, tunicHijab: 0.3, abaya: 0.3, blouse: 0.25, teeJeansF: 0.2,
   },
 };
 
@@ -378,15 +380,28 @@ export interface Where {
   dress?: DressName;
 }
 
-/** November to March */
-export const isWinter = (d: Date): boolean => d.getMonth() >= 10 || d.getMonth() <= 2;
-
 /** What someone wears at a place (every dress there, weighed). */
 export function mixAt(w: Where): Weighted<DressName> {
   const m = w.jogging ? JOGGERS : MIX[w.place ?? "street"];
   return (Object.entries(m) as [DressName, number][])
     .filter(([d]) => !w.sex || DRESSES[d].sex === w.sex)
     .map(([d, k]) => [(d === "sweater" ? (w.winter ? k * 2.2 : 0) : k) * (w.driving ? (DRIVERS[d] ?? 1) : 1), d] as const);
+}
+
+/** How many of the people at a place are women, 0 … 1. */
+export function womenShare(w: Where): number {
+  let women = 0, all = 0;
+  for (const [k, d] of mixAt({ ...w, sex: undefined })) { all += k; if (DRESSES[d].sex === "female") women += k; }
+  return all ? women / all : 0;
+}
+
+/** no shorts, no helmet, no hi-vis vest: what men don't go to pray in */
+const NOT_TO_PRAY = new Set(["shorts_m", "helmet_m", "hardhat_m", "vest_m"]);
+/** Is someone dressed for a mosque: a woman's hair covered, a man in ordinary modest clothes? (Someone without the kit's clothes is.) */
+export function modest(p: BodyParams): boolean {
+  const w = p.look.wear;
+  if (!w) return true;
+  return DRESSES[w.dress].sex === "female" ? DRESSES[w.dress].hair === "covered" : !w.figure.parts.some(n => NOT_TO_PRAY.has(n));
 }
 
 /** A person's clothes and face, from a seed: the same seed and place always give the same. */
@@ -491,8 +506,10 @@ export function personFor(seed: number, where: Where = {}): BodyParams {
 
 /** The clothes to put on someone: theirs, or (someone made without any) some made up from what they are. */
 export function wearOf(p: BodyParams): Wear {
-  if (p.look.wear) return p.look.wear;
-  const s = JSON.stringify([p.sex, p.look]);
+  // (a man's clothes don't go on a woman, nor hers on him)
+  if (p.look.wear && DRESSES[p.look.wear.dress].sex === p.sex) return p.look.wear;
+  // (by what the panel's skin and colours don't change, or every step of them would be somebody else)
+  const { top, bottom } = p.look, s = JSON.stringify([p.sex, top.sleeve, bottom.length, p.shoulders, p.legs, p.arms, p.head]);
   let h = 7;
   for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0;
   const { dress, group, figure, paint } = wearFor(h, { sex: p.sex });
@@ -502,7 +519,7 @@ export function wearOf(p: BodyParams): Wear {
 /** The colours to paint them with: their clothes' own, but the skin and colours the look asks for. */
 export function paintOf(look: Look, w: Wear): Paint {
   const slots = { ...w.paint.slots, skin: { colour: skinTone(look.skin), rough: 0.56 } };
-  if (look.wear) {
+  if (look.wear === w) {
     const over = !slots.top;
     if (slots.top) slots.top = { ...slots.top, colour: look.top.color };
     else if (over && slots.over) slots.over = { ...slots.over, colour: look.top.color };

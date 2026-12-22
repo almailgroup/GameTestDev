@@ -150,7 +150,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     families walk together; some ask the way. The traffic lets them cross. How it works is in
     [`docs/WORLD.md`](docs/WORLD.md). They look
     like the people of Kuwait: dishdashas with a ghutra, shemagh or gahfiya, abayas and hijabs,
-    and the clothes of everyone else who lives here, by the kind of place and the season (the mix is a
+    and the clothes of everyone else who lives here, by the kind of place and the weather (the mix is a
     table in `src/engine/character/people/look.ts`; `people.html` lines them all up).
   - **The desert:** gravel plains, dune fields, the Mutla escarpment and coastal salt flats, with
     winter camps, farms, camel pens, oil fields (flares burning at night), pylon lines, pipelines
@@ -322,7 +322,7 @@ Then open <http://localhost:5181>. That's Kuwait at its real size (1:1), streame
 | `tools/kuwait/build_buildings.py` | Real-size Kuwait's buildings (`python3 -I tools/kuwait/build_buildings.py`; numpy and Pillow): OSM's outlines, and generated lots fronting the streets where OSM has none, only on land ESA WorldCover 2021 (and, for the newer suburbs, the 2024 land cover) has built on, sized like the mapped neighbours (downloads both into `assets-src/maps/.cache/` the first time); read by `src/world/real/blocks.ts` |
 | `tools/kuwait/build_cover.py` | Real-size Kuwait's land cover from ESA WorldCover (10 m) and OpenStreetMap (`python3 tools/kuwait/build_cover.py`, after `build_streets.py`): what each 7.8 m of ground is (paved, a car park, an empty lot, green, crops, wet, bare sand), for the ground's shader; read by `src/world/real/cover.ts` |
 | `public/assets/real/` | Those tiles (`tiles/{i}_{j}.bin`), their `index.json`, the height grid (`terrain.bin`), the main roads for the map (`overview.bin`) and the land cover (`cover/`): © OpenStreetMap contributors, ODbL 1.0; the land cover also © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0 (see [`ASSETS.md`](ASSETS.md)) |
-| `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)) |
+| `public/assets/characters/` | Bodies and clips (CC0, see [`ASSETS.md`](ASSETS.md)); the people and their clothes in `people/` are CC0 and CC BY (see its `CREDITS.md`) |
 | `public/assets/trees/` | Date palms, fan palms, a Canary palm, tamarisks, garden trees and shrubs (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/vehicles/` | The vehicles (most CC BY-NC or CC BY-NC-SA: non-commercial only), see its `CREDITS.md`; the catalog that lists them is `src/world/traffic/catalog.json` |
@@ -351,6 +351,16 @@ The trees (`public/assets/trees/`) are made from models by
 
 All by [PlantCatalog](https://sketchfab.com/PlantCatalog), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
 the full credit line for each file is in [`public/assets/trees/CREDITS.md`](public/assets/trees/CREDITS.md).
+
+The people (`public/assets/characters/people/`) have bodies, faces and much of their clothing from
+[MakeHuman](https://static.makehumancommunity.org) (CC0), and these pieces licensed under
+[CC BY](https://creativecommons.org/licenses/by/4.0/), refitted, re-draped and simplified:
+
+- The ghutra and agal, by [MohammadRajabloo](https://sketchfab.com/MohammadRajabloo), and two hijabs, by [lam_m_zack](https://sketchfab.com/lam_m_zack) and [JMUHIST (witmerad)](https://sketchfab.com/witmerad), on Sketchfab
+- Trousers by [Mindfront](http://www.makehumancommunity.org/node/1497), a long tunic by [janexx](http://www.makehumancommunity.org/node/2767), running shoes by [punkduck](http://www.makehumancommunity.org/node/570), and sandals ([node 1453](http://www.makehumancommunity.org/node/1453)), a long hairstyle ([2816](http://www.makehumancommunity.org/node/2816)) and a man's quiff ([1639](http://www.makehumancommunity.org/node/1639)) by Elvaerwyn, from the MakeHuman Community
+
+Each piece's own page, maker and licence is in
+[`public/assets/characters/people/CREDITS.md`](public/assets/characters/people/CREDITS.md).
 
 The props close by (`public/assets/props/`: desert scrub, dry grass and rocks, camels, Bedouin tents,
 a generator, gas cylinders, old tyres, plastic chairs, jersey barriers, AC condensers, rooftop water

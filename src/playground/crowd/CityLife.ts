@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { modest, type Place as PlaceKind } from "../../engine/character/people/look";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { RayProbe } from "../../engine/player/Mantle";
 import type { Hangout, What } from "../../world/kuwait/metro/hangouts";
@@ -172,6 +173,8 @@ export interface Task {
   lit?: boolean;
   /** going with someone: where they've got to (`by` their side; in at a door after them; inside; out again) */
   stage?: "by" | "door" | "in" | "inside" | "out";
+  /** inside: they went in themselves (so it's them who come out) */
+  self?: boolean;
 }
 
 /** People out together: whoever leads is first. */
@@ -180,6 +183,10 @@ export interface Party { id: number; who: Walker[]; speaker?: Walker; turnAt: nu
 /** the lights at a crossing: what they showed when last looked at, and since when (NaN: since before) */
 interface Watch { x: number; z: number; yaw: number; light: Light | null; since: number; asked: number }
 
+/** a place whose own ways of dressing go before the neighbourhood's (engine/character/people/look.ts) */
+const placeOf = (p: Place): PlaceKind | undefined => (p.what === "mosque" ? "mosque" : undefined);
+/** so few of one sort (men, women) go to a place that nobody turns up rather than one of them for want of others */
+const FEW = 0.15;
 const V = new THREE.Vector3(), D = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 export const task = (w: Walker): Task | undefined => w.task as Task | undefined;
@@ -578,6 +585,7 @@ export class CityLife implements Director {
     if (this.pull.go < 0.34 + 0.42 * k) return false;
     this.heard.set(w, { for: this.pull.next, at: now });
     const who = this.who(w), p = w.c.root.position;
+    if (who.immodest) return false;
     if (bond(w.seed + 13, PRAYERS.indexOf(this.pull.next) * 104729 + 5) > (who.woman ? 0.2 : who.elder ? 0.92 : who.kind === "jogger" ? 0.3 : 0.74)) return false;
     let best: Place | null = null, bd = 170;
     for (const q of this.placesNear(p.x, p.z, 170)) {
@@ -608,10 +616,19 @@ export class CityLife implements Director {
     w.cup = undefined;
   }
 
-  /** somebody who isn't out, nor in anywhere */
-  private spare(): Walker | null {
-    for (const w of this.crowd.people) if (w.away && !w.task && w.mode !== "held" && w.mode !== "lineup") return w;
-    return null;
+  /**
+   * Somebody who isn't out, nor in anywhere, to turn up about (x, z): a man or a woman as likely as
+   * they'd be there. Where hardly any of one sort go (women at the works), nobody rather than them.
+   */
+  private spare(x = this.px, z = this.pz): Walker | null {
+    const share = this.crowd.womenAt(x, z), woman = share !== null && this.rnd() < share;
+    let other: Walker | null = null;
+    for (const w of this.crowd.people) {
+      if (!w.away || w.task || w.mode === "held" || w.mode === "lineup") continue;
+      if (share === null || (w.c.params.sex === "female") === woman) return w;
+      other ??= w;
+    }
+    return share !== null && (woman ? 1 - share : share) < FEW ? null : other;
   }
 
   /** (more wanted out than there are to spare: somebody who's been in somewhere a while comes out) */
@@ -702,7 +719,8 @@ export class CityLife implements Director {
       if (d < 9) continue;
       if (p.what === "mosque" && !over) continue;
       // (whoever went in an hour ago; from home, about as many as are out and about; a mosque's, once they've prayed)
-      const k = (p.what === "home" ? 0.35 : p.what === "mosque" ? 1.6 : 0.15 + wants(p.what, who, this.hour - 0.7, this.heat, 0)) * Math.exp(-d / 48);
+      // (whose way out of a mosque it'd be: a man's, mostly)
+      const k = (p.what === "home" ? 0.35 : p.what === "mosque" ? (who.kind === "jogger" ? 0 : who.woman ? 0.2 : 1.6) : 0.15 + wants(p.what, who, this.hour - 0.7, this.heat, 0)) * Math.exp(-d / 48);
       near.push(p); ws.push(k); total += k;
     }
     for (let tries = 0; tries < 3 && total > 1e-6; tries++) {
@@ -727,12 +745,14 @@ export class CityLife implements Director {
     const n = company(this.who(w), this.hour, this.rnd);
     if (n < 2) return;
     const party: Party = { id: ++this.partyId, who: [w], turnAt: 0 };
-    const sex = w.c.params.sex, couple = n === 2 && this.rnd() < 0.55, p = w.c.root.position;
+    const sex = w.c.params.sex, p = w.c.root.position, share = this.crowd.womenAt(p.x, p.z);
+    // (a couple or a family: one of each at least; but where hardly any women go, it's workmates)
+    const family = share === null || share >= FEW, couple = n === 2 && this.rnd() < 0.55;
     for (const o of this.crowd.people) {
       if (party.who.length >= n || this.out >= this.want + 2) break;
       if (!o.away || o.task || o === w || o.persona.kind === "jogger" || o.mode === "held" || o.mode === "lineup") continue;
-      // (friends of a sort; a couple, or a family, one of each at least)
-      if (couple || n > 3 ? party.who.length === 1 && o.c.params.sex === sex : o.c.params.sex !== sex) continue;
+      // (or friends of a sort)
+      if (family && (couple || n > 3) ? party.who.length === 1 && o.c.params.sex === sex : o.c.params.sex !== sex) continue;
       const inside = task(w)?.kind === "door", at = task(w)?.at;
       // (beside them, or behind; no room there: they come by themselves)
       const k = party.who.length, a = w.heading + (k % 2 ? -1 : 1) * 1.5, r = 0.62 + 0.2 * (k >> 1);
@@ -932,7 +952,7 @@ export class CityLife implements Director {
     this.live.add(p);
     w.task = t;
     if (there) {
-      this.crowd.place(w, slot[0], slot[1], t.face!, this.probes.floor(slot[0], slot[1]));
+      this.crowd.place(w, slot[0], slot[1], t.face!, this.probes.floor(slot[0], slot[1]), placeOf(p));
       this.settle(w, t, true);
     } else this.crowd.go(w, [slot], h.kind === "stroll" ? 0.45 : 0.22);
     return true;
@@ -1078,7 +1098,7 @@ export class CityLife implements Director {
     if (!p.counter) return;
     const [x, z] = p.counter;
     if (Math.hypot(x - this.px, z - this.pz) > 55 || (seen(this.view, x, z) && !this.hidden(x, z) && this.crowd.now > this.freshTill)) return;
-    const w = this.spare();
+    const w = this.spare(x, z);
     if (!w) return;
     this.crowd.place(w, x, z, h.heading + Math.PI, this.probes.floor(x, z));
     this.out++;
@@ -1090,7 +1110,10 @@ export class CityLife implements Director {
   // ---- where they're going -----------------------------------------------------------------------
 
   private who(w: Walker): Who {
-    return { kind: w.persona.kind, woman: w.c.params.sex === "female", elder: w.persona.elder };
+    // (someone who's away is dressed for wherever they turn up; but a jogger's always out for a run)
+    const with_ = (w.party && this.parties.get(w.party)?.who) || [w];
+    const immodest = w.away ? w.persona.kind === "jogger" : with_.some(o => !modest(o.c.params));
+    return { kind: w.persona.kind, woman: w.c.params.sex === "female", elder: w.persona.elder, immodest };
   }
 
   /** They stop a moment; what next's worked out as soon as there's time (one person a frame). `stuck`: how often they've been held up on the way they were going. */
@@ -1294,7 +1317,7 @@ export class CityLife implements Director {
     this.crowd.park(w);
     w.carry = w.carry === "phone" ? "phone" : null;
     w.cup = undefined;
-    w.task = { kind: by ? "with" : "inside", at: p, door, until: now + staysFor(p.what, this.rnd), stage: by ? "inside" : undefined } satisfies Task;
+    w.task = { kind: by ? "with" : "inside", at: p, door, until: now + staysFor(p.what, this.rnd), stage: by ? "inside" : undefined, self: true } satisfies Task;
     // (home for the day, often)
     if (!by && !w.party && p.what === "home" && this.rnd() < 0.5) { p.inside--; w.task = undefined; }
   }
@@ -1310,7 +1333,8 @@ export class CityLife implements Director {
     p.inside = Math.max(0, p.inside - 1);
     this.lately.set(w, p);
     this.tally.outs++;
-    this.crowd.place(w, d.ix, d.iz, d.yaw + Math.PI, this.probes.floor(d.fx, d.fz));
+    // (whoever went in comes out; or it's somebody who was in there all along)
+    this.crowd.place(w, d.ix, d.iz, d.yaw + Math.PI, this.probes.floor(d.fx, d.fz), t.self ? "same" : placeOf(p));
     this.out++;
     this.give(w, carries(p.what, this.rnd));
     w.task = { kind: t.kind === "with" ? "with" : "door", stage: t.kind === "with" ? "out" : undefined, out: true, at: p, door: d, until: 0 } satisfies Task;

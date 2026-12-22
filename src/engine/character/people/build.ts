@@ -87,6 +87,15 @@ function underCloth(v: Float32Array, n: number): void {
   for (let i = 0; i < n; i++) v[i * 3] = v[i * 3]! * (1 - 0.3 * Math.min(1, Math.max(0, (front - 0.035 - v[i * 3 + 2]!) / 0.04)));
 }
 
+/** how high the middle of someone's mouth is, as their body rests: as far below the eyes on everyone */
+export function mouthOf(eyes: Piece): number {
+  let y = 0;
+  for (let i = 0; i < eyes.n; i++) y += eyes.pos[i * 3 + 1]!;
+  return y / eyes.n - 0.058;
+}
+/** Is a point of the skin round the mouth (`mouth`: how high that is)? */
+export const atMouth = (p: Piece, i: number, mouth: number): boolean => p.pos[i * 3 + 2]! > 0.055 && Math.abs(p.pos[i * 3]!) < 0.05 && Math.abs(p.pos[i * 3 + 1]! - mouth) < 0.022;
+
 /** how far covered skin and cloth is drawn in under what covers it, m */
 const DRAWN_IN = 0.006;
 
@@ -95,11 +104,11 @@ const DRAWN_IN = 0.006;
  * of points in from where that ends (a cuff needs an arm under its edge). 2: hidden; 1: covered, but
  * near enough to an edge to be drawn.
  */
-function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number): Uint8Array | null {
+function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number, scarves = 0, mouth = 0): Uint8Array | null {
   if (!p.cover || !worn) return null;
   const at = placesOf(p), hide = new Uint8Array(p.n);
   let any = false;
-  for (let i = 0; i < p.n; i++) if (p.cover[i]! & worn) { hide[at[i]!] = 1; any = true; }
+  for (let i = 0; i < p.n; i++) if (p.cover[i]! & (scarves && atMouth(p, i, mouth) ? worn & ~scarves : worn)) { hide[at[i]!] = 1; any = true; }
   if (!any) return null;
   const under = hide.slice();
   for (let r = 0; r < rings; r++) {
@@ -144,6 +153,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
   const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = kit.header.tiles[`face_${f.sex}${f.face}`] ?? t0;
   const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
   const cloth = f.parts.some(q => q === "ghutra" || q === "niqab" || q.startsWith("hijab"));
+  // (a scarf wrapped under the chin lies out in front of the lips, and hides none of them)
+  const mouth = mouthOf(pieces[1]!);
+  let scarves = 0;
+  for (const q of ["hijab_a", "hijab_b", "ghutra"]) if (f.parts.includes(q)) scarves |= 1 << (kit.header.covers?.[q] ?? 31);
   let at = 0;
   pieces.forEach((p, k) => {
     const n = counts[k]!;
@@ -176,7 +189,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.Buf
     }
     const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];
     // (further off the points are far apart as it is: a ring there is half an arm)
-    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0);
+    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0, p === skin ? scarves : 0, mouth);
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * DRAWN_IN;
     for (let i = 0; i < ix.length; i += 3) {

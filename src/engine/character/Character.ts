@@ -57,7 +57,12 @@ export class Character {
   finest: number | null = null;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
   whenKitCame: (() => void) | null = null;
-  private readonly kitCame = () => { if (this.whenKitCame) this.whenKitCame(); else this.apply(this.params); };
+  private readonly kitCame = () => {
+    if (this.whenKitCame) { this.whenKitCame(); return; }
+    this.apply(this.params);
+    // (in the pose they were in, not the arms-out one the body is made in)
+    this.update(0);
+  };
   private static builtAt = 0;
   /** which body is built: "female", "male" or "mannequin", or the kit's "m" or "f" */
   private sexBuilt: string | null = null;
@@ -129,8 +134,11 @@ export class Character {
   /** Other clothes and another face, on the same body (its height, build and walk stay). */
   wear(look: Look): void {
     this.params.look = structuredClone(look);
-    if (this.person) this.dress();
-    else this.material?.setLook(look);
+    if (this.person) {
+      this.dress();
+      // (they're put on out of sight, mostly: a finer mesh is made once someone sees them near)
+      this.person.want = this.person.level;
+    } else this.material?.setLook(look);
   }
 
   /** the kit's person: the colours now, the mesh again if the body or what they wear has changed */
@@ -791,6 +799,13 @@ export class Character {
       }
       if (pelvis) { this.prevP.copy(this.shownP); this.shownP.copy(pelvis.position); }
       this.shownDt = dt;
+    } else if (this.shownDt === 0) {
+      // (a body just made: standing still in the pose it's put in, not on its way there with its arms out)
+      for (let i = 0; i < this.animBones.length; i++) {
+        this.shownQ[i]!.copy(this.animBones[i]!.quaternion);
+        this.prevQ[i]!.copy(this.shownQ[i]!);
+      }
+      if (pelvis) { this.shownP.copy(pelvis.position); this.prevP.copy(this.shownP); }
     }
   }
 

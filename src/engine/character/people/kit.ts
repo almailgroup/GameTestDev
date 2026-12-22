@@ -167,14 +167,31 @@ export class PeopleKit {
   }
 }
 
-function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
-  return fetchRetry(url)
+/** a picture's own copy of its pixels, closed and dropped */
+export function letGo(t: THREE.Texture): void {
+  (t.image as ImageBitmap | null)?.close?.();
+  t.image = null;
+}
+
+/** the pictures' pixels again, for a graphics card that lost them */
+const again: (() => void)[] = [];
+if (typeof document !== "undefined") document.addEventListener("webglcontextrestored", () => { for (const f of again) f(); }, true);
+
+/** One of the shared pictures. `format`: only the numbers it holds are kept (the mask has one, the bumps two). */
+function picture(url: string, srgb: boolean, format: THREE.PixelFormat = THREE.RGBAFormat): Promise<THREE.Texture> {
+  const pixels = () => fetchRetry(url)
     .then(r => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status} ${url}`))))
     // (nothing premultiplied or colour-managed: these are numbers as much as pictures)
-    .then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }))
+    .then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
+  return pixels()
     .then(image => {
       const t = new THREE.Texture(image);
+      t.format = format;
       t.flipY = false;
+      // The browser's own copy is let go once the graphics card has it: up to 34 MB a picture. (Should
+      // the card lose it, it's fetched again, from the browser's cache; until then they're drawn without.)
+      t.onUpdate = () => letGo(t);
+      again.push(() => { pixels().then(i => { t.image = i; t.needsUpdate = true; }, (e: unknown) => console.warn("people:", e)); });
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.generateMipmaps = true;
       t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -190,8 +207,8 @@ export async function loadKit(url: (file: string) => string, lite: boolean, smal
   const [bin, colour, normal, mask] = await Promise.all([
     fetchRetry(url(lite ? "people-lite.bin" : "people.bin")).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`people: ${r.status}`)))),
     picture(url(`colour${h}.webp`), true),
-    picture(url(`normal${h}.webp`), false),
-    picture(url(`mask${h}.webp`), false),
+    picture(url(`normal${h}.webp`), false, THREE.RGFormat),
+    picture(url(`mask${h}.webp`), false, THREE.RedFormat),
     MeshoptDecoder.ready,
   ]);
   return PeopleKit.read(bin, { colour, normal, mask });

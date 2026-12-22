@@ -5,9 +5,9 @@ import "./styles.css";
 import { loadCharacters } from "./engine/character/assets";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import type { Character } from "./engine/character/Character";
-import { fromSeed, newSeed, type BodyParams } from "./engine/character/params";
+import { newSeed, type BodyParams } from "./engine/character/params";
 import { playerBody, playerWears } from "./engine/character/people/player";
-import { isWinter } from "./engine/character/people/look";
+import { personFor } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
 import { PhysicsWorld } from "./engine/physics/PhysicsWorld";
@@ -270,7 +270,7 @@ async function start(): Promise<void> {
   crowd.ground = groundAt;
   // (they walk about the square)
   crowd.zone = course.square;
-  crowd.whereAt = () => ({ place: "street", winter: isWinter(new Date()) });
+  crowd.whereAt = () => ({ place: "street", winter: env.weather === "winter" });
   crowd.reflexes = settings.reflexes;
   let crowdSeed = 1;
   crowd.fill(quality.crowd, crowdSeed);
@@ -428,8 +428,8 @@ async function start(): Promise<void> {
     },
     randomise() {
       const s = newSeed();
-      if (chosen.walker) { chosen.c.apply(fromSeed(s)); crowd.refit(chosen.walker); }
-      else { playerSeed = s; player.apply({ ...fromSeed(s), mannequin: player.params.mannequin }); }
+      if (chosen.walker) { chosen.c.apply(personFor(s)); crowd.refit(chosen.walker); }
+      else { playerSeed = s; player.apply({ ...personFor(s), mannequin: player.params.mannequin }); }
       showChosen();
     },
     clip(name) {
@@ -547,7 +547,7 @@ async function start(): Promise<void> {
     (x, z) => Math.max(kuwait.info.sea, kuwait.heightAt(x, z)), { mobile: quality.mobile }) : null;
   // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
   // the traffic close by as the cars you drive are (see-through glass, someone at the wheel), and taking one from its driver
-  const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile }) : null;
+  const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => env.weather === "winter" }) : null;
   // the roads as they're drawn (a few centimetres over the ground), for the cars' wheels to stand on
   const skin = new RoadSkin(world, sceneStreets(scene)), wheelProbe = new StaticProbe(world);
   const standAt = (x: number, z: number, y: number): number | null => {

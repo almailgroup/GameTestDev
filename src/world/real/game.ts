@@ -12,7 +12,8 @@ import * as THREE from "three";
 import { loadCharacters } from "../../engine/character/assets";
 import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
-import { fromSeed, newSeed, type BodyParams } from "../../engine/character/params";
+import { newSeed, type BodyParams } from "../../engine/character/params";
+import { personFor } from "../../engine/character/people/look";
 import { playerBody, playerWears } from "../../engine/character/people/player";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
@@ -279,7 +280,7 @@ export async function startReal(s: Shared): Promise<void> {
   const crowd = new Crowd(scene, assets, world);
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
-  crowd.whereAt = peopleAt(rw, sites);
+  crowd.whereAt = peopleAt(rw, sites, () => env.weather === "winter");
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
@@ -326,7 +327,7 @@ export async function startReal(s: Shared): Promise<void> {
     : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
-  const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile });
+  const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => env.weather === "winter" });
   // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
   // (the streets round you filled as soon as there are cars to fill them with)
   void modelsLoaded().then(() => traffic?.refill());
@@ -432,7 +433,7 @@ export async function startReal(s: Shared): Promise<void> {
   let seed = playerSeed;
   const panel = createPanel(app, clips, {
     change: p => player.apply(p),
-    randomise: () => { seed = newSeed(); player.apply({ ...fromSeed(seed), mannequin: player.params.mannequin }); panel.show(player.character.params, "You", true); },
+    randomise: () => { seed = newSeed(); player.apply({ ...personFor(seed), mannequin: player.params.mannequin }); panel.show(player.character.params, "You", true); },
     clip: name => { player.override = name; },
     crowd: () => {}, newCrowd: () => {}, lineUp: () => {}, backToYou: () => {},
   }, [createSkyTools(env, fog), createSoundTools(sound), ...tools.sections]);

@@ -24,12 +24,13 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 | --- | --- | --- | --- |
 | Ghutra and agal, from "Arab Keffiyeh" | MohammadRajabloo | CC BY 4.0 | https://sketchfab.com/3d-models/arab-keffiyeh-c28467f2dddc4902b5b3eebaf41a39f1 |
 | Hijab with a long end, from "Hijab" | lam_m_zack | CC BY 4.0 | https://sketchfab.com/3d-models/hijab-ee50e01adc864ccc880caed9b5eb3bcb |
-| Wrapped hijab, from "hijab 2.2" | witmerad | CC BY 4.0 | https://sketchfab.com/3d-models/hijab-22-73d96cfb751d4ad9a8decae6082c1a07 |
-| Trousers, "M Trousers 02" | Mindfront | CC BY 4.0 | pack "Pants 02", https://static.makehumancommunity.org/assets/assetpacks/pants02.html |
-| Long tunic, from "Old female sweater" | janexx | CC BY | pack "Shirts 02", https://static.makehumancommunity.org/assets/assetpacks/shirts02.html |
-| Running shoes | punkduck | CC BY 3.0 | pack "Shoes 02", https://static.makehumancommunity.org/assets/assetpacks/shoes02.html |
-| Long wavy hair, "Hazel hair"; a man's quiff, "Maxwell hair" | Elvaerwyn | CC BY | pack "Hair 02", https://static.makehumancommunity.org/assets/assetpacks/hair02.html |
-| Sandals, "Male flip flop sandals" | Elvaerwyn | CC BY | pack "Shoes 02" |
+| Wrapped hijab, from "hijab 2.2" | JMUHIST (witmerad) | CC BY 4.0 | https://sketchfab.com/3d-models/hijab-22-73d96cfb751d4ad9a8decae6082c1a07 |
+| Trousers, "M Trousers 02" | Mindfront | CC BY 4.0 | http://www.makehumancommunity.org/node/1497 ; pack "Pants 02", https://static.makehumancommunity.org/assets/assetpacks/pants02.html |
+| Long tunic, from "Old female sweater" | janexx | CC BY | http://www.makehumancommunity.org/node/2767 ; pack "Shirts 02", https://static.makehumancommunity.org/assets/assetpacks/shirts02.html |
+| Running shoes | punkduck | CC BY 3.0 | http://www.makehumancommunity.org/node/570 ; pack "Shoes 02", https://static.makehumancommunity.org/assets/assetpacks/shoes02.html |
+| Long wavy hair, "Hazel hair" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/2816 ; pack "Hair 02", https://static.makehumancommunity.org/assets/assetpacks/hair02.html |
+| A man's quiff, "Maxwell hair" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1639 ; pack "Hair 02" |
+| Sandals, "Male flip flop sandals" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1453 ; pack "Shoes 02" |
 
 Licences: https://creativecommons.org/publicdomain/zero/1.0/ , https://creativecommons.org/licenses/by/4.0/ ,
 https://creativecommons.org/licenses/by/3.0/

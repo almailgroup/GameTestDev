@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Manners } from "../src/engine/animation/Manners";
+import { modest, type Place as Kind } from "../src/engine/character/people/look";
 import type { Character } from "../src/engine/character/Character";
 import { company, staysFor, wants, whatOf, type Who } from "../src/playground/crowd/agenda";
 import type { Task } from "../src/playground/crowd/CityLife";
@@ -489,4 +490,59 @@ describe("a day in the quarter", () => {
     console.info(`the director: ${ms.toFixed(3)} ms a frame, ${q.life.out} people out`);
     expect(ms).toBeLessThan(0.5);
   }, 60_000);
+});
+
+describe("who goes in, and who comes out", () => {
+  /** the quarter, its people dressed for `place`, watched for `secs` from `hour`: `see` everyone a step */
+  const watch = (place: Kind, hour: number, secs: number, seed: number, see: (w: Walker, k: Task | undefined, h: number) => void) => {
+    const q = quarter(40, seed, null);
+    q.crowd.whereAt = () => ({ place });
+    for (let t = 0; t < secs; t += 0.05) {
+      const h = (hour + t / 120) % 24;
+      q.step(0.05, h);
+      for (const w of q.crowd.people) see(w, task(w), h);
+    }
+    return q;
+  };
+
+  it("whoever goes in at a door comes out as themselves; only someone new gets a new face", () => {
+    const went = new Map<Walker, string>();
+    let same = 0;
+    const others = new Set<string>();
+    watch("street", 18.5, 260, 9, (w, k) => {
+      const look = JSON.stringify(w.c.params.look);
+      if (w.away) { if (k?.stage === "inside" || k?.kind === "inside") { if (k.self && !went.has(w)) went.set(w, look); } else went.delete(w); return; }
+      others.add(look);
+      if (went.has(w)) { expect(look).toBe(went.get(w)); same++; went.delete(w); }
+    });
+    expect(same).toBeGreaterThan(8);
+    expect(others.size).toBeGreaterThan(20);
+  }, 60_000);
+
+  it("nobody goes into the mosque, or comes out of it, in shorts, a helmet, a vest or with her hair bare", () => {
+    const maghrib = prayerTimes().maghrib;
+    let ins = 0, outs = 0;
+    const was = new Map<Walker, string>(), bare: string[] = [];
+    watch("street", maghrib - 1, 3 * 120, 9, (w, k) => {
+      const mosque = k?.at?.what === "mosque", is = !mosque ? "" : w.away ? (k!.self ? "in" : "") : (k!.kind === "door" || k!.stage === "out") && k!.out ? "out" : "";
+      if (is && is !== was.get(w)) { if (is === "in") ins++; else outs++; if (!modest(w.c.params)) bare.push(w.c.params.look.wear!.dress); }
+      was.set(w, is);
+    });
+    expect(ins).toBeGreaterThan(4);
+    expect(outs).toBeGreaterThan(4);
+    expect(bare).toEqual([]);
+  }, 60_000);
+
+  it("at the works there are men at work, and very few women", () => {
+    let women = 0, all = 0;
+    const seen = new Set<string>();
+    watch("works", 10, 120, 5, w => { if (w.away || seen.has(JSON.stringify(w.c.params.look))) return; seen.add(JSON.stringify(w.c.params.look)); all++; if (w.c.params.sex === "female") women++; });
+    expect(all).toBeGreaterThan(12);
+    expect(women / all).toBeLessThan(0.12);
+  }, 60_000);
+
+  it("a driver put out of their car doesn't go for a run", () => {
+    const q = quarter(4, 3, null), p = q.crowd.people[0]!;
+    for (let s = 0; s < 400; s++) { q.crowd.park(p); expect(q.crowd.adopt(p.c, s * 7919 + 3).walker.persona.kind).not.toBe("jogger"); }
+  });
 });

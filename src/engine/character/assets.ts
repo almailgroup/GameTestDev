@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { touchFirst } from "../core/device";
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
 import { playerWears } from "./people/player";
@@ -48,14 +49,6 @@ export interface PeopleBodies {
   finest: number;
   m: KitBody;
   f: KitBody;
-}
-
-/** a phone (a small screen that's touched), or ?mobile=1: the kit's lighter files */
-function phone(): boolean {
-  if (typeof location === "undefined") return false;
-  const asked = new URLSearchParams(location.search).get("mobile");
-  if (asked !== null) return asked !== "0";
-  return typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 }
 
 /** how long the start waits for the people kit once everything else is here, ms */
@@ -165,11 +158,10 @@ export function loadCharacters(): Promise<CharacterAssets> {
     loader.setMeshoptDecoder(MeshoptDecoder);
     // (?people=0: without it, to compare)
     // (a phone gets the whole kit only if the player's own body is made of it: they're always close)
-    const small = phone(), dressed = playerWears() !== "mannequin";
+    const small = typeof location !== "undefined" && touchFirst(), dressed = playerWears() !== "mannequin";
     const off = typeof location !== "undefined" && new URLSearchParams(location.search).get("people") === "0";
     const people = off ? Promise.resolve(null) : loadKit(f => url(`people/${f}`), small && !dressed, small).catch((e: unknown) => { console.warn("people kit:", e); return null; });
-    const [female, male, mannequin] = await Promise.all([
-      body(loader, "female", "body-female.glb"),
+    const [male, mannequin] = await Promise.all([
       body(loader, "male", "body-male.glb"),
       // made by tools/build-mannequin.mjs (optional: the game runs without it)
       body(loader, "male", "body-mannequin.glb").catch(() => null),
@@ -179,7 +171,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
     for (const c of await loadUnrealClips(loader, false)) clips.set(c.name, c);
     // the rest (other styles, interactions, poses ...) while the game runs
     const more = loadUnrealClips(loader, true).then(list => { for (const c of list) if (!clips.has(c.name)) clips.set(c.name, c); });
-    const assets: CharacterAssets = { bodies: { female, male }, mannequin, people: null, waiting: new Set(), clips, more };
+    const assets: CharacterAssets = { bodies: { female: male, male }, mannequin, people: null, waiting: new Set(), clips, more };
     const come = people.then(kit => {
       if (!kit) return;
       assets.people = { kit, finest: small && dressed ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene) };
@@ -188,6 +180,8 @@ export function loadCharacters(): Promise<CharacterAssets> {
     });
     // (nearly always here by now; if it's slow, people start in the painted bodies and change)
     await Promise.race([come, new Promise(r => setTimeout(r, KIT_GRACE))]);
+    // (only then is the painted woman wanted: 1.2 MB)
+    if (!assets.people) assets.bodies.female = await body(loader, "female", "body-female.glb").catch(() => male);
     return assets;
   })();
   return loading;

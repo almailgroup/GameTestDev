@@ -1,4 +1,5 @@
-import { HEIGHT, massOf, SKIN, type BodyParams, type BottomStyle, type TopStyle } from "../../engine/character/params";
+import { HEIGHT, massOf, newSeed, SKIN, type BodyParams, type BottomStyle, type TopStyle } from "../../engine/character/params";
+import { personFor } from "../../engine/character/people/look";
 
 /**
  * The testing panel: sliders for the chosen person's body and clothes, the animation they play,
@@ -58,7 +59,11 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
     type: "button", class: "pn-seg-btn", "data-sex": s,
     onclick: () => {
       if (!p) return;
-      if (s === "mannequin") { p.mannequin = true; p.sex = "male"; } else { p.mannequin = false; p.sex = s; }
+      if (s === "mannequin") { p.mannequin = true; p.sex = "male"; } else {
+        // (they need clothes, and a face, of their own to be changed bit by bit)
+        if (p.sex !== s || !p.look.wear) p.look = personFor(newSeed(), { sex: s }).look;
+        p.mannequin = false; p.sex = s;
+      }
       send(); refresh();
     },
   }, s === "female" ? "Female" : s === "male" ? "Male" : "Mannequin"));
@@ -78,6 +83,8 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
     return el("label", { class: "pn-swatch", title: label }, c);
   };
 
+  /** a control for painted-on clothes only: real ones (look.wear) have their own cut and pattern */
+  const painted = <T extends HTMLElement>(e: T): T => { sliders.push(() => { e.hidden = !!p?.look.wear && !p.mannequin; }); return e; };
   const skinRow = slider("Skin tone", 0, 1, 0.01, q => q.look.skin, (q, v) => { q.look.skin = v; }, () => "", ["light", "dark"]);
   (skinRow.querySelector("input") as HTMLInputElement).style.background = `linear-gradient(90deg, ${SKIN.join(",")})`;
   skinRow.querySelector("input")!.classList.add("pn-skin");
@@ -118,13 +125,13 @@ export function createPanel(host: El, clips: string[], ev: PanelEvents, tools: H
       skinRow,
       el("div", { class: "pn-row" }, el("span", { class: "pn-label" }, "Top"),
         el("div", { class: "pn-line" },
-          select<TopStyle>("Top style", [["plain", "Plain"], ["stripes", "Stripes"], ["twoTone", "Two colours"], ["check", "Check"]], q => q.look.top.style, (q, v) => { q.look.top.style = v; }).querySelector("select")!,
+          painted(select<TopStyle>("Top style", [["plain", "Plain"], ["stripes", "Stripes"], ["twoTone", "Two colours"], ["check", "Check"]], q => q.look.top.style, (q, v) => { q.look.top.style = v; }).querySelector("select")!),
           colour("Top colour", q => q.look.top.color, (q, v) => { q.look.top.color = v; }),
-          colour("Second colour", q => q.look.top.color2, (q, v) => { q.look.top.color2 = v; }))),
-      el("div", { class: "pn-row" }, el("span", { class: "pn-label" }, "Sleeves"), sleeve),
+          painted(colour("Second colour", q => q.look.top.color2, (q, v) => { q.look.top.color2 = v; })))),
+      painted(el("div", { class: "pn-row" }, el("span", { class: "pn-label" }, "Sleeves"), sleeve)),
       el("div", { class: "pn-row" }, el("span", { class: "pn-label" }, "Bottoms"),
         el("div", { class: "pn-line" },
-          select<BottomStyle>("Bottoms style", [["jeans", "Jeans"], ["plain", "Trousers"], ["shorts", "Shorts"], ["skirt", "Skirt"]], q => q.look.bottom.style, (q, v) => { q.look.bottom.style = v; q.look.bottom.length = v === "shorts" || v === "skirt" ? 0.42 : 1; }).querySelector("select")!,
+          painted(select<BottomStyle>("Bottoms style", [["jeans", "Jeans"], ["plain", "Trousers"], ["shorts", "Shorts"], ["skirt", "Skirt"]], q => q.look.bottom.style, (q, v) => { q.look.bottom.style = v; q.look.bottom.length = v === "shorts" || v === "skirt" ? 0.42 : 1; }).querySelector("select")!),
           colour("Bottoms colour", q => q.look.bottom.color, (q, v) => { q.look.bottom.color = v; }))),
       el("div", { class: "pn-row" }, el("span", { class: "pn-label" }, "Shoes"), el("div", { class: "pn-line" }, colour("Shoes colour", q => q.look.shoes, (q, v) => { q.look.shoes = v; }))),
       el("button", { class: "pn-btn", type: "button", onclick: () => ev.randomise() }, "Someone new"),

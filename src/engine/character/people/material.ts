@@ -136,7 +136,7 @@ if (vKind.x > 1.5 && vKind.x < 2.5) {
 #endif
   diffuseColor.rgb = pic.rgb * vTintA;
 } else if (vKind.x < 0.5) {
-  diffuseColor.rgb = pic.rgb; // (the eyes)
+  diffuseColor.rgb = min(pic.rgb * 1.3, vec3(1.0)); // (the eyes: wet, they catch what light there is)
 } else {
   float k = mark;
   if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, vMapUv * vec2(4096.0, 2048.0) * vWeave * 2e-5));
@@ -214,8 +214,6 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       ...legsOf(kit),
       uBrows: { value: 0 },
     };
-    // (the bumps' picture keeps x and y; z is worked out)
-    this.defines = { ...this.defines, USE_PACKED_NORMALMAP: "" };
     this.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
@@ -241,8 +239,6 @@ if (aMeta.y > 1.5) vRest.z = -100.0;`)
         .replace("#include <normal_fragment_begin>", FACING)
         .replace("#include <normal_fragment_maps>", NOT_AWAY)
         .replace("#include <map_fragment>", COLOUR)
-        // eyes are wet and catch the light even in the shade of a brow
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (vKind.x < 0.5) totalEmissiveRadiance += pic.rgb * 0.10;")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;");
     };
   }

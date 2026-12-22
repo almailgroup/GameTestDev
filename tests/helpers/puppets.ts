@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Crowd } from "../../src/playground/crowd/Crowd";
 import { CityLife, type LifeProbes } from "../../src/playground/crowd/CityLife";
 import { FootMap } from "../../src/playground/crowd/footmap";
+import type { Look } from "../../src/engine/character/params";
 import type { RayProbe } from "../../src/engine/player/Mantle";
 import type { Road } from "../../src/world/traffic/roads";
 
@@ -29,8 +30,9 @@ function puppet(seed: number) {
   const sex = r() < 0.42 ? "female" : "male", height = Math.round((sex === "female" ? 163 : 176) + (r() - 0.5) * 20);
   const nothing = () => {};
   return {
-    root: new THREE.Group(), body: new THREE.Group(), params: { sex, height, weight: r() * 0.6 - 0.2, muscle: 0.2 }, mass: 72, scale: height / 175, playing: "",
+    root: new THREE.Group(), body: new THREE.Group(), params: { sex, height, weight: r() * 0.6 - 0.2, muscle: 0.2, look: {} as Look }, mass: 72, scale: height / 175, playing: "",
     pickables: [], boneMap: new Map(), bone: () => undefined, clip: () => undefined, clipLength: () => 0, speedOf: () => 1.95, strideOf: () => 0,
+    wear(look: Look) { this.params.look = look; },
     play: nothing, playAt: nothing, playPaced: nothing, update: nothing, dispose: nothing, cullTo: () => true, footContact: (o: unknown) => o,
   };
 }

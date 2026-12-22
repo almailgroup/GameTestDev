@@ -14,6 +14,8 @@ export interface Who {
   kind: "stroller" | "commuter" | "loiterer" | "jogger" | "nervous";
   woman: boolean;
   elder: boolean;
+  /** not dressed for a mosque (them, or somebody with them) */
+  immodest?: boolean;
 }
 
 /** how much each place is wanted through the day */
@@ -61,7 +63,7 @@ export function whatOf(h: Pick<Hangout, "kind" | "what" | "does" | "cup">): What
  * prayer is calling (prayer.ts `prayerPull().go`): most of the men near a mosque then, some women.
  */
 export function wants(what: What | null, who: Who, hour: number, heat = 1, pull = 0): number {
-  if (what === "mosque") return pull * (who.woman ? 0.8 : who.kind === "jogger" ? 1.5 : who.elder ? 9 : 6.5);
+  if (what === "mosque") return who.immodest ? 0 : pull * (who.woman ? 0.8 : who.kind === "jogger" ? 1.5 : who.elder ? 9 : 6.5);
   // (while the call's out, less of everything else)
   const calm = 1 - pull * (who.woman ? 0.15 : 0.45);
   const base = what === null ? 0.5 * activityWeight("promenade", hour, heat) + 0.25

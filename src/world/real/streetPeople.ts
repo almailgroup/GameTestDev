@@ -1,23 +1,24 @@
-import { isWinter, type Place, type Where } from "../../engine/character/people/look";
+import type { Place, Where } from "../../engine/character/people/look";
 import type { RealTile } from "./types";
 
 /**
  * What kind of place a spot in real-size Kuwait is, for who's about there and how they're dressed
- * (engine/character/people/look.ts, MIX): from the map's own areas, the named sites and the shore.
+ * (engine/character/people/look.ts, MIX): from the map's own areas, the named sites, the shore, and
+ * where the map marks nothing out, what's built there.
  */
 
 /** the map's areas, by what they make a place; the first that holds the spot, in this order */
 const AREAS: readonly (readonly [Place, readonly string[]])[] = [
   ["mosque", ["mosque"]],
   ["souq", ["market"]],
-  ["works", ["industrial", "fuel"]],
+  ["works", ["industrial"]],
   ["mall", ["mall", "supermarket", "retail"]],
   ["corniche", ["park", "stadium"]],
   ["offices", ["commercial", "hospital", "school"]],
   ["homes", ["residential"]],
 ];
-/** walks this near the sea are the corniche's, m */
-const SHORE = 170;
+/** walks this near the sea are the corniche's, m (it has to be under the 150 m the world's own measure stops at) */
+const SHORE = 135;
 
 const inside = (ring: readonly (readonly [number, number])[], x: number, z: number): boolean => {
   let c = false;
@@ -30,8 +31,10 @@ const inside = (ring: readonly (readonly [number, number])[], x: number, z: numb
 
 export interface PeopleWorld {
   nearTiles(): Iterable<Pick<RealTile, "i" | "j" | "areas">>;
-  /** how far inland, m (negative out at sea) */
+  /** how far inland, m (negative out at sea; ±150 means at least that: RealWorld.coastAt) */
   coastAt(x: number, z: number): number;
+  /** what's mostly built there */
+  usedFor?(x: number, z: number): "homes" | "works" | null;
 }
 /** a named site: a souq, a mosque, a tower ... */
 export interface PeopleSite {
@@ -55,11 +58,11 @@ function placeOfSite(s: PeopleSite): Place | null {
   return null;
 }
 
-/** Where someone is, to dress them for it. */
-export function peopleAt(world: PeopleWorld, sites: readonly PeopleSite[], now: () => Date = () => new Date()): (x: number, z: number) => Where {
+/** Where someone is, to dress them for it (`winter`: is it, by the weather there now?). */
+export function peopleAt(world: PeopleWorld, sites: readonly PeopleSite[], isWinter: () => boolean = () => false): (x: number, z: number) => Where {
   const named = sites.map(s => ({ s, place: placeOfSite(s) })).filter((o): o is { s: PeopleSite; place: Place } => o.place !== null);
   return (x, z) => {
-    const winter = isWinter(now());
+    const winter = isWinter();
     for (const { s, place } of named) {
       if (Math.hypot(s.x - x, s.z - z) < Math.max(s.foot[0], s.foot[1]) / 2 + 45) return { place, winter };
     }
@@ -72,6 +75,7 @@ export function peopleAt(world: PeopleWorld, sites: readonly PeopleSite[], now: 
         if (k >= 0 && k < rank && inside(a.ring, x, z)) { rank = k; at = AREAS[k]![0]; }
       }
     }
+    at ??= world.usedFor?.(x, z) ?? null;
     if (at !== "works" && at !== "souq" && at !== "mosque" && Math.abs(world.coastAt(x, z)) < SHORE) at = "corniche";
     return { place: at ?? "street", winter };
   };

@@ -338,6 +338,7 @@ export class Player {
     const wasActive = !!this.active;
     this.rag.undoOverlay();
     c.apply(p);
+    c.update(0);
     this.body.resize(capsuleFor(p.height / 100, p.weight, p.muscle, c.mass));
     this.measureGaits();
     // a new body: new parts, sized and weighed for it (and on its feet, if it was down)

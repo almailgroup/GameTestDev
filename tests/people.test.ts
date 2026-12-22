@@ -3,18 +3,21 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
-import { buildFigure, FLAG } from "../src/engine/character/people/build";
-import { PeopleKit } from "../src/engine/character/people/kit";
-import { DRESSES, figureOf, FOLK, isWinter, MIX, mixAt, paintOf, personFor, wearFor, wearOf, type DressName, type Place } from "../src/engine/character/people/look";
+import { atMouth, buildFigure, FLAG, mouthOf } from "../src/engine/character/people/build";
+import { letGo, PeopleKit } from "../src/engine/character/people/kit";
+import { DRESSES, figureOf, FOLK, MIX, mixAt, modest, paintOf, personFor, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
 import { standKit } from "../src/engine/character/people/stand";
 import { PersonMaterial, shadowOf, SLOTS } from "../src/engine/character/people/material";
 import { isDress, PLAYER_WEARS, playerBody, playerWears } from "../src/engine/character/people/player";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
 import { PART_SHAPES } from "../src/engine/ragdoll/Ragdoll";
-import { fromSeed } from "../src/engine/character/params";
+import { fromSeed, type BodyParams } from "../src/engine/character/params";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
 import { driverOf } from "../src/playground/drive/TrafficCabs";
+import { decodeBuildings } from "../src/world/real/blocks/decode";
+import { landUse, USE, useAt } from "../src/world/real/blocks/landUse";
+import { TILE, toWorld } from "../src/world/real/geo";
 import { peopleAt } from "../src/world/real/streetPeople";
 
 const dir = "public/assets/characters/", people = `${dir}people/`;
@@ -61,13 +64,12 @@ describe("who people are", () => {
   });
 
   it("each car of the traffic has its own driver, the same one every time", () => {
-    const looks = Array.from({ length: 60 }, (_, uid) => JSON.stringify(driverOf(uid, true, "male").params.look));
-    expect(new Set(looks).size).toBeGreaterThan(55);
-    for (let uid = 0; uid < 60; uid++) {
-      expect(JSON.stringify(driverOf(uid, true, "male").params.look)).toBe(looks[uid]);
-      expect(driverOf(uid, false, "female").params.sex).toBe("female");
-    }
-    expect(new Set(looks.map(l => (JSON.parse(l) as { wear: { dress: string } }).wear.dress)).size).toBeGreaterThan(6);
+    const who = Array.from({ length: 60 }, (_, uid) => JSON.stringify(driverOf(uid, true).params));
+    expect(new Set(who).size).toBeGreaterThan(55);
+    for (let uid = 0; uid < 60; uid++) expect(JSON.stringify(driverOf(uid, true).params)).toBe(who[uid]);
+    const all = who.map(l => JSON.parse(l) as BodyParams);
+    expect(new Set(all.map(p => p.look.wear!.dress)).size).toBeGreaterThan(8);
+    expect(new Set(all.map(p => p.sex)).size).toBe(2);
   });
 
   it("winter brings out the darker dishdashas; no sweaters in summer", () => {
@@ -80,8 +82,43 @@ describe("who people are", () => {
     expect(dark(false)).toBe(0);
     expect(dark(true)).toBeGreaterThan(0.25);
     for (let s = 0; s < 2000; s++) expect(wearFor(s, { winter: false }).dress).not.toBe("sweater");
-    expect(isWinter(new Date(2026, 0, 5))).toBe(true);
-    expect(isWinter(new Date(2026, 6, 5))).toBe(false);
+  });
+
+  it("at every kind of place there's variety among the men and among the women, and hardly any women at the works", () => {
+    for (const place of PLACES) for (const sex of ["male", "female"] as const) for (const winter of [false, true]) {
+      const mix = mixAt({ place, sex, winter }), sum = mix.reduce((a, [w]) => a + w, 0);
+      expect(mix.filter(([w]) => w > 0).length, `${place}, ${sex}`).toBeGreaterThanOrEqual(4);
+      expect(Math.max(...mix.map(([w]) => w)) / sum, `${place}, ${sex}`).toBeLessThan(0.55);
+    }
+    expect(womenShare({ place: "works" })).toBeLessThan(0.03);
+    expect(womenShare({ place: "mosque" })).toBeLessThan(0.15);
+    expect(womenShare({ place: "mall" })).toBeGreaterThan(0.35);
+  });
+
+  it("at a mosque everyone's modestly dressed; bare hair, shorts, helmets and vests aren't", () => {
+    for (let s = 0; s < 3000; s++) expect(modest(personFor(s, { place: "mosque", winter: s % 2 === 0 }))).toBe(true);
+    for (const d of ["sport", "hiVis", "coverall", "rider", "sportF", "teeJeansF", "blouse", "dress", "salwar", "saree"] as const) expect(modest(personFor(5, { dress: d })), d).toBe(false);
+    for (const d of ["dishdasha", "kameez", "polo", "capTee", "abaya", "niqab", "tunicHijab", "blouseHijab"] as const) expect(modest(personFor(5, { dress: d })), d).toBe(true);
+  });
+
+  it("stays the same person as their skin and colours are changed, and wears the colours picked", () => {
+    for (const p of [fromSeed(12, "male"), personFor(12, { sex: "male" })]) {
+      const was = wearOf(p);
+      for (let k = 0; k <= 20; k++) {
+        p.look.skin = k / 20;
+        p.look.top.color = `#${(k * 12).toString(16).padStart(2, "0")}4020`;
+        expect(wearOf(p)).toEqual(was);
+      }
+      if (p.look.wear) { const s = paintOf(p.look, wearOf(p)).slots; expect((s.top ?? s.over)!.colour).toBe("#f04020"); }
+    }
+    // a man's clothes don't go on a woman when their sex is changed
+    for (const d of NAMES) {
+      const p = personFor(9, { dress: d }), other = p.sex === "male" ? "female" : "male";
+      p.sex = other;
+      const w = wearOf(p);
+      expect(DRESSES[w.dress].sex, d).toBe(other);
+      for (const n of figureOf(p, w).parts) expect(n, d).not.toMatch(other === "male" ? /_f$/ : /_m$/);
+    }
   });
 
   it("faces, skins and beards stay in range, and only men have beards", () => {
@@ -111,7 +148,7 @@ describe("who people are", () => {
   it("the map says who's about", () => {
     const ring = (x: number, z: number, r: number): [number, number][] => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
     const areas = [{ kind: "residential", ring: ring(500, 500, 400) }, { kind: "mosque", ring: ring(500, 500, 20) }, { kind: "industrial", ring: ring(500, 920, 40) }];
-    const at = peopleAt({ nearTiles: () => [{ i: 0, j: 0, areas }], coastAt: x => x }, [{ id: "mubarakiya", name: "Souq Al-Mubarakiya", kind: "heritage", x: 5000, z: 0, foot: [200, 100] }], () => new Date(2026, 6, 1));
+    const at = peopleAt({ nearTiles: () => [{ i: 0, j: 0, areas }], coastAt: x => x }, [{ id: "mubarakiya", name: "Souq Al-Mubarakiya", kind: "heritage", x: 5000, z: 0, foot: [200, 100] }], () => false);
     expect(at(500, 500).place).toBe("mosque");
     expect(at(700, 700).place).toBe("homes");
     expect(at(110, 700).place).toBe("corniche");
@@ -120,7 +157,47 @@ describe("who people are", () => {
     expect(at(5010, 20).place).toBe("souq");
     expect(at(500, 500).winter).toBe(false);
   });
+
+  it("clothes go by the weather there, not by the date", () => {
+    let wet = false;
+    const at = peopleAt({ nearTiles: () => [], coastAt: () => 5000 }, [], () => wet);
+    expect(at(1, 1).winter).toBe(false);
+    wet = true;
+    expect(at(1, 1).winter).toBe(true);
+  });
+
+  it("the real neighbourhoods are homes and the real workshops' streets works, by what's built there", () => {
+    const seen = { villa: 0, homes: 0, shop: 0, works: 0 };
+    // Jabriya and Salwa's villas; Shuwaikh Industrial's and Al Rai's workshops (geo.ts: 1 km tiles, east and south of Kuwait City)
+    for (const [i, j] of TILES_OF.homes.concat(TILES_OF.works)) {
+      const t = decodeBuildings(buf(`public/assets/real/buildings/${i}_${j}.bin`)), u = landUse(t);
+      for (const b of t.buildings) {
+        if (b.ring.length < 3) continue;
+        const x = b.ring.reduce((a, p) => a + p[0], 0) / b.ring.length, z = b.ring.reduce((a, p) => a + p[1], 0) / b.ring.length, is = u ? useAt(u, i, j, x, z) : 0;
+        if (b.kind === "villa") { seen.villa++; if (is === USE.homes) seen.homes++; }
+        if (b.kind === "workshop" || b.kind === "warehouse") { seen.shop++; if (is === USE.works) seen.works++; }
+      }
+    }
+    expect(seen.villa).toBeGreaterThan(1500);
+    expect(seen.homes / seen.villa).toBeGreaterThan(0.9);
+    expect(seen.shop).toBeGreaterThan(300);
+    expect(seen.works / seen.shop).toBeGreaterThan(0.85);
+    // (inland, the world says 150 m from the sea, however far it is: that's no corniche)
+    const inland = peopleAt({ nearTiles: () => [], coastAt: () => 150, usedFor: () => "homes" }, []);
+    expect(inland(500, 500).place).toBe("homes");
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 150 }, [])(500, 500).place).toBe("street");
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 60, usedFor: () => "homes" }, [])(500, 500).place).toBe("corniche");
+    // the map's own word goes first; a fuel station's as its neighbourhood is
+    const ring: [number, number][] = [[400, 400], [600, 400], [600, 600], [400, 600]];
+    const at = peopleAt({ nearTiles: () => [{ i: 0, j: 0, areas: [{ kind: "fuel", ring }] }], coastAt: () => 5000, usedFor: x => (x < 700 ? "homes" : "works") }, []);
+    expect(at(500, 500).place).toBe("homes");
+    expect(at(800, 500).place).toBe("works");
+  });
 });
+
+/** the tiles over Jabriya and Salwa, and over Shuwaikh Industrial and Al Rai */
+const TILES_OF: Record<"homes" | "works", [number, number][]> = { homes: [], works: [] };
+for (const [k, spots] of [["homes", [[29.318, 48.028], [29.296, 48.078]]], ["works", [[29.322, 47.935], [29.317, 47.945], [29.325, 47.945]]]] as const) for (const [lat, lon] of spots) { const [x, z] = toWorld(lat, lon); TILES_OF[k].push([Math.floor(x / TILE), Math.floor(z / TILE)]); }
 
 /** a person in each dress, at a few seeds */
 const wearing = (d: DressName, n = 1) => {
@@ -183,9 +260,56 @@ describe("the people kit", () => {
     const by = new Set(kit.header.parts.map(p => p.by).filter((b): b is string => !!b));
     expect(by.size).toBeGreaterThan(8);
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
+    // the README names whoever has to be named, and each of their pieces has a link of its own
+    const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
+    expect(rows).toHaveLength(9);
+    for (const l of rows) {
+      const [, , who, , where] = l.split("|").map(c => c.trim());
+      expect(readme, who).toContain(who);
+      expect(where, l).toMatch(/sketchfab\.com\/3d-models\/|makehumancommunity\.org\/node\/\d+/);
+    }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
     for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|gahfiya|vest|hardhat/);
+  });
+});
+
+describe("the face", () => {
+  it("no scarf takes a bite out of the lips, near or far, on a computer or a phone", () => {
+    for (const k of [kit, lite]) for (const [sex, scarves] of [["f", ["hijab_a", "hijab_b"]], ["m", ["ghutra"]]] as const) for (let level = 0; level < k.levels; level++) {
+      const none = { sex, face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0 };
+      const mouth = mouthOf(k.piece(`eyes_${sex}`)), skin = k.piece(`skin_${sex}`);
+      let points = 0;
+      for (const i of skin.lods[level]!) points = Math.max(points, i + 1);
+      const of = (parts: string[]) => {
+        const g = buildFigure(k, { ...none, parts }, level), ix = g.index!, out: string[] = [], P = g.attributes.position!;
+        // (the skin's points come first, in the order they're in the file)
+        for (let i = 0; i < ix.count; i += 3) {
+          const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
+          if (t.every(v => v < points && atMouth(skin, v, mouth))) out.push(t.map(v => `${v}:${P.getX(v).toFixed(5)},${P.getY(v).toFixed(5)},${P.getZ(v).toFixed(5)}`).join(" "));
+        }
+        return out;
+      };
+      const bare = of([]);
+      expect(bare.length).toBeGreaterThan(level === k.levels - 1 ? 3 : 20);
+      for (const s of scarves) expect(of([s]), `${s}, level ${level}`).toEqual(bare);
+    }
+  });
+
+  it("the eyes have no light of their own", () => {
+    const blank = new THREE.Texture(), full = PeopleKit.read(buf(`${people}people.bin`), { colour: blank, normal: blank, mask: blank });
+    const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    new PersonMaterial(full).onBeforeCompile(s as never, null as never);
+    expect(s.fragmentShader).not.toMatch(/totalEmissiveRadiance\s*\+=/);
+  });
+
+  it("a picture's own copy is let go once it's uploaded", () => {
+    let closed = 0;
+    const t = new THREE.Texture({ close: () => { closed++; } } as never);
+    letGo(t);
+    expect(closed).toBe(1);
+    expect(t.image).toBeNull();
+    letGo(t);
   });
 });
 

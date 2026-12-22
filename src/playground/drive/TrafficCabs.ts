@@ -4,8 +4,8 @@ import { RimBlur } from "../../world/traffic/rimBlur";
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
-import { rng, type BodyParams, type Sex } from "../../engine/character/params";
-import { isWinter, personFor } from "../../engine/character/people/look";
+import { rng, type BodyParams } from "../../engine/character/params";
+import { personFor } from "../../engine/character/people/look";
 import { boardingScript, pulledOutScript, seatedScript, newSample, type BoardScript, type Person } from "../../engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
 import { nearestVehicle, type VehicleSpot } from "../../engine/vehicle/logic";
@@ -64,9 +64,9 @@ export function pickRigs(cands: readonly RigPick[], have: ReadonlySet<number>, m
 }
 
 /** Who drives a traffic vehicle (by its number): the same person each time that vehicle comes near. */
-export function driverOf(uid: number, winter: boolean, sex?: Sex): { seed: number; params: BodyParams } {
+export function driverOf(uid: number, winter: boolean): { seed: number; params: BodyParams } {
   const seed = Math.imul(uid ^ 0x2c9277b5, 0x5bd1e995) >>> 1;
-  return { seed, params: personFor(seed, { place: "street", driving: true, winter, ...(sex ? { sex } : {}) }) };
+  return { seed, params: personFor(seed, { place: "street", driving: true, winter }) };
 }
 
 /** someone at the wheel */
@@ -151,6 +151,8 @@ export interface TrafficCabsOptions {
   } | null;
   /** fewer rigs, posed less often */
   phone?: boolean;
+  /** is it winter (what the drivers wear)? */
+  winter?: () => boolean;
   seed?: number;
 }
 
@@ -249,7 +251,8 @@ export class TrafficCabs implements Jacker {
     // (at most one new rig a frame, or one new person: each takes a moment to make. A rig is only made
     // with someone to sit in it)
     let made = 0;
-    if (!this.drivers.length && [...want].some(uid => !this.cabs.has(uid))) { this.drivers.push(this.makeDriver()); made++; }
+    const first = this.drivers.length ? undefined : [...want].find(uid => !this.cabs.has(uid));
+    if (first !== undefined) { this.drivers.push(this.makeDriver(first)); made++; }
     for (const uid of want) {
       if (made > 0 || !this.drivers.length) break;
       if (this.cabs.has(uid)) continue;
@@ -500,33 +503,45 @@ export class TrafficCabs implements Jacker {
 
   // ---- drivers -------------------------------------------------------------------------------------
 
-  /** Someone new to drive (a body handed back by the crowd, made someone else; or a new one). */
-  private makeDriver(): Driver {
-    const seed = Math.floor(this.random() * 2 ** 31);
-    const params = personFor(seed, { place: "street", driving: true, winter: isWinter(new Date()) });
-    const spare = this.spares.pop();
-    const c = spare ?? new Character(this.o.assets, params);
-    if (spare) c.apply(params);
+  /** A vehicle's driver, made (from a body handed back by the crowd, or a new one). */
+  private makeDriver(uid: number): Driver {
+    const { seed, params } = driverOf(uid, this.o.winter?.() ?? false), spare = this.spares.pop();
+    const d = { c: spare ?? new Character(this.o.assets, params), seed, hands: new SteeringHands(), seated: null } as unknown as Driver;
+    if (spare) d.c.apply(params);
+    // (their clothes came late: a new body, measured again)
+    d.c.whenKitCame = () => { d.c.apply(d.c.params); this.measure(d); };
+    this.measure(d);
+    d.c.root.visible = false;
+    return d;
+  }
+
+  /** How big someone is, sitting and standing: measured at ease, as the body they have now. */
+  private measure(d: Driver): void {
+    const c = d.c, shown = c.root.visible, at = c.root.position.clone(), turn = c.root.quaternion.clone();
     c.root.position.set(0, -1000, 0);
     c.root.quaternion.identity();
     c.body.position.set(0, 0, 0);
     c.body.quaternion.identity();
-    c.root.visible = false;
     c.cullTo(null);
     c.play(STAND_CLIP, 0);
     c.update(1 / 60);
-    const body = new DriverBody(c);
-    body.calibrate();
-    return { c, body, person: personOf(c), seed, hands: new SteeringHands(), seated: null };
+    d.body = new DriverBody(c);
+    d.body.calibrate();
+    d.person = personOf(c);
+    c.root.position.copy(at);
+    c.root.quaternion.copy(turn);
+    c.root.visible = shown;
   }
 
   /** A driver for a cab (one put by, or a new one if `now` or none's waiting). */
   private takeDriver(cab: Cab, now: boolean): Driver | null {
-    const d = this.drivers.pop() ?? (now ? this.makeDriver() : null);
+    // (the car says who: themselves, if they're put by; or a body put by after another car, made them)
+    const who = driverOf(cab.uid, this.o.winter?.() ?? false), idle = this.drivers;
+    let i = idle.findIndex(o => o.seed === who.seed);
+    if (i < 0) i = idle.findIndex(o => o.c.params.sex === who.params.sex);
+    const d = idle.splice(i < 0 ? idle.length - 1 : i, 1)[0] ?? (now ? this.makeDriver(cab.uid) : null);
     if (!d) return null;
-    // (a body put by after another car: this one's driver's face and clothes on it; its size and seat stay)
-    const who = driverOf(cab.uid, isWinter(new Date()), d.c.params.sex);
-    if (d.seed !== who.seed) { d.c.wear(who.params.look); d.seed = who.seed; }
+    if (d.seed !== who.seed) { d.c.apply(who.params); d.seed = who.seed; this.measure(d); }
     d.seated = seatedScript(cab.parts.cabin, d.person);
     d.hands.reset(cab.wheel);
     d.body.grabAt = null;
