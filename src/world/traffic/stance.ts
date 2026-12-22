@@ -48,7 +48,7 @@ export function settle(x: number, y: number, z: number, yaw: number, wheels: rea
 export function blurRim(rims: RimBlur, rig: VehicleRig, i: number, at: THREE.Vector3, blur: number): void {
   if (blur < 0.03) return;
   const w = rig.wheels[i]!, e = rig.root.matrixWorld.elements, s = w.position.x > 0 ? 1 : -1, c = Math.cos(w.rotation.y) * s, n = -Math.sin(w.rotation.y) * s, l = rig.rim;
-  rims.add(at.x, at.y, at.z, e[0]! * c + e[8]! * n, e[1]! * c + e[9]! * n, e[2]! * c + e[10]! * n, l.out, rig.tyres[i]!.hub.value.w, blur, l.r, l.g, l.b);
+  rims.add(at.x, at.y, at.z, e[0]! * c + e[8]! * n, e[1]! * c + e[9]! * n, e[2]! * c + e[10]! * n, l.out, rig.tyres[i]!.hub.value.w, blur, l.r, l.g, l.b, l.full);
 }
 
 const _up = new THREE.Vector3(), _at = new THREE.Vector3();

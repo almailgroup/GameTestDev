@@ -427,7 +427,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, tyres, rim: mm.wheelMesh instanceof THREE.Object3D ? rimLook(mm.wheelMesh, order[0]!.radius) : { out: order[0]!.width * 0.42, r: 0.12, g: 0.12, b: 0.125 }, door, steering,
+    root, wheels, tyres, rim: mm.wheelMesh instanceof THREE.Object3D ? rimLook(mm.wheelMesh, order[0]!.radius) : { out: order[0]!.width * 0.42, r: 0.12, g: 0.12, b: 0.125, full: [1, 0.9, 0.85, 0.9] as const }, door, steering,
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },
