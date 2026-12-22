@@ -300,7 +300,19 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   WorldCover tiles and the two land-cover zones Kuwait is in from their open buckets into
   `assets-src/maps/.cache/worldcover/` (not committed) the first time it runs; nothing of either is
   shipped, only where generated lots went. The service lanes the lots keep clear of are HOT's export's `highway=service`.
-  - **Before release:** credit both in the game's credits.
+  Which homes are villas and which blocks of flats, and how high, is decided street block by street block
+  (`tools/kuwait/housing.py`) from: the **Global Human Settlement Layer** of the European Commission's Joint
+  Research Centre, licence **CC BY 4.0**, (c) European Union (https://human-settlement.emergency.copernicus.eu):
+  "Pesaresi M., Politis P. (2023): GHS-BUILT-H R2023A - GHS building height, derived from AW3D30, SRTM30, and
+  Sentinel2 composite (2018). doi:10.2905/85005901-3A49-48DD-9D19-6261354F56FE" (100 m) and "Pesaresi M.,
+  Politis P. (2023): GHS-BUILT-S R2023A - GHS built-up surface grid, derived from Sentinel2 composite and
+  Landsat, multitemporal (1975-2030). doi:10.2905/9F06F36F-4B11-47EC-ABB0-4F8B7B1D72EA" (10 m, 2018), changed:
+  read over each street block and building, none of the rasters shipped (both downloaded into
+  `assets-src/maps/.cache/ghsl/`); OpenStreetMap's suburbs and blocks (`osm-blocks.json.gz`, ODbL 1.0, as
+  above); and `assets-src/maps/real/housing.json`, facts about which suburbs and blocks have investment
+  housing, each with the page it was looked up on (no text or tables copied). Satellite pictures (Esri World
+  Imagery) were only looked at to check the result; none of them is used or shipped.
+  - **Before release:** credit all three (ESA WorldCover, Impact Observatory, GHSL) in the game's credits.
 
 - **Real-size Kuwait's infrastructure (`public/assets/real/infra/`):** the power lines, substations,
   power stations, pipelines, oil wells, tanks, flares and farm plots are placed from OpenStreetMap data
