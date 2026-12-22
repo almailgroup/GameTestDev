@@ -245,6 +245,8 @@ export class Input {
 
   // ---- the on-screen controls (a touch screen) ----------------------------------------------------
 
+  /** there are on-screen controls: the hints are for them from the start, before the first touch */
+  touchFirst(): void { this.device = "touch"; }
   /** the on-screen stick, -1 … 1 each way (+x right, +y forward); pushed to the edge, you run */
   touchMove(x: number, y: number): void {
     this.touchStick.x = x;

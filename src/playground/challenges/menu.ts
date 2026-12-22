@@ -6,7 +6,7 @@ import { clock, type Records } from "./run";
 /**
  * The menu while the game's paused (P, Menu on a controller, the Pause button on a touch screen):
  * the driving challenges with your best times, the viewpoints you've found (go there, framed for a
- * photo), photo mode. Up and down (arrows, W/S, the D-pad or stick) pick, Enter / A chooses, Esc /
+ * photo), photo mode, the credits. Up and down (arrows, W/S, the D-pad or stick) pick, Enter / A chooses, Esc /
  * B (or P, Menu) goes back to the game; or click or tap.
  */
 
@@ -118,6 +118,9 @@ export class ActivityMenu {
         item(o.name, o.state(), () => { o.toggle(); const s = this.items[i]?.b.querySelector("small"); if (s) s.textContent = o.state(); });
       }
     }
+    head("About");
+    // (a page of its own: the game stays as it is, paused)
+    item("Credits", "", () => { window.open(`${import.meta.env.BASE_URL}credits.html`, "_blank", "noopener"); }, "Who made the maps, cars, people, trees and sounds");
     const help = document.createElement("div");
     help.className = "am-help";
     help.textContent = "↑ ↓ choose · Enter go · Esc back to the game";

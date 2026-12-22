@@ -1340,7 +1340,8 @@ export class Drive {
       if (!this.fits(x, z, h, spec, true)) continue;
       const c = this.add(kind, variant, x, this.groundAt(x, z)!, z, h);
       c.summoned = true;
-      this.o.toast(`A ${spec.label} is here: press E (or Y) beside it to get in`);
+      const by = this.o.input.lastDevice;
+      this.o.toast(`A ${spec.label} is here: ${by === "touch" ? "tap Get in" : by === "controller" ? "press Y" : "press E"} beside it`);
       return;
     }
     this.o.toast("No room for a vehicle here");

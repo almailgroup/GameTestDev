@@ -314,6 +314,7 @@ async function start(): Promise<void> {
   document.body.classList.add("has-minimap");
   // on a touch screen: the stick, the buttons, and the playtest panel over the game when asked for
   const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
+  if (touch) input.touchFirst();
   // the soundscape: the wind, the highways, the city's hum, the souq, the sea, the camps (K, or the speaker on a phone, turns it off)
   const sound = new Soundscape({
     roads: allRoads, traffic, hangouts: metro?.hangouts, floorAt,
