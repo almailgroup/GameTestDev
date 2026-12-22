@@ -240,7 +240,13 @@ You stay visible in the seat through the tinted glass, both hands on the wheel a
 
 The phone and map screens get their own arrow pad and OK/Back buttons, and flying gets Up, Down, Fast and Land.
 
-Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, when the browser allows it) and aim the frame rate at it: they start at the screen's own full resolution and, if the game can't keep up, draw fewer pixels, never fewer than two thirds of them (anti-aliasing is on for screens under 2× pixel density). Safari on iPhone holds web pages to 60 fps unless **Prefer Page Rendering Updates near 60fps** is turned off (Settings › Apps › Safari › Advanced › Feature Flags), and Low Power Mode lowers it further. They save elsewhere too: smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
+Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, when the browser allows it) and aim the frame rate at it: they start at the screen's own full resolution and, if the game can't keep up, draw fewer pixels, never fewer than two thirds of them each way (anti-aliasing is on for screens under 2× pixel density). Safari on iPhone holds web pages to 60 fps unless **Prefer Page Rendering Updates near 60fps** is turned off (Settings › Apps › Safari › Advanced › Feature Flags), and Low Power Mode lowers it further. They save elsewhere too: smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
+
+## How well it's drawn
+
+The game finds this by itself, on a computer as on a phone ([graphics.ts](src/engine/core/graphics.ts)). It times its frames against the screen's refresh and, when they fall short, goes down one ladder in a few large steps: fewer pixels, cheaper clouds and smaller shadows, then detail nearer and fewer cars. If fewer pixels don't help (the slow part isn't the picture) it takes them back. With time to spare it goes back up a step at a time, and a step that doesn't hold isn't tried again for a while. A fast screen it can't fill is drawn every second or third refresh instead (an even 60 on a 120 Hz screen). Where it settles is remembered for the next visit.
+
+The pause menu's **Graphics** chooses instead: Auto, High, Medium or Low (smoothed edges, people and street lamps follow it from the next visit). `?graphics=high` (or `auto`, `medium`, `low`) in the address sets it for one visit, which is what a script taking pictures wants.
 
 ## Unreal's Game Animation Sample
 

@@ -106,7 +106,7 @@ if (quality.mobile) document.body.classList.add("touch-ui");
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
 if (quality.mobile) Character.robes = 3;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
-const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, stencil: false, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
