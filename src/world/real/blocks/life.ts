@@ -6,12 +6,13 @@
  *   (as every Kuwaiti street has them), never in a junction, on another road or in a wall; each one
  *   solid (a box in the buildings' physics, so the traffic's and the people's probes see it too)
  * - people: browsing at the shop fronts, queueing at a co-op's doors, waiting and talking outside a
- *   mosque, strolling and talking in a park (the crowd's `Hangout`s)
+ *   mosque, strolling and talking in a park; and the ways in: shops', cafés', offices', mosques' and
+ *   flats' doors, villas' gates (the crowd's `Hangout`s)
  *
  * Drawn in the buildings' worker with them (draw.ts), all in the tile's own coordinates until written
  * down in the world's.
  */
-import type { Hangout } from "../../kuwait/metro/hangouts";
+import type { Hangout, What } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import type { RealBuilding } from "./decode";
 import { lampStations } from "../life/lampPlan";
@@ -202,8 +203,8 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
 
 /** The places people gather at a tile's buildings (local rings; written in the world's coordinates). */
 export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | null, fwd: P2 | null, base: number): void {
-  const add = (kind: Hangout["kind"], x: number, z: number, heading: number, r: number, room: number) =>
-    c.spots.people.push({ kind, x: x + c.ox, y: base, z: z + c.oz, heading, r, room });
+  const add = (kind: Hangout["kind"], x: number, z: number, heading: number, r: number, room: number, what?: What) =>
+    c.spots.people.push({ kind, x: x + c.ox, y: base, z: z + c.oz, heading, r, room, ...(what ? { what } : {}) });
   // the street side's edges: the longest facing the street
   const [cx, cz] = ring.length >= 3 ? centroidOf(ring) : [0, 0];
   const front = (): { m: P2; n: P2; len: number } | null => {
@@ -222,6 +223,26 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
   const f = ring.length >= 3 ? front() : null;
   // (facing the building: the way back in along its outward normal)
   const facing = (n: P2) => Math.atan2(-n[0], -n[1]);
+  /** a way in on the street side, `t` (−0.5 … 0.5) of the front along: its step, just off the wall */
+  const door = (t: number, what: What, room: number) => f && add("enter", f.m[0] - f.n[1] * t * f.len + f.n[0] * STEP, f.m[1] + f.n[0] * t * f.len + f.n[1] * STEP, facing(f.n), 1, room, what);
+  // (a walled lot's way in is its gate: see gateDoor)
+  const walled = !!lot && (b.flags & 32) !== 0 && b.kind !== "mosque" && b.kind !== "coop";
+  if (f && f.len >= 3.5 && !walled) switch (b.kind) {
+    case "commercial": {
+      const n = f.len < 9 ? 1 : f.len < 22 ? 2 : 3;
+      for (let q = 0; q < n; q++) { const k = (b.seed * 7 + q * 13) % 10; door((q + 0.5) / n - 0.5 + 0.12 / n, q === 0 && b.levels >= 3 ? "work" : k < 3 ? "cafe" : k < 5 ? "eat" : "shop", 5); }
+      break;
+    }
+    case "baqala": door(0.12, "baqala", 4); break;
+    case "mall": door(-0.2, "mall", 14); door(0.2, "mall", 14); break;
+    case "coop": door(-0.12, "coop", 12); door(0.12, "coop", 12); break;
+    case "apartment": door(0, "home", 5); if (b.flags & 16 && f.len >= 9) { door(-0.33, b.seed % 3 ? "shop" : "cafe", 4); door(0.33, b.seed % 5 < 2 ? "eat" : "shop", 4); } break;
+    case "mosque": door(0, "mosque", 30); if (f.len > 16) door(0.3, "mosque", 20); break;
+    case "civic": case "tower": door(0, "work", 10); break;
+    case "hospital": door(0, "clinic", 10); break;
+    case "school": door(0, "school", 8); break;
+    case "villa": case "diwaniya": if (!lot) door(0, "home", 4); break;
+  }
   switch (b.kind) {
     case "commercial": case "baqala": case "mall": {
       if (!f || f.len < 5) return;
@@ -250,7 +271,7 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
     }
     case "mosque": {
       if (!f) return;
-      add("wait", f.m[0] + f.n[0] * 2.2, f.m[1] + f.n[1] * 2.2, facing(f.n), 1.8, 3);
+      add("wait", f.m[0] + f.n[0] * 2.2 - f.n[1] * 2.4, f.m[1] + f.n[1] * 2.2 + f.n[0] * 2.4, facing(f.n), 1.8, 3, "mosque");
       add("chat", f.m[0] + f.n[0] * 4.5 - f.n[1] * 3, f.m[1] + f.n[1] * 4.5 + f.n[0] * 3, facing(f.n), 1.1, 3);
       return;
     }
@@ -266,6 +287,16 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
   }
 }
 
+/** a door's step: this far out from the wall it's in, m */
+const STEP = 0.3;
+
+/** A walled lot's way in: its gate, at (x, z), `n` the way out of the lot (a villa's people go in and out by it). */
+export function gateDoor(c: LifeCtx, b: RealBuilding, x: number, z: number, y: number, n: P2): void {
+  const what: What | null = b.kind === "villa" || b.kind === "diwaniya" || b.kind === "apartment" ? "home" : b.kind === "school" ? "school" : b.kind === "hospital" ? "clinic"
+    : b.kind === "commercial" || b.kind === "civic" || b.kind === "tower" || b.kind === "warehouse" || b.kind === "workshop" ? "work" : null;
+  if (what) c.spots.people.push({ kind: "enter", what, x: x + n[0] * STEP + c.ox, y, z: z + n[1] * STEP + c.oz, heading: Math.atan2(-n[0], -n[1]), r: 1, room: 4 });
+}
+
 /** Let go of the places that came out inside a building (a shop front against its neighbour's wall). */
 export function prunePeople(c: LifeCtx, local: Local[]): void {
   const CELL = 24, cells = new Map<number, P2[][]>();
@@ -279,7 +310,8 @@ export function prunePeople(c: LifeCtx, local: Local[]): void {
     }
   }
   c.spots.people = c.spots.people.filter(h => {
-    const x = h.x - c.ox, z = h.z - c.oz;
+    // (a way in: the step in front of it)
+    const out = h.kind === "enter" ? 0.8 : 0, x = h.x - c.ox - Math.sin(h.heading) * out, z = h.z - c.oz - Math.cos(h.heading) * out;
     return !(cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).some(r => inside(x, z, r) || distToRing(x, z, r) < 0.6);
   });
 }
