@@ -1,0 +1,216 @@
+import * as THREE from "three";
+import type { PeopleKit, Piece, Sexed } from "./kit";
+
+/**
+ * Puts one person's mesh together from the kit: their body with their own face and build, and every
+ * piece they wear, moved to fit it, as a single geometry (so a person is one draw call). What clothes
+ * hide of the skin is left out.
+ */
+
+/** what the bits in a point's flag mean (tools/people) */
+export const FLAG = { skirt: 1, face: 2 } as const;
+
+/** What a person's mesh is made from (all of it plain data). */
+export interface Figure {
+  sex: Sexed;
+  /** the pieces they wear, by name */
+  parts: readonly string[];
+  /** which photographed face */
+  face: number;
+  /** how their face differs from the average, one number (-1 … 1) per way (PeopleKit header `ways`) */
+  ways: readonly number[];
+  heavy: number;
+  thin: number;
+  muscle: number;
+  /** how thick the hair on their head, their beard and their moustache stand off the skin, metres */
+  hair: number;
+  beard: number;
+  tache: number;
+}
+
+/** every point's place moved by a share of a set of moves */
+function shift(out: Float32Array, m: { by: number; d: Int8Array }, k: number, n: number): void {
+  const s = m.by * k, d = m.d;
+  if (!s) return;
+  for (let i = 0, j = 0, o = 0; i < n; i++, j += 4, o += 3) {
+    out[o] = out[o]! + d[j]! * s;
+    out[o + 1] = out[o + 1]! + d[j + 1]! * s;
+    out[o + 2] = out[o + 2]! + d[j + 2]! * s;
+  }
+}
+
+function moved(p: Piece, f: Figure, n: number): Float32Array {
+  const v = p.pos.slice(0, n * 3);
+  if (p.moves) {
+    shift(v, p.moves[0]!, f.heavy, n);
+    shift(v, p.moves[1]!, f.thin, n);
+    shift(v, p.moves[2]!, f.muscle, n);
+  }
+  if (p.faces) for (let k = 0; k < p.faces.length; k++) shift(v, p.faces[k]!, f.ways[k] ?? 0, n);
+  return v;
+}
+
+/** how many of a piece's points a level uses (they're in order: the far level's first) */
+const reach = new WeakMap<Uint32Array, number>();
+function pointsOf(ix: Uint32Array): number {
+  let n = reach.get(ix);
+  if (n === undefined) {
+    n = 0;
+    for (const i of ix) if (i >= n) n = i + 1;
+    reach.set(ix, n);
+  }
+  return n;
+}
+
+/** the points of a piece that are at the same place (it's split where its picture is), as one number each */
+const places = new WeakMap<Piece, Uint32Array>();
+function placesOf(p: Piece): Uint32Array {
+  let out = places.get(p);
+  if (!out) {
+    out = new Uint32Array(p.n);
+    const seen = new Map<string, number>();
+    for (let i = 0; i < p.n; i++) {
+      const k = `${Math.round(p.pos[i * 3]! * 2e4)},${Math.round(p.pos[i * 3 + 1]! * 2e4)},${Math.round(p.pos[i * 3 + 2]! * 2e4)}`;
+      let j = seen.get(k);
+      if (j === undefined) seen.set(k, (j = i));
+      out[i] = j;
+    }
+    places.set(p, out);
+  }
+  return out;
+}
+
+/** Glasses worn with a headcloth: the arms go in under it, instead of lying over it. */
+function underCloth(v: Float32Array, n: number): void {
+  let front = -Infinity;
+  for (let i = 0; i < n; i++) front = Math.max(front, v[i * 3 + 2]!);
+  for (let i = 0; i < n; i++) v[i * 3] = v[i * 3]! * (1 - 0.3 * Math.min(1, Math.max(0, (front - 0.035 - v[i * 3 + 2]!) / 0.04)));
+}
+
+/** how high the middle of someone's mouth is, as their body rests: as far below the eyes on everyone */
+export function mouthOf(eyes: Piece): number {
+  let y = 0;
+  for (let i = 0; i < eyes.n; i++) y += eyes.pos[i * 3 + 1]!;
+  return y / eyes.n - 0.058;
+}
+/** Is a point of the skin round the mouth (`mouth`: how high that is)? */
+export const atMouth = (p: Piece, i: number, mouth: number): boolean => p.pos[i * 3 + 2]! > 0.055 && Math.abs(p.pos[i * 3]!) < 0.05 && Math.abs(p.pos[i * 3 + 1]! - mouth) < 0.022;
+
+/** how far covered skin and cloth is drawn in under what covers it, m */
+const DRAWN_IN = 0.006;
+
+/**
+ * Which points of a piece can't be seen for what's worn over it: hidden by any of it, and `rings` rings
+ * of points in from where that ends (a cuff needs an arm under its edge). 2: hidden; 1: covered, but
+ * near enough to an edge to be drawn.
+ */
+function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number, scarves = 0, mouth = 0): Uint8Array | null {
+  if (!p.cover || !worn) return null;
+  const at = placesOf(p), hide = new Uint8Array(p.n);
+  let any = false;
+  for (let i = 0; i < p.n; i++) if (p.cover[i]! & (scarves && atMouth(p, i, mouth) ? worn & ~scarves : worn)) { hide[at[i]!] = 1; any = true; }
+  if (!any) return null;
+  const under = hide.slice();
+  for (let r = 0; r < rings; r++) {
+    const edge = hide.slice();
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = at[ix[i]!]!, b = at[ix[i + 1]!]!, c = at[ix[i + 2]!]!;
+      if (!hide[a] || !hide[b] || !hide[c]) edge[a] = edge[b] = edge[c] = 0;
+    }
+    hide.set(edge);
+  }
+  for (let i = p.n - 1; i >= 0; i--) hide[i] = under[at[i]!]! + hide[at[i]!]!;
+  return hide;
+}
+
+/**
+ * One person's mesh at a level of detail (0 the nearest the file has). The geometry's userData.loose
+ * marks points that hang away from the body (skirts), for whoever measures the body by its skin.
+ */
+export function buildFigure(kit: PeopleKit, f: Figure, level: number): THREE.BufferGeometry {
+  const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
+  const skin = kit.piece(`skin_${f.sex}`);
+  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n)).map(n => kit.piece(n))];
+  let worn = 0;
+  for (const p of pieces) { const bit = kit.header.covers?.[p.name]; if (bit !== undefined) worn |= 1 << bit; }
+  // the skin whole (hats and hair are tied to points of the nearest level)
+  const skinAt = moved(skin, f, skin.n);
+  const skinMove = new Float32Array(skinAt.length);
+  for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
+  if (skin.paint) {
+    for (let i = 0; i < skin.n; i++) {
+      const out = Math.max((skin.paint[i * 4]! / 255) * f.hair, (skin.paint[i * 4 + 1]! / 255) * f.beard, (skin.paint[i * 4 + 2]! / 255) * f.tache);
+      if (!out) continue;
+      for (let k = 0; k < 3; k++) skinAt[i * 3 + k] = skinAt[i * 3 + k]! + (skin.nrm[i * 4 + k]! / 127) * out;
+    }
+  }
+  const counts = pieces.map(p => pointsOf(p.lods[lod]!));
+  const total = counts.reduce((a, b) => a + b, 0);
+  const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
+  const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
+  const index: number[] = [];
+  // which face: the face's part of the picture is moved to theirs
+  const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = kit.header.tiles[`face_${f.sex}${f.face}`] ?? t0;
+  const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
+  const cloth = f.parts.some(q => q === "ghutra" || q === "niqab" || q.startsWith("hijab"));
+  // (a scarf wrapped under the chin lies out in front of the lips, and hides none of them)
+  const mouth = mouthOf(pieces[1]!);
+  let scarves = 0;
+  for (const q of ["hijab_a", "underscarf", "hijab_b", "ghutra"]) if (f.parts.includes(q)) scarves |= 1 << (kit.header.covers?.[q] ?? 31);
+  let at = 0;
+  pieces.forEach((p, k) => {
+    const n = counts[k]!;
+    if (p === skin) pos.set(skinAt.subarray(0, n * 3), at * 3);
+    else {
+      const v = moved(p, f, n);
+      if (p.bind && p.bindw) {
+        for (let i = 0; i < n; i++) {
+          for (let c = 0; c < 3; c++) {
+            const j = p.bind[i * 4 + c]! * 3, w = p.bindw[i * 4 + c]! / 255;
+            v[i * 3] = v[i * 3]! + skinMove[j]! * w;
+            v[i * 3 + 1] = v[i * 3 + 1]! + skinMove[j + 1]! * w;
+            v[i * 3 + 2] = v[i * 3 + 2]! + skinMove[j + 2]! * w;
+          }
+        }
+      }
+      if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
+      pos.set(v, at * 3);
+    }
+    nrm.set(p.nrm.subarray(0, n * 4), at * 4);
+    uv.set(p.uv.subarray(0, n * 2), at * 2);
+    bone.set(p.bone.subarray(0, n * 4), at * 4);
+    wgt.set(p.wgt.subarray(0, n * 4), at * 4);
+    for (let i = 0; i < n; i++) {
+      const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
+      meta[m] = p.nrm[i * 4 + 3]!;
+      meta[m + 1] = flag;
+      meta[m + 2] = p.weave;
+      if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
+    }
+    const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];
+    // (further off the points are far apart as it is: a ring there is half an arm)
+    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0, p === skin ? scarves : 0, mouth);
+    // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
+    if (hide) for (let i = 0; i < n; i++) if (hide[i]) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * DRAWN_IN;
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
+      // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
+      // (but not an ankle, seen between a hem and a sandal, each hiding one end of it: that has to be all under one thing)
+      const ankle = p === skin && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) < 0.2;
+      if (hide && (ankle ? p.cover![a]! & p.cover![b]! & p.cover![c]! & worn : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last ? 1 : 2))) continue;
+      index.push(at + a, at + b, at + c);
+    }
+    at += n;
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(nrm, 4, true));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2, true));
+  g.setAttribute("skinIndex", new THREE.BufferAttribute(bone, 4));
+  g.setAttribute("skinWeight", new THREE.BufferAttribute(wgt, 4, true));
+  g.setAttribute("aMeta", new THREE.BufferAttribute(meta, 4));
+  g.setIndex(new THREE.BufferAttribute(total < 65536 ? new Uint16Array(index) : new Uint32Array(index), 1));
+  // (they're never culled by their box: the Character looks after that)
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2);
+  return g;
+}

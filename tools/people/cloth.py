@@ -1,0 +1,231 @@
+"""Hanging cloth on a body with Blender's cloth simulation (the bpy module), and small mesh helpers."""
+import collections
+import numpy as np
+import bpy
+
+
+def to_blender(v):
+    v = np.asarray(v, float)
+    return np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1)
+
+
+def from_blender(v):
+    return np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1)
+
+
+def fresh():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def mesh_object(name, v, faces):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(to_blender(v).tolist(), [], [list(map(int, f)) for f in faces])
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def loops(faces):
+    """the open edges of a mesh, as closed loops of points (in the faces' own winding)"""
+    e = set()
+    for q in faces:
+        for a, b in zip(q, q[1:] + q[:1]):
+            e.add((a, b))
+    nxt = {a: b for (a, b) in e if (b, a) not in e}
+    out = []
+    while nxt:
+        s, t = next(iter(nxt.items()))
+        del nxt[s]
+        L = [s]
+        while t != s:
+            L.append(t)
+            t = nxt.pop(t)
+        out.append(L)
+    return out
+
+
+def subdivide(v, faces, uv=None, attrs=None, smooth=True):
+    """one step of Catmull-Clark (or plain midpoints) on quads: v (n,3); uv per face corner (list of (k,2));
+    attrs (n, m) carried along by plain averaging. Returns the same, finer."""
+    v = np.asarray(v, float)
+    n = len(v)
+    edges = {}
+    ef = collections.defaultdict(list)
+    for fi, q in enumerate(faces):
+        for a, b in zip(q, q[1:] + q[:1]):
+            k = (min(a, b), max(a, b))
+            edges.setdefault(k, len(edges))
+            ef[k].append(fi)
+    fc = np.array([v[q].mean(0) for q in faces])
+    E = np.array(list(edges.keys()))
+    mid = v[E].mean(1)
+    new_e = mid.copy()
+    old = v.copy()
+    if smooth:
+        border = np.zeros(len(E), bool)
+        for k, i in edges.items():
+            fs = ef[k]
+            if len(fs) == 2:
+                new_e[i] = (v[k[0]] + v[k[1]] + fc[fs[0]] + fc[fs[1]]) / 4
+            else:
+                border[i] = True
+        val = np.zeros(n)
+        F = np.zeros((n, 3))
+        nf = np.zeros(n)
+        for fi, q in enumerate(faces):
+            F[q] += fc[fi]
+            nf[q] += 1
+        R = np.zeros((n, 3))
+        for i in range(2):
+            np.add.at(R, E[:, i], mid)
+            np.add.at(val, E[:, i], 1)
+        on = np.zeros(n, bool)
+        on[E[border].ravel()] = True
+        BR = np.zeros((n, 3))
+        for i in range(2):
+            np.add.at(BR, E[border][:, i], mid[border])
+        inner = ~on & (val > 2)
+        k = val[inner, None]
+        old[inner] = (F[inner] / nf[inner, None] + 2 * R[inner] / k + (k - 3) * v[inner]) / k
+        two = on & (np.bincount(E[border].ravel(), minlength=n) == 2)
+        old[two] = BR[two] / 4 + v[two] / 2
+    V = np.concatenate([old, new_e, fc])
+    out, out_uv = [], []
+    for fi, q in enumerate(faces):
+        m = len(q)
+        c = n + len(E) + fi
+        es = [n + edges[(min(a, b), max(a, b))] for a, b in zip(q, q[1:] + q[:1])]
+        if uv is not None:
+            u = np.asarray(uv[fi], float)
+            uc = u.mean(0)
+            um = (u + np.roll(u, -1, 0)) / 2
+        for i in range(m):
+            out.append([q[i], es[i], c, es[i - 1]])
+            if uv is not None:
+                out_uv.append(np.array([u[i], um[i], uc, um[i - 1]]))
+    A = None
+    if attrs is not None:
+        attrs = np.asarray(attrs, float)
+        A = np.concatenate([attrs, attrs[E].mean(1), np.array([attrs[q].mean(0) for q in faces])])
+    return V, out, (out_uv if uv is not None else None), A
+
+
+def neighbours(n, faces):
+    """a sparse smoothing matrix: each point's neighbours, evenly weighted"""
+    import scipy.sparse as sp
+    e = set()
+    for q in faces:
+        for a, b in zip(q, list(q[1:]) + [q[0]]):
+            e.add((a, b))
+            e.add((b, a))
+    e = np.array(list(e))
+    M = sp.csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n))
+    d = np.asarray(M.sum(1)).ravel()
+    return sp.diags(1 / np.maximum(d, 1)) @ M
+
+
+def wind(v, faces, away):
+    """faces turned to agree with their neighbours, and on the whole to look `away` (a direction a face):
+    which ones to turn round. (Cloth folded back on itself looks the other way there, as it should.)"""
+    import bmesh
+    me = bpy.data.meshes.new("wind")
+    me.from_pydata(np.asarray(v).tolist(), [], [list(q) for q in faces])
+    b = bmesh.new()
+    b.from_mesh(me)
+    b.faces.ensure_lookup_table()
+    was = np.array([f.normal for f in b.faces])
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    now = np.array([f.normal for f in b.faces])
+    a = np.array([f.calc_area() for f in b.faces])
+    b.free()
+    if ((now * away).sum(1) * a).sum() < 0:
+        now = -now
+    return (now * was).sum(1) < 0
+
+
+def smooth(x, M, times, k=0.5, keep=None):
+    for _ in range(times):
+        y = x + k * (M @ x - x)
+        if keep is not None:
+            y[keep] = x[keep]
+        x = y
+    return x
+
+
+def normals(v, faces):
+    """smooth normals, area-weighted"""
+    n = np.zeros_like(v)
+    tri = triangles(faces)
+    c = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
+    for i in range(3):
+        np.add.at(n, tri[:, i], c)
+    return n / np.maximum(1e-12, np.linalg.norm(n, axis=1, keepdims=True))
+
+
+def triangles(faces):
+    t = []
+    for q in faces:
+        for i in range(1, len(q) - 1):
+            t.append((q[0], q[i], q[i + 1]))
+    return np.array(t)
+
+
+def drape(v, faces, body, body_faces, pin=None, frames=60, quality=6, mass=0.25, stiff=15.0, bend=0.5, shear=5.0,
+          thick=0.004, rest=None, self_collide=False, air=1.0, friction=5.0, shrink=0.0, log=None):
+    """Let cloth (v, faces) fall over a body and settle. pin: per point, 1 = held where it is.
+    rest: the cloth's own unstretched shape, if not v. Returns the points when it has settled."""
+    fresh()
+    sc = bpy.context.scene
+    sc.frame_start, sc.frame_end = 1, frames
+    bo = mesh_object("body", body, body_faces)
+    bo.modifiers.new("Collision", "COLLISION")
+    bo.collision.thickness_outer = thick
+    bo.collision.thickness_inner = 0.02
+    bo.collision.cloth_friction = friction
+    co = mesh_object("cloth", v, faces)
+    m = co.modifiers.new("Cloth", "CLOTH")
+    s = m.settings
+    s.quality = quality
+    s.mass = mass / 1000 if mass > 50 else mass
+    s.tension_stiffness = s.compression_stiffness = stiff
+    s.shear_stiffness = shear
+    s.bending_model = "ANGULAR"
+    s.bending_stiffness = bend
+    s.tension_damping = s.compression_damping = 5
+    s.shear_damping = 5
+    s.bending_damping = 0.5
+    s.air_damping = air
+    s.shrink_min = shrink
+    if pin is not None:
+        g = co.vertex_groups.new(name="pin")
+        for i in np.nonzero(np.asarray(pin) > 0)[0]:
+            g.add([int(i)], float(pin[i]), "REPLACE")
+        s.vertex_group_mass = "pin"
+        s.pin_stiffness = 5
+    if rest is not None:
+        co.shape_key_add(name="Basis")
+        k = co.shape_key_add(name="rest")
+        k.data.foreach_set("co", to_blender(rest).ravel())
+        s.rest_shape_key = k
+    c = m.collision_settings
+    c.use_collision = True
+    c.distance_min = thick
+    c.collision_quality = 3
+    c.use_self_collision = self_collide
+    c.self_distance_min = 0.003
+    m.point_cache.frame_start, m.point_cache.frame_end = 1, frames
+    out = None
+    prev = None
+    for f in range(1, frames + 1):
+        sc.frame_set(f)
+        if f % 10 == 0 or f == frames:
+            dg = bpy.context.evaluated_depsgraph_get()
+            me = co.evaluated_get(dg).data
+            a = np.empty(len(me.vertices) * 3)
+            me.vertices.foreach_get("co", a)
+            out = from_blender(a.reshape(-1, 3))
+            if log:
+                log(f, None if prev is None else float(np.abs(out - prev).max()))
+            prev = out
+    return out
