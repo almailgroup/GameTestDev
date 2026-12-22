@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { MODELS, type CatalogModel } from "../src/world/traffic/catalog";
-import { modelLods, modelMade, modelReady, modelSource, nearSource, setModelSource } from "../src/world/traffic/modelCars";
+import { modelLods, modelMade, modelReady, modelSource, nearSource, setModelSource, setNearSource } from "../src/world/traffic/modelCars";
+import { eachTriangle, meshesOf, SideSkin, skinEdge } from "../src/world/traffic/doorShape";
 import { buildRig, type VehicleRig } from "../src/world/traffic/vehicleRig";
 import { carLods, pickVehicle, vehicleKind } from "../src/world/traffic/vehicles";
 import { PART } from "../src/world/traffic/carMesh";
@@ -15,18 +16,19 @@ import { readLods, useModelCars } from "./helpers/modelCars";
 /**
  * The catalog's models (world/traffic/modelCars.ts), each built by tools/build-model-cars.mjs from
  * its Sketchfab model: its traffic file and its near file read as the game reads them, their
- * budgets, no maker's name or badge left in them; and the driveable rig made from a few of them:
- * their real size, their own wheels, the driver's door (or, where the model's doesn't open, getting
- * in without), the steering wheel and the hands on it, the lamps.
+ * budgets, no maker's name or badge left in them; and the driveable rig made from each of them: its
+ * real size, its own wheels, the driver's door, the steering wheel and the hands on it, the lamps.
  */
 
 const DIR = "public/assets/vehicles";
+/** (cars whose wing couldn't be told from what's round it) */
+const log: string[] = [];
 const ME: Person = { pelvis: 0.95, ankle: 0.08, stance: 0.11 };
 /** the makers' names, which mustn't be in any name in the files the game loads */
 const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser/i;
 const MODEL = MODELS.filter(m => m.format === "model");
-/** the rigs tried in full: one with its own door and steering wheel, one whose door doesn't open, one with neither of its own, a small one */
-const RIGS = ["lc300", "ram-trx", "express-van", "g63"];
+/** the rigs tried in full: every one of them */
+const RIGS = MODEL.map(m => m.id);
 
 beforeAll(async () => {
   await useModelCars(RIGS);
@@ -106,10 +108,16 @@ function withRig(id: string, f: (rig: VehicleRig, m: CatalogModel) => void): voi
 
 describe("the rigs", () => {
   it("there's none until its near file is in (and asking starts it loading)", () => {
-    const id = MODEL.find(m => !RIGS.includes(m.id))!.id;
-    expect(nearSource(id)).toBeNull();
-    expect(modelMade(id)).toBeNull();
-    expect(() => buildRig(vehicleKind(id), 0)).toThrow();
+    const id = MODEL[0]!.id, kept = nearSource(id);
+    setNearSource(id, null);
+    try {
+      expect(nearSource(id)).toBeNull();
+      expect(modelMade(id)).toBeNull();
+      expect(() => buildRig(vehicleKind(id), 0)).toThrow();
+    } finally {
+      setNearSource(id, kept);
+    }
+    expect(modelMade(id)).toBeTruthy();
   });
 
   for (const id of RIGS) {
@@ -131,7 +139,7 @@ describe("the rigs", () => {
             expect(p.position.y).toBeCloseTo(s.radius, 2);
             expect(p.children.length).toBe(1);
           });
-          expect(Math.abs(rig.wheels[0]!.position.z - rig.wheels[2]!.position.z - m.specs.wheelbase)).toBeLessThan(0.12);
+          expect(Math.abs(rig.wheels[0]!.position.z - rig.wheels[2]!.position.z - m.specs.wheelbase) / m.specs.wheelbase, "wheelbase as the real one's").toBeLessThan(0.04);
           expect(Math.abs(spec.mass - m.specs.kg - 80)).toBeLessThan(300);
           expect(spec.gears).toHaveLength(m.specs.gears.length);
           expect(spec.label).not.toMatch(BRANDS);
@@ -173,7 +181,7 @@ describe("the rigs", () => {
           expect(feet.z).toBeGreaterThan(hip.z + 0.6);
           expect(feet.y).toBeLessThan(hip.y - 0.15);
           const cab = cabinOf(rig, m.category).cabin;
-          expect(cab.style).toBe(m.door ? "door" : "climb");
+          expect(cab.style).toBe(m.door ? "door" : "step");
           expect(!!rig.door).toBe(m.door);
           const s = approachSpot(cab);
           const into = boardingScript(cab, "in", ME, { at: [s.at[0] + 0.15, 0, s.at[1] - 0.1], yaw: s.yaw + 0.3 });
@@ -202,17 +210,29 @@ describe("the rigs", () => {
         });
       });
 
-      it("its driver's door, where it opens: on the left (+x), hinged at its front edge, swinging out", () => {
-        withRig(id, rig => {
-          const d = rig.door;
-          if (!d) return;
+      it("its driver's door: on the left (+x), hinged at its front edge, swinging out", () => {
+        withRig(id, (rig, m) => {
+          const d = rig.door!;
+          expect(d, "a door that opens").toBeTruthy();
           rig.root.updateMatrixWorld(true);
           const shut = new THREE.Box3().setFromObject(d.pivot);
-          expect(shut.max.z).toBeLessThan(d.pivot.position.z + 0.06);
+          // (at the door's own front edge, not its mirror's: where the wing ahead of it ends, on the body)
+          const y = rig.seat.hip.y - 0.25, hinge = d.pivot.position.z, near = nearSource(id)!;
+          const wing = new SideSkin(hinge - 0.5, hinge + 0.6, y, y + 0.2);
+          near.body.updateMatrixWorld(true);
+          eachTriangle(near.body, meshesOf(near.body), wing.add);
+          const edge = [0.1, 0.15, 0.2].map(dz => skinEdge(wing, hinge + dz, -1, y, y + 0.2)?.z ?? NaN).filter(z => z > hinge - 0.3);
+          if (edge.length) expect(Math.min(...edge.map(z => Math.abs(z - hinge))), `the wing ends at ${edge.map(z => z.toFixed(2))}, the hinge is at ${hinge.toFixed(2)}`).toBeLessThan(0.08);
+          else { log.push(id); expect(log.length, `told for all but ${log}`).toBeLessThan(4); }
+          expect(d.pivot.position.z).toBeLessThan(shut.max.z);
           expect(shut.min.y).toBeLessThan(0.75);
-          expect(shut.max.y).toBeGreaterThan(1.4);
-          expect(d.pivot.position.x).toBeGreaterThan(0.7);
-          expect(d.handleOutside.x).toBeGreaterThan(0.8);
+          // (its window's frame up to just under the roof)
+          expect(shut.max.y).toBeGreaterThan(m.size.height * 0.85);
+          expect(shut.max.z - shut.min.z, "as long as a front door").toBeGreaterThan(0.95);
+          expect(shut.max.z - shut.min.z, "as long as a front door").toBeLessThan(1.75);
+          // (the Jeep's cab is a narrow one, within its wings)
+          expect(d.pivot.position.x).toBeGreaterThan(0.62);
+          expect(d.handleOutside.x).toBeGreaterThan(0.7);
           expect(d.handleOutside.z).toBeGreaterThan(shut.min.z);
           expect(d.handleOutside.z).toBeLessThan(shut.max.z);
           expect(d.standAt.x).toBeGreaterThan(d.handleOutside.x + 0.3);

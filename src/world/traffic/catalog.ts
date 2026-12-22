@@ -3,7 +3,8 @@ import data from "./catalog.json";
 /**
  * The game's vehicles: every one made from a model on Sketchfab, listed in catalog.json (written by
  * tools/build-model-cars.mjs: `node tools/build-model-cars.mjs add <sketchfab link>` builds a model
- * and adds it; public/assets/vehicles/CREDITS.md credits each). Each says what kind of vehicle it is
+ * and adds it; public/assets/vehicles/CREDITS.md credits each, and tools/model-cars/models.json has
+ * what only the tools need: its page, author, licence). Each says what kind of vehicle it is
  * (its category: worked out from its page's words and its measured shape), how often it turns up
  * among its kind, whether the traffic may paint it other colours, the real vehicle's numbers (for
  * driving: engine/vehicle/specs.ts), its size and where its wheels are.
@@ -17,6 +18,18 @@ import data from "./catalog.json";
 export const CATEGORIES = ["suv", "luxury_suv", "pickup", "sedan", "hatchback", "coupe", "van", "taxi", "bus", "truck", "motorbike"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/**
+ * How a vehicle drives, beside its engine and size (tools/model-cars/handling.mjs, which says what
+ * each is, its units, and where the real one's figures come from: docs/car-physics.md).
+ */
+export interface Handling {
+  front: number; cg: number; circle: number; turns: number; rear?: number; slack?: number;
+  tyre: string; tyreR?: number; pad: number; stop: number; under: number; spare: number; cd: number; area: number;
+  split: number; centre: string; frontDiff?: string; rearDiff?: string; solidFront?: boolean;
+  springs: { front: readonly number[]; rear: readonly number[]; roll: number; damp: number; anti: number; bypass?: number };
+  shift: number; stall: number; lag: number; launch?: number; slip: number; esc: number; nm: number;
+}
+
 export interface CatalogModel {
   id: string;
   /** the files (in public/assets/vehicles): the near pieces (textured, for driving and close by), a phone's, and the traffic's three cheaper bodies */
@@ -25,8 +38,6 @@ export interface CatalogModel {
   lods?: string;
   /** "model": made by build-model-cars (the generic one); "cyber": the Cybertruck's own (cybertruck.ts) */
   format: "model" | "cyber";
-  title: string; author: string; authorUrl: string; source: string; uid: string;
-  licence: { slug: string; name: string; url: string | null; nonCommercial: boolean; shareAlike: boolean };
   category: Category;
   /** its share of its category's traffic (1: as common as any other of its kind) */
   weight: number;
@@ -34,13 +45,14 @@ export interface CatalogModel {
   recolour: boolean;
   /** what the game calls it ("full-size pickup") */
   label: string;
-  make: string | null; model: string | null;
   /** the real vehicle's: power kW, torque N·m, kerb mass kg, wheelbase m, the gearbox, 0–100 km/h s, top speed km/h, which wheels drive, the engine's kind, its red line, its suspension's kind */
   specs: {
     kw: number; nm: number; kg: number; wheelbase: number; gears: number[]; reverse: number; final: number;
     to100: number; top: number; drive: "4wd" | "awd" | "rwd" | "fwd"; engine: string; redline: number; springs: string;
     /** the game's own where it differs (its torque: a little under the real one's, the game's gearbox having no torque converter) */
     game?: Partial<{ nm: number; steer: number; seat: [number, number, number]; chase: { distance: number; height: number }; mass: number; label: string }>;
+    /** how it drives (every one the tool's written; tests' made-up ones may have none) */
+    handling?: Handling;
   };
   /** its size (m, mirrors and all), its wheels' middles (x across, +x its left; z along, +z its front) and size, the steering wheel's middle */
   size: { length: number; width: number; height: number };
@@ -50,7 +62,6 @@ export interface CatalogModel {
   steer: { at: [number, number, number]; own: boolean };
   /** the driver's door opens (the model's own); false: got into without one */
   door: boolean;
-  triangles?: Record<string, number>;
 }
 
 /** every model, as catalog.json lists them */

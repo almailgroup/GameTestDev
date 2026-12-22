@@ -141,8 +141,14 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     and a corner grocery), a co-op centre per district, the apartment streets of Hawalli and
     Salmiya, Shuwaikh's industrial grid, Souk Al-Mubarakiya's alleys, malls, fuel stations, the
     Gulf Road's corniche and the causeway across the bay.
-  - **Traffic:** white SUVs and pickups, vans, sedans, taxis, delivery bikes and buses in three
-    liveries drive the roads, keep their lanes and distance, and stop for you.
+  - **Traffic:** white SUVs and pickups, big luxury 4×4s, saloons and vans, each a real model on its
+    own wheels, drive the roads, keep their lanes and distance, and stop for you.
+  - **People** with somewhere to go: to work, the shops, the co-op, cafés, the souq, the park, the
+    corniche of an evening, home, and at the five prayer times the mosque. They walk there along the
+    pavements at their own pace, wait for the lights, go in at the door and come out later, some with
+    a shopping bag or a coffee. Friends stop, shake hands or greet nose to nose and talk; couples and
+    families walk together; some ask the way. The traffic lets them cross. How it works is in
+    [`docs/WORLD.md`](docs/WORLD.md).
   - **The desert:** gravel plains, dune fields, the Mutla escarpment and coastal salt flats, with
     winter camps, farms, camel pens, oil fields (flares burning at night), pylon lines, pipelines
     and beach chalets.
@@ -168,6 +174,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   highways and the causeway, bump into buildings, barriers and traffic, knock people over, and stop
   at the water's edge. The traffic brakes for you; headlights light the road at night; a chase
   camera follows.
+- **Kuwaiti number plates** (`src/world/traffic/plates.ts`) on every vehicle, front and back: the real
+  ones' design, sizes and codes, each with a random number of its own that it keeps when it's taken,
+  and a lamp over the back one at night. One draw call for a whole street's.
 - **Playtest tools** in the side panel: jump to any place in the city, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
@@ -198,7 +207,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `N` | Sound off / on (kept for next time; `?sound=0` in the address starts without it) |
 | `P` / `.` | Pause / step one frame |
 | `H` | Hide the controls help |
-| `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end |
+| `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end, a push at the stick on the way to the door takes you back, and the view's yours to look round with all the way |
 | `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
 
 **Driving** (any of the catalog's vehicles: one of each kind is parked by the start, `B` in the city brings them in turn, and the traffic's can be taken from their drivers):
@@ -210,7 +219,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `Space` | Handbrake (A) |
 | `E` | Get out (Y) |
 
-You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md).
+You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md). Each car drives on its own real data (weight, tyres, steering, brakes, differentials) and is road-tested against its published figures: [docs/car-physics.md](docs/car-physics.md). Tyres stand on the road as it's drawn, flatten under load, and mark, dust, smoke or squeal only when they're really slipping.
 | Drag, or mouse look | Look round (the right stick); the camera swings back behind on its own |
 
 **On a phone or tablet** the game shows touch controls and hides the dev panel, help bar and readouts:
@@ -301,6 +310,7 @@ Then open <http://localhost:5181>. That's Kuwait at its real size (1:1), streame
 | `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
 | `src/world/traffic/` | Vehicles and the traffic that drives the roads |
 | `kit.html` | In development: every kit piece on a turntable (`kit.html?item=homes.villa&night=1`) |
+| `src/playground/crowd/` | The people: `CityLife.ts` (what each does), `agenda.ts` (what for), `routes.ts`, `walks.ts` and `footmap.ts` (the way there), `steer.ts` (getting by each other), `social.ts` (greeting, talking), `Crowd.ts` (their bodies); `src/world/life/prayer.ts` has the prayer times |
 | `src/playground/` | The crowd, the HUD, the physics view, the panel and its tools, and saved settings |
 | `src/main.ts` | Puts the playground together and runs the loop |
 | `tests/` | Headless tests (Jolt runs in Node) |
@@ -371,7 +381,8 @@ tanks, satellite dishes, dumpsters, traffic cones, a bench, a bus shelter, a bea
 The full credit line for each file, with what was changed, is in [`public/assets/props/CREDITS.md`](public/assets/props/CREDITS.md).
 
 Every vehicle (`public/assets/vehicles/`) is made from a model published on Sketchfab, listed in the
-vehicle catalog (`src/world/traffic/catalog.json`). Each model was changed: rescaled to its real
+vehicle catalog (`src/world/traffic/catalog.json`; their pages, authors and licences in
+`tools/model-cars/models.json`). Each model was changed: rescaled to its real
 size and turned into the game's frame, simplified, the faces never seen left out, the makers'
 badges, logos and lettering taken out, its pictures made smaller, the driver's door, the steering
 wheel and a wheel made separate pieces, and cheaper versions of its outside added for the traffic

@@ -251,7 +251,8 @@ export function fuelStation(k: Kit, c: SiteCtx): void {
   k.box(S.x, S.h - 0.9, zs + 0.2, S.w + 0.3, 0.9, 0.5, L.main, { night: 0.4 });
   k.solid(S.x, S.z, S.w, S.d, 0, S.h);
   k.lod(1);
-  k.box(S.x, 0.04, zs + 1.1, S.w + 1, 0.18, 2.2, PAVE);
+  // (its walk: a metre deep, short of the front wheels of what's parked nose in to it)
+  k.box(S.x, 0.04, zs + 0.5, S.w + 1, 0.18, 1, PAVE);
   const panes = Math.max(3, Math.round(S.w / 3.2)), pw = (S.w - 1) / panes;
   for (let i = 0; i < panes; i++) face(k, S.x - S.w / 2 + 0.5 + (i + 0.5) * pw, 0.4, zs + 0.02, pw - 0.18, 2.5, 0, GLASS, { night: 0.45, gloss: 0.6 });
   k.sign(S.x, S.h - 0.85, zs + 0.47, Math.min(5, S.w * 0.4), 0.78, { ar: "ميني ماركت", en: "Mini Market", style: "shop", bg: "#f6f6f2", fg: L.main }, { night: 0.5 });

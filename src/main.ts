@@ -13,6 +13,8 @@ import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
 import type { RayProbe } from "./engine/player/Mantle";
 import { Player, START } from "./engine/player/Player";
 import { CityLife } from "./playground/crowd/CityLife";
+import { Carried } from "./playground/crowd/Carried";
+import { FootMap } from "./playground/crowd/footmap";
 import { bodyZone, Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
 import { Hud } from "./playground/debug/Hud";
 import { PhysicsView } from "./playground/debug/PhysicsView";
@@ -51,6 +53,11 @@ import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
+import { RoadSkin, sceneStreets } from "./world/real/roadSkin";
+import { StaticProbe } from "./engine/vehicle/probe";
+import { fbm } from "./world/real/ground";
+import type { Ground } from "./engine/vehicle/tyres";
+import { airNow } from "./world/env/airNow";
 import { measureRefresh, qualityFor, ResolutionScaler, touchFirst } from "./engine/core/device";
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
@@ -184,7 +191,8 @@ async function start(): Promise<void> {
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
   // the vehicles' models (the catalog's: world/traffic/catalog.ts): in the traffic, parked about and
   // by the start, brought by B, each once its model's in
-  void modelsLoaded();
+  // (the streets round you filled as soon as there are cars to fill them with)
+  void modelsLoaded().then(() => traffic?.refill());
   // (every lamp in sight lit at night, as far as the world is drawn: the whole city and the
   // highways out of it, from anywhere)
   const lamps = new NightLights(scene, quality.nightLights, { range: quality.viewFar, max: quality.mobile ? 12000 : 20000 });
@@ -267,14 +275,19 @@ async function start(): Promise<void> {
   let crowdSeed = 1;
   crowd.fill(quality.crowd, crowdSeed);
   // everyday life: in the city they keep round the player wherever they go, each with something to do
+  // (what's solid on foot, as a map: everything solid the city and its districts have built)
+  const foot = cityGround ? new FootMap(floorAt) : null;
+  foot?.add(course.solidBoxes());
   const life = cityGround ? new CityLife(crowd, {
-    ground: groundAt, sense: senseAt, floor: floorAt, traffic,
+    ground: groundAt, sense: senseAt, floor: floorAt, traffic, foot,
     land: (x, z) => cityGround.coastAt(x, z) > 1.5,
     paved: (x, z) => course.groundTop(x, z) > cityGround.heightAt(x, z) + 0.1,
   }) : null;
   life?.add(course.roads);
   life?.addSquare(course.square);
   if (metro) life?.add(metro.roads, metro.hangouts);
+  // (the bags and phones in their hands: the cups are the ambient life's)
+  const carried = new Carried(scene, quality.crowd + 8);
   // the city's ambient life: cafés and picnics at its social pockets, cups in hand, stray cats, gulls, the desert's herds
   const ambient = new Life(scene, {
     mobile: quality.mobile, metro, life,
@@ -535,13 +548,46 @@ async function start(): Promise<void> {
   // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
   // the traffic close by as the cars you drive are (see-through glass, someone at the wheel), and taking one from its driver
   const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile }) : null;
+  // the roads as they're drawn (a few centimetres over the ground), for the cars' wheels to stand on
+  const skin = new RoadSkin(world, sceneStreets(scene)), wheelProbe = new StaticProbe(world);
+  const standAt = (x: number, z: number, y: number): number | null => {
+    if (!skin.known(x, z)) return null;
+    const g = wheelProbe.groundY(x, y + 0.8, z, 3) ?? floorAt(x, z), t = skin.top(x, z, y + 0.6);
+    return t && t.y > g - 0.4 ? Math.max(t.y, g) : g;
+  };
+  /** what's under a wheel: a road, the city's paving or its bare lots, and out in the country firm desert, gravel, or sand (the beaches, soft patches) */
+  const underWheel = (x: number, y: number, z: number): Ground => {
+    const t = skin.top(x, z, y + 0.25);
+    if (t && t.y > y - 0.25) return t.ground;
+    if (inCityAt(x, z)) return cityGround && course.groundTop(x, z) > cityGround.heightAt(x, z) + 0.05 ? "paving" : (cityGround?.coastAt(x, z) ?? 1e3) < 25 ? "sand" : "dirt";
+    if ((kuwait?.coastAt(x, z) ?? 1e3) < 60) return "sand";
+    const n = fbm(x / 90 + 5.3, z / 90 + 2.9);
+    return n > 0.44 ? "sand" : n < 0.33 ? "gravel" : "dirt";
+  };
   const drive = new Drive({
     scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs,
     spots: course.spots, camps: SITES.filter(s => s.name.startsWith("camp ")),
     roads: [...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])],
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
+    ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
   });
+  // (parked where the builders put them, on their own floors; on a road, up on its surface)
+  const onRoad = (x: number, z: number, y: number): number | null => {
+    if (!skin.known(x, z)) return null;
+    const t = skin.top(x, z, y + 0.3);
+    return t && t.y > y - 0.1 ? t.y : y;
+  };
+  parkedCars.standOn = () => onRoad;
+  /** the drawn roads round the player, the cars moving, and the wrecks near */
+  const cars: { x: number; z: number }[] = [], _w = new THREE.Vector3(), _t = new THREE.Quaternion();
+  const roundCars = () => {
+    cars.length = 0;
+    cars.push(player.character.root.position);
+    for (const c of drive.debug) if (c.live) cars.push(c);
+    for (const c of traffic?.crashedNear ?? []) { c.read(_w, _t); cars.push({ x: _w.x, z: _w.z }); }
+    skin.update(cars, quality.mobile ? 1 : 2);
+  };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   if (traffic) {
@@ -578,7 +624,7 @@ async function start(): Promise<void> {
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
     country: kuwait, city: cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.size] : undefined,
   });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, skin, standAt, underWheel, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -754,6 +800,7 @@ async function start(): Promise<void> {
     ferry?.pose(animDt);
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
+    roundCars();
     acts.frame(raw, paused, timer.getElapsed());
     crowd.draw(alpha);
     balls.draw(alpha);
@@ -791,6 +838,8 @@ async function start(): Promise<void> {
     floods?.update(raw, p, env.night, camera, renderer.domElement.height);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
     if (traffic) traffic.hour = env.timeOfDay;
+    // (its drivers told who's crossing)
+    if (traffic) life?.warn(traffic.obstacles);
     traffic?.update(animDt, p, camera);
     cabs?.update(animDt, camera);
     signalLamps?.update();
@@ -798,6 +847,7 @@ async function start(): Promise<void> {
     if (life) life.heat = env.weather === "winter" ? 0 : 1;
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     ambient.update(animDt, camera, p, env.timeOfDay, life?.heat ?? 1, crowd.people, !!inCity);
+    carried.update(crowd.people);
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: area()?.stats });

@@ -1,5 +1,6 @@
 import type JoltNS from "jolt-physics/wasm-compat";
 import { LAYER_TRAFFIC, LAYER_VEHICLE, LAYER_WHEEL, type Body, type PhysicsWorld, type Q4, type V3 } from "../../engine/physics/PhysicsWorld";
+import type { TyreContact } from "../../engine/vehicle/Vehicle";
 
 /**
  * Crashes: a road vehicle that isn't the one being driven, as a body with its real weight.
@@ -216,6 +217,8 @@ export class CrashCar {
   /** each wheel's spring compression last step (m), and whether it's sliding */
   private readonly squash: number[] = [0, 0, 0, 0];
   private readonly sliding: boolean[] = [false, false, false, false];
+  /** where each wheel touches (x, y, z) and how fast its tread's sliding over the ground there, m/s (−1: it's off it) */
+  private readonly touch = new Float64Array(16);
   private stopStep: (() => void) | null = null;
   private disposed = false;
   /** wheels on the ground (last step), and seconds with none */
@@ -375,7 +378,7 @@ export class CrashCar {
       this.ray.mDirection.Set(0, -far, 0);
       this.hitC.Reset();
       this.world.system.GetNarrowPhaseQuery().CastRay(this.ray, this.raySettings, this.hitC, this.bp, this.obj, this.bodyFilter, this.shapeFilter);
-      if (!this.hitC.HadHit() || !upright) { this.squash[i] = 0; this.sliding[i] = false; continue; }
+      if (!this.hitC.HadHit() || !upright) { this.squash[i] = 0; this.sliding[i] = false; this.touch[i * 4 + 3] = -1; continue; }
       on++;
       const d = this.hitC.mHit.mFraction * far;
       // the spring (its compression from hanging free) and damper
@@ -395,6 +398,8 @@ export class CrashCar {
       const slip = Math.atan2(Math.abs(across), Math.abs(along) + 0.6);
       const slide = this.sliding[i] ? slip > 0.1 : slip > 0.16;
       this.sliding[i] = slide;
+      // (its wheels roll on, braked or not, unless they're going sideways)
+      this.touch[i * 4] = px; this.touch[i * 4 + 1] = py; this.touch[i * 4 + 2] = pz; this.touch[i * 4 + 3] = slide ? Math.abs(across) : 0;
       const mu = plan.grip * (slide ? 0.72 : 1);
       // (sideways: as much as it takes to stop it sliding, up to its grip)
       let lat = -across * mw / dt * 0.5;
@@ -410,6 +415,22 @@ export class CrashCar {
     }
     this.grounded = on;
     this.airborne = on ? 0 : this.airborne + dt;
+  }
+
+  /** A wreck's tyre on the ground (as Vehicle.contact tells a driven one's): false if it's off it. */
+  contact(i: number, out: TyreContact): boolean {
+    const t = this.touch, on = this.mode === "wreck" && t[i * 4 + 3]! >= 0 && this.grounded > 0;
+    out.on = on;
+    if (!on) return false;
+    out.x = t[i * 4]!; out.y = t[i * 4 + 1]!; out.z = t[i * 4 + 2]!;
+    out.nx = 0; out.ny = 1; out.nz = 0;
+    out.slide = t[i * 4 + 3]!; out.use = this.sliding[i] ? 1.5 : 0.5; out.abs = this.brake; out.load = (this.plan.mass * 9.81) / 4;
+    return true;
+  }
+
+  /** How far a wreck's wheel is up (+) or down on its springs from standing, m. */
+  wheelUp(i: number): number {
+    return this.mode === "wreck" ? Math.max(-0.07, Math.min(0.09, (this.squash[i] ?? this.sag) - this.sag)) : 0;
   }
 
   /** Is it settled (a wreck that's stopped)? */

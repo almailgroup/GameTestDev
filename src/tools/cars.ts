@@ -4,15 +4,17 @@ import { VEHICLES, vehicleKind } from "../world/traffic/vehicles";
 import { buildRig } from "../world/traffic/vehicleRig";
 import { carLods } from "../world/traffic/vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "../world/traffic/carMaterial";
-import { madeSize, wheelGeometry } from "../world/traffic/wheels";
+import { WHEEL_DETAIL, WheelBatch } from "../world/traffic/wheels";
 import { CarGlow } from "../world/traffic/carGlow";
 import { loadModel, loadNear, modelsLoaded } from "../world/traffic/modelCars";
+import { PlatePair, plateFor } from "../world/traffic/plates";
 
 /**
- * The vehicles, to look at while making them: `cars.html?kind=suv&v=0` one (`&lod=1` its middle
+ * The vehicles, to look at while making them: `cars.html?kind=rav4&v=0` one (`&lod=1` its middle
  * detail, `&rig=1` the driveable rig with its door `&door=0.8` open and wheel `&steer=2`);
  * `?all=1` a row of every kind; `&night=1`, `&brake=1`, `&head=1`, `&rev=1`, `&ind=1`;
  * `&az=40&el=20` turns the camera (degrees), `&zoom=1.5` moves it closer, `&dist=60` sets how far.
+ * `&spin=1` rolls the traffic's wheels round (radians), `&steer` turns them, `&phone=1` a phone's files.
  * `kind` is a catalog model's id (world/traffic/catalog.json: `kind=lc300`, `kind=cybertruck`);
  * `&in=1` (with `rig=1`) looks from the driver's seat.
  */
@@ -20,6 +22,7 @@ const q = new URLSearchParams(location.search);
 // (the models: loaded first, and for a rig its near file)
 {
   const k = q.get("kind") ?? VEHICLES[0]!.name;
+  if (q.get("phone")) WHEEL_DETAIL.nearMax = 4;
   if (q.get("all")) await modelsLoaded(); else await loadModel(k);
   if (q.get("rig")) for (const v of q.get("all") ? VEHICLES : [vehicleKind(k)]) await loadNear(v.name);
 }
@@ -52,6 +55,9 @@ scene.add(group);
 const glow = new CarGlow(group);
 glow.begin();
 let tris = 0;
+/** the traffic's wheels, as the game draws them */
+const wheels = new WheelBatch(scene, "viewer");
+wheels.begin();
 
 function place(kindName: string, v: number, x: number, z: number): void {
   const kind = vehicleKind(kindName);
@@ -76,18 +82,13 @@ function place(kindName: string, v: number, x: number, z: number): void {
   mesh.castShadow = mesh.receiveShadow = true;
   group.add(mesh);
   tris += g.index!.count / 3;
-  for (const w of L.wheels) {
-    const wg = wheelGeometry(w.style, lod === 0 ? "near" : "mid");
-    if (!wg) continue;
-    const m = new THREE.Mesh(wg, carMaterial()), made = madeSize(w.style);
-    m.scale.set(w.width / made.w, w.radius / made.r, w.radius / made.r);
-    if (w.side < 0) m.rotation.y = Math.PI;
-    m.position.set(x + w.x, w.radius, z + w.z);
-    m.castShadow = true;
-    group.add(m);
-  }
+  const plates = new PlatePair(plateFor(v * 7 + 1, kind.category), L.plates[Math.min(lod, L.plates.length - 1)]!);
+  plates.light(lamp.head);
+  plates.mesh.position.set(x, 0, z);
+  group.add(plates.mesh);
   const mat = new THREE.Matrix4().makeTranslation(x, 0, z);
   glow.add(L.lamps, mat.elements, 0, lamp);
+  for (const w of L.wheels) wheels.add(mat.elements, 0, w, w.radius, w.front ? num("steer", 0) : 0, num("spin", 0), lod === 0, w.shade, lod === 2);
 }
 
 if (q.get("all")) {
@@ -98,6 +99,9 @@ if (q.get("all")) {
   group.position.x = -x / 2;
 } else place(q.get("kind") ?? VEHICLES[0]!.name, num("v", 0), 0, 0);
 group.updateMatrixWorld(true);
+wheels.end();
+// (they're placed about the row's middle: the group's own place, given to them too)
+for (const o of scene.children) if (o.name.startsWith("viewer wheels")) o.position.copy(group.position);
 
 const box = new THREE.Box3().setFromObject(group);
 const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());

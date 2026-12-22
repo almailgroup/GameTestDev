@@ -1,7 +1,8 @@
 /**
  * The fairy lights on the palms of the corniche, the main avenues, the roundabouts and the malls'
  * forecourts (plan.ts marks which): strings of tiny white lights wrapped up each trunk and round the
- * base of its fronds, each twinkling and flashing at its own random times, at night only.
+ * base of its fronds, each a small bright dot (a pea-sized bulb, not a ball of glow), twinkling and
+ * flashing at its own random times, at night only.
  *
  * No real lights: one points draw a tile, the glow added on top (the fog still applies: it's a
  * standard points material, patched). From far off a lit avenue reads as a sparkling line; a phone
@@ -12,7 +13,11 @@ import { ENV } from "../../env/shared";
 import { LIT_STRIDE } from "./plan";
 
 /** lights a palm: up its trunk, and round the crown */
-const PER = { desktop: [44, 18], phone: [16, 8] } as const;
+const PER = { desktop: [72, 26], phone: [28, 10] } as const;
+/** a bulb as drawn, m: the bulb and the little it dazzles */
+const DOT = 0.028;
+/** the dot at its smallest and largest, pixels (of a screen 1080 high; more on a finer one): seen far off, and with your nose to it */
+const PX = { min: 1.15, max: 7 } as const;
 /** how far off they show, m */
 const RANGE = { desktop: 2600, phone: 1100 } as const;
 
@@ -61,7 +66,7 @@ export class FairyLights {
     parent.add(this.group);
     const range = { value: mobile ? RANGE.phone : RANGE.desktop };
     // (warm white, added: a light's glow over what's behind it)
-    const m = new THREE.PointsMaterial({ color: new THREE.Color(1, 0.95, 0.84), size: 0.24, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const m = new THREE.PointsMaterial({ color: new THREE.Color(1, 0.95, 0.84), size: DOT, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     m.onBeforeCompile = sh => {
       sh.uniforms.uEnvNight = ENV.night;
       sh.uniforms.uEnvTime = ENV.time;
@@ -83,8 +88,10 @@ export class FairyLights {
             float tw = 0.6 + 0.3 * sin(uEnvTime * (2.0 + aPhase * 5.0) + aPhase * 40.0);
             float d = -mvPosition.z;
             vFairy = (tw + flash * 2.0) * uEnvNight * (1.0 - smoothstep(uFairyRange * 0.7, uFairyRange, d));
-            // (never smaller than a pixel and a half: far off, a sparkle still shows)
-            gl_PointSize = max(gl_PointSize, 1.8) * (1.0 + flash * 1.2);
+            // (a dot: never less than about a pixel, so far off it still sparkles, and never a ball
+            // close to; a flash is brighter, hardly bigger. scale: half the picture's height, px)
+            float fine = max(1.0, scale / 540.0);
+            gl_PointSize = clamp(gl_PointSize, ${PX.min.toFixed(2)} * sqrt(fine), ${PX.max.toFixed(1)} * fine) * (1.0 + flash * 0.25);
             if (vFairy < 0.004) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
           }`);
       sh.fragmentShader = sh.fragmentShader
@@ -94,7 +101,8 @@ export class FairyLights {
           { vec2 pc = gl_PointCoord * 2.0 - 1.0; float r2 = dot(pc, pc);
             if (r2 > 1.0) discard;
             // (the glow in the alpha: added, rgb × alpha, so the haze over a far one dims it, not tints it)
-            diffuseColor.a = min(1.0, vFairy * (1.0 - r2) * 1.6);
+            // a hard bright middle, a thin soft edge
+            diffuseColor.a = min(1.0, vFairy * (1.0 - smoothstep(0.35, 1.0, r2)) * 1.6);
             diffuseColor.rgb *= 1.0 + max(0.0, vFairy * 1.6 - 1.0); }`)
         // (the haze takes a far light away rather than tinting it: fog3d.ts)
         .replace("#include <fog_fragment>", "#ifdef USE_FOG\n  gl_FragColor.a *= 1.0 - fogAmount();\n#endif");

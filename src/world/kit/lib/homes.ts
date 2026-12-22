@@ -731,7 +731,7 @@ const STOCK = ["#e3b61f", "#d2372f", "#2f6fb5", "#3f9a52", "#e57b24", "#f1ece0",
  * The corner grocery (baqala, or the co-op's branch): a single-storey box of about 10 × 8 m with
  * a glass front crowded with stock under a lit sign and a striped awning; outside, a drinks
  * fridge, an ice-cream freezer, stacked packs of water, a cage of gas cylinders, and the
- * delivery bicycle (or scooter) leaning on the wall.
+ * delivery bicycle leaning on the wall.
  */
 export function baqala(k: Kit, w: number, d: number, seed: number): void {
   const r = rng(seed), B = pick(r, BAQALAS), body = pick(r, ["#ece4d0", "#e2d6bd", "#f1ece0"]);
@@ -792,27 +792,21 @@ export function baqala(k: Kit, w: number, d: number, seed: number): void {
   ac(k, bw / 4, h, hz, 0);
   ac(k, bw / 4 + 1.1, h, hz, 0);
   k.box(-bw / 2 - 0.2, 2.5, hz + 1, 0.4, 0.45, 0.7, "#d9d7cf");
-  // the delivery bicycle, or scooter, leaning by the door
+  // the delivery bicycle, leaning by the door
   k.place(door + 1.9, 0, zf + 0.55, 0.12, () => {
-    const dark = "#22262b", scooter = r() < 0.4, wheel = (x: number): void => {
+    const dark = "#22262b", wheel = (x: number): void => {
       for (let i = 1; i < 5; i++) {
         const p = (j: number): V3 => [x + Math.cos(j * Math.PI / 3) * 0.33, 0.33 + Math.sin(j * Math.PI / 3) * 0.33, 0];
         k.tri(p(0), p(i), p(i + 1), dark, { both: true });
       }
     };
     wheel(-0.55); wheel(0.55);
-    if (scooter) {
-      hull(k, -0.1, 0.3, 0, 0.9, 0.35, 0.3, "#d2372f");
-      k.beam(0.5, 0.35, 0, 0.38, 1.05, 0, 0.07, dark);
-      hull(k, -0.45, 0.72, 0, 0.5, 0.45, 0.45, "#f1ece0", B.bg);
-    } else {
-      k.beam(-0.55, 0.33, 0, -0.15, 0.85, 0, 0.045, B.bg);
-      k.beam(-0.15, 0.85, 0, 0.42, 0.8, 0, 0.045, B.bg);
-      k.beam(0.55, 0.33, 0, 0.4, 1, 0, 0.045, dark);
-      k.beam(-0.15, 0.85, 0, 0, 0.33, 0, 0.045, B.bg);
-      hull(k, 0.62, 0.72, 0, 0.4, 0.28, 0.42, "#6b7076");
-      hull(k, -0.2, 0.9, 0, 0.26, 0.06, 0.14, dark);
-    }
+    k.beam(-0.55, 0.33, 0, -0.15, 0.85, 0, 0.045, B.bg);
+    k.beam(-0.15, 0.85, 0, 0.42, 0.8, 0, 0.045, B.bg);
+    k.beam(0.55, 0.33, 0, 0.4, 1, 0, 0.045, dark);
+    k.beam(-0.15, 0.85, 0, 0, 0.33, 0, 0.045, B.bg);
+    hull(k, 0.62, 0.72, 0, 0.4, 0.28, 0.42, "#6b7076");
+    hull(k, -0.2, 0.9, 0, 0.26, 0.06, 0.14, dark);
   });
 }
 

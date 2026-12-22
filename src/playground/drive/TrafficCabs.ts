@@ -1,3 +1,6 @@
+import { standRig } from "../../world/traffic/stance";
+import { spokeBlur } from "../../world/traffic/tyreSquash";
+import { RimBlur } from "../../world/traffic/rimBlur";
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
@@ -8,6 +11,7 @@ import { nearestVehicle, type VehicleSpot } from "../../engine/vehicle/logic";
 import { driveSpec, isDriveable } from "../../engine/vehicle/specs";
 import type { Seen, Traffic } from "../../world/traffic/Traffic";
 import type { VehicleKind } from "../../world/traffic/vehicles";
+import { trafficPlate, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 
@@ -112,6 +116,8 @@ export interface Taken {
   rig: VehicleRig;
   parts: CabinParts;
   driver: TakenDriver;
+  /** its number plate: it keeps it */
+  plate: PlateNo;
 }
 
 /** Taking a car from the traffic (what Drive.ts asks of it). */
@@ -186,11 +192,15 @@ export class TrafficCabs implements Jacker {
   private readonly eye = new THREE.Vector3();
   private clock = 0;
   private frame = 0;
+  /** the time between frames, smoothed, s (how much the wheels blur), and the blurred ones */
+  private frameMean = 1 / 60;
+  private readonly rims: RimBlur;
   /** milliseconds the last update took (a readout) */
   ms = 0;
 
   constructor(private readonly o: TrafficCabsOptions) {
     this.random = rng(o.seed ?? 4471);
+    this.rims = new RimBlur(o.scene, 24);
     this.limits = { ...(o.phone ? RIGS.phone : RIGS.desktop) };
   }
 
@@ -211,6 +221,8 @@ export class TrafficCabs implements Jacker {
     const t0 = performance.now();
     this.clock += dt;
     this.frame++;
+    if (dt > 0) this.frameMean += (Math.min(0.1, dt) - this.frameMean) * 0.1;
+    this.rims.begin();
     const traffic = this.o.traffic, eye = this.eye.copy(camera.position), L = this.limits;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -245,6 +257,7 @@ export class TrafficCabs implements Jacker {
     }
     if (this.left.size > 64) for (const uid of this.left) if (!this.o.traffic.find(uid)) this.left.delete(uid);
     for (const e of this.evictions.slice()) this.evict(e, dt);
+    this.rims.end();
     this.ms = performance.now() - t0;
   }
 
@@ -283,7 +296,7 @@ export class TrafficCabs implements Jacker {
     traffic.release(uid);
     const e = new Eviction(cab.driver!, cab.rig, cab.parts, this);
     this.evictions.push(e);
-    return { kind: s.kind, variant: s.variant, x: s.x, y: s.y, z: s.z, yaw: s.yaw, steer: s.steer, spin: s.spin, rig: cab.rig, parts: cab.parts, driver: e };
+    return { kind: s.kind, variant: s.variant, x: s.x, y: s.y, z: s.z, yaw: s.yaw, steer: s.steer, spin: s.spin, rig: cab.rig, parts: cab.parts, driver: e, plate: trafficPlate(s.uid, s.kind.category) };
   }
 
   /** A wreck's driver gets out by the door, of their own accord. */
@@ -377,6 +390,7 @@ export class TrafficCabs implements Jacker {
     rig.door?.open(0);
     rig.steering.set(0);
     rig.root.visible = true;
+    rig.plate = trafficPlate(s.uid, s.kind.category);
     this.o.scene.add(rig.root);
     let lock = this.specs.get(key);
     if (lock === undefined) {
@@ -408,7 +422,8 @@ export class TrafficCabs implements Jacker {
     list.push({ rig, parts: cab.parts });
     this.pooledRigs++;
     // (no more than a few put by: the oldest of the biggest pile goes)
-    while (this.pooledRigs > this.limits.max) {
+    // (fewer on a phone: each may hold a model of its own in memory)
+    while (this.pooledRigs > (this.o.phone ? 1 : this.limits.max)) {
       let most: { rig: VehicleRig; parts: CabinParts }[] | null = null;
       for (const l of this.rigPool.values()) if (!most || l.length > most.length) most = l;
       const old = most?.shift();
@@ -432,6 +447,7 @@ export class TrafficCabs implements Jacker {
     root.position.set(s.x, s.y, s.z);
     root.updateMatrixWorld(true);
     rig.wheels.forEach((w, j) => { w.rotation.x = s.spin; w.rotation.y = j < 2 ? s.steer : 0; });
+        standRig(rig, spokeBlur(s.speed / Math.max(0.2, rig.tyres[0]?.hub.value.w ?? 0.35), this.frameMean), this.rims);
     // the steering wheel from the road wheels' turn, at the car's own ratio
     const want = wheelAngle(s.steer, cab.lock, rig.steering.lockAngle);
     cab.wheel += (want - cab.wheel) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
@@ -527,5 +543,6 @@ export class TrafficCabs implements Jacker {
     for (const c of this.spares) c.dispose();
     this.drivers.length = 0;
     this.spares.length = 0;
+    this.rims.dispose();
   }
 }

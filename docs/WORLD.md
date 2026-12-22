@@ -104,8 +104,9 @@ flares), the pylons, and the chalets of the southern coast.
 ## Traffic (`src/world/traffic`)
 
 Vehicles drive the old town's real roads and the new ones, on the right, in lanes, keeping their
-distance and stopping for the player: mostly white 4×4s and pickups, with saloons, vans, taxis,
-three bus liveries, delivery scooters and tankers.
+distance and stopping for the player: mostly white 4×4s and pickups, with saloons and vans, picked
+by category from the vehicle catalog (`catalog.json`), each a model of its own. The categories it has
+no model of yet (taxis, buses, lorries, motorbikes) give their share to the others.
 
 ### Signals and U-turns
 
@@ -140,25 +141,44 @@ its arrows on the road and a blue sign on each median end), and `Country` for th
 ## People (`src/playground/crowd`)
 
 The city's people keep round the player wherever they go in it: whoever is left far behind turns
-up again somewhere ahead, out of sight or a long way off, never in plain view close by. Fewer are
+up again somewhere ahead, out of a door, out of sight or a long way off, never in plain view close by. Fewer are
 out in the small hours and the midday heat, most in the evening.
 
-- **Walking somewhere**: along a ring road's or a collector's sidewalk, the old town's kerbed
-  paving, or the edge of a side street that has none (as people do), round the corners and over
-  side streets and collectors after a look for traffic. Nobody crosses a highway or a roundabout
-  on foot. A walk steps round whatever stands in it: a lamp post, a planter, a parked car.
-- **At the places the city marks as it is built** (`metro/hangouts.ts`): waiting at a bus stop or
-  a mosque gate, sitting on the shelter's bench, queueing at a shawarma stand or the co-op's cash
-  machine and moving up as the front is served, looking in a shop window or at a stall and then at
-  the next, talking in twos and threes (the others look at whoever is speaking), ambling about a
-  park, the corniche, Souk Al-Mubarakiya's alleys or Safat Square. Done with one thing, they go on
-  to the next or off down the street.
+- **Somewhere to go** (`agenda.ts`): each is out for something, by who they are, the hour and the
+  heat: work, a shop, the co-op, a café, a restaurant, the mall, the souq, a bus, the park, the
+  corniche of an evening, home. They walk there, go in at the door, and come out later, some with a
+  shopping bag or a coffee, and go on to something else.
+- **The five prayers** (`src/world/life/prayer.ts`: Kuwait's angles, and the game's own sun): from a
+  while before each, most of the men drop what they're about and make for the nearest mosque; they
+  stay in till it's over and come out together.
+- **The way there** (`routes.ts`, `walks.ts`, `footmap.ts`): along pavements and the edges of side
+  streets, crossing where there's a crossing if one's near. Nobody crosses a highway or a roundabout
+  on foot. `FootMap` is a map of everything solid at walking height, on a 25 cm grid, drawn from the
+  very boxes and meshes the physics is given, so it streams with the tiles; ways bend round what's
+  in them (a parked car, a planter, a lamp post).
+- **Crossing**: they stop at the kerb and look both ways; at lights they go only while the cars'
+  light is red and there's enough of it left; elsewhere in a gap, or when a driver lets them over.
+  `life.warn(traffic.obstacles)`, called just before `traffic.update`, tells the drivers who's on the
+  road, stepping onto it or waiting; the traffic brakes for them as it does for you.
+- **Getting by each other** (`steer.ts`): they see who they'd meet a couple of seconds ahead and
+  bear right in time, overtake, and glance at each other as they pass.
+- **Company** (`social.ts`, `src/engine/animation/Manners.ts`): couples, friends and families walk
+  abreast in step with whoever leads. People who know each other stop and greet: a handshake, nose to
+  nose or cheek to cheek, a hand on the heart; then talk a while, one with their hands while the other
+  looks and nods, and part with a wave. Some ask the way and are shown it. A vendor serves whoever's
+  first in the queue. The arms, leaning and nodding are worked out over the animation, not clips.
+- **At the places the city marks as it is built** (`metro/hangouts.ts`): waiting at a bus stop,
+  sitting on the shelter's bench, queueing at a shawarma stand or the co-op's cash machine, looking
+  in a shop window or at a stall, talking in twos and threes. `enter` places are doors.
 - **Who they are** still tells: joggers run the long sidewalks, commuters walk and wait, loiterers
-  stand about and talk, nervous people keep clear of you.
+  stand about and talk, nervous people keep clear of you. Each has their own pace (0.9 to 1.6 m/s;
+  older people slower) and the stride goes with it.
 
 A place's point is checked against what was actually built before anyone is put there, and moved
 a step or two onto open ground (or left empty) if something solid stands on it. Everything they
 do about the player is unchanged: they step out of the way, get barged, flinch, fight back or run,
 fall and get up, and stop to watch a fight; afterwards they go back to what they were doing or find
-something new. `CityLife.ts` directs them (`life.add(roads, hangouts)` takes any number of towns);
-`walks.ts` is its map of where one can walk; `Crowd.ts` still moves the bodies.
+something new; and they jump out of the way of a car coming at them fast. `CityLife.ts` directs them
+(`life.add(roads, hangouts, crossings)` and `life.remove(...)` take any number of towns, or a
+streamed tile's); `Crowd.ts` still moves the bodies. Where a door is, and going in at it and coming
+out, are `CityLife.doorOf`, `goIn` and `comeOut`: the only functions that need to know.

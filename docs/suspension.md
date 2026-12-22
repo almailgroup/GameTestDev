@@ -1,5 +1,8 @@
 # The suspension
 
+(What sets each catalog car apart, its road tests and its tyres are in [car-physics.md](car-physics.md);
+the cars listed there have springs of their own instead of the shared templates below.)
+
 How the driveable vehicles' suspension works, where its numbers come from, and how it measures
 against real vehicles. The code is in `src/engine/vehicle/suspension.ts` (the model: springs,
 bump stops, tyres, dampers, roll), `src/engine/vehicle/specs.ts` (each vehicle's data) and
@@ -7,6 +10,11 @@ bump stops, tyres, dampers, roll), `src/engine/vehicle/specs.ts` (each vehicle's
 The road tests are in `tests/suspension.test.ts` and `tests/helpers/handling.ts`. The graphs below
 come from `node tools/suspension-report.mjs`, which runs those tests and redraws
 `docs/suspension/*.svg` and `docs/suspension/data.json`.
+
+The measurements below were made on the vehicles the game had then. Now every vehicle is a model
+from the catalog (`src/world/traffic/catalog.json`), and each rides on the springs named there
+(`springs`: `suv`, `suv_irs`, `pickup`, `saloon` …, in `specs.ts`); the old SUV, the work pickup,
+the quad and the buggy are gone, their figures kept here for the bands they set.
 
 ## In short
 

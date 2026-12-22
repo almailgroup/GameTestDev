@@ -9,7 +9,8 @@
  * No three.js and no physics in here (tested on its own).
  */
 
-import { MODELS, catalogModel, bodyWidth, type CatalogModel } from "../../world/traffic/catalog";
+import { MODELS, catalogModel, bodyWidth, type CatalogModel, type Handling } from "../../world/traffic/catalog";
+import { pairShare, TYRES, type TyreKind } from "./tyres";
 
 /** the categories that stand for their typical vehicle */
 const TYPICAL_NAMES = ["suv", "pickup", "sedan", "taxi"] as const;
@@ -23,7 +24,7 @@ export function isDriveable(name: string): boolean {
   return DRIVEABLE.includes(name) || (TYPICAL_NAMES as readonly string[]).includes(name);
 }
 
-import { axle, rollAxisHeight, setBars, G, compressionFor, type Axle, type AxleData } from "./suspension";
+import { axle, rollAxisHeight, rollStiffness, setBars, G, compressionFor, type Axle, type AxleData } from "./suspension";
 
 export interface WheelSpec {
   /** the wheel's centre, across (+x left) and along (+z front), m */
@@ -47,8 +48,10 @@ export interface DriveSpec {
   top: number;
   /** where along it the box's middle is (m from the model's origin, +z front) */
   mid: number;
-  /** the centre of mass above the ground, m (low: it doesn't tip over at every corner) */
+  /** the centre of mass: above the ground, and along (from the model's origin, + front), m */
   massY: number;
+  massZ: number;
+  /** front left, front right, back left, back right */
   wheels: WheelSpec[];
   /**
    * The suspension (suspension.ts; the data and its sources in docs/suspension.md): each axle's
@@ -59,8 +62,15 @@ export interface DriveSpec {
   suspension: { min: number; max: number; front: Axle; rear: Axle; gradient: number };
   /** the anti-roll bars' rate at the wheel, front and back, N/m (force at each wheel per metre one is up on the other) */
   rollBars: [number, number];
-  /** radians the front wheels turn at most (at a standstill) */
+  /** radians the front wheels turn at most (at a standstill: the pair's mean, the inside one more, the outside one less) */
   steer: number;
+  /** radians the back ones turn at most: against the front at town speeds, with them at speed (0: they don't) */
+  rearSteer: number;
+  /** the steering wheel's turns, lock to lock; radians of road-wheel angle lost round straight ahead (a vague one) */
+  turns: number;
+  slack: number;
+  /** how much of its steering it loses per g it's cornering at, rad/g (the springs' and rubbers' give: understeer) */
+  give: number;
   /** N·m the engine gives at most, and its highest revs */
   torque: number;
   rpm: number;
@@ -75,20 +85,31 @@ export interface DriveSpec {
   final: number;
   shiftUp: number;
   shiftDown: number;
-  /** which wheels the engine drives */
-  drive: "rear" | "all";
-  /** how much the differentials hold the wheels together (1 locked … higher, freer; Jolt's limited-slip ratio) */
-  lsd: number;
+  /** seconds a change of gear takes; the torque converter's multiplication at a standstill; seconds the engine takes to answer the pedal; the share of its push its electronics let through off the line (all of it by 45 km/h) */
+  shift: number;
+  stall: number;
+  lag: number;
+  launch: number;
+  /** which wheels the engine drives, and the front axle's share of it */
+  drive: "rear" | "all" | "front";
+  split: number;
+  /** how much the differentials (front, back, between the axles) hold the wheels together (1 locked … higher, freer; Jolt's limited-slip ratio) */
+  lsd: { front: number; rear: number; centre: number };
+  /** traction control lets the driven wheels slip this much more than the game's usual; its stability control lets the tail out this far, rad */
+  slip: number;
+  esc: number;
   /** m/s it won't be pushed past (a governor; air and the tyres slow it before that, mostly) */
   top_speed: number;
   /** N·m of brake on each wheel (on average: the front ones get more, by `brakeFront`); of handbrake on the back ones */
   brake: number;
   brakeFront: number;
   handbrake: number;
-  /** grip: 1 is a road car's tyres; more for knobbly desert ones */
-  grip: number;
-  /** its tyres: road ones (a sharp peak of grip, then a progressive slide), or knobbly off-road ones (gentler, more forgiving) */
-  tyre: "road" | "offroad";
+  /** its tyres (tyres.ts), and their grip on dry tarmac standing: along, and across (front axle, back axle) */
+  tyre: TyreKind;
+  gripLong: number;
+  gripLat: [number, number];
+  /** what it holds on a skidpad, g (what `gripLat` was worked out to give) */
+  pad: number;
   /** one wheel and tyre's inertia about its axle, kg·m² */
   wheelInertia: number;
   /** air drag (drag coefficient × frontal area, m²) and rolling resistance (× its weight) */
@@ -116,18 +137,33 @@ const PETROL: [number, number][] = [[0, 0.62], [0.15, 0.78], [0.33, 0.95], [0.5,
 /** a big lazy one (an old 4×4's, a diesel's): its torque low down */
 const LAZY: [number, number][] = [[0, 0.7], [0.12, 0.85], [0.3, 1], [0.55, 1], [0.75, 0.92], [0.9, 0.8], [1, 0.68]];
 /**
- * a modern twin-turbo engine (the Land Cruiser 300's 3.5 L V6, the LX700h's): its whole torque from
- * about 2,000 rpm to 3,600, then falling away as the power holds near its peak (305 kW at 5,200)
+ * How each kind of engine's torque builds from idle (revs / the highest → share of its most); past
+ * where its power peaks it falls as power over revs (`torqueCurve`). A modern turbo has all of it from
+ * about 2,000 rpm; a big naturally aspirated V8 builds to 4,000 and more; a supercharged one is strong
+ * from just off idle; a hybrid's motor fills in below the turbos' boost; a motor's all there at once.
  */
-const TURBO: [number, number][] = [[0, 0.42], [0.13, 0.6], [0.25, 0.86], [0.33, 0.97], [0.6, 1], [0.75, 0.9], [0.87, 0.8], [1, 0.64]];
-/** a big naturally aspirated V8 (the QX80's 5.6 L): its torque peak high up (560 N·m at 4,000 rpm), strong all through */
-const BIG_V8: [number, number][] = [[0, 0.66], [0.15, 0.8], [0.35, 0.92], [0.6, 1], [0.75, 0.97], [0.9, 0.88], [1, 0.78]];
-/** the LX700h's hybrid: the twin-turbo V6 with its electric motor's push filling in below the turbos' boost */
-const HYBRID: [number, number][] = [[0, 0.72], [0.13, 0.84], [0.25, 0.96], [0.33, 1], [0.6, 1], [0.75, 0.9], [0.87, 0.8], [1, 0.64]];
-/** a supercharged V8 (the Hellcat's, the TRX's, the Raptor R's): strong from just off idle to the red line */
-const SUPERCHARGED: [number, number][] = [[0, 0.62], [0.12, 0.78], [0.25, 0.9], [0.45, 1], [0.7, 0.98], [0.88, 0.9], [1, 0.8]];
-/** an electric motor: all its torque from a standstill to its base speed, then its power held (the torque falling as 1 / revs) */
-const ELECTRIC: [number, number][] = [[0, 1], [0.4, 1], [0.53, 0.755], [0.68, 0.588], [0.8, 0.5], [1, 0.4]];
+const BUILDS: Record<string, [number, number][]> = {
+  turbo: [[0, 0.42], [0.13, 0.6], [0.25, 0.86], [0.33, 0.97], [0.42, 1], [1, 1]],
+  v8: [[0, 0.62], [0.15, 0.76], [0.35, 0.9], [0.6, 1], [0.75, 1], [1, 0.94]],
+  petrol: [[0, 0.55], [0.15, 0.72], [0.33, 0.9], [0.55, 1], [0.75, 1], [1, 0.92]],
+  sc: [[0, 0.62], [0.12, 0.78], [0.25, 0.9], [0.45, 1], [1, 1]],
+  hybrid: [[0, 0.72], [0.13, 0.84], [0.25, 0.96], [0.33, 1], [1, 1]],
+  electric: [[0, 1], [1, 1]],
+  diesel: [[0, 0.62], [0.2, 0.85], [0.4, 1], [0.75, 1], [1, 0.85]],
+};
+
+/** an engine's torque over its revs: how its kind builds, held to its most power (kW, for `nm` N·m at most, at up to `redline` rpm), easing off at the red line */
+export function torqueCurve(kind: string, kw: number, nm: number, redline: number): [number, number][] {
+  const build = BUILDS[kind] ?? BUILDS.petrol!, cap = (kw * 1000) / (nm * redline * (Math.PI / 30)), out: [number, number][] = [];
+  const at = (x: number) => { let k = 1; while (k < build.length - 1 && build[k]![0] < x) k++; const [x0, y0] = build[k - 1]!, [x1, y1] = build[k]!; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); };
+  for (let i = 0; i <= 20; i++) {
+    const x = i / 20, tail = kind === "electric" ? 1 : 1 - 0.1 * Math.max(0, (x - 0.9) / 0.1);
+    out.push([x, Math.min(at(x), x > 0 ? cap / x : 1) * tail]);
+  }
+  // (the most of it 1: a peaky engine's cap can come just before its build is done)
+  const most = Math.max(...out.map(p => p[1]));
+  return out.map(([x, y]) => [x, y / most]);
+}
 
 // ---- the suspensions (real-world data and its sources: docs/suspension.md) ---------------------
 
@@ -211,24 +247,60 @@ export function driveSpec(name: string, _variant = 0): DriveSpec {
   return withSuspension(rawSpec(name));
 }
 
-type RawSpec = Omit<DriveSpec, "suspension" | "rollBars"> & { springs: Springs };
+type RawSpec = Omit<DriveSpec, "suspension" | "rollBars" | "gripLong" | "gripLat" | "give"> & { springs: Springs; /** 100–0 km/h, m; understeer gradient, deg/g; how much more grip the back has at the limit */ stop: number; under: number; spare: number };
 interface Springs { front: AxleData; rear: AxleData; /** deg/g */ roll: number }
 
-/** Work out the suspension for its weight on each axle, its tracks and its centre of mass. */
+/** Work out the suspension for its weight on each axle, its tracks and its centre of mass; and its tyres' grip, for what it holds on a skidpad and how short it stops. */
 function withSuspension(r: RawSpec): DriveSpec {
-  const { springs, ...rest } = r;
+  const { springs, stop, under, spare, ...rest } = r;
   const fw = r.wheels.find(w => w.front)!, bw = r.wheels.find(w => !w.front)!;
   // (the weight on each axle: by where the centre of mass is between them)
-  const share = (r.mid - bw.z) / (fw.z - bw.z);
-  const front = axle(springs.front, r.mass, share, 2 * Math.abs(fw.x)), rear = axle(springs.rear, r.mass, 1 - share, 2 * Math.abs(bw.x));
+  const share = (r.massZ - bw.z) / (fw.z - bw.z);
+  const front = axle(springs.front, r.mass, share, track(r.wheels, true)), rear = axle(springs.rear, r.mass, 1 - share, track(r.wheels, false));
   // the bars, for the roll gradient wanted, a little more of the roll stiffness at the front than its share of the weight
   const gradient = setBars(front, rear, r.mass, r.massY - rollAxisHeight(front, rear), springs.roll, Math.max(0.55, share + 0.05));
   return {
-    ...rest,
+    ...rest, ...tyreGrip(r, front, rear, { stop, under, spare }),
     suspension: { min: Math.min(front.min, rear.min), max: Math.max(front.max, rear.max), front, rear, gradient },
     rollBars: [front.bar, rear.bar],
   };
 }
+
+/** an axle's track: twice its wheels' mean distance from the middle (a model's may be a centimetre or two out) */
+export function track(wheels: readonly WheelSpec[], front: boolean): number {
+  const w = wheels.filter(x => x.front === front);
+  return (2 * w.reduce((a, x) => a + Math.abs(x.x), 0)) / w.length;
+}
+
+/** what a road test's numbers lose to the car's own drag, its brakes' and steering's imperfection (found by driving them: tests/carphysics.test.ts holds them to it) */
+const FOUND = { stop: 1.055, pad: 1.055, under: 0.87 };
+
+/**
+ * The tyres' grip on dry tarmac, standing, that gives the car's own road-test figures: across, each
+ * axle's so that with its weight moved to its outside tyres (by its roll stiffness, its roll centres,
+ * how high it sits) the front holds just what it held on the skidpad and the back `spare` more;
+ * along, so that it stops from 100 km/h in `stop` m. And how much its steering gives per g, for its
+ * understeer gradient (what its tyres' own slip doesn't make of it).
+ */
+function tyreGrip(r: RawSpec, front: Axle, rear: Axle, o: { stop: number; under: number; spare: number }): Pick<DriveSpec, "gripLong" | "gripLat" | "give"> {
+  const t = TYRES[r.tyre], W = r.mass * G, g = r.pad;
+  const kf = rollStiffness(front), kr = rollStiffness(rear), arm = r.massY - rollAxisHeight(front, rear);
+  // (the roll moment, and the little its lean adds)
+  const M = W * g * arm * (1 / (1 - (W * arm) / (kf + kr)));
+  const moved = (a: Axle, k: number) => ((M * k) / (kf + kr) + W * a.share * g * a.rc) / a.track;
+  const f = g / pairShare(W * front.share, moved(front, kf), t.load) * FOUND.pad, b = (g / pairShare(W * rear.share, moved(rear, kr), t.load)) * (1 + o.spare) * FOUND.pad;
+  // braking: the weight thrown on the front tyres costs a little (load sensitivity); the air helps a little
+  const a = 27.78 ** 2 / (2 * o.stop) / G, wheelbase = r.wheels[0]!.z - r.wheels[2]!.z, thrown = (a * r.massY) / wheelbase;
+  const eff = (front.share + thrown) * Math.max(0.6, 1 - (t.load * thrown) / front.share) + (rear.share - thrown) * Math.min(1.15, 1 + (t.load * thrown) / rear.share);
+  const air = (0.5 * 1.18 * r.drag * 27.78 ** 2 * 0.5) / W;
+  // understeer: the tyres' slip angles front and back at 0.3 g, and the rest the steering's give
+  const slip = (grip: number) => t.peakLat * (0.3 / grip) / (t.fall * Math.tan(Math.PI / (2 * t.fall)));
+  const own = (slip(f) - slip(b)) / 0.3;
+  return { gripLong: ((a - air - t.roll) / eff) * FOUND.stop, gripLat: [f, b], give: Math.max(0, (o.under * FOUND.under * Math.PI) / 180 - own) };
+}
+
+/** what the categories' typical vehicles share */
+const PLAIN = { rearSteer: 0, slack: 0, shift: 0.34, stall: 1.6, lag: 0.05, launch: 0.8, lsd: { front: 1.4, rear: 1.4, centre: 1.4 }, slip: 1, esc: 0.17 } as const;
 
 function rawSpec(name: string): RawSpec {
   const m = catalogModel(name);
@@ -237,37 +309,37 @@ function rawSpec(name: string): RawSpec {
     case "suv":
       // (a typical full-size SUV)
       return {
-        name, label: "SUV", mass: 2550, width: 1.98, length: 5.0, bottom: 0.34, top: 1.84, mid: 0, massY: 0.7,
+        name, label: "SUV", mass: 2550, width: 1.98, length: 5.0, bottom: 0.34, top: 1.84, mid: 0, massY: 0.7, massZ: 0,
         wheels: axles(1.52, -1.45, 0.4, 1.0),
-        springs: SUV,
+        springs: SUV, ...PLAIN, turns: 3.2, pad: 0.8, stop: 41, under: 3, spare: 0.08,
         steer: 0.6, torque: 500, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
-        drive: "all", lsd: 1.3, top_speed: 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, grip: 0.98, tyre: "road",
+        drive: "all", split: 0.42, top_speed: 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, tyre: "highway",
         wheelInertia: 2.0, drag: 1.25, rolling: 0.013,
         seat: [0.42, 0.95, 0.15], open: false, chase: { distance: 7.6, height: 2.6 },
       };
     case "pickup":
       // (a typical crew-cab pickup)
       return {
-        name, label: "pickup", mass: 2400, width: 2.0, length: 5.7, bottom: 0.36, top: 1.86, mid: 0.02, massY: 0.66,
+        name, label: "pickup", mass: 2400, width: 2.0, length: 5.7, bottom: 0.36, top: 1.86, mid: 0.02, massY: 0.66, massZ: 0.02,
         wheels: axles(1.82, -1.62, 0.41, 1.01),
-        springs: CREW_PICKUP,
+        springs: CREW_PICKUP, ...PLAIN, turns: 3.4, pad: 0.79, stop: 41.5, under: 3.4, spare: 0.08,
         steer: 0.58, torque: 470, rpm: 6000, idle: 750, engineInertia: 0.25, curve: LAZY,
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
-        drive: "all", lsd: 1.3, top_speed: 50, brake: 2900, brakeFront: 0.66, handbrake: 4000,
-        grip: 0.98, tyre: "road", wheelInertia: 2.0, drag: 1.4, rolling: 0.013,
+        drive: "all", split: 0.42, top_speed: 50, brake: 2900, brakeFront: 0.66, handbrake: 4000,
+        tyre: "highway", wheelInertia: 2.0, drag: 1.4, rolling: 0.013,
         seat: [0.42, 0.95, 0.6], open: false, chase: { distance: 8.0, height: 2.6 },
       };
     case "sedan":
     case "taxi":
       // (a typical mid-size saloon)
       return {
-        name, label: name === "taxi" ? "taxi" : "saloon", mass: 1500, width: 1.84, length: 4.86, bottom: 0.26, top: 1.38, mid: 0, massY: 0.5,
+        name, label: name === "taxi" ? "taxi" : "saloon", mass: 1500, width: 1.84, length: 4.86, bottom: 0.26, top: 1.38, mid: 0, massY: 0.5, massZ: 0,
         wheels: axles(1.48, -1.42, 0.33, 0.925, 0.22),
-        springs: SALOON,
+        springs: SALOON, ...PLAIN, turns: 2.8, pad: 0.88, stop: 39, under: 2.4, spare: 0.09,
         steer: 0.62, torque: 275, rpm: 6800, idle: 800, engineInertia: 0.16, curve: PETROL,
         gears: [3.6, 2.15, 1.45, 1.1, 0.87, 0.7], reverse: -3.4, final: 3.9, shiftUp: 6000, shiftDown: 2000,
-        drive: "rear", lsd: 1.5, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, grip: 1.05, tyre: "road",
+        drive: "rear", split: 0, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, tyre: "highway",
         wheelInertia: 1.1, drag: 0.68, rolling: 0.012,
         seat: [0.4, 0.75, -0.2], open: false, chase: { distance: 6.8, height: 2.2 },
       };
@@ -278,49 +350,95 @@ function rawSpec(name: string): RawSpec {
 
 /** each suspension kind the catalog names */
 const SPRINGS: Record<string, Springs> = { suv: SUV, suv_irs: SUV_IRS, pickup: CREW_PICKUP, pickup_coil: PICKUP_COIL, saloon: SALOON, sports: SPORTS, air_saloon: AIR_SALOON, air: AIR_TRUCK, van: CREW_PICKUP, heavy: CREW_PICKUP };
-/** each engine kind's torque over its revs */
-const CURVES: Record<string, [number, number][]> = { turbo: TURBO, v8: BIG_V8, sc: SUPERCHARGED, petrol: PETROL, hybrid: HYBRID, electric: ELECTRIC, diesel: LAZY };
-/** drag coefficient × frontal area, by kind, m² */
-const DRAG: Record<string, number> = { suv: 1.2, luxury_suv: 1.15, pickup: 1.35, sedan: 0.68, hatchback: 0.65, coupe: 0.62, van: 1.45, taxi: 0.7, bus: 5.5, truck: 6.5 };
-/** how high the body's bottom is over the ground, by kind, m; and its centre of mass, as a share of its height */
-const LOW: Record<string, [number, number]> = { suv: [0.36, 0.37], luxury_suv: [0.37, 0.37], pickup: [0.38, 0.35], sedan: [0.24, 0.34], hatchback: [0.22, 0.34], coupe: [0.2, 0.36], van: [0.3, 0.36], taxi: [0.24, 0.34], bus: [0.45, 0.33], truck: [0.5, 0.36] };
+/** how high the body's bottom is over the ground, by kind, m; and its centre of mass, as a share of its height (one with no figure of its own) */
+const LOW: Record<string, [number, number]> = { suv: [0.36, 0.38], luxury_suv: [0.37, 0.38], pickup: [0.38, 0.38], sedan: [0.24, 0.37], hatchback: [0.22, 0.37], coupe: [0.2, 0.37], van: [0.3, 0.39], taxi: [0.24, 0.37], bus: [0.45, 0.35], truck: [0.5, 0.37] };
+/** Jolt's limited-slip ratio for each kind of differential */
+const DIFF = { open: 6, lsd: 1.15, locked: 1.03 } as const;
+
+/**
+ * A catalog entry's handling (written by the catalog tool: tools/model-cars/handling.mjs, its own or
+ * its kind's typical one); for one without any (an old entry, a made-up one), a plain one of its kind.
+ */
+export function handlingOf(m: CatalogModel): Handling {
+  if (m.specs.handling) return m.specs.handling;
+  const low = m.category === "sedan" || m.category === "taxi" || m.category === "hatchback" || m.category === "coupe", big = m.category === "pickup" || m.category === "van";
+  const f = low ? SALOON.front : SUV.front, r = low ? SALOON.rear : SUV.rear, d = m.specs.drive;
+  return {
+    front: low ? 0.58 : big ? 0.56 : 0.53, cg: Math.round(m.size.height * (LOW[m.category] ?? [0, 0.38])[1] * 100) / 100, circle: Math.round((m.size.length * 1.25 + 5.6) * 10) / 10,
+    turns: low ? 2.8 : 3.3, tyre: "highway", pad: low ? 0.85 : big ? 0.71 : 0.75, stop: low ? 39 : big ? 44 : 42, under: low ? 2.8 : 3.4, spare: 0.09,
+    cd: low ? 0.3 : 0.38, area: Math.round(m.size.width * m.size.height * 0.78 * 100) / 100, split: d === "rwd" ? 0 : d === "fwd" ? 1 : 0.4, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [f.hz, f.droop, f.bump, f.unsprung], rear: [r.hz, r.droop, r.bump, r.unsprung], roll: low ? 4 : 5.5, damp: 1, anti: 1 },
+    shift: 0.28, stall: 1.8, lag: 0.08, slip: 1, esc: 8, nm: 0.93,
+  };
+}
+
+/** its kind of suspension (`springs`: what each corner's made of), tuned as this one's is */
+function springsOf(kind: string, h: Handling): Springs {
+  const base = SPRINGS[kind] ?? SUV, o = h.springs, held = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const tune = (a: AxleData, [hz, droop, bump, unsprung]: readonly number[], front: boolean): AxleData => ({
+    ...a, hz: hz!, droop: droop!, bump: bump!, unsprung: unsprung!,
+    bumpZeta: held(a.bumpZeta * o.damp, 0.2, 0.4), reboundZeta: held(a.reboundZeta * o.damp, 0.42, 0.85), anti: held(a.anti * o.anti, 0, 0.5), bypass: o.bypass ?? a.bypass,
+    // (a long-travel one's bump stops are taller)
+    stop: bump! > 0.15 ? Math.max(a.stop, 0.06) : a.stop,
+    // (a solid front axle: its springs inboard, its roll centre up at the track bar)
+    ...(front && h.solidFront ? { springBase: 0.66, rc: 0.4 } : {}),
+  });
+  return { front: tune(base.front, o.front, true), rear: tune(base.rear, o.rear, false), roll: o.roll };
+}
+
+/** The mean angle the front wheels turn to for a turning circle kerb to kerb (the outside front tyre's edge), for a wheelbase and track, the back ones steering `rear` against them, rad. */
+export function lockFor(circle: number, base: number, wide: number, tyre: number, rear = 0): number {
+  const r = circle / 2 - tyre / 2;
+  let ahead = 0, a = 0.5;
+  // (the turn's middle is level with the back axle, or `ahead` of it if that steers too)
+  for (let i = 0; i < 8; i++) {
+    const to = base - ahead, across = Math.sqrt(Math.max(1, r * r - to * to)) - wide / 2;
+    a = Math.atan(to / across);
+    ahead = across * Math.tan(rear);
+  }
+  return Math.min(0.72, Math.max(0.35, a));
+}
 
 /**
  * A catalog model's spec: its real vehicle's engine, gearbox, mass and top speed (catalog.json's
- * `specs`: the makers' figures), its size and wheels as its model has them, its seat from its
- * steering wheel; its suspension the kind its real one is. The torque a little under the real one's
- * (the game's gearbox shifts without a torque converter's and a shift's losses), or the catalog's
- * `game.nm`.
+ * `specs`: the makers' figures) and how it handles (`specs.handling`: where its weight is, its
+ * steering, its tyres and what they hold in a road test, its springs, its differentials), its size
+ * and wheels as its model has them, its seat from its steering wheel.
  */
 function fromCatalog(m: CatalogModel): RawSpec {
-  const r = m.specs, g = r.game ?? {}, size = m.size, cat = m.category;
+  const r = m.specs, g = r.game ?? {}, size = m.size, cat = m.category, h = handlingOf(m);
   const mass = g.mass ?? Math.round(r.kg + 80);
-  const front = Math.max(...m.wheels.map(w => w[1]));
-  const radius = m.wheel.radius, width = m.wheel.width;
-  const wheels = m.wheels.map(([x, z]) => W(x, z, radius, width, z > front - 0.3));
-  const [bottom, cg] = LOW[cat] ?? [0.32, 0.36];
-  const electric = r.engine === "electric";
+  const zs = m.wheels.map(w => w[1]), front = Math.max(...zs), radius = m.wheel.radius, width = m.wheel.width;
+  // (front left, front right, back left, back right, whichever order the model's file has them in)
+  const wheels = m.wheels.map(([x, z]) => W(x, z, radius, width, z > front - 0.3)).sort((a, b) => Number(b.front) - Number(a.front) || b.x - a.x);
+  const mean = (f: boolean) => { const w = wheels.filter(x => x.front === f); return w.reduce((a, x) => a + x.z, 0) / w.length; };
+  const zf = mean(true), zb = mean(false), wide = track(wheels, true);
+  const [bottom] = LOW[cat] ?? [0.32, 0.38];
+  const electric = r.engine === "electric", rear = ((h.rear ?? 0) * Math.PI) / 180;
   const at = m.steer.at;
   // (the driver's hip, from the steering wheel: as catalog.ts's model rigs have it, modelCars.ts's seatFor)
   const seat: [number, number, number] = g.seat ?? [at[0], at[1] - 0.31, at[2] - 0.52];
   return {
     name: m.id, label: g.label ?? m.label, mass, width: bodyWidth(m), length: Math.round(size.length * 0.99 * 1000) / 1000,
-    bottom, top: Math.round((size.height - 0.1) * 100) / 100, mid: 0, massY: Math.round(Math.max(0.45, size.height * cg) * 100) / 100,
+    bottom, top: Math.round((size.height - 0.1) * 100) / 100, mid: 0, massY: h.cg, massZ: zb + (zf - zb) * h.front,
     wheels,
-    springs: SPRINGS[r.springs] ?? SUV,
-    steer: g.steer ?? (cat === "bus" || cat === "truck" ? 0.55 : cat === "pickup" ? 0.58 : cat === "sedan" || cat === "coupe" || cat === "hatchback" ? 0.62 : 0.6),
-    torque: g.nm ?? Math.round(r.nm * 0.93), rpm: r.redline, idle: electric ? 300 : 650,
-    engineInertia: electric ? 0.08 : Math.round((0.1 + r.nm / 6000) * 100) / 100, curve: CURVES[r.engine] ?? PETROL,
-    gears: r.gears, reverse: -Math.abs(r.reverse), final: r.final,
-    shiftUp: Math.round(r.redline * (electric ? 0.93 : 0.9)), shiftDown: Math.round(r.redline * (electric ? 0.04 : 0.25)),
-    // (front-wheel drive is driven as all-wheel: the physics drives the back axle or all four)
-    drive: r.drive === "rwd" ? "rear" : "all", lsd: r.drive === "rwd" ? 1.5 : 1.3,
+    springs: springsOf(r.springs, h),
+    steer: g.steer ?? Math.round(lockFor(h.circle, zf - zb, wide, width, rear) * 1000) / 1000, rearSteer: rear, turns: h.turns, slack: ((h.slack ?? 0) * Math.PI) / 180,
+    torque: Math.round((g.nm ?? r.nm) * h.nm), rpm: r.redline, idle: electric ? 300 : 650,
+    engineInertia: electric ? 0.08 : Math.round((0.1 + r.nm / 6000) * 100) / 100, curve: torqueCurve(r.engine, r.kw, r.nm, r.redline),
+    // (a model's wheel may be a little smaller or larger than the real one's: geared for the road speeds the real one's gears have)
+    gears: r.gears, reverse: -Math.abs(r.reverse), final: h.tyreR ? Math.round(((r.final * radius) / h.tyreR) * 1000) / 1000 : r.final,
+    shiftUp: Math.round(r.redline * (electric ? 0.93 : 0.92)), shiftDown: Math.round(r.redline * (electric ? 0.04 : 0.25)),
+    shift: h.shift, stall: h.stall, lag: h.lag, launch: h.launch ?? 1,
+    drive: h.split <= 0 ? "rear" : h.split >= 1 ? "front" : "all", split: h.split,
+    lsd: { front: DIFF[h.frontDiff as keyof typeof DIFF] ?? DIFF.open, rear: DIFF[h.rearDiff as keyof typeof DIFF] ?? DIFF.open, centre: DIFF[h.centre as keyof typeof DIFF] ?? DIFF.lsd },
+    slip: h.slip, esc: (h.esc * Math.PI) / 180,
     top_speed: Math.round((r.top / 3.6) * 10) / 10,
-    brake: Math.round(mass * 1.22), brakeFront: 0.64, handbrake: Math.round(mass * 1.63),
-    // (road tyres: an SUV's or a pickup's heavy and tall on them, a saloon's lower and stickier)
-    grip: r.springs === "sports" ? 1.08 : cat === "sedan" || cat === "taxi" || cat === "hatchback" || cat === "coupe" ? 1.05 : 0.98, tyre: "road",
+    // (brakes able to lock any tyre: how short it stops is its tyres' doing)
+    brake: Math.round(mass * radius * 3.4), brakeFront: Math.min(0.74, Math.max(0.55, h.front + 0.12)), handbrake: Math.round(mass * 1.63),
+    tyre: h.tyre as TyreKind, pad: h.pad, stop: h.stop, under: h.under, spare: h.spare,
     wheelInertia: Math.round(radius * radius * 13.75 * 10) / 10,
-    drag: DRAG[cat] ?? 1.0, rolling: 0.013,
+    drag: Math.round(h.cd * h.area * 100) / 100, rolling: TYRES[h.tyre as TyreKind].roll,
     seat, open: false,
     chase: g.chase ?? { distance: Math.round((size.length * 1.55 + 0.1) * 10) / 10, height: Math.round((0.9 + size.height * 0.92) * 100) / 100 },
   };

@@ -1,12 +1,16 @@
 import * as THREE from "three";
-import type { VehicleKind } from "./vehicles";
-import { WHEEL_DETAIL, type WheelSpot } from "./wheels";
+import { carLods, type VehicleKind } from "./vehicles";
+import { WHEEL_DETAIL, wheelGeometry, type WheelSpot } from "./wheels";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from "./carMaterial";
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { cyberMade } from "./cybertruck";
-import { envLevel, modelMade, type LampKind } from "./modelCars";
+import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
+import { squashWheel, type Flat } from "./tyreSquash";
+import { rimLook, rimLookOf, type RimLook } from "./rimBlur";
 import { paintOf } from "./catalog";
+import { dressPacked, LAMP_COLOUR, PACKED_LAMPS, type PackedLook } from "./packed";
+import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
 import { ENV } from "../env/shared";
 
 /**
@@ -44,6 +48,10 @@ export interface VehicleRig {
    * (+ rolls forward) compose as a real wheel's; `position.y` is the wheel's centre height (its radius at rest).
    */
   wheels: THREE.Object3D[];
+  /** each of those wheels' tyres on the ground (tyreSquash.ts `pressWheel`: set after it's posed; round until then) */
+  tyres: Flat[];
+  /** its rims from the side, for when they're too fast to see their spokes (rimBlur.ts) */
+  rim: RimLook;
   /** the driver's door (front left, +x side), or null (quads, buggies) */
   door: null | {
     pivot: THREE.Object3D;            // rotate about its local y to open; set via open()
@@ -51,7 +59,10 @@ export interface VehicleRig {
     handleOutside: THREE.Vector3;     // model frame: where the hand grabs from outside
     handleInside: THREE.Vector3;      // model frame: the inside pull, for closing
     standAt: THREE.Vector3;           // model frame: where a person stands to open it (feet, outside, beside the door's front edge)
+    top?: number;                     // the top of its frame, m
   };
+  /** the driver's door's outside handle (model frame), whether or not the door opens (none known: null) */
+  handle?: THREE.Vector3 | null;
   /** the steering wheel (or handlebar) */
   steering: {
     pivot: THREE.Object3D;            // turned about its own column axis by set()
@@ -68,6 +79,8 @@ export interface VehicleRig {
     /** the lamps as they show now, after smoothing (0 … 1 each; for tests and readouts) */
     readonly now?: Readonly<{ head: number; brake: number; reverse: number; indicator: number; drl: number }>;
   };
+  /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
+  plate: PlateNo;
   dispose(): void;
 }
 
@@ -84,15 +97,20 @@ interface Made {
   handleOut: V3;
   handleIn: V3;
   standAt: V3;
+  doorTop?: number;
   wheel: { at: V3; r: number; tilt: number };
   hip: V3; feet: V3;
   /** the door opens this far, rad */
   swing: number;
   /** its own wheel (in its own frame: the axle along x, outside +x) */
   wheelMesh: THREE.BufferGeometry | THREE.Object3D;
+  /** more of the body and of the door, of its own materials (the Cybertruck's cabin and its door's card) */
+  cabin?: THREE.Object3D; doorCard?: THREE.Object3D;
   /** its rim's half width round from 9 o'clock (a rim that isn't round), its steering's turn at full lock */
   rimRadius?: (angle: number) => number;
   lock: number;
+  /** where its number plates go */
+  plates: PlateSpot[];
 }
 
 /** the drawn steering wheels of the models without their own (one each size) */
@@ -121,7 +139,8 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
       body: c.body, door: c.door, steer: c.steer, lamps: c.lamps,
       hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
       wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-      wheelMesh: c.wheel, rimRadius: c.rimRadius, lock: c.lock,
+      wheelMesh: c.wheel, rimRadius: c.rimRadius, lock: c.lock, cabin: c.cabin, doorCard: c.doorCard,
+      plates: carLods(kind, variant)?.plates[0] ?? [],
     };
     return { made: mm, wheels: c.spots, paint: null };
   }
@@ -137,9 +156,9 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
   }
   const mm: Made = {
     body: c.body, door: c.door, steer, lamps: c.lamps,
-    hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
+    hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt, doorTop: c.doorTop,
     wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-    wheelMesh: c.wheel, lock: c.lock,
+    wheelMesh: c.wheel, lock: c.lock, plates: c.plates,
   };
   return { made: mm, wheels: c.spots, paint: paintOf(kind.model, variant) };
 }
@@ -178,20 +197,32 @@ function beamsIn(scene: THREE.Object3D): Beam[] {
 }
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+/** rigs built so far (each one's number, until it's given one) */
+let rigs = 0;
 
 // ---- the rig ---------------------------------------------------------------------------------------
+
+/** A rig's rims from the side: where its own wheel's face is, in the colours of the traffic's (baked: a near one's may be in a picture). */
+function rimOf(id: string, wheel: THREE.BufferGeometry | THREE.Object3D, w: WheelSpot): RimLook {
+  const own = wheel instanceof THREE.Object3D ? rimLook(wheel, w.radius) : rimLookOf(wheel, w.radius), g = wheelGeometry(id, "near");
+  return g ? { ...rimLookOf(g, w.radius), out: own.out } : own;
+}
 
 /** A driveable vehicle as a rig (see the top of this file). */
 export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const { made: mm, wheels: spots, paint: own } = partsFor(kind, variant);
   const root = new THREE.Group();
   root.name = `rig ${kind.name} ${variant}`;
+  holdNear(kind.name);
+  let gone = false;
   const owned: THREE.BufferGeometry[] = [];
   const ownMats: THREE.Material[] = [];
   const lampAttrs: THREE.InstancedBufferAttribute[] = [];
   /** the model's materials this rig lights or paints (its own copies), and every one it shows (to dim their reflections at night) */
   const lampMats: { mat: THREE.MeshStandardMaterial; kind: LampKind }[] = [];
   const shown = new Set<THREE.MeshStandardMaterial>();
+  /** the packed ones' paint and lamps (packed.ts), and which lamps each has */
+  const packs: { look: PackedLook; lamps: LampKind[] }[] = [];
   const copies = new Map<THREE.Material, THREE.Material>();
   const paint = own ? new THREE.Color(own) : null;
 
@@ -205,6 +236,18 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         if (!mesh.isMesh) return;
         const swap = (m: THREE.Material): THREE.Material => {
           const sm = m as THREE.MeshStandardMaterial, lamp = sm.userData.lampKind as LampKind | undefined;
+          if (sm.userData.packed) {
+            let c = copies.get(m) as THREE.MeshStandardMaterial | undefined;
+            if (!c) {
+              copies.set(m, c = sm.clone());
+              const look = dressPacked(c);
+              if (paint) look.paint.set(paint.r, paint.g, paint.b, 1);
+              packs.push({ look, lamps: (sm.userData.lamps ?? []) as LampKind[] });
+              ownMats.push(c);
+              shown.add(c);
+            }
+            return c;
+          }
           const recolour = paint && sm.userData.role === "paint";
           if (!lamp && !recolour) { shown.add(sm); return m; }
           let c = copies.get(m) as THREE.MeshStandardMaterial | undefined;
@@ -234,15 +277,21 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   root.add(part(mm.body, "body", true));
+  if (mm.cabin) root.add(part(mm.cabin, "cabin", false));
+  const plates = new PlatePair(plateFor(++rigs, kind.category), mm.plates);
+  root.add(plates.mesh);
 
   // the wheels, FL FR RL RR (the model's own, its outside towards +x: turned round for the right side)
   const order = orderWheels(spots);
+  const tyres: Flat[] = [];
   const wheels = order.map((w, i) => {
     const pivot = new THREE.Object3D();
     pivot.name = ["FL", "FR", "RL", "RR"][i]!;
     pivot.rotation.order = "YXZ";
     pivot.position.set(w.x, w.radius, w.z);
-    const m = part(mm.wheelMesh, "wheel", false);
+    const m = part(mm.wheelMesh, "wheel", false), mine: THREE.Material[] = [];
+    tyres.push(squashWheel(m, w.width / 2, w.radius, mine));
+    for (const c of mine) { ownMats.push(c); shown.add(c as THREE.MeshStandardMaterial); }
     if (w.side < 0) m.rotation.y = Math.PI;
     pivot.add(m);
     root.add(pivot);
@@ -264,6 +313,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     pivot.name = "door";
     pivot.position.set(...mm.hinge);
     pivot.add(part(mm.door, "door panel", true));
+    if (mm.doorCard) pivot.add(part(mm.doorCard, "door card", false));
     root.add(pivot);
     const swing = mm.swing;
     door = {
@@ -272,6 +322,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       handleOutside: new THREE.Vector3(...mm.handleOut),
       handleInside: new THREE.Vector3(...mm.handleIn),
       standAt: new THREE.Vector3(...mm.standAt),
+      top: mm.doorTop,
     };
   }
 
@@ -340,25 +391,27 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       now.reverse = lampLevel(revT);
       now.indicator = s.indicator ?? 0;
       now.drl = s.drl ?? 0;
+      plates.light(now.head);
       const w = now.indicator + 1 + (now.drl < 0.5 ? 4 : 0);
       for (const a of lampAttrs) {
         a.array[0] = now.head; a.array[1] = now.brake; a.array[2] = now.reverse; a.array[3] = w;
         a.needsUpdate = true;
       }
-      // (a model's lamps: their own materials, lit)
-      if (lampMats.length) {
+      // (a model's lamps lit: each kind's own material, or its number on a packed one's corners)
+      if (lampMats.length || packs.length) {
         const blink = blinkAt(ENV.time.value);
+        const level = (k: LampKind): number => k === "head" ? now.head * LAMP_POWER.head * 0.6
+          : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
+          : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 3
+          : k === "brake" ? now.brake * 3.5
+          : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
+          : (k === "indL" ? now.indicator > 0 : now.indicator < 0) ? blink * 3 : 0;
         for (const { mat, kind: k } of lampMats) {
-          const level = k === "head" ? now.head * LAMP_POWER.head * 0.6
-            : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
-            : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 3
-            : k === "brake" ? now.brake * 3.5
-            : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
-            : (k === "indL" ? now.indicator > 0 : now.indicator < 0) ? blink * 3 : 0;
           if (!mat.emissiveMap) mat.emissive.set(LAMP_COLOUR[k]);
           else mat.emissive.set(0xffffff);
-          mat.emissiveIntensity = level;
+          mat.emissiveIntensity = level(k);
         }
+        for (const { look, lamps: has } of packs) for (const k of has) look.lamps[PACKED_LAMPS.indexOf(k)] = level(k);
       }
       // (the reflections dimmed at night)
       const env = envLevel();
@@ -405,23 +458,25 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, door, steering,
+    root, wheels, tyres, rim: rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
+    get plate() { return plates.plate; },
+    set plate(p: PlateNo) { plates.plate = p; },
     dispose() {
       release();
+      plates.dispose();
       glow?.dispose();
       glow = null;
       for (const g of owned) g.dispose();
       for (const m of ownMats) m.dispose();
       root.removeFromParent();
+      if (!gone) { gone = true; letNearGo(kind.name); }
     },
   };
 }
 
 /** the lamps' colours (a lamp material without a glow picture of its own) */
-const LAMP_COLOUR: Record<LampKind, string> = { head: "#fff3e2", drl: "#f4f8ff", tail: "#ff1a10", brake: "#ff1408", reverse: "#ffffff", indL: "#ff8a10", indR: "#ff8a10" };
-
 function mid(a: V3, b: V3): V3 {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(a[2], b[2])];
 }

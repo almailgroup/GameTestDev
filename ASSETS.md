@@ -164,6 +164,17 @@ The Cybertruck (`cybertruck.glb`, CC BY 4.0, by Lexyc16) is built by its own too
 Other commands: `rebuild [ids]` builds the catalog's models again from their downloads,
 `classify --meta page.json` says what kind a page reads as, `credits` writes CREDITS.md again.
 
+### Number plates (`src/world/traffic/plateArt.ts`, `plates.ts`)
+
+Kuwait's plates, drawn in code after the Ministry of Interior's own pictures of the ones in use
+(<https://www.moi.gov.kw/gdt/plate>, General Traffic Department) and photographs of real ones: the
+layouts, the colours (black on white for private cars, on yellow for public transport), the codes and
+the sizes (335 × 155, 520 × 110 and 325 × 83 mm). None of those pictures is in the game: the digits
+are our own strokes, "دولة الكويت" is set in **Noto Naskh Arabic Bold** (© The Noto Project Authors,
+SIL Open Font License 1.1) and the long plate's KUWAIT in **Liberation Sans Bold** (© Red Hat, Inc.,
+SIL Open Font License 1.1), both as outlines. The numbers are random; one that matches a real car's is
+chance.
+
 ## Road signs (`public/assets/signs/`)
 
 `road-signs.webp`: Kuwait's road signs, drawn from the SVGs in Wikimedia Commons'

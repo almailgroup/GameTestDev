@@ -21,6 +21,8 @@ export interface CarSpot {
   z: number;
   /** its turn about the upright (its nose, +z of the model, turned as three.js turns) */
   yaw: number;
+  /** on the bare ground or a street (its height may be out by a slope or a kerb): stood on what's drawn there, wheel by wheel (ParkedCars.ts). Not given: on a floor its builder made, as placed */
+  ground?: boolean;
   /** drawn only while this (and everything it's in) is visible: the builder's group */
   owner: THREE.Object3D | null;
 }

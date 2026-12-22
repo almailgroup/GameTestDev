@@ -16,6 +16,10 @@
 //              coil-sprung live axle behind), "suv_irs" (independent at both ends), "pickup" (a live
 //              axle on leaves), "pickup_coil" (on coils), "saloon", "sports", "van", "air" (air springs), "heavy"
 
+//   handling   how it drives: tools/model-cars/handling.mjs (its own, or its kind's typical)
+
+import { handlingOf } from "./handling.mjs";
+
 const AT10 = [4.696, 2.985, 2.146, 1.769, 1.52, 1.275, 1.0, 0.854, 0.689, 0.636];
 const TOY10 = [4.923, 3.153, 2.349, 1.879, 1.462, 1.193, 1.0, 0.792, 0.64, 0.598];
 const ZF8 = [4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67];
@@ -24,10 +28,10 @@ const GM10 = [4.69, 2.99, 2.15, 1.77, 1.52, 1.28, 1.0, 0.85, 0.69, 0.64];
 
 /** the vehicles known, matched by their page's name (and tags) */
 export const KNOWN = [
-  { match: /land.?cruiser.?300|lc.?300/, make: "Toyota", model: "Land Cruiser 300 VX.R", label: "full-size SUV", kw: 305, nm: 700, kg: 2630, length: 4.985, wheelbase: 2.85, gears: TOY10, reverse: 4.0, final: 3.31, to100: 6.7, top: 210, drive: "4wd", engine: "turbo", redline: 6000, springs: "suv", game: { nm: 650 } },
+  { match: /land.?cruiser.?300|lc.?300/, make: "Toyota", model: "Land Cruiser 300 VX.R", label: "full-size SUV", kw: 305, nm: 700, kg: 2630, length: 4.985, wheelbase: 2.85, gears: TOY10, reverse: 4.0, final: 3.31, to100: 6.7, top: 210, drive: "4wd", engine: "turbo", redline: 6000, springs: "suv" },
   { match: /land.?cruiser.?250|lc.?250|prado/, make: "Toyota", model: "Land Cruiser 250", label: "mid-size SUV", kw: 243, nm: 630, kg: 2470, length: 4.925, wheelbase: 2.85, gears: ZF8, reverse: 3.6, final: 3.31, to100: 7.6, top: 175, drive: "4wd", engine: "hybrid", redline: 6000, springs: "suv" },
-  { match: /qx80|qx56/, make: "Infiniti", model: "QX80", label: "luxury full-size SUV", kw: 298, nm: 560, kg: 2700, length: 5.34, wheelbase: 3.075, gears: [4.887, 3.17, 2.027, 1.412, 1.0, 0.864, 0.775], reverse: 3.858, final: 3.357, to100: 6.7, top: 210, drive: "4wd", engine: "v8", redline: 6400, springs: "suv_irs", game: { nm: 550 } },
-  { match: /lx.?700h|lx700/, make: "Lexus", model: "LX700h", label: "hybrid luxury SUV", kw: 341, nm: 790, kg: 2800, length: 5.1, wheelbase: 2.85, gears: TOY10, reverse: 4.0, final: 3.31, to100: 6.5, top: 210, drive: "4wd", engine: "hybrid", redline: 6000, springs: "suv", game: { nm: 680 } },
+  { match: /qx80|qx56/, make: "Infiniti", model: "QX80", label: "luxury full-size SUV", kw: 298, nm: 560, kg: 2700, length: 5.34, wheelbase: 3.075, gears: [4.887, 3.17, 2.027, 1.412, 1.0, 0.864, 0.775], reverse: 3.858, final: 3.357, to100: 6.7, top: 210, drive: "4wd", engine: "v8", redline: 6400, springs: "suv_irs" },
+  { match: /lx.?700h|lx700/, make: "Lexus", model: "LX700h", label: "hybrid luxury SUV", kw: 341, nm: 790, kg: 2800, length: 5.1, wheelbase: 2.85, gears: TOY10, reverse: 4.0, final: 3.31, to100: 6.5, top: 210, drive: "4wd", engine: "hybrid", redline: 6000, springs: "suv" },
   { match: /cybertruck/, make: "Tesla", model: "Cybertruck", label: "electric pickup", kw: 447, nm: 900, kg: 3104, length: 5.683, wheelbase: 3.807, gears: [1.0], reverse: 1.0, final: 12, to100: 4.3, top: 180, drive: "awd", engine: "electric", redline: 15000, springs: "air" },
   { match: /gladiator/, make: "Jeep", model: "Gladiator", label: "mid-size pickup", kw: 213, nm: 353, kg: 2200, length: 5.539, wheelbase: 3.487, gears: ZF8, reverse: 3.295, final: 4.1, to100: 8.0, top: 170, drive: "4wd", engine: "petrol", redline: 6400, springs: "pickup_coil" },
   { match: /ram.?1500.?trx|\btrx\b/, make: "Ram", model: "1500 TRX", label: "performance pickup", kw: 523, nm: 881, kg: 2914, length: 5.916, wheelbase: 3.686, gears: ZF8, reverse: 3.53, final: 3.55, to100: 4.5, top: 190, drive: "4wd", engine: "sc", redline: 6200, springs: "pickup_coil" },
@@ -71,37 +75,7 @@ export const TYPICAL = {
 export function lookUp(meta, category) {
   const text = ` ${[meta.name, ...(meta.tags ?? []).map(t => (typeof t === "string" ? t : t?.name))].join(" ").toLowerCase()} `;
   const k = KNOWN.find(e => e.match.test(text));
-  if (k) { const { match, ...rest } = k; return { ...rest, known: true }; }
-  return { ...TYPICAL[category], make: null, model: null, known: false };
-}
-
-/** how much a drag coefficient times frontal area each kind has, m² */
-const DRAG = { suv: 1.2, luxury_suv: 1.15, pickup: 1.35, sedan: 0.68, hatchback: 0.65, coupe: 0.62, van: 1.45, taxi: 0.7, bus: 5.5, truck: 6.5, motorbike: 0.4 };
-
-/**
- * The game's driving numbers (src/engine/vehicle/specs.ts reads them from the catalog) from the
- * real ones: the engine's torque a little under the real one's (the game's gearbox shifts without a
- * torque converter's or a shift's losses), its weight with a driver, its brakes for its weight, the
- * chase camera for its size.
- */
-export function gameSpec(real, category, size) {
-  const torque = real.game?.nm ?? Math.round(real.nm * 0.93);
-  const idle = real.engine === "electric" ? 300 : real.engine === "diesel" ? 700 : 700;
-  const mass = Math.round(real.kg + 80);
-  const big = Math.max(0, size.length - 4.5);
-  return {
-    mass, torque, rpm: real.redline, idle, curve: real.engine,
-    gears: real.gears, reverse: -Math.abs(real.reverse), final: real.final,
-    shiftUp: Math.round(real.redline * (real.engine === "electric" ? 0.93 : 0.9)), shiftDown: Math.round(real.redline * (real.engine === "electric" ? 0.04 : 0.3)),
-    drive: real.drive === "fwd" ? "front" : real.drive === "rwd" ? "rear" : "all",
-    lsd: real.drive === "rwd" ? 1.5 : 1.3,
-    topSpeed: Math.round((real.top / 3.6) * 10) / 10,
-    brake: Math.round(mass * 1.25), handbrake: Math.round(mass * 1.65),
-    grip: category === "coupe" ? 1.12 : real.springs === "sports" ? 1.08 : 1.05,
-    drag: DRAG[category] ?? 1.0, rolling: 0.013,
-    springs: real.springs,
-    engineInertia: real.engine === "electric" ? 0.08 : Math.round((0.12 + real.nm / 4000) * 100) / 100,
-    steer: category === "bus" || category === "truck" ? 0.55 : category === "coupe" || category === "hatchback" ? 0.62 : 0.6,
-    chase: { distance: Math.round((6.8 + big * 1.1) * 10) / 10, height: Math.round((2.2 + Math.max(0, size.height - 1.4) * 0.8) * 100) / 100 },
-  };
+  if (k) { const { match, ...rest } = k; return { ...rest, handling: handlingOf(k.model, category, k.drive), known: true }; }
+  const t = TYPICAL[category];
+  return { ...t, handling: handlingOf(null, category, t?.drive), make: null, model: null, known: false };
 }

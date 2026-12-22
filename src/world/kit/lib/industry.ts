@@ -937,8 +937,6 @@ export const CATALOG: Record<string, (k: Kit) => void> = {
   wheelLoader: k => wheelLoader(k, 2),
   wheelLoader2: k => wheelLoader(k, 5),
   towerCrane: k => towerCrane(k, 40),
-  dumpTruck: k => dumpTruck(k, 1),
-  dumpTruck2: k => dumpTruck(k, 4),
   forklift: k => forklift(k),
   containerStack: k => containerStack(k, 3),
   containerStack2: k => containerStack(k, 8),

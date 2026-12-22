@@ -6,7 +6,9 @@ import type { Road } from "../src/world/traffic/roads";
 import { VEHICLES, carLods, parked } from "../src/world/traffic/vehicles";
 import { useModelCars } from "./helpers/modelCars";
 import { Kit } from "../src/world/kit/Kit";
-import { rollAngle, steerFromArc, wheelGeometry, wheelMatrix, wheelTriangles, type WheelSpot } from "../src/world/traffic/wheels";
+import { MODELS } from "../src/world/traffic/catalog";
+import { madeSize, rollAngle, steerFromArc, WheelBatch, wheelGeometry, wheelMatrix, wheelTriangles, type WheelSpot } from "../src/world/traffic/wheels";
+import { WHEEL_LEVELS, WHEEL_TRIANGLES } from "../src/world/traffic/wheelShapes";
 
 const DT = 1 / 30;
 
@@ -236,18 +238,24 @@ describe("the traffic", () => {
     const scene = new THREE.Scene();
     const t = new Traffic(scene, [straight(2)], { seed: 10 });
     run(t, 10, new THREE.Vector3(30, 0, 0));
-    let drawn = 0, wheels = 0;
+    let drawn = 0, wheels = 0, shades = 0;
     for (const o of scene.children) {
       expect(o).toBeInstanceOf(THREE.InstancedMesh);
       const m = o as THREE.InstancedMesh;
       // (the wheels: instanced too, a few meshes for them all; the plain far ones cast no shadow)
-      if (m.name.includes("wheels")) { if (!m.name.includes("caliper")) wheels += m.count; continue; }
+      if (m.name.includes("wheels")) { wheels += m.count; continue; }
+      // (and one mesh for the dark under them all)
+      if (m.name === "car rim blur") continue;
+      if (m.name === "car ground shadow") { shades++; expect(m.count).toBeLessThanOrEqual(t.count); continue; }
+      // (their number plates: one mesh for them all, tests/plates.test.ts)
+      if (m.name === "traffic plates") continue;
       expect(m.castShadow).toBe(true);
       drawn += m.count;
     }
     expect(drawn).toBe(t.count);
+    expect(shades).toBe(1);
     const near = all(t).filter(v => (v.x - 30) ** 2 + v.z ** 2 < 230 ** 2);
-    expect(wheels).toBe(near.reduce((n, v) => n + (v.kind.name === "scooter" ? 2 : v.kind.name === "tanker" ? 6 : 4), 0));
+    expect(wheels).toBe(near.length * 4);
     t.dispose();
     expect(scene.children).toHaveLength(0);
   });
@@ -298,7 +306,7 @@ describe("wheels", () => {
   it("are placed, steered and rolled the right way round", () => {
     const car = new THREE.Matrix4().makeTranslation(10, 0, 20).elements;
     const out = new Float32Array(16), m = new THREE.Matrix4(), p = new THREE.Vector3();
-    const left: WheelSpot = { x: 0.8, z: 1.4, radius: 0.35, width: 0.24, front: true, style: "alloy", side: 1 };
+    const left: WheelSpot = { x: 0.8, z: 1.4, radius: 0.35, width: 0.24, front: true, style: "lc300", side: 1 };
     const right: WheelSpot = { ...left, x: -0.8, side: -1 };
     for (const w of [left, right]) {
       // in its place, its axle across the vehicle, its outer face outwards
@@ -322,15 +330,62 @@ describe("wheels", () => {
     }
   });
 
-  it("are detailed close up, and plain further off", () => {
-    for (const style of ["alloy", "steel", "truck", "moto", "knobby"] as const) {
-      const near = wheelTriangles(style, "near"), mid = wheelTriangles(style, "mid");
-      expect(near, style).toBeGreaterThan(800);
-      expect(near, style).toBeLessThan(1800);
-      expect(mid, style).toBeLessThan(260);
-      // (the tyre, the rim and the hub, in one, with normals for the light)
-      const g = wheelGeometry(style, "near")!;
-      expect(g.getAttribute("normal")?.count).toBe(g.getAttribute("position")!.count);
+  it("are each model's own, detailed close up and plain further off, their outside outwards", () => {
+    const shapes = new Set<string>();
+    for (const { id } of MODELS) {
+      const near = wheelTriangles(id, "near"), mid = wheelTriangles(id, "mid"), far = wheelTriangles(id, "far");
+      expect(near, id).toBeGreaterThan(800);
+      expect(near, id).toBeLessThanOrEqual(WHEEL_TRIANGLES.near);
+      expect(mid, id).toBeGreaterThan(100);
+      expect(mid, id).toBeLessThanOrEqual(WHEEL_TRIANGLES.mid);
+      expect(far, id).toBeGreaterThan(20);
+      expect(far, id).toBeLessThanOrEqual(WHEEL_TRIANGLES.far);
+      for (const level of WHEEL_LEVELS) {
+        const g = wheelGeometry(id, level)!, p = g.getAttribute("position"), n = g.getAttribute("normal"), ix = g.index!;
+        expect(n.count, id).toBe(p.count);
+        g.computeBoundingBox();
+        const b = g.boundingBox!, r = madeSize(id)!.r;
+        // (round, about its axle, the size its vehicle's physics has)
+        expect(b.max.y / r, `${id} ${level}`).toBeGreaterThan(0.94);
+        for (const v of [-b.min.y, b.max.z, -b.min.z]) expect(v / r, `${id} ${level}`).toBeGreaterThan(0.9);
+        // (seen from outside, its faces look out: area towards +x at least two thirds of the wheel's circle)
+        let out = 0;
+        for (let t = 0; t < ix.count; t += 3) {
+          const [a, c, d] = [0, 1, 2].map(k => ix.getX(t + k)) as [number, number, number];
+          out += Math.max(0, ((p.getY(c) - p.getY(a)) * (p.getZ(d) - p.getZ(a)) - (p.getZ(c) - p.getZ(a)) * (p.getY(d) - p.getY(a))) / 2);
+        }
+        expect(out / (Math.PI * r * r), `${id} ${level} faces outwards`).toBeGreaterThan(0.66);
+      }
+      const p = wheelGeometry(id, "near")!.getAttribute("position");
+      shapes.add(Array.from({ length: 400 }, (_, i) => p.getX(i).toFixed(3)).join());
     }
+    expect(shapes.size, "no two models on the same wheel").toBe(MODELS.length);
+    expect(wheelTriangles("no such model", "near")).toBe(0);
+  });
+
+  it("are drawn in one go a level, whatever the vehicles: each instance its own model's row of the picture", () => {
+    const scene = new THREE.Scene(), b = new WheelBatch(scene, "test"), car = new THREE.Matrix4().elements;
+    const spot = (style: string): WheelSpot => ({ x: 0.8, z: 1.4, radius: madeSize(style)!.r, width: madeSize(style)!.w, front: true, style, side: 1 });
+    b.begin();
+    for (const { id } of MODELS) { b.add(car, 0, spot(id), 0.4, 0, 0, true); b.add(car, 0, spot(id), 0.4, 0, 0, false); }
+    b.add(car, 0, { ...spot("lc300"), style: "no such model" }, 0.4, 0, 0, true);
+    b.end();
+    expect(scene.children.length).toBe(2);
+    for (const [k, level] of (["near", "mid"] as const).entries()) {
+      const m = scene.children[k] as THREE.InstancedMesh, kind = m.geometry.getAttribute("aWheel"), corners = WHEEL_TRIANGLES[level] * 3;
+      expect(m.count).toBe(MODELS.length);
+      expect(m.geometry.getAttribute("position").count).toBe(corners);
+      const sh = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: "", fragmentShader: "" };
+      (m.customDepthMaterial as THREE.Material).onBeforeCompile(sh as never, null as never);
+      const d = (sh.uniforms.uWheels!.value as THREE.DataTexture).image.data as unknown as Float32Array;
+      MODELS.forEach(({ id }, i) => {
+        // (its first corner, and nothing after its last)
+        const g = wheelGeometry(id, level)!, at = kind.getX(i) * corners * 8, j = g.index!.getX(0);
+        for (let a = 0; a < 3; a++) expect(d[at + a], id).toBeCloseTo(g.getAttribute("position").getComponent(j, a), 5);
+        if (g.index!.count < corners) expect(d.subarray(at + g.index!.count * 8, at + corners * 8).every(v => v === 0), id).toBe(true);
+      });
+    }
+    b.dispose();
+    expect(scene.children.length).toBe(0);
   });
 });
