@@ -68,8 +68,10 @@ export class Hud {
     this.help.hidden = !this.help.hidden;
   }
 
+  /** the numbers and the graph (without them only the frame rate's shown) */
   set visible(v: boolean) {
     this.box.hidden = !v;
+    this.last = 0;
   }
 
   update(dt: number, p: Player, fps: number, physicsMs: number, people: number, paused: boolean, drawn?: { people: number; ground?: { chunks: number; of: number; triangles: number } }): void {
@@ -86,6 +88,7 @@ export class Hud {
     const now = performance.now();
     if (now - this.last < 100) return;
     this.last = now;
+    if (this.box.hidden) { this.perf.textContent = `${Math.round(fps)} fps`; return; }
     const n = b.groundNormal;
     const slope = b.ground === "air" ? "–" : `${Math.round((Math.acos(Math.min(1, n.y)) * 180) / Math.PI)}°`;
     const deg = (r: number) => `${r >= 0 ? "" : "−"}${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;

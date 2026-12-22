@@ -388,6 +388,7 @@ export async function startReal(s: Shared): Promise<void> {
   };
   document.body.classList.add("has-minimap");
   const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
+  if (touch) input.touchFirst();
   const urbanAt = (x: number, z: number) => {
     const [i, j] = tileOf(x, z), n = rw.index.tiles.find(t => t[0] === i && t[1] === j)?.[3] ?? 0;
     return Math.min(1, n / 60);
@@ -409,9 +410,12 @@ export async function startReal(s: Shared): Promise<void> {
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
 
-  // the stats of the streaming, in the corner
+  // the stats of the streaming, in the corner (with the readout, when it's ticked in the side panel:
+  // it's for whoever works on the game, and covers the mini map and half a phone's screen)
   const readout = document.createElement("div");
   readout.className = "real-stats";
+  readout.hidden = true;
+  hud.visible = false;
   Object.assign(readout.style, { position: "absolute", left: "8px", bottom: "8px", font: "11px/1.35 system-ui, sans-serif", color: "#fff", background: "rgba(0,0,0,0.45)", padding: "4px 7px", borderRadius: "5px", pointerEvents: "none", whiteSpace: "pre", zIndex: "5" });
   // (on a phone, up top: the stick and the mini map take the bottom corners)
   if (quality.mobile) Object.assign(readout.style, { bottom: "", top: "52px", font: "10px/1.3 system-ui, sans-serif" });
@@ -442,7 +446,7 @@ export async function startReal(s: Shared): Promise<void> {
     physicsView: on => { physicsView.visible = on; }, relaxed: on => { player.style = on ? "Relaxed" : "Neutral"; },
     readout: on => { hud.visible = on; readout.hidden = !on; }, changed: () => world.setGravity(settings.gravity),
     trip: () => player.trip(), ball: () => {}, clearBalls: () => {},
-  });
+  }, false);
   const clips = [...assets.clips.keys()].filter(n => n !== "A_TPose").sort();
   let seed = playerSeed;
   const panel = createPanel(app, clips, {

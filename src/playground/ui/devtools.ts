@@ -30,7 +30,8 @@ export interface ToolEvents {
 
 interface Num { label: string; min: number; max: number; step: number; get(): number; set(v: number): void; show?(v: number): string }
 
-export function createTools(spots: { name: string; key: string }[], s: DevSettings, ev: ToolEvents) {
+/** (`readoutOn`: whether the numbers are on the screen to begin with) */
+export function createTools(spots: { name: string; key: string }[], s: DevSettings, ev: ToolEvents, readoutOn = true) {
   const refreshers: (() => void)[] = [];
   const changed = () => { save(s); ev.changed(); };
 
@@ -62,7 +63,7 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
   slow.addEventListener("input", () => { slowOut.textContent = `${Math.round(Number(slow.value) * 100)}%`; ev.timeScale(Number(slow.value)); });
 
   const view = check("Show the physics (V)", false, v => ev.physicsView(v));
-  const readout = check("Readout and speed graph", true, v => ev.readout(v));
+  const readout = check("Readout and speed graph", readoutOn, v => ev.readout(v));
   const relaxed = check("Relaxed walking style", false, v => ev.relaxed(v));
 
   const copyBtn = el("button", { class: "pn-btn pn-small", type: "button", onclick: async () => {
