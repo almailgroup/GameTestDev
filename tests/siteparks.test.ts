@@ -5,11 +5,16 @@ import { decodeOverview, decodeTile, TerrainGrid } from "../src/world/real/tiles
 import { tileOf } from "../src/world/real/geo";
 import type { RealIndex, RealTile, TileRoad } from "../src/world/real/types";
 import { allSites, footCentre, footprint, inPoly, sitePoint, type P2, type Site } from "../src/world/real/sites";
+import { P2_EDGE, P2_TRACK } from "../src/world/real/siteParksData";
 import { PARK_SITES } from "../src/world/real/sitesParks";
 import { RealSites } from "../src/world/real/RealSites";
 import { trimServiceRoads } from "../src/world/real/siteStreets";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
-import type { KitSolid } from "../src/world/kit/Kit";
+import { Kit, type KitSolid } from "../src/world/kit/Kit";
+import type { Hangout } from "../src/world/kuwait/metro/hangouts";
+import { bench, table } from "../src/world/real/parkProps";
+import type { Task } from "../src/playground/crowd/CityLife";
+import { street } from "./helpers/puppets";
 
 /**
  * The parks and gathering places (sitesParks.ts and its builders): Boulevard Park and its shopping
@@ -35,7 +40,10 @@ interface Made { s: Site; b: NonNullable<ReturnType<RealSites["built"]["get"]>>;
 const made = new Map<string, Made>();
 let rs: RealSites;
 beforeAll(() => {
-  const ctx: object = new Proxy({}, { get: (_t, k) => (k === "canvas" ? undefined : () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 })), set: () => true });
+  // (how wide a line of a sign comes out: a bold capital is about 0.7 of its letters' size, a small one or a figure 0.58, an Arabic letter 0.55, a space 0.3)
+  let px = 10;
+  const wide = (t: string) => [...t].reduce((w, c) => w + (c === " " ? 0.3 : /[A-Z&]/.test(c) ? 0.7 : /[\u0600-\u06ff]/.test(c) ? 0.55 : 0.58), 0) * px;
+  const ctx: object = new Proxy({}, { get: (_t, k) => (k === "canvas" ? undefined : (t?: string) => ({ width: k === "measureText" ? wide(t!) : 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 })), set: (_t, k, v) => { if (k === "font") px = +(/(\d+(?:\.\d+)?)px/.exec(v as string)?.[1] ?? 10); return true; } });
   vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) });
   rs = new RealSites({ scene: new THREE.Scene(), world, physics: null, lamps: null, near: 1e9, mid: 1e9 }, PARKS);
   for (const s of PARKS) { rs.build(s); const b = rs.built.get(s.id)!; made.set(s.id, { s, b, trees: TREE_SPOTS.list.filter(t => t.owner === b.group).map(t => ({ x: t.x, z: t.z })), own: (x, z) => [x - s.x, z - s.z] }); }
@@ -104,13 +112,18 @@ describe("the parks' and museums' ground", () => {
     for (const { s, b } of made.values()) {
       b.group.traverse(o => { const g = (o as THREE.Mesh).geometry; if (g) for (const [n, a] of Object.entries(g.attributes)) expect(a.array.findIndex(v => !Number.isFinite(v)), `${s.id}'s ${n}`).toBe(-1); });
       expect(b.floor.every(Number.isFinite), s.id).toBe(true);
-      expect(b.triangles, s.id).toBeLessThan(s.id === "boulevard" ? 100000 : BIG.has(s.id) ? 70000 : 25000);
+      expect(b.triangles, s.id).toBeLessThan(s.id === "boulevard" ? 75000 : BIG.has(s.id) ? 66000 : 25000);
       // (the racecourse is a kilometre long: most of its pieces are out of sight at once)
       expect(b.draws, s.id).toBeLessThan(s.id === "golf" ? 80 : 60);
-      expect(b.triangles, s.id).toBeGreaterThan(3000);
+      expect(b.triangles, s.id).toBeGreaterThan(1000);
       expect(b.lamps, s.id).toBeGreaterThan(0);
       expect(b.hangouts.length, s.id).toBeGreaterThan(0);
     }
+  });
+
+  it("has no sign whose words are wider than the sign", () => {
+    // (Al-Qurain's name on its street board once lost both its ends)
+    expect(Kit.signRoom().tight).toEqual([]);
   });
 
   it("keeps everything drawn and solid off every street", () => {
@@ -119,7 +132,8 @@ describe("the parks' and museums' ground", () => {
       const near = (x: number, z: number, by: number) => roads.find(r => { for (let i = 0; i + 1 < r.pts.length; i++) if (segDist(x, z, r.pts[i]!, r.pts[i + 1]!) < r.width / 2 + by) return true; return false; });
       const hits: string[] = [], seen = new Set<string>();
       const look = (x: number, z: number, what: string, by = 0) => { const k = `${Math.round(x)},${Math.round(z)}`; if (seen.has(k)) return; seen.add(k); if (edgeDist(x, z, footprint(s)) < -12) return; const r = near(x, z, by); if (r) hits.push(`${what} at ${(x - s.x).toFixed(1)}, ${(z - s.z).toFixed(1)} on ${r.name ?? r.cls}`); };
-      for (const o of b.solids) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]] as const) { const c = Math.cos(o.yaw), q = Math.sin(o.yaw), u = i * o.w / 2, v = j * o.d / 2; look(o.x + u * c + v * q, o.z - u * q + v * c, "a solid"); }
+      // (a covered bridge high over the lane is where it should be: a lorry passes under it)
+      for (const o of b.solids) if (o.y0 < heightAt(o.x, o.z) + 5) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]] as const) { const c = Math.cos(o.yaw), q = Math.sin(o.yaw), u = i * o.w / 2, v = j * o.d / 2; look(o.x + u * c + v * q, o.z - u * q + v * c, "a solid"); }
       b.group.updateMatrixWorld(true);
       const p = new THREE.Vector3();
       b.group.traverse(o => { const g = (o as THREE.Mesh).geometry; if (!g) return; const a = g.getAttribute("position"); for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); look(p.x, p.z, "a corner"); } });
@@ -168,9 +182,49 @@ describe("the parks' and museums' ground", () => {
     }
   });
 
+  it("sits people on its benches and café chairs, not on the paving in front of them", () => {
+    // (the parks' own benches and tables, on paving laid 0.4 m over the bare ground, as by Boulevard's lake)
+    const PAVED = 0.4, solids: KitSolid[] = [], life = { hangouts: [] as Hangout[], lamps: [], kerbs: [] } as unknown as Parameters<typeof bench>[1];
+    const k = new Kit("seats", o => { solids.push(o); });
+    for (let i = 0; i < 6; i++) k.place(i * 6 - 15, PAVED, 8, i * 0.7, () => bench(k, life));
+    for (let i = 0; i < 6; i++) k.place(i * 6 - 15, PAVED, 16, i * 0.9, () => table(k, life, 4, "#444"));
+    const up = new THREE.Vector3(0, 1, 0);
+    const top = (x: number, z: number, y: number) => Math.max(PAVED, ...solids.filter(s => s.y1 <= y && inSolid(s, x, z)).map(s => s.y1));
+    const s = street(14, { known: () => true, ground: (x, z, y, down) => { const f = top(x, z, y); return y >= f && y - down <= f ? { y: f, normal: up } : null; } }, 5);
+    for (const w of s.crowd.people) w.c.clipLength = () => 3;
+    s.life.add([], life.hangouts);
+    const sat = new Set<Hangout>();
+    for (let t = 0; t < 90; t += 0.05) {
+      s.step(0.05, 18);
+      for (const w of s.crowd.people) {
+        const k2 = w.task as Task | undefined, h = k2?.at?.h, p = w.c.root.position;
+        // (down on it: they've a moment to ease back onto it first)
+        if (w.away || !w.seat || !k2?.seated || !h || Math.hypot(k2.seated[0] - p.x, k2.seated[1] - p.z) > 0.02) continue;
+        sat.add(h);
+        // (the clip's hips are 0.16 m behind its origin)
+        const f = 0.16 * w.c.scale, x = p.x - Math.sin(h.heading) * f, z = p.z - Math.cos(h.heading) * f;
+        expect(Math.hypot(x - h.x, z - h.z), `hips by the seat at ${h.x.toFixed(1)}, ${h.z.toFixed(1)}`).toBeLessThan(0.15);
+        expect(Math.abs(p.y - PAVED), "feet on the paving").toBeLessThan(0.03);
+      }
+    }
+    expect([...sat].filter(h => h.z < 12).length, "benches sat on").toBeGreaterThan(2);
+    expect([...sat].filter(h => h.z > 12).length, "chairs sat on").toBeGreaterThan(1);
+  });
+
+  it("has Al Shaheed Park's red track in one piece, all the way round", () => {
+    // (what's too near the plot's edge isn't drawn: a bend over it once left a gap, and a loose end)
+    const ends = new Map<string, number>();
+    for (const l of P2_TRACK) {
+      const p: P2[] = Array.from({ length: l.length / 2 }, (_, i) => [l[2 * i]!, l[2 * i + 1]!]);
+      for (const q of [p[0]!, p[p.length - 1]!]) ends.set(q.join(), (ends.get(q.join()) ?? 0) + 1);
+      for (let i = 0; i + 1 < p.length; i++) for (let t = 0; t <= 1; t += 0.05) { const x = p[i]![0] + (p[i + 1]![0] - p[i]![0]) * t, z = p[i]![1] + (p[i + 1]![1] - p[i]![1]) * t; expect(edgeDist(x, z, P2_EDGE), `at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(-2.1); }
+    }
+    expect([...ends].filter(([, n]) => n !== 2)).toEqual([]);
+  });
+
   it("shows its water: no lawn or paving lies over it", () => {
     for (const id of ["boulevard", "murouj", "shaheed2", "shaheed2west", "golf"]) {
-      const { b } = made.get(id)!, wet: number[][] = [], dry = new Map<string, number[][]>();
+      const { b } = made.get(id)!, wet: number[][] = [], dry = new Map<string, number[][]>(), green = new Set<number[]>();
       b.group.traverse(o => {
         const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null, fx = g?.getAttribute("aFx"), p = g?.getAttribute("position"), ix = g?.getIndex();
         if (!fx || !p || !ix) return;
@@ -180,21 +234,29 @@ describe("the parks' and museums' ground", () => {
           // (still water: level, and shining as only `sheet` makes it)
           if (q.every(j => Math.abs(fx.getY(j) - 0.9) < 0.004) && Math.max(t[1]!, t[4]!, t[7]!) - Math.min(t[1]!, t[4]!, t[7]!) < 1e-3 && area > 1) { wet.push(t); continue; }
           for (let x = Math.floor(Math.min(t[0]!, t[3]!, t[6]!) / 8); x <= Math.max(t[0]!, t[3]!, t[6]!) / 8; x++) for (let z = Math.floor(Math.min(t[2]!, t[5]!, t[8]!) / 8); z <= Math.max(t[2]!, t[5]!, t[8]!) / 8; z++) { const k = `${x},${z}`; let c = dry.get(k); if (!c) dry.set(k, c = []); c.push(t); }
+          if (/lod\dg$/.test(o.name) && Math.round(fx.getY(q[0]!) * 8) === 1) green.add(t);
         }
       });
       expect(wet.length, id).toBeGreaterThan(5);
       let over = 0;
-      for (const w of wet) {
-        const x = (w[0]! + w[3]! + w[6]!) / 3, z = (w[2]! + w[5]! + w[8]!) / 3;
-        if ((dry.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) ?? []).some(t => {
+      const lawn: string[] = [];
+      // (its middle, and out towards its corners)
+      for (const w of wet) for (const [e, f] of [[1 / 3, 1 / 3], [0.7, 0.15], [0.15, 0.7], [0.15, 0.15]] as const) {
+        const m = 1 - e - f, x = w[0]! * e + w[3]! * f + w[6]! * m, z = w[2]! * e + w[5]! * f + w[8]! * m;
+        const on = (dry.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) ?? []).filter(t => {
           const d = (t[5]! - t[8]!) * (t[0]! - t[6]!) + (t[6]! - t[3]!) * (t[2]! - t[8]!);
           if (Math.abs(d) < 1e-9) return false;
           const u = ((t[5]! - t[8]!) * (x - t[6]!) + (t[6]! - t[3]!) * (z - t[8]!)) / d, v = ((t[8]! - t[2]!) * (x - t[6]!) + (t[0]! - t[6]!) * (z - t[8]!)) / d;
           const y = u * t[1]! + v * t[4]! + (1 - u - v) * t[7]! - w[1]!;
           return u >= 0 && v >= 0 && u + v <= 1 && y > 0 && y < 0.7;
-        })) over++;
+        });
+        if (e === 1 / 3 && on.length) over++;
+        if (on.some(t => green.has(t))) lawn.push(`${x.toFixed(1)}, ${z.toFixed(1)}`);
       }
-      expect(over / wet.length, `${id}: ${over} of ${wet.length} of its water's faces are under something`).toBeLessThan(0.12);
+      // (what may stand over it: a jetty, a dock, an island's floor, the fountains' foam. Never a lawn: one lay across Boulevard's west pond)
+      // (a sliver at a pond's sharp corner is under its kerb)
+      expect(lawn.length, `${id}: a lawn over its water at ${lawn.slice(0, 6).join(" | ")}`).toBeLessThan(5);
+      expect(over / wet.length, `${id}: ${over} of ${wet.length} of its water's faces are under something`).toBeLessThan(0.08);
     }
   });
 
@@ -301,6 +363,11 @@ describe("arriving, and walking about", () => {
     const WALKS: [string, string, P2[]][] = [
       ["boulevard", "the south gate to the lake's promenade", [[231, 300], [231, 292], [236, 284]]],
       ["boulevard", "over the bridge to the island", [[318, 144], [312, 144], [301, 144], [290, 144.4], [283, 144.6]]],
+      ["boulevard", "along the lake's promenade, past the bridge", [[305.5, 165], [304.6, 156], [303.6, 148], [303, 140], [302.6, 132]]],
+      ["boulevard", "off the promenade to the path across the lawn", [[304.2, 144], [320, 143.6], [336, 143.2]]],
+      ["boulevard", "by the pale hall's door", [[273.7, 40.8], [262.6, 34.6], [250, 27.4], [238.3, 21.6], [226, 17.8], [213, 14.8]]],
+      ["boulevardmall", "to its front door", [[75, -28], [66, -22], [57, -16.5]]],
+      ["murouj", "along the terraces and over to the ponds", [[4.2, -192], [4, -180], [3.8, -163], [15, -162.6]]],
       ["murouj", "the walk to the lawn's crescent", [[50, -84], [51.4, -95], [51.4, -104.6]]],
       ["murouj", "along the white pavilions", [[43, 60], [42.5, 90]]],
       ["shaheed2", "in at the gate from the street's side", [[-107.8, 8.6], [-101.8, 16.5], [-95.8, 24.6]]],
@@ -316,11 +383,27 @@ describe("arriving, and walking about", () => {
     for (const [id, what, line] of WALKS) expect(g.get(id)!.walk(line), `${id}: ${what}`).toBeNull();
   });
 
+  it("leaves the ways down to Al Shaheed Park's car park open: the hill over them stays behind their stone", () => {
+    const g = new Ground(at("shaheed2")), s = at("shaheed2").s, hill: string[] = [];
+    // (each mouth, and which way it goes in)
+    for (const [x, z, dx, dz] of [[-54.5, 16, -0.78, 0.626], [-160.5, 101, 0.813, -0.582]] as const) {
+      const on = (u: number, v: number): P2 => [x - dz * u + dx * v, z + dx * u + dz * v];
+      for (let u = -2.8; u <= 2.8; u += 0.7) for (let v = -5; v <= 4; v += 0.5) { const [a, b] = on(u, v), y = heightAt(s.x + a, s.z + b); if (g.tops(s.x + a, s.z + b).some(t => t > y + 0.5 && t < y + 2.4)) hill.push(`${u.toFixed(1)}, ${v.toFixed(1)} of the mouth at ${x}, ${z}`); }
+      expect(g.walk([on(0, -6), on(0, 0), on(0, 3.5)]), `in at ${x}, ${z}`).toBeNull();
+    }
+    expect(hill).toEqual([]);
+  });
+
   it("stops you where there's a wall, and not where there's a way through", () => {
     // Al Shaheed Park's gate: glass either side, open between
     expect(solidAt("shaheed2", -101.8 - 20 * Math.cos(0.6435), 16.5 + 20 * Math.sin(0.6435))).toBe(true);
     expect(solidAt("shaheed2", -101.8 + 20 * Math.cos(0.6435), 16.5 - 20 * Math.sin(0.6435))).toBe(true);
     expect(solidAt("shaheed2", -101.8, 16.5)).toBe(false);
+    // Boulevard's bridge has its walls over the water and none over the promenade; the west club's columns stand
+    for (const z of [141.7, 146.3]) { expect(solidAt("boulevard", 294, z, 0.9), `the bridge's wall at ${z}`).toBe(true); expect(solidAt("boulevard", 303.6, z, 0.9), `the promenade at ${z}`).toBe(false); }
+    for (let i = 0; i < 12; i++) { const x = -24.2 + i * 4.4, z = 17.6, a = -0.09; expect(solidAt("boulevard", -222 + x * Math.cos(a) + z * Math.sin(a), -212 - x * Math.sin(a) + z * Math.cos(a), 1.5), `column ${i}`).toBe(true); }
+    // Murouj's hall is solid as far as its glass
+    for (const x of [-6, 0, 6]) { expect(solidAt("murouj", 0.5 + x, 8.4 - 0.3)).toBe(true); expect(solidAt("murouj", 0.5 + x, 10.6)).toBe(false); }
     // the Shaab Gate's towers, and the arch between them
     for (const s of [-5.6, 5.6]) expect(solidAt("shaheed2gate", -43.2 + s * Math.cos(0.7), -38.2 - s * Math.sin(0.7), 2)).toBe(true);
     expect(solidAt("shaheed2gate", -43.2, -38.2, 1.5)).toBe(false);

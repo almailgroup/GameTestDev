@@ -123,6 +123,8 @@ export class Land {
   /** its corners' heights, and how far in from its edges they are (less than nothing: out of it) */
   private readonly H: Float32Array;
   private readonly F: Float32Array;
+  /** …and from its outer edge alone */
+  private readonly E: Float32Array;
   readonly waters: (Water & { y: number; rim: number; flat: number; slope: number })[];
   private readonly lift: number;
 
@@ -130,7 +132,7 @@ export class Land {
     const [x0, z0, x1, z1] = boxOf(o.edge), g = this.cell = o.cell;
     this.x0 = Math.floor(x0 / g) * g; this.z0 = Math.floor(z0 / g) * g;
     this.nx = Math.ceil((x1 - this.x0) / g) + 1; this.nz = Math.ceil((z1 - this.z0) / g) + 1;
-    this.H = new Float32Array(this.nx * this.nz); this.F = new Float32Array(this.nx * this.nz);
+    this.H = new Float32Array(this.nx * this.nz); this.F = new Float32Array(this.nx * this.nz); this.E = new Float32Array(this.nx * this.nz);
     this.lift = o.lift ?? 0.05;
     this.waters = (o.waters ?? []).map(w => ({ rim: 0.32, flat: 6, slope: 0.09, ...w, y: w.y ?? this.over(w.ring) + 0.1 }));
   }
@@ -148,7 +150,7 @@ export class Land {
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const x = this.x0 + i * cell, z = this.z0 + j * cell, k = j * nx + i;
-        let f = -polyDist(x, z, o.edge), g = c.ground(x, z);
+        let f = this.E[k] = -polyDist(x, z, o.edge), g = c.ground(x, z);
         // (near its edge a street's bank may stand up between two corners: over it there)
         if (f > -cell * 1.5 && f < cell * 2) for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]] as const) g = Math.max(g, Math.min(g + 0.25, c.ground(x + dx * cell, z + dz * cell)));
         let h = g + this.lift + (f > -cell * 1.5 ? o.bump?.(x, z) ?? 0 : 0);
@@ -193,13 +195,16 @@ export class Land {
     return [-dx / l, 1 / l, -dz / l];
   }
 
-  /** draw it, `paint` its colour at a point (a hex, from a few), what's raised off the terrain made ground to walk on */
-  *draw(k: Kit, paint: (x: number, z: number) => string, look: Grain | undefined = lookOf(paint(this.x0, this.z0))): Generator<void, void, unknown> {
+  /** draw it, `paint` its colour at a point (a hex, from a few), what's raised off the terrain made ground to walk on; `glow`: how brightly it's floodlit at a point at night (0 … 1) */
+  *draw(k: Kit, paint: (x: number, z: number) => string, look: Grain | undefined = lookOf(paint(this.x0, this.z0)), glow?: (x: number, z: number) => number): Generator<void, void, unknown> {
     const { nx, nz, cell, H, F, c } = this, B = Math.max(4, Math.round(96 / cell)), cols = new Map<string, V3>(), _c = new THREE.Color();
     const colour = (hex: string): V3 => { let q = cols.get(hex); if (!q) { _c.set(hex); cols.set(hex, q = [_c.r, _c.g, _c.b]); } return q; };
     type C = { p: V3; n: V3; f: number; t: V3 };
+    // (by a lake's edge or a building's, how far out of it a point is is measured there: straight lines between the
+    // corners' distances, a cell apart, would leave lawn over the water in the bays of its shore)
+    const shores = [...this.waters.map(w => ({ r: w.ring, by: 0.3 })), ...(this.o.holes ?? []).map(r => ({ r, by: 0 }))].map(q => ({ ...q, b: boxOf(q.r) }));
     k.lod(0);
-    let made = 0;
+    let made = 0, cuts = 0;
     for (let bj = 0; bj < nz - 1; bj += B) for (let bi = 0; bi < nx - 1; bi += B) {
       const pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], idx: number[] = [];
       for (let j = bj; j < Math.min(nz - 1, bj + B); j++) for (let i = bi; i < Math.min(nx - 1, bi + B); i++) {
@@ -207,7 +212,29 @@ export class Land {
         if (F[K]! <= 0 && F[K + 1]! <= 0 && F[K + nx]! <= 0 && F[K + nx + 1]! <= 0) continue;
         const v = (a: number, b: number): C => { const q = (j + b) * nx + i + a; return { p: [this.x0 + (i + a) * cell, H[q]!, this.z0 + (j + b) * cell], n: this.normal(i + a, j + b), f: F[q]!, t: colour(paint(this.x0 + (i + a) * cell, this.z0 + (j + b) * cell)) }; };
         const v00 = v(0, 0), v10 = v(1, 0), v01 = v(0, 1), v11 = v(1, 1);
-        for (const t of [[v00, v01, v11], [v00, v11, v10]]) {
+        // (one that reaches the shore is cut smaller where it needs it, on the same two planes, each piece by its own corners' distances)
+        const parts: C[][] = [];
+        const by = Math.min(v00.f, v10.f, v01.f, v11.f) < cell * 1.5 ? shores.filter(({ b }) => v00.p[0] > b[0] - cell && v00.p[0] < b[2] && v00.p[2] > b[1] - cell && v00.p[2] < b[3]) : [];
+        if (by.length) {
+          const E = [this.E[K]!, this.E[K + 1]!, this.E[K + nx]!, this.E[K + nx + 1]!] as const, near = new Map<number, C>(), N = 8, on = (a: number, b: number): C => {
+            let q = near.get(a * 16 + b);
+            if (q) return q;
+            const u = a / N, w = b / N, [m, U, W] = u >= w ? [v10, u - w, w] : [v01, w - u, u], mix = (o: V3, x: V3, y: V3): V3 => [0, 1, 2].map(e => o[e]! * (1 - U - W) + x[e]! * U + y[e]! * W) as V3;
+            const p = mix(v00.p, m.p, v11.p);
+            near.set(a * 16 + b, q = { p, n: mix(v00.n, m.n, v11.n), f: by.reduce((f, q) => Math.min(f, polyDist(p[0], p[2], q.r) - q.by), (E[0] * (1 - u) + E[1] * u) * (1 - w) + (E[2] * (1 - u) + E[3] * u) * w), t: mix(v00.t, m.t, v11.t) });
+            return q;
+          };
+          const cut = (a: number, b: number, s: number): void => {
+            const c0 = on(a, b), c1 = on(a + s, b), c2 = on(a, b + s), c3 = on(a + s, b + s), m = on(a + s / 2, b + s / 2), r = s / N * cell * 0.71;
+            if (m.f < -r) return;
+            const off = Math.max(Math.abs(m.f - (c0.f + c3.f) / 2), ...([[s / 2, 0, c0, c1], [0, s / 2, c0, c2], [s, s / 2, c1, c3], [s / 2, s, c2, c3]] as const).map(([i2, j2, x, y]) => s > 1 ? Math.abs(on(a + i2, b + j2).f - (x.f + y.f) / 2) : 0));
+            if (m.f < r && off > 0.12 && s > 2) for (const [i2, j2] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) cut(a + i2 * s / 2, b + j2 * s / 2, s / 2);
+            else parts.push([c0, c2, c3], [c0, c3, c1]);
+          };
+          cut(0, 0, N);
+          if (++cuts % 12 === 0) yield;
+        } else parts.push([v00, v01, v11], [v00, v11, v10]);
+        for (const t of parts) {
           // (the part of it that's in)
           const q: C[] = [];
           for (let e = 0; e < 3; e++) {
@@ -218,12 +245,12 @@ export class Land {
           if (q.length < 3) continue;
           const i0 = pos.length / 3;
           let raised = false;
-          for (const { p, n, t: rgb } of q) { pos.push(...p); nor.push(...n); col.push(...rgb); fx.push(0, 0); if (p[1] - c.ground(p[0], p[2]) > 0.13) raised = true; }
+          for (const { p, n, t: rgb } of q) { pos.push(...p); nor.push(...n); col.push(...rgb); fx.push(glow ? 0.5 * Math.min(1, glow(p[0], p[2])) : 0, 0); if (p[1] - c.ground(p[0], p[2]) > 0.13) raised = true; }
           for (let e = 1; e + 1 < q.length; e++) { idx.push(i0, i0 + e, i0 + e + 1); if (raised) floor(k, c, q[0]!.p, q[e]!.p, q[e + 1]!.p); }
         }
       }
       if (idx.length) { k.patch(this.x0 + (bi + B / 2) * cell, this.z0 + (bj + B / 2) * cell); k.mesh(pos, nor, col, fx, idx, look); }
-      if (++made % 2 === 0) yield;
+      if (++made % 2 === 0 || shores.length) yield;
     }
   }
 }
@@ -321,13 +348,15 @@ export function onLand(land: Land, line: readonly P2[], m: number): P2[][] {
   return out;
 }
 
-/** a shape filled in, whatever its outline, each corner at `y` (a height, or the height at a point) */
-export function fill(k: Kit, ring: readonly P2[], y: number | ((x: number, z: number) => number), col: string, o?: Shape & { walk?: SiteCtx }, holes: readonly P2[][] = []): void {
+/** a shape filled in, whatever its outline, each corner at `y` (a height, or the height at a point), facing up (or `down`: a ceiling, the underside of a roof) */
+export function fill(k: Kit, ring: readonly P2[], y: number | ((x: number, z: number) => number), col: string, o?: Shape & { walk?: SiteCtx; down?: boolean }, holes: readonly P2[][] = []): void {
   const look = o?.walk && !o.gloss && !o.night ? lookOf(col) : undefined, sh = look ? { ...o, grain: look } : o;
   const all = [ring, ...holes].flat(), v = (r: readonly P2[]) => r.map(([a, b]) => new THREE.Vector2(a, b)), Y = (p: P2) => typeof y === "number" ? y : y(p[0], p[1]);
   for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v(ring), holes.map(v)) as [number, number, number][]) {
     const [p, q, r] = [all[a]!, all[b]!, all[c]!].map(t => [t[0], Y(t), t[1]] as V3) as [V3, V3, V3];
-    upTri(k, p, q, r, col, sh);
+    if (!o?.down) upTri(k, p, q, r, col, sh);
+    else if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0) k.tri(p, r, q, col, sh);
+    else k.tri(p, q, r, col, sh);
     if (o?.walk) floor(k, o.walk, p, q, r);
   }
 }
@@ -350,12 +379,12 @@ function clipTo(ring: readonly P2[], t: readonly P2[]): P2[] {
 }
 
 /** a shape laid on the land (sand, a plaza, a pitch, a flower bed): cut along the land's own triangles, so it lies on its banks as it does on its flats */
-export function drape(k: Kit, land: Land, ring: readonly P2[], col: string | ((x: number, z: number) => string), lift = 0.045, walk = true): void {
-  for (const _ of draping(k, land, ring, col, lift, walk)) { /* (all of it, now) */ }
+export function drape(k: Kit, land: Land, ring: readonly P2[], col: string | ((x: number, z: number) => string), lift = 0.045, walk = true, glow?: (x: number, z: number) => number): void {
+  for (const _ of draping(k, land, ring, col, lift, walk, glow)) { /* (all of it, now) */ }
 }
 
 /** `drape` for a big one, a few metres' width at a time */
-export function* draping(k: Kit, land: Land, ring: readonly P2[], col: string | ((x: number, z: number) => string), lift = 0.045, walk = true): Generator<void, void, unknown> {
+export function* draping(k: Kit, land: Land, ring: readonly P2[], col: string | ((x: number, z: number) => string), lift = 0.045, walk = true, glow?: (x: number, z: number) => number): Generator<void, void, unknown> {
   const [bx0, bz0, bx1, bz1] = boxOf(ring), S = land.cell, at = (p: P2): V3 => [p[0], land.at(p[0], p[1]) + lift, p[1]];
   const tint = (x: number, z: number) => typeof col === "string" ? col : col(x, z);
   const look = typeof col === "string" ? lookOf(col) : undefined, sh = look ? { grain: look } : undefined;
@@ -365,11 +394,11 @@ export function* draping(k: Kit, land: Land, ring: readonly P2[], col: string | 
   const put = (a: P2, b: P2, c: P2, C: string): void => {
     const p = at(a), q = at(b), r = at(c);
     if (walk) floor(k, land.c, p, q, r);
-    if (typeof col === "string") { upTri(k, p, q, r, C, sh); return; }
+    if (typeof col === "string") { upTri(k, p, q, r, C, glow ? { ...sh, night: glow((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3) } : sh); return; }
     const up = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0, i0 = lawn.pos.length / 3;
     for (const [x, y, z] of up ? [p, q, r] : [p, r, q]) {
       const nx = land.at(x - 1, z) - land.at(x + 1, z), nz = land.at(x, z - 1) - land.at(x, z + 1), l = Math.hypot(nx, 2, nz);
-      lawn.pos.push(x, y, z); lawn.nor.push(nx / l, 2 / l, nz / l); lawn.fx.push(0, 0); _c.set(col(x, z)); lawn.rgb.push(_c.r, _c.g, _c.b);
+      lawn.pos.push(x, y, z); lawn.nor.push(nx / l, 2 / l, nz / l); lawn.fx.push(glow ? 0.5 * Math.min(1, glow(x, z)) : 0, 0); _c.set(col(x, z)); lawn.rgb.push(_c.r, _c.g, _c.b);
     }
     lawn.idx.push(i0, i0 + 1, i0 + 2);
   };
@@ -457,9 +486,9 @@ export function jet(k: Kit, x: number, y: number, z: number, h: number, r = 0.28
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + x, c = Math.cos(a), s = Math.sin(a), at = (t: number): V3 => [x + c * R * t, y + h * (0.62 + 1.15 * t - 1.77 * t * t), z + s * R * t];
     let p = at(0.05);
-    for (let j = 1; j <= 3; j++) { const q = at(j === 1 ? 0.35 : j === 2 ? 0.72 : 1), v = w * (0.7 + j * 0.25); k.quad([p[0] - s * w, p[1], p[2] + c * w], [p[0] + s * w, p[1], p[2] - c * w], [q[0] + s * v, q[1], q[2] - c * v], [q[0] - s * v, q[1], q[2] + c * v], j < 2 ? "#eef7f9" : "#dcebef", { both: true, night: 0.35 }); p = q; }
+    for (let j = 1; j <= 2; j++) { const q = at(j === 1 ? 0.5 : 1), v = w * (0.7 + j * 0.35); k.quad([p[0] - s * w, p[1], p[2] + c * w], [p[0] + s * w, p[1], p[2] - c * w], [q[0] + s * v, q[1], q[2] - c * v], [q[0] - s * v, q[1], q[2] + c * v], j < 2 ? "#eef7f9" : "#dcebef", { both: true, night: 0.35 }); p = q; }
   }
-  k.cyl(x, y, z, R * 1.15, 0.05, "#d3e8ec", { seg: 8, top: R, night: 0.2, caps: true });
+  k.cyl(x, y, z, R * 1.15, 0.05, "#d3e8ec", { seg: 6, top: R, night: 0.2, caps: true });
 }
 
 /** a line moved `by` to its right, corner by corner */
@@ -541,19 +570,19 @@ export function plant(k: Kit, x: number, z: number, y: number, kind: TreeKind, h
     if (kind === "date" || kind === "fan") k.tree(kind, 0, 0, h, seed, () => {
       const R = kind === "fan" ? 1.9 : 2.2 + h * 0.12, g = ["#647f3c", "#6f8a45", "#5a7437"];
       k.lod(0);
-      k.cyl(0, 0, 0, 0.24, h, "#80694a", { seg: 4, top: 0.17, caps: false });
-      for (let i = 0; i < 7; i++) {
-        const a = a0 + i * TAU / 7, up = i % 2 ? 0.75 : 0.15, c = Math.cos(a), s = Math.sin(a), w = R * 0.2, m: V3 = [c * R * 0.55, h + up * R * 0.4, s * R * 0.55], t: V3 = [c * R, h - R * (i % 2 ? 0.1 : 0.42), s * R];
+      k.cyl(0, 0, 0, 0.24, h, "#80694a", { seg: 3, top: 0.17, caps: false });
+      for (let i = 0; i < 6; i++) {
+        const a = a0 + i * TAU / 6, up = i % 2 ? 0.75 : 0.15, c = Math.cos(a), s = Math.sin(a), w = R * 0.2, m: V3 = [c * R * 0.55, h + up * R * 0.4, s * R * 0.55], t: V3 = [c * R, h - R * (i % 2 ? 0.1 : 0.42), s * R];
         k.quad([0, h, 0], [m[0] + s * w, m[1], m[2] - c * w], t, [m[0] - s * w, m[1], m[2] + c * w], g[i % 3]!, { both: true });
       }
     });
     else k.tree(kind, 0, 0, h, seed, () => {
       const R = h * (0.4 + r() * 0.1), leaf = ["#66794a", "#72844f", "#5d7043", "#7d8c58"], c1 = leaf[Math.floor(r() * 4)]!, c2 = leaf[Math.floor(r() * 4)]!, tall = kind === "tamarisk" ? 1.35 : 0.92;
       k.lod(0);
-      k.cyl(0, 0, 0, 0.2, h * 0.5, "#6e5a45", { seg: 4, top: 0.13, caps: false });
+      k.cyl(0, 0, 0, 0.2, h * 0.5, "#6e5a45", { seg: 3, top: 0.13, caps: false });
       k.ball(lean, h * 0.66, 0, R, c1, { seg: 5, squash: tall });
       k.lod(1);
-      k.ball(lean + Math.cos(a0) * R * 0.6, h * 0.58, Math.sin(a0) * R * 0.6, R * 0.68, c2, { seg: 5, squash: tall });
+      k.ball(lean + Math.cos(a0) * R * 0.6, h * 0.58, Math.sin(a0) * R * 0.6, R * 0.68, c2, { seg: 4, squash: tall });
     });
   });
 }
@@ -563,6 +592,8 @@ export class Planting {
   private readonly cells = new Map<string, [number, number, number][]>();
   private readonly shapes: { r: readonly P2[]; b: [number, number, number, number]; by: number }[] = [];
   count = 0;
+  /** which patch what stands at (x, z) is drawn with (its own place's, unless a builder says otherwise) */
+  patch = (x: number, z: number): void => this.k.patch(x, z);
   constructor(private readonly k: Kit, private readonly land: Land, private readonly seed: number) {}
   private put(x: number, z: number, r: number): void { const key = `${Math.floor(x / 10)},${Math.floor(z / 10)}`; let c = this.cells.get(key); if (!c) this.cells.set(key, c = []); c.push([x, z, r]); }
   /** keep off a line `w` wide */
@@ -587,7 +618,7 @@ export class Planting {
   one(x: number, z: number, kind: TreeKind, h: number, r = 1.1, apart = 2): boolean {
     if (!this.ok(x, z, r)) return false;
     const n = ++this.count;
-    this.k.patch(x, z);
+    this.patch(x, z);
     plant(this.k, x, z, this.land.at(x, z) - 0.05, kind, h, this.seed + n * 31);
     this.k.solid(x, z, 0.5, 0.5, this.land.at(x, z), this.land.at(x, z) + 3);
     this.put(x, z, apart);

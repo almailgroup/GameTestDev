@@ -5,7 +5,7 @@
  * Museum and the Tareq Rajab Museum. Rows as in sites.ts.
  */
 import type { P2, SiteDef } from "./sites";
-import { BLVD_EDGE, BLVD_MALL, MUROUJ_EDGE, P2_EDGE, P2_GATE_EDGE, P2_WEST_EDGE, RACE_EDGE } from "./siteParksData";
+import { BLVD_CRESCENT, BLVD_EDGE, BLVD_MALL, BLVD_QUARTER, BLVD_SOUTH, MUROUJ_EDGE, P2_EDGE, P2_GATE_EDGE, P2_WEST_EDGE, RACE_EDGE } from "./siteParksData";
 
 /** a real outline: the footprint is its box */
 function on(d: Omit<SiteDef, "foot" | "rot" | "scale">, ring: P2[]): SiteDef {
@@ -20,8 +20,12 @@ const turned = (o: { x: number; z: number; yaw: number }, ring: P2[]): P2[] => r
 
 export const PARK_SITES: SiteDef[] = [
   on({ id: "boulevard", name: "Boulevard Park (Salmiya)", lat: 29.33188, lon: 48.07372, height: 12, build: "boulevard", spot: [231, 300], kind: "park" }, BLVD_EDGE),
-  on({ id: "boulevardmall", name: "Boulevard Mall (Salmiya)", lat: 29.3294, lon: 48.0772, height: 16, build: "boulevardMall", spot: [58, -14], kind: "landmark" }, BLVD_MALL),
-  on({ id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, height: 10, build: "murouj", spot: [50, -84], reach: 90, kind: "park" }, MUROUJ_EDGE),
+  on({ id: "boulevardmall", name: "Boulevard Mall (Salmiya)", lat: 29.3294, lon: 48.0772, height: 16, build: "boulevardMall", spot: [58, -14], reach: 90, kind: "landmark" }, BLVD_MALL),
+  // (its three outlying wings, each a site for its own outline: they'd be blocks of flats otherwise)
+  on({ id: "boulevardquarter", name: "Boulevard Mall (the quarter-round wing)", lat: 29.3294, lon: 48.0772, height: 12, build: "boulevardQuarter", spot: [155, -94.5], listed: false, kind: "landmark" }, BLVD_QUARTER),
+  on({ id: "boulevardcrescent", name: "Boulevard Mall (the crescent)", lat: 29.3294, lon: 48.0772, height: 10, build: "boulevardCrescent", spot: [117, -163.5], listed: false, kind: "landmark" }, BLVD_CRESCENT),
+  on({ id: "boulevardsouth", name: "Boulevard Mall (the south wing)", lat: 29.3294, lon: 48.0772, height: 16, build: "boulevardSouth", spot: [45, 172], listed: false, kind: "landmark" }, BLVD_SOUTH),
+  on({ id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, height: 10, build: "murouj", spot: [4.2, -192], reach: 90, kind: "park" }, MUROUJ_EDGE),
   on({ id: "golf", name: "Sahara Golf (the racecourse)", lat: 29.25957, lon: 48.02192, height: 8, build: "golf", spot: [194, 201], kind: "park" }, RACE_EDGE),
   on({ id: "shaheed2", name: "Al Shaheed Park (Phase 2)", lat: 29.3648, lon: 47.9895, height: 12, build: "shaheed2", spot: [-10, 48], kind: "park" }, P2_EDGE),
   on({ id: "shaheed2gate", name: "Al Shaheed Park (Shaab Gate)", lat: 29.365795, lon: 47.990994, height: 10, build: "shaheed2gate", spot: [-55, -48], listed: false, kind: "park" }, P2_GATE_EDGE),

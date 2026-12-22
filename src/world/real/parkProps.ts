@@ -10,6 +10,7 @@ import { parked } from "../traffic/vehicles";
 import type { SiteCtx } from "./siteBuilders";
 import type { P2 } from "./sites";
 import { hang, upQuad } from "./siteBuildersExtra";
+import { doorPair } from "./parkFronts";
 import { along, plant, TAU, type V3 } from "./parkLand";
 
 type Life = SiteCtx["life"];
@@ -37,12 +38,13 @@ export type Name = { ar: string; en: string };
 /** a park lamp with two arms, a lantern hung from each */
 export function twinLamp(k: Kit, life: Life, h = 4.6, col = "#2f3b35"): void {
   k.lod(1);
-  k.cyl(0, 0, 0, 0.09, h, col, { seg: 5, top: 0.055, caps: false });
-  k.box(0, h - 0.12, 0, 1.75, 0.05, 0.05, col);
-  for (const s of [-1, 1]) k.cyl(s * 0.85, h - 0.62, 0, 0.13, 0.42, "#fff0cf", { seg: 5, top: 0.19, night: 1 });
+  k.cyl(0, 0, 0, 0.09, h, col, { seg: 4, top: 0.055, caps: false });
+  k.box(0, h - 0.12, 0, 1.75, 0.05, 0.05, col, { sat: true });
+  for (const s of [-1, 1]) k.cyl(s * 0.85, h - 0.62, 0, 0.13, 0.42, "#fff0cf", { seg: 5, top: 0.19, night: 1, caps: false });
   k.lod(2);
-  k.cyl(0, 0, 0, 0.2, 0.5, col, { seg: 6, top: 0.12 });
-  for (const s of [-1, 1]) { k.beam(0, h - 0.6, 0, s * 0.45, h - 0.12, 0, 0.04, col); k.cyl(s * 0.85, h - 0.2, 0, 0.24, 0.12, col, { seg: 6, top: 0.05 }); }
+  k.cyl(0, 0, 0, 0.2, 0.5, col, { seg: 4, top: 0.1, caps: false });
+  // (a stay under each arm, a hood over each lantern)
+  for (const s of [-1, 1]) { k.tri([0, h - 0.6, 0], [s * 0.45, h - 0.12, 0], [0, h - 0.12, 0], col, { both: true }); k.cyl(s * 0.85, h - 0.2, 0, 0.25, 0.13, col, { seg: 4, top: 0.03, caps: false }); }
   k.lampLight(life.lamps, 0, h - 0.4, 0);
   k.solid(0, 0, 0.25, 0.25, 0, h);
 }
@@ -50,9 +52,9 @@ export function twinLamp(k: Kit, life: Life, h = 4.6, col = "#2f3b35"): void {
 /** a slim modern post, its light a bar along the top */
 export function postLamp(k: Kit, life: Life, h = 4.4, col = "#4a4e52"): void {
   k.lod(1);
-  k.box(0, 0, 0, 0.14, h, 0.14, col);
+  k.box(0, 0, 0, 0.14, h, 0.14, col, { sat: true });
   k.box(0, h, 0.3, 0.16, 0.08, 0.9, col);
-  k.box(0, h - 0.05, 0.42, 0.12, 0.05, 0.6, "#fff3d6", { night: 1 });
+  k.quad([-0.07, h - 0.012, 0.12], [0.07, h - 0.012, 0.12], [0.07, h - 0.012, 0.72], [-0.07, h - 0.012, 0.72], "#fff3d6", { night: 1 });
   k.lampLight(life.lamps, 0, h - 0.1, 0.42);
   k.solid(0, 0, 0.2, 0.2, 0, h);
 }
@@ -60,55 +62,58 @@ export function postLamp(k: Kit, life: Life, h = 4.4, col = "#4a4e52"): void {
 /** a knee-high light by a path */
 export function bollardLight(k: Kit, life: Life, col = "#54585b"): void {
   k.lod(2);
-  k.cyl(0, 0, 0, 0.08, 0.72, col, { seg: 6 });
-  k.cyl(0, 0.72, 0, 0.08, 0.16, "#fff0cf", { seg: 6, night: 1 });
-  k.cyl(0, 0.88, 0, 0.1, 0.05, col, { seg: 6 });
+  k.cyl(0, 0, 0, 0.08, 0.72, col, { seg: 5, caps: false });
+  k.cyl(0, 0.72, 0, 0.08, 0.16, "#fff0cf", { seg: 5, night: 1, caps: false });
+  k.cyl(0, 0.88, 0, 0.1, 0.06, col, { seg: 5, top: 0.03 });
   k.lampLight(life.lamps, 0, 0.8, 0);
 }
 
 /** a slatted bench, somebody's place to sit */
 export function bench(k: Kit, life: Life, col = "#a5392e"): void {
   k.lod(1);
-  for (const [z, y] of [[-0.12, 0.42], [0.02, 0.42], [0.16, 0.42]] as const) k.box(0, y, z, 1.7, 0.05, 0.11, col);
+  k.box(0, 0.42, 0.02, 1.7, 0.05, 0.4, col);
   k.box(0, 0.6, -0.24, 1.7, 0.1, 0.05, col); k.box(0, 0.78, -0.27, 1.7, 0.1, 0.05, col);
   k.lod(2);
-  for (const s of [-1, 1]) { k.box(s * 0.7, 0, 0.02, 0.07, 0.42, 0.42, "#2c2f31"); k.box(s * 0.7, 0.42, -0.25, 0.06, 0.48, 0.05, "#2c2f31"); }
+  // (the gaps between its slats)
+  for (const z of [-0.05, 0.09]) k.quad([-0.84, 0.482, z + 0.012], [0.84, 0.482, z + 0.012], [0.84, 0.482, z - 0.012], [-0.84, 0.482, z - 0.012], "#2b2622");
+  for (const s of [-1, 1]) { k.box(s * 0.7, 0, 0.02, 0.07, 0.42, 0.36, "#2c2f31", { sat: true }); k.quad([s * 0.7 - 0.03, 0.42, -0.29], [s * 0.7 + 0.03, 0.42, -0.29], [s * 0.7 + 0.03, 0.9, -0.3], [s * 0.7 - 0.03, 0.9, -0.3], "#2c2f31", { both: true }); }
   k.solid(0, -0.03, 1.7, 0.5, 0, 0.45);
-  for (const x of [-0.45, 0.45]) hang(k, life, "sit", x, 0.02, 0, 1, 0.5, 0.45);
+  for (const x of [-0.45, 0.45]) hang(k, life, "sit", x, 0.02, 0, 1, 0.5);
 }
 
 /** a stone block to sit on */
 export function block(k: Kit, life: Life, w: number, d: number, col: string, h = 0.45): void {
   k.lod(1);
-  k.box(0, 0, 0, w, h, d, col, { grain: "stone" });
+  k.box(0, 0, 0, w, h, d, col, { grain: "stone", sat: true });
   k.solid(0, 0, w, d, 0, h);
-  hang(k, life, "sit", 0, d / 2 - 0.2, 0, 1, 0.5, h);
+  hang(k, life, "sit", 0, d / 2 - 0.2, 0, 1, 0.5);
 }
 
 /** a café table and its chairs (`n`), a parasol over it if it has a colour */
 export function table(k: Kit, life: Life, n: number, chair: string, parasol?: string, top = "#e8e0d0"): void {
   k.lod(2);
-  k.cyl(0, 0, 0, 0.05, 0.72, "#3c3e40", { seg: 5, caps: false });
+  k.cyl(0, 0, 0, 0.05, 0.72, "#3c3e40", { seg: 3, caps: false });
   // (its top and edge; nobody sees it from underneath)
-  k.cyl(0, 0.72, 0, 0.45, 0.04, top, { seg: 8, caps: false });
-  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, b = (i + 1) / 8 * TAU; k.tri([0, 0.76, 0], [Math.cos(b) * 0.45, 0.76, Math.sin(b) * 0.45], [Math.cos(a) * 0.45, 0.76, Math.sin(a) * 0.45], top); }
+  k.cyl(0, 0.72, 0, 0.45, 0.04, top, { seg: 6, caps: false });
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, b = (i + 1) / 6 * TAU; k.tri([0, 0.76, 0], [Math.cos(b) * 0.45, 0.76, Math.sin(b) * 0.45], [Math.cos(a) * 0.45, 0.76, Math.sin(a) * 0.45], top); }
   k.solid(0, 0, 0.7, 0.7, 0, 0.76);
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + 0.4;
     k.place(Math.sin(a) * 0.82, 0, Math.cos(a) * 0.82, a + Math.PI, () => {
       k.lod(2);
-      k.box(0, 0.4, 0, 0.44, 0.06, 0.44, chair);
-      k.box(0, 0.46, -0.2, 0.44, 0.42, 0.05, chair);
-      k.cyl(0, 0, 0, 0.22, 0.4, "#3a3c3e", { seg: 4, caps: false });
+      k.quad([-0.22, 0.45, 0.22], [0.22, 0.45, 0.22], [0.22, 0.45, -0.22], [-0.22, 0.45, -0.22], chair, { both: true });
+      k.quad([-0.22, 0.4, -0.2], [0.22, 0.4, -0.2], [0.2, 0.9, -0.25], [-0.2, 0.9, -0.25], chair, { both: true });
+      k.cyl(0, 0, 0, 0.2, 0.44, "#3a3c3e", { seg: 3, caps: false });
     });
   }
-  const p = k.toWorld(0, 0, 0);
-  life.hangouts.push({ kind: "sit", what: "cafe", x: p.x + Math.sin(0.4 + k.yaw) * 0.82, y: p.y + 0.46, z: p.z + Math.cos(0.4 + k.yaw) * 0.82, heading: k.yaw + 0.4 + Math.PI, r: 0.5, room: 1, cup: "coffee" });
+  // (one of the chairs is somebody's: they come up beside it, the table's in front)
+  const p = k.toWorld(Math.sin(0.4) * 0.82, 0, Math.cos(0.4) * 0.82);
+  life.hangouts.push({ kind: "sit", what: "cafe", x: p.x, y: p.y, z: p.z, heading: k.yaw + 0.4 + Math.PI, r: 0.5, room: 1, seat: [p.x, p.z], cup: "coffee" });
   if (!parasol) return;
   k.lod(1);
   for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, b = (i + 1) / 6 * TAU, R = 1.45; k.tri([0, 2.75, 0], [Math.cos(b) * R, 2.25, Math.sin(b) * R], [Math.cos(a) * R, 2.25, Math.sin(a) * R], parasol, { both: true }); }
   k.lod(2);
-  k.cyl(0, 0.76, 0, 0.03, 2, "#d8d2c4", { seg: 4, caps: false });
+  k.cyl(0, 0.76, 0, 0.03, 2, "#d8d2c4", { seg: 3, caps: false });
 }
 
 /** a hipped roof: w × d at its walls, eaves `over` m out at height y, `h` high, its ridge along the longer side */
@@ -140,10 +145,11 @@ export function hipPavilion(k: Kit, life: Life, w: number, d: number, look: Pavi
   k.box(0, h + 0.3 + Math.min(w, d) * 0.12, 0, w * 0.34, Math.min(w, d) * 0.15, d * 0.34, look.wall, { night: 0.25 });
   // the glass front, a hand out from its wall
   k.quad([-w * 0.45, 0.14, bz + bd / 2 + 0.05], [w * 0.45, 0.14, bz + bd / 2 + 0.05], [w * 0.45, h - 0.35, bz + bd / 2 + 0.05], [-w * 0.45, h - 0.35, bz + bd / 2 + 0.05], gl, { gloss: 0.8, night: 0.75 });
-  for (let i = 0; i <= n; i++) { const x = -w / 2 + 0.2 + (w - 0.4) * i / n; k.box(x, 0.12, d / 2 - 0.15, 0.2, h + 0.05, 0.2, look.timber); }
+  for (let i = 0; i <= n; i++) { const x = -w / 2 + 0.2 + (w - 0.4) * i / n; k.box(x, 0.12, d / 2 - 0.15, 0.2, h + 0.05, 0.2, look.timber, { sat: true }); }
   k.lod(1);
-  for (let i = 0; i <= n; i++) { const x = -w * 0.45 + w * 0.9 * i / n; k.box(x, 0.12, bz + bd / 2 + 0.1, 0.12, h - 0.4, 0.12, look.timber); }
+  for (let i = 0; i <= n; i++) { const x = -w * 0.45 + w * 0.9 * i / n; k.box(x, 0.12, bz + bd / 2 + 0.1, 0.12, h - 0.4, 0.12, look.timber, { sat: true }); }
   k.box(0, h - 0.35, bz + bd / 2 + 0.12, w * 0.92, 0.3, 0.16, look.timber);
+  k.place(n % 2 ? 0 : w * 0.45 / n, 0.13, bz + bd / 2 + 0.15, 0, () => doorPair(k, 2.45, look.timber)); k.lod(1);
   // windows down its sides, lit
   for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
     const z = bz + (i - 0.5) * bd * 0.45;
@@ -152,7 +158,7 @@ export function hipPavilion(k: Kit, life: Life, w: number, d: number, look: Pavi
   }
   // timber braces under the eaves
   k.lod(2);
-  for (let i = 1; i < n; i++) { const x = -w / 2 + 0.2 + (w - 0.4) * i / n; for (const s of [-1, 1]) k.beam(x, h - 0.5, d / 2 - 0.15, x + s * 0.7, h + 0.1, d / 2 - 0.15, 0.09, look.timber); }
+  for (let i = 1; i < n; i++) { const x = -w / 2 + 0.2 + (w - 0.4) * i / n; for (const s of [-1, 1]) k.quad([x, h - 0.56, d / 2 - 0.15], [x, h - 0.44, d / 2 - 0.15], [x + s * 0.7, h + 0.14, d / 2 - 0.15], [x + s * 0.7, h + 0.02, d / 2 - 0.15], look.timber, { both: true }); }
   if (look.name) { k.lod(1); k.sign(0, h - 0.33, d / 2 + 0.02, Math.min(4.6, w * 0.4), 0.62, { ...look.name, style: "plate", bg: look.sign?.bg ?? "#4a3020", fg: look.sign?.fg ?? "#f5e8cf" }, { night: 0.8 }); }
   k.solid(0, 0, w + 1, d + 1, -0.6, 0.12);
   k.solid(0, bz, w * 0.94, bd, 0, h);
@@ -208,7 +214,7 @@ export function railing(k: Kit, len: number, col = "#5b3a28", h = 1.05, solid = 
   k.box(0, h - 0.08, 0, len, 0.08, 0.09, col);
   k.box(0, h * 0.5, 0, len, 0.06, 0.05, col);
   const n = Math.max(1, Math.round(len / 1.8));
-  for (let i = 0; i <= n; i++) k.box(-len / 2 + len * i / n, 0, 0, 0.09, h, 0.09, col);
+  for (let i = 0; i <= n; i++) k.box(-len / 2 + len * i / n, 0, 0, 0.09, h, 0.09, col, { sat: true });
   if (solid) k.solid(0, 0, len, 0.12, 0, h);
 }
 

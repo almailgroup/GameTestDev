@@ -153,35 +153,42 @@ the bridge), one waiting at each pier, stern to the pier's end, bows out to sea.
 
 The default world is Kuwait at its real size (the sections above are the old small one,
 `?world=small`). Its parks and gathering places have builders of their own, each in the metres of
-its site: `src/world/real/siteBoulevard.ts`, `siteMurouj.ts`, `siteRacecourse.ts` and
-`siteShaheed2.ts`, listed in `siteParks.ts`, their rows in `sitesParks.ts` and their outlines in
+its site: `src/world/real/siteBoulevard.ts`, `siteBoulevardMall.ts`, `siteMurouj.ts`,
+`siteRacecourse.ts` and `siteShaheed2.ts`, listed in `siteParks.ts`, their rows in `sitesParks.ts` and their outlines in
 `siteParksData.ts`. What they share is in `parkLand.ts` (ground that follows the terrain, lawns and
-paving draped on it, paths, water, slabs, beds, planting) and `parkProps.ts` (tables, benches,
-swings, lamps, rows of parked cars). Tests: `tests/siteparks.test.ts`. Outlines, paths and
+paving draped on it, paths, water, slabs, beds, planting), `parkFronts.ts` (glazed fronts: frames,
+door leaves, a furnished room a couple of metres deep behind the glass) and `parkProps.ts` (tables,
+benches, swings, lamps, rows of parked cars). Tests: `tests/siteparks.test.ts`. Outlines, paths and
 buildings' footprints are OpenStreetMap's; the satellite picture was looked at for what the map
 hasn't got, never copied into the game. Shop and restaurant names are made up.
 
 ### Boulevard Park and its shopping building, Salmiya
 
 - **Where:** 29.3319 N, 48.0737 E (`boulevard`, OSM way 362515452) and the building at its
-  south-east corner (`boulevardmall`, OSM way 590141439). You arrive on the paving by the lake,
-  looking across it to the dining village.
+  south-east corner (`boulevardmall`, OSM way 590141439) with its three outlying wings
+  (`boulevardquarter`, `boulevardcrescent`, `boulevardsouth`: OSM ways 590689546, 590142065 and
+  590697445). You arrive on the paving by the lake, looking across it to the dining village.
 - **What:** the lake with its ring of fountains, the promenade round it and a low kerb to the
-  water; the dining village's hipped terracotta roofs along the north shore, tables out front; the
-  round restaurant on its island, its bridge; the spiral garden on its mound, the hedge maze, two
+  water; the dining village's nine houses joined in one arc under hipped terracotta roofs, paved to
+  the water, tables out front; the round restaurant on its island, its bridge landing between the
+  promenade and the path across the lawn; the spiral garden on its mound, the hedge maze, two
   garden lakes, playgrounds; the cricket oval and its stand, the open-air theatre by the round
   pond, pitches and clubs at the west end. The shopping building curves along its car park, its
-  round food hall under a wide roof on the lake.
+  bays painted and about half full, its round food hall under a wide roof on the lake; covered
+  bridges join it to the quarter-round wing (a tall glazed front under a roof on forked columns),
+  and to the south wing with its slanting dark roof; the crescent has a terrace of white parasols.
 - **References:** [Marafie Group: Boulevard Park](https://marafiegroup.com/boulevard-park.php) (over
   353,000 m², built for the Public Authority for Agriculture Affairs and Fish Resources);
   [the designers' pictures](https://www.behance.net/gallery/Boulevard/5050711); OpenStreetMap.
-- **Not known:** the shopping building's front past what the pictures show, and the clubs' buildings
-  at the west end, are plain guesses at the right size.
+- **Not known:** the shopping building's front past what the pictures show, the backs of its wings,
+  the pale hall by the park's east path and the clubs' buildings at the west end are plain guesses at
+  the right size.
 
 ### Murouj
 
 - **Where:** 29.2596 N, 48.0219 E (`murouj`, OSM way 1285884394), between the ring roads and the
-  racecourse. You arrive on the walk by the lawn.
+  racecourse. You arrive on the walk between the restaurants' terraces and the lawn, looking
+  down it.
 - **What:** the first restaurants in a bent row down the west side of the lawn, each its own shape,
   in timber, stone, render and planted walls, with roof terraces and tables to the grass; the lawn's
   crescent of stone by the long pond with its row of jets, and two smaller ponds; the grey hall; the third phase's seven
@@ -192,8 +199,9 @@ hasn't got, never copied into the game. Shop and restaurant names are made up.
 - **References:** [Landscape Middle East, July 2020](https://issuu.com/landscapemiddleeast/docs/july_20/s/10745407)
   (phase 3: Jazeera Real Estate for the Public Authority for Youth and Sport; PROEM Architects,
   Stroop Landscape); the architects' pictures of phase 3; OpenStreetMap.
-- **Not known:** what the grey hall's front looks like, and which front belongs to which of the
-  first restaurants.
+- **Not known:** what the grey hall is for and what its front looks like (it has a plain glazed porch
+  with the place's name, no more), and which front belongs to which of the first restaurants. The
+  restaurants' roof terraces are furnished but have no stairs you can use: they'd be indoors.
 
 ### The racecourse and Sahara Golf, beside Murouj
 
@@ -201,7 +209,8 @@ hasn't got, never copied into the game. Shop and restaurant names are made up.
   side (`golf`). It takes the place of a generic golf course that stood on the club's riding ring.
 - **What:** the brown earth track with its harrowed stripes and white rails, the start's straight up
   along Murouj's walk; inside it the course as islands of green in the sand, bunkers, flags, two
-  long lakes, scrub, water tanks and floodlight masts. You can walk all of it.
+  long lakes, scrub, water tanks and floodlight masts. You can walk all of it. At night the grass and
+  the track are lit by how near the masts are: the ground is drawn with the floodlights' light in it.
 - **References:** eighteen holes, par 70, about 6,700 yards, by Peter Harradine, opened in 2005,
   floodlit, within the racetrack (golf press and course guides); OpenStreetMap for the track.
 - **Not known:** the fairways, lakes and bunkers are placed by eye from the satellite picture; how
@@ -223,8 +232,11 @@ hasn't got, never copied into the game. Shop and restaurant names are made up.
   [Water Cube: Al Shaheed Park phase II](https://www.watercube.it/al-shaheed-park-phase-ii/) (the
   fountains); the project pictures of TAEP's architecture, Stroop's landscape and the green roofs;
   OpenStreetMap.
-- **Not known:** where exactly the skate plaza, the parkour yard and the ropes are: they're put
-  where the official programme has the youth corner, and the satellite picture doesn't show them.
+- **Not known:** where exactly the skate plaza, the parkour yard and the climb in the trees are. The
+  published plan has the skaters in the middle of the west half by the water, parkour in the corner of
+  Soor and Al Maghreb Streets and the climb on the south bank; they're put as near to that as what the
+  satellite picture shows leaves room for. The park was built differently from the plan in places, so
+  the plan is a guide, not proof.
 - **Not built:** the car park itself (the ground can't be dug: the ramps go down to closed
   mouths), and the real footbridge over the First Ring Road.
 

@@ -15,6 +15,7 @@ import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
 import { MUROUJ_BLOCKS, MUROUJ_DRIVES, MUROUJ_EDGE } from "./siteParksData";
 import { along, boxOf, deck, draping, drape, ellipse, fill, jet, Land, lineDist, offsetRing, Planting, polyDist, ribbon, rounded, sheet, TAU, type V3 } from "./parkLand";
+import { doorPair, frontedBox } from "./parkFronts";
 import { type BayRow, bench, LEAF, carBays, flagPole, playHouse, postLamp, puff, seesaw, shade, swings, table, type Name } from "./parkProps";
 import { lawnTint, rect } from "./siteBoulevard";
 import { solidWall } from "./siteShaheed2";
@@ -78,7 +79,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
         k.box(0, 2.45, 0.05, e.L - 0.6, 0.08, 0.1, q.trim);
         for (let x = -w + 1.6; x < w - 1; x += 3.2) k.box(x, 2.97, 1.6, 0.9, 0.06, 0.12, "#ffe6b4", { night: 1 });
         k.lampLight(life.lamps, 0, 2.8, 2);
-        if (e === main && !named) { named = true; k.sign(0, H - 0.62, 0.1, Math.min(6.2, e.L * 0.5), 1.0, { ...q.name, style: "shop", bg: q.sign[0], fg: q.sign[1] }, { night: 0.95 }); hang(k, life, "enter", 0, 0.7, Math.PI, 3, 1, 0.05); hang(k, life, "queue", Math.min(2, w - 1), 1.4, Math.PI, 3, 1, 0.05); }
+        if (e === main && !named) { named = true; k.sign(0, H - 0.62, 0.1, Math.min(6.2, e.L * 0.5), 1.0, { ...q.name, style: "shop", bg: q.sign[0], fg: q.sign[1] }, { night: 0.95 }); k.place(0, 0.05, 0.06, 0, () => doorPair(k, 2.5, q.trim)); k.lod(0); hang(k, life, "enter", 0, 0.7, Math.PI, 3, 1, 0.05); hang(k, life, "queue", Math.min(2, w - 1), 1.4, Math.PI, 3, 1, 0.05); }
       } else {
         k.quad([-w, -0.6, 0], [w, -0.6, 0], [w, H + 0.95, 0], [-w, H + 0.95, 0], q.wall, clad);
         k.lod(1);
@@ -93,7 +94,8 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
       k.quad([-w, H + 0.95, 0.03], [w, H + 0.95, 0.03], [w, H + 0.95, -0.31], [-w, H + 0.95, -0.31], q.trim);
     });
   }
-  // up on the roof
+  // up on the roof (its stairs are indoors: nobody's sent up there, so its tables are nobody's place to sit)
+  const up: typeof life = { ...life, hangouts: [] };
   const [x0, z0, x1, z1] = boxOf(ring), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0;
   k.place(cx, y + H, cz, 0, () => {
     k.lod(0);
@@ -104,7 +106,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
       k.lod(1);
       for (let i = 0; i < 5; i++) k.box(W * 0.16, 2.72, -D * 0.18 + i * D * 0.09, W * 0.31, 0.08, 0.14, q.trim);
       for (const s of [-1, 1]) { k.box(W * 0.16, 0, s * D * 0.27, W * 0.26, 0.5, 0.6, "#8b6f50"); k.box(W * 0.16, 0.5, s * D * 0.27, W * 0.25, 0.41, 0.5, "#64834a", LEAF); }
-      for (const [x, z] of [[0.1, -0.1], [0.22, 0.02], [0.1, 0.12]] as const) k.place(x * W, 0, z * D, x * 9, () => table(k, life, 3, "#4b4d4f"));
+      for (const [x, z] of [[0.1, -0.1], [0.22, 0.02], [0.1, 0.12]] as const) k.place(x * W, 0, z * D, x * 9, () => table(k, up, 3, "#4b4d4f"));
     } else { k.lod(1); for (let i = 0; i < 6; i++) k.box(W * 0.02 + (i % 3) * 2.6, 0, -D * 0.15 + Math.floor(i / 3) * 2.8, 1.8, 1.2, 1.9, i % 2 ? "#c9c8c2" : "#dad8d2"); k.beam(W * 0.02, 0.4, D * 0.2, W * 0.25, 0.4, D * 0.2, 0.5, "#b9bab8"); }
   });
 }
@@ -126,6 +128,7 @@ function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg:
   for (const s of [-1, 1]) {
     for (let i = 0; i <= n; i++) k.box(-w / 2 + 0.8 + (w - 1.6) * i / n, 0.1, s * (d / 2 - 0.98), 0.09, G, 0.1, STEEL);
     k.box(0, 2.5, s * (d / 2 - 0.98), w - 1.6, 0.08, 0.1, STEEL);
+    k.place(0, 0.1, s * (d / 2 - 0.95), s > 0 ? 0 : Math.PI, () => doorPair(k, 2.5, STEEL));
     // the canopy: a black frame, slats across it
     k.lod(0);
     const D = s > 0 ? 4.4 : 2.6, z0 = s * d / 2;
@@ -207,8 +210,8 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
   k.patch(24, -160);
   ribbon(k, land, rounded(cres), 6, STONE, { lift: 0.085, close: 0.008, border: "#a9a08f" }); P.line(cres, 7.5);
   yield;
-  // (a long low seat of stone round its inside, facing the water)
-  for (const [i, q] of along(rounded(cres), 6.6, -3.7, 14).entries()) if (i % 4 !== 3 && q.x < 52) put(q.x, q.z, q.a - Math.PI / 2, () => { k.lod(1); k.box(0, -0.2, 0, 5.4, 0.65, 0.7, "#ded5c4"); k.solid(0, 0, 5.4, 0.7, -0.2, 0.45); for (const s of [-1.3, 1.3]) if ((i + (s > 0 ? 1 : 0)) % 2) { const p = k.toWorld(s, 0.45, 0); life.hangouts.push({ kind: "sit", what: "park", x: p.x, y: p.y, z: p.z, heading: k.yaw + Math.PI, r: 0.6, room: 1 }); } });
+  // (a long low seat of stone round its inside, facing the water; none across the way in from the terraces)
+  for (const [i, q] of along(rounded(cres), 6.6, -3.7, 14).entries()) if (i % 4 !== 3 && q.x < 52 && Math.abs(q.z + 162.7) > 4.6) put(q.x, q.z, q.a - Math.PI / 2, () => { k.lod(1); k.box(0, -0.2, 0, 5.4, 0.65, 0.7, "#ded5c4"); k.solid(0, 0, 5.4, 0.7, -0.2, 0.45); for (const s of [-1.3, 1.3]) if ((i + (s > 0 ? 1 : 0)) % 2) { const p = k.toWorld(s, 0.45, 0); life.hangouts.push({ kind: "sit", what: "park", x: p.x, y: p.y, z: p.z, heading: k.yaw + Math.PI, r: 0.6, room: 1 }); } });
   yield;
 
   // ---- the walks -----------------------------------------------------------------------------------------------
@@ -267,26 +270,36 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     const W = 71.4, D = 62.6, H = 10.4, g = "#9aa0a3", g2 = "#8b9194";
     k.lod(0);
     k.box(0, -0.8, 0, W, 1.4, D, "#6f716f");
-    k.box(0, 0.6, 0, W - 0.3, H - 0.6, D - 0.3, g);
-    // its roof: long sheets of grey metal, a shade lighter and darker, falling to either side of the ridge
-    for (let i = 0; i < 12; i++) { const a = -W / 2 + W * i / 12, b = a + W / 12, y = (x: number) => H + 1.6 - Math.abs(x) / (W / 2) * 1.3; k.quad([a, y(a), D / 2], [b, y(b), D / 2], [b, y(b), -D / 2], [a, y(a), -D / 2], i % 2 ? "#a9b2b6" : "#a2abaf"); }
-    for (const s of [-1, 1]) { k.quad([-W / 2, H, s * D / 2], [W / 2, H, s * D / 2], [W / 2, H + 0.3, s * D / 2], [-W / 2, H + 0.3, s * D / 2], g2, { both: true }); k.tri([-W / 2, H + 0.3, s * D / 2], [W / 2, H + 0.3, s * D / 2], [0, H + 1.6, s * D / 2], g2, { both: true }); }
+    k.box(0, 0.6, 0, W, H - 0.6, D, g);
+    // its roof: long sheets of grey metal, a shade lighter and darker, falling to either side of the ridge, a hand out over the walls, whose
+    // heads its edges and gables close
+    for (let i = 0; i < 12; i++) { const a = -W / 2 + W * i / 12, b = a + W / 12, y = (x: number) => H + 1.6 - Math.abs(x) / (W / 2) * 1.3; k.quad([a, y(a), D / 2 + 0.3], [b, y(b), D / 2 + 0.3], [b, y(b), -D / 2 - 0.3], [a, y(a), -D / 2 - 0.3], i % 2 ? "#a9b2b6" : "#a2abaf"); }
+    for (const s of [-1, 1]) {
+      k.box(0, H - 0.25, s * (D / 2 + 0.17), W + 0.6, 0.55, 0.34, g2); k.box(s * (W / 2 + 0.17), H - 0.25, 0, 0.34, 0.52, D, g2);
+      k.tri([-W / 2, H + 0.3, s * (D / 2 + 0.3)], [W / 2, H + 0.3, s * (D / 2 + 0.3)], [0, H + 1.6, s * (D / 2 + 0.3)], g2, { both: true });
+    }
     // the lower range along its north side, with the plant on it, and the glass front on the car park's
     k.box(0, -0.8, -D / 2 - 8.4, W - 6, 6.8, 16.8, "#d8d4ca"); k.box(0, 6, -D / 2 - 8.4, W - 5.6, 0.4, 17.2, "#efece4");
     k.lod(1);
     for (let i = 0; i < 9; i++) k.box(-W / 2 + 8 + i * 6.8, 6.4, -D / 2 - 8 + (i % 2) * 4, 3.4, 1.7, 2.6, i % 3 ? "#c3c5c4" : "#b2b5b5");
-    for (let i = 0; i < 22; i++) for (const s of [-1, 1]) k.box(s * (W / 2 - 0.08), 0.6, -D / 2 + 1.4 + i * 2.85, 0.16, H - 0.7, 0.3, g2);
+    // (standing seams down its walls, its south front's too: what's inside isn't written on it anywhere to be found, so it says no more than whose it is)
+    for (let i = 0; i < 22; i++) for (const s of [-1, 1]) k.box(s * (W / 2 + 0.05), 0.6, -D / 2 + 1.4 + i * 2.85, 0.1, H - 0.9, 0.22, g2, { sat: true });
+    for (let i = 0; i < 24; i++) { const x = -W / 2 + 1.5 + i * (W - 3) / 23; if (Math.abs(x) > 7.6) k.box(x, 0.6, D / 2 + 0.05, 0.22, H - 0.9, 0.1, g2, { sat: true }); }
     k.lod(0);
-    const cols = ["#e08a2c", "#2f8f9f", "#d8b52f", "#c8503f", "#6d9a43"];
-    for (let i = 0; i < 9; i++) { k.box(-28 + i * 7, 0.6, D / 2 + 0.02, 6.6, 4 + ((i * 5) % 4) * 0.7, 0.3, cols[i % 5]!); }
-    k.box(0, -0.4, D / 2 + 0.5, 15, 6.6, 1.2, "#efece4"); k.quad([-6.4, 0.05, D / 2 + 1.13], [6.4, 0.05, D / 2 + 1.13], [6.4, 4, D / 2 + 1.13], [-6.4, 4, D / 2 + 1.13], "#7d9aa5", { gloss: 0.85, night: 0.9 });
-    k.sign(0, 5.1, D / 2 + 1.16, 10.4, 1.4, { ar: "صالة ألعاب الأطفال", en: "CHILDREN'S PLAY HALL", style: "shop", bg: "#2f8f9f", fg: "#ffffff" }, { night: 1 });
+    for (const s of [-1, 1]) { k.box(s * 21.5, 7, D / 2 + 0.04, 25, 1.3, 0.1, "#5f7680", { gloss: 0.7, night: 0.45 }); k.box(s * 29, 0.1, D / 2 + 0.05, 1.3, 2.4, 0.14, "#5d6568"); }
+    // the way in: a plain pale porch, glazed, its doors in the glass
+    k.box(0, -0.7, D / 2 + 0.6, 16.4, 0.72, 5.6, "#b5b0a5", { grain: "slab" }); k.solid(0, D / 2 + 0.6, 16.4, 5.6, -0.7, 0.02);
+    k.place(0, 0.02, D / 2 + 0.5, 0, () => frontedBox(k, 15, 3, 6.4, { wall: "#efece4", grain: "ashlar", frame: STEEL, room: "lobby", wide: 12.4, high: 4.3, deep: 1.85, doors: [-3.8, 0, 3.8], head: 2.8, back: "#d8d2c4" }));
+    k.sign(0, 4.75, D / 2 + 2.12, 6.4, 1.1, { ar: "المروج", en: "MUROUJ", style: "shop", bg: "#33393c", fg: "#f4f1e8" }, { night: 0.7 });
     // (its doors on the food street's side)
     for (let i = 0; i < 6; i++) k.quad([-W / 2 + 9 + i * 9.2, 0.1, -D / 2 - 16.86], [-W / 2 + 16 + i * 9.2, 0.1, -D / 2 - 16.86], [-W / 2 + 16 + i * 9.2, 3.5, -D / 2 - 16.86], [-W / 2 + 9 + i * 9.2, 3.5, -D / 2 - 16.86], "#7d9aa5", { both: true, gloss: 0.85, night: 0.8 });
+    k.lod(1);
+    for (let i = 0; i < 6; i++) k.place(-W / 2 + 12.5 + i * 9.2, 0.05, -D / 2 - 16.92, Math.PI, () => { doorPair(k, 2.5, STEEL); k.lod(1); for (const x of [-3.5, -1.75, 1.75, 3.5]) k.box(x, 0.05, 0, 0.1, 3.4, 0.1, STEEL, { sat: true }); k.box(0, 3.4, 0, 7.1, 0.1, 0.12, STEEL); k.box(0, 2.5, -0.01, 7, 0.07, 0.08, STEEL); });
+    k.lod(0);
     k.box(0, 3.7, -D / 2 - 18, W - 8, 0.16, 2.6, STEEL);
     k.solid(0, 0, W, D, -0.8, H + 0.9); k.solid(0, -D / 2 - 8.4, W - 6, 16.8, -0.8, 6.4);
-    hang(k, life, "enter", 0, D / 2 + 1.7, Math.PI, 5, 2); for (const x of [-20, 4, 22]) { hang(k, life, "enter", x, -D / 2 - 17.6, 0, 3); k.lampLight(life.lamps, x, 3.4, -D / 2 - 18.4); }
-    k.lampLight(life.lamps, -5, 4.4, D / 2 + 2); k.lampLight(life.lamps, 5, 4.4, D / 2 + 2);
+    hang(k, life, "enter", 0, D / 2 + 2.7, Math.PI, 5, 2, 0.02); for (const x of [-20, 4, 22]) { hang(k, life, "enter", x, -D / 2 - 17.6, 0, 3); k.lampLight(life.lamps, x, 3.4, -D / 2 - 18.4); }
+    k.lampLight(life.lamps, -5, 4.4, D / 2 + 3); k.lampLight(life.lamps, 5, 4.4, D / 2 + 3);
   });
   P.shape([[-36, -76], [36, -74], [38, 9], [-37.5, 10]], 1.4);
   yield;

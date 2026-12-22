@@ -71,8 +71,23 @@ function* rail(k: Kit, land: Land, line: readonly P2[]): Gen {
 export function* racecourse(k: Kit, c: SiteCtx): Gen {
   const life = c.life, land = new Land(c, { edge: RACE_EDGE, cell: 14, waters: LAKES.map(ring => ({ ring, flat: 5, slope: 0.03 })) });
   yield* land.make();
-  yield* land.draw(k, lawnTint([SAND, "#d3bc92", "#dec9a2"], 2), "sand");
   const at = (x: number, z: number) => land.at(x, z), P = new Planting(k, land, 2005);
+  // where its floodlights stand (it's played, and raced, at night): along the fairways' edges, and the track's inner side,
+  // clear of the lawns, the lakes, the scrub, the tanks. Chosen before anything's drawn: the ground is drawn lit by them
+  for (const l of LAWNS) P.shape(l, 1);
+  for (const w of land.waters) P.shape(w.ring, 3);
+  for (const x of [257, 268.5, 281]) P.disc(x, 354, 6.5);
+  yield;
+  const masts: [number, number, number][] = [], stand = (x: number, z: number, yaw: number): void => {
+    if (masts.length > 37 || masts.some(m => Math.hypot(m[0] - x, m[1] - z) < 60) || !P.ok(x, z, 0.5) || SCRUB.some(([u, v, a, b]) => Math.hypot((x - u) / (a + 1.5), (z - v) / (b + 1.5)) < 1)) return;
+    masts.push([x, z, yaw]); P.disc(x, z, 1.5);
+  };
+  for (const [i, l] of LAWNS.entries()) { for (const q of along([...offsetRing(l, 3.2), offsetRing(l, 3.2)[0]!], 34)) stand(q.x, q.z, q.a - Math.PI / 2); if (i % 2) yield; }
+  for (const q of along([...offsetRing(INNER, -4), offsetRing(INNER, -4)[0]!], 70)) stand(q.x, q.z, q.a + Math.PI / 2);
+  // how much of their light falls on a point (0 … 1): each a wide pool, two or three of them over most of the grass
+  const glow = (x: number, z: number): number => { let g = 0.1; for (const [u, v] of masts) { const d = ((x - u) ** 2 + (z - v) ** 2) / (82 * 82); if (d < 1) g += 0.85 * (1 - d) * (1 - d); } return Math.min(1, g); };
+  yield;
+  yield* land.draw(k, lawnTint([SAND, "#d3bc92", "#dec9a2"], 2), "sand", (x, z) => 0.55 * glow(x, z));
   const put = (x: number, z: number, yaw: number, fn: () => void, up = 0.05): void => { k.patch(x, z); k.place(x, at(x, z) + up, z, yaw, fn); };
 
   // ---- the track: brown earth between its rails, harrowed in long stripes ---------------------------------------------
@@ -86,10 +101,11 @@ export function* racecourse(k: Kit, c: SiteCtx): Gen {
     const j = (i + 1) % n, f = (p: P2, q: P2, t: number): P2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], L = Math.hypot(inner[i]![0] - inner[j]![0], inner[i]![1] - inner[j]![1]), m = Math.max(1, Math.round(L / 14));
     for (let e = 0; e < m; e++) {
       const a = f(inner[i]!, inner[j]!, e / m), b = f(inner[i]!, inner[j]!, (e + 1) / m), d = f(out[i]!, out[j]!, (e + 1) / m), g = f(out[i]!, out[j]!, e / m);
+      const lights = 0.7 * glow((a[0] + g[0]) / 2, (a[1] + g[1]) / 2);
       k.patch(a[0], a[1]); k.lod(0);
       for (const [s, t, col] of [[0.02, 0.2, "#b38658"], [0.2, 0.36, "#a3754a"], [0.36, 0.52, "#b78b5d"], [0.52, 0.7, "#a87b4f"], [0.7, 0.86, "#b18457"], [0.86, 1, "#9f7248"]] as const) {
         const q = [f(a, g, s), f(b, d, s), f(b, d, t), f(a, g, t)].map(p => [p[0], at(p[0], p[1]) + 0.06, p[1]] as [number, number, number]);
-        k.quad(q[3]!, q[2]!, q[1]!, q[0]!, col, { grain: "sand" });
+        k.quad(q[3]!, q[2]!, q[1]!, q[0]!, col, { grain: "sand", night: lights });
       }
     }
     if (i % 5 === 4) yield;
@@ -107,16 +123,16 @@ export function* racecourse(k: Kit, c: SiteCtx): Gen {
   for (const r of run) if (r.length > 1) yield* rail(k, land, r);
 
   // ---- the course: lawns in the sand, water, bunkers, flags --------------------------------------------------------------
-  for (const [i, l] of LAWNS.entries()) { const r = rounded(l, true); k.patch(r[0]![0], r[0]![1]); yield* draping(k, land, r, lawnTint(TURF, i), 0.05 + (i % 3) * 0.004, false); P.shape(l, 1); yield; }
-  for (const w of land.waters) { yield* water(k, land, w, { shore: "#e4d6b4", wide: 0.8 }); P.shape(w.ring, 3); yield; }
+  for (const [i, l] of LAWNS.entries()) { const r = rounded(l, true); k.patch(r[0]![0], r[0]![1]); yield* draping(k, land, r, lawnTint(TURF, i), 0.05 + (i % 3) * 0.004, false, glow); yield; }
+  for (const w of land.waters) { yield* water(k, land, w, { shore: "#e4d6b4", wide: 0.8 }); yield; }
   for (const [x, z, h] of [[232, 671, 1.6], [298, 660, 1.4], [366, 655, 1.4]] as const) { const w = land.waters[1]!; if (polyDist(x, z, w.ring) < -2) { k.patch(x, z); k.lod(1); jet(k, x, w.y, z, h, 0.3); } }
   for (const [i, [x, z, a, b]] of BUNKERS.entries()) {
-    k.patch(x, z); drape(k, land, ellipse(x, z, a, b, 10, i), "#e9dab6", 0.075, false);
+    k.patch(x, z); drape(k, land, ellipse(x, z, a, b, 10, i), "#e9dab6", 0.075, false, (u, v) => 0.65 * glow(u, v));
     k.lod(1); ribbon(k, land, ellipse(x, z, a + 0.3, b + 0.3, 10, i), 0.5, "#4f7434", { closed: true, lift: 0.09, walk: false });
     if (i % 4 === 3) yield;
   }
   for (const [i, [x, z]] of FLAGS.entries()) {
-    k.patch(x, z); drape(k, land, ellipse(x, z, 9, 7.5, 12, i), "#7da352", 0.07, false);
+    k.patch(x, z); drape(k, land, ellipse(x, z, 9, 7.5, 12, i), "#7da352", 0.07, false, glow);
     put(x, z, i * 1.3, () => { k.lod(1); k.cyl(0, 0, 0, 0.02, 2.3, "#f5f5f0", { seg: 4, caps: false }); k.tri([0.02, 2.28, 0], [0.62, 2.05, 0.04], [0.02, 1.82, 0], i % 2 ? "#d23a2c" : "#e8c33a", { both: true }); }, 0.07);
     if (i % 3 === 0) hang(k, life, "chat", x + 2.5, z + 1.5, i * 1.3, 3, 1.2, at(x, z) + 0.07);
     if (i % 5 === 4) yield;
@@ -132,12 +148,6 @@ export function* racecourse(k: Kit, c: SiteCtx): Gen {
   yield* P.wood(52, 14, ["tamarisk", "date", "garden", "shade"], [4.5, 7], [[110, 160], [175, 60], [330, 90], [440, 330], [500, 440], [575, 660], [530, 740], [300, 880], [120, 840], [98, 600], [98, 330], [240, 560], [420, 560]]);
   // the three round tanks
   for (const x of [257, 268.5, 281]) put(x, 354, 0, () => { k.lod(0); k.cyl(0, -0.3, 0, 5.2, 2.9, "#c9cbc6", { seg: 14 }); k.ball(0, 2.6, 0, 5.2, "#b9bfbd", { seg: 14, from: 0, to: 0.5, squash: 0.32 }); k.solid(0, 0, 8.6, 8.6, 0, 4); });
-  // its floodlights: it's played, and raced, at night. Along the fairways' edges, and the track's inner side
-  const masts: P2[] = [];
-  const stand = (x: number, z: number, yaw: number): void => {
-    if (masts.length > 33 || masts.some(m => Math.hypot(m[0] - x, m[1] - z) < 62) || !P.ok(x, z, 0.5)) return;
-    masts.push([x, z]); put(x, z, yaw, () => floodMast(k, life, 16));
-  };
-  for (const [i, l] of LAWNS.entries()) { for (const q of along([...offsetRing(l, 3.2), offsetRing(l, 3.2)[0]!], 34)) stand(q.x, q.z, q.a - Math.PI / 2); if (i % 2) yield; }
-  for (const q of along([...offsetRing(INNER, -4), offsetRing(INNER, -4)[0]!], 70)) stand(q.x, q.z, q.a + Math.PI / 2);
+  // its floodlights, where they were given their places
+  for (const [i, [x, z, yaw]] of masts.entries()) { put(x, z, yaw, () => floodMast(k, life, 16)); if (i % 8 === 7) yield; }
 }

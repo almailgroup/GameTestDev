@@ -206,7 +206,7 @@ export function* qurain(k: Kit, c: SiteCtx): Gen {
   frame(() => {
     k.lod(0); k.box(-10.95, 4.1, 6.3, 0.5, 0.14, 9.4, "#b9ab92"); k.box(-3.3, 4.1, 11, 15.4, 0.14, 0.5, "#b9ab92");
     // the name of the place in iron letters' stead: the plate by the visitors' door in the south wall, the door open
-    k.sign(-0.6, 2.1, 11.24, 3.4, 1.0, { ar: "متحف شهداء القرين", en: "AL-QURAIN MARTYRS MUSEUM", style: "plate", bg: "#c79f60", fg: "#3a2a18" }, { night: 0.4 });
+    k.sign(-2, 2.1, 11.24, 4, 0.9, { ar: "متحف شهداء القرين", en: "AL-QURAIN MARTYRS MUSEUM", style: "plate", bg: "#c79f60", fg: "#3a2a18" }, { night: 0.4 });
     k.box(1.3, 0, 12, 0.08, 2.4, 2, "#4a4d50"); k.lampLight(life.lamps, 1.3, 2.9, 11.6);
     hang(k, life, "enter", 1.3, 11.8, Math.PI, 4, 1, 0.05);
     // the gate between the two, of grey steel, one leaf open
@@ -253,8 +253,15 @@ export function* qurain(k: Kit, c: SiteCtx): Gen {
   put(-18.4, 18.6, 0, () => flagPole(k, 11, 3));
   for (const [x, z] of [[-9.6, 11.9], [-5.4, 11.9]] as const) { const [u, v] = own(x, z); put(u, v, 0, () => flagPole(k, 8, 1.9)); }
   yield;
-  // the council's board on its two posts at the corner of the street, and the painted posts along the kerb
-  put(-26.9, 8.9, -1.35, () => { k.lod(0); for (const s of [-1, 1]) { k.cyl(s * 1.15, -0.2, 0, 0.055, 3.1, "#a9adaf", { seg: 6 }); k.solid(s * 1.15, 0, 0.14, 0.14, 0, 3); } k.sign(0, 2.2, 0.07, 3, 1.5, { ar: "متحف شهداء القرين", en: "AL-QURAIN MARTYRS MUSEUM", style: "street" }, { night: 0.2 }); k.sign(0, 3.02, 0.07, 3, 0.34, { ar: "المجلس الوطني للثقافة والفنون والآداب", style: "street" }, { night: 0.2 }); });
+  // the council's board on its two posts at the corner of the street: one blue board edged in white, the council's
+  // name along the top, the museum's in Arabic and then in English under it, each a line of its own
+  put(-26.9, 8.9, -1.35, () => {
+    k.lod(0);
+    for (const s of [-1, 1]) { k.cyl(s * 1.45, -0.2, -0.02, 0.055, 3.7, "#a9adaf", { seg: 6 }); k.solid(s * 1.45, 0, 0.14, 0.14, 0, 3.5); }
+    const BLUE = "#1c4f9c", line = (y: number, h: number, t: { ar?: string; en?: string }): void => k.sign(0, y, 0.135, 3.3, h, { ...t, style: "shop", bg: BLUE, fg: "#ffffff" }, { night: 0.25, thick: 0.02 });
+    k.box(0, 1.92, 0.05, 3.6, 1.62, 0.05, "#eef1f3"); k.box(0, 1.97, 0.07, 3.5, 1.52, 0.05, BLUE);
+    line(3.06, 0.34, { ar: "المجلس الوطني للثقافة والفنون والآداب" }); line(2.46, 0.54, { ar: "متحف شهداء القرين" }); line(2.06, 0.36, { en: "AL-QURAIN MARTYRS MUSEUM" });
+  });
   for (const [x, z] of [[-28, 7.6], [-28.1, 10.6], [-28.1, 13.4]] as const) put(x, z, 0, () => { k.lod(1); k.cyl(0, -0.1, 0, 0.08, 0.35, "#2f2f2e", { seg: 6 }); k.cyl(0, 0.25, 0, 0.08, 0.25, "#e0b52c", { seg: 6 }); k.cyl(0, 0.5, 0, 0.08, 0.3, "#c8482f", { seg: 6 }); k.solid(0, 0, 0.2, 0.2, 0, 0.8); });
   // a board by the gate with the day's story, a seat facing it
   { const [x, z] = own(-13.2, -6.6); put(x, z, CA - Math.PI / 2, () => { k.lod(0); for (const s of [-1, 1]) k.box(s * 0.95, -0.1, 0, 0.08, 1.9, 0.08, "#4a4d50"); k.sign(0, 0.85, 0.06, 1.8, 0.95, { ar: "٢٤ فبراير ١٩٩١", en: "24 FEBRUARY 1991", style: "plate", bg: "#efe8da", fg: "#3a2a18" }, { night: 0.3 }); k.solid(0, 0, 2, 0.14, 0, 1.8); hang(k, life, "browse", 0, 1.5, Math.PI, 3, 1.2); }); P.disc(x, z, 2); }

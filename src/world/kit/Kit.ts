@@ -120,6 +120,8 @@ class SignAtlas {
   static readonly H = 4096;
   /** signs that didn't fit (each then shows the first sign's picture); 0 is how it should stay */
   static overflow = 0;
+  /** lines too long for their sign even in its smallest letters (each is then squeezed to fit): none is how it should stay */
+  static readonly tight: string[] = [];
 
   constructor() {
     this.canvas.width = SignAtlas.W;
@@ -184,8 +186,8 @@ class SignAtlas {
       const font = (s: number) => `${arabic ? "700" : "600"} ${s}px ${arabic ? '"Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial' : '"Helvetica Neue", Arial'}, sans-serif`;
       g.font = font(size);
       const wide = g.measureText(text).width;
-      if (wide > w - 16) { size = Math.max(9, Math.floor(size * (w - 16) / wide)); g.font = font(size); }
-      g.fillText(text, x + w / 2, cy);
+      if (wide > w - 16) { size = Math.max(9, Math.floor(size * (w - 16) / wide)); g.font = font(size); if (g.measureText(text).width > w - 10) SignAtlas.tight.push(text); }
+      g.fillText(text, x + w / 2, cy, w - 10);
     };
     if (t.ar) line(t.ar, y + (both ? h * 0.32 : h * 0.5), both ? h * 0.36 : h * 0.5, true);
     if (t.en) line(t.en, y + (both ? h * 0.72 : h * 0.52), both ? h * 0.27 : h * 0.42, false);
@@ -262,9 +264,9 @@ export class Kit {
 
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
 
-  /** how full the sign picture is: rows used (px, of the room above the road signs) and signs that didn't fit */
-  static signRoom(): { used: number; room: number; overflow: number } {
-    return { used: sharedAtlas?.used ?? 0, room: SignAtlas.H - ROAD_SIGN_STRIP.h, overflow: SignAtlas.overflow };
+  /** how full the sign picture is: rows used (px, of the room above the road signs), signs that didn't fit, and the lines too long for their own sign */
+  static signRoom(): { used: number; room: number; overflow: number; tight: readonly string[] } {
+    return { used: sharedAtlas?.used ?? 0, room: SignAtlas.H - ROAD_SIGN_STRIP.h, overflow: SignAtlas.overflow, tight: SignAtlas.tight };
   }
 
   /** the crown lights' material: the Kit's, its glow lit by the clock (ENV.crown) */
@@ -601,8 +603,8 @@ export class Kit {
     }
   }
 
-  /** A box: centre x, base y, centre z; width (x), height, depth (z). `open`: no bottom face. */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape): void {
+  /** A box: centre x, base y, centre z; width (x), height, depth (z). */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape & { /** it stands on something: its underside isn't drawn */ sat?: boolean }): void {
     if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.box(0, 0, 0, w, h, d, color, rest)); return; }
     const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
     this.quad([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], color, o);
@@ -610,7 +612,7 @@ export class Kit {
     this.quad([x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1], color, o);
     this.quad([x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0], color, o);
     this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, o);
-    this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
+    if (!o?.sat) this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
   }
 
   /** A box stretched from one point to another, `thick` across (a pole, an arm, a pipe, a cable). */
@@ -689,7 +691,9 @@ export class Kit {
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
       const a = base + j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
-      B.idx.push(a, b, c, b, d, c);
+      // (at a pole a face has shrunk to three corners: its other half has no area)
+      if (j > 0 || t0 > 1e-6) B.idx.push(a, b, c);
+      if (j < rows - 1 || t1 < Math.PI - 1e-6) B.idx.push(b, d, c);
     }
   }
 

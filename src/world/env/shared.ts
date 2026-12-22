@@ -177,7 +177,10 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
         .replace("#include <color_fragment>", `#include <color_fragment>
           diffuseColor.rgb = grain(diffuseColor.rgb, vEnvWP, vFx.y, length(vViewPosition));
           diffuseColor.rgb *= 1.0 - 0.3 * uEnvWet;`)
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.4, uEnvWet * 0.8);");
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.4, uEnvWet * 0.8);")
+        // (ground under floodlights, a golf course's grass: lit at night, as much as its corners say)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          if (vFx.y < 0.56) { float eg = min(vFx.x, 0.5) * 2.0 * uEnvNight; totalEmissiveRadiance += diffuseColor.rgb * eg * eg * 1.25; }`);
     } else if (o.kit) {
       sh.fragmentShader = sh.fragmentShader
         // gloss: glass and polished metal (the vertex says how much)
