@@ -59,7 +59,7 @@ describe("on a real street, drawn", () => {
     }
     say(`traffic lanes: ${cm(lanes)}`);
 
-    // the physics' surface under wheels, before and with the drawn streets, on a lattice
+    // the physics' surface underfoot, and under wheels (with the drawn streets of their own), on a lattice
     const before: number[] = [], after: number[] = [];
     for (let gx = -2; gx <= 2; gx++) for (let gz = -2; gz <= 2; gz++) {
       const cx = x + gx * 40, cz = z + gz * 40;
@@ -71,7 +71,7 @@ describe("on a real street, drawn", () => {
         after.push(wheels.groundY(px, h + 2, pz, 4)! - d.y);
       }
     }
-    say(`the physics' surface, before: ${cm(before)}\nthe physics' surface, now: ${cm(after)}`);
+    say(`the physics' surface underfoot: ${cm(before)}\nunder wheels: ${cm(after)}`);
 
     // parked: stood where the ground's drawn, on and off the kerbs
     const parked: number[] = [], ground = (px: number, pz: number, y: number) => { const g = rw.floorAt(px, pz, y + 0.6), t = skin.top(px, pz, y + 0.6); return t && t.y > g - 0.4 ? Math.max(t.y, g) : g; };
@@ -129,7 +129,8 @@ describe("on a real street, drawn", () => {
     car.dispose(); skin.dispose(); rw.dispose(); physics.dispose();
 
     const g = { lanes: spread(lanes), before: spread(before), after: spread(after), parked: spread(parked), driven: spread(driven) };
-    expect(g.before.mean).toBeLessThan(-0.04);
+    // (what everything else stands on, the streets in the physics close by: the same surface, no 5 cm under it)
+    expect(Math.abs(g.before.mean)).toBeLessThan(0.005);
     expect(Math.abs(g.after.mean)).toBeLessThan(0.002);
     expect(Math.max(-g.after.min, g.after.max)).toBeLessThan(0.012);
     expect(g.driven.n).toBeGreaterThan(60);
