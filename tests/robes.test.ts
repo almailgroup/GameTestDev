@@ -10,6 +10,8 @@ import { PeopleKit } from "../src/engine/character/people/kit";
 import { personFor, type DressName } from "../src/engine/character/people/look";
 import { playerBody } from "../src/engine/character/people/player";
 import { standKit } from "../src/engine/character/people/stand";
+import { readUnrealPack } from "../src/engine/character/unrealPack";
+import { jumpSet, takeOff } from "../src/engine/motion/Jumps";
 import { playerAssets } from "./helpers/character";
 
 const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
@@ -19,6 +21,7 @@ let assets: Promise<CharacterAssets> | null = null;
 const load = () => assets ??= (async () => {
   await MeshoptDecoder.ready;
   const base = await playerAssets(), kit = PeopleKit.read(buf("public/assets/characters/people/people.bin"), { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } as never);
+  for (const c of await readUnrealPack(buf("public/assets/characters/ue/jump.bin"))) base.clips.set(c.name, c);
   return { ...base, people: { kit, finest: 0, m: standKit(kit, "m", base.bodies.male!.scene), f: standKit(kit, "f", base.bodies.male!.scene) } } as unknown as CharacterAssets;
 })();
 
@@ -102,6 +105,34 @@ function outside(mesh: THREE.SkinnedMesh, net: Cloak): number {
   return n;
 }
 
+/** How much of each shin (from the knee most of the way down) has no cloth in front of it, left then right, 0 … 1. */
+function bare(mesh: THREE.SkinnedMesh, net: Cloak): number[] {
+  const { cols, rows } = net.drape, inv = mesh.matrixWorld.clone().invert(), px = net.picture.image.data as Float32Array, bones = mesh.skeleton.bones;
+  const at = (r: number, c: number) => new THREE.Vector3().fromArray(px, (r * (cols + 1) + (c % cols)) * 4), P = Array.from({ length: rows * cols }, (_, i) => at((i / cols) | 0, i % cols));
+  const joint = (n: string) => new THREE.Vector3().setFromMatrixPosition(bones.find(b => b.name === n)!.matrixWorld).applyMatrix4(inv), ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, 0, 1)), hit = new THREE.Vector3();
+  return ["l", "r"].map(s => {
+    const a = joint(`calf_${s}`), b = joint(`foot_${s}`);
+    let n = 0;
+    for (let k = 0; k < 7; k++) {
+      ray.origin.lerpVectors(a, b, k * 0.1);
+      let covered = false;
+      for (let r = 0; r < rows - 1 && !covered; r++) for (let q = 0; q < cols; q++) {
+        const A = P[r * cols + q]!, B = P[r * cols + (q + 1) % cols]!, C = P[(r + 1) * cols + q]!, D = P[(r + 1) * cols + (q + 1) % cols]!;
+        if (ray.intersectTriangle(A, B, C, false, hit) || ray.intersectTriangle(B, D, C, false, hit)) { covered = true; break; }
+      }
+      if (!covered) n++;
+    }
+    return n / 7;
+  });
+}
+
+/** How many of the net's threads down are crumpled to under a third of their length: a lump of cloth. */
+function lumps({ p, drape: { cols, n, down } }: Cloak): number {
+  let k = 0;
+  for (let i = cols; i < n; i++) if (Math.hypot(p[i * 3]! - p[(i - cols) * 3]!, p[i * 3 + 1]! - p[(i - cols) * 3 + 1]!, p[i * 3 + 2]! - p[(i - cols) * 3 + 2]!) < down[i]! / 3) k++;
+  return k;
+}
+
 describe("a robe hangs", () => {
   it("with every point on the net facing out, as it does at rest", async () => {
     for (const me of [true, false]) {
@@ -152,6 +183,44 @@ describe("a robe hangs", () => {
       const him = await robed(personFor(3, { place: "street", dress }), false);
       him.go(RUN, 4, 90, () => { if (k++ % 3 === 0) out += outside(him.mesh, him.cloak); });
       expect(out, dress).toBe(0);
+    }
+  }, 60000);
+
+  it("over the leg that reaches out in a sprinting jump, off either foot and at any frame rate", async () => {
+    const SPRINT = "M_Neutral_Sprint_Loop_F", clips = (await load()).clips;
+    for (const [foot, hz] of [[0, 60], [1, 60], [1, 15], [1, 240]] as const) {
+      const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true), v = c.speedOf(SPRINT), start = takeOff(jumpSet(clips, c.root)!, v / c.scale, foot);
+      expect(clips.has(start.name)).toBe(true);
+      const joint = (n: string) => mesh.skeleton.bones.find(b => b.name === n)!.matrixWorld.elements;
+      let z = 0, out = 0, reaching = 0, seen = 0;
+      const tick = (y: number) => { z += v / hz; c.root.position.set(0, y, z); c.update(1 / hz); c.root.updateMatrixWorld(true); mesh.skeleton.update(); };
+      for (let i = 0; i < 1.2 * hz; i++) { c.play(SPRINT, 0); tick(0); }
+      for (let i = 0; i < 0.5 * hz; i++) {
+        const t = i / hz;
+        c.play(start.name, 0.12, 1, start.from);
+        tick(Math.max(0, 3.9 * t - 4.9 * t * t));
+        if (i % Math.ceil(hz / 60)) continue;
+        out += outside(mesh, cloak);
+        const shins = bare(mesh, cloak);
+        // (the leg whose knee is well out in front)
+        ["l", "r"].forEach((s, k) => { if (joint(`calf_${s}`)[14]! - joint(`thigh_${s}`)[14]! > 0.25) { reaching++; seen += shins[k]!; } });
+      }
+      expect(reaching).toBeGreaterThan(2);
+      expect(out).toBe(0);
+      expect(seen / reaching, `off foot ${foot}, ${hz} frames a second: how much of that shin is bare`).toBeLessThan(0.15);
+    }
+  }, 120000);
+
+  it("over the knees and down the shins of somebody crouching, not in a lump on their knees", async () => {
+    for (const hz of [60, 15, 240]) {
+      const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true);
+      const go = (clip: string, secs: number) => { for (let i = 0; i < secs * hz; i++) { c.play(clip, 0.2); c.update(1 / hz); c.root.updateMatrixWorld(true); mesh.skeleton.update(); } };
+      go("M_Neutral_Stand_Idle_Loop", 1);
+      go("M_Neutral_Transition_Stand_to_Crouch", 2.4);
+      go("M_Neutral_Crouch_Idle_Loop", 1);
+      expect(bare(mesh, cloak), `${hz} frames a second`).toEqual([0, 0]);
+      expect(lumps(cloak), `${hz} frames a second`).toBeLessThan(10);
+      expect(outside(mesh, cloak)).toBe(0);
     }
   }, 60000);
 

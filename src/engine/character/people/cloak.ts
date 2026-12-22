@@ -514,6 +514,9 @@ export class Cloak {
             const em = (ex * mx + ey * my + ez * mz) / m, side2 = m2 - em * em + l2;
             // (the front of the thigh, over a calf thrown up behind, isn't through that calf)
             if (part === 1 && y > knee && em < -R - 0.05) continue;
+            // (nor is the skirt below the knee through the raised thigh it hangs from: that lifted all of it, down to the hem,
+            // into a lump on top of the knee. The thread or so just below still is: a knee swung up fast takes that with it)
+            if (part === 0 && y < knee - 0.06 && em < -R * 0.3) continue;
             if (side2 < R * R) { const by = Math.min(0.2, Math.sqrt(R * R - side2) - em) / m; x += mx * by; yy += my * by; z += mz * by; }
           }
         }
