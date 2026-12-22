@@ -76,25 +76,86 @@ export interface SignText {
   fg?: string;
 }
 
+/** a sign whose place in the shared picture isn't known yet: `faces` faces of 4 corners, from number `at` of its mesh's uv */
+export interface KitSign { text: SignText; aspect: number; at: number; faces: number }
+
+/** one of a kit's meshes as plain arrays (a worker hands a landmark's over: real/sitesBuilder.ts) */
+export interface KitPart {
+  cell: string;
+  lod: number;
+  /** "m": the plain ones, "s": the signs' faces, "c": the crown lights */
+  kind: "m" | "s" | "c";
+  pos: Float32Array;
+  nor: Int8Array;
+  col: Uint8Array;
+  fx: Uint8Array;
+  uv: Float32Array | null;
+  tree: Int16Array | null;
+  idx: Uint32Array | Uint16Array;
+  /** its bounds: x, y, z least, then most; and how far its farthest corner is from their middle */
+  box: [number, number, number, number, number, number];
+  radius: number;
+  signs: KitSign[];
+}
+
 const CELL = 96;
 /** how far each level of detail is drawn, m */
 export const LOD_RANGE = [Infinity, 420, 150];
 
-class Bucket {
-  pos: number[] = [];
-  nor: number[] = [];
-  col: number[] = [];
-  fx: number[] = [];
-  uv: number[] = [];
-  idx: number[] = [];
-  /** per corner: the offset to its tree's foot and 0, or 0, 0, 0, 1 for no tree's (null: no trees) */
-  tree: number[] | null = null;
+/** numbers written down one after another in an array of their own kind, made bigger as it fills */
+class Nums<A extends Float32Array | Uint32Array> {
+  n = 0;
+  constructor(public a: A) {}
+  push(...v: number[]): void {
+    if (this.n + v.length > this.a.length) this.a = grown(this.a, (this.n + v.length) * 2);
+    for (let i = 0; i < v.length; i++) this.a[this.n++] = v[i]!;
+  }
+  get length(): number { return this.n; }
 }
+function grown<A extends Float32Array | Uint32Array | Int16Array | Int8Array | Uint8Array>(a: A, n: number): A {
+  const b = new (a.constructor as new (n: number) => A)(n);
+  b.set(a);
+  return b;
+}
+
+/**
+ * What's been made for one mesh, in the kinds of numbers the graphics card gets (a landmark's are
+ * hundreds of thousands: lists of plain numbers, turned into these at the end, were a frame's work).
+ */
+class Bucket {
+  /** the corners so far, and how many there's room for */
+  n = 0;
+  room = 64;
+  pos = new Float32Array(64 * 3);
+  nor = new Int8Array(64 * 3);
+  col = new Uint8Array(64 * 3);
+  fx = new Uint8Array(64 * 2);
+  readonly uv = new Nums(new Float32Array(0));
+  readonly idx = new Nums(new Uint32Array(96));
+  /** per corner: the offset to its tree's foot and 0, or 0, 0, 0, 1 for no tree's (null: no trees) */
+  tree: Int16Array | null = null;
+  readonly signs: KitSign[] = [];
+
+  /** room for `k` more corners */
+  more(k: number): void {
+    if (this.n + k <= this.room) return;
+    const m = this.room = Math.max(this.room * 2, this.n + k);
+    this.pos = grown(this.pos, m * 3); this.nor = grown(this.nor, m * 3); this.col = grown(this.col, m * 3); this.fx = grown(this.fx, m * 2);
+    if (this.tree) this.tree = grown(this.tree, m * 4);
+  }
+}
+/** -1 … 1, and 0 … 1, as a byte */
+const snorm = (v: number): number => Math.round(Math.max(-1, Math.min(1, v)) * 127);
+const unorm = (v: number): number => Math.round(Math.max(0, Math.min(1, v)) * 255);
+const NOWHERE: [number, number, number, number] = [0, 0, 0, 0];
+const treeOffset = (v: number): number => Math.max(-32767, Math.min(32767, Math.round(v * TREE_OFFSET_SCALE)));
 
 /** a frame: where its origin is (world), its turn, and `k` how much bigger than the world's metres its own are (1 but for `place`'s scale) */
 interface Frame { x: number; y: number; z: number; c: number; s: number; yaw: number; k: number }
 
 const _c = new THREE.Color();
+/** colours by their names (`paint`) */
+const COLOURS = new Map<string, THREE.Color>();
 
 /** the pictures of all the signs, in one texture */
 class SignAtlas {
@@ -251,6 +312,9 @@ export class Kit {
     return sharedDepthMat ??= hideNearTrees(new THREE.MeshDepthMaterial(), "kit");
   }
 
+  /** false in a worker, which has no picture to draw signs in: they're written down (KitPart.signs), for the page to fill in as it makes the meshes */
+  static pictures = true;
+
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
 
   /** how full the sign picture is: rows used (px, of the room above the road signs) and signs that didn't fit */
@@ -280,14 +344,16 @@ export class Kit {
     const b = k.buckets.get("0,0|0|m") ?? new Bucket();
     for (const [key, o] of k.buckets) {
       if (o === b || !key.endsWith("|m")) continue;
-      const base = b.pos.length / 3;
-      for (const v of o.pos) b.pos.push(v);
-      for (const v of o.nor) b.nor.push(v);
-      for (const v of o.col) b.col.push(v);
-      for (const v of o.fx) b.fx.push(v);
-      for (const v of o.idx) b.idx.push(v + base);
+      const base = b.n;
+      b.more(o.n);
+      b.pos.set(o.pos.subarray(0, o.n * 3), base * 3);
+      b.nor.set(o.nor.subarray(0, o.n * 3), base * 3);
+      b.col.set(o.col.subarray(0, o.n * 3), base * 3);
+      b.fx.set(o.fx.subarray(0, o.n * 2), base * 2);
+      b.n += o.n;
+      for (let i = 0; i < o.idx.n; i++) b.idx.push(o.idx.a[i]! + base);
     }
-    return Kit.toGeometry(b, false);
+    return Kit.toGeometry(Kit.partOf(b, "0,0|0|m"));
   }
 
   // ---- frames ------------------------------------------------------------------------------------
@@ -488,8 +554,10 @@ export class Kit {
   }
 
   private paint(color: Col, o?: Shape): void {
-    _c.set(color);
-    this.r = _c.r; this.g = _c.g; this.b = _c.b;
+    // (the few hundred colours there are, read once each: reading them took a tenth of a landmark's building)
+    let c = typeof color === "string" ? COLOURS.get(color) : undefined;
+    if (!c) { c = new THREE.Color(color); if (typeof color === "string") COLOURS.set(color, c); }
+    this.r = c.r; this.g = c.g; this.b = c.b;
     // (a crown light goes in a mesh of its own: its material lights by the clock)
     if (o?.crown) { this.cur = this.crownB ??= this.bucket("c"); this.fxG = 0.5 * Math.min(1, o.crown); }
     else { this.cur = this.main; this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0; }
@@ -498,21 +566,25 @@ export class Kit {
 
   /** a corner, in the current frame, into bucket `b` */
   private vert(b: Bucket, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
-    const f = this.f, X = x * f.k, Z = z * f.k, [ox, oz] = this.origin;
-    b.pos.push(f.x + X * f.c + Z * f.s - ox, f.y + y * f.k, f.z - X * f.s + Z * f.c - oz);
-    b.nor.push(nx * f.c + nz * f.s, ny, -nx * f.s + nz * f.c);
-    b.col.push(this.r, this.g, this.b);
-    b.fx.push(this.fxG, this.fxS);
+    const f = this.f, X = x * f.k, Z = z * f.k, i = b.n;
+    const px = f.x + X * f.c + Z * f.s - this.origin[0], py = f.y + y * f.k, pz = f.z - X * f.s + Z * f.c - this.origin[1];
+    b.more(1);
+    b.n++;
+    const { pos, nor, col, fx } = b, k = i * 3;
+    pos[k] = px; pos[k + 1] = py; pos[k + 2] = pz;
+    nor[k] = snorm(nx * f.c + nz * f.s); nor[k + 1] = snorm(ny); nor[k + 2] = snorm(-nx * f.s + nz * f.c);
+    col[k] = unorm(this.r); col[k + 1] = unorm(this.g); col[k + 2] = unorm(this.b);
+    fx[i * 2] = unorm(this.fxG); fx[i * 2 + 1] = unorm(this.fxS);
     const t = this.treeAt ?? this.propAt;
     if (t || b.tree) {
       // (the first tree in a bucket: the corners before it are no tree's. The flag is 0 for a tree,
       // a prop's range for a prop: a mesh without the attribute at all reads it as (0, 0, 0, 1), neither)
-      if (!b.tree) { b.tree = []; for (let i = b.pos.length / 3 - 1; i > 0; i--) b.tree.push(0, 0, 0, 1); }
-      const n = b.pos.length - 3;
-      if (t) b.tree.push(t[0] - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]!, t[3] ?? 0);
-      else b.tree.push(0, 0, 0, 1);
+      if (!b.tree) { b.tree = new Int16Array(b.room * 4); for (let q = 0; q < i; q++) b.tree[q * 4 + 3] = 1; }
+      const T = b.tree, q = i * 4;
+      if (t) { T[q] = treeOffset(t[0] - px); T[q + 1] = treeOffset(t[1] - py); T[q + 2] = treeOffset(t[2] - pz); T[q + 3] = Math.max(-32767, Math.min(32767, Math.round(t[3] ?? 0))); }
+      else { T[q] = T[q + 1] = T[q + 2] = 0; T[q + 3] = 1; }
     }
-    return b.pos.length / 3 - 1;
+    return i;
   }
 
   // ---- shapes ------------------------------------------------------------------------------------
@@ -526,8 +598,8 @@ export class Kit {
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
     const B = this.cur;
-    const i = this.vert(B, ...a, nx, ny, nz);
-    this.vert(B, ...b, nx, ny, nz); this.vert(B, ...c, nx, ny, nz); this.vert(B, ...d, nx, ny, nz);
+    const i = this.vert(B, a[0], a[1], a[2], nx, ny, nz);
+    this.vert(B, b[0], b[1], b[2], nx, ny, nz); this.vert(B, c[0], c[1], c[2], nx, ny, nz); this.vert(B, d[0], d[1], d[2], nx, ny, nz);
     B.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
     if (o?.both) {
       const j = this.vert(B, ...a, -nx, -ny, -nz);
@@ -648,7 +720,7 @@ export class Kit {
     this.paint(color, o);
     const n = o?.seg ?? 12, rows = Math.max(3, Math.round(n / 2)), k = o?.squash ?? 1, B = this.cur;
     const t0 = (o?.from ?? 0) * Math.PI, t1 = (o?.to ?? 1) * Math.PI;
-    const base = B.pos.length / 3;
+    const base = B.n;
     for (let j = 0; j <= rows; j++) {
       const t = t0 + (t1 - t0) * (j / rows), st = Math.sin(t), ct = Math.cos(t);
       for (let i = 0; i <= n; i++) {
@@ -687,10 +759,11 @@ export class Kit {
     if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.sign(0, 0, 0, w, h, text, rest)); return; }
     const style = text.style ?? "shop", t = o?.thick ?? 0.08;
     const night = o?.night ?? (style === "shop" || style === "neon" ? 0.9 : style === "highway" || style === "street" ? 0.12 : 0);
-    const [u0, v0, u1, v1] = Kit.atlas().rect(text, w / h);
+    const [u0, v0, u1, v1] = Kit.pictures ? Kit.atlas().rect(text, w / h) : NOWHERE;
     // the board behind the picture
     this.box(x, y, z - t / 2 - 0.005, w, h, t, style === "highway" ? "#5c6468" : "#3a3d42");
     const B = this.pick(true);
+    if (!Kit.pictures) B.signs.push({ text, aspect: w / h, at: B.uv.n, faces: o?.double ? 2 : 1 });
     this.r = this.g = this.b = 1;
     this.fxG = o?.always ? 0.5 + 0.5 * o.always : 0.5 * Math.min(1, night);
     this.fxS = 0;
@@ -753,53 +826,66 @@ export class Kit {
 
   // ---- drawing -----------------------------------------------------------------------------------
 
-  private static toGeometry(b: Bucket, signs: boolean): THREE.BufferGeometry {
-    const n = b.pos.length / 3;
+  private static partOf(b: Bucket, key: string): KitPart {
+    const n = b.n, [cell, lod, kind] = key.split("|") as [string, string, KitPart["kind"]], idx = b.idx.a.subarray(0, b.idx.n), pos = b.pos.slice(0, n * 3);
+    return {
+      cell, lod: Number(lod), kind, pos, nor: b.nor.slice(0, n * 3), col: b.col.slice(0, n * 3), fx: b.fx.slice(0, n * 2), uv: kind === "s" ? b.uv.a.slice(0, b.uv.n) : null,
+      tree: b.tree ? b.tree.slice(0, n * 4) : null, idx: n > 65535 ? idx.slice() : new Uint16Array(idx), ...bounds(pos), signs: b.signs,
+    };
+  }
+
+  private static toGeometry(p: KitPart): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(b.pos), 3));
-    const nor = new Int8Array(n * 3);
-    for (let i = 0; i < n * 3; i++) nor[i] = Math.round(Math.max(-1, Math.min(1, b.nor[i]!)) * 127);
-    g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
-    const col = new Uint8Array(n * 3);
-    for (let i = 0; i < n * 3; i++) col[i] = Math.round(Math.max(0, Math.min(1, b.col[i]!)) * 255);
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
-    const fx = new Uint8Array(n * 2);
-    for (let i = 0; i < n * 2; i++) fx[i] = Math.round(Math.max(0, Math.min(1, b.fx[i]!)) * 255);
-    g.setAttribute("aFx", new THREE.BufferAttribute(fx, 2, true));
-    if (signs) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(b.uv), 2));
-    if (b.tree) {
-      const tr = new Int16Array(n * 4);
-      for (let i = 0; i < n * 4; i++) tr[i] = Math.max(-32767, Math.min(32767, Math.round(b.tree[i]! * (i % 4 === 3 ? 1 : TREE_OFFSET_SCALE))));
-      g.setAttribute("aTree", new THREE.BufferAttribute(tr, 4));
-    }
-    g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE.BufferAttribute(new Uint16Array(b.idx), 1));
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    g.setAttribute("position", new THREE.BufferAttribute(p.pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(p.nor, 3, true));
+    g.setAttribute("color", new THREE.BufferAttribute(p.col, 3, true));
+    g.setAttribute("aFx", new THREE.BufferAttribute(p.fx, 2, true));
+    if (p.uv) g.setAttribute("uv", new THREE.BufferAttribute(p.uv, 2));
+    if (p.tree) g.setAttribute("aTree", new THREE.BufferAttribute(p.tree, 4));
+    g.setIndex(new THREE.BufferAttribute(p.idx, 1));
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(p.box[0], p.box[1], p.box[2]), new THREE.Vector3(p.box[3], p.box[4], p.box[5]));
+    g.boundingSphere = new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()), p.radius);
     return g;
+  }
+
+  /** everything made so far as plain arrays, a mesh at a time (in place of `build`: a worker's kit) */
+  *parts(): Generator<KitPart, void, unknown> {
+    this.built = true;
+    for (const [key, b] of this.buckets) if (b.idx.n) yield Kit.partOf(b, key);
+    this.buckets.clear();
   }
 
   /** Join everything made so far into meshes (call once, when the building's done). */
   build(): THREE.Group {
-    if (this.built) return this.group;
-    this.built = true;
-    for (const [key, b] of this.buckets) {
-      if (!b.idx.length) continue;
-      const [cell, lod, kind] = key.split("|") as [string, string, string];
-      const g = Kit.toGeometry(b, kind === "s");
-      const trees = !!g.getAttribute("aTree");
-      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : trees ? Kit.treeMaterial() : Kit.material());
-      mesh.castShadow = kind === "m" && Number(lod) < 2;
-      mesh.receiveShadow = true;
-      mesh.name = `${this.group.name} ${cell} lod${lod}${kind}`;
-      if (trees) mesh.customDepthMaterial = Kit.depthMaterial();
-      this.group.add(mesh);
-      this.triangles += b.idx.length / 3;
-      const c = g.boundingSphere!.center;
-      this.meshes.push({ mesh, lod: Number(lod), x: c.x + this.origin[0], z: c.z + this.origin[1] });
-    }
-    this.buckets.clear();
-    this.group.position.set(this.origin[0], 0, this.origin[1]);
+    const steps = this.finishing();
+    while (!steps.next().done);
     return this.group;
+  }
+
+  /** `build`, a step at a time (a mesh each, or a few signs' lettering), for what's too big to finish in one frame; `parts`: the meshes made in a worker, in place of its own */
+  *finishing(parts?: Iterable<KitPart>): Generator<void, void, unknown> {
+    if (this.built) return;
+    this.group.position.set(this.origin[0], 0, this.origin[1]);
+    for (const p of parts ?? this.parts()) {
+      // (the signs written down in a worker: lettered here, and their corners told where)
+      for (let k = 0; k < p.signs.length; k++) {
+        const s = p.signs[k]!, [u0, v0, u1, v1] = Kit.atlas().rect(s.text, s.aspect);
+        for (let f = 0, a = s.at; f < s.faces; f++, a += 8) p.uv!.set([u0, v0, u1, v0, u1, v1, u0, v1], a);
+        if (k % 3 === 2) yield;
+      }
+      const g = Kit.toGeometry(p);
+      const mesh = new THREE.Mesh(g, p.kind === "s" ? Kit.signMaterial() : p.kind === "c" ? Kit.crownMaterial() : p.tree ? Kit.treeMaterial() : Kit.material());
+      mesh.castShadow = p.kind === "m" && p.lod < 2;
+      mesh.receiveShadow = true;
+      mesh.name = `${this.group.name} ${p.cell} lod${p.lod}${p.kind}`;
+      if (p.tree) mesh.customDepthMaterial = Kit.depthMaterial();
+      this.group.add(mesh);
+      this.triangles += p.idx.length / 3;
+      const c = g.boundingSphere!.center;
+      this.meshes.push({ mesh, lod: p.lod, x: c.x + this.origin[0], z: c.z + this.origin[1] });
+      yield;
+    }
+    this.built = true;
   }
 
   /** Draw only what's near enough to see at its level of detail (call each frame). */
@@ -810,6 +896,18 @@ export class Kit {
       m.mesh.visible = (m.x - eye.x) ** 2 + (m.z - eye.z) ** 2 < far * far;
     }
   }
+}
+
+/** the corners' box and how far they reach from its middle (what three.js makes of them, in one plain pass each) */
+function bounds(a: Float32Array): Pick<KitPart, "box" | "radius"> {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, r2 = 0;
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i]!, y = a[i + 1]!, z = a[i + 2]!;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+  for (let i = 0; i < a.length; i += 3) { const x = cx - a[i]!, y = cy - a[i + 1]!, z = cz - a[i + 2]!, d = x * x + y * y + z * z; if (d > r2) r2 = d; }
+  return { box: [x0, y0, z0, x1, y1, z1], radius: Math.sqrt(r2) };
 }
 
 /** A repeatable random number source (0 … 1), from a seed. */

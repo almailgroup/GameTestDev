@@ -67,6 +67,8 @@ import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
+import { WorkerSites } from "./sitesBuilder";
+import { onRoads } from "./siteGround";
 import { RealInfra } from "./infra/RealInfra";
 import { BayCars } from "./bayCars";
 import { RoadSkin, siteFloors, tileStreets } from "./roadSkin";
@@ -318,27 +320,11 @@ export async function startReal(s: Shared): Promise<void> {
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
   const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
-  /** is (x, z) within r of a street (the near tiles')? */
-  const onRoad = (x: number, z: number, r: number) => {
-    for (const t of rw.nearTiles()) {
-      // (only the tiles round the point: a station's driveway asks a few times as it's built)
-      if (x < t.i * 1000 - r - 60 || x > t.i * 1000 + 1060 + r || z < t.j * 1000 - r - 60 || z > t.j * 1000 + 1060 + r) continue;
-      for (const rd of t.roads) {
-        if (rd.tunnel) continue;
-        for (let k = 0; k + 1 < rd.pts.length; k++) {
-          const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-          if (Math.min(ax, bx) - x > r + 30 || x - Math.max(ax, bx) > r + 30 || Math.min(az, bz) - z > r + 30 || z - Math.max(az, bz) > r + 30) continue;
-          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-          if (Math.hypot(x - ax - dx * u, z - az - dz * u) < r + rd.width / 2) return true;
-        }
-      }
-    }
-    return false;
-  };
   const realSites = new RealSites({
     scene, physics: solids, lamps, people: life as unknown as ConstructorParameters<typeof RealSites>[0]["people"],
-    world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad },
+    world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad: (x, z, r) => onRoads(rw.nearRoads(), x, z, r), siteGround: (g, r) => rw.siteGround(g, r) },
     near: quality.mobile ? 650 : 900, mid: quality.mobile ? 1600 : 2400,
+    builder: sites.length && typeof Worker !== "undefined" ? new WorkerSites(source.grid, source.index) : null, uploads: rw.uploads,
   }, sites);
   floors = new RoadSkin(world, siteFloors(realSites));
   // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)

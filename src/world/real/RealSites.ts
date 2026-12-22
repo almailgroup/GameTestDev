@@ -12,25 +12,31 @@
  *   go to the people's director; the trees, props, flags, parked cars and sky lights it wrote down
  *   are forgotten with it
  *
- * Each frame it builds at most one site (and only once the ground there is in), and puts in or takes
- * out at most one site's physics. A big site (the souq, Al Shaheed Park) is built a part a frame: a
- * frame spends about `budget` ms on it, then the frame after goes on with it, until it's all there.
+ * The sites are built in a worker (sitesBuilder.ts), once the ground there is in, and what comes back
+ * is made into meshes here a few ms a frame, one site at a time, and sent to the graphics card a bit at
+ * a time (uploads.ts). Without a worker (the tests) a site's built here: a part a frame, about `budget`
+ * ms of it, then the frame after goes on with it, until it's all there. At most one site's physics goes
+ * in or out a frame.
  */
 import * as THREE from "three";
 import { Kit, type KitSolid } from "../kit/Kit";
-import { newLife } from "../kit/lib/places";
+import { newLife, type Life } from "../kit/lib/places";
 import { TREE_SPOTS } from "../env/treeSpots";
 import { PROP_SPOTS } from "../env/propSpots";
 import { FLAG_SPOTS } from "../env/flagSpots";
 import { SKY_SPOTS } from "../env/skySpots";
 import { SOUND_SPOTS } from "../env/soundSpots";
-import { unparkCars } from "../env/carSpots";
+import { CAR_SPOTS, unparkCars } from "../env/carSpots";
 import type { Hangout } from "../kuwait/metro/hangouts";
 import type { PhysicsLike } from "./physicsStream";
 import type { LampLayer } from "./RealWorld";
 import { SEA } from "./ground";
 import { footCentre, footprint, footRadius, pierOf, sitePoint, type Site } from "./sites";
-import { builderOf, type SiteCtx } from "./siteBuilders";
+import { builderOf } from "./siteBuilders";
+import { siteCtx, siteSteps, type SiteResult, type SitesBuilder } from "./sitesBuilder";
+import type { SiteGround } from "./siteGround";
+import type { Uploads } from "./uploads";
+import { TILE, tileKey } from "./geo";
 
 /** what the sites need of the streamed world */
 export interface SitesWorld {
@@ -40,6 +46,8 @@ export interface SitesWorld {
   groundDetail(x: number, z: number): 0 | 1 | 2;
   /** is (x, z) within r of a road (the street tiles in)? */
   onRoad?(x: number, z: number, r: number): boolean;
+  /** (for the worker) these tiles' ground, and roads */
+  siteGround?(ground: Iterable<string>, roads: Iterable<string>): SiteGround;
 }
 
 export interface RealSitesOptions {
@@ -61,6 +69,9 @@ export interface RealSitesOptions {
   skyline?: (s: Site) => boolean;
   /** how long a frame may spend building, ms (default 5; a site's parts aren't split) */
   budget?: number;
+  /** the worker that builds them (none: they're built here), and the way to the graphics card (none: sent as they're first drawn) */
+  builder?: SitesBuilder | null;
+  uploads?: Uploads | null;
 }
 
 interface Built {
@@ -84,13 +95,14 @@ interface Built {
   slices: number;
 }
 
-/** a site being built, a part a frame */
+/** a site being built, a part a frame (or being made of what the worker sent back) */
 interface Pending {
   s: Site;
   kit: Kit;
-  ctx: SiteCtx;
+  /** what its builder was told and wrote down (`pierTop`) */
+  ctx: { pierTop?: number };
   solids: KitSolid[];
-  life: ReturnType<typeof newLife>;
+  life: Life;
   y: number;
   fine: boolean;
   steps: Generator<void, void, unknown>;
@@ -98,9 +110,12 @@ interface Pending {
   ms: number;
   worst: number;
   slices: number;
-  /** all its parts built, to be drawn next frame */
-  done?: boolean;
+  /** all its meshes made: on their way to the graphics card, or there */
+  sent?: "going" | "there";
 }
+
+/** a site out at the worker: how high it stands, on what ground, and the tiles whose ground (roads) it may ask for */
+interface Out { s: Site; y: number; fine: boolean; ground: Set<string>; roads: Set<string>; had: [ground: Set<string>, roads: Set<string>]; tries: number }
 
 const _eye = new THREE.Vector3();
 
@@ -129,6 +144,9 @@ export class RealSites {
   private pending: Pending | null = null;
   /** how long a frame may spend building a site, ms (it always gets one part in) */
   private readonly budget: number;
+  /** the sites out at the worker, and those back from it (to be made into meshes, one after another) */
+  private readonly out = new Map<string, Out>();
+  private readonly back: Pending[] = [];
 
   constructor(private readonly o: RealSitesOptions, sites: readonly Site[]) {
     this.sites = sites;
@@ -153,7 +171,8 @@ export class RealSites {
     const w = this.o.world;
     let want: { s: Site; d: number } | null = null;
     // (one site at a time: the one being built goes on being built first)
-    const busy = !!this.pending && !this.advance(this.pending, this.budget);
+    this.pending ??= this.back.shift() ?? null;
+    const busy = !!this.pending && !this.advance(this.pending, this.budget), W = this.o.builder;
     for (const s of this.sites) {
       const [cx, cz] = footCentre(s), d = Math.max(0, Math.hypot(cx - focus.x, cz - focus.z) - footRadius(s)), reach = this.reach(s), b = this.built.get(s.id);
       if (b) {
@@ -162,14 +181,15 @@ export class RealSites {
         if (!b.fine && w.groundDetail(cx, cz) === 2) this.reground(b);
         continue;
       }
-      if (d > reach || busy || this.pending?.s === s) continue;
+      if (d > reach || (W ? W.free <= 0 || this.out.has(s.id) || this.back.some(p => p.s === s) : busy) || this.pending?.s === s) continue;
       // (the skyline from the start, anywhere; the rest only once their ground is in full)
       if (!this.keep(s) && w.groundDetail(cx, cz) < 2) continue;
       const score = this.keep(s) ? d * 0.25 : d;
       if (!want || score < want.d) want = { s, d: score };
     }
     // (begun, and as much of it built as there's time for)
-    if (want && !busy) { const p = this.start(want.s); if (p) this.advance(p, this.budget); }
+    if (want && W) this.send(want.s);
+    else if (want && !busy) { const p = this.start(want.s); if (p) this.advance(p, this.budget); }
     // the physics: in while a body's near, out past that with give (one change a frame)
     for (const b of this.built.values()) {
       const [cx, cz] = footCentre(b.site), R = footRadius(b.site) + 450;
@@ -207,48 +227,93 @@ export class RealSites {
   build(s: Site): void {
     if (this.pending) this.advance(this.pending, Infinity);
     if (this.built.has(s.id)) return;
-    const p = this.start(s);
+    // (what the worker's making of it, let go)
+    this.out.delete(s.id);
+    const at = this.back.findIndex(p => p.s === s), p = at < 0 ? this.start(s) : this.back.splice(at, 1)[0]!;
     if (p) this.advance(p, Infinity);
   }
 
   /** begin building a site: its Kit, its frame and its builder, nothing run yet */
   private start(s: Site): Pending | null {
-    const w = this.o.world, build = builderOf(s);
-    if (!build) { console.warn(`no builder for site ${s.id}`); return null; }
+    const w = this.o.world;
+    if (!builderOf(s)) { console.warn(`no builder for site ${s.id}`); return null; }
     const t0 = performance.now();
     const y = this.baseOf(s), fine = w.groundDetail(...footCentre(s)) === 2;
     const solids: KitSolid[] = [];
     const kit = new Kit(`site ${s.id}`, b => solids.push(b), 96, [s.x, s.z]);
-    const life = newLife();
-    const k = s.scale;
-    const ctx: SiteCtx = {
-      site: s, life, sea: (SEA - y) / k,
-      ground: (u, v) => { const [x, z] = sitePoint(s, u * k, v * k); return (w.heightAt(x, z) - y) / k; },
-      coast: (u, v) => { const [x, z] = sitePoint(s, u * k, v * k); return w.coastAt(x, z); },
-      onRoad: (u, v, r) => { const [x, z] = sitePoint(s, u * k, v * k); return w.onRoad?.(x, z, r) ?? false; },
-    };
-    // (a builder that's a generator stops after each part: the rest's run on in the frames after)
-    const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) yield* parts; };
-    const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0 };
+    const life = newLife(), ctx = siteCtx(s, y, life, w);
+    const all = function* (): Generator<void, void, unknown> { yield* siteSteps(kit, ctx, y); yield* kit.finishing(); };
+    const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: all(), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0 };
     this.pending = p;
     return p;
+  }
+
+  /** have the worker build a site: on the ground there is under it now */
+  private send(s: Site): void {
+    const w = this.o.world, [cx, cz] = footCentre(s), i = Math.floor(cx / TILE), j = Math.floor(cz / TILE), R = footRadius(s) + 150;
+    if (!builderOf(s)) { console.warn(`no builder for site ${s.id}`); return; }
+    const o: Out = { s, y: this.baseOf(s), fine: w.groundDetail(cx, cz) === 2, ground: new Set(), roads: new Set(), had: [new Set(), new Set()], tries: 0 };
+    // (the tiles round it that have their ground: those it stands on are sent with it, the others if it turns out to ask)
+    for (let b = j - 8; b <= j + 8; b++) for (let a = i - 8; a <= i + 8; a++) {
+      const d = w.groundDetail((a + 0.5) * TILE, (b + 0.5) * TILE), k = tileKey(a, b);
+      if (!d) continue;
+      o.had[0].add(k);
+      if (d === 2) o.had[1].add(k);
+      if (a * TILE < cx + R && (a + 1) * TILE > cx - R && b * TILE < cz + R && (b + 1) * TILE > cz - R) { o.ground.add(k); if (d === 2) o.roads.add(k); }
+    }
+    this.out.set(s.id, o);
+    this.ask(o);
+  }
+
+  private ask(o: Out): void {
+    o.tries++;
+    this.o.builder!.build({ site: o.s, y: o.y, ground: this.o.world.siteGround?.(o.ground, o.roads) ?? { grids: [], roads: [] } }).then(r => {
+      if (this.out.get(o.s.id) !== o) return;
+      const g = r.missing.ground.filter(k => o.had[0].has(k)), q = r.missing.roads.filter(k => o.had[1].has(k));
+      if ((g.length || q.length) && o.tries < 3) { for (const k of g) o.ground.add(k); for (const k of q) o.roads.add(k); this.ask(o); return; }
+      this.out.delete(o.s.id);
+      this.back.push(this.unpack(o, r));
+    }, e => {
+      if (this.out.get(o.s.id) !== o) return;
+      // (left out, as a site whose builder fails here is: built empty, so it isn't asked for for ever)
+      console.warn(`site ${o.s.id}`, e);
+      this.out.delete(o.s.id);
+      this.back.push(this.unpack(o, { parts: [], solids: new Float64Array(0), life: newLife(), trees: [], props: [], flags: [], sky: [], cars: [], sounds: [], missing: { ground: [], roads: [] }, ms: 0 }));
+    });
+  }
+
+  /** a site back from the worker, to be made into meshes; what it wrote down goes on the lists as it's finished */
+  private unpack(o: Out, r: SiteResult): Pending {
+    const { s } = o, kit = new Kit(`site ${s.id}`, null, 96, [s.x, s.z]), a = r.solids, solids: KitSolid[] = [];
+    for (let k = 0; k < a.length; k += 8) solids.push({ x: a[k]!, z: a[k + 1]!, w: a[k + 2]!, d: a[k + 3]!, y0: a[k + 4]!, y1: a[k + 5]!, yaw: a[k + 6]!, piece: a[k + 7]! });
+    const steps = function* (): Generator<void, void, unknown> {
+      yield* kit.finishing(r.parts);
+      for (const [to, from] of [[TREE_SPOTS, r.trees], [PROP_SPOTS, r.props], [FLAG_SPOTS, r.flags], [SKY_SPOTS, r.sky], [CAR_SPOTS, r.cars]] as [{ list: object[]; version: number }, { owner: THREE.Object3D | null }[]][]) {
+        for (const p of from) { p.owner = kit.group; to.list.push(p); }
+        if (from.length) to.version++;
+      }
+      if (r.sounds.length) { SOUND_SPOTS.list.push(...r.sounds); SOUND_SPOTS.version++; }
+    };
+    return { s, kit, ctx: r, solids, life: r.life, y: o.y, fine: o.fine, steps: steps(), sounds: [], ms: r.ms, worst: 0, slices: 0 };
   }
 
   /** run a site's building on for up to `budget` ms (it always gets one part in): has it been built? */
   private advance(p: Pending, budget: number): boolean {
     const t0 = performance.now();
-    // (all its parts built last frame: now it's drawn)
-    if (p.done) { this.finish(p); return this.after(p, t0, true); }
-    let done = false;
+    let done = !!p.sent;
     while (!done) {
-      const sounds0 = new Set(SOUND_SPOTS.list);
+      const sounds0 = SOUND_SPOTS.list.length;
       try { done = !!p.steps.next().done; }
       catch (e) { console.warn(`site ${p.s.id}`, e); done = true; }
-      for (const q of SOUND_SPOTS.list) if (!sounds0.has(q)) p.sounds.push(q);
+      for (let k = sounds0; k < SOUND_SPOTS.list.length; k++) p.sounds.push(SOUND_SPOTS.list[k]!);
       if (performance.now() - t0 >= budget) break;
     }
-    // (drawing it, the Kit's meshes made, is a frame's work of its own for a big one)
-    if (done && budget !== Infinity && performance.now() - t0 > budget / 2) { p.done = true; return this.after(p, t0, false); }
+    // (then its meshes go to the graphics card, a frame at a time, before it's shown)
+    if (done && !p.sent && this.o.uploads && budget !== Infinity) {
+      p.sent = "going";
+      this.o.uploads.add((p.kit.group.children as THREE.Mesh[]).map(m => m.geometry), () => { p.sent = "there"; });
+    }
+    if (p.sent === "going") done = false;
     if (done) this.finish(p);
     return this.after(p, t0, done);
   }
@@ -331,8 +396,11 @@ export class RealSites {
 
   /** let everything go */
   disposeAll(): void {
+    this.out.clear();
+    this.back.length = 0;
     if (this.pending) this.advance(this.pending, Infinity);
     for (const b of [...this.built.values()]) this.dispose(b);
+    this.o.builder?.dispose();
     this.o.scene.remove(this.group);
   }
 }

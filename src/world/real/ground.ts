@@ -26,6 +26,10 @@ export const APRON = 4;
 export const NSTEP = 2;
 /** the sea's level */
 export const SEA = 0;
+
+/** the bare ground's height where no grid's in yet, by what the index says is there (0 sea, 1 land, 2 coast, −1 not in it), and how far that is from the coast */
+export const bareHeight = (h: number, flag: number): number => (flag === 0 ? Math.min(h, -1.5) : flag === 1 ? Math.max(h, 0.4) : h);
+export const bareCoast = (h: number, flag: number): number => (flag === 1 ? 150 : flag === 0 ? -150 : h > SEA ? 150 : -150);
 /** flat ground kept beyond a corridor's `half` (so a grid cell under a road's edge is flat as well), m */
 export const EXTRA = 2;
 /** how far the coastline is looked for; beyond it a point is plain land or sea, m */

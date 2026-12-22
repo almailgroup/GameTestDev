@@ -17,7 +17,7 @@
  */
 import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "./geo";
-import { CELLS, FINE, SEA, coarsen, fbm, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
+import { bareCoast, bareHeight, CELLS, FINE, SEA, coarsen, fbm, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
 import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles, type BlockRings, type Level, type Rings } from "./ring";
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
@@ -25,7 +25,9 @@ import { PhysicsStream, patchSolids, type FineSource, type PatchSolids, type Phy
 import { Decks } from "./decks";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { buildPiers, type PierBuild } from "./piers";
+import { roadLines, type RoadLines, type SiteGround } from "./siteGround";
 import { finishStreets, type StreetBuild } from "./streets";
+import { Uploads } from "./uploads";
 import { InlineStreets, paintsGround, WorkerStreets, type SignsJob, type StreetLife, type StreetResult, type StreetsBuilder } from "./streetsBuilder";
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
 import { makeFixture } from "./fixture";
@@ -128,10 +130,10 @@ const FLORA_KEEP = 2200;
 /** a near tile's chunk: its mesh at the detail it has, and the detail it wants */
 interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number; want: number; box: THREE.Box3 }
 
-/** a tile's streets at a level: out at the worker (`job`), back from it (`back`: not yet made into meshes), made */
-interface Laid { streets: StreetBuild | null; back: StreetResult | null; job: boolean }
+/** a tile's streets at a level: out at the worker (`job`), back from it (`back`: not yet made into meshes), made and on their way to the graphics card (`going`), there */
+interface Laid { streets: StreetBuild | null; back: StreetResult | null; job: boolean; going: StreetBuild | null }
 /** `decks`: what's underfoot of the streets, and of the piers */
-interface Near extends Laid { grid: GroundGrid; chunks: Chunk[]; piers: PierBuild | null; deckTris: Float32Array | null; squares: (Float32Array | null)[] | null; decks: Decks[]; life: StreetLife | null; ready: boolean }
+interface Near extends Laid { grid: GroundGrid; chunks: Chunk[]; piers: PierBuild | null; /** the streets' decks (bridges), and those with the piers' */ laidDecks: Float32Array | null; deckTris: Float32Array | null; squares: (Float32Array | null)[] | null; decks: Decks[]; life: StreetLife | null; ready: boolean }
 interface Far extends Laid { grid: GroundGrid; mesh: THREE.Mesh }
 
 /** a tile's buildings, drawn */
@@ -144,6 +146,8 @@ interface Slot {
   /** its buildings: drawn, back from the worker (not yet made into meshes), the level out at the worker, the level wanted */
   blocks: Drawn | null;
   blocksIn: BlocksResult | null;
+  /** those made into meshes, on their way to the graphics card */
+  blocksUp: BlockBuild | null;
   blocksJob: 0 | 1 | 2 | null;
   blocksWant: 0 | 1 | 2 | null;
   /** none there (or its file wouldn't load) */
@@ -236,6 +240,11 @@ export class RealWorld {
   private readonly material: THREE.Material;
   private readonly time = { value: 0 };
   private readonly streets: StreetsBuilder;
+  /** the way to the graphics card (none in the tests), for whatever else is big and new */
+  readonly uploads: Uploads | null;
+  /** where the focus was last frame; for how much longer (s) this is a new place that isn't in yet */
+  private readonly wasAt = new THREE.Vector2(NaN, NaN);
+  private settling = 0;
   private readonly waiters: { x: number; z: number; resolve: () => void }[] = [];
   private readonly sea: RealSea | null;
   /** the shore fields' samples along a tile's side (every tile's grid gets one), and the shaders' copy of them round the focus */
@@ -258,6 +267,7 @@ export class RealWorld {
     for (const [i, j, g] of src.index.ground) this.flags.set(tileKey(i, j), g);
     for (const [i, j, , roads] of src.index.tiles) this.density.set(tileKey(i, j), roads);
     this.rings = o.rings ?? (o.mobile ? RINGS.phone : RINGS.desktop);
+    this.uploads = o.renderer ? new Uploads(o.scene) : null;
     this.reach = o.mobile ? REACH.phone : REACH.desktop;
     this.budget = o.budget ?? (o.mobile ? 3 : 4);
     this.streets = o.streets ?? (typeof Worker !== "undefined" ? new WorkerStreets(src.grid, o.mobile) : new InlineStreets((x, z) => src.grid.heightAt(x, z), o.mobile));
@@ -294,8 +304,7 @@ export class RealWorld {
   heightAt(x: number, z: number): number {
     const [i, j] = tileOf(x, z), g = this.gridOf(i, j);
     if (g) return gridHeight(g, x, z);
-    const b = this.o.source.grid.heightAt(x, z), f = this.flagAt(i, j);
-    return f === 0 ? Math.min(b, -1.5) : f === 1 ? Math.max(b, 0.4) : b;
+    return bareHeight(this.o.source.grid.heightAt(x, z), this.flagAt(i, j));
   }
 
   /** the top of what's underfoot at (x, z): the ground, a street (its asphalt, a kerb, a pavement), a bridge deck: the highest no higher than `fromY` (any, if not given) */
@@ -317,8 +326,7 @@ export class RealWorld {
   coastAt(x: number, z: number): number {
     const [i, j] = tileOf(x, z), g = this.gridOf(i, j);
     if (g) return gridCoast(g, x, z);
-    const f = this.flagAt(i, j);
-    return f === 1 ? 150 : f === 0 ? -150 : this.o.source.grid.heightAt(x, z) > SEA ? 150 : -150;
+    return bareCoast(this.o.source.grid.heightAt(x, z), this.flagAt(i, j));
   }
 
   /** outside Kuwait (a tile the index doesn't list, on land) */
@@ -367,6 +375,20 @@ export class RealWorld {
     const b = this.slots.get(tileKey(i, j))?.blocks;
     return b ? { lod: b.lod, triangles: b.build.triangles, group: b.build.group } : null;
   }
+
+  /** the ground of some tiles, for a landmark's worker (a copy: it's handed over), and the roads of the near ones (sitesBuilder.ts) */
+  siteGround(ground: Iterable<string>, roads: Iterable<string>): SiteGround {
+    const out: SiteGround = { grids: [], roads: [] };
+    for (const k of ground) {
+      const s = this.slots.get(k), g = s && this.gridOf(s.i, s.j);
+      if (g) out.grids.push({ i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice(), coast: g.coast.slice(), shore: g.shore ? g.shore.slice() : null, shoreN: g.shoreN });
+    }
+    for (const k of roads) { const t = this.slots.get(k)?.near ? this.data.get(k) : null; if (t) out.roads.push(roadLines(t)); }
+    return out;
+  }
+
+  /** the near tiles' roads, for asking whether a point's on one (siteGround.ts onRoads) */
+  *nearRoads(): Generator<RoadLines> { for (const t of this.nearTiles()) yield roadLines(t); }
 
   /** a near tile's streets as they're drawn (null: not built) */
   streetsOf(i: number, j: number): { group: THREE.Group } | null {
@@ -507,6 +529,11 @@ export class RealWorld {
     if (this.disposed) return;
     const t0 = performance.now(), end = t0 + this.budget;
     this.time.value += dt;
+    // (as much as there is while you're being put somewhere: nobody's moving)
+    if (Math.hypot(focus.x - this.wasAt.x, focus.z - this.wasAt.y) > 300 || Number.isNaN(this.wasAt.x)) this.settling = 10;
+    this.wasAt.set(focus.x, focus.z);
+    if (this.settling > 0) this.settling = this.isLoaded(focus.x, focus.z) ? 0 : this.settling - dt;
+    this.uploads?.update(this.settling > 0 ? 16e6 : this.o.mobile ? 384e3 : 768e3);
     const cam = camera ? camera.position : new THREE.Vector3(focus.x, 0, focus.z);
     // 1. what's wanted (worked out again once the focus has moved a little)
     if (Math.hypot(focus.x - this.lastFocus.x, focus.z - this.lastFocus.y) > 20 || this.slots.size === 0 || this.dirty) {
@@ -626,7 +653,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, around: Array.from({ length: 9 }, (_, k) => tileKey(w.i + (k % 3) - 1, w.j + Math.floor(k / 3) - 1)), level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
+          blocks: null, blocksIn: null, blocksUp: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -764,7 +791,7 @@ export class RealWorld {
 
   /** does a tile's level want its streets worked out? */
   private bare(s: Slot, l: Laid | null): l is Laid {
-    return !!l && !l.streets && !l.back && !l.job && !!this.data.get(s.key)?.roads.length;
+    return !!l && !l.streets && !l.back && !l.job && !l.going && !!this.data.get(s.key)?.roads.length;
   }
 
   /** start the streets' worker on the tiles that want theirs, nearest first (a near tile's before a far one's as near) */
@@ -835,7 +862,7 @@ export class RealWorld {
         todo.push({ pri: s.dist, name: "makeFar", run: () => { s.far = this.makeFar(s, g); s.coarseGrid = null; } });
       }
       // (a tile's buildings back from the worker: made into meshes; in full (lod 0), one of the heavy jobs)
-      if (s.blocksIn) todo.push({ pri: s.dist + 40, name: s.blocksIn.arrays.lod === 0 ? "blocks0" : "blocks", run: () => this.attachBlocks(s) });
+      if (s.blocksIn && !s.blocksUp) todo.push({ pri: s.dist + 40, name: s.blocksIn.arrays.lod === 0 ? "blocks0" : "blocks", run: () => this.attachBlocks(s) });
       const f = s.far;
       if (f?.back) todo.push({ pri: s.dist + 60, name: "streets1", run: () => this.layFar(f) });
     }
@@ -862,7 +889,7 @@ export class RealWorld {
       chunks.push({ ci, cj, mesh: null, step: 16, want: 16, box });
     }
     this.sea?.write(g);
-    return { grid: g, chunks, streets: null, back: null, job: false, piers: null, deckTris: null, squares: null, decks: [], life: null, ready: false };
+    return { grid: g, chunks, streets: null, back: null, job: false, going: null, piers: null, laidDecks: null, deckTris: null, squares: null, decks: [], life: null, ready: false };
   }
 
   private buildChunk(s: Slot, c: Chunk): void {
@@ -881,14 +908,24 @@ export class RealWorld {
     const r = n.back;
     n.back = null;
     if (!r || n.streets) return;
-    const b = finishStreets(r.arrays);
-    b.group.visible = false;
-    this.group.add(b.group);
-    n.streets = b;
     n.life = r.life;
     n.squares = r.squares;
     if (r.decks) n.decks.push(r.decks);
+    n.laidDecks = r.arrays.deckTris;
     this.setDecks(n);
+    this.lay(n, r);
+  }
+
+  /** a level's streets made into meshes, sent to the graphics card and then put in the scene */
+  private lay(l: Laid, r: StreetResult): void {
+    const b = l.going = finishStreets(r.arrays);
+    b.group.visible = false;
+    this.send(b.group, () => { l.going = null; l.streets = b; this.group.add(b.group); });
+  }
+
+  /** a new group's meshes sent to the graphics card, a bit a frame, then `there` (at once where there's no card: the tests) */
+  private send(g: THREE.Group, there: () => void): void {
+    if (this.uploads) this.uploads.add((g.children as THREE.Mesh[]).map(m => m.geometry), there); else there();
   }
 
   /** a near tile's piers and jetties (piers.ts) */
@@ -904,7 +941,7 @@ export class RealWorld {
 
   /** a near tile's decks for the physics: its bridges' and its piers' */
   private setDecks(n: Near): void {
-    const a = n.streets?.deckTris, b = n.piers?.tris;
+    const a = n.laidDecks, b = n.piers?.tris;
     if (!a?.length || !b?.length) { n.deckTris = a?.length ? a : b?.length ? b : null; return; }
     const t = (n.deckTris = new Float32Array(a.length + b.length));
     t.set(a);
@@ -916,14 +953,13 @@ export class RealWorld {
     const r = f.back;
     f.back = null;
     if (!r || f.streets) return;
-    f.streets = finishStreets(r.arrays);
-    this.group.add(f.streets.group);
+    this.lay(f, r);
   }
 
   private makeFar(s: Slot, g: GroundGrid): Far {
     const mesh = this.mesh(gridGeometry(g, 0, 0, g.cells, 1), s.i, s.j, `ground ${s.key} far`);
     this.sea?.write(g);
-    return { grid: g, mesh, streets: null, back: null, job: false };
+    return { grid: g, mesh, streets: null, back: null, job: false, going: null };
   }
 
   private dropNear(s: Slot): void {
@@ -931,6 +967,7 @@ export class RealWorld {
     if (!n) return;
     for (const c of n.chunks) if (c.mesh) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); }
     if (n.streets) { this.group.remove(n.streets.group); n.streets.dispose(); }
+    n.going?.dispose();
     if (n.piers?.mesh) { this.group.remove(n.piers.mesh); n.piers.mesh.geometry.dispose(); }
     s.near = null;
   }
@@ -941,6 +978,7 @@ export class RealWorld {
     this.group.remove(f.mesh);
     f.mesh.geometry.dispose();
     if (f.streets) { this.group.remove(f.streets.group); f.streets.dispose(); }
+    f.going?.dispose();
     s.far = null;
   }
 
@@ -1011,17 +1049,30 @@ export class RealWorld {
   /** a tile's buildings back from the worker made into meshes, in place of the ones it had (if it's still the level wanted, or nearer it) */
   private attachBlocks(s: Slot): void {
     const r = s.blocksIn;
-    s.blocksIn = null;
-    if (!r || s.level === null) return;
-    const lod = r.arrays.lod, want = s.blocksWant ?? lod, old = s.blocks;
-    const again = s.redraw && old?.lod === lod;
-    if (old && !s.redraw && Math.abs(lod - want) >= Math.abs(old.lod - want)) return;
-    s.redraw = false;
-    const t0 = performance.now();
-    const build = finishBlocks(r.arrays);
+    if (!r || s.level === null || !this.wanted(s, r)) { s.blocksIn = null; return; }
+    const t0 = performance.now(), build = s.blocksUp = finishBlocks(r.arrays);
     if (this.o.mobile && this.o.renderer) keepOneCopy(build);
     build.group.visible = false;
     build.group.matrixAutoUpdate = false;
+    const mesh = build.group.getObjectByName("buildings") as THREE.Mesh | undefined;
+    this.blocksTook(t0);
+    // (sent to the graphics card first, a bit a frame: they're the most of a tile)
+    if (this.uploads && mesh) this.uploads.add([mesh.geometry], () => this.showBlocks(s, r, build)); else this.showBlocks(s, r, build);
+  }
+
+  /** are these buildings the level wanted, or nearer it than the ones a tile has? */
+  private wanted(s: Slot, r: BlocksResult): boolean {
+    const lod = r.arrays.lod, want = s.blocksWant ?? lod, old = s.blocks;
+    return !old || s.redraw || Math.abs(lod - want) < Math.abs(old.lod - want);
+  }
+
+  /** (sent) in place of the ones it had, if they're still wanted */
+  private showBlocks(s: Slot, r: BlocksResult, build: BlockBuild): void {
+    if (s.blocksIn === r) s.blocksIn = null;
+    s.blocksUp = null;
+    if (s.level === null || !this.wanted(s, r)) { build.dispose(); return; }
+    const t0 = performance.now(), lod = r.arrays.lod, old = s.blocks, again = s.redraw && old?.lod === lod;
+    s.redraw = false;
     this.group.add(build.group);
     let bytes = 0;
     const m = r.arrays.mesh;
@@ -1043,6 +1094,10 @@ export class RealWorld {
       if (lod === 0 && r.roof?.length) fl.addTile(`${s.key}:roof`, roofInstances(r.roof));
       else fl.removeTile(`${s.key}:roof`);
     }
+    this.blocksTook(t0);
+  }
+
+  private blocksTook(t0: number): void {
     const ms = performance.now() - t0;
     this.stats.blocksMs = ms;
     this.stats.blocksMaxMs = Math.max(this.stats.blocksMaxMs, ms);
@@ -1057,12 +1112,17 @@ export class RealWorld {
     for (const s of this.slots.values()) {
       const m = s.blocks?.build.group.getObjectByName("buildings");
       if (m) { m.visible = false; s.redraw = true; }
+      // (some on their way there: sent again, from what the worker drew)
+      s.blocksUp?.dispose();
+      s.blocksUp = null;
     }
   }
 
   private dropBlocks(s: Slot): void {
     s.redraw = false;
     if (s.blocks) { s.blocks.build.dispose(); s.blocks = null; }
+    s.blocksUp?.dispose();
+    s.blocksUp = null;
     this.o.lamps?.removeGroup(s.key);
     this.o.flora?.layer.removeTile(`${s.key}:roof`);
     s.blocksIn = null;
@@ -1162,6 +1222,7 @@ export class RealWorld {
     this.physics.clear();
     this.builder.dispose();
     this.streets.dispose();
+    this.uploads?.dispose();
     this.blocks?.dispose();
     this.o.flora?.builder.dispose();
     this.o.scene.remove(this.group);
