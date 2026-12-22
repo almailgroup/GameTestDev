@@ -15,16 +15,30 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 /** sRGB (0 … 1) to linear */
 export const lin = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
-async function decode(tex) {
+async function decode(tex, laid) {
   if (!tex) return null;
   // (only looked up at corners and faces' middles: 1024 px is plenty, and a big model's pictures don't fill the memory)
   const { data, info } = await sharp(Buffer.from(tex.getImage())).resize(1024, 1024, { fit: "inside", withoutEnlargement: true, kernel: "nearest" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { w: info.width, h: info.height, data };
+  // (laid with an offset, a turn or a scale of its own (KHR_texture_transform: upside down, for one): looked up where it's drawn)
+  const t = laid?.getExtension("KHR_texture_transform");
+  return { w: info.width, h: info.height, data, xf: t ? { o: t.getOffset(), s: t.getScale(), c: Math.cos(t.getRotation()), n: Math.sin(t.getRotation()) } : null };
+}
+
+/**
+ * A glow's picture laid out by a second set of corners (TEXCOORD_1: a game's sheet of lit dials and
+ * lamps, not where the colours' picture has them) can't be read by the first, which is all that's
+ * kept here: read so, a dashboard's lights smear across the seats. Left out, and the glow with it.
+ */
+function firstCornersOnly(doc) {
+  for (const m of doc.getRoot().listMaterials()) {
+    if (m.getEmissiveTexture() && m.getEmissiveTextureInfo().getTexCoord() !== 0) m.setEmissiveTexture(null).setEmissiveFactor([0, 0, 0]);
+  }
 }
 
 /** A picture's pixel at (u, v), wrapped: [r, g, b, a] (0 … 1, as stored: sRGB for colour pictures). */
 export function texel(img, u, v) {
   if (!img) return [1, 1, 1, 1];
+  if (img.xf) { const { o, s, c, n } = img.xf, x = u * s[0], y = v * s[1]; u = c * x + n * y + o[0]; v = c * y - n * x + o[1]; }
   let x = Math.floor((u - Math.floor(u)) * img.w), y = Math.floor((v - Math.floor(v)) * img.h);
   x = Math.min(img.w - 1, Math.max(0, x)); y = Math.min(img.h - 1, Math.max(0, y));
   const i = (y * img.w + x) * 4, d = img.data;
@@ -44,6 +58,7 @@ export async function readModel(file, scale = 1) {
 
 /** The same, from a document already read (the primitives keep their material: `material`; the list its document: `doc`). */
 export async function readDoc(doc, scale = 1) {
+  firstCornersOnly(doc);
   const root = doc.getRoot();
   const parent = new Map();
   for (const n of root.listNodes()) for (const c of n.listChildren()) parent.set(c, n);
@@ -54,7 +69,7 @@ export async function readDoc(doc, scale = 1) {
     if (mats.has(m)) return mats.get(m);
     const out = {
       name: m.getName(), base: m.getBaseColorFactor(), emissive: m.getEmissiveFactor(), metal: m.getMetallicFactor(), rough: m.getRoughnessFactor(), alpha: m.getAlphaMode(),
-      baseTex: await decode(m.getBaseColorTexture()), emisTex: await decode(m.getEmissiveTexture()), mrTex: await decode(m.getMetallicRoughnessTexture()),
+      baseTex: await decode(m.getBaseColorTexture(), m.getBaseColorTextureInfo()), emisTex: await decode(m.getEmissiveTexture(), m.getEmissiveTextureInfo()), mrTex: await decode(m.getMetallicRoughnessTexture(), m.getMetallicRoughnessTextureInfo()),
     };
     mats.set(m, out);
     return out;

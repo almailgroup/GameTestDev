@@ -109,6 +109,7 @@ export async function buildCar(cfg, file, log = console.log) {
   const source = prims.reduce((a, p) => a + p.I.length / 3, 0);
   // ---- what each primitive is (null: left out), and duplicates (a configurator's other wheels and trims) out
   const paintMat = cfg.paintMat ?? findPaint(prims);
+  if (cfg.whiteGlow) await whiteGlow(prims, cfg.whiteGlow);
   const raw = boundsOf(prims), scale0 = cfg.length / Math.max(raw.hi[0] - raw.lo[0], raw.hi[2] - raw.lo[2]);
   for (const p of prims) {
     const tag = tagOf(p);
@@ -141,6 +142,8 @@ export async function buildCar(cfg, file, log = console.log) {
   if (steer && steer.at[0] < 0) {
     log(`  the steering wheel's on the right: mirrored`);
     toVehicle(kept, { all: { lo: [0, 0, 0], hi: [0, 0, 0] }, ground: 0, long: 2, front: 1 }, 1, true);
+    // (`words`: the materials whose pictures have words in them: a screen's, the buttons')
+    if (cfg.words) unmirror(kept.filter(p => cfg.words.test(tagOf(p))));
     comps = pieces(kept);
     box = boundsOf(kept);
     steer = findSteer(kept, comps, box);
@@ -467,7 +470,7 @@ export async function buildCar(cfg, file, log = console.log) {
     let wide = 0;
     for (const g of nearOut.door) if (g.kind === "paint") for (let i = 0; i < g.P.length; i += 3) if (g.P[i + 1] > 0.45 && g.P[i + 1] < 0.95) wide = Math.max(wide, g.P[i]);
     const skins = wide ? nearOut.door.map(g => split(g, x => x < wide)[0]) : nearOut.door;
-    if (rule.edge !== false) add("door", edge(outline, flat(skins), { inset: 0.004, ...rule.edge }));
+    if (rule.edge !== false) add("door", edge(rule.edge?.line ?? outline, flat(skins), { inset: 0.004, ...rule.edge }));
     if (rule.jamb !== false) add("body", edge(outline, flat(nearOut.body), { inset: -0.004, facing: -1, depth: 0.1, ...rule.jamb }));
   }
 
@@ -540,6 +543,34 @@ function uvRect(p, box) {
     for (let k = 0; k < 3; k++) { const i = p.I[t + k], u = p.UV[i * 2], v = p.UV[i * 2 + 1]; r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], u); r[3] = Math.max(r[3], v); }
   }
   return tris ? Object.assign(r, { tris }) : null;
+}
+
+/**
+ * A mirrored model's words the right way round again: each loose piece's picture is turned back
+ * across (within the piece's own part of it), along whichever of the picture's two ways runs level
+ * across the piece, so a screen's text and a button's letters read as they did.
+ */
+function unmirror(prims) {
+  for (const c of pieces(prims)) {
+    const p = prims[c.prim];
+    if (!p.UV) continue;
+    const vs = new Set(), n = [0, 0, 0];
+    for (const t of c.tris) {
+      const [a, b, d] = [0, 1, 2].map(k => p.I[t + k]);
+      for (const i of [a, b, d]) vs.add(i);
+      const e = [0, 1, 2].map(k => p.P[b * 3 + k] - p.P[a * 3 + k]), g = [0, 1, 2].map(k => p.P[d * 3 + k] - p.P[a * 3 + k]), x = cross(e, g);
+      for (let k = 0; k < 3; k++) n[k] += x[k];
+    }
+    // (level across the piece: square to its face and to upright; on a level face, across the car)
+    const flatways = Math.hypot(n[0], n[2]) < 0.5 * Math.abs(n[1]), h = flatways ? [1, 0, 0] : norm([n[2], 0, -n[0]]);
+    const m = [0, 0, 0], lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+    for (const i of vs) { m[0] += p.P[i * 3] * h[0] + p.P[i * 3 + 2] * h[2]; for (let a = 0; a < 2; a++) { const u = p.UV[i * 2 + a]; m[a + 1] += u; lo[a] = Math.min(lo[a], u); hi[a] = Math.max(hi[a], u); } }
+    for (let a = 0; a < 3; a++) m[a] /= vs.size;
+    const cov = [0, 0], spread = [0, 0];
+    for (const i of vs) { const d = p.P[i * 3] * h[0] + p.P[i * 3 + 2] * h[2] - m[0]; for (let a = 0; a < 2; a++) { const u = p.UV[i * 2 + a] - m[a + 1]; cov[a] += d * u; spread[a] += u * u; } }
+    const by = a => Math.abs(cov[a]) / Math.sqrt(spread[a] || 1e-12), a = by(0) >= by(1) ? 0 : 1;
+    for (const i of vs) p.UV[i * 2 + a] = lo[a] + hi[a] - p.UV[i * 2 + a];
+  }
 }
 
 const inside = (c, b) => c[0] >= b[0] && c[0] <= b[1] && c[1] >= b[2] && c[1] <= b[3] && c[2] >= b[4] && c[2] <= b[5];
@@ -1324,4 +1355,24 @@ function normalised(N) {
   const out = new Float32Array(N.length);
   for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; out[i] = N[i] / l; out[i + 1] = N[i + 1] / l; out[i + 2] = N[i + 2] / l; }
   return out;
+}
+
+/**
+ * A glow drawn in a code's colours (a game's sheet: green for the headlamps' white, blue for the
+ * reversing lamps'), in the materials `match` names: made white, as bright; red and amber are what
+ * they say. Both the picture the atlas is laid from and the one the lamps are told by.
+ */
+async function whiteGlow(prims, match) {
+  const coded = (d, i) => { const r = d[i], g = d[i + 1], b = d[i + 2]; return (g > 24 && g > r * 1.6 && g > b * 1.6) || (b > 24 && b > r * 1.6 && b > g * 1.6); };
+  const white = d => { for (let i = 0; i < d.length; i += 4) if (coded(d, i)) d[i] = d[i + 1] = d[i + 2] = Math.max(d[i + 1], d[i + 2]); };
+  const done = new Set();
+  for (const p of prims) {
+    const tex = p.material?.getEmissiveTexture();
+    if (!tex || !p.mat.emisTex || done.has(tex) || !match.test(p.mat.name)) continue;
+    done.add(tex);
+    white(p.mat.emisTex.data);
+    const { data, info } = await sharp(Buffer.from(tex.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    white(data);
+    tex.setImage(await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()).setMimeType("image/png");
+  }
 }
