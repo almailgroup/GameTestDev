@@ -842,6 +842,7 @@ async function start(): Promise<void> {
     if (traffic) traffic.hour = env.timeOfDay;
     // (its drivers told who's crossing)
     if (traffic) life?.warn(traffic.obstacles);
+    if (traffic) traffic.allRound = phone.ui.camera.active;
     traffic?.update(animDt, p, camera);
     cabs?.update(animDt, camera);
     signalLamps?.update();

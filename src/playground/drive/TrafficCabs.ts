@@ -11,8 +11,9 @@ import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
 import { nearestVehicle, type VehicleSpot } from "../../engine/vehicle/logic";
 import { driveSpec, isDriveable } from "../../engine/vehicle/specs";
 import type { Seen, Traffic } from "../../world/traffic/Traffic";
-import type { VehicleKind } from "../../world/traffic/vehicles";
+import { carLods, type CarLods, type VehicleKind } from "../../world/traffic/vehicles";
 import { trafficPlate, type PlateNo } from "../../world/traffic/plates";
+import { CarShadows } from "../../world/traffic/carShadows";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 
@@ -85,6 +86,8 @@ interface Cab {
   uid: number;
   key: string;
   rig: VehicleRig;
+  /** its plainer shapes (its shadow's one of them) */
+  lods: CarLods | null;
   parts: CabinParts;
   driver: Driver | null;
   /** the steering wheel's turn, and the road wheels' turn at full lock */
@@ -210,8 +213,14 @@ export class TrafficCabs implements Jacker {
   constructor(private readonly o: TrafficCabsOptions) {
     this.random = rng(o.seed ?? 4471);
     this.rims = new RimBlur(o.scene, 24);
+    CarShadows.in(o.scene).sources.add(this.cast);
     this.limits = { ...(o.phone ? RIGS.phone : RIGS.desktop) };
   }
+
+  /** the rigs' shadows (the sun shines in through their windows) */
+  private readonly cast = (to: CarShadows): void => {
+    for (const c of this.cabs.values()) if (c.lods) to.rig(c.lods, c.rig, "see-through");
+  };
 
   /** how many traffic vehicles are drawn as rigs now, and how many have a driver in them */
   get count(): { rigs: number; drivers: number; pooled: number } {
@@ -408,7 +417,7 @@ export class TrafficCabs implements Jacker {
       this.specs.set(key, lock);
     }
     const cab: Cab = {
-      uid: s.uid, key, rig, parts: r.parts, driver: null, wheel: 0, lock, last: new THREE.Matrix4(), owed: 0, posed: false,
+      uid: s.uid, key, rig, lods: carLods(s.kind, s.variant), parts: r.parts, driver: null, wheel: 0, lock, last: new THREE.Matrix4(), owed: 0, posed: false,
       frame: (this.frame + s.uid) % 3, speed: s.speed, pedal: 0,
     };
     this.cabs.set(s.uid, cab);
@@ -561,6 +570,7 @@ export class TrafficCabs implements Jacker {
   }
 
   dispose(): void {
+    CarShadows.in(this.o.scene).sources.delete(this.cast);
     for (const cab of [...this.cabs.values()]) this.demote(cab);
     for (const l of this.rigPool.values()) for (const r of l) r.rig.dispose();
     this.rigPool.clear();

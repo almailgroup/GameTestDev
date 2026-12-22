@@ -11,7 +11,9 @@ import { CarGlow, RoadPools, lampDark, lampLevel, stepLamp, type LampLevels } fr
 import { PlateBatch, trafficPlate, type PlateNo } from "./plates";
 import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } from "./wheels";
 import { shownTurn, spokeBlur, STANDING } from "./tyreSquash";
+import { CarShadows } from "./carShadows";
 import { GroundShade } from "./groundShade";
+import { sendFirst } from "./upload";
 import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhythm";
 
 /**
@@ -77,6 +79,10 @@ const CELL = 128;
 const HEADWAY = 1.1, STILL = 2, BRAKE = 3, HARD = 9;
 /** headlamps light the road under vehicles this near the focus, m */
 const POOL_IN = 130;
+/** the full shape is drawn no further than this from the eye, m */
+const NEAR_SHAPE = 25;
+/** a vehicle this near the player may cast a shadow that's seen, m */
+const CAST = 80;
 const PART_HEAD = PART.HEAD;
 /** the most solid vehicles, and how near the focus they're made solid and let go, m */
 const BODIES = 12, SOLID_IN = 40, SOLID_OUT = 55;
@@ -279,8 +285,10 @@ class Car {
   mat: ArrayLike<number> | null = null;
   fleet: Fleet | null = null;
   look: Look | null = null;
-  /** the level of detail it's drawn at (0 full … 3 plainest) */
+  /** the level of detail it's drawn at (0 full … 3 plainest), its distance from the eye (squared), and whether it's drawn by the traffic this frame (shown, and in view) */
   lod = 2;
+  e2 = 0;
+  seen = false;
   /** its lamps: headlamps and brake lamps on their ramps (carGlow.ts `stepLamp`), braking now, the indicator (+1 left, −1 right) */
   head = 0;
   brakeT = 0;
@@ -379,7 +387,7 @@ let OX = 0, OY = 0, OZ = 0, OTX = 0, OTZ = 1, OSL = 0;
 const POS = { x: 0, y: 0, z: 0 }, ROT = { x: 0, y: 0, z: 0, w: 1 }, VEL = { x: 0, y: 0, z: 0 };
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
-const _pv = new THREE.Matrix4(), _pt = new THREE.Vector3();
+const _pv = new THREE.Matrix4(), _pt = new THREE.Vector3(), _ball = new THREE.Sphere();
 /** a road's class by its name and kind alone (no strips: those are known from what lines them) */
 const defaultClass = (road: Road): RoadClass => roadClass(road);
 
@@ -524,6 +532,8 @@ export class Traffic {
   private readonly bias = new Float64Array(CLASSES.length).fill(1);
   private readonly frustum = new THREE.Frustum();
   private viewing = false;
+  /** draw those out of the camera's view too (another one's looking: the phone's) */
+  allRound = false;
   private readonly found: Seen[] = [];
   private readonly wheels: WheelBatch;
   /** the time between frames, smoothed, s (how much the wheels blur) */
@@ -570,6 +580,7 @@ export class Traffic {
     this.wheels = new WheelBatch(scene, "traffic");
     this.shade = new GroundShade(scene, 48);
     this.plates = new PlateBatch(scene, "traffic");
+    CarShadows.in(scene).sources.add(this.cast);
     for (let i = 0; i < this.max; i++) this.cars.push(new Car());
     this.spare = new Float32Array(Math.max(1, this.max) * 16);
     for (let i = 0; i < BODIES; i++) this.solids.push({ body: null, car: null });
@@ -811,6 +822,7 @@ export class Traffic {
   }
 
   dispose(): void {
+    CarShadows.in(this.scene).sources.delete(this.cast);
     for (const c of this.cars) if (c.alive) this.remove(c);
     for (const s of this.solids) this.letGo(s);
     for (const f of this.fleets) {
@@ -1761,7 +1773,6 @@ export class Traffic {
       mesh.name = `traffic ${key}`;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.count = 0;
       this.scene.add(mesh);
@@ -1773,10 +1784,12 @@ export class Traffic {
 
   private draw(dt: number, fx: number, fz: number): void {
     for (const f of this.fleets) f.n = 0;
-    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, close = this.closest, mid2 = (far * 0.5) ** 2;
+    // (by how big it is on the screen: the middling shape's no different to the eye from the full one past
+    // 25 m, nor the plain one from it past some 65 m)
+    const near = Math.min(NEAR_SHAPE, WHEEL_DETAIL.near), far = WHEEL_DETAIL.far, close = this.closest, mid2 = (far * 0.28) ** 2;
     close.length = 0;
     // (how dark it is for lamps, and whether the halos and pools are wanted)
-    const dark = lampDark(), glowing = dark > 0.04;
+    const dark = lampDark(), glowing = dark > 0.04, all = this.allRound || !this.viewing, eye = this.eye;
     if (this.scene.fog) syncCarSky((this.scene.fog as THREE.Fog).color);
     for (const c of this.cars) {
       if (!c.alive) continue;
@@ -1796,15 +1809,19 @@ export class Traffic {
       c.px = c.x; c.pz = c.z; c.phx = c.hx; c.phz = c.hz;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
       c.d2 = d2;
-      // how much of it is drawn: the nearest in full (as many as have full wheels), then less and less
-      c.lod = d2 < mid2 ? 1 : d2 < far * far ? 2 : 3;
-      if (d2 < near * near) close.push(c);
+      // whether it's in view, and how much of it is drawn: the nearest in full (as many as have full wheels), then less and less
+      _ball.center.set(c.x, c.y + 1, c.z);
+      _ball.radius = c.kind.length * 0.6 + 1;
+      c.seen = c.shown && (all || this.frustum.intersectsSphere(_ball));
+      const e2 = c.e2 = (c.x - eye.x) ** 2 + (c.y - eye.y) ** 2 + (c.z - eye.z) ** 2;
+      c.lod = e2 < mid2 ? 1 : e2 < far * far ? 2 : 3;
+      if (c.seen && e2 < near * near) close.push(c);
       // its lamps: headlamps on once it's dark enough for this driver (some sooner than others), brake lamps as it brakes
       c.head = stepLamp(c.head, dark > 0.08 + (c.keen - 0.8) * 0.7 ? 1 : 0, dt, 0.35, 0.5);
       c.brakeT = stepLamp(c.brakeT, c.braking ? 1 : 0, dt);
     }
     // (the nearest in full; if there are too many that near, the furthest of those less so)
-    if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.d2 - b.d2);
+    if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.e2 - b.e2);
     for (let i = 0; i < close.length && i < WHEEL_DETAIL.nearMax; i++) close[i]!.lod = 0;
     if (dt > 0) this.frame += (Math.min(0.1, dt) - this.frame) * 0.1;
     this.wheels.begin();
@@ -1817,8 +1834,8 @@ export class Traffic {
     for (let k = 0; k < this.cars.length; k++) {
       const c = this.cars[k]!;
       if (!c.alive) continue;
-      // (one drawn by something else: its matrix kept apart, for the light its lamps throw on the road)
-      const f = c.shown ? (c.fleet = this.fleet(c.look!, c.lod)) : null, m = f ? f.mesh.instanceMatrix.array : this.spare, i = f ? f.n++ : k, o = i * 16;
+      // (one drawn by something else, or out of view: its matrix kept apart, for its shadow and the light its lamps throw on the road)
+      const f = c.seen ? (c.fleet = this.fleet(c.look!, c.lod)) : null, m = f ? f.mesh.instanceMatrix.array : this.spare, i = f ? f.n++ : k, o = i * 16;
       c.draw = o;
       c.mat = m;
       // its own axes: x to its left… z forward (tipped up the slope), y square to both
@@ -1839,7 +1856,7 @@ export class Traffic {
         else pa[i * 4 + 3] = 1;
         this.plates.add(m, o, c.look!.lods.plates[Math.min(c.lod, c.look!.lods.plates.length - 1)]!, c.plate, head);
         if (c.lod === 0) this.addWheels(c, true);
-        else if (c.d2 < far * far) this.addWheels(c, false);
+        else if (c.lod < 3) this.addWheels(c, false);
       }
       if (c.d2 < this.shade.reach2) {
         const l = c.look!, w = l.wheels;
@@ -1869,9 +1886,9 @@ export class Traffic {
     }
     for (const f of this.fleets) {
       if (f.n || f.mesh.count) {
-        f.mesh.instanceMatrix.needsUpdate = true;
-        f.lamp.needsUpdate = true;
-        f.paint.needsUpdate = true;
+        sendFirst(f.mesh.instanceMatrix, Math.max(1, f.n));
+        sendFirst(f.lamp, Math.max(1, f.n));
+        sendFirst(f.paint, Math.max(1, f.n));
       }
       f.mesh.count = f.n;
       f.mesh.visible = f.n > 0;
@@ -1884,6 +1901,11 @@ export class Traffic {
     // (a wreck's wheels go up and down on their own springs)
     for (const w of f.wheels) this.wheels.add(m, c.draw, w, w.radius + (c.wreck ? c.wreck.wheelUp(i++) : 0), w.front ? c.steer : 0, c.spin, full, w.shade, false, STANDING, c.blur);
   }
+
+  /** each vehicle near enough for its shadow to be seen (one drawn as a rig casts its own: TrafficCabs.ts) */
+  private readonly cast = (s: CarShadows): void => {
+    for (const c of this.cars) if (c.alive && c.shown && c.mat && c.d2 < CAST * CAST) s.add(c.look!.lods, c.mat, c.draw);
+  };
 
   /** the wrecks near now (for their tyres' marks), and nothing else: the same list each time */
   get crashedNear(): readonly CrashCar[] {

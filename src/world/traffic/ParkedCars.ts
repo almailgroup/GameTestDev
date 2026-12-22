@@ -4,7 +4,9 @@ import { carLods, kindOrNull, type CarLods } from "./vehicles";
 import { addCarInstances, carMaterial } from "./carMaterial";
 import { parkedPlate, PlateBatch, type PlateNo } from "./plates";
 import { WHEEL_DETAIL, WheelBatch } from "./wheels";
+import { CarShadows } from "./carShadows";
 import { GroundShade } from "./groundShade";
+import { sendFirst } from "./upload";
 import { settle, type Stance, type StandAt } from "./stance";
 
 /**
@@ -32,12 +34,23 @@ interface Seen { s: CarSpot; look: Look; d2: number; lod: number }
 const CELL = 64;
 /** the ones this near are stood on the ground as it's drawn, m */
 const STAND = 110;
+/** the ones this near the player may cast a shadow that's seen, m */
+const CAST = 80;
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 
 const _eye = new THREE.Vector3();
 const _pv = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 const _sphere = new THREE.Sphere();
+
+/** a spot's car's matrix, upright (column-major) */
+function stand(m: Float32Array, s: CarSpot): void {
+  const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
+  m[0] = c; m[1] = 0; m[2] = -sn; m[3] = 0;
+  m[4] = 0; m[5] = 1; m[6] = 0; m[7] = 0;
+  m[8] = sn; m[9] = 0; m[10] = c; m[11] = 0;
+  m[12] = s.x; m[13] = s.y; m[14] = s.z; m[15] = 1;
+}
 
 export class ParkedCars {
   readonly stats = { spots: 0, drawn: 0, full: 0, bodyTriangles: 0, draws: 0 };
@@ -63,6 +76,7 @@ export class ParkedCars {
     this.wheels = new WheelBatch(scene, "parked");
     this.shade = new GroundShade(scene, 64);
     this.plates = new PlateBatch(scene, "parked");
+    CarShadows.in(scene).sources.add(this.cast);
   }
 
   /** a model's look (made the first time it's wanted, once its model has loaded, then shared); null until then */
@@ -93,8 +107,6 @@ export class ParkedCars {
     mesh.name = `parked ${key}`;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    // (only the near ones cast a shadow: the sun's shadows reach no further than they're drawn)
-    mesh.castShadow = i < 2;
     mesh.receiveShadow = true;
     mesh.count = 0;
     if (f) {
@@ -195,11 +207,8 @@ export class ParkedCars {
     for (const o of seen) {
       const key = `${o.look.lods.key}#${Math.min(o.lod, o.look.lods.geometries.length - 1)}`;
       const f = this.fleet(o.look, o.lod, want.get(key)!), i = f.n++, s = o.s;
-      const c = Math.cos(s.yaw), sn = Math.sin(s.yaw), a = f.mesh.instanceMatrix.array as Float32Array, at = i * 16;
-      m[0] = c; m[1] = 0; m[2] = -sn; m[3] = 0;
-      m[4] = 0; m[5] = 1; m[6] = 0; m[7] = 0;
-      m[8] = sn; m[9] = 0; m[10] = c; m[11] = 0;
-      m[12] = s.x; m[13] = s.y; m[14] = s.z; m[15] = 1;
+      const a = f.mesh.instanceMatrix.array as Float32Array, at = i * 16;
+      stand(m, s);
       // (close by, stood on the ground as it's drawn: tipped to its slope, each wheel down on it; a few a frame)
       let st: Stance | undefined;
       const wheels = o.look.lods.wheels;
@@ -230,10 +239,8 @@ export class ParkedCars {
     let draws = 0;
     for (const f of this.fleets.values()) {
       if (f.n || f.mesh.count) {
-        f.mesh.instanceMatrix.clearUpdateRanges();
-        f.mesh.instanceMatrix.addUpdateRange(0, Math.max(1, f.n) * 16);
-        f.mesh.instanceMatrix.needsUpdate = true;
-        f.paint.needsUpdate = true;
+        sendFirst(f.mesh.instanceMatrix, Math.max(1, f.n));
+        sendFirst(f.paint, Math.max(1, f.n));
       }
       f.mesh.count = f.n;
       f.mesh.visible = f.n > 0;
@@ -244,6 +251,20 @@ export class ParkedCars {
     this.stats.bodyTriangles = tris;
     this.stats.draws = draws;
   }
+
+  /** each near enough to the player for its shadow to be seen: in view or not */
+  private readonly cast = (to: CarShadows): void => {
+    const { x, z } = to.at, m = this.mats;
+    for (let cx = Math.floor((x - CAST) / CELL); cx <= Math.floor((x + CAST) / CELL); cx++) for (let cz = Math.floor((z - CAST) / CELL); cz <= Math.floor((z + CAST) / CELL); cz++) {
+      for (const s of this.cells.get(cellKey(cx, cz)) ?? []) {
+        if ((s.x - x) ** 2 + (s.z - z) ** 2 > CAST * CAST) continue;
+        const l = this.look(s), st = this.stances.get(s);
+        if (!l || !this.shown(s.owner)) continue;
+        stand(m, s);
+        to.add(l.lods, st ? st.matrix : m, 0, s.bare ? "bare" : "");
+      }
+    }
+  };
 
   /** a spot's car's number (its own as long as it stands there) */
   private number(s: CarSpot): PlateNo {
@@ -263,6 +284,7 @@ export class ParkedCars {
   }
 
   dispose(): void {
+    CarShadows.in(this.scene).sources.delete(this.cast);
     for (const f of this.fleets.values()) { this.scene.remove(f.mesh); f.mesh.geometry.dispose(); f.mesh.dispose(); }
     this.fleets.clear();
     this.wheels.dispose();

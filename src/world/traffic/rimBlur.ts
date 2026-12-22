@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sendFirst } from "./upload";
 
 /**
  * Fast wheels' spokes as the eye has them: a soft disc over each rim, in its own colour, coming in as
@@ -133,10 +134,8 @@ export class RimBlur {
     mesh.count = this.n;
     mesh.visible = this.n > 0;
     if (!this.n) return;
-    mesh.instanceMatrix.needsUpdate = true;
-    this.blur!.needsUpdate = true;
-    this.full!.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const a of [mesh.instanceMatrix, this.blur!, this.full!]) sendFirst(a, this.n);
+    if (mesh.instanceColor) sendFirst(mesh.instanceColor, this.n);
   }
 
   private make(): THREE.InstancedMesh {

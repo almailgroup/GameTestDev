@@ -13,7 +13,7 @@ import { driveSpec, isDriveable, type DriveableName, type DriveSpec } from "../.
 import { newContact, Vehicle, type WheelPose } from "../../engine/vehicle/Vehicle";
 import { rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
-import { carLods, pickVariant, vehicleKind, type VehicleKind } from "../../world/traffic/vehicles";
+import { carLods, pickVariant, vehicleKind, type CarLods, type VehicleKind } from "../../world/traffic/vehicles";
 import { MODELS, mixOf, pickModel, type Want } from "../../world/traffic/catalog";
 import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
@@ -29,6 +29,7 @@ import type { Seen } from "../../world/traffic/Traffic";
 import { CrashCar, HIT, impactKind } from "../../world/traffic/crash";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { TyreFx, type Heard } from "./TyreFx";
+import { CarShadows } from "../../world/traffic/carShadows";
 import { GroundShade } from "../../world/traffic/groundShade";
 import { blurRim, settle, type StandAt } from "../../world/traffic/stance";
 import { pressWheel, shownTurn, spokeBlur, STANDING } from "../../world/traffic/tyreSquash";
@@ -124,6 +125,8 @@ interface Car {
   spec: DriveSpec;
   /** its body as the traffic draws its kind (the car material: paint, glass, chrome), at `lod` */
   mesh: THREE.Mesh;
+  /** its kind's shapes (null: not loaded yet): the plainest casts its shadow */
+  lods: CarLods | null;
   /** its number plates, on `mesh` (its rig has its own, with the same number) */
   plates: PlatePair;
   /** the level of detail its body's drawn at now (0 the full model … 3 the plainest; + 10 a model's), and whether an open one shows its rider */
@@ -272,6 +275,7 @@ export class Drive {
     this.chase = new ChaseCam(o.camera);
     this.wheelBatch = new WheelBatch(o.scene, "driveable");
     this.shade = new GroundShade(o.scene, 24);
+    CarShadows.in(o.scene).sources.add(this.cast);
     this.fx = new TyreFx(o.scene, !!o.mobile);
     o.world.onStep(() => this.afterStep());
     // the roads, by square, to keep parked vehicles off them
@@ -568,6 +572,16 @@ export class Drive {
       this.lamp.target.updateMatrixWorld();
     }
   }
+
+  /** Their shadows (carShadows.ts: only those the sun's shadows reach are drawn). */
+  private readonly cast = (to: CarShadows): void => {
+    for (const c of this.cars) {
+      const l = c.lods ??= carLods(c.kind, c.variant);
+      if (!l) continue;
+      if (c.rig) to.rig(l, c.rig);
+      else if (c.mesh.visible) to.add(l, c.mesh.matrixWorld.elements, 0);
+    }
+  };
 
   /** Every vehicle's wheels: in full close by (and the one driven), plain further off, none far away. */
   private drawWheels(alpha: number): void {
@@ -1075,6 +1089,7 @@ export class Drive {
     if (given) rig = given.rig;
     else try { rig = buildRig(c.kind, c.variant); } catch { return; }
     rig.root.name = `drive ${c.kind.name}`;
+    rig.ownShadow = true;
     rig.plate = c.plates.plate;
     rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = o.name !== "number plates"; o.receiveShadow = true; } });
     rig.root.position.copy(c.mesh.position);
@@ -1387,7 +1402,6 @@ export class Drive {
     const parts = { wheels: carLods(kind, variant)?.wheels ?? [] };
     const mesh = new THREE.InstancedMesh(this.body(kind, variant, 3), carMaterial(), 1);
     mesh.name = `parked ${kind.name}`;
-    mesh.castShadow = true;
     mesh.receiveShadow = true;
     const pos = new THREE.Vector3(x, y + 0.01, z), rot = new THREE.Quaternion().setFromAxisAngle(UPV, yaw);
     mesh.position.copy(pos);
@@ -1403,7 +1417,7 @@ export class Drive {
       return best;
     });
     const c: Car = {
-      id: this.nextId++, kind, variant, spec, mesh, plates, lod: 3, rider: false, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
+      id: this.nextId++, kind, variant, spec, mesh, lods: null, plates, lod: 3, rider: false, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
       wheels: parts.wheels, wheelOf, pose, prevPose: pose.map(p => ({ ...p })), rig: null, parts: null, rigWheelOf: [], npc: null,
       rolled: pose.map(() => ({ shown: 0, at: 0 })), unsettled: true,
     };

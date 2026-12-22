@@ -10,3 +10,10 @@ export function send(a: BufferAttribute, start: number, count: number): void {
   else a.addUpdateRange(start, count);
   a.needsUpdate = true;
 }
+
+/** Send a buffer's first `items` with the next frame that draws it: for one filled again from its start each frame, whatever was waiting. */
+export function sendFirst(a: BufferAttribute, items: number): void {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, items * a.itemSize);
+  a.needsUpdate = true;
+}

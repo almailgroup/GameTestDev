@@ -748,6 +748,7 @@ export async function startReal(s: Shared): Promise<void> {
     traffic.hour = env.timeOfDay;
     // (its drivers told who's crossing)
     life.warn(traffic.obstacles);
+    traffic.allRound = phone.ui.camera.active;
     traffic.update(animDt, _focus, camera);
     const tc2 = performance.now();
     cabs.update(animDt, camera);

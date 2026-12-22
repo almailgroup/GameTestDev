@@ -12,6 +12,7 @@ import { paintOf } from "./catalog";
 import { dressPacked, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
 import { ENV } from "../env/shared";
+import { lightsOf } from "../env/shadowPass";
 
 /**
  * A driveable vehicle drawn as a rig of parts that move: the body (its glass see-through, a cabin
@@ -81,6 +82,8 @@ export interface VehicleRig {
   };
   /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
   plate: PlateNo;
+  /** whether its own shape casts its shadow (as made), not a plain stand-in (carShadows.ts) */
+  ownShadow: boolean;
   dispose(): void;
 }
 
@@ -188,6 +191,7 @@ function beamsIn(scene: THREE.Object3D): Beam[] {
       l.shadow.bias = -0.0005;
       l.shadow.normalBias = 0.03;
       l.shadow.autoUpdate = false;
+      lightsOf(scene).add(l);
     }
     scene.add(l, l.target);
     b.push({ light: l, user: null });
@@ -439,12 +443,21 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     },
   };
 
+  let ownShadow = true, casts: THREE.Object3D[] = [];
+
   return {
     root, wheels, tyres, rim: rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },
     set plate(p: PlateNo) { plates.plate = p; },
+    get ownShadow() { return ownShadow; },
+    set ownShadow(on: boolean) {
+      if (on === ownShadow) return;
+      ownShadow = on;
+      if (!on) { casts = []; root.traverse(o => { if (o.castShadow) casts.push(o); }); }
+      for (const o of casts) o.castShadow = on;
+    },
     dispose() {
       release();
       plates.dispose();
