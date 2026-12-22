@@ -266,10 +266,20 @@ export class PhysicsWorld {
     shape.AddRef();
     J.destroy(result);
     J.destroy(settings);
-    return this.add(shape, { x: 0, y: 0, z: 0 }, o);
+    return this.given(shape, o);
   }
 
-  /** Static ground from a triangle soup (x, y, z for each corner, three corners a triangle). */
+  /**
+   * A body of a shape made here (its reference ours): the body takes its own, ours is let go, so the
+   * shape's memory comes back when the body's removed. (Jolt's heap is of a fixed size: streaming a
+   * city through it without that filled it, and the game stopped.)
+   */
+  private given(shape: JoltNS.Shape, o: BodyOptions): Body {
+    const body = this.add(shape, { x: 0, y: 0, z: 0 }, o);
+    shape.Release();
+    return body;
+  }
+
   /**
    * Many boxes as one body (a street of houses, a district's walls): `boxes` gives each one's full
    * size, its centre, and its turn about the upright axis. The body count stays small however many.
@@ -292,9 +302,10 @@ export class PhysicsWorld {
     J.destroy(result);
     J.destroy(settings);
     J.destroy(half); J.destroy(at); J.destroy(rot);
-    return this.add(shape, { x: 0, y: 0, z: 0 }, o);
+    return this.given(shape, o);
   }
 
+  /** Static ground from a triangle soup (x, y, z for each corner, three corners a triangle). */
   addMesh(tris: ArrayLike<number>, o: BodyOptions = {}): Body {
     const J = this.J;
     const list = new J.TriangleList();
@@ -320,7 +331,7 @@ export class PhysicsWorld {
     J.destroy(result);
     J.destroy(settings);
     J.destroy(list);
-    return this.add(shape, { x: 0, y: 0, z: 0 }, o);
+    return this.given(shape, o);
   }
 
   /** A ball. */
