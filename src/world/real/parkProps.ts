@@ -3,6 +3,7 @@
  * tables, hipped and flat-roofed pavilions, pergolas, railings, play sets, pitches' goals and
  * floodlights. Each is built in the current frame of the Kit, its front +z.
  */
+import * as THREE from "three";
 import { rng, type Kit, type Shape } from "../kit/Kit";
 import * as props from "../kit/lib/props";
 import { parked } from "../traffic/vehicles";
@@ -14,6 +15,22 @@ import { along, plant, TAU, type V3 } from "./parkLand";
 type Life = SiteCtx["life"];
 /** a clipped hedge's, a shrub's leaves */
 export const LEAF: Shape = { grain: "leaf" };
+
+// (the twelve corners of a twenty-sided ball, and its faces, their outsides front)
+const G = (1 + Math.sqrt(5)) / 2, ICO: V3[] = [[-1, G, 0], [1, G, 0], [-1, -G, 0], [1, -G, 0], [0, -1, G], [0, 1, G], [0, -1, -G], [0, 1, -G], [G, 0, -1], [G, 0, 1], [-G, 0, -1], [-G, 0, 1]].map(v => { const l = Math.hypot(1, G); return [v[0]! / l, v[1]! / l, v[2]! / l]; });
+const ICO_FACES = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
+const _col = new THREE.Color();
+/** a cloud of leaves or blossom round (x, y, z): twenty faces, lumpy, darker below, no two alike */
+export function puff(k: Kit, x: number, y: number, z: number, r: number, color: string, q: () => number, flat = 0.85): void {
+  _col.set(color);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], t = q() * TAU, c = Math.cos(t), s = Math.sin(t), e = q() * TAU, f = Math.cos(e), g = Math.sin(e);
+  for (const [a, b, d] of ICO) {
+    // (turned any way up)
+    const u = a, v = b * f - d * g, w = b * g + d * f, X = u * c + w * s, Z = w * c - u * s, m = r * (0.86 + q() * 0.28), sh = 0.8 + 0.22 * v;
+    pos.push(x + X * m, y + v * m * flat, z + Z * m); nor.push(X, v, Z); col.push(_col.r * sh, _col.g * sh, _col.b * sh); fx.push(0, 0);
+  }
+  k.mesh(pos, nor, col, fx, ICO_FACES, "leaf");
+}
 
 export type Name = { ar: string; en: string };
 
@@ -72,7 +89,9 @@ export function block(k: Kit, life: Life, w: number, d: number, col: string, h =
 export function table(k: Kit, life: Life, n: number, chair: string, parasol?: string, top = "#e8e0d0"): void {
   k.lod(2);
   k.cyl(0, 0, 0, 0.05, 0.72, "#3c3e40", { seg: 5, caps: false });
-  k.cyl(0, 0.72, 0, 0.45, 0.04, top, { seg: 8 });
+  // (its top and edge; nobody sees it from underneath)
+  k.cyl(0, 0.72, 0, 0.45, 0.04, top, { seg: 8, caps: false });
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, b = (i + 1) / 8 * TAU; k.tri([0, 0.76, 0], [Math.cos(b) * 0.45, 0.76, Math.sin(b) * 0.45], [Math.cos(a) * 0.45, 0.76, Math.sin(a) * 0.45], top); }
   k.solid(0, 0, 0.7, 0.7, 0, 0.76);
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + 0.4;
@@ -297,7 +316,11 @@ export function* carBays(k: Kit, rows: readonly BayRow[], at: (x: number, z: num
     const q = along(r.line, W, 0, W / 2).filter(p => p.z > r.from && p.z < r.to);
     // (a point `f` along the aisle from a bay's middle, `b` back from the aisle's)
     const pt = (p: { x: number; z: number; a: number }, f: number, b: number, up: number): V3 => { const s = Math.sin(p.a), c = Math.cos(p.a), x = p.x + s * f - c * b * r.side, z = p.z + c * f + s * b * r.side; return [x, at(x, z) + up, z]; };
-    const good = q.map(p => [[-1, F - 0.8], [1, F - 0.8], [1, F + D], [-1, F + D], [0, F + D / 2]].every(([i, b]) => { const v = pt(p, i! * W / 2, b!, 0); return keep(v[0], v[2]); }));
+    const good: boolean[] = [];
+    for (const p of q) {
+      good.push([[-1, F - 0.8], [1, F - 0.8], [1, F + D], [-1, F + D], [0, F + D / 2]].every(([i, b]) => { const v = pt(p, i! * W / 2, b!, 0); return keep(v[0], v[2]); }));
+      if (good.length % 16 === 0) yield;
+    }
     for (let i = 0; i < q.length; i++) {
       if (!good[i]) continue;
       const p = q[i]!, m = pt(p, 0, F + D / 2, 0), B = F + D + (r.back ?? 0);

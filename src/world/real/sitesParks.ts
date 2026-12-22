@@ -21,7 +21,7 @@ const turned = (o: { x: number; z: number; yaw: number }, ring: P2[]): P2[] => r
 export const PARK_SITES: SiteDef[] = [
   on({ id: "boulevard", name: "Boulevard Park (Salmiya)", lat: 29.33188, lon: 48.07372, height: 12, build: "boulevard", spot: [231, 300], kind: "park" }, BLVD_EDGE),
   on({ id: "boulevardmall", name: "Boulevard Mall (Salmiya)", lat: 29.3294, lon: 48.0772, height: 16, build: "boulevardMall", spot: [58, -14], kind: "landmark" }, BLVD_MALL),
-  on({ id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, height: 10, build: "murouj", spot: [50, -84], kind: "park" }, MUROUJ_EDGE),
+  on({ id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, height: 10, build: "murouj", spot: [50, -84], reach: 90, kind: "park" }, MUROUJ_EDGE),
   on({ id: "golf", name: "Sahara Golf (the racecourse)", lat: 29.25957, lon: 48.02192, height: 8, build: "golf", spot: [194, 201], kind: "park" }, RACE_EDGE),
   on({ id: "shaheed2", name: "Al Shaheed Park (Phase 2)", lat: 29.3648, lon: 47.9895, height: 12, build: "shaheed2", spot: [-10, 48], kind: "park" }, P2_EDGE),
   on({ id: "shaheed2gate", name: "Al Shaheed Park (Shaab Gate)", lat: 29.365795, lon: 47.990994, height: 10, build: "shaheed2gate", spot: [-55, -48], listed: false, kind: "park" }, P2_GATE_EDGE),

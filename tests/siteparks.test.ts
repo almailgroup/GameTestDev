@@ -168,6 +168,36 @@ describe("the parks' and museums' ground", () => {
     }
   });
 
+  it("shows its water: no lawn or paving lies over it", () => {
+    for (const id of ["boulevard", "murouj", "shaheed2", "shaheed2west", "golf"]) {
+      const { b } = made.get(id)!, wet: number[][] = [], dry = new Map<string, number[][]>();
+      b.group.traverse(o => {
+        const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null, fx = g?.getAttribute("aFx"), p = g?.getAttribute("position"), ix = g?.getIndex();
+        if (!fx || !p || !ix) return;
+        for (let i = 0; i < ix.count; i += 3) {
+          const q = [0, 1, 2].map(j => ix.getX(i + j)), t = q.flatMap(j => [p.getX(j), p.getY(j), p.getZ(j)]), area = Math.abs((t[3]! - t[0]!) * (t[8]! - t[2]!) - (t[5]! - t[2]!) * (t[6]! - t[0]!)) / 2;
+          if (area < 0.05) continue;
+          // (still water: level, and shining as only `sheet` makes it)
+          if (q.every(j => Math.abs(fx.getY(j) - 0.9) < 0.004) && Math.max(t[1]!, t[4]!, t[7]!) - Math.min(t[1]!, t[4]!, t[7]!) < 1e-3 && area > 1) { wet.push(t); continue; }
+          for (let x = Math.floor(Math.min(t[0]!, t[3]!, t[6]!) / 8); x <= Math.max(t[0]!, t[3]!, t[6]!) / 8; x++) for (let z = Math.floor(Math.min(t[2]!, t[5]!, t[8]!) / 8); z <= Math.max(t[2]!, t[5]!, t[8]!) / 8; z++) { const k = `${x},${z}`; let c = dry.get(k); if (!c) dry.set(k, c = []); c.push(t); }
+        }
+      });
+      expect(wet.length, id).toBeGreaterThan(5);
+      let over = 0;
+      for (const w of wet) {
+        const x = (w[0]! + w[3]! + w[6]!) / 3, z = (w[2]! + w[5]! + w[8]!) / 3;
+        if ((dry.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) ?? []).some(t => {
+          const d = (t[5]! - t[8]!) * (t[0]! - t[6]!) + (t[6]! - t[3]!) * (t[2]! - t[8]!);
+          if (Math.abs(d) < 1e-9) return false;
+          const u = ((t[5]! - t[8]!) * (x - t[6]!) + (t[6]! - t[3]!) * (z - t[8]!)) / d, v = ((t[8]! - t[2]!) * (x - t[6]!) + (t[0]! - t[6]!) * (z - t[8]!)) / d;
+          const y = u * t[1]! + v * t[4]! + (1 - u - v) * t[7]! - w[1]!;
+          return u >= 0 && v >= 0 && u + v <= 1 && y > 0 && y < 0.7;
+        })) over++;
+      }
+      expect(over / wet.length, `${id}: ${over} of ${wet.length} of its water's faces are under something`).toBeLessThan(0.12);
+    }
+  });
+
   it("knows where every plain tree and prop stands, so it's put away where its model is drawn", () => {
     // (the shader hides a tree's corners by how far its foot is: see hideNearTrees)
     let corners = 0;

@@ -263,7 +263,7 @@ export function* qurain(k: Kit, c: SiteCtx): Gen {
   yield;
   // date palms along the north side, the bush at the annex's corner
   for (const [x, z, h] of [[-15.2, -8.4, 7.5], [-15.6, -3.4, 6.8], [-19.6, -3.6, 7.2]] as const) { const [u, v] = own(x, z); if (land.inside(u, v) > 0.8) P.one(u, v, "date", h, 0.3, 1); }
-  { const [x, z] = own(-12.6, -11); k.lod(0); clump(k, x, at(x, z), z, 1.05, 1.9, "#4f6f34", "#5c7f3d"); }
+  { const [x, z] = own(-12.6, -11); const y = at(x, z); k.lod(0); k.ball(x, y + 0.85, z, 0.95, "#4f6f34", { seg: 9, from: 0, to: 0.86, grain: "leaf" }); k.lod(1); for (const [a, r, h, c] of [[0.6, 0.62, 0.7, "#5c7f3d"], [2.4, 0.7, 1.05, "#567839"], [4.2, 0.58, 1.3, "#648746"], [5.4, 0.66, 0.6, "#4a6931"]] as const) k.ball(x + Math.cos(a) * 0.5, y + h, z + Math.sin(a) * 0.5, r, c, { seg: 8, grain: "leaf" }); }
   yield* bed(k, land, [own(-12.6, -4.6), own(-12.6, -11), own(-11.4, -11), own(-11.4, -4.6)], ["#5f7838", "#7f8a45", "#b0455a"], { gap: 0.8, h: 0.4 });
 }
 

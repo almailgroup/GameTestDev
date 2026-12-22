@@ -149,6 +149,85 @@ the bridge), one waiting at each pier, stern to the pier's end, bows out to sea.
   the swing, the two ways keeping apart, and every point of both ways at sea (6 m clear of the
   shore, on the city's and the country's coast data).
 
+## The parks of real-size Kuwait
+
+The default world is Kuwait at its real size (the sections above are the old small one,
+`?world=small`). Its parks and gathering places have builders of their own, each in the metres of
+its site: `src/world/real/siteBoulevard.ts`, `siteMurouj.ts`, `siteRacecourse.ts` and
+`siteShaheed2.ts`, listed in `siteParks.ts`, their rows in `sitesParks.ts` and their outlines in
+`siteParksData.ts`. What they share is in `parkLand.ts` (ground that follows the terrain, lawns and
+paving draped on it, paths, water, slabs, beds, planting) and `parkProps.ts` (tables, benches,
+swings, lamps, rows of parked cars). Tests: `tests/siteparks.test.ts`. Outlines, paths and
+buildings' footprints are OpenStreetMap's; the satellite picture was looked at for what the map
+hasn't got, never copied into the game. Shop and restaurant names are made up.
+
+### Boulevard Park and its shopping building, Salmiya
+
+- **Where:** 29.3319 N, 48.0737 E (`boulevard`, OSM way 362515452) and the building at its
+  south-east corner (`boulevardmall`, OSM way 590141439). You arrive on the paving by the lake,
+  looking across it to the dining village.
+- **What:** the lake with its ring of fountains, the promenade round it and a low kerb to the
+  water; the dining village's hipped terracotta roofs along the north shore, tables out front; the
+  round restaurant on its island, its bridge; the spiral garden on its mound, the hedge maze, two
+  garden lakes, playgrounds; the cricket oval and its stand, the open-air theatre by the round
+  pond, pitches and clubs at the west end. The shopping building curves along its car park, its
+  round food hall under a wide roof on the lake.
+- **References:** [Marafie Group: Boulevard Park](https://marafiegroup.com/boulevard-park.php) (over
+  353,000 m², built for the Public Authority for Agriculture Affairs and Fish Resources);
+  [the designers' pictures](https://www.behance.net/gallery/Boulevard/5050711); OpenStreetMap.
+- **Not known:** the shopping building's front past what the pictures show, and the clubs' buildings
+  at the west end, are plain guesses at the right size.
+
+### Murouj
+
+- **Where:** 29.2596 N, 48.0219 E (`murouj`, OSM way 1285884394), between the ring roads and the
+  racecourse. You arrive on the walk by the lawn.
+- **What:** the first restaurants in a bent row down the west side of the lawn, each its own shape,
+  in timber, stone, render and planted walls, with roof terraces and tables to the grass; the lawn's
+  crescent of stone by the long pond with its row of jets, and two smaller ponds; the grey hall; the third phase's seven
+  white pavilions, glass below and a plain white box above, dark steel canopies either side; the
+  long walk under date palms and violet-flowering trees with its red running lane; the children's
+  end with bouncing pillows and splash pools; and the car park on the map's own aisles, about half
+  full, trees in its kerbs, the blue bays for disabled drivers by the pavilions.
+- **References:** [Landscape Middle East, July 2020](https://issuu.com/landscapemiddleeast/docs/july_20/s/10745407)
+  (phase 3: Jazeera Real Estate for the Public Authority for Youth and Sport; PROEM Architects,
+  Stroop Landscape); the architects' pictures of phase 3; OpenStreetMap.
+- **Not known:** what the grey hall's front looks like, and which front belongs to which of the
+  first restaurants.
+
+### The racecourse and Sahara Golf, beside Murouj
+
+- **Where:** inside and along the Hunting and Equestrian Club's track, 29.2596 N, 48.0219 E's east
+  side (`golf`). It takes the place of a generic golf course that stood on the club's riding ring.
+- **What:** the brown earth track with its harrowed stripes and white rails, the start's straight up
+  along Murouj's walk; inside it the course as islands of green in the sand, bunkers, flags, two
+  long lakes, scrub, water tanks and floodlight masts. You can walk all of it.
+- **References:** eighteen holes, par 70, about 6,700 yards, by Peter Harradine, opened in 2005,
+  floodlit, within the racetrack (golf press and course guides); OpenStreetMap for the track.
+- **Not known:** the fairways, lakes and bunkers are placed by eye from the satellite picture; how
+  the ground rolls and where the masts stand is a guess. The clubhouse isn't built.
+
+### Al Shaheed Park, the second phase
+
+- **Where:** three plots between the museums' phase and Al Soor Gardens: the main one
+  (`shaheed2`, 29.3648 N, 47.9895 E), the Shaab Gate's (`shaheed2gate`) and the palm court
+  (`shaheed2west`). They join the two parts already built (`siteShaheed.ts`) along the old wall's line.
+- **What:** the glass gate building on Soor Street, with the mouths of the car park under the park
+  either side of it; the multipurpose hall under its sloping green roof; the miniature of old
+  Kuwait, a sand-floored island town between zigzag white walls with water round it and a dhow in
+  its harbour; the new city's white miniatures on the lawn; white portal pergolas over the stone
+  walk; the lake, its round lawn, its steps down to the water, its fountains and the stone bridge;
+  the oval cafés, kiosks under planted roofs; the skate plaza, parkour yard and ropes; the red track
+  round it all; the open-air theatre by the Shaab Gate.
+- **References:** [Wikipedia](https://en.wikipedia.org/wiki/Al_Shaheed_Park) (phase 2 opened in 2017);
+  [Water Cube: Al Shaheed Park phase II](https://www.watercube.it/al-shaheed-park-phase-ii/) (the
+  fountains); the project pictures of TAEP's architecture, Stroop's landscape and the green roofs;
+  OpenStreetMap.
+- **Not known:** where exactly the skate plaza, the parkour yard and the ropes are: they're put
+  where the official programme has the youth corner, and the satellite picture doesn't show them.
+- **Not built:** the car park itself (the ground can't be dug: the ramps go down to closed
+  mouths), and the real footbridge over the First Ring Road.
+
 ## Cost
 
 The places replace what was built on their ground before (a home block, the old town's buildings
