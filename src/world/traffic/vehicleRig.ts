@@ -11,6 +11,7 @@ import { rimLook, rimLookOf, type RimLook } from "./rimBlur";
 import { paintOf } from "./catalog";
 import { dressPacked, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
+import type { Measures } from "./measures";
 import { ENV } from "../env/shared";
 
 /**
@@ -81,6 +82,8 @@ export interface VehicleRig {
   };
   /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
   plate: PlateNo;
+  /** what was measured on its model beforehand (measures.ts; null: nothing, whoever needs it measures the rig) */
+  known: Measures | null;
   dispose(): void;
 }
 
@@ -111,6 +114,7 @@ interface Made {
   lock: number;
   /** where its number plates go */
   plates: PlateSpot[];
+  known?: Measures | null;
 }
 
 /** the drawn steering wheels of the models without their own (one each size) */
@@ -158,7 +162,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
     body: c.body, door: c.door, steer, lamps: c.lamps,
     hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt, doorTop: c.doorTop,
     wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-    wheelMesh: c.wheel, lock: c.lock, plates: c.plates,
+    wheelMesh: c.wheel, lock: c.lock, plates: c.plates, known: c.known,
   };
   return { made: mm, wheels: c.spots, paint: paintOf(kind.model, variant) };
 }
@@ -440,11 +444,12 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, tyres, rim: rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
+    root, wheels, tyres, rim: mm.known?.rim ?? rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut),
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },
     set plate(p: PlateNo) { plates.plate = p; },
+    known: mm.known ?? null,
     dispose() {
       release();
       plates.dispose();

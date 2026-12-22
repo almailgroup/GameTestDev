@@ -6,11 +6,12 @@ import { MODELS, catalogModel, type CatalogModel } from "./catalog";
 import { fetchRetry } from "../real/fetchRetry";
 import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
-import { fitPlates, type PlateSpot } from "./plates";
+import { fitPlates, plateSpot, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
 import { dressPacked, PACKED_LAMPS, packedKind } from "./packed";
 import { setWheelShapes } from "./wheelShapes";
 import { doorPlaces } from "./doorShape";
+import { measuresOf, type Measures } from "./measures";
 
 /**
  * The vehicles' models (catalog.ts lists them; tools/build-model-cars.mjs builds them from their
@@ -311,8 +312,8 @@ export function modelLods(id: string): ModelLods | null {
 
 const onPhone = () => WHEEL_DETAIL.nearMax < 10;
 
-/** a model's near file, read: its pieces as three.js objects (their materials made ready), and what's measured */
-export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo }
+/** a model's near file, read: its pieces as three.js objects (their materials made ready), and what's measured (`known`: on its shape, beforehand; without it, that's done as its rig is made) */
+export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo; known?: Measures | null }
 
 const nears = new Map<string, NearSource>();
 const nearLoading = new Map<string, Promise<boolean>>();
@@ -411,7 +412,7 @@ export function loadNear(id: string): Promise<boolean> {
   if (p) return p;
   const m = catalogModel(id);
   if (!m || m.format !== "model") return Promise.resolve(false);
-  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(g => { nearCame(id, nearFromScene(id, g.scene)); return true; }).catch(e => {
+  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(g => { nearCame(id, { ...nearFromScene(id, g.scene), known: measuresOf(id) }); return true; }).catch(e => {
     console.warn(`no near ${id} model`, e);
     // (asked for again, another time)
     setTimeout(() => { if (!nears.has(id)) nearLoading.delete(id); }, 15000);
@@ -574,6 +575,8 @@ export interface ModelMade {
   /** where its number plates go (plates.ts) */
   plates: PlateSpot[];
   tris: number;
+  /** what was measured beforehand (none: its rig measures itself) */
+  known: Measures | null;
 }
 
 const madeOf = new Map<string, ModelMade>();
@@ -600,16 +603,18 @@ export function seatFor(at: V3): { hip: V3; feet: V3 } {
 }
 
 function makeRigParts(src: NearSource): ModelMade {
-  const info = src.info, st = info.steer;
+  const info = src.info, st = info.steer, known = src.known ?? null;
   const { hip, feet } = seatFor(st.at);
   const tris = (o: THREE.Object3D | null) => { let n = 0; o?.traverse(x => { const g = (x as THREE.Mesh).geometry; if (g) n += (g.index ? g.index.count : g.getAttribute("position").count) / 3; }); return n; };
   // the door's hinge: at its front edge, just inside its skin, half way up; its handle near its back edge at the belt
   let hinge: V3 = [0.9, 0, 1], handleOut: V3 = [1, hip[1] + 0.24, 0], handleIn: V3 = [0.8, hip[1] + 0.33, 0.5], standAt: V3 = [1.6, 0, 0.8];
   // (measured from the door's own shape: doorShape.ts; its box takes in its mirror and more)
-  const at = doorPlaces(src.door && info.door ? src.door : src.body, hip, !!(src.door && info.door));
   let doorTop: number | undefined;
-  handleOut = at.handle.toArray();
-  if (src.door && info.door) {
+  const at = known ? null : doorPlaces(src.door && info.door ? src.door : src.body, hip, !!(src.door && info.door));
+  if (at) handleOut = at.handle.toArray();
+  if (known) {
+    ({ hinge, handleOut, handleIn, standAt, doorTop } = known);
+  } else if (at && src.door && info.door) {
     const d = info.door, dz = d.hi[2], midY = (d.lo[1] + d.hi[1]) / 2;
     hinge = at.hinge ? [at.hinge.x, 0, at.hinge.z] : [sideX(src.door, midY - 0.2, dz - 0.06, 0.08, false, d.hi[0]) - 0.03, 0, dz - 0.02];
     doorTop = at.top ?? d.hi[1];
@@ -627,13 +632,13 @@ function makeRigParts(src: NearSource): ModelMade {
   }
   return {
     body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel,
-    lamps: lampSpots(lampFaces(src.body, src.door)),
-    plates: fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size),
+    lamps: known?.lamps ?? lampSpots(lampFaces(src.body, src.door)),
+    plates: known?.plates.map(p => plateSpot(p.shape, p.end, p.x, p.y, p.z, p.tilt)) ?? fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size),
     hinge, handleOut, handleIn, standAt, doorTop,
     wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
     // (a hydraulic rack: about 1.3 turns each way)
     lock: THREE.MathUtils.degToRad(470),
-    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(src.id, info), tris: tris(src.body) + tris(src.door),
+    hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(src.id, info), tris: tris(src.body) + tris(src.door), known,
   };
 }
 

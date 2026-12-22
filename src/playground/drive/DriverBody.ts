@@ -68,8 +68,10 @@ const REACH = 0.6;
 /** what's been measured, by the body's shape (every rig of a model shares it) */
 const measured = new WeakMap<THREE.BufferGeometry, CabinParts>();
 
-/** The parts of a rig that getting in and sitting need (measured the first time a model's rig is built). */
+/** The parts of a rig that getting in and sitting need (measured beforehand, or the first time a model's rig is built). */
 export function cabinOf(rig: VehicleRig, kind: string): CabinParts {
+  const known = rig.known?.cabin;
+  if (known) return { cabin: known.cabin, handleOut: known.handleOut && new THREE.Vector3(...known.handleOut), gripIn: known.gripIn && new THREE.Vector3(...known.gripIn) };
   const root = rig.root;
   const skip = new Set<THREE.Object3D>([...rig.wheels, rig.steering.pivot, ...(rig.door ? [rig.door.pivot] : [])]);
   const solids: THREE.Object3D[] = [];
