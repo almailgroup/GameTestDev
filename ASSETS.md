@@ -47,6 +47,8 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   The dishdasha is made as a tailor would (`tools/people/tailor.py`): a flat pattern (front, back, sleeves,
   cuffs, collar) sewn together and dropped on the man by a cloth solver of our own (`drape.py`), whose pieces
   are also its places in its picture, so the weave runs with the cloth and every part is at one scale.
+  Last, as the kit is packed, its back is laid in under the ghutra and its cuffs clear of the hands
+  (`tailor.finish`).
 
 The files: `people.bin` (every mesh, three levels of detail) and `people-lite.bin` (phones: without
 the nearest), three pictures everyone shares, `colour`, `normal` and `mask` (`-half` for phones), and

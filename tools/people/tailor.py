@@ -10,6 +10,7 @@ drawings are at once the cloth's own size, which the drape keeps to (drape.py), 
 own picture: so one texel is the same bit of cloth everywhere, the grain runs down the body and down the
 sleeve, nothing is mirrored, and the picture is cut only where a tailor sews.
 """
+import copy
 import os
 import pickle
 import numpy as np
@@ -156,7 +157,7 @@ class Pattern:
         self.arm = np.array([J - a * 0.045, E, H, H + (H - E) / np.linalg.norm(H - E) * 0.1])
         reach = lengths(self.arm)[2]
         b, c = 0.206, 0.140
-        self.sleeve = L = reach - CUFF - 0.033  # (its cuff ends a centimetre past the wrist, where the thumb begins)
+        self.sleeve = L = reach - CUFF - 0.057  # (its cuff ends at the wrist: a centimetre further the thumb begins)
         round_ = lean[1] + lean[-1]
 
         def cap(h):
@@ -633,9 +634,25 @@ def placket_end(pat):
     return throat(pat) - 0.315
 
 
+def placket(pat):
+    """its outline, down to its point"""
+    top, end, h = throat(pat), placket_end(pat), PLACKET / 2
+    return np.array([[-h, end + 0.016], [0.0, end], [h, end + 0.016], [h, top + 0.03], [-h, top + 0.03]])
+
+
 def pocket(pat):
     y = throat(pat) - 0.150
     return 0.046, 0.158, y - 0.140, y
+
+
+CORNER = 0.019
+
+
+def sewn_pocket(pat):
+    """its outline, its lower corners cut off"""
+    x0, x1, y0, y1 = pocket(pat)
+    c = CORNER
+    return np.array([[x0, y0 + c], [x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1], [x0, y1]])
 
 
 def yoke(pat):
@@ -816,8 +833,7 @@ def draw(pat, name, D):
     if name == "front":
         top, end = throat(pat), placket_end(pat)
         h = PLACKET / 2
-        shape = np.array([[-h, end + 0.016], [0.0, end], [h, end + 0.016], [h, top + 0.03], [-h, top + 0.03]])
-        k = within(shape, X, Y)
+        k = within(placket(pat), X, Y)
         D.laid(k, 0.0012, shadow=0.16)
         # (its free edge, on the wearer's right, stands off a little: it is only stitched down on the left and at the end)
         D.tone *= 1 - 0.20 * np.exp(-((X + h + 0.0012) / 0.0014) ** 2) * (Y > end + 0.05) * (Y < top + 0.02)
@@ -830,9 +846,8 @@ def draw(pat, name, D):
             D.stitches(*D.line(np.array([[-h + 0.002, yy], [h - 0.002, yy]])), 0.0, seed=19)
         # the pocket, on the wearer's left
         x0, x1, y0, y1 = pocket(pat)
-        c = 0.019
-        shape = np.array([[x0, y0 + c], [x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1], [x0, y1]])
-        k = within(shape, X, Y)
+        c = CORNER
+        k = within(sewn_pocket(pat), X, Y)
         D.laid(k, 0.0009, shadow=0.13)
         layers = np.maximum(layers, np.clip(k / 0.001, 0, 1))
         L = np.array([[x0, y1], [x0, y0 + c], [x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1]])
@@ -900,15 +915,82 @@ def rumple(pat, name, D):
     for across, down, high in ((9, 60, 0.00034), (18, 130, 0.00070), (30, 24, 0.00036)):
         k = ndimage.gaussian_filter(r.standard_normal((D.h // 4 + 1, D.w // 4 + 1)), (down / 4, across / 4))
         k = ndimage.zoom(k, 4, order=1)[: D.h, : D.w]
+        if name in ("front", "back") and down < across:
+            # (a hanging skirt has none of its own weight to crease it across: there it looks like a stain)
+            k = k * robes.smoothstep(HIPS - 0.05, HIPS + 0.12, D.Y)
         out += high * k / k.std()
     edge = np.concatenate([along(l, np.linspace(0, 1, 300)) for _, l in pat.edges[name]])
     d = cKDTree(edge).query(D.P[:: 1])[0].reshape(D.X.shape)
     out *= robes.smoothstep(0.006, 0.040, d)
     if name == "front":
         # (what is doubled and stitched lies flatter)
-        x0, x1, y0, y1 = pocket(pat)
-        out *= 1 - 0.7 * np.clip(within(np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), D.X, D.Y) / 0.006 + 0.5, 0, 1)
-        out *= 1 - 0.7 * np.clip((PLACKET / 2 - np.abs(D.X)) / 0.004 + 0.5, 0, 1) * (D.Y > placket_end(pat))
+        out *= 1 - 0.7 * np.clip(within(sewn_pocket(pat), D.X, D.Y) / 0.006 + 0.5, 0, 1)
+        out *= 1 - 0.7 * np.clip(within(placket(pat), D.X, D.Y) / 0.004 + 0.5, 0, 1)
+    return out
+
+
+def creases(pat, name, D):
+    """The creases crisp cotton keeps once it has been worn: narrow, sharp along their crest, steep on one side
+    and easy on the other. A fan of them from the inside of each elbow, long ones down the sleeve, a few short
+    ones above the cuff; on the body fainter ones from the armholes and round the waist."""
+    r = np.random.default_rng({"front": 25, "back": 26, "sleeve_l": 27, "sleeve_r": 38}[name])
+    out = np.zeros(D.X.shape)
+
+    def one(a, way, long, high, bow=0.0, steep=0.0036, easy=0.013, up=0.65):
+        """from a, `way` degrees round (0 to the right, 90 up); bow: how far its middle is off the straight"""
+        d = np.array([np.cos(np.radians(way)), np.sin(np.radians(way))])
+        n = np.array([-d[1], d[0]])
+        t = np.linspace(0, 1, 60)
+        p = np.asarray(a) + np.outer(t * long, d) + np.outer(4 * bow * t * (1 - t) + 0.0012 * wavy(t * long, 0.028, int(r.integers(1 << 30))), n)
+        lo, hi = p.min(0) - 0.05, p.max(0) + 0.05
+        x0, x1 = np.searchsorted(D.x, [lo[0], hi[0]])
+        y1, y0 = len(D.y) - np.searchsorted(D.y[::-1], [lo[1], hi[1]])
+        if x1 <= x0 or y1 <= y0:
+            return
+        q = np.stack([D.X[y0:y1, x0:x1].ravel(), D.Y[y0:y1, x0:x1].ravel()], 1)
+        fine = along(p, np.linspace(0, 1, 500))
+        far, i = cKDTree(fine).query(q)
+        side = ((q - fine[i]) @ n)
+        t = i / 499
+        body = np.sin(np.pi * np.clip(t, 0, 1) ** up) ** 0.8 * np.where((i == 0) | (i == 499), 0, 1)
+        w = np.where(side > 0, steep, easy) * (0.55 + 0.6 * t)
+        out[y0:y1, x0:x1] += (high * body * np.exp(-far / w)).reshape(y1 - y0, x1 - x0)
+
+    if name.startswith("sleeve"):
+        m = 1 if name[-1] == "l" else -1
+        turn = lambda way: way if m > 0 else 180 - way
+        elbow = lengths(pat.arm)[1]
+        half = np.interp(elbow, [pat.cap, pat.sleeve], [0.206, 0.140])
+        x, y = -m * 0.5 * half, -elbow  # (the inside of the elbow)
+        # (each from a place of its own along the bend, or they would make a star)
+        for dx, dy, way, long, high, bow in ((0.030, 0.034, 44, 0.095, 0.0010, 0.010), (-0.004, 0.016, 24, 0.150, 0.0013, 0.016), (0.022, 0.000, 6, 0.105, 0.0014, 0.008), (-0.018, -0.012, -9, 0.165, 0.0013, -0.012), (0.014, -0.031, -30, 0.110, 0.0010, -0.010),
+                                             (-0.040, 0.004, 172, 0.045, 0.0009, 0.003), (-0.034, 0.030, 150, 0.050, 0.0008, 0.004), (-0.030, -0.030, 205, 0.045, 0.0007, -0.003)):
+            one((x + m * (dx + r.uniform(-0.004, 0.004)), y + dy + r.uniform(-0.003, 0.003)), turn(way + r.uniform(-4, 4)), long * r.uniform(0.9, 1.1), high, m * bow * r.uniform(0.6, 1.3))
+        # down the outside of the upper arm, from the seam at the shoulder
+        for a, down, long, high in ((-0.120, 0.085, 0.12, 0.0008), (-0.060, 0.055, 0.17, 0.0009), (0.020, 0.075, 0.13, 0.0007), (0.095, 0.080, 0.15, 0.0008)):
+            one((m * a, -down - r.uniform(0, 0.02)), turn(-90 + r.uniform(-4, 14)), long, high, 0.012 * r.uniform(-1, 1), easy=0.016)
+        # the forearm
+        for a, down, long, high in ((-0.070, 0.070, 0.09, 0.0007), (0.012, 0.055, 0.11, 0.0008), (0.080, 0.040, 0.12, 0.0007)):
+            one((m * a, y - down), turn(-90 + r.uniform(-16, 16)), long, high, 0.010 * r.uniform(-1, 1), easy=0.014)
+    else:
+        for k in (-1, 1):
+            turn = lambda way: way if k > 0 else 180 - way
+            w = float(pat.width(UNDER))
+            # from under each arm, towards the middle and down; and where he bends at the waist
+            some = ((0.016, 0.010, 200, 0.130, 0.0007, -0.012), (0.030, -0.036, 221, 0.150, 0.0009, -0.012), (0.018, -0.085, 236, 0.110, 0.0007, -0.008), (0.020, -0.205, 184, 0.120, 0.0007, 0.008), (0.050, -0.245, 171, 0.100, 0.0006, 0.006))
+            # (no two sides alike)
+            for z in {("front", -1): (0, 2, 3), ("front", 1): (1, 4), ("back", -1): (1, 3), ("back", 1): (0, 2, 4)}[name, k]:
+                dx, dy, way, long, high, bow = some[z]
+                one((k * (w - dx - r.uniform(0, 0.02)), UNDER + dy + r.uniform(-0.025, 0.025)), turn(way + r.uniform(-9, 9)), long * r.uniform(0.7, 1.2), high, k * bow * r.uniform(0.5, 1.4), easy=0.018)
+        # (long and faint, down from the chest or the shoulder blades)
+        for a, b in ((-0.055, 0.02), (0.045, -0.09), (0.090, 0.05) if name == "back" else (0.030, -0.13)):
+            one((a + r.uniform(-0.008, 0.008), UNDER + b), -90 + r.uniform(-7, 7), r.uniform(0.16, 0.24), 0.0007, 0.008 * r.uniform(-1, 1), easy=0.020)
+    out = ndimage.gaussian_filter(out, 1.8)
+    edge = np.concatenate([along(l, np.linspace(0, 1, 300)) for _, l in pat.edges[name]])
+    out *= robes.smoothstep(0.004, 0.022, cKDTree(edge).query(D.P)[0].reshape(D.X.shape))
+    if name == "front":
+        out *= 1 - 0.8 * np.clip(within(sewn_pocket(pat), D.X, D.Y) / 0.012 + 0.5, 0, 1)
+        out *= 1 - 0.85 * np.clip(within(placket(pat), D.X, D.Y) / 0.012 + 0.5, 0, 1)
     return out
 
 
@@ -992,7 +1074,8 @@ def bones(fig, S, x):
     trunk = np.zeros(S.n, bool)
     trunk[np.concatenate([S.id[S.at[n][0]: S.at[n][1]] for n in ("front", "back")])] = True
     k = np.where(trunk, 1 - robes.smoothstep(1.0, 1.06, x[:, 1]), 0)[:, None]
-    W = W * (1 - k) + robes.skirt_weights(fig, x) * k
+    # (the skirt bends over a length of cloth at the knee, not along one row of it)
+    W = W * (1 - k) + robes.skirt_weights(fig, x, knee=(0.36, 0.72)) * k
     M = cloth.neighbours(S.n, S.tris)
     W = cloth.smooth(W, M, 8, 0.6)
     mv = cloth.smooth(mv, M, 12, 0.6)
@@ -1303,11 +1386,25 @@ def pictures(P, low, pat, S, x, C, sheet, say):
         m = m1 & m2
         xy = bake.fill(np.where(m[..., None], xy, 0), m)
         xy = np.stack([ndimage.gaussian_filter(xy[..., i], 0.8) for i in range(2)], -1)
-        # (the finest folds, which the mesh hasn't: a little deeper than they fell, or they are lost in the sun)
-        xy *= {"front": 1.7, "back": 1.7, "sleeve_l": 1.25, "sleeve_r": 1.25}.get(name, 1)
+        lit = bake.fill(np.where(m1, lit[..., 0], 1.0), m1)
+        if name in ("front", "back"):
+            # (the finest folds, which the mesh hasn't: a little deeper than they fell, or they are lost in the sun.
+            # They fall straight: how a skirt leans down its length is the mesh's to say)
+            xy[..., 0] *= 1.35
+            xy[..., 1] *= 1 - 0.6 * (1 - robes.smoothstep(HIPS - 0.05, HIPS + 0.08, D.Y))
+        if name.startswith("sleeve"):
+            # (a sleeve falls into a few deep hollows, as if it were rubber: what crisp cloth does there instead is
+            # drawn, below, and of the hollows less is left the deeper they are)
+            deep = ndimage.gaussian_filter(np.linalg.norm(xy, axis=-1), 9)[..., None]
+            rim = np.concatenate([along(l, np.linspace(0, 1, 200)) for e_, l in pat.edges[name]])
+            k = robes.smoothstep(0.008, 0.045, cKDTree(rim).query(D.P)[0].reshape(h, w))
+            xy *= 1 - k[..., None] * (1 - 0.62 / (1 + (deep / 0.22) ** 2) ** 0.5)
+            lit = lit * (1 - k) + k * (1 - 0.42 * (1 - lit) / (1 + np.clip(1 - lit, 0, 1) * 1.2))
         if name in ("front", "back", "sleeve_l", "sleeve_r"):
             D.height += rumple(pat, name, D)
-        lit = bake.fill(np.where(m1, lit[..., 0], 1.0), m1)
+            worn = creases(pat, name, D)
+        else:
+            worn = 0.0
         if name in ("front", "back"):
             turned = D.Y < HEM - 0.001
             xy[turned] = 0
@@ -1320,7 +1417,7 @@ def pictures(P, low, pat, S, x, C, sheet, say):
         # what is sewn and laid on it
         draw_collar(C, D) if name == "collar" else draw(pat, name, D)
         hollow = np.clip((ndimage.gaussian_filter(D.height, 3.0) - D.height) / 0.0005, -0.5, 1) * 0.14
-        gy, gx = np.gradient(D.height, MM)
+        gy, gx = np.gradient(D.height + worn, MM)
         xy += np.stack([-gx, -gy], -1)
         steep = np.linalg.norm(xy, axis=-1, keepdims=True)
         xy *= np.tanh(steep / 1.3) * 1.3 / np.maximum(steep, 1e-6)
@@ -1337,3 +1434,243 @@ def pictures(P, low, pat, S, x, C, sheet, say):
 
 
 BRIGHT = 0.86               # what one flat layer comes to in the picture, so that what stands up can be lighter
+
+
+# ---------------------------------------------------------------- once everything is made: worn with the rest
+
+def in_pose(fig, P, shape=None):
+    """a piece's points as they stand easy, on one of the bodies"""
+    M = np.einsum("nb,bij->nij", P.W, fig.easy_mats)
+    x = P.p + (P.moves[shape] if shape else 0)
+    return np.einsum("nij,nj->ni", M[:, :3, :3], x) + M[:, :3, 3], M[:, :3, :3]
+
+
+def spread(d, M, less, rings=1):
+    """at least as much as d everywhere, evenly about it (`rings` of points round) and falling off from there"""
+    A = M.tocoo()
+    e = d.copy()
+    for _ in range(rings):
+        w = e.copy()
+        np.maximum.at(w, A.row, e[A.col])
+        e = w
+    # (the mean of what is all at least that much is too)
+    for _ in range(rings):
+        e = 0.5 * (e + M @ e)
+    d = np.maximum(d, e)
+    e = d.copy()
+    for _ in range(60):
+        e = np.maximum(d, less * (M @ e))
+    return e
+
+
+def shares_of(tri, p, q):
+    """a triangle's three points as shares of a place on it"""
+    a, b, c = p[tri]
+    v0, v1, v2 = b - a, c - a, q - a
+    d00, d01, d11, d20, d21 = v0 @ v0, v0 @ v1, v1 @ v1, v2 @ v0, v2 @ v1
+    den = max(1e-16, d00 * d11 - d01 * d01)
+    y, z = (d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den
+    k = np.clip([1 - y - z, y, z], 0, 1)
+    return k / k.sum()
+
+
+SHAPES = ("heavy", "thin", "muscle")
+
+
+def finish(fig, P, ghutra, skin, say):
+    """The robe as it is worn, whatever was made first: its back inside the ghutra that hangs over it, moving
+    with it from one body to another and from one step to the next; its cuffs clear of every body's hands; its
+    corners lit from the side they face; and its back drawn before its front (the camera follows the player: what's
+    hidden needn't be shaded first). Changes P."""
+    n = len(P.p)
+    x0, turned = in_pose(fig, P)
+    lit = bake.unit(np.einsum("nij,nj->ni", turned, P.n))
+    low0 = parts.shade(x0, P.tris, P.place)
+    places = P.place.max() + 1
+    one = np.zeros(places, int)
+    one[P.place] = np.arange(n)
+    T = P.place[P.tris]
+    M = cloth.neighbours(places, T)
+    at = lambda v: v[P.place]
+    # ---- under the ghutra's back
+    G = ghutra
+    tied, much = parts.bind_to(copy.copy(G), skin).bind
+    gmove = {k: np.einsum("nk,nkc->nc", much, skin.moves[k][tied]) for k in SHAPES}
+    g0, _ = in_pose(fig, G)
+    X = x0[one]
+    trees = [parts.tree(g0, l.tolist()) for l in G.lods[:2]]
+    hang = np.zeros((places, G.W.shape[1]))
+    move = {k: np.zeros((places, 3)) for k in SHAPES}
+    under = np.zeros(places)
+    normal = low0[one]
+    behind = X[:, 2] < 0.0
+    # (seen from straight behind, and from either side of that: over the shoulders it turns down)
+    WAYS = [np.array([np.sin(a), 0, -np.cos(a)]) for a in (0.0, 0.5, -0.5)]
+    FROM, NEAR = 0.30, 0.022
+
+    def over(way, l, p):
+        """where the ghutra lies over a point, from there: (its face, the place, how far outside it the point is)"""
+        h = trees[l].ray_cast((p + way * FROM).tolist(), (-way).tolist(), FROM + 0.12)
+        if h[0] is None or abs(np.array(h[1]) @ way) < 0.35:
+            return None
+        out = h[3] - FROM
+        return (h[2], np.array(h[0]), out) if out < NEAR else None
+
+    def region(way):
+        q = X[:, 1]
+        return np.nonzero(behind & (q > 1.0) & (q < 1.47) & (np.abs(X[:, 0]) < 0.25) & (normal @ way > 0.3))[0]
+
+    out = 0
+    for way in WAYS:
+        for i in region(way):
+            h = over(way, 0, X[i])
+            if h is None:
+                continue
+            out += h[2] > 0
+            if not under[i]:
+                tri = G.lods[0][h[0]]
+                k = shares_of(tri, g0, h[1])
+                hang[i] = k @ G.W[tri]
+                for s in SHAPES:
+                    move[s][i] = k @ gmove[s][tri]
+                under[i] = 1
+    on = under > 0
+    # (as the ghutra moves, so what's under it does, and what's near that partly)
+    k = spread(under, M, 0.9)[:, None]
+    def carried(v):
+        """what the ghutra does there, and further out what it does at its edge"""
+        v = np.where(on[:, None], v, 0)
+        a, w = v.copy(), under.copy()
+        for _ in range(60):
+            a2, w2 = M @ a, M @ w
+            a, w = np.where(on[:, None], v, a2), np.where(on, 1.0, w2)
+        return a / np.maximum(w, 1e-9)[:, None]
+    W = P.W[one] * (1 - k) + carried(hang) * k
+    W /= W.sum(1, keepdims=True)
+    P.W = at(W)
+    for s in SHAPES:
+        P.moves[s] = at(P.moves[s][one] * (1 - k) + carried(move[s]) * k)
+    say("    under the ghutra:", int(on.sum()), "places, outside it", int(out))
+    GAP = 0.005
+    # (more by the arms: hanging, they bring what is under them in below its edge)
+    arm = 0.010 * robes.smoothstep(0.12, 0.17, np.abs(X[:, 0]))
+    # (not the skirt, the collar, the chest or the lower arms; the small of the back goes with it)
+    near_ = robes.smoothstep(0.86, 1.09, X[:, 1]) * (1 - robes.smoothstep(1.44, 1.485, X[:, 1])) * (1 - robes.smoothstep(0.0, 0.06, X[:, 2])) * (1 - robes.smoothstep(0.25, 0.32, np.abs(X[:, 0])))
+    # (well inside the ghutra's edge the robe isn't drawn at all (pack.covers), and may lie as it fell)
+    seen = ~on
+    for _ in range(5):
+        seen = seen | (M @ seen.astype(float) > 0)
+    for way in WAYS:
+        push = np.zeros(places)
+        for i in region(way):
+            for l in range(2 if seen[i] else 0):
+                h = over(way, l, X[i])
+                if h is not None:
+                    push[i] = max(push[i], h[2] + GAP + arm[i])
+        lies = [np.unique(l[(g0[l].mean(1)[:, 2] < 0.0) & (g0[l].mean(1)[:, 1] < 1.47) & (parts.shade(g0, G.lods[0], G.place)[l].mean(1) @ way > 0.35)]) for l in G.lods[:2]]
+        worst = 0.0
+        for _ in range(12):
+            e = spread(push, M, 0.93, 3) * near_
+            worst = 0.0
+            # (and between its points: a fold of the ghutra dips in there)
+            for l, ids in enumerate(lies):
+                tri = P.place[P.lods[l]]
+                t = parts.tree(X - np.outer(e, way), tri.tolist())
+                for q in g0[ids]:
+                    h = t.ray_cast((q + way * NEAR).tolist(), (-way).tolist(), NEAR + GAP * 0.7)
+                    if h[0] is None or not seen[tri[h[2]]].any() or not (normal[tri[h[2]]] @ way > 0.1).all():
+                        continue
+                    by = NEAR + GAP * 0.7 - h[3]
+                    if by > 0.0002:
+                        worst = max(worst, by)
+                        push[tri[h[2]]] = np.maximum(push[tri[h[2]]], e[tri[h[2]]] + by)
+            if worst < 0.0005:
+                break
+        e = spread(push, M, 0.93, 3) * near_
+        X = X - np.outer(e, way)
+        say("      brought in by up to %.1f mm; still short of it by %.1f" % (1000 * e.max(), 1000 * worst))
+    # ---- the cuffs, clear of the hands
+    bone = lambda s: fig.skel.names.index(s)
+    R = np.einsum("nb,bij->nij", W, fig.easy_mats)
+    inv = np.linalg.inv(R[:, :3, :3])
+    rest = np.einsum("nij,nj->ni", inv, X - R[:, :3, 3])
+    moves = {s: P.moves[s][one] for s in SHAPES}
+    hand0 = [np.array([t for t in skin.lods[0] if (skin.W[t][:, bone(f"hand_{s}")] + skin.W[t][:, bone(f"lowerarm_{s}")]).min() > 0.02]) for s in "lr"]
+    for i, s in enumerate("lr"):
+        wrist, elbow = fig.at("hand_" + s), fig.at("lowerarm_" + s)
+        axis = (wrist - elbow) / np.linalg.norm(wrist - elbow)
+        d = (X - wrist) @ axis
+        ring = np.nonzero((W[:, [bone(f"hand_{s}"), bone(f"lowerarm_{s}")]].sum(1) > 0.5) & (d > -0.055) & (np.linalg.norm(X - wrist - np.outer(d, axis), axis=1) < 0.075) & (np.abs(d) < 0.055))[0]
+        # (how far down an arm a crumpled sleeve comes to rest is chance: both end just short of where the hand begins)
+        by = -0.010 - d[ring].max()
+        say(f"    cuff {s}: ends {1000 * d[ring].max():.0f} mm past the wrist, brought to -10")
+        arm = W[:, [bone(f"hand_{s}"), bone(f"lowerarm_{s}")]].sum(1) > 0.3
+        slide = axis * (np.where(arm, robes.smoothstep(-0.20, -0.05, d), 0) * by)[:, None]
+        X, rest = X + slide, rest + np.einsum("nij,nj->ni", inv, slide)
+        d = (X - wrist) @ axis
+        base = np.zeros((places, 3))
+        for shape in (None, "muscle", "heavy", "thin"):
+            q, _ = in_pose(fig, skin, shape)
+            c = np.einsum("nij,nj->ni", R[:, :3, :3], rest + (moves[shape] if shape else 0)) + R[:, :3, 3]
+            t = parts.tree(q, hand0[i].tolist())
+            need = np.zeros(places)
+            for j in ring:
+                o = c[j] - wrist
+                o = o - (o @ axis) * axis
+                far = np.linalg.norm(o)
+                o /= far
+                # the skin's farthest out there and a little further down the hand
+                r_ = 0.0
+                for down in (0.0, 0.004):
+                    h = t.ray_cast((c[j] + axis * down * (d[j] > -0.012) + o * (0.09 - far)).tolist(), (-o).tolist(), 0.09)
+                    if h[0] is not None:
+                        r_ = max(r_, 0.09 - h[3])
+                need[j] = max(0.0, r_ + (0.0095 if normal[j] @ o > 0 else 0.0065) - far)  # (its turned-in edge lies inside it)
+            e = spread(need, M, 0.90)
+            e[np.setdiff1d(np.arange(places), np.nonzero(np.abs(d) < 0.10)[0])] = 0
+            o = c - wrist - np.outer((c - wrist) @ axis, axis)
+            o /= np.maximum(1e-6, np.linalg.norm(o, axis=1, keepdims=True))
+            by = np.einsum("nij,nj->ni", inv, o * e[:, None])
+            if e.max() > 0:
+                say(f"      {shape or 'plain'}: let out by up to {1000 * e.max():.1f} mm")
+            if shape is None:
+                rest = rest + by
+                X = X + o * e[:, None]
+            else:
+                moves[shape] = moves[shape] + by
+    P.p, P.pose = at(rest), at(X)
+    P.moves = {s: at(v) for s, v in moves.items()}
+    # ---- its light: as it was, turned as far as the cloth was
+    lit = bake.unit(lit + parts.shade(P.pose, P.tris, P.place) - low0)
+    P.set_normals(lit, fig.easy_mats)
+    # thinned, a triangle may look another way than its corners do, and so may one crumpled in the
+    # armpit: such a corner gets a point of its own
+    new, light, new_of = [], [], {}
+    for l, least in ((0, 0.0), (1, 0.12), (2, 0.12)):
+        t = P.lods[l] = P.lods[l].copy()
+        f = bake.unit(np.cross(P.p[t[:, 1]] - P.p[t[:, 0]], P.p[t[:, 2]] - P.p[t[:, 0]]))
+        bad = (np.einsum("tkc,tc->tk", P.n[t], f) < least) & ((l > 0) | (P.pose[t][:, :, 1] > 1.1))
+        for i, c in np.argwhere(bad):
+            v = t[i, c]
+            m = bake.unit(f[(bad & (t == v)).any(1)].sum(0)[None])[0]
+            m = m if m @ f[i] > 0.2 else f[i]
+            key = (l, int(v), *np.round(m, 2))
+            if key not in new_of:
+                new_of[key] = n + len(new)
+                new.append(v)
+                light.append(m)
+            t[i, c] = new_of[key]
+            bad[i, c] = False
+    say("    corners of their own:", len(new))
+    if new:
+        for a in ("p", "uv", "W", "slot", "flags", "pose", "place", "src"):
+            v = getattr(P, a)
+            setattr(P, a, np.concatenate([v, v[new]]))
+        P.moves = {s: np.concatenate([v, v[new]]) for s, v in P.moves.items()}
+        P.n = np.concatenate([P.n, np.array(light, dtype=P.n.dtype)])
+    # ---- the back first
+    for i, t in enumerate(P.lods):
+        behind = P.pose[t][:, :, 2].mean(1) < 0.026
+        P.lods[i] = np.concatenate([t[behind], t[~behind]])
+    P.tris = P.lods[0]
+    return P

@@ -292,6 +292,7 @@ def covers(w, made, say):
 
 def write(w, made, folder, say):
     os.makedirs(folder, exist_ok=True)
+    tailor.finish(w.figs["m"], made["dishdasha"].part, made["ghutra"].part, made["skin_m"].part, say)
     bits = covers(w, made, say)
     # the pictures
     A = bake.Atlas(*ATLAS)

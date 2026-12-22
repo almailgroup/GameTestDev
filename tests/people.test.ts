@@ -446,6 +446,8 @@ describe("how they are drawn", () => {
     expect(s.vertexShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
     expect(s.fragmentShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
     expect(s.fragmentShader).toContain("float faceDirection = dot(");
+    expect(s.fragmentShader).toContain("vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ]");
+    expect(s.fragmentShader).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \);\s+directLight\.color \*= smoothstep/);
     expect(s.fragmentShader).not.toContain("#include <map_fragment>");
     expect(s.vertexShader).toContain("mix(pr, pl, k)");
     const d = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: "" };
@@ -604,6 +606,22 @@ describe("the dishdasha's cloth", async () => {
     expect(robe.lods[0]!.length / 3).toBeLessThan(7000);
   });
 
+  it("every corner is lit from the side its triangle faces, and the back is drawn before the front it hides", () => {
+    for (const [p, from] of [[robe, 0], [small, 0]] as const) for (let l = from; l < p.lods.length; l++) {
+      const t = threes(p.lods[l]!);
+      let away = 0;
+      for (const [a, b, c] of t) {
+        const A = V(p, a), n = V(p, b).sub(A).cross(V(p, c).sub(A)).normalize();
+        for (const i of [a, b, c]) if (n.dot(new THREE.Vector3(p.nrm[i * 4]!, p.nrm[i * 4 + 1]!, p.nrm[i * 4 + 2]!).normalize()) < -0.05) away++;
+      }
+      expect(away, `level ${l}`).toBeLessThanOrEqual(2);
+      const back = t.map(([a, b, c]) => { const x = (at(p, a)[0] + at(p, b)[0] + at(p, c)[0]) / 3 / size[0], y = (at(p, a)[1] + at(p, b)[1] + at(p, c)[1]) / 3 / size[1]; return x > 0.768 || y < 0.36 ? 0 : x > 0.385 ? 1 : -1; });
+      // (nearly all of the skirt's back comes before nearly all of its front)
+      const mean = (s: number) => { let k = 0, n = 0; back.forEach((v, i) => { if (v === s) { k += i; n++; } }); return k / n; };
+      expect(mean(1) + t.length * 0.2, `level ${l}`).toBeLessThan(mean(-1));
+    }
+  });
+
   it("the weave leaves cloth as light as it was and leaning no way, and repeats without a seam", () => {
     const t = weaveTile(), n = 256, mean = [0, 0, 0, 0];
     for (let i = 0; i < t.length; i++) mean[i % 4]! += t[i]! / (n * n);
@@ -697,6 +715,69 @@ describe("long clothes on real moves", async () => {
       }
       expect(all).toBeGreaterThan(15);
       expect(bad / all, `${piece}, ${clip} at ${at}`).toBeLessThanOrEqual(allow);
+    }
+  }, 60000);
+
+  /**
+   * What is seen of a person from one side (`round`: 0 the front, a quarter turn their left), a millimetre and a
+   * half to a pixel, in a square about `mid`: called back with every pixel's nearest triangle and how near it is,
+   * and the nearest one of cloth (of slot `cloth`) that has its outside this way.
+   */
+  function seen(g: THREE.BufferGeometry, P: readonly THREE.Vector3[], mid: THREE.Vector3, half: number, round: number, cloth: number, each: (slot: number, by: number, tri: number) => void): void {
+    const PX = 0.0015, n = Math.ceil((2 * half) / PX), ix = g.index!, meta = g.attributes.aMeta!, c = Math.cos(round), s = Math.sin(round);
+    const top = new Float32Array(n * n).fill(-9), id = new Int32Array(n * n).fill(-1), over = new Float32Array(n * n).fill(-9);
+    const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    for (let t = 0; t < ix.count; t += 3) {
+      let out = true;
+      for (let k = 0; k < 3; k++) {
+        const p = P[ix.getX(t + k)]!, x = p.x - mid.x, z = p.z - mid.z;
+        X[k] = (x * c - z * s) / PX + n / 2; Y[k] = (p.y - mid.y) / PX + n / 2; Z[k] = x * s + z * c;
+        if (X[k]! > 0 && X[k]! < n && Y[k]! > 0 && Y[k]! < n) out = false;
+      }
+      const a = (X[1]! - X[0]!) * (Y[2]! - Y[0]!) - (Y[1]! - Y[0]!) * (X[2]! - X[0]!);
+      if (out || Math.abs(a) < 1e-6) continue;
+      const slot = meta.getX(ix.getX(t));
+      for (let y = Math.max(0, Math.ceil(Math.min(...Y))); y <= Math.min(n - 1, Math.max(...Y)); y++) for (let x = Math.max(0, Math.ceil(Math.min(...X))); x <= Math.min(n - 1, Math.max(...X)); x++) {
+        const u = ((X[1]! - x) * (Y[2]! - y) - (Y[1]! - y) * (X[2]! - x)) / a, w = ((X[2]! - x) * (Y[0]! - y) - (Y[2]! - y) * (X[0]! - x)) / a, k = 1 - u - w;
+        if (u < 0 || w < 0 || k < 0) continue;
+        const z = u * Z[0]! + w * Z[1]! + k * Z[2]!, j = y * n + x;
+        if (z > top[j]!) { top[j] = z; id[j] = t; }
+        if (a > 0 && slot === cloth && z > over[j]!) over[j] = z;
+      }
+    }
+    for (let j = 0; j < id.length; j++) if (id[j]! >= 0 && over[j]! > -8) each(meta.getX(ix.getX(id[j]!)), top[j]! - over[j]!, id[j]!);
+  }
+  const BODIES = { plain: {}, heavy: { heavy: 1 }, thin: { thin: 1 }, muscle: { muscle: 1 }, "half of each": { heavy: 0.5, muscle: 0.6 } };
+  const cm2 = (pixels: number) => pixels * 0.0225;
+
+  it("the ghutra hangs over the back of the robe, which comes through it on nobody, near or further off", () => {
+    for (const [name, body] of Object.entries(BODIES)) for (const level of [0, 1]) {
+      const g = buildFigure(kit, { sex: "m", face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0, ...body, parts: ["dishdasha", "ghutra"] }, level);
+      for (const [clip, at] of [["M_Relaxed_Stand_Idle_Loop", 0.1], ["M_Neutral_Walk_Loop_F", 0.25], ["M_Neutral_Walk_Loop_F", 0.75], ["M_Neutral_Run_Loop_F", 0.25], ["M_Neutral_Run_Loop_F", 0.75]] as const) {
+        const pose = posed("m", clip, at), P = Array.from({ length: g.attributes.position!.count }, (_, i) => pose.point(g, i, new THREE.Vector3()));
+        const mid = pose.bone("spine_03").add(new THREE.Vector3(0, -0.08, 0));
+        for (const round of [Math.PI, Math.PI - 0.5, Math.PI + 0.5]) {
+          let through = 0, all = 0;
+          seen(g, P, mid, 0.17, round, 6, (slot, by) => { all++; if (slot === 3 && by > 0.0003 && by < 0.03) through++; });
+          expect(all).toBeGreaterThan(4000);
+          expect(cm2(through), `${name}, level ${level}, ${clip} at ${at}, from ${round.toFixed(1)}`).toBeLessThan(clip.includes("Stand") ? 1.5 : 3); // (80 before; what is left lies in the armpit)
+        }
+      }
+    }
+  }, 60000);
+
+  it("no hand comes through the edge of a cuff, standing or walking", () => {
+    for (const [name, body] of Object.entries(BODIES)) for (const level of [0, 1]) {
+      const g = buildFigure(kit, { sex: "m", face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0, ...body, parts: ["dishdasha"] }, level);
+      for (const [clip, at] of [["M_Relaxed_Stand_Idle_Loop", 0.1], ["M_Relaxed_Stand_Idle_Loop", 0.55], ["M_Neutral_Walk_Loop_F", 0.25], ["M_Neutral_Walk_Loop_F", 0.75]] as const) {
+        const pose = posed("m", clip, at), P = Array.from({ length: g.attributes.position!.count }, (_, i) => pose.point(g, i, new THREE.Vector3()));
+        for (const s of ["l", "r"]) for (let k = 0; k < 8; k++) {
+          let through = 0, all = 0;
+          seen(g, P, pose.bone(`hand_${s}`), 0.06, (k * Math.PI) / 4, 3, (slot, by) => { all++; if (slot === 1 && by > 0.0003 && by < 0.015) through++; });
+          expect(all).toBeGreaterThan(200);
+          expect(cm2(through), `${name}, level ${level}, ${clip} at ${at}, hand ${s} from ${k}`).toBeLessThan(level ? 1.2 : 0.4);
+        }
+      }
     }
   }, 60000);
 

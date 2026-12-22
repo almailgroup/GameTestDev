@@ -108,11 +108,16 @@ uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
 
 /**
  * The sun's shadow is asked for from a little further off the cloth where the light only grazes it: its
- * map's texels are four centimetres, and their steps would show as bands across a white robe.
+ * map's texels are four centimetres, and their steps would show as bands across a white robe. No further
+ * than one of them, or what lies close over the cloth (a ghutra's edge) would throw no shadow on it. And
+ * what is turned away from the sun gets none of it, whatever way a fold in the picture leans.
  */
 const SUNLIT = THREE.ShaderChunk.lights_fragment_begin.replace(
   "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
-  "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * 0.07 * ( 1.0 - saturate( dot( nonPerturbedNormal, directLight.direction ) ) ), 0.0 )",
+  "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * 0.04 * ( 1.0 - smoothstep( 0.0, 0.4, dot( nonPerturbedNormal, directLight.direction ) ) ), 0.0 )",
+).replace(
+  "getDirectionalLightInfo( directionalLight, directLight );",
+  "getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= smoothstep( - 0.1, 0.06, dot( nonPerturbedNormal, directLight.direction ) );",
 );
 
 /**
@@ -222,11 +227,18 @@ clothAt = vMapUv * vec2(4096.0, 2048.0);
 clothBump = clothBump * 2.0 - 1.0;
 {
   // the threads (none once there are two to a pixel: they'd shimmer), and further apart the streaks uneven yarn leaves
-  vec2 cloth = clothAt * vWeave.x * 2e-5, wide = fwidth( cloth ) * vWeave.z * float(${THREADS});
-  vec4 yarn = mix( texture2D( uThreads, cloth * vWeave.z ), vec4( 0.5 ), smoothstep( 0.4, 1.0, max( wide.x, wide.y ) ) );
-  float streak = texture2D( uThreads, cloth * 6.7 + 0.37 ).a;
-  clothBump += ( yarn.xy * 2.0 - 1.0 ) * vFabric.w;
-  pic.rgb *= 1.0 + ( yarn.b * 2.0 - 1.0 ) * vFabric.w * 0.55 + ( streak * 2.0 - 1.0 ) * vWeave.w;
+  vec2 cloth = clothAt * vWeave.x * 2e-5, cx = dFdx( cloth ), cy = dFdy( cloth ), wide = ( abs( cx ) + abs( cy ) ) * vWeave.z * float(${THREADS});
+  if ( vFabric.w > 0.0 ) { // (skin, hair and shoes have none, and needn't ask)
+    float seen = 1.0 - smoothstep( 0.25, 0.7, max( wide.x, wide.y ) );
+    float streak = textureGrad( uThreads, cloth * 6.7 + 0.37, cx * 6.7, cy * 6.7 ).a;
+    float tone = ( streak * 2.0 - 1.0 ) * vWeave.w;
+    if ( seen > 0.0 ) {
+      vec3 yarn = textureGrad( uThreads, cloth * vWeave.z, cx * vWeave.z, cy * vWeave.z ).xyz * 2.0 - 1.0;
+      clothBump += yarn.xy * vFabric.w * seen;
+      tone += yarn.z * vFabric.w * 0.55 * seen;
+    }
+    pic.rgb *= 1.0 + tone;
+  }
 }
 float rough = vKind.z;
 if (vKind.x > 1.5 && vKind.x < 2.5) {
