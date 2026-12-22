@@ -264,6 +264,13 @@ export class LampMap {
    */
   private snap = new Float32Array(0);
   private stale = true;
+  /** what the renderer draws on: it tells when the graphics card, having lost everything, is going again */
+  private canvas: EventTarget | null = null;
+  /**
+   * The card has lost the map (a phone does that to a page that's been away) and come back with nothing in it: a pass
+   * under way is dropped, and the next frame draws all of it again. (Or the lamps' light would stay off till you'd moved on.)
+   */
+  private readonly lost = (): void => { this.job = null; this.stale = true; this.ready = false; };
   private readonly at = [new THREE.Vector3(NaN, NaN, 1), new THREE.Vector3(NaN, NaN, 1)] as const;
   /** passes finished, lamps drawn in the last, frames it took */
   readonly stats = { passes: 0, lamps: 0, frames: 0, ms: 0 };
@@ -302,6 +309,12 @@ export class LampMap {
   /** Bring the map up to date round (x, z): a share of the lamps this frame (`all`: everything now). */
   update(renderer: THREE.WebGLRenderer, lamps: LampSource, x: number, z: number, all = false): void {
     const { size, near, far, share } = this.o, t0 = performance.now();
+    const canvas: EventTarget | null = renderer.domElement ?? null;
+    if (canvas !== this.canvas) {
+      this.canvas?.removeEventListener?.("webglcontextrestored", this.lost);
+      canvas?.addEventListener?.("webglcontextrestored", this.lost);
+      this.canvas = canvas;
+    }
     if (!this.job) {
       // (moved on by a sixteenth of the near half: well inside where it gives way to the far one)
       const moved = Math.max(Math.abs(x - this.at[0].x), Math.abs(z - this.at[0].y));
@@ -364,6 +377,8 @@ export class LampMap {
   get lit(): boolean { return this.ready; }
 
   dispose(): void {
+    this.canvas?.removeEventListener?.("webglcontextrestored", this.lost);
+    this.canvas = null;
     for (const rt of this.rts) rt.dispose();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();

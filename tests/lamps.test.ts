@@ -309,5 +309,41 @@ describe("the map of the lamps' light, as it's drawn", () => {
         finish();
       }
     }, 240000);
+
+    it(`draws the whole map again, on ${on}, the frame after the graphics card has lost everything and come back`, () => {
+      const { lamps, map, eye, rec, step, shown } = lit(mobile);
+      const flat = [...tileOfLamps(0, 0, 900, 1), ...tileOfLamps(1000, 1000, 900, 2), ...tileOfLamps(-1000, 0, 900, 3), ...tileOfLamps(0, -2000, 900, 4)];
+      lamps.addGroup("street", flat);
+      eye.position.set(-20, 10, 60);
+      step();
+      expect(shown(1)).toEqual(drawn(flat));
+      // standing where you are, nothing's drawn again
+      for (let f = 0; f < 120; f++) step();
+      expect(map.stats.passes).toBe(1);
+      // the card loses the map (a phone does that to a page that's been away), and comes back with nothing in it
+      rec.wipe();
+      rec.canvas.dispatchEvent(new Event("webglcontextrestored"));
+      expect(map.lit).toBe(false);
+      step();
+      expect(map.stats.passes).toBe(2);
+      expect(map.lit).toBe(true);
+      expect(LAMPS.uLampNear.value.w).toBe(1);
+      expect(shown(1)).toEqual(drawn(flat));
+      expect(shown(0).length).toBeGreaterThan(300);
+      // and a pass that was half way through when it went isn't finished on top of nothing: all of it is drawn anew, at once
+      lamps.addGroup("one more", [1500, 8.2, -700]);
+      step(); step();
+      expect(map.stats.passes).toBe(2);
+      rec.wipe();
+      rec.canvas.dispatchEvent(new Event("webglcontextrestored"));
+      step();
+      expect(map.stats.passes).toBe(3);
+      expect(shown(1)).toEqual(drawn([...flat, 1500, 8.2, -700]));
+      // the map let go of, it listens no more
+      lamps.dispose();
+      expect(LAMPS.uLampMap.value).toBe(null);
+      rec.canvas.dispatchEvent(new Event("webglcontextrestored"));
+      expect(map.lit).toBe(true);
+    });
   }
 });
