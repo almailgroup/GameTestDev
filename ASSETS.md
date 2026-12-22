@@ -51,6 +51,11 @@ the nearest), and three pictures everyone shares, `colour`, `normal` and `mask` 
 (`material.ts`) and decides who wears what (`look.ts`: the outfits, colours and the mix per kind of
 place are plain tables there). `people.html` (with `npm run dev`) is a line-up of all of them.
 
+The player's own body can wear any of it too, but doesn't yet: it's the orange mannequin until
+`PLAYER_WEARS` in `src/engine/character/people/player.ts` names an outfit. `?player=dishdasha` (or
+`suit`, `abaya` and so on, the names in `look.ts`) tries one. A phone then fetches the whole
+`people.bin` rather than the lighter one, as the player is always seen close.
+
 ### Rebuilding them
 
 1. A Python 3.13 environment with `pip install bpy numpy scipy pillow meshoptimizer`.

@@ -664,7 +664,8 @@ class Wardrobe:
         # the cut edges are steps of the grid: drawn along smoothly
         for L_ in cloth.loops([q for q in FJ if len(set(q)) == 4]):
             L_ = np.array(L_)
-            for _ in range(8):
+            # (and round the face more so: it's a hem, drawn close)
+            for _ in range(40 if abs(joint[L_, 1].mean() - hy) < 0.12 else 8):
                 joint[L_] += 0.5 * ((joint[np.roll(L_, 1)] + joint[np.roll(L_, -1)]) / 2 - joint[L_])
         fine = joint.copy()
         joint = cloth.smooth(joint, M, 2, 0.4)

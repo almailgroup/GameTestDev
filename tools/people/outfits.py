@@ -568,12 +568,14 @@ def recipes(w):
             R[r] = np.maximum(R[r], ndimage.gaussian_filter1d(R[r], 2, mode="nearest"))
         for r in range(1, rows):
             R[r] = np.maximum(R[r], R[r - 1] * 0.997)
-        R = ndimage.gaussian_filter(R, (0.8, 1.2), mode="nearest")
+        # (evened out, but never through the bridge of the nose; people's noses differ, so with room to spare there)
+        R = np.maximum(R, ndimage.gaussian_filter(R, (0.8, 1.2), mode="nearest"))
+        R += 0.007 * np.exp(-(an / 0.25) ** 2)[None] * np.linspace(1, 0, rows)[:, None]
         R += 0.006 + 0.004 * np.linspace(0, 1, rows)[:, None] * np.sin(an * 9)[None]
         V = np.array([[mid[0] + np.sin(a) * R[r, c], ys[r] - 0.012 * (abs(a) < 0.35) * (r == 0) * 0, mid[2] + np.cos(a) * R[r, c]] for r in range(rows) for c, a in enumerate(an)])
         X = np.array([[c / (cols - 1), r / (rows - 1)] for r in range(rows) for c in range(cols)])
         F = [[r * cols + c, (r + 1) * cols + c, (r + 1) * cols + c + 1, r * cols + c + 1] for r in range(rows - 1) for c in range(cols - 1)]
-        return w.shaped("niqab", "f", V, F, [X[q] for q in F], draped(f, 1.60, 1.47)(V), HEAD, (128, 128), (1000, 420, 130), ao=(0.6, 0.4))
+        return w.shaped("niqab", "f", V, F, [X[q] for q in F], lying(f, "abaya", 1.60, 1.47)(V), HEAD, (128, 128), (1000, 420, 130), ao=(0.6, 0.4))
 
     add("niqab", niqab)
     def shades(sex):
