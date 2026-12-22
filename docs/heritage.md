@@ -54,6 +54,46 @@ Club and the Yacht Club).
 | **Sea clubs** | Al-Sha'ab Sea Club and the Yacht Club on the city's Gulf Road; Ras Al-Ard Sea Club on the country's Salmiya shore | A white clubhouse with its name over the gate, a pool, palms, shade sails over the beach, a jet-ski slipway and a jetty out over the water with boats moored. | [mapsofworld: yachting in Kuwait](https://www.mapsofworld.com/kuwait/tourism/yachting.html) |
 | **Karak stalls** | every few hundred metres along the Gulf Road's beach, at the Sharq and Fahaheel fish markets, on Al Kout's boardwalk, and on the shoulder of the road out to Mutla Ridge (Route 80) | A small bright kiosk with a lit hatch and a neon "Karak" sign, the steel urn, paper cups, and plastic stools and tables out front. On Route 80 there are cars pulled up at it. | |
 
+## Two museums in real-size Kuwait
+
+The table above is the old small world's (`?world=small`). In real-size Kuwait, the default, these
+two are in `src/world/real/siteMuseums.ts`, at the houses' real places and turned as they stand.
+
+### Al-Qurain Martyrs Museum
+
+On 24 February 1991, two days before Kuwait was freed, nineteen men of the Messilah group held out
+in this house for about ten hours against tanks. Twelve of them were killed. The house was kept as it
+was left and the place is a memorial, so it's built plainly and nothing is made a game of.
+
+- **Where:** 29.1971 N, 48.0707 E (`qurain`; the tank across the street is `quraintank`). You arrive
+  on the paving at the gate, facing the house.
+- **What:** three storeys of yellow brick with their corner shot away, floors hanging, blockwork and
+  rods bared, holes through the walls; the low range by the gate with a shell hole through it; the
+  garden wall with its broken end; on the green before it the memorial, a slab of sandstone on a
+  stepped plinth with the verse (Al Imran 169) and a fingerprint, lit from below; the flag; and in its
+  own railed court across the street, the T-55.
+- **References:** [Atlas Obscura](https://www.atlasobscura.com/places/al-qurain-martyrs-museum),
+  [TracesOfWar](https://www.tracesofwar.com/sights/97212/Al-Qurain-Martyrs-Museum.htm),
+  [Kuwait Times](https://kuwaittimes.com/article/17334/lifestyle/al-qurain-martyrs-museum-symbol-of-bravery-and-unity/amp)
+  and their photographs.
+- **Not known:** the sides and back the photographs don't show, and the board with the date by the
+  gate, are guesses. No coach was found in any photograph, so there is none; one visitors' guide
+  lists a truck and two cars among the exhibits, not where they stand, so they're left out. The rooms
+  can't be gone into.
+
+### Tareq Rajab Museum, Jabriya
+
+- **Where:** 29.3170 N, 48.0472 E, on Street 5 (`tareq`). You arrive in the forecourt, facing the door.
+- **What:** the white stone entrance built out in front of the villa: five openings under arches,
+  bronze lattice in four, the carved Indian door under a pointed arch in the middle, the name over it
+  in Arabic and English, lanterns, the flags; and behind it the house, honey-coloured stone under
+  green tiles, its tall arched window, its band of lattice and its carved timber oriel. The forecourt is
+  paved; a stone garden wall with a lattice top runs round to the side street, old trees over it.
+- **References:** [the museum](https://trmkt.org) and [Wikipedia](https://en.wikipedia.org/wiki/Tareq_Rajab_Museum),
+  photographs of the entrance; the satellite picture for the roof and the trees.
+- **Not known:** the garden wall's pattern and the house's back and sides. The museum's
+  rooms, in the basement, can't be gone into here.
+
 ## Where people gather
 
 Each piece writes down where people gather (`Hangout`s: the seats at the karak stalls and café

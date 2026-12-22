@@ -50,6 +50,12 @@ own, by day or night.
 | `lib/landmarks.ts` | the Kuwait Towers, Liberation Tower, Al Hamra, the striped water towers, the Grand Mosque, the National Assembly, Seif Palace, the causeway, the corniche |
 | `../traffic/vehicles.ts` | the vehicle pool |
 
+A shape can say what it's made of (`grain`: grass, pavers, slabs, sand, brick, cut stone, plain stone,
+clipped leaves), and the shader draws that into its colour for whoever's close by (`GRAIN_GLSL` in
+`env/shared.ts`); the lawns, paths and walls of real-size Kuwait's parks and museums use it (places.md,
+heritage.md). A site hundreds of metres across calls `patch(x, z)` as it goes, so its far end and its
+small things are dropped by themselves, and `meshing()` makes its meshes one at a time.
+
 Company names on signs and liveries are invented.
 
 ## Greater Kuwait City (`src/world/kuwait/metro`)

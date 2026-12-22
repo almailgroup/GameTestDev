@@ -28,6 +28,7 @@ import { oilFieldPlan } from "./infra/fields";
 import { NUWAISEEB_BUILDERS } from "./infra/border";
 import { soorGardens } from "./siteShaheed";
 import { NATURE_BUILDERS } from "./siteNature";
+import { PARK_BUILDERS } from "./siteParks";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
 export interface SiteCtx {
@@ -42,6 +43,8 @@ export interface SiteCtx {
   onRoad(u: number, v: number, r: number): boolean;
   /** the lamps, floodlights and the places people gather (world) */
   life: Life;
+  /** the ground a builder makes of its own (hills, banks, ramps, decks): its triangles, world x, y, z, to be walked on as they're drawn (parkLand.ts) */
+  floor?: number[];
   /** a ferry site's pier deck height (world), once the builder's set it */
   pierTop?: number;
 }
@@ -164,15 +167,10 @@ const BUILDERS: Record<string, Builder> = {
   stadiumClub: (k, c) => places.stadium(k, { L: 150, W: 118, depth: 18, height: 17, roof: false, track: false, seats: ["#e8a317", "#f2c94c"], name: { ar: "استاد الصداقة والسلام", en: "Al-Sadaqua Walsalam Stadium" } }, c.life),
   // the water towers of Mushrif: groups of the blue-striped mushrooms
   waterTowers: k => { k.place(-26, 0, 0, 0, () => marks.waterTowers(k, 6, 52)); k.place(36, 0, 6, 0, () => marks.waterTowers(k, 3, 2)); },
-  tareq: (k, c) => H.tareqRajab(k, 30, 36, 1980, c.life),
   seaClubShaab: seaClub({ ar: "نادي الشعب البحري", en: "Al-Sha'ab Sea Club" }, 70),
   seaClubRas: seaClub({ ar: "نادي رأس الأرض البحري", en: "Ras Al-Ard Sea Club" }, 41),
   // ---- out in the country --------------------------------------------------------------------------
   redFort: (k, c) => H.redFort(k, c.life),
-  qurain: (k, c) => H.qurainMuseum(k, 34, 30, 1991, c.life),
-  boulevard: (k, c) => H.boulevardPark(k, 180, 130, 77, c.life),
-  murouj: (k, c) => H.murouj(k, 120, 80, 21, c.life),
-  golf: (k, c) => H.golf(k, 200, 120, 22, c.life),
   kout: (k, c) => H.alKout(k, 140, 72, 33, c.life),
   fishFahaheel: (k, c) => {
     const pier = Math.max(12, outTo(c, -6, 12, 0, 70, -26));
@@ -216,6 +214,7 @@ const BUILDERS: Record<string, Builder> = {
   ...Object.fromEntries(Object.entries(SKYLINE).map(([id, b]) => [id, (k: Kit) => b(k)])),
   ...EXTRA_BUILDERS,
   ...NATURE_BUILDERS,
+  ...PARK_BUILDERS,
   ...NUWAISEEB_BUILDERS,
 };
 

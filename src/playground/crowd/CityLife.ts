@@ -918,8 +918,14 @@ export class CityLife implements Director {
   private seatAt(p: Place): P2 | null {
     if (p.seat !== undefined) return p.seat;
     if (p.h.seat) return p.seat = p.h.seat;
-    const h = p.h, base = this.probes.floor(p.h.x, p.h.z), sx = Math.sin(h.heading), sz = Math.cos(h.heading);
-    let d0 = NaN, d1 = NaN;
+    const h = p.h, sx = Math.sin(h.heading), sz = Math.cos(h.heading);
+    let base = this.probes.floor(h.x, h.z), d0 = NaN, d1 = NaN;
+    if (this.probes.known) {
+      // (on the real map a place's own paving lies over the bare ground, and well over it by a lake: knee-high
+      // is over the paving in front of the seat, or it's the paving itself that's taken for one)
+      const g = this.probes.ground(h.x + sx * 0.75, h.z + sz * 0.75, Math.max(base, h.y) + 1, 1.6);
+      if (g && g.y > base) base = g.y;
+    }
     // (from a step in front of the point to a step and a half behind it)
     for (let d = -0.8; d <= 1.5; d += 0.1) {
       const g = this.probes.ground(h.x - sx * d, h.z - sz * d, base + 1, 1.6), up = g ? g.y - base : 0;
@@ -1018,7 +1024,12 @@ export class CityLife implements Director {
       // (the clip may not have loaded yet: then they stand by it)
       const p = w.c.root.position;
       if (crowd.sit(w, secs, face, SEAT)) {
-        if (snap) { p.x = t.seated[0]; p.z = t.seated[1]; }
+        if (snap) {
+          // (and up from the bare ground they were put on to the paving over it: nobody seated is moved onto it later)
+          const g = this.probes.known && t.slot ? this.probes.ground(t.slot[0], t.slot[1], Math.max(p.y, t.at?.h.y ?? p.y) + 0.6, 1.6) : null;
+          if (g) p.y = g.y;
+          p.x = t.seated[0]; p.z = t.seated[1];
+        }
         return;
       }
       t.seated = undefined;

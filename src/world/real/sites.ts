@@ -19,6 +19,7 @@ import { toWorld, TILE } from "./geo";
 import { CITY_SITES } from "./sitesCity";
 import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
 import { NUWAISEEB_SITES } from "./infra/border";
+import { PARK_SITES } from "./sitesParks";
 
 export type P2 = [number, number];
 
@@ -131,7 +132,6 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "jaber", name: "Jaber Al-Ahmad International Stadium", lat: 29.27147, lon: 47.91877, rot: 175.8, height: 40, build: "stadiumJaber", scale: 1.5, foot: [280, 230], kind: "sport" },
   { id: "sadaqa", name: "Al-Sadaqua Walsalam Stadium", lat: 29.32902, lon: 47.98767, rot: 109, height: 22, build: "stadiumClub", scale: 1.3, foot: [200, 158], kind: "sport" },
   { id: "watertowers", name: "Kuwait Water Towers", lat: 29.32955, lon: 47.98465, rot: 16, height: 62, build: "waterTowers", scale: S6, foot: [180, 160], kind: "landmark" },
-  { id: "tareq", name: "Tareq Rajab Museum", lat: 29.31696, lon: 48.04723, rot: 115.2, height: 10, build: "tareq", scale: 1, w: 30, d: 36, foot: [30, 36], kind: "heritage" },
   { id: "shaab", name: "Al-Sha'ab Sea Club", lat: 29.34306, lon: 48.04966, rot: -31, height: 8, build: "seaClubShaab", scale: 1, foot: [60, 36], kind: "coast" },
   // ---- out in the country (kit/lib/heritage) --------------------------------------------------------
   { id: "redfort", name: "Red Fort (Jahra)", lat: 29.34813, lon: 47.6798, rot: 219.2, height: 10, build: "redFort", scale: 1, foot: [74, 94], kind: "heritage" },
@@ -141,10 +141,7 @@ export const SITE_DEFS: SiteDef[] = [
   { id: "reserve-east", name: "Jahra Pools Reserve (the salt lagoon)", lat: 29.363069, lon: 47.699948, rot: 0, height: 4, build: "reserveEast", scale: 1, foot: [800, 420], overlay: true, listed: false, kind: "park" },
   { id: "reserve-centre", name: "Jahra Reserve visitor centre", lat: 29.356723, lon: 47.691662, rot: 0, height: 6, build: "reserveCentre", scale: 1, foot: [71, 62], poly: [[-30.5, 8.2], [0, 14], [25, 18.5], [30.2, 19.4], [32.2, 9], [33.2, 6.2], [36.2, 1.4], [39, -1.2], [39.5, -28.2], [27.9, -32], [5.6, -38], [-20.3, -41.7]], spot: [6, -26], kind: "park" },
   { id: "reserve-lodge", name: "Jahra Reserve offices", lat: 29.356739, lon: 47.692453, rot: 0, height: 6, build: "reserveLodge", scale: 1, foot: [63, 124, 4, -30], poly: [[-24, 14.5], [-21.5, 29], [-2, 32], [7, 24], [20, -8], [36, -55], [36, -92], [-10, -92], [-18, -60], [-26, -32], [-26.5, -2]], listed: false, kind: "park" },
-  { id: "qurain", name: "Al-Qurain Martyrs Museum", lat: 29.19708, lon: 48.07074, rot: 8, height: 8, build: "qurain", scale: 1, foot: [34, 30], kind: "heritage" },
-  { id: "boulevard", name: "Boulevard Park (Salmiya)", lat: 29.33188, lon: 48.07372, rot: 60, height: 12, build: "boulevard", scale: 1.4, foot: [252, 182], kind: "park" },
-  { id: "murouj", name: "Murouj", lat: 29.25957, lon: 48.02192, rot: 88.6, height: 10, build: "murouj", scale: 1.4, foot: [168, 112], kind: "park" },
-  { id: "golf", name: "Sahara Golf", lat: 29.2575, lon: 48.0296, rot: 0, height: 8, build: "golf", scale: 1, foot: [200, 120], kind: "park" },
+  ...PARK_SITES,
   { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: -70, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
   { id: "kout", name: "Al Kout waterfront (Fahaheel)", lat: 29.07798, lon: 48.13927, rot: 27, height: 20, build: "kout", scale: 1.4, foot: [196, 101], kind: "coast" },
   { id: "fahaheel-fish", name: "Fahaheel fish market", lat: 29.0812, lon: 48.1422, rot: 27, height: 10, build: "fishFahaheel", scale: 1, foot: [60, 26], kind: "coast" },

@@ -59,7 +59,13 @@ export interface Shape {
   gloss?: number;
   /** turn the shape about its own upright axis, radians */
   yaw?: number;
+  /** what it's made of, drawn into its colour by the shader for whoever's close by (no gloss; the ground's cast no shadow) */
+  grain?: Grain;
 }
+
+/** what a surface is made of (env/shared.ts: GRAIN_GLSL): ground (grass, pavers, slabs, sand), or walls (brick, blocks of cut stone), or plain stone and concrete, or a clipped hedge; and the number its corners carry for it */
+export type Grain = "grass" | "pave" | "slab" | "sand" | "brick" | "ashlar" | "stone" | "leaf";
+const GRAIN_CODE: Record<Grain, number> = { grass: 1 / 8, pave: 2 / 8, slab: 3 / 8, sand: 4 / 8, brick: 5 / 8, ashlar: 6 / 8, stone: 7 / 8, leaf: 1 };
 
 /** (`piece`: which outermost `place` it was made in, so a checker can tell one building from the next) */
 export interface KitSolid { x: number; z: number; w: number; d: number; y0: number; y1: number; yaw: number; piece?: number }
@@ -114,6 +120,8 @@ class SignAtlas {
   static readonly H = 4096;
   /** signs that didn't fit (each then shows the first sign's picture); 0 is how it should stay */
   static overflow = 0;
+  /** lines too long for their sign even in its smallest letters (each is then squeezed to fit): none is how it should stay */
+  static readonly tight: string[] = [];
 
   constructor() {
     this.canvas.width = SignAtlas.W;
@@ -178,8 +186,8 @@ class SignAtlas {
       const font = (s: number) => `${arabic ? "700" : "600"} ${s}px ${arabic ? '"Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial' : '"Helvetica Neue", Arial'}, sans-serif`;
       g.font = font(size);
       const wide = g.measureText(text).width;
-      if (wide > w - 16) { size = Math.max(9, Math.floor(size * (w - 16) / wide)); g.font = font(size); }
-      g.fillText(text, x + w / 2, cy);
+      if (wide > w - 16) { size = Math.max(9, Math.floor(size * (w - 16) / wide)); g.font = font(size); if (g.measureText(text).width > w - 10) SignAtlas.tight.push(text); }
+      g.fillText(text, x + w / 2, cy, w - 10);
     };
     if (t.ar) line(t.ar, y + (both ? h * 0.32 : h * 0.5), both ? h * 0.36 : h * 0.5, true);
     if (t.en) line(t.en, y + (both ? h * 0.72 : h * 0.52), both ? h * 0.27 : h * 0.42, false);
@@ -196,6 +204,7 @@ let sharedMat: THREE.MeshStandardMaterial | null = null;
 let sharedTreeMat: THREE.MeshStandardMaterial | null = null;
 let sharedSignMat: THREE.MeshStandardMaterial | null = null;
 let sharedCrownMat: THREE.MeshStandardMaterial | null = null;
+let sharedGrainMat: THREE.MeshStandardMaterial | null = null;
 let sharedDepthMat: THREE.MeshDepthMaterial | null = null;
 
 export class Kit {
@@ -214,6 +223,8 @@ export class Kit {
   /** the current patch and level's bucket, and its crown lights' (made when first wanted) */
   private main!: Bucket;
   private crownB: Bucket | null = null;
+  private groundB: Bucket | null = null;
+  private wallB: Bucket | null = null;
   private r = 1; private g = 1; private b = 1; private fxG = 0; private fxS = 0;
   private built = false;
   /** the foot of the tree being drawn (world), if any */
@@ -256,9 +267,9 @@ export class Kit {
 
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
 
-  /** how full the sign picture is: rows used (px, of the room above the road signs) and signs that didn't fit */
-  static signRoom(): { used: number; room: number; overflow: number } {
-    return { used: sharedAtlas?.used ?? 0, room: SignAtlas.H - ROAD_SIGN_STRIP.h, overflow: SignAtlas.overflow };
+  /** how full the sign picture is: rows used (px, of the room above the road signs), signs that didn't fit, and the lines too long for their own sign */
+  static signRoom(): { used: number; room: number; overflow: number; tight: readonly string[] } {
+    return { used: sharedAtlas?.used ?? 0, room: SignAtlas.H - ROAD_SIGN_STRIP.h, overflow: SignAtlas.overflow, tight: SignAtlas.tight };
   }
 
   /** the crown lights' material: the Kit's, its glow lit by the clock (ENV.crown) */
@@ -266,6 +277,10 @@ export class Kit {
     return sharedCrownMat ??= lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 }), { kit: true, crown: true });
   }
 
+  /** surfaces with their grain: made when a builder first asks for one (`Shape.grain`) */
+  private static grainMaterial(): THREE.MeshStandardMaterial {
+    return sharedGrainMat ??= lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), { kit: true, grain: true });
+  }
   private static signMaterial(): THREE.MeshStandardMaterial {
     if (sharedSignMat) return sharedSignMat;
     const map = Kit.atlas().texture;
@@ -340,6 +355,16 @@ export class Kit {
       if (done) return;
       yield;
     }
+  }
+  /**
+   * What follows goes in a patch of its own, by where (x, z) of the current frame is, until the next
+   * `patch` or the outermost frame's end: for a site hundreds of metres across built in one frame, whose
+   * far end is drawn or not, and its small things let go, by themselves.
+   */
+  patch(x: number, z: number, size = 200): void {
+    const w = this.toWorld(x, 0, z);
+    this.cellKey = `p${Math.floor(w.x / size)},${Math.floor(w.z / size)}`;
+    this.pick();
   }
   private depth = 0;
   /** how many outermost frames have been opened */
@@ -497,16 +522,21 @@ export class Kit {
 
   private pick(signs = false): Bucket {
     const b = this.bucket(signs ? "s" : "m");
-    if (!signs) { this.cur = this.main = b; this.crownB = null; }
+    if (!signs) { this.cur = this.main = b; this.crownB = this.groundB = this.wallB = null; }
     return b;
   }
 
-  private bucket(kind: "m" | "s" | "c"): Bucket {
+  private bucket(kind: "m" | "s" | "c" | "g" | "w"): Bucket {
     const skin = kind === "m" && this.skinned && !this.treeAt && !this.propAt ? this.skinned.name : "";
     const key = skin ? `${this.cellKey}|${this.level}|x${skin}` : `${this.cellKey}|${this.level}|${kind}`;
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, b = new Bucket());
     return b;
+  }
+
+  /** where what has a grain goes: the ground's in a mesh of its own, so it's not drawn into the sun's shadows */
+  private grained(g: Grain): Bucket {
+    return GRAIN_CODE[g] <= 0.5 ? this.groundB ??= this.bucket("g") : this.wallB ??= this.bucket("w");
   }
 
   private paint(color: Col, o?: Shape): void {
@@ -515,6 +545,7 @@ export class Kit {
     // (a crown light goes in a mesh of its own: its material lights by the clock)
     if (o?.crown) { this.cur = this.crownB ??= this.bucket("c"); this.fxG = 0.5 * Math.min(1, o.crown); }
     else { this.cur = this.main; this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0; }
+    if (o?.grain) { this.cur = this.grained(o.grain); this.fxS = GRAIN_CODE[o.grain]; return; }
     this.fxS = o?.crown ? (o.shift ? 1 : Math.min(o.gloss ?? 0, 0.98)) : o?.gloss ?? 0;
   }
 
@@ -531,8 +562,8 @@ export class Kit {
       // a prop's range for a prop: a mesh without the attribute at all reads it as (0, 0, 0, 1), neither)
       if (!b.tree) { b.tree = []; for (let i = b.pos.length / 3 - 1; i > 0; i--) b.tree.push(0, 0, 0, 1); }
       const n = b.pos.length - 3;
-      // (the corners are kept from the kit's own origin, the plant's foot in the world)
-      if (t) b.tree.push(t[0] - b.pos[n]! - ox, t[1] - b.pos[n + 1]!, t[2] - b.pos[n + 2]! - oz, t[3] ?? 0);
+      // (its foot is in the world's metres, the corners in the mesh's own, from `origin`)
+      if (t) b.tree.push(t[0] - ox - b.pos[n]!, t[1] - b.pos[n + 1]!, t[2] - oz - b.pos[n + 2]!, t[3] ?? 0);
       else b.tree.push(0, 0, 0, 1);
     }
     return b.pos.length / 3 - 1;
@@ -564,12 +595,12 @@ export class Kit {
    * the corners' positions and normals (3 each), colours (linear, 0 … 1), glow and gloss (2 each,
    * as the Kit keeps them), and three corners for each triangle.
    */
-  mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>): void {
-    const B = this.cur = this.main, n = pos.length / 3;
+  mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>, grain?: Grain): void {
+    const B = this.cur = grain ? this.grained(grain) : this.main, n = pos.length / 3;
     let first = -1;
     for (let i = 0; i < n; i++) {
       this.r = col[i * 3]!; this.g = col[i * 3 + 1]!; this.b = col[i * 3 + 2]!;
-      this.fxG = fx[i * 2]!; this.fxS = fx[i * 2 + 1]!;
+      this.fxG = fx[i * 2]!; this.fxS = grain ? GRAIN_CODE[grain] : fx[i * 2 + 1]!;
       const v = this.vert(B, pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!, nor[i * 3]!, nor[i * 3 + 1]!, nor[i * 3 + 2]!);
       if (first < 0) first = v;
     }
@@ -594,8 +625,8 @@ export class Kit {
     }
   }
 
-  /** A box: centre x, base y, centre z; width (x), height, depth (z). `open`: no bottom face. */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape): void {
+  /** A box: centre x, base y, centre z; width (x), height, depth (z). */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape & { /** it stands on something: its underside isn't drawn */ sat?: boolean }): void {
     if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.box(0, 0, 0, w, h, d, color, rest)); return; }
     const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
     this.quad([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], color, o);
@@ -603,7 +634,7 @@ export class Kit {
     this.quad([x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1], color, o);
     this.quad([x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0], color, o);
     this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, o);
-    this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
+    if (!o?.sat) this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
   }
 
   /** A box stretched from one point to another, `thick` across (a pole, an arm, a pipe, a cable). */
@@ -682,7 +713,9 @@ export class Kit {
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
       const a = base + j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
-      B.idx.push(a, b, c, b, d, c);
+      // (at a pole a face has shrunk to three corners: its other half has no area)
+      if (j > 0 || t0 > 1e-6) B.idx.push(a, b, c);
+      if (j < rows - 1 || t1 < Math.PI - 1e-6) B.idx.push(b, d, c);
     }
   }
 
@@ -803,22 +836,20 @@ export class Kit {
 
   /** Join everything made so far into meshes (call once, when the building's done). */
   build(): THREE.Group {
-    for (const _ of this.joining()) { /* all of them at once */ }
+    if (!this.built) for (const _ of this.meshing()) { /* (all of them, now) */ }
     return this.group;
   }
 
-  /** the same a mesh at a time, for what's too big to join in one go: the group's whole when it's done */
-  *joining(): Generator<void, void, unknown> {
+  /** `build`, a mesh at a time (stopping after each): a big site's take tens of ms between them. */
+  *meshing(): Generator<void, void, unknown> {
     if (this.built) return;
-    this.built = true;
-    for (const [key, b] of this.buckets) {
+    for (const [key, b] of [...this.buckets]) {
       if (!b.idx.length) continue;
-      if (this.meshes.length) yield;
       const [cell, lod, kind] = key.split("|") as [string, string, string], own = kind[0] === "x" ? this.skins.get(kind.slice(1)) : undefined;
       const g = Kit.toGeometry(b, kind === "s");
       const trees = !!g.getAttribute("aTree");
-      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : own ?? (trees ? Kit.treeMaterial() : Kit.material()));
-      mesh.castShadow = (own ? !own.transparent : kind === "m") && Number(lod) < 2;
+      const mesh = new THREE.Mesh(g, kind === "s" ? Kit.signMaterial() : kind === "c" ? Kit.crownMaterial() : kind === "g" || kind === "w" ? Kit.grainMaterial() : own ?? (trees ? Kit.treeMaterial() : Kit.material()));
+      mesh.castShadow = (own ? !own.transparent : kind === "m" || kind === "w") && Number(lod) < 2;
       mesh.receiveShadow = true;
       mesh.name = `${this.group.name} ${cell} lod${lod}${kind}`;
       if (trees) mesh.customDepthMaterial = Kit.depthMaterial();
@@ -826,7 +857,10 @@ export class Kit {
       this.triangles += b.idx.length / 3;
       const c = g.boundingSphere!.center;
       this.meshes.push({ mesh, lod: Number(lod), x: c.x + this.origin[0], z: c.z + this.origin[1] });
+      this.buckets.delete(key);
+      yield;
     }
+    this.built = true;
     this.buckets.clear();
     this.group.position.set(this.origin[0], 0, this.origin[1]);
   }
