@@ -536,9 +536,25 @@ describe("who goes in, and who comes out", () => {
   it("at the works there are men at work, and very few women", () => {
     let women = 0, all = 0;
     const seen = new Set<string>();
-    watch("works", 10, 120, 5, w => { if (w.away || seen.has(JSON.stringify(w.c.params.look))) return; seen.add(JSON.stringify(w.c.params.look)); all++; if (w.c.params.sex === "female") women++; });
+    watch("works", 10, 120, 5, w => { if (!w.away) expect(w.persona.kind).not.toBe("jogger"); if (w.away || seen.has(JSON.stringify(w.c.params.look))) return; seen.add(JSON.stringify(w.c.params.look)); all++; if (w.c.params.sex === "female") women++; });
     expect(all).toBeGreaterThan(12);
     expect(women / all).toBeLessThan(0.12);
+  }, 60_000);
+
+  it("just arrived, they turn up once it's known what sort of place it is", () => {
+    const q = quarter(40, 5, null);
+    let t = 0;
+    q.crowd.whereAt = () => (t < 2 ? { place: "street", unsure: true } : { place: "works" });
+    const out = () => q.crowd.people.filter(w => !w.away);
+    for (; t < 1.9; t += 0.05) { q.step(0.05, 10); expect(out()).toHaveLength(0); }
+    for (; t < 8; t += 0.05) q.step(0.05, 10);
+    expect(out().length).toBeGreaterThan(8);
+    expect(out().filter(w => w.c.params.sex === "female").length).toBeLessThanOrEqual(1);
+    // (but not for ever, if it's never known)
+    const p = quarter(40, 5, null);
+    p.crowd.whereAt = () => ({ place: "street", unsure: true });
+    for (let k = 0; k < 300; k++) p.step(0.05, 10);
+    expect(p.crowd.people.filter(w => !w.away).length).toBeGreaterThan(8);
   }, 60_000);
 
   it("a driver put out of their car doesn't go for a run", () => {

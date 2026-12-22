@@ -232,6 +232,8 @@ export class CityLife implements Director {
   }
   /** just come somewhere new: people turn up anywhere about, not only out of sight, until then */
   private freshTill = -1;
+  /** when they last arrived somewhere new */
+  private cameAt = -1;
   private cursor = 0;
   private spawnIn = 0;
   private tickIn = 0;
@@ -399,6 +401,7 @@ export class CityLife implements Director {
     this.pz = player.z;
     if (jumped) {
       this.freshTill = now + 3;
+      this.cameAt = now;
       this.thinking.length = 0;
       this.watches.length = 0;
       this.social.clear();
@@ -423,7 +426,9 @@ export class CityLife implements Director {
     this.spawnIn -= dt;
     if (this.out < this.want && (fresh || this.spawnIn <= 0)) {
       this.spawnIn = 0.2;
-      for (let k = fresh ? 5 : 1; k > 0 && this.out < this.want; k--) {
+      // (the buildings say who's about there: just arrived, and they aren't in yet, a moment)
+      if (now < this.cameAt + 10 && crowd.whereAt?.(this.px, this.pz).unsure) this.freshTill = now + 3;
+      else for (let k = fresh ? 5 : 1; k > 0 && this.out < this.want; k--) {
         const w = this.spare();
         if (!w) { this.hurry(); break; }
         if (!this.appear(w, fresh)) break;
@@ -621,10 +626,12 @@ export class CityLife implements Director {
    * they'd be there. Where hardly any of one sort go (women at the works), nobody rather than them.
    */
   private spare(x = this.px, z = this.pz): Walker | null {
-    const share = this.crowd.womenAt(x, z), woman = share !== null && this.rnd() < share;
+    const share = this.crowd.womenAt(x, z), woman = share !== null && this.rnd() < share, works = this.crowd.whereAt?.(x, z).place === "works";
     let other: Walker | null = null;
     for (const w of this.crowd.people) {
       if (!w.away || w.task || w.mode === "held" || w.mode === "lineup") continue;
+      // (nobody goes for a run among the workshops)
+      if (works && w.persona.kind === "jogger") continue;
       if (share === null || (w.c.params.sex === "female") === woman) return w;
       other ??= w;
     }

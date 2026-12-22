@@ -376,6 +376,8 @@ export interface Where {
   elder?: boolean;
   /** only a man or a woman */
   sex?: Sex;
+  /** (the place isn't known for certain yet: it will be in a moment) */
+  unsure?: boolean;
   /** in this, whatever people wear there */
   dress?: DressName;
 }

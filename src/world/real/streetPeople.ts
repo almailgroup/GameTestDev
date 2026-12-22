@@ -33,8 +33,8 @@ export interface PeopleWorld {
   nearTiles(): Iterable<Pick<RealTile, "i" | "j" | "areas">>;
   /** how far inland, m (negative out at sea; ±150 means at least that: RealWorld.coastAt) */
   coastAt(x: number, z: number): number;
-  /** what's mostly built there */
-  usedFor?(x: number, z: number): "homes" | "works" | null;
+  /** what's mostly built there (undefined: not known yet) */
+  usedFor?(x: number, z: number): "homes" | "works" | null | undefined;
 }
 /** a named site: a souq, a mosque, a tower ... */
 export interface PeopleSite {
@@ -75,8 +75,9 @@ export function peopleAt(world: PeopleWorld, sites: readonly PeopleSite[], isWin
         if (k >= 0 && k < rank && inside(a.ring, x, z)) { rank = k; at = AREAS[k]![0]; }
       }
     }
-    at ??= world.usedFor?.(x, z) ?? null;
+    let unsure = false;
+    if (!at && world.usedFor) { const u = world.usedFor(x, z); at = u ?? null; unsure = u === undefined; }
     if (at !== "works" && at !== "souq" && at !== "mosque" && Math.abs(world.coastAt(x, z)) < SHORE) at = "corniche";
-    return { place: at ?? "street", winter };
+    return { place: at ?? "street", winter, ...(unsure && !at ? { unsure } : {}) };
   };
 }

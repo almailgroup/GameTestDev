@@ -144,8 +144,8 @@ interface Slot {
   needSolids: boolean;
   /** its buildings' outlines (the mini map) */
   outlines: Float32Array | null;
-  /** what its ground's used for (blocks/landUse.ts) */
-  uses: Uint8Array | null;
+  /** what its ground's used for (blocks/landUse.ts); undefined: its buildings aren't in yet to tell */
+  uses: Uint8Array | null | undefined;
   /** its trees and small things (planted once its fine ground's in; kept while it's within the impostors' reach), the job out, their trunks' physics */
   flora: FloraPlan | null;
   floraJob: boolean;
@@ -398,14 +398,12 @@ export class RealWorld {
     }
   }
 
-  /** What's mostly built round (x, z): homes, works, or neither (or not known yet). */
-  usedFor(x: number, z: number): "homes" | "works" | null {
-    const i = Math.floor(x / TILE), j = Math.floor(z / TILE);
-    for (const s of this.slots.values()) if (s.i === i && s.j === j && s.uses) {
-      const u = useAt(s.uses, i, j, x, z);
-      return u === USE.homes ? "homes" : u === USE.works ? "works" : null;
-    }
-    return null;
+  /** What's mostly built round (x, z): homes, works, or neither (null); undefined: not known yet. */
+  usedFor(x: number, z: number): "homes" | "works" | null | undefined {
+    const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
+    if (!s || (s.uses === undefined && !s.noBlocks && this.blocks)) return undefined;
+    const u = s.uses ? useAt(s.uses, i, j, x, z) : USE.other;
+    return u === USE.homes ? "homes" : u === USE.works ? "works" : null;
   }
 
   /** every near tile's roads (for the mini map, the spawn) */
@@ -541,7 +539,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, outlines: null, uses: null,
+          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), solids: null, solidsJob: false, needSolids: false, outlines: null, uses: undefined,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -880,7 +878,7 @@ export class RealWorld {
       if (r.cleared && !this.clearedTiles.has(s.key)) { this.clearedTiles.set(s.key, r.cleared); this.stats.blocksCleared += r.cleared; }
       if (r.solids && !s.solids && s.level === 0) s.solids = r.solids;
       if (r.outlines && !s.outlines) s.outlines = r.outlines;
-      s.uses ??= r.uses ?? null;
+      if (s.uses === undefined) s.uses = r.uses ?? null;
       if (!solidsOnly) s.blocksIn = r;
     }, e => {
       if (this.slots.get(s.key) !== s || this.disposed) return;

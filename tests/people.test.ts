@@ -187,6 +187,9 @@ describe("who people are", () => {
     expect(inland(500, 500).place).toBe("homes");
     expect(peopleAt({ nearTiles: () => [], coastAt: () => 150 }, [])(500, 500).place).toBe("street");
     expect(peopleAt({ nearTiles: () => [], coastAt: () => 60, usedFor: () => "homes" }, [])(500, 500).place).toBe("corniche");
+    // (not known yet isn't the same as nothing in particular)
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 150, usedFor: () => undefined }, [])(5, 5)).toMatchObject({ place: "street", unsure: true });
+    expect(peopleAt({ nearTiles: () => [], coastAt: () => 150, usedFor: () => null }, [])(5, 5).unsure).toBeUndefined();
     // the map's own word goes first; a fuel station's as its neighbourhood is
     const ring: [number, number][] = [[400, 400], [600, 400], [600, 600], [400, 600]];
     const at = peopleAt({ nearTiles: () => [{ i: 0, j: 0, areas: [{ kind: "fuel", ring }] }], coastAt: () => 5000, usedFor: x => (x < 700 ? "homes" : "works") }, []);
