@@ -250,7 +250,7 @@ describe("the buildings' gate and shop lamps", () => {
   it("stay within what a phone's map of the lamps' light takes in its stride, in the densest district", () => {
     // Jabriya, a phone's rings: every tile's street lamps (those of the near ring's all, further off the main roads') and its buildings'
     const mobile = true, rings = RINGS.phone, [x, z] = [4600, 6400];
-    const lights = new NightLights(new THREE.Scene(), { range: rings.far, map: null });
+    const lights = new NightLights(new THREE.Scene(), { range: rings.far, map: lampMapFor(mobile, rings.far) });
     let most = 0, buildings = 0;
     for (const w of wantedTiles(x, z, rings, new Map())) {
       const f = `${DIR}tiles/${w.key}.bin`, tile = existsSync(f) ? decodeTile(readFileSync(f)) : null;
@@ -265,8 +265,10 @@ describe("the buildings' gate and shop lamps", () => {
     expect(buildings).toBeGreaterThan(20000);
     expect(most).toBeLessThan(2800);
     expect(lights.stats.lamps).toBeLessThan(60000);
-    // the map's drawn a share of them a frame, however many there are: all of them gone round in 2.5 s at 60 frames a second
-    expect(lights.stats.lamps / lampMapFor(mobile, rings.far).share).toBeLessThan(150);
+    // the map's drawn a share of them a frame, however many there are: all of it in two thirds of a second at 60 frames a second,
+    // hardly more than the street lamps alone took (a gate's pillars are one lamp in its far half, where a frame takes four times as many)
+    const count = (coarse: boolean, r: number) => lights.squares(x, z, r, coarse).reduce((n, l) => n + l.length / 5, 0), o = lampMapFor(mobile, rings.far);
+    expect(count(false, (o.size * o.near) / 2) / o.share + count(true, (o.size * o.far) / 2) / (o.share * 4)).toBeLessThan(40);
     // their glow and their places: 36 bytes a lamp here, the same again on the graphics card
     expect(lights.stats.lamps * 36).toBeLessThan(2.5 * 1048576);
   }, 240000);

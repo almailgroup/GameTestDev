@@ -73,6 +73,29 @@ describe("the street lamps' light", () => {
     expect(lamps.glows.visible).toBe(false);
   });
 
+  it("leaves a group alone that's put in again just as it stands: nothing's sent to the card, no new map's drawn", () => {
+    const { lamps, map, eye, step } = lit(true), ground = () => 0, flat = [...tileOfLamps(0, 0, 200, 1), 20, 3.4, 30, 23, 3.4, 30];
+    eye.position.set(0, 2, 0);
+    lamps.addGroup("street", flat, ground);
+    step();
+    expect(map.stats.passes).toBe(1);
+    const at = lamps.glows.geometry.getAttribute("position") as THREE.BufferAttribute, version = at.version;
+    // (as a tile's far lamps and the ones on its posts are: the same, to within a hair)
+    lamps.addGroup("street", flat.map(v => v + 0.002), ground);
+    for (let f = 0; f < 20; f++) step();
+    expect(at.version).toBe(version);
+    expect(map.stats.passes).toBe(1);
+    // one that stands elsewhere, or higher over what it's on, is another
+    for (const [next, on] of [[flat.map((v, k) => (k === 300 ? v + 0.5 : v)), ground], [flat, ground], [flat, () => 1]] as const) {
+      const v = at.version, p = map.stats.passes;
+      lamps.addGroup("street", next, on);
+      for (let f = 0; f < 20; f++) step();
+      expect(at.version).toBeGreaterThan(v);
+      expect(map.stats.passes).toBe(p + 1);
+    }
+    lamps.dispose();
+  });
+
   it("puts a tile's lamps back where they were when the same ones come again (its far lamps giving way to its near ones)", () => {
     const lamps = new NightLights(new THREE.Scene(), { range: 3000, map: null });
     lamps.addGroup("a", tileOfLamps(0, 0, 40, 1));
@@ -344,7 +367,7 @@ describe("the map of the lamps' light, as it's drawn", () => {
       const { lamps, map, eye, step, shown, finish } = lit(mobile);
       // 25 tiles round you, as the far ones are lit: their street lamps, and no more
       const tiles = new Map<string, number[]>();
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) tiles.set(`street ${i}_${j}`, tileOfLamps(i * 1000, j * 1000, 420, (i + 2) * 5 + j + 2));
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) tiles.set(`street ${i}_${j}`, tileOfLamps(i * 1000, j * 1000, mobile ? 420 : 1000, (i + 2) * 5 + j + 2));
       for (const [k, flat] of tiles) lamps.addGroup(k, flat);
       eye.position.set(30, 10, -40);
       step();
@@ -380,6 +403,60 @@ describe("the map of the lamps' light, as it's drawn", () => {
         finish();
       }
     }, 240000);
+
+    it(`shows a gate's pillars and the shops beside each other as one lamp in its far half, on ${on}, as bright as they are; and never two street lamps`, () => {
+      const { lamps, map, eye, step, shown, rec } = lit(mobile);
+      // villas' gates along a street, two pillars 2.4 m apart and the door's 1.2 m on; and pairs of street lamps as close, back to back on a median
+      const gates: number[] = [], posts: number[] = [], ground = () => 0;
+      for (let k = 0; k < 40; k++) { for (const a of [0, 2.4, 11, 12.2]) gates.push(k * 25 + a, 3.5, 700 + (k % 3)); posts.push(k * 32, 8.2, 650, k * 32, 8.2, 651.5); }
+      lamps.addGroup("gates", gates, ground);
+      lamps.addGroup("posts", posts, ground);
+      step();
+      const far = [...rec.held.entries()].find(([t]) => t.texture === LAMPS.uLampMap.value)![1][1], small = far.filter(l => l[3] < 24), tall = far.filter(l => l[3] >= 24);
+      expect(tall).toHaveLength(80);
+      // (a pair on either side of the line between two of the lamps' squares stays two)
+      expect(small.length).toBeGreaterThanOrEqual(80);
+      expect(small.length).toBeLessThanOrEqual(82);
+      // (all their light's there, and none of it's further off than the lamps are from each other)
+      const sum = (l: Drawn[]) => l.reduce((n, q) => n + q[4], 0);
+      expect(sum(small) / (160 * lampPower(3.5))).toBeCloseTo(1, 4);
+      for (const l of small) expect(Math.min(...Array.from({ length: 160 }, (_, k) => Math.hypot(gates[k * 3]! - l[0], gates[k * 3 + 2]! - l[1])))).toBeLessThan(1.3);
+      // the light on the ground round a gate, two texels of the far half off and more: the same as each lamp's own put together
+      const each: Lamps = [0, 2.4, 11, 12.2].map(a => [a, 0, 3.5, 0]), both: Lamps = [[1.2, 0, 3.5, 0], [11.6, 0, 3.5, 0]];
+      for (const [x, z] of [[1.2, 6], [6, 5], [-8, 3], [12, -9]] as const) {
+        const one = mapped(both, x, 0, z, [0, 1, 0]) * 2, all = mapped(each, x, 0, z, [0, 1, 0]);
+        expect(one / all, `${x}, ${z}`).toBeGreaterThan(0.9);
+        expect(one / all, `${x}, ${z}`).toBeLessThan(1.1);
+      }
+      // near by, in the fine half, each of them is there
+      eye.position.set(620, 2, 600);
+      step();
+      expect(map.stats.passes).toBe(2);
+      expect(shown(0)).toHaveLength(240);
+      lamps.dispose();
+    });
+
+    it(`draws no more lamps in a frame than its share, on ${on}, and starts a map without a pause, however many there are`, () => {
+      const { lamps, map, eye, step, rec } = lit(mobile);
+      const n = mobile ? 50 : 100;
+      for (let k = 0; k < n; k++) lamps.addGroup(`t${k}`, tileOfLamps((k % 10) * 500 - 2250, Math.floor(k / 10) * 500 - 2000, 1000, k), k % 4 ? () => 4.7 : undefined);
+      eye.position.set(0, 2, 0);
+      step();
+      lamps.addGroup("one more", [100, 8.2, 100]);
+      // (what a frame draws: the lamps put into either half in it)
+      const drawnNow = () => [...rec.held.values()].reduce((s, h) => s + h[0].length + h[1].length, 0), p = map.stats.passes;
+      let most = 0, frames = 0;
+      while (map.stats.passes === p && frames < 500) {
+        const was = frames ? drawnNow() : 0;
+        if (!frames) for (const h of rec.held.values()) h[0] = [], h[1] = [];
+        step();
+        most = Math.max(most, drawnNow() - was);
+        frames++;
+      }
+      expect(most).toBeLessThanOrEqual(map.o.share * 4);
+      expect(frames).toBeLessThan(50);
+      lamps.dispose();
+    });
 
     it(`has the lamps 15 m, 500 m and 2.5 km away alight in it, on ${on}, before you've gone a step, and no more alight for going nearer`, () => {
       const { lamps, map, eye, step, shown, ground } = lit(mobile);

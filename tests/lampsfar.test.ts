@@ -122,9 +122,46 @@ describe("the street lamps of the tiles you haven't been near", () => {
     }
     expect(inMap).toBeGreaterThan(2000);
     expect(furthest).toBeGreaterThan(2400);
-    // (the fine half has the near lamps, and those of the far tiles it reaches)
+    // (the fine half has the near lamps, and those of the far tiles it reaches; the gates' and the shops' are in the coarse one too, put together)
+    const small = (l: string) => +l.split(" ")[3]! < 24;
     expect(fine.size).toBeGreaterThan(100);
-    for (const l of fine) expect(coarse.has(l)).toBe(true);
+    for (const l of fine) if (!small(l)) expect(coarse.has(l), l).toBe(true);
+    // the buildings' gate and shop lamps are lit as far off as the street lamps are, not in the near tiles alone: hundreds to a far tile
+    const lampsOf = (k: string) => [...groups].reduce((n, [g, c]) => n + (g.startsWith(`${k} `) ? c : 0), 0);
+    let gates = 0;
+    for (const k of far.keys()) if (existsSync(`${DIR}buildings/${k}.bin`)) gates += lampsOf(k);
+    expect(gates).toBeGreaterThan(3000);
+    let off = 0;
+    for (const l of coarse) if (small(l)) { const [lx, lz] = l.split(" ").map(Number) as [number, number]; if (Math.hypot(lx - x, lz - z) > 1500) off++; }
+    expect(off).toBeGreaterThan(1000);
+    // now a kilometre west: tiles that were far come near and are drawn in full. The lamps of every tile that's still drawn are
+    // the ones they were: their places in the lamps' list, where they stand, how strong they are
+    const held = () => new Map([...(night as unknown as { groups: Map<string, number[]> }).groups].map(([k, ids]) => [k, ids.map(i => Array.from(night.data.subarray(i * 5, i * 5 + 5)))]));
+    const before = held(), x2 = x - 1000;
+    quiet = 0;
+    for (let k = 0; k < 4000 && quiet < 40; k++) {
+      rw.update({ x: x2, z }, null, 1 / 60);
+      rl.update({ x: x2, z }, 1 / 60);
+      eye.position.x = Math.max(x2, eye.position.x - 4);
+      night.update(eye.position, 1, eye, 720, rec.renderer);
+      await new Promise(r => setTimeout(r));
+      const st = rw.stats;
+      quiet = rw.isLoaded(x2, z) && st.pending === 0 && st.blocksPending === 0 && st.fetching === 0 ? quiet + 1 : 0;
+    }
+    const now = new Set([...rw.lifeTiles()].filter(t => t.ready).map(t => t.key)), came = [...now].filter(k => !near.has(k));
+    expect(came.length).toBeGreaterThan(0);
+    const after = held();
+    let kept = 0, moved = 0;
+    for (const [k, l] of before) {
+      const a = after.get(k);
+      if (!a) continue;
+      if (k.startsWith("street ")) expect(a, k).toEqual(l);
+      // (a square of a tile where the fine ground puts a gate a hand's breadth higher than the coarse did is put again)
+      if (JSON.stringify(a) === JSON.stringify(l)) kept++; else moved++;
+    }
+    for (const k of came) expect(after.has(`street ${k}`) && before.has(`street ${k}`), k).toBe(true);
+    expect(kept).toBeGreaterThan(100);
+    expect(moved).toBeLessThan(kept * 0.06);
     rl.dispose();
     rw.dispose();
     night.dispose();

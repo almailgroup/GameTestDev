@@ -272,19 +272,24 @@ export interface LampMapOptions {
   /** a texel's width in the near half, and the far, m */
   near: number;
   far: number;
-  /** lamps drawn into it at most a frame */
+  /** lamps drawn into the near half at most a frame (into the far one, where a lamp's a few texels, `FAR_SHARE` times as many) */
   share: number;
 }
+
+/** a lamp covers a twentieth of the texels in the far half that it does in the near one: this many times as many of them in a frame still cost less */
+const FAR_SHARE = 4;
 
 /** lamps in the map's order: x, z, height, reach, power */
 const STRIDE = 5;
 
 /** where the lamps are kept, for the map to go through */
 export interface LampSource {
-  /** each lamp within (x ± r, z ± r): its number */
-  within(x: number, z: number, r: number, each: (i: number) => void): void;
-  /** x, z, height, reach, power of every lamp, by number × 5 */
-  readonly data: Float32Array;
+  /**
+   * The lamps of every square of the ground that reaches into (x ± r, z ± r), square by square: x, z, height, reach, power of
+   * each, in a list that's never written to again (lamps come and go in new lists), so a pass can hold on to it for as many
+   * frames as it takes. `coarse`: as the far half shows them, small lamps that stand together as one.
+   */
+  squares(x: number, z: number, r: number, coarse: boolean): Float32Array[];
 }
 
 export class LampMap {
@@ -296,14 +301,13 @@ export class LampMap {
   private readonly camera = new THREE.Camera();
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly buf: THREE.InstancedInterleavedBuffer;
-  /** the pass under way: how many lamps in the near half and in both, how far through, and where the halves will lie */
-  private job: { n0: number; n: number; k: number; na: THREE.Vector3; fa: THREE.Vector3 } | null = null;
   /**
-   * Its lamps, as they were when it began: the near half's, then the far one's, five numbers each. (It's drawn over many
-   * frames, and lamps come and go meanwhile, others taking their numbers: read as they are by then, a tile whose far lamps
-   * gave way to its near ones half way through was drawn with some lamps twice and others missing.)
+   * The pass under way: the lamps of its near half and of its far one, where the halves will lie, and how far through it is (which
+   * half, which square's list, which lamp in it), how many lamps are in the near half so far. (Its lamps are those there were
+   * when it began: it's drawn over many frames, and lamps come and go meanwhile. Read as they are by then, a tile whose far
+   * lamps gave way to its near ones half way through was drawn with some lamps twice and others missing.)
    */
-  private snap = new Float32Array(0);
+  private job: { lists: [Float32Array[], Float32Array[]]; at: [THREE.Vector3, THREE.Vector3]; half: 0 | 1; q: number; i: number; n0: number } | null = null;
   private stale = true;
   /** where you were last frame (x, z), how fast you're going (m a frame), and how many frames the last map took */
   private readonly eye = new THREE.Vector2(NaN, NaN);
@@ -336,7 +340,7 @@ export class LampMap {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    this.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(o.share * STRIDE), STRIDE).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
+    this.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(o.share * FAR_SHARE * STRIDE), STRIDE).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
     g.setAttribute("aLamp", new THREE.InterleavedBufferAttribute(this.buf, 4, 0));
     g.setAttribute("aPower", new THREE.InterleavedBufferAttribute(this.buf, 1, 4));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -364,6 +368,7 @@ export class LampMap {
     const dx = x - this.eye.x, dz = z - this.eye.y, side = size * near;
     if (Math.abs(dx) < 30 && Math.abs(dz) < 30) this.speed.set(this.speed.x * 0.8 + dx * 0.2, this.speed.y * 0.8 + dz * 0.2); else this.speed.set(0, 0);
     this.eye.set(x, z);
+    let fresh = false;
     if (!this.job) {
       // (a map takes some frames to draw, and is read for as many more till the next is done: its middle is put where
       // you'll be half way through that. Going fast on a phone you were a sixth of its side off it by then, up against
@@ -375,58 +380,71 @@ export class LampMap {
       this.stale = false;
       // (texels on a fixed grid in the world: the same lamp writes the same into each)
       const middle = (t: number) => new THREE.Vector3(Math.round(lx / t) * t, Math.round(lz / t) * t, 1 / (size * t));
-      const na = middle(near), fa = middle(far), reach = LAMP.reach * 2.5, d = lamps.data;
-      let w = 0, to = this.snap;
-      const take = (i: number) => {
-        if (w + STRIDE > to.length) { to = new Float32Array(Math.max(4096, to.length * 2)); to.set(this.snap); this.snap = to; }
-        const from = i * STRIDE;
-        to[w] = d[from]!; to[w + 1] = d[from + 1]!; to[w + 2] = d[from + 2]!; to[w + 3] = d[from + 3]!; to[w + 4] = d[from + 4]!;
-        w += STRIDE;
-      };
-      lamps.within(na.x, na.y, (size * near) / 2 + reach, take);
-      const n0 = w / STRIDE;
-      lamps.within(fa.x, fa.y, (size * far) / 2 + reach, take);
-      this.job = { n0, n: w / STRIDE, k: 0, na, fa };
+      const na = middle(near), fa = middle(far), reach = LAMP.reach * 2.5;
+      this.job = { lists: [lamps.squares(na.x, na.y, side / 2 + reach, false), lamps.squares(fa.x, fa.y, (size * far) / 2 + reach, true)], at: [na, fa], half: 0, q: 0, i: 0, n0: 0 };
       this.stats.frames = 0;
+      fresh = true;
     }
-    const job = this.job, { n0, n } = job, rt = this.rts[1 - this.shown]!;
+    const job = this.job, rt = this.rts[1 - this.shown]!;
     // (a first map, or one a long way from where you are now, is wanted at once)
-    const now = all || !this.ready || Math.hypot(x - this.at[0].x, z - this.at[0].y) > (size * near) / 3;
+    const now = all || !this.ready || Math.hypot(x - this.at[0].x, z - this.at[0].y) > side / 3;
     const was = renderer.getRenderTarget(), auto = renderer.autoClear;
     renderer.autoClear = false;
-    const a = this.buf.array as Float32Array;
-    const half = (k: 0 | 1) => { rt.viewport.set(k * size, 0, size, size); rt.scissor.set(k * size, 0, size, size); renderer.setRenderTarget(rt); this.mesh.material.uniforms.uAt!.value = k ? job.fa : job.na; };
-    if (job.k === 0) for (const k of [0, 1] as const) { half(k); renderer.getClearColor(_c); const ca = renderer.getClearAlpha(); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setClearColor(_c, ca); }
+    const half = (k: 0 | 1) => { rt.viewport.set(k * size, 0, size, size); rt.scissor.set(k * size, 0, size, size); renderer.setRenderTarget(rt); this.mesh.material.uniforms.uAt!.value = job.at[k]; };
+    if (fresh) for (const k of [0, 1] as const) { half(k); renderer.getClearColor(_c); const ca = renderer.getClearAlpha(); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setClearColor(_c, ca); }
+    let done = false;
     do {
-      const from = job.k, inFar = from >= n0, end = Math.min(from + share, inFar ? n : n0);
-      if (end > from) {
-        a.set(this.snap.subarray(from * STRIDE, end * STRIDE));
-        half(inFar ? 1 : 0);
+      let h = job.half, n = this.fill(h ? share * FAR_SHARE : share);
+      // (nothing left, or nothing at all, in the near half: on with the far one)
+      if (!h && !n) { h = 1; n = this.fill(share * FAR_SHARE); }
+      if (n) {
+        half(h);
         this.buf.clearUpdateRanges();
-        this.buf.addUpdateRange(0, (end - from) * STRIDE);
+        this.buf.addUpdateRange(0, n * STRIDE);
         this.buf.needsUpdate = true;
-        this.mesh.geometry.instanceCount = end - from;
+        this.mesh.geometry.instanceCount = n;
         renderer.render(this.scene, this.camera);
+        if (!h) job.n0 += n;
       }
-      job.k = end;
-    } while (now && job.k < n);
+      done = job.half === 1 && job.q >= job.lists[1].length;
+    } while (now && !done);
     renderer.setRenderTarget(was);
     renderer.autoClear = auto;
     this.stats.frames++;
-    if (job.k >= n) {
+    if (done) {
+      const [na, fa] = job.at;
       this.shown = 1 - this.shown;
-      this.at[0].copy(job.na); this.at[1].copy(job.fa);
+      this.at[0].copy(na); this.at[1].copy(fa);
       LAMPS.uLampMap.value = rt.texture;
       LAMPS.uLampLow.value = rt.textures[1]!;
-      LAMPS.uLampNear.value.set(job.na.x, job.na.y, job.na.z, LAMPS.uLampNear.value.w);
-      LAMPS.uLampFar.value.set(job.fa.x, job.fa.y, job.fa.z, 0);
+      LAMPS.uLampNear.value.set(na.x, na.y, na.z, LAMPS.uLampNear.value.w);
+      LAMPS.uLampFar.value.set(fa.x, fa.y, fa.z, 0);
       this.job = null;
       this.ready = true;
       this.took = this.stats.frames;
       this.stats.passes++;
-      this.stats.lamps = n0;
+      this.stats.lamps = job.n0;
     }
     this.stats.ms = performance.now() - t0;
+  }
+
+  /** the next lamps of the pass's half into the buffer, `most` at most; how many. (Those whose light doesn't reach into the half are passed over.) */
+  private fill(most: number): number {
+    const job = this.job!, lists = job.lists[job.half], m = job.at[job.half], r = 0.5 / m.z, a = this.buf.array as Float32Array;
+    let w = 0;
+    for (const end = most * STRIDE; w < end && job.q < lists.length;) {
+      const l = lists[job.q]!;
+      let i = job.i;
+      for (; i < l.length && w < end; i += STRIDE) {
+        const x = l[i]!, z = l[i + 1]!, reach = l[i + 3]!;
+        if (Math.abs(x - m.x) > r + reach || Math.abs(z - m.y) > r + reach) continue;
+        a[w] = x; a[w + 1] = z; a[w + 2] = l[i + 2]!; a[w + 3] = reach; a[w + 4] = l[i + 4]!;
+        w += STRIDE;
+      }
+      if (i < l.length) job.i = i; else { job.i = 0; job.q++; }
+    }
+    if (!job.half && job.q >= lists.length) { job.half = 1; job.q = job.i = 0; }
+    return w / STRIDE;
   }
 
   /** is there a map to read yet? */
