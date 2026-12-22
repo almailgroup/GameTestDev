@@ -364,6 +364,8 @@ export interface Where {
   jogging?: boolean;
   /** at the wheel of a car */
   driving?: boolean;
+  /** getting on in years, or not (if it matters) */
+  elder?: boolean;
   /** only a man or a woman */
   sex?: Sex;
 }
@@ -388,7 +390,8 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
   const folk = FOLK[group];
   const man = d.sex === "male";
   // most of those out are in their twenties to forties
-  const age = 18 + Math.floor(((r() + r()) / 2) * 52);
+  const years = (r() + r()) / 2;
+  const age = where.elder ? 58 + Math.floor(years * 20) : 18 + Math.floor(years * (where.elder === false ? 40 : 52));
   const old = Math.min(1, Math.max(0, (age - 34) / 34));
   const grey = age > 42 ? Math.min(1, ((age - 42) / 24) * (0.5 + r())) : 0;
   const hair = grey > 0.85 ? WHITE : grey > 0.4 ? GREY : choose(r, folk.hair);

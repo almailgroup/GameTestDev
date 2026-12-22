@@ -14,6 +14,8 @@ import { Phone, PHONE_LAYER } from "./engine/phone/Phone";
 import type { RayProbe } from "./engine/player/Mantle";
 import { Player, START } from "./engine/player/Player";
 import { CityLife } from "./playground/crowd/CityLife";
+import { Carried } from "./playground/crowd/Carried";
+import { FootMap } from "./playground/crowd/footmap";
 import { bodyZone, Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
 import { Hud } from "./playground/debug/Hud";
 import { PhysicsView } from "./playground/debug/PhysicsView";
@@ -270,14 +272,19 @@ async function start(): Promise<void> {
   let crowdSeed = 1;
   crowd.fill(quality.crowd, crowdSeed);
   // everyday life: in the city they keep round the player wherever they go, each with something to do
+  // (what's solid on foot, as a map: everything solid the city and its districts have built)
+  const foot = cityGround ? new FootMap(floorAt) : null;
+  foot?.add(course.solidBoxes());
   const life = cityGround ? new CityLife(crowd, {
-    ground: groundAt, sense: senseAt, floor: floorAt, traffic,
+    ground: groundAt, sense: senseAt, floor: floorAt, traffic, foot,
     land: (x, z) => cityGround.coastAt(x, z) > 1.5,
     paved: (x, z) => course.groundTop(x, z) > cityGround.heightAt(x, z) + 0.1,
   }) : null;
   life?.add(course.roads);
   life?.addSquare(course.square);
   if (metro) life?.add(metro.roads, metro.hangouts);
+  // (the bags and phones in their hands: the cups are the ambient life's)
+  const carried = new Carried(scene, quality.crowd + 8);
   // the city's ambient life: cafés and picnics at its social pockets, cups in hand, stray cats, gulls, the desert's herds
   const ambient = new Life(scene, {
     mobile: quality.mobile, metro, life,
@@ -794,6 +801,8 @@ async function start(): Promise<void> {
     floods?.update(raw, p, env.night, camera, renderer.domElement.height);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
     if (traffic) traffic.hour = env.timeOfDay;
+    // (its drivers told who's crossing)
+    if (traffic) life?.warn(traffic.obstacles);
     traffic?.update(animDt, p, camera);
     cabs?.update(animDt, camera);
     signalLamps?.update();
@@ -801,6 +810,7 @@ async function start(): Promise<void> {
     if (life) life.heat = env.weather === "winter" ? 0 : 1;
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     ambient.update(animDt, camera, p, env.timeOfDay, life?.heat ?? 1, crowd.people, !!inCity);
+    carried.update(crowd.people);
     physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
     hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: area()?.stats });

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
 import { loadCharacters } from "../engine/character/assets";
+import { Manners } from "../engine/animation/Manners";
 import { DRESSES, personFor, wearFor, type DressName, type Place, type Where } from "../engine/character/people/look";
 import type { BodyParams } from "../engine/character/params";
 
@@ -12,6 +13,8 @@ import type { BodyParams } from "../engine/character/params";
  *   ?dress=abaya,polo&n=6          these, six of each (other seeds)
  *   ?place=souq&n=24&winter=1      who's at a kind of place
  *   &clip=M_Neutral_Walk_Loop_F&t=0.4     in a clip, at a moment (0 … 1 of it); &strip=8: one person, eight moments
+ *   &greet=shake|nose|cheek&s=1.6  in twos, greeting (as playground/crowd/social.ts has them), at that second of it
+ *   &holds=bag|phone               something in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &turn=180                      the people turned round; &heavy=1, &thin=1: their build; &tags=0
@@ -83,6 +86,21 @@ const people = asked.map((p, i) => {
   return c;
 });
 
+// ---- greeting each other, or with something in hand: posed over the clip, as in the street
+const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get("holds") as "bag" | "phone" | null;
+if (greet || holds) {
+  const near = { shake: 0.84, nose: 0.67, cheek: 0.62 };
+  const manners = people.map(c => new Manners(c));
+  if (greet) for (let i = 0; i + 1 < people.length; i += 2) {
+    const a = people[i]!, b = people[i + 1]!, apart = (near[greet] * (a.scale + b.scale)) / 2, x = (i / 2 - (people.length / 2 - 1) / 2) * num("gap", 1.6);
+    a.root.position.set(x - apart / 2, 0, 0); b.root.position.set(x + apart / 2, 0, 0);
+    a.root.rotation.set(0, Math.PI / 2, 0); b.root.rotation.set(0, -Math.PI / 2, 0);
+    for (const [k, o] of [[i, b], [i + 1, a]] as const) { manners[k]!.start("shake", 3, o); if (greet !== "shake") manners[k]!.leanIn(greet, greet === "nose" ? 2.1 : 2.4, o); }
+  }
+  for (const m of manners) m.holds = holds;
+  for (let t = 0; t < num("s", 1.6); t += 1 / 60) people.forEach((c, i) => { manners[i]!.undo(); c.update(1 / 600); c.root.updateMatrixWorld(true); manners[i]!.apply(1 / 60, c.root.rotation.y); });
+}
+
 const fov = num("fov", 30), camera = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.05, 300);
 const wide = Math.min(perRow, asked.length) * gap;
 const need = Math.max((wide / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) / camera.aspect), 1.15 / Math.tan(THREE.MathUtils.degToRad(fov / 2)));
@@ -102,7 +120,7 @@ let calls = 0, triangles = 0;
 function draw(): void {
   for (const c of people) {
     if (lod !== null) c.showDetail(Number(lod));
-    c.update(0);
+    if (!greet && !holds) c.update(0);
   }
   renderer.info.autoReset = false;
   renderer.info.reset();
@@ -112,7 +130,7 @@ function draw(): void {
   triangles = renderer.info.render.triangles;
 }
 // (drawn until everyone has the level of detail they want: one person's is made at a time)
-for (let i = 0; i < 4 + people.length * 2; i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else for (const c of people) c.update(0); await new Promise(r => setTimeout(r, 14)); }
+for (let i = 0; i < 4 + people.length * 2; i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else if (!greet && !holds) for (const c of people) c.update(0); await new Promise(r => setTimeout(r, 14)); }
 document.getElementById("info")!.textContent = `${people.length} people, ${calls} draws, ${Math.round(triangles / 1000)}k triangles (shadows included)`;
 if (q.get("tags") !== "0") {
   people.forEach((c, i) => {

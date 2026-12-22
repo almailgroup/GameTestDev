@@ -7,8 +7,8 @@
  *   neighbours' at the nodes on the tiles' edges, with its signalised junctions; and their poles
  *   (the Kit's traffic light, instanced) with the lit lamps on them (traffic/SignalLamps.ts)
  * - the street lamps: posts all along the roads (instanced), lit at night (env/NightLights.ts)
- * - the walks people keep to and the places they gather (playground/crowd/CityLife.ts), and where a
- *   point is raised pavement
+ * - the walks people keep to, where they cross the roads and the places they go
+ *   (playground/crowd/CityLife.ts), and where a point is raised pavement
  * - the parked cars (env/carSpots.ts, drawn by traffic/ParkedCars.ts): where the buildings' worker
  *   put them (blocks/life.ts), as long as those buildings are drawn in full
  *
@@ -28,7 +28,7 @@ import type { LampLayer } from "../RealWorld";
 import type { BlockSpots } from "../blocks";
 import { H, hash, styleOf } from "../streets/style";
 import type { RealTile } from "../types";
-import { lampLight, lampPosts, signalHeads, trafficRoads, walkRoads } from "./roads";
+import { crossingsOf, lampLight, lampPosts, signalHeads, trafficRoads, walkRoads, type TileCrossing } from "./roads";
 
 /** what the life layer needs of the streamed world */
 export interface LifeWorld {
@@ -38,8 +38,14 @@ export interface LifeWorld {
 
 /** what it needs of the people's director (CityLife) */
 export interface LifeDirector {
-  add(roads: Road[], hangouts?: Hangout[]): void;
-  remove(roads: Road[], hangouts?: Hangout[]): void;
+  add(roads: Road[], hangouts?: Hangout[], crossings?: TileCrossing[]): void;
+  remove(roads: Road[], hangouts?: Hangout[], crossings?: TileCrossing[]): void;
+}
+
+/** the people's map of what's solid (playground/crowd/footmap.ts): told of the lamp posts and the lights' poles, which the physics leaves out */
+export interface LifeFoot {
+  posts(list: Iterable<{ x: number; z: number; y: number; r?: number; h?: number }>): unknown;
+  remove(posts: never): void;
 }
 
 export interface RealLifeOptions {
@@ -47,6 +53,7 @@ export interface RealLifeOptions {
   world: LifeWorld;
   traffic: Traffic | null;
   life: LifeDirector | null;
+  foot?: LifeFoot | null;
   /** the night lights (the street lamps' light) */
   lamps: LampLayer | null;
   /** parked cars written down (default: yes) */
@@ -70,6 +77,9 @@ interface TileLife {
   lamps: number;
   lampsDone: boolean;
   walks: Road[] | null;
+  crossings: TileCrossing[];
+  /** its posts and poles, in the people's map of what's solid */
+  solid: unknown[];
   /** the spots drawn in (the buildings' at lod 0), and what was made of them */
   spots: Pick<BlockSpots, "cars" | "people"> | null;
   owner: THREE.Object3D | null;
@@ -156,7 +166,7 @@ export class RealLife {
       if (!l || l.tile !== t.tile) {
         if (l) this.drop(l);
         l = {
-          key: t.key, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null,
+          key: t.key, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
           spots: null, owner: null, parked: 0, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null,
         };
         this.tiles.set(t.key, l);
@@ -251,6 +261,7 @@ export class RealLife {
     m.castShadow = false;
     this.o.scene.add(m);
     l.poles = m;
+    if (this.o.foot) l.solid.push(this.o.foot.posts(heads.map(h => ({ x: h.x, z: h.z, y: h.y, r: 0.12 }))));
     const traffic = this.o.traffic;
     if (traffic) {
       l.lights = new SignalLamps(this.o.scene, heads, (x, z, heading) => traffic.signalAt(x, z, heading));
@@ -273,6 +284,7 @@ export class RealLife {
       this.o.scene.add(m);
       l.posts.push(m);
     }
+    if (this.o.foot) l.solid.push(this.o.foot.posts(posts.map(p => ({ x: p.x, z: p.z, y: p.y, r: 0.12 }))));
     if (this.o.lamps) {
       const flat = new Float32Array(posts.length * 3);
       posts.forEach((p, k) => flat.set(lampLight(p), k * 3));
@@ -282,10 +294,10 @@ export class RealLife {
   }
 
   private addWalks(l: TileLife): void {
-    l.walks = walkRoads(l.tile);
+    l.walks = walkRoads(l.tile, true);
     // (the pavements, for `paved`: from the kerb's back out the pavement's width)
     for (const r of l.walks) {
-      if (r.ys) continue;
+      if (r.ys || r.lane) continue;
       const tr = l.tile.roads.find(o => o.pts === r.pts);
       const h = r.width / 2, side = styleOf(tr?.cls ?? "residential").side, up = H.road + H.raised;
       for (let k = 1; k < r.pts.length; k++) {
@@ -301,8 +313,9 @@ export class RealLife {
       }
     }
     // the bus stops: people wait there
-    l.stops = l.tile.points.filter(p => p.kind === "bus_stop").map(p => ({ kind: "wait" as const, x: p.x, y: this.o.world.floorAt(p.x, p.z), z: p.z, heading: 0, r: 1.6, room: 3 }));
-    this.o.life?.add(l.walks, l.stops);
+    l.crossings = crossingsOf(l.tile);
+    l.stops = l.tile.points.filter(p => p.kind === "bus_stop").map(p => ({ kind: "wait" as const, what: "bus" as const, x: p.x, y: this.o.world.floorAt(p.x, p.z), z: p.z, heading: 0, r: 1.6, room: 3 }));
+    this.o.life?.add(l.walks, l.stops, l.crossings);
   }
 
   private addSpots(l: TileLife, spots: Pick<BlockSpots, "cars" | "people">, owner: THREE.Object3D | null): void {
@@ -335,8 +348,10 @@ export class RealLife {
     if (l.lamps) this.o.lamps?.removeGroup(`street ${l.key}`);
     l.lamps = 0;
     l.lampsDone = false;
-    if (l.walks && this.o.life) this.o.life.remove(l.walks, l.stops ?? []);
-    l.walks = null; l.stops = null;
+    if (l.walks && this.o.life) this.o.life.remove(l.walks, l.stops ?? [], l.crossings);
+    l.walks = null; l.stops = null; l.crossings = [];
+    for (const s of l.solid) this.o.foot?.remove(s as never);
+    l.solid = [];
     for (const key of new Set(l.paveKeys)) {
       const list = this.pave.get(key);
       if (!list) continue;
