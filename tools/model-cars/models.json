@@ -1545,6 +1545,91 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "charger-rt": {
+      "title": "2012 Dodge Charger R/T Sedan 4D",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/5ad6db0db9ec44aaa63e1c9f3be54a6e",
+      "uid": "5ad6db0db9ec44aaa63e1c9f3be54a6e",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 18,
+        "shape": {
+          "length": 5.077,
+          "width": 2.083,
+          "height": 1.49,
+          "wheels": 4,
+          "profile": [0.8, 0.76, 0.79, 0.92, 0.96, 0.99, 1, 1, 0.99, 0.96, 0.88, 0.73, 0.69, 0.66, 0.64, 0.6]
+        }
+      },
+      "make": "Dodge",
+      "model": "Charger R/T",
+      "known": true,
+      "triangles": {
+        "near.body": 24158,
+        "near.door": 2374,
+        "near.steer": 1949,
+        "near.wheel": 1411,
+        "lod.body": 13512,
+        "mid.body": 6754,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 24158,
+        "near.door": 2374,
+        "near.steer": 1949,
+        "near.wheel": 1411
+      },
+      "bytes": {
+        "near": 619952,
+        "phone": 518584,
+        "lods": 284156
+      },
+      "sourceTriangles": 34660,
+      "meta": {
+        "uid": "5ad6db0db9ec44aaa63e1c9f3be54a6e",
+        "name": "2012 Dodge Charger R/T Sedan 4D",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://file.kelleybluebookimages.com/kbb/base/house/2012/2012-Dodge-Charger-FrontSide_DOCHRGRRT121_640x480.jpg)\n\nWith its iconic character, contemporary fastback four-door coupe proportions, world-class performance, craftsmanship and refinement, and state-of-th",
+        "tags": [
+          "2012",
+          "sedan",
+          "charger",
+          "dodge",
+          "4-door",
+          "dodge-charger",
+          "charger-rt",
+          "dodge-charger-rt",
+          "real-racing-3"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @vuckyz123"
+      ]
+    },
     "ls500h": {
       "title": "2023 Lexus LS 500h",
       "author": "Ddiaz Design",

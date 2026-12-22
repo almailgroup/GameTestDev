@@ -940,6 +940,55 @@
       "v": "5742a6 5e56fc 2f8ab9"
     },
     {
+      "id": "charger-rt",
+      "file": "charger-rt.glb",
+      "phone": "charger-rt.phone.glb",
+      "lods": "charger-rt.lods.glb",
+      "format": "model",
+      "category": "sedan",
+      "weight": 1,
+      "recolour": true,
+      "label": "V8 family saloon",
+      "specs": {
+        "kw": 276,
+        "nm": 536,
+        "kg": 1930,
+        "wheelbase": 3.048,
+        "gears": [3.59, 2.19, 1.41, 1, 0.83],
+        "reverse": 3.16,
+        "final": 2.65,
+        "to100": 5.9,
+        "top": 235,
+        "drive": "rwd",
+        "engine": "v8",
+        "redline": 5800,
+        "springs": "saloon",
+        "handling": {"front":0.535,"cg":0.56,"circle":11.5,"turns":2.6,"tyre":"highway","tyreR":0.358,"pad":0.83,"stop":39.2,"under":2.6,"spare":0.05,"cd":0.31,"area":2.38,"split":0,"centre":"open","springs":{"front":[1.3,0.085,0.075,48],"rear":[1.42,0.09,0.085,50],"roll":4,"damp":0.95,"anti":1},"shift":0.3,"stall":2.1,"lag":0.04,"slip":1.3,"esc":9,"nm":0.9}
+      },
+      "size": {
+        "length": 5.077,
+        "width": 2.083,
+        "height": 1.49
+      },
+      "wheelbase": 3.052,
+      "wheel": {
+        "radius": 0.366,
+        "width": 0.26
+      },
+      "wheels": [
+        [0.798, 1.607],
+        [-0.798, 1.606],
+        [0.798, -1.444],
+        [-0.798, -1.445]
+      ],
+      "steer": {
+        "at": [0.377, 0.9, 0.412],
+        "own": true
+      },
+      "door": true,
+      "v": "d16cfa 8ce135 4b9238"
+    },
+    {
       "id": "ls500h",
       "file": "ls500h.glb",
       "phone": "ls500h.phone.glb",

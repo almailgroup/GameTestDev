@@ -594,6 +594,11 @@ const TWEAKS = {
     door: { outline: [[0.65, 0.3], [0.65, 0.9], [0.47, 0.95], [0, 1.36], [-0.63, 1.36], [-0.63, 0.3]], cut: [{ match: /\|CarPaint$/, x: 0.6 }, { match: /\|windows$/, x: 0.55 }, { match: /\|details$/, x: 0.66 }] },
     covers: [{ on: "wheel", r: 0.03, dome: 0.002 }],
   },
+  // the V8 saloon: its doors are named; the marks on its wheel caps and the steering wheel's boss printed
+  "5ad6db0db9ec44aaa63e1c9f3be54a6e": {
+    door: /LOD_A_(DOOR|GLASS)_LEFT_mm|INT_DOOR_LEFT_mm|INT_MIRROR_(GLASS_)?LEFT_mm/,
+    covers: [{ on: "wheel", r: 0.032, dome: 0.002 }, { on: "steer", r: [0.03, 0.022], dome: 0.002 }],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */

@@ -65,6 +65,7 @@ export const KNOWN = [
   { match: /range.?rover.?sport/, make: "Land Rover", model: "Range Rover Sport SVR", label: "tuned performance SUV", kw: 405, nm: 680, kg: 2335, length: 4.872, wheelbase: 2.923, gears: ZF8, reverse: 3.32, final: 3.31, to100: 4.7, top: 260, drive: "4wd", engine: "sc", redline: 6500, springs: "air" },
   { match: /\b330i\b/, make: "BMW", model: "330i xDrive", label: "sports saloon", kw: 190, nm: 400, kg: 1660, length: 4.713, wheelbase: 2.851, gears: [5.25, 3.36, 2.172, 1.72, 1.316, 1.0, 0.822, 0.64], reverse: 3.712, final: 2.813, to100: 5.6, top: 250, drive: "awd", engine: "turbo", redline: 6500, springs: "saloon" },
   { match: /j(oh|ho)n.?cooper.?works|\bjcw\b/, make: "Mini", model: "John Cooper Works", label: "hot hatchback", kw: 170, nm: 320, kg: 1295, length: 3.874, wheelbase: 2.495, gears: [4.459, 2.508, 1.556, 1.142, 0.851, 0.672], reverse: 3.185, final: 3.502, to100: 6.1, top: 246, drive: "fwd", engine: "turbo", redline: 6500, springs: "sports" },
+  { first: true, match: /charger.?r\/?t\b/, make: "Dodge", model: "Charger R/T", label: "V8 family saloon", kw: 276, nm: 536, kg: 1930, length: 5.077, wheelbase: 3.048, gears: [3.59, 2.19, 1.41, 1.0, 0.83], reverse: 3.16, final: 2.65, to100: 5.9, top: 235, drive: "rwd", engine: "v8", redline: 5800, springs: "saloon" },
 ];
 // (a row marked `first` is looked at before the plainer rows its page's words match too: a model's other engine or trim)
 KNOWN.sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0));

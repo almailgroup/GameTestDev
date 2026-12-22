@@ -95,6 +95,7 @@ export const PLATE_AT: Readonly<Record<string, { front: PlateWant; rear: PlateWa
   "range-sport": { front: { shape: "long", y: 0.645 }, rear: { shape: "gulf", y: 0.985 } },
   "bmw-330i": { front: { shape: "long", y: 0.465 }, rear: { shape: "gulf", y: 0.5 } },
   "mini-jcw": { front: { shape: "long", y: 0.465 }, rear: { shape: "long", y: 0.798 } },
+  "charger-rt": { front: { shape: "gulf", y: 0.465 }, rear: { shape: "gulf", y: 0.585 } },
 };
 
 /** where a model's plates go; one nobody has placed: the middle of the bumper, and of the boot lid or tailgate's foot */

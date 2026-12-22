@@ -232,6 +232,14 @@ export const HANDLING = {
     shift: 0.2, stall: 1.8, lag: 0.15, launch: 0.9, slip: 1.2, esc: 10, nm: 0.98,
     real: { to60: 5.6, quarter: [14.2, 161], top: 246, est: ["stop", "pad"] },
   },
+  "Charger R/T": {
+    says: "A big, easy V8 saloon: rumbles off, one back wheel scrabbling, rolls and settles, a slow old gearbox",
+    front: 0.535, cg: 0.56, circle: 11.5, turns: 2.6, tyre: "highway", tyreR: 0.358, pad: 0.83, stop: 39.2, under: 2.6, spare: 0.05, cd: 0.31, area: 2.38,
+    split: 0, centre: "open", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.3, 0.085, 0.075, 48], rear: [1.42, 0.09, 0.085, 50], roll: 4, damp: 0.95, anti: 1 },
+    shift: 0.3, stall: 2.1, lag: 0.04, slip: 1.3, esc: 9, nm: 0.9,
+    real: { to60: 5.5, quarter: [14.0, 163], top: 235, est: ["to60", "quarter", "stop", "pad", "top"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */
