@@ -45,8 +45,20 @@ the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json
   - **What it shows:** the game's own map: the desert shaded by its rises, the sea by its depth,
     the land borders dashed, the country and sea names, the places and you. It opens showing the
     whole country.
-  - **Using it:** drag, scroll to zoom, and click a place or anywhere on Kuwait's land to teleport
-    there. On a controller, the D-pad picks a place and A goes there.
+  - **Using it:** it sets where you're going: the way there is drawn along the roads, with how far
+    it is, on the map and on the mini map. A place picked gets a card (its names, what it is, how
+    far, the button). Going there at once is a held button, so it can't happen by accident.
+    - **Controller:** the left stick moves the map under a crosshair, the right trigger zooms in and
+      the left out (so does the right stick, up and down). A (Cross) makes what the crosshair's on
+      where you're going (it leans onto a place's mark when near), and A again there clears it. X
+      (Square) held for 0.6 s goes there at once, the D-pad steps through the list, a press of the
+      right stick comes back to where you are, B (Circle) or View closes.
+    - **Keyboard and mouse:** WASD or the arrows move, + and − or the wheel zoom, drag moves. A click
+      on a mark, a name or the list picks it; a click on open land, or Enter, makes it where you're
+      going. G held goes there at once, C comes back to where you are, Tab or Escape closes.
+    - **Touch:** drag, pinch, tap a mark or a spot to pick it; its card has the buttons.
+    - The hints along the bottom show the buttons of what's in hand: Xbox letters, PlayStation
+      shapes, or the keys.
 - **Hover mode:** O, the map screen's "Hover over the map" button, or Y on the map screen.
   - **What it does:** a free camera to fly over the map at any height while your character waits.
   - **Keyboard:** WASD flies, Space or E rises, C or Q sinks, Shift is faster, the mouse looks, the

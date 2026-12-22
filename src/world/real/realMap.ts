@@ -11,6 +11,7 @@
  * the place names (places.ts) coming in as you zoom: the cities, the towns, then the suburbs, the
  * areas and the landmarks. © OpenStreetMap contributors, in the corner.
  */
+import { KIND_WORDS } from "../kuwait/mapPad";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { MapScreen, type MapView } from "../kuwait/MapScreen";
 import { declutter, nameKey, type LabelBox, type PlaceName } from "./places";
@@ -157,6 +158,8 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     },
     labels: (g, at, scale, view, taken) => roadLabels(g, at, scale, view, taken, roads),
   });
+  // (a site's kind on its card; a town's comes from the map's own names)
+  screen.what = i => KIND_WORDS[places[i]?.site?.kind ?? ""] ?? "";
   return { screen, places };
 }
 

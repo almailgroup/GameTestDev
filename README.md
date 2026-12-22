@@ -204,7 +204,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `C` | Crouch / stand up (at a sprint: slide) |
 | Hold `Q` | Aim: strafe, the camera in over the shoulder (LT on a gamepad) |
 | `M` | Phone (D-pad up on a gamepad) |
-| `Tab` | The map of Kuwait: pick a place to go there (View on a gamepad); the place names come in as you zoom (wheel, or pinch) |
+| `Tab` | The map of Kuwait (View on a gamepad): pick where you're going and the way is drawn along the roads. Gamepad: the left stick moves, RT / LT (R2 / L2) zoom in and out, A (Cross) sets or clears the destination at the crosshair, X (Square) held goes there at once, B closes. Keys: WASD, `+` `-`, `Enter`, `G` held, `C` for where you are. The place names come in as you zoom (wheel, or pinch) |
 | `O` | Hover mode: fly a free camera over the map, the place names floating over it (`L` hides them), `Enter` to land |
 | `1`–`8` | Go to a place in Kuwait City |
 | `R` | Back to the start |

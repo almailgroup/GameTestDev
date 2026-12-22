@@ -52,6 +52,7 @@ import { splitAtJunctions } from "./world/traffic/roadnet";
 import { createSkyTools } from "./playground/ui/skytools";
 import { FogSetting } from "./world/env/fogSetting";
 import { MapScreen } from "./world/kuwait/MapScreen";
+import { withheld } from "./world/kuwait/mapPad";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
@@ -615,6 +616,7 @@ async function start(): Promise<void> {
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
+  if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps, parkedCars });
   // the viewpoints, photo mode, and the pause menu that holds them
@@ -646,7 +648,7 @@ async function start(): Promise<void> {
     // a button that closes a menu (A picks a place on the map or lands from hover mode, B backs out
     // of them or the phone) isn't also the game's this frame: no jump, no stumble on the way out
     const menuWas = !!mapScreen?.open || !!hover?.active || phone.out;
-    // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes)
+    // the map screen: open and close it; while it's open the game waits and the controls are the map's
     if (hover && !phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
     if (hover?.active && flyLabels && input.tapped("KeyL")) { flyLabels.enabled = !flyLabels.enabled; hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover?.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
@@ -664,13 +666,7 @@ async function start(): Promise<void> {
     }
     // (not with the phone out: the two would share the same keys)
     if (mapScreen && !hover?.active && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
-    if (mapScreen?.open) {
-      if (input.padTapped("Right") || input.padTapped("Down")) mapScreen.step(1);
-      if (input.padTapped("Left") || input.padTapped("Up")) mapScreen.step(-1);
-      if (input.padTapped("A")) mapScreen.choose();
-      else if (input.padTapped("X")) mapScreen.chooseDestination();
-      else if (input.tapped("Escape") || input.padTapped("B")) mapScreen.toggle();
-    }
+    if (mapScreen?.open) mapScreen.control(input);
     const paused = tools.paused || !!mapScreen?.open;
 
     // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
@@ -713,6 +709,7 @@ async function start(): Promise<void> {
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);
+    if (mapScreen?.open) withheld(ctl);
     if (acts.photoOn) {
       acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });

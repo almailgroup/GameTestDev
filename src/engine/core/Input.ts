@@ -358,6 +358,17 @@ export class Input {
     return this.held[PAD[b]] ?? 0;
   }
 
+  /** A stick's reading now, its dead middle taken out: + right, + down (as the controller gives them). */
+  padStick(which: "L" | "R"): { x: number; y: number; m: number } {
+    const o = which === "L" ? 0 : 2;
+    return stick(this.axes[o] ?? 0, this.axes[o + 1] ?? 0);
+  }
+
+  /** The id the browser gives the controller in use ("" with none): whose buttons to draw. */
+  get padId(): string {
+    return this.pad()?.id ?? "";
+  }
+
   /** Was this key (KeyboardEvent.code) pressed since the last frame? For tool shortcuts. */
   tapped(code: string): boolean {
     return this.pressed.has(code);
