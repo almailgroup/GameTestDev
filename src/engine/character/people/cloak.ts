@@ -299,18 +299,14 @@ const STIFF_ROUND = 0.12, STIFF_DOWN = 0.1;
 /** how much further round a robe goes when it's pulled hard, before it pulls back as hard (a sprint's strides are longer than a robe is wide) */
 const GIVE = 1.3;
 /**
- * How far below the ring above it each ring stays at least, as a share of the cloth between them: down to
- * the knees; and from there on, where a heel throws the hem up behind (so it may rise, but only a little
- * each: free to, the whole hem turned up inside out in a run, and the ring of it held it there afterwards).
- */
-const GATHER = 0.45, RISE = -0.2;
-/**
  * The cloth moves at most this often, s: on a screen that shows more frames than that, those between are
  * drawn part of the way from how it lay to how it lies (and off the legs as they are by then).
  */
 const BEAT = 0.0099;
 /** a small step of the simulation, s, and how many at most a move is made in: the player's robe, and anybody else's */
 const STEP_FINE = 1 / 240, STEP_QUICK = 1 / 120, MOST_FINE = 3, MOST_QUICK = 2;
+/** legs that move no further than this from one move to the next do with the quick steps, m: walking, standing, at the wheel */
+const EASY = 0.07;
 /** the small steps it settles in when it starts (somebody in the street is still bending with their legs then, for the most part) */
 const SETTLE_FINE = 40, SETTLE_QUICK = 8;
 
@@ -408,7 +404,6 @@ export class Cloak {
     } else {
       this.pose(mesh.skeleton, sx, sy, sz, false);
       if (gone > BEAT) {
-        const t = Math.min(gone, 0.1), steps = Math.min(this.quick ? MOST_QUICK : MOST_FINE, Math.max(1, Math.ceil(t / (this.quick ? STEP_QUICK : STEP_FINE) - 0.01))), h = t / steps;
         this.was.set(p);
         // the ground they cover: the net stays where it is in the world, unless they're carried (a car, a boat, a lift)
         const ux = mx / gone, uy = my / gone, uz = mz / gone, with_ = smooth(7, 10, Math.sqrt(ux * ux + uy * uy + uz * uz));
@@ -423,6 +418,8 @@ export class Cloak {
         back(this.aimWas, this.aimed * this.drape.cols * 3, 3, bx, by, bz);
         back(this.legsWas, this.legsWas.length, 3, bx, by, bz);
         back(this.rowsWas, this.rowsWas.length, 9, bx, by, bz);
+        const quick = this.quick || !stirred(this.legs, this.legsWas, EASY), t = Math.min(gone, 0.1);
+        const steps = Math.min(quick ? MOST_QUICK : MOST_FINE, Math.max(1, Math.ceil(t / (quick ? STEP_QUICK : STEP_FINE) - 0.01))), h = t / steps;
         this.clock += t;
         for (let i = 1; i <= steps; i++) this.go(h, i / steps, size);
         this.keep(sx, sy, sz);
@@ -740,9 +737,11 @@ export class Cloak {
       }
     }
 
-    // it can gather, but not fold up over itself: each ring stays below the one above
+    // it can gather, but not fold up over itself: each ring stays below the one above, the way the legs go there. Below
+    // the knees too (less: a heel lifts it level): turned up there, it's a cuff, as stiff as a tube, that stands up to
+    // the hips and never falls again
     for (let r = 1; r < rows; r++) {
-      const least = D.top + ((D.hem - D.top) * r) / (rows - 1) < 0.42 ? RISE : GATHER;
+      const least = 0.45 - 0.25 * smooth(0.5, 0.3, D.top + ((D.hem - D.top) * r) / (rows - 1));
       const o = r * 9, ax = rowsNow[o + 4]! * rowsNow[o + 8]! - rowsNow[o + 5]! * rowsNow[o + 7]!, ay = rowsNow[o + 5]! * rowsNow[o + 6]! - rowsNow[o + 3]! * rowsNow[o + 8]!, az = rowsNow[o + 3]! * rowsNow[o + 7]! - rowsNow[o + 4]! * rowsNow[o + 6]!;
       for (let w = r * W, i = r * cols * THREADS; w < (r + 1) * W; w += 3, i += THREADS) {
         const u = w - W, short = L[i]! * least - (p[w]! - p[u]!) * ax - (p[w + 1]! - p[u + 1]!) * ay - (p[w + 2]! - p[u + 2]!) * az;
@@ -792,6 +791,12 @@ export class Cloak {
 const BONES = new Float64Array(12 * 64), BACK = new THREE.Matrix4(), WAY = new Float64Array(6);
 
 const long = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z) || 1;
+
+/** has any of these places moved by more than `far` since */
+function stirred(a: Float64Array, was: Float64Array, far: number): boolean {
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i]! - was[i]!) > far) return true;
+  return false;
+}
 
 /** places that stay put in the world while what they're measured from moves on by (x, y, z) */
 function back(a: Float64Array, n: number, each: number, x: number, y: number, z: number): void {
