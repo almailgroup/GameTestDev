@@ -91,10 +91,21 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
   the real door nearest it (`Indoors.door`).
 - `goIn` has the door opened (`open`): it swings or slides as they step through, and shuts behind them.
 - Just inside, `visit` gives them somewhere to go for what they came for, and the way there and back between the
-  furniture (a grid of where there's room to walk, `WalkGrid`, made once an opened storey): a shop's shelves and its
+  furniture (a grid of where there's room to walk, `walk.ts`, made with the storey in its worker): a shop's shelves and its
   counter, a café's counter and a table, a seat in the majlis (across the yard from the gate), a place in the
-  mosque's row (the men: a woman goes on to the women's part, which isn't drawn, out of sight), a desk; in a block of flats, up the stairs and gone. A spot's kept for whoever's sent to it.
-- Somebody who was out of sight in there comes out from a back room or down the stairs (`from`).
+  mosque's row (the men: a woman goes on to the women's part, which isn't drawn, out of sight), a desk, a bench or
+  a rack in a warehouse; in a block of flats, up the stairs and gone. A spot's kept for whoever's sent to it, by the
+  crowd's own clock (the game paused, it stays theirs). Finding the way takes a millisecond or two, but for the
+  first of all in a big hall (some 7 ms, before the browser's compiled it).
+- On their way they keep to it, and nothing steers them, so `Crowd.giveWay` looks out for whoever's before them
+  (you, too): round them where there's floor beside them (`clear`), by another way if they stay there (`round`), else
+  they wait, as at a kerb: two seconds for one another, five for you, and then squeeze by slowly, so that nobody holds
+  a doorway for good; they nudge you for less than a second doing it, and aren't solid for the rest of it. Standing
+  about in there they don't sidestep into the shelves: they're eased aside only onto clear floor.
+- Nobody's gone, or there, before your eyes: at the half landing in plain view they go on up the second flight and in
+  at a flat's own door (`further`), if that floor's open, and are gone once the door's shut on them or you look away.
+- Somebody who was out of sight in there comes out from a back room, or out of a flat and down the stairs (`from`), the
+  same person as went in; not while you can see the spot, or stand by it.
 - Where the building isn't open they go in and are gone, as in any other town; if it's let go with them in it, too.
 
 ## What a mall would take

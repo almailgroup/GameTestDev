@@ -557,6 +557,10 @@ export class RealInteriors {
 
   /** the ground storey behind a door (its `id`), if it's open now; and is a storey still in? (visits.ts) */
   storeyOfDoor(id: string): BuiltStorey | null { const p = this.opens.get(id.slice(0, id.lastIndexOf("_"))); return p?.shown ? p.storeys.get(0)?.built ?? null : null; }
+  /** the storey over one, if it's open as well */
+  above(b: BuiltStorey): BuiltStorey | null { for (const p of this.opens.values()) if (p.shown && p.storeys.get(b.s)?.built === b) return p.storeys.get(b.s + 1)?.built ?? null; return null; }
+  /** somebody opens an inside door (a flat's), by where it is */
+  openAt(x: number, y: number, z: number, from: { x: number; z: number }): boolean { const d = this.at(x, y, z); if (d) this.doors.open(d, from, 2); return !!d; }
   isOpen(b: BuiltStorey): boolean { for (const p of this.opens.values()) if (p.shown && p.storeys.get(b.s)?.built === b) return true; return false; }
 
   /** the opened buildings, for a look in the console */

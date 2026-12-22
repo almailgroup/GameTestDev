@@ -234,6 +234,7 @@ export function openTransferables(r: OpenResult): Transferable[] {
   if (r.shell) geo(r.shell.outer);
   for (const s of r.storeys) {
     geo(s.outer);
+    t.push(s.walk.free.buffer);
     for (const a of [s.inner, s.glass]) if (a) t.push(a.pos.buffer, a.nor.buffer, a.col.buffer, a.uv.buffer, a.surf.buffer, a.lit.buffer, a.idx.buffer);
   }
   return t as Transferable[];
