@@ -7,6 +7,7 @@ import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from
 import { cyberMade } from "./cybertruck";
 import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
 import { paintOf } from "./catalog";
+import { dressPacked, LAMP_COLOUR, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
 import { ENV } from "../env/shared";
 
@@ -93,6 +94,8 @@ interface Made {
   swing: number;
   /** its own wheel (in its own frame: the axle along x, outside +x) */
   wheelMesh: THREE.BufferGeometry | THREE.Object3D;
+  /** more of the body and of the door, of its own materials (the Cybertruck's cabin and its door's card) */
+  cabin?: THREE.Object3D; doorCard?: THREE.Object3D;
   /** its rim's half width round from 9 o'clock (a rim that isn't round), its steering's turn at full lock */
   rimRadius?: (angle: number) => number;
   lock: number;
@@ -126,7 +129,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
       body: c.body, door: c.door, steer: c.steer, lamps: c.lamps,
       hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt,
       wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-      wheelMesh: c.wheel, rimRadius: c.rimRadius, lock: c.lock,
+      wheelMesh: c.wheel, rimRadius: c.rimRadius, lock: c.lock, cabin: c.cabin, doorCard: c.doorCard,
       plates: carLods(kind, variant)?.plates[0] ?? [],
     };
     return { made: mm, wheels: c.spots, paint: null };
@@ -202,6 +205,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   /** the model's materials this rig lights or paints (its own copies), and every one it shows (to dim their reflections at night) */
   const lampMats: { mat: THREE.MeshStandardMaterial; kind: LampKind }[] = [];
   const shown = new Set<THREE.MeshStandardMaterial>();
+  /** the packed ones' paint and lamps (packed.ts), and which lamps each has */
+  const packs: { look: PackedLook; lamps: LampKind[] }[] = [];
   const copies = new Map<THREE.Material, THREE.Material>();
   const paint = own ? new THREE.Color(own) : null;
 
@@ -215,6 +220,18 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         if (!mesh.isMesh) return;
         const swap = (m: THREE.Material): THREE.Material => {
           const sm = m as THREE.MeshStandardMaterial, lamp = sm.userData.lampKind as LampKind | undefined;
+          if (sm.userData.packed) {
+            let c = copies.get(m) as THREE.MeshStandardMaterial | undefined;
+            if (!c) {
+              copies.set(m, c = sm.clone());
+              const look = dressPacked(c);
+              if (paint) look.paint.set(paint.r, paint.g, paint.b, 1);
+              packs.push({ look, lamps: (sm.userData.lamps ?? []) as LampKind[] });
+              ownMats.push(c);
+              shown.add(c);
+            }
+            return c;
+          }
           const recolour = paint && sm.userData.role === "paint";
           if (!lamp && !recolour) { shown.add(sm); return m; }
           let c = copies.get(m) as THREE.MeshStandardMaterial | undefined;
@@ -244,6 +261,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   root.add(part(mm.body, "body", true));
+  if (mm.cabin) root.add(part(mm.cabin, "cabin", false));
   const plates = new PlatePair(plateFor(++rigs, kind.category), mm.plates);
   root.add(plates.mesh);
 
@@ -276,6 +294,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     pivot.name = "door";
     pivot.position.set(...mm.hinge);
     pivot.add(part(mm.door, "door panel", true));
+    if (mm.doorCard) pivot.add(part(mm.doorCard, "door card", false));
     root.add(pivot);
     const swing = mm.swing;
     door = {
@@ -358,20 +377,21 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         a.array[0] = now.head; a.array[1] = now.brake; a.array[2] = now.reverse; a.array[3] = w;
         a.needsUpdate = true;
       }
-      // (a model's lamps: their own materials, lit)
-      if (lampMats.length) {
+      // (a model's lamps lit: each kind's own material, or its number on a packed one's corners)
+      if (lampMats.length || packs.length) {
         const blink = blinkAt(ENV.time.value);
+        const level = (k: LampKind): number => k === "head" ? now.head * LAMP_POWER.head * 0.6
+          : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
+          : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 3
+          : k === "brake" ? now.brake * 3.5
+          : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
+          : (k === "indL" ? now.indicator > 0 : now.indicator < 0) ? blink * 3 : 0;
         for (const { mat, kind: k } of lampMats) {
-          const level = k === "head" ? now.head * LAMP_POWER.head * 0.6
-            : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
-            : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 3
-            : k === "brake" ? now.brake * 3.5
-            : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
-            : (k === "indL" ? now.indicator > 0 : now.indicator < 0) ? blink * 3 : 0;
           if (!mat.emissiveMap) mat.emissive.set(LAMP_COLOUR[k]);
           else mat.emissive.set(0xffffff);
-          mat.emissiveIntensity = level;
+          mat.emissiveIntensity = level(k);
         }
+        for (const { look, lamps: has } of packs) for (const k of has) look.lamps[PACKED_LAMPS.indexOf(k)] = level(k);
       }
       // (the reflections dimmed at night)
       const env = envLevel();
@@ -437,8 +457,6 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
 }
 
 /** the lamps' colours (a lamp material without a glow picture of its own) */
-const LAMP_COLOUR: Record<LampKind, string> = { head: "#fff3e2", drl: "#f4f8ff", tail: "#ff1a10", brake: "#ff1408", reverse: "#ffffff", indL: "#ff8a10", indR: "#ff8a10" };
-
 function mid(a: V3, b: V3): V3 {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(a[2], b[2])];
 }

@@ -1,7 +1,11 @@
-// The catalog (src/world/traffic/catalog.json) and the credits written from it (public/assets/vehicles/CREDITS.md).
+// The catalog and the credits written from it (public/assets/vehicles/CREDITS.md). It's kept in two:
+// what the game needs (src/world/traffic/catalog.json: it goes out with the game's code), and the rest,
+// which only these tools and the credits need (tools/model-cars/models.json: each model's page, author
+// and licence, what it was built from, its files' sizes). Here they're read as one and written apart.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Sketchfab's licences: which allow a changed copy to be shared (and on what terms) */
 const LICENCES = {
@@ -36,39 +40,58 @@ function guessSlug(label) {
   return ["by", /noncommercial/.test(t) && "nc", /noderiv/.test(t) && "nd", /sharealike/.test(t) && "sa"].filter(Boolean).join("-");
 }
 
+/** the tools' side of the catalog */
+const SIDE = join(dirname(fileURLToPath(import.meta.url)), "models.json");
+/** what the game reads of a model (src/world/traffic/catalog.ts says what each is) */
+const GAME = ["id", "file", "phone", "lods", "format", "category", "weight", "recolour", "label", "specs", "size", "wheelbase", "wheel", "wheels", "steer", "door"];
+
+/** The catalog, each model with both sides of what's known of it. */
 export function readCatalog(file) {
-  const f = file;
-  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { about: ABOUT, models: [] };
+  if (!existsSync(file)) return { about: ABOUT, models: [] };
+  const cat = JSON.parse(readFileSync(file, "utf8")), side = existsSync(SIDE) ? JSON.parse(readFileSync(SIDE, "utf8")).models : {};
+  return { ...cat, models: cat.models.map(m => ({ ...m, ...side[m.id] })) };
 }
 
-const ABOUT = "The game's vehicles (each from a model on Sketchfab: see CREDITS.md). Written by tools/build-model-cars.mjs; read by src/world/traffic/catalog.ts. category: suv | luxury_suv | pickup | sedan | hatchback | coupe | van | taxi | bus | truck | motorbike; weight: its share of its kind's traffic; recolour: whether the traffic may paint it other colours; specs: the real vehicle's (kW, Nm, kg, m, km/h, s).";
+/**
+ * Whom the model's page thanks, as its maker wrote it: the lines "Credits: …" and "Based on …" (or
+ * "Model from …") of its description, as plain text.
+ */
+export function thanksIn(description) {
+  return String(description ?? "").split(/\r?\n/).map(l => l.replace(/[*`<>|[\]\\]/g, "").trim())
+    .filter(l => l.length < 200 && /^(credits?\s*:|based on\b|model from\b)/i.test(l));
+}
+
+const ABOUT = "The game's vehicles (each from a model on Sketchfab: see public/assets/vehicles/CREDITS.md; the rest of what's known of each is in tools/model-cars/models.json). Written by tools/build-model-cars.mjs; read by src/world/traffic/catalog.ts. category: suv | luxury_suv | pickup | sedan | hatchback | coupe | van | taxi | bus | truck | motorbike; weight: its share of its kind's traffic; recolour: whether the traffic may paint it other colours; specs: the real vehicle's (kW, Nm, kg, m, km/h, s).";
 
 export function writeCatalog(file, cat) {
   cat.about = ABOUT;
   const order = ["suv", "luxury_suv", "pickup", "sedan", "hatchback", "coupe", "van", "taxi", "bus", "truck", "motorbike"];
   cat.models.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.id.localeCompare(b.id));
   // (one model a line's too long to read; one field a line, the arrays of numbers kept on one)
-  const json = JSON.stringify(cat, null, 2).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (_, a) => `[${a.split(/,\s*/).join(", ")}]`);
-  writeFileSync(file, json + "\n");
+  const text = v => JSON.stringify(v, null, 2).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (_, a) => `[${a.split(/,\s*/).join(", ")}]`) + "\n";
+  const pick = (m, ours) => Object.fromEntries(Object.entries(m).filter(([k]) => GAME.includes(k) === ours));
+  writeFileSync(file, text({ ...cat, models: cat.models.map(m => pick(m, true)) }));
+  writeFileSync(SIDE, text({ about: "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.", models: Object.fromEntries(cat.models.map(m => [m.id, pick(m, false)])) }));
 }
 
 /** CREDITS.md, from the catalog */
 export function writeCredits(dir, cat) {
   const L = [];
   L.push("# Vehicle models: credits", "");
-  L.push("Every vehicle in this folder is made from a model published on Sketchfab, listed in the catalog", "(`src/world/traffic/catalog.json`) and built by `tools/build-model-cars.mjs` (the Cybertruck by `tools/build-vehicles.mjs`). Each is", "changed: rescaled to its real size and moved into the game's frame; simplified; faces never seen", "(the engine, the suspension, hidden inside faces) left out; the makers' badges, logos and lettering", "taken out or painted over; its pictures made smaller (WebP); the driver's door, the steering wheel", "and a wheel made separate pieces, and cheaper versions of its outside added for the traffic far off.", "");
+  L.push("Every vehicle in this folder is made from a model published on Sketchfab, listed in the catalog", "(`src/world/traffic/catalog.json`, `tools/model-cars/models.json`) and built by `tools/build-model-cars.mjs` (the Cybertruck by `tools/build-vehicles.mjs`). Each is", "changed: rescaled to its real size and moved into the game's frame; simplified; faces never seen", "(the engine, the suspension, hidden inside faces) left out; the makers' badges, logos and lettering", "taken out or painted over; its pictures made smaller (WebP); the driver's door, the steering wheel", "and a wheel made separate pieces, and cheaper versions of its outside added for the traffic far off.", "");
   const nc = cat.models.filter(m => m.licence?.nonCommercial);
   if (nc.length) {
-    L.push(`**Non-commercial models.** ${nc.length} of these models are under a NonCommercial licence (CC BY-NC or`, "CC BY-NC-SA): they, and the files made from them, may be used for non-commercial purposes only. If", "this game is ever sold, carries ads or earns money in any other way, those models have to come out", "of it (`catalog.json`'s `licence.nonCommercial`). The ShareAlike ones' files here are shared under", "the same licence as their model. The game's text calls each vehicle by its kind (\"full-size", "pickup\"), not by its maker's name.", "");
+    L.push(`**Non-commercial models.** ${nc.length} of these models are under a NonCommercial licence (CC BY-NC or`, "CC BY-NC-SA): they, and the files made from them, may be used for non-commercial purposes only. If", "this game is ever sold, carries ads or earns money in any other way, those models have to come out", "of it (`models.json`'s `licence.nonCommercial`). The ShareAlike ones' files here are shared under", "the same licence as their model. The game's text calls each vehicle by its kind (\"full-size", "pickup\"), not by its maker's name.", "");
   }
-  L.push("| File | Kind | Credit |", "|---|---|---|");
+  L.push("Where a model's page itself credits others, its lines are given as they stand there.", "", "| Files | Kind | Credit |", "|---|---|---|");
   for (const m of [...cat.models].sort((a, b) => a.id.localeCompare(b.id))) {
     const l = m.licence ?? {};
     const lic = l.url ? `[${l.name}](${l.url})` : l.name;
     const flags = [l.nonCommercial && "**Non-commercial use only.**", l.shareAlike && `This changed copy is shared under the same licence, ${l.name}.`].filter(Boolean).join(" ");
     const k = n => (Math.round((n ?? 0) / 100) * 100).toLocaleString("en-US");
     const tris = m.sourceTriangles ? ` Simplified from about ${k(m.sourceTriangles)} triangles to ${k(m.triangles?.["near.body"])} near (${k(m.triangles?.["lod.body"])}, ${k(m.triangles?.["mid.body"])} and ${k(m.triangles?.["far.body"])} further off).` : "";
-    L.push(`| \`${m.file}\`${m.phone ? `, \`${m.phone}\`` : ""} | ${m.category} | "${m.title}" (<${m.source}>) by [${m.author}](${m.authorUrl}), licensed under ${lic}. ${flags}${tris}${m.note ? ` ${m.note}` : ""} |`);
+    const thanks = m.credits?.length ? ` Its page says: ${m.credits.map(t => `“${t.replace(/https?:\/\/\S+/g, u => `<${u}>`)}”`).join("; ")}.` : "";
+    L.push(`| ${[m.file, m.phone, m.lods].filter(Boolean).map(f => `\`${f}\``).join(", ")} | ${m.category} | "${m.title}" (<${m.source}>) by [${m.author}](${m.authorUrl}), licensed under ${lic}.${flags && ` ${flags}`}${thanks}${tris}${m.note ? ` ${m.note}` : ""} |`);
   }
   L.push("");
   writeFileSync(join(dir, "CREDITS.md"), L.join("\n"));
