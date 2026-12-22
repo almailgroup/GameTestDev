@@ -228,7 +228,7 @@ export const CARS = [
  * role, and a plain colour instead of its picture], before the automatic one looks), `parts` (loose pieces, by the box they're in: { match, box,
  * both: on both sides, role }), `paintMat` (its paint's material), `door` (`outline`, `cut`:
  * door.mjs), `covers` (makers' marks covered over: cover.mjs), `paints` (squares of a picture painted
- * over: { match, rect: [left, top, right, bottom] as shares, fill, clear, art }), `steer` (`at` its middle, `r`, `tilt`, and `match` to cut it off its column).
+ * over: { match, rect: [left, top, right, bottom] as shares, fill, smooth, clear, art }), `steer` (`at` its middle, `r`, `tilt`, and `match` to cut it off its column).
  * `rhd` (its wheel's on the right, where the finder can't tell or `steer` says where: mirrored), `words` (the materials whose pictures have
  * words in them, turned back round on a mirrored model).
  * `phone` (a phone's file kept within its draw calls: `tiles`, how many repeating pictures keep a material of their own instead of
@@ -534,6 +534,26 @@ const TWEAKS = {
     drop: /D_66_Chrome|D_50_Chrome|D_95_phong26|shuangqinweizi|zuomenzi/,
     logos: [{ match: /D_75_Chrome/, box: [0.325, 0.4, 0.888, 0.937, 0.445, 0.48] }],
     covers: [{ on: "wheel", r: 0.035, dome: 0.004 }],
+  },
+  // the IS F: its badges' material has its grille's mesh too (that stays); the rest of its marks are drawn in its pictures: on the
+  // radio, the screen, the steering wheel's boss and foot, the wheels' caps and the brakes. A special saloon that keeps its blue
+  "9da178e523944b37bf70e2594e430c6d": {
+    recolour: false,
+    roles: [[/FRONTBUMPER_mm_badges|mm_chassis$/, "auto"]],
+    logos: [
+      { match: /FRONTBUMPER_mm_badges/, box: [0.36, 0.49, 0.34, 0.46, 2.2, 2.34] },
+      { match: /FRONTBUMPER_mm_badges/, box: [-0.1, 0.1, 0.5, 0.64, 2.2, 2.3] },
+    ],
+    door: /LOD_A_(INT_)?DOOR_LEFT_mm|GLASS_LEFT_mm_windows|MIRROR(_GLASS)?_LEFT_mm/,
+    paints: [
+      { match: /\|Vehicle_Interior_mm_int$/, rect: [0.235, 0.36, 0.335, 0.39] }, { match: /\|Vehicle_Interior_mm_int$/, rect: [0.75, 0.52, 0.985, 0.99], fill: [0, 0, 0] },
+      { match: /\|Vehicle_Interior_mm_sw$/, rect: [0, 0.9, 0.25, 1], fill: [53, 60, 86] }, { match: /\|Vehicle_Interior_mm_sw$/, rect: [0.86, 0.8, 1, 1] },
+      { match: /\|Vehicle_Exterior_mm_wheel$/, rect: [0.462, 0.465, 0.538, 0.535], fill: [30, 30, 32] }, { match: /\|Vehicle_Exterior_mm_wheel$/, rect: [0.865, 0.86, 0.98, 0.96], fill: [30, 30, 32] },
+      { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.185, 0.035, 0.285, 0.105] }, { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.305, 0.365, 0.375, 0.455] },
+      { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.325, 0.42, 0.47, 0.525] }, { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.96, 0.49, 1, 0.71] },
+      { match: /\|Vehicle_Exterior_mm_ext$/, rect: [0.955, 0.04, 1, 0.26] }, { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.37, 0.2, 0.48, 0.27], fill: [0, 0, 0] },
+      { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.14, 0.8, 0.21, 0.86] }, { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.15, 0.955, 0.2, 0.985] },
+    ],
   },
 };
 

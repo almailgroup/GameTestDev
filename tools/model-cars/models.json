@@ -1623,6 +1623,88 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "is-f": {
+      "title": "2013 Lexus IS-F",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/9da178e523944b37bf70e2594e430c6d",
+      "uid": "9da178e523944b37bf70e2594e430c6d",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2.3,
+        "shape": {
+          "length": 4.66,
+          "width": 2.005,
+          "height": 1.426,
+          "wheels": 4,
+          "profile": [0.77, 0.77, 0.86, 0.94, 1, 0.99, 0.99, 0.98, 0.96, 0.92, 0.75, 0.69, 0.67, 0.65, 0.6, 0.5]
+        }
+      },
+      "make": "Lexus",
+      "model": "IS F",
+      "known": true,
+      "triangles": {
+        "near.body": 26051,
+        "near.door": 3231,
+        "near.steer": 1217,
+        "near.wheel": 1620,
+        "lod.body": 13586,
+        "mid.body": 6786,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 26051,
+        "near.door": 3231,
+        "near.steer": 1217,
+        "near.wheel": 1620
+      },
+      "bytes": {
+        "near": 772044,
+        "phone": 580200,
+        "lods": 265812
+      },
+      "sourceTriangles": 38201,
+      "meta": {
+        "uid": "9da178e523944b37bf70e2594e430c6d",
+        "name": "2013 Lexus IS-F",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://platform.cstatic-images.com/xlarge/in/v2/stock_photos/e6db7bd9-4980-4eef-bf53-a4cb03263c4a/90c3049f-9ccf-49b9-9ca5-67504eedfb3c.png)\n\nMuch of the development of the new IS-F took place at Fuji Speedway and the Higashi-Fuji Technical Center in Japan. The ",
+        "tags": [
+          "lexus",
+          "2013",
+          "xe20",
+          "is-f",
+          "real-racing-3",
+          "lexus-is-f"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @VuckyZ123"
+      ]
+    },
     "maybach": {
       "title": "2021 Mercedes-Benz S-Class Maybach",
       "author": "Ddiaz Design",

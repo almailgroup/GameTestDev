@@ -156,16 +156,27 @@ export async function buildCar(cfg, file, log = console.log) {
     if (b.tex) { const r = uvRect(p, b.box); if (r) { masks.push({ material: p.material, rect: r }); badges += r.tris; } }
     else badges += dropPieces(p, b.box);
   }
-  // ---- faces that are another thing than the rest of their material, by where they are (`repaint`: { match, box, role, flat })
+  // ---- faces that are another thing than the rest of their material, by where they are (`repaint`: { match, box, role, flat }; `dark`: only where its picture's darker than this;
+  // `to`: only the ones that face this point; `print`: one of the pictures below laid over them, across the box as it's seen from `to`)
+  const printed = new Map();
   for (const r of cfg.repaint ?? []) for (const p of kept.filter(p => r.match.test(tagOf(p)))) {
     const its = [], rest = [];
     for (let t = 0; t < p.I.length; t += 3) {
       const m = [0, 1, 2].map(a => (p.P[p.I[t] * 3 + a] + p.P[p.I[t + 1] * 3 + a] + p.P[p.I[t + 2] * 3 + a]) / 3);
-      (inside(m, r.box) ? its : rest).push(p.I[t], p.I[t + 1], p.I[t + 2]);
+      const dark = r.dark === undefined || !p.UV || !p.mat.baseTex || lum(texel(p.mat.baseTex, (p.UV[p.I[t] * 2] + p.UV[p.I[t + 1] * 2] + p.UV[p.I[t + 2] * 2]) / 3, (p.UV[p.I[t] * 2 + 1] + p.UV[p.I[t + 1] * 2 + 1] + p.UV[p.I[t + 2] * 2 + 1]) / 3)) < r.dark;
+      (dark && inside(m, r.box) && (!r.to || faces(p, t, m, r)) ? its : rest).push(p.I[t], p.I[t + 1], p.I[t + 2]);
     }
     if (!its.length) continue;
     p.I = Uint32Array.from(rest);
-    kept.push({ ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(its), role: r.role, keep: !!r.keep, flat: r.flat?.map(x => lin(x / 255)) });
+    const q = { ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(its), role: r.role, keep: !!r.keep, flat: r.flat?.map(x => lin(x / 255)) };
+    if (r.print) {
+      if (!printed.has(r.print)) printed.set(r.print, await printOf(doc, r.print));
+      // (from the driver's side of it: a dashboard's left is the car's; a card's left is its front on the left door, its back on the right one)
+      const side = r.across === "z", [a0, a1] = side ? r.box.slice(4) : r.box, turn = side ? q.P[q.I[0] * 3] > 0 : true, UV = new Float32Array((q.P.length / 3) * 2);
+      for (let i = 0; i < q.P.length / 3; i++) { const s = (q.P[i * 3 + (side ? 2 : 0)] - a0) / (a1 - a0); UV[i * 2] = clamp01(turn && !side || !turn && side ? 1 - s : s); UV[i * 2 + 1] = clamp01((r.box[3] - q.P[i * 3 + 1]) / (r.box[3] - r.box[2])); }
+      Object.assign(q, printed.get(r.print), { UV, flat: undefined });
+    }
+    kept.push(q);
   }
   // ---- the marks a rule covers over (on the body, on every wheel's cap, on the steering wheel's boss)
   if (cfg.covers) {
@@ -739,7 +750,7 @@ function nearGroups(prims, tri, keep, frames) {
       if (!keep[pi][t / 3] || pc === PIECE.DROP || pc === PIECE.WHEELS) continue;
       const role = T.role[t / 3];
       const kind = LAMPS[role] ? `lamp:${LAMPS[role]}` : LOOKS[role]?.part === PART.GLASS || role === "lens" && p.mat.alpha === "BLEND" ? "glass" : role === "paint" ? "paint" : "";
-      const rubber = role === "sidewall", flat = rubber ? RUBBER : p.flat, key = `${pc}|${mid}|${kind}|${rubber ? "rubber" : flat ? "flat" : ""}`;
+      const rubber = role === "sidewall", flat = rubber ? RUBBER : p.flat, key = `${pc}|${mid}|${kind}|${rubber ? "rubber" : flat ? `flat ${flat}` : ""}`;
       let g = groups.get(key);
       if (!g) groups.set(key, g = { piece: pc, prim: p, kind, flat, rubber, I: [] });
       g.I.push(pi, p.I[t], pi, p.I[t + 1], pi, p.I[t + 2]);
@@ -1146,7 +1157,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
   const variants = new Map();
   const matFor = (g) => {
     const base = g.material ? matOf(g.material) : null;
-    const key = `${mats.indexOf(base)}|${g.kind}|${g.rubber ? "rubber" : g.flat ? "flat" : ""}`;
+    const key = `${mats.indexOf(base)}|${g.kind}|${g.rubber ? "rubber" : g.flat ? `flat ${g.flat}` : ""}`;
     let m = variants.get(key);
     if (m) return m;
     m = base ? (g.kind || g.flat ? base.clone() : base) : doc.createMaterial("plain").setBaseColorFactor([0.5, 0.5, 0.5, 1]);
@@ -1261,7 +1272,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
     if (!m) continue;
     for (const [tex, flat] of [[m.getBaseColorTexture(), q.fill ?? null], [m.getNormalTexture(), [128, 128, 255]], [m.getEmissiveTexture(), q.fill ?? [0, 0, 0]]]) {
       if (!tex || !q.normal && flat?.[2] === 255 && flat[0] === 128) continue;
-      tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear)).setMimeType("image/png");
+      tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear, q.smooth)).setMimeType("image/png");
     }
   }
   // (a few materials, their pictures side by side: a few draw calls)
@@ -1283,9 +1294,53 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
 const ART = {
   map: (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 320 180" preserveAspectRatio="none"><rect width="320" height="180" fill="#0d1319"/><g stroke="#27333d" stroke-width="5" fill="none"><path d="M0 40H320M0 96H320M0 150H320M52 0V180M118 0V180M190 0V180M262 0V180"/></g><g stroke="#394a57" stroke-width="9" fill="none"><path d="M-5 128C70 120 120 60 205 66S300 30 330 10"/></g><path d="M85 185V150H118V96H190V66L262 40" stroke="#2f8ee0" stroke-width="7" fill="none" stroke-linejoin="round"/><path d="M85 152l-9 16 9-5 9 5z" fill="#e8eef2"/><rect width="34" height="180" fill="#070a0d"/><g fill="#8b98a3"><circle cx="17" cy="24" r="6"/><rect x="11" y="50" width="12" height="12" rx="2"/><path d="M11 100l6-10 6 10z"/><circle cx="17" cy="132" r="6" fill="none" stroke="#8b98a3" stroke-width="2"/></g><rect x="236" y="8" width="76" height="26" rx="5" fill="#0a0e12" opacity=".85"/><g stroke="#e8eef2" stroke-width="2.6" fill="none"><path d="M250 14v14M258 14h8v14h-8zM276 14h8v7h-8v7h8M292 14v7h8M300 14v14"/></g></svg>`,
 };
+/** a round dial: its middle and size, how many marks, which are named, and where its needle points (degrees, from straight up) */
+const dial = (x, y, r, n, names, needle) => {
+  const at = (k, q) => { const a = (-130 + (260 * k) / n) * Math.PI / 180; return [x + Math.sin(a) * q, y - Math.cos(a) * q]; };
+  const marks = Array.from({ length: n + 1 }, (_, k) => { const [a, b] = at(k, r * 0.95), [c, d] = at(k, r * (k % 2 ? 0.86 : 0.8)); return `<path d="M${a} ${b}L${c} ${d}"/>`; }).join("");
+  const words = names.map((s, k) => { const [a, b] = at((k * n) / (names.length - 1), r * 0.62); return `<text x="${a}" y="${b + r * 0.08}">${s}</text>`; }).join("");
+  const q = needle * Math.PI / 180;
+  return `<circle cx="${x}" cy="${y}" r="${r * 1.07}" fill="#8d8d8a"/><circle cx="${x}" cy="${y}" r="${r}" fill="#0c0c0d"/><g stroke="#e8e6da" stroke-width="${Math.max(1.4, r * 0.035)}">${marks}</g><g fill="#e8e6da" font-family="sans-serif" font-size="${r * 0.25}" text-anchor="middle">${words}</g><path d="M${x - Math.sin(q) * r * 0.2} ${y + Math.cos(q) * r * 0.2}L${x + Math.sin(q) * r * 0.82} ${y - Math.cos(q) * r * 0.82}" stroke="#e2571e" stroke-width="${Math.max(2, r * 0.05)}"/><circle cx="${x}" cy="${y}" r="${r * 0.1}" fill="#26262a"/>`;
+};
+/** an air vent's slats */
+const vent = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#0d0d0e" stroke="#77736a" stroke-width="2"/>` + Array.from({ length: 5 }, (_, k) => `<path d="M${x + 5} ${y + (h * (k + 1)) / 6}H${x + w - 5}" stroke="#3a3936" stroke-width="3"/>`).join("");
+// a pickup's dashboard of the seventies, from the driver's side: the dials in their silver panel, then the radio, the heater's levers and the glovebox's strip
+ART.dash73 = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 1600 200"><rect width="1600" height="200" fill="#4c3826"/>
+<rect x="0" y="0" width="690" height="200" fill="#19191a"/><rect x="42" y="14" width="632" height="172" rx="10" fill="#a7a59f"/><g stroke="#b9b7b1" stroke-width="1">${Array.from({ length: 28 }, (_, k) => `<path d="M46 ${18 + k * 6}H670"/>`).join("")}</g>
+${dial(210, 100, 74, 16, [0, 20, 40, 60, 80], -130)}${dial(505, 100, 74, 12, ["E", "1/2", "F"], 20)}${dial(326, 58, 32, 4, ["C", "H"], -20)}${dial(390, 58, 32, 4, ["L", "H"], 10)}${dial(326, 140, 32, 4, ["-", "+"], 0)}${dial(390, 140, 32, 4, ["0", "60"], -10)}
+<g fill="#1b1b1c" stroke="#6d6b66" stroke-width="2"><circle cx="84" cy="60" r="15"/><circle cx="84" cy="140" r="15"/><circle cx="630" cy="60" r="15"/><circle cx="630" cy="140" r="15"/></g>
+<rect x="705" y="112" width="895" height="88" fill="#a7a59f"/><g stroke="#b9b7b1" stroke-width="1">${Array.from({ length: 14 }, (_, k) => `<path d="M705 ${116 + k * 6}H1600"/>`).join("")}</g>
+<rect x="725" y="122" width="190" height="68" rx="5" fill="#101011"/><rect x="765" y="130" width="110" height="22" rx="2" fill="#2b3a35"/><g stroke="#b8c4b0" stroke-width="1.5">${Array.from({ length: 12 }, (_, k) => `<path d="M${772 + k * 8.6} 134v${k % 3 ? 6 : 12}"/>`).join("")}</g><path d="M828 131v20" stroke="#e2571e" stroke-width="2"/><g fill="#c9c7c0"><circle cx="744" cy="156" r="11"/><circle cx="896" cy="156" r="11"/>${[0, 1, 2, 3, 4].map(k => `<rect x="${766 + k * 22}" y="162" width="18" height="18" rx="2"/>`).join("")}</g>
+<rect x="935" y="122" width="150" height="68" rx="5" fill="#161617"/><g stroke="#55534e" stroke-width="3"><path d="M950 142H1070M950 170H1070"/></g><g fill="#d6d4cc"><rect x="985" y="134" width="7" height="16"/><rect x="1032" y="162" width="7" height="16"/></g>${vent(1440, 122, 140, 68)}<rect x="1112" y="124" width="306" height="64" rx="3" fill="#4c3826" stroke="#2c2017" stroke-width="2"/><circle cx="1265" cy="146" r="8" fill="#c9c7c0"/></svg>`;
+ART.dash73.size = [1536, 192];
+// a door's card in the same truck: a stitched upper half, a bright strip, the armrest, the crank and the latch, carpet at the foot (its front on the left)
+ART.card73 = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 600 400"><rect width="600" height="400" fill="#80644a"/>
+<rect y="60" width="600" height="96" fill="#92704f"/><g stroke="#6d533c" stroke-width="2.5">${Array.from({ length: 24 }, (_, k) => `<path d="M${12 + k * 25} 64V152"/>`).join("")}</g><g fill="#a7a59f" stroke="#55534e"><rect x="0" y="52" width="600" height="8"/><rect x="0" y="156" width="600" height="8"/></g>
+<rect x="190" y="182" width="270" height="44" rx="14" fill="#5b442f"/><rect x="196" y="182" width="258" height="20" rx="10" fill="#94724f"/><path d="M130 214l46 40" stroke="#c4c2bb" stroke-width="10" stroke-linecap="round"/><circle cx="130" cy="214" r="14" fill="#c4c2bb"/><circle cx="178" cy="256" r="11" fill="#19191a"/>
+<rect x="96" y="104" width="62" height="16" rx="6" fill="#c4c2bb" stroke="#55534e"/><rect y="296" width="600" height="104" fill="#46362a"/><rect y="290" width="600" height="7" fill="#a7a59f"/><circle cx="80" cy="345" r="30" fill="#19191a" stroke="#6d6b66" stroke-width="3"/></svg>`;
+ART.card73.size = [480, 320];
 
-/** a picture with a square (u0 v0 u1 v1) filled: with `flat`, or the middle colour of a ring round it */
-async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = false) {
+const clamp01 = x => Math.max(0, Math.min(1, x));
+
+/** does a face's front look towards a rule's `to`? */
+function faces(p, t, m, { to, across, print }) {
+  const [a, b, c] = [0, 1, 2].map(k => { const i = p.I[t + k] * 3; return [p.P[i], p.P[i + 1], p.P[i + 2]]; });
+  const n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+  if ((to[0] - m[0]) * n[0] + (to[1] - m[1]) * n[1] + (to[2] - m[2]) * n[2] <= 0) return false;
+  // (a print only on what stands square to it)
+  return !print || Math.abs(n[across === "z" ? 0 : 2]) > 0.8;
+}
+
+/** one of the pictures (`ART`) as a material of its own */
+async function printOf(doc, name) {
+  const [w, h] = ART[name].size, png = await sharp(Buffer.from(ART[name](w, h))).png().toBuffer();
+  const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const material = doc.createMaterial(name).setBaseColorTexture(doc.createTexture(name).setImage(new Uint8Array(png)).setMimeType("image/png")).setMetallicFactor(0).setRoughnessFactor(0.6);
+  return { material, mat: { name, base: [1, 1, 1, 1], emissive: [0, 0, 0], metal: 0, rough: 0.6, alpha: "OPAQUE", baseTex: { w, h, data }, emisTex: null, mrTex: null } };
+}
+
+/** a picture with a square (u0 v0 u1 v1) filled: with `flat`, or the middle colour of a ring round it, or (`smooth`) shaded across from its four edges */
+async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = false, smooth = false) {
   const img = sharp(Buffer.from(bytes));
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, frac = x => x - Math.floor(x);
@@ -1302,8 +1357,15 @@ async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = fals
     }
     fill = ring.map(r => r.sort((a, b) => a - b)[r.length >> 1] ?? 0);
   }
+  // (the edges' colours, each the mean of a few of its neighbours along it: no streaks from one grain)
+  const edge = (n, at) => Array.from({ length: n }, (_, i) => { const s = [0, 0, 0]; let m = 0; for (let d = -6; d <= 6; d++) if (i + d >= 0 && i + d < n) { const [x, y] = at(i + d), o = (((y % H) + H) % H * W + ((x % W) + W) % W) * 4; m++; for (let a = 0; a < 3; a++) s[a] += data[o + a]; } return s.map(v => v / m); });
+  const sides = smooth && !flat ? { l: edge(y1 - y0 + 1, i => [x0 - 2, y0 + i]), r: edge(y1 - y0 + 1, i => [x1 + 2, y0 + i]), t: edge(x1 - x0 + 1, i => [x0 + i, y0 - 2]), b: edge(x1 - x0 + 1, i => [x0 + i, y1 + 2]) } : null;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const o = (((y % H) + H) % H * W + ((x % W) + W) % W) * 4;
+    if (sides) {
+      const w = [1 / (x - x0 + 1), 1 / (x1 - x + 1), 1 / (y - y0 + 1), 1 / (y1 - y + 1)], q = [sides.l[y - y0], sides.r[y - y0], sides.t[x - x0], sides.b[x - x0]], n = w[0] + w[1] + w[2] + w[3];
+      fill = [0, 1, 2].map(a => (w[0] * q[0][a] + w[1] * q[1][a] + w[2] * q[2][a] + w[3] * q[3][a]) / n);
+    }
     for (let a = 0; a < 3; a++) data[o + a] = fill[a];
     if (clear) data[o + 3] = 0;
   }

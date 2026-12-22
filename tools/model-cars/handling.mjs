@@ -208,6 +208,14 @@ export const HANDLING = {
     shift: 0.2, stall: 1.8, lag: 0.3, launch: 0.6, slip: 1.3, esc: 9, nm: 0.88,
     real: { to60: 6.3, quarter: [15.0, 146], top: 161, est: ["stop", "pad"] },
   },
+  "IS F": {
+    says: "A small saloon with a big V8: howls past 6,000, snaps through eight gears, its tail ready to step out",
+    front: 0.54, cg: 0.52, circle: 10.2, turns: 2.9, tyre: "summer", tyreR: 0.331, pad: 0.91, stop: 36.6, under: 2.2, spare: 0.04, cd: 0.3, area: 2.2,
+    split: 0, centre: "open", frontDiff: "open", rearDiff: "lsd",
+    springs: { front: [1.7, 0.065, 0.06, 45], rear: [1.85, 0.07, 0.065, 46], roll: 2.6, damp: 1.1, anti: 1 },
+    shift: 0.1, stall: 1.8, lag: 0.03, slip: 1.6, esc: 13, nm: 0.93,
+    real: { to60: 4.4, quarter: [12.8, 182], top: 270, est: [] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */

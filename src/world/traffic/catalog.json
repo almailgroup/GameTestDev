@@ -989,6 +989,55 @@
       "v": "5742a6 5e56fc 2f8ab9"
     },
     {
+      "id": "is-f",
+      "file": "is-f.glb",
+      "phone": "is-f.phone.glb",
+      "lods": "is-f.lods.glb",
+      "format": "model",
+      "category": "sedan",
+      "weight": 0.15,
+      "recolour": false,
+      "label": "V8 sports saloon",
+      "specs": {
+        "kw": 311,
+        "nm": 505,
+        "kg": 1714,
+        "wheelbase": 2.73,
+        "gears": [4.596, 2.724, 1.863, 1.464, 1.231, 1, 0.824, 0.685],
+        "reverse": 2.176,
+        "final": 2.937,
+        "to100": 4.8,
+        "top": 270,
+        "drive": "rwd",
+        "engine": "v8",
+        "redline": 6800,
+        "springs": "sports",
+        "handling": {"front":0.54,"cg":0.52,"circle":10.2,"turns":2.9,"tyre":"summer","tyreR":0.331,"pad":0.91,"stop":36.6,"under":2.2,"spare":0.04,"cd":0.3,"area":2.2,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.7,0.065,0.06,45],"rear":[1.85,0.07,0.065,46],"roll":2.6,"damp":1.1,"anti":1},"shift":0.1,"stall":1.8,"lag":0.03,"slip":1.6,"esc":13,"nm":0.93}
+      },
+      "size": {
+        "length": 4.66,
+        "width": 2.005,
+        "height": 1.426
+      },
+      "wheelbase": 2.734,
+      "wheel": {
+        "radius": 0.324,
+        "width": 0.232
+      },
+      "wheels": [
+        [0.786, 1.44],
+        [-0.787, 1.44],
+        [0.786, -1.294],
+        [-0.787, -1.294]
+      ],
+      "steer": {
+        "at": [0.366, 0.837, 0.334],
+        "own": true
+      },
+      "door": true,
+      "v": "108a35 3aa033 424aab"
+    },
+    {
       "id": "maybach",
       "file": "maybach.glb",
       "phone": "maybach.phone.glb",
