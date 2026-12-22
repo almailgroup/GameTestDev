@@ -106,20 +106,23 @@ export async function decodeCover(bytes: ArrayBuffer | ArrayBufferView): Promise
  * which none reads, is blurred against itself.)
  */
 export function coverWeights(c: CoverTile): Uint8Array {
-  const n = COVER_N, raw = new Float32Array(n * n * 4), tmp = new Float32Array(n * n * 4), out = new Uint8Array(n * n * 4);
-  const mix = COVER_CLASSES.map(k => COVER_MIX[k]);
-  for (let k = 0; k < n * n; k++) { const m = mix[c.cls[k]!]!; raw[k * 4] = m[0]; raw[k * 4 + 1] = m[1]; raw[k * 4 + 2] = m[2]; raw[k * 4 + 3] = m[3]; }
-  // (along x, then z)
-  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
-    const k = (b * n + a) * 4, l = (b * n + Math.max(0, a - 1)) * 4, r = (b * n + Math.min(n - 1, a + 1)) * 4;
-    for (let q = 0; q < 4; q++) tmp[k + q] = 0.25 * raw[l + q]! + 0.5 * raw[k + q]! + 0.25 * raw[r + q]!;
+  const n = COVER_N, row = n * 4, raw = RAW, tmp = TMP, out = new Uint8Array(n * n * 4);
+  for (let k = 0, o = 0; k < n * n; k++, o += 4) { const m = MIXES[c.cls[k]!]!; raw[o] = m[0]; raw[o + 1] = m[1]; raw[o + 2] = m[2]; raw[o + 3] = m[3]; }
+  // (along x, then z; the edges against themselves; rounded as it's stored)
+  for (let b = 0; b < n; b++) {
+    const k0 = b * row, k1 = k0 + row - 4;
+    for (let k = k0; k < k0 + 4; k++) tmp[k] = 0.25 * raw[k]! + 0.5 * raw[k]! + 0.25 * raw[k + 4]!;
+    for (let k = k0 + 4; k < k1; k++) tmp[k] = 0.25 * raw[k - 4]! + 0.5 * raw[k]! + 0.25 * raw[k + 4]!;
+    for (let k = k1; k < k1 + 4; k++) tmp[k] = 0.25 * raw[k - 4]! + 0.5 * raw[k]! + 0.25 * raw[k]!;
   }
-  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
-    const k = (b * n + a) * 4, u = (Math.max(0, b - 1) * n + a) * 4, d = (Math.min(n - 1, b + 1) * n + a) * 4;
-    for (let q = 0; q < 4; q++) out[k + q] = Math.round(255 * (0.25 * tmp[u + q]! + 0.5 * tmp[k + q]! + 0.25 * tmp[d + q]!));
+  for (let b = 0; b < n; b++) {
+    const u = b > 0 ? -row : 0, d = b < n - 1 ? row : 0;
+    for (let k = b * row; k < (b + 1) * row; k++) out[k] = 255 * (0.25 * tmp[k + u]! + 0.5 * tmp[k]! + 0.25 * tmp[k + d]!) + 0.5;
   }
   return out;
 }
+/** (what it's worked out in: used again for the next tile) */
+const RAW = new Float32Array(COVER_N * COVER_N * 4), TMP = new Float32Array(COVER_N * COVER_N * 4), MIXES = COVER_CLASSES.map(k => COVER_MIX[k]);
 
 /** the cover's shares at (x, z) (world), bilinear between the cells' centres as the shader samples them */
 export function coverAt(c: CoverTile, w: Uint8Array, x: number, z: number, out: number[] = [0, 0, 0, 0]): number[] {

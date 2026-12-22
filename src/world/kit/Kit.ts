@@ -196,6 +196,30 @@ class SignAtlas {
     }
   }
 
+  /** the part drawn on since the graphics card last got it (x0, y0, x1, y1, px), where only that's sent */
+  private fresh: [number, number, number, number] | null = null;
+  private partly = false;
+  private drawing = false;
+  private piece: THREE.CanvasTexture | null = null;
+
+  /**
+   * (each frame, before it's drawn, if at all) Send the graphics card the new signs alone: the whole
+   * picture's 32 MB, and a landmark's signs are drawn over several frames. They go together, once
+   * there's been a frame without another.
+   */
+  send(renderer: THREE.WebGLRenderer): void {
+    this.partly = true;
+    if (this.drawing) { this.drawing = false; return; }
+    const f = this.fresh, there = renderer.properties.has(this.texture) && (renderer.properties.get(this.texture) as { __version?: number }).__version === this.texture.version;
+    this.fresh = null;
+    // (not over there yet, or all of it about to go again: they go with it)
+    if (!f || !there) return;
+    const p = this.piece ??= new THREE.CanvasTexture(document.createElement("canvas")), c = p.image, w = f[2] - f[0], h = f[3] - f[1];
+    c.width = w; c.height = h;
+    c.getContext("2d")!.drawImage(this.canvas, f[0], f[1], w, h, 0, 0, w, h);
+    renderer.copyTextureToTexture(p, this.texture, null, new THREE.Vector2(f[0], SignAtlas.H - f[3]));
+  }
+
   /** how far down the picture the signs reach (px) */
   get used(): number { return this.y + this.row; }
 
@@ -247,7 +271,11 @@ class SignAtlas {
     g.restore();
     const r: [number, number, number, number] = [x / S, 1 - (y + h) / SH, (x + w) / S, 1 - y / SH];
     this.made.set(key, r);
-    this.texture.needsUpdate = true;
+    if (this.partly) {
+      const f = this.fresh ??= [x, y, x + w, y + h];
+      f[0] = Math.min(f[0], x); f[1] = Math.min(f[1], y); f[2] = Math.max(f[2], x + w); f[3] = Math.max(f[3], y + h);
+      this.drawing = true;
+    } else this.texture.needsUpdate = true;
     return r;
   }
 }
@@ -315,6 +343,8 @@ export class Kit {
   /** false in a worker, which has no picture to draw signs in: they're written down (KitPart.signs), for the page to fill in as it makes the meshes */
   static pictures = true;
 
+  /** the signs' picture brought up to date on the graphics card (each frame; without this, all of it goes with every new sign) */
+  static sendSigns(renderer: THREE.WebGLRenderer): void { sharedAtlas?.send(renderer); }
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
 
   /** how full the sign picture is: rows used (px, of the room above the road signs) and signs that didn't fit */

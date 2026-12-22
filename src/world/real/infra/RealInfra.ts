@@ -231,6 +231,8 @@ export class RealInfra {
   private readonly have = new Set<string>();
   /** (every one there is) */
   private readonly all: { i: number; j: number; key: string }[] = [];
+  /** where the focus was, and how many were held and coming, when there was nothing more to fetch */
+  private asked = { x: NaN, z: NaN, held: 0, loading: 0 };
   private readonly tiles = new Map<string, TileState>();
   private readonly loading = new Set<string>();
   private readonly queue: { key: string; data: InfraTile }[] = [];
@@ -504,8 +506,9 @@ export class RealInfra {
     if (!this.index || !this.enabled) return;
     const now = performance.now();
     // the tiles wanted: those in reach of the focus, nearest first
-    const R = this.reach;
-    while (this.loading.size < 4) {
+    const R = this.reach, held = this.tiles.size + this.queue.length;
+    // (looked for again once the focus has moved a little, or a tile's come in or gone)
+    if (this.loading.size < 4 && !(Math.abs(focus.x - this.asked.x) + Math.abs(focus.z - this.asked.z) < 40 && held === this.asked.held && this.loading.size === this.asked.loading)) {
       let next: string | null = null, nd = R;
       for (const { i, j, key } of this.all) {
         const d = rectDist(focus.x, focus.z, i, j);
@@ -513,8 +516,8 @@ export class RealInfra {
         nd = d;
         next = key;
       }
-      if (!next) break;
-      void this.fetchTile(next);
+      if (next) void this.fetchTile(next);
+      else this.asked = { x: focus.x, z: focus.z, held, loading: this.loading.size };
     }
     // (built two a frame at most, nearest first, and none that's gone out of reach meanwhile)
     if (this.queue.length > 1) this.queue.sort((a, b) => rectDist(focus.x, focus.z, a.data.i, a.data.j) - rectDist(focus.x, focus.z, b.data.i, b.data.j));
@@ -661,7 +664,7 @@ export class RealInfra {
 /** how far (x, z) is from tile (i, j) (0 on it) */
 function rectDist(x: number, z: number, i: number, j: number): number {
   const dx = Math.max(i * TILE - x, 0, x - (i + 1) * TILE), dz = Math.max(j * TILE - z, 0, z - (j + 1) * TILE);
-  return Math.hypot(dx, dz);
+  return Math.sqrt(dx * dx + dz * dz);
 }
 
 /** a prop's physics box (x across, height, z along), if it's a simple block */

@@ -34,6 +34,7 @@ import { createSkyTools } from "../../playground/ui/skytools";
 import { FogSetting } from "../env/fogSetting";
 import { createSoundTools } from "../../playground/ui/soundtools";
 import { Drive } from "../../playground/drive/Drive";
+import { Kit } from "../kit/Kit";
 import { modelsLoaded } from "../traffic/modelCars";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
@@ -780,6 +781,7 @@ export async function startReal(s: Shared): Promise<void> {
         (rooms ? `\nrooms: ${rooms.stats.open} buildings open, ${rooms.stats.storeys} storeys · ${Math.round(rooms.stats.triangles / 1000)}k tris · worker ${rooms.stats.workerMs.toFixed(0)} ms (max ${rooms.stats.workerMaxMs.toFixed(0)}) · step max ${rooms.stats.stepMaxMs.toFixed(1)} ms (${rooms.stats.stepMaxWhat}) · ${rooms.stats.frameMs.toFixed(1)} ms/frame${rooms.inside ? ` · in a ${rooms.inside.kind}'s ${rooms.inside.room.kind}` : ""}` : "") +
         (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
     }
+    Kit.sendSigns(renderer);
     phone.drawViewfinder(renderer, scene);
     env.render(real);
     renderer.render(scene, camera);

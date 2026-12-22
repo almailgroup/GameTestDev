@@ -37,7 +37,7 @@ export interface Solids {
 /** what a physics world does that adds or takes away something solid */
 export interface PhysicsAdds {
   addHeightField(...a: never[]): unknown;
-  addMesh(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
+  addMesh(tris: ArrayLike<number>, o?: { friction?: number; quick?: boolean }): unknown;
   addBoxes(boxes: BoxLike[], o?: { friction?: number }): unknown;
   addBox?(...a: never[]): unknown;
   remove(body: never): void;
@@ -144,8 +144,8 @@ export class FootMap {
       },
       addBoxes: (l: BoxLike[], o?: { friction?: number }) => { const b = world.addBoxes(l, o); mine.set(b, this.add(l)); return b; },
       // (kerbs and pavements: ground, a step up, nothing in the way)
-      addGround: (m: ArrayLike<number>, o?: { friction?: number }) => world.addMesh(m, o),
-      addMesh: (m: ArrayLike<number>, o?: { friction?: number }) => { const b = world.addMesh(m, o); mine.set(b, this.add([], m)); return b; },
+      addGround: (m: ArrayLike<number>, o?: { friction?: number; quick?: boolean }) => world.addMesh(m, o),
+      addMesh: (m: ArrayLike<number>, o?: { friction?: number; quick?: boolean }) => { const b = world.addMesh(m, o); mine.set(b, this.add([], m)); return b; },
       remove: (b: never) => { const s = mine.get(b); if (s) { mine.delete(b); this.remove(s); } for (const q of more.get(b) ?? []) this.remove(q); more.delete(b); world.remove(b); },
       quiet: world,
       swap: (from: never[], to: never[]) => {

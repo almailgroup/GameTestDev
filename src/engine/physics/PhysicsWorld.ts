@@ -84,6 +84,8 @@ export interface BodyOptions {
   layer?: number;
   /** linear and angular damping (dynamic bodies; default 0.1 and 0.2) */
   damping?: { linear: number; angular: number };
+  /** a mesh that comes and goes as you move: made in half the time, its search tree a plainer one (`addMesh`) */
+  quick?: boolean;
   /** may it fall asleep when it stops moving (default true) */
   sleep?: boolean;
   /** fast and small: sweep it along its path each step so it can't pass through things */
@@ -318,19 +320,19 @@ export class PhysicsWorld {
     const J = this.J;
     const list = new J.TriangleList();
     const n = Math.floor(tris.length / 9);
-    list.reserve(n);
-    const a = new J.Vec3(), b = new J.Vec3(), c = new J.Vec3();
-    for (let i = 0; i < n; i++) {
-      const k = i * 9;
-      a.Set(tris[k]!, tris[k + 1]!, tris[k + 2]!);
-      b.Set(tris[k + 3]!, tris[k + 4]!, tris[k + 5]!);
-      c.Set(tris[k + 6]!, tris[k + 7]!, tris[k + 8]!);
-      const t = new J.Triangle(a, b, c);
-      list.push_back(t);
-      J.destroy(t);
+    list.resize(n);
+    // (written straight into Jolt's memory: each triangle nine floats, its material and a number of its own)
+    if (n) {
+      const F = J.HEAPF32, U = J.HEAPU32;
+      let at = J.getPointer(list.at(0)) / 4;
+      const step = n > 1 ? J.getPointer(list.at(1)) / 4 - at : 11;
+      for (let i = 0, k = 0; i < n; i++, at += step) {
+        for (let q = 0; q < 9; q++) F[at + q] = tris[k++]!;
+        U[at + 9] = U[at + 10] = 0;
+      }
     }
-    J.destroy(a); J.destroy(b); J.destroy(c);
     const settings = new J.MeshShapeSettings(list);
+    if (o.quick) settings.mBuildQuality = J.MeshShapeSettings_EBuildQuality_FavorBuildSpeed;
     settings.Sanitize();
     const result = settings.Create();
     if (result.HasError()) throw new Error(`mesh: ${result.GetError().c_str()}`);

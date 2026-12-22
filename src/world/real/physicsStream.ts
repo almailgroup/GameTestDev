@@ -14,10 +14,10 @@ import { PATCH, patchKey, wantedPatches, type PatchWant } from "./ring";
 /** what this needs of the physics world (PhysicsWorld; the tests' mock) */
 export interface PhysicsLike {
   addHeightField(heights: Float32Array, n: number, x0: number, z0: number, cell: number, o?: { friction?: number }): unknown;
-  addMesh(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
+  addMesh(tris: ArrayLike<number>, o?: { friction?: number; quick?: boolean }): unknown;
   addBoxes(boxes: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[], o?: { friction?: number }): unknown;
   /** a mesh that's ground (pavements, kerbs), not something in the way (addMesh, if there's no telling them apart) */
-  addGround?(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
+  addGround?(tris: ArrayLike<number>, o?: { friction?: number; quick?: boolean }): unknown;
   remove(body: never): void;
   /** the physics itself, when this one tells somebody of each solid that comes and goes (the people's map: crowd/footmap.ts); and bodies put in by it to take others' places */
   quiet?: PhysicsLike;
@@ -82,7 +82,10 @@ function streetsAt(src: FineSource, a: number, b: number): Float32Array | null {
 /** how far square (a, b) is from the nearest of the points, m */
 function offSquare(points: readonly { x: number; z: number }[], a: number, b: number): number {
   let d = Infinity;
-  for (const p of points) d = Math.min(d, Math.hypot(Math.max(a * STREET - p.x, 0, p.x - (a + 1) * STREET), Math.max(b * STREET - p.z, 0, p.z - (b + 1) * STREET)));
+  for (const p of points) {
+    const dx = Math.max(a * STREET - p.x, 0, p.x - (a + 1) * STREET), dz = Math.max(b * STREET - p.z, 0, p.z - (b + 1) * STREET);
+    d = Math.min(d, Math.sqrt(dx * dx + dz * dz));
+  }
   return d;
 }
 
@@ -188,7 +191,7 @@ export class PhysicsStream {
     for (const [k, { i, j }] of tiles) {
       const tris = src.decks(i, j), have = this.deckBodies.get(k);
       if (have && have.tris !== tris) { this.world.remove(have.body as never); this.deckBodies.delete(k); }
-      if (tris && tris.length >= 9 && !this.deckBodies.has(k)) this.deckBodies.set(k, { body: this.world.addMesh(tris, { friction: 0.8 }), tris });
+      if (tris && tris.length >= 9 && !this.deckBodies.has(k)) this.deckBodies.set(k, { body: this.world.addMesh(tris, { friction: 0.8, quick: true }), tris });
       const wall = this.border.get(k);
       if (wall && !this.wallBodies.has(k)) {
         this.wallBodies.set(k, this.world.addBoxes(wall.map(s => ({ size: { x: 2, y: 80, z: s.len }, pos: { x: s.x, y: 20, z: s.z }, yaw: s.yaw })), { friction: 0.2 }));
@@ -232,7 +235,7 @@ export class PhysicsStream {
       }
       if (!tris || (n > 0 && !more())) return;
       const t0 = performance.now();
-      this.streetBodies.set(squareKey(wa, wb), { a: wa, b: wb, body: (this.world.addGround ?? this.world.addMesh).call(this.world, tris, { friction: 0.8 }), src: tris });
+      this.streetBodies.set(squareKey(wa, wb), { a: wa, b: wb, body: (this.world.addGround ?? this.world.addMesh).call(this.world, tris, { friction: 0.8, quick: true }), src: tris });
       const ms = performance.now() - t0;
       this.stats.streetMs = ms;
       this.stats.maxStreetMs = Math.max(this.stats.maxStreetMs, ms);
@@ -288,7 +291,7 @@ export class PhysicsStream {
     if (only && !only.has(TRIS)) { bodies.push(null); return bodies; }
     let T = sol.tris;
     if (out && sol.triOf?.some(id => id && out.has(id))) { const t: number[] = []; for (let k = 0; k < sol.triOf.length; k++) if (!sol.triOf[k] || !out.has(sol.triOf[k]!)) for (let q = 0; q < 9; q++) t.push(T[k * 9 + q]!); T = new Float32Array(t); }
-    bodies.push(T.length >= 9 ? world.addMesh(T, { friction: 0.6 }) : null);
+    bodies.push(T.length >= 9 ? world.addMesh(T, { friction: 0.6, quick: true }) : null);
     return bodies;
   }
 

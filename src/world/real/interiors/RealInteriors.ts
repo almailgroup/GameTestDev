@@ -36,7 +36,7 @@ export interface InteriorsWorld {
 /** and of the physics (PhysicsWorld) */
 export interface InteriorsPhysics extends DoorPhysics {
   addBoxes(boxes: { size: V3; pos: V3; yaw: number }[], o?: { friction?: number; layer?: number; motion?: "static" | "kinematic" | "dynamic" }): unknown;
-  addMesh(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
+  addMesh(tris: ArrayLike<number>, o?: { friction?: number; quick?: boolean }): unknown;
   moveKinematic?(body: never, pos: V3, rot: { x: number; y: number; z: number; w: number }, dt: number): void;
   teleport?(body: never, pos: V3): void;
 }
@@ -413,7 +413,7 @@ export class RealInteriors {
     const b = e.built, P = this.o.physics;
     if (b.boxes.length) e.bodies.push(P.addBoxes(boxList(b.boxes), { friction: 0.7 }));
     if (b.clear.length) e.bodies.push(P.addBoxes(boxList(b.clear), { friction: 0.7, ...(this.o.glassLayer !== undefined ? { layer: this.o.glassLayer } : {}) }));
-    if (b.tris.length >= 9) e.bodies.push(P.addMesh(b.tris, { friction: 0.8 }));
+    if (b.tris.length >= 9) e.bodies.push(P.addMesh(b.tris, { friction: 0.8, quick: true }));
   }
   private things(e: In): void {
     if (e.built.things.length) e.bodies.push(this.o.physics.addBoxes(boxList(e.built.things), this.o.furnitureLayer !== undefined ? { friction: 0.6, layer: this.o.furnitureLayer } : { friction: 0.6 }));
@@ -444,7 +444,7 @@ export class RealInteriors {
     if (!q || p.shut.has(s)) return;
     const l: unknown[] = [];
     if (q.boxes.length) l.push(this.o.physics.addBoxes(boxList(q.boxes)));
-    if (q.tris.length >= 9) l.push(this.o.physics.addMesh(q.tris));
+    if (q.tris.length >= 9) l.push(this.o.physics.addMesh(q.tris, { quick: true }));
     p.shut.set(s, l);
   }
 
