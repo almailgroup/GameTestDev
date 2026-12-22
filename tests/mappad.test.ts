@@ -3,29 +3,18 @@ import { Input, PAD, type PadButton } from "../src/engine/core/Input";
 import { padIconFor, padKind } from "../src/playground/ui/padIcons";
 import type { KuwaitMap } from "../src/world/kuwait/KuwaitMap";
 import { MapScreen } from "../src/world/kuwait/MapScreen";
+import { installDom, type El } from "./helpers/fakeDom";
+import type { MapMark } from "../src/world/kuwait/mapMarks";
 import { farText, HOLD, magnet, mapHints, PAN_SPEED, REACH, withheld } from "../src/world/kuwait/mapPad";
 
 /**
  * The map screen with a controller in hand: a real Input reading a made-up gamepad, frame by frame
  * as the game's loop does it (poll, the map's controls, the game's own read, then the frame the map
- * asked for). The page is just enough of one for the screen to stand in: its picture is 1000 × 600
- * and nothing's painted (each draw is only counted).
+ * asked for). The page is just enough of one for the screen to stand in (helpers/fakeDom.ts): its
+ * picture is 1000 × 600, and each draw is counted.
  */
 
 type Listener = (e: Record<string, unknown>) => void;
-
-/** an element that keeps its classes, its children and what listens to it */
-function element(): Record<string, unknown> {
-  const classes = new Set<string>(), kids: unknown[] = [], found = new Map<string, unknown>(), on = new Map<string, Listener[]>();
-  const brush = new Proxy({}, { get: (_, k) => (k === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : k === "measureText" ? () => ({ width: 40 }) : () => {}), set: () => true });
-  return {
-    children: kids, on, style: { setProperty() {} }, hidden: false, innerHTML: "", textContent: "", className: "", clientWidth: 1000, clientHeight: 600, width: 1000, height: 600,
-    classList: { add: (c: string) => classes.add(c), remove: (c: string) => classes.delete(c), contains: (c: string) => classes.has(c), toggle: (c: string, to?: boolean) => { const want = to ?? !classes.has(c); if (want) classes.add(c); else classes.delete(c); return want; } },
-    appendChild: (k: unknown) => { kids.push(k); return k; }, append: (...k: unknown[]) => { kids.push(...k); }, insertBefore: (k: unknown) => { kids.unshift(k); return k; },
-    querySelector: (s: string) => found.get(s) ?? found.set(s, element()).get(s), setAttribute() {}, setPointerCapture() {}, getContext: () => brush,
-    addEventListener: (t: string, f: Listener) => { on.set(t, [...(on.get(t) ?? []), f]); },
-  };
-}
 
 const PLACES = [{ name: "Kuwait Towers", x: 20000, z: 10000 }, { name: "Souq", x: 26000, z: 10000 }, { name: "Fahaheel", x: 30000, z: 80000 }];
 /** a square of land 100 km a side, the sea east of x = 60 km */
@@ -36,22 +25,24 @@ const gamepad = (id: string): Pad => ({ id, index: 0, connected: true, buttons: 
 const XBOX = "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)", DUALSENSE = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)";
 
 let pad: Pad, input: Input, screen: MapScreen, frames: ((now: number) => void)[], now: number, draws: number, keys: Map<string, Listener[]>;
+let page: ReturnType<typeof installDom>;
 let went: [number, number, string][], going: ({ x: number; z: number; name: string } | null)[];
 /** the screen's own state, for looking at */
-const inside = () => screen as unknown as { hints: { innerHTML: string; hidden: boolean }; cross: boolean; canvas: { on: Map<string, Listener[]> } };
+const inside = () => screen as unknown as { hints: { innerHTML: string; hidden: boolean }; cross: boolean; canvas: El; icons: { m: number }[]; group: string; legend: El; pop: El; rows: El[]; note: El; draw(): void; grip: number; ground: { busy: boolean } };
 
-function setUp(id = XBOX): void {
+function setUp(id = XBOX, maxScale = 50, marks?: MapMark[]): void {
   frames = []; now = 1000; draws = 0; went = []; going = []; keys = new Map();
   pad = gamepad(id);
+  page?.restore();
+  page = installDom(1);
   vi.stubGlobal("window", { addEventListener: (t: string, f: Listener) => { keys.set(t, [...(keys.get(t) ?? []), f]); } });
-  vi.stubGlobal("document", { createElement: element, addEventListener() {}, pointerLockElement: null, body: element() });
   vi.stubGlobal("navigator", { getGamepads: () => [pad] });
-  vi.stubGlobal("devicePixelRatio", 1);
   vi.stubGlobal("requestAnimationFrame", (f: (now: number) => void) => frames.push(f));
-  vi.stubGlobal("Path2D", class { moveTo() {} lineTo() {} closePath() {} });
-  input = new Input(element() as unknown as HTMLElement);
-  screen = new MapScreen(element() as unknown as HTMLElement, LAND, (x, z, name) => went.push([x, z, name]), null, { resolution: 4, maxScale: 50, landAt: x => x < 60000 });
-  screen.draw = () => { draws++; };
+  input = new Input(page.stage as unknown as HTMLElement);
+  screen = new MapScreen(page.stage as unknown as HTMLElement, LAND, (x, z, name) => went.push([x, z, name]), null, { resolution: 4, maxScale, landAt: x => x < 60000, ...(marks ? { marks } : {}) });
+  const cv = inside().canvas, draw = screen.draw.bind(screen);
+  cv.clientWidth = 1000; cv.clientHeight = 600;
+  screen.draw = () => { draws++; cv.getContext().clearRect(0, 0, 1e9, 1e9); draw(); };
   screen.onDestination = d => going.push(d);
   screen.you = { x: 40000, z: 50000, heading: 0 };
 }
@@ -75,7 +66,7 @@ const key = (code: string, down: boolean) => keys.get(down ? "keydown" : "keyup"
 const open = () => { press("View"); frame(); press("View", 0); screen.toggle(); frame(); };
 
 beforeEach(() => setUp());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); page.restore(); });
 
 describe("the map's zoom on the triggers", () => {
   it("the right trigger zooms in and the left out, about the middle, the further pulled the faster", () => {
@@ -294,6 +285,113 @@ describe("the crosshair's pull onto a mark", () => {
     expect(after.scale).toBeLessThan(before.scale * 0.8);
     expect((20000 - after.cx) / after.scale).toBeCloseTo(px, 6);
     expect(screen.picked).toBe(0);
+  });
+});
+
+describe("the icons under the crosshair", () => {
+  const look = (cx: number, cz: number, scale: number) => { Object.assign(screen, { cx, cz, scale }); screen.draw(); };
+  /** the stick nudged east: the crosshair looks at what's under it */
+  const nudge = () => { pad.axes[0] = 0.2; frame(); frame(); pad.axes[0] = 0; run(1); };
+
+  it("only an icon that shows is picked: the lesser places only once you're close enough to see them", () => {
+    setUp(XBOX, 200); open();
+    // (the Souq shows from 75 m a pixel in, the Towers from anywhere)
+    look(26000 - 200, 10000, 90); nudge();
+    expect(inside().icons.map(i => PLACES[i.m]!.name)).toEqual(["Kuwait Towers"]);
+    expect(screen.picked).toBe(-1);
+    look(20000 - 200, 10000, 90); nudge();
+    expect(screen.picked).toBe(0);
+    look(26000 - 200, 10000, 50); nudge();
+    expect(screen.picked).toBe(1);
+  });
+  it("the crosshair opens round the icon it's on, and closes off it", () => {
+    open();
+    expect(inside().grip).toBe(0);
+    tap("Right"); run(1.2);
+    expect(inside().grip).toBe(1);
+    pad.axes[1] = 1; run(0.5); pad.axes[1] = 0; run(1);
+    expect(screen.picked).toBe(-1);
+    expect(inside().grip).toBe(0);
+  });
+  it("a place you're standing by is kept hold of, its icon beside your arrow, however you zoom", () => {
+    screen.you = { x: 20100, z: 10000, heading: 0 };
+    open();
+    tap("Right"); run(1.2);
+    expect(screen.picked).toBe(0);
+    press("RT", 1); run(0.8); press("RT", 0); run(1);
+    expect(screen.picked).toBe(0);
+    press("LT", 1); run(1.6); press("LT", 0); run(1);
+    expect(screen.picked).toBe(0);
+    expect(screen.view.cx).toBeCloseTo(20000, 3);
+  });
+  it("LB and RB, or Q and E, go through the list's groups: only that group's places and icons are left, and the D-pad keeps to them", () => {
+    open();
+    const lines = () => inside().rows.map(b => !b.hidden);
+    expect(lines()).toEqual([true, true, true]);
+    tap("RB");
+    expect(inside().group).toBe("landmark");
+    expect(lines()).toEqual([true, false, false]);
+    tap("RB");
+    expect(inside().group).toBe("shop");
+    expect(lines()).toEqual([false, true, false]);
+    tap("Right"); run(1);
+    expect(screen.picked).toBe(1);
+    tap("Right"); tap("Left"); run(1);
+    expect(screen.picked).toBe(1);
+    look(23000, 10000, 40);
+    expect(inside().icons.map(i => PLACES[i.m]!.name)).toEqual(["Souq"]);
+    tap("LB"); tap("LB");
+    expect(inside().group).toBe("");
+    expect(lines()).toEqual([true, true, true]);
+    key("KeyQ", true); frame(); key("KeyQ", false); frame();
+    expect(inside().group).toBe("town");
+    key("KeyE", true); frame(); key("KeyE", false); frame();
+    expect(inside().group).toBe("");
+  });
+  it("the left stick pressed, or L, unfolds the legend and folds it away", () => {
+    open();
+    tap("LS");
+    expect(inside().legend.classList.contains("open")).toBe(true);
+    key("KeyL", true); frame(); key("KeyL", false); frame();
+    expect(inside().legend.classList.contains("open")).toBe(false);
+  });
+  it("what's picked has its icon on its card, with its name and what it is", () => {
+    open();
+    tap("Right"); run(1.2);
+    const card = inside().pop;
+    expect(card.classList.contains("show")).toBe(true);
+    const pic = card.querySelector("canvas.mapicon")!;
+    expect(pic.ops.filter(o => o.kind === "image").length).toBe(1);
+    expect(card.textContent).toContain("Kuwait Towers");
+    expect(card.textContent).toContain("Landmark");
+    // a bare spot: the pin
+    tap("B"); setUp(); open(); tap("A");
+    const pin = inside().pop.querySelector("canvas.mapicon");
+    // (A made it where you're going: its card is up too)
+    expect(pin!.ops.length).toBeGreaterThan(3);
+    expect(pin!.ops.some(o => o.kind === "image")).toBe(false);
+  });
+});
+
+describe("a place the map marks that isn't on the list", () => {
+  it("is picked by its icon and made where you're going like the rest", () => {
+    setUp(XBOX, 50, [{ id: "airport", kind: "airport", name: "Kuwait International Airport", label: "Kuwait Airport", x: 30000, z: 30000, rank: 0 }]);
+    open();
+    Object.assign(screen, { cx: 29900, cz: 30000, scale: 20 }); screen.draw();
+    pad.axes[0] = 0.2; frame(); frame(); pad.axes[0] = 0; run(1);
+    expect(screen.picked).toBe(-1);
+    expect(screen.cursor).toEqual({ x: 30000, z: 30000 });
+    expect(inside().pop.textContent).toContain("Kuwait International Airport");
+    tap("A");
+    expect(going).toEqual([{ x: 30000, z: 30000, name: "Kuwait International Airport" }]);
+    // off it and back: A there clears it
+    pad.axes[1] = 1; run(0.4); pad.axes[1] = 0; run(1);
+    expect(inside().pop.classList.contains("show")).toBe(false);
+    pad.axes[1] = -0.5;
+    for (let i = 0; i < 300 && !inside().pop.classList.contains("show"); i++) frame();
+    pad.axes[1] = 0; run(1);
+    tap("A");
+    expect(going[1]).toBeNull();
   });
 });
 
@@ -534,7 +632,7 @@ describe("the buttons shown", () => {
     tap("A");
     expect(inside().hints.innerHTML).not.toContain("Clear destination");
     // a finger on the map: no bar, no crosshair
-    inside().canvas.on.get("pointerdown")![0]!({ pointerType: "touch", pointerId: 1, offsetX: 300, offsetY: 300, clientX: 300, clientY: 300 });
+    inside().canvas.listeners.get("pointerdown")![0]!({ pointerType: "touch", pointerId: 1, offsetX: 300, offsetY: 300, clientX: 300, clientY: 300 });
     expect(inside().hints.hidden).toBe(true);
     expect(inside().cross).toBe(false);
     expect(mapHints("touch")).toEqual([]);
@@ -546,14 +644,15 @@ describe("the buttons shown", () => {
 });
 
 describe("a click and a tap on the map", () => {
-  const point = (type: string, x: number, y: number, pointerType = "mouse") => inside().canvas.on.get(type)!.forEach(f => f({ pointerType, pointerId: 1, button: 0, offsetX: x, offsetY: y, clientX: x, clientY: y }));
+  const point = (type: string, x: number, y: number, pointerType = "mouse") => inside().canvas.listeners.get(type)!.forEach(f => f({ pointerType, pointerId: 1, button: 0, offsetX: x, offsetY: y, clientX: x, clientY: y }));
   const click = (x: number, y: number, pointerType = "mouse") => { point("pointerdown", x, y, pointerType); point("pointerup", x, y, pointerType); };
   /** where a point of the world is on the 1000 × 600 picture */
   const at = (x: number, z: number): [number, number] => [500 + (x - screen.view.cx) / screen.view.scale, 300 + (z - screen.view.cz) / screen.view.scale];
 
   it("a click on a mark picks it, on open land makes that where you're going, on the sea neither", () => {
     screen.toggle(); frame();
-    Object.assign(screen, { scale: 100, cx: 23000, cz: 10000 });
+    Object.assign(screen, { scale: 60, cx: 23000, cz: 10000 });
+    screen.draw();
     click(...at(20040, 10030));
     expect(screen.picked).toBe(0);
     expect(going).toEqual([]);
@@ -569,7 +668,8 @@ describe("a click and a tap on the map", () => {
 
   it("a tap picks a mark from a thumb's width, and on open land only picks the spot: its card has the button", () => {
     screen.toggle(); frame();
-    Object.assign(screen, { scale: 100, cx: 23000, cz: 10000 });
+    Object.assign(screen, { scale: 60, cx: 23000, cz: 10000 });
+    screen.draw();
     click(...at(21800, 10000), "touch");
     expect(screen.picked).toBe(0);
     click(...at(30000, 20000), "touch");
@@ -579,6 +679,6 @@ describe("a click and a tap on the map", () => {
     // a drag is not a tap
     point("pointerdown", 400, 300, "touch"); point("pointermove", 460, 300, "touch"); point("pointerup", 460, 300, "touch");
     expect(going).toEqual([]);
-    expect(screen.view.cx).toBeCloseTo(23000 - 6000, 6);
+    expect(screen.view.cx).toBeCloseTo(23000 - 60 * 60, 6);
   });
 });

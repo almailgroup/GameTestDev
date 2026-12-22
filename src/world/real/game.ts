@@ -511,6 +511,7 @@ export async function startReal(s: Shared): Promise<void> {
     bounds: { x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell },
     towns: PLACES.slice(3).map(p => { const [x, z] = toWorld(p.lat, p.lon); return { name: p.name, x, z }; }), go, resolution: quality.mobile ? 1024 : 1536,
     names, land: mapData && !source.fixture ? { rings: mapData.land, holes: mapData.holes } : null,
+    green: mapData?.parks && !source.fixture ? { parks: mapData.parks, farms: mapData.farms ?? [] } : null, built: rw.index.tiles,
   }) : null;
   const mapScreen = map?.screen ?? null;
   if (mapScreen) mapScreen.onHover = () => { mapScreen.toggle(); toggleHover(); };
@@ -645,7 +646,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, !hover.active && !phone.out && !mapScreen?.open && !photoOn);
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: tools.paused, photo: photoOn });
-    scaler.update(real);
+    if (!mapScreen?.open) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
     // destination), and keeps the physics' ground under you and every moving vehicle
@@ -784,8 +785,11 @@ export async function startReal(s: Shared): Promise<void> {
         (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
     }
     phone.drawViewfinder(renderer, scene);
-    env.render(real);
-    renderer.render(scene, camera);
+    // (under the map there's nothing to see: the game isn't drawn)
+    if (!mapScreen?.open) {
+      env.render(real);
+      renderer.render(scene, camera);
+    }
     acts?.photo.afterRender();
     input.endFrame();
     frames++;

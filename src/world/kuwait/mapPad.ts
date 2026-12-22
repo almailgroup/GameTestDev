@@ -95,6 +95,7 @@ export const KIND_WORDS: Record<string, string> = {
   state: "Governorate", city: "City", town: "Town", suburb: "Suburb", village: "Village", region: "Region", island: "Island", islet: "Island",
   neighbourhood: "Neighbourhood", quarter: "Neighbourhood", hamlet: "Hamlet", locality: "Area", field: "Area",
   tower: "Tower", landmark: "Landmark", heritage: "Heritage", park: "Park", sport: "Sport", coast: "Seafront", desert: "Desert", oil: "Oil field", border: "Border post", roadside: "Roadside",
+  airport: "Airport", port: "Port", farm: "Farms", mosque: "Mosque", museum: "Museum", mall: "Mall", market: "Souq", beach: "Beach", ferry: "Ferry",
 };
 
 /** one hint of the bar along the bottom: the buttons (or keys), and what they do */
@@ -107,7 +108,7 @@ export type MapHint = [buttons: string[], does: string];
  */
 export function mapHints(device: Device, onDestination = false): MapHint[] {
   const set = onDestination ? "Clear destination" : "Set destination";
-  if (device === "controller") return [[["LS"], "Move"], [["LT", "RT"], "Zoom"], [["A"], set], [["X"], "Hold: go there"], [["← →"], "Places"], [["R3"], "Where am I"], [["Y"], "Fly over"], [["B"], "Close"]];
-  if (device === "keyboard") return [[["WASD", "Drag"], "Move"], [["+", "−", "Scroll"], "Zoom"], [["Enter", "Click"], set], [["G"], "Hold: go there"], [["C"], "Where am I"], [["O"], "Fly over"], [["Tab"], "Close"]];
+  if (device === "controller") return [[["LS"], "Move"], [["LT", "RT"], "Zoom"], [["A"], set], [["X"], "Hold: go there"], [["← →"], "Places"], [["LB", "RB"], "Filter"], [["L3"], "Legend"], [["R3"], "Where am I"], [["Y"], "Fly over"], [["B"], "Close"]];
+  if (device === "keyboard") return [[["WASD", "Drag"], "Move"], [["+", "−", "Scroll"], "Zoom"], [["Enter", "Click"], set], [["G"], "Hold: go there"], [["Q", "E"], "Filter"], [["L"], "Legend"], [["C"], "Where am I"], [["O"], "Fly over"], [["Tab"], "Close"]];
   return [];
 }

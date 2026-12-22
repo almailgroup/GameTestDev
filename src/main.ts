@@ -754,7 +754,7 @@ async function start(): Promise<void> {
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out && !acts.photoOn);
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused, photo: acts.photoOn });
-    scaler.update(real);
+    if (!mapScreen?.open) scaler.update(real);
     // landing hard thumps the controller
     if (player.lastLanding !== lastLanding) {
       lastLanding = player.lastLanding;
@@ -869,8 +869,11 @@ async function start(): Promise<void> {
     flags.update(camera, animDt);
     parkedCars.update(camera);
     skyLights.update(camera, renderer.domElement.height);
-    env.render(real);
-    renderer.render(scene, camera);
+    // (under the map there's nothing to see: the game isn't drawn)
+    if (!mapScreen?.open) {
+      env.render(real);
+      renderer.render(scene, camera);
+    }
     acts.photo.afterRender();
     input.endFrame();
 

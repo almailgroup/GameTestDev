@@ -1,17 +1,18 @@
 /* The map screen's controls (MapScreen.ts): the picture in its own box over the bar of hints, the
-   round buttons on the picture, the picked place's card. (Its colours and its list: styles.css.) */
+   round buttons on the picture, the picked place's card. (The panels over it: mapScreen.css.)
+   --map-clear-right and --map-clear-bottom, set on .mapscreen as it's drawn: how much of the
+   picture's right or bottom the list covers. The round buttons and the legend keep clear of it. */
 .mapmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .mapview { position: relative; flex: 1; min-height: 0; }
-.mapview canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.mapview > canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 
-/* the list alone scrolls: the heading, where you're going and the buttons under the list stay put */
-.mapscreen .mapside { display: flex; flex-direction: column; overflow: hidden; }
+/* the list alone scrolls: the heading, where you're going, the filter and the button under the list stay put */
 .mapscreen .mapside > * { flex: none; }
 .mapscreen .mapside > .maplist { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
 .touch-ui .maplist { touch-action: pan-y; }
 
 /* what each button does, along the bottom: a controller's own buttons, or the keys and the mouse */
-.maphints { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 20px; min-height: 44px; padding: 8px 16px; box-sizing: border-box; background: rgb(10 22 32 / 0.96); border-top: 1px solid rgb(255 255 255 / 0.08); color: #dbe4ec; font: 500 13px/1.2 system-ui, sans-serif; }
+.maphints { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 18px; min-height: 44px; padding: 8px 16px; box-sizing: border-box; background: #2b3139; border-top: 1px solid rgb(232 236 240 / 0.16); color: #e6eaee; font: 500 13px/1.2 system-ui, sans-serif; }
 .maphints[hidden], .maphelp[hidden] { display: none; }
 .maphint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .maphint > span { margin-left: 3px; }
@@ -19,18 +20,20 @@
 .maphint kbd { min-width: 1.5em; padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / 0.12); border: 1px solid rgb(255 255 255 / 0.24); color: #fff; font: 600 11px/1.5 ui-monospace, monospace; }
 
 /* zoom in, zoom out, where am I: round buttons on the picture's corner, above the credit */
-.maptools { position: absolute; right: 12px; bottom: 34px; display: flex; flex-direction: column; gap: 8px; }
-.maptools button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / 0.4); background: rgb(22 30 40 / 0.78); color: #fff; box-shadow: 0 3px 10px rgb(0 0 0 / 0.2); cursor: pointer; touch-action: manipulation; }
+.maptools { position: absolute; z-index: 2; right: calc(12px + var(--map-clear-right, 0px)); bottom: calc(34px + var(--map-clear-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; }
+.maptools button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1.5px solid rgb(232 236 240 / 0.36); background: rgb(52 58 66 / 0.8); color: #fff; box-shadow: 0 3px 10px rgb(0 0 0 / 0.2); cursor: pointer; touch-action: manipulation; }
 .maptools button:hover { background: rgb(47 125 246 / 0.92); }
 .maptools button:active { transform: scale(0.94); }
 .maptools svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* the picked place's card, beside its mark */
-.mapscreen .mappick { left: 0; top: 0; gap: 3px; width: max-content; min-width: 196px; max-width: 290px; padding: 11px 12px 12px; border-radius: 12px; border: 1px solid rgb(255 255 255 / 0.12); background: #101822; will-change: transform; }
+.mapscreen .mappick { left: 0; top: 0; gap: 3px; width: max-content; min-width: 196px; max-width: 290px; padding: 11px 12px 12px; border-radius: 14px; border: 1px solid rgb(232 236 240 / 0.3); background: rgb(46 52 60 / 0.95); z-index: 3; will-change: transform; }
+.mappick-head { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+.mappick-head > div { min-width: 0; }
+.mapscreen .mappick canvas.mapicon { width: 44px; height: 44px; margin: -2px 0 -2px -3px; }
 .mapscreen .mappick-name { margin: 0; font: 650 15px/1.25 system-ui, sans-serif; }
 .mappick-ar { font: 500 15px/1.35 system-ui, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif; color: #d5dee6; unicode-bidi: plaintext; text-align: left; }
-.mappick-what, .mappick-note { font: 500 12.5px/1.35 system-ui, sans-serif; color: #a3b4c3; }
-.mappick-what { margin-bottom: 7px; }
+.mappick-what, .mappick-note { font: 500 12.5px/1.35 system-ui, sans-serif; color: #b9c4ce; }
 .mappick-note { margin: -4px 0 7px; }
 .mapscreen .mappick button { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 11px; border-radius: 8px; font: 600 13.5px/1.2 system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
 .mappick button .pad-icon { margin: 0; flex: none; }
@@ -53,8 +56,7 @@
 
 /* ---- a touch screen: no bar of hints; thumb-sized buttons in the on-screen controls' see-through
    grey (deeper than theirs: this lies on pale sand, not on the game); the card docked top left ---- */
-.touch-ui .mapside { padding-top: calc(max(10px, env(safe-area-inset-top)) + 48px); }
-.touch-ui .maptools { right: max(12px, env(safe-area-inset-right)); gap: 10px; }
+.touch-ui .maptools { gap: 10px; }
 .touch-ui .maptools button { width: 48px; height: 48px; border-color: rgb(236 239 242 / 0.5); background: rgb(84 88 95 / 0.7); box-shadow: var(--ui-shadow); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .touch-ui .maptools svg { width: 25px; height: 25px; }
 .touch-ui .mapscreen .mappick { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); min-width: 230px; max-width: min(310px, 62vw); padding: 12px 13px 13px; border-radius: 18px; border: 1.5px solid rgb(236 239 242 / 0.4); background: rgb(72 77 85 / 0.84); box-shadow: var(--ui-shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
@@ -66,15 +68,7 @@
 .touch-ui .mapnote { top: auto; bottom: 78px; }
 .touch-ui .mapgoing-clear { width: 46px; }
 .touch-ui .mapgoing-to { padding: 10px 12px; }
-/* (a short screen: the list needs the room more than the line of help does) */
-@media (max-height: 480px) {
-  .mapscreen .maphelp { display: none; }
-}
-/* a phone held upright: the list under the picture, not beside it; the card under the top bar's buttons */
+/* a phone held upright: the card under the top bar's buttons */
 @media (max-width: 640px) {
-  .mapscreen.show { flex-direction: column; }
-  .mapscreen .mapside { width: auto; max-height: 40%; padding: 12px 14px; box-sizing: border-box; }
-  .mapscreen .mapside > .maplist { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
-  .mapscreen .maphelp { display: none; }
   .touch-ui .mapscreen .mappick { top: calc(max(10px, env(safe-area-inset-top)) + 52px); }
 }
