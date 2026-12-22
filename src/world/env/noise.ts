@@ -80,9 +80,28 @@ export function makeCloudNoise(size = 48): THREE.Data3DTexture {
   return t;
 }
 
+/** how far round each point (in texels, each way) the weather map's B and A give the most of its R: the clouds' rays step over clear sky by them (Clouds.ts) */
+export const NEARBY = [40, 104] as const;
+
+/** the greatest value within `r` each way (a square) of what's already the greatest within `had`, on a map that repeats */
+function mostWithin(v: Uint8Array<ArrayBuffer>, size: number, r: number, had: number): Uint8Array<ArrayBuffer> {
+  for (let k = had; k < r;) {
+    // (three squares side by side make one three times as wide)
+    const d = Math.min(2 * k + 1, r - k);
+    for (const [step, across] of [[1, size], [size, 1]] as const) {
+      const out = new Uint8Array(v.length), at = (line: number, i: number) => v[line * across + (((i % size) + size) % size) * step]!;
+      for (let line = 0; line < size; line++) for (let i = 0; i < size; i++) out[line * across + i * step] = Math.max(at(line, i - d), at(line, i), at(line, i + d));
+      v = out;
+    }
+    k += d;
+  }
+  return v;
+}
+
 /**
  * Where the clouds are: a map that repeats, R: broad soft patches (the more of the map counts as
- * cloud, the more sky is covered), G: long streaks (for dust blowing over roads).
+ * cloud, the more sky is covered), G: long streaks (for dust blowing over roads), B and A: the most
+ * R there is anywhere near (`NEARBY`).
  */
 export function makeWeatherMap(size = 256): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
@@ -100,9 +119,9 @@ export function makeWeatherMap(size = 256): THREE.DataTexture {
     const streak = 0.5 + 0.5 * (perlin(u * 4, w * 48, 0.5, 48, 71) * 0.6 + perlin(u * 8, w * 96, 1.5, 96, 72) * 0.4) / 0.7;
     data[i * 4] = Math.round(((v[i]! - lo) / (hi - lo)) * 255);
     data[i * 4 + 1] = Math.round(Math.max(0, Math.min(1, streak)) * 255);
-    data[i * 4 + 2] = 0;
-    data[i * 4 + 3] = 255;
   }
+  let most = new Uint8Array(size * size).map((_, i) => data[i * 4]!), had = 0;
+  NEARBY.forEach((far, k) => { const r = Math.round(far * size / 256); most = mostWithin(most, size, r, had); had = r; for (let i = 0; i < most.length; i++) data[i * 4 + 2 + k] = most[i]!; });
   const t = new THREE.DataTexture(data, size, size);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;

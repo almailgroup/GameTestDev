@@ -1,13 +1,28 @@
 import * as THREE from "three";
+import { NEARBY } from "./noise";
 import { ENV } from "./shared";
 
-/** How finely the clouds are drawn: the steps along each ray, the steps towards the light, and the picture's size against the screen's. */
-export interface CloudQuality { steps: number; light: number; scale: number }
+/**
+ * How finely the clouds are drawn: the steps along each ray, the steps towards the light, and the picture's
+ * size against the screen's, with the most pixels it may have (clouds are soft: a big screen of small pixels
+ * shows no more of them than this, and every one of its rays costs what the ground under several does).
+ */
+export interface CloudQuality { steps: number; light: number; scale: number; most: number }
 export const CLOUD_QUALITY: Record<"low" | "medium" | "high", CloudQuality> = {
-  low: { steps: 16, light: 3, scale: 0.25 },
-  medium: { steps: 32, light: 5, scale: 0.5 },
-  high: { steps: 48, light: 6, scale: 0.5 },
+  low: { steps: 16, light: 3, scale: 0.25, most: 230_000 },
+  medium: { steps: 32, light: 5, scale: 0.5, most: 600_000 },
+  high: { steps: 48, light: 6, scale: 0.5, most: 1_000_000 },
 };
+
+/** the clouds' picture on a screen of w × h pixels */
+export function cloudSize(w: number, h: number, q: CloudQuality): [number, number] {
+  const k = Math.min(q.scale, Math.sqrt(q.most / Math.max(1, w * h)));
+  return [Math.max(64, Math.round(w * k)), Math.max(36, Math.round(h * k))];
+}
+
+/** the weather map's texels each way that a ray may step over at once where its B, then its A, says there's no cloud anywhere near
+ * (less than they cover: the map's read smoothed, up to eight texels wide) */
+export const CLEAR = NEARBY.map(r => r - 14) as [number, number];
 
 /** Where a cloud is, in shaders: `cloudCover(xz)` 0 … 1 from the weather map (the ground's shadows use the same). */
 export const COVER_GLSL = /* glsl */ `
@@ -28,18 +43,19 @@ const FRAG = /* glsl */ `
   uniform vec3 uWind, uLightDir, uLightCol, uAmbTop, uAmbBot, uHaze, uTint, uCamPos;
   uniform mat4 uProjInv, uCamWorld, uPrevVP;
   uniform float uFrame, uHazeDist, uBlend, uFade;
+  uniform int uSteps, uLightSteps;
   uniform vec4 uSkyline;
   uniform vec3 uSkylineCol;
   varying vec2 vUv;
   const float SIGMA = 0.012, MAXD = 42000.0;
-  ${COVER_GLSL}
+  // how smooth the weather map's read (about as wide as a ray's steps are apart)
+  float lod;
+  float coverOf(float w) { return smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, w); }
 
-  // how thick the cloud is at a point (0: clear air); "rough" skips the fine fraying, for the light's steps
-  float density(vec3 p, bool rough) {
+  // how thick the cloud is at a point (0: clear air) where the map's cover is cv; "rough" skips the fine fraying, for the light's steps
+  float density(vec3 p, float cv, bool rough) {
     float h = (p.y - uSlab.x) / uSlab.y;
-    if (h <= 0.0 || h >= 1.0) return 0.0;
-    float cv = cloudCover(p.xz);
-    if (cv < 0.004) return 0.0;
+    if (h <= 0.0 || h >= 1.0 || cv < 0.004) return 0.0;
     // flat undersides; tops that billow higher the thicker the cover
     float top = mix(0.4, 1.0, cv);
     float prof = smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(top * 0.5, top, h));
@@ -68,19 +84,26 @@ const FRAG = /* glsl */ `
       tf = min(min(tf, MAXD), tn + uSlab.y * 12.0);
       // each ray starts a different part-step in (and differently each frame): no bands at few steps
       float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 5.588238, vec2(0.06711056, 0.00583715))));
-      float dt = (tf - tn) / float(STEPS), t = tn + dt * n, T = 1.0, tsum = 0.0, wsum = 0.0;
+      float dt = (tf - tn) / float(uSteps), t = tn + dt * n, T = 1.0, tsum = 0.0, wsum = 0.0;
+      lod = clamp(log2(dt * uCloudMap.z * 100.0), 0.0, 3.0);
+      // (the steps that fit in the clear sky the weather map's B and A tell of, along this ray)
+      vec2 clear = max(vec2(1.0), floor(vec2(${CLEAR.map(c => (c / 256).toFixed(4)).join(", ")}) / (uCloudMap.z * dt * max(max(abs(rd.x), abs(rd.z)), 1e-3))));
       float mu = dot(rd, uLightDir);
       // the silver lining: light thrown forward through a thin edge, towards the eye
       float phase = min(mix(hg(mu, 0.62), hg(mu, -0.28), 0.35), 5.0);
       vec3 col = vec3(0.0);
-      for (int i = 0; i < STEPS; i++) {
+      for (int i = 0; i < uSteps; i++) {
         vec3 p = ro + rd * t;
-        float d = density(p, false);
+        vec4 w = textureLod(uWeatherTex, p.xz * uCloudMap.z + uCloudMap.xy, lod);
+        // no cloud anywhere near: on to where there could be some, at the same places along the ray
+        float over = coverOf(w.a) < 0.004 ? clear.y : coverOf(w.b) < 0.004 ? clear.x : 0.0;
+        if (over > 0.0) { i += int(over) - 1; t += dt * over; continue; }
+        float d = density(p, coverOf(w.r), false);
         if (d > 0.002) {
           // a short march towards the light: how much cloud shades this point
           float ld = 0.0, ls = uSlab.y * 0.07;
           vec3 lp = p;
-          for (int j = 0; j < LSTEPS; j++) { lp += uLightDir * ls; ld += density(lp, true) * ls; ls *= 1.6; }
+          for (int j = 0; j < uLightSteps; j++) { lp += uLightDir * ls; ld += density(lp, coverOf(textureLod(uWeatherTex, lp.xz * uCloudMap.z + uCloudMap.xy, lod).r), true) * ls; ls *= 1.6; }
           float beer = exp(-ld * SIGMA);
           float h = (p.y - uSlab.x) / uSlab.y;
           vec3 lum = uLightCol * beer * mix(1.0, phase, 0.8) + mix(uAmbBot, uAmbTop, h);
@@ -142,6 +165,8 @@ export class Clouds {
     uHazeDist: { value: 16000 },
     uBlend: { value: 0 },
     uFade: { value: 1 },
+    uSteps: { value: 32 },
+    uLightSteps: { value: 5 },
     /** the towers' crown lights, from below: where (x, z), how far (z), how bright (w); and their colour */
     uSkyline: ENV.skylineGlow,
     uSkylineCol: { value: new THREE.Color(0.2, 0.19, 0.2) },
@@ -154,35 +179,31 @@ export class Clouds {
   private readonly size = new THREE.Vector2();
   private readonly vp = new THREE.Matrix4();
   private fresh = true;
-  quality: CloudQuality;
 
   constructor(noise: THREE.Data3DTexture, quality: CloudQuality) {
     this.quality = quality;
     this.uniforms.uNoise.value = noise;
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
-      defines: { STEPS: quality.steps, LSTEPS: quality.light },
     });
     const tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
     tri.frustumCulled = false;
     this.scene.add(tri);
   }
 
-  setQuality(q: CloudQuality): void {
-    this.quality = q;
-    this.material.defines = { STEPS: q.steps, LSTEPS: q.light };
-    this.material.needsUpdate = true;
-    this.targets?.forEach(t => t.dispose());
-    this.targets = null;
-  }
+  /** how finely they're drawn (may change as the game runs: nothing's compiled again) */
+  quality: CloudQuality;
+  /** how finely the player's own choice in the sky's panel has them drawn, over that */
+  picked: CloudQuality | null = null;
 
   /** the picture of the clouds as the camera sees them (colour already multiplied by its alpha) */
   get texture(): THREE.Texture | null { return this.targets ? this.targets[this.flip]!.texture : null; }
 
   /** Draw the clouds as `camera` sees them. */
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, dt = 1 / 60): void {
+    const q = this.picked ?? this.quality;
     renderer.getDrawingBufferSize(this.size);
-    const w = Math.max(64, Math.round(this.size.x * this.quality.scale)), h = Math.max(36, Math.round(this.size.y * this.quality.scale));
+    const [w, h] = cloudSize(this.size.x, this.size.y, q);
     if (!this.targets || this.targets[0].width !== w || this.targets[0].height !== h) {
       this.targets?.forEach(t => t.dispose());
       const make = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -190,6 +211,8 @@ export class Clouds {
       this.fresh = true;
     }
     const u = this.uniforms;
+    u.uSteps.value = q.steps;
+    u.uLightSteps.value = q.light;
     const to = 1 - this.flip;
     u.uHistory.value = this.targets[this.flip]!.texture;
     // (the slower the frames, the less the last one is worth)

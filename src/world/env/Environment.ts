@@ -3,6 +3,7 @@ import { SKY } from "../kuwait/water";
 import { CLOUD_QUALITY, Clouds, COVER_GLSL, type CloudQuality } from "./Clouds";
 import { makeCloudNoise, makeWeatherMap } from "./noise";
 import { FOG, onScreen } from "./fog3d";
+import "./lightLoop";
 import { ENV } from "./shared";
 import { SKY_GLSL, skyColour, sunThrough, type Air } from "./sky";
 
@@ -74,7 +75,9 @@ const SKY_FRAG = /* glsl */ `
     vec3 d = normalize(vDir);
     vec3 dd = normalize(vec3(d.x, max(d.y, 0.0), d.z));
     // the air, lit by the sun and (faintly) by the moon, and by its own glow
-    vec3 c = skyScatter(dd, uSunDir, uSunE) + skyScatter(dd, uMoonDir, uMoonE) * vec3(0.8, 0.88, 1.0);
+    vec3 c = vec3(0.0);
+    if (uSunE > 0.0) c += skyScatter(dd, uSunDir, uSunE);
+    if (uMoonE > 0.0) c += skyScatter(dd, uMoonDir, uMoonE) * vec3(0.8, 0.88, 1.0);
     c += uSkyAmb * (0.45 + 0.55 * dd.y) + uNightCol * (1.0 - 0.45 * dd.y);
     // stars, on clear nights
     if (uStars > 0.01 && d.y > 0.0) {
@@ -200,7 +203,8 @@ export class Environment {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
     this.sky.scale.setScalar(8000);
     this.sky.frustumCulled = false;
-    this.sky.renderOrder = -1;
+    // last of everything solid: only where nothing stands in front of it (first, it filled every pixel, and most of that was painted over)
+    this.sky.renderOrder = 50;
     this.sky.name = "sky";
     // the marched clouds are the game camera's view: any other eye (the phone's lens) gets the flat layer
     this.sky.onBeforeRender = (_r, _s, cam) => {

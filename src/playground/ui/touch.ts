@@ -180,6 +180,7 @@ export class TouchControls {
   private readonly pads = new Map<Mode, HTMLElement>();
   private readonly shown = new Map<HTMLElement, (s: TouchState) => boolean>();
   private readonly tops: { b: HTMLButtonElement; modes: Mode[] }[] = [];
+  private paused = false;
   private mode: Mode | null = null;
   private state: TouchState = { driving: false, prompting: false, phone: false, map: false, hover: false, paused: false };
   /** the thumb on the stick, and the one dragging the view */
@@ -283,13 +284,15 @@ export class TouchControls {
       for (const [m, g] of this.pads) g.hidden = m !== mode;
       for (const t of this.tops) t.b.hidden = !t.modes.includes(mode);
     }
-    for (const [b, when] of this.shown) b.hidden = !when(s);
-    this.topBar.classList.toggle("paused", s.paused);
+    // (only what's changed is told to the page)
+    for (const [b, when] of this.shown) { const hide = !when(s); if (b.hidden !== hide) b.hidden = hide; }
+    if (this.paused !== s.paused) this.topBar.classList.toggle("paused", this.paused = s.paused);
   }
 
   /** the frame rate to show (once in a while) */
   set fps(v: number) {
-    this.fpsChip.textContent = `${Math.round(v)} fps · ${this.hz} Hz`;
+    const text = `${Math.round(v)} fps · ${this.hz} Hz`;
+    if (this.fpsChip.textContent !== text) this.fpsChip.textContent = text;
   }
 
   /**

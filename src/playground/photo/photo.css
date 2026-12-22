@@ -17,5 +17,5 @@
 .ph-flash { position: absolute; inset: 0; pointer-events: none; z-index: 1003; background: #fff; opacity: 0; }
 .ph-flash.go { animation: ph-flash 0.35s ease-out; }
 @keyframes ph-flash { from { opacity: 0.7; } }
-.touch-ui .ph-panel { background: rgb(90 94 100 / 0.5); color: #fff; border: 1px solid var(--ui-line); box-shadow: var(--ui-shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); top: max(10px, env(safe-area-inset-top)); width: min(270px, 46vw); padding: 8px 10px; }
+.touch-ui .ph-panel { background: rgb(80 84 90 / 0.68); color: #fff; border: 1px solid var(--ui-line); box-shadow: var(--ui-shadow); top: max(10px, env(safe-area-inset-top)); width: min(270px, 46vw); padding: 8px 10px; }
 .touch-ui .ph-btns button, .touch-ui .ph-looks button { padding: 7px 11px; }

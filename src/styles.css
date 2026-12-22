@@ -143,12 +143,12 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 /* (an iPhone zooms in on a field with smaller print than this, and stays there) */
 .touch-ui select, .touch-ui input, .touch-ui textarea { font-size: 16px; -webkit-user-select: auto; user-select: auto; }
 
-/* every on-screen control is the same see-through grey, so the game shows through it */
-.touch-ui { --ui-bg: rgb(120 124 130 / 0.3); --ui-bg-held: rgb(175 179 185 / 0.45); --ui-line: rgb(230 233 237 / 0.3); --ui-ink: rgb(255 255 255 / 0.82); --ui-shadow: 0 3px 12px rgb(0 0 0 / 0.12); }
-.t-stick, .t-btn, .t-top-btn, .t-fps, .touch-ui .drive-gauge, .touch-ui .drive-prompt, .touch-ui .toast { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+/* every on-screen control is the same see-through grey, so the game shows through it (a plain grey: blurring what's behind
+   means the page copies and blurs the moving picture again every frame, which phones, iPhones above all, are very slow at) */
+.touch-ui { --ui-bg: rgb(120 124 130 / 0.36); --ui-bg-held: rgb(175 179 185 / 0.45); --ui-line: rgb(230 233 237 / 0.3); --ui-ink: rgb(255 255 255 / 0.82); --ui-shadow: 0 3px 12px rgb(0 0 0 / 0.12); }
 .t-stick { position: absolute; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; background: var(--ui-bg); border: 1.5px solid var(--ui-line); box-shadow: var(--ui-shadow); display: none; pointer-events: none; }
 .t-stick.on { display: block; }
-.t-stick.run { border-color: rgb(240 242 245 / 0.6); background: rgb(140 144 150 / 0.36); }
+.t-stick.run { border-color: rgb(240 242 245 / 0.6); background: rgb(140 144 150 / 0.42); }
 .t-knob { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; border-radius: 50%; background: rgb(215 218 222 / 0.5); border: 1px solid var(--ui-line); box-shadow: var(--ui-shadow); transform: translate(-50%, -50%); }
 
 /* the steering wheel, at the wheel: bottom left, turned by the thumb (the picture is see-through grey itself) */
@@ -214,7 +214,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 }
 
 /* ---- the mini map: a round, see-through grey map in the bottom left ---- */
-.minimap { --mm: 150px; position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); width: var(--mm); height: var(--mm); border-radius: 50%; background: rgb(120 124 130 / 0.3); border: 1.5px solid rgb(230 233 237 / 0.35); box-shadow: 0 3px 12px rgb(0 0 0 / 0.12); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; z-index: 3; overflow: hidden; transition: bottom 0.2s; }
+.minimap { --mm: 150px; position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); width: var(--mm); height: var(--mm); border-radius: 50%; background: rgb(120 124 130 / 0.42); border: 1.5px solid rgb(230 233 237 / 0.35); box-shadow: 0 3px 12px rgb(0 0 0 / 0.12); pointer-events: none; z-index: 3; overflow: hidden; transition: bottom 0.2s; }
 .minimap canvas { display: block; width: 100%; height: 100%; }
 /* (on a desk the help bar along the bottom keeps clear of it) */
 .has-minimap .help { left: calc(max(12px, env(safe-area-inset-left)) + 162px); }

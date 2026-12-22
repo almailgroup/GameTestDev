@@ -790,6 +790,8 @@ export class RealWorld {
     m.position.set(i * TILE, 0, j * TILE);
     m.receiveShadow = true;
     m.name = name;
+    // (after what stands on it and the streets, which lie clear above it: the ground under them isn't worked out for nothing)
+    m.renderOrder = 2;
     m.matrixAutoUpdate = false;
     m.updateMatrix();
     this.group.add(m);
