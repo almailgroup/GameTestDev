@@ -67,7 +67,7 @@ interface Folk {
   beards: { trimmed: number; full: number; tache: number; stubble: number };
 }
 
-const BLACK = "#0d0b0a", DARK = "#16100c", BROWN = "#2a1a10", FAIR = "#6b4a2a", GREY = "#6d6a66", WHITE = "#b9b5ae";
+const BLACK = "#1a1614", DARK = "#211812", BROWN = "#33211a", FAIR = "#6b4a2a", GREY = "#6d6a66", WHITE = "#b9b5ae";
 
 export const FOLK: Record<Group, Folk> = {
   gulf: { skin: [0.26, 0.52], hair: [[7, BLACK], [2, DARK]], african: [0, 0.25], asian: [0, 0.08], nose: [0.1, 0.9], beards: { trimmed: 0.46, full: 0.16, tache: 0.1, stubble: 0.14 } },
@@ -80,6 +80,8 @@ export const FOLK: Record<Group, Folk> = {
 
 // ---- clothes -------------------------------------------------------------------------------------
 
+// (black cloth still gives back two or three hundredths of the light: its folds show in the sun)
+const BLACKS = ["#26262a", "#29292d", "#2c2c31", "#242426"] as const;
 const WHITES = ["#f4f2ec", "#f6f4ef", "#efece4", "#f3f0e8", "#eceae6"] as const;
 const WINTER = ["#6f7378", "#8a8d90", "#23283a", "#2d3440", "#5a4636", "#7b6a55", "#a89879", "#3d3a38", "#474c42"] as const;
 const DENIM = ["#33486b", "#2a3a58", "#48618a", "#22293a", "#5c7599", "#1d1f26"] as const;
@@ -90,7 +92,7 @@ const SHIRTS = ["#e8ebf0", "#cfdbe8", "#aebfd2", "#f0eee8", "#5a7192", "#d9cfc0"
 const SHOE_LEATHER = ["#15120f", "#2a1b12", "#4a2f1c", "#1a1a1c", "#6b4a2e"] as const;
 const SNEAKER = ["#e6e6e4", "#2a2b2e", "#8b8f94", "#3b4a63", "#d5d2ca", "#571f22"] as const;
 const SANDAL = ["#3a2416", "#1c1613", "#6a4526", "#8a6238"] as const;
-const SCARVES = ["#1a1a1c", "#1f2026", "#54484a", "#8f7d72", "#c3b2a2", "#394a5c", "#6d5160", "#8a8f8e", "#d8cdbf", "#4b5a4c", "#7a4a4a"] as const;
+const SCARVES = ["#28282c", "#2a2b33", "#54484a", "#8f7d72", "#c3b2a2", "#394a5c", "#6d5160", "#8a8f8e", "#d8cdbf", "#4b5a4c", "#7a4a4a"] as const;
 const DRESSY = ["#2b3550", "#5a3a46", "#46584a", "#7b6b5c", "#8a5a50", "#3c3c44", "#66587a", "#9c8a76", "#2f5a60"] as const;
 const BRIGHT = ["#a3263c", "#c0602a", "#2c7a6e", "#5b2a78", "#c49a2a", "#1f5fa0", "#b83a78", "#4c8a3a", "#8a1f2c"] as const;
 
@@ -127,7 +129,7 @@ const JEANS: SlotChoice = { of: DENIM, rough: 0.9 };
 const TROUSERS: SlotChoice = { of: CHINO, rough: 0.88 };
 const TEE: SlotChoice = { of: CASUAL, second: CASUAL, patterns: TEES, rough: 0.9 };
 const SHIRT: SlotChoice = { of: SHIRTS, second: ["#f2f2ef", "#33486b", "#5b1f24", "#2f3b34", "#54575c"], patterns: SHIRTING, rough: 0.85 };
-const AGAL: SlotChoice = { of: ["#0b0b0c"], rough: 0.75 };
+const AGAL: SlotChoice = { of: ["#1c1c1e"], rough: 0.75 };
 const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a"]], [1, ["hijab_b"]]];
 const WOMENS_HAIR: Weighted<readonly string[]> = [[3, ["hair_pony"]], [2, ["hair_long"]], [3, ["hair_wave"]], [1.4, ["hair_braid"]]];
 const WOMENS_SHOES: Weighted<readonly string[]> = [[2, ["flats_f"]], [1, ["sneakers_f"]]];
@@ -233,11 +235,11 @@ export const DRESSES = {
   // ---- women
   abaya: {
     sex: "female", groups: [[4, "gulf"], [0.8, "arab"]], parts: ["abaya", "flats_f"], hair: "covered", oneOf: [HIJABS],
-    slots: { over: { of: ["#0e0e10", "#101012", "#131317"], rough: 0.86 }, head: { of: ["#0e0e10", "#111114", "#151519"], rough: 0.86 }, shoe: { of: ["#141416", "#2a1b16"], rough: 0.5 } },
+    slots: { over: { of: BLACKS, rough: 0.86 }, head: { of: BLACKS, rough: 0.86 }, shoe: { of: ["#141416", "#2a1b16"], rough: 0.5 } },
   },
   niqab: {
     sex: "female", groups: [[4, "gulf"], [0.6, "arab"]], parts: ["abaya", "niqab", "hijab_b", "flats_f"], hair: "covered",
-    slots: { over: { of: ["#0e0e10"], rough: 0.86 }, head: { of: ["#0f0f11"], rough: 0.86 }, shoe: { of: ["#141416"], rough: 0.5 } },
+    slots: { over: { of: BLACKS, rough: 0.86 }, head: { of: BLACKS, rough: 0.86 }, shoe: { of: ["#141416"], rough: 0.5 } },
   },
   abayaColour: {
     sex: "female", groups: [[4, "gulf"], [1.4, "arab"]], parts: ["abaya", "flats_f"], hair: "covered", oneOf: [HIJABS],
