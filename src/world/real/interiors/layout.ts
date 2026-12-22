@@ -87,8 +87,8 @@ class Floor {
   readonly rooms: Room[] = [];
   readonly opens = new Set<string>();
   readonly doors: Doorway[] = [];
-  /** a point that's kept to when a cut leaves several pieces (before the stairs, inside the door): the piece it's in, else the biggest */
-  anchor: P2 | null = null;
+  /** points that are kept to when a cut leaves several pieces (before the stairs, inside the door): the piece one's in, else the biggest */
+  anchors: P2[] = [];
   /** flats that turned out badly: nobody's let in */
   shut: ReadonlySet<number> = new Set();
   constructor(readonly p: Plan, readonly s: number, readonly ring: P2[], readonly walls: WallBays[], readonly zone: number, readonly focus = -1) {}
@@ -134,7 +134,7 @@ class Floor {
   cut(r: Room | null, axis: Axis, at: number, give = 0): [Room | null, Room | null] {
     if (!r) return [null, null];
     if (give) at = this.snap(r, axis, at, give);
-    const { lo, hi } = splitPoly(r.poly, axis, at), A = this.anchor, big = (l: P2[][]) => (A ? l.find(q => inside(A[0], A[1], q)) : undefined) ?? l.reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a));
+    const { lo, hi } = splitPoly(r.poly, axis, at), A = this.anchors, big = (l: P2[][]) => l.find(q => A.some(a => inside(a[0], a[1], q))) ?? l.reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a));
     if (!lo.length) return [null, r];
     if (!hi.length) return [r, null];
     const a = big(lo), b = big(hi);
@@ -598,6 +598,8 @@ function shops(f: Floor, strip: Room, r: () => number): Room | null {
   { const e = boundsOf(strip.poly).z1 > 0.4 ? 0.06 : -0.02, [lo, m] = f.cut(rest, "x", e - w.L / 2), [m2, hi] = f.cut(m, "x", w.L / 2 - e); if (lo) lo.kind = "void"; if (hi) hi.kind = "void"; rest = m2; }
   if (!rest) return null;
   const b0 = boundsOf(rest.poly);
+  // (each shop's the piece behind its own front, not a wing that turns back behind them all)
+  for (let i = 0; i < w.n; i++) f.anchors.push([bayAt(w.L, w.n, w.spec, i).c - w.L / 2, -0.6]);
   for (let i = 0; i < w.n; i++) {
     const b = bayAt(w.L, w.n, w.spec, i), at = b.c + b.w / 2 - w.L / 2;
     let unit: Room | null = rest;
@@ -621,7 +623,9 @@ function shops(f: Floor, strip: Room, r: () => number): Room | null {
 /** one big room behind the door with what's left over shut, where there are no stairs */
 function hallOnly(f: Floor, all: Room, doorX: number, r: () => number): Room {
   let q: Room | null = all;
-  const b = boundsOf(all.poly);
+  // (a wing that stands forward of the door isn't behind it)
+  if (boundsOf(all.poly).z1 > 0.4) { const [bk, fr]: [Room | null, Room | null] = f.cut(q, "z", 0.06); if (bk && fr) { fr.kind = "void"; q = bk; } }
+  const b = boundsOf(q.poly);
   if (b.x1 - b.x0 > 20) { const [lo, m]: [Room | null, Room | null] = f.cut(q, "x", doorX - 9, 1), [m2, hi]: [Room | null, Room | null] = f.cut(m, "x", doorX + 9, 1); if (lo) lo.kind = "void"; if (hi) hi.kind = "void"; q = m2; }
   if (q && zspan(q) > 16) { const bb = boundsOf(q.poly), [bk, fr] = f.cut(q, "z", bb.z1 - 14, 1); if (bk) bk.kind = "void"; q = fr; }
   if (!q) return all;
@@ -714,7 +718,9 @@ function laidOut(p: Plan, s: number, focus: number, shut: Set<number>): Storey |
   f.shut = shut;
   const all = f.room("hall", ring);
   let start: Room;
-  if (p.core) f.anchor = [(p.core.stair.x0 + p.core.stair.x1) / 2, p.core.stair.z1 + 0.6]; else if (s === 0) f.anchor = [doorAt(p), -0.6];
+  if (p.core) f.anchors.push([(p.core.stair.x0 + p.core.stair.x1) / 2, p.core.stair.z1 + 0.6]);
+  // (on the ground floor, just inside the front: a wing that stands forward of it, or beside it, isn't the front)
+  if (s === 0) f.anchors.push([doorAt(p), -0.6]);
   switch (p.kind) {
     case "villa": case "farm": start = house(f, all, r); break;
     case "diwaniya": start = small(f, all, doorAt(p), r); break;

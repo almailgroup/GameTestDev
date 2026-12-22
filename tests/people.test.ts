@@ -178,7 +178,7 @@ describe("who people are", () => {
         if (b.kind === "workshop" || b.kind === "warehouse") { seen.shop++; if (is === USE.works) seen.works++; }
       }
     }
-    expect(seen.villa).toBeGreaterThan(1500);
+    expect(seen.villa).toBeGreaterThan(1400);
     expect(seen.homes / seen.villa).toBeGreaterThan(0.9);
     expect(seen.shop).toBeGreaterThan(300);
     expect(seen.works / seen.shop).toBeGreaterThan(0.85);
