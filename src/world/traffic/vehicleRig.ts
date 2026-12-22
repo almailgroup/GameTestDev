@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { carLods, type VehicleKind } from "./vehicles";
-import { WHEEL_DETAIL, type WheelSpot } from "./wheels";
+import { WHEEL_DETAIL, wheelGeometry, type WheelSpot } from "./wheels";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
 import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from "./carMaterial";
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { cyberMade } from "./cybertruck";
 import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
 import { squashWheel, type Flat } from "./tyreSquash";
-import { rimLook, type RimLook } from "./rimBlur";
+import { rimLook, rimLookOf, type RimLook } from "./rimBlur";
 import { paintOf } from "./catalog";
 import { dressPacked, LAMP_COLOUR, PACKED_LAMPS, type PackedLook } from "./packed";
 import { PlatePair, plateFor, type PlateNo, type PlateSpot } from "./plates";
@@ -197,6 +197,12 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 let rigs = 0;
 
 // ---- the rig ---------------------------------------------------------------------------------------
+
+/** A rig's rims from the side: where its own wheel's face is, in the colours of the traffic's (baked: a near one's may be in a picture). */
+function rimOf(id: string, wheel: THREE.BufferGeometry | THREE.Object3D, w: WheelSpot): RimLook {
+  const own = wheel instanceof THREE.Object3D ? rimLook(wheel, w.radius) : rimLookOf(wheel, w.radius), g = wheelGeometry(id, "near");
+  return g ? { ...rimLookOf(g, w.radius), out: own.out } : own;
+}
 
 /** A driveable vehicle as a rig (see the top of this file). */
 export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
@@ -447,7 +453,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   };
 
   return {
-    root, wheels, tyres, rim: mm.wheelMesh instanceof THREE.Object3D ? rimLook(mm.wheelMesh, order[0]!.radius) : { out: order[0]!.width * 0.42, r: 0.12, g: 0.12, b: 0.125, full: [1, 0.9, 0.85, 0.9] as const }, door, steering,
+    root, wheels, tyres, rim: rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering,
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },

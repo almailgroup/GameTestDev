@@ -16,7 +16,10 @@ function material(): THREE.MeshStandardMaterial {
   if (shared) return shared;
   const m = shared = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.1, transparent: true, depthWrite: false });
   m.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aBlur;\nattribute vec4 aFull;\nvarying vec3 vRim;\nvarying vec4 vFull;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRim = vec3(position.xy, aBlur);\nvFull = aFull;");
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aBlur;\nattribute vec4 aFull;\nvarying vec3 vRim;\nvarying vec4 vFull;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRim = vec3(position.xy, aBlur);\nvFull = aFull;")
+      // (what shades it: asked a little way out from the wheel. Its side is nearly edge on to a high sun,
+      // where the shadow map's coarse squares would speckle it with its own rim)
+      .replace("#include <shadowmap_vertex>", "#ifdef USE_SHADOWMAP\nworldPosition.xyz += normalize((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz) * 0.07;\n#endif\n#include <shadowmap_vertex>");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRim;\nvarying vec4 vFull;").replace("#include <color_fragment>", `#include <color_fragment>
 {
   // (as much of the rim's colour at each distance out as it has metal there: the rest is the dark behind)
@@ -60,8 +63,10 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
       for (let i = gr.start; i < gr.start + gr.count; i += 3) {
         const j = I ? I.getX(i) : i;
         v.fromBufferAttribute(p, j).applyMatrix4(m4);
-        if (Math.hypot(v.y, v.z) > radius * RIM * 0.9) continue;
-        out = Math.max(out, v.x);
+        const from = Math.hypot(v.y, v.z);
+        // (its lip may stand further out than its spokes: the disc goes over that too)
+        if (from < radius * RIM) out = Math.max(out, v.x);
+        if (from > radius * RIM * 0.9) continue;
         if (mat.map) painted++;
         // (its area seen from the side, in its ring)
         const j1 = I ? I.getX(i + 1) : i + 1, j2 = I ? I.getX(i + 2) : i + 2;
