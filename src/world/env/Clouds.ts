@@ -33,22 +33,21 @@ export const COVER_GLSL = /* glsl */ `
     return smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, w);
   }`;
 
-const VERT = /* glsl */ `
-  varying vec2 vUv;
-  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const VERT = /* glsl */ `void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+/** the clouds along each ray of this frame's half of the picture: every other pixel, as on a draughtboard, the other ones the next frame */
 const FRAG = /* glsl */ `
   precision highp sampler3D;
   uniform sampler3D uNoise;
-  uniform sampler2D uWeatherTex, uHistory;
+  uniform sampler2D uWeatherTex;
   uniform vec4 uCloudMap, uSlab;
   uniform vec3 uWind, uLightDir, uLightCol, uAmbTop, uAmbBot, uHaze, uTint, uCamPos;
-  uniform mat4 uProjInv, uCamWorld, uPrevVP;
-  uniform float uFrame, uHazeDist, uBlend, uFade;
+  uniform mat4 uProjInv, uCamWorld;
+  uniform vec2 uSize;
+  uniform float uFrame, uHazeDist, uFade, uOdd;
   uniform int uSteps, uLightSteps;
   uniform vec4 uSkyline;
   uniform vec3 uSkylineCol;
-  varying vec2 vUv;
   const float SIGMA = 0.012, MAXD = 42000.0;
   // how smooth the weather map's read (about as wide as a ray's steps are apart)
   float lod;
@@ -77,7 +76,9 @@ const FRAG = /* glsl */ `
   float hg(float mu, float g) { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
 
   void main() {
-    vec4 v = uProjInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+    // (the pixel of the whole picture this one is)
+    vec2 px = vec2(2.0 * floor(gl_FragCoord.x) + mod(floor(gl_FragCoord.y) + uOdd, 2.0) + 0.5, gl_FragCoord.y);
+    vec4 v = uProjInv * vec4(px / uSize * 2.0 - 1.0, 1.0, 1.0);
     vec3 rd = normalize((uCamWorld * vec4(v.xyz / v.w, 0.0)).xyz), ro = uCamPos;
     vec4 res = vec4(0.0);
     float t0 = (uSlab.x - ro.y) / rd.y, t1 = (uSlab.x + uSlab.y - ro.y) / rd.y;
@@ -85,7 +86,7 @@ const FRAG = /* glsl */ `
     if (abs(rd.y) > 1e-4 && tf > 0.0 && tn < MAXD && uFade > 0.0) {
       tf = min(min(tf, MAXD), tn + uSlab.y * 12.0);
       // each ray starts a different part-step in (and differently each frame): no bands at few steps
-      float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 5.588238, vec2(0.06711056, 0.00583715))));
+      float n = fract(52.9829189 * fract(dot(px + uFrame * 5.588238, vec2(0.06711056, 0.00583715))));
       float dt = (tf - tn) / float(uSteps), t = tn + dt * n, T = 1.0, tsum = 0.0, wsum = 0.0;
       lod = clamp(log2(dt * uCloudMap.z * 100.0), 0.0, 3.0);
       // (the steps that fit in the clear sky the weather map's B and A tell of, along this ray)
@@ -105,7 +106,12 @@ const FRAG = /* glsl */ `
           // a short march towards the light: how much cloud shades this point
           float ld = 0.0, ls = uSlab.y * 0.07;
           vec3 lp = p;
-          for (int j = 0; j < uLightSteps; j++) { lp += uLightDir * ls; ld += density(lp, coverOf(textureLod(uWeatherTex, lp.xz * uCloudMap.z + uCloudMap.xy, lod).r), true) * ls; ls *= 1.6; }
+          for (int j = 0; j < uLightSteps; j++) {
+            lp += uLightDir * ls;
+            if (lp.y >= uSlab.x + uSlab.y) break;
+            ld += density(lp, coverOf(textureLod(uWeatherTex, lp.xz * uCloudMap.z + uCloudMap.xy, lod).r), true) * ls;
+            ls *= 1.6;
+          }
           float beer = exp(-ld * SIGMA);
           float h = (p.y - uSlab.x) / uSlab.y;
           vec3 lum = uLightCol * beer * mix(1.0, phase, 0.8) + mix(uAmbBot, uAmbTop, h);
@@ -128,27 +134,46 @@ const FRAG = /* glsl */ `
       }
       res = vec4(col, alpha) * uFade;
     }
-    // the last frame's picture, looked up where this bit of sky was then, smooths the grain out
-    if (uBlend > 0.0) {
-      vec4 pc = uPrevVP * vec4(ro + rd * 30000.0, 1.0);
-      vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
-      if (pc.w > 0.0 && puv.x > 0.0 && puv.x < 1.0 && puv.y > 0.0 && puv.y < 1.0) res = mix(res, texture2D(uHistory, puv), uBlend);
-    }
     gl_FragColor = res;
+  }`;
+
+/** the whole picture: this frame's half of it, laid into the last frame's, looked up where each bit of sky was then (which smooths the grain out too) */
+const WHOLE = /* glsl */ `
+  uniform sampler2D uHalf, uHistory;
+  uniform mat4 uProjInv, uCamWorld, uPrevVP;
+  uniform vec3 uCamPos;
+  uniform vec2 uSize;
+  uniform float uBlend, uOdd;
+  vec4 half_(ivec2 p) { return texelFetch(uHalf, clamp(ivec2(p.x >> 1, p.y), ivec2(0), textureSize(uHalf, 0) - 1), 0); }
+  void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    bool drawn = (p.x & 1) == ((p.y + int(uOdd)) & 1);
+    vec4 v = uProjInv * vec4(gl_FragCoord.xy / uSize * 2.0 - 1.0, 1.0, 1.0);
+    vec4 pc = uPrevVP * vec4(uCamPos + normalize((uCamWorld * vec4(v.xyz / v.w, 0.0)).xyz) * 30000.0, 1.0);
+    vec2 was = pc.xy / pc.w * 0.5 + 0.5;
+    bool seen = uBlend > 0.0 && pc.w > 0.0 && was.x > 0.0 && was.x < 1.0 && was.y > 0.0 && was.y < 1.0;
+    vec4 last = texture2D(uHistory, was);
+    if (drawn) { vec4 now = half_(p); gl_FragColor = seen ? mix(now, last, uBlend) : now; }
+    // (not drawn this time, and out of view the last: from the four beside it, which were)
+    else gl_FragColor = seen ? last : 0.25 * (half_(p + ivec2(-1, 0)) + half_(p + ivec2(1, 0)) + half_(p + ivec2(0, -1)) + half_(p + ivec2(0, 1)));
   }`;
 
 /**
  * The clouds: a slab of cloud over the world, drawn by stepping each sight line through it
  * (the further in, the more light is soaked up: exp(−thickness × density), Beer-Lambert), with a
  * short second march from each step towards the sun or moon for the cloud's own shadow and its
- * silver lining. Drawn into a picture smaller than the screen, blended with the last frame's, and
- * laid over the sky by the sky's shader.
+ * silver lining. Drawn into a picture smaller than the screen, half of its pixels each frame, blended
+ * with the last frame's, and laid over the sky by the sky's shader.
  */
 export class Clouds {
   readonly uniforms = {
     uNoise: { value: null as THREE.Data3DTexture | null },
     uWeatherTex: ENV.weatherTex,
     uHistory: { value: null as THREE.Texture | null },
+    uHalf: { value: null as THREE.Texture | null },
+    /** the picture's size, and which half of it is drawn this frame */
+    uSize: { value: new THREE.Vector2(1, 1) },
+    uOdd: { value: 0 },
     uCloudMap: ENV.cloudMap,
     /** the slab: its base's height, its thickness, how dense, and how wispy (0 heaped … 1 combed thin) */
     uSlab: { value: new THREE.Vector4(900, 800, 1, 0) },
@@ -173,11 +198,14 @@ export class Clouds {
     uSkyline: ENV.skylineGlow,
     uSkylineCol: { value: new THREE.Color(0.2, 0.19, 0.2) },
   };
-  private targets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
+  /** the whole pictures, this frame's and the last's, and the half that's drawn */
+  private targets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
   private flip = 0;
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly material: THREE.ShaderMaterial;
+  private readonly whole: THREE.ShaderMaterial;
+  private readonly tri: THREE.Mesh;
   private readonly size = new THREE.Vector2();
   private readonly vp = new THREE.Matrix4();
   private fresh = true;
@@ -188,9 +216,10 @@ export class Clouds {
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
     });
-    const tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
-    tri.frustumCulled = false;
-    this.scene.add(tri);
+    this.whole = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: WHOLE, depthTest: false, depthWrite: false });
+    this.tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
+    this.tri.frustumCulled = false;
+    this.scene.add(this.tri);
   }
 
   /** how finely they're drawn (may change as the game runs: nothing's compiled again) */
@@ -208,8 +237,8 @@ export class Clouds {
     const [w, h] = cloudSize(this.size.x, this.size.y, q);
     if (!this.targets || this.targets[0].width !== w || this.targets[0].height !== h) {
       this.targets?.forEach(t => t.dispose());
-      const make = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-      this.targets = [make(), make()];
+      const make = (w: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.targets = [make(w), make(w), make(Math.ceil(w / 2))];
       this.fresh = true;
     }
     const u = this.uniforms;
@@ -217,14 +246,21 @@ export class Clouds {
     u.uLightSteps.value = q.light;
     const to = 1 - this.flip;
     u.uHistory.value = this.targets[this.flip]!.texture;
-    // (the slower the frames, the less the last one is worth)
-    u.uBlend.value = this.fresh ? 0 : Math.pow(0.86, Math.min(8, dt * 60));
+    // (the slower the frames, the less the last one is worth; and each pixel's drawn anew only every other frame)
+    u.uBlend.value = this.fresh ? 0 : Math.pow(0.86, 1.5 * Math.min(8, dt * 60));
+    u.uSize.value.set(w, h);
+    u.uOdd.value = 1 - u.uOdd.value;
     u.uCamPos.value.copy(camera.position);
     u.uProjInv.value.copy(camera.projectionMatrixInverse);
     u.uCamWorld.value.copy(camera.matrixWorld);
     u.uFrame.value = (u.uFrame.value + 1) % 64;
     const was = renderer.getRenderTarget(), auto = renderer.autoClear;
     renderer.autoClear = true;
+    this.tri.material = this.material;
+    renderer.setRenderTarget(this.targets[2]);
+    renderer.render(this.scene, this.cam);
+    u.uHalf.value = this.targets[2].texture;
+    this.tri.material = this.whole;
     renderer.setRenderTarget(this.targets[to]!);
     renderer.render(this.scene, this.cam);
     renderer.setRenderTarget(was);
@@ -239,5 +275,6 @@ export class Clouds {
   dispose(): void {
     this.targets?.forEach(t => t.dispose());
     this.material.dispose();
+    this.whole.dispose();
   }
 }

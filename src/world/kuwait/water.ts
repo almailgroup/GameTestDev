@@ -179,7 +179,9 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         vec3 B = cross(T, n);
         return normalize(T * nt.x + B * nt.y + n * nt.z);
       }
-      float foamNoise(vec2 uv) { return texture2D(foamTex, uv).r; }
+      // (read only where there may be foam: inside a branch, so how fast the picture changes across the screen is worked out beforehand)
+      vec4 foamD;
+      float foamNoise(vec2 uv, float k) { return textureGrad(foamTex, uv, foamD.xy * k, foamD.zw * k).r; }
 
       uniform vec4 hole;
       uniform float cut;
@@ -225,34 +227,33 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         vec2 p = vWorld.xz;
         vec2 scroll = time * 0.05 * vec2(1.0, 0.6);
         float foam = 0.0;
-        {
-          // (the beaches slope gently, so a thin depth band is already a few metres wide)
-          float s = 0.1;
-          float th = mix(-s, 1.0 + s, clamp(depth / 0.06, 0.0, 1.0));
-          foam = max(foam, 0.75 * (1.0 - 0.8 * hard) * smoothstep(th - s, th + s, foamNoise(p * 0.4 + scroll)));
-        }
-        if (hard > 0.01) {
-          // the wash against a wall's foot: a thin broken line hugging it
-          float w = 1.0 - smoothstep(0.15, 1.2, offshore);
-          foam = max(foam, hard * w * 0.7 * smoothstep(0.35, 0.75, foamNoise(p * 0.5 - scroll * 1.3)));
-        }
-        {
+        foamD = vec4(dFdx(p), dFdy(p));
+        // (fine foam far away only shimmers: none there)
+        float fine = 1.0 - smoothstep(120.0, 500.0, dist);
+        if (fine > 0.0) {
+          if (depth < 0.06) {
+            // (the beaches slope gently, so a thin depth band is already a few metres wide)
+            float s = 0.1;
+            float th = mix(-s, 1.0 + s, clamp(depth / 0.06, 0.0, 1.0));
+            foam = max(foam, 0.75 * (1.0 - 0.8 * hard) * smoothstep(th - s, th + s, foamNoise(p * 0.4 + scroll, 0.4)));
+          }
+          if (hard > 0.01 && offshore < 1.2) {
+            // the wash against a wall's foot: a thin broken line hugging it
+            float w = 1.0 - smoothstep(0.15, 1.2, offshore);
+            foam = max(foam, hard * w * 0.7 * smoothstep(0.35, 0.75, foamNoise(p * 0.5 - scroll * 1.3, 0.5)));
+          }
           // whitecaps only on the tops of the bigger waves
           float th = 1.0 - clamp(vCrest * vCrest * 0.35, 0.0, 1.0);
-          foam = max(foam, smoothstep(th, th + 0.1, foamNoise(p * 0.2 - scroll * 0.7)) * step(1e-4, 1.0 - th));
-        }
-        {
+          if (th < 1.0 - 1e-4) foam = max(foam, smoothstep(th, th + 0.1, foamNoise(p * 0.2 - scroll * 0.7, 0.2)));
           // surf: bands spaced through the last 45 m before the beach, travelling in
           float range = 45.0, d = offshore / range;
           if (d < 1.0 && d > -0.05) {
             float phase = fract(d * 4.0 + time * 0.25);
             float band = 1.0 - clamp(abs(phase - 0.5) / 0.07, 0.0, 1.0);
-            float noise = foamNoise(p * 0.12);
-            foam = max(foam, clamp(band - noise * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7 * sandy);
+            if (band > 0.0) foam = max(foam, clamp(band - foamNoise(p * 0.12, 0.12) * 0.5, 0.0, 1.0) * (1.0 - clamp(d, 0.0, 1.0)) * 0.7 * sandy);
           }
+          foam *= fine;
         }
-        // (fine foam far away only shimmers)
-        foam *= 1.0 - smoothstep(120.0, 500.0, dist);
         // soft at the water's edge
         float edge = smoothstep(0.0, 0.3, depth);
 

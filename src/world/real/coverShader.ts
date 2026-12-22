@@ -37,7 +37,6 @@ const GLSL_COVER = (lite: boolean) => /* glsl */ `
     if (cw.r + cw.g + cw.b + cw.a > 0.003) {
       vec4 nA = texture2D(coverNoise, vXZ * ${f(1 / 61)});
       vec4 nB = texture2D(coverNoise, vXZ * ${f(1 / 9.3)} + 0.37);
-      vec4 nC = texture2D(coverNoise, vXZ * ${f(1 / 233)} + 0.71);
       // each share but the asphalt's, jittered by its own noise; the most wins (softly)
       float sSand = 1.0 - (cw.r + cw.g + cw.b + cw.a) + (nA.a - 0.5) * 0.55 + (nB.a - 0.5) * 0.3;
       vec4 s = vec4(cw.r, cw.g, -1.0, cw.a) + vec4(
@@ -59,11 +58,14 @@ const GLSL_COVER = (lite: boolean) => /* glsl */ `
       vec4 W = vec4(e.x, e.y, 0.0, e.w) / sum + vec4(0.0, 0.0, A, 0.0);
       e0 /= sum;
       // the ground's own grain (the sand photo's), a little
-      vec3 ph = texture2D(sand, vNormalMapUv).rgb / sandMean;
-      float grain = dot(ph, vec3(0.2126, 0.7152, 0.0722));
+      float grain = dot(photo / sandMean, vec3(0.2126, 0.7152, 0.0722));
       float gNear = 1.0 - smoothstep(40.0, 600.0, cfar);
       // paved: pale concrete and interlock in patches of their own tone, dusted with sand here and there
-      vec3 paved = mix(${lin("#a69d8e")}, ${lin("#9a9287")}, smoothstep(0.35, 0.65, nC.r));
+      vec3 paved = vec3(0.0);
+      vec4 dx = vec4(dFdx(vXZ), dFdy(vXZ)) * ${f(1 / 233)};
+      if (W.x > 0.0) {
+      vec4 nC = textureGrad(coverNoise, vXZ * ${f(1 / 233)} + 0.71, dx.xy, dx.zw);
+      paved = mix(${lin("#a69d8e")}, ${lin("#9a9287")}, smoothstep(0.35, 0.65, nC.r));
       paved = mix(paved, ${lin("#a38d78")}, 0.55 * smoothstep(0.62, 0.8, nC.g));
       paved = mix(paved, ${lin("#bba784")}, 0.45 * smoothstep(0.55, 0.85, nA.a));
       paved *= mix(1.0, 0.86 + 0.28 * nB.b, 0.6);
@@ -83,6 +85,7 @@ const GLSL_COVER = (lite: boolean) => /* glsl */ `
         float isPaver = smoothstep(0.45, 0.55, nC.b);
         paved *= 1.0 - fade * mix(0.2 * sj, 0.2 * pj - 0.06 * (brick - 0.5), isPaver);
       }`}
+      }
       // asphalt: a car park's dusty grey, oil-stained, paler where the sand's blown over it
       vec3 asph = ${lin("#5b5955")} * (0.92 + 0.16 * nB.r);
       asph = mix(asph, ${lin("#8d8576")}, 0.3 * smoothstep(0.62, 0.85, nB.a));
