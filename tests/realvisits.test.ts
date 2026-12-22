@@ -831,4 +831,29 @@ describe("people in the buildings, with you there", () => {
     expect(turned / (2 * Math.PI), "turns on the way").toBeLessThan(1.5);
     T.end();
   }, 60000);
+
+  it("brings whoever was on the stairs down to the floor again when their block's let go under them and opened a moment later", async () => {
+    const T = await town(4, 3, p => p.kind === "apartment" && !p.shops.length && !!p.core && p.levels > 2, "home", 1), who = T.people[0]!, p = who.c.root.position;
+    // (you by the door, so it's this block that opens again, looking away from it: they come from the half landing, two metres up)
+    T.stand(T.d.x + T.d.nx * 3, T.d.z + T.d.nz * 3, Math.atan2(T.d.nx, T.d.nz));
+    const key = T.w.rooms.list[0]!.key, over = () => p.y - (T.w.probe.groundY(p.x, p.y + 0.3, p.z, 6) ?? T.f0);
+    for (const shut of [2, 2.5, 3]) {
+      T.s.crowd.park(who); who.task = { kind: "inside", at: T.place, door: T.door, until: 0, self: true }; T.place.inside = 1; T.place.let = -99;
+      expect(T.L.comeOut(who, who.task), `shut ${shut} s: on their way down`).toBe(true);
+      expect(p.y - T.f0, "from up the stairs").toBeGreaterThan(1.5);
+      // let go as they set off, and they keep their height; open again before they're at the foot of the flight
+      T.w.rooms.clear();
+      T.run(shut);
+      expect(who.away ?? false, `shut ${shut} s: there still`).toBe(false);
+      for (let k = 0; k < 40 && !T.w.rooms.list[0]?.shown; k++) await T.w.settle(1);
+      expect(T.w.rooms.storeyAt(key, 0), "open again").not.toBeNull();
+      T.run(1);
+      let high = 0, low = 9;
+      T.run(40, () => { if (who.away) return true; high = Math.max(high, over()); low = Math.min(low, Math.hypot(p.x - T.door.ix, p.z - T.door.iz)); return low < 0.6; });
+      expect(high, `shut ${shut} s: over the floor under them, m`).toBeLessThan(0.5);
+      expect(low, `shut ${shut} s: down at the street door`).toBeLessThan(0.6);
+      expect(p.y - T.f0).toBeLessThan(0.2);
+    }
+    T.end();
+  }, 120000);
 });

@@ -131,7 +131,9 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
   they've left by some other way, and turn up somewhere else.
 - Where the building isn't open they go in and are gone, as in any other town. If it's let go with them in it they stay
   at what they're about, and at the height of its floor (`letGo`), for when it's opened again; their time there up while
-  it's still shut, they're gone (inside).
+  it's still shut, they're gone (inside). Open again, the floor under them is looked for as far as a storey down
+  (`Crowd.update`: 4 m indoors, 1.5 m in the street), so whoever was on the stairs and has walked on off the flight
+  meanwhile comes down to it, and isn't left walking in the air.
 - A long parade's opened part moves along with you (`RealInteriors.moveAlong`): the next part's made while this one
   stays as it is, and they're changed over within a frame, doors, people and all; only what's out of reach by then shuts.
   A shop that's open in both parts is the same shop in both, its furniture and whoever's sitting on it where they were:

@@ -1291,8 +1291,8 @@ export class Crowd {
       if (w.seat && w.mode !== "stand") w.seat = undefined;
       // standing on the ground under them (kerbs, the paving), not at one height throughout
       if (w.mode !== "physical" && this.ground && !w.seat && (!w.ghost || w.floored)) {
-        // (in a building: up a step, never up onto a shelf they've brushed against; and not down to the street's level when it's let go behind them, to stand knee-deep in the floor when it's opened again)
-        const inn = !!w.floored, g = this.ground(p.x, p.z, p.y + (inn ? 0.3 : 0.6), 1.5);
+        // (in a building: up a step, never up onto a shelf they've brushed against; and not down to the street's level when it's let go behind them, to stand knee-deep in the floor when it's opened again. The floor's looked for a storey down: let go with them on the stairs, they've kept their height, and opened again they may have walked on off the flight, to be brought down to what's under them now)
+        const inn = !!w.floored, g = this.ground(p.x, p.z, p.y + (inn ? 0.3 : 0.6), inn ? 4 : 1.5);
         if (g && (!inn || Math.abs(g.y - p.y) < 0.28 || (g.y < p.y && !this.director?.letGo(w)))) p.y += (g.y - p.y) * Math.min(1, dt * 12);
       }
       if (w.mode === "physical") {
