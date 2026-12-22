@@ -1787,6 +1787,92 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "continental": {
+      "title": "2010 Bentley Continental Supersports",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/6abdf1c602ad4f9d8dc64dc84d2cc702",
+      "uid": "6abdf1c602ad4f9d8dc64dc84d2cc702",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2,
+        "shape": {
+          "length": 4.804,
+          "width": 2.164,
+          "height": 1.411,
+          "wheels": 4,
+          "profile": [0.73, 0.79, 0.8, 0.86, 0.97, 0.98, 1, 1, 0.98, 0.95, 0.84, 0.75, 0.72, 0.69, 0.66, 0.63]
+        }
+      },
+      "make": "Bentley",
+      "model": "Continental Supersports",
+      "known": true,
+      "triangles": {
+        "near.body": 25517,
+        "near.door": 2154,
+        "near.steer": 512,
+        "near.wheel": 1759,
+        "lod.body": 12889,
+        "mid.body": 6444,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 25517,
+        "near.door": 2154,
+        "near.steer": 512,
+        "near.wheel": 1759
+      },
+      "bytes": {
+        "near": 820692,
+        "phone": 576364,
+        "lods": 268496
+      },
+      "sourceTriangles": 36352,
+      "meta": {
+        "uid": "6abdf1c602ad4f9d8dc64dc84d2cc702",
+        "name": "2010 Bentley Continental Supersports",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://static.wixstatic.com/media/94feea_a6a55decb7af4c5e93ae23a2edc3c6b2~mv2.jpg/v1/fill/w_640,h_426,al_c,q_80,usm_0.66_1.00_0.01,enc_avif,quality_auto/94feea_a6a55decb7af4c5e93ae23a2edc3c6b2~mv2.jpg)\n\nThe Bentley Continental Supersports is the fastest and mos",
+        "tags": [
+          "bentley",
+          "2010",
+          "continental",
+          "supersports",
+          "bentley-continental",
+          "real-racing-3",
+          "bentley-continental-supersports",
+          "continental-ss",
+          "continental-supersports"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @VuckyZ123"
+      ],
+      "categoryForced": true
+    },
     "express-van": {
       "title": "2003 Chevrolet Express GMC Savana 2500 Cargo Van",
       "author": "Ddiaz Design",

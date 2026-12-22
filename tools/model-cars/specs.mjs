@@ -60,6 +60,7 @@ export const KNOWN = [
   { match: /avalon/, make: "Toyota", model: "Avalon Hybrid", label: "hybrid full-size saloon", kw: 160, nm: 320, kg: 1690, length: 4.975, wheelbase: 2.87, gears: [2.8, 1.8, 1.25, 0.95, 0.72], reverse: 2.8, final: 3.389, to100: 8.1, top: 180, drive: "fwd", engine: "hybrid", redline: 6000, springs: "saloon" },
   { match: /bronco/, make: "Ford", model: "Bronco 2-door", label: "two-door off-roader", kw: 246, nm: 563, kg: 2200, length: 4.412, wheelbase: 2.55, gears: [4.714, 2.997, 2.149, 1.769, 1.521, 1.275, 1.0, 0.853, 0.689, 0.636], reverse: 4.885, final: 4.7, to100: 6.9, top: 161, drive: "4wd", engine: "turbo", redline: 6250, springs: "suv" },
   { match: /\bis.?f\b/, make: "Lexus", model: "IS F", label: "V8 sports saloon", kw: 311, nm: 505, kg: 1714, length: 4.66, wheelbase: 2.73, gears: [4.596, 2.724, 1.863, 1.464, 1.231, 1.0, 0.824, 0.685], reverse: 2.176, final: 2.937, to100: 4.8, top: 270, drive: "rwd", engine: "v8", redline: 6800, springs: "sports" },
+  { match: /supersports/, make: "Bentley", model: "Continental Supersports", label: "grand touring coupe", kw: 463, nm: 800, kg: 2240, length: 4.804, wheelbase: 2.745, gears: [4.171, 2.34, 1.521, 1.143, 0.867, 0.691], reverse: 3.403, final: 3.52, to100: 3.9, top: 329, drive: "awd", engine: "turbo", redline: 6400, springs: "air_saloon" },
 ];
 
 /** each kind's typical numbers (a model no one has looked up) */

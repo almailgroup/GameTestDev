@@ -216,6 +216,14 @@ export const HANDLING = {
     shift: 0.1, stall: 1.8, lag: 0.03, slip: 1.6, esc: 13, nm: 0.93,
     real: { to60: 4.4, quarter: [12.8, 182], top: 270, est: [] },
   },
+  "Continental Supersports": {
+    says: "Two and a quarter tonnes flung by twelve cylinders through all four wheels: vast, planted, relentless",
+    front: 0.57, cg: 0.5, circle: 11.3, turns: 2.6, tyre: "summer", tyreR: 0.35, pad: 0.92, stop: 35.6, under: 2.4, spare: 0.07, cd: 0.32, area: 2.2,
+    split: 0.4, centre: "lsd", frontDiff: "open", rearDiff: "open",
+    springs: { front: [1.3, 0.075, 0.07, 55], rear: [1.45, 0.08, 0.075, 55], roll: 3.2, damp: 1.05, anti: 0.9 },
+    shift: 0.2, stall: 1.6, lag: 0.3, slip: 1, esc: 8, nm: 0.83,
+    real: { to60: 3.8, quarter: [12.2, 185], top: 329, est: ["pad"] },
+  },
 };
 
 /** each category's typical handling (a model the table hasn't got) */

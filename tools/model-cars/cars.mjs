@@ -555,6 +555,22 @@ const TWEAKS = {
       { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.14, 0.8, 0.21, 0.86] }, { match: /\|Vehicle_Exterior_mm_cab$/, rect: [0.15, 0.955, 0.2, 0.985] },
     ],
   },
+  // the Continental: the winged letter on the steering wheel, the gear knob, the dials, the clock (and its maker's name) and the wheels'
+  // caps, the name on the brakes: all drawn in its pictures. Its door's parts are named so
+  "6abdf1c602ad4f9d8dc64dc84d2cc702": {
+    recolour: false,
+    roles: [[/mm_chassis1$/, "auto"]],
+    door: /LOD_A_(INT_)?DOOR_LEFT_mm|GLASS_LEFT_mm_windows|MIRROR(_GLASS)?_LEFT_mm/,
+    paints: [
+      { match: /mm_wheel_\d+$/, rect: [0.455, 0.455, 0.545, 0.545] }, { match: /mm_wheel_\d+$/, rect: [0, 0.83, 0.17, 1], fill: [10, 10, 10] }, { match: /mm_wheel_\d+$/, rect: [0.77, 0.92, 0.86, 1], fill: [10, 10, 10] },
+      { match: /mm_ext1$/, rect: [0, 0.565, 0.078, 0.735], fill: [20, 20, 20] }, { match: /mm_ext1$/, rect: [0.435, 0.255, 0.48, 0.335] },
+      { match: /mm_misc1$/, rect: [0.745, 0.4, 0.885, 0.445] }, { match: /mm_misc1$/, rect: [0.35, 0.66, 0.44, 0.71] }, { match: /mm_misc1$/, rect: [0.38, 0.71, 0.42, 0.98] }, { match: /mm_misc1$/, rect: [0.16, 0.725, 0.25, 0.76] }, { match: /mm_misc1$/, rect: [0.545, 0.725, 0.64, 0.76] },
+      { match: /mm_int1$/, rect: [0.51, 0.565, 0.572, 0.625], fill: [14, 14, 14] }, { match: /mm_int1$/, rect: [0.387, 0.448, 0.45, 0.472], fill: [14, 14, 14] }, { match: /mm_int1$/, rect: [0.372, 0.512, 0.46, 0.543], fill: [14, 14, 14] },
+      { match: /mm_int1$/, rect: [0.375, 0.925, 0.43, 0.975] }, { match: /mm_int1$/, rect: [0.78, 0.925, 0.835, 0.975] },
+      { match: /mm_sw1$/, rect: [0.365, 0.445, 0.635, 0.55], smooth: true },
+      { match: /mm_cab1$/, rect: [0.54, 0.61, 0.6, 0.67] }, { match: /mm_cab1$/, rect: [0.36, 0.7, 0.43, 0.745] }, { match: /mm_cab1$/, rect: [0.03, 0.535, 0.13, 0.565] },
+    ],
+  },
 };
 
 /** the hand-written configs (and the overrides of the automatic one: logos, front, drop, category …), by the model's uid */
