@@ -29,6 +29,9 @@ const f32 = (n: number) => new Buf(new Float32Array(n), m => new Float32Array(m)
 const u8 = (n: number) => new Buf(new Uint8Array(n), m => new Uint8Array(m));
 const u32 = (n: number) => new Buf(new Uint32Array(n), m => new Uint32Array(m));
 
+/** where a flat mesh's geometry keeps how many corners each layer has, in turn (roadSkin.ts takes it apart by them) */
+export const FLAT_LAYERS = "layers";
+
 /** the flat surfaces, lowest layer first (drawn in that order, so far off the later one wins) */
 export class FlatBuilder {
   private readonly pos = f32(1 << 15);
@@ -77,6 +80,7 @@ export class FlatBuilder {
     g.setAttribute("aRoad", new THREE.BufferAttribute(this.road.view.slice(), 4));
     g.setAttribute("aRoadS", new THREE.BufferAttribute(this.s.view.slice(), 1));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.userData[FLAT_LAYERS] = this.idx.map(I => I.n);
     bound(g);
     const m = new THREE.Mesh(g, material);
     m.name = name;

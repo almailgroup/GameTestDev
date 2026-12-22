@@ -10,6 +10,8 @@ import { PART } from "./carMesh";
 import { CarGlow, RoadPools, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { PlateBatch, trafficPlate, type PlateNo } from "./plates";
 import { rollAngle, steerFromArc, WHEEL_DETAIL, WheelBatch, type WheelSpot } from "./wheels";
+import { shownTurn, spokeBlur, STANDING } from "./tyreSquash";
+import { GroundShade } from "./groundShade";
 import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhythm";
 
 /**
@@ -308,6 +310,8 @@ class Car {
   /** its wheels: how far round they've rolled, how far the front ones are turned (+ left), and where it was drawn last (to see how it turned) */
   spin = 0;
   steer = 0;
+  /** how blurred its spokes are (tyreSquash.ts) */
+  blur = 0;
   px = 0; pz = 0; phx = 0; phz = 1;
   fresh = true;
   /** where its matrix is in its fleet's (this frame), and how far it is from the focus (squared) */
@@ -522,6 +526,10 @@ export class Traffic {
   private viewing = false;
   private readonly found: Seen[] = [];
   private readonly wheels: WheelBatch;
+  /** the time between frames, smoothed, s (how much the wheels blur) */
+  private frame = 1 / 60;
+  /** the dark under each near one (groundShade.ts) */
+  private readonly shade: GroundShade;
   private readonly plates: PlateBatch;
   /** where it's seen from (the camera, or the player's head if the traffic isn't told) */
   private readonly eye = new THREE.Vector3();
@@ -560,6 +568,7 @@ export class Traffic {
     this.seed = opts.seed ?? 965;
     this.random = rng(this.seed);
     this.wheels = new WheelBatch(scene, "traffic");
+    this.shade = new GroundShade(scene, 48);
     this.plates = new PlateBatch(scene, "traffic");
     for (let i = 0; i < this.max; i++) this.cars.push(new Car());
     this.spare = new Float32Array(Math.max(1, this.max) * 16);
@@ -815,6 +824,7 @@ export class Traffic {
     this.glow?.dispose(); this.pools?.dispose();
     this.glow = this.pools = null;
     this.wheels.dispose();
+    this.shade.dispose();
     this.plates.dispose();
   }
 
@@ -1777,8 +1787,12 @@ export class Traffic {
         const turned = Math.atan2(c.phz * c.hx - c.phx * c.hz, c.phx * c.hx + c.phz * c.hz);
         const want = steerFromArc(turned, went, c.look!.base, 0.6);
         c.steer += (want - c.steer) * (1 - Math.exp(-Math.max(dt, 1e-3) * 9));
-        c.spin = rollAngle(c.spin, went, c.look!.wheels[0]?.radius ?? 0.35);
-      }
+        // (how far it went along its nose: a wreck sliding sideways doesn't roll its wheels; and no
+        // further a frame than its spokes can be seen to turn)
+        const r = c.look!.wheels[0]?.radius ?? 0.35, along = (c.x - c.px) * c.hx + (c.z - c.pz) * c.hz;
+        c.spin = rollAngle(c.spin, shownTurn(along / r) * r, r);
+        c.blur = dt > 0 ? spokeBlur(along / r / dt, this.frame) : c.blur;
+      } else c.blur = 0;
       c.px = c.x; c.pz = c.z; c.phx = c.hx; c.phz = c.hz;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
       c.d2 = d2;
@@ -1792,7 +1806,9 @@ export class Traffic {
     // (the nearest in full; if there are too many that near, the furthest of those less so)
     if (close.length > WHEEL_DETAIL.nearMax) close.sort((a, b) => a.d2 - b.d2);
     for (let i = 0; i < close.length && i < WHEEL_DETAIL.nearMax; i++) close[i]!.lod = 0;
+    if (dt > 0) this.frame += (Math.min(0.1, dt) - this.frame) * 0.1;
     this.wheels.begin();
+    this.shade.begin();
     this.plates.begin(this.eye);
     const glow = glowing ? (this.glow ??= new CarGlow(this.scene, 1400)) : this.glow;
     glow?.begin();
@@ -1825,6 +1841,10 @@ export class Traffic {
         if (c.lod === 0) this.addWheels(c, true);
         else if (c.d2 < far * far) this.addWheels(c, false);
       }
+      if (c.d2 < this.shade.reach2) {
+        const l = c.look!, w = l.wheels;
+        if (w.length > 1) this.shade.add(m, o, c.kind.width / 2, c.kind.length / 2, Math.abs(w[0]!.x), w[0]!.z, w[w.length - 1]!.z, w[0]!.width / 2, c.wreck && c.wreck.grounded < 3 ? 0.4 : 1);
+      }
       if (glow) {
         const s = this.lampNow;
         s.head = head; s.brake = brake; s.indicator = c.ind;
@@ -1833,6 +1853,7 @@ export class Traffic {
       }
     }
     this.wheels.end();
+    this.shade.end();
     this.plates.end();
     glow?.end();
     // (the light thrown on the road: under the nearest few only)
@@ -1859,8 +1880,19 @@ export class Traffic {
 
   private addWheels(c: Car, full: boolean): void {
     const f = c.fleet!, m = f.mesh.instanceMatrix.array;
-    for (const w of f.wheels) this.wheels.add(m, c.draw, w, w.radius, w.front ? c.steer : 0, c.spin, full, w.shade);
+    let i = 0;
+    // (a wreck's wheels go up and down on their own springs)
+    for (const w of f.wheels) this.wheels.add(m, c.draw, w, w.radius + (c.wreck ? c.wreck.wheelUp(i++) : 0), w.front ? c.steer : 0, c.spin, full, w.shade, false, STANDING, c.blur);
   }
+
+  /** the wrecks near now (for their tyres' marks), and nothing else: the same list each time */
+  get crashedNear(): readonly CrashCar[] {
+    const out = this.wreckList;
+    out.length = 0;
+    for (const c of this.cars) if (c.alive && c.wreck && c.d2 < 120 * 120) out.push(c.wreck);
+    return out;
+  }
+  private readonly wreckList: CrashCar[] = [];
 
   /** triangles in the traffic's bodies now (for a readout) */
   get bodyTriangles(): number {
