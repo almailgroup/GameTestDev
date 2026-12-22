@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
 import { buildFigure, drapeOf } from "../src/engine/character/people/build";
@@ -9,7 +9,7 @@ import { Drape } from "../src/engine/character/people/cloak";
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { figureOf, personFor, wearOf } from "../src/engine/character/people/look";
 import { standKit } from "../src/engine/character/people/stand";
-import { sew, unpack, type SewJob, type Sewn } from "../src/engine/character/people/tailor";
+import { sew, tailorFor, unpack, type SewJob, type Sewn } from "../src/engine/character/people/tailor";
 import { playerAssets } from "./helpers/character";
 
 const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
@@ -130,6 +130,38 @@ describe("people's meshes made out of the game's way", async () => {
     expect(next.drape).toBeNull();
     alike(next.shape, buildFigure(kit, figure, 0, net));
     alike(unpack(sent({ figure, level: 2, net: null, drape: null })).shape, buildFigure(kit, figure, 2));
+  });
+
+  it("are asked for two at a time, and made here once the worker stops answering", () => {
+    let now = 1000;
+    const sentTo: { id?: number }[] = [], got: (Sewn | null)[] = [];
+    let w!: { onmessage(e: { data: unknown }): void };
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("Worker", class { constructor() { w = this as never; } postMessage(m: { id?: number }) { sentTo.push(m); } });
+    try {
+      const t = tailorFor(kit)!, job: SewJob = { figure, level: 2, net: null, drape: null };
+      const make = () => t.make(job, s => { got.push(s); });
+      make();
+      expect(t.free).toBe(true);
+      make();
+      expect(t.free).toBe(false);
+      now += 15000;
+      w.onmessage({ data: { id: sentTo[1]!.id, sewn: sent(job) } });
+      expect(got.length).toBe(1);
+      expect(got[0]).toBeTruthy();
+      // (time without anything to do isn't silence)
+      now += 15000;
+      expect(t.free && !t.lost).toBe(true);
+      w.onmessage({ data: { id: sentTo[2]!.id, sewn: sent(job) } });
+      now += 60000;
+      make();
+      expect(t.free && !t.lost).toBe(true);
+      now += 21000;
+      void t.free;
+      expect(t.lost).toBe(true);
+      expect(got[2]).toBeNull();
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
   });
 
   it("are worn when they come: till then the plainer one, and not once they've changed", () => {

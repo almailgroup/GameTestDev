@@ -208,8 +208,9 @@ export class Character {
 
   /** Have this level of detail made for them, for when it's needed. */
   private ask(level: number, tailor: Tailor): void {
-    const me = this.person!, key = me.key, f = figureOf(this.params, wearOf(this.params));
+    const me = this.person!, key = me.key;
     if (me.asked || !tailor.free) return;
+    const f = figureOf(this.params, wearOf(this.params));
     me.asked = true;
     tailor.make({ figure: f, level, net: me.cloak === null ? null : this.netFor(f, level), drape: me.cloak?.drape ?? null }, sewn => {
       me.asked = false;

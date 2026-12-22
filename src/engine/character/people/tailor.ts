@@ -51,10 +51,15 @@ export function unpack(s: Sewn): { shape: THREE.BufferGeometry; drape: Drape | n
 /** the buffers that can be handed over rather than copied */
 export const handedOver = (s: Sewn): Transferable[] => [...s.streams.map(a => a.array.buffer as ArrayBuffer), s.index.buffer as ArrayBuffer];
 
+/** no answer for this long, with work to do: it's not coming, ms (a phone short of memory may end a worker without a word) */
+const DEAD = 20000;
+
 export class Tailor {
   private readonly w: Worker;
   private next = 1;
   private readonly waiting = new Map<number, (s: Sewn | null) => void>();
+  /** when it last had something new to do, or answered, ms */
+  private heard = 0;
   /** it couldn't be started, or fell over: they're made here again */
   lost = false;
 
@@ -62,6 +67,7 @@ export class Tailor {
     this.w = new Worker(new URL("./tailorWorker.ts", import.meta.url), { type: "module" });
     this.w.onmessage = (e: MessageEvent<{ id: number; sewn?: Sewn; error?: string }>) => {
       const done = this.waiting.get(e.data.id);
+      this.heard = performance.now();
       this.waiting.delete(e.data.id);
       if (e.data.error) this.fail(e.data.error);
       done?.(e.data.sewn ?? null);
@@ -78,11 +84,15 @@ export class Tailor {
   }
 
   /** takes another job now (two at a time: whoever's nearest needn't wait for a long line) */
-  get free(): boolean { return this.waiting.size < 2; }
+  get free(): boolean {
+    if (this.waiting.size && performance.now() - this.heard > DEAD) this.fail("no answer");
+    return this.waiting.size < 2;
+  }
 
   /** `then` is given the mesh, or null if it couldn't be made */
   make(job: SewJob, then: (s: Sewn | null) => void): void {
     const id = this.next++;
+    if (!this.waiting.size) this.heard = performance.now();
     this.waiting.set(id, then);
     this.w.postMessage({ id, job });
   }
