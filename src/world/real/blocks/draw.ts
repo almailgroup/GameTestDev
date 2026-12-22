@@ -1191,7 +1191,7 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
     // (who's about: at the shops, the co-op, the mosque, the park)
     if (lod === 0 && LIFE_KINDS.has(b.kind)) {
       const base = p ? p.f0 - 0.1 : lot ? env.ground(centroidOf(lot)[0] + ox, centroidOf(lot)[1] + oz) + 0.06 : 0;
-      hangoutsAt(c, b, ring, lot, ring.length >= 3 ? p?.fwd ?? streetSide(c, b, ring, lot) : null, base, p?.enter ? outerDoors(p).map(d => ({ x: d.x, z: d.z, nx: d.nx, nz: d.nz, kind: d.kind, sells: d.shop >= 0 ? p.shops[d.shop]!.type : null })) : []);
+      hangoutsAt(c, b, ring, lot, ring.length >= 3 ? p?.fwd ?? streetSide(c, b, ring, lot) : null, base, p?.enter ? outerDoors(p).map(d => ({ x: d.x, z: d.z, nx: d.nx, nz: d.nz, kind: d.kind, sells: d.shop >= 0 ? p.shops[d.shop]!.type : null })) : [], !p || (p.kind !== "villa" && p.kind !== "diwaniya") || !!gatesOf(p));
     }
   }
   // (and the cars along the kerbs, last: clear of everything else)

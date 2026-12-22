@@ -540,6 +540,10 @@ export class RealInteriors {
   /** is any building open within `r` of (x, z)? */
   openNear(x: number, z: number, r = 0): boolean { for (const p of this.opens.values()) if (p.shown && Math.hypot(x - p.x, z - p.z) < p.r + r) return true; return false; }
 
+  /** the ground storey behind a door (its `id`), if it's open now; and is a storey still in? (visits.ts) */
+  storeyOfDoor(id: string): BuiltStorey | null { const p = this.opens.get(id.slice(0, id.lastIndexOf("_"))); return p?.shown ? p.storeys.get(0)?.built ?? null : null; }
+  isOpen(b: BuiltStorey): boolean { for (const p of this.opens.values()) if (p.shown && p.storeys.get(b.s)?.built === b) return true; return false; }
+
   /** the opened buildings, for a look in the console */
   get list(): { key: string; kind: BuildingKind; storeys: number[]; shown: boolean }[] { return [...this.opens.values()].map(p => ({ key: p.key, kind: p.kind, storeys: [...p.storeys.keys()], shown: p.shown })); }
 }

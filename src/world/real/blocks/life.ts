@@ -231,8 +231,8 @@ export interface WayIn { x: number; z: number; nx: number; nz: number; kind: str
 /** what somebody goes to a shop of each kind for */
 const FOR: Record<string, What> = { baqala: "baqala", coop: "coop", restaurant: "eat", cafe: "cafe" };
 
-/** The places people gather at a tile's buildings (local rings; written in the world's coordinates); `ways`: its real doors, where it has an inside (blocks/plan.ts). */
-export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | null, fwd: P2 | null, base: number, ways: readonly WayIn[] = []): void {
+/** The places people gather at a tile's buildings (local rings; written in the world's coordinates); `ways`: its real doors, where it has an inside (blocks/plan.ts); `gated`: its lot has a gate before them (a house right on the street has none: its own door's the way in). */
+export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | null, fwd: P2 | null, base: number, ways: readonly WayIn[] = [], gated = true): void {
   const add = (kind: Hangout["kind"], x: number, z: number, heading: number, r: number, room: number, what?: What) =>
     c.spots.people.push({ kind, x: x + c.ox, y: base, z: z + c.oz, heading, r, room, ...(what ? { what } : {}) });
   // the street side's edges: the longest facing the street
@@ -256,7 +256,7 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
   /** a way in on the street side, `t` (−0.5 … 0.5) of the front along: its step, just off the wall */
   const door = (t: number, what: What, room: number) => f && add("enter", f.m[0] - f.n[1] * t * f.len + f.n[0] * STEP, f.m[1] + f.n[0] * t * f.len + f.n[1] * STEP, facing(f.n), 1, room, what);
   // (a walled lot's way in is its gate: see gateDoor)
-  const walled = !!lot && (b.flags & 32) !== 0 && b.kind !== "mosque" && b.kind !== "coop";
+  const walled = !!lot && gated && (b.flags & 32) !== 0 && b.kind !== "mosque" && b.kind !== "coop";
   if (ways.length && !walled) {
     // (a long parade: a few of its shops, spread along it; the way up always)
     const shops = ways.filter(w => w.sells), rest = ways.filter(w => !w.sells), most = b.kind === "commercial" ? 6 : 5, by = Math.max(1, shops.length / most);
@@ -264,7 +264,7 @@ export function hangoutsAt(c: LifeCtx, b: RealBuilding, ring: P2[], lot: P2[] | 
     for (const w of [...rest, ...some]) {
       const what: What | null = w.sells ? FOR[w.sells] ?? "shop" : b.kind === "apartment" || b.kind === "villa" || b.kind === "diwaniya" || b.kind === "farm" ? "home" : b.kind === "mosque" ? "mosque" : b.kind === "school" ? "school" : b.kind === "hospital" ? "clinic" : b.kind === "commercial" || b.kind === "civic" || b.kind === "tower" || b.kind === "warehouse" || b.kind === "workshop" ? "work" : null;
       // (a house's door in a lot's behind its gate)
-      if (!what || ((b.kind === "villa" || b.kind === "diwaniya") && lot)) continue;
+      if (!what || ((b.kind === "villa" || b.kind === "diwaniya") && lot && gated)) continue;
       const room = what === "mosque" ? 30 : what === "coop" ? 14 : what === "work" ? 10 : 5;
       // (a mosque's and the co-op's are wide and busy: two abreast)
       for (const u of what === "mosque" || what === "coop" ? [-0.4, 0.4] : [0]) add("enter", w.x + w.nx * STEP - w.nz * u, w.z + w.nz * STEP + w.nx * u, facing([w.nx, w.nz]), 1, room, what);

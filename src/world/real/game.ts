@@ -63,6 +63,7 @@ import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
 import { DoorPrompt } from "./interiors/prompt";
+import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
 import { RealSites } from "./RealSites";
@@ -285,12 +286,17 @@ export async function startReal(s: Shared): Promise<void> {
   // the buildings' insides, opened as you come up to them (interiors/; `&rooms=0`: none, to compare)
   const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, lamps, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
   const crowd = new Crowd(scene, assets, world);
+  /** whoever's on their way through a doorway: the shops' doors open for them, and none shuts on them */
+  const byDoors: THREE.Vector3[] = [];
+  const atDoors = (): THREE.Vector3[] => { byDoors.length = 0; for (const w of crowd.people) if (w.ghost && !w.away) byDoors.push(w.c.root.position); return byDoors; };
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
   crowd.whereAt = peopleAt(rw, sites, () => env.weather === "winter");
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
+    // (in at the buildings' real doors, and about in the ones that are open)
+    indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25)) : null,
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
   });
   // (the bags, cups and phones in their hands)
@@ -656,7 +662,7 @@ export async function startReal(s: Shared): Promise<void> {
     sitesMs = performance.now() - ts;
     infra?.update({ x: focus.x, z: focus.z }, camera, bodies, renderer.domElement.height);
     bayCars.update(raw, focus.x, focus.z);
-    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, [], drive.debug.filter(c => Math.abs(c.x - pp.x) < 40 && Math.abs(c.z - pp.z) < 40));
+    rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.debug.filter(c => Math.abs(c.x - pp.x) < 40 && Math.abs(c.z - pp.z) < 40));
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)

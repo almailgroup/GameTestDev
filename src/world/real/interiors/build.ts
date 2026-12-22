@@ -61,6 +61,8 @@ export interface BuiltStorey {
   /** ceiling lamps, x, y, z each (world), for the few real lights */
   lamps: Float32Array;
   ms: number;
+  /** the way up (world x, z): the foot of the stairs, their half landing (null: none from here) */
+  climb: [number, number, number, number] | null;
 }
 export interface BuiltShell {
   /** the outside walls as they look from afar, storey by storey, then the roofs and the stairs' head */
@@ -661,6 +663,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   void big;
   return {
     s, outer: g.arrays(), inner: m.arrays(), glass: gl.arrays(), boxes: new Float32Array(boxes), tris: new Float32Array(tris), things: new Float32Array(things), doors, spots, rooms, lamps: new Float32Array(lampXYZ),
+    climb: up ? [...W((up.x0 + up.mid) / 2, up.zA + 0.6), ...W((up.x0 + up.mid) / 2, up.zB - 0.5)] as [number, number, number, number] : null,
     ms: (typeof performance !== "undefined" ? performance.now() : 0) - t0,
   };
 }

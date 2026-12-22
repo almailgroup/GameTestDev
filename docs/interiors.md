@@ -79,6 +79,21 @@ it), walls, floors and tall furniture on the static layer.
 The insides are only there by the player: keep whoever's inside a building that's let go (or put them outside
 its door: `ready` goes false).
 
+### The crowd's own people
+
+They do all this already. `CityLife` (src/playground/crowd) asks a small interface, `Indoors`
+(`crowd/indoors.ts`), which `interiors/visits.ts` answers from the buildings open now:
+
+- `blocks/life.ts` marks the real doors as places to go in (`Hangout` kind `enter`); a shop's window or queue finds
+  the real door nearest it (`Indoors.door`).
+- `goIn` has the door opened (`open`): it swings or slides as they step through, and shuts behind them.
+- Just inside, `visit` gives them somewhere to go for what they came for, and the way there and back between the
+  furniture (a grid of where there's room to walk, `WalkGrid`, made once an opened storey): a shop's shelves and its
+  counter, a café's counter and a table, a seat in the majlis (across the yard from the gate), a place in the
+  mosque's row (the men: a woman goes on to the women's part, which isn't drawn, out of sight), a desk; in a block of flats, up the stairs and gone. A spot's kept for whoever's sent to it.
+- Somebody who was out of sight in there comes out from a back room or down the stairs (`from`).
+- Where the building isn't open they go in and are gone, as in any other town; if it's let go with them in it, too.
+
 ## What a mall would take
 
 Malls, souqs and the other landmarks are built by their own builders (`siteBuilders*.ts`, `kit/lib/malls.ts`), not
