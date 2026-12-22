@@ -96,6 +96,25 @@ NEAR = {"hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2
 MIDDLE = {"shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
 
 
+# far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
+SLEEVES = {"suit_m": 130}
+
+
+def apart(P, k, target, sleeves):
+    """a level made from the one before it, its sleeves and the rest each brought down to their own share"""
+    src = P.lods[k - 1]
+    arm = (np.abs(P.pose[src][:, :, 0]) > 0.25).all(1)
+    seam = np.zeros(len(P.p), bool)
+    seam[np.intersect1d(P.place[src[arm]], P.place[src[~arm]])] = True
+    lock = seam[P.place]
+    n = P.shade(P.tris)
+    done = [parts.simplify(P.pose, src[arm], n, sleeves, 0.6, lock, (0.2, 0.2, 0.2))]
+    rest = parts.simplify(P.pose, src[~arm], n, target - sleeves, 1.0, lock, (0.2, 0.2, 0.2))
+    if len(rest) > (target - sleeves) * 1.2:
+        rest = parts.simplify(P.pose, rest, n, target - sleeves, 0.5, lock, (0.2, 0.2, 0.2), prune=True)
+    P.lods = [np.concatenate(done + [rest]) if i == k else l for i, l in enumerate(P.lods)]
+
+
 def thinner(P, k, target):
     idx = parts.simplify(P.pose, P.lods[k], P.shade(P.tris), target, 1.0, None, (0.2, 0.2, 0.2))
     if k and len(idx) > target * 1.2:
@@ -116,7 +135,10 @@ def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
         elif getattr(P, "bound", False):
             P = parts.bind_to(P, near[P.sex])
         if name in FAR:
-            thinner(P, 2, FAR[name])
+            if name in SLEEVES:
+                apart(P, 2, FAR[name], SLEEVES[name])
+            else:
+                thinner(P, 2, FAR[name])
         if name in NEAR:
             thinner(P, 0, NEAR[name])
         if name in MIDDLE:
