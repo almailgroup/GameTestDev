@@ -379,5 +379,5 @@ export function carAt(c: { x: number; y: number; z: number; yaw: number; where: 
   const r = (n: number) => hash(Math.round(c.x * 10) * 73856093 ^ Math.round(c.z * 10) * 19349663 ^ n);
   const p = parkedKind("car", Math.floor(r(1) * 2 ** 31));
   if (!p) return null;
-  return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: c.x, y: c.y, z: c.z, yaw: c.yaw + (r(4) - 0.5) * 0.05, owner };
+  return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: c.x, y: c.y, z: c.z, yaw: c.yaw + (r(4) - 0.5) * 0.05, owner, ground: true };
 }

@@ -219,7 +219,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | `Space` | Handbrake (A) |
 | `E` | Get out (Y) |
 
-You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md).
+You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md). Each car drives on its own real data (weight, tyres, steering, brakes, differentials) and is road-tested against its published figures: [docs/car-physics.md](docs/car-physics.md). Tyres stand on the road as it's drawn, flatten under load, and mark, dust, smoke or squeal only when they're really slipping.
 | Drag, or mouse look | Look round (the right stick); the camera swings back behind on its own |
 
 **On a phone or tablet** the game shows touch controls and hides the dev panel, help bar and readouts:

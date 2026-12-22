@@ -2,7 +2,8 @@
  * Real-size Kuwait: the physics' ground, only round the player and the moving vehicles. Each near
  * tile's fine ground is split into 4 × 4 patches of 250 m (height fields of 129 × 129 samples, a
  * 1.95 m cell); a patch is put in within `add` of any of the points and taken out once it's `keep`
- * from all of them. A tile's bridge decks (a mesh) and its stretch of the land border (an invisible
+ * from all of them. The streets as they're drawn (the asphalt a few centimetres over the ground, the
+ * kerbs, pavements, medians and islands) go in as small meshes close round the bodies. A tile's bridge decks (a mesh) and its stretch of the land border (an invisible
  * wall) come and go with its patches, and so do the buildings on each patch (their boxes as one
  * body, their odd shapes' triangles another), once the tile's drawn them.
  */
@@ -15,6 +16,8 @@ export interface PhysicsLike {
   addHeightField(heights: Float32Array, n: number, x0: number, z0: number, cell: number, o?: { friction?: number }): unknown;
   addMesh(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
   addBoxes(boxes: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[], o?: { friction?: number }): unknown;
+  /** a mesh that's ground (pavements, kerbs), not something in the way (addMesh, if there's no telling them apart) */
+  addGround?(tris: ArrayLike<number>, o?: { friction?: number }): unknown;
   remove(body: never): void;
   /** the physics itself, when this one tells somebody of each solid that comes and goes (the people's map: crowd/footmap.ts); and bodies put in by it to take others' places */
   quiet?: PhysicsLike;
@@ -25,6 +28,8 @@ export interface PhysicsLike {
 export interface FineSource {
   fine(i: number, j: number): GroundGrid | null;
   decks(i: number, j: number): Float32Array | null;
+  /** its streets' surfaces (asphalt, verges, kerbs, pavements, medians, islands), square by square (streetSquares), once they're laid */
+  streets?(i: number, j: number): (Float32Array | null)[] | null;
   /** its buildings' physics, patch by patch (patchSolids), if it's drawn them */
   solids?(i: number, j: number): PatchSolids | null;
   /** the buildings (1 + their place in the tile) whose solids are left out: they're opened (../interiors), their own in their place */
@@ -48,17 +53,42 @@ export function patchSolids(i: number, j: number, boxes: Float32Array, tris: Flo
   return pb.map((b, q) => (b.length || pt[q]!.length ? { boxes: new Float32Array(b), tris: new Float32Array(pt[q]!), boxOf: new Uint16Array(bo[q]!), triOf: new Uint16Array(to[q]!) } : null));
 }
 
+/** the streets go in in squares this big, m (a small mesh at a time), near a body: in within, out beyond, m */
+const STREET = TILE / 8, STREET_IN = 130, STREET_OUT = 210;
+
+/** split a tile's street triangles (9 numbers each) by the square (STREET) their middles are in: 64 of them, row by row (null: none there) */
+export function streetSquares(i: number, j: number, tris: Float32Array): (Float32Array | null)[] {
+  const n = Math.floor(tris.length / 9), of = new Uint8Array(n), count = new Uint32Array(64);
+  const at = (v: number) => Math.min(7, Math.max(0, Math.floor(v / STREET)));
+  for (let t = 0, k = 0; t < n; t++, k += 9) {
+    const q = at((tris[k + 2]! + tris[k + 5]! + tris[k + 8]!) / 3 - j * TILE) * 8 + at((tris[k]! + tris[k + 3]! + tris[k + 6]!) / 3 - i * TILE);
+    of[t] = q;
+    count[q]!++;
+  }
+  const out = Array.from(count, c => (c ? new Float32Array(c * 9) : null)), next = new Uint32Array(64);
+  for (let t = 0; t < n; t++) { const q = of[t]!; out[q]!.set(tris.subarray(t * 9, t * 9 + 9), next[q]!); next[q]! += 9; }
+  return out;
+}
+
+/** the streets in square (a, b) (null: none, or its tile's aren't laid) */
+function streetsAt(src: FineSource, a: number, b: number): Float32Array | null {
+  const i = Math.floor(a / 8), j = Math.floor(b / 8);
+  return src.streets?.(i, j)?.[(b - j * 8) * 8 + (a - i * 8)] ?? null;
+}
+
 const PC = CELLS / 4;
 
 export class PhysicsStream {
   readonly patches = new Map<string, { pi: number; pj: number; body: unknown; tile: string }>();
   private readonly deckBodies = new Map<string, { body: unknown; tris: Float32Array }>();
   private readonly wallBodies = new Map<string, unknown>();
+  /** the streets, by square */
+  private readonly streetBodies = new Map<string, { a: number; b: number; body: unknown; src: Float32Array }>();
   /** each patch's buildings (boxes as one body, triangles another) */
   private readonly blockBodies = new Map<string, { bodies: unknown[]; src: object; out: string }>();
   /** the land border, cut into short lengths, by tile */
   private readonly border = new Map<string, { x: number; z: number; len: number; yaw: number }[]>();
-  readonly stats = { patches: 0, decks: 0, walls: 0, addMs: 0, maxAddMs: 0, blocks: 0, boxes: 0, blockMs: 0, maxBlockMs: 0 };
+  readonly stats = { patches: 0, decks: 0, walls: 0, addMs: 0, maxAddMs: 0, blocks: 0, boxes: 0, blockMs: 0, maxBlockMs: 0, streets: 0, streetMs: 0, maxStreetMs: 0 };
 
   constructor(private readonly world: PhysicsLike, private readonly add = 600, private readonly keep = 760, borders: [number, number][][] = []) {
     for (const line of borders) for (let k = 0; k + 1 < line.length; k++) {
@@ -76,6 +106,12 @@ export class PhysicsStream {
     return this.blockBodies.has(patchKey(Math.floor(x / PATCH), Math.floor(z / PATCH)));
   }
 
+  /** are the streets round (x, z) in the physics (or none there, by `src`)? */
+  hasStreets(x: number, z: number, src: FineSource): boolean {
+    const a = Math.floor(x / STREET), b = Math.floor(z / STREET);
+    return this.streetBodies.has(patchKey(a, b)) || !streetsAt(src, a, b);
+  }
+
   /** is there solid ground under (x, z) in the physics? */
   solid(x: number, z: number): boolean {
     return this.patches.has(patchKey(Math.floor(x / PATCH), Math.floor(z / PATCH)));
@@ -89,7 +125,6 @@ export class PhysicsStream {
     const want = wantedPatches(points, this.add, this.keep, new Set(this.patches.keys()));
     const keys = new Set(want.map(w => w.key));
     for (const [k, p] of this.patches) if (!keys.has(k)) { this.world.remove(p.body as never); this.patches.delete(k); }
-    // (a building body that's no longer its patch's: out)
     for (const [k, b] of this.blockBodies) {
       const p = this.patches.get(k), cur = p ? this.solidsOf(src, p) : null;
       if (!p || cur !== b.src) { for (const body of b.bodies) this.world.remove(body as never); this.blockBodies.delete(k); }
@@ -119,6 +154,7 @@ export class PhysicsStream {
       this.stats.maxBlockMs = Math.max(this.stats.maxBlockMs, ms);
       added++;
     }
+    this.updateStreets(points, src, more);
     // the decks and walls of every tile that has a patch in
     const tiles = new Set<string>();
     for (const p of this.patches.values()) tiles.add(p.tile);
@@ -138,9 +174,39 @@ export class PhysicsStream {
     this.stats.decks = this.deckBodies.size;
     this.stats.walls = this.wallBodies.size;
     this.stats.blocks = this.blockBodies.size;
+    this.stats.streets = this.streetBodies.size;
     let boxes = 0;
     for (const b of this.blockBodies.values()) boxes += (b.src as { boxes: Float32Array }).boxes.length / 7;
     this.stats.boxes = boxes;
+  }
+
+  /** the streets close round the bodies: the nearest square that's missing goes in (one a frame, more if there's time) */
+  private updateStreets(points: readonly { x: number; z: number }[], src: FineSource, more: () => boolean): void {
+    if (!src.streets) return;
+    const off = (a: number, b: number) => {
+      let d = Infinity;
+      for (const p of points) d = Math.min(d, Math.hypot(Math.max(a * STREET - p.x, 0, p.x - (a + 1) * STREET), Math.max(b * STREET - p.z, 0, p.z - (b + 1) * STREET)));
+      return d;
+    };
+    for (const [k, s] of this.streetBodies) if (off(s.a, s.b) > STREET_OUT || streetsAt(src, s.a, s.b) !== s.src) { this.world.remove(s.body as never); this.streetBodies.delete(k); }
+    const want = new Map<string, { a: number; b: number; d: number; tris: Float32Array }>();
+    for (const p of points) {
+      for (let b = Math.floor((p.z - STREET_IN) / STREET); b <= Math.floor((p.z + STREET_IN) / STREET); b++) for (let a = Math.floor((p.x - STREET_IN) / STREET); a <= Math.floor((p.x + STREET_IN) / STREET); a++) {
+        const k = patchKey(a, b);
+        if (this.streetBodies.has(k) || want.has(k)) continue;
+        const d = off(a, b), tris = d <= STREET_IN ? streetsAt(src, a, b) : null;
+        if (tris) want.set(k, { a, b, d, tris });
+      }
+    }
+    let n = 0;
+    for (const [k, w] of [...want].sort((p, q) => p[1].d - q[1].d)) {
+      if (n++ > 0 && !more()) break;
+      const t0 = performance.now();
+      this.streetBodies.set(k, { a: w.a, b: w.b, body: (this.world.addGround ?? this.world.addMesh).call(this.world, w.tris, { friction: 0.8 }), src: w.tris });
+      const ms = performance.now() - t0;
+      this.stats.streetMs = ms;
+      this.stats.maxStreetMs = Math.max(this.stats.maxStreetMs, ms);
+    }
   }
 
   /**
@@ -204,6 +270,8 @@ export class PhysicsStream {
   /** take everything out */
   clear(): void {
     for (const p of this.patches.values()) this.world.remove(p.body as never);
+    for (const r of this.streetBodies.values()) this.world.remove(r.body as never);
+    this.streetBodies.clear();
     for (const d of this.deckBodies.values()) this.world.remove(d.body as never);
     for (const b of this.wallBodies.values()) this.world.remove(b as never);
     for (const b of this.blockBodies.values()) for (const body of b.bodies) this.world.remove(body as never);

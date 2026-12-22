@@ -143,6 +143,8 @@ export class FootMap {
         return b;
       },
       addBoxes: (l: BoxLike[], o?: { friction?: number }) => { const b = world.addBoxes(l, o); mine.set(b, this.add(l)); return b; },
+      // (kerbs and pavements: ground, a step up, nothing in the way)
+      addGround: (m: ArrayLike<number>, o?: { friction?: number }) => world.addMesh(m, o),
       addMesh: (m: ArrayLike<number>, o?: { friction?: number }) => { const b = world.addMesh(m, o); mine.set(b, this.add([], m)); return b; },
       remove: (b: never) => { const s = mine.get(b); if (s) { mine.delete(b); this.remove(s); } for (const q of more.get(b) ?? []) this.remove(q); more.delete(b); world.remove(b); },
       quiet: world,

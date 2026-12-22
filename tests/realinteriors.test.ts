@@ -12,7 +12,9 @@ import { buildShell, buildStorey, round, shapeOf } from "../src/world/real/inter
 import { furnish, homeOf } from "../src/world/real/interiors/furnish";
 import { flightOf, layoutStorey, type Storey } from "../src/world/real/interiors/layout";
 import { drawIn, edgeDistance, splitPoly } from "../src/world/real/interiors/poly";
-import { planned, WalkWorld } from "./helpers/rooms";
+import { buildStreets } from "../src/world/real/streets";
+import { Decks } from "../src/world/real/decks";
+import { env, planned, WalkWorld } from "./helpers/rooms";
 
 /**
  * The insides of real-size Kuwait's buildings (src/world/real/interiors/): laid out over real outlines of
@@ -169,6 +171,23 @@ describe("every kind of building's inside, over real outlines", () => {
     expect(n).toBeGreaterThan(600);
     expect(odd.length / n, odd.join("; ")).toBeLessThan(0.004);
   }, 60000);
+
+  it("has no sill below the pavement outside it", () => {
+    let paved = 0;
+    for (const [i, j] of [[9, 6], [4, 3], [8, 4]] as const) {
+      const t = planned(i, j), laid = buildStreets(t.tile, { ground: env.ground, mobile: false }, 0).laidTris!, top = new Decks(laid);
+      t.local.forEach(({ plan: p }, k) => {
+        if (!p?.enter) return;
+        for (const d of outerDoors(p)) for (const out of [0.15, 0.4, 0.8, 1.2]) {
+          const y = top.top(d.x + d.nx * out + i * TILE, d.z + d.nz * out + j * TILE, p.f0 + 2);
+          if (y === null) continue;
+          paved++;
+          expect(p.f0 - y, `${p.kind} ${k} of ${i}_${j}, ${out} m out`).toBeGreaterThan(-0.005);
+        }
+      });
+    }
+    expect(paved).toBeGreaterThan(60);
+  }, 120000);
 
   it("stands nothing in a doorway or outside its room, and gives the same inside every time", () => {
     let things = 0, bare = 0, spots = 0;

@@ -208,6 +208,8 @@ export interface RoadMaterialOptions {
 export function roadMaterial(o: RoadMaterialOptions = {}): THREE.MeshStandardMaterial {
   const t = textures(), fixed = o.kind !== undefined;
   const m = lit(new THREE.MeshStandardMaterial({ vertexColors: !fixed, color: o.color ?? 0xffffff, roughness: 0.93, metalness: 0 }), { wet: true });
+  // (which meshes are streets: real/roadSkin.ts finds them by it)
+  m.userData.road = o.kind ?? -1;
   if (o.offset) { m.polygonOffset = true; m.polygonOffsetFactor = o.offset[0]; m.polygonOffsetUnits = o.offset[1]; }
   // (after lit's patch: the vertex colour is in, the rain's darkening and the dust still to come)
   const before = m.onBeforeCompile, key = m.customProgramCacheKey;

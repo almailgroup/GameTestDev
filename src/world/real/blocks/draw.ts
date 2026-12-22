@@ -174,6 +174,34 @@ class Ctx {
     for (const d of outerDoors(p)) this.doors.push(row, DOOR_NAMES.indexOf(d.kind), d.x + this.ox, d.y, d.z + this.oz, d.nx, d.nz, d.w, d.h, d.shop >= 0 ? SHOP_TYPES.indexOf(p.shops[d.shop]!.type) : -1, d.bay);
   }
 
+  private roadSegs: Map<number, number[]> | null = null;
+  /** how far (x, z) is from the nearest road's edge, m (its middle line less half its width; Infinity: none near) */
+  roadGap(x: number, z: number): number {
+    if (!this.tile.roads) return Infinity;
+    if (!this.roadSegs) {
+      this.roadSegs = new Map();
+      for (const r of this.tile.roads) if (!r.bridge && !r.tunnel && (r as { flat?: boolean }).flat !== false) for (let k = 0; k + 1 < r.pts.length; k++) {
+        const [x0, z0] = r.pts[k]!, [x1, z1] = r.pts[k + 1]!, n = Math.max(1, Math.ceil(hyp(x1 - x0, z1 - z0) / 16)), seen = new Set<number>();
+        for (let q = 0; q <= n; q++) {
+          const key = Math.floor((x0 + (x1 - x0) * q / n) / 32) * 100003 + Math.floor((z0 + (z1 - z0) * q / n) / 32);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          (this.roadSegs.get(key) ?? this.roadSegs.set(key, []).get(key)!).push(x0, z0, x1, z1, r.width / 2);
+        }
+      }
+    }
+    let best = Infinity;
+    const cx = Math.floor(x / 32), cz = Math.floor(z / 32);
+    for (let a = cx - 1; a <= cx + 1; a++) for (let b = cz - 1; b <= cz + 1; b++) {
+      const c = this.roadSegs.get(a * 100003 + b);
+      if (c) for (let k = 0; k < c.length; k += 5) {
+        const dx = c[k + 2]! - c[k]!, dz = c[k + 3]! - c[k + 1]!, t = Math.max(0, Math.min(1, ((x - c[k]!) * dx + (z - c[k + 1]!) * dz) / (dx * dx + dz * dz || 1)));
+        best = Math.min(best, hyp(c[k]! + dx * t - x, c[k + 1]! + dz * t - z) - c[k + 4]!);
+      }
+    }
+    return best;
+  }
+
   /** the nearest road point's direction from a point (world), within 45 m (null: none) */
   roadDir(x: number, z: number): P2 | null {
     if (!this.tile.roads) return null;
@@ -590,7 +618,7 @@ function houseFront(c: Ctx, p: Plan, r: () => number): void {
   if (!c.env.mobile) for (let k = 0; k < p.ring.length; k++) {
     if (k === p.front || edgeLength(p.ring, k) < 7 || r() < 0.4) continue;
     const wl = onWall(p.ring, k), wk = p.high[k]!, n = edgeNormal(p.ring, k);
-    for (let i = 0; i + 1 < wk.n && i < 3; i++) if (r() < 0.4) {
+    for (let i = 0; i + 1 < wk.n && i < 3; i++) if (r() < 0.36) {
       const q = wl.at(bayAt(wk.L, wk.n, wk.spec, i).c + bayAt(wk.L, wk.n, wk.spec, i).w / 2, 0.24), fl = Math.floor(r() * fullLevels(p));
       c.put("ac", q[0], floorY(p, fl) + 2.2, q[1], Math.atan2(n[0], n[1]), 1);
     }
@@ -1063,7 +1091,7 @@ function farm(c: Ctx, b: RealBuilding, p: Plan | null, lot0: P2[] | null, others
  */
 export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, bt: BuildingTile, env: BlockEnv, lod: 0 | 1 | 2, roads?: PackedRoad[]): BlockArrays {
   const ox = tile.i * TILE, oz = tile.j * TILE, c = new Ctx(ox, oz, env, lod, tile);
-  const all = planTile(tile, bt, env, (x, z) => c.roadDir(x, z));
+  const all = planTile(tile, bt, env, Object.assign((x: number, z: number) => c.roadDir(x, z), { gap: (x: number, z: number) => c.roadGap(x, z) }));
   // (the farms' greenhouses: the palms keep clear of them)
   const greenhouses = all.filter(l => l.b.kind === "greenhouse").map(l => l.ring), local: { b: RealBuilding; ring: P2[]; lot: P2[] | null }[] = all;
   c.inYards = all.filter(l => l.b.kind === "diwaniya").map(l => l.ring);
@@ -1106,8 +1134,11 @@ export interface Local { b: RealBuilding; ring: P2[]; lot: P2[] | null; plan: Pl
 
 const PLANLESS = new Set<string>(["park", "yard", "greenhouse", "canopy", "tank", "fuel"]);
 
+/** the way to the nearest road from a point (world), or null; and how far its edge is, m */
+export type RoadFinder = ((x: number, z: number) => P2 | null) & { gap(x: number, z: number): number };
+
 /** every building of a tile with its plan (`only`: that one's alone, the rest without) */
-export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env: BlockEnv, road: (x: number, z: number) => P2 | null, only = -1): Local[] {
+export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env: BlockEnv, road: RoadFinder, only = -1): Local[] {
   const ox = tile.i * TILE, oz = tile.j * TILE;
   const out: Local[] = bt.buildings.map(b0 => {
     let b = b0;
@@ -1132,7 +1163,7 @@ export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env:
     }
   }
   const penv = {
-    ground: (x: number, z: number) => env.ground(x + ox, z + oz), sink: env.sink ?? 0.15, mobile: env.mobile, road: (x: number, z: number) => road(x + ox, z + oz),
+    ground: (x: number, z: number) => env.ground(x + ox, z + oz), sink: env.sink ?? 0.15, mobile: env.mobile, road: (x: number, z: number) => road(x + ox, z + oz), gap: (x: number, z: number) => road.gap(x + ox, z + oz),
     taken: (x: number, z: number, own: P2[]) => (cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).some(r => r !== own && inside(x, z, r)),
   };
   out.forEach((l, k) => { if (l.ring.length >= 3 && !PLANLESS.has(l.b.kind) && (only < 0 || only === k)) l.plan = planOf(l.b, l.ring, l.lot, penv); });
@@ -1140,7 +1171,7 @@ export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env:
 }
 
 /** which way the nearest road is, for a tile's buildings (`road` of planTile), from its roads */
-export function roadFinder(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>): (x: number, z: number) => P2 | null {
+export function roadFinder(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>): RoadFinder {
   const c = new Ctx(0, 0, { ground: () => 0, mobile: false }, 1, tile);
-  return (x, z) => c.roadDir(x, z);
+  return Object.assign((x: number, z: number) => c.roadDir(x, z), { gap: (x: number, z: number) => c.roadGap(x, z) });
 }

@@ -4,7 +4,7 @@ import { TILE, tileKey, tileOf } from "../src/world/real/geo";
 import { RINGS, tileDistance, wantedPatches, wantedTiles, PATCH, type Level } from "../src/world/real/ring";
 import { APRON, buildGrid, CELLS, coarsen, FINE, Ground, gridHeight, joinLines, packTile, unpackInput, type GroundInput } from "../src/world/real/ground";
 import { cutIntoTiles, fixtureBare, ISLE, makeFixture, SPAWN } from "../src/world/real/fixture";
-import { streetCorridors } from "../src/world/real/streets";
+import { STREET_HEIGHTS, streetCorridors } from "../src/world/real/streets";
 import { PhysicsStream, type PhysicsLike } from "../src/world/real/physicsStream";
 import { InlineBuilder } from "../src/world/real/builder";
 import { loadRealSource, RealWorld } from "../src/world/real/RealWorld";
@@ -337,7 +337,8 @@ describe("the streaming world", () => {
     expect(rw.coastAt(sx, sz)).toBeGreaterThan(10);
     const h = rw.heightAt(sx, sz);
     expect(h).toBeGreaterThan(0);
-    expect(rw.floorAt(sx, sz)).toBeCloseTo(h, 5);
+    // (the spawn's on a street: its asphalt over the ground)
+    expect(rw.floorAt(sx, sz)).toBeCloseTo(h + STREET_HEIGHTS.road, 2);
     const patches = () => [...physics.bodies.values()].filter(b => b.kind === "hf").length;
     expect(patches()).toBeGreaterThan(0);
     // move 4 km south: what was near goes, the physics with it

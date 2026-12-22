@@ -53,6 +53,11 @@ import { MapScreen } from "./world/kuwait/MapScreen";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
+import { RoadSkin, sceneStreets } from "./world/real/roadSkin";
+import { StaticProbe } from "./engine/vehicle/probe";
+import { fbm } from "./world/real/ground";
+import type { Ground } from "./engine/vehicle/tyres";
+import { airNow } from "./world/env/airNow";
 import { measureRefresh, qualityFor, ResolutionScaler, touchFirst } from "./engine/core/device";
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
@@ -543,13 +548,46 @@ async function start(): Promise<void> {
   // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
   // the traffic close by as the cars you drive are (see-through glass, someone at the wheel), and taking one from its driver
   const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile }) : null;
+  // the roads as they're drawn (a few centimetres over the ground), for the cars' wheels to stand on
+  const skin = new RoadSkin(world, sceneStreets(scene)), wheelProbe = new StaticProbe(world);
+  const standAt = (x: number, z: number, y: number): number | null => {
+    if (!skin.known(x, z)) return null;
+    const g = wheelProbe.groundY(x, y + 0.8, z, 3) ?? floorAt(x, z), t = skin.top(x, z, y + 0.6);
+    return t && t.y > g - 0.4 ? Math.max(t.y, g) : g;
+  };
+  /** what's under a wheel: a road, the city's paving or its bare lots, and out in the country firm desert, gravel, or sand (the beaches, soft patches) */
+  const underWheel = (x: number, y: number, z: number): Ground => {
+    const t = skin.top(x, z, y + 0.25);
+    if (t && t.y > y - 0.25) return t.ground;
+    if (inCityAt(x, z)) return cityGround && course.groundTop(x, z) > cityGround.heightAt(x, z) + 0.05 ? "paving" : (cityGround?.coastAt(x, z) ?? 1e3) < 25 ? "sand" : "dirt";
+    if ((kuwait?.coastAt(x, z) ?? 1e3) < 60) return "sand";
+    const n = fbm(x / 90 + 5.3, z / 90 + 2.9);
+    return n > 0.44 ? "sand" : n < 0.33 ? "gravel" : "dirt";
+  };
   const drive = new Drive({
     scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs,
     spots: course.spots, camps: SITES.filter(s => s.name.startsWith("camp ")),
     roads: [...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])],
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
+    ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
   });
+  // (parked where the builders put them, on their own floors; on a road, up on its surface)
+  const onRoad = (x: number, z: number, y: number): number | null => {
+    if (!skin.known(x, z)) return null;
+    const t = skin.top(x, z, y + 0.3);
+    return t && t.y > y - 0.1 ? t.y : y;
+  };
+  parkedCars.standOn = () => onRoad;
+  /** the drawn roads round the player, the cars moving, and the wrecks near */
+  const cars: { x: number; z: number }[] = [], _w = new THREE.Vector3(), _t = new THREE.Quaternion();
+  const roundCars = () => {
+    cars.length = 0;
+    cars.push(player.character.root.position);
+    for (const c of drive.debug) if (c.live) cars.push(c);
+    for (const c of traffic?.crashedNear ?? []) { c.read(_w, _t); cars.push({ x: _w.x, z: _w.z }); }
+    skin.update(cars, quality.mobile ? 1 : 2);
+  };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   if (traffic) {
@@ -586,7 +624,7 @@ async function start(): Promise<void> {
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
     country: kuwait, city: cityGround ? [cityGround.info.x0, cityGround.info.z0, cityGround.size] : undefined,
   });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, skin, standAt, underWheel, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -762,6 +800,7 @@ async function start(): Promise<void> {
     ferry?.pose(animDt);
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
+    roundCars();
     acts.frame(raw, paused, timer.getElapsed());
     crowd.draw(alpha);
     balls.draw(alpha);

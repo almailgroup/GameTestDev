@@ -98,6 +98,11 @@ export const TREAD = 0.26;
 export const LANDING = 1.15;
 export const stairDepth = (h: number): number => (stairSteps(h) / 2 - 1) * TREAD + 2 * LANDING + WALL_T;
 
+/** a pavement reaches this far from the asphalt's edge, m */
+const PAVED = 3.7;
+/** what's driven into: its floor's as low as the ground lets it be */
+const SHEDS = new Set<BuildingKind>(["warehouse", "workshop", "hangar", "shed"]);
+
 export interface PlanEnv {
   /** a phone's: balconies on the street front alone */
   mobile?: boolean;
@@ -106,6 +111,8 @@ export interface PlanEnv {
   sink: number;
   /** the way to the nearest road from a point (the tile's coordinates), or null */
   road(x: number, z: number): P2 | null;
+  /** how far a point is from the nearest road's edge, m */
+  gap?(x: number, z: number): number;
   /** is another building at a point? */
   taken?(x: number, z: number, own: P2[]): boolean;
 }
@@ -336,7 +343,9 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   const ringF = ring.map(([x, z]) => toFrame(frame, x, z));
   const area = ringArea(ring), slope = g.hi - g.lo;
   // (the ground floor over the highest ground under it; on a steep site it's cut in instead, and has no way in)
-  const steep = slope > 1.5, f0 = (steep ? (g.lo + g.hi) / 2 : g.hi) + 0.12;
+  // and over the pavement, where there's one at its front (streets.ts lays it up to 0.3 m over the ground)
+  const paved = !SHEDS.has(b.kind) && !!env.gap && [0.2, 0.5, 0.8].some(t => { const n = edgeNormal(ring, front); return env.gap!(fa[0] + (fb[0] - fa[0]) * t + n[0], fa[1] + (fb[1] - fa[1]) * t + n[1]) < PAVED; });
+  const steep = slope > 1.5, f0 = (steep ? (g.lo + g.hi) / 2 : g.hi) + (paved ? 0.32 : 0.12);
   const sp = specsFor(b, r), look = lookOf(b, SPEC[sp.high === "none" ? sp.low : sp.high], r), seed = (b.seed ^ (b.seed >>> 8) ^ (b.seed >>> 16)) & 255;
   // the walls' bays
   const facingStreet = (k: number): boolean => { if (k === front) return true; if (!fwd) return false; const n = edgeNormal(ring, k); return n[0] * fwd[0] + n[1] * fwd[1] > 0.45 && free(k); };

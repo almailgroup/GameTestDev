@@ -121,6 +121,7 @@ export class FollowCamera {
     this.aimNow = this.aim;
     this.placed = false;
     this.drift = v.drift ?? 0;
+    this.reachNow = Infinity;
     this.handover.start(v, dur);
   }
 
@@ -132,6 +133,7 @@ export class FollowCamera {
     this.placed = false;
     this.handover.clear();
     this.drift = 0;
+    this.reachNow = Infinity;
     this.picture.cut();
     this.update(0, target, personHeight, []);
   }

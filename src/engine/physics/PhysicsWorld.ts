@@ -49,11 +49,18 @@ export const LAYER_GHOST = 9;
  */
 export const LAYER_TRAFFIC = 10;
 /**
+ * The streets as they're drawn (the asphalt's few centimetres over the ground, the pavements and
+ * kerbs), where the ground itself is laid flat under them: only wheels and ground probes meet them.
+ */
+export const LAYER_ROAD = 11;
+/** Only for asking: the static world without the drawn streets (LAYER_ROAD). */
+export const LAYER_FEET = 12;
+/**
  * Low furniture indoors (real/interiors): it stops people, balls and vehicles as the static world does, but
  * whoever asks as a wheel does (the walking camera, a ground probe) looks past it.
  */
-export const LAYER_FURNITURE = 11;
-const NUM_LAYERS = 12;
+export const LAYER_FURNITURE = 13;
+const NUM_LAYERS = 14;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -133,6 +140,8 @@ export class PhysicsWorld {
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_FOLLOW, LAYER_PEOPLE, LAYER_THROWN]) pairs.EnableCollision(LAYER_THROWN, l);
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_VEHICLE, l);
     pairs.EnableCollision(LAYER_WHEEL, LAYER_STATIC);
+    pairs.EnableCollision(LAYER_WHEEL, LAYER_ROAD);
+    pairs.EnableCollision(LAYER_FEET, LAYER_STATIC);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_FOLLOW, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_TRAFFIC, l);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_FURNITURE, l);
     const bpStatic = new J.BroadPhaseLayer(0), bpMoving = new J.BroadPhaseLayer(1);
@@ -148,6 +157,8 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_WHEEL, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_GHOST, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_TRAFFIC, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_ROAD, bpStatic);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_FEET, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_FURNITURE, bpStatic);
     J.destroy(bpStatic);
     J.destroy(bpMoving);
