@@ -268,6 +268,8 @@ const TWEAKS = {
   // the Land Cruiser 250: the maker's name across the grille (on a plate cut out round it), the
   // name on the tailgate, the holes its emblem and plate were fixed in
   b53e78d5e3474474a788e7ef4deccda0: {
+    // (the driver's seat's side, by the door)
+    notDoor: [[0.53, 0.67, 0.77, 0.93, -0.23, 0.34]],
     // (from 1.6 million triangles, its door's in hundreds of small pieces that simplify no further than a fifth over)
     budget: { body: 212000, door: 12500, steer: 5000, wheel: 9000 },
     drop: /53101_60N60_04_shell|75441_60800|45130_60760/,

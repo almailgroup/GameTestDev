@@ -29,8 +29,8 @@
       "model": "Land Cruiser 250",
       "known": true,
       "triangles": {
-        "near.body": 211440,
-        "near.door": 12415,
+        "near.body": 211748,
+        "near.door": 12450,
         "near.steer": 4998,
         "near.wheel": 8992,
         "lod.body": 29929,
@@ -41,14 +41,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129933,
-        "near.door": 11866,
+        "near.body": 129373,
+        "near.door": 11875,
         "near.steer": 4998,
         "near.wheel": 7968
       },
       "bytes": {
-        "near": 2374420,
-        "phone": 1512584,
+        "near": 2375196,
+        "phone": 1507652,
         "lods": 466336
       },
       "sourceTriangles": 1607884,
