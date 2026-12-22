@@ -25,7 +25,7 @@ const DIR = "public/assets/vehicles";
 const log: string[] = [];
 const ME: Person = { pelvis: 0.95, ankle: 0.08, stance: 0.11 };
 /** the makers' names, which mustn't be in any name in the files the game loads */
-const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser/i;
+const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser|vxr|es.?300|ct5|traverse|mustang|roush|bmw|porsche|panamera|s.?65|cayenne/i;
 const MODEL = MODELS.filter(m => m.format === "model");
 /** the rigs tried in full: every one of them */
 const RIGS = MODEL.map(m => m.id);
@@ -46,7 +46,9 @@ for (const m of MODEL) {
       const src = modelSource(m.id)!, t = src.info.triangles;
       // (each within about a sixth over its budget: 30,000, 10,000, 3,000)
       expect(t["lod.body"]!).toBeLessThanOrEqual(35000);
-      expect(t["lod.body"]!).toBeGreaterThan(15000);
+      // (a model with fewer than that outside to begin with keeps what it has)
+      const whole = (jsonOf(m.file).scenes[0]!.extras as { triangles: Record<string, number> }).triangles["near.body"]!;
+      expect(t["lod.body"]!).toBeGreaterThan(Math.min(15000, whole * 0.5));
       expect(t["mid.body"]!).toBeLessThanOrEqual(11500);
       expect(t["mid.body"]!).toBeLessThan(t["lod.body"]! * 0.6);
       expect(t["far.body"]!).toBeLessThanOrEqual(3600);

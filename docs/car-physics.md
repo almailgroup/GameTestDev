@@ -31,6 +31,15 @@ plain set in `specs.ts`.
 | Charger Hellcat | Rear drive and 707 horses: lights its back tyres off the line, and steps its tail out on the throttle | 2075 (56) | 0.55 | summer | rear | open/open/lsd | 2.6 |
 | Maybach S 580 | Floats on air and settles once: hushed, long, planted, turning tighter than it looks | 2370 (52) | 0.585 | comfort | 33 % | open/open/open | 2.4 |
 | Express 2500 | A tall steel box: slow, noisy, leaning; empty, its tail goes light and hops | 2450 (56) | 0.8 | highway | rear | open/open/open | 3.6 |
+| Land Cruiser 300 twin turbo | The big frame on its adaptive dampers: flatter and firmer than it looks, the turbos' shove from low down, a long way to stop | 2600 (53) | 0.74 | highway | 40 % | open/lsd/open | 3.1 |
+| ES 300h | Hushed and soft-footed: a motor's nudge away from rest, then an unhurried hum; its nose runs wide long before anything else happens | 1705 (60) | 0.56 | comfort | front | open/open/open | 2.6 |
+| CT5 350T | Rear drive and a light nose: turns in cleanly and sits flat, a small turbo four working ten gears to keep up with its chassis | 1660 (52) | 0.55 | highway | rear | open/open/open | 2.5 |
+| Traverse RS | A long family wagon pulled by its nose: an eager V6 that likes its revs, easy and a little soft, pushing wide when hurried | 2070 (57) | 0.685 | highway | 65 % | open/lsd/open | 3 |
+| Mustang GT Roush (1996) | A live axle, a loud V8 and no electronics: squats and goes, its tail wagging whenever the pedal's ahead of the tyres | 1530 (57) | 0.52 | summer | rear | open/open/lsd | 2.4 |
+| M4 Competition | Rear drive with a hard edge: bites into a bend and holds a g, its tail kept on a short lead | 1725 (53) | 0.5 | summer | rear | open/open/lsd | 2.2 |
+| Panamera Turbo | Two tonnes that leave like a sports car: all four dig in, flat on its air springs, and it stops as hard as it goes | 1995 (53) | 0.53 | summer | 30 % | open/lsd/open | 2.5 |
+| S 65 Coupé | A thousand newton metres on a short lead: wafts, then hurls itself at the horizon, and holds itself level through a bend | 2180 (54) | 0.55 | summer | rear | open/open/open | 2.3 |
+| Cayenne (2011) | An SUV that steers like a car: firm, level and keen into a bend, its V6 working hard for its pace | 2030 (55) | 0.68 | sport | 40 % | open/lsd/open | 2.65 |
 
 ## On the test track
 
@@ -59,6 +68,15 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Charger Hellcat | 6.2 → **3.9** (3.6) | 6.4 → 4.1 | 14.1 @ 182 → **11.9 @ 200** (11.6 @ 203) | 283 → **312** (320) | 40.1 → **35.9** (36) | 0.93/0.93 → **0.93/0.93** (0.94) | 13.3 → **11.9** (11.9) |
 | Maybach S 580 | 5.8 → **4.2** (4.3) | 6.1 → 4.4 | 14.4 @ 163 → **12.7 @ 179** (12.7 @ 179) | 245 → **250** (250) | 40.4 → **41.6** (41) | 0.91/0.90 → **0.86/0.86** (0.86) | 14.6 → **12.6** (12.4) |
 | Express 2500 | 9.8 → **8.8** (9.2) | 10.4 → 9.3 | 17.6 @ 127 → **16.7 @ 134** (17 @ 131*) | 160 → **160** (160) | 41.7 → **49.2** (48.5*) | 0.89/0.89 → **0.68/0.68** (0.65*) | 15.5 → **15.0** (14.9) |
+| Land Cruiser 300 twin turbo | **5.9** (6.1) | 6.2 | **14.5 @ 158** (14.5 @ 154) | **210** (210) | **44.4** (43.8*) | **0.70/0.70** (0.7*) | **11.9** (11.8) |
+| ES 300h | **7.7** (8.1) | 8.2 | **16.1 @ 141** (16.2 @ 143) | **180** (180) | **41.6** (41.3) | **0.83/0.83** (0.83*) | **11.9** (11.8) |
+| CT5 350T | **6.4** (6.85) | 6.8 | **15.0 @ 152** (15.15 @ 150) | **235** (240*) | **38.9** (38.8*) | **0.86/0.86** (0.88*) | **11.8** (11.7) |
+| Traverse RS | **6.7** (6.75) | 7.1 | **15.2 @ 149** (15.1 @ 151) | **210** (210*) | **42.0** (41.5*) | **0.80/0.80** (0.82*) | **12.0** (11.9) |
+| Mustang GT Roush (1996) | **4.8** (5.1) | 5.1 | **13.3 @ 172** (13.7 @ 166) | **250** (250*) | **39.9** (39.5*) | **0.87/0.87** (0.88*) | **11.7** (11.7) |
+| M4 Competition | **3.6** (3.5) | 3.8 | **11.8 @ 197** (11.6 @ 197) | **250** (250) | **34.6** (34.6) | **1.03/1.03** (1.05) | **12.2** (12.2) |
+| Panamera Turbo | **3.1** (3) | 3.3 | **11.5 @ 194** (11.3 @ 196) | **306** (306) | **36.6** (36.8) | **0.94/0.94** (0.94) | **12.0** (11.9) |
+| S 65 Coupé | **3.8** (4) | 3.9 | **11.9 @ 195** (12.2 @ 195) | **250** (250) | **35.0** (34.7) | **0.91/0.91** (0.92) | **12.0** (11.9) |
+| Cayenne (2011) | **7.4** (7.3*) | 7.8 | **15.6 @ 149** (15.6 @ 144*) | **223** (230) | **37.5** (37.5*) | **0.83/0.83** (0.85*) | **11.9** (11.9) |
 
 | Car | Understeer, °/g | Lean, °/g | Dive, ° | Squat, ° | Kerb: g / travel used | Tail out under power, ° | Wheelspin off the line, s | Sand: 0–50 km/h, s / top, km/h |
 |---|---|---|---|---|---|---|---|---|
@@ -79,6 +97,15 @@ J266 for the skidpad and the understeer), so the old 0–60 figures would read a
 | Charger Hellcat | 0.2 → 1.9 | 3.0 → 2.9 | 1.2 → 1.4 | 0.5 → 0.7 | 2.2 / 94 % → 2.4 / 96 % | 104 → 44 | 5.1 → 3.7 | 16.1 / 60 |
 | Maybach S 580 | 0.4 → 2.4 | 4.0 → 4.7 | 1.8 → 2.4 | 1.0 → 1.7 | 1.7 / 90 % → 1.4 / 92 % | 6 → 4 | 1.3 → 0.1 | 10.1 / 82 |
 | Express 2500 | 0.5 → 4.1 | 5.9 → 6.9 | 1.9 → 1.9 | 0.6 → 0.7 | 1.2 / 82 % → 1.1 / 82 % | 14 → 5 | 0.1 → 0.3 | 23.7 / 51 |
+| Land Cruiser 300 twin turbo | 3.1 | 4.6 | 3.2 | 1.8 | 1.3 / 79 % | 4 | 0.0 | 5.4 / 101 |
+| ES 300h | 3.2 | 4.5 | 2.6 | 1.2 | 1.7 / 91 % | 6 | 0.1 | 21.3 / 53 |
+| CT5 350T | 2.3 | 3.6 | 1.9 | 0.8 | 1.6 / 91 % | 5 | 0.2 | 13.0 / 72 |
+| Traverse RS | 3.7 | 4.9 | 2.7 | 1.5 | 1.3 / 82 % | 6 | 0.0 | 5.3 / 94 |
+| Mustang GT Roush (1996) | 2.2 | 3.3 | 1.9 | 1.0 | 3.7 / 95 % | 23 | 0.8 | 24.5 / 50 |
+| M4 Competition | 1.5 | 2.3 | 1.4 | 0.9 | 2.7 / 96 % | 5 | 0.8 | 12.6 / 68 |
+| Panamera Turbo | 1.8 | 2.6 | 1.5 | 1.2 | 2.6 / 93 % | 6 | 0.3 | 5.6 / 113 |
+| S 65 Coupé | 2.2 | 2.0 | 2.8 | 1.5 | 1.9 / 87 % | 6 | 0.2 | 16.8 / 57 |
+| Cayenne (2011) | 2.6 | 3.9 | 2.5 | 1.0 | 1.5 / 80 % | 6 | 0.0 | 5.6 / 83 |
 
 - **Skidpad.** Before, all of them held 0.8 to 0.94 g; tall ones on real tyres hold 0.68 to 0.8.
 - **Tail out:** the most the body points away from where it's going, full throttle out of a slow bend.
@@ -150,6 +177,15 @@ Weights, power, torque and gears are the makers' (`tools/model-cars/specs.mjs`).
 - **Charger Hellcat:** Car and Driver (3.4 s, 11.4 s at 128 mph, 70–0 153 ft, 0.94 g), Edmunds (4.1 s, 11.9 s at 123 mph, 60–0 104 ft, 0.96 g); 204 mph, 56/44 and the turning circle from its published specifications.
 - **Mercedes-Maybach S 580:** Car and Driver (4.1 s, 12.6 s at 112 mph), Edmunds' S 580 (4.7 s, 12.9 s at 110.8 mph, 60–0 129 ft, 0.86 g); turning circle and tracks Mercedes-Benz.
 - **Express 2500:** axle weights from published specifications; turning circle Cars.com; Eric Peters' road test of the V8 (8.7 s).
+- **Land Cruiser 300 twin turbo:** Toyota's Gulf-market specification sheet for the 3.5 twin-turbo VXR (305 kW, 650 Nm, ten speeds, 5.9 m turning radius); Car and Driver's test of its Lexus twin, the LX 600 (6.1 s, 14.5 s at 95.9 mph); braking and skidpad estimated from the LC 300's.
+- **ES 300h:** Car and Driver (2019: 8.3 s; 2023: 7.9 s, 16.2 s at 89 mph, 3,780 lb); MotorTrend (2022: 7.3 s, 15.7 s at 90.2 mph); Lexus's specifications (turning circle, top speed).
+- **CT5 350T:** Car and Driver (6.6 s, 15.0 s at 94.0 mph, 3,660 lb); MotorTrend (7.1 s, 15.3 s at 91.9 mph); Cadillac's specifications (ten-speed ratios, turning circle). No braking or skidpad figure found: estimated.
+- **Traverse RS:** Car and Driver (2023 AWD: 6.8 s, 15.1 s at 94 mph, 4,643 lb); MotorTrend (2019: 6.7 s, 15.1 s at 93.6 mph); Chevrolet's specifications (nine-speed ratios, turning circle). No braking or skidpad figure found: estimated.
+- **Mustang GT Roush (1996):** MotorTrend's test of the supercharged Stage 3 (5.1 s, 13.7 s at 103.4 mph); Car and Driver's 1996 GT and Cobra tests for the standard car's weight and gearing; the T-45 gearbox's published ratios. Braking, skidpad and top speed estimated.
+- **M4 Competition:** Edmunds (3.7 s, 3.5 with a rollout; 11.6 s at 122.7 mph; 60–0 106 ft; 1.06 g); BMW's specifications (eight-speed ratios, final drive, turning circle, limited top speed).
+- **Panamera Turbo:** Car and Driver (3.0 s, 11.3 s at 122 mph, 70–0 153 ft, 0.94 g, 4,398 lb); MotorTrend (3.0 s, 11.4 s at 121.2 mph); Porsche's specifications (eight-speed PDK ratios, top speed, turning circle).
+- **S 65 Coupé:** Car and Driver (4.1 s, 12.2 s at 122 mph, 4,851 lb); MotorTrend (4.0 s, 12.3 s at 117.8 mph, 60–0 106 ft, 0.92 g); Mercedes-AMG's specifications (seven-speed ratios, limited top speed).
+- **Cayenne (2011):** Porsche's 2011 specification sheet for the V6 with the eight-speed Tiptronic S (0–60 mph 7.4 s, 143 mph, 4,475 lb, ratios, turning circle). No instrumented test of the V6 found: quarter mile, braking and skidpad estimated.
 - **Centre-of-mass heights:** from NHTSA's rollover ratings (its published risk formula turned round to give the static stability factor, half the track over the height) for the RAV4, Escalade, QX80, Cybertruck, F-150, Gladiator, Ram 1500, Silverado and Charger. The two Land Cruisers, the LX, the G-Class and the Maybach aren't rated: theirs are estimated from their height, track and siblings.
 
 Where a car was tested more than once, its target is about the middle of them. Brake distances from 60 or 70 mph

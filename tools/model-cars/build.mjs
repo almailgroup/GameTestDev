@@ -20,7 +20,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { meshopt, prune, textureCompress, cloneDocument } from "@gltf-transform/functions";
 import sharp from "sharp";
 import { cross, norm, dropPieces, lin, io, readModel, texel, visible, boundsOf } from "./lib.mjs";
-import { compareBodies, holesText } from "./compare.mjs";
+import { compareBodies, holesText, plugs } from "./compare.mjs";
 import { packNear } from "./pack.mjs";
 import { skin } from "./shell.mjs";
 import { drawnWheel } from "./wheel.mjs";
@@ -109,6 +109,8 @@ export async function buildCar(cfg, file, log = console.log) {
   const source = prims.reduce((a, p) => a + p.I.length / 3, 0);
   // ---- what each primitive is (null: left out), and duplicates (a configurator's other wheels and trims) out
   const paintMat = cfg.paintMat ?? findPaint(prims);
+  if (cfg.whiteGlow) await whiteGlow(prims, cfg.whiteGlow);
+  if (cfg.rings) await plainRings(prims, cfg.rings);
   const raw = boundsOf(prims), scale0 = cfg.length / Math.max(raw.hi[0] - raw.lo[0], raw.hi[2] - raw.lo[2]);
   for (const p of prims) {
     const tag = tagOf(p);
@@ -472,6 +474,17 @@ export async function buildCar(cfg, file, log = console.log) {
   // ---- the traffic's bodies: the outside, by corner, cheaper and cheaper
   const soupT = bakedTris(kept, tri, shell, cfg);
   const lod = bakedLod(soupT, BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log);
+  // (where it's seen right through and the near one isn't: a dark square as far in as the near one has something)
+  {
+    const holes = plugs([...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true })), [{ P: lod.P, I: lod.I }]);
+    for (const k of ["P", "N", "C", "F", "I"]) if (holes.length && !Array.isArray(lod[k])) lod[k] = Array.from(lod[k]);
+    for (const h of holes) {
+      const o = lod.P.length / 3;
+      for (const p of h.p) { lod.P.push(...p); lod.N.push(...h.n); lod.C.push(0.012, 0.012, 0.013); lod.F.push(PART.BAKED, 0.05, 0); }
+      lod.I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    if (holes.length) log(`  ${cfg.name} lod: seen right through in ${holes.length} places: plugged`);
+  }
   // (the two cheaper ones from one closed skin round that: shell.mjs)
   const shape = unbake(lod);
   const mid = reshade(bakedLod(skin(shape, { size: 0.018, gap: 0.045 }), Math.min(BUDGET.mid, Math.round(lod.I.length / 3 * 0.5)), cfg.name + " mid", [0.01, 0.02, 0.04, 0.08, 0.15], log, SHAPE));
@@ -1288,4 +1301,50 @@ function normalised(N) {
   const out = new Float32Array(N.length);
   for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; out[i] = N[i] / l; out[i + 1] = N[i + 1] / l; out[i + 2] = N[i + 2] / l; }
   return out;
+}
+
+/**
+ * A glow drawn in a code's colours (a game's sheet: green for the headlamps' white, blue for the
+ * reversing lamps'), in the materials `match` names: made white, as bright; red and amber are what
+ * they say. Both the picture the atlas is laid from and the one the lamps are told by.
+ */
+async function whiteGlow(prims, match) {
+  const coded = (d, i) => { const r = d[i], g = d[i + 1], b = d[i + 2]; return (g > 24 && g > r * 1.6 && g > b * 1.6) || (b > 24 && b > r * 1.6 && b > g * 1.6); };
+  const white = d => { for (let i = 0; i < d.length; i += 4) if (coded(d, i)) d[i] = d[i + 1] = d[i + 2] = Math.max(d[i + 1], d[i + 2]); };
+  const done = new Set();
+  for (const p of prims) {
+    const tex = p.material?.getEmissiveTexture();
+    if (!tex || !p.mat.emisTex || done.has(tex) || !match.test(p.mat.name)) continue;
+    done.add(tex);
+    white(p.mat.emisTex.data);
+    const { data, info } = await sharp(Buffer.from(tex.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    white(data);
+    tex.setImage(await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()).setMimeType("image/png");
+  }
+}
+
+/**
+ * A tyre's wall drawn as a ring in its picture, with its maker's name round it: `rings` ([{ match:
+ * the material's name, at: the ring's middle, r: [from, to] }], as shares of the picture). Each
+ * circle of it takes its own middle colour all the way round: the lettering goes, the wall's
+ * shading from rim to tread stays. Both the picture the atlas is laid from and the one read here.
+ */
+async function plainRings(prims, rings) {
+  const plain = (d, w, h, { at, r }) => {
+    const rows = new Map(), cx = at[0] * w, cy = at[1] * h, bin = (x, y) => Math.round(Math.hypot((x + 0.5 - cx) / w, (y + 0.5 - cy) / h) * Math.max(w, h));
+    const each = f => { for (let y = Math.max(0, Math.floor(cy - r[1] * h)); y < Math.min(h, Math.ceil(cy + r[1] * h)); y++) for (let x = Math.max(0, Math.floor(cx - r[1] * w)); x < Math.min(w, Math.ceil(cx + r[1] * w)); x++) { const q = Math.hypot((x + 0.5 - cx) / w, (y + 0.5 - cy) / h); if (q >= r[0] && q <= r[1]) f(bin(x, y), (y * w + x) * 4); } };
+    each((b, i) => (rows.get(b) ?? rows.set(b, [[], [], []]).get(b)).forEach((a, k) => a.push(d[i + k])));
+    const mid = new Map([...rows].map(([b, a]) => [b, a.map(v => v.sort((p, q) => p - q)[v.length >> 1])]));
+    each((b, i) => { const m = mid.get(b); d[i] = m[0]; d[i + 1] = m[1]; d[i + 2] = m[2]; });
+  };
+  const done = new Set();
+  for (const q of rings) for (const p of prims) {
+    const tex = p.material?.getBaseColorTexture();
+    if (!tex || !p.mat.baseTex || done.has(tex) || !q.match.test(p.mat.name)) continue;
+    done.add(tex);
+    plain(p.mat.baseTex.data, p.mat.baseTex.w, p.mat.baseTex.h, q);
+    const { data, info } = await sharp(Buffer.from(tex.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    plain(data, info.width, info.height, q);
+    tex.setImage(await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()).setMimeType("image/png");
+  }
 }

@@ -69,5 +69,33 @@ export function compareBodies(near, body, { step = 0.04, tol = 0.1 } = {}) {
   return report;
 }
 
+/**
+ * Where a line of sight goes right through a traffic body that the near one stops (a grille's mesh
+ * worn away with nothing behind it, a gap with only the cabin beyond): a square for each such line,
+ * facing the looker, as far in as the furthest of the near one's faces round there. Each: four
+ * corners (drawn a, b, c and a, c, d) and the way it faces.
+ */
+export function plugs(near, body, { step = 0.04, behind = 0.01 } = {}) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const m of [...near, ...body]) for (const i of m.I) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], m.P[i * 3 + a]); hi[a] = Math.max(hi[a], m.P[i * 3 + a]); }
+  const box = { lo: lo.map(x => x - step), hi: hi.map(x => x + step) }, out = [];
+  for (const view of Object.keys(VIEWS)) {
+    const { axis, from, u, v } = VIEWS[view], A = depths(near, view, box, step), B = depths(body, view, box, step), { nu, nv } = A;
+    const turn = [[0, 1, 2], [1, 2, 0], [2, 0, 1]].some(([a, b, c]) => a === axis && b === u && c === v) ? 1 : -1;
+    for (let j = 1; j < nv - 1; j++) for (let i = 1; i < nu - 1; i++) {
+      const k = j * nu + i;
+      if (Number.isFinite(B.d[k])) continue;
+      let far = -Infinity;
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) far = Math.max(far, A.d[k + y * nu + x]);
+      if (!Number.isFinite(far)) continue;
+      const at = (du, dv) => { const p = [0, 0, 0]; p[axis] = (from > 0 ? box.hi[axis] : box.lo[axis]) - (far + behind) * from; p[u] = box.lo[u] + (i + 0.5 + du * 0.55) * step; p[v] = box.lo[v] + (j + 0.5 + dv * 0.55) * step; return p; };
+      const ring = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], n = [0, 0, 0];
+      n[axis] = from;
+      out.push({ p: turn * from > 0 ? ring : ring.reverse(), n });
+    }
+  }
+  return out;
+}
+
 /** the worst of a report, in a few words ("front 0.4 %, top 1.2 %") */
 export const holesText = r => Object.entries(r).map(([k, x]) => `${k} ${(x.hole * 100).toFixed(1)}${x.out > 0.002 ? `+${(x.out * 100).toFixed(1)}` : ""}`).join(", ") + " %";

@@ -87,6 +87,15 @@ export const PLATE_AT: Readonly<Record<string, { front: PlateWant; rear: PlateWa
   "charger-hellcat": { front: { shape: "gulf", y: 0.5 }, rear: { shape: "gulf", y: 0.535 } },
   maybach: { front: { shape: "long", y: 0.47 }, rear: { shape: "gulf", y: 0.835 } },
   "express-van": { front: { shape: "gulf", y: 0.47 }, rear: { shape: "gulf", y: 0.975, x: -0.34 } },
+  "lc300-tt": { front: { shape: "long", y: 0.533 }, rear: { shape: "long", y: 0.946 } },
+  es300h: { front: { shape: "gulf", y: 0.44 }, rear: { shape: "gulf", y: 0.766 } },
+  ct5: { front: { shape: "gulf", y: 0.6 }, rear: { shape: "gulf", y: 0.8 } },
+  traverse: { front: { shape: "gulf", y: 0.607 }, rear: { shape: "gulf", y: 1.09 } },
+  "mustang-96": { front: { shape: "gulf", y: 0.395 }, rear: { shape: "gulf", y: 0.755 } },
+  m4: { front: { shape: "gulf", y: 0.47 }, rear: { shape: "gulf", y: 0.79 } },
+  panamera: { front: { shape: "gulf", y: 0.46 }, rear: { shape: "gulf", y: 0.62 } },
+  "s65-coupe": { front: { shape: "gulf", y: 0.38 }, rear: { shape: "long", y: 0.507 } },
+  cayenne: { front: { shape: "long", y: 0.43 }, rear: { shape: "long", y: 0.934 } },
 };
 
 /** where a model's plates go; one nobody has placed: the middle of the bumper, and of the boot lid or tailgate's foot */

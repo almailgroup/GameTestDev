@@ -22,6 +22,17 @@ async function decode(tex) {
   return { w: info.width, h: info.height, data };
 }
 
+/**
+ * A glow's picture laid out by a second set of corners (TEXCOORD_1: a game's sheet of lit dials and
+ * lamps, not where the colours' picture has them) can't be read by the first, which is all that's
+ * kept here: read so, a dashboard's lights smear across the seats. Left out, and the glow with it.
+ */
+function firstCornersOnly(doc) {
+  for (const m of doc.getRoot().listMaterials()) {
+    if (m.getEmissiveTexture() && m.getEmissiveTextureInfo().getTexCoord() !== 0) m.setEmissiveTexture(null).setEmissiveFactor([0, 0, 0]);
+  }
+}
+
 /** A picture's pixel at (u, v), wrapped: [r, g, b, a] (0 … 1, as stored: sRGB for colour pictures). */
 export function texel(img, u, v) {
   if (!img) return [1, 1, 1, 1];
@@ -44,6 +55,7 @@ export async function readModel(file, scale = 1) {
 
 /** The same, from a document already read (the primitives keep their material: `material`; the list its document: `doc`). */
 export async function readDoc(doc, scale = 1) {
+  firstCornersOnly(doc);
   const root = doc.getRoot();
   const parent = new Map();
   for (const n of root.listNodes()) for (const c of n.listChildren()) parent.set(c, n);

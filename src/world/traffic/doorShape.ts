@@ -196,6 +196,8 @@ export function findHandle(skin: SideSkin, like: { z: number; y: number }, reach
     }
     const w = zh - zl, h = yh - yl;
     if (n * s * s < 0.0015 || Math.max(w, h) < 0.07 || Math.max(w, h) > 0.32 || Math.min(w, h) > 0.18) continue;
+    // (one that runs right across what's looked at is a crease along the door, not a handle)
+    if (zl < z0 + s && zh > z0 + (nz - 2) * s) continue;
     const at = { z: sz / n, y: sy / n };
     const score = Math.min(out, 0.03) / 0.03 - Math.abs(at.y - like.y) / 0.25 - Math.abs(at.z - like.z) / 0.4;
     if (score > top) { top = score; best = new THREE.Vector3(x, at.y, at.z); }
