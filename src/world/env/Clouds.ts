@@ -89,9 +89,10 @@ const FRAG = /* glsl */ `
       float n = fract(52.9829189 * fract(dot(px + uFrame * 5.588238, vec2(0.06711056, 0.00583715))));
       float dt = (tf - tn) / float(uSteps), t = tn + dt * n, T = 1.0, tsum = 0.0, wsum = 0.0;
       // (as wide as a ray's steps are apart, or as a pixel is where it meets the cloud, seen at a slant: read any
-      // sharper, a scrap of cloud between two rays is hit now and then, and sparkles)
+      // sharper, a scrap of cloud between two rays is hit now and then, and sparkles. In eighths, too little to see:
+      // drawn without a graphics card, pixels side by side read at different levels are read one at a time)
       float px1 = 2.0 * uProjInv[1][1] / uSize.y;
-      lod = clamp(log2(256.0 * uCloudMap.z * max(0.8 * dt, tn * px1 / abs(rd.y))), 0.0, 6.0);
+      lod = floor(clamp(log2(256.0 * uCloudMap.z * max(0.8 * dt, tn * px1 / abs(rd.y))), 0.0, 6.0) * 8.0 + 0.5) / 8.0;
       // (the steps that fit in the clear sky the weather map's B and A tell of, along this ray)
       vec2 clear = max(vec2(1.0), floor(vec2(${CLEAR.map(c => (c / 256).toFixed(4)).join(", ")}) / (uCloudMap.z * dt * max(max(abs(rd.x), abs(rd.z)), 1e-3))));
       float mu = dot(rd, uLightDir);
