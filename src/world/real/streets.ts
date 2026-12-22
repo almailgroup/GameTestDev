@@ -47,6 +47,8 @@ export interface StreetBuild {
   group: THREE.Group;
   /** world triangles (x, y, z × 3 each) for the physics: bridge decks and anything else not on the ground */
   deckTris: Float32Array;
+  /** and of what stands up from the ground: kerbs, pavements, medians, islands (none at lod 1) */
+  raisedTris: Float32Array;
   dispose(): void;
 }
 
@@ -126,7 +128,7 @@ export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1) {
   const marks = buildPaint(lay, surf, lod);
   const cs = chains(surf, lod === 1);
   const side = sideItems(lay, surf, cs, lod);
-  const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], piers: [] };
+  const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], raised: [], piers: [] };
   kerbs(cs, o, lod);
   if (!lod) raisedSides(side.set, side.items, o, env.mobile);
   bridges(lay, surf, cs, env.ground, o, lod);
@@ -153,12 +155,16 @@ export function buildStreets(tile: RealTile, env: StreetEnv, lod: 0 | 1): Street
   group.position.set(lay.ox, 0, lay.oz);
   const meshes = [flat.build("streets: surfaces", fm), o.big.build("streets: concrete", sm, true), o.small.build("streets: kerbs", sm, false)].filter((m): m is THREE.Mesh => !!m);
   for (const m of meshes) group.add(m);
-  const deckTris = new Float32Array(o.phys.length);
-  for (let i = 0; i < o.phys.length; i += 3) { deckTris[i] = o.phys[i]! + lay.ox; deckTris[i + 1] = o.phys[i + 1]!; deckTris[i + 2] = o.phys[i + 2]! + lay.oz; }
+  const inWorld = (t: number[]) => {
+    const out = new Float32Array(t.length);
+    for (let i = 0; i < t.length; i += 3) { out[i] = t[i]! + lay.ox; out[i + 1] = t[i + 1]!; out[i + 2] = t[i + 2]! + lay.oz; }
+    return out;
+  };
+  const deckTris = inWorld(o.phys), raisedTris = inWorld(o.raised);
   const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
   const stats: StreetStats = { ms, triangles: flat.triangles + o.big.triangles + o.small.triangles, drawCalls: meshes.length, pieces: lay.rds.length, junctions: lay.junctions.length };
   group.userData.streets = stats;
-  return { group, deckTris, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
+  return { group, deckTris, raisedTris, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
 }
 
 export { C as STREET_COLOURS, H as STREET_HEIGHTS };

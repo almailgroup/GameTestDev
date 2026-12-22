@@ -17,11 +17,11 @@
  */
 import * as THREE from "three";
 import { TILE, tileKey, tileOf } from "./geo";
-import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
+import { CELLS, FINE, SEA, coarsen, gridCoast, gridHeight, laidHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
 import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles, type BlockRings, type Level, type Rings } from "./ring";
 import { CHUNKS, chunkGeometry, chunkRange, gridGeometry, terrainMaterial, triangles } from "./terrainMesh";
-import { PhysicsStream, patchSolids, type PatchSolids, type PhysicsLike } from "./physicsStream";
+import { PhysicsStream, patchSolids, patchTris, type FineSource, type PatchSolids, type PhysicsLike } from "./physicsStream";
 import { Decks } from "./decks";
 import { buildPiers, type PierBuild } from "./piers";
 import { buildStreets, streetCorridors, type StreetBuild, type StreetEnv } from "./streets";
@@ -121,7 +121,7 @@ const FLORA_KEEP = 2200;
 /** a near tile's chunk: its mesh at the detail it has, and the detail it wants */
 interface Chunk { ci: number; cj: number; mesh: THREE.Mesh | null; step: number; want: number; box: THREE.Box3 }
 
-interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null; piers: PierBuild | null; deckTris: Float32Array | null; decks: Decks | null; ready: boolean }
+interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null; piers: PierBuild | null; deckTris: Float32Array | null; raised: (Float32Array | null)[] | null; decks: Decks | null; ready: boolean }
 interface Far { grid: GroundGrid; mesh: THREE.Mesh; streets: StreetBuild | null }
 
 /** a tile's buildings, drawn */
@@ -272,10 +272,10 @@ export class RealWorld {
     return f === 0 ? Math.min(b, -1.5) : f === 1 ? Math.max(b, 0.4) : b;
   }
 
-  /** the top of what's underfoot at (x, z): the ground or a bridge deck, the highest no higher than `fromY` (any, if not given) */
+  /** the top of what's underfoot at (x, z): the ground (a road's asphalt), a kerb or pavement, a bridge deck: the highest no higher than `fromY` (any, if not given) */
   floorAt(x: number, z: number, fromY = Infinity): number {
-    const h = this.heightAt(x, z);
-    const [i, j] = tileOf(x, z), d = this.slots.get(tileKey(i, j))?.near?.decks;
+    const [i, j] = tileOf(x, z), g = this.gridOf(i, j), h = g ? laidHeight(g, x, z) : this.heightAt(x, z);
+    const d = this.slots.get(tileKey(i, j))?.near?.decks;
     const top = d ? d.top(x, z, fromY + 0.3) : null;
     return top !== null && top > h ? top : h;
   }
@@ -306,10 +306,18 @@ export class RealWorld {
     return s?.near?.grid || s?.fineGrid ? 2 : s?.far?.grid || s?.coarseGrid ? 1 : 0;
   }
 
+  /** what the near tiles give the physics */
+  private readonly fine: FineSource = {
+    fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
+    decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
+    raised: (i, j) => this.slots.get(tileKey(i, j))?.near?.raised ?? null,
+    solids: (i, j) => this.physicsSolids(this.slots.get(tileKey(i, j))),
+  };
+
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
   isLoaded(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z), s = this.slots.get(tileKey(i, j));
-    if (!s?.near?.ready || !this.physics.solid(x, z)) return false;
+    if (!s?.near?.ready || !this.physics.solid(x, z) || !this.physics.hasRaised(x, z, this.fine)) return false;
     // (and its buildings drawn, and those on the patch in the physics: no walking through a wall at the start)
     if (!this.blocks || s.noBlocks || !this.o.source.buildings?.has(s.key)) return true;
     if (!s.blocks || !s.solids) return false;
@@ -405,11 +413,7 @@ export class RealWorld {
     this.part("tasks", tp);
     tp = performance.now();
     // 4. the physics round the bodies
-    this.physics.update(bodies, {
-      fine: (i, j) => this.slots.get(tileKey(i, j))?.near?.grid ?? null,
-      decks: (i, j) => this.slots.get(tileKey(i, j))?.near?.deckTris ?? null,
-      solids: (i, j) => this.physicsSolids(this.slots.get(tileKey(i, j))),
-    }, () => performance.now() < end);
+    this.physics.update(bodies, this.fine, () => performance.now() < end);
     this.part("physics", tp);
     // 5. what's shown: a near tile once it's all there, its far self until then
     let near = 0, far = 0, chunks = 0, tris = 0, blockTris = 0;
@@ -683,7 +687,7 @@ export class RealWorld {
       chunks.push({ ci, cj, mesh: null, step: 16, want: 16, box });
     }
     this.sea?.write(g);
-    return { grid: g, chunks, streets: null, piers: null, deckTris: null, decks: null, ready: false };
+    return { grid: g, chunks, streets: null, piers: null, deckTris: null, raised: null, decks: null, ready: false };
   }
 
   private buildChunk(s: Slot, c: Chunk): void {
@@ -720,13 +724,20 @@ export class RealWorld {
     this.setDecks(n);
   }
 
-  /** a near tile's surfaces over the ground: its bridges' decks and its piers' */
+  /** a near tile's surfaces over the ground: its bridges' decks and its piers', its kerbs and pavements */
   private setDecks(n: Near): void {
-    const a = n.streets?.deckTris, b = n.piers?.tris;
-    let t = a?.length ? a : b?.length ? b : null;
-    if (a?.length && b?.length) { t = new Float32Array(a.length + b.length); t.set(a); t.set(b, a.length); }
-    n.deckTris = t;
-    n.decks = t ? new Decks(t) : null;
+    const join = (a?: Float32Array | null, b?: Float32Array | null) => {
+      if (!a?.length || !b?.length) return a?.length ? a : b?.length ? b : null;
+      const t = new Float32Array(a.length + b.length);
+      t.set(a);
+      t.set(b, a.length);
+      return t;
+    };
+    n.deckTris = join(n.streets?.deckTris, n.piers?.tris);
+    const up = n.streets?.raisedTris;
+    if (up?.length && !n.raised) n.raised = patchTris(n.grid.i, n.grid.j, up);
+    const all = join(n.deckTris, up);
+    n.decks = all ? new Decks(all) : null;
   }
 
   private buildFarStreets(s: Slot, tile: RealTile): void {
