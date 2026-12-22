@@ -3,6 +3,7 @@
 // which only these tools and the credits need (tools/model-cars/models.json: each model's page, author
 // and licence, what it was built from, its files' sizes). Here they're read as one and written apart.
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,7 +45,7 @@ function guessSlug(label) {
 /** the tools' side of the catalog */
 const SIDE = join(dirname(fileURLToPath(import.meta.url)), "models.json");
 /** what the game reads of a model (src/world/traffic/catalog.ts says what each is) */
-const GAME = ["id", "file", "phone", "lods", "format", "category", "weight", "recolour", "label", "specs", "size", "wheelbase", "wheel", "wheels", "steer", "door"];
+const GAME = ["id", "file", "phone", "lods", "v", "format", "category", "weight", "recolour", "label", "specs", "size", "wheelbase", "wheel", "wheels", "steer", "door"];
 
 /** The catalog, each model with both sides of what's known of it. */
 export function readCatalog(file) {
@@ -62,10 +63,17 @@ export function thanksIn(description) {
     .filter(l => l.length < 200 && /^(credits?\s*:|based on\b|model from\b)/i.test(l));
 }
 
-const ABOUT = "The game's vehicles (each from a model on Sketchfab: see public/assets/vehicles/CREDITS.md; the rest of what's known of each is in tools/model-cars/models.json). Written by tools/build-model-cars.mjs; read by src/world/traffic/catalog.ts. category: suv | luxury_suv | pickup | sedan | hatchback | coupe | van | taxi | bus | truck | motorbike; weight: its share of its kind's traffic; recolour: whether the traffic may paint it other colours; specs: the real vehicle's (kW, Nm, kg, m, km/h, s).";
+const ABOUT = "The game's vehicles (catalog.ts), by tools/build-model-cars.mjs; the rest of each: tools/model-cars/models.json.";
 
-export function writeCatalog(file, cat) {
+/** where the models' files are */
+const FILES = join(dirname(fileURLToPath(import.meta.url)), "../../public/assets/vehicles");
+/** a short mark of a file's bytes, for its address (`?v=`): changed with it, so no browser puts an old one it kept with new code */
+export const versionOf = path => createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 6);
+
+export function writeCatalog(file, cat, files = FILES) {
   cat.about = ABOUT;
+  // (each model's files' marks, in one word: its near file's, its phone's, its traffic's)
+  for (const m of cat.models) m.v = ["file", "phone", "lods"].map(k => (m[k] && existsSync(join(files, m[k])) ? versionOf(join(files, m[k])) : "")).join(" ").trim();
   const order = ["suv", "luxury_suv", "pickup", "sedan", "hatchback", "coupe", "van", "taxi", "bus", "truck", "motorbike"];
   cat.models.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.id.localeCompare(b.id));
   // (one model a line's too long to read; one field a line, the arrays of numbers kept on one)

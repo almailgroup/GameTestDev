@@ -36,6 +36,8 @@ export interface CatalogModel {
   file: string;
   phone?: string;
   lods?: string;
+  /** a short mark of each file's bytes (`file`'s, `phone`'s, `lods`'s), for its address: a file that's changed has another, so a browser fetches it rather than put the old one it kept with new code */
+  v?: string;
   /** "model": made by build-model-cars (the generic one); "cyber": the Cybertruck's own (cybertruck.ts) */
   format: "model" | "cyber";
   category: Category;

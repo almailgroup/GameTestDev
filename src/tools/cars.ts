@@ -16,9 +16,10 @@ import { PlatePair, plateFor } from "../world/traffic/plates";
  * `&az=40&el=20` turns the camera (degrees), `&zoom=1.5` moves it closer, `&dist=60` sets how far.
  * `&spin=1` rolls the traffic's wheels round (radians), `&steer` turns them, `&phone=1` a phone's files.
  * `kind` is a catalog model's id (world/traffic/catalog.json: `kind=lc300`, `kind=cybertruck`);
- * `&in=1` (with `rig=1`) looks from the driver's seat.
+ * `&in=1` (with `rig=1`) looks from the driver's seat. `__view("az=200&door=1")` in the page draws it
+ * again from elsewhere, or with other lamps on, without loading anything again.
  */
-const q = new URLSearchParams(location.search);
+let q = new URLSearchParams(location.search);
 // (the models: loaded first, and for a rig its near file)
 {
   const k = q.get("kind") ?? VEHICLES[0]!.name;
@@ -48,7 +49,9 @@ ENV.weatherTex.value = new THREE.DataTexture(data, 1, 1);
 ENV.weatherTex.value.needsUpdate = true;
 syncCarSky((scene.fog as THREE.Fog).color);
 
-const lamp = { head: num("head", night), brake: num("brake", 0), reverse: num("rev", 0), indicator: num("ind", 0) as -1 | 0 | 1 };
+const lampsOn = () => ({ head: num("head", night), brake: num("brake", 0), reverse: num("rev", 0), indicator: num("ind", 0) as -1 | 0 | 1 | 2, drl: num("drl", 1) });
+const lamp = lampsOn();
+const rigs: ReturnType<typeof buildRig>[] = [];
 const lod = num("lod", 0) as 0 | 1 | 2;
 const group = new THREE.Group();
 scene.add(group);
@@ -67,7 +70,8 @@ function place(kindName: string, v: number, x: number, z: number): void {
     rig.door?.open(num("door", 0));
     rig.steering.set(num("steer", 0));
     group.add(rig.root);
-    rig.lights.set({ ...lamp, drl: 1 }, 1);
+    rigs.push(rig);
+    rig.lights.set(lamp, 1);
     rig.root.updateMatrixWorld(true);
     rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { const g = (o as THREE.Mesh).geometry; tris += (g.index ? g.index.count : g.getAttribute("position").count) / 3; } });
     return;
@@ -129,24 +133,35 @@ if (night && q.get("spot")) {
   }
 }
 
-const camera = new THREE.PerspectiveCamera(Number(q.get("fov") ?? 40), innerWidth / innerHeight, 0.05, 3000);
-const az = num("az", 35) * Math.PI / 180, el = num("el", 18) * Math.PI / 180;
-const dist = q.get("dist") ? num("dist", 10) : (reach * 1.2 + 2) / num("zoom", 1);
-const look = new THREE.Vector3(mid.x + num("lx", 0), mid.y * 0.8 + num("ly", 0), mid.z + num("lz", 0));
-camera.position.set(look.x + Math.sin(az) * Math.cos(el) * dist, look.y + Math.sin(el) * dist, look.z + Math.cos(az) * Math.cos(el) * dist);
-camera.lookAt(look);
-// (from the driver's seat: the eyes over the hip, looking ahead and a little down)
-if (q.get("in") && q.get("rig")) {
-  const kind = vehicleKind(q.get("kind") ?? VEHICLES[0]!.name), rig = buildRig(kind, 0);
-  const hip = rig.seat.hip;
-  camera.position.set(hip.x, hip.y + 0.72, hip.z + 0.12);
-  camera.lookAt(hip.x - num("lx", 0.25), hip.y + 0.55 + num("ly", 0), hip.z + 3);
-  rig.dispose();
+/** where it's looked at from, as `q` has it, and drawn */
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 3000);
+function draw(): void {
+  camera.fov = num("fov", 40);
+  camera.updateProjectionMatrix();
+  const az = num("az", 35) * Math.PI / 180, el = num("el", 18) * Math.PI / 180;
+  const dist = q.get("dist") ? num("dist", 10) : (reach * 1.2 + 2) / num("zoom", 1);
+  const look = new THREE.Vector3(mid.x + num("lx", 0), mid.y * 0.8 + num("ly", 0), mid.z + num("lz", 0));
+  camera.position.set(look.x + Math.sin(az) * Math.cos(el) * dist, look.y + Math.sin(el) * dist, look.z + Math.cos(az) * Math.cos(el) * dist);
+  camera.lookAt(look);
+  // (from the driver's seat: the eyes over the hip, looking ahead and a little down)
+  const hip = q.get("in") && rigs[0]?.seat.hip;
+  if (hip) {
+    camera.position.set(hip.x, hip.y + 0.72, hip.z + 0.12);
+    camera.lookAt(hip.x - num("lx", 0.25), hip.y + 0.55 + num("ly", 0), hip.z + 3);
+  }
+  renderer.render(scene, camera);
 }
 glow.end();
-renderer.render(scene, camera);
+draw();
 renderer.info.autoReset = true;
 document.getElementById("info")!.textContent = `${tris} triangles in the bodies · ${renderer.info.render.calls} draw calls`;
 (window as unknown as { __ready: boolean; __tris: number }).__ready = true;
 (window as unknown as { __tris: number }).__tris = tris;
 (window as unknown as { __scene: THREE.Scene }).__scene = scene;
+(window as unknown as { __view: (view: string) => void }).__view = view => {
+  q = new URLSearchParams(`${location.search}&${view}`.replace(/^\?/, ""));
+  // (the last word on each counts)
+  q = new URLSearchParams([...new Map([...q])]);
+  for (const r of rigs) { r.door?.open(num("door", 0)); r.steering.set(num("steer", 0)); r.lights.set(lampsOn(), 1); }
+  draw();
+};

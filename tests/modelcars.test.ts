@@ -73,7 +73,8 @@ for (const m of MODEL) {
       const lamps = new Set((j.materials ?? []).flatMap(x => x.extras?.lamps ?? []));
       for (const l of ["head", "tail"]) expect(lamps.has(l), l).toBe(true);
       const p = jsonOf(m.phone!), px = p.scenes[0]!.extras as { triangles: Record<string, number> };
-      expect(px.triangles["near.body"]!).toBeLessThanOrEqual(70000);
+      // (a phone draws a car in a dozen calls now: it has the triangles for a cabin that holds together, about two thirds of a desktop's)
+      expect(px.triangles["near.body"]!).toBeLessThanOrEqual(140000);
       expect(px.triangles["near.body"]!).toBeLessThanOrEqual(ex.triangles["near.body"]!);
     });
 

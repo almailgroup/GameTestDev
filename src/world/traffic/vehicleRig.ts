@@ -391,7 +391,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
           : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 1.8
           : k === "brake" ? now.brake * 2.2
           : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
-          : (k === "indL" ? now.indicator > 0 : now.indicator < 0) ? blink * 3 : 0;
+          : (k === "indL" ? now.indicator > 0 : now.indicator < 0 || now.indicator > 1.5) ? blink * 3 : 0;
         for (const { look, lamps: has } of packs) for (const k of has) look.lamps[PACKED_LAMPS.indexOf(k)] = level(k);
       }
       // (the reflections dimmed at night)

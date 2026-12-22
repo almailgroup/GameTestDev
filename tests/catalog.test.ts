@@ -3,7 +3,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { CATEGORIES, MIX, MODELS, PARKED, pickModel, shares, mixOf, variantsOf, paintOf, type CatalogModel, type Category, type Mix } from "../src/world/traffic/catalog";
 import { pickVehicle, parkedKind, VEHICLES } from "../src/world/traffic/vehicles";
 import { classify, type Shape } from "../tools/model-cars/classify.mjs";
-import { licenceOf, readCatalog, thanksIn } from "../tools/model-cars/catalog.mjs";
+import { modelUrl } from "../src/world/traffic/modelCars";
+import { licenceOf, readCatalog, thanksIn, versionOf } from "../tools/model-cars/catalog.mjs";
 import { lookUp, TYPICAL } from "../tools/model-cars/specs.mjs";
 
 /**
@@ -33,6 +34,8 @@ describe("the catalog", () => {
       expect(CATEGORIES).toContain(m.category);
       expect(m.weight).toBeGreaterThan(0);
       for (const f of [m.file, m.phone, m.lods].filter(Boolean) as string[]) expect(existsSync(`${DIR}/${f}`), f).toBe(true);
+      // (each file's address has the mark of what's in it now, so no browser keeps an old one past a deploy)
+      for (const k of ["file", "phone", "lods"] as const) if (m[k]) expect(modelUrl(m, k), `${m[k]}: its mark in the catalog`).toContain(`${m[k]}?v=${versionOf(`${DIR}/${m[k]}`)}`);
       if (m.format === "model") {
         expect(m.lods && m.phone, "a traffic file and a phone's").toBeTruthy();
         // (the near file a few MB at most; the phone's and the traffic's smaller)

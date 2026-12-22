@@ -29,10 +29,10 @@
       "model": "Land Cruiser 250",
       "known": true,
       "triangles": {
-        "near.body": 200093,
-        "near.door": 12072,
-        "near.steer": 5060,
-        "near.wheel": 9022,
+        "near.body": 211440,
+        "near.door": 12415,
+        "near.steer": 4998,
+        "near.wheel": 8992,
         "lod.body": 29929,
         "mid.body": 10000,
         "far.body": 3199,
@@ -41,14 +41,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 58497,
-        "near.door": 6369,
-        "near.steer": 2029,
-        "near.wheel": 5285
+        "near.body": 129933,
+        "near.door": 11866,
+        "near.steer": 4998,
+        "near.wheel": 7968
       },
       "bytes": {
-        "near": 2061844,
-        "phone": 508640,
+        "near": 2374420,
+        "phone": 1512584,
         "lods": 466336
       },
       "sourceTriangles": 1607884,
@@ -113,27 +113,27 @@
       "model": "Land Cruiser 300 VX.R",
       "known": true,
       "triangles": {
-        "near.body": 200011,
-        "near.door": 11744,
-        "near.steer": 4999,
-        "near.wheel": 8998,
+        "near.body": 199740,
+        "near.door": 11827,
+        "near.steer": 4975,
+        "near.wheel": 8986,
         "lod.body": 29968,
-        "mid.body": 9952,
-        "far.body": 3316,
+        "mid.body": 9954,
+        "far.body": 3246,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60861,
-        "near.door": 6015,
-        "near.steer": 1998,
-        "near.wheel": 4999
+        "near.body": 128880,
+        "near.door": 11827,
+        "near.steer": 4975,
+        "near.wheel": 7985
       },
       "bytes": {
-        "near": 1747244,
-        "phone": 741884,
-        "lods": 458132
+        "near": 1925444,
+        "phone": 1521180,
+        "lods": 459996
       },
       "sourceTriangles": 408529,
       "meta": {
@@ -197,27 +197,27 @@
       "model": "RAV4 Hybrid",
       "known": true,
       "triangles": {
-        "near.body": 199996,
-        "near.door": 16039,
-        "near.steer": 4997,
-        "near.wheel": 9011,
-        "lod.body": 29978,
-        "mid.body": 9996,
+        "near.body": 199909,
+        "near.door": 15973,
+        "near.steer": 5000,
+        "near.wheel": 8909,
+        "lod.body": 29975,
+        "mid.body": 9998,
         "far.body": 3200,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 62308,
-        "near.door": 6006,
-        "near.steer": 2140,
-        "near.wheel": 5423
+        "near.body": 129390,
+        "near.door": 11961,
+        "near.steer": 5000,
+        "near.wheel": 7967
       },
       "bytes": {
-        "near": 1904700,
-        "phone": 787868,
-        "lods": 454908
+        "near": 2077192,
+        "phone": 1622488,
+        "lods": 456320
       },
       "sourceTriangles": 399174,
       "meta": {
@@ -280,10 +280,10 @@
       "model": "Escalade",
       "known": true,
       "triangles": {
-        "near.body": 200290,
-        "near.door": 16069,
-        "near.steer": 4999,
-        "near.wheel": 9245,
+        "near.body": 199418,
+        "near.door": 15989,
+        "near.steer": 4995,
+        "near.wheel": 8973,
         "lod.body": 29892,
         "mid.body": 9970,
         "far.body": 3196,
@@ -292,14 +292,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 58578,
-        "near.door": 5864,
-        "near.steer": 2712,
-        "near.wheel": 5309
+        "near.body": 129891,
+        "near.door": 11979,
+        "near.steer": 4995,
+        "near.wheel": 7801
       },
       "bytes": {
-        "near": 2429476,
-        "phone": 600716,
+        "near": 2595320,
+        "phone": 2025956,
         "lods": 495568
       },
       "sourceTriangles": 427401,
@@ -361,27 +361,27 @@
       "model": "G 63",
       "known": true,
       "triangles": {
-        "near.body": 60743,
-        "near.door": 7246,
+        "near.body": 62013,
+        "near.door": 7338,
         "near.steer": 2060,
         "near.wheel": 3607,
-        "lod.body": 29997,
-        "mid.body": 9994,
-        "far.body": 3197,
+        "lod.body": 29999,
+        "mid.body": 9992,
+        "far.body": 3195,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60743,
-        "near.door": 6010,
+        "near.body": 62013,
+        "near.door": 7338,
         "near.steer": 2060,
         "near.wheel": 3607
       },
       "bytes": {
-        "near": 876128,
-        "phone": 766120,
-        "lods": 467272
+        "near": 880528,
+        "phone": 866804,
+        "lods": 467584
       },
       "sourceTriangles": 89147,
       "meta": {
@@ -448,9 +448,9 @@
       "model": "LX700h",
       "known": true,
       "triangles": {
-        "near.body": 200032,
-        "near.door": 15996,
-        "near.steer": 4999,
+        "near.body": 199597,
+        "near.door": 15999,
+        "near.steer": 4992,
         "near.wheel": 5844,
         "lod.body": 29983,
         "mid.body": 10000,
@@ -460,14 +460,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 68493,
-        "near.door": 6195,
-        "near.steer": 2000,
-        "near.wheel": 4999
+        "near.body": 129444,
+        "near.door": 11964,
+        "near.steer": 4992,
+        "near.wheel": 5844
       },
       "bytes": {
-        "near": 1822504,
-        "phone": 876664,
+        "near": 1878620,
+        "phone": 1445580,
         "lods": 505508
       },
       "sourceTriangles": 390945,
@@ -533,10 +533,10 @@
       "model": "QX80",
       "known": true,
       "triangles": {
-        "near.body": 200078,
-        "near.door": 16011,
-        "near.steer": 5001,
-        "near.wheel": 9092,
+        "near.body": 199878,
+        "near.door": 15958,
+        "near.steer": 4950,
+        "near.wheel": 8992,
         "lod.body": 29951,
         "mid.body": 9989,
         "far.body": 3199,
@@ -545,14 +545,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60004,
-        "near.door": 6517,
-        "near.steer": 2008,
-        "near.wheel": 5395
+        "near.body": 129978,
+        "near.door": 11932,
+        "near.steer": 4950,
+        "near.wheel": 7969
       },
       "bytes": {
-        "near": 1827584,
-        "phone": 652044,
+        "near": 2749112,
+        "phone": 1505360,
         "lods": 428336
       },
       "sourceTriangles": 656004,
@@ -642,27 +642,27 @@
       "model": "F-150 XLT",
       "known": true,
       "triangles": {
-        "near.body": 22571,
+        "near.body": 22796,
         "near.door": 1913,
         "near.steer": 342,
         "near.wheel": 2249,
         "lod.body": 20482,
         "mid.body": 9995,
-        "far.body": 3200,
+        "far.body": 3199,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 22571,
+        "near.body": 22796,
         "near.door": 1913,
         "near.steer": 342,
         "near.wheel": 2249
       },
       "bytes": {
-        "near": 356924,
-        "phone": 289184,
-        "lods": 327236
+        "near": 353440,
+        "phone": 318100,
+        "lods": 327044
       },
       "sourceTriangles": 33373,
       "meta": {
@@ -725,10 +725,10 @@
       "model": "Gladiator",
       "known": true,
       "triangles": {
-        "near.body": 139733,
-        "near.door": 8863,
+        "near.body": 147363,
+        "near.door": 9023,
         "near.steer": 4433,
-        "near.wheel": 9440,
+        "near.wheel": 8982,
         "lod.body": 29925,
         "mid.body": 9965,
         "far.body": 3235,
@@ -737,14 +737,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60463,
-        "near.door": 6008,
-        "near.steer": 2015,
-        "near.wheel": 5435
+        "near.body": 129997,
+        "near.door": 9023,
+        "near.steer": 4433,
+        "near.wheel": 7926
       },
       "bytes": {
-        "near": 1656840,
-        "phone": 901744,
+        "near": 1713796,
+        "phone": 1600452,
         "lods": 499616
       },
       "sourceTriangles": 301477,
@@ -806,27 +806,27 @@
       "model": "1500 TRX",
       "known": true,
       "triangles": {
-        "near.body": 146952,
-        "near.door": 11914,
-        "near.steer": 5206,
-        "near.wheel": 9013,
+        "near.body": 152718,
+        "near.door": 11990,
+        "near.steer": 4999,
+        "near.wheel": 8856,
         "lod.body": 29928,
-        "mid.body": 9990,
+        "mid.body": 9992,
         "far.body": 3190,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 61709,
-        "near.door": 6344,
-        "near.steer": 2003,
-        "near.wheel": 5356
+        "near.body": 129824,
+        "near.door": 11990,
+        "near.steer": 4999,
+        "near.wheel": 7949
       },
       "bytes": {
-        "near": 1787316,
-        "phone": 891472,
-        "lods": 465348
+        "near": 1846524,
+        "phone": 1595288,
+        "lods": 465380
       },
       "sourceTriangles": 264223,
       "meta": {
@@ -889,8 +889,8 @@
       "model": "F-150 Raptor",
       "known": true,
       "triangles": {
-        "near.body": 37128,
-        "near.door": 2366,
+        "near.body": 38012,
+        "near.door": 2369,
         "near.steer": 858,
         "near.wheel": 3325,
         "lod.body": 29383,
@@ -901,14 +901,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 37128,
-        "near.door": 2366,
+        "near.body": 38012,
+        "near.door": 2369,
         "near.steer": 858,
         "near.wheel": 3325
       },
       "bytes": {
-        "near": 607080,
-        "phone": 490236,
+        "near": 625952,
+        "phone": 562560,
         "lods": 446520
       },
       "sourceTriangles": 62499,
@@ -973,11 +973,11 @@
       "model": "F-150 Raptor R",
       "known": true,
       "triangles": {
-        "near.body": 208637,
-        "near.door": 13991,
-        "near.steer": 5082,
-        "near.wheel": 9489,
-        "lod.body": 29999,
+        "near.body": 199989,
+        "near.door": 14040,
+        "near.steer": 4988,
+        "near.wheel": 8981,
+        "lod.body": 29916,
         "mid.body": 9955,
         "far.body": 3199,
         "lod.wheel": 1680,
@@ -985,15 +985,15 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 62880,
-        "near.door": 6043,
-        "near.steer": 2040,
-        "near.wheel": 5545
+        "near.body": 129806,
+        "near.door": 11981,
+        "near.steer": 4988,
+        "near.wheel": 7998
       },
       "bytes": {
-        "near": 2295492,
-        "phone": 1001108,
-        "lods": 433608
+        "near": 2589208,
+        "phone": 2015316,
+        "lods": 433804
       },
       "sourceTriangles": 379844,
       "meta": {
@@ -1060,10 +1060,10 @@
       "model": "Silverado 1500 Trail Boss",
       "known": true,
       "triangles": {
-        "near.body": 200135,
-        "near.door": 16124,
-        "near.steer": 4999,
-        "near.wheel": 9106,
+        "near.body": 199277,
+        "near.door": 15961,
+        "near.steer": 4992,
+        "near.wheel": 8999,
         "lod.body": 29859,
         "mid.body": 9995,
         "far.body": 3199,
@@ -1072,14 +1072,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60436,
-        "near.door": 6130,
-        "near.steer": 1998,
-        "near.wheel": 5379
+        "near.body": 129670,
+        "near.door": 11894,
+        "near.steer": 4992,
+        "near.wheel": 7997
       },
       "bytes": {
-        "near": 2013992,
-        "phone": 702208,
+        "near": 2077404,
+        "phone": 1373836,
         "lods": 431364
       },
       "sourceTriangles": 478874,
@@ -1144,8 +1144,8 @@
       "model": "Charger SRT Hellcat",
       "known": true,
       "triangles": {
-        "near.body": 73192,
-        "near.door": 4654,
+        "near.body": 76034,
+        "near.door": 4656,
         "near.steer": 1858,
         "near.wheel": 5584,
         "lod.body": 29999,
@@ -1156,14 +1156,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 60013,
-        "near.door": 4654,
+        "near.body": 76034,
+        "near.door": 4656,
         "near.steer": 1858,
-        "near.wheel": 5008
+        "near.wheel": 5584
       },
       "bytes": {
-        "near": 1034008,
-        "phone": 669868,
+        "near": 1038740,
+        "phone": 832888,
         "lods": 422400
       },
       "sourceTriangles": 127915,
@@ -1229,10 +1229,10 @@
       "model": "S 580",
       "known": true,
       "triangles": {
-        "near.body": 92524,
-        "near.door": 5920,
+        "near.body": 97856,
+        "near.door": 5921,
         "near.steer": 2836,
-        "near.wheel": 9713,
+        "near.wheel": 8969,
         "lod.body": 29994,
         "mid.body": 9989,
         "far.body": 3200,
@@ -1241,14 +1241,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 61044,
-        "near.door": 5920,
-        "near.steer": 1999,
-        "near.wheel": 5702
+        "near.body": 97856,
+        "near.door": 5921,
+        "near.steer": 2836,
+        "near.wheel": 7995
       },
       "bytes": {
-        "near": 1332972,
-        "phone": 843708,
+        "near": 1359380,
+        "phone": 1134472,
         "lods": 435432
       },
       "sourceTriangles": 293331,
@@ -1311,8 +1311,8 @@
       "model": "Express 2500",
       "known": true,
       "triangles": {
-        "near.body": 18083,
-        "near.door": 2092,
+        "near.body": 18182,
+        "near.door": 2093,
         "near.steer": 542,
         "near.wheel": 2986,
         "lod.body": 16283,
@@ -1323,14 +1323,14 @@
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 18083,
-        "near.door": 2092,
+        "near.body": 18182,
+        "near.door": 2093,
         "near.steer": 542,
         "near.wheel": 2986
       },
       "bytes": {
-        "near": 410000,
-        "phone": 262060,
+        "near": 428080,
+        "phone": 324220,
         "lods": 261928
       },
       "sourceTriangles": 31240,

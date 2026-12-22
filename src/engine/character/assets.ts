@@ -54,7 +54,10 @@ export interface PeopleBodies {
 /** how long the start waits for the people kit once everything else is here, ms */
 const KIT_GRACE = 4000;
 
-const url = (f: string) => `${import.meta.env.BASE_URL}assets/characters/${f}`;
+/** a short mark of each file's bytes (vite.config.ts; none in the tests), for its address: no browser puts an old one it kept with new code */
+declare const __CHARACTER_FILES__: Record<string, string>;
+const VERSIONS: Record<string, string> = typeof __CHARACTER_FILES__ === "undefined" ? {} : __CHARACTER_FILES__;
+const url = (f: string) => `${import.meta.env.BASE_URL}assets/characters/${f}${VERSIONS[f] ? `?v=${VERSIONS[f]}` : ""}`;
 
 /** Where the body's landmarks are in its resting pose, in the mesh's own coordinates. */
 function landmarks(mesh: THREE.SkinnedMesh): Landmarks {

@@ -163,7 +163,7 @@ async function build({ uid, file, meta, id, category: forced, weight, entry }) {
   console.log(`  kind: ${c.category} (by ${c.sure.toFixed(1)}: ${c.why.slice(0, 6).join("; ")})${category !== c.category ? `; ${category} as told` : ""}`);
   const real = lookUp(w, category);
   const near = await writeCar(built, { budget: hand.budget ?? BUDGET.near, tex: 2048, part: "near", pack: {} });
-  const phone = await writeCar(built, { budget: BUDGET.phone, tex: 512, part: "near", pack: { side: 2048, room: 1.6e6, bumps: false, lacquer: false, tiles: false, fine: false } });
+  const phone = await writeCar(built, { budget: BUDGET.phone, tex: 512, part: "near", pack: { side: 2048, room: 2.2e6, lacquer: false, tiles: 3, fine: false } });
   const lods = await writeCar(built, { part: "lods" });
   writeFileSync(join(OUT, `${id}.glb`), near.bin);
   writeFileSync(join(OUT, `${id}.phone.glb`), phone.bin);
@@ -246,6 +246,8 @@ if (cmd === "add") {
   }
   writeCatalog(CATALOG, catalog);
 } else if (cmd === "credits") {
+  // (and each file's mark in the catalog, for one another tool has made again: the Cybertruck's)
+  writeCatalog(CATALOG, catalog);
   writeCredits(OUT, catalog);
 } else usage();
 

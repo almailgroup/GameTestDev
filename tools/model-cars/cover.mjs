@@ -142,7 +142,18 @@ export function cover(prims, c, { spot = null, pieces, tagOf }) {
   if (!like) throw new Error(`a cover on the ${c.on} at ${cu}, ${cv}: no material like ${c.like}`);
   const UV = like.UV ? Float32Array.from({ length: (P.length / 3) * 2 }, (_, i) => like.UV[li * 2 + (i % 2)]) : null;
   // (plain, in the colour the picture has there: the bumps at one spot of a picture would come out as grain)
-  const x = like.mat.baseTex && like.UV && !like.flat ? texel(like.mat.baseTex, UV[0], UV[1]) : null, flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : undefined);
+  // (the middling one of what's round it: the corner that's nearest may be the mark's own edge)
+  let x = like.mat.baseTex && like.UV && !like.flat ? texel(like.mat.baseTex, UV[0], UV[1]) : null;
+  if (x) {
+    const reach = (Math.max(hu, hv) * 2.2 + 0.01) ** 2, round = [];
+    for (const i of new Set(like.I)) {
+      if ((like.P[i * 3] - centre[0]) ** 2 + (like.P[i * 3 + 1] - centre[1]) ** 2 + (like.P[i * 3 + 2] - centre[2]) ** 2 > reach) continue;
+      const q = F.to([like.P[i * 3], like.P[i * 3 + 1], like.P[i * 3 + 2]]);
+      if (!inside(q[0], q[1], 0.003)) round.push(texel(like.mat.baseTex, like.UV[i * 2], like.UV[i * 2 + 1]));
+    }
+    if (round.length > 6) { round.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); x = round[round.length >> 1]; }
+  }
+  const flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : undefined);
   const prim = { ...like, flat, node: `cover ${c.on}`, P: Float32Array.from(P), N: Float32Array.from(N), UV, I: Uint32Array.from(I), isDoor: false, onSteer: c.on === "steer" };
   return { prim, gone };
 }

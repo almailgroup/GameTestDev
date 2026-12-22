@@ -241,6 +241,7 @@ const TWEAKS = {
     steer: { at: [0.396, 1.238, 0.452], r: 0.205, tilt: 0.42, depth: [-0.08, 0.1] },
     paints: [
       { match: /Details_INT1/, rect: [0, 0.2, 0.26, 0.45] }, { match: /Details_INT1/, rect: [0.03, 0.475, 0.3, 0.55] }, { match: /Details_INT1/, rect: [0.04, 0.92, 0.57, 0.99] },
+      { match: /Details_INT1/, rect: [0.105, 0.04, 0.168, 0.068] }, { match: /Details_INT1/, rect: [0.395, 0.04, 0.462, 0.068] },
       { match: /Details_EXT1/, rect: [0, 0, 0.52, 0.52] }, { match: /Details_EXT1/, rect: [0.04, 0.52, 0.78, 0.72] },
       { match: /Tire_Hub1/, rect: [0, 0, 0.6, 0.15] }, { match: /Tire_Hub1/, rect: [0.15, 0.2, 0.86, 0.92] }, { match: /Tire_Brake1/, rect: [0.08, 0.36, 0.86, 0.86] },
       { match: /G63SUV[^|]*Wheel1A/, rect: [0.02, 0.02, 0.27, 0.24] }, { match: /G63SUV[^|]*Wheel1A/, rect: [0.01, 0.28, 0.13, 0.88] },
@@ -253,6 +254,9 @@ const TWEAKS = {
       { match: /MAT_Details/, box: [-0.72, -0.595, 0.91, 0.945, -2.12, -2.08] },
       { match: /MAT_Details/, box: [0.885, 0.905, 0.91, 0.955, 0.86, 0.98] },
       { match: /MAT_Details/, box: [-0.905, -0.885, 0.91, 0.955, 0.86, 0.98] },
+      // (and what's under them on the wings)
+      { match: /MAT_Details/, box: [0.872, 0.892, 0.785, 0.85, 0.86, 1.0] },
+      { match: /MAT_Details/, box: [-0.892, -0.872, 0.785, 0.85, 0.86, 1.0] },
     ],
     covers: [
       { on: "front", at: [0.078, 0.83], size: [0.011, 0.07], w: [[0.06, 2.298], [0.1, 2.298]], thick: 0.05, lift: 0, like: /MAT_Details_MAT1/ },
@@ -265,7 +269,7 @@ const TWEAKS = {
   // name on the tailgate, the holes its emblem and plate were fixed in
   b53e78d5e3474474a788e7ef4deccda0: {
     // (from 1.6 million triangles, its door's in hundreds of small pieces that simplify no further than a fifth over)
-    budget: { body: 190000, door: 12500, steer: 5000, wheel: 9000 },
+    budget: { body: 212000, door: 12500, steer: 5000, wheel: 9000 },
     drop: /53101_60N60_04_shell|75441_60800|45130_60760/,
     logos: [{ match: /\|(metal|chrome)$/, box: [-0.45, 0.7, 1.1, 1.25, -2.47, -2.33] }],
     covers: [
@@ -300,6 +304,8 @@ const TWEAKS = {
     roles: [[/SK_Door[^|]*\|Exhaust$/, "trim", [14, 14, 15]]],
     // (its paint's picture leaves the panels' insides white, and two corners of the bonnet orange)
     whiteToo: true, repaint: [{ match: /SK_Hood[^|]*\|RaptorPaaint$/, box: [-1.1, 1.1, 1.2, 1.6, 1.5, 2.95], role: "paint", flat: [111, 0, 0] }],
+    // (the model's name standing in the bonnet's vents)
+    logos: [{ match: /SK_Hood/, box: [0.75, 0.85, 1.33, 1.47, 1.57, 1.88] }, { match: /SK_Hood/, box: [-0.85, -0.75, 1.33, 1.47, 1.57, 1.88] }],
     covers: [
       { on: "front", at: [0, 1.074], size: [0.585, 0.053], w: [[-0.6, 2.838], [-0.55, 2.848], [-0.307, 2.88], [0, 2.891], [0.307, 2.88], [0.55, 2.848], [0.6, 2.838]], thick: 0.05, lift: 0, deep: 0.11, cut: true, step: 0.012, like: /RaptorMAT$/ },
       { on: "rear", at: [0, 1.1], size: [0.645, 0.056], cut: true, step: 0.012, like: /RaptorMAT$/ },
@@ -311,6 +317,8 @@ const TWEAKS = {
   // the RAV4: the badges front and back (a plain disc in each one's place), the names on the
   // tailgate, and the maker's name lit on the dashboard's screen
   ed155ad0cb7d447085a519eaff9aa2df: {
+    // (the front belt's buckle and its anchor, by the door)
+    notDoor: [[0.55, 0.67, 0.43, 1, -0.24, -0.04]],
     paints: [{ match: /material_1_031/, rect: [0, 0.42, 1, 1], art: "map" }],
     // (its materials are numbered: this one's the panels, the one with more faces the black trim's palette)
     paintMat: "Tdummy_material_0_085",
@@ -414,6 +422,8 @@ const TWEAKS = {
   },
   // the Silverado: the bow ties on the grille, the tailgate, the wheels and the steering wheel, the names on the tailgate
   "652324cc8a974d3a9869ce2b0f3beaaa": {
+    // (the front belt's buckle, by the door)
+    notDoor: [[0.69, 0.76, 1.08, 1.2, 0.14, 0.26]],
     steer: { at: [0.45, 1.328, 0.908], r: 0.205, tilt: 0.45 },
     paints: [{ match: /_Interior_0\|/, rect: [0.53, 0.745, 0.67, 0.8] }],
     logos: [
@@ -430,7 +440,8 @@ const TWEAKS = {
   },
   // the 2009 F-150: the ovals on the grille and the tailgate
   "04bf160284ff4eb89f937954d6a859fd": {
-    paints: [{ match: /phong3SG1/, rect: [0.64, 0.5, 0.72, 0.63], fill: [58, 60, 62] }],
+    // (and the names on its dials)
+    paints: [{ match: /phong3SG1/, rect: [0.64, 0.5, 0.72, 0.63], fill: [58, 60, 62] }, { match: /phong3SG1/, rect: [0.112, 0.82, 0.168, 0.848] }, { match: /phong3SG1/, rect: [0.282, 0.746, 0.408, 0.772] }],
     // (one piece with its column, and over half a metre across: a third too big)
     steer: { match: /phong3SG1/, at: [0.4725, 1.211, 0.7715], r: 0.3, tilt: 0.385, depth: [-0.06, 0.1], scale: 0.74 },
     door: { outline: [[1.247, 0.362], [1.267, 0.651], [1.276, 0.946], [1.276, 1.218], [1.258, 1.29], [1.228, 1.326], [1.054, 1.451], [0.918, 1.565], [0.737, 1.69], [0.6, 1.758], [0.465, 1.783], [-0.061, 1.812], [-0.067, 1.286], [-0.067, 0.362]], cut: [{ match: /phong3SG1/, x: 0.72 }] },

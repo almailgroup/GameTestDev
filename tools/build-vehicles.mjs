@@ -186,5 +186,5 @@ async function build(t) {
 mkdirSync(out, { recursive: true });
 const built = [];
 for (const t of VEHICLES) { const r = await build(t); if (r) built.push(r); }
-// (its credit is the catalog's: src/world/traffic/catalog.json; `node tools/build-model-cars.mjs credits` writes CREDITS.md)
-if (built.length === VEHICLES.length) console.log("built; its credit is in the catalog (node tools/build-model-cars.mjs credits)");
+// (its credit is the catalog's: src/world/traffic/catalog.json; `node tools/build-model-cars.mjs credits` writes CREDITS.md, and the new file's mark in the catalog)
+if (built.length === VEHICLES.length) console.log("built; now its credit and its mark in the catalog: node tools/build-model-cars.mjs credits");

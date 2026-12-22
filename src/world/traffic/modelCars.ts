@@ -8,7 +8,7 @@ import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
 import { fitPlates, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
-import { dressPacked, PACKED_LAMPS } from "./packed";
+import { dressPacked, PACKED_LAMPS, packedKind } from "./packed";
 import { setWheelShapes } from "./wheelShapes";
 import { doorPlaces } from "./doorShape";
 
@@ -61,7 +61,11 @@ const settled = new Set<string>();
 let wanted = false;
 const lodsOf = new Map<string, ModelLods>();
 
-const url = (file: string) => `${import.meta.env.BASE_URL}assets/vehicles/${file}`;
+/** the address of one of a model's files, with the mark of what's in it */
+export function modelUrl(m: CatalogModel, which: "file" | "phone" | "lods"): string {
+  const mark = m.v?.split(" ")[["file", "phone", "lods"].indexOf(which)];
+  return `${import.meta.env.BASE_URL}assets/vehicles/${m[which]}${mark ? `?v=${mark}` : ""}`;
+}
 
 function loader(): GLTFLoader {
   const l = new GLTFLoader();
@@ -120,8 +124,8 @@ export function loadModel(id: string): Promise<boolean> {
   if (p) return p;
   const m = catalogModel(id);
   if (!m) return Promise.resolve(false);
-  if (m.format === "cyber") p = loadCybertruck(url(m.file)).finally(() => { cyberSettled = true; });
-  else p = readFile(url(m.lods ?? m.file)).then(g => { setModelSource(id, lodsFromScene(id, g.scene)); return true; }).catch(e => {
+  if (m.format === "cyber") p = loadCybertruck(modelUrl(m, "file")).finally(() => { cyberSettled = true; });
+  else p = readFile(modelUrl(m, m.lods ? "lods" : "file")).then(g => { setModelSource(id, lodsFromScene(id, g.scene)); return true; }).catch(e => {
     // (not there, or not what it should be: the traffic goes on without it)
     console.warn(`no ${id} model: it isn't in the traffic`, e);
     return false;
@@ -387,8 +391,7 @@ export function loadNear(id: string): Promise<boolean> {
   if (p) return p;
   const m = catalogModel(id);
   if (!m || m.format !== "model") return Promise.resolve(false);
-  const file = onPhone() && m.phone ? m.phone : m.file;
-  p = readFile(url(file)).then(g => { nears.set(id, nearFromScene(id, g.scene)); madeOf.delete(id); fetched.add(id); lastUse.set(id, ++use); trimNears(); return true; }).catch(e => {
+  p = readFile(modelUrl(m, onPhone() && m.phone ? "phone" : "file")).then(g => { nears.set(id, nearFromScene(id, g.scene)); madeOf.delete(id); fetched.add(id); lastUse.set(id, ++use); trimNears(); return true; }).catch(e => {
     console.warn(`no near ${id} model`, e);
     // (asked for again, another time)
     setTimeout(() => { if (!nears.has(id)) nearLoading.delete(id); }, 15000);
@@ -499,7 +502,7 @@ function eachFace(root: THREE.Object3D, use: (t: Float64Array, part: number) => 
         for (let i = 0; i < p.count && !lamps; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); at[i * 3] = v.x; at[i * 3 + 1] = v.y; at[i * 3 + 2] = v.z; }
       }
       for (let f = gr.start; f < gr.start + gr.count; f += 3) {
-        const k = its ? PACKED_LAMPS[Math.round(its.getZ(I ? I.getX(f) : f) * 255)] : null, part = k ? LAMP_PART[k] : 0;
+        const k = its ? PACKED_LAMPS[packedKind(its.getZ(I ? I.getX(f) : f))] : null, part = k ? LAMP_PART[k] : 0;
         if (lamps) {
           if (!part) continue;
           for (let k = 0; k < 3; k++) v.fromBufferAttribute(p, I ? I.getX(f + k) : f + k).applyMatrix4(m).toArray(t as unknown as number[], k * 3);
