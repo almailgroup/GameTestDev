@@ -258,7 +258,11 @@ export class Visits implements Indoors {
     return l.find(s => Math.hypot(s.x - from[0], s.z - from[1]) > 1.1 && inRing(s.x, s.z, ring) && g.roomy(s.x, s.z, 0.25) && g.on(s.x, s.z) === part && ![...this.taken.values()].some(q => Math.abs(q.y - y) < 1 && Math.hypot(q.x - s.x, q.z - s.z) < APART)) ?? null;
   }
 
-  there(v: Inside): boolean { return !!this.storey(v); }
+  there(v: Inside, x?: number, z?: number): boolean {
+    const st = this.storey(v);
+    // (one of the shops of a long parade that aren't open just now: there's nothing in there)
+    return !!st && !(st.part && x !== undefined && !this.grid(st).on(x, z!) && !st.rooms.some(r => inRing(x, z!, r.ring)));
+  }
 }
 
 const SITS = new Set<string>(["seat", "table", "desk"]);

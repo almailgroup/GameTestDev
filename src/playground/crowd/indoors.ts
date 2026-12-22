@@ -42,8 +42,8 @@ export interface Indoors {
   from(x: number, z: number, rnd: () => number, front?: [number, number]): { x: number; y: number; z: number; visit: Visit } | null;
   /** the real floor's height just inside a door, at (x, z) (null: there's none open) */
   floor(x: number, z: number, front: [number, number]): number | null;
-  /** is the inside a visit's to there, now? (let go of, and opened again, it's the same one) */
-  there(v: Inside): boolean;
+  /** is the inside a visit's to there, now (at (x, z), if it's asked)? (let go of, and opened again, it's the same one) */
+  there(v: Inside, x?: number, z?: number): boolean;
   /** somebody at the end of a visit that takes them out of sight (`gone`), but still in view: on from there (the rest of the stairs, in at a flat's own door); null: nowhere */
   further(v: Visit): Leg[] | null;
   /** can someone in there walk straight from a to b, clear of the furniture and the walls? (never on the stairs: `y`, the height they're at) */

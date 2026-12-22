@@ -599,4 +599,189 @@ describe("people in the buildings, with you there", () => {
     expect(T.place.inside).toBe(0);
     T.end();
   }, 60000);
+
+  it("keeps whoever stands on a raised floor up on it while their building's let go, and after", async () => {
+    // (a shop near half a metre over the street, with nothing but the street under it once it's shut)
+    const T = await town(3, 3, p => Math.hypot(p.frame.ox - 807, p.frame.oz - 196) < 1.5, "shop", 2), [a, b] = T.people as [Walker, Walker];
+    T.stand(T.d.x + T.d.nx * 9, T.d.z + T.d.nz * 9);
+    for (const w of [a, b]) T.enter(w);
+    T.run(60, () => [a, b].every(w => w.mode === "stand" && (w.task as Task).leg! > 0));
+    for (const w of [a, b]) { expect((w.task as Task).visit).toBeDefined(); expect(Math.abs(w.c.root.position.y - T.f0)).toBeLessThan(0.05); w.until = T.s.crowd.now + 60; }
+    T.w.rooms.clear();
+    T.run(4);
+    let low = 0;
+    for (let k = 0; k < 40 && !T.w.rooms.list[0]?.shown; k++) await T.w.settle(1);
+    T.run(4, () => { for (const w of [a, b]) { expect(w.away ?? false).toBe(false); low = Math.max(low, T.f0 - w.c.root.position.y); } });
+    expect(low, "sunk into it, m").toBeLessThan(0.05);
+    T.end();
+  }, 60000);
+
+  it("opens a long parade on along it as you walk by: what stays in reach never shuts, nor does anybody in there go", async () => {
+    // (19 bays; the shops within four of the one you're at are open)
+    const world = await PhysicsWorld.create(), t = planned(2, 3), at = t.local.findIndex(l => (l.plan?.low[l.plan.front]?.n ?? 0) === 19 && l.plan!.shops.length === 18), w = new WalkWorld(world, t, at), bodies = () => world.system.GetNumBodies();
+    const d0 = w.door(), own = w.rooms.doorsNear(d0.x, d0.z, 1)[0]!.id, all = () => w.rooms.doorsNear(d0.x, d0.z, 120).filter(q => q.shop && q.id.startsWith(own.slice(0, own.lastIndexOf("_") + 1))).sort((p, q) => (p.x - q.x) * d0.nz - (p.z - q.z) * d0.nx), row = all(), T = [d0.nz, -d0.nx] as const;
+    expect(row.length).toBe(18);
+    const front = row.filter(q => q.nx * d0.nx + q.nz * d0.nz > 0.99), go = (k: number, along = 0) => { const q = front[k]!; w.body.teleport({ x: q.x + q.nx * 3 + T[0] * along, y: terrain.heightAt(q.x + q.nx * 3, q.z + q.nz * 3) + 0.1, z: q.z + q.nz * 3 + T[1] * along }); };
+    const inside = (q: { x: number; z: number; nx: number; nz: number; y: number }) => w.rooms.roomAt(q.x - q.nx * 1.5, q.y + 0.5, q.z - q.nz * 1.5)?.kind === "shop";
+    go(4); await w.settle(16);
+    const key = w.rooms.list[0]!.key, visits = new Visits(w.rooms, () => true, () => 0), g = front[7]!, v = visits.visit(g.x - g.nx * 1.15, g.z - g.nz * 1.15, "shop", seeded(3))!;
+    expect(front.filter(inside).length, "open to begin with").toBeGreaterThan(5);
+    expect(v, "somebody in a shop further on").toBeTruthy();
+    const stop = v.legs.find(l => l.stop)!, steady = bodies();
+    // the door you leave open behind you stays so
+    const leaf = [...w.rooms.doors.all].find(q => q.outer && Math.hypot(q.x - g.x, q.z - g.z) < 0.1)!;
+    let shut = 0, frames = 0, gone = 0;
+    for (let k = 4; k < 11; k++) for (let e = 0; e < 8; e++) {
+      const n = front[k + 1]!, q = front[k]!, L = Math.hypot(n.x - q.x, n.z - q.z);
+      go(k, L * e / 8 * Math.sign((n.x - q.x) * T[0] + (n.z - q.z) * T[1]));
+      for (let r = 0; r < 4; r++) {
+        w.rooms.doors.open(leaf, null, 5);
+        w.step(0, 0, 3); await new Promise(o => setTimeout(o, 0));
+        frames++;
+        if (!w.rooms.storeyAt(key, 0)) shut++;
+        if (!visits.there(v, stop.x, stop.z)) gone++;
+      }
+      expect(w.rooms.doors.all.has(leaf), "the same door all along").toBe(true);
+    }
+    expect(shut, `of ${frames} looks, shut`).toBe(0);
+    expect(gone, "the shop with somebody in it, not there").toBe(0);
+    expect(leaf.at, "and open still").toBe(1);
+    await w.settle(6);
+    expect(inside(front[11]!) && inside(front[13]!), "the ones ahead are open by now").toBe(true);
+    expect(inside(front[1]!), "and those far behind aren't").toBe(false);
+    // (whoever was in one of those: it isn't there for them, so they're out of sight, and don't drop to the street's level)
+    const old = front[1]!;
+    expect(visits.there(v, old.x - old.nx * 1.5, old.z - old.nz * 1.5)).toBe(false);
+    expect(bodies(), "nothing left behind in the physics").toBeLessThan(steady + 12);
+    w.dispose(); world.dispose();
+  }, 60000);
+
+  it("gets a party of two or three through a doorway you stand in with one nudge between them, none of them waiting for long", async () => {
+    const H = 1 / 60;
+    for (const [n, off] of [[2, 0], [3, 0], [3, 0.35]] as const) {
+      const T = await town(9, 6, p => p.kind === "baqala", "baqala", n), P = T.people.slice(0, n), B = T.w.body, C = T.s.crowd as unknown as { world: PhysicsWorld | null }, L = life(T);
+      C.world = T.world;
+      const x = T.d.x - T.d.nx * 0.1, z = T.d.z - T.d.nz * 0.1, tx = T.d.nz, tz = -T.d.nx;
+      T.stand(x, z);
+      T.run(1, () => { for (let k = 0; k < 3; k++) { B.step(H, 0, 0); T.world.step(H); } });
+      P.forEach((w, k) => {
+        const px = T.d.x + T.d.nx * (1.6 + 0.75 * k) + tx * off, pz = T.d.z + T.d.nz * (1.6 + 0.75 * k) + tz * off;
+        w.body = T.world.addStandingCapsule(0.225, 1.75, w.c.root.position, { motion: "kinematic", layer: LAYER_PEOPLE });
+        T.s.crowd.place(w, px, pz, 0, terrain.heightAt(px, pz), "same");
+        w.party = 7;
+      });
+      L.parties.set(7, { id: 7, who: [...P], turnAt: 0 });
+      P.forEach((w, k) => (T.L.goIn as (w: Walker, p: Place, d: Door, stage?: string) => void)(w, T.place, T.door, k ? "in" : undefined));
+      const held = P.map(() => 0), inn = P.map(() => -1), was = T.s.crowd.now;
+      let most = 0;
+      T.run(60, () => {
+        for (let k = 0; k < 3; k++) { T.s.crowd.syncBodies(H); B.step(H, 0, 0); T.world.step(H); }
+        T.me.set(B.position.x, B.position.y, B.position.z);
+        most = Math.max(most, Math.hypot(T.me.x - x, T.me.z - z));
+        P.forEach((w, k) => { const p = w.c.root.position; if (inn[k]! < 0 && w.mode === "walk" && w.v < 0.08) held[k]! += 0.05; if (inn[k]! < 0 && (p.x - T.d.x) * -T.d.nx + (p.z - T.d.z) * -T.d.nz > 0.8) inn[k] = T.s.crowd.now; });
+        return inn.every(q => q > 0);
+      });
+      expect(inn.every(q => q > 0), `${n} at ${off}: all in`).toBe(true);
+      expect(most, `${n} at ${off}: you were moved, m`).toBeLessThan(0.5);
+      P.forEach((_, k) => { expect(held[k]!, `${n} at ${off}: #${k} stood waiting, s`).toBeLessThan(7.5); expect(inn[k]! - was, `${n} at ${off}: #${k} in after, s`).toBeLessThan(20); });
+      C.world = null;
+      T.end();
+    }
+  }, 120000);
+
+  // ---- a party at a door: who has the step, who follows whom ----
+
+  /** a party of the town's people at the door's place, whoever leads first; and put somebody down out of the way */
+  const party = (T: Town, who: Walker[], id: number) => { for (const w of who) w.party = id; const p: { id: number; who: Walker[]; turnAt: number; been?: Set<Walker> } = { id, who: [...who], turnAt: 0 }; life(T).parties.set(id, p); return p; };
+  const outside = (T: Town, w: Walker, out: number, side: number) => { const x = T.door.fx + T.d.nx * out + T.d.nz * side, z = T.door.fz + T.d.nz * out - T.d.nx * side; T.s.crowd.place(w, x, z, 0, terrain.heightAt(x, z), "same"); };
+  const within_ = (T: Town, w: Walker, kind: "inside" | "with", until = 1e9) => { T.s.crowd.park(w); T.place.inside++; w.task = { kind, stage: kind === "with" ? "inside" : undefined, at: T.place, door: T.door, until, self: true }; };
+  const step = (T: Town, w: Walker) => (w.away ? 9 : apart(w, { x: T.door.fx, z: T.door.fz }));
+
+  it("doesn't leave two of them on a doorstep waiting for each other", async () => {
+    // (two of one party, and one each of two)
+    for (const two of [false, true]) {
+      const T = await town(9, 6, p => p.kind === "baqala", "baqala", 4), [a, b, c, d] = T.people as [Walker, Walker, Walker, Walker];
+      T.stand(T.d.x + T.d.nx * 14, T.d.z + T.d.nz * 14);
+      within_(T, a, "inside"); within_(T, d, "inside");
+      if (two) { party(T, [a, b], 1); party(T, [d, c], 2); } else party(T, [a, b, c], 1);
+      for (const [w, side] of [[b, 0.45], [c, -0.45]] as const) { outside(T, w, 0, side); w.task = { kind: "with", stage: "by", until: 0 }; T.s.crowd.stay(w, 2); }
+      const secs = T.run(40, () => [b, c].every(w => w.away || !!(w.task as Task).visit));
+      expect(secs, two ? "of two parties: both in after, s" : "of one: both in after, s").toBeLessThan(15);
+      T.end();
+    }
+  }, 60000);
+
+  it("has whoever waits outside do it beside the step, never on it, and the rest come out past them", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 3), [a, b, c] = T.people as [Walker, Walker, Walker], L = T.L as unknown as { arrived(w: Walker): void; way(ax: number, az: number, bx: number, bz: number): boolean };
+    T.stand(T.d.x + T.d.nx * 14, T.d.z + T.d.nz * 14, Math.atan2(T.d.nx, T.d.nz));
+    // (straight from the door, not from a room at the back)
+    T.visits.from = () => null;
+    party(T, [a, b, c], 1);
+    // whoever leads is out, and one more; the third's in there still
+    within_(T, c, "with"); within_(T, b, "with");
+    outside(T, a, 0, 0); a.task = { kind: "door", out: true, at: T.place, door: T.door, until: 0 }; L.arrived(a);
+    T.run(0.5);
+    expect((a.task as Task).for, "waiting for them").toBe(true);
+    outside(T, b, 0, 0); b.task = { kind: "with", stage: "out", out: true, at: T.place, door: T.door, until: 0 }; L.arrived(b);
+    const secs = T.run(20, () => !c.away && step(T, c) > 0.5 && (c.task as Task).stage === "by");
+    expect(secs, "the last of them out, s").toBeLessThan(9);
+    T.end();
+  }, 60000);
+
+  it("gets whoever's out before their leader off the step, though they've stopped just short of it with no straight way aside", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 3), [a, b, c] = T.people as [Walker, Walker, Walker], L = T.L as unknown as { comeOut(w: Walker, t: Task): boolean; way(ax: number, az: number, bx: number, bz: number): boolean };
+    T.stand(T.d.x + T.d.nx * 14, T.d.z + T.d.nz * 14, Math.atan2(T.d.nx, T.d.nz));
+    T.visits.from = () => null;
+    // (from anywhere on it but the very middle: the walls of the doorway are too near)
+    const way = L.way.bind(T.L);
+    L.way = (ax, az, bx, bz) => ((ax === T.door.fx && az === T.door.fz) || Math.hypot(ax - T.door.fx, az - T.door.fz) > 0.5) && way(ax, az, bx, bz);
+    const p = party(T, [a, b, c], 1);
+    within_(T, a, "inside"); within_(T, b, "with");
+    outside(T, c, 6, 0); c.task = { kind: "with", stage: "by", until: 0 }; T.s.crowd.stay(c, 90);
+    p.been = new Set([b, c]);
+    expect(L.comeOut(b, b.task as Task)).toBe(true);
+    T.run(10, () => (b.task as Task).stage === "by");
+    expect(step(T, b)).toBeLessThan(0.3);
+    expect(T.run(20, () => step(T, b) > 0.95), "off the step after, s").toBeLessThan(5);
+    expect(b.away ?? false, "and not by going in again").toBe(false);
+    a.task = { ...a.task as Task, until: 0 };
+    expect(T.run(20, () => !a.away), "and he comes out, s").toBeLessThan(5);
+    T.end();
+  }, 60000);
+
+  it("loses nobody in there when whoever leads them goes another way", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 3), [a, b, c] = T.people as [Walker, Walker, Walker], L = T.L as unknown as { leaveParty(w: Walker, on: boolean): void };
+    T.stand(T.d.x + T.d.nx * 14, T.d.z + T.d.nz * 14, Math.atan2(T.d.nx, T.d.nz));
+    party(T, [a, b, c], 1);
+    for (const w of [b, c]) within_(T, w, "with", 0);
+    a.task = undefined; T.s.crowd.park(a);
+    L.leaveParty(a, false);
+    expect(life(T).parties.size).toBe(0);
+    for (const w of [b, c]) { expect(w.party).toBe(0); expect((w.task as Task).kind, "in there by themselves").toBe("inside"); }
+    expect(T.run(60, () => T.place.inside === 0), "both out, s").toBeLessThan(40);
+    T.end();
+  }, 60000);
+
+  it("has them in after whoever leads them again, the next time he goes in there", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 3), [a, b, c] = T.people as [Walker, Walker, Walker];
+    T.stand(T.d.x + T.d.nx * 14, T.d.z + T.d.nz * 14, Math.atan2(T.d.nx, T.d.nz));
+    T.visits.from = () => null;
+    party(T, [a, b, c], 2);
+    // out, the friends first
+    within_(T, a, "inside"); for (const w of [b, c]) within_(T, w, "with");
+    const L = T.L as unknown as { comeOut(w: Walker, t: Task): boolean }, out = (w: Walker) => !w.away && !["in", "out", "door"].includes((w.task as Task | undefined)?.stage ?? "") && (w.task as Task | undefined)?.kind !== "door";
+    for (const w of [b, c]) { expect(L.comeOut(w, w.task as Task)).toBe(true); T.run(12, () => out(w) && step(T, w) > 0.95); }
+    expect(L.comeOut(a, a.task as Task)).toBe(true);
+    T.run(12, () => out(a));
+    T.run(3);
+    expect([b, c].every(w => w.party === 2), "together still").toBe(true);
+    // and in there again: they go in with him
+    outside(T, a, 0.2, 0);
+    T.L.goIn(a, T.place, T.door);
+    const inn = new Set<Walker>();
+    const secs = T.run(60, () => { for (const w of [b, c]) if (w.away || (w.task as Task | undefined)?.visit) inn.add(w); return inn.size === 2; });
+    expect(inn.size, "friends in after him").toBe(2);
+    expect(secs, "s").toBeLessThan(30);
+    T.end();
+  }, 120000);
 });

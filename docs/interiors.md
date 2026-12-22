@@ -102,15 +102,21 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
   is: whose inside it is and which storey (`Inside`) is a building's key and a number, so let go of and opened again
   it's the same place, with the same people in the same seats.
 - Two or more together go in after one another: whoever leads to the counter, the others to the shelves or the seats
-  nearest them, and they're done when the first is; whoever's out before the rest waits beside the door.
+  nearest them, and they're done when the first is. The step in front of a door is for going in and coming out by
+  (`CityLife.doorstep`, `turn`, `byDoor`): of those who'd go in, whoever's nearest it goes first; whoever isn't about
+  to do either (in once already since their leader last went in, `Party.been`, or he's out and waiting for the rest)
+  waits beside it, a metre off at least, or if there's nowhere to, goes on by themselves. A party that breaks up with
+  some of them in there leaves each of them to finish and come out alone.
 - Every place taken, they stand about a while, behind whoever's at the counter or wherever there's an arm's length of
   room; and where there's not even that, they turn round and go out again by the door.
 - On their way they keep to it, and nothing steers them, so `Crowd.giveWay` looks out for whoever's before them
   (you, too): round them where there's floor beside them (`clear`), by another way if they stay there (`round`), else
   they wait, as at a kerb: two seconds for one another, five for you, and then squeeze by slowly, so that nobody holds
-  a doorway for good. Once they've begun on that they finish (`Crowd.squeeze`): past you on the side with more floor,
-  solid for the first third of a second they touch you (somebody going in and out past you moves you some 20 cm, 40 at
-  the most), and not again till they're clear of you. Standing about in there they don't sidestep into the shelves:
+  a doorway for good. They stop short of you, not against you, and whoever's behind somebody you hold up waits in line
+  there, as long. Once they've begun on squeezing by they finish (`Crowd.squeeze`): past you on the side with more
+  floor, solid for the first third of a second they touch you, and not again till they're clear of you; the next to
+  come by within twenty seconds aren't solid to you at all, so however many they are you're moved some 20 to 35 cm.
+  Standing about in there they don't sidestep into the shelves:
   they're eased aside only onto clear floor.
 - Nobody's gone, or there, before your eyes. What hides somebody is asked of a ray that goes through clear glass (a
   shop's windows, its glass doors: `LAYER_GLASS`, as solid as a wall to everybody else; `LifeProbes.sight`). At the
@@ -120,7 +126,10 @@ They do all this already. `CityLife` (src/playground/crowd) asks a small interfa
   same person as went in; not while you can see the spot, or stand by it. Kept in for 20 s by your watching the door,
   they've left by some other way, and turn up somewhere else.
 - Where the building isn't open they go in and are gone, as in any other town. If it's let go with them in it they stay
-  at what they're about, for when it's opened again; their time there up while it's still shut, they're gone (inside).
+  at what they're about, and at the height of its floor (`letGo`), for when it's opened again; their time there up while
+  it's still shut, they're gone (inside).
+- A long parade's opened part moves along with you (`RealInteriors.moveAlong`): the next part's made while this one
+  stays as it is, and they're changed over within a frame, doors, people and all; only what's out of reach by then shuts.
 
 ## What a mall would take
 

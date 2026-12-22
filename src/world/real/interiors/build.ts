@@ -68,6 +68,8 @@ export interface BuiltStorey {
   climb: [number, number, number, number, number, number, number, number] | null;
   /** where there's room to walk */
   walk: Walk;
+  /** only some of its shops are open: those round where you are (a long parade) */
+  part: boolean;
 }
 export interface BuiltShell {
   /** the outside walls as they look from afar, storey by storey, then the roofs and the stairs' head */
@@ -681,7 +683,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   void big;
   const solid = { rooms, boxes: new Float32Array(boxes), clear: new Float32Array(clear), things: new Float32Array(things) };
   return {
-    s, outer: g.arrays(), inner: m.arrays(), glass: gl.arrays(), ...solid, tris: new Float32Array(tris), doors, spots, lamps: new Float32Array(lampXYZ), walk: walkOf(solid),
+    s, outer: g.arrays(), inner: m.arrays(), glass: gl.arrays(), ...solid, tris: new Float32Array(tris), doors, spots, lamps: new Float32Array(lampXYZ), walk: walkOf(solid), part: focus >= 0,
     climb: up ? [...W((up.x0 + up.mid) / 2, up.zA + 0.6), ...W((up.x0 + up.mid) / 2, up.zB - 0.5), ...W((up.mid + up.x1) / 2, up.zB - 0.5), ...W((up.mid + up.x1) / 2, up.zA + 0.6)] as NonNullable<BuiltStorey["climb"]> : null,
     ms: (typeof performance !== "undefined" ? performance.now() : 0) - t0,
   };
