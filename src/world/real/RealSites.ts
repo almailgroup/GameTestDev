@@ -232,7 +232,7 @@ export class RealSites {
       onRoad: (u, v, r) => { const [x, z] = sitePoint(s, u * k, v * k); return w.onRoad?.(x, z, r) ?? false; },
     };
     // (a builder that's a generator stops after each part: the rest's run on in the frames after)
-    const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) { yield* parts; yield; yield* kit.meshing(); } };
+    const all = function* (): Generator<void, void, unknown> { const parts = build(kit, ctx); if (parts) yield* parts; };
     const p: Pending = { s, kit, ctx, solids, life, y, fine, steps: kit.steps(s.x, y, s.z, s.yaw, all(), k), sounds: [], ms: performance.now() - t0, worst: 0, slices: 0 };
     this.pending = p;
     return p;

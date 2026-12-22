@@ -329,11 +329,27 @@ export function* qurainTank(k: Kit, c: SiteCtx): Gen {
   { const L = Math.hypot(d[0] - b[0], d[1] - b[1]), w = Math.atan2(-(d[1] - b[1]), d[0] - b[0]), x = (b[0] + d[0]) / 2 - Math.sin(w) * 0.4, z = (b[1] + d[1]) / 2 - Math.cos(w) * 0.4; k.place(x, land.at(x, z), z, w, () => { k.lod(0); k.box(0, -0.2, 0, L - 0.6, 2.7, 0.1, "#b9b2a4"); k.lod(1); for (let i = 0; i < Math.floor(L / 0.45); i++) for (const s of [-1, 1]) k.box(-L / 2 + 0.5 + i * 0.45, -0.1, s * 0.07, 0.2, 2.55, 0.06, "#a9a294"); k.solid(0, 0, L - 0.6, 0.2, 0, 2.5); }); }
   // the tank, its gun towards the street and the house, its plate at its feet
   k.place(cx + 0.6, land.at(cx, cz) + 0.04, cz + 0.8, yaw + Math.PI + 0.32, () => t55(k), 1.0);
-  k.place((a[0] + e[0]) / 2 * 0.62 + cx * 0.38 - 2, land.at(cx, cz) + 0.03, (a[1] + e[1]) / 2 * 0.62 + cz * 0.38 + 0.4, yaw + Math.PI, () => { k.lod(1); k.box(0, 0, 0, 0.08, 0.5, 0.08, "#4a4d50"); k.quad([-0.45, 0.45, 0.22], [0.45, 0.45, 0.22], [0.45, 0.8, -0.18], [-0.45, 0.8, -0.18], "#d9d5ca", { both: true }); k.solid(0, 0, 0.6, 0.3, 0, 0.8); });
+  k.place((a[0] + e[0]) / 2 * 0.62 + cx * 0.38 - 2, land.at(cx, cz) + 0.03, (a[1] + e[1]) / 2 * 0.62 + cz * 0.38 + 0.4, yaw + Math.PI, () => { k.lod(1); k.box(0, 0, 0, 0.08, 0.5, 0.08, "#4a4d50"); k.box(0, 0.42, 0, 1.12, 0.62, 0.05, "#4a4d50"); k.sign(0, 0.46, 0.06, 1.04, 0.54, { ar: "دبابة تي-٥٥", en: "T-55 TANK", style: "plate", bg: "#efe8da", fg: "#3a2a18" }, { night: 0.3 }); k.solid(0, 0, 0.6, 0.3, 0, 0.8); });
   hang(k, life, "browse", (a[0] + e[0]) / 2 * 0.7 + cx * 0.3, (a[1] + e[1]) / 2 * 0.7 + cz * 0.3, yaw, 3, 1.4, land.at(cx, cz));
   k.place(b[0] + 1.6 * Math.cos(yaw) + 1.2 * Math.sin(-yaw), land.at(...b), b[1] - 1.8, yaw, () => { k.lod(0); k.cyl(0, -0.2, 0, 0.09, 5.4, "#9aa0a3", { seg: 6, top: 0.06, caps: false }); k.box(0, 5.1, 0.4, 0.2, 0.12, 0.8, "#c5c8c9"); k.box(0, 5.06, 0.5, 0.16, 0.05, 0.5, "#fff0cf", { night: 1 }); k.lampLight(life.lamps, 0, 5, 0.5); k.solid(0, 0, 0.2, 0.2, 0, 5); });
   const P = new Planting(k, land, 55), t: P2 = [d[0] - 1.4 * Math.cos(yaw) - 1.3 * Math.sin(yaw), d[1] + 1.4 * Math.sin(yaw) - 1.3 * Math.cos(yaw)];
   P.one(t[0], t[1], "garden", 4.6, 0.3);
+}
+
+/** a leafy garden shrub about `r` across the middle, dotted with crimson flowers (hibiscus, bougainvillea) */
+function inFlower(k: Kit, x: number, y: number, z: number, r: number, seed: number): void {
+  const R = rng(seed);
+  k.lod(1);
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7 + R(), o = i ? r * 0.55 : 0, h = r * (i ? 0.55 + R() * 0.35 : 0.95), q = r * (i ? 0.62 : 0.8), bx = x + Math.sin(a) * o, bz = z + Math.cos(a) * o;
+    k.ball(bx, y + h, bz, q, ["#4f6f37", "#5b7a3a", "#567839", "#6b8245"][i]!, { seg: 9, grain: "leaf" });
+    k.lod(0);
+    for (let n = 0; n < 11; n++) {
+      const b = R() * TAU, e = Math.asin(R() * 0.95), c = Math.cos(e) * q;
+      k.ball(bx + Math.sin(b) * c, y + h + Math.sin(e) * q, bz + Math.cos(b) * c, 0.045 + R() * 0.03, ["#b0324c", "#c2447a", "#a82a40"][n % 3]!, { seg: 5 });
+    }
+    k.lod(1);
+  }
 }
 
 // ---- the Tareq Rajab Museum ----------------------------------------------------------------------------------
@@ -517,6 +533,7 @@ export function* tareqRajab(k: Kit, c: SiteCtx): Gen {
   // planting: the frangipani left of the door, the old trees along both streets, climbers on the right
   const gz = (r: readonly P2[]) => r.map(([x, z]) => own(x, z));
   yield* bed(k, land, gz([[1, 11], [1, 18.8], [9, 18.8], [15.6, 16.6], [17.4, 13], [16, 6], [3.4, 9.6]]), ["#53722f", "#648238", "#4a682c", "#7a8f45"], { gap: 1.4, h: 0.7, soil: "#6f6547" });
-  yield* bed(k, land, gz([[-14.8, 5.4], [-14.8, 10.4], [-12.9, 10.4], [-12.9, 5.4]]), ["#5c7a35", "#b0455a", "#6d8a42"], { gap: 1, h: 0.6 });
+  yield* bed(k, land, gz([[-14.8, 5.4], [-14.8, 10.4], [-12.9, 10.4], [-12.9, 5.4]]), ["#5c7a35", "#526f31", "#6d8a42"], { gap: 0.7, h: 0.35 });
+  for (const [i, [x, z]] of ([[-13.9, 6.4], [-13.7, 7.9], [-14, 9.4]] as const).entries()) { const q = own(x, z); inFlower(k, q[0], g(x, z), q[1], 0.5 + (i % 2) * 0.1, 40 + i); }
   for (const [x, z, h, kd] of [[-13.4, 12.6, 4.2, "garden"], [2.6, 13.6, 6.8, "shade"], [6.8, 16.2, 7.4, "shade"], [11.4, 14.6, 7.8, "tamarisk"], [15.4, 12.4, 7, "shade"], [17.4, 7.4, 7.6, "tamarisk"], [17.6, 1.6, 7.2, "shade"], [17.8, -4.4, 6.8, "garden"], [17, -9.6, 7, "shade"], [9.4, 11.4, 6.6, "date"], [4.4, 17.6, 6.2, "garden"]] as const) { const p = own(x, z); if (land.inside(...p) > 0.8) P.one(p[0], p[1], kd, h, 0.05, 1); }
 }
