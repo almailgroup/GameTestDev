@@ -211,6 +211,21 @@ describe("a robe hangs", () => {
     }
   }, 120000);
 
+  it("over that leg even when the game stutters in the middle of the jump", async () => {
+    const SPRINT = "M_Neutral_Sprint_Loop_F", clips = (await load()).clips;
+    for (const gap of [10, 14, 18]) {
+      const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true), v = c.speedOf(SPRINT), start = takeOff(jumpSet(clips, c.root)!, v / c.scale, 1);
+      let z = 0;
+      const tick = (y: number, drawn: boolean) => { z += v / 60; c.root.position.set(0, y, z); c.update(1 / 60); c.root.updateMatrixWorld(true); if (drawn) mesh.skeleton.update(); };
+      for (let i = 0; i < 72; i++) { c.play(SPRINT, 0); tick(0, true); }
+      // (nothing drawn for a sixth to a third of a second, then the pose at the end of that)
+      for (let i = 1; i <= 18; i++) { const t = i / 60; c.play(start.name, 0.12, 1, start.from); tick(Math.max(0, 3.9 * t - 4.9 * t * t), i <= 18 - gap || i === 18); }
+      expect(outside(mesh, cloak), `${gap} frames missed`).toBe(0);
+      expect(Math.max(...bare(mesh, cloak)), `${gap} frames missed`).toBeLessThan(0.3);
+      expect(lumps(cloak), `${gap} frames missed`).toBeLessThan(20);
+    }
+  }, 60000);
+
   it("over the knees and down the shins of somebody crouching, not in a lump on their knees", async () => {
     for (const hz of [60, 15, 240]) {
       const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true);
