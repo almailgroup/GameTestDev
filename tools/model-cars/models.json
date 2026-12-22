@@ -1,0 +1,1373 @@
+{
+  "about": "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.",
+  "models": {
+    "lc250": {
+      "title": "2025 Toyota Land Cruiser 250",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/b53e78d5e3474474a788e7ef4deccda0",
+      "uid": "b53e78d5e3474474a788e7ef4deccda0",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 13.5,
+        "shape": {
+          "length": 4.925,
+          "width": 2.114,
+          "height": 1.922,
+          "wheels": 4,
+          "profile": [0.94, 1, 1, 1, 0.98, 1, 1, 1, 0.96, 0.95, 0.89, 0.72, 0.68, 0.67, 0.66, 0.63]
+        }
+      },
+      "make": "Toyota",
+      "model": "Land Cruiser 250",
+      "known": true,
+      "triangles": {
+        "near.body": 214777,
+        "near.door": 13926,
+        "near.steer": 5060,
+        "near.wheel": 9022,
+        "lod.body": 29923,
+        "mid.body": 10000,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 48442,
+        "near.door": 6375,
+        "near.steer": 2029,
+        "near.wheel": 5285
+      },
+      "bytes": {
+        "near": 2088704,
+        "phone": 523848,
+        "lods": 464948
+      },
+      "sourceTriangles": 1607884,
+      "meta": {
+        "uid": "b53e78d5e3474474a788e7ef4deccda0",
+        "name": "2025 Toyota Land Cruiser 250",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n**41/50** Requested by @Reeah315\nThis model has been selected randomly from the first **REQUEST POST** contest.\nNumber on the request list: 206 / 693.\nInstagr",
+        "tags": [
+          "toyota",
+          "250",
+          "configurator",
+          "land-cruiser",
+          "2025",
+          "toyota-land-cruiser",
+          "land-cruiser-250",
+          "toyota-land-cruiser-250"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Toyota 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
+    "lc300": {
+      "title": "2022 Toyota Land Cruiser 300 VX.R",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/3dfcd7904cdb4e52afa3ce59fa59e1a5",
+      "uid": "3dfcd7904cdb4e52afa3ce59fa59e1a5",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 12,
+        "shape": {
+          "length": 4.985,
+          "width": 2.295,
+          "height": 1.961,
+          "wheels": 4,
+          "profile": [0.94, 0.97, 1, 0.98, 0.98, 0.98, 0.98, 0.97, 0.96, 0.93, 0.86, 0.75, 0.69, 0.67, 0.66, 0.64]
+        }
+      },
+      "make": "Toyota",
+      "model": "Land Cruiser 300 VX.R",
+      "known": true,
+      "triangles": {
+        "near.body": 210311,
+        "near.door": 10822,
+        "near.steer": 4999,
+        "near.wheel": 8998,
+        "lod.body": 29969,
+        "mid.body": 9946,
+        "far.body": 3328,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 60034,
+        "near.door": 5997,
+        "near.steer": 1998,
+        "near.wheel": 4999
+      },
+      "bytes": {
+        "near": 1890464,
+        "phone": 869724,
+        "lods": 459384
+      },
+      "sourceTriangles": 408529,
+      "meta": {
+        "uid": "3dfcd7904cdb4e52afa3ce59fa59e1a5",
+        "name": "2022 Toyota Land Cruiser 300 VX.R",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nToyota revealed an all-new Land Cruiser, presented in an online world premiere hosted in Dubai. The Land Cruiser (300 Series) is the first new Land Cruiser SW (station wagon) model since the release",
+        "tags": [
+          "toyota",
+          "land-cruiser",
+          "2022",
+          "toyota-land-cruiser",
+          "toyota-land-cruiser-300",
+          "racing-master",
+          "vx-r",
+          "300-vx-r"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Master 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "rav4": {
+      "title": "2023 Toyota RAV4 Hybrid",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/ed155ad0cb7d447085a519eaff9aa2df",
+      "uid": "ed155ad0cb7d447085a519eaff9aa2df",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 10,
+        "shape": {
+          "length": 4.601,
+          "width": 2.129,
+          "height": 1.696,
+          "wheels": 4,
+          "profile": [0.81, 0.94, 1, 1, 0.99, 0.99, 0.99, 0.98, 0.97, 0.92, 0.86, 0.76, 0.68, 0.67, 0.64, 0.62]
+        }
+      },
+      "make": "Toyota",
+      "model": "RAV4 Hybrid",
+      "known": true,
+      "triangles": {
+        "near.body": 196793,
+        "near.door": 16028,
+        "near.steer": 4998,
+        "near.wheel": 9002,
+        "lod.body": 29980,
+        "mid.body": 9994,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 60368,
+        "near.door": 6168,
+        "near.steer": 2109,
+        "near.wheel": 5349
+      },
+      "bytes": {
+        "near": 2231368,
+        "phone": 1163880,
+        "lods": 454136
+      },
+      "sourceTriangles": 399174,
+      "meta": {
+        "uid": "ed155ad0cb7d447085a519eaff9aa2df",
+        "name": "2023 Toyota RAV4 Hybrid",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe Toyota RAV4 has always been at the cutting edge of the car market since it originated the concept of the easy-to-drive, highly",
+        "tags": [
+          "hybrid",
+          "toyota",
+          "2019",
+          "awd",
+          "rav4",
+          "toyota-rav4",
+          "racing-master"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Master 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "escalade": {
+      "title": "2021 Cadillac Escalade Premium",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/54a2bdd83bb048fb8ef5b539c1b82346",
+      "uid": "54a2bdd83bb048fb8ef5b539c1b82346",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "luxury_suv",
+        "sure": 7.4,
+        "shape": {
+          "length": 5.382,
+          "width": 2.378,
+          "height": 1.971,
+          "wheels": 4,
+          "profile": [0.95, 0.98, 0.99, 1, 1, 1, 1, 1, 0.99, 1, 0.94, 0.84, 0.73, 0.72, 0.7, 0.68]
+        }
+      },
+      "make": "Cadillac",
+      "model": "Escalade",
+      "known": true,
+      "triangles": {
+        "near.body": 200018,
+        "near.door": 16070,
+        "near.steer": 4999,
+        "near.wheel": 9245,
+        "lod.body": 29892,
+        "mid.body": 9970,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 57062,
+        "near.door": 6363,
+        "near.steer": 2712,
+        "near.wheel": 5309
+      },
+      "bytes": {
+        "near": 2446116,
+        "phone": 732688,
+        "lods": 495008
+      },
+      "sourceTriangles": 427401,
+      "meta": {
+        "uid": "54a2bdd83bb048fb8ef5b539c1b82346",
+        "name": "2021 Cadillac Escalade Premium",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nCadillac unveiled the all-new 2021 Escalade, completely redesigned with pioneering te",
+        "tags": [
+          "suv",
+          "cadillac",
+          "Escalade",
+          "2021",
+          "cadillac-escalade"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Cadillac 3d model",
+        "Credits: https://vk.com/3d_car_models"
+      ]
+    },
+    "g63": {
+      "title": "2025 Mercedes-Benz G-Class AMG G 63",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/f583b5bfc17346c08573dc4f1edebefe",
+      "uid": "f583b5bfc17346c08573dc4f1edebefe",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "luxury_suv",
+        "sure": 22.1,
+        "shape": {
+          "length": 4.863,
+          "width": 2.18,
+          "height": 1.93,
+          "wheels": 4,
+          "profile": [0.79, 0.99, 0.99, 1, 0.93, 1, 1, 1, 0.99, 0.98, 0.87, 0.68, 0.62, 0.61, 0.6, 0.58]
+        }
+      },
+      "make": "Mercedes-AMG",
+      "model": "G 63",
+      "known": true,
+      "triangles": {
+        "near.body": 58219,
+        "near.door": 8235,
+        "near.steer": 2060,
+        "near.wheel": 3607,
+        "lod.body": 29997,
+        "mid.body": 9994,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 58219,
+        "near.door": 6007,
+        "near.steer": 2060,
+        "near.wheel": 3607
+      },
+      "bytes": {
+        "near": 996724,
+        "phone": 969168,
+        "lods": 467272
+      },
+      "sourceTriangles": 89147,
+      "meta": {
+        "uid": "f583b5bfc17346c08573dc4f1edebefe",
+        "name": "2025 Mercedes-Benz G-Class AMG G 63",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe all-new Mercedes-AMG G63 underpins its unique position among top performance off-road vehicles with its powerful drive system, available new AM",
+        "tags": [
+          "suv",
+          "amg",
+          "MERCEDES-BENZ",
+          "g63",
+          "g-class",
+          "2025",
+          "mercedes-benz-g-class",
+          "g-63-amg",
+          "amg-g63",
+          "mercedes-benz-g63-amg",
+          "need-for-speed-mobile"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Mobile 3d model",
+        "Credits: https://www.vertex-warehouse.com/"
+      ]
+    },
+    "lx700h": {
+      "title": "2025 Lexus LX700h",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/1dd2df7c68e74ca3a3ea83fb6c4bd1a2",
+      "uid": "1dd2df7c68e74ca3a3ea83fb6c4bd1a2",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "luxury_suv",
+        "sure": 11.2,
+        "shape": {
+          "length": 5.1,
+          "width": 2.284,
+          "height": 1.86,
+          "wheels": 4,
+          "profile": [0.93, 0.96, 1, 0.98, 0.99, 0.99, 0.99, 0.98, 0.96, 0.93, 0.84, 0.72, 0.69, 0.67, 0.65, 0.64]
+        }
+      },
+      "make": "Lexus",
+      "model": "LX700h",
+      "known": true,
+      "triangles": {
+        "near.body": 200015,
+        "near.door": 15998,
+        "near.steer": 4999,
+        "near.wheel": 5844,
+        "lod.body": 29983,
+        "mid.body": 10000,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 61408,
+        "near.door": 6181,
+        "near.steer": 2000,
+        "near.wheel": 4999
+      },
+      "bytes": {
+        "near": 1816024,
+        "phone": 869536,
+        "lods": 504848
+      },
+      "sourceTriangles": 390945,
+      "meta": {
+        "uid": "1dd2df7c68e74ca3a3ea83fb6c4bd1a2",
+        "name": "2025 Lexus LX700h",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe all-new Lexus LX is the fourth generation of Lexus' flagship SUV and first full model change in 14 years. It is rich in the qualities that represent the next chapter of Lexus, from it",
+        "tags": [
+          "lexus",
+          "hybrid",
+          "lx",
+          "2025",
+          "lx700h",
+          "lx-700-h",
+          "lexus-lx",
+          "lexus-lx700h",
+          "lexus-lx-700-h"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Lexus 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
+    "qx80": {
+      "title": "2021 Infiniti QX80",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/ed9cdb2c7fc04459bd51e316b7928fb5",
+      "uid": "ed9cdb2c7fc04459bd51e316b7928fb5",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "luxury_suv",
+        "sure": 8.6,
+        "shape": {
+          "length": 5.34,
+          "width": 2.394,
+          "height": 1.956,
+          "wheels": 4,
+          "profile": [0.76, 0.98, 0.98, 1, 1, 1, 1, 0.99, 0.98, 0.97, 0.92, 0.79, 0.69, 0.69, 0.68, 0.65]
+        }
+      },
+      "make": "Infiniti",
+      "model": "QX80",
+      "known": true,
+      "triangles": {
+        "near.body": 200023,
+        "near.door": 15992,
+        "near.steer": 5001,
+        "near.wheel": 9092,
+        "lod.body": 29957,
+        "mid.body": 9995,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 60795,
+        "near.door": 6093,
+        "near.steer": 2008,
+        "near.wheel": 5395
+      },
+      "bytes": {
+        "near": 2673992,
+        "phone": 1605828,
+        "lods": 427880
+      },
+      "sourceTriangles": 656004,
+      "meta": {
+        "uid": "ed9cdb2c7fc04459bd51e316b7928fb5",
+        "name": "2021 Infiniti QX80",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nFor the 2021 model year, the Infiniti QX80 full-size SUV offered in the United States has been improved with added equipment, innovative new technologies and stylish features befittin",
+        "tags": [
+          "suv",
+          "infiniti",
+          "awd",
+          "configurator",
+          "full-size",
+          "2021",
+          "qx80",
+          "qx-80",
+          "infiniti-qx80",
+          "infiniti-qx-80"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Infiniti 3d model",
+        "Credits: https://3dwarehouse.sketchup.com/user/u9da13335-caf8-472a-af19-c20647fd81cf/Gh%C3%B8st"
+      ]
+    },
+    "cybertruck": {
+      "title": "Tesla Cybertruck",
+      "author": "Lexyc16",
+      "authorUrl": "https://sketchfab.com/Lexyc16",
+      "source": "https://sketchfab.com/3d-models/f12e67159f75486bb21213e573520612",
+      "uid": "f12e67159f75486bb21213e573520612",
+      "licence": {
+        "slug": "by",
+        "name": "CC BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "nonCommercial": false,
+        "shareAlike": false
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 6
+      },
+      "make": "Tesla",
+      "model": "Cybertruck",
+      "known": true,
+      "note": "Built by tools/build-vehicles.mjs: rescaled to real size and moved into the game's frame, parts joined by material, one wheel kept for all four; in the game the driver's door is cut out of the body and a cabin built inside it.",
+      "credits": []
+    },
+    "f150": {
+      "title": "2009 Ford F-150 XLT",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/04bf160284ff4eb89f937954d6a859fd",
+      "uid": "04bf160284ff4eb89f937954d6a859fd",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 12.5,
+        "shape": {
+          "length": 5.89,
+          "width": 2.63,
+          "height": 1.902,
+          "wheels": 4,
+          "profile": [0.69, 0.69, 0.69, 0.69, 0.69, 0.99, 1, 1, 1, 0.99, 0.96, 0.82, 0.74, 0.7, 0.67, 0.66]
+        }
+      },
+      "make": "Ford",
+      "model": "F-150 XLT",
+      "known": true,
+      "triangles": {
+        "near.body": 22068,
+        "near.door": 1873,
+        "near.steer": 342,
+        "near.wheel": 2249,
+        "lod.body": 20450,
+        "mid.body": 9997,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 22068,
+        "near.door": 1873,
+        "near.steer": 342,
+        "near.wheel": 2249
+      },
+      "bytes": {
+        "near": 484908,
+        "phone": 405868,
+        "lods": 328400
+      },
+      "sourceTriangles": 33373,
+      "meta": {
+        "uid": "04bf160284ff4eb89f937954d6a859fd",
+        "name": "2009 Ford F-150 XLT",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe vision for Ford's truck team was clear: Redesign America's favorite truck inside and out to give customers unrivaled capability, unprecedented choice and a host of smart, game-cha",
+        "tags": [
+          "ford",
+          "2009",
+          "f-150",
+          "need-for-speed",
+          "ford-f150",
+          "ford-f-150",
+          "xtl"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "gladiator": {
+      "title": "2020 Jeep Gladiator",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/98bc399af1e948eda5db6d75c5bb649d",
+      "uid": "98bc399af1e948eda5db6d75c5bb649d",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 3.5,
+        "shape": {
+          "length": 5.539,
+          "width": 2.01,
+          "height": 2.038,
+          "wheels": 4,
+          "profile": [0.66, 0.66, 0.65, 0.65, 0.65, 0.93, 0.93, 0.93, 0.93, 0.92, 0.91, 1, 0.67, 0.67, 0.64, 0.6]
+        }
+      },
+      "make": "Jeep",
+      "model": "Gladiator",
+      "known": true,
+      "triangles": {
+        "near.body": 129594,
+        "near.door": 8316,
+        "near.steer": 4433,
+        "near.wheel": 9440,
+        "lod.body": 29928,
+        "mid.body": 9973,
+        "far.body": 3237,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 60063,
+        "near.door": 6018,
+        "near.steer": 2015,
+        "near.wheel": 5435
+      },
+      "bytes": {
+        "near": 1661164,
+        "phone": 1030492,
+        "lods": 500668
+      },
+      "sourceTriangles": 301477,
+      "meta": {
+        "uid": "98bc399af1e948eda5db6d75c5bb649d",
+        "name": "2020 Jeep Gladiator",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe all-new 2020 Jeep Gladiator - the most capable midsize truck ever - builds on a rich heritage of tough, dependable Jeep trucks with an unmatched combi",
+        "tags": [
+          "gladiator",
+          "jeep",
+          "2020",
+          "csr2",
+          "jeep-gladiator"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a CSR2 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "ram-trx": {
+      "title": "2021 Ram 1500 TRX",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/372fbf37230c46eca1997841bfaf0758",
+      "uid": "372fbf37230c46eca1997841bfaf0758",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 16,
+        "shape": {
+          "length": 5.916,
+          "width": 2.502,
+          "height": 2.065,
+          "wheels": 4,
+          "profile": [0.72, 0.72, 0.72, 0.71, 0.71, 1, 1, 0.98, 0.97, 0.96, 0.95, 0.89, 0.74, 0.73, 0.72, 0.69]
+        }
+      },
+      "make": "Ram",
+      "model": "1500 TRX",
+      "known": true,
+      "triangles": {
+        "near.body": 138396,
+        "near.door": 11362,
+        "near.steer": 5206,
+        "near.wheel": 9013,
+        "lod.body": 29933,
+        "mid.body": 9992,
+        "far.body": 3190,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 60315,
+        "near.door": 6065,
+        "near.steer": 2003,
+        "near.wheel": 5356
+      },
+      "bytes": {
+        "near": 1919940,
+        "phone": 1151172,
+        "lods": 465256
+      },
+      "sourceTriangles": 264223,
+      "meta": {
+        "uid": "372fbf37230c46eca1997841bfaf0758",
+        "name": "2021 Ram 1500 TRX",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe all-new 2021 Ram 1500 TRX is the apex predator of the truck world and cements Ram Truck as North America's off-road truck leader. Ra",
+        "tags": [
+          "dodge",
+          "ram",
+          "hemi",
+          "2021",
+          "csr2",
+          "ram-1500",
+          "ram-1500-trx"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Model from CSR2",
+        "Credits: https://vk.com/3d_car_models"
+      ]
+    },
+    "raptor": {
+      "title": "2017 Ford F-150 Raptor",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/2be278ef4dc94d9fa00fae8b33da8273",
+      "uid": "2be278ef4dc94d9fa00fae8b33da8273",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 24,
+        "shape": {
+          "length": 5.89,
+          "width": 2.602,
+          "height": 2.064,
+          "wheels": 4,
+          "profile": [0.71, 0.71, 0.71, 0.71, 0.71, 0.99, 1, 1, 1, 0.99, 0.96, 0.87, 0.75, 0.74, 0.71, 0.67]
+        }
+      },
+      "make": "Ford",
+      "model": "F-150 Raptor",
+      "known": true,
+      "triangles": {
+        "near.body": 34039,
+        "near.door": 2263,
+        "near.steer": 858,
+        "near.wheel": 3325,
+        "lod.body": 29270,
+        "mid.body": 9993,
+        "far.body": 3426,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 34039,
+        "near.door": 2263,
+        "near.steer": 858,
+        "near.wheel": 3325
+      },
+      "bytes": {
+        "near": 834064,
+        "phone": 704088,
+        "lods": 444084
+      },
+      "sourceTriangles": 62499,
+      "meta": {
+        "uid": "2be278ef4dc94d9fa00fae8b33da8273",
+        "name": "2017 Ford F-150 Raptor",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nEagerly anticipated and still unmatched by any auto manufacturer, Ford - America's truck leader - introduced the all-new Ford F-150 Raptor SuperCrew, adding agility, versatility and roomin",
+        "tags": [
+          "ford",
+          "raptor",
+          "f-150",
+          "2017",
+          "need-for-speed-heat",
+          "ford-f-150",
+          "f-150-raptor",
+          "ford-f-150-raptor"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Heat 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "raptor-r": {
+      "title": "2024 Ford F-150 Raptor R",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/91aedf1119724f3396dcfe87686545c1",
+      "uid": "91aedf1119724f3396dcfe87686545c1",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 28,
+        "shape": {
+          "length": 5.89,
+          "width": 2.414,
+          "height": 2.191,
+          "wheels": 4,
+          "profile": [0.67, 0.66, 0.66, 0.66, 0.66, 0.93, 0.93, 0.93, 0.92, 0.92, 0.91, 0.84, 1, 0.7, 0.67, 0.65]
+        }
+      },
+      "make": "Ford",
+      "model": "F-150 Raptor R",
+      "known": true,
+      "triangles": {
+        "near.body": 186192,
+        "near.door": 16006,
+        "near.steer": 5063,
+        "near.wheel": 9489,
+        "lod.body": 29928,
+        "mid.body": 9956,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 60349,
+        "near.door": 6212,
+        "near.steer": 2024,
+        "near.wheel": 5545
+      },
+      "bytes": {
+        "near": 2493864,
+        "phone": 1477772,
+        "lods": 436376
+      },
+      "sourceTriangles": 379844,
+      "meta": {
+        "uid": "91aedf1119724f3396dcfe87686545c1",
+        "name": "2024 Ford F-150 Raptor R",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe foundation for F-150 is a fully boxed high-strength steel frame with a high-strength, military-grade, aluminum alloy body, allowing customers best-in-class available payload and max to",
+        "tags": [
+          "ford",
+          "raptor",
+          "pickup",
+          "r",
+          "f-150",
+          "2024",
+          "pickuptruck",
+          "ford-f-150",
+          "racing-master",
+          "f-150-raptor",
+          "f-150-raptor-r"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Master 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
+    "silverado": {
+      "title": "2019 Chevrolet Silverado Trail Boss Z71",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/652324cc8a974d3a9869ce2b0f3beaaa",
+      "uid": "652324cc8a974d3a9869ce2b0f3beaaa",
+      "licence": {
+        "slug": "by",
+        "name": "CC BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "nonCommercial": false,
+        "shareAlike": false
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 15,
+        "shape": {
+          "length": 5.885,
+          "width": 2.492,
+          "height": 1.985,
+          "wheels": 4,
+          "profile": [0.71, 0.7, 0.7, 0.7, 0.7, 0.96, 0.97, 0.98, 0.98, 0.98, 0.98, 0.87, 1, 0.73, 0.72, 0.69]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "Silverado 1500 Trail Boss",
+      "known": true,
+      "triangles": {
+        "near.body": 199999,
+        "near.door": 16102,
+        "near.steer": 4999,
+        "near.wheel": 9106,
+        "lod.body": 29857,
+        "mid.body": 9990,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 61837,
+        "near.door": 5989,
+        "near.steer": 1998,
+        "near.wheel": 5379
+      },
+      "bytes": {
+        "near": 2063892,
+        "phone": 897792,
+        "lods": 431812
+      },
+      "sourceTriangles": 478874,
+      "meta": {
+        "uid": "652324cc8a974d3a9869ce2b0f3beaaa",
+        "name": "2019 Chevrolet Silverado Trail Boss Z71",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nChevrolet introduced the next-generation Chevy Silverado exactly 100 years after the brand delivered its first trucks to customers in January 1918. The all-new Chevrolet Silverad",
+        "tags": [
+          "truck",
+          "chevrolet",
+          "silverado",
+          "2019",
+          "pickup-truck",
+          "chevrolet-silverado",
+          "silverado-z71",
+          "trail-boss"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by",
+          "label": "CC Attribution",
+          "url": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Chevrolet 3d model",
+        "Credits: https://vk.com/album-84830094_265110560"
+      ]
+    },
+    "charger-hellcat": {
+      "title": "2015 Dodge Charger SRT Hellcat",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/d3e9b042718c48a99b661d003abdf004",
+      "uid": "d3e9b042718c48a99b661d003abdf004",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 11,
+        "shape": {
+          "length": 5.1,
+          "width": 2.109,
+          "height": 1.492,
+          "wheels": 4,
+          "profile": [0.75, 0.74, 0.79, 0.87, 0.94, 1, 0.98, 0.98, 0.98, 0.94, 0.85, 0.75, 0.68, 0.67, 0.66, 0.59]
+        }
+      },
+      "make": "Dodge",
+      "model": "Charger SRT Hellcat",
+      "known": true,
+      "triangles": {
+        "near.body": 63322,
+        "near.door": 4588,
+        "near.steer": 1858,
+        "near.wheel": 5584,
+        "lod.body": 29999,
+        "mid.body": 9998,
+        "far.body": 3195,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 63322,
+        "near.door": 4588,
+        "near.steer": 1858,
+        "near.wheel": 5008
+      },
+      "bytes": {
+        "near": 1212348,
+        "phone": 898540,
+        "lods": 422760
+      },
+      "sourceTriangles": 127915,
+      "meta": {
+        "uid": "d3e9b042718c48a99b661d003abdf004",
+        "name": "2015 Dodge Charger SRT Hellcat",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nDodge is upping its high-performance game again with the unveiling of the new 2015 Dodge Charger SRT Hellcat.\nThe new Cha",
+        "tags": [
+          "charger",
+          "dodge",
+          "2015",
+          "SRT",
+          "hellcat",
+          "dodge-charger",
+          "need-for-speed-unbound",
+          "srt-hellcar",
+          "dodge-charger-srt-hellcat"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Unbound 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "maybach": {
+      "title": "2021 Mercedes-Benz S-Class Maybach",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/53c739ff5512413e8d6c373c65b95047",
+      "uid": "53c739ff5512413e8d6c373c65b95047",
+      "licence": {
+        "slug": "by-nc",
+        "name": "CC BY-NC 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "nonCommercial": true,
+        "shareAlike": false
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 13.6,
+        "shape": {
+          "length": 5.469,
+          "width": 2.105,
+          "height": 1.543,
+          "wheels": 4,
+          "profile": [0.71, 0.75, 0.85, 0.95, 0.98, 1, 1, 1, 0.99, 0.96, 0.87, 0.73, 0.68, 0.66, 0.63, 0.58]
+        }
+      },
+      "make": "Mercedes-Maybach",
+      "model": "S 580",
+      "known": true,
+      "triangles": {
+        "near.body": 79226,
+        "near.door": 4555,
+        "near.steer": 2710,
+        "near.wheel": 9713,
+        "lod.body": 29996,
+        "mid.body": 9987,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 60050,
+        "near.door": 4555,
+        "near.steer": 2000,
+        "near.wheel": 5702
+      },
+      "bytes": {
+        "near": 2266824,
+        "phone": 1172668,
+        "lods": 434040
+      },
+      "sourceTriangles": 293331,
+      "meta": {
+        "uid": "53c739ff5512413e8d6c373c65b95047",
+        "name": "2021 Mercedes-Benz S-Class Maybach",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThe Mercedes-Maybach S-Class (length/width/height: 5469/1921/1510 millimetres) is a classic three-box saloo",
+        "tags": [
+          "maybach",
+          "MERCEDES-BENZ",
+          "s-class",
+          "2021",
+          "mercedes-benz-s-class",
+          "need-for-speed-unbound"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc",
+          "label": "CC Attribution-NonCommercial",
+          "url": "http://creativecommons.org/licenses/by-nc/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Unbound 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "express-van": {
+      "title": "2003 Chevrolet Express GMC Savana 2500 Cargo Van",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/ed2a0b37a01e4e51ba5b82c35d4a9dae",
+      "uid": "ed2a0b37a01e4e51ba5b82c35d4a9dae",
+      "licence": {
+        "slug": "by",
+        "name": "CC BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "nonCommercial": false,
+        "shareAlike": false
+      },
+      "classified": {
+        "category": "van",
+        "sure": 14.5,
+        "shape": {
+          "length": 5.69,
+          "width": 2.419,
+          "height": 2.012,
+          "wheels": 4,
+          "profile": [0.98, 0.98, 0.99, 1, 1, 1, 0.85, 1, 0.99, 0.99, 0.98, 0.97, 0.89, 0.71, 0.64, 0.59]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "Express 2500",
+      "known": true,
+      "triangles": {
+        "near.body": 17776,
+        "near.door": 2056,
+        "near.steer": 542,
+        "near.wheel": 2986,
+        "lod.body": 16221,
+        "mid.body": 8104,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 17776,
+        "near.door": 2056,
+        "near.steer": 542,
+        "near.wheel": 2986
+      },
+      "bytes": {
+        "near": 637148,
+        "phone": 427504,
+        "lods": 261076
+      },
+      "sourceTriangles": 31240,
+      "meta": {
+        "uid": "ed2a0b37a01e4e51ba5b82c35d4a9dae",
+        "name": "2003 Chevrolet Express GMC Savana 2500 Cargo Van",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\nThere's a lot to be said for the traditional, old-school American van. They're not as compact and suburban-friendly as a min",
+        "tags": [
+          "chevrolet",
+          "express",
+          "2003",
+          "gmc",
+          "2500",
+          "need-for-speed",
+          "savana",
+          "cargo-van",
+          "chevrolet-express",
+          "gmc-savana"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by",
+          "label": "CC Attribution",
+          "url": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    }
+  }
+}

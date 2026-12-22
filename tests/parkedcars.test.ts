@@ -34,6 +34,7 @@ function checkLook(kind: string, variant: number): void {
   for (const g of l.geometries) expect(g.getAttribute("aPart"), `${what}: its faces told apart`).toBeTruthy();
   expect(l.wheels.length, `${what} wheels`).toBe(4);
   for (const w of l.wheels) {
+    expect(w.style, `${what}: on its own model's wheels`).toBe(l.key);
     expect(tris(wheelGeometry(w.style, "near")!), `${what} ${w.style} wheel near`).toBeGreaterThan(1000);
     expect(tris(wheelGeometry(w.style, "far")!), `${what} ${w.style} wheel far`).toBeLessThan(tris(wheelGeometry(w.style, "mid")!));
   }
@@ -146,8 +147,8 @@ describe("parked vehicles: written down for the parked-car layer, not baked into
     expect(drawn(/^parked .*#0$/)).toBe(6);
     expect(drawn(/^parked .*#1$/)).toBeGreaterThan(0);
     expect(drawn(/^parked .*#[0-3]$/)).toBe(40);
-    // (four wheels each of the six in full: tyres, rims and brake discs)
-    expect(drawn(/^parked wheels \w+\/near$/)).toBe(24);
+    // (four wheels each of the six in full)
+    expect(drawn(/^parked wheels near$/)).toBe(24);
     layer.dispose();
   });
 });
