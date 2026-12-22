@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { FlagSettings } from "../../playground/world/flag";
 import { lit } from "./shared";
 import { FLAG_SPOTS, type FlagSpot } from "./flagSpots";
+import { sendFirst } from "../traffic/upload";
 
 /**
  * Every flag of Kuwait in the world but Safat Square's, waving: the same flag (its picture) in the
@@ -165,11 +166,7 @@ export class Flags {
     }
     this.mesh.count = n;
     this.mesh.visible = n > 0;
-    if (n) {
-      this.mesh.instanceMatrix.clearUpdateRanges();
-      this.mesh.instanceMatrix.addUpdateRange(0, n * 16);
-      this.mesh.instanceMatrix.needsUpdate = true;
-    }
+    if (n) sendFirst(this.mesh.instanceMatrix, n);
     this.stats.drawn = n;
   }
 

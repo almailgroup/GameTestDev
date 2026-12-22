@@ -18,6 +18,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { lit } from "../../env/shared";
+import { sendFirst } from "../../traffic/upload";
 import { TILE } from "../geo";
 import { F, FLORA, PHONE_RANGE, STRIDE } from "./catalog";
 import { FairyLights } from "./fairyLights";
@@ -349,7 +350,8 @@ export class RealFlora implements FloraLayer {
     FLORA.forEach((_, m) => {
       const imp = this.imps[m];
       if (!imp) return;
-      const R = this.far[m]! + 200, parts: Float32Array[] = [];
+      // (and the 150 m the eye may go before they're looked at again)
+      const R = this.far[m]! + 160, parts: Float32Array[] = [];
       let n = 0;
       for (const t of this.tiles.values()) {
         const a = t.inst[m];
@@ -359,7 +361,6 @@ export class RealFlora implements FloraLayer {
         parts.push(a);
         n += a.length / STRIDE;
       }
-      total += n;
       if (!imp.buf || imp.buf.count < n) {
         const cap = Math.max(64, 2 ** Math.ceil(Math.log2(n * 1.3 + 1)));
         const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
@@ -375,7 +376,14 @@ export class RealFlora implements FloraLayer {
         imp.buf = buf;
       }
       let o = 0;
-      for (const a of parts) { imp.buf.array.set(a, o); o += a.length; }
+      const to = imp.buf.array;
+      for (const a of parts) for (let k = 0; k < a.length; k += STRIDE) {
+        const dx = a[k]! - eye.x, dz = a[k + 2]! - eye.z;
+        if (dx * dx + dz * dz > R * R) continue;
+        for (let q = 0; q < STRIDE; q++) to[o++] = a[k + q]!;
+      }
+      n = o / STRIDE;
+      total += n;
       imp.buf.clearUpdateRanges();
       imp.buf.addUpdateRange(0, o);
       imp.buf.needsUpdate = true;
@@ -464,12 +472,8 @@ export class RealFlora implements FloraLayer {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;
-      m.instanceMatrix.clearUpdateRanges();
-      m.instanceMatrix.addUpdateRange(0, n * 16);
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.clearUpdateRanges();
-      m.instanceColor!.addUpdateRange(0, n * 3);
-      m.instanceColor!.needsUpdate = true;
+      sendFirst(m.instanceMatrix, n);
+      sendFirst(m.instanceColor!, n);
     }
     const st = this.stats;
     st.near = near; st.mid = mid;

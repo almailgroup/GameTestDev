@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { rng } from "../kit/Kit";
+import { sendFirst } from "../traffic/upload";
 import { lit } from "../env/shared";
 import type { Hangout } from "../kuwait/metro/hangouts";
 import { activityWeight, type Activity } from "./rhythm";
@@ -308,7 +309,7 @@ export class Pockets {
     for (const [f, m] of this.meshes) {
       m.count = counts.get(f)!;
       m.visible = m.count > 0;
-      if (m.visible) { m.instanceMatrix.needsUpdate = true; calls++; }
+      if (m.visible) { sendFirst(m.instanceMatrix, m.count); calls++; }
     }
     Object.assign(this.stats, { pockets, groups, drawn, calls });
   }

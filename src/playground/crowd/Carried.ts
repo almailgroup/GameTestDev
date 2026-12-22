@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Walker } from "./Crowd";
+import { sendFirst } from "../../world/traffic/upload";
 
 /**
  * What people have in their hands: shopping bags hanging from the left, a phone held up to read, a
@@ -87,8 +88,8 @@ export class Carried {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      sendFirst(m.instanceMatrix, n);
+      if (m.instanceColor) sendFirst(m.instanceColor, n);
     }
   }
 }

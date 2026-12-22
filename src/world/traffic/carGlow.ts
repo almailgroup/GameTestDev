@@ -156,7 +156,7 @@ export class CarGlow {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
     if (!this.n) return;
-    for (const a of [this.pos, this.dir, this.col]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+    for (const a of [this.pos, this.dir, this.col]) sendFirst(a, this.n);
   }
 
   dispose(): void {

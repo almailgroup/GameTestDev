@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { lit } from "./shared";
+import { sendFirst } from "../traffic/upload";
 import { PROP_KINDS, PROP_NEAR, PROP_SPOTS, type PropKind, type PropSpot } from "./propSpots";
 
 /**
@@ -266,12 +267,8 @@ export class Props {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;
-      m.instanceMatrix.clearUpdateRanges();
-      m.instanceMatrix.addUpdateRange(0, n * 16);
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.clearUpdateRanges();
-      m.instanceColor!.addUpdateRange(0, n * 3);
-      m.instanceColor!.needsUpdate = true;
+      sendFirst(m.instanceMatrix, n);
+      sendFirst(m.instanceColor!, n);
     }
     this.stats.near = near;
     this.stats.mid = mid;

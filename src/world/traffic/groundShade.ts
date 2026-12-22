@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sendFirst } from "./upload";
 
 /**
  * Where cars meet the ground: the light that doesn't get under one. A soft dark pool under each car's
@@ -98,7 +99,7 @@ export class GroundShade {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
     if (!this.n) return;
-    for (const a of [this.mesh.instanceMatrix, this.box, this.wheels]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+    for (const a of [this.mesh.instanceMatrix, this.box, this.wheels]) sendFirst(a, this.n);
   }
 
   dispose(): void {

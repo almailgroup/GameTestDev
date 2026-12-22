@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { sendFirst } from "../traffic/upload";
 import { rng } from "../kit/Kit";
 import { animalMaterial, camelShape, catShape, gullShape, POSE, sheepShape, withAnim } from "./animals";
 
@@ -393,9 +394,9 @@ export class Wildlife {
       h.mesh.visible = fill[kind] > 0;
       if (!h.mesh.visible) continue;
       calls++;
-      h.mesh.instanceMatrix.needsUpdate = true;
-      if (h.mesh.instanceColor) h.mesh.instanceColor.needsUpdate = true;
-      h.anim.needsUpdate = true;
+      sendFirst(h.mesh.instanceMatrix, h.mesh.count);
+      if (h.mesh.instanceColor) sendFirst(h.mesh.instanceColor, h.mesh.count);
+      sendFirst(h.anim, h.mesh.count);
     }
     Object.assign(this.stats, { cats: this.count.cat, gulls: this.count.gull, camels: this.count.camel, sheep: this.count.sheep, drawn, calls });
   }
