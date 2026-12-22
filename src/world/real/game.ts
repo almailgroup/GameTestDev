@@ -35,6 +35,7 @@ import { FogSetting } from "../env/fogSetting";
 import { createSoundTools } from "../../playground/ui/soundtools";
 import { Drive } from "../../playground/drive/Drive";
 import { modelsLoaded } from "../traffic/modelCars";
+import { carPool } from "../traffic/carPool";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
@@ -495,6 +496,9 @@ export async function startReal(s: Shared): Promise<void> {
   traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
   // an SUV beside you to start with (once the vehicles' models are in)
   void modelsLoaded().then(() => drive.summon("suv"));
+  // (the models in play: one that's left keeps its shapes while any of these has a car of it about)
+  const pool = carPool();
+  pool?.users.push(traffic, parked, drive);
 
   // the Failaka ferry: a boat waiting at each end (Ras Salmiya, Failaka's pier), boarded at the pier's end (E, or Y)
   const piers = [...realSites.piers.values()];
@@ -543,7 +547,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -743,6 +747,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (its drivers told who's crossing)
     life.warn(traffic.obstacles);
     traffic.update(animDt, _focus, camera);
+    pool?.update(animDt, _focus.x, _focus.z);
     const tc2 = performance.now();
     cabs.update(animDt, camera);
     const tt = performance.now();

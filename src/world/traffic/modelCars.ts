@@ -9,7 +9,7 @@ import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
 import { fitPlates, plateSpot, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
 import { dressPacked, PACKED_LAMPS, packedKind } from "./packed";
-import { setWheelShapes } from "./wheelShapes";
+import { dropWheelShapes, setWheelShapes } from "./wheelShapes";
 import { doorPlaces } from "./doorShape";
 import { measuresOf, type Measures } from "./measures";
 
@@ -21,8 +21,10 @@ import { measuresOf, type Measures } from "./measures";
  * - `<id>.lods.glb`, for the traffic and the car parks: three bodies of its outside, near
  *   (about 30,000 triangles), middling (10,000) and far (3,000), coloured by corner and told face by
  *   face what each is (paint, glass, chrome, the lamps: carMesh.ts's PART, for the car material),
- *   and in its scene's extras where its wheels are and their size. Small and quick: these are
- *   loaded first, every one, and a model's car isn't in the traffic or parked until its file's in;
+ *   and in its scene's extras where its wheels are and their size. Small and quick: the ones in
+ *   play are loaded first (carPool.ts: a dozen or so of the catalog at a time; with no pool, as in
+ *   the tools, every one), and a model's car isn't in the traffic or parked until its file's in.
+ *   One that leaves play gives its shapes back (`forgetModel`);
  * - `<id>.glb` (a phone's: `<id>.phone.glb`, fewer triangles and smaller pictures), for driving it
  *   and the few close by: its own materials and pictures, the glass see-through, the whole cabin;
  *   the body (`near.body`), the driver's door (`near.door`, where it is on the car; none if the
@@ -53,14 +55,19 @@ export interface ModelInfo {
   triangles: Record<string, number>;
 }
 
-/** a model's traffic file, read */
+/** a model's traffic file, read (the game's own, fetched: its bodies' `pieces` are let go, left empty, once its shapes are made of them) */
 export interface ModelSource { id: string; pieces: Record<LodPiece, Piece>; wheels: Record<WheelLevel, Piece>; info: ModelInfo }
+const NOTHING: Piece = { pos: new Float32Array(0), nor: new Float32Array(0), col: new Uint8Array(0), fx: new Uint8Array(0), part: new Uint8Array(0), idx: new Uint32Array(0) };
+const NO_PIECES: Record<LodPiece, Piece> = { "lod.body": NOTHING, "mid.body": NOTHING, "far.body": NOTHING };
 
 const sources = new Map<string, ModelSource>();
 const loading = new Map<string, Promise<boolean>>();
 const settled = new Set<string>();
-let wanted = false;
+/** the models the start waits for (`loadFirst`; none said: every one), once their loading's begun */
+let first: readonly string[] | null = null, wanted: ReadonlySet<string> | null = null;
 const lodsOf = new Map<string, ModelLods>();
+/** the models whose files the game fetched itself (not put here by a test) */
+const fetchedLods = new Set<string>();
 
 /** the address of one of a model's files, with the mark of what's in it */
 export function modelUrl(m: CatalogModel, which: "file" | "phone" | "lods"): string {
@@ -90,7 +97,33 @@ export function modelSource(id: string): ModelSource | null {
 export function setModelSource(id: string, s: ModelSource | null): void {
   if (s) { sources.set(id, s); setWheelShapes(id, s.wheels); } else sources.delete(id);
   lodsOf.delete(id);
+  fetchedLods.delete(id);
 }
+
+/**
+ * Give a model's traffic shapes back (it's left play, and nothing's drawn with them any more: the
+ * traffic's, the car parks' and the driving's own copies let go of first): its file's pieces, the
+ * shapes made of them, its wheels' row. It's fetched again (from the browser's cache) if it comes
+ * back. (The Cybertruck's stay: they're a few thousand triangles, and shared with its rig.)
+ */
+export function forgetModel(id: string): void {
+  if (catalogModel(id)?.format !== "model") return;
+  for (const g of lodsOf.get(id)?.geometries ?? []) g.dispose();
+  lodsOf.delete(id);
+  sources.delete(id);
+  fetchedLods.delete(id);
+  loading.delete(id);
+  settled.delete(id);
+  dropWheelShapes(id);
+}
+
+/** Did a model's traffic file fail to come (asked for, and not there)? */
+export function modelFailed(id: string): boolean {
+  return settled.has(id) && !sources.has(id) && catalogModel(id)?.format === "model";
+}
+
+/** the models whose traffic shapes are held now (for a readout, and tests) */
+export const modelsHeld = (): string[] => [...sources.keys()];
 
 /** Is a model's car ready to be drawn (its traffic file in: the Cybertruck's own file)? */
 export function modelReady(id: string): boolean {
@@ -99,34 +132,63 @@ export function modelReady(id: string): boolean {
   return m.format === "cyber" ? !!cyberSource() : sources.has(id);
 }
 
-/** Is a model's file still on its way (loading started, not finished)? (Places that park one wait for it.) */
+/** Is a model the start waits for still on its way (their loading started, its own not finished)? (Places that park one wait for it.) */
 export function modelPending(id: string): boolean {
   const m = catalogModel(id);
-  if (!m) return false;
-  if (m.format === "cyber") return wanted && !cyberSettled;
-  return wanted && !settled.has(id);
+  if (!m || !wanted?.has(id)) return false;
+  return m.format === "cyber" ? !cyberSettled : !settled.has(id);
 }
 
-/** how long the traffic waits for every model before it starts with those that are in, ms (a slow line, a file that never comes) */
+/** how long the traffic waits for the start's models before it starts with those that are in, ms (a slow line, a file that never comes) */
 const WAIT = 25000;
-let since = 0;
+let since = 0, waiting = false;
 
-/** Is any model still on its way (and worth waiting for)? */
+/** Is any of the start's models still on its way (and worth waiting for)? (One that comes into play later is never waited for.) */
 export function modelsPending(): boolean {
-  if (since && performance.now() - since > WAIT) return false;
-  return MODELS.some(m => modelPending(m.id));
+  if (!waiting) return false;
+  if (performance.now() - since > WAIT) return waiting = false;
+  for (const id of wanted!) if (modelPending(id)) return true;
+  return waiting = false;
 }
 
 let cyberSettled = false;
 
-/** Load a model's traffic file (once; later calls get the same promise). Resolves true once it's ready. */
-export function loadModel(id: string): Promise<boolean> {
-  let p = loading.get(id);
-  if (p) return p;
+/** a moment for the frame that's due, between two pieces of work (none when the page is out of sight: no frame's due, and its timers are slowed to one a second) */
+const breath = () => new Promise<void>(done => { if (typeof document !== "undefined" && document.hidden) done(); else setTimeout(done, 0); });
+
+/**
+ * A model's traffic file, fetched and made ready. `gently` (the game's, with its pool of models:
+ * carPool.ts): a piece at a time with the frames let through between (each of the file's pieces
+ * read, its wheels' row written, each of its three shapes and their plates' places made), so no
+ * frame has more than one piece's work, and the one that first draws it has none; otherwise at once,
+ * and its shapes made the first time one's drawn.
+ */
+async function fetchModel(m: CatalogModel, gently: boolean): Promise<boolean> {
+  const g = await readFile(modelUrl(m, m.lods ? "lods" : "file"));
+  const read = sceneSteps(m.id, g.scene);
+  let step = read.next();
+  for (; !step.done; step = read.next()) if (gently) await breath();
+  setModelSource(m.id, step.value);
+  fetchedLods.add(m.id);
+  if (!gently) return true;
+  await breath();
+  await shapesGently(m.id);
+  return true;
+}
+
+/**
+ * Load a model's traffic file (once; later calls get the same promise). Resolves true once it's
+ * ready. `gently`: a bit of the work at a time (see `fetchModel`; the start's are, when the game
+ * has a pool).
+ */
+export function loadModel(id: string, gently = first !== null): Promise<boolean> {
+  const was = loading.get(id);
+  if (was) return was;
   const m = catalogModel(id);
   if (!m) return Promise.resolve(false);
+  let p: Promise<boolean>;
   if (m.format === "cyber") p = loadCybertruck(modelUrl(m, "file")).finally(() => { cyberSettled = true; });
-  else p = readFile(modelUrl(m, m.lods ? "lods" : "file")).then(g => { setModelSource(id, lodsFromScene(id, g.scene)); return true; }).catch(e => {
+  else p = fetchModel(m, gently).catch(e => {
     // (not there, or not what it should be: the traffic goes on without it)
     console.warn(`no ${id} model: it isn't in the traffic`, e);
     return false;
@@ -135,36 +197,51 @@ export function loadModel(id: string): Promise<boolean> {
   return p;
 }
 
+/** The models the start loads and waits for: those in play (carPool.ts). Not said: every one. */
+export function loadFirst(ids: readonly string[] | null): void {
+  first = ids;
+}
+
 /**
- * Load every model: the traffic's files, a few at a time (each a few hundred KB); resolves once
- * they're in. (The near ones only when one's wanted close by: `loadNear`.) (Use `modelsLoaded`: this
- * once.)
+ * Load the start's models: the traffic's files, a few at a time (each a few hundred KB); resolves
+ * once they're in. (The near ones only when one's wanted close by: `loadNear`.) (Use `modelsLoaded`:
+ * this once.)
  */
 async function loadModels(): Promise<void> {
-  wanted = true;
-  since = performance.now();
   // (the most common first)
-  const order = [...MODELS].sort((a, b) => b.weight - a.weight);
-  const queue = [...order];
+  const queue = (first ? first.flatMap(id => catalogModel(id) ?? []) : [...MODELS]).sort((a, b) => b.weight - a.weight);
+  wanted = new Set(queue.map(m => m.id));
+  waiting = true;
+  since = performance.now();
   await Promise.all([0, 1, 2].map(async () => { for (let m = queue.shift(); m; m = queue.shift()) await loadModel(m.id); }));
 }
 
 let all: Promise<void> | null = null;
-/** Every model's traffic file loading (once): resolves once they're in (or failed). */
+/** The start's models' traffic files loading (once): resolves once they're in (or failed). */
 export function modelsLoaded(): Promise<void> {
   return (all ??= loadModels());
 }
 
 /** A loaded traffic file's pieces, as plain arrays. */
 export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
+  const read = sceneSteps(id, scene);
+  let step = read.next();
+  while (!step.done) step = read.next();
+  return step.value;
+}
+
+/** The same, a piece at a time (each `yield` a place to stop for a frame). */
+function* sceneSteps(id: string, scene: THREE.Object3D): Generator<void, ModelSource> {
   scene.updateMatrixWorld(true);
   const pieces: Record<string, Piece> = {}, all = [...LOD_PIECES, ...Object.values(WHEEL_PIECES)];
   const nm = new THREE.Matrix3(), v = new THREE.Vector3();
   // (three's loader takes the dots out of the names: "lod.body" is "lodbody")
   const byName = new Map<string, string>(all.map(p => [p.replace(".", ""), p]));
-  scene.traverse(o => {
-    const m = o as THREE.Mesh, piece = m.isMesh ? byName.get(m.name.replace(".", "")) : undefined;
-    if (!piece) return;
+  const meshes: THREE.Mesh[] = [];
+  scene.traverse(o => { if ((o as THREE.Mesh).isMesh && byName.has(o.name.replace(".", ""))) meshes.push(o as THREE.Mesh); });
+  for (const m of meshes) {
+    yield;
+    const piece = byName.get(m.name.replace(".", ""))!;
     const g = m.geometry, p = g.getAttribute("position"), n = g.getAttribute("normal"), c = g.getAttribute("color"), f = g.getAttribute("_fx");
     const count = p.count;
     const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Uint8Array(count * 3), fx = new Uint8Array(count * 2), part = new Uint8Array(count);
@@ -178,7 +255,7 @@ export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
       fx[i * 2] = f.getX(i); fx[i * 2 + 1] = f.getY(i); part[i] = f.getZ(i);
     }
     pieces[piece] = { pos, nor, col, fx, part, idx: Uint32Array.from(g.index!.array as ArrayLike<number>) };
-  });
+  }
   const missing = all.filter(r => !pieces[r]);
   if (missing.length) throw new Error(`the ${id} model has no ${missing.join(", ")}`);
   return { id, pieces: pieces as Record<LodPiece, Piece>, wheels: { near: pieces[WHEEL_PIECES.near]!, mid: pieces[WHEEL_PIECES.mid]!, far: pieces[WHEEL_PIECES.far]! }, info: scene.userData as ModelInfo };
@@ -188,18 +265,18 @@ export function lodsFromScene(id: string, scene: THREE.Object3D): ModelSource {
 
 /** Pieces as one geometry for the car material. */
 function geometryOf(list: Piece[]): THREE.BufferGeometry {
-  let nv = 0;
-  for (const p of list) nv += p.pos.length / 3;
+  let nv = 0, ni = 0;
+  for (const p of list) { nv += p.pos.length / 3; ni += p.idx.length; }
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3), fx = new Uint8Array(nv * 2), part = new Uint8Array(nv);
-  const idx: number[] = [];
-  let vo = 0;
+  const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let vo = 0, io = 0;
   for (const p of list) {
     const n = p.pos.length / 3;
     for (let i = 0; i < n; i++) {
       for (let a = 0; a < 3; a++) { pos[(vo + i) * 3 + a] = p.pos[i * 3 + a]!; nor[(vo + i) * 3 + a] = Math.round(p.nor[i * 3 + a]! * 127); col[(vo + i) * 3 + a] = p.col[i * 3 + a]!; }
       fx[(vo + i) * 2] = p.fx[i * 2]!; fx[(vo + i) * 2 + 1] = p.fx[i * 2 + 1]!; part[vo + i] = p.part[i]!;
     }
-    for (let t = 0; t < p.idx.length; t++) idx.push(p.idx[t]! + vo);
+    for (let t = 0; t < p.idx.length; t++) idx[io++] = p.idx[t]! + vo;
     vo += n;
   }
   const g = new THREE.BufferGeometry();
@@ -208,7 +285,7 @@ function geometryOf(list: Piece[]): THREE.BufferGeometry {
   g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
   g.setAttribute("aFx", new THREE.BufferAttribute(fx, 2, true));
   g.setAttribute("aPart", new THREE.BufferAttribute(part, 1));
-  g.setIndex(new THREE.BufferAttribute(nv > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
@@ -232,10 +309,13 @@ function* geometryCorners(g: THREE.BufferGeometry): Generator<number[]> {
   }
 }
 
+/** the parts that are lamps with a spot of their own */
+const LAMP_PARTS: ReadonlySet<number> = new Set<number>([PART.HEAD, PART.TAIL, PART.BRAKE, PART.REVERSE, PART.IND_L, PART.IND_R]);
+
 /** The lamps' spots (for their halos and where the beams come from): each kind of lamp's faces on each side, their middle. */
 export function lampSpots(tris: Iterable<{ a: V3; b: V3; c: V3; part: number }>): LampSpot[] {
   const sums = new Map<string, { s: V3; w: number; z: number; lo: number; hi: number }>();
-  const kinds = new Set<number>([PART.HEAD, PART.TAIL, PART.BRAKE, PART.REVERSE, PART.IND_L, PART.IND_R]);
+  const kinds = LAMP_PARTS;
   for (const { a: A, b: B, c: C, part: pt } of tris) {
     if (!kinds.has(pt)) continue;
     const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
@@ -261,9 +341,13 @@ export function lampSpots(tris: Iterable<{ a: V3; b: V3; c: V3; part: number }>)
   return out;
 }
 
+/** a baked piece's lamps' triangles (the few that `lampSpots` wants: nothing's made for the rest) */
 function* pieceTris(p: Piece): Generator<{ a: V3; b: V3; c: V3; part: number }> {
   const P = (i: number): V3 => [p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!];
-  for (let t = 0; t < p.idx.length; t += 3) yield { a: P(p.idx[t]!), b: P(p.idx[t + 1]!), c: P(p.idx[t + 2]!), part: p.part[p.idx[t]!]! };
+  for (let t = 0; t < p.idx.length; t += 3) {
+    const part = p.part[p.idx[t]!]!;
+    if (LAMP_PARTS.has(part)) yield { a: P(p.idx[t]!), b: P(p.idx[t + 1]!), c: P(p.idx[t + 2]!), part };
+  }
 }
 
 /** where a model's wheels go (front axle first, left before right), their size from the model */
@@ -292,20 +376,42 @@ export function modelLods(id: string): ModelLods | null {
   }
   const src = sources.get(id);
   if (!src) return null;
-  const P = src.pieces, shapes = [P["lod.body"], P["mid.body"], P["far.body"]];
-  l = {
-    geometries: shapes.map(p => geometryOf([p])),
-    wheels: wheelSpots(id, src.info), lamps: lampSpots(pieceTris(P["lod.body"])),
-    plates: [],
-  };
+  const made = shapeSteps(src);
+  let step = made.next();
+  while (!step.done) step = made.next();
+  lodsOf.set(id, l = step.value);
+  if (fetchedLods.has(id)) src.pieces = NO_PIECES;
+  return l;
+}
+
+/** A model's shapes made of its file's pieces, a level at a time (each `yield` a place to stop for a frame); what it returns in the end is them all. */
+function* shapeSteps(src: ModelSource): Generator<void, ModelLods> {
+  const P = src.pieces, shapes = [P["lod.body"], P["mid.body"], P["far.body"]], id = src.id;
+  const l: ModelLods = { geometries: [], wheels: wheelSpots(id, src.info), lamps: lampSpots(pieceTris(P["lod.body"])), plates: [] };
   // (a far shape too plain to have anything there: where the one before it has its plate)
   let before: PlateSpot[] = [];
   for (const p of shapes) {
+    yield;
+    l.geometries.push(geometryOf([p]));
+    yield;
     const at = fitPlates(id, use => { for (const t of pieceCorners(p)) use(t); }, src.info.wheel.radius, src.info.size), was = before;
     l.plates.push(before = ([1, -1] as const).flatMap(end => at.find(s => s.end === end) ?? was.find(s => s.end === end) ?? []));
   }
-  lodsOf.set(id, l);
   return l;
+}
+
+/** A model's shapes made ahead of its first car, with the frames let through between the levels. */
+async function shapesGently(id: string): Promise<void> {
+  const src = sources.get(id);
+  if (!src || lodsOf.has(id)) return;
+  const made = shapeSteps(src);
+  let step = made.next();
+  for (; !step.done; step = made.next()) await breath();
+  // (unless it's gone, or been made, meanwhile)
+  if (sources.get(id) === src && !lodsOf.has(id)) {
+    lodsOf.set(id, step.value);
+    if (fetchedLods.has(id)) src.pieces = NO_PIECES;
+  } else for (const g of step.value.geometries) g.dispose();
 }
 
 // ---- the near pieces: the model's own materials ---------------------------------------------------

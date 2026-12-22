@@ -32,6 +32,7 @@ import { NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { modelsLoaded } from "./world/traffic/modelCars";
+import { startCarPool } from "./world/traffic/carPool";
 import { Flags } from "./world/env/Flags";
 import { SkyLights } from "./world/env/SkyLights";
 import { Minimap } from "./playground/ui/Minimap";
@@ -100,6 +101,10 @@ LOD_RANGE[2] = quality.lod[1];
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
 if (quality.mobile) Character.robes = 1;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
+// the vehicles in play: some of the catalog's models at a time, the rest in their turn (world/traffic/carPool.ts)
+// (`?cars=all`: every model at once, to compare; `&carseed=7`: the same ones again)
+const carQuery = new URLSearchParams(location.search);
+const carPool = carQuery.get("cars") === "all" ? null : startCarPool({ phone: quality.mobile, seed: Number(carQuery.get("carseed")) || undefined });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.setPixelRatio(quality.pixelRatio);
 renderer.shadowMap.enabled = true;
@@ -574,6 +579,8 @@ async function start(): Promise<void> {
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
     ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
   });
+  // (a model that's left play keeps its shapes while any of these has a car of it about)
+  carPool?.users.push(...(traffic ? [traffic] : []), parkedCars, drive);
   // (parked where the builders put them, on their own floors; on a road, up on its surface)
   const onRoad = (x: number, z: number, y: number): number | null => {
     if (!skin.known(x, z)) return null;
@@ -841,6 +848,7 @@ async function start(): Promise<void> {
     // (its drivers told who's crossing)
     if (traffic) life?.warn(traffic.obstacles);
     traffic?.update(animDt, p, camera);
+    carPool?.update(animDt, p.x, p.z);
     cabs?.update(animDt, camera);
     signalLamps?.update();
     // (a winter's day: no midday lull in the heat)
