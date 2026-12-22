@@ -7,10 +7,10 @@ import { runBlocks } from "../src/world/real/blocksBuilder";
 import { tileOf } from "../src/world/real/geo";
 import type { RealIndex, TileRoad } from "../src/world/real/types";
 import type { PhysicsLike } from "../src/world/real/physicsStream";
-import type { LampLayer } from "../src/world/real/RealWorld";
 import { allSites, footCentre, footprint, footRadius, keepClear, onFoot, pierOf, sitePoint, polysOverlap, roadsOnFoot, SHAHEED_STRIP, suppression, unpackPolys, type Site } from "../src/world/real/sites";
 import { BUILDER_KEYS, builderOf } from "../src/world/real/siteBuilders";
-import { RealSites } from "../src/world/real/RealSites";
+import { RealSites, standsOn, type SiteLamps } from "../src/world/real/RealSites";
+import { LAMP, lampPower } from "../src/world/env/lampMap";
 import { trimServiceRoads } from "../src/world/real/siteStreets";
 import { mapPlaces } from "../src/world/real/realMap";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
@@ -179,7 +179,7 @@ function mockPhysics() {
 
 describe("the sites, streamed", () => {
   it("builds them near, keeps the skyline, puts their physics in by the player, and lets them go", () => {
-    const groups = new Map<string, number>(), lamps: LampLayer = { addGroup: (k, f) => { groups.set(k, f.length / 3); }, removeGroup: k => { groups.delete(k); } };
+    const groups = new Map<string, number>(), lamps: SiteLamps = { addGroup: (k, f) => { groups.set(k, f.length / 3); }, removeGroup: k => { groups.delete(k); } };
     const hang = new Set<object>(), people = { add: (_r: never[], h?: object[]) => h?.forEach(o => hang.add(o)), remove: (_r: never[], h?: object[]) => h?.forEach(o => hang.delete(o)) };
     const physics = mockPhysics(), scene = new THREE.Scene();
     const world = { heightAt: (x: number, z: number) => terrain.heightAt(x, z), coastAt: (x: number, z: number) => (terrain.heightAt(x, z) > 0 ? 150 : -150), groundDetail: () => 2 as const };
@@ -230,7 +230,13 @@ describe("the sites, streamed", () => {
 
   it("builds every site within its frame budget, its solids on its ground", () => {
     const world = { heightAt: (x: number, z: number) => terrain.heightAt(x, z), coastAt: (x: number, z: number) => (terrain.heightAt(x, z) > 0 ? 150 : -150), groundDetail: () => 2 as const };
-    const rs = new RealSites({ scene: new THREE.Scene(), world, physics: null, lamps: null, near: 1e9, mid: 1e9 }, SITES);
+    // (their lamps: each group's heights over what the site says they stand on, and over the ground)
+    const lit = new Map<string, { x: number; z: number; h: number; over: number; mast: boolean }[]>();
+    const lamps: SiteLamps = {
+      addGroup: (k, f, ground, mast = false) => { const l: { x: number; z: number; h: number; over: number; mast: boolean }[] = []; for (let q = 0; q + 2 < f.length; q += 3) l.push({ x: f[q]!, z: f[q + 2]!, h: f[q + 1]! - ground!(f[q]!, f[q + 2]!, f[q + 1]!), over: f[q + 1]! - terrain.heightAt(f[q]!, f[q + 2]!), mast }); lit.set(k, l); },
+      removeGroup: k => { lit.delete(k); },
+    };
+    const rs = new RealSites({ scene: new THREE.Scene(), world, physics: null, lamps, near: 1e9, mid: 1e9 }, SITES);
     const costs: string[] = [];
     for (const s of SITES) {
       rs.build(s);
@@ -249,8 +255,51 @@ describe("the sites, streamed", () => {
     console.info(costs.join(" · "));
     const tris = [...rs.built.values()].reduce((a, b) => a + b.triangles, 0);
     console.info(`sites: ${SITES.length} built, ${Math.round(tris / 1000)}k triangles in all`);
+    // their lamps: each as high as it is over what it stands on (a deck, a terrace, a pier), not over the ground or the seabed
+    // far under that; so none lights what's under it more than a street lamp does its road
+    const street = LAMP.power / 7.6 ** LAMP.decay, under = (h: number, mast: boolean) => lampPower(Math.max(1.5, h), mast) / Math.max(1.5, h) ** LAMP.decay / street;
+    const posts = [...lit].filter(([k]) => !k.endsWith(" floods")).flatMap(([k, l]) => l.map(p => ({ k, ...p }))), masts = [...lit].filter(([k]) => k.endsWith(" floods")).flatMap(([, l]) => l);
+    expect(posts.length).toBeGreaterThan(1000);
+    for (const p of posts) {
+      expect(p.mast, p.k).toBe(false);
+      expect(p.h, `${p.k} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(9.5);
+      expect(under(p.h, false), `${p.k} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(1.05);
+    }
+    // (there are such lamps: on Al Kout's terrace, its bridge, the ferry piers; the terrace's is 15 m over the ground, under 4 over its floor)
+    expect(posts.filter(p => p.over - p.h > 3).length).toBeGreaterThan(20);
+    const terrace = posts.filter(p => p.k === "site kout").sort((a, b) => b.over - a.over)[0]!;
+    expect(terrace.over).toBeGreaterThan(14);
+    expect(terrace.h).toBeLessThan(4);
+    // the stadiums' floodlights are told apart: on masts, their light made for the ground far under them
+    expect(masts.length).toBeGreaterThan(50);
+    for (const p of masts) expect(p.mast).toBe(true);
+    expect(masts.filter(p => p.h > 30).length).toBeGreaterThan(20);
+    for (const p of masts.filter(q => q.h > 15)) { expect(under(p.h, true)).toBeGreaterThan(0.8); expect(under(p.h, true)).toBeLessThan(1.05); }
     rs.disposeAll();
+    expect(lit.size).toBe(0);
   }, 120000);
+});
+
+describe("what a site's lamp stands on", () => {
+  it("is the highest floor under it: not its own post or the shade it hangs from, not a roof beside it, the ground where there's none", () => {
+    const solid = (x: number, z: number, w: number, d: number, y0: number, y1: number, yaw = 0) => ({ x, z, w, d, y0, y1, yaw });
+    const on = standsOn([
+      solid(0, 0, 40, 10, 0, 12.8),               // a terrace
+      solid(0, 0, 0.3, 0.3, 12.8, 15.4),          // the lamp's post on it
+      solid(0, 0, 3, 3, 15.2, 15.5),              // the shade over the bulb
+      solid(100, 0, 30, 4, 2, 6, Math.PI / 4),    // a pier, turned
+      solid(200, 0, 20, 20, 0, 30),               // a tower
+    ], () => 1);
+    expect(on(0, 0, 15.8)).toBe(12.8);
+    expect(on(19, 4, 15.8)).toBe(12.8);
+    expect(on(21, 0, 15.8)).toBe(1);
+    // (along the pier's turned length, and off its side)
+    expect(on(108, -8, 9)).toBe(6);
+    expect(on(108, 8, 9)).toBe(1);
+    // (a lamp on the tower's wall, half way up: the roof over it isn't its floor)
+    expect(on(200, 9.9, 15)).toBe(1);
+    expect(on(200, 0, 33)).toBe(30);
+  });
 });
 
 describe("a site built a part a frame", () => {

@@ -72,6 +72,9 @@ export function lampMapFor(mobile: boolean, range: number): LampMapOptions {
   return { size, near: mobile ? 2 : 1.5, far: Math.min(12, Math.max(4, Math.ceil((range * 2.1) / size * 2) / 2)), share: mobile ? 400 : 1200 };
 }
 
+/** how high what a lamp stands on is: the ground at (x, z), or a deck, a terrace or a roof there under the lamp's own height y */
+export type LampGround = (x: number, z: number, y: number) => number;
+
 /** the lamps by 512 m square, to find those round a place */
 const CELL = 512;
 const cellOf = (x: number, z: number): number => (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768;
@@ -129,23 +132,24 @@ export class NightLights implements LampSource {
   }
 
   /**
-   * More lamps: x, y, z of each head's bulb (where its light comes from); `ground` says how high the ground is under one (without it,
-   * the ground is taken as 7.6 m below the head, a street lamp's height). `glow`: does its head glow? (Lamps whose glow another layer draws don't.)
+   * More lamps: x, y, z of each head's bulb (where its light comes from); `ground` says how high what it stands on is (without it,
+   * that's taken as 7.6 m below the head, a street lamp's height). `glow`: does its head glow? (Lamps whose glow another layer draws don't.)
+   * `masts`: they're floodlights, or tall road lamps: the higher, the stronger (lampMap.ts `lampPower`).
    */
-  add(list: [number, number, number][], ground?: (x: number, z: number) => number, glow = true): void {
+  add(list: [number, number, number][], ground?: LampGround, glow = true, masts = false): void {
     this.room(this.count - this.spare.length + list.length);
-    this.touched(list.map(p => this.place(p[0], p[1], p[2], ground, glow)));
+    this.touched(list.map(p => this.place(p[0], p[1], p[2], ground, glow, masts)));
   }
 
   /**
    * Lamps that come and go together (a streamed tile's): x, y, z of each head's bulb, flat. Again
    * under the same key, they replace the ones there were.
    */
-  addGroup(key: string, flat: ArrayLike<number>, ground?: (x: number, z: number) => number): void {
+  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, masts = false): void {
     this.removeGroup(key);
     this.room(this.count + Math.max(0, flat.length / 3 - this.spare.length));
     const ids: number[] = [];
-    for (let k = 0; k + 2 < flat.length; k += 3) ids.push(this.place(flat[k]!, flat[k + 1]!, flat[k + 2]!, ground, true));
+    for (let k = 0; k + 2 < flat.length; k += 3) ids.push(this.place(flat[k]!, flat[k + 1]!, flat[k + 2]!, ground, true, masts));
     this.groups.set(key, ids);
     this.touched(ids);
   }
@@ -164,16 +168,17 @@ export class NightLights implements LampSource {
         if (left?.length) this.cells.set(c, left); else this.cells.delete(c);
       }
       glow[i] = 0;
-      this.spare.push(i);
     }
+    // (the last given back is the first taken again: backwards, so a group put straight back gets its own places, in its own order)
+    for (let k = ids.length - 1; k >= 0; k--) this.spare.push(ids[k]!);
     this.touched(ids);
   }
 
-  private place(x: number, y: number, z: number, ground: ((x: number, z: number) => number) | undefined, glow: boolean): number {
-    const h = Math.max(1.5, y - (ground ? ground(x, z) : y - 7.6));
+  private place(x: number, y: number, z: number, ground: LampGround | undefined, glow: boolean, mast: boolean): number {
+    const h = Math.max(1.5, y - (ground ? ground(x, z, y) : y - 7.6));
     const i = this.spare.length ? this.spare.pop()! : this.count++;
     // (just under the bulb, so the head it hangs from doesn't shade it)
-    this.data.set([x, z, y - 0.3, lampReach(h), lampPower(h)], i * 5);
+    this.data.set([x, z, y - 0.3, lampReach(h, mast), lampPower(h, mast)], i * 5);
     const g = this.glows.geometry, c = cellOf(x, z);
     (g.getAttribute("position").array as Float32Array).set([x, y, z], i * 3);
     (g.getAttribute("aK").array as Float32Array)[i] = glow ? 1 : 0;
