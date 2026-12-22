@@ -5,6 +5,7 @@ import { highwayLamp, streetLamp } from "../src/world/kit/lib/props";
 import "../src/world/env/fog3d";
 import { LAMP, LAMPS, lampHalves, lampLightAt, lampOn, lampPower, lampReach, lampWrites, lampWritesLow, type LampTexel } from "../src/world/env/lampMap";
 import { lampMapFor, NightLights } from "../src/world/env/NightLights";
+import { RINGS } from "../src/world/real/ring";
 
 /** the glowing faces' corners of everything a Kit built, in the world (what lights up at night) */
 function glowing(g: THREE.Group): THREE.Vector3[] {
@@ -71,6 +72,19 @@ describe("the street lamps' light", () => {
     expect(lit().slice(4000)).toEqual([[70, 9, 70]]);
     lamps.update(cam.position, 0, cam);
     expect(lamps.glows.visible).toBe(false);
+  });
+
+  it("tells the small lamps' glow from the street lamps': fainter far off, by nothing but how far off it is", () => {
+    const lamps = new NightLights(new THREE.Scene(), { range: 3800, map: null });
+    lamps.addGroup("street", [0, 7.9, 0, 30, 11.8, 0], () => 0);
+    lamps.addGroup("gate", [0, 3.4, 10, 3, 4.2, 10], () => 0);
+    lamps.add([[5, 3, 5]], () => 0, false);
+    expect(Array.from((lamps.glows.geometry.getAttribute("aK").array as Float32Array).slice(0, 5))).toEqual([1, 1, 2, 2, 0]);
+    // (faint before the ring where the houses that hide them near by stop being drawn: they don't dim as the houses come)
+    const m = /smoothstep\((\d+\.\d), (\d+\.\d), off\)/.exec(lamps.glows.material.vertexShader)!;
+    expect(Number(m[2])).toBeLessThanOrEqual(RINGS.phone.near);
+    expect(Number(m[2])).toBeLessThanOrEqual(RINGS.desktop.near);
+    expect(Number(m[2]) - Number(m[1])).toBeGreaterThan(400);
   });
 
   it("leaves a group alone that's put in again just as it stands: nothing's sent to the card, no new map's drawn", () => {

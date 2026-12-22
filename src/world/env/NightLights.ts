@@ -12,8 +12,15 @@ import { LAMPS, LampMap, lampPower, lampReach, type LampMapOptions, type LampSou
  *   there; its glow is.)
  */
 
+/**
+ * How a small lamp's glow (a gate's, a shop's) is less seen the further off it is: from how far to how far, m, and what's left of
+ * it. They're most of a district's lamps; as bright as a street lamp's all the way they made one white band of the horizon, where
+ * the houses that hide them near by aren't drawn. (All of it nearer than that ring, so nothing changes as the houses come.)
+ */
+const FAINT = { from: 200, to: 800, left: 0.15 } as const;
+
 const GLOW_VERT = /* glsl */ `
-attribute float aK;
+attribute float aK; // 0: none, 1: a street lamp's glow, 2: a small lamp's
 uniform float uScale, uSize, uLeast, uRange;
 varying float vK;
 varying float vSize;
@@ -21,7 +28,9 @@ varying float vSize;
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   // (fading out over the last fifth of the range, so the edge of it never shows)
-  vK = aK * clamp((uRange - distance(position.xz, cameraPosition.xz)) / (uRange * 0.2), 0.0, 1.0);
+  float off = distance(position.xz, cameraPosition.xz);
+  vK = min(aK, 1.0) * clamp((uRange - off) / (uRange * 0.2), 0.0, 1.0);
+  if (aK > 1.5) vK *= mix(1.0, ${FAINT.left.toFixed(2)}, smoothstep(${FAINT.from.toFixed(1)}, ${FAINT.to.toFixed(1)}, off));
   // (a lamp head's glow is about a metre and a half across; never less than a couple of the screen's dots)
   float s = 1.6 * uSize * uScale / max(-mvPosition.z, 0.1);
   // (drawn a little nearer the eye than the bulb it's on, so the lamp's own head, the bulb sits in,
@@ -210,10 +219,11 @@ export class NightLights implements LampSource {
 
   private place(x: number, y: number, z: number, ground: LampGround | undefined, glow: boolean, mast: boolean): number {
     const i = this.spare.length ? this.spare.pop()! : this.count++;
-    this.data.set(written(x, y, z, ground, mast), i * 5);
+    const l = written(x, y, z, ground, mast);
+    this.data.set(l, i * 5);
     const g = this.glows.geometry, c = cellOf(x, z);
     (g.getAttribute("position").array as Float32Array).set([x, y, z], i * 3);
-    (g.getAttribute("aK").array as Float32Array)[i] = glow ? 1 : 0;
+    (g.getAttribute("aK").array as Float32Array)[i] = glow ? (l[3] < SMALL ? 2 : 1) : 0;
     (this.cells.get(c) ?? this.cells.set(c, []).get(c)!).push(i);
     return i;
   }
