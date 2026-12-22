@@ -170,6 +170,10 @@ export function bendBy(rd: Rd, s: number): number | null {
 export function yAt(rd: Rd, s: number): number {
   const { len, ys } = rd, n = ys.length;
   if (n < 2) return ys[0] ?? 0;
+  // (past an end by how it lies over its last stretch of some length: half a metre's worth of slope says nothing, and the next tile goes by its own side's)
+  const L = len[n - 1]!;
+  if (s < 0) { let k = 1; while (k < n - 1 && len[k]! < 6) k++; return ys[0]! + (ys[k]! - ys[0]!) * s / (len[k]! || 1); }
+  if (s > L) { let k = n - 2; while (k > 0 && L - len[k]! < 6) k--; return ys[n - 1]! + (ys[n - 1]! - ys[k]!) * (s - L) / (L - len[k]! || 1); }
   let i = 1;
   if (s <= 0) i = 1; else if (s >= len[n - 1]!) i = n - 1; else { let lo = 1, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (len[m]! < s) lo = m + 1; else hi = m; } i = lo; }
   const l = len[i]! - len[i - 1]! || 1, t = (s - len[i - 1]!) / l;

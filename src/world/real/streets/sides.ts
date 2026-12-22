@@ -276,8 +276,8 @@ function roundTips(pts: [number, number, number][], closed: boolean, rd: Rd | nu
   return r.map((_, k) => { const p = r[(k + at) % r.length]!; return [p.x, p.z, p.y]; });
 }
 
-/** how far more asphalt goes in under what it meets, m (the kerbs' line is a centimetre or so off the asphalt's: nothing's left open between) */
-const LAP = 0.025;
+/** how far more asphalt goes in under what it meets, m (the kerbs' line is up to four centimetres off the asphalt's: nothing's left open between) */
+const LAP = 0.05;
 /** the ground inside an outline, as pieces of asphalt */
 function fill(o: [number, number, number][], rd: Rd | null, fills: { p: Poly; rd: Rd | null }[]): void {
   let a = 0;
@@ -382,7 +382,7 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
     const n = c.pts.length;
     let a = 0, L = 0, h = 0;
     for (let i = 0, k = n - 1; i < n; k = i++) { const p = c.pts[k]!, q = c.pts[i]!; a += (p[0] * q[1] - q[0] * p[1]) / 2; L += len2(q[0] - p[0], q[1] - p[1]); h += q[2] / n; }
-    if (a >= 0 || -a > L * 1.3 || c.pts.some(p => Math.abs(p[2] - h) > 0.3)) return false;
+    if (a >= 0 || -a > L * 2 || c.pts.some(p => Math.abs(p[2] - h) > 0.3)) return false;
     const o = KERB_W - UNDER, ring = c.pts.map((p, k) => [p[0] + c.nrm[k]![0] * o, p[1] + c.nrm[k]![1] * o, p[2]] as const);
     for (const t of THREE.ShapeUtils.triangulateShape(ring.map(q => new THREE.Vector2(q[0], q[1])), [])) {
       const p = clipTile(poly(t.map(k => ring[k]!).map(([x, z, y]) => [x, z, y + H.road + H.raised, y - 0.05, 0, 0]), [Tag.X, Tag.X, Tag.X]));
