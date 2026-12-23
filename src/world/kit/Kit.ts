@@ -649,7 +649,8 @@ export class Kit {
     // (a crown light goes in a mesh of its own: its material lights by the clock)
     if (o?.crown) { this.cur = this.crownB ??= this.bucket("c"); this.fxG = 0.5 * Math.min(1, o.crown); }
     else { this.cur = this.main; this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0; }
-    if (o?.grain) { this.cur = this.grained(o.grain); this.fxS = GRAIN_CODE[o.grain]; return; }
+    // (a tree's or a prop's plain shape goes without: only the main mesh hides it where its model's drawn)
+    if (o?.grain && !this.treeAt && !this.propAt) { this.cur = this.grained(o.grain); this.fxS = GRAIN_CODE[o.grain]; return; }
     this.fxS = o?.crown ? (o.shift ? 1 : Math.min(o.gloss ?? 0, 0.98)) : o?.gloss ?? 0;
   }
 
@@ -704,6 +705,7 @@ export class Kit {
    * as the Kit keeps them), and three corners for each triangle.
    */
   mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>, grain?: Grain): void {
+    if (this.treeAt || this.propAt) grain = undefined;
     const B = this.cur = grain ? this.grained(grain) : this.main, n = pos.length / 3;
     let first = -1;
     for (let i = 0; i < n; i++) {

@@ -96,7 +96,7 @@ function placed(mesh: THREE.Mesh): THREE.BufferGeometry {
   return g;
 }
 
-/** a tree's material with violet blossom for its leaves (the darkest of its four sorts of leaf stays green), the pictures shared */
+/** a tree's material with violet blossom for its leaves (its four sorts of leaf four shades of it), the pictures shared */
 function blossom(from: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   const m = from.clone();
   // (the copy's not yet part of the world's light, whatever the first one's notes say)
@@ -104,8 +104,8 @@ function blossom(from: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   m.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
       { vec3 c = diffuseColor.rgb;
-        float leaf = smoothstep(0.01, 0.05, c.g - max(c.r, c.b)) * step(vMapUv.x, 0.53);
-        diffuseColor.rgb = mix(c, vec3(0.33, 0.17, 0.62) * (0.55 + 1.7 * c.g), leaf); }`);
+        float leaf = smoothstep(0.01, 0.05, c.g - max(c.r, c.b));
+        diffuseColor.rgb = mix(c, vec3(0.33, 0.17, 0.62) * (0.75 + 1.5 * c.g), leaf); }`);
   };
   m.customProgramCacheKey = () => "blossom";
   return lit(m);

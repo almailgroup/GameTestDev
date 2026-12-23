@@ -86,4 +86,14 @@ describe("planting trees", () => {
     expect(t.stats.near).toBe(5);
     expect(t.group.children.map(c => c.name)).toEqual(["tree bauhinia-bloom lod0"]);
   });
+
+  it("hides every part of a plain shape under its model, those with a surface of their own too", () => {
+    const k = new Kit("test"), nor = [0, 1, 0, 0, 1, 0, 0, 1, 0], one = Array<number>(9).fill(1);
+    k.tree("orchid", 0, 0, 5, 1, () => { k.box(0, 0, 0, 1, 2, 1, "#6b5a4d", { grain: "leaf" }); k.mesh([0, 3, 0, 1, 3, 0, 0, 3, 1], nor, one, [0, 0, 0, 0, 0, 0], [0, 2, 1], "leaf"); });
+    k.prop("bollard", 4, 0, 0, 0, 1, 1, () => k.box(4, 0, 0, 0.2, 1, 0.2, "#888888", { grain: "stone" }));
+    const meshes: THREE.Mesh[] = [];
+    k.build().traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    expect(meshes.length).toBeGreaterThan(0);
+    for (const m of meshes) expect(m.geometry.getAttribute("aTree"), m.name).toBeTruthy();
+  });
 });
