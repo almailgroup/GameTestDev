@@ -18,13 +18,13 @@
 .gm-info span:last-child { grid-row: 1; font-weight: 650; color: #fff; }
 
 /* the tabs: one row of the same boxes, the way back to the game at its end */
-.gm-top { grid-area: top; display: flex; gap: var(--gm-gap); }
-.gm-tabs { flex: 6; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gm-gap); }
+.gm-top { grid-area: top; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gm-gap); }
+.gm-tabs { display: contents; }
 .gm .gm-tab, .gm .gm-resume { position: relative; min-width: 0; min-height: var(--gm-tall); padding: 0.3em 0.5em; background: var(--gm-box); font-weight: 600; white-space: nowrap; }
 .gm .gm-tab.on { background: #eef2f5; color: #14202a; }
 .gm-tab::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 4px; background: var(--gm-on); opacity: 0; }
 .gm-tab.on::before { opacity: 1; }
-.gm .gm-resume { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.4em; background: rgb(20 26 34 / 0.84); }
+.gm .gm-resume { display: flex; align-items: center; justify-content: center; gap: 0.4em; background: rgb(20 26 34 / 0.84); }
 
 /* the columns */
 .gm-col { position: relative; min-height: 0; min-width: 0; }
@@ -32,7 +32,7 @@
 .gm-body { grid-area: body; }
 .wide .gm-body { grid-area: 3 / 2 / 4 / 4; }
 .wide .gm-side { display: none; }
-.gm-list { height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: var(--gm-gap); scrollbar-width: none; }
+.gm-list { height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 24px; touch-action: pan-y; display: flex; flex-direction: column; gap: var(--gm-gap); scrollbar-width: none; }
 .gm-list::-webkit-scrollbar { display: none; }
 .gm-list > * { flex: none; }
 /* (there's more that way) */
@@ -88,9 +88,9 @@
 
 /* every control */
 .gm-groups { columns: 2 24em; column-gap: 10px; }
-.gm-groups section { margin: 0 0 10px; }
-.gm-groups h2 { margin: 0 0 var(--gm-gap); padding: 0.4em 0.9em; background: rgb(20 26 34 / 0.84); font-size: 1em; font-weight: 700; break-after: avoid; }
-.gm-key { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.3em; box-sizing: border-box; margin-bottom: var(--gm-gap); padding: 0.3em 0.9em; background: var(--gm-row); line-height: 1.25; break-inside: avoid; }
+.gm-groups section { margin: 0 0 10px; break-inside: avoid; }
+.gm-groups h2 { margin: 0 0 var(--gm-gap); padding: 0.4em 0.9em; background: rgb(20 26 34 / 0.84); font-size: 1em; font-weight: 700; }
+.gm-key { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.3em; box-sizing: border-box; margin-bottom: var(--gm-gap); padding: 0.3em 0.9em; background: var(--gm-row); line-height: 1.25; }
 .gm-keys { flex: none; display: flex; flex-wrap: wrap; justify-content: end; gap: 4px; max-width: 46%; }
 
 .gm-text { padding: 1em 1.3em; background: var(--gm-box); line-height: 1.5; user-select: text; -webkit-user-select: text; }
@@ -135,7 +135,8 @@
   .gm .gm-wait { flex-wrap: nowrap; padding: 0.25em 0.35em 0.25em 0.9em; }
   .gm-pick, .gm-bar { width: 13.4em; }
 }
-@media (max-height: 520px) { .gm-frame { row-gap: 7px; } .gm-tabs, .gm .gm-resume { font-size: 0.95em; } }
+@media (max-height: 520px) { .gm-frame { row-gap: 7px; } .gm .gm-tab, .gm .gm-resume { font-size: 0.95em; } }
+@media (min-width: 621px) and (max-width: 720px) { .gm .gm-tab, .gm .gm-resume { padding: 0.3em 0.2em; font-size: 0.85em; } }
 /* narrow, a phone upright: one column, the tabs and the entries as boxes over the rows */
 @media (max-width: 620px) {
   .gm-frame, .gm[data-tab] .gm-frame { grid-template: "name" auto "info" auto "top" auto "cats" auto "body" minmax(0, 1fr) "side" auto "hints" auto / minmax(0, 1fr); gap: 10px; }
@@ -143,7 +144,7 @@
   .gm h1 { min-height: var(--gm-tall); font-size: 1.6em; display: flex; align-items: center; }
   .gm-info { justify-content: start; }
   .gm-info b { order: 0; }
-  .gm-tabs { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+  .gm-top { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
   .gm .gm-resume { position: absolute; top: 0; right: 0; padding: 0 1em; }
   .gm-cats { max-height: 34vh; display: flex; }
   .gm-cats .gm-list { flex: 1; height: auto; display: grid; grid-template-columns: 1fr 1fr; align-content: start; }

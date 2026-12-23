@@ -114,7 +114,7 @@ export class GameMenu {
     this.el.addEventListener("contextmenu", e => e.preventDefault());
     // (the map picture opens the map)
     this.map.addEventListener("click", () => { if (this.place.tab.id === "map") this.place.tab.entries[0]!.act?.(); });
-    new ResizeObserver(() => { if (this.shown) { this.mapped = ""; this.refresh(); } }).observe(this.body.el);
+    new ResizeObserver(() => { if (this.shown) this.refresh(); }).observe(this.body.el);
     h.settings.onChange(() => { if (this.shown) this.refresh(); });
     stage.append(this.el);
   }
@@ -237,7 +237,7 @@ export class GameMenu {
     const el = make("div", "gm-row gm-entry");
     el.setAttribute("role", "button");
     el.append(make("span", "gm-label", e.title));
-    el.addEventListener("click", () => { this.place.pickEntry(i); if (e.act) e.act(); if (this.shown) this.draw(); });
+    el.addEventListener("click", () => { this.place.pickEntry(i); if (e.act) e.act(); if (this.shown) this.draw(true); });
     // (what a click does at once, shown beside it as the mouse comes over it; a page is only turned to by a click)
     if (e.act) el.addEventListener("pointermove", ev => { if (moved(ev) && (this.place.inside || this.place.entryAt !== i)) { this.place.pickEntry(i); this.draw(); } });
     return el;
@@ -381,15 +381,15 @@ export class GameMenu {
 
   /** What the keys or buttons do here, bottom right (a finger needs none). */
   private drawHints(): void {
-    const d = this.input.lastDevice, p = this.place, row = p.row, changes = !!row && row.kind !== "action", reads = p.inside && !row;
-    const key = `${d}|${this.input.padId}|${p.inside}|${changes}|${reads}|${!!p.entry?.act}`;
+    const d = this.input.lastDevice, p = this.place, row = p.row, changes = !!row && row.kind !== "action", slides = row?.kind === "slider", reads = p.inside && !row;
+    const key = `${d}|${this.input.padId}|${p.inside}|${changes}|${slides}|${reads}`;
     if (key === this.hinted) return;
     this.hinted = key;
     const pad = d === "controller";
     const list: [string[], string][] = [
       [pad ? ["↑↓"] : ["↑", "↓"], reads ? "Scroll" : "Choose"],
       ...(changes ? [[pad ? ["← →"] : ["←", "→"], "Change"]] as [string[], string][] : []),
-      ...(reads || (changes && row.kind === "slider") ? [] : [[pad ? ["A"] : ["Enter"], "Select"]] as [string[], string][]),
+      ...(reads || slides ? [] : [[pad ? ["A"] : ["Enter"], "Select"]] as [string[], string][]),
       [pad ? ["LB", "RB"] : ["Q", "E"], "Tabs"],
       [pad ? ["B"] : ["Esc"], p.inside ? "Back" : "Resume"],
     ];
