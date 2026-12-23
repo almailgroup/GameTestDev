@@ -111,7 +111,8 @@
 /* while it's up: nothing of the game's over the view but the picture (and the frame rate, out of the corner the hour's in) */
 .menu-open .t-top, .menu-open .touch, .menu-open .minimap, .menu-open .hint, .menu-open .help, .menu-open .drive-gauge, .menu-open .drive-prompt, .menu-open .lift-panel { display: none; }
 .menu-open .fps.rate { z-index: 1001; top: auto; right: auto; left: 20px; bottom: 16px; }
-.menu-open .toasts { z-index: 1001; }
+/* (a notice: down in the corner, clear of the tabs) */
+.menu-open .stage .toasts { z-index: 1001; inset: auto auto max(50px, calc(env(safe-area-inset-bottom) + 8px)) max(20px, env(safe-area-inset-left)); max-width: 45%; transform: none; justify-items: start; }
 
 /* with a finger: bigger to hit */
 .touch-ui .gm { --gm-tall: 46px; font-size: 15px; }
