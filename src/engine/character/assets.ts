@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { devOption } from "../core/dev";
 import { touchFirst } from "../core/device";
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
@@ -165,7 +166,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
     // (?people=0: without it, to compare)
     // (a phone gets the whole kit only if the player's own body is made of it: they're always close)
     const small = typeof location !== "undefined" && touchFirst(), dressed = playerWears() !== "mannequin";
-    const off = typeof location !== "undefined" && new URLSearchParams(location.search).get("people") === "0";
+    const off = typeof location !== "undefined" && devOption("people") === "0";
     const people = off ? Promise.resolve(null) : loadKit(f => url(`people/${f}`), small && !dressed, small).catch((e: unknown) => { console.warn("people kit:", e); return null; });
     const [male, mannequin] = await Promise.all([
       body(loader, "male", "body-male.glb"),

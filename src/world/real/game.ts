@@ -22,6 +22,7 @@ import { LAYER_FURNITURE, LAYER_GLASS, PhysicsWorld } from "../../engine/physics
 import { Phone, PHONE_LAYER } from "../../engine/phone/Phone";
 import type { RayProbe } from "../../engine/player/Mantle";
 import { Player } from "../../engine/player/Player";
+import { devOption } from "../../engine/core/dev";
 import type { Quality } from "../../engine/core/device";
 import type { FirstSight } from "../../engine/core/firstSight";
 import { CHOICES, type Governor, type GraphicsSetting } from "../../engine/core/graphics";
@@ -159,20 +160,19 @@ function nearestRoad(tiles: Iterable<RealTile>, x: number, z: number, within = 2
 
 export async function startReal(s: Shared): Promise<void> {
   const { app, stage, status, renderer, scene, camera, env, quality, scaler, sight, graphics, onLook } = s;
-  const params = new URLSearchParams(location.search);
   const [assets, world, mapData] = await Promise.all([loadCharacters(), PhysicsWorld.create(), loadMapData()]);
   const settings = load();
   world.setGravity(settings.gravity);
   status.textContent = "Loading real-size Kuwait…";
   // (the real tiles, or, with ?fixture=1 or before they're built, the made-up ones)
-  let source = await loadRealSource(params.get("fixture") === "1").catch(e => { console.warn("real tiles", e); return null; });
+  let source = await loadRealSource(devOption("fixture") === "1").catch(e => { console.warn("real tiles", e); return null; });
   let note = "";
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
   const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
   // (the buildings' gate and shop lamps too, lit at night from as far off as their tiles are drawn: they come and go with them)
   const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
-  const sitesOn = !source.fixture && params.get("sites") !== "0";
+  const sitesOn = !source.fixture && devOption("sites") !== "0";
   const sites: Site[] = sitesOn ? allSites(source.overview?.roads ?? [], source.index.borders) : [];
   // (the fuel stations and the bus station, where they're mapped: sites too, but not on a landmark's ground)
   const roadsideIndex = sitesOn ? await loadRoadsideIndex() : null;
@@ -183,7 +183,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
-  const flora = !source.fixture && params.get("flora") !== "0" ? new RealFlora(scene, renderer, quality.mobile) : null;
+  const flora = !source.fixture && devOption("flora") !== "0" ? new RealFlora(scene, renderer, quality.mobile) : null;
   // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
   const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
   const rw: RealWorld = new RealWorld({
@@ -260,7 +260,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the city's life (life/RealLife.ts hands each system a tile's share as it comes near): the
   // traffic, the people and the places they gather, the parked cars, the traffic lights, the street lamps
   // (`&life=0`: none of it, to compare)
-  const lifeOn = params.get("life") !== "0";
+  const lifeOn = devOption("life") !== "0";
   const traffic = new Traffic(scene, [], { world, max: quality.traffic });
   // (the people's: the ground and buildings, not the drawn streets' own surfaces, there only round the cars; the pavements' tops are `pavedY`'s)
   const probe = new StaticProbe(world, true);
@@ -306,7 +306,7 @@ export async function startReal(s: Shared): Promise<void> {
     return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: dir.clone().negate(), distance: d };
   };
   // the buildings' insides, opened as you come up to them (interiors/; `&rooms=0`: none, to compare)
-  const rooms = !source.fixture && params.get("rooms") !== "0" ? new RealInteriors({ scene, lamps, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, glassLayer: LAYER_GLASS, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
+  const rooms = !source.fixture && devOption("rooms") !== "0" ? new RealInteriors({ scene, lamps, world: rw, physics: world, mobile: quality.mobile, furnitureLayer: LAYER_FURNITURE, glassLayer: LAYER_GLASS, compile: o => renderer.compileAsync(o, camera, scene) }) : null;
   const crowd = new Crowd(scene, assets, world);
   // (fewer robes that move by themselves on a phone)
   if (quality.mobile) Character.robes = 2;
@@ -338,7 +338,7 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { traffic.share = q.traffic / quality.traffic; parked.options.range = q.lod[0]; trees.near = q.treesNear; trees.far = q.treesFar; });
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
-  const roadside = !source.fixture && params.get("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
+  const roadside = !source.fixture && devOption("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
   const realSites = new RealSites({
     scene, physics: solids, lamps, people: life as unknown as ConstructorParameters<typeof RealSites>[0]["people"],
     world: { heightAt: (x, z) => rw.heightAt(x, z), coastAt: (x, z) => rw.coastAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z), onRoad: (x, z, r) => onRoads(rw.nearRoads(), x, z, r), siteGround: (g, r) => rw.siteGround(g, r) },
@@ -347,7 +347,7 @@ export async function startReal(s: Shared): Promise<void> {
   }, sites);
   floors = new RoadSkin(world, siteFloors(realSites));
   // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)
-  const infra = !source.fixture && params.get("infra") !== "0"
+  const infra = !source.fixture && devOption("infra") !== "0"
     ? new RealInfra({ scene, physics: solids, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
     : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays

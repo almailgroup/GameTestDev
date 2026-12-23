@@ -66,6 +66,7 @@ import { StaticProbe } from "./engine/vehicle/probe";
 import { fbm } from "./world/real/ground";
 import type { Ground } from "./engine/vehicle/tyres";
 import { airNow } from "./world/env/airNow";
+import { devOption } from "./engine/core/dev";
 import { measureRefresh, qualityFor, touchFirst, type Quality } from "./engine/core/device";
 import { CHOICES, drawnAs, Governor, GpuClock, GraphicsSetting, type Look } from "./engine/core/graphics";
 import { TouchControls } from "./playground/ui/touch";
@@ -114,8 +115,7 @@ if (quality.mobile) Character.robes = 2;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
 // the vehicles in play: some of the catalog's models at a time, the rest in their turn (world/traffic/carPool.ts)
 // (`?cars=all`: every model at once, to compare; `&carseed=7`: the same ones again)
-const carQuery = new URLSearchParams(location.search);
-const carPool = carQuery.get("cars") === "all" ? null : startCarPool({ phone: quality.mobile, seed: Number(carQuery.get("carseed")) || undefined });
+const carPool = devOption("cars") === "all" ? null : startCarPool({ phone: quality.mobile, seed: Number(devOption("carseed")) || undefined });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -178,7 +178,7 @@ async function start(): Promise<void> {
   scaler.target = await measureRefresh();
   // real-size Kuwait, streamed: what opens by default, built round the same sky and renderer.
   // The older quarter-size map is still there with ?world=small.
-  if (new URLSearchParams(location.search).get("world") !== "small") {
+  if (devOption("world") !== "small") {
     const { startReal } = await import("./world/real/game");
     return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, sight, graphics, onLook });
   }
