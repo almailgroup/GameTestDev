@@ -23,7 +23,7 @@ const WHITE: Look = { col: "#d9dad6", rough: 0.5 };
 const DARK: Look = { col: "#24272a", rough: 0.6 };
 
 /** the retroreflective sheeting's own colours */
-export const SHEET = { blue: "#0d4c9e", green: "#00795a", yellow: "#f0b400", black: "#101113", white: "#f2f2ec" } as const;
+export const SHEET = { blue: "#084da6", green: "#00795a", yellow: "#f0b400", black: "#101113", white: "#f2f2ec" } as const;
 const faceLook = (col: string, kind: number): Look => ({ col, rough: 0.38, kind });
 
 /** the overhead signs: their panels' foot over the road, their height, how far apart, m */

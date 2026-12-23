@@ -83,19 +83,19 @@ const COLOUR = /* glsl */ `
     if (sgFace > 0.5) {
       // (bleached by the sun, some more than others, all over)
       float grey = dot(base, vec3(0.3, 0.55, 0.15));
-      base = mix(base, vec3(grey) * 0.75 + 0.075, (0.02 + 0.13 * seed * seed));
+      base = mix(base, vec3(grey) * 0.75 + 0.075, (0.02 + 0.09 * seed * seed));
     }
     const vec3 SAND = vec3(0.5, 0.38, 0.24);
     float film = 0.015 + 0.045 * seed;
     if (close > 0.0) {
       float blot = sgNoise(q * 4.3 + seed * 91.0), run = sgNoise(vec2(q.x * 34.0 + seed * 57.0, q.y * 1.6)) * sgNoise(vec2(q.x * 7.0, q.y * 0.9 + seed * 13.0));
-      film += close * ((blot - 0.5) * 0.06 + smoothstep(0.32, 0.72, run) * 0.16 * (0.35 + seed));
+      film += close * ((blot - 0.5) * 0.06 + smoothstep(0.32, 0.72, run) * 0.085 * (0.3 + seed));
       // (a scratch here and there: short, thin, bare)
       vec2 sq = mat2(0.83, 0.56, -0.56, 0.83) * q * vec2(5.0, 210.0) + seed * 300.0;
       float scr = step(0.9965, sgHash(floor(sq))) * (1.0 - smoothstep(4.0, 11.0, dist));
       base = mix(base, vec3(0.55), scr * 0.35);
       // (zinc's spangle: patches of it brighter and duller)
-      if (sgMetal > 0.3) { vec2 zq = vEnvWP.xz + vEnvWP.y * vec2(0.37, 0.93); base *= 1.0 + close * 0.2 * (sgNoise(zq * 27.0) + sgNoise(zq * 63.0) - 1.0); }
+      if (sgMetal > 0.3) { vec2 zq = vec2(abs(n0.x) > abs(n0.z) ? vEnvWP.z : vEnvWP.x, abs(n0.y) > 0.8 ? vEnvWP.z : vEnvWP.y); base *= 1.0 + close * 0.2 * (sgNoise(zq * 27.0) + sgNoise(zq * 63.0) - 1.0); }
     }
     film += 0.12 * smoothstep(0.4, 1.0, n0.y) * (1.0 - step(3.5, kind));
     if (kind > 3.5) film = 0.02;

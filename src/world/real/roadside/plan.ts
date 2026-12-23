@@ -262,7 +262,9 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
     for (const d of [0, 12, -12, 25, -25, 40, -40]) if (camera(rd, Math.max(5, Math.min(rd.L - 5, s + d)), dir)) break;
   }
   for (const rd of lay.rds) {
-    const r = rd.r, every = r.cls === "motorway" || r.cls === "trunk" ? 3000 : r.cls === "primary" ? 2600 : r.cls === "secondary" && r.speed > 16 ? 6000 : 0;
+    const r = rd.r, every = r.cls === "motorway" || r.cls === "trunk" ? 450 : r.cls === "primary" ? 2600 : r.cls === "secondary" && r.speed > 16 ? 6000 : 0;
+    // (on the fast roads in one tile of five, no two of them neighbours, so that none's straight after another)
+    if (r.cls === "motorway" || r.cls === "trunk") { if ((((Math.round(ox / TILE) + 2 * Math.round(oz / TILE)) % 5) + 5) % 5) continue; }
     if (!every || r.bridge || r.tunnel || r.roundabout || rd.L < 180 || out.cameras.length >= 4) continue;
     for (const dir of r.oneWay ? [1] as const : [1, -1] as const) {
       const h = hash(r.way * 31 + Math.round(rd.pts[0]![0] + ox * 0.37 + oz * 0.71) + dir * 17);
