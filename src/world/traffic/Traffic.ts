@@ -2052,8 +2052,8 @@ export class Traffic {
     // anything else across its way (at junctions, mostly)
     {
       const look = 14 + c.v * c.v / 5, most = p.nodes === null || look > 80 ? 6400 : look * look, cars = this.cars, xs = this.xs, zs = this.zs, cx = c.x, cz = c.z;
-      // (going round a turn it looks along its curve, every other step: what it found is kept for the one between)
-      const curving = c.turning || (c.jn !== null && c.left < 6 && c.fit!.way.length > 4), again = curving && (((this.step + c.uid) & 1) === 0 || dt > 0.04);
+      // (going round a turn it looks along its curve some twenty times a second: what it found is kept for the steps between)
+      const curving = c.turning || (c.jn !== null && c.left < 6 && c.fit!.way.length > 4), again = curving && (dt > 0.04 || (this.step + c.uid) % (dt < 0.02 ? 3 : 2) === 0);
       if (again || !curving) { c.curveB = 0; c.curveRoom = Infinity; c.curveHeld = false; }
       // (most are nowhere near: who might be is gone into now and then)
       const near = this.byMe, to = c.slot * this.max + this.byMeN[c.slot]!;
