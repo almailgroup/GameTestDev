@@ -17,6 +17,8 @@ export interface Quality {
   /** the sun's shadow map, a side */
   shadowSize: number;
   clouds: "least" | "low" | "fair" | "medium" | "high";
+  /** the driving camera's lens (depth of field, movement): 0 none, 1 fewer taps, 2 in full */
+  lens: 0 | 1 | 2;
   /** people about you, and cars on the roads */
   crowd: number;
   traffic: number;
@@ -43,7 +45,7 @@ export function qualityFor(mobile: boolean, dpr: number, _small = false): Qualit
   // (a computer too draws fewer pixels when it can't keep up: down to one for each CSS pixel)
   if (!mobile) return {
     mobile, antialias: true, pixelRatio: Math.min(dpr, 2), minPixelRatio: Math.min(dpr, 1), maxPixelRatio: Math.min(dpr, 2),
-    shadowSize: 2048, clouds: "medium", crowd: 40, traffic: 110, treesNear: 60, treesFar: 190,
+    shadowSize: 2048, clouds: "medium", lens: 2, crowd: 40, traffic: 110, treesNear: 60, treesFar: 190,
     viewFar: 9000, fogFar: 4200, lod: [420, 150],
   };
   // A phone starts at its screen's own resolution, every pixel. If it can't keep up with the screen's
@@ -51,7 +53,7 @@ export function qualityFor(mobile: boolean, dpr: number, _small = false): Qualit
   // Edges are smoothed too where the screen's pixels are big enough to show steps.
   return {
     mobile, antialias: dpr < 2, pixelRatio: dpr, minPixelRatio: Math.min(dpr, Math.round(Math.max(1.5, dpr * 2 / 3) * 10) / 10), maxPixelRatio: dpr,
-    shadowSize: 1024, clouds: "low", crowd: 16, traffic: 50, treesNear: 35, treesFar: 110,
+    shadowSize: 1024, clouds: "low", lens: 1, crowd: 16, traffic: 50, treesNear: 35, treesFar: 110,
     viewFar: 5000, fogFar: 2800, lod: [260, 95],
   };
 }

@@ -25,6 +25,9 @@ export interface OptionValues {
   "graphics.people": People | null;
   "graphics.view": View | null;
   "graphics.fog": boolean;
+  /** at the wheel (lens.ts): what's far off and very near goes soft; what's passing is drawn out */
+  "graphics.dof": boolean;
+  "graphics.motionBlur": boolean;
   "graphics.showFps": boolean;
   /** × the game's own exposure */
   "display.brightness": number;
@@ -71,6 +74,8 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "graphics.people": [null, one("few", "some", "many", "crowded")],
   "graphics.view": [null, one("near", "medium", "far", "ultra")],
   "graphics.fog": [true, bool],
+  "graphics.dof": [true, bool],
+  "graphics.motionBlur": [true, bool],
   "graphics.showFps": [false, bool],
   "display.brightness": [1, num(0.8, 1.2)],
   "display.fov": [55, num(45, 75)],
@@ -146,7 +151,9 @@ export class Options {
 
   /** The game's own choice for a setting. */
   own<K extends OptionName>(name: K): OptionValues[K] {
-    return name === "access.shake" && this.calm ? 0 as OptionValues[K] : SPEC[name][0] as OptionValues[K];
+    if (this.calm && name === "access.shake") return 0 as OptionValues[K];
+    if (this.calm && name === "graphics.motionBlur") return false as OptionValues[K];
+    return SPEC[name][0] as OptionValues[K];
   }
 
   /** Has it been set (by the player, or for this visit by the address)? */
@@ -260,7 +267,7 @@ export class Options {
 
   private query(): string { return this.o.query ?? (typeof location === "undefined" ? "" : location.search); }
 
-  /** `?time=18.2&day=0&weather=toz&clouds=high&fog=0&sound=0`: for this visit, over what's kept, and not kept */
+  /** `?time=18.2&day=0&weather=toz&clouds=high&fog=0&dof=0&blur=0&sound=0`: for this visit, over what's kept, and not kept */
   private fromAddress(): void {
     const say = (option: string, name: OptionName, read: (s: string) => unknown) => {
       const s = devOption(option, this.query(), this.o.working ?? import.meta.env.DEV);
@@ -273,6 +280,8 @@ export class Options {
     say("weather", "world.weather", s => s);
     say("clouds", "graphics.clouds", s => s);
     say("fog", "graphics.fog", switched);
+    say("dof", "graphics.dof", switched);
+    say("blur", "graphics.motionBlur", switched);
     say("sound", "sound.on", switched);
   }
 

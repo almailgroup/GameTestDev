@@ -38,6 +38,7 @@ import { TouchControls } from "../../playground/ui/touch";
 import { FogSetting } from "../env/fogSetting";
 import { SkySetting } from "../env/skySetting";
 import { Drive } from "../../playground/drive/Drive";
+import { DriveLens } from "../../playground/drive/driveLens";
 import { Kit } from "../kit/Kit";
 import { modelsLoaded } from "../traffic/modelCars";
 import { carPool } from "../traffic/carPool";
@@ -81,6 +82,7 @@ import { RealInfra } from "./infra/RealInfra";
 import { BayCars } from "./bayCars";
 import { RoadSkin, siteFloors, tileStreets } from "./roadSkin";
 import { airNow } from "../env/airNow";
+import { ENV } from "../env/shared";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { withheld } from "../kuwait/mapPad";
@@ -534,6 +536,10 @@ export async function startReal(s: Shared): Promise<void> {
   });
   own.menu.onControls(() => acts.menu.go("controls"));
 
+  // the driving camera's lens: depth of field, movement, the heat over the road (and photo mode's blur)
+  const lens = new DriveLens(pipeline, options, quality.mobile);
+  onLook(q => { lens.level = q.lens; });
+
   const realApi = {
     world: rw,
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
@@ -777,6 +783,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (under the map there's nothing to see: the game isn't drawn)
     if (!mapScreen?.open) {
       env.render(real);
+      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, photo: acts.photoOn ? acts.photo.blur : null, away: hovering });
       pipeline.render(scene, camera);
     }
     acts.photo.afterRender();

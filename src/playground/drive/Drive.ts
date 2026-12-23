@@ -12,7 +12,7 @@ import { StaticProbe } from "../../engine/vehicle/probe";
 import { approachSpot, boardingScript, jackScript, newSample, roomNeeded, seatedScript, type BoardScript, type Person, type Start, type V3 } from "../../engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
 import { driveSpec, isDriveable, type DriveableName, type DriveSpec } from "../../engine/vehicle/specs";
-import { newContact, Vehicle, type WheelPose } from "../../engine/vehicle/Vehicle";
+import { newContact, Vehicle, type SuspensionState, type WheelPose } from "../../engine/vehicle/Vehicle";
 import { rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
 import { carLods, pickVariant, vehicleKind, type CarLods, type VehicleKind } from "../../world/traffic/vehicles";
@@ -28,6 +28,7 @@ import { inPlay, modelsInPlay, wantModel } from "../../world/traffic/carPool";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { speedText, type SpeedUnit } from "../../engine/core/options";
+import type { Kept } from "../../engine/core/lens";
 import { ChaseCam, drivingShare, type Boarding } from "./ChaseCam";
 import type { View } from "../../engine/core/Handover";
 import type { Jacker, Taken, TakenDriver } from "./TrafficCabs";
@@ -103,7 +104,7 @@ export interface DriveOptions {
   /** the traffic: told where the driven vehicle is (it brakes for it), and asked where it is (summoning) */
   traffic?: {
     obstacles: { x: number; y: number; z: number; r: number }[];
-    near(x: number, z: number, r: number): readonly { x: number; z: number; kind: { length: number } }[];
+    near(x: number, z: number, r: number): readonly Seen[];
     /** its wrecks near (their tyres mark the road) */
     readonly crashedNear?: readonly CrashCar[];
   } | null;
@@ -217,6 +218,11 @@ const WAIT_FOR = 3;
 /** (no vehicles near) */
 const NONE: Drive["debug"] = [];
 
+/** a wheel's damper pushed in faster than this is a kerb, m/s */
+const KERB = 0.9;
+/** the traffic raises dust this near, m */
+const DUSTY = 60;
+
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0), M4 = new THREE.Matrix4();
 
 export class Drive {
@@ -283,6 +289,10 @@ export class Drive {
   private readonly lastVel = new THREE.Vector3();
   private lastFelt: { live: unknown; moved: number } = { live: null, moved: 0 };
   private knock = 0;
+  /** seconds the vehicle driven has been in the air, and how fast it was coming down */
+  private airborne = 0;
+  private falling = 0;
+  private readonly spring: SuspensionState = { contact: false, travel: 0, used: 0, force: 0, speed: 0, damper: 0, stop: false };
   /** told of each hard knock to the vehicle driven: its change of speed (m/s) and where */
   onImpact: ((dv: number, at: THREE.Vector3) => void) | null = null;
   /** told once as the horn of the car being driven starts: where the car is and the way it faces */
@@ -621,6 +631,7 @@ export class Drive {
       }
     }
     this.detail();
+    if (dt > 0) this.feelRoad(dt);
     this.drawWheels(alpha);
     this.tyreFx(dt);
     const c = this.driven;
@@ -663,6 +674,31 @@ export class Drive {
       this.lamp.target.position.set(m.position.x + fx * 24, m.position.y - 0.5, m.position.z + fz * 24);
       this.lamp.target.updateMatrixWorld();
     }
+  }
+
+  /** A landing, or a wheel over a kerb: the camera dips with it. */
+  private feelRoad(dt: number): void {
+    const live = this.driven?.live;
+    if (!live) { this.airborne = 0; return; }
+    let down = 0, hit = 0;
+    for (let i = 0; i < live.spec.wheels.length; i++) { const s = live.suspension(i, this.spring); if (s.contact) { down++; hit = Math.max(hit, s.speed); } }
+    if (!down) { this.airborne += dt; this.falling = Math.max(0, -live.velocity(V2).y); return; }
+    if (this.airborne > 0.12) { if (this.falling > 0.8) this.chase.feel.land(this.falling); }
+    // (a kerb pushes its damper in at a metre or two a second, a road's own bumps don't)
+    else if (hit > KERB) this.chase.feel.land((hit - KERB) * Math.min(1, dt * 12));
+    this.airborne = 0;
+  }
+
+  /** The vehicle being driven, for the lens: a box round it, and how far over to the driving view the camera is (0 … 1). Null on foot. */
+  lensBox(out: Kept): number {
+    const c = this.driven;
+    if (!c?.live) return 0;
+    const m = c.mesh, s = c.spec, b = this.board;
+    // (from just over the ground: the road under it isn't the car; its mirrors with it)
+    out.half.set(s.width / 2 + 0.2, (s.top - 0.02) / 2, s.length / 2 + 0.08);
+    out.at.set(0, 0.07 + out.half.y, s.mid).applyQuaternion(m.quaternion).add(m.position);
+    out.turn.copy(m.quaternion);
+    return b ? drivingShare(b.script.way, b.t, b.script.total) : 1;
   }
 
   /** Their shadows (carShadows.ts: only those the sun's shadows reach are drawn). */
@@ -766,11 +802,28 @@ export class Drive {
       const s = c.spec, f = s.wheels[0]!, b = s.wheels[2]!, on = c.live ? c.live.grounded / 4 : 1;
       shade.add(c.rig ? root.matrixWorld.elements : root.matrix.elements, 0, s.width / 2, s.length / 2, Math.abs(f.x), f.z, b.z, f.width / 2, on);
     }
+    if (dt > 0) this.trafficDust(dt);
     if (dt > 0) for (const cc of this.o.traffic?.crashedNear ?? []) fx.wreck(cc, dt, this.o.ground ?? ON_TARMAC);
     shade.end();
     fx.end();
     this.o.tyres?.(dt, fx.heard, fx.wet);
   }
+
+  /** The traffic near you, off the road: every third frame, for the three. */
+  private trafficDust(dt: number): void {
+    const { traffic, ground, camera } = this.o;
+    this.dustDt += dt;
+    if (!traffic || !ground || ++this.dustTurn % 3) return;
+    const e = camera.position;
+    for (const s of traffic.near(e.x, e.z, DUSTY)) {
+      if (s.speed < 2 || s.wrecked) continue;
+      const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw), b = s.kind.length * 0.3;
+      this.fx.passing(ground(s.x - hx * b, s.y, s.z - hz * b), s.x, s.y, s.z, hx, hz, b, s.kind.width * 0.42, s.speed, this.dustDt);
+    }
+    this.dustDt = 0;
+  }
+  private dustDt = 0;
+  private dustTurn = 0;
 
   /** Parked ones stood on the ground as it's drawn (once it's there): tipped to its slope, each wheel down on it. */
   private settleParked(): void {
@@ -795,6 +848,7 @@ export class Drive {
     const c = this.driven;
     if (!c?.live) return false;
     const m = c.mesh, cam = this.o.camera, s = c.spec;
+    this.chase.loose = this.fx.heard.loose;
     this.chase.update(dt, m.position, yawOf(m.quaternion), c.live.forwardSpeed, s.chase.distance, s.chase.height,
       (from, dir, far) => this.probe.cast(from, dir, far), this.o.floorAt, s, this.boardingShot());
     // (a playtest's camera: from a point in the vehicle's own frame, looking at another)

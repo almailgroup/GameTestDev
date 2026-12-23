@@ -101,6 +101,8 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
   const engine = <K extends (typeof ENGINE_ROWS)[number]>(k: K, v: GraphicsValues[K]) => { o.afresh(); touched.add(k); e.set({ [k]: v } as Partial<GraphicsValues>); };
   const lacks = (k: keyof GraphicsValues) => () => e.get()[k] === undefined;
   const QUALITY = [["auto", "Automatic"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]] as const;
+  /** what leaves the lens out by itself (graphics.ts `drawnAs`) */
+  const skips = f.phone ? "Only High and Automatic have it, and Automatic leaves it out when it falls behind." : "Low leaves it out, and so does Automatic when it falls behind.";
   const graphics: Row[] = [
     {
       kind: "choice", id: "graphics.quality", label: "Quality",
@@ -145,6 +147,8 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
     picture("people", "People", "How many people are out. Changes with a restart.", [["few", "Few"], ["some", "Some"], ["many", "Many"], ["crowded", "Crowded"]]),
     { ...picture("view", "View distance", "How far off the city is drawn. Changes with a restart; further takes more memory.", [["near", "Near"], ["medium", "Medium"], ["far", "Far"], ["ultra", "Very far"]]), hidden: () => !f.distance },
     sw("graphics.fog", "Haze", "The dust haze that softens what's far away. Off, the air's clear to the edge of the drawn world."),
+    sw("graphics.dof", "Depth of field", `At the wheel, what's far off and what's right by the camera goes softly out of focus. ${skips}`),
+    sw("graphics.motionBlur", "Motion blur", `At the wheel, what rushes by is drawn out a little; your own car stays sharp. ${skips}`),
     sw("graphics.showFps", "Show frame rate", "The frames a second, in the corner of the screen."),
   ];
 
@@ -192,7 +196,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       choice("world.weather", "Weather", "A clear summer's day, a winter rain front, or a dust storm.", [["clear", "Clear summer"], ["winter", "Winter rain"], ["toz", "Dust storm"]]),
     ] },
     { id: "access", title: "Accessibility", rows: [
-      slider("access.shake", "Camera shake", "How much a crash or a blow shakes the view.", { min: 0, max: 1, step: 0.1, show: v => (v < 0.005 ? "Off" : percent(v)) }),
+      slider("access.shake", "Camera shake", "How much speed, rough ground, a crash or a blow moves the view. Off, it stays still.", { min: 0, max: 1, step: 0.1, show: v => (v < 0.005 ? "Off" : percent(v)) }),
       sw("access.widen", "Wider view at speed", "The view opens up the faster you drive. Off, if it makes you uneasy."),
     ] },
   ];

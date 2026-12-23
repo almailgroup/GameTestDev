@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
 import { SMAABlendShader, SMAAEdgesShader, SMAAWeightsShader } from "three/examples/jsm/shaders/SMAAShader.js";
 import type { AA, Upscale } from "./graphics";
+import { Lens } from "./lens";
+import { LENS, LENS_GATHER, LENS_HALF, LENS_VERT } from "./lensShaders";
 import { COPY, EASU, RCAS, SHARP, TRIANGLE } from "./upscaleShaders";
 
 /**
@@ -9,7 +11,8 @@ import { COPY, EASU, RCAS, SHARP, TRIANGLE } from "./upscaleShaders";
  *
  * - straight: drawn on the canvas, as ever; nothing else exists or runs. What the game does unless asked.
  * - by way of a target: the scene is drawn into a picture of its own, a few full-screen passes smooth its edges
- *   (FXAA, SMAA) and enlarge it (one pass, or FSR 1's two), and the last one draws on the canvas.
+ *   (FXAA, SMAA) and enlarge it (one pass, or FSR 1's two), and the last one draws on the canvas. At the wheel the
+ *   lens (lens.ts: depth of field, movement) comes before them, reading the depth the scene was drawn with.
  *
  * With nothing enlarging it the canvas has the scene's size and the browser stretches it over the page. With an
  * upscale the canvas stays at the screen's own size, and only the scene's picture is smaller.
@@ -24,9 +27,11 @@ export interface Picture {
   sharpness: number;
   /** by way of a target even with nothing to do to it (to see that it makes no difference) */
   viaTarget?: boolean;
+  /** through the lens (`setLens`) */
+  lens?: boolean;
 }
 
-export type PassName = "fxaa" | "smaa-edges" | "smaa-weights" | "smaa-blend" | "sharp" | "easu" | "rcas" | "copy";
+export type PassName = "lens-half" | "lens-gather" | "lens" | "fxaa" | "smaa-edges" | "smaa-weights" | "smaa-blend" | "sharp" | "easu" | "rcas" | "copy";
 
 export interface Sizes {
   /** the canvas's pixels per CSS pixel */
@@ -37,7 +42,7 @@ export interface Sizes {
 }
 
 export const routeFor = (p: Picture): "straight" | "target" =>
-  (p.upscale === "off" && (p.aa === "off" || p.aa === "msaa") && !p.viaTarget ? "straight" : "target");
+  (p.upscale === "off" && (p.aa === "off" || p.aa === "msaa") && !p.viaTarget && !p.lens ? "straight" : "target");
 
 /** `css`: the window, CSS pixels; `top`: the canvas's pixels per CSS pixel at its best; `ratio`: the scene's */
 export function sizesFor(css: readonly [number, number], top: number, ratio: number, p: Picture): Sizes {
@@ -47,10 +52,13 @@ export function sizesFor(css: readonly [number, number], top: number, ratio: num
   return { canvasRatio, render: at(ratio), display: at(canvasRatio) };
 }
 
+const LENS_PASSES = ["lens-half", "lens-gather", "lens"] as const;
+
 /** What's done after the scene, in order; the last one draws on the canvas. */
 export function passesFor(p: Picture, s: Pick<Sizes, "render" | "display">): PassName[] {
   if (routeFor(p) === "straight") return [];
-  const l: PassName[] = p.aa === "fxaa" ? ["fxaa"] : p.aa === "smaa" ? ["smaa-edges", "smaa-weights", "smaa-blend"] : [];
+  const l: PassName[] = p.lens ? [...LENS_PASSES] : [];
+  l.push(...(p.aa === "fxaa" ? ["fxaa"] : p.aa === "smaa" ? ["smaa-edges", "smaa-weights", "smaa-blend"] : []) as PassName[]);
   const whole = s.render[0] === s.display[0] && s.render[1] === s.display[1], sharpen = p.sharpness > 0;
   if (p.upscale === "fsr1") {
     if (!whole) l.push("easu");
@@ -62,20 +70,33 @@ export function passesFor(p: Picture, s: Pick<Sizes, "render" | "display">): Pas
   return l.length ? l : ["copy"];
 }
 
-type TargetName = "scene" | "edges" | "weights" | "smooth" | "large";
+type TargetName = "scene" | "half" | "soft" | "lensed" | "edges" | "weights" | "smooth" | "large";
 /** bytes a pixel (the scene's with its depth) */
-const BYTES: Record<TargetName, number> = { scene: 8, edges: 2, weights: 4, smooth: 4, large: 4 };
+const BYTES: Record<TargetName, number> = { scene: 8, half: 4, soft: 4, lensed: 4, edges: 2, weights: 4, smooth: 4, large: 4 };
 /** where each pass draws, when it isn't the last */
-const INTO: Record<PassName, TargetName | null> = { fxaa: "smooth", "smaa-edges": "edges", "smaa-weights": "weights", "smaa-blend": "smooth", easu: "large", sharp: null, rcas: null, copy: null };
+const INTO: Record<PassName, TargetName | null> = { "lens-half": "half", "lens-gather": "soft", lens: "lensed", fxaa: "smooth", "smaa-edges": "edges", "smaa-weights": "weights", "smaa-blend": "smooth", easu: "large", sharp: null, rcas: null, copy: null };
+/** what's drawn beside the picture, for a later pass: the next one's still about the picture itself */
+const ASIDE: ReadonlySet<PassName> = new Set(["lens-half", "lens-gather", "smaa-edges", "smaa-weights"]);
 
 /** the targets a list of passes needs */
 function targetsFor(passes: readonly PassName[]): TargetName[] {
   return passes.length ? ["scene", ...passes.slice(0, -1).map(n => INTO[n]!)] : [];
 }
 
+/** the size of one */
+function sizeOf(n: TargetName, s: Pick<Sizes, "render" | "display">): [number, number] {
+  return n === "large" ? s.display : n === "half" || n === "soft" ? [Math.ceil(s.render[0] / 2), Math.ceil(s.render[1] / 2)] : s.render;
+}
+
+/**
+ * How often each of the scene's pixels is sampled at its edges: with the lens it isn't drawn on the canvas, whose own
+ * multisampling is lost, so the target has as much (half on a very large picture: it'd take a third of a gigabyte).
+ */
+export const samplesFor = (p: Picture, s: Pick<Sizes, "render">): number => (p.lens && p.aa === "msaa" ? (s.render[0] * s.render[1] > 5e6 ? 2 : 4) : 0);
+
 /** what they take of the graphics card's memory */
 export function targetBytes(p: Picture, s: Sizes): number {
-  return targetsFor(passesFor(p, s)).reduce((sum, n) => { const [w, h] = n === "large" ? s.display : s.render; return sum + w * h * BYTES[n]; }, 0);
+  return targetsFor(passesFor(p, s)).reduce((sum, n) => { const [w, h] = sizeOf(n, s); return sum + w * h * (BYTES[n] + (n === "scene" ? 8 * samplesFor(p, s) : 0)); }, 0);
 }
 
 const pipelines = new WeakMap<THREE.WebGLRenderer, FramePipeline>();
@@ -101,6 +122,9 @@ export const gentler = (src: string): string => src.replace("_SubpixelBlending =
 export class FramePipeline {
   sizes: Sizes;
   passes: PassName[] = [];
+  /** what the lens does, once it's `on` */
+  readonly lens = new Lens();
+  private lensNow: "off" | "ready" | "on" = "off";
   private css: [number, number];
   private ratio: number;
   private readonly targets = new Map<TargetName, THREE.WebGLRenderTarget>();
@@ -136,6 +160,17 @@ export class FramePipeline {
 
   set(picture: Picture): void { this.picture = picture; this.settle(); }
 
+  /** The lens over the picture: on; off; or off with all it needs kept, so it comes on without a hitch. */
+  setLens(to: "off" | "ready" | "on"): void {
+    if (to === this.lensNow) return;
+    this.lensNow = to;
+    this.lens.cut();
+    this.settle();
+  }
+
+  /** Have the lens's shaders made (while the game loads: not as you first get into a car). */
+  warmLens(): void { for (const n of LENS_PASSES) this.make(n); }
+
   /** the scene's pixels per CSS pixel */
   setRatio(ratio: number): void { if (ratio !== this.ratio) { this.ratio = ratio; this.settle(); } }
 
@@ -151,26 +186,30 @@ export class FramePipeline {
     const { renderer } = this;
     if (this.picture.aa === "smaa" && !this.tables) this.loadTables();
     // (unsmoothed for the moment it takes SMAA's pictures to load)
-    const p = this.picture.aa === "smaa" && !this.tables ? { ...this.picture, aa: "off" as const } : this.picture;
+    const p = { ...this.picture, lens: this.lensNow === "on", ...(this.picture.aa === "smaa" && !this.tables ? { aa: "off" as const } : {}) };
     this.sizes = sizesFor(this.css, this.top, this.ratio, p);
     if (renderer.getPixelRatio() !== this.sizes.canvasRatio) renderer.setPixelRatio(this.sizes.canvasRatio);
     this.passes = passesFor(p, this.sizes);
-    const need = targetsFor(this.passes);
-    for (const [n, t] of this.targets) if (!need.includes(n)) { t.dispose(); this.targets.delete(n); }
+    const need = targetsFor(this.passes), lens = this.lensNow !== "off", samples = samplesFor({ ...p, lens }, this.sizes);
+    if (this.lensNow === "ready") for (const n of ["scene", "half", "soft"] as const) if (!need.includes(n)) need.push(n);
+    for (const [n, t] of this.targets) if (!need.includes(n) || (n === "scene" && (!!t.depthTexture !== lens || t.samples !== samples))) { t.depthTexture?.dispose(); t.dispose(); this.targets.delete(n); }
     for (const n of need) {
-      const [w, h] = n === "large" ? this.sizes.display : this.sizes.render;
+      const [w, h] = sizeOf(n, this.sizes);
       let t = this.targets.get(n);
-      if (!t) this.targets.set(n, t = makeTarget(n));
+      if (!t) this.targets.set(n, t = makeTarget(n, n === "scene" && lens, n === "scene" ? samples : 0));
       t.setSize(w, h);
       renderer.initRenderTarget(t);
     }
-    for (const n of this.passes) if (!this.materials.has(n)) {
-      this.materials.set(n, makePass(n));
-      this.mesh.material = this.materials.get(n)!;
-      renderer.compile(this.mesh, this.camera);
-    }
+    for (const n of this.passes) this.make(n);
     // (the counts are the whole frame's: three.js would start them anew with each pass)
     renderer.info.autoReset = !this.passes.length;
+  }
+
+  private make(n: PassName): void {
+    if (this.materials.has(n)) return;
+    this.materials.set(n, makePass(n));
+    this.mesh.material = this.materials.get(n)!;
+    this.renderer.compile(this.mesh, this.camera);
   }
 
   /** The look-up pictures are inside three.js's own SMAA pass: one's made for them. */
@@ -199,7 +238,7 @@ export class FramePipeline {
       this.mesh.material = this.materials.get(name)!;
       renderer.setRenderTarget(to);
       renderer.render(this.mesh, this.camera);
-      if (to && name !== "smaa-edges" && name !== "smaa-weights") from = to;
+      if (to && !ASIDE.has(name)) from = to;
     });
     renderer.setRenderTarget(null);
   }
@@ -220,7 +259,9 @@ export class FramePipeline {
 
   /** a pass's numbers: `from`, the picture it works on */
   private feed(name: PassName, from: THREE.WebGLRenderTarget): void {
-    const u = this.materials.get(name)!.uniforms, { width: w, height: h } = from, [W, H] = this.sizes.display;
+    const u = this.materials.get(name)!.uniforms;
+    if (name === "lens-half" || name === "lens-gather" || name === "lens") { this.feedLens(name, u, from); return; }
+    const { width: w, height: h } = from, [W, H] = this.sizes.display;
     u.resolution?.value.set(1 / w, 1 / h);
     u.uRect?.value.set(0, 0, w - 1, h - 1);
     u.uScale?.value.set(w / W, h / H, 0, 0);
@@ -235,8 +276,24 @@ export class FramePipeline {
     else u.tDiffuse!.value = from.texture;
   }
 
+  private feedLens(name: PassName, u: Record<string, THREE.IUniform>, from: THREE.WebGLRenderTarget): void {
+    const l = this.lens, { width: w, height: h } = from, k = h / 1000, half = this.targets.get("half")!;
+    u.uDepth!.value = this.scene!.depthTexture;
+    u.uView!.value = l.view; u.uFocus!.value = l.focus; u.uBack!.value = l.back; u.uShutter!.value = l.shutter;
+    u.uBox!.value = l.boxes; u.uBoxes!.value = l.count;
+    u.uBlur!.value.set(l.near * k, l.far * k, l.longest * k, Math.max(0.5, l.near * k, l.far * k));
+    u.uSrc!.value = name === "lens-gather" ? half.texture : from.texture;
+    u.uPx!.value.set(1 / w, 1 / h);
+    u.uHalfPx?.value.set(1 / half.width, 1 / half.height);
+    u.uTaps?.value.set(l.taps[0], l.taps[1]);
+    if (name !== "lens") return;
+    u.uSoft!.value = this.targets.get("soft")!.texture;
+    u.uHeat!.value.set(l.heat * k, l.over, l.time, k);
+    u.uUp!.value = l.up;
+  }
+
   dispose(): void {
-    for (const t of this.targets.values()) t.dispose();
+    for (const t of this.targets.values()) { t.depthTexture?.dispose(); t.dispose(); }
     for (const m of this.materials.values()) m.dispose();
     this.targets.clear();
     this.materials.clear();
@@ -248,8 +305,8 @@ export class FramePipeline {
   }
 }
 
-function makeTarget(name: TargetName): THREE.WebGLRenderTarget {
-  const t = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: name === "scene", stencilBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+function makeTarget(name: TargetName, depth = false, samples = 0): THREE.WebGLRenderTarget {
+  const t = new THREE.WebGLRenderTarget(1, 1, { samples, depthBuffer: name === "scene", stencilBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   t.texture.name = `frame ${name}`;
   if (name === "edges") t.texture.format = THREE.RGFormat;
   if (name === "scene") {
@@ -260,6 +317,8 @@ function makeTarget(name: TargetName): THREE.WebGLRenderTarget {
     (t as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     t.texture.colorSpace = THREE.SRGBColorSpace;
     t.texture.internalFormat = "RGBA8";
+    // (as fine as the canvas's own depth; read as it is, never between two pixels)
+    if (depth) { t.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); t.depthTexture.name = "frame depth"; }
   }
   return t;
 }
@@ -269,13 +328,17 @@ function makePass(name: PassName): THREE.ShaderMaterial {
   const ported = (s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string; defines?: Record<string, unknown> }, last = false) => new THREE.ShaderMaterial({
     ...plain, defines: { ...s.defines }, uniforms: THREE.UniformsUtils.clone(s.uniforms), vertexShader: s.vertexShader, fragmentShader: last ? opaque(s.fragmentShader) : s.fragmentShader,
   });
-  const own = (fragmentShader: string, uniforms: Record<string, unknown>, defines: Record<string, unknown> = {}) => new THREE.RawShaderMaterial({
-    ...plain, glslVersion: THREE.GLSL3, vertexShader: TRIANGLE, fragmentShader, defines, uniforms: Object.fromEntries(["uSrc", ...Object.keys(uniforms)].map(k => [k, { value: uniforms[k] ?? null }])),
+  const own = (fragmentShader: string, uniforms: Record<string, unknown>, defines: Record<string, unknown> = {}, vertexShader = TRIANGLE) => new THREE.RawShaderMaterial({
+    ...plain, glslVersion: THREE.GLSL3, vertexShader, fragmentShader, defines, uniforms: Object.fromEntries(["uSrc", ...Object.keys(uniforms)].map(k => [k, { value: uniforms[k] ?? null }])),
   });
   const v2 = () => new THREE.Vector2(), v4 = () => new THREE.Vector4();
   // (a step of a level or two in the night sky isn't an edge to sharpen)
   const spare = { SPARE_GRADIENTS: 1 };
+  const lens = (fragmentShader: string, more: Record<string, unknown> = {}) => own(fragmentShader, { uDepth: null, uView: v4(), uFocus: v4(), uBlur: v4(), uBack: new THREE.Matrix4(), uShutter: 0, uBox: null, uBoxes: 0, uPx: v2(), ...more }, {}, LENS_VERT);
   switch (name) {
+    case "lens-half": return lens(LENS_HALF);
+    case "lens-gather": return lens(LENS_GATHER, { uHalfPx: v2(), uTaps: v2() });
+    case "lens": return lens(LENS, { uSoft: null, uHalfPx: v2(), uHeat: v4(), uUp: new THREE.Vector3() });
     case "fxaa": return ported({ ...FXAAShader, fragmentShader: gentler(FXAAShader.fragmentShader) }, true);
     case "smaa-edges": return ported(SMAAEdgesShader);
     case "smaa-weights": return ported(SMAAWeightsShader);

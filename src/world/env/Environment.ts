@@ -335,6 +335,11 @@ export class Environment {
     this.hemi.groundColor.setRGB(0.63, 0.56, 0.44).lerp(this.c1.setRGB(0.5, 0.36, 0.22), this.night * inside);
     this.hemi.intensity = (0.2 + 0.95 * day) * (1 + 0.3 * overcast * day) * (1 - 0.3 * w.dust) + 0.1 * this.night * inside;
 
+    // (what hangs in the air; at night never quite dark, by the lamps of the road)
+    ENV.lightDir.value.copy(this.lightDir);
+    ENV.lightCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / Math.PI);
+    ENV.lightSky.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity * 0.85 / Math.PI).add(this.c1.setRGB(0.075, 0.06, 0.042).multiplyScalar(this.night));
+
     // ---- the clouds ------------------------------------------------------------------------------
     const cu = this.clouds.uniforms;
     const speed = w.wind * dt;

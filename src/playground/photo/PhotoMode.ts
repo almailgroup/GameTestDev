@@ -6,8 +6,9 @@ import type { Viewpoint } from "./viewpoints";
 
 /**
  * Photo mode: the game stops, the screen clears, and the camera's yours to fly about within reach
- * of where you are (or of the viewpoint you came to), with its field of view, the hour (the sun and
- * the lights follow it) and a look (a colour filter), and a button to save the picture.
+ * of where you are (or of the viewpoint you came to), with its field of view, how soft what's nearer and
+ * further than the middle of the picture is, the hour (the sun and the lights follow it) and a look (a colour
+ * filter), and a button to save the picture.
  *
  * - Keyboard: WASD fly, Space/E up, C/Q down, Shift faster, drag (or mouse look) to look round,
  *   the wheel or [ ] zoom, Z X the hour, F the look, Enter saves, H hides this, R back to the start, Esc or K leaves.
@@ -43,6 +44,8 @@ export class PhotoMode {
   private yaw = 0;
   private pitch = 0;
   fov = 55;
+  /** how soft what isn't as far off as the middle of the picture is, 0 … 1 (the lens draws it: driveLens.ts) */
+  blur = 0;
   private gameFov = 55;
   private wasPaused = false;
   private look = 0;
@@ -76,6 +79,9 @@ export class PhotoMode {
     const range = (min: number, max: number, step: number) => { const i = document.createElement("input"); i.type = "range"; i.min = String(min); i.max = String(max); i.step = String(step); return i; };
     this.fovIn = range(FOV_MIN, FOV_MAX, 1);
     this.fovIn.addEventListener("input", () => { this.fov = Number(this.fovIn.value); });
+    const blurIn = range(0, 1, 0.05);
+    blurIn.value = "0";
+    blurIn.addEventListener("input", () => { this.blur = Number(blurIn.value); });
     this.timeIn = range(0, 24, 0.05);
     this.timeIn.addEventListener("input", () => { this.h.env.timeOfDay = Number(this.timeIn.value) % 24; });
     this.looksEl.className = "ph-looks";
@@ -105,7 +111,7 @@ export class PhotoMode {
     title.textContent = "Photo mode";
     const help = document.createElement("div");
     help.className = "ph-help";
-    this.panel.append(title, row("Zoom", this.fovIn), row("Hour", this.timeIn, this.timeOut), this.looksEl, btns, help);
+    this.panel.append(title, row("Zoom", this.fovIn), row("Blur", blurIn), row("Hour", this.timeIn, this.timeOut), this.looksEl, btns, help);
     // (the panel's own touches aren't the view's: no stick, no look)
     for (const ev of ["pointerdown", "pointermove", "pointerup"] as const) this.panel.addEventListener(ev, e => e.stopPropagation());
     this.vignette.className = "ph-vignette";

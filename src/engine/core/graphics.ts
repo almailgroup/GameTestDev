@@ -14,7 +14,7 @@ import type { FramePipeline, Picture } from "./pipeline";
 export interface Look {
   /** the drawing buffer's pixels per CSS pixel */
   ratio: number;
-  /** how finely the clouds and the sun's shadows are drawn: 0 as the device's own, 1 and 2 coarser */
+  /** how finely the clouds, the sun's shadows and the driving camera's lens are drawn: 0 as the device's own, 1 and 2 coarser (the lens: less, then none; on a phone none at once) */
   fine: 0 | 1 | 2;
   /** how full the world is: 0 the device's own, 1 and 2 detail not so far, fewer cars */
   full: 0 | 1 | 2;
@@ -25,7 +25,7 @@ export function drawnAs(q: Quality, l: Look): Quality {
   const reach = [1, 0.8, 0.62][l.full]!, many = [1, 0.75, 0.55][l.full]!;
   const clouds: readonly Quality["clouds"][] = q.clouds === "low" ? ["low", "low", "least"] : [q.clouds, "fair", "low"];
   return {
-    ...q, clouds: clouds[l.fine]!, shadowSize: Math.round(q.shadowSize * (q.mobile ? [1, 1, 0.75] : [1, 0.75, 0.5])[l.fine]!),
+    ...q, clouds: clouds[l.fine]!, lens: Math.max(0, q.lens - l.fine) as Quality["lens"], shadowSize: Math.round(q.shadowSize * (q.mobile ? [1, 1, 0.75] : [1, 0.75, 0.5])[l.fine]!),
     lod: [q.lod[0] * reach, q.lod[1] * reach], treesNear: q.treesNear * reach, treesFar: q.treesFar * reach,
     traffic: Math.round(q.traffic * many), crowd: Math.round(q.crowd * [1, 0.8, 0.65][l.full]!),
   };

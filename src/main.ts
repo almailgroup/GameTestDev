@@ -57,6 +57,7 @@ import { withheld } from "./world/kuwait/mapPad";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
+import { DriveLens } from "./playground/drive/driveLens";
 import { cabinOf } from "./playground/drive/DriverBody";
 import { vehicleKind } from "./world/traffic/vehicles";
 import { RoadSkin, sceneStreets } from "./world/real/roadSkin";
@@ -64,6 +65,7 @@ import { StaticProbe } from "./engine/vehicle/probe";
 import { fbm } from "./world/real/ground";
 import type { Ground } from "./engine/vehicle/tyres";
 import { airNow } from "./world/env/airNow";
+import { ENV } from "./world/env/shared";
 import { devMode, devOption } from "./engine/core/dev";
 import { applyRows, options } from "./engine/core/options";
 import { measureRefresh, qualityFor, touchFirst, type Quality } from "./engine/core/device";
@@ -570,6 +572,9 @@ async function start(): Promise<void> {
     step: () => { stepOnce = true; }, timeScale: v => { timeScale = v; }, gravity: () => world.setGravity(settings.gravity),
   }) : null;
   // the viewpoints, photo mode, and the menu that holds them
+  // the driving camera's lens: depth of field, movement, the heat over the road (and photo mode's blur)
+  const lens = new DriveLens(pipeline, options, quality.mobile);
+  onLook(q => { lens.level = q.lens; });
   const acts = createActivities({
     scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, terrainAt, leave: () => ferry?.abandon(),
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
@@ -816,6 +821,7 @@ async function start(): Promise<void> {
     // (under the map there's nothing to see: the game isn't drawn)
     if (!mapScreen?.open) {
       env.render(real);
+      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, photo: acts.photoOn ? acts.photo.blur : null, away: !!hover?.active });
       pipeline.render(scene, camera);
     }
     acts.photo.afterRender();

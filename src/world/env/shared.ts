@@ -32,6 +32,10 @@ export const ENV = {
   heat: { value: 0 },
   /** the sky's colour overhead (linear), for wet ground to mirror */
   skyColor: { value: new THREE.Color("#4f86c6") },
+  /** for what hangs in the air (smoke, dust), as the light a white sheet sends on: towards the sun or the moon, theirs, and the sky's from all round */
+  lightDir: { value: new THREE.Vector3(0, 1, 0) },
+  lightCol: { value: new THREE.Color(0.86, 0.82, 0.76) },
+  lightSky: { value: new THREE.Color(0.32, 0.36, 0.4) },
 };
 
 /** the same as the shaders' envCityColour (the sky-lights layer's shifting halos use it) */

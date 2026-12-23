@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Handover, Picture, type View } from "../../engine/core/Handover";
 import { CAMERA, COMFORT } from "../../engine/core/FollowCamera";
 import { chaseYaw, turnToward } from "../../engine/vehicle/logic";
+import { CamFeel } from "./camFeel";
 
 /** the view at the wheel is this much wider than on foot, degrees */
 const WIDER = 58 - CAMERA.fov;
@@ -13,7 +14,8 @@ const WIDER = 58 - CAMERA.fov;
  * locked to it, which makes you seasick), further back and wider the faster it goes. The mouse or
  * right stick looks round; let go and, on the move, it drifts back behind. It comes in rather than go
  * through a wall, and stays above the ground and out of the vehicle's own body. A hard knock (`shake`)
- * shakes it for a moment, harder the harder the knock.
+ * shakes it for a moment, harder the harder the knock; the road, the corners and the brakes are felt a little all
+ * the time (camFeel.ts).
  *
  * Getting in and out (`Boarding`), it goes round whoever's doing it, as the walking camera does, and
  * by degrees round the vehicle instead (or back): it takes over from the walking camera at exactly
@@ -78,6 +80,9 @@ export class ChaseCam {
   /** the shake: how hard (m of jolt), and its clock */
   private jolt = 0;
   private joltT = 0;
+  /** the drive as it's felt: of the car being driven, how much is on loose ground (0 … 1) is told each frame */
+  readonly feel = new CamFeel();
+  loose = 0;
   /** who it's following getting in or out (eased), and whether the player's looked round since it began */
   private readonly who = new THREE.Vector3();
   private following = false;
@@ -100,6 +105,7 @@ export class ChaseCam {
     this.yaw = yaw;
     this.lookYaw = this.lookPitch = 0;
     this.placed = false;
+    this.feel.still();
     this.handover.clear();
     this.picture.cut();
     this.clear = 1;
@@ -111,6 +117,7 @@ export class ChaseCam {
     this.lookYaw = wrap(v.yaw - yaw);
     this.lookPitch = v.pitch - PITCH;
     this.placed = false;
+    this.feel.still();
     this.following = false;
     this.touched = touched;
     this.idle = this.homing = this.drift = this.driftUp = this.near = this.clear = this.back = this.backV = 0;
@@ -238,6 +245,14 @@ export class ChaseCam {
       this.jolt *= Math.exp(-dt * 5);
     } else this.jolt = 0;
     this.camera.lookAt(A);
+    // (last of all, about where it is and what it looks at: the car's still in the middle)
+    const f = this.feel;
+    f.update(dt, speed, yaw, this.loose, COMFORT.shake * s);
+    if (f.off) this.camera.position.addScaledVector(dir, (this.dist - this.near) * f.off);
+    this.camera.position.y += f.lift;
+    this.camera.rotateZ(f.roll);
+    this.camera.rotateX(f.pitch);
+    this.camera.rotateY(f.yaw);
     if (Math.abs(this.camera.fov - fov) > 1e-3) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     this.placed = true;
   }
