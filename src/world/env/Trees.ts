@@ -62,7 +62,7 @@ const KINDS: Record<TreeKind, string[]> = {
   garden: ["frangipani", "bauhinia", "fig", "frangipani", "fig"],
   shade: ["tamarisk-old", "tamarisk-old", "fig", "bauhinia"],
   orchid: ["bauhinia-bloom"],
-  bush: ["willow-hedge", "willow-hedge", "willow-hedge", "hibiscus"],
+  bush: ["willow-hedge", "willow-hedge", "willow-hedge", "willow-hedge", "hibiscus"],
 };
 
 const CELL = 64;

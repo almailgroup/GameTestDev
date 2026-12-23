@@ -55,9 +55,9 @@ export function bed(k: Kit, w: number, d: number, h: number, cols: readonly stri
   k.lod(1);
   k.mesh(pos, nor, col, fx, idx, "leaf");
   for (let i = 0; i < bushes; i++) {
-    // (round the bed, clear of the tree in its middle)
-    const a = (i + 0.2 + r() * 0.6) / bushes * TAU, x = Math.cos(a) * w * 0.3, z = Math.sin(a) * d * 0.32, b = 0.95 + r() * 0.6;
-    k.place(x, at(x, z), z, 0, () => k.tree("bush", 0, 0, b, i * 7 + 3, () => { k.lod(2); puff(k, 0, b * 0.55, 0, b * 0.45, i % 2 ? "#6b8243" : "#7a8f4a", r); }));
+    // (round the bed, clear of the tree in its middle; from afar, where they're plain shapes, a few do)
+    const a = (i + 0.2 + r() * 0.6) / bushes * TAU, o = 0.75 + r() * 0.45, x = Math.cos(a) * w * 0.33 * o, z = Math.sin(a) * d * 0.34 * o, b = 0.6 + r() * 0.6;
+    k.place(x, at(x, z), z, 0, () => k.tree("bush", 0, 0, b, i * 7 + 3, () => { if (i > 2) return; k.lod(2); k.cyl(0, 0, 0, b * 0.55, b * 0.8, i % 2 ? "#6b8243" : "#7a8f4a", { top: b * 0.3, seg: 5, grain: "leaf" }); }));
   }
 }
 
