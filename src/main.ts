@@ -343,6 +343,7 @@ async function start(): Promise<void> {
     ground: groundAt, sense: senseAt, floor: floorAt, traffic, foot,
     land: (x, z) => cityGround.coastAt(x, z) > 1.5,
     paved: (x, z) => course.groundTop(x, z) > cityGround.heightAt(x, z) + 0.1,
+    yours: (to, x, z, r) => drive.standing(to, x, z, r),
   }) : null;
   life?.add(course.roads);
   life?.addSquare(course.square);

@@ -171,6 +171,10 @@ interface Slot {
   solids: PatchSolids | null;
   solidsJob: boolean;
   needSolids: boolean;
+  /** the parking strips and ramps before its houses (blocks/parking.ts): all of them, and by the streets' squares */
+  pads: { tris: Float32Array; squares: (Float32Array | null)[] } | null;
+  /** its streets' ground with those on it (made when either changes) */
+  paved: { a: (Float32Array | null)[]; b: (Float32Array | null)[]; out: (Float32Array | null)[] } | null;
   /** the buildings you can go into and their doors (drawn in full: blocks/draw.ts HOME, DOOR), and the ones opened (their row in `homes`), each with the piece of the mesh's index it hides */
   homes: { homes: Float32Array; doors: Float32Array } | null;
   opened: Map<number, { first: number; idx: Uint32Array | Uint16Array }[]>;
@@ -373,10 +377,25 @@ export class RealWorld {
   private readonly fine: FineSource = {
     fine: (i, j) => this.slotAt(i, j)?.near?.grid ?? null,
     decks: (i, j) => this.slotAt(i, j)?.near?.deckTris ?? null,
-    streets: (i, j) => this.slotAt(i, j)?.near?.squares ?? null,
+    streets: (i, j) => this.groundOf(this.slotAt(i, j)),
     solids: (i, j) => this.physicsSolids(this.slotAt(i, j)),
     opened: (i, j) => this.slotAt(i, j)?.openedIds ?? null,
   };
+
+  /** a tile's streets, and the strips and ramps before its houses, by square */
+  private groundOf(s: Slot | null | undefined): (Float32Array | null)[] | null {
+    const a = s?.near?.squares ?? null, b = s?.pads?.squares ?? null;
+    if (!s || !a || !b) return a;
+    if (s.paved?.a === a && s.paved.b === b) return s.paved.out;
+    const out = a.map((p, k) => { const q = b[k]; if (!p || !q) return p ?? q ?? null; const m = new Float32Array(p.length + q.length); m.set(p); m.set(q, p.length); return m; });
+    s.paved = { a, b, out };
+    return out;
+  }
+
+  /** the parking strips and ramps before a tile's houses (world, 9 numbers a triangle; null: none, or not drawn in full yet) */
+  padsOf(i: number, j: number): Float32Array | null {
+    return this.slotAt(i, j)?.pads?.tris ?? null;
+  }
 
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
   isLoaded(x: number, z: number): boolean {
@@ -692,7 +711,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, around: Array.from({ length: 9 }, (_, k) => tileKey(w.i + (k % 3) - 1, w.j + Math.floor(k / 3) - 1)), level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksUp: null, blocksJob: null, blocksWant: null, lit: null, lampsIn: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
+          blocks: null, blocksIn: null, blocksUp: null, blocksJob: null, blocksWant: null, lit: null, lampsIn: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, pads: null, paved: null, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -713,7 +732,7 @@ export class RealWorld {
       // (the building you're in stays, however far off you're looking round from: in hover mode)
       if (s.level === 0 && s.opened.size && bodies[0] && tileDistance(bodies[0].x, bodies[0].z, s.i, s.j) < 60) s.blocksWant = 0;
       s.needSolids = s.level === 0 && bodies.some(b => tileDistance(b.x, b.z, s.i, s.j) <= keep);
-      if (s.level !== 0) s.solids = null;
+      if (s.level !== 0) { s.solids = null; s.pads = s.paved = null; }
       // (a tile's planting let go well beyond the impostors' reach: planted again if it comes near)
       if (s.flora && s.level !== 0 && s.dist > FLORA_KEEP) this.dropFlora(s);
     }
@@ -1097,6 +1116,7 @@ export class RealWorld {
       this.stats.blocksWorkerMaxMs = Math.max(this.stats.blocksWorkerMaxMs, r.ms);
       if (r.cleared && !this.clearedTiles.has(s.key)) { this.clearedTiles.set(s.key, r.cleared); this.stats.blocksCleared += r.cleared; }
       if (r.solids && !s.solids && s.level === 0) s.solids = r.solids;
+      if (r.pads && !s.pads && s.level === 0) s.pads = { tris: r.arrays.pads, squares: r.pads };
       if (r.outlines && !s.outlines) s.outlines = r.outlines;
       if (s.uses === undefined) s.uses = r.uses ?? null;
       if (!solidsOnly) s.blocksIn = r;
@@ -1223,6 +1243,7 @@ export class RealWorld {
     this.o.flora?.layer.removeTile(`${s.key}:roof`);
     s.blocksIn = null;
     s.solids = null;
+    s.pads = s.paved = null;
     s.homes = null;
     s.opened.clear();
     s.openedIds.clear();

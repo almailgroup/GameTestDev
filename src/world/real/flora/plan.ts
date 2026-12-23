@@ -36,6 +36,7 @@ import { at, layout, type Rd } from "../streets/layout";
 import { Grid } from "../streets/grid";
 import { KERB_W, styleOf } from "../streets/style";
 import { centroidOf, inset, inside, minRect, rectAt, rectYaw, ringArea, type P2 } from "../blocks/mesh";
+import { setBack } from "../blocks/parking";
 import { F, FLORA, MODEL_H, STRIDE, TILE_MAX, type FloraName } from "./catalog";
 
 /** what the planting needs of the ground */
@@ -117,7 +118,7 @@ const CV = Object.fromEntries([...COVER_CLASSES, ...WILD_CLASSES].map((c, k) => 
 /** where nothing grows (mapped areas) */
 const BARE = new Set(["parking", "cemetery", "pitch", "water", "stadium", "fuel", "military", "landfill", "quarry"]);
 
-interface Seg { ax: number; az: number; bx: number; bz: number; half: number; clear: number }
+interface Seg { ax: number; az: number; bx: number; bz: number; half: number; clear: number; /** a service lane, a bridge: not what the houses look onto */ lane: boolean }
 interface Placing {
   yaw?: number;
   s?: number;
@@ -181,7 +182,7 @@ class Planter {
         for (let k = 0; k + 1 < rd.pts.length; k++) {
           const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!;
           const id = this.segs.length;
-          this.segs.push({ ax, az, bx, bz, half: rd.h, clear });
+          this.segs.push({ ax, az, bx, bz, half: rd.h, clear, lane: svc || rd.r.bridge || rd.r.tunnel || rd.r.layer !== 0 });
           const m = clear + 2;
           this.segGrid.add(id, { x0: Math.min(ax, bx) - m, z0: Math.min(az, bz) - m, x1: Math.max(ax, bx) + m, z1: Math.max(az, bz) + m });
         }
@@ -247,6 +248,13 @@ class Planter {
       if (segDist(x, z, s.ax, s.az, s.bx, s.bz) < lim) return false;
     }
     return true;
+  }
+
+  /** how far the nearest street's asphalt is (the service lanes left out, as the buildings have them), m */
+  kerbGap(x: number, z: number): number {
+    let best = Infinity;
+    for (const id of this.segGrid.query({ x0: x - 14, z0: z - 14, x1: x + 14, z1: z + 14 }, this.buf)) { const s = this.segs[id]!; if (!s.lane) best = Math.min(best, segDist(x, z, s.ax, s.az, s.bx, s.bz) - s.half); }
+    return best;
   }
 
   /** the nearest road's distance to (x, z), its direction there and which side the point is on (null: none within `reach`) */
@@ -565,7 +573,9 @@ function verges(P: Planter): void {
 /** the buildings' yards, courtyards, parks, farms and fronts */
 function lots(P: Planter): void {
   for (const b of P.p.buildings?.buildings ?? []) {
-    const ring = b.ring.map(([x, z]) => [x - P.ox, z - P.oz] as P2), lot = b.lot ? b.lot.map(([x, z]) => [x - P.ox, z - P.oz] as P2) : null;
+    const ring = b.ring.map(([x, z]) => [x - P.ox, z - P.oz] as P2), lot0 = b.lot ? b.lot.map(([x, z]) => [x - P.ox, z - P.oz] as P2) : null;
+    // (its street wall where it's drawn: further in, for the cars before it)
+    const lot = setBack(b, ring, lot0, (x, z) => P.kerbGap(x, z)) ?? lot0;
     const r = rnd(b.seed * 3 + 1);
     switch (b.kind) {
       case "villa": if (lot) yard(P, b, ring, lot, r); break;

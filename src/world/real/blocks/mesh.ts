@@ -78,7 +78,7 @@ export class Geo {
   private sign = 0;
   private wu = 0;
   private wl = 0;
-  /** a gate's leaf (its picture once over it): how far up it, 0 … 1 (−1: not one) */
+  /** a gate's leaf (its picture once over it): how far up it, 0 … 1 (−1: not one; −2: it's paving, `floor`) */
   private up = -1;
 
   constructor(cap = 4096) {
@@ -126,6 +126,9 @@ export class Geo {
       win[k3] = F.spec; win[k3 + 1] = F.y0; win[k3 + 2] = F.y1;
       wal[k4 + 2] = F.sh * 100 + 0.5; wal[k4 + 3] = F.doorKind + 16 * F.up;
       mat[k4 + 2] = F.n; mat[k4 + 3] = F.door + (F.balcony ? 64 : 0) + (F.high ? 128 : 0);
+    } else if (this.up === -2) {
+      win[k3] = 0; win[k3 + 1] = this.bay0; win[k3 + 2] = this.bay1;
+      wal[k4 + 2] = 0; wal[k4 + 3] = 0; mat[k4 + 2] = 2; mat[k4 + 3] = NO_DOOR;
     } else {
       win[k3] = this.sign; win[k3 + 1] = this.sign ? this.sy0 : 0; win[k3 + 2] = this.sign ? this.sy1 : 0;
       wal[k4 + 2] = this.up < 0 ? 340 : this.up * 100 + 0.5; wal[k4 + 3] = 0;
@@ -212,8 +215,27 @@ export class Geo {
     this.grow(4, 6);
     const i = this.v(a[0], a[1], a[2], n[0], n[1], n[2], p), j = this.v(b[0], b[1], b[2], n[0], n[1], n[2], p);
     const k = this.v(c[0], c[1], c[2], n[0], n[1], n[2], p), l = this.v(d[0], d[1], d[2], n[0], n[1], n[2], p);
-    this.tri(i, j, k); this.tri(i, k, l);
+    // (wound to face the way it's said to, whichever way round its corners were given: its other side's lit as if turned from the sun)
+    const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2];
+    if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) { this.tri(i, l, k); this.tri(i, k, j); }
+    else { this.tri(i, j, k); this.tri(i, k, l); }
   }
+
+  /**
+   * A piece of paved ground cars stand on, `a` to `b` along the wall and `d` to `c` further out: `p0` and `p1` its first and third corners' places
+   * on the paving (along the wall, out from it, m), so its tiles lie along the wall. The shader puts the
+   * tyres' marks and the oil in the bays, `pitch` m wide from `off` along (0: none).
+   */
+  floor(a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], p0: P2, p1: P2, n: [number, number, number], p: Paint, off: number, pitch: number): void {
+    this.grow(4, 6);
+    this.bay0 = off; this.bay1 = pitch; this.up = -2;
+    const at = (q: [number, number, number], s: number, m: number): number => { this.wu = Math.max(0, s); this.wl = Math.max(0, m); return this.v(q[0], q[1], q[2], n[0], n[1], n[2], p); };
+    const i = at(a, p0[0], p0[1]), j = at(b, p1[0], p0[1]), k = at(c, p1[0], p1[1]), l = at(d, p0[0], p1[1]);
+    this.up = -1; this.wu = this.wl = 0;
+    this.tri(i, l, k); this.tri(i, k, j);
+  }
+  private bay0 = 0;
+  private bay1 = 0;
 
   private tri(a: number, b: number, c: number): void {
     this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c;

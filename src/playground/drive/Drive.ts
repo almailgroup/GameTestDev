@@ -15,11 +15,12 @@ import { driveSpec, isDriveable, type DriveableName, type DriveSpec } from "../.
 import { newContact, Vehicle, type SuspensionState, type WheelPose } from "../../engine/vehicle/Vehicle";
 import { rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
-import { carLods, pickVariant, vehicleKind, type CarLods, type VehicleKind } from "../../world/traffic/vehicles";
+import type { CarSpot } from "../../world/env/carSpots";
+import { carLods, kindOrNull, pickVariant, vehicleKind, type CarLods, type VehicleKind } from "../../world/traffic/vehicles";
 import { MODELS, mixOf, pickModel, type Want } from "../../world/traffic/catalog";
 import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
-import { PlatePair, plateFor, plateText, type PlateNo } from "../../world/traffic/plates";
+import { parkedPlate, PlatePair, plateFor, plateText, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { blinkAt } from "../../world/traffic/carGlow";
 import { ENV } from "../../world/env/shared";
@@ -112,6 +113,8 @@ export interface DriveOptions {
   crowd?: { barge(at: THREE.Vector3, vel: THREE.Vector3, mass: number, radius: number): unknown } | null;
   /** taking a car from the traffic (its driver pulled out): TrafficCabs.ts */
   jack?: Jacker | null;
+  /** the world's parked cars about (x, z), and one of them handed over: gone from where it stood (real/life/parked.ts) */
+  parked?: { near(x: number, z: number, r: number, into: CarSpot[]): CarSpot[]; take(s: CarSpot): boolean } | null;
   /** what the ground is at a point (for the tyres' grip, their marks and dust); tarmac everywhere if not given */
   ground?: (x: number, y: number, z: number) => Ground;
   /** the height of the ground as it's drawn, about `y` (null: not there yet), to stand parked cars on */
@@ -203,6 +206,8 @@ const SOLID_IN = 70, SOLID_OUT = 90;
 const DRAWN = 900;
 /** the most Jolt vehicles at once (the one driven and those still rolling after) */
 const LIVE_MAX = 3;
+/** the room people leave before and behind the vehicle you're in, m */
+const ROOM = 0.4;
 /** hold the right stick this long to bring a vehicle, s */
 const SUMMON_HOLD = 0.8;
 /** seconds the main beam stays on for a tap of its button (one clear flash) */
@@ -213,6 +218,8 @@ const CELL = 64;
 const RIG_IN = 28, RIG_OUT = 45, RIG_MAX = 3;
 /** walking up to the door: give up (and get in the quick way) after this long, s */
 const WALK_UP = 9;
+/** and this long getting no nearer to it, s */
+const STUCK = 1.6;
 /** at the door, its detailed model (its door, its cabin) not in yet: wait for it this long, s, then in without */
 const WAIT_FOR = 3;
 /** (no vehicles near) */
@@ -261,7 +268,7 @@ export class Drive {
   private gaugeKey = "";
   private readonly random = rng(96501);
   /** walking up to a vehicle's door to get in: the way there (world, the last is the spot to stand) */
-  private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number; held: { x: number; y: number } | null; looked: boolean; far: boolean; wait: number; rough: boolean } | null = null;
+  private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number; held: { x: number; y: number } | null; looked: boolean; far: boolean; wait: number; rough: boolean; /** the nearest they've come to it, m, and when */ near: number; since: number } | null = null;
   /** what the walk up asks the player for (a direction on the ground, 0 … 1) */
   private readonly walkWish = new THREE.Vector2();
   /** getting in or out, animated: the timeline and how far through it */
@@ -283,6 +290,9 @@ export class Drive {
   private rigWait = 0;
   /** a car of the traffic's in reach to take (the prompt's showing), and one being held to a stop to be taken (`t`: seconds waiting) */
   private nearTake: Seen | null = null;
+  /** the world's own parked car in reach */
+  private nearParked: CarSpot | null = null;
+  private readonly about: CarSpot[] = [];
   private taking: { uid: number; t: number } | null = null;
   private readonly grabPoint = new THREE.Vector3();
   /** the driven vehicle's velocity the step before (to feel a knock), and the hardest knock since the last frame, m/s */
@@ -359,7 +369,7 @@ export class Drive {
 
   /** Is there a vehicle the player could get into right here (the prompt's showing), or walking up to one? */
   get prompting(): boolean {
-    return this.nearCar !== null || this.approach !== null || this.nearTake !== null || this.taking !== null;
+    return this.nearCar !== null || this.approach !== null || this.nearTake !== null || this.nearParked !== null || this.taking !== null;
   }
 
   /** Getting in or out (animated) right now: "approach" walking up to the door, "in", "out", or null. */
@@ -438,10 +448,12 @@ export class Drive {
       const onFeet = !player.active && player.gettingUp <= 0 && player.body.ground !== "air";
       this.nearCar = game && onFeet && !busy && !at ? this.nearest(p, player.move.heading) : null;
       // (none parked in reach: one of the traffic's, slow or stopped, to take from its driver)
-      this.nearTake = !this.nearCar && game && onFeet && !busy && !at && this.o.jack ? this.o.jack.near(p, player.move.heading) : null;
+      this.nearParked = !this.nearCar && game && onFeet && !busy && !at ? this.parkedBy(p, player.move.heading) : null;
+      this.nearTake = !this.nearCar && !this.nearParked && game && onFeet && !busy && !at && this.o.jack ? this.o.jack.near(p, player.move.heading) : null;
       if (this.taking) this.waitToTake(dt, onFeet && !busy);
-      this.showPrompt(this.taking ? null : this.nearCar, this.taking ? null : this.nearTake);
+      this.showPrompt(this.taking ? null : this.nearCar, this.taking ? null : this.nearTake, this.taking ? null : this.nearParked);
       if (pressed && this.nearCar && canBoard({ onFeet, busy, vehicleSpeed: this.speedOf(this.nearCar) })) this.startApproach(this.nearCar);
+      else if (pressed && this.nearParked && !this.taking && canBoard({ onFeet, busy, vehicleSpeed: 0 })) this.takeParked(this.nearParked);
       else if (pressed && this.nearTake && !this.taking) this.takeTraffic(this.nearTake.uid);
     }
     // bring a vehicle: B, or the right stick held in
@@ -907,6 +919,24 @@ export class Drive {
     this.nearTake = null;
   }
 
+  /** The world's parked car the player could reach (null: none): on its wheels, as it left the works. */
+  private parkedBy(p: THREE.Vector3, heading: number): CarSpot | null {
+    const l = this.o.parked?.near(p.x, p.z, 7, this.about);
+    if (!l?.length) return null;
+    const cars = l.filter(s => !s.bare && !s.paint && isDriveableModel(s.kind) && kindOrNull(s.kind));
+    const k = nearestVehicle(p.x, p.y, p.z, heading, cars.map(s => { const { length, width } = kindOrNull(s.kind)!; return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, length, width, speed: 0 }; }));
+    return k < 0 ? null : cars[k]!;
+  }
+
+  /** Get into one of the world's parked cars: it's one of these from now on, the same car where it stood (its number, its wheels as they were left). */
+  takeParked(s: CarSpot): void {
+    if (this.driven || this.approach || !this.o.parked?.take(s)) return;
+    const kind = kindOrNull(s.kind)!, c = this.add(kind, s.variant, s.x, s.y, s.z, s.yaw, parkedPlate(s.x, s.z, kind.category));
+    if (s.steer) c.spec.wheels.forEach((w, i) => { if (w.front) c.pose[i]!.steer = c.prevPose[i]!.steer = s.steer!; });
+    this.nearParked = null;
+    this.startApproach(c);
+  }
+
   /** Waiting for the car being taken to stop (given up if it's gone, too long, or the player can't now). */
   private waitToTake(dt: number, able: boolean): void {
     const jack = this.o.jack!, k = this.taking!, speed = jack.speed(k.uid);
@@ -962,7 +992,7 @@ export class Drive {
       if (local.z > mid + s.length / 2 || local.z < mid - s.length / 2 || local.x < -s.width / 2) corner(hw, front ? mid + hl : mid - hl);
     }
     path.push(to);
-    this.approach = { car: c, path, t: 0, slow: 0, held: null, looked: false, far: false, wait: 0, rough: !c.parts };
+    this.approach = { car: c, path, t: 0, slow: 0, held: null, looked: false, far: false, wait: 0, rough: !c.parts, near: Infinity, since: 0 };
     this.nearCar = null;
     this.showPrompt(null);
   }
@@ -995,10 +1025,12 @@ export class Drive {
       this.beginIn(a.car);
       return;
     }
-    if (a.t > WALK_UP) { const c = a.car; this.approach = null; this.getIn(c); return; }
     // (a run round to it if it's a way off: round from the far side)
     let left = d;
     for (let i = 1; i < a.path.length; i++) left += a.path[i]!.distanceTo(a.path[i - 1]!);
+    // (no nearer for a while: another car's too close beside it to get to the door. In all the same)
+    if (left < a.near - 0.3) { a.near = left; a.since = a.t; }
+    if (a.t > WALK_UP || a.t - a.since > STUCK) { const c = a.car; this.approach = null; this.getIn(c); return; }
     a.far = left > 2.6;
     // (slowing for the last stretch, so the walk ends with a stop, not an overshoot)
     const amount = last ? THREE.MathUtils.clamp(d / 0.9, 0.35, 1) : 1;
@@ -1662,20 +1694,20 @@ export class Drive {
 
   // ---- what's shown ----------------------------------------------------------------------------
 
-  private showPrompt(c: Car | null, take: Seen | null = null): void {
+  private showPrompt(c: Car | null, take: Seen | null = null, parked: CarSpot | null = null): void {
     const device = this.o.input.lastDevice, pad = device === "controller";
-    const key = c ? `${c.id}|${device}` : take ? `t${take.uid}|${device}` : "";
+    const key = c ? `${c.id}|${device}` : take ? `t${take.uid}|${device}` : parked ? `p${parked.x}|${parked.z}|${device}` : "";
     if (key === this.promptKey) return;
     this.promptKey = key;
-    this.prompt.hidden = !c && !take;
-    if (!c && !take) return;
+    this.prompt.hidden = !c && !take && !parked;
+    if (!c && !take && !parked) return;
     if (take) {
       // (one of the traffic's: taken from its driver)
       const what = driveSpec(take.kind.name, take.variant).label;
       this.prompt.innerHTML = pad ? `${padIcon("Y")} take the ${what}` : device === "touch" ? `Tap <b>Get in</b> to take the ${what}` : `Press <kbd>E</kbd> to take the ${what}`;
       return;
     }
-    const what = c!.spec.label;
+    const what = c ? c.spec.label : driveSpec(parked!.kind, parked!.variant).label;
     this.prompt.innerHTML = pad ? `${padIcon("Y")} get in the ${what}` : device === "touch" ? `Tap <b>Get in</b> to drive the ${what}` : `Press <kbd>E</kbd> to get in the ${what}`;
   }
 
@@ -1712,6 +1744,21 @@ export class Drive {
     let any = false;
     for (const c of this.cars) if (Math.abs(c.pos.x - p.x) < r && Math.abs(c.pos.z - p.z) < r) { any = true; break; }
     return any ? this.debug.filter(c => Math.abs(c.x - p.x) < r && Math.abs(c.z - p.z) < r) : NONE;
+  }
+
+  /**
+   * Those standing or creeping within `r` m, for the people about to walk round (`to`: their list of vehicles). They make
+   * room for the one you're in before it touches them (it's added first; true: there is one).
+   */
+  standing(to: { add(x: number, z: number, yaw: number, hw: number, hl: number, v: number): void }, x: number, z: number, r: number): boolean {
+    const d = this.driven, slow = !!d && this.speedOf(d) < 6.5;
+    if (slow) to.add(d.pos.x, d.pos.z, yawOf(d.rot), d.spec.width / 2, d.spec.length / 2 + ROOM, this.speedOf(d));
+    for (const c of this.cars) {
+      if (c === d || Math.abs(c.pos.x - x) > r || Math.abs(c.pos.z - z) > r) continue;
+      const v = this.speedOf(c);
+      if (v < 6.5) to.add(c.pos.x, c.pos.z, yawOf(c.rot), c.spec.width / 2, c.spec.length / 2, v);
+    }
+    return slow;
   }
 
   /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say (`walk`: walking up and opening the door, as E does) */

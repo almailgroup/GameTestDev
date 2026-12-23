@@ -262,7 +262,7 @@ export class ParkedCars {
       // its wheels: in full close by, plain ones further off, none far away
       // (each stopped with its spokes somewhere else)
       const spin = ((s.x * 7.13 + s.z * 3.71) % 6.2832 + 6.2832) % 6.2832;
-      if (o.lod < 3 && !s.bare) for (let k = 0; k < wheels.length; k++) { const w = wheels[k]!; this.wheels.add(m, 0, w, w.radius + (st?.wheels[k] ?? 0), 0, spin, o.lod === 0, w.shade, o.lod === 2); }
+      if (o.lod < 3 && !s.bare) for (let k = 0; k < wheels.length; k++) { const w = wheels[k]!; this.wheels.add(m, 0, w, w.radius + (st?.wheels[k] ?? 0), s.steer && w.z > 0 ? s.steer : 0, spin, o.lod === 0, w.shade, o.lod === 2); }
       if (o.d2 < this.shade.reach2 && !s.bare && wheels.length > 1) {
         const b = o.look.lods.geometries[0]!.boundingBox, w = wheels[0]!, r = wheels[wheels.length - 1]!;
         this.shade.add(m, 0, Math.abs(w.x) + w.width / 2, b ? (b.max.z - b.min.z) / 2 : w.z - r.z, Math.abs(w.x), w.z, r.z, w.width / 2);

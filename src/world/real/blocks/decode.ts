@@ -136,5 +136,7 @@ export interface BlockEnv {
   sink?: number;
   /** draw the trees (palms in yards, on farms, in parks) as plain shapes too (default true: until a tree layer draws BlockSpots.trees) */
   trees?: boolean;
+  /** is (x, z) on a landmark's own ground (nobody parks there)? */
+  clear?(x: number, z: number): boolean;
 }
 

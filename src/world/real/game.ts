@@ -55,6 +55,7 @@ import { Carried } from "../../playground/crowd/Carried";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { RealLife } from "./life/RealLife";
+import { StoodCars } from "./life/stoodCars";
 import { trafficRoads } from "./life/roads";
 import type { Road } from "../traffic/roads";
 import type { Environment } from "../env/Environment";
@@ -82,7 +83,7 @@ import { WorkerSites } from "./sitesBuilder";
 import { onRoads } from "./siteGround";
 import { RealInfra } from "./infra/RealInfra";
 import { BayCars } from "./bayCars";
-import { RoadSkin, siteFloors, tileStreets } from "./roadSkin";
+import { houseFronts, RoadSkin, siteFloors, tileStreets } from "./roadSkin";
 import { airNow } from "../env/airNow";
 import { ENV } from "../env/shared";
 import { trimServiceRoads } from "./siteStreets";
@@ -274,12 +275,14 @@ export async function startReal(s: Shared): Promise<void> {
   const probe = new StaticProbe(world, true);
   // the streets as they're drawn, for the cars' wheels to stand on
   const skin = new RoadSkin(world, tileStreets((i, j) => rw.streetsOf(i, j)));
+  /** the strips and ramps before the houses, over them */
+  const fronts = new RoadSkin(world, houseFronts((i, j) => rw.padsOf(i, j)));
   /** and the built sites' floors (a fuel station's slab), once there are sites */
   let floors: RoadSkin | null = null;
   /** the drawn ground's height at (x, z) about `y`: a street's surface, a deck, or the bare ground */
   const standAt = (x: number, z: number, y: number): number | null => {
-    if (rw.groundDetail(x, z) < 2 || !skin.known(x, z)) return null;
-    const g = rw.floorAt(x, z, y + 0.6), t = skin.top(x, z, y + 0.6);
+    if (rw.groundDetail(x, z) < 2 || !skin.known(x, z) || !fronts.known(x, z)) return null;
+    const g = Math.max(rw.floorAt(x, z, y + 0.6), fronts.top(x, z, y + 0.6)?.y ?? -Infinity), t = skin.top(x, z, y + 0.6);
     return t && t.y > g - 0.4 ? Math.max(t.y, g) : g;
   };
   /** or a floor the physics has over that (a fuel station's slab): not for the streets' parked cars, which would find their own boxes */
@@ -289,7 +292,8 @@ export async function startReal(s: Shared): Promise<void> {
     return Math.max(g, probe.groundY(x, y + 0.4, z, 0.8) ?? -Infinity, floors?.top(x, z, y + 0.4)?.y ?? -Infinity);
   };
   const underWheel = (x: number, y: number, z: number): Ground => {
-    const t = skin.top(x, z, y + 0.25);
+    const t = skin.top(x, z, y + 0.25), laid = fronts.top(x, z, y + 0.25);
+    if (laid && laid.y > (t?.y ?? y - 0.4)) return laid.ground;
     if (t && t.y > y - 0.25) return t.ground;
     const f = floors?.top(x, z, y + 0.25);
     return f && f.y > y - 0.25 ? f.ground : rw.groundKind(x, z);
@@ -331,10 +335,11 @@ export async function startReal(s: Shared): Promise<void> {
     // (in at the buildings' real doors, and about in the ones that are open)
     indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
+    yours: (to, x, z, r) => drive.standing(to, x, z, r),
   });
   // (the bags, cups and phones in their hands)
   const carried = new Carried(scene, quality.crowd + 8);
-  realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, mobile: quality.mobile });
+  realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, solids, hour: () => env.timeOfDay, mobile: quality.mobile });
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   parked.standOn = s => (s.ground ? standAt : null);
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
@@ -474,7 +479,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
   const drive = new Drive({
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs,
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s) },
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
@@ -482,6 +487,8 @@ export async function startReal(s: Shared): Promise<void> {
     tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
     horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
   });
+  /** your own cars, standing, on the people's map */
+  const stoodCars = new StoodCars(foot, (q, r) => drive.near(q, r));
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
@@ -678,6 +685,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (the drawn streets for wheels: round the player, the cars moving, and the wrecks near)
     for (const c of traffic.crashedNear) { c.read(_wreck, _turn); bodies.push({ x: _wreck.x, z: _wreck.z }); }
     skin.update(bodies, quality.mobile ? 1 : 2);
+    fronts.update(bodies, 1, 0.5);
     floors?.update(bodies, 1, 1);
     // the landmarks and sites round there (the skyline from everywhere), their physics by you and the vehicles
     const ts = performance.now();
@@ -767,6 +775,7 @@ export async function startReal(s: Shared): Promise<void> {
     cabs.update(animDt, camera);
     const tt = performance.now();
     life.heat = env.weather === "winter" ? 0 : 1;
+    stoodCars.update(p, animDt);
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);
     const tp = performance.now();

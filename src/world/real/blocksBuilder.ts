@@ -11,8 +11,8 @@ import type { Plan } from "./blocks/plan";
 import { buildShell, buildStorey, type BuiltShell, type BuiltStorey } from "./interiors/build";
 import { gridHeight, type GroundGrid } from "./ground";
 import { TILE } from "./geo";
-import { patchSolids, type PatchSolids } from "./physicsStream";
-import { keepClear, unpackPolys } from "./sites";
+import { patchSolids, streetSquares, type PatchSolids } from "./physicsStream";
+import { inPoly, keepClear, unpackPolys } from "./sites";
 import { unpackRoads } from "./packedRoads";
 import type { RealTile } from "./types";
 import { fetchRetry } from "./fetchRetry";
@@ -59,6 +59,8 @@ export interface BlocksResult {
   lamps: Float32Array;
   /** the physics (lod 0), split by the physics patch each piece is on */
   solids: PatchSolids | null;
+  /** (lod 0) the houses' parking strips and ramps (`arrays.pads`), by the streets' squares (streetSquares): they go into the physics with them (null: none) */
+  pads: (Float32Array | null)[] | null;
   /** the outlines (if asked): n, then n × (x, z), outline after outline (world) */
   outlines: Float32Array | null;
   /** how long it took to draw, ms */
@@ -112,16 +114,17 @@ export function groundOf(g: BlocksGround): (x: number, z: number) => number {
 /** draw a job's buildings (wherever: here, or in the worker) */
 export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
   const t0 = performance.now();
+  const polys = job.clear ? unpackPolys(job.clear) : [];
   let cleared = 0;
-  if (job.clear) {
-    const { kept, removed } = keepClear(bt.buildings, unpackPolys(job.clear));
+  if (polys.length) {
+    const { kept, removed } = keepClear(bt.buildings, polys);
     if (removed) { bt = { ...bt, buildings: kept }; cleared = removed; }
   }
   const roads = job.roads ? unpackRoads(job.roads) : undefined;
   // (the buildings face the streets, not the service lanes behind them; the cars along the kerbs keep off both)
   const tile = { i: job.i, j: job.j, roads: roads?.filter(r => r.cls !== "service") } as unknown as Pick<RealTile, "i" | "j"> & Partial<RealTile>;
   const ground = groundOf(job.ground);
-  const a = drawArrays(tile, bt, { ground, mobile: job.mobile, sink: job.sink, trees: !job.furnish }, job.lod, roads);
+  const a = drawArrays(tile, bt, { ground, mobile: job.mobile, sink: job.sink, trees: !job.furnish, clear: (x, z) => polys.some(p => inPoly(x, z, p)) }, job.lod, roads);
   let roof: Float32Array | null = null;
   if (job.furnish) {
     const ox = job.i * TILE, oz = job.j * TILE, by = [a.inst.tank, a.inst.ac, a.inst.dish];
@@ -153,7 +156,8 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
     }
   }
   const solids = job.lod === 0 ? patchSolids(job.i, job.j, a.boxes, a.tris, a.boxOf, a.triOf) : null;
-  return { arrays: a, lamps, solids, outlines, ms: performance.now() - t0, cleared, roof, uses: landUse(bt) };
+  const pads = a.pads.length ? streetSquares(job.i, job.j, a.pads) : null;
+  return { arrays: a, lamps, solids, pads, outlines, ms: performance.now() - t0, cleared, roof, uses: landUse(bt) };
 }
 
 /** the plans of the buildings opened lately */
@@ -195,12 +199,13 @@ export function openTransferables(r: OpenResult): Transferable[] {
 
 /** the buffers a result can hand over rather than copy */
 export function transferables(r: BlocksResult): Transferable[] {
-  const a = r.arrays, t: ArrayBufferLike[] = [a.boxes.buffer, a.tris.buffer, r.lamps.buffer];
+  const a = r.arrays, t: ArrayBufferLike[] = [a.boxes.buffer, a.tris.buffer, a.pads.buffer, r.lamps.buffer];
   if (a.mesh) t.push(a.mesh.pos.buffer, a.mesh.nor.buffer, a.mesh.col.buffer, a.mesh.fx.buffer, a.mesh.win.buffer, a.mesh.wal.buffer, a.mesh.mat.buffer, a.mesh.idx.buffer);
   t.push(a.homes.buffer, a.doors.buffer);
   for (const v of Object.values(a.inst)) if (v) t.push(v.buffer);
   if (r.outlines) t.push(r.outlines.buffer);
   if (r.roof) t.push(r.roof.buffer);
+  for (const p of r.pads ?? []) if (p) t.push(p.buffer);
   for (const p of r.solids ?? []) if (p) { t.push(p.boxes.buffer, p.tris.buffer); if (p.boxOf) t.push(p.boxOf.buffer); if (p.triOf) t.push(p.triOf.buffer); }
   return t as Transferable[];
 }

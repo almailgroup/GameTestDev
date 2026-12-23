@@ -1,10 +1,11 @@
 /**
  * Real-size Kuwait: where a tile's buildings (drawn in full, lod 0) have cars parked and people about.
  *
- * - cars: under a villa's mazalla and in its front yard, in rows on a co-op's or a mosque's forecourt,
- *   and up on the pavement along the town's streets in front of the houses, the flats and the shops
- *   (as every Kuwaiti street has them), never in a junction, on another road or in a wall; each one
- *   solid (a box in the buildings' physics, so the traffic's and the people's probes see it too)
+ * - cars: before a villa's wall (parking.ts), under its mazalla and in its front yard, in rows on a
+ *   co-op's or a mosque's forecourt, on the empty sandy plots, and up on the pavement along the town's
+ *   streets in front of the houses, the flats and the shops (as every Kuwaiti street has them), never in
+ *   a junction, on another road or in a wall. Every place is written down with how readily it's taken
+ *   (`stay`); who stands there now, and what's solid of it, is life/RealLife.ts's
  * - people: browsing at the shop fronts, queueing at a co-op's doors, waiting and talking outside a
  *   mosque, strolling and talking in a park; and the ways in: shops', cafés', offices', mosques' and
  *   flats' doors, villas' gates (the crowd's `Hangout`s)
@@ -14,18 +15,28 @@
  */
 import type { Hangout, What } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
-import type { RealBuilding } from "./decode";
+import { FLAG, type RealBuilding } from "./decode";
 import { lampStations } from "../life/lampPlan";
+import { styleOf } from "../streets/style";
+import { sit } from "./parking";
 import { centroidOf, inside, minRect, rectAt, rng, type P2 } from "./mesh";
 
-/** a parked car's spot: the middle of its footprint (wheels on the ground), its yaw (nose +z), where */
-export interface CarPlace { x: number; y: number; z: number; yaw: number; where: "home" | "street" | "shop" | "lot" }
+/** what kind of place a car's parked at: a house's, a diwaniya's guests', a block of flats', a shop's or a public building's, a lot of its own, an empty plot */
+export type ParkedAt = "home" | "guests" | "flat" | "shop" | "lot" | "sand";
+/**
+ * A parked car's place: the middle of its footprint (wheels on the ground), its yaw (nose +z), where.
+ * `stay`: 0 … 1, somebody's there while less than that share of such places is taken (parking.ts
+ * `occupancy`); `steer`: its front wheels left turned, radians; `long`: the longest car that fits, m
+ */
+export interface CarPlace { x: number; y: number; z: number; yaw: number; where: ParkedAt; stay: number; steer: number; long: number }
 
 /** what life.ts needs of draw.ts's context */
 export interface LifeCtx {
   ox: number;
   oz: number;
-  env: { ground: (x: number, z: number) => number; mobile?: boolean };
+  env: { ground: (x: number, z: number) => number; mobile?: boolean; clear?: (x: number, z: number) => boolean };
+  /** what stands on the ground already that a car mustn't touch */
+  stood: Stood;
   spots: { cars: CarPlace[]; people: Hangout[] };
   box(cx: number, y0: number, cz: number, hx: number, hz: number, y1: number, yaw: number): void;
 }
@@ -52,13 +63,39 @@ export function rectsMeet(ax: number, az: number, aw: number, ad: number, ay: nu
   return true;
 }
 
-/** Park a car (local x, z; y absolute), solid. */
-export function park(c: LifeCtx, x: number, y: number, z: number, yaw: number, where: CarPlace["where"]): void {
-  c.spots.cars.push({ x: x + c.ox, y, z: z + c.oz, yaw, where });
-  // (solid from a little into the ground under it: nothing gets under a car, and nothing stands on air)
-  let lo = y;
-  for (const [px, pz] of footprint(x, z, yaw)) lo = Math.min(lo, c.env.ground(px + c.ox, pz + c.oz));
-  c.box(x, lo - 0.3, z, CAR_HALF.w - 0.08, CAR_HALF.l - 0.15, y + 1.75, yaw);
+/** What stands about a tile, as turned rectangles by square of ground: the parked cars, posts, pots; and the ground kept free of cars along the kerbs (`keep`: a driveway). */
+export class Stood {
+  private readonly cells = new Map<number, number[]>();
+  private readonly R: number[] = [];
+  private static readonly CELL = 8;
+
+  private file(x: number, z: number, hw: number, hl: number, yaw: number, kept: number): void {
+    const C = Stood.CELL, r = Math.hypot(hw, hl), id = this.R.length;
+    this.R.push(x, z, hw, hl, yaw, kept);
+    for (let a = Math.floor((x - r) / C); a <= Math.floor((x + r) / C); a++) for (let b = Math.floor((z - r) / C); b <= Math.floor((z + r) / C); b++) { const k = a * 100003 + b; (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(id); }
+  }
+  /** half sizes along its own x and z, turned `yaw` */
+  add(x: number, z: number, hw: number, hl: number, yaw: number): void { this.file(x, z, hw, hl, yaw, 0); }
+  keep(x: number, z: number, hw: number, hl: number, yaw: number): void { this.file(x, z, hw, hl, yaw, 1); }
+
+  /** is there room here, with `gap` to spare (`kerb`: and none of the ground kept free)? */
+  free(x: number, z: number, hw: number, hl: number, yaw: number, gap: number, kerb = false): boolean {
+    const C = Stood.CELL, r = Math.hypot(hw, hl) + gap, R = this.R;
+    for (let a = Math.floor((x - r) / C); a <= Math.floor((x + r) / C); a++) for (let b = Math.floor((z - r) / C); b <= Math.floor((z + r) / C); b++) {
+      for (const q of this.cells.get(a * 100003 + b) ?? []) if ((kerb || !R[q + 5]) && rectsMeet(x, z, hw + gap, hl + gap, yaw, R[q]!, R[q + 1]!, R[q + 2]!, R[q + 3]!, R[q + 4]!)) return false;
+    }
+    return true;
+  }
+}
+
+/** a car's half width as the places reckon it (its mirrors folded), m */
+export const HALF_W = 1.02;
+
+/** Write a car's place down (local x, z; y absolute). */
+export function park(c: LifeCtx, x: number, y: number, z: number, yaw: number, where: ParkedAt, o: { stay: number; steer?: number; long?: number }): void {
+  const long = o.long ?? CAR_HALF.l * 2 + 0.3;
+  c.spots.cars.push({ x: x + c.ox, y, z: z + c.oz, yaw, where, stay: o.stay, steer: o.steer ?? 0, long });
+  c.stood.add(x, z, HALF_W, Math.min(2.75, long / 2), yaw);
 }
 
 /** the corners and the middle of a car's footprint at (x, z), turned yaw (nose +z) */
@@ -69,24 +106,25 @@ function footprint(x: number, z: number, yaw: number, pad = 0): P2[] {
   return [P(-w, -l), P(w, -l), P(w, l), P(-w, l), P(0, 0), P(-w, 0), P(w, 0)];
 }
 
-/** Rows of cars on a forecourt: the part of a lot clear of its building, nose in towards it. */
+/** Rows of cars on a forecourt: the part of a lot clear of its building, nose in towards it (some tail in), none quite like the next. */
 export function lotCars(c: LifeCtx, ring: P2[], lot: P2[], most: number, fill: number, seed: number): void {
   const r = rng(seed), q = minRect(lot);
-  const pitch = 2.7, deep = 5.6;
+  const pitch = 2.75, deep = 5.7;
   let n = 0;
   const nu = Math.floor((q.a * 2 - 2) / pitch), nv = Math.floor((q.b * 2 - 2) / deep);
   const [bx, bz] = centroidOf(ring);
   for (let iv = 0; iv < nv && n < most; iv++) for (let iu = 0; iu < nu && n < most; iu++) {
     if (r() > fill) continue;
-    const s = -1 + (1 + iu * pitch + pitch / 2) / q.a, t = -1 + (1 + iv * deep + deep / 2) / q.b;
-    const [x, z] = rectAt(q, s, t);
+    const k = sit(r, 0.65), s = -1 + (1 + iu * pitch + pitch / 2 + k.along) / q.a, t = -1 + (1 + iv * deep + deep / 2) / q.b;
+    let [x, z] = rectAt(q, s, t);
     // (nose towards the building: across the rows, the rect's short axis)
-    const ax = -q.uz, az = q.ux, toward = (bx - x) * ax + (bz - z) * az > 0 ? 1 : -1;
-    const yaw = Math.atan2(ax * toward, az * toward);
-    const pts = footprint(x, z, yaw, 0.15);
+    const ax = -q.uz, az = q.ux, toward = (bx - x) * ax + (bz - z) * az > 0 ? 1 : -1, yaw = Math.atan2(ax * toward, az * toward) + (k.back ? Math.PI : 0) + k.yaw;
+    x -= ax * toward * (k.deep - 0.25); z -= az * toward * (k.deep - 0.25);
+    const pts = footprint(x, z, yaw, 0.15), stay = r();
     if (!pts.every(([px, pz]) => inside(px, pz, lot) && distToRing(px, pz, lot) > 0.5)) continue;
     if (ring.length && pts.some(([px, pz]) => inside(px, pz, ring) || distToRing(px, pz, ring) < 1.2)) continue;
-    park(c, x, c.env.ground(x + c.ox, z + c.oz), z, yaw, "lot");
+    if (!c.stood.free(x, z, HALF_W, CAR_HALF.l + 0.1, yaw, 0.12)) continue;
+    park(c, x, c.env.ground(x + c.ox, z + c.oz), z, yaw, "lot", { stay, steer: k.steer, long: 5.35 });
     n++;
   }
 }
@@ -94,8 +132,9 @@ export function lotCars(c: LifeCtx, ring: P2[], lot: P2[], most: number, fill: n
 /** what a building is to the street in front of it (who parks there, how likely) */
 function frontage(b: RealBuilding): { where: CarPlace["where"]; p: number } | null {
   switch (b.kind) {
-    case "villa": case "diwaniya": return { where: "home", p: 0.42 };
-    case "apartment": return { where: (b.flags & 16) ? "shop" : "home", p: (b.flags & 16) ? 0.72 : 0.6 };
+    // (a diwaniya's: its guests, in the evening)
+    case "villa": case "diwaniya": return b.kind === "diwaniya" || b.flags & FLAG.DIWANIYA ? { where: "guests", p: 0.62 } : { where: "home", p: 0.42 };
+    case "apartment": return { where: (b.flags & 16) ? "shop" : "flat", p: (b.flags & 16) ? 0.72 : 0.6 };
     case "commercial": case "baqala": case "coop": case "mall": return { where: "shop", p: 0.72 };
     case "mosque": return { where: "shop", p: 0.6 };
     case "civic": case "hospital": case "school": case "tower": return { where: "shop", p: 0.5 };
@@ -105,18 +144,9 @@ function frontage(b: RealBuilding): { where: CarPlace["where"]; p: number } | nu
 
 interface Local { b: RealBuilding; ring: P2[]; lot: P2[] | null }
 
-/**
- * The cars along the kerbs: up on the pavement beside the town's streets, one every 6–7 m where
- * there's a house, a block of flats or a shop in front (more by the shops), never within 14 m of a
- * junction, nor where the footprint touches a wall, a building, another road or another car; nor
- * what stands out from the buildings (`keep`: middle x, z, half sizes, turn, local: their steps, their
- * porches' columns, the way out of their doors).
- */
-export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: number, keep: readonly number[] = []): void {
-  const ox = c.ox, oz = c.oz;
-  // the buildings and lots by 24 m cell (local)
+/** the buildings and lots by 24 m square (local): those near a point */
+function nearby(local: readonly Local[]): (x: number, z: number, r: number) => Local[] {
   const CELL = 24, cells = new Map<number, Local[]>();
-  const key = (x: number, z: number) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
   for (const l of local) {
     const shape = l.lot ?? l.ring;
     if (shape.length < 3) continue;
@@ -127,10 +157,9 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
       (cells.get(k) ?? cells.set(k, []).get(k)!).push(l);
     }
   }
-  const mark = new Map<Local, number>();
+  const mark = new Map<Local, number>(), out: Local[] = [];
   let stamp = 0;
-  const out: Local[] = [];
-  const near = (x: number, z: number, r: number): Local[] => {
+  return (x, z, r) => {
     out.length = 0;
     stamp++;
     for (let a = Math.floor((x - r) / CELL); a <= Math.floor((x + r) / CELL); a++) for (let b = Math.floor((z - r) / CELL); b <= Math.floor((z + r) / CELL); b++) {
@@ -138,10 +167,41 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
     }
     return out;
   };
+}
+
+/** a road, its points local, how far along each is, and what a point `s` along it is */
+function wayAlong(road: PackedRoad, ox: number, oz: number): { L: number; at(s: number): { x: number; z: number; tx: number; tz: number; y: number } } {
+  const pts = road.pts.map(([x, z]) => [x - ox, z - oz] as P2), cum = [0];
+  for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1]! + Math.hypot(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1]));
+  return {
+    L: cum[cum.length - 1]!,
+    at: s => {
+      let k = 1;
+      while (k < pts.length - 1 && cum[k]! < s) k++;
+      const a = pts[k - 1]!, b = pts[k]!, l = cum[k]! - cum[k - 1]! || 1, u = (s - cum[k - 1]!) / l;
+      return { x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u, tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l, y: road.ys[k - 1]! + (road.ys[k]! - road.ys[k - 1]!) * u };
+    },
+  };
+}
+
+/** a street people live on (or shop on): town, on the ground, nothing fast */
+const parkable = (road: PackedRoad): boolean => road.flat && road.urban && !road.roundabout && !road.cls.endsWith("_link") && road.cls !== "motorway" && road.cls !== "trunk";
+
+/**
+ * The cars along the kerbs: up on the pavement beside the town's streets, or with two wheels on it
+ * where the street's wide enough, a few metres apart, most facing the way the traffic goes, one every 6–8 m where
+ * there's a house, a block of flats or a shop in front (more by the shops), never within 14 m of a
+ * junction, nor where the footprint touches a wall, a building, another road, another car, or what
+ * `c.stood` has: the buildings' steps, their porches' columns, the ways out of their doors, the houses' own
+ * strips and ramps.
+ */
+export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: number): void {
+  const ox = c.ox, oz = c.oz, near = nearby(local), CELL = 24;
+  const key = (x: number, z: number) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
   // every road's centre line (local) by 24 m cell, to keep off them
   const segs = new Map<number, { r: PackedRoad; ax: number; az: number; bx: number; bz: number }[]>();
   for (const r of roads) for (let k = 1; k < r.pts.length; k++) {
-    const ax = r.pts[k - 1]![0] - ox, az = r.pts[k - 1]![1] - oz, bx = r.pts[k]![0] - ox, bz = r.pts[k]![1] - oz, m = r.width / 2 + 3;
+    const ax = r.pts[k - 1]![0] - ox, az = r.pts[k - 1]![1] - oz, bx = r.pts[k]![0] - ox, bz = r.pts[k]![1] - oz, m = r.width / 2 + 4;
     for (let a = Math.floor((Math.min(ax, bx) - m) / CELL); a <= Math.floor((Math.max(ax, bx) + m) / CELL); a++) {
       for (let b = Math.floor((Math.min(az, bz) - m) / CELL); b <= Math.floor((Math.max(az, bz) + m) / CELL); b++) {
         const kk = a * 100003 + b;
@@ -149,36 +209,18 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
       }
     }
   }
-  const things = new Map<number, number[]>();
-  for (let q = 0; q < keep.length; q += 5) {
-    const R = Math.hypot(keep[q + 2]!, keep[q + 3]!);
-    for (let a = Math.floor((keep[q]! - R) / CELL); a <= Math.floor((keep[q]! + R) / CELL); a++) for (let b = Math.floor((keep[q + 1]! - R) / CELL); b <= Math.floor((keep[q + 1]! + R) / CELL); b++) { const k = a * 100003 + b; (things.get(k) ?? things.set(k, []).get(k)!).push(q); }
-  }
-  /** would a car here touch any of those? */
-  const touches = (x: number, z: number, yaw: number): boolean => {
-    const R = CAR_HALF.l + 0.2;
-    for (let a = Math.floor((x - R) / CELL); a <= Math.floor((x + R) / CELL); a++) for (let b = Math.floor((z - R) / CELL); b <= Math.floor((z + R) / CELL); b++) {
-      for (const q of things.get(a * 100003 + b) ?? []) if (rectsMeet(x, z, CAR_HALF.w + 0.1, CAR_HALF.l + 0.1, yaw, keep[q]!, keep[q + 1]!, keep[q + 2]!, keep[q + 3]!, keep[q + 4]!)) return true;
-    }
-    return false;
-  };
-  const onRoad = (x: number, z: number) => {
+  /** within `m` of a road's edge (`own`: not this one's) */
+  const onRoad = (x: number, z: number, m: number, own: PackedRoad | null) => {
     for (const s of segs.get(key(x, z)) ?? []) {
-      if (!s.r.flat) continue;
-      if (segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.r.width / 2 + 0.35) return true;
+      if (!s.r.flat || s.r === own) continue;
+      if (segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.r.width / 2 + m) return true;
     }
     return false;
   };
-  // the cars so far (theirs and the lots'), to keep apart
-  const taken: P2[] = c.spots.cars.map(p => [p.x - ox, p.z - oz] as P2);
-  const free = (x: number, z: number) => taken.every(([tx, tz]) => (tx - x) ** 2 + (tz - z) ** 2 > 5.4 * 5.4);
   const r = rng(seed);
   for (const road of roads) {
-    if (!road.flat || !road.urban || road.roundabout || road.cls.endsWith("_link") || road.cls === "motorway" || road.cls === "trunk") continue;
-    const pts = road.pts.map(([x, z]) => [x - ox, z - oz] as P2), h = road.width / 2;
-    const cum = [0];
-    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1]! + Math.hypot(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1]));
-    const L = cum[cum.length - 1]!;
+    if (!parkable(road)) continue;
+    const way = wayAlong(road, ox, oz), L = way.L, h = road.width / 2;
     const s0 = road.ja ? 14 : 4, s1 = L - (road.jb ? 14 : 4);
     if (s1 - s0 < 6) continue;
     const sides = road.oneWay ? [1] : [1, -1];
@@ -186,22 +228,16 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
     const lamps = lampStations(road, L, road.phase, c.env.mobile ?? false);
     for (const side of sides) {
       // (a run of cars, bumper to bumper with a gap, broken where nobody parks)
-      for (let s = s0 + 3 + r() * 3; s < s1 - 2.5; s += 6.1 + r() * 1.2) {
-        let k = 1;
-        while (k < pts.length - 1 && cum[k]! < s) k++;
-        const a = pts[k - 1]!, b = pts[k]!, l = cum[k]! - cum[k - 1]! || 1, u = (s - cum[k - 1]!) / l;
-        const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, cx = a[0] + (b[0] - a[0]) * u, cz = a[1] + (b[1] - a[1]) * u;
-        const y = road.ys[k - 1]! + (road.ys[k]! - road.ys[k - 1]!) * u;
+      for (let s = s0 + 3 + r() * 3; s < s1 - 2.5; s += 5.95 + r() * r() * 2.6) {
+        const { x: cx, z: cz, tx, tz, y } = way.at(s), k = sit(r, 0.7), half = road.width >= 7.8 && road.cls !== "primary" && road.cls !== "secondary" && r() < 0.34, roll = r(), against = r() < 0.2;
         // (on the pavement: its right, seen along the points, is (-tz, tx))
-        const off = h + 0.3 + 0.3 + CAR_HALF.w, x = cx - tz * off * side, z = cz + tx * off * side;
-        const roll = r();
-        if (!free(x, z)) continue;
+        const off = h + (half ? 0.62 : 0.6 + CAR_HALF.w) + k.along * 0.6, x = cx - tz * off * side, z = cz + tx * off * side;
         if (lamps.some(l => l.side === side && Math.abs(l.s - s) < CAR_HALF.l + 0.6)) continue;
-        const yaw = side > 0 ? Math.atan2(tx, tz) : Math.atan2(-tx, -tz);
+        const yaw = (side > 0 ? Math.atan2(tx, tz) : Math.atan2(-tx, -tz)) + (against ? Math.PI : 0) + k.yaw * 0.6;
         const foot = footprint(x, z, yaw, 0.12);
-        if (foot.some(([px, pz]) => onRoad(px, pz))) continue;
+        if (foot.some(([px, pz]) => onRoad(px, pz, 0.35, half ? road : null))) continue;
         // who's in front
-        let best: { where: CarPlace["where"]; p: number } | null = null, bd = 16;
+        let best: { where: ParkedAt; p: number } | null = null, bd = 16;
         for (const l2 of near(x, z, 16)) {
           const f = frontage(l2.b);
           if (!f) continue;
@@ -217,9 +253,46 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
           }
           if (blocked) break;
         }
-        if (blocked || touches(x, z, yaw)) continue;
-        park(c, x, y + 0.05 + 0.13, z, yaw, best.where);
-        taken.push([x, z]);
+        if (blocked || !c.stood.free(x, z, HALF_W, CAR_HALF.l + 0.15, yaw, 0.14, true)) continue;
+        // (on the pavement's top, or halfway between it and the road)
+        park(c, x, y + 0.05 + (half ? 0.08 : 0.13), z, yaw, best.where, { stay: r(), steer: k.steer, long: 5.5 });
+      }
+    }
+  }
+  sandPlots(c, near, roads, r, (x, z) => onRoad(x, z, 3.6, null));
+}
+
+/** an empty plot between the houses: this far along the street and in from it, m */
+const PLOT = { along: 8, in: 6.5 } as const;
+
+/** The cars on the empty plots by the streets, where the pavement ends in sand: a few to a plot, however they were left. */
+function sandPlots(c: LifeCtx, near: (x: number, z: number, r: number) => Local[], roads: PackedRoad[], r: () => number, road: (x: number, z: number) => boolean): void {
+  let left = c.env.mobile ? 3 : 7;
+  for (const q of roads) {
+    if (!parkable(q) || styleOf(q.cls).rank < 4 || left <= 0) continue;
+    const way = wayAlong(q, c.ox, c.oz);
+    for (let s = 24; s < way.L - 24 && left > 0; s += 24) for (const side of [1, -1]) {
+      const { x: cx, z: cz, tx, tz } = way.at(s), off = q.width / 2 + 3.9 + PLOT.in, nx = -tz * side, nz = tx * side, x = cx + nx * off, z = cz + nz * off;
+      // (somebody lives by it, and nothing's on it)
+      let homes = 0, next = false, busy = false;
+      for (const l of near(x, z, 34)) {
+        const shape = l.lot ?? l.ring;
+        if (l.b.kind === "villa" || l.b.kind === "apartment" || l.b.kind === "mosque") { homes++; next ||= distToRing(x, z, shape) < 16; }
+        for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]] as const) { const px = x + tx * PLOT.along * a + nx * PLOT.in * b, pz = z + tz * PLOT.along * a + nz * PLOT.in * b; if (inside(px, pz, shape) || distToRing(px, pz, shape) < 1.2) { busy = true; break; } }
+        if (busy) break;
+      }
+      const roll = r();
+      if (busy || !next || homes < 3 || roll > 0.6 || c.env.clear?.(x + c.ox, z + c.oz)) continue;
+      if ([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, 1]].some(([a, b]) => road(x + tx * PLOT.along * a! + nx * PLOT.in * b!, z + tz * PLOT.along * a! + nz * PLOT.in * b!))) continue;
+      // (between the houses: not a verge with another road behind it)
+      if ([12, 18, 24].some(d => [-10, 0, 10].some(a => road(x + tx * a + nx * d, z + tz * a + nz * d)))) continue;
+      left--;
+      const face = Math.atan2(nx, nz) + (r() - 0.5) * 0.5, most = 3 + Math.floor(r() * 4);
+      for (let k = 0, n = 0; k < 16 && n < most; k++) {
+        const a = (r() * 2 - 1) * (PLOT.along - 2.4), b = (r() * 2 - 1) * (PLOT.in - 2.6), px = x + tx * a + nx * b, pz = z + tz * a + nz * b, yaw = face + (r() < 0.25 ? Math.PI / 2 : 0) + (r() < 0.4 ? Math.PI : 0) + (r() - 0.5) * 0.45;
+        if (!c.stood.free(px, pz, HALF_W, CAR_HALF.l + 0.2, yaw, 0.55, true)) continue;
+        park(c, px, c.env.ground(px + c.ox, pz + c.oz), pz, yaw, "sand", { stay: r(), steer: r() < 0.4 ? (r() - 0.5) * 0.9 : 0, long: 5.6 });
+        n++;
       }
     }
   }

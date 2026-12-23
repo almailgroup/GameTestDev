@@ -134,11 +134,20 @@ const FACADE = /* glsl */ `
       vec2 q = clamp(vec2(vWall.x / vWall.y, P.y / (vWin.z - vWin.y)), 0.004, 0.996);
       diffuseColor.rgb = texture2D(uSigns, vec2((mod(cell, ${f(SIGN_COLS)}) + q.x) / ${f(SIGN_COLS)}, 1.0 - (floor(cell / ${f(SIGN_COLS)}) + 1.0 - q.y) / ${f(SIGN_ROWS)})).rgb;
     } else {
-      // (a gate's leaf: its picture once over it)
-      vec2 sp = st < 0.5 && vMat.z > 0.5 ? vWall.xz / SURF[int(vMat.x)] : side > 0.5 ? P : vEnvWP.xz;
+      // (a gate's leaf: its picture once over it; the ground before a house's wall: laid along the wall)
+      vec2 sp = st < 0.5 && vMat.z > 1.5 ? vWall.xy : st < 0.5 && vMat.z > 0.5 ? vWall.xz / SURF[int(vMat.x)] : side > 0.5 ? P : vEnvWP.xz;
       vec3 wall = diffuseColor.rgb * bSurf(sp, vMat.x);
       // (dust and damp at the foot of the walls)
       if (st > 0.5) wall *= mix(0.86, 1.0, smoothstep(0.0, 1.1, P.y + 0.25 * sin(P.x * 1.7) * sin(P.x * 0.61)));
+      if (st < 0.5 && vMat.z > 1.5 && vWin.z > 0.5 && bDist < 120.0) {
+        // where cars stand: the tyres' way in and out, and what's dripped from the engines
+        float b = (vWall.x - vWin.y) / vWin.z, i = floor(b), x = (b - i - 0.5) * vWin.z, y = vWall.y;
+        float h = bHash(vec3(i + 3.0, seed + 1.0, 5.0)), h2 = fract(h * 57.3), h3 = fract(h * 311.7);
+        float n = texture(uSurf, vec3(vWall.xy * 0.23 + h, ${f(Layer.Concrete)})).r;
+        float t = smoothstep(0.24, 0.05, abs(abs(x + (h - 0.5) * 0.4) - 0.78)) * smoothstep(0.3, 1.3, y) * (0.4 + 0.6 * h3);
+        float R = 0.1 + 0.3 * h * h2, oil = step(0.3, h3) * smoothstep(R, R * 0.35, length(vec2(x - (h2 - 0.5) * 0.7, (y - 1.2 - h * 0.9) * 0.8)) + (n - 0.6) * 0.5);
+        wall *= (1.0 - 0.2 * t) * (1.0 - 0.55 * oil);
+      }
       diffuseColor.rgb = wall;
       if (st > 0.5 && side > 0.5) {
         int k = int(st);
@@ -253,23 +262,37 @@ function specTexture(): THREE.DataTexture {
   return specTex;
 }
 
+/**
+ * The paving laid over the streets' pavements (Geo.floor) is drawn nearer than it is, as the streets are
+ * (streets/meshes.ts: by 2 pixels' worth of its slope), and a little more, or they'd show through it from any way
+ * off: `floorLift` is that in the picture's own measure (parts.ts sets it for the picture being drawn).
+ */
+export const floorLift = { value: 0 };
+export const LIFT_PIXELS = 3;
+const LIFT = /* glsl */ `
+if (aMat.z > 1.5 && aWin.x < 0.5) {
+  float fH = abs(dot(vBWN, (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition));
+  gl_Position.z += projectionMatrix[3][2] * gl_Position.w * uFloorLift * length((viewMatrix * vec4(vBWN, 0.0)).xy) / max(fH, 0.3);
+}`;
+
 /** the buildings' material (one for every tile: made once) */
 export function facadeMaterial(): THREE.MeshStandardMaterial {
   if (facade) return facade;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide });
   const uniforms = typeof document === "undefined" ? null : buildingTextures();
   m.onBeforeCompile = sh => {
+    sh.uniforms.uFloorLift = floorLift;
     if (uniforms) { sh.uniforms.uSpecs = { value: uniforms.specs }; sh.uniforms.uSurf = { value: uniforms.surf }; sh.uniforms.uSigns = { value: uniforms.signs }; }
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 aWin; attribute vec4 aWall, aMat;\nvarying vec3 vBWN; flat varying vec3 vWin; varying vec4 vWall; flat varying vec4 vMat;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvWin = aWin; vWall = vec4(aWall.xyz * 0.01, aWall.w); vMat = aMat; vBWN = normalize(mat3(modelMatrix) * objectNormal);");
+      .replace("#include <common>", "#include <common>\nattribute vec3 aWin; attribute vec4 aWall, aMat;\nvarying vec3 vBWN; flat varying vec3 vWin; varying vec4 vWall; flat varying vec4 vMat; uniform float uFloorLift;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvWin = aWin; vWall = vec4(aWall.xyz * 0.01, aWall.w); vMat = aMat; vBWN = normalize(mat3(modelMatrix) * objectNormal);" + LIFT);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>\n${PARS}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${FACADE}`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, bGlass);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;");
   };
-  m.customProgramCacheKey = () => "realBlocks4";
+  m.customProgramCacheKey = () => "realBlocks6";
   facade = lit(m, { kit: true });
   return facade;
 }

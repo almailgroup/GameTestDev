@@ -51,8 +51,15 @@ export function bayCar(b: { x: number; z: number; heading: number; category: str
   if (at(b.x, b.z, 1) >= (FULL[b.category] ?? 0.6)) return null;
   const p = parkedKind(WANT[b.category] ?? "car", Math.floor(at(b.x, b.z, 2) * 2 ** 31));
   if (!p) return null;
-  return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: b.x, y, z: b.z, yaw: b.heading + (at(b.x, b.z, 3) - 0.5) * 0.06, owner, ...(owner ? null : { ground: true }) };
+  // (left as people leave them, a painted bay round them or not: a touch off its middle, a degree or two off its line, now and then more)
+  const n = (k: number) => at(b.x, b.z, k) + at(b.x, b.z, k + 1) - 1, off = n(4) * 0.12, along = n(6) * 0.3, turn = n(8) * (at(b.x, b.z, 10) < 0.1 ? 0.08 : 0.035), sn = Math.sin(b.heading), cs = Math.cos(b.heading);
+  return {
+    kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: b.x + sn * along + cs * off, y, z: b.z + cs * along - sn * off, yaw: b.heading + turn, owner, ...(owner ? null : { ground: true }),
+    ...(at(b.x, b.z, 11) < 0.25 ? { steer: n(12) * 0.4 } : null),
+  };
 }
+
+const place = (s: CarSpot): string => `${Math.round(s.x * 5)},${Math.round(s.z * 5)}`;
 
 /** a parked car's footprint: its middle, its axes, half its width and length */
 const box = (s: CarSpot) => {
@@ -82,6 +89,8 @@ export class BayCars {
   /** what's parked now: a station's by its id, an outskirts spot's by where it is */
   private readonly parked = new Map<string, CarSpot[]>();
   private readonly boxes = new Map<string, Body[]>();
+  /** those driven off: their bays stay empty */
+  private readonly gone = new Set<string>();
   private wait = 0;
 
   constructor(sites: readonly Site[], private readonly o: { sites: BaySites | null; spots: BaySpots | null; ground: BayGround; /** the physics, to make them solid */ solids?: Pick<PhysicsWorld, "addBox" | "remove"> | null }) {
@@ -111,7 +120,7 @@ export class BayCars {
       const y = b.y + b.dy + SLAB, had = this.parked.get(key);
       if (had && Math.abs((had[0]?.y ?? y) - y) < 0.05) continue;
       if (had) this.drop(key);
-      const list = stationCars(st.bays, y, b.group);
+      const list = stationCars(st.bays, y, b.group).filter(s => !this.gone.has(place(s)));
       for (const s of list) parkCar(s);
       this.parked.set(key, list);
       this.solid(key, list);
@@ -122,7 +131,7 @@ export class BayCars {
       if (this.parked.has(key)) { seen.add(key); continue; }
       if (!this.o.ground.isLoaded(sp.x, sp.z)) continue;
       seen.add(key);
-      const s = bayCar(sp, this.o.ground.floorAt(sp.x, sp.z), null);
+      const got = bayCar(sp, this.o.ground.floorAt(sp.x, sp.z), null), s = got && !this.gone.has(place(got)) ? got : null;
       if (s) parkCar(s);
       this.parked.set(key, s ? [s] : []);
       if (s) this.solid(key, [s]);
@@ -137,6 +146,27 @@ export class BayCars {
       const k = vehicleKind(s.kind), h = k.height - 0.25;
       return world.addBox({ x: k.width, y: h, z: k.length }, { x: s.x, y: s.y + 0.25 + h / 2, z: s.z }, { rotation: { x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) } });
     }));
+  }
+
+  /** its cars whose middles are within `r` of (x, z), added to `into` */
+  near(x: number, z: number, r: number, into: CarSpot[]): CarSpot[] {
+    for (const l of this.parked.values()) for (const s of l) if ((s.x - x) ** 2 + (s.z - z) ** 2 < r * r) into.push(s);
+    return into;
+  }
+
+  /** One's being driven off (false: it isn't one of these): it's gone, and its bay stays empty. */
+  take(s: CarSpot): boolean {
+    for (const [key, l] of this.parked) {
+      const k = l.indexOf(s);
+      if (k < 0) continue;
+      this.gone.add(place(s));
+      l.splice(k, 1);
+      const [b] = this.boxes.get(key)?.splice(k, 1) ?? [];
+      if (b) this.o.solids!.remove(b);
+      unparkCars(o => o === s);
+      return true;
+    }
+    return false;
   }
 
   private drop(key: string): void {

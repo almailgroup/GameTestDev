@@ -23,6 +23,8 @@ export interface CarSpot {
   yaw: number;
   /** on the bare ground or a street (its height may be out by a slope or a kerb): stood on what's drawn there, wheel by wheel (ParkedCars.ts). Not given: on a floor its builder made, as placed */
   ground?: boolean;
+  /** its front wheels left turned this much, radians (+ to its left, as the driven cars' `steer`) */
+  steer?: number;
   /** drawn only while this (and everything it's in) is visible: the builder's group */
   owner: THREE.Object3D | null;
 }

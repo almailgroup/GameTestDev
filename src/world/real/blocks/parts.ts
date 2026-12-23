@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { TILE } from "../geo";
+import { floorLift, LIFT_PIXELS } from "./material";
 
 /**
  * A tile's buildings are one mesh, a square kilometre of them, and most of it isn't in the picture;
@@ -61,6 +62,11 @@ export function drawParts(m: THREE.Mesh, parts: Float32Array): void {
     VIEW.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(m.matrixWorld), camera.coordinateSystem, camera.reversedDepth);
     m.geometry.setDrawRange(...runIn(parts, VIEW));
   };
-  m.onBeforeRender = (_r, _s, camera) => only(camera);
+  m.onBeforeRender = (r, _s, camera) => {
+    only(camera);
+    // (a pixel's height a metre off)
+    const tall = r?.getRenderTarget?.()?.height ?? r?.domElement?.height ?? 720;
+    floorLift.value = (2 * LIFT_PIXELS) / (camera.projectionMatrix.elements[5]! * tall);
+  };
   m.onBeforeShadow = (_r, _o, _c, light) => only(light);
 }

@@ -150,6 +150,8 @@ export interface Walker {
   /** stepping out of the player's way (the sample's avoidance clips), and when they last did */
   dodge?: { clip: THREE.AnimationClip; t: number; end: number; heading: number };
   dodged?: number;
+  /** stepping out of the way of your car, which way (a unit), till when */
+  aside?: { x: number; z: number; until: number };
   /** where the last blow came from */
   from: THREE.Vector3;
   /** running away from a fight */
@@ -1629,8 +1631,15 @@ export class Crowd {
         const d = Math.sqrt(d2), sh = Math.min(want - d, most);
         this.ease(a, (dx / d) * sh, (dz / d) * sh, dt);
       }
+      if (ma && a.aside) { if (a.aside.until > this.time) this.ease(a, a.aside.x * 1.4 * dt, a.aside.z * 1.4 * dt, dt); else a.aside = undefined; }
     }
   }
+  /** Your car's creeping up to them: they step out of its way, (x, z) being which (a unit); told again while they're in it. */
+  stepAside(w: Walker, x: number, z: number): void {
+    (w.aside ??= { x, z, until: 0 }).until = this.time + 0.25;
+    w.aside.x = x; w.aside.z = z;
+  }
+
   /** A little to one side; in a building only onto clear floor. */
   private ease(w: Walker, dx: number, dz: number, dt: number): void {
     const p = w.c.root.position, led = this.led;

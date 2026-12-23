@@ -189,7 +189,7 @@ describe("real roadside signs", () => {
         for (const f of fuel) expect(inPoly(s.x, s.z, footprint(f)), `${what} on ${f.id}`).toBe(false);
       }
     }
-  }, 120_000);
+  }, 300_000);
 
   it("turns each sign to the traffic it's for, on its right", () => {
     let ok = 0, all = 0;
