@@ -14,7 +14,7 @@ import { rng, type Kit } from "../kit/Kit";
 import * as props from "../kit/lib/props";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
-import { jet } from "./southParts";
+import { jet, onWall } from "./southParts";
 import { fan, hang, lamp, palm, pathStrip, plaque, upQuad } from "./siteBuildersExtra";
 
 type V3 = [number, number, number];
@@ -38,13 +38,23 @@ function block(k: Kit, x0: number, z0: number, x1: number, z1: number, y: number
   const hi: V3[] = [[x0 + b, y + h, z0 + b], [x1 - b, y + h, z0 + b], [x1 - b, y + h, z1 - b], [x0 + b, y + h, z1 - b]];
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
-    k.quad(lo[j]!, lo[i]!, hi[i]!, hi[j]!, i % 2 ? SAND_DARK : SAND);
+    k.quad(lo[j]!, lo[i]!, hi[i]!, hi[j]!, i % 2 ? SAND_DARK : SAND, { grain: "slab" });
   }
+  k.box((x0 + x1) / 2, y - 0.4, (z0 + z1) / 2, x1 - x0 + 0.4, 1, z1 - z0 + 0.4, "#a8987a", { grain: "slab" });
   upQuad(k, hi[0]!, hi[1]!, hi[2]!, hi[3]!, "#d2c3a5");
   k.solid((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - b, z1 - z0 - b, 0, h + y);
   k.lod(1);
   // (the parapet's coping, and the bands of the precast panels)
   for (const [a, c] of [[0, 1], [2, 3]] as const) k.box((hi[a]![0] + hi[c]![0]) / 2, y + h, hi[a]![2] + (a === 0 ? 0.3 : -0.3), Math.abs(hi[c]![0] - hi[a]![0]), 0.7, 0.6, "#bfae8b");
+  for (const [a, s] of [[0, 1], [1, -1]] as const) k.box(hi[a]![0] + s * 0.3, y + h, (hi[0]![2] + hi[2]![2]) / 2, 0.6, 0.7, z1 - z0 - b * 2 - 1.2, "#bfae8b");
+  // (the joints between the precast panels, up each wall as it leans in, a course round it at each floor)
+  for (let i = 0; i < 4; i++) {
+    const A = lo[i]!, B = lo[(i + 1) % 4]!, C = hi[i]!, D = hi[(i + 1) % 4]!, L = Math.hypot(B[0] - A[0], B[2] - A[2]), n = Math.max(2, Math.round(L / 6));
+    for (let j = 1; j < n; j++) { const t = j / n; k.beam(A[0] + (B[0] - A[0]) * t, y + 0.5, A[2] + (B[2] - A[2]) * t, C[0] + (D[0] - C[0]) * t, y + h, C[2] + (D[2] - C[2]) * t, 0.22, "#c9b78f"); }
+    for (let f = 4; f < h - 1; f += 4) { const t = f / h, p = (q: V3, u: V3, m: 0 | 2) => q[m] + (u[m] - q[m]) * t; k.beam(p(A, C, 0), y + f, p(A, C, 2), p(B, D, 0), y + f, p(B, D, 2), 0.2, "#c9b78f"); }
+  }
+  // the plant on the roof, clear of the skylights' middle
+  if (x1 - x0 > 30 && z1 - z0 > 24) for (let i = 0, n = Math.floor((x1 - x0) / 9); i < n; i++) { const x = x0 + b + 5 + i * 9; k.box(x, y + h, z0 + b + 3.4, 3.2, 1.7, 2.2, i % 3 ? "#c9cbc8" : "#b8bbb9"); k.cyl(x, y + h + 1.7, z0 + b + 3.4, 0.8, 0.22, "#6d7378", { seg: 10 }); }
   if (band) {
     const t = 0.55, zz = z1 - b * t - 0.05;
     k.quad([x0 + b * t + 1, y + h * t - 1.2, zz], [x1 - b * t - 1, y + h * t - 1.2, zz], [x1 - b * t - 1, y + h * t + 0.6, zz - 0.1], [x0 + b * t + 1, y + h * t + 0.6, zz - 0.1], "#33414a", { gloss: 0.7, night: 0.5 });
@@ -188,6 +198,30 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
       k.quad([b[0], y, b[1]], [a[0], y, a[1]], [a[0], y + H, a[1]], [b[0], y + H, b[1]], sea ? GLASS : SAND, sea ? { gloss: 0.8, night: 0.5, both: true } : { both: true });
     }
     fan(k, inner, y + H, "#cfc6b4");
+    // the landward wall: stone piers at every bay, tall slots of glass between them, the great glazed way in under its canopy
+    k.lod(1);
+    for (let i = 0; i < inner.length; i++) {
+      const a = inner[i]!, b = inner[(i + 1) % inner.length]!;
+      if ((a[1] + b[1]) / 2 > 5) { onWall(k, a, b, y, L => { for (let j = 0, n = Math.max(1, Math.round(L / 3)); j <= n; j++) k.box(L * j / n, 0, 0.12, 0.14, H, 0.3, "#dfe3e4"); for (const v of [4.2, 8.4, 12.6]) k.box(L / 2, v, 0.1, L, 0.14, 0.24, "#dfe3e4"); }); continue; }
+      onWall(k, b, a, y, L => {
+        const n = Math.max(1, Math.round(L / 6.2)), w = L / n;
+        k.box(L / 2, -0.3, 0.16, L + 0.2, 1.1, 0.5, "#a8987a", { grain: "slab" }); k.box(L / 2, 6.4, 0.1, L, 0.35, 0.3, "#c9b78f"); k.box(L / 2, 12.2, 0.1, L, 0.35, 0.3, "#c9b78f");
+        for (let j = 0; j < n; j++) {
+          const x = (j + 0.5) * w;
+          k.box(j * w, 0, 0.22, 0.7, H, 0.7, "#cbb98f");
+          if (w < 4) continue;
+          k.box(x, 7.3, 0.06, w * 0.42, 4.3, 0.12, "#3e5663", { gloss: 0.8, night: 0.5 }); k.box(x, 1.5, 0.06, w * 0.42, 4.2, 0.12, "#3e5663", { gloss: 0.8, night: 0.35 });
+          k.box(x, 7.2, 0.14, 0.1, 4.4, 0.18, "#dfe3e4"); k.box(x, 1.4, 0.14, 0.1, 4.4, 0.18, "#dfe3e4");
+        }
+      });
+    }
+    k.place(88, y, -33.1, Math.PI, () => {
+      // (glass between steel posts, three pairs of doors, a flat canopy on round columns)
+      k.box(0, 0, 0.3, 19, 5.6, 0.5, "#48616e", { gloss: 0.85, night: 0.7 });
+      for (let j = 0; j <= 8; j++) k.box(-9.5 + j * 19 / 8, 0, 0.6, 0.14, 5.6, 0.16, "#dfe3e4"); k.box(0, 2.7, 0.6, 19, 0.16, 0.18, "#dfe3e4");
+      for (const x of [-4.75, 0, 4.75]) for (const e of [-1, 1]) { k.box(x + e * 0.62, 0.05, 0.62, 1.16, 2.6, 0.08, "#6f8a96", { gloss: 0.9, night: 0.8 }); k.box(x + e * 0.12, 0.9, 0.7, 0.05, 0.8, 0.06, "#dfe3e4"); }
+      k.box(0, 5.6, 2.6, 21, 0.4, 5.6, "#f4f3ef"); for (const x of [-9, -3, 3, 9]) k.cyl(x, 0, 4.7, 0.22, 5.6, "#e7e5df", { seg: 12 });
+    });
     // the roof: a thick white slab over it all, its edge rounded, on slender columns
     fan(k, EXPANSION, y + R, "#f4f3ef");
     for (let i = 0; i < EXPANSION.length; i++) {
@@ -244,19 +278,35 @@ function museumBlock(k: Kit, x0: number, x1: number, z0: number, z1: number, y: 
   k.lod(0);
   const A: V3 = [x0, y, z0], B: V3 = [x1, y, z0], C: V3 = [x1, y, z1], D: V3 = [x0, y, z1];
   const At: V3 = [x0, y + h0, z0 + 3], Bt: V3 = [x1, y + h0, z0 + 3], Ct: V3 = [x1, y + h1, z1 - 2], Dt: V3 = [x0, y + h1, z1 - 2];
-  k.quad(B, A, At, Bt, CREAM_SHADE);
-  k.quad(D, C, Ct, Dt, CREAM);
-  k.quad(C, B, Bt, Ct, CREAM);
-  k.quad(A, D, Dt, At, CREAM_SHADE);
-  upQuad(k, At, Bt, Ct, Dt, "#ddd4c2");
+  const cut = { grain: "ashlar" } as const;
+  k.quad(B, A, At, Bt, CREAM_SHADE, cut);
+  k.quad(D, C, Ct, Dt, CREAM, cut);
+  k.quad(C, B, Bt, Ct, CREAM, cut);
+  k.quad(A, D, Dt, At, CREAM_SHADE, cut);
+  upQuad(k, At, Bt, Ct, Dt, "#c9c1b1");
+  // (its roof lies between raised edges, a coping on them)
+  for (const x of [x0 + 0.22, x1 - 0.22]) k.beam(x, y + h0 + 0.12, z0 + 2.9, x, y + h1 + 0.12, z1 - 1.9, 0.5, WHITE, { tall: 0.62 });
+  k.box((x0 + x1) / 2, y + h0 - 0.2, z0 + 3.1, x1 - x0 + 0.1, 0.62, 0.5, WHITE); k.box((x0 + x1) / 2, y + h1 - 0.2, z1 - 2.1, x1 - x0 + 0.1, 0.62, 0.5, WHITE);
+  k.box((x0 + x1) / 2, y - 0.3, (z0 + z1) / 2, x1 - x0 + 0.3, 0.75, z1 - z0 + 0.3, "#b9ae98", { grain: "slab" });
   k.solid((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, y + Math.min(h0, h1));
   k.lod(1);
   // (the slots of glass down both long sides)
   const n = Math.max(2, Math.floor((z1 - z0) / 9));
   for (let i = 0; i < n; i++) {
     const z = z0 + 5 + (z1 - z0 - 10) * (i + 0.5) / n, h = h0 + (h1 - h0) * (z - z0) / (z1 - z0) - 3;
-    for (const [x, s] of [[x0 - 0.05, -1], [x1 + 0.05, 1]] as const) k.quad([x, y + 1, z + s * 1.2], [x, y + 1, z - s * 1.2], [x, y + h, z - s * 1.2], [x, y + h, z + s * 1.2], "#4f6f82", { gloss: 0.8, night: 0.45 });
+    for (const [x, s] of [[x0 - 0.05, -1], [x1 + 0.05, 1]] as const) {
+      k.quad([x, y + 1, z + s * 1.2], [x, y + 1, z - s * 1.2], [x, y + h, z - s * 1.2], [x, y + h, z + s * 1.2], "#4f6f82", { gloss: 0.8, night: 0.45 });
+      // (stone fins stood out either side of the glass, a hood over it, its bars)
+      for (const e of [-1, 1]) k.box(x + s * 0.24, y + 0.45, z + e * 1.36, 0.62, h - 0.2, 0.3, WHITE);
+      k.box(x + s * 0.24, y + h, z, 0.62, 0.28, 3.02, WHITE);
+      for (let v = 3; v < h - 0.6; v += 2.2) k.box(x + s * 0.05, y + v, z, 0.1, 0.1, 2.42, "#d7dadb");
+    }
   }
+  // the roof's seams down the slope, a row of raised rooflights along the middle of it, plant behind a screen at the top
+  const slope = (h1 - h0) / (z1 - z0 - 5), up = (z: number) => y + h0 + slope * (z - z0 - 3), L = z1 - z0;
+  for (let x = x0 + 2.5; x < x1 - 1.5; x += 2.5) k.beam(x, up(z0 + 3.4) + 0.03, z0 + 3.4, x, up(z1 - 2.4) + 0.03, z1 - 2.4, 0.1, "#b7af9f");
+  const rows = Math.max(2, Math.floor(L / 11)), wide = Math.min(6, (x1 - x0) * 0.45);
+  for (let i = 0; i < rows; i++) { const z = z0 + 8 + (L - 17) * i / Math.max(1, rows - 1), x = (x0 + x1) / 2, Y = up(z); k.box(x, Y - 0.7, z, wide + 0.4, 1.35, 2.2, WHITE); k.box(x, Y + 0.65, z, wide, 0.1, 1.8, "#7f9aa8", { gloss: 0.8, night: 0.35 }); }
 }
 
 /** a spine: a long white building, terraced down its length (from `h` at z0 by `steps`), its glass galleries along the top */
@@ -264,9 +314,35 @@ function spine(k: Kit, x0: number, x1: number, z0: number, z1: number, y: number
   k.lod(0);
   for (let i = 0; i < steps; i++) {
     const a = z0 + (z1 - z0) * i / steps, b = z0 + (z1 - z0) * (i + 1) / steps, hh = h - (down > 0 ? i : steps - 1 - i) * (h / (steps + 1.5));
-    k.box((x0 + x1) / 2, y, (a + b) / 2, x1 - x0, hh, Math.abs(b - a) + 0.02, WHITE);
-    k.box((x0 + x1) / 2, y + hh - 3.2, (a + b) / 2, x1 - x0 + 0.3, 2.2, Math.abs(b - a) - 1, "#46606f", { gloss: 0.8, night: 0.5 });
-    k.solid((x0 + x1) / 2, (a + b) / 2, x1 - x0, Math.abs(b - a), 0, y + hh);
+    const x = (x0 + x1) / 2, z = (a + b) / 2, W = x1 - x0, L = Math.abs(b - a), T = y + hh;
+    k.lod(0);
+    k.box(x, y, z, W, hh, L + 0.02, WHITE, { grain: "ashlar" });
+    k.box(x, y + hh - 3.2, z, W + 0.3, 2.2, L - 1, "#46606f", { gloss: 0.8, night: 0.5 });
+    // a parapet with its coping round each terrace, the roof sunk behind it
+    k.box(x, T, z, W - 0.7, 0.05, L - 0.7, "#c9c1b1", { grain: "slab" });
+    for (const e of [-1, 1]) { k.box(x + e * (W / 2 - 0.18), T, z, 0.42, 0.85, L, WHITE); k.box(x, T, z + e * (L / 2 - 0.18), W - 0.8, 0.85, 0.36, WHITE); }
+    k.box(x, y - 0.3, z, W + 0.3, 0.9, L + 0.1, "#b9ae98", { grain: "slab" });
+    k.solid(x, z, W, L, 0, T);
+    k.lod(1);
+    // the gallery's glass between white fins; under it doors and tall windows at the foot of the walls
+    const n = Math.max(3, Math.round(L / 3.2));
+    for (const e of [-1, 1]) {
+      for (let j = 0; j <= n; j++) k.box(x + e * (W / 2 + 0.2), T - 3.3, z - L / 2 + 0.5 + (L - 1) * j / n, 0.5, 2.4, 0.16, "#f6f4ee");
+      for (let j = 0; j < n; j += 2) {
+        const q = z - L / 2 + 0.5 + (L - 1) * (j + 0.5) / n, X = x + e * (W / 2 + 0.03), high = Math.min(4.2, hh - 4.4);
+        if (high < 2) break;
+        k.box(X, y + 0.6, q, 0.08, high, 1.7, "#46606f", { gloss: 0.8, night: 0.4 });
+        for (const v of [-1, 1]) k.box(X + e * 0.12, y + 0.6, q + v * 0.95, 0.34, high + 0.2, 0.22, "#e2dbcb"); k.box(X + e * 0.12, y + 0.6 + high, q, 0.34, 0.2, 1.7, "#e2dbcb");
+      }
+    }
+    // the plant on it, in its row, and the rooflights
+    const m = Math.max(1, Math.floor((L - 6) / 6));
+    for (let j = 0; j < m; j++) {
+      const q = z - L / 2 + 4 + (L - 8) * (j + 0.5) / m;
+      k.box(x - W / 4, T + 0.05, q, 2.6, 1.5, 2, "#c9cbc8"); k.cyl(x - W / 4, T + 1.55, q, 0.75, 0.22, "#6d7378", { seg: 10 });
+      k.box(x + W / 5, T + 0.05, q, 3.4, 0.55, 2.4, WHITE); k.box(x + W / 5, T + 0.6, q, 3, 0.08, 2, "#7f9aa8", { gloss: 0.8, night: 0.35 });
+    }
+    k.box(x - W / 4 + 1.8, T + 0.35, z, 0.6, 0.5, L - 7, "#b2b5b4");
   }
 }
 

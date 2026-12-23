@@ -73,7 +73,8 @@ describe("the sites on their ground", () => {
     TREE_SPOTS.list.length = 0; PROP_SPOTS.list.length = 0;
     const kit = new Kit(id, undefined, 96, [s.x, s.z]), c = siteCtx(s, y, newLife(), { heightAt: land.heightAt, coastAt: (x, z) => land.coastAt(x, z), onRoad: land.onRoad });
     for (const st = siteSteps(kit, c, y); !st.next().done;);
-    const spots = [...TREE_SPOTS.list, ...PROP_SPOTS.list] as { x: number; y: number; z: number }[], over = spots.map(t => land.heightAt(t.x, t.z));
+    // (a camp's water tank is up on a steel stand)
+    const spots = [...TREE_SPOTS.list, ...PROP_SPOTS.list].filter(t => t.kind !== "tank") as { x: number; y: number; z: number }[], over = spots.map(t => land.heightAt(t.x, t.z));
     kit.group.updateMatrixWorld(true);
     let under = 0;
     const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
