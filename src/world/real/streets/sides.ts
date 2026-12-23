@@ -60,8 +60,8 @@ const NONE: number[] = [];
 const FOOT = 0.18;
 /** how far round an edge a lower road may take the ground from under it, m */
 const ROUND = 9;
-/** two edges of asphalt nearer than this have nothing between them but more asphalt: there's no room for a kerb to each, m */
-const CRACK = KERB_W * 2 + 0.04;
+/** two edges of asphalt nearer than this have nothing between them but more asphalt: there's no room for a kerb to each and something between, m */
+const CRACK = KERB_W * 3 + 0.02;
 
 /** the place on a convex polygon nearest a point: how far off (0 inside), its height, x, z (in one array, used again by the next) */
 const NEAREST: [number, number, number, number] = [0, 0, 0, 0];
@@ -190,19 +190,38 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
       } else keep = less(keep, 0.06);
       {
         const at = (t: number, o: number): [number, number, number] => [ax + dx * t + nx * o, az + dz * t + nz * o, ay + (by - ay) * t];
-        // (a slit between two roads, too narrow for an edge of its own: closed)
+        /** how wide the slit is at `t` along the edge, and how high its other side: just past this edge's own height if there's none */
+        const across = (t: number, to: number): [number, number] => {
+          const [x, z, y] = at(t, 0);
+          let w = to, h = y;
+          for (const o of about!) {
+            const r = o.y0 - H.road > y + HELD || o.y1 - H.road < y - HELD ? null : segmentInside(o.p, x, z, x + nx * to, z + nz * to);
+            if (!r || r[0] * to >= w) continue;
+            const q = sampleAt(o.p, x + nx * to * r[0], z + nz * to * r[0], 2) - H.road;
+            if (Math.abs(q - y) <= HELD) { w = r[0] * to; h = q; }
+          }
+          return [w, h];
+        };
+        // (a slit between two roads, too narrow for an edge of its own: closed, from the one's height to the other's)
         const close = (to: number) => (a: number, b: number) => {
-          if ((b - a) * l > 0.05 && [0.1, 0.5, 0.9].some(f => { const [x, z, y] = at(a + (b - a) * f, 0.006); return !taken(x, z, y); })) { const p = poly([at(a, -LAP), at(b, -LAP), at(b, to + LAP), at(a, to + LAP)].map(([x, z, y]) => [x, z, y + H.road, y + H.road, 0, 0]), [Tag.X, Tag.X, Tag.X, Tag.X]); if (p) fills.push({ p, rd: src.rd }); }
+          if ((b - a) * l <= 0.05 || ![0.1, 0.5, 0.9].some(f => { const [x, z, y] = at(a + (b - a) * f, 0.006); return !taken(x, z, y); })) return;
+          for (let k = 0, m = Math.ceil((b - a) * l / 10); k < m; k++) {
+            const t0 = a + (b - a) * k / m, t1 = a + (b - a) * (k + 1) / m, [w0, h0] = across(t0, to), [w1, h1] = across(t1, to);
+            const p = poly([at(t0, -LAP), at(t1, -LAP), at(t1, 0), [...at(t1, w1 + LAP).slice(0, 2), h1], [...at(t0, w0 + LAP).slice(0, 2), h0], at(t0, 0)].map(q => [q[0]!, q[1]!, q[2]! + H.road, q[2]! + H.road, 0, 0]), [Tag.X, Tag.X, Tag.X, Tag.X, Tag.X, Tag.X]);
+            if (p) fills.push({ p, rd: src.rd });
+          }
         };
         const flat = !structuresOnly && src.kind !== "wall";
-        if (flat) slits(cut ? less([[0, 1]], 0.06) : keep, close(0.05));
+        let bare = cut && flat ? less([[0, 1]], 0.06) : keep;
+        if (flat) slits(bare, close(0.05));
         const bx0 = Math.min(ax, bx) - CRACK, bx1 = Math.max(ax, bx) + CRACK, bz0 = Math.min(az, bz) - CRACK, bz1 = Math.max(az, bz) + CRACK;
-        if (flat && !cut && keep.length && about.some(o => { const q = surf.items[o.item]!; return (!q.rd || q.rd !== it.rd) && q !== it && o.box.x0 < bx1 && o.box.x1 > bx0 && o.box.z0 < bz1 && o.box.z1 > bz0; })) {
+        if (flat && bare.length && about.some(o => { const q = surf.items[o.item]!; return q !== it && (!q.rd || q.rd !== it.rd || Math.abs(o.item - f.item) > 2) && o.box.x0 < bx1 && o.box.x1 > bx0 && o.box.z0 < bz1 && o.box.z1 > bz0; })) {
           // (and one a little wider)
-          const wide = less(less(less(keep, 0.18), 0.36), CRACK);
-          for (const [a, b] of keep) slits(wide.filter(([p, q]) => q > a && p < b).map(([p, q]): [number, number] => [(Math.max(a, p) - a) / (b - a), (Math.min(b, q) - a) / (b - a)]), (p, q) => close(CRACK)(a + (b - a) * p, a + (b - a) * q));
-          keep = wide;
+          const wide = less(less(less(less(bare, 0.18), 0.36), 0.64), CRACK);
+          for (const [a, b] of bare) slits(wide.filter(([p, q]) => q > a && p < b).map(([p, q]): [number, number] => [(Math.max(a, p) - a) / (b - a), (Math.min(b, q) - a) / (b - a)]), (p, q) => close(CRACK)(a + (b - a) * p, a + (b - a) * q));
+          bare = wide;
         }
+        if (!cut) keep = bare;
       }
       if (!keep.length) continue;
       // (the roads near by that are lower than this edge, if there are any)

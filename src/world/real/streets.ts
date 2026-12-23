@@ -102,6 +102,8 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
   // junctions: the ground flat under the corners too
   for (const j of lay.junctions) {
     if (j.deck) continue;
+    // (at the top of a rise its asphalt goes straight across from arm to arm, lower than their own lines meet: the ground's kept under that)
+    const ends = j.arms.map(a => a.rd.ys[a.end ? a.rd.ys.length - 1 : 0]!), dip = Math.max(...ends) - j.arms.reduce((m, a) => m + yAt(a.rd, a.end ? Math.max(0, a.rd.L - a.t) : Math.min(a.rd.L, a.t)), 0) / j.arms.length;
     j.arms.forEach((a, i) => {
       const rd = a.rd, reach = Math.min(rd.L, a.t + 2), n = Math.max(2, Math.ceil(reach / 5)), pts: [number, number][] = [], ys: number[] = [];
       for (let q = 0; q <= n; q++) {
@@ -112,6 +114,7 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
       }
       const cut = rd.seg[a.end ? rd.seg.length - 1 : 0] === Seg.Cut;
       out.push({ pts, ys, half: Math.max(j.reach[i]!, rd.h) + (cut ? 0.6 : (rd.urban ? KERB_W : 0) + rd.st.side + 1), blend: cut ? 1.5 : 6, mode: cut ? "cut" : rd.r.cls === "service" ? "land" : "flatten" });
+      if (dip > 0.02) out.push({ pts, ys: ys.map(y => y - dip * 1.5), half: 0, blend: 0, mode: "under", clear: rd.h });
     });
   }
   // medians, islands

@@ -144,7 +144,9 @@ export function lines(q: Poly): number[] {
   const v = q.v, n = v.length / S, e: number[] = new Array(n * 3);
   for (let i = 0; i < n; i++) {
     const j = i + 1 === n ? 0 : i + 1;
-    const x0 = v[i * S]!, z0 = v[i * S + 1]!, dx = v[j * S]! - x0, dz = v[j * S + 1]! - z0, l = Math.sqrt(dx * dx + dz * dz) || 1;
+    const x0 = v[i * S]!, z0 = v[i * S + 1]!, dx = v[j * S]! - x0, dz = v[j * S + 1]! - z0, l = Math.sqrt(dx * dx + dz * dz);
+    // (two corners all but on each other: which way that edge runs is anyone's guess, and nothing's cut by it)
+    if (l < 1e-4) { e[i * 3] = 0; e[i * 3 + 1] = 0; e[i * 3 + 2] = 1; continue; }
     // (anticlockwise: the inside is on the left of each edge)
     const a = -dz / l, b = dx / l;
     e[i * 3] = a; e[i * 3 + 1] = b; e[i * 3 + 2] = -(a * x0 + b * z0);

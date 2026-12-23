@@ -169,7 +169,7 @@ describe.each(PLACES)("real-size Kuwait: %s", (_name, [i, j]) => {
         if (k) {
           const L = Math.hypot(r.pts[k]![0] - r.pts[k - 1]![0], r.pts[k]![1] - r.pts[k - 1]![1]);
           // (the steepest ramp as mapped is 0.12; one brought level with the road it leaves climbs what is left a little steeper)
-          if (L > 5) expect(Math.abs(r.ys[k]! - r.ys[k - 1]!) / L).toBeLessThan(0.145);
+          if (L > 5) expect(Math.abs(r.ys[k]! - r.ys[k - 1]!) / L).toBeLessThan(0.18);
         }
       }
     }

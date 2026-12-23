@@ -17,7 +17,7 @@ import type { RealTile, RoadClass, TileRoad } from "./types";
 /** roads this much apart in height are left so, m; from NEAR on they're drawn together less and less */
 const FAR = 2.2, NEAR = 1;
 /** and from here on one's a bridge over the other: neither gives up its room, m */
-const CROSS = 4;
+const CROSS = 4, FORK = 5;
 /** how far apart a road's heights are looked at, m */
 const STEP = 6;
 /** asphalt this near is one surface, m */
@@ -78,12 +78,15 @@ export function levelRoads(tile: RealTile): RealTile {
     const put = () => {
       if (last < 0) return;
       const m = lines[last]!, a = l.r, b = m.r;
-      if (best > (l.h + m.h + (a.a === b.a || a.a === b.b || a.b === b.a || a.b === b.b ? TIP : TOUCH)) ** 2) return;
+      const kin = a.a === b.a || a.a === b.b || a.b === b.a || a.b === b.b;
+      if (best > (l.h + m.h + (kin ? TIP : TOUCH)) ** 2) return;
       // (past the end of it: that's further along, not beside it)
       if ((bo === m.at && bf <= 0) || (bo === m.at + m.n - 2 && bf >= 1)) return;
       const d = Y[o]! - Y[bo]! - (Y[bo + 1]! - Y[bo]!) * bf, far = Math.abs(d);
-      if (far > FAR) { if (far > CROSS) over[o] = 1; return; }
-      A.push(o); B.push(bo); F.push(bf); D.push(d); W.push(DRAW * (far < NEAR ? 1 : (FAR - far) / (FAR - NEAR)));
+      // (two that part at a junction are one surface however fast the one climbs, till they have parted)
+      const most = kin ? FORK : FAR;
+      if (far > most) { if (far > CROSS) over[o] = 1; return; }
+      A.push(o); B.push(bo); F.push(bf); D.push(d); W.push(DRAW * Math.min(1, (most - far) / (FAR - NEAR)));
       if (far > LEVEL) { any = true; touched[i] = touched[last] = 1; }
     };
     for (let e = head[c]!; e >= 0; e = next[e]!) {
