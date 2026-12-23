@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Kit, rng, type Col, type Shape, type SignText } from "../Kit";
 import type { Life } from "./places";
 import * as props from "./props";
+import { fin, strip } from "./bars";
 import { craft } from "./boats";
 
 /**
@@ -184,8 +185,9 @@ export function vault(k: Kit, a: P2, b: P2, w: number, y: number, rise: number, 
   const sh: Opt = { night: o.glow ?? 0.25, gloss: o.gloss ?? 0.35 };
   const arc = (i: number, z: number, lift = 0): V3 => { const t = Math.PI * (1 - i / seg); return [Math.cos(t) * (w / 2 + lift), Math.sin(t) * (rise + lift), z]; };
   k.place(a[0], y, a[1], Math.atan2(b[0] - a[0], b[1] - a[1]), () => {
-    for (let j = 0; j < nr; j++) {
-      const z0 = L * j / nr, z1 = L * (j + 1) / nr;
+    // (its skin's straight along it: one piece a side for each 60 m or so)
+    for (let j = 0, m = Math.max(1, Math.round(L / 60)); j < m; j++) {
+      const z0 = L * j / m, z1 = L * (j + 1) / m;
       for (let i = 0; i < seg; i++) {
         const m = arc(i + 0.5, 0);
         faceOut(k, arc(i, z0), arc(i + 1, z0), arc(i + 1, z1), arc(i, z1), [m[0], m[1], 0], col, sh);
@@ -280,7 +282,7 @@ function roofPlant(k: Kit, r: readonly P2[], y: number, n: number, seed: number,
       k.box(x, y + 0.3, z, w, h, d, col); k.box(x, y, z, w * 0.94, 0.32, d * 0.8, "#6f7476", { sat: true });
       k.lod(2);
       k.box(x, y + 0.55, z, w * 0.86, h * 0.6, d + 0.06, "#6a7073", { sat: true });
-      for (let i = 0, m = Math.max(1, Math.round(w / 2.4)); i < m; i++) { const X = x - w / 2 + w * (i + 0.5) / m, R = Math.min(0.95, w / m * 0.4, d * 0.36); k.cyl(X, y + 0.3 + h, z, R, 0.22, "#a9adab", { seg: 12 }); k.cyl(X, y + 0.5 + h, z, R * 0.86, 0.04, "#2f3436", { seg: 12 }); }
+      for (let i = 0, m = Math.max(1, Math.round(w / 2.4)); i < m; i++) { const X = x - w / 2 + w * (i + 0.5) / m, R = Math.min(0.95, w / m * 0.4, d * 0.36); k.cyl(X, y + 0.3 + h, z, R, 0.22, "#3a4042", { seg: 10 }); }
       k.lod(1);
     }
     else if (kind < 0.8) {
@@ -354,17 +356,18 @@ function facade(k: Kit, r: readonly P2[], ground: Ground, h: number, o: { bay?: 
       const t = (L - m * bay) / 2 + j * bay, x = p[0] + ex * t, z = p[1] + ez * t;
       // a pilaster, and between it and the next a tall window
       k.place(x, 0, z, yaw, () => {
-        k.box(0, 0, 0.2, 1.1, h - 0.2, 0.5, trim);
+        fin(k, 0, 0, 0, 1.1, h - 0.2, 0.45, trim);
         if (j < m && h > 12) k.box(next, 8, 0.06, bay - 3.2, h - 11, 0.1, GLASS, { gloss: 0.85, night: lit ? 0.3 : 0.08 });
         // (close by: the windows' frames and bars, the shop windows' posts)
         k.lod(2);
         if (j < m) {
-          for (const x of [-1, 0, 1]) k.box(next + x * bay / 4, 0.3, 0.16, 0.12, 5.3, 0.14, STEEL_BAR, { sat: true });
+          for (const x of [-1, 0, 1]) strip(k, next + x * bay / 4, 0.3, 0.2, 0.12, 5.3, STEEL_BAR);
           if (h > 12) {
             const w = bay - 3.2, H = h - 11;
-            for (const x of [-w / 2, -w / 6, w / 6, w / 2]) k.box(next + x, 8, 0.14, 0.1, H, 0.16, STEEL_BAR, { sat: true });
-            for (let y = 8; y <= 8 + H + 0.01; y += H / 3) k.box(next, y - 0.05, 0.15, w + 0.2, 0.1, 0.18, STEEL_BAR);
-            k.box(next, 7.72, 0.24, w + 0.6, 0.2, 0.45, trim);
+            for (const x of [-w / 6, w / 6]) strip(k, next + x, 8, 0.15, 0.12, H, STEEL_BAR);
+            for (const y of [8 + H / 3, 8 + H * 2 / 3]) strip(k, next, y - 0.06, 0.16, w, 0.12, STEEL_BAR);
+            // (the stone sill)
+            k.quad([next - w / 2 - 0.3, 7.7, 0.46], [next + w / 2 + 0.3, 7.7, 0.46], [next + w / 2 + 0.3, 7.95, 0.46], [next - w / 2 - 0.3, 7.95, 0.46], trim); k.quad([next - w / 2 - 0.3, 7.95, 0.46], [next + w / 2 + 0.3, 7.95, 0.46], [next + w / 2 + 0.3, 7.95, 0], [next - w / 2 - 0.3, 7.95, 0], trim);
           }
         }
         k.lod(1);
@@ -596,8 +599,8 @@ export function marinaCrescent(k: Kit, ring: readonly P2[], ox: number, oz: numb
       const n = Math.max(1, Math.round(L / 1.8));
       for (let j = 0; j <= n; j++) {
         const x = -L / 2 + L * j / n;
-        if (j % 4 === 0 || j === n) { k.lod(1); k.box(x, -0.3, 0.12, 0.7, H + 0.3, 0.34, "#efe5d0"); }
-        else { k.lod(2); k.box(x, 0.3, 0.14, 0.09, 3.9, 0.12, "#c4ccd0", { sat: true }); k.box(x, 5.6, 0.14, 0.09, 3, 0.12, "#c4ccd0", { sat: true }); }
+        if (j % 4 === 0 || j === n) { k.lod(1); fin(k, x, -0.3, 0, 0.7, H + 0.3, 0.3, "#efe5d0"); }
+        else { k.lod(2); strip(k, x, 0.3, 0.17, 0.1, 3.9, "#c4ccd0"); strip(k, x, 5.6, 0.17, 0.1, 3, "#c4ccd0"); }
       }
       k.lod(1);
     });

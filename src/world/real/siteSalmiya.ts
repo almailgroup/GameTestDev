@@ -15,6 +15,7 @@ import * as props from "../kit/lib/props";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { jet, onWall } from "./southParts";
+import { fin, strip } from "../kit/lib/bars";
 import { fan, hang, lamp, palm, pathStrip, plaque, upQuad } from "./siteBuildersExtra";
 
 type V3 = [number, number, number];
@@ -270,6 +271,34 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
 
 const CREAM = "#e8e0cf", CREAM_SHADE = "#d6ccb8", WHITE = "#f1efe9";
 
+/** the spines' plans (x0, x1, z0, z1), their height, their terraces and which way they step down; the blocks', and their heights at either end */
+const SPINES: readonly [number, number, number, number, number, number, 1 | -1][] = [
+  [-51, -24, -110, 22, 24, 4, -1],
+  [-75, -48, 40, 166, 24, 4, 1],
+  [28, 42, -101, 20, 22, 4, -1],
+  [39, 64, 32, 160, 24, 4, 1],
+  [118, 136, -117, 18, 24, 4, -1],
+  [136, 152, 32, 169, 24, 4, 1],
+];
+const BLOCKS: readonly [number, number, number, number, number, number][] = [
+  [-71, -51, -50, 20, 9, 18],
+  [-44, -12, -65, 20, 8, 19],
+  [-89, -60, 43, 126, 18, 8],
+  [-55, -19, 47, 121, 19, 8],
+  [5, 28, -61, 13, 8, 18],
+  [45, 80, -50, 20, 9, 19],
+  [77, 100, -47, -7, 8, 13],
+  [23, 39, 52, 117, 17, 8],
+  [64, 82, 43, 119, 19, 8],
+  [-12, 19, 92, 135, 12, 7],
+  [109, 118, -63, 9, 8, 15],
+  [136, 165, -72, 9, 9, 19],
+  [111, 136, 29, 101, 19, 9],
+  [152, 170, 34, 101, 18, 9],
+];
+/** is there a building against the wall at (x, z)? (No windows go where nobody could see them.) */
+const against = (x: number, z: number): boolean => [...SPINES, ...BLOCKS].some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 + 1 && z < z1 - 1);
+
 /**
  * a museum block from (x0, z0) to (x1, z1): cream stone, its roof a single slope from `h0` at z0 to `h1`
  * at z1, its ends cut on the slant, tall slots of glass down its long sides
@@ -295,16 +324,16 @@ function museumBlock(k: Kit, x0: number, x1: number, z0: number, z1: number, y: 
   for (let i = 0; i < n; i++) {
     const z = z0 + 5 + (z1 - z0 - 10) * (i + 0.5) / n, h = h0 + (h1 - h0) * (z - z0) / (z1 - z0) - 3;
     for (const [x, s] of [[x0 - 0.05, -1], [x1 + 0.05, 1]] as const) {
+      if (against(x + s, z)) continue;
       k.quad([x, y + 1, z + s * 1.2], [x, y + 1, z - s * 1.2], [x, y + h, z - s * 1.2], [x, y + h, z + s * 1.2], "#4f6f82", { gloss: 0.8, night: 0.45 });
       // (stone fins stood out either side of the glass, a hood over it, its bars)
-      for (const e of [-1, 1]) k.box(x + s * 0.24, y + 0.45, z + e * 1.36, 0.62, h - 0.2, 0.3, WHITE);
+      k.place(x, y, z, s * Math.PI / 2, () => { for (const e of [-1, 1]) fin(k, e * 1.36, 0.45, 0, 0.3, h - 0.45, 0.55, WHITE); for (let v = 3; v < h - 0.6; v += 2.2) strip(k, 0, v, 0.04, 2.42, 0.12, "#d7dadb"); });
       k.box(x + s * 0.24, y + h, z, 0.62, 0.28, 3.02, WHITE);
-      for (let v = 3; v < h - 0.6; v += 2.2) k.box(x + s * 0.05, y + v, z, 0.1, 0.1, 2.42, "#d7dadb");
     }
   }
   // the roof's seams down the slope, a row of raised rooflights along the middle of it, plant behind a screen at the top
   const slope = (h1 - h0) / (z1 - z0 - 5), up = (z: number) => y + h0 + slope * (z - z0 - 3), L = z1 - z0;
-  for (let x = x0 + 2.5; x < x1 - 1.5; x += 2.5) k.beam(x, up(z0 + 3.4) + 0.03, z0 + 3.4, x, up(z1 - 2.4) + 0.03, z1 - 2.4, 0.1, "#b7af9f");
+  for (let x = x0 + 2.5; x < x1 - 1.5; x += 2.5) { const a = up(z0 + 3.4) + 0.04, b = up(z1 - 2.4) + 0.04; upQuad(k, [x - 0.06, a, z0 + 3.4], [x + 0.06, a, z0 + 3.4], [x + 0.06, b, z1 - 2.4], [x - 0.06, b, z1 - 2.4], "#b7af9f"); }
   const rows = Math.max(2, Math.floor(L / 11)), wide = Math.min(6, (x1 - x0) * 0.45);
   for (let i = 0; i < rows; i++) { const z = z0 + 8 + (L - 17) * i / Math.max(1, rows - 1), x = (x0 + x1) / 2, Y = up(z); k.box(x, Y - 0.7, z, wide + 0.4, 1.35, 2.2, WHITE); k.box(x, Y + 0.65, z, wide, 0.1, 1.8, "#7f9aa8", { gloss: 0.8, night: 0.35 }); }
 }
@@ -325,21 +354,23 @@ function spine(k: Kit, x0: number, x1: number, z0: number, z1: number, y: number
     k.solid(x, z, W, L, 0, T);
     k.lod(1);
     // the gallery's glass between white fins; under it doors and tall windows at the foot of the walls
-    const n = Math.max(3, Math.round(L / 3.2));
-    for (const e of [-1, 1]) {
-      for (let j = 0; j <= n; j++) k.box(x + e * (W / 2 + 0.2), T - 3.3, z - L / 2 + 0.5 + (L - 1) * j / n, 0.5, 2.4, 0.16, "#f6f4ee");
-      for (let j = 0; j < n; j += 2) {
-        const q = z - L / 2 + 0.5 + (L - 1) * (j + 0.5) / n, X = x + e * (W / 2 + 0.03), high = Math.min(4.2, hh - 4.4);
-        if (high < 2) break;
-        k.box(X, y + 0.6, q, 0.08, high, 1.7, "#46606f", { gloss: 0.8, night: 0.4 });
-        for (const v of [-1, 1]) k.box(X + e * 0.12, y + 0.6, q + v * 0.95, 0.34, high + 0.2, 0.22, "#e2dbcb"); k.box(X + e * 0.12, y + 0.6 + high, q, 0.34, 0.2, 1.7, "#e2dbcb");
+    const n = Math.max(3, Math.round(L / 3.4));
+    for (const e of [-1, 1]) k.place(x + e * W / 2, y, z, e * Math.PI / 2, () => {
+      for (let j = 0; j <= n; j++) fin(k, -L / 2 + 0.5 + (L - 1) * j / n, hh - 3.3, 0.1, 0.18, 2.4, 0.36, "#f6f4ee");
+      const high = Math.min(4.2, hh - 4.4);
+      for (let j = 0; j < n && high >= 2; j += 2) {
+        // (its stone surround, the glass in it, a sill's shade over it)
+        const q = -L / 2 + 0.5 + (L - 1) * (j + 0.5) / n;
+        if (against(x + e * (W / 2 + 1), z - e * q)) continue;
+        strip(k, q, 0.6, 0.05, 2.3, high + 0.3, "#e2dbcb"); strip(k, q, 0.6, 0.08, 1.7, high, "#46606f", { gloss: 0.8, night: 0.4 }); strip(k, q, 0.6, 0.1, 0.1, high, "#dfe3e4");
+        k.box(q, 0.6 + high, 0.2, 2.3, 0.16, 0.5, "#e2dbcb");
       }
-    }
+    });
     // the plant on it, in its row, and the rooflights
-    const m = Math.max(1, Math.floor((L - 6) / 6));
+    const m = Math.max(1, Math.floor((L - 6) / 8));
     for (let j = 0; j < m; j++) {
       const q = z - L / 2 + 4 + (L - 8) * (j + 0.5) / m;
-      k.box(x - W / 4, T + 0.05, q, 2.6, 1.5, 2, "#c9cbc8"); k.cyl(x - W / 4, T + 1.55, q, 0.75, 0.22, "#6d7378", { seg: 10 });
+      k.box(x - W / 4, T + 0.05, q, 2.6, 1.5, 2, "#c9cbc8"); k.cyl(x - W / 4, T + 1.55, q, 0.75, 0.22, "#6d7378", { seg: 8 });
       k.box(x + W / 5, T + 0.05, q, 3.4, 0.55, 2.4, WHITE); k.box(x + W / 5, T + 0.6, q, 3, 0.08, 2, "#7f9aa8", { gloss: 0.8, night: 0.35 });
     }
     k.box(x - W / 4 + 1.8, T + 0.35, z, 0.6, 0.5, L - 7, "#b2b5b4");
@@ -388,27 +419,9 @@ export function* asccCentre(k: Kit, c: SiteCtx): Generator<void, void, unknown> 
   yield;
   // the three columns of museums, each a spine between its blocks, north and south of the lattice
   // (west: Natural History; middle: Science and the Fire Station; east: Space and Islamic Science)
-  spine(k, -51, -24, -110, 22, y, 24, 4, -1);
-  spine(k, -75, -48, 40, 166, y, 24, 4, 1);
-  spine(k, 28, 42, -101, 20, y, 22, 4, -1);
-  spine(k, 39, 64, 32, 160, y, 24, 4, 1);
-  spine(k, 118, 136, -117, 18, y, 24, 4, -1);
-  spine(k, 136, 152, 32, 169, y, 24, 4, 1);
+  for (const [x0, x1, z0, z1, h, steps, down] of SPINES) spine(k, x0, x1, z0, z1, y, h, steps, down);
   yield;
-  museumBlock(k, -71, -51, -50, 20, y, 9, 18);
-  museumBlock(k, -44, -12, -65, 20, y, 8, 19);
-  museumBlock(k, -89, -60, 43, 126, y, 18, 8);
-  museumBlock(k, -55, -19, 47, 121, y, 19, 8);
-  museumBlock(k, 5, 28, -61, 13, y, 8, 18);
-  museumBlock(k, 45, 80, -50, 20, y, 9, 19);
-  museumBlock(k, 77, 100, -47, -7, y, 8, 13);
-  museumBlock(k, 23, 39, 52, 117, y, 17, 8);
-  museumBlock(k, 64, 82, 43, 119, y, 19, 8);
-  museumBlock(k, -12, 19, 92, 135, y, 12, 7);
-  museumBlock(k, 109, 118, -63, 9, y, 8, 15);
-  museumBlock(k, 136, 165, -72, 9, y, 9, 19);
-  museumBlock(k, 111, 136, 29, 101, y, 19, 9);
-  museumBlock(k, 152, 170, 34, 101, y, 18, 9);
+  for (const [x0, x1, z0, z1, h0, h1] of BLOCKS) museumBlock(k, x0, x1, z0, z1, y, h0, h1);
   yield;
   // the lattice over the middle: two great leaves of it, twisting past each other along the complex
   lattice(k, -84, 40, 60, 30, y, 52, 34, 14);
