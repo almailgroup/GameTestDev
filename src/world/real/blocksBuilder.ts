@@ -51,7 +51,10 @@ export interface BlocksJob {
 
 export interface BlocksResult {
   arrays: BlockArrays;
-  /** the lamps (gate pillars, shop fronts, minarets): x, y, z each */
+  /**
+   * The lamps (gate pillars, shop fronts, minarets): x, how high over the ground it was drawn on, z, of each. The same
+   * lamps in the same order at every level of detail: a tile's are lit from as far off as it's seen, and stay as they are when it comes near.
+   */
   lamps: Float32Array;
   /** the physics (lod 0), split by the physics patch each piece is on */
   solids: PatchSolids | null;
@@ -169,7 +172,8 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
   const roads = job.roads ? unpackRoads(job.roads) : undefined;
   // (the buildings face the streets, not the service lanes behind them; the cars along the kerbs keep off both)
   const tile = { i: job.i, j: job.j, roads: roads?.filter(r => r.cls !== "service") } as unknown as Pick<RealTile, "i" | "j"> & Partial<RealTile>;
-  const a = drawArrays(tile, bt, { ground: groundOf(job.ground), mobile: job.mobile, sink: job.sink, trees: !job.furnish }, job.lod, roads);
+  const ground = groundOf(job.ground);
+  const a = drawArrays(tile, bt, { ground, mobile: job.mobile, sink: job.sink, trees: !job.furnish }, job.lod, roads);
   let roof: Float32Array | null = null;
   if (job.furnish) {
     const ox = job.i * TILE, oz = job.j * TILE, by = [a.inst.tank, a.inst.ac, a.inst.dish];
@@ -183,8 +187,9 @@ export function runBlocks(job: BlocksJob, bt: BuildingTile): BlocksResult {
   // (what nothing on the other side uses isn't sent: the props' and trees' spots, a solids-only job's meshes)
   a.spots.props = [];
   a.spots.trees = [];
+  // (the lamps by their height over this job's ground: a far tile's coarse ground isn't the fine one's, and where it lies is the other side's to say)
   const L = a.spots.lamps, lamps = new Float32Array(L.length * 3);
-  for (let k = 0; k < L.length; k++) { lamps[k * 3] = L[k]![0]; lamps[k * 3 + 1] = L[k]![1]; lamps[k * 3 + 2] = L[k]![2]; }
+  for (let k = 0; k < L.length; k++) { lamps[k * 3] = L[k]![0]; lamps[k * 3 + 1] = L[k]![1] - ground(L[k]![0], L[k]![2]); lamps[k * 3 + 2] = L[k]![2]; }
   a.spots.lamps = [];
   if (job.solidsOnly) { a.mesh = null; a.inst = {}; a.triangles = 0; }
   let outlines: Float32Array | null = null;

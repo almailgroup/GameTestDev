@@ -53,7 +53,8 @@ describe("the viewpoints", () => {
     expect(list[2]!.look[1]).toBeGreaterThan(60);
     expect(list[2]!.look[1]).toBeLessThan(413);
     expect(lay({ ...w.sites, towers: undefined! }).map(v => v.id)).not.toContain("towers");
-    expect(lay(w.sites, { spots: [], places: [] }).map(v => v.id)).toEqual(["shaheed"]);
+    // (the towers' need their places marked; the park and, at real size, the overlook are set by hand)
+    expect(lay(w.sites, { spots: [], places: [] }).map(v => v.id)).toEqual(["shaheed", "mutla"]);
   });
 });
 

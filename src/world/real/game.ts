@@ -155,7 +155,7 @@ export async function startReal(s: Shared): Promise<void> {
   let note = "";
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
   const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
-  // (the gate and shop lamps of the buildings drawn in full, lit at night: they come and go with their tiles)
+  // (the buildings' gate and shop lamps too, lit at night from as far off as their tiles are drawn: they come and go with them)
   const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
@@ -528,7 +528,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (sites.length) {
     const aw = realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z));
     acts = createActivities({
-      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt,
+      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, leave: () => ferry?.abandon(),
       terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
       sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [{ name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() }],
       busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,

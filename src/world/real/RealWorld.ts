@@ -100,7 +100,7 @@ export interface RealWorldOptions {
   blocks?: BlocksBuilder | null;
   /** the buildings' levels of detail in the near ring */
   blockRings?: BlockRings;
-  /** the lamps' light at night (env/NightLights): the near tiles' gate and shop lamps go in and out with them */
+  /** the lamps' light at night (env/NightLights): every tile's gate and shop lamps are lit, from as far off as its buildings are drawn */
   lamps?: LampLayer | null;
   /** the ground over a tile the landmarks stand on, its buildings left out (sites.ts `suppression`) */
   clearAt?: (i: number, j: number) => Float32Array | null;
@@ -131,7 +131,14 @@ interface Near { grid: GroundGrid; chunks: Chunk[]; streets: StreetBuild | null;
 interface Far { grid: GroundGrid; mesh: THREE.Mesh; streets: StreetBuild | null }
 
 /** a tile's buildings, drawn */
-interface Drawn { lod: 0 | 1 | 2; build: BlockBuild; bytes: number; lamps: number; spots: Pick<BlockSpots, "cars" | "people"> | null }
+interface Drawn { lod: 0 | 1 | 2; build: BlockBuild; bytes: number; spots: Pick<BlockSpots, "cars" | "people"> | null }
+
+/** a tile's buildings' lamps go to the night lights by square of the tile, this many a side (250 m), each a group: only a square where something's changed is put in again */
+const LAMP_SQUARES = 4;
+/** how far a lamp may be from where it was put, sideways and up or down, before its square is: less than is seen of its glow, m */
+const LAMP_OFF = { side: 0.05, up: 0.15 } as const;
+/** a tile's buildings' lamps as they're lit: x, y, z of each, square by square (null: none there), and whether they were worked out on the fine ground */
+interface Lit { squares: (Float32Array | null)[]; fine: boolean; count: number }
 
 interface Slot {
   i: number; j: number; key: string;
@@ -140,6 +147,10 @@ interface Slot {
   blocksIn: BlocksResult | null;
   blocksJob: 0 | 1 | 2 | null;
   blocksWant: 0 | 1 | 2 | null;
+  /** its buildings' lamps, lit (null: it has none) */
+  lit: Lit | null;
+  /** the lamps that came with its buildings' last drawing, to be lit (a job of their own: not on top of the frame the meshes were made in) */
+  lampsIn: { lamps: Float32Array; lod: 0 | 1 | 2 } | null;
   /** none there (or its file wouldn't load) */
   noBlocks: boolean;
   /** its buildings' drawing went with the graphics card's memory: to be drawn again */
@@ -190,7 +201,7 @@ export interface RealStats {
   blocks: [number, number, number]; blockTris: number; blocksMs: number; blocksMaxMs: number; blocksWorkerMs: number; blocksWorkerMaxMs: number; blocksPending: number; blocksMB: number;
   /** the buildings' physics: patches with their bodies in, boxes, the last and slowest add (ms) */
   blockBodies: number; blockBoxes: number; blockAddMs: number; blockAddMaxMs: number;
-  /** lamps lit at night from the buildings */
+  /** lamps lit at night from the buildings, of every tile drawn */
   lamps: number;
   /** buildings left out for the landmarks (each tile counted once) */
   blocksCleared: number;
@@ -580,7 +591,8 @@ export class RealWorld {
     let jobs = 0, bytes = 0, lamps = 0;
     for (const s of this.slots.values()) {
       if (s.blocksJob !== null || s.solidsJob) jobs++;
-      if (s.blocks) { bytes += s.blocks.bytes; if (s.blocks.lod === 0) lamps += s.blocks.lamps; }
+      if (s.blocks) bytes += s.blocks.bytes;
+      if (s.lit) lamps += s.lit.count;
       for (const p of s.solids ?? []) if (p) bytes += p.boxes.byteLength + p.tris.byteLength;
     }
     st.blocksPending = jobs; st.blocksMB = bytes / 1048576; st.lamps = lamps;
@@ -623,7 +635,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
+          blocks: null, blocksIn: null, blocksJob: null, blocksWant: null, lit: null, lampsIn: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -789,6 +801,8 @@ export class RealWorld {
       }
       // (a tile's buildings back from the worker: made into meshes; in full (lod 0), one of the heavy jobs)
       if (s.blocksIn) todo.push({ pri: s.dist + 40, name: s.blocksIn.arrays.lod === 0 ? "blocks0" : "blocks", run: () => this.attachBlocks(s) });
+      // (and their lamps lit: a far tile's too, so no street's dark till you're in it)
+      if (s.lampsIn) { const l = s.lampsIn; todo.push({ pri: s.dist + 41, name: "lamps", run: () => { s.lampsIn = null; this.light(s, l.lamps, l.lod); } }); }
       if (s.far && !s.far.streets && !(s.near?.ready)) {
         const tile = this.data.get(s.key);
         if (tile && tile.roads.length) todo.push({ pri: s.dist + 60, name: "streets1", run: () => this.buildFarStreets(s, tile) });
@@ -997,14 +1011,11 @@ export class RealWorld {
     for (const v of Object.values(r.arrays.inst)) if (v) bytes += v.byteLength * (64 / 24);
     if (old) old.build.dispose();
     s.homes = lod === 0 && r.arrays.homes.length ? { homes: r.arrays.homes, doors: r.arrays.doors } : null;
-    s.blocks = { lod, build, bytes, lamps: lod === 0 ? r.lamps.length / 3 : 0, spots: again ? old!.spots : lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [] } : null };
+    s.blocks = { lod, build, bytes, spots: again ? old!.spots : lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [] } : null };
     // (drawn again in full while some are open: hidden in the new drawing too; drawn plainer: nobody's in them)
     if (lod === 0) for (const row of [...s.opened.keys()]) s.opened.set(row, this.hide(s, row));
     else { s.opened.clear(); s.openedIds.clear(); }
-    if (this.o.lamps) {
-      if (lod === 0 && r.lamps.length) this.o.lamps.addGroup(s.key, r.lamps, (x, z) => this.heightAt(x, z));
-      else this.o.lamps.removeGroup(s.key);
-    }
+    if (this.o.lamps) s.lampsIn = { lamps: r.lamps, lod };
     // (the rooftop tanks, AC units and dishes, drawn with the trees: in full only)
     const fl = this.o.flora?.layer;
     if (fl) {
@@ -1028,10 +1039,47 @@ export class RealWorld {
     }
   }
 
+  /**
+   * A tile's gate and shop lamps, lit: `lamps` as the worker gives them with every drawing (x, height over the ground, z).
+   * They're the same lamps however plainly the tile's drawn, so they're put in when it's first seen, far off, and left as
+   * they are while it comes near and goes: nothing of them changes on the way, in their glow or in the map of their light.
+   * (The few that the fine ground puts elsewhere than the coarse did are put right when it comes in, a tile's width away,
+   * a square of the tile at a time; and what was worked out on the fine ground isn't given up for a coarser drawing's.)
+   */
+  private light(s: Slot, lamps: Float32Array, lod: 0 | 1 | 2): void {
+    const L = this.o.lamps, old = s.lit, fine = lod !== 2;
+    // (lit already from the fine ground: a coarser drawing's aren't taken for them, and another fine one's are the same)
+    if (!L || !s.blocks || (old?.fine && (!fine || old.count === lamps.length / 3))) return;
+    const N = LAMP_SQUARES, ground = (x: number, z: number) => this.heightAt(x, z);
+    const square = (k: number) => Math.min(N - 1, Math.max(0, Math.floor((lamps[k]! / TILE - s.i) * N))) + N * Math.min(N - 1, Math.max(0, Math.floor((lamps[k + 2]! / TILE - s.j) * N)));
+    const fill = new Uint16Array(N * N);
+    for (let k = 0; k < lamps.length; k += 3) fill[square(k)]!++;
+    const squares: (Float32Array | null)[] = Array.from(fill, n => (n ? new Float32Array(n * 3) : null));
+    fill.fill(0);
+    for (let k = 0; k < lamps.length; k += 3) {
+      const q = square(k), f = squares[q]!, o = fill[q]!++ * 3, x = lamps[k]!, z = lamps[k + 2]!;
+      f[o] = x; f[o + 1] = ground(x, z) + lamps[k + 1]!; f[o + 2] = z;
+    }
+    squares.forEach((f, q) => {
+      const was = old?.squares[q] ?? null, key = `${s.key} ${q}`;
+      if (!f) { if (was) L.removeGroup(key); return; }
+      let same = was?.length === f.length;
+      for (let k = 0; same && k < f.length; k += 3) same = Math.abs(was![k]! - f[k]!) <= LAMP_OFF.side && Math.abs(was![k + 2]! - f[k + 2]!) <= LAMP_OFF.side && Math.abs(was![k + 1]! - f[k + 1]!) <= LAMP_OFF.up;
+      if (same) squares[q] = was; else L.addGroup(key, f, ground);
+    });
+    s.lit = lamps.length ? { squares, fine, count: lamps.length / 3 } : null;
+  }
+
+  private unlight(s: Slot): void {
+    s.lampsIn = null;
+    s.lit?.squares.forEach((f, q) => { if (f) this.o.lamps?.removeGroup(`${s.key} ${q}`); });
+    s.lit = null;
+  }
+
   private dropBlocks(s: Slot): void {
     s.redraw = false;
     if (s.blocks) { s.blocks.build.dispose(); s.blocks = null; }
-    this.o.lamps?.removeGroup(s.key);
+    this.unlight(s);
     this.o.flora?.layer.removeTile(`${s.key}:roof`);
     s.blocksIn = null;
     s.solids = null;

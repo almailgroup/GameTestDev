@@ -29,5 +29,5 @@ export function realActivityWorld(sites: readonly Site[], height: (x: number, z:
   // (the park's lawns: a third of the way along from its west end; the city seen from Mutla: the skyline)
   const park = shaheed ? sitePoint(shaheed, -40, -180) : [0, 0] as [number, number];
   const city = hamra ? footCentre(hamra) : [0, 0] as [number, number];
-  return { marks: { spots, places: [{ name: "Jal Az-Zor ridge", x: rx, z: rz }] }, sites: vs, viewpointWorld: { scale: 1 / 0.6, shaheed: park, city, base: 0.05 } };
+  return { marks: { spots, places: [{ name: "Jal Az-Zor ridge", x: rx, z: rz }] }, sites: vs, viewpointWorld: { scale: 1 / 0.6, shaheed: park, city, base: 0.05, mutla: toWorld(29.4233, 47.6997) } };
 }

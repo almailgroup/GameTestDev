@@ -21,6 +21,8 @@ export interface ActivityDeps {
   toast: (t: string) => void;
   tools: { readonly paused: boolean; setPaused: (on: boolean) => void };
   drive: Drive;
+  /** whatever else carries the player (a boat) lets go of them, before they're moved */
+  leave?: () => void;
   player: Player;
   follow: FollowCamera;
   floorAt: (x: number, z: number) => number;
@@ -50,6 +52,7 @@ export function createActivities(o: ActivityDeps) {
 
   const visit = (v: Viewpoint) => {
     drive.abandon();
+    o.leave?.();
     const at = new THREE.Vector3(v.stand.x, o.floorAt(v.stand.x, v.stand.z) + 0.02, v.stand.z);
     const h = Math.atan2(v.look[0] - at.x, v.look[2] - at.z);
     player.respawn(at, h);
