@@ -263,7 +263,7 @@ def main():
 
     labels = [{"name": n, "x": round(to_game(la, lo)[0]), "z": round(to_game(la, lo)[1])} for n, la, lo in [
         ("KUWAIT", 29.05, 47.55), ("IRAQ", 30.35, 47.0), ("SAUDI ARABIA", 28.25, 47.1), ("IRAN", 30.45, 48.95),
-        ("Arabian Gulf", 29.05, 48.75)]]
+        ("Persian Gulf", 29.05, 48.75)]]
     json.dump({
         "note": "built by tools/kuwait/build_kuwait.py; heights and solid in cm, distance to the coast in half metres (+ on land)",
         "n": N, "x0": X0, "z0": Z0, "cell": CELL, "sea": SEA, "shrink": SHRINK, "layers": ["height", "coast", "solid"],

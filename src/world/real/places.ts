@@ -20,6 +20,9 @@ export interface MapData {
   land: number[][];
   /** lakes and lagoons in them */
   holes: number[][];
+  /** the parks, gardens and woods big enough to see, and the farms' fields: rings (flat x, z, …) */
+  parks?: number[][];
+  farms?: number[][];
 }
 
 /**

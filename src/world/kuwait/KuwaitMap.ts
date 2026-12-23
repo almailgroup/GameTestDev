@@ -14,7 +14,8 @@ export interface MapInfo {
   /** the land borders (Kuwait with Iraq and Saudi Arabia, Iraq with Iran …), game metres */
   borders: [number, number][][];
   /** country and sea names for the map screen */
-  labels: { name: string; x: number; z: number }[];
+  /** the seas' and countries' names (`west`: the furthest west a sea's may be written) */
+  labels: { name: string; x: number; z: number; west?: number }[];
 }
 
 /** cells along a chunk's side */

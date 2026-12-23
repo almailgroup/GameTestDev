@@ -332,11 +332,29 @@ export class Input {
     }
     const p = this.pad();
     this.was = this.held;
-    if (!p) { this.held = []; this.axes = [0, 0, 0, 0]; return; }
+    if (!p) { this.held = []; this.axes = [0, 0, 0, 0]; this.spent.clear(); return; }
     this.held = p.buttons.map(b => b.value);
     this.axes = [p.axes[0] ?? 0, p.axes[1] ?? 0, p.axes[2] ?? 0, p.axes[3] ?? 0];
+    if (this.spent.size) this.withhold();
     const moved = stick(this.axes[0]!, this.axes[1]!).m > 0 || stick(this.axes[2]!, this.axes[3]!).m > 0;
     if (moved || this.held.some((v, i) => v > (i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5))) this.device = "controller";
+  }
+
+  /** held as a menu shut (buttons by number, the sticks as −1 and −2): nobody's until they're let go */
+  private spent = new Set<number>();
+  /** A menu's shutting: the sticks and buttons of the controller held now read as let go until they really are: these sticks, these triggers, and every other button. */
+  spend(sticks: readonly ("LS" | "RS")[], triggers: readonly PadButton[]): void {
+    for (const s of sticks) this.spent.add(s === "LS" ? -1 : -2);
+    this.held.forEach((v, i) => { if (v > 0.05 && ((i !== PAD.LT && i !== PAD.RT) || triggers.some(t => PAD[t] === i))) this.spent.add(i); });
+    this.withhold();
+  }
+  private withhold(): void {
+    for (const i of this.spent) {
+      const o = i === -1 ? 0 : 2, on = i < 0 ? stick(this.axes[o]!, this.axes[o + 1]!).m > 0 : (this.held[i] ?? 0) > 0.05;
+      if (!on) this.spent.delete(i);
+      else if (i < 0) this.axes[o] = this.axes[o + 1] = 0;
+      else this.held[i] = 0;
+    }
   }
 
   /** Is this controller button held? (Triggers: pulled past a third.) */
@@ -360,6 +378,17 @@ export class Input {
   /** How far a button or trigger is pressed, 0 … 1. */
   padValue(b: PadButton): number {
     return this.held[PAD[b]] ?? 0;
+  }
+
+  /** A stick's reading now, its dead middle taken out: + right, + down (as the controller gives them). */
+  padStick(which: "L" | "R"): { x: number; y: number; m: number } {
+    const o = which === "L" ? 0 : 2;
+    return stick(this.axes[o] ?? 0, this.axes[o + 1] ?? 0);
+  }
+
+  /** The id the browser gives the controller in use ("" with none): whose buttons to draw. */
+  get padId(): string {
+    return this.pad()?.id ?? "";
   }
 
   /** Was this key (KeyboardEvent.code) pressed since the last frame? For tool shortcuts. */
