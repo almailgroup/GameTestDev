@@ -9,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PROP_SPOTS } from "../src/world/env/propSpots";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
 import { Kit } from "../src/world/kit/Kit";
+import { craft, dayBoat } from "../src/world/kit/lib/boats";
+import { mallBlock } from "../src/world/kit/lib/malls";
 import { newLife } from "../src/world/kit/lib/places";
 import { PropKind } from "../src/world/real/infra/data";
 import { propModel, propScale } from "../src/world/real/infra/parts";
@@ -115,6 +117,34 @@ describe("the farms' and the oil fields' models", () => {
         const foot = y + min.y * sy + (green ? -slope * v : slope * u), gap = foot - h(30 + u * co + v * si, -40 - u * si + v * co);
         expect(gap, `kind ${kind} turned ${yaw}: ${gap.toFixed(2)} m of air under a corner`).toBeLessThan(0.05);
       }
+    }
+  });
+});
+
+describe("the buildings' parts and the boats", () => {
+  const points = (draw: (k: Kit) => void): THREE.Vector3[] => {
+    const k = new Kit("parts"), out: THREE.Vector3[] = []; draw(k);
+    k.build().traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const p = m.geometry.getAttribute("position"); for (let i = 0; i < p.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(p, i)); });
+    return out;
+  };
+
+  it("a mall's windows are on its walls, whichever way round its outline runs (they hung out past its corners)", () => {
+    const ring: [number, number][] = [[-60, -40], [60, -40], [60, 40], [-60, 40]];
+    for (const r of [ring, [...ring].reverse()]) {
+      const ps = points(k => mallBlock(k, r, () => 0, newLife(), { h: 20, name: { ar: "سوق", en: "Mall" }, seed: 3, doors: 1 } as Parameters<typeof mallBlock>[4]));
+      // (its one way in stands out on a short side; the long sides have only their piers, sills and coping)
+      const out = ps.filter(p => Math.abs(p.z) > 41), all = ps.filter(p => Math.abs(p.z) > 39.9);
+      expect(all.length).toBeGreaterThan(300);
+      expect(out.length).toBe(0);
+    }
+  });
+
+  it("the marinas' boats sit in the water: the keel under it, the rail over it, narrowing to the bow", () => {
+    for (const draw of [(k: Kit) => craft(k, 4, 14), (k: Kit) => craft(k, 9, 18), (k: Kit) => dayBoat(k, 8, "#1f5f9a")]) {
+      const ps = points(draw), z1 = Math.max(...ps.map(p => p.z)), wide = (a: number, b: number) => Math.max(...ps.filter(p => p.y < 1.6 && p.z >= a && p.z <= b).map(p => Math.abs(p.x)));
+      expect(Math.min(...ps.map(p => p.y))).toBeLessThan(-0.4);
+      expect(Math.max(...ps.map(p => p.y))).toBeGreaterThan(1);
+      expect(wide(z1 - 0.6, z1)).toBeLessThan(wide(-1, 2) * 0.35);
     }
   });
 });
