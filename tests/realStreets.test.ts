@@ -50,7 +50,8 @@ function overlapping(frags: Frag[], tol: number, min = 0.01): [Frag, Frag, numbe
       if (g.y0 > f.y1 + tol || g.y1 < f.y0 - tol) continue;
       const q = intersect(f.p, g.p);
       const A = q ? Math.abs(area(q)) : 0;
-      if (A > min) out.push([f, g, A]);
+      // (two long slopes, one high where the other's low: how far apart they are where they cross is what counts)
+      if (A > min && Array.from({ length: q!.v.length / S }, (_, i) => Math.abs(sampleAt(f.p, q!.v[i * S]!, q!.v[i * S + 1]!, 2) - sampleAt(g.p, q!.v[i * S]!, q!.v[i * S + 1]!, 2))).some(d => d < tol)) out.push([f, g, A]);
     }
   }
   return out;

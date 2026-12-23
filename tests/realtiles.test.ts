@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
-import { decodeOverview, decodeTile, TerrainGrid } from "../src/world/real/tiles";
+import { decodeOverview, decodeTile, mappedTile, TerrainGrid } from "../src/world/real/tiles";
 import { TILE, toWorld, tileOf } from "../src/world/real/geo";
 import type { RealIndex, RealTile, TileNode } from "../src/world/real/types";
 
@@ -168,7 +168,8 @@ describe.each(PLACES)("real-size Kuwait: %s", (_name, [i, j]) => {
         expect(r.ys[k]).toBeLessThan(330);
         if (k) {
           const L = Math.hypot(r.pts[k]![0] - r.pts[k - 1]![0], r.pts[k]![1] - r.pts[k - 1]![1]);
-          if (L > 5) expect(Math.abs(r.ys[k]! - r.ys[k - 1]!) / L).toBeLessThan(0.125);
+          // (the steepest ramp as mapped is 0.12; one brought level with the road it leaves climbs what is left a little steeper)
+          if (L > 5) expect(Math.abs(r.ys[k]! - r.ys[k - 1]!) / L).toBeLessThan(0.145);
         }
       }
     }
@@ -193,8 +194,9 @@ describe.each(PLACES)("real-size Kuwait: %s", (_name, [i, j]) => {
     // rest ramp up or down to them)
     let structures = false;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) structures ||= !!tile(i + a, j + b)?.roads.some(r => r.bridge || r.tunnel);
+    // (as they're mapped: side by side with another, they're made level with it after, level.ts)
     let n = 0, on = 0;
-    for (const r of t.roads) {
+    for (const r of mappedTile(readFileSync(`${DIR}tiles/${i}_${j}.bin`)).roads) {
       if (r.bridge || r.tunnel) continue;
       for (let k = 0; k < r.pts.length; k++) {
         const g = terrain.heightAt(r.pts[k]![0], r.pts[k]![1]);

@@ -32,6 +32,7 @@
  * for step: the roads' heights were laid on it.
  */
 import { roundBends } from "./bends";
+import { levelRoads } from "./level";
 import { TILE } from "./geo";
 import type { NodeKind, PointKind, RealIndex, RealTile, RoadClass, TileArea, TileNode, TilePoint, TileRoad } from "./types";
 import { fetchRetry } from "./fetchRetry";
@@ -68,7 +69,11 @@ export async function loadIndex(base = BASE): Promise<RealIndex | null> {
 /** one tile (null: no such tile) */
 export async function loadTile(i: number, j: number, base = BASE): Promise<RealTile | null> {
   const r = await get(`${base}tiles/${i}_${j}.bin`);
-  return r ? decodeTile(await r.arrayBuffer()) : null;
+  if (!r) return null;
+  // (the two halves of decodeTile, a frame allowed between: this runs while you drive)
+  const t = roundBends(mappedTile(await r.arrayBuffer()));
+  await new Promise(done => setTimeout(done));
+  return levelRoads(t);
 }
 
 function view(bytes: ArrayBuffer | ArrayBufferView): DataView {
@@ -87,8 +92,8 @@ function readStrings(dv: DataView, off: number, n: number): [(string | undefined
   return [out, off];
 }
 
-/** a tile from its file's bytes, its roads' bends rounded (bends.ts; pure: no fetching) */
-export const decodeTile = (bytes: ArrayBuffer | ArrayBufferView): RealTile => roundBends(mappedTile(bytes));
+/** a tile from its file's bytes, its roads' bends rounded (bends.ts) and level where they share their asphalt (level.ts; pure: no fetching) */
+export const decodeTile = (bytes: ArrayBuffer | ArrayBufferView): RealTile => levelRoads(roundBends(mappedTile(bytes)));
 
 /** the same with its roads as they're mapped, in straight pieces from point to point */
 export function mappedTile(bytes: ArrayBuffer | ArrayBufferView): RealTile {

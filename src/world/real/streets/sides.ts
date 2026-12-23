@@ -9,13 +9,14 @@
 import * as THREE from "three";
 import { TILE } from "../geo";
 import { onFailaka } from "../wildLand";
+import { PAD } from "./beside";
 import { type Fine, len2, mitres, roundOff, thinned, type V } from "./curves";
 import { kerbLine } from "./kerbline";
-import type { Junction, Layout, Rd } from "./layout";
-import { Seg } from "./layout";
-import { area, type Box, boxOf, inside, lines, type Poly, poly, S, segmentInside, Tag, yRange } from "./poly";
+import { groundLimit } from "../ground";
+import { clearOf, type Junction, type Layout, type Rd, Seg } from "./layout";
+import { area, type Box, boxOf, inside, lines, type Poly, poly, S, sampleAt, segmentInside, Tag, yRange } from "./poly";
 import { C, H, hash, KERB_W } from "./style";
-import { clipTile, type FragSet, type Item, resolve, type Surface } from "./surface";
+import { clipTile, type Frag, type FragSet, HEADROOM, type Item, resolve, type Surface } from "./surface";
 
 export type EdgeKind = "kerb" | "verge" | "parapet" | "wall";
 
@@ -28,6 +29,11 @@ export interface Chain {
   closed: boolean;
   /** how high its kerb and its pavement stand at each point, of their height: 1, but down to 0 where they simply stop */
   lift: number[];
+  /** a retaining wall's: how far down from the road at each point it goes to what's beside it, and how far out from the edge it stands (less than nothing: on the road's own edge, a lower one's right beside it) */
+  drop?: number[];
+  back?: number[];
+  /** a lower road near by has some of the ground beside it */
+  low?: boolean;
   /** what it's the edge of: its side's width, whether its kerb is painted, the road */
   side: number;
   paved: boolean;
@@ -45,6 +51,55 @@ const PAVED_RANK = 7.5;
 
 /** (Failaka's streets: nobody has painted a kerb there since 1990) */
 const fresh = (rd: Rd): boolean => { const p = rd.r.pts[0]; return !p || !onFailaka(p[0], p[1]); };
+/** a road this much higher than the ground right beside it has a retaining wall there, m: any less, and its side slopes down to it */
+const HELD = 0.3;
+/** and less than this, nothing need lean: the ground's as good as level with it, m */
+const LEANS = 0.12;
+const NONE: number[] = [];
+/** how far into the ground a pavement's side goes, m */
+const FOOT = 0.18;
+/** how far round an edge a lower road may take the ground from under it, m */
+const ROUND = 9;
+/** two edges of asphalt nearer than this have nothing between them but more asphalt: there's no room for a kerb to each, m */
+const CRACK = KERB_W * 2 + 0.04;
+
+/** the place on a convex polygon nearest a point: how far off (0 inside), its height, x, z (in one array, used again by the next) */
+const NEAREST: [number, number, number, number] = [0, 0, 0, 0];
+function nearest(p: Poly, x: number, z: number): typeof NEAREST {
+  const v = p.v, n = v.length / S, o = NEAREST;
+  if (inside(p, x, z)) { o[0] = 0; o[1] = sampleAt(p, x, z, 2); o[2] = x; o[3] = z; return o; }
+  o[0] = Infinity;
+  for (let i = 0; i < n; i++) {
+    const a = i * S, b = (i + 1) % n * S, dx = v[b]! - v[a]!, dz = v[b + 1]! - v[a + 1]!, t = Math.max(0, Math.min(1, ((x - v[a]!) * dx + (z - v[a + 1]!) * dz) / (dx * dx + dz * dz || 1))), X = v[a]! + dx * t, Z = v[a + 1]! + dz * t, d = (x - X) ** 2 + (z - Z) ** 2;
+    if (d < o[0]) { o[0] = d; o[1] = v[a + 2]! + (v[b + 2]! - v[a + 2]!) * t; o[2] = X; o[3] = Z; }
+  }
+  o[0] = Math.sqrt(o[0]);
+  return o;
+}
+
+/**
+ * How far below a road's edge (at x, y, z, looking out along nx, nz) the ground beside it is, for there's a
+ * lower road out there whose ground it is (ground.ts groundLimit: each road's own ground comes no higher than itself).
+ */
+function dropAt(surf: Surface, own: Rd | null, near: readonly number[], x: number, z: number, y: number, nx: number, nz: number): number {
+  let low = 0;
+  for (const k of near) {
+    const f = surf.set.frags[k]!, it = surf.items[f.item]!;
+    if (f.y0 - H.road > y - 0.05 || it.seg === Seg.Deck || it.seg === Seg.Cut || (own && it.rd === own)) continue;
+    const b = f.box, d0 = Math.max(b.x0 - x, x - b.x1, b.z0 - z, z - b.z1), rd = it.rd ?? it.junction!.arms[0]!.rd, side = clearOf(rd) - rd.h;
+    if (d0 > ROUND || y - (f.y0 - H.road) - groundLimit(d0, side) <= low) continue;
+    const [d, h, X, Z] = nearest(f.p, x, z), dy = y - (h - H.road);
+    // (only what's out beside it: not the same road's own slope a little further on. And one well under it is under a bridge: not the ground here)
+    if (d < ROUND && dy < HEADROOM + 2 && (X - x) * nx + (Z - z) * nz >= d * 0.5) low = Math.max(low, dy - groundLimit(d, side));
+  }
+  return low;
+}
+
+/** is a point on the tile's edge (a line keeps its point there, whatever else is thinned out: the next tile's half has it too)? */
+const onEdge = (p: readonly number[]): boolean => Math.abs(p[0]!) < 1e-6 || Math.abs(p[1]!) < 1e-6 || Math.abs(p[0]! - TILE) < 1e-6 || Math.abs(p[1]! - TILE) < 1e-6;
+/** is it well inside what's worked out (PAD round the tile), not where that's cut off? */
+const within = (x: number, z: number, m: number): boolean => x > m - PAD && z > m - PAD && x < TILE + PAD - m && z < TILE + PAD - m;
+
 /** how wide a gap in a kerb's line is still closed, m */
 const GAP = 1.1;
 
@@ -67,7 +122,7 @@ function srcOf(it: Item): Src {
 /** the asphalt's open edges, joined into lines */
 export function chains(surf: Surface, structuresOnly = false, mobile = false): Chain[] {
   const set = surf.set, buf: number[] = [];
-  interface E { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; src: Src; used: boolean }
+  interface E { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; src: Src; used: boolean; /** how far below it the ground beside it is, at each end; and whether it has a wall for it */ da: number; db: number; held: boolean }
   const edges: E[] = [], fills: { p: Poly; rd: Rd | null }[] = [], spot: number[] = [];
   /** is there asphalt at a place, about as high? */
   const taken = (x: number, z: number, y: number) => set.near({ x0: x, x1: x, z0: z, z1: z }, spot).some(j => { const g = set.frags[j]!; return Math.abs(g.y0 - H.road - y) < 1.5 && inside(g.p, x, z); });
@@ -76,43 +131,109 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
     // (far off, only the edges that have something built on them: parapets, walls)
     if (structuresOnly && it.seg !== Seg.Deck && it.seg !== Seg.Cut && !(it.junction?.deck)) continue;
     const src = srcOf(it), v = f.p.v, n = v.length / S;
+    // (what's by it at all, and what's lower than it round about: looked up once for all its edges)
+    let about: Frag[] | null = null, under: number[] | null = null;
+    const over = f.box.x0 < 0 || f.box.z0 < 0 || f.box.x1 > TILE || f.box.z1 > TILE, round = (m: number) => set.near({ x0: f.box.x0 - m, z0: f.box.z0 - m, x1: f.box.x1 + m, z1: f.box.z1 + m }, buf);
     for (let i = 0; i < n; i++) {
-      const tag = f.p.t[i]!;
-      if (tag !== Tag.L && tag !== Tag.R && tag !== Tag.K) continue;
+      const tag = f.p.t[i]!, cut = tag === Tag.C;
+      if (cut && structuresOnly) continue;
+      if (tag !== Tag.L && tag !== Tag.R && tag !== Tag.K && !cut) continue;
       const j = (i + 1) % n, ax = v[i * S]!, az = v[i * S + 1]!, bx = v[j * S]!, bz = v[j * S + 1]!;
       const dx = bx - ax, dz = bz - az, l = len2(dx, dz);
       if (l < 0.01) continue;
       const nx = dz / l, nz = -dx / l, ay = v[i * S + 2]! - H.road, by = v[j * S + 2]! - H.road;
-      // (on the tile's very edge: the next tile's)
-      if ((Math.abs(ax) < 1e-6 && Math.abs(bx) < 1e-6) || (Math.abs(ax - TILE) < 1e-6 && Math.abs(bx - TILE) < 1e-6) || (Math.abs(az) < 1e-6 && Math.abs(bz) < 1e-6) || (Math.abs(az - TILE) < 1e-6 && Math.abs(bz - TILE) < 1e-6)) continue;
-      // what's just outside it: where it's road, there's no edge
-      const px = ax + nx * 0.06, pz = az + nz * 0.06, qx = bx + nx * 0.06, qz = bz + nz * 0.06;
-      let keep: [number, number][] = [[0, 1]];
-      const box = { x0: Math.min(px, qx) - 0.01, z0: Math.min(pz, qz) - 0.01, x1: Math.max(px, qx) + 0.01, z1: Math.max(pz, qz) + 0.01 };
       const ylo = Math.min(ay, by), yhi = Math.max(ay, by);
-      for (const g of set.near(box, buf)) {
-        const o = set.frags[g]!;
-        if (o.box.x0 > box.x1 || o.box.x1 < box.x0 || o.box.z0 > box.z1 || o.box.z1 < box.z0) continue;
-        if (o.y0 - H.road > yhi + 1.2 || o.y1 - H.road < ylo - 1.2) continue;
-        const r = segmentInside(o.p, px, pz, qx, qz, 0.004);
-        if (!r) continue;
-        const next: [number, number][] = [];
-        for (const [a, b] of keep) {
-          if (r[1] <= a || r[0] >= b) { next.push([a, b]); continue; }
-          if (r[0] > a) next.push([a, r[0]]);
-          if (r[1] < b) next.push([r[1], b]);
-        }
-        keep = next;
-        if (!keep.length) break;
+      if (!about) {
+        about = [];
+        const m = CRACK + 0.02, B = f.box;
+        for (const g of round(m)) { const o = set.frags[g]!, q = o.box; if (o !== f && q.x0 < B.x1 + m && q.x1 > B.x0 - m && q.z0 < B.z1 + m && q.z1 > B.z0 - m && o.y0 < f.y1 + HEADROOM && o.y1 > f.y0 - HEADROOM) about.push(o); }
       }
-      // (a slit between two roads, too narrow for an edge of its own: closed)
-      if (!structuresOnly && src.kind === "kerb") slits(keep, (a, b) => {
+      // what's just outside it, `out` m off: where it's road, there's no edge (but where that road's lower, it's this one's still)
+      const less = (from: [number, number][], out: number): [number, number][] => {
+        const px = ax + nx * out, pz = az + nz * out, qx = bx + nx * out, qz = bz + nz * out;
+        const x0 = Math.min(px, qx), z0 = Math.min(pz, qz), x1 = Math.max(px, qx), z1 = Math.max(pz, qz);
+        let keep = from;
+        for (const o of about!) {
+          if (o.box.x0 > x1 || o.box.x1 < x0 || o.box.z0 > z1 || o.box.z1 < z0) continue;
+          if (o.y0 - H.road > yhi + HEADROOM || o.y1 - H.road < ylo - HELD) continue;
+          const r = segmentInside(o.p, px, pz, qx, qz, 0.004);
+          if (!r) continue;
+          const m = (r[0] + r[1]) / 2, h = sampleAt(o.p, px + dx * m, pz + dz * m, 2) - H.road - (ay + (by - ay) * m);
+          if (h < -HELD || h > (out > 0.1 ? HELD : HEADROOM)) continue;
+          const next: [number, number][] = [];
+          for (const [a, b] of keep) {
+            if (r[1] <= a || r[0] >= b) { next.push([a, b]); continue; }
+            if (r[0] > a) next.push([a, r[0]]);
+            if (r[1] < b) next.push([r[1], b]);
+          }
+          keep = next;
+          if (!keep.length) break;
+        }
+        return keep;
+      };
+      let keep: [number, number][] = [[0, 1]];
+      if (cut) {
+        // (cut to a lower road: a wall down to it. Any other cut has asphalt as high on its other side, or none to see)
+        keep = [];
+        const px = ax + nx * 0.06, pz = az + nz * 0.06, qx = bx + nx * 0.06, qz = bz + nz * 0.06;
+        for (const o of about) {
+          if (o.y0 - H.road > yhi - HELD || o.y1 - H.road < ylo - HEADROOM) continue;
+          const r = segmentInside(o.p, px, pz, qx, qz, 0.004);
+          if (!r) continue;
+          // (from where it's low enough, if it isn't all along)
+          const h = (t: number) => sampleAt(o.p, px + dx * t, pz + dz * t, 2) - H.road - (ay + (by - ay) * t) + HELD, h0 = h(r[0]), h1 = h(r[1]);
+          if (h0 > 0 && h1 > 0) continue;
+          const z = h0 / (h0 - h1);
+          keep.push(h0 <= 0 && h1 <= 0 ? r : h0 > 0 ? [r[0] + (r[1] - r[0]) * z, r[1]] : [r[0], r[0] + (r[1] - r[0]) * z]);
+        }
+        keep = less(keep, 0.06);
+      } else keep = less(keep, 0.06);
+      {
         const at = (t: number, o: number): [number, number, number] => [ax + dx * t + nx * o, az + dz * t + nz * o, ay + (by - ay) * t];
-        if ((b - a) * l > 0.05 && [0.1, 0.5, 0.9].some(f => { const [x, z, y] = at(a + (b - a) * f, 0.006); return !taken(x, z, y); })) { const p = poly([at(a, -LAP), at(b, -LAP), at(b, 0.05 + LAP), at(a, 0.05 + LAP)].map(([x, z, y]) => [x, z, y + H.road, y + H.road, 0, 0]), [Tag.X, Tag.X, Tag.X, Tag.X]); if (p) fills.push({ p, rd: src.rd }); }
+        // (a slit between two roads, too narrow for an edge of its own: closed)
+        const close = (to: number) => (a: number, b: number) => {
+          if ((b - a) * l > 0.05 && [0.1, 0.5, 0.9].some(f => { const [x, z, y] = at(a + (b - a) * f, 0.006); return !taken(x, z, y); })) { const p = poly([at(a, -LAP), at(b, -LAP), at(b, to + LAP), at(a, to + LAP)].map(([x, z, y]) => [x, z, y + H.road, y + H.road, 0, 0]), [Tag.X, Tag.X, Tag.X, Tag.X]); if (p) fills.push({ p, rd: src.rd }); }
+        };
+        const flat = !structuresOnly && src.kind !== "wall";
+        if (flat) slits(cut ? less([[0, 1]], 0.06) : keep, close(0.05));
+        const bx0 = Math.min(ax, bx) - CRACK, bx1 = Math.max(ax, bx) + CRACK, bz0 = Math.min(az, bz) - CRACK, bz1 = Math.max(az, bz) + CRACK;
+        if (flat && !cut && keep.length && about.some(o => { const q = surf.items[o.item]!; return (!q.rd || q.rd !== it.rd) && q !== it && o.box.x0 < bx1 && o.box.x1 > bx0 && o.box.z0 < bz1 && o.box.z1 > bz0; })) {
+          // (and one a little wider)
+          const wide = less(less(less(keep, 0.18), 0.36), CRACK);
+          for (const [a, b] of keep) slits(wide.filter(([p, q]) => q > a && p < b).map(([p, q]): [number, number] => [(Math.max(a, p) - a) / (b - a), (Math.min(b, q) - a) / (b - a)]), (p, q) => close(CRACK)(a + (b - a) * p, a + (b - a) * q));
+          keep = wide;
+        }
+      }
+      if (!keep.length) continue;
+      // (the roads near by that are lower than this edge, if there are any)
+      under ??= structuresOnly || src.kind === "wall" ? [] : round(ROUND).filter(g => { const o = set.frags[g]!, q = surf.items[o.item]!; return o.y0 < f.y1 - LEANS && o.item !== f.item && !(q.rd && q.rd === src.rd) && q.seg !== Seg.Deck && q.seg !== Seg.Cut; });
+      const low = !under.length || (src.kind === "parapet" && !cut) ? NONE : under.filter(g => {
+        const o = set.frags[g]!, d = Math.max(o.box.x0 - Math.max(ax, bx), Math.min(ax, bx) - o.box.x1, o.box.z0 - Math.max(az, bz), Math.min(az, bz) - o.box.z1, 0);
+        return d < ROUND && yhi - (o.y0 - H.road) - groundLimit(d, 0) > LEANS;
       });
       for (const [a, b] of keep) {
         if ((b - a) * l < 0.05) continue;
-        edges.push({ ax: ax + dx * a, az: az + dz * a, ay: ay + (by - ay) * a, bx: ax + dx * b, bz: az + dz * b, by: ay + (by - ay) * b, nx, nz, src, used: false });
+        // (a point of it where it crosses the tile's edge: the next tile's line has the same one)
+        const at = [a, b];
+        if (over) for (const [p, d] of [[ax, dx], [az, dz]] as const) for (const e of [0, TILE]) { const t = (e - p) / d; if (t > a && t < b && (t - a) * l > 0.01 && (b - t) * l > 0.01) at.push(t); }
+        const drop = (t: number) => dropAt(surf, src.rd, low, ax + dx * t, az + dz * t, ay + (by - ay) * t, nx, nz);
+        // (and, beside a lower road, one every few metres, and where a wall begins or ends)
+        if (low.length) {
+          const m = Math.ceil((b - a) * l / 4);
+          for (let k = 1; k < m; k++) at.push(a + (b - a) * k / m);
+          at.sort((p, q) => p - q);
+          const h = at.map(drop);
+          for (let k = 0, n = at.length; k + 1 < n; k++) { const p = at[k]!, q = at[k + 1]!, dp = h[k]! - HELD, dq = h[k + 1]! - HELD; if (dp * dq < 0) { const t = p + (q - p) * dp / (dp - dq); if ((t - p) * l > 0.05 && (q - t) * l > 0.05) at.push(t); } }
+        }
+        if (at.length > 2) at.sort((p, q) => p - q);
+        const h = low.length ? at.map(drop) : null;
+        // (all of it with as much ground beside it as it needs: no more points than it had)
+        if (h && !cut && h.every(d => d <= LEANS)) { const t = at.filter(t => t === a || t === b || onEdge([ax + dx * t, az + dz * t])); at.length = 0; at.push(...t); h.fill(0); }
+        for (let k = 0; k + 1 < at.length; k++) {
+          const a = at[k]!, b = at[k + 1]!, da = h ? h[k]! : 0, db = h ? h[k + 1]! : 0, held = h !== null && (cut || (da > LEANS || db > LEANS) && drop((a + b) / 2) > HELD);
+          if (cut && !held) continue;
+          edges.push({ ax: ax + dx * a, az: az + dz * a, ay: ay + (by - ay) * a, bx: ax + dx * b, bz: az + dz * b, by: ay + (by - ay) * b, nx, nz, src: held ? { ...src, kind: "parapet" } : src, used: false, da, db, held });
+        }
       }
     }
   }
@@ -135,7 +256,7 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
   // (an outline a wider gap breaks, where two pieces of asphalt cross: joined over it too, but to no stray scrap)
   const over = new Map<E, number>();
   if (!structuresOnly) for (const e of loose) {
-    if (e.bx < 0.3 || e.bz < 0.3 || e.bx > TILE - 0.3 || e.bz > TILE - 0.3) continue;
+    if (!within(e.bx, e.bz, 0.3)) continue;
     const i0 = Math.floor(e.bx / CELL), k0 = Math.floor(e.bz / CELL);
     let best = -1, d = GAP;
     for (let q = -3; q <= 3; q++) for (let r = -3; r <= 3; r++) for (const i of starts.get(key(i0 + q, k0 + r)) ?? []) {
@@ -147,12 +268,14 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
   const out: Chain[] = [];
   const walk = (i0: number) => {
     const e0 = edges[i0]!;
-    const pts: [number, number, number][] = [[e0.ax, e0.az, e0.ay]];
-    let i = i0, closed = false;
+    const pts: [number, number, number][] = [[e0.ax, e0.az, e0.ay]], held = new Map<[number, number, number], E>();
+    let i = i0, closed = false, low = false;
+    const mark = (e: E) => { if (e.da > LEANS || e.db > LEANS) low = true; if (e.held) { held.set(pts[pts.length - 2]!, e); held.set(pts[pts.length - 1]!, e); } };
     while (i >= 0) {
       const e = edges[i]!;
       e.used = true;
       pts.push([e.bx, e.bz, e.by]);
+      mark(e);
       // (the one found before, unless another line's had it since)
       const f = first[i]!;
       i = f < 0 || f === i0 || !edges[f]!.used ? f : nextOf(e, i0);
@@ -166,11 +289,11 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
     // (what's left of an edge where two pieces of asphalt meet at a slant: no kerb)
     if (!closed && pts.length < 6) { let l = 0; for (let k = 1; k < pts.length; k++) l += len2(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1]); if (l < 0.4) return; }
     // (points on a straight run, and on an even slope, aren't needed: fewer, longer strips, up to 60 m)
-    const thin = () => { const on = thinned(pts, closed, THIN[mobile ? 1 : 0]); if (on.length < pts.length) { const p = on.map(k => pts[k]!); pts.length = 0; pts.push(...p); } };
+    const thin = () => { const on = thinned(pts, closed, THIN[mobile ? 1 : 0], k => onEdge(pts[k]!) || held.has(pts[k]!)); if (on.length < pts.length) { const p = on.map(k => pts[k]!); pts.length = 0; pts.push(...p); } };
     thin();
     // the tip where two roads part, a corner the asphalt goes round: the kerb curves round it, the asphalt filled out to meet it
     if (s.kind === "kerb" && !structuresOnly) {
-      const more: [number, number, number][][] = [], round = new Set<[number, number, number]>(), here = (p: number[]) => p[0]! > 0.2 && p[1]! > 0.2 && p[0]! < TILE - 0.2 && p[1]! < TILE - 0.2;
+      const more: [number, number, number][][] = [], round = new Set<[number, number, number]>(), here = (p: number[]) => within(p[0]!, p[1]!, 0.2);
       const l = kerbLine(pts, closed, mobile ? 2 : 0, more, taken, here(pts[0]!) && here(pts[pts.length - 1]!), round);
       for (const o of more) fill(o, s.rd, fills);
       if (!l) return;
@@ -179,13 +302,53 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
       if (r) { pts.length = 0; pts.push(...r); thin(); }
     }
     const nrm = mitres(pts, closed);
-    out.push({ kind: s.kind, pts, nrm, closed, lift: pts.map(() => 1), side: s.side, paved: s.paved, paintedKerb: s.paintedKerb, rd: s.rd });
+    const c: Chain = { kind: s.kind, pts, nrm, closed, lift: pts.map(() => 1), side: s.side, paved: s.paved, paintedKerb: s.paintedKerb, rd: s.rd, low };
+    if (held.size) {
+      // (a little into the ground; and in on its own road where the lower one's asphalt comes right up to it)
+      c.drop = pts.map((p, k) => held.has(p) ? dropAt(surf, s.rd, set.near({ x0: p[0] - ROUND, z0: p[1] - ROUND, x1: p[0] + ROUND, z1: p[1] + ROUND }, buf), p[0], p[1], p[2], nrm[k]![0], nrm[k]![1]) + 0.25 : 0);
+      c.back = pts.map((p, k) => {
+        if (!held.has(p)) return 0;
+        for (const o of [0.1, 0.3, 0.55]) { const x = p[0] + nrm[k]![0] * o, z = p[1] + nrm[k]![1] * o; if (set.near({ x0: x, z0: z, x1: x, z1: z }, buf).some(g => { const f = set.frags[g]!; return surf.items[f.item]!.rd !== s.rd && f.y0 - H.road < p[2] + HELD && f.y1 - H.road > p[2] - HEADROOM && inside(f.p, x, z); })) return o - 0.65; }
+        return 0;
+      });
+    }
+    out.push(c);
   };
   edges.forEach((e, i) => { if (!e.used && !hasPrev[i]) walk(i); });
   edges.forEach((e, i) => { if (!e.used) walk(i); });
   if (fills.length) lay(surf, fills);
   if (!structuresOnly) for (const [c, end] of stops(out)) slope(c, end);
   return out;
+}
+
+/** the lines cut to the tile itself */
+export function trimmedChains(cs: Chain[]): Chain[] {
+  const out: Chain[] = [], inn = (p: readonly number[]) => p[0]! >= -1e-6 && p[1]! >= -1e-6 && p[0]! <= TILE + 1e-6 && p[1]! <= TILE + 1e-6;
+  for (const c of cs) {
+    if (c.pts.every(inn)) { out.push(c); continue; }
+    const n = c.pts.length;
+    let run: Chain | null = null;
+    const put = (k: number, j: number, t: number) => {
+      const a = c.pts[k]!, b = c.pts[j]!, u = c.nrm[k]!, v = c.nrm[j]!;
+      if (!run) out.push(run = { ...c, closed: false, pts: [], nrm: [], lift: [], ...(c.drop ? { drop: [], back: [] } : {}) });
+      run.pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+      run.nrm.push([u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]);
+      run.lift.push(c.lift[k]! + (c.lift[j]! - c.lift[k]!) * t);
+      if (c.drop) { run.drop!.push(c.drop[k]! + (c.drop[j]! - c.drop[k]!) * t); run.back!.push(c.back![k]! + (c.back![j]! - c.back![k]!) * t); }
+    };
+    for (let k = 0; k < (c.closed ? n : n - 1); k++) {
+      const j = (k + 1) % n, a = c.pts[k]!, b = c.pts[j]!;
+      let t0 = 0, t1 = 1;
+      for (const q of [0, 1] as const) for (const [f, d] of [[a[q], b[q] - a[q]], [TILE - a[q], a[q] - b[q]]] as const) {
+        if (f + d < -1e-6 && f < -1e-6) t1 = -1; else if (f < -1e-6) t0 = Math.max(t0, -f / d); else if (f + d < -1e-6) t1 = Math.min(t1, -f / d);
+      }
+      if (t1 - t0 < 1e-6) { run = null; continue; }
+      if (t0 > 0 || !run) { run = null; put(k, j, t0); }
+      put(k, j, t1);
+      if (t1 < 1) run = null;
+    }
+  }
+  return out.filter(c => c.pts.length > 1);
 }
 
 /** what's left between some stretches of 0 … 1 (in any order) */
@@ -205,7 +368,7 @@ function stops(cs: Chain[]): [Chain, 0 | 1][] {
   ends.forEach((p, i) => { const k = key(cell(p[0]), cell(p[1])); (at.get(k) ?? at.set(k, []).get(k)!).push(i); });
   const free = (i: number): boolean => {
     const [x, z] = ends[i]!;
-    if (x < 0.2 || z < 0.2 || x > TILE - 0.2 || z > TILE - 0.2) return false;
+    if (!within(x, z, 0.2)) return false;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of at.get(key(cell(x) + a, cell(z) + b)) ?? []) if (j !== i && len2(ends[j]![0] - x, ends[j]![1] - z) < 0.9) return false;
     return true;
   };
@@ -283,6 +446,18 @@ function roundTips(pts: [number, number, number][], closed: boolean, rd: Rd | nu
 const LAP = 0.05;
 /** the ground inside an outline, as pieces of asphalt */
 function fill(o: [number, number, number][], rd: Rd | null, fills: { p: Poly; rd: Rd | null }[]): void {
+  // (the kerb's line crosses the asphalt's edge here and there: an outline each side of where it does)
+  for (let i = 0; i < o.length; i++) for (let k = i + 2; k < o.length; k++) {
+    if (i === 0 && k === o.length - 1) continue;
+    const [a, b, c, d] = [o[i]!, o[i + 1]!, o[k]!, o[(k + 1) % o.length]!], ux = b[0] - a[0], uz = b[1] - a[1], vx = d[0] - c[0], vz = d[1] - c[1], den = ux * vz - uz * vx;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((c[0] - a[0]) * vz - (c[1] - a[1]) * vx) / den, s = ((c[0] - a[0]) * uz - (c[1] - a[1]) * ux) / den;
+    if (t <= 1e-6 || t >= 1 - 1e-6 || s <= 1e-6 || s >= 1 - 1e-6) continue;
+    const x: [number, number, number] = [a[0] + ux * t, a[1] + uz * t, a[2] + (b[2] - a[2]) * t];
+    fill([x, ...o.slice(i + 1, k + 1)], rd, fills);
+    fill([x, ...o.slice(k + 1), ...o.slice(0, i + 1)], rd, fills);
+    return;
+  }
   let a = 0;
   for (let i = 0, k = o.length - 1; i < o.length; k = i++) a += o[k]![0] * o[i]![1] - o[i]![0] * o[k]![1];
   const m = mitres(o, true), w = a > 0 ? LAP : -LAP;
@@ -341,7 +516,7 @@ export interface SideItem extends Item { raised: boolean }
 
 /** the pavements, verges, medians and islands, laid round the asphalt (none of them over it, or over each other) */
 export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): { items: SideItem[]; set: FragSet; byItem: number[][] } {
-  const items: SideItem[] = [];
+  const items: SideItem[] = [], buf: number[] = [];
   const band = (c: Chain, o0: number, o1: number, top0: number, top1: number, colour: string, raised: boolean, prio: number, tags: [number, number, number, number]) => {
     const n = c.pts.length, m = c.closed ? n : n - 1;
     const off = (o: number) => c.pts.map((p, k) => [p[0] + c.nrm[k]![0] * o, p[1] + c.nrm[k]![1] * o]);
@@ -368,13 +543,15 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
       for (let q = k; q < j; q++) { x += O[q]![0]!; z += O[q]![1]!; h += y[q]!; }
       for (let q = k; q < j; q++) { O[q]![0] = x / (j - k); O[q]![1] = z / (j - k); y[q] = h / (j - k); }
     }
+    // (by a lower road the ground at its far edge is lower too: a shoulder slopes down to that, a pavement's side goes down to it)
+    const low = c.low ? O.map((q, k) => dropAt(surf, c.rd, surf.set.near({ x0: q[0]! - ROUND, z0: q[1]! - ROUND, x1: q[0]! + ROUND, z1: q[1]! + ROUND }, buf), q[0]!, q[1]!, y[k]!, c.nrm[k]![0], c.nrm[k]![1])) : null;
     for (let k = 0; k < m; k++) {
-      const j = (k + 1) % n, a = c.pts[k]!, b = c.pts[j]!;
+      const j = (k + 1) % n, a = c.pts[k]!, b = c.pts[j]!, lk = low ? low[k]! : 0, lj = low ? low[j]! : 0, sl = raised ? 0 : 1;
       const p = clipTile(poly([
         [I[k]![0], I[k]![1], a[2] + up(top0, k), a[2] - 0.05, 0, 0],
         [I[j]![0], I[j]![1], b[2] + up(top0, j), b[2] - 0.05, 0, 0],
-        [O[j]![0], O[j]![1], y[j]! + up(top1, j), y[j]! - 0.05, 0, 0],
-        [O[k]![0], O[k]![1], y[k]! + up(top1, k), y[k]! - 0.05, 0, 0],
+        [O[j]![0], O[j]![1], y[j]! + up(top1, j) - lj * sl, y[j]! - FOOT - lj, 0, 0],
+        [O[k]![0], O[k]![1], y[k]! + up(top1, k) - lk * sl, y[k]! - FOOT - lk, 0, 0],
       ], tags));
       if (p) items.push({ poly: p, prio, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour, raised });
     }
@@ -388,14 +565,14 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
     if (a >= 0 || -a > L * 2 || c.pts.some(p => Math.abs(p[2] - h) > 0.3)) return false;
     const o = KERB_W - UNDER, ring = c.pts.map((p, k) => [p[0] + c.nrm[k]![0] * o, p[1] + c.nrm[k]![1] * o, p[2]] as const);
     for (const t of THREE.ShapeUtils.triangulateShape(ring.map(q => new THREE.Vector2(q[0], q[1])), [])) {
-      const p = clipTile(poly(t.map(k => ring[k]!).map(([x, z, y]) => [x, z, y + H.road + H.raised, y - 0.05, 0, 0]), [Tag.X, Tag.X, Tag.X]));
+      const p = clipTile(poly(t.map(k => ring[k]!).map(([x, z, y]) => [x, z, y + H.road + H.raised, y - FOOT, 0, 0]), [Tag.X, Tag.X, Tag.X]));
       if (p) items.push({ poly: p, prio: 0, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour: C.paving, raised: true });
     }
     return true;
   };
   if (lod === 0) for (const c0 of cs) {
     // (a line of its own, of fewer points than the kerb's)
-    const on = thinned(c0.pts, c0.closed, THIN_PAVING, k => c0.lift[k]! < 1 || (c0.lift[k - 1] ?? 1) < 1 || (c0.lift[k + 1] ?? 1) < 1), pts = on.map(k => c0.pts[k]!);
+    const on = thinned(c0.pts, c0.closed, THIN_PAVING, k => c0.lift[k]! < 1 || (c0.lift[k - 1] ?? 1) < 1 || (c0.lift[k + 1] ?? 1) < 1 || onEdge(c0.pts[k]!)), pts = on.map(k => c0.pts[k]!);
     const c: Chain = on.length < c0.pts.length ? { ...c0, pts, nrm: mitres(pts, c0.closed), lift: on.map(k => c0.lift[k]!) } : c0;
     if (c.kind === "kerb") {
       if (c.paved && island(c)) continue;
@@ -432,12 +609,12 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
   // the islands
   for (const is of lay.islands) {
     const grass = hash(Math.round(is.cx * 7 + is.cz * 13)) < 0.45;
-    const corners = is.ring.map(([x, z]) => [x, z, is.y + H.road + H.raised + 0.04, is.y - 0.05, 0, 0]);
+    const corners = is.ring.map(([x, z]) => { const y = is.y + (x - is.cx) * is.gx + (z - is.cz) * is.gz; return [x, z, y + H.road + H.raised + 0.04, y - 0.05, 0, 0]; });
     const p = clipTile(poly(corners, corners.map(() => Tag.O)));
     if (p) items.push({ poly: p, prio: 2, rd: null, junction: null, seg: Seg.Ground, w: 0, colour: grass ? C.grass : C.sand, raised: true });
   }
   const set = new (surf.set.constructor as new () => FragSet)();
-  const has = kerbed(), byItem = resolve(items, set, [lod ? surf.set : widened(surf, has)], 1.5, underKerb(surf, has));
+  const has = kerbed(), byItem = resolve(items, set, [lod ? surf.set : widened(surf, has)], HEADROOM, underKerb(surf, has));
   return { items, set, byItem };
 }
 

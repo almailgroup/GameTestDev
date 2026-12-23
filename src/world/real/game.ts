@@ -729,7 +729,8 @@ export async function startReal(s: Shared): Promise<void> {
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);
     const alt = hovering ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
-    const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
+    // (behind a car nothing comes closer to it than half a metre, so what it can't see begins further out: near four times the depth to tell far things apart by)
+    const near = THREE.MathUtils.clamp(alt * 0.02, drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);

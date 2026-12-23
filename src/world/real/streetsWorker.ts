@@ -23,7 +23,7 @@ ctx.onmessage = e => {
     const tile = tiles.get(m.tile)!;
     if (m.type === "packs") { const r = runPacks(tile, ground); ctx.postMessage({ id: m.id, result: r }, [r.corridors.buffer as ArrayBuffer, r.roads.buffer as ArrayBuffer]); }
     else if (m.type === "signs") ctx.postMessage({ id: m.id, result: runSigns(tile, m.job) });
-    else { const r = runStreets(tile, m.lod, ground, m.ground, mobile); ctx.postMessage({ id: m.id, result: r }, streetTransferables(r)); }
+    else { const r = runStreets(tile, m.lod, ground, m.ground, mobile, m.near.map(n => tiles.get(n)!)); ctx.postMessage({ id: m.id, result: r }, streetTransferables(r)); }
   } catch (err) {
     ctx.postMessage({ id: m.id, error: (err as Error).message });
   }

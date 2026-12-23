@@ -7,6 +7,7 @@
  */
 import { TILE } from "../geo";
 import type { RealTile, TileNode, TileRoad } from "../types";
+import { withBeside } from "./beside";
 import { Grid } from "./grid";
 import { hash, KERB_W, styleOf, TOWN, type Style } from "./style";
 
@@ -114,9 +115,11 @@ export interface Median {
 }
 
 export interface Island {
-  /** its outline (anticlockwise, x, z), and its height */
+  /** its outline (anticlockwise, x, z), its height in the middle, and how that rises along x and z (its ring's: a roundabout on a slope leans) */
   ring: P2[];
   y: number;
+  gx: number;
+  gz: number;
   cx: number;
   cz: number;
   r: number;
@@ -133,6 +136,9 @@ export interface Layout {
   nodes: Map<number, TileNode>;
   hasGround: boolean;
 }
+
+/** how far from its line a road's ground is its own: no other road's bank comes up there (its pavement too; of a shoulder, the part by the road) */
+export const clearOf = (rd: Rd): number => rd.h + (rd.urban ? KERB_W + rd.st.side : rd.st.side ? 1.2 : 0.3);
 
 const service = (rd: Rd) => rd.r.cls === "service";
 
@@ -190,8 +196,9 @@ function inRing(ring: [number, number][], x: number, z: number): boolean {
 }
 
 /**
- * Which of a tile's roads are in town (kerbs and pavements beside them), worked out as `layout` does
- * (from the roads alone: cheap enough to do as a tile's buildings are sent to be drawn).
+ * Which of a tile's roads are in town (kerbs and pavements beside them): where there are streets about
+ * (the map has few town areas: a stretch of the tile, 250 m square, with 600 m or more of streets in it or
+ * next to it is town). (From the roads alone: cheap enough to do as a tile's buildings are sent to be drawn.)
  */
 export function urbanRoads(tile: RealTile): boolean[] {
   const ox = tile.i * TILE, oz = tile.j * TILE;
@@ -227,6 +234,25 @@ export function urbanRoads(tile: RealTile): boolean[] {
 
 const cache = new WeakMap<RealTile, Layout>();
 
+/** which of a tile's roads are in town, worked out once */
+const towns = new WeakMap<RealTile, boolean[]>();
+const inTown = (tile: RealTile): boolean[] => { let u = towns.get(tile); if (!u) towns.set(tile, u = urbanRoads(tile)); return u; };
+
+const wide = new WeakMap<RealTile, { near: readonly RealTile[]; lay: Layout }>();
+/** the plan of a tile and of what reaches into it from its neighbours (`near`, those there are): what its streets are laid by. `layout`'s is its own roads' alone */
+export function layoutBeside(tile: RealTile, near: readonly RealTile[], ground: (x: number, z: number) => number): Layout {
+  if (!near.length) return layout(tile, ground);
+  const was = wide.get(tile);
+  if (was && was.near.length === near.length && was.near.every((t, k) => t === near[k])) return was.lay;
+  const { tile: all, from } = withBeside(tile, near), at = new Map<RealTile, number>();
+  // (whether a road's in town goes by what's round it in its own tile: the same whichever tile it's laid from)
+  const urban = from.map(t => { const k = at.get(t) ?? 0; at.set(t, k + 1); return t === tile ? inTown(t)[k]! : false; });
+  all.roads.forEach((r, k) => { if (from[k] !== tile) urban[k] = inTown(from[k]!)[from[k]!.roads.indexOf(r)]!; });
+  const lay = plan(all, ground, urban);
+  wide.set(tile, { near: near.slice(), lay });
+  return lay;
+}
+
 /** the plan of a tile (made once; with the bare ground's height if known, without it from the roads' tags) */
 export function layout(tile: RealTile, ground?: (x: number, z: number) => number): Layout {
   const was = cache.get(tile);
@@ -236,13 +262,12 @@ export function layout(tile: RealTile, ground?: (x: number, z: number) => number
   return lay;
 }
 
-function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout {
+function plan(tile: RealTile, ground?: (x: number, z: number) => number, town: boolean[] = inTown(tile)): Layout {
   const ox = tile.i * TILE, oz = tile.j * TILE;
   const nodes = new Map<number, TileNode>();
   for (const n of tile.nodes) nodes.set(n.id, n);
-  const towns = tile.areas.filter(a => TOWN.has(a.kind));
   const rds: Rd[] = [];
-  for (const r of tile.roads) {
+  for (const [k0, r] of tile.roads.entries()) {
     if (r.pts.length < 2) continue;
     // (points closer than 5 cm are one)
     const pts: P2[] = [], ys: number[] = [];
@@ -255,26 +280,10 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number): Layout
     if (pts.length < 2) continue;
     simplify(pts, ys);
     const st = styleOf(r.cls), len = lengths(pts), L = len[len.length - 1]!;
-    const [mx, mz] = at(pts, len, L / 2);
-    const urban = !st.fast && r.cls !== "service" && (r.cls === "residential" || r.cls === "living_street" || towns.some(a => inRing(a.ring, mx + ox, mz + oz)));
+    const urban = town[k0]!;
     const h = Math.max(1.2, r.width / 2);
     const end = (): End => ({ kind: "open", node: null, t: 0, cut: null, ext: 0, circle: 0, half: h, taper: 0 });
     rds.push({ idx: rds.length, r, st, pts, ys, len, L, h, urban, seg: new Uint8Array(pts.length - 1), ends: [end(), end()], anchor: 0 });
-  }
-
-  // in town: where there are streets about (the map has few town areas: a stretch of the tile, 250 m
-  // square, with 600 m or more of streets in it or next to it is town)
-  {
-    const N = 4, cell = TILE / N, dens = new Float64Array(N * N);
-    const ci = (x: number, z: number) => Math.min(N - 1, Math.max(0, Math.floor(x / cell))) + N * Math.min(N - 1, Math.max(0, Math.floor(z / cell)));
-    for (const rd of rds) if (!rd.st.fast && !service(rd)) for (let k = 0; k + 1 < rd.pts.length; k++) { const a = rd.pts[k]!, b = rd.pts[k + 1]!; dens[ci((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)] += rd.len[k + 1]! - rd.len[k]!; }
-    for (const rd of rds) {
-      if (rd.urban || rd.st.fast || service(rd)) continue;
-      const [mx, mz] = at(rd.pts, rd.len, rd.L / 2), c = ci(mx, mz), cx = c % N, cz = (c / N) | 0;
-      let m = 0;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, z = cz + dz; if (x >= 0 && z >= 0 && x < N && z < N) m = Math.max(m, dens[x + N * z]! * (dx || dz ? 0.7 : 1)); }
-      if (m >= 600) rd.urban = true;
-    }
   }
 
   // what each stretch stands on
@@ -551,7 +560,9 @@ function junction(nodes: (TileNode | null)[], arms: Arm[], inner: Rd[], at0: P2)
 function anchorOf(rd: Rd, ox: number, oz: number): number {
   const phase = (p: P2) => { const v = ((p[0] + ox) * 0.731 + (p[1] + oz) * 0.577) % 1320; return v < 0 ? v + 1320 : v; };
   const n = rd.pts.length;
-  if (rd.ends[0].kind === "edge" || rd.ends[1].kind !== "edge") return 2000 + phase(rd.pts[0]!);
+  // (where it runs over a tile's edge, by its place there: the next tile's half is, too)
+  const over = (e: End) => e.kind === "edge" || e.node?.kind === "edge";
+  if (over(rd.ends[0]) || !over(rd.ends[1])) return 2000 + phase(rd.pts[0]!);
   // (anchored at the far end: s there is the edge's own phase)
   return 2000 + phase(rd.pts[n - 1]!) - rd.L;
 }
@@ -728,8 +739,12 @@ function findIslands(rds: Rd[]): Island[] {
     const n = Math.max(16, Math.min(64, Math.round(Math.PI * 2 / Math.sqrt(8 * 0.05 / rr))));
     const ringPts: P2[] = [];
     for (let q = 0; q < n; q++) { const a = q / n * Math.PI * 2; ringPts.push([cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]); }
-    const y = ys.reduce((a, b) => a + b, 0) / ys.length;
-    out.push({ ring: ringPts, y, cx, cz, r: ri });
+    // (the plane its ring lies in)
+    const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+    let suy = 0, svy = 0;
+    pts.forEach(([x, z], k) => { suy += (x - mx) * (ys[k]! - my); svy += (z - mz) * (ys[k]! - my); });
+    const gx = (suy * svv - svy * suv) / det, gz = (svy * suu - suy * suv) / det;
+    out.push({ ring: ringPts, y: my + gx * uc + gz * vc, gx, gz, cx, cz, r: ri });
   }
   return out;
 }

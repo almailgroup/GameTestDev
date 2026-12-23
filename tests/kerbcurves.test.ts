@@ -133,14 +133,15 @@ describe.skipIf(!HAVE)("real tiles' kerbs", () => {
   const terrain = HAVE ? TerrainGrid.fromBytes(index.terrain, readFileSync(DIR + "terrain.bin")) : null!;
   const env: StreetEnv = { ground: (x, z) => terrain.heightAt(x, z), mobile: false };
   const bytes = (k: string) => existsSync(`${DIR}tiles/${k}.bin`) ? readFileSync(`${DIR}tiles/${k}.bin`) : null;
-  const tiles = new Map(HAVE ? KEYS.map(k => [k, bytes(k)] as const).filter(e => e[1]).map(([k, b]) => [k, { was: mappedTile(b!), now: decodeTile(b!) }] as const) : []);
+  const tiles = new Map(HAVE ? KEYS.map(k => [k, bytes(k)] as const).filter(e => e[1]).map(([k, b]) => [k, { was: mappedTile(b!), now: decodeTile(b!), bent: roundBends(mappedTile(b!)) }] as const) : []);
   const cache = new Map<string, ReturnType<typeof streetParts>>();
   const parts = (k: string, t: RealTile) => cache.get(k) ?? cache.set(k, streetParts(t, env, 0)).get(k)!;
 
   it("no road leaves its mapped line by more than it may, and the nodes stay", () => {
     let streets = 0, over = 0;
-    for (const { was, now } of tiles.values()) was.roads.forEach((o, i) => {
-      const r = now.roads[i]!, n = r.pts.length, m = o.pts.length;
+    // (the bends alone: the roads' heights are made level after, level.ts, and that's roadseams.test.ts's)
+    for (const { was, bent } of tiles.values()) was.roads.forEach((o, i) => {
+      const r = bent.roads[i]!, n = r.pts.length, m = o.pts.length;
       expect([r.pts[0], r.pts[n - 1], r.ys[0], r.ys[n - 1]]).toEqual([o.pts[0], o.pts[m - 1], o.ys[0], o.ys[m - 1]]);
       if (o.cls === "service") return;
       streets++;

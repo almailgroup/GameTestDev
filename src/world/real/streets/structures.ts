@@ -46,9 +46,9 @@ function physTop(out: number[], v: ArrayLike<number>): void {
   for (let i = 1; i + 1 < v.length / S; i++) out.push(v[0]!, v[2]!, v[1]!, v[(i + 1) * S]!, v[(i + 1) * S + 2]!, v[(i + 1) * S + 1]!, v[i * S]!, v[i * S + 2]!, v[i * S + 1]!);
 }
 
-/** the asphalt on the ground (a deck's and a cutting's are `phys`'s: bridges, walls), and the verges, for the physics */
+/** the asphalt on the ground and on banks (a deck's and a cutting's are `phys`'s: bridges, walls), and the verges, for the physics */
 export function laid(surf: Surface, set: FragSet, items: (Item & { raised: boolean })[], o: Solids): void {
-  for (const f of surf.set.frags) if (surf.items[f.item]!.seg === Seg.Ground) physTop(o.laid, f.p.v);
+  for (const f of surf.set.frags) if (surf.items[f.item]!.seg === Seg.Ground || surf.items[f.item]!.seg === Seg.Bank) physTop(o.laid, f.p.v);
   for (const f of set.frags) if (!items[f.item]!.raised) physTop(o.laid, f.p.v);
 }
 
@@ -168,7 +168,9 @@ export function bridges(lay: Layout, surf: Surface, cs: Chain[], ground: (x: num
     const n = c.pts.length, m = c.closed ? n : n - 1;
     for (let k = 0; k < m; k++) {
       const a = c.pts[k]!, b = c.pts[(k + 1) % n]!, na = c.nrm[k]!, nb = c.nrm[(k + 1) % n]!;
-      const P = (p: V3, nn: [number, number], off: number, up: number): number[] => [p[0] + nn[0] * off, p[2] + H.road + up, p[1] + nn[1] * off];
+      // (a retaining wall's: down to the lower ground beside it, not a slab's depth)
+      const j = (k + 1) % n, sa = c.back?.[k] ?? 0, sb = c.back?.[j] ?? 0, da = c.drop?.[k] || H.deck, db = c.drop?.[j] || H.deck, held = !!(c.drop?.[k] && c.drop[j]);
+      const P = (p: V3, nn: [number, number], o: number, up: number, off = o + (p === a ? sa : sb)): number[] => [p[0] + nn[0] * off, p[2] + H.road + up, p[1] + nn[1] * off];
       const prof = lod ? [PROFILE[0]!, [0, H.parapet] as [number, number], PROFILE[4]!] : PROFILE;
       for (let q = 0; q + 1 < prof.length; q++) {
         const [o0, u0] = prof[q]!, [o1, u1] = prof[q + 1]!;
@@ -176,10 +178,18 @@ export function bridges(lay: Layout, surf: Surface, cs: Chain[], ground: (x: num
         o.big.quad(P(a, na, o0, u0), P(b, nb, o0, u0), P(b, nb, o1, u1), P(a, na, o1, u1), q === prof.length - 2 ? "#c9c2b4" : C.barrier);
       }
       // the outside, down to the slab's underside, and the underside's strip under the parapet
-      const top = H.parapet, bot = -H.deck;
-      o.big.quad(P(b, nb, 0.5, bot), P(a, na, 0.5, bot), P(a, na, 0.5, top), P(b, nb, 0.5, top), C.concrete);
-      o.big.quad(P(a, na, 0, bot), P(a, na, 0.5, bot), P(b, nb, 0.5, bot), P(b, nb, 0, bot), C.concreteDark);
-      physWall(o.phys, a[0] + na[0] * 0.12, a[1] + na[1] * 0.12, a[2], a[2] + 1.0, b[0] + nb[0] * 0.12, b[1] + nb[1] * 0.12, b[2], b[2] + 1.0);
+      const top = H.parapet;
+      o.big.quad(P(b, nb, 0.5, -db), P(a, na, 0.5, -da), P(a, na, 0.5, top), P(b, nb, 0.5, top), C.concrete);
+      if (!held) o.big.quad(P(a, na, 0, -da), P(a, na, 0.5, -da), P(b, nb, 0.5, -db), P(b, nb, 0, -db), C.concreteDark);
+      const wall = (w: number, da: number, db: number) => physWall(o.phys, a[0] + na[0] * (w + sa), a[1] + na[1] * (w + sa), a[2] - da, a[2] + 1.0, b[0] + nb[0] * (w + sb), b[1] + nb[1] * (w + sb), b[2] - db, b[2] + 1.0);
+      wall(0.12, 0, 0);
+      if (held) wall(0.5, da, db);
+      // (where a wall begins or ends out in the open, its end)
+      if (c.drop && !c.closed) for (const [on, p, nn, d] of [[k === 0, a, na, da], [k === m - 1, b, nb, db]] as const) if (on) {
+        const q = PROFILE.map(([w, u]) => P(p, nn, w, u)), foot = [P(p, nn, 0, -d), P(p, nn, 0.5, -d)] as const, tri = (x: number[], y: number[], z: number[]) => { o.big.tri(x, y, z, C.concrete); o.big.tri(x, z, y, C.concrete); };
+        for (let i = 0; i + 1 < q.length; i++) tri(foot[1], q[i + 1]!, q[i]!);
+        tri(foot[1], q[0]!, foot[0]);
+      }
     }
   }
   // piers and abutments, piece by piece
@@ -201,7 +211,7 @@ export function bridges(lay: Layout, surf: Surface, cs: Chain[], ground: (x: num
 
 function abutment(rd: Rd, st: Surface["stations"][number], i: number, g: (x: number, z: number) => number, o: Solids, surf: Surface, lay: Layout): void {
   const x = st.x[i]!, z = st.z[i]!, y = st.y[i]!;
-  if (x < -1 || x > TILE + 1 || z < -1 || z > TILE + 1) return;
+  if (x < 0 || x >= TILE || z < 0 || z >= TILE) return;
   // (where it comes down onto a junction on a deck, or another deck, there's nothing to hold up)
   if (rd.ends.some((e, k) => e.kind === "junction" && Math.abs(st.s[i]! - (k ? rd.L - e.t : e.t)) < 0.1 && lay.junctions.some(j => j.deck && j.arms.some(a => a.rd === rd && a.end === k)))) return;
   const ground = g(x, z), bottom = y - H.deck;
@@ -229,9 +239,9 @@ function piers(rd: Rd, s0: number, s1: number, g: (x: number, z: number) => numb
   const clear = (x: number, z: number, y: number, r: number) => {
     for (const f of set.near({ x0: x - r, z0: z - r, x1: x + r, z1: z + r }, buf)) {
       const fr = set.frags[f]!;
-      if (fr.y0 - H.road > y - 3) continue;
-      // (a road under it: what's there is lower than the deck by more than the deck's own depth)
-      if (inside(fr.p, x, z, -r) && sampleAt(fr.p, x, z, 2) - H.road < y - 3) return false;
+      if (fr.y0 - H.road > y - 0.6) continue;
+      // (a road under it, or a lower one alongside: anything there that isn't the deck itself)
+      if (inside(fr.p, x, z, -r) && sampleAt(fr.p, x, z, 2) - H.road < y - 0.6) return false;
     }
     return true;
   };
@@ -241,7 +251,7 @@ function piers(rd: Rd, s0: number, s1: number, g: (x: number, z: number) => numb
       const s = ideal + shift;
       if (s < s0 + 3 || s > s1 - 3) continue;
       const [x, z, dx, dz, y] = at(s);
-      if (x < 0 || x > TILE || z < 0 || z > TILE) break;
+      if (x < 0 || x >= TILE || z < 0 || z >= TILE) break;
       if (!clearOfChannel(x + lay.ox, z + lay.oz)) break;
       const bottom = y - H.deck, cols = rd.h * 2 > 16 ? [-rd.h / 2, rd.h / 2] : [0];
       const spots = cols.map(c => [x - dz * c, z + dx * c] as [number, number]);
@@ -263,25 +273,10 @@ export function walls(lay: Layout, surf: Surface, cs: Chain[], ground: (x: numbe
   const set = surf.set, buf: number[] = [];
   for (const c0 of cs) {
     if (c0.kind !== "wall") continue;
-    // (every 4 m at most: the wall's top follows what's over it)
-    const c = { ...c0, pts: [] as V3[], nrm: [] as [number, number][] };
-    {
-      const n0 = c0.pts.length, m0 = c0.closed ? n0 : n0 - 1;
-      for (let k = 0; k < m0; k++) {
-        const a = c0.pts[k]!, b = c0.pts[(k + 1) % n0]!, na = c0.nrm[k]!, nb = c0.nrm[(k + 1) % n0]!;
-        const q = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4));
-        for (let u = 0; u < q; u++) {
-          const f = u / q;
-          c.pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
-          c.nrm.push(u ? [na[0] + (nb[0] - na[0]) * f, na[1] + (nb[1] - na[1]) * f] : na);
-        }
-      }
-      if (!c0.closed) { c.pts.push(c0.pts[n0 - 1]!); c.nrm.push(c0.nrm[n0 - 1]!); }
-    }
-    const n = c.pts.length, m = c.closed ? n : n - 1;
-    const tops = c.pts.map((p, k) => {
-      const nn = c.nrm[k]!, x = p[0] + nn[0] * 0.2, z = p[1] + nn[1] * 0.2;
-      let top = Math.max(ground(x + lay.ox, z + lay.oz), p[2] + H.road) + 0.9;
+    /** the wall's top at one of its points, and whether something over it holds it down there */
+    const topAt = (p: V3, nn: [number, number]): [number, boolean] => {
+      const x = p[0] + nn[0] * 0.2, z = p[1] + nn[1] * 0.2, free = Math.max(ground(x + lay.ox, z + lay.oz), p[2] + H.road) + 0.9;
+      let top = free;
       for (const f of set.near({ x0: x - 0.5, z0: z - 0.5, x1: x + 0.5, z1: z + 0.5 }, buf)) {
         const fr = set.frags[f]!;
         if (fr.y0 - H.road < p[2] + 3) continue;
@@ -293,8 +288,31 @@ export function walls(lay: Layout, surf: Surface, cs: Chain[], ground: (x: numbe
         if (fr.y0 < p[2] + 3) continue;
         if (inside(fr.p, x, z, -0.6)) top = Math.min(top, sampleAt(fr.p, x, z, 2) - 0.4);
       }
-      return top;
-    });
+      return [top, top < free - 0.3];
+    };
+    // (every 4 m at most: the wall's top follows what's over it; and right where that begins and ends, so it never runs up through a road's edge)
+    const c = { ...c0, pts: [] as V3[], nrm: [] as [number, number][] }, tops: number[] = [];
+    {
+      const n0 = c0.pts.length, m0 = c0.closed ? n0 : n0 - 1;
+      const put = (p: V3, nn: [number, number], top: number) => { c.pts.push(p); c.nrm.push(nn); tops.push(top); };
+      for (let k = 0; k < m0; k++) {
+        const a = c0.pts[k]!, b = c0.pts[(k + 1) % n0]!, na = c0.nrm[k]!, nb = c0.nrm[(k + 1) % n0]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const q = Math.max(1, Math.ceil(l / 4)), P = (f: number): V3 => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f], N = (f: number): [number, number] => f ? [na[0] + (nb[0] - na[0]) * f, na[1] + (nb[1] - na[1]) * f] : na;
+        let was = topAt(a, na);
+        for (let u = 0; u < q; u++) {
+          put(P(u / q), N(u / q), was[0]);
+          const next = topAt(P((u + 1) / q), N((u + 1) / q));
+          if (next[1] !== was[1]) {
+            let lo = u / q, hi = (u + 1) / q;
+            for (let r = 0; r < 9; r++) { const f = (lo + hi) / 2; if (topAt(P(f), N(f))[1] === was[1]) lo = f; else hi = f; }
+            for (const f of [lo, hi]) put(P(f), N(f), topAt(P(f), N(f))[0]);
+          }
+          was = next;
+        }
+      }
+      if (!c0.closed) { const p = c0.pts[n0 - 1]!, nn = c0.nrm[n0 - 1]!; put(p, nn, topAt(p, nn)[0]); }
+    }
+    const n = c.pts.length, m = c.closed ? n : n - 1;
     for (let k = 0; k < m; k++) {
       const a = c.pts[k]!, b = c.pts[(k + 1) % n]!, na = c.nrm[k]!, nb = c.nrm[(k + 1) % n]!, ta = tops[k]!, tb = tops[(k + 1) % n]!;
       const ga = ground(a[0] + na[0] * 0.4 + lay.ox, a[1] + na[1] * 0.4 + lay.oz) - 0.3, gb = ground(b[0] + nb[0] * 0.4 + lay.ox, b[1] + nb[1] * 0.4 + lay.oz) - 0.3;
@@ -343,6 +361,12 @@ export function barriers(lay: Layout, surf: Surface, o: Solids, lod: 0 | 1): voi
       const A = pts[k]!, B = pts[k + 1]!;
       // (where a road crosses the median, the barrier opens)
       let keep: [number, number][] = [[0, 1]];
+      // (as far as the tile goes: the next one has the rest)
+      for (const q of [0, 1] as const) for (const [f, d] of [[A[q], B[q] - A[q]], [TILE - A[q], A[q] - B[q]]] as const) {
+        const [a, b] = keep[0] ?? [1, 0];
+        if (f < 0 || f + d < 0) keep = f < 0 && f + d < 0 ? [] : f < 0 ? [[Math.max(a, -f / d), b]] : [[a, Math.min(b, -f / d)]];
+      }
+      if (!keep.length) continue;
       for (const f of set.near({ x0: Math.min(A[0], B[0]) - 1, z0: Math.min(A[1], B[1]) - 1, x1: Math.max(A[0], B[0]) + 1, z1: Math.max(A[1], B[1]) + 1 }, buf)) {
         const fr = set.frags[f]!;
         if (Math.abs(fr.y0 - H.road - A[2]) > 2) continue;
@@ -356,7 +380,6 @@ export function barriers(lay: Layout, surf: Surface, o: Solids, lod: 0 | 1): voi
         if (t1 - t0 < 0.02) continue;
         const a: V3 = [A[0] + (B[0] - A[0]) * t0, A[1] + (B[1] - A[1]) * t0, A[2] + (B[2] - A[2]) * t0];
         const b: V3 = [A[0] + (B[0] - A[0]) * t1, A[1] + (B[1] - A[1]) * t1, A[2] + (B[2] - A[2]) * t1];
-        if (a[0] < 0 || a[0] > TILE || a[1] < 0 || a[1] > TILE) continue;
         const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
         const prof: [number, number][] = lod ? [[0.3, 0], [0.15, 0.81]] : [[0.3, 0], [0.3, 0.08], [0.13, 0.33], [0.08, 0.81]];
         for (const side of [1, -1]) for (let q = 0; q + 1 < prof.length; q++) {

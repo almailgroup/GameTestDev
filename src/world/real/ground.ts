@@ -45,7 +45,9 @@ export interface CorridorLike {
   ys: number[];
   half: number;
   blend: number;
-  mode: "flatten" | "cut" | "raise" | "land";
+  mode: "flatten" | "cut" | "raise" | "land" | "under";
+  /** the ground never comes over `ys` this near the line, whatever else would lift it there (0: as may be) */
+  clear?: number;
 }
 
 /** everything a tile's ground depends on */
@@ -69,7 +71,7 @@ export interface GroundInput {
 /**
  * One tile's corridors and coast, packed flat (a worker gets them as a copy of two arrays, not
  * thousands of little ones; worked out once a tile). Corridors: n, half, blend, mode (0 flatten,
- * 1 cut, 2 raise, 3 land: levels the land, not the sea), then n × (x, z, y). Coast: n, then n × (x, z). Shore: each coast piece's segments'
+ * 1 cut, 2 raise, 3 land: levels the land, not the sea, 4 under: only keeps it down), clear, then n × (x, z, y). Coast: n, then n × (x, z). Shore: each coast piece's segments'
  * kinds in turn, then the moles: ring (0/1), kind, half, crest, n, then n × (x, z).
  */
 export interface PackedTile { corridors: Float64Array; coast: Float64Array; shore?: Float64Array }
@@ -77,16 +79,16 @@ export interface PackedTile { corridors: Float64Array; coast: Float64Array; shor
 /** what a worker's given: the 3 × 3 tiles' packed pieces (any order), their flags and density */
 export interface PackedInput { i: number; j: number; tiles: PackedTile[]; flags: number[]; density: number[] }
 
-const MODES = ["flatten", "cut", "raise", "land"] as const;
+const MODES = ["flatten", "cut", "raise", "land", "under"] as const;
 
 /** the corridors alone, packed (the streets' worker's share: streetsBuilder.ts) */
 export function packCorridors(corridors: readonly CorridorLike[]): Float64Array {
   let n = 0;
-  for (const c of corridors) n += 4 + c.pts.length * 3;
+  for (const c of corridors) n += 5 + c.pts.length * 3;
   const a = new Float64Array(n);
   let o = 0;
   for (const c of corridors) {
-    a[o++] = c.pts.length; a[o++] = c.half; a[o++] = c.blend; a[o++] = MODES.indexOf(c.mode);
+    a[o++] = c.pts.length; a[o++] = c.half; a[o++] = c.blend; a[o++] = MODES.indexOf(c.mode); a[o++] = c.clear ?? 0;
     for (let k = 0; k < c.pts.length; k++) { a[o++] = c.pts[k]![0]; a[o++] = c.pts[k]![1]; a[o++] = c.ys[k]!; }
   }
   return a;
@@ -112,11 +114,11 @@ export function unpackInput(p: PackedInput): GroundInput {
   for (const t of p.tiles) {
     const a = t.corridors;
     for (let o = 0; o < a.length; ) {
-      const n = a[o]!, half = a[o + 1]!, blend = a[o + 2]!, mode = MODES[a[o + 3]!]!;
-      o += 4;
+      const n = a[o]!, half = a[o + 1]!, blend = a[o + 2]!, mode = MODES[a[o + 3]!]!, clear = a[o + 4]!;
+      o += 5;
       const pts: [number, number][] = [], ys: number[] = [];
       for (let k = 0; k < n; k++, o += 3) { pts.push([a[o]!, a[o + 1]!]); ys.push(a[o + 2]!); }
-      input.corridors.push({ pts, ys, half, blend, mode });
+      input.corridors.push({ pts, ys, half, blend, mode, clear });
     }
     const b = t.coast, sh = t.shore;
     let q = 0;
@@ -250,11 +252,18 @@ export function joinLines(pieces: [number, number][][]): { pts: [number, number]
   return out;
 }
 
+/** numbers a corridor's segment takes */
+const CS = 10;
+/** how far past what's to be clear of the ground its samples are kept down (the corners of a cell that reaches in), and how steeply it may rise from there */
+const ACROSS = FINE * Math.SQRT2, STEEP = 1.5;
+/** how high over a road's own height the ground may be `d` metres from its line, where it's kept clear to `clear` (Corridor) */
+export const groundLimit = (d: number, clear: number): number => Math.max(0, d - clear - ACROSS) * STEEP;
+
 /** The ground of one tile (and a few metres round it): see the file's notes. */
 export class Ground {
   readonly x0: number;
   readonly z0: number;
-  // corridor segments: ax az bx bz ya yb flatHalf blend mode
+  // corridor segments: ax az bx bz ya yb flatHalf blend mode clear
   private readonly cs: Float64Array;
   private readonly cBins: Bins;
   // coast segments: ax az bx bz, the pseudo-normals at a and b, the segment's own left normal; and each one's kind
@@ -289,17 +298,17 @@ export class Ground {
     const cs: number[] = [], cb: number[] = [];
     for (const c of input.corridors) {
       const flat = c.half + EXTRA, reach = flat + c.blend + ROAD_FAR;
-      const mode = c.mode === "flatten" ? 0 : c.mode === "cut" ? 1 : c.mode === "raise" ? 2 : 3;
+      const mode = MODES.indexOf(c.mode);
       for (let k = 0; k + 1 < c.pts.length; k++) {
         const [ax, az] = c.pts[k]!, [bx, bz] = c.pts[k + 1]!;
         const box = [Math.min(ax, bx) - reach, Math.min(az, bz) - reach, Math.max(ax, bx) + reach, Math.max(az, bz) + reach];
         if (!overlaps(box)) continue;
-        cs.push(ax, az, bx, bz, c.ys[k]!, c.ys[k + 1]!, flat, Math.max(0.01, c.blend), mode);
+        cs.push(ax, az, bx, bz, c.ys[k]!, c.ys[k + 1]!, flat, Math.max(0.01, c.blend), mode, c.clear ?? 0);
         cb.push(...box);
       }
     }
     this.cs = Float64Array.from(cs);
-    this.cBins = new Bins(this.x0, this.z0, n, Float64Array.from(cb), cs.length / 9);
+    this.cBins = new Bins(this.x0, this.z0, n, Float64Array.from(cb), cs.length / CS);
     // the coastline's segments, each with its ends' pseudo-normals (the sum of the two segments'
     // left normals meeting there: the side a point is on comes right at a corner too)
     const ks: number[] = [], kb: number[] = [], kk: number[] = [];
@@ -473,19 +482,22 @@ export class Ground {
     let h = land || coast > -20 ? Math.min(h0, harbourCap(x, z)) : h0;
     out.sand = sp.near ? sp.w[SAND]! : 1;
     // ---- the roads ----
-    let bw = 0, bd = Infinity, by = 0, bm = 0, road = ROAD_FAR;
+    let bw = 0, bd = Infinity, by = 0, bm = 0, road = ROAD_FAR, most = Infinity;
     const cb = this.cBins.at(x, z);
     if (cb >= 0) {
       const cs = this.cs, items = this.cBins.items;
       for (let q = this.cBins.start[cb]!, e = this.cBins.start[cb + 1]!; q < e; q++) {
-        const o = items[q]! * 9, ax = cs[o]!, az = cs[o + 1]!, dx = cs[o + 2]! - ax, dz = cs[o + 3]! - az;
+        const o = items[q]! * CS, ax = cs[o]!, az = cs[o + 1]!, dx = cs[o + 2]! - ax, dz = cs[o + 3]! - az;
         const l2 = dx * dx + dz * dz, px = x - ax, pz = z - az;
         let t = l2 > 0 ? (px * dx + pz * dz) / l2 : 0;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const ex = px - dx * t, ez = pz - dz * t, d = Math.sqrt(ex * ex + ez * ez);
         const flat = cs[o + 6]!, blend = cs[o + 7]!, beyond = d - flat;
         if (beyond < road) road = beyond;
-        if (beyond >= blend) continue;
+        // (a road's own ground: no other road's bank comes up over it, nor out of it but steeply)
+        const clear = cs[o + 9]!;
+        if (clear > 0) { const c = cs[o + 4]! + (cs[o + 5]! - cs[o + 4]!) * t + groundLimit(d, clear); if (c < most) most = c; }
+        if (beyond >= blend || cs[o + 8]! === 4) continue;
         // (a service road levels the land, never the sea beside it)
         const m = cs[o + 8]!;
         if (m === 3 && !land) continue;
@@ -520,6 +532,7 @@ export class Ground {
       const to = h + (by - h) * bw;
       h = bm === 0 || bm === 3 ? to : bm === 1 ? Math.min(h, to) : Math.max(h, to);
     }
+    if (h > most) h = most;
     // (dug for standing water: the reserve's pools, the Heritage Village's lake)
     h -= dug(x, z);
     out.h = h; out.coast = coast; out.road = road; out.urban = urban; out.dune = dune;
@@ -607,17 +620,17 @@ export function toneAt(f: Float32Array, s: Sample, out: number[]): void {
  * round the edge. Heights, normals (across ±NSTEP fine cells, the same at any step), colours.
  */
 /**
- * A far grid's vertex near a road is drawn at the lowest of the heights round it (every 8th fine
- * sample within ±16, inside the tile), so its 31 m triangles don't rise over a road cut into a
+ * A far grid's vertex near a road is drawn at the lowest of the heights round it (every 4th fine
+ * sample within ±16, inside the tile: a cutting's floor is never narrower), so its 31 m triangles don't rise over a road cut into a
  * slope or dug down to an underpass. The same from the worker's samples and from a fine grid.
  */
 export const LOW_NEAR = 1.5 * 16 * FINE + 1;
 function lowAt(fa: number, fb: number, at: (fa: number, fb: number) => number, h: number): number {
   let m = h;
-  for (let db = -16; db <= 16; db += 8) {
+  for (let db = -16; db <= 16; db += 4) {
     const b = fb + db;
     if (b < 0 || b > CELLS) continue;
-    for (let da = -16; da <= 16; da += 8) {
+    for (let da = -16; da <= 16; da += 4) {
       const a = fa + da;
       if (a < 0 || a > CELLS || (da === 0 && db === 0)) continue;
       const q = at(a, b);
@@ -692,7 +705,8 @@ export function buildGrid(g: Ground, step: number, apron: number, shoreN = 0): G
   let low: Float32Array | null = null;
   if (step === 16) {
     low = new Float32Array(V * V);
-    const f = Math.fround, at = (fa: number, fb: number) => f(g.heightAt(X(fa), Z(fb)));
+    // (each asked for by up to 81 of them: worked out once)
+    const N = CELLS / 4 + 1, seen = new Float32Array(N * N).fill(NaN), at = (fa: number, fb: number) => { const k = fb / 4 * N + fa / 4; return Number.isNaN(seen[k]!) ? seen[k] = Math.fround(g.heightAt(X(fa), Z(fb))) : seen[k]!; };
     for (let b = 0; b < V; b++) for (let a = 0; a < V; a++) {
       const k = b * V + a, h = heights[(b + apron) * W + a + apron]!;
       low[k] = shoreLow(road[k]! <= LOW_NEAR ? lowAt(a * 16, b * 16, at, h) : h, shore, shoreN, coast, i, j, a, b);

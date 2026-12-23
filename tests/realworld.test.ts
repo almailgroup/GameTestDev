@@ -159,7 +159,7 @@ describe("the roads' corridors", () => {
     }
     const back = unpackInput({ i: si, j: sj, tiles, flags: [1], density: [2] });
     expect(back.corridors.length).toBeGreaterThan(0);
-    expect(back.corridors).toEqual(corridors.map(c => ({ pts: c.pts, ys: c.ys, half: c.half, blend: c.blend, mode: c.mode })));
+    expect(back.corridors).toEqual(corridors.map(c => ({ pts: c.pts, ys: c.ys, half: c.half, blend: c.blend, mode: c.mode, clear: c.clear ?? 0 })));
     expect(back.coast).toEqual(coast);
   });
 
