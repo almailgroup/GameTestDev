@@ -90,7 +90,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 
   A light punch makes someone stagger a step or two and recover; a few in a row, or one big one,
   puts them down. Running into people at a run barges them. Falling faster than 7.5 m/s (about a 3 m
-  drop) or pressing `G` (trip) does the same to you, and you get control back once you're up. A
+  drop) or pressing `G` (trip, with `?dev=1`) does the same to you, and you get control back once you're up. A
   "balance assist" (forces standing reflexes would make: the hips held up, the body drawn over the
   feet) helps it stand; it fades with how stunned the body is, so a big enough hit beats it.
   The panel's "Body reactions" group tunes all of it.
@@ -169,7 +169,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     dawn; Souq Al-Mubarakiya's talk in its alleys and its grill sizzling; waves lapping at the Gulf
     Road seawall; and at the winter camps a diesel generator now and then and the fire pits
     crackling after dark. Each is heard from its side. `N` (or the speaker in a phone's top bar, or
-    the panel's "Sound" section) turns it off and on; it starts with your first click, tap or key
+    the menu's Sound page) turns it off and on; it starts with your first click, tap or key
     (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.
 - **Driveable vehicles** (`src/engine/vehicle/`, `src/playground/drive/`): every vehicle in the
   catalog (`src/world/traffic/catalog.json`: SUVs, luxury SUVs, pickups, saloons, a van, each made
@@ -182,67 +182,249 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 - **Kuwaiti number plates** (`src/world/traffic/plates.ts`) on every vehicle, front and back: the real
   ones' design, sizes and codes, each with a random number of its own that it keeps when it's taken,
   and a lamp over the back one at night. One draw call for a whole street's.
-- **Playtest tools** in the side panel: jump to any place in the city, throw balls, pause, step one frame,
+- **Developer tools** in a side panel (`?dev=1`): jump to any place in the city, throw balls, pause, step one frame,
   slow motion, a physics view (capsules, velocity, ground normal, feet, and for bodies that are physics their parts, centre of mass, capture point and where they step and reach), a readout with a speed graph,
   and a slider for every number. Settings are kept in the browser, and you can copy them out or paste
   them back as JSON.
 
+### Settings
+
+`P` (or `Esc`, Menu on a controller, **Menu** along the top of a phone's screen) pauses the game and opens its menu: the viewpoints, photo mode, the settings, every control, the credits. The settings' pages:
+
+| Page | What's on it |
+| --- | --- |
+| Graphics | Quality (Automatic, Low, Medium, High; Custom once a row under it is changed), shadows, clouds, trees, traffic, people, view distance, haze, the frame rate. What only a restart can change says so, with a button for it |
+| Display | Brightness, field of view, full screen, keeping the screen on |
+| Sound | On or off, volume |
+| Controls | Every control; sensitivity for the mouse, a finger and a stick, the stick's dead zone, inverted look, vibration, the hints |
+| Gameplay | km/h or mph, the mini map, the names over the map while flying |
+| World | The hour, how long a day lasts, the weather |
+| Accessibility | How much the camera shakes (none where the device asks for less movement), the wider view at speed |
+
+They're kept on the device ([options.ts](src/engine/core/options.ts)), only what was changed. If the game fails to start twice running, the third start leaves the saved picture out; `?safe=1` in the address does so at once.
+
 ### Controls
 
-| | |
-| --- | --- |
-| `WASD` / arrows | Walk (a gamepad's left stick works too) |
-| Hold `Shift` | Run (RT or a left stick press on a gamepad) |
-| `Space` | Jump |
-| Click | Punch (X / Square on a gamepad); each click throws the next of jab, cross, hook |
-| `G` | Trip: stumble at a walk, go down at a run, a shove from behind when standing |
-| `F` / `Shift`+`F` | A football / a medicine ball thrown at you from a random side |
-| `T` | Throw a football where the camera looks (`Shift` for the medicine ball) |
-| Run into someone | Barge them |
-| Right-click | Choose someone to edit in the panel |
-| Drag, or double-click for mouse look | Look around; the wheel zooms |
-| `C` | Crouch / stand up (at a sprint: slide) |
-| Hold `Q` | Aim: strafe, the camera in over the shoulder (LT on a gamepad) |
-| `M` | Phone (D-pad up on a gamepad) |
-| `Tab` | The map of Kuwait (View on a gamepad): pick where you're going and the way is drawn along the roads. Gamepad: the left stick moves, RT / LT (R2 / L2) zoom in and out, A (Cross) sets or clears the destination at the crosshair, X (Square) held goes there at once, the D-pad steps through the places, LB / RB (L1 / R1) filter them, L3 is the legend, R3 comes back to you, B closes. Keys: WASD, `+` `-`, `Enter`, `G` held, `Q` `E`, `L`, `C`. The place names come in as you zoom (wheel, or pinch) |
-| `O` | Hover mode: fly a free camera over the map, the place names floating over it (`L` hides them), `Enter` to land |
-| `1`–`8` | Go to a place in Kuwait City |
-| `R` | Back to the start |
-| `V` | Physics view |
-| `N` | Sound off / on (kept for next time; `?sound=0` in the address starts without it) |
-| `P` / `.` | Pause / step one frame |
-| `H` | Hide the controls help |
-| `E` by a vehicle | Get in (Y on a gamepad): you open the door, climb in, shut it and take the wheel; `E` again gets out the same way (it brakes to a stop first). `E` during either skips to the end, a push at the stick on the way to the door takes you back, and the view's yours to look round with all the way |
-| `B` | Bring a vehicle alongside (hold the right stick on a gamepad) |
+<!-- controls: from src/playground/ui/controls.ts (UPDATE_README=1 npx vitest run tests/controls.test.ts) -->
 
-**Driving** (any of the catalog's vehicles: one of each kind is parked by the start, `B` in the city brings them in turn, and the traffic's can be taken from their drivers):
+#### Keyboard and mouse
 
-| | |
+| On foot | |
 | --- | --- |
-| `W` / `S` | Accelerate / brake, and reverse once stopped (RT / LT on a gamepad) |
-| `A` / `D` | Steer (the left stick) |
-| `Space` | Handbrake (A) |
-| `E` | Get out (Y) |
-| `B` | Horn, for as long as it's held (press the left stick in) |
-| `F` | Flash the headlamps' main beam: a tap for one flash, or held (press the right stick in) |
-| `Z` / `C` | Left / right turn signal (D-pad left / right); again for off. It cancels itself after a corner or a lane change, and when you get out |
-| `X` | Hazard lights (D-pad down) |
+| `WASD`, `Arrows` | Walk |
+| `Shift` | Run (hold); tap it twice and hold to sprint |
+| `Space` | Jump, or climb what's in front |
+| `C` | Crouch, or stand up; at a run, slide |
+| `Drag` | Look round; double-click for mouse look, Esc lets go |
+| `Scroll` | Camera nearer or further |
+| `Click` | Punch |
+| `Q`, `Right mouse` | Aim (hold); the right button with mouse look on |
+| `E` | Open a door, use a lift, get in a vehicle, board the ferry |
+| `B` | Bring a vehicle |
+| `M` | Phone |
+
+| At the wheel | |
+| --- | --- |
+| `W`, `↑` | Accelerate |
+| `S`, `↓` | Brake; stopped, reverse |
+| `A`, `D`, `←`, `→` | Steer |
+| `Space` | Handbrake |
+| `E` | Get out |
+| `B` | Horn |
+| `F` | Flash the headlamps |
+| `Z` | Left turn signal |
+| `C` | Right turn signal |
+| `X` | Hazard lights |
+| `Drag` | Look round |
+| `Scroll` | Camera nearer or further |
+
+| Anywhere | |
+| --- | --- |
+| `P`, `Esc` | Menu: settings, viewpoints, controls |
+| `Tab` | Map |
+| `O` | Fly over the map |
+| `K` | Photo mode |
+| `N` | Sound on or off |
+
+| Map | |
+| --- | --- |
+| `WASD`, `Drag` | Move |
+| `+`, `−`, `Scroll` | Zoom |
+| `Enter`, `Click` | Set destination |
+| `G` | Hold: go there |
+| `Q`, `E` | Filter |
+| `L` | Legend |
+| `C` | Where am I |
+| `O` | Fly over |
+| `Tab` | Close |
+
+| Flying | |
+| --- | --- |
+| `WASD` | Fly |
+| `Drag` | Look round |
+| `Space`, `E` | Up |
+| `C`, `Q` | Down |
+| `Shift` | Faster |
+| `Scroll` | Speed |
+| `L` | Place names on or off |
+| `Enter` | Land here |
+| `O`, `Esc` | Back to where you were |
+
+| Photo mode | |
+| --- | --- |
+| `WASD` | Move the camera |
+| `Drag` | Look round |
+| `Space`, `E` | Up |
+| `C`, `Q` | Down |
+| `Shift` | Faster |
+| `Scroll`, `[`, `]` | Zoom |
+| `Z`, `X` | The hour, back or on |
+| `F` | Next look |
+| `Enter` | Save the photo |
+| `H` | Hide the panel |
+| `R` | Start again |
+| `K`, `Esc` | Back to the game |
+
+| Phone | |
+| --- | --- |
+| `Arrows` | Move about |
+| `Enter` | Choose |
+| `Esc`, `Backspace` | Back |
+| `M` | Put it away |
+| `WASD` | Walk with it in your hand |
+
+#### Controller
+
+By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Triangle are A, B, X and Y, its L1, R1, L2 and R2 are LB, RB, LT and RT, and Create and Options are View and Menu.
+
+| On foot | |
+| --- | --- |
+| Left stick | Walk |
+| RT | Run (hold) |
+| Left stick pressed | Crouch, or stand up; running, sprint; sprinting, slide |
+| Right stick | Look round |
+| Right stick pressed | Camera behind you; held, bring a vehicle |
+| A | Jump, or climb what's in front |
+| X, RB | Punch |
+| LT | Aim (hold) |
+| Y | Open a door, use a lift, get in a vehicle, board the ferry |
+| D-pad up | Phone |
+
+| At the wheel | |
+| --- | --- |
+| RT | Accelerate |
+| LT | Brake; stopped, reverse |
+| Left stick | Steer |
+| A | Handbrake |
+| Y | Get out |
+| Right stick | Look round |
+| Left stick pressed | Horn |
+| Right stick pressed | Flash the headlamps |
+| D-pad left | Left turn signal |
+| D-pad right | Right turn signal |
+| D-pad down | Hazard lights |
+
+| Anywhere | |
+| --- | --- |
+| Menu | Menu: settings, viewpoints, controls |
+| View | Map |
+
+| Map | |
+| --- | --- |
+| Left stick | Move |
+| LT, RT | Zoom |
+| A | Set destination |
+| X | Hold: go there |
+| D-pad left, right | Places |
+| LB, RB | Filter |
+| Left stick pressed | Legend |
+| Right stick pressed | Where am I |
+| Y | Fly over |
+| B | Close |
+
+| Flying | |
+| --- | --- |
+| Left stick | Fly |
+| Right stick | Look round |
+| RT | Up |
+| LT | Down |
+| Left stick pressed | Faster (hold) |
+| A | Land here |
+| B | Back to where you were |
+
+| Photo mode | |
+| --- | --- |
+| Left stick | Move the camera |
+| Right stick | Look round |
+| RT | Up |
+| LT | Down |
+| Left stick pressed | Faster (hold) |
+| LB, RB | Zoom |
+| D-pad left, right | The hour, back or on |
+| D-pad up, D-pad down | Look |
+| A | Save the photo |
+| Y | Hide the panel |
+| X | Start again |
+| B | Back to the game |
+
+| Phone | |
+| --- | --- |
+| D-pad up, D-pad down, D-pad left, right | Move about |
+| A | Choose |
+| B | Back |
+| Left stick | Walk with it in your hand |
+
+#### Touch
+
+| On foot | |
+| --- | --- |
+| Left side | Touch and push: walk; to the edge, run |
+| Right side | Drag to look round |
+| Jump | Jump, or climb what's in front |
+| Punch | Punch |
+| Crouch | Crouch, or stand up; at a run, slide |
+| Get in, Open | There when a vehicle or a door is |
+
+| At the wheel | |
+| --- | --- |
+| Wheel | Turn it with your left thumb; it straightens when you let go |
+| Gas | Accelerate |
+| Brake | Brake; stopped, reverse |
+| Handbrake | Handbrake |
+| Get out | Get out |
+| Right side | Drag to look round |
+
+| Along the top | |
+| --- | --- |
+| Map | Drag to move, pinch to zoom; tap a place to make it your destination |
+| Phone | Your phone: the arrows, OK and Back move about it |
+| Car | Bring a vehicle |
+| Fly | Fly over the map: the stick, Up, Down, Fast, Land |
+| Photo | Photo mode: the stick, Up and Down; tap the screen to bring the panel back |
+| Menu | Settings, viewpoints, controls |
+| Speaker | Sound on or off |
+| ⛶ | Full screen, where the browser has it |
+
+<!-- /controls -->
 
 You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md). Each car drives on its own real data (weight, tyres, steering, brakes, differentials) and is road-tested against its published figures: [docs/car-physics.md](docs/car-physics.md). Tyres stand on the road as it's drawn, flatten under load, and mark, dust, smoke or squeal only when they're really slipping.
-| Drag, or mouse look | Look round (the right stick); the camera swings back behind on its own |
 
-**On a phone or tablet** the game shows touch controls and hides the dev panel, help bar and readouts:
+### Developer mode
+
+`?dev=1` in the address, on the development server or the published game, brings back the tools: the side panel (`⚙` along the top of a phone's screen), the readouts, the physics view and a line with every key. Without it none of them are there, and their code isn't downloaded. Its keys, besides the game's own:
 
 | | |
 | --- | --- |
-| Left side of the screen | Touch and drag anywhere there for a stick: push a little to walk, all the way to run |
-| Right side of the screen | Drag to look round |
-| Jump, Punch, Crouch | Buttons at the bottom right; **Get in** appears beside a parked vehicle |
-| Steering wheel | While driving, bottom left: put a thumb anywhere on the left and turn it round (up to 120° each way); it springs back straight when you let go |
-| Brake and Gas pedals, Handbrake, Get out | Replace the on-foot buttons while driving |
-| Top bar | Map, Phone, Car (bring a vehicle), Fly, Pause, full screen, the speaker (sound off / on), ⚙ for the tuning panel, and the frame rate against the screen's refresh |
+| `R`, `1`–`9` | Back to the start; go to a place |
+| `V` | Physics view (D-pad down) |
+| `.` | Pause, and step one frame |
+| `G` | Trip: stumble at a walk, go down at a run (B) |
+| `H`, `J` | Hide the line of keys; the haze |
+| `F`, `T`, right-click | In the small world: a ball at you (LB; with `Shift` the medicine ball), a ball where you look (Y), choose someone to edit. D-pad left and right go round its places |
 
-The phone and map screens get their own arrow pad and OK/Back buttons, and flying gets Up, Down, Fast and Land.
+The address's other options (`world`, `time`, `day`, `weather`, `clouds`, `fog`, `sound`, `graphics`, `mobile`, `people`, `player`, `cars`, `carseed`, and the real world's `fixture`, `sites`, `flora`, `life`, `rooms`, `signs`, `infra`) work on the development server as they are, and on the published game together with `dev=1`. `window.playground` is there in both.
+
+### On a phone
 
 Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, when the browser allows it) and aim the frame rate at it: they start at the screen's own full resolution and, if the game can't keep up, draw fewer pixels, never fewer than two thirds of them each way (anti-aliasing is on for screens under 2× pixel density). Safari on iPhone holds web pages to 60 fps unless **Prefer Page Rendering Updates near 60fps** is turned off (Settings › Apps › Safari › Advanced › Feature Flags), and Low Power Mode lowers it further. They save elsewhere too: smaller shadows, cheaper clouds, a shorter view and fog distance, fewer people (16), cars (50), trees and night lights, and plainer buildings sooner. Add `?mobile=1` to the address to try the phone version on a computer, or `?mobile=0` to get the full desktop version on a tablet.
 
@@ -250,7 +432,7 @@ Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, w
 
 The game finds this by itself, on a computer as on a phone ([graphics.ts](src/engine/core/graphics.ts)). It times its frames against the screen's refresh and, when they fall short, goes down one ladder in a few large steps: fewer pixels, cheaper clouds and smaller shadows, then detail nearer and fewer cars. If fewer pixels don't help (the slow part isn't the picture) it takes them back. With time to spare it goes back up a step at a time, and a step that doesn't hold isn't tried again for a while. A fast screen it can't fill is drawn every second or third refresh instead (an even 60 on a 120 Hz screen). Where it settles is remembered for the next visit.
 
-The pause menu's **Graphics** chooses instead: Auto, High, Medium or Low (smoothed edges and people follow it from the next visit). `?graphics=high` (or `auto`, `medium`, `low`) in the address sets it for one visit, which is what a script taking pictures wants.
+The menu's **Graphics** page chooses instead: Automatic, High, Medium or Low, or each part by itself. `?graphics=high` (or `auto`, `medium`, `low`) in the address sets it for one visit, which is what a script taking pictures wants.
 
 ## Unreal's Game Animation Sample
 

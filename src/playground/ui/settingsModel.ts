@@ -22,6 +22,8 @@ export interface ChoiceRow extends RowBase {
   set: (v: string) => void;
   /** what it says instead of the choice (Custom), or null */
   instead?: () => string | null;
+  /** and from there, the choice a step goes to (not given: the one it was made from) */
+  next?: (by: -1 | 0 | 1) => string;
 }
 export interface SliderRow extends RowBase {
   kind: "slider";
@@ -179,6 +181,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
         choices: () => [{ value: "5.6", label: "Dawn" }, { value: "12", label: "Midday" }, { value: "17.4", label: "Sunset" }, { value: "22", label: "Night" }],
         get: () => String(MOMENTS.reduce((a, b) => (apart(b, f.hour.get()) < apart(a, f.hour.get()) ? b : a))),
         instead: () => (MOMENTS.some(m => apart(m, f.hour.get()) < 0.1) ? null : "—"), set: v => f.hour.set(Number(v)),
+        next: by => { const h = f.hour.get(); return String(by < 0 ? MOMENTS.filter(m => m < h).at(-1) ?? MOMENTS.at(-1) : MOMENTS.find(m => m > h) ?? MOMENTS[0]); },
       },
       {
         kind: "choice", id: "world.day", label: "Length of a day", about: "How long the game's day and night take together.",
@@ -232,7 +235,8 @@ export function stepRow(row: PickRow, by: -1 | 0 | 1): boolean {
   if (row.kind === "choice") {
     const all = row.choices(), at = all.findIndex(c => c.value === row.get());
     // (from "Custom": back to the choice it was made from)
-    const next = row.instead?.() ? Math.max(0, at) : by === 0 ? (at + 1) % all.length : at + by;
+    const between = row.instead?.() ? row.next?.(by) ?? row.get() : null;
+    const next = between !== null ? Math.max(0, all.findIndex(c => c.value === between)) : by === 0 ? (at + 1) % all.length : at + by;
     const c = all[next];
     if (!c) return false;
     row.set(c.value);
