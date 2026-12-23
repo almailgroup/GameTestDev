@@ -15,7 +15,7 @@
  *   maps them, a roundabout sign (and give way) on the way into a roundabout, a warning before a big one,
  *   no entry at the far end of a one-way street;
  * - speed cameras where OpenStreetMap maps them, and along the motorways and main roads (one every three to
- *   five kilometres each way), the limit posted again before each;
+ *   six kilometres each way), the limit posted again before each;
  * - as there's room: lights, bends, camels and slip roads warned of, the way onto a motorway, the crossings on
  *   the main roads, streets with no other end;
  * - flagpoles: by the civic buildings (the file's), on the big roundabouts of the main roads, in rows
@@ -225,7 +225,7 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
   // its limit posted before it (put in before the other signs, so there's room)
   const camera = (rd: Rd, s: number, dir: 1 | -1): boolean => {
     if (out.cameras.length >= caps.cameras || s < 5 || s > rd.L - 5) return false;
-    const b = beside(rd, s, dir, 1, 0.6), r = rd.r;
+    const r = rd.r, b = beside(rd, s, dir, 1, rd.urban && !rd.st.fast ? 0.15 : 0.6);
     // (on a stretch straight enough to be watched from there)
     const back = Math.max(1, Math.min(rd.L - 1, s - dir * 45)), [, , bx, bz] = at(rd.pts, rd.len, back);
     if ((bx * b.tx + bz * b.tz) * dir < 0.97) return false;
@@ -262,12 +262,12 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
     for (const d of [0, 12, -12, 25, -25, 40, -40]) if (camera(rd, Math.max(5, Math.min(rd.L - 5, s + d)), dir)) break;
   }
   for (const rd of lay.rds) {
-    const r = rd.r, every = r.cls === "motorway" || r.cls === "trunk" ? 3000 : r.cls === "primary" ? 4500 : 0;
-    if (!every || r.bridge || r.tunnel || r.roundabout || rd.L < 260 || out.cameras.length >= 4) continue;
+    const r = rd.r, every = r.cls === "motorway" || r.cls === "trunk" ? 3000 : r.cls === "primary" ? 2600 : r.cls === "secondary" && r.speed > 16 ? 6000 : 0;
+    if (!every || r.bridge || r.tunnel || r.roundabout || rd.L < 180 || out.cameras.length >= 4) continue;
     for (const dir of r.oneWay ? [1] as const : [1, -1] as const) {
-      const h = hash(r.way * 31 + Math.round(rd.pts[0]![0]) + dir * 17);
+      const h = hash(r.way * 31 + Math.round(rd.pts[0]![0] + ox * 0.37 + oz * 0.71) + dir * 17);
       if (h > rd.L / every) continue;
-      const at0 = rd.L * (0.45 + 0.35 * hash(r.way + 7 + dir));
+      const at0 = rd.L * (0.45 + 0.35 * hash(r.way + 7 + dir + Math.round(ox * 0.013)));
       if (out.cameras.some(c => Math.hypot(c.x - at(rd.pts, rd.len, at0)[0] - ox, c.z - at(rd.pts, rd.len, at0)[1] - oz) < 450)) continue;
       const s = dir > 0 ? at0 : rd.L - at0;
       for (const d of [0, 25, -25, 60, -60]) if (camera(rd, s + d, dir)) break;
