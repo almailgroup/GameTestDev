@@ -101,11 +101,11 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
   const keysNow = (e: Omit<Entry, "show">, title: string): Entry => ({ ...e, get show() { return keys(title); } });
   if (map) {
     const beside = (e: Entry, title: string): Entry => (map.picture ? { ...e, show: { kind: "map", at: () => ({ ...map.you(), view: false }) } } : keysNow(e, title));
-    const going = () => { const g = map.going(); return g ? `You're on your way to ${g.name}, ${distance(g.far)} from here.` : "Nowhere's set to go to: pick a place on the map."; };
+    const going = () => { const g = map.going(); return g ? `You're on your way to ${g.name}, ${distance(g.far)} from here.` : ""; };
     out.push({ id: "map", title: "Map", entries: [
-      beside({ id: "map.open", title: "Open the map", about: () => `The whole country: pick a place to find the way there, or to go at once. ${going()}`, act: () => n.leave(map.open) }, "Map"),
+      beside({ id: "map.open", title: "Open the map", about: () => `The whole country: pick a place to find the way there, or to go at once. ${going()}`.trim(), act: () => n.leave(map.open) }, "Map"),
       beside({ id: "map.fly", title: "Fly over the map", about: "Leave the ground and fly wherever you like. Land, and that's where you stand.", act: () => n.leave(map.fly) }, "Flying"),
-      beside({ id: "map.clear", title: "Clear destination", about: going, hidden: () => !map.going(), act: map.clear }, "Map"),
+      beside({ id: "map.clear", title: "Clear destination", about: () => `${going()} This puts that aside.`, hidden: () => !map.going(), act: map.clear }, "Map"),
     ] });
   }
   if (h.viewpoints.length) out.push({ id: "viewpoints", title: "Viewpoints", entries: h.viewpoints.map((v): Entry => ({

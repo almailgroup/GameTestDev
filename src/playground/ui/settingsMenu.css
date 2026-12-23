@@ -37,8 +37,8 @@
 .gm-list > * { flex: none; }
 /* (there's more that way) */
 .gm-col::before, .gm-col::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; height: 22px; opacity: 0; pointer-events: none; background-repeat: no-repeat; background-position: center; background-size: 18px 18px, 100% 100%; transition: opacity 0.1s; }
-.gm-col::before { top: 0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 15.5 12 8.5l7 7'/%3E%3C/svg%3E"), linear-gradient(180deg, rgb(18 23 30 / 0.95), rgb(18 23 30 / 0)); }
-.gm-col::after { bottom: 0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 8.5l7 7 7-7'/%3E%3C/svg%3E"), linear-gradient(0deg, rgb(18 23 30 / 0.95), rgb(18 23 30 / 0)); }
+.gm-col::before { top: 0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 15.5 12 8.5l7 7'/%3E%3C/svg%3E"), linear-gradient(180deg, rgb(18 23 30 / 0.95) 60%, rgb(18 23 30 / 0)); }
+.gm-col::after { bottom: 0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 8.5l7 7 7-7'/%3E%3C/svg%3E"), linear-gradient(0deg, rgb(18 23 30 / 0.95) 60%, rgb(18 23 30 / 0)); }
 .gm-col.up::before, .gm-col.down::after { opacity: 1; }
 
 /* a row: its name, and at the right what it's set to; the one picked filled in */
