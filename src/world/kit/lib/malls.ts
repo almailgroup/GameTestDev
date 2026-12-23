@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Kit, rng, type Col, type Shape, type SignText } from "../Kit";
 import type { Life } from "./places";
 import * as props from "./props";
+import { craft } from "./boats";
 
 /**
  * Kuwait's big malls, as they stand (docs/landmarks.md has the references): The Avenues in Al Rai
@@ -637,20 +638,7 @@ export function marinaBridge(k: Kit, a: P2, b: P2, floor: number, ground: Ground
  */
 export function moored(k: Kit, spots: readonly [number, number, number][], sea: number, seed: number): void {
   const rnd = rng(seed);
-  k.lod(1);
-  for (const [x, z, yaw] of spots) {
-    const L = 10 + rnd() * 14, B = L * 0.3, hull = rnd() < 0.8 ? "#f4f4f1" : rnd() < 0.5 ? "#1f2b3a" : "#2c5f86";
-    k.place(x, sea, z, yaw, () => {
-      k.box(0, -0.6, 0, B, 1.8, L * 0.72, hull);
-      k.roof(0, -0.6, L * 0.36 + L * 0.07, B, 1.8, L * 0.14, hull, { yaw: Math.PI / 2, lean: 0 });
-      k.box(0, 1.2, -L * 0.08, B * 0.78, 1.5, L * 0.38, "#f7f7f4");
-      k.box(0, 1.6, L * 0.06, B * 0.8, 0.9, 0.12, "#30414f", { gloss: 0.9 });
-      if (L > 18) k.box(0, 2.7, -L * 0.1, B * 0.6, 1.2, L * 0.24, "#f7f7f4");
-      k.lod(2);
-      k.beam(0, 2.7, -L * 0.05, 0, 5 + rnd() * 3, -L * 0.05, 0.12, "#c9cccd");
-      k.lod(1);
-    });
-  }
+  for (const [x, z, yaw] of spots) { const L = 10 + rnd() * 14, i = Math.floor(rnd() * 1e6); k.place(x, sea, z, yaw, () => craft(k, i, L)); }
   k.lod(0);
 }
 

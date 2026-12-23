@@ -6,6 +6,7 @@
  * in its site's own frame (its middle at 0, its front along +z), real metres, as siteBuilders.ts's do;
  * what it needs of the ground it asks `c`. References: docs/heritage.md.
  */
+import { craft } from "../kit/lib/boats";
 import * as THREE from "three";
 import { rng, type Kit, type Shape } from "../kit/Kit";
 import * as places from "../kit/lib/places";
@@ -57,7 +58,7 @@ export function fan(k: Kit, pts: readonly P2[], y: number, col: string, o?: Shap
 export function groundPatch(k: Kit, c: SiteCtx, x0: number, z0: number, x1: number, z1: number, n: number, col: string, lift = 0.06): void {
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const a = x0 + (x1 - x0) * i / n, b = x0 + (x1 - x0) * (i + 1) / n, p = z0 + (z1 - z0) * j / n, q = z0 + (z1 - z0) * (j + 1) / n;
-    laid(k, c, a, p, b, q, lift, col);
+    laid(k, c, a, p, b, q, lift, col, undefined, 3);
   }
 }
 /**
@@ -919,21 +920,8 @@ function stadiumKsc(k: Kit, c: SiteCtx): void {
 
 // ---- the yacht club -------------------------------------------------------------------------------------
 
-/** a motor yacht (12–20 m), bow to +x, its waterline at 0 */
-function yacht(k: Kit, len: number, seed: number): void {
-  const r = rng(seed), B = len * 0.17, hull = "#f6f6f2", trim = ["#1f3f6f", "#2a2c30", "#3a6fa0", "#8a1f2a"][Math.floor(r() * 4)]!;
-  k.lod(1);
-  k.box(-len * 0.12, -0.5, 0, len * 0.76, 1.7, B * 2, hull);
-  for (const s of [-1, 1]) k.quad([len * 0.26, -0.5, s * B], [len * 0.5, 0.9, 0], [len * 0.5, 1.2, 0], [len * 0.26, 1.2, s * B], hull, { both: true });
-  k.tri([len * 0.26, 1.2, -B], [len * 0.26, 1.2, B], [len * 0.5, 1.2, 0], "#e9e5da", { both: true });
-  k.box(-len * 0.12, 0.6, 0, len * 0.76 + 0.03, 0.18, B * 2 + 0.03, trim);
-  k.box(-len * 0.1, 1.2, 0, len * 0.42, 1.2, B * 1.4, hull);
-  k.box(-len * 0.05, 1.45, 0, len * 0.36, 0.55, B * 1.42, "#1d2a33", { gloss: 0.8 });
-  if (len > 15) k.box(-len * 0.15, 2.4, 0, len * 0.26, 0.9, B * 1.1, hull);
-  k.lod(2);
-  k.box(-len * 0.15, 3.3, 0, 0.12, 1.6, 0.12, "#cfd3d6");
-  k.box(-len * 0.1, 2.9, 0, 0.4, 0.18, 0.4, "#ffffff", { night: 0.8 });
-}
+/** a yacht `len` m long, bow to +x, its waterline at 0 */
+const yacht = (k: Kit, len: number, seed: number): void => k.place(0, 0, 0, Math.PI / 2, () => craft(k, seed, len));
 
 /**
  * The yacht club on the big marina at Shaab: a white clubhouse of two floors with blue glass, its
@@ -949,9 +937,23 @@ function yachtClub(k: Kit, c: SiteCtx): void {
     k.box(0, 0, 0, 28, 4.4, 14, WHITE); k.solid(0, 0, 28, 14, 0, 4.4);
     k.box(-3, 4.4, -1, 18, 3.6, 10, WHITE); k.solid(-3, -1, 18, 10, 4.4, 8);
     k.box(-3, 8, -1, 19, 0.35, 11, "#d9dde0");
+    flatRoof(k, -3, -1, 18, 10, 8.35, { wall: WHITE, high: 0, seed: 1968 });
     k.lod(1);
-    k.box(0, 0.4, 7.02, 24, 3.2, 0.06, GLASS, { gloss: 0.8, night: 0.4 });
-    k.box(-3, 4.8, 4.02, 16, 2.8, 0.06, "#3f6f9a", { gloss: 0.85, night: 0.4 });
+    // (glass towards the water, windows round the rest, each in its frame; a stone foot; the terrace's floor)
+    const glass = (x: number, y: number, z: number, yaw: number, L: number, h: number, step: number, fill: number, col: string) => k.place(x, y, z, yaw, () => {
+      for (let i = 0, n = Math.round(L / step); i < n; i++) {
+        const X = -L / 2 + L * (i + 0.5) / n, w = L / n * fill;
+        k.lod(1); k.box(X, 0, 0.02, w, h, 0.06, col, { gloss: 0.85, night: 0.4, sat: true });
+        k.lod(2); for (const s of [-1, 0, 1]) k.box(X + s * w / 2, 0, 0.06, 0.08, h, 0.1, "#dfe4e7", { sat: true });
+        k.box(X, h, 0.06, w + 0.08, 0.08, 0.1, "#dfe4e7"); k.box(X, -0.1, 0.1, w + 0.2, 0.1, 0.22, "#d9dde0");
+      }
+      k.lod(1);
+    });
+    glass(0, 0.4, 7, 0, 26, 3.3, 2.6, 0.97, GLASS); glass(-3, 4.8, 4, 0, 17, 2.8, 2.4, 0.97, "#3f6f9a");
+    glass(0, 1.2, -7, Math.PI, 26, 1.7, 3.7, 0.55, GLASS); glass(-3, 5.4, -6, Math.PI, 17, 1.6, 3.4, 0.55, "#3f6f9a");
+    for (const s of [-1, 1]) { glass(s * 14, 1.2, 0, s * Math.PI / 2, 12, 1.7, 4, 0.5, GLASS); glass(-3 + s * 9, 5.4, -1, s * Math.PI / 2, 8, 1.6, 4, 0.5, "#3f6f9a"); }
+    k.box(0, -0.4, 0, 28.2, 0.75, 14.2, "#c9c2b4", { sat: true }); k.box(0, 4.4, 0, 27.9, 0.05, 13.9, "#cdc6b8", { sat: true });
+    k.box(-10, 0.02, -7.05, 2.4, 2.6, 0.1, "#5b7480", { gloss: 0.8, night: 0.7 }); k.box(-10, 3, -8.1, 4, 0.18, 2.2, "#1f3f6f"); for (const s of [-1, 1]) k.cyl(-10 + s * 1.7, 0, -8.9, 0.07, 3, "#dfe4e7", { seg: 8, caps: false });
     k.box(0, 4.4, 8, 28, 0.2, 2, "#d9dde0");
     balustrade(k, -14, 14, 4.6, 8.9, "#e9eef2", 1.0, 1.2);
     k.sign(-3, 8.4, 4.1, 12, 1.4, { ar: "نادي اليخوت", en: "Yacht Club", style: "plate", bg: "#1f3f6f", fg: "#ffffff" }, { night: 0.6, double: true });
@@ -984,8 +986,11 @@ function yachtClub(k: Kit, c: SiteCtx): void {
   const sx = 22, sy = c.ground(sx, D / 2 - 6);
   k.place(sx, sy, D / 2 - 6, 0, () => {
     k.quad([-3, 0.06, -6], [3, 0.06, -6], [3, sea - sy - 0.6, 10], [-3, sea - sy - 0.6, 10], "#a9a294");
-    k.box(-5, 0, -8, 0.8, 9, 0.8, "#e0b52a"); k.beam(-5, 9, -8, 1, 9, 2, 0.6, "#e0b52a"); k.solid(-5, -8, 0.8, 0.8, 0, 9);
-    k.place(4, 0, -12, 0.4, () => { k.box(0, 0, 0, 3, 1.2, 1.4, "#3a3d42"); k.place(0, 1.6, 0, 0, () => H.speedboat(k, "#1f5f9a", 4)); });
+    // (the crane: a mast on its base, the jib out over the slip, its stay, the hook on its falls)
+    k.box(-5, -0.3, -8, 2, 0.7, 2, "#a7a59f"); k.cyl(-5, 0.4, -8, 0.42, 7.6, "#e0b52a", { seg: 12, top: 0.3 }); k.box(-5, 6.6, -8, 1, 1.1, 1, "#caa01f", { yaw: 0.54 });
+    k.beam(-5.9, 7.3, -9.5, 1, 7.3, 2, 0.42, "#e0b52a"); k.beam(-5, 9.6, -8, 0.4, 7.5, 1, 0.07, "#3a3d42"); k.beam(-5, 9.6, -8, -5.8, 7.5, -9.3, 0.07, "#3a3d42"); k.beam(-5, 7.6, -8, -5, 9.7, -8, 0.26, "#e0b52a"); k.box(-5.9, 6.6, -9.5, 0.9, 1.1, 0.9, "#5a5e62", { yaw: 0.54 });
+    k.beam(0.7, 7.2, 1.5, 0.7, 3.4, 1.5, 0.05, "#3a3d42"); k.box(0.7, 3.1, 1.5, 0.24, 0.4, 0.24, "#3a3d42"); k.solid(-5, -8, 0.9, 0.9, 0, 9);
+    k.place(4, 0, -12, 0.4, () => { for (const x of [-1.7, 1.2]) { k.box(x, 0, 0, 0.3, 0.16, 2, "#6b6358"); for (const s of [-1, 1]) k.beam(x, 0.1, s * 0.9, x, 1.15, s * 0.75, 0.14, "#8a5f3a"); k.box(x, 0.9, 0, 0.3, 0.2, 1.2, "#8a5f3a"); } k.place(0, 1.6, 0, 0, () => H.speedboat(k, "#1f5f9a", 4)); });
   });
 }
 

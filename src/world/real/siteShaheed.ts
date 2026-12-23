@@ -95,6 +95,23 @@ class Clear {
   }
 }
 
+/** a small square with what's outside an outline cut off it, along each side of the outline that crosses it */
+function cutBy(sq: P2[], edge: readonly P2[], mask: Mask): P2[] {
+  let out = sq;
+  const [x0, z0] = sq[0]!, [x1, z1] = sq[2]!;
+  for (let i = 0; i < edge.length && out.length > 2; i++) {
+    const [ax, az] = edge[i]!, [bx, bz] = edge[(i + 1) % edge.length]!;
+    if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(az, bz) < z0 || Math.min(az, bz) > z1) continue;
+    const L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
+    let nx = -(bz - az) / L, nz = (bx - ax) / L;
+    if (!mask.at((ax + bx) / 2 + nx * 3, (az + bz) / 2 + nz * 3)) { nx = -nx; nz = -nz; }
+    const d = (p: P2) => (p[0] - ax) * nx + (p[1] - az) * nz, next: P2[] = [];
+    out.forEach((p, j) => { const q = out[(j + 1) % out.length]!, a = d(p), b = d(q); if (a >= 0) next.push(p); if (a >= 0 !== b >= 0) { const t = a / (a - b); next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
+    out = next;
+  }
+  return out === sq && !mask.at((x0 + x1) / 2, (z0 + z1) / 2) ? [] : out;
+}
+
 /** a park's lawn over its outline, cell by cell on the terrain (cells the edge cuts split, and the bits inside kept) */
 function* lawn(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, cell: number): Generator<void, void, unknown> {
   const LIFT = 0.06;
@@ -108,8 +125,12 @@ function* lawn(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, cell: number
       laid(k, c, x, z, x + w, z + w, LIFT, col);
       return;
     }
-    if (depth > 0 && (corners.some(Boolean) || mask.at(x + w / 2, z + w / 2))) { const h = w / 2; for (const [dx, dz] of [[0, 0], [h, 0], [0, h], [h, h]] as const) one(x + dx, z + dz, h, depth - 1); return; }
-    if (depth === 0 && mask.at(x + w / 2, z + w / 2)) laid(k, c, x, z, x + w, z + w, LIFT, LAWNS[0]!, undefined, 0);
+    if (depth > 0 && (corners.some(Boolean) || mask.at(x + w / 2, z + w / 2) || edge.some(p => p[0] > x && p[0] < x + w && p[1] > z && p[1] < z + w))) { const h = w / 2; for (const [dx, dz] of [[0, 0], [h, 0], [0, h], [h, h]] as const) one(x + dx, z + dz, h, depth - 1); return; }
+    // (the smallest squares on the edge are cut along it: they made it a flight of steps)
+    if (depth === 0) {
+      const cut = cutBy([[x, z], [x + w, z], [x + w, z + w], [x, z + w]], edge, mask), g = c.ground, on = (p: P2): V3 => [p[0], g(p[0], p[1]) + LIFT, p[1]];
+      for (let i = 1; i + 1 < cut.length; i++) upTri(k, on(cut[0]!), on(cut[i]!), on(cut[i + 1]!), LAWNS[0]!);
+    }
   };
   let n = 0;
   for (let x = Math.floor(x0 / cell) * cell; x < x1; x += cell) {

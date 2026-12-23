@@ -18,8 +18,9 @@ import type { SiteCtx } from "./siteBuilders";
 import { hang, lamp, palm, tree, upQuad } from "./siteBuildersExtra";
 import { SEIF_COURT, SEIF_GROUND, SEIF_ISLAND, SEIF_MID, SEIF_NORTH, SEIF_SHORE, SEIF_WEST } from "./sitesSouth";
 import {
-  archWall, band, box4, craft, chained, coping, deck, eachEdge, groundJoints, hedgeRow, hip, jet, mass, merlons, ngon, onWall, ringWall, scatter, slab, steps, TAU, turf, turned, type ArchRow, type V3,
+  archWall, band, box4, chained, coping, deck, eachEdge, groundJoints, hedgeRow, hip, jet, mass, merlons, ngon, onWall, ringWall, scatter, slab, steps, TAU, turf, turned, type ArchRow, type V3,
 } from "./southParts";
+import { craft } from "../kit/lib/boats";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 

@@ -23,8 +23,9 @@ import { KOUT_GROUNDS_BUILDERS } from "./siteKoutGrounds";
 import { SEIF_BUILDERS } from "./siteSeif";
 import { FISH_FRONT, FISH_QUAY, KOUT_JETS, KOUT_LANDING, KOUT_MALL, KOUT_POOL, MARINA, NORTH_QUAY, SOUTH_WING_YAW } from "./sitesSouth";
 import {
-  along, archWall, band, box4, cafe, chained, coping, deck, eachEdge, jet, joints, mass, ngon, onWall, onWallSteps, ringWall, slab, steps, TAU, turf, turned, urn, type ArchRow, type V3, craft,
+  along, archWall, band, box4, cafe, chained, coping, deck, eachEdge, jet, joints, mass, ngon, onWall, onWallSteps, ringWall, slab, steps, TAU, turf, turned, urn, type ArchRow, type V3,
 } from "./southParts";
+import { craft } from "../kit/lib/boats";
 
 type Builder = (k: Kit, c: SiteCtx) => void | Generator<void, void, unknown>;
 

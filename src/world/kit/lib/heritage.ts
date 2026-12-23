@@ -4,6 +4,7 @@ import * as props from "./props";
 import * as desert from "./desert";
 import * as shops from "./commerce";
 import { flatRoof } from "./roofs";
+import { dayBoat } from "./boats";
 
 /**
  * Kuwait's heritage and its places to go out: the Red Fort at Jahra, Sadu House and the National
@@ -645,26 +646,10 @@ export function qurainMuseum(k: Kit, w = 34, d = 30, seed = 1991, out: Sink | nu
 
 // ---- jetties and boats ------------------------------------------------------------------------------
 
-/** a white pleasure boat (a cabin cruiser), 8 m, bow to +x, afloat: y = 0 is the waterline */
+/** a white pleasure boat, 8 m, bow to +x, afloat: y = 0 is the waterline */
 export function speedboat(k: Kit, colour = "#1f5f9a", seed = 1): void {
-  const r = rng(seed), L = 7.5 + r() * 2, B = 1.3 + r() * 0.3;
-  k.lod(1);
-  // the hull: a box aft, a wedge for the bow
-  k.box(-L * 0.15, -0.5, 0, L * 0.7, 1.3, B * 2, "#f1f0ea");
-  k.box(-L * 0.15, 0.55, 0, L * 0.7 + 0.03, 0.18, B * 2 + 0.03, colour);
-  const bx = L * 0.2, tip = L * 0.5;
-  for (const s of [-1, 1]) {
-    k.quad([bx, -0.5, s * B], [tip, 0.4, 0], [tip, 0.8, 0], [bx, 0.8, s * B], "#f1f0ea", { both: true });
-  }
-  k.tri([bx, 0.8, -B], [bx, 0.8, B], [tip, 0.8, 0], "#e7e3d6", { both: true });
-  // the cabin and its windscreen
-  k.box(-L * 0.12, 0.8, 0, L * 0.32, 0.9, B * 1.5, WHITE);
-  k.box(L * 0.05, 0.85, 0, 0.05, 0.7, B * 1.4, GLASS_DARK, { gloss: 0.8 });
-  k.lod(2);
-  k.box(-L * 0.45, 0.8, 0, 0.8, 0.5, B * 1.6, "#e7e3d6");
-  k.box(-L * 0.12, 1.7, 0, L * 0.34, 0.06, B * 1.6, colour);
-  k.cyl(-L * 0.5 - 0.2, -0.3, 0, 0.25, 0.9, DARK, { seg: 6 });
-  k.solid(0, 0, L, B * 2, -0.5, 0.8);
+  const r = rng(seed), L = 7.5 + r() * 2;
+  k.place(0, 0, 0, HALF, () => dayBoat(k, L, colour));
 }
 
 /**
