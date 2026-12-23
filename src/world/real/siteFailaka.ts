@@ -10,6 +10,7 @@
  *
  * Each draws in its site's own frame, real metres, 0 its ground's own level.
  */
+import { doorPair } from "./parkFronts";
 import { rng, type Kit } from "../kit/Kit";
 import { launch } from "./boats";
 import { BASIN_WALLS, SLIP, WALL_Y } from "./harbour";
@@ -737,6 +738,11 @@ function* harbour(k: Kit, c: SiteCtx): Steps {
     k.place((p[0] + q[0]) / 2, y1, (p[1] + q[1]) / 2, yaw, () => {
       for (let j = 0; j < m; j++) { const x = -L / 2 + L * (j + 0.5) / m, door = i === 2 && j === Math.floor(m / 2); k.box(x, door ? 0.05 : 1.0, 0.03, door ? 3 : 2.3, door ? 2.7 : 1.7, 0.08, "#46697a", { gloss: 0.8, night: 0.6 }); if (door) { k.box(x, 3.0, 1.4, 5.2, 0.2, 2.8, "#2f6f8f"); for (const s of [-2.3, 2.3]) { k.box(x + s, 0, 2.6, 0.18, 3.0, 0.18, WHITE); k.solid(x + s, 2.6, 0.2, 0.2, 0, 3); } hang(k, life, "wait", x, 4.2, 0, 3, 1.5); } }
       k.box(0, H - 0.75, 0.04, L - 0.3, 0.4, 0.08, "#2f6f8f");
+      // (a coping over the wall, a grey plinth at its foot; the windows' sills, heads and middles)
+      k.box(0, H + 0.84, -0.12, L + 0.12, 0.14, 0.4, "#d9d6cc"); k.box(0, y0 - y1, 0.03, L, y1 - y0 + 0.35, 0.08, CONCRETE_DARK);
+      k.lod(2);
+      for (let j = 0; j < m; j++) { const x = -L / 2 + L * (j + 0.5) / m; if (i === 2 && j === Math.floor(m / 2)) { k.place(x, 0.05, 0.09, 0, () => doorPair(k, 2.3, "#e6e6e2")); continue; } k.box(x, 0.9, 0.09, 2.6, 0.1, 0.26, "#d9d6cc"); k.box(x, 2.66, 0.06, 2.46, 0.09, 0.14, "#e6e6e2"); for (const e of [-1.17, 0, 1.17]) k.box(x + e, 1, 0.06, 0.07, 1.68, 0.12, "#e6e6e2"); }
+      k.lod(1);
       if (i === 2) k.sign(-L * 0.24, H - 0.2, 0.12, 9, 1.0, { ar: "محطة فيلكا البحرية", en: "Failaka Marine Terminal", style: "plate", bg: "#efede6", fg: "#1f5f7a" }, { night: 0.7 });
     });
   });
