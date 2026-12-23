@@ -14,10 +14,12 @@
 import { KIND_WORDS } from "../kuwait/mapPad";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { MAP_ONLY, Placed, siteMarks, type MapMark } from "../kuwait/mapMarks";
+import { destPin, youArrow } from "../kuwait/mapDraw";
 import { MapScreen, type MapView } from "../kuwait/MapScreen";
+import type { MapSpot } from "../../playground/ui/menuModel";
 import { toWorld } from "./geo";
 import { withCoasts } from "./mapBeyond";
-import { nameKey, type LabelBox, type PlaceName } from "./places";
+import { declutter, nameKey, type LabelBox, type PlaceName } from "./places";
 import type { RoadClass } from "./types";
 import { footCentre, footprint, footRadius, sitePoint, type Site, type SiteKind } from "./sites";
 import type { RealOverview } from "./tiles";
@@ -158,8 +160,11 @@ function countryBox(borders: readonly (readonly (readonly [number, number])[])[]
   return b;
 }
 
-/** A map screen for real-size Kuwait (see MapScreen for what it does). */
-export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: MapPlace[] } {
+/** the menu's little map: the mini map's greys, how many metres of country it shows along its longer side */
+const QUIET = { sea: "#263746", land: "#59626b", park: "#5c7466", road: "rgba(255,255,255,0.62)", main: "#ffffff", reach: 9000 };
+
+/** A map screen for real-size Kuwait (see MapScreen for what it does), and a picture of the country round a spot for the menu. */
+export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: MapPlace[]; picture: (c: HTMLCanvasElement, at: MapSpot, dpr: number) => void } {
   const places = [...mapPlaces(o.sites, o.heightAt), ...o.towns.map(t => ({ name: t.name, x: t.x, z: t.z, heading: 0, exact: false, site: null }))];
   const { x0, z0, x1, z1 } = o.bounds, size = Math.max(x1 - x0, z1 - z0);
   // (the land's colours go by the border's line, where the coast is known: not every empty tile of desert is abroad)
@@ -234,8 +239,60 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
   });
   // (a site's kind on its card; a town's comes from the map's own names)
   screen.what = i => KIND_WORDS[places[i]?.site?.kind ?? ""] ?? "";
-  return { screen, places };
+
+  let ground: { land: Path2D | null; parks: Path2D } | null = null;
+  const rings = (l: readonly (readonly number[])[]) => { const p = new Path2D(); for (const r of l) { for (let k = 0; k < r.length; k += 2) if (k) p.lineTo(r[k]!, r[k + 1]!); else p.moveTo(r[k]!, r[k + 1]!); p.closePath(); } return p; };
+  const picture = (c: HTMLCanvasElement, at: MapSpot, dpr: number): void => {
+    const g = c.getContext("2d")!, W = c.width / dpr, H = c.height / dpr, scale = QUIET.reach / Math.max(W, H), k = dpr / scale;
+    ground ??= { land: o.land ? rings([...withCoasts(o.land.rings), ...o.land.holes]) : null, parks: rings(o.green?.parks ?? []) };
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = ground.land ? QUIET.sea : QUIET.land;
+    g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(k, 0, 0, k, c.width / 2 - at.x * k, c.height / 2 - at.z * k);
+    if (ground.land) { g.fillStyle = QUIET.land; g.fill(ground.land); }
+    g.fillStyle = QUIET.park;
+    g.fill(ground.parks);
+    g.lineCap = g.lineJoin = "round";
+    for (const cls of ROAD_ORDER) {
+      const st = ROAD_STYLE[cls]!, p = paths.get(cls), main = cls === "motorway" || cls === "trunk";
+      if (!p || scale > st.upTo) continue;
+      g.strokeStyle = main ? QUIET.main : QUIET.road;
+      g.lineWidth = Math.min(st.max, Math.max(st.min, st.m / scale)) * scale * (main ? 1 : 0.7);
+      g.stroke(p);
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // the names, the more important first, none over another nor over the spot
+    g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+    const near = mapNames.filter(n => n.en && n.tier > 0 && n.tier < 4 && Math.abs(n.x - at.x) / scale < W / 2 && Math.abs(n.z - at.z) / scale < H / 2).sort((a, b) => a.tier - b.tier || b.pop - a.pop).slice(0, 40);
+    const boxes = near.map((n): LabelBox => { g.font = font(n); const w = g.measureText(n.en).width / 2 + 3, x = W / 2 + (n.x - at.x) / scale, y = H / 2 + (n.z - at.z) / scale; return { x0: x - w, y0: y - 8, x1: x + w, y1: y + 8 }; });
+    const you: LabelBox = { x0: W / 2 - 22, y0: H / 2 - 22, x1: W / 2 + 22, y1: H / 2 + 22 };
+    for (const i of declutter(boxes, 5, 40, [you, { x0: W - 190, y0: H - 20, x1: W, y1: H }])) {
+      const b = boxes[i]!, n = near[i]!;
+      if (b.x0 < 4 || b.x1 > W - 4 || b.y0 < 4 || b.y1 > H - 4) continue;
+      g.font = font(n);
+      g.strokeStyle = "rgba(24,32,40,0.8)"; g.lineWidth = 3.5;
+      g.strokeText(n.en, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+      g.fillStyle = "#fff";
+      g.fillText(n.en, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+    }
+    if (at.view) {
+      // (a view: which way it looks, a wedge of light from the spot)
+      const a = Math.PI / 2 - at.heading, R = Math.min(W, H) * 0.32, glow = g.createRadialGradient(W / 2, H / 2, 4, W / 2, H / 2, R);
+      glow.addColorStop(0, "rgba(63,224,255,0.75)"); glow.addColorStop(1, "rgba(63,224,255,0)");
+      g.fillStyle = glow;
+      g.beginPath(); g.moveTo(W / 2, H / 2); g.arc(W / 2, H / 2, R, a - 0.45, a + 0.45); g.closePath(); g.fill();
+      g.fillStyle = "#3fe0ff"; g.strokeStyle = "#fff"; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(W / 2, H / 2, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+    } else {
+      if (screen.dest) destPin(g, W / 2 + (screen.dest.x - at.x) / scale, H / 2 + (screen.dest.z - at.z) / scale);
+      youArrow(g, W / 2, H / 2, Math.PI - at.heading);
+    }
+    g.font = "500 10.5px system-ui, sans-serif"; g.textAlign = "right"; g.fillStyle = "rgba(255,255,255,0.75)";
+    g.fillText("© OpenStreetMap contributors", W - 8, H - 10);
+  };
+  return { screen, places, picture };
 }
+const font = (n: PlaceName): string => `${n.tier === 1 ? "700 15px" : n.tier === 2 ? "650 13px" : "550 12px"} system-ui, -apple-system, "Segoe UI", sans-serif`;
 
 /** each site as the mini map draws it (twenty times a second: worked out once) */
 const MINI = new WeakMap<Site, { cx: number; cz: number; R: number; foot: Path2D | null }>();

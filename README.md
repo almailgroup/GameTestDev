@@ -189,7 +189,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 
 ### Settings
 
-`P` (or `Esc`, Menu on a controller, **Menu** along the top of a phone's screen) pauses the game and opens its menu: the viewpoints, photo mode, the settings, every control, the credits. The settings' pages:
+`P` (or `Esc`, Menu on a controller, **Menu** along the top of a phone's screen) pauses the game and opens its menu over the whole screen: a row of tabs (Map, Viewpoints, Photo mode, Settings, Controls, Credits), under them the tab's entries at the left, the chosen one's options in the middle and what the chosen option does at the right. `Q`/`E` (LB/RB) turn the tabs, the arrows pick and change, `Enter` goes in, `Esc` comes back out. What's in it is in [menuModel.ts](src/playground/ui/menuModel.ts) and [settingsModel.ts](src/playground/ui/settingsModel.ts). The settings' pages:
 
 | Page | What's on it |
 | --- | --- |
@@ -401,9 +401,17 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Car | Bring a vehicle |
 | Fly | Fly over the map: the stick, Up, Down, Fast, Land |
 | Photo | Photo mode: the stick, Up and Down; tap the screen to bring the panel back |
-| Menu | Settings, viewpoints, controls |
+| Menu | Map, viewpoints, settings, controls |
 | Speaker | Sound on or off |
 | ⛶ | Full screen, where the browser has it |
+
+| Photo mode | |
+| --- | --- |
+| Left side | Touch and push: move the camera |
+| Right side | Drag to look round |
+| Up, Down | The camera up or down (hold) |
+| Panel | The zoom, the hour, the look; save the photo, or leave |
+| Hide | Puts the panel away; tap the screen to bring it back |
 
 <!-- /controls -->
 

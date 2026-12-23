@@ -12,7 +12,7 @@ import type { GraphicsEngine } from "./engine";
 import type { FlyLabels } from "./FlyLabels";
 import { fullScreen } from "./fullScreen";
 import type { Notices } from "./notices";
-import type { MenuSettings } from "./settingsMenu";
+import type { MenuSettings } from "./menuModel";
 import { buildPages, clock, resetPage, restartWatch } from "./settingsModel";
 import type { TouchControls } from "./touch";
 
@@ -91,7 +91,7 @@ export function createSettings(d: SettingsDeps, o: Options = options) {
     pages, waiting,
     reset: page => { const hour = o.has("world.time"); resetPage(page, o, engine); if (hour && !o.has("world.time")) d.env.timeOfDay = START_HOUR; },
     restart: () => { d.sky.leave(); location.reload(); },
-    about: () => `${clock(d.env.timeOfDay)} · ${WEATHER_NAMES[d.env.weather].replace(/ \(.*/, "")}`,
+    about: () => [clock(d.env.timeOfDay), WEATHER_NAMES[d.env.weather].replace(/ \(.*/, "")],
     onChange: f => o.on("", f),
     onControls: f => { controls = f; },
   };

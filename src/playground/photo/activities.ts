@@ -4,7 +4,8 @@ import type { Player } from "../../engine/player/Player";
 import type { FollowCamera } from "../../engine/core/FollowCamera";
 import type { Drive } from "../drive/Drive";
 import type { Pause } from "../ui/pause";
-import { GameMenu, type MenuSettings } from "../ui/settingsMenu";
+import type { MenuMap, MenuSettings } from "../ui/menuModel";
+import { GameMenu } from "../ui/settingsMenu";
 import { PhotoMode } from "./PhotoMode";
 import { buildViewpoints, type Sites, type Viewpoint, type ViewpointWorld, type ViewWorld } from "./viewpoints";
 
@@ -38,6 +39,9 @@ export interface ActivityDeps {
   viewpointWorld?: ViewpointWorld | null;
   /** the menu's settings (ui/settings.ts) */
   settings: MenuSettings;
+  /** and its map's tab, and the name of the area you're in */
+  map?: MenuMap | null;
+  area?: () => string;
 }
 
 export function createActivities(o: ActivityDeps) {
@@ -76,13 +80,18 @@ export function createActivities(o: ActivityDeps) {
     return v.eye;
   };
 
+  // (the map and flying go by the menu's own keys: begun on the next frame, when the press that chose them is over)
+  let next: (() => void) | null = null;
+  const after = (f: () => void) => () => { next = () => { o.pause.setPaused(false); f(); }; };
+
   const menu = new GameMenu(o.stage, input, {
     viewpoints,
     // (photo mode from here goes back to the game, not to the menu, when it's done)
     visit: v => { o.pause.setPaused(false); visit(v); },
     photo: () => { o.pause.setPaused(false); photo.enter(); },
     resume: () => o.pause.setPaused(false),
-    settings: o.settings,
+    settings: o.settings, area: o.area,
+    map: o.map && { ...o.map, open: after(o.map.open), fly: after(o.map.fly) },
   });
 
   return {
@@ -90,6 +99,7 @@ export function createActivities(o: ActivityDeps) {
     get photoOn(): boolean { return photo.active; },
     /** first thing each frame (after the controller's read): the menu, photo mode's key */
     early(dt: number): void {
+      if (next) { const f = next; next = null; f(); }
       menu.update(dt, o.pause.paused && !photo.active && !o.busy());
       if (!photo.active && !menu.open && !o.busy() && input.tapped("KeyK")) photo.enter();
     },
