@@ -346,9 +346,10 @@ interface Link {
  * along the new one it comes out, how long it is, how fast it's comfortably taken (m/s), its curve's
  * shape (glide.ts), where it ends, and the indicator for it (0: it's as good as straight on).
  * How much further back than its start it's waited for (`mouth`), and points every couple of metres along it from there to
- * a little beyond its end (x, z, x, z …); and which others it's been found to cross, or not.
+ * a little beyond its end (x, z, x, z …); and which others it's been found to cross, or not. The road,
+ * way and lane it comes out into are kept too (`onto`, `dir`, `to`): two that come out into the same lane are in one queue.
  */
-interface Fit { key: number; lead: number; entry: number; tl: number; tv: number; r0: number; r1: number; bx: number; bz: number; ind: number; cut: number; hold: number; way: Float64Array; readonly known: { with: Fit; is: boolean }[] }
+interface Fit { key: number; lead: number; entry: number; tl: number; tv: number; r0: number; r1: number; bx: number; bz: number; ind: number; cut: number; hold: number; way: Float64Array; onto: Path; dir: number; to: number; readonly known: { with: Fit; is: boolean }[] }
 
 /**
  * A vehicle as `near` reports it: `id` is its own for as long as it's about (then another's), `uid`
@@ -840,7 +841,7 @@ function span(c: Car, mid: number): void {
 function aim(c: Car, to: number, brisk = false): void {
   const wide = c.off - to, lean = c.su < 1 ? c.lean : 0, bow = c.su < 1 ? sweepBend(c.sw, c.su) * c.per * c.per : 0;
   // (caught part-way through one it has to swing back first, however little there is to go)
-  const back = c.su < 1 ? 1.9 : 0, k = brisk ? 0.9 : 1, run = Math.max(laneRun(c.v, wide) * k, c.v * back);
+  const back = c.su < 1 ? 2.05 : 0, k = brisk ? 0.9 : 1, run = Math.max(laneRun(c.v, wide) * k, c.v * back);
   // (the most of it done in a second, however fast it's going by then)
   c.quick = 1 / (0.75 * Math.max(laneSecs(c.v, wide) * k, back));
   const x = c.v / (run * c.quick), long = run * Math.sqrt(1 + x * x);
@@ -945,6 +946,9 @@ function lanesOnto(p: Path, dir: number, q: Path, d: number, straight: number, l
 
 /** How far a vehicle with its turn at a junction has to go till it comes out of it (its nose; `f`: the turn it's making), m. */
 const toOut = (c: Car, f: Fit): number => (c.within ? c.turnL - c.tg : (c.left > -f.hold ? c.left : -f.hold) + f.hold + f.tl);
+
+/** Do two turns come out into the same lane? */
+const intoOne = (a: Fit, b: Fit): boolean => a.onto === b.onto && a.dir === b.dir && a.to === b.to;
 
 /** Do two turns' ways cross, or run into one? (Worked out once for each two.) */
 function crossing(a: Fit, b: Fit): boolean {
@@ -1778,7 +1782,8 @@ export class Traffic {
       // (still in one turn with the next a short way on, where it may have to wait: slow enough to pull up there)
       const l = c.link, half = L / 2 + 0.5;
       if (c.turning && l.junction && !l.junction.lights) {
-        if (((this.step + c.uid) & 3) === 0) { c.left = toEnd - c.lead - c.fit!.hold; c.balk = !this.gap(l.junction, c); }
+        c.left = toEnd - c.lead - c.fit!.hold;
+        if (((this.step + c.uid) & 3) === 0) c.balk = !this.gap(l.junction, c);
         if (c.balk) v0 = Math.min(v0, Math.sqrt(1.6 * EASE * Math.max(0, toEnd - c.lead - c.fit!.hold - half) + 0.5));
       }
       // (and a red light just round the turn)
@@ -1822,7 +1827,7 @@ export class Traffic {
         if (b > -0.1 && b < over2) over2 = b;
       }
       // (its lane and this one run into one, at the end of the road: the one behind falls in after the one ahead, in good time)
-      if (narrows && o.lane !== c.lane && ds > 0 && o.link === link && o.fit !== null && o.path === p && (o.fit.bx - c.fit!.bx) ** 2 + (o.fit.bz - c.fit!.bz) ** 2 < 4) {
+      if (narrows && o.lane !== c.lane && ds > 0 && o.link === link && o.fit !== null && o.path === p && intoOne(o.fit, c.fit!)) {
         const b = follow(c.v, g > 1 ? g : 1, o.v, c), least = toTurn < 25 ? -6 : -2.5;
         brake = Math.min(brake, b > least ? b : least);
       }
@@ -2075,8 +2080,9 @@ export class Traffic {
         if (far > look * look) continue;
         // (both with their turn at the junction and coming out into the same lane, from two roads: the one with further to
         // go falls in behind the other, as if they were in one lane already)
-        if (c.jf !== null && o.jf !== null && c.jn === o.jn && c.jf !== o.jf && o.path !== p && (c.jf.bx - o.jf.bx) ** 2 + (c.jf.bz - o.jf.bz) ** 2 < 4) {
-          const mine = toOut(c, c.jf), its = toOut(o, o.jf), half = (L + o.kind.length) / 2;
+        if (c.jf !== null && o.jf !== null && c.jn === o.jn && c.jf !== o.jf && (o.path !== p || (c.turning && o.turning)) && intoOne(c.jf, o.jf) && !(pushing && o.v < 0.3)) {
+          // (one's turn may come out further along than the other's: how far each has to go to the same place)
+          const mine = toOut(c, c.jf), its = toOut(o, o.jf) + (c.jf.entry - o.jf.entry) * c.jf.dir, half = (L + o.kind.length) / 2;
           if (mine > its || (mine === its && c.uid > o.uid)) { const g = mine - its - half, b = follow(c.v, g > 0.3 ? g : 0.3, o.v, c); brake = Math.min(brake, b > -BESIDE ? b : -BESIDE); held = true; }
           if (mine - its < half) continue;
         }
@@ -2152,6 +2158,8 @@ export class Traffic {
     // (held: pulling up firmly where it is, and staying)
     if (c.held) want = Math.min(want, -c.accel - Math.min(6, 2.5 + c.v));
     want = want < -HARD ? -HARD : want;
+    // (hardly moving, and no reason to go on: it stops, rather than creep after the one ahead for ever)
+    if (c.v > 0 && c.v < 0.12 && want < 0.15 && want > -0.5 && c.acc < 0.1) want = -0.5;
     // (stood waiting, they pull away a moment after they can: a queue at a green light goes one by one)
     if (c.v < 0.05) {
       c.stood += dt;
@@ -2204,7 +2212,7 @@ export class Traffic {
       c.lean += (k * k * (c.offTo - c.off) - 2 * k * c.lean) * move;
       c.off += c.lean * move;
     } else {
-      if (c.kerb || c.halt || (c.offTo !== 0 && c.sig === 0)) { const to = !c.halt ? 0 : c.offTo !== 0 ? c.offTo : Math.max(0, p.laneW / 2 - W / 2 - 0.15 - Math.max(0, c.way)); if (to !== c.offTo) aim(c, to); }
+      if (c.kerb || c.halt || (c.offTo !== 0 && c.sig === 0)) { const to = !c.halt ? 0 : c.offTo !== 0 ? c.offTo : Math.max(0, p.laneW / 2 - W / 2 - 0.15 - Math.max(0, c.way * 0.5 + 0.1)); if (to !== c.offTo) aim(c, to); }
       if (c.su < 1) {
         // (by the metres it goes; but the faster it's going for the move it began, the less of it for
         // each metre, so that however it speeds up on the way the move never takes much less time)
@@ -2406,6 +2414,16 @@ export class Traffic {
     for (const o of p.cars) {
       if (o === c || o.dir !== c.dir || o.lo > lat + h || o.hi < lat - h) continue;
       if (!roomBy(c, (o.s - c.s) * c.dir, (c.kind.length + o.kind.length) / 2, o.v, o.lets === c ? k * 0.4 : k, tight, p.laneW)) return false;
+    }
+    // (near either end of this road: nor anybody's who's on the one before or the next, as they see them from the wheel)
+    if (c.s < 40 || p.len - c.s < 40) {
+      const near = this.byMe, end = c.slot * this.max + this.byMeN[c.slot]!, over = (lat - c.lat) * (p.twoWay ? c.dir : 1);
+      for (let n = c.slot * this.max; n < end; n++) {
+        const o = this.cars[near[n]!]!;
+        if (!o.alive || o.path === p || o.hx * c.hx + o.hz * c.hz < 0.7 || Math.abs(o.y - c.y) > 3) continue;
+        const rx = o.x - c.x, rz = o.z - c.z;
+        if (Math.abs(rz * c.hx - rx * c.hz - over) < h + o.kind.width / 2 && !roomBy(c, rx * c.hx + rz * c.hz, (c.kind.length + o.kind.length) / 2, o.v, k, tight, p.laneW)) return false;
+      }
     }
     // (nor the player's: where it is as they see it from the wheel, the road running on the way they're going)
     const y = this.you;
@@ -2895,7 +2913,7 @@ export class Traffic {
       const o = cars[i]!;
       if (!o.alive || o === c) continue;
       const has = o.jn === j;
-      if (!has && (o.link === null || o.link.junction !== j || o.turning || o.late > 0)) continue;
+      if (!has && (o.link === null || o.link.junction !== j || (o.turning && o.left === Infinity) || o.late > 0)) continue;
       if (has ? o.jp === p && o.jd === c.dir : o.path === p && o.dir === c.dir) continue;
       const g = has ? o.jf : o.fit;
       if (g === null || !crossing(f, g)) continue;
@@ -2904,12 +2922,13 @@ export class Traffic {
         const longer = o.asked > 0 && (asked === 0 || o.asked < asked);
         if (o.pri > rank ? o.pri !== RING && asked > 0 && now - asked > FAIR && !longer : !(longer && (o.pri === rank || (rank !== RING && now - o.asked > FAIR)))) continue;
       }
-      const ov = o.v > 1 ? o.v : 1, on = toOut(o, g);
+      const ov = o.v > 1 ? o.v : 1, on = has ? toOut(o, g) : (o.left > -g.hold ? o.left : -g.hold) + g.hold + g.tl;
       // (through before it gets there; but one that's waited its share isn't slipped past again and again)
-      if (!o.within && clear + 1.3 < (o.left > 0 ? o.left : 0) / ov && (has || o.asked === 0 || now - o.asked < FAIR)) continue;
+      if (!(has && o.within) && clear + 1.3 < (o.left > 0 ? o.left : 0) / ov && (has || o.asked === 0 || now - o.asked < FAIR)) continue;
       // (into the same lane, it only has to come out behind it)
-      const same = (f.bx - g.bx) ** 2 + (f.bz - g.bz) ** 2 < 6.5;
-      if (o.v > 2 && (on + o.kind.length / 2) / ov + (same ? 1.2 : 0.7) < (same ? outAt : there)) continue;
+      const same = intoOne(f, g), its = same ? on + (f.entry - g.entry) * f.dir : on;
+      // (and has to be behind it already: one that's only a little quicker may yet be slowed, and they'd be side by side)
+      if (o.v > 2 && (its + o.kind.length / 2) / ov + (same ? 1.2 : 0.7) < (same ? outAt : there) && (!same || to + long - its > (c.kind.length + o.kind.length) / 2 + 2)) continue;
       return false;
     }
     return true;
@@ -2998,6 +3017,11 @@ export class Traffic {
     const f = this.fitting(c.path!, c.dir, link, c.lane, laneOn(c, link));
     c.fit = f;
     c.lead = f.lead; c.tn = f.entry; c.tl = f.tl; c.tv = f.tv;
+    // (still in the turn before, and out of it too late to start this one where it should: it'll be tighter, so slower)
+    if (c.turning && !c.u) {
+      const over = (c.dir > 0 ? c.path!.len - c.s : c.s) - (c.turnL - c.tg);
+      if (over < f.lead) c.tv = f.tv * Math.max(0.35, over / f.lead);
+    }
   }
 
   /**
@@ -3010,7 +3034,7 @@ export class Traffic {
     const key = lane * 16 + to;
     for (const f of link.fits) if (f.key === key) return f;
     const B = link.path, d = link.dir, on = link.straight > 0.75;
-    const f: Fit = { key, lead: link.lead, entry: link.entry, tl: 0.5, tv: -0.5, r0: 0.5, r1: 0.5, bx: 0.5, bz: 0.5, ind: 0, cut: 99.5, hold: 0.5, way: NO_WAY, known: [] };
+    const f: Fit = { key, lead: link.lead, entry: link.entry, tl: 0.5, tv: -0.5, r0: 0.5, r1: 0.5, bx: 0.5, bz: 0.5, ind: 0, cut: 99.5, hold: 0.5, way: NO_WAY, onto: B, dir: d, to, known: [] };
     // (a right turn from a lane out from the middle starts sooner: the lane's own corner is that much short of the road's)
     const out = p.offset(dir, lane) * (p.twoWay ? dir : 1);
     if (link.side > 0 && !on && out > 0) f.lead = Math.min(14, p.len * 0.4, link.lead + out * Math.min(1.5, Math.sqrt((1 - link.straight) / (1 + link.straight))));
@@ -3417,22 +3441,25 @@ export class Traffic {
     // (how dark it is for lamps, and whether the halos and pools are wanted)
     const dark = lampDark(), glowing = dark > 0.04, all = this.allRound || !this.viewing, eye = this.eye;
     let signalling = false;
+    const turnIn = 1 - Math.exp(-Math.max(dt, 1e-3) * 9);
     const lively = LIVELY * LIVELY, beat = dt < 0.05 ? dt : 0.05;
     if (this.scene.fog) syncCarSky((this.scene.fog as THREE.Fog).color);
     for (const c of this.cars) {
       if (!c.alive) continue;
       // the wheels: rolled on as far as it went, the front ones turned to the bend it's on
-      const went = Math.hypot(c.x - c.px, c.z - c.pz);
+      // (too far off for them to be drawn: not worked out)
+      const mx = c.x - c.px, mz = c.z - c.pz, went = Math.sqrt(mx * mx + mz * mz);
       let round = 0;
       if (c.fresh || went > 8) c.fresh = false;
+      else if (c.lod === 3) c.blur = 0;
       else if (went > 1e-3) {
-        const turned = Math.atan2(c.phz * c.hx - c.phx * c.hz, c.phx * c.hx + c.phz * c.hz);
+        const cross = c.phz * c.hx - c.phx * c.hz, turned = cross > -0.05 && cross < 0.05 && c.phx * c.hx + c.phz * c.hz > 0 ? cross : Math.atan2(cross, c.phx * c.hx + c.phz * c.hz);
         if (dt > 0) round = turned / dt;
         const want = steerFromArc(turned, went, c.look!.base, 0.6);
-        c.steer += (want - c.steer) * (1 - Math.exp(-Math.max(dt, 1e-3) * 9));
+        c.steer += (want - c.steer) * turnIn;
         // (how far it went along its nose: a wreck sliding sideways doesn't roll its wheels; and no
         // further a frame than its spokes can be seen to turn)
-        const r = c.look!.wheels[0]?.radius ?? 0.35, along = (c.x - c.px) * c.hx + (c.z - c.pz) * c.hz;
+        const r = c.look!.wheels[0]?.radius ?? 0.35, along = mx * c.hx + mz * c.hz;
         c.spin = rollAngle(c.spin, shownTurn(along / r) * r, r);
         c.blur = dt > 0 ? spokeBlur(along / r / dt, this.frame) : c.blur;
       } else c.blur = 0;
@@ -3479,7 +3506,7 @@ export class Traffic {
       // its own axes: x to its left… z forward (tipped up the slope), y square to both
       if (c.wreck) rotMatrix(m as Float32Array, o, c.qx, c.qy, c.qz, c.qw);
       else {
-        const cp = 1 / Math.hypot(1, c.slope), sp = c.slope * cp;
+        const cp = 1 / Math.sqrt(1 + c.slope * c.slope), sp = c.slope * cp;
         m[o] = c.hz; m[o + 1] = 0; m[o + 2] = -c.hx; m[o + 3] = 0;
         m[o + 4] = -c.hx * sp; m[o + 5] = cp; m[o + 6] = -c.hz * sp; m[o + 7] = 0;
         m[o + 8] = c.hx * cp; m[o + 9] = sp; m[o + 10] = c.hz * cp; m[o + 11] = 0;

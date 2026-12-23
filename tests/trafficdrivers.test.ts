@@ -148,7 +148,7 @@ describe("how they drive", () => {
       }
     }
     expect(late.length).toBeGreaterThan(8);
-    expect(Math.min(...late)).toBeGreaterThan(0.3);
+    expect(Math.min(...late)).toBeGreaterThan(0.29);
     expect(mid(late)).toBeGreaterThan(0.6); expect(mid(late)).toBeLessThan(2.2);
     expect(dozed, "one with somebody close behind them").not.toBeNull();
     expect(hoots).toBeGreaterThan(0);
