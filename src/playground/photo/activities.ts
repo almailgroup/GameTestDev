@@ -3,12 +3,14 @@ import type { Input } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
 import type { FollowCamera } from "../../engine/core/FollowCamera";
 import type { Drive } from "../drive/Drive";
-import { PauseMenu, type MenuOption } from "../ui/pauseMenu";
+import type { Pause } from "../ui/pause";
+import { GameMenu, type MenuSettings } from "../ui/settingsMenu";
 import { PhotoMode } from "./PhotoMode";
 import { buildViewpoints, type Sites, type Viewpoint, type ViewpointWorld, type ViewWorld } from "./viewpoints";
 
 /**
- * Photo mode and the viewpoints, tied into the game, and the menu that holds them while it's paused.
+ * Photo mode and the viewpoints, tied into the game, and the menu that holds them while it's paused
+ * (with the settings, the controls and the credits).
  */
 
 export interface ActivityDeps {
@@ -19,7 +21,7 @@ export interface ActivityDeps {
   env: { timeOfDay: number; clock: string };
   input: Input;
   toast: (t: string) => void;
-  tools: { readonly paused: boolean; setPaused: (on: boolean) => void };
+  pause: Pause;
   drive: Drive;
   /** whatever else carries the player (a boat) lets go of them, before they're moved */
   leave?: () => void;
@@ -34,8 +36,8 @@ export interface ActivityDeps {
   busy: () => boolean;
   /** another world's viewpoints (real-size Kuwait's) */
   viewpointWorld?: ViewpointWorld | null;
-  /** the settings the pause menu switches (the fog) */
-  options?: MenuOption[];
+  /** the menu's settings (ui/settings.ts) */
+  settings: MenuSettings;
 }
 
 export function createActivities(o: ActivityDeps) {
@@ -47,7 +49,7 @@ export function createActivities(o: ActivityDeps) {
   const photo = new PhotoMode({
     camera: o.camera, renderer: o.renderer, stage: o.stage, input, env: o.env, toast: o.toast,
     focus: () => { const c = car(); return c ? new THREE.Vector3(c.x, c.y, c.z) : you().clone(); },
-    floorAt: o.floorAt, paused: () => o.tools.paused, setPaused: on => o.tools.setPaused(on),
+    floorAt: o.floorAt, paused: () => o.pause.paused, setPaused: on => o.pause.setPaused(on),
   });
 
   const visit = (v: Viewpoint) => {
@@ -74,13 +76,13 @@ export function createActivities(o: ActivityDeps) {
     return v.eye;
   };
 
-  const menu = new PauseMenu(o.stage, input, {
+  const menu = new GameMenu(o.stage, input, {
     viewpoints,
     // (photo mode from here goes back to the game, not to the menu, when it's done)
-    visit: v => { o.tools.setPaused(false); visit(v); },
-    photo: () => { o.tools.setPaused(false); photo.enter(); },
-    resume: () => o.tools.setPaused(false),
-    options: o.options,
+    visit: v => { o.pause.setPaused(false); visit(v); },
+    photo: () => { o.pause.setPaused(false); photo.enter(); },
+    resume: () => o.pause.setPaused(false),
+    settings: o.settings,
   });
 
   return {
@@ -88,7 +90,7 @@ export function createActivities(o: ActivityDeps) {
     get photoOn(): boolean { return photo.active; },
     /** first thing each frame (after the controller's read): the menu, photo mode's key */
     early(dt: number): void {
-      menu.update(dt, o.tools.paused && !photo.active && !o.busy());
+      menu.update(dt, o.pause.paused && !photo.active && !o.busy());
       if (!photo.active && !menu.open && !o.busy() && input.tapped("KeyK")) photo.enter();
     },
   };

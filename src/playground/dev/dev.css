@@ -1,0 +1,6 @@
+/* the streaming's numbers, in the corner with the readout (on a phone, up top: the stick and the mini map take the bottom corners) */
+.real-stats { position: absolute; left: 8px; bottom: 8px; z-index: 5; padding: 4px 7px; border-radius: 5px; background: rgb(0 0 0 / 0.45); color: #fff; font: 11px/1.35 system-ui, sans-serif; white-space: pre; pointer-events: none; }
+.real-stats[hidden] { display: none; }
+.touch-ui .real-stats { bottom: auto; top: 52px; font-size: 10px; line-height: 1.3; }
+/* (the frame rate's in the readout) */
+.dev .rate { display: none; }

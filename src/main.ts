@@ -3,11 +3,11 @@ import * as THREE from "three";
 import "./world/env/fog3d";
 import "./styles.css";
 import { loadCharacters } from "./engine/character/assets";
+import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
-import { newSeed, type BodyParams } from "./engine/character/params";
+import type { BodyParams } from "./engine/character/params";
 import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/player";
-import { personFor } from "./engine/character/people/look";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
 import { FirstSight } from "./engine/core/firstSight";
@@ -18,13 +18,12 @@ import { Player, START } from "./engine/player/Player";
 import { CityLife } from "./playground/crowd/CityLife";
 import { Carried } from "./playground/crowd/Carried";
 import { FootMap } from "./playground/crowd/footmap";
-import { bodyZone, Crowd, strikeZone, type Walker } from "./playground/crowd/Crowd";
-import { Hud } from "./playground/debug/Hud";
-import { PhysicsView } from "./playground/debug/PhysicsView";
+import { bodyZone, Crowd, strikeZone } from "./playground/crowd/Crowd";
 import { load } from "./playground/settings";
-import { createTools } from "./playground/ui/devtools";
-import { createPanel } from "./playground/ui/panel";
-import { BALLS, Balls } from "./playground/world/balls";
+import { plainEngine } from "./playground/ui/engine";
+import { Notices } from "./playground/ui/notices";
+import { Pause } from "./playground/ui/pause";
+import { createSettings } from "./playground/ui/settings";
 import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { City } from "./world/kuwait/City";
@@ -52,8 +51,8 @@ import { WHEEL_DETAIL } from "./world/traffic/wheels";
 import { ParkedCars } from "./world/traffic/ParkedCars";
 import { SignalLamps } from "./world/traffic/SignalLamps";
 import { splitAtJunctions } from "./world/traffic/roadnet";
-import { createSkyTools } from "./playground/ui/skytools";
 import { FogSetting } from "./world/env/fogSetting";
+import { SkySetting } from "./world/env/skySetting";
 import { MapScreen } from "./world/kuwait/MapScreen";
 import { withheld } from "./world/kuwait/mapPad";
 import { HoverCam } from "./world/kuwait/HoverCam";
@@ -66,27 +65,30 @@ import { StaticProbe } from "./engine/vehicle/probe";
 import { fbm } from "./world/real/ground";
 import type { Ground } from "./engine/vehicle/tyres";
 import { airNow } from "./world/env/airNow";
-import { devOption } from "./engine/core/dev";
+import { devMode, devOption } from "./engine/core/dev";
+import { applyRows, options } from "./engine/core/options";
 import { measureRefresh, qualityFor, touchFirst, type Quality } from "./engine/core/device";
-import { CHOICES, drawnAs, Governor, GpuClock, GraphicsSetting, type Look } from "./engine/core/graphics";
+import { drawnAs, Governor, GpuClock, GraphicsSetting, type Look } from "./engine/core/graphics";
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
 import { LOD_RANGE } from "./world/kit/Kit";
 import { classifyRoads, Life } from "./world/life/Life";
 import { Soundscape } from "./engine/audio/Soundscape";
 import { urbanity } from "./engine/audio/places";
-import { createSoundTools } from "./playground/ui/soundtools";
 import { createActivities } from "./playground/photo/activities";
 
 /**
- * The physics playground (docs/PLAN.md §5, milestone 2: moving with weight). You play a person made
- * from the character template, on Jolt's character controller, around a test course; a crowd walks
- * nearby. The panel edits anyone you click and holds the playtest tools.
+ * Where the game starts: the picture, the sky and the pace, and then real-size Kuwait
+ * (world/real/game.ts); or, below, the older quarter-size map with its fights and balls
+ * (`?world=small`). The player's settings are read first of all (engine/core/options.ts); the
+ * developers' tools come with `?dev=1` (playground/dev).
  */
 
 /** physics steps per second, whatever the frame rate */
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
+/** nothing in the air to duck */
+const NOTHING: Threat[] = [];
 /** scratch: the camera's look, for the mini map */
 const _mmDir = new THREE.Vector3();
 
@@ -96,11 +98,14 @@ stage.className = "stage";
 app.append(stage);
 const status = document.createElement("div");
 status.className = "loading";
-status.textContent = "Loading the characters and the physics…";
+status.textContent = "Loading Nation 965…";
 stage.append(status);
 
 // a phone or tablet gets a lighter picture and the on-screen controls (?mobile=1 or 0 forces either)
+// (two starts running that never got to playing: the player's own picture is left out of this one)
+options.starting();
 const quality = qualityFor(touchFirst(), window.devicePixelRatio || 1, Math.min(screen.width, screen.height) < 500);
+applyRows(quality, options);
 // (how well it's drawn: the player's choice, or found by itself as it runs, starting where it was left the last time;
 // smoothed edges and the people about are settled here, for the whole visit)
 const graphics = new GraphicsSetting();
@@ -224,6 +229,7 @@ async function start(): Promise<void> {
     (x, z, m) => kuwait.coastAt(x, z) > m && !kuwait.abroadAt(x, z) && !cityGround?.contains(x, z), world, import.meta.env.DEV, heritageCountry(kuwait, planned.plan)) : null;
   // every road, split at its junctions: what traffic drives on, and what the mini map draws and finds the way along
   const allRoads = splitAtJunctions([...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])]);
+  const mostCars = quality.traffic;
   const traffic = metro || country ? new Traffic(scene, allRoads, {
     world, max: quality.traffic, signals: [...(metro?.signals ?? []), ...(country?.signals ?? [])], uturns: [...(metro?.uturns ?? []), ...(country?.uturns ?? [])],
     // (which roads are the café and drive-thru strips: busy late at night)
@@ -303,10 +309,9 @@ async function start(): Promise<void> {
   };
   const area = () => kuwait ?? cityGround;
   const home = course.spots[0]!;
-  let playerSeed = PLAYER_SEED;
   // the orange mannequin, or a person in one of the kit's dresses
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
-  const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
+  const player = new Player(assets, world, playerParams(PLAYER_SEED), home.at, home.heading);
   player.tuning = settings.move;
   // what's in front, for climbing
   player.sense = senseAt;
@@ -321,8 +326,7 @@ async function start(): Promise<void> {
   crowd.zone = course.square;
   crowd.whereAt = () => ({ place: "street", winter: env.weather === "winter" });
   crowd.reflexes = settings.reflexes;
-  let crowdSeed = 1;
-  crowd.fill(quality.crowd, crowdSeed);
+  crowd.fill(quality.crowd, 1);
   // everyday life: in the city they keep round the player wherever they go, each with something to do
   // (what's solid on foot, as a map: everything solid the city and its districts have built)
   const foot = cityGround ? new FootMap(floorAt) : null;
@@ -356,13 +360,13 @@ async function start(): Promise<void> {
   const input = new Input(renderer.domElement);
   const follow = new FollowCamera(camera, settings.camera);
   follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
-  const hud = new Hud(stage);
+  const hud = new Notices(stage), pause = new Pause();
   // the mini map, top left: the roads round you, and the way to where you're going
   const minimap = new Minimap(stage, allRoads);
   minimap.onArrive = d => hud.toast(`You've arrived: ${d.name}`);
   document.body.classList.add("has-minimap");
-  // on a touch screen: the stick, the buttons, and the playtest panel over the game when asked for
-  const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
+  // on a touch screen: the stick and the buttons
+  const touch = quality.mobile ? new TouchControls(stage, input) : null;
   if (touch) input.touchFirst();
   // the soundscape: the wind, the highways, the city's hum, the souq, the sea, the camps (K, or the speaker on a phone, turns it off)
   const sound = new Soundscape({
@@ -371,12 +375,10 @@ async function start(): Promise<void> {
     urbanAt: urbanity(cityGround ? { x0: cityGround.info.x0, z0: cityGround.info.z0, size: cityGround.size } : null, planned.plan?.towns ?? []),
   });
   sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
-  // the fog, on or off (J, the pause menu, the panel), kept between visits
-  const fog = new FogSetting(env);
-  fog.onChange = on => hud.toast(on ? "Fog on" : "Fog off");
-  graphics.onChange = c => { scaler.hold(graphics.place); hud.toast(`Graphics: ${CHOICES[c]}`); };
+  // the haze, the hour and the weather as the player has them (the menu's settings), kept between visits
+  const fog = new FogSetting(env), sky = new SkySetting(env);
+  graphics.onChange = () => scaler.hold(graphics.place);
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
-  const physicsView = new PhysicsView(scene);
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
   const phone = new Phone(scene, stage);
   phone.renderer = renderer;
@@ -387,131 +389,29 @@ async function start(): Promise<void> {
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
 
-  // a ring under whoever is chosen for the panel
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.42, 0.5, 48),
-    new THREE.MeshBasicMaterial({ color: "#3fa34d", transparent: true, opacity: 0.9, depthWrite: false }),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  scene.add(ring);
-
-  let chosen: { c: Character; walker: Walker | null } = { c: player.character, walker: null };
   let timeScale = 1;
   let stepOnce = false;
 
-  let spot = 0;
   /** seconds left of a hit-stop (time nearly frozen as a punch lands) */
   let hitStop = 0;
   const goTo = (i: number) => {
     const s = course.spots[i];
     if (!s) return;
-    spot = i;
     drive.abandon();
     ferry?.abandon();
     player.respawn(s.at, s.heading);
     follow.snapBehind(s.at, s.heading, player.params.height / 100);
   };
 
-  const balls = new Balls(world, scene);
-  // a ball struck something: you, or someone in the crowd, react to it (a floor bounce, nobody)
-  const ballHit = (at: THREE.Vector3, r: number, j: THREE.Vector3, came: THREE.Vector3) => {
-    const zone = bodyZone(player.character, at, r, 0.05, came);
-    if (zone) {
-      player.struckBy(j, zone.point, zone.part);
-      const dv = j.length() / player.character.mass;
-      input.rumble(Math.min(1, dv * 2.5), Math.min(1, 0.3 + dv * 2), 90 + dv * 400);
-    }
-    else crowd.struckBy(at, r, j, settings.fight, came);
-  };
   const flag = new Flag(scene, world, course.flagAt.clone(), settings.flag);
   // (and every other flag of Kuwait, waving in the same wind)
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   // (and every car the builders parked, as the traffic's own models: car parks, kerbs, carports, camps)
   const parkedCars = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   // (fewer cars out and detail not so far, where the game can't keep up with the screen)
-  onLook(q => { if (traffic) traffic.share = q.traffic / quality.traffic; parkedCars.options.range = q.lod[0]; trees.near = q.treesNear; trees.far = q.treesFar; });
+  onLook(q => { if (traffic) traffic.share = mostCars ? Math.min(1, q.traffic / mostCars) : 0; parkedCars.options.range = q.lod[0]; trees.near = q.treesNear; trees.far = q.treesFar; });
   // (the towers' aviation beacons and the glow round their lit crowns, after dark)
   const skyLights = new SkyLights(scene);
-  /**
-   * Throw a ball: at you (from 4 m away, any side, at your head, chest or legs, leading you if you're
-   * moving), or from the camera, where it's looking (at crates, at people).
-   */
-  const throwBall = (heavy: boolean, atYou = true) => {
-    const kind = heavy ? BALLS.heavy : BALLS.light;
-    let from: THREE.Vector3, dir: THREE.Vector3, what: string;
-    if (atYou) {
-      const parts = ["head", "chest", "chest", "pelvis", "thigh_l", "thigh_r"];
-      const part = parts[Math.floor(Math.random() * parts.length)]!;
-      const target = player.rag.ragdoll.where(part, new THREE.Vector3());
-      const a = Math.random() * Math.PI * 2;
-      from = target.clone().add(new THREE.Vector3(Math.sin(a) * 4, 0.3, Math.cos(a) * 4));
-      // aim where you'll be when it gets there (it drops a little on the way, too)
-      const t = from.distanceTo(target) / kind.speed;
-      target.add(new THREE.Vector3(player.move.vx * t, 0.5 * world.gravity * t * t, player.move.vz * t));
-      dir = target.sub(from);
-      what = `at your ${part.replace(/_[lr]$/, "")}`;
-    } else {
-      from = camera.position.clone();
-      dir = camera.getWorldDirection(new THREE.Vector3());
-      dir.y += 0.04;
-      what = "from the camera";
-    }
-    const j = balls.throw(kind, from, dir);
-    player.lastThrow = `${kind.name[0]!.toUpperCase()}${kind.name.slice(1)} ${what} (${kind.mass} kg at ${kind.speed} m/s: ${j.toFixed(0)} N·s)`;
-  };
-
-  const tools = createTools(course.spots, settings, {
-    goTo,
-    resetProps: () => course.resetProps(),
-    pause: () => {},
-    step: () => { stepOnce = true; },
-    timeScale: v => { timeScale = v; },
-    physicsView: on => { physicsView.visible = on; },
-    relaxed: on => { player.style = on ? "Relaxed" : "Neutral"; },
-    readout: on => { hud.visible = on; },
-    changed: () => world.setGravity(settings.gravity),
-    trip: () => player.trip(),
-    ball: (heavy, atYou) => throwBall(heavy, atYou),
-    clearBalls: () => balls.clear(),
-  });
-
-  const clips = [...assets.clips.keys()].filter(n => n !== "A_TPose").sort();
-  const panel = createPanel(app, clips, {
-    change(p: BodyParams) {
-      if (chosen.walker) { chosen.c.apply(p); crowd.refit(chosen.walker); }
-      else player.apply(p);
-    },
-    randomise() {
-      const s = newSeed();
-      if (chosen.walker) { chosen.c.apply(personFor(s)); crowd.refit(chosen.walker); }
-      else { playerSeed = s; player.apply({ ...personFor(s), mannequin: player.params.mannequin }); }
-      showChosen();
-    },
-    clip(name) {
-      if (chosen.walker) chosen.c.play(name || "M_Relaxed_Stand_Idle_Loop", 0.25);
-      else player.override = name;
-    },
-    crowd(n) { choose(player.character, null); crowd.fill(n, crowdSeed); panel.setLinedUp(false); },
-    newCrowd() { choose(player.character, null); crowdSeed++; crowd.fill(crowd.people.length || 30, crowdSeed); panel.setLinedUp(false); },
-    lineUp() { crowd.lineUp(); panel.setLinedUp(crowd.linedUp); },
-    backToYou() { choose(player.character, null); },
-  }, [createSkyTools(env, fog), createSoundTools(sound), ...tools.sections]);
-
-  const showChosen = () => {
-    // (the panel's clip choice starts again with whoever it shows)
-    player.override = "";
-    panel.show(chosen.c.params, chosen.walker ? "Someone from the crowd" : "You", !chosen.walker);
-  };
-
-  function choose(c: Character, walker: Walker | null): void {
-    if (chosen.walker && chosen.walker !== walker) crowd.hold(chosen.walker, false);
-    chosen = { c, walker };
-    if (walker) crowd.hold(walker, true);
-    showChosen();
-  }
-  showChosen();
-  void playerSeed;
-
   // punching: aim at the nearest person in front; at full stretch, see what the fist hit
   player.punchSettings = settings.punch;
   // (a generous reach and a wide cone: GTA-style help, so someone beside you still gets hit)
@@ -559,24 +459,6 @@ async function start(): Promise<void> {
       return true;
     },
   };
-
-  // right-click someone to choose them for the panel (left click punches; a drag looks around)
-  const ray = new THREE.Raycaster();
-  renderer.domElement.addEventListener("contextmenu", e => {
-    if (input.dragged || input.mouseLook) return;
-    const box = renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    const targets = [...player.character.pickables, ...crowd.people.flatMap(w => w.c.pickables)];
-    const hit = ray.intersectObjects(targets, false)[0];
-    if (!hit) return;
-    const w = crowd.owner(hit.object);
-    if (w) choose(w.c, w);
-    else choose(player.character, null);
-  });
-
-  // for automated playtests (the browser's console in development)
-  if (import.meta.env.DEV) Object.assign(window, { playground: { env, fog, metro, traffic, signalLamps, phone, input, player, world, course, crowd, life, follow, tools, goTo, settings, balls, throwBall, camera, flag, flags, START, bodyZone, slowMo: (v: number) => { timeScale = v; } } });
 
   // a controller coming or going
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
@@ -663,32 +545,39 @@ async function start(): Promise<void> {
   setArea(home.at.x, home.at.z);
   const toggleHover = () => {
     if (!hover) return;
-    if (hover.active) { hover.stop(); hud.toast("Hover mode off"); return; }
+    if (hover.active) { hover.stop(); hud.toast("Back on the ground"); return; }
     if (mapScreen?.open) mapScreen.toggle();
     if (phone.out || phone.shown) phone.drop();
     hover.start(camera);
     hud.toast(input.lastDevice === "controller"
-      ? "Hover mode: left stick fly · right stick look · RT up · LT down · LS faster · A land here · B end"
-      : input.lastDevice === "touch" ? "Hover mode: stick to fly · drag to look · Up and Down buttons · Land to set down here"
-      : "Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · L place names · Enter land here · O end");
+      ? "Flying: left stick fly · right stick look · RT up · LT down · A land here · B back"
+      : input.lastDevice === "touch" ? "Flying: the stick to fly · drag to look · Land to set down here"
+      : "Flying: WASD fly · Space up · C down · Shift faster · Enter land here · O back");
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps, parkedCars });
-  // the viewpoints, photo mode, and the pause menu that holds them
+  // the player's settings, and the developers' tools with ?dev=1 (nothing of theirs is fetched without)
+  const own = createSettings({ renderer, env, sky, input, notices: hud, touch, camera: settings.camera, drive, sound, flyLabels, quality, engine: plainEngine({ graphics, scaler, canvas: renderer.domElement, phone: quality.mobile }) });
+  const dev = devMode() ? (await import("./playground/dev/small")).mountSmallDev({
+    app, stage, scene, assets, input, player, env, sky, fog, sound, settings, pause, notices: hud, touch, spots: course.spots, goTo, world, crowd, camera, canvas: renderer.domElement,
+    step: () => { stepOnce = true; }, timeScale: v => { timeScale = v; }, gravity: () => world.setGravity(settings.gravity),
+  }) : null;
+  // the viewpoints, photo mode, and the menu that holds them
   const acts = createActivities({
-    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, terrainAt, leave: () => ferry?.abandon(),
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, terrainAt, leave: () => ferry?.abandon(),
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
-    sites: course.sites, options: [
-      { name: "Graphics", state: () => CHOICES[graphics.choice], toggle: () => graphics.toggle() },
-      { name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() },
-    ],
+    sites: course.sites, settings: own.menu,
     marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [] },
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
   });
-  if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { drive, skin, standAt, underWheel, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient });
+  own.menu.onControls(() => acts.menu.go("controls"));
+  // for automated playtests (the browser's console)
+  if (import.meta.env.DEV || dev) Object.assign(window, { playground: {
+    env, fog, metro, traffic, signalLamps, phone, input, player, world, course, crowd, life, follow, tools: dev?.tools ?? pause, goTo, settings, camera, flag, flags, START, bodyZone, slowMo: (v: number) => { timeScale = v; },
+    kuwait, cityGround, country, terrainAt, mapScreen, hover, trees, props, skyLights, lamps, parkedCars, drive, skin, standAt, underWheel, cabs, sound, ferry, failaka, floods, allRoads, minimap, acts, ambient,
+    ...(dev ? { balls: dev.balls, throwBall: dev.throwBall } : {}),
+  } });
 
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
@@ -711,8 +600,8 @@ async function start(): Promise<void> {
     // of them or the phone) isn't also the game's this frame: no jump, no stumble on the way out
     const menuWas = !!mapScreen?.open || !!hover?.active || phone.out;
     // the map screen: open and close it; while it's open the game waits and the controls are the map's
-    if (hover && !phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
-    if (hover?.active && flyLabels && input.tapped("KeyL")) { flyLabels.enabled = !flyLabels.enabled; hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
+    if (hover && !phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
+    if (hover?.active && flyLabels && input.tapped("KeyL")) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover?.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
       // (onto whatever is under the camera: a roof, not the inside of the building below it)
@@ -727,9 +616,9 @@ async function start(): Promise<void> {
       mapScreen.you = { x: kc?.x ?? pp.x, z: kc?.z ?? pp.z, heading: player.move.heading };
     }
     // (not with the phone out: the two would share the same keys)
-    if (mapScreen && !hover?.active && (mapScreen.open || (!phone.out && !acts.photoOn)) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+    if (mapScreen && !hover?.active && !acts.menu.open && (mapScreen.open || (!phone.out && !acts.photoOn)) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
     if (mapScreen?.open) mapScreen.control(input);
-    const paused = tools.paused || !!mapScreen?.open;
+    const paused = pause.paused || !!mapScreen?.open;
 
     // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
     if (!phone.out && !paused && !hover?.active && !drive.driving && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
@@ -756,22 +645,13 @@ async function start(): Promise<void> {
     const riding = !!ferry?.riding;
     drive.update(raw, game && !paused && !riding, phone.out || phone.shown);
     ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving, drive.prompting || drive.driving || phone.out || phone.shown);
-    if (world3d && input.tapped("KeyR")) goTo(0);
-    if (world3d) course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
-    const spots = course.spots.length;
-    if (pad("Left") && !drive.driving) goTo((spot + spots - 1) % spots);
-    if (pad("Right") && !drive.driving) goTo((spot + 1) % spots);
-    if (input.tapped("KeyV") || (pad("Down") && !drive.driving)) tools.togglePhysicsView();
-    if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
-    if (world3d && (input.tapped("Period") || (paused && pad("RB")))) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
-    if (input.tapped("KeyH")) hud.toggleHelp();
-    if (input.tapped("KeyJ")) fog.toggle();
-    if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
+    if (world3d && (input.tapped("KeyP") || (game && input.tapped("Escape")) || pad("Menu"))) pause.setPaused(!pause.paused);
     if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);
     if (mapScreen?.open) withheld(ctl);
+    dev?.keys({ world: world3d, pad, paused, driving: drive.driving, riding, prompting: drive.prompting || !!ferry?.prompting, running: ctl.sprint });
     if (acts.photoOn) {
       acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
@@ -796,15 +676,13 @@ async function start(): Promise<void> {
       player.aimPitch = -(follow.pitch - 0.22);
       if (ctl.punch && !paused) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
-      if ((input.tapped("KeyF") || pad("LB")) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyF"));
-      if ((input.tapped("KeyT") || (pad("Y") && !drive.prompting && !ferry?.prompting)) && !paused && !phone.out) throwBall(ctl.sprint || input.tappedShift("KeyT"), false);
     }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving) {
       const bw = crowd.barge(player.character.root.position, new THREE.Vector3(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
       if (bw) player.lastStrike = `Barged into someone (${bw.c.mass} kg)`;
     }
-    hud.setDevice(ctl.device, input.mouseLook, drive.driving);
+    own.frame({ real, paused, driving: drive.driving, quiet: !world3d, fps });
     {
       // the mini map: where you (or the car you're in) are, turned the way the camera looks
       const pp = player.character.root.position, car = drive.driving ? drive.debug.find(c => c.driven) : undefined;
@@ -813,9 +691,9 @@ async function start(): Promise<void> {
       if (mapScreen && minimap.destination === null && mapScreen.dest) mapScreen.dest = null;
       // (on a phone, the steering wheel has the corner while driving: the map sits above it)
       minimap.el.classList.toggle("above-wheel", drive.driving);
-      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out && !acts.photoOn);
+      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, world3d && options.get("gameplay.miniMap"));
     }
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused, photo: acts.photoOn });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: pause.paused, photo: acts.photoOn });
     if (!mapScreen?.open) scaler.update(real);
     // landing hard thumps the controller
     if (player.lastLanding !== lastLanding) {
@@ -834,7 +712,7 @@ async function start(): Promise<void> {
     else { acc += dt; steps = Math.min(MAX_STEPS, Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
-    const flying = balls.flying();
+    const flying = dev?.balls.flying() ?? NOTHING;
     player.threats = flying;
     crowd.threats = flying;
     crowd.gravity = settings.gravity;
@@ -846,13 +724,12 @@ async function start(): Promise<void> {
       drive.fixedStep(STEP);
       world.step(STEP);
       crowd.physicsStep(STEP);
-      balls.physicsStep(STEP, settings.gravity, ballHit);
+      dev?.physicsStep(STEP);
     }
     physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
     course.update(player.character.root.position);
     flag.gravity = settings.gravity;
     flag.update(animDt);
-    balls.update(animDt);
 
     // draw, smoothed between the last two physics steps
     const alpha = paused ? 1 : acc / STEP;
@@ -862,7 +739,7 @@ async function start(): Promise<void> {
     drive.frame(animDt, alpha);
     roundCars();
     crowd.draw(alpha);
-    balls.draw(alpha);
+    dev?.draw(animDt, alpha);
     const p = player.character.root.position;
     // off the world (through a gap, over the map's edge): back to where you last stood
     if (drive.driving || ferry?.riding) { /* (the vehicle, or the ferry, keeps itself on the map) */ }
@@ -887,9 +764,6 @@ async function start(): Promise<void> {
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     const reach = (fogBase.far + alt * 2) * 1.6;
     phone.pin(camera);
-    const cp = chosen.c.root.position;
-    ring.position.set(cp.x, cp.y + 0.01, cp.z);
-    ring.visible = !!chosen.walker;
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
     lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
@@ -909,9 +783,8 @@ async function start(): Promise<void> {
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     ambient.update(animDt, camera, p, env.timeOfDay, life?.heat ?? 1, crowd.people, !!inCity);
     carried.update(crowd.people);
-    physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
     setArea(hover?.active ? camera.position.x : p.x, hover?.active ? camera.position.z : p.z);
-    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: peopleInView, ground: area()?.stats });
+    dev?.frame({ dt: animDt, real, fps, physicsMs, paused, driving: drive.driving, device: ctl.device, people: crowd.people.length, capsules: crowd.capsules, bodies: [player.rag, ...crowd.bodies], drawn: { people: peopleInView, ground: area()?.stats } });
     // (the phone's camera sees its own way: everyone is there for its picture, whoever the game's
     // camera had in view last frame)
     if (phone.ui.camera.active) for (const w of crowd.people) w.c.cullTo(null);

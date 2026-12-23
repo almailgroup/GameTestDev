@@ -27,6 +27,7 @@ import { loadNear, modelReady, modelsPending } from "../../world/traffic/modelCa
 import { inPlay, modelsInPlay, wantModel } from "../../world/traffic/carPool";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
+import { speedText, type SpeedUnit } from "../../engine/core/options";
 import { ChaseCam, drivingShare, type Boarding } from "./ChaseCam";
 import type { View } from "../../engine/core/Handover";
 import type { Jacker, Taken, TakenDriver } from "./TrafficCabs";
@@ -1611,16 +1612,19 @@ export class Drive {
     this.prompt.innerHTML = pad ? `${padIcon("Y")} get in the ${what}` : device === "touch" ? `Tap <b>Get in</b> to drive the ${what}` : `Press <kbd>E</kbd> to get in the ${what}`;
   }
 
+  /** the speed as the player reads it: km/h, or mph */
+  speedUnit: SpeedUnit = "kmh";
+
   private showGauge(): void {
     const s = this.board ? null : this.status;
-    const key = s ? `${Math.round(Math.abs(s.speed) * 3.6)}|${s.gear}|${this.leaving}` : "";
+    const v = s && speedText(s.speed, this.speedUnit), key = s ? `${v!.n}|${v!.unit}|${s.gear}|${this.leaving}` : "";
     if (key === this.gaugeKey) return;
     this.gaugeKey = key;
     this.gauge.hidden = !s;
     if (!s) return;
     // (one with a single gear, the electric one: just D)
     const gear = s.gear < 0 ? "R" : s.gear === 0 ? "N" : this.driven?.spec.gears.length === 1 ? "D" : String(s.gear);
-    this.gauge.innerHTML = `<b>${Math.round(Math.abs(s.speed) * 3.6)}</b> km/h <span>${gear}</span>${this.leaving ? "<small>getting out…</small>" : ""}`;
+    this.gauge.innerHTML = `<b>${v!.n}</b> ${v!.unit} <span>${gear}</span>${this.leaving ? "<small>getting out…</small>" : ""}`;
   }
 
   /** for playtests: the vehicles, where they are and whether they're live */

@@ -6,7 +6,7 @@
  *
  * Controller: laid out for an Xbox Series X|S (or Xbox One) controller, which browsers report in the
  * "standard" layout. Other controllers in that layout work the same (PlayStation: Cross = A,
- * Circle = B, Square = X, Triangle = Y). See `PAD_HELP` for what each button does.
+ * Circle = B, Square = X, Triangle = Y). What each button does is in playground/ui/controls.ts.
  */
 
 /** what's being played with: keys and mouse, a controller, or a touch screen's on-screen controls */
@@ -53,23 +53,6 @@ export const PAD = {
   Up: 12, Down: 13, Left: 14, Right: 15,
 } as const;
 export type PadButton = keyof typeof PAD;
-
-/** What each controller button does, for the help line. */
-export const PAD_HELP: [string, string][] = [
-  ["LS", "move (press: crouch; running: sprint, again: slide)"], ["RS", "look (press: camera behind; hold: bring a vehicle)"], ["RT", "run"], ["LT", "aim (strafe, camera in)"],
-  ["A", "jump / climb"], ["X", "punch"], ["RB", "punch"], ["B", "stumble"], ["Y", "throw a ball (by a vehicle: get in)"], ["LB", "ball at you (+RT heavy)"],
-  ["↑", "phone"], ["↓", "physics view"], ["← →", "test spots"], ["View", "map (Y there: hover)"], ["Menu", "pause (viewpoints, photo)"],
-];
-
-/** What each controller button does while driving. */
-export const DRIVE_PAD_HELP: [string, string][] = [
-  ["RT", "accelerate"], ["LT", "brake / reverse"], ["LS", "steer"], ["A", "handbrake"], ["Y", "get out"], ["RS", "look round"],
-  ["L3", "horn"], ["R3", "flash headlamps"], ["←", "left signal"], ["→", "right signal"], ["↓", "hazard lights"],
-  ["View", "map"], ["Menu", "pause (viewpoints, photo)"],
-];
-
-/** The driver's other switches on the keyboard (the keys' codes are these letters': KeyB …), as the help line names them. */
-export const DRIVE_KEY_HELP: [string, string][] = [["B", "horn"], ["F", "flash headlamps"], ["Z", "left signal"], ["C", "right signal"], ["X", "hazard lights"]];
 
 const MOUSE_SENS = 0.0042;
 /** radians per pixel dragged on a touch screen */
@@ -119,6 +102,7 @@ export class Input {
   private ramp = 0;
   /** menu stick repeat: the direction held and when it next repeats */
   private navHeld = { dx: 0, dy: 0, next: 0 };
+  private menuHeld = { next: 0 };
   /** true while the last pointer press turned into a drag (so it shouldn't count as a click) */
   dragged = false;
   /** false while typing in the panel */
@@ -127,8 +111,15 @@ export class Input {
   gameplay = true;
   /** the phone's out: you can still walk (WASD, left stick), but not run, jump or punch; arrows and the D-pad are the phone's */
   phoneMode = false;
-  /** let the controller rumble */
+  /** let the controller rumble, and the phone buzz */
   rumbleOn = true;
+  /** how fast the view turns with the mouse, a finger and the right stick, × the game's own; and up for down */
+  mouseSpeed = 1;
+  touchSpeed = 1;
+  stickSpeed = 1;
+  invertY = false;
+  /** the sticks' dead middle, 0 … 1 of their reach */
+  deadZone = DEAD;
   /** a controller came or went: its name, and whether it's now connected */
   onPad: ((name: string, connected: boolean) => void) | null = null;
 
@@ -199,8 +190,8 @@ export class Input {
     });
     window.addEventListener("pointermove", e => {
       if (document.pointerLockElement === surface) {
-        this.lookX += e.movementX * MOUSE_SENS;
-        this.lookY += e.movementY * MOUSE_SENS;
+        this.lookX += e.movementX * MOUSE_SENS * this.mouseSpeed;
+        this.lookY += e.movementY * MOUSE_SENS * this.mouseSpeed;
         this.device = "keyboard";
         // a second button pressed while one is held comes as a move, not a press: a punch while aiming
         if (e.button === 0 && (e.buttons & 1) && !(this.buttons & 1)) this.punches++;
@@ -214,8 +205,8 @@ export class Input {
       if (!d.moved && Math.hypot(dx, dy) < 4) return;
       d.moved = true;
       this.dragged = true;
-      this.lookX += dx * MOUSE_SENS;
-      this.lookY += dy * MOUSE_SENS;
+      this.lookX += dx * MOUSE_SENS * this.mouseSpeed;
+      this.lookY += dy * MOUSE_SENS * this.mouseSpeed;
       d.x = e.clientX;
       d.y = e.clientY;
     });
@@ -271,8 +262,8 @@ export class Input {
   }
   /** a drag on the view: pixels across and down */
   touchLook(dx: number, dy: number): void {
-    this.lookX += dx * TOUCH_SENS;
-    this.lookY += dy * TOUCH_SENS;
+    this.lookX += dx * TOUCH_SENS * this.touchSpeed;
+    this.lookY += dy * TOUCH_SENS * this.touchSpeed;
     this.device = "touch";
   }
   /** an on-screen button held down or let go, as the key it stands for (KeyboardEvent.code) */
@@ -323,11 +314,11 @@ export class Input {
     for (const p of pads) {
       if (!p?.connected || p.index === this.padIndex) continue;
       // the controller in use is the one last touched: a button, or a stick pushed
-      const pushed = stick(p.axes[0] ?? 0, p.axes[1] ?? 0).m > 0 || stick(p.axes[2] ?? 0, p.axes[3] ?? 0).m > 0;
+      const pushed = stick(p.axes[0] ?? 0, p.axes[1] ?? 0, this.deadZone).m > 0 || stick(p.axes[2] ?? 0, p.axes[3] ?? 0, this.deadZone).m > 0;
       // (not while the one in use is being used: two in use at once would swap every frame, and
       // each swap reads every held button as pressed again)
       const cur = this.pad();
-      const busy = !!cur && (cur.buttons.some(b => b.pressed) || stick(cur.axes[0] ?? 0, cur.axes[1] ?? 0).m > 0 || stick(cur.axes[2] ?? 0, cur.axes[3] ?? 0).m > 0);
+      const busy = !!cur && (cur.buttons.some(b => b.pressed) || stick(cur.axes[0] ?? 0, cur.axes[1] ?? 0, this.deadZone).m > 0 || stick(cur.axes[2] ?? 0, cur.axes[3] ?? 0, this.deadZone).m > 0);
       if (!busy && (pushed || p.buttons.some(b => b.pressed))) { this.padIndex = p.index; this.held = []; this.was = []; this.ramp = 0; }
     }
     const p = this.pad();
@@ -336,7 +327,7 @@ export class Input {
     this.held = p.buttons.map(b => b.value);
     this.axes = [p.axes[0] ?? 0, p.axes[1] ?? 0, p.axes[2] ?? 0, p.axes[3] ?? 0];
     if (this.spent.size) this.withhold();
-    const moved = stick(this.axes[0]!, this.axes[1]!).m > 0 || stick(this.axes[2]!, this.axes[3]!).m > 0;
+    const moved = stick(this.axes[0]!, this.axes[1]!, this.deadZone).m > 0 || stick(this.axes[2]!, this.axes[3]!, this.deadZone).m > 0;
     if (moved || this.held.some((v, i) => v > (i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5))) this.device = "controller";
   }
 
@@ -350,7 +341,7 @@ export class Input {
   }
   private withhold(): void {
     for (const i of this.spent) {
-      const o = i === -1 ? 0 : 2, on = i < 0 ? stick(this.axes[o]!, this.axes[o + 1]!).m > 0 : (this.held[i] ?? 0) > 0.05;
+      const o = i === -1 ? 0 : 2, on = i < 0 ? stick(this.axes[o]!, this.axes[o + 1]!, this.deadZone).m > 0 : (this.held[i] ?? 0) > 0.05;
       if (!on) this.spent.delete(i);
       else if (i < 0) this.axes[o] = this.axes[o + 1] = 0;
       else this.held[i] = 0;
@@ -383,7 +374,7 @@ export class Input {
   /** A stick's reading now, its dead middle taken out: + right, + down (as the controller gives them). */
   padStick(which: "L" | "R"): { x: number; y: number; m: number } {
     const o = which === "L" ? 0 : 2;
-    return stick(this.axes[o] ?? 0, this.axes[o + 1] ?? 0);
+    return stick(this.axes[o] ?? 0, this.axes[o + 1] ?? 0, this.deadZone);
   }
 
   /** The id the browser gives the controller in use ("" with none): whose buttons to draw. */
@@ -411,6 +402,25 @@ export class Input {
     if (!a?.playEffect) return;
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
     a.playEffect("dual-rumble", { startDelay: 0, duration: Math.round(ms), strongMagnitude: clamp(strong), weakMagnitude: clamp(weak) }).catch(() => {});
+  }
+
+  /** A short buzz of the phone under the thumb, where there is such a thing, for `ms`. */
+  buzz(ms: number): void { if (this.rumbleOn) navigator.vibrate?.(ms); }
+
+  /**
+   * Moving about the game's own menu this frame: as `nav`, and the arrows and the D-pad repeat while
+   * they're held too (a slider's a long way to tap); and a page back or on: Q and E, LB and RB.
+   */
+  menuNav(dt: number): Nav & { page: -1 | 0 | 1 } {
+    const n: Nav & { page: -1 | 0 | 1 } = { ...this.nav(dt), page: 0 };
+    const on = (keys: string[], b: PadButton) => keys.some(k => this.keys.has(k)) || this.padHeld(b);
+    const hx = (on(["ArrowRight", "KeyD"], "Right") ? 1 : 0) - (on(["ArrowLeft", "KeyA"], "Left") ? 1 : 0), hy = (on(["ArrowDown", "KeyS"], "Down") ? 1 : 0) - (on(["ArrowUp", "KeyW"], "Up") ? 1 : 0);
+    const h = this.menuHeld;
+    if (n.dx || n.dy || (!hx && !hy)) h.next = 0.38;
+    else if ((h.next -= dt) <= 0) { h.next = 0.07; if (hy) n.dy = hy as -1 | 1; else n.dx = hx as -1 | 1; }
+    const page = (this.pressed.has("KeyE") || this.padTapped("RB") ? 1 : 0) - (this.pressed.has("KeyQ") || this.padTapped("LB") ? 1 : 0);
+    n.page = page as -1 | 0 | 1;
+    return n;
   }
 
   /** Moving about a menu this frame: D-pad, left stick (repeats when held), arrows; A / Enter, B / Esc. */
@@ -462,12 +472,12 @@ export class Input {
     if (tm >= TOUCH_RUN) sprint = true;
 
     if (this.pad()) {
-      const l = stick(this.axes[0]!, -this.axes[1]!);
-      const r = stick(this.axes[2]!, this.axes[3]!);
+      const l = stick(this.axes[0]!, -this.axes[1]!, this.deadZone);
+      const r = stick(this.axes[2]!, this.axes[3]!, this.deadZone);
       if (l.m > Math.hypot(mx, my)) { mx = l.x; my = l.y; }
       // look: slow and fine near the middle (squared), faster the longer it's held all the way over
       this.ramp = r.m > 0.92 ? Math.min(1, this.ramp + dt / RAMP_TIME) : Math.max(0, this.ramp - dt / 0.15);
-      const speed = STICK_LOOK * (1 + (RAMP - 1) * this.ramp * this.ramp) * r.m * dt;
+      const speed = STICK_LOOK * this.stickSpeed * (1 + (RAMP - 1) * this.ramp * this.ramp) * r.m * dt;
       if (r.m > 0) { lookX += (r.x / r.m) * r.m * speed; lookY += (r.y / r.m) * r.m * speed * 0.65; }
       sprint ||= this.padHeld("RT");
       // the left stick clicked while running: sprint (until RT lets go); clicked again while
@@ -490,6 +500,7 @@ export class Input {
       : this.gameplay
       ? { moveX: mx, moveY: my, steer, sprint, dash: dash && sprint, punch, jump, crouch, lookX, lookY, zoom: this.zoom, aim, device: this.device }
       : { moveX: 0, moveY: 0, steer: 0, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX: 0, lookY: 0, zoom: 0, aim: 0, device: this.device };
+    if (this.invertY) out.lookY = -out.lookY;
     this.lookX = this.lookY = this.zoom = 0;
     return out;
   }

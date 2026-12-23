@@ -1,0 +1,249 @@
+import { choiceOf, ownChoice, PICTURE_ROWS, type OptionName, type Options, type OptionValues, type PictureRow } from "../../engine/core/options";
+import type { GraphicsEngine, GraphicsValues } from "./engine";
+
+/**
+ * The settings menu as pages of rows, each row with what it reads and what it changes: no page's
+ * elements here (settingsMenu.ts draws them, the tests read these).
+ */
+
+interface RowBase {
+  id: string;
+  label: string;
+  /** a line or two on what it does, shown while the row's picked */
+  about: string | (() => string);
+  /** not there now (nothing it could do on this device) */
+  hidden?: () => boolean;
+}
+export interface SwitchRow extends RowBase { kind: "switch"; get: () => boolean; set: (v: boolean) => void }
+export interface ChoiceRow extends RowBase {
+  kind: "choice";
+  choices: () => readonly { value: string; label: string }[];
+  get: () => string;
+  set: (v: string) => void;
+  /** what it says instead of the choice (Custom), or null */
+  instead?: () => string | null;
+}
+export interface SliderRow extends RowBase {
+  kind: "slider";
+  min: number;
+  max: number;
+  /** a tap of the arrows */
+  step: number;
+  get: () => number;
+  set: (v: number) => void;
+  show: (v: number) => string;
+  /** it goes round (the hour) */
+  round?: boolean;
+}
+export interface ActionRow extends RowBase { kind: "action"; act: () => void; side?: () => string }
+/** a line of text, not something to pick */
+export interface NoteRow { kind: "note"; id: string; text: () => string | null }
+export type Row = SwitchRow | ChoiceRow | SliderRow | ActionRow | NoteRow;
+export type PickRow = Exclude<Row, NoteRow>;
+
+export interface Page { id: string; title: string; rows: readonly Row[] }
+
+export interface MenuFacts {
+  phone: boolean;
+  /** an iPhone or iPad's browser */
+  apple: boolean;
+  /** a controller's there now */
+  pad: () => boolean;
+  /** the phone itself can buzz */
+  buzz: boolean;
+  /** the browser gives a page the whole screen, and a way to keep it lit */
+  fullScreen: { on: () => boolean; set: (on: boolean) => void } | null;
+  wakeLock: boolean;
+  /** the hour as it is in the game, and as set */
+  hour: { get: () => number; set: (h: number) => void };
+  /** show the Controls screen */
+  controls: () => void;
+}
+
+/** the rows that only the start of a visit can take up */
+const AT_START: readonly PictureRow[] = ["people", "view"];
+const TRAFFIC = ["none", "low", "medium", "high", "ultra"];
+
+/** What was set as the visit started, to know what waits for the next. */
+export function restartWatch(o: Options, e: GraphicsEngine, phone: boolean): () => boolean {
+  const was = Object.fromEntries(PICTURE_ROWS.map(r => [r, choiceOf(r, o, phone)])) as Record<PictureRow, string>;
+  return () => e.status().restart || AT_START.some(r => choiceOf(r, o, phone) !== was[r]) || TRAFFIC.indexOf(choiceOf("traffic", o, phone)) > TRAFFIC.indexOf(was.traffic);
+}
+
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+/** 13.5 → "13:30" */
+export const clock = (h: number): string => { const m = Math.round(h * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+
+const ENGINE_ROWS = ["scale", "aa", "upscale", "sharpness", "limit"] as const;
+
+export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] {
+  const sw = (name: OptionName, label: string, about: RowBase["about"], hidden?: () => boolean): SwitchRow =>
+    ({ kind: "switch", id: name, label, about, hidden, get: () => o.get(name) as boolean, set: v => o.set(name, v as never) });
+  const slider = (name: OptionName, label: string, about: RowBase["about"], r: { min: number; max: number; step: number; show: (v: number) => string }, hidden?: () => boolean): SliderRow =>
+    ({ kind: "slider", id: name, label, about, hidden, ...r, get: () => o.get(name) as number, set: v => o.set(name, v as never) });
+  const choice = <K extends OptionName>(name: K, label: string, about: RowBase["about"], of: [OptionValues[K] & string, string][], own?: string): ChoiceRow =>
+    ({ kind: "choice", id: name, label, about, choices: () => of.map(([value, l]) => ({ value, label: l })), get: () => (o.get(name) ?? own) as string, set: v => o.set(name, v as OptionValues[K]) });
+  /** a row of the picture: the device's own choice isn't kept, so a better one later reaches it */
+  const picture = (row: PictureRow | "clouds", label: string, about: RowBase["about"], of: [string, string][]): ChoiceRow =>
+    ({ ...choice(`graphics.${row}`, label, about, of as [never, string][], ownChoice(row, f.phone)), set: v => o.set(`graphics.${row}`, (v === ownChoice(row, f.phone) ? null : v) as never) });
+
+  // ---- graphics ----
+  const values = () => e.get();
+  const singles = (): boolean => [...PICTURE_ROWS, "clouds" as const].some(r => o.get(`graphics.${r}`) !== null) || touched.size > 0;
+  /** the engine's own rows changed by hand this visit, or left other than the quality has them */
+  const touched = new Set<string>();
+  if ((values().scale ?? null) !== null) touched.add("scale");
+  if ((values().upscale ?? "off") !== "off") touched.add("upscale");
+  const engine = <K extends (typeof ENGINE_ROWS)[number]>(k: K, v: GraphicsValues[K]) => { o.afresh(); touched.add(k); e.set({ [k]: v } as Partial<GraphicsValues>); };
+  const lacks = (k: keyof GraphicsValues) => () => e.get()[k] === undefined;
+  const QUALITY = [["auto", "Automatic"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]] as const;
+  const graphics: Row[] = [
+    {
+      kind: "choice", id: "graphics.quality", label: "Quality",
+      about: () => (values().quality === "auto" ? "Automatic keeps the best picture this device can hold at its screen's speed. When it can't keep up it still draws less for a while, whatever the rows below say." : "The whole picture at once. Automatic finds the best this device can hold by itself."),
+      choices: () => QUALITY.map(([value, label]) => ({ value, label })),
+      get: () => values().quality,
+      instead: () => (singles() ? "Custom" : null),
+      set: v => {
+        o.afresh();
+        for (const r of [...PICTURE_ROWS, "clouds" as const]) o.set(`graphics.${r}`, null);
+        touched.clear();
+        plain(e, v as GraphicsValues["quality"], values().limit);
+      },
+    },
+    { kind: "note", id: "graphics.hz", text: () => hzText(e, f) },
+    {
+      kind: "slider", id: "graphics.scale", label: "Render scale", hidden: lacks("scale"), min: 0.5, max: 1, step: 0.05,
+      about: "How many of the screen's pixels are drawn, each way. Fewer is faster and softer.",
+      get: () => values().scale ?? e.status().render[1] / Math.max(1, e.status().display[1]), set: v => engine("scale", v), show: percent,
+    },
+    {
+      kind: "choice", id: "graphics.aa", label: "Edge smoothing", hidden: lacks("aa"), about: "Takes the steps out of slanted edges. SMAA is the finest at a small cost; MSAA changes with a restart.",
+      choices: () => [{ value: "off", label: "Off" }, { value: "fxaa", label: "FXAA" }, { value: "smaa", label: "SMAA" }, { value: "msaa", label: "MSAA" }], get: () => values().aa ?? "off", set: v => engine("aa", v as GraphicsValues["aa"]),
+    },
+    {
+      kind: "choice", id: "graphics.upscale", label: "Upscaling", hidden: lacks("upscale"), about: "Draws fewer pixels and builds the full picture from them: FSR 1 keeps the edges crisp, Sharp only sharpens.",
+      choices: () => [{ value: "off", label: "Off" }, { value: "sharp", label: "Sharp" }, { value: "fsr1", label: "FSR 1" }], get: () => values().upscale ?? "off", set: v => engine("upscale", v as GraphicsValues["upscale"]),
+    },
+    {
+      kind: "slider", id: "graphics.sharpness", label: "Sharpness", hidden: () => values().sharpness === undefined || values().upscale === "off", min: 0, max: 1, step: 0.1,
+      about: "How much the upscaled picture is sharpened.", get: () => values().sharpness ?? 0, set: v => engine("sharpness", v), show: percent,
+    },
+    {
+      kind: "choice", id: "graphics.limit", label: "Frame rate", hidden: () => values().limit === undefined || e.status().limits.length < 2, about: "The most frames a second. A lower, steady rate is easier on the battery and the fan.",
+      choices: () => [{ value: "", label: "Screen's own" }, ...e.status().limits.filter(n => n < e.status().hz).map(n => ({ value: String(n), label: `${n}` }))],
+      get: () => (values().limit === null || values().limit === undefined ? "" : String(values().limit)), set: v => e.set({ limit: v ? Number(v) : null }),
+    },
+    picture("shadows", "Shadows", "How finely the sun's shadows are drawn.", [["low", "Low"], ["high", "High"], ["ultra", "Very high"]]),
+    picture("clouds", "Clouds", "How finely the clouds are drawn.", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]),
+    picture("trees", "Trees", "How far off the trees keep their full detail.", [["near", "Near"], ["medium", "Medium"], ["far", "Far"], ["ultra", "Very far"]]),
+    picture("traffic", "Traffic", "How many cars are on the roads round you. More than there were as the game started needs a restart.", [["none", "None"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Very high"]]),
+    picture("people", "People", "How many people are out. Changes with a restart.", [["few", "Few"], ["some", "Some"], ["many", "Many"], ["crowded", "Crowded"]]),
+    picture("view", "View distance", "How far off the city is drawn. Changes with a restart; further takes more memory.", [["near", "Near"], ["medium", "Medium"], ["far", "Far"], ["ultra", "Very far"]]),
+    sw("graphics.fog", "Haze", "The dust haze that softens what's far away. Off, the air's clear to the edge of the drawn world."),
+    sw("graphics.showFps", "Show frame rate", "The frames a second, in the corner of the screen."),
+  ];
+
+  // ---- the rest ----
+  const pages: Page[] = [
+    { id: "graphics", title: "Graphics", rows: graphics },
+    { id: "display", title: "Display", rows: [
+      slider("display.brightness", "Brightness", "Lighter or darker, day and night.", { min: 0.8, max: 1.2, step: 0.02, show: percent }),
+      slider("display.fov", "Field of view", "How wide the camera sees. Wider shows more, and everything a little smaller.", { min: 45, max: 75, step: 1, show: v => `${Math.round(v)}°` }),
+      { kind: "switch", id: "display.fullScreen", label: "Full screen", about: "The game on the whole screen. Esc leaves it.", hidden: () => !f.fullScreen, get: () => !!f.fullScreen?.on(), set: v => f.fullScreen?.set(v) },
+      sw("display.awake", "Keep the screen on", "The screen doesn't dim or lock while the game's in front.", () => !f.wakeLock),
+    ] },
+    { id: "sound", title: "Sound", rows: [
+      sw("sound.on", "Sound", f.phone ? "Everything you hear. The speaker along the top does the same." : "Everything you hear. N does the same at any time."),
+      slider("sound.volume", "Volume", "How loud it all is.", { min: 0, max: 1, step: 0.05, show: percent }),
+    ] },
+    { id: "controls", title: "Controls", rows: [
+      { kind: "action", id: "controls.list", label: "All controls", about: "Every key, button and touch, for each way to play.", act: f.controls },
+      slider("controls.mouse", "Mouse sensitivity", "How fast the view turns with the mouse.", { min: 0.2, max: 3, step: 0.1, show: percent }, () => f.phone),
+      slider("controls.touch", "Touch sensitivity", "How fast the view turns under your finger.", { min: 0.2, max: 3, step: 0.1, show: percent }, () => !f.phone),
+      slider("controls.stick", "Stick sensitivity", "How fast the view turns with a controller's right stick.", { min: 0.2, max: 3, step: 0.1, show: percent }, () => f.phone && !f.pad()),
+      slider("controls.deadZone", "Stick dead zone", "How far a stick moves before it counts. More, if the view or your feet drift by themselves.", { min: 0.05, max: 0.3, step: 0.01, show: percent }, () => f.phone && !f.pad()),
+      sw("controls.invert", "Invert up and down", "Push up to look down, as in a plane."),
+      sw("controls.vibration", "Vibration", f.phone && f.buzz ? "The buttons buzz under your thumb, and a controller rumbles." : "A controller rumbles when you're hit, or land hard.", () => !f.buzz && f.phone && !f.pad()),
+      sw("controls.hints", "Control hints", "A short reminder of the keys as you start, and the first time at the wheel.", () => f.phone && !f.pad()),
+    ] },
+    { id: "gameplay", title: "Gameplay", rows: [
+      choice("gameplay.speed", "Speed", "What the speedometer reads in.", [["kmh", "km/h"], ["mph", "mph"]]),
+      sw("gameplay.miniMap", "Mini map", "The map in the corner, with the way to where you're going."),
+      sw("gameplay.placeNames", "Place names", "The names over the towns and landmarks while you fly over the map."),
+    ] },
+    { id: "world", title: "World", rows: [
+      { kind: "slider", id: "world.time", label: "Time of day", about: "The hour in the game. It moves on from here.", min: 0, max: 24, step: 0.25, round: true, get: () => f.hour.get(), set: h => f.hour.set(h), show: clock },
+      {
+        kind: "choice", id: "world.moment", label: "Go to", about: "A time of day to see Kuwait in.",
+        choices: () => [{ value: "5.6", label: "Dawn" }, { value: "12", label: "Midday" }, { value: "17.4", label: "Sunset" }, { value: "22", label: "Night" }],
+        get: () => String(MOMENTS.reduce((a, b) => (apart(b, f.hour.get()) < apart(a, f.hour.get()) ? b : a))),
+        instead: () => (MOMENTS.some(m => apart(m, f.hour.get()) < 0.1) ? null : "—"), set: v => f.hour.set(Number(v)),
+      },
+      {
+        kind: "choice", id: "world.day", label: "Length of a day", about: "How long the game's day and night take together.",
+        choices: () => DAYS.map(([value, label]) => ({ value, label })), get: () => String(o.get("world.day")), instead: () => (DAYS.some(([v]) => v === String(o.get("world.day"))) ? null : `${Math.round(o.get("world.day"))} minutes`), set: v => o.set("world.day", Number(v)),
+      },
+      choice("world.weather", "Weather", "A clear summer's day, a winter rain front, or a dust storm.", [["clear", "Clear summer"], ["winter", "Winter rain"], ["toz", "Dust storm"]]),
+    ] },
+    { id: "access", title: "Accessibility", rows: [
+      slider("access.shake", "Camera shake", "How much a crash or a blow shakes the view.", { min: 0, max: 1, step: 0.1, show: v => (v < 0.005 ? "Off" : percent(v)) }),
+      sw("access.widen", "Wider view at speed", "The view opens up the faster you drive. Off, if it makes you uneasy."),
+    ] },
+  ];
+  return pages;
+}
+
+const MOMENTS = [5.6, 12, 17.4, 22];
+const DAYS = [["24", "24 minutes"], ["48", "48 minutes"], ["120", "2 hours"], ["1440", "24 hours"], ["0", "Time stands still"]] as const;
+/** hours between two times of day, the short way round */
+const apart = (a: number, b: number): number => { const d = Math.abs(a - b) % 24; return Math.min(d, 24 - d); };
+
+/** A quality with nothing set over it (the frame rate's limit isn't the picture's: as it's given). */
+function plain(e: GraphicsEngine, quality: GraphicsValues["quality"], limit: number | null | undefined): void {
+  const v = e.get();
+  e.reset?.();
+  e.set({ quality, ...(v.scale !== undefined ? { scale: null } : {}), ...(v.upscale !== undefined ? { upscale: "off" as const } : {}), ...(limit !== undefined ? { limit } : {}) });
+}
+
+/** the line under Quality: the screen's speed; on an iPhone held to 60, how to let it go faster */
+export function hzText(e: GraphicsEngine, f: Pick<MenuFacts, "phone" | "apple">): string {
+  const s = e.status(), line = `This screen is giving ${s.hz} frames a second now, drawn at ${s.render[0]} × ${s.render[1]}.`;
+  if (!f.phone || !f.apple || s.hz > 60) return line;
+  return `${line} If your iPhone has a faster one (ProMotion), Safari holds it to 60: in Settings → Apps → Safari → Advanced → Feature Flags, turn off “Prefer Page Rendering Updates near 60fps”, then swipe Safari away and open it again.`;
+}
+
+/** Put a page's rows back as the game has them. */
+export function resetPage(page: string | undefined, o: Options, e: GraphicsEngine): void {
+  o.reset(page);
+  if (page && page !== "graphics") return;
+  plain(e, "auto", e.get().limit === undefined ? undefined : null);
+}
+
+/** One step of a row: − / + (the arrows, the stick), or 0 for its own button (A, Enter, a click). Says whether it did anything. */
+export function stepRow(row: PickRow, by: -1 | 0 | 1): boolean {
+  if (row.kind === "action") { if (by !== 0) return false; row.act(); return true; }
+  if (row.kind === "switch") {
+    const v = by === 0 ? !row.get() : by > 0;
+    if (v === row.get()) return false;
+    row.set(v);
+    return true;
+  }
+  if (row.kind === "choice") {
+    const all = row.choices(), at = all.findIndex(c => c.value === row.get());
+    // (from "Custom": back to the choice it was made from)
+    const next = row.instead?.() ? Math.max(0, at) : by === 0 ? (at + 1) % all.length : at + by;
+    const c = all[next];
+    if (!c) return false;
+    row.set(c.value);
+    return true;
+  }
+  if (by === 0) return false;
+  const was = row.get();
+  let v = Math.round((was + by * row.step - row.min) / row.step) * row.step + row.min;
+  v = row.round ? row.min + ((v - row.min) % (row.max - row.min) + row.max - row.min) % (row.max - row.min) : Math.min(row.max, Math.max(row.min, v));
+  v = Number(v.toFixed(4));
+  if (v === was) return false;
+  row.set(v);
+  return true;
+}

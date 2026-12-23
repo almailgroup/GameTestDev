@@ -16,11 +16,16 @@ export interface Rings {
   hysteresis: number;
 }
 
-/** desktop and phone rings */
+/** a computer's rings and a phone's, and the ones between and beyond that the player may have instead (the settings' View distance) */
 export const RINGS = {
   desktop: { near: 1200, far: 3800, hysteresis: 250 } as Rings,
   phone: { near: 800, far: 2600, hysteresis: 200 } as Rings,
+  between: { near: 1000, far: 3200, hysteresis: 225 } as Rings,
+  beyond: { near: 1500, far: 4600, hysteresis: 250 } as Rings,
 };
+
+/** The rings for a view distance as the settings name it. */
+export const ringsFor = (view: "near" | "medium" | "far" | "ultra"): Rings => ({ near: RINGS.phone, medium: RINGS.between, far: RINGS.desktop, ultra: RINGS.beyond })[view];
 
 export interface TileWant { i: number; j: number; key: string; level: Level; dist: number }
 

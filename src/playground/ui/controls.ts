@@ -1,0 +1,154 @@
+import type { Device } from "../../engine/core/Input";
+import { mapHints } from "../../world/kuwait/mapPad";
+
+/**
+ * Every control there is, once: the Controls screen of the menu, the short hints, the README's tables
+ * and (with the developers' own added: playground/dev) their help line all read it here. A control
+ * changed in the game is changed here too.
+ */
+
+/** the keys or buttons that do it (any one of them; a pad's by their Xbox names, as padIcons draws them), and what it does */
+export type Control = readonly [keys: readonly string[], what: string];
+export interface ControlGroup { title: string; controls: readonly Control[] }
+
+const map = (device: Device): Control[] => mapHints(device).map(([keys, what]) => [keys, what] as const);
+
+export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
+  keyboard: [
+    { title: "On foot", controls: [
+      [["WASD", "Arrows"], "Walk"],
+      [["Shift"], "Run (hold); tap it twice and hold to sprint"],
+      [["Space"], "Jump, or climb what's in front"],
+      [["C"], "Crouch, or stand up; at a run, slide"],
+      [["Drag"], "Look round; double-click for mouse look, Esc lets go"],
+      [["Scroll"], "Camera nearer or further"],
+      [["Click"], "Punch"],
+      [["Q", "Right mouse"], "Aim (hold); the right button with mouse look on"],
+      [["E"], "Open a door, use a lift, get in a vehicle, board the ferry"],
+      [["B"], "Bring a vehicle"],
+      [["M"], "Phone"],
+    ] },
+    { title: "At the wheel", controls: [
+      [["W", "↑"], "Accelerate"],
+      [["S", "↓"], "Brake; stopped, reverse"],
+      [["A", "D", "←", "→"], "Steer"],
+      [["Space"], "Handbrake"],
+      [["E"], "Get out"],
+      [["B"], "Horn"],
+      [["F"], "Flash the headlamps"],
+      [["Z"], "Left turn signal"],
+      [["C"], "Right turn signal"],
+      [["X"], "Hazard lights"],
+      [["Drag"], "Look round"],
+      [["Scroll"], "Camera nearer or further"],
+    ] },
+    { title: "Anywhere", controls: [
+      [["P", "Esc"], "Menu: settings, viewpoints, controls"],
+      [["Tab"], "Map"],
+      [["O"], "Fly over the map"],
+      [["K"], "Photo mode"],
+      [["N"], "Sound on or off"],
+    ] },
+    { title: "Map", controls: map("keyboard") },
+    { title: "Flying", controls: [
+      [["WASD"], "Fly"], [["Drag"], "Look round"], [["Space", "E"], "Up"], [["C", "Q"], "Down"], [["Shift"], "Faster"], [["Scroll"], "Speed"],
+      [["L"], "Place names on or off"], [["Enter"], "Land here"], [["O", "Esc"], "Back to where you were"],
+    ] },
+    { title: "Photo mode", controls: [
+      [["WASD"], "Move the camera"], [["Drag"], "Look round"], [["Space", "E"], "Up"], [["C", "Q"], "Down"], [["Shift"], "Faster"], [["Scroll", "[", "]"], "Zoom"],
+      [["Z", "X"], "The hour, back or on"], [["F"], "Next look"], [["Enter"], "Save the photo"], [["H"], "Hide the panel"], [["R"], "Start again"], [["K", "Esc"], "Back to the game"],
+    ] },
+    { title: "Phone", controls: [[["Arrows"], "Move about"], [["Enter"], "Choose"], [["Esc", "Backspace"], "Back"], [["M"], "Put it away"], [["WASD"], "Walk with it in your hand"]] },
+  ],
+  controller: [
+    { title: "On foot", controls: [
+      [["LS"], "Walk"],
+      [["RT"], "Run (hold)"],
+      [["L3"], "Crouch, or stand up; running, sprint; sprinting, slide"],
+      [["RS"], "Look round"],
+      [["R3"], "Camera behind you; held, bring a vehicle"],
+      [["A"], "Jump, or climb what's in front"],
+      [["X", "RB"], "Punch"],
+      [["LT"], "Aim (hold)"],
+      [["Y"], "Open a door, use a lift, get in a vehicle, board the ferry"],
+      [["↑"], "Phone"],
+    ] },
+    { title: "At the wheel", controls: [
+      [["RT"], "Accelerate"],
+      [["LT"], "Brake; stopped, reverse"],
+      [["LS"], "Steer"],
+      [["A"], "Handbrake"],
+      [["Y"], "Get out"],
+      [["RS"], "Look round"],
+      [["L3"], "Horn"],
+      [["R3"], "Flash the headlamps"],
+      [["←"], "Left turn signal"],
+      [["→"], "Right turn signal"],
+      [["↓"], "Hazard lights"],
+    ] },
+    { title: "Anywhere", controls: [[["Menu"], "Menu: settings, viewpoints, controls"], [["View"], "Map"]] },
+    { title: "Map", controls: map("controller") },
+    { title: "Flying", controls: [[["LS"], "Fly"], [["RS"], "Look round"], [["RT"], "Up"], [["LT"], "Down"], [["L3"], "Faster (hold)"], [["A"], "Land here"], [["B"], "Back to where you were"]] },
+    { title: "Photo mode", controls: [
+      [["LS"], "Move the camera"], [["RS"], "Look round"], [["RT"], "Up"], [["LT"], "Down"], [["L3"], "Faster (hold)"], [["LB", "RB"], "Zoom"], [["← →"], "The hour, back or on"],
+      [["↑", "↓"], "Look"], [["A"], "Save the photo"], [["Y"], "Hide the panel"], [["X"], "Start again"], [["B"], "Back to the game"],
+    ] },
+    { title: "Phone", controls: [[["↑", "↓", "← →"], "Move about"], [["A"], "Choose"], [["B"], "Back"], [["LS"], "Walk with it in your hand"]] },
+  ],
+  touch: [
+    { title: "On foot", controls: [
+      [["Left side"], "Touch and push: walk; to the edge, run"],
+      [["Right side"], "Drag to look round"],
+      [["Jump"], "Jump, or climb what's in front"],
+      [["Punch"], "Punch"],
+      [["Crouch"], "Crouch, or stand up; at a run, slide"],
+      [["Get in", "Open"], "There when a vehicle or a door is"],
+    ] },
+    { title: "At the wheel", controls: [
+      [["Wheel"], "Turn it with your left thumb; it straightens when you let go"],
+      [["Gas"], "Accelerate"],
+      [["Brake"], "Brake; stopped, reverse"],
+      [["Handbrake"], "Handbrake"],
+      [["Get out"], "Get out"],
+      [["Right side"], "Drag to look round"],
+    ] },
+    { title: "Along the top", controls: [
+      [["Map"], "Drag to move, pinch to zoom; tap a place to make it your destination"],
+      [["Phone"], "Your phone: the arrows, OK and Back move about it"],
+      [["Car"], "Bring a vehicle"],
+      [["Fly"], "Fly over the map: the stick, Up, Down, Fast, Land"],
+      [["Photo"], "Photo mode: the stick, Up and Down; tap the screen to bring the panel back"],
+      [["Menu"], "Settings, viewpoints, controls"],
+      [["Speaker"], "Sound on or off"],
+      [["⛶"], "Full screen, where the browser has it"],
+    ] },
+  ],
+};
+export const CONTROL_TABS: readonly { id: Device; title: string }[] = [{ id: "keyboard", title: "Keyboard and mouse" }, { id: "controller", title: "Controller" }, { id: "touch", title: "Touch" }];
+
+/** The short hint as the game starts, and the first time at the wheel (a touch screen's buttons say it themselves: none). */
+export function hintFor(device: Device, driving: boolean): readonly Control[] {
+  if (device === "touch") return [];
+  const all = CONTROLS[device], wheel = all.find(g => g.title === "At the wheel")!.controls, any = all.find(g => g.title === "Anywhere")!.controls;
+  const menu: Control = [[any[0]![0][0]!], "Menu and controls"];
+  if (!driving) return [menu];
+  const of = (what: string) => wheel.find(c => c[1] === what)!;
+  return [of("Handbrake"), of("Get out"), of("Horn"), menu];
+}
+
+/** The tables in the README, between its two marks (tests/controls.test.ts keeps them the same). */
+export function readmeControls(): string {
+  const cell = (s: string) => (s === "`" ? "`` ` ``" : `\`${s}\``).replace(/\|/g, "\\|");
+  const xbox: Record<string, string> = { LS: "Left stick", RS: "Right stick", L3: "Left stick pressed", R3: "Right stick pressed", "↑": "D-pad up", "↓": "D-pad down", "←": "D-pad left", "→": "D-pad right", "← →": "D-pad left, right" };
+  const out: string[] = [];
+  for (const { id, title } of CONTROL_TABS) {
+    out.push(`#### ${title}`, "");
+    if (id === "controller") out.push("By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Triangle are A, B, X and Y, its L1, R1, L2 and R2 are LB, RB, LT and RT, and Create and Options are View and Menu.", "");
+    for (const g of CONTROLS[id]) {
+      out.push(`| ${g.title} | |`, "| --- | --- |");
+      for (const [keys, what] of g.controls) out.push(`| ${keys.map(k => (id === "controller" ? xbox[k] ?? k : id === "touch" ? k : cell(k))).join(", ")} | ${what} |`);
+      out.push("");
+    }
+  }
+  return out.join("\n").trim();
+}

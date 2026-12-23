@@ -1,9 +1,9 @@
 /**
  * Real-size Kuwait, as a game (what the game opens; `?fixture=1` for the made-up tiles, `?world=small` for the older quarter-size map): the streamed world
- * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the readout, the
+ * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the
  * phone, the soundscape, the mini map and hover mode (O); the city's life (life/RealLife.ts); the
  * landmarks and sites at their real places (sites.ts, RealSites.ts), the map screen (Tab) with its
- * places to go, the viewpoints (the pause menu, P) and the Failaka ferry.
+ * places to go, the viewpoints and the settings (the menu, P) and the Failaka ferry.
  *
  * In development, `playground.real.goTo(lat, lon)` (or `goToXZ(x, z)`) takes you anywhere: the world
  * streams in round there, and you're put down once the ground's in.
@@ -13,8 +13,7 @@ import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
-import { newSeed, type BodyParams } from "../../engine/character/params";
-import { personFor } from "../../engine/character/people/look";
+import type { BodyParams } from "../../engine/character/params";
 import { playerBody, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
@@ -22,21 +21,21 @@ import { LAYER_FURNITURE, LAYER_GLASS, PhysicsWorld } from "../../engine/physics
 import { Phone, PHONE_LAYER } from "../../engine/phone/Phone";
 import type { RayProbe } from "../../engine/player/Mantle";
 import { Player } from "../../engine/player/Player";
-import { devOption } from "../../engine/core/dev";
+import { devMode, devOption } from "../../engine/core/dev";
 import type { Quality } from "../../engine/core/device";
+import { choiceOf, options, type View } from "../../engine/core/options";
 import type { FirstSight } from "../../engine/core/firstSight";
-import { CHOICES, type Governor, type GraphicsSetting } from "../../engine/core/graphics";
+import type { Governor, GraphicsSetting } from "../../engine/core/graphics";
 import { Soundscape } from "../../engine/audio/Soundscape";
-import { Hud } from "../../playground/debug/Hud";
-import { PhysicsView } from "../../playground/debug/PhysicsView";
 import { load } from "../../playground/settings";
-import { createTools } from "../../playground/ui/devtools";
-import { createPanel } from "../../playground/ui/panel";
+import { plainEngine } from "../../playground/ui/engine";
 import { Minimap } from "../../playground/ui/Minimap";
+import { Notices } from "../../playground/ui/notices";
+import { Pause } from "../../playground/ui/pause";
+import { createSettings } from "../../playground/ui/settings";
 import { TouchControls } from "../../playground/ui/touch";
-import { createSkyTools } from "../../playground/ui/skytools";
 import { FogSetting } from "../env/fogSetting";
-import { createSoundTools } from "../../playground/ui/soundtools";
+import { SkySetting } from "../env/skySetting";
 import { Drive } from "../../playground/drive/Drive";
 import { Kit } from "../kit/Kit";
 import { modelsLoaded } from "../traffic/modelCars";
@@ -64,7 +63,7 @@ import { fetchSource, InlineFlora, WorkerFlora } from "./flora/builder";
 import { REAL_BASE } from "./blocks";
 import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
-import { RINGS } from "./ring";
+import { ringsFor, type Rings } from "./ring";
 import { RealWildlife } from "./wildlife";
 import { allSites, footCentre, footprint, polysOverlap, resolve, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
@@ -93,7 +92,7 @@ import { Flags } from "../env/Flags";
 import { Jets } from "../env/Jets";
 import { SkyLights } from "../env/SkyLights";
 import { Ferry } from "../../playground/world/ferry";
-import { createActivities, type Activities } from "../../playground/photo/activities";
+import { createActivities } from "../../playground/photo/activities";
 import type { RealOverview } from "./tiles";
 import type { RoadClass, RealTile } from "./types";
 
@@ -163,12 +162,13 @@ export async function startReal(s: Shared): Promise<void> {
   const [assets, world, mapData] = await Promise.all([loadCharacters(), PhysicsWorld.create(), loadMapData()]);
   const settings = load();
   world.setGravity(settings.gravity);
-  status.textContent = "Loading real-size Kuwait…";
+  status.textContent = "Loading Kuwait…";
   // (the real tiles, or, with ?fixture=1 or before they're built, the made-up ones)
   let source = await loadRealSource(devOption("fixture") === "1").catch(e => { console.warn("real tiles", e); return null; });
   let note = "";
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
-  const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
+  // (the player's view distance, or the device's own)
+  const rings: Rings = ringsFor(choiceOf("view", options, quality.mobile) as View);
   // (the buildings' gate and shop lamps too, lit at night from as far off as their tiles are drawn: they come and go with them)
   const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
@@ -187,7 +187,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
   const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
   const rw: RealWorld = new RealWorld({
-    scene, physics: solids, renderer, mobile: quality.mobile, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites),
+    scene, physics: solids, renderer, mobile: quality.mobile, rings, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
   // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
@@ -222,10 +222,10 @@ export async function startReal(s: Shared): Promise<void> {
   const streamIn = async (x: number, z: number, what: string) => {
     const t0 = performance.now();
     let done = false;
+    status.textContent = `${what}…`;
     void rw.ready(x, z).then(() => { done = true; });
     while (!done) {
       rw.update({ x, z }, camera, 1 / 60, [{ x, z }]);
-      status.textContent = `${what} · ${rw.stats.near} tiles near, ${rw.stats.far} far, ${rw.stats.pending} in the works, ${rw.stats.patches} physics patches`;
       await new Promise(r => requestAnimationFrame(r));
     }
     return performance.now() - t0;
@@ -243,7 +243,7 @@ export async function startReal(s: Shared): Promise<void> {
 
   // the spawn: Gulf Road by the Kuwait Towers
   const [sx, sz] = toWorld(PLACES[0]!.lat, PLACES[0]!.lon);
-  const loadMs = await streamIn(sx, sz, "Streaming Kuwait round the Kuwait Towers");
+  const loadMs = await streamIn(sx, sz, "Building the city round you");
   const home = placeAt(sx, sz);
   console.info(`real world: spawn ready in ${loadMs.toFixed(0)} ms`, { ...rw.stats });
 
@@ -261,7 +261,7 @@ export async function startReal(s: Shared): Promise<void> {
   // traffic, the people and the places they gather, the parked cars, the traffic lights, the street lamps
   // (`&life=0`: none of it, to compare)
   const lifeOn = devOption("life") !== "0";
-  const traffic = new Traffic(scene, [], { world, max: quality.traffic });
+  const traffic = new Traffic(scene, [], { world, max: quality.traffic }), mostCars = quality.traffic;
   // (the people's: the ground and buildings, not the drawn streets' own surfaces, there only round the cars; the pavements' tops are `pavedY`'s)
   const probe = new StaticProbe(world, true);
   // the streets as they're drawn, for the cars' wheels to stand on
@@ -335,7 +335,7 @@ export async function startReal(s: Shared): Promise<void> {
   const flags = new Flags(scene, settings.flag, quality.mobile ? { range: 140, max: 40 } : { range: 240, max: 160 });
   const jets = new Jets(scene);
   // (fewer cars out and detail not so far, where the game can't keep up with the screen)
-  onLook(q => { traffic.share = q.traffic / quality.traffic; parked.options.range = q.lod[0]; trees.near = q.treesNear; trees.far = q.treesFar; });
+  onLook(q => { traffic.share = mostCars ? Math.min(1, q.traffic / mostCars) : 0; parked.options.range = q.lod[0]; trees.near = q.treesNear; trees.far = q.treesFar; });
   const skyLights = new SkyLights(scene, { sparkle: quality.mobile ? 0.35 : 1 });
   // the road signs, the speed cameras and the flagpoles on the near tiles (`&signs=0`: none, to compare)
   const roadside = !source.fixture && devOption("signs") !== "0" ? new RealRoadside({ scene, world: rw, index: roadsideIndex, sites, physics: solids, mobile: quality.mobile }) : null;
@@ -365,7 +365,7 @@ export async function startReal(s: Shared): Promise<void> {
   const input = new Input(renderer.domElement);
   const follow = new FollowCamera(camera, settings.camera);
   follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
-  const hud = new Hud(stage);
+  const hud = new Notices(stage), pause = new Pause();
   const roads = overviewRoads(rw.overview);
   const minimap = new Minimap(stage, roads);
   minimap.onArrive = d => hud.toast(`You've arrived: ${d.name}`);
@@ -400,7 +400,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (footprints.size > 24) for (const k of footprints.keys()) if (!seen.has(k)) footprints.delete(k);
   };
   document.body.classList.add("has-minimap");
-  const touch = quality.mobile ? new TouchControls(stage, input, () => document.body.classList.toggle("show-panel")) : null;
+  const touch = quality.mobile ? new TouchControls(stage, input) : null;
   if (touch) input.touchFirst();
   const urbanAt = (x: number, z: number) => {
     const [i, j] = tileOf(x, z), n = rw.index.tiles.find(t => t[0] === i && t[1] === j)?.[3] ?? 0;
@@ -412,12 +412,10 @@ export async function startReal(s: Shared): Promise<void> {
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
   sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
-  // the fog, on or off (J, the pause menu, the panel), kept between visits
-  const fog = new FogSetting(env);
-  fog.onChange = on => hud.toast(on ? "Fog on" : "Fog off");
-  graphics.onChange = c => { scaler.hold(graphics.place); hud.toast(`Graphics: ${CHOICES[c]}`); };
+  // the haze, the hour and the weather as the player has them (the menu's settings), kept between visits
+  const fog = new FogSetting(env), sky = new SkySetting(env);
+  graphics.onChange = () => scaler.hold(graphics.place);
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
-  const physicsView = new PhysicsView(scene);
   const phone = new Phone(scene, stage);
   phone.renderer = renderer;
   phone.ui.hour = () => env.timeOfDay;
@@ -425,17 +423,6 @@ export async function startReal(s: Shared): Promise<void> {
   beamsIn(scene);
   phone.warm(scene, camera, player.character);
   camera.layers.enable(PHONE_LAYER);
-
-  // the stats of the streaming, in the corner (with the readout, when it's ticked in the side panel:
-  // it's for whoever works on the game, and covers the mini map and half a phone's screen)
-  const readout = document.createElement("div");
-  readout.className = "real-stats";
-  readout.hidden = true;
-  hud.visible = false;
-  Object.assign(readout.style, { position: "absolute", left: "8px", bottom: "8px", font: "11px/1.35 system-ui, sans-serif", color: "#fff", background: "rgba(0,0,0,0.45)", padding: "4px 7px", borderRadius: "5px", pointerEvents: "none", whiteSpace: "pre", zIndex: "5" });
-  // (on a phone, up top: the stick and the mini map take the bottom corners)
-  if (quality.mobile) Object.assign(readout.style, { bottom: "", top: "52px", font: "10px/1.3 system-ui, sans-serif" });
-  stage.append(readout);
 
   let timeScale = 1, stepOnce = false;
   /** a teleport in progress: the world streams round there until the ground's in */
@@ -457,22 +444,6 @@ export async function startReal(s: Shared): Promise<void> {
     hold = null;
   };
   const goTo = (i: number) => { const pl = PLACES[i]; if (pl) { const [x, z] = toWorld(pl.lat, pl.lon); void teleport(x, z, pl.name); } };
-  const tools = createTools(PLACES.map((p, i) => ({ name: p.name, key: String(i + 1) })), settings, {
-    goTo, resetProps: () => {}, pause: () => {}, step: () => { stepOnce = true; }, timeScale: v => { timeScale = v; },
-    physicsView: on => { physicsView.visible = on; }, relaxed: on => { player.style = on ? "Relaxed" : "Neutral"; },
-    readout: on => { hud.visible = on; readout.hidden = !on; }, changed: () => world.setGravity(settings.gravity),
-    trip: () => player.trip(), ball: () => {}, clearBalls: () => {},
-  }, false);
-  const clips = [...assets.clips.keys()].filter(n => n !== "A_TPose").sort();
-  let seed = playerSeed;
-  const panel = createPanel(app, clips, {
-    change: p => player.apply(p),
-    randomise: () => { seed = newSeed(); player.apply({ ...personFor(seed), mannequin: player.params.mannequin }); panel.show(player.character.params, "You", true); },
-    clip: name => { player.override = name; },
-    crowd: () => {}, newCrowd: () => {}, lineUp: () => {}, backToYou: () => {},
-  }, [createSkyTools(env, fog), createSoundTools(sound), ...tools.sections]);
-  panel.show(player.character.params, "You", true);
-
   // hover mode (O): a free camera over the map; the map it flies over is the streamed world
   const mapLike = {
     info: { x0: -1e6, z0: -1e6, sea: SEA }, size: 2e6,
@@ -480,10 +451,12 @@ export async function startReal(s: Shared): Promise<void> {
   } as unknown as KuwaitMap;
   const hover = new HoverCam(mapLike);
   const toggleHover = () => {
-    if (hover.active) { hover.stop(); hud.toast("Hover mode off"); return; }
+    if (hover.active) { hover.stop(); hud.toast("Back on the ground"); return; }
     if (phone.out || phone.shown) phone.drop();
     hover.start(camera);
-    hud.toast("Hover mode: WASD fly · Space/E up · C/Q down · Shift faster · wheel speed · L place names · Enter land here · O end");
+    hud.toast(input.lastDevice === "controller" ? "Flying: left stick fly · right stick look · RT up · LT down · A land here · B back"
+      : input.lastDevice === "touch" ? "Flying: the stick to fly · drag to look · Land to set down here"
+      : "Flying: WASD fly · Space up · C down · Shift faster · Enter land here · O back");
   };
   // the place names floating over the map while you fly (L hides them): the cities, towns, suburbs, islands and landmarks
   const placeNames = mapData && !source.fixture ? buildPlaceNames(mapData.places, { abroadAt: (x, z) => rw.abroadAt(x, z) }) : [];
@@ -537,20 +510,27 @@ export async function startReal(s: Shared): Promise<void> {
   // the sites on the mini map, over its roads
   if (sites.length) minimap.overlay = (g, x, z, reach, px) => drawSitesMini(g, sites, x, z, reach, px);
 
-  // the viewpoints and photo mode, in the pause menu (P)
-  let acts: Activities | null = null;
-  if (sites.length) {
-    const aw = realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z));
-    acts = createActivities({
-      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, leave: () => ferry?.abandon(),
-      terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
-      sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [
-        { name: "Graphics", state: () => CHOICES[graphics.choice], toggle: () => graphics.toggle() },
-        { name: "Fog", state: () => (fog.on ? "on" : "off"), toggle: () => fog.toggle() },
-      ],
-      busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
-    });
-  }
+  // the player's settings, and the developers' tools with ?dev=1 (nothing of theirs is fetched without)
+  const own = createSettings({ renderer, env, sky, input, notices: hud, touch, camera: settings.camera, drive, sound, flyLabels, quality, engine: plainEngine({ graphics, scaler, canvas: renderer.domElement, phone: quality.mobile }) });
+  let waiting = 0, sitesMs = 0, sitesMax = 0;
+  const dev = devMode() ? await Promise.all([import("../../playground/dev"), import("../../playground/dev/realStats")]).then(([{ mountDev }, { realStats }]) => mountDev({
+    app, stage, scene, assets, input, player, env, sky, fog, sound, settings, pause, notices: hud, touch, goTo, readout: false,
+    spots: PLACES.map((p, i) => ({ name: p.name, key: String(i + 1) })), step: () => { stepOnce = true; }, timeScale: v => { timeScale = v; }, gravity: () => world.setGravity(settings.gravity),
+    stats: () => realStats({
+      fixture: source!.fixture, at: () => player.character.root.position, info: () => renderer.info.render, rw, traffic, life, realLife: realLife!, people: () => crowd.people.length, parked, lamps, realSites, infra, rooms, flora, skyLights,
+      ms: lifeMs, loop: () => ({ waiting, sites: sitesMs, sitesMax }),
+    }),
+  })) : null;
+
+  // the menu (P): the viewpoints, photo mode, the settings, the controls
+  const aw = sites.length ? realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z)) : null;
+  const acts = createActivities({
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => ferry?.abandon(),
+    terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
+    sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
+    busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
+  });
+  own.menu.onControls(() => acts.menu.go("controls"));
 
   const realApi = {
     world: rw,
@@ -566,7 +546,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -575,7 +555,7 @@ export async function startReal(s: Shared): Promise<void> {
   const safe = { at: home.at.clone(), heading: home.heading };
   void sight.settled().then(() => status.remove());
   const timer = new THREE.Timer();
-  let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0, statsWait = 0, waiting = 0, sitesMs = 0, sitesMax = 0;
+  let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
   const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3(), _barge = new THREE.Vector3();
   /** what the physics is kept round, this frame: you, the vehicles moving */
   const bodies: { x: number; z: number }[] = [];
@@ -590,10 +570,10 @@ export async function startReal(s: Shared): Promise<void> {
     timer.update();
     const real = timer.getDelta(), raw = Math.min(real, 0.1);
     input.poll();
-    acts?.early(raw);
+    acts.early(raw);
     const menuWas = hover.active || phone.out || !!mapScreen?.open;
-    if (!phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
-    if (hover.active && input.tapped("KeyL")) { flyLabels.enabled = !flyLabels.enabled; hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
+    if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
+    if (hover.active && input.tapped("KeyL")) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
       if (at) { hover.stop(); void teleport(at.x, at.z, "here"); hud.toast("Landing"); }
@@ -604,10 +584,10 @@ export async function startReal(s: Shared): Promise<void> {
       const c = drive.at;
       mapScreen.you = { x: c?.x ?? player.character.root.position.x, z: c?.z ?? player.character.root.position.z, heading: player.move.heading };
       if (mapScreen.dest && minimap.destination === null) mapScreen.dest = null;
-      if (!hover.active && !acts?.photoOn && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+      if (!hover.active && !acts.photoOn && !acts.menu.open && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
       if (mapScreen.open) mapScreen.control(input);
     }
-    const paused = tools.paused || !!mapScreen?.open;
+    const paused = pause.paused || !!mapScreen?.open;
     if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if (player.active && (phone.out || phone.shown)) phone.drop();
@@ -615,7 +595,7 @@ export async function startReal(s: Shared): Promise<void> {
     stage.classList.toggle("phone-up", phone.shown);
     if (phone.out) { const nav = input.nav(raw); if (phone.ready) { if (nav.dx || nav.dy || nav.select) phone.ui.highlight = true; phone.ui.nav(nav); } }
     const hovering = hover.active;
-    const photoOn = !!acts?.photoOn;
+    const photoOn = acts.photoOn;
     const game = input.gameplay && !phone.out && !hovering && !menuWas && !photoOn;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     const world3d = !hovering && !phone.out && !mapScreen?.open && !photoOn;
@@ -627,20 +607,14 @@ export async function startReal(s: Shared): Promise<void> {
     // the doors (and the lifts) to hand: E, Y or the button
     const byDoor = atDoor && !drive.prompting && !riding && !ferry?.prompting && game && !paused && !hold;
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
-    if (world3d && input.tapped("KeyR")) goTo(0);
-    if (world3d) PLACES.forEach((_, i) => { if (input.tapped(`Digit${i + 1}`)) goTo(i); });
-    if (input.tapped("KeyV") || (pad("Down") && !drive.driving)) tools.togglePhysicsView();
-    if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
-    if (world3d && input.tapped("Period")) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
-    if (input.tapped("KeyH")) hud.toggleHelp();
-    if (input.tapped("KeyJ")) fog.toggle();
-    if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) player.trip();
+    if (world3d && (input.tapped("KeyP") || (game && input.tapped("Escape")) || pad("Menu"))) pause.setPaused(!pause.paused);
+    dev?.keys({ world: world3d, pad, paused, driving: drive.driving, riding });
     if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     const ctl = input.read(raw);
     if (mapScreen?.open) withheld(ctl);
     if (photoOn) {
-      acts!.photo.update(raw, ctl);
+      acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     } else if (hovering) {
       hover.update(raw, ctl, input);
@@ -658,7 +632,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (ctl.punch && !paused) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
-    hud.setDevice(ctl.device, input.mouseLook, drive.driving);
+    own.frame({ real, paused, driving: drive.driving, quiet: !world3d, fps });
     // (with the on-screen controls there it's their button, whatever was touched last)
     doorPrompt?.show(byDoor ? rooms!.prompt : null, touch && ctl.device !== "controller" ? "touch" : ctl.device);
     const pp = player.character.root.position, car = drive.at;
@@ -666,9 +640,9 @@ export async function startReal(s: Shared): Promise<void> {
       camera.getWorldDirection(_dir);
       const sp = drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
       minimap.el.classList.toggle("above-wheel", drive.driving);
-      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, !hover.active && !phone.out && !mapScreen?.open && !photoOn);
+      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap"));
     }
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: tools.paused, photo: photoOn });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
     if (!mapScreen?.open) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
@@ -750,7 +724,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn;
     sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
-    acts?.photo.apply(camera);
+    acts.photo.apply(camera);
     const alt = hovering ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -794,22 +768,7 @@ export async function startReal(s: Shared): Promise<void> {
     const peak = lifeMs.peak, decay = (k: keyof typeof peak, v: number) => { peak[k] = Math.max(peak[k] * 0.995, v); };
     decay("traffic", tc2 - tl); decay("cabs", tt - tc2); decay("people", tp - tt); decay("tiles", tr - tp); decay("parked", te - tr);
     sound.update(real, camera, env, paused);
-    physicsView.update(player, crowd.capsules, [player.rag, ...crowd.bodies]);
-    hud.update(animDt, player, fps, physicsMs, crowd.people.length, paused, { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } });
-    statsWait -= real;
-    if (statsWait <= 0) {
-      statsWait = 0.5;
-      const st = rw.stats, info = renderer.info.render, [lat, lon] = toLatLon(p.x, p.z), ls = realLife.stats;
-      readout.textContent = `Real Kuwait${source!.fixture ? " (made-up tiles)" : ""} · ${lat.toFixed(4)}, ${lon.toFixed(4)}${waiting > 0.2 ? " · waiting for the ground" : ""}\n` +
-        `tiles ${st.near} near, ${st.far} far · ${st.pending} building · ${st.fetching} loading · ground ${Math.round(st.triangles / 1000)}k tris · frame ${Math.round(info.triangles / 1000)}k tris, ${info.calls} draws\n` +
-        `worker ${st.workerMs.toFixed(0)} ms/tile (max ${st.workerMaxMs.toFixed(0)}) · streets ${st.streetsMs.toFixed(1)} ms (max ${st.streetsMaxMs.toFixed(1)}) · world ${st.frameMs.toFixed(1)} ms/frame (max ${st.frameMaxMs.toFixed(1)}) · physics ${st.patches} patches · ${st.memoryMB.toFixed(0)} MB\n` +
-        `buildings ${st.blocks[0]}/${st.blocks[1]}/${st.blocks[2]} tiles at lod 0/1/2 · ${Math.round(st.blockTris / 1000)}k tris · ${st.blocksPending} drawing · worker ${st.blocksWorkerMs.toFixed(0)} ms (max ${st.blocksWorkerMaxMs.toFixed(0)}) · meshes ${st.blocksMs.toFixed(1)} ms (max ${st.blocksMaxMs.toFixed(1)}) · physics ${st.blockBodies} patches, ${st.blockBoxes} boxes (add max ${st.blockAddMaxMs.toFixed(1)} ms) · ${st.lamps} lamps\n` +
-        `life: traffic ${traffic.count} cars on ${ls.roads} roads, ${ls.signals} lights · ${life.out}/${crowd.people.length} people out, ${ls.places} places · ${parked.stats.spots} parked (${parked.stats.drawn} drawn) · ${ls.posts} street lamps, ${lamps.stats.lamps} lit · ${ls.tiles} tiles, ${ls.queued} waiting · ms traffic ${lifeMs.traffic.toFixed(1)}, people ${(lifeMs.people + lifeMs.crowd).toFixed(1)}, tiles ${lifeMs.tiles.toFixed(1)} (step max ${ls.maxMs.toFixed(1)} ${ls.maxWhat}), frame max ${lifeMs.max.toFixed(1)}\n` +
-        `sites: ${realSites.stats.built} built (${realSites.stats.kept} skyline) · ${Math.round(realSites.stats.triangles / 1000)}k tris, ${realSites.stats.draws} meshes · ${realSites.stats.bodies} with physics (${realSites.stats.boxes} boxes) · build last ${realSites.stats.buildMs.toFixed(1)} ms, max ${realSites.stats.buildMaxMs.toFixed(1)} (${realSites.stats.maxWhat}) · ${sitesMs.toFixed(1)} ms/frame (max ${sitesMax.toFixed(1)}) · ${rw.stats.blocksCleared} buildings cleared · ${skyLights.stats.beacons} beacons` +
-        (infra ? `\ninfra: ${infra.stats.tiles} tiles (${infra.stats.loading} coming) · ${infra.stats.drawn}/${infra.stats.instances} models drawn in ${infra.stats.draws} draws, ${Math.round(infra.stats.triangles / 1000)}k tris · fill ${infra.stats.fillMs.toFixed(1)} ms, build max ${infra.stats.buildMaxMs.toFixed(1)} ms · ${infra.stats.bodies} tiles' physics (${infra.stats.boxes} boxes) · ${infra.stats.flares} flares, ${infra.stats.beacons} aviation lights` : "") +
-        (rooms ? `\nrooms: ${rooms.stats.open} buildings open, ${rooms.stats.storeys} storeys · ${Math.round(rooms.stats.triangles / 1000)}k tris · worker ${rooms.stats.workerMs.toFixed(0)} ms (max ${rooms.stats.workerMaxMs.toFixed(0)}) · step max ${rooms.stats.stepMaxMs.toFixed(1)} ms (${rooms.stats.stepMaxWhat}) · ${rooms.stats.frameMs.toFixed(1)} ms/frame${rooms.inside ? ` · in a ${rooms.inside.kind}'s ${rooms.inside.room.kind}` : ""}` : "") +
-        (flora ? `\nflora: ${st.floraTiles} tiles planted, ${st.floraPending} planting · worker ${st.floraMs.toFixed(0)} ms (max ${st.floraMaxMs.toFixed(0)}) · ${flora.stats.near}+${flora.stats.mid} models, ${flora.stats.impostors} impostors · ${Math.round(flora.stats.triangles / 1000)}k tris · ${flora.stats.instances} held · ${flora.stats.fairy} fairy lights` : "");
-    }
+    dev?.frame({ dt: animDt, real, fps, physicsMs, paused, driving: drive.driving, device: ctl.device, people: crowd.people.length, capsules: crowd.capsules, bodies: [player.rag, ...crowd.bodies], drawn: { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } } });
     Kit.sendSigns(renderer);
     phone.drawViewfinder(renderer, scene);
     // (under the map there's nothing to see: the game isn't drawn)
@@ -817,7 +776,7 @@ export async function startReal(s: Shared): Promise<void> {
       env.render(real);
       renderer.render(scene, camera);
     }
-    acts?.photo.afterRender();
+    acts.photo.afterRender();
     input.endFrame();
     frames++;
     fpsTime += real;

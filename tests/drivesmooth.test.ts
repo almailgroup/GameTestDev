@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRIVE_KEY_HELP, DRIVE_PAD_HELP, PAD_HELP } from "../src/engine/core/Input";
+import { CONTROLS, type Control } from "../src/playground/ui/controls";
 import { CREEP, driverInput, easePedal, FOOT, hornNote, settleStop, SOFT, steerLimit, steerSmooth, STOPPED, type Hands, type Roll } from "../src/engine/vehicle/logic";
 import { driveSpec } from "../src/engine/vehicle/specs";
 import { padIcon } from "../src/playground/ui/padIcons";
@@ -177,18 +177,20 @@ describe("the horn's note", () => {
   });
 });
 
-describe("the help lines at the wheel", () => {
+describe("the controls listed at the wheel", () => {
+  const listed = (device: "keyboard" | "controller", title: string) => CONTROLS[device].find(g => g.title === title)!.controls;
+  const by = (list: readonly Control[]) => Object.fromEntries(list.flatMap(([keys, what]) => keys.map(k => [k, what])));
   it("name the horn, the flash, the indicators and the hazard lights for the controller", () => {
-    const what = (button: string) => DRIVE_PAD_HELP.find(([b]) => b === button)?.[1] ?? "";
-    expect(what("L3")).toMatch(/horn/);
-    expect(what("R3")).toMatch(/flash/);
-    expect(what("←")).toMatch(/left signal/);
-    expect(what("→")).toMatch(/right signal/);
-    expect(what("↓")).toMatch(/hazard/);
+    const what = (button: string) => by([...listed("controller", "At the wheel"), ...listed("controller", "Anywhere")])[button] ?? "";
+    expect(what("L3")).toMatch(/horn/i);
+    expect(what("R3")).toMatch(/flash/i);
+    expect(what("←")).toMatch(/left turn signal/i);
+    expect(what("→")).toMatch(/right turn signal/i);
+    expect(what("↓")).toMatch(/hazard/i);
     // (what was there is still there)
     for (const b of ["RT", "LT", "LS", "A", "Y", "RS", "View", "Menu"]) expect(what(b), b).not.toBe("");
     // each with an icon of its own: the sticks pressed in, the D-pad's arm lit
-    for (const [b] of DRIVE_PAD_HELP) expect(padIcon(b), b).toMatch(/^<svg /);
+    for (const [keys] of listed("controller", "At the wheel")) for (const b of keys) expect(padIcon(b), b).toMatch(/^<svg /);
     expect(padIcon("L3")).toMatch(/left stick pressed/);
     expect(padIcon("R3")).toMatch(/right stick pressed/);
     expect(padIcon("L3")).not.toBe(padIcon("LS"));
@@ -198,14 +200,14 @@ describe("the help lines at the wheel", () => {
   });
 
   it("and for the keyboard; on foot the buttons are named as they were", () => {
-    const keys = Object.fromEntries(DRIVE_KEY_HELP);
-    expect(keys.B).toMatch(/horn/);
-    expect(keys.F).toMatch(/flash/);
-    expect(keys.Z).toMatch(/left signal/);
-    expect(keys.C).toMatch(/right signal/);
-    expect(keys.X).toMatch(/hazard/);
-    const foot = Object.fromEntries(PAD_HELP);
-    expect(foot.LS).toMatch(/crouch/);
-    expect(foot.RS).toMatch(/camera behind/);
+    const keys = by(listed("keyboard", "At the wheel"));
+    expect(keys.B).toMatch(/horn/i);
+    expect(keys.F).toMatch(/flash/i);
+    expect(keys.Z).toMatch(/left turn signal/i);
+    expect(keys.C).toMatch(/right turn signal/i);
+    expect(keys.X).toMatch(/hazard/i);
+    const foot = by(listed("controller", "On foot"));
+    expect(foot.L3).toMatch(/crouch/i);
+    expect(foot.R3).toMatch(/camera behind/i);
   });
 });

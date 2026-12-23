@@ -1,4 +1,5 @@
 import type { Input } from "../../engine/core/Input";
+import { fullScreen } from "./fullScreen";
 import { noPageZoom } from "./noZoom";
 
 /**
@@ -7,7 +8,7 @@ import { noPageZoom } from "./noZoom";
  * steering wheel instead: turn it with your thumb, and it springs back straight when you let go; the
  * pedals are on the right. Drag anywhere else to look round. The buttons on the right change with what you're doing: on foot, at the wheel,
  * with the phone out, flying over the map. Along the top: the map, the phone, a car, hover mode,
- * pause, full screen and the playtest panel.
+ * the menu and full screen.
  *
  * Each button stands for a key, so the game reads it exactly as it reads the keyboard.
  */
@@ -170,7 +171,7 @@ const TOP: { label: string; title: string; key: string; modes: Mode[] }[] = [
   { label: "Car", title: "Bring a vehicle", key: "KeyB", modes: ["walk"] },
   { label: "Fly", title: "Hover over the map", key: "KeyO", modes: ["walk", "drive", "hover"] },
   { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "photo"] },
-  { label: "Pause", title: "Pause", key: "KeyP", modes: ["walk", "drive"] },
+  { label: "Menu", title: "Menu", key: "KeyP", modes: ["walk", "drive"] },
 ];
 
 export class TouchControls {
@@ -199,8 +200,10 @@ export class TouchControls {
   private readonly fpsChip = document.createElement("span");
   /** the screen's refresh (Hz), shown with the frame rate */
   hz = 60;
+  /** the frame rate's wanted (the settings' Graphics page) */
+  set showFps(on: boolean) { this.fpsChip.hidden = !on; }
 
-  constructor(stage: HTMLElement, private readonly input: Input, onPanel: () => void) {
+  constructor(stage: HTMLElement, private readonly input: Input) {
     this.el.className = "touch";
     this.stick.className = "t-stick";
     this.knob.className = "t-knob";
@@ -230,6 +233,7 @@ export class TouchControls {
     top.className = "t-top";
     // the frame rate, against the screen's refresh
     this.fpsChip.className = "t-fps";
+    this.fpsChip.hidden = true;
     top.append(this.fpsChip);
     for (const t of TOP) {
       const b = this.tap(t.label, t.title, () => input.touchTap(t.key));
@@ -237,15 +241,8 @@ export class TouchControls {
       top.append(b);
     }
     // full screen, where the browser lets a page have it (not on an iPhone)
-    const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
-    if (root.requestFullscreen || root.webkitRequestFullscreen) {
-      top.append(this.tap("⛶", "Full screen", () => {
-        if (document.fullscreenElement) void document.exitFullscreen();
-        else if (root.requestFullscreen) void root.requestFullscreen().then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape")).catch(() => {});
-        else root.webkitRequestFullscreen?.();
-      }));
-    }
-    top.append(this.tap("⚙", "Playtest panel", onPanel));
+    const full = fullScreen();
+    if (full) top.append(this.tap("⛶", "Full screen", () => full.set(!full.on())));
     // (the top bar stays above the map screen, so the map can be closed again)
     stage.append(this.el, top);
     this.topBar = top;
@@ -263,10 +260,10 @@ export class TouchControls {
 
   private readonly topBar: HTMLElement;
 
-  /** Another button for the top bar, shown always, before the panel's (⚙); `f` runs on the press itself. */
+  /** Another button for the end of the top bar, shown always; `f` runs on the press itself. */
   addTop(label: string, title: string, f: () => void): HTMLButtonElement {
     const b = this.tap(label, title, f);
-    this.topBar.insertBefore(b, this.topBar.lastElementChild);
+    this.topBar.append(b);
     return b;
   }
 
@@ -358,7 +355,7 @@ export class TouchControls {
       if (spec.key === "punch") this.input.touchPunch();
       else if (spec.hold) this.input.touchHold(spec.key, true);
       else this.input.touchTap(spec.key);
-      navigator.vibrate?.(8);
+      this.input.buzz(8);
     });
     const up = (e: PointerEvent) => {
       e.stopPropagation();
@@ -419,7 +416,7 @@ export class TouchControls {
           const was = this.wheelTarget;
           this.wheelTarget = Math.max(-WHEEL_LOCK, Math.min(WHEEL_LOCK, was + angleStep(w.last, a)));
           // (a tick as it reaches full lock, and as it passes straight)
-          if ((Math.abs(this.wheelTarget) >= WHEEL_LOCK && Math.abs(was) < WHEEL_LOCK) || (was !== 0 && Math.sign(was) !== Math.sign(this.wheelTarget))) navigator.vibrate?.(5);
+          if ((Math.abs(this.wheelTarget) >= WHEEL_LOCK && Math.abs(was) < WHEEL_LOCK) || (was !== 0 && Math.sign(was) !== Math.sign(this.wheelTarget))) this.input.buzz(5);
         }
         w.last = a;
       }

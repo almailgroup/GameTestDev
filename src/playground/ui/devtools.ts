@@ -1,5 +1,6 @@
 import { el } from "./panel";
 import { apply, reset, save, type DevSettings } from "../settings";
+import type { Pause } from "./pause";
 
 /**
  * The playtest tools at the top of the panel: go to a part of the course, time (pause, step, slow
@@ -11,7 +12,6 @@ import { apply, reset, save, type DevSettings } from "../settings";
 export interface ToolEvents {
   goTo(index: number): void;
   resetProps(): void;
-  pause(on: boolean): void;
   step(): void;
   timeScale(v: number): void;
   physicsView(on: boolean): void;
@@ -31,7 +31,7 @@ export interface ToolEvents {
 interface Num { label: string; min: number; max: number; step: number; get(): number; set(v: number): void; show?(v: number): string }
 
 /** (`readoutOn`: whether the numbers are on the screen to begin with) */
-export function createTools(spots: { name: string; key: string }[], s: DevSettings, ev: ToolEvents, readoutOn = true) {
+export function createTools(spots: { name: string; key: string }[], s: DevSettings, pause: Pause, ev: ToolEvents, readoutOn = true) {
   const refreshers: (() => void)[] = [];
   const changed = () => { save(s); ev.changed(); };
 
@@ -55,9 +55,8 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
   const m = s.move, f = s.feet, c = s.camera, pu = s.punch, fi = s.fight, rx = s.reflexes, fl = s.flag;
 
   // time
-  let paused = false;
-  const pauseBtn = el("button", { class: "pn-btn", type: "button", onclick: () => setPaused(!paused) }, "Pause");
-  const setPaused = (on: boolean) => { paused = on; pauseBtn.textContent = on ? "Play" : "Pause"; ev.pause(on); };
+  const pauseBtn = el("button", { class: "pn-btn", type: "button", onclick: () => pause.setPaused(!pause.paused) }, "Pause");
+  pause.onChange = on => { pauseBtn.textContent = on ? "Play" : "Pause"; };
   const slow = el("input", { type: "range", min: 0.05, max: 1, step: 0.05, value: 1, "aria-label": "Speed of everything" }) as HTMLInputElement;
   const slowOut = el("output", {}, "100%");
   slow.addEventListener("input", () => { slowOut.textContent = `${Math.round(Number(slow.value) * 100)}%`; ev.timeScale(Number(slow.value)); });
@@ -90,7 +89,7 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
       el("div", { class: "pn-line" },
         el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.ball(false, false) }, el("kbd", {}, "T"), " Throw where you look"),
         el("button", { class: "pn-btn pn-small", type: "button", onclick: () => ev.clearBalls() }, "Clear balls")),
-      el("div", { class: "pn-line pn-gap" }, pauseBtn, el("button", { class: "pn-btn", type: "button", onclick: () => { if (!paused) setPaused(true); ev.step(); } }, "Step")),
+      el("div", { class: "pn-line pn-gap" }, pauseBtn, el("button", { class: "pn-btn", type: "button", onclick: () => { pause.setPaused(true); ev.step(); } }, "Step")),
       el("label", { class: "pn-row" }, el("span", { class: "pn-label" }, "Speed of everything", slowOut), slow, el("span", { class: "pn-ends" }, el("span", {}, "slow motion"), el("span", {}, "normal"))),
       view.row,
       readout.row,
@@ -158,8 +157,8 @@ export function createTools(spots: { name: string; key: string }[], s: DevSettin
 
   return {
     sections,
-    get paused() { return paused; },
-    setPaused,
+    get paused() { return pause.paused; },
+    setPaused: (on: boolean) => pause.setPaused(on),
     /** for the V key */
     togglePhysicsView(): void { view.box.checked = !view.box.checked; ev.physicsView(view.box.checked); },
   };

@@ -1,11 +1,22 @@
 import * as THREE from "three";
-import { DRIVE_KEY_HELP, DRIVE_PAD_HELP, PAD_HELP, type Device } from "../../engine/core/Input";
+import type { Device } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
-import { padIcon } from "../ui/padIcons";
+import { CONTROLS, type Control } from "../ui/controls";
+import { keysHtml } from "../ui/notices";
+
+/** what the developers' keys and buttons do besides (playground/dev), on foot */
+const DEV_CONTROLS: Record<Device, readonly Control[]> = {
+  keyboard: [[["R"], "back to the start"], [["1–9"], "go to"], [["G"], "trip"], [["F"], "ball at you (Shift: heavy)"], [["T"], "throw where you look"], [["Right-click"], "edit someone"], [["V"], "physics view"], [["J"], "haze"], [["."], "step"], [["H"], "hide this"]],
+  controller: [[["B"], "stumble"], [["Y"], "throw a ball"], [["LB"], "ball at you (+RT heavy)"], [["↓"], "physics view"], [["← →"], "test spots"]],
+  touch: [],
+};
+/** the controls in short, for one line: the first words of what each does */
+const brief = (list: readonly Control[], device: Device, padId: string) => list.map(([keys, what]) => `<span class="pad-item">${keysHtml(keys, device, padId)} ${what.split(/[;,:]/)[0]!.toLowerCase()}</span>`).join(" ");
 
 /**
- * The readout in the corner of the view: what the player is doing and the numbers behind it, a graph
- * of speed over the last few seconds (green: moving, grey: asked for), and the controls.
+ * The developers' readout (`?dev=1`) in the corner of the view: what the player is doing and the
+ * numbers behind it, a graph of speed over the last few seconds (green: moving, grey: asked for), and
+ * every control along the bottom.
  */
 
 const HISTORY = 6;
@@ -16,7 +27,6 @@ export class Hud {
   private readonly graph = document.createElement("canvas");
   private readonly help = document.createElement("div");
   private readonly perf = document.createElement("div");
-  private readonly toasts = document.createElement("div");
   private readonly samples: { t: number; v: number; want: number; air: boolean }[] = [];
   private time = 0;
   private last = 0;
@@ -30,38 +40,17 @@ export class Hud {
     this.box.append(this.rows, this.graph);
     this.help.className = "help";
     this.perf.className = "fps";
-    this.toasts.className = "toasts";
-    this.toasts.setAttribute("role", "status");
-    stage.append(this.box, this.help, this.perf, this.toasts);
-    this.setDevice("keyboard", false);
+    stage.append(this.box, this.help, this.perf);
+    this.setDevice("keyboard");
   }
 
   /** The controls shown: for the keyboard or a controller, on foot or (`driving`) at the wheel. */
-  setDevice(device: Device, mouseLook: boolean, driving = false): void {
-    const key = `${device}|${mouseLook}|${driving}`;
+  setDevice(device: Device, driving = false, padId = ""): void {
+    const key = `${device}|${driving}|${padId}`;
     if (this.help.dataset.key === key) return;
     this.help.dataset.key = key;
-    const k = (s: string) => `<kbd>${s}</kbd>`;
-    if (driving) {
-      this.help.innerHTML = device === "controller"
-        ? DRIVE_PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
-        : `${k("W")} accelerate · ${k("S")} brake / reverse · ${k("A")} ${k("D")} steer · ${k("Space")} handbrake · ${k("E")} get out · ${DRIVE_KEY_HELP.map(([b, what]) => `${k(b)} ${what}`).join(" · ")} · ${mouseLook ? "mouse looks round" : "drag to look round"} · ${k("Tab")} map · ${k("P")} pause (viewpoints) · ${k("K")} photo mode · ${k("H")} hide this`;
-      return;
-    }
-    this.help.innerHTML = device === "controller"
-      ? PAD_HELP.map(([b, what]) => `<span class="pad-item">${padIcon(b)} ${what}</span>`).join(" ")
-      : `${k("WASD")} walk · hold ${k("Shift")} run (tap it twice and hold: sprint) · ${k("Space")} jump / climb · ${k("C")} crouch (running: slide) · hold ${k("Q")} aim (or right mouse with mouse look) · click punch · ${k("M")} phone · ${k("G")} trip · ${k("F")} ball at you (${k("Shift")} heavy) · ${k("T")} throw where you look · ${k("E")} get in a vehicle · ${k("B")} bring a vehicle · right-click edit someone · ${mouseLook ? `mouse looks (${k("Esc")} to stop)` : "drag to look, double-click for mouse look"}`
-        + `<br>${k("Tab")} map (destination, or go there) · ${k("O")} hover over the map · ${k("1")}–${k("8")} go to · ${k("R")} back to start · ${k("V")} physics view · ${k("N")} sound · ${k("J")} fog · ${k("P")} pause (viewpoints) · ${k("K")} photo mode · ${k(".")} step · ${k("H")} hide this`;
-  }
-
-  /** A short notice that fades away (a controller connected). */
-  toast(text: string): void {
-    const t = document.createElement("div");
-    t.className = "toast";
-    t.textContent = text;
-    this.toasts.append(t);
-    setTimeout(() => t.classList.add("out"), 2600);
-    setTimeout(() => t.remove(), 3100);
+    const of = (title: string) => CONTROLS[device].find(g => g.title === title)?.controls ?? [];
+    this.help.innerHTML = brief([...of(driving ? "At the wheel" : "On foot"), ...of("Anywhere"), ...(driving ? [] : DEV_CONTROLS[device])], device, padId);
   }
 
   toggleHelp(): void {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { acesTone, FOG, hazeAmount, hazeDepth, injectFog, onScreen } from "../src/world/env/fog3d";
-import { FogSetting, loadFog, saveFog, type FogStore } from "../src/world/env/fogSetting";
+import { Options } from "../src/engine/core/options";
+import { FogSetting } from "../src/world/env/fogSetting";
 
 /** the haze's optical depth summed in small steps along the ray (the density e^(−k·rise) from the eye's σ) */
 function numeric(sigma: number, k: number, d: number, dy: number, n = 20000): number {
@@ -13,7 +14,7 @@ function numeric(sigma: number, k: number, d: number, dy: number, n = 20000): nu
   return sum * d / n;
 }
 
-const memory = (): FogStore & { data: Map<string, string> } => {
+const memory = (): { getItem(k: string): string | null; setItem(k: string, v: string): void; data: Map<string, string> } => {
   const data = new Map<string, string>();
   return { data, getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } };
 };
@@ -107,44 +108,37 @@ describe("the 3D haze", () => {
   });
 });
 
-describe("the fog setting", () => {
+describe("the haze setting", () => {
+  const kept = (store = memory(), query = "") => new Options(store, { query, calm: false, working: true });
+
   it("is on unless kept off, and is kept between visits", () => {
-    const store = memory();
-    expect(loadFog(store)).toBe(true);
-    const env = { fogOn: true };
-    const a = new FogSetting(env, store, "");
+    const store = memory(), env = { fogOn: false };
+    const a = new FogSetting(env, kept(store));
     expect(a.on).toBe(true);
-    let told: boolean | null = null;
-    a.onChange = on => { told = on; };
+    expect(env.fogOn).toBe(true);
     a.toggle();
     expect(a.on).toBe(false);
     expect(env.fogOn).toBe(false);
-    expect(told).toBe(false);
     // (the next visit)
-    const env2 = { fogOn: true };
-    const b = new FogSetting(env2, store, "");
+    const env2 = { fogOn: true }, b = new FogSetting(env2, kept(store));
     expect(b.on).toBe(false);
     expect(env2.fogOn).toBe(false);
     b.set(true);
-    expect(new FogSetting({ fogOn: false }, store, "").on).toBe(true);
+    expect(new FogSetting({ fogOn: false }, kept(store)).on).toBe(true);
   });
 
-  it("takes ?fog=0 / ?fog=1 over what's kept, and ignores what isn't its own", () => {
-    const store = memory();
-    saveFog(store, true);
-    expect(loadFog(store, "?fog=0")).toBe(false);
-    saveFog(store, false);
-    expect(loadFog(store, "?world=real&fog=1")).toBe(true);
-    expect(loadFog(store, "?fog=maybe")).toBe(false);
-    store.data.set("nation965.fog.v1", "{not json");
-    expect(loadFog(store)).toBe(true);
-    store.data.set("nation965.fog.v1", JSON.stringify({ on: "no" }));
-    expect(loadFog(store)).toBe(true);
-    expect(loadFog(null)).toBe(true);
+  it("follows the settings menu, and the address for a visit", () => {
+    const o = kept(), env = { fogOn: false };
+    new FogSetting(env, o);
+    o.set("graphics.fog", false);
+    expect(env.fogOn).toBe(false);
+    o.reset("graphics");
+    expect(env.fogOn).toBe(true);
+    expect(new FogSetting({ fogOn: true }, kept(memory(), "?world=real&fog=0")).on).toBe(false);
   });
 
   it("tells what shows it when it changes, and not when it doesn't", () => {
-    const s = new FogSetting({ fogOn: true }, memory(), "");
+    const s = new FogSetting({ fogOn: true }, kept());
     const seen: boolean[] = [];
     s.watch(on => seen.push(on));
     s.set(true);

@@ -164,6 +164,13 @@ export class Options {
     if (this.get(name) !== was) this.tell(name);
   }
 
+  /** The hour as it is, kept for the next visit where the player chose one (what the address says for this visit isn't theirs). */
+  keepTime(hour: number): void {
+    if (this.visit.has("world.time") || !this.set_.has("world.time") || !(hour >= 0 && hour <= 24)) return;
+    this.set_.set("world.time", hour);
+    this.save();
+  }
+
   /** Put a page's settings (`"sound"`), or all of them, back to the game's own. */
   reset(page?: string): void {
     const gone = OPTION_NAMES.filter(n => (!page || n.startsWith(`${page}.`)) && (this.set_.has(n) || this.visit.has(n)));
