@@ -43,8 +43,8 @@ interface Tile { entries: Entry[]; owner: THREE.Object3D | null; next: number; i
 const SQUARE = 32;
 /** solid this near the focus, let go of beyond, m */
 const SOLID_IN = 200, SOLID_OUT = 250;
-/** none comes or goes nearer than this, m; how often they're looked through, s */
-const UNSEEN = 230, EVERY = 6;
+/** none comes or goes nearer than this, m; how often a tile's are looked through (the next one's each time), s */
+const UNSEEN = 230, EVERY = 1.5;
 const cellKey = (x: number, z: number): number => (Math.floor(x / SQUARE) + 32768) * 65536 + Math.floor(z / SQUARE) + 32768;
 const placeKey = (p: { x: number; z: number }): string => `${Math.round(p.x * 5)},${Math.round(p.z * 5)}`;
 
@@ -53,12 +53,15 @@ export class ParkedPlaces {
   private readonly cells = new Map<number, Cell>();
   /** the cars driven off, for as long as the game's on: their places stay empty */
   private readonly taken = new Set<string>();
+  /** the squares solid now */
+  private readonly live = new Set<Cell>();
   private readonly mine = new Map<CarSpot, Entry>();
   private hour: number;
   private wait = EVERY;
   private fx = NaN;
   private fz = NaN;
   private turn = 0;
+  private next = 0;
 
   constructor(private readonly solids: ParkedSolids | null, /** the time of day (not given: every place is taken) */ private readonly clock: (() => number) | null) {
     this.hour = clock?.() ?? 0;
@@ -67,10 +70,18 @@ export class ParkedPlaces {
   /** how many stand there now */
   get count(): number { return this.mine.size; }
   /** the solid squares in (for a readout, tests) */
-  get bodies(): number { let n = 0; for (const c of this.cells.values()) if (c.body) n++; return n; }
+  get bodies(): number { return this.live.size; }
+
+  /** how many of a kind of place are taken now (worked out once for the hour) */
+  private readonly shares = new Map<string, number>();
+  private share(where: string): number {
+    let v = this.shares.get(where);
+    if (v === undefined) this.shares.set(where, v = occupancy(where, this.hour));
+    return v;
+  }
 
   private wanted(e: Entry): boolean {
-    return !e.gone && (!this.clock || e.at.stay < occupancy(e.at.where, this.hour));
+    return !e.gone && (!this.clock || e.at.stay < this.share(e.at.where));
   }
 
   /**
@@ -137,6 +148,7 @@ export class ParkedPlaces {
   private unsolid(c: Cell): void {
     if (c.body) this.solids?.remove(c.body as never);
     c.body = null;
+    this.live.delete(c);
   }
 
   /** a square's cars made solid as they stand now */
@@ -151,7 +163,7 @@ export class ParkedPlaces {
       const h = Math.min(1.75, k.height - 0.06);
       boxes.push({ size: { x: k.width - 0.14, y: h + 0.35, z: k.length - 0.16 }, pos: { x: s.x, y: s.y + (h - 0.35) / 2, z: s.z }, yaw: s.yaw });
     }
-    if (boxes.length) c.body = this.solids!.addBoxes(boxes, { friction: 0.6 });
+    if (boxes.length) { c.body = this.solids!.addBoxes(boxes, { friction: 0.6 }); this.live.add(c); }
   }
 
   /** Each frame: the squares solid round `focus`, and now and then who's come and gone. */
@@ -161,23 +173,25 @@ export class ParkedPlaces {
     if (this.clock) {
       const now = this.clock(), step = Math.abs(now - this.hour), far = Math.min(step, 24 - step) > 0.4;
       this.wait -= dt;
-      if (far || this.wait <= 0) { this.wait = EVERY; this.hour = now; this.change(focus, far); }
+      if (far || this.wait <= 0) { this.wait = EVERY; this.hour = now; this.shares.clear(); this.change(focus, far); }
     }
     if (!this.solids || (!jump && ++this.turn % 3)) return;
     let room = jump ? 12 : 2;
-    for (const c of this.cells.values()) {
-      const d = Math.hypot(c.x - focus.x, c.z - focus.z);
-      if (d > SOLID_OUT) { if (c.body) { this.unsolid(c); c.stale = true; } }
-      else if (d < SOLID_IN && c.stale && room > 0) { this.solid(c); room--; }
+    for (const c of this.live) if ((c.x - focus.x) ** 2 + (c.z - focus.z) ** 2 > SOLID_OUT * SOLID_OUT) { this.unsolid(c); c.stale = true; }
+    const x = Math.floor(focus.x / SQUARE), z = Math.floor(focus.z / SQUARE), R = Math.ceil(SOLID_IN / SQUARE);
+    for (let ring = 0; ring <= R && room > 0; ring++) for (let a = -ring; a <= ring && room > 0; a++) for (let b = -ring; b <= ring; b += ring && Math.abs(a) < ring ? 2 * ring : 1) {
+      const c = this.cells.get((x + a + 32768) * 65536 + z + b + 32768);
+      if (c?.stale) { this.solid(c); room--; }
     }
   }
 
   /** The hour's gone on: those it's time for come and go (`all`: seen or not). */
   private change(focus: { x: number; z: number }, all: boolean): void {
     const out = new Set<CarSpot>();
-    let n = 0, picks = all ? Infinity : 40;
+    let n = 0, picks = all ? Infinity : 20, k = 0;
+    this.next = (this.next + 1) % Math.max(1, this.tiles.size);
     for (const t of this.tiles.values()) {
-      if (!t.in) continue;
+      if ((k++ !== this.next && !all) || !t.in) continue;
       for (const e of t.entries) {
         const want = this.wanted(e);
         if (want === e.here || (want && e.picked && !e.spot)) continue;

@@ -402,7 +402,7 @@ function mazalla(c: ParkCtx, o: Shade): void {
   const post = paint(o.kind === 1 ? "#8f9496" : "#e6e4dc", Layer.Plain, 0, 0.15), cloth = paint(o.cloth, Layer.Weave), roof = hi + 2.55;
   const P3 = (s: number, m: number, y: number): [number, number, number] => { const q = W(s, m); return [q[0], y, q[1]]; };
   const stand = (s: number, m: number, top: number, t = 0.11): void => {
-    const q = W(s, m), foot = o.ground(q) - 0.25;
+    const q = W(s, m), foot = o.ground(q) - 0.3;
     g.box(q[0], foot, q[1], t, top - foot, t, yaw, post, true);
     c.box(q[0], foot, q[1], t / 2 + 0.01, t / 2 + 0.01, top, yaw);
     c.stood.add(q[0], q[1], t / 2 + 0.02, t / 2 + 0.02, yaw);
@@ -449,7 +449,7 @@ function mazalla(c: ParkCtx, o: Shade): void {
 
 /** what people put out by the street: pots by the door, posts that keep their own place free */
 function trimmings(c: ParkCtx, o: { W: (s: number, m: number) => P2; yaw: number; y: (s: number, m: number) => number; from: number; to: number; door: number | null; D: number; r: () => number; bays: number[]; pitch: number }): void {
-  const { W, r, y, yaw } = o, g = c.g;
+  const { W, r, y, yaw } = o, g = c.g, under = (q: P2): number => c.env.ground(q[0] + c.ox, q[1] + c.oz) - 0.3;
   if (o.door !== null && r() < 0.3) {
     const pot = paint(["#b9714d", "#d9d3c4", "#6b6f72", "#c9b48b"][Math.floor(r() * 4)]!, Layer.Concrete), leaf = paint("#5f7440");
     for (const s of [o.door - 0.98, o.door + 0.98]) {
@@ -457,7 +457,7 @@ function trimmings(c: ParkCtx, o: { W: (s: number, m: number) => P2; yaw: number
       if (s < o.from + 0.3 || s > o.to - 0.3 || !c.stood.free(q[0], q[1], 0.2, 0.2, yaw, 0.03)) continue;
       g.box(q[0], b, q[1], 0.38, 0.42, 0.38, yaw, pot);
       for (const t of [0, 1.05, 2.1]) g.box(q[0], b + 0.42, q[1], 0.42, 0.34 + 0.1 * Math.sin(t * 3), 0.05, yaw + t, leaf, false);
-      c.box(q[0], b - 0.1, q[1], 0.19, 0.19, b + 0.6, yaw);
+      c.box(q[0], under(q), q[1], 0.19, 0.19, b + 0.6, yaw);
       c.stood.add(q[0], q[1], 0.2, 0.2, yaw);
     }
   } else if (o.door !== null && r() < 0.24) {
@@ -468,7 +468,7 @@ function trimmings(c: ParkCtx, o: { W: (s: number, m: number) => P2; yaw: number
       if (s < o.from + 0.2 || s > o.to - 0.2 || !c.stood.free(q[0], q[1], 0.08, 0.08, yaw, 0.04)) return;
       P.push([q[0], b, q[1]]);
     }
-    for (const q of P) { g.cyl(q[0], q[1], q[2], 0.05, 0.05, 0.75, 6, steel); c.box(q[0], q[1] - 0.1, q[2], 0.05, 0.05, q[1] + 0.75, yaw); c.stood.add(q[0], q[2], 0.07, 0.07, yaw); }
+    for (const q of P) { g.cyl(q[0], q[1], q[2], 0.05, 0.05, 0.75, 6, steel); c.box(q[0], under([q[0], q[2]]), q[2], 0.05, 0.05, q[1] + 0.75, yaw); c.stood.add(q[0], q[2], 0.07, 0.07, yaw); }
     const A = P[0]!, B = P[1]!, M: [number, number, number] = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + 0.5, (A[2] + B[2]) / 2];
     bar(g, [A[0], A[1] + 0.68, A[2]], M, 0.025, chain);
     bar(g, M, [B[0], B[1] + 0.68, B[2]], 0.025, chain);
@@ -485,5 +485,5 @@ function sheet(c: ParkCtx, at: P2, y: number, yaw: number): void {
   const L = COVER.map(half), nrm = (a: number[], b: number[], d: number[]): [number, number, number] => { const e = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!], f = [d[0]! - a[0]!, d[1]! - a[1]!, d[2]! - a[2]!], n = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!], l = Math.hypot(n[0]!, n[1]!, n[2]!) || 1; return [n[0]! / l, n[1]! / l, n[2]! / l]; };
   for (let k = 0; k + 1 < L.length; k++) for (let q = 0; q < 6; q++) { const a = L[k]![q]!, b = L[k]![q + 1]!, d = L[k + 1]![q + 1]!, e = L[k + 1]![q]!; g.quad(e, d, b, a, nrm(e, d, a), p); }
   for (const [e, s] of [[0, 1], [L.length - 1, -1]] as const) { const l = L[e]!; for (let q = 0; q < 3; q++) { const A = l[q]!, B = l[q + 1]!, C = l[5 - q]!, D = l[6 - q]!; if (s > 0) g.quad(D, C, B, A, [-sn, 0, -cs], p); else g.quad(A, B, C, D, [sn, 0, cs], p); } }
-  c.box(at[0], y - 0.3, at[1], 0.95, 2.4, y + 1.35, yaw);
+  c.box(at[0], Math.min(y, ...[-1.8, 0, 1.8].map(l => c.env.ground(at[0] + l * sn + c.ox, at[1] + l * cs + c.oz))) - 0.45, at[1], 0.95, 2.4, y + 1.35, yaw);
 }
