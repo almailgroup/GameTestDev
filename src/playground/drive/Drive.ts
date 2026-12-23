@@ -102,7 +102,7 @@ export interface DriveOptions {
   night: () => number;
   /** the traffic: told where the driven vehicle is (it brakes for it), and asked where it is (summoning) */
   traffic?: {
-    obstacles: { x: number; y: number; z: number; r: number }[];
+    obstacles: { x: number; y: number; z: number; r: number; vx?: number; vz?: number }[];
     near(x: number, z: number, r: number): readonly { x: number; z: number; kind: { length: number } }[];
     /** its wrecks near (their tyres mark the road) */
     readonly crashedNear?: readonly CrashCar[];
@@ -648,7 +648,7 @@ export class Drive {
     const live = c.live!;
     live.velocity(V2);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), reach = c.spec.length / 2 - c.spec.width / 2;
-    if (traffic) for (const s of [1, -1]) traffic.obstacles.push({ x: m.position.x + fx * reach * s, y: m.position.y, z: m.position.z + fz * reach * s, r: c.spec.width / 2 + 0.3 });
+    if (traffic) for (const s of [1, -1]) traffic.obstacles.push({ x: m.position.x + fx * reach * s, y: m.position.y, z: m.position.z + fz * reach * s, r: c.spec.width / 2 + 0.3, vx: V2.x, vz: V2.z });
     const going = live.forwardSpeed;
     if (this.o.crowd && Math.abs(going) > 2) {
       const s = going > 0 ? 1 : -1;

@@ -25,6 +25,8 @@ export interface Road {
    */
   a?: number;
   b?: number;
+  /** part of a roundabout: whoever's on it goes first, and those coming onto it wait for a gap */
+  ring?: boolean;
   /** a lane between buildings, a car park's aisle: nobody drives through, but people walk along it */
   lane?: boolean;
   /** how much of the usual traffic is on it (1): a road few drive has less */

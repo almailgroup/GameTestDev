@@ -17,12 +17,14 @@ import type { Traffic } from "../../src/world/traffic/Traffic";
 export interface InnerCar {
   alive: boolean; uid: number; kind: { name: string; width: number; length: number };
   x: number; z: number; hx: number; hz: number; v: number; steer: number; ind: number;
-  lat: number; lane: number; dir: number; s: number; turning: boolean; wreck: unknown; held: boolean; halt: number;
-  path: { offset(dir: number, lane: number): number; lanes: number; len: number; road: { speed: number; kind: string } } | null;
+  lat: number; /** how far across from its lane it is with a move across (not its driver's wandering in it) */ off: number; lane: number; dir: number; s: number; turning: boolean; wreck: unknown; held: boolean; halt: number;
+  path: { offset(dir: number, lane: number): number; lanes: number; laneW: number; len: number; road: { speed: number; kind: string } } | null;
   link: { round?: boolean; straight: number; junction: unknown } | null;
   u: unknown; through: unknown; solid: number; kerb: boolean; filter: boolean; braking: boolean;
   /** braking in earnest (an emergency, or out of room): only the eased traffic says so */
   firm?: boolean;
+  /** its driver (drivers.ts): how they signal (0 in good time, 1 late, 2 not at all) */
+  who: { signals: number; bold: number };
 }
 
 export const innerCars = (t: Traffic): InnerCar[] => (t as unknown as { cars: InnerCar[] }).cars;
@@ -37,7 +39,7 @@ export interface Worst { value: number; t: number; uid: number; kind: string; do
 
 interface Track {
   uid: number; n: number; doing: Doing; since: number;
-  x: number; z: number; yaw: number; v: number; steer: number; lat: number; path: unknown; dir: number; turning: boolean; lane: number;
+  x: number; z: number; yaw: number; v: number; steer: number; lat: number; off: number; path: unknown; dir: number; turning: boolean; lane: number;
   vx: number; vz: number; ax: number; az: number; has: number;
   acc: number; hasAcc: boolean;
   yawRate: number; hasYaw: boolean;
@@ -59,7 +61,7 @@ export interface Turned { uid: number; kind: string; what: Doing; t0: number; t1
  * should have had (`side`: +1 left, −1 right), seconds that was on before it moved, during and
  * after (`after`: still being counted; `cut`: a turn's own signal took over), and seconds the other one was on; `back`: it's the way back from one given up (`aborted`).
  */
-export interface LaneMove { uid: number; kind: string; t0: number; t1: number; from: number; to: number; side: number; v: number; indBefore: number; indDuring: number; indAfter: number; after: boolean; cut: boolean; wrong: number; done: boolean; back: boolean; aborted: boolean; maxLatV: number; why: number }
+export interface LaneMove { uid: number; kind: string; t0: number; t1: number; from: number; to: number; side: number; v: number; indBefore: number; indDuring: number; indAfter: number; after: boolean; cut: boolean; wrong: number; done: boolean; back: boolean; aborted: boolean; maxLatV: number; why: number; /** how its driver signals: 0 in good time, 1 late, 2 not at all */ signals: number }
 
 export class TrafficLog {
   /** the largest of each measure, by what the vehicle was doing */
@@ -94,13 +96,13 @@ export class TrafficLog {
       let k = this.tracks.get(c.uid);
       const yaw = Math.atan2(c.hx, c.hz);
       if (!k) {
-        k = { uid: c.uid, n: 0, doing: "cruise", since: 0, x: 0, z: 0, yaw: 0, v: 0, steer: 0, lat: 0, path: null, dir: 1, turning: false, lane: 0, vx: 0, vz: 0, ax: 0, az: 0, has: 0, acc: 0, hasAcc: false, yawRate: 0, hasYaw: false, latV: 0, latA: 0, hasLat: 0, link: null, turnKind: "handover", turnEnd: -9, ind: 0, seen: 0, indOn: 0, indSide: 0, firmAt: -9, turn: null };
+        k = { uid: c.uid, n: 0, doing: "cruise", since: 0, x: 0, z: 0, yaw: 0, v: 0, steer: 0, lat: 0, off: 0, path: null, dir: 1, turning: false, lane: 0, vx: 0, vz: 0, ax: 0, az: 0, has: 0, acc: 0, hasAcc: false, yawRate: 0, hasYaw: false, latV: 0, latA: 0, hasLat: 0, link: null, turnKind: "handover", turnEnd: -9, ind: 0, seen: 0, indOn: 0, indSide: 0, firmAt: -9, turn: null };
         this.tracks.set(c.uid, k);
       }
       k.seen = stamp;
       // (a wreck goes where the physics takes it; one being held is pulled up hard on purpose)
       if (c.wreck || this.skip?.(c)) { k.n = 0; k.has = 0; k.hasAcc = false; k.hasYaw = false; k.hasLat = 0; this.moving.delete(c.uid); continue; }
-      const mid = c.path ? c.path.offset(c.dir, c.lane) : c.lat, slim = c.kind.width < 1;
+      const slim = c.kind.width < 1;
       // what it's doing
       if (c.turning && !k.turning) {
         const l = k.link as (InnerCar["link"] & { side?: number }) | null;
@@ -116,7 +118,7 @@ export class TrafficLog {
       // (an emergency, and the half second after it as the brakes come off again)
       if (c.firm) k.firmAt = this.time;
       const doing: Doing = c.held ? "held" : this.time - k.firmAt < 0.5 ? "hard" : c.turning ? k.turnKind : this.time - k.turnEnd < 0.75 ? "after-turn" : c.halt ? "bus" : slim ? "weave"
-        : Math.abs(c.lat - mid) > 0.03 || (this.moving.has(c.uid) && !this.moving.get(c.uid)!.done) ? "lane" : c.v < 0.6 ? "stop" : "cruise";
+        : Math.abs(c.off) > 0.03 || (this.moving.has(c.uid) && !this.moving.get(c.uid)!.done) ? "lane" : c.v < 0.6 ? "stop" : "cruise";
       this.steps.set(doing, (this.steps.get(doing) ?? 0) + 1);
       if (k.n > 0 && dt > 0) {
         const dx = c.x - k.x, dz = c.z - k.z, vx = dx / dt, vz = dz / dt, went = Math.hypot(dx, dz);
@@ -171,29 +173,29 @@ export class TrafficLog {
         k.yawRate = yawRate; k.hasYaw = true;
         if (k.turn && Math.abs(yawRate) > k.turn.yawMax) k.turn.yawMax = Math.abs(yawRate);
         this.note("steerRate", Math.abs(c.steer - k.steer) / dt, c, doing, note);
-        this.lanes(c, k, dt, mid, slim);
+        this.lanes(c, k, dt, slim);
       }
-      k.n++; k.x = c.x; k.z = c.z; k.yaw = yaw; k.v = c.v; k.steer = c.steer; k.lat = c.lat; k.path = c.path; k.dir = c.dir; k.turning = c.turning; k.lane = c.lane;
+      k.n++; k.x = c.x; k.z = c.z; k.yaw = yaw; k.v = c.v; k.steer = c.steer; k.lat = c.lat; k.off = c.off; k.path = c.path; k.dir = c.dir; k.turning = c.turning; k.lane = c.lane;
       k.link = c.link; k.doing = doing; k.ind = c.ind;
     }
     for (const [uid, k] of this.tracks) if (k.seen !== stamp) { this.tracks.delete(uid); this.moving.delete(uid); }
   }
 
   /** Follow a lane change: from when the car takes another lane to when it's in the middle of it, and its indicator the while. */
-  private lanes(c: InnerCar, k: Track, dt: number, mid: number, slim: boolean): void {
+  private lanes(c: InnerCar, k: Track, dt: number, slim: boolean): void {
     let m = this.moving.get(c.uid);
     if (slim || c.kerb || !c.path) { if (m) this.moving.delete(c.uid); }
     else {
-      const same = c.path === k.path && c.dir === k.dir, off = c.lat - mid, latV = same ? (c.lat - k.lat) / dt : 0;
+      const same = c.path === k.path && c.dir === k.dir, off = c.off, latV = same ? (off - k.off) / dt : 0;
       if (same && c.lane !== k.lane && !c.turning && !k.turning) {
         const side = c.lane > k.lane ? -1 : 1, back = !!m && !m.done;
         if (m && !m.done) m.aborted = true;
-        m = { uid: c.uid, kind: c.kind.name, t0: this.time, t1: 0, from: k.lane, to: c.lane, side, v: c.v, indBefore: k.indSide === side ? k.indOn : 0, indDuring: 0, indAfter: 0, after: true, cut: false, wrong: 0, done: false, back, aborted: false, maxLatV: 0, why: (c as InnerCar & { sigWhy?: number }).sigWhy ?? 0 };
+        m = { uid: c.uid, kind: c.kind.name, t0: this.time, t1: 0, from: k.lane, to: c.lane, side, v: c.v, indBefore: k.indSide === side ? k.indOn : 0, indDuring: 0, indAfter: 0, after: true, cut: false, wrong: 0, done: false, back, aborted: false, maxLatV: 0, why: (c as InnerCar & { sigWhy?: number }).sigWhy ?? 0, signals: c.who.signals };
         this.moving.set(c.uid, m);
         this.moves.push(m);
       } else if (m && !m.done) {
         m.maxLatV = Math.max(m.maxLatV, Math.abs(latV));
-        if (c.ind === m.side) m.indDuring += dt; else if (c.ind !== 0) m.wrong += dt;
+        if (c.ind === m.side) m.indDuring += dt; else if (c.ind === -m.side) m.wrong += dt;
         if (Math.abs(off) < 0.03 && Math.abs(latV) < 0.02) { m.done = true; m.t1 = this.time; }
       } else if (m) {
         if (m.after && c.ind === m.side) m.indAfter += dt;

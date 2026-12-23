@@ -159,7 +159,7 @@ export interface TrafficCabsOptions {
   seed?: number;
 }
 
-const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3();
+const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), B0 = new THREE.Vector3();
 const V = new THREE.Vector3();
 const SPHERE = new THREE.Sphere();
 
@@ -460,6 +460,10 @@ export class TrafficCabs implements Jacker {
     else {
       const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw), cp = 1 / Math.hypot(1, s.slope), sp = s.slope * cp;
       BX.set(hz, 0, -hx); BY.set(-hx * sp, cp, -hz * sp); BZ.set(hx * cp, sp, hz * cp);
+      // (leaning on its springs)
+      B0.copy(BY);
+      BY.addScaledVector(BX, -s.roll).addScaledVector(BZ, -s.dip).normalize();
+      BX.addScaledVector(B0, s.roll).normalize(); BZ.crossVectors(BX, BY);
       M.makeBasis(BX, BY, BZ);
       root.quaternion.setFromRotationMatrix(M);
     }
@@ -467,7 +471,7 @@ export class TrafficCabs implements Jacker {
     rig.detail(this.eye);
     root.updateMatrixWorld(true);
     rig.wheels.forEach((w, j) => { w.rotation.x = s.spin; w.rotation.y = j < 2 ? s.steer : 0; });
-        standRig(rig, spokeBlur(s.speed / Math.max(0.2, rig.tyres[0]?.hub.value.w ?? 0.35), this.frameMean), this.rims);
+    standRig(rig, spokeBlur(s.speed / Math.max(0.2, rig.tyres[0]?.hub.value.w ?? 0.35), this.frameMean), this.rims, undefined, s.wrecked ? 0 : s.roll, s.wrecked ? 0 : s.dip);
     // the steering wheel from the road wheels' turn, at the car's own ratio
     const want = wheelAngle(s.steer, cab.lock, rig.steering.lockAngle);
     cab.wheel += (want - cab.wheel) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
@@ -508,7 +512,7 @@ export class TrafficCabs implements Jacker {
   }
 
   private lamps(cab: Cab, s: Seen, dt: number): void {
-    cab.rig.lights.set({ head: s.head, brake: s.braking ? 1 : 0, reverse: 0, indicator: s.ind > 1.5 ? 2 : s.ind > 0 ? 1 : s.ind < 0 ? -1 : 0, drl: 1, beams: false }, dt);
+    cab.rig.lights.set({ head: s.head, brake: s.braking ? 1 : 0, reverse: 0, indicator: s.ind > 1.5 ? 2 : s.ind > 0 ? 1 : s.ind < 0 ? -1 : 0, drl: 1, beams: false, flash: s.flash > 0.4 ? 1 : 0 }, dt);
   }
 
   // ---- drivers -------------------------------------------------------------------------------------
