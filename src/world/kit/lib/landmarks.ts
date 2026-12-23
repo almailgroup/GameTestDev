@@ -3,6 +3,7 @@ import { Kit, rng, type Shape } from "../Kit";
 import { dhow } from "./props";
 import { sparkleRound } from "./malls";
 import { flatRoof } from "./roofs";
+import { entrance, groundFloor, podiumBlock } from "./street";
 
 /**
  * Kuwait City's landmarks and coastal structures: the Kuwait Towers, the Liberation Tower, Al Hamra,
@@ -327,10 +328,10 @@ export function liberationTower(k: Kit): void {
   for (let i = 0; i < 16; i++) { const c = Math.cos(i * TAU / 16), s2 = Math.sin(i * TAU / 16); k.beam(c * 4.8, P0 - 9, s2 * 4.8, c * 12.5, P0 - 0.2, s2 * 12.5, 0.5, "#c4bfb0"); }
   for (const [h, r] of [[P0 + 30, 2.6], [P0 + 40, 2.1]] as const) stack(k, 0, h, 0, [[0, r, "#9aa0a4"], [0.05, r + 1.4, "#b9bec2"], [1.2, r + 1.4, "#9aa0a4"], [1.25, r]], 8);
   // windows of the base building
-  lathe(k, 0, 0, 0, [[22.06, 1.4], [22.06, 5.6]], 32, i => i % 3 === 0 ? null : rnd() < 0.35 ? [COOL, { night: 0.55, gloss: 0.6 }] : [GLASS, { gloss: 0.8 }]);
+  groundFloor(k, Array.from({ length: 12 }, (_, i) => [Math.cos(i * TAU / 12) * 22, Math.sin(i * TAU / 12) * 22] as [number, number]), { h: 6, stone: "#b3a88f", metal: "#cfc6b0", doors: false });
   lathe(k, 0, 0, 0, [[14.3, 8.4], [13.7, 12.8]], 24, i => i % 2 ? null : rnd() < 0.4 ? [WARM, { night: 0.55 }] : [GLASS, { gloss: 0.8 }]);
-  k.box(0, 0, 23.5, 12, 4.6, 3, "#e7e0cf");
-  panel(k, 0, 0, 25.02, 8, 3.4, GLASS, { gloss: 0.8, night: 0.2 });
+  k.box(0, 0, 23.5, 12, 5.4, 3, "#e7e0cf");
+  k.place(0, 0, 24.9, 0, () => entrance(k, 8, "#b9ae95", 4.6));
   k.lod(2);
   for (let i = 0; i < 6; i++) {
     const a = i * TAU / 6 + 0.3, h = P0 + (i % 2 ? 31 : 41), r = i % 2 ? 4.3 : 3.8;
@@ -459,19 +460,16 @@ export function alHamra(k: Kit): void {
   k.halo(0, H - 14, R * 0.5, 44, "#d8e8ff", 0.55, true);
   // the podium
   const pw = 54, pd = 30, px = 8, pz = -R - pd / 2 + 4;
-  k.box(px, 0, pz, pw, 12, pd, "#e3dac4");
+  podiumBlock(k, px, pz, pw, pd, 12, "#e3dac4");
+  k.lod(0);
   k.solid(R / 2, 0, R, 2 * R, 0, Y0);
   k.solid(-R / 2, -R / 2, R, R, 0, Y0);
   k.solid(-C / 2, C / 2, C, C, 0, Y0);
-  k.solid(px, pz, pw, pd, 0, 12);
-
+  // the tower's ground floor, round its three glass sides and the half of its front that's there
+  groundFloor(k, [[0, R], [R, R], [R, -R], [-R, -R], [-R, 0], [0, 0]], { h: 6, stone: "#cfc5ac", on: i => i < 4 });
   k.lod(1);
-  faces(k, px, pz, pw, pd, (len, side) => {
-    if (side === 2) return;
-    for (let s = 0; s < 3; s++) panel(k, 0, 1 + s * 3.8, 0.05, len - 3, 2.4, s === 0 ? COOL : GLASS, { gloss: 0.8, night: s === 0 ? 0.5 : 0.12 });
-  });
   slab(k, -11, 0.06, 11, 18, 18, "#d9d0bc");
-  flatRoof(k, px, pz, pw, pd, 12, { wall: "#e3dac4", cope: "#d2c8b0", deck: "#c6bda9", high: 1.1, seed: 5, hall: true });
+  flatRoof(k, px, pz, pw, pd, 12, { wall: "#e3dac4", high: 0, seed: 5, hall: true });
 }
 
 // ---- the water towers ------------------------------------------------------------------------------

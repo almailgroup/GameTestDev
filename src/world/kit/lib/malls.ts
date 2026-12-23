@@ -4,6 +4,7 @@ import type { Life } from "./places";
 import * as props from "./props";
 import { fin, strip } from "./bars";
 import { craft } from "./boats";
+import { entrance, groundFloor } from "./street";
 
 /**
  * Kuwait's big malls, as they stand (docs/landmarks.md has the references): The Avenues in Al Rai
@@ -803,7 +804,9 @@ export function ringTower(k: Kit, ring: readonly P2[], ground: Ground, h: number
   }
   ringFill(k, top, h, "#8d969b");
   ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, h, 8, 0.4);
-  if (o.podium) { ringBand(k, ring, 0, o.podium, 2.5, "#d9d1c0"); }
+  // (its foot: a podium with its glazed floor and its doors, or the tower's own ground floor)
+  if (o.podium) { const out = offsetRing(ring, 2.5); ringBand(k, ring, 0, o.podium, 2.5, "#d9d1c0"); groundFloor(k, out, { h: Math.min(5.6, o.podium - 1.4), stone: "#8f8a82" }); ringBand(k, out, o.podium - 0.3, o.podium + 0.7, 0.2, "#c9bfab"); k.lod(0); }
+  else { groundFloor(k, ring, { h: 6.2, metal: String(frame) }); k.lod(0); }
   // the crown's lights round its top, and the beacons
   ringBand(k, top, h - 0.6, h + 0.2, 0.15, o.crown ?? "#fff0d6", { crown: 1 });
   for (let i = 0; i < top.length; i += Math.max(1, Math.floor(top.length / 4))) k.beacon(top[i]![0], h + 0.5, top[i]![1], 2.6);
@@ -841,6 +844,13 @@ export function steppedTower(k: Kit, ring: readonly P2[], ground: Ground, h: num
   // the lobby's glass, set back under the first floor's slab
   const base = offsetRing(ring, -1.2);
   ringWalls(k, base, ground, 0, lobby, "#8fb1c2", { gloss: 0.8, night: 0.45 });
+  groundFloor(k, base, { h: lobby - 0.1, metal: "#dfe4e6", doors: false });
+  {
+    // (its doors in the middle of its longest side)
+    let e = 0, long = 0; base.forEach((p, i) => { const q = base[(i + 1) % base.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > long) { long = L; e = i; } });
+    const p = base[e]!, q = base[(e + 1) % base.length]!; k.place((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, faceYaw(edgeNormals(base)[e]!), () => entrance(k, Math.min(10, long * 0.8), "#dfe4e6"));
+  }
+  k.lod(0);
   ringBand(k, ring, lobby - 0.2, lobby + 1.2, 0, "#e9ece9");
   ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, h, 6, 1.2);
   y0 = lobby + 1.2;
