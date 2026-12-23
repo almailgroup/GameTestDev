@@ -471,7 +471,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
   const drive = new Drive({
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, parked: realLife.parking,
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s) },
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,

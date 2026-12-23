@@ -1251,6 +1251,7 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
   if (lod === 0 && roads) {
     const kerbs = new Kerbs(roads, ox, oz, env.mobile);
     for (const [x, z] of kerbs.lamps) c.stood.add(x, z, 0.15, 0.15, 0);
+    for (const [x, z] of kerbs.signs) c.stood.add(x, z, 0.2, 0.2, 0);
     // (what's solid already: walls, steps, shades' posts; not what's over a car's roof)
     for (let q = 0; q < c.boxes.length; q += 7) { const B = c.boxes; if (B[q + 1]! - B[q + 4]! < env.ground(B[q]!, B[q + 2]!) + 1.9) c.stood.add(B[q]! - ox, B[q + 2]! - oz, B[q + 3]!, B[q + 5]!, B[q + 6]!); }
     for (const { b, plan: p } of all) {

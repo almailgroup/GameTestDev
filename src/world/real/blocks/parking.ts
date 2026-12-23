@@ -76,6 +76,8 @@ export class Kerbs {
   private readonly segs = new Map<number, number[]>();
   private readonly S: { r: PackedRoad; ax: number; az: number; bx: number; bz: number; ya: number; yb: number; s: number; l: number; len: number }[] = [];
   readonly lamps: P2[] = [];
+  /** where a speed limit's sign may stand */
+  readonly signs: P2[] = [];
 
   constructor(roads: readonly PackedRoad[], ox: number, oz: number, mobile: boolean) {
     for (const r of roads) {
@@ -94,7 +96,11 @@ export class Kerbs {
           (this.segs.get(key) ?? this.segs.set(key, []).get(key)!).push(id);
         }
         // (life/roads.ts lampPosts)
-        for (const q of lamps) if (q.s >= s && q.s < s + l) { const t = (q.s - s) / l, off = (r.width / 2 + KERB_W + 0.12) * q.side; this.lamps.push([ax + (bx - ax) * t - ((bz - az) / l) * off, az + (bz - az) * t + ((bx - ax) / l) * off]); }
+        const by = (list: P2[], q: number, off: number): void => { if (q >= s && q < s + l) { const t = (q - s) / l; list.push([ax + (bx - ax) * t - ((bz - az) / l) * off, az + (bz - az) * t + ((bx - ax) / l) * off]); } };
+        for (const q of lamps) by(this.lamps, q.s, (r.width / 2 + KERB_W + 0.12) * q.side);
+        // (roadside/plan.ts: 40 m in from a junction, on the right)
+        if (len >= 70 && r.ja) by(this.signs, 40, r.width / 2 + KERB_W + 0.6);
+        if (len >= 70 && r.jb && !r.oneWay) by(this.signs, len - 40, -(r.width / 2 + KERB_W + 0.6));
         s += l;
       }
     }

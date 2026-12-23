@@ -22,7 +22,11 @@ describe("the bays' vehicles", () => {
     expect(full.length).toBeGreaterThan(80);
     expect(full.length).toBeLessThan(170);
     expect(new Set(full.map(c => c!.kind)).size).toBeGreaterThan(4);
-    for (const c of full) { expect(c!.y).toBe(2); expect(Math.abs(c!.yaw - 0.4)).toBeLessThan(0.04); }
+    for (const c of full) { expect(c!.y).toBe(2); expect(Math.abs(c!.yaw - 0.4)).toBeLessThan(0.085); }
+    // (each a little its own way: in line mostly, no two the same)
+    expect(full.filter(c => Math.abs(c!.yaw - 0.4) < 0.036).length / full.length).toBeGreaterThan(0.85);
+    expect(new Set(full.map(c => c!.yaw.toFixed(5))).size).toBeGreaterThan(full.length * 0.95);
+    cars.forEach((c, i) => { const b = bays("car")[i]!; if (c) expect(Math.hypot(c.x - b.x, c.z - b.z)).toBeLessThan(0.33); });
     const pickups = bays("pickup").map(b => bayCar(b, 0, null)).filter(c => c);
     expect(pickups.length).toBeGreaterThan(120);
     for (const c of pickups) expect(catalogModel(c!.kind)!.category).toBe("pickup");
@@ -83,9 +87,18 @@ describe("the bays' vehicles", () => {
     b.update(1, 1000, -400);
     expect(boxes.size).toBe(b.count);
     for (const x of boxes as Set<{ size: { x: number; y: number; z: number }; at: { y: number } }>) { expect(x.size.z).toBeGreaterThan(4.4); expect(x.at.y - x.size.y / 2).toBeCloseTo(7.25, 3); }
+    // (one's driven off: it and its box are gone, and stay gone)
+    const n = b.count, [s] = b.near(1000, -400, 60, []);
+    expect(b.take(s!)).toBe(true);
+    expect(b.take(s!)).toBe(false);
+    expect(boxes.size).toBe(n - 1);
+    expect(CAR_SPOTS.list).not.toContain(s);
     held = [];
     b.update(1, 1000, -400);
     expect(boxes.size).toBe(0);
+    held = bays("pickup", 30);
+    b.update(1, 1000, -400);
+    expect(b.count).toBe(n - 1);
   });
 });
 
