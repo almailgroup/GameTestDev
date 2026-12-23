@@ -207,7 +207,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 
 <!-- controls: from src/playground/ui/controls.ts (UPDATE_README=1 npx vitest run tests/controls.test.ts) -->
 
-#### Keyboard and mouse
+#### Keyboard
 
 | On foot | |
 | --- | --- |

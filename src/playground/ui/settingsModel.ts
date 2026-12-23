@@ -102,7 +102,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
   const graphics: Row[] = [
     {
       kind: "choice", id: "graphics.quality", label: "Quality",
-      about: () => (values().quality === "auto" ? "Automatic keeps the best picture this device can hold at its screen's speed. When it can't keep up it still draws less for a while, whatever the rows below say." : "The whole picture at once. Automatic finds the best this device can hold by itself."),
+      about: () => (values().quality === "auto" ? "Automatic keeps the best picture this device can hold. If it falls behind, it draws less for a while, whatever the rows below say." : "The whole picture at once. Automatic finds the best this device can hold by itself."),
       choices: () => QUALITY.map(([value, label]) => ({ value, label })),
       get: () => values().quality,
       instead: () => (singles() ? "Custom" : null),

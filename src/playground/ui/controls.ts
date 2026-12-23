@@ -124,7 +124,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     ] },
   ],
 };
-export const CONTROL_TABS: readonly { id: Device; title: string }[] = [{ id: "keyboard", title: "Keyboard and mouse" }, { id: "controller", title: "Controller" }, { id: "touch", title: "Touch" }];
+export const CONTROL_TABS: readonly { id: Device; title: string }[] = [{ id: "keyboard", title: "Keyboard" }, { id: "controller", title: "Controller" }, { id: "touch", title: "Touch" }];
 
 /** The short hint as the game starts, and the first time at the wheel (a touch screen's buttons say it themselves: none). */
 export function hintFor(device: Device, driving: boolean): readonly Control[] {

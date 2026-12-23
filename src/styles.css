@@ -75,6 +75,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .pn-group[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .pn-group > .pn-row { padding: 0 10px; }
 .fps { bottom: auto; top: 12px; left: auto; right: 12px; }
+.fps.rate { background: rgb(52 58 66 / 0.66); color: #fff; }
 
 /* notices (a controller connected) */
 /* a short reminder of the controls, for the first seconds */

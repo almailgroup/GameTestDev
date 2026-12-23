@@ -120,6 +120,9 @@ export class GameMenu {
         this.input.gameplay = false;
         this.el.hidden = false;
         document.body.classList.add("menu-open");
+        // (always from Resume: opened and pressed, it's shut again)
+        this.at = -1;
+        this.been.delete("home");
         this.go("home");
       } else { this.hide(); this.input.gameplay = true; }
       return;
@@ -236,6 +239,9 @@ export class GameMenu {
     this.add({ kind: "action", id: "reset", label: `Reset ${page.title}`, about: "Puts this page back as the game has it.", act: () => { s.reset(page.id); this.refresh(); } }, "gm-row gm-reset");
     const all: PickRow = { kind: "action", id: "resetAll", label: "Reset everything", about: "Puts every page back as the game has it.", side: () => (this.sure > 0 ? "Sure? Once more" : ""), act: () => { if (this.sure > 0) { this.sure = 0; s.reset(); } else this.sure = 4; this.refresh(); } };
     this.add(all, "gm-row gm-reset");
+    // (the restart's bar, under them all: last, so one step up from the first row)
+    this.wait.classList.remove("on");
+    this.picks.push({ el: this.wait, row: { kind: "action", id: "restart", label: "Restart now", about: "Loads the game again from its starting place, with everything as you've set it.", hidden: () => !s.waiting(), act: s.restart }, draw: () => {} });
   }
 
   private controls(): void {
