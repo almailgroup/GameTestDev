@@ -274,8 +274,23 @@ function roofPlant(k: Kit, r: readonly P2[], y: number, n: number, seed: number,
     const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), w = 3 + rnd() * 7, d = 3 + rnd() * 6;
     if (ringDepth(x, z, r) < Math.max(w, d) / 2 + 3 || !clear(x, z) || !clear(x + w / 2, z + d / 2) || !clear(x - w / 2, z - d / 2)) continue;
     const kind = rnd();
-    if (kind < 0.55) k.box(x, y, z, w, 1.6 + rnd() * 1.6, d, rnd() < 0.5 ? "#d7d2c6" : "#c4bfb3");
-    else if (kind < 0.8) k.box(x, y, z, w * 0.6, 3.5 + rnd() * 2, d * 0.6, STONE2);
+    if (kind < 0.55) {
+      // (a packaged unit on its rails: the casing, its dark coil along both sides, the fans in its top)
+      const h = 1.6 + rnd() * 1.2, col = rnd() < 0.5 ? "#d7d2c6" : "#c4bfb3";
+      k.box(x, y + 0.3, z, w, h, d, col); k.box(x, y, z, w * 0.94, 0.32, d * 0.8, "#6f7476", { sat: true });
+      k.lod(2);
+      k.box(x, y + 0.55, z, w * 0.86, h * 0.6, d + 0.06, "#6a7073", { sat: true });
+      for (let i = 0, m = Math.max(1, Math.round(w / 2.4)); i < m; i++) { const X = x - w / 2 + w * (i + 0.5) / m, R = Math.min(0.95, w / m * 0.4, d * 0.36); k.cyl(X, y + 0.3 + h, z, R, 0.22, "#a9adab", { seg: 12 }); k.cyl(X, y + 0.5 + h, z, R * 0.86, 0.04, "#2f3436", { seg: 12 }); }
+      k.lod(1);
+    }
+    else if (kind < 0.8) {
+      // (a plant room: its louvres, its door, the coping)
+      const W = w * 0.6, h = 3.2 + rnd() * 1.4, D = d * 0.6;
+      k.box(x, y, z, W, h, D, STONE2); k.box(x, y + h, z, W + 0.3, 0.2, D + 0.3, CAP);
+      k.lod(2);
+      k.box(x, y + h * 0.45, z, W * 0.7, h * 0.38, D + 0.08, "#7a7f80", { sat: true }); k.box(x, y + 0.02, z + D / 2 + 0.03, 1, 2.05, 0.06, "#6d7274");
+      k.lod(1);
+    }
     else k.cyl(x, y, z, 1.4 + rnd(), 2.5, "#e9e9e4", { seg: 10 });
     placed++;
   }
@@ -559,12 +574,34 @@ export function marinaCrescent(k: Kit, ring: readonly P2[], ox: number, oz: numb
   k.lod(0);
   ringWalls(k, ring, ground, 0, H, "#efe5d0");
   ringBand(k, ring, H, H + 0.8, 0.4, CAP);
-  ringFill(k, ring, H + 0.8, TERRACOTTA);
+  // (the roof: tiles sloping up from the eaves all round, behind them a flat deck with the plant on it)
+  const inner = offsetRing(ring, -3.4), en = edgeNormals(ring);
+  for (let i = 0; i < ring.length; i++) {
+    const j = (i + 1) % ring.length, p = ring[i]!, q = ring[j]!, a = inner[i]!, b = inner[j]!, N = en[i]!;
+    faceOut(k, [p[0] + N[0] * 0.35, H + 0.82, p[1] + N[1] * 0.35], [q[0] + N[0] * 0.35, H + 0.82, q[1] + N[1] * 0.35], [b[0], H + 2.5, b[1]], [a[0], H + 2.5, a[1]], [N[0], 1.6, N[1]], TERRACOTTA);
+    faceOut(k, [a[0], H + 1.5, a[1]], [b[0], H + 1.5, b[1]], [b[0], H + 2.5, b[1]], [a[0], H + 2.5, a[1]], [-N[0], 0, -N[1]], "#e4dac6");
+  }
+  ringFill(k, inner, H + 1.5, "#c9c0ae");
   ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, H + 0.8, 10, 0.4);
   k.lod(1);
   ringBand(k, ring, 0.3, 4.2, 0.1, GLASS, { gloss: 0.8, night: 0.6 });
   ringBand(k, ring, 4.2, 5, 0.25, CAP);
   ringBand(k, ring, 5.6, 8.6, 0.1, GLASS, { gloss: 0.8, night: 0.45 });
+  roofPlant(k, inner, H + 1.5, 26, 2004, () => true);
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!, q = ring[(i + 1) % ring.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]), N = en[i]!;
+    if (L < 1.5) continue;
+    // (the posts between the panes of both floors, a pier every fourth)
+    k.place((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, faceYaw(N), () => {
+      const n = Math.max(1, Math.round(L / 1.8));
+      for (let j = 0; j <= n; j++) {
+        const x = -L / 2 + L * j / n;
+        if (j % 4 === 0 || j === n) { k.lod(1); k.box(x, -0.3, 0.12, 0.7, H + 0.3, 0.34, "#efe5d0"); }
+        else { k.lod(2); k.box(x, 0.3, 0.14, 0.09, 3.9, 0.12, "#c4ccd0", { sat: true }); k.box(x, 5.6, 0.14, 0.09, 3, 0.12, "#c4ccd0", { sat: true }); }
+      }
+      k.lod(1);
+    });
+  }
   // the water side: a colonnade under a timber pergola, the café terraces
   const nn = edgeNormals(ring), rnd = rng(2004), [mx, mz] = W(...marina);
   for (let i = 0; i < ring.length; i++) {
@@ -575,9 +612,9 @@ export function marinaCrescent(k: Kit, ring: readonly P2[], ox: number, oz: numb
     k.place(cx, 0, cz, faceYaw(n), () => {
       k.lod(1);
       k.box(0, 4.55, 2.45, L + 0.4, 0.4, 4.4, "#8a6a4a");
-      for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 4) k.cyl(x, 0, 4.2, 0.3, 4.6, CAP, { seg: 8 });
+      for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 4) { k.cyl(x, -0.6, 4.2, 0.26, 5.2, CAP, { seg: 12 }); k.box(x, 4.3, 4.2, 0.72, 0.26, 0.72, CAP); }
       k.lod(2);
-      if (rnd() < 0.7) for (let x = -L / 2 + 2; x < L / 2 - 1; x += 4) k.place(x, 0, 7, rnd(), () => { props.plasticTable(k); });
+      if (rnd() < 0.7) for (let x = -L / 2 + 2; x < L / 2 - 1; x += 4) { const c = Math.cos(faceYaw(n)), s = Math.sin(faceYaw(n)); k.place(x, ground(cx + x * c + 7 * s, cz - x * s + 7 * c), 7, rnd(), () => { props.plasticTable(k); }); }
       k.lod(1);
     });
     if (rnd() < 0.4) { const p2 = k.toWorld(cx + n[0] * 7, 0, cz + n[1] * 7); life.hangouts.push({ kind: "sit", x: p2.x, y: p2.y, z: p2.z, heading: faceYaw(n) + Math.PI, r: 3, room: 6 }); }
