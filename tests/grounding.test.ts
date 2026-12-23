@@ -59,6 +59,21 @@ describe("the plots graded for the sites", () => {
     }
   });
 
+  it("meet the streets beside them with a slope, never a step", () => {
+    // (the plots streets run along or across, whose ground is kept down for them: ground.ts `clear`)
+    for (const id of ["fanar", "museum", "cbk", "alshaya", "sadaqa"]) {
+      const [, x, z, turn, hw, hd] = PADS.find(p => p[0] === id)!, a = turn * Math.PI / 180, C = Math.cos(a), N = Math.sin(a);
+      for (let i = 0; i < 24; i++) {
+        // (out along each side from inside the plot to past where it's eased back)
+        const s = i % 4, t = (Math.floor(i / 4) + 0.5) / 6 * 1.8 - 0.9, at = (o: number): number => {
+          const u = s < 2 ? (s ? 1 : -1) * (hw + o) : t * hw, v = s < 2 ? t * hd : (s === 2 ? 1 : -1) * (hd + o);
+          return land.heightAt(x + u * C + v * N, z - u * N + v * C);
+        };
+        for (let o = -4, h = at(-6); o <= PAD_EASE + 4; o += 2) { const n = at(o); expect(Math.abs(n - h), `${id}, side ${s}, ${t.toFixed(2)} along, ${o} m out`).toBeLessThan(0.7); h = n; }
+      }
+    }
+  });
+
   it("are at the height their site's built at", () => {
     for (const id of ["mosque", "museum", "jaber", "camp1", "pens3", "field-burgan", "fountain", "dickson"]) {
       const s = SITES.find(q => q.id === id)!, pad = PADS.find(p => p[0] === id)!;
