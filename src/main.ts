@@ -87,10 +87,10 @@ import { createActivities } from "./playground/photo/activities";
 /** physics steps per second, whatever the frame rate */
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
-/** nothing in the air to duck */
-const NOTHING: Threat[] = [];
 /** scratch: the camera's look, for the mini map */
 const _mmDir = new THREE.Vector3();
+/** nothing in the air to duck */
+const NOTHING: Threat[] = [];
 
 const app = document.getElementById("app")!;
 const stage = document.createElement("div");
