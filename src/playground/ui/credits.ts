@@ -38,6 +38,12 @@ Sand: "Bright Desert Sand", Quixel Megascans.
 The sea's ripples, foam and light: textures from "ShoreLine – Stylized Water for URP" by HardArtcore.
 
 The number plates' lettering: Noto Naskh Arabic (© The Noto Project Authors) and Liberation Sans (© Red Hat, Inc.), SIL Open Font License 1.1.` },
+  { title: "The picture", text: `
+FSR 1: [AMD FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR), © 2021 Advanced Micro Devices, Inc., MIT. Changed: rewritten for WebGL.
+
+SMAA: Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and Diego Gutierrez, in [three.js](https://threejs.org)'s port, MIT.
+
+FXAA: after NVIDIA's, in three.js's port, MIT.` },
 ];
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
