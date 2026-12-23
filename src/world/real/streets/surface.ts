@@ -6,11 +6,13 @@
  * at its height, so no two overlap anywhere (a junction's pieces, a slip road merging, a sloppy map).
  */
 import { TILE } from "../geo";
+import { PAD } from "./beside";
 import { Grid } from "./grid";
 import { junctionShape } from "./junctions";
 import { bendBy, halfAt, type Junction, type Layout, type Rd, Seg, yAt } from "./layout";
-import { area, boxOf, type Box, clipHalf, convexParts, overlaps, type Poly, poly, S, subtract, Tag, yRange } from "./poly";
+import { area, boxOf, type Box, clipHalf, convexParts, intersect, overlaps, type Poly, poly, S, sampleAt, subtract, Tag, yRange } from "./poly";
 import { H } from "./style";
+import { weld } from "./weld";
 import { sandTrack } from "../wildLand";
 
 /** a piece's cross-sections, from its start (or past it) to its end: where its quads' corners lie */
@@ -183,14 +185,42 @@ function roundEnd(st: Stations, i: number, s0: number, s1: number, h: number, sO
   return poly(pts.map(([s, o]) => { const [x, z, y] = bandPoint(st, i, s, o); return [x, z, y + H.road, y, s + sOff, o + h]; }), tag);
 }
 
-/** cut to the tile (and a hair past it, so nothing between two tiles is missed) */
-export function clipTile(p: Poly | null): Poly | null {
+/** cut to the tile, and `pad` round it: what's worked out near its edges needs to know what's just past them (`trimmed` cuts that off at the end) */
+export function clipTile(p: Poly | null, pad = PAD): Poly | null {
   if (!p) return null;
   let q: Poly | null = p;
-  q = clipHalf(q, 1, 0, 0, Tag.E); if (!q) return null;
-  q = clipHalf(q, -1, 0, TILE, Tag.E); if (!q) return null;
-  q = clipHalf(q, 0, 1, 0, Tag.E); if (!q) return null;
-  return clipHalf(q, 0, -1, TILE, Tag.E);
+  q = clipHalf(q, 1, 0, pad, Tag.E); if (!q) return null;
+  q = clipHalf(q, -1, 0, TILE + pad, Tag.E); if (!q) return null;
+  q = clipHalf(q, 0, 1, pad, Tag.E); if (!q) return null;
+  return clipHalf(q, 0, -1, TILE + pad, Tag.E);
+}
+
+/** what's laid, cut to the tile itself */
+export function trimmed(set: FragSet): FragSet {
+  const out = new FragSet();
+  for (const f of set.frags) {
+    const b = f.box;
+    if (b.x0 >= 0 && b.z0 >= 0 && b.x1 <= TILE && b.z1 <= TILE) { out.add(f); continue; }
+    const p = clipTile(f.p, 0);
+    if (p) { const [y0, y1] = yRange(p); out.add({ ...f, p, box: boxOf(p), y0, y1, whole: false }); }
+  }
+  return out;
+}
+
+/** two roads less than this apart in height can't both have the ground they share, m: nothing drives under the upper one */
+export const HEADROOM = 4.1;
+
+/** do two pieces come within `tol` of each other's height anywhere they overlap (their own heights only say how near they might)? */
+function meets(p: Poly, q: Poly, tol: number): boolean {
+  const o = intersect(p, q);
+  if (!o) return false;
+  let sign = 0;
+  for (let i = 0; i < o.v.length; i += S) {
+    const d = sampleAt(p, o.v[i]!, o.v[i + 1]!, 2) - sampleAt(q, o.v[i]!, o.v[i + 1]!, 2);
+    if (Math.abs(d) < tol || d * sign < 0) return true;
+    sign = d;
+  }
+  return false;
 }
 
 /** lay the items in order, each cut against what's there (its own set's, and `against`'s) within `tol` of its height */
@@ -211,6 +241,8 @@ export function resolve(items: Item[], set: FragSet, against: FragSet[], tol: nu
         let hit = -1;
         for (let k = 0; k < pieces.length; k++) if (overlaps(pieces[k]!, g.p)) { hit = k; break; }
         if (hit < 0) continue;
+        // (a long ramp's far end may be as high as what its near end is well clear of)
+        if (Math.max(y1 - g.y0, g.y1 - y0) > tol && !pieces.some(p => meets(p, g.p, tol))) continue;
         whole = false;
         const next: Poly[] = pieces.slice(0, hit);
         for (let k = hit; k < pieces.length; k++) {
@@ -313,8 +345,10 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surfa
   }
   const set = new FragSet();
   // (far off, as they are: where two overlap it's asphalt on asphalt, too far to see)
-  const byItem = lod ? place(items, set) : resolve(items, set, [], 1.5);
-  return { items, byItem, set, stations: all };
+  const byItem = lod ? place(items, set) : resolve(items, set, [], HEADROOM);
+  const surf = { items, byItem, set, stations: all };
+  if (!lod) weld(surf);
+  return surf;
 }
 
 /** which segment of a piece s falls in */

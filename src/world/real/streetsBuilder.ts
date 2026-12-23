@@ -41,7 +41,8 @@ export interface StreetsBuilder {
   /** how many more tiles' streets it takes now */
   readonly free: number;
   packs(tile: RealTile): Promise<StreetPacks>;
-  streets(tile: RealTile, lod: 0 | 1, ground: StreetGround | null): Promise<StreetResult>;
+  /** `near`: the tiles round it (those there are), whose roads reach into it */
+  streets(tile: RealTile, lod: 0 | 1, ground: StreetGround | null, near?: readonly RealTile[]): Promise<StreetResult>;
   signs(tile: RealTile, job: SignsJob): Promise<RoadsidePlan>;
   /** a tile's data let go of */
   forget(tile: RealTile): void;
@@ -55,9 +56,9 @@ export const paintsGround = (tile: RealTile): boolean => tile.areas.some(a => a.
 
 export const runPacks = (tile: RealTile, ground: Height): StreetPacks => ({ corridors: packCorridors(streetCorridors(tile, ground)), roads: packRoads(tile) });
 
-export function runStreets(tile: RealTile, lod: 0 | 1, ground: Height, fine: StreetGround | null, mobile: boolean): StreetResult {
+export function runStreets(tile: RealTile, lod: 0 | 1, ground: Height, fine: StreetGround | null, mobile: boolean, near: readonly RealTile[] = []): StreetResult {
   const t0 = performance.now();
-  const g = fine as GroundGrid | null, arrays = streetArrays(tile, g ? { ground, mobile, surface: (x, z) => gridHeight(g, x, z) } : { ground, mobile }, lod);
+  const g = fine as GroundGrid | null, arrays = streetArrays(tile, g ? { ground, mobile, surface: (x, z) => gridHeight(g, x, z) } : { ground, mobile }, lod, near);
   if (lod) return { arrays, decks: null, squares: null, life: null, ms: performance.now() - t0 };
   // (both in one array: streets.ts)
   const all = new Float32Array(arrays.deckTris.buffer as ArrayBuffer);
@@ -148,7 +149,7 @@ export class InlineStreets implements StreetsBuilder {
   free = 4;
   constructor(private readonly ground: Height, private readonly mobile: boolean) {}
   async packs(tile: RealTile): Promise<StreetPacks> { return runPacks(tile, this.ground); }
-  async streets(tile: RealTile, lod: 0 | 1, ground: StreetGround | null): Promise<StreetResult> { return runStreets(tile, lod, this.ground, ground, this.mobile); }
+  async streets(tile: RealTile, lod: 0 | 1, ground: StreetGround | null, near?: readonly RealTile[]): Promise<StreetResult> { return runStreets(tile, lod, this.ground, ground, this.mobile, near); }
   async signs(tile: RealTile, job: SignsJob): Promise<RoadsidePlan> { return runSigns(tile, job); }
   forget(): void {}
   dispose(): void {}
@@ -160,7 +161,7 @@ export type StreetsMessage =
   | { type: "tile"; tile: number; data: PackedStreets }
   | { type: "forget"; tile: number }
   | { type: "packs"; id: number; tile: number }
-  | { type: "streets"; id: number; tile: number; lod: 0 | 1; ground: StreetGround | null }
+  | { type: "streets"; id: number; tile: number; lod: 0 | 1; ground: StreetGround | null; near: number[] }
   | { type: "signs"; id: number; tile: number; job: SignsJob };
 
 /** a worker of its own, taking the jobs in turn */
@@ -213,9 +214,9 @@ export class WorkerStreets implements StreetsBuilder {
   }
 
   packs(tile: RealTile): Promise<StreetPacks> { const t = this.tile(tile); return this.ask(false, id => [{ type: "packs", id, tile: t }]); }
-  streets(tile: RealTile, lod: 0 | 1, ground: StreetGround | null): Promise<StreetResult> {
-    const t = this.tile(tile);
-    return this.ask(true, id => [{ type: "streets", id, tile: t, lod, ground }, ground ? [ground.heights.buffer as ArrayBuffer] : []]);
+  streets(tile: RealTile, lod: 0 | 1, ground: StreetGround | null, near: readonly RealTile[] = []): Promise<StreetResult> {
+    const t = this.tile(tile), n = near.map(q => this.tile(q));
+    return this.ask(true, id => [{ type: "streets", id, tile: t, lod, ground, near: n }, ground ? [ground.heights.buffer as ArrayBuffer] : []]);
   }
   signs(tile: RealTile, job: SignsJob): Promise<RoadsidePlan> { const t = this.tile(tile); return this.ask(false, id => [{ type: "signs", id, tile: t, job }]); }
 

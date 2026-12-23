@@ -839,6 +839,9 @@ export class RealWorld {
     return !!l && !l.streets && !l.back && !l.job && !l.going && !!this.data.get(s.key)?.roads.length;
   }
 
+  /** the tiles round one that have roads (their data's here: its ground was made from it) */
+  private beside(s: Slot): RealTile[] { return s.around.flatMap(k => { const t = k === s.key ? null : this.data.get(k); return t?.roads.length ? [t] : []; }); }
+
   /** start the streets' worker on the tiles that want theirs, nearest first (a near tile's before a far one's as near) */
   private feedStreets(): void {
     while (this.streets.free > 0) {
@@ -855,7 +858,7 @@ export class RealWorld {
       if (g) this.copied = true;
       into.job = true;
       // (a copy of the ground, for the car parks' paint: it's handed over)
-      this.streets.streets(tile, lod, g && { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice() }).then(r => {
+      this.streets.streets(tile, lod, g && { i: g.i, j: g.j, cells: g.cells, apron: g.apron, heights: g.heights.slice() }, this.beside(s)).then(r => {
         into.job = false;
         this.stats.streetsMs = r.ms;
         this.stats.streetsMaxMs = Math.max(this.stats.streetsMaxMs, r.ms);

@@ -7,7 +7,7 @@
  */
 import type { TilePoint } from "../types";
 import type { Layout, Rd } from "./layout";
-import { intersect, type Poly } from "./poly";
+import { area, intersect, type Poly, S, sampleAt } from "./poly";
 import { bandQuad, clipTile, quadAt, type Surface } from "./surface";
 import { C, H, painted } from "./style";
 
@@ -43,6 +43,25 @@ function lines(rd: Rd, lod: 0 | 1): Line[] {
   return out;
 }
 
+/** a bit of paint on the asphalt it's on, as that's drawn: at its height, and folded where it is */
+function folded(q: Poly, on: Poly, put: (p: Poly) => void): void {
+  const v = q.v, n = v.length / S, h = Array.from({ length: n }, (_, i) => sampleAt(on, v[i * S]!, v[i * S + 1]!, 2) + H.paint);
+  let off = 0, bend = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    off = Math.max(off, Math.abs(h[i]! - v[i * S + 2]!));
+    bend = Math.max(bend, Math.abs(sampleAt(on, (v[i * S]! + v[j * S]!) / 2, (v[i * S + 1]! + v[j * S + 1]!) / 2, 2) + H.paint - (h[i]! + h[j]!) / 2));
+  }
+  const at = (p: Poly, y: (k: number) => number): Poly => { const w = p.v.slice(); for (let i = 0; i < w.length; i += S) { const d = y(i) - w[i + 2]!; w[i + 2] = y(i); w[i + 3]! += d; } return { v: w, t: p.t }; };
+  if (bend < 0.004) { put(off < 0.002 ? q : at(q, i => h[i / S]!)); return; }
+  for (let k = 1; k + 1 < on.v.length / S; k++) {
+    const tri: Poly = { v: [...on.v.slice(0, S), ...on.v.slice(k * S, (k + 2) * S)], t: [0, 0, 0] };
+    if (area(tri) < 1e-4) continue;
+    const r = intersect(q, tri);
+    if (r) put(at(r, i => sampleAt(tri, r.v[i]!, r.v[i + 1]!, 2) + H.paint));
+  }
+}
+
 export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1): Mark[] {
   const out: Mark[] = [];
   const lift = H.road + H.paint;
@@ -55,11 +74,11 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1): Mark[] {
       if (b - a > 0.02) {
         const item = st.item[i]!;
         if (item >= 0 && !surf.items[item]!.junction) {
-          const p = clipTile(bandQuad(st, i, a, b, o0, o1, rd.anchor, lift));
+          const p = clipTile(bandQuad(st, i, a, b, o0, o1, rd.anchor, lift), 0);
           if (p) {
             const fr = surf.byItem[item]!;
-            if (fr.length === 1 && surf.set.frags[fr[0]!]!.whole) out.push({ p, colour, w: o1 - o0 });
-            else for (const f of fr) { const q = intersect(p, surf.set.frags[f]!.p); if (q) out.push({ p: q, colour, w: o1 - o0 }); }
+            if (fr.length === 1 && surf.set.frags[fr[0]!]!.whole) folded(p, surf.set.frags[fr[0]!]!.p, q => out.push({ p: q, colour, w: o1 - o0 }));
+            else for (const f of fr) { const a = surf.set.frags[f]!.p, q = intersect(p, a); if (q) folded(q, a, r => out.push({ p: r, colour, w: o1 - o0 })); }
           }
         }
       }
