@@ -413,8 +413,8 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
     k.lod(1);
     for (let x = -58; x <= -12; x += 4) for (let z = -84; z <= -44; z += 4) {
       if (!inPoly(x, z, P3_HEDGE) || Math.hypot(x + 20, z + 57) < 7) continue;
-      if (((x + z) / 4 & 1) === 0) k.box(x, y, z, 3.4, 1.1, 0.9, "#3f6b2f");
-      else k.box(x, y, z, 0.9, 1.1, 3.4, "#3f6b2f");
+      if (((x + z) / 4 & 1) === 0) k.box(x, y, z, 3.4, 1.1, 0.9, "#3f6b2f", { grain: "leaf" });
+      else k.box(x, y, z, 0.9, 1.1, 3.4, "#3f6b2f", { grain: "leaf" });
     }
     k.cyl(-20, y, -57, 4.4, 0.6, STONE, { seg: 14 });
     k.cyl(-20, y + 0.55, -57, 4, 0.07, WATER, { seg: 14, gloss: 0.9 });

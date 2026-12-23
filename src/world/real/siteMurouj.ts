@@ -278,10 +278,28 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
       k.box(0, H - 0.25, s * (D / 2 + 0.17), W + 0.6, 0.55, 0.34, g2); k.box(s * (W / 2 + 0.17), H - 0.25, 0, 0.34, 0.52, D, g2);
       k.tri([-W / 2, H + 0.3, s * (D / 2 + 0.3)], [W / 2, H + 0.3, s * (D / 2 + 0.3)], [0, H + 1.6, s * (D / 2 + 0.3)], g2, { both: true });
     }
+    // (strips of skylight let into the sheets, a fan on the ridge between them)
+    const slope = Math.atan2(1.3, W / 2);
+    for (let i = 0; i < 5; i++) {
+      const z = -D / 2 + 7 + i * (D - 14) / 4;
+      for (const s of [-1, 1]) for (const u of [11, 24]) { const y = H + 1.6 - u / (W / 2) * 1.3; k.box(s * u, y - 0.04, z, 7.5 * Math.cos(slope), 0.22, 1.7, "#dfe8e6", { gloss: 0.5, night: 0.14 }); }
+      k.box(0, H + 1.45, z, 2.2, 0.5, 2.2, g2); k.cyl(0, H + 1.95, z, 0.85, 0.7, "#b9c0c2", { seg: 14 }); k.cyl(0, H + 2.65, z, 1.05, 0.16, "#8b9194", { seg: 14 });
+    }
+    // its long sides on the walks: a footing of pale stone, slatted timber between green climbing up its frames, a strip of high windows over them
+    for (const s of [-1, 1]) {
+      k.box(s * (W / 2 + 0.12), -0.6, 0, 0.24, 1.9, D - 0.6, "#d8d4ca", { grain: "ashlar" });
+      k.box(s * (W / 2 + 0.08), 7.1, 0, 0.14, 1.3, D - 7, "#5f7680", { gloss: 0.7, night: 0.35 });
+      for (let i = 0; i < 6; i++) {
+        const z = -D / 2 + 6.2 + i * (D - 12.4) / 5, green = i % 2 === 0;
+        k.box(s * (W / 2 + 0.2), 1.35, z, 0.18, 5.2, 7.4, green ? "#5d6568" : "#7a5638");
+        if (green) k.box(s * (W / 2 + 0.36), 1.45, z, 0.22, 4.7 - (i % 4) * 0.35, 6.8, i % 4 ? "#6d8b49" : "#5f7d3f", LEAF);
+      }
+    }
     // the lower range along its north side, with the plant on it, and the glass front on the car park's
     k.box(0, -0.8, -D / 2 - 8.4, W - 6, 6.8, 16.8, "#d8d4ca"); k.box(0, 6, -D / 2 - 8.4, W - 5.6, 0.4, 17.2, "#efece4");
     k.lod(1);
     for (let i = 0; i < 9; i++) k.box(-W / 2 + 8 + i * 6.8, 6.4, -D / 2 - 8 + (i % 2) * 4, 3.4, 1.7, 2.6, i % 3 ? "#c3c5c4" : "#b2b5b5");
+    for (const s of [-1, 1]) for (const i of [1, 3, 5]) { const z = -D / 2 + 6.2 + i * (D - 12.4) / 5; for (let j = 0; j < 14; j++) k.box(s * (W / 2 + 0.34), 1.4, z - 3.45 + j * 0.53, 0.12, 5.1, 0.24, j % 3 ? "#94704a" : "#876442", { sat: true }); }
     // (standing seams down its walls, its south front's too: what's inside isn't written on it anywhere to be found, so it says no more than whose it is)
     for (let i = 0; i < 22; i++) for (const s of [-1, 1]) k.box(s * (W / 2 + 0.05), 0.6, -D / 2 + 1.4 + i * 2.85, 0.1, H - 0.9, 0.22, g2, { sat: true });
     for (let i = 0; i < 24; i++) { const x = -W / 2 + 1.5 + i * (W - 3) / 23; if (Math.abs(x) > 7.6) k.box(x, 0.6, D / 2 + 0.05, 0.22, H - 0.9, 0.1, g2, { sat: true }); }

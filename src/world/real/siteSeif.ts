@@ -182,8 +182,8 @@ function parterre(k: Kit, c: SiteCtx, x0: number, z0: number, x1: number, z1: nu
   if (w > 9 && d > 9) {
     const m = Math.min(w, d) * 0.26;
     k.lod(1);
-    for (const [a, b] of [[[x0 + m, z0 + m], [x0 + m, z1 - m]], [[x0 + m + 0.35, z1 - m], [x1 - m, z1 - m]], [[x1 - m, z1 - m - 0.35], [x1 - m, z0 + m]], [[x1 - m - 0.35, z0 + m], [x0 + m + 0.35, z0 + m]]] as [P2, P2][]) onWall(k, a, b, y, L => k.box(L / 2, 0, 0, L, 0.5, 0.6, "#5b8138"));
-    k.box((x0 + x1) / 2, y - 0.2, (z0 + z1) / 2, Math.max(1.5, w - m * 2 - 3), 0.5, Math.max(1.5, d - m * 2 - 3), o.bed ?? BED);
+    for (const [a, b] of [[[x0 + m, z0 + m], [x0 + m, z1 - m]], [[x0 + m + 0.35, z1 - m], [x1 - m, z1 - m]], [[x1 - m, z1 - m - 0.35], [x1 - m, z0 + m]], [[x1 - m - 0.35, z0 + m], [x0 + m + 0.35, z0 + m]]] as [P2, P2][]) onWall(k, a, b, y, L => k.box(L / 2, 0, 0, L, 0.5, 0.6, "#5b8138", { grain: "leaf" }));
+    k.box((x0 + x1) / 2, y - 0.2, (z0 + z1) / 2, Math.max(1.5, w - m * 2 - 3), 0.5, Math.max(1.5, d - m * 2 - 3), o.bed ?? BED, { grain: "leaf" });
     k.lod(0);
   }
   const n = o.trees ?? 0;
@@ -571,7 +571,7 @@ function* seifNorth(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   for (const [x0, x1] of [[-80, -40], [3, 40]] as const) for (let i = 0; i < 4; i++) {
     const z0 = -96 + i * 6.2, y = g((x0 + x1) / 2, z0 + 2.5), h = 1.5 - i * 0.36;
     deck(k, box4(x0, z0, x1, z0 + 5.4), y + h, y - 0.6, "#cdb98f", STONE);
-    k.lod(1); k.box((x0 + x1) / 2, y + h, z0 + 2.9, x1 - x0 - 2, 0.35, 2.6, i % 2 ? "#6b8f3f" : "#8a9a4a"); k.lod(0);
+    k.lod(1); k.box((x0 + x1) / 2, y + h, z0 + 2.9, x1 - x0 - 2, 0.35, 2.6, i % 2 ? "#6b8f3f" : "#8a9a4a", { grain: "leaf" }); k.lod(0);
   }
   yield;
   for (const [i, z] of [-70, -52].entries()) {

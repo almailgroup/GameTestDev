@@ -982,6 +982,36 @@ function flats(c: Ctx, p: Plan): void {
   }
 }
 
+/**
+ * What a wide flat roof has on it, in rows as the fitters leave it: packaged air conditioners on their
+ * stands with the duct between them, and over a shed's or a hall's floor strips of skylight. Small roofs
+ * are left to the condensers and the tanks; past `most` units a roof has enough to look like one. Says how many it put.
+ */
+function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
+  const g = c.g, A = rect.a, B = rect.b, yaw = rectYaw(rect), y = p.top - ROOF_DROP, shed = p.kind === "warehouse" || p.kind === "workshop" || p.kind === "hangar";
+  const off = [...(p.tower ? [p.tower] : []), ...(p.ann ? [p.ann.ring] : [])], free = (u: number, v: number, m: number): P2 | null => {
+    const q = rectAt(rect, u, v);
+    return inside(q[0], q[1], p.ring) && distToRing(q[0], q[1], p.ring) > m && !off.some(o => inside(q[0], q[1], o) || distToRing(q[0], q[1], o) < m) ? q : null;
+  };
+  if (A * B < 60 || p.levels > 14) return 0;
+  const most = c.env.mobile ? 6 : 14, cols = Math.max(2, Math.min(7, Math.floor(A / 5.5))), rows = B > 9 ? 2 : 1, unit = paint("#cdcec8", { layer: Layer.Render }), dark = paint("#6d7072"), duct = paint("#b4b7b5");
+  let put = 0;
+  for (let j = 0; j < rows && put < most; j++) {
+    const v = rows === 1 ? -0.2 : j ? 0.42 : -0.42;
+    let last: P2 | null = null;
+    for (let i = 0; i < cols && put < most; i++) {
+      const u = -0.76 + 1.52 * i / (cols - 1), q = free(u, v, 2.6), big = r();
+      if (!q || big < 0.18) { last = null; continue; }
+      if (shed && i % 2) { g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * 0.7, 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 })); put++; last = null; continue; }
+      const w = 2 + big, h = 1.1 + big * 0.5;
+      g.box(q[0], y, q[1], w, h + 0.25, 1.7, yaw, unit); g.box(q[0], y + h + 0.25, q[1], w * 0.62, 0.12, 1.15, yaw, dark);
+      if (last) { const L = hyp(q[0] - last[0], q[1] - last[1]); g.box((q[0] + last[0]) / 2, y + 0.45, (q[1] + last[1]) / 2, L - w, 0.42, 0.55, yaw, duct); }
+      put++; last = q;
+    }
+  }
+  return put;
+}
+
 /** offices, towers, public buildings, schools, malls, the co-op, the corner baqala, sheds: their walls, and what's on them */
 function block(c: Ctx, p: Plan): void {
   const r = rng(p.b.seed * 3266489917 + 11), g = c.g, lod = c.lod, b = p.b, h = p.top - p.f0, kind = p.kind;
@@ -1027,8 +1057,8 @@ function block(c: Ctx, p: Plan): void {
   if (h >= 11 && !low && rect.a > 5 && rect.b > 4) {
     const q = rectAt(rect, 0.3, 0.1);
     g.box(q[0], p.top, q[1], Math.min(6, rect.a), 3, Math.min(5, rect.b), rectYaw(rect), finish(p.look.high, p.seed));
-    for (const s of onRoof(p, 4, r, p.ring)) c.put("ac", s[0], p.top, s[1], rectYaw(rect), 1.5);
-  }
+    if (roofPlant(c, p, rect, rng(b.seed * 1103515245 + 5)) < 3) for (const s of onRoof(p, 4, r, p.ring)) c.put("ac", s[0], p.top, s[1], rectYaw(rect), 1.5);
+  } else if (kind !== "baqala") roofPlant(c, p, rect, rng(b.seed * 1103515245 + 5));
 }
 
 function mosque(c: Ctx, p: Plan): void {

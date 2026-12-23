@@ -252,7 +252,8 @@ export function turf(k: Kit, c: SiteCtx, r: readonly P2[], col: string, lift = 0
     const cut = clip(r, a, p, b, q);
     if (cut.length < 3) continue;
     const at = (v: P2): V3 => [v[0], c.ground(v[0], v[1]) + lift, v[1]];
-    if (cut.length === 4 && cut.every(([x, z]) => (x === a || x === b) && (z === p || z === q))) { laid(k, c, a, p, b, q, lift, col, o); continue; }
+    // (a whole cell: its four corners, each once)
+    if (cut.length === 4 && [[a, p], [b, p], [b, q], [a, q]].every(([x, z]) => cut.some(v => v[0] === x && v[1] === z))) { laid(k, c, a, p, b, q, lift, col, o); continue; }
     if (cut.length === 4) { upQuad(k, at(cut[0]!), at(cut[1]!), at(cut[2]!), at(cut[3]!), col, o); continue; }
     for (const [u, v, w] of THREE.ShapeUtils.triangulateShape(cut.map(([x, z]) => new THREE.Vector2(x, z)), [])) upTri(k, at(cut[u!]!), at(cut[v!]!), at(cut[w!]!), col, o);
   }
@@ -354,7 +355,8 @@ export function hedgeRow(k: Kit, a: P2, b: P2, y: number, h = 0.9, w = 0.8, col 
   onWall(k, a, b, y, L => {
     k.lod(0);
     k.box(L / 2, -0.3, 0, L, h + 0.3, w, col, { grain: "leaf" });
-    if (bloom) k.quad([0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, -w / 2 + 0.05], [0.05, h + 0.02, -w / 2 + 0.05], bloom, { grain: "leaf" });
+    // (inside the hedge's own shorn edges)
+    if (bloom) { const i = Math.min(0.18, w * 0.24) + 0.02, z = w / 2 - i; k.quad([i, h + 0.02, z], [L - i, h + 0.02, z], [L - i, h + 0.02, -z], [i, h + 0.02, -z], bloom, { grain: "leaf" }); }
     if (solid) k.solid(L / 2, 0, L, w, -0.3, h);
   });
 }

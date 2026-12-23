@@ -589,7 +589,7 @@ export function coffeeShop(k: Kit, w: number, d: number, seed: number): void {
   for (let i = 0; i < beds; i++) {
     const x = -bw / 2 + (i + 0.5) * bw / beds;
     k.box(x, 0.1, d / 2 - 0.65, bw / beds - 1.3, 0.6, 0.5, "#26282b");
-    k.box(x, 0.7, d / 2 - 0.65, bw / beds - 1.4, 0.45, 0.4, "#58763a");
+    k.box(x, 0.7, d / 2 - 0.65, bw / beds - 1.4, 0.45, 0.4, "#58763a", { grain: "leaf" });
   }
 
   k.lod(2);
@@ -1260,7 +1260,7 @@ export function waterfrontMall(k: Kit, w: number, d: number, seed: number): void
         k.lod(2);
         table(k, s * 3, 8, 0.8, "#e4ddcc");
         chair(k, s * 3 - s * 0.75, 8, s * HALF, "#6a4a30");
-        k.box(s * (segW / 2 - 0.9), 0.15, 9.2, 1, 0.75, 0.45, "#58763a");
+        k.box(s * (segW / 2 - 0.9), 0.15, 9.2, 1, 0.75, 0.45, "#58763a", { grain: "leaf" });
         k.lod(1);
       }
       k.lod(2);

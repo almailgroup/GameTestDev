@@ -1135,7 +1135,7 @@ export function corniche(k: Kit, length: number, seed: number): void {
   }
   for (let x = x0 + 9 + rnd() * 5; x < L / 2 - 2; x += 20 + rnd() * 6) {
     k.box(x, Y, 5.9, 2.2, 0.5, 1, "#d8d0bd");
-    k.box(x, Y + 0.5, 5.9, 1.9, 0.5, 0.75, "#6f8a50");
+    k.box(x, Y + 0.5, 5.9, 1.9, 0.5, 0.75, "#6f8a50", { grain: "leaf" });
   }
 }
 

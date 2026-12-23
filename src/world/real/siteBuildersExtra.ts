@@ -1210,7 +1210,11 @@ export function* greenIsland(k: Kit, c: SiteCtx): Generator<void, void, unknown>
       // (along the land join, no sea outside it: the paving runs on, no wall)
       const sea = c.coast(mx - nx * 4, mz - nz * 4) < 0;
       const yA = Math.max(Y(a[0], a[1]), Y(a[0] + nx * 5, a[1] + nz * 5)), yB = Math.max(Y(b[0], b[1]), Y(b[0] + nx * 5, b[1] + nz * 5));
-      upQuad(k, [a[0], yA + 0.12, a[1]], [b[0], yB + 0.12, b[1]], [b[0] + nx * w, Y(b[0] + nx * w, b[1] + nz * w) + 0.12, b[1] + nz * w], [a[0] + nx * w, Y(a[0] + nx * w, a[1] + nz * w) + 0.12, a[1] + nz * w], e % 2 ? ROSE : ROSE2);
+      // (in pieces a few metres long, in two widths: the ground bends down to the wall along it)
+      for (let i = 0, n = Math.max(1, Math.ceil(L / 7)); i < n; i++) {
+        const at = (t: number, o: number): V3 => { const x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o; return [x, (o ? Math.max(Y(x, z), Y(x + nx, z + nz)) : Math.max(yA + (yB - yA) * t, Y(x + nx * 2, z + nz * 2))) + 0.12, z]; };
+        for (const [o0, o1] of [[0, w / 2], [w / 2, w]] as const) upQuad(k, at(i / n, o0), at((i + 1) / n, o0), at((i + 1) / n, o1), at(i / n, o1), e % 2 ? ROSE : ROSE2);
+      }
       // (the bends: a wedge to close the gap with the next edge's strip)
       upTri(k, [b[0], yB + 0.1, b[1]], [b[0] + nx * w, yB + 0.1, b[1] + nz * w], [b[0] + nz * w * 0.7, yB + 0.1, b[1] - nx * w * 0.7], e % 2 ? ROSE : ROSE2);
       if (!sea || !wall) continue;
@@ -1678,7 +1682,9 @@ export function* seaCity(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const water = (a: P2, b: P2, d: P2, n: number): void => {
     const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bd = Math.hypot(d[0] - b[0], d[1] - b[1]), da = Math.hypot(a[0] - d[0], a[1] - d[1]);
     // (split across its longest side till none is longer than MAX: a sliver's cut into a few, not into many)
-    if (n < 14 && Math.max(ab, bd, da) > MAX) {
+    const most = Math.max(ab, bd, da), mid = (p: P2, q: P2) => c.ground((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) - (c.ground(...p) + c.ground(...q)) / 2;
+    // (or where the ground would come up through it)
+    if ((n < 14 && most > MAX) || (n < 18 && most > 16 && Math.max(mid(a, b), mid(b, d), mid(d, a)) > 0.07)) {
       if (ab >= bd && ab >= da) { const m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; water(a, m, d, n + 1); water(m, b, d, n + 1); }
       else if (bd >= da) { const m: P2 = [(b[0] + d[0]) / 2, (b[1] + d[1]) / 2]; water(a, b, m, n + 1); water(a, m, d, n + 1); }
       else { const m: P2 = [(d[0] + a[0]) / 2, (d[1] + a[1]) / 2]; water(a, b, m, n + 1); water(m, b, d, n + 1); }

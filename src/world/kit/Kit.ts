@@ -736,6 +736,7 @@ export class Kit {
   /** A box: centre x, base y, centre z; width (x), height, depth (z). */
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape & { /** it stands on something: its underside isn't drawn */ sat?: boolean }): void {
     if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.box(0, 0, 0, w, h, d, color, rest)); return; }
+    if (o?.grain === "leaf" && w > 0.3 && d > 0.3 && h > 0.25) { this.clipped(x, y, z, w, h, d, color, o); return; }
     const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
     this.quad([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], color, o);
     this.quad([x1, y, z0], [x0, y, z0], [x0, y1, z0], [x1, y1, z0], color, o);
@@ -743,6 +744,16 @@ export class Kit {
     this.quad([x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0], color, o);
     this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, o);
     if (!o?.sat) this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
+  }
+
+  /** A clipped hedge or a bed of planting: a box as the shears leave one, its top edges and its corners taken off (no underside: it grows there). */
+  private clipped(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o: Shape): void {
+    const e = Math.min(0.18, w * 0.24, d * 0.24, h * 0.32), f = e * 0.8, hw = w / 2, hd = d / 2, y0 = y + h - e, y1 = y + h;
+    // (eight round the sides, the same eight drawn in for the top)
+    const ring = (yy: number, i: number, c: number): [number, number, number][] => [[-hw + i + c, hd - i], [hw - i - c, hd - i], [hw - i, hd - i - c], [hw - i, -hd + i + c], [hw - i - c, -hd + i], [-hw + i + c, -hd + i], [-hw + i, -hd + i + c], [-hw + i, hd - i - c]].map(([a, b]) => [x + a!, yy, z + b!]);
+    const A = ring(y, 0, f), B = ring(y0, 0, f), C = ring(y1, e, f * 0.6);
+    for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; this.quad(A[i]!, A[j]!, B[j]!, B[i]!, color, o); this.quad(B[i]!, B[j]!, C[j]!, C[i]!, color, o); }
+    this.quad(C[0]!, C[1]!, C[2]!, C[7]!, color, o); this.quad(C[7]!, C[2]!, C[3]!, C[6]!, color, o); this.quad(C[6]!, C[3]!, C[4]!, C[5]!, color, o);
   }
 
   /** A box stretched from one point to another, `thick` across (a pole, an arm, a pipe, a cable). */
