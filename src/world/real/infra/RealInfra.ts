@@ -27,7 +27,7 @@ import { sendFirst } from "../../traffic/upload";
 import { TILE, tileKey } from "../geo";
 import { footCentre, footRadius, onFoot, type Site } from "../sites";
 import type { PhysicsLike } from "../physicsStream";
-import { decodeInfra, PROP_KINDS, PropKind, PYLON_H, PYLON_KINDS, PylonKind, SPOT_CATEGORY, spanWires, WallKind, wireY, type InfraIndex, type InfraTile } from "./data";
+import { decodeInfra, PROP_KINDS, PropKind, type Prop, PYLON_H, PYLON_KINDS, PylonKind, SPOT_CATEGORY, spanWires, WallKind, wireY, type InfraIndex, type InfraTile } from "./data";
 import { Mesher, pylonModel, propHeight, propModel, propScale } from "./parts";
 
 type V3 = [number, number, number];
@@ -96,7 +96,7 @@ interface TileState {
 }
 interface Draw { mesh: THREE.InstancedMesh | null; cap: number; n: number; want: number; tris: number }
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _east = new THREE.Vector3(1, 0, 0), _north = new THREE.Vector3(0, 0, 1), _tilt = new THREE.Quaternion();
 const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _box = new THREE.Box3(), _eye = new THREE.Vector3(), _dir = new THREE.Vector3();
 
 // ---- the wires, the flames and the glows: shaders of their own ------------------------------------------
@@ -384,6 +384,11 @@ export class RealInfra {
     return Math.min(h(x, z), h(x + r, z), h(x - r, z), h(x, z + r), h(x, z - r));
   }
 
+  /** where a prop stands and how it leans: see `standing` */
+  private stand(p: Prop, sx: number, sz: number): { y: number; lean: number } {
+    return standing(p.kind, p.x, p.z, p.yaw, sx, sz, p.c, this.o.world.heightAt.bind(this.o.world));
+  }
+
   private build(key: string, data: InfraTile): TileState {
     const t0 = performance.now(), w = this.o.world, sites = this.sitesOf(data.i, data.j);
     const onSite = (x: number, z: number) => sites.some(s => onFoot(s, x, z, 4));
@@ -391,8 +396,9 @@ export class RealInfra {
     const n = data.pylons.length + data.props.length, meta = new Float32Array(n * 4), mats = new Float32Array(n * 16);
     let k = 0, y0 = Infinity, y1 = -Infinity;
     const boxes: Box[] = [];
-    const put = (model: number, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, reach: number, top: number) => {
+    const put = (model: number, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, reach: number, top: number, lean = 0, along = _east) => {
       _p.set(x, y, z); _q.setFromAxisAngle(_up, yaw); _s.set(sx, sy, sz);
+      if (lean) _q.multiply(_tilt.setFromAxisAngle(along, lean));
       _m.compose(_p, _q, _s).toArray(mats, k * 16);
       meta[k * 4] = x; meta[k * 4 + 1] = z; meta[k * 4 + 2] = reach; meta[k * 4 + 3] = model;
       k++;
@@ -413,15 +419,16 @@ export class RealInfra {
     for (const p of data.props) {
       if (p.kind === PropKind.Spot || onSite(p.x, p.z)) continue;
       const [sx, sy, sz] = propScale(p.kind, p.a, p.b, p.c), top = propHeight(p.kind, p.c);
-      // (how far it reaches round its middle: the ground under it is taken at its lowest)
+      // (how far it reaches round its middle)
       const half = p.kind === PropKind.Tank || p.kind === PropKind.Stack ? p.a
         : p.kind === PropKind.Hall || p.kind === PropKind.Greenhouse || p.kind === PropKind.Shed || p.kind === PropKind.Solar ? Math.max(sx, sz) / 2
           : p.kind === PropKind.Control ? Math.max(p.a, p.b) / 2 : p.kind === PropKind.Pivot || p.kind === PropKind.Sprinkler ? 1 : 3;
-      const y = this.footY(p.x, p.z, Math.min(half * 0.7, 40)) - 0.15;
+      const { y, lean } = this.stand(p, sx, sz);
       const reach = p.kind === PropKind.Pivot ? p.a : p.kind === PropKind.Sprinkler ? p.a / 2 : Math.max(half, 4);
-      put(PYLON_KINDS + p.kind, p.x, y, p.z, p.yaw, sx, sy, sz, reach, top);
+      put(PYLON_KINDS + p.kind, p.x, y, p.z, p.yaw, sx, sy, sz, reach, top, lean, p.kind === PropKind.Greenhouse ? _east : _north);
       const solid = solidOf(p.kind, p.a, p.b, p.c, sx, sz);
-      if (solid) boxes.push({ size: { x: solid[0], y: solid[1], z: solid[2] }, pos: { x: p.x, y: y + solid[1] / 2, z: p.z }, yaw: p.yaw });
+      // (from the bottom of what it stands on)
+      if (solid) { const deep = PLINTH[p.kind]?.(p.c) ?? 0; boxes.push({ size: { x: solid[0], y: solid[1] + deep, z: solid[2] }, pos: { x: p.x, y: y + (solid[1] - deep) / 2, z: p.z }, yaw: p.yaw }); }
       else if (p.kind === PropKind.Well) {
         // (its fence's four sides)
         const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
@@ -669,6 +676,44 @@ function rectDist(x: number, z: number, i: number, j: number): number {
 }
 
 /** a prop's physics box (x across, height, z along), if it's a simple block */
+/** how far below its foot a model's plinth, slab or fence goes into the ground (parts.ts), m: `c` its height */
+const PLINTH: Partial<Record<PropKind, (c: number) => number>> = {
+  [PropKind.Well]: () => 0.9, [PropKind.Pump]: () => 0.9, [PropKind.Tank]: c => 0.18 * c, [PropKind.Transformer]: () => 0.9, [PropKind.Control]: c => 0.24 * c,
+  [PropKind.Hall]: c => 0.06 * c, [PropKind.Shed]: c => 0.35 * c, [PropKind.Farmhouse]: () => 1.4, [PropKind.Gate]: () => 1, [PropKind.Vessel]: () => 0.9, [PropKind.GantryRow]: () => 1, [PropKind.Stack]: () => 0,
+};
+/** half a model's footprint (x, z), before its scale */
+const HALF: Partial<Record<PropKind, [number, number]>> = {
+  [PropKind.Well]: [6, 6], [PropKind.Pump]: [4, 7], [PropKind.Tank]: [1, 1], [PropKind.Transformer]: [2.2, 3.5], [PropKind.GantryRow]: [8, 3], [PropKind.Control]: [6.2, 4.2],
+  [PropKind.Hall]: [0.5, 0.5], [PropKind.Stack]: [1.6, 1.6], [PropKind.Shed]: [0.5, 0.5], [PropKind.Farmhouse]: [7.2, 6.2], [PropKind.Gate]: [3.6, 0.4], [PropKind.Vessel]: [6, 1.8],
+};
+
+/**
+ * Where a prop stands on ground `h`, and how it leans. What's built on a plinth or a slab has its floor
+ * at the highest ground under it, as far as the plinth still reaches the lowest; what's long and laid on
+ * the ground (a greenhouse, a line of sprinklers, a row of panels, a pivot's arm) lies along its slope.
+ */
+export function standing(kind: PropKind, x: number, z: number, yaw: number, sx: number, sz: number, c: number, h: (x: number, z: number) => number): { y: number; lean: number } {
+  const co = Math.cos(yaw), si = Math.sin(yaw), at = (u: number, v: number) => h(x + u * co + v * si, z - u * si + v * co);
+  // (stretched along x, or for the greenhouse along z; the pivot turns about its end)
+  const long = kind === PropKind.Greenhouse ? sz / 2 : kind === PropKind.Solar ? sx / 2 : kind === PropKind.Sprinkler ? sx * 50 : kind === PropKind.Pivot ? sx * 100 : 0;
+  if (long) {
+    const gh = kind === PropKind.Greenhouse, a = kind === PropKind.Pivot ? at(0, 0) : gh ? at(0, -long) : at(-long, 0), b = gh ? at(0, long) : at(long, 0), run = kind === PropKind.Pivot ? long : long * 2;
+    const slope = Math.atan2(b - a, run), mid = kind === PropKind.Pivot ? a : (a + b) / 2;
+    // (down onto the lowest of the ground under its line, within what a hollow can hide)
+    let y = mid;
+    for (const t of [-0.5, 0, 0.5]) { if (kind === PropKind.Pivot && t <= 0) continue; const u = t * long; y = Math.min(y, mid + (gh ? at(0, u) : at(u, 0)) - (mid + Math.tan(slope) * u)); }
+    y = Math.max(y, mid - 0.5);
+    return { y: y - (gh ? 0.12 : 0.03), lean: gh ? -slope : slope };
+  }
+  const half = HALF[kind] ?? [0.8, 0.8], hx = half[0] * (kind === PropKind.Farmhouse || kind === PropKind.Well ? 1 : sx), hz = half[1] * (kind === PropKind.Farmhouse || kind === PropKind.Well ? 1 : sz);
+  let lo = Infinity, hi = -Infinity;
+  for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) { const g = at(u * hx, v * hz); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+  const deep = PLINTH[kind];
+  if (!deep || kind === PropKind.Stack || kind === PropKind.GantryRow) return { y: lo - 0.1, lean: 0 };
+  // (a well's pad and a pump's stand on their own middle's ground, their fence going down with it)
+  return { y: Math.min(kind === PropKind.Well || kind === PropKind.Pump ? at(0, 0) : hi - 0.06, lo + deep(c) - 0.08), lean: 0 };
+}
+
 function solidOf(kind: PropKind, a: number, b: number, c: number, sx: number, sz: number): [number, number, number] | null {
   switch (kind) {
     case PropKind.Tank: return [a * 1.8, c, a * 1.8];

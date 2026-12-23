@@ -18,6 +18,7 @@ import { inPoly, type P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { fan, hang, lamp, palm, laid, pathStrip, plaque, riser, roundel, sector, tree, upQuad, upTri } from "./siteBuildersExtra";
 import { jet as spout } from "./parkLand";
+import { jet } from "./southParts";
 import { P1_EDGE, P1_FOOT, P1_GARDEN, P1_LAKE, P1_TRACK, P3_CANOPY, P3_FOOT, P3_HALL, P3_HEDGE, P3_RINK, P3_TRACK } from "./shaheedData";
 
 type V3 = [number, number, number];
@@ -309,14 +310,14 @@ export function* shaheedMuseums(k: Kit, c: SiteCtx): Generator<void, void, unkno
     k.lod(1);
     k.cyl(x, y, z, 5, 0.5, STONE, { seg: 16 });
     k.cyl(x, y + 0.42, z, 4.6, 0.05, WATER, { seg: 16, gloss: 0.9 });
-    k.cyl(x, y + 0.5, z, 0.5, 3.2, "#eaf6fa", { seg: 8, top: 0.08, night: 0.4 });
+    jet(k, x, y + 0.47, z, 3.6); for (let i = 0; i < 6; i++) jet(k, x + Math.cos(i / 6 * TAU) * 2.9, y + 0.47, z + Math.sin(i / 6 * TAU) * 2.9, 1.5, i / 6);
     hang(k, c.life, "chat", x + 8, z, 0, 4, 3, y);
     const fx = -55, fz = 115, fy = c.ground(fx, fz) + 0.11;
     k.lod(0);
     upQuad(k, [fx - 12, fy, fz - 9], [fx + 12, fy, fz - 9], [fx + 12, fy, fz + 9], [fx - 12, fy, fz + 9], STONE);
     upQuad(k, [fx - 6, fy + 0.03, fz - 4], [fx + 6, fy + 0.03, fz - 4], [fx + 6, fy + 0.03, fz + 4], [fx - 6, fy + 0.03, fz + 4], "#3d96b3", { gloss: 0.9 });
     k.lod(2);
-    for (let i = 0; i < 6; i++) k.cyl(fx - 5 + i * 2, fy, fz, 0.18, 1.6 + (i % 3) * 0.6, "#eaf6fa", { seg: 5, top: 0.04, night: 0.3 });
+    for (let i = 0; i < 6; i++) jet(k, fx - 5 + i * 2, fy + 0.03, fz, 1.6 + (i % 3) * 0.6);
     hang(k, c.life, "sit", fx, fz + 7, Math.PI, 6, 3, fy);
   }
   for (const [x, z, kind, yaw] of [[-30, -300, 0, 0.4], [70, -120, 1, 1.2], [-60, 40, 1, 2.2], [40, 300, 0, -0.6], [-110, 330, 1, 0.3], [-20, 520, 0, 1]] as const) sculpture(k, c, x, z, kind, yaw);
@@ -418,7 +419,7 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
     }
     k.cyl(-20, y, -57, 4.4, 0.6, STONE, { seg: 14 });
     k.cyl(-20, y + 0.55, -57, 4, 0.07, WATER, { seg: 14, gloss: 0.9 });
-    k.cyl(-20, y + 0.62, -57, 0.4, 2.6, "#eaf6fa", { seg: 6, top: 0.06, night: 0.4 });
+    jet(k, -20, y + 0.62, -57, 2.8);
     hang(k, c.life, "stroll", -36, -64, 0, 4, 6, y);
   }
   yield;

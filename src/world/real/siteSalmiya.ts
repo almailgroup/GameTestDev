@@ -14,6 +14,7 @@ import { rng, type Kit } from "../kit/Kit";
 import * as props from "../kit/lib/props";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
+import { jet } from "./southParts";
 import { fan, hang, lamp, palm, pathStrip, plaque, upQuad } from "./siteBuildersExtra";
 
 type V3 = [number, number, number];
@@ -115,7 +116,7 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
   // (the fountain by the west lawn)
   k.cyl(-127, y, -35, 8, 0.6, SAND, { seg: 18 });
   k.cyl(-127, y + 0.5, -35, 7.4, 0.06, "#3d8fa6", { seg: 18, gloss: 0.9 });
-  k.cyl(-127, y + 0.55, -35, 0.5, 3, "#eaf6fa", { seg: 8, top: 0.08, night: 0.4 });
+  jet(k, -127, y + 0.56, -35, 3.6); for (let i = 0; i < 8; i++) jet(k, -127 + Math.cos(i / 8 * Math.PI * 2) * 5, y + 0.56, -35 + Math.sin(i / 8 * Math.PI * 2) * 5, 1.8, i / 8);
   hang(k, c.life, "sit", -127, -25, 0, 5, 3, y);
   yield;
   // ---- the original centre: its blocks, sawtooth skylights, the sails ---------------------------------

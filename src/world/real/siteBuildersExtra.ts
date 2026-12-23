@@ -19,6 +19,7 @@ import type { SiteCtx } from "./siteBuilders";
 import { FOUNTAIN_POOL, GREEN_ARM, GREEN_BODY, GREEN_HULL } from "./sitesExtra";
 import { inPoly, type P2 } from "./sites";
 import { SEA_CITY_WATER } from "./seaCityWater";
+import { plantJet } from "../env/Jets";
 import { parked } from "../traffic/vehicles";
 import { causewaySpan } from "./siteCauseway";
 import { shaheedMuseums } from "./siteShaheed";
@@ -865,8 +866,9 @@ function fountain(k: Kit, c: SiteCtx): void {
     // (the lights' pools overlap: each lies a hair over the last)
     let lights = 0;
     const jet = (x: number, z: number, h: number, light: string) => {
-      k.cyl(x, 0.2, z, Math.max(0.18, h * 0.018), h, "#eef6fa", { top: 0.05, seg: 6, night: 0.55, always: 0.12, caps: false });
-      k.ball(x, 0.2 + h * 0.92, z, Math.max(0.5, h * 0.07), "#f4f9fb", { seg: 6, squash: 1.3, night: 0.5, always: 0.1 });
+      // (the water itself is the jets' own layer, which makes them dance)
+      const p = k.toWorld(x, 0.2, z);
+      plantJet({ x: p.x, y: p.y, z: p.z, h, phase: ((z + 55) / 110 + 1) % 1, dance: 0.75, owner: k.group });
       k.cyl(x, 0.21 + (lights++ % 5) * 0.012, z, Math.max(0.6, h * 0.05), 0.02, light, { seg: 8, night: 1 });
     };
     const LIGHTS = ["#3fb3ff", "#ff5aa8", "#ffd23f", "#53ff9a", "#b46bff"];

@@ -756,9 +756,17 @@ function dumpsterShape(k: Kit, body: string, lid: string, y0: number, y1: number
   k.lod(2);
   loft(k, [base, top], body);
   k.quad(base[0]!, base[1]!, base[2]!, base[3]!, "#3a3d3f");
-  k.quad([-0.93, y1 + 0.13, -0.62], [-0.93, y1, 0.66], [0, y1, 0.66], [0, y1 + 0.13, -0.62], lid, { both: true });
-  k.quad([0, y1 + 0.16, -0.62], [0, y1 + 0.42, 0.6], [0.93, y1 + 0.42, 0.6], [0.93, y1 + 0.16, -0.62], lid, { both: true });
-  k.quad([0, y1, -0.6], [0, y1, 0.6], [0.9, y1, 0.6], [0.9, y1, -0.6], "#1d1f20");
+  // (two lids, a few centimetres thick, hinged along the back edge: one shut, one propped up)
+  const flap = (x0: number, x1: number, rise: number): void => {
+    const c = Math.cos(rise), n = Math.sin(rise), L = 1.26, T = 0.05, at = (x: number, d: number, t: number): P => [x, y1 + 0.03 + d * n + t * c, -0.62 + d * c - t * n];
+    k.quad(at(x0, L, T), at(x1, L, T), at(x1, 0, T), at(x0, 0, T), lid); k.quad(at(x0, 0, 0), at(x1, 0, 0), at(x1, L, 0), at(x0, L, 0), "#33403a");
+    k.quad(at(x0, L, 0), at(x1, L, 0), at(x1, L, T), at(x0, L, T), lid); k.quad(at(x1, 0, 0), at(x0, 0, 0), at(x0, 0, T), at(x1, 0, T), lid);
+    k.quad(at(x1, L, 0), at(x1, 0, 0), at(x1, 0, T), at(x1, L, T), lid); k.quad(at(x0, 0, 0), at(x0, L, 0), at(x0, L, T), at(x0, 0, T), lid);
+  };
+  flap(-0.93, -0.01, 0); flap(0.01, 0.93, 0.3);
+  bar(k, [-0.93, y1 + 0.03, -0.64], [0.93, y1 + 0.03, -0.64], 0.05, "#3a3d3f");
+  bar(k, [0.86, y1, 0.3], [0.86, y1 + 0.29, 0.26], 0.03, "#3a3d3f");
+  k.quad([-0.9, y1, -0.6], [-0.9, y1, 0.6], [0.9, y1, 0.6], [0.9, y1, -0.6], "#1d1f20");
   for (const x of [-0.6, 0.6]) for (const z of [-0.38, 0.38]) post(k, x, 0, z, 0.07, 0.2, 0.2, "#2a2c2e");
   for (const s of [-1, 1]) bar(k, [s * 0.86, 0.85, -0.15], [s * 1.02, 0.85, -0.15], 0.07, "#3a3d3f");
   for (const x of [-0.45, 0.45]) k.quad([x - 0.04, y0 + 0.05, 0.517], [x + 0.04, y0 + 0.05, 0.517], [x + 0.04, y1 - 0.05, 0.607], [x - 0.04, y1 - 0.05, 0.607], lid);
@@ -916,22 +924,19 @@ function shadeShape(k: Kit, seed: number): void {
 export function shrub(k: Kit, seed: number): void {
   const r = rng(seed), R = 0.45 + r() * 0.3, bloom = r() < 0.34, a = r() * TAU;
   k.lod(2);
-  blob(k, [0, R * 0.62, 0], R, R * 1.3, ["#66783f", "#5d7040", "#74844c"], r);
-  blob(k, [Math.cos(a) * R * 0.7, R * 0.6, Math.sin(a) * R * 0.7], R * 0.62, R * 0.9, bloom ? ["#c2477a", "#d8648f", "#b23a8a"] : ["#6c7d45", "#778a4e"], r);
+  blob(k, [0, R * 0.62, 0], R, R * 1.3, bloom ? ["#66783f", "#5d7040", "#c2477a", "#74844c", "#b23a8a"] : ["#66783f", "#5d7040", "#74844c"], r);
+  // (the flowers in among the leaves, not a ball of them at its side)
+  blob(k, [Math.cos(a) * R * 0.6, R * 0.55, Math.sin(a) * R * 0.6], R * 0.7, R * 0.95, bloom ? ["#6c7d45", "#c2477a", "#778a4e", "#d8648f"] : ["#6c7d45", "#778a4e"], r);
 }
 
 /** A clipped hedge along x, centred on the origin: 0.7 m wide, 1 m high. */
 export function hedge(k: Kit, length: number): void {
   k.lod(1);
-  post(k, 0, 0, 0, length, 1, 0.7, "#5f7742");
-  k.quad([-length / 2, 1, 0.35], [length / 2, 1, 0.35], [length / 2, 1, -0.35], [-length / 2, 1, -0.35], "#6a824a");
+  k.box(0, 0, 0, length, 1, 0.7, "#5f7742", { grain: "leaf" });
   k.lod(2);
+  // (new growth since the shears were last here)
   const n = Math.max(1, Math.round(length / 1.6)), r = rng(Math.round(length * 10));
-  for (let i = 0; i < n; i++) {
-    const x = -length / 2 + (i + 0.2 + r() * 0.6) * length / n, w = 0.5 + r() * 0.5, h = 0.05 + r() * 0.08, col = r() < 0.5 ? "#718a4e" : "#587040";
-    post(k, x, 0.9, 0, w, 0.1 + h, 0.76, col);
-    k.quad([x - w / 2, 1 + h, 0.38], [x + w / 2, 1 + h, 0.38], [x + w / 2, 1 + h, -0.38], [x - w / 2, 1 + h, -0.38], col);
-  }
+  for (let i = 0; i < n; i++) k.box(-length / 2 + (i + 0.3 + r() * 0.4) * length / n, 0.7, (r() - 0.5) * 0.1, 0.5 + r() * 0.5, 0.34 + r() * 0.07, 0.6, r() < 0.5 ? "#718a4e" : "#587040", { grain: "leaf" });
   k.solid(0, 0, length, 0.7, 0, 1);
 }
 
@@ -995,13 +1000,20 @@ export function tetrapods(k: Kit, length: number, seed: number): void {
 /** A beach umbrella: "wood" is a thatched palapa with a table round its post, "plastic" a striped parasol in `colour`. */
 export function beachUmbrella(k: Kit, kind: "wood" | "plastic", colour = "#2f7fb8"): void {
   if (kind === "wood") {
+    // (palm thatch in three skirts, each hung out over the one below, on poles from a hub)
+    const N = 14, skirt = (y0: number, r0: number, y1: number, r1: number, a: string, b: string) => {
+      const at = (i: number, r: number, y: number, dip = 0): P => { const t = (i % N) / N * TAU; return [Math.cos(t) * r, y - dip, Math.sin(t) * r]; };
+      for (let i = 0; i < N; i++) k.quad(at(i + 1, r0, y0, (i + 1) % N % 2 * 0.07), at(i, r0, y0, i % 2 * 0.07), at(i, r1, y1), at(i + 1, r1, y1), i % 3 ? a : b, { both: true });
+    };
     k.lod(1);
-    tube(k, [0, 2.05, 0], 1.75, [0, 3.0, 0], 0.1, "#b89a5e", 8, { both: true });
+    skirt(1.98, 1.95, 2.4, 1.3, "#a5895a", "#97794a");
+    skirt(2.28, 1.45, 2.76, 0.72, "#b3965f", "#a68950");
+    skirt(2.62, 0.86, 3.12, 0.07, "#bea068", "#b0925a");
     k.lod(2);
-    tube(k, [0, 0, 0], 0.09, [0, 2.9, 0], 0.07, "#7d6243", 5);
-    tube(k, [0, 1.9, 0], 1.95, [0, 2.22, 0], 1.5, "#a08650", 8, { both: true });
-    tube(k, [0, 2.95, 0], 0.16, [0, 3.2, 0], 0.05, "#8f7646", 5);
-    disc(k, 0, 0.78, 0, 0.55, "#9a7b55", 8, { both: true });
+    tube(k, [0, 0, 0], 0.09, [0, 3.05, 0], 0.065, "#7d6243", 8);
+    for (let i = 0; i < 7; i++) { const t = i / 7 * TAU; bar(k, [Math.cos(t) * 0.07, 2.2, Math.sin(t) * 0.07], [Math.cos(t) * 1.6, 2.12, Math.sin(t) * 1.6], 0.045, "#7d6243"); }
+    tube(k, [0, 3.04, 0], 0.12, [0, 3.3, 0], 0.03, "#8f7646", 8);
+    k.cyl(0, 0.76, 0, 0.55, 0.045, "#9a7b55", { seg: 14 });
     return;
   }
   k.lod(1);
