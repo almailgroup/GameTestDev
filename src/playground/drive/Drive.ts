@@ -24,6 +24,7 @@ import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { blinkAt } from "../../world/traffic/carGlow";
 import { ENV } from "../../world/env/shared";
 import { loadNear, modelReady, modelsPending } from "../../world/traffic/modelCars";
+import { inPlay, modelsInPlay, wantModel } from "../../world/traffic/carPool";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { ChaseCam, drivingShare, type Boarding } from "./ChaseCam";
@@ -1414,17 +1415,18 @@ export class Drive {
     }
   }
 
-  /** a driveable kind whose model is in: that model (an id), or one of a category or mix, by a random number; null if there's none */
+  /** a driveable kind whose model is in: that model (an id; asked for, if it isn't held), or one of a category or mix from those in play, by a random number; null if there's none */
   private pick(want: DriveableName | Want, r: number): VehicleKind | null {
     const m = MODELS.find(x => x.id === want);
+    if (m && !modelReady(m.id)) wantModel(m.id);
     if (m) return modelReady(m.id) && isDriveableModel(m.id) ? vehicleKind(m.id) : null;
-    const got = pickModel(r, mixOf(want as Want), x => modelReady(x.id) && isDriveableModel(x.id));
+    const got = pickModel(r, mixOf(want as Want), x => modelReady(x.id) && isDriveableModel(x.id), modelsInPlay());
     return got ? vehicleKind(got.id) : null;
   }
 
   /**
    * Bring a vehicle alongside the player: in the city each press the next of the catalog's vehicles
-   * (those loaded), on the country's roads a pickup, in the desert a 4×4 or a pickup. `only`: a
+   * (those in play now), on the country's roads a pickup, in the desert a 4×4 or a pickup. `only`: a
    * catalog model's id, or a category (playtests).
    */
   summon(only?: DriveableName | Want): void {
@@ -1433,7 +1435,7 @@ export class Drive {
     let kind: VehicleKind | null;
     if (only) kind = this.pick(only, this.random());
     else if (this.o.cityAt(p.x, p.z)) {
-      const ready = MODELS.filter(m => modelReady(m.id) && isDriveableModel(m.id));
+      const ready = modelsInPlay().filter(m => modelReady(m.id) && isDriveableModel(m.id));
       kind = ready.length ? vehicleKind(ready[this.bigTurn++ % ready.length]!.id) : null;
     } else kind = this.pick(this.onRoad(p.x, p.z, 25) ? "pickup" : "desert", this.random());
     if (!kind) { this.o.toast("No vehicle to bring yet: they're still loading"); return; }
@@ -1561,11 +1563,33 @@ export class Drive {
       const d2 = c.mesh.position.distanceToSquared(eye);
       const lod = c === this.driven || d2 < near * near ? 0 : d2 < (far * 0.5) ** 2 ? 1 : d2 < far * far ? 2 : 3;
       if (lod === c.lod) continue;
+      const g = this.body(c.kind, c.variant, lod);
+      // (its model's shapes given back while it stood far off: asked for again now it's in sight, and it's drawn when they're in)
+      if (g === EMPTY) { if (d2 < IN_SIGHT * IN_SIGHT) wantModel(c.kind.name); continue; }
       c.lod = lod;
-      c.mesh.geometry = this.body(c.kind, c.variant, lod);
+      c.mesh.geometry = g;
       const at = carLods(c.kind, c.variant)?.plates;
       if (at) c.plates.place(at[Math.min(lod, at.length - 1)]!);
     }
+  }
+
+  /** (carPool.ts: these don't drive off by themselves) */
+  readonly stays = true;
+
+  /** Is one of its vehicles of this model being driven, got into, or in sight (carPool.ts: a model that's left play keeps its shapes while one is)? */
+  uses(id: string): boolean {
+    const eye = this.o.camera.position;
+    for (const c of this.cars) {
+      if (c.kind.name !== id) continue;
+      if (c === this.driven || c === this.approach?.car || c.rig || c.live || c.mesh.position.distanceToSquared(eye) < IN_SIGHT * IN_SIGHT) return true;
+    }
+    return false;
+  }
+
+  /** Let go of everything made of a model's shapes (none of its vehicles is in sight; the shapes are about to be given back): those far off are drawn again when they're back. */
+  forget(id: string): void {
+    for (const c of this.cars) if (c.kind.name === id) { c.mesh.geometry = EMPTY; c.lod = -1; }
+    for (const [key, g] of this.bodies) if (key.startsWith(`${id}/`)) { g.dispose(); this.bodies.delete(key); }
   }
 
   // ---- what's shown ----------------------------------------------------------------------------
@@ -1666,22 +1690,24 @@ function yawOf(q: THREE.Quaternion): number {
 
 const ON_TARMAC = (): Ground => "tarmac";
 
-/** nothing to draw (a model not in yet: never, as only loaded ones are parked) */
+/** nothing to draw (a vehicle left far behind whose model's shapes have been given back: carPool.ts) */
 const EMPTY = new THREE.BufferGeometry();
+/** how near the camera a parked vehicle keeps its model's shapes (as far as the car parks' are drawn), m */
+const IN_SIGHT = 450;
 
 /** whether a catalog model can be driven */
 function isDriveableModel(id: string): boolean {
   return isDriveable(id);
 }
 
-/** the row of vehicles by the start: one of each kind the catalog has (the first of each), the most common kinds first */
+/** the row of vehicles by the start: one of each kind the catalog has (the first of each that's in play: carPool.ts), the most common kinds first */
 function showcase(): DriveableName[] {
-  const seen = new Set<string>(), out: DriveableName[] = [];
+  const seen = new Set<string>(), out: DriveableName[] = [], ok = (id: string) => isDriveable(id) && inPlay(id);
   for (const cat of ["luxury_suv", "suv", "pickup", "sedan", "coupe", "hatchback", "van", "taxi"]) {
-    for (const m of MODELS) if (m.category === cat && !seen.has(cat) && isDriveable(m.id)) { seen.add(cat); out.push(m.id); }
+    for (const m of MODELS) if (m.category === cat && !seen.has(cat) && ok(m.id)) { seen.add(cat); out.push(m.id); }
   }
   // (and the Cybertruck, and a second of the commonest kinds, to make seven)
-  for (const m of MODELS) if (out.length < 7 && !out.includes(m.id) && isDriveable(m.id)) out.push(m.id);
+  for (const m of MODELS) if (out.length < 7 && !out.includes(m.id) && ok(m.id)) out.push(m.id);
   return out;
 }
 

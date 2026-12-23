@@ -338,7 +338,7 @@ interface Piece { path: Path; s0: number; s1: number; w: number; cls: number }
 interface Cell { pieces: Piece[]; w: number; wk: Float64Array; bw: number }
 /** roads put in together and taken away together (`addRoads`): their paths, where their pieces are filed, the lights and junctions they brought */
 interface Group { paths: Path[]; filed: { key: number; piece: Piece }[]; signals: Signal[]; nodes: number[] }
-interface Fleet { mesh: THREE.InstancedMesh; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
+interface Fleet { mesh: THREE.InstancedMesh; /** its model's id */ model: string; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
 /** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted); its lamp spots, with a turn signal at every corner */
 interface Look { lods: CarLods; lamps: LampSpot[]; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
 interface Solid { body: CrashCar | null; car: Car | null }
@@ -1208,6 +1208,28 @@ export class Traffic {
     if (c.solid >= 0) this.letGo(this.solids[c.solid]!);
     this.remove(c);
     return out;
+  }
+
+  /** Is a vehicle of this model on the roads (carPool.ts: a model that's left play keeps its shapes while one is)? */
+  uses(id: string): boolean {
+    for (const c of this.cars) if (c.alive && c.kind.name === id) return true;
+    return false;
+  }
+
+  /** Let go of everything made of a model's shapes (none of it is on the roads; the shapes are about to be given back). */
+  forget(id: string): void {
+    for (const [key, l] of this.looks) if (l.lods.key === id) this.looks.delete(key);
+    for (let i = this.fleets.length - 1; i >= 0; i--) {
+      const f = this.fleets[i]!;
+      if (f.model !== id) continue;
+      this.fleets.splice(i, 1);
+      this.fleetOf.delete(f.mesh.name.slice(8));
+      this.scene.remove(f.mesh);
+      f.mesh.geometry.dispose();
+      f.mesh.dispose();
+    }
+    // (a place in the list that had one of them last: nothing of it kept)
+    for (const c of this.cars) if (!c.alive && c.kind.name === id) { c.look = null; c.fleet = null; }
   }
 
   dispose(): void {
@@ -2619,7 +2641,7 @@ export class Traffic {
       mesh.receiveShadow = true;
       mesh.count = 0;
       this.scene.add(mesh);
-      this.fleetOf.set(key, f = { mesh, n: 0, wheels: l.wheels, base: l.base, lamp, paint });
+      this.fleetOf.set(key, f = { mesh, model: l.lods.key, n: 0, wheels: l.wheels, base: l.base, lamp, paint });
       this.fleets.push(f);
     }
     return (l.fleets[i] = f!);

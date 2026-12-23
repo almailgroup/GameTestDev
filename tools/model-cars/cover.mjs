@@ -7,6 +7,7 @@
 //          car, v up), "top" (u across, v along), "wheel" (every wheel's outside, from its axle: u
 //          along the car, v up), "steer" (the steering wheel's face, from its middle)
 //   like   the material that's laid (matched against the primitives' tags): the nearest of it to the place
+//   cell   how big its faces are (0.03 m): big ones for a sheet seen only in slits, or most of it's taken for hidden
 //   deep   how far behind the surface the mark's own pieces go too (0.02 m)
 //   w      the surface's own shape where there's none round it to follow (a grille's middle bar that
 //          was the letters): [[u, w], …], how far out it is along u; `thick`: and how thick the bar is
@@ -117,7 +118,7 @@ export function cover(prims, c, { spot = null, pieces, tagOf }) {
       last = row;
     }
   } else {
-    const cell = Math.min(0.03, hu * 2 / 6), a = Math.max(2, Math.min(40, Math.round((hu * 2) / cell))), b = Math.max(2, Math.min(16, Math.round((hv * 2) / cell))), rows = [];
+    const cell = c.cell ?? Math.min(0.03, hu * 2 / 6), a = Math.max(2, Math.min(40, Math.round((hu * 2) / cell))), b = Math.max(2, Math.min(16, Math.round((hv * 2) / cell))), rows = [];
     for (let j = 0; j <= b; j++) rows.push(Array.from({ length: a + 1 }, (_, i) => put(cu - hu + (hu * 2 * i) / a, cv - hv + (hv * 2 * j) / b, c.w ? 0 : i === 0 || j === 0 || i === a || j === b ? -lift * 1.3 : 0)));
     for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) I.push(rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j][i], rows[j + 1][i + 1], rows[j + 1][i]);
     // (a bar of its own: its top and bottom, back into the grille)
@@ -153,7 +154,7 @@ export function cover(prims, c, { spot = null, pieces, tagOf }) {
     }
     if (round.length > 6) { round.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); x = round[round.length >> 1]; }
   }
-  const flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : undefined);
+  const flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : !like.mat.baseTex && like.UV ? like.mat.base.slice(0, 3) : undefined);
   const prim = { ...like, flat, node: `cover ${c.on}`, P: Float32Array.from(P), N: Float32Array.from(N), UV, I: Uint32Array.from(I), isDoor: false, onSteer: c.on === "steer" };
   return { prim, gone };
 }

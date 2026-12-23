@@ -146,8 +146,10 @@ function draw(): void {
   // (from the driver's seat: the eyes over the hip, looking ahead and a little down)
   const hip = q.get("in") && rigs[0]?.seat.hip;
   if (hip) {
-    camera.position.set(hip.x, hip.y + 0.72, hip.z + 0.12);
-    camera.lookAt(hip.x - num("lx", 0.25), hip.y + 0.55 + num("ly", 0), hip.z + 3);
+    // (a tall driver leans back in a low car: the eyes a hand's breadth under its roof)
+    const eye = Math.min(hip.y + 0.66, (rigs[0]!.known?.cabin.cabin.roof ?? 9) - 0.13);
+    camera.position.set(hip.x, eye, hip.z - 0.02);
+    camera.lookAt(hip.x - num("lx", 0.25), eye - 0.17 + num("ly", 0), hip.z + 3);
   }
   renderer.render(scene, camera);
 }

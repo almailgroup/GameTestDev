@@ -48,14 +48,14 @@ export function pieceInside(p, c, outline, slack = 0.02) {
 }
 
 /**
- * Cut the primitives a door's `cut` names (each { match, x: only faces further out than this }) along
- * its outline: the part inside comes back as primitives of its own (`isDoor`), the rest stays.
+ * Cut the primitives a door's `cut` names (each { match, x: only faces further out than this, line: an
+ * outline of its own: a card ends before the skin does }) along its outline: the part inside comes back as primitives of its own (`isDoor`), the rest stays.
  */
 export function cutOut(prims, door, tagOf, log = () => {}) {
   const made = [];
-  const L = door.outline, box = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const [z, y] of L) { box[0] = Math.min(box[0], z); box[1] = Math.max(box[1], z); box[2] = Math.min(box[2], y); box[3] = Math.max(box[3], y); }
-  for (const rule of door.cut ?? []) for (const p of prims) {
+  for (const rule of door.cut ?? []) {
+   const L = rule.line ?? door.outline, zs = L.map(q => q[0]), ys = L.map(q => q[1]), box = [Math.min(...zs), Math.max(...zs), Math.min(...ys), Math.max(...ys)];
+   for (const p of prims) {
     if (p.isDoor || !rule.match.test(tagOf(p))) continue;
     const P = Array.from(p.P), N = Array.from(p.N), UV = p.UV ? Array.from(p.UV) : null, stay = [], go = [];
     const mids = new Map();
@@ -105,6 +105,7 @@ export function cutOut(prims, door, tagOf, log = () => {}) {
     p.I = Uint32Array.from(stay);
     made.push({ ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(go), isDoor: true });
     log(`  the door: ${go.length / 3} triangles cut out of ${tagOf(p).split("/").pop()}`);
+   }
   }
   return made;
 }
@@ -136,9 +137,12 @@ export function trace(outline, step, by = 0) {
 /**
  * The edges: a strip round the outline, `inset` m inside it (the door's) or outside (the body's jamb),
  * from the skin in to the card (or `depth` m in). `tris`: the corners (nine numbers each) of the
- * faces it's to join: the door's, or the body's. Returns { P, N, I } (both sides drawn).
+ * faces it's to join: the door's, or the body's. `bare`: boxes ([z0, z1, y0, y1]) of the outline left
+ * without one: a pillar so thin the strip would show in the windscreen. `over`: [y, m]: above that
+ * height no more than so deep (a pillar's jamb would stand across the windscreen). Returns { P, N, I }
+ * (both sides drawn).
  */
-export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1 } = {}) {
+export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, seek = 0.012, xMin = 0.55, step = 0.03, facing = 1, top = Infinity, bare = [], over = null } = {}) {
   const line = trace(outline, step, inset), look = trace(outline, step, Math.sign(inset) * (Math.abs(inset) + seek));
   const n = line.length, outX = new Float32Array(n).fill(-Infinity), inX = new Float32Array(n).fill(Infinity);
   for (let t = 0; t < tris.length; t += 9) {
@@ -156,18 +160,26 @@ export function edge(outline, tris, { inset = 0.004, depth = 0.07, most = 0.12, 
       outX[i] = Math.max(outX[i], X); inX[i] = Math.min(inX[i], X);
     }
   }
+  // (how many places along the line the nearest one is that met a skin)
+  const met = Float32Array.from(outX, x => (x > -Infinity ? 0 : Infinity));
+  for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, b = n - 1 - i, c = (b + 1) % n; met[i] = Math.min(met[i], met[a] + 1); met[b] = Math.min(met[b], met[c] + 1); }
   // (where nothing's met (the window's corner, a gap), as at the next place that has something)
   const fill = (a, bad) => { for (let i = 0; i < n; i++) if (a[i] === bad) for (let k = 1; k < n; k++) { const l = a[(i - k + n) % n], r = a[(i + k) % n]; if (l !== bad && !Object.is(l, NaN)) { a[i] = l; break; } if (r !== bad) { a[i] = r; break; } } };
   fill(outX, -Infinity);
   // (a skin turns in as it goes up to the roof, but doesn't jump: a mirror stands over the line as it's seen from the side)
   { const far = Float32Array.from(outX); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const y = Math.abs(look[i].y - look[j].y), z = Math.abs(look[i].z - look[j].z); if (y + z < 0.6) outX[i] = Math.min(outX[i], far[j] + 0.012 + y * 0.7 + z * 0.15); } }
-  for (let i = 0; i < n; i++) { if (!(inX[i] < outX[i] - 0.015)) inX[i] = outX[i] - depth; inX[i] = Math.max(inX[i], outX[i] - most); }
+  for (let i = 0; i < n; i++) { if (!(inX[i] < outX[i] - 0.015)) inX[i] = outX[i] - depth; inX[i] = Math.max(inX[i], outX[i] - most); if (over && line[i].y > over[0]) inX[i] = Math.max(inX[i], outX[i] - over[1]); }
   // (evened out a little: a handle's or a fold's face caught here and there)
   const even = a => { const b = Float32Array.from(a); for (let i = 0; i < n; i++) { const w = [-2, -1, 0, 1, 2].map(k => b[(i + k + n) % n]).sort((x, y) => x - y); a[i] = w[2]; } };
   even(outX); even(inX);
   const P = [], N = [], I = [];
   for (let i = 0; i < n; i++) {
     const a = line[i], b = line[(i + 1) % n], j = (i + 1) % n, o = P.length / 3;
+    // (`top`: none over that height, where a door's glass has no frame round it)
+    if (Math.max(a.y, b.y) > top) continue;
+    // (nor where there's no skin near for it to join: it would stand in the air)
+    if (Math.max(met[i], met[j]) > 3) continue;
+    if (bare.some(r => (a.z + b.z) / 2 >= r[0] && (a.z + b.z) / 2 <= r[1] && (a.y + b.y) / 2 >= r[2] && (a.y + b.y) / 2 <= r[3])) continue;
     P.push(outX[i] - 0.002, a.y, a.z, outX[j] - 0.002, b.y, b.z, inX[j], b.y, b.z, inX[i], a.y, a.z);
     // (the door's edge faces out of the outline, the jamb into it)
     const nn = [0, -a.ny * facing, -a.nz * facing];

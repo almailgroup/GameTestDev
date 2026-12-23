@@ -4,6 +4,7 @@ import type { WheelSpot } from "./wheels";
 import type { LampSpot } from "./carMesh";
 import { MODELS, CRUISE, MIX, bodyWidth, catalogModel, mixOf, paintOf, pickModel, seeded, variantsOf, type CatalogModel, type Category, type RoadKind, type Want } from "./catalog";
 import { modelLods, modelReady, modelsPending } from "./modelCars";
+import { modelsInPlay } from "./carPool";
 import type { PlateSpot } from "./plates";
 
 /**
@@ -52,12 +53,13 @@ export function pickVariant(kind: VehicleKind, r: number): number {
 
 /**
  * Which kind a random number (0 … 1) picks for a road (catalog.ts's MIX: by category, then model),
- * out of those whose model is loaded (`ready`; a category with none gives its share to the others).
- * Null if none is ready yet (by default, until every model's traffic file is in or has failed, so
- * the first cars out aren't all the first models loaded).
+ * out of the models in play (carPool.ts; no pool: every one) whose model is loaded (`ready`; a
+ * category with none gives its share to the others). Null if none is ready yet (by default, until
+ * the start's models' traffic files are all in or have failed, so the first cars out aren't all
+ * the first models loaded).
  */
 export function pickVehicle(r: number, road: RoadKind, ready: (id: string) => boolean = id => !modelsPending() && modelReady(id)): VehicleKind | null {
-  const m = pickModel(r, MIX[road], m => ready(m.id));
+  const m = pickModel(r, MIX[road], m => ready(m.id), modelsInPlay());
   return m ? BY_NAME.get(m.id)! : null;
 }
 
@@ -97,11 +99,13 @@ export function wheelbase(wheels: readonly WheelSpot[]): number {
 
 /**
  * The kind a place parks (a category, or a mix: "car", "work", "desert"), picked by its seed from
- * every model in the catalog (whether loaded or not: the place is built once; the car is drawn when
- * its model's in), and which look. Null if no model of what's wanted exists.
+ * the models in play as it's built (carPool.ts; no pool: every model in the catalog), whether loaded
+ * or not: the place is built once; the car is drawn when its model's in, and stays what it is for
+ * as long as the place stands. And which look. Null if no model of what's wanted exists.
  */
 export function parkedKind(want: Want, seed: number): { kind: VehicleKind; variant: number } | null {
-  const m = pickModel(seeded(seed), mixOf(want));
+  // (none of what's wanted in play, its file lost: one from the whole catalog, fetched when the car's in range)
+  const m = pickModel(seeded(seed), mixOf(want), undefined, modelsInPlay()) ?? pickModel(seeded(seed), mixOf(want));
   if (!m) return null;
   const kind = BY_NAME.get(m.id)!;
   return { kind, variant: pickVariant(kind, seeded(seed * 7 + 3)) };

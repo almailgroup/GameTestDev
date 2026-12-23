@@ -1,6 +1,266 @@
 {
   "about": "What the tools and the credits need of each vehicle and the game doesn't (the game's: src/world/traffic/catalog.json). Written by tools/build-model-cars.mjs.",
   "models": {
+    "blazer-k5": {
+      "title": "1978 Chevrolet Blazer K5 Cheyenne",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/419524234c7043679abbb9bf6eb0f869",
+      "uid": "419524234c7043679abbb9bf6eb0f869",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 2.5,
+        "shape": {
+          "length": 4.69,
+          "width": 2.384,
+          "height": 1.952,
+          "wheels": 4,
+          "profile": [0.85, 0.99, 1, 0.53, 1, 0.93, 1, 0.97, 1, 0.99, 0.82, 0.7, 0.69, 0.68, 0.68, 0.67]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "K5 Blazer",
+      "known": true,
+      "triangles": {
+        "near.body": 19975,
+        "near.door": 2134,
+        "near.steer": 368,
+        "near.wheel": 3756,
+        "lod.body": 18294,
+        "mid.body": 9147,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 19975,
+        "near.door": 2134,
+        "near.steer": 368,
+        "near.wheel": 3756
+      },
+      "bytes": {
+        "near": 336780,
+        "phone": 323420,
+        "lods": 355716
+      },
+      "sourceTriangles": 37015,
+      "meta": {
+        "uid": "419524234c7043679abbb9bf6eb0f869",
+        "name": "1978 Chevrolet Blazer K5 Cheyenne",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://upload.wikimedia.org/wikipedia/commons/a/a5/1979_Chevrolet_K5_Blazer_Cheyenne.jpg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=original)\n\nThe Chevrolet K5 Blazer is a full-size sport-utility vehicle (SUV) that was marketed by Chevrolet from",
+        "tags": [
+          "suv",
+          "chevrolet",
+          "1978",
+          "k5",
+          "blazer",
+          "cheyenne",
+          "pickup-truck",
+          "chevrolet-blazer",
+          "rebel-racing",
+          "blazer-k5",
+          "blazer-k5-cheyenne"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Rebel Racing 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ],
+      "categoryForced": true
+    },
+    "bronco": {
+      "title": "2021 Ford Bronco 2-door",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/98b8590146a8447da52a1fefce064f0b",
+      "uid": "98b8590146a8447da52a1fefce064f0b",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 9,
+        "shape": {
+          "length": 4.412,
+          "width": 2.208,
+          "height": 1.91,
+          "wheels": 4,
+          "profile": [0.82, 0.99, 0.99, 1, 1, 1, 1, 1, 1, 0.99, 0.89, 0.75, 0.72, 0.71, 0.7, 0.68]
+        }
+      },
+      "make": "Ford",
+      "model": "Bronco 2-door",
+      "known": true,
+      "triangles": {
+        "near.body": 110674,
+        "near.door": 3408,
+        "near.steer": 2309,
+        "near.wheel": 8985,
+        "near.caliper": 40,
+        "lod.body": 30180,
+        "mid.body": 9993,
+        "far.body": 3341,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 110674,
+        "near.door": 3408,
+        "near.steer": 2309,
+        "near.wheel": 7984
+      },
+      "bytes": {
+        "near": 1255924,
+        "phone": 1214036,
+        "lods": 531576
+      },
+      "sourceTriangles": 177516,
+      "meta": {
+        "uid": "98b8590146a8447da52a1fefce064f0b",
+        "name": "2021 Ford Bronco 2-door",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://npr.brightspotcdn.com/dims4/default/d393213/2147483647/strip/true/crop/3948x2388+0+0/resize/880x532!/quality/90/?url=http%3A%2F%2Fnpr-brightspot.s3.amazonaws.com%2F4a%2F3c%2Fcd3c16ed46cbb403af0a77d17ea8%2Fbronco1a.jpg)\n\nFord unveiled the 2021 Br",
+        "tags": [
+          "ford",
+          "bronco",
+          "2-door",
+          "2021",
+          "ford-bronco",
+          "forza-customs"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Forza Customs 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "captiva": {
+      "title": "2024 Chevrolet Captiva Premier XL",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/e951a6fb3c8640cf9090cb7974d080ad",
+      "uid": "e951a6fb3c8640cf9090cb7974d080ad",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 1.5,
+        "shape": {
+          "length": 4.655,
+          "width": 2.137,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.78, 0.93, 0.98, 0.98, 0.99, 1, 1, 1, 0.99, 0.95, 0.87, 0.79, 0.69, 0.67, 0.65, 0.62]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "Captiva",
+      "known": true,
+      "triangles": {
+        "near.body": 198486,
+        "near.door": 15980,
+        "near.steer": 4933,
+        "near.wheel": 8989,
+        "near.caliper": 1190,
+        "lod.body": 30233,
+        "mid.body": 10000,
+        "far.body": 3196,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129342,
+        "near.door": 11920,
+        "near.steer": 4933,
+        "near.wheel": 7987
+      },
+      "bytes": {
+        "near": 2701792,
+        "phone": 1645848,
+        "lods": 435316
+      },
+      "sourceTriangles": 603333,
+      "meta": {
+        "uid": "e951a6fb3c8640cf9090cb7974d080ad",
+        "name": "2024 Chevrolet Captiva Premier XL",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://i.ytimg.com/vi/CRIUtW0uXRo/maxresdefault.jpg)\n\nA mediados de 2024 se estrenó su más reciente actualización, ahora renombrada como Captiva XL. Es una evolución que, contando con tres filas de asientos, busca atraer a familias numerosas con un muy",
+        "tags": [
+          "chevrolet",
+          "xl",
+          "premier",
+          "configurator",
+          "2024",
+          "captiva",
+          "captiva-premier",
+          "chevrolet-captiva",
+          "premier-xl",
+          "chevrolet-captiva-premier",
+          "chevrolet-captiva-xl",
+          "captiva-xl"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Chevrolet 3d model",
+        "Credits: https://vk.com/album-84830094_265110560"
+      ]
+    },
     "lc250": {
       "title": "2025 Toyota Land Cruiser 250",
       "author": "Ddiaz Design",
@@ -169,6 +429,270 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "lc300-tt": {
+      "title": "2024 Toyota Land Cruiser LC300 VXR 409 TT",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/0937e2b405964856a1aac96f54861274",
+      "uid": "0937e2b405964856a1aac96f54861274",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 7.5,
+        "shape": {
+          "length": 4.985,
+          "width": 2.176,
+          "height": 1.889,
+          "wheels": 4,
+          "profile": [0.94, 1, 1, 0.98, 0.98, 0.98, 0.98, 0.97, 0.97, 0.96, 0.88, 0.73, 0.7, 0.69, 0.68, 0.66]
+        }
+      },
+      "make": "Toyota",
+      "model": "Land Cruiser 300 VXR Twin Turbo",
+      "known": true,
+      "triangles": {
+        "near.body": 199296,
+        "near.door": 15995,
+        "near.steer": 4943,
+        "near.wheel": 6233,
+        "near.caliper": 1200,
+        "lod.body": 30854,
+        "mid.body": 9975,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129407,
+        "near.door": 11954,
+        "near.steer": 4943,
+        "near.wheel": 6233
+      },
+      "bytes": {
+        "near": 2666844,
+        "phone": 1741004,
+        "lods": 440380
+      },
+      "sourceTriangles": 1101024,
+      "meta": {
+        "uid": "0937e2b405964856a1aac96f54861274",
+        "name": "2024 Toyota Land Cruiser LC300 VXR 409 TT",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://www.saharamotorsuae.com/uploads/car_image/26010363310DSC_1063.webp)\n\nThe Toyota Land Cruiser VXR 409 TT is here, with its powerful twin-turbo V6, rugged off-road DNA, and luxurious interior, this beast dominates both the desert and the city.\n\nIn",
+        "tags": [
+          "suv",
+          "toyota",
+          "off-road",
+          "vxr",
+          "configurator",
+          "land-cruiser",
+          "2024",
+          "toyota-land-cruiser",
+          "lc300",
+          "toyota-land-cruiser-300",
+          "lc-300",
+          "land-cruiser-vxr",
+          "409tt"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Toyota 3d model",
+        "Credits: https://vk.com/car_designer_mods"
+      ],
+      "categoryForced": true
+    },
+    "nx350h": {
+      "title": "2025 Lexus NX 350h Sports Luxury",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/6ec3585436b8434a89e0023d30b877d1",
+      "uid": "6ec3585436b8434a89e0023d30b877d1",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 0.3,
+        "shape": {
+          "length": 4.656,
+          "width": 2.128,
+          "height": 1.596,
+          "wheels": 4,
+          "profile": [0.78, 0.92, 0.96, 1, 1, 1, 1, 0.99, 0.97, 0.93, 0.81, 0.75, 0.7, 0.67, 0.65, 0.61]
+        }
+      },
+      "make": "Lexus",
+      "model": "NX 350h",
+      "known": true,
+      "triangles": {
+        "near.body": 198904,
+        "near.door": 15855,
+        "near.steer": 4962,
+        "near.wheel": 8957,
+        "near.caliper": 1190,
+        "lod.body": 30137,
+        "mid.body": 10000,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129184,
+        "near.door": 11972,
+        "near.steer": 4962,
+        "near.wheel": 7860
+      },
+      "bytes": {
+        "near": 3258724,
+        "phone": 2274948,
+        "lods": 440208
+      },
+      "sourceTriangles": 908464,
+      "meta": {
+        "uid": "6ec3585436b8434a89e0023d30b877d1",
+        "name": "2025 Lexus NX 350h Sports Luxury",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://editorial.pxcrush.net/carsales/general/editorial/2025-lexus-nx350h-2wd-sports-luxury-01.jpg)\n\n\"The all-new Lexus NX sets a new standard in the luxury crossover market with class-leading innovations in electrified powertrains, infotainment, drivi",
+        "tags": [
+          "lexus",
+          "luxury",
+          "sports",
+          "nx",
+          "configurator",
+          "2025",
+          "350h",
+          "lexus-nx",
+          "lexus-nx-350h",
+          "spots-luxury"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Lexus 3d model",
+        "Credits: https://vk.com/car_designer_mods"
+      ]
+    },
+    "q5": {
+      "title": "2023 Audi Q5 45 TFSI Quattro",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/a79c9a6542664da6ad15641d7e2b2b7c",
+      "uid": "a79c9a6542664da6ad15641d7e2b2b7c",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 4.5,
+        "shape": {
+          "length": 4.682,
+          "width": 2.185,
+          "height": 1.676,
+          "wheels": 4,
+          "profile": [0.72, 0.89, 0.92, 0.97, 0.97, 0.99, 1, 1, 0.99, 0.94, 0.84, 0.73, 0.68, 0.66, 0.64, 0.6]
+        }
+      },
+      "make": "Audi",
+      "model": "Q5 45 TFSI",
+      "known": true,
+      "triangles": {
+        "near.body": 199357,
+        "near.door": 15976,
+        "near.steer": 4999,
+        "near.wheel": 8979,
+        "near.caliper": 1185,
+        "lod.body": 30180,
+        "mid.body": 9992,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129679,
+        "near.door": 11960,
+        "near.steer": 4999,
+        "near.wheel": 7946
+      },
+      "bytes": {
+        "near": 3519120,
+        "phone": 2200480,
+        "lods": 422332
+      },
+      "sourceTriangles": 881951,
+      "meta": {
+        "uid": "a79c9a6542664da6ad15641d7e2b2b7c",
+        "name": "2023 Audi Q5 45 TFSI Quattro",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://chileautos.pxcrush.net/chileautos/cars/private/d53sdc5a269enx82yfajz1f9v.png?pxc_format=jpeg&pxc_method=crop&pxc_size=1200,630)\n\nCombining sporty driving performance and SUV versatility, the 2021 Audi Q5 model line continues to set a new standar",
+        "tags": [
+          "suv",
+          "audi",
+          "india",
+          "quattro",
+          "configurator",
+          "tfsi",
+          "2023",
+          "audi-q5",
+          "45-tfsi"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on an Audi 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
     "rav4": {
       "title": "2023 Toyota RAV4 Hybrid",
       "author": "Ddiaz Design",
@@ -251,6 +775,261 @@
         "Based on a Racing Master 3d model",
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
+    },
+    "traverse": {
+      "title": "2023 Chevrolet Traverse RS",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/38fcef192b1342449314c5e968542b44",
+      "uid": "38fcef192b1342449314c5e968542b44",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 3,
+        "shape": {
+          "length": 5.23,
+          "width": 2.26,
+          "height": 1.868,
+          "wheels": 4,
+          "profile": [0.93, 0.96, 0.99, 1, 0.98, 0.98, 1, 1, 0.97, 0.95, 0.91, 0.79, 0.7, 0.68, 0.66, 0.63]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "Traverse RS",
+      "known": true,
+      "triangles": {
+        "near.body": 199833,
+        "near.door": 15963,
+        "near.steer": 4994,
+        "near.wheel": 8996,
+        "near.caliper": 1186,
+        "lod.body": 30916,
+        "mid.body": 9998,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129622,
+        "near.door": 11996,
+        "near.steer": 4994,
+        "near.wheel": 7997
+      },
+      "bytes": {
+        "near": 2531884,
+        "phone": 1747180,
+        "lods": 442720
+      },
+      "sourceTriangles": 483467,
+      "meta": {
+        "uid": "38fcef192b1342449314c5e968542b44",
+        "name": "2023 Chevrolet Traverse RS",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://content.homenetiol.com/2000292/2143540/0x0/213f5234ca9e4f6f993f97c62c8fd7bc.jpg)\n\nThe 2023 Chevy Traverse RS, a large SUV meant to compete with the likes of the Ford Explorer, Toyota Highlander, and Honda Pilot.  The Traverse went through a huge",
+        "tags": [
+          "chevrolet",
+          "RS",
+          "configurator",
+          "traverse",
+          "2023",
+          "chevrolet-traverse",
+          "traverse-rs",
+          "chevrolet-traverse-rs"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Chevrolet 3d model",
+        "Credits: https://vk.com/album-84830094_265110560"
+      ],
+      "categoryForced": true
+    },
+    "x5": {
+      "title": "2024 Bmw X5 xDrive40i",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/b453ba441ff04f9290955d09c3d46b9f",
+      "uid": "b453ba441ff04f9290955d09c3d46b9f",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 9.5,
+        "shape": {
+          "length": 4.935,
+          "width": 2.246,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.81, 0.95, 0.99, 0.99, 1, 1, 1, 0.99, 0.98, 0.94, 0.85, 0.74, 0.67, 0.66, 0.63, 0.6]
+        }
+      },
+      "make": "BMW",
+      "model": "X5 xDrive40i",
+      "known": true,
+      "triangles": {
+        "near.body": 199369,
+        "near.door": 15971,
+        "near.steer": 4963,
+        "near.wheel": 8927,
+        "near.caliper": 1194,
+        "lod.body": 30255,
+        "mid.body": 9985,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129381,
+        "near.door": 11973,
+        "near.steer": 4963,
+        "near.wheel": 7952
+      },
+      "bytes": {
+        "near": 2815048,
+        "phone": 2155016,
+        "lods": 480692
+      },
+      "sourceTriangles": 414341,
+      "meta": {
+        "uid": "b453ba441ff04f9290955d09c3d46b9f",
+        "name": "2024 Bmw X5 xDrive40i",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://images.kb-qatar.com/11338/4f5f/knightsbridge-automotive-lg.jpg)\n\nCon el BMW X5, disfrutarás de una gran comodidad en el interior y de una funcionalidad innovadora con un diseño deportivo:\nPotente motor de combustión de 6 cilindros BMW TwinPower ",
+        "tags": [
+          "bmw",
+          "suv",
+          "2024",
+          "bmw-x5",
+          "xdrive",
+          "racing-master",
+          "xdrive-40-i",
+          "40-i"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Master 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "cayenne": {
+      "title": "2011 Porsche Cayenne",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/c781eeb2c0e14f6e94d21feef6b5e7b3",
+      "uid": "c781eeb2c0e14f6e94d21feef6b5e7b3",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 2,
+        "shape": {
+          "length": 4.846,
+          "width": 2.208,
+          "height": 1.725,
+          "wheels": 4,
+          "profile": [0.77, 0.93, 0.96, 0.99, 1, 1, 1, 0.99, 0.97, 0.91, 0.79, 0.69, 0.67, 0.64, 0.62, 0.53]
+        }
+      },
+      "make": "Porsche",
+      "model": "Cayenne (2011)",
+      "known": true,
+      "triangles": {
+        "near.body": 23805,
+        "near.door": 1978,
+        "near.steer": 262,
+        "near.wheel": 2715,
+        "near.caliper": 156,
+        "lod.body": 18922,
+        "mid.body": 9453,
+        "far.body": 3196,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 23805,
+        "near.door": 1978,
+        "near.steer": 262,
+        "near.wheel": 2715
+      },
+      "bytes": {
+        "near": 513900,
+        "phone": 457484,
+        "lods": 362648
+      },
+      "sourceTriangles": 38277,
+      "meta": {
+        "uid": "c781eeb2c0e14f6e94d21feef6b5e7b3",
+        "name": "2011 Porsche Cayenne",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://hips.hearstapps.com/mtg-prod/65c65274adfedf000855e31a/2011-porsche-cayenne-s-front-passengers-side-in-motion.jpg)\n\nMore dynamic and more efficient, more spacious inside and lighter overall, pointing into the future of technology and in sporting,",
+        "tags": [
+          "porsche",
+          "2011",
+          "cayenne",
+          "porsche-cayenne",
+          "need-for-speed-edge",
+          "need-for-speed-online"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Edge/Online 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ],
+      "categoryForced": true
     },
     "escalade": {
       "title": "2021 Cadillac Escalade Premium",
@@ -419,6 +1198,94 @@
         "Based on a Need For Speed Mobile 3d model",
         "Credits: https://www.vertex-warehouse.com/"
       ]
+    },
+    "hummer-ev": {
+      "title": "2024 GMC Hummer EV SUV",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/7cd584fc9ba54acd9002d4286a08e419",
+      "uid": "7cd584fc9ba54acd9002d4286a08e419",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "suv",
+        "sure": 12,
+        "shape": {
+          "length": 5.036,
+          "width": 2.344,
+          "height": 1.925,
+          "wheels": 4,
+          "profile": [0.85, 1, 1, 0.98, 0.99, 0.99, 0.99, 0.99, 0.98, 0.97, 0.96, 0.83, 0.73, 0.71, 0.7, 0.66]
+        }
+      },
+      "make": "GMC",
+      "model": "Hummer EV SUV",
+      "known": true,
+      "triangles": {
+        "near.body": 199195,
+        "near.door": 14119,
+        "near.steer": 4985,
+        "near.wheel": 8933,
+        "near.caliper": 1198,
+        "lod.body": 30711,
+        "mid.body": 9962,
+        "far.body": 3487,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129532,
+        "near.door": 11982,
+        "near.steer": 4985,
+        "near.wheel": 7879
+      },
+      "bytes": {
+        "near": 2740556,
+        "phone": 1972292,
+        "lods": 481136
+      },
+      "sourceTriangles": 627073,
+      "meta": {
+        "uid": "7cd584fc9ba54acd9002d4286a08e419",
+        "name": "2024 GMC Hummer EV SUV",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://cdn.motor1.com/images/mgl/POvVA/s1/2024-gmc-hummer-ev-suv-front.jpg)\n\nGMC's electric supertruck lineup expands with the addition of the 2024 HUMMER EV SUV - and it is loaded with smart, purposeful technology.\n\n\"GMC's HUMMER EV SUV offers an exce",
+        "tags": [
+          "suv",
+          "hummer",
+          "gmc",
+          "configurator",
+          "2024",
+          "hummer-ev",
+          "hummer-ev-suv",
+          "gmc-hummer",
+          "gmc-hummer-ev",
+          "gmc-hummer-ev-suv"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a GMC 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ],
+      "categoryForced": true
     },
     "lx700h": {
       "title": "2025 Lexus LX700h",
@@ -589,6 +1456,179 @@
       "credits": [
         "Based on a Infiniti 3d model",
         "Credits: https://3dwarehouse.sketchup.com/user/u9da13335-caf8-472a-af19-c20647fd81cf/Gh%C3%B8st"
+      ]
+    },
+    "range-sport": {
+      "title": "2016 Mansory Range Rover Sport SVR",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/23528a98d95a485faa97ed733122a911",
+      "uid": "23528a98d95a485faa97ed733122a911",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "luxury_suv",
+        "sure": 11.8,
+        "shape": {
+          "length": 4.872,
+          "width": 2.219,
+          "height": 1.751,
+          "wheels": 4,
+          "profile": [0.94, 0.95, 1, 1, 0.97, 0.98, 0.98, 0.98, 0.98, 0.95, 0.82, 0.68, 0.67, 0.66, 0.63, 0.6]
+        }
+      },
+      "make": "Land Rover",
+      "model": "Range Rover Sport SVR",
+      "known": true,
+      "triangles": {
+        "near.body": 93278,
+        "near.door": 4908,
+        "near.steer": 1654,
+        "near.wheel": 4505,
+        "near.caliper": 118,
+        "lod.body": 30203,
+        "mid.body": 10000,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 93278,
+        "near.door": 4908,
+        "near.steer": 1654,
+        "near.wheel": 4505
+      },
+      "bytes": {
+        "near": 1534464,
+        "phone": 1350040,
+        "lods": 475676
+      },
+      "sourceTriangles": 135089,
+      "meta": {
+        "uid": "23528a98d95a485faa97ed733122a911",
+        "name": "2016 Mansory Range Rover Sport SVR",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://ltmotorwerks.com/cdn/shop/products/mansory_sport_svr_01_1024x1024.jpg?v=1497373083)\n\nIt’s a well-known fact that the Range Rover will amaze everyone. But what if it surprised you yet again? MANSORY offers newly designed add-on extensions from th",
+        "tags": [
+          "rover",
+          "2016",
+          "range-rover",
+          "land-rover",
+          "svr",
+          "mansory",
+          "sport",
+          "land-rover-range-rover",
+          "need-for-speed-unbound",
+          "range-rover-sport",
+          "sport-svr",
+          "range-rover-sport-svr"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Unbound 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "canyon": {
+      "title": "2023 GMC Canyon AT4X",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/372b6c66794649499c7bffbb07888609",
+      "uid": "372b6c66794649499c7bffbb07888609",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 3,
+        "shape": {
+          "length": 5.416,
+          "width": 2.251,
+          "height": 1.858,
+          "wheels": 4,
+          "profile": [0.73, 0.71, 0.71, 0.71, 0.71, 1, 1, 0.99, 0.99, 0.98, 0.95, 0.81, 0.74, 0.73, 0.72, 0.69]
+        }
+      },
+      "make": "GMC",
+      "model": "Canyon AT4X",
+      "known": true,
+      "triangles": {
+        "near.body": 199757,
+        "near.door": 15993,
+        "near.steer": 4992,
+        "near.wheel": 8989,
+        "lod.body": 30077,
+        "mid.body": 9987,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129944,
+        "near.door": 11955,
+        "near.steer": 4992,
+        "near.wheel": 7920
+      },
+      "bytes": {
+        "near": 2553984,
+        "phone": 1498904,
+        "lods": 423120
+      },
+      "sourceTriangles": 542593,
+      "meta": {
+        "uid": "372b6c66794649499c7bffbb07888609",
+        "name": "2023 GMC Canyon AT4X",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://fotos.perfil.com/2025/07/15/trim/1280/720/nueva-gmc-canyon-at4x-2026-asi-es-la-pickup-off-road-2061624.jpg)\n\nCanyon AT4X is purposefully engineered to be a premium, no-compromises, off-road midsize truck. With a higher factory lift than every ot",
+        "tags": [
+          "canyon",
+          "gmc",
+          "configurator",
+          "2023",
+          "at4x",
+          "gmc-canyon",
+          "canyon-at4x",
+          "gmc-canyon-at4x"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a GMC 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
       ]
     },
     "cybertruck": {
@@ -945,6 +1985,97 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "raptor-2010": {
+      "title": "2010 Ford F-150 SVT Raptor R",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/607459e78b8141beb99c9e347aabef9a",
+      "uid": "607459e78b8141beb99c9e347aabef9a",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 34.5,
+        "shape": {
+          "length": 5.611,
+          "width": 2.499,
+          "height": 2.176,
+          "wheels": 4,
+          "profile": [0.69, 0.69, 0.69, 0.69, 0.68, 0.91, 0.92, 0.92, 0.91, 0.9, 0.88, 0.78, 1, 0.65, 0.63, 0.6]
+        }
+      },
+      "make": "Ford",
+      "model": "F-150 SVT Raptor",
+      "known": true,
+      "triangles": {
+        "near.body": 125534,
+        "near.door": 9868,
+        "near.steer": 4998,
+        "near.wheel": 8991,
+        "near.caliper": 1200,
+        "lod.body": 30433,
+        "mid.body": 9968,
+        "far.body": 3191,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 125534,
+        "near.door": 9868,
+        "near.steer": 4998,
+        "near.wheel": 7985
+      },
+      "bytes": {
+        "near": 1585124,
+        "phone": 1404692,
+        "lods": 462700
+      },
+      "sourceTriangles": 220993,
+      "meta": {
+        "uid": "607459e78b8141beb99c9e347aabef9a",
+        "name": "2010 Ford F-150 SVT Raptor R",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://www.diariomotor.com/imagenes/2008/11/ford-f150-raptor-svt-1.jpg?class=XL)\n\nThe Ford F-150 SVT Raptor R, which features modified components, was developed by SVT and Ford Racing specifically to race in the Tecate SCORE Baja 1000 - one of the most",
+        "tags": [
+          "ford",
+          "2010",
+          "raptor",
+          "pickup",
+          "svt",
+          "f-150",
+          "pickuptruck",
+          "forza-horizon",
+          "ford-f-150",
+          "raptor-r",
+          "f-150-raptor",
+          "f-150-raptor-r",
+          "f-150-svt",
+          "svt-raptor-r"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Forza Horizon 3d model",
+        "Credits: ACMP Discord Server (https://discord.ly/acmp)"
+      ]
+    },
     "raptor-r": {
       "title": "2024 Ford F-150 Raptor R",
       "author": "Ddiaz Design",
@@ -1032,6 +2163,94 @@
         "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
       ]
     },
+    "sierra": {
+      "title": "2024 GMC Sierra 1500 AT4X",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/41d0b29e3d2f4854a9b6349ccf918a1e",
+      "uid": "41d0b29e3d2f4854a9b6349ccf918a1e",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "pickup",
+        "sure": 19,
+        "shape": {
+          "length": 5.92,
+          "width": 2.491,
+          "height": 2.242,
+          "wheels": 4,
+          "profile": [0.66, 0.65, 0.65, 0.64, 0.64, 0.86, 0.88, 0.88, 0.88, 0.87, 0.89, 0.8, 1, 0.65, 0.64, 0.63]
+        }
+      },
+      "make": "GMC",
+      "model": "Sierra 1500 AT4X",
+      "known": true,
+      "triangles": {
+        "near.body": 199874,
+        "near.door": 15229,
+        "near.steer": 4666,
+        "near.wheel": 8970,
+        "near.caliper": 1198,
+        "lod.body": 30176,
+        "mid.body": 9995,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129466,
+        "near.door": 11939,
+        "near.steer": 4666,
+        "near.wheel": 7937
+      },
+      "bytes": {
+        "near": 2629264,
+        "phone": 1486948,
+        "lods": 411708
+      },
+      "sourceTriangles": 432510,
+      "meta": {
+        "uid": "41d0b29e3d2f4854a9b6349ccf918a1e",
+        "name": "2024 GMC Sierra 1500 AT4X",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://a.storyblok.com/f/148322/4976x2799/926210e0bf/2024-gmc-sierra-1500-at4x-front-quarter.JPG)\n\nGMC has finally stepped out of Chevrolet’s shadow in the last few years. The General has seen fit to give Canyon and Sierra access to the best bits of of",
+        "tags": [
+          "Sierra",
+          "gmc",
+          "1500",
+          "configurator",
+          "2024",
+          "gmc-sierra",
+          "at4x",
+          "sierra-1500",
+          "sierra-at4x",
+          "gmc-sierra-1500-at4x",
+          "gmc-sierra-at4x"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a GMC 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
     "silverado": {
       "title": "2019 Chevrolet Silverado Trail Boss Z71",
       "author": "Ddiaz Design",
@@ -1114,6 +2333,263 @@
       "credits": [
         "Based on a Chevrolet 3d model",
         "Credits: https://vk.com/album-84830094_265110560"
+      ]
+    },
+    "avalon": {
+      "title": "2023 Toyota Avalon Hybrid Limited",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/f69f35f15ea74b29ae8be8e56751fe58",
+      "uid": "f69f35f15ea74b29ae8be8e56751fe58",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 1.5,
+        "shape": {
+          "length": 4.974,
+          "width": 2.143,
+          "height": 1.446,
+          "wheels": 4,
+          "profile": [0.74, 0.8, 0.88, 0.94, 0.99, 0.99, 1, 1, 0.99, 0.96, 0.88, 0.77, 0.69, 0.67, 0.65, 0.61]
+        }
+      },
+      "make": "Toyota",
+      "model": "Avalon Hybrid",
+      "known": true,
+      "triangles": {
+        "near.body": 167966,
+        "near.door": 15958,
+        "near.steer": 4999,
+        "near.wheel": 7155,
+        "near.caliper": 72,
+        "lod.body": 30170,
+        "mid.body": 9999,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129951,
+        "near.door": 11988,
+        "near.steer": 4999,
+        "near.wheel": 7155
+      },
+      "bytes": {
+        "near": 1471232,
+        "phone": 1277668,
+        "lods": 435796
+      },
+      "sourceTriangles": 273897,
+      "meta": {
+        "uid": "f69f35f15ea74b29ae8be8e56751fe58",
+        "name": "2023 Toyota Avalon Hybrid Limited",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://image.made-in-china.com/2f0j00KMVkmslaQwoh/used-Toyota-Avalon-2023-New-Car-for-Sale-with-Good-Price.webp)\n\nThe facelifted Avalon for the Chinese market was launched on 28 March 2022, it retained the five trim levels from the pre-facelift model s",
+        "tags": [
+          "avalon",
+          "hybrid",
+          "toyota",
+          "limited",
+          "configurator",
+          "2023",
+          "toyota-avalon"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Toyota 3d model",
+        "Credits: GameModels Community Discord Server https://discord.gg/XkCQGws"
+      ]
+    },
+    "bmw-330i": {
+      "title": "2025 BMW 330i xDrive",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/a587961a125340738ca1c6ba53c57cd8",
+      "uid": "a587961a125340738ca1c6ba53c57cd8",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2,
+        "shape": {
+          "length": 4.713,
+          "width": 2.074,
+          "height": 1.451,
+          "wheels": 4,
+          "profile": [0.72, 0.77, 0.86, 0.94, 0.99, 1, 1, 0.99, 0.98, 0.94, 0.83, 0.7, 0.68, 0.66, 0.64, 0.58]
+        }
+      },
+      "make": "BMW",
+      "model": "330i xDrive",
+      "known": true,
+      "triangles": {
+        "near.body": 58375,
+        "near.door": 4628,
+        "near.steer": 2050,
+        "near.wheel": 5509,
+        "near.caliper": 374,
+        "lod.body": 30096,
+        "mid.body": 9989,
+        "far.body": 3193,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 58375,
+        "near.door": 4628,
+        "near.steer": 2050,
+        "near.wheel": 5509
+      },
+      "bytes": {
+        "near": 839804,
+        "phone": 706264,
+        "lods": 415344
+      },
+      "sourceTriangles": 89577,
+      "meta": {
+        "uid": "a587961a125340738ca1c6ba53c57cd8",
+        "name": "2025 BMW 330i xDrive",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://hips.hearstapps.com/mtg-prod/67e316142727b0000807a114/001-2025-bmw-330i-front-three-quarter-static-lead.jpg?w=768&width=768&q=75&format=webp)\n\nSeveral of the enhancements to the 2025 BMW 3 Series lineup are clearly intended to throw a bone to en",
+        "tags": [
+          "bmw",
+          "2025",
+          "x-drive",
+          "330i",
+          "xdrive",
+          "bmw-330i",
+          "racing-kingdom",
+          "330i-xdrive",
+          "bmw-330i-xdrive"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Kingdom 3d model",
+        "Credits: ACMP Discord Server (https://discord.ly/acmp) - SuperGears Games"
+      ]
+    },
+    "camry": {
+      "title": "2022 Toyota Camry (XV70) Hybrid",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/032e14c718cb4e7e8fbd5b968cb79d04",
+      "uid": "032e14c718cb4e7e8fbd5b968cb79d04",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 13.5,
+        "shape": {
+          "length": 4.885,
+          "width": 2.097,
+          "height": 1.44,
+          "wheels": 4,
+          "profile": [0.74, 0.8, 0.88, 0.95, 0.98, 1, 1, 1, 0.99, 0.95, 0.86, 0.75, 0.69, 0.67, 0.64, 0.58]
+        }
+      },
+      "make": "Toyota",
+      "model": "Camry Hybrid",
+      "known": true,
+      "triangles": {
+        "near.body": 199651,
+        "near.door": 15973,
+        "near.steer": 4973,
+        "near.wheel": 8957,
+        "near.caliper": 883,
+        "lod.body": 30442,
+        "mid.body": 9986,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129876,
+        "near.door": 11941,
+        "near.steer": 4998,
+        "near.wheel": 7984
+      },
+      "bytes": {
+        "near": 3449360,
+        "phone": 2381160,
+        "lods": 452360
+      },
+      "sourceTriangles": 1203584,
+      "meta": {
+        "uid": "032e14c718cb4e7e8fbd5b968cb79d04",
+        "name": "2022 Toyota Camry (XV70) Hybrid",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://www.elcarrocolombiano.com/wp-content/uploads/2021/11/20211411-Toyota-Camry-2022-2-750x518.jpg)\n\nThe Toyota Camry has won countless awards and distinctions since it first went on sale in 1982. It is sold in more than 100 countries globally, with ",
+        "tags": [
+          "india",
+          "hybrid",
+          "toyota",
+          "configurator",
+          "camry",
+          "kirloskar",
+          "2022",
+          "toyota-camry",
+          "camry-hybrid",
+          "toyota-camry-hybrid"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Toyota 3d model",
+        "Credits: https://3dwarehouse.sketchup.com/user/u9da13335-caf8-472a-af19-c20647fd81cf/Gh%C3%B8st & slavaska GTA V Mod"
       ]
     },
     "charger-hellcat": {
@@ -1201,6 +2677,516 @@
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
     },
+    "charger-rt": {
+      "title": "2012 Dodge Charger R/T Sedan 4D",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/5ad6db0db9ec44aaa63e1c9f3be54a6e",
+      "uid": "5ad6db0db9ec44aaa63e1c9f3be54a6e",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 17.5,
+        "shape": {
+          "length": 5.077,
+          "width": 2.083,
+          "height": 1.49,
+          "wheels": 4,
+          "profile": [0.8, 0.76, 0.79, 0.92, 0.96, 0.99, 1, 1, 0.99, 0.96, 0.88, 0.73, 0.69, 0.66, 0.64, 0.6]
+        }
+      },
+      "make": "Dodge",
+      "model": "Charger R/T",
+      "known": true,
+      "triangles": {
+        "near.body": 24260,
+        "near.door": 2374,
+        "near.steer": 1938,
+        "near.wheel": 1411,
+        "near.caliper": 83,
+        "lod.body": 13633,
+        "mid.body": 6812,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 24260,
+        "near.door": 2374,
+        "near.steer": 1938,
+        "near.wheel": 1411
+      },
+      "bytes": {
+        "near": 618368,
+        "phone": 502672,
+        "lods": 277652
+      },
+      "sourceTriangles": 34660,
+      "meta": {
+        "uid": "5ad6db0db9ec44aaa63e1c9f3be54a6e",
+        "name": "2012 Dodge Charger R/T Sedan 4D",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://file.kelleybluebookimages.com/kbb/base/house/2012/2012-Dodge-Charger-FrontSide_DOCHRGRRT121_640x480.jpg)\n\nWith its iconic character, contemporary fastback four-door coupe proportions, world-class performance, craftsmanship and refinement, and state-of-th",
+        "tags": [
+          "2012",
+          "sedan",
+          "charger",
+          "dodge",
+          "4-door",
+          "dodge-charger",
+          "charger-rt",
+          "dodge-charger-rt",
+          "real-racing-3"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @vuckyz123"
+      ]
+    },
+    "ct5": {
+      "title": "2020 Cadillac CT5 350T",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/2a95320db9e14714b70714904dd292f7",
+      "uid": "2a95320db9e14714b70714904dd292f7",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2.5,
+        "shape": {
+          "length": 4.924,
+          "width": 2.01,
+          "height": 1.445,
+          "wheels": 4,
+          "profile": [0.75, 0.8, 0.85, 0.93, 0.99, 1, 1, 1, 0.98, 0.94, 0.84, 0.73, 0.69, 0.68, 0.65, 0.6]
+        }
+      },
+      "make": "Cadillac",
+      "model": "CT5 350T",
+      "known": true,
+      "triangles": {
+        "near.body": 199881,
+        "near.door": 15965,
+        "near.steer": 4999,
+        "near.wheel": 8965,
+        "near.caliper": 1198,
+        "lod.body": 30554,
+        "mid.body": 9946,
+        "far.body": 3184,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129195,
+        "near.door": 11933,
+        "near.steer": 4999,
+        "near.wheel": 7977
+      },
+      "bytes": {
+        "near": 2696208,
+        "phone": 1738248,
+        "lods": 458928
+      },
+      "sourceTriangles": 568057,
+      "meta": {
+        "uid": "2a95320db9e14714b70714904dd292f7",
+        "name": "2020 Cadillac CT5 350T",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://us-west-2.graphassets.com/ALxjZdtQIQOudrzeO6hSgz/9ArxquR6WQMUacTNzrgA)\n\nThe premium mid-size CT5 remains on General Motors’ highly regarded Alpha platform. It shares much of its underpinnings with the outgoing CTS, which anchored Cadillac’s rear",
+        "tags": [
+          "cadillac",
+          "2020",
+          "configurator",
+          "2021",
+          "cadillac-ct5-sport",
+          "cadillac-ct5",
+          "ct5-s",
+          "ct5-sport"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Cadillac 3d model",
+        "Credits: https://vk.com/3d_car_models"
+      ],
+      "categoryForced": true
+    },
+    "es300h": {
+      "title": "2025 Lexus ES 300h",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/71e1a01dd61343cda07cb02fb55bbd9d",
+      "uid": "71e1a01dd61343cda07cb02fb55bbd9d",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 14.5,
+        "shape": {
+          "length": 4.975,
+          "width": 2.147,
+          "height": 1.443,
+          "wheels": 4,
+          "profile": [0.73, 0.79, 0.87, 0.98, 0.99, 0.99, 1, 1, 0.99, 0.96, 0.87, 0.75, 0.7, 0.67, 0.63, 0.59]
+        }
+      },
+      "make": "Lexus",
+      "model": "ES 300h",
+      "known": true,
+      "triangles": {
+        "near.body": 198972,
+        "near.door": 15942,
+        "near.steer": 4979,
+        "near.wheel": 8979,
+        "lod.body": 30128,
+        "mid.body": 10000,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129397,
+        "near.door": 11933,
+        "near.steer": 4979,
+        "near.wheel": 7997
+      },
+      "bytes": {
+        "near": 1964000,
+        "phone": 1457024,
+        "lods": 425816
+      },
+      "sourceTriangles": 578836,
+      "meta": {
+        "uid": "71e1a01dd61343cda07cb02fb55bbd9d",
+        "name": "2025 Lexus ES 300h",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://media.drive.com.au/obj/tx_q:50,rs:auto:1920:1080:1/driveau/upload/cms/uploads/71caa879-fef0-5555-9d2c-69f453d50000)\n\nThe top-selling sedan in the Lexus lineup, the ES sees minor changes for the 2024 model year, including a new available Technolo",
+        "tags": [
+          "es",
+          "lexus",
+          "china",
+          "configurator",
+          "2025",
+          "lexus-es",
+          "300h",
+          "lexus-es-300h",
+          "es-300h"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Lexus 3d model",
+        "Credits: https://vk.com/car_designer_mods"
+      ],
+      "categoryForced": true
+    },
+    "is-f": {
+      "title": "2013 Lexus IS-F",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/9da178e523944b37bf70e2594e430c6d",
+      "uid": "9da178e523944b37bf70e2594e430c6d",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2.2,
+        "shape": {
+          "length": 4.66,
+          "width": 2.005,
+          "height": 1.426,
+          "wheels": 4,
+          "profile": [0.77, 0.77, 0.86, 0.94, 1, 0.99, 0.99, 0.98, 0.96, 0.92, 0.75, 0.69, 0.67, 0.65, 0.6, 0.5]
+        }
+      },
+      "make": "Lexus",
+      "model": "IS F",
+      "known": true,
+      "triangles": {
+        "near.body": 26053,
+        "near.door": 3231,
+        "near.steer": 1217,
+        "near.wheel": 1620,
+        "near.caliper": 67,
+        "lod.body": 13592,
+        "mid.body": 6790,
+        "far.body": 3197,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 26053,
+        "near.door": 3231,
+        "near.steer": 1217,
+        "near.wheel": 1620
+      },
+      "bytes": {
+        "near": 754828,
+        "phone": 587320,
+        "lods": 264416
+      },
+      "sourceTriangles": 38201,
+      "meta": {
+        "uid": "9da178e523944b37bf70e2594e430c6d",
+        "name": "2013 Lexus IS-F",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://platform.cstatic-images.com/xlarge/in/v2/stock_photos/e6db7bd9-4980-4eef-bf53-a4cb03263c4a/90c3049f-9ccf-49b9-9ca5-67504eedfb3c.png)\n\nMuch of the development of the new IS-F took place at Fuji Speedway and the Higashi-Fuji Technical Center in Japan. The ",
+        "tags": [
+          "lexus",
+          "2013",
+          "xe20",
+          "is-f",
+          "real-racing-3",
+          "lexus-is-f"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @VuckyZ123"
+      ]
+    },
+    "ls500h": {
+      "title": "2023 Lexus LS 500h",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/457847960fd547f7b9e80d4ce6223283",
+      "uid": "457847960fd547f7b9e80d4ce6223283",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 12.3,
+        "shape": {
+          "length": 5.224,
+          "width": 2.127,
+          "height": 1.476,
+          "wheels": 4,
+          "profile": [0.73, 0.78, 0.85, 1, 1, 0.99, 0.99, 0.99, 0.97, 0.93, 0.84, 0.71, 0.68, 0.66, 0.62, 0.56]
+        }
+      },
+      "make": "Lexus",
+      "model": "LS 500h",
+      "known": true,
+      "triangles": {
+        "near.body": 198618,
+        "near.door": 15981,
+        "near.steer": 4981,
+        "near.wheel": 8926,
+        "lod.body": 30322,
+        "mid.body": 9999,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129696,
+        "near.door": 11985,
+        "near.steer": 4981,
+        "near.wheel": 7992
+      },
+      "bytes": {
+        "near": 2899408,
+        "phone": 1840412,
+        "lods": 413688
+      },
+      "sourceTriangles": 649167,
+      "meta": {
+        "uid": "457847960fd547f7b9e80d4ce6223283",
+        "name": "2023 Lexus LS 500h",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://media.whichcar.com.au/uploads/2022/12/75a9a576-2023_lexus_ls_lexus_ls500h_update_australia_1.jpg)\n\nFor this latest update, engineers focused on elevating the sedan's levels of comfort, quiet and overall refinement to help balance a range of new ",
+        "tags": [
+          "lexus",
+          "ls",
+          "configurator",
+          "2023",
+          "500h",
+          "lexus-ls-500h",
+          "ls-500h"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Lexus 3d model",
+        "Credits: https://vk.com/car_designer_mods"
+      ]
+    },
+    "malibu": {
+      "title": "2019 Chevrolet Malibu LS Sedan",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/c689df3e4b6a4df1b0b409309d00a728",
+      "uid": "c689df3e4b6a4df1b0b409309d00a728",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 24.5,
+        "shape": {
+          "length": 4.933,
+          "width": 2.229,
+          "height": 1.471,
+          "wheels": 4,
+          "profile": [0.74, 0.78, 0.86, 0.94, 1, 0.99, 1, 1, 0.99, 0.94, 0.84, 0.74, 0.69, 0.67, 0.63, 0.58]
+        }
+      },
+      "make": "Chevrolet",
+      "model": "Malibu",
+      "known": true,
+      "triangles": {
+        "near.body": 199691,
+        "near.door": 15991,
+        "near.steer": 4991,
+        "near.wheel": 8994,
+        "near.caliper": 1187,
+        "lod.body": 30184,
+        "mid.body": 9995,
+        "far.body": 3192,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129589,
+        "near.door": 11974,
+        "near.steer": 4991,
+        "near.wheel": 7993
+      },
+      "bytes": {
+        "near": 3377180,
+        "phone": 1921720,
+        "lods": 431320
+      },
+      "sourceTriangles": 353179,
+      "meta": {
+        "uid": "c689df3e4b6a4df1b0b409309d00a728",
+        "name": "2019 Chevrolet Malibu LS Sedan",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://file.kelleybluebookimages.com/kbb/base/evox/StJ/13153/2019-Chevrolet-Malibu-front-angle3_13153_089_640x480.jpg)\n\nUpdated styling across the lineup - led by the first-ever RS trim - introduces additional choices to the 2019 Chevrolet Malibu and i",
+        "tags": [
+          "sedan",
+          "chevrolet",
+          "ls",
+          "2019",
+          "configurator",
+          "malibu",
+          "chevrolet-malibu",
+          "malibu-ls",
+          "chevrolet-malibu-ls"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Chevrolet 3d model",
+        "Credits: https://vk.com/album-84830094_265110560"
+      ]
+    },
     "maybach": {
       "title": "2021 Mercedes-Benz S-Class Maybach",
       "author": "Ddiaz Design",
@@ -1282,6 +3268,956 @@
         "Based on a Need For Speed Unbound 3d model",
         "Credits: https://www.facebook.com/p/GM25-100042237200164/"
       ]
+    },
+    "panamera": {
+      "title": "2017 Porsche Panamera Turbo",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/f472abb10e07442b80f46ade49a24d64",
+      "uid": "f472abb10e07442b80f46ade49a24d64",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2.4,
+        "shape": {
+          "length": 5.049,
+          "width": 2.165,
+          "height": 1.397,
+          "wheels": 4,
+          "profile": [0.71, 0.79, 0.87, 0.94, 0.97, 0.99, 1, 0.99, 0.98, 0.94, 0.85, 0.73, 0.68, 0.66, 0.62, 0.55]
+        }
+      },
+      "make": "Porsche",
+      "model": "Panamera Turbo",
+      "known": true,
+      "triangles": {
+        "near.body": 64037,
+        "near.door": 4973,
+        "near.steer": 1820,
+        "near.wheel": 5119,
+        "near.caliper": 205,
+        "lod.body": 30058,
+        "mid.body": 9995,
+        "far.body": 3192,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 64037,
+        "near.door": 4973,
+        "near.steer": 1820,
+        "near.wheel": 5119
+      },
+      "bytes": {
+        "near": 1051868,
+        "phone": 870264,
+        "lods": 420688
+      },
+      "sourceTriangles": 99486,
+      "meta": {
+        "uid": "f472abb10e07442b80f46ade49a24d64",
+        "name": "2017 Porsche Panamera Turbo",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://car-images.bauersecure.com/wp-images/12111/zpana-001.jpg)\n\nInitially, the Panamera Turbo has the most powerful petrol engine of the model series. Its 4.0-litre biturbo V8 develops 404 kW / 550 hp (at 5,750 rpm) and a maximum torque of 770 Nm (be",
+        "tags": [
+          "porsche",
+          "turbo",
+          "panamera",
+          "2017",
+          "porsche-panamera",
+          "need-for-speed-heat",
+          "panamera-turbo",
+          "porsche-panamera-turbo"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Heat 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ],
+      "categoryForced": true
+    },
+    "mini-jcw": {
+      "title": "2018 Mini John Cooper Works",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/512f4b36c4204ebc99670c936bdf7566",
+      "uid": "512f4b36c4204ebc99670c936bdf7566",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "hatchback",
+        "sure": 3.5,
+        "shape": {
+          "length": 3.874,
+          "width": 1.928,
+          "height": 1.451,
+          "wheels": 4,
+          "profile": [0.76, 0.97, 1, 1, 0.97, 0.98, 0.61, 0.97, 0.96, 0.95, 0.84, 0.73, 0.66, 0.64, 0.61, 0.55]
+        }
+      },
+      "make": "Mini",
+      "model": "John Cooper Works",
+      "known": true,
+      "triangles": {
+        "near.body": 27908,
+        "near.door": 1689,
+        "near.steer": 406,
+        "near.wheel": 4405,
+        "lod.body": 21872,
+        "mid.body": 10000,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 27908,
+        "near.door": 1689,
+        "near.steer": 406,
+        "near.wheel": 4405
+      },
+      "bytes": {
+        "near": 394288,
+        "phone": 389372,
+        "lods": 350660
+      },
+      "sourceTriangles": 47723,
+      "meta": {
+        "uid": "512f4b36c4204ebc99670c936bdf7566",
+        "name": "2018 Mini John Cooper Works",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://media.drive.com.au/obj/tx_q:50,rs:auto:1920:1080:1/caradvice/private/d1c78d1890071dc55421fe758fc52b58)\n\nMini has an incredible racing heritage, and the 2018 Cooper JCW is the closest you'll get to reliving those days.\n\nInstagram del proyecto: https://www",
+        "tags": [
+          "gp",
+          "2018",
+          "mini-cooper",
+          "rebel-racing",
+          "mini-jhon-cooper-works",
+          "jhon-cooper-works"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Rebel Racing 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "polo": {
+      "title": "2021 Volkswagen Polo Comfortline Plus",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/72ed92061c4c4b3fb4fa8244913a80f9",
+      "uid": "72ed92061c4c4b3fb4fa8244913a80f9",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "hatchback",
+        "sure": 13,
+        "shape": {
+          "length": 3.971,
+          "width": 1.919,
+          "height": 1.462,
+          "wheels": 4,
+          "profile": [0.78, 0.94, 0.97, 0.99, 1, 1, 1, 0.99, 0.97, 0.94, 0.83, 0.72, 0.69, 0.66, 0.62, 0.55]
+        }
+      },
+      "make": "Volkswagen",
+      "model": "Polo 1.6",
+      "known": true,
+      "triangles": {
+        "near.body": 198588,
+        "near.door": 13088,
+        "near.steer": 4997,
+        "near.wheel": 6764,
+        "near.caliper": 956,
+        "lod.body": 30089,
+        "mid.body": 10000,
+        "far.body": 3200,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 129457,
+        "near.door": 11980,
+        "near.steer": 4997,
+        "near.wheel": 6764
+      },
+      "bytes": {
+        "near": 2367276,
+        "phone": 1402092,
+        "lods": 426716
+      },
+      "sourceTriangles": 290475,
+      "meta": {
+        "uid": "72ed92061c4c4b3fb4fa8244913a80f9",
+        "name": "2021 Volkswagen Polo Comfortline Plus",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNnuH1D_qg1BY2iChp4q1JlfSVWhVbCUB4uapCcb-vRvbXHVUm9Fu_CULX&s=10)\n\nEl Volkswagen Polo 2021 Comfortline es un hatchback subcompacto enfocado en el uso diario y la economía de combustible, generalmente ",
+        "tags": [
+          "volkswagen",
+          "plus",
+          "mexico",
+          "Polo",
+          "comfort",
+          "configurator",
+          "2021",
+          "volkswagen-polo",
+          "polo-plus",
+          "comfortline",
+          "polo-comfortline-plus"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Volkswagen 3d model",
+        "Credits: https://cardesi.cc/"
+      ]
+    },
+    "c63-507": {
+      "title": "2014 Mercedes-Benz C63 AMG Edition 507",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/f3b3da1832294845be7b05a21b5ad8fd",
+      "uid": "f3b3da1832294845be7b05a21b5ad8fd",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2.2,
+        "shape": {
+          "length": 4.707,
+          "width": 2,
+          "height": 1.382,
+          "wheels": 4,
+          "profile": [0.74, 0.76, 0.86, 0.92, 0.98, 0.99, 1, 1, 0.98, 0.93, 0.8, 0.71, 0.68, 0.65, 0.63, 0.57]
+        }
+      },
+      "make": "Mercedes-AMG",
+      "model": "C 63 Edition 507",
+      "known": true,
+      "triangles": {
+        "near.body": 69830,
+        "near.door": 8916,
+        "near.steer": 4382,
+        "near.wheel": 3181,
+        "near.caliper": 205,
+        "lod.body": 21658,
+        "mid.body": 10000,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 69830,
+        "near.door": 8916,
+        "near.steer": 4382,
+        "near.wheel": 3181
+      },
+      "bytes": {
+        "near": 913264,
+        "phone": 901448,
+        "lods": 352800
+      },
+      "sourceTriangles": 118356,
+      "meta": {
+        "uid": "f3b3da1832294845be7b05a21b5ad8fd",
+        "name": "2014 Mercedes-Benz C63 AMG Edition 507",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://hips.hearstapps.com/hmg-prod/amv-prod-cad-assets/images/14q1/562747/2014-mercedes-benz-c63-amg-edition-507-test-review-car-and-driver-photo-571308-s-original.jpg)\n\nThe Mercedes-Benz C63 AMG models are becoming even more dynamic: the AMG high-per",
+        "tags": [
+          "2014",
+          "amg",
+          "507",
+          "MERCEDES-BENZ",
+          "c63",
+          "csr2",
+          "mercedes-benz-c63-amg",
+          "c63-amg",
+          "mercedes-benz-c63",
+          "edition-507"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a CSR2 3d model",
+        "Credits: ZD 3D Modelling and Design Discord Server (discord.gg/ZwWHzxk2zu)"
+      ],
+      "categoryForced": true
+    },
+    "c63s-coupe": {
+      "title": "2019 Mercedes-Benz C63 S AMG Coupe",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/07f1e84892384aa08891b1f4cf266dd0",
+      "uid": "07f1e84892384aa08891b1f4cf266dd0",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "coupe",
+        "sure": 3.1,
+        "shape": {
+          "length": 4.751,
+          "width": 1.984,
+          "height": 1.426,
+          "wheels": 4,
+          "profile": [0.73, 0.77, 0.84, 0.92, 0.97, 0.99, 1, 1, 0.98, 0.93, 0.8, 0.71, 0.69, 0.67, 0.63, 0.59]
+        }
+      },
+      "make": "Mercedes-AMG",
+      "model": "C 63 S Coupe",
+      "known": true,
+      "triangles": {
+        "near.body": 54653,
+        "near.door": 5249,
+        "near.steer": 1746,
+        "near.wheel": 4688,
+        "lod.body": 30097,
+        "mid.body": 9999,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 54653,
+        "near.door": 5249,
+        "near.steer": 1746,
+        "near.wheel": 4688
+      },
+      "bytes": {
+        "near": 824396,
+        "phone": 800540,
+        "lods": 411800
+      },
+      "sourceTriangles": 87848,
+      "meta": {
+        "uid": "07f1e84892384aa08891b1f4cf266dd0",
+        "name": "2019 Mercedes-Benz C63 S AMG Coupe",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://www.cnet.com/a/img/resize/449f9e27e7949cce20b641d6a869526221a33f09/hub/2018/07/23/052f8057-176e-411b-aa71-a750825c994e/005-2019-mercedes-amg-c63-coupe.jpg?auto=webp&width=1200)\n\n**42/50** Requested by @tversluijs\n\nThis model has been selected ra",
+        "tags": [
+          "amg",
+          "coupe",
+          "MERCEDES-BENZ",
+          "2019",
+          "c63",
+          "c63s",
+          "mercedes-benz-c63s",
+          "need-for-speed-mobile",
+          "c63-s"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a NFS Mobile 3d model",
+        "Credits: https://www.vertex-warehouse.com/"
+      ]
+    },
+    "continental": {
+      "title": "2010 Bentley Continental Supersports",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/6abdf1c602ad4f9d8dc64dc84d2cc702",
+      "uid": "6abdf1c602ad4f9d8dc64dc84d2cc702",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 2.5,
+        "shape": {
+          "length": 4.804,
+          "width": 2.164,
+          "height": 1.411,
+          "wheels": 4,
+          "profile": [0.73, 0.79, 0.8, 0.86, 0.97, 0.98, 1, 1, 0.98, 0.95, 0.84, 0.75, 0.72, 0.69, 0.66, 0.63]
+        }
+      },
+      "make": "Bentley",
+      "model": "Continental Supersports",
+      "known": true,
+      "triangles": {
+        "near.body": 25517,
+        "near.door": 2154,
+        "near.steer": 512,
+        "near.wheel": 1759,
+        "near.caliper": 34,
+        "lod.body": 12935,
+        "mid.body": 6468,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 25517,
+        "near.door": 2154,
+        "near.steer": 512,
+        "near.wheel": 1759
+      },
+      "bytes": {
+        "near": 790144,
+        "phone": 572984,
+        "lods": 269480
+      },
+      "sourceTriangles": 36352,
+      "meta": {
+        "uid": "6abdf1c602ad4f9d8dc64dc84d2cc702",
+        "name": "2010 Bentley Continental Supersports",
+        "description": "Ddiaz Design 3D Model Repository\n\n![](https://static.wixstatic.com/media/94feea_a6a55decb7af4c5e93ae23a2edc3c6b2~mv2.jpg/v1/fill/w_640,h_426,al_c,q_80,usm_0.66_1.00_0.01,enc_avif,quality_auto/94feea_a6a55decb7af4c5e93ae23a2edc3c6b2~mv2.jpg)\n\nThe Bentley Continental Supersports is the fastest and mos",
+        "tags": [
+          "bentley",
+          "2010",
+          "continental",
+          "supersports",
+          "bentley-continental",
+          "real-racing-3",
+          "bentley-continental-supersports",
+          "continental-ss",
+          "continental-supersports"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Real Racing 3 3d model",
+        "Credits: @VuckyZ123"
+      ],
+      "categoryForced": true
+    },
+    "m4": {
+      "title": "2025 BMW M4 Competition",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/f8141ecd755547989c9209784b71ad43",
+      "uid": "f8141ecd755547989c9209784b71ad43",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "sedan",
+        "sure": 1.5,
+        "shape": {
+          "length": 4.801,
+          "width": 2.089,
+          "height": 1.401,
+          "wheels": 4,
+          "profile": [0.74, 0.76, 0.82, 0.9, 0.97, 0.99, 1, 1, 0.99, 0.93, 0.8, 0.71, 0.69, 0.67, 0.64, 0.58]
+        }
+      },
+      "make": "BMW",
+      "model": "M4 Competition",
+      "known": true,
+      "triangles": {
+        "near.body": 65506,
+        "near.door": 7963,
+        "near.steer": 2742,
+        "near.wheel": 8505,
+        "near.caliper": 1195,
+        "lod.body": 30051,
+        "mid.body": 9990,
+        "far.body": 3192,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 65506,
+        "near.door": 7963,
+        "near.steer": 2742,
+        "near.wheel": 7997
+      },
+      "bytes": {
+        "near": 1012964,
+        "phone": 897536,
+        "lods": 429376
+      },
+      "sourceTriangles": 125819,
+      "meta": {
+        "uid": "f8141ecd755547989c9209784b71ad43",
+        "name": "2025 BMW M4 Competition",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://cdn.wheel-size.com/automobile/body/bmw-m4-2024-2025-1720701142.5732958.jpg)\n\n**45/50** Requested by @muvahud200511\n\nThis model has been selected randomly from the first **REQUEST POST** contest.\n\nNumber on the request list: 383 / 681.\n\nWhen this",
+        "tags": [
+          "bmw",
+          "m4",
+          "competition",
+          "2025",
+          "bmw-m4",
+          "bmw-m4-competition",
+          "racing-kingdom"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Racing Kingdom 3d model",
+        "Credits: ACMP Discord Server (https://discord.ly/acmp) - SuperGears Games"
+      ],
+      "categoryForced": true
+    },
+    "mustang-96": {
+      "title": "1996 Jack Roush Edition Ford Mustang GT",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/71e33d42df9143919b554161a5963aca",
+      "uid": "71e33d42df9143919b554161a5963aca",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "coupe",
+        "sure": 7.5,
+        "shape": {
+          "length": 4.61,
+          "width": 1.957,
+          "height": 1.334,
+          "wheels": 4,
+          "profile": [0.82, 0.79, 0.84, 0.91, 0.98, 1, 1, 1, 0.97, 0.89, 0.78, 0.71, 0.7, 0.67, 0.62, 0.56]
+        }
+      },
+      "make": "Ford",
+      "model": "Mustang GT Roush (1996)",
+      "known": true,
+      "triangles": {
+        "near.body": 127419,
+        "near.door": 11476,
+        "near.steer": 4989,
+        "near.wheel": 5569,
+        "near.caliper": 870,
+        "lod.body": 30168,
+        "mid.body": 9773,
+        "far.body": 3199,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 99792,
+        "near.door": 11476,
+        "near.steer": 4989,
+        "near.wheel": 5569
+      },
+      "bytes": {
+        "near": 1401564,
+        "phone": 1316416,
+        "lods": 434268
+      },
+      "sourceTriangles": 225429,
+      "meta": {
+        "uid": "71e33d42df9143919b554161a5963aca",
+        "name": "1996 Jack Roush Edition Ford Mustang GT",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://www.supercars.net/blog/wp-content/uploads/2016/04/1995_Roush_MustangPrototype1.jpg)\n\nIn 1995, Jack Roush acquired one of Ford’s development Mustangs that was leading up to the SN-95 bodystyle. This was one of the first Mustangs that was prepared",
+        "tags": [
+          "ford",
+          "gt",
+          "Edition",
+          "ford-mustang",
+          "mustang-gt",
+          "csr2",
+          "ford-mustang-gt",
+          "jack-roush",
+          "roush-stage",
+          "roush-stage-3"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a CSR2 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ],
+      "categoryForced": true
+    },
+    "mustang-boss": {
+      "title": "2012 Ford Mustang Boss 302",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/e15676ce063f41d4aeffde06f36087b2",
+      "uid": "e15676ce063f41d4aeffde06f36087b2",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "coupe",
+        "sure": 10,
+        "shape": {
+          "length": 4.778,
+          "width": 2.037,
+          "height": 1.405,
+          "wheels": 4,
+          "profile": [0.77, 0.96, 0.81, 0.91, 0.96, 0.99, 1, 1, 0.97, 0.89, 0.79, 0.73, 0.73, 0.71, 0.67, 0.61]
+        }
+      },
+      "make": "Ford",
+      "model": "Mustang Boss 302",
+      "known": true,
+      "triangles": {
+        "near.body": 24983,
+        "near.door": 2026,
+        "near.steer": 356,
+        "near.wheel": 2800,
+        "near.caliper": 117,
+        "lod.body": 18036,
+        "mid.body": 9007,
+        "far.body": 3196,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 24983,
+        "near.door": 2026,
+        "near.steer": 356,
+        "near.wheel": 2800
+      },
+      "bytes": {
+        "near": 525256,
+        "phone": 465248,
+        "lods": 327756
+      },
+      "sourceTriangles": 40698,
+      "meta": {
+        "uid": "e15676ce063f41d4aeffde06f36087b2",
+        "name": "2012 Ford Mustang Boss 302",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT0gfP9OatMKv5ZYziCkRHzx9sv8IkG4opfIWaX_B3AxoW0SCMvowb3i97e&s=10)\n\nForty-two years later, Ford has given the green light again.\n\nThe team of Ford engineers, designers and stylists - all Mustang enthus",
+        "tags": [
+          "mustang",
+          "ford",
+          "2012",
+          "boss",
+          "302",
+          "ford-mustang",
+          "boss-302",
+          "ford-mustang-boss",
+          "need-for-speed-edge",
+          "need-for-speed-online",
+          "ford-mustang-boss-302"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Need For Speed Edge/Online 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ]
+    },
+    "s63-coupe": {
+      "title": "2018 Mercedes-Benz S63 AMG Coupe",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/3a6de17e394c489391608279354d2bee",
+      "uid": "3a6de17e394c489391608279354d2bee",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "coupe",
+        "sure": 0.8,
+        "shape": {
+          "length": 5.033,
+          "width": 2.105,
+          "height": 1.432,
+          "wheels": 4,
+          "profile": [0.73, 0.76, 0.84, 0.93, 0.97, 0.99, 1, 1, 0.99, 0.93, 0.78, 0.72, 0.7, 0.67, 0.63, 0.58]
+        }
+      },
+      "make": "Mercedes-AMG",
+      "model": "S 63 Coupe",
+      "known": true,
+      "triangles": {
+        "near.body": 140578,
+        "near.door": 10925,
+        "near.steer": 4992,
+        "near.wheel": 6893,
+        "near.caliper": 205,
+        "lod.body": 30124,
+        "mid.body": 9999,
+        "far.body": 3198,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 103856,
+        "near.door": 9600,
+        "near.steer": 4992,
+        "near.wheel": 6893
+      },
+      "bytes": {
+        "near": 1688340,
+        "phone": 1578916,
+        "lods": 445180
+      },
+      "sourceTriangles": 266695,
+      "meta": {
+        "uid": "3a6de17e394c489391608279354d2bee",
+        "name": "2018 Mercedes-Benz S63 AMG Coupe",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://cdn.motor1.com/images/mgl/BnQNe/s1/2018-mercedes-amg-s63-coupe.webp)\n\nMercedes-AMG is updating its S-Class Coupés and Cabriolets with a host of technical and visual highlights. The new-design front end is dominated by the Panamericana radiator g",
+        "tags": [
+          "amg",
+          "coupe",
+          "MERCEDES-BENZ",
+          "s-class",
+          "2018",
+          "s63",
+          "s63-amg",
+          "csr2",
+          "mercedes-benz-s63"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a CSR2 3d model",
+        "Credits: ZD 3D Modelling and Design Discord Server (discord.gg/ZwWHzxk2zu)"
+      ]
+    },
+    "s65-coupe": {
+      "title": "2015 Mercedes-Benz S65 AMG Coupe",
+      "author": "Ddiaz Design",
+      "authorUrl": "https://sketchfab.com/ddiaz-design",
+      "source": "https://sketchfab.com/3d-models/a9a2e24df28049ce83e9c35cc1a2b3fa",
+      "uid": "a9a2e24df28049ce83e9c35cc1a2b3fa",
+      "licence": {
+        "slug": "by-nc-sa",
+        "name": "CC BY-NC-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "nonCommercial": true,
+        "shareAlike": true
+      },
+      "classified": {
+        "category": "coupe",
+        "sure": 2,
+        "shape": {
+          "length": 5.044,
+          "width": 2.1,
+          "height": 1.435,
+          "wheels": 4,
+          "profile": [0.72, 0.76, 0.85, 0.93, 0.97, 0.99, 1, 1, 0.98, 0.92, 0.82, 0.73, 0.7, 0.67, 0.63, 0.57]
+        }
+      },
+      "make": "Mercedes-AMG",
+      "model": "S 65 Coupé",
+      "known": true,
+      "triangles": {
+        "near.body": 12007,
+        "near.door": 1452,
+        "near.steer": 326,
+        "near.wheel": 6547,
+        "near.caliper": 205,
+        "lod.body": 8657,
+        "mid.body": 4326,
+        "far.body": 2000,
+        "lod.wheel": 1680,
+        "mid.wheel": 420,
+        "far.wheel": 120
+      },
+      "phoneTriangles": {
+        "near.body": 12007,
+        "near.door": 1452,
+        "near.steer": 326,
+        "near.wheel": 6547
+      },
+      "bytes": {
+        "near": 540336,
+        "phone": 512384,
+        "lods": 198004
+      },
+      "sourceTriangles": 41486,
+      "meta": {
+        "uid": "a9a2e24df28049ce83e9c35cc1a2b3fa",
+        "name": "2015 Mercedes-Benz S65 AMG Coupe",
+        "description": "Repositorio de modelos 3D de Ddiaz Design\n\n![](https://bringatrailer.com/wp-content/uploads/2023/10/2015_mercedes-benz_s65-amg-coupe_e04d701fc60d4f01b10d77fba17f6fdd-53267.jpg)\n\nThe Mercedes-Benz S65 AMG Coupé is the new twelve-cylinder top-of-the-range model in the S-Class Coupé series. Unique driv",
+        "tags": [
+          "amg",
+          "2015",
+          "MERCEDES-BENZ",
+          "s65",
+          "nitro-nation",
+          "amg-coupe",
+          "s65-amg",
+          "mercedes-benz-s65",
+          "mercedes-benz-s65-amg"
+        ],
+        "categories": [
+          "Cars & Vehicles"
+        ],
+        "license": {
+          "slug": "by-nc-sa",
+          "label": "CC Attribution-NonCommercial-ShareAlike",
+          "url": "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+        },
+        "user": {
+          "username": "ddiaz-design",
+          "displayName": "Ddiaz Design",
+          "profileUrl": "https://sketchfab.com/ddiaz-design"
+        }
+      },
+      "credits": [
+        "Based on a Nitro Nation 3d model",
+        "Credits: https://www.facebook.com/p/GM25-100042237200164/"
+      ],
+      "categoryForced": true
     },
     "express-van": {
       "title": "2003 Chevrolet Express GMC Savana 2500 Cargo Van",

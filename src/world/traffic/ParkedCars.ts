@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
 import { carLods, kindOrNull, type CarLods } from "./vehicles";
+import { wantModel } from "./carPool";
 import { addCarInstances, carMaterial } from "./carMaterial";
 import { parkedPlate, PlateBatch, type PlateNo } from "./plates";
 import { WHEEL_DETAIL, WheelBatch } from "./wheels";
@@ -17,6 +18,10 @@ import { settle, type Stance, type StandAt } from "./stance";
  * in the same material (paint, glass, chrome; their lamps off). One instanced mesh per shape and
  * level of detail, so the whole map's parked cars are a few dozen draw calls round the eye.
  *
+ * A car stays the model it was parked as. If that model's left play since and its shapes have been
+ * given back (carPool.ts), they're asked for again when the car comes within range, and kept for as
+ * long as any of it is (`uses`).
+ *
  * They used to be baked into the Kit's patches as the plainest shape there is (the far body, under
  * two hundred triangles, with a flat disc for each wheel): fine across a car park, crude beside you.
  */
@@ -27,8 +32,8 @@ export interface ParkedOptions {
   nearMax: number;
 }
 
-interface Look { lods: CarLods; radius: number; mid: number }
-interface Fleet { mesh: THREE.InstancedMesh; n: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
+interface Look { lods: CarLods; radius: number; mid: number; /** its fleets' names, by level of detail */ keys: string[] }
+interface Fleet { mesh: THREE.InstancedMesh; model: string; n: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
 interface Seen { s: CarSpot; look: Look; d2: number; lod: number }
 
 const CELL = 64;
@@ -57,7 +62,12 @@ export class ParkedCars {
   private readonly cells = new Map<number, CarSpot[]>();
   private version = -1;
   private readonly looks = new Map<string, Look>();
+  /** each spot's look's name (not put together every frame) */
+  private readonly lookKey = new WeakMap<CarSpot, string>();
   private readonly fleets = new Map<string, Fleet>();
+  /** the frame each model last had a car within range, and which frame this is */
+  private readonly inRange = new Map<string, number>();
+  private frame = 0;
   private readonly wheels: WheelBatch;
   private readonly shade: GroundShade;
   /** the drawn ground's height by a point (null: not there yet), for a car to be stood on (none: it stays as it was placed); and how each one near stands */
@@ -79,22 +89,45 @@ export class ParkedCars {
     CarShadows.in(scene).sources.add(this.cast);
   }
 
-  /** a model's look (made the first time it's wanted, once its model has loaded, then shared); null until then */
+  /** a model's look (made the first time it's wanted, once its model has loaded, then shared); null until then (and its model asked for, if its shapes were given back) */
   private look(s: CarSpot): Look | null {
-    const key = `${s.kind}/${s.variant}`;
+    let key = this.lookKey.get(s);
+    if (!key) this.lookKey.set(s, key = `${s.kind}/${s.variant}`);
     let l = this.looks.get(key);
     if (l) return l;
     const kind = kindOrNull(s.kind), lods = kind ? carLods(kind, s.variant) : null;
-    if (!lods) return null;
+    if (!lods) { wantModel(s.kind); return null; }
     const b = lods.geometries[0]!.boundingSphere ?? (lods.geometries[0]!.computeBoundingSphere(), lods.geometries[0]!.boundingSphere!);
-    l = { lods, radius: b.radius, mid: b.center.y };
+    l = { lods, radius: b.radius, mid: b.center.y, keys: lods.geometries.map((_, i) => `${lods.key}#${i}`) };
     this.looks.set(key, l);
     return l;
   }
 
+  /** (carPool.ts: these don't drive off) */
+  readonly stays = true;
+
+  /** Is a car of this model parked within range (carPool.ts: a model that's left play keeps its shapes while one is)? */
+  uses(id: string): boolean {
+    return (this.inRange.get(id) ?? -9) >= this.frame - 1;
+  }
+
+  /** Let go of everything made of a model's shapes (none of it is within range; the shapes are about to be given back). */
+  forget(id: string): void {
+    for (const [key, l] of this.looks) if (l.lods.key === id) this.looks.delete(key);
+    // (and the last frame's list, which had them)
+    this.seen.length = this.pool.length = 0;
+    for (const [key, f] of this.fleets) {
+      if (f.model !== id) continue;
+      this.fleets.delete(key);
+      this.scene.remove(f.mesh);
+      f.mesh.geometry.dispose();
+      f.mesh.dispose();
+    }
+  }
+
   /** the instanced mesh a shape at one level of detail is drawn with, room for `need` (made, or grown, when wanted) */
   private fleet(l: Look, lod: number, need: number): Fleet {
-    const i = Math.min(lod, l.lods.geometries.length - 1), key = `${l.lods.key}#${i}`;
+    const i = Math.min(lod, l.lods.geometries.length - 1), key = l.keys[i]!;
     let f = this.fleets.get(key);
     if (f && f.mesh.instanceMatrix.count >= need) return f;
     const shape = l.lods.geometries[i]!, g = new THREE.BufferGeometry();
@@ -114,7 +147,7 @@ export class ParkedCars {
       f.mesh.geometry.dispose();
       f.mesh.dispose();
       f.mesh = mesh; f.lamp = lamp; f.paint = paint;
-    } else this.fleets.set(key, f = { mesh, n: 0, lamp, paint });
+    } else this.fleets.set(key, f = { mesh, model: l.lods.key, n: 0, lamp, paint });
     this.scene.add(mesh);
     return f;
   }
@@ -155,6 +188,7 @@ export class ParkedCars {
   /** Draw the parked vehicles round the camera (each frame, after the camera has moved). */
   update(camera: THREE.Camera): void {
     this.index();
+    const frame = ++this.frame, inRange = this.inRange;
     camera.getWorldPosition(_eye);
     _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_pv);
@@ -170,6 +204,7 @@ export class ParkedCars {
       for (const s of cell) {
         const dx = s.x - _eye.x, dy = s.y - _eye.y, dz = s.z - _eye.z, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > r2) continue;
+        inRange.set(s.kind, frame);
         const look = this.look(s);
         if (!look || !this.shown(s.owner)) continue;
         _sphere.center.set(s.x, s.y + look.mid, s.z);
@@ -196,7 +231,7 @@ export class ParkedCars {
     const want = this.want;
     want.clear();
     for (const o of seen) {
-      const key = `${o.look.lods.key}#${Math.min(o.lod, o.look.lods.geometries.length - 1)}`;
+      const key = o.look.keys[Math.min(o.lod, o.look.keys.length - 1)]!;
       want.set(key, (want.get(key) ?? 0) + 1);
     }
     this.wheels.begin();
@@ -205,7 +240,7 @@ export class ParkedCars {
     let tris = 0, fitted = 0;
     const m = this.mats;
     for (const o of seen) {
-      const key = `${o.look.lods.key}#${Math.min(o.lod, o.look.lods.geometries.length - 1)}`;
+      const key = o.look.keys[Math.min(o.lod, o.look.keys.length - 1)]!;
       const f = this.fleet(o.look, o.lod, want.get(key)!), i = f.n++, s = o.s;
       const a = f.mesh.instanceMatrix.array as Float32Array, at = i * 16;
       stand(m, s);

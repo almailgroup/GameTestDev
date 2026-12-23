@@ -331,18 +331,20 @@ describe("getting into a car and out, in the game", () => {
     busy = false;
   });
 
-  it("a traffic car whose detailed model isn't in yet is held a little longer for it; if it never comes, it's let go to drive on", () => {
+  it("a traffic car whose detailed model isn't in yet is held a little longer for it; if it never comes, it's let go to drive on", async () => {
     if (drive.driving) drive.exit();
     busy = true;
     const take = vi.spyOn(cabs, "take"), hold = vi.spyOn(cabs, "hold");
     try {
       player.respawn(new THREE.Vector3(70, 0.02, 0), 0);
       run(60);
+      // (one on its way: not one queued behind the car the test before left standing in the road)
       let uid = -1;
-      // (one whose detailed model has been read here: any other is never in, however long it's held)
-      const read = ["cybertruck", "lc300", "charger-hellcat", "rav4"];
-      for (let i = 0; i < 1500 && uid < 0; i++) { run(1); uid = traffic.near(60, 0, 80).find(s => s.kind.model.door && read.includes(s.kind.name))?.uid ?? -1; }
+      for (let i = 0; i < 1500 && uid < 0; i++) { run(1); uid = traffic.near(60, 0, 80).find(s => s.kind.model.door && s.speed > 6)?.uid ?? -1; }
       expect(uid).toBeGreaterThanOrEqual(0);
+      // (whichever of the catalog's it is: only a few have their detailed model in here)
+      const id = traffic.find(uid)!.kind.name;
+      setNearSource(id, await readNear(id));
       const beside = () => { const s = traffic.find(uid)!, x = Math.cos(s.yaw), z = -Math.sin(s.yaw); player.respawn(new THREE.Vector3(s.x + x * 2.6, 0.02, s.z + z * 2.6), s.yaw - Math.PI / 2); };
       cabs.hold(uid, true);
       for (let i = 0; i < 600 && cabs.speed(uid) > 0.05; i++) run(1);

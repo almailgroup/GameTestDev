@@ -33,6 +33,7 @@ import { lampMapFor, NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
 import { modelsLoaded, readyNears } from "./world/traffic/modelCars";
+import { startCarPool } from "./world/traffic/carPool";
 import { Flags } from "./world/env/Flags";
 import { SkyLights } from "./world/env/SkyLights";
 import { Minimap } from "./playground/ui/Minimap";
@@ -111,6 +112,10 @@ if (quality.mobile) document.body.classList.add("touch-ui");
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
 if (quality.mobile) Character.robes = 2;
 if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
+// the vehicles in play: some of the catalog's models at a time, the rest in their turn (world/traffic/carPool.ts)
+// (`?cars=all`: every model at once, to compare; `&carseed=7`: the same ones again)
+const carQuery = new URLSearchParams(location.search);
+const carPool = carQuery.get("cars") === "all" ? null : startCarPool({ phone: quality.mobile, seed: Number(carQuery.get("carseed")) || undefined });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -623,6 +628,8 @@ async function start(): Promise<void> {
     ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
     horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
   });
+  // (a model that's left play keeps its shapes while any of these has a car of it about)
+  carPool?.users.push(...(traffic ? [traffic] : []), parkedCars, drive);
   // (parked where the builders put them, on their own floors; on a road, up on its surface)
   const onRoad = (x: number, z: number, y: number): number | null => {
     if (!skin.known(x, z)) return null;
@@ -894,6 +901,7 @@ async function start(): Promise<void> {
     if (traffic) life?.warn(traffic.obstacles);
     if (traffic) traffic.allRound = phone.ui.camera.active;
     traffic?.update(animDt, p, camera);
+    carPool?.update(animDt, p.x, p.z);
     cabs?.update(animDt, camera);
     signalLamps?.update();
     // (a winter's day: no midday lull in the heat)

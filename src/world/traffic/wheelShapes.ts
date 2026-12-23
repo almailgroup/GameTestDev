@@ -14,31 +14,60 @@ import { FLAT } from "./tyreSquash";
  * the shader looks up the corner it's drawing in the row its instance says. A wheel with fewer
  * corners than the level has room for draws the rest as nothing. Each tyre is pressed flat where it
  * meets the ground, and a fast wheel's spokes run together (tyreSquash.ts).
+ *
+ * Kinds come and go (carPool.ts: only the models in play are held): one that's gone leaves its row
+ * to the next to come, and a newcomer's row is all that's sent to the graphics card. The pictures
+ * have room for the pool's models; if ever more are in at once (a tool with every model), they're
+ * made again, bigger.
  */
 
 export type WheelLevel = "near" | "mid" | "far";
 export const WHEEL_LEVELS: readonly WheelLevel[] = ["near", "mid", "far"];
 /** the most triangles a wheel has at each level */
 export const WHEEL_TRIANGLES: Record<WheelLevel, number> = { near: 1740, mid: 440, far: 130 };
-/** how many kinds there's room for (the rows are made as they come) */
-const ROOM = 32, WIDE = 1024;
+/** how many kinds there's room for to begin with (more than a computer's pool holds), and how wide the pictures are */
+export const WHEEL_ROOM = 28;
+const WIDE = 1024;
+let room = WHEEL_ROOM;
 
 interface Kind { row: number; shapes: Record<WheelLevel, THREE.BufferGeometry>; r: number; w: number }
 const kinds = new Map<string, Kind>();
-const pictures = new Map<WheelLevel, THREE.DataTexture>();
+/** the rows of kinds that have gone, for the next to come */
+const spare: number[] = [];
+/** each level's picture, as the shaders are handed it (the same holder for them all: a bigger picture takes the old one's place in it) */
+const pictures = new Map<WheelLevel, { value: THREE.DataTexture }>();
+/** the pictures the graphics card has whole: only the rows written since need sending */
+const sent = new WeakSet<THREE.DataTexture>();
 
-function picture(level: WheelLevel): THREE.DataTexture {
-  let t = pictures.get(level);
-  if (!t) {
-    const texels = ROOM * WHEEL_TRIANGLES[level] * 3 * 2, high = Math.ceil(texels / WIDE);
-    t = new THREE.DataTexture(new Float32Array(WIDE * high * 4), WIDE, high, THREE.RGBAFormat, THREE.FloatType);
-    t.name = `wheels ${level}`;
-    t.magFilter = t.minFilter = THREE.NearestFilter;
-    t.needsUpdate = true;
-    pictures.set(level, t);
-  }
+function newPicture(level: WheelLevel, rows: number): THREE.DataTexture {
+  const texels = rows * WHEEL_TRIANGLES[level] * 3 * 2, high = Math.ceil(texels / WIDE);
+  const t = new THREE.DataTexture(new Float32Array(WIDE * high * 4), WIDE, high, THREE.RGBAFormat, THREE.FloatType);
+  t.name = `wheels ${level}`;
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.onUpdate = () => { sent.add(t); };
+  t.needsUpdate = true;
   return t;
 }
+
+function picture(level: WheelLevel): { value: THREE.DataTexture } {
+  let h = pictures.get(level);
+  if (!h) pictures.set(level, h = { value: newPicture(level, room) });
+  return h;
+}
+
+/** Room for more kinds: each picture made again, half as big again, with what the old one had. */
+function grow(): void {
+  room = Math.ceil(room * 1.5);
+  for (const [level, h] of pictures) {
+    const old = h.value, t = newPicture(level, room);
+    (t.image.data as unknown as Float32Array).set(old.image.data as unknown as Float32Array);
+    h.value = t;
+    old.dispose();
+  }
+}
+
+/** how many kinds the pictures have room for now, and how many are in (for a readout, and tests) */
+export const wheelRoom = (): { room: number; kinds: number } => ({ room, kinds: kinds.size });
 
 /** A baked piece as a geometry with the Kit's attributes (colour, glow and gloss). */
 function geometryOf(p: Piece): THREE.BufferGeometry {
@@ -56,14 +85,14 @@ function geometryOf(p: Piece): THREE.BufferGeometry {
 
 /** Put a kind of wheel in (again, if its file's read again): its three shapes, each a baked piece or a geometry with the Kit's attributes. */
 export function setWheelShapes(id: string, from: Record<WheelLevel, Piece | THREE.BufferGeometry>): void {
-  const row = kinds.get(id)?.row ?? kinds.size;
-  if (row >= ROOM) throw new Error("no room for another kind of wheel");
+  const row = kinds.get(id)?.row ?? spare.pop() ?? kinds.size;
+  while (row >= room) grow();
   const shapes = {} as Record<WheelLevel, THREE.BufferGeometry>;
   for (const level of WHEEL_LEVELS) {
     const g = from[level] instanceof THREE.BufferGeometry ? from[level] as THREE.BufferGeometry : geometryOf(from[level] as Piece);
     const most = WHEEL_TRIANGLES[level] * 3, I = g.index!, P = g.getAttribute("position"), N = g.getAttribute("normal"), C = g.getAttribute("color"), X = g.getAttribute("aFx");
     if (I.count > most) throw new Error(`the ${id}'s ${level} wheel has ${I.count / 3} triangles: over the ${WHEEL_TRIANGLES[level]} there's room for`);
-    const t = picture(level), d = t.image.data as unknown as Float32Array;
+    const t = picture(level).value, d = t.image.data as unknown as Float32Array;
     const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
     for (let k = 0; k < most; k++) {
       const o = (row * most + k) * 8;
@@ -74,11 +103,25 @@ export function setWheelShapes(id: string, from: Record<WheelLevel, Piece | THRE
       d[o + 3] = byte(C.getX(i)) * 65536 + byte(C.getY(i)) * 256 + byte(C.getZ(i));
       d[o + 4] = N.getX(i); d[o + 5] = N.getY(i); d[o + 6] = N.getZ(i); d[o + 7] = X.getY(i);
     }
+    // (a picture the card has: only this kind's part of it sent, a line at a time; one it hasn't goes whole)
+    if (sent.has(t)) {
+      const from = row * most * 8, to = from + most * 8, line = WIDE * 4;
+      for (let a = from; a < to; a = (Math.floor(a / line) + 1) * line) t.addUpdateRange(a, Math.min(to, (Math.floor(a / line) + 1) * line) - a);
+    } else t.clearUpdateRanges();
     t.needsUpdate = true;
     shapes[level] = g;
   }
   const box = shapes.near.boundingBox ?? (shapes.near.computeBoundingBox(), shapes.near.boundingBox!);
   kinds.set(id, { row, shapes, r: box.max.y, w: box.max.x - box.min.x });
+}
+
+/** A kind of wheel is gone (its model's left play, and nothing's drawn with it): its shapes given back, its row left for the next. */
+export function dropWheelShapes(id: string): void {
+  const k = kinds.get(id);
+  if (!k) return;
+  kinds.delete(id);
+  spare.push(k.row);
+  for (const level of WHEEL_LEVELS) k.shapes[level].dispose();
 }
 
 /** The shape of a kind of wheel at a level, or null if it isn't in yet. */
@@ -105,7 +148,7 @@ int wheelAt = (int(aWheel + 0.5) * uWheelCorners + gl_VertexID) * 2;
 vec4 wheelA = texelFetch(uWheels, ivec2(wheelAt % ${WIDE}, wheelAt / ${WIDE}), 0), wheelB = texelFetch(uWheels, ivec2(wheelAt % ${WIDE} + 1, wheelAt / ${WIDE}), 0);`;
 
 function patch(sh: THREE.WebGLProgramParametersWithUniforms, level: WheelLevel): void {
-  sh.uniforms.uWheels = { value: picture(level) };
+  sh.uniforms.uWheels = picture(level);
   sh.uniforms.uWheelCorners = { value: WHEEL_TRIANGLES[level] * 3 };
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", `#include <common>\n${LOOK_UP}`)

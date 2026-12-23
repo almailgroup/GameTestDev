@@ -25,7 +25,7 @@ const DIR = "public/assets/vehicles";
 const log: string[] = [];
 const ME: Person = { pelvis: 0.95, ankle: 0.08, stance: 0.11 };
 /** the makers' names, which mustn't be in any name in the files the game loads */
-const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser/i;
+const BRANDS = /toyota|lexus|infiniti|nissan|jeep|chevrolet|chevy|gmc|ford|cadillac|dodge|mercedes|benz|maybach|amg|ram\b|trx|raptor|silverado|escalade|charger|hellcat|land.?cruiser|vxr|es.?300|ct5|traverse|mustang|roush|bmw|porsche|panamera|s.?65|cayenne|hummer|sierra|malibu|at4x|\bsvt\b|c.?63|boss.?302|nx.?350|audi|\bq5\b|quattro|tfsi|captiva|\bx5\b|xdrive|avalon|bronco|\bis.?f\b|blazer|cheyenne|\bk5\b|bentley|continental|supersports|breitling/i;
 const MODEL = MODELS.filter(m => m.format === "model");
 /** the rigs tried in full: every one of them */
 const RIGS = MODEL.map(m => m.id);
@@ -46,7 +46,9 @@ for (const m of MODEL) {
       const src = modelSource(m.id)!, t = src.info.triangles;
       // (each within about a sixth over its budget: 30,000, 10,000, 3,000)
       expect(t["lod.body"]!).toBeLessThanOrEqual(35000);
-      expect(t["lod.body"]!).toBeGreaterThan(15000);
+      // (a model with fewer than that outside to begin with keeps what it has)
+      const whole = (jsonOf(m.file).scenes[0]!.extras as { triangles: Record<string, number> }).triangles["near.body"]!;
+      expect(t["lod.body"]!).toBeGreaterThan(Math.min(15000, whole * 0.5));
       expect(t["mid.body"]!).toBeLessThanOrEqual(11500);
       expect(t["mid.body"]!).toBeLessThan(t["lod.body"]! * 0.6);
       expect(t["far.body"]!).toBeLessThanOrEqual(3600);
@@ -270,6 +272,21 @@ describe("the rigs", () => {
         expect(seen[7]!).toBeCloseTo(1, 2);
         rig.dispose();
       });
+    });
+  }
+});
+
+// More makers' and models' names, for the cars added since: none left in a file's names or a car's label.
+const MORE_BRANDS = /volkswagen|\bvw\b|polo|camry|\bls.?500|canyon|at4x|\bs.?63\b|mansory|range.?rover|land.?rover|\bsvr\b|\bbmw\b|330i|xdrive|\bmini\b|cooper|\bjcw\b/i;
+
+describe("the later cars' names", () => {
+  for (const m of MODEL) {
+    it(`${m.id}: none of them in a node, mesh, material or picture's name, or in what the game calls it`, () => {
+      for (const f of [m.file, m.phone!, m.lods!]) {
+        const j = jsonOf(f);
+        for (const o of [...j.nodes, ...j.meshes, ...(j.materials ?? []), ...(j.images ?? [])]) expect(o.name ?? "", `${f}: a name`).not.toMatch(MORE_BRANDS);
+      }
+      expect(m.label).not.toMatch(MORE_BRANDS);
     });
   }
 });
