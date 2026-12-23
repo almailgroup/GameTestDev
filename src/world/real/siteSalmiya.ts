@@ -14,6 +14,8 @@ import { rng, type Kit } from "../kit/Kit";
 import * as props from "../kit/lib/props";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
+import { jet, onWall } from "./southParts";
+import { fin, strip } from "../kit/lib/bars";
 import { fan, hang, lamp, palm, pathStrip, plaque, upQuad } from "./siteBuildersExtra";
 
 type V3 = [number, number, number];
@@ -37,13 +39,23 @@ function block(k: Kit, x0: number, z0: number, x1: number, z1: number, y: number
   const hi: V3[] = [[x0 + b, y + h, z0 + b], [x1 - b, y + h, z0 + b], [x1 - b, y + h, z1 - b], [x0 + b, y + h, z1 - b]];
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
-    k.quad(lo[j]!, lo[i]!, hi[i]!, hi[j]!, i % 2 ? SAND_DARK : SAND);
+    k.quad(lo[j]!, lo[i]!, hi[i]!, hi[j]!, i % 2 ? SAND_DARK : SAND, { grain: "slab" });
   }
+  k.box((x0 + x1) / 2, y - 0.4, (z0 + z1) / 2, x1 - x0 + 0.4, 1, z1 - z0 + 0.4, "#a8987a", { grain: "slab" });
   upQuad(k, hi[0]!, hi[1]!, hi[2]!, hi[3]!, "#d2c3a5");
   k.solid((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - b, z1 - z0 - b, 0, h + y);
   k.lod(1);
   // (the parapet's coping, and the bands of the precast panels)
   for (const [a, c] of [[0, 1], [2, 3]] as const) k.box((hi[a]![0] + hi[c]![0]) / 2, y + h, hi[a]![2] + (a === 0 ? 0.3 : -0.3), Math.abs(hi[c]![0] - hi[a]![0]), 0.7, 0.6, "#bfae8b");
+  for (const [a, s] of [[0, 1], [1, -1]] as const) k.box(hi[a]![0] + s * 0.3, y + h, (hi[0]![2] + hi[2]![2]) / 2, 0.6, 0.7, z1 - z0 - b * 2 - 1.2, "#bfae8b");
+  // (the joints between the precast panels, up each wall as it leans in, a course round it at each floor)
+  for (let i = 0; i < 4; i++) {
+    const A = lo[i]!, B = lo[(i + 1) % 4]!, C = hi[i]!, D = hi[(i + 1) % 4]!, L = Math.hypot(B[0] - A[0], B[2] - A[2]), n = Math.max(2, Math.round(L / 6));
+    for (let j = 1; j < n; j++) { const t = j / n; k.beam(A[0] + (B[0] - A[0]) * t, y + 0.5, A[2] + (B[2] - A[2]) * t, C[0] + (D[0] - C[0]) * t, y + h, C[2] + (D[2] - C[2]) * t, 0.22, "#c9b78f"); }
+    for (let f = 4; f < h - 1; f += 4) { const t = f / h, p = (q: V3, u: V3, m: 0 | 2) => q[m] + (u[m] - q[m]) * t; k.beam(p(A, C, 0), y + f, p(A, C, 2), p(B, D, 0), y + f, p(B, D, 2), 0.2, "#c9b78f"); }
+  }
+  // the plant on the roof, clear of the skylights' middle
+  if (x1 - x0 > 30 && z1 - z0 > 24) for (let i = 0, n = Math.floor((x1 - x0) / 9); i < n; i++) { const x = x0 + b + 5 + i * 9; k.box(x, y + h, z0 + b + 3.4, 3.2, 1.7, 2.2, i % 3 ? "#c9cbc8" : "#b8bbb9"); k.cyl(x, y + h + 1.7, z0 + b + 3.4, 0.8, 0.22, "#6d7378", { seg: 10 }); }
   if (band) {
     const t = 0.55, zz = z1 - b * t - 0.05;
     k.quad([x0 + b * t + 1, y + h * t - 1.2, zz], [x1 - b * t - 1, y + h * t - 1.2, zz], [x1 - b * t - 1, y + h * t + 0.6, zz - 0.1], [x0 + b * t + 1, y + h * t + 0.6, zz - 0.1], "#33414a", { gloss: 0.7, night: 0.5 });
@@ -115,7 +127,7 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
   // (the fountain by the west lawn)
   k.cyl(-127, y, -35, 8, 0.6, SAND, { seg: 18 });
   k.cyl(-127, y + 0.5, -35, 7.4, 0.06, "#3d8fa6", { seg: 18, gloss: 0.9 });
-  k.cyl(-127, y + 0.55, -35, 0.5, 3, "#eaf6fa", { seg: 8, top: 0.08, night: 0.4 });
+  jet(k, -127, y + 0.56, -35, 3.6); for (let i = 0; i < 8; i++) jet(k, -127 + Math.cos(i / 8 * Math.PI * 2) * 5, y + 0.56, -35 + Math.sin(i / 8 * Math.PI * 2) * 5, 1.8, i / 8);
   hang(k, c.life, "sit", -127, -25, 0, 5, 3, y);
   yield;
   // ---- the original centre: its blocks, sawtooth skylights, the sails ---------------------------------
@@ -150,7 +162,7 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
     k.lod(0);
     fan(k, HARBOUR, wy, "#2c6f80", { gloss: 0.95 });
     // the quays round it: a timber deck along the breakwater to its point, the stone quay on the east
-    upQuad(k, [-98, dy, 63], [8, dy, 63], [8, dy, 70], [-92, dy, 70], TIMBER);
+    upQuad(k, [-98, dy, 63], [6, dy, 63], [6, dy, 70], [-92, dy, 70], TIMBER);
     upQuad(k, [-98, dy, 63], [-92, dy, 70], [-82, dy, 79], [-86, dy, 66], TIMBER);
     upQuad(k, [6, dy, 30], [13, dy, 30], [13, dy, 70], [6, dy, 70], "#cfc3aa");
     for (const [ax, az, bx, bz] of [[-64, 63, 8, 63], [6, 35, 6, 63], [-64, 35, -64, 63], [-64, 35, 6, 35]] as const) k.quad([ax, wy - 1, az], [bx, wy - 1, bz], [bx, dy, bz], [ax, dy, az], "#b4a88e", { both: true });
@@ -187,6 +199,30 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
       k.quad([b[0], y, b[1]], [a[0], y, a[1]], [a[0], y + H, a[1]], [b[0], y + H, b[1]], sea ? GLASS : SAND, sea ? { gloss: 0.8, night: 0.5, both: true } : { both: true });
     }
     fan(k, inner, y + H, "#cfc6b4");
+    // the landward wall: stone piers at every bay, tall slots of glass between them, the great glazed way in under its canopy
+    k.lod(1);
+    for (let i = 0; i < inner.length; i++) {
+      const a = inner[i]!, b = inner[(i + 1) % inner.length]!;
+      if ((a[1] + b[1]) / 2 > 5) { onWall(k, a, b, y, L => { for (let j = 0, n = Math.max(1, Math.round(L / 3)); j <= n; j++) k.box(L * j / n, 0, 0.12, 0.14, H, 0.3, "#dfe3e4"); for (const v of [4.2, 8.4, 12.6]) k.box(L / 2, v, 0.1, L, 0.14, 0.24, "#dfe3e4"); }); continue; }
+      onWall(k, b, a, y, L => {
+        const n = Math.max(1, Math.round(L / 6.2)), w = L / n;
+        k.box(L / 2, -0.3, 0.16, L + 0.2, 1.1, 0.5, "#a8987a", { grain: "slab" }); k.box(L / 2, 6.4, 0.1, L, 0.35, 0.3, "#c9b78f"); k.box(L / 2, 12.2, 0.1, L, 0.35, 0.3, "#c9b78f");
+        for (let j = 0; j < n; j++) {
+          const x = (j + 0.5) * w;
+          k.box(j * w, 0, 0.22, 0.7, H, 0.7, "#cbb98f");
+          if (w < 4) continue;
+          strip(k, x, 7.3, 0.12, w * 0.42, 4.3, "#3e5663", { gloss: 0.8, night: 0.5 }); strip(k, x, 1.5, 0.12, w * 0.42, 4.2, "#3e5663", { gloss: 0.8, night: 0.35 });
+          k.box(x, 7.2, 0.14, 0.1, 4.4, 0.18, "#dfe3e4"); k.box(x, 1.4, 0.14, 0.1, 4.4, 0.18, "#dfe3e4");
+        }
+      });
+    }
+    k.place(88, y, -33.1, Math.PI, () => {
+      // (glass between steel posts, three pairs of doors, a flat canopy on round columns)
+      k.box(0, 0, 0.3, 19, 5.6, 0.5, "#48616e", { gloss: 0.85, night: 0.7 });
+      for (let j = 0; j <= 8; j++) k.box(-9.5 + j * 19 / 8, 0, 0.6, 0.14, 5.6, 0.16, "#dfe3e4"); k.box(0, 2.7, 0.6, 19, 0.16, 0.18, "#dfe3e4");
+      for (const x of [-4.75, 0, 4.75]) for (const e of [-1, 1]) { k.box(x + e * 0.62, 0.05, 0.62, 1.16, 2.6, 0.08, "#6f8a96", { gloss: 0.9, night: 0.8 }); k.box(x + e * 0.12, 0.9, 0.7, 0.05, 0.8, 0.06, "#dfe3e4"); }
+      k.box(0, 5.6, 2.6, 21, 0.4, 5.6, "#f4f3ef"); for (const x of [-9, -3, 3, 9]) k.cyl(x, 0, 4.7, 0.22, 5.6, "#e7e5df", { seg: 12 });
+    });
     // the roof: a thick white slab over it all, its edge rounded, on slender columns
     fan(k, EXPANSION, y + R, "#f4f3ef");
     for (let i = 0; i < EXPANSION.length; i++) {
@@ -235,6 +271,34 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
 
 const CREAM = "#e8e0cf", CREAM_SHADE = "#d6ccb8", WHITE = "#f1efe9";
 
+/** the spines' plans (x0, x1, z0, z1), their height, their terraces and which way they step down; the blocks', and their heights at either end */
+const SPINES: readonly [number, number, number, number, number, number, 1 | -1][] = [
+  [-51, -24, -110, 22, 24, 4, -1],
+  [-75, -48, 40, 166, 24, 4, 1],
+  [28, 42, -101, 20, 22, 4, -1],
+  [39, 64, 32, 160, 24, 4, 1],
+  [118, 136, -117, 18, 24, 4, -1],
+  [136, 152, 32, 169, 24, 4, 1],
+];
+const BLOCKS: readonly [number, number, number, number, number, number][] = [
+  [-71, -51, -50, 20, 9, 18],
+  [-44, -12, -65, 20, 8, 19],
+  [-89, -60, 43, 126, 18, 8],
+  [-55, -19, 47, 121, 19, 8],
+  [5, 28, -61, 13, 8, 18],
+  [45, 80, -50, 20, 9, 19],
+  [77, 100, -47, -7, 8, 13],
+  [23, 39, 52, 117, 17, 8],
+  [64, 82, 43, 119, 19, 8],
+  [-12, 19, 92, 135, 12, 7],
+  [109, 118, -63, 9, 8, 15],
+  [136, 165, -72, 9, 9, 19],
+  [111, 136, 29, 101, 19, 9],
+  [152, 170, 34, 101, 18, 9],
+];
+/** is there a building against the wall at (x, z)? (No windows go where nobody could see them.) */
+const against = (x: number, z: number): boolean => [...SPINES, ...BLOCKS].some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 + 1 && z < z1 - 1);
+
 /**
  * a museum block from (x0, z0) to (x1, z1): cream stone, its roof a single slope from `h0` at z0 to `h1`
  * at z1, its ends cut on the slant, tall slots of glass down its long sides
@@ -243,19 +307,35 @@ function museumBlock(k: Kit, x0: number, x1: number, z0: number, z1: number, y: 
   k.lod(0);
   const A: V3 = [x0, y, z0], B: V3 = [x1, y, z0], C: V3 = [x1, y, z1], D: V3 = [x0, y, z1];
   const At: V3 = [x0, y + h0, z0 + 3], Bt: V3 = [x1, y + h0, z0 + 3], Ct: V3 = [x1, y + h1, z1 - 2], Dt: V3 = [x0, y + h1, z1 - 2];
-  k.quad(B, A, At, Bt, CREAM_SHADE);
-  k.quad(D, C, Ct, Dt, CREAM);
-  k.quad(C, B, Bt, Ct, CREAM);
-  k.quad(A, D, Dt, At, CREAM_SHADE);
-  upQuad(k, At, Bt, Ct, Dt, "#ddd4c2");
+  const cut = { grain: "ashlar" } as const;
+  k.quad(B, A, At, Bt, CREAM_SHADE, cut);
+  k.quad(D, C, Ct, Dt, CREAM, cut);
+  k.quad(C, B, Bt, Ct, CREAM, cut);
+  k.quad(A, D, Dt, At, CREAM_SHADE, cut);
+  upQuad(k, At, Bt, Ct, Dt, "#c9c1b1");
+  // (its roof lies between raised edges, a coping on them)
+  for (const x of [x0 + 0.22, x1 - 0.22]) k.beam(x, y + h0 + 0.12, z0 + 2.9, x, y + h1 + 0.12, z1 - 1.9, 0.5, WHITE, { tall: 0.62 });
+  k.box((x0 + x1) / 2, y + h0 - 0.2, z0 + 3.1, x1 - x0 + 0.1, 0.62, 0.5, WHITE); k.box((x0 + x1) / 2, y + h1 - 0.2, z1 - 2.1, x1 - x0 + 0.1, 0.62, 0.5, WHITE);
+  k.box((x0 + x1) / 2, y - 0.3, (z0 + z1) / 2, x1 - x0 + 0.3, 0.75, z1 - z0 + 0.3, "#b9ae98", { grain: "slab" });
   k.solid((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, y + Math.min(h0, h1));
   k.lod(1);
   // (the slots of glass down both long sides)
   const n = Math.max(2, Math.floor((z1 - z0) / 9));
   for (let i = 0; i < n; i++) {
     const z = z0 + 5 + (z1 - z0 - 10) * (i + 0.5) / n, h = h0 + (h1 - h0) * (z - z0) / (z1 - z0) - 3;
-    for (const [x, s] of [[x0 - 0.05, -1], [x1 + 0.05, 1]] as const) k.quad([x, y + 1, z + s * 1.2], [x, y + 1, z - s * 1.2], [x, y + h, z - s * 1.2], [x, y + h, z + s * 1.2], "#4f6f82", { gloss: 0.8, night: 0.45 });
+    for (const [x, s] of [[x0 - 0.05, -1], [x1 + 0.05, 1]] as const) {
+      if (against(x + s, z)) continue;
+      k.quad([x, y + 1, z + s * 1.2], [x, y + 1, z - s * 1.2], [x, y + h, z - s * 1.2], [x, y + h, z + s * 1.2], "#4f6f82", { gloss: 0.8, night: 0.45 });
+      // (stone fins stood out either side of the glass, a hood over it, its bars)
+      k.place(x, y, z, s * Math.PI / 2, () => { for (const e of [-1, 1]) fin(k, e * 1.36, 0.45, 0, 0.3, h - 0.45, 0.55, WHITE); for (let v = 3; v < h - 0.6; v += 2.2) strip(k, 0, v, 0.04, 2.42, 0.12, "#d7dadb"); });
+      k.box(x + s * 0.24, y + h, z, 0.62, 0.28, 3.02, WHITE);
+    }
   }
+  // the roof's seams down the slope, a row of raised rooflights along the middle of it, plant behind a screen at the top
+  const slope = (h1 - h0) / (z1 - z0 - 5), up = (z: number) => y + h0 + slope * (z - z0 - 3), L = z1 - z0;
+  for (let x = x0 + 2.5; x < x1 - 1.5; x += 2.5) { const a = up(z0 + 3.4) + 0.04, b = up(z1 - 2.4) + 0.04; upQuad(k, [x - 0.06, a, z0 + 3.4], [x + 0.06, a, z0 + 3.4], [x + 0.06, b, z1 - 2.4], [x - 0.06, b, z1 - 2.4], "#b7af9f"); }
+  const rows = Math.max(2, Math.floor(L / 11)), wide = Math.min(6, (x1 - x0) * 0.45);
+  for (let i = 0; i < rows; i++) { const z = z0 + 8 + (L - 17) * i / Math.max(1, rows - 1), x = (x0 + x1) / 2, Y = up(z); k.box(x, Y - 0.7, z, wide + 0.4, 1.35, 2.2, WHITE); k.box(x, Y + 0.65, z, wide, 0.1, 1.8, "#7f9aa8", { gloss: 0.8, night: 0.35 }); }
 }
 
 /** a spine: a long white building, terraced down its length (from `h` at z0 by `steps`), its glass galleries along the top */
@@ -263,9 +343,37 @@ function spine(k: Kit, x0: number, x1: number, z0: number, z1: number, y: number
   k.lod(0);
   for (let i = 0; i < steps; i++) {
     const a = z0 + (z1 - z0) * i / steps, b = z0 + (z1 - z0) * (i + 1) / steps, hh = h - (down > 0 ? i : steps - 1 - i) * (h / (steps + 1.5));
-    k.box((x0 + x1) / 2, y, (a + b) / 2, x1 - x0, hh, Math.abs(b - a) + 0.02, WHITE);
-    k.box((x0 + x1) / 2, y + hh - 3.2, (a + b) / 2, x1 - x0 + 0.3, 2.2, Math.abs(b - a) - 1, "#46606f", { gloss: 0.8, night: 0.5 });
-    k.solid((x0 + x1) / 2, (a + b) / 2, x1 - x0, Math.abs(b - a), 0, y + hh);
+    const x = (x0 + x1) / 2, z = (a + b) / 2, W = x1 - x0, L = Math.abs(b - a), T = y + hh;
+    k.lod(0);
+    k.box(x, y, z, W, hh, L + 0.02, WHITE, { grain: "ashlar" });
+    k.box(x, y + hh - 3.2, z, W + 0.3, 2.2, L - 1, "#46606f", { gloss: 0.8, night: 0.5 });
+    // a parapet with its coping round each terrace, the roof sunk behind it
+    k.box(x, T, z, W - 0.7, 0.05, L - 0.7, "#c9c1b1", { grain: "slab" });
+    for (const e of [-1, 1]) { k.box(x + e * (W / 2 - 0.18), T, z, 0.42, 0.85, L, WHITE); k.box(x, T, z + e * (L / 2 - 0.18), W - 0.8, 0.85, 0.36, WHITE); }
+    k.box(x, y - 0.3, z, W + 0.3, 0.9, L + 0.1, "#b9ae98", { grain: "slab" });
+    k.solid(x, z, W, L, 0, T);
+    k.lod(1);
+    // the gallery's glass between white fins; under it doors and tall windows at the foot of the walls
+    const n = Math.max(3, Math.round(L / 3.4));
+    for (const e of [-1, 1]) k.place(x + e * W / 2, y, z, e * Math.PI / 2, () => {
+      for (let j = 0; j <= n; j++) fin(k, -L / 2 + 0.5 + (L - 1) * j / n, hh - 3.3, 0.1, 0.18, 2.4, 0.36, "#f6f4ee");
+      const high = Math.min(4.2, hh - 4.4);
+      for (let j = 0; j < n && high >= 2; j += 2) {
+        // (its stone surround, the glass in it, a sill's shade over it)
+        const q = -L / 2 + 0.5 + (L - 1) * (j + 0.5) / n;
+        if (against(x + e * (W / 2 + 1), z - e * q)) continue;
+        strip(k, q, 0.6, 0.05, 2.3, high + 0.3, "#e2dbcb"); strip(k, q, 0.6, 0.08, 1.7, high, "#46606f", { gloss: 0.8, night: 0.4 }); strip(k, q, 0.6, 0.1, 0.1, high, "#dfe3e4");
+        k.box(q, 0.6 + high, 0.2, 2.3, 0.16, 0.5, "#e2dbcb");
+      }
+    });
+    // the plant on it, in its row, and the rooflights
+    const m = Math.max(1, Math.floor((L - 6) / 8));
+    for (let j = 0; j < m; j++) {
+      const q = z - L / 2 + 4 + (L - 8) * (j + 0.5) / m;
+      k.box(x - W / 4, T + 0.05, q, 2.6, 1.5, 2, "#c9cbc8"); k.cyl(x - W / 4, T + 1.55, q, 0.75, 0.22, "#6d7378", { seg: 8 });
+      k.box(x + W / 5, T + 0.05, q, 3.4, 0.55, 2.4, WHITE); k.box(x + W / 5, T + 0.6, q, 3, 0.08, 2, "#7f9aa8", { gloss: 0.8, night: 0.35 });
+    }
+    k.box(x - W / 4 + 1.8, T + 0.35, z, 0.6, 0.5, L - 7, "#b2b5b4");
   }
 }
 
@@ -311,27 +419,9 @@ export function* asccCentre(k: Kit, c: SiteCtx): Generator<void, void, unknown> 
   yield;
   // the three columns of museums, each a spine between its blocks, north and south of the lattice
   // (west: Natural History; middle: Science and the Fire Station; east: Space and Islamic Science)
-  spine(k, -51, -24, -110, 22, y, 24, 4, -1);
-  spine(k, -75, -48, 40, 166, y, 24, 4, 1);
-  spine(k, 28, 42, -101, 20, y, 22, 4, -1);
-  spine(k, 39, 64, 32, 160, y, 24, 4, 1);
-  spine(k, 118, 136, -117, 18, y, 24, 4, -1);
-  spine(k, 136, 152, 32, 169, y, 24, 4, 1);
+  for (const [x0, x1, z0, z1, h, steps, down] of SPINES) spine(k, x0, x1, z0, z1, y, h, steps, down);
   yield;
-  museumBlock(k, -71, -51, -50, 20, y, 9, 18);
-  museumBlock(k, -44, -12, -65, 20, y, 8, 19);
-  museumBlock(k, -89, -60, 43, 126, y, 18, 8);
-  museumBlock(k, -55, -19, 47, 121, y, 19, 8);
-  museumBlock(k, 5, 28, -61, 13, y, 8, 18);
-  museumBlock(k, 45, 80, -50, 20, y, 9, 19);
-  museumBlock(k, 77, 100, -47, -7, y, 8, 13);
-  museumBlock(k, 23, 39, 52, 117, y, 17, 8);
-  museumBlock(k, 64, 82, 43, 119, y, 19, 8);
-  museumBlock(k, -12, 19, 92, 135, y, 12, 7);
-  museumBlock(k, 109, 118, -63, 9, y, 8, 15);
-  museumBlock(k, 136, 165, -72, 9, y, 9, 19);
-  museumBlock(k, 111, 136, 29, 101, y, 19, 9);
-  museumBlock(k, 152, 170, 34, 101, y, 18, 9);
+  for (const [x0, x1, z0, z1, h0, h1] of BLOCKS) museumBlock(k, x0, x1, z0, z1, y, h0, h1);
   yield;
   // the lattice over the middle: two great leaves of it, twisting past each other along the complex
   lattice(k, -84, 40, 60, 30, y, 52, 34, 14);
@@ -342,7 +432,7 @@ export function* asccCentre(k: Kit, c: SiteCtx): Generator<void, void, unknown> 
   latticeDome(k, 120, -18, y + 15, 8);
   // the gardens between: lawns, trees and palms; the pool and the play area at the south end
   k.lod(0);
-  for (const [x0, x1, z0, z1] of [[-20, 3, -95, -10], [83, 115, -110, -55], [-15, 20, 25, 85], [85, 108, 30, 120], [-95, -78, -60, 30]] as const) {
+  for (const [x0, x1, z0, z1] of [[-10.5, 3, -95, -10], [83, 107, -110, -55], [-15, 20, 25, 85], [85, 108, 30, 120], [-95, -78, -60, 30]] as const) {
     upQuad(k, [x0, y + 0.1, z0], [x1, y + 0.1, z0], [x1, y + 0.1, z1], [x0, y + 0.1, z1], "#6a9244");
     k.lod(1);
     for (let i = 0; i < 4; i++) palm(k, x0 + 3 + rnd() * (x1 - x0 - 6), z0 + 3 + rnd() * (z1 - z0 - 6), 7 + rnd() * 3, Math.floor(rnd() * 1e6), y);

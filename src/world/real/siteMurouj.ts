@@ -111,13 +111,13 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
   });
 }
 
-/** a pavilion of the third phase, w (along the walk) × d: its glass room, the white box over it, the steel canopies to the car park and to the walk */
-function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg: string): void {
+/** a pavilion of the third phase, w (along the walk) × d, `land` the ground round it from its own floor: its glass room, the white box over it, the steel canopies to the car park and to the walk */
+function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg: string, land: (u: number, v: number) => number): void {
   const life = c.life, G = 3.3, T = 6.9;
   k.lod(0);
   k.box(0, -0.7, 0, w + 1, 0.8, d + 1, "#b5b0a5"); k.solid(0, 0, w + 1, d + 1, -0.7, 0.1);
   k.box(0, 0.1, 0, w - 1.6, G + 0.1, d - 2, "#6f8c96", { gloss: 0.85, night: 0.85 });
-  for (const s of [-1, 1]) { k.box(s * (w / 2 - 1.1), 0.1, -d * 0.2, 0.9, G, d * 0.45, "#3a3c3d"); k.box(s * (w / 2 - 1.0), 0.1, d * 0.3, 0.4, G, 0.4, "#3a3c3d"); }
+  for (const s of [-1, 1]) { k.box(s * (w / 2 - 1.1), 0.1, -d * 0.2, 0.9, G, d * 0.45, "#3a3c3d"); k.box(s * (w / 2 - 0.97), 0.1, d * 0.3, 0.4, G, 0.4, "#3a3c3d"); }
   k.box(0, G, 0, w, T - G, d, WHITE);
   // its parapet and what's in it: a skylight, the plant
   for (const [x, z, a, b] of [[0, d / 2 - 0.15, w, 0.3], [0, -d / 2 + 0.15, w, 0.3], [w / 2 - 0.15, 0, 0.3, d - 0.6], [-w / 2 + 0.15, 0, 0.3, d - 0.6]] as const) k.box(x, T, z, a, 0.7, b, WHITE);
@@ -142,22 +142,24 @@ function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg:
   k.solid(0, 0, w - 1.6, d - 2, 0, G); k.solid(0, 0, w, d, G, T + 0.7);
   hang(k, life, "enter", 0, d / 2 - 0.4, Math.PI, 4, 1.4, 0.1); hang(k, life, "queue", 2.4, d / 2 + 0.4, Math.PI, 3, 1, 0.1); hang(k, life, "enter", 0, -d / 2 + 0.4, 0, 3, 1, 0.1);
   const m = Math.floor(w / 3.4);
-  for (let r = 0; r < 2; r++) for (let i = 0; i < m; i++) if ((i + r) % 3 !== 2) k.place((i - (m - 1) / 2) * 3.3, 0.03, d / 2 + 2 + r * 3.1, i * 0.9, () => table(k, life, 4, "#c04a34", r ? "#f1efe9" : undefined, "#efece4"));
+  for (let r = 0; r < 2; r++) for (let i = 0; i < m; i++) if ((i + r) % 3 !== 2) k.place((i - (m - 1) / 2) * 3.3, land((i - (m - 1) / 2) * 3.3, d / 2 + 2 + r * 3.1), d / 2 + 2 + r * 3.1, i * 0.9, () => table(k, life, 4, "#c04a34", r ? "#f1efe9" : undefined, "#efece4"));
 }
 
-/** a violet-flowering tree (they stand all down the walk): blossom in many small clouds on a forked stem, sprays of it between, petals fallen under it */
+/** a violet-flowering orchid tree (they stand all down the walk), from afar blossom in small clouds on a forked stem */
 function violet(k: Kit, h: number, seed: number): void {
   const r = rng(seed), cols = ["#9c7cc4", "#9070ba", "#a688cc", "#876ab0", "#b094d4"], fork = h * 0.4;
-  k.lod(0);
-  k.cyl(0, -0.1, 0, 0.13, fork + 0.1, "#6b5a4d", { seg: 5, top: 0.09, caps: false });
-  puff(k, 0, h * 0.76, 0, h * 0.22, cols[1]!, r, 0.75);
-  for (let i = 0; i < 6; i++) {
-    const a = i * TAU / 6 + r() * 0.6, d = h * (0.17 + r() * 0.08), y = h * (0.62 + (i % 3) * 0.07 + r() * 0.05), q = h * (0.13 + r() * 0.05);
-    k.lod(1); puff(k, Math.cos(a) * d, y, Math.sin(a) * d, q, cols[(i + seed) % 5]!, r, 0.68);
-    if (i % 2) k.beam(0, fork * 0.95, 0, Math.cos(a) * d * 0.8, y, Math.sin(a) * d * 0.8, 0.07, "#6b5a4d");
-    k.lod(2);
-    puff(k, Math.cos(a + 0.5) * d * 1.25, y + h * (r() - 0.4) * 0.07, Math.sin(a + 0.5) * d * 1.25, q * 0.72, cols[(i + seed + 2) % 5]!, r, 0.62);
-  }
+  k.tree("orchid", 0, 0, h, seed, () => {
+    k.lod(0);
+    k.cyl(0, -0.1, 0, 0.13, fork + 0.1, "#6b5a4d", { seg: 5, top: 0.09, caps: false });
+    puff(k, 0, h * 0.76, 0, h * 0.22, cols[1]!, r, 0.75);
+    for (let i = 0; i < 6; i++) {
+      const a = i * TAU / 6 + r() * 0.6, d = h * (0.17 + r() * 0.08), y = h * (0.62 + (i % 3) * 0.07 + r() * 0.05), q = h * (0.13 + r() * 0.05);
+      k.lod(1); puff(k, Math.cos(a) * d, y, Math.sin(a) * d, q, cols[(i + seed) % 5]!, r, 0.68);
+      if (i % 2) k.beam(0, fork * 0.95, 0, Math.cos(a) * d * 0.8, y, Math.sin(a) * d * 0.8, 0.07, "#6b5a4d");
+      k.lod(2);
+      puff(k, Math.cos(a + 0.5) * d * 1.25, y + h * (r() - 0.4) * 0.07, Math.sin(a + 0.5) * d * 1.25, q * 0.72, cols[(i + seed + 2) % 5]!, r, 0.62);
+    }
+  });
   k.solid(0, 0, 0.3, 0.3, 0, h * 0.6);
 }
 
@@ -251,9 +253,11 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     const f = FRONTS[i]!, col = i % 2 ? "#9a7650" : "#a98a63";
     k.patch(x, z); drape(k, land, rect(x, z, w, d, yaw), col, 0.056 + (i % 2) * 0.004);
     P.shape(rect(x, z, w, d, yaw), 0.4);
+    // (a table's foot on the boards where it stands: the deck lies along the ground's slope)
+    const foot = (u: number, v: number): [number, number, number] => [u, at(x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw)) - at(x, z), v];
     put(x, z, yaw, () => {
       const nx = Math.max(1, Math.floor(w / 3.2)), nz = Math.max(1, Math.floor(d / 3.2));
-      for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) if ((a * 2 + b + i) % 5 !== 0) k.place((a - (nx - 1) / 2) * 3.1, 0.03, (b - (nz - 1) / 2) * 3.1, a + b * 0.7, () => table(k, life, (a + b) % 2 ? 4 : 3, i % 2 ? "#3d4a44" : "#7a5638", (a + b + i) % 3 === 0 ? ["#efe6d2", "#b4472f", "#efe6d2", "#2f6a5c"][i % 4] : undefined));
+      for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) if ((a * 2 + b + i) % 5 !== 0) k.place(...foot((a - (nx - 1) / 2) * 3.1, (b - (nz - 1) / 2) * 3.1), a + b * 0.7, () => table(k, life, (a + b) % 2 ? 4 : 3, i % 2 ? "#3d4a44" : "#7a5638", (a + b + i) % 3 === 0 ? ["#efe6d2", "#b4472f", "#efe6d2", "#2f6a5c"][i % 4] : undefined));
       if (w < d) for (const s of [-1, 1]) { k.lod(1); k.box(0, 0, s * (d / 2 - 0.3), w * 0.8, 0.55, 0.55, f.trim); k.box(0, 0.55, s * (d / 2 - 0.3), w * 0.78, 0.45, 0.45, s > 0 ? "#64834a" : "#5a7a42", LEAF); k.solid(0, s * (d / 2 - 0.3), w * 0.8, 0.55, 0, 0.9); }
     }, 0.06);
     if (i % 3 === 2) yield;
@@ -278,10 +282,28 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
       k.box(0, H - 0.25, s * (D / 2 + 0.17), W + 0.6, 0.55, 0.34, g2); k.box(s * (W / 2 + 0.17), H - 0.25, 0, 0.34, 0.52, D, g2);
       k.tri([-W / 2, H + 0.3, s * (D / 2 + 0.3)], [W / 2, H + 0.3, s * (D / 2 + 0.3)], [0, H + 1.6, s * (D / 2 + 0.3)], g2, { both: true });
     }
+    // (strips of skylight let into the sheets, a fan on the ridge between them)
+    const slope = Math.atan2(1.3, W / 2);
+    for (let i = 0; i < 5; i++) {
+      const z = -D / 2 + 7 + i * (D - 14) / 4;
+      for (const s of [-1, 1]) for (const u of [11, 24]) { const y = H + 1.6 - u / (W / 2) * 1.3; k.box(s * u, y - 0.04, z, 7.5 * Math.cos(slope), 0.22, 1.7, "#dfe8e6", { gloss: 0.5, night: 0.14 }); }
+      k.box(0, H + 1.45, z, 2.2, 0.5, 2.2, g2); k.cyl(0, H + 1.95, z, 0.85, 0.7, "#b9c0c2", { seg: 14 }); k.cyl(0, H + 2.65, z, 1.05, 0.16, "#8b9194", { seg: 14 });
+    }
+    // its long sides on the walks: a footing of pale stone, slatted timber between green climbing up its frames, a strip of high windows over them
+    for (const s of [-1, 1]) {
+      k.box(s * (W / 2 + 0.12), -0.6, 0, 0.24, 1.9, D - 0.6, "#d8d4ca", { grain: "ashlar" });
+      k.box(s * (W / 2 + 0.08), 7.1, 0, 0.14, 1.3, D - 7, "#5f7680", { gloss: 0.7, night: 0.35 });
+      for (let i = 0; i < 6; i++) {
+        const z = -D / 2 + 6.2 + i * (D - 12.4) / 5, green = i % 2 === 0;
+        k.box(s * (W / 2 + 0.2), 1.35, z, 0.18, 5.2, 7.4, green ? "#5d6568" : "#7a5638");
+        if (green) k.box(s * (W / 2 + 0.36), 1.45, z, 0.22, 4.7 - (i % 4) * 0.35, 6.8, i % 4 ? "#6d8b49" : "#5f7d3f", LEAF);
+      }
+    }
     // the lower range along its north side, with the plant on it, and the glass front on the car park's
     k.box(0, -0.8, -D / 2 - 8.4, W - 6, 6.8, 16.8, "#d8d4ca"); k.box(0, 6, -D / 2 - 8.4, W - 5.6, 0.4, 17.2, "#efece4");
     k.lod(1);
     for (let i = 0; i < 9; i++) k.box(-W / 2 + 8 + i * 6.8, 6.4, -D / 2 - 8 + (i % 2) * 4, 3.4, 1.7, 2.6, i % 3 ? "#c3c5c4" : "#b2b5b5");
+    for (const s of [-1, 1]) for (const i of [1, 3, 5]) { const z = -D / 2 + 6.2 + i * (D - 12.4) / 5; for (let j = 0; j < 14; j++) k.box(s * (W / 2 + 0.34), 1.4, z - 3.45 + j * 0.53, 0.12, 5.1, 0.24, j % 3 ? "#94704a" : "#876442", { sat: true }); }
     // (standing seams down its walls, its south front's too: what's inside isn't written on it anywhere to be found, so it says no more than whose it is)
     for (let i = 0; i < 22; i++) for (const s of [-1, 1]) k.box(s * (W / 2 + 0.05), 0.6, -D / 2 + 1.4 + i * 2.85, 0.1, H - 0.9, 0.22, g2, { sat: true });
     for (let i = 0; i < 24; i++) { const x = -W / 2 + 1.5 + i * (W - 3) / 23; if (Math.abs(x) > 7.6) k.box(x, 0.6, D / 2 + 0.05, 0.22, H - 0.9, 0.1, g2, { sat: true }); }
@@ -290,7 +312,7 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     // the way in: a plain pale porch, glazed, its doors in the glass
     k.box(0, -0.7, D / 2 + 0.6, 16.4, 0.72, 5.6, "#b5b0a5", { grain: "slab" }); k.solid(0, D / 2 + 0.6, 16.4, 5.6, -0.7, 0.02);
     k.place(0, 0.02, D / 2 + 0.5, 0, () => frontedBox(k, 15, 3, 6.4, { wall: "#efece4", grain: "ashlar", frame: STEEL, room: "lobby", wide: 12.4, high: 4.3, deep: 1.85, doors: [-3.8, 0, 3.8], head: 2.8, back: "#d8d2c4" }));
-    k.sign(0, 4.75, D / 2 + 2.12, 6.4, 1.1, { ar: "المروج", en: "MUROUJ", style: "shop", bg: "#33393c", fg: "#f4f1e8" }, { night: 0.7 });
+    k.sign(0, 4.75, D / 2 + 2.15, 6.4, 1.1, { ar: "المروج", en: "MUROUJ", style: "shop", bg: "#33393c", fg: "#f4f1e8" }, { night: 0.7 });
     // (its doors on the food street's side)
     for (let i = 0; i < 6; i++) k.quad([-W / 2 + 9 + i * 9.2, 0.1, -D / 2 - 16.86], [-W / 2 + 16 + i * 9.2, 0.1, -D / 2 - 16.86], [-W / 2 + 16 + i * 9.2, 3.5, -D / 2 - 16.86], [-W / 2 + 9 + i * 9.2, 3.5, -D / 2 - 16.86], "#7d9aa5", { both: true, gloss: 0.85, night: 0.8 });
     k.lod(1);
@@ -312,7 +334,8 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
   for (const [i, [x, z, w, d, n, fg]] of south7.entries()) {
     const r = rect(x, z, d, w);
     k.patch(x, z);
-    k.place(x, level(r) + 0.02, z, Math.PI / 2, () => whitePavilion(k, c, w, d, n, fg));
+    const y0 = level(r) + 0.02;
+    k.place(x, y0, z, Math.PI / 2, () => whitePavilion(k, c, w, d, n, fg, (u, v) => at(x + v, z - u) + 0.01 - y0));
     P.shape(rect(x + 3, z, d + 9, w + 1.4), 0.4);
     if (i % 2) yield;
   }

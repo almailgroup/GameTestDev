@@ -229,9 +229,12 @@ export class RealSites {
     }
   }
 
-  /** how far a site's built (from its footprint's edge), m */
+  /**
+   * How far a site's built (from its footprint's edge), m: a tower to `mid`; the rest to `near`, and
+   * farther the taller they are, so what comes in is as small on the screen whatever it is.
+   */
   reach(s: Site): number {
-    return this.keep(s) ? Infinity : s.height >= 25 ? this.mid : this.near;
+    return this.keep(s) ? Infinity : s.height >= 25 ? this.mid : Math.min(this.mid, this.near * Math.min(1.8, Math.max(1, s.height / 11)));
   }
 
   /** (call each frame) `focus`: where the world streams round; `bodies`: what needs the physics; `eye`: the camera */

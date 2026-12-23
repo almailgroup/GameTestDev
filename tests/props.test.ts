@@ -6,6 +6,7 @@ import { jersey, dumpster } from "../src/world/kit/lib/props";
 import * as desert from "../src/world/kit/lib/desert";
 import { clearProps, PROP_KINDS, PROP_SPOTS, type PropKind } from "../src/world/env/propSpots";
 import { fitScale, MODELS } from "../src/world/env/Props";
+import { made } from "../src/world/env/propModels";
 import { CAMPS, Outskirts } from "../src/world/kuwait/Outskirts";
 import type { KuwaitMap } from "../src/world/kuwait/KuwaitMap";
 import type { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
@@ -16,9 +17,30 @@ describe("props: real models over the plain shapes", () => {
   it("has a model file, and its credit, for every kind", () => {
     const credits = readFileSync("public/assets/props/CREDITS.md", "utf8");
     for (const kind of Object.keys(PROP_KINDS) as PropKind[]) expect(MODELS.some(m => m.kind === kind), kind).toBe(true);
-    for (const m of MODELS) {
+    // (those made in code have no file: the next test's)
+    for (const m of MODELS.filter(q => !q.made)) {
       expect(existsSync(`public/assets/props/${m.file}.glb`), m.file).toBe(true);
       expect(credits).toContain(`\`${m.file}.glb\``);
+    }
+  });
+
+  it("makes its own street furniture whole: closed, facing out, standing on the ground, lighter from afar", () => {
+    const P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), N = new THREE.Vector3();
+    for (const { kind } of MODELS.filter(q => q.made)) {
+      const tris = [true, false].map(fine => {
+        const g = made(kind, fine), p = g.getAttribute("position"), n = g.getAttribute("normal"), ix = g.index!, box = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute);
+        let wrong = 0;
+        for (let t = 0; t < ix.count; t += 3) {
+          P.fromBufferAttribute(p, ix.getX(t)); Q.fromBufferAttribute(p, ix.getX(t + 1)).sub(P); R.fromBufferAttribute(p, ix.getX(t + 2)).sub(P);
+          Q.cross(R);
+          if (Q.length() > 1e-9 && Q.dot(N.fromBufferAttribute(n, ix.getX(t))) < 0) wrong++;
+        }
+        expect(wrong, `${kind}: faces the wrong way round`).toBe(0);
+        expect(Math.abs(box.min.y), `${kind}: its foot`).toBeLessThan(0.02);
+        return ix.count / 3;
+      });
+      expect(tris[1]!, kind).toBeLessThan(tris[0]! / 2);
+      expect(tris[0]!, kind).toBeLessThan(1500);
     }
   });
 

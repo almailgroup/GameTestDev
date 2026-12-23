@@ -115,7 +115,7 @@ const BUILDERS: Record<string, Builder> = {
   // (over its own outline, stepping in as it climbs to the sloping crown, as built; Assima Mall is a site of its own, beside it)
   assima: (k, c) => malls.steppedTower(k, c.site.poly!, c.ground, 290, { seed: 2023, glass: "#5b8199", tiers: [[0.58, 0], [0.8, 1.6], [0.93, 3.2], [1, 4.6]], fall: 24, high: 1, mast: 12, sparkle: 360 }),
   // ---- the malls (kit/lib/malls: drawn over their outlines, in the world's frame) -----------------------
-  *avenues(k, c) { yield* malls.avenuesSteps(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life); },
+  *avenues(k, c) { yield* malls.avenuesSteps(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life, c.onRoad); },
   marinaMall: (k, c) => malls.marinaMall(k, c.site.poly!, c.site.x, c.site.z, c.ground, c.life),
   marinaCrescent: (k, c) => {
     const s = c.site, at = (p: P2): P2 => [p[0] - s.x, p[1] - s.z];

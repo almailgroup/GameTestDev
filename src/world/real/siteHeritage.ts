@@ -90,8 +90,8 @@ export function* saduHouseReal(k: Kit, c: SiteCtx): Generator<void, void, unknow
     saduBand(k, -20, -2.6, 4.2, 0.7, 0);
     saduBand(k, 2.6, 20, 4.2, 0.7, 0);
   });
-  lamp(k, c.life, -2.4, -35.2, 2.8, y);
-  lamp(k, c.life, 2.4, -35.2, 2.8, y);
+  lamp(k, c.life, -2.4, -35.2, 2.8, c.ground(-2.4, -35.2));
+  lamp(k, c.life, 2.4, -35.2, 2.8, c.ground(2.4, -35.2));
   hang(k, c.life, "browse", 0, -37, Math.PI, 3, 1.6, y);
   yield;
   // ---- the courts: doors and windows round them, the riwaq, the Sadu hung up, the loom ---------------

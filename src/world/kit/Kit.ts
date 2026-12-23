@@ -496,13 +496,13 @@ export class Kit {
    * everywhere if the prop models can't be had; `null` for one that has no plain shape (seen only
    * close by). It's written down for the prop layer, which draws the real model in its place close
    * by, fitted to `size`: across, high, deep (m; a 0 keeps the model's own proportion; a number is
-   * the height alone). `seed` picks its model.
+   * the height alone). `seed` picks its model, `paint` is the colour of its painted parts.
    */
-  prop(kind: PropKind, x: number, y: number, z: number, yaw: number, size: number | [number, number, number], seed: number, build: (() => void) | null): void {
+  prop(kind: PropKind, x: number, y: number, z: number, yaw: number, size: number | [number, number, number], seed: number, build: (() => void) | null, paint?: string): void {
     if (!this.planting || this.treeAt || this.propAt) { build?.(); return; }
     const w = this.toWorld(x, y, z), k = this.f.k, [sw, sh, sd] = typeof size === "number" ? [0, size * k, 0] : [size[0] * k, size[1] * k, size[2] * k];
     const s = (Math.imul(Math.round(w.x * 10), 73856093) ^ Math.imul(Math.round(w.z * 10), 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0;
-    placeProp({ kind, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, w: sw, h: sh, d: sd, seed: s, owner: this.group });
+    placeProp({ kind, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, w: sw, h: sh, d: sd, seed: s, owner: this.group, ...(paint ? { paint } : null) });
     if (!build) return;
     this.propAt = [w.x, w.y, w.z, PROP_KINDS[kind].range];
     if (this.skinned) this.pick();
@@ -649,7 +649,8 @@ export class Kit {
     // (a crown light goes in a mesh of its own: its material lights by the clock)
     if (o?.crown) { this.cur = this.crownB ??= this.bucket("c"); this.fxG = 0.5 * Math.min(1, o.crown); }
     else { this.cur = this.main; this.fxG = o?.always ? 0.5 + 0.5 * Math.min(1, o.always) : o?.night ? 0.5 * Math.min(1, o.night) : 0; }
-    if (o?.grain) { this.cur = this.grained(o.grain); this.fxS = GRAIN_CODE[o.grain]; return; }
+    // (a tree's or a prop's plain shape goes without: only the main mesh hides it where its model's drawn)
+    if (o?.grain && !this.treeAt && !this.propAt) { this.cur = this.grained(o.grain); this.fxS = GRAIN_CODE[o.grain]; return; }
     this.fxS = o?.crown ? (o.shift ? 1 : Math.min(o.gloss ?? 0, 0.98)) : o?.gloss ?? 0;
   }
 
@@ -704,6 +705,7 @@ export class Kit {
    * as the Kit keeps them), and three corners for each triangle.
    */
   mesh(pos: ArrayLike<number>, nor: ArrayLike<number>, col: ArrayLike<number>, fx: ArrayLike<number>, idx: ArrayLike<number>, grain?: Grain): void {
+    if (this.treeAt || this.propAt) grain = undefined;
     const B = this.cur = grain ? this.grained(grain) : this.main, n = pos.length / 3;
     let first = -1;
     for (let i = 0; i < n; i++) {
@@ -736,6 +738,7 @@ export class Kit {
   /** A box: centre x, base y, centre z; width (x), height, depth (z). */
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o?: Shape & { /** it stands on something: its underside isn't drawn */ sat?: boolean }): void {
     if (o?.yaw) { const { yaw, ...rest } = o; this.place(x, y, z, yaw, () => this.box(0, 0, 0, w, h, d, color, rest)); return; }
+    if (o?.grain === "leaf" && w > 0.3 && d > 0.3 && h > 0.25) { this.clipped(x, y, z, w, h, d, color, o); return; }
     const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
     this.quad([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], color, o);
     this.quad([x1, y, z0], [x0, y, z0], [x0, y1, z0], [x1, y1, z0], color, o);
@@ -743,6 +746,25 @@ export class Kit {
     this.quad([x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0], color, o);
     this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, o);
     if (!o?.sat) this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color, o);
+  }
+
+  /** A clipped hedge or a bed of planting: a box as the shears leave one, its top edges and its corners taken off (no underside: it grows there). */
+  private clipped(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o: Shape): void {
+    const e = Math.min(0.18, w * 0.24, d * 0.24, h * 0.32), f = e * 0.8, hw = w / 2, hd = d / 2, y0 = y + h - e, y1 = y + h;
+    // (a row's: square at its ends, where the next one meets it)
+    if (Math.min(w, d) < 1.6) {
+      const at = (yy: number, i: number): [number, number, number][] => [[-hw + i, yy, hd - i], [hw - i, yy, hd - i], [hw - i, yy, -hd + i], [-hw + i, yy, -hd + i]];
+      const A = at(y, 0), B = at(y0, 0), C = at(y1, e).map(p => [p[0] + x, p[1], p[2] + z] as [number, number, number]);
+      for (const r of [A, B]) for (const p of r) { p[0] += x; p[2] += z; }
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(A[i]!, A[j]!, B[j]!, B[i]!, color, o); this.quad(B[i]!, B[j]!, C[j]!, C[i]!, color, o); }
+      this.quad(C[0]!, C[1]!, C[2]!, C[3]!, color, o);
+      return;
+    }
+    // (eight round the sides, the same eight drawn in for the top)
+    const ring = (yy: number, i: number, c: number): [number, number, number][] => [[-hw + i + c, hd - i], [hw - i - c, hd - i], [hw - i, hd - i - c], [hw - i, -hd + i + c], [hw - i - c, -hd + i], [-hw + i + c, -hd + i], [-hw + i, -hd + i + c], [-hw + i, hd - i - c]].map(([a, b]) => [x + a!, yy, z + b!]);
+    const A = ring(y, 0, f), B = ring(y0, 0, f), C = ring(y1, e, f * 0.6);
+    for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; this.quad(A[i]!, A[j]!, B[j]!, B[i]!, color, o); this.quad(B[i]!, B[j]!, C[j]!, C[i]!, color, o); }
+    this.quad(C[0]!, C[1]!, C[2]!, C[7]!, color, o); this.quad(C[7]!, C[2]!, C[3]!, C[6]!, color, o); this.quad(C[6]!, C[3]!, C[4]!, C[5]!, color, o);
   }
 
   /** A box stretched from one point to another, `thick` across (a pole, an arm, a pipe, a cable). */

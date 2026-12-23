@@ -16,7 +16,12 @@
 import { rng, type Kit } from "../kit/Kit";
 import { inPoly, type P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
-import { fan, hang, lamp, palm, pathStrip, plaque, riser, sector, tree, upQuad, upTri } from "./siteBuildersExtra";
+import { fan, hang, lamp, palm, laid, pathStrip, plaque, riser, roundel, sector, tree, upQuad, upTri } from "./siteBuildersExtra";
+import { jet as spout } from "./parkLand";
+import { jet, onWall } from "./southParts";
+import { fin, strip } from "../kit/lib/bars";
+import { ringSolids } from "../kit/lib/malls";
+import { entrance } from "../kit/lib/street";
 import { P1_EDGE, P1_FOOT, P1_GARDEN, P1_LAKE, P1_TRACK, P3_CANOPY, P3_FOOT, P3_HALL, P3_HEDGE, P3_RINK, P3_TRACK } from "./shaheedData";
 
 type V3 = [number, number, number];
@@ -93,9 +98,26 @@ class Clear {
   }
 }
 
+/** a small square with what's outside an outline cut off it, along each side of the outline that crosses it */
+function cutBy(sq: P2[], edge: readonly P2[], mask: Mask): P2[] {
+  let out = sq;
+  const [x0, z0] = sq[0]!, [x1, z1] = sq[2]!;
+  for (let i = 0; i < edge.length && out.length > 2; i++) {
+    const [ax, az] = edge[i]!, [bx, bz] = edge[(i + 1) % edge.length]!;
+    if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(az, bz) < z0 || Math.min(az, bz) > z1) continue;
+    const L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
+    let nx = -(bz - az) / L, nz = (bx - ax) / L;
+    if (!mask.at((ax + bx) / 2 + nx * 3, (az + bz) / 2 + nz * 3)) { nx = -nx; nz = -nz; }
+    const d = (p: P2) => (p[0] - ax) * nx + (p[1] - az) * nz, next: P2[] = [];
+    out.forEach((p, j) => { const q = out[(j + 1) % out.length]!, a = d(p), b = d(q); if (a >= 0) next.push(p); if (a >= 0 !== b >= 0) { const t = a / (a - b); next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
+    out = next;
+  }
+  return out === sq && !mask.at((x0 + x1) / 2, (z0 + z1) / 2) ? [] : out;
+}
+
 /** a park's lawn over its outline, cell by cell on the terrain (cells the edge cuts split, and the bits inside kept) */
 function* lawn(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, cell: number): Generator<void, void, unknown> {
-  const Y = (x: number, z: number) => c.ground(x, z) + 0.06;
+  const LIFT = 0.06;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const [x, z] of edge) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const one = (x: number, z: number, w: number, depth: number): void => {
@@ -103,11 +125,15 @@ function* lawn(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, cell: number
     if (corners.every(Boolean)) {
       // (the grass a shade lighter or darker in broad drifts, not cell by cell)
       const col = LAWNS[Math.floor((Math.sin(x / 97) + Math.sin(z / 131 + 1.7) + 2) * 1.0) & 3]!;
-      upQuad(k, [x, Y(x, z), z], [x + w, Y(x + w, z), z], [x + w, Y(x + w, z + w), z + w], [x, Y(x, z + w), z + w], col);
+      laid(k, c, x, z, x + w, z + w, LIFT, col);
       return;
     }
-    if (depth > 0 && (corners.some(Boolean) || mask.at(x + w / 2, z + w / 2))) { const h = w / 2; for (const [dx, dz] of [[0, 0], [h, 0], [0, h], [h, h]] as const) one(x + dx, z + dz, h, depth - 1); return; }
-    if (depth === 0 && mask.at(x + w / 2, z + w / 2)) upQuad(k, [x, Y(x, z), z], [x + w, Y(x + w, z), z], [x + w, Y(x + w, z + w), z + w], [x, Y(x, z + w), z + w], LAWNS[0]!);
+    if (depth > 0 && (corners.some(Boolean) || mask.at(x + w / 2, z + w / 2) || edge.some(p => p[0] > x && p[0] < x + w && p[1] > z && p[1] < z + w))) { const h = w / 2; for (const [dx, dz] of [[0, 0], [h, 0], [0, h], [h, h]] as const) one(x + dx, z + dz, h, depth - 1); return; }
+    // (the smallest squares on the edge are cut along it: they made it a flight of steps)
+    if (depth === 0) {
+      const cut = cutBy([[x, z], [x + w, z], [x + w, z + w], [x, z + w]], edge, mask), g = c.ground, on = (p: P2): V3 => [p[0], g(p[0], p[1]) + LIFT, p[1]];
+      for (let i = 1; i + 1 < cut.length; i++) upTri(k, on(cut[0]!), on(cut[i]!), on(cut[i + 1]!), LAWNS[0]!);
+    }
   };
   let n = 0;
   for (let x = Math.floor(x0 / cell) * cell; x < x1; x += cell) {
@@ -121,7 +147,7 @@ function* paths(k: Kit, c: SiteCtx, foot: readonly P2[][], track: readonly P2[][
   k.lod(0);
   let n = 0;
   for (const p of foot) { pathStrip(k, c, p, 3.2, WALK, 0.1); if (++n % 6 === 0) yield; }
-  for (const p of track) pathStrip(k, c, p, 2.6, TRACK, 0.11);
+  for (const p of track) pathStrip(k, c, p, 2.6, TRACK, 0.125);
   yield;
   let run = 0, lamps = 0;
   for (const p of [...foot, ...track]) for (let i = 0; i + 1 < p.length; i++) {
@@ -164,25 +190,26 @@ function* grove(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, clear: Clea
   }
 }
 
-/** a lake: still water a little under the lawn, a stone rim, `jet` a fountain in it */
+/** a lake: still water level with the lawn (the ground isn't dug for it: sitePads.ts lays it flat), a raised stone rim round it, `jet` a fountain in it */
 function lake(k: Kit, c: SiteCtx, edge: readonly P2[], jet: P2 | null): void {
   let cx = 0, cz = 0;
   for (const [x, z] of edge) { cx += x; cz += z; }
   cx /= edge.length; cz /= edge.length;
-  const y = Math.min(...edge.map(([x, z]) => c.ground(x, z))) - 0.25;
+  const y = Math.max(c.ground(cx, cz), ...edge.map(([x, z]) => c.ground(x, z))) + 0.08, top = y + 0.16;
   k.lod(0);
   fan(k, edge, y, WATER, { gloss: 0.95 });
   for (let i = 0; i < edge.length; i++) {
     const a = edge[i]!, b = edge[(i + 1) % edge.length]!;
     const da = Math.hypot(a[0] - cx, a[1] - cz) || 1, db = Math.hypot(b[0] - cx, b[1] - cz) || 1;
     const oa: P2 = [a[0] + (a[0] - cx) / da * 1.2, a[1] + (a[1] - cz) / da * 1.2], ob: P2 = [b[0] + (b[0] - cx) / db * 1.2, b[1] + (b[1] - cz) / db * 1.2];
-    upQuad(k, [a[0], c.ground(a[0], a[1]) + 0.14, a[1]], [b[0], c.ground(b[0], b[1]) + 0.14, b[1]], [ob[0], c.ground(ob[0], ob[1]) + 0.14, ob[1]], [oa[0], c.ground(oa[0], oa[1]) + 0.14, oa[1]], STONE);
-    k.quad([a[0], y - 0.3, a[1]], [b[0], y - 0.3, b[1]], [b[0], c.ground(b[0], b[1]) + 0.14, b[1]], [a[0], c.ground(a[0], a[1]) + 0.14, a[1]], "#7f8a86", { both: true });
+    upQuad(k, [a[0], top, a[1]], [b[0], top, b[1]], [ob[0], top, ob[1]], [oa[0], top, oa[1]], STONE);
+    k.quad([a[0], y - 0.1, a[1]], [b[0], y - 0.1, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], "#7f8a86", { both: true });
+    k.quad([oa[0], y - 0.5, oa[1]], [ob[0], y - 0.5, ob[1]], [ob[0], top, ob[1]], [oa[0], top, oa[1]], "#cfc7b6", { both: true });
   }
   if (jet) {
     k.lod(1);
-    k.cyl(jet[0], y, jet[1], 0.5, 0.25, STONE, { seg: 8 });
-    k.cyl(jet[0], y + 0.25, jet[1], 0.9, 5.5, "#eaf6fa", { seg: 8, top: 0.08, night: 0.4 });
+    k.cyl(jet[0], y - 0.05, jet[1], 0.5, 0.3, STONE, { seg: 14 });
+    spout(k, jet[0], y + 0.2, jet[1], 6, 0.45);
   }
 }
 
@@ -303,18 +330,18 @@ export function* shaheedMuseums(k: Kit, c: SiteCtx): Generator<void, void, unkno
   {
     const x = 25, z = -68, y = c.ground(x, z) + 0.11;
     k.lod(0);
-    sector(k, x, z, y, 0, 15, 0, TAU, STONE, 20);
+    roundel(k, c, x, z, 0, 15, STONE, 0.14);
     k.lod(1);
     k.cyl(x, y, z, 5, 0.5, STONE, { seg: 16 });
     k.cyl(x, y + 0.42, z, 4.6, 0.05, WATER, { seg: 16, gloss: 0.9 });
-    k.cyl(x, y + 0.5, z, 0.5, 3.2, "#eaf6fa", { seg: 8, top: 0.08, night: 0.4 });
+    jet(k, x, y + 0.47, z, 3.6); for (let i = 0; i < 6; i++) jet(k, x + Math.cos(i / 6 * TAU) * 2.9, y + 0.47, z + Math.sin(i / 6 * TAU) * 2.9, 1.5, i / 6);
     hang(k, c.life, "chat", x + 8, z, 0, 4, 3, y);
     const fx = -55, fz = 115, fy = c.ground(fx, fz) + 0.11;
     k.lod(0);
     upQuad(k, [fx - 12, fy, fz - 9], [fx + 12, fy, fz - 9], [fx + 12, fy, fz + 9], [fx - 12, fy, fz + 9], STONE);
     upQuad(k, [fx - 6, fy + 0.03, fz - 4], [fx + 6, fy + 0.03, fz - 4], [fx + 6, fy + 0.03, fz + 4], [fx - 6, fy + 0.03, fz + 4], "#3d96b3", { gloss: 0.9 });
     k.lod(2);
-    for (let i = 0; i < 6; i++) k.cyl(fx - 5 + i * 2, fy, fz, 0.18, 1.6 + (i % 3) * 0.6, "#eaf6fa", { seg: 5, top: 0.04, night: 0.3 });
+    for (let i = 0; i < 6; i++) jet(k, fx - 5 + i * 2, fy + 0.03, fz, 1.6 + (i % 3) * 0.6);
     hang(k, c.life, "sit", fx, fz + 7, Math.PI, 6, 3, fy);
   }
   for (const [x, z, kind, yaw] of [[-30, -300, 0, 0.4], [70, -120, 1, 1.2], [-60, 40, 1, 2.2], [40, 300, 0, -0.6], [-110, 330, 1, 0.3], [-20, 520, 0, 1]] as const) sculpture(k, c, x, z, kind, yaw);
@@ -407,16 +434,16 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
   {
     k.lod(0);
     const y = c.ground(-30, -60);
-    fan(k, P3_HEDGE, y + 0.1, "#7aa152");
+    fan(k, P3_HEDGE, y + 0.14, "#7aa152");
     k.lod(1);
     for (let x = -58; x <= -12; x += 4) for (let z = -84; z <= -44; z += 4) {
       if (!inPoly(x, z, P3_HEDGE) || Math.hypot(x + 20, z + 57) < 7) continue;
-      if (((x + z) / 4 & 1) === 0) k.box(x, y, z, 3.4, 1.1, 0.9, "#3f6b2f");
-      else k.box(x, y, z, 0.9, 1.1, 3.4, "#3f6b2f");
+      if (((x + z) / 4 & 1) === 0) k.box(x, y, z, 3.4, 1.1, 0.9, "#3f6b2f", { grain: "leaf" });
+      else k.box(x, y, z, 0.9, 1.1, 3.4, "#3f6b2f", { grain: "leaf" });
     }
     k.cyl(-20, y, -57, 4.4, 0.6, STONE, { seg: 14 });
-    k.cyl(-20, y + 0.55, -57, 4, 0.05, WATER, { seg: 14, gloss: 0.9 });
-    k.cyl(-20, y + 0.6, -57, 0.4, 2.6, "#eaf6fa", { seg: 6, top: 0.06, night: 0.4 });
+    k.cyl(-20, y + 0.55, -57, 4, 0.07, WATER, { seg: 14, gloss: 0.9 });
+    jet(k, -20, y + 0.62, -57, 2.8);
     hang(k, c.life, "stroll", -36, -64, 0, 4, 6, y);
   }
   yield;
@@ -439,9 +466,47 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
     }
     for (let i = 0; i < 6; i++) {
       const x = -68 + i * 9;
-      k.place(x, ry + hAt(x) + 0.2, 362, 0.33, () => k.box(0, 0, 0, 6.5, 0.7, 54, "#9cc3d6", { gloss: 0.9, night: 0.5 }));
+      // (a skylight in its kerb, lying to the roof's slope)
+      k.place(x, 0, 362, 0.33, () => {
+        const h = (u: number) => ry + hAt(x + u), at = (u: number, v: number, up: number): [number, number, number] => [u, h(u) + up, v], Q = [[-3.2, 27], [3.2, 27], [3.2, -27], [-3.2, -27]] as const;
+        upQuad(k, at(-3.2, 27, 0.75), at(3.2, 27, 0.75), at(3.2, -27, 0.75), at(-3.2, -27, 0.75), "#9cc3d6", { gloss: 0.9, night: 0.5 });
+        for (let j = 0; j < 4; j++) { const p = Q[j]!, q = Q[(j + 1) % 4]!; k.quad(at(p[0], p[1], -0.9), at(q[0], q[1], -0.9), at(q[0], q[1], 0.75), at(p[0], p[1], 0.75), "#cfc5b0"); }
+        k.lod(1);
+        for (let v = -27; v <= 27; v += 4.5) k.beam(-3.25, h(-3.25) + 0.78, v, 3.25, h(3.25) + 0.78, v, 0.12, "#e4e8e8");
+        for (const u of [-3.2, 0, 3.2]) k.beam(u, h(u) + 0.78, -27, u, h(u) + 0.78, 27, 0.14, "#e4e8e8");
+        k.lod(0);
+      });
     }
-    k.solid(-40, 350, 70, 150, 0, 6);
+    // the glass in its frames: a stone foot, posts up to the roof's edge, a rail, the edge itself; the ways in on the west
+    for (let i = 0; i < R.length; i++) {
+      const p = R[i]!, q = R[(i + 1) % R.length]!, hp = hAt(p[0]), hq = hAt(q[0]);
+      k.lod(0);
+      k.beam(p[0], ry + hp - 0.1, p[1], q[0], ry + hq - 0.1, q[1], 0.5, "#d8cfba", { tall: 0.7 });
+      if (Math.max(hp, hq) < 3) continue;
+      const east = (p[0] + q[0]) / 2 > -30;
+      onWall(k, p, q, ry, L => {
+        const h = (u: number) => hp + (hq - hp) * u / L, n = Math.round(L / 4.5);
+        k.lod(1);
+        k.box(L / 2, -0.5, 0.1, L, 1.0, 0.4, "#b7ab92", { sat: true });
+        for (let j = 0; j <= n; j++) { const u = L * j / n; if (h(u) > 0.9) fin(k, u, 0, 0.02, j % 4 ? 0.14 : 0.5, h(u) - 0.35, j % 4 ? 0.22 : 0.45, j % 4 ? "#dfe3e4" : "#cfc5b0"); }
+        const far = hp > hq ? L * (hp - 3.9) / (hp - hq || 1) : L, near = hp > hq ? 0 : L * (3.9 - hp) / (hq - hp || 1), u0 = Math.max(0, hp >= 3.9 ? 0 : near), u1 = Math.min(L, hq >= 3.9 ? L : far);
+        if (u1 - u0 > 3) strip(k, (u0 + u1) / 2, 3.3, 0.16, u1 - u0, 0.2, "#dfe3e4");
+        if (!east && L > 100) for (const u of [L * 0.3, L * 0.62]) if (h(u) > 5) k.place(u, 0, 0.1, 0, () => entrance(k, 9, "#d8cfba", 4.4));
+      });
+    }
+    // (solid as it's drawn: the lawn's slope in strips, the lowest of them stepped up onto)
+    for (let x = -108; x < 30; x += 8) {
+      const cut: P2[] = [];
+      for (const [side, at] of [[1, x], [-1, x + 8]] as const) {
+        const from = side > 0 ? R : cut.splice(0);
+        for (let i = 0; i < from.length; i++) {
+          const p = from[i]!, q = from[(i + 1) % from.length]!, a = (p[0] - at) * side, b = (q[0] - at) * side;
+          if (a >= 0) cut.push(p);
+          if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); cut.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+        }
+      }
+      if (cut.length > 2) ringSolids(k, cut, ry - 0.5, ry + hAt(x + 4), 4, 0);
+    }
   }
   yield;
   // the café and the restaurant, the round plazas, the red sail by the hall, sculptures
@@ -451,8 +516,8 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
   for (const [x, z, r] of [[80, 435, 17], [40, 255, 28]] as const) {
     const y = c.ground(x, z) + 0.11;
     k.lod(0);
-    sector(k, x, z, y, 0, r, 0, TAU, "#e9e0cf", 22);
-    sector(k, x, z, y + 0.01, r - 1.4, r, 0, TAU, "#b9ad96", 22);
+    roundel(k, c, x, z, 0, r, "#e9e0cf", 0.14, 22);
+    roundel(k, c, x, z, r - 1.4, r, "#b9ad96", 0.16, 22);
     k.lod(1);
     for (let i = 0; i < 3; i++) riser(k, x, z, y, y + 0.45 * (i + 1), r - 2 - i * 1.8, 0.6, 2.6, "#cfc5b0", 8);
     hang(k, c.life, "chat", x, z, 0, 6, r * 0.6, y);

@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { Kit, rng, type Col, type Shape, type SignText } from "../Kit";
 import type { Life } from "./places";
 import * as props from "./props";
+import { fin, strip } from "./bars";
+import { craft } from "./boats";
+import { entrance, groundFloor } from "./street";
 
 /**
  * Kuwait's big malls, as they stand (docs/landmarks.md has the references): The Avenues in Al Rai
@@ -23,6 +26,8 @@ type Opt = Shape & { both?: boolean };
 type Ground = (u: number, v: number) => number;
 
 const STONE = "#e4d7bd", STONE2 = "#d6c6a6", CAP = "#efe6d3", ROOF = "#c9bea8", ETFE = "#eef1f0", RIB = "#c9cfd2";
+/** the frames of windows and shopfronts */
+const STEEL_BAR = "#aab3b7";
 const GLASS = "#41637a", GLASS_LIT = "#ffe2a8", TERRACOTTA = "#b4654a", PAVING = "#d9cfba";
 
 // ---- outlines --------------------------------------------------------------------------------------
@@ -181,8 +186,9 @@ export function vault(k: Kit, a: P2, b: P2, w: number, y: number, rise: number, 
   const sh: Opt = { night: o.glow ?? 0.25, gloss: o.gloss ?? 0.35 };
   const arc = (i: number, z: number, lift = 0): V3 => { const t = Math.PI * (1 - i / seg); return [Math.cos(t) * (w / 2 + lift), Math.sin(t) * (rise + lift), z]; };
   k.place(a[0], y, a[1], Math.atan2(b[0] - a[0], b[1] - a[1]), () => {
-    for (let j = 0; j < nr; j++) {
-      const z0 = L * j / nr, z1 = L * (j + 1) / nr;
+    // (its skin's straight along it: one piece a side for each 60 m or so)
+    for (let j = 0, m = Math.max(1, Math.round(L / 60)); j < m; j++) {
+      const z0 = L * j / m, z1 = L * (j + 1) / m;
       for (let i = 0; i < seg; i++) {
         const m = arc(i + 0.5, 0);
         faceOut(k, arc(i, z0), arc(i + 1, z0), arc(i + 1, z1), arc(i, z1), [m[0], m[1], 0], col, sh);
@@ -271,8 +277,23 @@ function roofPlant(k: Kit, r: readonly P2[], y: number, n: number, seed: number,
     const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), w = 3 + rnd() * 7, d = 3 + rnd() * 6;
     if (ringDepth(x, z, r) < Math.max(w, d) / 2 + 3 || !clear(x, z) || !clear(x + w / 2, z + d / 2) || !clear(x - w / 2, z - d / 2)) continue;
     const kind = rnd();
-    if (kind < 0.55) k.box(x, y, z, w, 1.6 + rnd() * 1.6, d, rnd() < 0.5 ? "#d7d2c6" : "#c4bfb3");
-    else if (kind < 0.8) k.box(x, y, z, w * 0.6, 3.5 + rnd() * 2, d * 0.6, STONE2);
+    if (kind < 0.55) {
+      // (a packaged unit on its rails: the casing, its dark coil along both sides, the fans in its top)
+      const h = 1.6 + rnd() * 1.2, col = rnd() < 0.5 ? "#d7d2c6" : "#c4bfb3";
+      k.box(x, y + 0.3, z, w, h, d, col); k.box(x, y, z, w * 0.94, 0.32, d * 0.8, "#6f7476", { sat: true });
+      k.lod(2);
+      k.box(x, y + 0.55, z, w * 0.86, h * 0.6, d + 0.06, "#6a7073", { sat: true });
+      for (let i = 0, m = Math.max(1, Math.round(w / 2.4)); i < m; i++) { const X = x - w / 2 + w * (i + 0.5) / m, R = Math.min(0.95, w / m * 0.4, d * 0.36); k.cyl(X, y + 0.3 + h, z, R, 0.22, "#3a4042", { seg: 10 }); }
+      k.lod(1);
+    }
+    else if (kind < 0.8) {
+      // (a plant room: its louvres, its door, the coping)
+      const W = w * 0.6, h = 3.2 + rnd() * 1.4, D = d * 0.6;
+      k.box(x, y, z, W, h, D, STONE2); k.box(x, y + h, z, W + 0.3, 0.2, D + 0.3, CAP);
+      k.lod(2);
+      k.box(x, y + h * 0.45, z, W * 0.7, h * 0.38, D + 0.08, "#7a7f80", { sat: true }); k.box(x, y + 0.02, z + D / 2 + 0.03, 1, 2.05, 0.06, "#6d7274");
+      k.lod(1);
+    }
     else k.cyl(x, y, z, 1.4 + rnd(), 2.5, "#e9e9e4", { seg: 10 });
     placed++;
   }
@@ -330,12 +351,27 @@ function facade(k: Kit, r: readonly P2[], ground: Ground, h: number, o: { bay?: 
     const p = r[i]!, q = r[(i + 1) % r.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = nn[i]!;
     if (L < bay * 0.8) continue;
     const m = Math.floor(L / bay), ex = (q[0] - p[0]) / L, ez = (q[1] - p[1]) / L, yaw = faceYaw(n), lit = rnd() < 0.6;
+    // (the next pilaster's to the frame's +x or its −x, by which way round the outline runs)
+    const next = Math.cos(yaw) * ex - Math.sin(yaw) * ez >= 0 ? bay / 2 : -bay / 2;
     for (let j = 0; j <= m; j++) {
       const t = (L - m * bay) / 2 + j * bay, x = p[0] + ex * t, z = p[1] + ez * t;
       // a pilaster, and between it and the next a tall window
       k.place(x, 0, z, yaw, () => {
-        k.box(0, 0, 0.2, 1.1, h - 0.2, 0.5, trim);
-        if (j < m && h > 12) k.box(bay / 2, 8, 0.06, bay - 3.2, h - 11, 0.1, GLASS, { gloss: 0.85, night: lit ? 0.3 : 0.08 });
+        fin(k, 0, 0, 0, 1.1, h - 0.2, 0.45, trim);
+        if (j < m && h > 12) k.box(next, 8, 0.06, bay - 3.2, h - 11, 0.1, GLASS, { gloss: 0.85, night: lit ? 0.3 : 0.08 });
+        // (close by: the windows' frames and bars, the shop windows' posts)
+        k.lod(2);
+        if (j < m) {
+          for (const x of [-1, 0, 1]) strip(k, next + x * bay / 4, 0.3, 0.2, 0.12, 5.3, STEEL_BAR);
+          if (h > 12) {
+            const w = bay - 3.2, H = h - 11;
+            for (const x of [-w / 6, w / 6]) strip(k, next + x, 8, 0.15, 0.12, H, STEEL_BAR);
+            for (const y of [8 + H / 3, 8 + H * 2 / 3]) strip(k, next, y - 0.06, 0.16, w, 0.12, STEEL_BAR);
+            // (the stone sill)
+            k.quad([next - w / 2 - 0.3, 7.7, 0.46], [next + w / 2 + 0.3, 7.7, 0.46], [next + w / 2 + 0.3, 7.95, 0.46], [next - w / 2 - 0.3, 7.95, 0.46], trim); k.quad([next - w / 2 - 0.3, 7.95, 0.46], [next + w / 2 + 0.3, 7.95, 0.46], [next + w / 2 + 0.3, 7.95, 0], [next - w / 2 - 0.3, 7.95, 0], trim);
+          }
+        }
+        k.lod(1);
       });
     }
   }
@@ -352,7 +388,7 @@ function facade(k: Kit, r: readonly P2[], ground: Ground, h: number, o: { bay?: 
  * the fourth phase's ribbed dome with its glazed streets (The Forum, Prestige, Electra) running
  * off it, and the big ribbed hall at the east end.
  */
-export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: number, ground: Ground, life: Life): Generator<void, void, unknown> {
+export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: number, ground: Ground, life: Life, onRoad?: (x: number, z: number, r: number) => boolean): Generator<void, void, unknown> {
   const H = 24, W = (x: number, z: number): P2 => [x - ox, z - oz];
   const name = { ar: "الأفنيوز", en: "The Avenues" };
   // the massing: the walls and their facade, the roof
@@ -401,7 +437,14 @@ export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: numbe
   vault(k, W(-3182, 7497), W(-3182, 7640), 82, H, 13, { rib: 9, seg: 12, glow: 0.25 });
   vault(k, W(-3226, 7660), W(-3200, 7740), 56, H, 9, { rib: 7, glow: 0.25 });
   // the south range: its blue glazed roof and its small dome
-  k.box(...W3(W(-3501, 7770), H), 192, 1.2, 34, "#3f6f9a", { gloss: 0.85, night: 0.3 });
+  // (turned with the range, which runs a little north of east, inside its parapets; its glass in bays)
+  k.place(...W3(W(-3501, 7770), H), 0.285, () => {
+    k.box(0, 0, 0, 188, 0.6, 34, STONE2); k.box(0, 0.6, 0, 186, 0.6, 32, "#3f6f9a", { gloss: 0.85, night: 0.3 });
+    k.lod(1);
+    for (let x = -90; x <= 90; x += 6) k.box(x, 1.2, 0, 0.3, 0.16, 32, "#c4ccd0", { sat: true });
+    for (const z of [-15.9, -8, 0, 8, 15.9]) k.box(0, 1.2, z, 186, 0.16, 0.3, "#c4ccd0", { sat: true });
+    k.lod(0);
+  });
   latticeDome(k, ...W3(W(-3488, 7767), H + 1.2), 14, 10, { seg: 12, rows: 4, a: "#e3e6e2", b: "#c9cfcf" });
   yield;
   // the roof's plant, kept off the skylights
@@ -440,8 +483,9 @@ export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: numbe
   for (let x = -4300; x < -3150; x += 22) {
     const e = ringNearest(ring, ...W(x, 7905));
     if (e.n[1] < 0.5) continue;
-    const px = e.p[0] + e.n[0] * (10 + rnd() * 6), pz = e.p[1] + e.n[1] * (10 + rnd() * 6);
-    k.place(px, ground(px, pz), pz, 0, () => props.datePalm(k, 7 + rnd() * 3, Math.floor(rnd() * 1e6)));
+    const px = e.p[0] + e.n[0] * (10 + rnd() * 6), pz = e.p[1] + e.n[1] * (10 + rnd() * 6), size = 7 + rnd() * 3, seed = Math.floor(rnd() * 1e6);
+    if (onRoad?.(px, pz, 1.2)) continue;
+    k.place(px, ground(px, pz), pz, 0, () => props.datePalm(k, size, seed));
   }
   k.lod(0);
 }
@@ -534,12 +578,34 @@ export function marinaCrescent(k: Kit, ring: readonly P2[], ox: number, oz: numb
   k.lod(0);
   ringWalls(k, ring, ground, 0, H, "#efe5d0");
   ringBand(k, ring, H, H + 0.8, 0.4, CAP);
-  ringFill(k, offsetRing(ring, 0.4), H + 0.8, TERRACOTTA);
+  // (the roof: tiles sloping up from the eaves all round, behind them a flat deck with the plant on it)
+  const inner = offsetRing(ring, -3.4), en = edgeNormals(ring);
+  for (let i = 0; i < ring.length; i++) {
+    const j = (i + 1) % ring.length, p = ring[i]!, q = ring[j]!, a = inner[i]!, b = inner[j]!, N = en[i]!;
+    faceOut(k, [p[0] + N[0] * 0.35, H + 0.82, p[1] + N[1] * 0.35], [q[0] + N[0] * 0.35, H + 0.82, q[1] + N[1] * 0.35], [b[0], H + 2.5, b[1]], [a[0], H + 2.5, a[1]], [N[0], 1.6, N[1]], TERRACOTTA);
+    faceOut(k, [a[0], H + 1.5, a[1]], [b[0], H + 1.5, b[1]], [b[0], H + 2.5, b[1]], [a[0], H + 2.5, a[1]], [-N[0], 0, -N[1]], "#e4dac6");
+  }
+  ringFill(k, inner, H + 1.5, "#c9c0ae");
   ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, H + 0.8, 10, 0.4);
   k.lod(1);
   ringBand(k, ring, 0.3, 4.2, 0.1, GLASS, { gloss: 0.8, night: 0.6 });
   ringBand(k, ring, 4.2, 5, 0.25, CAP);
   ringBand(k, ring, 5.6, 8.6, 0.1, GLASS, { gloss: 0.8, night: 0.45 });
+  roofPlant(k, inner, H + 1.5, 26, 2004, () => true);
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!, q = ring[(i + 1) % ring.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]), N = en[i]!;
+    if (L < 1.5) continue;
+    // (the posts between the panes of both floors, a pier every fourth)
+    k.place((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, faceYaw(N), () => {
+      const n = Math.max(1, Math.round(L / 1.8));
+      for (let j = 0; j <= n; j++) {
+        const x = -L / 2 + L * j / n;
+        if (j % 4 === 0 || j === n) { k.lod(1); fin(k, x, -0.3, 0, 0.7, H + 0.3, 0.3, "#efe5d0"); }
+        else { k.lod(2); strip(k, x, 0.3, 0.17, 0.1, 3.9, "#c4ccd0"); strip(k, x, 5.6, 0.17, 0.1, 3, "#c4ccd0"); }
+      }
+      k.lod(1);
+    });
+  }
   // the water side: a colonnade under a timber pergola, the café terraces
   const nn = edgeNormals(ring), rnd = rng(2004), [mx, mz] = W(...marina);
   for (let i = 0; i < ring.length; i++) {
@@ -549,10 +615,10 @@ export function marinaCrescent(k: Kit, ring: readonly P2[], ox: number, oz: numb
     if (L < 4 || n[0] * (mx - cx) + n[1] * (mz - cz) <= 0) continue;
     k.place(cx, 0, cz, faceYaw(n), () => {
       k.lod(1);
-      k.box(0, 4.6, 2.2, L + 0.4, 0.4, 4.6, "#8a6a4a");
-      for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 4) k.cyl(x, 0, 4.2, 0.3, 4.6, CAP, { seg: 8 });
+      k.box(0, 4.55, 2.45, L + 0.4, 0.4, 4.4, "#8a6a4a");
+      for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 4) { k.cyl(x, -0.6, 4.2, 0.26, 5.2, CAP, { seg: 12 }); k.box(x, 4.3, 4.2, 0.72, 0.26, 0.72, CAP); }
       k.lod(2);
-      if (rnd() < 0.7) for (let x = -L / 2 + 2; x < L / 2 - 1; x += 4) k.place(x, 0, 7, rnd(), () => { props.plasticTable(k); });
+      if (rnd() < 0.7) for (let x = -L / 2 + 2; x < L / 2 - 1; x += 4) { const c = Math.cos(faceYaw(n)), s = Math.sin(faceYaw(n)); k.place(x, ground(cx + x * c + 7 * s, cz - x * s + 7 * c), 7, rnd(), () => { props.plasticTable(k); }); }
       k.lod(1);
     });
     if (rnd() < 0.4) { const p2 = k.toWorld(cx + n[0] * 7, 0, cz + n[1] * 7); life.hangouts.push({ kind: "sit", x: p2.x, y: p2.y, z: p2.z, heading: faceYaw(n) + Math.PI, r: 3, room: 6 }); }
@@ -613,20 +679,7 @@ export function marinaBridge(k: Kit, a: P2, b: P2, floor: number, ground: Ground
  */
 export function moored(k: Kit, spots: readonly [number, number, number][], sea: number, seed: number): void {
   const rnd = rng(seed);
-  k.lod(1);
-  for (const [x, z, yaw] of spots) {
-    const L = 10 + rnd() * 14, B = L * 0.3, hull = rnd() < 0.8 ? "#f4f4f1" : rnd() < 0.5 ? "#1f2b3a" : "#2c5f86";
-    k.place(x, sea, z, yaw, () => {
-      k.box(0, -0.6, 0, B, 1.8, L * 0.72, hull);
-      k.roof(0, -0.6, L * 0.36 + L * 0.07, B, 1.8, L * 0.14, hull, { yaw: Math.PI / 2, lean: 0 });
-      k.box(0, 1.2, -L * 0.08, B * 0.78, 1.5, L * 0.38, "#f7f7f4");
-      k.box(0, 1.6, L * 0.06, B * 0.8, 0.9, 0.12, "#30414f", { gloss: 0.9 });
-      if (L > 18) k.box(0, 2.7, -L * 0.1, B * 0.6, 1.2, L * 0.24, "#f7f7f4");
-      k.lod(2);
-      k.beam(0, 2.7, -L * 0.05, 0, 5 + rnd() * 3, -L * 0.05, 0.12, "#c9cccd");
-      k.lod(1);
-    });
-  }
+  for (const [x, z, yaw] of spots) { const L = 10 + rnd() * 14, i = Math.floor(rnd() * 1e6); k.place(x, sea, z, yaw, () => craft(k, i, L)); }
   k.lod(0);
 }
 
@@ -751,7 +804,9 @@ export function ringTower(k: Kit, ring: readonly P2[], ground: Ground, h: number
   }
   ringFill(k, top, h, "#8d969b");
   ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, h, 8, 0.4);
-  if (o.podium) { ringBand(k, ring, 0, o.podium, 2.5, "#d9d1c0"); }
+  // (its foot: a podium with its glazed floor and its doors, or the tower's own ground floor)
+  if (o.podium) { const out = offsetRing(ring, 2.5); ringBand(k, ring, 0, o.podium, 2.5, "#d9d1c0"); groundFloor(k, out, { h: Math.min(5.6, o.podium - 1.4), stone: "#8f8a82" }); ringBand(k, out, o.podium - 0.3, o.podium + 0.7, 0.2, "#c9bfab"); k.lod(0); }
+  else { groundFloor(k, ring, { h: 6.2, metal: String(frame) }); k.lod(0); }
   // the crown's lights round its top, and the beacons
   ringBand(k, top, h - 0.6, h + 0.2, 0.15, o.crown ?? "#fff0d6", { crown: 1 });
   for (let i = 0; i < top.length; i += Math.max(1, Math.floor(top.length / 4))) k.beacon(top[i]![0], h + 0.5, top[i]![1], 2.6);
@@ -789,6 +844,13 @@ export function steppedTower(k: Kit, ring: readonly P2[], ground: Ground, h: num
   // the lobby's glass, set back under the first floor's slab
   const base = offsetRing(ring, -1.2);
   ringWalls(k, base, ground, 0, lobby, "#8fb1c2", { gloss: 0.8, night: 0.45 });
+  groundFloor(k, base, { h: lobby - 0.1, metal: "#dfe4e6", doors: false });
+  {
+    // (its doors in the middle of its longest side)
+    let e = 0, long = 0; base.forEach((p, i) => { const q = base[(i + 1) % base.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > long) { long = L; e = i; } });
+    const p = base[e]!, q = base[(e + 1) % base.length]!; k.place((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, faceYaw(edgeNormals(base)[e]!), () => entrance(k, Math.min(10, long * 0.8), "#dfe4e6"));
+  }
+  k.lod(0);
   ringBand(k, ring, lobby - 0.2, lobby + 1.2, 0, "#e9ece9");
   ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, h, 6, 1.2);
   y0 = lobby + 1.2;

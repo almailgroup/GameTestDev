@@ -114,30 +114,33 @@ function shrub(k: Kit, x: number, y: number, z: number, s: number, col = "#5d7a3
 
 /** A light chair, its seat facing +z turned by yaw. */
 function chair(k: Kit, x: number, z: number, yaw: number, col: string): void {
-  k.place(x, 0, z, yaw, () => {
+  k.prop("cafechair", x, 0, z, yaw, 0.89, 0, () => k.place(x, 0, z, yaw, () => {
     k.box(0, 0.42, 0, 0.44, 0.05, 0.44, col);
     face(k, 0, 0.47, -0.2, 0.44, 0.42, 0, col, { both: true });
     for (const [lx, lz] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]] as const)
       k.quad([lx - 0.03, 0, lz - 0.03], [lx + 0.03, 0, lz + 0.03], [lx + 0.03, 0.42, lz + 0.03], [lx - 0.03, 0.42, lz - 0.03], col, { both: true });
-  });
+  }), col);
 }
 
-/** A small table on one leg: square or (round) eight-sided top. */
-function table(k: Kit, x: number, z: number, s: number, top: string, round = false, h = 0.74): void {
-  if (round) k.cyl(x, h - 0.04, z, s / 2, 0.04, top, { seg: 8 });
-  else k.box(x, h - 0.04, z, s, 0.04, s, top);
-  k.cyl(x, 0.03, z, 0.035, h - 0.07, STEEL, { seg: 4, caps: false });
-  k.box(x, 0, z, s * 0.5, 0.03, s * 0.5, STEEL);
+/** A small round table on one leg. */
+function table(k: Kit, x: number, z: number, s: number, top: string, h = 0.74): void {
+  k.prop("cafetable", x, 0, z, 0, [s, h, s], 0, () => {
+    k.cyl(x, h - 0.04, z, s / 2, 0.04, top, { seg: 8 });
+    k.cyl(x, 0.03, z, 0.035, h - 0.07, STEEL, { seg: 4, caps: false });
+    k.box(x, 0, z, s * 0.5, 0.03, s * 0.5, STEEL);
+  }, top);
 }
 
 /** A sun parasol: a pole and a shallow cone of cloth, seen from below too. */
 function parasol(k: Kit, x: number, z: number, rad: number, col: string, h = 2.4): void {
-  k.cyl(x, 0, z, 0.03, h + 0.3, "#d8d8d4", { seg: 4, caps: false });
-  const n = 6;
-  for (let i = 0; i < n; i++) {
-    const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU;
-    k.tri([x + Math.cos(a1) * rad, h, z + Math.sin(a1) * rad], [x + Math.cos(a0) * rad, h, z + Math.sin(a0) * rad], [x, h + rad * 0.3, z], col, { both: true });
-  }
+  k.prop("parasol", x, 0, z, 0, [rad * 2, h + rad * 0.3, rad * 2], 0, () => {
+    k.cyl(x, 0, z, 0.03, h + 0.3, "#d8d8d4", { seg: 4, caps: false });
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU;
+      k.tri([x + Math.cos(a1) * rad, h, z + Math.sin(a1) * rad], [x + Math.cos(a0) * rad, h, z + Math.sin(a0) * rad], [x, h + rad * 0.3, z], col, { both: true });
+    }
+  }, col);
 }
 
 /** The outdoor half of a split air conditioner, its fan facing +z turned by yaw. */
@@ -586,7 +589,7 @@ export function coffeeShop(k: Kit, w: number, d: number, seed: number): void {
   for (let i = 0; i < beds; i++) {
     const x = -bw / 2 + (i + 0.5) * bw / beds;
     k.box(x, 0.1, d / 2 - 0.65, bw / beds - 1.3, 0.6, 0.5, "#26282b");
-    k.box(x, 0.7, d / 2 - 0.65, bw / beds - 1.4, 0.45, 0.4, "#58763a");
+    k.box(x, 0.7, d / 2 - 0.65, bw / beds - 1.4, 0.45, 0.4, "#58763a", { grain: "leaf" });
   }
 
   k.lod(2);
@@ -604,7 +607,7 @@ export function coffeeShop(k: Kit, w: number, d: number, seed: number): void {
   const chairCol = pick(r, ["#26282b", "#c9a26a", "#e8e4d8"]);
   for (let i = 0; i < seats; i++) {
     const x = -bw / 2 + (i + 0.5) * bw / seats + (r() - 0.5) * 0.4, z = tz + 0.35 + (r() - 0.5) * 0.3;
-    table(k, x, z, 0.7, "#d9d2c2", true);
+    table(k, x, z, 0.7, "#d9d2c2");
     chair(k, x - 0.65, z, HALF + (r() - 0.5) * 0.5, chairCol);
     chair(k, x + 0.65, z, -HALF + (r() - 0.5) * 0.5, chairCol);
     if (cover) parasol(k, x, z + 0.02, 1.25, i % 2 ? "#e9e2d0" : "#2f4f47");
@@ -674,7 +677,7 @@ export function shawarmaStand(k: Kit, seed: number): void {
   // two tables to eat standing at
   for (const s of [-1, 1]) {
     const x = s * (1.3 + r() * 0.5), z = 2.9 + r() * 0.5;
-    table(k, x, z, 0.75, "#d9d6cc", true, 1.1);
+    table(k, x, z, 0.75, "#d9d6cc", 1.1);
     k.cyl(x + 0.15, 1.1, z - 0.1, 0.05, 0.16, "#c8242b", { seg: 4 });
   }
 }
@@ -1257,7 +1260,7 @@ export function waterfrontMall(k: Kit, w: number, d: number, seed: number): void
         k.lod(2);
         table(k, s * 3, 8, 0.8, "#e4ddcc");
         chair(k, s * 3 - s * 0.75, 8, s * HALF, "#6a4a30");
-        k.box(s * (segW / 2 - 0.9), 0.15, 9.2, 1, 0.75, 0.45, "#58763a");
+        k.box(s * (segW / 2 - 0.9), 0.15, 9.2, 1, 0.75, 0.45, "#58763a", { grain: "leaf" });
         k.lod(1);
       }
       k.lod(2);
@@ -1411,7 +1414,7 @@ export function souqAlley(k: Kit, length: number, seed: number): void {
   k.lod(0);
   ground(k, 0, 0, L, 4, "#b3a892", 0.02, { night: 0.12 });
   for (const s of [-1, 1]) {
-    face(k, 0, 0, s * 5, L, 3.3, s > 0 ? Math.PI : 0, plaster, { both: true });
+    face(k, 0, 0, s * 4.98, L, 3.3, s > 0 ? Math.PI : 0, plaster, { both: true });
     k.quad([-L / 2, 3.3, s * 5], [L / 2, 3.3, s * 5], [L / 2, 3.0, s * 1.9], [-L / 2, 3.0, s * 1.9], sheet, { both: true });
     k.solid(0, s * 5.05, L, 0.2, 0, 3.3);
   }
@@ -1494,7 +1497,7 @@ export function grillSeating(k: Kit, seed: number): void {
     const x = (i % 3 - 1) * 3.7 + (r() - 0.5) * 0.5, z = (i < 3 ? -1.4 : 1.7) + (r() - 0.5) * 0.5, seat = pick(r, ["#f1efe8", "#f1efe8", "#c8242b", "#2f6f4a"]);
     k.place(x, 0, z, (r() - 0.5) * 0.3, () => {
       k.lod(1);
-      k.box(0, 0.7, 0, 0.95, 0.04, 0.95, "#f4f1e8");
+      k.box(0, 0.7, 0, 0.95, 0.035, 0.95, "#f4f1e8");
       for (const c of [-1, 1]) ground(k, c * 0.235, c * 0.235, 0.46, 0.46, check, 0.745);
       k.cyl(0, 0, 0, 0.05, 0.7, "#d9d6cc", { seg: 4, caps: false });
       k.lod(2);

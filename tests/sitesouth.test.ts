@@ -13,7 +13,7 @@ import { Kit, type KitSolid } from "../src/world/kit/Kit";
 import { allSites, edgeDist, footCentre, footprint, inPoly, keepClear, polysOverlap, sitePoint, suppression, unpackPolys, type P2, type Site } from "../src/world/real/sites";
 import { AHMADI_BLOCKS, AHMADI_VERGE, FISH_QUAY, KOUT_JETS, KOUT_LANDING, KOUT_MALL, KOUT_POOL, KOUT_WALKS, MARINA, NORTH_QUAY, SEIF_SHORE, SOUTH_SITES, walkPoint } from "../src/world/real/sitesSouth";
 import { BASTION_R, behindParapet, SEIF_BASTIONS } from "../src/world/real/siteSeif";
-import { craft } from "../src/world/real/southParts";
+import { craft } from "../src/world/kit/lib/boats";
 import { builderOf } from "../src/world/real/siteBuilders";
 import { RealSites } from "../src/world/real/RealSites";
 import { trimServiceRoads } from "../src/world/real/siteStreets";
