@@ -268,7 +268,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     const you: LabelBox = { x0: W / 2 - 22, y0: H / 2 - 22, x1: W / 2 + 22, y1: H / 2 + 22 };
     for (const i of declutter(boxes, 5, 40, [you, { x0: W - 190, y0: H - 20, x1: W, y1: H }])) {
       const b = boxes[i]!, n = near[i]!;
-      if (b.x0 < 4 || b.x1 > W - 4) continue;
+      if (b.x0 < 4 || b.x1 > W - 4 || b.y0 < 4 || b.y1 > H - 4) continue;
       g.font = font(n);
       g.strokeStyle = "rgba(24,32,40,0.8)"; g.lineWidth = 3.5;
       g.strokeText(n.en, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
