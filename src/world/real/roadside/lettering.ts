@@ -78,7 +78,7 @@ function words(g: G, text: string, cx: number, cy: number, px: number, room: num
     const parts = text.split(" ");
     let best = Infinity;
     for (let i = 1; i < parts.length; i++) {
-      const a = parts.slice(0, i).join(" "), b = parts.slice(i).join(" "), m = Math.max(g.measureText(a).width, g.measureText(b).width);
+      const a = parts.slice(0, i).join(" ").replace(/ \/$/, ""), b = parts.slice(i).join(" ").replace(/^\/ /, ""), m = Math.max(g.measureText(a).width, g.measureText(b).width);
       if (m < best) { best = m; lines = [a, b]; }
     }
     const s = Math.min(px, tall / 2.05);
@@ -125,8 +125,8 @@ function drawPanel(g: G, w: number, h: number, [ar, en, ref, dir]: Panel): void 
   g.strokeStyle = ON; g.lineWidth = h * 0.022;
   g.beginPath(); g.roundRect(h * 0.035, h * 0.035, w - h * 0.07, h * 0.93, h * 0.06); g.stroke();
   // the arrow and the route's shield in a column: on the right for the way off, on the left for the way on
-  const colW = h * 0.44, right = dir === 1, cx = right ? w - h * 0.09 - colW / 2 : h * 0.09 + colW / 2;
-  const s = ref ? h * 0.43 : h * 0.6;
+  const colW = h * 0.48, right = dir === 1, cx = right ? w - h * 0.09 - colW / 2 : h * 0.09 + colW / 2;
+  const s = ref ? h * 0.42 : h * 0.52;
   arrow(g, cx, ref ? h * 0.31 : h * 0.5, s, right ? Math.PI / 4 : 0);
   if (ref) {
     const bw = h * 0.4, bh = h * 0.32, y = h * 0.575;

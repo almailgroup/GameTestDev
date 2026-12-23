@@ -129,7 +129,7 @@ export function postPart(signs: readonly SignId[], scale: number, clear: number,
     const s = SIGN_ART[id], w = s.w * scale, h = hs[i]!;
     hang(outlineOf(s.shape, w, h, near), h, faceLook(s.ground ? SHEET[s.ground] : SHEET.black, id === "warn-signals" ? Kind.FieldGreen : Kind.Field), uvIn(id, w, h));
   });
-  if (note) { const w = NOTE.w * scale; hang(outlineOf("rect", w, nh, near), nh, faceLook(SHEET.black, Kind.Letter), whole(w, nh), 0); }
+  if (note) { const w = NOTE.w * scale; hang(outlineOf("rect", w, nh, near), nh, faceLook(SHEET.blue, Kind.Letter), whole(w, nh), 0); }
   return m.done();
 }
 
@@ -251,8 +251,8 @@ export function cantileverPart(off: number, x: number, w: number, green: boolean
 
 /** where a camera's things are, from its foot: its lens, its flash, and how far down the road its line is (the road its frame's −z runs along: the traffic comes at +z) */
 export const CAMERA = {
-  column: { lens: [0, 3.13, 0.27] as V3, flash: [0, 2.86, 0.26] as V3, high: 3.45 },
-  pole: { lens: [0, 4.62, 0.36] as V3, flash: [0, 4.35, 0.35] as V3, high: 4.95 },
+  column: { lens: [0, 3.16, 0.27] as V3, flash: [0, 2.9, 0.27] as V3, high: 3.45 },
+  pole: { lens: [0, 4.65, 0.4] as V3, flash: [0, 4.39, 0.4] as V3, high: 4.95 },
 } as const;
 export type CameraKind = keyof typeof CAMERA;
 
@@ -268,7 +268,7 @@ const ring = (w: number, n: number): V2[] => Array.from({ length: n * 2 }, (_, i
 
 /** a camera's head, its middle at (0, y, z): a drum with round ends lying front to back, its front black glass in a pale ring, with the lens, the flash and the radar behind */
 function head(m: PartMaker, y: number, z: number, near: boolean): void {
-  const shell: Look = { col: "#d3d7d6", rough: 0.36 }, W = 0.52, H = 0.92, D = 0.44, n = near ? 14 : 5, out = oblong(W, H, n), f = z + D / 2;
+  const shell: Look = { col: "#d3d7d6", rough: 0.36 }, W = 0.52, H = 0.92, D = 0.44, n = near ? 18 : 5, out = oblong(W, H, n), f = z + D / 2;
   const up = (o: V2[], k: number): V2[] => o.map(p => [p[0], p[1] + k] as V2);
   const O = up(out, y);
   m.band(O, f - 0.02, 0, f - D + 0.05, 0, shell);
@@ -327,7 +327,7 @@ export function cameraPart(kind: CameraKind, near: boolean): Part {
     if (near) for (const i of [-1, 1]) for (const j of [-1, 1]) m.tube(i * 0.21, 0.055, j * 0.18, 0.014, 0.014, 0.03, 6, STEEL);
     m.box(0, -0.8, 0, 0.72, 0.82, 0.66, CONC, "b");
   } else {
-    head(m, 4.46, 0.14, near);
+    head(m, 4.46, 0.18, near);
     m.tube(0, 0.05, 0, 0.095, 0.075, 4.8, near ? 14 : 7, ZINC, { caps: near ? 0 : 1 });
     if (near) {
       m.dome(0, 4.85, 0, 0.08, 0.04, 14, DARK);

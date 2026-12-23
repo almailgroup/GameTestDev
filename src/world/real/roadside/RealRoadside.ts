@@ -53,7 +53,7 @@ export interface RealRoadsideOptions {
 }
 
 /** a thing of a patch: plain, and (made when it's first wanted) close */
-interface Placed extends Omit<Stamp, "part"> { plain: Part; close: () => Part }
+interface Placed extends Omit<Stamp, "part"> { plain: Part; near: Part | null; close: () => Part }
 
 /** a patch's things, joined: plain, and close while you're by them */
 interface Patch {
@@ -197,9 +197,13 @@ export class RealRoadside {
       let d = out;
       if (out < p.near) { d = Infinity; for (const t of p.things) d = Math.min(d, (t.x - eye.x) ** 2 + (t.y + 3 - eye.y) ** 2 + (t.z - eye.z) ** 2); d = Math.sqrt(d); }
       if (d < p.near && !p.close && one) {
+        // (its shapes first, a few a frame where they're new, then the joining)
         one = false;
         const t0 = performance.now();
-        p.close = this.mesh(p.things.map(t => ({ ...t, part: t.close() })), b);
+        let made = true;
+        for (const t of p.things) if (!t.near) { if (performance.now() - t0 > 0.7) { made = false; break; } t.near = t.close(); }
+        if (!made || performance.now() - t0 > 0.7) continue;
+        p.close = this.mesh(p.things.map(t => ({ ...t, part: t.near! })), b);
         this.stats.closeMs = performance.now() - t0;
         this.stats.closeMaxMs = Math.max(this.stats.closeMaxMs, this.stats.closeMs);
         if (p.close) b.signs!.add(p.close);
@@ -279,7 +283,7 @@ export class RealRoadside {
     const put = (tall: boolean, x: number, y: number, z: number, yaw: number, make: { key: string; part: (near: boolean) => Part } | ((near: boolean) => Part), rects?: Rect[]) => {
       const key = `${Math.floor(x / PATCH)}_${Math.floor(z / PATCH)}_${tall}`, lot = lots.get(key) ?? lots.set(key, { tall, things: [] }).get(key)!;
       const of = typeof make === "function" ? make : (near: boolean) => part(make.key, near, make.part);
-      lot.things.push({ x, y, z, yaw, seed: ((Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663)) >>> 5 & 255, plain: of(false), close: () => of(true), ...(rects ? { rects } : {}) });
+      lot.things.push({ x, y, z, yaw, seed: ((Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663)) >>> 5 & 255, plain: of(false), near: null, close: () => of(true), ...(rects ? { rects } : {}) });
     };
     // -- the overhead signs
     for (const [gi, g] of p.gantries.entries()) {
