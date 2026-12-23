@@ -273,16 +273,18 @@ function sandPlots(c: LifeCtx, near: (x: number, z: number, r: number) => Local[
     for (let s = 24; s < way.L - 24 && left > 0; s += 24) for (const side of [1, -1]) {
       const { x: cx, z: cz, tx, tz } = way.at(s), off = q.width / 2 + 3.9 + PLOT.in, nx = -tz * side, nz = tx * side, x = cx + nx * off, z = cz + nz * off;
       // (somebody lives by it, and nothing's on it)
-      let homes = 0, busy = false;
+      let homes = 0, next = false, busy = false;
       for (const l of near(x, z, 34)) {
         const shape = l.lot ?? l.ring;
-        if (l.b.kind === "villa" || l.b.kind === "apartment" || l.b.kind === "mosque") homes++;
+        if (l.b.kind === "villa" || l.b.kind === "apartment" || l.b.kind === "mosque") { homes++; next ||= distToRing(x, z, shape) < 16; }
         for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]] as const) { const px = x + tx * PLOT.along * a + nx * PLOT.in * b, pz = z + tz * PLOT.along * a + nz * PLOT.in * b; if (inside(px, pz, shape) || distToRing(px, pz, shape) < 1.2) { busy = true; break; } }
         if (busy) break;
       }
       const roll = r();
-      if (busy || homes < 3 || roll > 0.6 || c.env.clear?.(x + c.ox, z + c.oz)) continue;
+      if (busy || !next || homes < 3 || roll > 0.6 || c.env.clear?.(x + c.ox, z + c.oz)) continue;
       if ([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, 1]].some(([a, b]) => road(x + tx * PLOT.along * a! + nx * PLOT.in * b!, z + tz * PLOT.along * a! + nz * PLOT.in * b!))) continue;
+      // (between the houses: not a verge with another road behind it)
+      if ([12, 18, 24].some(d => [-10, 0, 10].some(a => road(x + tx * a + nx * d, z + tz * a + nz * d)))) continue;
       left--;
       const face = Math.atan2(nx, nz) + (r() - 0.5) * 0.5, most = 3 + Math.floor(r() * 4);
       for (let k = 0, n = 0; k < 16 && n < most; k++) {

@@ -215,11 +215,14 @@ export class Geo {
     this.grow(4, 6);
     const i = this.v(a[0], a[1], a[2], n[0], n[1], n[2], p), j = this.v(b[0], b[1], b[2], n[0], n[1], n[2], p);
     const k = this.v(c[0], c[1], c[2], n[0], n[1], n[2], p), l = this.v(d[0], d[1], d[2], n[0], n[1], n[2], p);
-    this.tri(i, j, k); this.tri(i, k, l);
+    // (wound to face the way it's said to, whichever way round its corners were given: its other side's lit as if turned from the sun)
+    const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2];
+    if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) { this.tri(i, l, k); this.tri(i, k, j); }
+    else { this.tri(i, j, k); this.tri(i, k, l); }
   }
 
   /**
-   * A piece of paved ground cars stand on: a quad as `quad`'s, `p0` and `p1` its first and third corners' places
+   * A piece of paved ground cars stand on, `a` to `b` along the wall and `d` to `c` further out: `p0` and `p1` its first and third corners' places
    * on the paving (along the wall, out from it, m), so its tiles lie along the wall. The shader puts the
    * tyres' marks and the oil in the bays, `pitch` m wide from `off` along (0: none).
    */
@@ -229,7 +232,7 @@ export class Geo {
     const at = (q: [number, number, number], s: number, m: number): number => { this.wu = Math.max(0, s); this.wl = Math.max(0, m); return this.v(q[0], q[1], q[2], n[0], n[1], n[2], p); };
     const i = at(a, p0[0], p0[1]), j = at(b, p1[0], p0[1]), k = at(c, p1[0], p1[1]), l = at(d, p0[0], p1[1]);
     this.up = -1; this.wu = this.wl = 0;
-    this.tri(i, j, k); this.tri(i, k, l);
+    this.tri(i, l, k); this.tri(i, k, j);
   }
   private bay0 = 0;
   private bay1 = 0;

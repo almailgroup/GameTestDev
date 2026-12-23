@@ -316,7 +316,7 @@ export function front(c: ParkCtx, p: Plan, kerbs: Kerbs): Front | null {
     const A = lines[k]!, B = lines[k + 1]!, ms = (A.s + B.s) / 2, out = ms > way[0] && ms < way[1], sa = stops(A, out), sb = stops(B, out), inGate = drain && ms > car![0] && ms < car![1];
     for (let q = 0; q + 1 < sa.length; q++) {
       const ramp = q >= sa.length - 3 && out, P = inGate && q === 1 ? grate : ramp || (kind === "ramp" && floor.layer !== Layer.Paving) ? edgeP : top;
-      lay(at3(A, sa[q]!), at3(B, sb[q]!), at3(B, sb[q + 1]!), at3(A, sa[q + 1]!), A.s - from + 40, B.s - from + 40, sa[q]!, (sa[q + 1]! + sb[q + 1]!) / 2, P);
+      lay(at3(A, sa[q]!), at3(B, sb[q]!), at3(B, sb[q + 1]!), at3(A, sa[q + 1]!), A.s - from + 40, B.s - from + 40, (sa[q]! + sb[q]!) / 2, (sa[q + 1]! + sb[q + 1]!) / 2, P);
     }
     if (!out) skirt(at3(B, deep), at3(A, deep));
   }

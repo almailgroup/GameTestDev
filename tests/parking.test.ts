@@ -201,6 +201,17 @@ describe.runIf(real)("the real tiles' parked cars", () => {
     }
   });
 
+  it("everything of a tile's faces the way its light falls on it", () => {
+    const m = drawn("Salwa").a.mesh!, P = m.pos, N = m.nor;
+    let wrong = 0;
+    for (let k = 0; k < m.idx.length; k += 3) {
+      const a = m.idx[k]! * 3, b = m.idx[k + 1]! * 3, c = m.idx[k + 2]! * 3, ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!, vx = P[c]! - P[a]!, vy = P[c + 1]! - P[a + 1]!, vz = P[c + 2]! - P[a + 2]!;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (Math.hypot(nx, ny, nz) > 1e-3 && nx * N[a]! + ny * N[a + 1]! + nz * N[a + 2]! < 0) wrong++;
+    }
+    expect(wrong).toBe(0);
+  });
+
   it("the houses' walls stand where they're drawn from, whoever asks", () => {
     const [i, j] = tileOf(...toWorld(...AT.Salwa!)), tile = decodeTile(readFileSync(`${DIR}tiles/${i}_${j}.bin`)) as RealTile, bt = decodeBuildings(readFileSync(`${DIR}buildings/${i}_${j}.bin`));
     const t = { i, j, roads: unpackRoads(packRoads(tile)).filter(r => r.cls !== "service") } as never, env = { ground, mobile: false };
