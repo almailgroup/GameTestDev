@@ -113,12 +113,6 @@ const PARS = /* glsl */ `
     float day = (0.09 + 0.42 * exp(-p.z * 0.45)) * (1.0 - uEnvNight);
     vec3 warm = mix(vec3(1.0, 0.8, 0.55), vec3(0.86, 0.93, 1.0), step(0.78, fract(hs * 7.3)) + shop * 0.6);
     return c * (day * (uEnvSky * 0.6 + 0.35) + warm * on * (0.16 + 0.3 * shop + 1.5 / (1.0 + 0.5 * dot(lp, lp))));
-  }
-  // the sky, and the street and the houses under it, in a pane
-  vec3 bMirror(vec3 r) {
-    float up = smoothstep(0.02, 0.28, r.y + 0.05 * sin(r.x * 9.0 + r.z * 7.0));
-    vec3 low = vec3(0.42, 0.37, 0.3) * (dot(uEnvSky, vec3(0.3, 0.5, 0.2)) * 0.9 + 0.012);
-    return mix(low, uEnvSky * mix(1.15, 0.85, r.y), up);
   }`;
 
 const FACADE = /* glsl */ `
@@ -218,7 +212,7 @@ const FACADE = /* glsl */ `
                   vec3 cl = mix(vec3(0.78, 0.74, 0.66), mix(vec3(0.5, 0.4, 0.33), vec3(0.45, 0.5, 0.5), fract(hs * 5.0)), step(0.6, fract(hs * 31.0))) * (0.72 + 0.28 * sin((q.x - r.x) * 46.0 + hs * 40.0));
                   room = mix(room, cl * ((0.1 + 0.34 * dot(uEnvSky, vec3(0.34))) * (1.0 - uEnvNight) + lamp * vec3(0.62, 0.47, 0.3)), near);
                 }
-                vec3 pane = room * (1.0 - F) + bMirror(R) * F * mix(1.0, 0.6, shopish);
+                vec3 pane = room * (1.0 - F) + envMirror(R) * F * mix(1.0, 0.6, shopish);
                 float solid = frame;
                 vec3 sc = S4.rgb;
                 if (S4.w > 0.0 && fract(hs * 57.0) < S4.w && kind < 1.5) {

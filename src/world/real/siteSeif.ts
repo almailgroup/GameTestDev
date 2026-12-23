@@ -712,7 +712,7 @@ function* seaWall(k: Kit, c: SiteCtx, i0: number, i1: number, bastions: readonly
 /** the middle block (the cabinet's), and the lawns and long hedges before it down to the Gulf Road */
 function* seifMid(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const g = c.ground, life = c.life;
-  turf(k, c, SEIF_MID, PAVE, 0.05, 16, "slab");
+  turf(k, c, SEIF_MID, PAVE, 0.05, 12, "slab");
   yield;
   const blocks: Rect[] = [
     [-168, -178, -142, -130, 12], [-124, -178, -100, -120, 12], [-142, -153, -124, -140, 9], [-155, -140, -112, -104, 15], [-142, -104, -116, -75, 11],
@@ -723,7 +723,7 @@ function* seifMid(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   iwan(k, c, -129, -71, g(-129, -72), 15, 13, 5, 0, true);
   yield;
   turf(k, c, box4(-133, -66, -120, -30), "#ded4c0", 0.12, 20, "slab"); groundJoints(k, c, box4(-133, -66, -120, -30), 2.6, "#bdb196", 0.15);
-  groundJoints(k, c, box4(-169, -112, -97, 52), 11, "#a89a7d", 0.065, 0.5);
+  groundJoints(k, c, box4(-169, -112, -97, 52), 11, "#a89a7d", 0.073, 0.5);
   // the long parterres: hedges in steps, one inside the other
   for (const [x0, x1] of [[-166, -133], [-130, -99]] as const) {
     const r = box4(x0, -28, x1, -2); turf(k, c, r, LAWN, 0.115, 18, "grass");

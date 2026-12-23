@@ -27,6 +27,8 @@ interface Model {
   crown?: number;
   /** another's shape and pictures (that file's, not loaded again), its leaves turned to blossom */
   bloomOf?: string;
+  /** only ever drawn in its lighter form (there are many of them in a bed) */
+  light?: boolean;
 }
 
 const MODELS: Model[] = [
@@ -45,6 +47,7 @@ const MODELS: Model[] = [
   { file: "bauhinia", top: 5.07 },
   { file: "bottlebrush", top: 0.93 },
   { file: "fig", top: 3.48 },
+  { file: "hibiscus", top: 2.51, light: true },
   { file: "bauhinia-bloom", top: 5.07, bloomOf: "bauhinia" },
 ];
 const M = Object.fromEntries(MODELS.map((m, i) => [m.file, i])) as Record<string, number>;
@@ -58,6 +61,7 @@ const KINDS: Record<TreeKind, string[]> = {
   garden: ["frangipani", "bauhinia", "fig", "frangipani", "fig"],
   shade: ["tamarisk-old", "tamarisk-old", "fig", "bauhinia"],
   orchid: ["bauhinia-bloom"],
+  bush: ["hibiscus", "hibiscus", "bottlebrush"],
 };
 
 const CELL = 64;
@@ -151,6 +155,7 @@ export class Trees {
       }
       if (!levels.length) return;
       if (levels.length === 1) levels.push(levels[0]!);
+      if (MODELS[i]!.light) levels[0] = levels[1]!;
       const mat = levels[0]!.mat as THREE.MeshStandardMaterial;
       // (leaves are cut out of their pictures: alpha to coverage gives them soft edges)
       mat.alphaToCoverage = true;
@@ -181,7 +186,7 @@ export class Trees {
         if (e < best) { best = e; model = i; }
       }
     } else {
-      const list = s.h < 1.8 ? (s.kind === "tamarisk" ? ["tamarisk-infant"] : ["bottlebrush", "tamarisk-infant"]) : names;
+      const list = s.h < 1.8 && s.kind !== "bush" ? (s.kind === "tamarisk" ? ["tamarisk-infant"] : ["bottlebrush", "tamarisk-infant"]) : names;
       const order = Math.floor(hash(s.seed, 1) * list.length);
       for (let k = 0; k < list.length && model < 0; k++) { const i = M[list[(order + k) % list.length]!]!; if (this.lods[i]) model = i; }
     }
@@ -193,7 +198,7 @@ export class Trees {
       // a palm grows its trunk, not its crown
       sy = THREE.MathUtils.clamp(s.h / m.crown, 0.7, 1.5);
       sx = (1 + (sy - 1) * 0.35) * v;
-    } else sy = sx = THREE.MathUtils.clamp(s.h / m.top, 0.7, 1.7) * v;
+    } else sy = sx = THREE.MathUtils.clamp(s.h / m.top, s.kind === "bush" ? 0.35 : 0.7, 1.7) * v;
     _m.compose(_p.set(s.x, s.y, s.z), _q.setFromAxisAngle(_up, s.yaw), _s.set(sx, sy, sx));
     const matrix = new Float32Array(16);
     _m.toArray(matrix);

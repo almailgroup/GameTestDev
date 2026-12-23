@@ -16,7 +16,8 @@ import { hang } from "./siteBuildersExtra";
 import { MUROUJ_BLOCKS, MUROUJ_DRIVES, MUROUJ_EDGE } from "./siteParksData";
 import { along, boxOf, deck, draping, drape, ellipse, fill, jet, Land, lineDist, offsetRing, Planting, polyDist, ribbon, rounded, sheet, TAU, type V3 } from "./parkLand";
 import { doorPair, frontedBox } from "./parkFronts";
-import { type BayRow, bench, LEAF, carBays, flagPole, playHouse, postLamp, puff, seesaw, shade, swings, table, type Name } from "./parkProps";
+import { type BayRow, bed, bench, LEAF, carBays, flagPole, playHouse, postLamp, puff, seesaw, shade, swings, table, type Name } from "./parkProps";
+import { soffit } from "../kit/lib/street";
 import { lawnTint, rect } from "./siteBoulevard";
 import { solidWall } from "./siteShaheed2";
 
@@ -72,6 +73,7 @@ function restaurant(k: Kit, c: SiteCtx, ring: readonly P2[], y: number, H: numbe
         k.quad([-w, -0.6, 0], [w, -0.6, 0], [w, 0.05, 0], [-w, 0.05, 0], "#8b857a");
         for (const s of [-1, 1]) k.box(s * (w - 0.3), -0.3, 0.12, 0.6, H + 0.3, 0.3, q.trim);
         k.box(0, 3.05, 1.55, e.L - 0.3, 0.16, 3.1, q.awn);
+        soffit(k, 0, 3.045, 1.6, e.L - 0.6, 2.9);
         for (const s of [-1, 1]) { k.box(s * (w - 0.5), -0.3, 2.9, 0.12, 3.35, 0.12, STEEL); k.solid(s * (w - 0.5), 2.9, 0.14, 0.14, 0, 3); }
         k.lod(1);
         const n = Math.max(2, Math.round(e.L / 2.4));
@@ -133,6 +135,7 @@ function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg:
     k.lod(0);
     const D = s > 0 ? 4.4 : 2.6, z0 = s * d / 2;
     k.box(0, G - 0.25, z0 + s * D / 2, w * 0.86, 0.12, D, STEEL);
+    soffit(k, 0, G - 0.255, z0 + s * D / 2, w * 0.86 - 0.3, D - 0.25);
     for (const x of [-1, 1]) { k.box(x * w * 0.42, 0, z0 + s * (D - 0.12), 0.12, G - 0.2, 0.12, STEEL); k.solid(x * w * 0.42, z0 + s * (D - 0.12), 0.14, 0.14, 0, G); }
     k.lod(1);
     for (let i = 0; i < 4; i++) k.box(-w * 0.32 + i * w * 0.213, G - 0.3, z0 + s * D * 0.5, 0.9, 0.06, 0.12, "#ffe6b4", { night: 1 });
@@ -389,7 +392,8 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     if (land.inside(q.x, q.z) < 5) continue;
     k.patch(q.x, q.z);
     drape(k, land, rect(q.x, q.z, half * 2, 7.6, q.a), i % 2 ? "#6f8548" : "#7d8b52", 0.05);
-    put(q.x, q.z, q.a, () => { k.lod(1); for (let j = 0; j < 4; j++) { const x = (j % 2 ? 1 : -1) * half * 0.52, z = (j < 2 ? -1 : 1) * 2; k.box(x, 0, z, half * 0.8, 0.42 + (j * 7 + i) % 3 * 0.12, 2.8, ["#8f9a63", "#a99f63", "#748a4b", "#9a8f8a"][(i + j) % 4]!, LEAF); } });
+    const beds = rng(400 + i), y0 = at(q.x, q.z), C = Math.cos(q.a), S = Math.sin(q.a);
+    put(q.x, q.z, q.a, () => bed(k, half * 1.9, 7.2, 0.3, i % 2 ? ["#7c8f4c", "#9a9a5a", "#6f8548", "#8d7f86"] : ["#6f8548", "#a99f63", "#748a4b", "#7d6f92"], beds, 4, (u, v) => at(q.x + u * C + v * S, q.z - u * S + v * C) - y0));
     if (i % 2) P.one(q.x, q.z, "date", 8 + (i % 3) * 0.6, 0.2, 2);
     else { put(q.x, q.z, 0, () => violet(k, 5 + (i % 3) * 0.5, 70 + i)); }
     P.shape(rect(q.x, q.z, half * 2, 7.6, q.a), 0.2);

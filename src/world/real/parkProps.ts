@@ -33,6 +33,34 @@ export function puff(k: Kit, x: number, y: number, z: number, r: number, color: 
   k.mesh(pos, nor, col, fx, ICO_FACES, "leaf");
 }
 
+/**
+ * A planted bed, w × d about the frame's middle: low ground cover in drifts of a few sorts, uneven, dying away at
+ * its edge (a net of six by six), and `bushes` flowering bushes standing in it. `at`: the ground's height there.
+ */
+export function bed(k: Kit, w: number, d: number, h: number, cols: readonly string[], r: () => number, bushes: number, at: (x: number, z: number) => number = () => 0): void {
+  const N = 6, pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], idx: number[] = [], p = r() * TAU, q = r() * TAU, tone = cols.map(c => new THREE.Color(c));
+  const top: number[] = [], id = (i: number, j: number) => j * (N + 1) + i;
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const e = Math.min(i, j, N - i, N - j), u = i / N, v = j / N;
+    top.push(e ? h * (e > 1 ? 1 : 0.72) * (0.62 + 0.3 * Math.sin(u * 8 + p) * Math.cos(v * 7 + q) + r() * 0.42) : -0.12);
+  }
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const x = (i / N - 0.5) * w * (j && j < N ? 1 : 0.94), z = (j / N - 0.5) * d * (i && i < N ? 1 : 0.94), y = top[id(i, j)]!, g = (a: number, b: number) => top[id(Math.max(0, Math.min(N, a)), Math.max(0, Math.min(N, b)))]!;
+    const nx = -(g(i + 1, j) - g(i - 1, j)) / (2 * w / N), nz = -(g(i, j + 1) - g(i, j - 1)) / (2 * d / N), l = Math.hypot(nx, 1, nz);
+    // (which sort grows here: drifts of a couple of metres)
+    const t = tone[Math.floor((Math.sin(i * 0.9 + p) + Math.cos(j * 0.8 + q) + 2) / 4 * 0.999 * tone.length)]!, s = 0.72 + 0.4 * Math.max(0, y) / h;
+    pos.push(x, at(x, z) + y, z); nor.push(nx / l, 1 / l, nz / l); col.push(t.r * s, t.g * s, t.b * s); fx.push(0, 0);
+    if (i < N && j < N) idx.push(id(i, j), id(i, j + 1), id(i + 1, j + 1), id(i, j), id(i + 1, j + 1), id(i + 1, j));
+  }
+  k.lod(1);
+  k.mesh(pos, nor, col, fx, idx, "leaf");
+  for (let i = 0; i < bushes; i++) {
+    // (round the bed, clear of the tree in its middle)
+    const a = (i + 0.2 + r() * 0.6) / bushes * TAU, x = Math.cos(a) * w * 0.3, z = Math.sin(a) * d * 0.32, b = 0.95 + r() * 0.6;
+    k.place(x, at(x, z), z, 0, () => k.tree("bush", 0, 0, b, i * 7 + 3, () => { k.lod(2); puff(k, 0, b * 0.55, 0, b * 0.45, i % 2 ? "#6b8243" : "#7a8f4a", r); }));
+  }
+}
+
 export type Name = { ar: string; en: string };
 
 /** a park lamp with two arms, a lantern hung from each */

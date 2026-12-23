@@ -985,7 +985,8 @@ function flats(c: Ctx, p: Plan): void {
 /**
  * What a wide flat roof has on it, in rows as the fitters leave it: packaged air conditioners on their
  * stands with the duct between them, and over a shed's or a hall's floor strips of skylight. Small roofs
- * are left to the condensers and the tanks; past `most` units a roof has enough to look like one. Says how many it put.
+ * are left to the condensers and the tanks; past `most` units a roof has enough to look like one, and an acre of
+ * roof has more rows of them, with a stair's head and a pair of tanks at the end. Says how many it put.
  */
 function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
   const g = c.g, A = rect.a, B = rect.b, yaw = rectYaw(rect), y = p.top - ROOF_DROP, shed = p.kind === "warehouse" || p.kind === "workshop" || p.kind === "hangar";
@@ -994,20 +995,25 @@ function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
     return inside(q[0], q[1], p.ring) && distToRing(q[0], q[1], p.ring) > m && !off.some(o => inside(q[0], q[1], o) || distToRing(q[0], q[1], o) < m) ? q : null;
   };
   if (A * B < 60 || p.levels > 14) return 0;
-  const most = c.env.mobile ? 6 : 14, cols = Math.max(2, Math.min(7, Math.floor(A / 5.5))), rows = B > 9 ? 2 : 1, unit = paint("#cdcec8", { layer: Layer.Render }), dark = paint("#6d7072"), duct = paint("#b4b7b5");
+  const wide = A * B > 700, most = c.env.mobile ? (wide ? 9 : 6) : wide ? 28 : 14, cols = Math.max(2, Math.min(wide ? 10 : 7, Math.floor(A / 5.5))), rows = B > 9 ? wide && B > 17 ? 3 : 2 : 1, unit = paint("#cdcec8", { layer: Layer.Render }), dark = paint("#6d7072"), duct = paint("#b4b7b5");
   let put = 0;
   for (let j = 0; j < rows && put < most; j++) {
-    const v = rows === 1 ? -0.2 : j ? 0.42 : -0.42;
+    const v = rows === 1 ? -0.2 : rows === 3 ? (1 - j) * -0.58 : j ? 0.42 : -0.42;
     let last: P2 | null = null;
     for (let i = 0; i < cols && put < most; i++) {
       const u = -0.76 + 1.52 * i / (cols - 1), q = free(u, v, 2.6), big = r();
       if (!q || big < 0.18) { last = null; continue; }
-      if (shed && i % 2) { g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * 0.7, 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 })); put++; last = null; continue; }
+      if (shed && i % 2) { g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * (wide ? 0.42 : 0.7), wide ? 15 : 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 })); put++; last = null; continue; }
       const w = 2 + big, h = 1.1 + big * 0.5;
       g.box(q[0], y, q[1], w, h + 0.25, 1.7, yaw, unit); g.box(q[0], y + h + 0.25, q[1], w * 0.62, 0.12, 1.15, yaw, dark);
       if (last) { const L = hyp(q[0] - last[0], q[1] - last[1]); g.box((q[0] + last[0]) / 2, y + 0.45, (q[1] + last[1]) / 2, L - w, 0.42, 0.55, yaw, duct); }
       put++; last = q;
     }
+  }
+  if (wide && !shed && !p.ann) {
+    const q = free(-0.55, 0.29, 3), t = free(0.6, 0.29, 3);
+    if (q) { g.box(q[0], y, q[1], 4.6, 2.7, 3.2, yaw, paint(p.look.wall, { layer: Layer.Render })); g.box(q[0], y + 2.7, q[1], 4.9, 0.18, 3.5, yaw, paint(p.look.trim, { layer: Layer.Render })); }
+    if (t) for (const o of [-1.5, 1.5]) g.box(t[0] + Math.cos(yaw) * o, y, t[1] - Math.sin(yaw) * o, 2.3, 2.1, 2.3, yaw, paint("#e4e3dc"));
   }
   return put;
 }

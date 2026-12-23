@@ -1685,7 +1685,8 @@ export function* seaCity(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
     // (split across its longest side till none is longer than MAX: a sliver's cut into a few, not into many)
     const most = Math.max(ab, bd, da), mid = (p: P2, q: P2) => c.ground((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) - (c.ground(...p) + c.ground(...q)) / 2;
     // (or where the ground would come up through it)
-    if ((n < 14 && most > MAX) || (n < 18 && most > 16 && Math.max(mid(a, b), mid(b, d), mid(d, a)) > 0.07)) {
+    const up = Math.max(mid(a, b), mid(b, d), mid(d, a), c.ground((a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3) - (c.ground(...a) + c.ground(...b) + c.ground(...d)) / 3);
+    if ((n < 14 && most > MAX) || (n < 20 && most > (up > 0.25 ? 5 : 16) && up > 0.07)) {
       if (ab >= bd && ab >= da) { const m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; water(a, m, d, n + 1); water(m, b, d, n + 1); }
       else if (bd >= da) { const m: P2 = [(b[0] + d[0]) / 2, (b[1] + d[1]) / 2]; water(a, b, m, n + 1); water(a, m, d, n + 1); }
       else { const m: P2 = [(d[0] + a[0]) / 2, (d[1] + a[1]) / 2]; water(a, b, m, n + 1); water(m, b, d, n + 1); }
@@ -1712,7 +1713,14 @@ export function* seaCity(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
         // (out of the outline, into a hole)
         if (ri === 0 ? inRing : !inRing) { nx = -nx; nz = -nz; }
         const W = 3.5;
-        upQuad(k, [a[0], Y(a[0], a[1]) + 0.06, a[1]], [b[0], Y(b[0], b[1]) + 0.06, b[1]], [b[0] + nx * W, Y(b[0] + nx * W, b[1] + nz * W) + 0.03, b[1] + nz * W], [a[0] + nx * W, Y(a[0] + nx * W, a[1] + nz * W) + 0.03, a[1] + nz * W], BANK);
+        // (in lengths short enough to lie on the ground where it rolls)
+        const at = (t: number, o: number, y: number): [number, number, number] => { const x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o; return [x, Y(x, z) + y, z]; };
+        const bank = (t0: number, t1: number, n: number): void => {
+          const m = (t0 + t1) / 2, up = (o: number): number => at(m, o, 0)[1] - (at(t0, o, 0)[1] + at(t1, o, 0)[1]) / 2;
+          if (n < 6 && (t1 - t0) * L > 6 && Math.max(up(0), up(W)) > 0.12) { bank(t0, m, n + 1); bank(m, t1, n + 1); }
+          else upQuad(k, at(t0, 0, 0.06), at(t1, 0, 0.06), at(t1, W, 0.03), at(t0, W, 0.03), BANK);
+        };
+        bank(0, 1, 0);
       }
     }
     yield;
