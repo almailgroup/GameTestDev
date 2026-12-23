@@ -190,8 +190,8 @@ const OVER = 0.05, ON = 0.025;
 /** never nearer a junction than this, m */
 const CORNER = 12.5;
 
-/** a line across a strip, from the wall out: how far along the wall it is, how far the asphalt is, the street's level there, its pavement's outer edge from the asphalt */
-interface Col { s: number; D: number; y: number; edge: number }
+/** a line across a strip, from the wall out: how far along the wall it is, how far the asphalt is, the street's level there, its pavement's outer edge from the asphalt, and how long the slope from there to the ground is */
+interface Col { s: number; D: number; y: number; edge: number; fall: number }
 
 /** a house's front: a strip along (part of) its wall, or a ramp up to its gate */
 export interface Front { kind: "strip" | "deep" | "ramp"; s0: number; s1: number; depth: number }
@@ -215,13 +215,18 @@ export function front(c: ParkCtx, p: Plan, kerbs: Kerbs): Front | null {
       const q = W(s, m);
       k = kerbs.near(q[0], q[1]);
       if (!k || m > 15) return null;
+      // (hard by a lane)
+      if (!QUIET.has(k.road.cls) && k.gap < styleOf(k.road.cls).side + KERB_W + 0.4) return null;
       if (k.gap < 0.02) break;
       m += k.gap;
     }
     if (!k || k.gap > 0.05 || !k.road.urban || k.road.roundabout || !QUIET.has(k.road.cls) || k.end < CORNER || Math.abs(k.tx * w[0] + k.tz * w[1]) > 0.3) return null;
     if (road && k.road !== road && k.road.cls !== road.cls) return null;
     road ??= k.road;
-    return { s, D: m, y: k.y, edge: styleOf(k.road.cls).side + KERB_W };
+    const edge = styleOf(k.road.cls).side + KERB_W, room = m - edge - 0.05, h = k.y + H.road + H.raised + ON - OVER, step = Math.max(Math.abs(h - ground(W(s, 0))), Math.abs(h - ground(W(s, Math.max(0, room)))));
+    const fall = Math.max(0.35, Math.min(room, Math.max(1.3, step * 5)));
+    // (a plot well above the street, or below it)
+    return step > fall * 0.32 + 0.06 ? null : { s, D: m, y: k.y, edge, fall };
   };
   // the longest run of the wall with a quiet street before it
   const n = Math.max(2, Math.ceil(L / 2.5)), all = Array.from({ length: n + 1 }, (_, i) => colAt((L * i) / n));
@@ -243,15 +248,14 @@ export function front(c: ParkCtx, p: Plan, kerbs: Kerbs): Front | null {
     if (q < 0) return top + (k.y + H.road - 0.012 - top) * (-q / TOE);
     if (q < KERB_W + 0.05) return top;
     if (q <= k.edge + 0.05) return over;
-    const t = (q - k.edge - 0.05) / fall(k);
+    const t = (q - k.edge - 0.05) / k.fall;
     return Math.max(low, t >= 1 ? low : over + (low - over) * t);
   };
-  const fall = (k: Col): number => Math.min(1.3, Math.max(0.35, k.D - k.edge - 0.05));
   const lerpCol = (s: number): Col => {
     let i = 1;
     while (i < run.length - 1 && run[i]!.s < s) i++;
     const A = run[i - 1]!, B = run[i]!, t = Math.max(0, Math.min(1, (s - A.s) / (B.s - A.s || 1)));
-    return { s, D: A.D + (B.D - A.D) * t, y: A.y + (B.y - A.y) * t, edge: A.edge };
+    return { s, D: A.D + (B.D - A.D) * t, y: A.y + (B.y - A.y) * t, edge: A.edge, fall: A.fall + (B.fall - A.fall) * t };
   };
 
   // ---- the surface
@@ -280,13 +284,13 @@ export function front(c: ParkCtx, p: Plan, kerbs: Kerbs): Front | null {
   // the lines across it: at its ends and its gates' edges, and between them wherever it bends
   const drain = !!car && r() < 0.6;
   const cuts = [from, to, ...(kind === "deep" ? way : []), ...(drain ? car! : [])].filter(s => s >= from - 1e-6 && s <= to + 1e-6).sort((x, y) => x - y).filter((s, k, l) => !k || s - l[k - 1]! > 0.02);
-  const long = Math.min(D1, deep) - fall(run[0]!) - run[0]!.edge > 2.4;
+  const long = Math.min(D1, deep) - run[0]!.fall - run[0]!.edge > 2.4;
   /** how far out each line's corners are */
   const stops = (k: Col, out: boolean): number[] => {
-    const end = Math.min(k.D - k.edge - 0.05, deep), B = Math.max(0.5, end - fall(k)), l = drain ? [0, 0.16, 0.38] : [0];
+    const end = Math.min(k.D - k.edge - 0.05, deep), B = Math.max(0.5, end - k.fall), l = drain ? [0, 0.16, 0.38] : [0];
     if (kind === "deep") { l.push(deep * 0.5, deep); if (!out) return l; }
     else if (long) l.push(B * 0.5 + 0.2);
-    const b0 = Math.max(l[l.length - 1]! + 0.1, k.D - k.edge - 0.05 - fall(k)), b1 = Math.max(b0 + 0.05, k.D - k.edge - 0.05);
+    const b0 = Math.max(l[l.length - 1]! + 0.1, k.D - k.edge - 0.05 - k.fall), b1 = Math.max(b0 + 0.05, k.D - k.edge - 0.05);
     l.push(b0, b1, Math.max(b1 + 0.05, k.D - KERB_W - 0.05), Math.max(b1 + 0.1, k.D), k.D + TOE);
     return l;
   };

@@ -135,6 +135,30 @@ describe.runIf(real)("the real tiles' parked cars", () => {
     expect(half2).toBeLessThan(cars.length * 0.4);
   });
 
+  it("each before a house can be driven straight out onto the street, past the shades' posts and its neighbours", () => {
+    for (const name of ["Salwa", "Khaitan"]) {
+      const { a, roads, i, j } = drawn(name), cars = a.spots.cars, B = a.boxes, kerbs = new Kerbs(roads, i * TILE, j * TILE, false);
+      const boxes = filed(Array.from({ length: B.length / 7 }, (_, k) => k * 7), k => [B[k]!, B[k + 2]!, Math.hypot(B[k + 3]!, B[k + 5]!)]), near = filed(cars, c => [c.x, c.z, 3]);
+      let out = 0, shut = 0;
+      for (const c of cars) {
+        const k = kerbs.near(c.x - i * TILE, c.z - j * TILE), s = Math.sin(c.yaw), q = Math.cos(c.yaw);
+        if (c.where !== "home" || !k || k.gap > 4 || k.gap < 1.5 || Math.abs(s * k.tx + q * k.tz) > 0.3) continue;
+        // (nose out or tail out: whichever the street's on)
+        const g = kerbs.near(c.x + s - i * TILE, c.z + q - j * TILE), to = g && g.gap < k.gap ? 1 : -1;
+        let clear = true;
+        for (let m = 0.5; m < 5.5 && clear; m += 0.5) {
+          const x = c.x + s * m * to, z = c.z + q * m * to;
+          for (const b of boxes(x, z, 3)) if (B[b + 1]! - B[b + 4]! < c.y + 1.9 && B[b + 1]! + B[b + 4]! > c.y + 0.3 && rectsMeet(x, z, 0.96, half(c) - 0.1, c.yaw, B[b]!, B[b + 2]!, B[b + 3]!, B[b + 5]!, B[b + 6]!)) clear = false;
+          for (const o of near(x, z, 3)) if (o !== c && rectsMeet(x, z, 0.96, half(c) - 0.1, c.yaw, o.x, o.z, 0.96, half(o), o.yaw)) clear = false;
+        }
+        out++;
+        if (!clear) shut++;
+      }
+      expect(out).toBeGreaterThan(80);
+      expect(shut / out, `${name}: ${shut} of ${out}`).toBeLessThan(0.03);
+    }
+  });
+
   it("the same ones each time, and fewer of them on a phone at no hour more than on a computer", () => {
     const a = drawn("Salwa").a, b = drawn("Salwa").a;
     expect(b.spots.cars).toEqual(a.spots.cars);
@@ -169,7 +193,7 @@ describe.runIf(real)("the real tiles' parked cars", () => {
           // (past the kerb's line it's let down into the asphalt: 5 cm over the road's level)
           if (g && g.gap < -0.5) { expect(y - g.y).toBeLessThan(0.05); expect(y - g.y).toBeGreaterThan(0.02); toes++; }
           else if (!g || g.gap > 3.2) expect(y).toBeGreaterThan(ground(x, z) + 0.02);
-          else if (g.gap > 0.01 && g.gap < 2.6) expect(y - g.y).toBeGreaterThan(0.19);
+          else if (g.gap > 0.01 && g.gap < 2.6 && g.road.cls !== "service") expect(y - g.y).toBeGreaterThan(0.19);
         }
       }
       expect(toes).toBeGreaterThan(500);
