@@ -41,7 +41,12 @@ export interface Look {
 
 const sn = (v: number): number => Math.round(Math.max(-1, Math.min(1, v)) * 127);
 const un = (v: number): number => Math.round(Math.max(0, Math.min(1, v)) * 255);
-const rgb = (c: string): [number, number, number] => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+const RGB = new Map<string, V3>();
+const rgb = (c: string): V3 => {
+  let v = RGB.get(c);
+  if (!v) RGB.set(c, v = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
+  return v;
+};
 const TAU = Math.PI * 2;
 
 export class PartMaker {
@@ -67,7 +72,8 @@ export class PartMaker {
     const { c, s } = this;
     this.pos.push(this.ox + p[0] * c + p[2] * s, this.oy + p[1], this.oz - p[0] * s + p[2] * c);
     this.nor.push(sn(n[0] * c + n[2] * s), sn(n[1]), sn(-n[0] * s + n[2] * c));
-    this.col.push(...rgb(l.col));
+    const k = rgb(l.col);
+    this.col.push(k[0], k[1], k[2]);
     this.uv.push(u, v);
     this.sg.push((l.kind ?? Kind.Plain) * 16, un(l.rough ?? 0.6), un(l.metal ?? 0), un(l.glow ?? 0));
     this.slot.push(slot);
