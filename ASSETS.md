@@ -251,6 +251,22 @@ Where each sign is in the strip is in `src/world/kit/roadSignAtlas.ts`, written 
 2. From the repository root, run `node tools/build-signs.mjs /path/to/that/folder` (it draws them in
    Chromium, through Playwright).
 
+### The real-size world's
+
+`sign-fields.webp` (1024 × 1024, lossless WebP, 80 KB) holds the signs the real-size world puts up as
+distance fields: not a sign's colours but, in each channel, how far a point is inside its red, its black
+or its ground's colour, so that its edges stay sharp however near you are (`src/world/real/roadside/`:
+`signMaterial.ts` draws them, `signArt.ts`, written by the tool, says where each is and how big the real
+one is). From Commons' own 480 px drawings of the same SVGs; public domain and CC0 ones only. To rebuild
+it: save each file named in `tools/build_sign_fields.py` from
+`https://commons.wikimedia.org/w/thumb.php?f=<file>&w=480` into one folder, then
+`python3 tools/build_sign_fields.py /path/to/that/folder` (needs numpy and Pillow).
+
+`fonts/`: the letters of the overhead signs and the street name plates, Almarai Bold (Arabic) and
+Overpass Bold (Latin), both SIL Open Font License 1.1 (credited in the same CREDITS.md, their licences
+beside them). The overhead signs, plates and cameras themselves are built by the game
+(`signParts.ts`), from looking at photographs of Kuwait's; no photograph is in them.
+
 ## Sound loops (`public/assets/audio/`)
 
 Four short loops cut from field recordings on Freesound, each released under **CC0 1.0**

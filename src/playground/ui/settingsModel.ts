@@ -179,6 +179,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       choice("gameplay.speed", "Speed", "What the speedometer reads in.", [["kmh", "km/h"], ["mph", "mph"]]),
       sw("gameplay.miniMap", "Mini map", "The map in the corner, with the way to where you're going."),
       sw("gameplay.placeNames", "Place names", "The names over the towns and landmarks while you fly over the map."),
+      sw("gameplay.cameraPictures", "Speed camera pictures", "The picture a speed camera took of you, and the fine. Off: a line of words only."),
     ] },
     { id: "world", title: "World", rows: [
       { kind: "slider", id: "world.time", label: "Time of day", about: "The hour in the game. It moves on from here.", min: 0, max: 24, step: 0.25, round: true, get: () => f.hour.get(), set: h => f.hour.set(h), show: clock },
@@ -198,6 +199,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
     { id: "access", title: "Accessibility", rows: [
       slider("access.shake", "Camera shake", "How much speed, rough ground, a crash or a blow moves the view. Off, it stays still.", { min: 0, max: 1, step: 0.1, show: v => (v < 0.005 ? "Off" : percent(v)) }),
       sw("access.widen", "Wider view at speed", "The view opens up the faster you drive. Off, if it makes you uneasy."),
+      sw("access.gentleFlash", "Reduce flashing", "A speed camera glows softly instead of flashing."),
     ] },
   ];
   return pages;

@@ -46,6 +46,7 @@ import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
 import { beamsIn } from "../traffic/vehicleRig";
+import { drawCamerasMini, SpeedCameras } from "./roadside/speedCameras";
 import { Crowd } from "../../playground/crowd/Crowd";
 import { CityLife } from "../../playground/crowd/CityLife";
 import { FootMap } from "../../playground/crowd/footmap";
@@ -512,7 +513,13 @@ export async function startReal(s: Shared): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
   // the sites on the mini map, over its roads
-  if (sites.length) minimap.overlay = (g, x, z, reach, px) => drawSitesMini(g, sites, x, z, reach, px);
+  minimap.overlay = (g, x, z, reach, px) => { drawSitesMini(g, sites, x, z, reach, px); drawCamerasMini(g, x, z, reach, px); };
+  // the speed cameras: who's past one too fast, its flash, its picture of you
+  const speedCams = roadside ? new SpeedCameras({
+    scene, renderer, stage, driven: () => drive.atWheel, traffic: (x, z, r) => traffic.near(x, z, r), beam: drive.spareBeam,
+    sound: (x, z) => sound.play("shutter", x, z), toast: t => hud.toast(t), hour: () => env.timeOfDay, night: () => env.night,
+    pictures: () => options.get("gameplay.cameraPictures"), gentle: () => options.get("access.gentleFlash"),
+  }) : null;
 
   // the player's settings, and the developers' tools with ?dev=1 (nothing of theirs is fetched without)
   const own = createSettings({ renderer, env, sky, input, notices: hud, touch, camera: settings.camera, drive, sound, flyLabels, quality, engine: graphics, distance: true });
@@ -552,7 +559,7 @@ export async function startReal(s: Shared): Promise<void> {
     rooms,
     sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
-    roadside, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
+    roadside, speedCams, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
@@ -767,6 +774,7 @@ export async function startReal(s: Shared): Promise<void> {
     props.update(camera);
     flora?.update(camera);
     roadside?.update(camera.position);
+    speedCams?.update(animDt, p, !!mapScreen?.open || phone.shown || acts.photo.active);
     flags.update(camera, animDt);
     jets.update(camera, animDt);
     skyLights.update(camera, pipeline.renderHeight);

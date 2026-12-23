@@ -8,8 +8,9 @@ import { footprint, inPoly, resolve, segInPoly, type Site } from "../src/world/r
 import { roadsideSites, type RoadsideIndex, type RoadsideTile } from "../src/world/real/roadside/data";
 import { CAPS, planRoadside, type RoadsidePlan } from "../src/world/real/roadside/plan";
 import { allBays, stationBays } from "../src/world/real/roadside/stations";
-import { layoutPage } from "../src/world/real/roadside/text";
-import { ROAD_SIGNS } from "../src/world/kit/roadSigns";
+import { layoutPage, PAGE } from "../src/world/real/roadside/lettering";
+import { LINE } from "../src/world/real/roadside/cameras";
+import { SIGN_ART } from "../src/world/real/roadside/signArt";
 import type { RealTile } from "../src/world/real/types";
 
 /**
@@ -147,7 +148,7 @@ describe("real roadside signs", () => {
       expect(p.cameras.length, k).toBeLessThanOrEqual(CAPS.desktop.cameras);
       expect(p.poles.length, k).toBeLessThanOrEqual(CAPS.desktop.poles);
       posts += p.posts.length; names += p.names.length; gantries += p.gantries.length; poles += p.poles.length;
-      for (const s of p.posts) for (const id of s.signs) expect(id === "no-entry" || id in ROAD_SIGNS, id).toBe(true);
+      for (const s of p.posts) for (const id of s.signs) expect(id in SIGN_ART, id).toBe(true);
     }
     expect(posts).toBeGreaterThan(40);
     expect(names).toBeGreaterThan(20);
@@ -177,14 +178,14 @@ describe("real roadside signs", () => {
       const roads = [-1, 0, 1].flatMap(di => [-1, 0, 1].flatMap(dj => tile(i + di, j + dj)?.roads ?? []));
       const things = [...p.posts.map(s => ["post", s] as const), ...p.names.map(s => ["name", s] as const), ...p.cameras.map(s => ["camera", s] as const), ...p.poles.map(s => ["pole", s] as const)];
       for (const [what, s] of things) {
+        // (asked of each road's nearest piece only: an `expect` for each of them takes minutes)
         for (const r of roads) {
           if (r.tunnel || r.bridge) continue;
-          for (let q = 1; q < r.pts.length; q++) {
-            const d = segDist(s.x, s.z, r.pts[q - 1]![0], r.pts[q - 1]![1], r.pts[q]![0], r.pts[q]![1]);
-            expect(d, `${what} at ${s.x.toFixed(1)}, ${s.z.toFixed(1)} on ${r.cls} ${r.way}`).toBeGreaterThan(r.width / 2 + 0.2);
-          }
+          let d = Infinity;
+          for (let q = 1; q < r.pts.length; q++) d = Math.min(d, segDist(s.x, s.z, r.pts[q - 1]![0], r.pts[q - 1]![1], r.pts[q]![0], r.pts[q]![1]));
+          if (d <= r.width / 2 + 0.2) expect(d, `${what} at ${s.x.toFixed(1)}, ${s.z.toFixed(1)} on ${r.cls} ${r.way}`).toBeGreaterThan(r.width / 2 + 0.2);
         }
-        for (const ring of o) expect(inPoly(s.x, s.z, ring), `${what} in a building`).toBe(false);
+        expect(o.some(ring => inPoly(s.x, s.z, ring)), `${what} in a building`).toBe(false);
         for (const f of fuel) expect(inPoly(s.x, s.z, footprint(f)), `${what} on ${f.id}`).toBe(false);
       }
     }
@@ -235,15 +236,45 @@ describe("real roadside signs", () => {
     }
   });
 
+  it("stands each speed camera on the right of the traffic it watches, facing it, its line across that road and its limit posted before it", () => {
+    let all = 0, posted = 0;
+    for (const { t, p } of plans.values()) for (const c of p.cameras) {
+      all++;
+      expect(Math.hypot(c.dirX, c.dirZ)).toBeCloseTo(1, 5);
+      expect(Math.sin(c.yaw) * c.dirX + Math.cos(c.yaw) * c.dirZ).toBeCloseTo(-1, 5);
+      expect([45, 60, 80, 100, 120]).toContain(c.limit);
+      // (a road crosses its line within its reach, going its way, with that limit; one way: not against it)
+      const lx = c.x - c.dirX * LINE, lz = c.z - c.dirZ * LINE;
+      const hit = t.roads.some(r => r.pts.some((_, q) => {
+        if (!q) return false;
+        const [ax, az] = r.pts[q - 1]!, [bx, bz] = r.pts[q]!, a = (ax - lx) * c.dirX + (az - lz) * c.dirZ, b = (bx - lx) * c.dirX + (bz - lz) * c.dirZ;
+        if (a < 0 === b < 0 || (r.oneWay && b < a)) return false;
+        const k = a / (a - b), left = (ax + (bx - ax) * k - lx) * c.dirZ - (az + (bz - az) * k - lz) * c.dirX;
+        return left > 0 && left < c.reach - r.width / 2 && Math.abs(r.speed * 3.6 - c.limit) <= 11;
+      }));
+      expect(hit, `camera at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`).toBe(true);
+      if (p.posts.some(s => s.note && s.signs[0] === `speed-${c.limit}` && Math.hypot(s.x - c.x, s.z - c.z) < 175 && (c.x - s.x) * c.dirX + (c.z - s.z) * c.dirZ > 30)) posted++;
+    }
+    expect(all).toBeGreaterThan(4);
+    expect(posted / all).toBeGreaterThan(0.6);
+  });
+
   it("lays every tile's lettering out on one picture", () => {
     for (const { p } of plans.values()) {
       const items = [
         ...p.gantries.flatMap(g => g.panels.map(panel => ({ kind: "panel" as const, panel, aspect: 2 }))),
-        ...p.names.map(n => ({ kind: "plate" as const, ar: n.ar, en: n.en, main: n.main, aspect: 2.86 })),
+        ...p.names.map(n => ({ kind: "plate" as const, ar: n.ar, en: n.en, aspect: 3 })),
+        { kind: "note" as const, aspect: 2.1 },
       ];
-      const l = layoutPage(items);
+      for (const l of [layoutPage(items), layoutPage(items, PAGE.phone), layoutPage([...items, ...items, ...items, ...items])]) {
       expect(l.h).toBeLessThanOrEqual(2048);
       for (const [u0, v0, u1, v1] of l.rects) { expect(u0).toBeGreaterThanOrEqual(0); expect(u1).toBeLessThanOrEqual(1); expect(v0).toBeGreaterThanOrEqual(0); expect(v1).toBeLessThanOrEqual(1); }
+      // (a clear edge round each: none shows in another's from afar)
+      for (let a = 0; a < l.boxes.length; a++) for (let b = a + 1; b < l.boxes.length; b++) {
+        const [ax, ay, aw, ah] = l.boxes[a]!, [bx, by, bw, bh] = l.boxes[b]!;
+        expect(ax + aw + 8 <= bx || bx + bw + 8 <= ax || ay + ah + 8 <= by || by + bh + 8 <= ay).toBe(true);
+      }
+      }
     }
   });
 });

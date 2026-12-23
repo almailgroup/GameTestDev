@@ -166,9 +166,10 @@ export class Soundscape {
 
   /**
    * A sound once, at (x, z): a crash's thump and crunch (`strength`: the knock, m/s of change in a
-   * car's speed), or a car's horn held for `secs`. Quieter with distance, panned to its side.
+   * car's speed), a car's horn held for `secs`, or a speed camera's shutter. Quieter with distance,
+   * panned to its side.
    */
-  play(kind: "impact" | "horn", x: number, z: number, strength = 1, secs = 0.6): void {
+  play(kind: "impact" | "horn" | "shutter", x: number, z: number, strength = 1, secs = 0.6): void {
     const ctx = this.ctx, m = this.master;
     if (!ctx || !m || ctx.state !== "running") return;
     const h = this.hearing, d = Math.hypot(x - h.lx, z - h.lz);
@@ -206,6 +207,18 @@ export class Soundscape {
       b.connect(f);
       env(f, 0.7 * (0.25 + k) * near, 0.003, 0.03 + 0.1 * k, 0.12 + 0.35 * k);
       b.start(t); b.stop(t + 0.7);
+    } else if (kind === "shutter") {
+      // the mirror up, the shutter, the mirror down, twice over; and the flash lamp's pop
+      this.crunch ??= noise(ctx, 1, 0x1b873593);
+      for (const [at, hz, loud, long] of [[0, 3200, 0.5, 0.012], [0.006, 420, 0.55, 0.03], [0.055, 2300, 0.38, 0.014], [0.13, 3200, 0.5, 0.012], [0.136, 420, 0.55, 0.03], [0.185, 2300, 0.38, 0.014]] as const) {
+        const b = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), s = t + at;
+        b.buffer = this.crunch;
+        f.type = "bandpass"; f.frequency.value = hz; f.Q.value = 1.4;
+        g.gain.setValueAtTime(loud * near, s);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + long * 3);
+        b.connect(f); f.connect(g); g.connect(out);
+        b.start(s, at * 3); b.stop(s + long * 3 + 0.02);
+      }
     } else {
       // a car's horn: two notes a third apart, a little buzzy
       const f = ctx.createBiquadFilter();

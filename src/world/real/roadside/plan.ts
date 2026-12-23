@@ -14,7 +14,10 @@
  * - give way where a little street meets a main road (no lights), stop and give way where OpenStreetMap
  *   maps them, a roundabout sign (and give way) on the way into a roundabout, a warning before a big one,
  *   no entry at the far end of a one-way street;
- * - speed cameras on their poles where OpenStreetMap maps them, and on some of the long motorway stretches;
+ * - speed cameras where OpenStreetMap maps them, and along the motorways and main roads (one every three to
+ *   six kilometres each way), the limit posted again before each;
+ * - as there's room: lights, bends, camels and slip roads warned of, the way onto a motorway, the crossings on
+ *   the main roads, streets with no other end;
  * - flagpoles: by the civic buildings (the file's), on the big roundabouts of the main roads, in rows
  *   along the Gulf Road at its showpiece points, and along the approach to the border posts.
  *
@@ -28,16 +31,19 @@ import type { RealTile, TileRoad } from "../types";
 import { at, layout, yAt, type Rd } from "../streets/layout";
 import { H, hash, KERB_W } from "../streets/style";
 import { lampPosts, signalHeads } from "../life/roads";
+import { LINE, postedLimit, type WatchingCamera } from "./cameras";
 import type { FlagRec, GantryRec, Panel, RoadsideTile } from "./data";
+import type { SignId } from "./signArt";
 
 export type P2 = [number, number];
 
-/** a post of road signs (kit/roadSigns ids, top down), or a sign the layer draws itself ("no-entry") */
-export interface PostSign { x: number; y: number; z: number; yaw: number; signs: string[]; scale: number }
+/** a post of road signs (signArt.ts ids, top down); `note`: the speed cameras' plate under them */
+export interface PostSign { x: number; y: number; z: number; yaw: number; signs: SignId[]; scale: number; note?: boolean }
 /** a street name plate: the plate flagged out along the street (yaw: the Kit's, its +x along the street) */
 export interface NamePlate { x: number; y: number; z: number; yaw: number; ar: string; en: string; main: boolean }
-export interface Gantry { x: number; y: number; z: number; yaw: number; half: number; kind: 0 | 1; panels: Panel[] }
-export interface Camera { x: number; y: number; z: number; yaw: number }
+export interface Gantry { x: number; y: number; z: number; yaw: number; half: number; kind: 0 | 1; panels: Panel[]; /** over a motorway (its signs are green, the other roads' blue) */ motorway: boolean }
+/** a speed camera, facing the traffic it watches (cameras.ts says what each part's for) */
+export type Camera = WatchingCamera & { yaw: number };
 /** a flagpole: its foot (y: NaN, the ground's, found by the layer), its height */
 export interface Pole { x: number; y: number; z: number; h: number; why: "civic" | "roundabout" | "gulf" | "border" }
 
@@ -64,7 +70,7 @@ export interface PlanInput {
 /** the caps per tile (a phone's) */
 export const CAPS = {
   desktop: { names: 28, posts: 40, cameras: 6, poles: 14 },
-  phone: { names: 12, posts: 18, cameras: 4, poles: 6 },
+  phone: { names: 12, posts: 18, cameras: 6, poles: 6 },
 };
 
 const LIMITS = new Set([45, 60, 80, 100, 120]);
@@ -193,12 +199,12 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
     const y = yAt(rd, s) + H.road + (rd.urban && !rd.r.bridge ? H.raised : 0) - 0.03;
     return { x: px, z: pz, y, yaw: Math.atan2(-tx, -tz), tx, tz };
   };
-  const post = (rd: Rd, s: number, dir: 1 | -1, signs: string[], side: 1 | -1 = 1): boolean => {
-    if (out.posts.length >= caps.posts || s < 2 || s > rd.L - 2) return false;
+  const post = (rd: Rd, s: number, dir: 1 | -1, signs: SignId[], side: 1 | -1 = 1, note = false): boolean => {
+    if ((out.posts.length >= caps.posts && !note) || s < 2 || s > rd.L - 2) return false;
     const b = beside(rd, s, dir, side);
     if (!inTile(b.x, b.z) || !roads.ok(b.x, b.z, 0.35, rd) || blocked(b.x, b.z, 0.5) || !room.take(b.x, b.z, 0.9)) return false;
     // (facing the traffic it's for; on the left of a one-way road, still facing it)
-    out.posts.push({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, signs, scale: rd.st.fast ? 1.5 : rd.r.cls === "primary" || rd.r.cls === "trunk" ? 1.2 : 1 });
+    out.posts.push({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, signs, scale: rd.st.fast ? 1.5 : rd.r.cls === "primary" || rd.r.cls === "trunk" ? 1.2 : 1, ...(note ? { note } : {}) });
     return true;
   };
 
@@ -207,7 +213,67 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
     const [x, z, y, yaw, half, kind, panels] = g as GantryRec;
     if (blocked(x, z, 0)) continue;
     room.take(x, z, half + 3, false);
-    out.gantries.push({ x, y, z, yaw, half, kind, panels });
+    let motorway = false, best = 8;
+    for (const rd of lay.rds) for (let k = 1; k < rd.pts.length; k++) {
+      const d = segDist(x, z, rd.pts[k - 1]![0] + ox, rd.pts[k - 1]![1] + oz, rd.pts[k]![0] + ox, rd.pts[k]![1] + oz);
+      if (d < best) { best = d; motorway = rd.r.cls.startsWith("motorway"); }
+    }
+    out.gantries.push({ x, y, z, yaw, half, kind, panels, motorway });
+  }
+
+  // -- the speed cameras: the mapped ones, then more of them along the motorways and the main roads, each with
+  // its limit posted before it (put in before the other signs, so there's room)
+  const camera = (rd: Rd, s: number, dir: 1 | -1): boolean => {
+    if (out.cameras.length >= caps.cameras || s < 5 || s > rd.L - 5) return false;
+    const r = rd.r, b = beside(rd, s, dir, 1, rd.urban && !rd.st.fast ? 0.15 : 0.6);
+    // (on a stretch straight enough to be watched from there)
+    const back = Math.max(1, Math.min(rd.L - 1, s - dir * 45)), [, , bx, bz] = at(rd.pts, rd.len, back);
+    if ((bx * b.tx + bz * b.tz) * dir < 0.97) return false;
+    if (!inTile(b.x, b.z) || !roads.ok(b.x, b.z, 0.5, rd, true) || blocked(b.x, b.z, 0.6)) return false;
+    if (out.cameras.some(c => Math.hypot(c.x - b.x, c.z - b.z) < 60) || !room.take(b.x, b.z, 1.4)) return false;
+    const ref = (r.ref ?? "").split(";")[0]!.trim(), limit = postedLimit(r.speed);
+    out.cameras.push({
+      id: ((Math.round(b.x) * 73856093) ^ (Math.round(b.z) * 19349663)) >>> 0 || 1, x: b.x, y: b.y, z: b.z, yaw: b.yaw, dirX: b.tx, dirZ: b.tz, limit,
+      reach: 2 * rd.h + 3.4, kind: rd.st.fast ? "pole" : "column",
+      road: { ar: r.nameAr || (ref ? `طريق ${ref}` : ""), en: r.name || (ref ? `Road ${ref}` : "") },
+    });
+    // (the limit again, 130 m before: nearer where the road's shorter)
+    const from = dir > 0 ? s : rd.L - s, before = Math.min(130, from - 12);
+    if (before > LINE + 25) for (const d of [before, before - 8, before - 18]) if (post(rd, s - dir * d, dir, [`speed-${limit}`], 1, true)) break;
+    return true;
+  };
+  for (const q of tile.points) {
+    if (q.kind !== "speed_camera") continue;
+    let best: { rd: Rd; s: number; d: number; right: boolean } | null = null;
+    for (const rd of lay.rds) {
+      if (rd.r.cls === "service" || rd.r.tunnel || rd.r.bridge || LINK(rd.r.cls)) continue;
+      for (let k = 1; k < rd.pts.length; k++) {
+        const ax = rd.pts[k - 1]![0] + ox, az = rd.pts[k - 1]![1] + oz, bx = rd.pts[k]![0] + ox, bz = rd.pts[k]![1] + oz;
+        const d = segDist(q.x, q.z, ax, az, bx, bz);
+        if (d < 40 && (!best || d < best.d)) {
+          const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((q.x - ax) * (bx - ax) + (q.z - az) * (bz - az)) / l2)) : 0;
+          best = { rd, s: rd.len[k - 1]! + t * (rd.len[k]! - rd.len[k - 1]!), d, right: (q.x - ax) * -(bz - az) + (q.z - az) * (bx - ax) > -Math.sqrt(l2) };
+        }
+      }
+    }
+    if (!best) continue;
+    // (it watches the traffic on its own side; moved along a little where it can't stand just there)
+    const { rd, s } = best, dir: 1 | -1 = rd.r.oneWay || best.right ? 1 : -1;
+    for (const d of [0, 12, -12, 25, -25, 40, -40]) if (camera(rd, Math.max(5, Math.min(rd.L - 5, s + d)), dir)) break;
+  }
+  for (const rd of lay.rds) {
+    const r = rd.r, every = r.cls === "motorway" || r.cls === "trunk" ? 450 : r.cls === "primary" ? 2600 : r.cls === "secondary" && r.speed > 16 ? 6000 : 0;
+    // (on the fast roads in one tile of five, no two of them neighbours, so that none's straight after another)
+    if (r.cls === "motorway" || r.cls === "trunk") { if ((((Math.round(ox / TILE) + 2 * Math.round(oz / TILE)) % 5) + 5) % 5) continue; }
+    if (!every || r.bridge || r.tunnel || r.roundabout || rd.L < 180 || out.cameras.length >= 4) continue;
+    for (const dir of r.oneWay ? [1] as const : [1, -1] as const) {
+      const h = hash(r.way * 31 + Math.round(rd.pts[0]![0] + ox * 0.37 + oz * 0.71) + dir * 17);
+      if (h > rd.L / every) continue;
+      const at0 = rd.L * (0.45 + 0.35 * hash(r.way + 7 + dir + Math.round(ox * 0.013)));
+      if (out.cameras.some(c => Math.hypot(c.x - at(rd.pts, rd.len, at0)[0] - ox, c.z - at(rd.pts, rd.len, at0)[1] - oz) < 450)) continue;
+      const s = dir > 0 ? at0 : rd.L - at0;
+      for (const d of [0, 25, -25, 60, -60]) if (camera(rd, s + d, dir)) break;
+    }
   }
 
   // -- the speed limits, where known
@@ -217,7 +283,7 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
     if (!known.has(r.way) || r.roundabout || r.tunnel || r.bridge || LINK(r.cls) || r.cls === "service" || rd.L < 70) continue;
     const kmh = Math.round(r.speed * 3.6 / 5) * 5;
     if (!LIMITS.has(kmh)) continue;
-    const sign = `speed-${kmh}`;
+    const sign = `speed-${kmh}` as SignId;
     // (into the road from each end that's a junction; and every 1.5 km along)
     if (junction(r.a)) post(rd, 40, 1, [sign]);
     if (!r.oneWay && junction(r.b)) post(rd, rd.L - 40, -1, [sign]);
@@ -247,7 +313,7 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
       const m = mapped.find(q => Math.hypot(q.x - n.x, q.z - n.z) < 30);
       if (m) { post(rd, s, dir, [m.kind === "stop" ? "stop" : "give-way"]); continue; }
       // (a little street meeting a main road, no lights)
-      if (MINOR.has(r.cls) && !n.signals && (armsAt.get(id) ?? []).some(o => o !== rd && BIG.has(o.r.cls))) post(rd, s, dir, ["give-way"]);
+      if (MINOR.has(r.cls) && !n.signals && (armsAt.get(id) ?? []).some(o => o !== rd && BIG.has(o.r.cls))) post(rd, s, dir, hash(r.way * 5) < 0.3 ? ["give-way", "give-way-plate"] : ["give-way"]);
     }
     // no entry: where a one-way street ends at a junction (to anyone who'd turn into it the wrong way)
     if (r.oneWay && !r.roundabout && !LINK(r.cls) && !rd.st.fast && junction(r.b) && !roundaboutAt(r.b) && rd.L > 30) {
@@ -295,35 +361,56 @@ export function planRoadside(p: PlanInput): RoadsidePlan {
     }
   }
 
-  // -- the speed cameras: mapped ones, then some of the long motorway stretches
-  const camera = (rd: Rd, s: number, dir: 1 | -1): boolean => {
-    if (out.cameras.length >= caps.cameras) return false;
-    const b = beside(rd, s, dir, 1, 0.6);
-    if (!inTile(b.x, b.z) || !roads.ok(b.x, b.z, 0.5, rd, true) || blocked(b.x, b.z, 0.6) || !room.take(b.x, b.z, 1.4)) return false;
-    out.cameras.push({ x: b.x, y: b.y, z: b.z, yaw: b.yaw });
-    return true;
-  };
-  for (const q of tile.points) {
-    if (q.kind !== "speed_camera") continue;
-    let best: { rd: Rd; s: number; d: number } | null = null;
-    for (const rd of lay.rds) {
-      if (rd.r.cls === "service" || rd.r.tunnel || rd.r.bridge) continue;
-      for (let k = 1; k < rd.pts.length; k++) {
-        const ax = rd.pts[k - 1]![0] + ox, az = rd.pts[k - 1]![1] + oz, bx = rd.pts[k]![0] + ox, bz = rd.pts[k]![1] + oz;
-        const d = segDist(q.x, q.z, ax, az, bx, bz);
-        if (d < 40 && (!best || d < best.d)) {
-          const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((q.x - ax) * (bx - ax) + (q.z - az) * (bz - az)) / l2)) : 0;
-          best = { rd, s: rd.len[k - 1]! + t * (rd.len[k]! - rd.len[k - 1]!), d };
+  // -- the rest, as there's room: what a driver's warned of on the main roads, and the town's small signs
+  const crossings = tile.points.filter(q => q.kind === "crossing");
+  for (const rd of lay.rds) {
+    const r = rd.r, link = LINK(r.cls), main = BIG.has(r.cls) || r.cls === "motorway";
+    if (r.cls === "service" || r.tunnel || r.bridge || r.roundabout || rd.L < 25) continue;
+    const h = hash(r.way * 13 + Math.round(rd.L));
+    for (const dir of r.oneWay ? [1] as const : [1, -1] as const) {
+      const into = dir > 0 ? r.b : r.a, from = dir > 0 ? r.a : r.b, s = (d: number) => (dir > 0 ? d : rd.L - d);
+      // (lights ahead)
+      if (main && rd.L > 220 && nodes.get(into)?.signals) post(rd, s(rd.L - 130), dir, ["warn-signals"]);
+      if (rd.urban && r.cls === "primary" && rd.L > 90 && nodes.get(into)?.signals && h < 0.5) post(rd, s(rd.L - 34), dir, ["no-u-turn"], r.oneWay ? -1 : 1);
+      // (a road off, or a crossroads, on the open road)
+      if (main && !rd.urban && !rd.st.fast && rd.L > 320 && !nodes.get(into)?.signals && !roundaboutAt(into)) {
+        const arms = (armsAt.get(into) ?? []).filter(o => o !== rd && o.r.cls !== "service" && !LINK(o.r.cls));
+        const [, , dx, dz] = at(rd.pts, rd.len, s(rd.L - 5));
+        let left = false, right = false;
+        for (const o of arms) {
+          const out = o.r.a === into, [, , ox1, oz1] = at(o.pts, o.len, out ? 5 : o.L - 5), k = (out ? 1 : -1) * dir, turn = (dx * oz1 - dz * ox1) * k;
+          if (turn > 0.5) right = true; else if (turn < -0.5) left = true;
+        }
+        if (left || right) post(rd, s(rd.L - 150), dir, [left && right ? "warn-crossroads" : left ? "warn-side-left" : "warn-side-right"]);
+      }
+      // (a slip road coming in from the right)
+      if (rd.st.fast && !link && rd.L > 220 && (armsAt.get(into) ?? []).some(o => LINK(o.r.cls) && o.r.b === into)) post(rd, s(rd.L - 160), dir, ["warn-merge"]);
+      // (onto a motorway)
+      if (r.cls === "motorway_link" && rd.L > 40 && (armsAt.get(from) ?? []).some(o => o !== rd && BIG.has(o.r.cls))) post(rd, s(18), dir, ["motorway"]);
+      if (link) continue;
+      // (camels, out in the desert)
+      if (main && !rd.urban && rd.L > 900 && h < 0.5) post(rd, s(rd.L * 0.3), dir, ["warn-animals"]);
+      // (a bend sharper than the road's been till there)
+      if (!rd.urban && rd.L > 240 && r.speed > 12) for (let d = 90; d < rd.L - 90; d += 30) {
+        const [, , ax, az] = at(rd.pts, rd.len, s(d)), [, , bx, bz] = at(rd.pts, rd.len, s(d + 80));
+        if (ax * bx + az * bz < 0.72) { post(rd, s(d - 60), dir, r.oneWay ? ["warn-bends"] : ["warn-bends", "no-overtaking"]); break; }
+      }
+      // (a street with no other end)
+      if (MINOR.has(r.cls) && junction(from) && nodes.get(into)?.kind !== "edge" && degree(into) === 1 && rd.L > 60) post(rd, s(rd.ends[dir > 0 ? 0 : 1].t + 9), dir, ["no-through-road"]);
+      if (r.oneWay && MINOR.has(r.cls) && rd.L > 60 && junction(from) && h < 0.3) post(rd, s(rd.ends[0].t + 8), dir, ["ahead-only"]);
+      if (rd.urban && (r.cls === "secondary" || r.cls === "primary") && rd.L > 120 && h > 0.72) post(rd, s(rd.L * 0.5), dir, ["no-parking"]);
+      // (the mapped crossings on the main roads)
+      if (main && rd.urban) for (const q of crossings) {
+        const [ax, az] = rd.pts[0]!, near = Math.hypot(q.x - ox - ax, q.z - oz - az) < rd.L + 5;
+        if (!near) continue;
+        for (let k = 1; k < rd.pts.length; k++) {
+          const [px, pz] = rd.pts[k - 1]!, [cx, cz] = rd.pts[k]!;
+          if (segDist(q.x - ox, q.z - oz, px, pz, cx, cz) > 2) continue;
+          post(rd, rd.len[k - 1]! + Math.hypot(q.x - ox - px, q.z - oz - pz) - dir * 3, dir, ["crossing"]);
+          break;
         }
       }
     }
-    if (best) camera(best.rd, Math.max(5, Math.min(best.rd.L - 5, best.s)), 1);
-  }
-  for (const rd of lay.rds) {
-    const r = rd.r;
-    if ((r.cls !== "motorway" && r.cls !== "trunk") || !r.oneWay || r.bridge || r.tunnel || rd.L < 600) continue;
-    if (hash(r.way * 31 + Math.round(rd.pts[0]![0])) > 0.3) continue;
-    camera(rd, rd.L * (0.35 + 0.3 * hash(r.way + 7)), 1);
   }
 
   // -- the flagpoles
