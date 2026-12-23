@@ -347,7 +347,8 @@ export class Cloak {
   step(mesh: THREE.SkinnedMesh, stand: THREE.Matrix4, size: number, dt: number): void {
     const sk = mesh.skeleton, S = stand.elements, sx = S[12]!, sy = S[13]!, sz = S[14]!;
     const mx = sx - this.stood.x, my = sy - this.stood.y, mz = sz - this.stood.z, moved = Math.hypot(mx, my, mz);
-    if (moved > 2.5 || dt > 0.4) this.started = false;
+    // (a stutter too: over a frame longer than it's worked out for, a sprint or a jump left the skirt behind, and a leg out of it)
+    if (moved > 2.5 || dt > 0.12) this.started = false;
     this.stood.set(sx, sy, sz);
     if (this.started) { this.aimWas.set(this.aim); this.legsWas.set(this.legs); this.rowsWas.set(this.rowsAt); }
     this.pose(sk, sx, sy, sz);
@@ -514,6 +515,9 @@ export class Cloak {
             const em = (ex * mx + ey * my + ez * mz) / m, side2 = m2 - em * em + l2;
             // (the front of the thigh, over a calf thrown up behind, isn't through that calf)
             if (part === 1 && y > knee && em < -R - 0.05) continue;
+            // (nor is the skirt below the knee through the raised thigh it hangs from: that lifted all of it, down to the hem,
+            // into a lump on top of the knee. The thread or so just below still is: a knee swung up fast takes that with it)
+            if (part === 0 && y < knee - 0.06 && em < -R * 0.3) continue;
             if (side2 < R * R) { const by = Math.min(0.2, Math.sqrt(R * R - side2) - em) / m; x += mx * by; yy += my * by; z += mz * by; }
           }
         }
