@@ -239,3 +239,20 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .mappick-name { font: 600 14px system-ui, sans-serif; margin-bottom: 2px; }
 .mappick button { padding: 8px 10px; border: 0; border-radius: 7px; background: rgb(255 255 255 / 0.12); color: #fff; font: 600 13px system-ui, sans-serif; text-align: left; cursor: pointer; }
 .mappick button.mappick-go { background: #2f7df6; }
+
+/* ---- a speed camera's picture of you: slid in at the right, then away ---- */
+.camera-shot { position: absolute; right: max(16px, env(safe-area-inset-right)); top: 22%; width: 268px; border-radius: 12px; overflow: hidden; background: rgb(20 26 34 / 0.86); color: #fff; font: 13px/1.35 system-ui, sans-serif; box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); pointer-events: none; z-index: 4; transform: translateX(calc(100% + 40px)); opacity: 0; visibility: hidden; transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.3s, visibility 0s 0.45s; }
+.camera-shot.in { transform: none; opacity: 1; visibility: visible; transition-delay: 0s; }
+.camera-shot[hidden] { display: none; }
+.camera-shot canvas { display: block; width: calc(100% - 12px); margin: 6px 6px 0; border-radius: 7px; }
+.camera-shot > div { padding: 8px 12px 10px; display: grid; gap: 2px; }
+.camera-shot b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.shot-top { position: relative; padding-right: 74px; }
+.shot-fine { position: absolute; right: 0; top: 0; padding: 2px 8px; border-radius: 6px; background: #c62f2f; font-weight: 700; }
+.shot-where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #dfe5ea; }
+.shot-sum { color: #b8c2cb; font-size: 12px; }
+.touch-ui .camera-shot { top: 62px; width: clamp(170px, 26vw, 220px); font-size: 12px; background: var(--ui-bg); color: var(--ui-ink); border: 1px solid var(--ui-line); }
+.touch-ui .camera-shot b { font-size: 15px; }
+.touch-ui .shot-where, .touch-ui .shot-sum { color: inherit; opacity: 0.75; }
+.touch-ui .shot-fine { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .camera-shot { transform: none; transition: opacity 0.3s, visibility 0s 0.3s; } }

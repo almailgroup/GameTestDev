@@ -3,7 +3,9 @@
 Kuwait's road signs, from the SVGs in Wikimedia Commons'
 [Category:SVG road signs in Kuwait](https://commons.wikimedia.org/wiki/Category:SVG_road_signs_in_Kuwait):
 public domain (Kuwait's own signs, from its 1988 Traffic Signs Manual), CC0, or CC BY-SA 4.0, file by
-file as below. Baked into `road-signs.webp` by `tools/build-signs.mjs` (see ASSETS.md).
+file as below. Baked into `road-signs.webp` by `tools/build-signs.mjs` (the small world's) and into
+`sign-fields.webp`, as distance fields, by `tools/build_sign_fields.py` (the real-size world's; every one
+in it is public domain or CC0: the filling-station sign isn't in it). See ASSETS.md.
 
 | Sign | Credit |
 |---|---|
@@ -30,3 +32,19 @@ file as below. Baked into `road-signs.webp` by `tools/build-signs.mjs` (see ASSE
 | `warn-signals` (Traffic signals ahead) | "KW road sign 529.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_529.svg>) by State of Kuwait (1988 Traffic Signs Manual), in the public domain. Modified: drawn into a strip of pictures (120 px, WebP). |
 | `warn-crossing` (Pedestrian crossing ahead) | "KW road sign 531.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_531.svg>) by มองโกเลีย๔๔, in the public domain. Modified: drawn into a strip of pictures (120 px, WebP). |
 | `warn-animals` (Animals (camels)) | "KW road sign 532.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_532.svg>) by มองโกเลีย๔๔, licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Modified: drawn into a strip of pictures (120 px, WebP). |
+| `give-way-plate` (The plate under it) | "KW road sign 401.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_401.svg>) by State of Kuwait, EthanL13, in the public domain. Modified: baked into distance fields. |
+| `no-entry` (No entry) | "KW road sign 421.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_421.svg>) by มองโกเลีย๔๔, licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Modified: baked into distance fields. |
+| `no-overtaking` (No overtaking) | "KW road sign 431.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_431.svg>) by State of Kuwait, in the public domain. Modified: baked into distance fields. |
+| `no-parking` (No parking) | "KW road sign 436.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_436.svg>) by State of Kuwait, in the public domain. Modified: baked into distance fields. |
+| `ahead-only` (One-way road) | "KW road sign 415.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_415.svg>) by State of Kuwait, in the public domain. Modified: baked into distance fields. |
+| `warn-merge` (Traffic merges) | "KW road sign 505R.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_505R.svg>) by มองโกเลีย๔๔, licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Modified: baked into distance fields. |
+| `warn-bends` (Bends) | "KW road sign 510R.svg" (<https://commons.wikimedia.org/wiki/File:KW_road_sign_510R.svg>) by State of Kuwait, in the public domain. Modified: baked into distance fields. |
+
+## Letters
+
+- `fonts/almarai-arabic-700-normal.woff2`: **Almarai** Bold, its Arabic letters, Copyright (c) 2019 by
+  Almarai, designed by Boutros Fonts, [SIL Open Font License 1.1](fonts/OFL-Almarai.txt). As packed by
+  [Fontsource](https://fontsource.org/fonts/almarai), unchanged.
+- `fonts/overpass-latin-700-normal.woff2`: **Overpass** Bold, its Latin letters, Copyright 2021 The
+  Overpass Project Authors (<https://github.com/RedHatOfficial/Overpass>), [SIL Open Font License
+  1.1](fonts/OFL-Overpass.txt). As packed by [Fontsource](https://fontsource.org/fonts/overpass), unchanged.

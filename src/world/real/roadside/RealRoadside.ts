@@ -4,9 +4,13 @@
  * roundabout and no entry signs, the street name plates on the town's corners, the speed cameras, and
  * the flagpoles by the civic buildings, on the big roundabouts, along the Gulf Road and at the borders.
  *
- * Each near tile (the world's life tiles, within `range`) gets one Kit (its levels of detail by the eye),
- * one picture of its lettering with its quads (text.ts), its flags written down for the flag layer, and
- * one static body of boxes for the gantries' legs and the posts (a car hits them). A tile's plan is made
+ * Each near tile (the world's life tiles, within `range`) gets one picture of its lettering (lettering.ts)
+ * and one material (signMaterial.ts), its signs and cameras (signParts.ts) joined into one mesh a 250 m
+ * patch (two: the overhead signs and the cameras stay in sight from further off), its flagpoles in a Kit
+ * with their flags written down for the flag layer, and one static body of boxes for the gantries' legs and
+ * the posts (a car hits them). A patch you come up to is swapped for one with the plates' folded rims, the
+ * clamps and bolts behind them, the gantries' walkways and lamps, joined as you near it and freed as you
+ * leave: none of it's a pixel across from where it changes. A tile's plan is made
  * in a worker, its lettering drawn and its posts built a few a frame, one tile at a time; a tile gone
  * out of reach is let go of, the flags, the body and the picture with it. A tile whose buildings'
  * outlines come in after it was built is built again once, so nothing stands in a building.
@@ -14,8 +18,7 @@
 import * as THREE from "three";
 import { FLAG_SPOTS } from "../../env/flagSpots";
 import { Kit, type KitSolid } from "../../kit/Kit";
-import { flagpole, gantry, signPost, speedCamera } from "../../kit/lib/props";
-import type { RoadSignId } from "../../kit/roadSigns";
+import { flagpole } from "../../kit/lib/props";
 import type { PhysicsWorld } from "../../../engine/physics/PhysicsWorld";
 import { TILE } from "../geo";
 import { footprint, type Site } from "../sites";
@@ -23,7 +26,12 @@ import type { RealTile } from "../types";
 import { loadRoadsideTile, type Panel, type RoadsideIndex, type RoadsideTile } from "./data";
 import type { P2, RoadsidePlan } from "./plan";
 import { runSigns, type SignsJob } from "../streetsBuilder";
-import { drawPage, pageMaterial, Quads, type PageItem } from "./text";
+import { beamsIn } from "../../traffic/vehicleRig";
+import { SPEED_CAMERAS } from "./cameras";
+import { drawPage, lettersReady, type PageItem } from "./lettering";
+import { HEAD, signMaterial } from "./signMaterial";
+import { join, type Part, type Stamp } from "./signMesh";
+import { cameraPart, cantileverPart, gantryPart, NAME, namePart, NOTE, PANEL, postPart } from "./signParts";
 
 export interface RoadsideWorld {
   lifeTiles(): Iterable<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number }>;
@@ -44,13 +52,28 @@ export interface RealRoadsideOptions {
   range?: number;
 }
 
+/** a thing of a patch: plain, and (made when it's first wanted) close */
+interface Placed extends Omit<Stamp, "part"> { plain: Part; close: () => Part }
+
+/** a patch's things, joined: plain, and close while you're by them */
+interface Patch {
+  things: Placed[];
+  x: number; z: number; /** from its middle to its furthest thing */ r: number;
+  /** close within this, and seen as far as that, m */
+  near: number; far: number;
+  plain: THREE.Mesh; close: THREE.Mesh | null;
+}
+
 interface Built {
   key: string;
   tile: RealTile;
   data: RoadsideTile | null;
   loading: boolean;
+  /** its signs (null: not built yet), and the flagpoles */
+  signs: THREE.Group | null;
+  patches: Patch[];
+  material: THREE.MeshStandardMaterial | null;
   kit: Kit | null;
-  text: THREE.Mesh | null;
   body: unknown;
   /** built with its buildings' outlines */
   outlined: boolean;
@@ -63,19 +86,28 @@ interface Built {
   page: Page | null;
   lettering: Generator<void, Page, unknown> | null;
   /** the next build, under way */
-  making: { kit: Kit; steps: Generator<void, void, unknown> } | null;
+  making: { kit: Kit; made: THREE.Mesh[]; steps: Generator<void, void, unknown> } | null;
   counts: { posts: number; names: number; gantries: number; cameras: number; poles: number; triangles: number };
 }
 
-interface Page { texture: THREE.CanvasTexture | null; rects: [number, number, number, number][]; panels: { panel: Panel; pw: number }[][] }
+type Rect = readonly [number, number, number, number];
+interface Page { texture: THREE.Texture | null; /** each gantry's panels' places in the picture and widths, m; each name's; the note's */ panels: { panel: Panel; pw: number; rect: Rect }[][]; names: Rect[]; note: Rect | null }
 
-const STEEL = "#8d9499", GALV = "#aab0b4", CONC = "#b9b2a4", BOARD = "#5c6468";
-/** the overhead panels: how high their bottom is over the road, their height, m */
-const PANEL_Y = 6.0, PANEL_H = 3.0, PLATE_W = 1.2, PLATE_H = 0.42;
+/** a patch's side, m; how near its things are shown close (the small ones; the overhead signs), and how far the small ones are seen at all */
+const PATCH = 250, SHOWN = { desktop: { near: 75, tall: 150, far: 480 }, phone: { near: 42, tall: 90, far: 320 } };
+
+/** the kinds of post made so far, close and plain (the same few dozen all over the country) */
+const PARTS = new Map<string, Part>();
+function part(key: string, near: boolean, make: (near: boolean) => Part): Part {
+  const k = `${key}|${near ? 1 : 0}`;
+  let p = PARTS.get(k);
+  if (!p) PARTS.set(k, p = make(near));
+  return p;
+}
 
 export class RealRoadside {
   readonly group = new THREE.Group();
-  readonly stats = { tiles: 0, posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0, planMs: 0, planMaxMs: 0, letterMs: 0, letterMaxMs: 0, buildMs: 0, buildMaxMs: 0 };
+  readonly stats = { tiles: 0, posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0, planMs: 0, planMaxMs: 0, letterMs: 0, letterMaxMs: 0, buildMs: 0, buildMaxMs: 0, closeMs: 0, closeMaxMs: 0 };
   /** false: none drawn (for comparing) */
   enabled = true;
   private readonly tiles = new Map<string, Built>();
@@ -111,7 +143,7 @@ export class RealRoadside {
       let b = this.tiles.get(t.key);
       if (b && b.tile !== t.tile) { this.drop(b); b = undefined; }
       if (!b) {
-        b = { key: t.key, tile: t.tile, data: null, loading: false, kit: null, text: null, body: null, outlined: false, next: null, nextOutlined: false, planning: false, page: null, lettering: null, making: null, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
+        b = { key: t.key, tile: t.tile, data: null, loading: false, signs: null, patches: [], material: null, kit: null, body: null, outlined: false, next: null, nextOutlined: false, planning: false, page: null, lettering: null, making: null, counts: { posts: 0, names: 0, gantries: 0, cameras: 0, poles: 0, triangles: 0 } };
         this.tiles.set(t.key, b);
       }
       if (!b.data && !b.loading) {
@@ -119,11 +151,11 @@ export class RealRoadside {
         const bb = b;
         void loadRoadsideTile(this.o.index, t.i, t.j).then(d => { bb.data = d; bb.loading = false; });
       }
-      const want = t.ready && b.data && !b.planning && (!b.kit || (!b.outlined && outlined.has(t.key)));
+      const want = t.ready && b.data && !b.planning && (!b.signs || (!b.outlined && outlined.has(t.key)));
       if (want && t.dist < todoDist) { todo = b; todoDist = t.dist; }
     }
     for (const b of [...this.tiles.values()]) if (!seen.has(b.key)) { this.drop(b); this.tiles.delete(b.key); }
-    if (todo && this.enabled) {
+    if (todo && this.enabled && lettersReady()) {
       const t0 = performance.now();
       // (a little a frame: its plan, its lettering, then the posts)
       const w = outlined.has(todo.key);
@@ -143,7 +175,7 @@ export class RealRoadside {
         st.letterMaxMs = Math.max(st.letterMaxMs * 0.99, st.letterMs);
       } else {
         todo.making ??= this.build(todo, todo.next, todo.page, w);
-        const end = t0 + 1.5;
+        const end = t0 + 1.2;
         let done = false;
         while (!done && performance.now() < end) done = !!todo.making.steps.next().done;
         if (done) { todo.making = null; todo.next = null; todo.page = null; }
@@ -153,6 +185,36 @@ export class RealRoadside {
       this.count();
     }
     for (const b of this.tiles.values()) b.kit?.update(eye);
+    this.detail(eye);
+    this.headlamps();
+  }
+
+  /** each patch close or plain, seen or not, by how near its nearest thing is (one patch joined a frame at most) */
+  private detail(eye: THREE.Vector3): void {
+    let one = true;
+    for (const b of this.tiles.values()) for (const p of b.patches) {
+      const out = Math.hypot(p.x - eye.x, p.z - eye.z) - p.r;
+      let d = out;
+      if (out < p.near) { d = Infinity; for (const t of p.things) d = Math.min(d, (t.x - eye.x) ** 2 + (t.y + 3 - eye.y) ** 2 + (t.z - eye.z) ** 2); d = Math.sqrt(d); }
+      if (d < p.near && !p.close && one) {
+        one = false;
+        const t0 = performance.now();
+        p.close = this.mesh(p.things.map(t => ({ ...t, part: t.close() })), b);
+        this.stats.closeMs = performance.now() - t0;
+        this.stats.closeMaxMs = Math.max(this.stats.closeMaxMs, this.stats.closeMs);
+        if (p.close) b.signs!.add(p.close);
+      } else if (p.close && d > p.near * 1.6) { b.signs!.remove(p.close); p.close.geometry.dispose(); p.close = null; }
+      const close = !!p.close && d < p.near * 1.15;
+      if (p.close) p.close.visible = close;
+      p.plain.visible = !close && out < p.far;
+    }
+  }
+
+  /** where your car's headlamps are, for the signs to send their light back */
+  private headlamps(): void {
+    const beams = beamsIn(this.o.scene), l = beams[0]!.light, k = Math.min(2.2, l.intensity / 130);
+    HEAD.at.value.set(l.position.x, l.position.y, l.position.z, k);
+    if (k > 0) HEAD.way.value.set(l.target.position.x - l.position.x, 0, l.target.position.z - l.position.z).normalize();
   }
 
   /** the plan of a near tile (for the checks in the console) */
@@ -193,90 +255,80 @@ export class RealRoadside {
     const items: PageItem[] = [];
     const panels = p.gantries.map(g => {
       // (ahead on the left, the exit on the right: over the lanes it leaves from)
-      const ps = [...g.panels].sort((a, c) => a[3] - c[3]);
+      const all = [...g.panels].sort((a, c) => a[3] - c[3]), ps = g.kind === 0 ? all : all.slice(-1);
       const span = 2 * (g.half + 2.2), n = ps.length;
-      const pw = g.kind === 0 ? Math.min(6.2, (span - 1.2) / Math.max(1, n) - 0.3) : Math.min(6.2, Math.max(3.6, g.half * 0.9));
-      return ps.map(panel => { items.push({ kind: "panel", panel, aspect: pw / PANEL_H }); return { panel, pw }; });
+      const pw = g.kind === 0 ? Math.min(PANEL.most, (span - 1.2) / Math.max(1, n) - PANEL.gap) : Math.min(PANEL.most, Math.max(3.6, g.half * 0.9));
+      return ps.map(panel => ({ panel, pw, item: items.push({ kind: "panel", panel, aspect: pw / PANEL.h }) - 1 }));
     });
-    for (const nm of p.names) items.push({ kind: "plate", ar: nm.ar, en: nm.en, main: nm.main, aspect: PLATE_W / PLATE_H });
-    return { ...(yield* drawPage(items)), panels };
+    const names = p.names.map(nm => items.push({ kind: "plate", ar: nm.ar, en: nm.en, aspect: NAME.w / NAME.h }) - 1);
+    const note = p.posts.some(s => s.note) ? items.push({ kind: "note", aspect: NOTE.w / NOTE.h }) - 1 : -1;
+    const { texture, rects } = yield* drawPage(items, this.o.mobile);
+    return { texture, panels: panels.map(ps => ps.map(q => ({ panel: q.panel, pw: q.pw, rect: rects[q.item]! }))), names: names.map(i => rects[i]!), note: rects[note] ?? null };
   }
 
   /** a tile's signs built, a few posts a step */
-  private build(b: Built, p: RoadsidePlan, page: Page, withOutlines: boolean): { kit: Kit; steps: Generator<void, void, unknown> } {
+  private build(b: Built, p: RoadsidePlan, page: Page, withOutlines: boolean): NonNullable<Built["making"]> {
     const [i, j] = b.key.split("_").map(Number) as [number, number];
-    const origin: [number, number] = [i * TILE, j * TILE];
-    const solids: KitSolid[] = [];
-    const k = new Kit(`roadside ${b.key}`, s => solids.push(s), 250, origin);
-    return { kit: k, steps: this.building(b, p, page, withOutlines, k, solids, origin) };
+    const solids: KitSolid[] = [], made: THREE.Mesh[] = [];
+    const k = new Kit(`roadside ${b.key}`, s => solids.push(s), PATCH, [i * TILE, j * TILE]);
+    return { kit: k, made, steps: this.building(b, p, page, withOutlines, k, solids, made) };
   }
 
-  private *building(b: Built, p: RoadsidePlan, page: Page, withOutlines: boolean, k: Kit, solids: KitSolid[], origin: [number, number]): Generator<void, void, unknown> {
-    const panelsOf = page.panels;
-    const quads = new Quads(origin);
-    let item = 0;
+  private *building(b: Built, p: RoadsidePlan, page: Page, withOutlines: boolean, k: Kit, solids: KitSolid[], made: THREE.Mesh[]): Generator<void, void, unknown> {
+    const lots = new Map<string, { tall: boolean; things: Placed[] }>();
+    const put = (tall: boolean, x: number, y: number, z: number, yaw: number, make: { key: string; part: (near: boolean) => Part } | ((near: boolean) => Part), rects?: Rect[]) => {
+      const key = `${Math.floor(x / PATCH)}_${Math.floor(z / PATCH)}_${tall}`, lot = lots.get(key) ?? lots.set(key, { tall, things: [] }).get(key)!;
+      const of = typeof make === "function" ? make : (near: boolean) => part(make.key, near, make.part);
+      lot.things.push({ x, y, z, yaw, seed: ((Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663)) >>> 5 & 255, plain: of(false), close: () => of(true), ...(rects ? { rects } : {}) });
+    };
     // -- the overhead signs
     for (const [gi, g] of p.gantries.entries()) {
-      const off = g.half + 2.2, ps = panelsOf[gi]!;
-      k.place(g.x, g.y, g.z, g.yaw, () => {
-        if (g.kind === 0) {
-          gantry(k, 2 * off, []);
-          // (footings down to the verge, which may be lower than the road)
-          k.lod(1);
-          for (const s of [-1, 1]) k.box(s * off, -2, 0, 0.8, 2, 1.7, CONC);
-          const n = ps.length, gap = 0.3;
-          ps.forEach(({ panel, pw }, q) => {
-            const x = n === 1 && panel[3] === 1 ? Math.max(0, g.half - pw / 2) : (q - (n - 1) / 2) * (pw + gap);
-            this.board(k, quads, g, x, pw, page.rects[item++]!);
-          });
-        } else {
-          // (a cantilever: one post on the right-hand verge, its arm out over the right-hand lanes)
-          const { pw } = ps[0]!, xc = Math.max(-g.half + pw / 2, g.half - pw / 2 - 0.4), xa = xc - pw / 2 - 0.3;
-          k.lod(0);
-          k.cyl(off, -1.5, 0, 0.24, 10.1, STEEL, { seg: 10 });
-          k.lod(1);
-          k.box(off, -2, 0, 1.1, 2.4, 1.1, CONC);
-          k.lod(0);
-          for (const y of [6.9, 8.5]) k.beam(off, y, 0, xa, y, 0, 0.2, STEEL);
-          k.lod(1);
-          const m = Math.max(2, Math.round((off - xa) / 2));
-          for (let q = 0; q < m; q++) {
-            const xA = off - q * (off - xa) / m, xB = off - (q + 1) * (off - xa) / m;
-            k.beam(xA, q % 2 ? 8.5 : 6.9, 0, xB, q % 2 ? 6.9 : 8.5, 0, 0.08, STEEL);
-          }
-          k.solid(off, 0, 0.6, 0.6, -1, 8.6);
-          this.board(k, quads, g, xc, pw, page.rects[item++]!);
-          for (let q = 1; q < ps.length; q++) item++;
-        }
-      });
+      const off = g.half + 2.2, ps = page.panels[gi]!, rects = ps.map(q => q.rect), n = ps.length;
+      // (green on a motorway, but for a way off it that's only to a street)
+      const green = (q: Panel) => g.motorway && (q[3] === 0 || !!q[2]);
+      if (g.kind === 0) {
+        const xs = ps.map(({ panel, pw }, q) => ({ x: n === 1 && panel[3] === 1 ? Math.max(0, g.half - pw / 2) : (q - (n - 1) / 2) * (pw + PANEL.gap), w: pw, green: green(panel) }));
+        put(true, g.x, g.y, g.z, g.yaw, near => gantryPart(off, xs, near), rects);
+        k.place(g.x, g.y, g.z, g.yaw, () => { for (const s of [-1, 1]) k.solid(s * off, 0, 0.8, 2.7, -1, 8.2); });
+      } else {
+        // (one post on the right-hand verge, its arms out over the right-hand lanes)
+        const { pw, panel } = ps[0]!, xc = Math.max(-g.half + pw / 2, g.half - pw / 2 - 0.4);
+        put(true, g.x, g.y, g.z, g.yaw, near => cantileverPart(off, xc, pw, green(panel), near), rects);
+        k.place(g.x, g.y, g.z, g.yaw, () => k.solid(off, 0, 0.9, 0.9, -1, 8.8));
+      }
       yield;
     }
     // -- the posts of road signs
     for (const s of p.posts) {
-      k.place(s.x, s.y, s.z, s.yaw, () => {
-        k.lod(s.signs.length > 1 || s.scale > 1.2 ? 1 : 2);
-        if (s.signs[0] === "no-entry") noEntry(k);
-        else signPost(k, s.signs as RoadSignId[], { scale: s.scale, clear: s.scale > 1.2 ? 2.4 : 2.1 });
-        k.solid(0, 0, 0.12, 0.12, 0, 2.6);
-      });
+      const clear = s.scale > 1.2 ? 2.3 : 2.1, note = !!s.note && !!page.note;
+      put(false, s.x, s.y, s.z, s.yaw, { key: `${s.signs.join()}|${s.scale}|${note}`, part: near => postPart(s.signs, s.scale, clear, near, note) }, note ? [page.note!] : undefined);
+      k.place(s.x, s.y, s.z, s.yaw, () => k.solid(0, 0, 0.12, 0.12, 0, 2.6));
       yield;
     }
     // -- the street name plates (the plate out along +x, both sides lettered)
-    for (const nm of p.names) {
-      const r = page.rects[item++]!;
-      k.place(nm.x, nm.y, nm.z, nm.yaw, () => {
-        k.lod(2);
-        k.cyl(0, 0, 0, 0.04, 2.95, GALV, { seg: 6 });
-        k.box(PLATE_W / 2 + 0.06, 2.45, 0, PLATE_W + 0.04, PLATE_H + 0.04, 0.03, BOARD);
-        for (const y of [2.52, 2.78]) k.box(0.05, y, 0, 0.1, 0.04, 0.07, STEEL);
-      });
-      quads.add(nm.x, nm.y, nm.z, nm.yaw, PLATE_W / 2 + 0.06, 2.45, 0.017, PLATE_W, PLATE_H, r);
-      quads.add(nm.x, nm.y, nm.z, nm.yaw, PLATE_W / 2 + 0.06, 2.45, -0.017, PLATE_W, PLATE_H, r, true);
+    for (const [i, nm] of p.names.entries()) {
+      put(false, nm.x, nm.y, nm.z, nm.yaw, { key: "name", part: namePart }, [page.names[i]!]);
       yield;
     }
     // -- the speed cameras
-    for (const c of p.cameras) k.place(c.x, c.y, c.z, c.yaw, () => { speedCamera(k); k.solid(0, 0, 0.6, 0.6, 0, 5.4); });
+    for (const c of p.cameras) {
+      put(true, c.x, c.y, c.z, c.yaw, { key: c.kind, part: near => cameraPart(c.kind, near) });
+      k.place(c.x, c.y, c.z, c.yaw, () => k.solid(0, 0, 0.5, 0.5, 0, c.kind === "pole" ? 4.9 : 3.4));
+    }
     yield;
+    // -- joined, a patch at a time
+    const material = signMaterial(page.texture, this.o.mobile), patches: Patch[] = [], shown = this.o.mobile ? SHOWN.phone : SHOWN.desktop;
+    let triangles = 0;
+    for (const { tall, things } of lots.values()) {
+      const plain = this.mesh(things.map(t => ({ ...t, part: t.plain })), b, material);
+      if (!plain) continue;
+      made.push(plain);
+      triangles += plain.geometry.index!.count / 3;
+      let x = 0, z = 0;
+      for (const t of things) { x += t.x / things.length; z += t.z / things.length; }
+      patches.push({ things, x, z, r: Math.max(...things.map(t => Math.hypot(t.x - x, t.z - z))) + (tall ? 12 : 1), near: tall ? shown.tall : shown.near, far: tall ? Infinity : shown.far, plain, close: null });
+      yield;
+    }
     // -- the flagpoles, on the ground where they stand
     for (const f of p.poles) {
       const y = this.o.world.floorAt(f.x, f.z);
@@ -285,31 +337,45 @@ export class RealRoadside {
     }
     yield* k.finishing();
     // (in place of the one there was, all at once)
-    if (b.kit) this.clear(b);
+    this.clear(b);
     b.outlined = withOutlines;
     b.kit = k;
-    const g = k.group;
-    this.group.add(g);
-    if (page.texture) {
-      b.text = quads.mesh(pageMaterial(page.texture), 0.3);
-      if (b.text) { b.text.name = `roadside ${b.key} lettering`; g.attach(b.text); }
-    }
+    this.group.add(k.group);
+    b.signs = new THREE.Group();
+    b.signs.name = `roadside ${b.key} signs`;
+    b.patches = patches;
+    b.material = material;
+    for (const m of made) b.signs.add(m);
+    this.group.add(b.signs);
+    SPEED_CAMERAS.set(b.key, p.cameras);
     if (this.o.physics && solids.length) {
       const boxes = solids.filter(s => s.w > 0.02 && s.d > 0.02 && s.y1 - s.y0 > 0.02)
         .map(s => ({ size: { x: s.w, y: s.y1 - s.y0, z: s.d }, pos: { x: s.x, y: (s.y0 + s.y1) / 2, z: s.z }, yaw: s.yaw }));
       if (boxes.length) b.body = this.o.physics.addBoxes(boxes, { friction: 0.6 });
     }
-    b.counts = { posts: p.posts.length, names: p.names.length, gantries: p.gantries.length, cameras: p.cameras.length, poles: p.poles.length, triangles: k.triangles + quads.count * 2 };
+    b.counts = { posts: p.posts.length, names: p.names.length, gantries: p.gantries.length, cameras: p.cameras.length, poles: p.poles.length, triangles: k.triangles + triangles };
   }
 
-  /** an overhead panel: its board on the truss's front, its lettered face (the frame: the sign's) */
-  private board(k: Kit, quads: Quads, g: { x: number; y: number; z: number; yaw: number }, x: number, pw: number, r: [number, number, number, number]): void {
-    const zf = 0.45 + 0.16;
-    k.lod(0);
-    k.box(x, PANEL_Y - 0.05, zf - 0.06, pw + 0.12, PANEL_H + 0.1, 0.1, BOARD);
-    k.lod(1);
-    for (const u of [-pw / 3, pw / 3]) k.box(x + u, PANEL_Y + 0.2, 0.25, 0.12, PANEL_H - 0.4, 0.3, STEEL);
-    quads.add(g.x, g.y, g.z, g.yaw, x, PANEL_Y, zf + 0.002, pw, PANEL_H, r);
+  /** things joined into a mesh of a tile's */
+  private mesh(stamps: Stamp[], b: Built, material = b.material!): THREE.Mesh | null {
+    if (!stamps.length) return null;
+    const ox = Math.floor(stamps[0]!.x / PATCH) * PATCH, oz = Math.floor(stamps[0]!.z / PATCH) * PATCH, a = join(stamps, [ox, oz]);
+    if (!a) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(a.pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(a.nor, 4, true));
+    g.setAttribute("color", new THREE.BufferAttribute(a.col, 4, true));
+    g.setAttribute("uv", new THREE.BufferAttribute(a.uv, 2, true));
+    g.setAttribute("aSg", new THREE.BufferAttribute(a.sg, 4, true));
+    g.setIndex(new THREE.BufferAttribute(a.idx, 1));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, material);
+    m.name = `roadside ${b.key} signs`;
+    m.position.set(ox, 0, oz);
+    m.updateMatrix();
+    m.matrixAutoUpdate = false;
+    m.castShadow = m.receiveShadow = true;
+    return m;
   }
 
   private clear(b: Built): void {
@@ -318,13 +384,15 @@ export class RealRoadside {
       this.group.remove(g);
       this.scrap(b.kit);
     }
-    if (b.text) {
-      const m = b.text.material as THREE.MeshStandardMaterial;
-      m.map?.dispose();
-      m.dispose();
+    if (b.signs) {
+      this.group.remove(b.signs);
+      for (const m of b.signs.children) (m as THREE.Mesh).geometry.dispose();
+      (b.material!.userData.page as THREE.Texture | null)?.dispose();
+      b.material!.dispose();
+      SPEED_CAMERAS.set(b.key, null);
     }
     if (b.body && this.o.physics) this.o.physics.remove(b.body as never);
-    b.kit = null; b.text = null; b.body = null;
+    b.kit = null; b.signs = null; b.material = null; b.patches = []; b.body = null;
   }
 
   /** a kit's meshes and flags let go of */
@@ -336,7 +404,7 @@ export class RealRoadside {
 
   /** a build under way given up */
   private unmake(b: Built): void {
-    if (b.making) this.scrap(b.making.kit);
+    if (b.making) { this.scrap(b.making.kit); for (const m of b.making.made) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
     b.making = null;
   }
 
@@ -352,7 +420,7 @@ export class RealRoadside {
     const s = this.stats;
     s.tiles = s.posts = s.names = s.gantries = s.cameras = s.poles = s.triangles = 0;
     for (const b of this.tiles.values()) {
-      if (!b.kit) continue;
+      if (!b.signs) continue;
       s.tiles++;
       s.posts += b.counts.posts; s.names += b.counts.names; s.gantries += b.counts.gantries;
       s.cameras += b.counts.cameras; s.poles += b.counts.poles; s.triangles += b.counts.triangles;
@@ -367,12 +435,4 @@ function keepOnly<T>(list: T[], keep: (t: T) => boolean): boolean {
   const gone = n !== list.length;
   list.length = n;
   return gone;
-}
-
-/** No entry: the red disc with its white bar, on a post (facing +z) */
-function noEntry(k: Kit): void {
-  k.cyl(0, 0, 0, 0.038, 2.9, GALV, { seg: 6 });
-  k.cyl(0, 2.45, 0.05, 0.38, 0.02, "#c8102e", { axis: "z", seg: 20, night: 0.12 });
-  k.box(0, 2.38, 0.072, 0.5, 0.14, 0.006, "#f6f6f2", { night: 0.12 });
-  k.cyl(0, 2.45, 0.03, 0.39, 0.02, "#9ea5a9", { axis: "z", seg: 20 });
 }

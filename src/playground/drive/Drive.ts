@@ -19,7 +19,7 @@ import { carLods, pickVariant, vehicleKind, type CarLods, type VehicleKind } fro
 import { MODELS, mixOf, pickModel, type Want } from "../../world/traffic/catalog";
 import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
-import { PlatePair, plateFor, type PlateNo } from "../../world/traffic/plates";
+import { PlatePair, plateFor, plateText, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { blinkAt } from "../../world/traffic/carGlow";
 import { ENV } from "../../world/env/shared";
@@ -363,6 +363,19 @@ export class Drive {
     if (!c?.live) return null;
     return { name: c.spec.label, speed: c.live.forwardSpeed, ...c.live.engine };
   }
+
+  /** The car the player has the wheel of (not one they're getting in or out of), its number, and where and how it goes: for the speed cameras. */
+  get atWheel(): { id: number; car: { x: number; y: number; z: number; yaw: number; speed: number; length: number; plate: string } } | null {
+    const c = this.driven;
+    if (!c?.live || this.board) return null;
+    const w = this.wheelOf;
+    if (w.id !== c.id) { w.id = c.id; w.car.length = c.spec.length; w.car.plate = plateText(c.plates.plate); }
+    w.car.x = c.pos.x; w.car.y = c.pos.y; w.car.z = c.pos.z; w.car.yaw = yawOf(c.rot); w.car.speed = c.live.forwardSpeed;
+    return w;
+  }
+  private readonly wheelOf = { id: -1, car: { x: 0, y: 0, z: 0, yaw: 0, speed: 0, length: 0, plate: "" } };
+  /** the headlights' beam of a car without lamps of its own: dark otherwise, and lent then (a speed camera's flash) */
+  get spareBeam(): THREE.SpotLight { return this.lamp; }
 
   /**
    * Once a frame, before the controls: getting in and out (E, or Y on a controller), bringing a

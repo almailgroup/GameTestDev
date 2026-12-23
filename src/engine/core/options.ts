@@ -46,6 +46,8 @@ export interface OptionValues {
   "gameplay.speed": SpeedUnit;
   "gameplay.miniMap": boolean;
   "gameplay.placeNames": boolean;
+  /** a speed camera shows you the picture it took */
+  "gameplay.cameraPictures": boolean;
   /** the hour, 0 … 24; null: the game's own start */
   "world.time": number | null;
   /** how long a day lasts, minutes (0: the clock stands) */
@@ -54,6 +56,8 @@ export interface OptionValues {
   /** × the game's own */
   "access.shake": number;
   "access.widen": boolean;
+  /** no sudden flashes of light */
+  "access.gentleFlash": boolean;
 }
 export type OptionName = keyof OptionValues;
 
@@ -87,11 +91,13 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.speed": ["kmh", one("kmh", "mph")],
   "gameplay.miniMap": [true, bool],
   "gameplay.placeNames": [true, bool],
+  "gameplay.cameraPictures": [true, bool],
   "world.time": [null, num(0, 24)],
   "world.day": [48, num(0, 1440)],
   "world.weather": ["clear", one("clear", "winter", "toz")],
   "access.shake": [1, num(0, 1)],
   "access.widen": [true, bool],
+  "access.gentleFlash": [false, bool],
 };
 export const OPTION_NAMES = Object.keys(SPEC) as OptionName[];
 

@@ -660,8 +660,11 @@ Commons' [Category:SVG road signs in Kuwait](https://commons.wikimedia.org/wiki/
 Kuwait's own signs from its 1988 Traffic Signs Manual (public domain), and redrawings by
 [มองโกเลีย๔๔](https://commons.wikimedia.org/wiki/User:%E0%B8%A1%E0%B8%AD%E0%B8%87%E0%B9%82%E0%B8%81%E0%B9%80%E0%B8%A5%E0%B8%B5%E0%B8%A2%E0%B9%94%E0%B9%94)
 (CC0, public domain, and the filling-station sign under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
-and Fry1989 (public domain). Modified: drawn into one strip of pictures. The credit line for each
-file is in [`public/assets/signs/CREDITS.md`](public/assets/signs/CREDITS.md).
+and Fry1989 (public domain). Modified: drawn into one strip of pictures; and the public domain and CC0 ones into distance fields
+(`sign-fields.webp`). The credit line for each file is in
+[`public/assets/signs/CREDITS.md`](public/assets/signs/CREDITS.md). The real-size world's road signs are
+lettered in **Almarai** (© 2019 Almarai) and **Overpass** (© 2021 The Overpass Project Authors), both under
+the SIL Open Font License 1.1.
 
 The sound loops (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
 all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given
