@@ -150,6 +150,8 @@ const ROUND_IN = 30, ROUND_SECS = 4, ROUND_BACK = 9.5;
 const HURRY = 12, HEARD = 40;
 /** a turn's made wider, where the roads have the length for it, till it's taken at this (m/s); its curve starts and ends no further from the junction than this, and one straight on into the next road no further than that, m */
 const TURN_GOAL = 4.4, TURN_WIDE = 15, RUN_ON = 45;
+/** no turn's worth making slower than this (m/s): another lane to come out in is looked for */
+const TIGHT = 1.5;
 /** a piece of road shorter than this between two junctions is only a part of them: a turn onto it carries straight on to where it leads, m */
 const SCRAP = 6;
 /** and shorter than this, with nothing at its near end but the road that runs on into it, there's nowhere to wait on it: the junction at its far end is waited for before it, m */
@@ -1906,7 +1908,9 @@ export class Traffic {
           // hard, if they'll make it before it's red; and nothing waits for ever)
           else if (c.late > st.signal.patience || (light === "amber" ? hard > (made ? Math.min(EASY, who.gamble) : 4.6) : d + 0.3 < stop)) c.ran = st.signal;
           else {
-            brake = Math.min(brake, follow(c.v, d, 0, c, 0.6));
+            // (the restless stop a little short, and after a while creep up to the line)
+            const shy = who.bold > 0.55 && c.late < 5 + who.react * 6 ? 1.5 : 0, spare = d - c.v * c.v / 5;
+            brake = Math.min(brake, follow(c.v, shy > 0 && spare > 0 ? d - (shy < spare ? shy : spare) : d, 0, c, 0.6));
             room = Math.min(room, d);
             halted = true;
           }
@@ -1926,7 +1930,7 @@ export class Traffic {
       const round = link.round === true, out = B.twoWay ? d : 1;
       // (how long that takes, s: the swing round is slow, and nobody should have to brake for it)
       const since = round ? (pushing ? 4.2 : 5.5) : pushing ? 0.8 : 2, clear = pushing ? 3 : 6;
-      const lat = B.offset(d, laneOn(c, link));
+      const lat = B.offset(d, c.fit !== null ? c.fit.to : laneOn(c, link));
       // (an opening takes one at a time: two coming through from either side would meet in the middle)
       const u = c.u, user = u ? u.user : null;
       // (nearly in the junction, with its turn at it: it goes on, and falls in with what's on the road there)
@@ -3014,7 +3018,10 @@ export class Traffic {
 
   /** Having chosen a link (or changed lane since): where its turn starts and comes out, how long it'll be, and how fast. */
   private foresee(c: Car, link: Link): void {
-    const f = this.fitting(c.path!, c.dir, link, c.lane, laneOn(c, link));
+    const own = laneOn(c, link);
+    let f = this.fitting(c.path!, c.dir, link, c.lane, own);
+    // (round a sharp corner into a wide road the kerb lanes meet too far back to be turned between: it swings out into the next one in)
+    if (f.tv < TIGHT && link.side > 0 && !link.round) for (let to = own - 1; to >= 0 && f.tv < TIGHT; to--) { const g = this.fitting(c.path!, c.dir, link, c.lane, to); if (g.tv > f.tv) f = g; }
     c.fit = f;
     c.lead = f.lead; c.tn = f.entry; c.tl = f.tl; c.tv = f.tv;
     // (still in the turn before, and out of it too late to start this one where it should: it'll be tighter, so slower)
@@ -3150,7 +3157,7 @@ export class Traffic {
     if (link.junction && c.jn !== link.junction) { this.leave(c); this.enter(link.junction, c, link); }
     c.within = c.jn !== null;
     if (c.u) { c.u.user = c; c.through = c.u; }
-    const lane = laneOn(c, link), lat = B.offset(d, lane);
+    const lane = f.to, lat = B.offset(d, lane);
     const mid = from.offset(c.dir, c.lane);
     pose(from, c.s, mid, c.seg);
     const x = OX, z = OZ, hx = OTX * c.dir, hz = OTZ * c.dir, k0 = bendOf(mid, c.dir), late = Math.abs(c.s - end) > 1.5;
@@ -3169,7 +3176,7 @@ export class Traffic {
       entry += d * more * 3;
       seg = pose(B, entry, lat, 0);
       bendSet(c.curve, x, z, hx, hz, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d));
-      c.tv = speedRound(link);
+      c.tv = Math.max(0.8, speedRound(link));
     }
     else bendLike(c.curve, x, z, hx, hz, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d), f.r0, f.r1);
     c.tl = BLEN;

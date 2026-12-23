@@ -254,7 +254,8 @@ describe("the traffic's lamps", () => {
       expect(h).toBe(0);
       expect(b).toBeGreaterThanOrEqual(0); expect(b).toBeLessThanOrEqual(1);
       expect(r).toBe(0);
-      expect([0, 1, 2]).toContain(w);
+      // (3: both sides at once, their hazard lights)
+      expect([0, 1, 2, 3]).toContain(w);
     }
     expect(l.some(([, b]) => b > 0.99)).toBe(true);
     expect(scene.children.some(o => o.name === "lamp glow" && (o as THREE.InstancedMesh).count > l.filter(([, , , w]) => w !== 1).length * 3)).toBe(false);
@@ -282,7 +283,9 @@ describe("the traffic's lamps", () => {
       for (let i = 0; i < 1800 || (seen <= 60 && i < 18000); i++) {
         ENV.time.value += 1 / 30;
         t.update(1 / 30, focus);
-        const cars = t.near(focus.x, focus.z, 900).filter(c => c.ind !== 0);
+        const all = t.near(focus.x, focus.z, 900), cars = all.filter(c => c.ind !== 0);
+        // (somebody flashing their headlamps, or with both sides going, has more lamps lit: another time)
+        if (all.some(c => c.flash > 0 || c.ind === 2)) continue;
         const m = scene.children.find(o => o.name === "lamp glow") as THREE.InstancedMesh | undefined, n = m?.count ?? 0;
         const blink = blinkAt(ENV.time.value);
         if (blink === 0 || !cars.length) { expect(n).toBe(0); continue; }
