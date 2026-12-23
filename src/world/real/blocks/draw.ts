@@ -1139,11 +1139,17 @@ function fuel(c: Ctx, b: RealBuilding, ring: P2[]): void {
       const p = rectAt({ ...rect, x: cp[0], z: cp[1], a: ca, b: cb }, s, t);
       g.box(p[0], base, p[1], 0.5, 5.2, 0.5, yaw, paint(F.trim));
       c.box(p[0], base, p[1], 0.25, 0.25, base + 5.2, yaw);
-      g.box(p[0], base, p[1] + 1.4, 0.7, 1.7, 1.1, yaw, paint(F.trim, { glow: 0.2 }));
+      // (a pump either side of the column on its raised island, a screen on each face)
+      g.box(p[0], base - 0.2, p[1], 1.5, 0.36, Math.min(6, cb * 1.6), yaw, paint("#b9b5ab"));
+      for (const e of [-1, 1]) {
+        const q = rectAt({ ...rect, x: p[0], z: p[1], a: 1, b: 1 }, 0, e * Math.min(1.5, cb * 0.6));
+        g.box(q[0], base + 0.16, q[1], 0.6, 1.75, 0.95, yaw, paint(F.trim)); g.box(q[0], base + 1.91, q[1], 0.66, 0.22, 1.0, yaw, paint(F.fascia, { glow: 0.3 })); g.box(q[0], base + 1.2, q[1], 0.64, 0.42, 0.6, yaw, paint("#20262b", { glow: 0.25 }));
+      }
     }
   }
   const kp = rectAt(rect, 0, -0.72), kw = Math.min(rect.a * 1.4, 14), kd = Math.min(rect.b * 0.5, 7);
   g.box(kp[0], base, kp[1], kw, 4.2, kd, yaw, paint("#ece8de", { layer: Layer.Panels }));
+  if (lod === 0) { const f = rectAt({ ...rect, x: kp[0], z: kp[1], a: 1, b: 1 }, 0, kd / 2); g.box(f[0], base + 0.3, f[1], kw * 0.82, 2.7, 0.12, yaw, paint("#3f5661", { glow: 0.5 })); for (let i = 0; i <= 5; i++) { const q = rectAt({ ...rect, x: f[0], z: f[1], a: 1, b: 1 }, (i / 5 - 0.5) * kw * 0.82, 0); g.box(q[0], base, q[1], 0.12, 3.05, 0.2, yaw, paint("#d9dcdc")); } }
   c.box(kp[0], base, kp[1], kw / 2, kd / 2, base + 4.2, yaw);
   g.box(kp[0], base + 3.4, kp[1], kw + 0.1, 0.8, kd + 0.1, yaw, paint(F.fascia, { glow: 0.35 }), false);
 }

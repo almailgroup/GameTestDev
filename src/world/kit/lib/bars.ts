@@ -3,7 +3,7 @@ import type { Col, Kit, Shape } from "../Kit";
 /** what's fixed to a wall facing +z (z: the wall's face), with nothing on the sides nobody sees */
 
 /** a flat strip lying on the wall: a window's bar, a joint, a pane */
-export function strip(k: Kit, x: number, y: number, z: number, w: number, h: number, col: Col, o?: Shape): void {
+export function strip(k: Kit, x: number, y: number, z: number, w: number, h: number, col: Col, o?: Shape & { both?: boolean }): void {
   k.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], col, o);
 }
 

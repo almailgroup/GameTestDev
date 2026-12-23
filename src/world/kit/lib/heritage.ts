@@ -4,6 +4,7 @@ import * as props from "./props";
 import * as desert from "./desert";
 import * as shops from "./commerce";
 import { flatRoof } from "./roofs";
+import { strip } from "./bars";
 import { dayBoat } from "./boats";
 
 /**
@@ -851,23 +852,45 @@ export function alKout(k: Kit, w = 140, d = 72, seed = 1, out: Sink | null = nul
 function canalChalet(k: Kit, seed: number, seaY: number, out: Sink | null): void {
   const r = rng(seed), accent = pick(r, ["#2f8f8a", "#c9a26a", "#1f5f9a", "#9a9a92"]);
   k.lod(0);
-  k.box(0, 0, -3, 11, 3.6, 9, WHITE);
-  k.box(-1, 3.6, -3.6, 8.5, 3.2, 7.4, "#f8f6f0");
+  k.box(0, -0.3, -3, 11, 3.9, 9, WHITE, { grain: "ashlar", sat: true });
+  k.box(-1, 3.6, -3.6, 8.5, 3.2, 7.4, "#f8f6f0", { grain: "ashlar", sat: true });
+  k.box(-1, 6.8, -3.4, 9.6, 0.22, 8.6, "#f1ede4"); k.box(-1, 7.02, -3.4, 9.2, 0.1, 8.2, accent, { sat: true });
   k.solid(0, -3, 11, 9, 0, 3.6);
   k.solid(-1, -3.6, 8.5, 7.4, 3.6, 6.8);
   k.lod(1);
-  k.box(0, 0.2, 1.52, 8, 3, 0.05, GLASS, { night: 0.45, gloss: 0.7 });
-  k.box(-1, 3.9, 0.12, 6, 2.5, 0.05, GLASS, { night: 0.35, gloss: 0.7 });
-  k.box(3.3, 3.6, -1, 4.2, 0.9, 0.05, "#e9eef0", { gloss: 0.6 });
-  k.box(0, 6.8, -3.6, 9, 0.25, 7.8, accent);
+  // (the front: glass to the floor on the water, in its frames; stone cladding by it; the balcony on the lower roof behind glass)
+  const pane = (x: number, y: number, z: number, w: number, h: number, n: number, o: Shape) => {
+    strip(k, x, y, z + 0.02, w, h, GLASS, o); k.lod(2);
+    for (let q = 0; q <= n; q++) strip(k, x - w / 2 + w * q / n, y, z + 0.05, 0.08, h, "#3a4046"); strip(k, x, y + h - 0.04, z + 0.05, w + 0.08, 0.08, "#3a4046"); strip(k, x, y - 0.03, z + 0.05, w + 0.08, 0.08, "#3a4046");
+    k.lod(1);
+  };
+  k.box(4.2, 0, 1.55, 2, 3.6, 0.16, accent === "#9a9a92" ? "#8a7a64" : "#b9a98c", { grain: "stone" });
+  pane(-0.8, 0.15, 1.5, 7.4, 2.9, 4, { night: 0.45, gloss: 0.7 });
+  pane(-1, 3.85, 0.1, 6.6, 2.55, 3, { night: 0.35, gloss: 0.7 });
+  k.box(0, 3.6, -3, 10.9, 0.04, 8.9, "#cbbfa8", { sat: true }); k.box(0, 3.3, 1.7, 11.3, 0.34, 0.5, "#f1ede4");
+  strip(k, 0, 3.64, 1.85, 10.8, 0.95, "#c9d8dc", { gloss: 0.8, both: true }); k.box(0, 4.58, 1.85, 10.9, 0.06, 0.08, "#dfe4e6", { sat: true });
+  k.quad([5.42, 3.64, 1.85], [5.42, 3.64, -7.4], [5.42, 4.6, -7.4], [5.42, 4.6, 1.85], "#c9d8dc", { gloss: 0.8, both: true });
+  // (the road side: the door under its slab, small windows; windows at the ends; the plant and the water tank on the roof)
+  k.place(0, 0, -7.5, Math.PI, () => {
+    strip(k, 1.6, 0, 0.03, 1.3, 2.4, "#6b4a30"); strip(k, 1.6, 0, 0.02, 1.6, 2.55, "#efe9dc"); k.box(1.6, 2.7, 0.7, 2.6, 0.16, 1.5, accent);
+    for (const x of [-3, 4]) pane(x, 1.1, 0, 1.4, 1.3, 2, { night: 0.35, gloss: 0.7 });
+    k.box(-1.6, 0, 0.35, 1.2, 0.95, 0.5, "#d6d6d0");
+  });
+  k.place(-1, 0, -7.3, Math.PI, () => { for (const x of [-2.4, 0.2, 2.6]) pane(x, 4.7, 0, 1.1, 1.3, 2, { night: 0.3, gloss: 0.7 }); });
+  for (const e of [-1, 1]) {
+    k.place(e * 5.5, 0, -3, e * HALF, () => { for (const x of [-2.4, 1.6]) pane(x, 0.9, 0, 1.5, 1.7, 2, { night: 0.4, gloss: 0.7 }); });
+    k.place(-1 + e * 4.25, 0, -3.6, e * HALF, () => pane(e, 4.5, 0, 2, 1.7, 2, { night: 0.35, gloss: 0.7 }));
+  }
+  k.box(-3.6, 7.12, -5, 1.8, 0.95, 1.1, "#c9ccc8"); k.cyl(1.6, 7.1, -5.4, 0.6, 1.2, "#e9e6dd", { seg: 10 });
   flat(k, 0, 4, 12, 4, "#d9cbb0", 0.06);
   // its dock, a boat or a jet ski
-  k.box(3.5, 0.0, 10.5, 2.2, 0.3, 4, "#a98a62");
+  k.box(3.5, 0.12, 10.5, 2.2, 0.18, 4, "#a98a62");
+  for (const x of [2.6, 4.4]) for (const z of [9, 12.2]) k.cyl(x, seaY - 0.6, z, 0.12, 1.5, "#7d6648", { seg: 6 });
   k.solid(3.5, 10.5, 2.2, 4, seaY - 0.5, 0.3);
   if (r() < 0.6) k.place(-1.2, seaY, 11.5, 0, () => speedboat(k, accent, seed));
-  else k.place(-1.2, seaY + 0.25, 11.5, 0, () => props.jetSki(k, pick(r, ["#d9372c", "#f2c62a", "#1f5f9a"])));
+  else k.place(-1.2, seaY - 0.22, 11.5, 0, () => props.jetSki(k, pick(r, ["#d9372c", "#f2c62a", "#1f5f9a"])));
   k.lod(2);
-  for (let i = 0; i < 2; i++) k.box(-3.5 + i * 1.4, 0.06, 3.6, 0.7, 0.35, 1.8, "#ece9e0");
+  for (let i = 0; i < 2; i++) { const x = -3.5 + i * 1.4; k.prop("lounger", x, 0.06, 3.8, Math.PI, 0.74, i, () => { k.box(x, 0.26, 3.6, 0.66, 0.1, 1.8, "#ece9e0"); }); }
   hang(k, out, "sit", -3, 3.8, 0, 2, 1);
 }
 
@@ -878,7 +901,7 @@ function canalChalet(k: Kit, seed: number, seaY: number, out: Sink | null): void
  * jet-ski ramp, and quays with low white rails. The water's drawn here at the ground's level.
  */
 export function khiranCanals(k: Kit, w = 150, d = 120, seed = 1, out: Sink | null = null): void {
-  const r = rng(seed), MAIN = 22, BR = 16, Y = 0.04, seaY = -0.75, quay = "#ece6d8";
+  const r = rng(seed), MAIN = 22, BR = 16, Y = 0.04, seaY = Y + 0.02, quay = "#ece6d8";
   // the channels: one along x through the middle, branches along z either side
   const branches: number[] = [];
   for (let x = -w / 2 + 34; x < w / 2 - 20; x += 52) branches.push(x);
@@ -915,7 +938,7 @@ export function khiranCanals(k: Kit, w = 150, d = 120, seed = 1, out: Sink | nul
   // the ramp for the jet skis, by the first branch
   const rx = branches[0]! + BR / 2 + 4;
   k.lod(1);
-  k.quad([rx - 2.5, Y + 0.1, MAIN / 2 + 6], [rx + 2.5, Y + 0.1, MAIN / 2 + 6], [rx + 2.5, seaY, MAIN / 2 - 3], [rx - 2.5, seaY, MAIN / 2 - 3], "#b7b0a2", { both: true });
+  k.quad([rx - 2.5, Y + 0.1, MAIN / 2 + 6], [rx + 2.5, Y + 0.1, MAIN / 2 + 6], [rx + 2.5, -0.75, MAIN / 2 - 3], [rx - 2.5, -0.75, MAIN / 2 - 3], "#b7b0a2", { both: true });
   for (let i = 0; i < 3; i++) k.place(rx - 1.5 + i * 1.5, 0.05, MAIN / 2 + 9, 0.3, () => props.jetSki(k, pick(r, ["#d9372c", "#f2c62a", "#1f5f9a", "#2f8f4e"])));
   // yachts out in the main channel, tied up to buoys
   for (let i = 0; i < 4; i++) k.place(-w / 2 + 14 + i * (w - 28) / 3, seaY, (i % 2 ? 1 : -1) * 4, r() * 0.4, () => speedboat(k, pick(r, ["#1f5f9a", "#1d1f22", "#2f8f8a"]), seed + 100 + i));
