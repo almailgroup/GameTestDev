@@ -1159,12 +1159,16 @@ function canopy(c: Ctx, b: RealBuilding, ring: P2[]): void {
   const r = rng(b.seed + 77), g = c.g, base = baseOf(c, ring), h = 3.6 + r() * 1.4, col = paint(pick(r, ["#e9e9e4", "#c9cdd0", "#b7c4c9", "#e8e0cc"]));
   extrude(g, ring, base + h, base + h + 0.35, col, col, base + h + 0.35);
   if (c.lod === 0) {
-    const rect = minRect(ring);
-    for (const [s, t] of [[-0.9, -0.85], [0.9, -0.85], [0.9, 0.85], [-0.9, 0.85]] as const) {
-      const p = rectAt(rect, s, t);
-      if (!inside(p[0], p[1], ring)) continue;
-      g.box(p[0], base, p[1], 0.22, h, 0.22, rectYaw(rect), paint("#d9d9d4"), false);
-      c.box(p[0], base, p[1], 0.11, 0.11, base + h, rectYaw(rect));
+    // (frames of posts and a beam every 6 m or so along it, a third row of posts under a wide one)
+    const rect = minRect(ring), yaw = rectYaw(rect), n = Math.min(12, Math.max(1, Math.round(rect.a * 1.8 / 6))), rows = rect.b > 7 ? [-0.85, 0, 0.85] : [-0.85, 0.85], steel = paint("#d9d9d4");
+    for (let i = 0; i <= n; i++) {
+      const s = -0.9 + 1.8 * i / n, at = rows.map(t => rectAt(rect, s, t));
+      if (at.every(p => inside(p[0], p[1], ring))) { const m = rectAt(rect, s, 0); g.box(m[0], base + h - 0.28, m[1], 0.14, 0.28, rect.b * 1.9, yaw, steel, true, false); }
+      for (const p of at) {
+        if (!inside(p[0], p[1], ring)) continue;
+        g.box(p[0], base - 0.2, p[1], 0.18, h + 0.2, 0.18, yaw, steel, false);
+        c.box(p[0], base, p[1], 0.11, 0.11, base + h, yaw);
+      }
     }
   }
 }
