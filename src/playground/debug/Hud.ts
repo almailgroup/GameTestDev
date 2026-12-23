@@ -6,7 +6,7 @@ import { keysHtml } from "../ui/notices";
 
 /** what the developers' keys and buttons do besides (playground/dev), on foot */
 const DEV_CONTROLS: Record<Device, readonly Control[]> = {
-  keyboard: [[["R"], "back to the start"], [["1–9"], "go to"], [["G"], "trip"], [["F"], "ball at you (Shift: heavy)"], [["T"], "throw where you look"], [["Right-click"], "edit someone"], [["V"], "physics view"], [["J"], "haze"], [["."], "step"], [["H"], "hide this"]],
+  keyboard: [[["R"], "back to the start"], [["1–9"], "go to"], [["G"], "trip"], [["F"], "ball at you (+Shift heavy)"], [["T"], "throw where you look"], [["Right-click"], "edit someone"], [["V"], "physics view"], [["J"], "haze"], [["."], "step"], [["H"], "hide this"]],
   controller: [[["B"], "stumble"], [["Y"], "throw a ball"], [["LB"], "ball at you (+RT heavy)"], [["↓"], "physics view"], [["← →"], "test spots"]],
   touch: [],
 };

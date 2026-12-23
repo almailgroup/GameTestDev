@@ -15,7 +15,6 @@
 .gm-sub { margin: 2px 0 0; font-size: 13px; color: rgb(255 255 255 / 0.68); }
 .gm button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .gm-round { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.22); background: rgb(255 255 255 / 0.1); }
-.gm-round:hover { background: rgb(255 255 255 / 0.22); }
 .gm-back { margin-left: -6px; }
 .gm svg:not(.pad-icon) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -24,7 +23,6 @@
 .gm-tabs { flex: none; width: 158px; display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; border-right: 1px solid var(--gm-line); overflow: auto; scrollbar-width: none; }
 .gm-tabs::-webkit-scrollbar { display: none; }
 .gm .gm-tab { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: none; text-align: left; font-weight: 600; color: rgb(255 255 255 / 0.76); white-space: nowrap; }
-.gm .gm-tab:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
 .gm .gm-tab.on { background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); color: #fff; }
 .gm-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 12px; display: flex; flex-direction: column; gap: 5px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
 .gm-body > * { flex: none; }
@@ -40,7 +38,6 @@
 .gm-row.yes .gm-knob::after { transform: translateX(20px); background: #fff; }
 .gm-pick { flex: none; display: flex; align-items: center; width: 246px; }
 .gm-arrow { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; }
-.gm-arrow:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
 .gm .gm-arrow:disabled { opacity: 0.22; cursor: default; }
 .gm-value { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; font-weight: 600; white-space: nowrap; }
 .gm-pips { display: flex; gap: 4px; }
@@ -95,6 +92,12 @@
 .gm-credits table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .gm-credits th, .gm-credits td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--gm-line); text-align: left; vertical-align: top; }
 
+/* (a finger leaves its last button hovered) */
+@media (hover: hover) {
+  .gm-round:hover { background: rgb(255 255 255 / 0.22); }
+  .gm .gm-tab:not(.on):hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+  .gm-arrow:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
+}
 /* while it's up: nothing of the game's over the view but the picture (and the frame rate) */
 .menu-open .t-top, .menu-open .touch, .menu-open .minimap, .menu-open .hint, .menu-open .help, .menu-open .drive-gauge, .menu-open .drive-prompt, .menu-open .lift-panel { display: none; }
 
