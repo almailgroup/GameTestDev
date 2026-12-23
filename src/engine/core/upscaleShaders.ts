@@ -207,7 +207,7 @@ uniform sampler2D uSrc;
 uniform vec4 uMap;
 // the picture's edges in uSrc, half a texel in (u0, v0, u1, v1): taps stay within it
 uniform vec4 uBox;
-// how far apart the taps are, in uSrc's uv: start with one output pixel (uMap.xy)
+// how far apart the taps are, in uSrc's uv: one of its texels
 uniform vec2 uStep;
 // how sharp: 0 none … 1 the most the picture takes without clipping
 uniform float uSharp;

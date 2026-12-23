@@ -226,7 +226,8 @@ export class FramePipeline {
     u.uScale?.value.set(w / W, h / H, 0, 0);
     u.uMap?.value.set(1 / W, 1 / H, 0, 0);
     u.uBox?.value.set(0.5 / w, 0.5 / h, 1 - 0.5 / w, 1 - 0.5 / h);
-    u.uStep?.value.set(1 / W, 1 / H);
+    // (a whole texel of the small picture: one of the screen's pixels is less, and hardly sharpened)
+    u.uStep?.value.set(1 / w, 1 / h);
     if (u.uSharp) u.uSharp.value = this.picture.sharpness;
     if (u.uSrc) u.uSrc.value = from.texture;
     else if (name === "smaa-weights") { u.tDiffuse!.value = this.targets.get("edges")!.texture; u.tArea!.value = this.tables!.area; u.tSearch!.value = this.tables!.search; }
