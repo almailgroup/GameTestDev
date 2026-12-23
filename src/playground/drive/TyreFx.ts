@@ -22,7 +22,7 @@ const ABS_SMOKES = 13;
 
 /** each soft ground: how deep a track is (0 … 1), the dust it gives (puffs a second for each 10 m/s), its colour */
 const SOFT: Partial<Record<Ground, readonly [number, number, number]>> = {
-  sand: [1, 11, 0xcdb48c], dirt: [0.5, 8, 0xc2a77f], gravel: [0.28, 6, 0xbdb09a], sabkha: [0.55, 4, 0xd9d3c6],
+  sand: [1, 17, 0xd8b27a], dirt: [0.5, 12, 0xc9a672], gravel: [0.28, 8, 0xbfae92], sabkha: [0.55, 4, 0xd9d3c6],
 };
 
 /** How dark a mark a tyre leaves now (0: none), and of which kind. Tested on its own. */

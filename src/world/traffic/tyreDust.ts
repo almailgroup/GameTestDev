@@ -53,7 +53,8 @@ void main() {
   gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   // (in fast, out slow; none right at the eye or far off; thinner the more it's spread)
   float a = smoothstep(0.0, 0.07, u) * pow(1.0 - u, 1.4) * smoothstep(0.8, 3.0, d) * (1.0 - smoothstep(110.0, 170.0, d));
-  vCol = vec4(iLook.rgb, a * (kind < 0.5 ? 0.62 : kind < 1.5 ? 0.8 : 0.45));
+  // (dust is lit from the bright ground under it as well)
+  vCol = vec4(iLook.rgb * (kind < 0.5 ? 1.6 : 1.0), a * (kind < 0.5 ? 0.7 : kind < 1.5 ? 0.8 : 0.45));
   vSeed = vec3(fract(iFrom.w * 13.7), fract(iFrom.x * 3.1 + iFrom.w * 5.3), age * 0.03);
 }`;
 const FRAG = /* glsl */ `
