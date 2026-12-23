@@ -120,9 +120,12 @@ export class CameraPicture {
     const bold = (t: string) => { const b = document.createElement("b"); b.textContent = t; return b; };
     const { road } = c.camera, ar = document.createElement("span");
     ar.lang = "ar"; ar.dir = "rtl"; ar.textContent = road.ar;
+    const both = document.createElement("span");
+    both.className = "shot-both";
+    both.append(" · ", ar);
     this.text.replaceChildren(
       row("shot-top", bold(`${c.speed} km/h`), ` in a ${c.camera.limit}`, row("shot-fine", `KD ${c.fine}`)),
-      row("shot-where", road.en || (road.ar ? "" : "Speed camera"), road.en && road.ar ? " · " : "", ar),
+      row("shot-where", road.en || (road.ar ? "" : "Speed camera"), ...(!road.ar ? [] : road.en ? [both] : [ar.cloneNode(true) as HTMLElement])),
       row("shot-sum", `Plate ${c.car.plate}`, c.count > 1 ? ` · ${c.count} fines this visit, KD ${c.total}` : " · first fine this visit"),
     );
     this.el.hidden = false;

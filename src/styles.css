@@ -252,7 +252,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .shot-where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #dfe5ea; }
 .shot-sum { color: #b8c2cb; font-size: 12px; }
 /* (on a touch screen a low strip at the top, over the sky: clear of the pedals, the buttons and the road ahead) */
-.touch-ui .camera-shot { right: auto; left: calc(max(12px, env(safe-area-inset-left)) + 134px); top: max(10px, env(safe-area-inset-top)); width: 262px; display: flex; font-size: 11.5px; transform: translateY(calc(-100% - 40px)); }
+.touch-ui .camera-shot { right: auto; left: calc(max(12px, env(safe-area-inset-left)) + 142px); top: max(10px, env(safe-area-inset-top)); width: 250px; display: flex; font-size: 11.5px; transform: translateY(calc(-100% - 40px)); }
 .touch-ui .camera-shot[hidden] { display: none; }
 .touch-ui .camera-shot.in { transform: none; }
 .touch-ui .camera-shot canvas { flex: none; width: 124px; margin: 5px 0 5px 5px; align-self: center; }
@@ -261,5 +261,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .touch-ui .shot-top { position: static; padding: 0; white-space: nowrap; }
 .touch-ui .shot-fine { right: auto; left: 9px; top: 9px; padding: 1px 6px; }
 .touch-ui .shot-sum { font-size: 11px; }
+/* (one language where there's no room for both) */
+.touch-ui .shot-both { display: none; }
 @media (orientation: portrait) { .touch-ui .camera-shot { left: max(12px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 108px); } }
 @media (prefers-reduced-motion: reduce) { .camera-shot, .touch-ui .camera-shot { transform: none; transition: opacity 0.3s, visibility 0s 0.3s; } }
