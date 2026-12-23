@@ -588,6 +588,8 @@ function* courtLife(k: Kit, c: SiteCtx, D1: number, D2: number): Generator<void,
   // cafés along both sides of the big pool
   for (let i = 0; i < 13; i++) {
     const x = 6 + i * 6.1, z = -46 + 3.2;
+    // (the juice kiosk has the second one's place)
+    if (i === 1) continue;
     cafe(k, life, x, z, D1, r() * 0.5, { seed: i, cloth: i % 5 === 2 ? "#6e2a2c" : "#f2ead6" });
     if (x > 26 && x < 84) cafe(k, i % 2 ? life : null, x + 2.6, z + 4.6 , D1, r() * 0.5, { seed: i + 1 });
     if (i % 4 === 3) yield;

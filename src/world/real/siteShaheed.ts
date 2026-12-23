@@ -18,7 +18,10 @@ import { inPoly, type P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { fan, hang, lamp, palm, laid, pathStrip, plaque, riser, roundel, sector, tree, upQuad, upTri } from "./siteBuildersExtra";
 import { jet as spout } from "./parkLand";
-import { jet } from "./southParts";
+import { jet, onWall } from "./southParts";
+import { fin, strip } from "../kit/lib/bars";
+import { ringSolids } from "../kit/lib/malls";
+import { entrance } from "../kit/lib/street";
 import { P1_EDGE, P1_FOOT, P1_GARDEN, P1_LAKE, P1_TRACK, P3_CANOPY, P3_FOOT, P3_HALL, P3_HEDGE, P3_RINK, P3_TRACK } from "./shaheedData";
 
 type V3 = [number, number, number];
@@ -463,9 +466,47 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
     }
     for (let i = 0; i < 6; i++) {
       const x = -68 + i * 9;
-      k.place(x, ry + hAt(x) + 0.2, 362, 0.33, () => k.box(0, 0, 0, 6.5, 0.7, 54, "#9cc3d6", { gloss: 0.9, night: 0.5 }));
+      // (a skylight in its kerb, lying to the roof's slope)
+      k.place(x, 0, 362, 0.33, () => {
+        const h = (u: number) => ry + hAt(x + u), at = (u: number, v: number, up: number): [number, number, number] => [u, h(u) + up, v], Q = [[-3.2, 27], [3.2, 27], [3.2, -27], [-3.2, -27]] as const;
+        upQuad(k, at(-3.2, 27, 0.75), at(3.2, 27, 0.75), at(3.2, -27, 0.75), at(-3.2, -27, 0.75), "#9cc3d6", { gloss: 0.9, night: 0.5 });
+        for (let j = 0; j < 4; j++) { const p = Q[j]!, q = Q[(j + 1) % 4]!; k.quad(at(p[0], p[1], -0.9), at(q[0], q[1], -0.9), at(q[0], q[1], 0.75), at(p[0], p[1], 0.75), "#cfc5b0"); }
+        k.lod(1);
+        for (let v = -27; v <= 27; v += 4.5) k.beam(-3.25, h(-3.25) + 0.78, v, 3.25, h(3.25) + 0.78, v, 0.12, "#e4e8e8");
+        for (const u of [-3.2, 0, 3.2]) k.beam(u, h(u) + 0.78, -27, u, h(u) + 0.78, 27, 0.14, "#e4e8e8");
+        k.lod(0);
+      });
     }
-    k.solid(-40, 350, 70, 150, 0, 6);
+    // the glass in its frames: a stone foot, posts up to the roof's edge, a rail, the edge itself; the ways in on the west
+    for (let i = 0; i < R.length; i++) {
+      const p = R[i]!, q = R[(i + 1) % R.length]!, hp = hAt(p[0]), hq = hAt(q[0]);
+      k.lod(0);
+      k.beam(p[0], ry + hp - 0.1, p[1], q[0], ry + hq - 0.1, q[1], 0.5, "#d8cfba", { tall: 0.7 });
+      if (Math.max(hp, hq) < 3) continue;
+      const east = (p[0] + q[0]) / 2 > -30;
+      onWall(k, p, q, ry, L => {
+        const h = (u: number) => hp + (hq - hp) * u / L, n = Math.round(L / 4.5);
+        k.lod(1);
+        k.box(L / 2, -0.5, 0.1, L, 1.0, 0.4, "#b7ab92", { sat: true });
+        for (let j = 0; j <= n; j++) { const u = L * j / n; if (h(u) > 0.9) fin(k, u, 0, 0.02, j % 4 ? 0.14 : 0.5, h(u) - 0.35, j % 4 ? 0.22 : 0.45, j % 4 ? "#dfe3e4" : "#cfc5b0"); }
+        const far = hp > hq ? L * (hp - 3.9) / (hp - hq || 1) : L, near = hp > hq ? 0 : L * (3.9 - hp) / (hq - hp || 1), u0 = Math.max(0, hp >= 3.9 ? 0 : near), u1 = Math.min(L, hq >= 3.9 ? L : far);
+        if (u1 - u0 > 3) strip(k, (u0 + u1) / 2, 3.3, 0.16, u1 - u0, 0.2, "#dfe3e4");
+        if (!east && L > 100) for (const u of [L * 0.3, L * 0.62]) if (h(u) > 5) k.place(u, 0, 0.1, 0, () => entrance(k, 9, "#d8cfba", 4.4));
+      });
+    }
+    // (solid as it's drawn: the lawn's slope in strips, the lowest of them stepped up onto)
+    for (let x = -108; x < 30; x += 8) {
+      const cut: P2[] = [];
+      for (const [side, at] of [[1, x], [-1, x + 8]] as const) {
+        const from = side > 0 ? R : cut.splice(0);
+        for (let i = 0; i < from.length; i++) {
+          const p = from[i]!, q = from[(i + 1) % from.length]!, a = (p[0] - at) * side, b = (q[0] - at) * side;
+          if (a >= 0) cut.push(p);
+          if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); cut.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+        }
+      }
+      if (cut.length > 2) ringSolids(k, cut, ry - 0.5, ry + hAt(x + 4), 4, 0);
+    }
   }
   yield;
   // the café and the restaurant, the round plazas, the red sail by the hall, sculptures

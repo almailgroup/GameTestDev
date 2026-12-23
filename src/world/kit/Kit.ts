@@ -749,6 +749,15 @@ export class Kit {
   /** A clipped hedge or a bed of planting: a box as the shears leave one, its top edges and its corners taken off (no underside: it grows there). */
   private clipped(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, o: Shape): void {
     const e = Math.min(0.18, w * 0.24, d * 0.24, h * 0.32), f = e * 0.8, hw = w / 2, hd = d / 2, y0 = y + h - e, y1 = y + h;
+    // (a row's: square at its ends, where the next one meets it)
+    if (Math.min(w, d) < 1.6) {
+      const at = (yy: number, i: number): [number, number, number][] => [[-hw + i, yy, hd - i], [hw - i, yy, hd - i], [hw - i, yy, -hd + i], [-hw + i, yy, -hd + i]];
+      const A = at(y, 0), B = at(y0, 0), C = at(y1, e).map(p => [p[0] + x, p[1], p[2] + z] as [number, number, number]);
+      for (const r of [A, B]) for (const p of r) { p[0] += x; p[2] += z; }
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(A[i]!, A[j]!, B[j]!, B[i]!, color, o); this.quad(B[i]!, B[j]!, C[j]!, C[i]!, color, o); }
+      this.quad(C[0]!, C[1]!, C[2]!, C[3]!, color, o);
+      return;
+    }
     // (eight round the sides, the same eight drawn in for the top)
     const ring = (yy: number, i: number, c: number): [number, number, number][] => [[-hw + i + c, hd - i], [hw - i - c, hd - i], [hw - i, hd - i - c], [hw - i, -hd + i + c], [hw - i - c, -hd + i], [-hw + i + c, -hd + i], [-hw + i, -hd + i + c], [-hw + i, hd - i - c]].map(([a, b]) => [x + a!, yy, z + b!]);
     const A = ring(y, 0, f), B = ring(y0, 0, f), C = ring(y1, e, f * 0.6);
