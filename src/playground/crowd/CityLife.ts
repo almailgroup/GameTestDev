@@ -55,8 +55,8 @@ export interface LifeProbes {
   paved?: (x: number, z: number) => boolean;
   /** the traffic: what to look out for before crossing a road, and the lights that hold it */
   traffic?: { near(x: number, z: number, r: number): Vehicle[]; signalAt?(x: number, z: number, heading: number): Light | null } | null;
-  /** your own vehicles standing or creeping within `r` m, added to `to` (they're not on the map: they come and go) */
-  yours?: (to: Boxes, x: number, z: number, r: number) => void;
+  /** your own vehicles standing or creeping within `r` m, added to `to` (they come and go); true: the first of them's the one you're in */
+  yours?: (to: Boxes, x: number, z: number, r: number) => boolean;
   /** its buildings' insides, if they've any (indoors.ts) */
   indoors?: Indoors | null;
   /** most time a frame spends on learning the ground somewhere just come to, ms (5, if not given) */
@@ -538,7 +538,8 @@ export class CityLife implements Director {
     // (you at a car's speed: you're in one)
     if (sp > 6.5 && sp < 80) b.add(this.px, this.pz, Math.atan2(vx, vz), 1, 2.4, sp);
     // (one left on a pavement, or sat in there: walked round, or they'd shove it off its wheels)
-    this.probes.yours?.(b, this.px, this.pz, 40);
+    const first = b.n;
+    if (this.probes.yours?.(b, this.px, this.pz, 40)) this.makeWay(b, first);
     if (tr) for (const v of tr.near(this.px, this.pz, 62)) {
       const k = v.kind;
       b.add(v.x, v.z, v.yaw, k ? k.width / 2 : 0.95, k ? k.length / 2 : 2.3, v.speed ?? 8);
@@ -558,6 +559,19 @@ export class CityLife implements Director {
         const to = side >= 0 ? 1 : -1;
         this.crowd.scare(w, p.x + c * to * 3.2 + s * 0.8, p.z - s * to * 3.2 + c * 0.8, p.x - c * to, p.z + s * to);
       }
+    }
+  }
+
+  /** Whoever's right before or behind your car as it creeps along steps out of its way, to the nearer side: it can't push them, and they'd hold it there. */
+  private makeWay(b: Boxes, i: number): void {
+    const s = b.s[i]!, c = b.c[i]!, hw = b.hw[i]! + 0.3, hl = b.hl[i]! + 0.35;
+    for (const w of this.crowd.people) {
+      if (w.away || w.mode === "physical" || w.ghost || w.seat) continue;
+      const p = w.c.root.position, dx = p.x - b.x[i]!, dz = p.z - b.z[i]!, side = dx * c - dz * s;
+      if (Math.abs(side) > hw || Math.abs(dx * s + dz * c) > hl) continue;
+      // (a wall that way: the other)
+      const to = (side >= 0 ? 1 : -1) * (this.footing.gap(p.x + c * Math.sign(side || 1) * 0.6, p.z - s * Math.sign(side || 1) * 0.6) < 0.25 ? -1 : 1);
+      this.crowd.stepAside(w, c * to, -s * to);
     }
   }
 

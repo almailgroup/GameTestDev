@@ -407,10 +407,31 @@ describe("your car", () => {
     }
   });
 
+  it("creeping up to somebody, they step out of its way (it can't push them, and they'd hold it there)", () => {
+    // (their body a quarter of a metre round: it's clear of the bumper; the room Drive.standing asks for)
+    const car = { x: 0 }, me = new THREE.Vector3(0, 0, 0), s = street(1, { foot: new FootMap(() => 0), traffic: null, yours: (to: Boxes) => { to.add(car.x, 0, Math.PI / 2, 1, 2.85, 0.8); return true; } }, 3, me, new THREE.Vector3(0, 200, 0.1)), w = s.crowd.people[0]!;
+    s.life.add([road([[-200, 40], [200, 40]], "street", 7)], []);
+    car.x = -40;
+    for (let k = 0; k < 20; k++) s.step(0.05);
+    s.crowd.place(w, 0, 0.3, 0, 0);
+    w.task = { kind: "idle", until: 1e9 } satisfies Task;
+    s.crowd.stay(w, 1e9);
+    car.x = -4;
+    const real = new Boxes();
+    let least = 9;
+    for (let k = 0; k < 200; k++) {
+      car.x += 0.8 * 0.05;
+      s.step(0.05);
+      real.n = 0; real.add(car.x, 0, Math.PI / 2, 1, 2.45, 0);
+      least = Math.min(least, real.gap(w.c.root.position.x, w.c.root.position.z, 4));
+    }
+    expect(least).toBeGreaterThan(0.27);
+  });
+
   it("stopped across a pavement is kept out of at once: nobody's ever in it (they'd shove it off its wheels)", () => {
     // (as it stood before: not seen at all)
     const past = (seen: boolean) => {
-      const me = new THREE.Vector3(-14, 0, 0), s = street(1, { foot: new FootMap(() => 0), traffic: null, ...(seen ? { yours: (to: Boxes) => to.add(0, 0, 0.23, 1.02, 2.9, 0) } : {}) }, 3, me, new THREE.Vector3(0, 200, 0.1)), w = s.crowd.people[0]!;
+      const me = new THREE.Vector3(-14, 0, 0), s = street(1, { foot: new FootMap(() => 0), traffic: null, ...(seen ? { yours: (to: Boxes) => { to.add(0, 0, 0.23, 1.02, 2.9, 0); return false; } } : {}) }, 3, me, new THREE.Vector3(0, 200, 0.1)), w = s.crowd.people[0]!;
       s.life.add([road([[-200, 40], [200, 40]], "street", 7)], []);
       for (let k = 0; k < 20; k++) s.step(0.05);
       let least = 9;

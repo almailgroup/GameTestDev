@@ -205,6 +205,8 @@ const SOLID_IN = 70, SOLID_OUT = 90;
 const DRAWN = 900;
 /** the most Jolt vehicles at once (the one driven and those still rolling after) */
 const LIVE_MAX = 3;
+/** the room people leave before and behind the vehicle you're in, m */
+const ROOM = 0.4;
 /** hold the right stick this long to bring a vehicle, s */
 const SUMMON_HOLD = 0.8;
 /** seconds the main beam stays on for a tap of its button (one clear flash) */
@@ -1673,13 +1675,19 @@ export class Drive {
     return any ? this.debug.filter(c => Math.abs(c.x - p.x) < r && Math.abs(c.z - p.z) < r) : NONE;
   }
 
-  /** those standing or creeping within `r` m, for the people about to walk round (`to`: their list of vehicles) */
-  standing(to: { add(x: number, z: number, yaw: number, hw: number, hl: number, v: number): void }, x: number, z: number, r: number): void {
+  /**
+   * Those standing or creeping within `r` m, for the people about to walk round (`to`: their list of vehicles). They make
+   * room for the one you're in before it touches them (it's added first; true: there is one).
+   */
+  standing(to: { add(x: number, z: number, yaw: number, hw: number, hl: number, v: number): void }, x: number, z: number, r: number): boolean {
+    const d = this.driven, slow = !!d && this.speedOf(d) < 6.5;
+    if (slow) to.add(d.pos.x, d.pos.z, yawOf(d.rot), d.spec.width / 2, d.spec.length / 2 + ROOM, this.speedOf(d));
     for (const c of this.cars) {
-      if (Math.abs(c.pos.x - x) > r || Math.abs(c.pos.z - z) > r) continue;
+      if (c === d || Math.abs(c.pos.x - x) > r || Math.abs(c.pos.z - z) > r) continue;
       const v = this.speedOf(c);
       if (v < 6.5) to.add(c.pos.x, c.pos.z, yawOf(c.rot), c.spec.width / 2, c.spec.length / 2, v);
     }
+    return slow;
   }
 
   /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say (`walk`: walking up and opening the door, as E does) */
