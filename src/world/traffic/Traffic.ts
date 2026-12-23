@@ -526,8 +526,8 @@ let OX = 0, OY = 0, OZ = 0, OTX = 0, OTZ = 1, OSL = 0;
 let OCV = 0, OGO = 1;
 /** a curve worked out only to see how long and how sharp it'll be */
 const AHEAD = new Float64Array(12);
-/** how far over the lines of two roads' edges a turn may take a car's side, m: about what the rounding of their corner leaves */
-const KERB_CUT = 0.3;
+/** how far over the lines of two roads' edges a turn may take a car's side, m: about what the rounding of their corner leaves (half as much again where it would be crept round) */
+const KERB_CUT = 0.75;
 /**
  * How far a turn's curve takes the inner side of a car over the corner between two roads, m (less
  * than 0: it stays clear). The curve leaves a road `w0` from its middle to its edge, heading (hx0,
@@ -2336,7 +2336,7 @@ export class Traffic {
     bendSet(AHEAD, ax, az, hx, hz, OX, OZ, hx1, hz1, k0, bendOf(lat1, d));
     const tv = speedRound(link), cut = link.round ? 0 : overKerb(AHEAD, hx, hz, p.road.width / 2, lat * dir, hx1, hz1, B.road.width / 2, lat1 * d);
     // (the way first thought of is taken as it is; a wider one, never by going over the corner's kerb for it)
-    if (tv < f.tv * 1.04 || (f.tv > 0 && cut > KERB_CUT && cut > f.cut + 0.02)) return false;
+    if (tv < f.tv * 1.04 || (f.tv > 0 && link.straight < 0.75 && cut > (f.tv < 3 ? KERB_CUT * 1.5 : KERB_CUT) && cut > f.cut + 0.02)) return false;
     f.cut = cut;
     f.lead = lead; f.entry = entry; f.tl = BLEN; f.tv = tv; f.r0 = BR0; f.r1 = BR1;
     f.ax = ax; f.az = az; f.bx = OX; f.bz = OZ;
