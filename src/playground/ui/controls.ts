@@ -118,9 +118,16 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Car"], "Bring a vehicle"],
       [["Fly"], "Fly over the map: the stick, Up, Down, Fast, Land"],
       [["Photo"], "Photo mode: the stick, Up and Down; tap the screen to bring the panel back"],
-      [["Menu"], "Settings, viewpoints, controls"],
+      [["Menu"], "Map, viewpoints, settings, controls"],
       [["Speaker"], "Sound on or off"],
       [["⛶"], "Full screen, where the browser has it"],
+    ] },
+    { title: "Photo mode", controls: [
+      [["Left side"], "Touch and push: move the camera"],
+      [["Right side"], "Drag to look round"],
+      [["Up", "Down"], "The camera up or down (hold)"],
+      [["Panel"], "The zoom, the hour, the look; save the photo, or leave"],
+      [["Hide"], "Puts the panel away; tap the screen to bring it back"],
     ] },
   ],
 };

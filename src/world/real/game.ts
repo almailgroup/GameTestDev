@@ -84,7 +84,7 @@ import { airNow } from "../env/airNow";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { withheld } from "../kuwait/mapPad";
-import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
+import { areaName, buildPlaceNames, landmarkNames, loadMapData } from "./places";
 import { FlyLabels } from "../../playground/ui/FlyLabels";
 import { realActivityWorld } from "./realActivities";
 import { Trees } from "../env/Trees";
@@ -530,6 +530,8 @@ export async function startReal(s: Shared): Promise<void> {
     scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => ferry?.abandon(),
     terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
+    map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
+    area: () => { const at = drive.at ?? player.character.root.position; return areaName(placeNames, at.x, at.z); },
     busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
   });
   own.menu.onControls(() => acts.menu.go("controls"));

@@ -57,11 +57,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .hud dd { margin: 0; font-variant-numeric: tabular-nums; }
 .hud small { color: var(--muted); }
 .hud-graph { display: block; width: 100%; height: 55px; border-top: 1px solid var(--line); }
-.help { position: absolute; left: 12px; right: 12px; bottom: 10px; width: fit-content; margin-inline: auto; padding: 6px 12px; border-radius: 8px; background: rgb(20 26 34 / 0.72); color: #fff; font-size: 12px; line-height: 1.7; text-align: center; pointer-events: none; }
+.help { position: absolute; left: 12px; right: 12px; bottom: 10px; width: fit-content; margin-inline: auto; padding: 6px 12px; border-radius: 2px; background: rgb(20 26 34 / 0.72); color: #fff; font-size: 12px; line-height: 1.7; text-align: center; pointer-events: none; }
 .help[hidden] { display: none; }
 /* the phone fills the view: the readout and the controls help would sit on its screen */
 .stage.phone-up .help, .stage.phone-up .hud { display: none; }
-kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4px; background: rgb(255 255 255 / 0.18); border: 1px solid rgb(255 255 255 / 0.3); font: 11px/1.5 ui-monospace, monospace; text-align: center; }
+kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2px; background: rgb(255 255 255 / 0.18); border: 1px solid rgb(255 255 255 / 0.3); font: 11px/1.5 ui-monospace, monospace; text-align: center; }
 .pad-icon { display: inline-block; vertical-align: middle; margin: -3px 1px 0 0; }
 .pad-item { display: inline-flex; align-items: center; gap: 3px; margin: 0 7px; white-space: nowrap; }
 .panel kbd { background: #eef1f4; border-color: var(--line); color: var(--muted); }
@@ -75,15 +75,16 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .pn-group[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .pn-group > .pn-row { padding: 0 10px; }
 .fps { bottom: auto; top: 12px; left: auto; right: 12px; }
-.fps.rate { background: rgb(52 58 66 / 0.66); color: #fff; }
+.fps.rate { border-radius: 2px; background: rgb(46 52 60 / 0.72); color: #fff; }
 
+/* what the game says over the view: the menu's own flat grey boxes (ui/settingsMenu.css), a little lighter */
 /* notices (a controller connected) */
 /* a short reminder of the controls, for the first seconds */
-.hint { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 7px 14px; border-radius: 999px; background: rgb(52 58 66 / 0.66); color: #fff; font-size: 13px; pointer-events: none; animation: toast-in 0.25s ease-out; }
+.hint { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 7px 14px; border-radius: 2px; background: rgb(46 52 60 / 0.72); color: #fff; font-size: 13px; pointer-events: none; animation: toast-in 0.25s ease-out; }
 .hint[hidden], .fps[hidden] { display: none; }
 .hint > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .toasts { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; pointer-events: none; z-index: 5; }
-.toast { padding: 7px 14px; border-radius: 999px; background: rgb(20 26 34 / 0.82); color: #fff; font-size: 13px; animation: toast-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s; }
+.toast { padding: 7px 14px; border-radius: 2px; background: rgb(46 52 60 / 0.84); color: #fff; font-size: 13px; animation: toast-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s; }
 .toast.out { opacity: 0; transform: translateY(-6px); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
 
@@ -125,19 +126,19 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .flylabel > i + div { transform: translate(calc(var(--k) * 9px), -50%); align-items: flex-start; }
 
 /* driving: the "get in" prompt by a vehicle, and the speed while driving */
-.drive-prompt { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: rgb(20 26 34 / 0.82); color: #fff; font-size: 14px; pointer-events: none; animation: toast-in 0.2s ease-out; }
+.drive-prompt { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 2px; background: rgb(46 52 60 / 0.84); color: #fff; font-size: 14px; pointer-events: none; animation: toast-in 0.2s ease-out; }
 .drive-prompt[hidden] { display: none; }
 /* the lift's buttons, while you're in it */
-.lift-panel { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; flex-wrap: wrap; max-height: min(70vh, 420px); gap: 6px; padding: 8px; border-radius: 14px; background: rgb(20 26 34 / 0.72); z-index: 6; }
-.lift-panel button { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / 0.35); background: rgb(255 255 255 / 0.1); color: #fff; font: 650 15px/1 system-ui, sans-serif; cursor: pointer; touch-action: none; }
+.lift-panel { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; flex-wrap: wrap; max-height: min(70vh, 420px); gap: 6px; padding: 8px; border-radius: 2px; background: rgb(46 52 60 / 0.78); z-index: 6; }
+.lift-panel button { width: 40px; height: 40px; border-radius: 2px; border: 1.5px solid rgb(255 255 255 / 0.35); background: rgb(255 255 255 / 0.1); color: #fff; font: 650 15px/1 system-ui, sans-serif; cursor: pointer; touch-action: none; }
 .lift-panel button.here { border-color: #ffb45a; }
 .lift-panel button.to { background: #ffb45a; color: #20160a; }
-.drive-gauge { position: absolute; right: 16px; bottom: 80px; min-width: 96px; padding: 6px 12px; border-radius: 10px; background: rgb(20 26 34 / 0.72); color: #fff; font: 13px/1.3 system-ui, sans-serif; text-align: right; pointer-events: none; font-variant-numeric: tabular-nums; }
+.drive-gauge { position: absolute; right: 16px; bottom: 80px; min-width: 96px; padding: 6px 12px; border-radius: 2px; background: rgb(46 52 60 / 0.78); color: #fff; font: 13px/1.3 system-ui, sans-serif; text-align: right; pointer-events: none; font-variant-numeric: tabular-nums; }
 .drive-gauge[hidden] { display: none; }
 /* (above the help line, which is taller in a narrow window) */
 @media (max-width: 1300px) { .drive-gauge { bottom: 128px; } }
 .drive-gauge b { font-size: 26px; font-weight: 650; }
-.drive-gauge span { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: rgb(255 255 255 / 0.18); font-weight: 600; }
+.drive-gauge span { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 2px; background: rgb(255 255 255 / 0.18); font-weight: 600; }
 .drive-gauge small { display: block; color: #c9d2db; font-size: 11px; }
 .stage.phone-up .drive-prompt, .stage.phone-up .drive-gauge { display: none; }
 
@@ -191,12 +192,12 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .t-phone .up { grid-area: up; } .t-phone .down { grid-area: down; } .t-phone .left { grid-area: left; }
 .t-phone .right { grid-area: right; } .t-phone .mid { grid-area: mid; } .t-phone .back { grid-area: back; font-size: 12px; }
 .t-top { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 1001; display: flex; align-items: center; gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
-.t-top-btn { min-width: 44px; height: 38px; padding: 0 11px; border-radius: 19px; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-ink); font: 600 13px/1 system-ui, sans-serif; touch-action: none; box-shadow: var(--ui-shadow); }
+.t-top-btn { min-width: 44px; height: 38px; padding: 0 11px; border-radius: 2px; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-ink); font: 600 13px/1 system-ui, sans-serif; touch-action: none; box-shadow: var(--ui-shadow); }
 .t-top-btn:active { transform: scale(0.94); background: var(--ui-bg-held); }
 .t-top-btn[hidden] { display: none; }
 .t-top-btn svg { display: block; margin: 0 auto; }
 .t-top.paused .t-top-btn[title="Menu"] { background: var(--ui-bg-held); color: #fff; }
-.t-fps { padding: 4px 8px; border-radius: 10px; background: var(--ui-bg); color: var(--ui-ink); font: 600 11px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+.t-fps { padding: 4px 8px; border-radius: 2px; background: var(--ui-bg); color: var(--ui-ink); font: 600 11px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 .t-fps:empty, .t-fps[hidden] { display: none; }
 /* the keyboard's help, the readout and the frame counter don't belong on a phone; the panel opens over the game when asked */
 .touch-ui .help, .touch-ui .hud, .touch-ui .fps { display: none; }

@@ -1,5 +1,5 @@
 /**
- * Just enough of a page for the map screen to be built and drawn in a test: elements with classes,
+ * Just enough of a page for the map screen and the menu to be built and drawn in a test: elements with classes,
  * children and the few lookups it makes, every canvas one that records what's drawn on it
  * (svgCanvas.ts). `installDom()` puts `document`, `window`, `Path2D` and the pixel density where
  * the code under test looks for them, and gives back what puts the old ones back.
@@ -19,6 +19,8 @@ export class El extends SvgCanvas {
   onmouseenter: (() => void) | null = null;
   readonly listeners = new Map<string, ((e: unknown) => void)[]>();
   readonly attributes: Record<string, string> = {};
+  readonly dataset: Record<string, string> = {};
+  scrollTop = 0;
   private html = "";
   constructor(readonly tagName: string) {
     super();
@@ -44,6 +46,7 @@ export class El extends SvgCanvas {
   removeChild(c: El): void { this.children = this.children.filter(o => o !== c); c.parent = null; }
   appendChild(c: El): El { this.children.push(this.adopt(c)); return c; }
   append(...l: (El | string)[]): void { for (const c of l) if (typeof c === "string") this.text += c; else this.appendChild(c); }
+  replaceChildren(...l: El[]): void { this.children = []; this.text = ""; this.append(...l); }
   prepend(c: El): void { this.children.unshift(this.adopt(c)); }
   insertBefore(c: El, ref: El | null): El { this.adopt(c); const k = ref ? this.children.indexOf(ref) : -1; if (k < 0) this.children.push(c); else this.children.splice(k, 0, c); return c; }
   addEventListener(type: string, f: (e: unknown) => void): void { (this.listeners.get(type) ?? this.listeners.set(type, []).get(type)!).push(f); }

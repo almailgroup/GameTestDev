@@ -575,6 +575,7 @@ async function start(): Promise<void> {
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
     sites: course.sites, settings: own.menu,
     marks: { spots: course.spots.map(s => ({ name: s.name, x: s.at.x, y: s.at.y, z: s.at.z, heading: s.heading })), places: kuwait?.info.places ?? [] },
+    map: mapScreen && { open: () => mapScreen.toggle(), fly: () => toggleHover(), you: () => mapScreen.you, going: () => { const d = minimap.destination, at = mapScreen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null) },
     busy: () => !!mapScreen?.open || !!hover?.active || phone.out || phone.shown,
   });
   own.menu.onControls(() => acts.menu.go("controls"));

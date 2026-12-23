@@ -47,6 +47,9 @@ export interface Nav {
   back: boolean;
 }
 
+/** and about the game's own menu: its pages, and left or right still held */
+export interface MenuNav extends Nav { page: -1 | 0 | 1; sideways: boolean }
+
 /** The controller's buttons, in the browser's standard layout (Xbox names). */
 export const PAD = {
   A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, LS: 10, RS: 11,
@@ -409,10 +412,11 @@ export class Input {
 
   /**
    * Moving about the game's own menu this frame: as `nav`, and the arrows and the D-pad repeat while
-   * they're held too (a slider's a long way to tap); and a page back or on: Q and E, LB and RB.
+   * they're held too (a slider's a long way to tap); a page back or on: Q and E, LB and RB; and
+   * whether left or right is still down, moving or not.
    */
-  menuNav(dt: number): Nav & { page: -1 | 0 | 1 } {
-    const n: Nav & { page: -1 | 0 | 1 } = { ...this.nav(dt), page: 0 };
+  menuNav(dt: number): MenuNav {
+    const n: MenuNav = { ...this.nav(dt), page: 0, sideways: false };
     const on = (keys: string[], b: PadButton) => keys.some(k => this.keys.has(k)) || this.padHeld(b);
     const hx = (on(["ArrowRight", "KeyD"], "Right") ? 1 : 0) - (on(["ArrowLeft", "KeyA"], "Left") ? 1 : 0), hy = (on(["ArrowDown", "KeyS"], "Down") ? 1 : 0) - (on(["ArrowUp", "KeyW"], "Up") ? 1 : 0);
     const h = this.menuHeld;
@@ -420,6 +424,7 @@ export class Input {
     else if ((h.next -= dt) <= 0) { h.next = 0.07; if (hy) n.dy = hy as -1 | 1; else n.dx = hx as -1 | 1; }
     const page = (this.pressed.has("KeyE") || this.padTapped("RB") ? 1 : 0) - (this.pressed.has("KeyQ") || this.padTapped("LB") ? 1 : 0);
     n.page = page as -1 | 0 | 1;
+    n.sideways = hx !== 0 || Math.abs(this.axes[0] ?? 0) > 0.4;
     return n;
   }
 
