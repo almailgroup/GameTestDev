@@ -1647,7 +1647,7 @@ function messila(k: Kit, c: SiteCtx): void {
   for (let i = 0; i < 8; i++) for (const [x0, z0, dz] of [[-22, -30, 4.5], [26, -44, 6.5]] as const) {
     if (x0 > 0 && i > 6) continue;
     const x = x0 + (x0 > 0 ? 0 : (i % 4) * 4), z = z0 + (x0 > 0 ? i : Math.floor(i / 4)) * dz;
-    k.place(x, y, z, x0 > 0 ? HALF : 0, () => { props.beachUmbrella(k, "plastic", i % 2 ? "#2f7fb8" : "#e05a3a"); k.lod(2); k.prop("lounger", 1.4, 0, 0, 0, 0.74, i, () => k.box(1.4, 0.2, 0, 0.7, 0.12, 1.9, WHITE), WHITE); });
+    k.place(x, c.ground(x, z) + 0.05, z, x0 > 0 ? HALF : 0, () => { props.beachUmbrella(k, "plastic", i % 2 ? "#2f7fb8" : "#e05a3a"); k.lod(2); k.prop("lounger", 1.4, 0, 0, 0, 0.74, i, () => k.box(1.4, 0.2, 0, 0.7, 0.12, 1.9, WHITE), WHITE); });
     if (i % 2) hang(k, life, "sit", x + 1.4, z, 0, 2, 1, y);
   }
   // the gate and the ticket booth on the road side, the fence round the rest

@@ -916,7 +916,7 @@ export function souqSharq(k: Kit, w: number, d: number, marina = true): void {
   const qz = d / 2;
   for (let i = 0; i < 9; i++) palm(k, -w / 2 + 8 + i * (w - 16) / 8, qz - 4, 7 + rnd() * 2.5, rnd, 6);
   for (let i = 0; i < 6; i++) lampPost(k, -w / 2 + 14 + i * (w - 28) / 5, qz - 1.6, 4.6);
-  k.box(0, water - 0.5, qz - 0.6, w, -water + 0.6, 1.2, "#c9c2b0");
+  k.box(0, water - 0.5, qz - 0.5, w, -water + 0.6, 1.2, "#c9c2b0");
   k.lod(2);
   for (let i = 0; i < 12; i++) k.box(-w / 2 + 4 + i * (w - 8) / 11, 0, qz - 0.3, 0.25, 1, 0.25, "#8a8f92");
 

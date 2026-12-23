@@ -211,7 +211,7 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
           const x = (j + 0.5) * w;
           k.box(j * w, 0, 0.22, 0.7, H, 0.7, "#cbb98f");
           if (w < 4) continue;
-          k.box(x, 7.3, 0.06, w * 0.42, 4.3, 0.12, "#3e5663", { gloss: 0.8, night: 0.5 }); k.box(x, 1.5, 0.06, w * 0.42, 4.2, 0.12, "#3e5663", { gloss: 0.8, night: 0.35 });
+          strip(k, x, 7.3, 0.12, w * 0.42, 4.3, "#3e5663", { gloss: 0.8, night: 0.5 }); strip(k, x, 1.5, 0.12, w * 0.42, 4.2, "#3e5663", { gloss: 0.8, night: 0.35 });
           k.box(x, 7.2, 0.14, 0.1, 4.4, 0.18, "#dfe3e4"); k.box(x, 1.4, 0.14, 0.1, 4.4, 0.18, "#dfe3e4");
         }
       });

@@ -339,7 +339,7 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
       k.place((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, yaw, () => { k.lod(1); k.sign(0, FL + 3.12, 0.12, 4.6, 0.5, { ar: "مطعم السور", en: "AL SOOR TERRACE", style: "plate", bg: "#3a3c3e", fg: "#f3f2ec" }, { night: 0.9 }); for (const x of [-4.6, 0, 4.6]) { k.box(x, FL + 3.56, 1.2, 0.5, 0.08, 0.5, "#ffefcc", { night: 1 }); k.lampLight(life.lamps, x, FL + 3.4, 1.2); } });
       // tables in the court (nobody can be sent there: it's reached from the dining room), and out on the square
       const nobody = { ...life, hangouts: [] };
-      for (const [x, z, t] of [[11, -20, 0.4], [14, -14, 1.2], [8, -15, 2.3]] as const) k.place(x, y + 0.05, z, t, () => table(k, nobody, 4, "#4b4d4f", WHITE));
+      for (const [x, z, t] of [[11, -20, 0.4], [14, -14, 1.2], [8, -15, 2.3]] as const) k.place(x, y + (z > -15 ? -0.06 : 0.05), z, t, () => table(k, nobody, 4, "#4b4d4f", WHITE));
     });
     // the stone of the square, up to its doors
     k.patch(12, -1); drape(k, land, [[-2.4, -5.4], [6, -4.3], [21.8, -0.4], [26.6, -4.6], [31.1, -5], [31, -3.5], [21, 2.7], [4, -1.5]], "#cdc4b2", 0.136);
@@ -528,7 +528,7 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
     yield;
   }
   for (const l of P2_PAVED) for (const [i, q] of along(pts(l), 9, i0(l), 6).entries()) if (i % 2 === 0 && land.inside(q.x, q.z) > 2 && P.ok(q.x, q.z, 0.1)) put(q.x, q.z, 0, () => bollardLight(k, life));
-  for (const [x, z, a] of [[-58, 47, 2.6], [-36, 47.5, 3.1], [38, 4, 1.2], [36.5, -24, -1.5], [60, -60, 0.6], [-196, 190, 1.4], [-202, 212, 1.4], [-226, 233.5, 0.3], [-248, 208, -1.4], [-262, 176, 1.6], [-86.2, 194, -1.35]] as const) { put(x, z, a, () => bench(k, life, "#8b6b4c"), 0.1); P.disc(x, z, 1.2); }
+  for (const [x, z, a] of [[-58, 47, 2.6], [-36, 47.5, 3.1], [38, 4, 1.2], [36.5, -24, -1.5], [60, -60, 0.6], [-196, 190, 1.4], [-202, 212, 1.4], [-226, 233.5, 0.3], [-248, 208, -1.4], [-262, 176, 1.6], [-86.2, 194, -1.35]] as const) { put(x, z, a, () => bench(k, life, "#8b6b4c"), Math.min(...[-1, 1].map(s => at(x + s * Math.cos(a) * 0.7, z - s * Math.sin(a) * 0.7))) - at(x, z) - 0.03); P.disc(x, z, 1.2); }
   for (const [x, z] of [[-78, 34], [-84.5, 28.5], [-71, 39.5]] as const) { put(x, z, 0.6435, () => flagPole(k, 10)); P.disc(x, z, 1); }
   for (const [x, z, r] of [[-70, 95, 9], [-85, 105, 8], [0, 105, 8], [-236, 186, 9], [-248, 190, 7], [-30, 55, 7], [35, 75, 8], [108, 40, 4], [88, -40, 3]] as const) hang(k, life, "stroll", x, z, 0, 3, r, at(x, z));
   yield;
