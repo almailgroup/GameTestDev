@@ -12,7 +12,9 @@ describe("the signs' picture", () => {
 
   it("goes whole the first time, then only the part with new signs, once they've all been drawn", () => {
     const sent: { x: number; y: number; w: number; h: number }[] = [], on = new Map<object, { __version: number }>();
+    let whole = 0;
     const renderer = {
+      initTexture: (t: THREE.Texture) => { whole++; on.set(t, { __version: t.version }); },
       properties: { has: (t: object) => on.has(t), get: (t: object) => on.get(t) },
       copyTextureToTexture: (src: THREE.Texture, _to: THREE.Texture, _r: null, at: THREE.Vector2) => { const c = src.image as { width: number; height: number }; sent.push({ x: at.x, y: at.y, w: c.width, h: c.height }); },
     } as unknown as THREE.WebGLRenderer;
@@ -25,12 +27,13 @@ describe("the signs' picture", () => {
       const u = [...g.array].filter((_, i) => i % 2 === 0), v = [...g.array].filter((_, i) => i % 2 === 1);
       return { x0: Math.min(...u) * 2048, x1: Math.max(...u) * 2048, y0: Math.min(...v) * 4096, y1: Math.max(...v) * 4096 };
     };
-    // (before it's ever been drawn with: nothing to do but wait for it to go whole)
+    // (before anything's drawn with it: whole, and once)
     uvs("one");
     Kit.sendSigns(renderer);
     Kit.sendSigns(renderer);
     expect(sent).toEqual([]);
-    on.set(tex, { __version: tex.version });
+    expect(whole).toBe(1);
+    expect(on.has(tex)).toBe(true);
     const was = tex.version, a = uvs("two");
     Kit.sendSigns(renderer);
     const b = uvs("three");
@@ -40,6 +43,7 @@ describe("the signs' picture", () => {
     Kit.sendSigns(renderer);
     Kit.sendSigns(renderer);
     expect(tex.version).toBe(was);
+    expect(whole).toBe(1);
     expect(sent.length).toBe(1);
     const r = sent[0]!;
     for (const q of [a, b]) {

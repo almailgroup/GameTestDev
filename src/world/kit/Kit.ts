@@ -199,11 +199,14 @@ class SignAtlas {
     this.g.fillRect(0, top, SignAtlas.W, ROAD_SIGN_STRIP.h);
     if (typeof Image !== "undefined") {
       const img = new Image();
-      img.onload = () => { this.g.drawImage(img, 0, top, ROAD_SIGN_STRIP.w, ROAD_SIGN_STRIP.h); this.texture.needsUpdate = true; };
+      img.onload = () => { this.g.drawImage(img, 0, top, ROAD_SIGN_STRIP.w, ROAD_SIGN_STRIP.h); this.texture.needsUpdate = true; this.whole = true; };
+      img.onerror = () => { this.whole = true; };
       img.src = `${import.meta.env.BASE_URL}assets/signs/${ROAD_SIGN_STRIP.file}`;
-    }
+    } else this.whole = true;
   }
 
+  /** the road signs' strip is in it (or isn't coming): it can go to the graphics card */
+  private whole = false;
   /** the part drawn on since the graphics card last got it (x0, y0, x1, y1, px), where only that's sent */
   private fresh: [number, number, number, number] | null = null;
   private partly = false;
@@ -220,8 +223,9 @@ class SignAtlas {
     if (this.drawing) { this.drawing = false; return; }
     const f = this.fresh, there = renderer.properties.has(this.texture) && (renderer.properties.get(this.texture) as { __version?: number }).__version === this.texture.version;
     this.fresh = null;
-    // (not over there yet, or all of it about to go again: they go with it)
-    if (!f || !there) return;
+    // all of it, as soon as it's whole: under the loading screen, not in the middle of a drive as the first sign comes into view
+    if (!there) { if (this.whole) renderer.initTexture(this.texture); return; }
+    if (!f) return;
     const p = this.piece ??= new THREE.CanvasTexture(document.createElement("canvas")), c = p.image, w = f[2] - f[0], h = f[3] - f[1];
     c.width = w; c.height = h;
     c.getContext("2d")!.drawImage(this.canvas, f[0], f[1], w, h, 0, 0, w, h);
@@ -360,7 +364,7 @@ export class Kit {
   static readonly SKINS = new Map<string, { material: () => THREE.Material; steps?: () => Generator<void, void, unknown> }>();
 
   /** the signs' picture brought up to date on the graphics card (each frame; without this, all of it goes with every new sign) */
-  static sendSigns(renderer: THREE.WebGLRenderer): void { sharedAtlas?.send(renderer); }
+  static sendSigns(renderer: THREE.WebGLRenderer): void { Kit.atlas().send(renderer); }
   private static atlas(): SignAtlas { return sharedAtlas ??= new SignAtlas(); }
 
   /** how full the sign picture is: rows used (px, of the room above the road signs), signs that didn't fit, and the lines too long for their own sign */
