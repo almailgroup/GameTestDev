@@ -215,6 +215,12 @@ export interface BatchArrays { pos: Float32Array; nor: Int8Array; col: Uint8Arra
 
 /** The stamps joined into one mesh's arrays, places from `origin`. */
 export function join(stamps: readonly Stamp[], origin: V2): BatchArrays | null {
+  const steps = joining(stamps, origin);
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+
+/** The same, a stamp a step, so that it can be spread over frames. */
+export function* joining(stamps: readonly Stamp[], origin: V2): Generator<void, BatchArrays | null, unknown> {
   let n = 0, m = 0;
   for (const s of stamps) { n += s.part.n; m += s.part.idx.length; }
   if (!m) return null;
@@ -235,6 +241,7 @@ export function join(stamps: readonly Stamp[], origin: V2): BatchArrays | null {
       out.sg[d] = p.sg[v * 4]!; out.sg[d + 1] = p.sg[v * 4 + 1]!; out.sg[d + 2] = p.sg[v * 4 + 2]!; out.sg[d + 3] = p.sg[v * 4 + 3]!;
     }
     at += p.n;
+    yield;
   }
   return out;
 }

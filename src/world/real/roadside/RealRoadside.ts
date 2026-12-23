@@ -30,7 +30,7 @@ import { beamsIn } from "../../traffic/vehicleRig";
 import { SPEED_CAMERAS } from "./cameras";
 import { drawPage, lettersReady, type PageItem } from "./lettering";
 import { HEAD, signMaterial } from "./signMaterial";
-import { join, type Part, type Stamp } from "./signMesh";
+import { join, joining, type BatchArrays, type Part, type Stamp } from "./signMesh";
 import { cameraPart, cantileverPart, gantryPart, NAME, namePart, NOTE, PANEL, postPart } from "./signParts";
 
 export interface RoadsideWorld {
@@ -62,6 +62,8 @@ interface Patch {
   /** close within this, and seen as far as that, m */
   near: number; far: number;
   plain: THREE.Mesh; close: THREE.Mesh | null;
+  /** the close one, being joined */
+  joining: Generator<void, BatchArrays | null, unknown> | null;
 }
 
 interface Built {
@@ -93,8 +95,12 @@ interface Built {
 type Rect = readonly [number, number, number, number];
 interface Page { texture: THREE.Texture | null; /** each gantry's panels' places in the picture and widths, m; each name's; the note's */ panels: { panel: Panel; pw: number; rect: Rect }[][]; names: Rect[]; note: Rect | null }
 
-/** a patch's side, m; how near its things are shown close (the small ones; the overhead signs), and how far the small ones are seen at all */
-const PATCH = 250, SHOWN = { desktop: { near: 75, tall: 150, far: 480 }, phone: { near: 42, tall: 90, far: 320 } };
+/** a patch's side, m */
+const PATCH = 250;
+/** the corner of the patch that things are in, which their mesh is measured from */
+const corner = (things: readonly { x: number; z: number }[]): [number, number] => [Math.floor(things[0]!.x / PATCH) * PATCH, Math.floor(things[0]!.z / PATCH) * PATCH];
+/** how near a patch's things are shown close (the small ones; the overhead signs), and how far the small ones are seen at all, m */
+const SHOWN = { desktop: { near: 75, tall: 150, far: 480 }, phone: { near: 42, tall: 90, far: 320 } };
 
 /** the kinds of post made so far, close and plain (the same few dozen all over the country) */
 const PARTS = new Map<string, Part>();
@@ -197,17 +203,27 @@ export class RealRoadside {
       let d = out;
       if (out < p.near) { d = Infinity; for (const t of p.things) d = Math.min(d, (t.x - eye.x) ** 2 + (t.y + 3 - eye.y) ** 2 + (t.z - eye.z) ** 2); d = Math.sqrt(d); }
       if (d < p.near && !p.close && one) {
-        // (its shapes first, a few a frame where they're new, then the joining)
+        // (its shapes first, a few a frame where they're new, then the joining, a few of its things a frame)
         one = false;
-        const t0 = performance.now();
-        let made = true;
-        for (const t of p.things) if (!t.near) { if (performance.now() - t0 > 0.7) { made = false; break; } t.near = t.close(); }
-        if (!made || performance.now() - t0 > 0.7) continue;
-        p.close = this.mesh(p.things.map(t => ({ ...t, part: t.near! })), b);
+        const t0 = performance.now(), end = t0 + 0.7;
+        if (!p.joining) {
+          let made = true;
+          for (const t of p.things) if (!t.near) { if (performance.now() > end) { made = false; break; } t.near = t.close(); }
+          if (made) p.joining = joining(p.things.map(t => ({ ...t, part: t.near! })), corner(p.things));
+        } else while (performance.now() < end) {
+          const r = p.joining.next();
+          if (!r.done) continue;
+          p.joining = null;
+          p.close = this.mesh(r.value, corner(p.things), b, b.material!, p.plain);
+          break;
+        }
         this.stats.closeMs = performance.now() - t0;
         this.stats.closeMaxMs = Math.max(this.stats.closeMaxMs, this.stats.closeMs);
         if (p.close) b.signs!.add(p.close);
-      } else if (p.close && d > p.near * 1.6) { b.signs!.remove(p.close); p.close.geometry.dispose(); p.close = null; }
+      } else if (d > p.near * 1.6) {
+        p.joining = null;
+        if (p.close) { b.signs!.remove(p.close); p.close.geometry.dispose(); p.close = null; }
+      }
       const close = !!p.close && d < p.near * 1.15;
       if (p.close) p.close.visible = close;
       p.plain.visible = !close && out < p.far;
@@ -324,13 +340,13 @@ export class RealRoadside {
     const material = signMaterial(page.texture, this.o.mobile), patches: Patch[] = [], shown = this.o.mobile ? SHOWN.phone : SHOWN.desktop;
     let triangles = 0;
     for (const { tall, things } of lots.values()) {
-      const plain = this.mesh(things.map(t => ({ ...t, part: t.plain })), b, material);
+      const at = corner(things), plain = this.mesh(join(things.map(t => ({ ...t, part: t.plain })), at), at, b, material);
       if (!plain) continue;
       made.push(plain);
       triangles += plain.geometry.index!.count / 3;
       let x = 0, z = 0;
       for (const t of things) { x += t.x / things.length; z += t.z / things.length; }
-      patches.push({ things, x, z, r: Math.max(...things.map(t => Math.hypot(t.x - x, t.z - z))) + (tall ? 12 : 1), near: tall ? shown.tall : shown.near, far: tall ? Infinity : shown.far, plain, close: null });
+      patches.push({ things, x, z, r: Math.max(...things.map(t => Math.hypot(t.x - x, t.z - z))) + (tall ? 12 : 1), near: tall ? shown.tall : shown.near, far: tall ? Infinity : shown.far, plain, close: null, joining: null });
       yield;
     }
     // -- the flagpoles, on the ground where they stand
@@ -360,10 +376,8 @@ export class RealRoadside {
     b.counts = { posts: p.posts.length, names: p.names.length, gantries: p.gantries.length, cameras: p.cameras.length, poles: p.poles.length, triangles: k.triangles + triangles };
   }
 
-  /** things joined into a mesh of a tile's */
-  private mesh(stamps: Stamp[], b: Built, material = b.material!): THREE.Mesh | null {
-    if (!stamps.length) return null;
-    const ox = Math.floor(stamps[0]!.x / PATCH) * PATCH, oz = Math.floor(stamps[0]!.z / PATCH) * PATCH, a = join(stamps, [ox, oz]);
+  /** joined things as a mesh of a tile's (`like`: as big as this one) */
+  private mesh(a: BatchArrays | null, [ox, oz]: readonly [number, number], b: Built, material: THREE.Material, like?: THREE.Mesh): THREE.Mesh | null {
     if (!a) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(a.pos, 3));
@@ -372,7 +386,7 @@ export class RealRoadside {
     g.setAttribute("uv", new THREE.BufferAttribute(a.uv, 2, true));
     g.setAttribute("aSg", new THREE.BufferAttribute(a.sg, 4, true));
     g.setIndex(new THREE.BufferAttribute(a.idx, 1));
-    g.computeBoundingSphere();
+    if (like) { g.boundingSphere = like.geometry.boundingSphere!.clone(); g.boundingSphere.radius += 0.5; } else g.computeBoundingSphere();
     const m = new THREE.Mesh(g, material);
     m.name = `roadside ${b.key} signs`;
     m.position.set(ox, 0, oz);
