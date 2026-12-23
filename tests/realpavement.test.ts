@@ -10,7 +10,7 @@ import { APRON, buildGrid, Ground, gridHeight, packTile, unpackInput } from "../
 import { PhysicsStream, streetSquares, type PhysicsLike } from "../src/world/real/physicsStream";
 import { STREET_HEIGHTS, streetCorridors, streetParts, buildStreets, type StreetEnv } from "../src/world/real/streets";
 import { Seg } from "../src/world/real/streets/layout";
-import { S } from "../src/world/real/streets/poly";
+import { inside, S, sampleAt } from "../src/world/real/streets/poly";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import type { RealIndex, RealTile } from "../src/world/real/types";
 
@@ -52,6 +52,18 @@ function drawn(i: number, j: number, env: StreetEnv) {
 const share = (list: number[], under: number) => list.filter(d => d <= under).length / Math.max(1, list.length);
 
 describe.skipIf(!HAVE)("real-size Kuwait: feet and wheels on what's drawn", () => {
+  // (the Gulf Road by a tile's edge, where the next tile's road runs on over it; ramps that rise and fall, running together)
+  for (const [i, j, mx, mz] of [[10, 3, 78, 9], [1, -1, 941, 950]] as const) it(`tile ${i},${j}: no ground through the road`, () => {
+    const grid = gridOf(i, j), surf = streetParts(read(i, j)!, { ground: bare, mobile: false }, 0).surf;
+    let n = 0, most = -Infinity;
+    for (const f of surf.set.frags) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) {
+      const x = mx + a, z = mz + b;
+      if (inside(f.p, x, z)) { n++; most = Math.max(most, gridHeight(grid, i * TILE + x, j * TILE + z) - sampleAt(f.p, x, z, 2)); }
+    }
+    expect(n).toBeGreaterThan(60);
+    // (two roads laid side by side at slightly different heights are up to 4 cm apart here and there)
+    expect(most).toBeLessThan(0.05);
+  });
   // (Salmiya; Jabriya; by the Kuwait Towers)
   for (const [i, j] of [[9, 4], [5, 6], [2, -2]] as const) it(`tile ${i},${j}: the physics and the floor asked for are the drawn asphalt and pavements`, async () => {
     const grid = gridOf(i, j), env: StreetEnv = { ground: bare, mobile: false };

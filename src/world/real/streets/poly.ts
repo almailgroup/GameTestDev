@@ -144,7 +144,7 @@ export function lines(q: Poly): number[] {
   const v = q.v, n = v.length / S, e: number[] = new Array(n * 3);
   for (let i = 0; i < n; i++) {
     const j = i + 1 === n ? 0 : i + 1;
-    const x0 = v[i * S]!, z0 = v[i * S + 1]!, dx = v[j * S]! - x0, dz = v[j * S + 1]! - z0, l = Math.hypot(dx, dz) || 1;
+    const x0 = v[i * S]!, z0 = v[i * S + 1]!, dx = v[j * S]! - x0, dz = v[j * S + 1]! - z0, l = Math.sqrt(dx * dx + dz * dz) || 1;
     // (anticlockwise: the inside is on the left of each edge)
     const a = -dz / l, b = dx / l;
     e[i * 3] = a; e[i * 3 + 1] = b; e[i * 3 + 2] = -(a * x0 + b * z0);
@@ -178,16 +178,16 @@ export function intersect(p: Poly, q: Poly, tag: number = Tag.C): Poly | null {
   return cur;
 }
 
-/** p − q (q convex), as convex pieces; the new edges are tagged C */
-export function subtract(p: Poly, q: Poly): Poly[] {
+/** p − q (q convex), as convex pieces; the new edges are tagged `tag` */
+export function subtract(p: Poly, q: Poly, tag: number = Tag.C): Poly[] {
   const out: Poly[] = [];
   let cur: Poly | null = p;
   const e = lines(q), n = e.length / 3;
   for (let i = 0; i < n && cur; i++) {
     const a = e[i * 3]!, b = e[i * 3 + 1]!, c = e[i * 3 + 2]!;
-    const outside = clipHalf(cur, -a, -b, -c, Tag.C);
+    const outside = clipHalf(cur, -a, -b, -c, tag);
     if (outside) out.push(outside);
-    cur = clipHalf(cur, a, b, c, Tag.C);
+    cur = clipHalf(cur, a, b, c, tag);
   }
   return out;
 }
@@ -247,7 +247,9 @@ export function isConvex(p: Poly): boolean {
   for (let i = 0; i < n; i++) {
     const b = (i + 1) % n, c = (i + 2) % n;
     const ux = v[b * S]! - v[i * S]!, uz = v[b * S + 1]! - v[i * S + 1]!, wx = v[c * S]! - v[b * S]!, wz = v[c * S + 1]! - v[b * S + 1]!;
-    if (ux * wz - uz * wx < -1e-5 * (Math.hypot(ux, uz) * Math.hypot(wx, wz) + 1e-9)) return false;
+    const t = ux * wz - uz * wx;
+    // (its sine only where it might turn right)
+    if (t < 0 && t < -1e-5 * (Math.sqrt((ux * ux + uz * uz) * (wx * wx + wz * wz)) + 1e-9)) return false;
   }
   return true;
 }

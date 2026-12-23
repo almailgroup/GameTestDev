@@ -47,8 +47,15 @@ export function tileStreets(streets: (i: number, j: number) => { group: THREE.Gr
             const ends = layers.map((_, l) => layers.slice(0, l + 1).reduce((a, b) => a + b, 0) / 3);
             out.push({ pos, index, triangles: index.length / 3, ox, oz, what: t => (t < ends[0]! ? VERGE : t < ends[1]! ? ASPHALT : t < ends[2]! ? -1 : PAVING) });
           } else if (m.name === "streets: kerbs") {
-            const nor = m.geometry.getAttribute("normal").array;
-            out.push({ pos, index: null, triangles: pos.length / 9, ox, oz, what: t => (nor[t * 9 + 1]! > 90 ? KERB : -1) });
+            // (a kerb's top and its rounded edge: not its face, or a pavement's side)
+            const index = m.geometry.index!.array;
+            const up = (t: number) => {
+              const a = index[t * 3]! * 3, b = index[t * 3 + 1]! * 3, c = index[t * 3 + 2]! * 3;
+              const ux = pos[b]! - pos[a]!, uy = pos[b + 1]! - pos[a + 1]!, uz = pos[b + 2]! - pos[a + 2]!, vx = pos[c]! - pos[a]!, vy = pos[c + 1]! - pos[a + 1]!, vz = pos[c + 2]! - pos[a + 2]!;
+              const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+              return ny > 0.5 * Math.hypot(nx, ny, nz);
+            };
+            out.push({ pos, index, triangles: index.length / 3, ox, oz, what: t => (up(t) ? KERB : -1) });
           }
         }
         return out;

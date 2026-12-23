@@ -5,11 +5,11 @@
  * convex polygon; they're laid most important first, and each is cut against everything laid before it
  * at its height, so no two overlap anywhere (a junction's pieces, a slip road merging, a sloppy map).
  */
-import * as THREE from "three";
 import { TILE } from "../geo";
 import { Grid } from "./grid";
-import { type Junction, type Layout, type Rd, Seg, yAt } from "./layout";
-import { boxOf, type Box, clipHalf, convexParts, overlaps, type Poly, poly, S, subtract, Tag, yRange } from "./poly";
+import { junctionShape } from "./junctions";
+import { bendBy, halfAt, type Junction, type Layout, type Rd, Seg, yAt } from "./layout";
+import { area, boxOf, type Box, clipHalf, convexParts, overlaps, type Poly, poly, S, subtract, Tag, yRange } from "./poly";
 import { H } from "./style";
 import { sandTrack } from "../wildLand";
 
@@ -40,7 +40,7 @@ export interface Item {
   colour: string;
 }
 
-export interface Frag { p: Poly; item: number; box: Box; y0: number; y1: number; whole: boolean }
+export interface Frag { p: Poly; item: number; box: Box; y0: number; y1: number; whole: boolean; /** what's cut against it is tagged so (C if nothing's said) */ cut?: number }
 
 export class FragSet {
   readonly frags: Frag[] = [];
@@ -67,13 +67,18 @@ export function stations(rd: Rd): Stations {
     return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
   };
   const push = (s: number, x: number, z: number, cx: number, cz: number, nk: [number, number]) => {
-    const q = Math.max(0.5, cx * nk[0] + cz * nk[1]);
+    const q = Math.max(0.5, cx * nk[0] + cz * nk[1]) * rd.h / halfAt(rd, s);
     st.s.push(s); st.x.push(x); st.z.push(z); st.cx.push(cx); st.cz.push(cz); st.q.push(q); st.y.push(yAt(rd, s));
   };
   const [e0, e1] = rd.ends;
   const brk: number[] = [];
   if (e0.kind === "junction" && e0.t > 0.05 && e0.t < L - 0.05) brk.push(e0.t);
   if (e1.kind === "junction" && e1.t > 0.05 && e1.t < L - 0.05) brk.push(L - e1.t);
+  // (and where it's drawn in to a narrower piece's width, so its edges run in along a curve)
+  for (const [e, sg] of [[e0, 1], [e1, -1]] as const) if (e.taper) for (const f of rd.h - e.half > 0.5 ? [0.25, 0.5, 0.75, 1] : [1]) {
+    const s = sg > 0 ? e.taper * f : L - e.taper * f;
+    if (bendBy(rd, s) === null && Math.abs(s - e0.t) > 0.3 && Math.abs(s - L + e1.t) > 0.3) brk.push(s);
+  }
   brk.sort((a, b) => a - b);
   // the start
   {
@@ -108,6 +113,25 @@ export function stations(rd: Rd): Stations {
   }
   st.item = new Array(Math.max(0, st.s.length - 1)).fill(-1);
   return st;
+}
+
+/** how far off, at most, a road's edges seen from afar may be from where they are close by, m (and its height) */
+const AFAR = 0.2, AFAR_Y = 0.05;
+/** a piece's cross-sections as seen from afar: those its shape needs (all of them by the tile's edge, where the next tile's meet them, in junctions, whose outline is the same near by, on bridges and in underpasses) */
+function fewer(st: Stations, rd: Rd): Stations {
+  const n = st.s.length, on: number[] = [0], P = (i: number, o: number): [number, number] => [st.x[i]! + st.cx[i]! * o / st.q[i]!, st.z[i]! + st.cz[i]! * o / st.q[i]!];
+  const must = (i: number) => i === n - 1 || st.x[i]! < 15 || st.z[i]! < 15 || st.x[i]! > TILE - 15 || st.z[i]! > TILE - 15 || st.s[i]! < rd.ends[0].t + 0.06 || st.s[i]! > rd.L - rd.ends[1].t - 0.06
+    || rd.seg[segAt(rd, st.s[i]! - 0.02)] !== Seg.Ground || rd.seg[segAt(rd, st.s[i]! + 0.02)] !== Seg.Ground;
+  /** can what's between two of them be left out? */
+  const straight = (a: number, b: number) => [-rd.h, rd.h].every(o => {
+    const A = P(a, o), B = P(b, o), dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz) || 1;
+    for (let k = a + 1; k < b; k++) { const C = P(k, o); if (Math.abs((C[0] - A[0]) * dz - (C[1] - A[1]) * dx) > AFAR * l || Math.abs(st.y[a]! + (st.y[b]! - st.y[a]!) * (st.s[k]! - st.s[a]!) / (st.s[b]! - st.s[a]! || 1) - st.y[k]!) > AFAR_Y) return false; }
+    return true;
+  });
+  for (let i = 1; i < n; i++) if (must(i) || !straight(on[on.length - 1]!, i + 1)) on.push(i);
+  if (on.length === n) return st;
+  const pick = (v: number[]) => on.map(i => v[i]!);
+  return { s: pick(st.s), x: pick(st.x), z: pick(st.z), cx: pick(st.cx), cz: pick(st.cz), q: pick(st.q), y: pick(st.y), item: on.slice(1).map(() => -1) };
 }
 
 function atS(rd: Rd, s: number): [number, number] {
@@ -148,6 +172,17 @@ export function bandQuad(st: Stations, i: number, s0: number, s1: number, o0: nu
   ], tags);
 }
 
+/** a street's last quad where it just ends, at s0 (its other end s1): its two corners there rounded */
+function roundEnd(st: Stations, i: number, s0: number, s1: number, h: number, sOff: number, tags: [number, number, number]): Poly | null {
+  const r = Math.min(h * 0.7, Math.abs(s1 - s0) * 0.9, 3), d = Math.sign(s1 - s0), k = 6, pts: [number, number][] = [[s1, -h], [s1, h]], tag: number[] = [tags[1], tags[2]];
+  for (const side of [1, -1]) for (let q = 0; q <= k; q++) {
+    const a = (side > 0 ? q : k - q) / k * Math.PI / 2;
+    pts.push([s0 + d * r * (1 - Math.sin(a)), side * (h - r * (1 - Math.cos(a)))]);
+    tag.push(side < 0 && q === k ? tags[0] : Tag.K);
+  }
+  return poly(pts.map(([s, o]) => { const [x, z, y] = bandPoint(st, i, s, o); return [x, z, y + H.road, y, s + sOff, o + h]; }), tag);
+}
+
 /** cut to the tile (and a hair past it, so nothing between two tiles is missed) */
 export function clipTile(p: Poly | null): Poly | null {
   if (!p) return null;
@@ -159,7 +194,7 @@ export function clipTile(p: Poly | null): Poly | null {
 }
 
 /** lay the items in order, each cut against what's there (its own set's, and `against`'s) within `tol` of its height */
-export function resolve(items: Item[], set: FragSet, against: FragSet[], tol: number): number[][] {
+export function resolve(items: Item[], set: FragSet, against: FragSet[], tol: number, unseen?: (p: Poly, box: Box) => boolean): number[][] {
   const order = items.map((_, i) => i).sort((a, b) => items[a]!.prio - items[b]!.prio || a - b);
   const byItem: number[][] = items.map(() => []);
   const buf: number[] = [];
@@ -180,7 +215,7 @@ export function resolve(items: Item[], set: FragSet, against: FragSet[], tol: nu
         const next: Poly[] = pieces.slice(0, hit);
         for (let k = hit; k < pieces.length; k++) {
           const p = pieces[k]!;
-          if (k === hit || overlaps(p, g.p)) { const r = subtract(p, g.p); for (const q of r) next.push(q); } else next.push(p);
+          if (k === hit || overlaps(p, g.p)) { const r = subtract(p, g.p, g.cut); for (const q of r) next.push(q); } else next.push(p);
         }
         pieces = next;
         if (!pieces.length) break;
@@ -188,9 +223,11 @@ export function resolve(items: Item[], set: FragSet, against: FragSet[], tol: nu
       if (!pieces.length) break;
     }
     for (const p of pieces) {
-      const [a, b] = whole ? [y0, y1] : yRange(p);
+      const [a, b] = whole ? [y0, y1] : yRange(p), at = whole ? box : boxOf(p);
+      // (a cut's hair, a millimetre or two wide: nobody would see it, or miss it)
+      if (!whole && (area(p) < 0.001 * Math.max(at.x1 - at.x0, at.z1 - at.z0) || unseen?.(p, at))) continue;
       byItem[id]!.push(set.frags.length);
-      set.add({ p, item: id, box: whole ? box : boxOf(p), y0: a, y1: b, whole });
+      set.add({ p, item: id, box: at, y0: a, y1: b, whole });
     }
   }
   return byItem;
@@ -208,9 +245,9 @@ export function place(items: Item[], set: FragSet): number[][] {
 export interface SurfaceOpts { arc: number; lod: 0 | 1 }
 
 /** every road surface of the tile, laid */
-export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
+export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surface {
   const items: Item[] = [];
-  const all: Stations[] = lay.rds.map(stations);
+  const within = new Set(lay.junctions.flatMap(j => j.inner)), all: Stations[] = lay.rds.map(rd => lod && !within.has(rd) ? fewer(stations(rd), rd) : stations(rd));
   // (a wild place's service roads are packed sand: the Jahra reserve's round)
   const sandy = (rd: Rd) => { const p = rd.pts[rd.pts.length >> 1]!; return svc(rd) && sandTrack(p[0] + lay.ox, p[1] + lay.oz); };
   const asph = (rd: Rd) => svc(rd) ? sandy(rd) ? "#a5977b" : "#4d4c4b" : rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
@@ -229,7 +266,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
     for (const rd of j.inner) junctionOf.set(rd, [j, j]);
   }
   for (const j of lay.junctions) {
-    const tris = outline(j, all);
+    const tris = junctionShape(j, all, lod ? 1 : mobile ? 2 : 0);
     if (!tris) continue;
     outlined.add(j);
     const seg = j.deck ? Seg.Deck : Seg.Ground;
@@ -247,7 +284,8 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
       const seg = rd.seg[Math.max(0, Math.min(rd.seg.length - 1, segAt(rd, mid)))]!;
       const tagA = i === 0 ? (e0.kind === "dead" || (stub0 && sa < 0.05) ? Tag.K : Tag.X) : Tag.X;
       const tagB = i + 2 === n ? (e1.kind === "dead" || (stub1 && sb > rd.L - 0.05) ? Tag.K : Tag.X) : Tag.X;
-      const p = clipTile(bandQuad(st, i, sa, sb, -h, h, rd.anchor, H.road, [Tag.L, tagB, Tag.R, tagA]));
+      const blunt = (e: typeof e0) => e.kind === "dead" && !e.circle && rd.urban && sb - sa > 0.5;
+      const p = clipTile(i === 0 && blunt(e0) ? roundEnd(st, i, sa, sb, h, rd.anchor, [Tag.L, tagB, Tag.R]) : i + 2 === n && blunt(e1) ? roundEnd(st, i, sb, sa, h, rd.anchor, [Tag.L, tagA, Tag.R]) : bandQuad(st, i, sa, sb, -h, h, rd.anchor, H.road, [Tag.L, tagB, Tag.R, tagA]));
       if (!p) continue;
       const junction = stub0 ? j0 : stub1 ? j1 : null;
       st.item[i] = items.length;
@@ -257,7 +295,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0): Surface {
     for (const end of [0, 1] as const) {
       const e = rd.ends[end];
       if (e.kind !== "dead" || !e.circle) continue;
-      const c = end ? rd.pts[rd.pts.length - 1]! : rd.pts[0]!, y = end ? rd.ys[rd.ys.length - 1]! : rd.ys[0]!, k = 20, corners: number[][] = [], tags: number[] = [];
+      const c = end ? rd.pts[rd.pts.length - 1]! : rd.pts[0]!, y = end ? rd.ys[rd.ys.length - 1]! : rd.ys[0]!, k = lod ? 20 : Math.max(20, Math.ceil(Math.PI * 2 / Math.sqrt(8 * (mobile ? 0.07 : 0.04) / e.circle))), corners: number[][] = [], tags: number[] = [];
       for (let q = 0; q < k; q++) { const a = q / k * Math.PI * 2; corners.push([c[0] + Math.cos(a) * e.circle, c[1] + Math.sin(a) * e.circle, y + H.road, y + H.road, 0, 0]); tags.push(Tag.K); }
       const p = clipTile(poly(corners, tags));
       if (p) items.push({ poly: p, prio: (svc(rd) ? 200 : 0) + rd.st.rank, rd, junction: null, seg: Seg.Ground, w: 0, colour: asph(rd) });
@@ -302,103 +340,4 @@ export function convexHull(pts: [number, number, number][]): [number, number, nu
   for (let i = p.length - 1; i >= 0; i--) { const q = p[i]!; while (hi.length >= 2 && cross(hi[hi.length - 2]!, hi[hi.length - 1]!, q) <= 0) hi.pop(); hi.push(q); }
   lo.pop(); hi.pop();
   return lo.concat(hi);
-}
-
-const _v2 = THREE.Vector2;
-/**
- * A junction's outline, round the node anticlockwise: each arm's cross-section where its ribbon
- * starts, then the corner to the next arm (a kerb's curve, the rounded outside of a bend, or straight
- * across), cut into triangles. Null if it isn't a simple polygon.
- */
-function outline(j: Junction, all: Stations[]): Poly[] | null {
-  const pts: number[][] = [], tags: number[] = [];
-  // (a point where the last one is: one point, the edge out of it the new one's)
-  const push = (q: number[], tag: number) => {
-    const l = pts[pts.length - 1];
-    if (l && Math.abs(l[0]! - q[0]!) < 0.01 && Math.abs(l[1]! - q[1]!) < 0.01) { tags[tags.length - 1] = tag; return; }
-    pts.push(q); tags.push(tag);
-  };
-  const n = j.arms.length;
-  // (each arm's edge on either side, out from its node: as its ribbon has it, so the outline meets the ribbon exactly)
-  const sideOf = (i: number, toNext: boolean) => { const a = j.arms[i]!; return (a.end ? -1 : 1) * (toNext ? 1 : -1) * a.rd.h; };
-  const edge = (i: number, d: number, toNext: boolean): number[] => {
-    const a = j.arms[i]!, rd = a.rd, st = all[rd.idx]!, s = a.end ? rd.L - d : d;
-    const [x, z, y] = bandPoint(st, quadAt(st, s), s, sideOf(i, toNext));
-    return [x, z, y + H.road];
-  };
-  /** the ribbon's own edge points between d0 and d1 out from the node (not at either), in that order */
-  const along = (i: number, d0: number, d1: number, toNext: boolean) => {
-    const a = j.arms[i]!, rd = a.rd, st = all[rd.idx]!, o = sideOf(i, toNext), ds: number[] = [];
-    for (let q = 0; q < st.s.length; q++) { const d = a.end ? rd.L - st.s[q]! : st.s[q]!; if (d > Math.min(d0, d1) + 0.05 && d < Math.max(d0, d1) - 0.05) ds.push(d); }
-    ds.sort((u, v) => d0 < d1 ? u - v : v - u);
-    for (const d of ds) { const s = a.end ? rd.L - d : d, k = quadAt(st, s), [x, z, y] = bandPoint(st, k, s, o); push([x, z, y + H.road], Tag.K); }
-  };
-  for (let i = 0; i < n; i++) {
-    const a = j.arms[i]!, rd = a.rd, st = all[rd.idx]!;
-    const s = a.end ? rd.L - a.t : a.t;
-    // (the station at the cut: there is one, the ribbon starts there)
-    let k = -1;
-    for (let q = 0; q < st.s.length; q++) if (Math.abs(st.s[q]! - s) < 0.06) { k = q; break; }
-    if (k < 0) return null;
-    const P = (o: number) => [st.x[k]! + st.cx[k]! * o / st.q[k]!, st.z[k]! + st.cz[k]! * o / st.q[k]!, st.y[k]! + H.road];
-    // (the side towards the arm before, then towards the next: for an arm running out from the node that's left then right)
-    const [m, p] = a.end ? [P(rd.h), P(-rd.h)] : [P(-rd.h), P(rd.h)];
-    // (from the corner before along this arm's edge out to its cut)
-    const prev = j.corners.find(c => c.i === (i + n - 1) % n);
-    if (prev && n > 1) along(i, prev.sb, a.t, false);
-    push(m, Tag.X);
-    push(p, Tag.K);
-    const c = j.corners.find(c => c.i === i);
-    if (c && n > 1) {
-      along(i, a.t, c.sa, true);
-      // (the curve moved to start and end on the ribbons' edges as they are, not the straight lines it was worked out on)
-      const b = (i + 1) % n, A = edge(i, c.sa, true), B = edge(b, c.sb, false), N = c.pts.length;
-      const f0 = c.pts[0]!, f1 = c.pts[N - 1]!;
-      c.pts.forEach((q, u) => {
-        const f = N > 1 ? u / (N - 1) : 0;
-        push([q[0] + (A[0]! - f0[0]) * (1 - f) + (B[0]! - f1[0]) * f, q[1] + (A[1]! - f0[1]) * (1 - f) + (B[1]! - f1[1]) * f, q[2] + H.road], Tag.K);
-      });
-    }
-  }
-  while (pts.length > 1 && Math.abs(pts[0]![0]! - pts[pts.length - 1]![0]!) < 0.01 && Math.abs(pts[0]![1]! - pts[pts.length - 1]![1]!) < 0.01) { pts.pop(); tags.pop(); }
-  // (anticlockwise, and simple)
-  const N = pts.length;
-  if (N < 3) return null;
-  let ar = 0;
-  for (let i = 0, k = N - 1; i < N; k = i++) ar += pts[k]![0]! * pts[i]![1]! - pts[i]![0]! * pts[k]![1]!;
-  if (ar <= 0.5) return null;
-  for (let i = 0; i < N; i++) {
-    const a = pts[i]!, b = pts[(i + 1) % N]!;
-    for (let k = i + 2; k < N; k++) {
-      if (i === 0 && k === N - 1) continue;
-      const c = pts[k]!, d = pts[(k + 1) % N]!;
-      if (crosses(a, b, c, d)) return null;
-    }
-  }
-  // (a cluster's short pieces between its nodes must be within it)
-  for (const rd of j.inner) for (const q of rd.pts) if (!inPoly(pts, q[0], q[1])) return null;
-  const tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new _v2(p[0], p[1])), []);
-  const out: Poly[] = [];
-  for (const [a, b, c] of tri) {
-    const corner = (q: number) => { const p = pts[q]!; return [p[0]!, p[1]!, p[2]!, p[2]!, 0, 0]; };
-    const tag = (u: number, v: number) => (v === (u + 1) % N ? tags[u]! : u === (v + 1) % N ? tags[v]! : Tag.X);
-    const p = poly([corner(a!), corner(b!), corner(c!)], [tag(a!, b!), tag(b!, c!), tag(c!, a!)]);
-    if (p) out.push(p);
-  }
-  return out;
-}
-
-function inPoly(pts: number[][], x: number, z: number): boolean {
-  let c = false;
-  for (let i = 0, k = pts.length - 1; i < pts.length; k = i++) {
-    const a = pts[i]!, b = pts[k]!;
-    if ((a[1]! > z) !== (b[1]! > z) && x < (b[0]! - a[0]!) * (z - a[1]!) / (b[1]! - a[1]!) + a[0]!) c = !c;
-  }
-  return c;
-}
-
-function crosses(a: number[], b: number[], c: number[], d: number[]): boolean {
-  const o = (p: number[], q: number[], r: number[]) => (q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!);
-  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
-  return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
 }
