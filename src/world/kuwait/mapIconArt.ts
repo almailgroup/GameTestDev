@@ -193,11 +193,13 @@ const jacc: Draw = () => {
 const ascc: Draw = () => {
   const p = pen();
   p.shadow = [50, 42];
-  // the long halls of the museums under one floating roof
-  p.rect(14, 56, 24, 34, CREAM).rect(42, 50, 22, 40, STONE).rect(68, 58, 20, 32, CREAM);
-  p.rect(18, 64, 16, 26, GLASS, { flat: true }).rect(46, 60, 14, 30, GLASS, { flat: true }).rect(71, 66, 14, 24, GLASS, { flat: true });
-  p.poly([6, 44, 94, 38, 94, 46, 6, 52], WHITE);
-  for (const x of [10, 40, 66, 90]) p.line([x, 52, x, 90], STEEL_D, 2.2);
+  // the museums of science and space: long halls of glass, a planetarium's dome over them, a ringed planet
+  p.path(["M", 26, 60, "C", 26, 26, 72, 26, 72, 60, "Z"], BLUE_D).path(["M", 32, 60, "C", 32, 36, 50, 34, 50, 34, "C", 42, 42, 42, 52, 42, 60, "Z"], BLUE, { flat: true });
+  for (const [x, y] of [[50, 42], [60, 49], [47, 53]] as const) p.oval(x, y, 1.7, 1.7, WHITE, { flat: true });
+  p.rect(8, 62, 84, 28, CREAM).rect(4, 56, 92, 7, WHITE);
+  for (const x of [13, 29, 57, 73]) p.rect(x, 68, 13, 15, GLASS, { flat: true });
+  p.rect(44.5, 68, 11, 22, DARK, { flat: true });
+  p.oval(78, 24, 10.5, 10.5, GOLD).curve(["M", 63, 31, "Q", 80, 32, 93, 16], WHITE, 3.4);
   return p.art();
 };
 
@@ -589,6 +591,56 @@ const tower = (seed: number): Draw => () => {
   return p.art();
 };
 
+const nbk: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 24];
+  // a tall shell of ribs, open down its glass side
+  p.path(["M", 34, 90, "C", 28, 58, 36, 22, 62, 6, "C", 68, 34, 70, 64, 66, 90, "Z"], CREAM);
+  p.path(["M", 50, 90, "C", 48, 60, 52, 28, 62, 6, "C", 68, 34, 70, 64, 66, 90, "Z"], GLASS_D, { flat: true });
+  for (const [y, x0, x1] of [[26, 42.5, 53.5], [38, 37.5, 51], [50, 34.5, 49.8], [62, 33.2, 49.4], [74, 33, 49.6]] as const) p.line([x0, y, x1, y - 5], STONE_D, 2.4, { flat: true });
+  for (const y of [36, 50, 64, 78]) p.line([54, y, 66, y], WHITE, 1.4, { flat: true });
+  return p.art();
+};
+
+const cbk: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 34];
+  // a pyramid drawn up tall: one side of stone, one a net of glass
+  p.poly([16, 90, 50, 6, 84, 90], STONE).poly([42, 90, 50, 6, 84, 90], GLASS, { flat: true });
+  for (const [x0, y0, x1, y1] of [[47.5, 32, 60.5, 32], [45.6, 52, 68.6, 52], [43.8, 71, 76.3, 71], [47.5, 32, 68.6, 52], [60.5, 32, 45.6, 52], [45.6, 52, 76.3, 71], [68.6, 52, 43.8, 71], [43.8, 71, 60, 90], [76.3, 71, 60, 90]] as const) p.line([x0, y0, x1, y1], WHITE, 1.7, { flat: true });
+  return p.art();
+};
+
+const arraya: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 24];
+  // straight and slim, a crown of steps and a mast
+  p.line([50, 22, 50, 5], STEEL_D, 3).rect(33, 34, 34, 56, STONE).poly([38, 34, 38, 27, 44, 27, 44, 20, 56, 20, 56, 27, 62, 27, 62, 34], CREAM);
+  for (const x of [38, 47.5, 57]) p.rect(x, 40, 5, 44, GLASS_D, { flat: true });
+  return p.art();
+};
+
+const tijaria: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 24];
+  // a glass tower with gardens winding up it
+  p.rect(32, 12, 36, 78, GLASS);
+  for (const y of [76, 57, 38, 19]) p.poly([32, y, 68, y - 8, 68, y - 1, 32, y + 7], GREEN, { flat: true });
+  p.rect(32, 12, 36, 4, WHITE, { flat: true }).line([50, 18, 50, 88], GLASS_D, 1.6, { flat: true });
+  return p.art();
+};
+
+const boursa: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 42];
+  // the stock exchange: a big stone hall, the day's prices climbing across its board
+  p.rect(10, 26, 14, 64, STONE).rect(76, 26, 14, 64, STONE).rect(18, 34, 64, 56, CREAM);
+  p.rect(23, 38, 54, 32, INK, { flat: true });
+  p.line([28, 63, 38, 55, 47, 59, 58, 48, 68, 44], GREEN_L, 3.6, { flat: true }).poly([64, 40.5, 73.5, 41, 69, 49.5], GREEN_L, { flat: true });
+  for (const x of [27, 45, 63]) p.rect(x, 76, 10, 14, GLASS_D, { flat: true });
+  return p.art();
+};
+
 const civic: Draw = () => {
   const p = pen();
   p.shadow = [50, 40];
@@ -725,7 +777,7 @@ const bus: Draw = () => {
 const DRAWINGS: Record<string, Draw> = {
   towers, liberation, hamra, mosque, seif, assembly, jacc, ascc, souq, dhow, science, shaheed, green: greenIsland, avenues, watertowers: waterTowers,
   stadium, redfort: redFort, failaka, kubbar, causeway, ridge, airport, oil, camp, camel, farm, border, port, kout, canals, zoo: giraffe, fountain,
-  waterpark: slide, golf, reserve, sail, ferry, fish, beach, tower: tower(0), tower1: tower(1), tower2: tower(2), civic, museum, heritage, ruins, park, island,
+  waterpark: slide, golf, reserve, sail, ferry, fish, beach, tower: tower(0), tower1: tower(1), tower2: tower(2), nbk, cbk, arraya, tijaria, boursa, civic, museum, heritage, ruins, park, island,
   mall, market, fuel, bus, town, city,
 };
 
@@ -741,7 +793,7 @@ const OWN: Record<string, string> = {
   maritime: "dhow", fishmarket: "fish", "fahaheel-fish": "fish", "kout-marina": "sail", yacht: "sail", ikaros: "ruins", dilmun: "ruins", "tell-saad": "ruins",
   museum: "museum", moma: "museum", tareq: "museum", qurain: "museum", quraintank: "museum", exhibition: "museum",
   "marina-mall": "mall", "marina-crescent": "mall", mall360: "mall", mall360x: "mall", "assima-mall": "mall", fanar: "mall", cube: "mall", magic: "mall", boulevardmall: "mall", "kout-mall": "mall",
-  "souq-kuwait": "market", "souq-maseel": "market", "souq-watiya": "market", boursa: "civic", "bus-hub": "bus",
+  "souq-kuwait": "market", "souq-maseel": "market", "souq-watiya": "market", boursa: "boursa", nbk: "nbk", cbk: "cbk", arraya: "arraya", tijaria: "tijaria", "bus-hub": "bus",
 };
 /** ... and the families of them, by how their id begins */
 const FAMILY: [RegExp, string][] = [[/^camp/, "camp"], [/^pens/, "camel"], [/^field-/, "oil"], [/^border-/, "border"], [/^ferry-/, "ferry"], [/^farm/, "farm"], [/^port/, "port"], [/^boulevard(quarter|crescent|south)/, "mall"]];

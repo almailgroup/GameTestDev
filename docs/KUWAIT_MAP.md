@@ -48,6 +48,12 @@ the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json
     out, the rest as you come in, and beside you they stand clear of your arrow. The ground is kept
     as pictures and painted a few milliseconds a frame while the view moves (`mapGround.ts`); with
     the map open the game behind it isn't drawn.
+  - **What goes where** (`mapMarks.ts`): the cities' names first, each where it hides the fewest
+    landmarks, then the landmarks by how well known they are; one crowded by another stands up to
+    22 pixels aside of its place. The sea's name is always whole and on the water (`mapSea.ts`):
+    at its own spot when that's in view, else on the water there is, turned along the coast, on two
+    lines or smaller if need be. You, a place picked and the crosshair are in the middle of what the
+    list leaves clear. Zoomed right out, all of the country is in view on any screen.
   - **Using it:** it sets where you're going: the way there is drawn along the roads, with how far
     it is, on the map and on the mini map. A place picked gets a card (its icon and names, what it is, how
     far, the button). Going there at once is a held button, so it can't happen by accident.
@@ -58,13 +64,15 @@ the map into `public/assets/maps/` (`kuwait-sat.jpg`, `kuwait.bin`, `kuwait.json
       RB (L1, R1) through its groups (landmarks, towers, parks…: the list and the icons are then
       that group's only), a press of the left stick unfolds the legend, a press of the right stick
       comes back to where you are, B (Circle) or View closes, Y (Triangle) flies over.
+      What's still held as the map closes isn't the game's until it's let go: zooming in doesn't
+      become the accelerator.
     - **Keyboard and mouse:** WASD or the arrows move, + and − or the wheel zoom, drag moves. A click
       on an icon, a name or the list picks it; a click on open land, or Enter, makes it where you're
       going. G held goes there at once, Q and E go through the groups, L is the legend, C comes back to where you are, Tab or Escape closes.
     - **Touch:** drag, pinch, tap an icon or a spot to pick it; its card has the buttons.
     - The hints along the bottom show the buttons of what's in hand: Xbox letters, PlayStation
       shapes, or the keys.
-- **Hover mode:** O, the map screen's "Hover over the map" button, or Y on the map screen.
+- **Hover mode:** O, the map screen's "Fly over the map" button, or Y on the map screen.
   - **What it does:** a free camera to fly over the map at any height while your character waits.
   - **Keyboard:** WASD flies, Space or E rises, C or Q sinks, Shift is faster, the mouse looks, the
     wheel sets the speed, Enter lands you below the camera, and O or Escape ends it.

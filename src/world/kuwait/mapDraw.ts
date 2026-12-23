@@ -11,7 +11,7 @@ type Ctx = CanvasRenderingContext2D & { letterSpacing: string };
 /** the map's colours (the ground's own are painted from these in MapScreen) */
 export const MAP = {
   seaDeep: [24, 84, 134], seaMid: [44, 128, 172], seaShallow: [112, 192, 206],
-  sand: [236, 221, 186], sandHigh: [222, 201, 160], beach: [246, 236, 208], abroad: [221, 214, 198], built: [206, 190, 166],
+  sand: [236, 221, 186], sandHigh: [222, 201, 160], beach: [246, 236, 208], abroad: [221, 214, 198], beyond: [225, 214, 190], built: [206, 190, 166],
   park: "rgba(158,205,134,0.92)", farm: "rgba(196,214,150,0.9)",
   ink: "#2c2a35", glass: "rgba(52,58,66,0.72)", glassLine: "rgba(232,236,240,0.32)",
 } as const;
@@ -20,30 +20,35 @@ export const rgb = (c: readonly number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
 /** is this a body of water's name (the others are countries')? */
 export const isSea = (name: string): boolean => /\b(gulf|sea|bay|ocean)\b/i.test(name);
 
+/** where each letter of the sea's name goes, and its turn: along an arc of a big circle, its middle at (x, y), the whole of it turned by `tilt`; `stacked`: a word a line, for narrow water */
+export function seaLetters(name: string, x: number, y: number, size: number, tilt: number, stacked = false): { ch: string; x: number; y: number; turn: number }[] {
+  const words = name.split(" ");
+  if (stacked && words.length > 1) return words.flatMap((w, k) => { const d = (k - (words.length - 1) / 2) * size * 1.5; return seaLetters(w, x - d * Math.sin(tilt), y + d * Math.cos(tilt), size, tilt); });
+  const letters = [...name.toUpperCase()], step = size * 1.02, R = size * 24.8, total = (letters.length - 1) * step;
+  return letters.map((ch, k) => {
+    const a = (k * step - total / 2) / R, lx = Math.sin(a) * R, ly = (1 - Math.cos(a)) * R;
+    return { ch, x: x + lx * Math.cos(tilt) - ly * Math.sin(tilt), y: y + lx * Math.sin(tilt) + ly * Math.cos(tilt), turn: a + tilt };
+  }).filter(l => l.ch !== " ");
+}
+
 /**
  * The sea's name: pale blue italic letters set wide along a gentle curve, middle at (x, y). Each
  * letter is turned to the curve. Returns the boxes it covers (one for every few letters: the name's
  * long and bowed, and a place may show in its crook).
  */
-export function seaName(g: Ctx, name: string, x: number, y: number, size = 21): LabelBox[] {
-  const letters = [...name.toUpperCase()], step = size * 1.02, R = 520, total = (letters.length - 1) * step;
+export function seaName(g: Ctx, name: string, x: number, y: number, size = 21, tilt = -0.2, stacked = false): LabelBox[] {
   g.save();
   g.font = `italic 600 ${size}px Georgia, "Times New Roman", serif`;
   g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
-  // (the curve: an arc of a big circle whose middle is off to the lower left, so the name bows with the coast)
-  const tilt = -0.2;
   const boxes: LabelBox[] = [];
-  letters.forEach((ch, k) => {
-    if (ch === " ") return;
-    const a = (k * step - total / 2) / R, lx = Math.sin(a) * R, ly = (1 - Math.cos(a)) * R;
-    const px = x + lx * Math.cos(tilt) - ly * Math.sin(tilt), py = y + lx * Math.sin(tilt) + ly * Math.cos(tilt);
+  seaLetters(name, x, y, size, tilt, stacked).forEach(({ ch, x: px, y: py, turn }, k) => {
     const last = boxes[boxes.length - 1];
     if (last && k % 3) { last.x0 = Math.min(last.x0, px - size * 0.7); last.x1 = Math.max(last.x1, px + size * 0.7); last.y0 = Math.min(last.y0, py - size * 0.8); last.y1 = Math.max(last.y1, py + size * 0.8); }
     else boxes.push({ x0: px - size * 0.7, y0: py - size * 0.8, x1: px + size * 0.7, y1: py + size * 0.8 });
     g.save();
     g.translate(px, py);
-    g.rotate(a + tilt);
-    g.lineWidth = 3; g.strokeStyle = "rgba(14,58,100,0.55)";
+    g.rotate(turn);
+    g.lineWidth = Math.min(3, size / 6); g.strokeStyle = "rgba(14,58,100,0.55)";
     g.strokeText(ch, 0, 0);
     g.fillStyle = "rgba(206,232,248,0.96)";
     g.fillText(ch, 0, 0);

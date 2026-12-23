@@ -17,7 +17,7 @@
 .maphint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .maphint > span { margin-left: 3px; }
 .maphint .pad-icon { margin: 0; }
-.maphint kbd { min-width: 1.5em; padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / 0.12); border: 1px solid rgb(255 255 255 / 0.24); color: #fff; font: 600 11px/1.5 ui-monospace, monospace; }
+.maphint kbd { min-width: 1.5em; padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / 0.12); border: 1px solid rgb(255 255 255 / 0.24); color: #fff; font: 600 11.5px/1.5 system-ui, sans-serif; text-align: center; }
 
 /* zoom in, zoom out, where am I: round buttons on the picture's corner, above the credit */
 .maptools { position: absolute; z-index: 2; right: calc(12px + var(--map-clear-right, 0px)); bottom: calc(34px + var(--map-clear-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; }

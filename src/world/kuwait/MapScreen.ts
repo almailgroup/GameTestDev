@@ -6,6 +6,8 @@ import { isArabic, mapShows, nameKey, type LabelBox, type PlaceName, type Tier }
 import type { KuwaitMap, Place } from "./KuwaitMap";
 import { borders, compass, countryName, credit, destPin, isSea, MAP, rgb, scaleBar, seaName, youArrow } from "./mapDraw";
 import { MapGround, type Bound } from "./mapGround";
+import { findSea, landIn, seaFits, type SeaSpot, type SeaView } from "./mapSea";
+import { artFor } from "./mapIconArt";
 import { drawPlaceIcon, iconKinds } from "./mapIcons";
 import { besideYou, GROUPS, groupOf, iconReach, layout, placeMark, type MapMark, type MarkIn, type NameIn } from "./mapMarks";
 import { ease, farText, HOLD, KIND_WORDS, magnet, mapHints, mapWish, PAN_SPEED, REACH, ZOOM_RATE, type MapInput } from "./mapPad";
@@ -49,6 +51,8 @@ export interface MapScreenOptions {
   resolution?: number;
   /** the furthest out it zooms, metres a pixel */
   maxScale?: number;
+  /** ... or as far as this (the country, world x and z) is all in view, on a small screen: further than `maxScale` if need be */
+  whole?: { x0: number; z0: number; x1: number; z1: number };
   /** somewhere you can go (default: in the country, on dry land, by the map's own walls) */
   landAt?: (x: number, z: number) => boolean;
   /** drawn over the land and the borders, under the marks (a generator gives way between its parts: the ground's painted a little at a time) */
@@ -176,6 +180,19 @@ export class MapScreen {
   private spot: Spot | null = null;
   /** the crosshair's out (a controller or the keys move the view under it); else the mouse or a finger points */
   private cross = false;
+  /** the middle of what the list leaves clear, from the canvas' own (screen pixels): where the crosshair is, and where a place comes to */
+  private readonly mid = { x: 0, y: 0 };
+  /** how much of the canvas is clear, across and down */
+  private room: [number, number] = [0, 0];
+  /** the sea, for its name: outside the land's outline as it's drawn (the grid's heights miss a new quay), or by the heights where there's none */
+  private water: (x: number, z: number) => boolean = (x, z) => this.map.coastAt(x, z) < -3;
+  /** where the sea's name was written last (kept while it's all in sight), and the view it had no water in */
+  private sea: SeaSpot | null = null;
+  private seaDry: { cx: number; cz: number; scale: number; key: string } | null = null;
+  /** the landmarks standing a little aside of their places, and how far (px) */
+  private aside = new Map<MapMark, [number, number]>();
+  /** the game's input, while the map's open: what's held as it shuts isn't the game's */
+  private from: MapInput | null = null;
   /** how far the crosshair leans off the middle, onto the mark it's on (screen pixels) */
   private readonly lean = { x: 0, y: 0 };
   /** how far the crosshair has opened round an icon it's on (0 … 1) */
@@ -214,7 +231,7 @@ export class MapScreen {
   constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void, city: KuwaitMap | null = null, private readonly opts: MapScreenOptions = {}) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
-    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover">Hover over the map <kbd>O</kbd></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
+    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover"></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
     stage.appendChild(this.el);
     this.canvas = this.el.querySelector("canvas")!;
     this.list = this.el.querySelector(".maplist")!;
@@ -232,6 +249,8 @@ export class MapScreen {
         path.closePath();
       }
       this.landPath = path;
+      const land = landIn([...opts.land.rings, ...opts.land.holes]);
+      this.water = (x, z) => !land(x, z);
     }
     if (opts.green) {
       const rings = (l: readonly (readonly number[])[]) => { const path = new Path2D(); for (const r of l) { for (let k = 0; k < r.length; k += 2) if (k) path.lineTo(r[k]!, r[k + 1]!); else path.moveTo(r[k]!, r[k + 1]!); path.closePath(); } return path; };
@@ -250,9 +269,14 @@ export class MapScreen {
         if (p.dot) w += 10;
         this.names.push({ p, w: w + 4, h: (st.en + (sub ? st.ar + 2 : 0)) * 1.15 + 2 });
       }
-      this.nameIns = this.names.map(n => ({ x: n.p.x, z: n.p.z, tier: n.p.tier, w: n.w, h: n.h, dot: !!n.p.dot }));
+      this.nameIns = this.names.map(n => ({ x: n.p.x, z: n.p.z, tier: n.p.tier, w: n.w, h: n.h, dot: !!n.p.dot, big: n.p.tier === 2 && n.p.pop >= 150000 }));
     }
     this.mark(opts.marks ?? map.info.places.map(placeMark));
+    // (a name an icon carries already isn't written twice)
+    this.names.forEach(({ p }, k) => {
+      const key = nameKey(p.en), twin = key && p.tier > 1 ? this.marks.findIndex(({ mark: m }) => (nameKey(m.label) === key || nameKey(m.name) === key) && Math.hypot(m.x - p.x, m.z - p.z) < 6000) : -1;
+      if (twin >= 0) this.nameIns[k]!.twin = twin;
+    });
     // (painted the first time the map's opened: nothing more to do while the game starts)
     this.detail = city ? { map: city, picture: null } : null;
     (this.el.querySelector(".maphover") as HTMLButtonElement).onclick = () => this.onHover?.();
@@ -322,10 +346,10 @@ export class MapScreen {
       this.aim = { scale: this.clampScale(from * Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018))), sx: e.offsetX, sy: e.offsetY };
       this.redraw();
     }, { passive: false });
-    window.addEventListener("resize", () => this.open && this.draw());
+    window.addEventListener("resize", () => { if (this.open) this.draw(); });
     // (a button clicked doesn't keep the keys: Enter is the map's, not the button's again)
     this.el.addEventListener("mousedown", e => e.preventDefault());
-    const { x0, z0 } = map.info, S = map.size, N = Math.min(1536, opts.resolution ?? 1024);
+    const { x0, z0 } = map.info, S = map.size, N = Math.min(1024, opts.resolution ?? 1024);
     this.ground = new MapGround((g, v) => this.paintGround(g, v), { cx: x0 + S / 2, cz: z0 + S / 2, scale: S / N, W: N, H: N, dpr: 1 }, rgb(MAP.seaDeep));
     this.dress();
   }
@@ -418,14 +442,15 @@ export class MapScreen {
     const body = this.legend.querySelector(".maplegend-body") as HTMLElement;
     if (!body.childElementCount) {
       // the kinds of place this map marks, then its lines
-      const kinds = new Set(this.marks.map(m => m.mark.kind));
+      const kinds = new Set(this.marks.map(m => m.mark.kind)), drawn = new Set(this.marks.map(m => artFor(m.mark.id, m.mark.kind)));
       for (const k of iconKinds()) {
-        if (!kinds.has(k.kind)) continue;
+        // (by the drawing too: a mall or a mosque is only a "landmark" by its kind)
+        if (!kinds.has(k.kind) && !drawn.has(artFor("", k.kind))) continue;
         const item = document.createElement("span"), c = document.createElement("canvas");
         c.className = "mapicon";
         item.append(c, k.label);
         body.appendChild(item);
-        this.iconInto(c, "", k.kind);
+        this.iconInto(c, k.like ?? "", k.kind);
       }
       for (const [cls, label] of [["motorway", "Motorway"], ["main", "Main road"], ["street", "Street"], ["border", "Border"]] as const) {
         if (cls !== "border" && !this.opts.overlay) continue;
@@ -448,7 +473,13 @@ export class MapScreen {
     return drawPlaceIcon(g, id, kind, S / 2, S / 2, S * 0.84, { picked: false, dest: false });
   }
 
-  private clampScale(s: number): number { return Math.min(this.opts.maxScale ?? MAX_SCALE, Math.max(0.6, s)); }
+  private clampScale(s: number): number { return Math.min(this.furthest(), Math.max(0.6, s)); }
+
+  /** the furthest out it goes on this screen: all of the country in what's clear */
+  private furthest(): number {
+    const most = this.opts.maxScale ?? MAX_SCALE, c = this.opts.whole, [w, h] = this.room;
+    return c && w > 0 && h > 0 ? Math.max(most, 1.04 * Math.max((c.x1 - c.x0) / w, (c.z1 - c.z0) / h)) : most;
+  }
 
   /** the view's middle kept on the map: it never runs off an edge */
   private clampView(): void {
@@ -529,18 +560,24 @@ export class MapScreen {
       if (!this.open) return;
       this.last = moving ? now : 0;
       // (the next picture of the ground is painted between the frames of the move)
-      const ready = this.ground.work();
-      if (moving || ready || this.dirty) { this.dirty = false; this.live = true; this.draw(); this.live = false; }
+      const ready = this.ground.work(moving ? 4 : 10);
+      if (moving || (ready && this.ground.loose) || this.dirty) { this.dirty = false; this.live = true; this.draw(); this.live = false; }
       if (moving || this.ground.busy) this.wake();
     });
   }
 
   /** the scale changed to `to`, the point of the screen at (sx, sy) staying where it is */
   private zoomAbout(to: number, sx: number, sy: number): void {
-    const [wx, wz] = this.toWorld(sx, sy);
+    const [wx, wz] = this.toWorld(sx, sy), from = this.scale;
     this.scale = to;
     const [nx, nz] = this.toWorld(sx, sy);
     this.cx += wx - nx; this.cz += wz - nz;
+    // (on the way out to the whole country the view comes round to its middle)
+    const c = this.opts.whole, most = this.furthest(), near = Math.max(from, most / 2);
+    if (c && to > near && !(this.cross && this.subject())) {
+      const k = near >= most ? 1 : Math.log(to / near) / Math.log(most / near);
+      this.cx += ((c.x0 + c.x1) / 2 - this.mid.x * to - this.cx) * k; this.cz += ((c.z0 + c.z1) / 2 - this.mid.y * to - this.cz) * k;
+    }
     this.clampView();
   }
 
@@ -551,7 +588,7 @@ export class MapScreen {
    */
   private advance(dt: number): boolean {
     const w = this.wish, v = this.vel;
-    const mx = this.canvas.width / 2 / devicePixelRatio, my = this.canvas.height / 2 / devicePixelRatio;
+    const hw = this.canvas.width / 2 / devicePixelRatio, hh = this.canvas.height / 2 / devicePixelRatio, mx = hw + this.mid.x, my = hh + this.mid.y;
     // (the game stopped asking: nothing's held any more)
     if ((w.age += dt) > 0.3) w.x = w.y = w.zoom = 0;
     let moved = false;
@@ -580,7 +617,7 @@ export class MapScreen {
       moved = true;
     }
     // the stick's and the keys' push, in screen pixels a second: the same to the eye at any zoom
-    const top = PAN_SPEED * 2 * Math.min(mx, my);
+    const top = PAN_SPEED * 2 * Math.min(hw, hh);
     v.x = ease(v.x, w.x * top, dt); v.y = ease(v.y, w.y * top, dt);
     if (!w.x && !w.y && Math.hypot(v.x, v.y) < 3) v.x = v.y = 0;
     if (v.x || v.y) {
@@ -598,7 +635,8 @@ export class MapScreen {
     if (gl) {
       gl.t = Math.min(1, gl.t + dt / gl.T);
       const k = gl.t * gl.t * (3 - 2 * gl.t);
-      this.cx = gl.x0 + (gl.x1 - gl.x0) * k; this.cz = gl.z0 + (gl.z1 - gl.z0) * k;
+      const [x1, z1] = this.centred(gl.x1, gl.z1);
+      this.cx = gl.x0 + (x1 - gl.x0) * k; this.cz = gl.z0 + (z1 - gl.z0) * k;
       if (gl.t >= 1) this.glide = null;
       moved = true;
     }
@@ -617,11 +655,16 @@ export class MapScreen {
     this.grip += (open - this.grip) * k;
     const leaning = Math.hypot(lx - this.lean.x, ly - this.lean.y) > 0.4 || (this.cross && Math.abs(open - this.grip) > 0.02);
     if (!leaning) { this.lean.x = lx; this.lean.y = ly; this.grip = open; }
-    if (this.cross) { const at = s ? this.at(s) : { x: this.cx, z: this.cz }; this.cursor.x = at.x; this.cursor.z = at.z; }
+    if (this.cross) { if (s) { const at = this.at(s); this.cursor.x = at.x; this.cursor.z = at.z; } else [this.cursor.x, this.cursor.z] = this.toWorld(mx, my); }
     // going there at once, once it's been held long enough
     if (this.holder) {
       this.held += dt;
-      if (this.held >= HOLD) { this.goNow(); return false; }
+      if (this.held >= HOLD) {
+        this.goNow();
+        if (!this.open) return false;
+        // (there's no going there: the ring round the crosshair goes)
+        this.dirty = true;
+      }
     } else if (this.held) { this.held = 0; this.dirty = true; }
     // (the card's own button fills as the ring does)
     const filled = Math.round(100 * Math.min(1, this.held / HOLD));
@@ -642,15 +685,25 @@ export class MapScreen {
     this.cross = false;
     this.select(-1, null);
     this.el.classList.toggle("show", open);
-    // (shut: nothing kept, nothing waiting)
-    if (!open) return this.ground.drop();
+    document.body.classList.toggle("map-open", open);
+    this.aside.clear();
+    this.sea = this.seaDry = null;
+    // (shut: nothing kept, nothing waiting; what's still pushed or pulled was the map's, not the game's, unless it was the game's before)
+    if (!open) {
+      this.from?.spend(this.stale.move ? [] : ["LS", "RS"], this.stale.zoom ? [] : ["LT", "RT"]);
+      this.from = null;
+      this.canvas.width = this.canvas.height = 0;
+      return this.ground.drop();
+    }
     // (the mouse back, if the game had it: the map is clicked)
     if (document.pointerLockElement) document.exitPointerLock?.();
     this.fresh = true;
     // where you are, and some 14 km round you (scroll out for the whole country)
-    const h = Math.max(300, this.canvas.clientHeight), w = Math.max(300, this.canvas.clientWidth);
+    this.measure();
+    const w = Math.max(300, this.room[0]), h = Math.max(300, this.room[1]);
     this.scale = Math.max(14000 / w, 9000 / h);
-    this.cx = this.cursor.x = this.you.x; this.cz = this.cursor.z = this.you.z;
+    this.cursor.x = this.you.x; this.cursor.z = this.you.z;
+    [this.cx, this.cz] = this.centred(this.you.x, this.you.z);
     this.findWay();
     this.showGoing();
     this.open = true;
@@ -668,6 +721,7 @@ export class MapScreen {
    */
   control(input: MapInput): void {
     if (!this.open) return;
+    this.from = input;
     // (shut on the frame after the press: the game behind never sees the button that shut it)
     if (this.shutting) return this.toggle();
     const w = mapWish(input);
@@ -680,10 +734,18 @@ export class MapScreen {
     // (a stick pushed or a trigger pulled as the map came up, driving or walking, isn't the map's until it's let go)
     if (this.stale.move) { if (w.x || w.y) w.x = w.y = 0; else this.stale.move = false; }
     if (this.stale.zoom) { if (w.zoom) w.zoom = 0; else this.stale.zoom = false; }
-    if (pad) this.inHand("controller", this.device === "controller" ? null : input.padId);
+    if (pad) this.inHand("controller", input.padId);
     else if (keys) this.inHand("keyboard", null);
+    // (the controller switched off or pulled out: back to what's there)
+    else if (this.device === "controller" && !input.padId && input.lastDevice !== "controller") this.pointing(this.touchUi ? "touch" : input.lastDevice);
     // (a controller in hand, or the keys moving the view: the crosshair's out, and on whatever's under it once it's moved)
-    if ((pad || keys || this.device === "controller") && !this.cross) { this.cross = true; if (pad || keys) this.aimAt(); this.redraw(); }
+    if ((pad || keys || this.device === "controller") && !this.cross) {
+      this.cross = true;
+      // (it's in the middle from this frame on: A in the same one means there, not where the mouse was)
+      [this.cursor.x, this.cursor.z] = this.middle();
+      if (pad || keys) this.aimAt();
+      this.redraw();
+    }
     this.wish.x = w.x; this.wish.y = w.y; this.wish.zoom = w.zoom; this.wish.age = 0;
     if (input.padTapped("Right") || input.padTapped("Down")) this.step(1);
     if (input.padTapped("Left") || input.padTapped("Up")) this.step(-1);
@@ -738,6 +800,8 @@ export class MapScreen {
     if (key === this.hintKey) return;
     this.hintKey = key;
     const icon = (b: string) => (device === "controller" ? padIconFor(b, this.padKind) : `<kbd>${b}</kbd>`);
+    // (the list's button is the same thing as the bar's: the same words and the same key)
+    this.el.querySelector(".maphover")!.innerHTML = `<span>Fly over the map</span>${device === "touch" ? "" : icon(device === "controller" ? "Y" : "O")}`;
     this.hints.innerHTML = mapHints(device, clear).map(([buttons, does]) => `<span class="maphint">${buttons.map(icon).join("")}<span>${does}</span></span>`).join("");
     this.hints.hidden = device === "touch";
     if (this.help) {
@@ -771,7 +835,7 @@ export class MapScreen {
 
   /** where its icon (or the spot) is on the screen: beside your arrow, not under it */
   private onScreen(s: Spot): [number, number] {
-    const at = this.at(s), [x, y] = this.toScreen(at.x, at.z);
+    const m = this.iconOf(s)?.mark, [ax, ay] = (m && this.aside.get(m)) ?? [0, 0], at = m ?? s, [tx, ty] = this.toScreen(at.x, at.z), x = tx + ax, y = ty + ay;
     return this.hasIcon(s) ? besideYou(x, y, iconReach(ICON, true), this.toScreen(this.you.x, this.you.z)) : [x, y];
   }
 
@@ -809,7 +873,8 @@ export class MapScreen {
     if (!p) return;
     this.select(i, null);
     const at = this.at(p);
-    if (glide) this.glideTo(at.x, at.z);
+    // (an upright phone's card takes the top of the picture: the place comes to rest under it)
+    if (glide) this.glideTo(at.x, at.z - (this.touchUi && this.canvas.clientWidth < 640 ? 44 * this.scale : 0));
   }
 
   /** a mark picked by its icon: its place of the list, or itself */
@@ -819,7 +884,7 @@ export class MapScreen {
   }
 
   private glideTo(x: number, z: number): void {
-    const px = Math.hypot(x - this.cx, z - this.cz) / this.scale;
+    const [cx, cz] = this.centred(x, z), px = Math.hypot(cx - this.cx, cz - this.cz) / this.scale;
     if (px < 1) return;
     this.vel.x = this.vel.y = 0;
     // (longer the further it is, but never long)
@@ -832,21 +897,22 @@ export class MapScreen {
 
   /** the buttons' zoom: in (a half) or out (double), eased, about the middle */
   private zoomBy(k: number): void {
-    this.aim = { scale: this.clampScale((this.aim?.scale ?? this.scale) * k), sx: this.canvas.clientWidth / 2, sy: this.canvas.clientHeight / 2 };
+    this.aim = { scale: this.clampScale((this.aim?.scale ?? this.scale) * k), sx: this.canvas.clientWidth / 2 + this.mid.x, sy: this.canvas.clientHeight / 2 + this.mid.y };
     this.redraw();
   }
 
   /** What the crosshair's on: the nearest icon within reach of the middle, or where you're going if that's nearer. */
   private aimAt(): void {
-    const s = this.subject(), held = s ? this.iconOf(s) : undefined, d = this.dest;
+    const s = this.subject(), held = s ? this.iconOf(s) : undefined, d = this.dest, [mx, mz] = this.middle();
     // (what's picked is shown even with no icon of its own: it's held on to like the rest)
     const own = s && !held && this.picked >= 0 ? [s] : [], n = this.icons.length;
     // (each where it's drawn, and where it is: beside your arrow the two are a little apart)
-    const shown = [...this.icons, ...this.icons.map(c => this.marks[c.m]!.mark), ...own], heldAt = held ? this.icons.findIndex(c => this.marks[c.m] === held) : -1;
-    const i = magnet(shown, this.cx, this.cz, this.scale, REACH, own.length ? shown.length - 1 : heldAt < 0 ? -1 : n + heldAt), near = shown[i];
+    // (one that's moved aside for its neighbours is where it's drawn: another may be on its spot)
+    const shown = [...this.icons, ...this.icons.map(c => { const m = this.marks[c.m]!; return m !== held && this.aside.has(m.mark) ? c : m.mark; }), ...own], heldAt = held ? this.icons.findIndex(c => this.marks[c.m] === held) : -1;
+    const i = magnet(shown, mx, mz, this.scale, REACH, own.length ? shown.length - 1 : heldAt < 0 ? -1 : n + heldAt), near = shown[i];
     if (d) {
-      const far = Math.hypot(d.x - this.cx, d.z - this.cz);
-      if (far <= REACH * this.scale && (!near || far < Math.hypot(near.x - this.cx, near.z - this.cz))) { if (!s || !this.isDest(s)) this.pickDest(); return; }
+      const far = Math.hypot(d.x - mx, d.z - mz);
+      if (far <= REACH * this.scale && (!near || far < Math.hypot(near.x - mx, near.z - mz))) { if (!s || !this.isDest(s)) this.pickDest(); return; }
     }
     if (!near) { if (s) this.select(-1, null); return; }
     if (near !== s && i % n !== heldAt) this.pickMark(this.icons[i % n]!.m);
@@ -1006,7 +1072,7 @@ export class MapScreen {
   private pinAt(d: { x: number; z: number; name: string }): [number, number] {
     const [x, y] = this.toScreen(d.x, d.z), m = this.markByName.get(d.name);
     if (m === undefined || !this.isDest(this.marks[m]!.p)) return [x, y];
-    const mark = this.marks[m]!.mark, [mx, my] = this.toScreen(mark.x, mark.z), [ix, iy] = besideYou(mx, my, iconReach(ICON, true), this.toScreen(this.you.x, this.you.z));
+    const mark = this.marks[m]!.mark, [ax, ay] = this.aside.get(mark) ?? [0, 0], [tx, ty] = this.toScreen(mark.x, mark.z), mx = tx + ax, my = ty + ay, [ix, iy] = besideYou(mx, my, iconReach(ICON, true), this.toScreen(this.you.x, this.you.z));
     return Math.hypot(x - mx, y - my) < 34 ? [ix, iy - 24] : [x, y];
   }
 
@@ -1059,6 +1125,11 @@ export class MapScreen {
   private toWorld(sx: number, sy: number): [number, number] {
     return [this.cx + (sx - this.canvas.width / 2 / devicePixelRatio) * this.scale, this.cz + (sy - this.canvas.height / 2 / devicePixelRatio) * this.scale];
   }
+
+  /** the middle of what's clear, in the world: under the crosshair */
+  private middle(): [number, number] { return [this.cx + this.mid.x * this.scale, this.cz + this.mid.y * this.scale]; }
+  /** where the canvas' middle must be for (x, z) to be in the middle of what's clear */
+  private centred(x: number, z: number): [number, number] { return [x - this.mid.x * this.scale, z - this.mid.y * this.scale]; }
 
   /**
    * A map's picture, from the game's own ground: desert sand shaded by its rises (lit from the
@@ -1122,6 +1193,9 @@ export class MapScreen {
       water = mix(water, MAP.seaDeep, ss(4, 17, depth));
       const o = (j * W + i) * 4;
       if (simg) {
+        // (the country's picture fades into the plain sea and land round it: its square never shows)
+        const out = m === this.map ? 1 - ss(0, 12000, Math.min(x - x0, z - z0, x0 + m.size - x, z0 + m.size - z)) : 0;
+        if (out > 0) { water = mix(water, MAP.seaDeep, out); land = mix(land, MAP.beyond, out * ab); }
         img.data[o] = land[0]!; img.data[o + 1] = land[1]!; img.data[o + 2] = land[2]!; img.data[o + 3] = 255;
         simg.data[o] = water[0]!; simg.data[o + 1] = water[1]!; simg.data[o + 2] = water[2]!; simg.data[o + 3] = 255;
         continue;
@@ -1185,6 +1259,9 @@ export class MapScreen {
       yield;
       g.clip(this.landPath);
       screen();
+      // (past the picture's own square: plain land over the borders, not the sea's blue)
+      g.fillStyle = rgb(MAP.beyond);
+      g.fillRect(0, 0, W, H);
       pictures("land");
       world();
       yield;
@@ -1219,7 +1296,7 @@ export class MapScreen {
   /** Where the view's bound while it's moving, for the ground's next picture: a glide's or a zoom's end, or a little way along the stick's push. */
   private bound(v: MapView): Bound {
     const gl = this.glide, a = this.aim, w = this.vel;
-    if (gl) return { cx: gl.x1, cz: gl.z1, scale: v.scale, fixed: true };
+    if (gl) { const [cx, cz] = this.centred(gl.x1, gl.z1); return { cx, cz, scale: v.scale, fixed: true }; }
     if (a) { const [x, z] = this.toWorld(a.sx, a.sy); return { cx: x - (a.sx - v.W / 2) * a.scale, cz: z - (a.sy - v.H / 2) * a.scale, scale: a.scale, fixed: true }; }
     if (w.x || w.y || w.zoom) {
       const ahead = Math.min(0.3, 120 / Math.max(1, Math.hypot(w.x, w.y))) * v.scale;
@@ -1241,18 +1318,33 @@ export class MapScreen {
     return { right: 0, bottom: 0, box };
   }
 
+  /** what the list leaves clear of the canvas: how big, and where its middle is */
+  private measure(W = this.canvas.clientWidth, H = this.canvas.clientHeight): ReturnType<MapScreen["covered"]> {
+    const c = this.covered(W, H);
+    this.mid.x = -c.right / 2; this.mid.y = -c.bottom / 2;
+    this.room = [W - c.right, H - c.bottom];
+    return c;
+  }
+
   /**
-   * Where the sea's name is written, across: where it belongs (`sx`), or slid west out from under
-   * the list (`edge`: the list's left side) when it would run under it and there's water further
-   * west for the whole of it.
+   * The sea's name, whole and on the water, clear of the panels (mapSea.ts), and the boxes it
+   * covers. It stays where it is on the sea while all of it is in sight; looked for afresh when it
+   * isn't, or the zoom has changed a good deal.
    */
-  private seaX(sx: number, sy: number, edge: number): number {
-    const half = 132;
-    if (sx + half <= edge || sx - half >= edge) return sx;
-    const to = edge - half;
-    // (its west end sits a little lower: the name climbs eastwards)
-    for (const [x, y] of [[to - half, sy + 26], [to - half * 0.5, sy + 12], [to, sy]] as const) if (this.landAt(...this.toWorld(x, y))) return sx;
-    return to;
+  private drawSea(g: Ctx, l: { name: string; x: number; z: number; west?: number }, W: number, H: number, area: LabelBox, taken: readonly LabelBox[]): LabelBox[] {
+    // (the islands' icons, and the causeway's)
+    const icons: LabelBox[] = [];
+    for (const { mark: m } of this.marks) if (m.rank === 0) { const [x, y] = this.toScreen(m.x, m.z); if (x > -40 && y > -40 && x < W + 40 && y < H + 40) icons.push({ x0: x - 19, y0: y - 19, x1: x + 19, y1: y + 19 }); }
+    const v: SeaView = { cx: this.cx, cz: this.cz, scale: this.scale, W, H, area, off: taken, icons, water: this.water };
+    let s = this.sea;
+    if (!s || Math.abs(Math.log(s.scale / this.scale)) > 0.5 || !seaFits(l.name, s, v, undefined, l.west)) {
+      // (no water in this view a moment ago: not looked for again until it's another view)
+      const d = this.seaDry, key = `${area.x0}|${area.x1}|${area.y1}`;
+      if (d && d.key === key && Math.abs(Math.log(d.scale / this.scale)) < 0.06 && Math.hypot(d.cx - this.cx, d.cz - this.cz) < 24 * this.scale) return [];
+      this.sea = s = findSea(l.name, l, v);
+      this.seaDry = s ? null : { cx: this.cx, cz: this.cz, scale: this.scale, key };
+    }
+    return s ? seaName(g, l.name, ...this.toScreen(s.x, s.z), s.size, s.tilt, s.stacked) : [];
   }
 
   draw(): void {
@@ -1271,7 +1363,7 @@ export class MapScreen {
     this.ground.draw(g, view, this.live ? this.bound(view) : null);
     this.drawWay(g, W, H, dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const clear = this.covered(W, H), foot = H - clear.bottom;
+    const clear = this.measure(W, H), foot = H - clear.bottom;
     // (the legend's tab, over the scale bar, and the round buttons keep clear of the list too)
     this.keepClear(clear.right, clear.bottom);
     // (nothing's written under the list or the round buttons, nor on a touch screen under the row of buttons along the top)
@@ -1279,24 +1371,27 @@ export class MapScreen {
     const edge = W - clear.right, left = this.legend.offsetLeft || 12, touch = this.touchUi;
     taken.push({ x0: edge - 66, y0: foot - (touch ? 204 : 174), x1: edge, y1: foot - 26 });
     if (touch) taken.push({ x0: W - 330, y0: 0, x1: W, y1: W < 640 ? 78 : 50 });
+    // (the compass, the scale bar, the legend's tab and the credit, in the corners)
+    const north = 37, cx = W - clear.right - 10;
+    const corners: LabelBox[] = [{ x0: left - 4, y0: north - 29, x1: left + 54, y1: north + 29 }, { x0: left - 4, y0: foot - 100, x1: left + 98, y1: foot - 56 }, { x0: left - 4, y0: foot - 56, x1: left + 238, y1: foot }];
+    if (this.opts.credit) corners.push({ x0: cx - 190, y0: foot - 26, x1: cx, y1: foot });
+    // (on a touch screen what's picked has its card docked in a corner)
+    const card: LabelBox | null = touch && this.subject() ? { x0: 0, y0: 0, x1: this.pop.offsetLeft + this.cardSize[0] + 6, y1: this.pop.offsetTop + this.cardSize[1] + 6 } : null;
     // country and sea names
     for (const l of i.labels) {
+      if (isSea(l.name)) { taken.push(...this.drawSea(g, l, W, H, { x0: 6, y0: 6, x1: edge - 6, y1: foot - 6 }, [...taken, ...corners, ...(card ? [card] : [])])); continue; }
       const [sx, sy] = this.toScreen(l.x, l.z);
       if (sx < -400 || sx > W + 400 || sy < -200 || sy > H + 200) continue;
-      if (isSea(l.name)) taken.push(...seaName(g, l.name, this.seaX(sx, sy, W - clear.right - 12), sy));
       // (not half under the scale bar)
-      else if (sx - 100 < left + 238 && Math.abs(sy - (foot - 36)) < 50) continue;
+      if (sx - 100 < left + 238 && Math.abs(sy - (foot - 36)) < 50) continue;
       else taken.push(countryName(g, l.name, sx, sy, l.name === "KUWAIT"));
     }
     // you (the icons stand beside you, the names keep off), and where you're going: kept clear
     const [yx, yy] = this.toScreen(this.you.x, this.you.z);
     const dest = this.dest ? this.pinAt(this.dest) : null;
     if (dest) taken.push({ x0: dest[0] - 11, y0: dest[1] - 30, x1: dest[0] + 11, y1: dest[1] + 4 });
-    // (and the compass, the scale bar, the legend's tab and the credit, in the corners)
-    const north = 37;
-    taken.push({ x0: left - 4, y0: north - 29, x1: left + 54, y1: north + 29 }, { x0: left - 4, y0: foot - 100, x1: left + 98, y1: foot - 56 }, { x0: left - 4, y0: foot - 56, x1: left + 238, y1: foot });
-    const cx = W - clear.right - 10;
-    if (this.opts.credit) taken.push({ x0: cx - 190, y0: foot - 26, x1: cx, y1: foot });
+    taken.push(...corners);
+    if (card) taken.push(card);
     this.drawLabels(g, W, H, taken, [yx, yy]);
     taken.push({ x0: yx - 19, y0: yy - 19, x1: yx + 19, y1: yy + 19 });
     this.opts.labels?.(g, (x, z) => this.toScreen(x, z), this.scale, view, taken);
@@ -1311,6 +1406,8 @@ export class MapScreen {
     scaleBar(g, left + 12, foot - 22, bar, this.opts.scaleLabel ? this.opts.scaleLabel(say(metres)) : `${say(metres)} in the game (${say(metres * i.shrink)} in Kuwait)`);
     if (this.opts.credit) credit(g, this.opts.credit, cx, foot - 14);
     this.drawChrome(g, edge);
+    // (the rest of the ground is painted between frames)
+    if (this.open && this.ground.busy) this.wake();
   }
 
   /** what the list covers of the picture's right and bottom, told to the styles (only when it's changed) */
@@ -1340,11 +1437,13 @@ export class MapScreen {
     const group = this.group;
     const lay = layout({ cx: this.cx, cz: this.cz, scale: this.scale, W, H }, this.nameIns, this.marks, {
       size: ICON, taken, forced, you, shows: mapShows,
-      // (the picked one's name is on the card beside it)
-      ...(pm && !this.touchUi ? { quiet: pm } : {}), ...(group ? { only: (m: MapMark) => groupOf(m.id, m.kind) === group } : {}),
+      aside: this.aside,
+      // (the picked one's name is on its card: beside it, or on a phone, where it's written here too unless the crosshair would lie over it)
+      ...(pm && (!this.touchUi || this.cross) ? { quiet: pm } : {}), ...(group ? { only: (m: MapMark) => groupOf(m.id, m.kind) === group } : {}),
     });
     this.hits = [];
     const were = this.icons;
+    this.aside = new Map(lay.icons.filter(ic => ic.dx || ic.dy).map(ic => [this.marks[ic.i]!.mark, [ic.dx, ic.dy]]));
     this.icons = lay.icons.map(ic => { const [x, z] = this.toWorld(ic.x, ic.y); return { m: ic.i, x, z }; });
     // (another icon came up or went: it may be under the crosshair)
     if (this.cross && (were.length !== this.icons.length || were.some((w, k) => w.m !== this.icons[k]!.m))) { this.look = true; this.wake(); }
@@ -1432,7 +1531,7 @@ export class MapScreen {
       g.strokeStyle = "rgba(15,22,30,0.6)"; g.lineWidth = w + 2.2; path(); g.stroke();
       g.strokeStyle = "#fff"; g.lineWidth = w; path(); g.stroke();
     };
-    let hx = W / 2 + this.lean.x, hy = H / 2 + this.lean.y;
+    let hx = W / 2 + this.mid.x + this.lean.x, hy = H / 2 + this.mid.y + this.lean.y;
     const icon = !!s && this.hasIcon(s);
     let open = icon ? 1 : 0;
     if (s) {

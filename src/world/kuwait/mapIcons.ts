@@ -93,10 +93,10 @@ export function drawPlaceIcon(g: CanvasRenderingContext2D, id: string, kind: str
   return true;
 }
 
-/** the kinds of place with an icon of their own, and what to call each: for a legend */
-export function iconKinds(): { kind: string; label: string }[] {
+/** the kinds of place with an icon of their own, and what to call each: for a legend (`like`: the place whose drawing stands for them) */
+export function iconKinds(): { kind: string; label: string; like?: string }[] {
   return [
-    { kind: "landmark", label: "Landmark" }, { kind: "tower", label: "Tower" }, { kind: "mosque", label: "Mosque" }, { kind: "museum", label: "Museum" },
+    { kind: "landmark", label: "Landmark", like: "towers" }, { kind: "tower", label: "Tower" }, { kind: "mosque", label: "Mosque" }, { kind: "museum", label: "Museum" },
     { kind: "heritage", label: "Old house" }, { kind: "ruins", label: "Ruins" }, { kind: "mall", label: "Mall" }, { kind: "market", label: "Souq" },
     { kind: "park", label: "Park" }, { kind: "sport", label: "Stadium" }, { kind: "coast", label: "Sea club" }, { kind: "ferry", label: "Ferry" },
     { kind: "island", label: "Island" }, { kind: "desert", label: "Desert camp" }, { kind: "oil", label: "Oil field" }, { kind: "farm", label: "Farms" },

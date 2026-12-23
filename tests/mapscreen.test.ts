@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { MapGround, type Bound } from "../src/world/kuwait/mapGround";
 import { MapScreen, type MapView } from "../src/world/kuwait/MapScreen";
 import type { KuwaitMap, MapInfo } from "../src/world/kuwait/KuwaitMap";
-import { isSea } from "../src/world/kuwait/mapDraw";
+import { isSea, seaLetters } from "../src/world/kuwait/mapDraw";
+import type { SeaSpot } from "../src/world/kuwait/mapSea";
 import { art, ART_NAMES, artFor } from "../src/world/kuwait/mapIconArt";
 import { drawPlaceIcon, iconKinds } from "../src/world/kuwait/mapIcons";
 import { besideYou, GROUPS, groupOf, layout, MAP_ONLY, markShows, placeMark, siteMarks, type MarkIn, type NameIn } from "../src/world/kuwait/mapMarks";
@@ -225,8 +226,10 @@ describe("the map's icons and names", () => {
       const under = letters(kit.view(0, -200, 150));
       expect(under.length).toBe(22);
       for (const o of under) expect(o.x1, `the sea's ${o.text}`).toBeLessThanOrEqual(1020);
-      // (no water to slide to, with the shore that near the list: it stays where it belongs)
-      expect(letters(kit.view(-14000, 20000, 220)).some(o => o.x1 > 1020)).toBe(true);
+      // (its own spot under the list: it's written on what water there is, whole)
+      const near = letters(kit.view(-14000, 20000, 220));
+      expect(near.length).toBe(22);
+      for (const o of near) expect(o.x1, `the sea's ${o.text}`).toBeLessThanOrEqual(1020);
       // folded away: the map's free again under where it was
       side.classList.add("folded");
       side.rect = { left: 1020, top: 12, width: 248, height: 56 };
@@ -247,6 +250,51 @@ describe("the map's icons and names", () => {
     expect(far).not.toContain("Liberation Tower");
     const town = shown(0, -200, 12);
     for (const n of ["Kuwait Towers", "Liberation Tower", "Souq Sharq", "Kuwait City"]) expect(town, n).toContain(n);
+  });
+});
+
+describe("the best known, crowded", () => {
+  const CLOSE = [40, 30, 20, 13.3, 10, 6, 4, 3, 2];
+  const lay = (x: number, z: number, scale: number) => {
+    const s = kit.screen as unknown as { nameIns: NameIn[]; marks: MarkIn[] };
+    return { s, l: layout({ cx: x, cz: z, scale, W: 1280, H: 676 }, s.nameIns, s.marks, { size: 30, shows: mapShows }) };
+  };
+  it("the old town's landmarks keep their icons, a little aside of each other and of the city's name", () => {
+    const shown = (id: string, scale: number) => { const at = kit.sites.find(t => t.id === id)!, { s, l } = lay(...footCentre(at), scale); return l.icons.find(ic => s.marks[ic.i]!.mark.id === id); };
+    for (const scale of CLOSE) {
+      for (const id of ["seif", "towers", "liberation", "assembly", ...(scale < 14 ? ["mosque", "souq", "sharq", "museum", "hamra"] : [])]) {
+        const ic = shown(id, scale);
+        expect(ic, `${id} at ${scale}`).toBeDefined();
+        expect(Math.hypot(ic!.dx, ic!.dy)).toBeLessThanOrEqual(22.3);
+      }
+    }
+  });
+  it("and on an upright phone too", () => {
+    const at = footCentre(kit.sites.find(t => t.id === "liberation")!), s = lay(0, 0, 12).s;
+    for (const scale of [12, 10, 8]) {
+      const l = layout({ cx: at[0], cz: at[1] + 170 * scale, scale, W: 393, H: 852 }, s.nameIns, s.marks, { size: 34, shows: mapShows }), ids = l.icons.map(i => s.marks[i.i]!.mark.id);
+      for (const id of ["seif", "mosque", "liberation", "assembly"]) expect(ids, `${id} at ${scale}`).toContain(id);
+      expect(l.names.some(n => Math.hypot(s.nameIns[n.i]!.x, s.nameIns[n.i]!.z) < 2500 && s.nameIns[n.i]!.tier === 1), `Kuwait City at ${scale}`).toBe(true);
+    }
+  });
+  it("the big cities and towns are named from the whole country in to the streets", () => {
+    const names = (kit.screen as unknown as { names: { p: { en: string; tier: number; x: number; z: number } }[] }).names;
+    for (const [en, tier, far] of [["Kuwait City", 1, 440], ["Al Jahra", 1, 440], ["Ahmadi", 1, 440], ["Salmiya", 2, 90], ["Hawally", 2, 90]] as const) {
+      const k = names.findIndex(n => n.p.en === en && n.p.tier === tier), p = names[k]!.p;
+      for (const scale of [far, ...[220, 90].filter(s => s < far), ...CLOSE]) expect(lay(p.x, p.z, scale).l.names.some(n => n.i === k), `${en} at ${scale}`).toBe(true);
+    }
+  });
+  it("a place with an icon isn't named twice", () => {
+    kit.view(-15000, 2000, 40);
+    const said = (kit.canvas.ops as Op[]).filter(o => o.kind === "text" && o.text === "Doha Port").length;
+    expect(said).toBe(2); // (the halo and the letters)
+  });
+  it("an icon held on to stays where it was standing", () => {
+    const m: MarkIn[] = [0, 1].map(k => ({ w: 40, h: 12, mark: { id: `m${k}`, kind: "landmark", name: `m${k}`, label: `m${k}`, x: k * 16, z: 0, rank: 1 } }));
+    const view = { cx: 0, cz: 0, scale: 1, W: 400, H: 300 }, first = layout(view, [], m, { size: 30, shows: mapShows }), moved = first.icons.find(i => i.i === 1)!;
+    expect(Math.hypot(moved.dx, moved.dy)).toBeGreaterThan(5);
+    const held = layout(view, [], m, { size: 30, shows: mapShows, forced: new Set([m[1]!.mark]), aside: new Map([[m[1]!.mark, [moved.dx, moved.dy] as const]]) }).icons.find(i => i.i === 1)!;
+    expect([held.x, held.y]).toEqual([moved.x, moved.y]);
   });
 });
 
@@ -291,6 +339,23 @@ describe("the sea's name", () => {
     const names = (kit.screen as unknown as { names: { p: { en: string; ar: string } }[] }).names;
     expect(names.length).toBeGreaterThan(150);
     for (const n of names) { expect(n.p.en).not.toMatch(/arabian gulf/i); expect(n.p.ar).not.toMatch(/الخليج العربي/); }
+  });
+
+  it("is written whole, on the water and clear of the panels, in every view with water for it", () => {
+    const s = kit.screen as unknown as { sea: SeaSpot | null; map: KuwaitMap };
+    for (const [what, x, z, scale, W, H] of [["the opening view", 1900, -1000, 13.7, 1280, 676], ["the country", 0, 5000, 220, 1280, 676], ["Salmiya", 9000, 4000, 40, 1280, 676], ["Fahaheel", 14000, 33000, 15, 1280, 676], ["the bay", -12000, -8500, 40, 1280, 676], ["the city", 0, 0, 90, 1280, 676], ["a phone on its side", -20000, 5000, 440, 852, 393], ["a phone upright", -33000, 40000, 569, 393, 852]] as const) {
+      const letters = (kit.view(x, z, scale, W, H).ops as Op[]).filter(o => o.kind === "text" && o.text!.length === 1).slice(0, 22);
+      expect(letters.map(o => o.text).join(""), what).toBe("PPEERRSSIIAANNGGUULLFF");
+      for (const o of letters) { expect(o.x0, what).toBeGreaterThanOrEqual(0); expect(o.x1, what).toBeLessThanOrEqual(W); expect(o.y0, what).toBeGreaterThanOrEqual(0); expect(o.y1, what).toBeLessThanOrEqual(H); }
+      for (const l of seaLetters("Persian Gulf", W / 2 + (s.sea!.x - x) / scale, H / 2 + (s.sea!.z - z) / scale, s.sea!.size, s.sea!.tilt, s.sea!.stacked)) expect(s.map.coastAt(x + (l.x - W / 2) * scale, z + (l.y - H / 2) * scale), `${what}: ${l.ch}`).toBeLessThan(0);
+      // moved a little it stays where it is on the water
+      const was = s.sea;
+      kit.view(x + scale, z, scale, W, H);
+      expect(s.sea, what).toBe(was);
+    }
+    // no water, no name
+    kit.view(-60000, 30000, 40);
+    expect(s.sea).toBeNull();
   });
 
   it("is the Persian Gulf in the small map's data, and in what its tools write", () => {
@@ -357,32 +422,38 @@ describe("the map's ground", () => {
       const ground = new MapGround((_, v) => { at.push({ ...v }); return (function* () { for (let k = 0; k < 6; k++) { parts++; yield; } })(); }, all, "#024");
       const v = (cx: number, scale = 10): MapView => ({ cx, cz: 0, scale, W: 1000, H: 600, dpr: 1 });
       const draw = (a: MapView, to: Bound | null) => { cv.getContext().clearRect(0, 0, 1e9, 1e9); ground.draw(g, a, to); return (cv.ops as Op[]).filter(o => o.kind === "image").length; };
-      // at rest: all of it at once (and the whole map's, once)
+      // just opened: the view alone, at once; then, a little a frame, the wider picture and the whole map's
       draw(v(0), null);
-      expect(parts).toBe(12);
+      expect(parts).toBe(6);
+      expect([at[0]!.W, at[0]!.H]).toEqual([1000, 600]);
+      expect(ground.busy).toBe(true);
+      for (let k = 0; k < 14; k++) ground.work(0);
+      expect(at[1]!.W).toBeGreaterThan(1000);
+      expect(at[2]!.scale).toBe(200);
+      expect(parts).toBe(18);
       expect(ground.busy).toBe(false);
       // on its way 60 km east: the picture there is begun, none of it in this frame; what there is and the small one are drawn
       const to: Bound = { cx: 60000, cz: 0, scale: 10, fixed: true };
       expect(draw(v(500), to)).toBe(1);
-      expect(parts).toBe(12);
-      expect(at[2]!.cx).toBe(60000);
+      expect(parts).toBe(18);
+      expect(at[3]!.cx).toBe(60000);
       expect(draw(v(9000), to)).toBe(2);
-      for (let k = 0; k < 6; k++) { expect(ground.work(0)).toBe(false); expect(parts).toBe(13 + k); }
+      for (let k = 0; k < 6; k++) { expect(ground.work(0)).toBe(false); expect(parts).toBe(19 + k); }
       expect(ground.work(0)).toBe(true);
       // there: it's the one stamped, and nothing more to paint
       expect(draw(v(60000), { ...to })).toBe(1);
       expect(draw(v(60000), null)).toBe(1);
-      expect(parts).toBe(18);
+      expect(parts).toBe(24);
       expect(ground.busy).toBe(false);
       // pushed along by the stick: the next one's begun before the view runs off this one, and while it's painted no other's begun
       draw(v(60800), { cx: 61900, cz: 0, scale: 10, fixed: false });
-      expect(at.length).toBe(4);
+      expect(at.length).toBe(5);
       draw(v(61200), { cx: 62600, cz: 0, scale: 10, fixed: false });
-      expect(at.length).toBe(4);
+      expect(at.length).toBe(5);
       // a zoom let go of ends sharp: a picture at the scale it stopped at
       ground.work(Infinity);
       draw(v(61900, 9), { cx: 61900, cz: 0, scale: 9, fixed: true });
-      expect(at[4]!.scale).toBe(9);
+      expect(at[5]!.scale).toBe(9);
       ground.drop();
       expect(ground.busy).toBe(false);
     } finally { restore(); }
@@ -440,6 +511,16 @@ describe("the small map", () => {
       expect(lines.filter(b => !b.hidden).length).toBe(marks.filter(m => groupOf(m.id, m.kind) === "town").length);
       expect(lines.some(b => b.hidden)).toBe(true);
     } finally { restore(); }
+  });
+});
+
+describe("the legend", () => {
+  it("has every kind of place whose picture is on the map: the malls, the mosques, the museums, the ferries too", () => {
+    kit.screen.toggleLegend();
+    try {
+      const said = kit.el.querySelectorAll(".maplegend-body")[0]!.textContent;
+      for (const k of ["Landmark", "Tower", "Mall", "Souq", "Mosque", "Museum", "Old house", "Ruins", "Park", "Stadium", "Ferry", "Oil field", "Farms", "Port", "Airport", "Border post", "Motorway"]) expect(said, k).toContain(k);
+    } finally { kit.screen.toggleLegend(); }
   });
 });
 

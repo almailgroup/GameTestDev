@@ -29,9 +29,13 @@ export interface Markable { id: string; name: string; kind: string; listed?: boo
 
 /** the best known, seen with the whole country in view */
 const RANK0 = new Set(["towers", "failaka-village", "kubbar", "causeway", "mutla", "airport", "redfort", "field-burgan", "seacity", "kout", "border-abdali", "border-nuwaiseeb", "border-salmi", "farm-wafra", "farm-abdali", "sabah-reserve"]);
-/** ... and the next: seen with the city in view */
-const RANK1 = new Set(["liberation", "hamra", "mosque", "seif", "assembly", "jacc", "souq", "sharq", "science", "shaheed", "green", "avenues", "watertowers", "jaber", "museum", "ascc", "mall360", "marina-mall",
+/** ... and the next, the better known first: seen with the city in view */
+const RANK1 = new Set(["seif", "mosque", "liberation", "assembly", "souq", "hamra", "sharq", "jacc", "science", "shaheed", "green", "avenues", "watertowers", "jaber", "museum", "ascc", "mall360", "marina-mall",
   "port-shuwaikh", "port-shuaiba", "port-doha", "field-magwa", "field-minagish", "field-raudhatain", "field-sabriya", "reserve", "khiran", "ferry-salmiya", "ferry-failaka", "zoo", "camp1", "pens1", "exhibition", "ahmadi"]);
+
+/** where each comes among its rank: the better known gets the room first */
+const FAME = new Map([...RANK0, ...RANK1].map((id, k) => [id, k * 0.06]));
+const fameOf = (id: string): number => FAME.get(id) ?? 3.5;
 
 /** places the map marks that aren't sites of the game: [id, kind, name, latitude, longitude] */
 export const MAP_ONLY: readonly [id: string, kind: string, name: string, lat: number, lon: number][] = [
@@ -141,11 +145,15 @@ export class Placed {
 }
 
 export interface LayoutView { cx: number; cz: number; scale: number; W: number; H: number }
-/** a name to place: where it is, how important, its size on the screen, whether it sits beside a dot (not centred) */
-export interface NameIn { x: number; z: number; tier: Tier; w: number; h: number; dot?: boolean }
+/**
+ * A name to place: where it is, how important, its size on the screen, whether it sits beside a dot
+ * (not centred), whether it's one of the big towns (written before the landmarks), and the mark that
+ * carries the same name (its number, −1: none; it's written only where the mark's own isn't).
+ */
+export interface NameIn { x: number; z: number; tier: Tier; w: number; h: number; dot?: boolean; big?: boolean; twin?: number }
 /** a mark to place, and its name's size on the screen */
 export interface MarkIn { mark: MapMark; w: number; h: number }
-export interface IconOut { i: number; x: number; y: number; size: number; /** how far it reaches from its middle (a ringed one: its disc) */ reach: number; box: LabelBox; label: { x: number; y: number; align: "left" | "right" | "center"; box: LabelBox } | null }
+export interface IconOut { i: number; x: number; y: number; size: number; /** how far it reaches from its middle (a ringed one: its disc) */ reach: number; box: LabelBox; label: { x: number; y: number; align: "left" | "right" | "center"; box: LabelBox } | null; /** how far it was moved aside to be clear of its neighbours (px) */ dx: number; dy: number }
 export interface NameOut { i: number; sx: number; sy: number; box: LabelBox }
 
 /** how much room the arrow that is you takes, from its middle (px) */
@@ -164,18 +172,23 @@ export function besideYou(x: number, y: number, reach: number, you: readonly [nu
 /** a mark's icon on the screen: its size, and how far it reaches (`ringed`: bigger, on a disc) */
 export const iconReach = (size: number, ringed: boolean): number => (ringed ? size * 1.25 * 0.7 : size / 2);
 
+/** a landmark crowded by a better known one moves aside, this far at the most (px); the ways it's tried, the nearest first */
+const ASIDE: [number, number][] = [[0, 0]];
+for (const r of [8, 15, 22]) for (const [ux, uy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]] as const) ASIDE.push([ux * r, uy * r]);
+
 /** whether a tier's names show at a zoom (places.ts's mapShows, passed in so this stays free of it) */
 type Shows = (tier: Tier, scale: number) => boolean;
 
 /**
  * Lay out a view: the icons and the names that show at this zoom, the more important first (the
- * famous icons, the cities, the next icons, the towns, …), each where it lies over nothing placed
- * before it or already `taken`. `forced` marks (the one picked, the one you're going to) always
+ * cities, the famous icons, the big towns, the next icons, the towns, …), each where it lies over
+ * nothing placed before it or already `taken`. A city's name covers a wide area: it's written where
+ * it hides the fewest landmarks, near its middle; and a landmark moves aside a little for another. `forced` marks (the one picked, the one you're going to) always
  * show, a quarter bigger; `only` leaves out the rest of the marks (the list's filter); `you`: where
  * you are, which the icons stand beside and the names keep off; `quiet`: a mark whose name isn't wanted.
  */
 export function layout(view: LayoutView, names: readonly NameIn[], marks: readonly MarkIn[], o: {
-  size: number; taken?: readonly LabelBox[]; forced?: ReadonlySet<MapMark>; you?: readonly [number, number]; quiet?: MapMark; only?: (m: MapMark) => boolean; shows: Shows;
+  size: number; taken?: readonly LabelBox[]; forced?: ReadonlySet<MapMark>; you?: readonly [number, number]; quiet?: MapMark; /** how far aside the forced ones were already standing: they stay there */ aside?: ReadonlyMap<MapMark, readonly [number, number]>; only?: (m: MapMark) => boolean; shows: Shows;
 }): { icons: IconOut[]; names: NameOut[] } {
   const { cx, cz, scale, W, H } = view, placed = new Placed();
   for (const t of o.taken ?? []) placed.add(t);
@@ -183,35 +196,46 @@ export function layout(view: LayoutView, names: readonly NameIn[], marks: readon
   const sx = (x: number) => W / 2 + (x - cx) / scale, sy = (z: number) => H / 2 + (z - cz) / scale;
   type Cand = { pri: number; icon?: number; name?: number; labelOf?: number };
   const cands: Cand[] = [], icons: IconOut[] = [], out: NameOut[] = [], iconAt = new Map<number, IconOut>();
+  // (the landmarks a city's name would rather not cover, and how much)
+  const known: { x: number; y: number; w: number }[] = [];
   marks.forEach((m, i) => {
     const forced = o.forced?.has(m.mark) ?? false;
     if (!forced && (!markShows(m.mark.rank, scale) || (o.only && !o.only(m.mark)))) return;
-    const s = o.size * (forced ? 1.25 : 1), [x, y] = besideYou(sx(m.mark.x), sy(m.mark.z), iconReach(o.size, forced), me);
+    if (m.mark.rank < 2) known.push({ x: sx(m.mark.x), y: sy(m.mark.z), w: m.mark.rank ? 1 : 3 });
+    const [ax, ay] = (forced && o.aside?.get(m.mark)) || [0, 0];
+    const s = o.size * (forced ? 1.25 : 1), [x, y] = besideYou(sx(m.mark.x) + ax, sy(m.mark.z) + ay, iconReach(o.size, forced), me);
     if (x < -s || x > W + s || y < -s || y > H + s) return;
     if (forced) {
       // (ringed: its disc is wider than the picture)
-      const reach = iconReach(o.size, true), box = { x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach }, ic = { i, x, y, size: s, reach, box, label: null };
+      const reach = iconReach(o.size, true), box = { x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach }, ic = { i, x, y, size: s, reach, box, label: null, dx: ax, dy: ay };
       placed.add(box); icons.push(ic); iconAt.set(i, ic);
       if (m.mark !== o.quiet) cands.push({ pri: -1, labelOf: i });
       return;
     }
-    cands.push({ pri: m.mark.rank * 10, icon: i }, { pri: m.mark.rank * 10 + 7, labelOf: i });
+    const pri = m.mark.rank * 10 + fameOf(m.mark.id);
+    cands.push({ pri, icon: i }, { pri: pri + 5, labelOf: i });
   });
   names.forEach((n, i) => {
     if (!o.shows(n.tier, scale)) return;
     const x = sx(n.x), y = sy(n.z);
     if (x < -n.w || x > W + n.w || y < -n.h || y > H + n.h) return;
-    cands.push({ pri: n.tier === 0 ? 4 : n.tier === 1 ? 5 : n.tier === 2 ? 14 : n.tier === 3 ? 24 : 34, name: i });
+    const pri = n.tier === 1 ? -0.5 : n.tier === 0 ? 9 : n.big ? 4 : n.tier === 2 ? 14 : n.tier === 3 ? 24 : 34;
+    cands.push({ pri: (n.twin ?? -1) >= 0 ? Math.max(pri, marks[n.twin!]!.mark.rank * 10 + 9) : pri, name: i });
   });
   // (a stable sort: among equals, the order given, which is the more important first)
   cands.sort((a, b) => a.pri - b.pri);
   for (const c of cands) {
     if (c.icon !== undefined) {
-      const m = marks[c.icon]!, s = o.size, [x, y] = besideYou(sx(m.mark.x), sy(m.mark.z), s / 2, me);
-      const box = { x0: x - s / 2 - 1, y0: y - s / 2 - 1, x1: x + s / 2 + 1, y1: y + s / 2 + 1 };
-      if (placed.hits(box, 2)) continue;
-      const ic = { i: c.icon, x, y, size: s, reach: s / 2, box, label: null };
-      placed.add(box); icons.push(ic); iconAt.set(c.icon, ic);
+      const m = marks[c.icon]!, s = o.size;
+      // (only the well known are worth moving for: the rest wait for a closer look)
+      for (const [dx, dy] of m.mark.rank < 2 ? ASIDE : ASIDE.slice(0, 1)) {
+        const [x, y] = besideYou(sx(m.mark.x) + dx, sy(m.mark.z) + dy, s / 2, me);
+        const box = { x0: x - s / 2 - 1, y0: y - s / 2 - 1, x1: x + s / 2 + 1, y1: y + s / 2 + 1 };
+        if (placed.hits(box, 2)) continue;
+        const ic = { i: c.icon, x, y, size: s, reach: s / 2, box, label: null, dx, dy };
+        placed.add(box); icons.push(ic); iconAt.set(c.icon, ic);
+        break;
+      }
     } else if (c.labelOf !== undefined) {
       const ic = iconAt.get(c.labelOf);
       if (!ic) continue;
@@ -225,11 +249,27 @@ export function layout(view: LayoutView, names: readonly NameIn[], marks: readon
       const fit = tries.find(t => !blocked(t!.box, 2)) ?? (c.pri < 0 ? tries[0] : null);
       if (fit) { placed.add(fit.box); ic.label = fit; }
     } else {
-      const n = names[c.name!]!, x = sx(n.x), y = sy(n.z), x0 = n.dot ? x - 5 : x - n.w / 2;
-      const box = { x0, y0: y - n.h / 2, x1: x0 + n.w, y1: y + n.h / 2 };
-      if (blocked(box, 3)) continue;
-      placed.add(box);
-      out.push({ i: c.name!, sx: x, sy: y, box });
+      const n = names[c.name!]!;
+      if (iconAt.get(n.twin ?? -1)?.label) continue;
+      const at = (dx: number, dy: number) => { const x = sx(n.x) + dx, y = sy(n.z) + dy, x0 = n.dot ? x - 5 : x - n.w / 2; return { x, y, box: { x0, y0: y - n.h / 2, x1: x0 + n.w, y1: y + n.h / 2 } }; };
+      let spots = [at(0, 0)];
+      if (n.tier === 1 || n.big) {
+        // (round about its middle: the fewest landmarks under it, then the nearest)
+        const half = o.size / 2 + 2, near = known.filter(k => Math.abs(k.x - sx(n.x)) < n.w * 1.5 + half && Math.abs(k.y - sy(n.z)) < n.h * 2 + half + 20), all: { cost: number; at: (typeof spots)[number] }[] = [];
+        for (const fy of [0, -0.6, 0.6, -1.2, 1.2, -1.7, 1.7]) for (const fx of [0, -0.35, 0.35, -0.7, 0.7]) {
+          const a = at(fx * n.w, fy * n.h), b = a.box;
+          // (aside costs more far out, where it's kilometres: the name mustn't seem another town's)
+          const d = Math.hypot(fx * n.w, fy * n.h);
+          let cost = d / 45 * (1 + Math.max(0, d * scale - 2000) / 8000);
+          for (const k of near) if (k.x + half > b.x0 && k.x - half < b.x1 && k.y + half > b.y0 && k.y - half < b.y1) cost += k.w;
+          all.push({ cost, at: a });
+        }
+        spots = all.sort((a, b) => a.cost - b.cost).map(a => a.at);
+      }
+      const fit = spots.find(a => !blocked(a.box, 3));
+      if (!fit) continue;
+      placed.add(fit.box);
+      out.push({ i: c.name!, sx: fit.x, sy: fit.y, box: fit.box });
     }
   }
   return { icons, names: out };

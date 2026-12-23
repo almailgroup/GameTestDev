@@ -546,13 +546,20 @@ describe("the game's own controls while the map's up", () => {
       expect(ctl.device).toBe("controller");
     }
   });
-  it("get them again once it's shut, though not the press that shut it", () => {
+  it("get them again once it's shut and they've been let go: not what was still held for the map, nor the press that shut it", () => {
     open();
     busy();
     run(0.2);
     press("A", 0); press("X", 0); frame();
     press("B"); frame(); frame();
     expect(screen.open).toBe(false);
+    // (the triggers and the sticks still held: nobody's; one let go is the game's again, the rest wait)
+    for (let k = 0; k < 30; k++) expect(frame()).toMatchObject({ moveX: 0, moveY: 0, lookX: 0, sprint: false, aim: 0, jump: false });
+    expect(input.padValue("RT")).toBe(0);
+    press("RT", 0); frame(); press("RT", 1);
+    expect(frame()).toMatchObject({ moveX: 0, sprint: true, aim: 0 });
+    press("LT", 0); pad.axes = [0, 0, 0, 0]; frame();
+    busy(); press("A", 0);
     const ctl = frame();
     expect(ctl.moveX).toBeGreaterThan(0.5);
     expect(ctl.moveY).toBeGreaterThan(0.5);
@@ -560,6 +567,15 @@ describe("the game's own controls while the map's up", () => {
     expect(ctl.sprint).toBe(true);
     expect(ctl.aim).toBeGreaterThan(0.9);
     expect(ctl.jump).toBe(false);
+  });
+  it("a pedal held since before the map came up is still the game's when it shuts", () => {
+    press("RT"); frame();
+    open();
+    run(0.3);
+    press("B"); frame(); press("B", 0); frame();
+    expect(screen.open).toBe(false);
+    expect(frame().sprint).toBe(true);
+    expect(input.padValue("RT")).toBe(1);
   });
   it("the button or the key that shuts it is spent before the game is let go: it shuts a frame after the press", () => {
     for (const shut of [() => press("B"), () => key("Escape", true)]) {
@@ -691,5 +707,72 @@ describe("a click and a tap on the map", () => {
     point("pointerdown", 400, 300, "touch"); point("pointermove", 460, 300, "touch"); point("pointerup", 460, 300, "touch");
     expect(going).toEqual([]);
     expect(screen.view.cx).toBeCloseTo(23000 - 60 * 60, 6);
+  });
+});
+
+describe("the mouse and the controller by turns", () => {
+  const mouse = (type: string, x: number, y: number) => inside().canvas.listeners.get(type)!.forEach(f => f({ pointerType: "mouse", pointerId: 1, button: 0, offsetX: x, offsetY: y, clientX: x, clientY: y }));
+
+  it("A pressed with the mouse last used means the crosshair's spot, not the mouse's", () => {
+    key("KeyZ", true); key("KeyZ", false);
+    screen.toggle(); frame();
+    mouse("pointermove", 100, 500);
+    expect(screen.cursor).not.toEqual({ x: 40000, z: 50000 });
+    tap("A");
+    expect(going).toEqual([{ x: 40000, z: 50000, name: "The spot you picked" }]);
+  });
+  it("X held over the sea says so, and takes its ring away again", () => {
+    open();
+    Object.assign(screen, { cx: 80000, cz: 50000 });
+    press("X"); run(HOLD + 0.1);
+    expect(inside().note.textContent).toMatch(/can't go there/);
+    press("X", 0); run(0.5);
+    expect(inside().pop.style["--held"]).toBe("0%");
+    expect(inside().canvas.ops.some(o => (o as { colour?: string }).colour === "#ffd678")).toBe(false);
+    const drawn = draws;
+    run(0.5);
+    expect(draws).toBe(drawn);
+  });
+  it("another make of controller taking over brings its own buttons; pulled out, the keys' come back and the crosshair goes", () => {
+    open();
+    expect(inside().hints.innerHTML).toContain("A button");
+    const first = pad, second = gamepad(DUALSENSE);
+    second.index = 1;
+    let pads: (Pad | null)[] = [first, second];
+    vi.stubGlobal("navigator", { getGamepads: () => pads });
+    pad = second;
+    tap("Right"); run(0.2);
+    expect(inside().hints.innerHTML).toContain("Cross button");
+    pads = [null, null];
+    keys.get("gamepaddisconnected")!.forEach(f => f({ gamepad: second }));
+    frame(); frame();
+    expect(inside().cross).toBe(false);
+    expect(inside().hints.innerHTML).toContain("<kbd>Enter</kbd>");
+  });
+});
+
+describe("the list over the picture", () => {
+  it("you, a place picked and the crosshair come to the middle of what it leaves clear", () => {
+    const side = (inside() as unknown as { side: El }).side;
+    inside().canvas.rect = { left: 0, top: 0, width: 1000, height: 600 };
+    side.rect = { left: 0, top: 360, width: 1000, height: 240 };
+    open();
+    const { cz, scale } = screen.view;
+    // (the clear part is 360 high: its middle at 180, not 300)
+    expect((50000 - cz) / scale + 300).toBeCloseTo(180, 6);
+    tap("Right"); run(1.2);
+    expect(screen.picked).toBe(0);
+    expect((10000 - screen.view.cz) / screen.view.scale + 300).toBeCloseTo(180, 6);
+    // zoomed about it: it stays there
+    press("RT"); run(0.4); press("RT", 0); run(1);
+    expect((10000 - screen.view.cz) / screen.view.scale + 300).toBeCloseTo(180, 3);
+    expect(screen.picked).toBe(0);
+  });
+  it("shut, the map keeps no big canvas", () => {
+    open();
+    expect(inside().canvas.width).toBe(1000);
+    tap("B");
+    expect(screen.open).toBe(false);
+    expect(inside().canvas.width).toBe(0);
   });
 });

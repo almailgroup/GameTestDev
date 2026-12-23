@@ -16,6 +16,7 @@ import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { MAP_ONLY, Placed, siteMarks, type MapMark } from "../kuwait/mapMarks";
 import { MapScreen, type MapView } from "../kuwait/MapScreen";
 import { toWorld } from "./geo";
+import { withCoasts } from "./mapBeyond";
 import { nameKey, type LabelBox, type PlaceName } from "./places";
 import type { RoadClass } from "./types";
 import { footCentre, footprint, footRadius, sitePoint, type Site, type SiteKind } from "./sites";
@@ -150,6 +151,13 @@ const ROAD_STYLE: Partial<Record<RoadClass, { m: number; min: number; max: numbe
 /** drawn in this order (the smaller under the bigger) */
 const ROAD_ORDER: RoadClass[] = ["tertiary", "secondary", "primary_link", "primary", "trunk_link", "trunk", "motorway_link", "motorway"];
 
+/** the country's box: its borders, the islands off its coast, and sea enough beside them for its name */
+function countryBox(borders: readonly (readonly (readonly [number, number])[])[]): { x0: number; z0: number; x1: number; z1: number } {
+  const b = { x0: -1000, z0: -1000, x1: 74000, z1: 1000 };
+  for (const l of borders) for (const [x, z] of l) { b.x0 = Math.min(b.x0, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }
+  return b;
+}
+
 /** A map screen for real-size Kuwait (see MapScreen for what it does). */
 export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: MapPlace[] } {
   const places = [...mapPlaces(o.sites, o.heightAt), ...o.towns.map(t => ({ name: t.name, x: t.x, z: t.z, heading: 0, exact: false, site: null }))];
@@ -160,7 +168,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
   const like = (X0: number, Z0: number, S: number) => ({
     info: {
       x0: X0, z0: Z0, sea: 0, cell: 200, n: Math.ceil(S / 200), shrink: 1, places: places.map(p => ({ name: p.name, x: p.x, z: p.z })), borders: o.borders,
-      labels: [{ name: "KUWAIT", x: -20000, z: 30000 }, { name: "IRAQ", x: -60000, z: -110000 }, { name: "SAUDI ARABIA", x: -60000, z: 140000 }, { name: "Persian Gulf", x: 52000, z: 13000 }],
+      labels: [{ name: "KUWAIT", x: -20000, z: 30000 }, { name: "IRAQ", x: -60000, z: -110000 }, { name: "SAUDI ARABIA", x: -60000, z: 140000 }, { name: "Persian Gulf", x: 52000, z: 13000, west: 0 }],
     },
     size: S,
     heightAt: (x: number, z: number) => o.heightAt(x, z),
@@ -190,9 +198,9 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     const p = byName.get(name);
     o.go(p && p.x === x && p.z === z ? p : { name, x, z, heading: 0, exact: false, site: null });
   }, like(-9000, -7000, 26000), {
-    resolution: o.resolution ?? 1536, maxScale: 220, scaleLabel: l => `${l} (real size)`,
+    resolution: o.resolution ?? 1536, maxScale: 220, whole: countryBox(o.borders), scaleLabel: l => `${l} (real size)`,
     landAt: (x, z) => o.heightAt(x, z) > 0.3 && !o.abroadAt(x, z),
-    names: mapNames, land: o.land, credit: "© OpenStreetMap contributors", marks, green: o.green ?? null, ...(o.built ? { builtAt: builtFrom(o.built) } : {}),
+    names: mapNames, land: o.land && { ...o.land, rings: withCoasts(o.land.rings) }, credit: "© OpenStreetMap contributors", marks, green: o.green ?? null, ...(o.built ? { builtAt: builtFrom(o.built) } : {}),
     overlay: function* (g, at, scale, view) {
       // the roads: every class's edge, then every class's fill, the smaller first (as one path a class, in world metres)
       g.save();

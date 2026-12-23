@@ -665,7 +665,7 @@ async function start(): Promise<void> {
       mapScreen.you = { x: kc?.x ?? pp.x, z: kc?.z ?? pp.z, heading: player.move.heading };
     }
     // (not with the phone out: the two would share the same keys)
-    if (mapScreen && !hover?.active && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+    if (mapScreen && !hover?.active && (mapScreen.open || (!phone.out && !acts.photoOn)) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
     if (mapScreen?.open) mapScreen.control(input);
     const paused = tools.paused || !!mapScreen?.open;
 

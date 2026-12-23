@@ -17,6 +17,8 @@ export interface MapInput {
   tapped(code: string): boolean;
   keyHeld(code: string): boolean;
   readonly lastDevice: Device;
+  /** what's held now is nobody's until it's let go: these sticks, these triggers, and every other button */
+  spend(sticks: readonly ("LS" | "RS")[], triggers: readonly PadButton[]): void;
 }
 
 /** with the stick pushed all the way the view crosses this many of the picture's shorter sides a second (so a phone's small picture isn't over in a blink) */

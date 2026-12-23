@@ -88,9 +88,9 @@ function shape(b: string): string {
   return svg(24, `<circle cx="12" cy="12" r="10.5" fill="#1d2227" stroke="#4b535c" stroke-width="1"/><g fill="none" stroke="${colour}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${lines}</g>`, `${name} button`);
 }
 
-/** a stick pressed in: its cap filled, an arrow down into it */
+/** a stick pressed in: the stick, and beside it an arrow down onto a line */
 function stickPress(b: string): string {
-  return svg(24, `<circle cx="12" cy="12" r="10.5" fill="#1d2227" stroke="#8a939c" stroke-width="1.2"/><circle cx="12" cy="13.4" r="6.3" fill="#3a424b" stroke="#aab2ba" stroke-width="1"/><path d="M12 2.6 V6 M10.2 4.4 L12 6.2 L13.8 4.4" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>${text(12, b, "#fff", 7.5).replace('y="12.6"', 'y="13.9"')}`, `${b[0] === "L" ? "left" : "right"} stick pressed`);
+  return svg(35, `<circle cx="12" cy="12" r="10.5" fill="#eef1f4" stroke="#8a939c" stroke-width="1.2"/>${text(12, b, "#1d2227", 11)}<path d="M29 4.5 V14.5 M25.2 11 L29 14.8 L32.8 11 M24.8 19 H33.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`, `${b[0] === "L" ? "left" : "right"} stick pressed`);
 }
 
 /** the small button left of a PlayStation controller's touch pad (where View is) */
