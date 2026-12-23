@@ -262,23 +262,37 @@ function specTexture(): THREE.DataTexture {
   return specTex;
 }
 
+/**
+ * The paving laid over the streets' pavements (Geo.floor) is drawn nearer than it is, as the streets are
+ * (streets/meshes.ts: by 2 pixels' worth of its slope), and a little more, or they'd show through it from any way
+ * off: `floorLift` is that in the picture's own measure (parts.ts sets it for the picture being drawn).
+ */
+export const floorLift = { value: 0 };
+export const LIFT_PIXELS = 3;
+const LIFT = /* glsl */ `
+if (aMat.z > 1.5 && aWin.x < 0.5) {
+  float fH = abs(dot(vBWN, (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition));
+  gl_Position.z += projectionMatrix[3][2] * gl_Position.w * uFloorLift * length((viewMatrix * vec4(vBWN, 0.0)).xy) / max(fH, 0.3);
+}`;
+
 /** the buildings' material (one for every tile: made once) */
 export function facadeMaterial(): THREE.MeshStandardMaterial {
   if (facade) return facade;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide });
   const uniforms = typeof document === "undefined" ? null : buildingTextures();
   m.onBeforeCompile = sh => {
+    sh.uniforms.uFloorLift = floorLift;
     if (uniforms) { sh.uniforms.uSpecs = { value: uniforms.specs }; sh.uniforms.uSurf = { value: uniforms.surf }; sh.uniforms.uSigns = { value: uniforms.signs }; }
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 aWin; attribute vec4 aWall, aMat;\nvarying vec3 vBWN; flat varying vec3 vWin; varying vec4 vWall; flat varying vec4 vMat;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvWin = aWin; vWall = vec4(aWall.xyz * 0.01, aWall.w); vMat = aMat; vBWN = normalize(mat3(modelMatrix) * objectNormal);");
+      .replace("#include <common>", "#include <common>\nattribute vec3 aWin; attribute vec4 aWall, aMat;\nvarying vec3 vBWN; flat varying vec3 vWin; varying vec4 vWall; flat varying vec4 vMat; uniform float uFloorLift;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvWin = aWin; vWall = vec4(aWall.xyz * 0.01, aWall.w); vMat = aMat; vBWN = normalize(mat3(modelMatrix) * objectNormal);" + LIFT);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>\n${PARS}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${FACADE}`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, bGlass);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;");
   };
-  m.customProgramCacheKey = () => "realBlocks5";
+  m.customProgramCacheKey = () => "realBlocks6";
   facade = lit(m, { kit: true });
   return facade;
 }

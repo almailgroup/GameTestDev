@@ -171,7 +171,7 @@ export interface ParkCtx extends LifeCtx {
 /** a surface a household laid before its wall */
 const FLOORS: readonly { col: string; layer: Layer; p: number }[] = [
   { col: "#b9b6ae", layer: Layer.Paving, p: 0.26 }, { col: "#b3715a", layer: Layer.Paving, p: 0.15 }, { col: "#8d8b88", layer: Layer.Paving, p: 0.1 }, { col: "#d3c3a2", layer: Layer.Paving, p: 0.14 },
-  { col: "#cfc3ae", layer: Layer.FloorTile, p: 0.1 }, { col: "#c98f74", layer: Layer.SmallTile, p: 0.06 }, { col: "#b5b1a7", layer: Layer.Concrete, p: 0.12 }, { col: "#c9b389", layer: Layer.Concrete, p: 0.07 },
+  { col: "#cfc3ae", layer: Layer.FloorTile, p: 0.1 }, { col: "#c98f74", layer: Layer.SmallTile, p: 0.06 }, { col: "#b5b1a7", layer: Layer.Concrete, p: 0.12 }, { col: "#bdb2a0", layer: Layer.Concrete, p: 0.07 },
 ];
 const CONCRETE = "#aca79c";
 const CLOTHS = ["#e8e0cc", "#6d8576", "#c9b190", "#a9b7c4", "#d9d3c4", "#7f98ab", "#b9a88a"] as const;
