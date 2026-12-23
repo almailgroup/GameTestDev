@@ -285,6 +285,23 @@ describe("who's parked now", () => {
     expect(CAR_SPOTS.list.length).toBe(0);
   });
 
+  it("once those round you are solid they're let be, and made again only as you go on", () => {
+    let made = 0;
+    const w = world(), p = new ParkedPlaces({ addBoxes: (b: unknown[]) => { made++; return w.addBoxes(b); }, remove: w.remove } as never, null);
+    // (all round: every square of 800 m by 800 m)
+    const all = Array.from({ length: 2500 }, (_, k): CarPlace => ({ x: (k % 50) * 16 - 400, y: 1, z: Math.floor(k / 50) * 16 - 400, yaw: 0, where: "home", stay: 0, steer: 0, long: 5.2 }));
+    while (!p.add("a", all, null)) { /* */ }
+    for (let k = 0; k < 900; k++) p.update({ x: 0, z: 0 }, 1 / 60);
+    const settled = made;
+    expect(p.bodies).toBeGreaterThan(110);
+    for (let k = 0; k < 600; k++) p.update({ x: 0, z: 0 }, 1 / 60);
+    expect(made).toBe(settled);
+    for (let k = 0; k < 600; k++) p.update({ x: k / 10, z: 0 }, 1 / 60);
+    expect(made - settled).toBeGreaterThan(10);
+    expect(made - settled).toBeLessThan(60);
+    p.dispose();
+  });
+
   it("each is solid near you, as big as it is; one driven off is gone for good", () => {
     const w = world(), p = new ParkedPlaces(w as never, null), all = places(120);
     while (!p.add("a", all, null)) { /* */ }

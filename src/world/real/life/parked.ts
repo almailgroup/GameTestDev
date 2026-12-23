@@ -181,7 +181,8 @@ export class ParkedPlaces {
     const x = Math.floor(focus.x / SQUARE), z = Math.floor(focus.z / SQUARE), R = Math.ceil(SOLID_IN / SQUARE);
     for (let ring = 0; ring <= R && room > 0; ring++) for (let a = -ring; a <= ring && room > 0; a++) for (let b = -ring; b <= ring; b += ring && Math.abs(a) < ring ? 2 * ring : 1) {
       const c = this.cells.get((x + a + 32768) * 65536 + z + b + 32768);
-      if (c?.stale) { this.solid(c); room--; }
+      // (not the corners past SOLID_OUT: they'd be let go of again at once)
+      if (c?.stale && (c.x - focus.x) ** 2 + (c.z - focus.z) ** 2 < (SOLID_IN + SQUARE) ** 2) { this.solid(c); room--; }
     }
   }
 
