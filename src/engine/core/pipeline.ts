@@ -95,6 +95,9 @@ export function isMainView(renderer: THREE.WebGLRenderer): boolean {
 /** three.js's shaders pass the scene's alpha on, and the page would show through the canvas where that's under 1: opaque */
 const opaque = (src: string): string => src.replace(/gl_FragColor = ([^;]+);/, "gl_FragColor = vec4( ( $1 ).rgb, 1.0 );");
 
+/** as three.js has it FXAA blurs every small thing in full: lettering and far lamps go soft (NVIDIA's own setting is three quarters) */
+export const gentler = (src: string): string => src.replace("_SubpixelBlending = 1.0;", "_SubpixelBlending = 0.75;");
+
 export class FramePipeline {
   sizes: Sizes;
   passes: PassName[] = [];
@@ -272,7 +275,7 @@ function makePass(name: PassName): THREE.ShaderMaterial {
   // (a step of a level or two in the night sky isn't an edge to sharpen)
   const spare = { SPARE_GRADIENTS: 1 };
   switch (name) {
-    case "fxaa": return ported(FXAAShader, true);
+    case "fxaa": return ported({ ...FXAAShader, fragmentShader: gentler(FXAAShader.fragmentShader) }, true);
     case "smaa-edges": return ported(SMAAEdgesShader);
     case "smaa-weights": return ported(SMAAWeightsShader);
     case "smaa-blend": return ported(SMAABlendShader, true);

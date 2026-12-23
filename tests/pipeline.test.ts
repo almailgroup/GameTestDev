@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
 import { SMAABlendShader } from "three/examples/jsm/shaders/SMAAShader.js";
-import { FramePipeline, isMainView, mainViewSize, passesFor, routeFor, sizesFor, targetBytes, type Picture } from "../src/engine/core/pipeline";
+import { FramePipeline, gentler, isMainView, mainViewSize, passesFor, routeFor, sizesFor, targetBytes, type Picture } from "../src/engine/core/pipeline";
 import type { AA, Upscale } from "../src/engine/core/graphics";
 
 const pic = (aa: AA, upscale: Upscale, sharpness = 0.85, viaTarget = false): Picture => ({ aa, upscale, sharpness, viaTarget });
@@ -79,6 +79,7 @@ describe("what's borrowed from three.js", () => {
   });
   it("its last passes write their colour in one place (made opaque there)", () => {
     for (const s of [FXAAShader, SMAABlendShader]) expect(s.fragmentShader.match(/gl_FragColor = [^;]+;/g)).toHaveLength(1);
+    expect(gentler(FXAAShader.fragmentShader)).not.toBe(FXAAShader.fragmentShader);
   });
 });
 
