@@ -232,4 +232,78 @@ describe("how they drive", () => {
       t.dispose();
     }
   }, 240_000);
+
+  it("a roundabout: whoever's on it goes first, those coming onto it find a gap, and it never locks up", () => {
+    const R = 24, at = (a: number): [number, number] => [-R * Math.sin(a), -R * Math.cos(a)], roads: Road[] = [];
+    // (round it the way traffic that keeps to the right goes; an arm out from each quarter)
+    for (let q = 0; q < 4; q++) {
+      const a = q * Math.PI / 2, arc = Array.from({ length: 7 }, (_, k) => at(a + k * Math.PI / 12)), [x, z] = at(a);
+      roads.push(way(arc, 1, "main", 9, { oneWay: true, a: 10 + q, b: 10 + (q + 1) % 4, ring: true, width: 6 }), way([[x * 14, z * 14], [x, z]], 1, "main", 13, { a: 20 + q, b: 10 + q }));
+    }
+    const t = new Traffic(new THREE.Scene(), [], { seed: 5, max: 24 }), me = new THREE.Vector3(0, 40, 0);
+    t.addRoads("a", roads);
+    let on = 0, onStood = 0, off = 0, offStood = 0, most = 0, deep = 0;
+    let came = 0;
+    const still = new Map<number, number>(), was = new Map<number, boolean>();
+    for (let i = 0; i < 30 * 240; i++) {
+      t.update(1 / 30, me);
+      if (i % 3 === 0) deep = Math.max(deep, deepest(t));
+      for (const c of cars(t)) {
+        if (!c.alive || !c.path || Math.hypot(c.x, c.z) > 60) continue;
+        const stood = c.v < 0.3;
+        if (c.path.road.ring && !c.turning) { on++; if (stood) onStood++; } else if (!c.turning) { off++; if (stood) offStood++; }
+        if (c.path.road.ring && was.get(c.uid) === false) came++;
+        was.set(c.uid, !!c.path.road.ring);
+        const s = stood ? (still.get(c.uid) ?? 0) + 1 / 30 : 0;
+        still.set(c.uid, s); most = Math.max(most, s);
+      }
+    }
+    expect(came).toBeGreaterThan(20);
+    expect(onStood / on).toBeLessThan(offStood / off);
+    expect(onStood / on).toBeLessThan(0.15);
+    expect(most).toBeLessThan(45);
+    expect(deep).toBeLessThan(0.5);
+    t.dispose();
+  }, 240_000);
+
+  it("somebody stood on the line in the middle of the road is gone round, both ways, not waited for", () => {
+    const t = new Traffic(new THREE.Scene(), [way([[0, -600], [0, 600]], 2, "main", 15)], { seed: 9, max: 40 }), me = new THREE.Vector3(0, 0, 0);
+    let past = [0, 0], near = 9;
+    const was = new Map<number, number>();
+    for (let i = 0; i < 60 * 90; i++) {
+      t.update(1 / 60, me);
+      for (const c of cars(t)) {
+        if (!c.alive) continue;
+        const z = was.get(c.uid);
+        if (z !== undefined && z * c.z < 0) past[c.dir > 0 ? 0 : 1]!++;
+        was.set(c.uid, c.z);
+        if (Math.abs(c.z) < c.kind.length / 2) near = Math.min(near, Math.abs(c.x) - c.kind.width / 2);
+      }
+    }
+    expect(Math.min(...past)).toBeGreaterThan(8);
+    expect(near).toBeGreaterThan(0.45);
+    t.dispose();
+  }, 240_000);
+
+  it("one that has to come over from behind something standing is let in", () => {
+    const t = new Traffic(new THREE.Scene(), [way([[0, -700], [0, 700]], 2, "main", 14, { oneWay: true })], { seed: 3, max: 60 }), me = new THREE.Vector3(40, 0, 0);
+    let stopped: Inner | null = null, let_in = 0, round = 0;
+    const saw = new Set<number>();
+    for (let i = 0; i < 60 * 120; i++) {
+      t.update(1 / 60, me);
+      // (somebody stops at the kerb for good)
+      if (!stopped && i > 600) stopped = cars(t).find(c => c.alive && c.lane === 1 && c.su >= 1 && c.sig === 0 && Math.abs(c.z) < 60) ?? null;
+      if (stopped) { stopped.halt = stopped.v < 0.01 ? 2 : 1; (stopped as unknown as { dwell: number }).dwell = 99; }
+      for (const c of cars(t)) {
+        const k = c as unknown as { lets: Inner | null; sigWhy: number };
+        if (!c.alive) continue;
+        if (k.lets && !saw.has(c.uid)) { saw.add(c.uid); let_in++; }
+        if (c.sig === 2 && k.sigWhy === 1 && !saw.has(-c.uid)) { saw.add(-c.uid); round++; }
+      }
+      if (i % 6 === 0) expect(deepest(t)).toBeLessThan(0.05);
+    }
+    expect(round).toBeGreaterThan(3);
+    expect(let_in).toBeGreaterThan(1);
+    t.dispose();
+  }, 240_000);
 });

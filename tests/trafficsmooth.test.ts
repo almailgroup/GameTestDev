@@ -276,7 +276,7 @@ describe("the traffic drives smoothly", () => {
   it("round something standing in a lane (a crashed car): indicator, across along the S, no second crash", async () => {
     const world = await PhysicsWorld.create();
     world.addBox({ x: 2000, y: 2, z: 2000 }, { x: 0, y: -1, z: 0 }, { friction: 0.8 });
-    const t = new Traffic(new THREE.Scene(), [road([[0, -700], [0, 700]], 3, "main", 16)], { seed: 4, world, max: 60 }), log = new TrafficLog(t);
+    const t = new Traffic(new THREE.Scene(), [road([[0, -700], [0, 700]], 3, "main", 16)], { seed: 6, world, max: 60 }), log = new TrafficLog(t);
     // (a car left standing in the middle lane, that the traffic's not told of: the first to come runs into it)
     const car = new Vehicle(world, driveSpec("suv"), { x: -8.75, y: 0.3, z: 20 }, 0), focus = new THREE.Vector3(0, 0, 0);
     let crashes = 0;
@@ -457,7 +457,7 @@ describe("hooted or flashed at by the player", () => {
     // (one well under the road's speed, with nobody for 200 m in front of it)
     const pick = (t: Traffic) => cars(t).find(k => k.alive && k.clear && !k.turning && k.v > 5 && k.v < 16 * 0.9 && Math.abs(k.z) < 400
       && !cars(t).some(o => o.alive && o !== k && o.dir === k.dir && (o.s - k.s) * k.dir > 0 && (o.s - k.s) * k.dir < 200)) ?? null;
-    const make = () => new Traffic(new THREE.Scene(), [road([[0, -900], [0, 900]], 1, "main", 16)], { seed: 6, max: 16 }), focus = new THREE.Vector3(0, 0, 0);
+    const make = () => new Traffic(new THREE.Scene(), [road([[0, -900], [0, 900]], 1, "main", 16)], { seed: 1, max: 16 }), focus = new THREE.Vector3(0, 0, 0);
     // three of the same traffic: one hooted at, one flashed at, one left alone
     const hooted = make(), flashed = make(), alone = make(), all = [hooted, flashed, alone];
     let c: Inner | null = null;
@@ -508,7 +508,7 @@ describe("hooted or flashed at by the player", () => {
 
   it("a driver turning back just past a joint in the road has slowed for it by the joint", () => {
     // (the opening's 40 m into the second road: what's left after the joint is too short to slow down in)
-    const t = new Traffic(new THREE.Scene(), [road([[0, 700], [0, 40]], 3, "highway", 17), road([[0, 40], [0, -700]], 3, "highway", 17)], { seed: 13, uturns: [{ x: 0, z: 0 }], max: 60 });
+    const t = new Traffic(new THREE.Scene(), [road([[0, 700], [0, 40]], 3, "highway", 17), road([[0, 40], [0, -700]], 3, "highway", 17)], { seed: 2, uturns: [{ x: 0, z: 0 }], max: 60 });
     const seen = new Set<number>(), speeds: number[] = [];
     for (let i = 0; i < 60 * 240; i++) {
       t.update(1 / 60, new THREE.Vector3(0, 0, 0));

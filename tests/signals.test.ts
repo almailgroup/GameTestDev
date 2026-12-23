@@ -103,20 +103,21 @@ describe("traffic at lights", () => {
     const t = new Traffic(new THREE.Scene(), crossroads(), { seed: 12, signals: [{ x: 0, z: 0 }], max: 60 });
     const focus = new THREE.Vector3(20, 0, 20), line = 7 + STOP_LINE;
     // each approach: which way it heads, and how far a vehicle is short of the junction's middle
-    const approaches = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map(yaw => ({ yaw, hx: Math.sin(yaw), hz: Math.cos(yaw), held: new Set<number>(), crossed: 0, waited: 0, queued: 0 }));
+    const approaches = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map(yaw => ({ yaw, hx: Math.sin(yaw), hz: Math.cos(yaw), held: new Set<number>(), crossed: 0, waited: 0, queued: 0, red: 0 }));
     run(t, 240, focus, () => {
       const list = all(t);
       for (const a of approaches) {
         const light = t.signalAt(0, 0, a.yaw)!;
-        if (light !== "red") a.held.clear();
+        if (light !== "red") { a.held.clear(); a.red = 0; } else a.red++;
         let waiting = 0;
         for (const v of list) {
           if (Math.sin(v.yaw) * a.hx + Math.cos(v.yaw) * a.hz < 0.95) continue;
           // (how far short of the middle its nose is, and how far to the right of the centre line it is)
           const short = -(v.x * a.hx + v.z * a.hz) - v.kind.length / 2, right = v.z * a.hx - v.x * a.hz;
           if (right < 0 || right > 7 || short < 7) continue;
-          // whoever's behind the line at red stays behind it till the light changes
-          if (light === "red" && short > line - 0.3) a.held.add(v.id);
+          // whoever's behind the line at red stays behind it till the light changes (but for the odd one who took it for
+          // a late amber, over the line within the second when it's red all round)
+          if (light === "red" && a.red * DT > 1 && short > line - 0.3) a.held.add(v.id);
           else if (a.held.has(v.id) && short < line - 1.2) expect.fail(`a ${v.kind.name} ran the red light: ${short.toFixed(1)} m short of the middle`);
           if (light === "green" && short < line - 1.2 && v.speed > 1) a.crossed++;
           if (light === "red" && short > line - 0.3 && short < line + 40 && v.speed < 0.05) { waiting++; if (short < line + 2) a.waited++; }

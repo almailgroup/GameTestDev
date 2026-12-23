@@ -361,6 +361,8 @@ describe("crossing the road", () => {
       if (w.mode !== "walk" || !w.way || w.way.k >= w.way.n || Math.abs(w.c.root.position.z - w.way.endZ) < 0.8) {
         const side = w.c.root.position.z > 0 ? -1 : 1, coming = traffic.near(0, 0, 90).filter(c => c.speed > 1).map(c => -c.x * Math.sin(c.yaw)).filter(d => d > -4);
         if (coming.some(d => d < 26)) { traffic.obstacles.length = 0; traffic.update(0.05, me); continue; }
+        // (nor into the side of one that's stood across their way, only now pulling off again)
+        if (traffic.near(0, 0, 9).some(c => Math.abs(c.x) < c.kind.length / 2 + 0.6)) { traffic.obstacles.length = 0; traffic.update(0.05, me); continue; }
         if (coming.some(d => d < 60)) slowed++;
         s.crowd.place(w, 0, -side * 4.6, side > 0 ? 0 : Math.PI, 0);
         w.task = { kind: "trip", until: 0, over: 1, goal: { place: null, x: 0, z: side * 4.6 } } satisfies Task;

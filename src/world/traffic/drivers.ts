@@ -136,7 +136,7 @@ export function drawDriver(d: Driver, seed: number, uid: number, category: Categ
   d.wander = 0.19 * (0.75 + luck(d) * 0.5) * (timid ? 1.15 : 1);
   d.cuts = 0.3 + b * 1.1;
   const s = luck(d);
-  d.signals = heavy || s > 0.05 + 0.2 * b ? SIGNALS : s < 0.02 + 0.06 * b ? NEVER_SIGNALS : SIGNALS_LATE;
+  d.signals = heavy || s > 0.04 + 0.13 * b ? SIGNALS : s < 0.01 + 0.04 * b ? NEVER_SIGNALS : SIGNALS_LATE;
   d.notice = d.signals === SIGNALS ? 2.4 - 0.85 * b : 0.5;
   d.dither = timid ? 0.5 : 0.3 * (1 - b) * (1 - b);
   d.phone = heavy ? 0.01 : 0.03 + luck(d) * 0.08;
