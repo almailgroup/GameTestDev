@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { acesTone, FOG, hazeAmount, hazeDepth, injectFog, onScreen } from "../src/world/env/fog3d";
 import { Options } from "../src/engine/core/options";
+import { CLOUD_QUALITY } from "../src/world/env/Clouds";
+import { WEATHER } from "../src/world/env/Environment";
+import { SkySetting } from "../src/world/env/skySetting";
 import { FogSetting } from "../src/world/env/fogSetting";
 
 /** the haze's optical depth summed in small steps along the ray (the density e^(−k·rise) from the eye's σ) */
@@ -146,5 +149,35 @@ describe("the haze setting", () => {
     s.set(false);
     s.toggle();
     expect(seen).toEqual([false, true]);
+  });
+});
+
+describe("the hour, the day, the weather and the clouds as set", () => {
+  const sky = () => ({ timeOfDay: 13.5, dayMinutes: 48, weather: "clear" as const, now: { ...WEATHER.clear }, clouds: { picked: null } }) as unknown as ConstructorParameters<typeof SkySetting>[0];
+
+  it("follow the menu, are there on the next visit, and go back", () => {
+    const store = memory(), o = new Options(store, { query: "", calm: false }), env = sky(), s = new SkySetting(env, o);
+    s.setTime(22);
+    o.set("world.day", 120);
+    o.set("world.weather", "winter");
+    o.set("graphics.clouds", "high");
+    expect([env.timeOfDay, env.dayMinutes, env.weather, env.clouds.picked]).toEqual([22, 120, "winter", CLOUD_QUALITY.high]);
+    env.timeOfDay = 23.5;
+    s.leave();
+    const next = sky();
+    new SkySetting(next, new Options(store, { query: "", calm: false }));
+    expect([next.timeOfDay, next.dayMinutes, next.weather, next.clouds.picked]).toEqual([23.5, 120, "winter", CLOUD_QUALITY.high]);
+    o.reset("graphics");
+    expect(env.clouds.picked).toBeNull();
+  });
+
+  it("an hour nobody chose isn't kept, and the weather comes over while the game's paused", () => {
+    const store = memory(), o = new Options(store, { query: "", calm: false }), env = sky(), s = new SkySetting(env, o);
+    env.timeOfDay = 20;
+    s.leave();
+    expect(o.has("world.time")).toBe(false);
+    o.set("world.weather", "winter");
+    for (let i = 0; i < 600; i++) s.comeOver(1 / 60);
+    for (const k of Object.keys(WEATHER.winter) as (keyof typeof WEATHER.winter)[]) expect(env.now[k]).toBeCloseTo(WEATHER.winter[k], 1);
   });
 });
