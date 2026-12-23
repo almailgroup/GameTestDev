@@ -1219,8 +1219,8 @@ export function* greenIsland(k: Kit, c: SiteCtx): Generator<void, void, unknown>
       const sea = c.coast(mx - nx * 4, mz - nz * 4) < 0;
       const yA = Math.max(Y(a[0], a[1]), Y(a[0] + nx * 5, a[1] + nz * 5)), yB = Math.max(Y(b[0], b[1]), Y(b[0] + nx * 5, b[1] + nz * 5));
       // (in pieces a few metres long, in two widths: the ground bends down to the wall along it)
-      for (let i = 0, n = Math.max(1, Math.ceil(L / 7)); i < n; i++) {
-        const at = (t: number, o: number): V3 => { const x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o; return [x, (o ? Math.max(Y(x, z), Y(x + nx, z + nz)) : Math.max(yA + (yB - yA) * t, Y(x + nx * 2, z + nz * 2))) + 0.12, z]; };
+      for (let i = 0, n = Math.max(1, Math.ceil(L / 6)); i < n; i++) {
+        const at = (t: number, o: number): V3 => { const x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o; let h = o ? -Infinity : yA + (yB - yA) * t; for (const j of o === w ? [-1.5, 0] : o ? [-1.8, -0.9, 0, 0.9, 1.8] : [0, 0.9, 1.8]) h = Math.max(h, Y(x + nx * j, z + nz * j)); return [x, h + 0.12, z]; };
         for (const [o0, o1] of [[0, w / 2], [w / 2, w]] as const) upQuad(k, at(i / n, o0), at((i + 1) / n, o0), at((i + 1) / n, o1), at(i / n, o1), e % 2 ? ROSE : ROSE2);
       }
       // (the bends: a wedge to close the gap with the next edge's strip)
