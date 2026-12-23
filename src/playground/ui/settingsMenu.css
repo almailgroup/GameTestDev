@@ -113,6 +113,7 @@
 .menu-open .fps.rate { z-index: 1001; top: auto; right: auto; left: 20px; bottom: 16px; }
 /* (a notice: down in the corner, clear of the tabs) */
 .menu-open .stage .toasts { z-index: 1001; inset: auto auto max(50px, calc(env(safe-area-inset-bottom) + 8px)) max(20px, env(safe-area-inset-left)); max-width: 45%; transform: none; justify-items: start; }
+.menu-open .stage .toast { background: rgb(20 26 34 / 0.94); color: #fff; }
 
 /* with a finger: bigger to hit */
 .touch-ui .gm { --gm-tall: 46px; font-size: 15px; }
