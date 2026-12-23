@@ -347,7 +347,8 @@ export class Cloak {
   step(mesh: THREE.SkinnedMesh, stand: THREE.Matrix4, size: number, dt: number): void {
     const sk = mesh.skeleton, S = stand.elements, sx = S[12]!, sy = S[13]!, sz = S[14]!;
     const mx = sx - this.stood.x, my = sy - this.stood.y, mz = sz - this.stood.z, moved = Math.hypot(mx, my, mz);
-    if (moved > 2.5 || dt > 0.4) this.started = false;
+    // (a stutter too: over a frame longer than it's worked out for, a sprint or a jump left the skirt behind, and a leg out of it)
+    if (moved > 2.5 || dt > 0.12) this.started = false;
     this.stood.set(sx, sy, sz);
     if (this.started) { this.aimWas.set(this.aim); this.legsWas.set(this.legs); this.rowsWas.set(this.rowsAt); }
     this.pose(sk, sx, sy, sz);
@@ -363,21 +364,17 @@ export class Cloak {
     } else if (dt > 0) {
       const t = Math.min(dt, 0.1), steps = Math.max(1, Math.ceil(t / (this.quick ? STEP * 2 : STEP) - 0.01)), h = t / steps;
       // the ground they cover: the net stays where it is in the world, unless they're carried (a car, a boat, a lift)
-      // (a frame longer than that, a stutter: only the last of it is worked out, and they're carried through the rest of it,
-      // pose and all. The whole way at once, a jump's or a sprint's, left the skirt behind and a leg out of it)
-      const part = t / dt, rest = 1 - part;
       const ux = mx / dt, uy = my / dt, uz = mz / dt, fast = Math.hypot(ux, uy, uz), with_ = smooth(7, 10, fast);
       const cx = ux * with_, cy = uy * with_, cz = uz * with_, sp = this.speed;
       const p = this.p, v = this.v, gx = cx - sp.x, gy = cy - sp.y, gz = cz - sp.z;
       sp.set(cx, cy, cz);
       for (let i = 0; i < p.length; i += 3) {
-        p[i]! -= (mx - cx * dt) * part; p[i + 1]! -= (my - cy * dt) * part; p[i + 2]! -= (mz - cz * dt) * part;
+        p[i]! -= mx - cx * dt; p[i + 1]! -= my - cy * dt; p[i + 2]! -= mz - cz * dt;
         v[i]! -= gx; v[i + 1]! -= gy; v[i + 2]! -= gz;
       }
-      if (rest > 0) for (const [was, now] of [[this.aimWas, this.aim], [this.legsWas, this.legs], [this.rowsWas, this.rowsAt]] as const) for (let i = 0; i < was.length; i++) was[i]! += (now[i]! - was[i]!) * rest;
       // (and so with where everything was a frame ago)
-      for (const a of [this.aimWas, this.legsWas]) for (let i = 0; i < a.length; i += 3) { a[i]! -= (mx - cx * dt) * part; a[i + 1]! -= (my - cy * dt) * part; a[i + 2]! -= (mz - cz * dt) * part; }
-      for (let i = 0; i < this.rowsWas.length; i += 9) { this.rowsWas[i]! -= (mx - cx * dt) * part; this.rowsWas[i + 1]! -= (my - cy * dt) * part; this.rowsWas[i + 2]! -= (mz - cz * dt) * part; }
+      for (const a of [this.aimWas, this.legsWas]) for (let i = 0; i < a.length; i += 3) { a[i]! -= mx - cx * dt; a[i + 1]! -= my - cy * dt; a[i + 2]! -= mz - cz * dt; }
+      for (let i = 0; i < this.rowsWas.length; i += 9) { this.rowsWas[i]! -= mx - cx * dt; this.rowsWas[i + 1]! -= my - cy * dt; this.rowsWas[i + 2]! -= mz - cz * dt; }
       this.clock += t;
       for (let i = 1; i <= steps; i++) this.go(h, i / steps, size);
     }

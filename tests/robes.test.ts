@@ -224,6 +224,19 @@ describe("a robe hangs", () => {
       expect(Math.max(...bare(mesh, cloak)), `${gap} frames missed`).toBeLessThan(0.3);
       expect(lumps(cloak), `${gap} frames missed`).toBeLessThan(20);
     }
+    // (and in a walk, one long frame after another, it still hangs to the ankles)
+    const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true), { cols, rows } = cloak.drape;
+    for (let i = 1; i <= 50 + 16 * 12; i++) {
+      c.playPaced(WALK, 1.4, 0);
+      c.root.position.z = (i * 1.4) / 60;
+      c.update(1 / 60);
+      c.root.updateMatrixWorld(true);
+      if (i < 50 || (i - 50) % 16) continue;
+      mesh.skeleton.update();
+      let hem = 0;
+      for (let q = 0; q < cols; q++) hem += cloak.p[((rows - 1) * cols + q) * 3 + 1]! / cols;
+      expect(hem, `frame ${i}`).toBeLessThan(0.25);
+    }
   }, 60000);
 
   it("over the knees and down the shins of somebody crouching, not in a lump on their knees", async () => {
