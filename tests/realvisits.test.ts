@@ -784,4 +784,76 @@ describe("people in the buildings, with you there", () => {
     expect(secs, "s").toBeLessThan(30);
     T.end();
   }, 120000);
+
+  it("lets a friend who's been in there go their own way from the street, not back to the door", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 2), [a, b] = T.people as [Walker, Walker], L = T.L as unknown as { comeOut(w: Walker, t: Task): boolean; leaveParty(w: Walker, on: boolean): void };
+    T.stand(T.d.x + T.d.nx * 14, T.d.z + T.d.nz * 14, Math.atan2(T.d.nx, T.d.nz));
+    T.visits.from = () => null;
+    // (they've been in after him, once: out, they wait by the door for him)
+    party(T, [a, b], 3).been = new Set([b]);
+    // both out by the door, the friend first
+    within_(T, a, "inside"); within_(T, b, "with");
+    expect(L.comeOut(b, b.task as Task)).toBe(true);
+    T.run(12, () => (b.task as Task).stage === "by" && step(T, b) > 0.95);
+    expect(L.comeOut(a, a.task as Task)).toBe(true);
+    T.run(12, () => !a.away && !a.ghost);
+    expect([b.party, (b.task as Task).kind, (b.task as Task).stage], "out, and with him still").toEqual([3, "with", "by"]);
+    // a way off along the street, and no longer with him
+    outside(T, b, 7, 1.5);
+    L.leaveParty(b, true);
+    expect(b.party).toBe(0);
+    expect((b.task as Task | undefined)?.kind, "no door to go on through").not.toBe("door");
+    let back = 0;
+    T.run(8, () => { if (b.ghost || (b.task as Task | undefined)?.kind === "door") back++; });
+    expect(back, "looks at them making for the door again").toBe(0);
+    expect(T.place.inside).toBe(0);
+    T.end();
+  }, 60000);
+
+  it("stops whoever's walking beside their leader when he's held up at a door, and has them in after him: not round and round and off alone", async () => {
+    const T = await town(9, 6, p => p.kind === "baqala", "baqala", 2), [a, b] = T.people as [Walker, Walker], tx = T.d.nz, tz = -T.d.nx;
+    // (you in the doorway: whoever leads waits on the step for you)
+    T.stand(T.d.x - T.d.nx * 0.1, T.d.z - T.d.nz * 0.1);
+    party(T, [a, b], 4);
+    outside(T, a, 0.3, 0);
+    T.L.goIn(a, T.place, T.door);
+    expect((a.task as Task).kind).toBe("door");
+    // the friend as they were a moment before, keeping up beside him: after a point ahead of his side that nobody gets to
+    outside(T, b, 1.6, 0.9);
+    b.task = { kind: "with", stage: "by", until: 0 };
+    const q = b.c.root.position;
+    T.s.crowd.go(b, [[q.x + tx * 1.4, q.z + tz * 1.4]], -1);
+    let turned = 0, yaw = b.heading, inn = false;
+    const secs = T.run(40, () => { turned += Math.abs(Math.atan2(Math.sin(b.heading - yaw), Math.cos(b.heading - yaw))); yaw = b.heading; if (b.party !== 4) return true; inn = !!b.away || !!(b.task as Task | undefined)?.visit; return inn; });
+    expect(b.party, "with him still").toBe(4);
+    expect(inn, "and in after him").toBe(true);
+    expect(secs, "s").toBeLessThan(30);
+    expect(turned / (2 * Math.PI), "turns on the way").toBeLessThan(1.5);
+    T.end();
+  }, 60000);
+
+  it("brings whoever was on the stairs down to the floor again when their block's let go under them and opened a moment later", async () => {
+    const T = await town(4, 3, p => p.kind === "apartment" && !p.shops.length && !!p.core && p.levels > 2, "home", 1), who = T.people[0]!, p = who.c.root.position;
+    // (you by the door, so it's this block that opens again, looking away from it: they come from the half landing, two metres up)
+    T.stand(T.d.x + T.d.nx * 3, T.d.z + T.d.nz * 3, Math.atan2(T.d.nx, T.d.nz));
+    const key = T.w.rooms.list[0]!.key, over = () => p.y - (T.w.probe.groundY(p.x, p.y + 0.3, p.z, 6) ?? T.f0);
+    for (const shut of [2, 2.5, 3]) {
+      T.s.crowd.park(who); who.task = { kind: "inside", at: T.place, door: T.door, until: 0, self: true }; T.place.inside = 1; T.place.let = -99;
+      expect(T.L.comeOut(who, who.task), `shut ${shut} s: on their way down`).toBe(true);
+      expect(p.y - T.f0, "from up the stairs").toBeGreaterThan(1.5);
+      // let go as they set off, and they keep their height; open again before they're at the foot of the flight
+      T.w.rooms.clear();
+      T.run(shut);
+      expect(who.away ?? false, `shut ${shut} s: there still`).toBe(false);
+      for (let k = 0; k < 40 && !T.w.rooms.list[0]?.shown; k++) await T.w.settle(1);
+      expect(T.w.rooms.storeyAt(key, 0), "open again").not.toBeNull();
+      T.run(1);
+      let high = 0, low = 9;
+      T.run(40, () => { if (who.away) return true; high = Math.max(high, over()); low = Math.min(low, Math.hypot(p.x - T.door.ix, p.z - T.door.iz)); return low < 0.6; });
+      expect(high, `shut ${shut} s: over the floor under them, m`).toBeLessThan(0.5);
+      expect(low, `shut ${shut} s: down at the street door`).toBeLessThan(0.6);
+      expect(p.y - T.f0).toBeLessThan(0.2);
+    }
+    T.end();
+  }, 120000);
 });

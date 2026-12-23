@@ -279,13 +279,13 @@ def smoothstep(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def skirt_weights(fig, P, split=0.10):
+def skirt_weights(fig, P, split=0.10, knee=(0.44, 0.62)):
     """skin weights of cloth hanging round the legs, by where it hangs (standing easy)"""
     ix = fig.skel.index
     W = np.zeros((len(P), len(ix)))
     y = P[:, 1]
     pelvis = smoothstep(0.80, 0.98, y)
-    calf = 1 - smoothstep(0.44, 0.62, y)
+    calf = 1 - smoothstep(*knee, y)
     spine = smoothstep(0.98, 1.10, y)
     left = smoothstep(-split, split, P[:, 0])
     W[:, ix["pelvis"]] = pelvis * (1 - spine)

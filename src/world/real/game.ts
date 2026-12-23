@@ -81,6 +81,7 @@ import { RoadSkin, siteFloors, tileStreets } from "./roadSkin";
 import { airNow } from "../env/airNow";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
+import { withheld } from "../kuwait/mapPad";
 import { buildPlaceNames, landmarkNames, loadMapData } from "./places";
 import { FlyLabels } from "../../playground/ui/FlyLabels";
 import { realActivityWorld } from "./realActivities";
@@ -167,7 +168,7 @@ export async function startReal(s: Shared): Promise<void> {
   let note = "";
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
   const rings = quality.mobile ? RINGS.phone : RINGS.desktop;
-  // (the gate and shop lamps of the buildings drawn in full, lit at night: they come and go with their tiles)
+  // (the buildings' gate and shop lamps too, lit at night from as far off as their tiles are drawn: they come and go with them)
   const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
   const sitesOn = !source.fixture && params.get("sites") !== "0";
@@ -497,11 +498,15 @@ export async function startReal(s: Shared): Promise<void> {
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
     ground: underWheel, standAt: standOnFloor, mobile: quality.mobile, weather: () => airNow(env),
     tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
+    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
   });
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
   traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
+  // your own horn and flashed headlamps: a driver dawdling ahead gets going, or moves over
+  drive.onHorn = (x, z, yaw, y) => traffic.heardHorn(x, z, yaw, y);
+  drive.onFlash = (x, z, yaw, y) => traffic.sawFlash(x, z, yaw, y);
   // an SUV beside you to start with (once the vehicles' models are in)
   void modelsLoaded().then(() => drive.summon("suv"));
 
@@ -519,10 +524,12 @@ export async function startReal(s: Shared): Promise<void> {
     bounds: { x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell },
     towns: PLACES.slice(3).map(p => { const [x, z] = toWorld(p.lat, p.lon); return { name: p.name, x, z }; }), go, resolution: quality.mobile ? 1024 : 1536,
     names, land: mapData && !source.fixture ? { rings: mapData.land, holes: mapData.holes } : null,
+    green: mapData?.parks && !source.fixture ? { parks: mapData.parks, farms: mapData.farms ?? [] } : null, built: rw.index.tiles,
   }) : null;
   const mapScreen = map?.screen ?? null;
   if (mapScreen) mapScreen.onHover = () => { mapScreen.toggle(); toggleHover(); };
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
+  if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
   // the sites on the mini map, over its roads
   if (sites.length) minimap.overlay = (g, x, z, reach, px) => drawSitesMini(g, sites, x, z, reach, px);
 
@@ -531,7 +538,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (sites.length) {
     const aw = realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z));
     acts = createActivities({
-      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt,
+      scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, leave: () => ferry?.abandon(),
       terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
       sites: aw.sites, marks: aw.marks, viewpointWorld: aw.viewpointWorld, options: [
         { name: "Graphics", state: () => CHOICES[graphics.choice], toggle: () => graphics.toggle() },
@@ -588,19 +595,13 @@ export async function startReal(s: Shared): Promise<void> {
       if (at) { hover.stop(); void teleport(at.x, at.z, "here"); hud.toast("Landing"); }
       else hud.toast("You can't land there (sea, or over the border)");
     }
-    // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes, X sets it as where you're going)
+    // the map screen: open and close it; while it's open the game waits and the controls are the map's
     if (mapScreen) {
       const c = drive.at;
       mapScreen.you = { x: c?.x ?? player.character.root.position.x, z: c?.z ?? player.character.root.position.z, heading: player.move.heading };
       if (mapScreen.dest && minimap.destination === null) mapScreen.dest = null;
       if (!hover.active && !acts?.photoOn && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
-      if (mapScreen.open) {
-        if (input.padTapped("Right") || input.padTapped("Down")) mapScreen.step(1);
-        if (input.padTapped("Left") || input.padTapped("Up")) mapScreen.step(-1);
-        if (input.padTapped("A")) mapScreen.choose();
-        else if (input.padTapped("X")) mapScreen.chooseDestination();
-        else if (input.tapped("Escape") || input.padTapped("B")) mapScreen.toggle();
-      }
+      if (mapScreen.open) mapScreen.control(input);
     }
     const paused = tools.paused || !!mapScreen?.open;
     if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
@@ -624,15 +625,16 @@ export async function startReal(s: Shared): Promise<void> {
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
     if (world3d && input.tapped("KeyR")) goTo(0);
     if (world3d) PLACES.forEach((_, i) => { if (input.tapped(`Digit${i + 1}`)) goTo(i); });
-    if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
+    if (input.tapped("KeyV") || (pad("Down") && !drive.driving)) tools.togglePhysicsView();
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && input.tapped("Period")) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
     if (input.tapped("KeyJ")) fog.toggle();
     if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) player.trip();
-    if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
+    if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     const ctl = input.read(raw);
+    if (mapScreen?.open) withheld(ctl);
     if (photoOn) {
       acts!.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
@@ -663,7 +665,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, !hover.active && !phone.out && !mapScreen?.open && !photoOn);
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: tools.paused, photo: photoOn });
-    scaler.update(real);
+    if (!mapScreen?.open) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
     // destination), and keeps the physics' ground under you and every moving vehicle
@@ -805,8 +807,11 @@ export async function startReal(s: Shared): Promise<void> {
     }
     Kit.sendSigns(renderer);
     phone.drawViewfinder(renderer, scene);
-    env.render(real);
-    renderer.render(scene, camera);
+    // (under the map there's nothing to see: the game isn't drawn)
+    if (!mapScreen?.open) {
+      env.render(real);
+      renderer.render(scene, camera);
+    }
     acts?.photo.afterRender();
     input.endFrame();
     frames++;

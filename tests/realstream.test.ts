@@ -6,14 +6,16 @@ import * as THREE from "three";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import { decodeBuildings, drawArrays, finishBlocks, keepOneCopy, type BuildingsIndex } from "../src/world/real/blocks";
 import { InlineBuilder } from "../src/world/real/builder";
-import { InlineBlocks } from "../src/world/real/blocksBuilder";
+import { InlineBlocks, packRoads, runBlocks, type BlocksResult } from "../src/world/real/blocksBuilder";
 import { RealWorld, type LampLayer, type RealSource } from "../src/world/real/RealWorld";
-import { BLOCK_RINGS, blockLod, PATCH, tileDistance } from "../src/world/real/ring";
+import { BLOCK_RINGS, blockLod, PATCH, RINGS, tileDistance, wantedTiles } from "../src/world/real/ring";
 import { patchSolids, type PhysicsLike } from "../src/world/real/physicsStream";
 import { gridHeight, type GroundGrid } from "../src/world/real/ground";
 import { TILE, tileKey } from "../src/world/real/geo";
 import type { RealIndex } from "../src/world/real/types";
-import { NightLights } from "../src/world/env/NightLights";
+import { lampMapFor, NightLights } from "../src/world/env/NightLights";
+import { farLamps } from "../src/world/real/life/farLamps";
+import { lampPosts } from "../src/world/real/life/roads";
 
 /**
  * Real-size Kuwait's buildings in the streaming world (RealWorld), on the real tiles: drawn at the
@@ -49,10 +51,30 @@ function mockPhysics() {
   return world;
 }
 
+/** a mock lamp layer: the groups lit (a tile's buildings' lamps are several, "<tile> <square>"), and all that's done to them */
 function mockLamps() {
-  const groups = new Map<string, number>();
-  const layer: LampLayer & { groups: typeof groups } = { groups, addGroup: (k, flat) => { groups.set(k, flat.length / 3); }, removeGroup: k => { groups.delete(k); } };
+  const groups = new Map<string, Float32Array>(), ops: { op: "in" | "again" | "out"; key: string; n: number; moved: number }[] = [];
+  const layer: LampLayer & { groups: typeof groups; ops: typeof ops; of(tile: string): number } = {
+    groups, ops,
+    addGroup: (k, flat) => {
+      const was = groups.get(k), f = Float32Array.from(flat);
+      let moved = was && was.length !== f.length ? Infinity : 0;
+      if (was && was.length === f.length) for (let q = 0; q < f.length; q++) moved = Math.max(moved, Math.abs(f[q]! - was[q]!));
+      ops.push({ op: was ? "again" : "in", key: k, n: f.length / 3, moved });
+      groups.set(k, f);
+    },
+    removeGroup: k => { const was = groups.get(k); if (was) { groups.delete(k); ops.push({ op: "out", key: k, n: was.length / 3, moved: 0 }); } },
+    of: tile => { let n = 0; for (const [k, f] of groups) if (k.startsWith(tile + " ")) n += f.length / 3; return n; },
+  };
   return layer;
+}
+
+/** a tile's buildings worked out as the worker does, at a level of detail, on a plain grid of the terrain's heights */
+function worked(k: string, lod: 0 | 1 | 2, mobile: boolean, cells = 32): BlocksResult {
+  const [i, j] = k.split("_").map(Number) as [number, number], heights = new Float32Array((cells + 1) ** 2);
+  for (let b = 0; b <= cells; b++) for (let a = 0; a <= cells; a++) heights[b * (cells + 1) + a] = terrain.heightAt((i + a / cells) * TILE, (j + b / cells) * TILE);
+  const tile = existsSync(`${DIR}tiles/${k}.bin`) ? decodeTile(readFileSync(`${DIR}tiles/${k}.bin`)) : null;
+  return runBlocks({ i, j, lod, solidsOnly: false, mobile, sink: 0.3, ground: { i, j, cells, apron: 0, heights, low: null }, roads: tile ? packRoads(tile) : null, outlines: false }, decodeBuildings(readFileSync(`${DIR}buildings/${k}.bin`)));
 }
 
 const centre = (k: string): [number, number] => { const [i, j] = k.split("_").map(Number) as [number, number]; return [(i + 0.5) * TILE, (j + 0.5) * TILE]; };
@@ -161,6 +183,97 @@ describe("the lamps of streamed tiles", () => {
   });
 });
 
+describe("the buildings' gate and shop lamps", () => {
+  // Jabriya's and Salmiya's villas, Hawalli's and the old town's flats and shops, a mosque in each
+  const TILES = ["4_6", "9_9", "5_5", "9_4", "0_-1", "3_6"];
+
+  it("are the same lamps in the same places however plainly the tile's drawn", () => {
+    let all = 0;
+    for (const [n, k] of TILES.entries()) {
+      const mobile = n % 2 === 0, full = worked(k, 0, mobile).lamps, plain = worked(k, 1, mobile).lamps, skyline = worked(k, 2, mobile).lamps;
+      expect(full.length / 3, k).toBeGreaterThan(300);
+      // (to the last digit, and in the same order: what's lit from far off is what stands there when you come)
+      expect(Array.from(plain), `${k} plain`).toEqual(Array.from(full));
+      expect(Array.from(skyline), `${k} skyline`).toEqual(Array.from(full));
+      // each a height over the ground a gate's pillar, a shop's sign or a minaret's gallery has
+      for (let q = 1; q < full.length; q += 3) { expect(full[q]!, k).toBeGreaterThan(1.5); expect(full[q]!, k).toBeLessThan(60); }
+      all += full.length / 3;
+      // (a phone's and a computer's are the same lamps)
+      if (n === 0) expect(Array.from(worked(k, 2, !mobile).lamps)).toEqual(Array.from(full));
+    }
+    expect(all).toBeGreaterThan(6000);
+  }, 240000);
+
+  it("are lit when a tile's first drawn, far off, and left as they are while it comes near and goes away again", async () => {
+    const lamps = mockLamps();
+    const rw = new RealWorld({
+      scene: new THREE.Scene(), physics: mockPhysics(), renderer: null, mobile: true, source: source(), builder: new InlineBuilder((x, z) => terrain.heightAt(x, z)),
+      blocks: new InlineBlocks(source().loadBuildings!), rings: { near: 800, far: 1500, hysteresis: 200 }, blockRings: BLOCK_RINGS.phone, budget: 1000, lamps,
+    });
+    // towards a tile of Jabriya's villas from the west, into it, and back out
+    const z = 6500, seen: (number | null)[] = [], lit: number[] = [], done: (typeof lamps.ops)[] = [];
+    for (const d of [2400, 1400, 700, 100, 700, 1400, 2600]) {
+      const from = lamps.ops.length;
+      await settle(rw, 4000 - d, z, 900);
+      seen.push(rw.blocksOf(4, 6)?.lod ?? null);
+      lit.push(lamps.of("4_6"));
+      done.push(lamps.ops.slice(from).filter(o => o.key.startsWith("4_6 ")));
+    }
+    expect(seen).toEqual([null, 2, 1, 0, 1, 2, null]);
+    // all its lamps from the moment its skyline's drawn, 1.4 km away
+    const n = worked("4_6", 0, true).lamps.length / 3;
+    expect(n).toBeGreaterThan(1500);
+    expect(lit).toEqual([0, n, n, n, n, n, 0]);
+    expect(done[1]!.every(o => o.op === "in")).toBe(true);
+    // nothing put in, taken out or put again on the way in to it or back: not a lamp of its 2,000
+    for (const k of [2, 3, 4, 5]) expect(done[k], `step ${k}`).toEqual([]);
+    expect(done[6]!.every(o => o.op === "out")).toBe(true);
+    // The other tiles on the way. A tile's lamps are put in once and taken out once. In between, only where the fine ground
+    // a tile gets as it comes near puts a lamp elsewhere than the coarse one did (a minaret's on a slope, a gate whose wall
+    // follows a dip) is a square of the tile (250 m) put again, the once: a few squares in a hundred, and nothing in them that jumps.
+    const by = new Map<string, string[]>();
+    for (const o of lamps.ops) (by.get(o.key) ?? by.set(o.key, []).get(o.key)!).push(o.op);
+    let again = 0;
+    for (const [k, ops] of by) {
+      expect(ops[0], k).toBe("in");
+      expect(ops.filter(o => o === "again").length, k).toBeLessThanOrEqual(1);
+      expect(ops.join(" ").replace(/in( again)?( out)?/g, "").trim(), `${k}: ${ops.join(" ")}`).toBe("");
+      again += ops.filter(o => o === "again").length;
+    }
+    expect(by.size).toBeGreaterThan(150);
+    expect(again).toBeLessThanOrEqual(by.size * 0.06);
+    for (const o of lamps.ops) if (o.op === "again" && Number.isFinite(o.moved)) expect(o.moved, o.key).toBeLessThan(2);
+    rw.dispose();
+    expect(lamps.groups.size).toBe(0);
+  }, 240000);
+
+  it("stay within what a phone's map of the lamps' light takes in its stride, in the densest district", () => {
+    // Jabriya, a phone's rings: every tile's street lamps (those of the near ring's all, further off the main roads') and its buildings'
+    const mobile = true, rings = RINGS.phone, [x, z] = [4600, 6400];
+    const lights = new NightLights(new THREE.Scene(), { range: rings.far, map: lampMapFor(mobile, rings.far) });
+    let most = 0, buildings = 0;
+    for (const w of wantedTiles(x, z, rings, new Map())) {
+      const f = `${DIR}tiles/${w.key}.bin`, tile = existsSync(f) ? decodeTile(readFileSync(f)) : null;
+      if (tile) lights.addGroup(`street ${w.key}`, w.level === 0 ? lampPosts(tile, mobile).flatMap(p => [p.x, p.y + 8, p.z]) : farLamps(tile, mobile));
+      if (!existsSync(`${DIR}buildings/${w.key}.bin`)) continue;
+      const l = worked(w.key, 2, mobile).lamps;
+      lights.addGroup(w.key, l, () => 0);
+      most = Math.max(most, l.length / 3);
+      buildings += l.length / 3;
+    }
+    // (measured: 2,300 in the fullest tile, 44,500 buildings' lamps of 52,500 lit)
+    expect(buildings).toBeGreaterThan(20000);
+    expect(most).toBeLessThan(2800);
+    expect(lights.stats.lamps).toBeLessThan(60000);
+    // the map's drawn a share of them a frame, however many there are: all of it in two thirds of a second at 60 frames a second,
+    // hardly more than the street lamps alone took (a gate's pillars are one lamp in its far half, where a frame takes four times as many)
+    const count = (coarse: boolean, r: number) => lights.squares(x, z, r, coarse).reduce((n, l) => n + l.length / 5, 0), o = lampMapFor(mobile, rings.far);
+    expect(count(false, (o.size * o.near) / 2) / o.share + count(true, (o.size * o.far) / 2) / (o.share * 4)).toBeLessThan(40);
+    // their glow and their places: 36 bytes a lamp here, the same again on the graphics card
+    expect(lights.stats.lamps * 36).toBeLessThan(2.5 * 1048576);
+  }, 240000);
+});
+
 describe("the buildings in the streaming world", () => {
   it("draws them by distance, keeps their physics round the player, and lets them go behind", async () => {
     const physics = mockPhysics(), lamps = mockLamps(), scene = new THREE.Scene();
@@ -195,9 +308,11 @@ describe("the buildings in the streaming world", () => {
     // (the solids are only drawn near: a lod-1 tile out of the physics' reach has none)
     expect(rw.solidsOf(8, 4)).not.toBeNull();
     expect(rw.solidsOf(10, 4)).toBeNull();
-    // the gate and shop lamps of the tile drawn in full, lit at night
-    expect(lamps.groups.get("8_4")).toBeGreaterThan(50);
-    expect(lamps.groups.has("9_4")).toBe(false);
+    // the gate and shop lamps of every tile drawn, lit at night: the one in full, the plain ones and the skyline's alike
+    expect(lamps.of("8_4")).toBeGreaterThan(50);
+    for (const k of ["7_4", "9_4", "8_3", "8_5"]) expect(lamps.of(k), k).toBeGreaterThan(50);
+    expect([...lods].filter(([k, l]) => l === 2 && lamps.of(k) > 50).length).toBeGreaterThan(3);
+    expect(rw.stats.lamps).toBe([...lamps.groups.values()].reduce((n, f) => n + f.length / 3, 0));
     const groupsBefore = scene.getObjectByName("real kuwait")!.children.filter(c => c.name.startsWith("blocks")).length;
     expect(groupsBefore).toBe(lods.size);
     // 4 km east (Salmiya's seafront out to the Gulf): the old tiles' buildings, their physics and lamps go
@@ -206,7 +321,9 @@ describe("the buildings in the streaming world", () => {
     await settle(rw, x2, z);
     expect(rw.blocksOf(8, 4)).toBeNull();
     expect(rw.solidsOf(8, 4)).toBeNull();
-    expect(lamps.groups.has("8_4")).toBe(false);
+    expect(lamps.of("8_4")).toBe(0);
+    // (only the tiles in the rings have their lamps lit)
+    for (const k of lamps.groups.keys()) { const [i, j] = k.split(" ")[0]!.split("_").map(Number) as [number, number]; expect(tileDistance(x2, z, i, j), k).toBeLessThanOrEqual(1500 + 150); }
     for (const b of boxBodies()) for (const p of b.boxes!) expect(Math.abs(p.x - x2)).toBeLessThan(420 + 2 * PATCH);
     // (only the tiles in the rings have their buildings drawn)
     const groups = scene.getObjectByName("real kuwait")!.children.filter(c => c.name.startsWith("blocks"));

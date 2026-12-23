@@ -54,6 +54,7 @@ import { splitAtJunctions } from "./world/traffic/roadnet";
 import { createSkyTools } from "./playground/ui/skytools";
 import { FogSetting } from "./world/env/fogSetting";
 import { MapScreen } from "./world/kuwait/MapScreen";
+import { withheld } from "./world/kuwait/mapPad";
 import { HoverCam } from "./world/kuwait/HoverCam";
 import { FlyLabels } from "./playground/ui/FlyLabels";
 import { Drive } from "./playground/drive/Drive";
@@ -249,7 +250,7 @@ async function start(): Promise<void> {
   if (failaka) lamps.add(failaka.lamps, terrainAt);
   // (the stadiums' floodlights: big white ones, their glow seen from across the city; their light on the pitch is with the other lamps')
   const floods = metro?.floods.length ? new NightLights(scene, { range: quality.mobile ? 2400 : 4200, map: null, color: "#f2f6ff", size: 4 }) : null;
-  if (floods) { floods.add(metro!.floods, terrainAt); lamps.add(metro!.floods, terrainAt, false); }
+  if (floods) { floods.add(metro!.floods, terrainAt); lamps.add(metro!.floods, terrainAt, false, "mast"); }
   // (and the new places on the map screen's list)
   if (kuwait && metro) for (const s of metro.spots) if (s.name in metro.placeSites || s.name.startsWith("Ferry to") || s.name === "Al-Sadaqua Walsalam Stadium") kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
@@ -620,6 +621,7 @@ async function start(): Promise<void> {
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
     ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
+    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
   });
   // (parked where the builders put them, on their own floors; on a road, up on its surface)
   const onRoad = (x: number, z: number, y: number): number | null => {
@@ -642,6 +644,9 @@ async function start(): Promise<void> {
   if (traffic) {
     traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
     traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
+    // your own horn and flashed headlamps: a driver dawdling ahead gets going, or moves over
+    drive.onHorn = (x, z, yaw, y) => traffic.heardHorn(x, z, yaw, y);
+    drive.onFlash = (x, z, yaw, y) => traffic.sawFlash(x, z, yaw, y);
   }
   // the Failaka ferry: a boat waiting at each end, boarded at the pier's end (E, or Y)
   const ferry = metro?.ferryPier && failaka?.pier ? new Ferry({
@@ -662,11 +667,12 @@ async function start(): Promise<void> {
   };
   if (mapScreen) mapScreen.onHover = toggleHover;
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
+  if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { kuwait, cityGround, country, terrainAt, mapScreen, hover });
   if (import.meta.env.DEV) Object.assign((window as unknown as { playground: object }).playground, { trees, props, skyLights, lamps, parkedCars });
   // the viewpoints, photo mode, and the pause menu that holds them
   const acts = createActivities({
-    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, terrainAt,
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), tools, drive, player, follow, floorAt, terrainAt, leave: () => ferry?.abandon(),
     dry: (x, z) => (cityGround?.contains(x, z) ? cityGround.coastAt(x, z) > 2 : !!kuwait && kuwait.coastAt(x, z) > 2 && !kuwait.abroadAt(x, z)),
     sites: course.sites, options: [
       { name: "Graphics", state: () => CHOICES[graphics.choice], toggle: () => graphics.toggle() },
@@ -697,7 +703,7 @@ async function start(): Promise<void> {
     // a button that closes a menu (A picks a place on the map or lands from hover mode, B backs out
     // of them or the phone) isn't also the game's this frame: no jump, no stumble on the way out
     const menuWas = !!mapScreen?.open || !!hover?.active || phone.out;
-    // the map screen: open and close it; while it's open the game waits (D-pad picks a place, A goes)
+    // the map screen: open and close it; while it's open the game waits and the controls are the map's
     if (hover && !phone.out && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
     if (hover?.active && flyLabels && input.tapped("KeyL")) { flyLabels.enabled = !flyLabels.enabled; hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover?.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
@@ -714,14 +720,8 @@ async function start(): Promise<void> {
       mapScreen.you = { x: kc?.x ?? pp.x, z: kc?.z ?? pp.z, heading: player.move.heading };
     }
     // (not with the phone out: the two would share the same keys)
-    if (mapScreen && !hover?.active && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
-    if (mapScreen?.open) {
-      if (input.padTapped("Right") || input.padTapped("Down")) mapScreen.step(1);
-      if (input.padTapped("Left") || input.padTapped("Up")) mapScreen.step(-1);
-      if (input.padTapped("A")) mapScreen.choose();
-      else if (input.padTapped("X")) mapScreen.chooseDestination();
-      else if (input.tapped("Escape") || input.padTapped("B")) mapScreen.toggle();
-    }
+    if (mapScreen && !hover?.active && (mapScreen.open || (!phone.out && !acts.photoOn)) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+    if (mapScreen?.open) mapScreen.control(input);
     const paused = tools.paused || !!mapScreen?.open;
 
     // the phone: out with D-pad up (or M), when you're on your feet; while it's out the controls are its
@@ -752,18 +752,19 @@ async function start(): Promise<void> {
     if (world3d && input.tapped("KeyR")) goTo(0);
     if (world3d) course.spots.forEach((s, i) => { if (input.tapped(`Digit${s.key}`)) goTo(i); });
     const spots = course.spots.length;
-    if (pad("Left")) goTo((spot + spots - 1) % spots);
-    if (pad("Right")) goTo((spot + 1) % spots);
-    if (input.tapped("KeyV") || pad("Down")) tools.togglePhysicsView();
+    if (pad("Left") && !drive.driving) goTo((spot + spots - 1) % spots);
+    if (pad("Right") && !drive.driving) goTo((spot + 1) % spots);
+    if (input.tapped("KeyV") || (pad("Down") && !drive.driving)) tools.togglePhysicsView();
     if (world3d && (input.tapped("KeyP") || pad("Menu"))) tools.setPaused(!tools.paused);
     if (world3d && (input.tapped("Period") || (paused && pad("RB")))) { if (!tools.paused) tools.setPaused(true); stepOnce = true; }
     if (input.tapped("KeyH")) hud.toggleHelp();
     if (input.tapped("KeyJ")) fog.toggle();
     if (world3d && (input.tapped("KeyG") || pad("B")) && !paused && !drive.driving && !riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
-    if (pad("RS")) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
+    if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera
     const ctl = input.read(raw);
+    if (mapScreen?.open) withheld(ctl);
     if (acts.photoOn) {
       acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
@@ -808,7 +809,7 @@ async function start(): Promise<void> {
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, !mapScreen?.open && !hover?.active && !phone.out && !acts.photoOn);
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: tools.paused, photo: acts.photoOn });
-    scaler.update(real);
+    if (!mapScreen?.open) scaler.update(real);
     // landing hard thumps the controller
     if (player.lastLanding !== lastLanding) {
       lastLanding = player.lastLanding;
@@ -924,8 +925,11 @@ async function start(): Promise<void> {
     flags.update(camera, animDt);
     parkedCars.update(camera);
     skyLights.update(camera, renderer.domElement.height);
-    env.render(real);
-    renderer.render(scene, camera);
+    // (under the map there's nothing to see: the game isn't drawn)
+    if (!mapScreen?.open) {
+      env.render(real);
+      renderer.render(scene, camera);
+    }
     acts.photo.afterRender();
     input.endFrame();
 

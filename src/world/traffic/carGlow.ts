@@ -14,8 +14,8 @@ import { PART, type LampSpot } from "./carMesh";
  *   road under each of the nearest vehicles.
  */
 
-/** the state of one vehicle's lamps (0 … 1 each; indicator +1 left, −1 right, 2 both: the hazard lights) */
-export interface LampLevels { head: number; brake: number; reverse: number; indicator?: number }
+/** the state of one vehicle's lamps (0 … 1 each; indicator +1 left, −1 right, 2 both: the hazard lights; flash: the main beam flashed, by day too) */
+export interface LampLevels { head: number; brake: number; reverse: number; indicator?: number; flash?: number }
 
 const HALO_VERT = /* glsl */ `
 attribute vec3 iPos;
@@ -55,6 +55,14 @@ void main() {
 }`;
 
 const HEAD_C = new THREE.Color(1.0, 0.93, 0.8), RED_C = new THREE.Color(1.0, 0.07, 0.04), WHITE_C = new THREE.Color(0.95, 0.95, 1.0), AMBER_C = new THREE.Color(1.0, 0.5, 0.08);
+
+/**
+ * A turn signal's light: bright enough to be read in full sun over white paint or a red tail lamp,
+ * from a few cars back; and at the car's ends never smaller than this (m from its middle to its
+ * edge, most of it a faint skirt), however small a model's own lamp is (a mirror's repeater stays small).
+ */
+const SIGNAL = 2, SIGNAL_LEAST = 0.24;
+const signalSize = (l: LampSpot): number => (Math.abs(l.p[2]) > 1.5 ? Math.max(SIGNAL_LEAST, l.size * 2.2) : l.size * 2.2);
 
 /** the indicators' flash, as the material has it (0 … 1) */
 export function blinkAt(time: number): number {
@@ -127,12 +135,12 @@ export class CarGlow {
     for (const l of lamps) {
       let c: THREE.Color, k: number, size = l.size;
       switch (l.part) {
-        case PART.HEAD: c = HEAD_C; k = s.head * (0.15 + 0.85 * dark) * 0.85; size *= 1.5; break;
+        case PART.HEAD: c = HEAD_C; k = (s.head * (0.15 + 0.85 * dark) + (s.flash ?? 0) * (0.5 + 0.5 * dark)) * 0.85; size *= 1.5 + 0.6 * (s.flash ?? 0); break;
         case PART.TAIL: c = RED_C; k = (s.head * 0.32 * dark + s.brake * 0.85) * day; size *= 1.1; break;
         case PART.BRAKE: c = RED_C; k = s.brake * 0.7 * day; size *= 1.3; break;
         case PART.REVERSE: c = WHITE_C; k = s.reverse * 0.55 * day; size *= 1.4; break;
-        case PART.IND_L: c = AMBER_C; k = (s.indicator ?? 0) > 0.5 ? blink * 0.75 * day : 0; size *= 2.2; break;
-        case PART.IND_R: c = AMBER_C; k = (s.indicator ?? 0) < -0.5 || (s.indicator ?? 0) > 1.5 ? blink * 0.75 * day : 0; size *= 2.2; break;
+        case PART.IND_L: c = AMBER_C; k = (s.indicator ?? 0) > 0.5 ? blink * SIGNAL : 0; size = signalSize(l); break;
+        case PART.IND_R: c = AMBER_C; k = (s.indicator ?? 0) < -0.5 || (s.indicator ?? 0) > 1.5 ? blink * SIGNAL : 0; size = signalSize(l); break;
         default: continue;
       }
       if (k < 0.01 || this.n >= this.max) continue;

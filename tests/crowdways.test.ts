@@ -357,7 +357,7 @@ describe("crossing the road", () => {
     // over and back, over and back, stepping out once the nearest car coming is 26 m off or more: a second
     // and a half or two away, for a road that takes six to cross. It's the drivers who must see to it
     let least = 9, crossed = 0, moving = 0, n = 0, slowed = 0;
-    for (let k = 0; k < 3000; k++) {
+    for (let k = 0; k < 6000; k++) {
       if (w.mode !== "walk" || !w.way || w.way.k >= w.way.n || Math.abs(w.c.root.position.z - w.way.endZ) < 0.8) {
         const side = w.c.root.position.z > 0 ? -1 : 1, coming = traffic.near(0, 0, 90).filter(c => c.speed > 1).map(c => -c.x * Math.sin(c.yaw)).filter(d => d > -4);
         if (coming.some(d => d < 26)) { traffic.obstacles.length = 0; traffic.update(0.05, me); continue; }

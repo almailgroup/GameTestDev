@@ -1,5 +1,6 @@
 import { fromSeed, HEIGHT, rng, skinColor, type BodyParams, type Look, type Sex } from "../params";
 import type { Figure } from "./build";
+import type { FabricName } from "./fabric";
 import type { PatternName, SlotName } from "./material";
 
 /**
@@ -25,6 +26,8 @@ export interface SlotPaint {
   /** how big the pattern repeats, m */
   size?: number;
   rough?: number;
+  /** what cloth it is (none said: what is usual there, material.ts) */
+  cloth?: FabricName;
 }
 
 /** everything the material needs */
@@ -82,7 +85,9 @@ export const FOLK: Record<Group, Folk> = {
 
 // (black cloth still gives back two or three hundredths of the light: its folds show in the sun)
 const BLACKS = ["#26262a", "#29292d", "#2c2c31", "#242426"] as const;
-const WHITES = ["#f4f2ec", "#f6f4ef", "#efece4", "#f3f0e8", "#eceae6"] as const;
+// (white cloth gives back about four fifths of the light, not all of it: any whiter, and in the sun there's no
+// room left above it for a fold, a seam or a thread to be seen)
+const WHITES = ["#e7e6e3", "#e9e8e5", "#e4e1da", "#e6e4de", "#e2e1de"] as const;
 const WINTER = ["#6f7378", "#8a8d90", "#23283a", "#2d3440", "#5a4636", "#7b6a55", "#a89879", "#3d3a38", "#474c42"] as const;
 const DENIM = ["#33486b", "#2a3a58", "#48618a", "#22293a", "#5c7599", "#1d1f26"] as const;
 const CHINO = ["#8c7a5e", "#b3a283", "#3a3f47", "#23262d", "#2b3448", "#5d5a50", "#6f6250"] as const;
@@ -105,6 +110,9 @@ interface SlotChoice {
   second?: readonly string[];
   patterns?: Weighted<{ pattern: PatternName; size: [number, number] } | null>;
   rough?: number;
+  cloth?: FabricName;
+  /** and what the winter's is */
+  winterCloth?: FabricName;
 }
 
 interface Dress {
@@ -148,9 +156,9 @@ export const DRESSES = {
     sex: "male", groups: [[1, "gulf"]], parts: ["dishdasha"], hair: "covered",
     oneOf: [[[1, ["ghutra", "agal"]]], [[3, ["sandals_m"]], [1.4, ["shoes_m"]]]],
     slots: {
-      top: { of: WHITES, winter: WINTER, winterShare: 0.4, rough: 0.8 },
+      top: { of: WHITES, winter: WINTER, winterShare: 0.4, rough: 0.86, cloth: "poplin", winterCloth: "wool" },
       // a white ghutra has no checks: its second colour is its own
-      head: { of: ["#f7f6f2", "#f4f2eb"], rough: 0.85 },
+      head: { of: ["#ebeae7", "#e8e6e0"], rough: 0.88 },
       gear: AGAL, shoe: { of: SANDAL, rough: 0.6 },
     },
   },
@@ -158,8 +166,8 @@ export const DRESSES = {
     sex: "male", groups: [[1, "gulf"]], parts: ["dishdasha", "ghutra", "agal"], hair: "covered",
     oneOf: [[[3, ["sandals_m"]], [1.4, ["shoes_m"]]]],
     slots: {
-      top: { of: WHITES, winter: WINTER, winterShare: 0.6, rough: 0.8 },
-      head: { of: ["#f2efe9"], second: ["#a5161f", "#ae2228", "#96141c"], rough: 0.88 },
+      top: { of: WHITES, winter: WINTER, winterShare: 0.6, rough: 0.86, cloth: "poplin", winterCloth: "wool" },
+      head: { of: ["#e8e5e0"], second: ["#a5161f", "#ae2228", "#96141c"], rough: 0.88 },
       gear: AGAL, shoe: { of: SANDAL, rough: 0.6 },
     },
   },
@@ -167,14 +175,14 @@ export const DRESSES = {
     sex: "male", groups: [[4, "gulf"], [1, "southAsian"]], parts: ["dishdasha", "gahfiya"], hair: "cap",
     oneOf: [[[1, ["sandals_m"]]]],
     slots: {
-      top: { of: WHITES, winter: WINTER, winterShare: 0.35, rough: 0.8 },
-      head: { of: ["#f4f2ec", "#eeeae0"], rough: 0.9 }, shoe: { of: SANDAL, rough: 0.6 },
+      top: { of: WHITES, winter: WINTER, winterShare: 0.35, rough: 0.86, cloth: "poplin", winterCloth: "wool" },
+      head: { of: ["#e9e7e2", "#e4e0d7"], rough: 0.9 }, shoe: { of: SANDAL, rough: 0.6 },
     },
   },
   dishdashaBare: {
     sex: "male", groups: [[1, "gulf"]], parts: ["dishdasha"], hair: "shown",
     oneOf: [[[3, ["sandals_m"]], [1, ["shoes_m"]]]],
-    slots: { top: { of: WHITES, winter: WINTER, winterShare: 0.4, rough: 0.8 }, shoe: { of: SANDAL, rough: 0.6 } },
+    slots: { top: { of: WHITES, winter: WINTER, winterShare: 0.4, rough: 0.86, cloth: "poplin", winterCloth: "wool" }, shoe: { of: SANDAL, rough: 0.6 } },
   },
   // ---- everyone's clothes, men
   teeJeans: {
@@ -199,12 +207,12 @@ export const DRESSES = {
   },
   suit: {
     sex: "male", groups: [[4, "arab"], [1.4, "southAsian"], [1, "western"]], parts: ["suit_m", "shoes_m"], hair: "shown",
-    slots: { top: { of: ["#f0f1f3", "#dfe6ee"], rough: 0.8 }, low: { of: SUITING, rough: 0.8 }, over: { of: SUITING, rough: 0.8 }, trim: { of: ["#5b1f24", "#23345a", "#3a3f47", "#6a5a2a"], rough: 0.6 }, shoe: LEATHERS },
+    slots: { top: { of: ["#f0f1f3", "#dfe6ee"], rough: 0.8 }, low: { of: SUITING, rough: 0.8, cloth: "wool" }, over: { of: SUITING, rough: 0.8, cloth: "wool" }, trim: { of: ["#5b1f24", "#23345a", "#3a3f47", "#6a5a2a"], rough: 0.6 }, shoe: LEATHERS },
   },
   sweater: {
     sex: "male", groups: [[3, "arab"], [1.6, "southAsian"], [0.6, "seAsian"], [0.8, "western"], [0.8, "gulf"]],
     parts: ["sweater_m"], hair: "shown", oneOf: [[[1.3, ["jeans_m"]], [1, ["chinos_m"]]], MENS_SHOES],
-    slots: { top: { of: ["#2b2f38", "#5d5a50", "#6b2a2c", "#38483c", "#8a8478", "#33486b", "#b7ad9a"], rough: 0.95 }, low: TROUSERS, shoe: RUNNERS },
+    slots: { top: { of: ["#2b2f38", "#5d5a50", "#6b2a2c", "#38483c", "#8a8478", "#33486b", "#b7ad9a"], rough: 0.95, cloth: "wool" }, low: TROUSERS, shoe: RUNNERS },
   },
   sport: {
     sex: "male", groups: [[2, "arab"], [2, "gulf"], [1, "western"], [0.8, "seAsian"], [0.8, "southAsian"]],
@@ -218,20 +226,20 @@ export const DRESSES = {
   coverall: {
     sex: "male", groups: [[6, "southAsian"], [1, "arab"], [0.6, "african"], [0.6, "seAsian"]], parts: ["coverall_m", "shoes_m"], hair: "cap",
     oneOf: [[[2, ["hardhat_m"]], [1.4, ["cap_m"]]]],
-    slots: { top: { of: ["#2b4a78", "#3a4f63", "#b5562a", "#5c6166", "#2f5a50"], rough: 0.92 }, head: { of: ["#e8c22a", "#f0f0ee", "#2f62b0", "#d8682a"], rough: 0.45 }, shoe: LEATHERS },
+    slots: { top: { of: ["#2b4a78", "#3a4f63", "#b5562a", "#5c6166", "#2f5a50"], rough: 0.92 }, head: { of: ["#e8c22a", "#f0f0ee", "#2f62b0", "#d8682a"], rough: 0.45, cloth: "none" }, shoe: LEATHERS },
   },
   hiVis: {
     sex: "male", groups: [[6, "southAsian"], [1, "arab"], [0.5, "african"], [0.8, "seAsian"]], parts: ["shirt_m", "vest_m", "shoes_m"], hair: "cap",
     oneOf: [[[1, ["chinos_m"]], [1.2, ["jeans_m"]]], [[2.4, ["hardhat_m"]], [1, ["cap_m"]]]],
     slots: {
       top: { of: ["#3a4f63", "#5c6166", "#7f8a94", "#2b3448"], rough: 0.92 }, low: TROUSERS,
-      over: { of: ["#c6e01c", "#ff6a1a"], second: ["#d9dcde"], rough: 0.6 }, head: { of: ["#e8c22a", "#f0f0ee", "#2f62b0"], rough: 0.45 }, shoe: LEATHERS,
+      over: { of: ["#c6e01c", "#ff6a1a"], second: ["#d9dcde"], rough: 0.6 }, head: { of: ["#e8c22a", "#f0f0ee", "#2f62b0"], rough: 0.45, cloth: "none" }, shoe: LEATHERS,
     },
   },
   rider: {
     sex: "male", groups: [[6, "southAsian"], [1, "seAsian"], [0.6, "arab"]], parts: ["polo_m", "helmet_m", "sneakers_m"], hair: "covered",
     oneOf: [[[1, ["jeans_m"]], [1, ["chinos_m"]]]],
-    slots: { top: { of: ["#e2571f", "#1f8f5a", "#c4232c", "#17a2a4", "#6a2c8a"], second: ["#f4f4f2"], rough: 0.8 }, low: { of: ["#1d1f24", "#23262d", "#2b3448"], rough: 0.88 }, head: { of: ["#1a1b1e", "#d9d9d7", "#b0202a"], rough: 0.3 }, shoe: RUNNERS },
+    slots: { top: { of: ["#e2571f", "#1f8f5a", "#c4232c", "#17a2a4", "#6a2c8a"], second: ["#f4f4f2"], rough: 0.8 }, low: { of: ["#1d1f24", "#23262d", "#2b3448"], rough: 0.88 }, head: { of: ["#1a1b1e", "#d9d9d7", "#b0202a"], rough: 0.3, cloth: "none" }, shoe: RUNNERS },
   },
   capTee: {
     sex: "male", groups: [[2, "southAsian"], [1.4, "seAsian"], [1.4, "arab"], [0.8, "gulf"], [0.6, "western"], [0.5, "african"]], parts: ["tshirt_m", "cap_m"], hair: "cap",
@@ -462,6 +470,7 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
     const p = c.patterns ? choose(r, c.patterns) : null;
     slots[slot] = {
       colour: pickOf(r, wintry ? c.winter! : c.of), rough: c.rough,
+      ...((wintry && c.winterCloth) || c.cloth ? { cloth: (wintry && c.winterCloth) || c.cloth } : {}),
       ...(c.second ? { second: pickOf(r, c.second) } : {}),
       ...(p ? { pattern: p.pattern, size: Math.round(between(r, p.size) * 1000) / 1000 } : {}),
     };

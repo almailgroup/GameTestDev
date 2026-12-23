@@ -219,6 +219,70 @@ export class Soundscape {
     }
   }
 
+  /** the horn of the car being driven, while it sounds: its notes, its level and its side */
+  private hornVoice: { gain: GainNode; pan: StereoPannerNode | null; notes: OscillatorNode[] } | null = null;
+  private hornWait = 0;
+
+  /**
+   * The horn of the car being driven, each frame: `on` while it's pressed, heard from (x, z). It
+   * comes up and dies away over a few hundredths of a second (no click) and sounds for as long as
+   * it's held. `pitch`: its lower note, Hz (a small car's is higher than a truck's).
+   */
+  horn(on: boolean, x: number, z: number, pitch = 415, dt = 0): void {
+    const ctx = this.ctx, m = this.master, v = this.hornVoice;
+    if (!on) {
+      if (!v) return;
+      this.hornVoice = null;
+      const t = ctx ? ctx.currentTime : 0;
+      v.gain.gain.cancelScheduledValues(t);
+      v.gain.gain.setTargetAtTime(0, t, 0.012);
+      for (const o of v.notes) o.stop(t + 0.1);
+      return;
+    }
+    if (!ctx || !m || ctx.state !== "running") return;
+    const h = this.hearing, near = 1 / (1 + Math.hypot(x - h.lx, z - h.lz) / 14), t = ctx.currentTime;
+    if (v) {
+      // (where it is now: the car moves, and the ear with it)
+      if ((this.hornWait -= dt) > 0) return;
+      this.hornWait = 0.05;
+      v.gain.gain.setTargetAtTime(0.16 * near, t, 0.03);
+      v.pan?.pan.setTargetAtTime(panOf(h, x, z), t, 0.03);
+      return;
+    }
+    const gain = ctx.createGain(), f = ctx.createBiquadFilter(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    f.type = "lowpass"; f.frequency.value = pitch * 5.8; f.Q.value = 0.8;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.setTargetAtTime(0.16 * near, t, 0.008);
+    // two notes a third apart, a little buzzy, as the crashed cars' are
+    const notes = [pitch, pitch * 1.253].map(hz => {
+      const o = ctx.createOscillator();
+      o.type = "square"; o.frequency.value = hz;
+      o.connect(f);
+      o.start(t);
+      return o;
+    });
+    f.connect(gain);
+    if (pan) { pan.pan.value = panOf(h, x, z); gain.connect(pan); pan.connect(m); } else gain.connect(m);
+    this.hornVoice = { gain, pan, notes };
+    this.hornWait = 0.05;
+  }
+
+  /** An indicator's relay, in the cabin (the driver hears it, nobody else): its tick as the lamps come on, its lower tock as they go out. */
+  tick(tock = false): void {
+    const ctx = this.ctx, m = this.master;
+    if (!ctx || !m || ctx.state !== "running") return;
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(tock ? 1250 : 1800, t);
+    o.frequency.exponentialRampToValueAtTime(tock ? 520 : 760, t + 0.03);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.045, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+    o.connect(g);
+    g.connect(m);
+    o.start(t); o.stop(t + 0.06);
+  }
+
   private tyreSound: TyreSound | null = null;
   private tyreWait = 0;
   private readonly tyreNow: TyreHeard = { speed: 0, slide: 0, loose: 0, wet: 0, pan: 0, near: 1 };

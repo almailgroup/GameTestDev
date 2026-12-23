@@ -11,9 +11,13 @@
  * the place names (places.ts) coming in as you zoom: the cities, the towns, then the suburbs, the
  * areas and the landmarks. © OpenStreetMap contributors, in the corner.
  */
+import { KIND_WORDS } from "../kuwait/mapPad";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
+import { MAP_ONLY, Placed, siteMarks, type MapMark } from "../kuwait/mapMarks";
 import { MapScreen, type MapView } from "../kuwait/MapScreen";
-import { declutter, nameKey, type LabelBox, type PlaceName } from "./places";
+import { toWorld } from "./geo";
+import { withCoasts } from "./mapBeyond";
+import { nameKey, type LabelBox, type PlaceName } from "./places";
 import type { RoadClass } from "./types";
 import { footCentre, footprint, footRadius, sitePoint, type Site, type SiteKind } from "./sites";
 import type { RealOverview } from "./tiles";
@@ -73,36 +77,103 @@ export interface RealMapOptions {
   names?: readonly PlaceName[];
   /** the land's outline (map.json): the coast drawn from it */
   land?: { rings: number[][]; holes: number[][] } | null;
+  /** the parks' and the farms' outlines (map.json) */
+  green?: { parks: number[][]; farms: number[][] } | null;
+  /** the street tiles as the index lists them, [i, j, bytes, roads]: where there are many roads the land's painted as built-up */
+  built?: readonly (readonly number[])[];
+}
+
+/** the marks on real-size Kuwait's map: the sites', and the few places it marks that aren't sites (the airport, the ports, the farms) */
+export function realMarks(sites: readonly Site[]): MapMark[] {
+  const extra = MAP_ONLY.map(([id, kind, name, lat, lon]): MapMark => { const [x, z] = toWorld(lat, lon); return { id, kind, name, label: id === "airport" ? "Kuwait Airport" : name, x, z, rank: id === "airport" || id.startsWith("farm") ? 0 : 1 }; });
+  return [...siteMarks(sites, footCentre), ...extra];
+}
+
+/**
+ * Which land is over the border, for the map's colours: outside the line the borders draw (closed
+ * out to sea in the east; north of the bay the mainland east of Bubiyan is Iraq's), and not on an
+ * island (the islands in these waters are all Kuwait's). `land`: the land's rings, the mainland the
+ * biggest.
+ */
+export function abroadFrom(borders: readonly (readonly [number, number][])[], land: readonly (readonly number[])[]): ((x: number, z: number) => boolean) | null {
+  const line = [...borders].sort((a, b) => b.length - a.length)[0];
+  if (!line || line.length < 3 || land.length < 1) return null;
+  // (south end first)
+  const pts = line[0]![1] > line[line.length - 1]![1] ? [...line] : [...line].reverse(), south = pts[0]!, north = pts[pts.length - 1]!;
+  const poly: (readonly [number, number])[] = [...pts, [20000, north[1]], [20000, -45000], [4e5, -45000], [4e5, south[1]]];
+  const inPoly = (x: number, z: number) => {
+    let inside = false;
+    for (let k = 0, j = poly.length - 1; k < poly.length; j = k++) { const a = poly[k]!, b = poly[j]!; if ((a[1] > z) !== (b[1] > z) && x < a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])) inside = !inside; }
+    return inside;
+  };
+  const box = (r: readonly number[]) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = 0; k < r.length; k += 2) { x0 = Math.min(x0, r[k]!); x1 = Math.max(x1, r[k]!); z0 = Math.min(z0, r[k + 1]!); z1 = Math.max(z1, r[k + 1]!); } return { r, x0, x1, z0, z1 }; };
+  const boxes = land.map(box).sort((a, b) => (b.x1 - b.x0) * (b.z1 - b.z0) - (a.x1 - a.x0) * (a.z1 - a.z0)), islands = boxes.slice(1);
+  const onIsland = (x: number, z: number) => islands.some(({ r, x0, x1, z0, z1 }) => {
+    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+    let inside = false;
+    for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) if ((r[k + 1]! > z) !== (r[j + 1]! > z) && x < r[k]! + (r[j]! - r[k]!) * (z - r[k + 1]!) / (r[j + 1]! - r[k + 1]!)) inside = !inside;
+    return inside;
+  });
+  return (x, z) => !inPoly(x, z) && !onIsland(x, z);
+}
+
+/** how built-up the land is, 0 to 1, from the street tiles' road counts: each tile with its neighbours', smooth between the tiles' middles */
+export function builtFrom(tiles: readonly (readonly number[])[], tile = 1000): (x: number, z: number) => number {
+  const raw = new Map<number, number>(), n = new Map<number, number>();
+  for (const [i, j, , roads] of tiles) { const t = Math.min(1, Math.max(0, ((roads ?? 0) - 30) / 190)); if (t > 0) raw.set(i! * 4096 + j!, t); }
+  // (a lone tile of tracks in the desert fades out; a town's tiles hold together)
+  for (const key of raw.keys()) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const k = key + a * 4096 + b;
+    if (n.has(k)) continue;
+    let sum = 0;
+    for (let c = -1; c <= 1; c++) for (let d = -1; d <= 1; d++) sum += (raw.get(k + c * 4096 + d) ?? 0) * (c || d ? 1 : 2);
+    n.set(k, sum / 10);
+  }
+  const at = (i: number, j: number) => n.get(i * 4096 + j) ?? 0;
+  return (x, z) => {
+    const fx = x / tile - 0.5, fz = z / tile - 0.5, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+  };
 }
 
 /** each road class on the map: its width (m, drawn no thinner than `min` px nor wider than `max`), the zoom it shows to (m a pixel), its fill and its edge */
 const ROAD_STYLE: Partial<Record<RoadClass, { m: number; min: number; max: number; upTo: number; fill: string; edge: string }>> = {
-  tertiary: { m: 9, min: 0.7, max: 7, upTo: 28, fill: "#ffffff", edge: "rgba(150,128,92,0.55)" },
-  secondary: { m: 12, min: 0.9, max: 8.5, upTo: 70, fill: "#fffaf0", edge: "rgba(150,124,80,0.6)" },
-  primary_link: { m: 7, min: 0.8, max: 6, upTo: 30, fill: "#ffeaa6", edge: "rgba(170,132,60,0.65)" },
-  primary: { m: 15, min: 1.1, max: 10, upTo: 140, fill: "#ffeaa6", edge: "rgba(170,132,60,0.65)" },
-  trunk_link: { m: 8, min: 0.9, max: 6.5, upTo: 40, fill: "#ffd47e", edge: "rgba(176,124,45,0.7)" },
-  trunk: { m: 20, min: 1.4, max: 12, upTo: Infinity, fill: "#ffd47e", edge: "rgba(176,124,45,0.7)" },
-  motorway_link: { m: 8, min: 0.9, max: 6.5, upTo: 40, fill: "#ffc25a", edge: "rgba(170,110,35,0.75)" },
-  motorway: { m: 24, min: 1.7, max: 13, upTo: Infinity, fill: "#ffc25a", edge: "rgba(170,110,35,0.75)" },
+  // (the streets only close in, white with a quiet edge; the main roads pale gold; the motorways a warm orange with a firm casing)
+  tertiary: { m: 9, min: 0.7, max: 7, upTo: 18, fill: "#ffffff", edge: "rgba(146,134,116,0.5)" },
+  secondary: { m: 12, min: 0.9, max: 8.5, upTo: 48, fill: "#fffdf6", edge: "rgba(140,126,102,0.6)" },
+  primary_link: { m: 7, min: 0.8, max: 6, upTo: 30, fill: "#fdebb0", edge: "rgba(160,128,62,0.65)" },
+  primary: { m: 15, min: 1.1, max: 10, upTo: 140, fill: "#fdebb0", edge: "rgba(160,128,62,0.65)" },
+  trunk_link: { m: 8, min: 0.9, max: 6.5, upTo: 40, fill: "#f9cd72", edge: "rgba(158,108,34,0.75)" },
+  trunk: { m: 20, min: 1.5, max: 12, upTo: Infinity, fill: "#f9cd72", edge: "rgba(158,108,34,0.75)" },
+  motorway_link: { m: 8, min: 0.9, max: 6.5, upTo: 40, fill: "#f4a84e", edge: "rgba(142,82,20,0.82)" },
+  motorway: { m: 24, min: 1.9, max: 13, upTo: Infinity, fill: "#f4a84e", edge: "rgba(142,82,20,0.82)" },
 };
 /** drawn in this order (the smaller under the bigger) */
 const ROAD_ORDER: RoadClass[] = ["tertiary", "secondary", "primary_link", "primary", "trunk_link", "trunk", "motorway_link", "motorway"];
+
+/** the country's box: its borders, the islands off its coast, and sea enough beside them for its name */
+function countryBox(borders: readonly (readonly (readonly [number, number])[])[]): { x0: number; z0: number; x1: number; z1: number } {
+  const b = { x0: -1000, z0: -1000, x1: 74000, z1: 1000 };
+  for (const l of borders) for (const [x, z] of l) { b.x0 = Math.min(b.x0, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }
+  return b;
+}
 
 /** A map screen for real-size Kuwait (see MapScreen for what it does). */
 export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: MapPlace[] } {
   const places = [...mapPlaces(o.sites, o.heightAt), ...o.towns.map(t => ({ name: t.name, x: t.x, z: t.z, heading: 0, exact: false, site: null }))];
   const { x0, z0, x1, z1 } = o.bounds, size = Math.max(x1 - x0, z1 - z0);
+  // (the land's colours go by the border's line, where the coast is known: not every empty tile of desert is abroad)
+  const over = o.land ? abroadFrom(o.borders, o.land.rings) : null;
   // (the coast's distance from its height: near enough for the picture's soft edge)
   const like = (X0: number, Z0: number, S: number) => ({
     info: {
       x0: X0, z0: Z0, sea: 0, cell: 200, n: Math.ceil(S / 200), shrink: 1, places: places.map(p => ({ name: p.name, x: p.x, z: p.z })), borders: o.borders,
-      labels: [{ name: "KUWAIT", x: -20000, z: 30000 }, { name: "IRAQ", x: -60000, z: -110000 }, { name: "SAUDI ARABIA", x: -60000, z: 140000 }, { name: "Arabian Gulf", x: 55000, z: 25000 }],
+      labels: [{ name: "KUWAIT", x: -20000, z: 30000 }, { name: "IRAQ", x: -60000, z: -110000 }, { name: "SAUDI ARABIA", x: -60000, z: 140000 }, { name: "Persian Gulf", x: 52000, z: 13000, west: 0 }],
     },
     size: S,
     heightAt: (x: number, z: number) => o.heightAt(x, z),
     coastAt: (x: number, z: number) => Math.max(-150, Math.min(150, o.heightAt(x, z) * 40)),
-    abroadAt: (x: number, z: number) => o.abroadAt(x, z),
+    abroadAt: (x: number, z: number) => (over ? over(x, z) : o.abroadAt(x, z)),
   }) as unknown as KuwaitMap;
   const byName = new Map(places.map(p => [p.name, p]));
   const roads = (o.overview?.roads ?? []).filter(r => r.pts.length >= 2);
@@ -114,10 +185,12 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     if (!p) paths.set(r.cls, p = new Path2D());
     r.pts.forEach(([x, z], k) => (k ? p.lineTo(x, z) : p.moveTo(x, z)));
   }
-  // the names: the places' and landmarks', and the towns of the list that aren't among them
-  const mapNames: PlaceName[] = [...(o.names ?? [])];
+  // the marks: an icon for every site of the list (their names are written beside them)
+  const marks = realMarks(o.sites), marked = new Set(marks.map(m => m.name));
+  // the names: the places', and the towns of the list that aren't among them or by a mark
+  const mapNames: PlaceName[] = (o.names ?? []).filter(n => !(n.tier === 5 && marked.has(n.en)));
   for (const t of o.towns) {
-    if (!o.names || mapNames.some(n => nameKey(n.en) === nameKey(t.name) && Math.hypot(n.x - t.x, n.z - t.z) < 4000)) continue;
+    if (!o.names || mapNames.some(n => nameKey(n.en) === nameKey(t.name) && Math.hypot(n.x - t.x, n.z - t.z) < 4000) || marks.some(m => Math.hypot(m.x - t.x, m.z - t.z) < 1500)) continue;
     mapNames.push({ en: t.name, ar: "", x: t.x, z: t.z, tier: 5, kind: "landmark", pop: 0, dot: "#d23b3b" });
   }
   const screen = new MapScreen(o.stage, like(x0, z0, size), (x, z, name) => {
@@ -125,10 +198,10 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     const p = byName.get(name);
     o.go(p && p.x === x && p.z === z ? p : { name, x, z, heading: 0, exact: false, site: null });
   }, like(-9000, -7000, 26000), {
-    resolution: o.resolution ?? 1536, maxScale: 220, scaleLabel: l => `${l} (real size)`,
+    resolution: o.resolution ?? 1536, maxScale: 220, whole: countryBox(o.borders), scaleLabel: l => `${l} (real size)`,
     landAt: (x, z) => o.heightAt(x, z) > 0.3 && !o.abroadAt(x, z),
-    names: mapNames, land: o.land, credit: "© OpenStreetMap contributors",
-    overlay: (g, at, scale, view) => {
+    names: mapNames, land: o.land && { ...o.land, rings: withCoasts(o.land.rings) }, credit: "© OpenStreetMap contributors", marks, green: o.green ?? null, ...(o.built ? { builtAt: builtFrom(o.built) } : {}),
+    overlay: function* (g, at, scale, view) {
       // the roads: every class's edge, then every class's fill, the smaller first (as one path a class, in world metres)
       g.save();
       const k = view.dpr / scale;
@@ -141,14 +214,16 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
         // (the edge only where the road's wide enough for one to read)
         if (pass === 0 && w < 1.6) continue;
         g.strokeStyle = pass === 0 ? st.edge : st.fill;
-        g.lineWidth = (pass === 0 ? w + 1.6 : w) * scale;
+        g.lineWidth = (pass === 0 ? w + (c === "motorway" || c === "trunk" ? 2.2 : 1.6) : w) * scale;
         g.stroke(paths.get(c)!);
+        yield;
       }
       g.restore();
       // the sites' ground, where it's big enough to see
       for (const s of o.sites) {
         if (footRadius(s) / scale < 2.5) continue;
-        g.fillStyle = KIND_COLOUR[s.kind] + "88";
+        // (a quiet plot under its icon: the parks' green, the rest a warm stone)
+        g.fillStyle = s.kind === "park" ? "rgba(140,196,120,0.55)" : s.kind === "coast" || s.kind === "island" ? "rgba(240,228,196,0.5)" : "rgba(178,150,122,0.3)";
         g.beginPath();
         footprint(s).forEach(([x, z], k) => { const [sx, sy] = at(x, z); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
         g.closePath();
@@ -157,6 +232,8 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     },
     labels: (g, at, scale, view, taken) => roadLabels(g, at, scale, view, taken, roads),
   });
+  // (a site's kind on its card; a town's comes from the map's own names)
+  screen.what = i => KIND_WORDS[places[i]?.site?.kind ?? ""] ?? "";
   return { screen, places };
 }
 
@@ -188,7 +265,11 @@ export function drawSitesMini(g: CanvasRenderingContext2D, sites: readonly Site[
 function roadLabels(g: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number], scale: number, view: MapView, taken: LabelBox[], roads: RealOverview["roads"]): void {
   const { W, H } = view;
   const off = (x: number, y: number) => x < -40 || y < -40 || x > W + 40 || y > H + 40;
-  const fits = (b: LabelBox) => declutter([b], 2, 1, taken).length === 1;
+  // (what's drawn already, on a grid: each shield and name asks only round itself)
+  const placed = new Placed();
+  for (const t of taken) placed.add(t);
+  const fits = (b: LabelBox) => !placed.hits(b, 2);
+  const take = (b: LabelBox) => { taken.push(b); placed.add(b); };
   g.textBaseline = "middle";
   g.textAlign = "center";
   // the route numbers: the motorways' and trunk roads' (and the primaries' close in)
@@ -209,14 +290,18 @@ function roadLabels(g: CanvasRenderingContext2D, at: (x: number, z: number) => [
           const w = Math.max(18, g.measureText(ref).width + 9), b: LabelBox = { x0: qx - w / 2, y0: qy - 8, x1: qx + w / 2, y1: qy + 8 };
           const near = seen.get(ref)?.some(([sx, sy]) => Math.hypot(sx - qx, sy - qy) < 200);
           if (!near && fits(b)) {
-            taken.push(b);
+            take(b);
             (seen.get(ref) ?? seen.set(ref, []).get(ref)!).push([qx, qy]);
-            g.fillStyle = r.cls === "motorway" ? "#2f6fd0" : r.cls === "trunk" ? "#2f8f5b" : "#ffffff";
+            g.fillStyle = r.cls === "motorway" ? "#2a63c0" : r.cls === "trunk" ? "#2c8656" : "#ffffff";
             g.strokeStyle = r.cls === "primary" ? "rgba(120,100,60,0.9)" : "#ffffff";
-            g.lineWidth = 1.4;
-            g.beginPath(); g.roundRect(b.x0, b.y0, w, 16, 4); g.fill(); g.stroke();
+            g.lineWidth = 1.5;
+            // a shield: square shoulders, drawn in to a point under the number
+            g.beginPath();
+            g.moveTo(b.x0 + 3, b.y0); g.lineTo(b.x1 - 3, b.y0); g.quadraticCurveTo(b.x1, b.y0, b.x1, b.y0 + 3); g.lineTo(b.x1, b.y0 + 9);
+            g.quadraticCurveTo(b.x1, b.y1 - 1, qx, b.y1 + 2); g.quadraticCurveTo(b.x0, b.y1 - 1, b.x0, b.y0 + 9); g.lineTo(b.x0, b.y0 + 3); g.quadraticCurveTo(b.x0, b.y0, b.x0 + 3, b.y0);
+            g.closePath(); g.stroke(); g.fill();
             g.fillStyle = r.cls === "primary" ? "#4a3b1c" : "#ffffff";
-            g.fillText(ref, qx, qy + 0.5);
+            g.fillText(ref, qx, qy);
             run = 0;
           }
         }
@@ -246,14 +331,14 @@ function roadLabels(g: CanvasRenderingContext2D, at: (x: number, z: number) => [
       const c = Math.abs(Math.cos(best.a)), sn = Math.abs(Math.sin(best.a)), hw = (w * c + 13 * sn) / 2, hh = (w * sn + 13 * c) / 2;
       const b: LabelBox = { x0: best.x - hw, y0: best.y - hh, x1: best.x + hw, y1: best.y + hh };
       if (seen.get(r.name)?.some(([sx, sy]) => Math.hypot(sx - best!.x, sy - best!.y) < 260) || !fits(b)) continue;
-      taken.push(b);
+      take(b);
       (seen.get(r.name) ?? seen.set(r.name, []).get(r.name)!).push([best.x, best.y]);
       g.save();
       g.translate(best.x, best.y);
       g.rotate(best.a);
-      g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,0.9)";
+      g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,0.92)";
       g.strokeText(r.name, 0, 0.5);
-      g.fillStyle = "#5b4a2c";
+      g.fillStyle = "#62513a";
       g.fillText(r.name, 0, 0.5);
       g.restore();
     }

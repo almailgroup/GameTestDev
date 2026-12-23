@@ -44,6 +44,8 @@ interface PieceHeader {
   bindw?: Span;
   /** how much cloth a texel of its picture is, in fiftieths of a millimetre (0: not cloth) */
   weave?: number;
+  /** 1: its uv are places in the robe's own picture, not in everybody's */
+  own?: number;
   /** which garments hide each point (one bit each) */
   cover?: Span;
   /** triangles for near, middle and far: offset, bytes, how many corners */
@@ -58,6 +60,12 @@ interface Header {
   ways: string[];
   /** dyed cloth, skin and hair are stored as this share of their colour */
   neutral: number;
+  /**
+   * The robe's own picture (tools/people/tailor.py), one number a texel, `size` texels across and down,
+   * three times over, one above the other: the bumps across, the bumps down, the shade (`bright`: what
+   * one flat layer of cloth comes to in it).
+   */
+  robe?: { size: [number, number]; bright: number };
   /** the garments' bits in `cover` */
   covers?: Record<string, number>;
   parts: PieceHeader[];
@@ -83,6 +91,8 @@ export interface Piece {
   cover: Uint32Array | null;
   /** how much cloth a texel of its picture is, in fiftieths of a millimetre */
   weave: number;
+  /** its uv are places in the robe's own picture */
+  own: boolean;
   lods: Uint32Array[];
 }
 
@@ -90,6 +100,8 @@ export interface KitTextures {
   colour: THREE.Texture;
   normal: THREE.Texture;
   mask: THREE.Texture;
+  /** the robe's own (header.robe) */
+  robe?: THREE.Texture;
 }
 
 export class PeopleKit {
@@ -160,6 +172,7 @@ export class PeopleKit {
       bindw: h.bindw ? this.vertices(h.bindw, n, 4) : null,
       cover: h.cover ? new Uint32Array(this.vertices(h.cover, n, 4).buffer) : null,
       weave: h.weave ?? 0,
+      own: !!h.own,
       lods,
     };
     this.pieces.set(name, p);
@@ -204,12 +217,13 @@ function picture(url: string, srgb: boolean, format: THREE.PixelFormat = THREE.R
 /** Fetch the kit: the whole of it, or the phones' lighter one (`small`: the pictures at half size). */
 export async function loadKit(url: (file: string) => string, lite: boolean, small = lite): Promise<PeopleKit> {
   const h = small ? "-half" : "";
-  const [bin, colour, normal, mask] = await Promise.all([
+  const [bin, colour, normal, mask, robe] = await Promise.all([
     fetchRetry(url(lite ? "people-lite.bin" : "people.bin")).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`people: ${r.status}`)))),
     picture(url(`colour${h}.webp`), true),
     picture(url(`normal${h}.webp`), false, THREE.RGFormat),
     picture(url(`mask${h}.webp`), false, THREE.RedFormat),
+    picture(url(`robe${h}.webp`), false, THREE.RedFormat),
     MeshoptDecoder.ready,
   ]);
-  return PeopleKit.read(bin, { colour, normal, mask });
+  return PeopleKit.read(bin, { colour, normal, mask, robe });
 }

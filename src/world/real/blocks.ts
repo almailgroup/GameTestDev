@@ -88,7 +88,7 @@ export interface BlockBuild {
   group: THREE.Group;
   /** the physics (lod 0 only: empty at 1 and 2) */
   solids: BlockSolids;
-  /** where later layers put trees, props, lamps, flags and sounds (lod 0 only) */
+  /** where later layers put trees, props, flags and sounds (lod 0 only), and the lamps (every level) */
   spots: BlockSpots;
   /** triangles drawn (instances counted) */
   triangles: number;

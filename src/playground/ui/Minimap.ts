@@ -55,6 +55,17 @@ export class Minimap {
     this.el.classList.toggle("going", !!d);
   }
 
+  /**
+   * The way to where you're going from (x, z), found afresh (null: nowhere to go, or no roads
+   * join): the big map draws it too, and the mini map carries on with it.
+   */
+  wayFrom(x: number, z: number): { pts: [number, number][]; length: number } | null {
+    if (!this.dest) return null;
+    this.way = this.route.find(x, z, this.dest.x, this.dest.z);
+    this.age = 0;
+    return this.way;
+  }
+
   /** Each frame: where you are, which way you face (0 = +z, as the player's heading), how fast. */
   update(dt: number, x: number, z: number, heading: number, speed: number, shown = true): void {
     const display = shown ? "" : "none";
