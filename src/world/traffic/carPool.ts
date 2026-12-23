@@ -47,6 +47,8 @@ export const SWAP_EVERY = 60, SWAP_AFTER = 1200, SWAP_GAP = 15;
 const RARE = 0.4, SMALL = 5;
 /** a model that's left play and isn't in use for this long gives its shapes back, s */
 const LET_GO = 4;
+/** a model whose file didn't come (the line was down) is asked for again no sooner than this, s */
+const RETRY = 30;
 
 /** something that draws the models' traffic shapes (the traffic, the car parks, the driving) */
 export interface PoolUser {
@@ -136,6 +138,8 @@ export class CarPool {
   private readonly met = new Set<string>();
   private readonly plan: Map<Category, number>;
   private readonly rare: Set<CatalogModel>;
+  /** the models whose files didn't come, and when each may be asked for again (the pool's clock) */
+  private readonly missed = new Map<string, number>();
   private coming = 0;
   private clock = 0;
   private since = 0;
@@ -180,12 +184,28 @@ export class CarPool {
     await Promise.all(this.playing.map(m => this.o.load(m.id).then(ok => { if (!ok) this.failed(m); })));
   }
 
-  /** a model in play whose file never came: out for good, its place left for the next in the queue */
+  /** a model in play whose file never came: out, its place left for the next in the queue, which it joins at the end */
   private failed(m: CatalogModel): void {
     const i = this.playing.indexOf(m);
-    if (i >= 0) this.playing.splice(i, 1);
-    this.state.delete(m.id);
-    this.byId.delete(m.id);
+    if (i >= 0) { this.playing.splice(i, 1); this.queue.push(m); }
+    this.miss(m.id);
+  }
+
+  /** its file didn't come: not held, and not asked for again for a while */
+  private miss(id: string): void {
+    this.state.delete(id);
+    this.missed.set(id, this.clock + RETRY);
+  }
+
+  /** may its file be asked for (it hasn't just failed to come)? */
+  private due(id: string): boolean {
+    return this.clock >= (this.missed.get(id) ?? 0);
+  }
+
+  /** Fetch a model's file; one that failed before is forgotten first, so it's really fetched again. */
+  private async fetch(id: string): Promise<boolean> {
+    if (this.missed.delete(id)) this.o.drop(id);
+    return this.o.load(id);
   }
 
   /**
@@ -260,7 +280,7 @@ export class CarPool {
     // (no more may leave while enough are lingering: it waits, and looks again in a second)
     if (!filling && room <= 0) return;
     for (const m of this.queue) {
-      if (!this.byId.has(m.id)) continue;
+      if (!this.due(m.id)) continue;
       const n = this.count(m.category);
       if (filling ? n >= (this.plan.get(m.category) ?? 0) : n < 1) continue;
       // (a rare one waits while the places fill up if its category has one in)
@@ -291,9 +311,15 @@ export class CarPool {
     if (this.state.get(m.id) === "leaving") { arrive(); return; }
     this.state.set(m.id, "coming");
     this.coming++;
-    void this.o.load(m.id).then(ok => {
+    void this.fetch(m.id).then(ok => {
       this.coming--;
-      if (!ok) { this.state.delete(m.id); this.byId.delete(m.id); return; }
+      if (!ok) {
+        // (to the queue's end: one that never comes doesn't keep the others waiting)
+        this.miss(m.id);
+        const q = this.queue.indexOf(m);
+        if (q >= 0) this.queue.push(...this.queue.splice(q, 1));
+        return;
+      }
       arrive();
     });
   }
@@ -311,12 +337,12 @@ export class CarPool {
    * they're fetched and held while it is, without the model coming into play.
    */
   need(id: string): void {
-    if (this.state.has(id) || !this.byId.has(id)) return;
+    if (this.state.has(id) || !this.byId.has(id) || !this.due(id)) return;
     this.state.set(id, "coming");
     this.coming++;
-    void this.o.load(id).then(ok => {
+    void this.fetch(id).then(ok => {
       this.coming--;
-      if (!ok) { this.state.delete(id); this.byId.delete(id); return; }
+      if (!ok) { this.miss(id); return; }
       this.state.set(id, "leaving");
       this.lingering.push({ id, idle: 0 });
     });
@@ -325,7 +351,7 @@ export class CarPool {
   /** what it's doing (a readout, and tests) */
   debug(): { playing: string[]; lingering: string[]; queue: string[]; met: number; of: number; swaps: number; clock: number } {
     return {
-      playing: this.playing.map(m => m.id), lingering: this.lingering.map(l => l.id), queue: this.queue.filter(m => this.byId.has(m.id)).map(m => m.id),
+      playing: this.playing.map(m => m.id), lingering: this.lingering.map(l => l.id), queue: this.queue.map(m => m.id),
       met: this.met.size, of: this.models.length, swaps: this.swaps, clock: Math.round(this.clock),
     };
   }

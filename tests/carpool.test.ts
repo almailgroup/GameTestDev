@@ -269,6 +269,27 @@ describe("nothing in use is taken away", () => {
     expect(r.twice).toBe(false);
   });
 
+  it("ten minutes with no signal: once it's back every model comes again, a car left behind's too", async () => {
+    let up = true, broken = "";
+    const r = rig({ models: BIG, load: async id => up && id !== broken });
+    await r.pool.start();
+    const run = async (s: number) => { for (let i = 0; i < s; i++) { r.pool.update(1, 0, 0); await Promise.resolve(); await Promise.resolve(); } };
+    await run(300);
+    up = false;
+    const left = r.pool.debug().queue[0]!;
+    r.pool.need(left);
+    await run(600);
+    expect(r.pool.holds(left)).toBe(false);
+    // (and one whose file never comes keeps none of the others waiting)
+    broken = r.pool.debug().queue[1]!;
+    up = true;
+    r.pool.need(left);
+    await run(3);
+    expect(r.pool.holds(left)).toBe(true);
+    await run(3600);
+    expect(r.pool.debug().met).toBe(BIG.length - 1);
+  });
+
   it("a car left behind whose model has gone brings its shapes back when it's needed, without the model coming into play", async () => {
     const r = rig({ first: 12 });
     await r.pool.start();
