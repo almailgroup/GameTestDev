@@ -6,6 +6,8 @@ import {
   ALIGHT_SPEED, canBoard, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, heldPush, nearestVehicle, parkingCandidates, pushedAway,
   shoreStop, stranded, uprightness, waterDepth, type DriverInput, type DriverWish, type VehicleSpot,
 } from "../../engine/vehicle/logic";
+import { easePedal, FOOT, hornNote, settleStop, steerSmooth, type Hands, type Roll } from "../../engine/vehicle/logic";
+import { Stalk, type Signal } from "../../engine/vehicle/stalk";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import { approachSpot, boardingScript, jackScript, newSample, roomNeeded, seatedScript, type BoardScript, type Person, type Start, type V3 } from "../../engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
@@ -19,6 +21,8 @@ import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { PlatePair, plateFor, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { blinkAt } from "../../world/traffic/carGlow";
+import { ENV } from "../../world/env/shared";
 import { loadNear, modelReady, modelsPending } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
@@ -112,6 +116,10 @@ export interface DriveOptions {
   weather?: () => { wet: number; windX: number; windZ: number };
   /** what the tyres of the car being driven sound like now (each frame) */
   tyres?: (dt: number, h: Heard, wet: number) => void;
+  /** the horn of the car being driven, each frame: `on` while it's pressed, where the car is, and its lower note, Hz */
+  horn?: (on: boolean, x: number, z: number, pitch: number, dt: number) => void;
+  /** an indicator's relay, heard in the cabin: its tick as the lamps come on, its tock as they go out */
+  tick?: (tock: boolean) => void;
   /** a phone: fewer marks and puffs */
   mobile?: boolean;
 }
@@ -164,6 +172,8 @@ interface Car {
   rigWheelOf: number[];
   /** taken from the traffic: its driver, still in it (or being pulled out) */
   npc: TakenDriver | null;
+  /** its hazard lights left on (they stay on when the driver gets out) */
+  hazards?: boolean;
 }
 
 /** a place vehicles get parked round, the first time the player comes near */
@@ -189,6 +199,8 @@ const DRAWN = 900;
 const LIVE_MAX = 3;
 /** hold the right stick this long to bring a vehicle, s */
 const SUMMON_HOLD = 0.8;
+/** seconds the main beam stays on for a tap of its button (one clear flash) */
+const FLASH_TAP = 0.25;
 /** the road grid's square, m */
 const CELL = 64;
 /** parked vehicles this near the player are drawn as rigs (at most `RIG_MAX`, the nearest), and go back to plain beyond `RIG_OUT`, m */
@@ -266,6 +278,24 @@ export class Drive {
   private knock = 0;
   /** told of each hard knock to the vehicle driven: its change of speed (m/s) and where */
   onImpact: ((dv: number, at: THREE.Vector3) => void) | null = null;
+  /** told once as the horn of the car being driven starts: where the car is and the way it faces */
+  onHorn: ((x: number, z: number, yaw: number, y: number) => void) | null = null;
+  /** told once for each flash of its main beam: the same */
+  onFlash: ((x: number, z: number, yaw: number, y: number) => void) | null = null;
+  /** the indicator stalk and the hazard switch of the car being driven */
+  private readonly stalk = new Stalk();
+  private horning = false;
+  /** the main beam held on; seconds a tap's flash has still to run; and the lamps lit at the last look (for the relay's tick) */
+  private flashing = false;
+  private flashLeft = 0;
+  private blinkLit = false;
+  /** the pedals under keys (how far down each is), and the triggers' own pull as `steer` last read them */
+  private readonly foot = { gas: 0, brake: 0, rt: 0, lt: 0 };
+  private readonly asked: DriverWish = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  /** the steering in the driver's hands (logic.ts `steerSmooth`) */
+  private readonly rack: Hands = { at: 0, rate: 0 };
+  /** how its last stop's going (settleStop) */
+  private readonly roll: Roll = { v: 0, t: 0 };
 
   constructor(private readonly o: DriveOptions) {
     this.probe = new StaticProbe(o.world);
@@ -384,9 +414,60 @@ export class Drive {
       else if (pressed && this.nearTake && !this.taking) this.takeTraffic(this.nearTake.uid);
     }
     // bring a vehicle: B, or the right stick held in
-    this.summonHeld = game && input.padHeld("RS") ? this.summonHeld + dt : 0;
+    this.summonHeld = game && !this.driven && input.padHeld("RS") ? this.summonHeld + dt : 0;
     if (game && !this.driven && (input.tapped("KeyB") || (this.summonHeld >= SUMMON_HOLD && this.summonHeld - dt < SUMMON_HOLD))) { if (at === "inside") this.o.toast("Go outside to bring a vehicle"); else this.summon(); }
+    this.switches(dt, game);
     this.showGauge();
+  }
+
+  /**
+   * The driver's other switches, once a frame: the horn (the left stick pressed in, or B) for as
+   * long as it's held; the main beam flashed (the right stick pressed in, or F), a tap a quarter of
+   * a second; the indicators (the D-pad's left and right, or Z and C: again for off) and the hazard
+   * lights (its down, or X). Only at the wheel: on foot those buttons are the walker's.
+   */
+  private switches(dt: number, game: boolean): void {
+    const { input } = this.o, c = this.driven;
+    const at = game && !!c && !this.board;
+    const horn = at && (input.padHeld("LS") || input.keyHeld("KeyB"));
+    const flash = at && (input.padHeld("RS") || input.keyHeld("KeyF"));
+    if (c) {
+      if (horn && !this.horning) this.onHorn?.(c.pos.x, c.pos.z, yawOf(c.rot), c.pos.y);
+      if (flash && !this.flashing) { this.flashLeft = FLASH_TAP; this.onFlash?.(c.pos.x, c.pos.z, yawOf(c.rot), c.pos.y); }
+      if (horn || this.horning) this.o.horn?.(horn, c.pos.x, c.pos.z, hornNote(c.spec.mass), dt);
+    } else if (this.horning) this.o.horn?.(false, 0, 0, 0, dt);
+    this.horning = horn;
+    this.flashing = flash;
+    this.flashLeft = Math.max(0, this.flashLeft - dt);
+    if (at) {
+      if (input.padTapped("Left") || input.tapped("KeyZ")) this.stalk.press(1);
+      if (input.padTapped("Right") || input.tapped("KeyC")) this.stalk.press(-1);
+      if (input.padTapped("Down") || input.tapped("KeyX")) this.stalk.toggleHazards();
+    }
+    // the relay, in step with the lamps: a tick as they come on, a tock as they go out
+    const on = !!c && this.stalk.lamps !== 0, lit = on && blinkAt(ENV.time.value) > 0.5;
+    if (on && lit !== this.blinkLit) this.o.tick?.(!lit);
+    this.blinkLit = lit;
+  }
+
+  /** The driver's switches as they are (for the screen, and tests): what the indicators show (+1 left, −1 right, 2 both), the main beam, the horn. */
+  get switched(): { signal: Signal; flash: boolean; horn: boolean } {
+    return { signal: this.driven ? this.stalk.lamps : 0, flash: this.flashing || this.flashLeft > 0, horn: this.horning };
+  }
+
+  /**
+   * What's asked of the car this step, as feet give it: a pedal under a key goes down and comes up
+   * over a foot's own time, not all at once (a trigger's pull is passed as it's given, and so is a
+   * playtest's wish).
+   */
+  private footed(dt: number): DriverWish {
+    if (this.forced) return this.forced;
+    const w = this.wish, f = this.foot, a = this.asked;
+    const rt = Math.min(f.rt, w.throttle), lt = Math.min(f.lt, w.brake);
+    f.gas = easePedal(f.gas, w.throttle > rt + 1e-3, dt, FOOT.gasDown, FOOT.gasUp);
+    f.brake = easePedal(f.brake, w.brake > lt + 1e-3, dt, FOOT.brakeDown, FOOT.brakeUp);
+    a.throttle = Math.max(rt, f.gas); a.brake = Math.max(lt, f.brake); a.steer = w.steer; a.handbrake = w.handbrake;
+    return a;
   }
 
   /**
@@ -417,6 +498,7 @@ export class Drive {
     const rt = Math.max(0, (input.padValue("RT") - 0.05) / 0.95), lt = Math.max(0, (input.padValue("LT") - 0.05) / 0.95);
     const throttle = Math.max(key("KeyW", "ArrowUp") ? 1 : 0, rt);
     const brake = Math.max(key("KeyS", "ArrowDown") ? 1 : 0, lt);
+    this.foot.rt = rt; this.foot.lt = lt;
     const stopping = this.leaving || paused;
     this.wish = {
       throttle: stopping ? 0 : throttle,
@@ -440,8 +522,14 @@ export class Drive {
       const live = c.live;
       if (!live) continue;
       if (c === this.driven) {
-        const d = driverInput(this.board ? { throttle: 0, brake: 0, steer: 0, handbrake: true } : this.currentWish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed, c.spec);
-        this.steerNow = d.right;
+        if (this.board) this.foot.gas = this.foot.brake = 0;
+        const wish = this.board ? { throttle: 0, brake: 0, steer: 0, handbrake: true } : this.footed(dt);
+        const d = settleStop(driverInput(wish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed, c.spec), live.forwardSpeed, dt, this.roll);
+        // (the wheel in hands: no start or stop in a step; put straight by getting in or out, it's there at once)
+        const h = this.rack;
+        if (h.at !== this.steerNow) { h.at = this.steerNow; h.rate = 0; }
+        this.steerNow = d.right = steerSmooth(h, wish.steer, live.forwardSpeed, dt, c.spec);
+        this.stalk.step(dt, c.pos.x, c.pos.z, yawOf(c.rot), live.forwardSpeed, this.steerNow);
         live.input(d);
         this.lastIn = d;
       } else live.input({ forward: 0, right: 0, brake: 1, handBrake: 1 });
@@ -515,7 +603,7 @@ export class Drive {
         c.rig.root.visible = m.visible;
         m.visible = false;
         // (one taken from the traffic, its driver still at the wheel: its engine running, the brake on)
-        if (c !== this.driven) c.rig.lights.set(c.npc?.inside ? { head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake: 1, reverse: 0, drl: 1 } : { head: 0, brake: 0, reverse: 0, drl: 0 }, dt);
+        if (c !== this.driven) c.rig.lights.set(c.npc?.inside ? { head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake: 1, reverse: 0, drl: 1 } : { head: 0, brake: 0, reverse: 0, drl: 0, indicator: c.hazards ? 2 : 0 }, dt);
       }
       // stopped with nobody in it: parked again
       if (c.live && c !== this.driven) {
@@ -561,7 +649,7 @@ export class Drive {
     }
     // the headlights' beam at night (a rigged car lights the road with its own lamps: this one's only for one without)
     const night = c.rig ? 0 : this.o.night();
-    this.lamp.intensity = night > 0.05 ? 260 * night : 0;
+    this.lamp.intensity = night > 0.05 ? 260 * night * (this.flashing || this.flashLeft > 0 ? 2.2 : 1) : 0;
     if (night > 0.05) {
       this.lamp.position.set(m.position.x + fx * (c.spec.length / 2 - 0.2), m.position.y + 0.9, m.position.z + fz * (c.spec.length / 2 - 0.2));
       this.lamp.target.position.set(m.position.x + fx * 24, m.position.y - 0.5, m.position.z + fz * 24);
@@ -844,6 +932,8 @@ export class Drive {
     this.leaving = false;
     this.steerNow = 0;
     this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+    this.stalk.cancel();
+    this.stalk.hazards = !!c.hazards;
     this.nearCar = null;
     this.approach = null;
     this.showPrompt(null);
@@ -954,6 +1044,10 @@ export class Drive {
     this.driven = null;
     this.leaving = false;
     this.steerNow = 0;
+    // (the indicator's off with the driver gone; hazard lights left on stay on)
+    c.hazards = this.stalk.hazards;
+    this.stalk.cancel();
+    this.stalk.hazards = false;
     this.board = null;
     this.seated = null;
     if (c.rig) {
@@ -1123,7 +1217,7 @@ export class Drive {
     const reverse = live && live.engine.gear < 0 && (this.lastIn.forward < -0.05 || fwd < -0.3) ? 1 : 0;
     const brake = this.board ? 0 : THREE.MathUtils.clamp(this.lastIn.brake, 0, 1);
     // (the running lamps on: the engine's running)
-    rig.lights.set({ head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake, reverse, drl: 1 }, dt);
+    rig.lights.set({ head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake, reverse, drl: 1, indicator: this.stalk.lamps, flash: this.flashing || this.flashLeft > 0 ? 1 : 0 }, dt);
   }
 
   private dropRig(c: Car): void {

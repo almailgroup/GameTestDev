@@ -43,6 +43,8 @@ export function drivingShare(way: "in" | "out", t: number, total: number): numbe
 /** The vehicle's outside (to keep the camera out of it), m. */
 export interface Outside { length: number; width: number; top: number; mid: number }
 
+/** it looks back over the tail reversing faster than this (m/s), forwards again slower than that; and the seconds it takes to swing round */
+const AFT_AT = -4, AFT_OFF = -2, AFT_SWING = 1.1;
 /** how far down it looks, driving, left alone, and how far the look turns up and down from that */
 const PITCH = 0.16, LOOK = { min: -0.15, max: 0.9 };
 /** it looks at a point this far over what it goes round */
@@ -51,6 +53,9 @@ const RAISE = 0.2;
 export class ChaseCam {
   /** radians: the way it looks (0 along +z) */
   private yaw = 0;
+  /** looking back over the tail (reversing fast): asked for, and how far round it's swung, 0 … 1 */
+  private aftWant = false;
+  private aft = 0;
   private lookYaw = 0;
   private lookPitch = 0;
   private idle = 0;
@@ -160,10 +165,14 @@ export class ChaseCam {
     } else this.homing = 0;
     if (!this.touched) this.settle(dt, board ? s : null);
     if (!board) this.lookPitch += (THREE.MathUtils.clamp(this.lookPitch, LOOK.min, LOOK.max) - this.lookPitch) * (1 - Math.exp(-dt * 2));
-    const target = chaseYaw(yaw, speed, 0);
+    // reversing fast it looks back over the tail, and forwards again once that's over: swung round
+    // in about a second, gathering way and easing in (all at once, it's a lurch of the whole picture)
+    if (speed < AFT_AT) this.aftWant = true; else if (speed > AFT_OFF) this.aftWant = false;
+    this.aft = this.placed ? THREE.MathUtils.clamp(this.aft + (this.aftWant ? dt : -dt) / AFT_SWING, 0, 1) : this.aftWant ? 1 : 0;
+    const target = chaseYaw(yaw, 0, 0);
     // swings round after it: faster the faster it goes
     this.yaw = this.placed ? turnToward(this.yaw, target, 1 - Math.exp(-dt * (2.2 + fast * 0.08))) : target;
-    const yawNow = this.yaw + this.lookYaw, pitch = PITCH + this.lookPitch;
+    const yawNow = this.yaw + this.lookYaw + Math.PI * THREE.MathUtils.smoothstep(this.aft, 0, 1), pitch = PITCH + this.lookPitch;
     // what it goes round: the vehicle's middle; getting in or out, from over the shoulder of whoever's doing it to that
     const want = this.want.set(at.x, at.y + height * 0.62, at.z);
     if (board) {

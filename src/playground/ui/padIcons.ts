@@ -30,6 +30,11 @@ function stick(b: string): string {
   return svg(24, `<circle cx="12" cy="12" r="10.5" fill="#1d2227" stroke="#8a939c" stroke-width="1.2"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#5d666f" stroke-width="1"/>${text(12, b, "#fff", 8.5)}`, `${b[0] === "L" ? "left" : "right"} stick`);
 }
 
+/** a stick pressed in (L3, R3): its cap lit, as the D-pad's lit arm */
+function stickPress(b: string): string {
+  return svg(24, `<circle cx="12" cy="12" r="10.5" fill="#1d2227" stroke="#8a939c" stroke-width="1.2"/><circle cx="12" cy="12" r="7" fill="#fff"/>${text(12, b, "#1d2227", 8.5)}`, `${b[0] === "L" ? "left" : "right"} stick pressed`);
+}
+
 function dpad(lit: ("up" | "down" | "left" | "right")[], label: string): string {
   const arm = (d: string, path: string) => `<path d="${path}" fill="${lit.includes(d as never) ? "#fff" : "#1d2227"}" stroke="#8a939c" stroke-width="1"/>`;
   return svg(24, [
@@ -48,12 +53,13 @@ function menu(): string {
   return svg(24, `<circle cx="12" cy="12" r="10.5" fill="#1d2227" stroke="#8a939c" stroke-width="1"/><path d="M7 8.5 H17 M7 12 H17 M7 15.5 H17" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>`, "Menu button");
 }
 
-/** The icon for a button by its name in PAD_HELP (A, LB, RT, LS, ↑, ← →, View, Menu ...). */
+/** The icon for a button by its name in PAD_HELP (A, LB, RT, LS, L3, ↑, ← →, View, Menu ...). */
 export function padIcon(name: string): string {
   if (name in FACE) return face(name);
   if (name === "LB" || name === "RB") return bumper(name);
   if (name === "LT" || name === "RT") return trigger(name);
   if (name === "LS" || name === "RS") return stick(name);
+  if (name === "L3" || name === "R3") return stickPress(name);
   if (name === "View") return view();
   if (name === "Menu") return menu();
   const lit: ("up" | "down" | "left" | "right")[] = [];
