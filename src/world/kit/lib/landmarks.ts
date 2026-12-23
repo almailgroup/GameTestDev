@@ -515,6 +515,15 @@ export function waterTowers(k: Kit, n: number, seed: number): void {
   k.box(gx, 3.6, gz, 9.6, 0.25, 6.6, "#c9c0a8");
   panel(k, gx - 2, 0, gz + 3.03, 1.6, 2.2, "#4f6e86");
   panel(k, gx + 2, 1.2, gz + 3.03, 1.8, 1.1, GLASS, { gloss: 0.7 });
+  k.box(gx, 0, gz, 9.12, 0.35, 6.12, "#a49a84");
+  k.lod(2);
+  // (the door's frame and its louvres, the window's frame, sill and middle; louvred openings in the ends for the pumps' air)
+  for (const e of [-0.86, 0.86]) k.box(gx - 2 + e, 0, gz + 3.05, 0.12, 2.3, 0.14, "#d8d2c2");
+  k.box(gx - 2, 2.2, gz + 3.05, 1.84, 0.12, 0.14, "#d8d2c2");
+  for (let i = 0; i < 6; i++) k.box(gx - 2, 0.55 + i * 0.12, gz + 3.05, 1.1, 0.05, 0.05, "#3f5a70");
+  k.box(gx + 2, 1.1, gz + 3.08, 2.1, 0.1, 0.24, "#d8d2c2"); k.box(gx + 2, 2.28, gz + 3.05, 1.96, 0.1, 0.12, "#d8d2c2");
+  for (const e of [-0.93, 0, 0.93]) k.box(gx + 2 + e, 1.2, gz + 3.05, 0.08, 1.1, 0.1, "#d8d2c2");
+  for (const e of [-1, 1]) for (let i = 0; i < 7; i++) k.box(gx + e * 4.52, 1.5 + i * 0.17, gz, 0.1, 0.07, 2.6, "#8f8a7c");
   // the fence: a low wall and rails, open at the gate on the street side
   const gate = 7, side = (len: number, front: boolean) => {
     for (const [a, b] of front ? [[-len / 2, -gate / 2], [gate / 2, len / 2]] : [[-len / 2, len / 2]]) {
