@@ -147,8 +147,13 @@ export function steerSmooth(hands: Hands, wish: number, speed: number, dt: numbe
 
 /** a stop's eased from this speed down, m/s; rolling slower than `STOPPED` it's as good as stopped: the other gear's taken */
 export const SOFT = 3, STOPPED = 0.25;
-/** the share of the brakes still on as it comes to rest (enough to hold it on any road's slope) */
+/** the share of the brakes still on as it comes to rest (enough on any road; not on a steep ramp or bank: see `Roll`) */
 const LAST = 0.3;
+/** eased brakes that haven't slowed it by this much (m/s) in this long (s) aren't going to stop it: it's on a steep slope */
+const SLOWS = 0.05, STEEP = 0.3;
+
+/** kept from step to step by `settleStop`: the slowest it's been rolling (m/s), and how long since it last got slower (s) */
+export interface Roll { v: number; t: number }
 
 /**
  * The last of a stop, and the turn from braking into going the other way. `pedals` holds the brakes
@@ -156,13 +161,21 @@ const LAST = 0.3;
  * the nose dives, then springs up. Here, for the car being driven, the brakes ease off with the last
  * few km/h (as a chauffeur stops: about a quarter of a metre further), stay on until it's all but
  * still, and fade out as the other gear takes up. Changes `d` (what `driverInput` gave) and returns it.
+ * With `roll`: on a slope too steep for the eased brakes to stop it, the pedals are left as they
+ * were (brakes full on, then the other gear), till it's going the way it's asked to.
  */
-export function settleStop(d: DriverInput, forwardSpeed: number): DriverInput {
+export function settleStop(d: DriverInput, forwardSpeed: number, dt = 0, roll?: Roll): DriverInput {
   const v = Math.abs(forwardSpeed);
-  if (v >= SOFT) return d;
   // (asked to go against the way it's rolling: the pedal that stopped it, still held)
   const against = d.forward * forwardSpeed < 0;
-  if (!against && (d.forward !== 0 || d.brake <= 0)) return d;
+  if (v >= SOFT || (!against && (d.forward !== 0 || d.brake <= 0))) {
+    if (roll) { roll.v = v; roll.t = 0; }
+    return d;
+  }
+  if (roll) {
+    if (roll.t >= STEEP) return d;
+    if (v < roll.v - SLOWS) { roll.v = v; roll.t = 0; } else roll.t += dt;
+  }
   const pedal = against ? Math.abs(d.forward) : d.brake;
   if (v > STOPPED) {
     d.brake = pedal * (LAST + (1 - LAST) * ((v - STOPPED) / (SOFT - STOPPED)));

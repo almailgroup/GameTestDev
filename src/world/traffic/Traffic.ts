@@ -14,7 +14,7 @@ import { shownTurn, spokeBlur, STANDING } from "./tyreSquash";
 import { GroundShade } from "./groundShade";
 import { signalSpots } from "./signalSpots";
 import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhythm";
-import { BLEN, BMAX, BTX, BTZ, BX, BZ, FIRM, bendAt, bendCurve, bendOver, bendSet, bendStep, easeAcc, laneRun, laneSecs, sweep, sweepAt, sweepBend, sweepSlope } from "./glide";
+import { BLEN, BMAX, BR0, BR1, BTX, BTZ, BX, BZ, FIRM, bendAt, bendCurve, bendLike, bendOver, bendSet, bendStep, easeAcc, laneRun, laneSecs, sweep, sweepAt, sweepBend, sweepSlope } from "./glide";
 
 /**
  * The traffic around the player: Kuwait's vehicles driving the road network, on the right.
@@ -77,6 +77,8 @@ const JOIN = 14;
 const CELL = 128;
 /** how drivers follow: seconds behind the one ahead, the gap when stopped (m), easy and hardest braking (m/s²) */
 const HEADWAY = 1.1, STILL = 2, BRAKE = 3, HARD = 9;
+/** the braking that opens the gap to one that's got in close ahead, m/s² */
+const EASED = 2.4;
 /** out of room, a vehicle stands on its brakes (m/s²) and may use up this much of the margin it keeps (m) before it's stopped dead */
 const PANIC = 14, SLACK = 0.25;
 /** headlamps light the road under vehicles this near the focus, m */
@@ -99,8 +101,8 @@ const ARM = 16, MERGE = 55, SEE = 130;
 const EASY = 3.4;
 /** seconds a vehicle is refused its turn at a junction before it takes it */
 const STALE = 40;
-/** turning back through a median: how much of the inside lane's traffic does (about one in ten), how far before the opening's middle the turn starts (m), and how fast it's taken (m/s) */
-const U_SHARE = 0.1, U_LEAD = 6.5, U_SPEED = 4;
+/** turning back through a median: how much of the inside lane's traffic does (about one in five of those that can), how far before the opening's middle the turn starts (m), and how fast it's taken (m/s) */
+const U_SHARE = 0.22, U_LEAD = 6.5, U_SPEED = 4;
 /** drivers think about an opening from this far off, m: far enough to come down to the turn's speed gently from a main road's */
 const U_SEE = 240;
 /** kept waiting this long at an opening for a gap to turn in, a driver thinks better of it and drives on, s */
@@ -117,6 +119,18 @@ const SIGNAL = 1.5, SIGNAL_ON = 0.5;
 const ROUND_IN = 30, ROUND_SECS = 4, ROUND_BACK = 9.5;
 /** a driver hooted or flashed at keeps up with the road's speed for this long, s; the hoot reaches this far ahead, m */
 const HURRY = 12, HEARD = 40;
+/** a turn's made wider, where the roads have the length for it, till it's taken at this (m/s); its curve starts and ends no further from the junction than this, and one straight on into the next road no further than that, m */
+const TURN_GOAL = 4.4, TURN_WIDE = 15, RUN_ON = 45;
+/** a piece of road shorter than this between two junctions is only a part of them: a turn onto it carries straight on to where it leads, m */
+const SCRAP = 6;
+/** a piece of road shorter than this is only a way across a junction or through a median: a left turn at its end is made from whichever lane, m */
+const CUT = 22;
+/** a turn that can't be made faster than this, however wide it's taken, isn't one a car would make (if there's any other way to go), m/s */
+const CRAMPED = 1.6;
+/** a driver on the way into a junction has made up their mind where stopping would take more than this, m/s² */
+const SURE = 2.8;
+/** who's kept waiting this long at a junction gets its turn before the bigger road's traffic, s */
+const FAIR = 5;
 /** which road's traffic goes first where two cross */
 const RANK: Record<Road["kind"], number> = { track: 0, street: 1, main: 2, highway: 3 };
 
@@ -155,6 +169,8 @@ class Path {
   mark = 0;
   /** the nodes at its start and end (roads that come as a graph), or null */
   readonly nodes: [number, number] | null;
+  /** how fast a vehicle may come onto it heading for its start (0) and its end (1), in each lane, to be down to what's ahead in good time (`pace`: worked out when first wanted) */
+  readonly paces: (number[] | null)[] = [null, null];
   /** taken away (its group of roads let go) */
   gone = false;
 
@@ -280,7 +296,20 @@ interface Link {
   vt: number;
   /** it swings round onto the same road's other side, across all the lanes on the way to its own */
   round?: boolean;
+  /** the scrap of road between two junctions it goes over on the way */
+  over?: Path;
+  /** the lane each lane of the road it leaves leads into, going more or less straight on (null: the same one) */
+  onto: number[] | null;
+  /** the turns into it worked out so far: one for each lane it's made from and to */
+  fits: Fit[];
 }
+
+/**
+ * A turn into a link, from one lane to another: how far before the end of its road it starts, where
+ * along the new one it comes out, how long it is, how fast it's comfortably taken (m/s), its curve's
+ * shape (glide.ts), where it starts, is half-way, and ends, and the indicator for it (0: it's as good as straight on).
+ */
+interface Fit { key: number; lead: number; entry: number; tl: number; tv: number; r0: number; r1: number; ax: number; az: number; mx: number; mz: number; bx: number; bz: number; ind: number }
 
 /**
  * A vehicle as `near` reports it: `id` is its own for as long as it's about (then another's), `uid`
@@ -406,6 +435,15 @@ class Car {
   link: Link | null = null;
   /** how far before the end of its road it starts into that link (further, in an inside lane turning right) */
   lead = 0;
+  /** the turn it's to make at the end of its road; the one it has its turn at the junction for, and the road and way it came to it by; whether it's in the junction yet; and metres to where its turn starts */
+  fit: Fit | null = null;
+  jf: Fit | null = null;
+  jp: Path | null = null;
+  jd = 1;
+  within = false;
+  left = 0;
+  /** where the turn it's chosen comes out along the next road */
+  tn = 0;
   /** the junction it has its turn at, and when it first asked for one at the junction ahead and was refused (the clock then; 0: it hasn't) */
   jn: Junction | null = null;
   asked = 0;
@@ -442,6 +480,8 @@ class Car {
   cap = Infinity;
   /** whether traffic was passing through the junction ahead when it last looked */
   cross = false;
+  /** still in one turn, it may have to wait before the next, a short way on */
+  balk = false;
   /** the indicator its turn has on (0: it's going straight on) */
   turnInd = 0;
   y0 = 0; y1 = 0;
@@ -532,7 +572,7 @@ const FRACTIONS = [
   "head", "brakeT", "s", "lat", "lo", "hi", "v", "keen", "accel", "acc", "off", "offTo", "su", "run", "quick", "lean", "per",
   "sigT", "jam", "hurry", "x", "y", "z", "hx", "hz", "slope", "gear", "spin", "steer", "blur", "px", "pz", "phx", "phz",
   "lead", "asked", "gap", "late", "tu", "tl", "tg", "entry", "turnL", "wait", "patience", "push", "stuck", "phase", "stopIn",
-  "dwell", "crashT", "knock", "qx", "qy", "qz", "qw",
+  "dwell", "crashT", "knock", "left", "tn", "tv", "cap", "turnV", "qx", "qy", "qz", "qw",
 ] as const;
 function fractions(c: Car): Car {
   for (const k of FRACTIONS) { const was = c[k]; c[k] = 0.5; c[k] = was; }
@@ -544,8 +584,8 @@ function fractions(c: Car): Car {
  * fraction would change over every link made till then.)
  */
 const LINK_SHAPES: readonly Link[] = [
-  { path: null!, dir: 1, entry: 0.5, junction: null, ex: 0.5, ez: 0.5, reach: 0.5, side: 1, lead: 0.5, adv: 0.5, straight: 0.5, w: 0.5, vt: 0.5 },
-  { path: null!, dir: 1, entry: 0.5, junction: null, ex: 0.5, ez: 0.5, reach: 0.5, side: 1, lead: 0.5, adv: 0.5, straight: 0.5, w: 0.5, vt: 0.5, round: true },
+  { path: null!, dir: 1, entry: 0.5, junction: null, ex: 0.5, ez: 0.5, reach: 0.5, side: 1, lead: 0.5, adv: 0.5, straight: 0.5, w: 0.5, vt: 0.5, onto: null, fits: [] },
+  { path: null!, dir: 1, entry: 0.5, junction: null, ex: 0.5, ez: 0.5, reach: 0.5, side: 1, lead: 0.5, adv: 0.5, straight: 0.5, w: 0.5, vt: 0.5, round: true, onto: null, fits: [] },
 ];
 
 /**
@@ -599,11 +639,20 @@ function rotMatrix(m: Float32Array, o: number, x: number, y: number, z: number, 
   m[o + 8] = 2 * (x * z + w * y); m[o + 9] = 2 * (y * z - w * x); m[o + 10] = 1 - 2 * (x * x + y * y); m[o + 11] = 0;
 }
 
-/** How hard a driver doing `v` brakes for something `gap` metres ahead doing `vl` (0 or less, m/s²). */
+/**
+ * How hard a driver doing `v` brakes for something `gap` metres ahead doing `vl` (0 or less, m/s²).
+ * Closer behind it than they like (it's pulled in ahead, say), they drop back gently: no harder than
+ * `EASED`, unless it takes more to be down to its speed before they reach it.
+ */
 function follow(v: number, gap: number, vl: number, c: Car, still = STILL): number {
   const want = still + Math.max(0, v * HEADWAY + v * (v - vl) / (2 * Math.sqrt(c.accel * BRAKE)));
-  const g = gap > 0.05 ? gap : 0.05;
-  return -c.accel * want * want / (g * g);
+  const g = gap > 0.05 ? gap : 0.05, like = c.accel * want * want / (g * g);
+  if (like <= EASED) return -like;
+  // (its foot takes a moment to come down on the brake: that much of the way is gone)
+  const dv = v > vl ? v - vl : 0, left = gap - 0.6 * still - 0.35 * dv, need = 1.2 * dv * dv / (2 * (left > 0.4 ? left : 0.4));
+  // (what stands still, or nearly, is come up to as firmly as an ordinary stop)
+  const most = EASED + (v > 0 ? dv / v : 0) * 2;
+  return -(like < need || like < most ? like : need > most ? need : most);
 }
 
 /** Work out the strip of road a vehicle takes up, its lane's middle being at `mid`. */
@@ -648,9 +697,12 @@ function bendSpeed(c: Car, p: Path, v0: number): number {
   return v0;
 }
 
-/** How likely a vehicle in `lane` of `lanes` is to take this way on: straight on as it comes, a turn mostly from the lane on its side. */
-const odds = (l: Link, lane: number, lanes: number, other: number): number =>
-  l.w * (l.straight > 0.75 ? 1 : l.side > 0 ? (lane === lanes - 1 ? 1 : other) : lane === 0 ? 1 : other);
+/** How fast the curve `bendSet` just made can be taken: no faster than pulls `SIDE` sideways, or swings it round at `SPIN`, where it's sharpest. */
+const speedRound = (link: Link): number => Math.min(link.vt, Math.sqrt(SIDE / Math.max(BMAX, 1e-5)), SPIN / Math.max(BMAX, 1e-5));
+
+/** How likely a vehicle in `lane` of a road is to take this way on: straight on as it comes, a turn mostly from the lane on its side. */
+const odds = (l: Link, lane: number, p: Path, other: number): number =>
+  l.w * (l.straight > 0.75 ? 1 : l.side > 0 ? (lane === p.lanes - 1 ? 1 : other) : lane === 0 || p.len < CUT ? 1 : other);
 
 /** The way a road leaves its end `e` (1: its last point): a unit vector, back along the road. */
 function away(p: Path, e: number): { hx: number; hz: number } {
@@ -672,7 +724,57 @@ function roundTo(kind: VehicleKind, p: Path, from: number): number {
 function laneOn(c: Car, link: Link): number {
   const lanes = link.path.lanes;
   if (link.straight < -0.5) { const lane = roundTo(c.kind, link.path, c.lane); return lane < 0 ? lanes - 1 : lane; }
-  return c.kerb ? lanes - 1 : Math.min(c.lane, lanes - 1);
+  return c.kerb ? lanes - 1 : landing(link, c.lane);
+}
+
+/** The lane one lane of a road leads into through a link: the one that lies nearest straight on, or the same one round a turn. */
+function landing(link: Link, lane: number): number {
+  const lanes = link.path.lanes, on = link.onto ? link.onto[lane] : undefined;
+  return on !== undefined ? on : Math.min(lane, lanes - 1);
+}
+
+/**
+ * Going straight on from one road into another with other lanes: which each leads into (the nearest
+ * across the road), or null where it's lane for lane. Without it the inside lane would swerve right
+ * across a wider road, at speed, to be in its inside lane.
+ */
+function lanesOnto(p: Path, dir: number, q: Path, d: number, straight: number, left: boolean): number[] | null {
+  const out: number[] = [];
+  // (turning left into the short way through a median: in its far lane, which leaves the most room to swing round into the next)
+  if (straight <= 0.75 && left && q.len < CUT && q.lanes > 1) { for (let i = 0; i < p.lanes; i++) out.push(q.lanes - 1); return out; }
+  if (straight <= 0.75 || (p.lanes === q.lanes && p.twoWay === q.twoWay)) return null;
+  for (let i = 0; i < p.lanes; i++) {
+    const at = p.offset(dir, i) * (p.twoWay ? dir : 1);
+    let best = Infinity, to = 0;
+    for (let k = 0; k < q.lanes; k++) {
+      const off = Math.abs(q.offset(d, k) * (q.twoWay ? d : 1) - at);
+      if (off < best + 0.05) { best = off; to = k; }
+    }
+    out.push(to);
+  }
+  return out;
+}
+
+/** Do two turns' ways cross, or run into one? (Each taken as two straight lines, by way of its middle: near enough to keep two apart.) */
+function crossing(a: Fit, b: Fit): boolean {
+  if ((a.bx - b.bx) ** 2 + (a.bz - b.bz) ** 2 < 6.5) return true;
+  return meet(a.ax, a.az, a.mx, a.mz, b.ax, b.az, b.mx, b.mz) || meet(a.ax, a.az, a.mx, a.mz, b.mx, b.mz, b.bx, b.bz)
+    || meet(a.mx, a.mz, a.bx, a.bz, b.ax, b.az, b.mx, b.mz) || meet(a.mx, a.mz, a.bx, a.bz, b.mx, b.mz, b.bx, b.bz);
+}
+/** do two straight lines (each from one point to another) cross, or come within a car's width? */
+function meet(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): boolean {
+  const ux = bx - ax, uz = bz - az, vx = dx - cx, vz = dz - cz, wx = cx - ax, wz = cz - az, n = ux * vz - uz * vx;
+  if (n > 1e-6 || n < -1e-6) {
+    const s = (wx * vz - wz * vx) / n, t = (wx * uz - wz * ux) / n;
+    if (s >= 0 && s <= 1 && t >= 0 && t <= 1) return true;
+  }
+  return nearLine(ax, az, cx, cz, vx, vz) || nearLine(bx, bz, cx, cz, vx, vz) || nearLine(cx, cz, ax, az, ux, uz) || nearLine(dx, dz, ax, az, ux, uz);
+}
+/** is a point within a car's width of the line from (ax, az), (ux, uz) long? */
+function nearLine(x: number, z: number, ax: number, az: number, ux: number, uz: number): boolean {
+  let t = ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return (ax + ux * t - x) ** 2 + (az + uz * t - z) ** 2 < 5;
 }
 
 export class Traffic {
@@ -832,12 +934,21 @@ export class Traffic {
         let at = this.byNode.get(node);
         if (!at) { this.byNode.set(node, at = []); g.nodes.push(node); }
         // (whatever was there turns onto this one too, from now on)
-        for (const o of at) o.p.links[o.e] = null;
+        this.rethink(at);
         at.push({ p, e });
       }
     }
     this.groups.set(key, g);
+    for (const p of this.paths) p.paces[0] = p.paces[1] = null;
     if (signals.length) g.signals = this.wire(signals);
+  }
+
+  /** What meets at a node has changed: the ways on from the road ends there are looked for again (and from those that lead over a scrap of road to it). */
+  private rethink(at: { p: Path; e: number }[]): void {
+    for (const o of at) {
+      o.p.links[o.e] = null;
+      if (o.p.len < SCRAP) for (const far of this.byNode.get(o.p.nodes![1 - o.e]!) ?? []) far.p.links[far.e] = null;
+    }
   }
 
   /** Take a group of roads away again: the vehicles on them go with them, and those about to turn onto them think again. */
@@ -875,13 +986,14 @@ export class Traffic {
         const node = p.nodes[e]!, at = this.byNode.get(node);
         if (!at) continue;
         for (let i = at.length - 1; i >= 0; i--) if (at[i]!.p === p) at.splice(i, 1);
-        for (const o of at) o.p.links[o.e] = null;
+        this.rethink(at);
         if (!at.length) { this.byNode.delete(node); this.nodeJunctions.delete(node); }
       }
     }
     // (and whatever else was told of them: links onto them, lights that were theirs)
     const lost = new Set(g.signals);
     for (const p of this.paths) {
+      p.paces[0] = p.paces[1] = null;
       for (const e of [0, 1]) {
         if (p.links[e]?.some(l => l.path.gone)) p.links[e] = null;
         const st = p.stops[e];
@@ -1023,29 +1135,31 @@ export class Traffic {
    * change). One at a red light, in a queue, turning, held or crashed does nothing: nobody's hurried
    * into anything silly.
    */
-  heardHorn(x: number, z: number, yaw: number): void {
-    this.urge(x, z, yaw, false);
+  heardHorn(x: number, z: number, yaw: number, y = NaN): void {
+    this.urge(x, z, yaw, false, y);
   }
 
   /** The player flashes their headlamps from behind at (x, z), heading `yaw`: as the horn, on a road with more than one lane. */
-  sawFlash(x: number, z: number, yaw: number): void {
-    this.urge(x, z, yaw, true);
+  sawFlash(x: number, z: number, yaw: number, y = NaN): void {
+    this.urge(x, z, yaw, true, y);
   }
 
-  private urge(x: number, z: number, yaw: number, flash: boolean): void {
+  private urge(x: number, z: number, yaw: number, flash: boolean, y: number): void {
+    if (!Number.isFinite(x + z + yaw)) return;
     const hx = Math.sin(yaw), hz = Math.cos(yaw);
     let c: Car | null = null, best = HEARD;
     for (const o of this.cars) {
       if (!o.alive) continue;
       const rx = o.x - x, rz = o.z - z, f = rx * hx + rz * hz - o.kind.length / 2;
-      if (f <= 0 || f >= best || Math.abs(rz * hx - rx * hz) > 1.7 || o.hx * hx + o.hz * hz < 0.85) continue;
+      if (f <= 0 || f >= best || Math.abs(rz * hx - rx * hz) > 1.7 || Math.abs(o.y - y) > 4 || o.hx * hx + o.hz * hz < 0.85) continue;
       best = f; c = o;
     }
-    if (!c || c.wreck || c.held || c.turning) return;
+    // (already hurrying, or already moving over: hooting on and on makes it no quicker)
+    if (!c || c.wreck || c.held || c.turning || c.hurry > HURRY - 3) return;
     const p = c.path!;
     if (flash && p.lanes < 2) return;
     // (only one that's dawdling with nothing in its way)
-    if (!c.clear || c.v > p.road.speed * 0.97) return;
+    if (!c.clear || c.v > p.road.speed * 0.97 || this.redIn(c) < 40) return;
     c.hurry = HURRY;
     // (a bus at its stop shuts its doors)
     if (c.halt === 2) c.dwell = Math.min(c.dwell, 1.6);
@@ -1258,18 +1372,19 @@ export class Traffic {
         const e = c.dir > 0 ? 1 : 0;
         c.want = null;
         c.u = u;
-        c.link = u.links[e] ?? (u.links[e] = { path: p, dir: -c.dir, entry: u.s - c.dir * U_LEAD, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead: U_LEAD, adv: 0, straight: -1, w: 1, vt: U_SPEED, round: true });
-        c.lead = U_LEAD;
+        c.link = u.links[e] ?? (u.links[e] = { path: p, dir: -c.dir, entry: u.s - c.dir * U_LEAD, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead: U_LEAD, adv: 0, straight: -1, w: 1, vt: U_SPEED, round: true, onto: null, fits: [] });
         c.plan = 1;
         if (c.jn) this.leave(c);
-        this.foresee(c, c.link, u.s);
+        this.foresee(c, c.link);
         return;
       }
       if (c.want || c.offered === u || c.lane !== 0 || d < 45 || d > U_SEE) continue;
+      // (too fast to come down to the turn's speed gently by then, or part-way into another lane: not yet, if at all)
+      if (c.v * c.v - U_SPEED * U_SPEED > SLOW * (d - U_LEAD - 9) || c.su < 1 || c.sig) continue;
       c.offered = u;
       if (this.random() >= U_SHARE || roundTo(c.kind, u.path, 0) < 0) continue;
-      // (too fast to come down to the turn's speed gently by then, or part-way into another lane: it drives on)
-      if (c.v * c.v - U_SPEED * U_SPEED > SLOW * (d - U_LEAD - 9) || c.su < 1 || c.sig) continue;
+      // (there's a queue for it already: it isn't joined, or the lane would fill)
+      if (p.cars.some(o => o.u === u && o.dir === c.dir && o.v < 2)) continue;
       c.want = u;
       c.gap = d;
       // (it may have meant to turn off before it: now it goes straight on)
@@ -1295,25 +1410,41 @@ export class Traffic {
     // where its road ends for it: at the opening it's turning back through, or at the road's own end
     const end = c.u ? c.u.s : c.dir > 0 ? p.len : 0, toEnd = (end - c.s) * c.dir;
     // (it chooses its way on early enough to come down to a turn's speed gently, and to see what's on the road after)
-    if (c.plan === 0 && toEnd < Math.max(50, c.v * 6)) this.decide(c);
+    if (c.plan === 0 && toEnd < Math.max(50, c.v * 6, c.v * c.v / SLOW + 20)) this.decide(c);
     const link = c.turning ? null : c.link;
-    c.pri = RANK[p.road.kind] * 2 + (c.turning || (link && toEnd < 50) ? 0 : 1);
+    c.pri = RANK[p.road.kind] * 2 + (c.turning || (link && toEnd < 50 && link.straight <= 0.75) ? 0 : 1);
     let toTurn = c.turning ? Infinity : toEnd - (link ? c.lead : 0);
+    c.left = toTurn;
 
     // how fast it would go with nothing in the way (hooted at, no slower than the road allows): slower into a turn
     let v0 = Math.max(1, p.road.speed * (c.hurry > 0 ? Math.max(1, kind.speed * c.keen) : kind.speed * c.keen));
     if (c.hurry > 0) c.hurry -= dt;
-    if (c.turning && c.turnV < v0) v0 = c.turnV;
+    // (and still moving over to another lane as it goes round, slower again: the one pull comes on top of the other)
+    if (c.turning) { const tv = c.su < 1 && !slim ? c.turnV * 0.8 : c.turnV; if (tv < v0) v0 = tv; }
     if (c.link) {
       const tv = c.tv < c.cap ? c.tv : c.cap;
       if (tv < v0) { const d = toEnd - c.lead - EARLY; v0 = Math.min(v0, d > 0 ? Math.sqrt(tv * tv + SLOW * d) : tv); }
+    }
+    if (c.link) {
+      // (still in one turn with the next a short way on, where it may have to wait: slow enough to pull up there)
+      const l = c.link, half = L / 2 + 0.5;
+      if (c.turning && l.junction && !l.junction.lights) {
+        if (((this.step + c.uid) & 3) === 0) { c.left = toEnd - c.lead; c.balk = !this.gap(l.junction, c); }
+        if (c.balk) v0 = Math.min(v0, Math.sqrt(4 * EASE * 0.6 * Math.max(0, toEnd - c.lead - half) + 0.5));
+      }
+      // (and a red light just round the turn)
+      const s2 = l.path.stops[l.dir > 0 ? 1 : 0];
+      if (s2 && !s2.via && !l.round) {
+        const d = toEnd - c.lead + c.tl + (s2.s - c.tn) * l.dir - half;
+        if (d < SEE && lightAt(s2.signal.cycle, s2.phase, this.clock) !== "green") v0 = Math.min(v0, Math.sqrt(2 * EASE * Math.max(0, d) + 0.5));
+      }
     }
     // (and for a bend in the road ahead: down to the speed it's comfortably taken at, by the time it's there)
     if (p.bends && !c.turning) v0 = bendSpeed(c, p, v0);
     // (and towards an opening it means to turn back through, on a road further on)
     if (c.want) v0 = Math.min(v0, Math.sqrt(U_SPEED * U_SPEED + SLOW * Math.max(0, c.gap - U_LEAD - EARLY)));
     // what's in the way: `brake` the hardest it makes the driver brake, `room` how far it may still go
-    let brake = 0, room = Infinity, held = false;
+    let brake = 0, room = Infinity, wall = Infinity, held = false;
     // (kept waiting too long, it stops giving way to all but what's right on top of it)
     const pushing = c.push > 0, stop = c.v * c.v / (2 * HARD);
     // (on its way into the junction it has no second thoughts: the push lasts till it's through, or stood again)
@@ -1347,7 +1478,7 @@ export class Traffic {
       brake = Math.min(brake, follow(c.v, gap, leader.v, c, round ? 0.8 : fixed && p.lanes > 1 && !slim ? ROUND_BACK : STILL));
       // (one that's moving makes room as it goes: only what stands still has to be stopped short of dead.
       // One still swinging in from another road isn't where the road says yet: what's really in the way is seen below.)
-      if (!leader.turning) room = Math.min(room, gap - 0.4 + leader.v * dt * 0.9);
+      if (!leader.turning && leader.v < 1) room = Math.min(room, gap - 0.4 + leader.v * dt * 0.9);
       if (gap < 30 && leader.v < v0 * 0.7 && c.v < v0 * 0.8) c.stuck += dt; else if (c.stuck > 0) c.stuck = Math.max(0, c.stuck - dt);
     } else if (c.stuck > 0) c.stuck = Math.max(0, c.stuck - dt);
     if (slim) {
@@ -1362,7 +1493,7 @@ export class Traffic {
     // line it's in the junction, and clears it.)
     let halted = false;
     const st = c.u ? null : p.stops[c.dir > 0 ? 1 : 0];
-    if (st && (!st.via || c.plan === 0 || (link !== null && link.path === st.via))) {
+    if (st && (!st.via || c.plan === 0 || (link !== null && (link.path === st.via || link.over === st.via)))) {
       const d = (st.s - c.s) * c.dir - L / 2;
       if (d <= -1) { if (c.ran === st.signal) c.ran = null; }
       else if (d < SEE && c.ran !== st.signal) {
@@ -1385,7 +1516,7 @@ export class Traffic {
     // and wait its turn at the junction (with its nose at the line)
     const jn = c.jn ?? (link ? link.junction : null);
     if (link) {
-      const B = link.path, d = link.dir, mine = link.entry - d * (c.tl + toTurn);
+      const B = link.path, d = link.dir, mine = c.tn - d * (c.tl + toTurn);
       // (turning back through the median it crosses every lane on the way to its own, slowly: it wants a longer gap)
       const round = link.round === true, out = B.twoWay ? d : 1;
       // (how long that takes, s: the swing round is slow, and nobody should have to brake for it)
@@ -1393,25 +1524,35 @@ export class Traffic {
       const lat = B.offset(d, laneOn(c, link));
       // (an opening takes one at a time: two coming through from either side would meet in the middle)
       const u = c.u, user = u ? u.user : null;
+      // (nearly in the junction, with its turn at it: it goes on, and falls in with what's on the road there)
+      const sure = !halted && c.jn !== null && c.jn === link.junction && toTurn - L / 2 - 0.5 < c.v * c.v / (2 * SURE) + 0.3 * c.v;
       let wait = user !== null && user !== c && user.alive && (user.u === u || user.through === u);
+      // (where roads meet at a node, all that comes onto it comes through the junction, and gap() sees to who goes first)
+      const told = p.nodes !== null && !round && !u && link.junction !== null && !link.junction.lights;
       for (const o of B.cars) {
         if (o === c || o.dir !== d) continue;
         if (o.lo > lat + W / 2 + 0.2 || o.hi < lat - W / 2 - 0.2) {
           // not in the lane it's joining. Turning back, it still crosses the lanes inside that one:
           // whatever's moving along them and would be at the opening while it's across them has to pass first
           if (round && (out > 0 ? o.hi < lat : o.lo > lat) && o.v > 1) {
-            const up = (link.entry - o.s) * d;
+            const up = (c.tn - o.s) * d;
             if (up > -(L + o.kind.length) / 2 - 2 && up < o.v * since + clear) wait = true;
           }
           continue;
         }
         const ds = (o.s - mine) * d, half = (L + o.kind.length) / 2;
+        if (sure) {
+          if (ds > 0 && ds < 160) brake = Math.min(brake, follow(c.v, Math.max(ds - half, o.v > 1 ? 1 + c.v * 0.5 : 0), o.v, c));
+          continue;
+        }
+        // (one that has its turn at the same junction: that's what settled who goes first)
+        if (ds < half + 2 && o.turning && o.jn !== null && (o.jn === c.jn || (told && o.jn === link.junction))) continue;
         if (ds > half + 2) {
           if (ds < 160) brake = Math.min(brake, follow(c.v, ds - half, o.v, c));
           // (no room to come out the other side: don't go in)
-          const past = (o.s - link.entry) * d;
+          const past = (o.s - c.tn) * d;
           if (o.v < 1.5 && past < half + 3 && past > -(c.tl + half)) wait = true;
-        } else if (ds > -(o.v * since + clear + half)) wait = true;
+        } else if (ds > -(o.v * since + clear + half) && (!told || o.v < 1.5)) wait = true;
       }
       // (the opening's its own from when it's about to go)
       if (u) { if (wait) { if (user === c) u.user = null; } else if (toTurn < 6 + L / 2) u.user = c; }
@@ -1422,19 +1563,27 @@ export class Traffic {
       }
       // (held at a red light it's not at the junction yet)
       const j = halted ? null : link.junction;
-      if (j) {
+      if (j && !sure) {
         // (only the front of the queue takes a turn: one held up behind another mustn't hold the junction)
+        // (behind another: if it would have to wait there itself, it comes up to the line ready to)
         // (it asks from far enough off to pull up at the line without braking hard, if it's refused)
         const close = toTurn < 8 + L / 2 + c.v * c.v / (2 * EASE) + c.v, front = !leader || leader.jn === j;
+        if (close && !front && !wait && !j.lights) {
+          if (((this.step + c.uid) & 3) === 0) c.balk = !this.gap(j, c);
+          if (c.balk) v0 = Math.min(v0, Math.sqrt(2 * EASE * Math.max(0, toTurn - L / 2 - 0.5) + 0.5));
+        } else c.balk = false;
         // (still well short of it, and not refused yet, a look every few steps is enough)
-        if (close && !wait && (c.asked > 0 || toTurn < 8 + L / 2 + stop * 1.5 || ((this.step + c.uid) & 3) === 0)) c.cross = this.passing(c, link, pushing);
+        if (p.nodes === null && close && !wait && (c.asked > 0 || toTurn < 8 + L / 2 + stop * 1.5 || ((this.step + c.uid) & 3) === 0)) c.cross = this.passing(c, link, pushing);
         if (close && !wait && c.cross) {
           // (with never a gap in it, in the end it edges out)
           if (!c.asked) c.asked = this.clock + 1e-6;
           if (this.clock - c.asked <= STALE) wait = true;
         }
         if (c.jn === j) { if (wait || !close || !front) this.leave(c); }
-        else if (close && front) { if (wait || !this.free(j, c, link)) wait = true; else this.enter(j, c, link); }
+        else if (close && front) {
+          // (too near to stop for it without standing on the brakes, it goes)
+          if (!wait && (this.free(j, c, link) || (!j.lights && toTurn - L / 2 - 0.5 < c.v * c.v / 8 + 0.35 * c.v && c.v > 3))) this.enter(j, c, link); else wait = true;
+        }
       }
       const line = toTurn - L / 2 - 0.5;
       // (unless it's too late to stop there)
@@ -1452,7 +1601,7 @@ export class Traffic {
         const g = f - L / 2 - 0.4;
         if (g < 9 + c.v * c.v / 10) {
           brake = Math.min(brake, follow(c.v, g, 0, c, 1.5));
-          room = Math.min(room, g - 0.9);
+          wall = Math.min(wall, g - 0.9);
         }
       }
       // (and anything else told of: the vehicle the player drives)
@@ -1462,7 +1611,7 @@ export class Traffic {
         const g = of - L / 2 - o.r;
         if (g < 9 + c.v * c.v / 10) {
           brake = Math.min(brake, follow(c.v, g, 0, c, 1.5));
-          room = Math.min(room, g - 0.9);
+          wall = Math.min(wall, g - 0.9);
         }
       }
     }
@@ -1480,8 +1629,8 @@ export class Traffic {
         if (same && !c.turning && !o.turning) continue;
         if (Math.abs(o.y - c.y) > 3) continue;
         const dot = hx * o.hx + hz * o.hz, ol = o.kind.length, ow = o.kind.width;
-        if (!same && !c.turning && dot > -0.75 && dot < 0.75 && !(jn && (o.jn === jn || (o.link && o.link.junction === jn)))) {
-          // their ways cross: whoever has the bigger road goes first, or whoever gets there first
+        if (p.nodes === null && !same && !c.turning && dot > -0.75 && dot < 0.75 && !(jn && (o.jn === jn || (o.link && o.link.junction === jn)))) {
+          // (roads that come as a graph only cross at its junctions, where that's seen to) their ways cross: whoever has the bigger road goes first, or whoever gets there first
           const cr = hx * o.hz - hz * o.hx, mine = (rx * o.hz - rz * o.hx) / cr - (L + ow) / 2 - 0.3, b = (rx * hz - rz * hx) / cr, its = b - (ol + W) / 2 - 0.3;
           if (mine > stop + 1 && mine < look && b + (ol + W) / 2 > 0 && its < 15 + o.v * 5) {
             const tm = mine / Math.max(c.v, 2), to = its / Math.max(o.v, 2);
@@ -1498,15 +1647,23 @@ export class Traffic {
         if (far > look * look) continue;
         const f = rx * hx + rz * hz;
         if (f <= 0 || (dot < -0.35 && !o.turning && !o.wreck)) continue;
+        const aside = rz * hx - rx * hz, going = o.v * (o.hz * hx - o.hx * hz);
+        // (one coming the other way along this road, only just in from its turn: once it's in its own lane its tail is swinging clear)
+        if (dot < -0.35 && !o.wreck && o.path === p && o.dir !== c.dir && Math.abs(aside) > (W + ow) / 2 + 0.1) continue;
         const ad = Math.abs(dot);
-        if (Math.abs(rz * hx - rx * hz) > (W + ad * ow + (1 - ad) * ol) / 2 + (slim || ow < 1 ? 0.05 : 0.25)) continue;
+        const wide = (W + ad * ow + (1 - ad) * ol) / 2 + (slim || ow < 1 || dot > 0.9 ? 0.05 : 0.25);
+        if (Math.abs(aside) > wide) continue;
         const g = f - (L + ad * ol + (1 - ad) * ow) / 2;
         if (g < -1.5) continue;
+        // (both in the junction, on ways through it that keep clear of each other: neither's nose points where it's going)
+        if (c.jf !== null && o.jf !== null && c.jn === o.jn && o.v > 0.5 && !crossing(c.jf, o.jf)) continue;
+        // (on its way off to the side, and gone from in front by the time this one's there: turning off, or going by across)
+        if (aside * going > 0 && Math.abs(aside) + Math.abs(going) * Math.max(0, g) / Math.max(1, c.v - o.v * dot) > wide + 0.1) continue;
         // (a jam of stopped traffic across its way, two turning nose to nose, or one in the way that's
         // waiting for this one to clear the junction: in the end it goes through)
         if (pushing && !o.wreck && o.v < 0.3 && (ad < 0.75 || dot < 0 || (c.jn !== null && o.jn !== c.jn && o.link !== null && o.link.junction === c.jn))) continue;
         brake = Math.min(brake, follow(c.v, g, dot > 0 ? o.v * dot : 0, c));
-        room = Math.min(room, g - 0.3 + (dot > 0.7 ? o.v * dt * 0.9 : 0));
+        if (dot <= 0.7 || o.v < 1) room = Math.min(room, g - 0.3);
         held = true;
       }
     }
@@ -1546,9 +1703,11 @@ export class Traffic {
     c.clear = brake > -0.2 && !halted && !held && gap > 20 + c.v * 2;
     let acc = easeAcc(c.acc, want, c.v, dt);
     let v = c.halt === 2 ? 0 : Math.max(0, c.v + acc * dt), move = v * dt;
-    // (out of room: it stands on the brakes, and stops dead only where even that would take it too far)
+    // (out of room: it stands on the brakes, and stops dead only where even that would take it into the
+    // player, or what they drive; another vehicle it may brush, which is less to see than a car stopped as by a wall)
+    if (wall < room) room = wall;
     if (move > room) {
-      const least = Math.max(0, c.v - PANIC * dt) * dt, most = room + SLACK;
+      const least = Math.max(0, c.v - Math.min(PANIC, 4 + c.v * 1.5) * dt) * dt, most = wall + SLACK;
       move = Math.max(0, room, least < most ? least : most);
       v = move / dt; acc = Math.max(-PANIC, (v - c.v) / dt); c.firm = true;
     }
@@ -1558,8 +1717,8 @@ export class Traffic {
     // the indicator: before a turn till it's round (from further off for one back through a median);
     // for a lane change; and a bus's as it pulls in to its stop and out again
     {
-      // (part-way across to another lane, that move's own till it's there)
-      const turn = c.turning ? c.turnInd : c.sig === 2 ? 0 : link && link.straight < 0.6 && toTurn < (link.round ? 70 : 45) ? -link.side : c.want && c.gap < 80 ? 1 : 0;
+      // (part-way across to another lane, or in to its stop or out, that move's own till it's there)
+      const turn = c.turning ? c.turnInd : c.sig === 2 || c.halt || (c.kerb && (c.su < 1 || c.offTo !== 0)) ? 0 : link && toTurn < (link.round ? 70 : 45) && c.fit!.ind !== 0 ? c.fit!.ind : c.want && c.gap < 80 ? 1 : 0;
       c.ind = turn !== 0 ? turn : c.sig ? c.sigInd : !c.kerb ? 0 : c.halt === 1 ? -1 : c.halt === 2 ? (c.dwell < 1.5 ? 1 : 0) : c.su < 1 || c.offTo !== 0 ? 1 : 0;
     }
     c.v = v;
@@ -1684,6 +1843,8 @@ export class Traffic {
         why = round ? 1 : 0;
       }
       if (to < 0) return;
+      // (nor for a lane that's no quicker, with a red light just ahead or hardly moving: it would only stand across both)
+      if (why === 0 && (c.v < 3 || this.redIn(c) < 25 + laneRun(c.v, p.laneW))) return;
       c.sig = 1; c.sigT = 0; c.sigLane = to; c.sigWhy = why;
       c.sigInd = to > c.lane ? -1 : 1;
       return;
@@ -1691,13 +1852,15 @@ export class Traffic {
     c.sigT += dt;
     if (c.sig === 1) {
       const to = c.sigLane;
+      // (the indicator's still showing something else, a turn: it's signalled this only from when it shows this)
+      if (c.ind !== c.sigInd && c.sigT > dt) { if (c.sigWhy === 0 || c.sigWhy === 3) { c.sig = 0; return; } c.sigT = 0; }
       // (no longer wanted: its road has changed under it, it's turning off, or it's given its turn up)
       if (to >= p.lanes || to === c.lane || c.u || c.want || (c.sigWhy === 2 ? c.need < 0 : link !== null && link.straight <= 0.75 && toTurn < 50)) { c.sig = 0; return; }
       // (it hasn't got over in time for its turn)
       if (c.sigWhy === 2 && toTurn <= 25 && !c.turning) { c.sig = 0; this.goOn(c); return; }
       if (c.turning || c.sigT < SIGNAL + (1.15 - c.keen) * 1.4) return;
       // the mirror once more: a gap in that lane, and room ahead to swing out
-      if (this.clearLane(c, to, false) && standing > 0.8 + 0.62 * laneRun(c.v, p.laneW)) {
+      if (this.clearLane(c, to, false) && standing > 0.8 + 0.62 * laneRun(c.v, p.laneW) && this.redIn(c) > laneRun(c.v, p.laneW) + 1) {
         const mid = p.offset(c.dir, to);
         c.sigLane = c.lane;
         c.lane = to;
@@ -1705,6 +1868,7 @@ export class Traffic {
         aim(c, 0);
         span(c, mid);
         c.sig = 2; c.sigT = 0;
+        if (link) this.foresee(c, link);
       } else if (c.sigT > (c.sigWhy === 1 ? 40 : c.sigWhy === 2 ? 15 : 7)) { c.sig = 0; c.stuck = 0; }
       return;
     }
@@ -1720,10 +1884,19 @@ export class Traffic {
         aim(c, 0, true);
         span(c, mid);
         c.sig = 0; c.stuck = 0;
+        if (link) this.foresee(c, link);
       }
       return;
     }
     if (c.sigT > SIGNAL_ON) c.sig = 0;
+  }
+
+  /** how far on the line of a light that isn't green is, m (Infinity: there's none ahead on this road) */
+  private redIn(c: Car): number {
+    const st = c.path!.stops[c.dir > 0 ? 1 : 0];
+    if (!st || lightAt(st.signal.cycle, st.phase, this.clock) === "green") return Infinity;
+    const d = (st.s - c.s) * c.dir - c.kind.length / 2;
+    return d < -1 ? Infinity : d;
   }
 
   /**
@@ -1737,7 +1910,7 @@ export class Traffic {
       if (o === c || o.dir !== c.dir || o.lo > lat + h || o.hi < lat - h) continue;
       const ds = (o.s - c.s) * c.dir, half = (c.kind.length + o.kind.length) / 2, gain = o.v - c.v;
       if (tight) { if (ds > -(half + 1.5 + (gain > 0 ? gain * 1.2 : 0)) && ds < half + 1.5 + (gain < 0 ? -gain * 1.2 : 0)) return false; }
-      else if (ds > -(o.v * 1.2 + 6 + half + (gain > 0 ? gain * 2.5 : 0)) && ds < c.v + 6 + half + (gain < 0 ? -gain * 2 : 0)) return false;
+      else if (ds > -(o.v * 1.2 + 6 + half + (gain > 0 ? gain * 2.5 : 0)) && ds < Math.max(c.v + 6 + (gain < 0 ? -gain * 2 : 0), o.v < 1.5 ? laneRun(c.v, p.laneW) + 1 : 0) + half) return false;
     }
     return true;
   }
@@ -1753,10 +1926,15 @@ export class Traffic {
       if (c.jn) this.leave(c);
       c.asked = 0; c.next = null; c.cap = Infinity; c.cross = false;
       c.link = l;
-      c.lead = l.lead;
-      this.foresee(c, l, e ? p.len : 0);
+      this.foresee(c, l);
       return;
     }
+  }
+
+  /** How likely it is to take a way on, seeing how it's made: next to never one too cramped to drive round, or one it's too fast to slow down for (doing `v`, with the road's end `far` off). */
+  private weigh(p: Path, dir: number, l: Link, lane: number, other: number, v: number, far: number): number {
+    const w = odds(l, lane, p, other), f = this.fitting(p, dir, l, lane, landing(l, lane));
+    return f.tv < CRAMPED || v * v > f.tv * f.tv + 2 * SURE * Math.max(0, far - f.lead - EARLY) ? w * 1e-4 : w;
   }
 
   /** Near the end of its road: choose where to go on to. */
@@ -1766,8 +1944,9 @@ export class Traffic {
     // (turns are made from the lane on that side: from another, with road enough left to move over and
     // a way straight on if it can't, sometimes; without, hardly ever)
     const other = (e ? p.len - c.s : c.s) > 90 && links.some(l => l.straight > 0.75) ? 0.3 : 0.04;
+    const far = e ? p.len - c.s : c.s;
     let total = 0;
-    for (const l of links) total += odds(l, c.lane, p.lanes, other);
+    for (const l of links) total += this.weigh(p, c.dir, l, c.lane, other, c.v, far);
     // (the way on it chose before it got here, the piece being short)
     const next = c.next;
     c.next = null; c.cap = Infinity;
@@ -1779,13 +1958,11 @@ export class Traffic {
       let at = this.random() * total;
       if (on) c.link = on;
       else if (next && links.includes(next)) c.link = next;
-      else for (const l of links) { at -= odds(l, c.lane, p.lanes, other); if (at < 0 || l === links[links.length - 1]) { c.link = l; break; } }
-      // (a right turn from a lane out from the middle starts sooner: the lane's own corner is that much short of the road's)
-      const l = c.link!, out = c.lat * (p.twoWay ? c.dir : 1);
-      c.lead = l.side <= 0 || l.straight > 0.75 || out <= 0 ? l.lead : Math.min(14, p.len * 0.4, l.lead + out * Math.min(1.5, Math.sqrt((1 - l.straight) / (1 + l.straight))));
+      else for (const l of links) { at -= this.weigh(p, c.dir, l, c.lane, other, c.v, far); if (at < 0 || l === links[links.length - 1]) { c.link = l; break; } }
+      const l = c.link!;
       c.plan = 1;
-      c.need = l.straight > 0.75 || p.lanes < 2 || on ? -1 : l.side > 0 ? p.lanes - 1 : 0;
-      this.foresee(c, l, e ? p.len : 0);
+      c.need = l.straight > 0.75 || p.lanes < 2 || on || (l.side < 0 && p.len < CUT) ? -1 : l.side > 0 ? p.lanes - 1 : 0;
+      this.foresee(c, l);
       if (l.straight > 0.75 && !c.want) this.further(c, l);
     } else if (p.road.open?.[e]) {
       // (the road runs on into ground not in yet: it drives off, as it would out of reach)
@@ -1798,31 +1975,59 @@ export class Traffic {
         // (it starts half the turn's width short of the end: each from its own lane, so each has its own way round)
         // (the curve swings out about 0.7 of its width before it comes back: glide.ts)
         const to = roundTo(c.kind, p, c.lane), lead = Math.min(14, (c.lane + (to < 0 ? p.lanes - 1 : to) + 1) * p.laneW * 0.7 + 0.5);
-        c.link = { path: p, dir: -c.dir, entry: endS - c.dir * lead, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead, adv: lead, straight: -1, w: 1, vt: 3, round: true };
-      } else c.link = p.back[e] ?? (p.back[e] = { path: p, dir: -c.dir, entry: endS - c.dir * 2.5, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead: 2.5, adv: 2.5, straight: -1, w: 1, vt: 3 });
-      c.lead = c.link.lead;
+        c.link = { path: p, dir: -c.dir, entry: endS - c.dir * lead, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead, adv: lead, straight: -1, w: 1, vt: 3, round: true, onto: null, fits: [] };
+      } else c.link = p.back[e] ?? (p.back[e] = { path: p, dir: -c.dir, entry: endS - c.dir * 2.5, junction: null, ex: 0, ez: 0, reach: 0, side: -1, lead: 2.5, adv: 2.5, straight: -1, w: 1, vt: 3, onto: null, fits: [] });
       c.plan = 1;
-      this.foresee(c, c.link, endS);
+      this.foresee(c, c.link);
     } else c.plan = 2;
   }
 
   /**
-   * Going straight on into a short piece of road: where it'll go at that piece's end is chosen now, so
-   * that if it's a turn (or the road stops there) it comes onto the piece already slow enough to be
-   * down to the turn's speed gently by the time it's there.
+   * Going straight on into the next road: how fast it may come onto it, for what's along it and at
+   * its end. Into a short one, where it'll go at that one's end is chosen now, so that if it's a turn
+   * (or the road stops there) it comes onto it already slow enough to be down to the turn's speed
+   * gently by the time it's there; into a longer one, for the gentlest way on from it.
    */
   private further(c: Car, l: Link): void {
-    const q = l.path, e = l.dir > 0 ? 1 : 0, room = q.len - l.adv - EARLY;
-    if (room > 150) return;
-    const links = q.links[e] ?? (q.links[e] = this.linksFrom(q, e)), lane = laneOn(c, l);
+    const q = l.path, e = l.dir > 0 ? 1 : 0, lane = laneOn(c, l);
+    c.cap = this.pace(q, e, lane, 0);
+    if (q.len - l.adv - EARLY > 150) return;
+    const links = q.links[e] ?? (q.links[e] = this.linksFrom(q, e));
+    const p = c.path!, far = (c.dir > 0 ? p.len - c.s : c.s) + q.len;
     let total = 0;
-    for (const k of links) total += odds(k, lane, q.lanes, 0.04);
-    if (total > 0) {
-      let at = this.random() * total;
-      for (const k of links) { at -= odds(k, lane, q.lanes, 0.04); if (at < 0 || k === links[links.length - 1]) { c.next = k; break; } }
-      const k = c.next!;
-      if (k.straight <= 0.75) c.cap = Math.sqrt(12 + SLOW * Math.max(0, room - k.lead - 6));
-    } else if (!q.road.open?.[e] && q.twoWay && q.len > 20) c.cap = Math.sqrt(2 + SLOW * Math.max(0, room - 3));
+    for (const k of links) total += this.weigh(q, l.dir, k, lane, 0.04, c.v, far);
+    if (total <= 0) return;
+    let at = this.random() * total;
+    for (const k of links) { at -= this.weigh(q, l.dir, k, lane, 0.04, c.v, far); if (at < 0 || k === links[links.length - 1]) { c.next = k; break; } }
+    c.cap = Math.min(c.cap, this.paceInto(q, e, lane, c.next!, 0));
+  }
+
+  /**
+   * The fastest a vehicle may come onto a road (heading for its end `e`, in `lane`) to be down to
+   * everything ahead gently: the bends in it, and the gentlest way on at its end, and what's after that.
+   */
+  private pace(q: Path, e: number, lane: number, depth: number): number {
+    const known = (q.paces[e] ??= [])[lane];
+    if (known !== undefined) return known;
+    if (depth > 6) return Infinity;
+    // (come back to it going round: nothing more to learn)
+    q.paces[e]![lane] = Infinity;
+    const links = q.links[e] ?? (q.links[e] = this.linksFrom(q, e));
+    let v = 0;
+    for (const k of links) if (k.straight > 0.75) v = Math.max(v, this.paceInto(q, e, lane, k, depth));
+    if (v === 0) v = links.length ? Math.sqrt(16 + SLOW * Math.max(0, q.len - 12)) : q.road.open?.[e] || !q.twoWay ? Infinity : Math.sqrt(4 + SLOW * Math.max(0, q.len - 12));
+    if (q.bends) for (let i = 1; i < q.n - 1; i++) {
+      const b = q.bends[i]!;
+      if (b < v) v = Math.min(v, Math.sqrt(b * b * 0.8 + SLOW * Math.max(0, (e ? q.cum[i]! : q.len - q.cum[i]!) - q.round - EARLY)));
+    }
+    return (q.paces[e]![lane] = v);
+  }
+
+  /** The same, for one way on from the road's end: down to that turn's speed by then, and to what's after it. */
+  private paceInto(q: Path, e: number, lane: number, k: Link, depth: number): number {
+    const f = this.fitting(q, e ? 1 : -1, k, lane, landing(k, lane));
+    const v = k.straight > 0.75 ? Math.min(f.tv, this.pace(k.path, k.dir > 0 ? 1 : 0, landing(k, lane), depth + 1)) : f.tv;
+    return Math.sqrt(v * v + SLOW * Math.max(0, q.len - f.lead - EARLY - 4));
   }
 
   /** Where a road's end (`e` 1) or start (0) leads: the roads that start, end or pass within reach of it. */
@@ -1873,7 +2078,7 @@ export class Traffic {
         const tl = Math.hypot(PX - bx, PZ - bz) || 1, straight = ((PX - bx) * hx + (PZ - bz) * hz) / tl;
         if (straight < -0.5) continue;
         const side = hx * (PZ - bz) - hz * (PX - bx) < 0 ? -1 : 1;
-        out.push({ path: q, dir: d, entry: at + d * adv, junction, ex, ez, reach, side, lead, adv, straight, w: straight > 0.75 ? 5 : 1, vt: straight > 0.75 ? Infinity : 5.5 });
+        out.push({ path: q, dir: d, entry: at + d * adv, junction, ex, ez, reach, side, lead, adv, straight, w: straight > 0.75 ? 5 : 1, vt: straight > 0.75 ? Infinity : 5.5, onto: lanesOnto(p, e ? 1 : -1, q, d, straight, side < 0), fits: [] });
       }
     }
     return out;
@@ -1890,12 +2095,19 @@ export class Traffic {
     let hx = ex - p.x[i1]!, hz = ez - p.z[i1]!;
     const hl = Math.hypot(hx, hz) || 1;
     hx /= hl; hz /= hl;
-    const others = (this.byNode.get(node) ?? []).filter(o => !(o.p === p && o.e === e) && !o.p.gone);
+    const others: { p: Path; e: number; over?: Path }[] = (this.byNode.get(node) ?? []).filter(o => !(o.p === p && o.e === e) && !o.p.gone);
     if (!others.length) return out;
     const junction = others.length >= 2 ? this.nodeJunction(node, ex, ez) : null;
     let lead = 0, reach = 0;
     if (junction) for (const o of others) { lead = Math.max(lead, o.p.road.width / 2); reach = Math.max(reach, o.p.road.width / 2 + 2); }
     lead = Math.max(0, Math.min(12, p.len * 0.4, lead));
+    // (over a scrap of road, straight on to the roads at its other end: too short for a turn at each)
+    for (let i = others.length - 1; i >= 0; i--) {
+      const o = others[i]!;
+      if (o.p.len >= SCRAP || (o.e === 1 && !o.p.twoWay)) continue;
+      const far = (this.byNode.get(o.p.nodes![1 - o.e]!) ?? []).filter(f => f.p !== o.p && f.p !== p && !f.p.gone && (f.e === 0 || f.p.twoWay) && !others.some(k => k.p === f.p));
+      if (far.length) others.splice(i, 1, ...far.map(f => ({ p: f.p, e: f.e, over: o.p })));
+    }
     for (const o of others) {
       const q = o.p, d = o.e === 0 ? 1 : -1;
       if (d < 0 && !q.twoWay) continue;
@@ -1915,7 +2127,9 @@ export class Traffic {
         const step = p.lanes !== q.lanes || p.twoWay !== q.twoWay || Math.abs(p.road.width - q.road.width) > 0.5;
         lead = adv = Math.min(p.len * 0.45, room * 0.45, 40, Math.max(4, v * v * turn / 4, step ? v * 1.5 : 0));
       }
-      out.push({ path: q, dir: d, entry: at + d * adv, junction, ex, ez, reach, side, lead, adv, straight, w: straight > 0.75 ? 5 : 1, vt: straight > 0.75 ? Infinity : 5.5 });
+      const l: Link = { path: q, dir: d, entry: at + d * adv, junction, ex, ez, reach, side, lead, adv, straight, w: straight > 0.75 ? 5 : 1, vt: straight > 0.75 ? Infinity : 5.5, onto: lanesOnto(p, e ? 1 : -1, q, d, straight, side < 0), fits: [] };
+      if (o.over) l.over = o.over;
+      out.push(l);
     }
     return out;
   }
@@ -1924,6 +2138,11 @@ export class Traffic {
   private nodeJunction(node: number, x: number, z: number): Junction {
     let j = this.nodeJunctions.get(node);
     if (j) return j;
+    // (one either side of a scrap of road: the same junction)
+    for (const o of this.byNode.get(node) ?? []) if (o.p.len < SCRAP) {
+      j = this.nodeJunctions.get(o.p.nodes![1 - o.e]!);
+      if (j) { this.nodeJunctions.set(node, j); return j; }
+    }
     j = { x, z, lights: false, inside: 0, from: null, dir: 1, hx: 0, hz: 1, straight: true, mixed: false, claim: null, claimAt: 0 };
     for (let gz = Math.floor((z - ARM) / CELL); gz <= Math.floor((z + ARM) / CELL) && !j.lights; gz++) for (let gx = Math.floor((x - ARM) / CELL); gx <= Math.floor((x + ARM) / CELL); gx++) {
       if (this.signals.get(cellKey(gx, gz))?.some(g => g.pts.some(p => p.node === node || (p.node === undefined && (p.x - x) ** 2 + (p.z - z) ** 2 < (ARM + 4) ** 2)))) { j.lights = true; break; }
@@ -1949,13 +2168,20 @@ export class Traffic {
 
   /** May this vehicle cross the junction now? If not, and nobody's waited longer for the next turn, it has it. */
   private free(j: Junction, c: Car, link: Link): boolean {
+    // (where there are lights, but none for this road, it finds its gap as at any other)
+    if (!j.lights || !c.path!.stops[c.dir > 0 ? 1 : 0]) {
+      if (this.gap(j, c)) return true;
+      if (!c.asked) c.asked = this.clock + 1e-6;
+      // (refused for too long, it goes anyway: whatever's inside may itself be waiting on it)
+      return this.clock - c.asked > STALE;
+    }
     const claim = j.claim !== null && j.claim !== c && j.claim.alive && this.step - j.claimAt <= 2 ? j.claim : null;
     let ok = !claim;
     if (ok && j.inside > 0) {
       const own = j.from === c.path && j.dir === c.dir;
       // (at lights whoever's inside is on its own road or the one facing it, or is the last of the other road's clearing)
-      if (j.lights) { const simple = link.straight > 0.75 || link.side > 0; ok = own ? !j.mixed || simple : j.straight && simple && Math.abs(c.hx * j.hx + c.hz * j.hz) > 0.7; }
-      else { const straight = link.straight > 0.75; ok = own ? !j.mixed || straight : j.straight && straight && c.hx * j.hx + c.hz * j.hz < -0.7; }
+      const simple = link.straight > 0.75 || link.side > 0;
+      ok = own ? !j.mixed || simple : j.straight && simple && Math.abs(c.hx * j.hx + c.hz * j.hz) > 0.7;
     }
     // (refused for too long, it goes anyway: whatever's inside may itself be waiting on it)
     if (!ok && c.asked > 0 && this.clock - c.asked > STALE) ok = true;
@@ -1964,6 +2190,42 @@ export class Traffic {
       if (!claim || c.asked < claim.asked) { j.claim = c; j.claimAt = this.step; }
     }
     return ok;
+  }
+
+  /**
+   * At a junction without lights: would this vehicle's way through keep clear of everyone else's? It
+   * may go where it's out of the way before another whose way it crosses gets there, or gets there
+   * after that one's out; the bigger road's traffic goes before the smaller's, those going straight
+   * on before those turning, and whoever's been kept waiting longest before anyone.
+   */
+  private gap(j: Junction, c: Car): boolean {
+    const f = c.fit!, p = c.path, cars = this.cars, now = this.clock, rank = c.pri, asked = c.asked;
+    const to = c.left > 0 ? c.left : 0, v = c.v, go = f.tv < 14 ? f.tv : 14;
+    // (when it's there, when it comes out the other side, and when it's clear: getting up to speed on the way)
+    const far = to + f.tl + c.kind.length / 2 + 1, there = to / Math.max(v, 3);
+    const clear = Math.max(far / Math.max(v, go), (Math.sqrt(v * v + 3 * far) - v) / 1.5), outAt = clear * (to + f.tl) / far;
+    for (let i = 0; i < cars.length; i++) {
+      const o = cars[i]!;
+      if (!o.alive || o === c) continue;
+      const has = o.jn === j;
+      if (!has && (o.link === null || o.link.junction !== j || o.turning || o.late > 0)) continue;
+      if (has ? o.jp === p && o.jd === c.dir : o.path === p && o.dir === c.dir) continue;
+      const g = has ? o.jf : o.fit;
+      if (g === null || !crossing(f, g)) continue;
+      if (!has) {
+        // (only on its way there: does it go first?)
+        const longer = o.asked > 0 && (asked === 0 || o.asked < asked);
+        if (o.pri > rank ? asked > 0 && now - asked > FAIR && !longer : !(longer && (o.pri === rank || now - o.asked > FAIR))) continue;
+      }
+      const ov = o.v > 1 ? o.v : 1, on = o.within ? o.turnL - o.tg : (o.left > 0 ? o.left : 0) + g.tl;
+      // (through before it gets there; but one that's waited its share isn't slipped past again and again)
+      if (!o.within && clear + 1.3 < (o.left > 0 ? o.left : 0) / ov && (has || o.asked === 0 || now - o.asked < FAIR)) continue;
+      // (into the same lane, it only has to come out behind it)
+      const same = (f.bx - g.bx) ** 2 + (f.bz - g.bz) ** 2 < 6.5;
+      if (o.v > 2 && (on + o.kind.length / 2) / ov + (same ? 1.2 : 0.7) < (same ? outAt : there)) continue;
+      return false;
+    }
+    return true;
   }
 
   private enter(j: Junction, c: Car, link: Link): void {
@@ -1975,12 +2237,13 @@ export class Traffic {
     }
     j.inside++;
     c.jn = j;
+    c.jf = c.fit; c.jp = c.path; c.jd = c.dir; c.within = false;
     if (j.claim === c) j.claim = null;
   }
 
   private leave(c: Car): void {
     if (c.jn) c.jn.inside--;
-    c.jn = null;
+    c.jn = null; c.jf = null; c.jp = null; c.within = false;
   }
 
   /** Is traffic that doesn't stop at this junction (it's on a road running through it) about to pass? */
@@ -2001,40 +2264,103 @@ export class Traffic {
     return false;
   }
 
-  /** Having chosen a link: work out how long the turn into it will be (to judge the traffic it'll join). */
-  private foresee(c: Car, link: Link, end: number): void {
-    const p = c.path!, lat = p.offset(c.dir, c.lane);
-    pose(p, end - c.dir * c.lead, lat, c.seg);
-    this.curve(c, link, OX, OZ, OTX * c.dir, OTZ * c.dir, bendOf(lat, c.dir), AHEAD);
+  /** Having chosen a link (or changed lane since): where its turn starts and comes out, how long it'll be, and how fast. */
+  private foresee(c: Car, link: Link): void {
+    const f = this.fitting(c.path!, c.dir, link, c.lane, laneOn(c, link));
+    c.fit = f;
+    c.lead = f.lead; c.tn = f.entry; c.tl = f.tl; c.tv = f.tv;
   }
 
   /**
-   * The curve from a place and heading on one road (the middle of its lane) to the middle of a
-   * vehicle's lane on the next (glide.ts: no bend at either end); how long it is, and how fast it can
-   * be taken (no faster than pulls `SIDE` sideways, or swings it round at `SPIN`, where it's sharpest). Leaves that lane's pose in OX …
+   * The turn from one lane of a road (traffic going `dir`) through a link into one of the next road's
+   * (worked out the first time it's wanted). It starts and ends as near the junction as the roads'
+   * widths have it; where that makes it so tight, or so sharp a sidestep, that it would be crept
+   * round, it starts sooner and comes out later, as far as the roads have the length.
    */
-  private curve(c: Car, link: Link, x: number, z: number, hx0: number, hz0: number, k0: number, into: Float64Array): number {
-    const B = link.path, d = link.dir, lat = B.offset(d, laneOn(c, link)), seg = pose(B, link.entry, lat, 0);
-    bendSet(into, x, z, hx0, hz0, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d));
-    c.tl = BLEN;
-    const most = Math.max(BMAX, 1e-5);
-    c.tv = Math.min(link.vt, Math.sqrt(SIDE / most), SPIN / most);
-    return seg;
+  private fitting(p: Path, dir: number, link: Link, lane: number, to: number): Fit {
+    const key = lane * 16 + to;
+    for (const f of link.fits) if (f.key === key) return f;
+    const B = link.path, d = link.dir, on = link.straight > 0.75;
+    const f: Fit = { key, lead: link.lead, entry: link.entry, tl: 0.5, tv: -0.5, r0: 0.5, r1: 0.5, ax: 0.5, az: 0.5, mx: 0.5, mz: 0.5, bx: 0.5, bz: 0.5, ind: 0 };
+    // (a right turn from a lane out from the middle starts sooner: the lane's own corner is that much short of the road's)
+    const out = p.offset(dir, lane) * (p.twoWay ? dir : 1);
+    if (link.side > 0 && !on && out > 0) f.lead = Math.min(14, p.len * 0.4, link.lead + out * Math.min(1.5, Math.sqrt((1 - link.straight) / (1 + link.straight))));
+    this.tryFit(p, dir, link, lane, to, f, f.lead, 0);
+    if (!link.round && link.straight > -0.5) {
+      const goal = on ? Math.min(p.road.speed, B.road.speed) : TURN_GOAL, wide = on ? RUN_ON : TURN_WIDE;
+      // (never past the stop line, nor half the road)
+      const e = dir > 0 ? 1 : 0, st = p.stops[e], line = st && !st.via ? Math.abs((e ? p.len : 0) - st.s) : Infinity;
+      const from = link.entry - d * link.adv, room = d > 0 ? B.len - from : from;
+      const most = Math.max(f.lead, Math.min(p.len * 0.45, wide, line)), far = Math.max(link.adv, Math.min(room * 0.55, wide + 5));
+      const step = on ? 9 : 2.5;
+      let more = 0;
+      for (let k = 0; k < 5 && f.tv < goal; k++) {
+        const was = f.tv, lead = Math.min(most, f.lead + step), adv = Math.min(far - link.adv, more + step);
+        if (this.tryFit(p, dir, link, lane, to, f, lead, adv)) more = adv;
+        else if (this.tryFit(p, dir, link, lane, to, f, f.lead, adv)) more = adv;
+        else this.tryFit(p, dir, link, lane, to, f, lead, more);
+        if (f.tv === was) break;
+      }
+    }
+    link.fits.push(f);
+    return f;
+  }
+
+  /** One way of making a turn: starting `lead` before its road's end, coming out `more` further on than the link has it. Kept in `f` if it's taken faster. */
+  private tryFit(p: Path, dir: number, link: Link, lane: number, to: number, f: Fit, lead: number, more: number): boolean {
+    const B = link.path, d = link.dir, lat = p.offset(dir, lane), end = link.round && link.adv === 0 ? link.entry + dir * link.lead : dir > 0 ? p.len : 0;
+    pose(p, end - dir * lead, lat, dir > 0 ? p.n : 0);
+    const ax = OX, az = OZ, hx = OTX * dir, hz = OTZ * dir, k0 = bendOf(lat, dir);
+    const lat1 = B.offset(d, to), entry = link.entry + d * more;
+    pose(B, entry, lat1, 0);
+    const hx1 = OTX * d, hz1 = OTZ * d;
+    bendSet(AHEAD, ax, az, hx, hz, OX, OZ, hx1, hz1, k0, bendOf(lat1, d));
+    const tv = speedRound(link);
+    if (tv < f.tv * 1.04) return false;
+    f.lead = lead; f.entry = entry; f.tl = BLEN; f.tv = tv; f.r0 = BR0; f.r1 = BR1;
+    f.ax = ax; f.az = az; f.bx = OX; f.bz = OZ;
+    bendAt(AHEAD, 0.5);
+    f.mx = BX; f.mz = BZ;
+    // (a turn's a turn by how far round it goes: a road that only runs on round a bend is none)
+    f.ind = link.straight < 0.6 || (link.junction !== null && hx * hx1 + hz * hz1 < 0.8) ? (link.straight < -0.5 ? -link.side : hx * hz1 - hz * hx1 < 0 ? 1 : -1) : 0;
+    return true;
   }
 
   /**
    * Leave this road for the next, along a curve from its lane's middle where it is to its lane's
-   * middle there. Where it is across its lane, and a lane change it's part-way through, carry on
-   * along the curve as along a road.
+   * middle there (glide.ts: no bend at either end). Where it is across its lane, and a lane change
+   * it's part-way through, carry on along the curve as along a road.
    */
   private turn(c: Car, link: Link): void {
     const from = c.path!, B = link.path, d = link.dir;
+    this.foresee(c, link);
+    const f = c.fit!, end = (c.u ? c.u.s : c.dir > 0 ? from.len : 0) - c.dir * f.lead;
     if (link.junction && c.jn !== link.junction) { this.leave(c); this.enter(link.junction, c, link); }
+    c.within = c.jn !== null;
     if (c.u) { c.u.user = c; c.through = c.u; }
     const lane = laneOn(c, link), lat = B.offset(d, lane);
     const mid = from.offset(c.dir, c.lane);
     pose(from, c.s, mid, c.seg);
-    const seg = this.curve(c, link, OX, OZ, OTX * c.dir, OTZ * c.dir, bendOf(mid, c.dir), c.curve);
+    const x = OX, z = OZ, hx = OTX * c.dir, hz = OTZ * c.dir, k0 = bendOf(mid, c.dir), late = Math.abs(c.s - end) > 1.5;
+    let entry = f.entry, seg = pose(B, entry, lat, 0);
+    // (from where it was to start: the curve as it was worked out. From somewhere else, the road being too short, one of its own,
+    // coming out as far along the next as makes a fair curve of it.)
+    if (late) {
+      const room = (d > 0 ? B.len - entry : entry) * 0.6;
+      let best = -1, more = 0;
+      for (let k = 0; k < 5 && best < TURN_GOAL && k * 3 <= room; k++) {
+        pose(B, entry + d * k * 3, lat, 0);
+        bendSet(c.curve, x, z, hx, hz, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d));
+        const tv = speedRound(link);
+        if (tv > best * 1.05) { best = tv; more = k; }
+      }
+      entry += d * more * 3;
+      seg = pose(B, entry, lat, 0);
+      bendSet(c.curve, x, z, hx, hz, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d));
+      c.tv = speedRound(link);
+    }
+    else bendLike(c.curve, x, z, hx, hz, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d), f.r0, f.r1);
+    c.tl = BLEN;
     if (from !== B) {
       from.cars.splice(from.cars.indexOf(c), 1);
       B.cars.push(c);
@@ -2043,16 +2369,16 @@ export class Traffic {
     c.dir = d; c.lane = lane; c.seg = seg;
     c.lat = lat + (B.twoWay ? d : 1) * c.off;
     span(c, lat);
-    c.entry = link.entry;
+    c.entry = entry;
     c.gear = OGO;
     c.turnL = c.tl; c.turnV = c.tv < c.cap ? c.tv : c.cap;
     c.cap = Infinity;
-    c.s = link.entry - d * c.turnL;
+    c.s = c.entry - d * c.turnL;
     c.tu = 0; c.tg = 0;
-    c.turning = true;
+    c.turning = true; c.balk = false;
     c.y0 = c.y; c.y1 = OY;
-    c.turnInd = link.straight < 0.6 ? -link.side : 0;
-    c.plan = 0; c.link = null; c.u = null; c.asked = 0; c.need = -1; c.cross = false;
+    c.turnInd = f.ind;
+    c.plan = 0; c.link = null; c.fit = null; c.u = null; c.asked = 0; c.need = -1; c.cross = false;
     c.halt = 0;
     // (round a real turn it starts afresh; straight on, it's still stuck behind whatever it was, and still changing lane if it was)
     if (link.straight <= 0.75) { c.stuck = 0; c.filter = false; if (c.sig === 1) c.sig = 0; }
@@ -2072,7 +2398,7 @@ export class Traffic {
     list.splice(list.indexOf(c), 1);
     this.leave(c);
     c.alive = false;
-    c.path = null; c.link = null; c.next = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null;
+    c.path = null; c.link = null; c.fit = null; c.next = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null;
     this.alive--;
   }
 
@@ -2162,7 +2488,7 @@ export class Traffic {
       else if ((o.x - OX) ** 2 + (o.z - OZ) ** 2 < ((kind.length + o.kind.length) / 2 + 2) ** 2) return false;
       else if (o.link !== null && o.link.path === p && o.link.dir === dir) {
         // (nor coming up on where another's about to turn onto this road: that one has looked already, and is going)
-        const up = (o.link.entry - s) * dir;
+        const up = (o.tn - s) * dir;
         if (up > -8 && up < p.road.speed * kind.speed * keen * (o.link.round ? 6 : 2.5) + 12) return false;
       }
     }
@@ -2194,9 +2520,9 @@ export class Traffic {
     c.slope = p.own ? OSL * dir : 0;
     c.gear = OGO;
     c.acc = 0; c.firm = false; c.off = 0; c.offTo = 0; c.su = 1; c.lean = 0; c.per = 1; c.quick = 1;
-    c.sig = 0; c.need = -1; c.jam = 0; c.hurry = 0; c.clear = true; c.turnInd = 0; c.tv = Infinity; c.next = null; c.cap = Infinity; c.cross = false;
+    c.sig = 0; c.need = -1; c.jam = 0; c.hurry = 0; c.clear = true; c.turnInd = 0; c.tv = Infinity; c.next = null; c.cap = Infinity; c.cross = false; c.balk = false;
     c.spin = 0; c.steer = 0; c.fresh = true;
-    c.plan = 0; c.link = null; c.turning = false; c.jn = null;
+    c.plan = 0; c.link = null; c.fit = null; c.turning = false; c.jn = null; c.jf = null; c.jp = null; c.within = false; c.left = Infinity;
     c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.late = 0; c.asked = 0;
     c.wait = 0; c.patience = patience; c.push = 0; c.stuck = 0;
     c.phase = phase; c.sway = 0.5 + keen * 0.35; c.filter = false;
@@ -2209,7 +2535,7 @@ export class Traffic {
     // (it comes in no faster than the bends ahead are taken, nor than a turn at the road's end)
     if (p.bends) c.v = bendSpeed(c, p, c.v);
     const toEnd = dir > 0 ? p.len - s : s;
-    if (toEnd < Math.max(50, c.v * 6)) {
+    if (toEnd < Math.max(50, c.v * 6, c.v * c.v / SLOW + 20)) {
       this.decide(c);
       const tv = c.tv < c.cap ? c.tv : c.cap;
       if (c.link && tv < c.v) c.v = Math.min(c.v, Math.sqrt(tv * tv + SLOW * Math.max(0, toEnd - c.lead - EARLY)));

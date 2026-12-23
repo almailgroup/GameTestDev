@@ -6,7 +6,7 @@ import {
   ALIGHT_SPEED, canBoard, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, heldPush, nearestVehicle, parkingCandidates, pushedAway,
   shoreStop, stranded, uprightness, waterDepth, type DriverInput, type DriverWish, type VehicleSpot,
 } from "../../engine/vehicle/logic";
-import { easePedal, FOOT, hornNote, settleStop, steerSmooth, type Hands } from "../../engine/vehicle/logic";
+import { easePedal, FOOT, hornNote, settleStop, steerSmooth, type Hands, type Roll } from "../../engine/vehicle/logic";
 import { Stalk, type Signal } from "../../engine/vehicle/stalk";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import { approachSpot, boardingScript, jackScript, newSample, roomNeeded, seatedScript, type BoardScript, type Person, type Start, type V3 } from "../../engine/animation/Boarding";
@@ -279,9 +279,9 @@ export class Drive {
   /** told of each hard knock to the vehicle driven: its change of speed (m/s) and where */
   onImpact: ((dv: number, at: THREE.Vector3) => void) | null = null;
   /** told once as the horn of the car being driven starts: where the car is and the way it faces */
-  onHorn: ((x: number, z: number, yaw: number) => void) | null = null;
+  onHorn: ((x: number, z: number, yaw: number, y: number) => void) | null = null;
   /** told once for each flash of its main beam: the same */
-  onFlash: ((x: number, z: number, yaw: number) => void) | null = null;
+  onFlash: ((x: number, z: number, yaw: number, y: number) => void) | null = null;
   /** the indicator stalk and the hazard switch of the car being driven */
   private readonly stalk = new Stalk();
   private horning = false;
@@ -294,6 +294,8 @@ export class Drive {
   private readonly asked: DriverWish = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   /** the steering in the driver's hands (logic.ts `steerSmooth`) */
   private readonly rack: Hands = { at: 0, rate: 0 };
+  /** how its last stop's going (settleStop) */
+  private readonly roll: Roll = { v: 0, t: 0 };
 
   constructor(private readonly o: DriveOptions) {
     this.probe = new StaticProbe(o.world);
@@ -430,8 +432,8 @@ export class Drive {
     const horn = at && (input.padHeld("LS") || input.keyHeld("KeyB"));
     const flash = at && (input.padHeld("RS") || input.keyHeld("KeyF"));
     if (c) {
-      if (horn && !this.horning) this.onHorn?.(c.pos.x, c.pos.z, yawOf(c.rot));
-      if (flash && !this.flashing) { this.flashLeft = FLASH_TAP; this.onFlash?.(c.pos.x, c.pos.z, yawOf(c.rot)); }
+      if (horn && !this.horning) this.onHorn?.(c.pos.x, c.pos.z, yawOf(c.rot), c.pos.y);
+      if (flash && !this.flashing) { this.flashLeft = FLASH_TAP; this.onFlash?.(c.pos.x, c.pos.z, yawOf(c.rot), c.pos.y); }
       if (horn || this.horning) this.o.horn?.(horn, c.pos.x, c.pos.z, hornNote(c.spec.mass), dt);
     } else if (this.horning) this.o.horn?.(false, 0, 0, 0, dt);
     this.horning = horn;
@@ -522,7 +524,7 @@ export class Drive {
       if (c === this.driven) {
         if (this.board) this.foot.gas = this.foot.brake = 0;
         const wish = this.board ? { throttle: 0, brake: 0, steer: 0, handbrake: true } : this.footed(dt);
-        const d = settleStop(driverInput(wish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed, c.spec), live.forwardSpeed);
+        const d = settleStop(driverInput(wish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed, c.spec), live.forwardSpeed, dt, this.roll);
         // (the wheel in hands: no start or stop in a step; put straight by getting in or out, it's there at once)
         const h = this.rack;
         if (h.at !== this.steerNow) { h.at = this.steerNow; h.rate = 0; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DRIVE_KEY_HELP, DRIVE_PAD_HELP, PAD_HELP } from "../src/engine/core/Input";
-import { CREEP, driverInput, easePedal, FOOT, hornNote, settleStop, SOFT, steerLimit, steerSmooth, STOPPED, type Hands } from "../src/engine/vehicle/logic";
+import { CREEP, driverInput, easePedal, FOOT, hornNote, settleStop, SOFT, steerLimit, steerSmooth, STOPPED, type Hands, type Roll } from "../src/engine/vehicle/logic";
 import { driveSpec } from "../src/engine/vehicle/specs";
 import { padIcon } from "../src/playground/ui/padIcons";
 
@@ -145,6 +145,24 @@ describe("the last of a stop", () => {
     // driving on, or coasting: nothing changed
     expect(at(2, { throttle: 1 })).toMatchObject({ forward: 1, brake: 0 });
     expect(at(2, {})).toMatchObject({ forward: 0, brake: 0 });
+  });
+
+  it("on a slope too steep for the eased brakes, takes the gear asked for, up it or down it", () => {
+    // (a point on a slope: brakes of 0.9 g, a drive of 0.5 g either way)
+    const roll = (grade: number, v: number, wish: { throttle?: number; brake?: number }, secs: number) => {
+      const kept: Roll = { v: 0, t: 0 };
+      for (let t = 0; t < secs; t += STEP) {
+        const d = settleStop(driverInput({ throttle: wish.throttle ?? 0, brake: wish.brake ?? 0, steer: 0, handbrake: false }, v, 0, STEP, Infinity, car), v, STEP, kept);
+        v += (d.forward * 0.5 - grade) * 9.81 * STEP;
+        const slow = d.brake * 0.9 * 9.81 * STEP;
+        v = Math.abs(v) <= slow ? 0 : v - Math.sign(v) * slow;
+      }
+      return v;
+    };
+    for (const grade of [0, 0.1, 0.2, 0.25, 0.3, 0.35]) for (const from of [0, -0.4, -1.5, -2.5]) {
+      expect(roll(grade, from, { throttle: 1 }, 5), `${grade} from ${from}`).toBeGreaterThan(4);
+      expect(roll(-grade, -from, { brake: 1 }, 5), `nose down ${grade} from ${-from}`).toBeLessThan(-4);
+    }
   });
 });
 
