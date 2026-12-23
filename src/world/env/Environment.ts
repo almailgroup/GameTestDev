@@ -4,6 +4,7 @@ import { CLOUD_QUALITY, Clouds, COVER_GLSL, type CloudQuality } from "./Clouds";
 import { makeCloudNoise, makeWeatherMap } from "./noise";
 import { FOG, onScreen } from "./fog3d";
 import "./lightLoop";
+import { isMainView, mainViewSize } from "../../engine/core/pipeline";
 import { ENV } from "./shared";
 import { shadowsOf } from "./shadowPass";
 import { SKY_GLSL, skyColour, sunThrough, type Air } from "./sky";
@@ -212,7 +213,7 @@ export class Environment {
     this.sky.onBeforeRender = (_r, _s, cam) => {
       this.sky.position.copy(cam.position);
       this.sky.updateMatrixWorld();
-      this.uniforms.uCloudMix.value = cam === this.camera && this.uniforms.uClouds.value && !renderer.getRenderTarget() ? 1 : 0;
+      this.uniforms.uCloudMix.value = cam === this.camera && this.uniforms.uClouds.value && isMainView(renderer) ? 1 : 0;
       this.uniforms.uCamPos.value.copy(cam.position);
     };
     scene.add(this.sky);
@@ -360,7 +361,7 @@ export class Environment {
     // (from above the clouds, flying over the map, they'd hide the ground: they thin out on the way up)
     cu.uFade.value = 1 - smooth(w.base - 420, w.base - 60, this.camera.position.y);
     u.uFlatCol.value.copy(cu.uLightCol.value).multiplyScalar(0.5).add(cu.uAmbTop.value).multiply(cu.uTint.value);
-    this.renderer.getDrawingBufferSize(this.size);
+    mainViewSize(this.renderer, this.size);
     u.uRes.value.copy(this.size);
 
     // ---- what the world's materials hear of it ------------------------------------------------------

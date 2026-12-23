@@ -68,6 +68,8 @@ import type { Ground } from "./engine/vehicle/tyres";
 import { airNow } from "./world/env/airNow";
 import { measureRefresh, qualityFor, touchFirst, type Quality } from "./engine/core/device";
 import { CHOICES, drawnAs, Governor, GpuClock, GraphicsSetting, type Look } from "./engine/core/graphics";
+import { maxSteps, snapStep } from "./engine/core/pacing";
+import { FramePipeline } from "./engine/core/pipeline";
 import { TouchControls } from "./playground/ui/touch";
 import { CLOUD_QUALITY } from "./world/env/Clouds";
 import { LOD_RANGE } from "./world/kit/Kit";
@@ -85,7 +87,6 @@ import { createActivities } from "./playground/photo/activities";
 
 /** physics steps per second, whatever the frame rate */
 const STEP = 1 / 60;
-const MAX_STEPS = 5;
 /** scratch: the camera's look, for the mini map */
 const _mmDir = new THREE.Vector3();
 
@@ -124,6 +125,8 @@ renderer.debug.checkShaderErrors = import.meta.env.DEV;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
+// (what the scene's drawn into, and what's done to it on its way to the screen: nothing, unless asked)
+const pipeline = new FramePipeline(renderer, quality.maxPixelRatio, graphics.picture);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
@@ -135,7 +138,7 @@ const lookers: ((q: Quality) => void)[] = [];
 const onLook = (f: (q: Quality) => void) => { lookers.push(f); f(drawnAs(quality, scaler.look)); };
 const drawAs = (look: Look) => {
   const q = drawnAs(quality, look), shadow = env.sun.shadow;
-  if (renderer.getPixelRatio() !== look.ratio) renderer.setPixelRatio(look.ratio);
+  pipeline.setRatio(look.ratio);
   env.clouds.quality = CLOUD_QUALITY[q.clouds];
   if (shadow.mapSize.x !== q.shadowSize) {
     shadow.mapSize.set(q.shadowSize, q.shadowSize);
@@ -154,6 +157,9 @@ const scaler = new Governor(began.looks, drawAs, {
   gpu: quality.mobile ? null : new GpuClock(renderer.getContext() as WebGL2RenderingContext),
   settled: (at, thin, every) => graphics.settled(at, thin, every),
 });
+graphics.run(scaler, pipeline);
+graphics.onPicture = () => pipeline.set(graphics.picture);
+graphics.redraw = () => drawAs(scaler.look);
 if (graphics.place !== null) scaler.hold(graphics.place);
 drawAs(scaler.look);
 // (no standing still while a shader's made for something new; the cars' close-up models ready before they're shown)
@@ -168,7 +174,7 @@ const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
+  pipeline.setSize(w, h);
 };
 fit();
 new ResizeObserver(fit).observe(stage);
@@ -180,7 +186,7 @@ async function start(): Promise<void> {
   // The older quarter-size map is still there with ?world=small.
   if (new URLSearchParams(location.search).get("world") !== "small") {
     const { startReal } = await import("./world/real/game");
-    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, sight, graphics, onLook });
+    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, pipeline, sight, graphics, onLook });
   }
   // (the small map's haze lies lower: its heights are less than life)
   env.hazeScale = 0.5;
@@ -702,9 +708,10 @@ async function start(): Promise<void> {
   let frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
   renderer.setAnimationLoop(t => {
     if (!scaler.begin(t)) return;
-    timer.update();
-    const real = timer.getDelta();
-    const raw = Math.min(real, 0.1);
+    timer.update(t);
+    // (the first frame's own time may lie a little before the timer was made)
+    const real = Math.max(0, timer.getDelta());
+    const raw = Math.min(snapStep(real, scaler.target), 0.1);
     input.poll();
     acts.early(raw);
     // a button that closes a menu (A picks a place on the map or lands from hover mode, B backs out
@@ -831,7 +838,7 @@ async function start(): Promise<void> {
     const dt = paused ? (stepOnce ? STEP : 0) : raw * timeScale * stop;
     let steps = 0;
     if (paused) steps = stepOnce ? 1 : 0;
-    else { acc += dt; steps = Math.min(MAX_STEPS, Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
+    else { acc += dt; steps = Math.min(maxSteps(scaler.period), Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
     const flying = balls.flying();
@@ -892,9 +899,9 @@ async function start(): Promise<void> {
     ring.visible = !!chosen.walker;
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
-    lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
+    lamps.update(p, env.night, camera, pipeline.renderHeight, renderer);
     sound.update(real, camera, env, paused);
-    floods?.update(p, env.night, camera, renderer.domElement.height);
+    floods?.update(p, env.night, camera, pipeline.renderHeight);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)
     if (traffic) traffic.hour = env.timeOfDay;
     // (its drivers told who's crossing)
@@ -932,11 +939,11 @@ async function start(): Promise<void> {
     props.update(camera);
     flags.update(camera, animDt);
     parkedCars.update(camera);
-    skyLights.update(camera, renderer.domElement.height);
+    skyLights.update(camera, pipeline.renderHeight);
     // (under the map there's nothing to see: the game isn't drawn)
     if (!mapScreen?.open) {
       env.render(real);
-      renderer.render(scene, camera);
+      pipeline.render(scene, camera);
     }
     acts.photo.afterRender();
     input.endFrame();

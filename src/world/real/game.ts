@@ -25,6 +25,8 @@ import { Player } from "../../engine/player/Player";
 import type { Quality } from "../../engine/core/device";
 import type { FirstSight } from "../../engine/core/firstSight";
 import { CHOICES, type Governor, type GraphicsSetting } from "../../engine/core/graphics";
+import { maxSteps, snapStep } from "../../engine/core/pacing";
+import type { FramePipeline } from "../../engine/core/pipeline";
 import { Soundscape } from "../../engine/audio/Soundscape";
 import { Hud } from "../../playground/debug/Hud";
 import { PhysicsView } from "../../playground/debug/PhysicsView";
@@ -97,7 +99,6 @@ import type { RealOverview } from "./tiles";
 import type { RoadClass, RealTile } from "./types";
 
 const STEP = 1 / 60;
-const MAX_STEPS = 5;
 const _dir = new THREE.Vector3(), _wreck = new THREE.Vector3(), _turn = new THREE.Quaternion();
 
 export interface Shared {
@@ -110,6 +111,8 @@ export interface Shared {
   env: Environment;
   quality: Quality;
   scaler: Governor;
+  /** what draws the frame: the scene, and what's done to it on its way to the screen */
+  pipeline: FramePipeline;
   graphics: GraphicsSetting;
   /** told how well it's drawn: at once, and whenever that changes */
   onLook: (f: (q: Quality) => void) => void;
@@ -158,7 +161,7 @@ function nearestRoad(tiles: Iterable<RealTile>, x: number, z: number, within = 2
 }
 
 export async function startReal(s: Shared): Promise<void> {
-  const { app, stage, status, renderer, scene, camera, env, quality, scaler, sight, graphics, onLook } = s;
+  const { app, stage, status, renderer, scene, camera, env, quality, scaler, pipeline, sight, graphics, onLook } = s;
   const params = new URLSearchParams(location.search);
   const [assets, world, mapData] = await Promise.all([loadCharacters(), PhysicsWorld.create(), loadMapData()]);
   const settings = load();
@@ -587,8 +590,9 @@ export async function startReal(s: Shared): Promise<void> {
   };
   renderer.setAnimationLoop(t => {
     if (!scaler.begin(t)) return;
-    timer.update();
-    const real = timer.getDelta(), raw = Math.min(real, 0.1);
+    timer.update(t);
+    // (the first frame's own time may lie a little before the timer was made)
+    const real = Math.max(0, timer.getDelta()), raw = Math.min(snapStep(real, scaler.target), 0.1);
     input.poll();
     acts?.early(raw);
     const menuWas = hover.active || phone.out || !!mapScreen?.open;
@@ -688,7 +692,7 @@ export async function startReal(s: Shared): Promise<void> {
     const ts = performance.now();
     realSites.update(focus, bodies, camera.position);
     sitesMs = performance.now() - ts;
-    infra?.update(focus, camera, bodies, renderer.domElement.height);
+    infra?.update(focus, camera, bodies, pipeline.renderHeight);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
@@ -699,7 +703,7 @@ export async function startReal(s: Shared): Promise<void> {
     const dt = paused ? (stepOnce ? STEP : 0) : grounded ? raw * timeScale : 0;
     let steps = 0;
     if (paused) steps = stepOnce ? 1 : 0;
-    else { acc += dt; steps = Math.min(MAX_STEPS, Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
+    else { acc += dt; steps = Math.min(maxSteps(scaler.period), Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
     // running into people knocks them about
@@ -757,7 +761,7 @@ export async function startReal(s: Shared): Promise<void> {
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     lamps.indoors = sound.indoors;
-    lamps.update(p, env.night, camera, renderer.domElement.height, renderer);
+    lamps.update(p, env.night, camera, pipeline.renderHeight, renderer);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
     const tl = performance.now();
     _focus.set(focus.x, p.y, focus.z);
@@ -783,7 +787,7 @@ export async function startReal(s: Shared): Promise<void> {
     roadside?.update(camera.position);
     flags.update(camera, animDt);
     jets.update(camera, animDt);
-    skyLights.update(camera, renderer.domElement.height);
+    skyLights.update(camera, pipeline.renderHeight);
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const w of crowd.people) w.c.cullTo(phone.ui.camera.active ? null : viewFrustum);
@@ -815,7 +819,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (under the map there's nothing to see: the game isn't drawn)
     if (!mapScreen?.open) {
       env.render(real);
-      renderer.render(scene, camera);
+      pipeline.render(scene, camera);
     }
     acts?.photo.afterRender();
     input.endFrame();

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { NEARBY } from "./noise";
+import { mainViewSize } from "../../engine/core/pipeline";
 import { ENV } from "./shared";
 
 /**
@@ -237,7 +238,7 @@ export class Clouds {
   /** Draw the clouds as `camera` sees them. */
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, dt = 1 / 60): void {
     const q = this.picked ?? this.quality;
-    renderer.getDrawingBufferSize(this.size);
+    mainViewSize(renderer, this.size);
     const [w, h] = cloudSize(this.size.x, this.size.y, q);
     if (!this.targets || this.targets[0].width !== w || this.targets[0].height !== h) {
       this.targets?.forEach(t => t.dispose());

@@ -15,7 +15,6 @@ function run(d: Device) {
   const g = new Governor(d.looks, look => seen.push({ t: t / 1000, look, every: g.every }), {
     target: d.hz, ...d.start, now: () => now, gpu: d.told ? gpu as unknown as GpuClock : null, settled: (...a) => settled.push(a),
   });
-  const v = 1000 / d.hz;
   let free = 0;
   return {
     g, seen, settled, d,
@@ -24,7 +23,7 @@ function run(d: Device) {
     go(secs: number, each?: (i: number) => number) {
       const end = t + secs * 1000;
       let n = 0;
-      for (; t < end; t += v) {
+      for (; t < end; t += 1000 / d.hz) {
         // (the page is asked for a frame at each refresh, unless it's still at the last one: its script, or a graphics card two frames behind)
         if (t < free - 1e-6) continue;
         now = t;
@@ -217,6 +216,62 @@ describe("finding the best picture a device can hold", () => {
   });
 });
 
+describe("the screen itself slowing down (a phone saving its battery)", () => {
+  it("is found out: nothing's taken from the picture for it, and the old rate's back when the screen's is", () => {
+    for (const [hz, slow] of [[120, 60], [60, 30], [144, 60]] as const) for (const at of [0, 2]) {
+      const looks = phone(3), d: Device = { hz, gpu: 3, script: 200 / hz, looks, start: { at } }, r = run(d);
+      r.go(12);
+      const n = r.seen.length;
+      d.hz = slow; d.script = 200 / slow;
+      r.go(10);
+      expect(r.g.target, `${hz} to ${slow}`).toBe(slow);
+      expect([r.g.at, r.g.thin, r.g.every]).toEqual([at, 0, 1]);
+      expect(r.seen.length - n).toBeLessThanOrEqual(2);
+      d.hz = hz; d.script = 200 / hz;
+      r.go(6);
+      expect(r.g.target).toBe(hz);
+      expect(r.go(5)).toBeCloseTo(hz, 0);
+    }
+  });
+  it("isn't seen in a slow graphics card, nor in a page that was away", () => {
+    const r = run({ hz: 60, gpu: 30, script: 2, looks: desktop(2) });
+    r.go(40);
+    expect(r.g.target).toBe(60);
+    expect(r.go(20)).toBeGreaterThan(58);
+    // (a last step that's still too slow: asked now and then, and never taken for the screen's)
+    const s = run({ hz: 60, gpu: 90, script: 2, looks: desktop(1) });
+    s.go(400);
+    expect(s.g.target).toBe(60);
+  });
+});
+
+describe("the player's limit", () => {
+  const frames = (hz: number, limit: number | null, looks = phone(3)) => { const r = run({ hz, gpu: 2, script: 2, looks }); r.g.limit = limit; r.go(5); return { r, n: r.go(10) * 10 }; };
+  it("draws just so many frames, below the game's own least pace too", () => {
+    expect(Math.abs(frames(120, 60).n - 600)).toBeLessThanOrEqual(1);
+    expect(Math.abs(frames(60, 30).n - 300)).toBeLessThanOrEqual(1);
+    expect(Math.abs(frames(120, 40).n - 400)).toBeLessThanOrEqual(1);
+    expect(Math.abs(frames(120, null).n - 1200)).toBeLessThanOrEqual(1);
+  });
+  it("costs the picture nothing, isn't kept as what Auto found, and can be lifted", () => {
+    const { r } = frames(120, 60);
+    r.go(60);
+    expect(r.seen).toEqual([]);
+    expect(r.settled.at(-1)).toEqual([0, 0, 1]);
+    r.g.limit = null;
+    expect(r.go(10)).toBeCloseTo(120, 0);
+  });
+  it("on a screen that turns out quicker or slower stays the same rate", () => {
+    const r = run({ hz: 120, gpu: 2, script: 2, looks: phone(3) });
+    r.g.limit = 60;
+    r.g.target = 60;
+    expect(r.g.every).toBe(1);
+    r.g.target = 120;
+    expect(r.g.every).toBe(2);
+    expect(r.g.period).toBeCloseTo(1 / 60, 3);
+  });
+});
+
 describe("the Graphics setting", () => {
   const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
   const q = qualityFor(false, 2), area = 1_300_000, no = () => false;
@@ -228,13 +283,13 @@ describe("the Graphics setting", () => {
     g.onChange = c => seen.push(c);
     for (let i = 0; i < 4; i++) g.toggle();
     expect(seen).toEqual(["high", "medium", "low", "auto"]);
-    g.set("medium");
+    g.set({ quality: "medium" });
     expect(new GraphicsSetting(s, "").choice).toBe("medium");
   });
 
   it("the address sets it for the visit only", () => {
     const s = store();
-    new GraphicsSetting(s, "").set("low");
+    new GraphicsSetting(s, "").set({ quality: "low" });
     const g = new GraphicsSetting(s, "?graphics=high");
     expect(g.choice).toBe("high");
     g.start(q, area, no);
@@ -251,7 +306,7 @@ describe("the Graphics setting", () => {
     expect(new GraphicsSetting(s, "").start(qualityFor(false, 1), area, no)).toMatchObject({ at: 0, thin: 0, every: 1 });
     // (asked for again, it looks again)
     const again = new GraphicsSetting(s, "");
-    again.set("high"); again.set("auto");
+    again.set({ quality: "high" }); again.set({ quality: "auto" });
     expect(again.start(q, area, no).at).toBe(0);
   });
 
@@ -277,6 +332,96 @@ describe("the Graphics setting", () => {
     const d = start(1);
     d.g.settled(d.looks.length - 1, 0, 1);
     expect(start(1, false, d.s).smooth).toBe(false);
+  });
+
+  it("a phone's first visit starts a step below every pixel; a computer's doesn't", () => {
+    const p = qualityFor(true, 3), first = new GraphicsSetting(store(), "").start(p, 390 * 844, no);
+    expect(first.at).toBe(1);
+    expect(first.looks[1]!.ratio).toBeCloseTo(2.45, 1);
+    expect(new GraphicsSetting(store(), "").start(q, area, no).at).toBe(0);
+    // (and climbs, with time to spare)
+    const r = run({ hz: 60, gpu: 6, script: 3, looks: first.looks, start: { at: 1 } });
+    r.go(40);
+    expect(r.g.at).toBe(0);
+  });
+
+  it("reads what the first version kept", () => {
+    const kept = { getItem: (k: string) => (k.endsWith(".v1") ? '{"choice":"medium","found":{"at":3,"of":9,"top":2,"thin":0,"every":1}}' : null), setItem: () => {} };
+    const g = new GraphicsSetting(kept, "");
+    expect(g.get()).toEqual({ quality: "medium", scale: null, aa: "off", upscale: "off", sharpness: 0.85, limit: null });
+    expect(g.found?.at).toBe(3);
+  });
+
+  it("keeps every one of its values, and nonsense out", () => {
+    const s = store(), g = new GraphicsSetting(s, ""), v = { quality: "high", scale: 0.67, aa: "smaa", upscale: "fsr1", sharpness: 0.4, limit: 60 } as const;
+    g.set(v);
+    expect(new GraphicsSetting(s, "").get()).toEqual(v);
+    g.set({ scale: 3, aa: "x" as "off", limit: Number.NaN, sharpness: -1 });
+    expect(g.get()).toEqual({ ...v, scale: 1, sharpness: 0 });
+    g.set({ scale: null, limit: null });
+    expect(new GraphicsSetting(s, "").get()).toMatchObject({ scale: null, limit: null });
+    g.reset();
+    expect(new GraphicsSetting(s, "").get()).toEqual(new GraphicsSetting(store(), "").get());
+  });
+
+  it("the address sets any of them for the visit, till they're changed", () => {
+    const s = store(), g = new GraphicsSetting(s, "?aa=fxaa&upscale=sharp&scale=0.67&sharp=0.3&fps=30");
+    expect(g.get()).toEqual({ quality: "auto", aa: "fxaa", upscale: "sharp", scale: 0.67, sharpness: 0.3, limit: 30 });
+    g.set({ upscale: "fsr1" });
+    expect(g.get()).toMatchObject({ aa: "fxaa", upscale: "fsr1" });
+    expect(new GraphicsSetting(s, "").get()).toMatchObject({ aa: "off", upscale: "fsr1", scale: null, limit: null });
+    expect(g.picture.viaTarget).toBe(false);
+    expect(new GraphicsSetting(s, "?route=target").picture.viaTarget).toBe(true);
+  });
+
+  it("a scale of the player's own is kept on every step, whatever the frames", () => {
+    const g = new GraphicsSetting(store(), "?scale=0.5"), began = g.start(q, area, no);
+    expect(began.looks.map(l => l.ratio)).toEqual([1, 1, 1, 1]);
+    expect(g.start(qualityFor(true, 3), 390 * 844, no).at).toBe(0);
+    const r = run({ hz: 60, gpu: 40, script: 3, looks: began.looks });
+    r.go(60);
+    expect(r.g.at).toBe(3);
+    expect(r.g.look.ratio).toBe(1);
+  });
+
+  it("multisampled edges only where the scene's drawn on the canvas itself, and only from the next start", () => {
+    const at = (query: string, dpr = 1) => { const g = new GraphicsSetting(store(), query); return { g, smooth: g.start(qualityFor(false, dpr), area, no).smooth }; };
+    expect(at("").smooth).toBe(true);
+    expect(at("").g.get().aa).toBe("msaa");
+    expect(at("?aa=msaa", 2).smooth).toBe(true);
+    for (const o of ["?aa=off", "?aa=smaa", "?aa=msaa&upscale=sharp", "?upscale=fsr1"]) expect(at(o).smooth, o).toBe(false);
+    // (enlarged, FXAA stands in for it)
+    expect(at("?upscale=fsr1").g.picture.aa).toBe("fxaa");
+    expect(at("?upscale=fsr1", 2).g.picture.aa).toBe("off");
+    const { g } = at("");
+    expect(g.status().restart).toBe(false);
+    for (const aa of ["off", "fxaa", "smaa"] as const) { g.set({ aa }); expect(g.status().restart, aa).toBe(true); }
+    g.set({ aa: "msaa" });
+    expect(g.status().restart).toBe(false);
+    const h = at("", 2).g;
+    for (const aa of ["off", "fxaa", "smaa"] as const) { h.set({ aa }); expect(h.status().restart, aa).toBe(false); }
+    h.set({ aa: "msaa" });
+    expect(h.status().restart).toBe(true);
+  });
+
+  it("tells what draws the game and what paces it, at once", () => {
+    const g = new GraphicsSetting(store(), "?fps=60"), b = g.start(q, area, no), looks: Look[] = [], s = new Governor(b.looks, l => looks.push(l), { target: 120 });
+    const pictures: string[] = [], pipeline = { sizes: { canvasRatio: 2, render: [10, 5], display: [20, 10] }, passes: ["easu", "rcas"] };
+    g.run(s, pipeline as unknown as Parameters<typeof g.run>[1]);
+    g.onPicture = () => pictures.push(`${g.picture.aa} ${g.picture.upscale}`);
+    expect(s.every).toBe(2);
+    expect(g.status()).toEqual({ hz: 120, limits: [30, 40, 60, 120], render: [10, 5], display: [20, 10], passes: 2, restart: false, phone: false });
+    g.set({ aa: "smaa" });
+    g.set({ limit: 30 });
+    expect(pictures).toEqual(["smaa off"]);
+    expect(s.every).toBe(4);
+    g.set({ scale: 0.5 });
+    expect(looks.at(-1)!.ratio).toBe(1);
+    g.set({ quality: "low" });
+    s.hold(g.place);
+    expect(looks.at(-1)).toEqual({ ratio: 1, fine: 2, full: 1 });
+    g.set({ scale: null });
+    expect(looks.at(-1)!.ratio).toBe(ladder(q, area)[g.place!]!.ratio);
   });
 
   it("nothing kept, or nonsense, is Auto from the top", () => {
