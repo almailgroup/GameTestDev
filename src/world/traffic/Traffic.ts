@@ -1442,6 +1442,8 @@ export class Traffic {
     // (and for a bend in the road ahead: down to the speed it's comfortably taken at, by the time it's there)
     if (p.bends && !c.turning) v0 = bendSpeed(c, p, v0);
     // (and towards an opening it means to turn back through, on a road further on)
+    // (nearer all the while it's crossing a joint between, too)
+    if (c.want && c.turning) c.gap -= c.v * dt;
     if (c.want) v0 = Math.min(v0, Math.sqrt(U_SPEED * U_SPEED + SLOW * Math.max(0, c.gap - U_LEAD - EARLY)));
     // what's in the way: `brake` the hardest it makes the driver brake, `room` how far it may still go
     let brake = 0, room = Infinity, wall = Infinity, held = false;

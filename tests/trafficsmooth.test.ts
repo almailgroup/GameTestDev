@@ -497,6 +497,18 @@ describe("hooted or flashed at by the player", () => {
     t.dispose();
   }, 240_000);
 
+  it("a driver turning back just past a joint in the road has slowed for it by the joint", () => {
+    // (the opening's 40 m into the second road: what's left after the joint is too short to slow down in)
+    const t = new Traffic(new THREE.Scene(), [road([[0, 700], [0, 40]], 3, "highway", 17), road([[0, 40], [0, -700]], 3, "highway", 17)], { seed: 12, uturns: [{ x: 0, z: 0 }], max: 60 });
+    const seen = new Set<number>(), speeds: number[] = [];
+    for (let i = 0; i < 60 * 240; i++) {
+      t.update(1 / 60, new THREE.Vector3(0, 0, 0));
+      for (const c of cars(t)) if (c.alive && c.u && !c.turning && c.dir > 0 && !seen.has(c.uid)) { seen.add(c.uid); if (((c.u as { s: number }).s - c.s) * c.dir < 40) speeds.push(c.v); }
+    }
+    expect(speeds.length).toBeGreaterThan(2);
+    expect(Math.max(...speeds)).toBeLessThan(8);
+  });
+
   it("a hoot from nowhere (a place or a heading that's no number), or from a road above, does nothing", () => {
     const make = () => new Traffic(new THREE.Scene(), [road([[0, -900], [0, 900]], 2, "main", 16)], { seed: 6, max: 16 }), focus = new THREE.Vector3(0, 0, 0);
     const quiet = make(), hooted = make();
