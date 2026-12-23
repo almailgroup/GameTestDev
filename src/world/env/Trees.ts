@@ -25,6 +25,8 @@ interface Model {
   top: number;
   /** palms: the height of its trunk, to the crown */
   crown?: number;
+  /** another's shape and pictures (that file's, not loaded again), its leaves turned to blossom */
+  bloomOf?: string;
 }
 
 const MODELS: Model[] = [
@@ -43,6 +45,7 @@ const MODELS: Model[] = [
   { file: "bauhinia", top: 5.07 },
   { file: "bottlebrush", top: 0.93 },
   { file: "fig", top: 3.48 },
+  { file: "bauhinia-bloom", top: 5.07, bloomOf: "bauhinia" },
 ];
 const M = Object.fromEntries(MODELS.map((m, i) => [m.file, i])) as Record<string, number>;
 
@@ -54,6 +57,7 @@ const KINDS: Record<TreeKind, string[]> = {
   tamarisk: ["tamarisk-adult", "tamarisk-old"],
   garden: ["frangipani", "bauhinia", "fig", "frangipani", "fig"],
   shade: ["tamarisk-old", "tamarisk-old", "fig", "bauhinia"],
+  orchid: ["bauhinia-bloom"],
 };
 
 const CELL = 64;
@@ -92,6 +96,21 @@ function placed(mesh: THREE.Mesh): THREE.BufferGeometry {
   return g;
 }
 
+/** a tree's material with violet blossom for its leaves (the darkest of its four sorts of leaf stays green), the pictures shared */
+function blossom(from: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const m = from.clone();
+  // (the copy's not yet part of the world's light, whatever the first one's notes say)
+  m.userData = {};
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      { vec3 c = diffuseColor.rgb;
+        float leaf = smoothstep(0.01, 0.05, c.g - max(c.r, c.b)) * step(vMapUv.x, 0.53);
+        diffuseColor.rgb = mix(c, vec3(0.33, 0.17, 0.62) * (0.55 + 1.7 * c.g), leaf); }`);
+  };
+  m.customProgramCacheKey = () => "blossom";
+  return lit(m);
+}
+
 export class Trees {
   readonly group = new THREE.Group();
   /** what was drawn last frame: trees in full, trees lighter, triangles */
@@ -120,7 +139,7 @@ export class Trees {
   private async load(base: string): Promise<void> {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const got = await Promise.allSettled(MODELS.map(m => loader.loadAsync(`${base}${m.file}.glb`)));
+    const got = await Promise.allSettled(MODELS.filter(m => !m.bloomOf).map(m => loader.loadAsync(`${base}${m.file}.glb`)));
     got.forEach((g, i) => {
       if (g.status !== "fulfilled") { console.warn(`tree model ${MODELS[i]!.file}: not loaded`, g.reason); return; }
       const levels: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
@@ -139,6 +158,10 @@ export class Trees {
       lit(mat);
       this.lods[i] = levels;
     });
+    for (const [i, m] of MODELS.entries()) {
+      const of = m.bloomOf ? this.lods[M[m.bloomOf]!] : null;
+      if (of) { const mat = blossom(of[0]!.mat as THREE.MeshStandardMaterial); this.lods[i] = of.map(l => ({ geo: l.geo, mat })); }
+    }
     this.ready = this.lods.some(l => l);
     if (!this.ready) console.warn("no tree models: the plain trees stay");
   }

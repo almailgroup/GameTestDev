@@ -145,19 +145,21 @@ function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg:
   for (let r = 0; r < 2; r++) for (let i = 0; i < m; i++) if ((i + r) % 3 !== 2) k.place((i - (m - 1) / 2) * 3.3, land((i - (m - 1) / 2) * 3.3, d / 2 + 2 + r * 3.1), d / 2 + 2 + r * 3.1, i * 0.9, () => table(k, life, 4, "#c04a34", r ? "#f1efe9" : undefined, "#efece4"));
 }
 
-/** a violet-flowering tree (they stand all down the walk): blossom in many small clouds on a forked stem, sprays of it between, petals fallen under it */
+/** a violet-flowering orchid tree (they stand all down the walk), from afar blossom in small clouds on a forked stem */
 function violet(k: Kit, h: number, seed: number): void {
   const r = rng(seed), cols = ["#9c7cc4", "#9070ba", "#a688cc", "#876ab0", "#b094d4"], fork = h * 0.4;
-  k.lod(0);
-  k.cyl(0, -0.1, 0, 0.13, fork + 0.1, "#6b5a4d", { seg: 5, top: 0.09, caps: false });
-  puff(k, 0, h * 0.76, 0, h * 0.22, cols[1]!, r, 0.75);
-  for (let i = 0; i < 6; i++) {
-    const a = i * TAU / 6 + r() * 0.6, d = h * (0.17 + r() * 0.08), y = h * (0.62 + (i % 3) * 0.07 + r() * 0.05), q = h * (0.13 + r() * 0.05);
-    k.lod(1); puff(k, Math.cos(a) * d, y, Math.sin(a) * d, q, cols[(i + seed) % 5]!, r, 0.68);
-    if (i % 2) k.beam(0, fork * 0.95, 0, Math.cos(a) * d * 0.8, y, Math.sin(a) * d * 0.8, 0.07, "#6b5a4d");
-    k.lod(2);
-    puff(k, Math.cos(a + 0.5) * d * 1.25, y + h * (r() - 0.4) * 0.07, Math.sin(a + 0.5) * d * 1.25, q * 0.72, cols[(i + seed + 2) % 5]!, r, 0.62);
-  }
+  k.tree("orchid", 0, 0, h, seed, () => {
+    k.lod(0);
+    k.cyl(0, -0.1, 0, 0.13, fork + 0.1, "#6b5a4d", { seg: 5, top: 0.09, caps: false });
+    puff(k, 0, h * 0.76, 0, h * 0.22, cols[1]!, r, 0.75);
+    for (let i = 0; i < 6; i++) {
+      const a = i * TAU / 6 + r() * 0.6, d = h * (0.17 + r() * 0.08), y = h * (0.62 + (i % 3) * 0.07 + r() * 0.05), q = h * (0.13 + r() * 0.05);
+      k.lod(1); puff(k, Math.cos(a) * d, y, Math.sin(a) * d, q, cols[(i + seed) % 5]!, r, 0.68);
+      if (i % 2) k.beam(0, fork * 0.95, 0, Math.cos(a) * d * 0.8, y, Math.sin(a) * d * 0.8, 0.07, "#6b5a4d");
+      k.lod(2);
+      puff(k, Math.cos(a + 0.5) * d * 1.25, y + h * (r() - 0.4) * 0.07, Math.sin(a + 0.5) * d * 1.25, q * 0.72, cols[(i + seed + 2) % 5]!, r, 0.62);
+    }
+  });
   k.solid(0, 0, 0.3, 0.3, 0, h * 0.6);
 }
 

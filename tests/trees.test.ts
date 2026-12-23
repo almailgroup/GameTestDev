@@ -75,4 +75,15 @@ describe("planting trees", () => {
     TREE_SPOTS.version++; t.update(cam);
     expect(t.stats.near).toBe(0);
   });
+
+  it("gives the park walks' orchid trees their own model, in blossom", async () => {
+    clearTrees();
+    const t = new Trees(new THREE.Scene(), 60, 190, "none/"), box = { geo: new THREE.BoxGeometry(), mat: new THREE.MeshBasicMaterial() }, inside = t as unknown as { lods: unknown[]; ready: boolean };
+    await new Promise(r => setTimeout(r, 50));
+    inside.lods = inside.lods.map(() => [box, box]); inside.ready = true;
+    for (let i = 0; i < 5; i++) plantTree({ kind: "orchid", x: i * 3 - 6, y: 0, z: -30, h: 5, yaw: 0, seed: i * 77, owner: null });
+    t.update(new THREE.PerspectiveCamera(60, 1, 0.1, 500));
+    expect(t.stats.near).toBe(5);
+    expect(t.group.children.map(c => c.name)).toEqual(["tree bauhinia-bloom lod0"]);
+  });
 });
