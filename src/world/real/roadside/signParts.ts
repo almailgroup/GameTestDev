@@ -159,7 +159,7 @@ export function namePart(near: boolean): Part {
 /** a panel of an overhead sign, its foot at y = 0, its face at z = 0: planks of aluminium 30 cm high, posts down its back */
 function panel(m: PartMaker, w: number, h: number, near: boolean, green: boolean, slot: number): void {
   const out = outlineOf("rect", w, h, near), t = 0.05;
-  m.sheet(near ? inset(out, 0.006) : out, 0, faceLook(green ? SHEET.green : SHEET.blue, Kind.Letter), false, whole(w, h), slot);
+  m.sheet(near ? inset(out, 0.006) : out, 0, { ...faceLook(green ? SHEET.green : SHEET.blue, Kind.Letter), glow: 0.32 }, false, whole(w, h), slot);
   if (near) m.band(out, 0, 0.006, -0.006, 0, ALU);
   m.band(out, near ? -0.006 : 0, 0, -t, 0, ALU);
   m.sheet(out, -t, ALU, true);

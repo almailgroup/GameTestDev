@@ -28,6 +28,8 @@ export interface SpeedCamerasOptions {
   sound(x: number, z: number): void;
   toast(text: string): void;
   hour(): number;
+  /** 0 by day … 1 at night */
+  night(): number;
   pictures(): boolean;
   gentle(): boolean;
 }
@@ -132,7 +134,8 @@ export class SpeedCameras {
     b.target.updateMatrixWorld();
     b.updateMatrixWorld();
     b.distance = 70; b.angle = 0.75;
-    b.intensity = 900 * k;
+    // (by day the sun all but drowns it)
+    b.intensity = (260 + 520 * this.o.night()) * k;
   }
 
   private giveBack(): void {

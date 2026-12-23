@@ -241,7 +241,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .mappick button.mappick-go { background: #2f7df6; }
 
 /* ---- a speed camera's picture of you: slid in at the right, then away ---- */
-.camera-shot { position: absolute; right: max(16px, env(safe-area-inset-right)); top: 22%; width: 268px; border-radius: 12px; overflow: hidden; background: rgb(20 26 34 / 0.86); color: #fff; font: 13px/1.35 system-ui, sans-serif; box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); pointer-events: none; z-index: 4; transform: translateX(calc(100% + 40px)); opacity: 0; visibility: hidden; transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.3s, visibility 0s 0.45s; }
+.camera-shot { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(12px, 15%); width: 268px; border-radius: 12px; overflow: hidden; background: rgb(20 26 34 / 0.86); color: #fff; font: 13px/1.35 system-ui, sans-serif; box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); pointer-events: none; z-index: 4; transform: translateX(calc(100% + 40px)); opacity: 0; visibility: hidden; transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.3s, visibility 0s 0.45s; }
 .camera-shot.in { transform: none; opacity: 1; visibility: visible; transition-delay: 0s; }
 .camera-shot[hidden] { display: none; }
 .camera-shot canvas { display: block; width: calc(100% - 12px); margin: 6px 6px 0; border-radius: 7px; }

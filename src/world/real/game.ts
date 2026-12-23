@@ -515,7 +515,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the speed cameras: who's past one too fast, its flash, its picture of you
   const speedCams = roadside ? new SpeedCameras({
     scene, renderer, stage, driven: () => drive.atWheel, traffic: (x, z, r) => traffic.near(x, z, r), beam: drive.spareBeam,
-    sound: (x, z) => sound.play("shutter", x, z), toast: t => hud.toast(t), hour: () => env.timeOfDay,
+    sound: (x, z) => sound.play("shutter", x, z), toast: t => hud.toast(t), hour: () => env.timeOfDay, night: () => env.night,
     pictures: () => options.get("gameplay.cameraPictures"), gentle: () => options.get("access.gentleFlash"),
   }) : null;
 

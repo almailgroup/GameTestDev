@@ -137,8 +137,8 @@ function drawPanel(g: G, w: number, h: number, [ar, en, ref, dir]: Panel): void 
     g.fillStyle = ON;
   }
   const x0 = right ? h * 0.1 : h * 0.1 + colW, x1 = right ? w - h * 0.1 - colW : w - h * 0.1, mid = (x0 + x1) / 2, room = x1 - x0 - h * 0.04;
-  if (ar) { g.direction = "rtl"; words(g, ar, mid, h * (en ? 0.335 : 0.5), h * 0.35, room, h * 0.42, AR); }
-  if (en) { g.direction = "ltr"; words(g, en, mid, h * (ar ? 0.73 : 0.52), h * 0.245, room, h * 0.35, EN); }
+  if (ar) { g.direction = "rtl"; words(g, ar, mid, h * (en ? 0.315 : 0.5), h * 0.35, room, h * 0.42, AR); }
+  if (en) { g.direction = "ltr"; words(g, en, mid, h * (ar ? 0.74 : 0.52), h * 0.245, room, h * 0.35, EN); }
 }
 
 function drawPlate(g: G, w: number, h: number, ar: string, en: string): void {
