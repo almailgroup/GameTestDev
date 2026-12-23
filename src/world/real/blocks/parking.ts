@@ -187,6 +187,8 @@ const paint = (col: string, layer: Layer = Layer.Plain, seed = 0, gloss = 0): Pa
 const TOE = 0.6;
 /** a strip's thickness where it's over the ground, over the pavement, m */
 const OVER = 0.05, ON = 0.025;
+/** a pavement's width at the most: past a bigger street's corner a little one's is as wide as that one's, m */
+const WIDEST = 3;
 /** never nearer a junction than this, m */
 const CORNER = 12.5;
 
@@ -223,7 +225,7 @@ export function front(c: ParkCtx, p: Plan, kerbs: Kerbs): Front | null {
     if (!k || k.gap > 0.05 || !k.road.urban || k.road.roundabout || !QUIET.has(k.road.cls) || k.end < CORNER || Math.abs(k.tx * w[0] + k.tz * w[1]) > 0.3) return null;
     if (road && k.road !== road && k.road.cls !== road.cls) return null;
     road ??= k.road;
-    const edge = styleOf(k.road.cls).side + KERB_W, room = m - edge - 0.05, h = k.y + H.road + H.raised + ON - OVER, step = Math.max(Math.abs(h - ground(W(s, 0))), Math.abs(h - ground(W(s, Math.max(0, room)))));
+    const edge = Math.max(WIDEST, styleOf(k.road.cls).side) + KERB_W + 0.03, room = m - edge - 0.05, h = k.y + H.road + H.raised + ON - OVER, step = Math.max(Math.abs(h - ground(W(s, 0))), Math.abs(h - ground(W(s, Math.max(0, room)))));
     const fall = Math.max(0.35, Math.min(room, Math.max(1.3, step * 5)));
     // (a plot well above the street, or below it)
     return step > fall * 0.32 + 0.06 ? null : { s, D: m, y: k.y, edge, fall };
@@ -322,8 +324,11 @@ export function front(c: ParkCtx, p: Plan, kerbs: Kerbs): Front | null {
   }
   // (into the gateways, to meet the yard's paving)
   for (const g of [car, G?.door ? [G.door[0] * L, G.door[1] * L] as [number, number] : null]) if (g && g[0] >= from - 0.05 && g[1] <= to + 0.05) {
-    const A = lerpCol(g[0]), B = lerpCol(g[1]), low = (k: Col): V => { const q = W(k.s, -0.3); return [q[0], ground(q) + OVER + 0.004, q[1]]; }, on = (k: Col): V => { const q = W(k.s, 0.01), v = at3(k, 0.01); return [q[0], v[1] + 0.002, q[1]]; };
-    lay(low(A), low(B), on(B), on(A), g[0] - from + 40, g[1] - from + 40, -0.3, 0, kind === "ramp" ? edgeP : top);
+    const A = lerpCol(g[0]), B = lerpCol(g[1]), on = (k: Col): V => { const q = W(k.s, 0.01), v = at3(k, 0.01); return [q[0], v[1] + 0.002, q[1]]; };
+    // (no steeper than a car takes, however much higher the pavement is)
+    const deepIn = Math.min(1.3, Math.max(0.3, 5 * Math.max(on(A)[1] - ground(W(A.s, -0.3)) - OVER, on(B)[1] - ground(W(B.s, -0.3)) - OVER))), low = (k: Col): V => { const q = W(k.s, -deepIn); return [q[0], ground(q) + OVER + 0.004, q[1]]; };
+    lay(low(A), low(B), on(B), on(A), g[0] - from + 40, g[1] - from + 40, -deepIn, 0, kind === "ramp" ? edgeP : top);
+    if (deepIn > 0.4) { skirt(on(A), low(A)); skirt(low(B), on(B)); }
   }
   // (its ends)
   for (const [k, turn, out] of [[lines[0]!, 1, kind !== "deep" || way[0] - from < 0.03], [lines[lines.length - 1]!, -1, kind !== "deep" || to - way[1] < 0.03], ...(kind === "deep" ? [[lerpCol(way[0]), 1, true], [lerpCol(way[1]), -1, true]] as const : [])] as [Col, number, boolean][]) {

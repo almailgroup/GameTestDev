@@ -4,6 +4,7 @@
  * or the traffic's way with every place taken; the strips and ramps under them; coming, going and being
  * driven off.
  */
+import * as THREE from "three";
 import { existsSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CAR_SPOTS, clearCars, type CarSpot } from "../src/world/env/carSpots";
@@ -15,6 +16,7 @@ import { Kerbs, occupancy, setBack, sit } from "../src/world/real/blocks/parking
 import { packRoads, unpackRoads, type PackedRoad } from "../src/world/real/blocksBuilder";
 import { tileOf, toWorld, TILE } from "../src/world/real/geo";
 import { ParkedPlaces } from "../src/world/real/life/parked";
+import { buildStreets } from "../src/world/real/streets";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import type { RealTile } from "../src/world/real/types";
 import { vehicleKind } from "../src/world/traffic/vehicles";
@@ -200,6 +202,33 @@ describe.runIf(real)("the real tiles' parked cars", () => {
       expect(steep).toBeLessThan(32);
     }
   });
+
+  it("nothing of the street shows through them: no kerb, no edge of a pavement", () => {
+    for (const name of ["Khaitan", "Ahmadi"]) {
+      const { a, roads, i, j } = drawn(name), P = a.pads, ox = i * TILE, oz = j * TILE, kerbs = new Kerbs(roads, ox, oz, false);
+      const b = buildStreets(decodeTile(readFileSync(`${DIR}tiles/${i}_${j}.bin`)) as RealTile, { ground, mobile: false } as never, 0), tris: number[][] = [], v = new THREE.Vector3();
+      b.group.updateMatrixWorld(true);
+      b.group.traverse(o => {
+        const g = (o as THREE.Mesh).geometry, ix = g?.index;
+        if (ix) for (let k = 0; k < ix.count; k += 3) tris.push([0, 1, 2].flatMap(q => { v.fromBufferAttribute(g.attributes.position as THREE.BufferAttribute, ix.getX(k + q)).applyMatrix4(o.matrixWorld); return [v.x, v.y, v.z]; }));
+      });
+      b.dispose();
+      const at = filed(tris.filter(t => Math.max(Math.hypot(t[0]! - t[3]!, t[2]! - t[5]!), Math.hypot(t[0]! - t[6]!, t[2]! - t[8]!)) < 400), t => { const x = (t[0]! + t[3]! + t[6]!) / 3, z = (t[2]! + t[5]! + t[8]!) / 3; return [x, z, Math.max(...[0, 3, 6].map(q => Math.hypot(t[q]! - x, t[q + 2]! - z)))]; });
+      const local = Math.abs(tris[0]![0]!) < 1100 && Math.abs(ox) > 1500 ? 1 : 0;
+      let looked = 0, under = 0;
+      for (let k = 0; k < P.length; k += 9) {
+        const x = (P[k]! + P[k + 3]! + P[k + 6]!) / 3, y = (P[k + 1]! + P[k + 4]! + P[k + 7]!) / 3, z = (P[k + 2]! + P[k + 5]! + P[k + 8]!) / 3, g = kerbs.near(x - ox, z - oz), X = x - ox * local, Z = z - oz * local;
+        if (g && g.gap < -0.42) continue;
+        looked++;
+        for (const t of at(X, Z, 0.1)) {
+          const D = (t[5]! - t[8]!) * (t[0]! - t[6]!) + (t[6]! - t[3]!) * (t[2]! - t[8]!), p = ((t[5]! - t[8]!) * (X - t[6]!) + (t[6]! - t[3]!) * (Z - t[8]!)) / D, q = ((t[8]! - t[2]!) * (X - t[6]!) + (t[0]! - t[6]!) * (Z - t[8]!)) / D;
+          if (Math.abs(D) > 1e-7 && p >= 0 && q >= 0 && p + q <= 1 && p * t[1]! + q * t[4]! + (1 - p - q) * t[7]! > y - 0.004) { under++; break; }
+        }
+      }
+      expect(looked).toBeGreaterThan(3000);
+      expect(under, name).toBeLessThan(5);
+    }
+  }, 120000);
 
   it("everything of a tile's faces the way its light falls on it", () => {
     const m = drawn("Salwa").a.mesh!, P = m.pos, N = m.nor;
