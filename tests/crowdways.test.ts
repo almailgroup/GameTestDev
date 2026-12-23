@@ -406,6 +406,28 @@ describe("your car", () => {
       if (runs) expect(least).toBeGreaterThan(1);
     }
   });
+
+  it("stopped across a pavement is kept out of at once: nobody's ever in it (they'd shove it off its wheels)", () => {
+    // (as it stood before: not seen at all)
+    const past = (seen: boolean) => {
+      const me = new THREE.Vector3(-14, 0, 0), s = street(1, { foot: new FootMap(() => 0), traffic: null, ...(seen ? { yours: (to: Boxes) => to.add(0, 0, 0.23, 1.02, 2.9, 0) } : {}) }, 3, me, new THREE.Vector3(0, 200, 0.1)), w = s.crowd.people[0]!;
+      s.life.add([road([[-200, 40], [200, 40]], "street", 7)], []);
+      for (let k = 0; k < 20; k++) s.step(0.05);
+      let least = 9;
+      for (const z of [-1.5, 0, 1.6]) {
+        s.crowd.place(w, -8, z, Math.PI / 2, 0);
+        w.task = { kind: "trip", until: 0, over: 1, goal: { place: null, x: 8, z } } satisfies Task;
+        (w.way ??= new Way()).clear(-8, z).add(8, z);
+        s.crowd.walk(w, 0.3);
+        const car = new Boxes();
+        car.add(0, 0, 0.23, 1.02, 2.9, 0);
+        for (let k = 0; k < 300 && w.c.root.position.x < 5; k++) { s.step(0.05); least = Math.min(least, car.gap(w.c.root.position.x, w.c.root.position.z, 4)); }
+      }
+      return least;
+    };
+    expect(past(false)).toBe(0);
+    expect(past(true)).toBeGreaterThan(0.12);
+  });
 });
 
 describe("a day in the quarter", () => {

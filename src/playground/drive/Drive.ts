@@ -1673,6 +1673,15 @@ export class Drive {
     return any ? this.debug.filter(c => Math.abs(c.x - p.x) < r && Math.abs(c.z - p.z) < r) : NONE;
   }
 
+  /** those standing or creeping within `r` m, for the people about to walk round (`to`: their list of vehicles) */
+  standing(to: { add(x: number, z: number, yaw: number, hw: number, hl: number, v: number): void }, x: number, z: number, r: number): void {
+    for (const c of this.cars) {
+      if (Math.abs(c.pos.x - x) > r || Math.abs(c.pos.z - z) > r) continue;
+      const v = this.speedOf(c);
+      if (v < 6.5) to.add(c.pos.x, c.pos.z, yawOf(c.rot), c.spec.width / 2, c.spec.length / 2, v);
+    }
+  }
+
   /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say (`walk`: walking up and opening the door, as E does) */
   enterNearest(r = 30, walk = false): boolean {
     const p = this.o.player.character.root.position;

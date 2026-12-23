@@ -55,6 +55,8 @@ export interface LifeProbes {
   paved?: (x: number, z: number) => boolean;
   /** the traffic: what to look out for before crossing a road, and the lights that hold it */
   traffic?: { near(x: number, z: number, r: number): Vehicle[]; signalAt?(x: number, z: number, heading: number): Light | null } | null;
+  /** your own vehicles standing or creeping within `r` m, added to `to` (they're not on the map: they come and go) */
+  yours?: (to: Boxes, x: number, z: number, r: number) => void;
   /** its buildings' insides, if they've any (indoors.ts) */
   indoors?: Indoors | null;
   /** most time a frame spends on learning the ground somewhere just come to, ms (5, if not given) */
@@ -535,6 +537,8 @@ export class CityLife implements Director {
     const sp = Math.hypot(vx, vz);
     // (you at a car's speed: you're in one)
     if (sp > 6.5 && sp < 80) b.add(this.px, this.pz, Math.atan2(vx, vz), 1, 2.4, sp);
+    // (one left on a pavement, or sat in there: walked round, or they'd shove it off its wheels)
+    this.probes.yours?.(b, this.px, this.pz, 40);
     if (tr) for (const v of tr.near(this.px, this.pz, 62)) {
       const k = v.kind;
       b.add(v.x, v.z, v.yaw, k ? k.width / 2 : 0.95, k ? k.length / 2 : 2.3, v.speed ?? 8);

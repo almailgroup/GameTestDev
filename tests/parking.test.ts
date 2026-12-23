@@ -16,6 +16,8 @@ import { Kerbs, occupancy, setBack, sit } from "../src/world/real/blocks/parking
 import { packRoads, unpackRoads, type PackedRoad } from "../src/world/real/blocksBuilder";
 import { tileOf, toWorld, TILE } from "../src/world/real/geo";
 import { ParkedPlaces } from "../src/world/real/life/parked";
+import { StoodCars } from "../src/world/real/life/stoodCars";
+import { FootMap } from "../src/playground/crowd/footmap";
 import { buildStreets } from "../src/world/real/streets";
 import { decodeTile, TerrainGrid } from "../src/world/real/tiles";
 import type { RealTile } from "../src/world/real/types";
@@ -302,5 +304,25 @@ describe("who's parked now", () => {
     expect(p.count).toBe(119);
     p.dispose();
     expect(CAR_SPOTS.list.length).toBe(0);
+  });
+});
+
+describe("your own cars on the people's map", () => {
+  it("one left on a pavement is walked round, once it's stood a moment, and the way's straight again when it's gone", () => {
+    const foot = new FootMap(() => 0), car = { x: 0, y: 0, z: 0, yaw: 0.1, length: 5.8, width: 2 }, list = [car], s = new StoodCars(foot, () => list), at = { x: 5, z: 0 };
+    const long = () => { const p: P2[] = [[-6, 0], ...foot.path(-6, 0, 6, 0, { reach: 6, most: 4000 }) ?? []]; let l = 0; for (let k = 1; k < p.length; k++) l += Math.hypot(p[k]![0] - p[k - 1]![0], p[k]![1] - p[k - 1]![1]); return l; };
+    s.update(at, 1);
+    expect(foot.way(-6, 0, 6, 0)).toBe(true);
+    s.update(at, 1);
+    expect(foot.way(-6, 0, 6, 0)).toBe(false);
+    expect(foot.gap(0, 2)).toBe(0);
+    expect(long()).toBeGreaterThan(12.5);
+    // (rolling: off the map; it's kept clear of by where it is meanwhile)
+    car.z = -1; s.update(at, 1);
+    expect(foot.way(-6, 0, 6, 0)).toBe(true);
+    s.update(at, 1);
+    expect(foot.way(-6, 0, 6, 0)).toBe(false);
+    list.length = 0; s.update(at, 1);
+    expect(foot.way(-6, 0, 6, 0)).toBe(true);
   });
 });

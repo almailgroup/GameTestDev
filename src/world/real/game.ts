@@ -52,6 +52,7 @@ import { Carried } from "../../playground/crowd/Carried";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { RealLife } from "./life/RealLife";
+import { StoodCars } from "./life/stoodCars";
 import { trafficRoads } from "./life/roads";
 import type { Road } from "../traffic/roads";
 import type { Environment } from "../env/Environment";
@@ -328,6 +329,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (in at the buildings' real doors, and about in the ones that are open)
     indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
+    yours: (to, x, z, r) => drive.standing(to, x, z, r),
   });
   // (the bags, cups and phones in their hands)
   const carried = new Carried(scene, quality.crowd + 8);
@@ -479,6 +481,8 @@ export async function startReal(s: Shared): Promise<void> {
     tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
     horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
   });
+  /** your own cars, standing, on the people's map */
+  const stoodCars = new StoodCars(foot, (q, r) => drive.near(q, r));
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
@@ -752,6 +756,7 @@ export async function startReal(s: Shared): Promise<void> {
     cabs.update(animDt, camera);
     const tt = performance.now();
     life.heat = env.weather === "winter" ? 0 : 1;
+    stoodCars.update(p, animDt);
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);
     const tp = performance.now();
