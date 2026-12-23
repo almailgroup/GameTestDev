@@ -97,11 +97,10 @@ export function createSettings(d: SettingsDeps, o: Options = options) {
   };
 
   // ---- the start that worked, and the page going away ----
-  let played = 0;
+  let played = 0, told = !o.safe;
   const worked = () => { if (played >= 0) { played = -1; o.started(); } };
   window.addEventListener("pagehide", () => { d.sky.leave(); if (played > 1) worked(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) d.sky.leave(); });
-  if (o.safe) notices.toast(o.safe === "tries" ? "The game didn't start twice, so it's drawn as it comes: Menu, Settings, Graphics" : "Started with the picture as it comes: the saved one is kept until you change it");
 
   return {
     menu, engine,
@@ -109,6 +108,9 @@ export function createSettings(d: SettingsDeps, o: Options = options) {
     frame(f: SettingsFrame): void {
       if (!drawn) { drawn = true; applyRows(quality, o); engine.redraw(); }
       if (f.paused) d.sky.comeOver(f.real);
+      // (told once the game's in sight, over the loading nobody would read it)
+      if (!told) notices.toast(o.safe === "tries" ? "The game failed to start twice, so your graphics settings are left out this time" : "Started without your graphics settings", 7);
+      told = true;
       if (played >= 0 && (played += Math.min(f.real, 0.5)) > WORKED) worked();
       notices.update(f.real, { device: input.lastDevice, padId: input.padId, driving: f.driving, quiet: f.quiet || f.paused, fps: f.fps, hz: engine.status().hz });
     },

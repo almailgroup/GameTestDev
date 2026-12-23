@@ -36,13 +36,13 @@ export class Notices {
   }
 
   /** A short notice that fades away (a controller connected). */
-  toast(text: string): void {
+  toast(text: string, seconds = 2.6): void {
     const t = document.createElement("div");
     t.className = "toast";
     t.textContent = text;
     this.toasts.append(t);
-    setTimeout(() => t.classList.add("out"), 2600);
-    setTimeout(() => t.remove(), 3100);
+    setTimeout(() => t.classList.add("out"), seconds * 1000);
+    setTimeout(() => t.remove(), seconds * 1000 + 500);
   }
 
   /** Once a frame. `quiet`: something else is over the game (a menu, the map, the phone): no hint. */
