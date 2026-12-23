@@ -648,7 +648,7 @@ export function speedboat(k: Kit, colour = "#1f5f9a", seed = 1): void {
   k.lod(1);
   // the hull: a box aft, a wedge for the bow
   k.box(-L * 0.15, -0.5, 0, L * 0.7, 1.3, B * 2, "#f1f0ea");
-  k.box(-L * 0.15, 0.55, 0, L * 0.7, 0.18, B * 2 + 0.02, colour);
+  k.box(-L * 0.15, 0.55, 0, L * 0.7 + 0.03, 0.18, B * 2 + 0.03, colour);
   const bx = L * 0.2, tip = L * 0.5;
   for (const s of [-1, 1]) {
     k.quad([bx, -0.5, s * B], [tip, 0.4, 0], [tip, 0.8, 0], [bx, 0.8, s * B], "#f1f0ea", { both: true });

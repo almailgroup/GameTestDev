@@ -228,7 +228,7 @@ function* kout(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   mass(k, fore, LO, W2 - 0.45, "#2f8f9c", 3); mass(k, upper, LO, W2 - 0.45, "#2f8f9c", 4); mass(k, KOUT_POOL, LO, W1 - 0.4, "#1f7f90", 4);
   k.solid(-30.4, -19, 8.8, 12, LO, W2 - 0.45);
   // their sides, blue tiles over the water
-  const inside = (r: readonly P2[], y0: number, y1: number, col: string, only?: (i: number) => boolean) => eachEdge(k, r.slice().reverse(), 0, L => k.quad([0, y0, 0], [L, y0, 0], [L, y1, 0], [0, y1, 0], col), only);
+  const inside = (r: readonly P2[], y0: number, y1: number, col: string, only?: (i: number) => boolean) => eachEdge(k, r.slice().reverse(), 0, L => k.quad([0, y0, 0.02], [L, y0, 0.02], [L, y1, 0.02], [0, y1, 0.02], col), only);
   inside(KOUT_POOL, W1 - 0.4, D1, "#1d7f86"); inside(upper, W2 - 0.4, D2, "#1d7f86");
   // the weir: the upper water over its turquoise lip into the big pool
   onWall(k, [-19.2, -6], [-11.7, -34], 0, L => {
@@ -349,7 +349,7 @@ function* kout(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
 }
 
 /** the wall under a floor, down into the ground or the water */
-function ringWallFoot(k: Kit, L: number, y: number, lo: number, x0 = 0): void { k.lod(0); k.quad([x0, lo, 0], [L, lo, 0], [L, y, 0], [x0, y, 0], FOOT, { grain: "ashlar" }); }
+function ringWallFoot(k: Kit, L: number, y: number, lo: number, x0 = 0): void { k.lod(0); k.quad([x0, lo, 0.015], [L, lo, 0.015], [L, y, 0.015], [x0, y, 0.015], FOOT, { grain: "ashlar" }); }
 
 /** a square tower with a crown: its corners stand up as steps, open between */
 function crownTower(k: Kit, x: number, z: number, y: number, w: number, h: number): void {

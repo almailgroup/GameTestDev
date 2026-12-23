@@ -16,7 +16,8 @@
 import { rng, type Kit } from "../kit/Kit";
 import { inPoly, type P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
-import { fan, hang, lamp, palm, pathStrip, plaque, riser, sector, tree, upQuad, upTri } from "./siteBuildersExtra";
+import { fan, hang, lamp, palm, laid, pathStrip, plaque, riser, roundel, sector, tree, upQuad, upTri } from "./siteBuildersExtra";
+import { jet as spout } from "./parkLand";
 import { P1_EDGE, P1_FOOT, P1_GARDEN, P1_LAKE, P1_TRACK, P3_CANOPY, P3_FOOT, P3_HALL, P3_HEDGE, P3_RINK, P3_TRACK } from "./shaheedData";
 
 type V3 = [number, number, number];
@@ -95,7 +96,7 @@ class Clear {
 
 /** a park's lawn over its outline, cell by cell on the terrain (cells the edge cuts split, and the bits inside kept) */
 function* lawn(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, cell: number): Generator<void, void, unknown> {
-  const Y = (x: number, z: number) => c.ground(x, z) + 0.06;
+  const LIFT = 0.06;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const [x, z] of edge) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const one = (x: number, z: number, w: number, depth: number): void => {
@@ -103,11 +104,11 @@ function* lawn(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, cell: number
     if (corners.every(Boolean)) {
       // (the grass a shade lighter or darker in broad drifts, not cell by cell)
       const col = LAWNS[Math.floor((Math.sin(x / 97) + Math.sin(z / 131 + 1.7) + 2) * 1.0) & 3]!;
-      upQuad(k, [x, Y(x, z), z], [x + w, Y(x + w, z), z], [x + w, Y(x + w, z + w), z + w], [x, Y(x, z + w), z + w], col);
+      laid(k, c, x, z, x + w, z + w, LIFT, col);
       return;
     }
     if (depth > 0 && (corners.some(Boolean) || mask.at(x + w / 2, z + w / 2))) { const h = w / 2; for (const [dx, dz] of [[0, 0], [h, 0], [0, h], [h, h]] as const) one(x + dx, z + dz, h, depth - 1); return; }
-    if (depth === 0 && mask.at(x + w / 2, z + w / 2)) upQuad(k, [x, Y(x, z), z], [x + w, Y(x + w, z), z], [x + w, Y(x + w, z + w), z + w], [x, Y(x, z + w), z + w], LAWNS[0]!);
+    if (depth === 0 && mask.at(x + w / 2, z + w / 2)) laid(k, c, x, z, x + w, z + w, LIFT, LAWNS[0]!, undefined, 0);
   };
   let n = 0;
   for (let x = Math.floor(x0 / cell) * cell; x < x1; x += cell) {
@@ -121,7 +122,7 @@ function* paths(k: Kit, c: SiteCtx, foot: readonly P2[][], track: readonly P2[][
   k.lod(0);
   let n = 0;
   for (const p of foot) { pathStrip(k, c, p, 3.2, WALK, 0.1); if (++n % 6 === 0) yield; }
-  for (const p of track) pathStrip(k, c, p, 2.6, TRACK, 0.11);
+  for (const p of track) pathStrip(k, c, p, 2.6, TRACK, 0.125);
   yield;
   let run = 0, lamps = 0;
   for (const p of [...foot, ...track]) for (let i = 0; i + 1 < p.length; i++) {
@@ -164,25 +165,26 @@ function* grove(k: Kit, c: SiteCtx, edge: readonly P2[], mask: Mask, clear: Clea
   }
 }
 
-/** a lake: still water a little under the lawn, a stone rim, `jet` a fountain in it */
+/** a lake: still water level with the lawn (the ground isn't dug for it: sitePads.ts lays it flat), a raised stone rim round it, `jet` a fountain in it */
 function lake(k: Kit, c: SiteCtx, edge: readonly P2[], jet: P2 | null): void {
   let cx = 0, cz = 0;
   for (const [x, z] of edge) { cx += x; cz += z; }
   cx /= edge.length; cz /= edge.length;
-  const y = Math.min(...edge.map(([x, z]) => c.ground(x, z))) - 0.25;
+  const y = Math.max(c.ground(cx, cz), ...edge.map(([x, z]) => c.ground(x, z))) + 0.08, top = y + 0.16;
   k.lod(0);
   fan(k, edge, y, WATER, { gloss: 0.95 });
   for (let i = 0; i < edge.length; i++) {
     const a = edge[i]!, b = edge[(i + 1) % edge.length]!;
     const da = Math.hypot(a[0] - cx, a[1] - cz) || 1, db = Math.hypot(b[0] - cx, b[1] - cz) || 1;
     const oa: P2 = [a[0] + (a[0] - cx) / da * 1.2, a[1] + (a[1] - cz) / da * 1.2], ob: P2 = [b[0] + (b[0] - cx) / db * 1.2, b[1] + (b[1] - cz) / db * 1.2];
-    upQuad(k, [a[0], c.ground(a[0], a[1]) + 0.14, a[1]], [b[0], c.ground(b[0], b[1]) + 0.14, b[1]], [ob[0], c.ground(ob[0], ob[1]) + 0.14, ob[1]], [oa[0], c.ground(oa[0], oa[1]) + 0.14, oa[1]], STONE);
-    k.quad([a[0], y - 0.3, a[1]], [b[0], y - 0.3, b[1]], [b[0], c.ground(b[0], b[1]) + 0.14, b[1]], [a[0], c.ground(a[0], a[1]) + 0.14, a[1]], "#7f8a86", { both: true });
+    upQuad(k, [a[0], top, a[1]], [b[0], top, b[1]], [ob[0], top, ob[1]], [oa[0], top, oa[1]], STONE);
+    k.quad([a[0], y - 0.1, a[1]], [b[0], y - 0.1, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], "#7f8a86", { both: true });
+    k.quad([oa[0], y - 0.5, oa[1]], [ob[0], y - 0.5, ob[1]], [ob[0], top, ob[1]], [oa[0], top, oa[1]], "#cfc7b6", { both: true });
   }
   if (jet) {
     k.lod(1);
-    k.cyl(jet[0], y, jet[1], 0.5, 0.25, STONE, { seg: 8 });
-    k.cyl(jet[0], y + 0.25, jet[1], 0.9, 5.5, "#eaf6fa", { seg: 8, top: 0.08, night: 0.4 });
+    k.cyl(jet[0], y - 0.05, jet[1], 0.5, 0.3, STONE, { seg: 14 });
+    spout(k, jet[0], y + 0.2, jet[1], 6, 0.45);
   }
 }
 
@@ -303,7 +305,7 @@ export function* shaheedMuseums(k: Kit, c: SiteCtx): Generator<void, void, unkno
   {
     const x = 25, z = -68, y = c.ground(x, z) + 0.11;
     k.lod(0);
-    sector(k, x, z, y, 0, 15, 0, TAU, STONE, 20);
+    roundel(k, c, x, z, 0, 15, STONE, 0.14);
     k.lod(1);
     k.cyl(x, y, z, 5, 0.5, STONE, { seg: 16 });
     k.cyl(x, y + 0.42, z, 4.6, 0.05, WATER, { seg: 16, gloss: 0.9 });
@@ -407,7 +409,7 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
   {
     k.lod(0);
     const y = c.ground(-30, -60);
-    fan(k, P3_HEDGE, y + 0.1, "#7aa152");
+    fan(k, P3_HEDGE, y + 0.14, "#7aa152");
     k.lod(1);
     for (let x = -58; x <= -12; x += 4) for (let z = -84; z <= -44; z += 4) {
       if (!inPoly(x, z, P3_HEDGE) || Math.hypot(x + 20, z + 57) < 7) continue;
@@ -415,8 +417,8 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
       else k.box(x, y, z, 0.9, 1.1, 3.4, "#3f6b2f");
     }
     k.cyl(-20, y, -57, 4.4, 0.6, STONE, { seg: 14 });
-    k.cyl(-20, y + 0.55, -57, 4, 0.05, WATER, { seg: 14, gloss: 0.9 });
-    k.cyl(-20, y + 0.6, -57, 0.4, 2.6, "#eaf6fa", { seg: 6, top: 0.06, night: 0.4 });
+    k.cyl(-20, y + 0.55, -57, 4, 0.07, WATER, { seg: 14, gloss: 0.9 });
+    k.cyl(-20, y + 0.62, -57, 0.4, 2.6, "#eaf6fa", { seg: 6, top: 0.06, night: 0.4 });
     hang(k, c.life, "stroll", -36, -64, 0, 4, 6, y);
   }
   yield;
@@ -451,8 +453,8 @@ export function* soorGardens(k: Kit, c: SiteCtx): Generator<void, void, unknown>
   for (const [x, z, r] of [[80, 435, 17], [40, 255, 28]] as const) {
     const y = c.ground(x, z) + 0.11;
     k.lod(0);
-    sector(k, x, z, y, 0, r, 0, TAU, "#e9e0cf", 22);
-    sector(k, x, z, y + 0.01, r - 1.4, r, 0, TAU, "#b9ad96", 22);
+    roundel(k, c, x, z, 0, r, "#e9e0cf", 0.14, 22);
+    roundel(k, c, x, z, r - 1.4, r, "#b9ad96", 0.16, 22);
     k.lod(1);
     for (let i = 0; i < 3; i++) riser(k, x, z, y, y + 0.45 * (i + 1), r - 2 - i * 1.8, 0.6, 2.6, "#cfc5b0", 8);
     hang(k, c.life, "chat", x, z, 0, 6, r * 0.6, y);

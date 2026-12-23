@@ -150,7 +150,7 @@ export function* scientificCentre(k: Kit, c: SiteCtx): Generator<void, void, unk
     k.lod(0);
     fan(k, HARBOUR, wy, "#2c6f80", { gloss: 0.95 });
     // the quays round it: a timber deck along the breakwater to its point, the stone quay on the east
-    upQuad(k, [-98, dy, 63], [8, dy, 63], [8, dy, 70], [-92, dy, 70], TIMBER);
+    upQuad(k, [-98, dy, 63], [6, dy, 63], [6, dy, 70], [-92, dy, 70], TIMBER);
     upQuad(k, [-98, dy, 63], [-92, dy, 70], [-82, dy, 79], [-86, dy, 66], TIMBER);
     upQuad(k, [6, dy, 30], [13, dy, 30], [13, dy, 70], [6, dy, 70], "#cfc3aa");
     for (const [ax, az, bx, bz] of [[-64, 63, 8, 63], [6, 35, 6, 63], [-64, 35, -64, 63], [-64, 35, 6, 35]] as const) k.quad([ax, wy - 1, az], [bx, wy - 1, bz], [bx, dy, bz], [ax, dy, az], "#b4a88e", { both: true });
@@ -342,7 +342,7 @@ export function* asccCentre(k: Kit, c: SiteCtx): Generator<void, void, unknown> 
   latticeDome(k, 120, -18, y + 15, 8);
   // the gardens between: lawns, trees and palms; the pool and the play area at the south end
   k.lod(0);
-  for (const [x0, x1, z0, z1] of [[-20, 3, -95, -10], [83, 115, -110, -55], [-15, 20, 25, 85], [85, 108, 30, 120], [-95, -78, -60, 30]] as const) {
+  for (const [x0, x1, z0, z1] of [[-10.5, 3, -95, -10], [83, 107, -110, -55], [-15, 20, 25, 85], [85, 108, 30, 120], [-95, -78, -60, 30]] as const) {
     upQuad(k, [x0, y + 0.1, z0], [x1, y + 0.1, z0], [x1, y + 0.1, z1], [x0, y + 0.1, z1], "#6a9244");
     k.lod(1);
     for (let i = 0; i < 4; i++) palm(k, x0 + 3 + rnd() * (x1 - x0 - 6), z0 + 3 + rnd() * (z1 - z0 - 6), 7 + rnd() * 3, Math.floor(rnd() * 1e6), y);

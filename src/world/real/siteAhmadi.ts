@@ -293,6 +293,8 @@ function* ahmadiBlock(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
     for (let t = 0; t < best; t += 4) keep.push([q[0] + dx * t, q[1] + dz * t, 3.2]);
     yield;
   }
+  // (no tree in a house, this one's or next door's)
+  const indoors = (px: number, pz: number): boolean => [...houses, ...arms].some(([t, hx, hz, hw, hd]) => { const a = t * tau, u = px - hx, v = pz - hz; return Math.abs(u * Math.cos(a) - v * Math.sin(a)) < hw / 2 + 1.6 && Math.abs(u * Math.sin(a) + v * Math.cos(a)) < hd / 2 + 1.6; });
   for (const [i, h] of houses.entries()) {
     const { x, z, L, W, yaw, at, door } = front(h, poly, houses), seed = seed0 + i * 17, up = (i * 7 + seed0) % 4 === 1 && L > 14, cs = Math.cos(yaw), sn = Math.sin(yaw), F = Math.min(46, toEdge(x, z, sn, cs, poly) - W / 2);
     const corners = [at(-L / 2, -W / 2), at(L / 2, -W / 2), at(L / 2, W / 2), at(-L / 2, W / 2)], fy = Math.max(...corners.map(p => g(...p))) + 0.3;
@@ -323,7 +325,7 @@ function* ahmadiBlock(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
     k.lod(1);
     for (const s of [-1, 1]) { const u = door + s * (1.3 + L * 0.13), p = at(u, W / 2 + (up ? 0.6 : 1.7)); k.place(p[0], g(...p), p[1], yaw, () => { k.box(0, -0.2, 0, L * 0.2, 0.55, 0.8, HEDGE); k.box(0, 0.35, 0, L * 0.19, 0.1, 0.7, ["#c8437c", "#d97a2e", "#e4d0dc", "#b03a4a"][(i + (s > 0 ? 1 : 0)) % 4]!); }); }
     k.lod(0);
-    for (const [u, v, kind] of [[-L * 0.36, -W / 2 - 4.4, "shade"], [L * 0.3, -W / 2 - 4.8, "garden"], [L * 0.38, W / 2 + F * 0.6, "shade"], [-L * 0.3, W / 2 + F * 0.55, "garden"]] as const) { const p = at(u, v); if (inRing(p[0], p[1], poly) && Math.abs(u - drive) > 3 && Math.abs(u - door) > 2.4 && offLane(...p) > 3.2) { tree(k, p[0], p[1], seed + Math.round(u * 3), kind, g(...p)); keep.push([p[0], p[1], 3.4]); } }
+    for (const [u, v, kind] of [[-L * 0.36, -W / 2 - 4.4, "shade"], [L * 0.3, -W / 2 - 4.8, "garden"], [L * 0.38, W / 2 + F * 0.6, "shade"], [-L * 0.3, W / 2 + F * 0.55, "garden"]] as const) { const p = at(u, v); if (inRing(p[0], p[1], poly) && !indoors(...p) && Math.abs(u - drive) > 3 && Math.abs(u - door) > 2.4 && offLane(...p) > 3.2) { tree(k, p[0], p[1], seed + Math.round(u * 3), kind, g(...p)); keep.push([p[0], p[1], 3.4]); } }
     if (i % 3 === 0) { const p = at(L * 0.3, W / 2 + F * 0.4); hang(k, c.life, "chat", p[0], p[1], yaw, 3, 1.3); }
     for (const s of [-1, 1]) { const a = at(s * (L / 2 + m), -W / 2 - back), b = at(s * (L / 2 + m), W / 2 + F - 3); if (inRing(...a, poly) && inRing(...b, poly) && !houses.some(([, hx, hz, hw, hd], j) => j !== i && Math.hypot(hx - (a[0] + b[0]) / 2, hz - (a[1] + b[1]) / 2) < Math.max(hw, hd) * 0.62)) {
         // (broken where a lane goes by)
@@ -359,7 +361,7 @@ function* ahmadiBlock(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
     if (i % 2) { k.lod(1); for (let j = 0; j < 2 + i % 3; j++) { const a = r() * TAU, q = R * (0.3 + r() * 0.6), bx = x + Math.sin(a) * q, bz = z + Math.cos(a) * q; if (!inPlot(bx, bz, 1)) bush(k, bx, bz, g(bx, bz), 0.5 + r() * 0.45, i + j); } k.lod(0); }
   }
   yield;
-  for (const [i, [x, z]] of scatter(offsetRing(poly, -6), 15, seed0).entries()) { if (i % 14 === 13) yield; if (!keep.some(([kx, kz, r]) => Math.hypot(kx - x, kz - z) < r + 2.2)) tree(k, x, z, seed0 + 600 + i, i % 3 ? "shade" : "tamarisk", g(x, z)); }
+  for (const [i, [x, z]] of scatter(offsetRing(poly, -6), 15, seed0).entries()) { if (i % 14 === 13) yield; if (!keep.some(([kx, kz, r]) => Math.hypot(kx - x, kz - z) < r + 2.2) && !indoors(x, z)) tree(k, x, z, seed0 + 600 + i, i % 3 ? "shade" : "tamarisk", g(x, z)); }
 }
 
 /** a street's verge on the villas' side: a strip of grass between the pavement and their walls, a tree every few metres, a clipped hedge between the trees where no gate's near */

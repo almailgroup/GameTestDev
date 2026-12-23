@@ -557,7 +557,7 @@ function* seifNorth(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   yield;
   // the axis from the old gate: a paved way between two blue canals, thick trees along both, jets in the water
   turf(k, c, box4(-24, -104, -16, -36.5), "#e0d6c3", 0.12, 18, "slab"); groundJoints(k, c, box4(-24, -104, -16, -36.5), 2.65, "#bfb398", 0.135, 0.09);
-  groundJoints(k, c, box4(-94, -110, 60, -38), 11, "#a89a7d", 0.08, 0.5); groundJoints(k, c, box4(-90, -103.6, 22, -97), 4, "#b9ad93", 0.075, 0.12);
+  groundJoints(k, c, box4(-94, -110, 60, -38), 11, "#a89a7d", 0.065, 0.5); groundJoints(k, c, box4(-90, -103.6, 22, -97), 4, "#b9ad93", 0.075, 0.12);
   for (const [a, b] of [[-37, -31], [-8, 0]] as const) {
     const y = Math.min(g(a, -90), g(a, -38)) + 0.1; basin(k, box4(a, -90, b, -38.5), y, 0.5);
     for (let i = 0; i < 7; i++) jet(k, (a + b) / 2, y + 0.4, -86 + i * 7.4, 2.4, i / 7, 0.4);
@@ -574,11 +574,14 @@ function* seifNorth(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
     k.lod(1); k.box((x0 + x1) / 2, y + h, z0 + 2.9, x1 - x0 - 2, 0.35, 2.6, i % 2 ? "#6b8f3f" : "#8a9a4a"); k.lod(0);
   }
   yield;
-  for (const [i, z] of [-70, -52].entries()) { parterre(k, c, -80, z, -62, z + 15, { trees: 2, seed: 1100 + i }); parterre(k, c, -58, z, -40, z + 15, { trees: 2, seed: 1110 + i, palms: true }); parterre(k, c, 3, z, 16, z + 15, { trees: 2, seed: 1120 + i }); }
-  basin(k, box4(-73, -47.5, -54, -39.6), g(-64, -44) + 0.05);
+  for (const [i, z] of [-70, -52].entries()) {
+    // (those of the second row stand back from the pool between them)
+    const [a, b] = i ? [-73.8, -51.2] : [-62, -58];
+    parterre(k, c, -80, z, a, z + 15, { trees: i ? 0 : 2, seed: 1100 + i }); parterre(k, c, b, z, -40, z + 15, { trees: 2, seed: 1110 + i, palms: true }); parterre(k, c, 3, z, 16, z + 15, { trees: 2, seed: 1120 + i }); }
+  basin(k, box4(-71.6, -48.4, -53.4, -40.4), g(-64, -44) + 0.05);
   yield;
   // the old palace's garden between them and its court: the paved way on to the court, a grove either side of it, clipped plots to the west
-  turf(k, c, box4(-24, -36.5, -16, -9), "#e0d6c3", 0.12, 14, "slab"); groundJoints(k, c, box4(-24, -36.5, -16, -9.1), 2.65, "#bfb398", 0.135, 0.09); groundJoints(k, c, box4(-94, -38, 18, -9), 11, "#a89a7d", 0.08, 0.5);
+  turf(k, c, box4(-24, -36.5, -16, -9), "#e0d6c3", 0.12, 14, "slab"); groundJoints(k, c, box4(-24, -36.5, -16, -9.1), 2.65, "#bfb398", 0.135, 0.09); groundJoints(k, c, box4(-94, -38, 18, -9), 11, "#a89a7d", 0.065, 0.5);
   for (const [i, r] of ([[[-49, -34.5], [-49, -16], [-40, -11.5], [-26, -11.5], [-25, -22], [-25, -34.5]], [[-11.6, -34.5], [-11.6, -22], [-6, -14], [4, -14], [18, -20], [18, -34.5]]] as P2[][]).entries()) {
     turf(k, c, r, LAWN2, 0.115, 12, "grass");
     for (const [j, [x, z]] of scatter(r, 5.4, 41 + i).entries()) { tree(k, x, z, 1300 + i * 40 + j, j % 4 === 1 ? "garden" : "shade", g(x, z)); if (j % 9 === 8) yield; }
@@ -595,7 +598,7 @@ function* seifNorth(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   for (let i = 0; i < 5; i++) parterre(k, c, -88 + i * 22, -258, -70 + i * 22, -243, { trees: 3, seed: 1200 + i * 7, palms: i % 2 === 0 });
   yield;
   for (const [i, [x, z]] of scatter([[40, -88], [40, -42], [108, -42], [108, -88]], 13, 77).entries()) { if (i % 10 === 9) yield; if (i % 3 === 0) palm(k, x, z, 7, 1250 + i, g(x, z)); else tree(k, x, z, 1250 + i, "shade", g(x, z)); }
-  turf(k, c, [[28, -80], [28, -40], [110, -40], [110, -88], [44, -88]], LAWN, 0.105, 20, "grass");
+  turf(k, c, [[28, -80], [28, -40], [110, -40], [110, -88], [44, -88]], LAWN, 0.115, 20, "grass");
   yield;
   yield* seaWall(k, c, 0, 3, [SEIF_BASTIONS[0]!], { a: true });
   palaceWall(k, c, [[113.6, -36], [112.6, -104], [96.6, -121.6], [69.6, -137.6], [63.6, -152], [58, -222]], { plain: true });
@@ -719,7 +722,7 @@ function* seifMid(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   iwan(k, c, -129, -71, g(-129, -72), 15, 13, 5, 0, true);
   yield;
   turf(k, c, box4(-133, -66, -120, -30), "#ded4c0", 0.12, 20, "slab"); groundJoints(k, c, box4(-133, -66, -120, -30), 2.6, "#bdb196", 0.15);
-  groundJoints(k, c, box4(-169, -112, -97, 52), 11, "#a89a7d", 0.08, 0.5);
+  groundJoints(k, c, box4(-169, -112, -97, 52), 11, "#a89a7d", 0.065, 0.5);
   // the long parterres: hedges in steps, one inside the other
   for (const [x0, x1] of [[-166, -133], [-130, -99]] as const) {
     const r = box4(x0, -28, x1, -2); turf(k, c, r, LAWN, 0.115, 18, "grass");
@@ -751,7 +754,7 @@ function* seifWest(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   // (the gardens behind them, along the sea walk: clipped beds and shade trees, a broad paved court between)
   for (let i = 0; i < 4; i++) { parterre(k, c, -249 + i * 19, -176, -234 + i * 19, -163, { trees: 4, seed: 1660 + i * 9, palms: i % 2 === 1, bed: i % 2 ? "#d9a13a" : BED }); yield; }
   for (const [x0, z0, x1, z1] of [[-249, -158, -212, -145], [-176.6, -176, -171, -140]] as const) { turf(k, c, box4(x0, z0, x1, z1), LAWN2, 0.115, 14, "grass"); for (const [i, [x, z]] of scatter(box4(x0, z0, x1, z1), 7.5, 91).entries()) tree(k, x, z, 1700 + i, i % 3 ? "shade" : "garden", g(x, z)); yield; }
-  groundJoints(k, c, [[-250, -183], [-250, -140], [-171, -140], [-171, -183]], 9.5, "#a89a7d", 0.08, 0.5);
+  groundJoints(k, c, [[-250, -183], [-250, -140], [-171, -140], [-171, -183]], 9.5, "#a89a7d", 0.065, 0.5);
   // the great hall: tall, five pointed arches in its porch, two eight-sided lanterns on its roof
   const hy = g(-308, -100);
   yield* paleBlocks(k, c, hall, { bay: 7.8, kind: "pointed", floors: 2, w: 3.2 });
@@ -794,13 +797,13 @@ function* seifWest(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   k.place(-299, 0, 58, 0, () => {
     const W = 14, H = 13.4, D = 11.6;
     archWall(k, 0, W, py - 1, py + H, STONE, { n: 1, w: 7.6, spring: 6, kind: "pointed", deep: D, open: true, trim: 0.6, trimCol: "#f6f2e7", out: 0.15, seg: 12 });
-    k.lod(0); ringFill(k, box4(0, -D, W, 0), py + H, "#d9d2c1"); for (const x of [0, W]) k.quad([x, py - 1, -D], [x, py - 1, 0], [x, py + H, 0], [x, py + H, -D], STONE, { both: true });
+    k.lod(0); ringFill(k, box4(0, -D, W, 0), py + H, "#d9d2c1"); for (const x of [-0.02, W + 0.02]) k.quad([x, py - 1, -D], [x, py - 1, 0], [x, py + H, 0], [x, py + H, -D], STONE, { both: true });
     merlons(k, W, py + H, STONE, { h: 1.2, edge: "#f6f2e7" }); k.place(W, 0, -D, Math.PI, () => merlons(k, W, py + H, STONE, { h: 1.2, edge: "#f6f2e7" }));
     k.lampLight(life.lamps, W / 2, py + 6, -4); k.lampLight(life.lamps, W / 2, py + 6, 1.4);
     k.lod(1); for (let j = 0; j < 14; j++) k.box(W / 2 - 3.7 + j * 0.57, py, -1.2, 0.07, 4.6, 0.07, "#2a2018"); for (const y of [0.4, 2.4, 4.4]) k.box(W / 2, py + y, -1.2, 7.5, 0.14, 0.1, "#8a6a2f"); k.solid(W / 2, -1.2, 7.5, 0.3, py, py + 4.6);
     k.lod(0);
   });
-  turf(k, c, box4(-310, 17, -276, 46.8), "#ded4c0", 0.12, 20, "slab"); groundJoints(k, c, box4(-310, 17, -276, 46.8), 3.4, "#bdb196", 0.15); groundJoints(k, c, box4(-332, -88, -286, -60), 3.4, "#b9ad93", 0.075); groundJoints(k, c, box4(-338, -60, -172, 17), 11, "#a89a7d", 0.08, 0.5); groundJoints(k, c, box4(-318, -58, -302, 16), 4, "#b9ad93", 0.075); groundJoints(k, c, box4(-288, -58, -283, 16), 2.5, "#b9ad93", 0.075);
+  turf(k, c, box4(-310, 17, -276, 46.8), "#ded4c0", 0.12, 20, "slab"); groundJoints(k, c, box4(-310, 17, -276, 46.8), 3.4, "#bdb196", 0.15); groundJoints(k, c, box4(-332, -88, -286, -60), 3.4, "#b9ad93", 0.075); groundJoints(k, c, box4(-338, -60, -172, 17), 11, "#a89a7d", 0.065, 0.5); groundJoints(k, c, box4(-318, -58, -302, 16), 4, "#b9ad93", 0.075); groundJoints(k, c, box4(-288, -58, -283, 16), 2.5, "#b9ad93", 0.075);
   for (const x of [-306, -280]) { k.place(x, g(x, 30), 30, 0, () => props.flagpole(k, 12)); lamp(k, life, x, 22, 4.6, g(x, 22), "#2b2b2b"); }
   hang(k, life, "stroll", -293, 34, 0, 5, 5); hang(k, life, "wait", -299, 61, 0, 2, 1);
   yield;
@@ -858,7 +861,7 @@ function* seifSquare(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const g = c.ground, life = c.life, y = g(15, 112), PALE = "#e6d9bd";
   turf(k, c, SEIF_ISLAND, LAWN, 0.105, 9, "grass");
   // the pavement round its south and east, the strip of palms along the north
-  turf(k, c, [[-14, 89.4], [-19, 93], [60, 93], [55, 89.4]], PAVE2, 0.12, 14, "pave"); turf(k, c, [[-1, 128.8], [6, 131.6], [24, 133.3], [41, 131.4], [47, 128.8]], PAVE2, 0.12, 14, "pave");
+  turf(k, c, [[-14, 89.4], [-19, 93], [60, 93], [55, 89.4]], PAVE2, 0.15, 9, "pave"); turf(k, c, [[-1, 128.8], [6, 131.6], [24, 133.3], [41, 131.4], [47, 128.8]], PAVE2, 0.15, 9, "pave");
   yield;
   k.place(15, y, 111, 0, () => {
     const B = 1.8, W = 6.6, D = 4.2, H = 4.6, m = W / 2;
@@ -901,7 +904,7 @@ function* seifSquare(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   yield;
   // two round basins with paths about them, palms, hedges in flower
   for (const x of [-11, 50]) {
-    const gy = g(x, 105.4); turf(k, c, ngon(x, 105.4, 6.4, 20), "#e0d6c3", 0.13, 7, "slab"); basin(k, ngon(x, 105.4, 2.6, 12), gy, 0.55); jet(k, x, gy + 0.45, 105.4, 2.8, 0.2, 0.3);
+    const gy = g(x, 105.4); turf(k, c, ngon(x, 105.4, 6.4, 20), "#e0d6c3", 0.17, 7, "slab"); basin(k, ngon(x, 105.4, 2.6, 12), gy, 0.55); jet(k, x, gy + 0.45, 105.4, 2.8, 0.2, 0.3);
     for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * TAU; k.place(x + Math.sin(a) * 5.1, gy + 0.13, 105.4 + Math.cos(a) * 5.1, a + Math.PI, () => props.bench(k)); hang(k, life, "sit", x + Math.sin(a) * 5.1, 105.4 + Math.cos(a) * 5.1, a + Math.PI, 2, 1, gy + 0.13); }
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.2; const px = x + Math.sin(a) * 9.6, pz = 105.4 + Math.cos(a) * 9.6; if (inRing(px, pz, SEIF_ISLAND) && Math.abs(px - 15) > 24) palm(k, px, pz, 7 + (i % 3), 1700 + i + x, g(px, pz)); }
     yield;

@@ -310,9 +310,11 @@ export function kipcoTower(k: Kit): void {
   const cut = (x: number) => H - 18 + 18 * (x + 20) / 40;
   const g = glass(rnd, "#3f6f86", "#477a90", 0.16);
   const rings: V3[][] = [];
-  for (let y = 0; y < H - 24; y += 7) rings.push(at(y, pts));
+  for (let y = 0; y < H - 60; y += 7) rings.push(at(y, pts));
+  // (the last floors lean up into the cut, a little more each)
+  for (let i = 1; i <= 5; i++) rings.push(at(x => { const y0 = H - 58; return y0 + (cut(x) - 14 - y0) * i / 5; }, pts));
   // (the floors under the cut follow it, the last a band of pale glass just under the edge)
-  for (const dy of [14, 7, 2.2, 0.01]) rings.push(at((x) => cut(x) - dy, pts));
+  for (const dy of [7, 2.2, 0.01]) rings.push(at((x) => cut(x) - dy, pts));
   k.lod(0);
   plaza(k, 42, 28);
   loft(k, rings, (i, j) => j === rings.length - 2 ? ["#8fc0d6", { gloss: 0.7, crown: 0.2 }] : g(i, j), { cap: "#7e9aa8" });

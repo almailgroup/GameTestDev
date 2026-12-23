@@ -4,8 +4,7 @@ import * as THREE from "three";
  * Where the world's small things stand that the prop layer (`Props`) draws as real models close by:
  * desert scrub, dry grass and rocks, camels, Bedouin tents, the camps' chairs, generators and gas
  * cylinders, old tyres, rooftop water tanks, dishes and AC condensers, dumpsters, jersey barriers,
- * traffic cones. The Kit's builders
- * write each one down here (`Kit.prop`) as they draw its plain shape, which is what's seen from
+ * traffic cones, benches, café furniture and parasols, bollards, sheep. The Kit's builders write each one down here (`Kit.prop`) as they draw its plain shape, which is what's seen from
  * afar, or everywhere if the models never load. Close by, that shape is hidden (in the shader, the
  * way the trees are: see `hideNearTrees`) wherever the layer draws the model instead.
  */
@@ -13,7 +12,9 @@ import * as THREE from "three";
 /** what a prop is (the layer picks a model of that kind by seed) */
 export type PropKind =
   | "shrub" | "grass" | "rock" | "camel" | "tent" | "generator" | "gas" | "tyres" | "chair"
-  | "jersey" | "ac" | "tank" | "dish" | "dumpster" | "cone";
+  | "jersey" | "ac" | "tank" | "dish" | "dumpster" | "cone"
+  // (street furniture, its models made in code: env/propModels.ts)
+  | "bench" | "parkbench" | "cafetable" | "cafechair" | "parasol" | "market" | "umbrella" | "ptable" | "bollard" | "lounger" | "sheep";
 
 /**
  * Per kind: how far its model is drawn (m; the plain shape beyond), and whether it casts a
@@ -35,6 +36,17 @@ export const PROP_KINDS: Record<PropKind, { range: number; shadow: boolean }> = 
   dish: { range: 110, shadow: false },
   dumpster: { range: 110, shadow: true },
   cone: { range: 80, shadow: false },
+  bench: { range: 80, shadow: true },
+  parkbench: { range: 80, shadow: true },
+  cafetable: { range: 60, shadow: false },
+  cafechair: { range: 50, shadow: false },
+  parasol: { range: 100, shadow: true },
+  market: { range: 100, shadow: true },
+  umbrella: { range: 100, shadow: true },
+  ptable: { range: 60, shadow: false },
+  bollard: { range: 60, shadow: false },
+  lounger: { range: 70, shadow: false },
+  sheep: { range: 90, shadow: true },
 };
 
 export interface PropSpot {
@@ -53,6 +65,8 @@ export interface PropSpot {
   h: number;
   d: number;
   seed: number;
+  /** the colour of its painted parts, on a model that has some (none: white) */
+  paint?: string;
   /** drawn only while this (and everything it's in) is visible: the builder's group */
   owner: THREE.Object3D | null;
 }

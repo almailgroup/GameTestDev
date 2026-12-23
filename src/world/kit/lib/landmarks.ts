@@ -79,6 +79,15 @@ function slab(k: Kit, x: number, y: number, z: number, w: number, d: number, col
   k.quad([x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2], col, o);
 }
 
+/** The paved ground a place stands on, w by d about the frame's middle, its edge going down into the ground however that falls away. */
+function plot(k: Kit, w: number, d: number, y: number, col: string): void {
+  slab(k, 0, y, 0, w, d, col);
+  for (const [a, b] of [[[-1, 1], [1, 1]], [[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]]] as const) {
+    const p = [a[0] * w / 2, a[1] * d / 2] as const, q = [b[0] * w / 2, b[1] * d / 2] as const;
+    k.quad([p[0], y - 1.3, p[1]], [q[0], y - 1.3, q[1]], [q[0], y, q[1]], [p[0], y, p[1]], "#b7ae9b");
+  }
+}
+
 /** Frames on the four outer faces of a block (centre x, z; w by d): in each, x runs along the wall and +z points out. */
 function faces(k: Kit, x: number, z: number, w: number, d: number, each: (len: number, side: number) => void): void {
   k.place(x, 0, z + d / 2, 0, () => each(w, 0));
@@ -205,15 +214,15 @@ export function kuwaitTowers(k: Kit): void {
   const R1 = 16.2 * S, Y1 = 82 * S, R2 = 10 * S, Y2 = 123 * S, H = 187 * S;
   const RW = 14.4 * S, YW = 73 * S, HW = 147 * S, HN = 113 * S;
   k.lod(0);
-  disc(k, 0, 0.17, 0, 55, 20, "#a3ab80");
-  disc(k, 0, 0.34, 0, 38, 20, "#e2d8c0");
+  disc(k, 0, 0.17, 0, 55, 44, "#a3ab80");
+  disc(k, 0, 0.34, 0, 38, 40, "#e2d8c0");
   roundSolid(k, 0, 0, 55, 0, 0.17);
   roundSolid(k, 0, 0, 38, 0.17, 0.34);
 
   // the main tower: a tapering shaft through the restaurant sphere, the viewing sphere and the spire
-  stack(k, 0, 0, 0, [[0, 7.2, shaft, fl], [8, 4.9, shaft, fl], [Y1 - R1 * 0.9, 3.7]], 10);
-  stack(k, 0, 0, 0, [[Y1 + R1 * 0.9, 3.4, shaft, fl], [Y2 - R2 * 0.9, 3.0]], 10);
-  stack(k, 0, 0, 0, [[Y2 + R2 * 0.85, 2.5, shaft, fl], [Y2 + 14, 1.3, shaft, fl], [H, 0.15]], 10);
+  stack(k, 0, 0, 0, [[0, 7.2, shaft, fl], [8, 4.9, shaft, fl], [Y1 - R1 * 0.9, 3.7]], 26);
+  stack(k, 0, 0, 0, [[Y1 + R1 * 0.9, 3.4, shaft, fl], [Y2 - R2 * 0.9, 3.0]], 26);
+  stack(k, 0, 0, 0, [[Y2 + R2 * 0.85, 2.5, shaft, fl], [Y2 + 14, 1.3, shaft, fl], [H, 0.15]], 26);
   mosaicBall(k, 0, Y1, 0, R1, 24, 12, rnd, [6]);
   mosaicBall(k, 0, Y2, 0, R2, 18, 10, rnd, [5]);
   k.beacon(0, H + 0.4, 0);
@@ -226,8 +235,8 @@ export function kuwaitTowers(k: Kit): void {
   k.halo(0, Y2 - R2 * 0.85, 0, R2 * 2.6, "#ffcf8a", 0.35);
 
   // the water tower
-  stack(k, -38, 0, 14, [[0, 6.4, shaft, fl], [8, 4.4, shaft, fl], [YW - RW * 0.9, 3.4]], 10);
-  stack(k, -38, 0, 14, [[YW + RW * 0.9, 3.1, shaft, fl], [YW + 30, 1.5, shaft, fl], [HW, 0.15]], 10);
+  stack(k, -38, 0, 14, [[0, 6.4, shaft, fl], [8, 4.4, shaft, fl], [YW - RW * 0.9, 3.4]], 26);
+  stack(k, -38, 0, 14, [[YW + RW * 0.9, 3.1, shaft, fl], [YW + 30, 1.5, shaft, fl], [HW, 0.15]], 26);
   mosaicBall(k, -38, YW, 14, RW, 24, 12, rnd);
   k.solid(-38, 14, 9.5, 9.5, 0, YW);
   k.beacon(-38, HW + 0.4, 14);
@@ -235,7 +244,7 @@ export function kuwaitTowers(k: Kit): void {
   k.halo(-38, YW - RW * 0.85, 14, RW * 2.6, "#ffcf8a", 0.35);
 
   // the needle that floodlights the other two
-  stack(k, 22, 0, 30, [[0, 4.4, shaft, fl], [6, 3.2, shaft, fl], [HN * 0.55, 1.9, shaft, fl], [HN, 0.2]], 8);
+  stack(k, 22, 0, 30, [[0, 4.4, shaft, fl], [6, 3.2, shaft, fl], [HN * 0.55, 1.9, shaft, fl], [HN, 0.2]], 20);
   k.solid(22, 30, 7, 7, 0, 40);
   k.beacon(22, HN + 0.3, 30);
 
@@ -247,12 +256,13 @@ export function kuwaitTowers(k: Kit): void {
   stack(k, 0, Y1 + 0.6, 0, [[0, R1 + 0.45, "#d8f0ff", { crown: 0.9, shift: true }], [0.5, R1 + 0.45]], 24);
   stack(k, 0, Y2 + 0.4, 0, [[0, R2 + 0.4, "#d8f0ff", { crown: 0.9, shift: true }], [0.4, R2 + 0.4]], 20);
   stack(k, -38, YW + 0.6, 14, [[0, RW + 0.45, "#d8f0ff", { crown: 0.9, shift: true }], [0.5, RW + 0.45]], 24);
-  for (const [h, r] of [[20, 2.75], [31, 2.3], [41, 1.9]] as const) stack(k, 22, h, 30, [[0, r, "#8d9296"], [0.05, r + 1.3, LAMP, { night: 1 }], [0.9, r + 1.3, "#8d9296"], [0.95, r]], 8);
+  for (const [h, r] of [[20, 2.75], [31, 2.3], [41, 1.9]] as const) stack(k, 22, h, 30, [[0, r, "#8d9296"], [0.05, r + 1.3, LAMP, { night: 1 }], [0.9, r + 1.3, "#8d9296"], [0.95, r]], 16);
   // the plaza's steps, the entrance pavilion, paths and palms
-  stack(k, 0, 0, 0, [[0, 55, "#cfc5ad"], [0.17, 55]], 20);
-  stack(k, 0, 0.17, 0, [[0, 38, "#cfc5ad"], [0.17, 38]], 20);
-  lathe(k, 0, 0.34, 0, [[12.5, 0], [12.5, 4.2]], 16, i => i % 4 === 3 ? "#e9e4d6" : rnd() < 0.5 ? [COOL, { night: 0.6, gloss: 0.6 }] : [GLASS, { gloss: 0.8 }]);
-  stack(k, 0, 4.54, 0, [[0, 12.5, "#f1f0ea"], [0.05, 13.4, "#f1f0ea"], [0.6, 13.4, "#d9d5c8"], [0.65, 5]], 16);
+  // (the lawn's kerb goes down into the ground, which falls away to the road)
+  stack(k, 0, -1.2, 0, [[0, 55, "#cfc5ad"], [1.37, 55]], 44);
+  stack(k, 0, 0.17, 0, [[0, 38, "#cfc5ad"], [0.17, 38]], 40);
+  lathe(k, 0, 0.34, 0, [[12.5, 0], [12.5, 4.2]], 32, i => i % 4 === 3 ? "#e9e4d6" : rnd() < 0.5 ? [COOL, { night: 0.6, gloss: 0.6 }] : [GLASS, { gloss: 0.8 }]);
+  stack(k, 0, 4.54, 0, [[0, 12.5, "#f1f0ea"], [0.05, 13.4, "#f1f0ea"], [0.6, 13.4, "#d9d5c8"], [0.65, 5]], 32);
   for (let i = 0; i < 4; i++) k.place(0, 0, 0, i * TAU / 4 + 0.5, () => slab(k, 0, 0.2, 46.5, 5, 17, "#e2d8c0"));
   for (let i = 0; i < 10; i++) { const a = i * TAU / 10 + 0.2; palm(k, Math.cos(a) * 47, Math.sin(a) * 47, 7 + rnd() * 3, rnd, 5); }
   k.lod(2);
@@ -484,7 +494,7 @@ export function waterTowers(k: Kit, n: number, seed: number): void {
   const sc = (p: [number, number][]): [number, number][] => p.map(([r, h]) => [r * s, h * s]);
 
   k.lod(0);
-  slab(k, 0, 0.04, 0, hw * 2, hd * 2, "#d6c49b");
+  plot(k, hw * 2, hd * 2, 0.04, "#d6c49b");
   for (const [px, pz] of own) {
     const x = px - cx, z = pz - cz;
     k.lod(0);
@@ -540,7 +550,7 @@ export function grandMosque(k: Kit, w: number, d: number): void {
   const cl = Math.max(8, d / 2 - 5 - zf), ax = s / 2 - 3;                                           // the court's depth; the arcades' centre line
 
   k.lod(0);
-  slab(k, 0, 0.05, 0, w, d, "#e3d8bf");
+  plot(k, w, d, 0.05, "#e3d8bf");
   k.box(0, 0, hz, s, hh, s, stone, fl);
   k.box(0, hh, hz, s * 0.46, 6, s * 0.46, stone, fl);
   stack(k, 0, hh + 6, hz, [[0, 14, pale, fl], [4.5, 13.6]], 12);
@@ -682,7 +692,7 @@ export function nationalAssembly(k: Kit, w: number, d: number): void {
   const sag = (t: number): [number, number] => [zf + cd * t / T, 15 + 6.5 * t - 20 * t * (1 - t)];
 
   k.lod(0);
-  slab(k, 0, 0.05, 0, w, d, "#ddd3bb");
+  plot(k, w, d, 0.05, "#ddd3bb");
   k.box(0, 0, (zb + zf) / 2, bw, bh, bd, white);
   k.box(0, 0, zf - 4, cw + 4, 15, 8, white);
   drape(k, -cw / 2, pitch, strips, 8, T, sag, white);
@@ -717,14 +727,15 @@ export function nationalAssembly(k: Kit, w: number, d: number): void {
   // courtyards sunk in the roof
   for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) for (const fz of [0.27, 0.73]) {
     const x = sx * (hw / 2 + 8 + i * (bw / 2 - hw / 2 - 12) / 3), z = zb + bd * fz;
-    slab(k, x, bh + 0.04, z, 8, 8, "#8f8a7c");
-    slab(k, x, bh + 0.07, z, 5, 5, "#6f8257");
+    for (const e of [-1, 1]) { k.box(x + e * 4, bh + 0.5, z, 0.4, 0.7, 8.4, shade); k.box(x, bh + 0.5, z + e * 4, 7.6, 0.7, 0.4, shade); }
+    slab(k, x, bh + 0.54, z, 7.6, 7.6, "#5f5b52");
+    slab(k, x, bh + 0.57, z, 5, 5, "#6f8257");
   }
   k.box(0, bh, (zb + zf) / 2, bw + 0.6, 0.5, bd + 0.6, shade);
   // the plaza: paving lines, flags, palms
   for (let i = 0; i <= strips; i++) slab(k, -cw / 2 + i * pitch, 0.09, zf + cd / 2 + 2, 0.5, cd + 4, "#c8bda3");
   for (let i = -2; i <= 2; i++) flagpole(k, i * 8, d / 2 - 7, 14);
-  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) palm(k, sx * (cw / 2 + 9 + i * 9), zf + 12 + (i % 2) * 9, 8 + rnd() * 2, rnd);
+  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) palm(k, sx * Math.min(w / 2 - 4, cw / 2 + 7 + i * 7), zf + 12 + (i % 2) * 9, 8 + rnd() * 2, rnd);
   // the fence, the gate and its guard posts
   faces(k, 0, 0, w - 1, d - 1, (len, side) => {
     for (const [a, b] of side === 0 ? [[-len / 2, -7], [7, len / 2]] : [[-len / 2, len / 2]]) {
@@ -866,7 +877,7 @@ export function souqSharq(k: Kit, w: number, d: number, marina = true): void {
   const bl = Math.min(w - 10, 88), bd = Math.min(d - 18, 24), z0 = -d / 2 + 2 + bd / 2, h = 10, ad = 3.4, ah = 5.4;
   const towers = [-36, -18, 0, 18, 36].filter(x => Math.abs(x) < bl / 2 - 4), water = -1.16;
   k.lod(0);
-  slab(k, 0, 0.05, 0, w, d, "#d9cfb8");
+  plot(k, w, d, 0.05, "#d9cfb8");
   k.box(0, 0, z0, bl, h, bd, ochre, { night: 0.1 });
   k.box(0, h, z0, bl - 8, 0.6, bd - 6, roofc);
   for (const sz of [-1, 1]) k.box(0, ah, z0 + sz * (bd / 2 + ad / 2), bl, 0.7, ad, trim);

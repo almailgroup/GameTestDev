@@ -470,20 +470,24 @@ export function busShelter(k: Kit, seed = 0): void {
 /** A bollard: a yellow steel post with black bands, 0.9 m. */
 export function bollard(k: Kit): void {
   k.lod(2);
-  tube(k, [0, 0, 0], 0.08, [0, 0.9, 0], 0.08, "#d4b02a", 6);
-  disc(k, 0, 0.9, 0, 0.08, "#d4b02a", 6);
-  for (const y of [0.45, 0.7]) tube(k, [0, y, 0], 0.086, [0, y + 0.1, 0], 0.086, DARK, 6);
+  k.prop("bollard", 0, 0, 0, 0, 0.91, 0, () => {
+    tube(k, [0, 0, 0], 0.08, [0, 0.9, 0], 0.08, "#d4b02a", 6);
+    disc(k, 0, 0.9, 0, 0.08, "#d4b02a", 6);
+    for (const y of [0.45, 0.7]) tube(k, [0, y, 0], 0.086, [0, y + 0.1, 0], 0.086, DARK, 6);
+  }, "#d4b02a");
 }
 
 /** A park bench, 1.8 m along x, facing +z: concrete ends and sun-bleached wooden slats. */
 export function bench(k: Kit): void {
   k.lod(2);
-  for (const x of [-0.78, 0.78]) {
-    k.box(x, 0, 0, 0.12, 0.42, 0.5, CONC);
-    k.box(x, 0.42, -0.22, 0.1, 0.48, 0.08, CONC);
-  }
-  k.box(0, 0.42, 0.02, 1.8, 0.05, 0.46, "#a98a62");
-  k.box(0, 0.6, -0.25, 1.8, 0.3, 0.04, "#a08058");
+  k.prop("bench", 0, 0, 0, 0, 0.89, 0, () => {
+    for (const x of [-0.72, 0.72]) {
+      k.box(x, 0, 0, 0.11, 0.42, 0.42, CONC);
+      k.quad([x - 0.03, 0.42, -0.215], [x + 0.03, 0.42, -0.215], [x + 0.03, 0.88, -0.31], [x - 0.03, 0.88, -0.31], DARK, { both: true });
+    }
+    k.box(0, 0.42, 0.015, 1.8, 0.035, 0.45, "#a4855d");
+    k.quad([-0.9, 0.53, -0.21], [0.9, 0.53, -0.21], [0.9, 0.88, -0.285], [-0.9, 0.88, -0.285], "#a08058", { both: true });
+  });
   k.solid(0, 0, 1.8, 0.5, 0, 0.47);
 }
 
@@ -935,21 +939,25 @@ export function hedge(k: Kit, length: number): void {
 export function plasticChair(k: Kit, colour: string): void {
   const shade = mix(colour, "#000000", 0.12);
   k.lod(2);
-  for (const x of [-1, 1]) {
-    bar(k, [x * 0.24, 0, 0.23], [x * 0.2, 0.43, 0.19], 0.04, colour);
-    bar(k, [x * 0.24, 0, -0.25], [x * 0.2, 0.66, -0.2], 0.04, colour);
-    bar(k, [x * 0.24, 0.64, -0.2], [x * 0.24, 0.64, 0.2], 0.045, colour);
-    bar(k, [x * 0.24, 0.64, 0.18], [x * 0.21, 0.44, 0.2], 0.035, colour);
-  }
-  k.box(0, 0.42, 0, 0.44, 0.03, 0.44, colour);
-  k.quad([-0.21, 0.45, -0.2], [0.21, 0.45, -0.2], [0.19, 0.86, -0.28], [-0.19, 0.86, -0.28], shade, { both: true });
+  k.prop("chair", 0, 0, 0, 0, 0.86, 0, () => {
+    for (const x of [-1, 1]) {
+      bar(k, [x * 0.24, 0, 0.23], [x * 0.2, 0.43, 0.19], 0.04, colour);
+      bar(k, [x * 0.24, 0, -0.25], [x * 0.2, 0.66, -0.2], 0.04, colour);
+      bar(k, [x * 0.24, 0.64, -0.2], [x * 0.24, 0.64, 0.2], 0.045, colour);
+      bar(k, [x * 0.24, 0.64, 0.18], [x * 0.21, 0.44, 0.2], 0.035, colour);
+    }
+    k.box(0, 0.42, 0, 0.44, 0.03, 0.44, colour);
+    k.quad([-0.21, 0.45, -0.2], [0.21, 0.45, -0.2], [0.19, 0.86, -0.28], [-0.19, 0.86, -0.28], shade, { both: true });
+  }, colour);
 }
 
 /** A white plastic garden table, 0.85 m square. */
 export function plasticTable(k: Kit): void {
   k.lod(2);
-  k.box(0, 0.69, 0, 0.85, 0.035, 0.85, WHITE);
-  for (const x of [-1, 1]) for (const z of [-1, 1]) bar(k, [x * 0.38, 0, z * 0.38], [x * 0.32, 0.69, z * 0.32], 0.05, "#e2ddd0");
+  k.prop("ptable", 0, 0, 0, 0, 0.712, 0, () => {
+    k.box(0, 0.69, 0, 0.85, 0.035, 0.85, WHITE);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) bar(k, [x * 0.38, 0, z * 0.38], [x * 0.32, 0.69, z * 0.32], 0.05, "#e2ddd0");
+  }, WHITE);
 }
 
 // ---- beachfront and coast -------------------------------------------------------------------------
@@ -996,13 +1004,16 @@ export function beachUmbrella(k: Kit, kind: "wood" | "plastic", colour = "#2f7fb
     disc(k, 0, 0.78, 0, 0.55, "#9a7b55", 8, { both: true });
     return;
   }
-  const apex: P = [0, 2.5, 0], rim = (i: number, y = 2.1): P => [Math.cos(i / 8 * TAU) * 1.3, y, Math.sin(i / 8 * TAU) * 1.3];
   k.lod(1);
-  for (let i = 0; i < 8; i++) k.tri(apex, rim(i + 1), rim(i), i % 2 ? WHITE : colour, { both: true });
-  k.lod(2);
-  for (let i = 0; i < 8; i++) k.quad(rim(i, 1.96), rim(i + 1, 1.96), rim(i + 1), rim(i), i % 2 ? WHITE : colour, { both: true });
-  tube(k, [0, 0, 0], 0.025, [0, 2.55, 0], 0.025, "#e9e9e4", 4);
-  k.cyl(0, 0, 0, 0.24, 0.09, "#d9d4c6", { seg: 6 });
+  k.prop("umbrella", 0, 0, 0, 0, [2.61, 2.6, 2.61], 0, () => {
+    const apex: P = [0, 2.5, 0], rim = (i: number, y = 2.1): P => [Math.cos(i / 8 * TAU) * 1.3, y, Math.sin(i / 8 * TAU) * 1.3];
+    k.lod(1);
+    for (let i = 0; i < 8; i++) k.tri(apex, rim(i + 1), rim(i), i % 2 ? WHITE : colour, { both: true });
+    k.lod(2);
+    for (let i = 0; i < 8; i++) k.quad(rim(i, 1.96), rim(i + 1, 1.96), rim(i + 1), rim(i), i % 2 ? WHITE : colour, { both: true });
+    tube(k, [0, 0, 0], 0.025, [0, 2.55, 0], 0.025, "#e9e9e4", 4);
+    k.cyl(0, 0, 0, 0.24, 0.09, "#d9d4c6", { seg: 6 });
+  }, colour);
 }
 
 /** A beach volleyball net along x (9.5 m between the posts), with the court's tape on the sand (8 × 16 m). */

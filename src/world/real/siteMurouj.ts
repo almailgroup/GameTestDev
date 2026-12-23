@@ -117,7 +117,7 @@ function whitePavilion(k: Kit, c: SiteCtx, w: number, d: number, name: Name, fg:
   k.lod(0);
   k.box(0, -0.7, 0, w + 1, 0.8, d + 1, "#b5b0a5"); k.solid(0, 0, w + 1, d + 1, -0.7, 0.1);
   k.box(0, 0.1, 0, w - 1.6, G + 0.1, d - 2, "#6f8c96", { gloss: 0.85, night: 0.85 });
-  for (const s of [-1, 1]) { k.box(s * (w / 2 - 1.1), 0.1, -d * 0.2, 0.9, G, d * 0.45, "#3a3c3d"); k.box(s * (w / 2 - 1.0), 0.1, d * 0.3, 0.4, G, 0.4, "#3a3c3d"); }
+  for (const s of [-1, 1]) { k.box(s * (w / 2 - 1.1), 0.1, -d * 0.2, 0.9, G, d * 0.45, "#3a3c3d"); k.box(s * (w / 2 - 0.97), 0.1, d * 0.3, 0.4, G, 0.4, "#3a3c3d"); }
   k.box(0, G, 0, w, T - G, d, WHITE);
   // its parapet and what's in it: a skylight, the plant
   for (const [x, z, a, b] of [[0, d / 2 - 0.15, w, 0.3], [0, -d / 2 + 0.15, w, 0.3], [w / 2 - 0.15, 0, 0.3, d - 0.6], [-w / 2 + 0.15, 0, 0.3, d - 0.6]] as const) k.box(x, T, z, a, 0.7, b, WHITE);
@@ -290,7 +290,7 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     // the way in: a plain pale porch, glazed, its doors in the glass
     k.box(0, -0.7, D / 2 + 0.6, 16.4, 0.72, 5.6, "#b5b0a5", { grain: "slab" }); k.solid(0, D / 2 + 0.6, 16.4, 5.6, -0.7, 0.02);
     k.place(0, 0.02, D / 2 + 0.5, 0, () => frontedBox(k, 15, 3, 6.4, { wall: "#efece4", grain: "ashlar", frame: STEEL, room: "lobby", wide: 12.4, high: 4.3, deep: 1.85, doors: [-3.8, 0, 3.8], head: 2.8, back: "#d8d2c4" }));
-    k.sign(0, 4.75, D / 2 + 2.12, 6.4, 1.1, { ar: "المروج", en: "MUROUJ", style: "shop", bg: "#33393c", fg: "#f4f1e8" }, { night: 0.7 });
+    k.sign(0, 4.75, D / 2 + 2.15, 6.4, 1.1, { ar: "المروج", en: "MUROUJ", style: "shop", bg: "#33393c", fg: "#f4f1e8" }, { night: 0.7 });
     // (its doors on the food street's side)
     for (let i = 0; i < 6; i++) k.quad([-W / 2 + 9 + i * 9.2, 0.1, -D / 2 - 16.86], [-W / 2 + 16 + i * 9.2, 0.1, -D / 2 - 16.86], [-W / 2 + 16 + i * 9.2, 3.5, -D / 2 - 16.86], [-W / 2 + 9 + i * 9.2, 3.5, -D / 2 - 16.86], "#7d9aa5", { both: true, gloss: 0.85, night: 0.8 });
     k.lod(1);

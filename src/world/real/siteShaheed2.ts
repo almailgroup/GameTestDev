@@ -299,7 +299,7 @@ export function* shaheedPhase2(k: Kit, c: SiteCtx): Gen {
     for (let i = 0; i < 4; i++) { const z = -D / 2 + D * (i + 0.5) / 4, t = y(0, z); k.solid(0, z, L, D / 4, t - 1.2, t - 0.15); }
     // the plant deck let into it, and the skylight
     k.box(22, 5.1, -3.5, 13, 0.9, 11, "#55575a"); for (let i = 0; i < 6; i++) k.box(18 + (i % 3) * 4, 6, -6 + Math.floor(i / 3) * 4.4, 2.8, 1.1, 2.6, "#c3c5c4");
-    k.sign(w0 + 6.95, 4.18, z0 - 0.08, 6.4, 0.8, { ar: "القاعة متعددة الأغراض", en: "MULTIPURPOSE HALL", style: "plate", bg: "#3b3a37", fg: "#f3f2ec" }, { night: 0.9, yaw: Math.PI });
+    k.sign(w0 + 6.95, 4.18, z0 - 0.17, 6.4, 0.8, { ar: "القاعة متعددة الأغراض", en: "MULTIPURPOSE HALL", style: "plate", bg: "#3b3a37", fg: "#f3f2ec" }, { night: 0.9, yaw: Math.PI });
     // (lamps in the soffit)
     for (let i = 0; i < 6; i++) { const x = w0 + 4 + i * 9, z = z0 - 1.7; k.box(x, y(x, z) - 1.16, z, 0.6, 0.08, 0.6, "#ffefcc", { night: 1 }); if (i % 2 === 0) k.lampLight(life.lamps, x, y(x, z) - 1.3, z); }
     for (const z of [-7, 4]) k.box(-L / 2 + 6, y(-L / 2 + 6, z) - 1.16, z, 0.6, 0.08, 0.6, "#ffefcc", { night: 1 }); k.lampLight(life.lamps, -L / 2 + 6, 4, 0);

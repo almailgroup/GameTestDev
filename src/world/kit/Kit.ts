@@ -496,13 +496,13 @@ export class Kit {
    * everywhere if the prop models can't be had; `null` for one that has no plain shape (seen only
    * close by). It's written down for the prop layer, which draws the real model in its place close
    * by, fitted to `size`: across, high, deep (m; a 0 keeps the model's own proportion; a number is
-   * the height alone). `seed` picks its model.
+   * the height alone). `seed` picks its model, `paint` is the colour of its painted parts.
    */
-  prop(kind: PropKind, x: number, y: number, z: number, yaw: number, size: number | [number, number, number], seed: number, build: (() => void) | null): void {
+  prop(kind: PropKind, x: number, y: number, z: number, yaw: number, size: number | [number, number, number], seed: number, build: (() => void) | null, paint?: string): void {
     if (!this.planting || this.treeAt || this.propAt) { build?.(); return; }
     const w = this.toWorld(x, y, z), k = this.f.k, [sw, sh, sd] = typeof size === "number" ? [0, size * k, 0] : [size[0] * k, size[1] * k, size[2] * k];
     const s = (Math.imul(Math.round(w.x * 10), 73856093) ^ Math.imul(Math.round(w.z * 10), 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0;
-    placeProp({ kind, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, w: sw, h: sh, d: sd, seed: s, owner: this.group });
+    placeProp({ kind, x: w.x, y: w.y, z: w.z, yaw: this.f.yaw + yaw, w: sw, h: sh, d: sd, seed: s, owner: this.group, ...(paint ? { paint } : null) });
     if (!build) return;
     this.propAt = [w.x, w.y, w.z, PROP_KINDS[kind].range];
     if (this.skinned) this.pick();

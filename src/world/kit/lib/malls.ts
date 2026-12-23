@@ -352,7 +352,7 @@ function facade(k: Kit, r: readonly P2[], ground: Ground, h: number, o: { bay?: 
  * the fourth phase's ribbed dome with its glazed streets (The Forum, Prestige, Electra) running
  * off it, and the big ribbed hall at the east end.
  */
-export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: number, ground: Ground, life: Life): Generator<void, void, unknown> {
+export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: number, ground: Ground, life: Life, onRoad?: (x: number, z: number, r: number) => boolean): Generator<void, void, unknown> {
   const H = 24, W = (x: number, z: number): P2 => [x - ox, z - oz];
   const name = { ar: "الأفنيوز", en: "The Avenues" };
   // the massing: the walls and their facade, the roof
@@ -440,8 +440,9 @@ export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: numbe
   for (let x = -4300; x < -3150; x += 22) {
     const e = ringNearest(ring, ...W(x, 7905));
     if (e.n[1] < 0.5) continue;
-    const px = e.p[0] + e.n[0] * (10 + rnd() * 6), pz = e.p[1] + e.n[1] * (10 + rnd() * 6);
-    k.place(px, ground(px, pz), pz, 0, () => props.datePalm(k, 7 + rnd() * 3, Math.floor(rnd() * 1e6)));
+    const px = e.p[0] + e.n[0] * (10 + rnd() * 6), pz = e.p[1] + e.n[1] * (10 + rnd() * 6), size = 7 + rnd() * 3, seed = Math.floor(rnd() * 1e6);
+    if (onRoad?.(px, pz, 1.2)) continue;
+    k.place(px, ground(px, pz), pz, 0, () => props.datePalm(k, size, seed));
   }
   k.lod(0);
 }
@@ -534,7 +535,7 @@ export function marinaCrescent(k: Kit, ring: readonly P2[], ox: number, oz: numb
   k.lod(0);
   ringWalls(k, ring, ground, 0, H, "#efe5d0");
   ringBand(k, ring, H, H + 0.8, 0.4, CAP);
-  ringFill(k, offsetRing(ring, 0.4), H + 0.8, TERRACOTTA);
+  ringFill(k, ring, H + 0.8, TERRACOTTA);
   ringSolids(k, ring, Math.min(...ring.map(([u, v]) => ground(u, v))) - 2, H + 0.8, 10, 0.4);
   k.lod(1);
   ringBand(k, ring, 0.3, 4.2, 0.1, GLASS, { gloss: 0.8, night: 0.6 });
@@ -549,7 +550,7 @@ export function marinaCrescent(k: Kit, ring: readonly P2[], ox: number, oz: numb
     if (L < 4 || n[0] * (mx - cx) + n[1] * (mz - cz) <= 0) continue;
     k.place(cx, 0, cz, faceYaw(n), () => {
       k.lod(1);
-      k.box(0, 4.6, 2.2, L + 0.4, 0.4, 4.6, "#8a6a4a");
+      k.box(0, 4.55, 2.45, L + 0.4, 0.4, 4.4, "#8a6a4a");
       for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 4) k.cyl(x, 0, 4.2, 0.3, 4.6, CAP, { seg: 8 });
       k.lod(2);
       if (rnd() < 0.7) for (let x = -L / 2 + 2; x < L / 2 - 1; x += 4) k.place(x, 0, 7, rnd(), () => { props.plasticTable(k); });
