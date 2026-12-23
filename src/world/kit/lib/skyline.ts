@@ -150,6 +150,77 @@ function plaza(k: Kit, w: number, d: number, col = "#d9d0bd"): void {
   k.quad([-w / 2, 0.05, d / 2], [w / 2, 0.05, d / 2], [w / 2, 0.05, -d / 2], [-w / 2, 0.05, -d / 2], col);
 }
 
+// ---- the street's end of a tower: what's seen walking past it ---------------------------------------------
+
+/** each wall of an outline in turn, in a frame at its middle on the ground: x along it, +z out of it. `fn`: its length, its place round, how far it looks south (1) or north (−1) */
+function walls(k: Kit, pts: P2[], fn: (len: number, i: number, south: number) => void): void {
+  const n = pts.length, cx = pts.reduce((a, p) => a + p[0], 0) / n, cz = pts.reduce((a, p) => a + p[1], 0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % n]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    if (L < 0.3) continue;
+    let nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L;
+    if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
+    k.place(mx, 0, mz, Math.atan2(nx, nz), () => fn(L, i, nz));
+  }
+}
+
+/** the way in, in a wall facing +z: doors in pairs in their frame, a canopy out over them, mats and two bollard lights before it */
+function entrance(k: Kit, w: number, metal = "#c9ced2", h = 5): void {
+  k.lod(1);
+  k.box(0, 0.02, 0.24, w, h - 0.7, 0.3, "#5b7480", { gloss: 0.85, night: 0.75 });
+  k.box(0, h - 0.68, 1.7, w + 1.6, 0.3, 3.6, metal);
+  for (const s of [-1, 1]) { k.cyl(s * (w / 2 + 0.3), 0, 3.1, 0.14, h - 0.68, metal, { seg: 10 }); k.box(s * w / 2, 0, 0.32, 0.16, h - 0.7, 0.32, metal); }
+  k.lod(2);
+  k.box(0, 2.6, 0.4, w, 0.12, 0.12, metal);
+  for (let i = 0, n = Math.max(1, Math.floor(w / 2.6)); i < n; i++) { const x = (i - (n - 1) / 2) * 2.5; for (const s of [-1, 1]) { k.box(x + s * 0.55, 0.04, 0.41, 1.04, 2.5, 0.05, "#7d97a3", { gloss: 0.9, night: 0.85 }); k.box(x + s * 0.12, 0.85, 0.46, 0.04, 0.9, 0.05, "#e4e8ea"); } k.box(x, 0.03, 1.6, 2.2, 0.03, 1.5, "#4c4a48"); }
+}
+
+/** a glass tower's ground floor round its outline: a granite foot, tall glass between posts, a band over it, a way in north and south */
+function groundFloor(k: Kit, pts: P2[], o: { h?: number; stone?: string; metal?: string; doors?: boolean } = {}): void {
+  const h = o.h ?? 5.2, stone = o.stone ?? "#8f8a82", metal = o.metal ?? "#c9ced2";
+  let best = [0, 0];
+  walls(k, pts, (L, _i, s) => { const q = s > 0 ? 0 : 1; if (Math.abs(s) > 0.8) best[q] = Math.max(best[q]!, L); });
+  walls(k, pts, (L, _i, s) => {
+    k.lod(1);
+    k.box(0, -0.4, 0.12, L + 0.24, 0.95, 0.4, stone, { sat: true });
+    k.box(0, 0.5, 0.06, L, h - 0.9, 0.14, "#2c3b44", { gloss: 0.8, night: 0.55, sat: true });
+    k.box(0, h - 0.5, 0.2, L + 0.4, 0.6, 0.6, metal);
+    for (let i = 0, n = Math.max(1, Math.round(L / 2.4)); i <= n; i++) k.box(-L / 2 + L * i / n, 0.5, 0.14, 0.12, h - 0.9, 0.24, metal, { sat: true });
+    if (o.doors !== false && Math.abs(s) > 0.8 && L > 7 && L >= best[s > 0 ? 0 : 1]! - 0.01) { best[s > 0 ? 0 : 1] = Infinity; entrance(k, Math.min(10, L * 0.6), metal, h); }
+  });
+}
+
+/** the posts between a straight tower's panes, all the way up from y0 to y1, about every `gap` m (`on`: which walls have them) */
+function mullions(k: Kit, pts: P2[], y0: number, y1: number, gap: number, col: string, on: (i: number) => boolean = () => true): void {
+  k.lod(1);
+  walls(k, pts, (L, i) => { if (on(i)) for (let q = 0, n = Math.max(1, Math.round(L / gap)); q < n; q++) k.box(-L / 2 + L * (q + 0.5) / n, y0, 0.06, 0.1, y1 - y0, 0.2, col, { sat: true }); });
+}
+
+/** a podium of shops and offices, w × d × h about (x, z): piers, shop windows under a canopy, glass over them, its roof behind a parapet */
+function podiumBlock(k: Kit, x: number, z: number, w: number, d: number, h: number, wall: string): void {
+  k.lod(0);
+  k.box(x, 0, z, w, h, d, wall, { night: 0.06, grain: "ashlar" });
+  k.solid(x, z, w, d, 0, h);
+  flatRoof(k, x, z, w, d, h, { wall, deck: "#c6bda9", high: 1.1, plant: 0 });
+  walls(k, [[x - w / 2, z + d / 2], [x + w / 2, z + d / 2], [x + w / 2, z - d / 2], [x - w / 2, z - d / 2]], (L, _i, s) => {
+    const n = Math.max(2, Math.round(L / 6)), b = L / n, door = Math.abs(s) > 0.8;
+    k.lod(0);
+    k.box(0, 6.1, 0.04, L - 1.2, h - 7.6, 0.1, "#45606e", { gloss: 0.75, night: 0.3 });
+    k.lod(1);
+    k.box(0, -0.4, 0.14, L + 0.3, 0.9, 0.32, "#8f8a82");
+    for (let i = 0; i <= n; i++) k.box(-L / 2 + i * b + (i ? i === n ? -0.42 : 0 : 0.42), 0, 0.22, 0.8, h - 0.1, 0.5, wall);
+    for (let i = 0; i < n; i++) {
+      const c = -L / 2 + (i + 0.5) * b;
+      if (!(door && Math.abs(c) < 5.2)) k.box(c, 0.5, 0.06, b - 1, 3.6, 0.14, i % 3 ? "#364a55" : "#6b7f86", { gloss: 0.8, night: 0.75 });
+      for (const q of [-1, 1]) k.box(c + q * (b - 0.8) / 6, 6.1, 0.12, 0.09, h - 7.6, 0.16, "#c9ced2");
+      k.box(c, 6.1 + (h - 7.6) / 2, 0.12, b - 0.8, 0.12, 0.16, "#c9ced2");
+    }
+    k.box(0, 4.35, 0.7, L - 0.4, 0.9, 0.16, "#3c444a"); k.box(0, 4.2, 0.9, L + 0.6, 0.16, 1.5, "#b8b3a8");
+    k.box(0, h - 1.4, 0.32, L + 0.6, 0.35, 0.5, wall);
+    if (door) entrance(k, 8, "#c9ced2", 5.2);
+  });
+}
+
 // ---- NBK Tower ---------------------------------------------------------------------------------------
 
 /**
@@ -196,6 +267,9 @@ export function nbkTower(k: Kit): void {
     const ya = ys[j]!, yb = ys[j + 1]!;
     led(k, [sx * Math.sin(A) * (R(ya) + 0.3), ya, Math.cos(A) * (R(ya) + 0.3)], [sx * Math.sin(A) * (R(yb) + 0.3), yb, Math.cos(A) * (R(yb) + 0.3)], 0.4, LED, 0.85);
   }
+  // (the way in, under the glass on the north)
+  k.place(0, 0, Math.cos(A) * Rb + 0.9, Math.PI, () => entrance(k, 10, "#d6d0c3", 5.6));
+  k.lod(0);
   // (the sparkle: white strobes over the glass behind the fins, in the night's bursts)
   { const sp = rng(3002);
     for (let m = 0; m < 320; m++) { const a = -A + 2 * A * sp(), y = 4 + (H * 0.9 - 4) * sp(), r = R(y) + 0.6; k.sparkle(Math.sin(a) * r, y, Math.cos(a) * r); } }
@@ -254,7 +328,9 @@ export function arrayaTower(k: Kit): void {
   sparkleBox(k, 0, 0, 27, 27, 4, 118, 240, 3000);
   sparkleBox(k, 0, 0, 23, 23, 118, top, 160, 3001);
   k.lod(1);
-  for (let y = 8; y < top; y += 7.5) band(k, at(y, chamfer(y < 118 ? 27 : 23, y < 118 ? 27 : 23, y < 118 ? 4.5 : 4)), 0.5, "#a4b3b9", undefined, 0.05);
+  groundFloor(k, chamfer(27, 27, 4.5), { stone: "#d9d5cb" });
+  mullions(k, chamfer(27, 27, 4.5), 5.3, 118, 2.2, "#7f9299", i => i % 2 === 0); mullions(k, chamfer(23, 23, 4), 118, top, 2.4, "#7f9299", i => i % 2 === 0);
+  for (let y = 7.5; y < top; y += 7.5) band(k, at(y, chamfer(y < 118 ? 27 : 23, y < 118 ? 27 : 23, y < 118 ? 4.5 : 4)), 0.5, "#a4b3b9", undefined, 0.05);
 }
 
 // ---- Assima Tower ------------------------------------------------------------------------------------
@@ -279,6 +355,8 @@ export function assimaTower(k: Kit): void {
     ledRing(k, at(y1 - 0.3, pts), 0.45, "#bfe4ff", 1);
     k.lod(1);
     for (let y = y0 + 6.5; y < y1 - 1; y += 6.5) band(k, at(y, pts), 0.45, "#b9c4ca", undefined, 0.05);
+    if (!y0) groundFloor(k, pts, { doors: false });
+    mullions(k, pts, y0 || 5.3, y1, 2.4, "#8fa3ad");
     k.lod(0);
   }
   // the crown's fins and the mast
@@ -289,6 +367,7 @@ export function assimaTower(k: Kit): void {
   // Assima Mall, alongside to the east
   k.box(16, 0, 0, 36, 17, 38, "#e4d6bf", { night: 0.06 });
   k.solid(16, 0, 36, 38, 0, 17);
+  flatRoof(k, 16, 0, 36, 38, 17, { wall: "#e4d6bf", deck: "#c6bda9", high: 1.1, seed: 11, hall: true });
   k.lod(1);
   for (const [z, f] of [[19.05, 0], [-19.05, Math.PI]] as const) k.place(16, 0, z, f, () => {
     k.quad([-17, 1, 0], [17, 1, 0], [17, 5, 0], [-17, 5, 0], "#7a95a8", { gloss: 0.7, night: 0.5 });
@@ -333,6 +412,9 @@ export function kipcoTower(k: Kit): void {
   k.halo(10, H - 8, -1, 24, "#8fd8ff", 0.55);
   k.lod(1);
   for (let y = 7; y < H - 22; y += 7) band(k, at(y, pts), 0.5, "#b5c6cd", undefined, 0.05);
+  groundFloor(k, pts, { doors: false });
+  mullions(k, pts, 5.3, H - 24, 2.1, "#8fa9b3");
+  k.place(0, 0, 12.6, 0, () => entrance(k, 10)); k.place(0, 0, -15.6, Math.PI, () => entrance(k, 10));
 }
 
 // ---- Crystal Tower -----------------------------------------------------------------------------------
@@ -399,6 +481,11 @@ export function centralBank(k: Kit): void {
     return [j % 2 ? "#3f5a6b" : "#47637a", { gloss: 0.7, night: 0.04 }];
   });
   boxSolid(k, tri3(36, 3), 0, top, 0.75);
+  groundFloor(k, tri3(40, 3), { stone: "#b9a985", doors: false });
+  // (the north face's glass: a frame at each floor, posts leaning in with it)
+  for (let j = 1; j < n; j++) { const a = rings[j]![0]!, b = rings[j]![1]!; k.beam(a[0], a[1], a[2] - 0.05, b[0], b[1], b[2] - 0.05, 0.3, "#b9c4ca"); }
+  for (let q = 1; q < 16; q++) { const u = q / 16, P = (j: number): V3 => { const a = rings[j]![0]!, b = rings[j]![1]!; return [a[0] + (b[0] - a[0]) * u, a[1], a[2] - 0.05]; }; k.beam(...P(0), ...P(n), 0.16, "#93a2aa"); }
+  k.lod(0);
   // the glass lantern on the cut-off top
   const lt = rings[n]!, lt2 = at(H, tri3(20.2, 4.2));
   loft(k, [lt, lt2], () => ["#fff1d0", { crown: 0.5, gloss: 0.6 }], { cap: "#e8e0cc" });
@@ -452,6 +539,8 @@ export function kiaTower(k: Kit): void {
     return i % 2 ? ["#5f7f92", { gloss: 0.7, night: 0.12 }] : [screen, { night: 0.05 }];
   }, { cap: "#bfd3dc" });
   boxSolid(k, ring(0), 0, 114);
+  groundFloor(k, ring(0), { stone: "#a9a08e" });
+  k.lod(0);
   const rim = at((x, z) => sail(x, z) + 0.15, ring(6));
   for (let i = 0; i < rim.length; i++) led(k, rim[i]!, rim[(i + 1) % rim.length]!, 0.4, LED, 1);
   k.beacon(0, H + 0.4, w / 2 - 5);
@@ -492,8 +581,8 @@ export function tijariaTower(k: Kit): void {
   const ct = rings.length - 1;
   for (const t of [0.35, 0.7, 1]) { const y = top + (H - 12 - top) * t; rings.push(at(y, turn(grow(plan, 1 - 0.5 * t, 1 - 0.5 * t), twist(y)))); }
   k.lod(0);
-  k.box(0, 0, 0, 36, 13, 36, "#d9cdb4", { night: 0.06 });
-  k.solid(0, 0, 36, 36, 0, 13);
+  podiumBlock(k, 0, 0, 36, 36, 13, "#d9cdb4");
+  k.lod(0);
   loft(k, rings, (i, j) => {
     if (j >= ct) return [i % 3 ? "#9cc7e3" : "#e6ebee", { gloss: 0.8, crown: 0.2 }];
     if ((i + Math.floor(j / 1.5)) % 8 === 0) return ["#e3e8ec", { gloss: 0.4, night: 0.05 }];
@@ -539,13 +628,13 @@ export function burjAlshaya(k: Kit): void {
     for (const s of [-1, 1]) k.place(x + s * w / 2, 0, 0, s * Math.PI / 2, () => k.quad([-d / 2 + 1, 14, 0.38], [d / 2 - 1, 14, 0.38], [d / 2 - 1, h, 0.38], [-d / 2 + 1, h, 0.38], "#9d9888", { gloss: 0.2 }));
     k.beacon(x - w / 2 + 1, h + 0.4, -d / 2 + 1, 2.6);
     k.beacon(x + w / 2 - 1, h + 0.4, d / 2 - 1, 2.6);
-    k.lod(1);
+    mullions(k, pts, 14, h, 2, "#7f959f", i => i % 4 === 2);
     for (const s of [-1, 1]) k.place(x + s * w / 2, 0, 0, s * Math.PI / 2, () => lattice(k, d - 2, 14, h - 14, 3.6, metal, 2));
     ledRing(k, at(h + 0.1, pts), 0.35, "#fff0d6", 0.9);
   };
   k.lod(0);
-  k.box(0, 0, 0, 64, 14, 32, "#d8cfbf", { night: 0.06 });
-  k.solid(0, 0, 64, 32, 0, 14);
+  podiumBlock(k, 0, 0, 64, 32, 14, "#d8cfbf");
+  flatRoof(k, 2, 0, 12, 27, 14, { wall: "#d8cfbf", high: 0, seed: 4, hall: true });
   tower(-15, 18, 30, 205 * T);
   tower(18, 16, 26, 96 * T);
   k.lod(0);
@@ -575,6 +664,10 @@ export function darAlAwadi(k: Kit): void {
     return end ? ["#a9bfcb", { gloss: 0.7, night: 0.04 }] : ["#1f2c36", { gloss: 0.8, night: 0.03 }];
   }, { cap: "#9da6ab" });
   boxSolid(k, plan, 0, body);
+  groundFloor(k, plan);
+  mullions(k, plan, 5.3, body, 2, "#8c9aa1");
+  for (let y = 8.8; y < body - 1; y += 4.4) band(k, at(y, plan), 0.22, "#8c9aa1", undefined, 0.06);
+  k.lod(0);
   // the crown: an oval frame on posts over the roof
   const fr = at(body + 6, grow(plan, 0.86));
   for (let i = 0; i < fr.length; i += 2) k.beam(fr[i]![0], body, fr[i]![2], fr[i]![0], body + 6, fr[i]![2], 0.5, "#e6eaec");
@@ -595,6 +688,10 @@ export function alJonTower(k: Kit): void {
   k.lod(0);
   loft(k, rings, (i, j) => i % 3 === 1 ? ["#dccdb0", { night: 0.06 }] : rnd() < 0.11 ? [WARM, { night: 0.4, gloss: 0.5 }] : [j % 2 ? "#7a6748" : "#826f50", { gloss: 0.7, night: 0.03 }], { cap: "#b3a891" });
   boxSolid(k, plan, 0, body);
+  groundFloor(k, plan, { stone: "#7b6c55", metal: "#b8a888" });
+  mullions(k, plan, 5.3, body, 1.9, "#5e4f38", i => i % 3 !== 1);
+  for (let y = 8; y < body - 1; y += 4) band(k, at(y, plan), 0.3, "#5e4f38", undefined, 0.06);
+  k.lod(0);
   const cap = at(body + 8, grow(plan, 0.25));
   loft(k, [at(body, plan), cap], () => ["#c9b98f", { gloss: 0.5, crown: 0.18 }], { cap: "#c9b98f" });
   ledRing(k, at(body + 0.2, plan), 0.35, "#ffe2b0", 1);
@@ -611,6 +708,9 @@ export function panasonicTower(k: Kit): void {
   k.lod(0);
   loft(k, rings, (i, j) => j % 2 === 0 ? ["#d3d5d2", { night: 0.04 }] : rnd() < 0.12 ? [COOL, { night: 0.4, gloss: 0.5 }] : [i % 2 ? "#33505f" : "#3b5a6a", { gloss: 0.7 }], { cap: "#a7abab" });
   boxSolid(k, plan, 0, body);
+  groundFloor(k, plan);
+  mullions(k, plan, 5.3, body, 2.3, "#bfc3c1");
+  k.lod(0);
   // the sign frame on the roof, the name facing north and south
   for (const s of [-1, 1]) {
     k.box(0, body, s * 9, 20, 6.5, 0.6, "#8d9396");

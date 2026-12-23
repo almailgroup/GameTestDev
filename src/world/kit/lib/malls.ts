@@ -23,6 +23,8 @@ type Opt = Shape & { both?: boolean };
 type Ground = (u: number, v: number) => number;
 
 const STONE = "#e4d7bd", STONE2 = "#d6c6a6", CAP = "#efe6d3", ROOF = "#c9bea8", ETFE = "#eef1f0", RIB = "#c9cfd2";
+/** the frames of windows and shopfronts */
+const STEEL_BAR = "#aab3b7";
 const GLASS = "#41637a", GLASS_LIT = "#ffe2a8", TERRACOTTA = "#b4654a", PAVING = "#d9cfba";
 
 // ---- outlines --------------------------------------------------------------------------------------
@@ -330,12 +332,26 @@ function facade(k: Kit, r: readonly P2[], ground: Ground, h: number, o: { bay?: 
     const p = r[i]!, q = r[(i + 1) % r.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = nn[i]!;
     if (L < bay * 0.8) continue;
     const m = Math.floor(L / bay), ex = (q[0] - p[0]) / L, ez = (q[1] - p[1]) / L, yaw = faceYaw(n), lit = rnd() < 0.6;
+    // (the next pilaster's to the frame's +x or its −x, by which way round the outline runs)
+    const next = Math.cos(yaw) * ex - Math.sin(yaw) * ez >= 0 ? bay / 2 : -bay / 2;
     for (let j = 0; j <= m; j++) {
       const t = (L - m * bay) / 2 + j * bay, x = p[0] + ex * t, z = p[1] + ez * t;
       // a pilaster, and between it and the next a tall window
       k.place(x, 0, z, yaw, () => {
         k.box(0, 0, 0.2, 1.1, h - 0.2, 0.5, trim);
-        if (j < m && h > 12) k.box(bay / 2, 8, 0.06, bay - 3.2, h - 11, 0.1, GLASS, { gloss: 0.85, night: lit ? 0.3 : 0.08 });
+        if (j < m && h > 12) k.box(next, 8, 0.06, bay - 3.2, h - 11, 0.1, GLASS, { gloss: 0.85, night: lit ? 0.3 : 0.08 });
+        // (close by: the windows' frames and bars, the shop windows' posts)
+        k.lod(2);
+        if (j < m) {
+          for (const x of [-1, 0, 1]) k.box(next + x * bay / 4, 0.3, 0.16, 0.12, 5.3, 0.14, STEEL_BAR, { sat: true });
+          if (h > 12) {
+            const w = bay - 3.2, H = h - 11;
+            for (const x of [-w / 2, -w / 6, w / 6, w / 2]) k.box(next + x, 8, 0.14, 0.1, H, 0.16, STEEL_BAR, { sat: true });
+            for (let y = 8; y <= 8 + H + 0.01; y += H / 3) k.box(next, y - 0.05, 0.15, w + 0.2, 0.1, 0.18, STEEL_BAR);
+            k.box(next, 7.72, 0.24, w + 0.6, 0.2, 0.45, trim);
+          }
+        }
+        k.lod(1);
       });
     }
   }
