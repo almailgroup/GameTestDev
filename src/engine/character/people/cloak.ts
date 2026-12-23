@@ -305,6 +305,8 @@ const GIVE = 1.3;
 const BEAT = 0.0099;
 /** a small step of the simulation, s, and how many at most a move is made in: the player's robe, and anybody else's */
 const STEP_FINE = 1 / 240, STEP_QUICK = 1 / 120, MOST_FINE = 3, MOST_QUICK = 2;
+/** going up or down faster than this, m/s, they're in a leap: in a long frame of one the player's robe takes as many small steps as it's long (with fewer, a leg that reaches out came through it), so many at most; and for `AFTER` seconds more, over the top of it and as they land */
+const LEAP = 0.5, MOST_LEAP = 16, AFTER = 0.25;
 /** legs that move no further than this from one move to the next do with the quick steps, m: walking, standing, at the wheel */
 const EASY = 0.07;
 /** the small steps it settles in when it starts (somebody in the street is still bending with their legs then, for the most part) */
@@ -356,6 +358,8 @@ export class Cloak {
   private turn = false;
   /** time gone by since the last move, how long that move was, and how far into it the drawing is, s */
   private owed = 0;
+  /** seconds left of a leap */
+  private leapt = 0;
   private beat = 1;
   private shown = 1;
 
@@ -420,7 +424,9 @@ export class Cloak {
         back(this.legsWas, this.legsWas.length, 3, bx, by, bz);
         back(this.rowsWas, this.rowsWas.length, 9, bx, by, bz);
         const quick = this.quick || !stirred(this.legs, this.legsWas, EASY), t = Math.min(gone, 0.1);
-        const steps = Math.min(quick ? MOST_QUICK : MOST_FINE, Math.max(1, Math.ceil(t / (quick ? STEP_QUICK : STEP_FINE) - 0.01))), h = t / steps;
+        this.leapt = Math.abs(uy) > LEAP ? AFTER : this.leapt - gone;
+        const leap = gone > 0.02 && this.leapt > 0;
+        const steps = Math.min(quick ? MOST_QUICK : leap ? MOST_LEAP : MOST_FINE, Math.max(1, Math.ceil(t / (quick ? STEP_QUICK : STEP_FINE) - 0.01))), h = t / steps;
         this.clock += t;
         for (let i = 1; i <= steps; i++) this.go(h, i / steps, size);
         this.keep(sx, sy, sz);
