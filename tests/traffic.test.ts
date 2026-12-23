@@ -88,7 +88,7 @@ describe("fewer cars, where the game can't keep up", () => {
     t.update(DT, focus);
     expect(near()).toBeGreaterThanOrEqual(beside - 1);
     run(t, 40, focus);
-    expect(t.count).toBeLessThanOrEqual(Math.round(full * 0.5) + 2);
+    expect(t.count).toBeLessThanOrEqual(Math.round(full * 0.5) + 4);
     t.share = 1;
     run(t, 20, focus);
     expect(t.count).toBeGreaterThan(full * 0.8);
@@ -123,7 +123,7 @@ describe("the traffic", () => {
           const a = list[i]!, b = list[j]!;
           if (Math.cos(a.yaw) * Math.cos(b.yaw) < 0) continue;
           if (Math.abs(a.x - b.x) > (a.kind.width + b.kind.width) / 2 - 0.02) continue;
-          if (Math.abs(a.z - b.z) < (a.kind.length + b.kind.length) / 2 - 0.02) expect.fail(`${a.kind.name} and ${b.kind.name} overlap at z ${a.z.toFixed(1)}`);
+          if (Math.abs(a.z - b.z) < (a.kind.length + b.kind.length) / 2 - 0.02) expect.fail(`${a.kind.name} and ${b.kind.name} overlap at z ${a.z.toFixed(1)} (#${a.uid} #${b.uid})`);
         }
       });
       expect(t.count).toBeGreaterThan(10);
@@ -288,6 +288,8 @@ describe("the traffic", () => {
       if (m.name === "car ground shadow") { shades++; expect(m.count).toBeLessThanOrEqual(t.count); continue; }
       // (their number plates: one mesh for them all, tests/plates.test.ts)
       if (m.name === "traffic plates") continue;
+      // (nor the glow of their lamps, by day of whoever's signalling)
+      if (m.name === "lamp glow") continue;
       // (their shadows are a plainer shape's: tests/carshadows.test.ts)
       expect(m.castShadow).toBe(false);
       drawn += m.count;

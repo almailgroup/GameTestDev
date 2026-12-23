@@ -46,6 +46,7 @@ import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
 import { beamsIn } from "../traffic/vehicleRig";
+import { SPEED_CAMERAS } from "./roadside/cameras";
 import { drawCamerasMini, SpeedCameras } from "./roadside/speedCameras";
 import { Crowd } from "../../playground/crowd/Crowd";
 import { CityLife } from "../../playground/crowd/CityLife";
@@ -267,6 +268,8 @@ export async function startReal(s: Shared): Promise<void> {
   // (`&life=0`: none of it, to compare)
   const lifeOn = devOption("life") !== "0";
   const traffic = new Traffic(scene, [], { world, max: quality.traffic }), mostCars = quality.traffic;
+  // (the drivers know the speed cameras, and slow down for them)
+  if (quality.traffic) traffic.speedCameras = SPEED_CAMERAS;
   // (the people's: the ground and buildings, not the drawn streets' own surfaces, there only round the cars; the pavements' tops are `pavedY`'s)
   const probe = new StaticProbe(world, true);
   // the streets as they're drawn, for the cars' wheels to stand on

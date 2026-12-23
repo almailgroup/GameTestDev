@@ -53,7 +53,7 @@ export class CameraList {
   }
 
   /** the cameras within r of (x, z), into `out` (emptied first) */
-  near<T extends SpeedCamera = SpeedCamera>(x: number, z: number, r: number, out: T[] = []): T[] {
+  near<T extends Omit<SpeedCamera, "id"> = SpeedCamera>(x: number, z: number, r: number, out: T[] = []): T[] {
     out.length = 0;
     for (const t of this.tiles.values()) for (const c of t) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c as unknown as T);
     return out;

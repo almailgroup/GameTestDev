@@ -719,7 +719,7 @@ function* seifMid(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   iwan(k, c, -129, -71, g(-129, -72), 15, 13, 5, 0, true);
   yield;
   turf(k, c, box4(-133, -66, -120, -30), "#ded4c0", 0.12, 20, "slab"); groundJoints(k, c, box4(-133, -66, -120, -30), 2.6, "#bdb196", 0.15);
-  groundJoints(k, c, box4(-169, -112, -97, 52), 11, "#a89a7d", 0.08, 0.5);
+  groundJoints(k, c, box4(-169, -112, -97, 7.9), 11, "#a89a7d", 0.065, 0.5); // (as far as the great lawn: none under the grass)
   // the long parterres: hedges in steps, one inside the other
   for (const [x0, x1] of [[-166, -133], [-130, -99]] as const) {
     const r = box4(x0, -28, x1, -2); turf(k, c, r, LAWN, 0.115, 18, "grass");
@@ -858,7 +858,7 @@ function* seifSquare(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   const g = c.ground, life = c.life, y = g(15, 112), PALE = "#e6d9bd";
   turf(k, c, SEIF_ISLAND, LAWN, 0.105, 9, "grass");
   // the pavement round its south and east, the strip of palms along the north
-  turf(k, c, [[-14, 89.4], [-19, 93], [60, 93], [55, 89.4]], PAVE2, 0.12, 14, "pave"); turf(k, c, [[-1, 128.8], [6, 131.6], [24, 133.3], [41, 131.4], [47, 128.8]], PAVE2, 0.12, 14, "pave");
+  turf(k, c, [[-14, 89.4], [-19, 93], [60, 93], [55, 89.4]], PAVE2, 0.15, 9, "pave"); turf(k, c, [[-1, 128.8], [6, 131.6], [24, 133.3], [41, 131.4], [47, 128.8]], PAVE2, 0.15, 9, "pave");
   yield;
   k.place(15, y, 111, 0, () => {
     const B = 1.8, W = 6.6, D = 4.2, H = 4.6, m = W / 2;
@@ -901,7 +901,7 @@ function* seifSquare(k: Kit, c: SiteCtx): Generator<void, void, unknown> {
   yield;
   // two round basins with paths about them, palms, hedges in flower
   for (const x of [-11, 50]) {
-    const gy = g(x, 105.4); turf(k, c, ngon(x, 105.4, 6.4, 20), "#e0d6c3", 0.13, 7, "slab"); basin(k, ngon(x, 105.4, 2.6, 12), gy, 0.55); jet(k, x, gy + 0.45, 105.4, 2.8, 0.2, 0.3);
+    const gy = g(x, 105.4); turf(k, c, ngon(x, 105.4, 6.4, 20), "#e0d6c3", 0.17, 7, "slab"); basin(k, ngon(x, 105.4, 2.6, 12), gy, 0.55); jet(k, x, gy + 0.45, 105.4, 2.8, 0.2, 0.3);
     for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * TAU; k.place(x + Math.sin(a) * 5.1, gy + 0.13, 105.4 + Math.cos(a) * 5.1, a + Math.PI, () => props.bench(k)); hang(k, life, "sit", x + Math.sin(a) * 5.1, 105.4 + Math.cos(a) * 5.1, a + Math.PI, 2, 1, gy + 0.13); }
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.2; const px = x + Math.sin(a) * 9.6, pz = 105.4 + Math.cos(a) * 9.6; if (inRing(px, pz, SEIF_ISLAND) && Math.abs(px - 15) > 24) palm(k, px, pz, 7 + (i % 3), 1700 + i + x, g(px, pz)); }
     yield;
