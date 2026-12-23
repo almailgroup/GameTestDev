@@ -49,6 +49,8 @@ export interface MenuFacts {
   phone: boolean;
   /** an iPhone or iPad's browser */
   apple: boolean;
+  /** this world can be drawn nearer or further (the small one is there whole) */
+  distance: boolean;
   /** a controller's there now */
   pad: () => boolean;
   /** the phone itself can buzz */
@@ -141,7 +143,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
     picture("trees", "Trees", "How far off the trees keep their full detail.", [["near", "Near"], ["medium", "Medium"], ["far", "Far"], ["ultra", "Very far"]]),
     picture("traffic", "Traffic", "How many cars are on the roads round you. More than there were as the game started needs a restart.", [["none", "None"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Very high"]]),
     picture("people", "People", "How many people are out. Changes with a restart.", [["few", "Few"], ["some", "Some"], ["many", "Many"], ["crowded", "Crowded"]]),
-    picture("view", "View distance", "How far off the city is drawn. Changes with a restart; further takes more memory.", [["near", "Near"], ["medium", "Medium"], ["far", "Far"], ["ultra", "Very far"]]),
+    { ...picture("view", "View distance", "How far off the city is drawn. Changes with a restart; further takes more memory.", [["near", "Near"], ["medium", "Medium"], ["far", "Far"], ["ultra", "Very far"]]), hidden: () => !f.distance },
     sw("graphics.fog", "Haze", "The dust haze that softens what's far away. Off, the air's clear to the edge of the drawn world."),
     sw("graphics.showFps", "Show frame rate", "The frames a second, in the corner of the screen."),
   ];

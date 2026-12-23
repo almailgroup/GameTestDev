@@ -15,7 +15,7 @@ const engine = (full: boolean, hz = 120): GraphicsEngine & { v: GraphicsValues }
 const setup = (o: { full?: boolean; facts?: Partial<MenuFacts>; hz?: number } = {}) => {
   const opts = new Options(null, { query: "", calm: false }), e = engine(o.full ?? true, o.hz);
   let hour = 13.5, screen = false;
-  const facts: MenuFacts = { phone: false, apple: false, pad: () => false, buzz: false, fullScreen: { on: () => screen, set: v => { screen = v; } }, wakeLock: true, hour: { get: () => hour, set: h => { hour = h; opts.set("world.time", h); } }, controls: () => {}, ...o.facts };
+  const facts: MenuFacts = { phone: false, apple: false, distance: true, pad: () => false, buzz: false, fullScreen: { on: () => screen, set: v => { screen = v; } }, wakeLock: true, hour: { get: () => hour, set: h => { hour = h; opts.set("world.time", h); } }, controls: () => {}, ...o.facts };
   const pages = buildPages(opts, e, facts), rows = () => pages.flatMap(p => p.rows).filter((r): r is PickRow => r.kind !== "note");
   return { opts, e, pages, rows, row: (id: string) => rows().find(r => r.id === id)!, seen: () => rows().filter(r => !r.hidden?.()) };
 };
@@ -53,6 +53,7 @@ describe("the settings' rows", () => {
     const plain = ids(setup({ full: false }));
     for (const id of ["graphics.scale", "graphics.aa", "graphics.upscale", "graphics.sharpness", "graphics.limit"]) { expect(plain).not.toContain(id); expect(setup().row(id)).toBeTruthy(); }
     expect(plain).toContain("graphics.quality");
+    expect(ids(setup({ facts: { distance: false } }))).not.toContain("graphics.view");
     const iphone = ids(setup({ facts: { phone: true, fullScreen: null, wakeLock: false } }));
     for (const id of ["controls.mouse", "controls.stick", "controls.vibration", "display.fullScreen", "display.awake"]) expect(iphone).not.toContain(id);
     expect(iphone).toContain("controls.touch");

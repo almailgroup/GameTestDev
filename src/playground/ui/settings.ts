@@ -36,6 +36,8 @@ export interface SettingsDeps {
   flyLabels: FlyLabels | null;
   quality: Quality;
   engine: GraphicsEngine;
+  /** the view distance does something in this world */
+  distance: boolean;
 }
 
 export interface SettingsFrame { real: number; paused: boolean; driving: boolean; /** something else is over the game */ quiet: boolean; fps: number }
@@ -80,7 +82,7 @@ export function createSettings(d: SettingsDeps, o: Options = options) {
   let controls = () => {};
   const waiting = restartWatch(o, engine, phone);
   const pages = buildPages(o, engine, {
-    phone, apple: /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+    phone, distance: d.distance, apple: /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
     pad: () => input.controller, buzz: phone && typeof navigator.vibrate === "function",
     fullScreen: fullScreen(() => notices.toast("The browser wants a key or a click for full screen")), wakeLock: "wakeLock" in navigator,
     hour: { get: () => d.env.timeOfDay, set: h => d.sky.setTime(h) }, controls: () => controls(),

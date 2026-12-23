@@ -558,7 +558,7 @@ async function start(): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
   // the player's settings, and the developers' tools with ?dev=1 (nothing of theirs is fetched without)
-  const own = createSettings({ renderer, env, sky, input, notices: hud, touch, camera: settings.camera, drive, sound, flyLabels, quality, engine: plainEngine({ graphics, scaler, canvas: renderer.domElement, phone: quality.mobile }) });
+  const own = createSettings({ renderer, env, sky, input, notices: hud, touch, camera: settings.camera, drive, sound, flyLabels, quality, engine: plainEngine({ graphics, scaler, canvas: renderer.domElement, phone: quality.mobile }), distance: false });
   const dev = devMode() ? (await import("./playground/dev/small")).mountSmallDev({
     app, stage, scene, assets, input, player, env, sky, fog, sound, settings, pause, notices: hud, touch, spots: course.spots, goTo, world, crowd, camera, canvas: renderer.domElement,
     step: () => { stepOnce = true; }, timeScale: v => { timeScale = v; }, gravity: () => world.setGravity(settings.gravity),

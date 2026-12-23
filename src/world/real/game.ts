@@ -511,7 +511,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (sites.length) minimap.overlay = (g, x, z, reach, px) => drawSitesMini(g, sites, x, z, reach, px);
 
   // the player's settings, and the developers' tools with ?dev=1 (nothing of theirs is fetched without)
-  const own = createSettings({ renderer, env, sky, input, notices: hud, touch, camera: settings.camera, drive, sound, flyLabels, quality, engine: plainEngine({ graphics, scaler, canvas: renderer.domElement, phone: quality.mobile }) });
+  const own = createSettings({ renderer, env, sky, input, notices: hud, touch, camera: settings.camera, drive, sound, flyLabels, quality, engine: plainEngine({ graphics, scaler, canvas: renderer.domElement, phone: quality.mobile }), distance: true });
   let waiting = 0, sitesMs = 0, sitesMax = 0;
   const dev = devMode() ? await Promise.all([import("../../playground/dev"), import("../../playground/dev/realStats")]).then(([{ mountDev }, { realStats }]) => mountDev({
     app, stage, scene, assets, input, player, env, sky, fog, sound, settings, pause, notices: hud, touch, goTo, readout: false,
