@@ -68,6 +68,16 @@ export function levelRoads(tile: RealTile): RealTile {
   // (each such square's stretches, one linked to the next, road by road)
   const next: number[] = [], of: number[] = [], from: number[] = [];
   lines.forEach((l, i) => { for (let q = 0; q + 1 < l.n; q++) each(l, q, c => { if (shared(c)) { next.push(head[c]!); of.push(i); from.push(l.at + q); head[c] = next.length - 1; } }); });
+  /** whether two that share a node lie side by side all the way from it to the one's sample `q` */
+  const together = (l: Line, q: number, m: Line): boolean => {
+    const d = l.r.a === m.r.a || l.r.a === m.r.b ? -1 : 1, most = (l.h + m.h + TIP) ** 2;
+    for (let k = q + d; k >= 0 && k < l.n; k += d) {
+      let near = Infinity;
+      for (let e = 0; e < m.n; e++) near = Math.min(near, (X[l.at + k]! - X[m.at + e]!) ** 2 + (Z[l.at + k]! - Z[m.at + e]!) ** 2);
+      if (near > most) return false;
+    }
+    return true;
+  };
   /** pairs: this sample and the other road's stretch beside it (its first sample, how far along), how far over it, how strongly */
   const A: number[] = [], B: number[] = [], F: number[] = [], D: number[] = [], W: number[] = [], over = new Uint8Array(N), touched = new Uint8Array(lines.length);
   let any = false;
@@ -83,10 +93,11 @@ export function levelRoads(tile: RealTile): RealTile {
       // (past the end of it: that's further along, not beside it)
       if ((bo === m.at && bf <= 0) || (bo === m.at + m.n - 2 && bf >= 1)) return;
       const d = Y[o]! - Y[bo]! - (Y[bo + 1]! - Y[bo]!) * bf, far = Math.abs(d);
-      // (two that part at a junction are one surface however fast the one climbs, till they have parted)
-      const most = kin ? FORK : FAR;
-      if (far > most) { if (far > CROSS) over[o] = 1; return; }
-      A.push(o); B.push(bo); F.push(bf); D.push(d); W.push(DRAW * Math.min(1, (most - far) / (FAR - NEAR)));
+      // (two that part at a junction are one surface however fast the one climbs, till they have parted.
+      // Else it's a bridge, where it's right over the other)
+      const one = kin && (far <= FORK || together(l, q, m));
+      if (far > FAR && !one) { if (far > CROSS && best < Math.max(l.h, m.h) ** 2) over[o] = 1; return; }
+      A.push(o); B.push(bo); F.push(bf); D.push(d); W.push(DRAW * (one ? 1 : Math.min(1, (FAR - far) / (FAR - NEAR))));
       if (far > LEVEL) { any = true; touched[i] = touched[last] = 1; }
     };
     for (let e = head[c]!; e >= 0; e = next[e]!) {
