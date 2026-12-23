@@ -131,6 +131,34 @@ describe("marks on the road", () => {
   });
 });
 
+describe("in the air", () => {
+  /** one of the traffic going by for `secs` at `v` m/s: how many puffs */
+  const by = (ground: Ground, v: number, o: { wet?: number; mobile?: boolean; secs?: number; cars?: number } = {}) => {
+    const fx = new TyreFx(new THREE.Scene(), !!o.mobile);
+    fx.wet = o.wet ?? 0;
+    let full = 0;
+    for (let i = 0; i < (o.secs ?? 3) * 20; i++) { fx.begin(0.05); for (let k = 0; k < (o.cars ?? 1); k++) fx.passing(ground, k * 4, 0, v * i * 0.05, 0, 1, 1.4, 0.8, v, 0.05); fx.end(); full = Math.max(full, fx.dust.full); }
+    return { n: fx.dust.thrown, full };
+  };
+  it("the traffic raises dust off the road, more of it faster; none on the road, none in the wet", () => {
+    expect(by("tarmac", 25).n).toBe(0);
+    expect(by("sand", 1).n).toBe(0);
+    expect(by("sand", 20, { wet: 1 }).n).toBe(0);
+    expect(by("sand", 6).n).toBeGreaterThan(8);
+    expect(by("sand", 18).n).toBeGreaterThan(by("sand", 6).n * 2);
+    expect(by("sand", 18, { mobile: true }).n).toBeLessThan(by("sand", 18).n * 0.7);
+  });
+  it("a convoy of it doesn't fill the air past what there's room for: none still seen is pushed out", () => {
+    for (const mobile of [false, true]) { const c = by("sand", 25, { cars: 12, secs: 12, mobile }); expect(c.n).toBeGreaterThan(200); expect(c.full).toBeLessThan(1.1); }
+  });
+  it("braked to the edge of what they'll take at speed, a wisp of smoke; pottering, hardly any", async () => {
+    const stop = (from: number) => drive("charger-hellcat", "tarmac", 0, (car, w, step) => { run(w, car, 1, () => HOLD); run(w, car, 14, () => ({ throttle: car.forwardSpeed < from ? 0.6 : 0, brake: 0, steer: 0, handbrake: false }), () => car.forwardSpeed > from - 0.5); run(w, car, 4, () => ({ throttle: 0, brake: 1, steer: 0, handbrake: false }), () => { step(); return car.forwardSpeed < 0.5; }); });
+    const fast = (await stop(30)).fx.dust.thrown, slow = (await stop(8)).fx.dust.thrown;
+    expect(fast).toBeGreaterThan(12);
+    expect(slow).toBeLessThan(fast / 3);
+  }, 60_000);
+});
+
 describe("what's sent to the graphics card", () => {
   it("lengths laid in frames that weren't drawn still go with the next that is; a long wait sends it all, once", () => {
     const m = new TyreMarks(new THREE.Scene(), 400), t = newTrail(), pos = m.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;

@@ -193,13 +193,13 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 
 | Page | What's on it |
 | --- | --- |
-| Graphics | Quality (Automatic, Low, Medium, High; Custom once a row under it is changed), shadows, clouds, trees, traffic, people, view distance, haze, the frame rate. What only a restart can change says so, with a button for it |
+| Graphics | Quality (Automatic, Low, Medium, High; Custom once a row under it is changed), shadows, clouds, trees, traffic, people, view distance, haze, depth of field, motion blur, the frame rate. What only a restart can change says so, with a button for it |
 | Display | Brightness, field of view, full screen, keeping the screen on |
 | Sound | On or off, volume |
 | Controls | Every control; sensitivity for the mouse, a finger and a stick, the stick's dead zone, inverted look, vibration, the hints |
 | Gameplay | km/h or mph, the mini map, the names over the map while flying |
 | World | The hour, how long a day lasts, the weather |
-| Accessibility | How much the camera shakes (none where the device asks for less movement), the wider view at speed |
+| Accessibility | How much the road, the corners and knocks move the camera (not at all where the device asks for less movement, nor is there motion blur then), the wider view at speed |
 
 They're kept on the device ([options.ts](src/engine/core/options.ts)), only what was changed. If the game fails to start twice running, the third start leaves the saved picture out; `?safe=1` in the address does so at once.
 
@@ -409,6 +409,8 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 
 You stay visible in the seat through the tinted glass, both hands on the wheel as it turns (hand over hand on big turns). Headlamps, brake lights that fade on, reverse lights and indicators work on your car and the traffic. Suspension settings come from real vehicles' published figures; the sources and graphs are in [docs/suspension.md](docs/suspension.md). Each car drives on its own real data (weight, tyres, steering, brakes, differentials) and is road-tested against its published figures: [docs/car-physics.md](docs/car-physics.md). Tyres stand on the road as it's drawn, flatten under load, and mark, dust, smoke or squeal only when they're really slipping.
 
+At the wheel you look through a lens ([lens.ts](src/engine/core/lens.ts)): the far city and what's right by the camera go softly out of focus, what rushes by is drawn out (as long at 30 frames a second as at 120), and at midday in summer the air wavers over the road. Your car, the road ahead, its signs and its traffic stay sharp. It reads the picture and its depth once they're drawn, at half size where that doesn't show; on foot it isn't there at all.
+
 ### Developer mode
 
 `?dev=1` in the address, on the development server or the published game, brings back the tools: the side panel (`⚙` along the top of a phone's screen), the readouts, the physics view and a line with every key. Without it none of them are there, and their code isn't downloaded. Its keys, besides the game's own:
@@ -422,7 +424,7 @@ You stay visible in the seat through the tinted glass, both hands on the wheel a
 | `H`, `J` | Hide the line of keys; the haze |
 | `F`, `T`, right-click | In the small world: a ball at you (LB; with `Shift` the medicine ball), a ball where you look (Y), choose someone to edit. D-pad left and right go round its places |
 
-The address's other options (`world`, `time`, `day`, `weather`, `clouds`, `fog`, `sound`, `graphics`, `mobile`, `people`, `player`, `cars`, `carseed`, and the real world's `fixture`, `sites`, `flora`, `life`, `rooms`, `signs`, `infra`) work on the development server as they are, and on the published game together with `dev=1`. `window.playground` is there in both.
+The address's other options (`world`, `time`, `day`, `weather`, `clouds`, `fog`, `dof`, `blur`, `sound`, `graphics`, `mobile`, `people`, `player`, `cars`, `carseed`, and the real world's `fixture`, `sites`, `flora`, `life`, `rooms`, `signs`, `infra`) work on the development server as they are, and on the published game together with `dev=1`. `window.playground` is there in both.
 
 ### On a phone
 
@@ -430,7 +432,7 @@ Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, w
 
 ## How well it's drawn
 
-The game finds this by itself, on a computer as on a phone ([graphics.ts](src/engine/core/graphics.ts)). It times its frames against the screen's refresh and, when they fall short, goes down one ladder in a few large steps: fewer pixels, cheaper clouds and smaller shadows, then detail nearer and fewer cars. If fewer pixels don't help (the slow part isn't the picture) it takes them back. With time to spare it goes back up a step at a time, and a step that doesn't hold isn't tried again for a while. A fast screen it can't fill is drawn every second or third refresh instead (an even 60 on a 120 Hz screen). Where it settles is remembered for the next visit.
+The game finds this by itself, on a computer as on a phone ([graphics.ts](src/engine/core/graphics.ts)). It times its frames against the screen's refresh and, when they fall short, goes down one ladder in a few large steps: fewer pixels, cheaper clouds, smaller shadows and a simpler lens (then none), then detail nearer and fewer cars. If fewer pixels don't help (the slow part isn't the picture) it takes them back. With time to spare it goes back up a step at a time, and a step that doesn't hold isn't tried again for a while. A fast screen it can't fill is drawn every second or third refresh instead (an even 60 on a 120 Hz screen). Where it settles is remembered for the next visit.
 
 The menu's **Graphics** page chooses instead: Automatic, High, Medium or Low, or each part by itself. `?graphics=high` (or `auto`, `medium`, `low`) in the address sets it for one visit, which is what a script taking pictures wants.
 
