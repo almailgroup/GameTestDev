@@ -19,6 +19,7 @@ import type { SiteCtx } from "./siteBuilders";
 import { FOUNTAIN_POOL, GREEN_ARM, GREEN_BODY, GREEN_HULL } from "./sitesExtra";
 import { inPoly, type P2 } from "./sites";
 import { SEA_CITY_WATER } from "./seaCityWater";
+import { flatRoof } from "../kit/lib/roofs";
 import { plantJet } from "../env/Jets";
 import { parked } from "../traffic/vehicles";
 import { causewaySpan } from "./siteCauseway";
@@ -1450,8 +1451,7 @@ function oldBlock(k: Kit, x0: number, z0: number, x1: number, z1: number, h: num
   const col = ["#d8c8a8", "#cdb994", "#e0d2b4", "#c9b08a"][Math.floor(r() * 4)]!;
   k.lod(0);
   k.box(cx, 0, cz, w, h, d, col);
-  k.box(cx, h, cz, w + 0.2, 0.7, d + 0.2, col);
-  k.box(cx, h + 0.05, cz, w - 1, 0.1, d - 1, "#b9a889");
+  flatRoof(k, cx, cz, w + 0.2, d + 0.2, h, { wall: col, cope: "#d9ccb0", deck: "#b9a889", high: 0.75, seed });
   k.solid(cx, cz, w, d, 0, h + 0.7);
   // the faces: [middle along, the face's line, its length, which way it looks]
   const faces: [number, number, number, number][] = [[cx, z1, w, 0], [cx, z0, w, Math.PI], [x1, cz, d, HALF], [x0, cz, d, -HALF]];
@@ -1472,12 +1472,6 @@ function oldBlock(k: Kit, x0: number, z0: number, x1: number, z1: number, h: num
       k.lod(2);
       for (let x = -L / 2 + 1.2; x < L / 2 - 0.5; x += 2.6) k.box(x, h - 0.45, 0.25, 0.18, 0.18, 0.5, "#6b4a30");
     });
-  }
-  k.lod(1);
-  for (let i = 0, n = Math.max(1, Math.floor(w * d / 260)); i < n; i++) {
-    const x = x0 + 2 + r() * (w - 4), z = z0 + 2 + r() * (d - 4);
-    if (r() < 0.5) k.cyl(x, h, z, 0.6, 1.4, "#e9e6de", { seg: 6 });
-    else k.box(x, h, z, 1.0, 0.8, 0.8, "#c9c7c0");
   }
 }
 

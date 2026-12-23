@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Kit, rng, type Shape } from "../Kit";
 import { dhow } from "./props";
 import { sparkleRound } from "./malls";
+import { flatRoof } from "./roofs";
 
 /**
  * Kuwait City's landmarks and coastal structures: the Kuwait Towers, the Liberation Tower, Al Hamra,
@@ -470,8 +471,7 @@ export function alHamra(k: Kit): void {
     for (let s = 0; s < 3; s++) panel(k, 0, 1 + s * 3.8, 0.05, len - 3, 2.4, s === 0 ? COOL : GLASS, { gloss: 0.8, night: s === 0 ? 0.5 : 0.12 });
   });
   slab(k, -11, 0.06, 11, 18, 18, "#d9d0bc");
-  k.box(px + 20, 12, pz - 3, 9, 2.6, 8, "#cfc8b6");
-  k.box(px - 18, 12, pz - 6, 7, 2.2, 7, "#cfc8b6");
+  flatRoof(k, px, pz, pw, pd, 12, { wall: "#e3dac4", cope: "#d2c8b0", deck: "#c6bda9", high: 1.1, seed: 5, hall: true });
 }
 
 // ---- the water towers ------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import { Kit, rng, type Shape } from "../Kit";
 import { sparkleBox, sparkleRing } from "./malls";
+import { flatRoof } from "./roofs";
 
 /**
  * Kuwait City's skyline: the towers of Sharq, Mirqab and Qibla, each after its real shape (see
@@ -362,9 +363,9 @@ export function crystalTower(k: Kit): void {
   k.halo(0, H - 14, 0, 22, "#e2f2ff", 0.6);
   k.lod(1);
   for (let j = 0; j < 5; j++) for (let y = j * band0 + 5.5; y < (j + 1) * band0 - 1; y += 5.5) {
-    // (floor lines across the facets: a thin ring between the band's two outlines)
-    const t = (y - j * band0) / band0, A = rings[j]!, B = rings[j + 1]!;
-    const pts = A.map((p, i): V3 => { const q = B[i]!, r = B[(i + (j % 2 ? 7 : 1)) % 8]!; return [p[0] * (1 - t) + (q[0] + r[0]) / 2 * t, y, p[2] * (1 - t) + (q[2] + r[2]) / 2 * t]; });
+    // (floor lines round the facets: where that height cuts them, each facet being two triangles split along its diagonal)
+    const t = (y - j * band0) / band0, A = rings[j]!, B = rings[j + 1]!, cut = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * t, y, p[2] + (q[2] - p[2]) * t];
+    const pts = A.flatMap((p, i) => [cut(p, B[i]!), cut(p, B[(i + 1) % 8]!)]);
     band(k, pts, 0.35, "#e4eef2", undefined, 0.1);
   }
 }
@@ -408,6 +409,8 @@ export function centralBank(k: Kit): void {
   k.box(0, 0, 3, 52, 15, 18, "#dfd2b6", { night: 0.06 });
   k.solid(0, 3, 52, 18, 0, 15);
   k.box(19, 7, -5, 12, 7, 10, stone);
+  // (either side of the tower)
+  for (const x of [-20.5, 20.5]) flatRoof(k, x, 3, 11, 18, 15, { wall: "#dfd2b6", deck: "#c6bda9", seed: 9 + x, hall: true });
   k.lod(1);
   // the stone walls' window slots
   for (const i of [2, 4]) for (let j = 1; j < n; j++) {
