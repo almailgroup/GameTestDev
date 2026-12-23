@@ -70,11 +70,12 @@ describe("the traffic: a car drawn by something else, held, and taken off the ro
     const s = t.near(0, 0, 1e5)[0]!;
     t.update(DT, focus);
     const before = t.bodyTriangles;
+    // (no time goes by: nobody else comes near enough, or goes far enough, for another body)
     t.show(s.uid, false);
-    t.update(DT, focus);
+    t.update(0, focus);
     expect(t.bodyTriangles).toBeLessThan(before);
     t.show(s.uid, true);
-    t.update(DT, focus);
+    t.update(0, focus);
     expect(t.bodyTriangles).toBe(before);
   });
 

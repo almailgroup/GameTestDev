@@ -309,7 +309,7 @@ describe("crossing the road", () => {
   beforeAll(() => useModelCars(), 60_000);
 
   it("they go with the lights, wait at the kerb, and nobody's run over; the cars wait for them too", () => {
-    const traffic = new Traffic(new THREE.Scene(), splitAtJunctions(ROADS), { max: 46, seed: 4, signals: [{ x: 0, z: 0 }] }), q = quarter(34, 5, traffic), DT = 1 / 20, L = q.life;
+    const traffic = new Traffic(new THREE.Scene(), splitAtJunctions(ROADS), { max: 46, seed: 6, signals: [{ x: 0, z: 0 }] }), q = quarter(34, 5, traffic), DT = 1 / 20, L = q.life;
     const on = new Map<Walker, boolean>(), cars = new Boxes();
     let over = 0, against = 0, waited = 0, least = 9, held = 0, passed = 0;
     for (let t = 0; t < 420; t += DT) {

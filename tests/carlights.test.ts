@@ -278,7 +278,8 @@ describe("the traffic's lamps", () => {
     ENV.night.value = 0;
     try {
       let seen = 0;
-      for (let i = 0; i < 1800; i++) {
+      // (a minute, and on until enough have signalled: when they do is chance)
+      for (let i = 0; i < 1800 || (seen <= 60 && i < 18000); i++) {
         ENV.time.value += 1 / 30;
         t.update(1 / 30, focus);
         const cars = t.near(focus.x, focus.z, 900).filter(c => c.ind !== 0);

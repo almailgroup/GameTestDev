@@ -5,10 +5,11 @@ import type { Controls, Input } from "../src/engine/core/Input";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { Player } from "../src/engine/player/Player";
 import { hornNote, steerLimit } from "../src/engine/vehicle/logic";
-import { driveSpec } from "../src/engine/vehicle/specs";
+import { driveSpec, isDriveable } from "../src/engine/vehicle/specs";
 import { Drive } from "../src/playground/drive/Drive";
 import { ENV } from "../src/world/env/shared";
 import { blinkAt } from "../src/world/traffic/carGlow";
+import { modelsInPlay } from "../src/world/traffic/carPool";
 import { PLAYER, playerAssets } from "./helpers/character";
 import { useModelCars } from "./helpers/modelCars";
 
@@ -71,6 +72,9 @@ beforeAll(async () => {
     horn: (on, x, z, pitch) => horns.push({ on, x, z, pitch }),
     tick: tock => ticks.push({ tock, lit: blinkAt(ENV.time.value) }),
   });
+  // (the second one brought, the one that's got into, is the model these figures are for)
+  const turns = modelsInPlay().filter(m => isDriveable(m.id));
+  (drive as unknown as { bigTurn: number }).bigTurn = turns.findIndex(m => m.id === KIND) + turns.length - 1;
   drive.onHorn = (x, z, yaw) => heard.push({ what: "horn", x, z, yaw });
   drive.onFlash = (x, z, yaw) => heard.push({ what: "flash", x, z, yaw });
 }, 240000);

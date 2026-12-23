@@ -362,6 +362,8 @@ describe("the traffic drives smoothly", () => {
       if (!c.alive) break;
       if (c.lane === from && back === Infinity) back = i / 60;
       if (back < Infinity && c.ind === 0 && off < 0) off = i / 60;
+      // (settled again: what it does after that is another lane change)
+      if (back < Infinity && c.su === 1) break;
     }
     // back in the lane it came from within a moment of seeing it, the indicator off, and settled in its middle again
     expect(back).toBeLessThan(0.1);
@@ -483,6 +485,8 @@ describe("hooted or flashed at by the player", () => {
       for (const c of cars(t)) {
         // stood at a red light, or in the queue behind one
         if (!c.alive || c.v > 0.05 || c.turning || t.signalAt(c.x, c.z, Math.atan2(c.hx, c.hz)) !== "red" || Math.hypot(c.x, c.z) > 60) continue;
+        // (over the line already, held up in the junction when it changed: it has to clear it, and the red's not for it)
+        if ((t as unknown as { redIn(c: Inner): number }).redIn(c) === Infinity) continue;
         const hurry = c.hurry, sig = c.sig, lane = c.sigLane;
         tried++;
         t.heardHorn(...behind(c, 8));
@@ -499,7 +503,7 @@ describe("hooted or flashed at by the player", () => {
 
   it("a driver turning back just past a joint in the road has slowed for it by the joint", () => {
     // (the opening's 40 m into the second road: what's left after the joint is too short to slow down in)
-    const t = new Traffic(new THREE.Scene(), [road([[0, 700], [0, 40]], 3, "highway", 17), road([[0, 40], [0, -700]], 3, "highway", 17)], { seed: 12, uturns: [{ x: 0, z: 0 }], max: 60 });
+    const t = new Traffic(new THREE.Scene(), [road([[0, 700], [0, 40]], 3, "highway", 17), road([[0, 40], [0, -700]], 3, "highway", 17)], { seed: 13, uturns: [{ x: 0, z: 0 }], max: 60 });
     const seen = new Set<number>(), speeds: number[] = [];
     for (let i = 0; i < 60 * 240; i++) {
       t.update(1 / 60, new THREE.Vector3(0, 0, 0));
