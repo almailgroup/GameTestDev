@@ -217,6 +217,8 @@ const CELL = 64;
 const RIG_IN = 28, RIG_OUT = 45, RIG_MAX = 3;
 /** walking up to the door: give up (and get in the quick way) after this long, s */
 const WALK_UP = 9;
+/** and this long getting no nearer to it, s */
+const STUCK = 1.6;
 /** at the door, its detailed model (its door, its cabin) not in yet: wait for it this long, s, then in without */
 const WAIT_FOR = 3;
 /** (no vehicles near) */
@@ -260,7 +262,7 @@ export class Drive {
   private gaugeKey = "";
   private readonly random = rng(96501);
   /** walking up to a vehicle's door to get in: the way there (world, the last is the spot to stand) */
-  private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number; held: { x: number; y: number } | null; looked: boolean; far: boolean; wait: number; rough: boolean } | null = null;
+  private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number; held: { x: number; y: number } | null; looked: boolean; far: boolean; wait: number; rough: boolean; /** the nearest they've come to it, m, and when */ near: number; since: number } | null = null;
   /** what the walk up asks the player for (a direction on the ground, 0 … 1) */
   private readonly walkWish = new THREE.Vector2();
   /** getting in or out, animated: the timeline and how far through it */
@@ -923,7 +925,7 @@ export class Drive {
       if (local.z > mid + s.length / 2 || local.z < mid - s.length / 2 || local.x < -s.width / 2) corner(hw, front ? mid + hl : mid - hl);
     }
     path.push(to);
-    this.approach = { car: c, path, t: 0, slow: 0, held: null, looked: false, far: false, wait: 0, rough: !c.parts };
+    this.approach = { car: c, path, t: 0, slow: 0, held: null, looked: false, far: false, wait: 0, rough: !c.parts, near: Infinity, since: 0 };
     this.nearCar = null;
     this.showPrompt(null);
   }
@@ -956,10 +958,12 @@ export class Drive {
       this.beginIn(a.car);
       return;
     }
-    if (a.t > WALK_UP) { const c = a.car; this.approach = null; this.getIn(c); return; }
     // (a run round to it if it's a way off: round from the far side)
     let left = d;
     for (let i = 1; i < a.path.length; i++) left += a.path[i]!.distanceTo(a.path[i - 1]!);
+    // (no nearer for a while: another car's too close beside it to get to the door. In all the same)
+    if (left < a.near - 0.3) { a.near = left; a.since = a.t; }
+    if (a.t > WALK_UP || a.t - a.since > STUCK) { const c = a.car; this.approach = null; this.getIn(c); return; }
     a.far = left > 2.6;
     // (slowing for the last stretch, so the walk ends with a stop, not an overshoot)
     const amount = last ? THREE.MathUtils.clamp(d / 0.9, 0.35, 1) : 1;

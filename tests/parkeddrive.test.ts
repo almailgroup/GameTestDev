@@ -68,15 +68,17 @@ afterEach(() => { held.clear(); if (drive.driving) drive.exit(); for (let k = 0;
 
 describe("a parked car", () => {
   const X = 40, YAW = 0.23, hold = { n: 0 };
-  // (the one beside: on its driver's side, or on the other)
-  it.each([["f150", "g63", -1], ["lc300-tt", "f150", -1], ["traverse", "traverse", -1], ["f150", "g63", 1], ["g63", "f150", 1]] as const)("a %s is got into on its strip, stays on its wheels, and backs out past the %s beside it (%i)", (kind, beside, side) => {
-    const Z = -160 + 60 * hold.n++, bx = X + side * 2.97, bz = Z - side * 0.54;
+  // (the one beside: on its driver's side, or on the other; as near as they come: no room for the door)
+  it.each([["f150", "g63", -2.97], ["lc300-tt", "f150", -2.97], ["traverse", "traverse", -2.97], ["f150", "g63", 2.97], ["g63", "f150", 2.97], ["traverse", "g63", 2.45]] as const)("a %s is got into on its strip, stays on its wheels, and backs out past the %s beside it (%f m)", (kind, beside, side) => {
+    const Z = -160 + 60 * hold.n++, bx = X + side * 0.984, bz = Z - side * 0.18;
     wall = world.addBoxes([{ size: { x: 12, y: 2.6, z: 0.26 }, pos: { x: X + 0.75, y: 1.3, z: Z + 3.2 }, yaw: YAW }]);
     while (!parked.add("strip", [place(X, Z, YAW), place(bx, bz, 0.28)], null)) { /* */ }
     const a = parked.near(X, Z, 0.5, [])[0]!, b = parked.near(bx, bz, 0.5, [])[0]!;
     a.kind = kind; b.kind = beside; a.variant = b.variant = 0;
+    // (between them, or from behind if there's no standing there)
+    const beyond = side > 0 && side < 2.9 ? 0 : 1, back = beyond ? 0 : 3.4;
     for (let k = 0; k < 30; k++) parked.update({ x: X, z: Z }, STEP);
-    player.respawn(new THREE.Vector3(X + Math.cos(YAW) * 1.35, 0.02, Z - Math.sin(YAW) * 1.35), YAW - Math.PI / 2);
+    player.respawn(new THREE.Vector3(X + Math.cos(YAW) * 1.35 * beyond - Math.sin(YAW) * back, 0.02, Z - Math.sin(YAW) * 1.35 * beyond - Math.cos(YAW) * back), beyond ? YAW - Math.PI / 2 : YAW);
     for (let k = 0; k < 40; k++) frame();
     expect(drive.prompting).toBe(true);
     frame({}, "KeyE");
