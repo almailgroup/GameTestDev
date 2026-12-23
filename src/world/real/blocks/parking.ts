@@ -51,13 +51,15 @@ const TAKEN = {
   home: [0, 1, 6, 0.97, 8, 0.66, 10, 0.55, 13, 0.6, 15.5, 0.76, 18, 0.74, 20, 0.86, 22.5, 1, 24, 1],
   // (the shops: slow till ten, a lull at lunch, busiest in the evening)
   shop: [0, 0.3, 6, 0.2, 9, 0.5, 12, 0.72, 15, 0.55, 18, 0.85, 20.5, 1, 22.5, 0.8, 24, 0.3],
+  // (before a diwaniya: from after sunset till past midnight)
+  guests: [0, 0.6, 1.5, 0.1, 16.5, 0.12, 19.5, 0.75, 21, 1, 23, 0.9, 24, 0.6],
   // (the mosque's and the co-op's own lots, empty at night)
   lot: [0, 0.08, 4.5, 0.2, 9, 0.5, 12, 0.85, 15, 0.6, 18.5, 1, 21, 0.85, 24, 0.08],
 } as const;
 export type Taking = keyof typeof TAKEN;
 /** how much of a kind of place is taken at an hour (0 … 24) */
 export function occupancy(kind: string, hour: number): number {
-  const t = TAKEN[kind === "shop" || kind === "lot" ? kind : "home"], h = ((hour % 24) + 24) % 24;
+  const t = TAKEN[kind in TAKEN ? kind as Taking : "home"], h = ((hour % 24) + 24) % 24;
   for (let k = 2; k < t.length; k += 2) if (h <= t[k]!) return t[k - 1]! + (t[k + 1]! - t[k - 1]!) * ((h - t[k - 2]!) / (t[k]! - t[k - 2]!));
   return 1;
 }

@@ -50,12 +50,15 @@ describe("how a car's left", () => {
 
 describe("how many are parked", () => {
   it("the houses' are out in the morning and home at night; the shops' and the lots' come in the evening", () => {
-    for (let h = 0; h < 24; h += 0.25) for (const k of ["home", "flat", "sand", "shop", "lot"]) { expect(occupancy(k, h)).toBeGreaterThan(0); expect(occupancy(k, h)).toBeLessThanOrEqual(1); }
+    for (let h = 0; h < 24; h += 0.25) for (const k of ["home", "flat", "sand", "shop", "lot", "guests"]) { expect(occupancy(k, h)).toBeGreaterThan(0); expect(occupancy(k, h)).toBeLessThanOrEqual(1); }
     expect(occupancy("home", 10)).toBeLessThan(0.6);
     expect(occupancy("home", 23)).toBeGreaterThan(0.95);
     expect(occupancy("home", 20)).toBeGreaterThan(occupancy("home", 15));
     expect(occupancy("shop", 20)).toBeGreaterThan(occupancy("shop", 9) * 1.5);
     expect(occupancy("lot", 3)).toBeLessThan(0.2);
+    // (a diwaniya's guests come after sunset)
+    expect(occupancy("guests", 21)).toBeGreaterThan(0.9);
+    expect(occupancy("guests", 14)).toBeLessThan(0.2);
     // (round midnight it's all one)
     for (const k of ["home", "shop", "lot"]) expect(Math.abs(occupancy(k, 23.99) - occupancy(k, 0))).toBeLessThan(0.02);
   });

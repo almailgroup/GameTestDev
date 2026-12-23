@@ -20,7 +20,7 @@ import { hash } from "../streets/style";
 export type ParkedSolids = Pick<PhysicsWorld, "addBoxes" | "remove">;
 
 /** what's parked at each kind of place (catalog.ts PARKED) */
-const WANT: Record<string, Want> = { home: "home", flat: "flat", sand: "flat" };
+const WANT: Record<string, Want> = { home: "home", guests: "home", flat: "flat", sand: "flat" };
 
 /** what's parked at a place: that kind of place's mix, by where it is, no longer than fits; null if the catalog has none */
 export function carAt(c: Pick<CarPlace, "x" | "y" | "z" | "yaw" | "where"> & Partial<CarPlace>, owner: THREE.Object3D | null): CarSpot | null {

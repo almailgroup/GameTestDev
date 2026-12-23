@@ -15,14 +15,14 @@
  */
 import type { Hangout, What } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
-import type { RealBuilding } from "./decode";
+import { FLAG, type RealBuilding } from "./decode";
 import { lampStations } from "../life/lampPlan";
 import { styleOf } from "../streets/style";
 import { sit } from "./parking";
 import { centroidOf, inside, minRect, rectAt, rng, type P2 } from "./mesh";
 
-/** what kind of place a car's parked at: a house's, a block of flats', a shop's or a public building's, a lot of its own, an empty plot */
-export type ParkedAt = "home" | "flat" | "shop" | "lot" | "sand";
+/** what kind of place a car's parked at: a house's, a diwaniya's guests', a block of flats', a shop's or a public building's, a lot of its own, an empty plot */
+export type ParkedAt = "home" | "guests" | "flat" | "shop" | "lot" | "sand";
 /**
  * A parked car's place: the middle of its footprint (wheels on the ground), its yaw (nose +z), where.
  * `stay`: 0 … 1, somebody's there while less than that share of such places is taken (parking.ts
@@ -132,7 +132,8 @@ export function lotCars(c: LifeCtx, ring: P2[], lot: P2[], most: number, fill: n
 /** what a building is to the street in front of it (who parks there, how likely) */
 function frontage(b: RealBuilding): { where: CarPlace["where"]; p: number } | null {
   switch (b.kind) {
-    case "villa": case "diwaniya": return { where: "home", p: 0.42 };
+    // (a diwaniya's: its guests, in the evening)
+    case "villa": case "diwaniya": return b.kind === "diwaniya" || b.flags & FLAG.DIWANIYA ? { where: "guests", p: 0.62 } : { where: "home", p: 0.42 };
     case "apartment": return { where: (b.flags & 16) ? "shop" : "flat", p: (b.flags & 16) ? 0.72 : 0.6 };
     case "commercial": case "baqala": case "coop": case "mall": return { where: "shop", p: 0.72 };
     case "mosque": return { where: "shop", p: 0.6 };
