@@ -309,7 +309,7 @@ interface Link {
  * along the new one it comes out, how long it is, how fast it's comfortably taken (m/s), its curve's
  * shape (glide.ts), where it starts, is half-way, and ends, and the indicator for it (0: it's as good as straight on).
  */
-interface Fit { key: number; lead: number; entry: number; tl: number; tv: number; r0: number; r1: number; ax: number; az: number; mx: number; mz: number; bx: number; bz: number; ind: number }
+interface Fit { key: number; lead: number; entry: number; tl: number; tv: number; r0: number; r1: number; ax: number; az: number; mx: number; mz: number; bx: number; bz: number; ind: number; cut: number }
 
 /**
  * A vehicle as `near` reports it: `id` is its own for as long as it's about (then another's), `uid`
@@ -526,6 +526,23 @@ let OX = 0, OY = 0, OZ = 0, OTX = 0, OTZ = 1, OSL = 0;
 let OCV = 0, OGO = 1;
 /** a curve worked out only to see how long and how sharp it'll be */
 const AHEAD = new Float64Array(12);
+/** how far over the lines of two roads' edges a turn may take a car's side, m: about what the rounding of their corner leaves */
+const KERB_CUT = 0.3;
+/**
+ * How far a turn's curve takes the inner side of a car over the corner between two roads, m (less
+ * than 0: it stays clear). The curve leaves a road `w0` from its middle to its edge, heading (hx0,
+ * hz0), `at0` right of that middle; and joins the other likewise.
+ */
+function overKerb(b: Float64Array, hx0: number, hz0: number, w0: number, at0: number, hx1: number, hz1: number, w1: number, at1: number): number {
+  const s = hx0 * hz1 - hz0 * hx1 > 0 ? 1 : -1, e0 = w0 - s * at0, e1 = w1 - s * at1, x0 = b[0]!, z0 = b[1]!, x1 = b[10]!, z1 = b[11]!;
+  let most = -9;
+  for (let i = 1; i < 12; i++) {
+    bendAt(b, i / 12);
+    const o0 = s * (hx0 * (BZ - z0) - hz0 * (BX - x0)) - e0, o1 = s * (hx1 * (BZ - z1) - hz1 * (BX - x1)) - e1, o = o0 < o1 ? o0 : o1;
+    if (o > most) most = o;
+  }
+  return most + 0.9;
+}
 /** the bend, as a vehicle going `dir` along the path feels it, of the lane `lat` right of the centre line where `pose` last looked */
 const bendOf = (lat: number, dir: number): number => { const k = 1 - OCV * lat; return dir * OCV / (k > 0.3 ? k : 0.3); };
 const POS = { x: 0, y: 0, z: 0 }, ROT = { x: 0, y: 0, z: 0, w: 1 }, VEL = { x: 0, y: 0, z: 0 };
@@ -2283,7 +2300,7 @@ export class Traffic {
     const key = lane * 16 + to;
     for (const f of link.fits) if (f.key === key) return f;
     const B = link.path, d = link.dir, on = link.straight > 0.75;
-    const f: Fit = { key, lead: link.lead, entry: link.entry, tl: 0.5, tv: -0.5, r0: 0.5, r1: 0.5, ax: 0.5, az: 0.5, mx: 0.5, mz: 0.5, bx: 0.5, bz: 0.5, ind: 0 };
+    const f: Fit = { key, lead: link.lead, entry: link.entry, tl: 0.5, tv: -0.5, r0: 0.5, r1: 0.5, ax: 0.5, az: 0.5, mx: 0.5, mz: 0.5, bx: 0.5, bz: 0.5, ind: 0, cut: 99.5 };
     // (a right turn from a lane out from the middle starts sooner: the lane's own corner is that much short of the road's)
     const out = p.offset(dir, lane) * (p.twoWay ? dir : 1);
     if (link.side > 0 && !on && out > 0) f.lead = Math.min(14, p.len * 0.4, link.lead + out * Math.min(1.5, Math.sqrt((1 - link.straight) / (1 + link.straight))));
@@ -2317,8 +2334,10 @@ export class Traffic {
     pose(B, entry, lat1, 0);
     const hx1 = OTX * d, hz1 = OTZ * d;
     bendSet(AHEAD, ax, az, hx, hz, OX, OZ, hx1, hz1, k0, bendOf(lat1, d));
-    const tv = speedRound(link);
-    if (tv < f.tv * 1.04) return false;
+    const tv = speedRound(link), cut = link.round ? 0 : overKerb(AHEAD, hx, hz, p.road.width / 2, lat * dir, hx1, hz1, B.road.width / 2, lat1 * d);
+    // (the way first thought of is taken as it is; a wider one, never by going over the corner's kerb for it)
+    if (tv < f.tv * 1.04 || (f.tv > 0 && cut > KERB_CUT && cut > f.cut + 0.02)) return false;
+    f.cut = cut;
     f.lead = lead; f.entry = entry; f.tl = BLEN; f.tv = tv; f.r0 = BR0; f.r1 = BR1;
     f.ax = ax; f.az = az; f.bx = OX; f.bz = OZ;
     bendAt(AHEAD, 0.5);
