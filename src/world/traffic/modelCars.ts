@@ -29,8 +29,9 @@ import { measuresOf, type Measures } from "./measures";
  *   and the few close by: its own materials and pictures, the glass see-through, the whole cabin;
  *   the body (`near.body`), the driver's door (`near.door`, where it is on the car; none if the
  *   model's isn't a piece of its own), the steering wheel (`near.steer`, in its own frame: its rim
- *   in x-y, +z its column, towards the driver) and one wheel (`near.wheel`, the front left, in its
- *   own frame: the axle along x, outside +x). Loaded when one's wanted close by (and, on a desktop,
+ *   in x-y, +z its column, towards the driver), one wheel (`near.wheel`, the front left, in its
+ *   own frame: the axle along x, outside +x) and its brake's caliper (`near.caliper`, in the same
+ *   frame, if the model has one). Loaded when one's wanted close by (and, on a desktop,
  *   one after another once the traffic's are in).
  *
  * The Cybertruck is its own (cybertruck.ts): it has no cabin of its own, so one's built inside it.
@@ -312,31 +313,47 @@ function* geometryCorners(g: THREE.BufferGeometry): Generator<number[]> {
 /** the parts that are lamps with a spot of their own */
 const LAMP_PARTS: ReadonlySet<number> = new Set<number>([PART.HEAD, PART.TAIL, PART.BRAKE, PART.REVERSE, PART.IND_L, PART.IND_R]);
 
-/** The lamps' spots (for their halos and where the beams come from): each kind of lamp's faces on each side, their middle. */
+/** a lamp face, for its halo's place: its middle, how big it is, its box seen from ahead (x and y) */
+interface LampFace { x: number; y: number; z: number; area: number; x0: number; x1: number; y0: number; y1: number }
+
+/**
+ * The lamps' spots (for their halos and where the beams come from): each kind of lamp's faces on
+ * each side, their middle; or, where that's no lamp at all (between a tail lamp and the strip under
+ * it, in the crook of a hooked one), the middle of the most of it that's in one place.
+ */
 export function lampSpots(tris: Iterable<{ a: V3; b: V3; c: V3; part: number }>): LampSpot[] {
-  const sums = new Map<string, { s: V3; w: number; z: number; lo: number; hi: number }>();
-  const kinds = LAMP_PARTS;
+  const lamps = new Map<string, LampFace[]>();
   for (const { a: A, b: B, c: C, part: pt } of tris) {
-    if (!kinds.has(pt)) continue;
+    if (!LAMP_PARTS.has(pt)) continue;
     const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
     const area = Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
-    const cx = (A[0] + B[0] + C[0]) / 3, cy = (A[1] + B[1] + C[1]) / 3, cz = (A[2] + B[2] + C[2]) / 3;
+    const x = (A[0] + B[0] + C[0]) / 3, y = (A[1] + B[1] + C[1]) / 3, z = (A[2] + B[2] + C[2]) / 3;
     // (the mirrors' repeaters apart from the front and back ones)
-    const where = pt === PART.IND_L || pt === PART.IND_R ? (Math.abs(cz) < 1.5 ? "m" : cz > 0 ? "f" : "b") : "";
-    const key = `${pt}|${Math.sign(cx)}|${where}`;
-    const e = sums.get(key) ?? { s: [0, 0, 0], w: 0, z: cz, lo: cx, hi: cx };
-    e.s[0] += cx * area; e.s[1] += cy * area; e.s[2] += cz * area; e.w += area;
-    e.z = cz > 0 ? Math.max(e.z, cz) : Math.min(e.z, cz);
-    e.lo = Math.min(e.lo, cx); e.hi = Math.max(e.hi, cx);
-    sums.set(key, e);
+    const where = pt === PART.IND_L || pt === PART.IND_R ? (Math.abs(z) < 1.5 ? "m" : z > 0 ? "f" : "b") : "";
+    const key = `${pt}|${Math.sign(x)}|${where}`, l = lamps.get(key) ?? lamps.set(key, []).get(key)!;
+    l.push({ x, y, z, area, x0: Math.min(A[0], B[0], C[0]), x1: Math.max(A[0], B[0], C[0]), y0: Math.min(A[1], B[1], C[1]), y1: Math.max(A[1], B[1], C[1]) });
   }
+  const middle = (l: readonly LampFace[]) => { let x = 0, y = 0, a = 0; for (const f of l) { x += f.x * f.area; y += f.y * f.area; a += f.area; } return { x: x / a, y: y / a, a }; };
   const out: LampSpot[] = [];
-  for (const [key, e] of sums) {
-    if (e.w < 1e-5) continue;
-    const pt = Number(key.split("|")[0]) as Part, front = e.z > 0;
-    const dir: V3 = key.endsWith("|m") ? [Math.sign(e.s[0]), 0, 0] : [0, 0, front ? 1 : -1];
-    const size = pt === PART.HEAD ? 0.2 : pt === PART.TAIL ? Math.min(0.24, Math.max(0.12, (e.hi - e.lo) * 0.6)) : pt === PART.REVERSE ? 0.08 : 0.06;
-    out.push({ p: [e.s[0] / e.w, e.s[1] / e.w, e.z + (front ? 0.01 : -0.01)], dir, size, part: pt });
+  for (const [key, l] of lamps) {
+    let at = middle(l);
+    if (at.a < 1e-5) continue;
+    const near = (x: number, y: number, r: number) => l.filter(f => f.x1 > x - r && f.x0 < x + r && f.y1 > y - r && f.y0 < y + r);
+    if (!near(at.x, at.y, 0.012).length) {
+      // (the middles of its biggest faces tried: the one with the most lamp within a hand's breadth)
+      let most = 0, best = l[0]!;
+      const big = [...l].sort((a, b) => b.area - a.area).slice(0, 60);
+      for (const f of big) { let s = 0; for (const g of l) if ((g.x - f.x) ** 2 + (g.y - f.y) ** 2 < 0.0081) s += g.area; if (s > most) { most = s; best = f; } }
+      const its = middle(l.filter(g => (g.x - best.x) ** 2 + (g.y - best.y) ** 2 < 0.0081));
+      at = near(its.x, its.y, 0.012).length ? its : { x: best.x, y: best.y, a: 1 };
+    }
+    const pt = Number(key.split("|")[0]) as Part, here = near(at.x, at.y, 0.04), front = here[0]!.z > 0;
+    // (as far out as the lamp is there: one that runs round the car's corner is further back at its outer end)
+    const z = front ? Math.max(...here.map(f => f.z)) + 0.01 : Math.min(...here.map(f => f.z)) - 0.01;
+    const lo = Math.min(...l.map(f => f.x)), hi = Math.max(...l.map(f => f.x));
+    const dir: V3 = key.endsWith("|m") ? [Math.sign(at.x), 0, 0] : [0, 0, front ? 1 : -1];
+    const size = pt === PART.HEAD ? 0.2 : pt === PART.TAIL ? Math.min(0.24, Math.max(0.12, (hi - lo) * 0.6)) : pt === PART.REVERSE ? 0.08 : 0.06;
+    out.push({ p: [at.x, at.y, z], dir, size, part: pt });
   }
   return out;
 }
@@ -390,12 +407,15 @@ function* shapeSteps(src: ModelSource): Generator<void, ModelLods> {
   const l: ModelLods = { geometries: [], wheels: wheelSpots(id, src.info), lamps: lampSpots(pieceTris(P["lod.body"])), plates: [] };
   // (a far shape too plain to have anything there: where the one before it has its plate)
   let before: PlateSpot[] = [];
+  const known = measuresOf(id);
   for (const p of shapes) {
     yield;
     l.geometries.push(geometryOf([p]));
     yield;
     const at = fitPlates(id, use => { for (const t of pieceCorners(p)) use(t); }, src.info.wheel.radius, src.info.size), was = before;
-    l.plates.push(before = ([1, -1] as const).flatMap(end => at.find(s => s.end === end) ?? was.find(s => s.end === end) ?? []));
+    // (one that's well behind where the near model has it lies in a hole, its grille's mesh gone from this shape: there, then)
+    const right = (s: PlateSpot | undefined, end: 1 | -1) => { const k = s && known?.plates.find(q => q.end === end); return k && (k.z - s.z) * end > 0.06 ? plateSpot(k.shape, end, k.x, k.y, k.z, k.tilt) : s; };
+    l.plates.push(before = ([1, -1] as const).flatMap(end => right(at.find(s => s.end === end), end) ?? was.find(s => s.end === end) ?? []));
   }
   return l;
 }
@@ -419,7 +439,7 @@ async function shapesGently(id: string): Promise<void> {
 const onPhone = () => WHEEL_DETAIL.nearMax < 10;
 
 /** a model's near file, read: its pieces as three.js objects (their materials made ready), and what's measured (`known`: on its shape, beforehand; without it, that's done as its rig is made) */
-export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; info: ModelInfo; known?: Measures | null }
+export interface NearSource { id: string; body: THREE.Object3D; door: THREE.Object3D | null; steer: THREE.Object3D | null; wheel: THREE.Object3D; caliper: THREE.Object3D | null; info: ModelInfo; known?: Measures | null }
 
 const nears = new Map<string, NearSource>();
 const nearLoading = new Map<string, Promise<boolean>>();
@@ -431,7 +451,7 @@ export function nearSource(id: string): NearSource | null {
 
 /**
  * How many models' near files are kept: each is 20 to 60 MB of memory once it's drawn (its pictures
- * unpacked, its faces), so they're fetched when a car of theirs is wanted close by, and those longest
+ * unpacked, its faces: tools/model-cars/pack.mjs's `room` sees to the pictures), so they're fetched when a car of theirs is wanted close by, and those longest
  * out of use go when there are more than this. (One that's on show, or put by for a moment, stays.)
  */
 export const NEAR_KEPT = { desktop: 9, phone: 4 } as const;
@@ -491,7 +511,7 @@ function forgetNear(id: string): void {
   justIn.delete(id);
   if (!src) return;
   const done = new Set<object>();
-  for (const o of [src.body, src.door, src.steer, src.wheel]) o?.traverse(x => {
+  for (const o of [src.body, src.door, src.steer, src.wheel, src.caliper]) o?.traverse(x => {
     const mesh = x as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.geometry.dispose();
@@ -598,7 +618,7 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
   });
   const body = find("near.body"), wheel = find("near.wheel");
   if (!body || !wheel) throw new Error(`the ${id} model has no near body or wheel`);
-  return { id, body, door: find("near.door"), steer: find("near.steer"), wheel, info: scene.userData as ModelInfo };
+  return { id, body, door: find("near.door"), steer: find("near.steer"), wheel, caliper: find("near.caliper"), info: scene.userData as ModelInfo };
 }
 
 /**
@@ -669,6 +689,8 @@ export interface ModelMade {
   /** the model's own steering wheel, or null (one's drawn) */
   steer: THREE.Object3D | null;
   wheel: THREE.Object3D;
+  /** its front left brake's caliper, in the wheel's frame (null: it has none) */
+  caliper: THREE.Object3D | null;
   lamps: LampSpot[];
   hinge: V3; handleOut: V3; handleIn: V3; standAt: V3;
   /** the top of the door's frame, m (none: no door) */
@@ -737,7 +759,7 @@ function makeRigParts(src: NearSource): ModelMade {
     door.position.set(-hinge[0], 0, -hinge[2]);
   }
   return {
-    body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel,
+    body: src.body, door, steer: st.own ? src.steer : null, wheel: src.wheel, caliper: src.caliper,
     lamps: known?.lamps ?? lampSpots(lampFaces(src.body, src.door)),
     plates: known?.plates.map(p => plateSpot(p.shape, p.end, p.x, p.y, p.z, p.tilt)) ?? fitPlates(src.id, use => eachFace(src.body, use), info.wheel.radius, info.size),
     hinge, handleOut, handleIn, standAt, doorTop,

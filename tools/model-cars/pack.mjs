@@ -78,14 +78,15 @@ function cells(U, i, j, k, r) {
 
 /**
  * Make the document's near pieces of a few materials. `most`: the biggest a model's own picture may
- * be, `side`, `room`: the most the atlas may be a side, and in all (dots), `bumps`: with the pictures of bumps,
+ * be, `side`, `room`: the most the atlas may be a side, and in all (dots), `dots`: the most of all its
+ * pictures together (each takes 5.3 bytes of memory drawn: 45 MB), `bumps`: with the pictures of bumps,
  * `lacquer`: paint kept apart with its clear coat, `tiles`: whether what repeats too often may keep
  * a material of its own (a number: only the so many pieces whose bumps show most, and no more than
  * their colour and their bumps), `fine`: with the little that's cut out on the wheels and the steering wheel (stitches,
  * a tyre's lettering: a draw call each; `little`: the pieces that lose it otherwise); `car`: its size, wheels and steering wheel (where its cabin is). Returns how
  * many meshes each piece is now.
  */
-export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bumps = true, lacquer = true, tiles = true, fine = true, little: small = /steer|wheel/, car = null } = {}) {
+export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, dots = 8.4e6, bumps = true, lacquer = true, tiles = true, fine = true, little: small = /steer|wheel/, car = null } = {}) {
   const root = doc.getRoot(), nodes = root.listNodes().filter(n => n.getMesh() && n.getName().startsWith("near."));
   // ---- every primitive, and the set of pictures it has
   const prims = [], sets = new Map();
@@ -153,6 +154,25 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
     // (at least a dot of it)
     for (let a = 0; a < 2; a++) { const least = 1.5 / (a ? s.h : s.w); if (s.hi[a] - s.lo[a] < least) { const m = (s.lo[a] + s.hi[a]) / 2; s.lo[a] = m - least / 2; s.hi[a] = m + least / 2; } }
   }
+
+  // ---- which of the pictures stay as they are
+  // which, of those that can't go in the atlas, get a material of their own: a draw call each, so the biggest
+  // (MOST of them), a phone's the few whose bumps show most; none for a hand's breadth of it
+  const areas = new Map(), areaKey = q => `${q.node.getName()}|${[...sets.values()].indexOf(q.set)}`;
+  for (const q of prims) if (q.set && !q.set.again) areas.set(areaKey(q), (areas.get(areaKey(q)) ?? 0) + areaOf(q));
+  const lite = typeof tiles === "number", show = q => (lite ? Math.min(2, areas.get(areaKey(q))) * (q.set.relief ?? 0) : areas.get(areaKey(q)));
+  // (a car with something cut out on more than one of its pieces has those draws already)
+  const cutOut = new Set(prims.filter(q => q.mode === "MASK").map(q => q.node)).size;
+  const best = tiles ? [...new Map(prims.filter(q => q.set && !q.set.again && q.mode !== "MASK" && areas.get(areaKey(q)) > 0.04).map(q => [areaKey(q), show(q)])).entries()].filter(([, v]) => v > 0.003).sort((a, b) => b[1] - a[1]).slice(0, lite ? Math.max(1, tiles - Math.max(0, cutOut - 1)) : MOST).map(([k]) => k) : [];
+  const ownOf = q => q.mode === "MASK" || best.includes(areaKey(q));
+
+  // (all a car's pictures together within `dots`: what stays as it is no more than two fifths of it, the biggest halved till it is; the atlas has the rest)
+  const stay = new Map();
+  for (const q of prims) if (q.set && !q.set.again && ownOf(q)) for (const t of [q.set.T.base, q.set.T.n, ...(lite ? [] : [q.set.T.mr, q.set.m.getOcclusionTexture()])]) if (t && !stay.has(t)) { const at = await sharp(t.getImage()).metadata(), k = Math.min(1, most / Math.max(at.width, at.height)); stay.set(t, { w: Math.round(at.width * k), h: Math.round(at.height * k), k }); }
+  const took = () => [...stay.values()].reduce((a, t) => a + t.w * t.h, 0);
+  while (took() > dots * 0.4) { const t = [...stay.values()].sort((a, b) => b.w * b.h - a.w * a.h)[0]; t.w = Math.round(t.w / 2); t.h = Math.round(t.h / 2); t.k /= 2; }
+  for (const [t, { w, h, k }] of stay) if (k < 1) t.setImage(new Uint8Array(await sharp(t.getImage()).resize(w, h, { fit: "fill" }).png().toBuffer())).setMimeType("image/png");
+  room = Math.min(room, (dots - took()) / 1.5);
 
   // ---- the atlas: each set's part that's used, side by side
   const slots = [...sets.values()].filter(s => s.again);
@@ -250,15 +270,6 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
     mats.set(key, m);
     return m;
   };
-  // which, of those that can't go in the atlas, get a material of their own: a draw call each, so the biggest
-  // (MOST of them), a phone's the few whose bumps show most; none for a hand's breadth of it
-  const areas = new Map(), areaKey = q => `${q.node.getName()}|${[...sets.values()].indexOf(q.set)}`;
-  for (const q of prims) if (q.set && !q.set.again) areas.set(areaKey(q), (areas.get(areaKey(q)) ?? 0) + areaOf(q));
-  const lite = typeof tiles === "number", show = q => (lite ? Math.min(2, areas.get(areaKey(q))) * (q.set.relief ?? 0) : areas.get(areaKey(q)));
-  // (a car with something cut out on more than one of its pieces has those draws already)
-  const cutOut = new Set(prims.filter(q => q.mode === "MASK").map(q => q.node)).size;
-  const best = tiles ? [...new Map(prims.filter(q => q.set && !q.set.again && q.mode !== "MASK" && areas.get(areaKey(q)) > 0.04).map(q => [areaKey(q), show(q)])).entries()].filter(([, v]) => v > 0.003).sort((a, b) => b[1] - a[1]).slice(0, lite ? Math.max(1, tiles - Math.max(0, cutOut - 1)) : MOST).map(([k]) => k) : [];
-  const ownOf = q => q.mode === "MASK" || best.includes(areaKey(q));
   for (const q of prims) {
     const tiled = q.set && !q.set.again && ownOf(q), s = q.set, kind = q.ex.role === "paint" ? "paint" : q.ex.role === "lamp" ? q.ex.lamp : "";
     const cls = q.mode === "BLEND" ? "clear" : q.mode === "MASK" ? "cut" : kind === "paint" && lacquer ? "paint" : "solid";
@@ -277,7 +288,7 @@ export async function packNear(doc, { most = 2048, side = 4096, room = 6.3e6, bu
     if (cls === "clear") c[3] = Math.max(c[3], LENS[kind] ?? (!kind && q.ex.role !== "glass" && c[0] > 0.1 && c[0] > c[1] * 2 ? LENS.tail : 0));
     const tint = [srgb8(c[0]), srgb8(c[1]), srgb8(c[2]), Math.round(Math.min(1, c[3]) * 255)], its = [Math.round(rough * 255), Math.round(metal * 255), KIND[kind], Math.round(glow / 4 * 255)], shine = 10 * Math.round(Math.min(1, spec) * SHINE);
     const b = g.P.length / 3, n = q.P.length / 3, at = s?.at, inAtlas = s?.again, name = q.node.getName(), plain = !kind && cls !== "clear" && cabin;
-    const inside = i => (plain && (name === "near.steer" || name !== "near.wheel" && cabin(q.P[i * 3], q.P[i * 3 + 1], q.P[i * 3 + 2])) ? KIND.inside : its[2]);
+    const inside = i => (plain && (name === "near.steer" || name !== "near.wheel" && name !== "near.caliper" && cabin(q.P[i * 3], q.P[i * 3 + 1], q.P[i * 3 + 2])) ? KIND.inside : its[2]);
     // (what glows of itself is a screen or a dial, in the cabin: outside, only the lamps light)
     const lit = i => (kind || inside(i) === KIND.inside ? its[3] : 0);
     for (let i = 0; i < n; i++) {

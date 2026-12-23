@@ -107,6 +107,8 @@ interface Made {
   swing: number;
   /** its own wheel (in its own frame: the axle along x, outside +x) */
   wheelMesh: THREE.BufferGeometry | THREE.Object3D;
+  /** its front left brake's caliper, in the wheel's frame (a model that has one) */
+  caliper?: THREE.Object3D | null;
   /** more of the body and of the door, of its own materials (the Cybertruck's cabin and its door's card) */
   cabin?: THREE.Object3D; doorCard?: THREE.Object3D;
   /** its rim's half width round from 9 o'clock (a rim that isn't round), its steering's turn at full lock */
@@ -162,7 +164,7 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
     body: c.body, door: c.door, steer, lamps: c.lamps,
     hinge: c.hinge, handleOut: c.handleOut, handleIn: c.handleIn, standAt: c.standAt, doorTop: c.doorTop,
     wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: c.swing,
-    wheelMesh: c.wheel, lock: c.lock, plates: c.plates, known: c.known,
+    wheelMesh: c.wheel, caliper: c.caliper, lock: c.lock, plates: c.plates, known: c.known,
   };
   return { made: mm, wheels: c.spots, paint: paintOf(kind.model, variant) };
 }
@@ -285,6 +287,14 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     if (w.side < 0) m.rotation.y = Math.PI;
     pivot.add(m);
     root.add(pivot);
+    // (its caliper goes where the hub does and turns with the steering, but the wheel spins without it; the right one's the left's in a mirror)
+    if (i < 2 && mm.caliper) {
+      const still = part(mm.caliper, "caliper", false), own = still.updateMatrix;
+      still.scale.x = w.side;
+      still.traverse(o => { o.castShadow = false; });
+      still.updateMatrix = function () { this.position.copy(pivot.position); this.rotation.y = pivot.rotation.y; own.call(this); };
+      root.add(still);
+    }
     return pivot;
   });
   // (a lorry's other wheels, its inner duals and its second rear axle: there, but not posed)

@@ -58,6 +58,8 @@ describe("no two alike", () => {
     for (const m of MODELS) (kinds.get(m.category) ?? kinds.set(m.category, []).get(m.category)!).push(m.id);
     // (the two SUV classes side by side too: they're the ones easiest to blur)
     kinds.set("suv", [...(kinds.get("suv") ?? []), ...(kinds.get("luxury_suv") ?? [])]);
+    // (and what's shaped differently but driven for the same thing: the fast ones, two doors or four)
+    kinds.set("coupe", [...(kinds.get("coupe") ?? []), ...(kinds.get("sedan") ?? []).filter(id => catalogModel(id)!.specs.springs === "sports")]);
     let least = 99;
     for (const ids of kinds.values()) for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
       const A = T.get(ids[a]!), B = T.get(ids[b]!);

@@ -48,14 +48,14 @@ export function pieceInside(p, c, outline, slack = 0.02) {
 }
 
 /**
- * Cut the primitives a door's `cut` names (each { match, x: only faces further out than this }) along
- * its outline: the part inside comes back as primitives of its own (`isDoor`), the rest stays.
+ * Cut the primitives a door's `cut` names (each { match, x: only faces further out than this, line: an
+ * outline of its own: a card ends before the skin does }) along its outline: the part inside comes back as primitives of its own (`isDoor`), the rest stays.
  */
 export function cutOut(prims, door, tagOf, log = () => {}) {
   const made = [];
-  const L = door.outline, box = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const [z, y] of L) { box[0] = Math.min(box[0], z); box[1] = Math.max(box[1], z); box[2] = Math.min(box[2], y); box[3] = Math.max(box[3], y); }
-  for (const rule of door.cut ?? []) for (const p of prims) {
+  for (const rule of door.cut ?? []) {
+   const L = rule.line ?? door.outline, zs = L.map(q => q[0]), ys = L.map(q => q[1]), box = [Math.min(...zs), Math.max(...zs), Math.min(...ys), Math.max(...ys)];
+   for (const p of prims) {
     if (p.isDoor || !rule.match.test(tagOf(p))) continue;
     const P = Array.from(p.P), N = Array.from(p.N), UV = p.UV ? Array.from(p.UV) : null, stay = [], go = [];
     const mids = new Map();
@@ -105,6 +105,7 @@ export function cutOut(prims, door, tagOf, log = () => {}) {
     p.I = Uint32Array.from(stay);
     made.push({ ...p, P: p.P.slice(), N: p.N.slice(), I: Uint32Array.from(go), isDoor: true });
     log(`  the door: ${go.length / 3} triangles cut out of ${tagOf(p).split("/").pop()}`);
+   }
   }
   return made;
 }

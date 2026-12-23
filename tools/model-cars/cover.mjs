@@ -154,7 +154,7 @@ export function cover(prims, c, { spot = null, pieces, tagOf }) {
     }
     if (round.length > 6) { round.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); x = round[round.length >> 1]; }
   }
-  const flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : undefined);
+  const flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : !like.mat.baseTex && like.UV ? like.mat.base.slice(0, 3) : undefined);
   const prim = { ...like, flat, node: `cover ${c.on}`, P: Float32Array.from(P), N: Float32Array.from(N), UV, I: Uint32Array.from(I), isDoor: false, onSteer: c.on === "steer" };
   return { prim, gone };
 }

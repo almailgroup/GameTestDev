@@ -45,7 +45,7 @@ describe("near models in a few draw calls", () => {
     for (const phone of [true, false]) {
       const n = await readNear(id, phone), pieces = { body: n.body, door: n.door, steer: n.steer, wheel: n.wheel };
       // (four wheels; and its two number plates, one more)
-      const drawn = meshes(n.body).length + meshes(n.door).length + meshes(n.steer).length + meshes(n.wheel).length * 4 + 1;
+      const drawn = meshes(n.body).length + meshes(n.door).length + meshes(n.steer).length + meshes(n.wheel).length * 4 + (n.caliper ? meshes(n.caliper).length * 2 : 0) + 1;
       expect(drawn, phone ? "phone" : "desktop").toBeLessThan(phone ? 15 : 30);
       const has = new Set<LampKind>(), of = new Map<THREE.Material, Set<string>>();
       for (const [name, o] of Object.entries(pieces)) for (const m of meshes(o)) {

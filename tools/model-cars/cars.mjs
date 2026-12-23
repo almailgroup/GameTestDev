@@ -499,6 +499,8 @@ const TWEAKS = {
     // (its lamps: the lit state is drawn on flat sheets over them, which go; the strip under each headlamp is the
     // indicator (the headlamp's cover lights); the bright strips in the tail lamps are red, the boot's inner ones reverse)
     roles: [
+      // (the seats' backs are two sheets close together, of nearly one colour: made one, so neither shows through the other)
+      [/\|(Seat_Color_Leather|Leather_Dots)$/, "interior", [236, 226, 208]],
       [/HEADLAMP_BLINKER[^|]*\|Light_Emiss/, null],
       [/TAILLAMP_EMIT[^|]*\|Light_Emiss/, null],
       [/FEAT_REFLECTOR[^|]*\|Light_Emiss/, null],
@@ -513,6 +515,10 @@ const TWEAKS = {
       { match: /FEAT_TAILLAMP_BLINKER/, box: [0.3, 0.8, 0.84, 0.9, -2.3, -2.1], role: "indL" },
       { match: /FEAT_TAILLAMP_BLINKER/, box: [-0.8, -0.3, 0.84, 0.9, -2.3, -2.1], role: "indR" },
     ],
+    // (its paint kept finer than most: a dark one, where every dent would show)
+    budget: { body: 200000, door: 16000, steer: 5000, wheel: 9000, caliper: 1200, paint: 0.2 },
+    covers: [{ on: "rear", at: [0, 0.978], r: [0.086, 0.06], like: /\|EX_CarPaint$/ }],
+    panels: [{ print: "map", at: [-0.028, 0.975, 0.6265], size: [0.2, 0.128], tilt: 0.62 }],
   },
   // the hybrid limousine: a right-hand-drive model (`mirror`), its steering wheel in dozens of loose pieces
   // among the dashboard's, its doors named but the driver's card not
@@ -527,6 +533,9 @@ const TWEAKS = {
     // (the oval in its grille, with its glass and its blue; the one on the boot, the two names under it; the
     // wheel caps' and the steering wheel's)
     logos: [
+      // (on the sills)
+      { match: /carchair_front_display.*INT_Chrome/, box: [0.81, 0.845, 0.258, 0.28, 0.49, 0.69] },
+      { match: /carchair_front_display.*INT_Chrome/, box: [-0.845, -0.81, 0.258, 0.28, 0.49, 0.69] },
       { match: /body_part2\.001_EXT_(CHROME_0|BLUE_PLASTIC|HEADLIGHT_GLASS)/, box: [-0.09, 0.09, 0.555, 0.68, 2.56, 2.62] },
       { match: /front_logo_blue_part/, box: [-0.06, 0.06, 0.94, 1.03, -2.57, -2.54] },
       { match: /front_logo_blue_part/, box: [-0.39, -0.24, 0.675, 0.71, -2.56, -2.53] },
@@ -543,6 +552,8 @@ const TWEAKS = {
   // the mid-size pickup: the maker's letters and the truck's name across its tailgate, the trim's on
   // the tailgate and both front doors; its roof aerial's mast (a hair, and a quarter of a metre on its height)
   "372b6c66794649499c7bffbb07888609": {
+    // (without a caliper in front: it's at its limit of draws)
+    budget: { body: 200000, door: 16000, steer: 5000, wheel: 9000, caliper: 0, paint: 0.35, cabin: 0.5 },
     // (the door by its own parts, which both sides and the back doors' handles are named alike: only the
     // left front's; the dashboard's end vent and the footrest lie as far out as its card)
     door: { match: /ext_door_?FL_|Ext_base_Door_FL_|int_door_FL_|Int_(Canyon_|Hummer_)?Door_FL_|ext_mirrorFR_/i, out: [[-2, 0.6, -1, 3, -4, 4], [-2, 2, -1, 3, -4, 0]] },
@@ -551,6 +562,8 @@ const TWEAKS = {
     roles: [[/\|Bose$/, null], [/\|Gold$/, "tinted"]],
     tint: { tinted: c => c.map(x => x * 0.22) },
     logos: [
+      // (black letters on a black plate, in the grille: the plate stays)
+      { match: /ext_logo_plasticdiffuse/, box: [-0.247, 0.247, 0.99, 1.078, 2.59, 2.62] },
       { match: /Ext_Tailgate_(chromebright1|plasticshiny__red\.)/, box: [-0.24, 0.24, 1.01, 1.1, -2.64, -2.6] },
       { match: /Ext_Tailgate_chromebright\./, box: [-0.25, 0.25, 0.96, 1.0, -2.645, -2.62] },
       { match: /Ext_Tailgate_(chrome2|plasticshiny)/, box: [-0.74, -0.45, 0.74, 0.79, -2.62, -2.575] },
@@ -571,9 +584,30 @@ const TWEAKS = {
       { match: /Engine_Geo/, box: [-0.42, -0.34, 0.9, 0.94, -0.4, -0.365] },
       { match: /Interior_Geo/, box: [0.35, 0.41, 0.9, 0.95, 0.29, 0.32], tex: true },
       { match: /Interior_Geo/, box: [-0.045, 0.045, 0.6, 0.8, -0.01, 0.08], tex: true },
+      // (and raised on the sills; the tuner's plates on the back seats; the outline of the one on each front wing)
+      { match: /Engine_Geo/, box: [-0.4, 0.4, 0.93, 0.955, -1.19, -1.165] },
+      { match: /Interior_Geo/, box: [0.795, 0.85, 0.365, 0.41, 0, 0.45] },
+      { match: /Interior_Geo/, box: [-0.85, -0.795, 0.365, 0.41, 0, 0.45] },
+      { match: /Coloured_Geo/, box: [0.92, 0.945, 0.735, 0.765, 0.89, 1.06] },
+      { match: /Coloured_Geo/, box: [-0.945, -0.92, 0.735, 0.765, 0.89, 1.06] },
     ],
-    // (one skin for the body: the door's own loose pieces by its outline, the cabin's side cut along it)
-    door: { outline: [[0.89, 0.26], [0.89, 1.03], [0.66, 1.05], [0.64, 1.14], [0.1, 1.345], [-0.56, 1.345], [-0.56, 0.26]], not: /SeatBelt/, cut: [{ match: /Interior_Geo/, x: 0.7 }, { match: /Coloured_Geo/, x: 0.78 }], out: [[0.7, 0.86, 0.3, 0.44, -0.6, 0.9], [0.6, 1.1, 0.15, 0.32, -0.6, 0.9]],
+    // (the wheel and its tyre are one piece; the tuner's name on the rim's lip and pressed into the steering wheel's lower spoke)
+    wall: 0.79,
+    paints: [
+      { match: /Wheel1A_3D/, rect: [0.015, 0.273, 0.134, 0.895], fill: [172, 172, 173] },
+      { match: /Wheel1A_3D/, rect: [0.015, 0.273, 0.134, 0.895], bump: true },
+      { match: /InteriorA_Material/, rect: [0.0405, 0.9776, 0.0503, 0.9885], bump: true },
+      { match: /Paint_Material/, rect: [0.287, 0.482, 0.317, 0.499] },
+    ],
+    // (the painted sill, only seen with the door open)
+    repaint: [{ match: /Paint_Geo/, box: [0.76, 0.93, 0.24, 0.42, -0.5, 0.9], role: "paint", keep: true }],
+    // (its screens are plain black: what they'd show)
+    panels: [{ print: "wide", at: [0.16, 0.964, 0.589], size: [0.64, 0.128], tilt: 0.139 }],
+    // (one skin for the body: the door's own loose pieces by its outline, the cabin's side cut along its card's and the trim along the skin's)
+    door: { outline: [[0.89, 0.26], [0.89, 1.03], [0.66, 1.05], [0.64, 1.14], [0.1, 1.345], [-0.56, 1.345], [-0.56, 0.26]], not: /SeatBelt/, cut: [
+      { match: /Interior_Geo/, x: 0.68, line: [[0.5, 0.42], [0.5, 1.07], [-0.395, 1.07], [-0.395, 0.47], [-0.3, 0.441], [0.2, 0.424]] },
+      { match: /Interior_Geo/, x: 0.727, line: [[0.72, 0.42], [0.72, 1.07], [0.5, 1.07], [0.5, 0.42]] },
+      { match: /Coloured_Geo/, x: 0.78, line: [[0.87, 0.29], [0.87, 1.05], [-0.47, 1.05], [-0.473, 1.02], [-0.488, 0.98], [-0.507, 0.95], [-0.54, 0.8], [-0.534, 0.6], [-0.49, 0.44], [-0.4, 0.35], [-0.262, 0.31], [0.064, 0.29]] }], out: [[0.7, 0.86, 0.3, 0.44, -0.6, 0.9], [0.6, 1.1, 0.15, 0.35, -0.6, 0.9]],
       // (its skin's own edge, rounder than the outline; the body has jambs of its own)
       edge: { top: 1, inset: 0.01, line: [[0.87, 0.3], [0.87, 1.02], [-0.467, 1.009], [-0.529, 0.892], [-0.545, 0.805], [-0.534, 0.615], [-0.48, 0.452], [-0.398, 0.365], [-0.262, 0.324], [0.064, 0.302]] }, jamb: false },
     covers: [
@@ -596,6 +630,10 @@ const TWEAKS = {
     ],
     // (the airbag's word is upside down in its picture)
     covers: [{ on: "wheel", r: 0.036, dome: 0.003 }, { on: "steer", at: [0, -0.066], size: [0.027, 0.015], like: /\|Interior$/ }],
+    // (the wheel maker's name pressed into the rims)
+    paints: [{ match: /\|Rim_C1$/, rect: [0, 0, 1, 1], bump: true }],
+    // (its screen is plain black)
+    panels: [{ print: "map", at: [-0.001, 1.1173, 0.4823], size: [0.172, 0.083], tilt: 0.72 }],
   },
   // the sports saloon: its roundels (bonnet, boot, wheel caps, the steering wheel's boss) are discs with
   // the mark printed on them; the little trim marks on both front wings
@@ -603,13 +641,20 @@ const TWEAKS = {
     door: /left_door_Mesh/,
     // (its paint is the material named for the body, with the bonnet's own, the bumpers' and sills', the mirror caps'; the one found by size is its black trim)
     paintMat: "bmwcar_body1",
-    roles: [[/car_hood1/, "paint"], [/\|bmwcar_bodykit1$/, "paint"], [/\|CarP_2$/, "paint"]],
+    roles: [[/car_hood1/, "paint"], [/\|bmwcar_bodykit1$/, "paint"], [/\|CarP_2$/, "paint"],
+      // (the black trim, that's bright metal in the wheel arches, and the mark lit up on the sills)
+      [/\|bmwcar_plast1$/, "trim", [30, 30, 32]]],
+    // (the stripes and the letter on the brakes)
+    paints: [
+      { match: /Caliper_006$/, rect: [0.15, 0.575, 0.195, 0.68], fill: [196, 196, 196] },
+      { match: /Caliper_006$/, rect: [0.32, 0.84, 0.465, 0.895], fill: [192, 192, 192] },
+    ],
     logos: [
       { match: /car_plast1/, box: [0.87, 0.89, 0.78, 0.805, 1.0, 1.06] },
       { match: /car_plast1/, box: [-0.89, -0.87, 0.78, 0.805, 1.0, 1.06] },
     ],
     covers: [
-      { on: "top", at: [0, 2.232], r: 0.061, dome: 0.003, like: /car_hood1/ },
+      { on: "top", at: [0, 2.232], r: 0.064, slope: 0.12, like: /car_hood1/ },
       { on: "rear", at: [0, 0.9545], r: 0.044, dome: 0.002 },
       { on: "wheel", r: 0.034, dome: 0.003 },
       { on: "steer", at: [0, -0.011], r: 0.031, dome: 0.002 },
@@ -620,30 +665,57 @@ const TWEAKS = {
   // the hot hatchback: a plain model in one skin (the door by its outline, cut from the paint, the glass
   // and the rest); the wings printed on its wheel caps
   "512f4b36c4204ebc99670c936bdf7566": {
-    door: { outline: [[0.65, 0.3], [0.65, 0.9], [0.47, 0.95], [0, 1.36], [-0.63, 1.36], [-0.63, 0.3]], cut: [{ match: /\|CarPaint$/, x: 0.6 }, { match: /\|windows$/, x: 0.55 }, { match: /\|details$/, x: 0.66 }], edge: { top: 0.88 }, jamb: { top: 0.88 } },
+    door: { outline: [[0.65, 0.3], [0.65, 0.9], [0.47, 0.95], [0, 1.36], [-0.63, 1.36], [-0.63, 0.3]], cut: [{ match: /\|CarPaint$/, x: 0.6 }, { match: /\|windows$/, x: 0.55 }, { match: /LOD0_Details/, x: 0.6, line: [[0.44, 0.58], [0.44, 0.97], [-0.62, 0.99], [-0.62, 0.58]] }], edge: { top: 0.88 }, jamb: { top: 0.88 } },
+    // (its cabin is only a shape in one colour: its leather, the round screen, the dials, the vents and the switches are drawn on it)
+    repaint: [
+      ...[[0.262, 0.462], [-0.462, -0.262]].map(([a, b]) => ({ match: /\|details$/, box: [a - 0.005, b + 0.005, 1.09, 1.3, -0.56, -0.45], role: "interior", flat: [96, 64, 44] })),
+      // (under its floor, seen past the open door: no stretched picture)
+      { match: /\|details$/, box: [-0.78, 0.78, 0.1, 0.57, -1.1, 0.9], role: "trim", flat: [28, 29, 31] },
+      { match: /\|details$/, to: [0, 1, -0.6], box: [-0.62, 0.62, 0.615, 1.11, -1.5, 0.12], role: "interior", flat: [96, 64, 44] },
+      { match: /\|details$/, to: [0, 0.9, -0.5], box: [-0.095, 0.095, 0.786, 0.969, 0.4, 0.43], role: "interior", print: "round" },
+      { match: /\|details$/, to: [0.3, 1, -0.5], box: [0.25, 0.364, 0.9, 1.005, 0.4, 0.5], lean: 0.6, role: "interior", print: "dial" },
+      ...[[0.1, 0.6], [-0.6, -0.1]].flatMap(([a, b]) => [
+        { match: /\|details$/, to: [(a + b) / 2, 0.95, 0.6], box: [a, b, 0.6, 1.11, -0.6, -0.15], lean: 0.6, role: "interior", print: "seat #604030" },
+        { match: /\|details$/, to: [(a + b) / 2, 2, 0], across: "top", box: [a, b, 0.55, 0.66, -0.33, 0.1], lean: 0.6, role: "interior", print: "seat #604030" },
+        { match: /\|details$/, to: [(a + b) / 2, 2, -1], across: "top", box: [a, b, 0.62, 0.74, -1.3, -0.88], lean: 0.6, role: "interior", print: "seat #604030" },
+        { match: /\|details$/, to: [(a + b) / 2, 0.95, -0.3], box: [a, b, 0.6, 1.1, -1.5, -0.9], lean: 0.5, role: "interior", print: "seat #604030" },
+      ]),
+      ...[[0.6, 0.76], [-0.76, -0.6]].map(x => ({ match: /\|details$/, to: [0, 0.8, 0], across: "z", box: [...x, 0.565, 0.95, -0.62, 0.62], lean: 0.6, role: "interior", print: "card #604030 #2b2c2e" })),
+    ],
+    panels: [
+      { print: "keys", plain: true, at: [0, 0.752, 0.392], size: [0.15, 0.05], tilt: 0.2 },
+      ...[0.421, 0.223].map(x => ({ print: "spoke", plain: true, steer: true, at: [x, 0.899, 0.27], size: [0.048, 0.034], tilt: 0.37 })),
+    ],
+    // (the white mark on the brakes)
+    paints: [{ match: /\|material$/, rect: [0.862, 0.55, 0.925, 0.7] }],
     covers: [{ on: "wheel", r: 0.03, dome: 0.002 }],
   },
   // the V8 saloon: its doors are named; the marks on its wheel caps and the steering wheel's boss printed
   "5ad6db0db9ec44aaa63e1c9f3be54a6e": {
     door: /LOD_A_(DOOR|GLASS)_LEFT_mm|INT_DOOR_LEFT_mm|INT_MIRROR_(GLASS_)?LEFT_mm/,
     covers: [{ on: "wheel", r: 0.032, dome: 0.002 }, { on: "steer", at: [0, -0.015], r: [0.044, 0.043], dome: 0.002 }],
+    // (its tail lamps' covers are one picture: lit whole)
+    parts: [{ match: /TAILLIGHT_LENS/, box: [-1, 1, 0.8, 1.02, -2.5, -1.9], role: "tail" }],
+    panels: [{ print: "map", at: [-0.0195, 0.932, 0.569], size: [0.165, 0.13], tilt: 0.47, turn: 0.13 }],
   },
   // the twin-turbo Land Cruiser: the emblems in the grille, on the tailgate and on the steering wheel's
   // boss, the names across the tailgate, its own two name plates, the caps' emblems, the apps on its
   // screens, the hi-fi's name on the console, the tyre maker's on the sidewalls and the engine's
   // name on the driver's door
   "0937e2b405964856a1aac96f54861274": {
-    drop: /polySurface(424|469|1496|207|20[89]|21\d|22\d|230)_|polySurface(1[789]|2[01])_Chrome_/,
+    drop: /polySurface(424|469|1496|207|20[89]|21\d|22\d|230)_|polySurface(1[789]|2[01])_Chrome_|polySurface(1183|1191|1462)_/,
     paints: [
       { match: /\|(Screens|Buttons)$/, rect: [0.025, 0.79, 0.465, 0.975], art: "map" },
       { match: /\|(Screens|Buttons)$/, rect: [0.49, 0.79, 1, 0.975], fill: [8, 10, 14] },
       { match: /\|(Screens|Buttons)$/, rect: [0.425, 0.09, 0.465, 0.12], fill: [0, 0, 0] },
       { match: /\|Wheel$/, rect: [0, 0.13, 1, 1] },
     ],
+    // (the left dial's face, lost on the way, drawn again; its needles with it)
+    panels: [{ print: "dial", at: [0.5055, 1.258, 0.716], size: [0.094, 0.094], tilt: 0.17 }],
     covers: [
       { on: "wheel", r: 0.046, dome: 0.003 },
       // (the badge's bed in the tailgate)
-      { on: "rear", at: [0, 1.19], r: [0.08, 0.062], like: /\|CarPaint$/ },
+      { on: "rear", at: [0, 1.185], r: [0.17, 0.085], like: /\|CarPaint$/ },
       // (a dark sheet behind the grille and the lamps: the cabin isn't seen through their slots)
       { on: "front", at: [0, 0.8], size: [0.86, 0.29], w: [[-0.87, 1.93], [0.87, 1.93]], lift: 0, step: 0.1, over: /^$/, like: /BlackPlastic_Rough/ },
       { on: "rear", at: [0.768, 1.065], size: [0.108, 0.105], w: [[0.65, 1.98], [0.84, 1.98], [0.88, 1.8]], lift: 0, step: 0.1, over: /^$/, like: /BlackPlastic_Rough/ },
@@ -663,7 +735,8 @@ const TWEAKS = {
       { match: /_81550_.*\|Light_Map$/, box: [0.6, 0.83, 0.89, 0.93, -2.36, -1.9], role: "indL" },
       { match: /_81550_.*\|Light_Map$/, box: [-0.83, -0.6, 0.89, 0.93, -2.36, -1.9], role: "indR" },
     ],
-    repaint: [{ match: /WK_OBJ\.01[23]_red_glass/, box: [-1, 1, 0.35, 0.5, -2.5, -2.1], role: "trim", flat: [104, 12, 14] }],
+    // (and the strokes in its outer tail lamps are drawn yellow)
+    repaint: [...[[0.3, 0.635], [-0.635, -0.3]].map(x => ({ match: /_81580_.*\|Light_Map$/, box: [...x, 0.76, 0.884, -2.45, -2.2], role: "tail", flat: [158, 14, 18] })), ...[[0.58, 0.83], [-0.83, -0.58]].map(x => ({ match: /_81550_.*\|Light_Map$/, box: [...x, 0.76, 0.889, -2.36, -1.85], role: "tail", flat: [158, 14, 18] })), { match: /WK_OBJ\.01[23]_red_glass/, box: [-1, 1, 0.35, 0.5, -2.5, -2.1], role: "trim", flat: [104, 12, 14] }],
     paints: [
       { match: /\|InnerMap$/, rect: [0, 0.48, 0.83, 1], art: "map" },
       { match: /\|InnerMap$/, rect: [0.885, 0.615, 0.945, 0.648] }, { match: /\|InnerMap$/, rect: [0.885, 0.848, 0.945, 0.88] },
@@ -721,6 +794,8 @@ const TWEAKS = {
     ],
     rings: [{ match: /^tire$/, at: [0.5, 0.5], r: [0.37, 0.5] }],
     door: { x: 0.62, edge: false, jamb: false, outline: [[1.095, 0.41], [1.105, 0.6], [1.112, 0.9], [1.112, 1.2], [1.1, 1.275], [1.04, 1.32], [0.9, 1.455], [0.8, 1.545], [0.7, 1.625], [0.6, 1.685], [0.5, 1.727], [0.4, 1.757], [0.3, 1.777], [0.15, 1.793], [0, 1.8], [-0.095, 1.8], [-0.095, 1.3], [-0.03, 1.28], [-0.012, 0.9], [-0.02, 0.62], [-0.03, 0.41]] },
+    // (the back window's heating wires are no lamps; nor's the whole of each fog lamp's housing)
+    roles: [[/plasticdiffuse__orange/, "trim", [40, 26, 20]], [/foglights_glassclear/, "cover"]],
   },
   // the tuned 1996 Mustang: its nose is told (its own names say nothing of which end is which); the
   // tuner's banner across the windscreen a plain dark strip, its name off the wheels' spokes, the
@@ -775,6 +850,8 @@ const TWEAKS = {
       { on: "front", at: [0, 0.62], size: [0.76, 0.1], w: [[-0.77, 1.74], [0.77, 1.74]], lift: 0, step: 0.1, over: /^$/, like: /1996Base_Material1$/ },
     ],
     rings: [{ match: /Wheel1A_Material1$/, at: [0.5, 0.5], r: [0.27, 0.385] }],
+    // (its rims and tyres are one picture: where the rubber starts)
+    wall: 0.8,
   },
   // the M4: its paint is three plain materials (the trim's sheet of pictures was taken for it); the
   // roundels on the bonnet, the boot lid, the wheels' caps and the steering wheel, the model's name in
@@ -841,7 +918,7 @@ const TWEAKS = {
     ],
     // (one skin from nose to tail, the doors' gaps drawn on)
     door: {
-      outline: [[0.88, 0.206], [0.911, 0.25], [0.913, 0.6], [0.908, 0.838], [0.87, 0.903], [0.765, 0.962], [0.587, 1.093], [0.392, 1.207], [0.198, 1.28], [0.003, 1.312], [-0.32, 1.325], [-0.353, 1.326], [-0.256, 0.96], [-0.199, 0.757], [-0.175, 0.547], [-0.167, 0.336], [-0.191, 0.206]],
+      outline: [[0.88, 0.214], [0.911, 0.25], [0.913, 0.6], [0.908, 0.838], [0.87, 0.903], [0.765, 0.962], [0.587, 1.093], [0.392, 1.207], [0.198, 1.28], [0.003, 1.312], [-0.32, 1.325], [-0.353, 1.326], [-0.256, 0.96], [-0.199, 0.757], [-0.175, 0.547], [-0.167, 0.336], [-0.172, 0.214]],
       cut: [{ match: /./, x: 0.68 }], edge: { top: 0.95 }, jamb: { top: 0.95 },
     },
     // (the plate's bed, half of it through the bumper; its name's letters, let into the boot lid)
@@ -849,9 +926,13 @@ const TWEAKS = {
     covers: [
       { on: "rear", at: [0, 0.883], size: [0.29, 0.02], step: 0.008, slope: 0.06, like: /phong2SG1$/ },
       // (the open door's front end: the engine's bay isn't seen past the dashboard)
-      { on: "front", at: [0.69, 0.61], size: [0.17, 0.26], w: [[0.5, 0.945], [0.88, 0.945]], lift: 0, step: 0.1, over: /^$/, like: /phong10SG1$/ },
+      { on: "front", at: [0.5, 0.6], size: [0.36, 0.27], w: [[0.1, 0.945], [0.88, 0.945]], lift: 0, step: 0.1, over: /^$/, like: /phong10SG1$/ },
     ],
     rings: [{ match: /Wheel1A_8732324$/, at: [0.5, 0.5], r: [0.285, 0.41] }],
+    // (its tail lamps' covers are red, all of them)
+    roles: [[/\|FINAL_MODEL_17phong15SG1$/, "tail"]],
+    farFlat: [[/phong15SG1$/, [120, 8, 12]], [/phong14SG1$/, [58, 62, 68], [-1, 1, 0.5, 0.95, 1.5, 2.6]]],
+    panels: [{ print: "wide", at: [-0.01, 0.841, 0.5725], size: [0.285, 0.092], tilt: 0.195 }],
   },
   // the S 65 coupe: every star, the model's and the tuner's names are one sheet of labels (out), the
   // star in the grille a loose piece, the ones in the wheels' picture and the tuner's name beside
@@ -861,7 +942,10 @@ const TWEAKS = {
     recolour: false,
     far: 2000,
     drop: /\|lables$/,
-    logos: [{ match: /\|Texture$/, box: [-0.1, 0.1, 0.47, 0.68, 2.48, 2.53] }, { match: /_f_bumper_s_lines_0\|/, box: [-0.55, -0.3, 0.36, 0.56, 2.1, 2.52] }],
+    logos: [{ match: /\|Texture$/, box: [-0.1, 0.1, 0.47, 0.68, 2.48, 2.53] }, { match: /_f_bumper_s_lines_0\|/, box: [-0.55, -0.3, 0.36, 0.56, 2.1, 2.52] },
+      // (its parking sensors, drawn as black rings as wide as a hand)
+      ...[[0.27, 0.353, 0.37, 0.46, 2.4, 2.5], [0.71, 0.785, 0.44, 0.53, 2.2, 2.4], [0.91, 0.94, 0.52, 0.61, 1.9, 2.1], [0.2, 0.28, 0.59, 0.68, -2.55, -2.5], [0.67, 0.735, 0.59, 0.67, -2.45, -2.3], [0.85, 0.885, 0.41, 0.5, -2.2, -2]]
+        .flatMap(b => [b, [-b[1], -b[0], ...b.slice(2)]]).map(box => ({ match: /_bumper_s_lines_0\|/, box }))],
     // (its panels' gaps are ribbons laid on them: as thin as a gap is, close by; too fine a line for the traffic's bodies)
     thin: { match: /\|lines$/, to: 0.22 }, nearOnly: /\|lines$/,
     roles: [[/\|lines$/, "trim", [7, 7, 8]]],
@@ -870,7 +954,24 @@ const TWEAKS = {
       ...[[0.09, 0.66], [-0.66, -0.09]].flatMap(([a, b]) => [[a, b, 0.33, 1.19, -0.8, 0.24], [a, b, 0.33, 0.62, 0.24, 0.42], [a, b, 0.33, 1.19, -1.8, -0.8]]).map(b => ({ match: /\|interior$/, box: b, role: "interior", flat: [142, 98, 66] })),
       ...[[0.62, 0.84], [-0.84, -0.62]].map(([a, b]) => ({ match: /\|interior$/, box: [a, b, 0.36, 0.86, -1.3, 0.9], role: "interior", flat: [142, 98, 66] })),
       { match: /\|interior$/, box: [-0.84, 0.84, 1.18, 1.43, -1.9, 0.24], role: "interior", flat: [128, 126, 122] },
+      // (only a shape, without a dial, a vent or a seam: they're drawn on it)
+      { match: /\|interior$/, to: [0, 1.05, -0.4], box: [-0.83, 0.83, 0.735, 0.925, 0.36, 0.7], lean: 0.45, role: "interior", print: "dash #8e6242 #3d2415" },
+      ...[[0.09, 0.66], [-0.66, -0.09]].flatMap(([a, b]) => [
+        { match: /\|interior$/, to: [(a + b) / 2, 0.95, 0.6], box: [a, b, 0.45, 1.22, -0.56, -0.05], lean: 0.6, role: "interior", print: "seat #8e6242" },
+        { match: /\|interior$/, to: [(a + b) / 2, 2, 0], across: "top", box: [a, b, 0.4, 0.62, -0.25, 0.34], lean: 0.6, role: "interior", print: "seat #8e6242" },
+        { match: /\|interior$/, to: [(a + b) / 2, 0.95, 0], box: [a, b, 0.45, 1.1, -1.75, -0.95], lean: 0.6, role: "interior", print: "seat #8e6242" },
+      ]),
+      ...[[0.62, 0.84], [-0.84, -0.62]].map(x => ({ match: /\|interior$/, to: [0, 0.8, 0.1], across: "z", box: [...x, 0.36, 0.93, -0.52, 0.86], lean: 0.6, role: "interior", print: "card #8e6242 #3d2415" })),
     ],
+    panels: [
+      { print: "wide", at: [0.17, 0.973, 0.598], size: [0.62, 0.122], tilt: 0.308 },
+      ...[0.51, 0.284].map(x => ({ print: "spoke", plain: true, steer: true, at: [x, 0.924, 0.319], size: [0.056, 0.037], tilt: 0.33 })),
+    ],
+    // (each tail lamp is one thin lens with its picture: all of it lights, not the triangles whose corners are bright)
+    parts: [{ match: /\|Texture$/, both: true, box: [0.3, 0.9, 0.7, 0.95, -2.5, -1.9], role: "tail" }],
+    // (its headlamps from afar the grey of their glass)
+    farFlat: [[/\|Texture$/, [70, 74, 80], [-0.95, 0.95, 0.5, 0.85, 1.8, 2.45]]],
+    wall: 0.79,
     paints: [
       // (the tyres' and the wheels' names, pressed in)
       { match: /Wheel1A_3D_3DWh_c96cb19$/, rect: [0, 0, 1, 0.86], bump: true },
@@ -887,7 +988,7 @@ const TWEAKS = {
     covers: [
       { on: "wheel", r: 0.04, dome: 0.003 },
       // (the middle of the grille, where the badge was)
-      { on: "front", at: [0, 0.578], r: 0.086, w: [[-0.09, 2.475], [0.09, 2.475]], lift: 0, over: /^$/, like: /\|plasGloss$/ },
+      { on: "front", at: [0, 0.578], r: 0.086, w: [[-0.09, 2.475], [0.09, 2.475]], dome: 0.012, lift: 0, over: /^$/, like: /\|plasGloss$/ },
       // (the open door's front end: the engine's bay isn't seen past the dashboard)
       { on: "front", at: [0.67, 0.63], size: [0.21, 0.3], w: [[0.4, 0.875], [0.92, 0.875]], lift: 0, step: 0.1, over: /^$/, like: /\|plas_R$/ },
     ],
@@ -901,21 +1002,30 @@ const TWEAKS = {
     paints: [{ match: /\|internal$/, rect: [0.215, 0.545, 0.305, 0.595], fill: [30, 30, 30] }],
     logos: [{ match: /\|Chassis$/, box: [-0.07, 0.07, 0.62, 0.72, 2.1, 2.2] }],
     door: { outline: [[0.875, 0.37], [0.895, 0.5], [0.905, 0.75], [0.9, 0.95], [0.88, 1.03], [0.8, 1.13], [0.7, 1.215], [0.6, 1.3], [0.5, 1.38], [0.4, 1.455], [0.3, 1.52], [0.2, 1.565], [0.1, 1.592], [0, 1.607], [-0.2, 1.62], [-0.39, 1.627], [-0.36, 1.4], [-0.325, 1.18], [-0.285, 1.0], [-0.265, 0.7], [-0.27, 0.37]], cut: [{ match: /./, x: 0.7 }], edge: { top: 1.05 }, jamb: { top: 1.05 } },
+    // (its cabin's one small picture, bright metal by its numbers: leather, with the dials and the screen drawn sharp over it)
+    roles: [[/\|internal$/, "interior"]],
+    repaint: [[0.143, 0.664], [-0.664, -0.143]].map(([a, b]) => ({ match: /\|internal$/, to: [(a + b) / 2, 1.1, 0.6], box: [a, b, 0.6, 1.24, -0.45, -0.02], lean: 0.6, role: "interior", print: "seat #4a4b4f" })),
+    panels: [
+      { print: "dials", at: [0.389, 1.162, 0.502], size: [0.29, 0.1], tilt: 0.05 },
+      { print: "map", at: [0, 1.023, 0.452], size: [0.168, 0.116], tilt: 0.19 },
+    ],
   },
   // the NX: the emblem in the grille, on the wheels and the steering wheel, the names across the
   // tailgate, the name on the screen, its show plates, the tyre maker's names
   "6ec3585436b8434a89e0023d30b877d1": {
     drop: /Trunk_Chrome_Shiny/,
+    steer: { at: [0.37, 0.985, 0.403], r: 0.195, tilt: 0.464 },
     // (its light grey metal, by its name taken for a lamp)
     roles: [[/\|MetalLight$/, "auto"]],
     logos: [
       { match: /./, box: [-0.09, 0.09, 0.675, 0.81, 2.272, 2.335] },
+      { match: /\|MetalLight$/, box: [0.33, 0.41, 0.985, 1.035, 0.34, 0.372] },
       { match: /./, box: [-0.28, 0.28, 0.465, 0.605, 2.275, 2.315] },
       { match: /./, box: [-0.28, 0.28, 0.75, 0.89, -2.265, -2.185] },
     ],
     // (the last: a dark sheet close behind the grille: the orange seats showed through its slits)
     covers: [
-      { on: "wheel", r: 0.03, dome: 0.003 }, { on: "steer", size: [0.05, 0.035], dome: 0.002 },
+      { on: "wheel", r: 0.03, dome: 0.003 },
       { on: "front", at: [0, 0.755], size: [0.3, 0.1], w: [[-0.3, 2.197], [-0.15, 2.215], [0.15, 2.215], [0.3, 2.197]], cell: 0.15, lift: 0, over: /^nothing$/, like: /Body_PlasticDark/ },
     ],
     door: { match: /FrontLeftDoor_/ },
@@ -942,8 +1052,12 @@ const TWEAKS = {
     ],
     paints: [
       { match: /\|screen1$/, rect: [0.125, 0.15, 0.925, 0.45], art: "map" },
+      // (the driver's own is drawn dark on white: too bright to read)
+      { match: /\|screen1$/, rect: [0.1, 0.57, 0.94, 0.94], dim: 0.62 },
       { match: /\|tire$/, rect: [0.32, 0.3, 0.71, 0.385], fill: [20, 20, 20] }, { match: /\|tire$/, rect: [0.33, 0.815, 0.71, 0.895], fill: [20, 20, 20] }, { match: /\|tire$/, rect: [0.215, 0.47, 0.275, 0.71], fill: [20, 20, 20] },
     ],
+    // (the back window's heating wires: orange, they're no lamps)
+    roles: [[/\|orange_defrost$/, "trim", [40, 26, 20]]],
   },
   // the Sierra: the letters in the grille, on the tailgate, the doors, the bed's wall and the wings'
   // vents, the red ones on the steering wheel and the sills, the speakers' maker; the seats' and doors'
@@ -959,6 +1073,8 @@ const TWEAKS = {
   "c689df3e4b6a4df1b0b409309d00a728": {
     drop: /goldshiny/,
     logos: [
+      // (the frame of its own number plate: it stood through ours)
+      { match: /blackpaint1/, box: [-0.25, 0.25, 0.39, 0.54, 2.26, 2.45] },
       { match: /Malibu_LS_chrome/, box: [0.4, 0.57, 0.95, 0.985, -2.37, -2.32] },
       { match: /Malibu_LS_chrome/, box: [-0.1, 0.1, 0.57, 0.66, 2.35, 2.46] }, { match: /Malibu_LS_chrome/, box: [-0.09, 0.09, 0.92, 0.99, -2.42, -2.38] },
       { match: /Door_FL_chrome/, box: [0.9, 0.93, 0.62, 0.66, 0.59, 0.88] }, { match: /Door_FR_chrome/, box: [-0.93, -0.9, 0.62, 0.66, 0.59, 0.88] },
@@ -979,7 +1095,10 @@ const TWEAKS = {
     drop: /winga_body_2_EXT_Metal|body_body_2_EXT_Metal/,
     roles: [[/digital_gauge/, "interior", [12, 14, 16]]],
     paints: [{ match: /\|Int_Display$/, rect: [0.165, 0.85, 0.275, 0.898], fill: [7, 8, 9] }],
+    // (what's left of the letters on the right front door)
+    logos: [{ match: /EXT_Metal/, box: [-1, -0.975, 0.8, 0.855, 0.91, 1.04] }],
     covers: [
+      { on: "rear", at: [0, 1.174], r: [0.135, 0.06], lift: 0.001, like: /winga_body_2_CaarP/ },
       { on: "front", at: [0, 0.99], size: [0.46, 0.06], w: [[-0.47, 2.655], [-0.4, 2.68], [-0.3, 2.705], [-0.2, 2.72], [-0.1, 2.731], [0, 2.736], [0.1, 2.731], [0.2, 2.72], [0.3, 2.705], [0.4, 2.68], [0.47, 2.655]], thick: 0.05, lift: 0, deep: 0.1, cut: true, step: 0.012, like: /hooda_plastic2/ },
       { on: "wheel", r: 0.045, dome: 0.003 }, { on: "steer", size: [0.05, 0.024] },
     ],
@@ -1000,7 +1119,8 @@ const TWEAKS = {
       { match: /./, box: [-0.12, 0.12, 0.49, 0.72, 2.18, 2.31] },
       { match: /./, box: [-0.05, 0.05, 0.74, 0.8, 2.09, 2.19] },
       { match: /./, box: [-0.07, 0.07, 0.87, 1.0, -2.27, -2.23] },
-      // (the tuner's name on the seats' backs)
+      // (the maker's label on the pillar behind each door; the tuner's name on the seats' backs)
+      { match: /Engine_Geo/, box: [0.745, 0.82, 0.44, 0.655, -0.44, -0.375] }, { match: /Engine_Geo/, box: [-0.82, -0.745, 0.44, 0.655, -0.44, -0.375] },
       { match: /Interior_Geo/, box: [0.31, 0.39, 0.845, 0.865, -0.335, -0.32] }, { match: /Interior_Geo/, box: [-0.405, -0.33, 0.84, 0.855, -0.37, -0.35] },
     ],
     covers: [
@@ -1024,6 +1144,7 @@ const TWEAKS = {
     },
     // (bits of the windscreen's frame and the wing's trim that the line catches)
     notDoor: [[0.55, 0.7, 1.0, 1.06, 0.63, 0.71], [0.78, 0.82, 0.82, 0.89, 0.805, 0.862]],
+    panels: [{ print: "map", at: [0.004, 0.8915, 0.6145], size: [0.15, 0.072], tilt: 0.12 }],
   },
   // the C 63 S: the star in the grille, on the boot, the wheels and the steering wheel, the badge on
   // the bonnet, the names on the boot, the tuner's on the rims and the brakes, the tyre maker's
@@ -1031,6 +1152,10 @@ const TWEAKS = {
     recolour: false,
     paintMat: "c63MAT_AMG_C63_Base_004",
     door: { match: /ANC_Door_L_/ },
+    // (the red strips low in its bumper don't light: drawn in one picture with the lamps, they'd light in shards)
+    repaint: [[0.4, 0.7], [-0.7, -0.4]].map(x => ({ match: /MAT_Lights1$/, box: [...x, 0.565, 0.612, -2.32, -2.2], role: "reflector" })),
+    // (the grille's bright bars are thin: from afar it's the dark behind them)
+    farFlat: [[/MAT_Details_MAT1$/, [40, 40, 42], [-0.5, 0.5, 0.46, 0.735, 2.1, 2.4]]],
     // (the corner of the sheet behind the wing, that would swing out in the air)
     notDoor: [[0.75, 0.85, 0.84, 0.97, 0.715, 0.86]],
     logos: [
@@ -1070,6 +1195,11 @@ const TWEAKS = {
       // (a thin pillar: an edge along it would show inside the windscreen)
       edge: { most: 0.07, bare: [[-0.1, 0.72, 0.9, 1.35]] }, jamb: { bare: [[-0.1, 0.72, 0.9, 1.35], [-0.75, -0.55, 0.97, 1.35]] },
     },
+    // (its cabin's one small picture: the dials and the radio's screen drawn sharp over it)
+    panels: [
+      ...[0.51, 0.298].map(x => ({ print: "dial", at: [x, 0.941, x > 0.4 ? 0.388 : 0.383], size: [0.096, 0.096], tilt: 0.78 })),
+      { print: "map", at: [0.002, 0.8105, 0.278], size: [0.15, 0.066], tilt: 0.37 },
+    ],
   },
   // the Q5: an Indian one, its wheel on the right and in pieces the finder takes a head restraint's hoop for;
   // the rings on the grille, the tailgate, the wheels' caps and the steering wheel's boss, the names on the
@@ -1077,11 +1207,14 @@ const TWEAKS = {
   a79c9a6542664da6ad15641d7e2b2b7c: {
     rhd: true, words: /\|(Texture|Icons|Disply)$/,
     phone: { tiles: 2 },
+    // (the lamps low in its bumper, a picture of many colours: they'd light in shards)
+    roles: [[/(Q5_Ext_Body79|polySurface2715)_Texture/, "reflector"]],
     steer: { at: [0.3915, 1.066, 0.335], r: 0.215, tilt: 0.49 },
     door: /Q5_Ext_Door_F_R\//,
     drop: /Q5_Ext_Body64_Texture|Boot23_Texture|Door_F_R15_Icons/,
     logos: [
       { match: /Map_Chrome_S/, box: [-0.15, 0.15, 0.76, 0.865, 2.25, 2.34] },
+      { match: /Body(23|42)_Map_PlasS/, box: [-0.03, 0.03, 0.765, 0.862, 2.2, 2.33] },
       { match: /Body42_Map_PlasS/, box: [-0.155, 0.155, 0.755, 0.895, 2.225, 2.33] },
       { match: /Map_Chrome_S|Map_PlasS/, box: [0.26, 0.365, 0.755, 0.78, 2.285, 2.31] },
       { match: /Map_Chrome_S/, box: [-0.11, 0.11, 0.975, 1.056, -2.26, -2.215] },
@@ -1094,21 +1227,26 @@ const TWEAKS = {
       { match: /\|Disply$/, rect: [0.455, 0.56, 0.58, 0.59], fill: [0, 0, 0] }, { match: /\|Disply$/, rect: [0.565, 0.44, 0.615, 0.47], fill: [0, 0, 0] },
       { match: /\|Icons$/, rect: [0.44, 0.1, 0.66, 0.135], clear: true },
     ],
-    covers: [{ on: "wheel", r: 0.031, dome: 0.003 }],
+    // (the rings are pressed into the steering wheel's boss)
+    covers: [{ on: "wheel", r: 0.031, dome: 0.003 }, { on: "steer", at: [0.0065, 0.018], size: [0.041, 0.024], like: /Dash_Plas_N/, lift: 0.001 }],
   },
   // the two-door Bronco: its materials carry each other's names: the paint a chassis's, the tyres the tailgate's, the tail lamps the bumper's;
   // the name across the grille, the marks on the bonnet, the doors and the tailgate
   "98b8590146a8447da52a1fefce064f0b": {
     paintMat: "BRChassis_XZSG1",
     roles: [[/\|BRTrunk_XSG1$/, "tyre"], [/\|BRChassis_XZSG1$/, "paint"], [/\|BRChassis_XZSG(3|5|7|9)$/, "auto"], [/Taillights_XTaillights.*BRBumperRear_XSG(5|7)$/, "lamp"]],
-    drop: /Grille_XGrille.*BRBumperFront_XSG5|(Grille|Hood|Trunk|Doors)_X\w+.*\|BRDoors_XSG1/,
+    // (the lamps' clear covers are white pictures with a see-through part: off, the lamps behind are whole without them)
+    drop: /Grille_XGrille.*BRBumperFront_XSG5|(Grille|Hood|Trunk|Doors)_X\w+.*\|BRDoors_XSG1|Taillights_X.*BRBumperRear_XSG7|Headlights_X.*BRHeadlights_XSG1/,
+    panels: [{ print: "dials", at: [0.385, 1.3375, 0.578], size: [0.13, 0.066], tilt: 0.1 }, { print: "map", at: [-0.001, 1.3, 0.46], size: [0.25, 0.142], tilt: 0.175 }],
     // (a whip aerial that would count as its height)
     logos: [{ match: /Mirrors_XMirrors.*BumperFront_XSG3/, box: [-0.7, -0.65, 1.38, 2.2, 0.79, 0.84] }],
     // (the grille's middle bar has the name's letters cut through it too: a plain bar across them)
     covers: [{ on: "wheel", r: 0.035, dome: 0.004 }, { on: "front", at: [0, 1.0395], size: [0.415, 0.026], w: [[-0.42, 2.13], [0, 2.149], [0.42, 2.13]], thick: 0.012, lift: 0, deep: 0.03, like: /Grille_XGrille.*BRBumperFront_XSG3/ }],
     // (its doors are whole loose shells without frames: the glass goes with the door, the mirror and the roof's seals stay, and
     // the outline is only what's inside it, not a line to put edges along)
-    door: { outline: [[0.76, 0.55], [0.76, 1.38], [0.72, 1.4], [0.58, 1.81], [-0.47, 1.81], [-0.52, 1.38], [-0.52, 0.55]], not: /Roof_XRoof|Mirrors_XMirrors|Seats_XSeats/, edge: false, jamb: false },
+    door: { outline: [[0.76, 0.55], [0.76, 1.38], [0.72, 1.4], [0.58, 1.81], [-0.47, 1.81], [-0.52, 1.38], [-0.52, 0.55]], not: /Roof_XRoof|Mirrors_XMirrors|Seats_XSeats/, edge: false, jamb: false,
+      // (its card is one piece with the whole cabin)
+      cut: [{ match: /Interior_XZInt.*BRBumperFront_XSG7$/, x: 0.69, line: [[0.605, 0.664], [0.585, 1.37], [-0.39, 1.37], [-0.372, 1.2], [-0.298, 0.664]] }] },
     phone: { room: 1.3e6 },
     strict: false,
   },
@@ -1117,7 +1255,12 @@ const TWEAKS = {
   e951a6fb3c8640cf9090cb7974d080ad: {
     phone: { tiles: 2, little: /steer|wheel|door/ },
     drop: /Ext_wheel_RV8_goldshiny|int_Steering_wheel_goldshiny|int_Steering_wheel_chrome\.001|_inner_glassclear/,
-    door: /door_FL_|doorFL_(?!plasticdiffuse5?\.001)|doorFR_aluminiumbrushed2/i,
+    door: { match: /door_FL_|doorFL_(?!plasticdiffuse5?\.001)|doorFR_aluminiumbrushed2/i, out: [[-2, 0, -1, 3, -4, 4]] },
+    // (the driver's screen shares its picture with the buttons, bright metal; the big one is plain black)
+    roles: [[/int_dashboard_plasticdiffuse8/, "screen"]],
+    panels: [{ print: "tall", at: [-0.0095, 1.112, 0.699], size: [0.17, 0.225], tilt: 0.5 }],
+    // (the maker's shape is pressed into the steering wheel's boss)
+    covers: [{ on: "steer", at: [0, -0.0155], size: [0.044, 0.016], like: /plasticdiffuse__airbag/, lift: 0.001 }],
     paints: [{ match: /\|icons$/, rect: [0.02, 0.02, 0.21, 0.06], clear: true }],
   },
   // the X5: the roundels on the bonnet, the tailgate, the wheels' caps and the steering wheel, the names on the tailgate,
@@ -1137,23 +1280,32 @@ const TWEAKS = {
       { match: /\|INT_A$/, rect: [0, 0.645, 0.355, 1], clear: true }, { match: /\|INT_A$/, rect: [0.33, 0.9, 0.55, 1], clear: true }, { match: /\|INT_A$/, rect: [0.02, 0.06, 0.22, 0.105], clear: true },
       { match: /\|INT_A$/, rect: [0, 0.17, 0.15, 0.225], clear: true }, { match: /\|INT_A$/, rect: [0.72, 0.77, 0.81, 0.93], clear: true },
     ],
-    covers: [{ on: "rear", at: [-0.006, 1.125], r: 0.068, lift: 0.008, like: /CARPAINT/ }, { on: "front", at: [0, 0.971], r: 0.053, lift: 0.008, like: /CARPAINT/ }],
+    covers: [{ on: "rear", at: [0, 1.143], r: 0.047, lift: 0.0005, like: /CARPAINT/ }, { on: "top", at: [0, 2.37], r: [0.052, 0.062], slope: 0.12, lift: 0.0005, like: /CARPAINT/ }],
   },
   // the Avalon: its steering wheel is in pieces of four materials; the emblems front and rear, on the wheel's boss and the wheels' caps,
   // the names along the tail and on the front wings
   f69f35f15ea74b29ae8be8e56751fe58: {
     steer: { at: [0.363, 0.912, 0.485], r: 0.19, tilt: 0.34 },
     // (the door with its window's frame and glass: everything loose inside this line but the belt on the pillar behind it)
-    door: { outline: [[1.09, 0.25], [1.09, 1.0], [0.75, 1.25], [0.3, 1.4], [-0.27, 1.4], [-0.27, 0.25]], x: 0.55, out: [[0.57, 0.7, 0.3, 1.25, -0.26, -0.08]], edge: false, jamb: false },
+    door: { outline: [[1.09, 0.25], [1.09, 1.0], [0.75, 1.25], [0.3, 1.4], [-0.27, 1.4], [-0.27, 0.25]], x: 0.55, not: /D_230_roof|D_232_METAL/, out: [[0.57, 0.7, 0.3, 1.25, -0.26, -0.08]], edge: false, jamb: false },
     drop: /D_66_Chrome|D_50_Chrome|D_95_phong26|shuangqinweizi|zuomenzi/,
+    // (the sill's steps under the shut door: kept, though only an open door shows them)
+    repaint: [{ match: /D_387_CarPaint/, box: [0.7, 0.93, 0.24, 1.0, -0.45, 1.12], role: "paint", keep: true }],
     logos: [{ match: /D_75_Chrome/, box: [0.325, 0.4, 0.888, 0.937, 0.445, 0.48] }],
-    covers: [{ on: "wheel", r: 0.035, dome: 0.004 }],
+    covers: [{ on: "rear", at: [0, 0.97], r: [0.069, 0.05], like: /\|CarPaint$/ }, { on: "wheel", r: 0.035, dome: 0.004 }],
+    // (its screen is plain black)
+    panels: [{ print: "map", at: [-0.0135, 0.9705, 0.6805], size: [0.245, 0.137], tilt: 0.523, turn: 0.1 }],
   },
   // the IS F: its badges' material has its grille's mesh too (that stays); the rest of its marks are drawn in its pictures: on the
   // radio, the screen, the steering wheel's boss and foot, the wheels' caps and the brakes. A special saloon that keeps its blue
   "9da178e523944b37bf70e2594e430c6d": {
     recolour: false,
     roles: [[/FRONTBUMPER_mm_badges|mm_chassis$/, "auto"]],
+    // (the boot's halves of the tail lamps, drawn in many reds: lit whole)
+    repaint: [[0.34, 0.615, 0.872, 0.975], [0.34, 0.42, 0.815, 0.872]].flatMap(([a, b, c, d]) => [[a, b], [-b, -a]].map(x => ({ match: /BOOT_mm_lights/, box: [...x, c, d, -2.25, -1.9], role: "tail" }))),
+    panels: [{ print: "map", at: [-0.0145, 0.829, 0.523], size: [0.166, 0.099], tilt: 0.463 }],
+    // (the grille's mesh is mostly the dark behind it)
+    farFlat: [[/FRONTBUMPER_mm_misc/, [34, 35, 37]]],
     logos: [
       { match: /FRONTBUMPER_mm_badges/, box: [0.36, 0.49, 0.34, 0.46, 2.2, 2.34] },
       { match: /FRONTBUMPER_mm_badges/, box: [-0.1, 0.1, 0.5, 0.64, 2.2, 2.3] },
@@ -1175,7 +1327,10 @@ const TWEAKS = {
     front: 1,
     recolour: false,
     roles: [[/\|Det_2$/, "lamp"]],
-    door: { outline: [[0.67, 0.5], [0.715, 0.7], [0.745, 0.9], [0.755, 1.15], [0.745, 1.36], [0.71, 1.455], [0.59, 1.605], [0.495, 1.715], [0.39, 1.865], [-0.25, 1.865], [-0.285, 1.75], [-0.31, 1.45], [-0.312, 1.1], [-0.322, 0.75], [-0.335, 0.5]], cut: [{ match: /\|(Details|card73)$/, x: 0.62 }], jamb: { depth: 0.2, most: 0.25, over: [1.3, 0.02] } },
+    door: { outline: [[0.67, 0.5], [0.715, 0.7], [0.745, 0.9], [0.755, 1.15], [0.745, 1.36], [0.71, 1.455], [0.59, 1.605], [0.495, 1.715], [0.39, 1.865], [-0.25, 1.865], [-0.285, 1.75], [-0.31, 1.45], [-0.312, 1.1], [-0.322, 0.75], [-0.335, 0.5]], 
+      // (its card only as high as the window: the pillars' trim and the headliner's edge stay; and nothing of the seat, close beside it)
+      cut: [{ match: /\|(Details|card73)$/, x: 0.78, line: [[0.67, 0.5], [0.715, 0.7], [0.745, 0.9], [0.755, 1.2], [0.64, 1.3], [0.47, 1.385], [-0.31, 1.385], [-0.312, 1.1], [-0.322, 0.75], [-0.335, 0.5]] }],
+      jamb: { depth: 0.2, most: 0.25, over: [1.3, 0.02] } },
     logos: [{ match: /\|Details$/, box: [-0.13, 0.13, 0.95, 1.06, 2.21, 2.24] }],
     // (each over the one before, and only what faces the cabin: the cards and the sides, the carpet, the headliner, the dashboard, the seats,
     // the spare; then the steering wheel, the dials and the radio, the doors' cards)
@@ -1209,6 +1364,8 @@ const TWEAKS = {
       { match: /mm_sw1$/, rect: [0.365, 0.445, 0.635, 0.55], smooth: true },
       { match: /mm_cab1$/, rect: [0.54, 0.61, 0.6, 0.67] }, { match: /mm_cab1$/, rect: [0.36, 0.7, 0.43, 0.745] }, { match: /mm_cab1$/, rect: [0.03, 0.535, 0.13, 0.565] },
     ],
+    // (scraps of its sheet of pictures on the strips behind the front wheels)
+    repaint: [[0.9, 0.95], [-0.95, -0.9]].map(x => ({ match: /mm_misc1$/, box: [...x, 0.32, 0.355, 0.85, 1.04], role: "trim", flat: [22, 22, 23] })),
   },
 };
 

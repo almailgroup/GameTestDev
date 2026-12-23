@@ -60,7 +60,12 @@ export function dressPacked(m: THREE.MeshStandardMaterial): PackedLook {
       .replace("#include <common>", "#include <common>\nvarying vec4 vPackTint; varying vec4 vPackLook; varying vec4 vPackLamp; varying vec2 vPackMore;")
       .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor *= vPackTint;")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= vPackLook.x;")
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= vPackLook.y;")
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+        metalnessFactor *= vPackLook.y;
+        // (many a model's black leather is dark metal, which only mirrors: by day it's leather, and as grey as black leather is)
+        { float inside = min(1.0, vPackLook.w * ${(1 / FILL).toFixed(3)}), b = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+          metalnessFactor *= 1.0 - inside * (1.0 - smoothstep(0.12, 0.4, b));
+          diffuseColor.rgb += inside * 0.024 * (1.0 - smoothstep(0.0, 0.12, b)); }`)
       .replace("#include <normal_fragment_maps>", own ? "#include <normal_fragment_maps>" : BUMPS)
       // (as MeshPhysicalMaterial has a specular strength, corner by corner: metals shine as they do)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>

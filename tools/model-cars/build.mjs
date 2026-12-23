@@ -7,7 +7,8 @@
 //   simplified only as far as a generous budget asks: `near.body` (with the cabin), `near.door` (the
 //   driver's door, where it is on the car), `near.steer` (the steering wheel, in its own frame: its
 //   rim in x-y, +z its column towards the driver), `near.wheel` (the front left wheel, in its own
-//   frame: the axle along x, outside +x);
+//   frame: the axle along x, outside +x), `near.caliper` (that wheel's brake caliper, in the same
+//   frame: it steers with the wheel but doesn't spin);
 // - the TRAFFIC's: `lod.body`, `mid.body`, `far.body`: the outside only, coloured by corner (from the
 //   materials and their pictures) and told face by face what each is (paint, glass, chrome, lamps:
 //   src/world/traffic/carMesh.ts's PART), for the instanced car material, cheaper and cheaper.
@@ -82,20 +83,20 @@ const RUBBER = [0.0086, 0.0091, 0.0097];
 const LAMPS = { head: "head", drl: "drl", tail: "tail", brake: "brake", reverse: "reverse", indL: "indL", indR: "indR", redlens: "tail" };
 
 /**
- * The budgets: triangles in each near piece (a desktop's, a phone's) and in the traffic's three bodies.
+ * The budgets: triangles in each near piece (a desktop's, a phone's: 0, left out: the front calipers would be two draws more) and in the traffic's three bodies.
  * `paint`, `cabin`: how much nearer its own shape than the rest the paint stays, and what's round the
  * driver (from the seat it's the whole screen).
  */
 export const BUDGET = {
-  near: { body: 200000, door: 16000, steer: 5000, wheel: 9000, paint: 0.35, cabin: 0.5 },
-  phone: { body: 130000, door: 12000, steer: 5000, wheel: 8000, paint: 0.35, cabin: 0.4 },
+  near: { body: 200000, door: 16000, steer: 5000, wheel: 9000, caliper: 1200, paint: 0.35, cabin: 0.5 },
+  phone: { body: 130000, door: 12000, steer: 5000, wheel: 8000, caliper: 0, paint: 0.35, cabin: 0.4 },
   lod: 30000, mid: 10000, far: 3200,
 };
 
 /** a primitive's tag, to match the car's rules against: its node's path, "|", its material's name */
 export const tagOf = p => `${p.node}|${p.mat.name}`;
 
-const PIECE = { DROP: 0, BODY: 1, DOOR: 2, STEER: 3, WHEEL: 4, WHEELS: 5 };
+const PIECE = { DROP: 0, BODY: 1, DOOR: 2, STEER: 3, WHEEL: 4, WHEELS: 5, CALIPER: 6 };
 
 /**
  * Build one car from its raw file, by `cfg` (a hand-written config from cars.mjs, or the automatic
@@ -178,8 +179,9 @@ export async function buildCar(cfg, file, log = console.log) {
     if (r.print) {
       if (!printed.has(r.print)) printed.set(r.print, await printOf(doc, r.print));
       // (from the driver's side of it: a dashboard's left is the car's; a card's left is its front on the left door, its back on the right one)
-      const side = r.across === "z", [a0, a1] = side ? r.box.slice(4) : r.box, turn = side ? q.P[q.I[0] * 3] > 0 : true, UV = new Float32Array((q.P.length / 3) * 2);
-      for (let i = 0; i < q.P.length / 3; i++) { const s = (q.P[i * 3 + (side ? 2 : 0)] - a0) / (a1 - a0); UV[i * 2] = clamp01(turn && !side || !turn && side ? 1 - s : s); UV[i * 2 + 1] = clamp01((r.box[3] - q.P[i * 3 + 1]) / (r.box[3] - r.box[2])); }
+      // (`across: "top"`: a cushion's, seen from above, its front edge at the picture's foot)
+      const side = r.across === "z", top = r.across === "top", [a0, a1] = side ? r.box.slice(4) : r.box, turn = side ? q.P[q.I[0] * 3] > 0 : true, UV = new Float32Array((q.P.length / 3) * 2);
+      for (let i = 0; i < q.P.length / 3; i++) { const s = (q.P[i * 3 + (side ? 2 : 0)] - a0) / (a1 - a0); UV[i * 2] = clamp01(turn && !side || !turn && side ? 1 - s : s); UV[i * 2 + 1] = top ? clamp01((q.P[i * 3 + 2] - r.box[4]) / (r.box[5] - r.box[4])) : clamp01((r.box[3] - q.P[i * 3 + 1]) / (r.box[3] - r.box[2])); }
       Object.assign(q, printed.get(r.print), { UV, flat: undefined });
     }
     kept.push(q);
@@ -194,12 +196,20 @@ export async function buildCar(cfg, file, log = console.log) {
     }
   }
 
+  // ---- a picture laid over a blank screen (`panels`: { print, at: its middle, size: [w, h], tilt: how far it leans back, turn: how far to the driver, rad }), lit as a screen is, or not (`plain`: vents, buttons); `steer`: it's on the steering wheel
+  for (const c of cfg.panels ?? []) {
+    if (!printed.has(c.print)) printed.set(c.print, await printOf(doc, c.print, !c.plain));
+    const { tilt = 0, turn = 0 } = c, [w, h] = c.size.map(x => x / 2), U = [-Math.cos(turn), 0, -Math.sin(turn)], N = [Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)], V = cross(N, U);
+    const at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([u, v]) => c.at.map((x, a) => x + U[a] * u * w + V[a] * v * h));
+    kept.push({ ...kept[0], name: `panel ${c.print}`, node: `panel ${c.print}`, P: Float32Array.from(at.flat()), N: Float32Array.from([N, N, N, N].flat()), UV: Float32Array.from([0, 0, 1, 0, 1, 1, 0, 1]), I: Uint32Array.from([0, 2, 1, 0, 3, 2]), role: c.plain ? "interior" : "screen", keep: true, flat: undefined, isDoor: false, onSteer: !!c.steer, ...printed.get(c.print) });
+  }
+
   // ---- the door's outline, where a rule draws one: the skins that run on past it cut along it
   const rule = cfg.door instanceof RegExp ? { match: cfg.door } : cfg.door ?? null;
   if (rule?.cut) kept.push(...cutOut(kept, rule, tagOf, log));
   // (and the ones printed in a picture: a screen's, a dial's)
   const paints = (cfg.paints ?? []).flatMap(q => [...new Set(kept.filter(p => q.match.test(tagOf(p))).map(p => p.material))].map(material => ({ ...q, material })));
-  if (cfg.logos?.length || cfg.covers || cfg.repaint || rule?.cut) {
+  if (cfg.logos?.length || cfg.covers || cfg.repaint || cfg.panels || rule?.cut) {
     kept = kept.filter(p => p.I.length);
     comps = pieces(kept);
     // (the pieces are new: the steering wheel's found among them again)
@@ -253,8 +263,8 @@ export async function buildCar(cfg, file, log = console.log) {
     if (p.onSteer) pc = PIECE.STEER;
     else if (wheelOf.has(c) || (cfg.wheels?.test(tag))) pc = wheelOf.get(c) === fl || (!wheelOf.has(c) && quadOf(c, frontZ) === "LF") ? PIECE.WHEEL : PIECE.WHEELS;
     else if ((p.role === "tyre" || p.role === "rim") && atWheel(c, wheels)) pc = quadOf(c, frontZ) === "LF" ? PIECE.WHEEL : PIECE.WHEELS;
-    // (a front brake's caliper turns with the steering but not with the wheel: out, rather than through the rim)
-    else if (still.has(c) && frontWheels.some(w => atWheel(c, [w]))) pc = PIECE.DROP;
+    // (a front brake's caliper turns with the steering but not with the wheel: a piece of its own (the left one's, both sides'))
+    else if (still.has(c) && frontWheels.some(w => atWheel(c, [w]))) pc = atWheel(c, [fl]) ? PIECE.CALIPER : PIECE.DROP;
     // (the steering wheel before the door: its rim's near half is as far out as a door's card)
     else if (!p.isDoor && steerComps.has(c)) pc = PIECE.STEER;
     else if (!p.isDoor && (cfg.steer?.match ? cfg.steer.match.test(tag) : told && atSteer(c, cfg.steer))) pc = PIECE.STEER;
@@ -320,9 +330,10 @@ export async function buildCar(cfg, file, log = console.log) {
         role = mr[2] * p.mat.metal > 0.5 && lum([0, 1, 2].map(a => lin(b[a]) * p.mat.base[a])) > 0.12 ? "metal" : "auto";
       }
       const said = T.comp[t / 3].role, wall = walls.get(T.comp[t / 3]);
+      // (`wall`: where the rubber starts, a share of the wheel's radius: a wheel and its tyre in one piece)
       if (wall) {
         const [y, z] = [c[1] - wall.c[1], c[2] - wall.c[2]], q = cross([0, 1, 2].map(a => p.P[ib * 3 + a] - p.P[ia * 3 + a]), [0, 1, 2].map(a => p.P[ic * 3 + a] - p.P[ia * 3 + a]));
-        if (Math.hypot(y, z) < wall.r * 0.945 && Math.hypot(y, z) > wall.r * 0.5 && Math.abs(norm(q)[0]) > 0.4) role = "sidewall";
+        if (Math.hypot(y, z) < wall.r * 0.945 && Math.hypot(y, z) > wall.r * (cfg.wall ?? 0.5) && Math.abs(norm(q)[0]) > 0.4) role = "sidewall";
       }
       if (said !== undefined) role = said;
       if (!role) { T.piece[t / 3] = PIECE.DROP; continue; }
@@ -338,7 +349,7 @@ export async function buildCar(cfg, file, log = console.log) {
       if (T.piece[t / 3] === PIECE.STEER) steerTris++;
       T.role[t / 3] = role;
       // (what glows of itself at the car's ends is a lamp too, whatever its material's called: the strips behind a clear cover)
-      if (!LAMPS[role] && Math.max(...p.mat.emissive) > 0.01 && (T.piece[t / 3] === PIECE.BODY || T.piece[t / 3] === PIECE.DOOR)) {
+      if (!LAMPS[role] && role !== "reflector" && Math.max(...p.mat.emissive) > 0.01 && (T.piece[t / 3] === PIECE.BODY || T.piece[t / 3] === PIECE.DOOR)) {
         const e = p.mat.emisTex && p.UV ? texel(p.mat.emisTex, (p.UV[ia * 2] + p.UV[ib * 2] + p.UV[ic * 2]) / 3, (p.UV[ia * 2 + 1] + p.UV[ib * 2 + 1] + p.UV[ic * 2 + 1]) / 3) : [1, 1, 1];
         const kind = Math.max(...e) > 0.3 && autoLamp({ role: "lamp", tag, c, e, b: null, mat: p.mat }, H, cfg.length);
         // (white ones in front are the daytime running lights: on with the engine)
@@ -451,14 +462,15 @@ export async function buildCar(cfg, file, log = console.log) {
     log(`  ${more} little ones among what's seen`);
   }
   // (every wheel face is seen; the front left's kept)
-  kept.forEach((p, pi) => { for (let t = 0; t < p.I.length / 3; t++) if (tri[pi].piece[t] === PIECE.WHEEL) near[pi][t] = 1; });
+  kept.forEach((p, pi) => { for (let t = 0; t < p.I.length / 3; t++) if (tri[pi].piece[t] === PIECE.WHEEL || tri[pi].piece[t] === PIECE.CALIPER) near[pi][t] = 1; });
 
   // ---- the near pieces: the model's own materials, simplified only to the budget
   const flC = fl.c;
   const steerT = st ? st.toFrame : null;
-  const groups = nearGroups(kept, tri, near, { [PIECE.WHEEL]: q => [q[0] - flC[0], q[1] - flC[1], q[2] - flC[2]], [PIECE.STEER]: steerT });
+  const atHub = q => [q[0] - flC[0], q[1] - flC[1], q[2] - flC[2]];
+  const groups = nearGroups(kept, tri, near, { [PIECE.WHEEL]: atHub, [PIECE.CALIPER]: atHub, [PIECE.STEER]: steerT });
   const nearOut = {};
-  for (const [pc, name] of [[PIECE.BODY, "body"], [PIECE.DOOR, "door"], [PIECE.STEER, "steer"], [PIECE.WHEEL, "wheel"]]) {
+  for (const [pc, name] of [[PIECE.BODY, "body"], [PIECE.DOOR, "door"], [PIECE.STEER, "steer"], [PIECE.WHEEL, "wheel"], [PIECE.CALIPER, "caliper"]]) {
     const list = groups.filter(g => g.piece === pc);
     if (!list.length) continue;
     nearOut[name] = list;
@@ -943,11 +955,12 @@ function compact(g) {
 function bakedTris(prims, tri, keep, cfg) {
   const T = [];
   prims.forEach((p, pi) => {
-    // (`farFlat`: [match, colour]: one whose picture says little by corner: a grille's mesh)
-    const R = tri[pi], far = cfg.farFlat?.find(([re]) => re.test(tagOf(p)))?.[1].map(x => lin(x / 255));
+    // (`farFlat`: [match, colour, box]: what its picture says little of by corner: a grille's mesh; only what's in the box, if there's one)
+    const R = tri[pi], flats = (cfg.farFlat ?? []).filter(([re]) => re.test(tagOf(p))).map(([, c, box]) => ({ c: c.map(x => lin(x / 255)), box }));
+    const flatAt = t => flats.find(f => !f.box || [0, 1, 2].every(a => { const m = (p.P[p.I[t] * 3 + a] + p.P[p.I[t + 1] * 3 + a] + p.P[p.I[t + 2] * 3 + a]) / 3; return m >= f.box[a * 2] && m <= f.box[a * 2 + 1]; }))?.c;
     for (let t = 0; t < p.I.length; t += 3) {
       if (!keep[pi][t / 3]) continue;
-      const role = far ? "auto" : R.role[t / 3], look = LOOKS[role] ?? LOOKS.auto;
+      const far = flatAt(t), role = far && !LAMPS[R.role[t / 3]] ? "auto" : R.role[t / 3], look = LOOKS[role] ?? LOOKS.auto;
       const corner = i => {
         let col;
         if (far) col = far;
@@ -957,6 +970,8 @@ function bakedTris(prims, tri, keep, cfg) {
           let s = [1, 1, 1];
           if (look.color !== "base" && p.mat.baseTex && p.UV) { const x = texel(p.mat.baseTex, p.UV[i * 2], p.UV[i * 2 + 1]); s = [lin(x[0]), lin(x[1]), lin(x[2])]; }
           col = [f[0] * s[0], f[1] * s[1], f[2] * s[2]];
+          // (metallic paint near is what it mirrors, darker and bluer than its colour in the sun)
+          if (role === "paint") { const m = p.mat.metal * (p.mat.mrTex && p.UV ? texel(p.mat.mrTex, p.UV[i * 2], p.UV[i * 2 + 1])[2] : 1); col = col.map((x, k) => x * (1 - m * [0.5, 0.45, 0.38][k])); }
           if (look.color === "lamp") { const g = lum(col), to = Math.max(0.1, Math.min(0.42, g)); col = g > 0.01 ? col.map(x => (x * 0.3 + g * 0.7) * to / g) : [to, to, to]; }
           if (cfg.tint?.[role]) col = cfg.tint[role](col);
         } else col = hex((cfg.colors && cfg.colors[role]) || look.color);
@@ -1269,7 +1284,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
     tris[name] = n;
   };
   // (`part`: "near", the near pieces only (the file for driving and close by); "lods", the traffic's three only (no pictures); "all", both)
-  if (part !== "lods") for (const [piece, list] of Object.entries(built.nearOut)) addNear(`near.${piece}`, simplifyNear(list, budget[piece], { paint: BUDGET.near.paint, cabin: BUDGET.near.cabin, ...budget, inCabin: piece === "body" ? cabinOf(built.extras) : null }));
+  if (part !== "lods") for (const [piece, list] of Object.entries(built.nearOut)) if (budget[piece] !== 0) addNear(`near.${piece}`, simplifyNear(list, budget[piece], { paint: BUDGET.near.paint, cabin: BUDGET.near.cabin, ...budget, inCabin: piece === "body" ? cabinOf(built.extras) : null }));
   const baked = doc.createMaterial("baked");
   const addBaked = (name, m) => {
     const nv = m.P.length / 3;
@@ -1344,7 +1359,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
       if (!tex || !q.normal && flat?.[2] === 255 && flat[0] === 128) continue;
       // (`only: "glow"`: its glow's picture alone, the colours left as they are)
       if (q.only === "glow" && tex !== m.getEmissiveTexture()) continue;
-      tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear, q.smooth)).setMimeType("image/png");
+      tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear, q.smooth, q.dim)).setMimeType("image/png");
     }
   }
   // (a few materials, their pictures side by side: a few draw calls)
@@ -1374,6 +1389,46 @@ const dial = (x, y, r, n, names, needle) => {
   const q = needle * Math.PI / 180;
   return `<circle cx="${x}" cy="${y}" r="${r * 1.07}" fill="#8d8d8a"/><circle cx="${x}" cy="${y}" r="${r}" fill="#0c0c0d"/><g stroke="#e8e6da" stroke-width="${Math.max(1.4, r * 0.035)}">${marks}</g><g fill="#e8e6da" font-family="sans-serif" font-size="${r * 0.25}" text-anchor="middle">${words}</g><path d="M${x - Math.sin(q) * r * 0.2} ${y + Math.cos(q) * r * 0.2}L${x + Math.sin(q) * r * 0.82} ${y - Math.cos(q) * r * 0.82}" stroke="#e2571e" stroke-width="${Math.max(2, r * 0.05)}"/><circle cx="${x}" cy="${y}" r="${r * 0.1}" fill="#26262a"/>`;
 };
+ART.map.size = [512, 288];
+// what a driver's screen shows: the speed and the revs, a small map and the time between them
+const DIALS = `<rect width="640" height="220" fill="#07090b"/>${dial(118, 112, 88, 12, [0, 40, 80, 120, 160, 200, 240], -130)}${dial(522, 112, 88, 14, [0, 1, 2, 3, 4, 5, 6, 7], -112)}<rect x="232" y="34" width="176" height="150" rx="8" fill="#0d1319"/><g stroke="#2b3a46" stroke-width="6" fill="none"><path d="M232 84H408M232 142H408M286 34V184M352 34V184"/></g><path d="M286 180V142H352V84L400 60" stroke="#2f8ee0" stroke-width="6" fill="none"/><path d="M286 126l-8 15 8-4 8 4z" fill="#e8eef2"/><text x="320" y="26" font-family="sans-serif" font-size="20" fill="#cfd8de" text-anchor="middle">10:24</text>`;
+ART.dials = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 640 220" preserveAspectRatio="none">${DIALS}</svg>`;
+ART.dials.size = [768, 264];
+// a tall screen in the middle: the map, and what's under it
+ART.tall = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 320 440" preserveAspectRatio="none"><rect width="320" height="440" fill="#0a0e12"/><svg x="8" y="8" width="304" height="250" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">${ART.map(320, 180)}</svg><g fill="#18222b"><rect x="8" y="268" width="148" height="112" rx="8"/><rect x="164" y="268" width="148" height="112" rx="8"/></g><rect x="20" y="282" width="52" height="52" rx="5" fill="#3a6f9c"/><g stroke="#8b98a3" stroke-width="5"><path d="M84 294H142M84 312H124M20 352H142"/></g><path d="M20 352H80" stroke="#2f8ee0" stroke-width="5"/><circle cx="238" cy="324" r="34" fill="none" stroke="#33424e" stroke-width="8"/><path d="M214 348A34 34 0 1 1 262 300" stroke="#2f8ee0" stroke-width="8" fill="none"/><text x="238" y="333" font-family="sans-serif" font-size="26" fill="#e8eef2" text-anchor="middle">22</text><g fill="#8b98a3"><circle cx="48" cy="410" r="9"/><rect x="110" y="401" width="18" height="18" rx="3"/><path d="M190 419l10-18 10 18z"/><circle cx="272" cy="410" r="8" fill="none" stroke="#8b98a3" stroke-width="3"/></g></svg>`;
+ART.tall.size = [384, 528];
+// for a cabin that's only a shape: a seat's quilted leather, a door's card, a dashboard with its vents and buttons (its outer half over again on the
+// other side), what's on a steering wheel's spokes; a round screen, a round dial, a round vent, a row of switches (`c`: the leather, `t`: its trim)
+const svg = (w, h, W, H, inside) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${inside}</svg>`;
+const STITCH = `fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="2.2" stroke-dasharray="7 4"`, SEAM = `fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="5"`;
+ART.seat = (w, h, c = "#6b4a35") => svg(w, h, 300, 400, `<rect width="300" height="400" fill="${c}"/><g fill="#000" opacity="0.13"><rect width="40" height="400"/><rect x="260" width="40" height="400"/></g>`
+  + `<g fill="none" stroke="#000" stroke-opacity="0.32" stroke-width="3.5">${Array.from({ length: 15 }, (_, i) => `<path d="M70 ${i * 34 - 60}L230 ${i * 34 + 34}M230 ${i * 34 - 60}L70 ${i * 34 + 34}"/>`).join("")}</g><g fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="2">${Array.from({ length: 15 }, (_, i) => `<path d="M70 ${i * 34 - 57}L230 ${i * 34 + 37}M230 ${i * 34 - 57}L70 ${i * 34 + 37}"/>`).join("")}</g>`
+  + `<path d="M66 0V400M234 0V400" ${SEAM}/><path d="M59 0V400M241 0V400M36 0V400M264 0V400" ${STITCH}/><path d="M66 0V400" stroke="#fff" stroke-opacity="0.1" stroke-width="2"/>`);
+ART.seat.size = [256, 340];
+ART.card = (w, h, c = "#6b4a35", t = "#4a2c18") => svg(w, h, 700, 340, `<rect width="700" height="340" fill="${c}"/><rect width="700" height="70" fill="#19191a"/><path d="M0 72H700" ${SEAM}/><path d="M0 80H700" ${STITCH}/><rect y="108" width="700" height="44" fill="${t}"/><path d="M0 107H700M0 153H700" stroke="#c9ccd0" stroke-width="3.5"/>`
+  + `<rect x="95" y="112" width="120" height="34" rx="16" fill="#0d0d0e"/><path d="M104 128Q150 116 200 124" stroke="#d6d9dc" stroke-width="9" stroke-linecap="round" fill="none"/>`
+  + `<path d="M160 196Q170 180 200 180H560Q590 182 592 214Q500 236 210 232Q164 230 160 196Z" fill="#1c1c1e"/><path d="M174 190H578" ${STITCH}/><g fill="#0b0b0c"><rect x="196" y="188" width="24" height="15" rx="3"/><rect x="226" y="188" width="24" height="15" rx="3"/><rect x="256" y="188" width="24" height="15" rx="3"/></g><g stroke="#8d9398" stroke-width="2"><path d="M202 195H214M232 195H244M262 195H274"/></g>`
+  + `<circle cx="92" cy="268" r="50" fill="#101011"/><circle cx="92" cy="268" r="50" fill="none" stroke="#b9bdc1" stroke-width="3"/>${Array.from({ length: 6 }, (_, i) => `<circle cx="92" cy="268" r="${8 + i * 7}" fill="none" stroke="#2c2d2f" stroke-width="2.4" stroke-dasharray="3 3"/>`).join("")}<path d="M190 268H640V322H210Q190 318 190 268Z" fill="#000" opacity="0.35"/><path d="M182 260H648" ${STITCH}/>`);
+ART.card.size = [560, 272];
+const VENT = (x, y, rx, ry) => `<g transform="translate(${x} ${y}) scale(${rx / 50} ${ry / 50})"><circle r="50" fill="#c6c9cd"/><circle r="43" fill="#0c0c0d"/>${[-26, -13, 0, 13, 26].map(k => `<path d="M${-Math.sqrt(1700 - k * k)} ${k}H${Math.sqrt(1700 - k * k)}" stroke="#36383b" stroke-width="5"/>`).join("")}<circle r="10" fill="#9ea2a6"/></g>`;
+ART.vent = (w, h) => svg(w, h, 110, 110, `<rect width="110" height="110" fill="#161617"/>${VENT(55, 55, 52, 52)}`);
+ART.vent.size = [128, 128];
+// (as it's seen by the driver, the car's whole width across, four vents in the middle and one at each end)
+ART.dash = (w, h, c = "#6b4a35", t = "#4a2c18") => svg(w, h, 1660, 200, `<rect width="1660" height="200" fill="#1b1b1c"/><rect width="1660" height="100" fill="${t}"/><g fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="3">${Array.from({ length: 9 }, (_, i) => `<path d="M0 ${8 + i * 11}C300 ${2 + i * 12} 520 ${20 + i * 9} 830 ${8 + i * 11}S1400 ${16 + i * 9} 1660 ${6 + i * 11}"/>`).join("")}</g><path d="M0 101H1660" stroke="#c9ccd0" stroke-width="4"/>`
+  + [-210, -70, 70, 210].map(x => VENT(830 + x, 50, 44, 34)).join("") + VENT(100, 50, 44, 34) + VENT(1560, 50, 44, 34)
+  + `<rect x="600" y="116" width="460" height="34" rx="6" fill="#0a0a0b"/><g fill="#c9ccd0">${Array.from({ length: 10 }, (_, i) => `<rect x="${618 + i * 44}" y="128" width="26" height="4" rx="2"/>`).join("")}</g><rect x="0" y="160" width="1660" height="40" fill="${c}"/><path d="M0 166H1660" ${STITCH}/>`);
+ART.dash.size = [1280, 154];
+ART.spoke = (w, h) => svg(w, h, 120, 80, `<rect width="120" height="80" rx="10" fill="#b9bdc1"/><rect x="5" y="5" width="110" height="70" rx="8" fill="#141415"/><path d="M60 8V72M8 40H112" stroke="#3a3c3f" stroke-width="3"/><g stroke="#dfe2e5" stroke-width="4" fill="none"><path d="M24 22H42M33 13V31M78 22H96M24 58H42M80 52L92 58L80 64"/></g>`);
+ART.spoke.size = [120, 80];
+ART.round = (w, h) => svg(w, h, 200, 200, `<rect width="200" height="200" fill="#141415"/><circle cx="100" cy="100" r="98" fill="#c3c6ca"/><circle cx="100" cy="100" r="90" fill="#08090a"/><clipPath id="r"><rect x="24" y="48" width="152" height="92" rx="4"/></clipPath><g clip-path="url(#r)"><svg x="22" y="46" width="158" height="96" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">${ART.map(320, 180)}</svg></g><path d="M36 38A84 84 0 0 1 164 38" stroke="#d3322c" stroke-width="6" fill="none"/><g fill="#c9ccd0"><rect x="62" y="152" width="18" height="5"/><rect x="91" y="152" width="18" height="5"/><rect x="120" y="152" width="18" height="5"/></g><circle cx="100" cy="172" r="7" fill="#8b9096"/>`);
+ART.round.size = [256, 256];
+ART.dial = (w, h) => svg(w, h, 200, 200, `<rect width="200" height="200" fill="#141415"/><circle cx="100" cy="100" r="98" fill="#c3c6ca"/><circle cx="100" cy="100" r="89" fill="#0a0b0d"/>${Array.from({ length: 17 }, (_, i) => { const a = Math.PI * (0.75 + i * 1.5 / 16), q = i % 2 ? 76 : 70; return `<path d="M${100 + Math.cos(a) * q} ${100 + Math.sin(a) * q}L${100 + Math.cos(a) * 84} ${100 + Math.sin(a) * 84}" stroke="${i > 13 ? "#e23a30" : "#f2f4f5"}" stroke-width="${i % 2 ? 2 : 4}"/>` + (i % 2 ? "" : `<text x="${100 + Math.cos(a) * 56}" y="${106 + Math.sin(a) * 56}" font-family="sans-serif" font-size="17" fill="#f2f4f5" text-anchor="middle">${i / 2}</text>`); }).join("")}<path d="M100 100L62 138" stroke="#e8542a" stroke-width="5"/><circle cx="100" cy="100" r="11" fill="#2b2d30"/><rect x="72" y="132" width="56" height="24" rx="3" fill="#16324a"/>`);
+ART.dial.size = [192, 192];
+ART.keys = (w, h) => svg(w, h, 260, 90, `<rect width="260" height="90" rx="12" fill="#c3c6ca"/><rect x="5" y="5" width="250" height="80" rx="9" fill="#121213"/>${Array.from({ length: 5 }, (_, i) => `<rect x="${20 + i * 46}" y="22" width="34" height="46" rx="8" fill="${i === 2 ? "#a3231d" : "#a9adb2"}"/><rect x="${26 + i * 46}" y="28" width="22" height="16" rx="5" fill="#fff" opacity="0.35"/>`).join("")}`);
+ART.keys.size = [208, 72];
+// one glass right across: the driver's half, then the map
+ART.wide = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 1240 220" preserveAspectRatio="none"><rect width="1240" height="220" fill="#07090b"/>${DIALS}<svg x="680" y="14" width="540" height="192" viewBox="0 0 320 180" preserveAspectRatio="none">${ART.map(320, 180)}</svg></svg>`;
+ART.wide.size = [1024, 182];
 /** an air vent's slats */
 const vent = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#0d0d0e" stroke="#77736a" stroke-width="2"/>` + Array.from({ length: 5 }, (_, k) => `<path d="M${x + 5} ${y + (h * (k + 1)) / 6}H${x + w - 5}" stroke="#3a3936" stroke-width="3"/>`).join("");
 // a pickup's dashboard of the seventies, from the driver's side: the dials in their silver panel, then the radio, the heater's levers and the glovebox's strip
@@ -1395,30 +1450,38 @@ ART.card73.size = [480, 320];
 const clamp01 = x => Math.max(0, Math.min(1, x));
 
 /** does a face's front look towards a rule's `to`? */
-function faces(p, t, m, { to, across, print }) {
+function faces(p, t, m, { to, across, print, lean = 0.8 }) {
   const [a, b, c] = [0, 1, 2].map(k => { const i = p.I[t + k] * 3; return [p.P[i], p.P[i + 1], p.P[i + 2]]; });
   const n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
   if ((to[0] - m[0]) * n[0] + (to[1] - m[1]) * n[1] + (to[2] - m[2]) * n[2] <= 0) return false;
   // (a print only on what stands square to it)
-  return !print || Math.abs(n[across === "z" ? 0 : 2]) > 0.8;
+  return !print || Math.abs(n[across === "z" ? 0 : across === "top" ? 1 : 2]) > lean;
 }
 
 /** one of the pictures (`ART`) as a material of its own */
-async function printOf(doc, name) {
-  const [w, h] = ART[name].size, png = await sharp(Buffer.from(ART[name](w, h))).png().toBuffer();
+async function printOf(doc, name, lit = false) {
+  // (its colours after its name: "seat #6b4a35")
+  const [art, ...colours] = name.split(" "), [w, h] = ART[art].size, png = await sharp(Buffer.from(ART[art](w, h, ...colours))).png().toBuffer();
   const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const material = doc.createMaterial(name).setBaseColorTexture(doc.createTexture(name).setImage(new Uint8Array(png)).setMimeType("image/png")).setMetallicFactor(0).setRoughnessFactor(0.6);
-  return { material, mat: { name, base: [1, 1, 1, 1], emissive: [0, 0, 0], metal: 0, rough: 0.6, alpha: "OPAQUE", baseTex: { w, h, data }, emisTex: null, mrTex: null } };
+  const material = doc.createMaterial(name).setBaseColorTexture(doc.createTexture(name).setImage(new Uint8Array(png)).setMimeType("image/png")).setMetallicFactor(0).setRoughnessFactor(lit ? 0.25 : 0.6);
+  if (lit) material.setEmissiveTexture(material.getBaseColorTexture()).setEmissiveFactor([0.6, 0.6, 0.6]);
+  const pic = { w, h, data };
+  return { material, mat: { name, base: [1, 1, 1, 1], emissive: lit ? [0.6, 0.6, 0.6] : [0, 0, 0], metal: 0, rough: lit ? 0.25 : 0.6, alpha: "OPAQUE", baseTex: pic, emisTex: lit ? pic : null, mrTex: null } };
 }
 
 /** a picture with a square (u0 v0 u1 v1) filled: with `flat`, or the middle colour of a ring round it, or (`smooth`) shaded across from its four edges */
-async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = false, smooth = false) {
+async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = false, smooth = false, dim = 0) {
   const img = sharp(Buffer.from(bytes));
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, frac = x => x - Math.floor(x);
   const span = (a, b, n) => (b - a >= 1 ? [0, n - 1] : [Math.floor(frac(a) * n), Math.ceil((frac(a) + (b - a)) * n)]);
   const [x0, x1] = span(u0, u1, W), [y0, y1] = span(v0, v1, H);
   const pad = Math.max(2, Math.round((x1 - x0 + y1 - y0) * 0.08));
+  // (`dim`: what's there kept, only darker: a screen too bright to read)
+  if (dim) {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let a = 0; a < 3; a++) data[(y * W + x) * 4 + a] *= dim;
+    return sharp(data, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+  }
   let fill = flat;
   if (!fill) {
     const ring = [[], [], []];

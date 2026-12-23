@@ -353,11 +353,11 @@ export const HANDLING = {
     real: { to60: 8.5, quarter: [16.5, 140], top: 161, est: ["stop", "pad"] },
   },
   "C 63 Edition 507": {
-    says: "A big unblown V8 in a small coupe: howls to seven thousand, short and darty, its tail quick to move on the throttle",
+    says: "A big unblown V8 in a small coupe: howls to seven thousand, squats on its back wheels and leans on them, its tail quick to move on the throttle",
     front: 0.54, cg: 0.5, circle: 11.8, turns: 2.3, tyre: "summer", tyreR: 0.318, pad: 0.93, stop: 37, under: 1.9, spare: 0.03, cd: 0.34, area: 2.17,
     split: 0, centre: "open", frontDiff: "open", rearDiff: "lsd",
-    springs: { front: [1.75, 0.065, 0.06, 46], rear: [1.9, 0.07, 0.065, 48], roll: 2.6, damp: 1.05, anti: 0.65 },
-    shift: 0.1, stall: 1, lag: 0.03, slip: 1.6, esc: 11, nm: 0.92,
+    springs: { front: [1.6, 0.07, 0.065, 46], rear: [1.74, 0.075, 0.07, 48], roll: 3.0, damp: 1, anti: 0.6 },
+    shift: 0.1, stall: 1, lag: 0.03, slip: 1.9, esc: 15, nm: 0.92,
     real: { to60: 4.0, quarter: [12.3, 190], top: 280, est: ["quarter", "stop", "pad"] },
   },
   "C 63 S Coupe": {
@@ -417,11 +417,11 @@ export const HANDLING = {
     real: { to60: 6.3, quarter: [15.0, 146], top: 161, est: ["stop", "pad"] },
   },
   "IS F": {
-    says: "A small saloon with a big V8: howls past 6,000, snaps through eight gears, its tail ready to step out",
+    says: "A small saloon with a big V8, on springs hard enough to feel every joint in the road: flat and quick to turn, howls past 6,000, its electronics quick to tidy the tail",
     front: 0.54, cg: 0.52, circle: 10.2, turns: 2.9, tyre: "summer", tyreR: 0.331, pad: 0.91, stop: 36.6, under: 2.2, spare: 0.04, cd: 0.3, area: 2.2,
     split: 0, centre: "open", frontDiff: "open", rearDiff: "lsd",
-    springs: { front: [1.7, 0.065, 0.06, 45], rear: [1.85, 0.07, 0.065, 46], roll: 2.6, damp: 1.1, anti: 1 },
-    shift: 0.1, stall: 1.8, lag: 0.03, slip: 1.6, esc: 13, nm: 0.93,
+    springs: { front: [1.84, 0.06, 0.056, 45], rear: [1.98, 0.064, 0.06, 46], roll: 2.2, damp: 1.15, anti: 1.15 },
+    shift: 0.1, stall: 1.8, lag: 0.03, slip: 1.2, esc: 9, nm: 0.93,
     real: { to60: 4.4, quarter: [12.8, 182], top: 270, est: [] },
   },
   "K5 Blazer": {

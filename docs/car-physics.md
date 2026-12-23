@@ -54,7 +54,7 @@ plain set in `specs.ts`.
 | Sierra 1500 AT4X | A V8 truck in hiking boots: racing dampers hold it level over rough ground, lockers at both ends; soft-edged and slow to turn on its mud tyres | 2540 (58) | 0.78 | all-terrain | 35 % | lsd/lsd/locked | 3.3 |
 | Malibu | Light for a big family saloon: a small turbo on a belt that never shifts, soft, quiet and safe; its nose runs wide long before anything else happens | 1422 (61) | 0.56 | highway | front | open/open/open | 2.7 |
 | SVT Raptor (2010) | The first of the desert trucks: wide, tall, on long soft legs and knobbly tyres, an old V8 working hard to move it; floats, leans and stops in its own time | 2650 (56) | 0.78 | all-terrain | 30 % | open/lsd/locked | 3.4 |
-| C 63 Edition 507 | A big unblown V8 in a small coupe: howls to seven thousand, short and darty, its tail quick to move on the throttle | 1765 (54) | 0.5 | summer | rear | open/open/lsd | 2.3 |
+| C 63 Edition 507 | A big unblown V8 in a small coupe: howls to seven thousand, squats on its back wheels and leans on them, its tail quick to move on the throttle | 1765 (54) | 0.5 | summer | rear | open/open/lsd | 2.3 |
 | C 63 S Coupe | Twin turbos and wide hips: a wall of shove from low down, huge grip, a differential that thinks; quicker than it feels, calmer than the old one | 1830 (55) | 0.49 | summer | rear | open/open/lsd | 2.2 |
 | Mustang Boss 302 | A high-revving V8, a manual box and a live back axle: raw and loud, grips hard on a smooth road, hops and steps aside on a rough one | 1647 (55) | 0.51 | summer | rear | open/open/lsd | 2.6 |
 | Q5 45 TFSI | Tidy and sure-footed: snap gear changes, all four pulling it out of a bend, its heavy nose running wide first | 1835 (55) | 0.66 | highway | 60 % | open/lsd/open | 2.7 |
@@ -62,7 +62,7 @@ plain set in `specs.ts`.
 | X5 xDrive40i | A big six's smooth shove and rear-led four-wheel drive: flat, quick to turn for its weight, stops short | 2240 (50) | 0.7 | sport | 38 % | open/lsd/open | 2.3 |
 | Avalon Hybrid | Long, quiet and unhurried: the motor fills in from rest, the nose leads, nothing sudden ever happens | 1676 (60) | 0.55 | comfort | front | open/open/open | 2.7 |
 | Bronco 2-door | Short, tall and on big knobbly tyres: darts and pitches, its turbo six shoves, long to stop on tarmac | 2200 (54) | 0.79 | all-terrain | 35 % | open/lsd/lsd | 3.1 |
-| IS F | A small saloon with a big V8: howls past 6,000, snaps through eight gears, its tail ready to step out | 1714 (54) | 0.52 | summer | rear | open/open/lsd | 2.9 |
+| IS F | A small saloon with a big V8, on springs hard enough to feel every joint in the road: flat and quick to turn, howls past 6,000, its electronics quick to tidy the tail | 1714 (54) | 0.52 | summer | rear | open/open/lsd | 2.9 |
 | Continental Supersports | Two and a quarter tonnes flung by twelve cylinders through all four wheels: vast, planted, relentless | 2240 (57) | 0.5 | summer | 40 % | open/lsd/open | 2.6 |
 | K5 Blazer | A seventies truck on leaf springs and two solid axles: slow, vague, bouncing, leaning, and long to stop | 2070 (55) | 0.8 | all-terrain | 50 % | open/open/open | 3.4 |
 
@@ -117,7 +117,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Sierra 1500 AT4X | **5.9** (5.8) | 6.2 | **14.5 @ 155** (14.4 @ 154*) | **180** (180) | **44.7** (44.5*) | **0.71/0.71** (0.71*) | **14.4** (14.3) |
 | Malibu | **7.7** (7.8) | 8.2 | **16.1 @ 138** (16.4 @ 137) | **206** (210) | **39.7** (39.5) | **0.86/0.86** (0.86) | **11.5** (11.4*) |
 | SVT Raptor (2010) | **8.6** (8.5) | 9.2 | **16.6 @ 136** (16.5 @ 140) | **161** (161) | **49.8** (49*) | **0.69/0.69** (0.69*) | **13.6** (13.6) |
-| C 63 Edition 507 | **4.1** (4) | 4.3 | **12.3 @ 192** (12.3 @ 190*) | **280** (280) | **37.1** (37*) | **0.92/0.92** (0.93*) | **11.8** (11.8) |
+| C 63 Edition 507 | **4.0** (4) | 4.1 | **12.2 @ 192** (12.3 @ 190*) | **280** (280) | **37.1** (37*) | **0.92/0.92** (0.93*) | **11.9** (11.8) |
 | C 63 S Coupe | **3.9** (3.8) | 4.1 | **12.1 @ 193** (12 @ 195) | **290** (290) | **35.5** (35.5*) | **0.97/0.97** (0.98*) | **11.4** (11.3) |
 | Mustang Boss 302 | **4.2** (4.4) | 4.6 | **12.6 @ 184** (12.85 @ 182) | **249** (249) | **35.8** (35.3) | **0.93/0.93** (0.94) | **11.3** (11.2*) |
 | Q5 45 TFSI | **5.6** (5.6) | 5.9 | **14.3 @ 153** (14.2 @ 157) | **234** (237) | **41.7** (41.5*) | **0.83/0.83** (0.85*) | **11.9** (11.8) |
@@ -125,7 +125,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | X5 xDrive40i | **4.6** (4.5) | 4.9 | **13.4 @ 164** (13.15 @ 167) | **250** (250) | **41.1** (40.8) | **0.86/0.86** (0.89) | **12.7** (12.6) |
 | Avalon Hybrid | **7.8** (7.8) | 8.2 | **16.1 @ 142** (16 @ 146) | **180** (180) | **43.1** (42.5*) | **0.84/0.84** (0.84*) | **11.9** (11.8) |
 | Bronco 2-door | **6.3** (6.3) | 6.6 | **14.9 @ 149** (15 @ 146) | **161** (161) | **47.7** (47.1*) | **0.68/0.68** (0.7*) | **11.0** (10.9) |
-| IS F | **4.2** (4.4) | 4.4 | **12.6 @ 183** (12.8 @ 182) | **270** (270) | **36.9** (36.6) | **0.90/0.90** (0.91) | **10.3** (10.2) |
+| IS F | **4.4** (4.4) | 4.6 | **12.8 @ 183** (12.8 @ 182) | **270** (270) | **36.4** (36.6) | **0.90/0.90** (0.91) | **10.3** (10.2) |
 | Continental Supersports | **3.6** (3.8) | 3.8 | **12.1 @ 186** (12.2 @ 185) | **314** (329) | **36.0** (35.6) | **0.92/0.92** (0.92*) | **11.4** (11.3) |
 | K5 Blazer | **13.1** (13*) | 14.1 | **19.2 @ 115** (19.2 @ 115*) | **148** (150*) | **55.1** (54*) | **0.62/0.62** (0.63*) | **11.6** (11.5) |
 
@@ -171,7 +171,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | Sierra 1500 AT4X | 4.5 | 5.6 | 1.7 | 1.1 | 1.1 / 75 % | 6 | 0.0 | 3.6 / 113 |
 | Malibu | 3.3 | 4.4 | 2.6 | 1.1 | 1.9 / 90 % | 6 | 0.1 | 11.5 / 77 |
 | SVT Raptor (2010) | 4.3 | 6.4 | 2.7 | 1.6 | 1.1 / 61 % | 5 | 0.0 | 4.7 / 91 |
-| C 63 Edition 507 | 1.8 | 2.6 | 1.4 | 0.8 | 2.5 / 96 % | 5 | 0.6 | 17.1 / 57 |
+| C 63 Edition 507 | 1.8 | 3.0 | 1.8 | 1.0 | 2.1 / 94 % | 10 | 0.8 | 15.5 / 60 |
 | C 63 S Coupe | 1.7 | 2.3 | 1.4 | 0.8 | 2.4 / 96 % | 6 | 0.5 | 15.1 / 63 |
 | Mustang Boss 302 | 2.0 | 2.7 | 1.7 | 1.0 | 2.3 / 93 % | 5 | 0.5 | 15.1 / 59 |
 | Q5 45 TFSI | 2.9 | 4.2 | 2.5 | 1.6 | 2.0 / 87 % | 5 | 0.0 | 5.5 / 97 |
@@ -179,7 +179,7 @@ A car added after that change has no "before": its cells hold the one figure, as
 | X5 xDrive40i | 2.6 | 4.4 | 2.9 | 1.9 | 1.2 / 82 % | 5 | 0.3 | 5.7 / 99 |
 | Avalon Hybrid | 3.0 | 4.4 | 2.4 | 1.1 | 2.2 / 91 % | 6 | 0.0 | 22.1 / 52 |
 | Bronco 2-door | 4.3 | 6.5 | 4.9 | 2.8 | 1.0 / 76 % | 4 | 0.1 | 3.8 / 107 |
-| IS F | 2.1 | 2.6 | 1.4 | 0.8 | 3.4 / 96 % | 6 | 0.2 | 16.0 / 60 |
+| IS F | 2.1 | 2.2 | 1.1 | 0.6 | 2.8 / 93 % | 6 | 0.2 | 20.3 / 53 |
 | Continental Supersports | 2.3 | 3.2 | 2.6 | 1.9 | 2.1 / 92 % | 6 | 0.1 | 5.0 / 106 |
 | K5 Blazer | 5.2 | 4.8 | 2.1 | 1.1 | 1.2 / 81 % | 3 | 0.0 | 6.7 / 77 |
 

@@ -48,7 +48,7 @@
         "own": true
       },
       "door": true,
-      "v": "c87cec 4af4e0 9ae896"
+      "v": "04da99 339517 e1cdf2"
     },
     {
       "id": "bronco",
@@ -78,7 +78,7 @@
       },
       "size": {
         "length": 4.412,
-        "width": 2.218,
+        "width": 2.208,
         "height": 1.91
       },
       "wheelbase": 2.574,
@@ -97,7 +97,7 @@
         "own": true
       },
       "door": true,
-      "v": "5b9d5a 31063f c87801"
+      "v": "2ece3d 3b930e c4e685"
     },
     {
       "id": "captiva",
@@ -146,7 +146,7 @@
         "own": true
       },
       "door": true,
-      "v": "40f17a d6d702 f7b103"
+      "v": "556f69 e1e972 93df20"
     },
     {
       "id": "lc250",
@@ -293,7 +293,7 @@
         "own": true
       },
       "door": true,
-      "v": "dd65b6 b898f6 366685"
+      "v": "1bfbc1 63d030 eaa3b5"
     },
     {
       "id": "nx350h",
@@ -342,7 +342,7 @@
         "own": true
       },
       "door": true,
-      "v": "bc1a93 59b47f c62052"
+      "v": "84104e b5de4f 52e22e"
     },
     {
       "id": "q5",
@@ -391,7 +391,7 @@
         "own": true
       },
       "door": true,
-      "v": "1a8a44 f8bd94 e6249b"
+      "v": "7d1497 773e32 fa7aab"
     },
     {
       "id": "rav4",
@@ -489,7 +489,7 @@
         "own": true
       },
       "door": true,
-      "v": "778b6f fba967 25c380"
+      "v": "3ffb95 d751d7 0a81ae"
     },
     {
       "id": "x5",
@@ -538,7 +538,7 @@
         "own": true
       },
       "door": true,
-      "v": "432b71 312c56 8baf42"
+      "v": "0c0162 341809 e0f697"
     },
     {
       "id": "cayenne",
@@ -587,7 +587,7 @@
         "own": true
       },
       "door": true,
-      "v": "5b58d3 b5bab9 e61a24"
+      "v": "6e5d38 c58b6c c48800"
     },
     {
       "id": "escalade",
@@ -734,7 +734,7 @@
         "own": true
       },
       "door": true,
-      "v": "94197f 6c6dcf 5f3446"
+      "v": "58c00d b8fab8 c90661"
     },
     {
       "id": "lx700h",
@@ -881,7 +881,7 @@
         "own": true
       },
       "door": true,
-      "v": "62cb5c 22ee5a 90711d"
+      "v": "9f7389 12163b e20f86"
     },
     {
       "id": "canyon",
@@ -930,7 +930,7 @@
         "own": true
       },
       "door": true,
-      "v": "5f0a1c bc3e3b 5279ac"
+      "v": "fe59ae 358f92 9fc753"
     },
     {
       "id": "cybertruck",
@@ -1231,7 +1231,7 @@
         "own": true
       },
       "door": true,
-      "v": "3b6f03 a82d1f b3da59"
+      "v": "985d18 ccaf33 cae323"
     },
     {
       "id": "raptor-r",
@@ -1329,7 +1329,7 @@
         "own": true
       },
       "door": true,
-      "v": "70cde5 200326 fd3cf8"
+      "v": "6dd124 200326 877ee8"
     },
     {
       "id": "silverado",
@@ -1427,7 +1427,7 @@
         "own": true
       },
       "door": true,
-      "v": "b3d10e ebebc4 e06ad9"
+      "v": "5dec18 075cc4 27b501"
     },
     {
       "id": "bmw-330i",
@@ -1476,7 +1476,7 @@
         "own": true
       },
       "door": true,
-      "v": "c1887b 979110 88b824"
+      "v": "9385f7 819c5f bf7330"
     },
     {
       "id": "camry",
@@ -1525,7 +1525,7 @@
         "own": true
       },
       "door": true,
-      "v": "54c0b1 9261e6 e8885c"
+      "v": "c55e5f a9d3c8 fc7888"
     },
     {
       "id": "charger-hellcat",
@@ -1623,7 +1623,7 @@
         "own": true
       },
       "door": true,
-      "v": "fa8c68 dfa5b0 dfec21"
+      "v": "f73238 933cdb 7b7c72"
     },
     {
       "id": "ct5",
@@ -1668,11 +1668,11 @@
         [-0.809, -1.339]
       ],
       "steer": {
-        "at": [0.389, 0.915, 0.443],
+        "at": [0.389, 0.915, 0.444],
         "own": true
       },
       "door": true,
-      "v": "38c85c d351f5 a02aac"
+      "v": "33c7f1 d20255 fb35ea"
     },
     {
       "id": "es300h",
@@ -1721,7 +1721,7 @@
         "own": true
       },
       "door": true,
-      "v": "686497 a33136 1c0018"
+      "v": "67189c 854c29 3c4351"
     },
     {
       "id": "is-f",
@@ -1747,7 +1747,7 @@
         "engine": "v8",
         "redline": 6800,
         "springs": "sports",
-        "handling": {"front":0.54,"cg":0.52,"circle":10.2,"turns":2.9,"tyre":"summer","tyreR":0.331,"pad":0.91,"stop":36.6,"under":2.2,"spare":0.04,"cd":0.3,"area":2.2,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.7,0.065,0.06,45],"rear":[1.85,0.07,0.065,46],"roll":2.6,"damp":1.1,"anti":1},"shift":0.1,"stall":1.8,"lag":0.03,"slip":1.6,"esc":13,"nm":0.93}
+        "handling": {"front":0.54,"cg":0.52,"circle":10.2,"turns":2.9,"tyre":"summer","tyreR":0.331,"pad":0.91,"stop":36.6,"under":2.2,"spare":0.04,"cd":0.3,"area":2.2,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.84,0.06,0.056,45],"rear":[1.98,0.064,0.06,46],"roll":2.2,"damp":1.15,"anti":1.15},"shift":0.1,"stall":1.8,"lag":0.03,"slip":1.2,"esc":9,"nm":0.93}
       },
       "size": {
         "length": 4.66,
@@ -1770,7 +1770,7 @@
         "own": true
       },
       "door": true,
-      "v": "108a35 3aa033 424aab"
+      "v": "c86e6d 05ca0e e62e54"
     },
     {
       "id": "ls500h",
@@ -1819,7 +1819,7 @@
         "own": true
       },
       "door": true,
-      "v": "9e630a 0c0c57 fd819e"
+      "v": "02022b 5c734b 3c0653"
     },
     {
       "id": "malibu",
@@ -1868,7 +1868,7 @@
         "own": true
       },
       "door": true,
-      "v": "935ec3 69cb55 93cf91"
+      "v": "14ac48 3f3be0 7fea70"
     },
     {
       "id": "maybach",
@@ -1966,7 +1966,7 @@
         "own": true
       },
       "door": true,
-      "v": "eae0cb b867dd 60dc94"
+      "v": "139706 de820c d2e0c1"
     },
     {
       "id": "mini-jcw",
@@ -2015,7 +2015,7 @@
         "own": true
       },
       "door": true,
-      "v": "efa0b3 68408b df153d"
+      "v": "82cb5e 0d7872 5433c0"
     },
     {
       "id": "polo",
@@ -2064,7 +2064,7 @@
         "own": true
       },
       "door": true,
-      "v": "24c841 2f6e1d d11f0f"
+      "v": "6bd51e 9dce11 56b7fa"
     },
     {
       "id": "c63-507",
@@ -2090,7 +2090,7 @@
         "engine": "v8",
         "redline": 7200,
         "springs": "sports",
-        "handling": {"front":0.54,"cg":0.5,"circle":11.8,"turns":2.3,"tyre":"summer","tyreR":0.318,"pad":0.93,"stop":37,"under":1.9,"spare":0.03,"cd":0.34,"area":2.17,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.75,0.065,0.06,46],"rear":[1.9,0.07,0.065,48],"roll":2.6,"damp":1.05,"anti":0.65},"shift":0.1,"stall":1,"lag":0.03,"slip":1.6,"esc":11,"nm":0.92}
+        "handling": {"front":0.54,"cg":0.5,"circle":11.8,"turns":2.3,"tyre":"summer","tyreR":0.318,"pad":0.93,"stop":37,"under":1.9,"spare":0.03,"cd":0.34,"area":2.17,"split":0,"centre":"open","rearDiff":"lsd","springs":{"front":[1.6,0.07,0.065,46],"rear":[1.74,0.075,0.07,48],"roll":3,"damp":1,"anti":0.6},"shift":0.1,"stall":1,"lag":0.03,"slip":1.9,"esc":15,"nm":0.92}
       },
       "size": {
         "length": 4.707,
@@ -2113,7 +2113,7 @@
         "own": true
       },
       "door": true,
-      "v": "4fd4a1 71b858 ecf581"
+      "v": "717523 e84468 271653"
     },
     {
       "id": "c63s-coupe",
@@ -2162,7 +2162,7 @@
         "own": true
       },
       "door": true,
-      "v": "16f844 7afad7 f4e49b"
+      "v": "d7ae92 57d532 4f9e4c"
     },
     {
       "id": "continental",
@@ -2211,7 +2211,7 @@
         "own": true
       },
       "door": true,
-      "v": "f0b1b0 597944 f2ce41"
+      "v": "19a81c b3c9ce 8397df"
     },
     {
       "id": "m4",
@@ -2260,7 +2260,7 @@
         "own": true
       },
       "door": true,
-      "v": "39826f d0f8bc 23ed04"
+      "v": "e91ab4 d0f8bc ed0086"
     },
     {
       "id": "mustang-96",
@@ -2309,7 +2309,7 @@
         "own": true
       },
       "door": true,
-      "v": "ea4560 3d6d38 b84fde"
+      "v": "79f8f9 02ed64 ec5797"
     },
     {
       "id": "mustang-boss",
@@ -2358,7 +2358,7 @@
         "own": true
       },
       "door": true,
-      "v": "0d0cc1 f4bb40 a4d297"
+      "v": "e83f8e 74b1ad 81604a"
     },
     {
       "id": "s63-coupe",
@@ -2407,7 +2407,7 @@
         "own": true
       },
       "door": true,
-      "v": "2fa74c cd5403 b5a3e7"
+      "v": "2761d0 bf4ba0 8d00da"
     },
     {
       "id": "s65-coupe",
@@ -2456,7 +2456,7 @@
         "own": true
       },
       "door": true,
-      "v": "dc0705 d6e048 adb25e"
+      "v": "ce0a55 be900b 6bbb77"
     },
     {
       "id": "express-van",
