@@ -1,0 +1,141 @@
+/* The game's menu (settingsMenu.ts): the map screen's grey glass, standing at the left with the game
+   beside it. No blur behind it: the game's still drawn there, and it would cost every frame. */
+.gm { --gm-line: rgb(232 236 240 / 0.16); --gm-on: rgb(63 224 255 / 0.28); --gm-edge: rgb(63 224 255 / 0.7); --gm-cyan: #3fe0ff; position: absolute; inset: 0; z-index: 1000; color: #fff; font: 500 15px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; background: linear-gradient(90deg, rgb(8 20 36 / 0.5), rgb(8 20 36 / 0.12) 62%, rgb(8 20 36 / 0)); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; animation: gm-in 0.16s ease-out; }
+.gm [hidden], .gm[hidden] { display: none !important; }
+@keyframes gm-in { from { opacity: 0; } }
+.gm-panel { position: absolute; left: max(20px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); bottom: max(20px, env(safe-area-inset-bottom)); width: min(400px, calc(100% - 40px)); display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; border: 1px solid rgb(232 236 240 / 0.3); border-radius: 16px; background: rgb(46 52 60 / 0.86); box-shadow: 0 12px 40px rgb(0 0 0 / 0.34); }
+.gm[data-screen="settings"] .gm-panel, .gm[data-screen="controls"] .gm-panel, .gm[data-screen="credits"] .gm-panel { width: min(780px, calc(100% - 40px)); }
+.gm[data-screen="controls"] .gm-panel { width: min(940px, calc(100% - 40px)); }
+/* (the short lists: only as tall as they are) */
+.gm[data-screen="home"] .gm-panel { bottom: auto; max-height: calc(100% - 40px); }
+
+.gm-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 20px; border-bottom: 1px solid var(--gm-line); }
+.gm-head h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.2; }
+.gm-names { flex: 1; min-width: 0; }
+.gm-sub { margin: 2px 0 0; font-size: 13px; color: rgb(255 255 255 / 0.68); }
+.gm button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.gm-round { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.22); background: rgb(255 255 255 / 0.1); }
+.gm-back { margin-left: -6px; }
+.gm svg:not(.pad-icon) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+.gm-main { flex: 1; min-height: 0; display: flex; }
+.gm-side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.gm-tabs { flex: none; width: 158px; display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; border-right: 1px solid var(--gm-line); overflow: auto; scrollbar-width: none; }
+.gm-tabs::-webkit-scrollbar { display: none; }
+.gm .gm-tab { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: none; text-align: left; font-weight: 600; color: rgb(255 255 255 / 0.76); white-space: nowrap; }
+.gm .gm-tab.on { background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); color: #fff; }
+.gm-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 12px; display: flex; flex-direction: column; gap: 5px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
+.gm-body > * { flex: none; }
+
+/* a row: its name, and at the right what it's set to */
+.gm-row { display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 4px 8px 4px 14px; border: 1px solid transparent; border-radius: 10px; background: rgb(255 255 255 / 0.055); cursor: pointer; }
+.gm-row.on { background: var(--gm-on); border-color: var(--gm-edge); }
+.gm-label { flex: 1; min-width: 0; font-weight: 600; }
+.gm-word { flex: none; color: rgb(255 255 255 / 0.78); font-variant-numeric: tabular-nums; }
+.gm-knob { flex: none; position: relative; width: 44px; height: 24px; margin-right: 6px; border-radius: 12px; border: 1px solid rgb(255 255 255 / 0.3); box-sizing: border-box; background: rgb(0 0 0 / 0.24); transition: background 0.14s; }
+.gm-knob::after { content: ""; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: rgb(255 255 255 / 0.7); transition: transform 0.14s; }
+.gm-row.yes .gm-knob { background: var(--gm-cyan); border-color: var(--gm-cyan); }
+.gm-row.yes .gm-knob::after { transform: translateX(20px); background: #fff; }
+.gm-pick { flex: none; display: flex; align-items: center; width: 246px; }
+.gm-arrow { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; }
+.gm .gm-arrow:disabled { opacity: 0.22; cursor: default; }
+.gm-value { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; font-weight: 600; white-space: nowrap; }
+.gm-pips { display: flex; gap: 4px; }
+.gm-pips i { width: 14px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / 0.24); }
+.gm-pips i.on { background: #fff; }
+.gm-row.on .gm-pips i.on { background: var(--gm-cyan); }
+.gm-bar { flex: none; position: relative; width: 246px; height: 40px; cursor: ew-resize; touch-action: pan-y; }
+.gm-bar > span { position: absolute; left: 10px; right: 10px; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: rgb(255 255 255 / 0.22); }
+.gm-bar i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: #fff; }
+.gm-bar i::after { content: ""; position: absolute; right: -9px; top: -6px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.4); }
+.gm-row.on .gm-bar i { background: var(--gm-cyan); }
+.gm-go { flex: none; display: grid; opacity: 0.6; }
+.gm-note { margin: 0; padding: 2px 14px 8px; font-size: 13px; line-height: 1.4; color: rgb(255 255 255 / 0.66); }
+.gm-reset { background: none; }
+.gm-reset .gm-label { font-weight: 500; color: rgb(255 255 255 / 0.76); }
+.gm-row.gm-reset:not(.on) + .gm-reset { margin-top: -4px; }
+.gm-body .gm-row:not(.gm-reset) + .gm-reset { margin-top: 10px; }
+
+/* the first screen, and the viewpoints: a name, and under it a line */
+.gm-item, .gm-place { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; padding: 9px 12px 9px 16px; }
+.gm-item .gm-label { font-size: 16.5px; }
+.gm-item .gm-word, .gm-place .gm-word { grid-column: 1; grid-row: 2; font-size: 13px; color: rgb(255 255 255 / 0.66); }
+.gm-item .gm-word:empty { display: none; }
+.gm-item .gm-go { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.gm-first .gm-go { display: none; }
+
+/* what the picked row does; and what waits for a restart */
+.gm-about { flex: none; margin: 0; padding: 10px 20px 12px; min-height: 40px; border-top: 1px solid var(--gm-line); font-size: 13.5px; line-height: 1.45; color: rgb(255 255 255 / 0.82); }
+.gm .gm-wait { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin: 0 12px 12px; padding: 6px 8px 6px 16px; border: 1px solid rgb(255 200 110 / 0.5); border-radius: 10px; background: rgb(255 190 90 / 0.16); text-align: left; }
+.gm .gm-wait.on { border-color: #ffc46b; background: rgb(255 190 90 / 0.34); }
+.gm-wait b { flex: none; padding: 7px 14px; border-radius: 999px; background: #ffc46b; color: #2a1d08; font-weight: 700; font-size: 14px; }
+.gm-hints { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 18px; min-height: 40px; box-sizing: border-box; padding: 6px 16px; background: #2b3139; border-top: 1px solid var(--gm-line); color: #e6eaee; font-size: 13px; line-height: 1.2; }
+.gm-hints > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.gm-hints .pad-icon, .gm dt .pad-icon { margin: 0; }
+.gm kbd { min-width: 1.5em; padding: 1px 6px; box-sizing: border-box; border-radius: 5px; background: rgb(255 255 255 / 0.12); border: 1px solid rgb(255 255 255 / 0.24); color: #fff; font: 600 12px/1.5 system-ui, sans-serif; text-align: center; white-space: nowrap; }
+
+/* every control */
+.gm-groups { columns: 2; column-gap: 14px; }
+.gm-groups section { break-inside: avoid; margin: 0 0 14px; padding: 10px 14px 12px; border-radius: 12px; background: rgb(255 255 255 / 0.055); }
+.gm-groups h2, .gm-credits h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: rgb(255 255 255 / 0.62); }
+.gm-groups dl { display: grid; grid-template-columns: minmax(64px, auto) 1fr; gap: 7px 14px; margin: 0; align-items: center; }
+.gm-groups dt { display: flex; flex-wrap: wrap; gap: 4px; max-width: 130px; }
+.gm-groups dd { margin: 0; font-size: 14px; line-height: 1.3; color: rgb(255 255 255 / 0.88); }
+
+.gm-credits { padding: 4px 8px; font-size: 14px; line-height: 1.5; user-select: text; -webkit-user-select: text; }
+.gm-credits h2 { margin-top: 22px; }
+.gm-credits h3 { margin: 14px 0 4px; font-size: 14px; }
+.gm-credits p, .gm-credits ul { margin: 0 0 8px; }
+.gm-credits a { color: #8fe9ff; overflow-wrap: anywhere; }
+.gm-credits code { font-size: 12px; opacity: 0.7; overflow-wrap: anywhere; }
+.gm-credits .wide { overflow-x: auto; }
+.gm-credits table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.gm-credits th, .gm-credits td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--gm-line); text-align: left; vertical-align: top; }
+
+/* (a finger leaves its last button hovered) */
+@media (hover: hover) {
+  .gm-round:hover { background: rgb(255 255 255 / 0.22); }
+  .gm .gm-tab:not(.on):hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+  .gm-arrow:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
+}
+/* while it's up: nothing of the game's over the view but the picture (and the frame rate) */
+.menu-open .t-top, .menu-open .touch, .menu-open .minimap, .menu-open .hint, .menu-open .help, .menu-open .drive-gauge, .menu-open .drive-prompt, .menu-open .lift-panel { display: none; }
+
+/* with a finger: bigger to hit, and a phone's own sizes */
+.touch-ui .gm-row { min-height: 48px; font-size: 16px; }
+.touch-ui .gm-round { width: 44px; height: 44px; }
+.touch-ui .gm-arrow { width: 46px; height: 44px; }
+.touch-ui .gm-bar { height: 44px; }
+.touch-ui .gm-bar i::after { width: 24px; height: 24px; top: -9px; right: -12px; }
+.touch-ui .gm .gm-tab { min-height: 44px; font-size: 16px; }
+
+/* a phone held sideways: the height is what's short */
+@media (max-height: 520px) {
+  .gm-panel, .gm[data-screen="home"] .gm-panel { top: max(10px, env(safe-area-inset-top)); bottom: max(10px, env(safe-area-inset-bottom)); max-height: none; }
+  .gm[data-screen="home"] .gm-panel { bottom: auto; max-height: calc(100% - 20px); width: min(620px, calc(100% - 40px)); }
+  .gm[data-screen="settings"] .gm-panel { width: min(640px, calc(100% - max(20px, env(safe-area-inset-left)) - max(20px, env(safe-area-inset-right)))); }
+  .gm[data-screen="controls"] .gm-panel, .gm[data-screen="credits"] .gm-panel { width: calc(100% - max(20px, env(safe-area-inset-left)) - max(20px, env(safe-area-inset-right))); }
+  .gm-head { padding: 6px 8px 6px 16px; }
+  .gm-head h1 { font-size: 18px; }
+  .gm-sub { margin: 0; }
+  .gm-tabs { width: 134px; padding: 4px 8px; gap: 0; }
+  .gm .gm-tab, .touch-ui .gm .gm-tab { min-height: 42px; padding: 0 10px; }
+  .gm-body { padding: 8px; }
+  .gm[data-screen="home"] .gm-body { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .gm-about { padding: 7px 16px 8px; min-height: 0; font-size: 13px; line-height: 1.35; }
+  .gm-pick, .gm-bar { width: 200px; }
+  .gm .gm-wait { min-height: 44px; margin: 0 8px 8px; }
+}
+/* narrow, a phone upright: the pages along the top, the panel as wide as the screen */
+@media (max-width: 620px) {
+  .gm .gm-panel, .gm[data-screen] .gm-panel { left: max(10px, env(safe-area-inset-left)); width: calc(100% - 20px); top: max(10px, env(safe-area-inset-top)); bottom: max(10px, env(safe-area-inset-bottom)); }
+  .gm[data-screen="home"] .gm-panel { bottom: auto; }
+  .gm-main { flex-direction: column; }
+  .gm-tabs { flex-direction: row; width: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--gm-line); }
+  .gm-side { flex: 1; }
+  .gm-pick, .gm-bar { width: 176px; }
+  .gm-groups { columns: 1; }
+  .gm-slider { flex-wrap: wrap; row-gap: 0; padding-top: 10px; }
+  .gm-slider .gm-bar { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .gm, .gm-knob, .gm-knob::after { animation: none; transition: none; } }

@@ -75,8 +75,13 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 4p
 .pn-group[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .pn-group > .pn-row { padding: 0 10px; }
 .fps { bottom: auto; top: 12px; left: auto; right: 12px; }
+.fps.rate { background: rgb(52 58 66 / 0.66); color: #fff; }
 
 /* notices (a controller connected) */
+/* a short reminder of the controls, for the first seconds */
+.hint { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 7px 14px; border-radius: 999px; background: rgb(52 58 66 / 0.66); color: #fff; font-size: 13px; pointer-events: none; animation: toast-in 0.25s ease-out; }
+.hint[hidden], .fps[hidden] { display: none; }
+.hint > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .toasts { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; pointer-events: none; z-index: 5; }
 .toast { padding: 7px 14px; border-radius: 999px; background: rgb(20 26 34 / 0.82); color: #fff; font-size: 13px; animation: toast-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s; }
 .toast.out { opacity: 0; transform: translateY(-6px); }
@@ -190,9 +195,9 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .t-top-btn:active { transform: scale(0.94); background: var(--ui-bg-held); }
 .t-top-btn[hidden] { display: none; }
 .t-top-btn svg { display: block; margin: 0 auto; }
-.t-top.paused .t-top-btn[title="Pause"] { background: var(--ui-bg-held); color: #fff; }
+.t-top.paused .t-top-btn[title="Menu"] { background: var(--ui-bg-held); color: #fff; }
 .t-fps { padding: 4px 8px; border-radius: 10px; background: var(--ui-bg); color: var(--ui-ink); font: 600 11px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
-.t-fps:empty { display: none; }
+.t-fps:empty, .t-fps[hidden] { display: none; }
 /* the keyboard's help, the readout and the frame counter don't belong on a phone; the panel opens over the game when asked */
 .touch-ui .help, .touch-ui .hud, .touch-ui .fps { display: none; }
 .touch-ui .panel { display: none; }

@@ -22,6 +22,13 @@ export interface CameraSettings {
 
 export const CAMERA: CameraSettings = { distance: 3.6, shoulder: 0.45, height: 0.9, fov: 55, follow: 10 };
 
+/**
+ * What the player's settings have to say to both cameras, this one and the driving one: how much a
+ * knock shakes the view (0 … 1 of the game's own), whether speed widens it, and how wide it is to
+ * start with (degrees on foot; the driving one goes by it too, a little wider).
+ */
+export const COMFORT = { shake: 1, widen: true, fov: CAMERA.fov };
+
 const MIN_PITCH = -0.55, MAX_PITCH = 1.25;
 
 export class FollowCamera {
@@ -248,7 +255,7 @@ export class FollowCamera {
     // a jolt: a quick, smooth wobble of where it looks (and a little of where it is)
     if (this.trauma > 0 && dt > 0) {
       this.shakeT += dt;
-      const t = this.shakeT, a = this.trauma * this.trauma * (1 - k);
+      const t = this.shakeT, a = this.trauma * this.trauma * (1 - k) * COMFORT.shake;
       const n = (f: number, o: number) => Math.sin(t * f + o) * 0.6 + Math.sin(t * f * 2.3 + o * 1.7) * 0.4;
       look.x += n(31, 0) * 0.045 * a; look.y += n(29, 2) * 0.045 * a; look.z += n(33, 4) * 0.045 * a;
       pos.y += n(27, 6) * 0.015 * a;

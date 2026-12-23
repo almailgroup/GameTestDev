@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { options } from "../core/options";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
 import { carEnergy, emptyHearing, emptyMix, mixAt, panOf, VOICES, type Hearing, type Mix, type Source } from "./mix";
 import { Density, nearestOf, SegmentIndex } from "./places";
@@ -39,7 +40,6 @@ export interface Surroundings {
 /** the weather and the hour, as Environment has them */
 export interface Sky { timeOfDay: number; now: { wind: number; windX: number; windZ: number; dust: number } }
 
-const PREFS = "nation965.sound.v1";
 /** the recordings: file name, and the voices that play it */
 const CLIPS = { chatter: "souq-chatter", grill: "grill-sizzle", waves: "waves-seawall", fire: "fire-crackle" } as const;
 type Clip = keyof typeof CLIPS;
@@ -84,13 +84,10 @@ export class Soundscape {
   private readonly buttons: HTMLButtonElement[] = [];
 
   constructor(private readonly world: Surroundings) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(PREFS) ?? "null") as { on?: boolean; volume?: number } | null;
-      if (typeof saved?.on === "boolean") this.on = saved.on;
-      if (Number.isFinite(saved?.volume)) this.volume = Math.max(0, Math.min(1, saved!.volume!));
-    } catch { /* nothing saved */ }
-    const q = new URLSearchParams(location.search).get("sound");
-    if (q === "0" || q === "1") this.on = q === "1";
+    // (kept with the player's other settings; changed there, by N or by a button, it's heard at once)
+    this.on = options.get("sound.on");
+    this.volume = options.get("sound.volume");
+    options.on("sound", () => this.follow());
     this.highways = new SegmentIndex(world.roads.filter(r => r.kind === "highway"));
     this.mains = new SegmentIndex(world.roads.filter(r => r.kind === "main"));
     const busy: Record<string, number> = { browse: 1, queue: 1.4, chat: 1, sit: 0.8, stroll: 0.6, wait: 0.25 };
@@ -113,19 +110,23 @@ export class Soundscape {
 
   /** Turn sound off or on (and keep the choice). */
   toggle(on = !this.on): boolean {
-    this.on = on;
-    this.save();
-    if (on) this.start();
-    this.settle();
-    for (const b of this.buttons) this.label(b);
+    options.set("sound.on", on);
     this.onToggle?.(on);
     return on;
   }
 
   setVolume(v: number): void {
-    this.volume = Math.max(0, Math.min(1, v));
-    this.save();
+    options.set("sound.volume", Math.max(0, Math.min(1, v)));
+  }
+
+  /** as the settings have it now */
+  private follow(): void {
+    const was = this.on;
+    this.on = options.get("sound.on");
+    this.volume = options.get("sound.volume");
+    if (this.on && !was) this.start();
     this.settle();
+    if (this.on !== was) for (const b of this.buttons) this.label(b);
   }
 
   /** A button that turns sound off and on, showing which it is (for the phone's top bar). */
@@ -469,10 +470,6 @@ export class Soundscape {
       ch.pan?.pan.setTargetAtTime(v.pan, now, 0.08);
       if (ch.filter && ch.hi > 0) ch.filter.frequency.setTargetAtTime(ch.lo * Math.pow(ch.hi / ch.lo, v.tone), now, 0.3);
     }
-  }
-
-  private save(): void {
-    try { localStorage.setItem(PREFS, JSON.stringify({ on: this.on, volume: this.volume })); } catch { /* private mode */ }
   }
 
   private label(b: HTMLButtonElement): void {

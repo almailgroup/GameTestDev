@@ -1,3 +1,4 @@
+import { devOption } from "./dev";
 import { refreshFromFrames, snapRefresh, type Quality } from "./device";
 import { everyFor, limitsFor } from "./pacing";
 import type { FramePipeline, Picture } from "./pipeline";
@@ -170,7 +171,7 @@ function sane(v: { [K in keyof Kept]?: unknown }): Partial<Kept> {
 }
 
 /** the address's own (`?graphics= ?aa= ?upscale= ?scale= ?sharp= ?fps=`): for the visit only */
-function asked(q: URLSearchParams): Partial<Kept> {
+function asked(q: { get(name: string): string | null }): Partial<Kept> {
   const num = (k: string) => { const s = q.get(k)?.toLowerCase(); return s === "auto" ? null : s ? Number(s) : undefined; };
   return sane({ quality: q.get("graphics")?.toLowerCase(), aa: q.get("aa")?.toLowerCase(), upscale: q.get("upscale")?.toLowerCase(), scale: num("scale"), sharpness: num("sharp"), limit: num("fps") });
 }
@@ -204,7 +205,7 @@ export class GraphicsSetting {
       const f = s?.found as Partial<Found> | undefined;
       if (f && [f.at, f.of, f.top, f.thin, f.every].every(n => typeof n === "number" && Number.isFinite(n) && n >= 0)) this.found = f as Found;
     } catch { /* nothing kept, or not ours */ }
-    const q = new URLSearchParams(query);
+    const q = { get: (name: string) => devOption(name, query) };
     this.visit = asked(q);
     this.viaTarget = q.get("route") === "target";
   }

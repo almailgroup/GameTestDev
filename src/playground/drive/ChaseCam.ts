@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { Handover, Picture, type View } from "../../engine/core/Handover";
+import { CAMERA, COMFORT } from "../../engine/core/FollowCamera";
 import { chaseYaw, turnToward } from "../../engine/vehicle/logic";
+
+/** the view at the wheel is this much wider than on foot, degrees */
+const WIDER = 58 - CAMERA.fov;
 
 /**
  * The camera with a vehicle: getting in, driving, getting out, one orbit throughout.
@@ -215,7 +219,7 @@ export class ChaseCam {
     // looks at are on the same upright line through the middle, so turning the view round swings it
     // evenly about the vehicle's centre, not about a point off its nose
     this.look.set(this.pivot.x, this.pivot.y + RAISE * s, this.pivot.z);
-    let fov = 58 + Math.min(14, fast * 0.22);
+    let fov = COMFORT.fov + WIDER + (COMFORT.widen ? Math.min(14, fast * 0.22) : 0);
     if (board) fov = board.fov + (fov - board.fov) * s;
     if (this.handover.active) {
       fov = this.handover.apply(dt, pos, this.look, fov, yawNow);
@@ -228,7 +232,7 @@ export class ChaseCam {
     // (shaken: a quick wobble of the eye and where it looks, dying away)
     if (this.jolt > 1e-3) {
       this.joltT += dt;
-      const j = this.jolt, t = this.joltT * 31;
+      const j = this.jolt * COMFORT.shake, t = this.joltT * 31;
       this.camera.position.x += Math.sin(t) * j; this.camera.position.y += Math.sin(t * 1.37 + 1) * j * 0.6; this.camera.position.z += Math.sin(t * 0.83 + 2) * j;
       A.y += Math.sin(t * 1.13 + 3) * j * 0.4;
       this.jolt *= Math.exp(-dt * 5);

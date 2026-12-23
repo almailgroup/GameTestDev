@@ -1,3 +1,5 @@
+import { devOption } from "./dev";
+
 /**
  * What the device is and how much it can draw: a phone or tablet (touch first) gets a lighter
  * picture (smaller shadows, cheaper clouds, fewer people and cars, nearer detail) and
@@ -30,7 +32,7 @@ export interface Quality {
 
 /** Is this a touch-first device (a phone or tablet, no mouse)? */
 export function touchFirst(search = location.search, mm: (q: string) => boolean = q => matchMedia(q).matches): boolean {
-  const forced = new URLSearchParams(search).get("mobile");
+  const forced = devOption("mobile", search);
   if (forced === "1" || forced === "true") return true;
   if (forced === "0" || forced === "false") return false;
   return mm("(pointer: coarse)") && !mm("(any-pointer: fine)");

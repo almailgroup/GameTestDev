@@ -1,3 +1,4 @@
+import { devOption } from "../../core/dev";
 import { fromSeed, type BodyParams } from "../params";
 import { DRESSES, personFor, type DressName } from "./look";
 
@@ -17,7 +18,7 @@ export const isDress = (s: string | null): s is DressName => !!s && Object.hasOw
 
 /** the setting, or what the address asks for */
 export function playerWears(search = typeof location === "undefined" ? "" : location.search): PlayerWears {
-  const asked = new URLSearchParams(search).get("player");
+  const asked = devOption("player", search);
   return asked === "mannequin" || isDress(asked) ? asked : PLAYER_WEARS;
 }
 

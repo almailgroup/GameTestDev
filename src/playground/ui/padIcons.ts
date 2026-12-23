@@ -48,7 +48,7 @@ function menu(): string {
   return svg(24, `<circle cx="12" cy="12" r="10.5" fill="#1d2227" stroke="#8a939c" stroke-width="1"/><path d="M7 8.5 H17 M7 12 H17 M7 15.5 H17" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>`, "Menu button");
 }
 
-/** The icon for a button by its name in PAD_HELP (A, LB, RT, LS, L3, ↑, ← →, View, Menu ...). */
+/** The icon for a button by its name in controls.ts (A, LB, RT, LS, L3, ↑, ← →, View, Menu ...). */
 export function padIcon(name: string): string {
   if (name in FACE) return face(name);
   if (name === "LB" || name === "RB") return bumper(name);

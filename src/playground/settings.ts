@@ -1,4 +1,5 @@
 import { FOOT_IK, type FootIKSettings } from "../engine/animation/FootIK";
+import { devMode } from "../engine/core/dev";
 import { CAMERA, type CameraSettings } from "../engine/core/FollowCamera";
 import { TUNING, type Tuning } from "../engine/player/locomotion";
 import { PUNCH, type PunchSettings } from "../engine/combat/Punch";
@@ -7,7 +8,7 @@ import { FIGHT, type FightSettings } from "./crowd/Crowd";
 import { FLAG, type FlagSettings } from "./world/flag";
 
 /**
- * Every number the playtest can tune, in one place: movement, feet, camera and gravity. The
+ * Every number the developer tools can tune, in one place: movement, feet, camera and gravity. The
  * objects are shared with the engine, so a change applies at once. Kept on this device between
  * visits, and can be copied out as JSON to share or paste back.
  */
@@ -53,8 +54,10 @@ export function apply(into: DevSettings, from: unknown): void {
   if (typeof f.gravity === "number" && f.gravity > 0) into.gravity = f.gravity;
 }
 
-export function load(): DevSettings {
+/** The numbers as the game has them; with the developer tools (`?dev=1`), as they were left there. */
+export function load(tuned = devMode()): DevSettings {
   const s = defaults();
+  if (!tuned) return s;
   try { apply(s, JSON.parse(localStorage.getItem(KEY) ?? "null")); } catch { /* keep the defaults */ }
   return s;
 }
