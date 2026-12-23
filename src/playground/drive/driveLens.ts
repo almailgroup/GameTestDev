@@ -41,6 +41,8 @@ export interface LensFrame {
   traffic: { near(x: number, z: number, r: number): Seen[] } | null;
   /** the heat of midday (0 … 1) */
   heat: number;
+  /** how much it's night, 0 … 1 */
+  night: number;
   /** photo mode's blur, 0 … 1 (null: not in it) */
   photo: number | null;
   /** something else has the camera (flying over the map) */
@@ -94,6 +96,7 @@ export class DriveLens {
     const [near, far] = focusFor(v, camera.position.distanceTo(at), this.car.half.z * 2, lens.focus);
     lens.near = near * this.dof;
     lens.far = far * this.dof;
+    lens.sky = 0.4 * (1 - Math.min(1, f.night * 2));
     lens.motion = this.motion;
     lens.heat = 1.7 * f.heat * Math.max(this.dof, this.motion);
     lens.over = Math.max(0.5, camera.position.y - (at.y - this.car.half.y));

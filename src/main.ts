@@ -821,7 +821,7 @@ async function start(): Promise<void> {
     // (under the map there's nothing to see: the game isn't drawn)
     if (!mapScreen?.open) {
       env.render(real);
-      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, photo: acts.photoOn ? acts.photo.blur : null, away: !!hover?.active });
+      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: !!hover?.active });
       pipeline.render(scene, camera);
     }
     acts.photo.afterRender();

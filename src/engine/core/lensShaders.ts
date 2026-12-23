@@ -30,6 +30,8 @@ uniform vec4 uView;
 uniform vec4 uFocus;
 // pixels of the scene: the blur very near, and far off; the longest a movement's drawn; and what a full alpha means
 uniform vec4 uBlur;
+// how much of the far blur the open sky gets, 0 … 1 (stars are no bigger for it; and wires, which are drawn on the sky and leave no depth, stay wires)
+uniform float uSky;
 // a point as the eye sees it now, where the last picture had it (clip space); and how much of that way is drawn
 uniform mat4 uBack;
 uniform float uShutter;
@@ -44,6 +46,7 @@ vec3 pointAt(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * uView.xy * d, -d
 // how far out of focus something d m off is, pixels: under 0 nearer than the focus
 float focusAt(float d) {
   if (uFocus.x < 0.0) return clamp(uFocus.w * (d - vFocus) / d, -uBlur.x, uBlur.y);
+  if (d > uView.w * 0.97) return uBlur.y * uSky;
   return uBlur.y * smoothstep(uFocus.z, uFocus.w, d) - uBlur.x * (1.0 - smoothstep(uFocus.x, uFocus.y, d));
 }
 
@@ -125,6 +128,8 @@ uniform vec2 uHalfPx;
 // how many taps: for the blur itself, and for what's very near spreading over it
 uniform ivec2 uTaps;
 out vec4 outColor;
+// (one texel as it is, never mixed with the next: half of a sharp one and half of a blurred one would pass for something else)
+vec4 tap(vec2 uv) { return texelFetch(uSrc, clamp(ivec2(uv / uHalfPx), ivec2(0), textureSize(uSrc, 0) - 1), 0); }
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   // (in this half picture, and in the whole one: an odd size doesn't halve)
@@ -145,8 +150,8 @@ void main() {
   for (int i = 0; i < uTaps.x; i++) {
     float k = float(i) + 0.5, r = sqrt(k * per) * R, a = k * 2.399963;
     vec2 o = vec2(cos(a), sin(a)) * r * uPx + v * (fract(k * 0.618034) - 0.5);
-    vec4 s = textureLod(uSrc, uv + o, 0.0);
-    float b = abs(s.a - 0.75) * 4.0 * uBlur.w, w = smoothstep(0.15, 0.5, s.a);
+    vec4 s = tap(uv + o);
+    float b = abs(s.a - 0.75) * 4.0 * uBlur.w, w = s.a < 0.25 ? 0.0 : 1.0;
     // (what's in front of the focus lets what's behind it through; the rest takes only what's blurred as far as this)
     w *= fill ? 0.05 + b : c < 0.0 ? 1.0 : clamp(b - r + 1.0, 0.0, 1.0);
     sum += light(s.rgb) * w; n += w;
@@ -158,8 +163,8 @@ void main() {
     vec3 near = vec3(0.0); float each = 1.0 / float(uTaps.y);
     for (int i = 0; i < uTaps.y; i++) {
       float k = float(i) + 0.5, r = sqrt(k * each) * uBlur.x, a = k * 2.399963 + 1.3;
-      vec4 s = textureLod(uSrc, uv + vec2(cos(a), sin(a)) * r * uPx, 0.0);
-      float w = s.a < 0.45 ? 0.0 : clamp((0.75 - s.a) * 4.0 * uBlur.w - r + 1.0, 0.0, 1.0);
+      vec4 s = tap(uv + vec2(cos(a), sin(a)) * r * uPx);
+      float b = (0.75 - s.a) * 4.0 * uBlur.w, w = s.a < 0.25 ? 0.0 : smoothstep(0.3, 1.2, b) * clamp(b - r + 1.0, 0.0, 1.0);
       near += light(s.rgb) * w; over += w;
     }
     if (over > 0.0) { near /= over; over *= each; if (c > -0.4) soft = mix(soft, near, mix(1.0, over, blurred)); else over = 0.0; }

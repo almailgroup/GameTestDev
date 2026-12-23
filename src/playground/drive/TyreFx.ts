@@ -122,7 +122,7 @@ export class TyreFx {
       if (this.wet < 0.6 && (sp > 2 || slide > 1.5)) { rate = soft[1] * (Math.min(26, sp) + slide * 1.4) / 10 * (front ? 0.45 : 1) * (1 - this.wet); colour = soft[2]; size = 0.26 + Math.min(0.5, sp * 0.02 + slide * 0.03); life = 1.5 + this.rnd() * 1.4; up = 0.6 + Math.min(1.6, slide * 0.18); }
     } else if (this.wet > 0.3) {
       if (sp > 5) { rate = this.wet * Math.min(18, sp * 0.6) * (front ? 0.7 : 1); kind = SPRAY; colour = 0xc9d2da; size = 0.16 + sp * 0.007; life = 0.45 + this.rnd() * 0.3; up = 1 + sp * 0.05; back = 0.5; }
-    } else if (slide > SLIDE_SMOKES) { rate = Math.min(24, (slide - SLIDE_SMOKES) * 3.2 + 4) * Math.min(1.2, press); kind = SMOKE; colour = 0xdfe0e3; size = 0.22 + Math.min(0.34, slide * 0.03); life = 1.3 + this.rnd() * 1.5; up = 0.4; back = 0.15; }
+    } else if (slide > SLIDE_SMOKES) { rate = Math.min(34, (slide - SLIDE_SMOKES) * 4.2 + 5) * Math.min(1.2, press); kind = SMOKE; colour = 0xdfe0e3; size = 0.22 + Math.min(0.34, slide * 0.03); life = 1.3 + this.rnd() * 1.5; up = 0.4; back = 0.15; }
     // (braked as hard as they'll take, the anti-lock on and off: a wisp from each)
     else if (abs > ABS_SHOWS && sp > ABS_SMOKES) { rate = 7 * Math.min(1.2, press); kind = SMOKE; colour = 0xd9dadd; size = 0.16; life = 0.7 + this.rnd() * 0.6; up = 0.3; back = 0.1; }
     w.owe[i] = rate > 0 ? Math.min(3, w.owe[i]! + rate * this.few * this.room * dt) : 0;

@@ -34,7 +34,7 @@ void main() {
   float t = 0.45 * (1.0 - exp(-age / 0.45));
   vec3 p = iFrom.xyz + iVel.xyz * t + uWind * (age - t * 0.6) * (kind > 1.5 ? 0.15 : 0.8);
   p.y += kind < 0.5 ? 0.35 * age - 0.05 * age * age : kind < 1.5 ? 0.42 * age : -2.2 * age * age * 0.5;
-  float size = size0 * (kind < 0.5 ? 1.0 + 3.4 * sqrt(u) : kind < 1.5 ? 0.7 + 4.2 * sqrt(u) : 1.0 + 1.2 * u);
+  float size = size0 * (kind < 0.5 ? 1.0 + 3.2 * sqrt(u) : kind < 1.5 ? 0.8 + 3.9 * sqrt(u) : 1.0 + 1.2 * u);
   vec4 mv = viewMatrix * vec4(p, 1.0);
   float d = -mv.z;
   // (never more than a part of the picture, however near)
@@ -53,7 +53,7 @@ void main() {
   gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   // (in fast, out slow; none right at the eye or far off; thinner the more it's spread)
   float a = smoothstep(0.0, 0.07, u) * pow(1.0 - u, 1.4) * smoothstep(0.8, 3.0, d) * (1.0 - smoothstep(110.0, 170.0, d));
-  vCol = vec4(iLook.rgb, a * (kind < 0.5 ? 0.5 : kind < 1.5 ? 0.62 : 0.4));
+  vCol = vec4(iLook.rgb, a * (kind < 0.5 ? 0.62 : kind < 1.5 ? 0.8 : 0.45));
   vSeed = vec3(fract(iFrom.w * 13.7), fract(iFrom.x * 3.1 + iFrom.w * 5.3), age * 0.03);
 }`;
 const FRAG = /* glsl */ `
@@ -69,15 +69,16 @@ void main() {
   if (r2 > 1.0) discard;
   // (its noise turns with it: a large slow one that shapes it, a small one that frays it)
   vec2 q = mat2(vTurn.x, vTurn.y, -vTurn.y, vTurn.x) * vUv;
-  float big = texture2D(uNoise, q * 0.11 + vSeed.xy + vSeed.z).r, small = texture2D(uNoise, q * 0.27 - vSeed.yx - vSeed.z * 1.7).r;
-  float thick = (1.0 - r2) * (0.25 + 1.5 * big * big + 0.5 * small) - 0.34 * (1.0 - small) * r2;
-  float a = vCol.a * smoothstep(0.02, 0.75, thick) * smoothstep(0.0, 0.5, vOver);
+  float big = texture2D(uNoise, q * 0.2 + vSeed.xy + vSeed.z).r, small = texture2D(uNoise, q * 0.55 - vSeed.yx - vSeed.z * 1.7).r;
+  // (thinned from outside in, more where the noise is low: it's torn there, and never a disc)
+  float n0 = 0.6 * big + 0.4 * small, thick = 1.0 - r2 - 1.7 * (0.78 - n0);
+  float a = vCol.a * smoothstep(0.0, 0.8, thick) * smoothstep(0.0, 0.6, vOver);
   if (a < 0.004) discard;
   // the light on its side, as on a ball the noise has dented; and through it, against the sun
-  vec3 n = normalize(vec3(vUv + (vec2(big, small) - 0.5) * 0.9, 0.35 + sqrt(1.0 - r2)));
+  vec3 n = normalize(vec3(vUv + (vec2(big, small) - 0.5) * 1.6, 0.35 + sqrt(1.0 - r2)));
   vec3 to = (viewMatrix * vec4(uDir, 0.0)).xyz;
   float lit = 0.5 + 0.5 * dot(n, to), through = max(-to.z, 0.0);
-  vec3 c = vCol.rgb * (uSun * (0.12 + 0.78 * lit * lit + 0.5 * through * through * (1.0 - 0.6 * thick)) + uSky * (0.8 + 0.3 * vUv.y));
+  vec3 c = vCol.rgb * (uSun * (0.12 + 0.78 * lit * lit + 0.5 * through * through * (1.0 - 0.6 * clamp(thick, 0.0, 1.0))) + uSky * (0.8 + 0.3 * vUv.y));
   gl_FragColor = vec4(c, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -133,7 +133,7 @@ describe("when the game's seen through it", () => {
     d.level = 2;
     let share = 0, speed = 0, photo: number | null = null, away = false;
     const c = camera(), out: number[] = [];
-    const go = (s: number, dt = 1 / 60) => { for (let t = 0; t < s; t += dt) { c.position.z += speed * dt; d.update({ dt, camera: c, drive: { lensBox: k => { k.at.copy(c.position).add(new THREE.Vector3(0, -2, 8)); k.half.set(1, 0.8, 2.4); return share; }, status: { speed } }, traffic: null, heat: 1, photo, away } satisfies LensFrame); out.push(lens.far); } };
+    const go = (s: number, dt = 1 / 60) => { for (let t = 0; t < s; t += dt) { c.position.z += speed * dt; d.update({ dt, camera: c, drive: { lensBox: k => { k.at.copy(c.position).add(new THREE.Vector3(0, -2, 8)); k.half.set(1, 0.8, 2.4); return share; }, status: { speed } }, traffic: null, heat: 1, night: 0, photo, away } satisfies LensFrame); out.push(lens.far); } };
     return { states, lens, opts, d, go, out, warmed, set share(v: number) { share = v; }, set speed(v: number) { speed = v; }, set photo(v: number | null) { photo = v; }, set away(v: boolean) { away = v; } };
   };
 

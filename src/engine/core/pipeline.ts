@@ -279,7 +279,7 @@ export class FramePipeline {
   private feedLens(name: PassName, u: Record<string, THREE.IUniform>, from: THREE.WebGLRenderTarget): void {
     const l = this.lens, { width: w, height: h } = from, k = h / 1000, half = this.targets.get("half")!;
     u.uDepth!.value = this.scene!.depthTexture;
-    u.uView!.value = l.view; u.uFocus!.value = l.focus; u.uBack!.value = l.back; u.uShutter!.value = l.shutter;
+    u.uView!.value = l.view; u.uFocus!.value = l.focus; u.uBack!.value = l.back; u.uShutter!.value = l.shutter; u.uSky!.value = l.sky;
     u.uBox!.value = l.boxes; u.uBoxes!.value = l.count;
     u.uBlur!.value.set(l.near * k, l.far * k, l.longest * k, Math.max(0.5, l.near * k, l.far * k));
     u.uSrc!.value = name === "lens-gather" ? half.texture : from.texture;
@@ -334,7 +334,7 @@ function makePass(name: PassName): THREE.ShaderMaterial {
   const v2 = () => new THREE.Vector2(), v4 = () => new THREE.Vector4();
   // (a step of a level or two in the night sky isn't an edge to sharpen)
   const spare = { SPARE_GRADIENTS: 1 };
-  const lens = (fragmentShader: string, more: Record<string, unknown> = {}) => own(fragmentShader, { uDepth: null, uView: v4(), uFocus: v4(), uBlur: v4(), uBack: new THREE.Matrix4(), uShutter: 0, uBox: null, uBoxes: 0, uPx: v2(), ...more }, {}, LENS_VERT);
+  const lens = (fragmentShader: string, more: Record<string, unknown> = {}) => own(fragmentShader, { uDepth: null, uView: v4(), uFocus: v4(), uBlur: v4(), uBack: new THREE.Matrix4(), uShutter: 0, uSky: 0, uBox: null, uBoxes: 0, uPx: v2(), ...more }, {}, LENS_VERT);
   switch (name) {
     case "lens-half": return lens(LENS_HALF);
     case "lens-gather": return lens(LENS_GATHER, { uHalfPx: v2(), uTaps: v2() });

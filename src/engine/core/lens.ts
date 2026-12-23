@@ -43,6 +43,8 @@ export class Lens {
   near = 0;
   far = 0;
   longest = 14;
+  /** how much of the far blur the open sky gets, 0 … 1 */
+  sky = 0.4;
   /** how strong the movement's blur is, 0 … 1 */
   motion = 0;
   /** the heat over the road: how far it bends what's seen through it (thousandths of the height), and the eye's height over that road, m */
