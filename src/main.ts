@@ -207,7 +207,7 @@ async function start(): Promise<void> {
   if (failaka) lamps.add(failaka.lamps, terrainAt);
   // (the stadiums' floodlights: big white ones, their glow seen from across the city; their light on the pitch is with the other lamps')
   const floods = metro?.floods.length ? new NightLights(scene, { range: quality.mobile ? 2400 : 4200, map: null, color: "#f2f6ff", size: 4 }) : null;
-  if (floods) { floods.add(metro!.floods, terrainAt); lamps.add(metro!.floods, terrainAt, false, true); }
+  if (floods) { floods.add(metro!.floods, terrainAt); lamps.add(metro!.floods, terrainAt, false, "mast"); }
   // (and the new places on the map screen's list)
   if (kuwait && metro) for (const s of metro.spots) if (s.name in metro.placeSites || s.name.startsWith("Ferry to") || s.name === "Al-Sadaqua Walsalam Stadium") kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });
   if (kuwait && failaka) for (const s of failaka.spots) kuwait.info.places.push({ name: s.name, x: s.x, z: s.z });

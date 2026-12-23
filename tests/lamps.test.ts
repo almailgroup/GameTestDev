@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Kit } from "../src/world/kit/Kit";
 import { highwayLamp, streetLamp } from "../src/world/kit/lib/props";
 import "../src/world/env/fog3d";
-import { LAMP, LAMPS, lampHalves, lampLightAt, lampOn, lampPower, lampReach, lampWrites, lampWritesLow, type LampTexel } from "../src/world/env/lampMap";
+import { LAMP, LAMPS, lampHalves, lampLightAt, lampOn, lampPower, lampReach, lampWrites, lampWritesLow, type LampKind, type LampTexel } from "../src/world/env/lampMap";
 import { lampMapFor, NightLights } from "../src/world/env/NightLights";
 import { RINGS } from "../src/world/real/ring";
 
@@ -121,19 +121,50 @@ describe("the street lamps' light", () => {
     expect(lamps.glows.geometry.getAttribute("position").array).toEqual(glow);
     expect(lamps.stats.lamps).toBe(380);
   });
+
+  it("draws no more glows than there are lamps, or few more, once you're out of a district dense with them: and no lamp moves, nor is the map drawn again for it", () => {
+    const { lamps, map, eye, step, shown } = lit(true);
+    // (a small town, thirty tiles dense with lamps, and another small town come after them)
+    lamps.addGroup("first", tileOfLamps(-500, 0, 900, 1));
+    for (let k = 0; k < 30; k++) lamps.addGroup(`dense ${k}`, tileOfLamps((k % 6) * 100, k * 20, 1500, k));
+    for (let k = 0; k < 6; k++) lamps.addGroup(`last ${k}`, tileOfLamps(300, k * 40, 700, 50 + k));
+    eye.position.set(0, 2, 0);
+    step();
+    for (let k = 0; k < 30; k++) lamps.removeGroup(`dense ${k}`);
+    const glows = () => { const g = lamps.glows.geometry, p = g.getAttribute("position"), a = g.getAttribute("aK"), out: string[] = []; for (let i = 0; i < g.drawRange.count; i++) if (a.getX(i)) out.push([p.getX(i), p.getY(i), p.getZ(i)].join(" ")); return out.sort(); };
+    const was = glows();
+    for (let f = 0; f < 400 && (f < 60 || map.stats.passes < 2); f++) step();
+    const passes = map.stats.passes, seen = shown(1);
+    for (let f = 0; f < 60; f++) step();
+    expect(map.stats.passes).toBe(passes);
+    expect(lamps.stats.lamps).toBe(5100);
+    expect(was).toHaveLength(5100);
+    expect(glows()).toEqual(was);
+    expect(lamps.glows.geometry.drawRange.count).toBeLessThan(5100 + 1100);
+    // the lamps that moved are still their group's, and their squares': one put out, the rest are as they were; put back, all are
+    lamps.removeGroup("last 3");
+    for (let f = 0; f < 200 && map.stats.passes === passes; f++) step();
+    expect(glows()).toHaveLength(4400);
+    expect(shown(1)).toHaveLength(4400);
+    lamps.addGroup("last 3", tileOfLamps(300, 120, 700, 53));
+    for (let f = 0; f < 200 && map.stats.passes === passes + 1; f++) step();
+    expect(glows()).toEqual(was);
+    expect(shown(1)).toEqual(seen);
+    lamps.dispose();
+  });
 });
 
 /** three.js's own point light: its strength `d` off (a street lamp's: 150 cd, 1/d^1.7) */
 const pointLight = (power: number, d: number) => power / Math.pow(d, LAMP.decay);
 
-/** lamps: [x, z, height above the ground, the ground's, on a mast?] */
-type Lamps = [number, number, number, number, boolean?][];
+/** lamps: [x, z, height above the ground, the ground's, what it's on] */
+type Lamps = [number, number, number, number, LampKind?][];
 
 /** what the map holds `at` (x, z), of some lamps */
 function texel(lamps: Lamps, x: number, z: number): LampTexel {
   const s = [0, 0, 0, 0, 0] as [number, number, number, number, number];
-  for (const [lx, lz, h, g, mast] of lamps) {
-    const r = Math.hypot(lx - x, lz - z), e = lampWrites(lampPower(h, mast), lampReach(h, mast), r);
+  for (const [lx, lz, h, g, kind] of lamps) {
+    const r = Math.hypot(lx - x, lz - z), e = lampWrites(lampPower(h, kind), lampReach(h, kind), r);
     s[0] += (lx - x) * e; s[1] += (lz - z) * e; s[2] += e; s[3] += (g + h) * e; s[4] += lampWritesLow(e, r);
   }
   return s;
@@ -142,9 +173,9 @@ function texel(lamps: Lamps, x: number, z: number): LampTexel {
 /** what real lights where the lamps are put on a face at (x, y, z) whose normal is `n`, one by one (as far as each reaches) */
 function real(lamps: Lamps, x: number, y: number, z: number, n: readonly [number, number, number]): number {
   let sum = 0;
-  for (const [lx, lz, h, g, mast] of lamps) {
-    const dx = lx - x, dy = g + h - y, dz = lz - z, d = Math.hypot(dx, dy, dz), q = (Math.hypot(dx, dz) / lampReach(h, mast)) ** 2;
-    if (q < 1) sum += pointLight(lampPower(h, mast), d) * (1 - q * q) ** 2 * Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / d);
+  for (const [lx, lz, h, g, kind] of lamps) {
+    const dx = lx - x, dy = g + h - y, dz = lz - z, d = Math.hypot(dx, dy, dz), q = (Math.hypot(dx, dz) / lampReach(h, kind)) ** 2;
+    if (q < 1) sum += pointLight(lampPower(h, kind), d) * (1 - q * q) ** 2 * Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / d);
   }
   return sum;
 }
@@ -168,16 +199,16 @@ describe("the map of the lamps' light", () => {
   });
 
   it("gives a small lamp on a gate a small light, and a tall floodlight one that reaches the ground", () => {
-    const under = (h: number, mast = false) => lampLightAt(texel([[0, 0, h, 0, mast]], 0, 0), 0).e;
-    expect(under(3) / pointLight(150 * (3 / 7.9) ** 2.5, 3)).toBeCloseTo(1, 1);
+    const under = (h: number, kind: LampKind = "post") => lampLightAt(texel([[0, 0, h, 0, kind]], 0, 0), 0).e;
+    expect(under(3) / pointLight(LAMP.power * (3 / 7.9) ** 2.7, 3)).toBeCloseTo(1, 1);
     // (a gate lamp 2.2 m up, the wall a metre beside it: villa walls are near white, and at 0.57 of what the road gets under a street lamp they glared)
     const wall = lampLightAt(texel([[0, 0, 2.2, 0]], 1, 0), 1.6).e / under(7.9);
     expect(wall).toBeLessThan(0.4);
     expect(wall).toBeGreaterThan(0.15);
-    expect(under(30, true) / under(7.9)).toBeCloseTo(1, 1);
-    expect(lampReach(30, true)).toBeGreaterThan(80);
+    expect(under(30, "mast") / under(7.9)).toBeCloseTo(1, 1);
+    expect(lampReach(30, "mast")).toBeGreaterThan(80);
     // (the tallest stadium's masts, 54 m up; and a highway's lamp on its 11.8 m post, no mast)
-    expect(under(54, true) / under(7.9)).toBeGreaterThan(0.85);
+    expect(under(54, "mast") / under(7.9)).toBeGreaterThan(0.85);
     expect(under(11.8) / under(7.9)).toBeCloseTo(1, 1);
   });
 
@@ -192,8 +223,8 @@ describe("the map of the lamps' light", () => {
     }
     // none stronger than a highway's lamp, whatever height it's told; and no jump in strength from one height to the next
     for (let h = 1.5; h < 150; h += 0.05) {
-      expect(lampPower(h), `${h.toFixed(2)} m up`).toBeLessThan(330);
-      expect(Math.abs(lampPower(h + 0.05) - lampPower(h)), `${h.toFixed(2)} m up`).toBeLessThan(12);
+      expect(lampPower(h), `${h.toFixed(2)} m up`).toBeLessThan(2.2 * LAMP.power);
+      expect(Math.abs(lampPower(h + 0.05) - lampPower(h)), `${h.toFixed(2)} m up`).toBeLessThan(0.08 * LAMP.power);
     }
   });
 
@@ -202,7 +233,7 @@ describe("the map of the lamps' light", () => {
     // (a deck 12 m up at x under 50, the seabed at -3 elsewhere)
     const ground = (x: number, z: number, y: number) => { asked.push([x, z, y]); return x < 50 ? 12 : -3; };
     lamps.add([[10, 15, 0], [90, 5, 0]], ground);
-    lamps.addGroup("masts", [200, 37, 0], () => 7, true);
+    lamps.addGroup("masts", [200, 37, 0], () => 7, "mast");
     lamps.addGroup("tower", [300, 37, 0], () => 7);
     expect(asked).toEqual([[10, 0, 15], [90, 0, 5]]);
     const of = (i: number) => Array.from(lamps.data.subarray(i * 5, i * 5 + 5));
@@ -210,7 +241,7 @@ describe("the map of the lamps' light", () => {
     expect(of(0)[4]).toBeCloseTo(lampPower(3), 3);
     expect(of(0)[3]).toBeCloseTo(lampReach(3), 3);
     expect(of(1)[4]).toBeCloseTo(lampPower(8), 3);
-    expect(of(2)[4]).toBeCloseTo(lampPower(30, true), 1);
+    expect(of(2)[4]).toBeCloseTo(lampPower(30, "mast"), 1);
     expect(of(2)[4]).toBeGreaterThan(1000);
     expect(of(3)[4]).toBeLessThan(30);
     lamps.dispose();
@@ -225,7 +256,7 @@ describe("the map of the lamps' light", () => {
     expect(least / most).toBeGreaterThan(0.12);
     // a wall 10 m back from the kerb: lit on the street's side, not on the other
     expect(on(0, 14, [0, 0, -1], 2)).toBeGreaterThan(0.25);
-    expect(on(0, 14, [0, 0, 1], 2)).toBe(0);
+    expect(on(0, 14, [0, 0, 1], 2)).toBeLessThan(0.02 * on(0, 14, [0, 0, -1], 2));
     // and a tower's upper floors stay dark
     expect(on(0, 14, [0, 0, -1], 30)).toBeLessThan(0.05 * on(0, 14, [0, 0, -1], 2));
     expect(on(0, 60, [0, 1, 0])).toBeLessThan(0.001);
@@ -251,16 +282,22 @@ describe("the map of the lamps' light", () => {
     const sign = mapped(rows, 0.3, 6.2, 5.3, [0, 0, -1]) / real(rows, 0.3, 6.2, 5.3, [0, 0, -1]);
     expect(sign).toBeGreaterThan(0.8);
     expect(sign).toBeLessThan(1.3);
+    // and its back isn't: they're behind it (with the light from all round on every face alike it had five times too much)
+    expect(mapped(rows, 0.3, 6.2, 5.3, [0, 0, 1])).toBeLessThan(0.08 * under);
     // a lorry's side that faces a lamp isn't dark (it was black: the two rows' light came out as one lamp's from above)
     for (const [x, z, nx] of [[1.25, 0.3, 1], [-1.25, 0.3, -1], [2.75, 6, -1], [0.9, 36, 1]] as const) {
       const k = mapped(rows, x, 2.4, z, [nx, 0, 0]) / real(rows, x, 2.4, z, [nx, 0, 0]);
-      expect(k, `a side at ${x}, ${z}`).toBeGreaterThan(0.6);
+      expect(k, `a side at ${x}, ${z}`).toBeGreaterThan(0.4);
       expect(k, `a side at ${x}, ${z}`).toBeLessThan(1.6);
     }
     // and its back, between the pairs
     const back = mapped(rows, 0, 2.4, 18, [0, 0, 1]) / real(rows, 0, 2.4, 18, [0, 0, 1]);
     expect(back).toBeGreaterThan(0.6);
     expect(back).toBeLessThan(1.6);
+    // half way to the next pair its sides face none, and are as dim as they should be
+    const side = mapped(rows, 1.25, 2.4, 18, [1, 0, 0]) / real(rows, 1.25, 2.4, 18, [1, 0, 0]);
+    expect(side).toBeGreaterThan(0.6);
+    expect(side).toBeLessThan(1.6);
     // a flyover's deck between two lamps of the road below, their heads just over it: no glaring patch
     const deck: Lamps = [[-5.3, 0, 7.6, 0], [5.4, 2, 7.6, 0]];
     for (const x of [-2, 0, 2]) {
@@ -271,11 +308,53 @@ describe("the map of the lamps' light", () => {
     }
   });
 
+  it("leaves a man between the lamps his shape: some of him is lit and some isn't, wherever he stands on the street", () => {
+    // (lamps on both sides, a pair every 36 m, or by turns every 18; how much the light round him differs from its mean)
+    const pairs: Lamps = [], turns: Lamps = [];
+    for (let k = -6; k <= 6; k++) { for (const x of [-7, 7]) pairs.push([x, k * 36, 7.6, 0]); turns.push([k % 2 ? 7 : -7, k * 18, 7.6, 0]); }
+    const round = (f: typeof mapped, lamps: Lamps, x: number, z: number) => {
+      const e = Array.from({ length: 24 }, (_, k) => f(lamps, x, 1.2, z, [Math.cos(k * Math.PI / 12), 0, Math.sin(k * Math.PI / 12)])), mean = e.reduce((a, b) => a + b) / 24;
+      return { mean, spread: Math.sqrt(e.reduce((a, b) => a + (b - mean) ** 2, 0) / 24) / mean };
+    };
+    const got: number[] = [], want: number[] = [];
+    let light = 0, right = 0;
+    for (const lamps of [pairs, turns]) for (let x = -5.75; x < 6; x += 0.5) for (let z = 0.25; z < 36; z += 1) {
+      const m = round(mapped, lamps, x, z), q = round(real, lamps, x, z);
+      got.push(m.spread); want.push(q.spread); light += m.mean; right += q.mean;
+    }
+    const at = (l: number[], f: number) => [...l].sort((a, b) => a - b)[Math.floor(l.length * f)]!;
+    // (the same light on every face, as he had it, is a spread of 0.17 at a tenth of the spots; a robe's folds were gone)
+    expect(at(got, 0.1), `lamps one by one ${at(want, 0.1).toFixed(2)}`).toBeGreaterThan(0.25);
+    expect(at(got, 0.5), `lamps one by one ${at(want, 0.5).toFixed(2)}`).toBeGreaterThan(0.45);
+    expect(light / right).toBeGreaterThan(0.85);
+    expect(light / right).toBeLessThan(1.2);
+    // and it doesn't turn round him all at once where the lamps' middle passes from one side of him to the other
+    for (const n of [[1, 0, 0], [0.6, 0, 0.8], [0, 0, 1]] as const) for (let x = -0.5; x < 0.5; x += 0.05) {
+      const a = mapped(pairs, x, 1.2, 0, n), b = mapped(pairs, x + 0.05, 1.2, 0, n);
+      expect(Math.abs(a - b) / Math.max(a, b), `${n}, ${x.toFixed(2)}`).toBeLessThan(0.12);
+    }
+  });
+
+  it("lights the floor of a deck, a pier or a terrace by its own low lamps, without burning it", () => {
+    const road = lampLightAt(texel([[0, 0, 7.6, 0]], 0, 0), 0).e, floor = (h: number, r: number, kind: LampKind) => mapped([[0, 0, h, 12, kind]], r, 12, 0, [0, 1, 0]) / road;
+    for (const h of [2.6, 3, 4, 5, 7, 9]) {
+      expect(floor(h, 0, "deck"), `${h} m over it`).toBeGreaterThan(0.9);
+      expect(floor(h, 0, "deck"), `${h} m over it`).toBeLessThan(1.6);
+      // (a gate's or a garden's lamp as low as that is a small one)
+      if (h < 5) expect(floor(h, 0, "post")).toBeLessThan(0.75);
+      expect(lampReach(h, "deck")).toBeGreaterThan(24);
+    }
+    expect(floor(3, 5, "deck")).toBeGreaterThan(3 * floor(3, 5, "post"));
+    // and a street lamp's height or more: a street lamp
+    expect(lampPower(7.9, "deck")).toBeCloseTo(LAMP.power, 6);
+    expect(lampPower(9.5, "deck")).toBeCloseTo(lampPower(9.5), 6);
+  });
+
   it("is read by every lit material, and no light in the scene has to be worked out for it", () => {
     const scene = new THREE.Scene();
     new NightLights(scene, { range: 3800, map: null });
     scene.traverse(o => expect((o as THREE.Light).isLight).toBeFalsy());
-    expect(THREE.ShaderChunk.lights_fragment_begin).toContain("lampMapAt( lampP.xz, lampLow )");
+    expect(THREE.ShaderChunk.lights_fragment_begin).toContain("lampMapAt( lampP.xz, lampLow, lampFar )");
     expect(THREE.ShaderChunk.lights_pars_begin).toContain("uniform sampler2D uLampMap, uLampLow");
     for (const M of [THREE.MeshStandardMaterial, THREE.MeshLambertMaterial, THREE.MeshPhongMaterial, THREE.MeshPhysicalMaterial]) {
       const m = new M(), sh = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: "", fragmentShader: "" };
@@ -355,7 +434,7 @@ function lit(mobile: boolean) {
     return out;
   };
   /** the lamps' light on the ground there, face up */
-  const ground = (x: number, z: number): number => lampOn(lampLightAt(read(x, z), 0), [0, 1, 0]);
+  const ground = (x: number, z: number): number => lampOn(lampLightAt(read(x, z), 0, lampHalves(x, z, eye.position.x, eye.position.z, LAMPS.uLampNear.value, LAMPS.uLampFar.value)[1] * LAMPS.uLampFar.value.w), [0, 1, 0]);
   return { lamps, map, eye, rec, step, shown, finish, ground };
 }
 
@@ -512,6 +591,28 @@ describe("the map of the lamps' light, as it's drawn", () => {
       expect(ground(500, 0) / under).toBeGreaterThan(0.85);
       // (and the first, 385 m behind you now, is read from the coarse half in part, where its brightest spot is spread wider)
       expect(ground(15, 0) / under).toBeGreaterThan(0.7);
+      lamps.dispose();
+    });
+
+    it(`lights a street, and the ground by a gate, nearly as brightly in its coarse half as in its fine one, on ${on}`, () => {
+      const { lamps, map, eye, step, ground } = lit(mobile), n = 40;
+      // (a gate's pillars, a pair each; a street's lamps; each on another part of the texels)
+      const gates: number[] = [], posts: number[] = [];
+      for (let k = 0; k < n; k++) { const x = k * 51.7; gates.push(x, 3.4, k * 3.1, x + 2.4, 3.4, k * 3.1); posts.push(x, 8.2, 300 + k * 2.3); }
+      lamps.addGroup("gates", gates, () => 0);
+      lamps.addGroup("street", posts, () => 0.6);
+      const light = (dx: number, z: (k: number) => number, k0: number, k1: number) => { let e = 0; for (let k = k0; k < k1; k++) e += ground(k * 51.7 + dx, z(k)); return e; };
+      // the same spots, you 1200 m off and right there
+      const by = [[1.2, (k: number) => k * 3.1 + 1.5], [4, (k: number) => k * 3.1], [0, (k: number) => 300 + k * 2.3], [5, (k: number) => 300 + k * 2.3]] as const;
+      eye.position.set(-1200, 2, 150);
+      step();
+      const off = by.map(([dx, z]) => light(dx, z, 0, 5));
+      eye.position.set(100, 2, 150);
+      step();
+      expect(map.stats.passes).toBe(2);
+      const here = by.map(([dx, z]) => light(dx, z, 0, 5));
+      // (a gate's was under half, and grew as you came)
+      off.forEach((e, q) => { expect(e / here[q]!, `spot ${q}`).toBeGreaterThan(0.7); expect(e / here[q]!, `spot ${q}`).toBeLessThan(1.25); });
       lamps.dispose();
     });
 

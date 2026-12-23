@@ -28,6 +28,7 @@ import { SOUND_SPOTS } from "../env/soundSpots";
 import { unparkCars } from "../env/carSpots";
 import type { Hangout } from "../kuwait/metro/hangouts";
 import type { PhysicsLike } from "./physicsStream";
+import type { LampKind } from "../env/lampMap";
 import type { LampGround } from "../env/NightLights";
 import { SEA } from "./ground";
 import { footCentre, footprint, footRadius, pierOf, sitePoint, type Site } from "./sites";
@@ -45,8 +46,8 @@ export interface SitesWorld {
 
 /** what the lamps at night need (env/NightLights) */
 export interface SiteLamps {
-  /** x, y, z of each lamp's bulb, flat; how high what it stands on is; `masts`: floodlights, made for the ground far under them */
-  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, masts?: boolean): void;
+  /** x, y, z of each lamp's bulb, flat; how high what it stands on is; `kind`: what they're on (env/lampMap `LampKind`) */
+  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, kind?: LampKind): void;
   removeGroup(key: string): void;
 }
 
@@ -70,6 +71,9 @@ export function standsOn(solids: readonly KitSolid[], ground: (x: number, z: num
     return top;
   };
 }
+
+/** a floor this far over the ground (or the water) is a deck, m */
+const DECK = 1.2;
 
 export interface RealSitesOptions {
   scene: THREE.Scene;
@@ -317,8 +321,12 @@ export class RealSites {
     // and the stadiums' floodlights, made for the ground far under their masts
     const lights = [...life.lamps, ...life.floods];
     if (this.o.lamps) {
-      if (life.lamps.length) this.o.lamps.addGroup(`site ${s.id}`, life.lamps.flat(), standsOn(p.solids, (x, z) => w.heightAt(x, z)));
-      if (life.floods.length) this.o.lamps.addGroup(`site ${s.id} floods`, life.floods.flat(), (x, z) => w.heightAt(x, z), true);
+      // (those on a deck or a terrace, up over the ground or the water, aren't a garden's or a gate's: they're all it's lit by)
+      const on = standsOn(p.solids, (x, z) => w.heightAt(x, z)), up = life.lamps.map(([x, y, z]) => on(x, z, y) - Math.max(w.heightAt(x, z), SEA) > DECK);
+      const posts = life.lamps.filter((_, q) => !up[q]), decks = life.lamps.filter((_, q) => up[q]);
+      if (posts.length) this.o.lamps.addGroup(`site ${s.id}`, posts.flat(), on);
+      if (decks.length) this.o.lamps.addGroup(`site ${s.id} decks`, decks.flat(), on, "deck");
+      if (life.floods.length) this.o.lamps.addGroup(`site ${s.id} floods`, life.floods.flat(), (x, z) => w.heightAt(x, z), "mast");
     }
     if (life.hangouts.length) this.o.people?.add([], life.hangouts);
     this.built.set(s.id, { site: s, kit, group, solids: p.solids, body: null, floor: ctx.floor ?? [], floorBody: null, y, dy: 0, fine: p.fine, lamps: lights.length, hangouts: life.hangouts, sounds: p.sounds, triangles: kit.triangles, draws: group.children.length, ms: p.ms, slices: p.slices, parts: p.parts });
@@ -372,7 +380,7 @@ export class RealSites {
     drop(TREE_SPOTS); drop(PROP_SPOTS); drop(FLAG_SPOTS); drop(SKY_SPOTS); drop(JET_SPOTS);
     unparkCars(c => c.owner === g);
     if (b.sounds.length) { const gone = new Set(b.sounds); if (keepOnly(SOUND_SPOTS.list, p => !gone.has(p))) SOUND_SPOTS.version++; }
-    if (b.lamps) { this.o.lamps?.removeGroup(`site ${b.site.id}`); this.o.lamps?.removeGroup(`site ${b.site.id} floods`); }
+    if (b.lamps) for (const k of ["", " decks", " floods"]) this.o.lamps?.removeGroup(`site ${b.site.id}${k}`);
     if (b.hangouts.length) this.o.people?.remove([], b.hangouts);
     this.stats.lamps -= b.lamps;
     this.built.delete(b.site.id);

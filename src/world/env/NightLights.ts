@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LAMPS, LampMap, lampPower, lampReach, type LampMapOptions, type LampSource } from "./lampMap";
+import { LAMPS, LampMap, lampPower, lampReach, type LampKind, type LampMapOptions, type LampSource } from "./lampMap";
 
 /**
  * The street lamps at night: every one of them lit, all the time, however far.
@@ -99,20 +99,28 @@ const cellOf = (x: number, z: number): number => (Math.floor(x / CELL) + 32768) 
 /** the spare places a stretch of the glows' buffers may take in, sent to the card with those that changed */
 const GAP = 32;
 
+/** fewer free places than this among the lamps aren't worth moving any for */
+const TIDY = 1024;
+
 /** a lamp as the map's drawn from it: x, z, height, reach, power */
-function written(x: number, y: number, z: number, ground: LampGround | undefined, mast: boolean): [number, number, number, number, number] {
+function written(x: number, y: number, z: number, ground: LampGround | undefined, kind: LampKind): [number, number, number, number, number] {
   const h = Math.max(1.5, y - (ground ? ground(x, z, y) : y - 7.6));
   // (just under the bulb, so the head it hangs from doesn't shade it)
-  return [x, z, y - 0.3, lampReach(h, mast), lampPower(h, mast)];
+  return [x, z, y - 0.3, lampReach(h, kind), lampPower(h, kind)];
 }
 
 export class NightLights implements LampSource {
   /** every lamp, by number: x, z, height, reach, power (what the map's drawn from; see lampMap.ts) */
   data = new Float32Array(0);
   private count = 0;
-  /** the lamps that come and go together, by key; and the places of lamps gone, to use again */
+  /** the lamps that come and go together, by key */
   private readonly groups = new Map<string, number[]>();
-  private readonly spare: number[] = [];
+  /** which places hold a lamp, up to `count` (the glows are drawn that far); how many of those don't; none's free under `low` */
+  private used = new Uint8Array(0);
+  private free = 0;
+  private low = 0;
+  /** lamps have gone since it was last seen that few places are free */
+  private untidy = false;
   private readonly cells = new Map<number, number[]>();
   /** each square's lamps as the map takes them, for its near half and for its far one: made again (not changed) when its lamps change */
   private readonly lists = [new Map<number, Float32Array>(), new Map<number, Float32Array>()] as const;
@@ -149,8 +157,10 @@ export class NightLights implements LampSource {
     const had = this.data.length / 5;
     if (n <= had) return;
     const size = Math.max(n, had * 2), g = this.glows.geometry;
-    const pos = new Float32Array(size * 3), k = new Float32Array(size), data = new Float32Array(size * 5);
+    const pos = new Float32Array(size * 3), k = new Float32Array(size), data = new Float32Array(size * 5), used = new Uint8Array(size);
     data.set(this.data);
+    used.set(this.used);
+    this.used = used;
     if (had) { pos.set(g.getAttribute("position").array as Float32Array); k.set(g.getAttribute("aK").array as Float32Array); }
     this.data = data;
     // (a new geometry: an attribute's buffer on the card can't grow)
@@ -165,11 +175,11 @@ export class NightLights implements LampSource {
   /**
    * More lamps: x, y, z of each head's bulb (where its light comes from); `ground` says how high what it stands on is (without it,
    * that's taken as 7.6 m below the head, a street lamp's height). `glow`: does its head glow? (Lamps whose glow another layer draws don't.)
-   * `masts`: they're floodlights, or tall road lamps: the higher, the stronger (lampMap.ts `lampPower`).
+   * `kind`: what they're on (lampMap.ts `LampKind`).
    */
-  add(list: [number, number, number][], ground?: LampGround, glow = true, masts = false): void {
-    this.room(this.count - this.spare.length + list.length);
-    this.touched(list.map(p => this.place(p[0], p[1], p[2], ground, glow, masts)));
+  add(list: [number, number, number][], ground?: LampGround, glow = true, kind: LampKind = "post"): void {
+    this.room(this.count + Math.max(0, list.length - this.free));
+    this.touched(list.map(p => this.place(p[0], p[1], p[2], ground, glow, kind)));
   }
 
   /**
@@ -177,12 +187,12 @@ export class NightLights implements LampSource {
    * under the same key, they replace the ones there were. (The very same lamps, as when a far tile comes near and its
    * posts are put up: nothing's touched, and the map isn't drawn again for them.)
    */
-  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, masts = false): void {
-    if (this.stands(key, flat, ground, masts)) return;
+  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, kind: LampKind = "post"): void {
+    if (this.stands(key, flat, ground, kind)) return;
     this.removeGroup(key);
-    this.room(this.count + Math.max(0, flat.length / 3 - this.spare.length));
+    this.room(this.count + Math.max(0, flat.length / 3 - this.free));
     const ids: number[] = [];
-    for (let k = 0; k + 2 < flat.length; k += 3) ids.push(this.place(flat[k]!, flat[k + 1]!, flat[k + 2]!, ground, true, masts));
+    for (let k = 0; k + 2 < flat.length; k += 3) ids.push(this.place(flat[k]!, flat[k + 1]!, flat[k + 2]!, ground, true, kind));
     this.groups.set(key, ids);
     this.touched(ids);
   }
@@ -202,24 +212,77 @@ export class NightLights implements LampSource {
       }
       glow[i] = 0;
     }
-    // (the last given back is the first taken again: backwards, so a group put straight back gets its own places, in its own order)
-    for (let k = ids.length - 1; k >= 0; k--) this.spare.push(ids[k]!);
+    for (const i of ids) this.leave(i);
+    this.trim();
+    this.untidy = true;
     this.touched(ids);
   }
 
+  /** the lowest free place, taken */
+  private take(): number {
+    if (!this.free) { this.used[this.count] = 1; return this.count++; }
+    while (this.used[this.low]) this.low++;
+    this.used[this.low] = 1;
+    this.free--;
+    return this.low++;
+  }
+
+  private leave(i: number): void {
+    this.used[i] = 0;
+    this.free++;
+    if (i < this.low) this.low = i;
+  }
+
+  /** the free places at the end aren't drawn any more */
+  private trim(): void {
+    while (this.count && !this.used[this.count - 1]) { this.count--; this.free--; }
+    this.low = Math.min(this.low, this.count);
+  }
+
+  /**
+   * Out of a district dense with lamps, the places it had are free, and the glows are drawn as far as the last one that isn't:
+   * the group that has it goes down into the free ones, a few hundred lamps a frame, till few are left between. (The same lamps in
+   * other places: the map of their light, made from copies, isn't touched.)
+   */
+  private tidy(): void {
+    if (!this.untidy) return;
+    let ids: number[] | null = null;
+    if (this.free >= Math.max(TIDY, this.count / 8)) for (const g of this.groups.values()) if (g.includes(this.count - 1)) { ids = g; break; }
+    if (!ids) { this.untidy = false; return; }
+    const g = this.glows.geometry, pos = g.getAttribute("position").array as Float32Array, k = g.getAttribute("aK").array as Float32Array, d = this.data, to = new Map<number, number>();
+    // (the last of them first, each into the lowest free place, as long as that's a lower one)
+    for (const i of [...ids].sort((a, b) => b - a)) {
+      if (!this.free || to.size === 256) break;
+      while (this.used[this.low]) this.low++;
+      if (this.low >= i) break;
+      const j = this.take();
+      d.copyWithin(j * 5, i * 5, i * 5 + 5);
+      pos.copyWithin(j * 3, i * 3, i * 3 + 3);
+      k[j] = k[i]!;
+      k[i] = 0;
+      this.leave(i);
+      to.set(i, j);
+    }
+    const cells = new Set<number>();
+    ids.forEach((i, q) => { const j = to.get(i); if (j !== undefined) { ids![q] = j; cells.add(cellOf(d[j * 5]!, d[j * 5 + 1]!)); } });
+    for (const c of cells) { const l = this.cells.get(c)!; for (let q = 0; q < l.length; q++) l[q] = to.get(l[q]!) ?? l[q]!; }
+    this.trim();
+    this.sent([...to.values(), ...[...to.keys()].filter(i => i < this.count)]);
+  }
+
   /** is the group lit already, lamp for lamp? (to a centimetre or two: less than is seen) */
-  private stands(key: string, flat: ArrayLike<number>, ground: LampGround | undefined, masts: boolean): boolean {
+  private stands(key: string, flat: ArrayLike<number>, ground: LampGround | undefined, kind: LampKind): boolean {
     const ids = this.groups.get(key), d = this.data;
     if (!ids || ids.length !== Math.floor(flat.length / 3)) return false;
     return ids.every((i, k) => {
-      const l = written(flat[k * 3]!, flat[k * 3 + 1]!, flat[k * 3 + 2]!, ground, masts), at = i * 5;
+      const l = written(flat[k * 3]!, flat[k * 3 + 1]!, flat[k * 3 + 2]!, ground, kind), at = i * 5;
       return Math.abs(l[0] - d[at]!) < 0.02 && Math.abs(l[1] - d[at + 1]!) < 0.02 && Math.abs(l[2] - d[at + 2]!) < 0.02 && Math.abs(l[3] - d[at + 3]!) < 0.2 && Math.abs(l[4] - d[at + 4]!) < 1;
     });
   }
 
-  private place(x: number, y: number, z: number, ground: LampGround | undefined, glow: boolean, mast: boolean): number {
-    const i = this.spare.length ? this.spare.pop()! : this.count++;
-    const l = written(x, y, z, ground, mast);
+  private place(x: number, y: number, z: number, ground: LampGround | undefined, glow: boolean, kind: LampKind): number {
+    const i = this.take();
+    const l = written(x, y, z, ground, kind);
     this.data.set(l, i * 5);
     const g = this.glows.geometry, c = cellOf(x, z);
     (g.getAttribute("position").array as Float32Array).set([x, y, z], i * 3);
@@ -230,8 +293,25 @@ export class NightLights implements LampSource {
 
   /** these lamps are new, or gone: just their stretches of the buffers go to the card, and the map's drawn again */
   private touched(ids: number[]): void {
-    this.stats.lamps = this.count - this.spare.length;
+    this.stats.lamps = this.count - this.free;
     if (!ids.length) return;
+    this.sent(ids);
+    if (!this.map) return;
+    // (and their squares' lists are made again when they're next wanted)
+    let last = NaN;
+    for (const i of ids) {
+      const c = cellOf(this.data[i * 5]!, this.data[i * 5 + 1]!);
+      if (c === last) continue;
+      last = c;
+      this.lists[0].delete(c);
+      this.lists[1].delete(c);
+      this.due.add(c);
+    }
+    this.map.changed();
+  }
+
+  /** these places have changed: their stretches of the glows' buffers go to the card */
+  private sent(ids: number[]): void {
     const g = this.glows.geometry;
     g.setDrawRange(0, this.count);
     // (a group's places are a few stretches, where others' were: from the first to the last of them could be the whole buffer)
@@ -246,18 +326,6 @@ export class NightLights implements LampSource {
       if (at.version > 0) for (const [a, b] of parts) at.addUpdateRange(a * at.itemSize, (b - a + 1) * at.itemSize);
       at.needsUpdate = true;
     }
-    if (!this.map) return;
-    // (and their squares' lists are made again when they're next wanted)
-    let last = NaN;
-    for (const i of ids) {
-      const c = cellOf(this.data[i * 5]!, this.data[i * 5 + 1]!);
-      if (c === last) continue;
-      last = c;
-      this.lists[0].delete(c);
-      this.lists[1].delete(c);
-      this.due.add(c);
-    }
-    this.map.changed();
   }
 
   /** a square's lamps in the map's order, five numbers each; `coarse`: the small ones that stand together as one */
@@ -297,6 +365,7 @@ export class NightLights implements LampSource {
 
   /** `at`: you (whose room's lamp is lit, whose walls keep the street's out); `renderer`: to draw the map of their light with (none: the tests). */
   update(at: THREE.Vector3, night: number, camera: THREE.PerspectiveCamera, viewHeight = 720, renderer: THREE.WebGLRenderer | null = null): void {
+    this.tidy();
     const on = night >= 0.02, u = this.glows.material.uniforms;
     this.glows.visible = on;
     if (on) {

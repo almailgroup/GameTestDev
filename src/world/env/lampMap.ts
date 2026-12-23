@@ -19,8 +19,9 @@ import * as THREE from "three";
  * How far off they are is kept apart from which way, in a second texture of one number (the light's
  * strength 4 m under the lamps as well as 8 m: the nearer the lamps, the more those differ). Between
  * two lamps that face each other the ways cancel, and the distance mustn't, or a lorry's roof there
- * would be lit as if a lamp hung right over it. Where they cancel, the light's known to come from all
- * round: it's taken off what comes from the one way, and given to the faces turned sideways.
+ * would be lit as if a lamp hung right over it. Where they cancel, the light's known to come from
+ * several sides: it's taken off what comes from the one way, and given to the faces turned sideways,
+ * most to those the lamps that pull against each other stand on either side of (`lampOn`).
  *
  * It's drawn by the graphics card, a small square a lamp, only when lamps come or go or you've moved
  * on a way; a share of the lamps a frame, into a second texture that takes the first one's place when
@@ -30,15 +31,27 @@ import * as THREE from "three";
  */
 
 /** a street lamp's light: how strong (cd at full night), how fast it falls off (1/dᵖ), how far it reaches along the ground (m) */
-export const LAMP = { power: 150, decay: 1.7, reach: 36, height: 7.9 } as const;
+export const LAMP = { power: 180, decay: 1.7, reach: 36, height: 7.9 } as const;
 
 /** the height the map's strengths are written for: each surface puts them right for its own */
 const H2 = 64;
 /** how far a surface may be brighter than that (right under a low lamp, a wall beside it) */
 const MOST = 8;
 
-/** how much of the light that comes from all round a face turned sideways gets (all of it between two lamps it faces; less in a ring of them) */
-const ROUND = 0.8;
+/**
+ * The light that doesn't come from the one way, on the faces turned sideways. The map doesn't say from where, but on real
+ * streets it's mostly from either side of that way (two lamps you stand off the middle of), a little more from in front than
+ * from behind: `all` of it on a face turned across the way; less on one turned along it, the surer the way is (`sure`: how
+ * far off the lamps' middle is, in how far they are, for half of that); `front`: how much more in front. (Given to every face
+ * alike, a man in a street lit from both sides had no fold left in his robe.)
+ */
+const ROUND = { all: 0.65, sure: 0.12, front: 0.6 } as const;
+/**
+ * In the coarse half a texel's as wide as the lamps are far, and the distance read between four of them comes out too long:
+ * the light right under a lamp was a third short, a gate's by more than half. This much of a texel's width squared is taken
+ * off its square. (A third would be right for a lamp by itself; between two that face each other it's too much.)
+ */
+const SPREAD = 0.25;
 /** the second height they're written for, in the map's second texture: 4 m under the lamp (a lorry's roof, a sign, a flyover beside it) */
 const LOW2 = 16;
 
@@ -56,7 +69,7 @@ export const LAMPS = {
   uLampLow: { value: null as THREE.Texture | null },
   /** the near half: x, z of its middle; 1 / its side; how strongly lit (0: by day, or no map yet) */
   uLampNear: { value: new THREE.Vector4(0, 0, 1, 0) },
-  /** the far half: x, z of its middle; 1 / its side */
+  /** the far half: x, z of its middle; 1 / its side; what's taken off the distance squared that's read there (`SPREAD`), m² */
   uLampFar: { value: new THREE.Vector4(0, 0, 1, 0) },
   uLampColor: { value: new THREE.Color("#ffc98a") },
   /** you, indoors: x, y, z, and how much of the lamps' light the walls keep out round you (0: you're outdoors) */
@@ -70,12 +83,12 @@ const PARS = /* glsl */ `
   uniform sampler2D uLampMap, uLampLow;
   uniform vec4 uLampNear, uLampFar, uLampIn, uLampRoom;
   uniform vec3 uLampColor;
-  // the map at (x, z): xy the way to the lamps, z their light's strength, w their height, each × the strength; low: how much stronger it is 4 m under them
-  vec4 lampMapAt( vec2 p, out float low ) {
+  // the map at (x, z): xy the way to the lamps, z their light's strength, w their height, each × the strength; low: how much stronger it is 4 m under them; k: how much of it is the coarse half's
+  vec4 lampMapAt( vec2 p, out float low, out float k ) {
     vec2 a = ( p - uLampNear.xy ) * uLampNear.z, b = ( p - uLampFar.xy ) * uLampFar.z;
     // (the fine half gives way to the coarse one round the eye, which goes on smoothly, not round the map's middle, which
     // goes on 80 m or more at once: the light under a lamp out there would step with it. By the fine half's own edge, whatever.)
-    float k = max( smoothstep( ${GIVES[0].toFixed(2)}, ${GIVES[1].toFixed(2)}, distance( p, cameraPosition.xz ) * uLampNear.z ), smoothstep( ${EDGE[0].toFixed(2)}, ${EDGE[1].toFixed(2)}, max( abs( a.x ), abs( a.y ) ) ) );
+    k = max( smoothstep( ${GIVES[0].toFixed(2)}, ${GIVES[1].toFixed(2)}, distance( p, cameraPosition.xz ) * uLampNear.z ), smoothstep( ${EDGE[0].toFixed(2)}, ${EDGE[1].toFixed(2)}, max( abs( a.x ), abs( a.y ) ) ) );
     float far = max( abs( b.x ), abs( b.y ) );
     vec4 s = vec4( 0.0 );
     low = 0.0;
@@ -104,13 +117,14 @@ const LIGHT = /* glsl */ `
   // the street lamps (lampMap.ts)
   if ( uLampNear.w > 0.0 ) {
     vec3 lampP = cameraPosition + vFogRay;
-    float lampLow;
-    vec4 lampS = lampMapAt( lampP.xz, lampLow );
+    float lampLow, lampFar;
+    vec4 lampS = lampMapAt( lampP.xz, lampLow, lampFar );
     if ( lampS.z > 1e-3 ) {
       vec3 lampO = vec3( lampS.x, lampS.w, lampS.y ) / lampS.z;
       lampO.y -= lampP.y;
       // (how far off they are, not how far off their middle is: between two lamps that's nothing)
       float r2 = clamp( ${(H2 - LOW2).toFixed(1)} * lampS.z / max( lampLow, 1e-9 ) - ${LOW2.toFixed(1)}, 0.0, 1e6 ), lampM2 = dot( lampO.xz, lampO.xz );
+      r2 = max( r2 - lampFar * uLampFar.w, min( r2, lampM2 ) );
       if ( lampM2 > r2 ) { lampO.xz *= sqrt( r2 / lampM2 ); lampM2 = r2; }
       float lampD = inversesqrt( r2 + lampO.y * lampO.y + 1e-4 );
       float lampE = uLampNear.w * lampS.z * pow( min( ( ${H2.toFixed(1)} + r2 ) / ( r2 + lampO.y * lampO.y + 0.05 ), ${MOST.toFixed(1)} ), ${(LAMP.decay / 2).toFixed(3)} );
@@ -123,9 +137,12 @@ const LIGHT = /* glsl */ `
       directLight.direction = normalize( ( viewMatrix * vec4( lampO, 0.0 ) ).xyz );
       directLight.visible = true;
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
-      // (the rest comes from all round, on the faces turned sideways: a lorry's side between two lamps)
-      float lampUp = dot( geometryNormal, viewMatrix[ 1 ].xyz );
-      float lampRound = 0.5 * max( ${ROUND.toFixed(2)} * sqrt( max( r2 - lampM2, 0.0 ) * max( 1.0 - lampUp * lampUp, 0.0 ) ) * lampD - lampK * abs( dot( geometryNormal, directLight.direction ) ), 0.0 );
+      // (the rest comes from other sides, on the faces turned sideways: a lorry's side between two lamps. lampC: how far such a
+      // face is turned to the way the one comes from; lampN: how far to anything level at all)
+      float lampUp = dot( geometryNormal, viewMatrix[ 1 ].xyz ), lampN = max( 1.0 - lampUp * lampUp, 1e-4 );
+      float lampC = clamp( ( dot( geometryNormal, directLight.direction ) * length( lampO ) - lampUp * lampO.y ) * inversesqrt( max( lampN * lampM2, 1e-6 ) ), -1.0, 1.0 );
+      float lampSure = sqrt( lampM2 ); lampSure /= lampSure + ${ROUND.sure.toFixed(2)} * sqrt( r2 ) + 1e-3;
+      float lampRound = ${(0.5 * ROUND.all).toFixed(3)} * sqrt( max( r2 - lampM2, 0.0 ) * lampN ) * lampD * ( 1.0 - lampSure * lampC * lampC ) * ( 1.0 + ${ROUND.front.toFixed(1)} * lampSure * lampC );
       // (and what the street throws back, on what the lamp itself doesn't reach)
       reflectedLight.indirectDiffuse += uLampColor * LAMP_ALBEDO * ( lampE * ( 0.04 + lampRound * RECIPROCAL_PI ) );
     }
@@ -174,15 +191,24 @@ function madeFor(h: number, mast: boolean): number {
   return h <= POST ? h : POST + (WALL_LAMP - POST) * Math.min(1, (h - POST) / (HUNG - POST));
 }
 
-/** how strong a lamp `h` above what it stands on is: a street lamp's `power`; a low one, on a gate or a shop, a small lamp; a `mast`'s tall one's light still reaches the ground */
-export function lampPower(h: number, mast = false): number {
-  const t = madeFor(h, mast) / LAMP.height;
-  return LAMP.power * (t < 1 ? Math.max(0.05, Math.pow(t, 2.5)) : Math.pow(t, LAMP.decay));
+/**
+ * What a lamp is, by what it's on: a "post" (a street's, a gate's, a shop's: the lower, the smaller a lamp); a "mast"'s
+ * floodlight, whose light still reaches the ground far under it; or one on a "deck" (a pier, a terrace, over the water or the
+ * street), which has nothing else to light it: as low as it hangs, it lights the floor under it as a street lamp does its road,
+ * and half as much again (it's a small round that it lights from there).
+ */
+export type LampKind = "post" | "mast" | "deck";
+
+/** how strong a lamp `h` above what it stands on is */
+export function lampPower(h: number, kind: LampKind = "post"): number {
+  const t = madeFor(h, kind === "mast") / LAMP.height;
+  if (kind === "deck") return LAMP.power * Math.min(1.5 * Math.pow(t, LAMP.decay), Math.max(1, Math.pow(t, LAMP.decay)));
+  return LAMP.power * (t < 1 ? Math.max(0.04, Math.pow(t, 2.7)) : Math.pow(t, LAMP.decay));
 }
 
-/** how far it reaches along the ground, m */
-export function lampReach(h: number, mast = false): number {
-  return LAMP.reach * Math.min(2.5, Math.max(0.5, madeFor(h, mast) / LAMP.height));
+/** how far it reaches along the ground, m (a deck's lamps stand 13 to 22 m apart, and are low: far enough to meet) */
+export function lampReach(h: number, kind: LampKind = "post"): number {
+  return LAMP.reach * Math.min(2.5, Math.max(kind === "deck" ? 0.7 : 0.5, madeFor(h, kind === "mast") / LAMP.height));
 }
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -216,25 +242,33 @@ export interface LampLight {
   /** how strong the light from the one way is, and the way it comes from */
   e: number;
   to: [number, number, number];
-  /** how strong the rest is, that comes from all round (lamps facing each other): for the faces turned sideways */
+  /** how strong the rest is, that comes from other sides (lamps facing each other): for the faces turned sideways */
   round: number;
+  /** how sure it is that the rest comes from either side of the one way (0: it could be from anywhere) */
+  sure: number;
 }
 
-export function lampLightAt(s: LampTexel, y: number): LampLight {
-  if (s[2] <= 1e-3) return { e: 0, to: [0, 1, 0], round: 0 };
-  let ox = s[0] / s[2], oz = s[1] / s[2], m2 = ox * ox + oz * oz;
-  const oy = s[3] / s[2] - y, r2 = Math.min(1e6, Math.max(0, (H2 - LOW2) * s[2] / Math.max(s[4], 1e-9) - LOW2));
+/** `far`: what's taken off the distance squared there, m² (in the coarse half, `lampFarOff`) */
+export function lampLightAt(s: LampTexel, y: number, far = 0): LampLight {
+  if (s[2] <= 1e-3) return { e: 0, to: [0, 1, 0], round: 0, sure: 0 };
+  let ox = s[0] / s[2], oz = s[1] / s[2], m2 = ox * ox + oz * oz, r2 = Math.min(1e6, Math.max(0, (H2 - LOW2) * s[2] / Math.max(s[4], 1e-9) - LOW2));
+  const oy = s[3] / s[2] - y;
+  r2 = Math.max(r2 - far, Math.min(r2, m2));
   // (the way to them is never further off than they are)
   if (m2 > r2) { const k = Math.sqrt(r2 / m2); ox *= k; oz *= k; m2 = r2; }
   const t = Math.min(1, Math.max(0, (-oy - 0.5) / 6.5)), d = Math.sqrt(r2 + oy * oy + 1e-4);
   const e = s[2] * Math.pow(Math.min((H2 + r2) / (r2 + oy * oy + 0.05), MOST), LAMP.decay / 2) * (1 - 0.85 * t * t * (3 - 2 * t));
-  return { e: e * Math.min(1, Math.sqrt(m2 + oy * oy) / d), to: [ox, oy, oz], round: e * ROUND * Math.sqrt(r2 - m2) / d };
+  return { e: e * Math.min(1, Math.sqrt(m2 + oy * oy) / d), to: [ox, oy, oz], round: e * Math.sqrt(r2 - m2) / d, sure: Math.sqrt(m2) / (Math.sqrt(m2) + ROUND.sure * Math.sqrt(r2) + 1e-3) };
 }
+
+/** what's taken off the distance squared in the coarse half, its texels `t` m wide, m² */
+export const lampFarOff = (t: number): number => SPREAD * t * t;
 
 /** how brightly that lights a face whose normal is `n` (a real light's strength × the cosine) */
 export function lampOn(l: LampLight, n: readonly [number, number, number]): number {
-  const one = l.e * (l.to[0] * n[0] + l.to[1] * n[1] + l.to[2] * n[2]) / (Math.hypot(...l.to) || 1);
-  return Math.max(0, one) + 0.5 * Math.max(0, l.round * Math.hypot(n[0], n[2]) - Math.abs(one));
+  const one = l.e * (l.to[0] * n[0] + l.to[1] * n[1] + l.to[2] * n[2]) / (Math.hypot(...l.to) || 1), level = Math.hypot(n[0], n[2]);
+  const c = (l.to[0] * n[0] + l.to[2] * n[2]) / Math.max(level * Math.hypot(l.to[0], l.to[2]), 1e-3);
+  return Math.max(0, one) + 0.5 * ROUND.all * l.round * level * (1 - l.sure * c * c) * (1 + ROUND.front * l.sure * c);
 }
 
 // ---- drawing it ---------------------------------------------------------------------------------------
@@ -418,7 +452,7 @@ export class LampMap {
       LAMPS.uLampMap.value = rt.texture;
       LAMPS.uLampLow.value = rt.textures[1]!;
       LAMPS.uLampNear.value.set(na.x, na.y, na.z, LAMPS.uLampNear.value.w);
-      LAMPS.uLampFar.value.set(fa.x, fa.y, fa.z, 0);
+      LAMPS.uLampFar.value.set(fa.x, fa.y, fa.z, lampFarOff(far));
       this.job = null;
       this.ready = true;
       this.took = this.stats.frames;

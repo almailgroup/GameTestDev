@@ -231,9 +231,9 @@ describe("the sites, streamed", () => {
   it("builds every site within its frame budget, its solids on its ground", () => {
     const world = { heightAt: (x: number, z: number) => terrain.heightAt(x, z), coastAt: (x: number, z: number) => (terrain.heightAt(x, z) > 0 ? 150 : -150), groundDetail: () => 2 as const };
     // (their lamps: each group's heights over what the site says they stand on, and over the ground)
-    const lit = new Map<string, { x: number; z: number; h: number; over: number; mast: boolean }[]>();
+    const lit = new Map<string, { x: number; z: number; h: number; over: number; mast: boolean; deck: boolean }[]>();
     const lamps: SiteLamps = {
-      addGroup: (k, f, ground, mast = false) => { const l: { x: number; z: number; h: number; over: number; mast: boolean }[] = []; for (let q = 0; q + 2 < f.length; q += 3) l.push({ x: f[q]!, z: f[q + 2]!, h: f[q + 1]! - ground!(f[q]!, f[q + 2]!, f[q + 1]!), over: f[q + 1]! - terrain.heightAt(f[q]!, f[q + 2]!), mast }); lit.set(k, l); },
+      addGroup: (k, f, ground, kind) => { const l: { x: number; z: number; h: number; over: number; mast: boolean; deck: boolean }[] = []; for (let q = 0; q + 2 < f.length; q += 3) l.push({ x: f[q]!, z: f[q + 2]!, h: f[q + 1]! - ground!(f[q]!, f[q + 2]!, f[q + 1]!), over: f[q + 1]! - terrain.heightAt(f[q]!, f[q + 2]!), mast: kind === "mast", deck: kind === "deck" }); lit.set(k, l); },
       removeGroup: k => { lit.delete(k); },
     };
     const rs = new RealSites({ scene: new THREE.Scene(), world, physics: null, lamps, near: 1e9, mid: 1e9 }, SITES);
@@ -256,25 +256,29 @@ describe("the sites, streamed", () => {
     const tris = [...rs.built.values()].reduce((a, b) => a + b.triangles, 0);
     console.info(`sites: ${SITES.length} built, ${Math.round(tris / 1000)}k triangles in all`);
     // their lamps: each as high as it is over what it stands on (a deck, a terrace, a pier), not over the ground or the seabed
-    // far under that; so none lights what's under it more than a street lamp does its road
-    const street = LAMP.power / 7.6 ** LAMP.decay, under = (h: number, mast: boolean) => lampPower(Math.max(1.5, h), mast) / Math.max(1.5, h) ** LAMP.decay / street;
+    // far under that; so none lights what's under it more than a street lamp does its road, or half as much again on a deck that has no other light
+    const street = LAMP.power / 7.6 ** LAMP.decay, under = (h: number, kind: "post" | "mast" | "deck") => lampPower(Math.max(1.5, h), kind) / Math.max(1.5, h) ** LAMP.decay / street;
     const posts = [...lit].filter(([k]) => !k.endsWith(" floods")).flatMap(([k, l]) => l.map(p => ({ k, ...p }))), masts = [...lit].filter(([k]) => k.endsWith(" floods")).flatMap(([, l]) => l);
     expect(posts.length).toBeGreaterThan(1000);
     for (const p of posts) {
       expect(p.mast, p.k).toBe(false);
       expect(p.h, `${p.k} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(9.5);
-      expect(under(p.h, false), `${p.k} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(1.05);
+      expect(under(p.h, p.deck ? "deck" : "post"), `${p.k} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(p.deck ? 1.6 : 1.05);
+      // (up on a deck, whatever its height: as brightly as a street, near enough. By the law of a gate's lamp they were nearly dark.)
+      if (p.deck) expect(p.over - p.h, `${p.k} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeGreaterThan(1.2);
+      if (p.deck) expect(under(p.h, "deck")).toBeGreaterThan(0.85);
     }
     // (there are such lamps: on Al Kout's terrace, its bridge, the ferry piers; the terrace's is 15 m over the ground, under 4 over its floor)
     expect(posts.filter(p => p.over - p.h > 3).length).toBeGreaterThan(20);
-    const terrace = posts.filter(p => p.k === "site kout").sort((a, b) => b.over - a.over)[0]!;
+    const terrace = posts.filter(p => p.k === "site kout decks").sort((a, b) => b.over - a.over)[0]!;
     expect(terrace.over).toBeGreaterThan(14);
     expect(terrace.h).toBeLessThan(4);
+    expect(posts.filter(p => p.deck).length).toBeGreaterThan(40);
     // the stadiums' floodlights are told apart: on masts, their light made for the ground far under them
     expect(masts.length).toBeGreaterThan(50);
     for (const p of masts) expect(p.mast).toBe(true);
     expect(masts.filter(p => p.h > 30).length).toBeGreaterThan(20);
-    for (const p of masts.filter(q => q.h > 15)) { expect(under(p.h, true)).toBeGreaterThan(0.8); expect(under(p.h, true)).toBeLessThan(1.05); }
+    for (const p of masts.filter(q => q.h > 15)) { expect(under(p.h, "mast")).toBeGreaterThan(0.8); expect(under(p.h, "mast")).toBeLessThan(1.05); }
     rs.disposeAll();
     expect(lit.size).toBe(0);
   }, 120000);
