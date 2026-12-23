@@ -3,6 +3,7 @@ import type { Hangout } from "../../kuwait/metro/hangouts";
 import * as props from "./props";
 import * as desert from "./desert";
 import * as shops from "./commerce";
+import { flatRoof } from "./roofs";
 
 /**
  * Kuwait's heritage and its places to go out: the Red Fort at Jahra, Sadu House and the National
@@ -35,6 +36,8 @@ const SADU = { red: "#9e2228", black: "#1e1a18", white: "#efe6d4", ochre: "#c88b
 const WET: Shape = { gloss: 0.85 };
 
 // ---- small shared parts ----------------------------------------------------------------------------
+
+type P3 = [number, number, number];
 
 /** a flat patch facing up: centre x, z; width, depth; at height y */
 function flat(k: Kit, x: number, z: number, w: number, d: number, col: string, y = 0.02, o?: Shape): void {
@@ -699,31 +702,78 @@ export function seaClub(k: Kit, w: number, d: number, name: { ar: string; en: st
   const r = rng(seed), trim = pick(r, ["#1f5f9a", "#1d7f8f", "#2a4a8a"]), cw = Math.min(30, w * 0.5), cd = Math.min(12, d * 0.35), cz = d / 2 - cd / 2 - 7;
   k.lod(0);
   flat(k, 0, 0, w, d, "#e4d9c2", 0.03);
-  k.box(-w / 2 + cw / 2 + 3, 0, cz, cw, 4.2, cd, WHITE);
-  k.box(-w / 2 + cw / 2 + 3 - cw * 0.2, 4.2, cz - 1, cw * 0.55, 3.4, cd - 2, WHITE);
+  const cx = -w / 2 + cw / 2 + 3, ux = cx - cw * 0.2, uw = cw * 0.55, ud = cd - 2;
+  k.box(cx, 0, cz, cw, 4.2, cd, WHITE, { grain: "ashlar" });
+  k.box(ux, 4.2, cz - 1, uw, 3.4, ud, WHITE, { grain: "ashlar" });
+  flatRoof(k, ux, cz - 1, uw, ud, 7.6, { wall: WHITE, cope: trim, deck: "#c9c0ae", high: 0.9, seed, plant: 1.2, hall: true });
   k.solid(-w / 2 + cw / 2 + 3, cz, cw, cd, 0, 4.2);
   k.solid(-w / 2 + cw / 2 + 3 - cw * 0.2, cz - 1, cw * 0.55, cd - 2, 4.2, 7.6);
   // the front wall and gate
   wall(k, -w / 2, d / 2, -3, d / 2, 2.2, 0.3, WHITE);
   wall(k, 3, d / 2, w / 2, d / 2, 2.2, 0.3, WHITE);
   k.lod(1);
-  k.box(-w / 2 + cw / 2 + 3, 4.2, cz, cw + 0.6, 0.3, cd + 0.6, trim);
-  k.box(-w / 2 + cw / 2 + 3, 0.6, cz - cd / 2 - 0.02, cw - 2, 2.6, 0.05, GLASS, { night: 0.45, gloss: 0.7 });
+  // (the terrace round the upper floor: its blue slab's edge, tiles, a rail)
+  k.box(cx, 4.2, cz, cw + 0.6, 0.3, cd + 0.6, trim);
+  k.box(cx, 4.5, cz, cw + 0.3, 0.04, cd + 0.3, "#d8cdb8", { sat: true });
+  for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]] as const) {
+    const a: P3 = [cx + ax * (cw / 2 + 0.15), 5.5, cz + az * (cd / 2 + 0.15)], b: P3 = [cx + bx * (cw / 2 + 0.15), 5.5, cz + bz * (cd / 2 + 0.15)];
+    k.beam(...a, ...b, 0.06, "#e8ecee"); k.beam(a[0], 5.02, a[2], b[0], 5.02, b[2], 0.03, "#e8ecee");
+    const L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.round(L / 2);
+    k.lod(2); for (let i = 0; i < n; i++) k.box(a[0] + (b[0] - a[0]) * i / n, 4.5, a[2] + (b[2] - a[2]) * i / n, 0.06, 1, 0.06, "#e8ecee", { sat: true });
+    k.lod(1);
+  }
+  // glass along the water side, windows to the street and at the ends, their frames; the way in under its canopy
+  const bays = (x: number, y: number, z: number, yaw: number, L: number, h: number, step: number, fill: number, skip = -1) => k.place(x, y, z, yaw, () => {
+    for (let i = 0, n = Math.max(1, Math.round(L / step)); i < n; i++) {
+      if (i === skip) continue;
+      const X = -L / 2 + L * (i + 0.5) / n, W = L / n * fill;
+      k.box(X, 0, 0.01, W, h, 0.06, GLASS, { night: 0.45, gloss: 0.7, sat: true });
+      k.lod(2);
+      for (const s of [-1, 0, 1]) k.box(X + s * W / 2, -0.03, 0.05, 0.07, h + 0.06, 0.09, "#e8ecee", { sat: true });
+      k.box(X, h, 0.05, W + 0.07, 0.07, 0.09, "#e8ecee"); k.box(X, -0.12, 0.09, W + 0.2, 0.1, 0.2, "#d9d3c4");
+      k.lod(1);
+    }
+  });
+  bays(cx, 0.35, cz - cd / 2, Math.PI, cw - 1, 3, 3, 0.96);
+  bays(cx, 1, cz + cd / 2, 0, cw - 1.4, 1.7, 3.6, 0.55, 5);
+  for (const s of [-1, 1]) bays(cx + s * cw / 2, 1, cz, s * HALF, cd - 2, 1.7, 3.4, 0.55);
+  bays(ux, 4.75, cz - 1 - ud / 2, Math.PI, uw - 1, 2.3, 2.8, 0.95);
+  bays(ux, 5.2, cz - 1 + ud / 2, 0, uw - 1.4, 1.5, 3.4, 0.55);
+  bays(ux + uw / 2, 4.55, cz - 1, HALF, ud - 2, 2.3, 3, 0.7);
+  k.box(cx, -0.3, cz, cw + 0.16, 0.6, cd + 0.16, "#cfc5b2", { sat: true });
+  {
+    const n = Math.max(1, Math.round((cw - 1.4) / 3.6)), x = cx - (cw - 1.4) / 2 + (cw - 1.4) * 5.5 / n, z = cz + cd / 2;
+    if (n > 5) {
+      k.box(x, 0.02, z + 0.02, 2.6, 2.7, 0.08, GLASS, { night: 0.8, gloss: 0.8 });
+      for (const s of [-1, 0, 1]) k.box(x + s * 1.3, 0, z + 0.08, 0.1, 2.8, 0.12, "#e8ecee");
+      k.box(x, 3.05, z + 1.1, 4.2, 0.18, 2.4, trim);
+      for (const s of [-1, 1]) k.cyl(x + s * 1.8, 0, z + 2, 0.07, 3.05, "#e8ecee", { seg: 8, caps: false });
+    }
+  }
+  // (the street wall's coping, its bays)
+  for (const [a, b] of [[-w / 2, -3], [3, w / 2]] as const) {
+    k.box((a + b) / 2, 2.2, d / 2, b - a, 0.12, 0.46, trim);
+    for (let i = 0, n = Math.round((b - a) / 4.5); i <= n; i++) k.box(a + (b - a) * i / n, -0.3, d / 2, 0.46, 2.5, 0.46, WHITE);
+  }
   k.sign(0, 2.6, d / 2 + 0.2, 8, 1.1, { ...name, style: "plate", bg: trim, fg: "#ffffff" }, { night: 0.8, double: true });
   for (const s of [-1, 1]) { k.box(s * 3.2, 0, d / 2, 0.6, 3.8, 0.6, WHITE); k.solid(s * 3.2, d / 2, 0.6, 0.6, 0, 3.8); }
   // the pool
   const px = w / 2 - Math.min(14, w * 0.25) / 2 - 3, pw = Math.min(14, w * 0.25), pd = Math.min(8, d * 0.3);
   flat(k, px, cz, pw + 1.6, pd + 1.6, "#f2f0ea", 0.08);
+  k.lod(2);
+  for (const s of [-1, 1]) { k.box(px, 0.03, cz + s * (pd / 2 + 0.2), pw + 0.8, 0.16, 0.4, "#f7f5ef"); k.box(px + s * (pw / 2 + 0.2), 0.03, cz, 0.4, 0.16, pd, "#f7f5ef"); k.beam(px + pw / 2 - 1.2 + s * 0.3, 0.1, cz + pd / 2 + 0.35, px + pw / 2 - 1.2 + s * 0.3, 1.05, cz + pd / 2 + 0.2, 0.05, "#dfe4e6"); k.beam(px + pw / 2 - 1.2 + s * 0.3, 1.05, cz + pd / 2 + 0.2, px + pw / 2 - 1.2 + s * 0.3, 0.1, cz + pd / 2 - 0.3, 0.05, "#dfe4e6"); }
+  k.lod(1);
   flat(k, px, cz, pw, pd, POOL, 0.1, WET);
   k.solid(px, cz, pw, pd, 0, 0.1);
   // palms, shade sails over the beach behind, loungers
   for (let i = 0; i < 4; i++) palm(k, -w / 2 + 4 + i * (w - 8) / 3, d / 2 - 3, 6 + r() * 3, seed + i, "fan");
   for (let i = 0; i < 3; i++) {
     const x = -w / 2 + (i + 0.5) * w / 3, z = -d / 2 + 5;
-    k.cyl(x - 2, 0, z - 2, 0.06, 3, GALV, { seg: 4, caps: false });
-    k.cyl(x + 2, 0, z + 2, 0.06, 2.6, GALV, { seg: 4, caps: false });
+    k.cyl(x - 2, -0.3, z - 2, 0.06, 3.35, GALV, { seg: 8 });
+    k.cyl(x + 2, -0.3, z + 2, 0.06, 2.95, GALV, { seg: 8 });
+    k.cyl(x + 2.4, -0.3, z - 1.6, 0.06, 3.15, GALV, { seg: 8 });
     k.tri([x - 2, 3, z - 2], [x + 2, 2.6, z + 2], [x + 2.4, 2.8, z - 1.6], i % 2 ? "#f1eee6" : trim, { both: true });
-    k.box(x, 0.05, z, 1.8, 0.35, 0.7, "#ece9e0");
+    for (const s of [-1, 1]) k.prop("lounger", x + s * 0.7, 0.03, z, Math.PI, 0.74, i, () => { k.box(x + s * 0.7, 0.25, z, 0.66, 0.1, 1.9, "#ece9e0"); });
     hang(k, out, "sit", x, z, Math.PI, 1);
   }
   // the slipway for the jet skis, two of them up on it

@@ -417,7 +417,14 @@ export function* avenuesSteps(k: Kit, ring: readonly P2[], ox: number, oz: numbe
   vault(k, W(-3182, 7497), W(-3182, 7640), 82, H, 13, { rib: 9, seg: 12, glow: 0.25 });
   vault(k, W(-3226, 7660), W(-3200, 7740), 56, H, 9, { rib: 7, glow: 0.25 });
   // the south range: its blue glazed roof and its small dome
-  k.box(...W3(W(-3501, 7770), H), 192, 1.2, 34, "#3f6f9a", { gloss: 0.85, night: 0.3 });
+  // (turned with the range, which runs a little north of east, inside its parapets; its glass in bays)
+  k.place(...W3(W(-3501, 7770), H), 0.285, () => {
+    k.box(0, 0, 0, 188, 0.6, 34, STONE2); k.box(0, 0.6, 0, 186, 0.6, 32, "#3f6f9a", { gloss: 0.85, night: 0.3 });
+    k.lod(1);
+    for (let x = -90; x <= 90; x += 6) k.box(x, 1.2, 0, 0.3, 0.16, 32, "#c4ccd0", { sat: true });
+    for (const z of [-15.9, -8, 0, 8, 15.9]) k.box(0, 1.2, z, 186, 0.16, 0.3, "#c4ccd0", { sat: true });
+    k.lod(0);
+  });
   latticeDome(k, ...W3(W(-3488, 7767), H + 1.2), 14, 10, { seg: 12, rows: 4, a: "#e3e6e2", b: "#c9cfcf" });
   yield;
   // the roof's plant, kept off the skylights
