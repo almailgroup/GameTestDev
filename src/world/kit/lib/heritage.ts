@@ -117,7 +117,9 @@ function tree(k: Kit, x: number, z: number, seed: number, kind: "shade" | "garde
 
 /** a plastic stool, 0.45 m */
 function stool(k: Kit, x: number, z: number, col: string): void {
-  k.cyl(x, 0, z, 0.18, 0.42, col, { seg: 6, top: 0.15 });
+  // (four legs splayed out from under its seat)
+  k.box(x, 0.4, z, 0.31, 0.045, 0.31, col); k.box(x, 0.33, z, 0.27, 0.07, 0.27, col, { sat: true });
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) k.beam(x + a * 0.16, 0, z + b * 0.16, x + a * 0.12, 0.36, z + b * 0.12, 0.045, col);
 }
 
 /** a café table with two chairs either side of it along x, facing each other */
@@ -495,10 +497,16 @@ export function karakStall(k: Kit, seed = 1, out: Sink | null = null): void {
   k.lod(0);
   k.box(0, 0, -0.6, 3.4, 2.6, 2.6, body);
   k.box(0, 2.6, -0.3, 4.0, 0.16, 3.4, trim);
+  k.box(0, -0.15, -0.6, 3.5, 0.33, 2.7, "#8d8a83", { sat: true });
   k.solid(0, -0.6, 3.4, 2.6, 0, 2.8);
   k.lod(1);
   faceZ(k, -1.2, 1.0, 1.2, 2.15, 0.71, "#fff1d0", { night: 0.9 });
   k.box(0, 0.95, 0.85, 2.6, 0.08, 0.4, "#d9d6cc");
+  // (the hatch's frame, its shelf of tins behind; the door at the side, the panels' joints, a unit on the roof)
+  for (const s of [-1, 1]) k.box(s * 1.24, 1.0, 0.72, 0.09, 1.2, 0.08, trim); k.box(0, 2.13, 0.72, 2.57, 0.09, 0.08, trim);
+  k.place(1.7, 0, -0.9, HALF, () => { strip(k, 0, 0.12, 0.02, 0.85, 2.0, "#d8d5cc"); strip(k, 0, 0.12, 0.012, 1, 2.1, trim); });
+  for (const z of [-1.5, 0.2]) for (const s of [-1, 1]) k.place(s * 1.7, 0, z, s * HALF, () => strip(k, 0, 0.18, 0.012, 0.05, 2.4, trim));
+  k.box(-0.9, 2.76, -1.1, 0.8, 0.55, 0.5, "#d5d6d2");
   k.sign(0, 2.8, 1.0, 2.6, 0.62, { ar: "كرك", en: "Karak Chai", style: "neon", fg: pick(r, ["#ffcf3a", "#ff7ab6", "#7fe3ff"]) }, { night: 1 });
   k.quad([-2, 2.55, 1.9], [2, 2.55, 1.9], [2, 2.62, 1.1], [-2, 2.62, 1.1], trim, { both: true });
   k.lod(2);
@@ -514,7 +522,7 @@ export function karakStall(k: Kit, seed = 1, out: Sink | null = null): void {
     // (four of the six taken when it's busy, turned in to the tables and the hatch, a glass of karak in hand)
     if (i !== 1 && i !== 3) seat(k, out, x, z, Math.atan2(-x, 2.2 - z), "tea");
   }
-  for (const x of [-0.9, 0.9]) k.box(x, 0, 2.8, 0.5, 0.5, 0.5, "#ece9e0");
+  for (const x of [-0.9, 0.9]) k.place(x, 0, 2.7, 0, () => props.plasticTable(k));
   hang(k, out, "queue", 0, 1.4, Math.PI, 4);
   hang(k, out, "chat", 0.2, 5.3, 0, 4, 1.1);
 }
