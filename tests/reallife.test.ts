@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { Traffic } from "../src/world/traffic/Traffic";
 import { CAR_SPOTS, clearCars } from "../src/world/env/carSpots";
+import type { CarPlace } from "../src/world/real/blocks/life";
 import { WalkNet } from "../src/playground/crowd/walks";
 import { fixtureTiles } from "../src/world/real/streets/fixtures";
 import { farLamps } from "../src/world/real/life/farLamps";
@@ -196,8 +197,10 @@ describe("the real world's traffic", () => {
 });
 
 describe("the real world's life, tile by tile", () => {
+  /** a place that's always taken, by a car of any length */
+  const open = { stay: 0, steer: 0, long: 9 };
   /** a streamed world of the fixture's tiles: `keys` near */
-  const world = (keys: string[], spots: Map<string, { cars: { x: number; y: number; z: number; yaw: number; where: "home" | "street" | "shop" | "lot" }[]; people: never[] }> = new Map()): LifeWorld & { keys: string[] } => {
+  const world = (keys: string[], spots: Map<string, { cars: CarPlace[]; people: never[] }> = new Map()): LifeWorld & { keys: string[] } => {
     const w = {
       keys,
       *lifeTiles() {
@@ -216,7 +219,7 @@ describe("the real world's life, tile by tile", () => {
     const net = new WalkNet({ clear: () => true, way: () => true });
     const added: string[] = [];
     const life = { add: (r: unknown[]) => { added.push("add"); net.add(r as never); }, remove: (r: unknown[]) => { added.push("remove"); net.remove(new Set(r as never)); } };
-    const spots = new Map([["3_2", { cars: [{ x: 3500, y: 3, z: 2100, yaw: 0, where: "home" as const }, { x: 3510, y: 3, z: 2100, yaw: 1, where: "shop" as const }], people: [] }]]);
+    const spots = new Map([["3_2", { cars: [{ x: 3500, y: 3, z: 2100, yaw: 0, where: "home" as const, ...open }, { x: 3510, y: 3, z: 2100, yaw: 1, where: "shop" as const, ...open }], people: [] }]]);
     const w = world(["3_2", "4_2"], spots);
     const rl = new RealLife({ scene, world: w, traffic, life, lamps, mobile: false, budget: 1000 });
     const before = scene.children.length;
@@ -261,7 +264,7 @@ describe("the real world's life, tile by tile", () => {
     const net = new WalkNet({ clear: () => true, way: () => true });
     const life = { add: (r: unknown[]) => { net.add(r as never); }, remove: (r: unknown[]) => { net.remove(new Set(r as never)); } };
     const foot = { posts: () => { const b = {}; solid.add(b); return b; }, remove: (b: object) => { expect(solid.delete(b)).toBe(true); } };
-    const spots = new Map([["3_2", { cars: [{ x: 3500, y: 3, z: 2100, yaw: 0, where: "home" as const }], people: [] }]]);
+    const spots = new Map([["3_2", { cars: [{ x: 3500, y: 3, z: 2100, yaw: 0, where: "home" as const, ...open }], people: [] }]]);
     // (no time at all: a step a frame)
     const w = world(["3_2"], spots), rl = new RealLife({ scene, world: w, traffic, life, lamps, foot: foot as never, mobile: false, budget: 0 });
     const step = () => { rl.update({ x: 3500, z: 2500 }, DT); return `${traffic.roadCount} ${groups.size} ${net.size} ${CAR_SPOTS.list.length} ${solid.size} ${scene.children.length}`; };

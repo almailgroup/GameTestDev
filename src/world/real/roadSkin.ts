@@ -64,6 +64,11 @@ export function tileStreets(streets: (i: number, j: number) => { group: THREE.Gr
   };
 }
 
+/** The parking strips and ramps before the houses (blocks/parking.ts), laid over the pavements: triangles, 9 numbers each in the world; as long as a tile's are the same ones, so's their square. */
+export function houseFronts(pads: (i: number, j: number) => Float32Array | null): StreetSource {
+  return (i, j) => { const pos = pads(i, j); return pos && { src: pos, pieces: () => [{ pos, index: null, triangles: pos.length / 9, ox: 0, oz: 0, what: () => PAVING }] }; };
+}
+
 /** what this needs of the built sites (RealSites.built) */
 export interface FloorSites { readonly built: ReadonlyMap<string, Built> }
 interface Built { site: { x: number; z: number; foot: readonly (number | undefined)[] }; y: number; dy: number; fine: boolean; group: THREE.Object3D }

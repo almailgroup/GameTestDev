@@ -96,10 +96,13 @@ export const MIX: Record<RoadKind, Mix> = {
   track: { suv: 40, luxury_suv: 6, pickup: 48, truck: 4, van: 2 },
 };
 
-/** what a place parks: a category, or a mix ("car": a car park's; "work": a yard's; "desert": a camp's) */
-export type Want = Category | "car" | "work" | "desert";
-export const PARKED: Record<"car" | "work" | "desert", Mix> = {
+/** what a place parks: a category, or a mix ("car": a car park's; "home": a villa's; "flat": a block of flats'; "work": a yard's; "desert": a camp's) */
+export type Want = Category | "car" | "home" | "flat" | "work" | "desert";
+export const PARKED: Record<Exclude<Want, Category>, Mix> = {
   car: { suv: 32, luxury_suv: 10, pickup: 18, sedan: 26, hatchback: 6, coupe: 2, van: 4, taxi: 2 },
+  // (a villa's: the family's big SUVs above all; a block of flats': smaller cars, the taxi and the van somebody works with)
+  home: { suv: 42, luxury_suv: 16, sedan: 21, pickup: 12, coupe: 4, hatchback: 4, van: 1 },
+  flat: { sedan: 38, suv: 26, luxury_suv: 3, pickup: 11, hatchback: 11, van: 6, taxi: 5 },
   work: { pickup: 50, van: 25, truck: 25 },
   desert: { suv: 45, pickup: 50, luxury_suv: 5 },
 };

@@ -63,6 +63,8 @@ export function realPlace(lat: number, lon: number, reach = 230): RealPlace {
     const a = drawArrays(tile, decodeBuildings(readFileSync(g)), { ground: floor, mobile: false }, 0, unpackRoads(packRoads(tile)));
     const boxes = [];
     for (let q = 0; q < a.boxes.length; q += 7) boxes.push({ pos: { x: a.boxes[q]!, y: a.boxes[q + 1]!, z: a.boxes[q + 2]! }, size: { x: a.boxes[q + 3]! * 2, y: a.boxes[q + 4]! * 2, z: a.boxes[q + 5]! * 2 }, yaw: a.boxes[q + 6]! });
+    // (every place taken: as many cars as there ever are)
+    for (const p of a.spots.cars) boxes.push({ pos: { x: p.x, y: p.y + 0.7, z: p.z }, size: { x: 1.86, y: 2.1, z: Math.min(4.9, p.long - 0.16) }, yaw: p.yaw });
     foot.add(boxes, a.tris);
     out.hangouts.push(...a.spots.people);
     out.parked.push(...a.spots.cars);

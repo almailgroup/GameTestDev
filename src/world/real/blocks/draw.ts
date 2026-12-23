@@ -19,10 +19,11 @@ import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import { FLAG, KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
 import { ruin } from "./ruin";
-import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, type CarPlace } from "./life";
+import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, Stood, type CarPlace } from "./life";
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
 import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
 import { type Finish, MOSQUES } from "./look";
+import { front, Kerbs, setBack, sit } from "./parking";
 import { fileParts, type Span } from "./parts";
 import { bayAt, DOOR_NAMES, NO_DOOR, openingsOf, SPEC, SPECS, type WallBays } from "./specs";
 import { NAME_CELL, NAMES, SHOP_TYPES, TRADE_CELL, TRADES } from "./signs";
@@ -102,6 +103,8 @@ export interface BlockArrays {
   /** the physics (world): boxes (7 each, see BlockSolids) and triangles (lod 0 only) */
   boxes: Float32Array;
   tris: Float32Array;
+  /** the houses' parking strips and ramps (lod 0): ground, to walk and drive on (world, 9 numbers a triangle) */
+  pads: Float32Array;
   /** whose each box and triangle is: 1 + the building's place in the tile, 0 nobody's (what's left in when a building's opened) */
   boxOf: Uint16Array;
   triOf: Uint16Array;
@@ -148,8 +151,10 @@ class Ctx {
   /** what else stands in houses' yards (diwaniyas) */
   inYards: P2[][] = [];
   /** the diwaniyas' doors that look at the wall of the lot they're in */
-  /** where nobody parks: before those ways in (middle, half sizes, turn; local) */
-  readonly ways: number[] = [];
+  /** what stands about, and where nobody parks: before those ways in, on the houses' ramps */
+  readonly stood = new Stood();
+  /** the houses' parking strips and ramps, as what wheels and feet stand on (world, 9 numbers a triangle) */
+  readonly pads: number[] = [];
   readonly guests: { x: number; z: number; nx: number; nz: number; lot: P2[] }[] = [];
   readonly spots: BlockSpots = { trees: [], props: [], lamps: [], flags: [], sounds: [], cars: [], people: [] };
   /** road points by 32 m cell (for which way a shop faces) */
@@ -442,7 +447,7 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
         for (const q of [p0, p1]) { g.box(q[0], q[1] - 0.3, q[2], 0.34, y - q[1] + 0.3, 0.34, yaw, tp); c.box(q[0], q[1] - 0.3, q[2], 0.17, 0.17, y, yaw); }
         g.box(X, y, Z, hyp(p1[0] - p0[0], p1[2] - p0[2]) + 0.6, 0.3, 0.6, yaw, tp, true);
         if (!c.env.mobile) g.box(X, y - 0.1, Z, 0.24, 0.1, 0.24, yaw, paint(LAMP, { glow: 0.5 }), true);
-        c.ways.push(X, Z, GUEST / 2, 1.2, yaw);
+        c.stood.keep(X, Z, GUEST / 2, 1.2, yaw);
       } else {
         // a gate: its leaves set back a little, pillars each side with a lamp on top
         const [nx, nz] = edgeNormal(lot, k), inx = -nx * 0.12, inz = -nz * 0.12, hh = look.h - (kind === 1 ? 0.15 : 0.35);
@@ -833,6 +838,11 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
   const cw = 5.2, d0 = outerDoors(p)[0], porch = d0 ? porchOf(p, d0) : null;
   let v1 = Math.min(set - 0.4, 7);
   if (d0 && porch && porch.deep > 0) { const du = (d0.x - f.o[0]) * f.u[0] + (d0.z - f.o[1]) * f.u[1], dv = (d0.x - f.o[0]) * f.v[0] + (d0.z - f.o[1]) * f.v[1]; if (Math.abs(du - cu) < (cw + porch.wide) / 2 + 0.4) v1 = Math.min(v1, dv - porch.deep - 0.25); }
+  /** a car in the yard, before the car gate */
+  const inYard = (v: number): void => {
+    const k = sit(r, 0.6), q = W(cu + k.along, v), yaw = Math.atan2(f.v[0], f.v[1]) + (k.back ? Math.PI : 0) + k.yaw;
+    if (carFits(c, q, f.v, ring, lot)) parkCar(c, q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz) + 0.05, q[1], yaw, "home", { stay: r() * 0.9, steer: k.steer, long: 5.2 });
+  };
   if ((b.flags & 8) && set > 4.2 && G?.car && v1 > 3.2) {
     // the mazalla: a shade on white posts over the car gate's side of the yard
     const v0 = 0.6, y = base + 2.7;
@@ -849,15 +859,8 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
       c.g.quad([p0[k]![0], y0 + e0, p0[k]![1]], [p0[k + 1]![0], y0 + e1, p0[k + 1]![1]], [p1[k + 1]![0], y1 + e1, p1[k + 1]![1]], [p1[k]![0], y1 + e0, p1[k]![1]], [0, 1, 0], cloth);
     }
     // (the family's car under it, mostly: nose in, or backed in)
-    if (v1 - v0 >= 5.3 && r() < 0.8 && carFits(c, W(cu, (v0 + v1) / 2), f.v, ring, lot)) {
-      const q = W(cu, (v0 + v1) / 2), fy = Math.atan2(f.v[0], f.v[1]);
-      parkCar(c, q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz) + 0.05, q[1], r() < 0.7 ? fy : fy + Math.PI, "home");
-    }
-  } else if (G?.car && set > 6.2 && f.len > 9 && r() < 0.35) {
-    // (or in the front yard)
-    const q = W(cu, Math.min(set - 0.6, 6.5) / 2 + 0.3), fy = Math.atan2(f.v[0], f.v[1]);
-    if (carFits(c, q, f.v, ring, lot)) parkCar(c, q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz) + 0.05, q[1], fy, "home");
-  }
+    if (v1 - v0 >= 5.3 && r() < 0.8) inYard((v0 + v1) / 2);
+  } else if (G?.car && set > 6.2 && f.len > 9 && r() < 0.35) inYard(Math.min(set - 0.6, 6.5) / 2 + 0.3);
   if (b.flags & 64) {
     // (a tree clear of both gates' ways in)
     for (let t = 0; t < 6; t++) {
@@ -1244,18 +1247,29 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
       hangoutsAt(c, b, ring, lot, ring.length >= 3 ? p?.fwd ?? streetSide(c, b, ring, lot) : null, base, p?.enter ? outerDoors(p).map(d => ({ x: d.x, z: d.z, nx: d.nx, nz: d.nz, kind: d.kind, sells: d.shop >= 0 ? p.shops[d.shop]!.type : null })) : [], !p || (p.kind !== "villa" && p.kind !== "diwaniya") || !!gatesOf(p));
     }
   }
+  // (the cars before the houses' walls, on what's laid there for them)
+  if (lod === 0 && roads) {
+    const kerbs = new Kerbs(roads, ox, oz, env.mobile);
+    for (const [x, z] of kerbs.lamps) c.stood.add(x, z, 0.15, 0.15, 0);
+    // (what's solid already: walls, steps, shades' posts; not what's over a car's roof)
+    for (let q = 0; q < c.boxes.length; q += 7) { const B = c.boxes; if (B[q + 1]! - B[q + 4]! < env.ground(B[q]!, B[q + 2]!) + 1.9) c.stood.add(B[q]! - ox, B[q + 2]! - oz, B[q + 3]!, B[q + 5]!, B[q + 6]!); }
+    for (const { b, plan: p } of all) {
+      if (b.kind !== "villa" || !p) continue;
+      const i0 = c.g.ni, w0 = c.g.nv, [x, z] = centroidOf(p.ring);
+      front(c, p, kerbs);
+      if (c.g.ni > i0) spans.push({ i0, i1: c.g.ni, v0: w0, v1: c.g.nv, x, z });
+    }
+  }
   // (and the cars along the kerbs, last: clear of everything else)
   // (nobody parks in a street of empty houses)
   const homes = all.filter(l => l.b.kind === "villa"), left = homes.filter(l => l.b.flags & FLAG.EMPTY).length;
   if (lod === 0 && roads && left * 2 <= homes.length) {
-    const out: number[] = [...c.ways];
-    // (what's solid and isn't a building's own walls, and the way out of every door and gate)
-    for (let k = 0; k < c.boxOf.length; k++) if (!c.boxOf[k]) { const q = k * 7, B = c.boxes; out.push(B[q]! - ox, B[q + 2]! - oz, B[q + 3]!, B[q + 5]!, B[q + 6]!); }
+    // (the way out of every door and gate)
     for (let q = 0; q < c.doors.length; q += DOOR.SIZE) {
       const D = c.doors, kind = D[q + DOOR.kind]!, deep = kind >= 0 ? 0.75 : 0.45, nx = D[q + DOOR.nx]!, nz = D[q + DOOR.nz]!;
-      if (kind > -2) out.push(D[q + DOOR.x]! + nx * deep - ox, D[q + DOOR.z]! + nz * deep - oz, D[q + DOOR.w]! / 2 + 0.2, deep, Math.atan2(nx, nz));
+      if (kind > -2) c.stood.keep(D[q + DOOR.x]! + nx * deep - ox, D[q + DOOR.z]! + nz * deep - oz, D[q + DOOR.w]! / 2 + 0.2, deep, Math.atan2(nx, nz));
     }
-    kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729, out);
+    kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729);
   }
   if (lod === 0) prunePeople(c, local);
   const mesh = c.g.arrays();
@@ -1272,7 +1286,7 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
   return {
     i: tile.i, j: tile.j, lod, mesh, triangles: c.g.triangles,
     inst: Object.fromEntries(INST_KINDS.filter(k => lod === 0 && c.inst[k].length).map(k => [k, new Float32Array(c.inst[k])])) as Partial<Record<InstKind, Float32Array>>,
-    boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), boxOf: new Uint16Array(c.boxOf), triOf: new Uint16Array(c.triOf),
+    boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), pads: new Float32Array(c.pads), boxOf: new Uint16Array(c.boxOf), triOf: new Uint16Array(c.triOf),
     homes: new Float32Array(c.homes), doors: new Float32Array(c.doors), spots: c.spots,
   };
 }
@@ -1299,6 +1313,9 @@ export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env:
     }
     return { b, ring, lot, plan: null };
   });
+  // (the street walls moved in for the cars before them)
+  const yards = out.filter(l => l.b.kind === "diwaniya" && l.ring.length >= 3).map(l => l.ring);
+  for (const l of out) l.lot = setBack(l.b, l.ring, l.lot, (x, z) => road.gap(x + ox, z + oz), yards) ?? l.lot;
   // whose ground a point is on (which side of a building is open to walk up to)
   const CELL = 24, cells = new Map<number, P2[][]>();
   for (const l of out) {

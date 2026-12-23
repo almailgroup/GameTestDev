@@ -19,15 +19,14 @@
 import * as THREE from "three";
 import { Kit } from "../../kit/Kit";
 import { streetLamp, trafficLight } from "../../kit/lib/props";
-import { parkCar, unparkCars, type CarSpot } from "../../env/carSpots";
+import { ParkedPlaces, type ParkedSolids } from "./parked";
 import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { Road } from "../../traffic/roads";
 import { SignalLamps } from "../../traffic/SignalLamps";
 import type { Traffic } from "../../traffic/Traffic";
-import { parkedKind } from "../../traffic/vehicles";
 import type { LampLayer } from "../RealWorld";
 import type { BlockSpots } from "../blocks";
-import { H, hash, styleOf } from "../streets/style";
+import { H, styleOf } from "../streets/style";
 import type { RealTile } from "../types";
 import { farLampSteps } from "./farLamps";
 import type { StreetLife } from "../streetsBuilder";
@@ -64,6 +63,9 @@ export interface RealLifeOptions {
   lamps: LampLayer | null;
   /** parked cars written down (default: yes) */
   parked?: boolean;
+  /** the physics, to make them solid; the time of day, for how many there are (hours: not given, every place is taken) */
+  solids?: ParkedSolids | null;
+  hour?: () => number;
   mobile: boolean;
   /** ms a frame */
   budget?: number;
@@ -94,15 +96,13 @@ interface TileLife {
   spots: Pick<BlockSpots, "cars" | "people"> | null;
   owner: THREE.Object3D | null;
   parked: number;
-  /** the next of its cars to be picked (−1: none, or all done) */
-  picked: number;
+  /** its cars are still being picked */
+  picking: boolean;
   places: Hangout[];
   /** the bus stops' places (from the street tile) */
   stops: Hangout[] | null;
   /** its pavements, filed (for `paved`) */
   paveKeys: number[];
-  /** the cars it parked */
-  cars: CarSpot[];
   /** its ground's in; the spots its buildings have now (null: not drawn in full) */
   ready: boolean;
   want: Pick<BlockSpots, "cars" | "people"> | null;
@@ -135,6 +135,8 @@ const pkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 export class RealLife {
   readonly stats: LifeStats = { tiles: 0, roads: 0, signals: 0, poles: 0, posts: 0, lights: 0, walks: 0, places: 0, parked: 0, ms: 0, maxMs: 0, maxWhat: "", queued: 0 };
   private readonly tiles = new Map<string, TileLife>();
+  /** the cars parked in them */
+  readonly parking: ParkedPlaces;
   /** the tiles whose street lamps are lit, near and far: the roads they were worked out from */
   private readonly lit = new Map<string, RealTile>();
   /** the far tile whose lamps are being worked out */
@@ -154,6 +156,7 @@ export class RealLife {
 
   constructor(private readonly o: RealLifeOptions) {
     this.budget = o.budget ?? (o.mobile ? 1.2 : 1.6);
+    this.parking = new ParkedPlaces(o.solids ?? null, o.hour ?? null);
     this.mat = Kit.material();
     this.geo = { pole: Kit.geometry(k => trafficLight(k)), lamp: Kit.geometry(k => streetLamp(k)) };
     for (const g of Object.values(this.geo)) g.computeBoundingSphere();
@@ -187,7 +190,7 @@ export class RealLife {
         if (l) this.drop(l);
         l = {
           key: t.key, seen: now, tile: t.tile, dist: t.dist, traffic: false, heads: 0, poles: null, lights: null, posts: [], lamps: 0, lampsDone: false, walks: null, crossings: [], solid: [],
-          spots: null, owner: null, parked: 0, picked: -1, places: [], stops: null, paveKeys: [], cars: [], ready: false, want: null, wantOwner: null, leaving: false,
+          spots: null, owner: null, parked: 0, picking: false, places: [], stops: null, paveKeys: [], ready: false, want: null, wantOwner: null, leaving: false,
         };
         this.tiles.set(t.key, l);
       }
@@ -244,14 +247,14 @@ export class RealLife {
       if (l.poles) l.poles.visible = l.dist < range;
       if (l.lights) l.lights.mesh.visible = l.dist < range + 300;
     }
-    void dt;
+    this.parking.update(focus, dt);
     const st = this.stats;
     st.tiles = this.tiles.size; st.queued = queued;
     let roads = 0, sig = 0, poles = 0, posts = 0, lights = 0, walks = 0, places = 0, parked = 0;
     for (const l of this.tiles.values()) {
       if (l.traffic) roads += l.tile.roads.length;
       sig += Math.max(0, l.heads); poles += l.poles?.count ?? 0; for (const m of l.posts) posts += m.count; lights += l.lamps;
-      walks += l.walks?.length ?? 0; places += l.places.length + (l.stops?.length ?? 0); parked += l.parked;
+      walks += l.walks?.length ?? 0; places += l.places.length + (l.stops?.length ?? 0); parked = this.parking.count;
     }
     st.roads = roads; st.signals = sig; st.poles = poles; st.posts = posts; st.lights = lights; st.walks = walks; st.places = places; st.parked = parked;
     st.ms = performance.now() - t0;
@@ -263,7 +266,7 @@ export class RealLife {
     if (l.traffic && !l.lights && l.heads === 0) return "signals";
     if (l.ready && !l.lampsDone) return "lamps";
     if (l.ready && !l.walks && this.o.life) return "walks";
-    return l.want && (!l.spots || l.picked >= 0) ? "spots" : null;
+    return l.want && (!l.spots || l.picking) ? "spots" : null;
   }
 
   /** (the slowest step lately) */
@@ -382,25 +385,20 @@ export class RealLife {
   }
 
   private addSpots(l: TileLife, spots: Pick<BlockSpots, "cars" | "people">, owner: THREE.Object3D | null): void {
-    if (!l.spots) { l.spots = spots; l.owner = owner; l.picked = 0; }
+    if (!l.spots) { l.spots = spots; l.owner = owner; l.picking = true; }
     if (this.o.parked !== false) {
-      // (which car's in each, some a step; they're parked together, as the cars' layer looks through them all again each time)
-      const end = Math.min(spots.cars.length, l.picked + 100);
-      for (; l.picked < end; l.picked++) { const spot = carAt(spots.cars[l.picked]!, owner); if (spot) l.cars.push(spot); }
-      if (end < spots.cars.length) return;
-      for (const s of l.cars) parkCar(s);
-      l.parked = l.cars.length;
+      if (!this.parking.add(l.key, spots.cars, owner)) return;
+      l.parked = this.parking.countOf(l.key);
     }
-    l.picked = -1;
+    l.picking = false;
     l.places = spots.people;
     if (this.o.life && l.places.length) this.o.life.add([], l.places);
   }
 
   private dropSpots(l: TileLife): void {
-    if (l.cars.length) { const mine = new Set(l.cars); unparkCars(s => mine.has(s)); }
-    l.cars = [];
+    this.parking.drop(l.key);
     if (this.o.life && l.places.length) this.o.life.remove([], l.places);
-    l.spots = null; l.owner = null; l.parked = 0; l.places = []; l.picked = -1;
+    l.spots = null; l.owner = null; l.parked = 0; l.places = []; l.picking = false;
   }
 
   /** take a tile's life away, all at once */
@@ -454,14 +452,7 @@ export class RealLife {
     for (const key of this.lit.keys()) this.o.lamps?.removeGroup(`street ${key}`);
     this.lit.clear();
     this.tiles.clear();
+    this.parking.dispose();
     if (this.geo) for (const g of Object.values(this.geo)) g.dispose();
   }
-}
-
-/** what's parked at a spot (a home's drive, a car park): the city's parked mix (catalog.ts's PARKED "car"), by where it is; null if the catalog has none */
-export function carAt(c: { x: number; y: number; z: number; yaw: number; where: string }, owner: THREE.Object3D | null): CarSpot | null {
-  const r = (n: number) => hash(Math.round(c.x * 10) * 73856093 ^ Math.round(c.z * 10) * 19349663 ^ n);
-  const p = parkedKind("car", Math.floor(r(1) * 2 ** 31));
-  if (!p) return null;
-  return { kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: c.x, y: c.y, z: c.z, yaw: c.yaw + (r(4) - 0.5) * 0.05, owner, ground: true };
 }
