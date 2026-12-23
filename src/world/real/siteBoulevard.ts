@@ -374,7 +374,7 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   // ---- the spiral garden: its hill's low hedges, a ring of flowers, trees on top -------------------------------
   k.patch(103, 155);
   drape(k, land, ellipse(103, 155, 9, 9, 16), "#8a6f4c", 0.05, false);
-  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = 29; if (i % 6 !== 5) put(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, -a, () => { k.lod(1); k.box(0, 0, 0, 1.1, 0.5, 5.4, i % 2 ? "#5c7a3c" : "#668645", LEAF); k.lod(2); k.box(0, 0.5, 0, 0.8, 0.22, 4.8, ["#a8476f", "#c08f3c", "#b9bfb4"][i % 3]!, LEAF); }, 0); }
+  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = 29; if (i % 6 !== 5) put(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, -a, () => { k.lod(1); k.box(0, 0, 0, 1.1, 0.5, 5.4, i % 2 ? "#5c7a3c" : "#668645", LEAF); k.box(0, 0.5, 0, 0.8, 0.22, 4.8, ["#a8476f", "#c08f3c", "#b9bfb4"][i % 3]!, LEAF); }, 0); }
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, r = 5 + (i % 2) * 2.6; P.one(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, i % 3 ? "garden" : "date", 5.5 + (i % 3), 0.3, 1.4); }
   // the crescent of seats beside it
   drape(k, land, [[133.5, 130], [131, 141], [132, 153], [137, 163], [143, 160.5], [147.5, 150], [148.4, 138], [146.5, 127], [140.5, 121.5]], SAND, 0.054);

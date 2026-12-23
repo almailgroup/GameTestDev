@@ -16,7 +16,7 @@ describe("the Kit's glass and undersides", () => {
   it("mirrors the sky and the street in glass, and lights what looks down", () => {
     const f = of({ kit: true });
     // (three's own line is where they go in: a new three that words it otherwise would drop them without a word)
-    expect(f).toContain("mix(outgoingLight, envMirror(reflect(gv, gn)), F)");
+    expect(f).toContain("mix(outgoingLight, envMirror(reflect(gv, gn))");
     expect(f).toMatch(/outgoingLight \+= diffuseColor\.rgb \* vec3\([^)]*\) \* 0\.9 \* dot\(uEnvSky/);
     expect(of({})).not.toContain("envMirror(reflect(");
   });

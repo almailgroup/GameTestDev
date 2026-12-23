@@ -48,6 +48,7 @@ const MODELS: Model[] = [
   { file: "bottlebrush", top: 0.93 },
   { file: "fig", top: 3.48 },
   { file: "hibiscus", top: 2.51, light: true },
+  { file: "willow-hedge", top: 1.55, light: true },
   { file: "bauhinia-bloom", top: 5.07, bloomOf: "bauhinia" },
 ];
 const M = Object.fromEntries(MODELS.map((m, i) => [m.file, i])) as Record<string, number>;
@@ -61,7 +62,7 @@ const KINDS: Record<TreeKind, string[]> = {
   garden: ["frangipani", "bauhinia", "fig", "frangipani", "fig"],
   shade: ["tamarisk-old", "tamarisk-old", "fig", "bauhinia"],
   orchid: ["bauhinia-bloom"],
-  bush: ["hibiscus", "hibiscus", "bottlebrush"],
+  bush: ["willow-hedge", "willow-hedge", "willow-hedge", "hibiscus"],
 };
 
 const CELL = 64;

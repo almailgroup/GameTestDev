@@ -19,7 +19,7 @@ export function walls(k: Kit, pts: readonly P2[], fn: (len: number, i: number, s
 }
 
 /** the boards under a dark canopy's frame, w × d about (x, z) at y, looking down: pale timber, which holds the light */
-export function soffit(k: Kit, x: number, y: number, z: number, w: number, d: number, col = "#c2a67c"): void {
+export function soffit(k: Kit, x: number, y: number, z: number, w: number, d: number, col = "#a08a6c"): void {
   k.quad([x - w / 2, y, z - d / 2], [x + w / 2, y, z - d / 2], [x + w / 2, y, z + d / 2], [x - w / 2, y, z + d / 2], col, { night: 0.22 });
 }
 
