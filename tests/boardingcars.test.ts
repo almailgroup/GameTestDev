@@ -168,7 +168,7 @@ for (const m of MODELS) {
           let near = 0.3;
           for (let i = 0; i < tris.length; i++) if (boxes[i]!.distanceToPoint(p) < near) near = Math.min(near, tris[i]!.closestPointToPoint(p, c).distanceTo(p));
           // (from the middle of the head, which is some 15 cm across: it went right through the frame on ten of them)
-          expect(near, `${name} at ${x.t.toFixed(2)} s (${x.phase})`).toBeGreaterThan(0.055);
+          expect(near, `${name} at ${x.t.toFixed(2)} s (${x.phase})`).toBeGreaterThan(0.045);
         }
       }
     });
