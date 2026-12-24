@@ -425,7 +425,6 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Brake | Brake; stopped, reverse |
 | Handbrake | Handbrake |
 | Get out | Get out |
-| View | First person, or from behind (on foot too) |
 | Right side | Drag to look round |
 
 | Along the top | |
@@ -433,6 +432,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Map | Drag to move, pinch to zoom; tap a place to make it your destination |
 | Phone | Your phone: the arrows, OK and Back move about it |
 | Car | Bring a vehicle |
+| View | First person, or from behind (walking and driving) |
 | Fly | Fly over the map: the stick, Up, Down, Fast, Land |
 | Photo | Photo mode: the stick, Up and Down; tap the screen to bring the panel back |
 | Menu | Map, viewpoints, settings, controls |
