@@ -341,6 +341,8 @@ export async function startReal(s: Shared): Promise<void> {
   /** what's underfoot for the people: the physics' ground and buildings, the raised pavements over it */
   const peopleGround: GroundProbe = (x, z, fromY, down) => {
     let y = probe.groundY(x, fromY, z, down);
+    // (a parked car's solid too, but nobody's to stand on its bonnet: what it stands on)
+    if (y !== null && realLife) y = realLife.parking.under(x, z, y) ?? y;
     const pv = realLife?.pavedY(x, z) ?? null;
     if (pv !== null && pv <= fromY && pv >= fromY - down && (y === null || (pv > y && pv - y < 0.45))) y = pv;
     return y === null ? null : { y, normal: UPN };
