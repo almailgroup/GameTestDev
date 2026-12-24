@@ -28,6 +28,8 @@ const TIP = 3;
 const STIFF: Partial<Record<RoadClass, number>> = { motorway: 8, trunk: 6, primary: 4, secondary: 3, tertiary: 2.5, unclassified: 2, residential: 2, living_street: 2 };
 /** how strongly two are drawn together, and how strongly each is held to its own height, next to its own evenness (1): it's back at it after about 1/√HOLD steps */
 const DRAW = 12, HOLD = 0.006;
+/** how steeply what's been moved comes back to what stays (a height at the tile's edge) */
+const BACK = 0.045;
 /** a difference less than this is let be, m */
 const LEVEL = 0.02;
 
@@ -161,6 +163,14 @@ export function levelRoads(tile: RealTile): RealTile {
     for (let i = 0; i < M; i++) p[i] = r[i]! * ease[i]! + b * p[i]!;
     rz = r2;
   }
+  // (what's near a height that stays moves no more than it can come back from by there: all of it in the last few metres would be a cliff across the road)
+  const reach = new Float64Array(M).fill(Infinity), far: number[] = [], EL = new Float64Array(E), run: number[][] = Array.from({ length: M }, () => []);
+  let e = 0;
+  lines.forEach((l, i) => { if (touched[i]) for (let s = 0; s + 1 < l.n; s++) { EL[e] = l.L / (l.n - 1); run[EA[e]!]!.push(e); run[EB[e]!]!.push(e++); } });
+  for (let i = 0; i < M; i++) if (fixed[i]) { reach[i] = 0; far.push(i); }
+  const LONG = 2 * FORK / BACK;
+  for (let k = 0; k < far.length; k++) { const i = far[k]!; for (const g of run[i]!) { const j = EA[g] === i ? EB[g]! : EA[g]!, d = reach[i]! + EL[g]!; if (d < reach[j]! - 1e-6 && d < LONG) { reach[j] = d; far.push(j); } } }
+  for (let i = 0; i < M; i++) if (u[i] && reach[i]! < LONG) { const v = Math.abs(u[i]!) / (reach[i]! * BACK + 1e-6); u[i]! /= (1 + v * v * v * v) ** 0.25; }
   // and the roads' heights with it, a point more wherever theirs can't follow it
   lines.forEach((l, i) => {
     if (!touched[i]) return;
