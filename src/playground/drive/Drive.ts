@@ -1207,6 +1207,7 @@ export class Drive {
     const player = this.o.player, looked = this.approach?.looked ?? false;
     this.person = personOf(player.character);
     this.readyBody();
+    this.driverBody!.carry();
     const from = this.startOf(c), short = !this.roomAt(c);
     this.takeBody(c, looked, short ? 0.9 : 0.5);
     if (!c.parts) return;

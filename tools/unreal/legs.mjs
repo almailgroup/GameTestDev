@@ -3,10 +3,14 @@
 //   node tools/unreal/legs.mjs [<group> ...]     (mends public/assets/characters/ue/<group>.bin; all of them by default)
 //
 // The sample's own retargeter (UEFN to UE4 mannequin) scales where each foot should go for the
-// smaller body, measured from where the clip began, but leaves the root's path as it was. So each
-// foot falls behind the body by a twenty-fourth of the way gone: nothing as a clip begins, 32 cm at the
-// end of the walk's loop, half a metre at the end of the sprint's. The leg trails, is pulled dead
-// straight, the foot leaves the ground, and it all jumps back where the clip comes round.
+// smaller body, measured from the middle of the stage, but leaves the root's path as it was. So each
+// foot falls behind the body by a twenty-fourth of the way from there: nothing as most clips begin, 32 cm
+// at the end of the walk's loop, half a metre at the end of the sprint's. The leg trails, is pulled dead
+// straight, the foot leaves the ground, and it all jumps back where the clip comes round. (Most begin in the
+// middle; an arc goes round it, and a landing comes down on it. Where it was is worked out from the feet.)
+//
+// The export has every clip's last frame twice, too: a loop stood still for that thirtieth of a second each
+// time round, arms, back and way gone, from a sprint and into it again. The second is left out.
 //
 // The arms and the trunk aren't touched by it. For the legs: each foot is moved forward again by what
 // it had lost, and thigh and shin bent to it, the knee facing as it did and the foot turned as it was.
@@ -50,10 +54,41 @@ export async function rig() {
  * `path` the root's (x, y, z a frame, from where it started) and `yaw` its turn; `down` the spans, in
  * seconds, that [left, right] are on the ground; `loops`: it comes round to where it began. Changes the legs' `turns` where they are.
  */
-export function mend(r, { n, fps, turns, hips, path, yaw, down, loops }) {
+export function mend(r, clip) {
+  const { n, turns, path, yaw } = clip, legs = ["thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"].map(b => turns.get(b)).filter(Boolean);
   let gone = 0;
   for (let f = 0; f < n; f++) gone = Math.max(gone, Math.hypot(path[f * 3], path[f * 3 + 1], path[f * 3 + 2]));
   if (gone * LOST < 0.002) return false;
+  const was = legs.map(t => t.slice()), at = f => [path[f * 3], path[f * 3 + 1], path[f * 3 + 2]], less = p => p.map(v => -v);
+  // where the middle of the stage may have been, from where the clip starts: there; where the first foot comes down, or the
+  // last of it, or anywhere along the way; the middle of the circle an arc goes round
+  const maybe = [[0, 0, 0]];
+  if (gone > 0.6) {
+    const first = Math.min(n - 1, Math.round(Math.min(...clip.down.map(d => d?.[0]?.[0] ?? Infinity)) * clip.fps));
+    if (first > 3) maybe.push(less(at(first)));
+    for (const k of [0.25, 0.5, 0.75, 1]) maybe.push(less(at(Math.round((n - 1) * k))));
+    const a = yaw[n - 1], c = Math.cos(a), si = Math.sin(a), [x, y, z] = at(n - 1), px = x * c - z * si, pz = x * si + z * c, det = (1 - c) ** 2 + si * si;
+    if (clip.loops && det > 0.02) maybe.push([((1 - c) * px - si * pz) / det, -y, (si * px + (1 - c) * pz) / det]);
+  }
+  let best = null, least = Infinity;
+  for (const from of maybe) {
+    was.forEach((t, i) => legs[i].set(t));
+    const off = mendFrom(r, clip, from) + (from === maybe[0] ? 0 : 0.05);
+    if (off < least) { least = off; best = legs.map(t => t.slice()); }
+  }
+  best.forEach((t, i) => legs[i].set(t));
+  return true;
+}
+
+/** Whether a clip's last frame is the one before it again. */
+export function doubled(turns, path, n) {
+  if (n < 6 || Math.hypot(path[n * 3 - 3] - path[n * 3 - 6], path[n * 3 - 1] - path[n * 3 - 4]) > 2e-4) return false;
+  for (const t of turns.values()) for (let j = 0; j < 4; j++) if (Math.abs(t[(n - 1) * 4 + j] - t[(n - 2) * 4 + j]) > 2e-3) return false;
+  return true;
+}
+
+/** The same, the middle of the stage `from` where the clip starts. Says how far wrong it leaves them: planted feet's slip (m/s), feet not reached and a loop left open (m). */
+function mendFrom(r, { n, fps, turns, hips, path, yaw, down, loops }, from) {
   /** the ground's height by the root's path (a slope, stairs), from the root's own, at a place seen from the root at frame f */
   const rises = Math.max(...Array.from({ length: n }, (_, f) => Math.abs(path[f * 3 + 1]))) > 0.02;
   const groundAt = (f, at) => {
@@ -70,7 +105,7 @@ export function mend(r, { n, fps, turns, hips, path, yaw, down, loops }) {
     for (const [b, t] of bones) if (t) b.quaternion.fromArray(t, f * 4);
     pelvis.position.fromArray(hips, f * 3);
     pelvis.updateMatrixWorld(true);
-    const lost = V().fromArray(path, f * 3).applyAxisAngle(UP, -yaw[f]).multiplyScalar(LOST);
+    const lost = V().fromArray(path, f * 3).add(V().fromArray(from)).applyAxisAngle(UP, -yaw[f]).multiplyScalar(LOST);
     ["l", "r"].forEach((s, i) => {
       const thigh = r.bone(`thigh_${s}`), calf = r.bone(`calf_${s}`), foot = r.bone(`foot_${s}`), H = pos(thigh), K = pos(calf), A = pos(foot), B = pos(r.bone(`ball_${s}`));
       const la = K.distanceTo(H), lb = A.distanceTo(K), t = f / fps;
@@ -81,6 +116,8 @@ export function mend(r, { n, fps, turns, hips, path, yaw, down, loops }) {
       });
     });
   }
+  const where = [[], []], straight = seen.map(l => l.map(o => o.far));
+  let short = 0;
   ["l", "r"].forEach((s, i) => {
     const legs = seen[i], out3 = [`thigh_${s}`, `calf_${s}`, `foot_${s}`].map(b => turns.get(b));
     if (out3.some(t => !t)) return;
@@ -111,6 +148,8 @@ export function mend(r, { n, fps, turns, hips, path, yaw, down, loops }) {
       const out = ahead.clone().multiplyScalar(Math.cos(k.way)).addScaledVector(side, Math.sin(k.way)), hinge = side.multiplyScalar(Math.cos(k.way)).addScaledVector(ahead, -Math.sin(k.way));
       const along = (la * la - lb * lb + d * d) / (2 * d), K1 = H.clone().addScaledVector(u, along).addScaledVector(out, Math.sqrt(Math.max(0, la * la - along * along)));
       const A1 = H.clone().addScaledVector(u, d);
+      short += A1.distanceTo(G) / n;
+      where[i].push(A1.clone().add(o.toe));
       const turned = (from, to, twist) => { const y = to.clone().sub(from).normalize(); return Q().setFromRotationMatrix(M.makeBasis(hinge, y, hinge.clone().cross(y))).multiply(TW.setFromAxisAngle(UP, -twist)); };
       const T1 = turned(H, K1, k.thigh), C1 = turned(K1, A1, k.shin);
       o.hold.clone().invert().multiply(T1).normalize().toArray(out3[0], f * 4);
@@ -129,7 +168,20 @@ export function mend(r, { n, fps, turns, hips, path, yaw, down, loops }) {
     const now = jolt(out3);
     if (now > 80 && now > 1.5 * rough) out3.forEach((t, i) => before[i].forEach((v, k) => { t[k] = v; }));
   });
-  return true;
+  // how it came out
+  let slip = 0, held = 0, mean = V();
+  where.forEach((w, i) => {
+    if (!w.length) return;
+    const inWorld = f => w[f].clone().applyAxisAngle(UP, yaw[f]).add(V().fromArray(path, f * 3));
+    for (let f = 1; f < n; f++) {
+      const on = inWorld(f), before = inWorld(f - 1), v = V().fromArray(path, f * 3).sub(V().fromArray(path, f * 3 - 3)).setY(0);
+      if (seen[i][f].down && seen[i][f - 1].down) { slip += Math.hypot(on.x - before.x, on.z - before.z) * fps; held++; }
+      // (and the feet are under the hips, taking one step with another)
+      if (v.lengthSq() > 1e-6) mean.addScaledVector(v.normalize(), w[f].clone().sub(seen[i][f].H).applyAxisAngle(UP, yaw[f]).dot(v) / n / 2);
+    }
+  });
+  const known = i => straight[i][0] && straight[i][n - 1], open = loops ? Math.max(...where.map((w, i) => (w.length && known(i) ? w[0].distanceTo(seen[i][n - 1].A.clone().add(seen[i][n - 1].lost).add(seen[i][n - 1].toe)) : 0))) : 0;
+  return (held ? slip / held : 0) + 4 * short + 2 * open + 0.5 * mean.length();
 }
 
 /** The most a thigh or shin departs from turning as it was, in a frame (degrees). */
@@ -170,13 +222,13 @@ function steady(list, what, loops) {
   }
 }
 
-/** Whether a clip comes round to where it began (by the arms and trunk, which nothing was wrong with). */
-export function closes(turns, n) {
+/** Whether a clip comes round to where it began (by the arms and trunk, which nothing was wrong with); one `named` as a loop, nearly. */
+export function closes(turns, n, named = false) {
   for (const [bone, t] of turns) {
     if (/thigh|calf|foot|ball|twist/.test(bone)) continue;
     let dot = 0;
     for (let j = 0; j < 4; j++) dot += t[j] * t[(n - 1) * 4 + j];
-    if (Math.abs(dot) < 0.9996) return false;
+    if (Math.abs(dot) < (named ? 0.996 : 0.9996)) return false;
   }
   return n > 20;
 }
@@ -249,7 +301,7 @@ async function mendFile(r, group) {
   if (header.legs) return console.log(`${group}: already mended`);
   const get = ([at, len]) => new Uint8Array(b.buffer, b.byteOffset + base + at, len);
   const chunks = [];
-  let offset = 0, mended = 0;
+  let offset = 0, mended = 0, touched = 0;
   const put = bytes => {
     const at = offset, pad = (4 - (bytes.length % 4)) % 4;
     chunks.push(Buffer.from(bytes), Buffer.alloc(pad));
@@ -257,29 +309,44 @@ async function mendFile(r, group) {
     return [at, bytes.length];
   };
   for (const c of header.clips) {
-    const n = c.n, qn = c.tracks.length * n;
-    let q = get(c.q);
+    let n = c.n;
+    const qn = c.tracks.length * n;
+    let q = get(c.q), pq = get(c.p), rq = get(c.r);
     const p = new Uint8Array(n * 12), rr = new Uint8Array(n * 16);
     MeshoptDecoder.decodeVertexBuffer(p, n, 12, get(c.p));
     MeshoptDecoder.decodeVertexBuffer(rr, n, 16, get(c.r));
     if (qn) {
       const raw = new Uint8Array(qn * 8);
       MeshoptDecoder.decodeVertexBuffer(raw, qn, 8, q, "QUATERNION");
-      const all = Float32Array.from(new Int16Array(raw.buffer), v => v / 32767);
-      const turns = new Map(c.tracks.map((bi, k) => [header.bones[bi], all.subarray(k * n * 4, (k + 1) * n * 4)]));
+      let all = Float32Array.from(new Int16Array(raw.buffer), v => v / 32767);
+      const split = () => new Map(c.tracks.map((bi, k) => [header.bones[bi], all.subarray(k * n * 4, (k + 1) * n * 4)]));
+      let turns = split();
       const root = new Float32Array(rr.buffer), path = [], yaw = [];
       for (let f = 0; f < n; f++) { path.push(root[f * 4], root[f * 4 + 1], root[f * 4 + 2]); yaw.push(root[f * 4 + 3]); }
-      if (mend(r, { n, fps: c.fps, turns, hips: new Float32Array(p.buffer), path, yaw, down: [c.extras.contact_l, c.extras.contact_r], loops: closes(turns, n) })) {
-        mended++;
-        q = MeshoptEncoder.encodeVertexBuffer(MeshoptEncoder.encodeFilterQuat(all, qn, 8, 16), qn, 8);
+      const twice = doubled(turns, path, n);
+      if (twice) {
+        const kept = new Float32Array(c.tracks.length * (n - 1) * 4);
+        [...turns.values()].forEach((t, k) => kept.set(t.subarray(0, (n - 1) * 4), k * (n - 1) * 4));
+        c.extras.speed = +(c.extras.speed * (n - 1) / (n - 2)).toFixed(4);
+        c.n = --n;
+        c.duration = +((n - 1) / c.fps).toFixed(5);
+        all = kept;
+        turns = split();
+        pq = MeshoptEncoder.encodeVertexBuffer(p.slice(0, n * 12), n, 12);
+        rq = MeshoptEncoder.encodeVertexBuffer(rr.slice(0, n * 16), n, 16);
       }
+      // (an arc that comes round is a loop, whatever the importer made of its legs)
+      if (/_Arc_/.test(c.name) && closes(turns, n, true)) c.extras.loops = true;
+      const legs = mend(r, { n, fps: c.fps, turns, hips: new Float32Array(p.buffer), path, yaw, down: [c.extras.contact_l, c.extras.contact_r], loops: closes(turns, n, c.extras.loops) });
+      if (legs) mended++;
+      if (twice || legs) { touched++; q = MeshoptEncoder.encodeVertexBuffer(MeshoptEncoder.encodeFilterQuat(all, c.tracks.length * n, 8, 16), c.tracks.length * n, 8); }
     }
     c.q = put(q);
-    c.p = put(get(c.p));
-    c.r = put(get(c.r));
+    c.p = put(pq);
+    c.r = put(rq);
   }
-  if (!mended) return console.log(`${group}: nothing to mend`);
-  const text = Buffer.from(JSON.stringify({ ...header, legs: 1 })), head = Buffer.alloc(12);
+  if (!touched) return console.log(`${group}: nothing to mend`);
+  const text = Buffer.from(JSON.stringify({ ...header, legs: 2 })), head = Buffer.alloc(12);
   head.write("N965", 0);
   head.writeUInt32LE(1, 4);
   head.writeUInt32LE(text.length, 8);

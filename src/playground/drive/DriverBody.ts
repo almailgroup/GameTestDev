@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ceilingAt, type BoardSample, type Cabin, type Person, type V3 } from "../../engine/animation/Boarding";
+import { ceilingAt, type BoardSample, type Cabin, type Person, type V3, ease } from "../../engine/animation/Boarding";
 import { ClipLayer, ClipPose } from "../../engine/animation/ClipLayer";
 import { curlFingers, type HandHold, orientHand, reach, setWorldQuaternion, SteeringHands, swing, turnWorld } from "../../engine/animation/Seated";
 import type { Character } from "../../engine/character/Character";
@@ -216,6 +216,10 @@ export function personOf(c: Character): Person {
 
 interface Limb { a: THREE.Bone; b: THREE.Bone; c: THREE.Bone }
 
+/** the bones that were posed over the clip walking up, and how long they take to come out of it, s */
+const CARRIED = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"];
+const CARRY = 0.4;
+
 export class DriverBody {
   private readonly layer = new ClipLayer();
   private pose_: ClipPose | null = null;
@@ -244,6 +248,28 @@ export class DriverBody {
   /** each foot flat on the ground, standing facing its root's way (its bone's turn in the root's frame), and the way its toes point then */
   private readonly flat: [THREE.Quaternion, THREE.Quaternion] = [new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly toes: [number, number] = [0, 0];
+
+  /** what the walk (its upright back, its look, its arms) had each bone turned by over the clip below, as it handed the body over, and how long since */
+  private readonly over: { bone: THREE.Bone; was: THREE.Quaternion; off: THREE.Quaternion }[] = [];
+  private since = Infinity;
+
+  /** The body's this one's to pose from here, out of whatever it's doing as it's drawn now: that's eased out of, not dropped. */
+  carry(): void {
+    if (!this.over.length || this.over[0]!.bone !== this.c.bone("pelvis")) {
+      this.over.length = 0;
+      for (const n of CARRIED) { const bone = this.c.bone(n); if (bone) this.over.push({ bone, was: new THREE.Quaternion(), off: new THREE.Quaternion() }); }
+    }
+    for (const o of this.over) o.was.copy(o.bone.quaternion);
+    this.since = -1;
+  }
+
+  /** What's left of it, over the clip's pose this frame. */
+  private easeOver(dt: number): void {
+    if (this.since > CARRY) return;
+    if (this.since < 0) { for (const o of this.over) o.off.copy(o.bone.quaternion).invert().multiply(o.was); this.since = 0; } else this.since += dt;
+    const k = 1 - ease(this.since / CARRY);
+    if (k > 0) for (const o of this.over) o.bone.quaternion.multiply(QB.identity().slerp(o.off, k));
+  }
 
   /** Note which way the head faces, and how the feet stand flat: as it stands at ease, whatever the body's doing now. */
   calibrate(): void {
@@ -282,6 +308,7 @@ export class DriverBody {
     // the clips underneath: standing, with the seated one over it as the body sits
     if (c.playing !== STAND_CLIP) c.play(STAND_CLIP, 0.25);
     c.update(dt);
+    this.easeOver(dt);
     this.seatT += dt;
     rig.root.updateMatrixWorld(true);
     const rm = rig.root.matrixWorld;

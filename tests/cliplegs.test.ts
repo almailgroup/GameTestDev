@@ -55,6 +55,28 @@ describe("the legs in the Unreal clips (tools/unreal/legs.mjs)", () => {
     }
   }, 60000);
 
+  it("go on at their own pace round a loop's end, arms and all: nobody stands still there for a frame", async () => {
+    for (const group of ["walk-neutral", "walk-relaxed", "run-neutral", "run-relaxed", "sprint", "crouch"]) for (const clip of await readUnrealPack(buf(`public/assets/characters/ue/${group}.bin`))) {
+      const loop = /_(Walk|Run|Sprint|Crouch)_Loop_(F|B|LL|RR|FL|FR|BL|BR)$/.test(clip.name), arc = /_Arc_/.test(clip.name);
+      if (!loop && !arc) continue;
+      const { p } = (clip.userData as Kept).root, n = p.length / 3, v = (f: number) => Math.hypot(p[f * 3 + 3]! - p[f * 3]!, p[f * 3 + 5]! - p[f * 3 + 2]!) * 30;
+      // (the export had the last frame twice: a sprint went from 7 m/s to nothing and back, every two seconds)
+      expect((clip.userData as { loops: boolean }).loops, clip.name).toBe(true);
+      for (let f = 1; f < n - 1; f++) expect(Math.abs(v(f) - v(f - 1)), `${clip.name} ${f}`).toBeLessThan(0.25 * v(0));
+      const arm = clip.tracks.find(t => t.name === "upperarm_l.quaternion")!, q = (f: number) => new THREE.Quaternion().fromArray(arm.values, f * 4).normalize();
+      if (loop && !group.startsWith("crouch")) expect(q(n - 2).angleTo(q(n - 1)), clip.name).toBeGreaterThan(0.002);
+    }
+  }, 60000);
+
+  it("close in an arc as well, that goes round a middle of its own", async () => {
+    const at = await feet();
+    for (const group of ["walk-neutral", "run-neutral"]) for (const clip of await readUnrealPack(buf(`public/assets/characters/ue/${group}.bin`))) {
+      if (!/_Arc_/.test(clip.name)) continue;
+      const f = at(clip), end = f.length - 1;
+      for (const k of ["l", "r"] as const) expect(f[0]![k].distanceTo(f[end]![k]), clip.name).toBeLessThan(0.05);
+    }
+  }, 60000);
+
   it("hold a foot still while the clip says it's down", async () => {
     const at = await feet();
     for (const [group, name, most] of [["walk-neutral", "M_Neutral_Walk_Loop_F", 0.16], ["walk-relaxed", "M_Relaxed_Walk_Loop_F", 0.16], ["crouch", "M_Neutral_Crouch_Loop_F", 0.18]] as const) {
