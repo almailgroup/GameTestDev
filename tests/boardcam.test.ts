@@ -216,9 +216,9 @@ describe("the camera from walking up to a car to driving it, and out again", () 
       while ((p.phase as Phase) !== "drive" || p.t < 1.5) p.frame(1 / 60);
       return [near, p.camera.position.distanceTo(p.car.at)] as const;
     };
-    const a = d(0), b = d(2);
-    expect(b[0]).toBeGreaterThan(a[0] + 0.4);
-    expect(b[1]).toBeGreaterThan(a[1] + 1.2);
+    const a = d(0), b = d(-2);
+    expect(b[0]).toBeLessThan(a[0] - 0.4);
+    expect(b[1]).toBeLessThan(a[1] - 1.2);
   });
 
   it("skipping to the end glides over: no jump", () => {

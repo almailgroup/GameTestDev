@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { ChaseCam } from "../src/playground/drive/ChaseCam";
+import { chaseDistance } from "../src/engine/vehicle/specs";
 
 /** Where the camera's line of sight passes closest to the vehicle's upright axis, sideways (m). */
 function offAxis(cam: THREE.PerspectiveCamera, at: THREE.Vector3): number {
@@ -29,5 +30,26 @@ describe("the driving camera", () => {
         expect(Math.hypot(cam.position.x - at.x, cam.position.z - at.z)).toBeCloseTo(7.6 * Math.cos(0.36), 1);
       }
     }
+  });
+
+  it("is never further back than it's framed, at any speed or zoom, and the car never looks smaller than at 84 km/h", () => {
+    const at = new THREE.Vector3(0, 0, 0), body = { length: 4.975, width: 1.87, top: 1.44, mid: 0 }, far = chaseDistance(body.length);
+    // (measured against the player's own picture: 3.4 m behind the bumper)
+    expect(far).toBeCloseTo(5.86, 1);
+    const seen = (kmh: number, zoom = 0): { d: number; size: number } => {
+      const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), chase = new ChaseCam(cam);
+      chase.snap(0);
+      chase.turn(0, 0, zoom);
+      let d = 0;
+      for (let i = 0; i < 240; i++) { chase.update(1 / 60, at, 0, Math.min(1, i / 60) * (kmh / 3.6), far, 2.23, () => null, () => 0, body); d = Math.max(d, cam.position.distanceTo(new THREE.Vector3(0, 2.23 * 0.62, 0))); }
+      return { d, size: 1 / ((-cam.position.z - body.length / 2) * Math.tan((cam.fov * Math.PI) / 360)) };
+    };
+    const like = seen(84);
+    for (const kmh of [0, 40, 84, 120, 180, 260]) for (const zoom of [0, 5]) {
+      const s = seen(kmh, zoom);
+      expect(s.d, `${kmh} km/h`).toBeLessThan(far + 0.15);
+      expect(s.size, `${kmh} km/h`).toBeGreaterThan(like.size * 0.97);
+    }
+    expect(seen(60, -3).d).toBeLessThan(far * 0.75);
   });
 });

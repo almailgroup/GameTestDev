@@ -11,7 +11,8 @@ const WIDER = 58 - CAMERA.fov;
  * The camera with a vehicle: getting in, driving, getting out, one orbit throughout.
  *
  * Driving, it's behind the vehicle and above it, swinging round after it through the corners (not
- * locked to it, which makes you seasick), further back and wider the faster it goes. The mouse or
+ * locked to it, which makes you seasick), wider the faster it goes but never further back: what it's told
+ * is the furthest it goes, and the car never looks smaller than it does there. The mouse or
  * right stick looks round; let go and, on the move, it drifts back behind. It comes in rather than go
  * through a wall, and stays above the ground and out of the vehicle's own body. A hard knock (`shake`)
  * shakes it for a moment, harder the harder the knock; the road, the corners and the brakes are felt a little all
@@ -53,6 +54,10 @@ export interface Outside { length: number; width: number; top: number; mid: numb
 const AFT_AT = -4, AFT_OFF = -2, AFT_SWING = 1.1;
 /** how far down it looks, driving, left alone, and how far the look turns up and down from that */
 const PITCH = 0.16, LOOK = { min: -0.15, max: 0.9 };
+/** how far in the wheel zooms (a share of the distance): never further out than 1 */
+const NEAREST = 0.7;
+/** how much wider the view gets with speed, degrees: by this much a m/s, up to `most`; past `free` it comes in as it widens, so the car looks no smaller */
+const WIDEN = { by: 0.22, most: 14, free: 5.1 };
 /** it looks at a point this far over what it goes round */
 const RAISE = 0.2;
 
@@ -153,7 +158,7 @@ export class ChaseCam {
     this.lookYaw -= dx;
     // (the walking camera looks further up and down than this one: come over from there, it's never pulled back at a touch)
     this.lookPitch = THREE.MathUtils.clamp(this.lookPitch + dy, Math.min(LOOK.min, this.lookPitch), Math.max(LOOK.max, this.lookPitch));
-    if (zoomSteps) this.zoom = THREE.MathUtils.clamp(this.zoom * Math.pow(1.15, zoomSteps), 0.6, 2.5);
+    if (zoomSteps) this.zoom = THREE.MathUtils.clamp(this.zoom * Math.pow(1.15, zoomSteps), NEAREST, 1);
   }
 
   /**
@@ -199,7 +204,9 @@ export class ChaseCam {
       this.pivot.y += (want.y - this.pivot.y) * (1 - Math.exp(-dt * 6));
       if (Math.abs(this.pivot.y - want.y) > 2) this.pivot.y = want.y;
     }
-    let d = distance * this.zoom * (1 + Math.min(0.45, fast / 90));
+    const base = COMFORT.fov + WIDER, wide = COMFORT.widen ? Math.min(WIDEN.most, fast * WIDEN.by) : 0, half = body ? body.length / 2 : 0;
+    const tan = (deg: number): number => Math.tan((deg * Math.PI) / 360);
+    let d = (half + (distance - half) * Math.min(1, tan(base + WIDEN.free) / tan(base + wide))) * this.zoom;
     if (board) {
       // (from the vehicle's far side, further back: over it to whoever's at the door, not its roof filling the view)
       const far = 2 * THREE.MathUtils.smoothstep(Math.sin(this.lookYaw), 0.1, 0.9);
@@ -226,7 +233,7 @@ export class ChaseCam {
     // looks at are on the same upright line through the middle, so turning the view round swings it
     // evenly about the vehicle's centre, not about a point off its nose
     this.look.set(this.pivot.x, this.pivot.y + RAISE * s, this.pivot.z);
-    let fov = COMFORT.fov + WIDER + (COMFORT.widen ? Math.min(14, fast * 0.22) : 0);
+    let fov = base + wide;
     if (board) fov = board.fov + (fov - board.fov) * s;
     if (this.handover.active) {
       fov = this.handover.apply(dt, pos, this.look, fov, yawNow);
@@ -248,7 +255,8 @@ export class ChaseCam {
     // (last of all, about where it is and what it looks at: the car's still in the middle)
     const f = this.feel;
     f.update(dt, speed, yaw, this.loose, COMFORT.shake * s);
-    if (f.off) this.camera.position.addScaledVector(dir, (this.dist - this.near) * f.off);
+    // (in under braking; never further back than it's framed)
+    if (f.off < 0) this.camera.position.addScaledVector(dir, (this.dist - this.near) * f.off);
     this.camera.position.y += f.lift;
     this.camera.rotateZ(f.roll);
     this.camera.rotateX(f.pitch);

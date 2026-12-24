@@ -125,6 +125,11 @@ export interface DriveSpec {
 
 const W = (x: number, z: number, radius: number, width: number, front: boolean): WheelSpec => ({ x, z, radius, width, front });
 
+/** How far behind a vehicle's middle the camera drives, m: 3.4 m or so off its back, whatever its length (the furthest it goes: ChaseCam.ts). */
+export function chaseDistance(length: number): number {
+  return Math.round((length / 2 + 3.37) * 100) / 100;
+}
+
 /** four wheels: both sides of a front and a back axle */
 function axles(zf: number, zb: number, radius: number, half: number, width = 0.26): WheelSpec[] {
   // (the model's tyres span the axle's half-width outwards from the middle: the wheel's centre is half a tyre in)
@@ -316,7 +321,7 @@ function rawSpec(name: string): RawSpec {
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
         drive: "all", split: 0.42, top_speed: 53, brake: 3000, brakeFront: 0.64, handbrake: 4200, tyre: "highway",
         wheelInertia: 2.0, drag: 1.25, rolling: 0.013,
-        seat: [0.42, 0.95, 0.15], open: false, chase: { distance: 7.6, height: 2.6 },
+        seat: [0.42, 0.95, 0.15], open: false, chase: { distance: chaseDistance(5.0), height: 2.6 },
       };
     case "pickup":
       // (a typical crew-cab pickup)
@@ -328,7 +333,7 @@ function rawSpec(name: string): RawSpec {
         gears: [4.3, 2.6, 1.7, 1.25, 1.0, 0.8], reverse: -3.6, final: 3.55, shiftUp: 5100, shiftDown: 1900,
         drive: "all", split: 0.42, top_speed: 50, brake: 2900, brakeFront: 0.66, handbrake: 4000,
         tyre: "highway", wheelInertia: 2.0, drag: 1.4, rolling: 0.013,
-        seat: [0.42, 0.95, 0.6], open: false, chase: { distance: 8.0, height: 2.6 },
+        seat: [0.42, 0.95, 0.6], open: false, chase: { distance: chaseDistance(5.7), height: 2.6 },
       };
     case "sedan":
     case "taxi":
@@ -341,7 +346,7 @@ function rawSpec(name: string): RawSpec {
         gears: [3.6, 2.15, 1.45, 1.1, 0.87, 0.7], reverse: -3.4, final: 3.9, shiftUp: 6000, shiftDown: 2000,
         drive: "rear", split: 0, top_speed: 58, brake: 1700, brakeFront: 0.66, handbrake: 2600, tyre: "highway",
         wheelInertia: 1.1, drag: 0.68, rolling: 0.012,
-        seat: [0.4, 0.75, -0.2], open: false, chase: { distance: 6.8, height: 2.2 },
+        seat: [0.4, 0.75, -0.2], open: false, chase: { distance: chaseDistance(4.86), height: 2.2 },
       };
     default:
       throw new Error(`${name} can't be driven`);
@@ -440,7 +445,7 @@ function fromCatalog(m: CatalogModel): RawSpec {
     wheelInertia: Math.round(radius * radius * 13.75 * 10) / 10,
     drag: Math.round(h.cd * h.area * 100) / 100, rolling: TYRES[h.tyre as TyreKind].roll,
     seat, open: false,
-    chase: g.chase ?? { distance: Math.round((size.length * 1.55 + 0.1) * 10) / 10, height: Math.round((0.9 + size.height * 0.92) * 100) / 100 },
+    chase: g.chase ?? { distance: chaseDistance(size.length), height: Math.round((0.9 + size.height * 0.92) * 100) / 100 },
   };
 }
 
