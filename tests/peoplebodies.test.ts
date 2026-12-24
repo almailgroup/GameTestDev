@@ -1,0 +1,140 @@
+import { readFileSync } from "node:fs";
+import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { describe, expect, it } from "vitest";
+import { buildFigure, mimeOf, type Figure } from "../src/engine/character/people/build";
+import { PeopleKit, type Piece, type Sexed } from "../src/engine/character/people/kit";
+
+const read = (f: string) => { const b = readFileSync(`public/assets/characters/people/${f}`); return PeopleKit.read(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, null); };
+await MeshoptDecoder.ready;
+const kit = read("people.bin"), lite = read("people-lite.bin");
+const plain = (sex: Sexed, more: Partial<Figure> = {}): Figure => ({ sex, parts: [], face: 0, ways: kit.header.ways.map(() => 0), heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0, ...more });
+const at = (g: THREE.BufferGeometry, i: number) => new THREE.Vector3().fromBufferAttribute(g.getAttribute("position") as THREE.BufferAttribute, i);
+/** how wide and how deep a body is between two heights, arms left out */
+const girth = (f: Figure, low: number, high: number) => {
+  const g = buildFigure(kit, f, 0), b = new THREE.Box3(), skin = kit.piece(`skin_${f.sex}`), trunk = (i: number) => /spine|pelvis/.test(kit.header.bones[skin.bone[i * 4]!]!);
+  for (let i = 0; i < skin.n; i++) { const p = at(g, i); if (trunk(i) && p.y > low && p.y < high) b.expandByPoint(p); }
+  return b.getSize(new THREE.Vector3());
+};
+
+describe("builds", () => {
+  it("the ways and the shapes are those look.ts names, in this order", () => {
+    expect(kit.header.shapes).toEqual(["heavy", "thin", "muscle", "belly", "frame", "aged"]);
+    expect(kit.header.ways).toHaveLength(35);
+    expect(kit.header.ways.slice(0, 12)).toEqual(["old", "african", "asian", "nose", "noseWide", "jaw", "round", "long", "cheeks", "eyes", "lips", "chin"]);
+    expect(kit.header.ways.slice(-9)).toEqual(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw", "squint", "smile", "press", "frown"]);
+    expect(lite.header.ways).toEqual(kit.header.ways);
+  });
+
+  it("each can be told from the others at 30 m: 4 cm or more of waist, shoulder or belly", () => {
+    for (const s of ["m", "f"] as const) {
+      const was = girth(plain(s), 1.0, 1.15);
+      const is = (more: Partial<Figure>) => girth(plain(s, more), 1.0, 1.15).sub(was);
+      expect(is({ heavy: 1 }).x, s).toBeGreaterThan(0.05);
+      expect(is({ heavy: 1 }).z, s).toBeGreaterThan(0.06);
+      expect(is({ belly: 1 }).z, s).toBeGreaterThan(0.06);
+      expect(is({ thin: 1 }).x, s).toBeLessThan(-0.02);
+      const chest = (more: Partial<Figure>) => girth(plain(s, more), 1.32, 1.42).x;
+      expect(chest({ frame: 1 }) - chest({ frame: -1 }), s).toBeGreaterThan(0.05);
+    }
+  });
+
+  it("nothing below the neck changes a head", () => {
+    for (const s of ["m", "f"] as const) {
+      const a = buildFigure(kit, plain(s), 0), b = buildFigure(kit, plain(s, { aged: 1, belly: 1 }), 0), top = kit.header.skeletons[s].height - 0.17;
+      for (let i = 0; i < kit.piece(`skin_${s}`).n; i++) if (at(a, i).y > top) expect(at(a, i).distanceTo(at(b, i))).toBeLessThan(0.003);
+    }
+  });
+
+  it("close-fitting clothes keep as far off the skin on every build", () => {
+    for (const n of ["tshirt_m", "polo_m", "shirt_m", "jeans_m", "chinos_m", "suit_m", "tshirt_f", "jeans_f", "blouse_f"]) {
+      const p = kit.piece(n), sex = p.sex as Sexed, skin = kit.piece(`skin_${sex}`);
+      expect(p.bind, n).toBeTruthy();
+      expect(p.moves, n).toBeNull();
+      for (const more of [{ heavy: 1 }, { belly: 1 }, { thin: 1 }, { frame: 1 }]) {
+        const a = buildFigure(kit, plain(sex, { parts: [n] }), 0), b = buildFigure(kit, plain(sex, { parts: [n], ...more }), 0);
+        const from = a.getAttribute("position").count - p.n;
+        let worst = 0;
+        for (let i = 0; i < p.n; i++) {
+          const j = p.bind![i * 4]!, go = at(b, from + i).sub(at(a, from + i)), skinGo = new THREE.Vector3();
+          for (let c = 0; c < 3; c++) skinGo.addScaledVector(moveOf(skin, p.bind![i * 4 + c]!, more), p.bindw![i * 4 + c]! / 255);
+          expect(j).toBeLessThan(skin.n);
+          worst = Math.max(worst, go.distanceTo(skinGo));
+        }
+        expect(worst, `${n} ${JSON.stringify(more)}`).toBeLessThan(0.0005);
+      }
+    }
+  });
+  /** how far one point of a piece goes for a build */
+  const moveOf = (p: Piece, i: number, more: Partial<Record<string, number>>) => {
+    const v = new THREE.Vector3();
+    kit.header.shapes.forEach((k, s) => { const m = p.moves?.[s], w = more[k] ?? 0; if (m && w) v.add(new THREE.Vector3(m.d[i * 4]!, m.d[i * 4 + 1]!, m.d[i * 4 + 2]!).multiplyScalar(m.by * w)); });
+    return v;
+  };
+});
+
+describe("hair and beards", () => {
+  const all = kit.names.filter(n => /^(hair|beard)_/.test(n));
+  it("there are a dozen men's heads of hair, eight women's, and five beards", () => {
+    const of = (s: string, k: string) => all.filter(n => n.startsWith(k) && kit.piece(n).sex === s).length;
+    expect(of("m", "hair_")).toBeGreaterThanOrEqual(12);
+    expect(of("f", "hair_")).toBeGreaterThanOrEqual(8);
+    expect(of("m", "beard_")).toBe(5);
+  });
+  it("each stands off the skin all over, with a shape of its own, within its triangles", () => {
+    for (const n of all) {
+      const p = kit.piece(n), skin = kit.piece(`skin_${p.sex}`), v = new THREE.Vector3(), q = new THREE.Vector3(), m = new THREE.Vector3();
+      let deep = 0, high = 0, all_ = 0;
+      const heads: number[] = [];
+      for (let i = 0; i < skin.n; i++) if (skin.pos[i * 3 + 1]! > 1.45) heads.push(i);
+      for (let i = 0; i < p.n; i += 7) {
+        v.fromArray(p.pos, i * 3);
+        let near = Infinity, s = 0;
+        for (const j of heads) { const d = v.distanceToSquared(q.fromArray(skin.pos, j * 3)); if (d < near) { near = d; s = j; } }
+        const out = v.clone().sub(q.fromArray(skin.pos, s * 3)).dot(m.set(skin.nrm[s * 4]!, skin.nrm[s * 4 + 1]!, skin.nrm[s * 4 + 2]!).normalize());
+        // (below the chin it lies on the shoulders, which `heads` hasn't all of)
+        if (v.y > 1.52) { all_++; if (out < -0.006) deep++; }
+        high = Math.max(high, out);
+      }
+      // (what lies over an ear is behind the front of it)
+      expect(deep / all_, n).toBeLessThan(0.05);
+      expect(high, n).toBeGreaterThan(0.003);
+      const t = p.lods.map(l => l.length / 3);
+      expect(t[0], `${n} near`).toBeLessThan(3800);
+      expect(t[1], `${n} middle`).toBeLessThan(900);
+      expect(t[2], `${n} far`).toBeLessThan(135);
+    }
+  });
+});
+
+describe("a face that can move", () => {
+  const turn = (p: THREE.Vector3, y: number, z: number, a: number) => { const u = p.y - y, f = p.z - z; p.y = y + u * Math.cos(a) - f * Math.sin(a); p.z = z + u * Math.sin(a) + f * Math.cos(a); return p; };
+  it("lids come down over the eyes, the jaw drops, and only near people carry it", () => {
+    for (const s of ["m", "f"] as const) {
+      const about = mimeOf(kit, plain(s))!, p = kit.piece(`skin_${s}`), g = buildFigure(kit, plain(s), 0);
+      expect(g.getAttribute("aMime")).toBeTruthy();
+      expect(buildFigure(kit, plain(s), 1).getAttribute("aMime")).toBeUndefined();
+      expect(mimeOf(lite, plain(s))).toBeNull();
+      const [e] = about.eyes;
+      expect(e.x).toBeGreaterThan(0.025);
+      let lid = 0, jaw = 0;
+      for (let i = 0; i < p.n; i++) {
+        const v = new THREE.Vector3().fromArray(p.pos, i * 3);
+        if (Math.abs(v.x - e.x) < 0.006 && p.mime![i * 4]! > 20) lid = Math.min(lid, turn(v.clone(), e.y, e.z, (p.mime![i * 4]! / 127) * 1.2).y - v.y);
+        if (Math.abs(v.x) < 0.01) jaw = Math.min(jaw, turn(v.clone(), ...about.hinge, (p.mime![i * 4 + 1]! / 127) * 0.5).y - v.y);
+      }
+      expect(lid, s).toBeLessThan(-0.006);
+      expect(jaw, s).toBeLessThan(-0.012);
+      // (eyes set further apart turn about their own middles)
+      const w = kit.header.ways.map(k => (k === "apart" ? 1 : 0));
+      expect(mimeOf(kit, plain(s, { ways: w }))!.eyes[0].x).toBeGreaterThan(e.x + 0.001);
+    }
+  });
+  it("every point knows how much of the sky it sees, and a covered wrist is darker than a bare one", () => {
+    for (const n of kit.names) if (!/^(hair|beard)_/.test(n)) expect(kit.piece(n).shade, n).toBeTruthy();
+    const bare = buildFigure(kit, plain("m"), 0).getAttribute("aShade"), under = buildFigure(kit, plain("m", { parts: ["dishdasha"] }), 0).getAttribute("aShade");
+    let less = 0;
+    for (let i = 0; i < kit.piece("skin_m").n; i++) { expect(under.getX(i)).toBeLessThanOrEqual(bare.getX(i) + 1e-6); if (under.getX(i) < bare.getX(i) * 0.5) less++; }
+    expect(less).toBeGreaterThan(100);
+  });
+});

@@ -20,9 +20,16 @@ export interface Figure {
   face: number;
   /** how their face differs from the average, one number (-1 … 1) per way (PeopleKit header `ways`) */
   ways: readonly number[];
+  /** their build: how much of each of the shapes a body can take (PeopleKit header `shapes`), none for those not named */
   heavy: number;
   thin: number;
   muscle: number;
+  /** a paunch, on whatever limbs */
+  belly?: number;
+  /** -1 narrow … 1 broad across the shoulders and ribs (a woman's hips too) */
+  frame?: number;
+  /** an old body, below the neck (the face's age is one of its ways) */
+  aged?: number;
   /** how thick the hair on their head, their beard and their moustache stand off the skin, metres */
   hair: number;
   beard: number;
@@ -40,13 +47,9 @@ function shift(out: Float32Array, m: { by: number; d: Int8Array }, k: number, n:
   }
 }
 
-function moved(p: Piece, f: Figure, n: number): Float32Array {
+function moved(p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array {
   const v = p.pos.slice(0, n * 3);
-  if (p.moves) {
-    shift(v, p.moves[0]!, f.heavy, n);
-    shift(v, p.moves[1]!, f.thin, n);
-    shift(v, p.moves[2]!, f.muscle, n);
-  }
+  p.moves?.forEach((m, k) => { if (m) shift(v, m, (f as unknown as Record<string, number | undefined>)[shapes[k]!] ?? 0, n); });
   if (p.faces) for (let k = 0; k < p.faces.length; k++) shift(v, p.faces[k]!, f.ways[k] ?? 0, n);
   return v;
 }
@@ -81,6 +84,43 @@ function placesOf(p: Piece): Uint32Array {
   return out;
 }
 
+/** how the faces round each place of a piece look, on average (three numbers a place, 1 long) */
+function facing(v: Float32Array, ix: Uint32Array, at: Uint32Array, n: number): Float32Array {
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = ix[i]! * 3, b = ix[i + 1]! * 3, c = ix[i + 2]! * 3;
+    const px = v[b]! - v[a]!, py = v[b + 1]! - v[a + 1]!, pz = v[b + 2]! - v[a + 2]!;
+    const qx = v[c]! - v[a]!, qy = v[c + 1]! - v[a + 1]!, qz = v[c + 2]! - v[a + 2]!;
+    const x = py * qz - pz * qy, y = pz * qx - px * qz, z = px * qy - py * qx;
+    for (let k = 0; k < 3; k++) {
+      const j = at[ix[i + k]!]! * 3;
+      out[j] = out[j]! + x; out[j + 1] = out[j + 1]! + y; out[j + 2] = out[j + 2]! + z;
+    }
+  }
+  for (let j = 0; j < out.length; j += 3) {
+    const l = Math.hypot(out[j]!, out[j + 1]!, out[j + 2]!) || 1;
+    out[j] = out[j]! / l; out[j + 1] = out[j + 1]! / l; out[j + 2] = out[j + 2]! / l;
+  }
+  return out;
+}
+const asMade = new WeakMap<Uint32Array, Float32Array>();
+/**
+ * A piece's normals (four bytes a point, from `o` in `out`) turned as far as the faces round them were by
+ * moving its points to `v`: a big nose or a belly is only seen by its light.
+ */
+function turned(p: Piece, ix: Uint32Array, v: Float32Array, n: number, out: Int8Array, o: number): void {
+  const at = placesOf(p);
+  let was = asMade.get(ix);
+  if (!was) asMade.set(ix, (was = facing(p.pos, ix, at, p.n)));
+  const is = facing(v, ix, at, p.n);
+  for (let i = 0; i < n; i++) {
+    const j = at[i]! * 3;
+    const x = p.nrm[i * 4]! / 127 + is[j]! - was[j]!, y = p.nrm[i * 4 + 1]! / 127 + is[j + 1]! - was[j + 1]!, z = p.nrm[i * 4 + 2]! / 127 + is[j + 2]! - was[j + 2]!;
+    const l = 127 / (Math.hypot(x, y, z) || 1), q = (o + i) * 4;
+    out[q] = Math.round(x * l); out[q + 1] = Math.round(y * l); out[q + 2] = Math.round(z * l);
+  }
+}
+
 /** Glasses worn with a headcloth: the arms go in under it, instead of lying over it. */
 function underCloth(v: Float32Array, n: number): void {
   let front = -Infinity;
@@ -90,15 +130,46 @@ function underCloth(v: Float32Array, n: number): void {
 
 /** how high the middle of someone's mouth is, as their body rests: as far below the eyes on everyone */
 export function mouthOf(eyes: Piece): number {
-  let y = 0;
-  for (let i = 0; i < eyes.n; i++) y += eyes.pos[i * 3 + 1]!;
-  return y / eyes.n - 0.058;
+  let y = 0, n = 0;
+  // (not the teeth, which are in the same piece near by)
+  for (let i = 0; i < eyes.n; i++) if (!eyes.mime || eyes.mime[i * 4 + 3]! > 64) { y += eyes.pos[i * 3 + 1]!; n++; }
+  return y / n - 0.058;
 }
 /** Is a point of the skin round the mouth (`mouth`: how high that is)? */
 export const atMouth = (p: Piece, i: number, mouth: number): boolean => p.pos[i * 3 + 2]! > 0.055 && Math.abs(p.pos[i * 3]!) < 0.05 && Math.abs(p.pos[i * 3 + 1]! - mouth) < 0.022;
 
+/** What a face's moves turn about, as this one has them (the geometry's `aMime`): the middles of the left and the right eye, and where the jaw hangs. */
+export interface MimeAbout { eyes: [THREE.Vector3, THREE.Vector3]; /** y, z */ hinge: [number, number] }
+/** how far each way a face can differ takes each eye (three numbers an eye, a way), of a piece of eyes */
+const eyesGo = new WeakMap<Piece, Float32Array>();
+export function mimeOf(kit: PeopleKit, f: Pick<Figure, "sex" | "ways">): MimeAbout | null {
+  const about = kit.header.skeletons[f.sex].mime, p = kit.piece(`eyes_${f.sex}`);
+  if (!about || !p.mime) return null;
+  let go = eyesGo.get(p);
+  if (!go) {
+    go = new Float32Array((p.faces?.length ?? 0) * 6);
+    const count = [0, 0];
+    for (let i = 0; i < p.n; i++) if (p.mime[i * 4 + 3]! > 64) count[p.pos[i * 3]! > 0 ? 0 : 1]!++;
+    p.faces?.forEach((m, k) => {
+      for (let i = 0; i < p.n; i++) if (p.mime![i * 4 + 3]! > 64) {
+        const s = p.pos[i * 3]! > 0 ? 0 : 1;
+        for (let c = 0; c < 3; c++) go![k * 6 + s * 3 + c]! += (m.d[i * 4 + c]! * m.by) / count[s]!;
+      }
+    });
+    eyesGo.set(p, go);
+  }
+  const eyes = [0, 1].map(s => {
+    const v = new THREE.Vector3(...about.eyes[s]!);
+    for (let k = 0; k * 6 < go!.length; k++) { const w = f.ways[k] ?? 0, o = k * 6 + s * 3; v.x += go![o]! * w; v.y += go![o + 1]! * w; v.z += go![o + 2]! * w; }
+    return v;
+  }) as [THREE.Vector3, THREE.Vector3];
+  return { eyes, hinge: about.hinge };
+}
+
 /** how far covered skin and cloth is drawn in under what covers it, m */
 const DRAWN_IN = 0.006;
+/** how much of the sky gets in under there */
+const COVERED = 0.35;
 /**
  * Down to the shins in a robe the legs are drawn (its hem swings up off them), but slimmer the
  * further up they are, m: the cloth hangs straighter than a leg bends, and a calf swung back in a
@@ -139,7 +210,7 @@ export function drapeOf(kit: PeopleKit, f: Figure, cols: number, rows: number): 
   const robe = f.parts.find(n => HUNG.has(n) && kit.has(n));
   if (!robe) return null;
   const p = kit.piece(robe);
-  const points = (q: Piece) => ({ pos: moved(q, f, q.n), bone: q.bone, wgt: q.wgt, n: q.n, triangles: q.lods[0]! });
+  const points = (q: Piece) => ({ pos: moved(q, f, q.n, kit.header.shapes), bone: q.bone, wgt: q.wgt, n: q.n, triangles: q.lods[0]! });
   return new Drape(kit, f.sex, cols, rows, points(p), [`skin_${f.sex}`, ...f.parts.filter(n => !HUNG.has(n) && kit.has(n))].map(n => points(kit.piece(n))));
 }
 
@@ -232,14 +303,15 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   let worn = 0;
   for (const p of pieces) { const bit = kit.header.covers?.[p.name]; if (bit !== undefined) worn |= 1 << bit; }
   // the skin whole (hats and hair are tied to points of the nearest level)
-  const skinAt = moved(skin, f, skin.n);
+  const skinAt = moved(skin, f, skin.n, kit.header.shapes);
   const skinMove = new Float32Array(skinAt.length);
   for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
-  // (far off a beard is only the skin standing out; nearer it has a shape of its own over it)
-  const beard = !last && f.parts.some(n => n.startsWith("beard_")) ? 0 : 1;
+  // (painted hair standing off the skin is all of it far off; nearer, a hair or beard piece lies over that, which only fills it)
+  const under = (kind: string, high: number) => (!last && f.parts.some(n => n.startsWith(kind)) ? Math.min(high, 0.0014) : high);
+  const hair = under("hair_", f.hair), beard = under("beard_", f.beard), tache = under("beard_", f.tache);
   if (skin.paint) {
     for (let i = 0; i < skin.n; i++) {
-      const out = Math.max((skin.paint[i * 4]! / 255) * f.hair, (skin.paint[i * 4 + 1]! / 255) * f.beard * beard, (skin.paint[i * 4 + 2]! / 255) * f.tache * beard);
+      const out = Math.max((skin.paint[i * 4]! / 255) * hair, (skin.paint[i * 4 + 1]! / 255) * beard, (skin.paint[i * 4 + 2]! / 255) * tache);
       if (!out) continue;
       for (let k = 0; k < 3; k++) skinAt[i * 3 + k] = skinAt[i * 3 + k]! + (skin.nrm[i * 4 + k]! / 127) * out;
     }
@@ -248,6 +320,9 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   let total = counts.reduce((a, b) => a + b, 0);
   const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
   const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
+  const shade = new Uint8Array(total * 4);
+  // (a face only moves where it can be seen to)
+  const mime = near && skin.mime ? new Int8Array(total * 4) : null;
   const index: number[] = [];
   // where each point of a robe is on its net, how far off it, and how it faces there
   const hang = drape && new Uint16Array(total * 4), off = drape && new Int16Array(total * 4), face = drape && new Int8Array(total * 4);
@@ -264,9 +339,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   let at = 0;
   pieces.forEach((p, k) => {
     const n = counts[k]!;
-    if (p === skin) pos.set(skinAt.subarray(0, n * 3), at * 3);
-    else {
-      const v = moved(p, f, n);
+    nrm.set(p.nrm.subarray(0, n * 4), at * 4);
+    if (p === skin) {
+      pos.set(skinAt.subarray(0, n * 3), at * 3);
+      if (!last) turned(p, p.lods[lod]!, skinAt, n, nrm, at);
+    } else {
+      const v = moved(p, f, n, kit.header.shapes);
       if (p.bind && p.bindw) {
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < 3; c++) {
@@ -279,11 +357,15 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       }
       if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
       pos.set(v, at * 3);
+      // (hair keeps its own: it is lit as the head under it is)
+      if (!last && p.own !== 3) turned(p, p.lods[lod]!, v, n, nrm, at);
     }
-    nrm.set(p.nrm.subarray(0, n * 4), at * 4);
     uv.set(p.uv.subarray(0, n * 2), at * 2);
     bone.set(p.bone.subarray(0, n * 4), at * 4);
     wgt.set(p.wgt.subarray(0, n * 4), at * 4);
+    if (mime && p.mime) mime.set(p.mime.subarray(0, n * 4), at * 4);
+    if (p.shade) shade.set(p.shade.subarray(0, n * 4), at * 4);
+    else for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
     for (let i = 0; i < n; i++) {
       const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
       meta[m] = p.nrm[i * 4 + 3]!;
@@ -296,6 +378,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     // (further off the points are far apart as it is: a ring there is half an arm)
     const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0, p === skin ? scarves : 0, mouth);
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
+    // (and dark: it's where a wrist goes into its cuff, a neck into its collar)
+    if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * COVERED;
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * DRAWN_IN;
     if (robed && p === skin) for (let i = 0; i < n; i++) {
       const y = p.pos[i * 3 + 1]!;
@@ -305,7 +389,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
     if (drape && HUNG.has(p.name)) for (let i = 0; i < n; i++) {
       const q = (at + i) * 3, m = (at + i) * 4;
-      if (!drape.hang(pos[q]!, pos[q + 1]!, pos[q + 2]!, p.nrm[i * 4]! / 127, p.nrm[i * 4 + 1]! / 127, p.nrm[i * 4 + 2]! / 127, a3, o3, f3)) continue;
+      if (!drape.hang(pos[q]!, pos[q + 1]!, pos[q + 2]!, nrm[m]! / 127, nrm[m + 1]! / 127, nrm[m + 2]! / 127, a3, o3, f3)) continue;
       for (let c = 0; c < 3; c++) {
         hang![m + c] = Math.round(a3[c]! * 65535);
         off![m + c] = Math.round(Math.min(1, Math.max(-1, o3[c]! / OFFSET)) * 32767);
@@ -324,7 +408,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     at += n;
   });
   const g = new THREE.BufferGeometry();
-  const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false]];
+  const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false], ["aShade", shade, 4, true]];
+  if (mime) streams.push(["aMime", mime, 4, true]);
   if (drape) {
     streams.push(["aHang", hang!, 4, true], ["aOff", off!, 4, true], ["aFace", face!, 4, true]);
     total = finer(streams, index, total, drape);

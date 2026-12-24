@@ -246,11 +246,12 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(17300); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
-      expect(t[1], `${d} middle`).toBeLessThan(5500);
+      expect(t[0], `${d} near`).toBeLessThan(20500); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
+      // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130)
+      expect(t[1], `${d} middle`).toBeLessThan(5650);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
-      expect(far[0], `${d} on a phone`).toBeLessThan(5500);
+      expect(far[0], `${d} on a phone`).toBeLessThan(5650);
       expect(far[1], `${d} far on a phone`).toBeLessThan(1520);
     }
   });
@@ -272,7 +273,7 @@ describe("the people kit", () => {
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
     // the README names whoever has to be named, and each of their pieces has a link of its own
     const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(5);
     for (const l of rows) {
       const [, , who, , where] = l.split("|").map(c => c.trim());
       expect(readme, who).toContain(who);
@@ -280,7 +281,13 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_/);
+    // and nothing but CC0 and CC BY ships, each under its own heading
+    const [free, named] = text.split("## CC BY");
+    for (const p of kit.header.parts) if (p.by) {
+      expect(["CC0", "CC BY"], p.name).toContain(p.licence);
+      expect((p.licence === "CC0" ? free! : named!).toLowerCase(), p.name).toContain(p.by.toLowerCase());
+    }
   });
 });
 
@@ -353,8 +360,7 @@ describe("the face", () => {
     }
     // the forehead over a niqab's brows is covered, the eyes aren't
     const eyes = kit.piece("eyes_f");
-    let y = 0;
-    for (let i = 0; i < eyes.n; i++) y += eyes.pos[i * 3 + 1]! / eyes.n;
+    const y = mouthOf(eyes) + 0.058;
     for (const a of [-0.5, 0, 0.5]) {
       expect(out("niqab", y + 0.045, a, 0.03), "forehead").toBeGreaterThan(out("skin_f", y + 0.045, a, 0.03)!);
       expect(out("niqab", y - 0.05, a, 0.03), "mouth").toBeGreaterThan(out("skin_f", y - 0.05, a, 0.03)!);
@@ -556,7 +562,7 @@ describe("the dishdasha's cloth", async () => {
   it("has a picture of its own, under a millimetre a texel, and half that on a phone", () => {
     expect([robe.own, small.own]).toEqual([1, 1]);
     // (and the skin and the eyes theirs; everything else shares the clothes')
-    for (const n of kit.names) if (n !== "dishdasha") expect(kit.piece(n).own, n).toBe(/^(skin|eyes)_/.test(n) ? 2 : 0);
+    for (const n of kit.names) if (n !== "dishdasha" && !/^(hair|beard)_/.test(n)) expect(kit.piece(n).own, n).toBe(/^(skin|eyes)_/.test(n) ? 2 : 0);
     expect([near.width, near.height]).toEqual([size[0], size[1] * 3]);
     expect([half.width, half.height]).toEqual([size[0] / 2, (size[1] * 3) / 2]);
     // (weave: hundredths of a millimetre a texel is)

@@ -47,10 +47,12 @@ export interface Dress {
 
 const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a", "underscarf"]], [1, ["hijab_b"]], [0.5, ["shayla|hijab_a", "underscarf"]]];
 const BUNS: Weighted<readonly string[]> = [[3, ["hair_bun"]], [2, ["hair_pony"]], [1, ["hair_braid"]]];
-const LONG: Weighted<readonly string[]> = [[2.4, ["hair_pony"]], [2, ["hair_long"]], [3, ["hair_wave"]], [1.4, ["hair_braid"]], [1.6, ["hair_bob"]], [1.2, ["hair_bun"]]];
+const LONG: Weighted<readonly string[]> = [[2.4, ["hair_pony"]], [2, ["hair_long"]], [3, ["hair_wave"]], [1.4, ["hair_braid"]], [1.6, ["hair_bob"]], [1.2, ["hair_bun"]], [0.7, ["hair_pixie|hair_bob"]], [0.4, ["hair_cloud|hair_wave"]]];
 const PLAITS: Weighted<readonly string[]> = [[2, ["hair_pony"]], [1, ["hair_long"]], [2.4, ["hair_braid"]], [1.4, ["hair_bun"]]];
 /** a ghutra is laid on four ways: its ends forward over the chest, back behind the shoulders, one thrown across, or pressed to a peak */
-const DRAPES: Weighted<readonly string[]> = [[3, ["ghutra", "agal"]], [3.4, ["ghutra_back|ghutra", "agal"]], [1.4, ["ghutra_over|ghutra", "agal"]], [2.2, ["ghutra_peak|ghutra", "agal"]]];
+const DRAPES: Weighted<readonly string[]> = [[4.5, ["ghutra"]], [2.5, ["ghutra_back|ghutra"]], [1.5, ["ghutra_over|ghutra"]], [1.5, ["ghutra_peak|ghutra"]]];
+/** the agal level, pushed back off the forehead, or tilted */
+const AGALS: Weighted<readonly string[]> = [[7, ["agal"]], [2, ["agal_back|agal"]], [1, ["agal_askew|agal"]]];
 const HARD: Weighted<readonly string[]> = [[2.2, ["hardhat_m"]], [1.2, ["cap_m"]]];
 
 // ---- colours that go together ----------------------------------------------------------------------
@@ -269,11 +271,11 @@ const SMOOTH = { head: { rough: 0.45, cloth: "none" } } as const;
 export const DRESSES = {
   // ---- Kuwaiti men
   dishdasha: {
-    sex: "male", groups: { gulf: 1, arab: 0.04 }, ages: [0.6, 1, 1.3, 1.5], parts: ["dishdasha"], oneOf: [DRAPES], hair: "covered", cloth: ROBE, dust: [0, 0.1],
+    sex: "male", groups: { gulf: 1, arab: 0.04 }, ages: [0.6, 1, 1.3, 1.5], parts: ["dishdasha"], oneOf: [DRAPES, AGALS], hair: "covered", cloth: ROBE, dust: [0, 0.1],
     ways: robes(WHITES, WHITE_GHUTRA, UNDER_ROBE, ` ; ${AGAL}`), winter: robes(WINTER, WHITE_GHUTRA, IN_COLD, ` ; ${AGAL}`), winterShare: 0.4,
   },
   dishdashaShemagh: {
-    sex: "male", groups: { gulf: 1, arab: 0.05 }, ages: [0.5, 1, 1.4, 1.7], parts: ["dishdasha"], oneOf: [DRAPES], hair: "covered", cloth: ROBE, dust: [0, 0.1],
+    sex: "male", groups: { gulf: 1, arab: 0.05 }, ages: [0.5, 1, 1.4, 1.7], parts: ["dishdasha"], oneOf: [DRAPES, AGALS], hair: "covered", cloth: ROBE, dust: [0, 0.1],
     // (never on summer's white: cream, the few who wear one in the heat)
     ways: robes(CREAMS, SHEMAGH, UNDER_ROBE, ` ; ${AGAL}`), winter: robes(WINTER, SHEMAGH, IN_COLD, ` ; ${AGAL}`), winterShare: 0.92,
   },
@@ -304,11 +306,11 @@ export const DRESSES = {
   rider: { sex: "male", groups: { southAsian: 1, seAsian: 0.4, arab: 0.25, african: 0.4 }, ages: [1.4, 1, 0.3, 0], parts: ["polo_m", "helmet_m", "sneakers_m"], hair: "covered", trade: "rider", ways: RIDERS, cloth: { top: { rough: 0.8 }, low: { rough: 0.88 }, head: { rough: 0.3, cloth: "none" }, shoe: { rough: 0.7 } }, dust: [0.1, 0.4] },
   capTee: { sex: "male", groups: { southAsian: 0.6, seAsian: 1, arab: 0.5, gulf: 0.2, western: 0.8, african: 0.7 }, ages: [1.6, 1, 0.6, 0.3], parts: ["tshirt_m", "cap_m"], hair: "cap", ways: CASUAL_M.map((w, i) => `${w} ; head ${["#22252b", "#2e3f5c", "#e9e7e1", "#5b1f24", "#54575c", "#39523e", "#c7bfae"][i % 7]!}`), cloth: { top: { rough: 0.9 }, low: { rough: 0.9 }, head: { rough: 0.9 }, shoe: { rough: 0.7 } } },
   // ---- men at their work
-  guard: { sex: "male", groups: { southAsian: 0.5, arab: 0.5, african: 1 }, ages: [0.8, 1.2, 1, 0.2], parts: ["shirt_m", "chinos_m", "cap_m", "boots_m|shoes_m", "lanyard?lanyard"], hair: "cap", trade: "guard", ways: GUARDS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.5 } } },
+  guard: { sex: "male", groups: { southAsian: 0.5, arab: 0.5, african: 1 }, ages: [0.8, 1.2, 1, 0.2], parts: ["shirt_m", "chinos_m", "cap_m", "boots_m|shoes_m", "lanyard?lanyard_m"], hair: "cap", trade: "guard", ways: GUARDS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.5 } } },
   attendant: { sex: "male", groups: { southAsian: 1, seAsian: 0.8, arab: 0.2, african: 0.5 }, ages: [1.3, 1, 0.5, 0.05], parts: ["polo_m", "chinos_m", "cap_m", "sneakers_m"], hair: "cap", trade: "service", ways: ATTENDANTS, cloth: { top: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.7 } }, dust: [0.1, 0.4] },
   cleaner: { sex: "male", groups: { southAsian: 1, african: 0.15 }, ages: [1, 1.1, 0.8, 0.1], parts: ["coverall_m", "cap_m", "boots_m|shoes_m"], hair: "cap", trade: "labour", ways: CLEANERS, cloth: { top: { rough: 0.92 }, head: { rough: 0.9 }, shoe: { rough: 0.6 } }, dust: [0.3, 0.8] },
-  retail: { sex: "male", groups: { southAsian: 1, seAsian: 1, arab: 0.8, african: 0.5 }, ages: [1.4, 1, 0.5, 0.1], parts: ["polo_m", "chinos_m", "lanyard?lanyard"], hair: "shown", trade: "service", ways: RETAIL, cloth: { top: { rough: 0.85 }, shoe: { rough: 0.6 } } },
-  scrubsM: { sex: "male", groups: { southAsian: 1, seAsian: 0.8, arab: 0.6 }, ages: [0.9, 1.2, 0.8, 0.1], parts: ["tshirt_m", "chinos_m", "sneakers_m", "lanyard?lanyard"], hair: "shown", trade: "care", ways: SCRUBS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85, cloth: "cotton" }, shoe: { rough: 0.7 } } },
+  retail: { sex: "male", groups: { southAsian: 1, seAsian: 1, arab: 0.8, african: 0.5 }, ages: [1.4, 1, 0.5, 0.1], parts: ["polo_m", "chinos_m", "lanyard?lanyard_m"], hair: "shown", trade: "service", ways: RETAIL, cloth: { top: { rough: 0.85 }, shoe: { rough: 0.6 } } },
+  scrubsM: { sex: "male", groups: { southAsian: 1, seAsian: 0.8, arab: 0.6 }, ages: [0.9, 1.2, 0.8, 0.1], parts: ["tshirt_m", "chinos_m", "sneakers_m", "lanyard?lanyard_m"], hair: "shown", trade: "care", ways: SCRUBS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85, cloth: "cotton" }, shoe: { rough: 0.7 } } },
   kitchen: { sex: "male", groups: { southAsian: 1, arab: 0.9, seAsian: 0.6 }, ages: [1, 1.1, 0.8, 0.2], parts: ["tshirt_m", "chinos_m", "cap_m", "sneakers_m|shoes_m"], hair: "cap", trade: "kitchen", ways: KITCHEN, cloth: { top: { rough: 0.9 }, low: { rough: 0.88, cloth: "cotton" }, head: { rough: 0.9 }, shoe: { rough: 0.6 } } },
   // ---- women
   abaya: { sex: "female", groups: { gulf: 1, arab: 0.14 }, ages: [0.8, 1, 1.2, 1.4], parts: ["abaya"], hair: "covered", oneOf: [HIJABS], ways: ABAYAS, cloth: { over: { rough: 0.86 }, head: { rough: 0.86 }, shoe: { rough: 0.5 } } },
@@ -330,7 +332,7 @@ export const DRESSES = {
   // ---- women at their work
   uniformF: { sex: "female", groups: { seAsian: 1, southAsian: 0.45, african: 0.7 }, ages: [1.2, 1.2, 0.6, 0.05], parts: ["tunic_f", "trousers_f"], hair: "shown", oneOf: [BUNS], trade: "care", ways: UNIFORMS, cloth: { top: { rough: 0.88 }, low: { rough: 0.88, cloth: "cotton" }, shoe: { rough: 0.65 } } },
   uniformHijab: { sex: "female", groups: { seAsian: 0.45, southAsian: 0.15, african: 0.8, arab: 0.06 }, ages: [1.2, 1.2, 0.6, 0.05], parts: ["tunic_f", "trousers_f"], hair: "covered", oneOf: [[[1, ["hijab_b"]], [1, ["hijab_a", "underscarf"]]]], trade: "care", ways: scarved(UNIFORMS, ["#28282c", "#d8cdbf", "#54484a", "#c3b2a2", "#394a5c"]), cloth: { top: { rough: 0.88 }, low: { rough: 0.88, cloth: "cotton" }, head: { rough: 0.8 }, shoe: { rough: 0.65 } } },
-  scrubsF: { sex: "female", groups: { southAsian: 1, seAsian: 1, arab: 0.4, african: 0.3 }, ages: [1, 1.2, 0.8, 0.1], parts: ["tunic_f", "trousers_f", "sneakers_f", "lanyard?lanyard"], hair: "shown", oneOf: [BUNS], trade: "care", ways: SCRUBS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85, cloth: "cotton" }, shoe: { rough: 0.7 } } },
+  scrubsF: { sex: "female", groups: { southAsian: 1, seAsian: 1, arab: 0.4, african: 0.3 }, ages: [1, 1.2, 0.8, 0.1], parts: ["tunic_f", "trousers_f", "sneakers_f", "lanyard?lanyard_m"], hair: "shown", oneOf: [BUNS], trade: "care", ways: SCRUBS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85, cloth: "cotton" }, shoe: { rough: 0.7 } } },
   daraa: { sex: "female", groups: { gulf: 0.5, arab: 0.15 }, ages: [0.15, 0.6, 1.4, 2], parts: ["dress_f", "flats_f", "hijab_b"], hair: "covered", ways: DARAAS, cloth: { top: { rough: 0.8 }, head: { rough: 0.85 }, shoe: { rough: 0.5 } } },
 } as const satisfies Record<string, Dress>;
 

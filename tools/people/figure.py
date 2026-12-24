@@ -13,13 +13,28 @@ AVERAGE = {
     "m": dict(gender=1.0, age=0.52, muscle=0.52, weight=0.5, race=(0.85, 0.0, 0.15)),
     "f": dict(gender=0.0, age=0.5, muscle=0.45, weight=0.5, race=(0.85, 0.05, 0.10), cup=0.2, firm=0.6),
 }
-SHAPES = {
-    "heavy": dict(weight=0.98),
-    "thin": dict(weight=0.08),
-    "muscle": dict(muscle=0.95),
-}
-# MakeHuman's neutral face frowns a little: people out for a walk don't
 both = lambda t, k: [(f"{t.split('/')[0]}/{s}-{t.split('/')[1]}", k) for s in "lr"]
+# (its weight slider alone is timid, and puts most of it on the limbs: what tells a big man from a slim one down the
+# street is his middle, his neck and how wide he stands). All but heavy, thin and muscle are the same way for both, or
+# given a sex.
+SHAPES = {
+    "heavy": dict(weight=0.98, extra=[("torso/measure-waist-circ-incr", 1.0), ("torso/torso-scale-depth-incr", 0.6), ("torso/torso-scale-horiz-incr", 1.0), ("stomach/stomach-pregnant-incr", 0.3), ("neck/neck-double-incr", 0.6),
+                                      ("neck/measure-neck-circ-incr", 0.8), ("head/head-fat-incr", 0.5), ("hip/hip-scale-horiz-incr", 0.8), ("buttocks/buttocks-volume-incr", 0.4),
+                                      *both("hands/hand-fingers-diameter-incr", 0.5), ("arms/measure-upperarm-circ-incr", 1.0), *both("arms/lowerarm-fat-incr", 0.6),
+                                      ("legs/measure-thigh-circ-incr", 1.0), ("legs/measure-calf-circ-incr", 0.4)]),
+    "thin": dict(weight=0.08, extra=[("neck/measure-neck-circ-decr", 0.5), ("hands/measure-wrist-circ-decr", 0.5), ("torso/torso-scale-horiz-decr", 0.4), ("arms/measure-upperarm-circ-decr", 0.4),
+                                     ("torso/measure-waist-circ-decr", 0.3), ("buttocks/buttocks-volume-decr", 0.4), ("legs/measure-thigh-circ-decr", 0.4), ("legs/measure-calf-circ-decr", 0.4)]),
+    "muscle": dict(muscle=0.95, extra=[*both("arms/upperarm-shoulder-muscle-incr", 0.4), ("neck/measure-neck-circ-incr", 0.3), ("torso/torso-vshape-incr", 0.3)]),
+    # a paunch on anybody's limbs
+    "belly": dict(extra=[("stomach/stomach-pregnant-incr", 0.55), ("torso/measure-waist-circ-incr", 0.6), ("torso/torso-scale-depth-incr", 0.3), ("stomach/stomach-tone-decr", 0.5)]),
+    # broad (or, the other way, narrow) across the shoulders and ribs, women the hips and bust as well
+    "frame": {"m": dict(extra=[("torso/measure-shoulder-dist-incr", 1.2), ("torso/torso-scale-horiz-incr", 0.9), ("torso/torso-vshape-incr", 0.8), *both("arms/upperarm-shoulder-muscle-incr", 0.5), ("neck/measure-neck-circ-incr", 0.4)]),
+              "f": dict(extra=[("torso/measure-shoulder-dist-incr", 0.5), ("torso/torso-scale-horiz-incr", 0.4), ("hip/hip-scale-horiz-incr", 0.7), ("torso/measure-bust-circ-incr", 0.7), ("neck/measure-neck-circ-incr", 0.2)])},
+    # an old body: below the neck only (the face has its own way of ageing, faces.py)
+    "aged": dict(age=0.90),
+}
+BELOW_NECK = ("aged",)
+# MakeHuman's neutral face frowns a little: people out for a walk don't
 CALM = {
     "m": [("mouth/mouth-angles-up", 0.45), ("eyebrows/eyebrows-angle-up", 0.45), ("eyebrows/eyebrows-trans-up", 0.25), *both("eyes/eye-scale-incr", 0.30),
           *both("eyes/eye-bag-decr", 0.4), ("mouth/mouth-lowerlip-volume-incr", 0.2), ("mouth/mouth-cupidsbow-incr", 0.4)],
@@ -46,7 +61,7 @@ class Figure:
         self.easy = rig.skin(self.rest, self.w, self.easy_mats)
         self.shape = {}
         for k, d in SHAPES.items():
-            self.shape[k] = self.variant(self.human(**d))
+            self.shape[k] = self.variant(self.human(**d.get(sex, d)))
         self.faces = [[c[0] for c in f] for f in base.group_faces("body")]
         part = lambda *names: self.w[:, [i for i, n in enumerate(self.skel.names) if n.startswith(names)]].sum(1)
         self.arm = part("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
@@ -54,6 +69,11 @@ class Figure:
         self.leg = part("thigh", "calf", "foot", "ball")
         self.head = part("Head")
         self.neck = part("neck_01", "Head")
+        for k in BELOW_NECK:
+            v, on = self.shape[k], 1 - np.clip(self.neck * 1.3 - 0.1, 0, 1)[:, None]
+            for a, b in (("rest", self.rest), ("easy", self.easy)):
+                v[a] = b + (v[a] - b) * on
+            v["dm"] = self.body_dm + (v["dm"] - self.body_dm) * on
         # what cloth is dropped on: the body with its chest evened out, or every detail of it shows through
         self.under = self.easy[:BODY].copy()
         on = np.clip((self.st.v[:BODY, 1] - 1.12) / 0.06, 0, 1) * np.clip((1.46 - self.st.v[:BODY, 1]) / 0.05, 0, 1) * np.clip((self.st.v[:BODY, 2] - 0.02) / 0.04, 0, 1) * (self.arm[:BODY] < 0.4)

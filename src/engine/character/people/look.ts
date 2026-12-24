@@ -439,58 +439,76 @@ const BEARDS: Record<BeardKind, { beard: number; tache: number; thick: number; l
 type Cut = readonly [piece: string, thick: number];
 const CROP: Cut = ["hair_crop", 0.004], TIGHT: Cut = ["hair_tight|hair_curls", 0.005], FADE: Cut = ["hair_fade|hair_crop", 0.004], PART: Cut = ["hair_b", 0.008];
 const QUIFF: Cut = ["hair_quiff", 0.008], FRINGE: Cut = ["hair_fringe", 0.008], CURLS: Cut = ["hair_curls", 0.008];
+const SLICK: Cut = ["hair_slick|hair_b", 0.006], MOP: Cut = ["hair_mop|hair_fringe", 0.01], AFRO: Cut = ["hair_afro|hair_curls", 0.012];
 const CUTS: Record<"tight" | "young" | "older" | "straight", Weighted<Cut>> = {
-  tight: [[5, TIGHT], [2, CROP], [1.6, CURLS], [1.5, FADE]],
-  young: [[2.5, FADE], [2, CROP], [2, PART], [2, QUIFF], [1.6, FRINGE], [1, CURLS]],
-  older: [[4, CROP], [3.5, PART], [0.8, FRINGE], [0.6, QUIFF]],
+  tight: [[5, TIGHT], [2, CROP], [1.6, CURLS], [1.5, FADE], [1.3, AFRO]],
+  young: [[2.5, FADE], [2, CROP], [2, PART], [2, QUIFF], [1.6, FRINGE], [1.2, SLICK], [1, CURLS], [1, MOP]],
+  older: [[4, CROP], [3.5, PART], [2, SLICK], [0.8, FRINGE], [0.6, QUIFF]],
   // (South-East Asian hair: straight, a fringe or a parting more than a quiff)
-  straight: [[3, FRINGE], [2.5, PART], [2, CROP], [1.5, FADE], [1, QUIFF]],
+  straight: [[3, FRINGE], [2.5, PART], [2, CROP], [1.5, FADE], [1.2, MOP], [1, QUIFF]],
 };
 /** which of a woman's hairstyles suit whom less or more */
 const HERS: Partial<Record<Group | "old", Partial<Record<string, number>>>> = {
-  old: { hair_bun: 2.5, hair_bob: 1.8, hair_long: 0.4, hair_wave: 0.6, hair_pony: 0.7 },
-  african: { hair_braid: 3, hair_bun: 2, hair_long: 0.2, hair_wave: 0.3, hair_bob: 0.6 },
-  seAsian: { hair_long: 1.6, hair_pony: 1.4, hair_wave: 0.6 },
-  southAsian: { hair_braid: 2, hair_bun: 1.4, hair_bob: 0.5 },
-  western: { hair_bob: 1.6, hair_braid: 0.5 },
+  old: { hair_bun: 2.5, hair_bob: 1.8, hair_pixie: 1.6, hair_long: 0.4, hair_wave: 0.6, hair_pony: 0.7, hair_cloud: 0.6 },
+  african: { hair_braid: 3, hair_bun: 2, hair_cloud: 9, hair_long: 0.2, hair_wave: 0.3, hair_bob: 0.6, hair_pixie: 1.5 },
+  seAsian: { hair_long: 1.6, hair_pony: 1.4, hair_wave: 0.6, hair_cloud: 0 },
+  southAsian: { hair_braid: 2, hair_bun: 1.4, hair_bob: 0.5, hair_pixie: 0.3, hair_cloud: 0.3 },
+  western: { hair_bob: 1.6, hair_pixie: 1.6, hair_braid: 0.5 },
+  gulf: { hair_pixie: 0.5 },
 };
+/** how a ghutra's laid on and where the agal sits, by age: the peak and the tilt are young men's (times this under 35, and from 35) */
+const BY_AGE: Record<string, readonly [number, number]> = { ghutra_peak: [2.1, 0.2], ghutra_back: [1.2, 0.85], ghutra: [0.75, 1.2], agal_askew: [1.6, 0.5], agal_back: [1.2, 0.85] };
 
 /** glasses: the frames there are (newer ones first, where the kit has them), by whose they are */
 const FRAMES: Record<Sex, Weighted<string>> = {
-  male: [[3, "glasses_m"], [2, "glasses_m2|glasses_m"], [1.5, "glasses_m3|glasses_m"], [1.2, "glasses_round|glasses_m"], [1, "glasses_m4|glasses_m"]],
-  female: [[3, "glasses_f"], [2, "glasses_f2|glasses_f"], [1.5, "glasses_round|glasses_f"], [1, "glasses_f3|glasses_f"]],
+  // (thick square acetate; 2 a thin metal rectangle; 3 thin round metal; 4 a heavy brow, thin under; 5 large and soft)
+  male: [[3, "glasses_m"], [2.4, "glasses_m2|glasses_m"], [1.4, "glasses_m3|glasses_m"], [1.2, "glasses_m4|glasses_m"], [1, "glasses_m5|glasses_m"]],
+  female: [[2.4, "glasses_f"], [2, "glasses_f2|glasses_f"], [1.6, "glasses_f3|glasses_f"], [0.8, "glasses_f4|glasses_f"], [2, "glasses_f5|glasses_f"]],
 };
 const SHADES: Record<Sex, Weighted<string>> = {
-  male: [[3, "shades_m"], [2, "aviator_m|shades_m"], [1, "shades_m2|shades_m"]],
-  female: [[3, "shades_f"], [2, "shades_f2|shades_f"], [1, "aviator_f|shades_f"]],
+  // (thick; 2 the thin metal teardrop with a double bridge; 3 oversized)
+  male: [[3, "shades_m"], [2.4, "shades_m2|shades_m"], [0.6, "shades_m3|shades_m"]],
+  female: [[2.4, "shades_f"], [1.4, "shades_f2|shades_f"], [2.4, "shades_f3|shades_f"]],
 };
-/** frames: black, tortoise, gold, silver, navy, clear (the metal ones shine) */
-const FRAME_TINTS: Weighted<SlotPaint> = [
-  [5, { colour: "#101013", rough: 0.3 }], [2, { colour: "#4a3222", rough: 0.35 }], [1.4, { colour: "#8a6f3a", rough: 0.25, metal: 0.9 }],
-  [1.4, { colour: "#9a9da2", rough: 0.25, metal: 0.9 }], [0.8, { colour: "#1c2438", rough: 0.3 }], [0.6, { colour: "#b9b4a8", rough: 0.3 }],
+/** frames of acetate: black, tortoise, navy, burgundy, clear; and of metal: gold, silver, gunmetal */
+const ACETATES: Weighted<SlotPaint> = [
+  [5, { colour: "#101013", rough: 0.3 }], [2.4, { colour: "#4a3222", rough: 0.35 }], [0.9, { colour: "#1c2438", rough: 0.3 }], [0.6, { colour: "#4a1c22", rough: 0.3 }], [0.6, { colour: "#b9b4a8", rough: 0.3 }],
 ];
+const WIRES: Weighted<SlotPaint> = [[2, { colour: "#8a6f3a", rough: 0.25, metal: 0.9 }], [2, { colour: "#9a9da2", rough: 0.25, metal: 0.9 }], [1.6, { colour: "#3a3b3e", rough: 0.3, metal: 0.8 }]];
+/** (the frames made of wire) */
+const wired = (piece: string): boolean => /^(glasses_[mf][23]|shades_[mf]2)\b/.test(piece);
 const LENS_TINTS = ["#1a1b1e", "#3a2a1e", "#27332a", "#2a3038", "#4a4a52"] as const;
 const LEATHERS = ["#15120f", "#2a1b12", "#4a2f1c", "#6b4a2e", "#5b1f24", "#1c2438", "#c9bda6", "#8a6a4a"] as const;
 const METALS: readonly SlotPaint[] = [{ colour: "#b8bcc2", rough: 0.3, metal: 1 }, { colour: "#c9a24a", rough: 0.3, metal: 1 }, { colour: "#2a2b2e", rough: 0.45, metal: 0.6 }, { colour: "#c88a6a", rough: 0.3, metal: 1 }];
 
-interface Sort { sex: Sex; group: Group; years: number; dress: DressName; d: Dress; day: boolean; place: Place }
+interface Sort { sex: Sex; group: Group; years: number; dress: DressName; d: Dress; day: boolean; place: Place; over: boolean }
 /**
  * What people have on them besides their clothes (tools/people/carry.py): each a piece, and how many of whom
  * have it. They're asked for whether or not the kit has them yet (partsOf leaves out what it hasn't).
  */
 const EXTRAS: readonly (readonly [string, (o: Sort) => number])[] = [
-  ["watch_m", o => (o.sex !== "male" ? 0 : o.group === "gulf" ? 0.7 : o.d.trade === "labour" ? 0.12 : o.d.trade === "office" ? 0.6 : 0.38)],
-  ["watch_f", o => (o.sex !== "female" ? 0 : o.d.trade === "care" ? 0.15 : 0.35)],
-  ["ring", o => (o.years > 26 ? 0.3 : 0.08)],
+  ["watch", o => (o.sex === "female" ? (o.d.trade === "care" ? 0.2 : 0.45) : o.group === "gulf" ? 0.72 : o.d.trade === "labour" ? 0.15 : o.d.trade === "office" ? 0.7 : 0.5)],
+  ["ring", o => (o.years > 26 ? 0.32 : 0.08)],
   ["pen", o => (o.sex !== "male" ? 0 : /^dishdasha/.test(o.dress) ? 0.3 : o.d.trade === "office" ? 0.15 : 0)],
-  ["phone", o => (o.d.trade === "sport" ? 0.6 : 0.35)],
-  ["misbaha", o => (o.sex === "male" && (o.group === "gulf" || o.group === "arab") && o.years > 40 ? (o.years > 58 ? 0.3 : 0.14) * (o.place === "mosque" || o.place === "souq" ? 1.6 : 1) : 0)],
+  // (in the right hand, one thing at a time: his beads, her bag, a phone)
+  ["misbaha", o => (o.sex === "male" && (o.group === "gulf" || o.group === "arab") && o.years > 32 ? (o.years > 58 ? 0.3 : o.years > 40 ? 0.14 : 0.05) * (o.place === "mosque" || o.place === "souq" ? 1.6 : 1) : 0)],
+  ["handbag", o => (o.sex !== "female" || o.d.trade === "sport" || o.d.trade === "care" ? 0 : o.years > 24 ? 0.5 : 0.3)],
+  ["phone", o => (o.d.trade === "sport" ? 0.4 : o.d.trade === "labour" ? 0.1 : o.years < 35 ? 0.3 : 0.16)],
   ["lanyard", o => (o.d.trade === "office" ? 0.35 : 0)],
-  ["backpack", o => (o.years < 27 && !/^(dishdasha|abaya|niqab|saree|rider|coverall|hiVis)/.test(o.dress) && o.d.trade !== "sport" ? 0.14 : o.dress === "rider" ? 0.5 : 0)],
+  // (fitted over a shirt, a tunic or a sweater only: never on a robe, a suit or a kameez)
+  ["backpack", o => (!o.over ? 0 : o.dress === "rider" ? 0.5 : o.years < 27 && o.d.trade !== "sport" ? 0.16 : 0.03)],
+  ["crossbag", o => (!o.over || o.d.trade === "sport" || o.d.trade === "labour" ? 0 : o.sex === "female" ? 0.22 : 0.07)],
+  ["toolbelt", o => (o.dress === "coverall" || o.dress === "hiVis" ? 0.3 : 0)],
   ["shades_up", o => (o.day && o.d.hair === "shown" && o.years < 45 ? 0.05 : 0)],
 ];
-/** a woman's bag: most carry one, on the forearm, the shoulder or across */
-const BAGS: Weighted<string | null> = [[4.5, "handbag_f"], [2.5, "shoulderbag_f"], [1.5, "crossbag"], [1.5, null]];
+/** what's held in the right hand, and what hangs on the shoulders; the pieces that come as a man's and a woman's; other names they've gone by */
+const HELD = /^(misbaha|handbag|phone)_/, HUNG = /^(backpack|crossbag)_/, STRAPPED = /^(backpack|crossbag|lanyard|toolbelt|handbag)_/;
+const SEXED = new Set(["watch", "ring", "phone", "lanyard", "backpack", "crossbag"]);
+const ALSO: Record<string, string> = { misbaha: "misbaha_m", handbag: "handbag_f", shoulderbag_f: "handbag_f", toolbelt: "toolbelt_m" };
+/** what can have a bag fitted over it */
+const UNDER_BAG = /^(tshirt_[mf]|polo_m|shirt_m|sweater_m|tunic_f|blouse_f)/, NOT_UNDER_BAG = /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall)/;
+/** a lanyard's ribbon */
+const RIBBONS = ["#1c2438", "#8a1c22", "#1f4a36", "#15120f", "#2a4a7a"] as const;
 
 // ---- the colours of their clothes ------------------------------------------------------------------
 
@@ -606,7 +624,9 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   for (const list of d.oneOf ?? []) {
     // (a woman's hair by her age and where she's from)
     const hers = !man && list.some(([, p]) => p.some(n => n.startsWith("hair_")));
-    parts.push(...choose(c, hers ? list.map(([k, p]) => [k * (HERS[group]?.[p[0]!] ?? 1) * (years > 52 ? (HERS.old![p[0]!] ?? 1) : 1), p] as const) : list));
+    const first = (p: readonly string[]) => (p[0] ?? "").split("|")[0]!;
+    parts.push(...choose(c, hers ? list.map(([k, p]) => [k * (HERS[group]?.[first(p)] ?? 1) * (years > 52 ? (HERS.old![first(p)] ?? 1) : 1), p] as const)
+      : list.map(([k, p]) => [k * (BY_AGE[first(p)]?.[years < 35 ? 0 : 1] ?? 1), p] as const)));
   }
   parts.push(...way.parts);
   // ---- hair
@@ -622,8 +642,8 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     parts.push(piece);
     cap = thick;
   }
-  // (under a hat or a headcloth: what shows below its edge)
-  else if (man) { parts.push("hair_sides"); cap = 0.003; }
+  // (under a hat: what shows below its edge; a ghutra hangs over all of it, and the piece would be 1,500 triangles nobody sees)
+  else if (man) { if (!parts.some(n => n.startsWith("ghutra"))) parts.push("hair_sides"); cap = 0.003; }
   else {
     cap = d.hair === "shown" ? 0.004 : 0;
     if (fix?.hair && d.hair === "shown") { drop("hair_"); parts.push(fix.hair); }
@@ -638,18 +658,20 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const kind = man ? (fix?.beard ?? grown) : "none", bd = BEARDS[kind];
   if (bd.piece) parts.push(bd.piece);
   // ---- glasses, and what's carried
-  const x = sub(seed, 0x45d9f3), sort: Sort = { sex, group, years, dress: name, d, day, place };
+  const x = sub(seed, 0x45d9f3), sort: Sort = { sex, group, years, dress: name, d, day, place, over: parts.some(n => UNDER_BAG.test(n)) && !parts.some(n => NOT_UNDER_BAG.test(n)) };
+  const sexed = (n: string) => ALSO[n] ?? (SEXED.has(n) ? `${n}_${man ? "m" : "f"}` : n);
   let frame: SlotPaint | null = null, lens: string | null = null;
   const sees = x() < (years > 45 ? 0.3 : trade === "office" ? 0.18 : 0.11), sun = x() < (where.hour === undefined ? 0.11 : place === "mall" ? 0.04 : 0.15);
-  const glasses = choose(x, FRAMES[sex]), shades = choose(x, SHADES[sex]), tint = choose(x, FRAME_TINTS), dark = pickOf(x, LENS_TINTS);
+  const glasses = choose(x, FRAMES[sex]), shades = choose(x, SHADES[sex]), acetate = choose(x, ACETATES), wire = choose(x, WIRES), dark = pickOf(x, LENS_TINTS);
   const on = fix?.glasses ?? (name === "rider" ? "none" : sees ? "glasses" : name !== "niqab" && day && sun ? "shades" : "none");
-  if (on === "glasses") { parts.push(glasses); frame = tint; }
-  else if (on === "shades") { parts.push(shades); frame = tint; lens = dark; }
-  for (const [piece, share] of EXTRAS) if (x() < share(sort)) parts.push(piece);
-  const bag = choose(x, BAGS);
-  if (bag && !man && trade !== "sport") parts.push(bag);
+  if (on === "glasses") { parts.push(glasses); frame = wired(partsOf([glasses])[0] ?? glasses) ? wire : acetate; }
+  else if (on === "shades") { parts.push(shades); frame = wired(partsOf([shades])[0] ?? shades) ? wire : acetate; lens = dark; }
+  for (const [piece, share] of EXTRAS) if (x() < share(sort)) parts.push(sexed(piece));
   for (const n of fix?.not ?? []) drop(n);
-  if (fix?.wears) parts.push(...fix.wears);
+  if (fix?.wears) parts.push(...fix.wears.map(sexed));
+  if (!sort.over) for (let i = parts.length - 1; i >= 0; i--) if (HUNG.test(parts[i]!)) parts.splice(i, 1);
+  // (one thing in the hand, one bag on the shoulders: the last said)
+  for (const one of [HELD, HUNG]) { let seen = false; for (let i = parts.length - 1; i >= 0; i--) if (one.test(parts[i]!)) { if (seen) parts.splice(i, 1); seen = true; } }
   // ---- colours
   const slots: Paint["slots"] = {};
   for (const [slot, s] of Object.entries(way.slots) as [Slot, { colour: string; second?: string; pattern?: string }][]) {
@@ -669,7 +691,12 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   slots.skin = { colour: tone.skin, rough: tone.rough };
   slots.hair = { colour: tone.hair, rough: 0.8 };
   // glasses' frames and lenses, where the dress has nothing of its own there
-  slots.gear ??= frame ?? { colour: "#101013", rough: 0.3 };
+  // (a watch and a ring with nothing else there: steel, gold or black)
+  slots.gear ??= frame ?? (parts.some(n => /^(watch|ring)_/.test(n)) ? { ...pickOf(x, METALS) } : { colour: "#101013", rough: 0.3 });
+  // bags, a lanyard and a tool belt take the trim's colour, where the clothes have none of their own there: or go without
+  const strapped = parts.some(n => STRAPPED.test(n)), leather = pickOf(x, LEATHERS), ribbon = pickOf(x, RIBBONS);
+  if (strapped && slots.trim) for (let i = parts.length - 1; i >= 0; i--) { if (STRAPPED.test(parts[i]!)) parts.splice(i, 1); }
+  else if (strapped) slots.trim = { colour: parts.some(n => /^(backpack|crossbag|toolbelt|handbag)_/.test(n)) ? leather : ribbon, rough: 0.6 };
   if ("lens" in SLOT && lens) slots.lens = { colour: lens, rough: 0.04 };
   if ("carry" in SLOT) slots.carry = { colour: pickOf(x, LEATHERS), rough: 0.55 };
   if ("detail" in SLOT) slots.detail = { ...pickOf(x, METALS) };

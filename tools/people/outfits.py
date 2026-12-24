@@ -29,6 +29,9 @@ MADE_FROM = {
     "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
     "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
+# on what terms: only these two may ship (mh.licence reads what each file says of itself and stops the build at anything else)
+CREDIT = ("Mindfront", "janexx", "punkduck", "lam_m_zack", "witmerad")
+LICENCE = {n: "CC BY" if by in CREDIT else "CC0" for n, by in MADE_FROM.items()}
 
 
 def line(x, at, width):
